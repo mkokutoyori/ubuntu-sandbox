@@ -43,10 +43,6 @@
     "command": "get router multicast",
     "reason": "real: \"route-threshold     : 2147483647\"; simulator: \"route-threshold     : 2147483647\""
   },
-  "150": {
-    "command": "get router multicast6",
-    "reason": "real: \"multicast-routing   : disable\"; simulator: \"multicast-routing   : disable\""
-  },
   "157": {
     "command": "get router rip",
     "reason": "real: \"default-information-originate: disable\"; simulator: \"default-information-originate: disable\""

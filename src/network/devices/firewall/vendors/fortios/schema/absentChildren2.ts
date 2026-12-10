@@ -609,12 +609,55 @@ const ROUTER_RIP_NEIGHBOR_CHILD: FortiTableSpec = {
   },
 };
 
+const ROUTER_MULTICAST_INTERFACE_CHILD: FortiTableSpec = {
+  path: ['interface'],
+  kind: 'table',
+  keyType: 'name',
+  ordered: false,
+  scope: 'both',
+  accessGroup: 'netgrp',
+  renderOrder: 500.9101,
+  help: 'router multicast interface',
+  attributes: [
+    { ...reference('name', 'Interface name.', ['system interface']), readOnly: true, datasourceReference: true },
+    count('ttl-threshold', 'Minimum TTL of multicast packets that will be forwarded (applied only to new multicast routes) (1 - 255, default = 1).', 1, 255, 1),
+    choice('pim-mode', 'PIM operation mode.', [{ keyword: 'sparse-mode', description: 'Sparse mode.' }, { keyword: 'dense-mode', description: 'Dense mode.' }], 'sparse-mode'),
+    enable('passive', 'Enable/disable listening to IGMP but not participating in PIM.'),
+    enable('bfd', 'Enable/disable Protocol Independent Multicast (PIM) Bidirectional Forwarding Detection (BFD).'),
+    { ...text('neighbour-filter', 'Routers acknowledged as neighbor routers.'), quoted: true, defaultValue: [''] },
+    count('hello-interval', 'Interval between sending PIM hello messages (0 - 65535 sec, default = 30).', 0, 65535, 30),
+    count('hello-holdtime', 'Time before old neighbor information expires (0 - 65535 sec, default = 105).', 0, 65535, 105),
+    enable('rp-candidate', 'Enable/disable compete to become RP in elections.'),
+    { ...text('multicast-flow', 'Acceptable source for multicast group.'), quoted: true, defaultValue: [''] },
+    { ...text('static-group', 'Statically set multicast groups to forward out.'), quoted: true, defaultValue: [''] },
+    enable('rpf-nbr-fail-back', 'Enable/disable fail back for RPF neighbor query.'),
+    enable('cisco-exclude-genid', 'Exclude GenID from hello packets (compatibility with old Cisco IOS).'),
+    count('dr-priority', 'DR election priority.', 1, 4294967295, 1),
+  ],
+};
+
+const ROUTER_MULTICAST6_INTERFACE_CHILD: FortiTableSpec = {
+  path: ['interface'],
+  kind: 'table',
+  keyType: 'name',
+  ordered: false,
+  scope: 'both',
+  accessGroup: 'netgrp',
+  renderOrder: 500.9102,
+  help: 'router multicast6 interface',
+  attributes: [
+    { ...reference('name', 'Interface name.', ['system interface']), readOnly: true, datasourceReference: true },
+    count('hello-interval', 'Interval between sending PIM hello messages in seconds (1 - 65535, default = 30).', 1, 65535, 30),
+    count('hello-holdtime', 'Time before old neighbor information expires in seconds (1 - 65535, default = 105).', 1, 65535, 105),
+  ],
+};
+
 export const ATTACHED_CHILDREN_GENERATED: Readonly<Record<string, readonly FortiTableSpec[]>> = {
   "system acme": [SYSTEM_ACME_ACCOUNTS_CHILD],
   "system ipam": [SYSTEM_IPAM_RULES_CHILD, SYSTEM_IPAM_POOLS_CHILD],
   "system sflow": [SYSTEM_SFLOW_COLLECTORS_CHILD],
   "router bfd": [ROUTER_BFD_MULTIHOP_TEMPLATE_CHILD],
-  "router multicast": [ROUTER_MULTICAST_PIM_SM_GLOBAL_CHILD, ROUTER_MULTICAST_PIM_SM_GLOBAL_VRF_CHILD],
+  "router multicast": [ROUTER_MULTICAST_INTERFACE_CHILD, ROUTER_MULTICAST_PIM_SM_GLOBAL_CHILD, ROUTER_MULTICAST_PIM_SM_GLOBAL_VRF_CHILD],
   "router rip": [ROUTER_RIP_NEIGHBOR_CHILD, ROUTER_RIP_DISTRIBUTE_LIST_CHILD, ROUTER_RIP_DISTANCE_CHILD, ROUTER_RIP_OFFSET_LIST_CHILD],
   "router ripng": [ROUTER_RIPNG_NEIGHBOR_CHILD, ROUTER_RIPNG_OFFSET_LIST_CHILD, ROUTER_RIPNG_DISTANCE_CHILD, ROUTER_RIPNG_NETWORK_CHILD, ROUTER_RIPNG_DISTRIBUTE_LIST_CHILD, ROUTER_RIPNG_AGGREGATE_ADDRESS_CHILD],
   "user quarantine": [USER_QUARANTINE_TARGETS_CHILD],
@@ -624,7 +667,7 @@ export const ATTACHED_CHILDREN_GENERATED: Readonly<Record<string, readonly Forti
   "system netflow": [SYSTEM_NETFLOW_EXCLUSION_FILTERS_CHILD],
   "system standalone-cluster": [SYSTEM_STANDALONE_CLUSTER_CLUSTER_PEER_CHILD, SYSTEM_STANDALONE_CLUSTER_MONITOR_PREFIX_CHILD],
   "router bfd6": [ROUTER_BFD6_NEIGHBOR_CHILD, ROUTER_BFD6_MULTIHOP_TEMPLATE_CHILD],
-  "router multicast6": [ROUTER_MULTICAST6_PIM_SM_GLOBAL_CHILD],
+  "router multicast6": [ROUTER_MULTICAST6_INTERFACE_CHILD, ROUTER_MULTICAST6_PIM_SM_GLOBAL_CHILD],
   "user setting": [USER_SETTING_AUTH_PORTS_CHILD],
   "system csf": [SYSTEM_CSF_FABRIC_CONNECTOR_CHILD],
 };
