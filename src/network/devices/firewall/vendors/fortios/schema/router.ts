@@ -153,15 +153,15 @@ export const ROUTER_POLICY: FortiTableSpec = {
       name: 'seq-num', help: 'Sequence number.', readOnly: true, quoted: false,
       parts: [{ name: 'seq-num', type: 'INT', description: 'Sequence number.' }],
     },
-    refList('input-device', 'Incoming interface name.', ['system interface']),
+    { ...refList('input-device', 'Incoming interface name.', ['system interface']), datasourceReference: true },
     {
       name: 'src', help: 'Source IP and mask.', quoted: true, multiValue: true,
-      parts: [{ ...PREFIX_PART, name: 'src' }],
+      parts: [{ ...PREFIX_PART, name: 'src' }], rejects: rejections.invalidIpv4Subnet,
       defaultValue: [],
     },
     {
       name: 'dst', help: 'Destination IP and mask.', quoted: true, multiValue: true,
-      parts: [{ ...PREFIX_PART, name: 'dst' }],
+      parts: [{ ...PREFIX_PART, name: 'dst' }], rejects: rejections.invalidIpv4Subnet,
       defaultValue: [],
     },
     reference('output-device', 'Outgoing interface name.', ['system interface']),
