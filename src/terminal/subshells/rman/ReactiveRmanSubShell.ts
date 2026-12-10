@@ -41,7 +41,7 @@ import type { DeletionPreview } from './commands/DeleteCommand';
 
 const REPOSITORY_NOTICE = 'using target database control file instead of recovery catalog';
 const SILENT_OPERATIONS: ReadonlySet<string> = new Set(['CROSSCHECK', 'DELETE_EXPIRED', 'DELETE_OBSOLETE']);
-const REPOSITORY_COMMAND = /^(SHOW|CONFIGURE|LIST|REPORT|SWITCH|SQL|DELETE)\b/i;
+const REPOSITORY_COMMAND = /^(SHOW|CONFIGURE|LIST|REPORT|SWITCH|SQL|DELETE|SHUTDOWN)\b/i;
 
 export class ReactiveRmanSubShell implements ISubShell {
   readonly kind = 'rman';
@@ -269,8 +269,9 @@ export class ReactiveRmanSubShell implements ISubShell {
         break;
       case 'JOB_STARTED':
         this._autobackupRunning = e.operation === 'AUTOBACKUP_CONTROLFILE';
+        this._blankAfterChannel = e.operation === 'RESTORE_DATABASE' || e.operation === 'RECOVER_DATABASE';
         if (!SILENT_OPERATIONS.has(e.operation)) {
-          this._push('');
+          if (this._outputBuffer.length > 0) this._push('');
           this._push(`Starting ${this._opLabel(e.operation)} at ${formatOracleDate(this._session.wallNow?.())}`);
         }
         if (!this._repositoryNoticePrinted && !this._session.usesRecoveryCatalog) {
@@ -282,11 +283,12 @@ export class ReactiveRmanSubShell implements ISubShell {
         if (this._autobackupRunning) break;
         if (this._automaticChannelsAnnounced.has(e.channelId)) {
           this._push(`using channel ${e.channelId}`);
-          break;
+        } else {
+          if (/^ORA_DISK_\d+$/.test(e.channelId)) this._automaticChannelsAnnounced.add(e.channelId);
+          this._push(`allocated channel: ${e.channelId}`);
+          this._push(`channel ${e.channelId}: SID=${e.sid} device type=${e.deviceType}`);
         }
-        if (/^ORA_DISK_\d+$/.test(e.channelId)) this._automaticChannelsAnnounced.add(e.channelId);
-        this._push(`allocated channel: ${e.channelId}`);
-        this._push(`channel ${e.channelId}: SID=${e.sid} device type=${e.deviceType}`);
+        if (this._blankAfterChannel) this._push('');
         break;
       case 'PROGRESS_UPDATED':
         for (const line of e.message.split('\n')) this._push(line);
@@ -313,8 +315,7 @@ export class ReactiveRmanSubShell implements ISubShell {
         this._push(`channel ${e.channelId}: restoring datafile ${String(e.fileNo).padStart(5, '0')} to ${e.to}`);
         break;
       case 'RESTORE_DATAFILE_COMPLETED':
-        // We emit one "restore complete" line per file; collapsing later
-        // is the SubShell's prerogative if needed.
+        if (e.inSet === true) break;
         this._push(`channel ORA_DISK_1: restore complete, elapsed time: ${formatElapsed(e.elapsedMs)}`);
         break;
       case 'RECOVER_STARTED':
@@ -432,6 +433,7 @@ export class ReactiveRmanSubShell implements ISubShell {
   }
   private _repositoryNoticePrinted = false;
   private _lastPieceWasCopy = false;
+  private _blankAfterChannel = false;
   private readonly _automaticChannelsAnnounced = new Set<string>();
   private readonly _channels = new AutomaticChannelSession();
   private _push(line: string): void { this._outputBuffer.push(line); }

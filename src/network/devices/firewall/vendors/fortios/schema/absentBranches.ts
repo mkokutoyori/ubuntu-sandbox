@@ -1,5 +1,5 @@
 import { address, addressMask, choice, count, enable, refList, reference, text, word, type FortiAttributeSpec, type FortiObjectView, type FortiTableSpec } from './types';
-import { nodeCheckedAddress, invalidGatewayAddress, invalidIpMaskPair, invalidIpv6Prefix, invalidSignatureHoldTime, signatureHoldHours, invalidUuid, invalidVlanFilter, nonMulticastGroup } from './rejections';
+import { interfaceWithoutAddress, nodeCheckedAddress, invalidGatewayAddress, invalidIpMaskPair, invalidIpv6Prefix, invalidSignatureHoldTime, signatureHoldHours, invalidUuid, invalidVlanFilter, nonMulticastGroup } from './rejections';
 
 function multiChoice(
   name: string, help: string, values: readonly (readonly [string, string])[], defaults: readonly string[] = [],
@@ -1206,7 +1206,7 @@ export const SYSTEM_VIRTUAL_WIRE_PAIR_GEN: FortiTableSpec = {
   help: "system virtual-wire-pair",
   attributes: [
     { ...word("name", 'Key.'), readOnly: true },
-    { ...text("member", "Interfaces belong to the virtual-wire-pair."), quoted: true, multiValue: true, defaultValue: [] },
+    { ...refList("member", "Interfaces belong to the virtual-wire-pair.", ["system interface"]), datasourceReference: true, rejects: interfaceWithoutAddress },
     enable("wildcard-vlan", "Enable/disable wildcard VLAN."),
     { ...word("vlan-filter", "Set VLAN filters."), quoted: false, rejects: invalidVlanFilter("vlan-filter"), availableWhen: object => object.effective("wildcard-vlan")[0] === 'enable' },
   ],

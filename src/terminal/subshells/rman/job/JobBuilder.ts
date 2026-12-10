@@ -205,9 +205,7 @@ export const JobBuilder = {
     if (opts.validate) params.validate = 'true';
     if (opts.untilScn !== undefined)  params.untilScn  = String(opts.untilScn);
     if (opts.untilTime !== undefined) params.untilTime = opts.untilTime;
-    return _make('RESTORE_DATABASE', [
-      { name: 'start_restore', pct: 10, message: 'channel ORA_DISK_1: starting datafile backup set restore' },
-    ], Object.keys(params).length ? params : undefined);
+    return _make('RESTORE_DATABASE', [], Object.keys(params).length ? params : undefined);
   },
 
   restoreTablespace(ts: string, opts: RestoreOpts = {}): RmanJob {
@@ -217,9 +215,7 @@ export const JobBuilder = {
     if (opts.validate) params.validate = 'true';
     if (opts.untilScn !== undefined)  params.untilScn  = String(opts.untilScn);
     if (opts.untilTime !== undefined) params.untilTime = opts.untilTime;
-    return _make('RESTORE_DATABASE', [
-      { name: 'start_restore', pct: 10, message: `channel ORA_DISK_1: starting tablespace ${ts.toUpperCase()} restore` },
-    ], params);
+    return _make('RESTORE_DATABASE', [], params);
   },
 
   restoreDatafile(fileNo: number, opts: RestoreOpts = {}): RmanJob {
@@ -229,9 +225,7 @@ export const JobBuilder = {
     if (opts.validate) params.validate = 'true';
     if (opts.untilScn !== undefined)  params.untilScn  = String(opts.untilScn);
     if (opts.untilTime !== undefined) params.untilTime = opts.untilTime;
-    return _make('RESTORE_DATABASE', [
-      { name: 'start_restore', pct: 10, message: `channel ORA_DISK_1: starting datafile ${fileNo} restore` },
-    ], params);
+    return _make('RESTORE_DATABASE', [], params);
   },
 
   restoreArchivelog(range: { fromSequence?: number; fromScn?: number } = {}): RmanJob {

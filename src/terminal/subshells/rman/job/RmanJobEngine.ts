@@ -38,7 +38,7 @@ import { BackupSetFactory } from '../catalog/BackupSetFactory';
 import { RmanTag } from '../values/RmanTag';
 import { Scn } from '../values/Scn';
 import { dropBackupSet } from '../core/dropBackupSet';
-import { formatFailureTime, formatOracleDate, generatePieceName, oracleStamp, rmanCurrentScn, rmanNowMs, rmanWall, simulateBackupElapsedMs } from '../core/pureUtils';
+import { formatElapsed, formatFailureTime, formatOracleDate, generatePieceName, oracleStamp, rmanCurrentScn, rmanNowMs, rmanWall, simulateBackupElapsedMs } from '../core/pureUtils';
 import type { OmfBackupKind } from '@/database/oracle/storage/OracleManagedFiles';
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError } from '@/database/oracle/OracleConfig';
 import { snapshotControlfilePath } from '../core/snapshotControlfile';
@@ -72,6 +72,7 @@ export class RmanJobEngine implements IRmanJobEngine {
   // bridge, matching the many real-world call sites that recover a
   // still-current datafile after a routine offline/online cycle.
   private _pendingRecoveryGap = false;
+  private readonly _freshlyRestored = new Map<number, number>();
 
   constructor(
     private readonly _bus:     RmanEventBus,
@@ -796,12 +797,34 @@ export class RmanJobEngine implements IRmanJobEngine {
         : df.tablespace.toUpperCase() === params.tablespace!.toUpperCase())
       : null;
     if (!lectureSeule && inst === 'OPEN') {
-      const online = (scopedFiles ?? this._ctx.getDatafiles())
-        .find(df => this._ctx.isDatafileOffline?.(df.fileNo) !== true);
+      const inScope = (scopedFiles ?? this._ctx.getDatafiles())
+        .filter(df => this._ctx.isDatafileOffline?.(df.fileNo) !== true);
+      const online = inScope[0];
       if (online !== undefined) {
+        const catalogued = this._catalog.listAll();
+        const supplier = catalogued.ok
+          ? [...catalogued.value.sets].sort((x, y) => y.completionTime - x.completionTime || y.bsKey - x.bsKey)
+            .find(set => set.datafiles.some(entry => entry.fileNo === online.fileNo))
+          : undefined;
+        const piece = supplier?.pieces[0];
+        if (supplier !== undefined && piece !== undefined) {
+          this._bus.emit({
+            type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'restore_set', pct: 30,
+            message: `channel ${channelId}: starting datafile backup set restore\nchannel ${channelId}: specifying datafile(s) to restore from backup set`,
+          });
+          for (const df of inScope.filter(file => supplier.datafiles.some(entry => entry.fileNo === file.fileNo))) {
+            this._bus.emit({ type: 'RESTORE_DATAFILE_STARTED', jobId: job.id, channelId, fileNo: df.fileNo, to: df.path });
+          }
+          this._bus.emit({
+            type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'restore_piece', pct: 40,
+            message: `channel ${channelId}: reading from backup piece ${piece.path}`,
+          });
+        }
         return err(rmanStack(
-          oracleError(ORACLE_ERRORS.ORA_19870, 'while restoring backup piece'),
-          rmanMessage(ORACLE_ERRORS.ORA_19573, online.fileNo)));
+          oracleError(ORACLE_ERRORS.ORA_19870, `while restoring backup piece${piece === undefined ? '' : ` ${piece.path}`}`),
+          rmanMessage(ORACLE_ERRORS.ORA_19573, online.fileNo),
+          ORACLE_ERRORS.ORA_19890,
+          ORACLE_ERRORS.ORA_45909));
       }
     } else if (inst === 'SHUTDOWN') {
       return err(rmanInstanceDown(true));
@@ -901,24 +924,64 @@ export class RmanJobEngine implements IRmanJobEngine {
       return err(rmanFailure(RMAN_ERRORS.RMAN_06023_RESTORE_SCOPE));
     }
 
-    for (const df of datafiles) {
+    const newestFirst = [...usableSets].sort((x, y) => y.completionTime - x.completionTime || y.bsKey - x.bsKey);
+    const supplierOf = (df: DatafileInfo): BackupSet | undefined =>
+      newestFirst.find(set => set.datafiles.some(entry => entry.fileNo === df.fileNo)) ?? newestFirst[0];
+    const alreadyRestored = datafiles.filter(df => this._freshlyRestored.get(df.fileNo) === supplierOf(df)?.bsKey);
+    if (alreadyRestored.length > 0) {
       this._bus.emit({
-        type: 'RESTORE_DATAFILE_STARTED', jobId: job.id, channelId,
-        fileNo: df.fileNo, to: df.path,
+        type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'restore_skipped', pct: 10,
+        message: alreadyRestored.map(df => `skipping datafile ${df.fileNo}; already restored to file ${df.path}`).join('\n'),
       });
-      // A restore puts the datafile back on disk — that's its whole
-      // point. The instance's OPEN-time existence check (ORA-01157)
-      // relies on this file being really rewritten.
-      const sizeMb = Math.max(1, Math.round(df.sizeBytes / 1048576));
-      const saved = restoredImages[df.path];
-      this._ctx.vfs.writeFile(df.path, new TextEncoder().encode(
-        saved ?? `[ORACLE DATAFILE - ${df.tablespace} tablespace - ${sizeMb}M]`));
-      this._ctx.setDatafileNeedsRecovery?.(df.fileNo, true);
-      const restoreMs = simulateBackupElapsedMs(df.sizeBytes);
-      this._ctx.spendHostTime?.(restoreMs);
+    }
+    const pending = datafiles.filter(df => !alreadyRestored.includes(df));
+    if (pending.length === 0) {
       this._bus.emit({
-        type: 'RESTORE_DATAFILE_COMPLETED', jobId: job.id,
-        fileNo: df.fileNo, elapsedMs: restoreMs,
+        type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'restore_not_done', pct: 90,
+        message: 'restore not done; all files read only, offline, excluded, or already restored',
+      });
+      return ok(undefined);
+    }
+    const groups = new Map<number, { set: BackupSet | undefined; files: DatafileInfo[] }>();
+    for (const df of pending) {
+      const set = supplierOf(df);
+      const group = groups.get(set?.bsKey ?? -1) ?? { set, files: [] };
+      group.files.push(df);
+      groups.set(set?.bsKey ?? -1, group);
+    }
+    for (const group of [...groups.values()].sort((x, y) => (x.set?.bsKey ?? 0) - (y.set?.bsKey ?? 0))) {
+      this._bus.emit({
+        type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'restore_set', pct: 30,
+        message: `channel ${channelId}: starting datafile backup set restore\nchannel ${channelId}: specifying datafile(s) to restore from backup set`,
+      });
+      let groupMs = 0;
+      for (const df of group.files) {
+        this._bus.emit({
+          type: 'RESTORE_DATAFILE_STARTED', jobId: job.id, channelId,
+          fileNo: df.fileNo, to: df.path,
+        });
+        const sizeMb = Math.max(1, Math.round(df.sizeBytes / 1048576));
+        const saved = restoredImages[df.path];
+        this._ctx.vfs.writeFile(df.path, new TextEncoder().encode(
+          saved ?? `[ORACLE DATAFILE - ${df.tablespace} tablespace - ${sizeMb}M]`));
+        this._ctx.setDatafileNeedsRecovery?.(df.fileNo, true);
+        this._freshlyRestored.set(df.fileNo, group.set?.bsKey ?? -1);
+        const restoreMs = simulateBackupElapsedMs(df.sizeBytes);
+        this._ctx.spendHostTime?.(restoreMs);
+        groupMs += restoreMs;
+        this._bus.emit({ type: 'RESTORE_DATAFILE_COMPLETED', jobId: job.id, fileNo: df.fileNo, elapsedMs: restoreMs, inSet: true });
+      }
+      const pieces = group.set?.pieces ?? [];
+      this._bus.emit({
+        type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'restore_set_done', pct: 70,
+        message: [
+          ...pieces.flatMap((piece, index) => [
+            `channel ${channelId}: reading from backup piece ${piece.path}`,
+            `channel ${channelId}: piece handle=${piece.path} tag=${group.set?.tag.label ?? ''}`,
+            `channel ${channelId}: restored backup piece ${index + 1}`,
+          ]),
+          `channel ${channelId}: restore complete, elapsed time: ${formatElapsed(groupMs)}`,
+        ].join('\n'),
       });
     }
     this._pendingRecoveryGap = true;
@@ -1174,7 +1237,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       const targeted = params.fileNo !== undefined ? df.fileNo === Number(params.fileNo)
         : params.tablespace !== undefined ? df.tablespace.toUpperCase() === params.tablespace.toUpperCase()
           : true;
-      if (targeted) this._ctx.setDatafileNeedsRecovery?.(df.fileNo, false);
+      if (targeted) { this._ctx.setDatafileNeedsRecovery?.(df.fileNo, false); this._freshlyRestored.delete(df.fileNo); }
     }
     const recoverMs = simulateBackupElapsedMs(this._bytesOf(arcPaths));
     this._ctx.spendHostTime?.(recoverMs);

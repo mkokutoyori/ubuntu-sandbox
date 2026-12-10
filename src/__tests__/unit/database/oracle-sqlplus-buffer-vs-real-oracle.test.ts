@@ -55,8 +55,8 @@ describe('the SQL buffer', () => {
 describe('ACCEPT', () => {
   it('reads the next line, the default when it is empty, and prints its prompt without a line break', async () => {
     const out = lines(await sql("ACCEPT v PROMPT 'v: ' DEFAULT 7", '12', 'DEFINE v', "ACCEPT w PROMPT 'w: ' DEFAULT 7", '', 'DEFINE w'));
-    expect(out).toContain('v: DEFINE V            = "12" (CHAR)');
-    expect(out).toContain('w: DEFINE W            = "7" (CHAR)');
+    expect(out).toContain('v: DEFINE V               = "12" (CHAR)');
+    expect(out).toContain('w: DEFINE W               = "7" (CHAR)');
   });
   it('NUMBER pads the value to NUMWIDTH', async () => {
     const out = await sql("ACCEPT x NUMBER PROMPT 'x? '", '5', "SELECT '&x' FROM dual;");
