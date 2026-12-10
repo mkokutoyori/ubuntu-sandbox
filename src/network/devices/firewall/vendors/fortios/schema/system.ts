@@ -1581,8 +1581,9 @@ export const SYSTEM_NTP: FortiTableSpec = {
   accessGroup: 'sysgrp',
   renderOrder: 75,
   help: 'Configure system NTP information.',
+  factorySettings: { ntpsync: ['enable'], 'server-mode': ['enable'] },
   attributes: [
-    enable('ntpsync', 'Enable/disable setting the FortiGate system time by synchronizing with an NTP Server.', true),
+    enable('ntpsync', 'Enable/disable setting the FortiGate system time by synchronizing with an NTP Server.'),
     choice('type', 'Use the FortiGuard NTP server or any other available NTP Server.', [
       { keyword: 'fortiguard', description: 'Use the FortiGuard NTP server.' },
       { keyword: 'custom', description: 'Use any other available NTP server.' },
@@ -1590,7 +1591,7 @@ export const SYSTEM_NTP: FortiTableSpec = {
     count('syncinterval', 'NTP synchronization interval (1 - 1440 min).', 1, 1440, 60),
     { ...address('source-ip', 'Source IP address for communication to the NTP server.', '0.0.0.0'), rejects: rejections.nodeCheckedAddress('source-ip') },
     { ...text('source-ip6', 'Source IPv6 address for communication to the NTP server.', '::'), quoted: false },
-    enable('server-mode', 'Enable/disable FortiGate NTP Server Mode. Your FortiGate becomes an NTP server for other devices on your network. The FortiGate relays NTP requests to its configured NTP server.', true),
+    enable('server-mode', 'Enable/disable FortiGate NTP Server Mode. Your FortiGate becomes an NTP server for other devices on your network. The FortiGate relays NTP requests to its configured NTP server.'),
     { ...enable('authentication', 'Enable/disable authentication.'), availableWhen: (object) => object.effective('server-mode')[0] === 'enable' },
     { ...refList('interface', 'FortiGate interface(s) with NTP server mode enabled. Devices on your network can contact these interfaces for NTP services.',
       ['system interface']), defaultValue: ['fortilink'], availableWhen: (object) => object.effective('server-mode')[0] === 'enable' },

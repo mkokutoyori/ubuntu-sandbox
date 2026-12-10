@@ -998,6 +998,7 @@ export interface FortiTableSpec {
   readonly getAfter?: string;
   readonly getListColumns?: readonly string[];
   readonly fullShowsEmpty?: boolean;
+  readonly factorySettings?: Readonly<Record<string, readonly string[]>>;
   readonly omitDefaultsInShow?: boolean;
   readonly showWhenEmpty?: boolean;
   readonly commitDefaults?: Readonly<Record<string, readonly string[]>>;

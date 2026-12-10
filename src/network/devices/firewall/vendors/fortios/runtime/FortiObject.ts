@@ -25,6 +25,7 @@ export class FortiObject implements FortiObjectView {
   ) {
     this.attributes = attributeMap(spec);
     if (this.attributes.has('uuid') && spec.noAutoUuid !== true) this.values.set('uuid', [uuidFromSeed(`fortios:${spec.path.join(' ')}:${key}`)]);
+    for (const [name, factoryValue] of Object.entries(spec.factorySettings ?? {})) this.values.set(name, [...factoryValue]);
     this.keyAttribute = keyAttributeName(spec);
     for (const [name, childSpec] of childMap(spec)) {
       if (childSpec.kind === 'object') {

@@ -33,14 +33,10 @@
   },
   "124": {
     "command": "get",
-    "reason": "real: \"ntpsync             : disable\"; simulator: \"ntpsync             : enable\""
+    "reason": "real: \"ntpsync             : disable\"; simulator: \"ntpsync             : disable\""
   },
   "129": {
     "command": "show full",
     "reason": "real: \"config system session-helper\"; simulator: \"config system session-helper\""
-  },
-  "179": {
-    "command": "unset authentication",
-    "reason": "real: \"command parse error before 'authentication'\"; simulator: \"\""
   }
 }
