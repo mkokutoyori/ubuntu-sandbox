@@ -353,7 +353,7 @@ export abstract class BaseLexer {
 
     const upper = value.toUpperCase();
     if (this.isKeyword(upper)) {
-      return { type: TokenType.KEYWORD, value: upper, position: pos };
+      return { type: TokenType.KEYWORD, value: upper, raw: value, position: pos };
     }
     return { type: TokenType.IDENTIFIER, value, position: pos };
   }

@@ -34,7 +34,7 @@ describe('RADIUS printer against real captures', () => {
   });
 
   it('witness: fewer than 20 bytes is a truncation', () => {
-    expect(radiusText(bytesOf('0105'), 2, 1, (address) => address)).toBe('[|radius]');
+    expect(radiusText(bytesOf('0105'), 2, 1, (address) => address)).toBe(' [|radius]');
   });
 
   it('prints the one-line form without verbose', () => {

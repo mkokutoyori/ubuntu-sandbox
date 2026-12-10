@@ -13,7 +13,7 @@ export const VIEW_COLUMNS: ColumnMeta[] = [
   { name: 'OWNER', dataType: oracleVarchar2(128) },
   { name: 'VIEW_NAME', dataType: oracleVarchar2(128) },
   { name: 'TEXT_LENGTH', dataType: oracleNumber(10) },
-  { name: 'TEXT', dataType: oracleVarchar2(4000) },
+  { name: 'TEXT', dataType: { name: 'LONG', baseType: 'CLOB', nullable: true } },
   { name: 'TEXT_VC', dataType: oracleVarchar2(4000) },
   { name: 'TYPE_TEXT_LENGTH', dataType: oracleNumber(10) },
   { name: 'TYPE_TEXT', dataType: oracleVarchar2(4000) },

@@ -1,3 +1,4 @@
+import { formatNumberModel } from '../functions/numberFormatModel';
 import type { ResultSet } from '../../engine/executor/ResultSet';
 import type { TimeZone } from '@/network/core/time/TimeZone';
 import { coerceDateValue } from '../functions/dateSupport';
@@ -34,6 +35,7 @@ export interface RenderSettings {
   breaks: readonly BreakSpec[];
   computes: readonly ComputeSpec[];
   numWidth?: number;
+  numFormat?: string;
   longLength?: number;
   nullDisplay: string;
   wrap: boolean;
@@ -256,6 +258,7 @@ export class QueryResultRenderer {
       if (fmt?.noprint) return;
 
       const numeric = this.isNumericColumn(result, i);
+      const columnFormat = fmt?.format ?? (numeric ? this.settings.numFormat : undefined);
       const isDate = col.dataType?.baseType === 'DATE';
       const isLong = col.dataType?.baseType === 'CLOB';
       const timestamp = col.dataType?.baseType === 'TIMESTAMP' ? { precision: col.dataType.precision ?? 6, zone: col.dataType.name === 'TIMESTAMP WITH TIME ZONE' } : undefined;
@@ -270,20 +273,21 @@ export class QueryResultRenderer {
         width = declared !== undefined && !fmt?.heading ? declared : headerWidth;
         if (col.dataType?.baseType === 'BOOLEAN') width = BOOLEAN_DISPLAY_WIDTH;
         if (isLong) width = 80;
-        if (numeric && !fmt?.format) width = Math.max(headerWidth, this.settings.numWidth ?? NUMBER_DISPLAY_WIDTH);
-        if (isDate && !fmt?.format) {
+        if (numeric && !columnFormat) width = Math.max(headerWidth, this.settings.numWidth ?? NUMBER_DISPLAY_WIDTH);
+        if (numeric && columnFormat) width = Math.max(headerWidth, this.formatWithModel(0, columnFormat)?.length ?? 0);
+        if (isDate && !columnFormat) {
           const dateWidth = renderDateFormat(new Date(Date.UTC(2024, 8, 25, 15, 4, 5)), this.settings.dateFormat, 'date', { language: this.settings.dateLanguage }).length;
           width = fmt?.heading === undefined ? dateWidth : Math.max(headerWidth, dateWidth);
         }
-        if ((timestamp !== undefined || interval !== undefined) && !fmt?.format) width = DATETIME_DISPLAY_WIDTH;
+        if ((timestamp !== undefined || interval !== undefined) && !columnFormat) width = DATETIME_DISPLAY_WIDTH;
         for (const row of result.rows) {
-          const len = isLong ? 0 : this.renderValue(row[i], fmt?.format, numeric, isDate, timestamp, isLong, fmt?.nullText, interval).length;
+          const len = isLong ? 0 : this.renderValue(row[i], columnFormat, numeric, isDate, timestamp, isLong, fmt?.nullText, interval).length;
           if (len > width) width = len;
         }
       }
       width = Math.max(1, Math.min(width, this.settings.linesize));
 
-      plan.push({ name: displayName.toUpperCase(), header, width, numeric, sourceIndex: i, format: fmt?.format, isDate, timestamp, interval, isLong, justify: fmt?.justify, nullText: fmt?.nullText, wrap: fmt?.wrap });
+      plan.push({ name: displayName.toUpperCase(), header, width, numeric, sourceIndex: i, format: columnFormat, isDate, timestamp, interval, isLong, justify: fmt?.justify, nullText: fmt?.nullText, wrap: fmt?.wrap });
     });
     return plan;
   }
@@ -400,8 +404,9 @@ export class QueryResultRenderer {
     if (value instanceof Date) {
       return renderDateFormat(coerceDateValue(value, this.settings.serverZone ?? null) ?? value, this.settings.dateFormat, 'date', { language: this.settings.dateLanguage });
     }
-    if (numeric && format && typeof value === 'number' && this.isNumericMask(format)) {
-      return this.applyNumericMask(value, format);
+    if (numeric && format && typeof value === 'number') {
+      const formatted = this.formatWithModel(value, format);
+      if (formatted !== null) return formatted;
     }
     if (typeof value === 'number') {
       const text = this.renderNumberToWidth(value, this.settings.numWidth ?? NUMBER_DISPLAY_WIDTH);
@@ -443,34 +448,11 @@ export class QueryResultRenderer {
     return sawNumber || (!result.rows.some(row => row[index] !== null && row[index] !== undefined) && ['NUMERIC', 'INTEGER', 'DECIMAL', 'FLOAT', 'DOUBLE', 'SMALLINT', 'BIGINT', 'REAL'].includes(String(result.columns[index]?.dataType?.baseType)));
   }
 
-  private isNumericMask(format: string): boolean {
-    return /^[$]?[09,.]+$/.test(format);
-  }
-
-  private applyNumericMask(value: number, mask: string): string {
-    const hasDollar = mask.startsWith('$');
-    const digitsMask = hasDollar ? mask.slice(1) : mask;
-    const dotIndex = digitsMask.indexOf('.');
-    const intMask = dotIndex >= 0 ? digitsMask.slice(0, dotIndex) : digitsMask;
-    const decMask = dotIndex >= 0 ? digitsMask.slice(dotIndex + 1) : '';
-    const intCapacity = (intMask.match(/[09]/g) ?? []).length;
-    const negative = value < 0;
-    const abs = Math.abs(value);
-    const fixed = abs.toFixed(decMask.length);
-    const [intPart, decPart] = fixed.split('.');
-
-    if (intPart.length > intCapacity) return '#'.repeat(mask.length + (negative ? 1 : 0));
-
-    const minIntDigits = ((/0/.test(intMask) ? intMask.slice(intMask.indexOf('0')) : '').match(/[09]/g) ?? []).length;
-    const paddedInt = intPart.padStart(Math.max(intPart.length, minIntDigits || 1), '0');
-    const grouped = intMask.includes(',')
-      ? paddedInt.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
-      : paddedInt;
-
-    let text = grouped;
-    if (decMask.length > 0) text += `.${decPart}`;
-    if (hasDollar) text = `$${text}`;
-    if (negative) text = `-${text}`;
-    return text;
+  private formatWithModel(value: number, model: string): string | null {
+    try {
+      return formatNumberModel(value, model);
+    } catch {
+      return null;
+    }
   }
 }

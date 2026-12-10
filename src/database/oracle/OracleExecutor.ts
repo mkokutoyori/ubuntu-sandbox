@@ -4844,6 +4844,7 @@ export class OracleExecutor extends BaseExecutor {
         dataType: parseOracleType(col.dataType.name, col.dataType.precision, col.dataType.scale, col.dataType.lengthUnit),
         ordinalPosition: i,
         defaultExpr: col.defaultValue,
+        defaultText: col.defaultText,
       };
       if (col.defaultOnNull) meta.defaultOnNull = true;
       if (col.invisible) meta.invisible = true;
@@ -5126,6 +5127,7 @@ export class OracleExecutor extends BaseExecutor {
           ordinalPosition: meta.columns.length,
           defaultValue: defaultVal,
           defaultExpr: col.defaultValue,
+          defaultText: col.defaultText,
           ...(col.defaultOnNull ? { defaultOnNull: true } : {}),
           ...(col.invisible ? { invisible: true } : {}),
           ...(col.virtual ? { virtual: { expr: col.virtual.expr, text: col.virtual.text } } : {}),
@@ -5150,7 +5152,7 @@ export class OracleExecutor extends BaseExecutor {
         if (!existing) throw new OracleError(904, `"${col.name.toUpperCase()}": invalid identifier`);
         // Update data type (a typeless MODIFY — `(col NOT NULL)` — leaves it).
         if (col.dataType.name) {
-          existing.dataType = parseOracleType(col.dataType.name, col.dataType.precision, col.dataType.scale, col.dataType.lengthUnit);
+          existing.dataType = { ...parseOracleType(col.dataType.name, col.dataType.precision, col.dataType.scale, col.dataType.lengthUnit), nullable: existing.dataType.nullable };
         }
         const colNameU = col.name.toUpperCase();
         const colIdx = meta.columns.findIndex(c => c.name === colNameU);
@@ -5210,6 +5212,18 @@ export class OracleExecutor extends BaseExecutor {
           throw new OracleError(957, 'duplicate column name');
         }
         target.name = newUpper;
+        const renamed = (columns: readonly string[]): string[] => columns.map(name => (name === oldUpper ? newUpper : name));
+        const renamedInText = (text: string): string => text.split(/('(?:[^']|'')*')/).map((part, index) => (index % 2 === 1 ? part : part.replace(new RegExp(`(?<![\\w$#"])"?${oldUpper}"?(?![\\w$#"])`, 'gi'), `"${newUpper}"`))).join('');
+        for (const constraint of meta.constraints) {
+          constraint.columns = renamed(constraint.columns);
+          if (constraint.checkExpression !== undefined) constraint.checkExpression = renamedInText(constraint.checkExpression);
+        }
+        for (const index of this.storage.getIndexes(schema).filter(i => i.tableName.toUpperCase() === tableName)) index.columns = renamed(index.columns);
+        for (const other of this.storage.getAllTables()) {
+          for (const constraint of other.constraints ?? []) {
+            if (constraint.type === 'FOREIGN_KEY' && constraint.refTable !== undefined && constraint.refTable.toUpperCase().split('.').pop() === tableName && constraint.refColumns) constraint.refColumns = renamed(constraint.refColumns);
+          }
+        }
         // Migrate stored row keys when rows are dict-keyed.
         const rows = this.storage.getRows?.(schema, tableName) ?? [];
         for (const row of rows) {

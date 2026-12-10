@@ -1491,6 +1491,7 @@ export class SQLPlusSession {
         breaks: this.reportSpecs.breakSpecs(),
         computes: this.reportSpecs.computeSpecs(),
         numWidth: this.settings.numwidth,
+        numFormat: this.settings.numformat === '' ? undefined : this.settings.numformat,
         longLength: this.settings.long,
         nullDisplay: this.settings.null_display,
         wrap: this.settings.wrap,
@@ -1555,8 +1556,8 @@ export class SQLPlusSession {
   // ── SET command ──────────────────────────────────────────────────
 
   private static readonly SET_OPTIONS_WITH_ONE_VALUE = new Set([
-    'LINESIZE', 'LIN', 'PAGESIZE', 'PAGES', 'FEEDBACK', 'FEED', 'HEADING', 'HEAD', 'ECHO', 'VERIFY', 'VER', 'TIMING', 'TIMI', 'TIME', 'TRIMSPOOL', 'TRIMS',
-    'TRIMOUT', 'TRIMOU', 'TRIMO', 'TRIM', 'TAB', 'AUTOCOMMIT', 'AUTO', 'LONG', 'LONGCHUNKSIZE', 'NUMWIDTH', 'NUM', 'COLSEP', 'TERMOUT', 'TERM', 'UNDERLINE', 'UND', 'ARRAYSIZE', 'ARRAY',
+    'LINESIZE', 'LIN', 'PAGESIZE', 'PAGES', 'FEEDBACK', 'FEED', 'HEADING', 'HEAD', 'HEADI', 'HEADIN', 'ECHO', 'VERIFY', 'VER', 'TIMING', 'TIMI', 'TIME', 'TRIMSPOOL', 'TRIMS',
+    'TRIMOUT', 'TRIMOU', 'TRIMO', 'TRIM', 'TAB', 'AUTOCOMMIT', 'AUTO', 'LONG', 'LONGCHUNKSIZE', 'NUMFORMAT', 'NUMF', 'NUMWIDTH', 'NUM', 'COLSEP', 'TERMOUT', 'TERM', 'UNDERLINE', 'UND', 'ARRAYSIZE', 'ARRAY',
     'DEFINE', 'DEF', 'SCAN', 'SERVEROUTPUT', 'SERVEROUT', 'SPACE', 'NULL', 'WRAP', 'PAUSE', 'ESCAPE', 'ESC', 'NEWPAGE', 'NEWPAG', 'NEWPA', 'NEWP',
   ]);
 
@@ -1604,6 +1605,9 @@ export class SQLPlusSession {
         this.settings.pagesize = isNaN(parsed) ? 14 : parsed;
         break;
       }
+      case 'NUMFORMAT': case 'NUMF':
+        this.settings.numformat = value.replace(/^(['"])(.*)\1$/, '$2');
+        break;
       case 'NUMWIDTH': case 'NUM': {
         const parsed = parseInt(value);
         this.settings.numwidth = isNaN(parsed) ? 10 : parsed;
@@ -1634,7 +1638,7 @@ export class SQLPlusSession {
         this.settings.timing = value.toUpperCase() === 'ON';
         if (this.executor) this.executor.updateContext({ timing: this.settings.timing });
         break;
-      case 'HEADING': case 'HEA':
+      case 'HEADING': case 'HEA': case 'HEAD': case 'HEADI': case 'HEADIN':
         this.settings.heading = value.toUpperCase() !== 'OFF';
         break;
       case 'ECHO':
@@ -1765,7 +1769,7 @@ export class SQLPlusSession {
       case 'AUTOCOMMIT': case 'AUTO':
         output.push(`autocommit ${this.settings.autocommit ? 'ON' : 'OFF'}`);
         break;
-      case 'HEADING': case 'HEA':
+      case 'HEADING': case 'HEA': case 'HEAD': case 'HEADI': case 'HEADIN':
         output.push(`heading ${this.settings.heading ? 'ON' : 'OFF'}`);
         break;
       case 'SGA': {

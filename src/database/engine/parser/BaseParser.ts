@@ -1079,6 +1079,7 @@ export abstract class BaseParser {
       ? { type: 'TypeSpec', position: pos, name: '' }
       : this.parseTypeSpec();
     let defaultValue: Expression | undefined;
+    let defaultText: string | undefined;
     let defaultOnNull = false;
     let invisible: boolean | undefined;
     let virtual: { expr: Expression; text: string } | undefined;
@@ -1088,7 +1089,9 @@ export abstract class BaseParser {
     for (;;) {
       if (this.matchKeyword('DEFAULT')) {
         defaultOnNull = this.matchKeyword('ON') ? (this.expectKeyword('NULL'), true) : false;
+        const defaultStart = this.pos;
         defaultValue = this.parseExpression();
+        defaultText = this.writtenText(defaultStart, this.pos);
       } else if (this.checkIdentifierOrKeyword('INVISIBLE')) {
         this.advance();
         invisible = true;
@@ -1123,7 +1126,7 @@ export abstract class BaseParser {
       constraints.push(constraint);
     }
 
-    return { type: 'ColumnDefinition', position: pos, name, dataType, defaultValue, defaultOnNull: defaultOnNull || undefined, invisible, virtual, identity, constraints };
+    return { type: 'ColumnDefinition', position: pos, name, dataType, defaultValue, defaultText, defaultOnNull: defaultOnNull || undefined, invisible, virtual, identity, constraints };
   }
 
   private peekAfterGenerated(): 'IDENTITY' | 'EXPRESSION' {
@@ -1132,6 +1135,15 @@ export abstract class BaseParser {
     while (words.length < 4 && this.tokens[at] !== undefined) { words.push(this.tokens[at].value.toUpperCase()); at++; }
     const asAt = words.indexOf('AS');
     return asAt >= 0 && words[asAt + 1] === '(' ? 'EXPRESSION' : 'IDENTITY';
+  }
+
+  private writtenText(from: number, to: number): string {
+    return this.tokens.slice(from, to).map((token, index, all) => {
+      const previous = all[index - 1];
+      const gap = previous !== undefined && token.position.offset > previous.position.offset + (previous.raw ?? previous.value).length;
+      const text = token.type === TokenType.STRING_LITERAL && !token.value.startsWith("'") ? `'${token.value.replace(/'/g, "''")}'` : token.value;
+      return (gap ? ' ' : '') + (token.raw ?? text);
+    }).join('');
   }
 
   private parseVirtualColumnBody(): { expr: Expression; text: string } {

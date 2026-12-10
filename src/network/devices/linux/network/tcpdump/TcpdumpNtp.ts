@@ -1,3 +1,4 @@
+import { signalLongjmp } from './TcpdumpTruncated';
 const MODE_NAMES: readonly string[] = [
   'unspecified', 'symmetric active', 'symmetric passive', 'Client', 'Server', 'Broadcast', 'Control Message', 'Reserved',
 ];
@@ -90,8 +91,8 @@ function controlLines(bytes: readonly number[]): string[] {
   return lines;
 }
 
-function trailerLines(bytes: readonly number[]): string[] {
-  const remaining = bytes.length - NTP_HEADER;
+function trailerLines(bytes: readonly number[], length: number): string[] {
+  const remaining = length - NTP_HEADER;
   if (remaining === 4) return [`\tKey id: ${u32(bytes, NTP_HEADER)}`];
   if (remaining === 20 || remaining === 24) {
     const digest = bytes.slice(NTP_HEADER + 4).map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -100,18 +101,22 @@ function trailerLines(bytes: readonly number[]): string[] {
   return remaining > 0 ? [`\t(${remaining} more bytes after the header)`] : [];
 }
 
-export function ntpText(bytes: readonly number[], verbose: number, checksumToken: string): string {
+export function ntpText(bytes: readonly number[], length: number, verbose: number, checksumToken: string): string {
+  if (bytes.length === 0) {
+    signalLongjmp();
+    return ' [|ntp]';
+  }
   const first = bytes[0] ?? 0;
   const mode = first & 0x7;
-  const head = `NTPv${(first >> 3) & 0x7}, ${MODE_NAMES[mode]}, length ${bytes.length}`;
+  const head = `NTPv${(first >> 3) & 0x7}, ${MODE_NAMES[mode]}, length ${length}`;
   if (verbose === 0) return head;
   const prefix = checksumToken;
   if (mode === 7) return `${prefix}${head}\n\t${leapText(first)}`;
   if (mode === 6) {
-    if (bytes.length < CONTROL_HEADER) return `${prefix}${head}\n\t${leapText(first)} (invalid)`;
+    if (length < CONTROL_HEADER) return `${prefix}${head}\n\t${leapText(first)} (invalid)`;
     return [`${prefix}${head}`, ...controlLines(bytes)].join('\n');
   }
-  if (bytes.length < NTP_HEADER) return `${prefix}${head}\n\t${leapText(first)} (invalid)`;
+  if (length < NTP_HEADER) return `${prefix}${head}\n\t${leapText(first)} (invalid)`;
   const stratum = bytes[1];
   const origin = timestampOf(bytes, 24);
   const receive = timestampOf(bytes, 32);
@@ -126,7 +131,7 @@ export function ntpText(bytes: readonly number[], verbose: number, checksumToken
     `\t  Transmit Timestamp:   ${timeText(transmit)}`,
     `\t    Originator - Receive Timestamp:  ${deltaText(origin, receive)}`,
     `\t    Originator - Transmit Timestamp: ${deltaText(origin, transmit)}`,
-    ...trailerLines(bytes),
+    ...trailerLines(bytes, length),
   ].join('\n');
 }
 

@@ -19,6 +19,8 @@ export interface Token {
   type: TokenType;
   /** Raw text exactly as it appeared in the source */
   value: string;
+  /** Keyword as written, when value was upper-cased */
+  raw?: string;
   /** Position in the source text */
   position: SourcePosition;
 }
