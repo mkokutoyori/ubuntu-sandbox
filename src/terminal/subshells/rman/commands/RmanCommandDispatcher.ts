@@ -47,8 +47,9 @@ import {
   CreateScriptCommand, ReplaceScriptCommand, DeleteScriptCommand,
   PrintScriptCommand, ExecuteScriptCommand, ListScriptNamesCommand,
 } from './ScriptCommands';
-import { RMAN_ERRORS, RMAN_LIST_KEYWORDS, rmanFailure } from '../core/RmanMessages';
-import { listBackupClauseOrderError, listSyntaxError, unknownWordSyntaxError } from '../core/storedScriptSyntax';
+import { RMAN_ERRORS, RMAN_LIST_KEYWORDS, rmanFailure, rmanMessage } from '../core/RmanMessages';
+import { JobBuilder } from '../job/JobBuilder';
+import { backupTailVerdict, listBackupClauseOrderError, listSyntaxError, unknownWordSyntaxError } from '../core/storedScriptSyntax';
 
 function normalizedBackupLine(line: string): string {
   return line.trim().replace(/^(BACKUP)\s+AS\s+(COMPRESSED\s+)?BACKUPSET\s+(.*)$/i,
@@ -78,6 +79,14 @@ export class RmanCommandDispatcher {
 
   dispatch(line: string, cmdCtx: RmanCommandContext): Result<string[], RmanError> {
     const trimmed = normalizedBackupLine(line);
+    const allocated = new Set([...(cmdCtx.userChannels?.keys() ?? [])].map(name => name.toUpperCase()));
+    const backupTail = backupTailVerdict(trimmed, allocated);
+    if (backupTail?.kind === 'syntax') return err(backupTail.error);
+    if (backupTail !== null) {
+      const refusal = rmanMessage(backupTail.kind === 'pluggable' ? RMAN_ERRORS.RMAN_06813 : RMAN_ERRORS.RMAN_06033, backupTail.name);
+      const refused = cmdCtx.engine.run(JobBuilder.backupDatabase({ refusal }));
+      return refused.ok ? ok([]) : (refused as Result<string[], RmanError>);
+    }
     for (const { pattern, command } of this._entries) {
       // Test the upper-cased line so command keywords are case-insensitive,
       // but if there are capture groups, re-run against the original line

@@ -202,6 +202,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (!isSpfile && instanceState === 'NOMOUNT') {
       return err(rmanDatabaseNotMounted());
     }
+    if (params.refusal !== undefined) return err(rmanStack(params.refusal));
     if (params.keepForever === 'true') return err(rmanFailure(RMAN_ERRORS.RMAN_06522));
     const incLevel = params.incrementalLevel === '0' || params.incrementalLevel === '1'
       ? (Number(params.incrementalLevel) as 0 | 1)

@@ -25,8 +25,10 @@ export const JobBuilder = {
     excludeTablespaces?: ReadonlyArray<string>;
     asCopy?: boolean;
     maxCorrupt?: string;
+    refusal?: string;
   } = {}): RmanJob {
     const params: Record<string, string> = {};
+    if (opts.refusal)          params.refusal       = opts.refusal;
     if (opts.maxCorrupt)       params.maxCorrupt    = opts.maxCorrupt;
     if (opts.tag)              params.tag           = opts.tag;
     if (opts.format)           params.format        = opts.format;
@@ -40,7 +42,7 @@ export const JobBuilder = {
       params.excludeTablespaces = opts.excludeTablespaces.map(s => s.toUpperCase()).join(',');
     }
     if (opts.asCopy) params.asCopy = 'true';
-    return _make('BACKUP_DATABASE', opts.asCopy || opts.keepForever ? [] : [
+    return _make('BACKUP_DATABASE', opts.asCopy || opts.keepForever || opts.refusal ? [] : [
       { name: 'start_backup',  pct: 10, message: 'channel ORA_DISK_1: starting full datafile backup set' },
       { name: 'specify_files', pct: 20, message: 'channel ORA_DISK_1: specifying datafile(s) in backup set' },
     ], params);
