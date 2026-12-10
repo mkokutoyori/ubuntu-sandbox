@@ -1,4 +1,5 @@
 import { tokenizePlsql, PlsqlToken, PlsqlLexParseError } from './PlsqlLexer';
+import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
 import type {
   Block, Stmt, Expr, Declaration, TypeRef, CallArg, ExceptionHandler,
   AssignTarget, ParamDecl, SubprogramDecl, VarDecl, CursorDecl,
@@ -97,10 +98,16 @@ export class PlsqlParser {
     throw new PlsqlLexParseError(`PLS-00103: ${msg}`, this.cur().line);
   }
 
+  private encountered(): never {
+    const token = this.cur();
+    const column = token.pos - (this.source.lastIndexOf('\n', token.pos - 1) + 1) + 1;
+    throw new PlsqlLexParseError(oracleError(ORACLE_ERRORS.PLS_00103, token.value), token.line, column);
+  }
+
   parseProgram(): Block {
     const block = this.parseBlock();
     if (this.isOp(';')) this.advance();
-    if (!this.atEof()) this.err(`unexpected trailing input '${this.cur().value}'`);
+    if (!this.atEof()) this.encountered();
     return block;
   }
 

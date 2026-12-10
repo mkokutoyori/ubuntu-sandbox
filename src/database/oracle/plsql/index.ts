@@ -1,6 +1,7 @@
 import { parsePlsql } from './PlsqlParser';
 import { PlsqlInterpreter } from './PlsqlInterpreter';
 import { PlsqlException } from './PlsqlException';
+import { PlsqlLexParseError } from './PlsqlLexer';
 import type { PlsqlHost, Scalar } from './PlsqlValue';
 
 export { PlsqlLexParseError } from './PlsqlLexer';
@@ -15,6 +16,8 @@ export interface PlsqlRunOutcome {
   parseError: boolean;
   /** Compiler diagnostic when parseError is true (PLS-00103 style). */
   parseErrorMessage?: string;
+  parseErrorLine?: number;
+  parseErrorColumn?: number;
   error: PlsqlException | null;
 }
 
@@ -56,7 +59,8 @@ export function* runAnonymousBlockSteps(source: string, host: PlsqlHost, binds?:
     block = parsePlsql(source);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    return { ok: false, parseError: true, parseErrorMessage: msg, error: null };
+    const position = e instanceof PlsqlLexParseError && e.column > 0 ? { parseErrorLine: e.line, parseErrorColumn: e.column } : {};
+    return { ok: false, parseError: true, parseErrorMessage: msg, ...position, error: null };
   }
   const interp = new PlsqlInterpreter(host);
   try {

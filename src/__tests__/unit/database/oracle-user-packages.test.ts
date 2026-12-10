@@ -11,6 +11,7 @@ import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { resetAllOracleInstances } from '@/terminal/commands/database';
 import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
+import { typeLines } from '../../support/sqlplusTyping';
 
 beforeEach(() => {
   resetCounters();
@@ -31,9 +32,7 @@ function session(srv: LinuxServer): SqlPlusSubShell {
 
 /** Feed input line by line, exactly like the terminal does. */
 function run(sh: SqlPlusSubShell, sql: string): string {
-  const out: string[] = [];
-  for (const line of sql.trim().split('\n')) out.push(...sh.processLine(line).output);
-  return out.join('\n');
+  return typeLines(sh, sql).join('\n');
 }
 
 const EMP_PKG_SPEC = `CREATE OR REPLACE PACKAGE emp_pkg IS

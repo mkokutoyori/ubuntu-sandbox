@@ -27,6 +27,7 @@ import { resetCounters } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { resetAllOracleInstances } from '@/terminal/commands/database';
+import { typed } from '../../support/sqlplusTyping';
 
 // ── Matcher harness ───────────────────────────────────────────────
 
@@ -76,7 +77,7 @@ function makeUserShell(name: string, user: string, password: string) {
 }
 
 function run(sh: ReturnType<typeof makeSysShell>, sql: string): string {
-  return sh.processLine(sql).output.join('\n');
+  return typed(sh, sql);
 }
 
 function drive(sh: ReturnType<typeof makeSysShell>, cases: Case[]): void {

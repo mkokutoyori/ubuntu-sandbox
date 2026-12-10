@@ -31,6 +31,7 @@ import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { resetAllOracleInstances } from '@/terminal/commands/database';
 import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
+import { typed } from '../../support/sqlplusTyping';
 
 beforeEach(() => {
   resetCounters();
@@ -47,7 +48,7 @@ function sysdba(name: string) {
 }
 
 const run = (sh: ReturnType<typeof sysdba>, sql: string): string =>
-  sh.processLine(sql).output.join('\n');
+  typed(sh, sql);
 
 const addPolicy = (opts: string) =>
   `BEGIN DBMS_RLS.ADD_POLICY(${opts}); END;`;

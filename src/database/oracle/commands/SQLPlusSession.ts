@@ -117,6 +117,7 @@ function elapsedLine(milliseconds: number): string {
 const MAXIMUM_SPACE = 10;
 
 const NEWPAGE_USAGE = 'Usage: SET NEWP[AGE] { 1 | n | NONE }';
+const BLOCK_TERMINATOR = '.';
 
 const RECORD_SEPARATOR_MODES: readonly { readonly keyword: string; readonly shortest: number; readonly setting: SQLPlusSettings['recsep'] }[] = [
   { keyword: 'WRAPPED', shortest: 2, setting: 'WRAP' },
@@ -163,6 +164,25 @@ export interface SqlPlusFileIO {
   resolve(path: string): string;
   read(path: string): string | null;
   write(path: string, content: string): boolean;
+}
+
+/**
+ * CREATE statements that introduce a PL/SQL unit. Their source embeds
+ * semicolons, so they are collected until the terminating slash rather
+ * than executed at the first `;` like plain SQL. CREATE TYPE is left
+ * to the SQL path: its spec form (AS OBJECT/TABLE OF/VARRAY) carries
+ * no PL/SQL body and executes as a single statement here.
+ */
+const STORED_UNIT_START = /^CREATE\s+(OR\s+REPLACE\s+)?(EDITIONABLE\s+|NONEDITIONABLE\s+)?(PROCEDURE|FUNCTION|PACKAGE(\s+BODY)?|TRIGGER)\b/i;
+const ANONYMOUS_BLOCK_START = /^(BEGIN|DECLARE)\b/i;
+
+export function opensStoredUnit(text: string): boolean {
+  return STORED_UNIT_START.test(text.trimStart());
+}
+
+export function opensPlsqlBlock(text: string): boolean {
+  const start = text.trimStart();
+  return ANONYMOUS_BLOCK_START.test(start) || STORED_UNIT_START.test(start);
 }
 
 export const SQLPLUS_RELEASE_LINE = 'SQL*Plus: Release 19.0.0.0.0 - Production';
@@ -813,8 +833,6 @@ export class SQLPlusSession {
     }
   }
 
-  private blockRanAtItsEnd = false;
-
   private commandContinuation: string | null = null;
 
   private dispatchLine(line: string): SQLPlusResult {
@@ -823,27 +841,16 @@ export class SQLPlusSession {
       this.commandContinuation = null;
     }
     const trimmed = line.trim();
-    const slashAfterAutoRun = this.blockRanAtItsEnd && trimmed === '/';
-    this.blockRanAtItsEnd = false;
-    if (slashAfterAutoRun) return this.ok();
 
-    // If we're accumulating a PL/SQL block
     if (this.plsqlMode) {
       return this.handlePLSQLLine(trimmed, line.replace(/\s+$/, ''));
     }
 
-    // If we're accumulating a multi-line SQL buffer
     if (this.sqlBuffer.length > 0) {
-      // Single / on its own line means "execute buffer"
       if (trimmed === '/') {
         return this.executeBuffer();
       }
-      // Blank line — clear buffer in SQL*Plus
-      if (trimmed === '') {
-        this.sqlBuffer = '';
-        this.lineNumber = 0;
-        return { output: [], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
-      }
+      if (trimmed === '' || trimmed === BLOCK_TERMINATOR) return this.keepCollectedInBuffer();
       // Check if line ends with ;
       if (trimmed.endsWith(';')) {
         this.sqlBuffer += (this.sqlBuffer ? '\n' : '') + trimmed.slice(0, -1);
@@ -874,15 +881,7 @@ export class SQLPlusSession {
       }
     }
 
-    // PL/SQL unit DDL comes before the generic SQL path: its body
-    // contains semicolons, so SQL*Plus collects source lines until the
-    // terminating slash instead of executing on the first `;`.
-    if (this.isPlsqlUnitStart(upper)) {
-      // A complete one-line unit (`… END;` / `… END name;`) runs now.
-      if (/\bEND(\s+\w+)?\s*;$/i.test(trimmed)) {
-        this.blockRanAtItsEnd = true;
-        return this.executeSql(trimmed.replace(/;\s*$/, ''));
-      }
+    if (opensStoredUnit(upper)) {
       this.plsqlMode = true;
       this.plsqlUnitMode = true;
       this.plsqlDepth = 0;
@@ -904,7 +903,7 @@ export class SQLPlusSession {
       return this.executeSql(trimmed);
     }
 
-    if (upper.startsWith('BEGIN') || upper.startsWith('DECLARE')) {
+    if (ANONYMOUS_BLOCK_START.test(upper)) {
       return this.startPLSQLBlock(trimmed);
     }
 
@@ -1010,7 +1009,7 @@ export class SQLPlusSession {
         name: '/',
         matches: (_u, t) => t === '/',
         run: () => {
-          if (this.lastStatement) return this.executeSql(this.lastStatement);
+          if (this.lastStatement) return this.runStatement(this.lastStatement);
           return this.ok(['SP2-0103: Nothing in SQL buffer to run.']);
         },
       },
@@ -1027,7 +1026,7 @@ export class SQLPlusSession {
           const lines = this.bufferLines();
           this.editLine = lines.length - 1;
           const listed = lines.map((_, index) => this.showBufferLine(lines, index));
-          const executed = this.executeSql(this.lastStatement);
+          const executed = this.runStatement(this.lastStatement);
           return { ...executed, output: [...listed, ...executed.output] };
         },
       },
@@ -1257,17 +1256,6 @@ export class SQLPlusSession {
 
     // Count initial depth
     this.updatePLSQLDepth(line);
-
-    // Check if the entire block is on one line (e.g., BEGIN NULL; END;)
-    const upper = line.toUpperCase().trim();
-    if (upper.endsWith('END;') || upper.match(/\bEND\s+\w+\s*;$/i)) {
-      // Check if depth is back to 0
-      if (this.plsqlDepth <= 0) {
-        this.blockRanAtItsEnd = true;
-        return this.executePLSQLBuffer();
-      }
-    }
-
     return { output: [], exit: false, needsMoreInput: true, prompt: `  ${this.lineNumber}  ` };
   }
 
@@ -1276,25 +1264,10 @@ export class SQLPlusSession {
     if (trimmed === '/') {
       return this.executePLSQLBuffer();
     }
-
-    // Blank line in PL/SQL doesn't cancel (unlike regular SQL)
+    if (trimmed === BLOCK_TERMINATOR) return this.keepCollectedInBuffer();
     this.sqlBuffer += '\n' + raw;
     this.lineNumber++;
     this.updatePLSQLDepth(trimmed);
-
-    // Check for END; at depth 0 — PL/SQL block complete, but SQL*Plus
-    // traditionally requires / on the next line.  However, if the line
-    // ends with END; and the depth is back to 0, auto-execute (common in
-    // simulators). Unit DDL (CREATE PACKAGE/PROCEDURE/…) never
-    // auto-executes: a member's `END;` is indistinguishable from the
-    // unit's, so only the terminating slash runs it — real SQL*Plus
-    // behaviour.
-    const upper = trimmed.toUpperCase().replace(/\s+/g, ' ').trim();
-    if (!this.plsqlUnitMode && (upper === 'END;' || upper.match(/^END\s+\w+\s*;$/i)) && this.plsqlDepth <= 0) {
-      this.blockRanAtItsEnd = true;
-      return this.executePLSQLBuffer();
-    }
-
     return { output: [], exit: false, needsMoreInput: true, prompt: `  ${this.lineNumber}  ` };
   }
 
@@ -1312,6 +1285,29 @@ export class SQLPlusSession {
     while ((m = closers.exec(upper)) !== null) this.plsqlDepth--;
   }
 
+  private keepCollectedInBuffer(): SQLPlusResult {
+    const collected = this.sqlBuffer.trim();
+    this.sqlBuffer = '';
+    this.lineNumber = 0;
+    this.plsqlMode = false;
+    this.plsqlUnitMode = false;
+    this.plsqlDepth = 0;
+    this.lastStatement = collected;
+    this.editLine = Math.max(0, collected.split('\n').length - 1);
+    return this.ok();
+  }
+
+  private collecting(): boolean {
+    return this.plsqlMode || this.sqlBuffer.length > 0;
+  }
+
+  private runStatement(text: string): SQLPlusResult {
+    if (!opensPlsqlBlock(text)) return this.executeSql(text);
+    const executed = text.replace(/;\s*$/, '');
+    this.blockSource = { executed, written: text };
+    return this.executeSql(executed);
+  }
+
   private executePLSQLBuffer(): SQLPlusResult {
     const sql = this.sqlBuffer.trim();
     this.sqlBuffer = '';
@@ -1323,22 +1319,7 @@ export class SQLPlusSession {
     if (!sql) {
       return { output: ['SP2-0103: Nothing in SQL buffer to run.'], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
     }
-
-    // Remove trailing ; from the whole block if present
-    const cleanSql = sql.replace(/;\s*$/, '');
-    this.blockSource = { executed: cleanSql, written: sql };
-    return this.executeSql(cleanSql);
-  }
-
-  /**
-   * CREATE statements that introduce a PL/SQL unit. Their source embeds
-   * semicolons, so they are collected until the terminating slash rather
-   * than executed at the first `;` like plain SQL. CREATE TYPE is left
-   * to the SQL path: its spec form (AS OBJECT/TABLE OF/VARRAY) carries
-   * no PL/SQL body and executes as a single statement here.
-   */
-  private isPlsqlUnitStart(upper: string): boolean {
-    return /^CREATE\s+(OR\s+REPLACE\s+)?(EDITIONABLE\s+|NONEDITIONABLE\s+)?(PROCEDURE|FUNCTION|PACKAGE(\s+BODY)?|TRIGGER)\b/.test(upper);
+    return this.runStatement(sql);
   }
 
   private isSqlStart(upper: string): boolean {
@@ -1377,6 +1358,7 @@ export class SQLPlusSession {
   }
 
   private executeSql(sql: string): SQLPlusResult {
+    const writtenBlock = this.blockSource !== null && this.blockSource.executed === sql ? this.blockSource.written : null;
     if (!this.connected || (!this.executor && !this.netSession)) {
       const verb = /^\s*(EXEC(?:UTE)?)\b/i.exec(sql);
       return this.notConnected(verb === null ? undefined : 'EXECUTE');
@@ -1411,8 +1393,8 @@ export class SQLPlusSession {
     }
 
     if (this.executor) this.executor.sqlplusBinds = null;
-    this.lastStatement = sql;
-    this.editLine = Math.max(0, sql.split('\n').length - 1);
+    this.lastStatement = writtenBlock ?? sql;
+    this.editLine = Math.max(0, this.lastStatement.split('\n').length - 1);
     const sentToServer = sql;
     sql = this.withBinds(sql, /^\s*(?:BEGIN|DECLARE|CALL)\b/i.test(sql));
     const output: string[] = [...substituted.verifyLines];
@@ -2752,7 +2734,7 @@ export class SQLPlusSession {
         return { output, spooled: [], exit: true, exitCode: inner.exitCode, needsMoreInput: false, prompt: inner.prompt };
       }
     }
-    return { output, spooled: [], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+    return { output, spooled: [], exit: false, needsMoreInput: this.collecting(), prompt: this.collecting() ? `  ${this.lineNumber}  ` : this.getPrompt() };
   }
 
   // ── COLUMN ──────────────────────────────────────────────────────

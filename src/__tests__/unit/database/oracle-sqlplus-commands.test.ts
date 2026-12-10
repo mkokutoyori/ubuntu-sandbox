@@ -8,6 +8,7 @@
 import { describe, test, expect, beforeEach } from 'vitest';
 import { OracleDatabase } from '../../../database/oracle/OracleDatabase';
 import { SQLPlusSession } from '../../../database/oracle/commands/SQLPlusSession';
+import { typeStatement, typed } from '../../support/sqlplusTyping';
 
 let db: OracleDatabase;
 let session: SQLPlusSession;
@@ -668,18 +669,18 @@ describe('PL/SQL compilation errors and SHOW ERRORS', () => {
   const validProc = 'CREATE OR REPLACE PROCEDURE good_proc AS BEGIN NULL; END;';
 
   test('a valid procedure compiles without warnings', () => {
-    const out = output(validProc);
+    const out = typed(session, validProc);
     expect(out).toContain('Procedure created.');
     expect(out).not.toContain('Warning');
   });
 
   test('a broken procedure is created with a compilation warning', () => {
-    const out = output(brokenProc);
+    const out = typed(session, brokenProc);
     expect(out).toContain('Warning: Procedure created with compilation errors.');
   });
 
   test('SHOW ERRORS lists errors of the last compiled unit', () => {
-    cmd(brokenProc);
+    typeStatement(session, brokenProc);
     const out = output('SHOW ERRORS');
     expect(out).toContain('Errors for PROCEDURE BAD_PROC:');
     expect(out).toContain('LINE/COL ERROR');
@@ -687,35 +688,35 @@ describe('PL/SQL compilation errors and SHOW ERRORS', () => {
   });
 
   test('SHOW ERRORS PROCEDURE name targets a specific unit', () => {
-    cmd(brokenProc);
-    cmd(validProc);
+    typeStatement(session, brokenProc);
+    typeStatement(session, validProc);
     const out = output('SHOW ERRORS PROCEDURE BAD_PROC');
     expect(out).toMatch(/PLS-00103/);
   });
 
   test('SHOW ERRORS reports No errors. after a clean recompile', () => {
-    cmd(brokenProc);
-    cmd('CREATE OR REPLACE PROCEDURE bad_proc AS BEGIN NULL; END;');
+    typeStatement(session, brokenProc);
+    typeStatement(session, 'CREATE OR REPLACE PROCEDURE bad_proc AS BEGIN NULL; END;');
     const out = output('SHOW ERRORS');
     expect(out).toContain('No errors.');
   });
 
   test('USER_ERRORS exposes the compilation errors', () => {
-    cmd(brokenProc);
+    typeStatement(session, brokenProc);
     const out = output('SELECT name, type, line, text FROM user_errors;');
     expect(out).toContain('BAD_PROC');
     expect(out).toMatch(/PLS-00103/);
   });
 
   test('DBA_OBJECTS reports the unit as INVALID', () => {
-    cmd(brokenProc);
+    typeStatement(session, brokenProc);
     const out = output("SELECT status FROM dba_objects WHERE object_name = 'BAD_PROC';");
     expect(out).toContain('INVALID');
   });
 
   test('a failed compile then a clean one flips status back to VALID', () => {
-    cmd(brokenProc);
-    cmd('CREATE OR REPLACE PROCEDURE bad_proc AS BEGIN NULL; END;');
+    typeStatement(session, brokenProc);
+    typeStatement(session, 'CREATE OR REPLACE PROCEDURE bad_proc AS BEGIN NULL; END;');
     const out = output("SELECT status FROM dba_objects WHERE object_name = 'BAD_PROC';");
     expect(out).toContain('VALID');
     expect(out).not.toContain('INVALID');
@@ -1064,8 +1065,11 @@ describe('PL/SQL block execution', () => {
     expect(line2.needsMoreInput).toBe(true);
 
     const line3 = session.processLine('END;');
-    expect(line3.needsMoreInput).toBe(false);
-    // Should have executed (may have output if DBMS_OUTPUT works)
+    expect(line3.needsMoreInput).toBe(true);
+
+    const run = session.processLine('/');
+    expect(run.needsMoreInput).toBe(false);
+    expect(run.output.join('\n')).toContain('Hello');
   });
 });
 
