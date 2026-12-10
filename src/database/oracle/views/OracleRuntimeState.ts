@@ -102,6 +102,7 @@ export interface RuntimeArchivedLogRecord {
   nextTime: number;
   deleted?: boolean;
   expired?: boolean;
+  unavailable?: boolean;
 }
 
 export interface RuntimeBlockCorruptionRecord {

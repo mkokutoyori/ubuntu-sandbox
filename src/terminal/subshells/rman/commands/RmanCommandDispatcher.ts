@@ -24,6 +24,7 @@ import { ReleaseChannelCommand } from './ReleaseChannelCommand';
 import { CatalogCommand } from './CatalogCommand';
 import { DuplicateCommand } from './DuplicateCommand';
 import { ChangeCommand } from './ChangeCommand';
+import { ChangeArchivelogStatusCommand, ChangeCopyStatusCommand } from './ChangeCopyCommands';
 import { ListBackupFilteredCommand } from './ListBackupFilteredCommand';
 import { SetCommand } from './SetCommand';
 import { HostCommand } from './HostCommand';
@@ -39,7 +40,7 @@ import {
   SwitchDatafileCommand, ResetDatabaseCommand, SqlMacroCommand,
 } from './RecoveryCatalogCommands';
 import {
-  ShutdownCommand, StartupCommand, AlterDatabaseOpenCommand, AlterDatabaseMountCommand,
+  ShutdownCommand, StartupCommand, AlterDatabaseOpenCommand, AlterDatabaseMountCommand, AlterStatementCommand,
 } from './InstanceControlCommands';
 import { BlockRecoverCommand } from './BlockRecoverCommand';
 import { RestoreSystemCommand } from './RestoreSystemCommands';
@@ -139,6 +140,7 @@ export class RmanCommandDispatcher {
       { pattern: /^STARTUP(?:\s+(NOMOUNT|MOUNT|FORCE|OPEN))?$/i,                  command: new StartupCommand() },
       { pattern: /^ALTER DATABASE MOUNT$/i,                                           command: new AlterDatabaseMountCommand() },
       { pattern: /^ALTER DATABASE OPEN(?:\s+(RESETLOGS))?$/i,                     command: new AlterDatabaseOpenCommand() },
+      { pattern: /^(ALTER (?:DATABASE|SYSTEM)\b.*)$/i,                                command: new AlterStatementCommand() },
       { pattern: /^SWITCH DATAFILE (ALL|\d+)$/i,                                 command: new SwitchDatafileCommand() },
       { pattern: /^RESET DATABASE(?: TO INCARNATION (\d+))?$/i,                  command: new ResetDatabaseCommand() },
       { pattern: /^SQL ("[^"]+"|'[^']+')$/i,                                     command: new SqlMacroCommand() },
@@ -268,6 +270,8 @@ export class RmanCommandDispatcher {
       { pattern: /^CROSSCHECK ARCHIVELOG ALL$/i,      command: new CrosscheckCommand('ARCHIVELOG') },
       { pattern: /^CROSSCHECK COPY OF ARCHIVELOG ALL$/i, command: new CrosscheckCommand('ARCHIVELOG') },
       { pattern: /^CHANGE ARCHIVELOG ALL CROSSCHECK$/i, command: new CrosscheckCommand('ARCHIVELOG') },
+      { pattern: new RegExp(`^CHANGE ARCHIVELOG (${ARCHIVED_LOG_RANGE_PATTERN}) (UNAVAILABLE|AVAILABLE)$`, 'i'), command: new ChangeArchivelogStatusCommand() },
+      { pattern: /^CHANGE (?:COPY|DATAFILECOPY) (ALL|OF DATAFILE \d+|OF TABLESPACE \S+|OF CONTROLFILE|TAG '[^']+') (UNAVAILABLE|AVAILABLE)$/i, command: new ChangeCopyStatusCommand() },
       { pattern: /^CROSSCHECK COPY$/i,                command: new CrosscheckCommand('COPY') },
       { pattern: /^CROSSCHECK DATAFILECOPY ALL$/i,    command: new CrosscheckCommand('DATAFILECOPY') },
       { pattern: /^HELP$/i,                      command: new HelpCommand() },

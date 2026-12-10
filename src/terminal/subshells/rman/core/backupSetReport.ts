@@ -82,6 +82,7 @@ interface ArchivedLogRow {
   readonly firstTime?: number;
   readonly recid?: number;
   readonly expired?: boolean;
+  readonly unavailable?: boolean;
 }
 
 const ARCHIVED_LOG_COLUMNS: ReadonlyArray<TableColumn<ArchivedLogRow>> = [
@@ -114,7 +115,7 @@ export function backupSetLines(sets: ReadonlyArray<BackupSet>, ctx?: { hostZoneN
       lines.push(`        Piece Name: ${piece.path}`);
     }
     if (set.keepUntilMs !== undefined && set.keepUntilMs > 0) {
-      lines.push(`        Keep: ${'BACKUP_LOGS'.padEnd(19)}Until: ${formatOracleDate(wall(set.keepUntilMs)).padEnd(15)}`);
+      lines.push(`        Keep: ${(set.keepLogs === false ? 'NOLOGS' : 'BACKUP_LOGS').padEnd(19)}Until: ${formatOracleDate(wall(set.keepUntilMs)).padEnd(15)}`);
     }
     if (set.type === 'CONTROLFILE') {
       lines.push(`  Control File Included: Ckp SCN: ${set.pieces[0]?.checkpointScn.value ?? 0}      Ckp time: `
@@ -145,7 +146,7 @@ const ARCHIVED_LOG_COPY_COLUMNS: ReadonlyArray<TableColumn<{ row: ArchivedLogRow
   { header: 'Key',      width: 7,  value: ({ row }) => String(row.recid ?? row.sequence) },
   { header: 'Thrd',     width: 4,  value: ({ row }) => String(row.thread) },
   { header: 'Seq',      width: 7,  value: ({ row }) => String(row.sequence) },
-  { header: 'S',        width: 1,  value: ({ row }) => (row.expired ? 'X' : 'A') },
+  { header: 'S',        width: 1,  value: ({ row }) => (row.expired ? 'X' : row.unavailable ? 'U' : 'A') },
   { header: 'Low Time', width: 9,  value: ({ row, wall }) => formatOracleDate(wall(row.firstTime ?? 0)) },
 ];
 
