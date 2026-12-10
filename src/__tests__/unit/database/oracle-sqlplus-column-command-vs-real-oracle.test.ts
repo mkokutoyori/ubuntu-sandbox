@@ -47,7 +47,7 @@ describe('COLUMN', () => {
   });
   it('NULL belongs to the column', async () => {
     const out = lines(await sql("COLUMN a NULL 'n/a'", 'SELECT NULL a, NULL b FROM dual;')).join('\n');
-    expect(out).toContain('n/a');
+    expect(out).toContain('A B\n- -\nn\n/\na');
   });
   it('TRUNCATED, WRAPPED and WORD_WRAPPED', async () => {
     const cut = lines(await sql('COLUMN nm FORMAT a3 TRUNCATED', "SELECT 'Adams' nm FROM dual;"));

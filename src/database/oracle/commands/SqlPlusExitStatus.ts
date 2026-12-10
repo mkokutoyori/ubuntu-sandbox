@@ -88,7 +88,7 @@ function evaluateStatus(word: string, context: ExitStatusContext): { readonly st
 }
 
 export function decideExit(clause: string, context: ExitStatusContext): ExitDecision {
-  const words = clause.replace(/;\s*$/, '').trim().split(/\s+/).filter(word => word !== '');
+  const words = clause.trim().split(/\s+/).filter(word => word !== '');
   const last = words.length > 0 ? words[words.length - 1].toUpperCase() : '';
   const transaction: ExitTransaction = last === 'ROLLBACK' ? 'ROLLBACK' : 'COMMIT';
   if (last === 'COMMIT' || last === 'ROLLBACK') words.pop();
@@ -110,7 +110,7 @@ export function wheneverCondition(command: string): ErrorCondition | null {
 }
 
 export function parseWhenever(condition: ErrorCondition, command: string): WheneverOutcome {
-  const words = command.trim().replace(/;\s*$/, '').split(/\s+/).slice(2);
+  const words = command.trim().split(/\s+/).slice(2);
   const verb = words[0]?.toUpperCase();
   if (verb === 'EXIT') return { kind: 'set', condition, action: { kind: 'exit', clause: words.slice(1).join(' ') } };
   if (verb === 'CONTINUE') {
