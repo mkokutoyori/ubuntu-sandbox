@@ -1,4 +1,4 @@
-import { choice, count, enable, refList, reference, text, word, type FortiAttributeSpec, type FortiTableSpec } from './types';
+import { choice, count, enable, refList, reference, text, word, type FortiAttributeSpec, type FortiObjectView, type FortiTableSpec } from './types';
 
 function multiChoice(
   name: string, help: string, values: readonly (readonly [string, string])[], defaults: readonly string[] = [],
@@ -203,7 +203,7 @@ export const REPORT_LAYOUT: FortiTableSpec = {
   },
 };
 
-export const WAF_PROFILE: FortiTableSpec = {
+const WAF_PROFILE_BASE: FortiTableSpec = {
   path: ["waf", "profile"],
   kind: 'table',
   keyType: 'name',
@@ -448,6 +448,12 @@ export const WAF_PROFILE: FortiTableSpec = {
       { ...text("blocked-address", "Blocked address."), quoted: true },
     ],
   }],
+};
+
+
+export const WAF_PROFILE: FortiTableSpec = {
+  ...WAF_PROFILE_BASE,
+  children: (WAF_PROFILE_BASE.children ?? []).map(child => ({ ...child, availableWhen: (object: FortiObjectView) => object.effective('external')[0] !== 'enable' })),
 };
 
 export const WANOPT_PROFILE: FortiTableSpec = {

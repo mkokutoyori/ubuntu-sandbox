@@ -1,3 +1,4 @@
+import { isValidIPv4 } from '../../../../../core/ip';
 import { choice, count, enable, refList, reference, text, word, type FortiAttributeSpec, type FortiTableSpec } from './types';
 
 function multiChoice(
@@ -601,6 +602,7 @@ export const WANOPT_AUTH_GROUP: FortiTableSpec = {
   accessGroup: 'wanoptgrp',
   renderOrder: 470.20,
   help: "wanopt auth-group",
+  fullShowsEmpty: true,
   attributes: [
     { ...word('name', 'Name.'), readOnly: true },
     choice("auth-method", "Select certificate or pre-shared key authentication for this authentication group.", [{ keyword: "cert", description: "Certificate authentication." },{ keyword: "psk", description: "Pre-shared secret key authentication." }], "cert"),
@@ -727,7 +729,7 @@ export const WANOPT_PEER: FortiTableSpec = {
   help: "wanopt peer",
   attributes: [
     { ...word('peer-host-id', 'Peer host ID.'), readOnly: true },
-    { name: "ip", help: "Peer IP address.", quoted: false, parts: [{ name: "ip", type: 'IP_ADDR', description: 'IPv4 address.' }], defaultValue: ['0.0.0.0'] },
+    { name: "ip", help: "Peer IP address.", quoted: false, parts: [{ name: "ip", type: 'IP_ADDR', description: 'IPv4 address.' }], defaultValue: ['0.0.0.0'], rejects: value => (isValidIPv4(value) && value !== '255.255.255.255' ? null : { lines: ['Peer IP cannot be broadcast address.', `node_check_object fail! for ip ${value}`], code: -8 }) },
   ],
   onCommit(object) {
     if ((object.effective('ip')[0] ?? '0.0.0.0') === '0.0.0.0') return 'Peer IP cannot be any address (0.0.0.0).\nobject set operator error, -8 discard the setting\n@end -8';

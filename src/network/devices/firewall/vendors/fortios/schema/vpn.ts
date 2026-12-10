@@ -508,7 +508,7 @@ export const VPN_CERTIFICATE_OCSP_SERVER: FortiTableSpec = {
       { keyword: 'revoke', description: 'Revoke certificate if server is unavailable.' },
       { keyword: 'ignore', description: 'Ignore OCSP check if server is unavailable.' },
     ], 'revoke'),
-    { name: 'source-ip', help: 'Source IP address for dynamic AIA and OCSP queries.', quoted: false, parts: [{ name: 'source-ip', type: 'WORD', description: 'IP address or interface name.' }], rejects: value => (/^[\d.]+$/.test(value) && !isValidIPv4(value) ? { lines: ['Source IP address is invalid.', `node_check_object fail! for source-ip ${value}`], code: -8 } : null) },
+    { name: 'source-ip', help: 'Source IP address for dynamic AIA and OCSP queries.', quoted: false, parts: [{ name: 'source-ip', type: 'WORD', description: 'IP address or interface name.' }], rejects: (value, object, environment) => (/^[\d.]+$/.test(value) && !isValidIPv4(value) ? { lines: ['Source IP address is invalid.', `node_check_object fail! for source-ip ${value}`], code: -8 } : rejections.addressOwnedByInterface(address => ({ lines: [`${address} does not match any interface ip in vdom root.`, `node_check_object fail! for source-ip ${address}`], code: -8 }))(value, object, environment)) },
   ],
   onCommit(object, context) {
     if ((object.effective('url')[0] ?? '') === '') return 'The server URL must not be empty\nobject set operator error, -56 discard the setting';

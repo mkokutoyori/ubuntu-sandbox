@@ -73,6 +73,7 @@ export interface FortiObjectView {
 export interface FortiSchemaEnvironment {
   setting(path: string, attribute: string): readonly string[];
   isPhysicalPort?(name: string): boolean;
+  interfaceAddresses?(): readonly string[];
   referenceHolders?(target: readonly string[], key: string): readonly string[];
 }
 
@@ -96,7 +97,7 @@ export interface FortiAttributeSpec {
   readonly multiValue?: boolean;
   readonly maxLength?: number;
   readonly anyNetmask?: boolean;
-  readonly rejects?: (value: string, object?: FortiObjectView) => FortiRejection | null;
+  readonly rejects?: (value: string, object?: FortiObjectView, environment?: FortiSchemaEnvironment) => FortiRejection | null;
   readonly hiddenErrorAt?: 'attribute' | 'value';
   readonly checkedName?: string;
   readonly unknownAddressText?: boolean;
