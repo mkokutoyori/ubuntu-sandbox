@@ -69,7 +69,7 @@ describe('error detection before execution', () => {
     const found = engine.diagnose('SELECT * FROM sttm_custmer');
     expect(found).toHaveLength(1);
     expect(found[0]).toMatchObject({ start: 14, end: 26, suggestion: 'STTM_CUSTOMER' });
-    expect(found[0].message).toMatch(/table or view does not exist/i);
+    expect(found[0].message).toMatch(/table or view ("[^"]+"\."[^"]+" )?does not exist/i);
   });
   it('an unknown column of a known table is reported with a correction', () => {
     const found = engine.diagnose('SELECT c.customer_nme FROM sttm_customer c');

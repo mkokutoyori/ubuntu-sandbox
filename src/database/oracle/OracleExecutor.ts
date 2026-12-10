@@ -7,7 +7,7 @@
 
 import { transactionXid } from './views/v_transaction';
 import { jsonPathMatches, parseJson, type JsonValue } from './functions/jsonPath';
-import { oracleFailure } from './OracleFailure';
+import { missingRelation, oracleFailure } from './OracleFailure';
 import { ORACLE_ERRORS, oracleError, oracleErrorCode } from './OracleConfig';
 import type { AuditEntry } from './OracleCatalog';
 import { OracleLexer } from './OracleLexer';
@@ -1358,7 +1358,7 @@ export class OracleExecutor extends BaseExecutor {
         if (s.target === 'TABLE') {
           this.privileges.requireTableOperation(schema, name, 'ANALYZE ANY', []);
           if (!this.storage.tableExists(schema, name)) {
-            throw new OracleError(942, `table or view does not exist`);
+            throw missingRelation(schema, name);
           }
           if (s.action === 'COMPUTE_STATISTICS' || s.action === 'ESTIMATE_STATISTICS') {
             this.instance.attachStatistics(this.storage).gatherTableStats(schema, name, 1.0, undefined, true);
@@ -4111,7 +4111,7 @@ export class OracleExecutor extends BaseExecutor {
 
   private requireTableMeta(schema: string, tableName: string): TableMeta {
     const meta = this.storage.getTableMeta(schema, tableName);
-    if (!meta) throw new OracleError(942, 'table or view does not exist');
+    if (!meta) throw missingRelation(schema, tableName);
     return meta;
   }
 
@@ -5064,7 +5064,7 @@ export class OracleExecutor extends BaseExecutor {
 
     if (!this.storage.tableExists(schema, tableName)) {
       if (stmt.ifExists) return emptyResult('');
-      throw new OracleError(942, `table or view does not exist`);
+      throw missingRelation(schema, tableName);
     }
 
     // A parent referenced by enabled foreign keys needs CASCADE
@@ -5180,7 +5180,7 @@ export class OracleExecutor extends BaseExecutor {
     const tableName = stmt.name.toUpperCase();
     this.privileges.requireTableOperation(schema, tableName, 'ALTER ANY TABLE', ['ALTER']);
     if (!this.storage.tableExists(schema, tableName)) {
-      throw new OracleError(942, `table or view does not exist`);
+      throw missingRelation(schema, tableName);
     }
 
     if (stmt.actions.length === 0) throw new OracleError(2210, ORACLE_ERRORS.ORA_02210.replace(/^ORA-\d+: /, ''));
@@ -5488,7 +5488,7 @@ export class OracleExecutor extends BaseExecutor {
     const parent = parentName === tableName
       ? { columns: ownColumns, constraints: ownConstraints }
       : this.storage.getTableMeta(schema, parentName);
-    if (!parent) throw new OracleError(942, 'table or view does not exist');
+    if (!parent) throw missingRelation('PUBLIC', parentName);
     for (const column of fk.columns) {
       if (!ownColumns.some(own => own.name.toUpperCase() === column)) throw new OracleError(904, `"${column}": invalid identifier`);
     }
@@ -5661,7 +5661,7 @@ export class OracleExecutor extends BaseExecutor {
     const indexName = stmt.name.toUpperCase();
     const tableName = stmt.table.toUpperCase();
     if (!this.storage.tableExists(schema, tableName)) {
-      throw new OracleError(942, 'table or view does not exist');
+      throw missingRelation(schema, tableName);
     }
     if (this.storage.getIndexes(schema).some(i => i.name === indexName)) {
       throw new OracleError(955, 'name is already used by an existing object');
@@ -5811,7 +5811,7 @@ export class OracleExecutor extends BaseExecutor {
     const schema = this.resolveSchema(stmt.schema);
     const name = stmt.name.toUpperCase();
     if (!this.storage.viewExists(schema, name)) {
-      throw new OracleError(942, 'table or view does not exist');
+      throw missingRelation(schema, name);
     }
     this.storage.dropView(schema, name);
     (this.catalog as OracleCatalog).clearCompilationErrors(schema, name);
@@ -6137,7 +6137,7 @@ export class OracleExecutor extends BaseExecutor {
   private executeAlterView(stmt: import('../engine/parser/ASTNode').AlterViewStatement): ResultSet {
     const schema = this.resolveSchema(stmt.schema);
     const view = this.storage.getViewMeta(schema, stmt.name.toUpperCase());
-    if (!view) throw new OracleError(942, 'table or view does not exist');
+    if (!view) throw missingRelation(schema, stmt.name);
     if (stmt.editioningOnly) this.refuse(ORACLE_ERRORS.ORA_42310);
     try {
       this.executeSelect(view.queryAST as SelectStatement);

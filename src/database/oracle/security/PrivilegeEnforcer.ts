@@ -14,7 +14,7 @@
  */
 
 import { OracleError } from '../../engine/types/DatabaseError';
-import { oracleFailure } from '../OracleFailure';
+import { missingRelation, oracleFailure } from '../OracleFailure';
 import { ORACLE_ERRORS } from '../OracleConfig';
 import type { ExecutionContext } from '../../engine/executor/BaseExecutor';
 import type { OracleCatalog } from '../OracleCatalog';
@@ -137,7 +137,7 @@ export class PrivilegeEnforcer {
     if (engine.privileges.anyPrivilegeCovers(user, anyPrivilege, schema, enabled)) { this.noteUsed(anyPrivilege); return; }
     if (objectPrivileges.some(op => engine.privileges.hasObjectPrivilege(user, op, schema, table, enabled))) return;
     const hasAnyObjectPriv = OBJECT_PRIVILEGE_KINDS.some(op => engine.privileges.hasObjectPrivilege(user, op, schema, table, enabled));
-    throw hasAnyObjectPriv ? new OracleError(1031, 'insufficient privileges') : new OracleError(942, 'table or view does not exist');
+    throw hasAnyObjectPriv ? new OracleError(1031, 'insufficient privileges') : missingRelation(schema, table);
   }
 
   /**
@@ -165,7 +165,7 @@ export class PrivilegeEnforcer {
     const hasAnyObjectPriv = OBJECT_PRIVILEGE_KINDS.some(op =>
       engine.privileges.hasObjectPrivilege(user, op, targetUpper, objNameUpper, enabled));
     if (hasAnyObjectPriv) throw new OracleError(1031, 'insufficient privileges');
-    throw new OracleError(942, 'table or view does not exist');
+    throw missingRelation(targetUpper, objNameUpper);
   }
 
   /**

@@ -88,7 +88,9 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       return name === undefined ? null : firstWord(sql, name);
     }
     case '00942': {
-      if (/^\s*drop\s+view\b/i.test(sql)) return 0;
+      if (/^\s*(?:drop\s+view|alter\s+table)\b/i.test(sql)) return 0;
+      const referenced = afterKeyword(sql, /\breferences\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
+      if (referenced !== null && /^\s*create\s+table\b/i.test(sql)) return referenced;
       const commented = afterKeyword(sql, /^\s*comment\s+on\s+table\s+(\S+)/i);
       if (commented !== null) return commented;
       const dropped = afterKeyword(sql, /^\s*drop\s+table\s+(\S+)/i);

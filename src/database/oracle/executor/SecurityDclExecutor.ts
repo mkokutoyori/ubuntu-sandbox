@@ -31,7 +31,7 @@ import type { OracleCatalog } from '../OracleCatalog';
 import type { PrivilegeEnforcer } from '../security/PrivilegeEnforcer';
 import { ORACLE_SYSTEM_PRIVILEGES, isAdministrativePrivilege } from '../security/systemPrivileges';
 import { ORACLE_ERRORS, oracleError, oracleErrorCode } from '../OracleConfig';
-import { oracleFailure } from '../OracleFailure';
+import { missingRelation, oracleFailure } from '../OracleFailure';
 import type { OracleInstance } from '../OracleInstance';
 import { ALL_OBJECT_PRIVILEGES, OBJECT_PRIVILEGE_NAMES, isAllObjectPrivileges, objectPrivilegeRefusal, type GrantableObjectKind } from '../security/objectPrivilegeKinds';
 import { UnifiedPolicyStore, type PolicyAlteration } from '../security/audit/unified/UnifiedPolicyStore';
@@ -192,7 +192,7 @@ export class SecurityDclExecutor {
 
   private assertGrantableObjectExists(schema: string, objName: string): void {
     if (!this.grantableObjectExists(schema, objName)) {
-      throw new OracleError(942, 'table or view does not exist');
+      throw missingRelation(schema, objName);
     }
   }
 
@@ -733,7 +733,7 @@ export class SecurityDclExecutor {
     this.privileges.requireTableOperation(schema, stmt.tableName, 'COMMENT ANY TABLE', []);
     const tableName = stmt.tableName.toUpperCase();
     const meta = this.storage.getTableMeta(schema, tableName);
-    if (meta == null && !this.grantableObjectExists(schema, tableName)) throw this.failure(ORACLE_ERRORS.ORA_00942);
+    if (meta == null && !this.grantableObjectExists(schema, tableName)) throw missingRelation(schema, tableName);
     if (stmt.target === 'COLUMN' && stmt.columnName && meta != null && !meta.columns.some(column => column.name.toUpperCase() === stmt.columnName!.toUpperCase())) {
       throw this.failure(ORACLE_ERRORS.ORA_00904, stmt.columnName.toUpperCase());
     }
