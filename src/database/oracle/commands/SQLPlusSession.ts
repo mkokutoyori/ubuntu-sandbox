@@ -1832,6 +1832,8 @@ export class SQLPlusSession {
         output.push(`wrap ${this.settings.wrap ? 'ON' : 'OFF'}`);
         break;
       case 'ERRORS':
+        if (this.endedWithMessage) output.push('');
+        this.endedWithMessage = false;
         output.push(...this.renderShowErrors(null));
         break;
       case 'RELEASE':
@@ -1860,6 +1862,8 @@ export class SQLPlusSession {
         break;
       default: {
         if (option.startsWith('ERRORS ') || option.startsWith('ERR ')) {
+          if (this.endedWithMessage) output.push('');
+          this.endedWithMessage = false;
           output.push(...this.renderShowErrors(option.replace(/^ERR(ORS)?\s+/, '')));
           break;
         }

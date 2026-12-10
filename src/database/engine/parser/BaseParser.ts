@@ -2633,6 +2633,7 @@ export abstract class BaseParser {
         withAdminOption = true;
       }
     }
+    this.skipContainerClause();
     return { type: 'GrantStatement', position: pos, privileges, privilegeColumns, objectType, objectSchema, objectName, grantees, grantee: grantees[0], withGrantOption: withGrantOption || undefined, withAdminOption: withAdminOption || undefined, codeGrantee, onSchema };
   }
 
@@ -2671,7 +2672,14 @@ export abstract class BaseParser {
     this.expectKeyword('FROM');
     const codeGrantee = this.parseCodeGrantee();
     const grantees = codeGrantee ? [codeGrantee.name] : this.parseIdentifierList();
+    this.skipContainerClause();
     return { type: 'RevokeStatement', position: pos, privileges, privilegeColumns, objectType, objectSchema, objectName, grantees, grantee: grantees[0], strippingOption, codeGrantee, onSchema };
+  }
+
+  protected skipContainerClause(): void {
+    if (!this.matchKeyword('CONTAINER')) return;
+    this.match(TokenType.COMPARISON_OP);
+    this.advance();
   }
 
   protected parseCodeGrantee(): { kind: 'PACKAGE' | 'FUNCTION' | 'PROCEDURE'; schema?: string; name: string } | undefined {
