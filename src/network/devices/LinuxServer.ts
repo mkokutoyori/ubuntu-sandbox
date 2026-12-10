@@ -140,12 +140,12 @@ export class LinuxServer extends LinuxMachine {
         const mode = (shut[1]?.toUpperCase() ?? 'NORMAL') as
           'NORMAL' | 'IMMEDIATE' | 'TRANSACTIONAL' | 'ABORT';
         const lines = db.instance.shutdown(mode);
-        return `${banner}\nSQL> ${lines.join('\n')}\nSQL> Disconnected from Oracle Database 19c.`;
+        return { output: `${banner}\nSQL> ${lines.join('\n')}\nSQL> Disconnected from Oracle Database 19c.`, exitCode: 0 };
       }
       // STARTUP piped in re-opens a stopped instance.
       if (/\bSTARTUP\b/i.test(script) && db.instance.state === 'SHUTDOWN') {
         const lines = db.instance.startup();
-        return `${banner}\nSQL> ${lines.join('\n')}\nSQL> Disconnected from Oracle Database 19c.`;
+        return { output: `${banner}\nSQL> ${lines.join('\n')}\nSQL> Disconnected from Oracle Database 19c.`, exitCode: 0 };
       }
 
       // Run piped/arg SQL through the real engine — for both
@@ -160,7 +160,7 @@ export class LinuxServer extends LinuxMachine {
         return runSqlPlusScript(this.id, connArgs, sqlSource, startScript, undefined, { silent });
       }
       if (args.length === 0 || isSysdba) {
-        return `${banner}\nSQL> Disconnected from Oracle Database 19c.`;
+        return { output: `${banner}\nSQL> Disconnected from Oracle Database 19c.`, exitCode: 0 };
       }
       return null;
     };

@@ -34,6 +34,7 @@ import { QueryResultRenderer, type ColumnFormat } from './QueryResultRenderer';
 import { ReportSpecs } from './ReportSpecs';
 import { applyColumnOptions, columnListing } from './ColumnCommand';
 import { describeServerOutput, formatServerOutput, parseServerOutput, type ServerOutputFormat } from './ServerOutput';
+import { CONTINUE_WITHOUT_TRANSACTION, NO_SUCH_FILE, decideExit, osMessage, parseWhenever, wheneverCondition, type ContinueTransaction, type ErrorAction, type ExitStatusContext, type OsError } from './SqlPlusExitStatus';
 import type { OracleNetSession } from '@/network/oracle-net/OracleNetClient';
 const CONNECTION_LOST_ERRORS = ['ORA-03113', 'ORA-03114', 'ORA-03135', 'ORA-12571'];
 const SESSION_PARAMETER_STATEMENT = /^\s*ALTER\s+SESSION\s+SET\b/i;
@@ -144,6 +145,8 @@ export interface SQLPlusResult {
   continuation?: () => SQLPlusResult;
   pendingInput?: { readonly kind: 'password'; readonly promptText: string };
   logonFailed?: boolean;
+  exitCode?: number;
+  spooled?: string[];
 }
 
 /**
@@ -184,6 +187,9 @@ export class SQLPlusSession {
   /** Active SPOOL capture (absolute path + everything shown so far). */
   private spool: { path: string; lines: string[] } | null = null;
   private lastSqlCode = 0;
+  private lastOsCode = 0;
+  private sqlErrorAction: ErrorAction = CONTINUE_WITHOUT_TRANSACTION;
+  private osErrorAction: ErrorAction = CONTINUE_WITHOUT_TRANSACTION;
   private silent = false;
 
   setSilent(silent: boolean): void {
@@ -191,6 +197,7 @@ export class SQLPlusSession {
   }
   /** Set by SPOOL OFF so the closing command itself lands in the file. */
   private spoolClosing = false;
+  private spoolRenderings: Array<{ screen: string; spooled: string }> = [];
   /** Device VFS surface for SPOOL/@ — injected by the sub-shell. */
   private fileIO: SqlPlusFileIO | null = null;
   /** Prompt displayed before the line being processed (spool echo). */
@@ -760,6 +767,7 @@ export class SQLPlusSession {
     if (this.pendingSubstitution !== null) return this.answerSubstitution(line);
     if (this.pendingAccept !== null) return this.answerAccept(line);
     const promptBefore = this.lastPromptShown ?? this.getPrompt();
+    if (!this.silent) this.recordInSpool([`${promptBefore}${line}`]);
     return through<SQLPlusResult>(
       (run) => this.atHostTime(run),
       () => this.withLineSlice(sliceMs, () => this.processLineInner(line)),
@@ -769,17 +777,10 @@ export class SQLPlusSession {
           result = { ...result, output: [`${this.unfinishedLine}${result.output[0]}`, ...result.output.slice(1)] };
           this.unfinishedLine = '';
         }
-        if (this.spool) {
-          this.spool.lines.push(`${promptBefore}${line}`);
-          for (const out of result.output) {
-            this.spool.lines.push(this.settings.trimspool ? out.replace(/\s+$/, '') : out);
-          }
-          this.flushSpool();
-          if (this.spoolClosing) {
-            this.spool = null;
-            this.spoolClosing = false;
-          }
-        }
+        this.recordInSpool(result.spooled ?? result.output);
+        this.flushSpool();
+        this.closeSpoolIfAsked();
+        if (this.silent) result = { ...result, prompt: '' };
         this.lastPromptShown = result.prompt;
         return result;
       }),
@@ -915,6 +916,72 @@ export class SQLPlusSession {
     return { output, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
   }
 
+  errorReport(messages: readonly string[]): string[] {
+    return ['ERROR:', ...messages.flatMap(message => this.wrapErrorMessage(message).split('\n')), ...ERROR_BLOCK_END];
+  }
+
+  private farewellLines(): string[] {
+    if (this.silent || !this.connected) return [];
+    const [product, version] = this.db.instance.getVersionBanner();
+    return [`Disconnected from ${product}`, version];
+  }
+
+  private exitStatusContext(): ExitStatusContext {
+    return {
+      substitution: (name) => this.definedValue(name),
+      bind: (name) => this.bindVariables.get(name),
+      sqlCode: () => this.lastSqlCode,
+      osCode: () => this.lastOsCode,
+    };
+  }
+
+  private endTransaction(transaction: ContinueTransaction): string[] {
+    if (transaction === 'NONE' || !this.connected) return [];
+    const kept = { action: this.sqlErrorAction, statement: this.lastStatement, line: this.editLine, sqlCode: this.lastSqlCode };
+    this.sqlErrorAction = CONTINUE_WITHOUT_TRANSACTION;
+    try {
+      return settle(this.executeSql(transaction)).output;
+    } finally {
+      this.sqlErrorAction = kept.action;
+      this.lastStatement = kept.statement;
+      this.editLine = kept.line;
+      this.lastSqlCode = kept.sqlCode;
+    }
+  }
+
+  private exitSession(before: readonly string[], clause: string, after: readonly string[] = []): SQLPlusResult {
+    const decision = decideExit(clause, this.exitStatusContext());
+    if (decision.transaction === 'ROLLBACK') this.endTransaction('ROLLBACK');
+    const farewell = this.farewellLines();
+    this.disconnect();
+    return { output: [...before, ...decision.lines, ...after, ...farewell], exit: true, exitCode: decision.status, needsMoreInput: false, prompt: '' };
+  }
+
+  private afterSqlError(output: readonly string[], tail: readonly string[] = []): SQLPlusResult {
+    const action = this.sqlErrorAction;
+    if (action.kind === 'exit') return this.exitSession(output, action.clause);
+    return this.ok([...output, ...this.endTransaction(action.transaction), ...tail]);
+  }
+
+  private afterOsError(reported: readonly string[], error: OsError, reportedOnExit: boolean): SQLPlusResult {
+    this.lastOsCode = error.code;
+    const action = this.osErrorAction;
+    if (action.kind === 'exit') return this.exitSession(reportedOnExit ? reported : [], action.clause, [osMessage(error)]);
+    return this.ok([...reported, ...this.endTransaction(action.transaction)]);
+  }
+
+  private handleWhenever(command: string): SQLPlusResult {
+    const words = command.replace(/;\s*$/, '').trim().split(/\s+/);
+    if (words.length === 1) return this.ok([oracleError(ORACLE_ERRORS.SP2_0042, words[0])]);
+    const condition = wheneverCondition(command);
+    if (condition === null) return this.ok([oracleError(ORACLE_ERRORS.SP2_0734, command.substring(0, UNKNOWN_COMMAND_ECHO_LENGTH))]);
+    const outcome = parseWhenever(condition, command);
+    if (outcome.kind === 'usage') return this.ok([...outcome.lines]);
+    if (outcome.condition === 'SQLERROR') this.sqlErrorAction = outcome.action;
+    else this.osErrorAction = outcome.action;
+    return this.ok();
+  }
+
   private buildCommands(): SqlPlusCommand[] {
     const exact = (...names: string[]): CommandMatcher =>
       (u) => names.some(n => u === n || u === `${n};`);
@@ -927,10 +994,12 @@ export class SQLPlusSession {
       {
         name: 'EXIT',
         matches: wordOrPrefix('EXIT', 'QUIT'),
-        run: () => {
-          this.disconnect();
-          return { output: ['Disconnected from Oracle Database 19c Enterprise Edition Release 19.0.0.0.0 - Production'], exit: true, needsMoreInput: false, prompt: '' };
-        },
+        run: (trimmed) => this.exitSession([], trimmed.replace(/^\S+/, '')),
+      },
+      {
+        name: 'WHENEVER',
+        matches: (u) => /^WHENEVER(?:\s|;|$)/.test(u),
+        run: (trimmed) => this.handleWhenever(trimmed),
       },
       {
         name: '/',
@@ -1024,9 +1093,10 @@ export class SQLPlusSession {
         matches: (u) => u === 'DISCONNECT' || u === 'DISC',
         run: () => {
           if (!this.connected) return this.ok(['Not connected.']);
+          const farewell = this.farewellLines();
           this.disconnect();
           this.serverTerminated = false;
-          return this.ok(['Disconnected from Oracle Database 19c Enterprise Edition Release 19.0.0.0.0 - Production']);
+          return this.ok(farewell);
         },
       },
       {
@@ -1114,7 +1184,9 @@ export class SQLPlusSession {
           if (undeclared !== null) return { output: [`SP2-0552: Bind variable "${undeclared}" not declared.`], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
           const statement = trimmed.replace(/;\s*$/, '');
           if (this.referencedBinds(statement).length > 0) {
-            return this.executeSql(`BEGIN ${statement.replace(/^\S+\s+/, '')}; END;`);
+            const block = `BEGIN ${statement.replace(/^\S+\s+/, '')}; END;`;
+            this.blockSource = { executed: block, written: statement };
+            return this.executeSql(block);
           }
           return this.executeSql(statement);
         },
@@ -1333,6 +1405,7 @@ export class SQLPlusSession {
     if (this.executor) this.executor.sqlplusBinds = null;
     this.lastStatement = sql;
     this.editLine = Math.max(0, sql.split('\n').length - 1);
+    const sentToServer = sql;
     sql = this.withBinds(sql, /^\s*(?:BEGIN|DECLARE|CALL)\b/i.test(sql));
     const output: string[] = [...substituted.verifyLines];
     const sliceMs = this.lineDepth === 1 ? this.lineSliceMs : Infinity;
@@ -1342,6 +1415,7 @@ export class SQLPlusSession {
       this.lastSqlCode = 0;
 
       const feedbackLines: string[] = [];
+      let blockFailed = false;
       if (result.isQuery && result.columns.length > 0) {
         if (result.rows.length === 0) {
           if (this.settings.feedback) output.push('', 'no rows selected', '');
@@ -1350,8 +1424,10 @@ export class SQLPlusSession {
           if (this.settings.feedback) feedbackLines.push('', ...(result.rows.length >= this.settings.feedbackRows ? [result.rows.length === 1 ? '1 row selected.' : `${result.rows.length} rows selected.`, ''] : []));
         }
       } else if (result.message) {
-        const failedBlock = this.blockErrorLines(sql, result.message);
+        const failedBlock = this.blockErrorLines(sentToServer, result.message);
         if (failedBlock) {
+          blockFailed = true;
+          this.lastSqlCode = oracleErrorCode(result.message);
           if (result.printedBefore) output.push(...formatServerOutput(result.printedBefore, this.settings.serveroutputFormat, this.settings.linesize));
           output.push(...failedBlock, ...ERROR_BLOCK_END);
         } else if (result.serverOutputLines !== undefined) {
@@ -1367,6 +1443,7 @@ export class SQLPlusSession {
       }
       output.push(...feedbackLines);
       if (this.settings.timing) output.push(elapsedLine(hostNowMs() - startTime));
+      if (blockFailed) return this.afterSqlError(output);
       return { output, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
     };
 
@@ -1378,7 +1455,7 @@ export class SQLPlusSession {
         this.connected = false;
         this.serverTerminated = true;
       }
-      return { output, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+      return this.afterSqlError(output);
     };
 
     const follow = (result: ResultSet): SQLPlusResult => {
@@ -1411,11 +1488,11 @@ export class SQLPlusSession {
    * `ERROR at line N:` followed by the ORA-/PLS- message.
    */
   private blockErrorLines(sql: string, message: string): string[] | null {
-    const executed = /^\s*EXEC(?:UTE)?\s+([\s\S]*?);?\s*$/i.exec(sql);
-    if (executed === null && !/^\s*(?:DECLARE|BEGIN)\b/i.test(sql)) return null;
+    const source = this.blockSource !== null && this.blockSource.executed === sql ? this.blockSource.written : sql;
+    const executed = /^\s*EXEC(?:UTE)?\s+([\s\S]*?);?\s*$/i.exec(source);
+    if (executed === null && !/^\s*(?:DECLARE|BEGIN)\b/i.test(source)) return null;
     if (!/^(?:ORA|PLS)-\d+/.test(message) || message.endsWith('PL/SQL procedure successfully completed.')) return null;
-    const written = executed !== null ? `BEGIN ${executed[1]}; END;\n` : this.blockSource !== null && this.blockSource.executed === sql ? this.blockSource.written : sql;
-    const lines = executed !== null ? [written] : written.replace(/\s+$/, '').split('\n');
+    const lines = executed !== null ? [`BEGIN ${executed[1]}; END;\n`] : source.replace(/\s+$/, '').split('\n');
     const position = /^ORA-06550: line (\d+), column (\d+)/.exec(message);
     const line = position ? Math.min(Math.max(Number(position[1]), 1), lines.length) : 1;
     const column = position ? Math.max(Number(position[2]), 1) : 1;
@@ -1517,7 +1594,14 @@ export class SQLPlusSession {
     );
     this.storeNewValues(result);
     const lines = renderer.render(this.relabelBindColumns(result));
-    return this.tabbed(lines.map(line => (this.settings.trimout ? line.replace(TRAILING_BLANKS, '') : line === '' ? line : line.padEnd(this.settings.linesize))));
+    const padded = lines.map(line => (line === '' ? line : line.padEnd(this.settings.linesize)));
+    const screen = this.tabbed(this.settings.trimout ? lines.map(line => line.replace(TRAILING_BLANKS, '')) : padded);
+    if (this.spool !== null) {
+      screen.forEach((line, index) => {
+        if (line !== padded[index]) this.spoolRenderings.push({ screen: line, spooled: padded[index] });
+      });
+    }
+    return screen;
   }
 
   private storeNewValues(result: ResultSet): void {
@@ -2051,10 +2135,9 @@ export class SQLPlusSession {
       return this.handleDescribe(`${synonym.tableOwner}.${synonym.tableName}`);
     }
 
-    return {
-      output: [`ERROR:`, oracleError(ORACLE_ERRORS.ORA_04043, objectName.trim().replace(/;$/, '')), ...ERROR_BLOCK_END],
-      exit: false, needsMoreInput: false, prompt: this.getPrompt(),
-    };
+    const missing = oracleError(ORACLE_ERRORS.ORA_04043, objectName.trim().replace(/;$/, ''));
+    this.lastSqlCode = oracleErrorCode(missing);
+    return this.afterSqlError(this.errorReport([missing]));
   }
 
   private relationColumns(schema: string, name: string): DescribedColumn[] | null {
@@ -2298,10 +2381,8 @@ export class SQLPlusSession {
       if (this.tnsResolver) {
         const res = this.tnsResolver(alias);
         if (res.ok === false) {
-          return {
-            output: ['ERROR:', res.error],
-            exit: false, needsMoreInput: false, prompt: this.getPrompt(),
-          };
+          this.lastSqlCode = oracleErrorCode(res.error);
+          return this.afterSqlError(this.errorReport([res.error]));
         }
         // Re-bind the session to the resolved database (possibly remote).
         this.db = res.db;
@@ -2311,10 +2392,8 @@ export class SQLPlusSession {
       } else {
         const outcome = this.db.instance.listener.attemptConnect(alias);
         if (outcome.ok === false) {
-          return {
-            output: ['ERROR:', outcome.error],
-            exit: false, needsMoreInput: false, prompt: this.getPrompt(),
-          };
+          this.lastSqlCode = oracleErrorCode(outcome.error);
+          return this.afterSqlError(this.errorReport([outcome.error]));
         }
         this.transport = 'tcp';
         this.connectIdentifier = alias;
@@ -2343,7 +2422,8 @@ export class SQLPlusSession {
       return { output: [...loginOutput, ...this.passwordChangeHeader()], exit: false, needsMoreInput: false, prompt: this.getPrompt(), pendingInput: this.pendingPasswordPrompt()! };
     }
     if (!this.connected && loginOutput[0] === 'ERROR:') {
-      return { output: [...loginOutput, '', ...(wasConnected ? ['Warning: You are no longer connected to ORACLE.'] : [])], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+      this.lastSqlCode = oracleErrorCode(loginOutput.slice(1).join('\n'));
+      return this.afterSqlError(this.errorReport(loginOutput.slice(1)), wasConnected ? ['Warning: You are no longer connected to ORACLE.'] : []);
     }
     return { output: loginOutput, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
   }
@@ -2581,7 +2661,7 @@ export class SQLPlusSession {
     const base = path.split('/').pop() ?? path;
     if (!base.includes('.')) path += '.lst';
     if (!this.fileIO) {
-      return this.ok([`SP2-0606: Cannot create SPOOL file "${path}"`]);
+      return this.afterOsError([`SP2-0606: Cannot create SPOOL file "${path}"`], NO_SUCH_FILE, true);
     }
     const resolved = this.fileIO.resolve(path);
     const prior = this.fileIO.read(resolved);
@@ -2591,8 +2671,9 @@ export class SQLPlusSession {
     const lines: string[] = [];
     if (mode === 'APPEND' && prior) lines.push(...prior.replace(/\n$/, '').split('\n'));
     if (!this.fileIO.write(resolved, lines.length ? lines.join('\n') + '\n' : '')) {
-      return this.ok([`SP2-0606: Cannot create SPOOL file "${path}"`]);
+      return this.afterOsError([`SP2-0606: Cannot create SPOOL file "${path}"`], NO_SUCH_FILE, true);
     }
+    this.flushSpool();
     this.spool = { path: resolved, lines };
     return this.ok();
   }
@@ -2601,6 +2682,25 @@ export class SQLPlusSession {
     if (this.spool && this.fileIO) {
       this.fileIO.write(this.spool.path, this.spool.lines.join('\n') + '\n');
     }
+  }
+
+  private recordInSpool(lines: readonly string[]): void {
+    const renderings = this.spoolRenderings;
+    this.spoolRenderings = [];
+    if (this.spool === null) return;
+    for (const line of lines) {
+      const next = renderings[0];
+      const recorded = next !== undefined && next.screen === line ? next.spooled : line;
+      if (recorded !== line) renderings.shift();
+      this.spool.lines.push(this.settings.trimspool ? recorded.replace(/\s+$/, '') : recorded);
+    }
+  }
+
+  private closeSpoolIfAsked(): void {
+    if (!this.spoolClosing) return;
+    this.flushSpool();
+    this.spool = null;
+    this.spoolClosing = false;
   }
 
   /**
@@ -2629,20 +2729,24 @@ export class SQLPlusSession {
     if (!name) return this.ok(['SP2-0310: unable to open file ""']);
     const { path, content } = this.scriptFile(name);
     if (content === null || content === undefined) {
-      return this.ok([`SP2-0310: unable to open file "${path}"`]);
+      return this.afterOsError([`SP2-0310: unable to open file "${path}"`], NO_SUCH_FILE, false);
     }
     const output: string[] = [];
     let scriptPrompt = this.getPrompt();
     for (const raw of content.replace(/\n$/, '').split('\n')) {
+      const echo = this.settings.echo && !this.silent ? [`${scriptPrompt}${raw}`] : [];
+      if (this.settings.termout) output.push(...echo);
+      this.recordInSpool(echo);
       const inner = this.processLineInner(raw);
-      if (this.settings.echo) output.push(`${scriptPrompt}${raw}`);
-      for (const line of inner.output) output.push(line);
+      if (this.settings.termout) output.push(...inner.output);
+      this.recordInSpool(inner.spooled ?? inner.output);
+      this.closeSpoolIfAsked();
       scriptPrompt = inner.prompt;
       if (inner.exit) {
-        return { output, exit: true, needsMoreInput: false, prompt: inner.prompt };
+        return { output, spooled: [], exit: true, exitCode: inner.exitCode, needsMoreInput: false, prompt: inner.prompt };
       }
     }
-    return { output, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+    return { output, spooled: [], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
   }
 
   // ── COLUMN ──────────────────────────────────────────────────────
@@ -2911,7 +3015,7 @@ export class SQLPlusSession {
   // ── Prompt ───────────────────────────────────────────────────────
 
   getPrompt(): string {
-    return this.settings.sqlprompt;
+    return this.silent ? '' : this.settings.sqlprompt;
   }
 
   isConnected(): boolean {

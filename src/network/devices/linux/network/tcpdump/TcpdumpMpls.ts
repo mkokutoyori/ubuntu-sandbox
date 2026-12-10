@@ -6,19 +6,16 @@ const RESERVED_LABEL_NAMES: readonly string[] = [
   'rsvd', 'rsvd', 'rsvd', 'rsvd', 'rsvd', 'rsvd', 'rsvd', 'rsvd', 'rsvd', 'rsvd', 'rsvd',
 ];
 
+function labelEntryText(label: number, trafficClass: number, bottom: boolean, ttl: number, depth: number, verbose: number): string {
+  let text = `${depth > 0 && verbose > 0 ? '\n\t' : ' '}(label ${label}`;
+  if (verbose > 0 && label < RESERVED_LABEL_NAMES.length) text += ` (${RESERVED_LABEL_NAMES[label]})`;
+  text += `, tc ${trafficClass}`;
+  if (bottom) text += ', [S]';
+  return `${text}, ttl ${ttl})`;
+}
+
 export function mplsLabelsText(stack: readonly LabelStackEntry[], verbose: number): string {
-  let text = 'MPLS';
-  stack.forEach((entry, depth) => {
-    const label = entry.label.value;
-    const last = depth === stack.length - 1;
-    text += depth > 0 && verbose ? '\n\t' : ' ';
-    text += `(label ${label}`;
-    if (verbose && label < RESERVED_LABEL_NAMES.length) text += ` (${RESERVED_LABEL_NAMES[label]})`;
-    text += `, tc ${entry.trafficClass}`;
-    if (last) text += ', [S]';
-    text += `, ttl ${entry.ttl})`;
-  });
-  return text;
+  return `MPLS${stack.map((entry, depth) => labelEntryText(entry.label.value, entry.trafficClass, depth === stack.length - 1, entry.ttl, depth, verbose)).join('')}`;
 }
 
 export function mplsPayloadSeparator(verbose: number): string {
@@ -64,13 +61,8 @@ export function mplsPrint(bytes: readonly number[], length: number, verbose: num
       return text + MPLS_TRUNCATED;
     }
     entry = ((bytes[at] << 24) | (bytes[at + 1] << 16) | (bytes[at + 2] << 8) | bytes[at + 3]) >>> 0;
-    const label = entry >>> 12;
-    text += `${depth > 0 && verbose > 0 ? '\n\t' : ' '}(label ${label}`;
+    text += labelEntryText(entry >>> 12, (entry >>> 9) & 7, (entry & 0x100) !== 0, entry & 0xff, depth, verbose);
     depth++;
-    if (verbose > 0 && label < RESERVED_LABEL_NAMES.length) text += ` (${RESERVED_LABEL_NAMES[label]})`;
-    text += `, tc ${(entry >>> 9) & 7}`;
-    if ((entry & 0x100) !== 0) text += ', [S]';
-    text += `, ttl ${entry & 0xff})`;
     at += LABEL_ENTRY_BYTES;
     remaining -= LABEL_ENTRY_BYTES;
   } while ((entry & 0x100) === 0);

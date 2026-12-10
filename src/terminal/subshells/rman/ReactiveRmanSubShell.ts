@@ -41,7 +41,7 @@ import type { DeletionPreview } from './commands/DeleteCommand';
 
 const REPOSITORY_NOTICE = 'using target database control file instead of recovery catalog';
 const SILENT_OPERATIONS: ReadonlySet<string> = new Set(['CROSSCHECK', 'DELETE_EXPIRED', 'DELETE_OBSOLETE']);
-const REPOSITORY_COMMAND = /^(SHOW|CONFIGURE|LIST|REPORT|SWITCH|SQL)\b/i;
+const REPOSITORY_COMMAND = /^(SHOW|CONFIGURE|LIST|REPORT|SWITCH|SQL|DELETE)\b/i;
 
 export class ReactiveRmanSubShell implements ISubShell {
   readonly kind = 'rman';
@@ -190,7 +190,9 @@ export class ReactiveRmanSubShell implements ISubShell {
     const preview = this._session.deletionPreview?.(trimmed);
     if (preview?.ok === true && preview.value !== null) {
       this._pendingDeletion = preview.value;
-      const shown = this._channels.apply(trimmed.toUpperCase(), [...preview.value.listing, ...this._outputBuffer]);
+      const announces = !this._repositoryNoticePrinted && !this._session.usesRecoveryCatalog;
+      if (announces) this._repositoryNoticePrinted = true;
+      const shown = this._channels.apply(trimmed.toUpperCase(), [...(announces ? [REPOSITORY_NOTICE] : []), ...preview.value.listing, ...this._outputBuffer]);
       this._outputBuffer.length = 0;
       this._spool.record(shown);
       return { output: shown, exit: false, prompt: this.getPrompt() };

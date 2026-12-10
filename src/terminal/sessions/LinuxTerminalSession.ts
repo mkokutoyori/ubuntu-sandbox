@@ -22,6 +22,7 @@ import { parseDialAddress, type DialAddress } from '@/network/tcp/dial';
 import { findHostByAddress } from '@/network/devices/linux/network/HostLookup';
 import { createPing, type PingRun } from '@/network/devices/linux/commands/net/Ping';
 import { runTraceroute } from '@/network/devices/linux/commands/net/Traceroute';
+import { isSilentSqlPlus } from '@/terminal/commands/database';
 import { parseMtrArgs, MtrHopStats, formatMtrFrame, MTR_USAGE, MTR_VERSION, type MtrHopProbe } from '@/network/devices/linux/Mtr';
 import { parseWatchArgs } from '@/network/devices/linux/coreutils/WatchRunner';
 import { parseIpMonitorSpec } from '@/network/devices/linux/LinuxIpCommand';
@@ -293,6 +294,7 @@ export class LinuxTerminalSession extends TerminalSession {
    */
   private pushIShellAsSubShell(child: import('@/shell').IShell): void {
     if (child.exitedAtLaunch === true) {
+      if (child.launchExitCode !== undefined && this.shell) this.shell.lastExitCode = child.launchExitCode;
       for (const line of child.getActivationBanner()) this.addLine(line);
       child.dispose();
       this.notify();
@@ -332,7 +334,7 @@ export class LinuxTerminalSession extends TerminalSession {
     } else {
       for (const line of result.output) this.addLine(line);
     }
-    if (result.exit) { this.exitSubShell(); return; }
+    if (result.exit) { this.exitSubShell(result.exitCode); return; }
     if (result.childShell) { this.pushIShellAsSubShell(result.childShell); return; }
     if (result.pendingInput) {
       this.subShellPendingInput = result.pendingInput;
@@ -1894,6 +1896,7 @@ export class LinuxTerminalSession extends TerminalSession {
         return;
       }
       if (shell.exitedAtLaunch === true) {
+        if (shell.launchExitCode !== undefined && this.shell) this.shell.lastExitCode = shell.launchExitCode;
         for (const line of shell.getActivationBanner()) this.addLine(line);
         shell.dispose();
         this.notify();
@@ -1901,7 +1904,7 @@ export class LinuxTerminalSession extends TerminalSession {
       }
       this.activeSubShell = new ShellSubShellAdapter(shell);
       for (const line of shell.getActivationBanner()) this.addLine(line);
-      this.addLine('');
+      if (!isSilentSqlPlus(args)) this.addLine('');
       shell.activate();
       this._inputBuf = '';
       const initial = shell.initialPendingInput;
@@ -2815,7 +2818,7 @@ export class LinuxTerminalSession extends TerminalSession {
           }
 
           if (result.exit) {
-            this.exitSubShell();
+            this.exitSubShell(result.exitCode);
             return;
           }
           // Sub-shell launched a deeper child (sqlplus → spooled, nested
@@ -3018,7 +3021,8 @@ export class LinuxTerminalSession extends TerminalSession {
     this.notify();
   }
 
-  private exitSubShell(): void {
+  private exitSubShell(exitCode?: number): void {
+    if (exitCode !== undefined && this.shell) this.shell.lastExitCode = exitCode;
     if (this.activeSubShell) {
       this.activeSubShell.dispose();
       this.activeSubShell = null;
