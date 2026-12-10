@@ -104,6 +104,10 @@ export function seedPredefinedConfig(tree: FortiConfigTree): void {
   }
   for (const [path, entries] of Object.entries(PREDEFINED_PROFILE_SEEDS)) {
     const declared = specs.get(path);
+    if (declared !== undefined && declared.kind === 'object') {
+      applySeed(tree.singleton(declared), entries['']);
+      continue;
+    }
     if (declared === undefined || declared.kind !== 'table') continue;
     for (const [entryName, seed] of Object.entries(entries)) {
       const table = tree.table(declared);

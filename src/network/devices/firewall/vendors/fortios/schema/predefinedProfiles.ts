@@ -3279,5 +3279,19 @@ export const PREDEFINED_PROFILE_SEEDS: Readonly<Record<string, Readonly<Record<s
    },
    "children": {}
   }
+ },
+ "system ipam": {
+  "": {
+   "settings": {},
+   "children": {
+    "pools": {
+     "default-pool": { "description": [""], "subnet": ["172.31.0.0", "255.255.0.0"] },
+     "lan-pool": { "description": [""], "subnet": ["192.168.0.0", "255.255.0.0"] }
+    },
+    "rules": {
+     "role-lan": { "description": [""], "device": ["*"], "interface": ["*"], "role": ["lan"], "pool": ["lan-pool"], "dhcp": ["enable"] }
+    }
+   }
+  }
  }
 };

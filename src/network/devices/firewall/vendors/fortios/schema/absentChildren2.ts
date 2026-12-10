@@ -1,4 +1,4 @@
-import { address, choice, count, enable, refList, reference, text, word, type FortiAttributeSpec, type FortiTableSpec } from './types';
+import { address, addressMask, choice, count, enable, refList, reference, text, word, type FortiAttributeSpec, type FortiTableSpec } from './types';
 
 function multiChoice(
   name: string, help: string, values: readonly (readonly [string, string])[], defaults: readonly string[] = [],
@@ -452,7 +452,7 @@ const SYSTEM_IPAM_POOLS_CHILD: FortiTableSpec = {
   attributes: [
     { ...word("name", "IPAM pool name."), readOnly: true },
     { ...text("description", "Description."), quoted: true },
-    { ...text("subnet", "Configure IPAM pool subnet, Class A - Class B subnet."), quoted: true, defaultValue: ["0.0.0.0 0.0.0.0"] },
+    addressMask("subnet", "Configure IPAM pool subnet, Class A - Class B subnet.", ["0.0.0.0", "0.0.0.0"]),
   ],
   onCommit(object) {
     if ((object.effective("subnet")[0] ?? '') === '') return "Attribute 'subnet' MUST be set.";
