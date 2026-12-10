@@ -117,6 +117,7 @@ export interface IShell extends IShellBase {
 
   /** True when the launch line itself ended the session (a start script that ran EXIT): the banner is printed and the shell is never pushed. */
   readonly exitedAtLaunch?: boolean;
+  readonly launchExitCode?: number;
 
   /** Lines printed when this shell is deactivated (e.g. `logout`). */
   getDeactivationBanner(): readonly string[];

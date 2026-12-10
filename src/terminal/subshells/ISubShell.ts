@@ -25,6 +25,7 @@ export interface SubShellResult {
   styledOutput?: RichOutputLine[];
   /** Whether the sub-shell has exited. */
   exit: boolean;
+  exitCode?: number;
   /** The sub-shell asks its owning shell to open an operating-system shell above it (`HOST`, `!`). */
   hostShell?: boolean;
   /** The command that opens that shell as another user (`su - alice`), run once inside it. */

@@ -68,6 +68,7 @@ export class ShellSubShellAdapter implements ISubShell {
       output: [...r.output],
       styledOutput: r.styledOutput ? [...r.styledOutput] : undefined,
       exit: !!r.exit,
+      ...(r.exitCode !== undefined ? { exitCode: r.exitCode } : {}),
       prompt: this.shell.getPrompt(),
       clearScreen: r.clearScreen,
       childShell: r.childShell,
