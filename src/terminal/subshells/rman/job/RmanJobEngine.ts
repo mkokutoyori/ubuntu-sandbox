@@ -1518,6 +1518,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const jobId = job?.id ?? '';
     const crosscheckArchivedLogs = (): void => {
       for (const log of this._archivedLogs()) {
+        if (wantedLogs !== undefined && !wantedLogs.has(`${log.thread}:${log.sequence}`)) continue;
         const present = this._ctx.vfs.fileExists(log.path);
         if (present) available++;
         else { expired++; this._ctx.recordArchivedLogExpired?.(log.path); }
@@ -1531,7 +1532,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const crosscheckDatafileCopies = (type: 'DATAFILECOPY' | 'CONTROLFILECOPY' = 'DATAFILECOPY'): boolean => {
       const copies = this._catalog.listAll();
       if (copies.ok === false) return false;
-      for (const set of copies.value.sets.filter(entry => entry.type === type)) {
+      for (const set of copies.value.sets.filter(entry => entry.type === type && (setKeys === undefined || setKeys.has(entry.bsKey)))) {
         const piece = set.pieces[0];
         const present = this._ctx.vfs.fileExists(piece.path);
         if (present) available++;
@@ -1544,6 +1545,11 @@ export class RmanJobEngine implements IRmanJobEngine {
       return true;
     };
     const say = (message: string): void => { this._bus.emit({ type: 'PROGRESS_UPDATED', jobId, stepName: 'crosscheck', pct: 50, message }); };
+    const emptyMessage = job?.params?.emptyMessage;
+    if (emptyMessage !== undefined && scope !== 'BACKUP') { say(emptyMessage); return ok(undefined); }
+    const setKeys = job?.params?.setKeys === undefined ? undefined : new Set(job.params.setKeys.split(',').map(Number));
+    const pieceKeys = job?.params?.pieceKeys === undefined ? undefined : new Set(job.params.pieceKeys.split(',').map(Number));
+    const wantedLogs = job?.params?.logs === undefined ? undefined : new Set(job.params.logs.split(','));
     if (scope === 'COPY') {
       const catalogued = this._catalog.listAll();
       const holds = (type: 'DATAFILECOPY' | 'CONTROLFILECOPY'): boolean => catalogued.ok && catalogued.value.sets.some(entry => entry.type === type);
@@ -1582,6 +1588,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const known = this._ctx.getDatafiles();
     const unknown = unknownTargetFailure(known, { fileNo: fileNos, tablespace: tablespaces }, [], this._usesCatalog());
     if (unknown !== null) return err(unknown);
+    if (emptyMessage !== undefined) { say(emptyMessage); return ok(undefined); }
     const wanted = fileNos !== undefined || tablespaces !== undefined
       ? new Set(known.filter(file => (fileNos ?? '').split(',').some(part => Number(part.trim()) === file.fileNo)
         || (tablespaces ?? '').toUpperCase().split(',').some(part => part.trim() === file.tablespace.toUpperCase())).map(file => file.fileNo))
@@ -1591,6 +1598,8 @@ export class RmanJobEngine implements IRmanJobEngine {
       : new Set(snap.value.sets.filter(set => set.type !== 'ARCHIVELOG' && set.type !== 'CONTROLFILE' && set.datafiles.some(entry => wanted.has(entry.fileNo))).map(set => set.bsKey));
     for (const p of snap.value.pieces) {
       if (keptSets !== undefined && !keptSets.has(p.bsKey)) continue;
+      if (setKeys !== undefined && !setKeys.has(p.bsKey)) continue;
+      if (pieceKeys !== undefined && !pieceKeys.has(p.key.bpKey)) continue;
       const intacte = validateBackupPiece(this._ctx.vfs, p.path).fault === null;
       if (intacte) available++;
       else { this._catalog.expirePiece(p.key); expired++; }

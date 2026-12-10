@@ -1,8 +1,25 @@
 import type { ColumnFormat } from './QueryResultRenderer';
+import { formatNumberModel } from '../functions/numberFormatModel';
+import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
 
 const tokenize = (text: string): string[] => text.match(/'[^']*'|"[^"]*"|\S+/g) ?? [];
 
 const unquote = (text: string): string => text.replace(/^'(.*)'$/s, '$1').replace(/^"(.*)"$/s, '$1');
+
+const ALPHANUMERIC_FORMAT = /^A(\d+)$/i;
+
+const JULIAN_DATE_FORMAT = /^DATE$/i;
+
+function isColumnFormat(format: string): boolean {
+  if (ALPHANUMERIC_FORMAT.test(format) || JULIAN_DATE_FORMAT.test(format)) return true;
+  if (format === '') return false;
+  try {
+    formatNumberModel(0, format);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 const WRAP_OPTIONS: Record<string, NonNullable<ColumnFormat['wrap']>> = { WRAPPED: 'WRAPPED', WRA: 'WRAPPED', WORD_WRAPPED: 'WORD_WRAPPED', WOR: 'WORD_WRAPPED', TRUNCATED: 'TRUNCATED', TRU: 'TRUNCATED' };
 
@@ -12,10 +29,11 @@ export function applyColumnOptions(fmt: ColumnFormat, optionText: string, headse
     const word = words[index].toUpperCase();
     const value = (): string | undefined => words[++index];
     if (word === 'FORMAT' || word === 'FOR') {
-      const format = value();
-      if (format === undefined) return 'SP2-0246: Illegal FORMAT string ""';
+      const typed = value();
+      const format = typed === undefined ? '' : unquote(typed);
+      if (!isColumnFormat(format)) return oracleError(ORACLE_ERRORS.SP2_0246, format);
       fmt.format = format;
-      const alpha = /^A(\d+)$/i.exec(format);
+      const alpha = ALPHANUMERIC_FORMAT.exec(format);
       if (alpha !== null) fmt.width = parseInt(alpha[1], 10);
       else if (/^[$]?[09,.]+$/.test(format)) fmt.width = format.length + 1;
     } else if (word === 'HEADING' || word === 'HEA') {
@@ -43,7 +61,7 @@ export function applyColumnOptions(fmt: ColumnFormat, optionText: string, headse
     else if (word === 'LIKE') {
       const source = value();
       const model = source === undefined ? undefined : lookup(source);
-      if (model === undefined) return `SP2-0046: COLUMN '${(source ?? '').toLowerCase()}' not defined`;
+      if (model === undefined) return oracleError(ORACLE_ERRORS.SP2_0046, (source ?? '').toLowerCase());
       const { name, typedName, off, ...inherited } = model;
       Object.assign(fmt, inherited);
     } else if (word === 'ON') fmt.off = false;
