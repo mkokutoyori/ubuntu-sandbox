@@ -539,6 +539,16 @@ export const VPN_CERTIFICATE_SETTING: FortiTableSpec = {
       { keyword: 'server', description: 'Use URL from configured OCSP server.' },
     ], 'server'),
     enable('strict-ocsp-check', 'Enable/disable strict mode OCSP checking.'),
+    choice('ssl-min-proto-version', 'Minimum supported protocol version for SSL/TLS connections (default is to follow system global setting).', [{ keyword: 'default', description: 'default' }, { keyword: 'SSLv3', description: 'SSLv3' }, { keyword: 'TLSv1', description: 'TLSv1' }], 'default'),
+    enable('check-ca-cert', 'Enable/disable verification of the user certificate and pass authentication if any CA in the chain is trusted (default = enable).', true),
+    enable('check-ca-chain', 'Enable/disable verification of the entire certificate chain and pass authentication only if the chain is complete and all of the CAs in the chain are trusted (default = disable).'),
+    choice('subject-match', 'When searching for a matching certificate, control how to do RDN value matching with certificate subject name (default = substring).', [{ keyword: 'substring', description: 'substring' }, { keyword: 'value', description: 'value' }], 'substring'),
+    choice('subject-set', 'When searching for a matching certificate, control how to do RDN set matching with certificate subject name (default = subset).', [{ keyword: 'subset', description: 'subset' }, { keyword: 'superset', description: 'superset' }], 'subset'),
+    choice('cn-match', 'When searching for a matching certificate, control how to do CN value matching with certificate subject name (default = substring).', [{ keyword: 'substring', description: 'substring' }, { keyword: 'value', description: 'value' }], 'substring'),
+    enable('cn-allow-multi', 'When searching for a matching certificate, allow multiple CN fields in certificate subject name (default = enable).', true),
+    enable('cmp-save-extra-certs', 'Enable/disable saving extra certificates in CMP mode (default = disable).'),
+    enable('cmp-key-usage-checking', 'Enable/disable server certificate key usage checking in CMP mode (default = enable).', true),
+    count('cert-expire-warning', 'Number of days before a certificate expires to send a warning. Set to 0 to disable sending of the warning (0 - 100, default = 14).', 0, 100, 14),
   ],
   onCommit(object, context) {
     context.device.applyCertificateSettings({
