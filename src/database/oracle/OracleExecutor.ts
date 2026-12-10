@@ -4501,6 +4501,7 @@ export class OracleExecutor extends BaseExecutor {
     for (const assign of stmt.assignments) {
       const at = this.requireColumnIndex(tableMeta, assign.column);
       if (tableMeta.columns[at].virtual) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_54017), oracleError(ORACLE_ERRORS.ORA_54017).replace(/^ORA-\d+: /, ''));
+      if (tableMeta.columns[at].identity?.always) this.refuse(ORACLE_ERRORS.ORA_32796);
     }
 
     const visible = this.rlsRowGuard(schema, tableName, 'UPDATE', tableMeta.columns);
@@ -4852,6 +4853,16 @@ export class OracleExecutor extends BaseExecutor {
     return [...out.values()];
   }
 
+  private validateColumnDefinition(col: import('../engine/parser/ASTNode').ColumnDefinition, typeName: string): void {
+    if (/^(VARCHAR2|NVARCHAR2|RAW)$/.test(typeName) && col.dataType.precision === undefined) this.refuse(ORACLE_ERRORS.ORA_00906);
+    if (col.constraints.filter(constraint => constraint.constraintType === 'NOT_NULL' || constraint.constraintType === 'NULL').length > 1) this.refuse(ORACLE_ERRORS.ORA_02258);
+    const literal = col.defaultValue;
+    if (/^(NUMBER|INTEGER|INT|FLOAT|SMALLINT|DECIMAL|NUMERIC|BINARY_FLOAT|BINARY_DOUBLE)$/.test(typeName) && literal?.type === 'Literal'
+      && literal.dataType === 'string' && typeof literal.value === 'string' && !Number.isFinite(Number(literal.value.trim() === '' ? NaN : literal.value))) {
+      throw new OracleError(1722, `unable to convert string value containing '${literal.value}' to a number:\n${oracleError(ORACLE_ERRORS.ORA_03302, literal.value)}`);
+    }
+  }
+
   private executeCreateTable(stmt: CreateTableStatement): ResultSet {
     this.requireTablespace(stmt.tablespace);
     const schema = this.resolveSchema(stmt.schema);
@@ -4908,7 +4919,11 @@ export class OracleExecutor extends BaseExecutor {
         throw new OracleError(1727, 'numeric precision specifier is out of range (1 to 38)');
       }
       if (/^(VARCHAR2|NVARCHAR2|CHAR|NCHAR)$/.test(typeName) && col.dataType.precision === 0) throw new OracleError(1723, 'zero-length columns are not allowed');
+      this.validateColumnDefinition(col, typeName);
     }
+    const primaryKeys = stmt.columns.filter(col => col.constraints.some(constraint => constraint.constraintType === 'PRIMARY_KEY')).length
+      + stmt.constraints.filter(constraint => constraint.constraintType === 'PRIMARY_KEY').length;
+    if (primaryKeys > 1) this.refuse(ORACLE_ERRORS.ORA_02260);
     const columns: StorageColMeta[] = stmt.columns.map((col, i) => {
       const meta: StorageColMeta = {
         name: col.name.toUpperCase(),
