@@ -242,11 +242,12 @@ export const JobBuilder = {
     return _make('RESTORE_DATABASE', [], params);
   },
 
-  restoreArchivelog(range: { fromSequence?: number; fromScn?: number } = {}): RmanJob {
+  restoreArchivelog(range: { fromSequence?: number; fromScn?: number; validate?: boolean } = {}): RmanJob {
     const params: Record<string, string> = {};
+    if (range.validate) params.validate = 'true';
     if (range.fromSequence !== undefined) params.fromSequence = String(range.fromSequence);
     if (range.fromScn !== undefined) params.fromScn = String(range.fromScn);
-    return _make('RESTORE_ARCHIVELOG', [
+    return _make('RESTORE_ARCHIVELOG', range.validate ? [] : [
       { name: 'start_restore', pct: 10, message: 'channel ORA_DISK_1: starting archived log restore to default destination' },
     ], Object.keys(params).length ? params : undefined);
   },
@@ -292,8 +293,18 @@ export const JobBuilder = {
     ], params);
   },
 
-  crosscheck(scope: 'BACKUP' | 'ARCHIVELOG' | 'COPY' | 'DATAFILECOPY' = 'BACKUP', of: { fileNos?: string; tablespaces?: string } = {}): RmanJob {
-    return _make('CROSSCHECK', [], { scope, ...(of.fileNos ? { fileNos: of.fileNos } : {}), ...(of.tablespaces ? { tablespaces: of.tablespaces } : {}) });
+  crosscheck(
+    scope: 'BACKUP' | 'ARCHIVELOG' | 'COPY' | 'DATAFILECOPY' = 'BACKUP',
+    of: { fileNos?: string; tablespaces?: string; setKeys?: string; pieceKeys?: string; logs?: string; emptyMessage?: string } = {},
+  ): RmanJob {
+    const params: Record<string, string> = { scope };
+    if (of.fileNos) params.fileNos = of.fileNos;
+    if (of.tablespaces) params.tablespaces = of.tablespaces;
+    if (of.setKeys) params.setKeys = of.setKeys;
+    if (of.pieceKeys) params.pieceKeys = of.pieceKeys;
+    if (of.logs) params.logs = of.logs;
+    if (of.emptyMessage) params.emptyMessage = of.emptyMessage;
+    return _make('CROSSCHECK', [], params);
   },
 
   blockRecover(opts: { scope: 'CORRUPTION_LIST' | 'DATAFILE'; fileNo?: number; block?: number }): RmanJob {

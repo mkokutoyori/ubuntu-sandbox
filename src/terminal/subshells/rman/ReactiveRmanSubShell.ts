@@ -350,7 +350,7 @@ export class ReactiveRmanSubShell implements ISubShell {
         this._push(`media recovery complete, elapsed time: ${formatElapsed(e.elapsedMs)}`);
         break;
       case 'VALIDATION_REPORT':
-        this._push(`channel ORA_DISK_1: ${e.completion ?? 'validation'} complete, elapsed time: ${formatElapsed(e.elapsedMs)}`);
+        if (e.completion !== 'none') this._push(`channel ORA_DISK_1: ${e.completion ?? 'validation'} complete, elapsed time: ${formatElapsed(e.elapsedMs)}`);
         if (e.files.length > 0) {
           this._push('List of Datafiles');
           this._push('=================');

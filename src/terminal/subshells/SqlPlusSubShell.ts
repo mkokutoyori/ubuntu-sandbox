@@ -271,27 +271,25 @@ export class SqlPlusSubShell implements ISubShell {
 
   getCompletions(line: string): string[] {
     if (this.dialog !== null) return [];
-    return this.completer.complete(line).candidates;
+    return this.session.withPrivilegeSnapshot(() => this.completer.complete(line).candidates);
   }
 
   getCompletionItems(line: string, cursor: number = line.length): readonly CompletionItem[] {
     if (this.dialog !== null) return [];
-    const rich = this.completer.completeItems(line, cursor)?.items;
-    if (rich !== undefined) return rich;
-    return this.completer.grammarItems(beforeCaret(line, cursor)).items;
+    return this.session.withPrivilegeSnapshot(() => this.completer.completeItems(line, cursor)?.items ?? this.completer.grammarItems(beforeCaret(line, cursor)).items);
   }
 
   completionStart(line: string, cursor: number = line.length): number | null {
     if (this.dialog !== null) return null;
-    return this.completer.completeItems(line, cursor)?.start ?? this.completer.complete(beforeCaret(line, cursor)).start;
+    return this.session.withPrivilegeSnapshot(() => this.completer.completeItems(line, cursor)?.start ?? this.completer.complete(beforeCaret(line, cursor)).start);
   }
 
   completionEnd(line: string, cursor: number = line.length): number {
-    return this.completer.completeItems(line, cursor)?.end ?? wordEndAt(line, cursor);
+    return this.session.withPrivilegeSnapshot(() => this.completer.completeItems(line, cursor)?.end ?? wordEndAt(line, cursor));
   }
 
   diagnose(line: string): string | null {
-    return this.dialog === null ? this.completer.diagnose(line) : null;
+    return this.dialog === null ? this.session.withPrivilegeSnapshot(() => this.completer.diagnose(line)) : null;
   }
 
   autoPairs(): boolean {

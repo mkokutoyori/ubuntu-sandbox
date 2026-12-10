@@ -13,6 +13,7 @@ import { RestoreCommand, RestoreArchivelogCommand } from './RestoreCommand';
 import { ARCHIVED_LOG_RANGE_PATTERN } from '../core/archivedLogRange';
 import { RecoverCommand } from './RecoverCommand';
 import { CrosscheckCommand } from './CrosscheckCommand';
+import { CrosscheckSelectionCommand } from './CrosscheckSelectionCommand';
 import { DeleteCommand, type DeletionPreview } from './DeleteCommand';
 import { ListBackupCommand } from './ListBackupCommand';
 import { ReportCommand } from './ReportCommand';
@@ -196,11 +197,11 @@ export class RmanCommandDispatcher {
       { pattern: /^BACKUP RECOVERY AREA(.*)$/i,                    command: new BackupCommand('recoveryArea') },
       // RESTORE CONTROLFILE / SPFILE — précédent les autres RESTORE pour ne pas
       // matcher la pattern DATABASE accidentellement
-      { pattern: /^RESTORE CONTROLFILE((?: TO '[^']+')?(?: FROM (?:AUTOBACKUP|'[^']+'))?)$/i, command: new RestoreSystemCommand('controlfile') },
-      { pattern: /^RESTORE SPFILE((?: TO '[^']+')?(?: FROM (?:AUTOBACKUP|'[^']+'))?)$/i,       command: new RestoreSystemCommand('spfile') },
-      { pattern: /^RESTORE ARCHIVELOG ALL$/i,                        command: new RestoreArchivelogCommand('ALL') },
-      { pattern: /^RESTORE ARCHIVELOG FROM SEQUENCE (\d+)$/i,        command: new RestoreArchivelogCommand('SEQUENCE') },
-      { pattern: /^RESTORE ARCHIVELOG FROM SCN (\d+)$/i,             command: new RestoreArchivelogCommand('SCN') },
+      { pattern: /^RESTORE CONTROLFILE((?: TO '[^']+')?(?: FROM (?:AUTOBACKUP|'[^']+'))?(?: VALIDATE)?)$/i, command: new RestoreSystemCommand('controlfile') },
+      { pattern: /^RESTORE SPFILE((?: TO '[^']+')?(?: FROM (?:AUTOBACKUP|'[^']+'))?(?: VALIDATE)?)$/i,       command: new RestoreSystemCommand('spfile') },
+      { pattern: /^RESTORE ARCHIVELOG ALL( VALIDATE)?$/i,                 command: new RestoreArchivelogCommand('ALL') },
+      { pattern: /^RESTORE ARCHIVELOG FROM SEQUENCE (\d+)( VALIDATE)?$/i,        command: new RestoreArchivelogCommand('SEQUENCE') },
+      { pattern: /^RESTORE ARCHIVELOG FROM SCN (\d+)( VALIDATE)?$/i,             command: new RestoreArchivelogCommand('SCN') },
       { pattern: /^RESTORE (DATABASE)(?:\s+(.*))?$/i,     command: new RestoreCommand() },
       { pattern: /^RESTORE (TABLESPACE) (\S+)(?:\s+(.*))?$/i, command: new RestoreCommand() },
       { pattern: /^RESTORE (DATAFILE) (\d+)(?:\s+(.*))?$/i,   command: new RestoreCommand() },
@@ -238,7 +239,11 @@ export class RmanCommandDispatcher {
       { pattern: /^REPORT OBSOLETE(?:\s+(.+))?$/i,                                    command: new ReportCommand('OBSOLETE') },
       { pattern: /^REPORT UNRECOVERABLE$/i,      command: new ReportCommand('UNRECOVERABLE') },
       { pattern: /^CROSSCHECK BACKUP$/i,         command: new CrosscheckCommand() },
-      { pattern: /^CROSSCHECK BACKUP OF (DATAFILE|TABLESPACE) (.+)$/i, command: new CrosscheckCommand() },
+      { pattern: /^CROSSCHECK BACKUP\s+((?:(?:OF (?:DATABASE|ARCHIVELOG ALL|CONTROLFILE|DATAFILE \d+|TABLESPACE \S+)|TAG '[^']+'|COMPLETED (?:BEFORE|AFTER|BETWEEN) '[^']+'(?: AND '[^']+')?)\s*)+)$/i, command: new CrosscheckSelectionCommand('FILTER') },
+      { pattern: /^CROSSCHECK BACKUPSET (\d+(?:\s*,\s*\d+)*)$/i, command: new CrosscheckSelectionCommand('BACKUPSET') },
+      { pattern: /^CROSSCHECK BACKUPPIECE '([^']+)'$/i, command: new CrosscheckSelectionCommand('BACKUPPIECE') },
+      { pattern: new RegExp(`^CROSSCHECK (?:COPY OF )?ARCHIVELOG ((?:${ARCHIVED_LOG_RANGE_PATTERN})|LIKE '[^']*')$`, 'i'), command: new CrosscheckSelectionCommand('ARCHIVELOG') },
+      { pattern: /^CROSSCHECK COPY (OF (?:DATAFILE \d+|TABLESPACE \S+))$/i, command: new CrosscheckSelectionCommand('COPY') },
       { pattern: /^DELETE (?:NOPROMPT )?EXPIRED BACKUP$/i,           command: new DeleteCommand('EXPIRED') },
       { pattern: new RegExp(`^DELETE (?:NOPROMPT )?EXPIRED ARCHIVELOG (${ARCHIVED_LOG_RANGE_PATTERN})$`, 'i'), command: new DeleteCommand('EXPIRED_ARCHIVELOG') },
       { pattern: /^DELETE (?:NOPROMPT )?COPY(?:\s+(OF (?:DATAFILE \d+|TABLESPACE \S+|CONTROLFILE)(?: TAG '[^']+')?|TAG '[^']+'))?$/i, command: new DeleteCommand('COPY') },
@@ -267,8 +272,6 @@ export class RmanCommandDispatcher {
       { pattern: /^SHOW EXCLUDE$/i,                   command: new ShowCommand('EXCLUDE') },
       { pattern: /^SHOW ARCHIVELOG DELETION POLICY$/i, command: new ShowCommand('ARCHIVELOG_DELETION_POLICY') },
       { pattern: /^SHOW CHANNEL(?:\s+FOR DEVICE TYPE (DISK|SBT))?$/i, command: new ShowCommand('CHANNEL') },
-      { pattern: /^CROSSCHECK ARCHIVELOG ALL$/i,      command: new CrosscheckCommand('ARCHIVELOG') },
-      { pattern: /^CROSSCHECK COPY OF ARCHIVELOG ALL$/i, command: new CrosscheckCommand('ARCHIVELOG') },
       { pattern: /^CHANGE ARCHIVELOG ALL CROSSCHECK$/i, command: new CrosscheckCommand('ARCHIVELOG') },
       { pattern: new RegExp(`^CHANGE ARCHIVELOG (${ARCHIVED_LOG_RANGE_PATTERN}) (UNAVAILABLE|AVAILABLE)$`, 'i'), command: new ChangeArchivelogStatusCommand() },
       { pattern: /^CHANGE (?:COPY|DATAFILECOPY) (ALL|OF DATAFILE \d+|OF TABLESPACE \S+|OF CONTROLFILE|TAG '[^']+') (UNAVAILABLE|AVAILABLE)$/i, command: new ChangeCopyStatusCommand() },

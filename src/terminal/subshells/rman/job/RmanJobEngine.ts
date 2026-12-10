@@ -27,7 +27,7 @@ import type {
   IRmanOracleContext, ArchivedLogRecord, BlockCorruptionType, DatafileInfo, ShippedDatafile,
 } from '../integration/IRmanOracleContext';
 import {
-  validateBackupPiece, pieceFaultMessage, datafileFault, type PieceVerdict,
+  validateBackupPiece, pieceFaultMessage, datafileFault, setValidationLines, type PieceVerdict,
 } from '../core/pieceValidation';
 import { archivedLogFromPath } from '../core/archivedLogNaming';
 import type { RmanEventBus } from '../reactive/RmanEventBus';
@@ -878,22 +878,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     // RESTORE ... VALIDATE repond a la meme question que VALIDATE
     // BACKUPSET — « ce jeu est-il restaurable ? » — et doit donc lire
     // les pieces par le meme predicat, sans rien ecrire sur le disque.
-    if (params.validate === 'true') {
-      for (const set of sets) {
-        for (const piece of set.pieces) {
-          const verdict = validateBackupPiece(this._ctx.vfs, piece.path);
-          if (verdict.fault !== null) {
-            return err({ code: 'ERROR_STACK', message: pieceFaultMessage(verdict) });
-          }
-          this._bus.emit({
-            type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'validate_piece', pct: 70,
-            message: `channel ORA_DISK_1: reading from backup piece ${piece.path}`,
-          });
-        }
-      }
-      this._bus.emit({ type: 'VALIDATION_REPORT', jobId: job.id, files: [], elapsedMs: 1_000 });
-      return ok(undefined);
-    }
+    if (params.validate === 'true') return this._validateSets(job, sets.filter(set => set.datafiles.length > 0));
 
     // A catalog entry is only restorable while its piece files are still
     // physically on disk. RMAN used to restore from a backup set whose
@@ -1004,6 +989,24 @@ export class RmanJobEngine implements IRmanJobEngine {
     const wanted = selectArchivedLogs(this._archivedLogs(), { fromSequence, fromScn });
     const absent = wanted.filter(log => !this._ctx.vfs.fileExists(log.path));
     const unavailable: ArchivedLogRecord[] = [];
+    const validating = params.validate === 'true';
+    const missingStack = (logs: ReadonlyArray<ArchivedLogRecord>): RmanError => rmanStack(
+      RMAN_ERRORS.RMAN_06026_ABORT,
+      ...[...logs].sort((a, b) => b.sequence - a.sequence).map(l => rmanMessage(RMAN_ERRORS.RMAN_06025, l.thread, l.sequence, l.firstScn)));
+    if (validating) {
+      const snapshot = this._catalog.listAll();
+      const sets = snapshot.ok ? snapshot.value.sets : [];
+      const holders = new Set<BackupSet>();
+      for (const log of absent) {
+        const holder = sets.find(set => set.type === 'ARCHIVELOG' && timesBackedUp([set], log) > 0);
+        if (holder === undefined) unavailable.push(log); else holders.add(holder);
+      }
+      if (unavailable.length > 0) return err(missingStack(unavailable));
+      wanted.filter(log => this._ctx.vfs.fileExists(log.path)).forEach(log => this._bus.emit({
+        type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'scan_archivelog', pct: 60, message: `channel ORA_DISK_1: scanning archived log ${log.path}`,
+      }));
+      return holders.size === 0 ? ok(undefined) : this._validateSets(job, [...holders]);
+    }
     for (const log of absent) {
       const piece = this._restoreArchivedLogFromBackup(log.path);
       if (piece === null) { unavailable.push(log); continue; }
@@ -1012,9 +1015,7 @@ export class RmanJobEngine implements IRmanJobEngine {
         message: `channel ORA_DISK_1: restoring archived log\narchived log thread=${log.thread} sequence=${log.sequence}\nchannel ORA_DISK_1: reading from backup piece ${piece}`,
       });
     }
-    if (unavailable.length > 0) {
-      return err(rmanFailure(unavailable.map(l => rmanMessage(RMAN_ERRORS.RMAN_06025, l.thread, l.sequence, l.firstScn)).join('\n')));
-    }
+    if (unavailable.length > 0) return err(missingStack(unavailable));
     return ok(undefined);
   }
 
@@ -1337,6 +1338,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'validate_input', pct: 40, message: `input datafile file number=${String(file.fileNo).padStart(5, '0')} name=${file.path}` });
     }
     this._bus.emit({ type: 'VALIDATION_REPORT', jobId: job.id, files: [...files].sort((a, b) => a.fileNo - b.fileNo), elapsedMs: 1_000, ...(job.operation === 'BACKUP_DATABASE' ? { completion: 'backup set' as const } : {}) });
+    if (fileFilter === undefined && tsFilter === undefined) this._emitControlFileSpfileValidation(job);
     let corrompus = 0;
     for (const f of files) {
       const defaut = defauts.get(f.fileNo);
@@ -1359,27 +1361,38 @@ export class RmanJobEngine implements IRmanJobEngine {
     const wanted = bsKey === undefined ? undefined : Number(bsKey);
     const sets = snap.value.sets.filter(s => wanted === undefined || s.bsKey === wanted);
     if (sets.length === 0) return err(rmanStack(RMAN_ERRORS.RMAN_20215, RMAN_ERRORS.RMAN_06159));
+    return this._validateSets(job, sets);
+  }
+
+  private _emitControlFileSpfileValidation(job: RmanJob): void {
+    const backupFlavor = job.operation === 'BACKUP_DATABASE';
+    const controlBytes = (this._ctx.getControlFilePaths?.() ?? []).reduce((size, path) => {
+      const read = this._ctx.vfs.readFile(path);
+      return Math.max(size, read.ok ? read.value.length : 0);
+    }, 0);
+    const spfileBytes = this._ctx.readSpfile?.()?.length ?? 0;
+    const cell = (text: string, width: number): string => text.padEnd(width);
+    const row = (type: string, blocks: number): string => `${cell(type, 12)} ${cell('OK', 6)} ${cell('0', 14)} ${cell(String(blocks), 15)}`;
+    const lines = backupFlavor
+      ? ['channel ORA_DISK_1: starting full datafile backup set', 'channel ORA_DISK_1: specifying datafile(s) in backup set', 'including current control file in backup set', 'including current SPFILE in backup set', 'channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01']
+      : ['channel ORA_DISK_1: starting validation of datafile', 'channel ORA_DISK_1: specifying datafile(s) for validation', 'including current control file for validation', 'including current SPFILE in backup set', 'channel ORA_DISK_1: validation complete, elapsed time: 00:00:01'];
+    this._bus.emit({
+      type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'validate_control_spfile', pct: 90,
+      message: [
+        ...lines, 'List of Control File and SPFILE', '===============================',
+        'File Type    Status Blocks Failing Blocks Examined', '------------ ------ -------------- ---------------',
+        row('SPFILE', Math.max(1, Math.ceil(spfileBytes / 8192))), row('Control File', Math.max(1, Math.ceil(controlBytes / 16384))),
+      ].join('\n'),
+    });
+  }
+
+  private _validateSets(job: RmanJob, sets: ReadonlyArray<BackupSet>): Result<void, RmanError> {
     for (const set of sets) {
-      this._bus.emit({
-        type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'validate_set', pct: 30,
-        message: `channel ORA_DISK_1: starting validation of ${set.type === 'ARCHIVELOG' ? 'archived log' : 'datafile'} backup set`,
-      });
-      for (const [index, piece] of set.pieces.entries()) {
-        const verdict = validateBackupPiece(this._ctx.vfs, piece.path);
-        if (verdict.fault !== null) {
-          return err({ code: 'ERROR_STACK', message: pieceFaultMessage(verdict) });
-        }
-        this._bus.emit({
-          type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'validate_piece', pct: 80,
-          message: [
-            `channel ORA_DISK_1: reading from backup piece ${piece.path}`,
-            `channel ORA_DISK_1: piece handle=${piece.path} tag=${piece.tag.label}`,
-            `channel ORA_DISK_1: restored backup piece ${index + 1}`,
-          ].join('\n'),
-        });
-      }
+      const block = setValidationLines(this._ctx.vfs, set);
+      if ('fault' in block) return err({ code: 'ERROR_STACK', message: block.fault });
+      this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'validate_set', pct: 30, message: block.lines.join('\n') });
     }
-    this._bus.emit({ type: 'VALIDATION_REPORT', jobId: job.id, files: [], elapsedMs: 1_000 });
+    this._bus.emit({ type: 'VALIDATION_REPORT', jobId: job.id, files: [], elapsedMs: 1_000, completion: 'none' });
     return ok(undefined);
   }
 
@@ -1505,6 +1518,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const jobId = job?.id ?? '';
     const crosscheckArchivedLogs = (): void => {
       for (const log of this._archivedLogs()) {
+        if (wantedLogs !== undefined && !wantedLogs.has(`${log.thread}:${log.sequence}`)) continue;
         const present = this._ctx.vfs.fileExists(log.path);
         if (present) available++;
         else { expired++; this._ctx.recordArchivedLogExpired?.(log.path); }
@@ -1518,7 +1532,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const crosscheckDatafileCopies = (type: 'DATAFILECOPY' | 'CONTROLFILECOPY' = 'DATAFILECOPY'): boolean => {
       const copies = this._catalog.listAll();
       if (copies.ok === false) return false;
-      for (const set of copies.value.sets.filter(entry => entry.type === type)) {
+      for (const set of copies.value.sets.filter(entry => entry.type === type && (setKeys === undefined || setKeys.has(entry.bsKey)))) {
         const piece = set.pieces[0];
         const present = this._ctx.vfs.fileExists(piece.path);
         if (present) available++;
@@ -1531,6 +1545,11 @@ export class RmanJobEngine implements IRmanJobEngine {
       return true;
     };
     const say = (message: string): void => { this._bus.emit({ type: 'PROGRESS_UPDATED', jobId, stepName: 'crosscheck', pct: 50, message }); };
+    const emptyMessage = job?.params?.emptyMessage;
+    if (emptyMessage !== undefined && scope !== 'BACKUP') { say(emptyMessage); return ok(undefined); }
+    const setKeys = job?.params?.setKeys === undefined ? undefined : new Set(job.params.setKeys.split(',').map(Number));
+    const pieceKeys = job?.params?.pieceKeys === undefined ? undefined : new Set(job.params.pieceKeys.split(',').map(Number));
+    const wantedLogs = job?.params?.logs === undefined ? undefined : new Set(job.params.logs.split(','));
     if (scope === 'COPY') {
       const catalogued = this._catalog.listAll();
       const holds = (type: 'DATAFILECOPY' | 'CONTROLFILECOPY'): boolean => catalogued.ok && catalogued.value.sets.some(entry => entry.type === type);
@@ -1569,6 +1588,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const known = this._ctx.getDatafiles();
     const unknown = unknownTargetFailure(known, { fileNo: fileNos, tablespace: tablespaces }, [], this._usesCatalog());
     if (unknown !== null) return err(unknown);
+    if (emptyMessage !== undefined) { say(emptyMessage); return ok(undefined); }
     const wanted = fileNos !== undefined || tablespaces !== undefined
       ? new Set(known.filter(file => (fileNos ?? '').split(',').some(part => Number(part.trim()) === file.fileNo)
         || (tablespaces ?? '').toUpperCase().split(',').some(part => part.trim() === file.tablespace.toUpperCase())).map(file => file.fileNo))
@@ -1578,6 +1598,8 @@ export class RmanJobEngine implements IRmanJobEngine {
       : new Set(snap.value.sets.filter(set => set.type !== 'ARCHIVELOG' && set.type !== 'CONTROLFILE' && set.datafiles.some(entry => wanted.has(entry.fileNo))).map(set => set.bsKey));
     for (const p of snap.value.pieces) {
       if (keptSets !== undefined && !keptSets.has(p.bsKey)) continue;
+      if (setKeys !== undefined && !setKeys.has(p.bsKey)) continue;
+      if (pieceKeys !== undefined && !pieceKeys.has(p.key.bpKey)) continue;
       const intacte = validateBackupPiece(this._ctx.vfs, p.path).fault === null;
       if (intacte) available++;
       else { this._catalog.expirePiece(p.key); expired++; }

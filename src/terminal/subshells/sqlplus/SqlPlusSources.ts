@@ -1,5 +1,5 @@
 import type { SQLPlusSession } from '@/database/oracle/commands/SQLPlusSession';
-import { listRegisteredViews } from '@/database/oracle/views/registry';
+import { findView, listRegisteredViews } from '@/database/oracle/views/registry';
 import { SQLFN_CATALOGUE } from '@/database/oracle/views/v_sqlfn_metadata';
 import { createDefaultSqlFunctionRegistry } from '@/database/oracle/functions';
 import type { FunctionInfo, RelationInfo, SqlMetadata } from '@/terminal/completion/sql/types';
@@ -61,7 +61,7 @@ export function sqlPlusMetadata(sessionOf: () => SQLPlusSession): SqlMetadata {
     },
     relations: (schema) => visibleRelations(schema),
     dictionaryViews: () => listRegisteredViews().map((view) => view.name.toUpperCase()).filter((name) => sessionOf().mayQueryDictionaryView(name)),
-    dictionaryViewComment: (name) => listRegisteredViews().find((view) => view.name.toUpperCase() === name)?.comment ?? '',
+    dictionaryViewComment: (name) => findView(name)?.comment ?? '',
     columns: (schema, name) => {
       const session = sessionOf();
       const restriction = session.readableColumnsOf(schema, name);

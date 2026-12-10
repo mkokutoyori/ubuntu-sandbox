@@ -107,6 +107,8 @@ export const ORACLE_ERRORS = {
   ORA_54017: 'ORA-54017: UPDATE operation disallowed on virtual columns',
   ORA_02183: 'ORA-02183: valid options: ISOLATION_LEVEL { SERIALIZABLE | READ COMMITTED }',
   ORA_02248: 'ORA-02248: invalid option for ALTER SESSION',
+  ORA_02095: 'ORA-02095: specified initialization parameter cannot be modified',
+  ORA_02097: 'ORA-02097: parameter cannot be modified because specified value is invalid',
   ORA_02096: 'ORA-02096: specified initialization parameter is not modifiable with this option',
   ORA_00096: 'ORA-00096: invalid value %s for parameter %s, must be from among %s',
   ORA_02210: 'ORA-02210: no options specified for ALTER TABLE',
@@ -322,6 +324,8 @@ export const ORACLE_ERRORS = {
   /** PL/SQL backtrace */
   ORA_06512: 'ORA-06512: at "%s", line %s',
   /** PL/SQL: compilation error */
+  ORA_06553: 'ORA-06553: PLS-306: wrong number or types of arguments in call to \'%s\'',
+  ORA_06577: 'ORA-06577: output parameter not a bind variable',
   ORA_06550: 'ORA-06550: line %s, column %s:\nPLS-%s: %s',
 
   // ── TNS / Connection Errors ──
@@ -425,6 +429,9 @@ export const ORACLE_ERRORS = {
   SP2_0547: 'SP2-0547: %s option %s out of range (%s through %s)',
   SP2_0267: 'SP2-0267: %s option %s out of range (%s through %s)',
   SP2_0265: 'SP2-0265: %s must be set ON or OFF',
+  SP2_0268: 'SP2-0268: %s option not a valid number',
+  SP2_0246: 'SP2-0246: Illegal FORMAT string "%s"',
+  SP2_0046: "SP2-0046: COLUMN '%s' not defined",
   SP2_0734: 'SP2-0734: unknown command beginning "%s..." - rest of line ignored.',
   SP2_0044: 'SP2-0044: For a list of known commands enter HELP\nand to leave enter EXIT.',
   SP2_0042: 'SP2-0042: unknown command "%s" - rest of line ignored.',
