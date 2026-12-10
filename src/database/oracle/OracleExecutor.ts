@@ -51,6 +51,7 @@ import { assertColumnListAvailable, assertCanBecomeVisible, resolveCompressPrefi
 import { columnsReferencedBy } from './security/SelectColumnUsage';
 import { SequenceExhausted } from '../engine/storage/BaseStorage';
 import { createSequenceMeta, alterSequenceMeta } from './sequences/SequenceRules';
+import { lobViolationOf } from './executor/LobRestrictions';
 import { type CellValue, type StorageRow, type ColumnMeta as StorageColMeta, type ConstraintMeta, type IndexMeta, type PartitionMeta, type TableMeta, type TriggerMeta } from '../engine/storage/BaseStorage';
 import type { ColumnDataType } from '../engine/catalog/DataType';
 import { parseOracleType } from '../engine/catalog/DataType';
@@ -3941,8 +3942,51 @@ export class OracleExecutor extends BaseExecutor {
     throw this.positionedFailure(sequence.position.offset + qualifier + sequence.sequenceName.length + 1, ORACLE_ERRORS.ORA_02287);
   }
 
+  private lobTypeName(column: { dataType: { name?: string } } | undefined): string | null {
+    const name = String(column?.dataType.name ?? '').toUpperCase();
+    return /^(?:CLOB|NCLOB|BLOB)$/.test(name) ? name : null;
+  }
+
+  private offsetOfWord(word: string, from: number): number | null {
+    const text = this._lastSqlText;
+    const found = new RegExp(`(?<![\\w$#"])"?${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"?(?![\\w$#])`, 'i').exec(text.slice(from));
+    return found === null ? null : from + found.index;
+  }
+
+  private rejectLobKey(columns: readonly { name: string; dataType: { name?: string } }[], keyColumns: readonly string[], from: number): void {
+    for (const name of keyColumns) {
+      const column = columns.find(candidate => candidate.name.toUpperCase() === name.toUpperCase());
+      if (this.lobTypeName(column) !== null) throw this.positionedFailure(this.offsetOfWord(name, from) ?? 0, ORACLE_ERRORS.ORA_02329);
+    }
+  }
+
+  private lobRestrictionIn(statement: SelectStatement): void {
+    const sources: Array<{ names: string[]; columns: Array<{ name: string; type: string | null }> }> = [];
+    const references = [...(statement.from ?? []), ...(statement.joins ?? []).map(join => join.table)];
+    for (const reference of references) {
+      if (reference.type !== 'TableRef' || reference.dbLink !== undefined) continue;
+      const schema = (reference.schema ?? this.context.currentSchema).toUpperCase();
+      const meta = this.storage.getTableMeta(schema, reference.name.toUpperCase());
+      if (meta === undefined || meta === null) continue;
+      const names = [reference.name.toUpperCase(), ...(reference.alias === undefined ? [] : [reference.alias.toUpperCase()])];
+      sources.push({ names, columns: meta.columns.map(column => ({ name: column.name.toUpperCase(), type: /^(?:CLOB|NCLOB|BLOB)$/i.test(String(column.dataType.name)) ? String(column.dataType.name).toUpperCase() : null })) });
+    }
+    if (!sources.some(source => source.columns.some(column => column.type !== null))) return;
+    const typeOf = (identifier: { name: string; table?: string }): string | null => {
+      const scope = identifier.table === undefined ? sources : sources.filter(source => source.names.includes(identifier.table!.toUpperCase()));
+      return scope.flatMap(source => source.columns).find(column => column.name === identifier.name.toUpperCase())?.type ?? null;
+    };
+    const starType = (qualifier: string | undefined): string | null => {
+      const scope = qualifier === undefined ? sources : sources.filter(source => source.names.includes(qualifier.toUpperCase()));
+      return scope.flatMap(source => source.columns).find(column => column.type !== null)?.type ?? null;
+    };
+    const violation = lobViolationOf(statement, typeOf, starType);
+    if (violation !== null) throw this.positionedFailure(violation.offset, violation.template, ...violation.values);
+  }
+
   private validateSelectNames(statement: SelectStatement): void {
     this.rejectAggregateIn(statement.where);
+    this.lobRestrictionIn(statement);
     this.rejectSequenceIn([statement.where, statement.groupBy, statement.having, statement.orderBy]);
     if (statement.distinct === true || statement.setOp !== undefined) this.rejectSequenceIn(statement.columns);
     if (statement.setOp !== undefined) this.rejectSequenceIn(statement.setOp.right.columns);
@@ -5031,6 +5075,14 @@ export class OracleExecutor extends BaseExecutor {
       }
       if (/^(VARCHAR2|NVARCHAR2|CHAR|NCHAR)$/.test(typeName) && col.dataType.precision === 0) throw new OracleError(1723, 'zero-length columns are not allowed');
       this.validateColumnDefinition(col, typeName);
+      if (/^(?:CLOB|NCLOB|BLOB)$/.test(typeName) && col.constraints.some(constraint => constraint.constraintType === 'PRIMARY_KEY' || constraint.constraintType === 'UNIQUE')) {
+        throw this.positionedFailure(col.position.offset, ORACLE_ERRORS.ORA_02329);
+      }
+    }
+    for (const constraint of stmt.constraints) {
+      if (constraint.constraintType === 'PRIMARY_KEY' || constraint.constraintType === 'UNIQUE') {
+        this.rejectLobKey(stmt.columns.map(col => ({ name: col.name, dataType: { name: col.dataType.name } })), constraint.columns, Math.max(0, this._lastSqlText.search(/\b(?:primary\s+key|unique)\b/i)));
+      }
     }
     const primaryKeys = stmt.columns.filter(col => col.constraints.some(constraint => constraint.constraintType === 'PRIMARY_KEY')).length
       + stmt.constraints.filter(constraint => constraint.constraintType === 'PRIMARY_KEY').length;
@@ -5359,6 +5411,10 @@ export class OracleExecutor extends BaseExecutor {
         if (!existing) throw new OracleError(904, `"${col.name.toUpperCase()}": invalid identifier`);
         // Update data type (a typeless MODIFY — `(col NOT NULL)` — leaves it).
         if (col.dataType.name) {
+          if (this.lobTypeName(existing) !== null) throw this.positionedFailure(col.position.offset, ORACLE_ERRORS.ORA_22859);
+          if (this.lobTypeName({ dataType: { name: col.dataType.name } }) !== null) throw this.positionedFailure(col.position.offset, ORACLE_ERRORS.ORA_22858);
+        }
+        if (col.dataType.name) {
           existing.dataType = { ...parseOracleType(col.dataType.name, col.dataType.precision, col.dataType.scale, col.dataType.lengthUnit), nullable: existing.dataType.nullable };
         }
         const colNameU = col.name.toUpperCase();
@@ -5650,6 +5706,7 @@ export class OracleExecutor extends BaseExecutor {
     if (meta.constraints.some(c => c.name === cname)) {
       throw new OracleError(2264, 'name already used by an existing constraint');
     }
+    if (tc.constraintType === 'PRIMARY_KEY' || tc.constraintType === 'UNIQUE') this.rejectLobKey(meta.columns, tc.columns, Math.max(0, this._lastSqlText.search(/\b(?:primary\s+key|unique)\b/i)));
     const newC = this.constraintFromDefinition(tc, cname);
     if (newC.type === 'CHECK' && tc.checkExpr) this.requireCheckColumns(meta.columns, tc.checkExpr);
     if (newC.type === 'FOREIGN_KEY') {
@@ -5797,6 +5854,12 @@ export class OracleExecutor extends BaseExecutor {
     for (const c of stmt.columns) {
       if (!c.expression && !tableCols.has(c.name.toUpperCase())) {
         throw new OracleError(904, `"${c.name.toUpperCase()}": invalid identifier`);
+      }
+    }
+    const listStart = Math.max(0, this._lastSqlText.search(/\bon\s+[\w$#".]+\s*\(/i));
+    for (const c of stmt.columns) {
+      if (!c.expression && this.lobTypeName(meta.columns.find(column => column.name.toUpperCase() === c.name.toUpperCase())) !== null) {
+        throw this.positionedFailure(this.offsetOfWord(c.name, this._lastSqlText.indexOf('(', listStart)) ?? 0, ORACLE_ERRORS.ORA_02327);
       }
     }
     const plainColumns = stmt.columns.filter(c => !c.expression).map(c => c.name.toUpperCase());

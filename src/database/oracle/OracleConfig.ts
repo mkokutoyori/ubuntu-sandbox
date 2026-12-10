@@ -325,6 +325,13 @@ export const ORACLE_ERRORS = {
   /** PL/SQL backtrace */
   ORA_06512: 'ORA-06512: at "%s", line %s',
   /** PL/SQL: compilation error */
+  ORA_01465: 'ORA-01465: invalid hex number',
+  ORA_22848: 'ORA-22848: cannot use %s type as comparison key',
+  ORA_22849: 'ORA-22849: Type %s is not supported for this function or operator.',
+  ORA_02327: 'ORA-02327: cannot create index on expression with data type LOB',
+  ORA_02329: 'ORA-02329: Column of data type LOB cannot be unique or a primary key.',
+  ORA_22859: 'ORA-22859: invalid modification of columns',
+  ORA_22858: 'ORA-22858: invalid alteration of datatype',
   ORA_06553: 'ORA-06553: PLS-306: wrong number or types of arguments in call to \'%s\'',
   ORA_06577: 'ORA-06577: output parameter not a bind variable',
   ORA_06550: 'ORA-06550: line %s, column %s:\nPLS-%s: %s',

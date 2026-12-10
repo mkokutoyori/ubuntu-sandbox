@@ -15,7 +15,8 @@
 import type { BaseStorage, StorageRow, TableMeta, ColumnMeta, ConstraintMeta } from '../../engine/storage/BaseStorage';
 import type { Expression, SelectStatement } from '../../engine/parser/ASTNode';
 import { OracleError } from '../../engine/types/DatabaseError';
-import { invalidNumber } from '../OracleFailure';
+import { invalidNumber, oracleFailure } from '../OracleFailure';
+import { ORACLE_ERRORS } from '../OracleConfig';
 import { OracleLexer } from '../OracleLexer';
 import { OracleParser } from '../OracleParser';
 import { compareValues } from '../functions/valueUtils';
@@ -224,6 +225,14 @@ export class ConstraintValidator {
           if (strVal.length > maxLen) {
             throw new OracleError(12899, `value too large for column "${schema}"."${tableName}"."${col.name}" (actual: ${strVal.length}, maximum: ${maxLen})`);
           }
+        }
+      }
+
+      if (typeName === 'RAW' && typeof dt !== 'string') {
+        if (typeof val === 'string' && !/^[0-9A-Fa-f]*$/.test(val)) throw oracleFailure(ORACLE_ERRORS.ORA_01465);
+        const bytes = Math.ceil(String(val).length / 2);
+        if (dt.precision != null && dt.precision > 0 && bytes > dt.precision) {
+          throw new OracleError(12899, `value too large for column "${schema}"."${tableName}"."${col.name}" (actual: ${bytes}, maximum: ${dt.precision})`);
         }
       }
 

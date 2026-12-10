@@ -239,6 +239,15 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const index = insertColumnIndex(sql, column, columnsOf);
       return index === null ? null : valueOffset(sql, index);
     }
+    case '01465': {
+      for (let index = 0; index < 64; index++) {
+        const start = valueOffset(sql, index);
+        if (start === null) return null;
+        const literal = /^'([^']*)'/.exec(sql.slice(start));
+        if (literal !== null && /[^0-9A-Fa-f]/.test(literal[1])) return start;
+      }
+      return null;
+    }
     case '01407': {
       const column = /\."([^"]+)"\)/.exec(message)?.[1];
       return column === undefined ? null : firstWord(sql, column);
