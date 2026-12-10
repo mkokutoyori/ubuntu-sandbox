@@ -28,6 +28,7 @@ export interface BackupSetSpec {
   readonly autobackup?: boolean;
   readonly keepForever?: boolean;
   readonly keepUntilMs?: number;
+  readonly keepLogs?:   boolean;
   readonly nowMs?:      number;
   readonly scn?:        number;
   readonly elapsedMs?:  number;
@@ -71,6 +72,7 @@ export const BackupSetFactory = {
       autobackup:     spec.autobackup,
       keepForever:    spec.keepForever,
       keepUntilMs:    spec.keepUntilMs,
+      keepLogs:       spec.keepLogs,
     });
   },
 };
