@@ -36,7 +36,7 @@ function lvCode(s: BackupSet): string {
   }
 }
 
-export type ListVariant = 'SUMMARY' | 'DETAIL' | 'OF' | 'BY_FILE' | 'ARCHIVELOG' | 'EXPIRED' | 'COPY' | 'INCARNATION' | 'TAG' | 'BACKUPSET';
+export type ListVariant = 'SUMMARY' | 'DETAIL' | 'OF' | 'BY_FILE' | 'ARCHIVELOG' | 'EXPIRED' | 'EXPIRED_COPY' | 'COPY' | 'INCARNATION' | 'TAG' | 'BACKUPSET' | 'RESTORE_POINT' | 'PLUGGABLE';
 
 export function backsUp(set: BackupSet, specification: string, tablespaceFiles: ReadonlySet<number>): boolean {
   if (/^TABLESPACE\s+\S+$/i.test(specification)) return set.datafiles.some(entry => tablespaceFiles.has(entry.fileNo));
@@ -46,6 +46,7 @@ export function backsUp(set: BackupSet, specification: string, tablespaceFiles: 
     case 'DATABASE':        return set.type === 'FULL' || set.type === 'INCREMENTAL_0' || set.type === 'INCREMENTAL_1';
     case 'ARCHIVELOG ALL':  return set.type === 'ARCHIVELOG';
     case 'CONTROLFILE':     return set.type === 'CONTROLFILE';
+    case 'SPFILE':          return set.type === 'SPFILE' || (set.type === 'CONTROLFILE' && set.autobackup === true);
     default:                return false;
   }
 }
@@ -57,6 +58,11 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
   constructor(private readonly variant: ListVariant = 'DETAIL') {}
 
   execute(args: string[], { catalog, policy, ctx, recoveryCatalog }: RmanCommandContext): Result<string[], RmanError> {
+    if (this.variant === 'RESTORE_POINT') return ok(['SCN              RSP Time  Type       Time      Name', '---------------- --------- ---------- --------- ----', '']);
+    if (this.variant === 'EXPIRED_COPY') return ok([NO_DATAFILE_COPY, NO_CONTROLFILE_COPY, NO_ARCHIVED_LOG, '']);
+    if (this.variant === 'PLUGGABLE') {
+      return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(ctx))), rmanMessage(RMAN_ERRORS.RMAN_06813, (args[0] ?? '').toUpperCase())));
+    }
     if (this.variant === 'INCARNATION') {
       const known = ctx.getIncarnations?.() ?? [];
       const rows = (known.length > 0 ? known : [{ key: 1, status: 'CURRENT' as const, resetScn: 1, resetTime: new Date(rmanNowMs(ctx)) }]).map(inc => ({
@@ -78,7 +84,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
     const snap = catalog.listAll();
     if (snap.ok === false) return snap;
 
-    if (this.variant === 'ARCHIVELOG' && ctx.getArchivedLogs) return ok(this._archivedLogCopies(parseArchivedLogRange(args[0] ?? 'ALL'), snap.value.sets, ctx));
+    if (this.variant === 'ARCHIVELOG' && ctx.getArchivedLogs) return ok(this._archivedLogCopies(parseArchivedLogRange(args[0] ?? 'ALL', rmanNowMs(ctx)), snap.value.sets, ctx));
     if (this.variant === 'ARCHIVELOG') {
       const arc = snap.value.sets.filter(s => s.type === 'ARCHIVELOG');
       if (arc.length === 0) return ok(['specification does not match any archived log in the repository', '']);

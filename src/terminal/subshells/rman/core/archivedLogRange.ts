@@ -1,3 +1,5 @@
+import { parseRmanTime } from './completedTime';
+
 export interface ArchivedLogRange {
   readonly fromSequence?: number;
   readonly untilSequence?: number;
@@ -5,17 +7,34 @@ export interface ArchivedLogRange {
   readonly thread?: number;
   readonly fromScn?: number;
   readonly backedUpTimes?: number;
+  readonly fromTime?: number;
+  readonly untilTime?: number;
+  readonly like?: string;
 }
 
 export interface RangedArchivedLog {
   readonly thread: number;
   readonly sequence: number;
   readonly nextScn: number;
+  readonly firstTime?: number;
+  readonly nextTime?: number;
+  readonly path?: string;
 }
 
 export const ARCHIVED_LOG_RANGE_PATTERN = '(?:ALL|FROM SEQUENCE \\d+(?: UNTIL SEQUENCE \\d+)?(?: THREAD \\d+)?|UNTIL SEQUENCE \\d+(?: THREAD \\d+)?|SEQUENCE \\d+(?: THREAD \\d+)?)(?: BACKED UP \\d+ TIMES TO DISK)?';
 
-export function parseArchivedLogRange(specification: string): ArchivedLogRange {
+export const ARCHIVED_LOG_TIME_OR_LIKE_PATTERN = "(?:FROM TIME '[^']+'(?: UNTIL TIME '[^']+')?|UNTIL TIME '[^']+'|LIKE '[^']*')";
+
+export function likeToRegExp(pattern: string): RegExp {
+  const escaped = pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*').replace(/_/g, '.');
+  return new RegExp(`^${escaped}$`);
+}
+
+export function parseArchivedLogRange(specification: string, nowMs?: number): ArchivedLogRange {
+  const timeOf = (keyword: RegExp): number | undefined => {
+    const raw = keyword.exec(specification)?.[1];
+    return raw === undefined || nowMs === undefined ? undefined : parseRmanTime(raw, nowMs) ?? undefined;
+  };
   const read = (keyword: RegExp): number | undefined => {
     const match = keyword.exec(specification);
     return match === null ? undefined : Number(match[1]);
@@ -27,6 +46,9 @@ export function parseArchivedLogRange(specification: string): ArchivedLogRange {
     thread: read(/\bTHREAD (\d+)/i),
     fromScn: read(/\bFROM SCN (\d+)/i),
     backedUpTimes: read(/(?<!NOT\s)\bBACKED UP (\d+) TIMES/i),
+    fromTime: timeOf(/\bFROM TIME '([^']+)'/i),
+    untilTime: timeOf(/\bUNTIL TIME '([^']+)'/i),
+    like: /\bLIKE '([^']*)'/i.exec(specification)?.[1],
   };
 }
 
@@ -38,6 +60,9 @@ export function selectArchivedLogs<T extends RangedArchivedLog>(
     && (range.fromSequence === undefined || log.sequence >= range.fromSequence)
     && (range.untilSequence === undefined || log.sequence <= range.untilSequence)
     && (range.fromScn === undefined || log.nextScn >= range.fromScn)
+    && (range.fromTime === undefined || (log.nextTime ?? 0) >= range.fromTime)
+    && (range.untilTime === undefined || (log.firstTime ?? 0) <= range.untilTime)
+    && (range.like === undefined || likeToRegExp(range.like).test(log.path ?? ''))
     && (range.sequence === undefined || range.fromSequence !== undefined || range.untilSequence !== undefined || log.sequence === range.sequence));
 }
 
