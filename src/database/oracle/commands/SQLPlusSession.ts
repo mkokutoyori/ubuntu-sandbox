@@ -1458,7 +1458,7 @@ export class SQLPlusSession {
     };
 
     const fail = (err: unknown): SQLPlusResult => {
-      output.push(...this.renderSqlError(sql, err), ...ERROR_BLOCK_END);
+      output.push(...this.renderSqlError(sentToServer, err), ...ERROR_BLOCK_END);
       if (this.settings.timing) output.push(elapsedLine(hostNowMs() - startTime));
       this.lastSqlCode = oracleErrorCode(err instanceof Error ? err.message : String(err)) ?? 0;
       if (SERVER_TERMINATION_CODES.has((err as { code?: string }).code ?? '')) {

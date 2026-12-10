@@ -9,8 +9,8 @@ import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import { RMAN_ERRORS, rmanMessage, rmanStack, rmanStackAfter } from '../core/RmanMessages';
 import { formatFailureTime, formatOracleDate, oracleStamp, rmanNowMs, rmanWall } from '../core/pureUtils';
-import { completedWithin, parseCompletedClause, parseRmanTime } from '../core/completedTime';
-import { backsUp } from './ListBackupCommand';
+import { parseRmanTime } from '../core/completedTime';
+import { selectBackupSetsByFilter } from '../core/backupSelection';
 import type { BackupSet } from '../catalog/types';
 
 const NO_MATCHING_BACKUP = 'specification does not match any backup in the repository';
@@ -38,15 +38,7 @@ export class ChangeCommand implements IRmanCommand<string[]> {
       }
       selected = wanted.flatMap(key => catalogued.find(set => set.bsKey === key) ?? []);
     } else {
-      const tag = /\bTAG '([^']+)'/i.exec(scope)?.[1]?.toUpperCase();
-      const of = /\bOF (DATABASE|TABLESPACE \S+|DATAFILE \d+)/i.exec(scope)?.[1];
-      const completed = /\bCOMPLETED (?:BEFORE|AFTER|BETWEEN) .+$/i.exec(scope)?.[0];
-      const window = completed === undefined ? null : parseCompletedClause(completed, rmanNowMs(ctx));
-      const tablespaceFiles = new Set(ctx.getDatafiles().filter(file => of !== undefined && file.tablespace.toUpperCase() === of.replace(/^TABLESPACE\s+/i, '').toUpperCase()).map(file => file.fileNo));
-      selected = catalogued.filter(set =>
-        (tag === undefined || set.tag.label.toUpperCase() === tag)
-        && (of === undefined || backsUp(set, of.toUpperCase(), tablespaceFiles))
-        && (window === null || completedWithin(window, set.completionTime)));
+      selected = selectBackupSetsByFilter(scope, catalogued, ctx);
     }
     if (selected.length === 0) return ok([...channel, NO_MATCHING_BACKUP, '']);
 

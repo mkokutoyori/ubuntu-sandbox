@@ -2188,6 +2188,22 @@ export class OracleDatabase implements SqlCommandHost {
     return params;
   }
 
+  private literalOutActual(unit: StoredPLSQLUnit, args: string, binds: ReadonlyMap<string, unknown> | null): string | null {
+    const actuals: string[] = [];
+    let depth = 0;
+    let quoted = false;
+    let current = '';
+    for (const ch of args) {
+      if (ch === "'") quoted = !quoted;
+      if (!quoted && ch === '(') depth++;
+      if (!quoted && ch === ')') depth--;
+      if (!quoted && depth === 0 && ch === ',') { actuals.push(current.trim()); current = ''; } else current += ch;
+    }
+    if (current.trim() !== '') actuals.push(current.trim());
+    const offending = unit.parameters.findIndex((parameter, index) => parameter.mode !== 'IN' && index < actuals.length && !actuals[index].startsWith(':') && !(binds?.has(actuals[index]) || binds?.has(actuals[index].toUpperCase())));
+    return offending < 0 ? null : actuals[offending];
+  }
+
   private executeCall(executor: OracleExecutor, sql: string): ResultSet {
     const match = /^CALL\s+([\w$#]+(?:\.[\w$#]+){0,2})\s*(?:\(([\s\S]*)\))?\s*(?:INTO\s+:?([\w$#]+))?\s*$/i.exec(sql);
     const notRoutine = (): never => { throw new OracleError(6576, 'not a valid function or procedure name'); };
@@ -2202,6 +2218,14 @@ export class OracleDatabase implements SqlCommandHost {
     if (unit && (unit.type !== 'FUNCTION' && unit.type !== 'PROCEDURE')) return notRoutine();
     if (isFunction !== (into !== undefined) && unit) return notRoutine();
     const args = (match[2] ?? '').trim();
+    const literal = unit ? this.literalOutActual(unit, args, executor.sqlplusBinds) : null;
+    if (literal !== null) {
+      if (/^NULL$/i.test(literal)) {
+        const wrong = oracleError(ORACLE_ERRORS.ORA_06553, name.split('.').pop());
+        throw new OracleError(6553, `${wrong.slice('ORA-06553: '.length)}\n${wrong}`);
+      }
+      throw new OracleError(6577, 'output parameter not a bind variable');
+    }
     const block = into ? `BEGIN ${into} := ${name}(${args}); END;` : `BEGIN ${name}(${args}); END;`;
     const outcome = this.executePLSQL(executor, block);
     const text = outcome.message ?? '';
