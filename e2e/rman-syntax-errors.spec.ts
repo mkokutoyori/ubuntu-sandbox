@@ -51,4 +51,24 @@ test.describe('RMAN : erreurs de syntaxe sur un mot inconnu (mesures sur RMAN 23
     expect(list.slice(list.lastIndexOf('list foo;'))).toMatch(/expecting one of: "all, archivelog, backed, .*waiting"\nRMAN-01008: the bad identifier was: foo\nRMAN-01007: at line 1 column 6 file: standard input/);
     await typeCmd(page, 'exit');
   });
+
+  test('la queue de BACKUP : mot errant, tag sans valeur, base conteneur inconnue, canal non alloue', async ({ page }) => {
+    test.slow();
+    const server = await addDevice(page, 'linux-server', 340, 260);
+    await openTerminal(page, server);
+    await typeCmd(page, 'rman target /');
+    await typeCmd(page, "backup tablespace users zorglub;");
+    const stray = await modalText(page);
+    expect(stray.slice(stray.lastIndexOf('zorglub;'))).toMatch(/xml backup, colon, comma, \(, ;"\nRMAN-01008: the bad identifier was: zorglub\nRMAN-01007: at line 1 column 25 file: standard input/);
+    await typeCmd(page, 'backup database tag;');
+    const tag = await modalText(page);
+    expect(tag.slice(tag.lastIndexOf('tag;'))).toMatch(/found ";": expecting one of: "double-quoted-string, identifier, single-quoted-string, "\nRMAN-01007: at line 1 column 20/);
+    await typeCmd(page, 'backup database zorglub;');
+    const pdb = await modalText(page);
+    expect(pdb.slice(pdb.lastIndexOf('backup database zorglub;'))).toMatch(/(?:using channel ORA_DISK_1|device type=DISK)\nRMAN-00571[^\n]*\nRMAN-00569[^\n]*\nRMAN-00571[^\n]*\nRMAN-03002: failure of backup command at [^\n]+\nRMAN-06813: could not translate pluggable database ZORGLUB/);
+    await typeCmd(page, 'backup database channel nope;');
+    const channel = await modalText(page);
+    expect(channel.slice(channel.lastIndexOf('channel nope;'))).toMatch(/RMAN-06033: channel NOPE not allocated/);
+    await typeCmd(page, 'exit');
+  });
 });

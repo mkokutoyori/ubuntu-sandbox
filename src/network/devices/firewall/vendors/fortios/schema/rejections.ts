@@ -160,6 +160,18 @@ export function invalidBase64Data(value: string): FortiRejection | null {
     : { lines: ['Error: Invalid Base64 data.', `node_check_object fail! for image-base64 ${value}`], code: -50 };
 }
 
+export function hexByteValue(value: string): number | null {
+  if (/^0x[0-9a-f]{1,2}$/i.test(value)) return Number.parseInt(value.slice(2), 16);
+  return /^\d{1,3}$/.test(value) && Number(value) <= 255 ? Number(value) : null;
+}
+
+export function invalidHexByte(name: string): (value: string) => FortiRejection | null {
+  return value => (hexByteValue(value) !== null ? null : {
+    lines: [`value '${value}' is out of range, please enter a value between 0x00 and 0xFF`, `node_check_object fail! for ${name} ${value}`],
+    code: -651,
+  });
+}
+
 export function invalidIpv4Subnet(value: string): FortiRejection | null {
   const [address, length, extra] = value.split('/');
   const valid = extra === undefined && isValidIPv4(address)
