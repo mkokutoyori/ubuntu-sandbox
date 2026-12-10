@@ -2096,8 +2096,8 @@ export const SYSTEM_NETFLOW: FortiTableSpec = {
   attributes: [
     count('active-flow-timeout', 'Timeout to report information about ongoing flows, in seconds.', 60, 3600, 1800),
     count('inactive-flow-timeout', 'Timeout for periodic report of finished flows, in seconds.', 10, 600, 15),
-    count('template-tx-counter', 'Counter of flowset records before resending a template flowset record.', 10, 6000, 20),
     count('template-tx-timeout', 'Timeout for periodic template flowset transmission, in seconds.', 60, 86400, 1800),
+    count('template-tx-counter', 'Counter of flowset records before resending a template flowset record.', 10, 6000, 20),
   ],
   children: [NETFLOW_COLLECTOR],
   onCommit(object, context) {

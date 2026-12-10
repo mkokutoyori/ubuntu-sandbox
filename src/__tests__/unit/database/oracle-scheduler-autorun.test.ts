@@ -21,6 +21,7 @@ import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { resetAllOracleInstances } from '@/terminal/commands/database';
 import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
+import { typed } from '../../support/sqlplusTyping';
 
 let vts: VirtualTimeScheduler;
 
@@ -44,7 +45,7 @@ function boot(name: string): SqlPlusSubShell {
   return SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']).subShell;
 }
 
-const run = (sh: SqlPlusSubShell, sql: string) => sh.processLine(sql).output.join('\n');
+const run = (sh: SqlPlusSubShell, sql: string) => typed(sh, sql);
 
 describe('CJQ0 sweeper auto-executes due jobs', () => {
   it('a one-time job runs on the next sweep without RUN_JOB', () => {

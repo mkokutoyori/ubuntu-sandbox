@@ -1393,6 +1393,8 @@ export interface CreateMviewLogStatement extends ASTNode {
   withRowid: boolean;
   withPrimaryKey: boolean;
   withSequence: boolean;
+  filterColumns?: string[];
+  includeNewValues?: boolean;
 }
 
 export interface DropMviewLogStatement extends ASTNode {

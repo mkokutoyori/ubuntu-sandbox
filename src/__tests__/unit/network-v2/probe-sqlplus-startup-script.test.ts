@@ -3,12 +3,13 @@
  * and a script piped on stdin was cut at every semicolon, one statement at a time, so SET commands, SPOOL, @ and PL/SQL blocks ended by / did not work the way
  * they do when typed. SQL*Plus User's Guide: sqlplus [connect] @file[.ext] [arguments] runs the script after the login; a script is read line by line like typed
  * input. The invocation parser now separates @file from the connect string; the batch runner feeds each line to the same session the interactive shell uses
- * (with the device file surface wired by one function the interactive shell shares: SPOOL, @, HOST), stops at EXIT, and ends an unterminated statement at the end
- * of the input as the old runner did for a one-line statement.
+ * (with the device file surface wired by one function the interactive shell shares: SPOOL, @, HOST) and stops at EXIT. An unterminated statement at the end of the
+ * input is left in the buffer, as 19c does (`printf 'SELECT 1 AS one FROM dual\n' | sqlplus -s` prints nothing); the runner used to end it with a semicolon.
  *
  * A one-line stdin that is only `@file` (the shape of `sqlplus -s / as sysdba <<EOF @script EOF`) was cut at semicolons and given one, so SQL*Plus looked for `file;`.
  *
- * Discriminated with git stash on src: 6 of 8 fall before the fix; the witnesses (a heredoc script with plain statements, and a piped one-line statement) pass either way.
+ * Discriminated with git stash on src: 6 of 8 fall before the fix; the witness (a heredoc script with plain statements) passes either way, and the piped statement
+ * without a terminator, once read as running, now reads as staying in the buffer.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -28,9 +29,10 @@ describe('sqlplus @script and batch input', () => {
     expect(output).toContain('ORCL');
   });
 
-  it('witness: a statement piped without a final newline-terminated semicolon still runs', async () => {
+  it('a statement piped without a terminator stays in the buffer and nothing runs, as in 19c', async () => {
     const server = new LinuxServer('linux-server', 'DB');
-    expect(await server.executeCommand('echo "SELECT instance_name FROM v\\$instance" | sqlplus -s / as sysdba')).toContain('ORCL');
+    expect(await server.executeCommand('echo "SELECT instance_name FROM v\\$instance" | sqlplus -s / as sysdba')).not.toContain('ORCL');
+    expect(await server.executeCommand('printf "SELECT instance_name FROM v\\$instance\\n/\\n" | sqlplus -s / as sysdba')).toContain('ORCL');
   });
 
   it('@script after the connect string runs the script', async () => {

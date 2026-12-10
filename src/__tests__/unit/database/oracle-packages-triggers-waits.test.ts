@@ -13,6 +13,7 @@ import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { resetAllOracleInstances } from '@/terminal/commands/database';
 import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
+import { typeStatement, typed } from '../../support/sqlplusTyping';
 
 beforeEach(() => {
   resetCounters();
@@ -27,13 +28,13 @@ function newSession(name: string): SqlPlusSubShell {
 }
 
 function run(sh: SqlPlusSubShell, sql: string): string {
-  return sh.processLine(sql).output.join('\n');
+  return typed(sh, sql);
 }
 
 describe('DBMS_APPLICATION_INFO', () => {
   it('SET_MODULE updates V$SESSION.MODULE and V$SESSION_CONTEXT', () => {
     const sh = newSession('dai-1');
-    sh.processLine("BEGIN DBMS_APPLICATION_INFO.SET_MODULE('billing', 'invoice-run'); END;");
+    typeStatement(sh, "BEGIN DBMS_APPLICATION_INFO.SET_MODULE('billing', 'invoice-run'); END;");
     const sess = run(sh, "SELECT MODULE, ACTION FROM V$SESSION WHERE TYPE='USER' AND USERNAME='SYS';");
     expect(sess).toMatch(/billing/);
     expect(sess).toMatch(/invoice-run/);
@@ -45,8 +46,8 @@ describe('DBMS_APPLICATION_INFO', () => {
 
   it('SET_ACTION updates only ACTION', () => {
     const sh = newSession('dai-2');
-    sh.processLine("BEGIN DBMS_APPLICATION_INFO.SET_MODULE('m', 'a1'); END;");
-    sh.processLine("BEGIN DBMS_APPLICATION_INFO.SET_ACTION('a2'); END;");
+    typeStatement(sh, "BEGIN DBMS_APPLICATION_INFO.SET_MODULE('m', 'a1'); END;");
+    typeStatement(sh, "BEGIN DBMS_APPLICATION_INFO.SET_ACTION('a2'); END;");
     const out = run(sh, "SELECT MODULE, ACTION FROM V$SESSION WHERE TYPE='USER';");
     expect(out).toMatch(/m\s+a2/);
     sh.dispose();
@@ -54,7 +55,7 @@ describe('DBMS_APPLICATION_INFO', () => {
 
   it('SET_CLIENT_INFO updates V$SESSION.CLIENT_INFO', () => {
     const sh = newSession('dai-3');
-    sh.processLine("BEGIN DBMS_APPLICATION_INFO.SET_CLIENT_INFO('mobile-app v1.2'); END;");
+    typeStatement(sh, "BEGIN DBMS_APPLICATION_INFO.SET_CLIENT_INFO('mobile-app v1.2'); END;");
     const out = run(sh, "SELECT CLIENT_INFO FROM V$SESSION WHERE TYPE='USER';");
     expect(out).toMatch(/mobile-app v1\.2/);
     sh.dispose();
@@ -64,7 +65,7 @@ describe('DBMS_APPLICATION_INFO', () => {
 describe('DBMS_SESSION', () => {
   it('SET_IDENTIFIER populates V$SESSION.CLIENT_IDENTIFIER', () => {
     const sh = newSession('ds-1');
-    sh.processLine("BEGIN DBMS_SESSION.SET_IDENTIFIER('order-7281'); END;");
+    typeStatement(sh, "BEGIN DBMS_SESSION.SET_IDENTIFIER('order-7281'); END;");
     const out = run(sh, "SELECT CLIENT_IDENTIFIER FROM V$SESSION WHERE TYPE='USER';");
     expect(out).toMatch(/order-7281/);
     sh.dispose();
@@ -72,8 +73,8 @@ describe('DBMS_SESSION', () => {
 
   it('CLEAR_IDENTIFIER blanks the value', () => {
     const sh = newSession('ds-2');
-    sh.processLine("BEGIN DBMS_SESSION.SET_IDENTIFIER('xyz'); END;");
-    sh.processLine("BEGIN DBMS_SESSION.CLEAR_IDENTIFIER; END;");
+    typeStatement(sh, "BEGIN DBMS_SESSION.SET_IDENTIFIER('xyz'); END;");
+    typeStatement(sh, "BEGIN DBMS_SESSION.CLEAR_IDENTIFIER; END;");
     const out = run(sh, "SELECT CLIENT_IDENTIFIER FROM V$SESSION WHERE TYPE='USER';");
     expect(out).not.toMatch(/xyz/);
     sh.dispose();
@@ -81,7 +82,7 @@ describe('DBMS_SESSION', () => {
 
   it('SET_CONTEXT registers a user-defined context that surfaces in V$SESSION_CONTEXT', () => {
     const sh = newSession('ds-3');
-    sh.processLine("BEGIN DBMS_SESSION.SET_CONTEXT('APP_CTX', 'TENANT_ID', 'TENANT_42'); END;");
+    typeStatement(sh, "BEGIN DBMS_SESSION.SET_CONTEXT('APP_CTX', 'TENANT_ID', 'TENANT_42'); END;");
     const out = run(sh, "SELECT NAMESPACE, ATTRIBUTE, VALUE FROM V$SESSION_CONTEXT WHERE NAMESPACE='APP_CTX';");
     expect(out).toMatch(/APP_CTX\s+TENANT_ID\s+TENANT_42/);
     sh.dispose();
@@ -89,8 +90,8 @@ describe('DBMS_SESSION', () => {
 
   it('CLEAR_CONTEXT removes the entry', () => {
     const sh = newSession('ds-4');
-    sh.processLine("BEGIN DBMS_SESSION.SET_CONTEXT('APP_CTX', 'TENANT_ID', 'T42'); END;");
-    sh.processLine("BEGIN DBMS_SESSION.CLEAR_CONTEXT('APP_CTX', 'TENANT_ID'); END;");
+    typeStatement(sh, "BEGIN DBMS_SESSION.SET_CONTEXT('APP_CTX', 'TENANT_ID', 'T42'); END;");
+    typeStatement(sh, "BEGIN DBMS_SESSION.CLEAR_CONTEXT('APP_CTX', 'TENANT_ID'); END;");
     const out = run(sh, "SELECT VALUE FROM V$SESSION_CONTEXT WHERE NAMESPACE='APP_CTX' AND ATTRIBUTE='TENANT_ID';");
     expect(out).not.toMatch(/T42/);
     sh.dispose();
@@ -100,7 +101,7 @@ describe('DBMS_SESSION', () => {
 describe('System-level event triggers', () => {
   it('CREATE TRIGGER … AFTER LOGON ON DATABASE registers in DBA_TRIGGERS', () => {
     const sh = newSession('st-1');
-    sh.processLine("CREATE TRIGGER LOG_LOGON AFTER LOGON ON DATABASE BEGIN NULL; END;");
+    typeStatement(sh, "CREATE TRIGGER LOG_LOGON AFTER LOGON ON DATABASE BEGIN NULL; END;");
     const out = run(sh, "SELECT TRIGGER_NAME, TRIGGERING_EVENT, STATUS FROM DBA_TRIGGERS WHERE TRIGGER_NAME='LOG_LOGON';");
     expect(out).toMatch(/LOG_LOGON/);
     expect(out).toMatch(/LOGON/);
@@ -110,7 +111,7 @@ describe('System-level event triggers', () => {
 
   it('CREATE TRIGGER … BEFORE LOGOFF ON DATABASE fires on disconnect', () => {
     const sh = newSession('st-2');
-    sh.processLine("CREATE TRIGGER LOG_LOGOFF BEFORE LOGOFF ON DATABASE BEGIN NULL; END;");
+    typeStatement(sh, "CREATE TRIGGER LOG_LOGOFF BEFORE LOGOFF ON DATABASE BEGIN NULL; END;");
     sh.processLine("CONNECT HR/hr;");
     sh.processLine("DISCONNECT;");
     sh.processLine("CONNECT / AS SYSDBA;");

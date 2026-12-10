@@ -117,7 +117,9 @@ export const ORACLE_ERRORS = {
   /** Not a single-group group function */
   ORA_00937: 'ORA-00937: not a single-group group function',
   /** Not a GROUP BY expression */
-  ORA_00979: 'ORA-00979: not a GROUP BY expression',
+  ORA_00978: 'ORA-00978: nested group function without GROUP BY',
+  ORA_00934: 'ORA-00934: group function is not allowed here',
+  ORA_00979: 'ORA-00979: %s: must appear in the GROUP BY clause or be used in an aggregate function',
 
   // ── Authentication & Session Errors ──
   /** Not logged on */
@@ -426,6 +428,7 @@ export const ORACLE_ERRORS = {
   SP2_0042: 'SP2-0042: unknown command "%s" - rest of line ignored.',
   SP2_0584: 'SP2-0584: EXIT variable "%s" was non-numeric',
   SP2_0670: 'SP2-0670: Internal number conversion failed',
+  PLS_00103: 'PLS-00103: Encountered the symbol "%s"',
   SP2_0552: 'SP2-0552: Bind variable "%s" not declared.',
   SP2_0553: 'SP2-0553: Illegal variable name "%s".',
   SP2_0568: 'SP2-0568: No bind variables declared.',

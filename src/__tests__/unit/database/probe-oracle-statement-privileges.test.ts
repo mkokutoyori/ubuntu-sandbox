@@ -16,6 +16,7 @@ import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { resetAllOracleInstances } from '@/terminal/commands/database';
 import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
+import { typed } from '../../support/sqlplusTyping';
 
 beforeEach(() => {
   resetCounters();
@@ -59,7 +60,7 @@ const CASES: readonly Case[] = [
 ];
 
 const sysdba = (name: string) => SqlPlusSubShell.create(new LinuxServer('linux-server', name, 100, 100), ['/', 'as', 'sysdba']).subShell;
-const run = (sh: ReturnType<typeof sysdba>, sql: string): string => sh.processLine(sql).output.join('\n');
+const run = (sh: ReturnType<typeof sysdba>, sql: string): string => typed(sh, sql);
 
 function lab(name: string) {
   const sh = sysdba(name);
@@ -78,14 +79,14 @@ describe('statement privileges against a real Oracle', () => {
     if (c.known) {
       it(`${title} (known difference: ${c.known})`, () => {
         const sh = lab(`sp-${c.id}`);
-        const out = sh.processLine(c.sql.endsWith(';') ? c.sql : `${c.sql};`).output.join('\n');
+        const out = run(sh, c.sql.endsWith(';') ? c.sql : `${c.sql};`);
         expect(out).not.toContain(c.code);
         sh.dispose();
       });
     } else {
       it(title, () => {
         const sh = lab(`sp-${c.id}`);
-        const out = sh.processLine(c.sql.endsWith(';') ? c.sql : `${c.sql};`).output.join('\n');
+        const out = run(sh, c.sql.endsWith(';') ? c.sql : `${c.sql};`);
         expect(out).toContain(c.code);
         sh.dispose();
       });

@@ -180,6 +180,10 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     case '01727': case '01723': { const size = /\b(?:number|varchar2|nvarchar2|char|nchar)\s*\(\s*\d+/i.exec(sql); return size === null ? null : size.index + size[0].length; }
     case '00957': return duplicateColumnOffset(sql);
     case '02000': return /^\s*select\b/i.test(sql) ? sql.trimEnd().length : null;
+    case '00978': return nthMatch(sql, /\b[A-Za-z_]\w*\s*\(/g, 2);
+    case '01785': return afterKeyword(sql, /\border\s+by\s+(?:[^,;]*,\s*)*?(\d+)\s*(?:asc|desc|nulls|,|;|$)/i);
+    case '01791': return afterKeyword(sql, /\border\s+by\s+(\S+)/i);
+    case '01427': return afterKeyword(sql, /\(\s*(select\b)/i);
     case '02149': return afterKeyword(sql, /\bdrop\s+partition\s+(\S+)/i);
     case '14074': return afterKeyword(sql, /\badd\s+partition\s+(\S+)/i);
     case '14400': return afterKeyword(sql, /^\s*insert\s+into\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);

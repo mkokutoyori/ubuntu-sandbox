@@ -11,10 +11,6 @@
     "command": "get system automation-stitch",
     "reason": "real: \"== [ Network Down ]\"; simulator: \"\""
   },
-  "45": {
-    "command": "get system federated-upgrade",
-    "reason": "real: \"status              : disabled\"; simulator: \"status              : disabled\""
-  },
   "62": {
     "command": "get system ha-nonsync-csum",
     "reason": "real: \"debugzone\"; simulator: \"command parse error before 'ha-nonsync-csum'\""
@@ -23,17 +19,9 @@
     "command": "get system mgmt-csum",
     "reason": "real: \"debugzone\"; simulator: \"command parse error before 'mgmt-csum'\""
   },
-  "81": {
-    "command": "get system netflow",
-    "reason": "real: \"active-flow-timeout : 1800\"; simulator: \"active-flow-timeout : 1800\""
-  },
   "100": {
     "command": "get system sdwan",
     "reason": "real: \"status              : disable\"; simulator: \"status              : disable\""
-  },
-  "140": {
-    "command": "get router bfd6",
-    "reason": "real: \"neighbor:\"; simulator: \"command parse error before 'bfd6'\""
   },
   "148": {
     "command": "get router multicast",

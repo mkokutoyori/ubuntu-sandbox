@@ -6,6 +6,7 @@ import { Logger } from '@/network/core/Logger';
 import { resetAllOracleInstances, getOracleDatabase } from '@/terminal/commands/database';
 import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
 import { StandbyDatabase } from '@/database/oracle/dataguard/DataGuardConfiguration';
+import { typeStatement, typed } from '../../support/sqlplusTyping';
 
 beforeEach(() => {
   resetCounters();
@@ -21,13 +22,13 @@ function newSession(name: string): { sh: SqlPlusSubShell; deviceId: string } {
 }
 
 function run(sh: SqlPlusSubShell, sql: string): string {
-  return sh.processLine(sql).output.join('\n');
+  return typed(sh, sql);
 }
 
 describe('DBMS_SCHEDULER', () => {
   it('CREATE_JOB + DBA_SCHEDULER_JOBS shows the new job', () => {
     const { sh } = newSession('sch-1');
-    sh.processLine("BEGIN DBMS_SCHEDULER.CREATE_JOB('NIGHTLY_REPORT', 'PLSQL_BLOCK', 'BEGIN NULL; END;', '', 'FREQ=DAILY;BYHOUR=2', '', 'TRUE'); END;");
+    typeStatement(sh, "BEGIN DBMS_SCHEDULER.CREATE_JOB('NIGHTLY_REPORT', 'PLSQL_BLOCK', 'BEGIN NULL; END;', '', 'FREQ=DAILY;BYHOUR=2', '', 'TRUE'); END;");
     const out = run(sh, "SELECT JOB_NAME, JOB_TYPE, ENABLED, STATE FROM DBA_SCHEDULER_JOBS WHERE JOB_NAME='NIGHTLY_REPORT';");
     expect(out).toMatch(/NIGHTLY_REPORT/);
     expect(out).toMatch(/PLSQL_BLOCK/);
@@ -39,8 +40,8 @@ describe('DBMS_SCHEDULER', () => {
   it('RUN_JOB actually executes the job action', () => {
     const { sh } = newSession('sch-2');
     sh.processLine("CREATE TABLE SCHED_T (id NUMBER);");
-    sh.processLine("BEGIN DBMS_SCHEDULER.CREATE_JOB('LOAD_JOB', 'PLSQL_BLOCK', 'INSERT INTO SCHED_T VALUES (1)', '', '', '', 'TRUE'); END;");
-    sh.processLine("BEGIN DBMS_SCHEDULER.RUN_JOB('LOAD_JOB'); END;");
+    typeStatement(sh, "BEGIN DBMS_SCHEDULER.CREATE_JOB('LOAD_JOB', 'PLSQL_BLOCK', 'INSERT INTO SCHED_T VALUES (1)', '', '', '', 'TRUE'); END;");
+    typeStatement(sh, "BEGIN DBMS_SCHEDULER.RUN_JOB('LOAD_JOB'); END;");
     const rows = run(sh, 'SELECT * FROM SCHED_T;');
     expect(rows).toMatch(/\b1\b/);
     const runs = run(sh, "SELECT JOB_NAME, STATUS FROM DBA_SCHEDULER_JOB_RUN_DETAILS WHERE JOB_NAME='LOAD_JOB';");
@@ -51,11 +52,11 @@ describe('DBMS_SCHEDULER', () => {
 
   it('DISABLE / ENABLE flip the state', () => {
     const { sh } = newSession('sch-3');
-    sh.processLine("BEGIN DBMS_SCHEDULER.CREATE_JOB('TOGGLE_JOB', 'PLSQL_BLOCK', 'BEGIN NULL; END;', '', '', '', 'TRUE'); END;");
-    sh.processLine("BEGIN DBMS_SCHEDULER.DISABLE('TOGGLE_JOB'); END;");
+    typeStatement(sh, "BEGIN DBMS_SCHEDULER.CREATE_JOB('TOGGLE_JOB', 'PLSQL_BLOCK', 'BEGIN NULL; END;', '', '', '', 'TRUE'); END;");
+    typeStatement(sh, "BEGIN DBMS_SCHEDULER.DISABLE('TOGGLE_JOB'); END;");
     const out1 = run(sh, "SELECT ENABLED, STATE FROM DBA_SCHEDULER_JOBS WHERE JOB_NAME='TOGGLE_JOB';");
     expect(out1).toMatch(/FALSE\s+DISABLED/);
-    sh.processLine("BEGIN DBMS_SCHEDULER.ENABLE('TOGGLE_JOB'); END;");
+    typeStatement(sh, "BEGIN DBMS_SCHEDULER.ENABLE('TOGGLE_JOB'); END;");
     const out2 = run(sh, "SELECT ENABLED, STATE FROM DBA_SCHEDULER_JOBS WHERE JOB_NAME='TOGGLE_JOB';");
     expect(out2).toMatch(/TRUE\s+SCHEDULED/);
     sh.dispose();
@@ -63,8 +64,8 @@ describe('DBMS_SCHEDULER', () => {
 
   it('failing job action shows FAILED status and ORA error code', () => {
     const { sh } = newSession('sch-4');
-    sh.processLine("BEGIN DBMS_SCHEDULER.CREATE_JOB('BAD_JOB', 'PLSQL_BLOCK', 'RAISE_APPLICATION_ERROR(-20500, ''boom'')', '', '', '', 'TRUE'); END;");
-    sh.processLine("BEGIN DBMS_SCHEDULER.RUN_JOB('BAD_JOB'); END;");
+    typeStatement(sh, "BEGIN DBMS_SCHEDULER.CREATE_JOB('BAD_JOB', 'PLSQL_BLOCK', 'RAISE_APPLICATION_ERROR(-20500, ''boom'')', '', '', '', 'TRUE'); END;");
+    typeStatement(sh, "BEGIN DBMS_SCHEDULER.RUN_JOB('BAD_JOB'); END;");
     const out = run(sh, "SELECT JOB_NAME, STATUS, ERROR# FROM DBA_SCHEDULER_JOB_RUN_DETAILS WHERE JOB_NAME='BAD_JOB';");
     expect(out).toMatch(/BAD_JOB/);
     expect(out).toMatch(/FAILED/);
@@ -74,7 +75,7 @@ describe('DBMS_SCHEDULER', () => {
   it('background sweeper auto-runs a due job without explicit RUN_JOB', async () => {
     const { sh, deviceId } = newSession('sch-sweep');
     run(sh, 'CREATE TABLE SWEPT_T (id NUMBER);');
-    sh.processLine("BEGIN DBMS_SCHEDULER.CREATE_JOB('SWEEP_JOB', 'PLSQL_BLOCK', 'INSERT INTO SWEPT_T VALUES (42)', '', '', '', 'TRUE'); END;");
+    typeStatement(sh, "BEGIN DBMS_SCHEDULER.CREATE_JOB('SWEEP_JOB', 'PLSQL_BLOCK', 'INSERT INTO SWEPT_T VALUES (42)', '', '', '', 'TRUE'); END;");
     const db = (await import('@/terminal/commands/database')).getRegisteredOracleDatabase(deviceId)!;
     db.instance.scheduler!.sweep();
     const out = run(sh, 'SELECT COUNT(*) FROM SWEPT_T;');
