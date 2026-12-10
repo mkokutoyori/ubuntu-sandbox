@@ -139,49 +139,9 @@
     "command": "show full",
     "reason": "real: \"config icap profile\"; simulator: \"config icap profile\""
   },
-  "161": {
-    "command": "set preview-data-length 0",
-    "reason": "real: \"\"; simulator: \"command parse error before 'preview-data-length'\""
-  },
-  "162": {
-    "command": "set preview-data-length 5000",
-    "reason": "real: \"The preview-data-length value 5000 must be in the range of 0-4096.\"; simulator: \"command parse error before 'preview-data-length'\""
-  },
-  "163": {
-    "command": "set request-server bogus",
-    "reason": "real: \"entry not found in datasource\"; simulator: \"command parse error before 'request-server'\""
-  },
-  "164": {
-    "command": "set request-failure bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'request-failure'\""
-  },
-  "165": {
-    "command": "set request-failure error",
-    "reason": "real: \"\"; simulator: \"command parse error before 'request-failure'\""
-  },
-  "169": {
-    "command": "set response-req-hdr enable",
-    "reason": "real: \"\"; simulator: \"command parse error before 'response-req-hdr'\""
-  },
-  "170": {
-    "command": "next",
-    "reason": "real: \"Attribute 'request-server' MUST be set.\"; simulator: \"\""
-  },
-  "171": {
-    "command": "delete i1",
-    "reason": "real: \"delete table entry i1 unset oper error ret=-3\"; simulator: \"\""
-  },
-  "180": {
-    "command": "set ip-address 999.9.9.9",
-    "reason": "real: \"invalid IP address format/value 999.9.9.9\"; simulator: \"invalid ip address\""
-  },
-  "189": {
-    "command": "set ssl-cert bogus",
-    "reason": "real: \"entry not found in datasource\"; simulator: \"command parse error before 'ssl-cert'\""
-  },
-  "204": {
-    "command": "set replacemsg-group bogus",
-    "reason": "real: \"entry not found in datasource\"; simulator: \"\""
+  "197": {
+    "command": "show full",
+    "reason": "real: \"config videofilter profile\"; simulator: \"config videofilter profile\""
   },
   "234": {
     "command": "show",

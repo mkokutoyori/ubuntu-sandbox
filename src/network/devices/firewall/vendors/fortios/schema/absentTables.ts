@@ -1,3 +1,4 @@
+import { isValidIPv4 } from '../../../../../core/ip';
 import {
   choice, count, enable, refList, reference, text, word,
   type FortiAttributeSpec, type FortiObjectView, type FortiTableSpec,
@@ -176,10 +177,11 @@ export const ICAP_SERVER: FortiTableSpec = {
       { keyword: 'ip6', description: 'Use an IPv6 address for the remote ICAP server.' },
       { keyword: 'fqdn', description: 'Use the FQDN for the forwarding proxy server.' },
     ], 'ip4'),
-    { name: 'ip-address', help: 'IPv4 address of the ICAP server.', quoted: false, parts: [{ name: 'ip-address', type: 'IP_ADDR', description: 'IPv4 address.' }], defaultValue: ['0.0.0.0'] },
+    { name: 'ip-address', help: 'IPv4 address of the ICAP server.', quoted: false, parts: [{ name: 'ip-address', type: 'IP_ADDR', description: 'IPv4 address.' }], defaultValue: ['0.0.0.0'], rejects: value => (isValidIPv4(value) ? null : { lines: [`invalid IP address format/value ${value}`, `node_check_object fail! for ip-address ${value}`], code: -8 }) },
     count('port', 'ICAP server port.', 1, 65535, 1344),
     count('max-connections', 'Maximum number of concurrent connections to ICAP server (unlimited = 0, default = 100). Must not be less than wad-worker-count.', 0, 4294967295, 100),
     enable('secure', 'Enable/disable secure connection to ICAP server.'),
+    { ...reference('ssl-cert', 'CA certificate name.', ['vpn certificate local', 'vpn certificate ca']), datasourceReference: true, availableWhen: object => object.effective('secure')[0] === 'enable' },
     enable('healthcheck', 'Enable/disable ICAP remote server health checking. Attempts to connect to the remote ICAP server to verify that the server is operating normally.'),
   ],
   onCommit(object) {
@@ -223,7 +225,12 @@ export const ICAP_PROFILE: FortiTableSpec = {
     { ...reference('replacemsg-group', 'Replacement message group.', ['system replacemsg-group']), datasourceReference: true },
     { ...text('comment', 'Comment.'), quoted: true },
     enable('request', 'Enable/disable whether an HTTP request is passed to an ICAP server.'),
+    { ...reference('request-server', 'ICAP server to use for an HTTP request.', ['icap server', 'icap server-group']), datasourceReference: true, availableWhen: object => object.effective('request')[0] === 'enable' },
+    { ...choice('request-failure', 'Action to take if the ICAP server cannot be contacted when processing an HTTP request.', [{ keyword: 'error', description: 'Error.' }, { keyword: 'bypass', description: 'Bypass.' }], 'error'), availableWhen: object => object.effective('request')[0] === 'enable' },
     enable('response', 'Enable/disable whether an HTTP response is passed to an ICAP server.'),
+    { ...reference('response-server', 'ICAP server to use for an HTTP response.', ['icap server', 'icap server-group']), datasourceReference: true, availableWhen: object => object.effective('response')[0] === 'enable' },
+    { ...choice('response-failure', 'Action to take if the ICAP server cannot be contacted when processing an HTTP response.', [{ keyword: 'error', description: 'Error.' }, { keyword: 'bypass', description: 'Bypass.' }], 'error'), availableWhen: object => object.effective('response')[0] === 'enable' },
+    { ...enable('response-req-hdr', 'Enable/disable addition of req-hdr for ICAP response modification (respmod) processing.', true), availableWhen: object => object.effective('response')[0] === 'enable' },
     multiChoice('file-transfer', 'Configure the file transfer protocols to pass transferred files to an ICAP server as REQMOD.', [
       ['ssh', 'Forward file transfer with SSH protocol to ICAP server for further processing.'],
       ['ftp', 'Forward file transfer with FTP protocol to ICAP server for further processing.'],
@@ -232,6 +239,7 @@ export const ICAP_PROFILE: FortiTableSpec = {
     enable('ocr-only', 'Enable/disable this FortiGate unit to submit only OCR interested content to the ICAP server.'),
     enable('204-response', 'Enable/disable allowance of 204 response from ICAP server.'),
     enable('preview', 'Enable/disable preview of data to ICAP server.'),
+    { ...count('preview-data-length', 'Preview data length to be sent to ICAP server.', 0, 4096, 0), availableWhen: object => object.effective('preview')[0] === 'enable' },
     multiChoice('methods', 'The allowed HTTP methods that will be sent to ICAP server for further processing.',
       ['delete', 'get', 'head', 'options', 'post', 'put', 'trace', 'connect', 'other'].map(method => [method, `Forward HTTP request or response with ${method.toUpperCase()} method to ICAP server for further processing.`] as const),
       ['delete', 'get', 'head', 'options', 'post', 'put', 'trace', 'connect', 'other']),
@@ -241,6 +249,11 @@ export const ICAP_PROFILE: FortiTableSpec = {
     count('timeout', 'Time (in seconds) that ICAP client waits for the response from ICAP server.', 30, 3600, 30),
   ],
   children: [ICAP_HEADERS],
+  onCommit(object) {
+    if (object.effective('request')[0] === 'enable' && (object.effective('request-server')[0] ?? '') === '') return "Attribute 'request-server' MUST be set.";
+    if (object.effective('response')[0] === 'enable' && (object.effective('response-server')[0] ?? '') === '') return "Attribute 'response-server' MUST be set.";
+    return undefined;
+  },
 };
 
 const SSH_CHANNELS: readonly (readonly [string, string])[] = [
