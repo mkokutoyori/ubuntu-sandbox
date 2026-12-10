@@ -242,6 +242,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const index = insertColumnIndex(sql, column, columnsOf);
       return index === null ? null : valueOffset(sql, index);
     }
+    case '04098': return afterKeyword(sql, /^\s*(?:insert\s+into|update|delete\s+from)\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '01732': return afterKeyword(sql, /^\s*(?:insert\s+into|update|delete\s+from)\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '01733': return /^\s*insert\b/i.test(sql) ? 0 : afterKeyword(sql, /\bset\s+("?[A-Za-z][\w$#]*"?)/i);
     case '00980': case '01775': return afterKeyword(sql, /\bfrom\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
