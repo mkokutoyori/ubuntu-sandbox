@@ -11,6 +11,7 @@
  */
 
 import { obsoleteTableLines } from '../core/obsoleteTable';
+import { findObsolescence } from '../policy/archivedLogRetention';
 import { ok, err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
@@ -61,9 +62,10 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
         })();
         const snap = catalog.listAll();
         if (snap.ok === false) return snap;
-        const obsoleteSets = activePolicy.findObsolete(snap.value.sets, rmanNowMs(ctx));
+        const { sets: obsoleteSets, logs: obsoleteLogs } = findObsolescence(activePolicy, snap.value.sets, ctx.getArchivedLogs?.() ?? [], rmanNowMs(ctx));
         return engine.run(JobBuilder.deleteObsolete(obsoleteSets.map(s => s.bsKey), NO_OBSOLETE_BACKUP, {
-          retention: true, policyDescription: activePolicy.describe().toLowerCase(), listing: obsoleteTableLines(obsoleteSets, ctx),
+          retention: true, policyDescription: activePolicy.describe().toLowerCase(), listing: obsoleteTableLines(obsoleteSets, ctx, obsoleteLogs),
+          logRecids: obsoleteLogs.map(log => log.recid ?? 0),
         }));
       }
 
@@ -134,14 +136,15 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
         const redundancy = suffix.match(/^REDUNDANCY\s+(\d+)$/i);
         const window = suffix.match(/^RECOVERY\s+WINDOW\s+OF\s+(\d+)\s+DAYS?$/i);
         const active: IRetentionPolicy = redundancy ? new RedundancyPolicy(parseInt(redundancy[1], 10)) : window ? new RecoveryWindowPolicy(parseInt(window[1], 10)) : policy;
-        const obsolete = active.findObsolete(sets, rmanNowMs(ctx));
-        if (obsolete.length === 0) return ok(null);
+        const { sets: obsolete, logs: obsoleteLogs } = findObsolescence(active, sets, ctx.getArchivedLogs?.() ?? [], rmanNowMs(ctx));
+        if (obsolete.length + obsoleteLogs.length === 0) return ok(null);
         const keys = obsolete.map(set => set.bsKey);
+        const logRecids = obsoleteLogs.map(log => log.recid ?? 0);
         const shown = engine.run(JobBuilder.deleteObsolete(keys, NO_OBSOLETE_BACKUP, {
-          retention: true, policyDescription: active.describe().toLowerCase(), listing: obsoleteTableLines(obsolete, ctx), preview: true,
+          retention: true, policyDescription: active.describe().toLowerCase(), listing: obsoleteTableLines(obsolete, ctx, obsoleteLogs), preview: true, logRecids,
         }));
         if (shown.ok === false) return shown;
-        return ok({ listing: [], proceed: () => engine.run(JobBuilder.deleteObsolete(keys, NO_OBSOLETE_BACKUP, { silentListing: true })) });
+        return ok({ listing: [], proceed: () => engine.run(JobBuilder.deleteObsolete(keys, NO_OBSOLETE_BACKUP, { silentListing: true, logRecids })) });
       }
       case 'BY_TAG': {
         const tag = (args[0] ?? '').toUpperCase();

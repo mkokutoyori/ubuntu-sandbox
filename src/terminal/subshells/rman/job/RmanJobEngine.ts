@@ -1527,10 +1527,11 @@ export class RmanJobEngine implements IRmanJobEngine {
         return err(rmanStack(RMAN_ERRORS.RMAN_20215, RMAN_ERRORS.RMAN_06159));
       }
     }
-    return this._deleteBackupSets(job, keys, job.params?.emptyMessage, job.params?.expired === 'true');
+    const logRecids = (job.params?.obsoleteLogs ?? '').split(',').filter(Boolean).map(Number);
+    return this._deleteBackupSets(job, keys, job.params?.emptyMessage, job.params?.expired === 'true', logRecids);
   }
 
-  private _deleteBackupSets(job: RmanJob, bsKeys: readonly number[], emptyMessage?: string, expired = false): Result<void, RmanError> {
+  private _deleteBackupSets(job: RmanJob, bsKeys: readonly number[], emptyMessage?: string, expired = false, logRecids: readonly number[] = []): Result<void, RmanError> {
     const snapshot = this._catalog.listAll();
     if (snapshot.ok === false) return snapshot;
     const doomed = bsKeys.flatMap(bsKey => snapshot.value.sets.find(s => s.bsKey === bsKey) ?? []);
@@ -1542,9 +1543,24 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (listed.length > 0 && job.params?.pieceListing !== 'false') this._bus.emit({ type: 'DELETE_LISTING', pieces: listed });
     if (job.params?.preview === 'true') return ok(undefined);
     let deleted = 0;
-    for (const bsKey of bsKeys) {
-      const set = snapshot.value.sets.find(s => s.bsKey === bsKey);
-      if (!set) continue;
+    const doomedLogs = (this._ctx.getArchivedLogs?.() ?? []).filter(log => logRecids.includes(log.recid ?? -1));
+    const timeline = [
+      ...bsKeys.flatMap(bsKey => snapshot.value.sets.find(s => s.bsKey === bsKey) ?? []).map(set => ({ at: set.completionTime, order: set.bsKey, set, log: undefined as ArchivedLogRecord | undefined })),
+      ...doomedLogs.map(log => ({ at: log.nextTime ?? 0, order: log.recid ?? 0, set: undefined as BackupSet | undefined, log })),
+    ];
+    if (doomedLogs.length > 0) timeline.sort((a, b) => a.at - b.at || a.order - b.order);
+    for (const step of timeline) {
+      if (step.log !== undefined) {
+        this._ctx.vfs.deleteFile(step.log.path);
+        this._ctx.recordArchivedLogDeleted?.(step.log.path);
+        this._bus.emit({
+          type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'deleted_archived_log', pct: 90,
+          message: `deleted archived log\narchived log file name=${step.log.path} RECID=${step.log.recid ?? 0} STAMP=${oracleStamp(step.log.nextTime ?? 0)}`,
+        });
+        deleted++;
+        continue;
+      }
+      const set = step.set as BackupSet;
       for (const piece of this._dropBackupSet(set)) {
         this._bus.emit({
           type: 'BACKUP_PIECE_DELETED', jobId: job.id, path: piece.path,
