@@ -111,54 +111,6 @@
     "command": "show full",
     "reason": "real: \"config system mobile-tunnel\"; simulator: \"config system mobile-tunnel\""
   },
-  "232": {
-    "command": "config router isis",
-    "reason": "real: \"\"; simulator: \"command parse error before 'isis'\""
-  },
-  "234": {
-    "command": "set is-type level-1",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "235": {
-    "command": "set is-type bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "236": {
-    "command": "set auth-mode-l1 md5",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "237": {
-    "command": "set auth-mode-l1 bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "238": {
-    "command": "set metric-style narrow",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "239": {
-    "command": "set metric-style bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "240": {
-    "command": "set redistribute-l1 enable",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "241": {
-    "command": "set default-originate enable",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "242": {
-    "command": "set adv-passive-only enable",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "243": {
-    "command": "set overload-bit enable",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "245": {
-    "command": "end",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
   "285": {
     "command": "show",
     "reason": "real: \"config router bgp\"; simulator: \"config router bgp\""
