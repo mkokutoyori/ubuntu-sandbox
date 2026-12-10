@@ -90,6 +90,7 @@ const FORM_FEED = '\f';
 
 const DATETIME_DISPLAY_WIDTH = 75;
 
+const BLOB_DISPLAY_WIDTH = 160;
 const BOOLEAN_DISPLAY_WIDTH = 11;
 
 const NUMBER_DISPLAY_WIDTH = 10;
@@ -275,6 +276,7 @@ export class QueryResultRenderer {
         width = declared !== undefined && !fmt?.heading ? declared : headerWidth;
         if (col.dataType?.baseType === 'BOOLEAN') width = BOOLEAN_DISPLAY_WIDTH;
         if (isLong) width = 80;
+        if (col.dataType?.baseType === 'BLOB') width = BLOB_DISPLAY_WIDTH;
         if (numeric && !columnFormat) width = Math.max(headerWidth, this.settings.numWidth ?? NUMBER_DISPLAY_WIDTH);
         if (numeric && columnFormat) width = Math.max(headerWidth, this.formatWithModel(0, columnFormat)?.length ?? 0);
         if (isDate && !columnFormat) {

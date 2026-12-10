@@ -167,6 +167,8 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const match = /^\s*call\s+/i.exec(sql);
       return match === null ? null : match[0].length;
     }
+    case '01402': return afterKeyword(sql, /^\s*(?:insert\s+into|update)\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
+    case '08004': return /^\s*insert\b/i.test(sql) ? afterKeyword(sql, /\b(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)(?=\.nextval\b)/i) : null;
     case '02183': case '02298': return 1;
     case '02443': return afterKeyword(sql, /\bdrop\s+constraint\s+(\S+)/i) ?? 1;
     case '38104': {
@@ -236,6 +238,15 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       if (column === undefined) return null;
       const index = insertColumnIndex(sql, column, columnsOf);
       return index === null ? null : valueOffset(sql, index);
+    }
+    case '01465': {
+      for (let index = 0; index < 64; index++) {
+        const start = valueOffset(sql, index);
+        if (start === null) return null;
+        const literal = /^'([^']*)'/.exec(sql.slice(start));
+        if (literal !== null && /[^0-9A-Fa-f]/.test(literal[1])) return start;
+      }
+      return null;
     }
     case '01407': {
       const column = /\."([^"]+)"\)/.exec(message)?.[1];

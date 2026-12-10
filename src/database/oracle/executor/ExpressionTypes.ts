@@ -28,6 +28,8 @@ const LEADING_UNIT_RULES: ReadonlySet<CommonTypeRule> = new Set(['case', 'decode
 
 export const MAXIMUM_TEXT_BYTES: Readonly<Record<string, number>> = { VARCHAR2: 4000, NVARCHAR2: 4000, CHAR: 2000, NCHAR: 2000 };
 const MAX_VARCHAR2_BYTES = MAXIMUM_TEXT_BYTES.VARCHAR2;
+const EXTENDED_VARCHAR2_BYTES = 32767;
+const CLOB_PRESERVING_FUNCTIONS: ReadonlySet<string> = new Set(['UPPER', 'LOWER', 'INITCAP', 'SUBSTR', 'TRIM', 'LTRIM', 'RTRIM', 'REPLACE', 'REVERSE']);
 const MAX_CHAR_BYTES = MAXIMUM_TEXT_BYTES.CHAR;
 const NUMBER_TEXT_BYTES = 40;
 const USER_NAME_BYTES = 128;
@@ -351,6 +353,8 @@ class ExpressionTyper {
     const name = expr.name.toUpperCase();
     const args = expr.args;
     const argType = (index: number): ColumnDataType => (args[index] === undefined ? oracleVarchar2(0) : this.typeOf(args[index]));
+    if (expr.schema === undefined && CLOB_PRESERVING_FUNCTIONS.has(name) && args[0] !== undefined && argType(0).baseType === 'CLOB') return argType(0);
+    if (expr.schema?.toUpperCase() === 'DBMS_LOB' && name === 'SUBSTR') return oracleVarchar2(EXTENDED_VARCHAR2_BYTES);
     if (ARGUMENT_TYPED_FUNCTIONS.has(name)) {
       const type = argType(0);
       return isNumeric(type) ? numericResult([type]) : type;

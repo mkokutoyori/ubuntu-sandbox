@@ -6,17 +6,13 @@ import { RMAN_ERRORS, rmanMessage, rmanStackAfter } from '../core/RmanMessages';
 import { formatFailureTime, rmanWall } from '../core/pureUtils';
 import { selectBackupSetsByFilter } from '../core/backupSelection';
 import { parseArchivedLogRange, selectArchivedLogs, timesBackedUp } from '../core/archivedLogRange';
+import { rmanNowMs } from '../core/pureUtils';
 import { NO_ARCHIVED_LOG, NO_DATAFILE_COPY, selectDatafileCopies } from '../core/datafileCopyListing';
 
 const CHANNEL = ['allocated channel: ORA_DISK_1', 'channel ORA_DISK_1: SID=100 device type=DISK'];
 const NO_BACKUP = 'specification does not match any backup in the repository';
 
 export type CrosscheckSelection = 'FILTER' | 'BACKUPSET' | 'BACKUPPIECE' | 'ARCHIVELOG' | 'COPY';
-
-function likePattern(pattern: string): RegExp {
-  const escaped = pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*').replace(/_/g, '.');
-  return new RegExp(`^${escaped}$`);
-}
 
 export class CrosscheckSelectionCommand implements IRmanCommand<void> {
   readonly name = 'CROSSCHECK';
@@ -47,10 +43,7 @@ export class CrosscheckSelectionCommand implements IRmanCommand<void> {
         return engine.run(JobBuilder.crosscheck('BACKUP', { pieceKeys: String(piece.key.bpKey) }));
       }
       case 'ARCHIVELOG': {
-        const like = /\bLIKE '([^']*)'/i.exec(specification)?.[1];
-        const range = parseArchivedLogRange(specification);
-        const pattern = like === undefined ? null : likePattern(like);
-        const selected = selectArchivedLogs(ctx.getArchivedLogs?.() ?? [], range, log => timesBackedUp(snapshot.value.sets, log)).filter(log => pattern === null || pattern.test(log.path));
+        const selected = selectArchivedLogs(ctx.getArchivedLogs?.() ?? [], parseArchivedLogRange(specification, rmanNowMs(ctx)), log => timesBackedUp(snapshot.value.sets, log));
         return engine.run(JobBuilder.crosscheck('ARCHIVELOG', selected.length === 0 ? { emptyMessage: NO_ARCHIVED_LOG } : { logs: selected.map(log => `${log.thread}:${log.sequence}`).join(',') }));
       }
       case 'COPY': {

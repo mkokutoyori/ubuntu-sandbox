@@ -97,6 +97,7 @@ export const RMAN_ERRORS = {
   RMAN_20202: 'RMAN-20202: Tablespace not found in the recovery catalog',
   RMAN_20215: 'RMAN-20215: backup set not found',
   RMAN_20260: 'RMAN-20260: backup piece not found in the repository',
+  RMAN_06137: 'RMAN-06137: must have recovery catalog for REPORT SCHEMA AT TIME',
   RMAN_06092: 'RMAN-06092: error while looking up backup piece',
   RMAN_20242: 'RMAN-20242: specification does not match any archived log in the repository',
   RMAN_06159: 'RMAN-06159: error while looking up backup set',
