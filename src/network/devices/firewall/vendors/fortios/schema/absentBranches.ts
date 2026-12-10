@@ -64,7 +64,7 @@ export const SYSTEM_AUTO_SCRIPT_GEN: FortiTableSpec = {
   },
 };
 
-const fabricOn = (object: FortiObjectView): boolean => object.effective('status')[0] === 'enable';
+const statusIsEnabled = (object: FortiObjectView): boolean => object.effective('status')[0] === 'enable';
 
 export const SYSTEM_CSF_GEN: FortiTableSpec = {
   path: ["system", "csf"],
@@ -75,23 +75,23 @@ export const SYSTEM_CSF_GEN: FortiTableSpec = {
   help: "system csf",
   attributes: [
     enable("status", "Enable/disable Security Fabric."),
-    { ...text("uid", "Unique ID of the current CSF node"), quoted: true, defaultValue: [""], availableWhen: fabricOn },
-    { ...text("upstream", "IP/FQDN of the FortiGate upstream from this FortiGate in the Security Fabric."), quoted: true, defaultValue: [""], availableWhen: fabricOn },
-    { ...address("source-ip", "Source IP address for communication with the upstream FortiGate.", "0.0.0.0"), rejects: nodeCheckedAddress("source-ip"), availableWhen: fabricOn },
-    { ...choice('upstream-interface-select-method', 'Specify how to select outgoing interface to reach server.', [{ keyword: 'auto', description: 'auto' }, { keyword: 'sdwan', description: 'sdwan' }, { keyword: 'specify', description: 'specify' }], 'auto'), availableWhen: fabricOn },
-    { ...count("upstream-port", "The port number to use to communicate with the FortiGate upstream from this FortiGate in the Security Fabric (1 - 65535, default = 8013).", 1, 65535, 8013), availableWhen: fabricOn },
-    { ...text("group-name", "Security Fabric group name. All FortiGates in a Security Fabric must have the same group name."), quoted: true, defaultValue: [""], availableWhen: fabricOn },
-    { ...enable("accept-auth-by-cert", "Accept connections with unknown certificates and ask admin for approval.", true), availableWhen: fabricOn },
-    { ...enable("log-unification", "Enable/disable broadcast of discovery messages for log unification.", true), availableWhen: fabricOn },
-    { ...choice('authorization-request-type', 'Authorization request type.', [{ keyword: 'serial', description: 'serial' }, { keyword: 'certificate', description: 'certificate' }], 'serial'), availableWhen: fabricOn },
-    { ...count("fabric-workers", "Number of worker processes for Security Fabric daemon (1 - 4, default = 2).", 1, 4, 2), availableWhen: fabricOn },
-    { ...enable("downstream-access", "Enable/disable downstream device access to this device's configuration and data."), availableWhen: fabricOn },
-    { ...enable("legacy-authentication", "Enable/disable legacy authentication."), availableWhen: fabricOn },
-    { ...choice('fabric-object-unification', 'Fabric CMDB Object Unification.', [{ keyword: 'default', description: 'default' }, { keyword: 'local', description: 'local' }], 'default'), availableWhen: fabricOn },
+    { ...text("uid", "Unique ID of the current CSF node"), quoted: true, defaultValue: [""], availableWhen: statusIsEnabled },
+    { ...text("upstream", "IP/FQDN of the FortiGate upstream from this FortiGate in the Security Fabric."), quoted: true, defaultValue: [""], availableWhen: statusIsEnabled },
+    { ...address("source-ip", "Source IP address for communication with the upstream FortiGate.", "0.0.0.0"), rejects: nodeCheckedAddress("source-ip"), availableWhen: statusIsEnabled },
+    { ...choice('upstream-interface-select-method', 'Specify how to select outgoing interface to reach server.', [{ keyword: 'auto', description: 'auto' }, { keyword: 'sdwan', description: 'sdwan' }, { keyword: 'specify', description: 'specify' }], 'auto'), availableWhen: statusIsEnabled },
+    { ...count("upstream-port", "The port number to use to communicate with the FortiGate upstream from this FortiGate in the Security Fabric (1 - 65535, default = 8013).", 1, 65535, 8013), availableWhen: statusIsEnabled },
+    { ...text("group-name", "Security Fabric group name. All FortiGates in a Security Fabric must have the same group name."), quoted: true, defaultValue: [""], availableWhen: statusIsEnabled },
+    { ...enable("accept-auth-by-cert", "Accept connections with unknown certificates and ask admin for approval.", true), availableWhen: statusIsEnabled },
+    { ...enable("log-unification", "Enable/disable broadcast of discovery messages for log unification.", true), availableWhen: statusIsEnabled },
+    { ...choice('authorization-request-type', 'Authorization request type.', [{ keyword: 'serial', description: 'serial' }, { keyword: 'certificate', description: 'certificate' }], 'serial'), availableWhen: statusIsEnabled },
+    { ...count("fabric-workers", "Number of worker processes for Security Fabric daemon (1 - 4, default = 2).", 1, 4, 2), availableWhen: statusIsEnabled },
+    { ...enable("downstream-access", "Enable/disable downstream device access to this device's configuration and data."), availableWhen: statusIsEnabled },
+    { ...enable("legacy-authentication", "Enable/disable legacy authentication."), availableWhen: statusIsEnabled },
+    { ...choice('fabric-object-unification', 'Fabric CMDB Object Unification.', [{ keyword: 'default', description: 'default' }, { keyword: 'local', description: 'local' }], 'default'), availableWhen: statusIsEnabled },
     enable("forticloud-account-enforcement", "Fabric FortiCloud account unification.", true),
-    { ...enable("file-mgmt", "Enable/disable Security Fabric daemon file management.", true), availableWhen: fabricOn },
-    { ...count("file-quota", "Maximum amount of memory that can be used by the daemon files (in bytes).", 0, 4294967295, 0), availableWhen: fabricOn },
-    { ...count("file-quota-warning", "Warn when the set percentage of quota has been used (1 - 99, default = 90).", 1, 99, 90), availableWhen: fabricOn },
+    { ...enable("file-mgmt", "Enable/disable Security Fabric daemon file management.", true), availableWhen: statusIsEnabled },
+    { ...count("file-quota", "Maximum amount of memory that can be used by the daemon files (in bytes).", 0, 4294967295, 0), availableWhen: statusIsEnabled },
+    { ...count("file-quota-warning", "Warn when the set percentage of quota has been used (1 - 99, default = 90).", 1, 99, 90), availableWhen: statusIsEnabled },
   ],
   onCommit(object) {
     if ((object.effective("status")[0] ?? '') === '') return "Attribute 'status' MUST be set.";
@@ -1553,8 +1553,14 @@ export const VPN_L2TP_GEN: FortiTableSpec = {
   help: "vpn l2tp",
   attributes: [
     enable("status", "Enable/disable FortiGate as a L2TP gateway."),
+    { ...address("eip", "End IP.", "0.0.0.0"), availableWhen: statusIsEnabled },
+    { ...address("sip", "Start IP.", "0.0.0.0"), availableWhen: statusIsEnabled },
+    { ...enable("enforce-ipsec", "Enable/disable IPsec enforcement."), availableWhen: statusIsEnabled },
+    { ...count("lcp-echo-interval", "Time in seconds between PPPoE Link Control Protocol (LCP) echo requests.", 0, 32767, 5), availableWhen: statusIsEnabled },
     count("lcp-max-echo-fails", "Maximum number of missed LCP echo messages before disconnect.", 0, 32767, 3),
     count("hello-interval", "L2TP hello message interval in seconds (0 - 3600 sec, default = 60).", 0, 3600, 60),
+    { ...enable("compress", "Enable/disable data compression."), availableWhen: statusIsEnabled },
+    { ...reference("usrgrp", "User group.", ["user group"]), datasourceReference: true, availableWhen: statusIsEnabled },
   ],
   onCommit(object) {
     if ((object.effective("status")[0] ?? '') === '') return "Attribute 'status' MUST be set.";
@@ -2371,6 +2377,10 @@ export const VPN_PPTP_GEN: FortiTableSpec = {
   help: "vpn pptp",
   attributes: [
     enable("status", "Enable/disable FortiGate as a PPTP gateway."),
+    { ...choice("ip-mode", "IP assignment mode for PPTP client.", [{ keyword: "range", description: "PPTP client IP from manual config (range from sip to eip)." }, { keyword: "usrgrp", description: "PPTP client IP from user-group defined server." }], "range"), availableWhen: statusIsEnabled },
+    { ...address("eip", "End IP.", "0.0.0.0"), availableWhen: statusIsEnabled },
+    { ...address("sip", "Start IP.", "0.0.0.0"), availableWhen: statusIsEnabled },
+    { ...reference("usrgrp", "User group.", ["user group"]), datasourceReference: true, availableWhen: statusIsEnabled },
   ],
   onCommit(object) {
     if ((object.effective("status")[0] ?? '') === '') return "Attribute 'status' MUST be set.";
