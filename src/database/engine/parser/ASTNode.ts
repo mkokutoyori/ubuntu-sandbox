@@ -1322,7 +1322,8 @@ export interface CreateTypeStatement extends ASTNode {
 /** `ALTER {PROCEDURE|FUNCTION|PACKAGE} [schema.]name COMPILE [BODY]` — recompile (no-op message). */
 export interface AlterCompileStatement extends ASTNode {
   type: 'AlterCompileStatement';
-  objectKind: 'PROCEDURE' | 'FUNCTION' | 'PACKAGE';
+  objectKind: 'PROCEDURE' | 'FUNCTION' | 'PACKAGE' | 'SYNONYM';
+  isPublic?: boolean;
   schema?: string;
   name: string;
   part?: 'SPECIFICATION' | 'BODY' | 'PACKAGE';

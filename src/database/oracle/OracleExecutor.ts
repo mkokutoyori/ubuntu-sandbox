@@ -5310,7 +5310,8 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private executeTruncate(stmt: TruncateTableStatement): ResultSet {
-    const { schema, name: tableName } = this.resolveTableTarget(stmt.schema, stmt.name);
+    const schema = this.resolveSchema(stmt.schema);
+    const tableName = stmt.name.toUpperCase();
     this.privileges.requireTableOperation(schema, tableName, 'DROP ANY TABLE', []);
     this.requireTableMeta(schema, tableName);
     // An enabled FK from another table blocks TRUNCATE (ORA-02266) — even
@@ -6300,6 +6301,7 @@ export class OracleExecutor extends BaseExecutor {
     else this.privileges.requireCreatePrivilege(owner, 'CREATE SYNONYM', 'CREATE ANY SYNONYM');
     const synonymName = stmt.name.toUpperCase();
     const replacingSynonym = stmt.orReplace === true && this.storage.getSynonym(owner, synonymName) !== undefined;
+    if (!stmt.isPublic && owner === targetSchema && synonymName === stmt.targetName.toUpperCase()) this.refuse(ORACLE_ERRORS.ORA_01471);
     const taken = stmt.isPublic ? this.storage.getSynonym('PUBLIC', synonymName) !== undefined : this.schemaObjectNameUsed(owner, synonymName);
     if (taken && !replacingSynonym) throw new OracleError(955, 'name is already used by an existing object');
     this.storage.createSynonym({
@@ -6308,8 +6310,13 @@ export class OracleExecutor extends BaseExecutor {
       tableOwner: targetSchema,
       tableName: stmt.targetName.toUpperCase(),
       isPublic: !!stmt.isPublic,
+      ...(this.targetIsDroppable(targetSchema, stmt.targetName.toUpperCase()) ? { invalidWhenTargetGone: true } : {}),
     });
     return emptyResult('Synonym created.');
+  }
+
+  private targetIsDroppable(schema: string, name: string): boolean {
+    return !this.storage.tableExists(schema, name) && !this.storage.viewExists(schema, name) && this.storage.sequenceExists(schema, name);
   }
 
   private executeDropSynonym(stmt: DropSynonymStatement): ResultSet {
