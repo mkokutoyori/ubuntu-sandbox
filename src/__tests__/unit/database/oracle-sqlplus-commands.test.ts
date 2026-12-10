@@ -784,8 +784,8 @@ describe('VARIABLE var TYPE', () => {
     // Verify it exists via VARIABLE (list all)
     const listResult = cmd('VARIABLE');
     const out = listResult.output.join('\n');
-    expect(out).toContain('MYNUM');
-    expect(out).toContain('NUMBER');
+    expect(out).toContain('variable   mynum');
+    expect(out).toContain('datatype   NUMBER');
   });
 
   test('VAR is alias for VARIABLE', () => {

@@ -400,6 +400,7 @@ export class OracleExecutor extends BaseExecutor {
   /** SQL*Plus / database session id (set by SQLPlusSession). */
   private _sessionId: string = '0';
   private readOnlyTransaction = false;
+  private declaredReadOnly = false;
   private constraintMode: 'DEFAULT' | 'IMMEDIATE' | 'DEFERRED' = 'DEFAULT';
   private autonomousReadOnlyStack: boolean[] = [];
   /** Delegate for SQL commands whose effect lives in OracleDatabase
@@ -611,7 +612,7 @@ export class OracleExecutor extends BaseExecutor {
     this.pendingTransactionName = null;
     this.bus.publish({
       topic: 'oracle.transaction.started',
-      payload: { ...this.ref(), txId, readOnly: this.readOnlyTransaction, ...(name === null ? {} : { name }) },
+      payload: { ...this.ref(), txId, readOnly: this.readOnlyTransaction || this.declaredReadOnly, ...(name === null ? {} : { name }) },
     });
   }
 
@@ -1337,8 +1338,12 @@ export class OracleExecutor extends BaseExecutor {
       case 'CreateRoleStatement': return this.userAdmin.executeCreateRole(statement);
       case 'AlterRoleStatement': return this.userAdmin.executeAlterRole(statement);
       case 'DropRoleStatement': return this.userAdmin.executeDropRole(statement);
-      case 'CommitStatement': return this.executeCommit();
-      case 'RollbackStatement': return this.executeRollback(statement.savepoint);
+      case 'CommitStatement':
+        if (statement.force !== undefined) throw oracleFailure(ORACLE_ERRORS.ORA_02058, statement.force);
+        return this.executeCommit();
+      case 'RollbackStatement':
+        if (statement.force !== undefined) throw oracleFailure(ORACLE_ERRORS.ORA_02058, statement.force);
+        return this.executeRollback(statement.savepoint);
       case 'SavepointStatement': return this.executeSavepoint(statement.name);
       case 'SetTransactionStatement':
         return this.executeSetTransaction(statement);
@@ -1519,14 +1524,12 @@ export class OracleExecutor extends BaseExecutor {
     if (this.txn.isActive) {
       throw new OracleError(1453, 'SET TRANSACTION must be first statement of transaction');
     }
+    const administrator = this.context.currentUser.toUpperCase() === 'SYS';
+    if (administrator && stmt.isolationLevel === 'SERIALIZABLE') this.refuse(ORACLE_ERRORS.ORA_08178);
     this.pendingTransactionName = stmt.name ?? null;
-    if (stmt.readOnly === true) {
-      this.readOnlyTransaction = true;
-      this.txn.begin();
-    } else {
-      this.readOnlyTransaction = false;
-      if (stmt.name !== undefined) this.txn.begin();
-    }
+    this.readOnlyTransaction = stmt.readOnly === true && !administrator;
+    this.declaredReadOnly = stmt.readOnly === true;
+    this.txn.begin();
     return emptyResult('Transaction set.');
   }
 
@@ -1694,6 +1697,7 @@ export class OracleExecutor extends BaseExecutor {
     if (violated) {
       this.flashbackCaptured.clear();
       this.readOnlyTransaction = false;
+      this.declaredReadOnly = false;
       this.constraintMode = 'DEFAULT';
       this.txn.rollback();
       throw new OracleError(2091,
@@ -1701,6 +1705,7 @@ export class OracleExecutor extends BaseExecutor {
     }
     this.flashbackCaptured.clear();
     this.readOnlyTransaction = false;
+    this.declaredReadOnly = false;
     this.constraintMode = 'DEFAULT';
     this.commandHost?.settleDbLinkTransactions('COMMIT');
     this.txn.commit();
@@ -1720,6 +1725,7 @@ export class OracleExecutor extends BaseExecutor {
     }
     this.flashbackCaptured.clear();
     this.readOnlyTransaction = false;
+    this.declaredReadOnly = false;
     this.constraintMode = 'DEFAULT';
     this.commandHost?.settleDbLinkTransactions('ROLLBACK');
     const job = this.txn.beginRollback();
@@ -3853,6 +3859,7 @@ export class OracleExecutor extends BaseExecutor {
     const touchedTargets = new Set<StorageRow>();
     const targetAlias = (stmt.target.alias || stmt.target.name).toUpperCase();
     this.validateMergeAssignments(stmt, targetMeta, targetAlias, sourceCols);
+    this.txn.begin();
     this.txn.createSavepoint(MERGE_STATEMENT_SAVEPOINT);
     try {
       return this.applyMerge(stmt, { targetSchema, targetName, targetMeta, targetAlias, sourceRows, sourceCols, touchedTargets });

@@ -35,6 +35,7 @@ import { ReportSpecs } from './ReportSpecs';
 import { applyColumnOptions, columnListing } from './ColumnCommand';
 import { describeServerOutput, formatServerOutput, parseServerOutput, type ServerOutputFormat } from './ServerOutput';
 import { CONTINUE_WITHOUT_TRANSACTION, NO_SUCH_FILE, decideExit, osMessage, parseWhenever, wheneverCondition, type ContinueTransaction, type ErrorAction, type ExitStatusContext, type OsError } from './SqlPlusExitStatus';
+import { bindDeclarationLines, bindDisplayType, declareBindType } from './SqlPlusBindVariable';
 import type { OracleNetSession } from '@/network/oracle-net/OracleNetClient';
 const CONNECTION_LOST_ERRORS = ['ORA-03113', 'ORA-03114', 'ORA-03135', 'ORA-12571'];
 const SESSION_PARAMETER_STATEMENT = /^\s*ALTER\s+SESSION\s+SET\b/i;
@@ -133,7 +134,10 @@ interface SqlPlusCommand {
   name: string;
   matches: CommandMatcher;
   run(trimmed: string, upper: string): SQLPlusResult;
+  readsTerminator?: true;
 }
+
+const withoutCommandTerminator = (line: string): string => line.replace(/;$/, '').trimEnd();
 
 export interface SQLPlusResult {
   output: string[];
@@ -223,16 +227,16 @@ export class SQLPlusSession {
     return `'${String(value).replace(/'/g, "''")}'`;
   }
 
-  private bindHeadings: Array<{ literal: string; original: string; textual: boolean }> = [];
+  private bindHeadings: Array<{ literal: string; original: string; type: string | null }> = [];
 
   private relabelBindColumns(result: ResultSet): ResultSet {
     if (this.bindHeadings.length === 0) return result;
     const columns = result.columns.map(column => {
       if (column.alias) return column;
-      for (const { literal, original, textual } of this.bindHeadings) {
+      for (const { literal, original, type } of this.bindHeadings) {
         const pattern = new RegExp(`(?<![\\w.'])${literal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w.'])`, 'i');
         if (!pattern.test(column.name)) continue;
-        const dataType = textual ? { ...column.dataType, precision: 32 } : column.dataType;
+        const dataType = type === null ? column.dataType : { ...column.dataType, precision: bindDisplayType(type).precision };
         return { ...column, name: column.name.replace(pattern, original), dataType };
       }
       return column;
@@ -255,7 +259,7 @@ export class SQLPlusSession {
       const rendered = this.bindLiteral(bind.value, bind.type);
       const outside = statement.replace(/('(?:[^']|'')*')|(?<![:\w]):([A-Za-z_]\w*)/g, (m, lit: string | undefined) => (lit !== undefined ? m : ' '));
       if (rendered !== 'NULL' && !outside.includes(rendered)) {
-        this.bindHeadings.push({ literal: rendered, original: `:${name.toUpperCase()}`, textual: rendered.startsWith("'") });
+        this.bindHeadings.push({ literal: rendered, original: `:${name.toUpperCase()}`, type: rendered.startsWith("'") ? bind.type : null });
       }
       return rendered;
     });
@@ -865,7 +869,8 @@ export class SQLPlusSession {
 
     for (const command of this.commands) {
       if (command.matches(upper, trimmed)) {
-        return command.run(trimmed, upper);
+        const text = command.readsTerminator === true ? trimmed : withoutCommandTerminator(trimmed);
+        return command.run(text, text.toUpperCase());
       }
     }
 
@@ -971,7 +976,7 @@ export class SQLPlusSession {
   }
 
   private handleWhenever(command: string): SQLPlusResult {
-    const words = command.replace(/;\s*$/, '').trim().split(/\s+/);
+    const words = command.split(/\s+/);
     if (words.length === 1) return this.ok([oracleError(ORACLE_ERRORS.SP2_0042, words[0])]);
     const condition = wheneverCondition(command);
     if (condition === null) return this.ok([oracleError(ORACLE_ERRORS.SP2_0734, command.substring(0, UNKNOWN_COMMAND_ECHO_LENGTH))]);
@@ -1029,10 +1034,11 @@ export class SQLPlusSession {
       {
         name: 'LIST',
         matches: (_u, t) => /^L(?:IST)?(?:\s+(?:\d+|\*|LAST)){0,2}\s*;?$/i.test(t),
-        run: (trimmed) => this.listBuffer(trimmed.replace(/^\S+\s*/, '').replace(/;$/, '').trim()),
+        run: (trimmed) => this.listBuffer(trimmed.replace(/^\S+\s*/, '').trim()),
       },
       {
         name: 'CHANGE',
+        readsTerminator: true,
         matches: (_u, t) => /^C(?:HANGE)?(?:\s+\S|[/!#,|])/i.test(t),
         run: (trimmed) => this.changeBufferLine(trimmed.replace(/^C(?:HANGE)?\s*/i, '')),
       },
@@ -1043,18 +1049,19 @@ export class SQLPlusSession {
       },
       {
         name: 'INPUT',
+        readsTerminator: true,
         matches: (_u, t) => /^I(?:NPUT)?\s+\S/i.test(t),
         run: (trimmed) => this.inputBufferLine(trimmed.replace(/^\S+\s+/, '')),
       },
       {
         name: 'SAVE',
         matches: (_u, t) => /^SAV(?:E)?\s+\S/i.test(t),
-        run: (trimmed) => this.saveBuffer(trimmed.replace(/^\S+\s+/, '').replace(/;$/, '')),
+        run: (trimmed) => this.saveBuffer(trimmed.replace(/^\S+\s+/, '')),
       },
       {
         name: 'GET',
         matches: (_u, t) => /^GET\s+\S/i.test(t),
-        run: (trimmed) => this.getBuffer(trimmed.replace(/^\S+\s+/, '').replace(/;$/, '')),
+        run: (trimmed) => this.getBuffer(trimmed.replace(/^\S+\s+/, '')),
       },
       {
         name: 'DEL',
@@ -1062,18 +1069,20 @@ export class SQLPlusSession {
         run: (trimmed) => this.deleteBufferLine(trimmed.replace(/^DEL\s*/i, '').trim()),
       },
       {
+        name: 'SET TRANSACTION',
+        readsTerminator: true,
+        matches: (_u, t) => /^SET\s+(TRANSACTION|ROLE|CONSTRAINTS?)\b/i.test(t),
+        run: (trimmed) => {
+          if (trimmed.endsWith(';')) return this.executeSql(trimmed.slice(0, -1));
+          this.sqlBuffer = trimmed;
+          this.lineNumber = 2;
+          return { output: [], exit: false, needsMoreInput: true, prompt: '  2  ' };
+        },
+      },
+      {
         name: 'SET',
         matches: prefixOnly('SET'),
-        run: (trimmed) => {
-          const sqlSet = /^SET\s+(TRANSACTION|ROLE|CONSTRAINTS?)\b/i.exec(trimmed);
-          if (sqlSet) {
-            if (trimmed.endsWith(';')) return this.executeSql(trimmed.slice(0, -1));
-            this.sqlBuffer = trimmed;
-            this.lineNumber = 2;
-            return { output: [], exit: false, needsMoreInput: true, prompt: '  2  ' };
-          }
-          return this.handleSet(trimmed.substring(4).trim());
-        },
+        run: (trimmed) => this.handleSet(trimmed.substring(4).trim()),
       },
       {
         name: 'SHOW',
@@ -1116,17 +1125,17 @@ export class SQLPlusSession {
       {
         name: 'CLEAR',
         matches: prefixOnly('CLEAR'),
-        run: (trimmed) => this.handleClear(trimmed.substring(6).trim().replace(/;$/, '')),
+        run: (trimmed) => this.handleClear(trimmed.substring(6).trim()),
       },
       {
         name: 'BREAK',
         matches: wordOrPrefix('BREAK', 'BRE', 'BREA'),
-        run: (trimmed) => this.ok(this.reportSpecs.runBreak(trimmed.replace(/;$/, '').replace(/^\S+\s*/, '').trim()).output),
+        run: (trimmed) => this.ok(this.reportSpecs.runBreak(trimmed.replace(/^\S+\s*/, '').trim()).output),
       },
       {
         name: 'COMPUTE',
         matches: wordOrPrefix('COMPUTE', 'COMP', 'COMPU', 'COMPUT'),
-        run: (trimmed) => this.ok(this.reportSpecs.runCompute(trimmed.replace(/;$/, '').replace(/^\S+\s*/, '').trim()).output),
+        run: (trimmed) => this.ok(this.reportSpecs.runCompute(trimmed.replace(/^\S+\s*/, '').trim()).output),
       },
       {
         name: 'SPOOL',
@@ -1181,8 +1190,8 @@ export class SQLPlusSession {
         matches: wordOrPrefix('EXEC', 'EXECUTE'),
         run: (trimmed) => {
           const undeclared = this.firstUndeclaredBind(trimmed);
-          if (undeclared !== null) return { output: [`SP2-0552: Bind variable "${undeclared}" not declared.`], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
-          const statement = trimmed.replace(/;\s*$/, '');
+          if (undeclared !== null) return { output: [oracleError(ORACLE_ERRORS.SP2_0552, undeclared)], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+          const statement = trimmed;
           if (this.referencedBinds(statement).length > 0) {
             const block = `BEGIN ${statement.replace(/^\S+\s+/, '')}; END;`;
             this.blockSource = { executed: block, written: statement };
@@ -1205,7 +1214,7 @@ export class SQLPlusSession {
       {
         name: 'ACCEPT',
         matches: (u) => u === 'ACCEPT' || u.startsWith('ACCEPT ') || u.startsWith('ACC '),
-        run: (trimmed) => this.handleAccept(trimmed.replace(/^\S+\s*/, '').replace(/;$/, '')),
+        run: (trimmed) => this.handleAccept(trimmed.replace(/^\S+\s*/, '')),
       },
       {
         name: 'DEFINE',
@@ -1222,10 +1231,9 @@ export class SQLPlusSession {
       },
       {
         name: 'VARIABLE',
-        matches: (u) => u === 'VARIABLE' || u.startsWith('VARIABLE ') || u.startsWith('VAR '),
+        matches: (u) => u === 'VARIABLE' || u === 'VAR' || u.startsWith('VARIABLE ') || u.startsWith('VAR '),
         run: (trimmed, upper) => {
-          const offset = upper.startsWith('VAR ') ? 4 : upper === 'VARIABLE' ? 8 : 9;
-          return this.handleVariable(trimmed.substring(offset).trim());
+          return this.handleVariable(trimmed.replace(/^\S+/, '').trim());
         },
       },
       {
@@ -1399,7 +1407,7 @@ export class SQLPlusSession {
 
     if (/^\s*(?:SELECT|INSERT|UPDATE|DELETE|MERGE|WITH|BEGIN|DECLARE|CALL)\b/i.test(sql)) {
       const undeclared = this.firstUndeclaredBind(sql);
-      if (undeclared !== null) return { output: [`SP2-0552: Bind variable "${undeclared}" not declared.`], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+      if (undeclared !== null) return { output: [oracleError(ORACLE_ERRORS.SP2_0552, undeclared)], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
     }
 
     if (this.executor) this.executor.sqlplusBinds = null;
@@ -1814,7 +1822,7 @@ export class SQLPlusSession {
         break;
       case 'DEFINE': case 'DEF':
         if (value.toUpperCase() === 'OFF') this.settings.define = '';
-        else this.settings.define = value.charAt(0) || '&';
+        else this.settings.define = value.toUpperCase() === 'ON' ? '&' : value.replace(/^(['"])(.)\1$/, '$2').charAt(0) || '&';
         break;
       case 'TERMOUT': case 'TERM':
         this.settings.termout = value.toUpperCase() !== 'OFF';
@@ -1844,8 +1852,7 @@ export class SQLPlusSession {
   // ── SHOW command ─────────────────────────────────────────────────
 
   private handleShow(args: string): SQLPlusResult {
-    // Strip trailing semicolon (SHOW USER; is valid SQL*Plus syntax)
-    const option = args.trim().replace(/;+$/, '').toUpperCase();
+    const option = args.trim().toUpperCase();
     const output: string[] = [];
 
     switch (option) {
@@ -1999,7 +2006,7 @@ export class SQLPlusSession {
         } else {
           const line = this.showSettingLine(option);
           if (line !== null) output.push(line);
-          else output.push(oracleError(ORACLE_ERRORS.SP2_0158, 'SHOW', args.trim().replace(/;+$/, '')), `Help: https://docs.oracle.com/error-help/db/sp2-0158/`);
+          else output.push(oracleError(ORACLE_ERRORS.SP2_0158, 'SHOW', args.trim()), `Help: https://docs.oracle.com/error-help/db/sp2-0158/`);
         }
         break;
       }
@@ -2091,7 +2098,7 @@ export class SQLPlusSession {
   private handleDescribe(objectName: string): SQLPlusResult {
     if (!this.connected || (!this.executor && !this.netSession)) return this.notConnected('DESCRIBE');
 
-    const upper = objectName.toUpperCase().replace(/;$/, '');
+    const upper = objectName.toUpperCase();
 
     // Parse schema.object
     let schema = this.executor.getContext().currentSchema;
@@ -2112,7 +2119,7 @@ export class SQLPlusSession {
         const members = this.db.describePackage(unit.schema, unit.name);
         if (members) return this.formatPackageDescribe(members);
       }
-      return this.formatStoredUnitDescribe(unit, objectName.trim().replace(/;$/, ''));
+      return this.formatStoredUnitDescribe(unit, objectName.trim());
     }
 
     const dictCols = this.dictionaryColumns(schema, name);
@@ -2135,7 +2142,7 @@ export class SQLPlusSession {
       return this.handleDescribe(`${synonym.tableOwner}.${synonym.tableName}`);
     }
 
-    const missing = oracleError(ORACLE_ERRORS.ORA_04043, objectName.trim().replace(/;$/, ''));
+    const missing = oracleError(ORACLE_ERRORS.ORA_04043, objectName.trim());
     this.lastSqlCode = oracleErrorCode(missing);
     return this.afterSqlError(this.errorReport([missing]));
   }
@@ -2328,8 +2335,7 @@ export class SQLPlusSession {
 
   private handleConnect(args: string): SQLPlusResult {
     // CONNECT user/pass  or  CONNECT user/pass AS SYSDBA  or  CONNECT / AS SYSDBA
-    // Tolerate the trailing `;` real SQL*Plus also strips before parsing.
-    args = args.replace(/;\s*$/, '').trim();
+    args = args.trim();
     let username = '';
     let password = '';
     let sysdba = false;
@@ -2466,7 +2472,7 @@ export class SQLPlusSession {
   // ── ORADEBUG ─────────────────────────────────────────────────────
 
   private handleOradebug(line: string): SQLPlusResult {
-    const rest = line.replace(/;\s*$/, '').replace(/^ORADEBUG\s*/i, '').trim();
+    const rest = line.replace(/^ORADEBUG\s*/i, '').trim();
     const upper = rest.toUpperCase();
     const inst = this.db.instance;
     if (upper === 'TRACEFILE_NAME') {
@@ -2490,7 +2496,7 @@ export class SQLPlusSession {
   // ── USERACT (UserActivityTracker inspector) ──────────────────────
 
   private handleUserAct(line: string): SQLPlusResult {
-    const arg = line.replace(/;\s*$/, '').replace(/^USERACT\s*/i, '').trim().toUpperCase();
+    const arg = line.replace(/^USERACT\s*/i, '').trim().toUpperCase();
     const all = this.db.userActivity.getAllStats();
     const rows = arg ? all.filter(s => s.username === arg) : all;
     if (rows.length === 0) {
@@ -2511,7 +2517,7 @@ export class SQLPlusSession {
   // ── DDL (DBMS_METADATA.GET_DDL shortcut) ─────────────────────────
 
   private handleDdlCommand(line: string): SQLPlusResult {
-    const rest = line.replace(/;\s*$/, '').replace(/^DDL\s*/i, '').trim();
+    const rest = line.replace(/^DDL\s*/i, '').trim();
     if (!rest) {
       return { output: [
         'Usage: DDL [object_type] [schema.]object_name',
@@ -2554,7 +2560,7 @@ export class SQLPlusSession {
    *   SECDEMO (default)        run every scenario then print status
    */
   private handleSecDemo(line: string): SQLPlusResult {
-    const args = line.replace(/;\s*$/, '').replace(/^SECDEMO\s*/i, '').trim().toUpperCase();
+    const args = line.replace(/^SECDEMO\s*/i, '').trim().toUpperCase();
     const out: string[] = [];
     const journal = this.db.instance.getAuditJournal();
 
@@ -2633,7 +2639,7 @@ export class SQLPlusSession {
     }
     if (!cmd) return { output: [], exit: false, needsMoreInput: false, prompt: this.getPrompt(), hostShell: true };
     if (INTERACTIVE_HOST_LAUNCHER.test(cmd)) return { output: [], exit: false, needsMoreInput: false, prompt: this.getPrompt(), hostShell: true, hostShellCommand: cmd };
-    return { output: this.hostRunner.execute(cmd), exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+    return { output: [...this.hostRunner.execute(cmd), ''], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
   }
 
   private handleSpool(args: string): SQLPlusResult {
@@ -2816,7 +2822,7 @@ export class SQLPlusSession {
   }
 
   private defineLine(name: string, value: string): string {
-    return `DEFINE ${name.padEnd(12)} = "${value}" (CHAR)`;
+    return `DEFINE ${name.padEnd(15)} = "${value}" (CHAR)`;
   }
 
   private builtinDefines(): Array<[string, string]> {
@@ -2963,35 +2969,31 @@ export class SQLPlusSession {
   // ── VARIABLE ───────────────────────────────────────────────────
 
   private handleVariable(args: string): SQLPlusResult {
-    if (!args) {
-      // List all bind variables
-      const output: string[] = [];
-      if (this.bindVariables.size === 0) {
-        // Silent like real SQL*Plus
-      } else {
-        for (const [name, info] of this.bindVariables) {
-          output.push(`variable   ${name}`);
-          output.push(`datatype   ${info.type}`);
-        }
-      }
-      return { output, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+    const reply = (output: readonly string[]): SQLPlusResult => ({ output: [...output], exit: false, needsMoreInput: false, prompt: this.getPrompt() });
+    const spelled = args.split(/\s+/)[0].toLowerCase();
+    if (spelled === '') {
+      if (this.bindVariables.size === 0) return reply([ORACLE_ERRORS.SP2_0568]);
+      return reply([...this.bindVariables].flatMap(([name, info], index) => [...(index > 0 ? [''] : []), ...bindDeclarationLines(name, info.type)]));
     }
-
-    const parts = args.split(/\s+/);
-    const varName = parts[0].toUpperCase();
-    const varType = (parts[1] || 'VARCHAR2(100)').toUpperCase();
-
-    this.bindVariables.set(varName, { type: varType, value: null });
-    return { output: [], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+    if (!/^[a-z][\w$#]*$/.test(spelled)) return reply([oracleError(ORACLE_ERRORS.SP2_0553, spelled)]);
+    const name = spelled.toUpperCase();
+    const typeText = args.slice(spelled.length).trim();
+    if (typeText === '') {
+      const info = this.bindVariables.get(name);
+      return reply(info === undefined ? [oracleError(ORACLE_ERRORS.SP2_0552, spelled)] : bindDeclarationLines(name, info.type));
+    }
+    const declared = declareBindType(typeText);
+    if ('refusal' in declared) return reply(declared.refusal);
+    this.bindVariables.set(name, { type: declared.type, value: null });
+    return reply([]);
   }
 
   // ── PRINT ──────────────────────────────────────────────────────
 
   private printBind(name: string, info: { type: string; value: unknown }): string[] {
-    const numeric = /^(NUMBER|INTEGER|BINARY_)/i.test(info.type);
-    const text = info.value !== null && info.value !== undefined ? String(info.value) : '';
-    if (numeric) return ['', name.padStart(10), '-'.repeat(Math.max(10, name.length)), text.padStart(10)];
-    return ['', name, '-'.repeat(32), text];
+    this.bindHeadings = [];
+    const value = (info.value ?? null) as ResultSet['rows'][number][number];
+    return [...this.formatQueryResult({ columns: [{ name, dataType: bindDisplayType(info.type) }], rows: [[value]], isQuery: true }), ''];
   }
 
   private handlePrint(args: string): SQLPlusResult {
@@ -3003,10 +3005,10 @@ export class SQLPlusSession {
       return result(output);
     }
     const output: string[] = [];
-    for (const word of args.replace(/;\s*$/, '').split(/\s+/)) {
+    for (const word of args.split(/\s+/)) {
       const varName = word.replace(/^:/, '').toUpperCase();
       const info = this.bindVariables.get(varName);
-      if (!info) return result([...output, `SP2-0552: Bind variable "${varName}" not declared.`]);
+      if (!info) return result([...output, oracleError(ORACLE_ERRORS.SP2_0552, varName)]);
       output.push(...this.printBind(varName, info));
     }
     return result(output);
