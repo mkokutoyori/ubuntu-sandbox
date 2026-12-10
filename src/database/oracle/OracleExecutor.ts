@@ -7,7 +7,7 @@
 
 import { transactionXid } from './views/v_transaction';
 import { jsonPathMatches, parseJson, type JsonValue } from './functions/jsonPath';
-import { missingRelation, oracleFailure } from './OracleFailure';
+import { invalidNumber, missingRelation, oracleFailure } from './OracleFailure';
 import { ORACLE_ERRORS, oracleError, oracleErrorCode } from './OracleConfig';
 import type { AuditEntry } from './OracleCatalog';
 import { OracleLexer } from './OracleLexer';
@@ -335,7 +335,7 @@ export class OracleExecutor extends BaseExecutor {
     if (value === null || value === undefined) return null;
     if (/^(NUMBER|INTEGER|INT|SMALLINT|FLOAT|DECIMAL|NUMERIC|BINARY_DOUBLE|BINARY_FLOAT|DOUBLE PRECISION|REAL)$/.test(target)) {
       const number = typeof value === 'number' ? value : Number(String(value).trim());
-      if (Number.isNaN(number)) throw new OracleError(1722, 'invalid number');
+      if (Number.isNaN(number)) throw invalidNumber(String(value));
       if (/^(INTEGER|INT|SMALLINT)$/.test(target)) return roundNumber(number, 0);
       if (target === 'NUMBER' && spec?.precision !== undefined) {
         const scale = spec.scale ?? 0;
@@ -6894,7 +6894,7 @@ export class OracleExecutor extends BaseExecutor {
   private toNumber(value: CellValue): number {
     if (typeof value === 'number') return value;
     const n = Number(value);
-    if (isNaN(n)) throw new OracleError(1722, 'invalid number');
+    if (isNaN(n)) throw invalidNumber(String(value));
     return n;
   }
 
@@ -6997,7 +6997,7 @@ export class OracleExecutor extends BaseExecutor {
     if (left === null || right === null) return false;
     if ((typeof left === 'number' && typeof right === 'string') || (typeof left === 'string' && typeof right === 'number')) {
       const text = typeof left === 'string' ? left : (right as string);
-      if (text.trim() === '' || Number.isNaN(Number(text.trim()))) throw new OracleError(1722, 'invalid number');
+      if (text.trim() === '' || Number.isNaN(Number(text.trim()))) throw invalidNumber(text);
     }
     const cmp = this.compareValues(left, right);
     switch (op) {

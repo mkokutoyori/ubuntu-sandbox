@@ -435,17 +435,17 @@ describe('Oracle SELECT — Type checking (ORA-01722)', () => {
 
   // 56. TO_NUMBER with non-numeric string
   it('fails on TO_NUMBER with non-numeric string (ORA-01722)', () => {
-    expectError("SELECT TO_NUMBER('abc') FROM DUAL", /invalid number/i);
+    expectError("SELECT TO_NUMBER('abc') FROM DUAL", /unable to convert string value containing .a. to a number/i);
   });
 
   // 57. Arithmetic with non-numeric string
   it('fails on arithmetic with string (ORA-01722)', () => {
-    expectError("SELECT 'hello' + 1 FROM DUAL", /invalid number/i);
+    expectError("SELECT 'hello' + 1 FROM DUAL", /unable to convert string value containing .h. to a number/i);
   });
 
   // 58. Division with non-numeric string
   it('fails on division with string (ORA-01722)', () => {
-    expectError("SELECT 'abc' / 2 FROM DUAL", /invalid number/i);
+    expectError("SELECT 'abc' / 2 FROM DUAL", /unable to convert string value containing .a. to a number/i);
   });
 });
 

@@ -15,6 +15,7 @@
 import type { BaseStorage, StorageRow, TableMeta, ColumnMeta, ConstraintMeta } from '../../engine/storage/BaseStorage';
 import type { Expression, SelectStatement } from '../../engine/parser/ASTNode';
 import { OracleError } from '../../engine/types/DatabaseError';
+import { invalidNumber } from '../OracleFailure';
 import { OracleLexer } from '../OracleLexer';
 import { OracleParser } from '../OracleParser';
 import { compareValues } from '../functions/valueUtils';
@@ -210,7 +211,7 @@ export class ConstraintValidator {
 
       if (typeName === 'NUMBER' && typeof val === 'string') {
         const converted = val.trim() === '' ? Number.NaN : Number(val.trim());
-        if (Number.isNaN(converted)) throw new OracleError(1722, 'invalid number');
+        if (Number.isNaN(converted)) throw invalidNumber(val);
         row[i] = converted;
         val = converted;
       }
