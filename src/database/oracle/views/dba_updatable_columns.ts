@@ -5,7 +5,7 @@
 import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2 } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
-import { classifyViewForDml } from './UpdatableView';
+import { classifyViewForDml, classifyJoinView, keyPreservedAliasesOf } from './UpdatableView';
 import type { SelectStatement } from '../../engine/parser/ASTNode';
 import { isAggregateFunction } from '../functions/aggregateFunctions';
 
@@ -29,8 +29,10 @@ registerView({
     const rows: string[][] = [];
     for (const view of storage.getAllViews()) {
       const classification = classifyViewForDml(view, hasAggregate);
+      const join = classifyJoinView(view, hasAggregate);
+      const preserved = join === null ? new Set<string>() : keyPreservedAliasesOf(join, view.schema, (owner, table) => storage.getTableMeta(owner, table));
       (view.columns ?? []).forEach((column, index) => {
-        const allowed = classification.kind === 'UPDATABLE' && classification.view.baseColumns[index] !== null ? 'YES' : 'NO';
+        const allowed = join !== null ? (preserved.has(join.columns[index]?.alias ?? '') ? 'YES' : 'NO') : classification.kind === 'UPDATABLE' && classification.view.baseColumns[index] !== null ? 'YES' : 'NO';
         rows.push([view.schema, view.name, column, allowed, allowed, allowed]);
       });
     }
