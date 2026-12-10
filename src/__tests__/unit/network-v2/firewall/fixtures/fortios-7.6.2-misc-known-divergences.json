@@ -81,31 +81,11 @@
   },
   "201": {
     "command": "set server \"sandbox.example.com\"",
-    "reason": "real: \"Unknown host: sandbox.example.com\"; simulator: \"command parse error before 'server'\""
-  },
-  "204": {
-    "command": "set ssl-min-proto-version default",
-    "reason": "real: \"\"; simulator: \"command parse error before 'ssl-min-proto-version'\""
-  },
-  "205": {
-    "command": "set ssl-min-proto-version bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'ssl-min-proto-version'\""
-  },
-  "206": {
-    "command": "set enc-algorithm high",
-    "reason": "real: \"command parse error before 'high'\"; simulator: \"command parse error before 'enc-algorithm'\""
-  },
-  "207": {
-    "command": "set enc-algorithm bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'enc-algorithm'\""
+    "reason": "real: \"Unknown host: sandbox.example.com\"; simulator: \"\""
   },
   "208": {
     "command": "set source-ip 10.9.9.9",
-    "reason": "real: \"10.9.9.9 does not match any interface ip in vdom root.\"; simulator: \"command parse error before 'source-ip'\""
-  },
-  "209": {
-    "command": "get",
-    "reason": "real: \"status              : enable\"; simulator: \"status              : enable\""
+    "reason": "real: \"10.9.9.9 does not match any interface ip in vdom root.\"; simulator: \"10.9.9.9 does not match any interface ip in vdom root.\""
   },
   "214": {
     "command": "show full",
