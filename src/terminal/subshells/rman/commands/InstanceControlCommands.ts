@@ -25,6 +25,15 @@ function delegate(
   return ok(outcome.lines.filter(Boolean));
 }
 
+const SGA_LINE_WIDTH = 38;
+
+function sgaLine(line: string): string {
+  const parsed = /^(.*?)\s+(\d+)\s+bytes\s*$/i.exec(line.trim());
+  if (parsed === null) return line;
+  const [, label, digits] = parsed;
+  return `${label}${digits.padStart(SGA_LINE_WIDTH - label.length)} bytes`;
+}
+
 function oracleErrors(lines: readonly string[]): string[] {
   return lines.filter(l => /^ORA-\d/.test(l));
 }
@@ -48,15 +57,17 @@ export class StartupCommand implements IRmanCommand<string[]> {
   readonly name = 'STARTUP';
   execute(args: string[], ctx: RmanCommandContext): Result<string[], RmanError> {
     const mode = (args[0] ?? '').toUpperCase();
+    const wasDown = (ctx.ctx.getInstanceState?.() ?? 'SHUTDOWN') === 'SHUTDOWN';
     const done = delegate(ctx, mode ? `STARTUP ${mode}` : 'STARTUP');
     if (done.ok === false) return done;
     if (done.value.some(l => l.startsWith('RMAN-'))) return done;
     const sga = done.value.filter(l =>
-      /Total System Global Area|Fixed Size|Variable Size|Database Buffers|Redo Buffers/i.test(l));
+      /Total System Global Area|Fixed Size|Variable Size|Database Buffers|Redo Buffers/i.test(l)).map(sgaLine);
     const reached = ctx.ctx.getInstanceState?.() ?? 'SHUTDOWN';
-    const lines = reached === 'SHUTDOWN' ? [] : ['Oracle instance started', ...sga];
+    const lines = reached === 'SHUTDOWN' ? [] : [...(wasDown && mode !== 'FORCE' ? ['connected to target database (not started)'] : []), 'Oracle instance started'];
     if (reached === 'MOUNT' || reached === 'OPEN') lines.push('database mounted');
     if (reached === 'OPEN') lines.push('database opened');
+    if (reached !== 'SHUTDOWN' && sga.length > 0) lines.push('', sga[0], '', ...sga.slice(1));
     return ok([...lines, ...oracleErrors(done.value)]);
   }
 }
@@ -70,8 +81,8 @@ export class AlterDatabaseOpenCommand implements IRmanCommand<string[]> {
     if (done.value.some(l => l.startsWith('RMAN-'))) return done;
     const failed = done.value.find(l => /^ORA-/.test(l));
     if (failed) return ok(['Statement processed', failed]);
-    const lines = ['Statement processed', 'database opened'];
-    if (resetlogs) lines.push('new database incarnation registered');
+    const lines = ['Statement processed'];
+    if (resetlogs) lines.push('database opened', 'new database incarnation registered');
     return ok(lines);
   }
 }
