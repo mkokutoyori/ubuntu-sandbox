@@ -4462,7 +4462,7 @@ export class OracleExecutor extends BaseExecutor {
 
   private applyReturning(returning: import('../engine/parser/ASTNode').ReturningClause | undefined, tableMeta: TableMeta, rows: readonly StorageRow[]): void {
     if (returning === undefined || this.sqlplusBinds === null || rows.length === 0) return;
-    if (rows.length > 1) throw new OracleError(1422, 'exact fetch returns more than requested number of rows');
+    if (rows.length > 1) throw new OracleError(1422, 'exact fetch returned more than the requested number of rows (1)');
     returning.columns.forEach((expression, index) => {
       const bind = this.sqlplusBinds!.get(returning.into[index]?.replace(/^:/, '').toUpperCase() ?? '');
       if (bind !== undefined) bind.value = this.evaluateExpression(expression, rows[0], tableMeta.columns) as never;

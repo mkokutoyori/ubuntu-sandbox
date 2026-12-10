@@ -20,6 +20,7 @@ export type CollectionKey = number | string;
 
 export class PlsqlCollection {
   entries: Map<CollectionKey, PlsqlValue> = new Map();
+  initialized = true;
   constructor(
     public typeName: string,
     public form: 'table' | 'varray' | 'assoc',
@@ -105,7 +106,7 @@ const PREDEFINED_COLLECTION_TYPES: Readonly<Record<string, CollectionTypeDef>> =
 export class Scope {
   vars: Map<string, Slot> = new Map();
   cursors: Map<string, CursorRuntime> = new Map();
-  exceptions: Map<string, { code: number }> = new Map();
+  exceptions: Map<string, { code: number; named?: boolean }> = new Map();
   recordTypes: Map<string, RecordTypeDef> = new Map();
   collectionTypes: Map<string, CollectionTypeDef> = new Map();
   cursorDecls: Map<string, CursorDecl> = new Map();
@@ -138,7 +139,7 @@ export class Scope {
     return walkScopes(this, s => s.cursorDecls.get(name.toUpperCase()));
   }
 
-  findException(name: string): { code: number } | undefined {
+  findException(name: string): { code: number; named?: boolean } | undefined {
     return walkScopes(this, s => s.exceptions.get(name.toUpperCase()));
   }
 

@@ -146,7 +146,7 @@ export const ORACLE_ERRORS = {
   /** Cannot update to NULL */
   ORA_01407: 'ORA-01407: cannot update ("%s"."%s"."%s") to NULL',
   /** TOO_MANY_ROWS */
-  ORA_01422: 'ORA-01422: exact fetch returns more than requested number of rows',
+  ORA_01422: 'ORA-01422: exact fetch returned more than the requested number of rows (1)',
   /** Value larger than specified precision */
   ORA_01438: 'ORA-01438: value larger than specified precision allowed for this column',
   /** Divisor is equal to zero */
