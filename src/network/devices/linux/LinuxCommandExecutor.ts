@@ -2,6 +2,7 @@
  * Linux command executor - orchestrates parsing and dispatching to command modules.
  */
 
+import type { SqlPlusRun } from '@/terminal/commands/database';
 import { runOrapki } from '../../oracle-net/orapki';
 import { simulationNowMs } from '../../core/SystemClock';
 import { superuserAdmittedAsOsdba } from './OracleOsAuthentication';
@@ -1000,7 +1001,7 @@ export class LinuxCommandExecutor {
 
   datagramSender: ((destination: string, port: number, payload: Uint8Array) => boolean) | null = null;
 
-  _oracleBootstrap: ((args: string[], stdin?: string) => string | null) | null = null;
+  _oracleBootstrap: ((args: string[], stdin?: string) => SqlPlusRun | null) | null = null;
   /** Optional Oracle listener hook — backs `lsnrctl`. */
   _oracleListener: ((args: string[]) => string) | null = null;
   /** Optional Oracle TNS hook — backs `tnsping`. */
@@ -7316,8 +7317,8 @@ export class LinuxCommandExecutor {
         // time sqlplus is invoked, so ps -ef shows ora_pmon/ora_smon
         // and lsnrctl status can read the listener state.
         if (this._oracleBootstrap) {
-          const out = this._oracleBootstrap(args, stdin);
-          if (out !== null) return { output: out, exitCode: 0 };
+          const run = this._oracleBootstrap(args, stdin);
+          if (run !== null) return { output: run.output, exitCode: run.exitCode };
         }
         return {
           output:
