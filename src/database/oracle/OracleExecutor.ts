@@ -3942,6 +3942,23 @@ export class OracleExecutor extends BaseExecutor {
     throw this.positionedFailure(sequence.position.offset + qualifier + sequence.sequenceName.length + 1, ORACLE_ERRORS.ORA_02287);
   }
 
+  private writtenCheck(from: number): string | null {
+    const text = this._lastSqlText;
+    const keyword = /\bcheck\s*\(/i.exec(text.slice(Math.max(0, from)));
+    if (keyword === null) return null;
+    const open = Math.max(0, from) + keyword.index + keyword[0].length;
+    let depth = 1;
+    let quoted = false;
+    for (let index = open; index < text.length; index++) {
+      const ch = text[index];
+      if (ch === "'") quoted = !quoted;
+      if (quoted) continue;
+      if (ch === '(') depth++;
+      if (ch === ')' && --depth === 0) return text.slice(open, index);
+    }
+    return null;
+  }
+
   private lobTypeName(column: { dataType: { name?: string } } | undefined): string | null {
     const name = String(column?.dataType.name ?? '').toUpperCase();
     return /^(?:CLOB|NCLOB|BLOB)$/.test(name) ? name : null;
@@ -5136,7 +5153,7 @@ export class OracleExecutor extends BaseExecutor {
           this.requireOwnColumnOnly(columns, col.name.toUpperCase(), cc.checkExpr);
           constraints.push({
             name, type: 'CHECK', columns: [col.name.toUpperCase()],
-            checkExpression: this.serializeExpr(cc.checkExpr), ...this.constraintStateOf(cc),
+            checkExpression: this.writtenCheck(cc.position.offset) ?? this.serializeExpr(cc.checkExpr), ...this.constraintStateOf(cc),
           });
         } else if (cc.constraintType === 'NOT_NULL') {
           constraints.push({ name, type: 'NOT_NULL', columns: [col.name.toUpperCase()], ...this.constraintStateOf(cc) });
@@ -5768,7 +5785,7 @@ export class OracleExecutor extends BaseExecutor {
       refTable: tc.refTable?.toUpperCase().split('.').pop(),
       refColumns: tc.refColumns?.map(c => c.toUpperCase()),
       onDelete: tc.onDelete,
-      checkExpression: tc.checkExpr ? this.serializeExpr(tc.checkExpr) : undefined,
+      checkExpression: tc.checkExpr ? this.writtenCheck(tc.position.offset) ?? this.serializeExpr(tc.checkExpr) : undefined,
       ...this.constraintStateOf(tc),
     };
   }

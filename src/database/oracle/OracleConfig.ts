@@ -55,6 +55,7 @@ export const ORACLE_ERRORS = {
   ORA_08178: 'ORA-08178: illegal SERIALIZABLE clause specified for user INTERNAL',
   ORA_02058: 'ORA-02058: no prepared transaction found with ID %s',
   ORA_02260: 'ORA-02260: table can have only one primary key',
+  ORA_03301: 'ORA-03301: (ORA-00001 details) row with column values (%s) already exists',
   ORA_03302: 'ORA-03302: (ORA-01722 details) invalid string value: %s',
   ORA_32796: 'ORA-32796: cannot update a generated always identity column',
   ORA_00907: 'ORA-00907: missing right parenthesis',
