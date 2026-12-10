@@ -35,10 +35,6 @@
     "command": "delete ac1",
     "reason": "real: \"delete table entry ac1 unset oper error ret=-3\"; simulator: \"\""
   },
-  "28": {
-    "command": "show full",
-    "reason": "real: \"config application list\"; simulator: \"config application list\""
-  },
   "41": {
     "command": "show full",
     "reason": "real: \"config entries\"; simulator: \"config entries\""
@@ -203,10 +199,6 @@
     "command": "set log-packet enable",
     "reason": "real: \"\"; simulator: \"Command fail. Return code -61\""
   },
-  "162": {
-    "command": "show full",
-    "reason": "real: \"config ips settings\"; simulator: \"config ips settings\""
-  },
   "173": {
     "command": "config ips decoder",
     "reason": "real: \"incomplete command in the end\"; simulator: \"command parse error before 'decoder'\""
@@ -262,14 +254,6 @@
   "275": {
     "command": "show",
     "reason": "real: \"config user tacacs+\"; simulator: \"config user tacacs+\""
-  },
-  "285": {
-    "command": "set authorization enable",
-    "reason": "real: \"\"; simulator: \"command parse error before 'authorization'\""
-  },
-  "286": {
-    "command": "set authorization maybe",
-    "reason": "real: \"command parse error before 'maybe'\"; simulator: \"command parse error before 'authorization'\""
   },
   "296": {
     "command": "set port 110",

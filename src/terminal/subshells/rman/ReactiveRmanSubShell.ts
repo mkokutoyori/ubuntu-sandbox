@@ -350,24 +350,30 @@ export class ReactiveRmanSubShell implements ISubShell {
         this._push(`media recovery complete, elapsed time: ${formatElapsed(e.elapsedMs)}`);
         break;
       case 'VALIDATION_REPORT':
+        this._push(`channel ORA_DISK_1: ${e.completion ?? 'validation'} complete, elapsed time: ${formatElapsed(e.elapsedMs)}`);
         if (e.files.length > 0) {
           this._push('List of Datafiles');
           this._push('=================');
-          this._push('File Status Marked Corrupt Empty Blocks Blocks Examined High SCN');
-          this._push('---- ------ -------------- ------------ --------------- ----------');
           for (const f of e.files) {
+            this._push('File Status Marked Corrupt Empty Blocks Blocks Examined High SCN');
+            this._push('---- ------ -------------- ------------ --------------- ----------');
             this._push([
               padToWidth(String(f.fileNo), 4),
               padToWidth(f.status, 6),
               padToWidth(String(f.markedCorrupt), 14),
               padToWidth(String(f.emptyBlocks), 12),
               padToWidth(String(f.blocksExamined), 15),
-              String(f.highScn),
+              padToWidth(String(f.highScn), 10),
             ].join(' '));
-            this._push(`File Name: ${f.path}`);
+            this._push(`  File Name: ${f.path}`);
+            this._push('  Block Type Blocks Failing Blocks Processed');
+            this._push('  ---------- -------------- ----------------');
+            this._push(`  ${padToWidth('Data', 10)} ${padToWidth('0', 14)} ${padToWidth('0', 16)}`);
+            this._push(`  ${padToWidth('Index', 10)} ${padToWidth('0', 14)} ${padToWidth('0', 16)}`);
+            this._push(`  ${padToWidth('Other', 10)} ${padToWidth(String(f.markedCorrupt), 14)} ${padToWidth(String(Math.max(0, f.blocksExamined - f.emptyBlocks)), 16)}`);
+            this._push('');
           }
         }
-        this._push(`channel ORA_DISK_1: validation complete, elapsed time: ${formatElapsed(e.elapsedMs)}`);
         break;
       case 'BLOCK_RESTORED':
         this._push(`restoring blocks of datafile ${String(e.fileNo).padStart(5, '0')}`);
