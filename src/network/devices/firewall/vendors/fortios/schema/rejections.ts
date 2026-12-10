@@ -257,6 +257,24 @@ export function addressOwnedByInterface(
   };
 }
 
+export function interfaceNotAddressedByProtocol(
+  value: string, _object?: unknown, environment?: FortiSchemaEnvironment,
+): FortiRejection | null {
+  const mode = environment?.setting(`system interface/${value}`, 'mode')[0] ?? 'static';
+  return mode === 'dhcp' || mode === 'pppoe' ? { lines: ['entry not found in datasource'], code: -3 } : null;
+}
+
+export function interfaceWithoutAddress(
+  value: string, _object?: unknown, environment?: FortiSchemaEnvironment,
+): FortiRejection | null {
+  if (environment === undefined) return null;
+  const path = `system interface/${value}`;
+  const address = environment.setting(path, 'ip')[0] ?? '';
+  const mode = environment.setting(path, 'mode')[0] ?? 'static';
+  const addressed = (address !== '' && address !== '0.0.0.0') || mode === 'dhcp' || mode === 'pppoe';
+  return addressed ? { lines: ['entry not found in datasource'], code: -3 } : null;
+}
+
 export function nodeCheckedAddress(name: string): (value: string) => FortiRejection | null {
   return (value) => (isValidIPv4(value) ? null
     : { lines: [`node_check_object fail! for ${name} ${value}`], code: -8 });
