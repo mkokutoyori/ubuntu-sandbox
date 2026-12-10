@@ -235,14 +235,6 @@
     "command": "show full",
     "reason": "real: \"config router policy\"; simulator: \"config router policy\""
   },
-  "215": {
-    "command": "set input-device bogus",
-    "reason": "real: \"entry not found in datasource\"; simulator: \"node_check_object fail! for input-device bogus\""
-  },
-  "217": {
-    "command": "set src 999.0.0.0/24",
-    "reason": "real: \"node_check_object fail! for subnet 999.0.0.0/24\"; simulator: \"\""
-  },
   "231": {
     "command": "set tos 0x10",
     "reason": "real: \"\"; simulator: \"command parse error before 'tos'\""
@@ -262,14 +254,6 @@
   "245": {
     "command": "show full",
     "reason": "real: \"config router policy6\"; simulator: \"config router policy6\""
-  },
-  "248": {
-    "command": "set dst bogus",
-    "reason": "real: \"invalid IPv6 address\"; simulator: \"\""
-  },
-  "250": {
-    "command": "set gateway bogus",
-    "reason": "real: \"invalid ipv6 address\"; simulator: \"\""
   },
   "257": {
     "command": "show",
@@ -322,10 +306,6 @@
   "332": {
     "command": "show full",
     "reason": "real: \"config user nac-policy\"; simulator: \"config user nac-policy\""
-  },
-  "338": {
-    "command": "set mac bogus",
-    "reason": "real: \"Invalid or Not supported MAC address format.\"; simulator: \"\""
   },
   "352": {
     "command": "set load-balance-servers 99",
