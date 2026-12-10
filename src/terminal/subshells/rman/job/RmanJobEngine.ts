@@ -206,6 +206,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const incLevel = params.incrementalLevel === '0' || params.incrementalLevel === '1'
       ? (Number(params.incrementalLevel) as 0 | 1)
       : undefined;
+    if (params.incrementalLevel !== undefined && incLevel === undefined) return err(rmanFailure(RMAN_ERRORS.RMAN_06011, params.incrementalLevel));
     const isAutobackup = isControlfile && params.autobackup === 'true';
     const omfKind: OmfBackupKind =
       isAutobackup             ? 'autobackup'
@@ -215,6 +216,7 @@ export class RmanJobEngine implements IRmanJobEngine {
             : incLevel === 1    ? 'datafile-incremental-1'
               : 'datafile-full';
     const maxPieceSize = params.maxPieceSize ? Number(params.maxPieceSize) : undefined;
+    if (maxPieceSize !== undefined && (maxPieceSize < 1024 || maxPieceSize > 2048 * 1_073_741_824)) return err(rmanFailure(RMAN_ERRORS.RMAN_06192));
 
     if (job.operation === 'BACKUP_DATABASE' && !isControlfile && !isSpfile && this._ctx.isArchiveLogMode?.() === false
       && this._ctx.getInstanceState?.() === 'OPEN' && !openNoarchivelogBackupIsAllowed()) {

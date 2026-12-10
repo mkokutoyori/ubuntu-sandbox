@@ -65,7 +65,7 @@ export const JobBuilder = {
   },
 
   /** Incremental level 0 (full baseline) or level 1 (changes since 0). */
-  backupIncremental(level: 0 | 1, opts: { tag?: string; format?: string; cumulative?: boolean; notBackedUpNTimes?: number; maxCorrupt?: string; forRecoverOfCopy?: boolean; tablespaces?: ReadonlyArray<string>; fileNos?: ReadonlyArray<number>; filesWithoutParent?: ReadonlyArray<number>; keepForever?: boolean; keepUntilTime?: string } = {}): RmanJob {
+  backupIncremental(level: number, opts: { tag?: string; format?: string; cumulative?: boolean; notBackedUpNTimes?: number; maxCorrupt?: string; forRecoverOfCopy?: boolean; tablespaces?: ReadonlyArray<string>; fileNos?: ReadonlyArray<number>; filesWithoutParent?: ReadonlyArray<number>; keepForever?: boolean; keepUntilTime?: string } = {}): RmanJob {
     const params: Record<string, string> = { incrementalLevel: String(level) };
     if (opts.keepForever) params.keepForever = 'true';
     if (opts.keepUntilTime) params.keepUntilTime = opts.keepUntilTime;
@@ -79,7 +79,7 @@ export const JobBuilder = {
     if (opts.notBackedUpNTimes !== undefined) params.notBackedUpNTimes = String(opts.notBackedUpNTimes);
     const cumLabel = opts.cumulative ? ' cumulative' : '';
     const noParent = (opts.filesWithoutParent ?? []).map((fileNo, i): JobStep => ({ name: `no_parent_${i}`, pct: 5, message: `no parent backup or copy of datafile ${fileNo} found` }));
-    return _make('BACKUP_DATABASE', [
+    return _make('BACKUP_DATABASE', level !== 0 && level !== 1 ? [] : [
       ...noParent,
       { name: 'start_backup',  pct: 10, message: `channel ORA_DISK_1: starting${cumLabel} incremental level ${level} datafile backup set` },
       { name: 'specify_files', pct: 20, message: 'channel ORA_DISK_1: specifying datafile(s) in backup set' },

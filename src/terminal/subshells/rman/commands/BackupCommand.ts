@@ -118,7 +118,7 @@ export class BackupCommand implements IRmanCommand<void> {
       case 'incremental':
       case 'incrementalTablespace':
       case 'incrementalDatafile': {
-        const requested = (args[0] === '0' ? 0 : 1) as 0 | 1;
+        const requested = Number(args[0]);
         const cumulative = (args[1] ?? '').toUpperCase() === 'CUMULATIVE';
         const clauseOpts = parseBackupOptions(args.slice(1).join(' '));
         if (clauseOpts.format === undefined) clauseOpts.format = opts.format;
@@ -203,7 +203,7 @@ export function parseBackupOptions(text: string): BackupOptions {
   if (/\bAS\s+COPY\b/i.test(text))  out.asCopy   = true;
   const notBackedUp = text.match(/\bNOT\s+BACKED\s+UP\s+(\d+)\s+TIMES\b/i);
   if (notBackedUp) out.notBackedUpNTimes = Number(notBackedUp[1]);
-  const mps = text.match(/\bMAXPIECESIZE\s+(\d+)\s*([KMG])?/i);
+  const mps = text.match(/\bMAX(?:PIECE|SET)SIZE\s+(\d+)\s*([KMG])?/i);
   if (mps) {
     const mult = mps[2]?.toUpperCase() === 'G' ? 1_073_741_824
               : mps[2]?.toUpperCase() === 'M' ? 1_048_576
