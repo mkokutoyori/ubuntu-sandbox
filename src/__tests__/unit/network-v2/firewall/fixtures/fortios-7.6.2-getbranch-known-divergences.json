@@ -19,10 +19,6 @@
     "command": "get system ha-nonsync-csum",
     "reason": "real: \"debugzone\"; simulator: \"command parse error before 'ha-nonsync-csum'\""
   },
-  "68": {
-    "command": "get system ipam",
-    "reason": "real: \"status              : disable\"; simulator: \"status              : disable\""
-  },
   "78": {
     "command": "get system mgmt-csum",
     "reason": "real: \"debugzone\"; simulator: \"command parse error before 'mgmt-csum'\""
