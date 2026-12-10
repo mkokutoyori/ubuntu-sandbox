@@ -1,39 +1,7 @@
 {
-  "6": {
-    "command": "show full",
-    "reason": "real: \"config application custom\"; simulator: \"config application custom\""
-  },
-  "9": {
-    "command": "set category 999",
-    "reason": "real: \"\"; simulator: \"command parse error before '999'\""
-  },
-  "11": {
-    "command": "set protocol TCP",
-    "reason": "real: \"\"; simulator: \"command parse error before 'TCP'\""
-  },
-  "12": {
-    "command": "set protocol bogus",
-    "reason": "real: \"user define attr protocol parse operator return error bogus\"; simulator: \"command parse error before 'bogus'\""
-  },
-  "14": {
-    "command": "set technology bogus",
-    "reason": "real: \"user define attr technology parse operator return error bogus\"; simulator: \"command parse error before 'bogus'\""
-  },
-  "15": {
-    "command": "set behavior bogus",
-    "reason": "real: \"user define attr behavior parse operator return error bogus\"; simulator: \"command parse error before 'bogus'\""
-  },
   "20": {
     "command": "get",
     "reason": "real: \"tag                 : ac1\"; simulator: \"tag                 : ac1\""
-  },
-  "21": {
-    "command": "next",
-    "reason": "real: \"object set operator error, -714 discard the setting\"; simulator: \"\""
-  },
-  "22": {
-    "command": "delete ac1",
-    "reason": "real: \"delete table entry ac1 unset oper error ret=-3\"; simulator: \"\""
   },
   "41": {
     "command": "show full",
