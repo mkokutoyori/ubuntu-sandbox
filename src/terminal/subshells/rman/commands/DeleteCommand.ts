@@ -21,7 +21,7 @@ import type { IRetentionPolicy } from '../policy/IRetentionPolicy';
 import { completedWithin, parseCompletedClause } from '../core/completedTime';
 import { oracleStamp, rmanNowMs } from '../core/pureUtils';
 import { dropBackupSet } from '../core/dropBackupSet';
-import { datafileCopyLines, NO_ARCHIVED_LOG, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY, selectDatafileCopies } from '../core/datafileCopyListing';
+import { controlfileCopyLines, datafileCopyLines, NO_ARCHIVED_LOG, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY, selectControlfileCopies, selectDatafileCopies } from '../core/datafileCopyListing';
 import { parseArchivedLogRange, selectArchivedLogs, timesBackedUp } from '../core/archivedLogRange';
 import { archivedLogLines } from '../core/backupSetReport';
 import { RMAN_ERRORS, rmanFailure, rmanMessage } from '../core/RmanMessages';
@@ -194,20 +194,25 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
     const tag = /\bTAG '([^']+)'$/i.exec(specification)?.[1]?.toUpperCase();
     const fileNo = /\bOF DATAFILE (\d+)\b/i.exec(specification)?.[1];
     const tablespace = /\bOF TABLESPACE (\S+)/i.exec(specification)?.[1]?.toUpperCase();
-    const everything = fileNo === undefined && tablespace === undefined;
+    const controlfileOnly = /\bOF CONTROLFILE\b/i.test(specification);
+    const everything = fileNo === undefined && tablespace === undefined && !controlfileOnly;
+    const wantsControlfile = everything || controlfileOnly;
     const expiredKeys = new Set(snap.value.pieces.filter(piece => piece.status === 'EXPIRED').map(piece => piece.bsKey));
-    const copies = selectDatafileCopies(snap.value.sets, ctx, { fileNo, tablespace, tag }).filter(set => !expiredOnly || expiredKeys.has(set.bsKey));
+    const datafileCopies = controlfileOnly ? [] : selectDatafileCopies(snap.value.sets, ctx, { fileNo, tablespace, tag }).filter(set => !expiredOnly || expiredKeys.has(set.bsKey));
+    const controlfileCopies = wantsControlfile ? selectControlfileCopies(snap.value.sets, { tag }).filter(set => !expiredOnly || expiredKeys.has(set.bsKey)) : [];
+    const copies = [...datafileCopies, ...controlfileCopies];
     const archived = everything && tag === undefined ? this.archivelogPlan([], cmdCtx, expiredOnly) : null;
     const logs = archived?.selected ?? [];
     const channel = ['allocated channel: ORA_DISK_1', 'channel ORA_DISK_1: SID=100 device type=DISK'];
     const missing = [
-      ...(copies.length === 0 ? [NO_DATAFILE_COPY] : []),
-      ...(everything ? [NO_CONTROLFILE_COPY] : []),
-      ...(everything && tag === undefined && logs.length === 0 ? [NO_ARCHIVED_LOG] : []),
+      ...(!controlfileOnly && datafileCopies.length === 0 ? [NO_DATAFILE_COPY] : []),
+      ...(wantsControlfile && controlfileCopies.length === 0 ? [NO_CONTROLFILE_COPY] : []),
+      ...(everything && logs.length === 0 ? [NO_ARCHIVED_LOG] : []),
     ];
     const listing = [
       ...channel, ...missing,
-      ...(copies.length > 0 ? [...datafileCopyLines(copies, ctx, expiredKeys), ''] : []),
+      ...(datafileCopies.length > 0 ? [...datafileCopyLines(datafileCopies, ctx, expiredKeys), ''] : []),
+      ...(controlfileCopies.length > 0 ? [...controlfileCopyLines(controlfileCopies, ctx, expiredKeys), ''] : []),
       ...(logs.length > 0 ? archived?.listing ?? [] : []),
     ];
     return { copies, logs, channel, missing, listing, expiredOnly };
@@ -222,7 +227,7 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
     const deletedCopies = copies.flatMap(set => {
       dropBackupSet(ctx, catalog, set);
       const piece = set.pieces[0];
-      return ['deleted datafile copy', `datafile copy file name=${piece.path} RECID=${piece.key.bpKey} STAMP=${oracleStamp(piece.completionTime)}`];
+      return [set.type === 'CONTROLFILECOPY' ? 'deleted control file copy' : 'deleted datafile copy', `${set.type === 'CONTROLFILECOPY' ? 'control file copy' : 'datafile copy'} file name=${piece.path} RECID=${piece.key.bpKey} STAMP=${oracleStamp(piece.completionTime)}`];
     });
     const deletedLogs = this.archivedLogDeletions(logs, cmdCtx, expiredOnly);
     const deleted = [...deletedCopies, ...deletedLogs];

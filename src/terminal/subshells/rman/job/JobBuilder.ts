@@ -92,11 +92,12 @@ export const JobBuilder = {
     return _make('AUTOBACKUP_CONTROLFILE', [], params);
   },
 
-  backupControlfile(opts: { tag?: string; format?: string } = {}): RmanJob {
+  backupControlfile(opts: { tag?: string; format?: string; asCopy?: boolean } = {}): RmanJob {
     const params: Record<string, string> = { what: 'controlfile' };
     if (opts.tag) params.tag = opts.tag;
     if (opts.format) params.format = opts.format;
-    return _make('BACKUP_DATABASE', [
+    if (opts.asCopy) params.asCopy = 'true';
+    return _make('BACKUP_DATABASE', opts.asCopy ? [] : [
       { name: 'start_backup',  pct: 10, message: 'channel ORA_DISK_1: starting full datafile backup set' },
       { name: 'controlfile',   pct: 50, message: 'including current control file in backup set' },
     ], params);
