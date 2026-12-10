@@ -113,6 +113,7 @@ export const RMAN_ERRORS = {
   RMAN_06172_PIECE: 'RMAN-06172: piece %s is not a valid copy of the controlfile',
   RMAN_06403: 'RMAN-06403: could not obtain a fully authorized session',
   RMAN_12010: 'RMAN-12010: automatic channel allocation initialization failed',
+  RMAN_06563: 'RMAN-06563: control file or SPFILE must be restored using FROM AUTOBACKUP',
   RMAN_06496: 'RMAN-06496: must use the TO clause when the database is mounted or open',
   RMAN_06564: 'RMAN-06564: must use the TO clause when the instance is started with SPFILE',
   RMAN_06572: 'RMAN-06572: database is open and datafile %s is not offline',
@@ -160,6 +161,10 @@ export function rmanFailure(template: string, ...values: readonly (string | numb
 
 export function rmanStack(...lines: readonly string[]): RmanError {
   return { code: 'ERROR_STACK', message: lines.join('\n') };
+}
+
+export function rmanStackAfter(preamble: readonly string[], ...lines: readonly string[]): RmanError {
+  return { code: 'ERROR_STACK', message: lines.join('\n'), preamble };
 }
 
 export function rmanInstanceDown(withChannelFailure: boolean): RmanError {

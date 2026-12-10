@@ -128,6 +128,7 @@ export interface IRmanOracleContext {
   checkpointDatafiles?(): void;
   getCurrentScn?(): number;
   markIncompleteRecovery?(): void;
+  readSpfile?(): string | null;
   getIncarnations?(): ReadonlyArray<{ key: number; resetScn: number; resetTime: Date; status: 'CURRENT' | 'PARENT' }>;
   runSqlStatement?(statement: string): SqlStatementOutcome;
   recordBackupPiece?(piece: RecordedBackupPiece): void;

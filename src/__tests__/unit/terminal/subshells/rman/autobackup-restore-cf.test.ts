@@ -23,7 +23,7 @@ import { renderControlFileImage } from '@/database/oracle/storage/ControlFileIma
 // un Uint8Array vide suffisait quand la commande ne faisait qu'imprimer.
 const AUTOBACKUP_PIECE = new TextEncoder().encode(renderControlFileImage(
   '[ORACLE RMAN BACKUP PIECE - 9650176 bytes]',
-  { dbName: 'ORCL', dbId: DbId.DEFAULT.value, datafiles: [], backupSets: [] },
+  { dbName: 'ORCL', dbId: DbId.DEFAULT.value, datafiles: [], backupSets: [], spfile: "*.db_name='ORCL'\n" },
 ));
 
 // Ce double rendait la MEME image pour tout chemin, y compris pour le
@@ -211,20 +211,20 @@ describe('RESTORE CONTROLFILE FROM AUTOBACKUP', () => {
     if (r.ok === false) expect(r.error.code).toBe('RMAN_06004');
   });
 
-  it('RESTORE SPFILE FROM AUTOBACKUP works in NOMOUNT', () => {
+  it('RESTORE SPFILE TO ... FROM AUTOBACKUP works in NOMOUNT (without TO the real RMAN answers RMAN-06564)', () => {
     const catalog = DeviceCatalogRegistry.get('spfile-recipe');
     seedAutobackup(catalog);
     const s = new RmanSession(new RmanSessionOptionsBuilder().withCatalog(catalog).build(), ctx('NOMOUNT'));
     s.connect();
-    const r = s.processLine('RESTORE SPFILE FROM AUTOBACKUP');
+    const r = s.processLine("RESTORE SPFILE TO '/tmp/spfile.ora' FROM AUTOBACKUP");
     expect(r.ok).toBe(true);
-    if (r.ok) expect(r.value.join('\n')).toMatch(/SPFILE restore complete/i);
+    if (r.ok) expect(r.value.join('\n')).toMatch(/SPFILE restore from AUTOBACKUP complete/i);
   });
 
-  it('RESTORE SPFILE FROM AUTOBACKUP also fails with RMAN-06172 without one', () => {
+  it('RESTORE SPFILE TO ... FROM AUTOBACKUP also fails with RMAN-06172 without one', () => {
     const s = new RmanSession(new RmanSessionOptionsBuilder().build(), ctx('NOMOUNT'));
     s.connect();
-    const r = s.processLine('RESTORE SPFILE FROM AUTOBACKUP');
+    const r = s.processLine("RESTORE SPFILE TO '/tmp/spfile.ora' FROM AUTOBACKUP");
     expect(r.ok).toBe(false);
     if (r.ok === false) expect(r.error.code).toBe('RMAN_06172');
   });

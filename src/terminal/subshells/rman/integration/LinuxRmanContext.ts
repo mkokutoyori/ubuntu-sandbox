@@ -222,6 +222,11 @@ export class LinuxRmanContext implements IRmanOracleContext {
     this._oracle?.instance.markIncompleteRecovery();
   }
 
+  readSpfile(): string | null {
+    const read = this.vfs.readFile(`${ORACLE_CONFIG.HOME}/dbs/spfile${this.dbName}.ora`);
+    return read.ok ? new TextDecoder().decode(read.value) : null;
+  }
+
   getIncarnations() {
     return this._oracle?.instance.getIncarnations() ?? [];
   }

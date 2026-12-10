@@ -86,4 +86,29 @@ test.describe('RMAN : sortie de RESTORE (mesures sur RMAN 23.26)', () => {
     expect(opened.slice(opened.lastIndexOf('alter database open;'))).toMatch(/^alter database open;\nStatement processed\nRMAN>$/);
     await typeCmd(page, 'exit');
   });
+
+  test('RESTORE SPFILE depuis l autobackup : TO obligatoire, puis le fichier de parametres est ecrit', async ({ page }) => {
+    test.slow();
+    const server = await addDevice(page, 'linux-server', 340, 260);
+    await openTerminal(page, server);
+    await typeCmd(page, 'rman target /');
+    await typeCmd(page, 'configure controlfile autobackup on;');
+    await typeCmd(page, 'shutdown immediate;');
+    await typeCmd(page, 'startup mount;');
+    await typeCmd(page, 'backup database;');
+    await typeCmd(page, 'shutdown immediate;');
+    await typeCmd(page, 'startup nomount;');
+    await typeCmd(page, 'restore spfile from autobackup;');
+    const refused = await modalText(page);
+    expect(refused.slice(refused.lastIndexOf('restore spfile from autobackup;'))).toContain('RMAN-06564: must use the TO clause when the instance is started with SPFILE');
+    await typeCmd(page, "restore spfile to '/tmp/sp.ora' from autobackup;");
+    const restored = await modalText(page);
+    expect(restored.slice(restored.lastIndexOf("restore spfile to '/tmp/sp.ora' from autobackup;"))).toMatch(/looking for AUTOBACKUP on day: \d{8}\nchannel ORA_DISK_1: AUTOBACKUP found: \S+\nchannel ORA_DISK_1: restoring spfile from AUTOBACKUP \S+\nchannel ORA_DISK_1: SPFILE restore from AUTOBACKUP complete/);
+    await typeCmd(page, "host 'cat /tmp/sp.ora';");
+    expect(await modalText(page)).toContain("*.db_name='ORCL'");
+    await typeCmd(page, 'alter database mount;');
+    const mounted = await modalText(page);
+    expect(mounted.slice(mounted.lastIndexOf('alter database mount;'))).toContain('Statement processed');
+    await typeCmd(page, 'exit');
+  });
 });

@@ -12,15 +12,13 @@
  * sub-shell le rende correctement.
  */
 
-import { formatFailureTime, formatOracleDate, rmanWall, rmanWallDay } from '../core/pureUtils';
-
+import { ORACLE_CONFIG } from '@/database/oracle/OracleConfig';
 import { ok, err, type Result } from '../core/Result';
+import { formatFailureTime, formatOracleDate, rmanWall, rmanWallDay } from '../core/pureUtils';
+import { controlFileBody, parseControlFileImage } from '@/database/oracle/storage/ControlFileImage';
+import { RMAN_ERRORS, rmanFailure, rmanInstanceDown, rmanMessage, rmanStackAfter } from '../core/RmanMessages';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
-import { parseControlFileImage } from '@/database/oracle/storage/ControlFileImage';
-import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
-
-export type RestoreSystemTarget = 'CONTROLFILE_AUTOBACKUP' | 'CONTROLFILE_FROM' | 'SPFILE_AUTOBACKUP' | 'SPFILE_TO';
 
 function searchedDbid(cmdCtx: RmanCommandContext): number {
   return cmdCtx.setDbid?.value ?? cmdCtx.ctx.dbId.value;
@@ -66,107 +64,65 @@ function catalogAutobackup(cmdCtx: RmanCommandContext): string {
   return path && cmdCtx.ctx.vfs.fileExists(path) ? path : '';
 }
 
-function writeControlFilesFrom(
-  cmdCtx: RmanCommandContext,
-  piecePath: string,
-): Result<void, RmanError> {
-  const read = cmdCtx.ctx.vfs.readFile(piecePath);
-  if (read.ok === false) return read;
-  const image = parseControlFileImage(new TextDecoder().decode(read.value));
-  if (!image) {
-    return err(rmanFailure(RMAN_ERRORS.RMAN_06172_PIECE, piecePath));
-  }
-  const restorer = cmdCtx.engine as unknown as {
-    restoreControlFilesFromImage?(img: typeof image): number;
-  };
-  restorer.restoreControlFilesFromImage?.(image);
-  cmdCtx.ctx.markIncompleteRecovery?.();
-  return ok(undefined);
-}
-
 export class RestoreSystemCommand implements IRmanCommand<string[]> {
   readonly name = 'RESTORE SYSTEM';
-  constructor(private readonly target: RestoreSystemTarget) {}
+  constructor(private readonly kind: 'controlfile' | 'spfile') {}
 
   execute(args: string[], cmdCtx: RmanCommandContext): Result<string[], RmanError> {
-    const { ctx, catalog, engine } = cmdCtx;
-    const inst = ctx.getInstanceState?.();
-    const toClauseRequired = this.target === 'SPFILE_AUTOBACKUP'
-      ? inst === 'OPEN' ? RMAN_ERRORS.RMAN_06564 : undefined
-      : this.target !== 'SPFILE_TO' && (inst === 'OPEN' || inst === 'MOUNT') ? RMAN_ERRORS.RMAN_06496 : undefined;
-    if (toClauseRequired !== undefined) {
-      return err(rmanStack(
-        rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'restore', formatFailureTime(rmanWall(ctx))),
-        rmanMessage(toClauseRequired)));
-    }
+    const { ctx } = cmdCtx;
+    const clauses = args[0] ?? '';
+    const to = /\bTO '([^']+)'/i.exec(clauses)?.[1];
+    const fromAutobackup = /\bFROM AUTOBACKUP\b/i.test(clauses);
+    const fromPiece = /\bFROM '([^']+)'/i.exec(clauses)?.[1];
+    const state = ctx.getInstanceState?.();
+    const spfile = this.kind === 'spfile';
+    const what = spfile ? 'spfile' : 'control file';
+    const channel = 'ORA_DISK_1';
+    const started = [
+      `Starting restore at ${formatOracleDate(rmanWall(ctx))}`,
+      `allocated channel: ${channel}`,
+      `channel ${channel}: SID=100 device type=DISK`,
+      '',
+    ];
+    const finished = [`Finished restore at ${formatOracleDate(rmanWall(ctx))}`, ''];
+    const stack = (message: string): Result<string[], RmanError> => err(rmanStackAfter(started,
+      rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'restore', formatFailureTime(rmanWall(ctx))), message));
+    const failure = (template: string, ...values: string[]): Result<string[], RmanError> => err({ ...rmanFailure(template, ...values), preamble: started });
+    if (state === 'SHUTDOWN') return err(rmanInstanceDown(true));
+    if (spfile && to === undefined) return stack(rmanMessage(RMAN_ERRORS.RMAN_06564));
+    if (!spfile && to === undefined && (state === 'OPEN' || state === 'MOUNT')) return stack(rmanMessage(RMAN_ERRORS.RMAN_06496));
+    if (!fromAutobackup && fromPiece === undefined) return stack(rmanMessage(RMAN_ERRORS.RMAN_06563));
 
-    let autobackupPath = '';
-    if (this.target === 'CONTROLFILE_AUTOBACKUP' || this.target === 'SPFILE_AUTOBACKUP') {
-      autobackupPath = findAutobackupOnDisk(cmdCtx) || catalogAutobackup(cmdCtx);
-      if (!autobackupPath) {
-        return err(rmanFailure(RMAN_ERRORS.RMAN_06172));
-      }
+    const steps: string[] = [];
+    let piece = fromPiece ?? '';
+    if (fromAutobackup) {
+      piece = findAutobackupOnDisk(cmdCtx) || catalogAutobackup(cmdCtx);
+      if (piece === '') return failure(RMAN_ERRORS.RMAN_06172);
+      const handle = piece.startsWith(`${ORACLE_CONFIG.HOME}/dbs/`) ? piece.slice(piece.lastIndexOf('/') + 1) : piece;
+      steps.push(
+        `channel ${channel}: looking for AUTOBACKUP on day: ${rmanWallDay(rmanWall(ctx)).replace(/-/g, '')}`,
+        `channel ${channel}: AUTOBACKUP found: ${handle}`,
+        `channel ${channel}: restoring ${what} from AUTOBACKUP ${handle}`);
+    } else {
+      if (!ctx.vfs.fileExists(piece)) return failure(RMAN_ERRORS.RMAN_06004_RESTORE_PIECE, piece);
+      steps.push(`channel ${channel}: restoring ${what} from '${piece}'`);
     }
-
-    if (this.target === 'CONTROLFILE_AUTOBACKUP') {
-      const written = writeControlFilesFrom(cmdCtx, autobackupPath);
+    const read = ctx.vfs.readFile(piece);
+    if (read.ok === false) return read;
+    const image = parseControlFileImage(new TextDecoder().decode(read.value));
+    if (image === null || (spfile && image.spfile === undefined)) return stack(rmanMessage(RMAN_ERRORS.RMAN_06172_PIECE, piece));
+    const outputs: string[] = [];
+    if (to !== undefined) {
+      ctx.vfs.ensureDirectory?.(to.slice(0, to.lastIndexOf('/')));
+      const written = ctx.vfs.writeFile(to, new TextEncoder().encode(spfile ? image.spfile as string : controlFileBody(0, image)));
       if (written.ok === false) return written;
-      return ok([
-        '',
-        `Starting restore at ${formatOracleDate(rmanWall(ctx))}`,
-        'allocated channel: ORA_DISK_1',
-        'channel ORA_DISK_1: SID=100 device type=DISK',
-        '',
-        'channel ORA_DISK_1: looking for AUTOBACKUP on day: ' + rmanWallDay(rmanWall(ctx)).replace(/-/g, ''),
-        `channel ORA_DISK_1: AUTOBACKUP found: ${autobackupPath}`,
-        `channel ORA_DISK_1: restoring control file from AUTOBACKUP ${autobackupPath}`,
-        'channel ORA_DISK_1: control file restore from AUTOBACKUP complete',
-        `output file name=${ctx.getControlFilePath?.() ?? '/u01/oradata/' + ctx.dbName + '/control01.ctl'}`,
-        `Finished restore at ${formatOracleDate(rmanWall(ctx))}`,
-        '',
-      ]);
+    } else {
+      const restorer = cmdCtx.engine as unknown as { restoreControlFilesFromImage?(img: typeof image): number };
+      restorer.restoreControlFilesFromImage?.(image);
+      ctx.markIncompleteRecovery?.();
+      outputs.push(...(ctx.getControlFilePaths?.() ?? []).map(path => `output file name=${path}`));
     }
-    if (this.target === 'CONTROLFILE_FROM') {
-      const path = (args[0] ?? '').replace(/^'|'$/g, '');
-      if (!path) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_RESTORE_CONTROLFILE_PATH));
-      if (!ctx.vfs.fileExists(path)) {
-        return err(rmanFailure(RMAN_ERRORS.RMAN_06004_RESTORE_PIECE, path));
-      }
-      const written = writeControlFilesFrom(cmdCtx, path);
-      if (written.ok === false) return written;
-      return ok([
-        '',
-        `Starting restore at ${formatOracleDate(rmanWall(ctx))}`,
-        'allocated channel: ORA_DISK_1',
-        `channel ORA_DISK_1: restoring control file from '${path}'`,
-        'channel ORA_DISK_1: control file restore complete',
-        `Finished restore at ${formatOracleDate(rmanWall(ctx))}`,
-        '',
-      ]);
-    }
-    if (this.target === 'SPFILE_AUTOBACKUP') {
-      return ok([
-        '',
-        `Starting restore at ${formatOracleDate(rmanWall(ctx))}`,
-        'allocated channel: ORA_DISK_1',
-        `channel ORA_DISK_1: looking for AUTOBACKUP on day: ${rmanWallDay(rmanWall(ctx)).replace(/-/g, '')}`,
-        `channel ORA_DISK_1: AUTOBACKUP found: c-${searchedDbid(cmdCtx)}-${rmanWallDay(rmanWall(ctx))}-00`,
-        'channel ORA_DISK_1: restoring SPFILE from AUTOBACKUP',
-        'channel ORA_DISK_1: SPFILE restore complete',
-        `Finished restore at ${formatOracleDate(rmanWall(ctx))}`,
-        '',
-      ]);
-    }
-    if (this.target === 'SPFILE_TO') {
-      const path = (args[0] ?? '').replace(/^'|'$/g, '');
-      return ok([
-        '',
-        `Starting restore at ${formatOracleDate(rmanWall(ctx))}`,
-        `channel ORA_DISK_1: SPFILE restored to ${path || '/u01/oradata/spfile.ora'}`,
-        `Finished restore at ${formatOracleDate(rmanWall(ctx))}`,
-        '',
-      ]);
-    }
-    return ok([]);
+    steps.push(`channel ${channel}: ${spfile ? 'SPFILE' : 'control file'} restore ${fromAutobackup ? 'from AUTOBACKUP ' : ''}complete`);
+    return ok([...started, ...steps, ...outputs, ...finished]);
   }
 }
