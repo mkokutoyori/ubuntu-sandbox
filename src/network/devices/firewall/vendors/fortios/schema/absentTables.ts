@@ -226,6 +226,7 @@ export const ICAP_SERVER_GROUP: FortiTableSpec = {
 
 export const ICAP_PROFILE: FortiTableSpec = {
   path: ['icap', 'profile'],
+  fullShowsEmpty: true,
   kind: 'table',
   keyType: 'name',
   ordered: false,

@@ -539,6 +539,7 @@ export const WANOPT_PROFILE: FortiTableSpec = {
 
 export const EMAILFILTER_PROFILE: FortiTableSpec = {
   path: ["emailfilter", "profile"],
+  fullShowsEmpty: true,
   kind: 'table',
   keyType: 'name',
   ordered: false,

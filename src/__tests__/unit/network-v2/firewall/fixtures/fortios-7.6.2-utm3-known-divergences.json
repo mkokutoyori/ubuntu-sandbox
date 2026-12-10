@@ -79,10 +79,6 @@
     "command": "show",
     "reason": "real: \"config emailfilter profile\"; simulator: \"config emailfilter profile\""
   },
-  "109": {
-    "command": "show full",
-    "reason": "real: \"config emailfilter profile\"; simulator: \"config emailfilter profile\""
-  },
   "119": {
     "command": "set action bogus",
     "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'action'\""
@@ -114,14 +110,6 @@
   "152": {
     "command": "show",
     "reason": "real: \"config icap profile\"; simulator: \"config icap profile\""
-  },
-  "154": {
-    "command": "show full",
-    "reason": "real: \"config icap profile\"; simulator: \"config icap profile\""
-  },
-  "197": {
-    "command": "show full",
-    "reason": "real: \"config videofilter profile\"; simulator: \"config videofilter profile\""
   },
   "234": {
     "command": "show",

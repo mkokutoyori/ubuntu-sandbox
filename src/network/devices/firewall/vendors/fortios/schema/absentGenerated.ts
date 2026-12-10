@@ -33,6 +33,7 @@ export const VIDEOFILTER_KEYWORD: FortiTableSpec = {
 
 export const VIDEOFILTER_PROFILE: FortiTableSpec = {
   path: ["videofilter", "profile"],
+  fullShowsEmpty: true,
   kind: 'table',
   keyType: 'name',
   ordered: false,

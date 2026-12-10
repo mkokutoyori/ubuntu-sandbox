@@ -54,7 +54,10 @@ function attributeLines(
       out.push({ order, line: `${indent}unset ${spec.name}` });
       continue;
     }
-    if (values.length === 0) continue;
+    if (values.length === 0) {
+      if (options.full && object.spec.fullShowsEmpty === true) out.push({ order, line: spec.multiValue === true ? `${indent}unset ${spec.name}` : `${indent}set ${spec.name} ''` });
+      continue;
+    }
     if (object.spec.omitDefaultsInShow === true && !options.full && spec.showDefault !== true
       && spec.defaultValue !== undefined && spec.defaultValue.length === values.length
       && spec.defaultValue.every((value, index) => value === values[index])) continue;
