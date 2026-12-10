@@ -117,7 +117,9 @@ export const ORACLE_ERRORS = {
   /** Not a single-group group function */
   ORA_00937: 'ORA-00937: not a single-group group function',
   /** Not a GROUP BY expression */
-  ORA_00979: 'ORA-00979: not a GROUP BY expression',
+  ORA_00978: 'ORA-00978: nested group function without GROUP BY',
+  ORA_00934: 'ORA-00934: group function is not allowed here',
+  ORA_00979: 'ORA-00979: %s: must appear in the GROUP BY clause or be used in an aggregate function',
 
   // ── Authentication & Session Errors ──
   /** Not logged on */
