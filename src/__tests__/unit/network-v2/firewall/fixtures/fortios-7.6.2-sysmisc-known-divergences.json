@@ -13,7 +13,7 @@
   },
   "85": {
     "command": "show",
-    "reason": "real: \"config port\"; simulator: \"\""
+    "reason": "real: \"config port\"; simulator: \"config port\""
   },
   "86": {
     "command": "next",
