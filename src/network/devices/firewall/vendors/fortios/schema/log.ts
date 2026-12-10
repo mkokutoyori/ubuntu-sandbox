@@ -213,7 +213,7 @@ export const LOG_DISK_SETTING: FortiTableSpec = {
     {
       ...count('max-policy-packet-capture-size',
         'Maximum size of policy sniffer in MB, 0 for unlimited.',
-        0, 4294967295, 0),
+        0, 4294967295, 100),
       rejects: rejections.invalidCaptureSize,
     },
     count('log-quota', 'Disk log quota (MB).', 0, 4294967295, 0),

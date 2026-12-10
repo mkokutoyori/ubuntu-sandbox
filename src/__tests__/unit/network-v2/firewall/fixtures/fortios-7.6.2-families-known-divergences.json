@@ -11,10 +11,6 @@
     "command": "set pfs maybe",
     "reason": "real: \"command parse error before 'pfs'\"; simulator: \"command parse error before 'maybe'\""
   },
-  "29": {
-    "command": "get vpn ipsec stats tunnel",
-    "reason": "real: \"tunnels\"; simulator: \"tunnels\""
-  },
   "100": {
     "command": "get system sdwan",
     "reason": "real: \"status              : enable\"; simulator: \"status              : enable\""
@@ -94,10 +90,6 @@
   "170": {
     "command": "diagnose log kernel-stats",
     "reason": "real: \"fgtlog: 2\"; simulator: \"command parse error before 'kernel-stats'\""
-  },
-  "177": {
-    "command": "get log disk setting",
-    "reason": "real: \"status              : enable\"; simulator: \"status              : enable\""
   },
   "179": {
     "command": "get log syslogd setting",
