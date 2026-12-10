@@ -1,0 +1,86 @@
+{
+  "13": {
+    "command": "get system arp",
+    "reason": "real: \"Address           Age(min)   Hardware Addr      Interface\"; simulator: \"Address           Age(min)   Hardware Addr      Interface\""
+  },
+  "19": {
+    "command": "get system automation-action",
+    "reason": "real: \"== [ Access Layer Quarantine ]\"; simulator: \"\""
+  },
+  "22": {
+    "command": "get system automation-stitch",
+    "reason": "real: \"== [ Network Down ]\"; simulator: \"\""
+  },
+  "45": {
+    "command": "get system federated-upgrade",
+    "reason": "real: \"status              : disabled\"; simulator: \"status              : disabled\""
+  },
+  "62": {
+    "command": "get system ha-nonsync-csum",
+    "reason": "real: \"debugzone\"; simulator: \"command parse error before 'ha-nonsync-csum'\""
+  },
+  "78": {
+    "command": "get system mgmt-csum",
+    "reason": "real: \"debugzone\"; simulator: \"command parse error before 'mgmt-csum'\""
+  },
+  "81": {
+    "command": "get system netflow",
+    "reason": "real: \"active-flow-timeout : 1800\"; simulator: \"active-flow-timeout : 1800\""
+  },
+  "100": {
+    "command": "get system sdwan",
+    "reason": "real: \"status              : disable\"; simulator: \"status              : disable\""
+  },
+  "140": {
+    "command": "get router bfd6",
+    "reason": "real: \"neighbor:\"; simulator: \"command parse error before 'bfd6'\""
+  },
+  "148": {
+    "command": "get router multicast",
+    "reason": "real: \"route-threshold     : 2147483647\"; simulator: \"route-threshold     : 2147483647\""
+  },
+  "157": {
+    "command": "get router rip",
+    "reason": "real: \"default-information-originate: disable\"; simulator: \"default-information-originate: disable\""
+  },
+  "158": {
+    "command": "get router ripng",
+    "reason": "real: \"default-information-originate: disable\"; simulator: \"default-information-originate: disable\""
+  },
+  "169": {
+    "command": "get firewall address",
+    "reason": "real: \"== [ EMS_ALL_UNKNOWN_CLIENTS ]\"; simulator: \"== [ none ]\""
+  },
+  "170": {
+    "command": "get firewall address6",
+    "reason": "real: \"== [ SSLVPN_TUNNEL_IPv6_ADDR1 ]\"; simulator: \"== [ SSLVPN_TUNNEL_IPv6_ADDR1 ]\""
+  },
+  "210": {
+    "command": "get firewall multicast-address",
+    "reason": "real: \"== [ all ]\"; simulator: \"== [ all ]\""
+  },
+  "219": {
+    "command": "get firewall proute",
+    "reason": "real: \"list route policy info(vf=root):\"; simulator: \"command parse error before 'proute'\""
+  },
+  "220": {
+    "command": "get firewall proute6",
+    "reason": "real: \"list route policy6 info(vf=root):\"; simulator: \"command parse error before 'proute6'\""
+  },
+  "238": {
+    "command": "get firewall vendor-mac-summary",
+    "reason": "real: \"Version: 0000100210\"; simulator: \"command parse error before 'vendor-mac-summary'\""
+  },
+  "273": {
+    "command": "get user group",
+    "reason": "real: \"== [ SSO_Guest_Users ]\"; simulator: \"== [ SSO_Guest_Users ]\""
+  },
+  "276": {
+    "command": "get user local",
+    "reason": "real: \"== [ guest ]\"; simulator: \"== [ guest ]\""
+  },
+  "287": {
+    "command": "get user setting",
+    "reason": "real: \"auth-type           : http https ftp telnet\"; simulator: \"auth-type           : http https ftp telnet\""
+  }
+}

@@ -95,7 +95,7 @@ export const EXTENSION_CONTROLLER_EXTENDER_VAP: FortiTableSpec = {
     multiChoice("allowaccess", "Control management access to the managed extender. Separate entries with a space.", [["ping", "PING access."],["telnet", "TELNET access."],["http", "HTTP access."],["https", "HTTPS access."],["ssh", "SSH access."],["snmp", "SNMP access."]], []),
   ],
   onCommit(object) {
-    if ((object.effective("type")[0] ?? '') === '') return "Attribute 'type' MUST be set."; if ((object.effective("ssid")[0] ?? '') === '') return "Attribute 'ssid' MUST be set."; if ((object.effective("security")[0] ?? '') === '') return "Attribute 'security' MUST be set."; if ((object.effective("passphrase")[0] ?? '') === '') return "Attribute 'passphrase' MUST be set.";
+    if ((object.effective("type")[0] ?? '') === '') return "VAP type not set. Please set VAP type.\nnode_check_object fail! for type\nAttribute 'type' MUST be set.\n@end -651"; if ((object.effective("ssid")[0] ?? '') === '') return "Attribute 'ssid' MUST be set."; if ((object.effective("security")[0] ?? '') === '') return "Attribute 'security' MUST be set."; if ((object.effective("passphrase")[0] ?? '') === '') return "Attribute 'passphrase' MUST be set.";
     return undefined;
   },
 };
@@ -115,6 +115,7 @@ export const EXTENSION_CONTROLLER_FORTIGATE: FortiTableSpec = {
     choice("authorized", "Enable/disable FortiGate administration.", [{ keyword: "discovered", description: "Controller discovered this FortiGate." },{ keyword: "disable", description: "Controller is configured to not provide service to this FortiGate." },{ keyword: "enable", description: "Controller is configured to provide service to this FortiGate." }], "discovered"),
     { ...text("hostname", "FortiGate hostname."), quoted: true },
     { ...text("description", "Description."), quoted: true },
+    { ...count('vdom', 'vdom', 0, 4294967295, 0), hidden: true },
     count("device-id", "Device ID.", 0, 4294967295, 1026),
     { ...text("profile", "FortiGate profile configuration."), quoted: true },
   ],
@@ -152,7 +153,7 @@ export const SWITCH_CONTROLLER_CUSTOM_COMMAND: FortiTableSpec = {
   renderOrder: 480.06,
   help: "switch-controller custom-command",
   attributes: [
-    { ...word('name', 'Name.'), readOnly: true },
+    { ...word('command-name', 'Name.'), readOnly: true },
     { ...text("description", "Description."), quoted: true },
     { ...text("command", "String of commands to send to FortiSwitch devices (For example (%0a = return key): config switch trunk %0a edit myTrunk %0a set members port1 port2 %0a end %0a)."), quoted: true },
   ],
@@ -171,6 +172,7 @@ export const SWITCH_CONTROLLER_DYNAMIC_PORT_POLICY: FortiTableSpec = {
   accessGroup: 'wifi',
   renderOrder: 480.07,
   help: "switch-controller dynamic-port-policy",
+  creationDefaults: { fortilink: ['fortilink'] },
   attributes: [
     { ...word('name', 'Name.'), readOnly: true },
     { ...text("description", "Description for the Dynamic port policy."), quoted: true },
@@ -218,7 +220,7 @@ export const SWITCH_CONTROLLER_GLOBAL: FortiTableSpec = {
     enable("https-image-push", "Enable/disable image push to FortiSwitch using HTTPS.", true),
     choice("vlan-optimization", "FortiLink VLAN optimization.", [{ keyword: "prune", description: "Enable VLAN optimization (only VLANs necessary on or along path between destinations) on FortiSwitch units for auto-generated trunks." },{ keyword: "configured", description: "Enable VLAN optimization (only VLANs created on Fortilink interface) on FortiSwitch units for auto-generated trunks." },{ keyword: "none", description: "Disable VLAN optimization on FortiSwitch units for auto-generated trunks." }], "configured"),
     choice("vlan-identity", "Identity of the VLAN. Commonly used for RADIUS Tunnel-Private-Group-Id.", [{ keyword: "description", description: "Configure the VLAN description to that of the FortiOS interface description if available; otherwise use the interface name." },{ keyword: "name", description: "Configure the VLAN description to that of the FortiOS interface name." }], "name"),
-    choice("disable-discovery", "Prevent this FortiSwitch from discovering.", [{ keyword: "name", description: "Managed device ID." }], "name"),
+    { ...text("disable-discovery", "Prevent this FortiSwitch from discovering."), quoted: true, multiValue: true, defaultValue: [] },
     count("mac-retention-period", "Time in hours after which an inactive MAC is removed from client DB (0 = aged out based on mac-aging-interval).", 0, 168, 24),
     { ...text("default-virtual-switch-vlan", "Default VLAN for ports when added to the virtual-switch."), quoted: true },
     enable("dhcp-server-access-list", "Enable/disable DHCP snooping server access list."),
@@ -279,6 +281,7 @@ export const SWITCH_CONTROLLER_MAC_POLICY: FortiTableSpec = {
   accessGroup: 'wifi',
   renderOrder: 480.12,
   help: "switch-controller mac-policy",
+  creationDefaults: { fortilink: ['fortilink'] },
   attributes: [
     { ...word('name', 'Name.'), readOnly: true },
     { ...text("description", "Description for the MAC policy."), quoted: true },
@@ -419,27 +422,11 @@ export const SWITCH_CONTROLLER_STORM_CONTROL: FortiTableSpec = {
   ],
 };
 
-export const SWITCH_CONTROLLER_STORM_CONTROL_POLICY: FortiTableSpec = {
-  path: ["switch-controller", "storm-control-policy"],
-  kind: 'table',
-  keyType: 'name',
-  ordered: false,
-  scope: 'vdom',
-  accessGroup: 'wifi',
-  renderOrder: 480.20,
-  help: "switch-controller storm-control-policy",
-  attributes: [
-    { ...word('name', 'Name.'), readOnly: true },
-    { ...text("description", "Description of the storm control policy."), quoted: true },
-    choice("storm-control-mode", "Set Storm control mode.", [{ keyword: "global", description: "Apply Global or switch level storm control configuration." },{ keyword: "override", description: "Override global and switch level storm control to use port level configuration." },{ keyword: "disabled", description: "Disable storm control on the port entirely overriding global and switch level storm control." }], "global"),
-  ],
-};
-
 export const SWITCH_CONTROLLER_STP_INSTANCE: FortiTableSpec = {
   path: ["switch-controller", "stp-instance"],
   kind: 'table',
   keyType: 'integer',
-  keyRejects: (key: string) => Number(key) >= 1 && Number(key) <= 14 ? null : { lines: ['please enter a value of 1 to 14.', `node_check_object fail! for id ${key}`], code: -651 },
+  keyRejects: (key: string) => Number(key) >= 1 && Number(key) <= 14 ? null : { lines: ['please enter a value of 1 to 14.', `node_check_object fail! for id ${key}`], code: -61 },
   ordered: false,
   scope: 'vdom',
   accessGroup: 'wifi',
@@ -481,10 +468,10 @@ export const SWITCH_CONTROLLER_SWITCH_GROUP: FortiTableSpec = {
     { ...word('name', 'Name.'), readOnly: true },
     { ...text("description", "Optional switch group description."), quoted: true },
     { ...text("fortilink", "FortiLink interface to which switch group members belong."), quoted: true },
-    choice("members", "FortiSwitch members belonging to this switch group.", [{ keyword: "switch-id", description: "Managed device ID." }], "switch-id"),
+    { ...text("members", "FortiSwitch members belonging to this switch group."), quoted: true, multiValue: true, defaultValue: [] },
   ],
   onCommit(object) {
-    if ((object.effective('fortilink')[0] ?? '') === '') return 'FortiLink interface should not be empty ..\nobject set operator error, -9999 discard the setting';
+    if ((object.effective('fortilink')[0] ?? '') === '') return 'FortiLink interface should not be empty ..\nobject set operator error, -9999 discard the setting\n@end -9999';
     return undefined;
   },
 };
@@ -558,6 +545,7 @@ export const SWITCH_CONTROLLER_TRAFFIC_POLICY: FortiTableSpec = {
     count("guaranteed-bandwidth", "Guaranteed bandwidth in kbps (max value = 524287000).", 0, 524287000, 10000),
     count("guaranteed-burst", "Guaranteed burst size in bytes (max value = 4294967295).", 0, 4294967295, 45000),
     count("maximum-burst", "Maximum burst size in bytes (max value = 4294967295).", 0, 4294967295, 67500),
+    { ...choice('type', 'Policy type.', [{ keyword: 'ingress', description: 'Ingress.' }], 'ingress'), hidden: true },
     { ...text("cos-queue", "COS queue(0 - 7), or unset to disable."), quoted: true },
   ],
 };
@@ -1085,7 +1073,7 @@ export const WIRELESS_CONTROLLER_VAP: FortiTableSpec = {
     enable("l3-roaming", "Enable/disable layer 3 roaming (default = disable)."),
   ],
   onCommit(object) {
-    if (String(object.effective('security')[0] ?? '').includes('personal') && !/^(.{8,63}|[0-9A-Fa-f]{64})$/.test(object.effective('passphrase')[0] ?? '')) return 'Current passphrase is invalid. Must be 8 to 63 characters long or 64 hex digits\nobject set operator error, -651 discard the setting\n@end -651';
+    if (String(object.effective('security')[0] ?? '').includes('personal') && !/^(.{8,63}|[0-9A-Fa-f]{64})$/.test(object.effective('passphrase')[0] ?? '')) return 'Current passphrase is invalid. Must be 8 to 63 characters long or 64 hex digits.\nobject set operator error, -651 discard the setting\n@end -651';
     return undefined;
   },
 };
@@ -1203,4 +1191,4 @@ export const WIRELESS_CONTROLLER_WIDS_PROFILE: FortiTableSpec = {
   ],
 };
 
-export const ABSENT_FABRIC_SPECS: readonly FortiTableSpec[] = [DIAMETER_FILTER_PROFILE, EXTENSION_CONTROLLER_DATAPLAN, EXTENSION_CONTROLLER_EXTENDER_VAP, EXTENSION_CONTROLLER_FORTIGATE, VIRTUAL_PATCH_PROFILE, SWITCH_CONTROLLER_CUSTOM_COMMAND, SWITCH_CONTROLLER_DYNAMIC_PORT_POLICY, SWITCH_CONTROLLER_FLOW_TRACKING, SWITCH_CONTROLLER_GLOBAL, SWITCH_CONTROLLER_IGMP_SNOOPING, SWITCH_CONTROLLER_LLDP_SETTINGS, SWITCH_CONTROLLER_MAC_POLICY, SWITCH_CONTROLLER_NETWORK_MONITOR_SETTINGS, SWITCH_CONTROLLER_SFLOW, SWITCH_CONTROLLER_SNMP_COMMUNITY, SWITCH_CONTROLLER_SNMP_SYSINFO, SWITCH_CONTROLLER_SNMP_TRAP_THRESHOLD, SWITCH_CONTROLLER_SNMP_USER, SWITCH_CONTROLLER_STORM_CONTROL, SWITCH_CONTROLLER_STORM_CONTROL_POLICY, SWITCH_CONTROLLER_STP_INSTANCE, SWITCH_CONTROLLER_STP_SETTINGS, SWITCH_CONTROLLER_SWITCH_GROUP, SWITCH_CONTROLLER_SWITCH_LOG, SWITCH_CONTROLLER_SWITCH_PROFILE, SWITCH_CONTROLLER_SYSTEM, SWITCH_CONTROLLER_TRAFFIC_POLICY, SWITCH_CONTROLLER_TRAFFIC_SNIFFER, SWITCH_CONTROLLER_VIRTUAL_PORT_POOL, WIRELESS_CONTROLLER_ACCESS_CONTROL_LIST, WIRELESS_CONTROLLER_AP_STATUS, WIRELESS_CONTROLLER_APCFG_PROFILE, WIRELESS_CONTROLLER_ARRP_PROFILE, WIRELESS_CONTROLLER_BLE_PROFILE, WIRELESS_CONTROLLER_BONJOUR_PROFILE, WIRELESS_CONTROLLER_GLOBAL, WIRELESS_CONTROLLER_INTER_CONTROLLER, WIRELESS_CONTROLLER_LOG, WIRELESS_CONTROLLER_MPSK_PROFILE, WIRELESS_CONTROLLER_NAC_PROFILE, WIRELESS_CONTROLLER_QOS_PROFILE, WIRELESS_CONTROLLER_REGION, WIRELESS_CONTROLLER_SETTING, WIRELESS_CONTROLLER_SNMP, WIRELESS_CONTROLLER_SSID_POLICY, WIRELESS_CONTROLLER_SYSLOG_PROFILE, WIRELESS_CONTROLLER_TIMERS, WIRELESS_CONTROLLER_VAP, WIRELESS_CONTROLLER_VAP_GROUP, WIRELESS_CONTROLLER_WAG_PROFILE, WIRELESS_CONTROLLER_WIDS_PROFILE];
+export const ABSENT_FABRIC_SPECS: readonly FortiTableSpec[] = [DIAMETER_FILTER_PROFILE, EXTENSION_CONTROLLER_DATAPLAN, EXTENSION_CONTROLLER_EXTENDER_VAP, EXTENSION_CONTROLLER_FORTIGATE, VIRTUAL_PATCH_PROFILE, SWITCH_CONTROLLER_CUSTOM_COMMAND, SWITCH_CONTROLLER_DYNAMIC_PORT_POLICY, SWITCH_CONTROLLER_FLOW_TRACKING, SWITCH_CONTROLLER_GLOBAL, SWITCH_CONTROLLER_IGMP_SNOOPING, SWITCH_CONTROLLER_LLDP_SETTINGS, SWITCH_CONTROLLER_MAC_POLICY, SWITCH_CONTROLLER_NETWORK_MONITOR_SETTINGS, SWITCH_CONTROLLER_SFLOW, SWITCH_CONTROLLER_SNMP_COMMUNITY, SWITCH_CONTROLLER_SNMP_SYSINFO, SWITCH_CONTROLLER_SNMP_TRAP_THRESHOLD, SWITCH_CONTROLLER_SNMP_USER, SWITCH_CONTROLLER_STORM_CONTROL, SWITCH_CONTROLLER_STP_INSTANCE, SWITCH_CONTROLLER_STP_SETTINGS, SWITCH_CONTROLLER_SWITCH_GROUP, SWITCH_CONTROLLER_SWITCH_LOG, SWITCH_CONTROLLER_SWITCH_PROFILE, SWITCH_CONTROLLER_SYSTEM, SWITCH_CONTROLLER_TRAFFIC_POLICY, SWITCH_CONTROLLER_TRAFFIC_SNIFFER, SWITCH_CONTROLLER_VIRTUAL_PORT_POOL, WIRELESS_CONTROLLER_ACCESS_CONTROL_LIST, WIRELESS_CONTROLLER_AP_STATUS, WIRELESS_CONTROLLER_APCFG_PROFILE, WIRELESS_CONTROLLER_ARRP_PROFILE, WIRELESS_CONTROLLER_BLE_PROFILE, WIRELESS_CONTROLLER_BONJOUR_PROFILE, WIRELESS_CONTROLLER_GLOBAL, WIRELESS_CONTROLLER_INTER_CONTROLLER, WIRELESS_CONTROLLER_LOG, WIRELESS_CONTROLLER_MPSK_PROFILE, WIRELESS_CONTROLLER_NAC_PROFILE, WIRELESS_CONTROLLER_QOS_PROFILE, WIRELESS_CONTROLLER_REGION, WIRELESS_CONTROLLER_SETTING, WIRELESS_CONTROLLER_SNMP, WIRELESS_CONTROLLER_SSID_POLICY, WIRELESS_CONTROLLER_SYSLOG_PROFILE, WIRELESS_CONTROLLER_TIMERS, WIRELESS_CONTROLLER_VAP, WIRELESS_CONTROLLER_VAP_GROUP, WIRELESS_CONTROLLER_WAG_PROFILE, WIRELESS_CONTROLLER_WIDS_PROFILE];

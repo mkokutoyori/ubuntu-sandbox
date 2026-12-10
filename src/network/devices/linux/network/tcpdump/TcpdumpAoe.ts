@@ -1,6 +1,6 @@
 import { printableByte } from './TcpdumpHex';
 import { bitTokens } from './TcpdumpTokens';
-import { Truncated } from './TcpdumpTruncated';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
 const INVALID = ' (invalid)';
 const TRUNCATED = ' [|aoe]';
@@ -30,7 +30,7 @@ class Printer {
   constructor(private readonly bytes: readonly number[], private readonly ether: (mac: string) => string) {}
 
   private u8(at: number): number {
-    if (at >= this.bytes.length) throw new Truncated();
+    if (at >= this.bytes.length) throw new LongjmpTruncated();
     return this.bytes[at];
   }
 
@@ -48,7 +48,7 @@ class Printer {
   }
 
   private check(at: number, size: number): void {
-    if (size !== 0 && at + size > this.bytes.length) throw new Truncated();
+    if (size !== 0 && at + size > this.bytes.length) throw new LongjmpTruncated();
   }
 
   private invalid(): void {

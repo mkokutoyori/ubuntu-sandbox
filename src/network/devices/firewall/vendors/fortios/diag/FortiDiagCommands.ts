@@ -1,3 +1,4 @@
+import { LOG_FILTER_FIELDS } from '../log/logFilterFields';
 import { renderNetlinkInterfaceList } from './kernelViews';
 import { conserveModeLines, procMeminfoLines } from './systemLoad';
 import { renderArpKernelList, renderSslVpnLoginUsers, renderSslVpnSessions, sslVpnRowsOf } from './getViews';
@@ -353,6 +354,11 @@ function diagnoseAuthserver(rest: readonly string[], deps: FortiDiagDeps): strin
   if (rest.length === 0) return FortiMessages.incompleteSubcommand('a server type');
   if (rest[0] === 'local') {
     return rest.length < 4 ? '<group_name> <username> <password> [more_group_names]...' : FortiMessages.unimplemented('test authserver local', 'the local user database is not tested through this command in this simulator.');
+  }
+  if (rest[0] === 'ldap') {
+    if (rest.length < 4) return '<server_name> <username> <password>';
+    if (!(deps.configTree().existingTable(['user', 'ldap'])?.has(rest[1]) ?? false)) return `'${rest[1]}' is not a valid ldap server name`;
+    return FortiMessages.unimplemented('test authserver ldap', 'the LDAP bind of this command is not sent over the wire by the FortiGate in this simulator.');
   }
   if (rest[0] !== 'radius') return FortiMessages.parseError(rest[0]);
   if (rest.length < 5) return FortiMessages.incompleteSubcommand('a RADIUS test');
@@ -825,9 +831,9 @@ function setDebugApplication(words: readonly string[], deps: FortiDiagDeps): str
   }
   if (raw === undefined) return FortiMessages.incomplete('a debug level');
   const level = Number(raw);
-  if (!Number.isInteger(level)) return FortiMessages.parseError(raw, 'the debug level is an integer; -1 turns every message on, 0 turns them off.');
+  if (!/^-?\d+$/.test(raw)) return FortiMessages.invalidDebugLevel(raw);
   deps.fw.getDhcpDebug().setLevel(name, level);
-  return '';
+  return level === 0 ? '' : FortiMessages.debugTimeout();
 }
 
 function setDebugConsole(words: readonly string[], deps: FortiDiagDeps): string {
@@ -1203,7 +1209,8 @@ function setLogFilter(words: readonly string[], deps: FortiDiagDeps): string {
   }
   if (name === 'field') {
     const [field, value] = tail;
-    if (field === undefined) return FortiMessages.incomplete('a field name');
+    if (field === undefined) return ['Available fields:', ...LOG_FILTER_FIELDS].join('\n');
+    if (!LOG_FILTER_FIELDS.includes(field)) return `Invalid field: ${field}`;
     if (value === undefined) { view.fields.delete(field); return ''; }
     view.fields.set(field, unquote(value));
     return '';

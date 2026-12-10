@@ -209,7 +209,7 @@ describe('TP 11 — comparer les deux modes d\'inspection', () => {
     const refus = await fgt.executeCommand('delete "WF-Proxy"');
     await fgt.executeCommand('end');
 
-    expect(refus).toMatch(/used by other entries/i);
+    expect(refus).toMatch(/used by other \d+ entries/i);
   });
 
   it('etape 8 : le profil se supprime une fois DETACHE', async () => {

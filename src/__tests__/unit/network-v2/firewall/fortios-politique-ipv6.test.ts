@@ -229,7 +229,7 @@ describe('le verdict suit la famille', () => {
 
     expect(objets.matchesAddress('reseau-b', '2001:db8:2::10')).toBe(true);
     expect(objets.matchesAddress('reseau-b', '192.168.2.10')).toBe(false);
-    expect(objets.matchesAddress('all', '2001:db8:2::10')).toBe(false);
+    expect(objets.matchesAddress('all', '2001:db8:2::10')).toBe(true);
     expect(objets.matchesAddress('all6', '192.168.2.10')).toBe(false);
   });
 

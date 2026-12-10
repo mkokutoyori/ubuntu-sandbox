@@ -23,7 +23,7 @@ import { hostNowDate } from '../time/OracleHostClock';
 registerView({
   name: 'V$SESSION',
   comment: 'Active sessions',
-  query({ catalog, instance, currentUser }) {
+  query({ catalog, instance, currentUser, runtime }) {
     const cols = [
       { name: 'SADDR', dataType: oracleVarchar2(16) },
       { name: 'SID', dataType: oracleNumber(10) },
@@ -132,9 +132,10 @@ registerView({
         const clientInfo = live?.clientInfo ?? s.clientInfo;
         const clientIdentifier = live?.clientIdentifier ?? null;
         const blocker = instance.lockManager.blockingSessionFor(String(s.sid)) ?? s.blockingSession;
+        const transaction = [...runtime.transactions.values()].find(t => t.status === 'ACTIVE' && !t.readOnly && t.sessionId === String(s.sid));
         return [
         saddr(s.sid), s.sid, s.serial, s.sid, paddr(s.sid),
-        s.sid, s.username, 3, 2147483644, null, null, s.status,
+        s.sid, s.username, 3, 2147483644, transaction === undefined ? null : `0x${transaction.txId.toString(16).padStart(12, '0').toUpperCase()}`, null, s.status,
         'DEDICATED', s.sid, s.schema, s.osUser, String(s.sid),
         s.machine, 0, s.terminal, s.program, s.type,
         null, 0, s.sqlId, s.sqlChildNumber,

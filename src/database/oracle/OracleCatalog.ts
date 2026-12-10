@@ -1,4 +1,5 @@
 import { USER_VIEWS_KEEPING_OWNER } from './views/userViewsKeepingOwner';
+import { withRealColumnTypes } from './views/realColumnTypes';
 import { relationReferences } from './plsql/SqlRelationReferences';
 /**
  * OracleCatalog — Oracle data dictionary implementation.
@@ -1713,11 +1714,11 @@ export class OracleCatalog extends BaseCatalog {
     }
 
     // DBA_ views
-    if (upper.startsWith('DBA_')) return this.queryDBA(upper, currentUser);
+    if (upper.startsWith('DBA_')) return withRealColumnTypes(upper, this.queryDBA(upper, currentUser));
     // ALL_ views
-    if (upper.startsWith('ALL_')) return this.queryALL(upper, currentUser);
+    if (upper.startsWith('ALL_')) return withRealColumnTypes(upper, this.queryALL(upper, currentUser));
     // USER_ views
-    if (upper.startsWith('USER_')) return this.queryUSER(upper, currentUser);
+    if (upper.startsWith('USER_')) return withRealColumnTypes(upper, this.queryUSER(upper, currentUser));
 
     // Special tables
     if (upper === 'DICTIONARY' || upper === 'DICT') return this.queryDictionary();

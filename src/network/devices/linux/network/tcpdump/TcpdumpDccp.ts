@@ -204,6 +204,7 @@ class Printer {
         this.out += `truncated-${PACKET_TYPES[type]} - ${fixed - length} bytes missing!`;
         return true;
       }
+      if (fixed > this.bytes.length) throw new Truncated();
       return false;
     };
     const base = this.headerBytes();

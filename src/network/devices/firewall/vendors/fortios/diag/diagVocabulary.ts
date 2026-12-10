@@ -91,6 +91,7 @@ export function testAuthserverWords(): EnumValue[] {
   return [
     { keyword: 'radius', description: 'Test a RADIUS server.', thenWord: '<server> <method> <user> <password>' },
     { keyword: 'local', description: 'Test the local user database.', thenWord: '<group> <user> <password>' },
+    { keyword: 'ldap', description: 'Test an LDAP server.', thenWord: '<server_name> <username> <password>' },
   ];
 }
 

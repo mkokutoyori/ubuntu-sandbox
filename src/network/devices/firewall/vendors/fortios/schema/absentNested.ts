@@ -25,6 +25,7 @@ export const EXTENSION_CONTROLLER_EXTENDER_NESTED: FortiTableSpec = {
     choice("authorized", "FortiExtender Administration (enable or disable).", [{ keyword: "discovered", description: "Controller discovered this FortiExtender." },{ keyword: "disable", description: "Controller is configured to not provide service to this FortiExtender." },{ keyword: "enable", description: "Controller is configured to provide service to this FortiExtender." }], "discovered"),
     { ...text("ext-name", "FortiExtender name."), quoted: true },
     { ...text("description", "Description."), quoted: true },
+    { ...count('vdom', 'vdom', 0, 4294967295, 1), hidden: true },
     count("device-id", "Device ID.", 0, 4294967295, 1026),
     multiChoice("extension-type", "Extension type for this FortiExtender.", [["wan-extension", "FortiExtender WAN extension mode."],["lan-extension", "FortiExtender LAN extension mode."]], []),
     { ...text("profile", "FortiExtender profile configuration."), quoted: true },
@@ -40,26 +41,27 @@ export const EXTENSION_CONTROLLER_EXTENDER_NESTED: FortiTableSpec = {
   ],
   children: [{
     path: ["wan-extension"],
+    getAfter: 'bandwidth-limit',
     kind: 'object',
     scope: 'global',
     accessGroup: 'sysgrp',
     renderOrder: 490.001,
     help: "wan-extension",
     attributes: [
-      { ...text("modem1-extension", "FortiExtender interface name."), quoted: true },
-      { ...text("modem2-extension", "FortiExtender interface name."), quoted: true },
-      { ...text("modem1-pdn1-interface", "FortiExtender interface name."), quoted: true },
-      { ...text("modem1-pdn2-interface", "FortiExtender interface name."), quoted: true },
-      { ...text("modem1-pdn3-interface", "FortiExtender interface name."), quoted: true },
-      { ...text("modem1-pdn4-interface", "FortiExtender interface name."), quoted: true },
-      { ...text("modem2-pdn1-interface", "FortiExtender interface name."), quoted: true },
-      { ...text("modem2-pdn2-interface", "FortiExtender interface name."), quoted: true },
-      { ...text("modem2-pdn3-interface", "FortiExtender interface name."), quoted: true },
-      { ...text("modem2-pdn4-interface", "FortiExtender interface name."), quoted: true },
+      { ...text("modem1-extension", "FortiExtender interface name."), quoted: true, showDefault: true },
+      { ...text("modem2-extension", "FortiExtender interface name."), quoted: true, showDefault: true },
+      { ...text("modem1-pdn1-interface", "FortiExtender interface name."), quoted: true, showDefault: true },
+      { ...text("modem1-pdn2-interface", "FortiExtender interface name."), quoted: true, showDefault: true },
+      { ...text("modem1-pdn3-interface", "FortiExtender interface name."), quoted: true, showDefault: true },
+      { ...text("modem1-pdn4-interface", "FortiExtender interface name."), quoted: true, showDefault: true },
+      { ...text("modem2-pdn1-interface", "FortiExtender interface name."), quoted: true, showDefault: true },
+      { ...text("modem2-pdn2-interface", "FortiExtender interface name."), quoted: true, showDefault: true },
+      { ...text("modem2-pdn3-interface", "FortiExtender interface name."), quoted: true, showDefault: true },
+      { ...text("modem2-pdn4-interface", "FortiExtender interface name."), quoted: true, showDefault: true },
     ],
   }],
   onCommit(object) {
-    if ((object.effective("id")[0] ?? '') === '') return "Attribute 'id' MUST be set."; if ((object.effective("authorized")[0] ?? '') === '') return "Attribute 'authorized' MUST be set."; if ((object.effective("extension-type")[0] ?? '') === '') return "Attribute 'extension-type' MUST be set."; if ((object.effective("login-password")[0] ?? '') === '') return "Attribute 'login-password' MUST be set."; if ((object.effective("bandwidth-limit")[0] ?? '') === '') return "Attribute 'bandwidth-limit' MUST be set.";
+    if ((object.effective("id")[0] ?? '') === '') return "SN must have 16 bytes length.\nnode_check_object fail! for id\nAttribute 'id' MUST be set.\n@end -7"; if ((object.effective("authorized")[0] ?? '') === '') return "Attribute 'authorized' MUST be set."; if ((object.effective("extension-type")[0] ?? '') === '') return "Attribute 'extension-type' MUST be set."; if ((object.effective("login-password")[0] ?? '') === '') return "Attribute 'login-password' MUST be set."; if ((object.effective("bandwidth-limit")[0] ?? '') === '') return "Attribute 'bandwidth-limit' MUST be set.";
     return undefined;
   },
 };
@@ -99,6 +101,7 @@ export const EXTENSION_CONTROLLER_FORTIGATE_PROFILE_NESTED: FortiTableSpec = {
   attributes: [
     { ...word('name', 'Name.'), readOnly: true },
     count("id", "ID.", 0, 102400000, 32),
+    { ...choice('extension', 'Extension.', [{ keyword: 'lan-extension', description: 'LAN extension.' }], 'lan-extension'), hidden: true },
   ],
   children: [{
     path: ["lan-extension"],
@@ -124,6 +127,7 @@ export const SWITCH_CONTROLLER_FORTILINK_SETTINGS_NESTED: FortiTableSpec = {
   accessGroup: 'wifi',
   renderOrder: 490.043,
   help: "switch-controller fortilink-settings",
+  creationDefaults: { fortilink: ['fortilink'] },
   attributes: [
     { ...word('name', 'Name.'), readOnly: true },
     { ...text("fortilink", "FortiLink interface to which this fortilink-setting belongs."), quoted: true, defaultValue: ["fortilink"] },
@@ -141,6 +145,8 @@ export const SWITCH_CONTROLLER_FORTILINK_SETTINGS_NESTED: FortiTableSpec = {
     attributes: [
       { ...text("onboarding-vlan", "Default NAC Onboarding VLAN when NAC devices are discovered."), quoted: true },
       choice("lan-segment", "Enable/disable LAN segment feature on the FortiLink interface.", [{ keyword: "enabled", description: "Enable lan-segment on this interface." },{ keyword: "disabled", description: "Disable lan-segment on this interface." }], "disabled"),
+      { ...count('parent-key', 'Parent key.', 0, 4294967295, 0), hidden: true, defaultValue: [''] },
+      { ...count('member-change', 'Member change.', 0, 4294967295, 0), hidden: true },
     ],
   }],
 };

@@ -1,0 +1,10 @@
+{
+  "100": {
+    "command": "unset vlanid",
+    "reason": "real: \"Cannot unset vlanid ...... there is no default vlanid value for this template\"; simulator: \"\""
+  },
+  "274": {
+    "command": "set user-group zzz-bad",
+    "reason": "real: \"node_check_object fail! for name zzz-bad\"; simulator: \"entry not found in datasource\""
+  }
+}

@@ -63,8 +63,6 @@ describe('le vocabulaire imbrique de `execute`', () => {
     ['execute revision list ', ['config']],
     ['execute dhcp lease-clear ', ['all']],
     ['execute ha ', ['disconnect', 'failover', 'manage', 'set-priority', 'synchronize']],
-    ['execute ha failover ', ['set']],
-    ['execute ha synchronize ', ['start', 'stop']],
     ['execute set system session ', ['filter']],
   ];
   for (const [line, words] of CASES) {
@@ -72,6 +70,19 @@ describe('le vocabulaire imbrique de `execute`', () => {
       expect(offered(neuf(), line).sort()).toEqual(expect.arrayContaining([...words]));
     });
   }
+
+  it('execute ha failover et synchronize annoncent leurs mots une fois le cluster configure', async () => {
+    const fw = neuf();
+    for (const line of ['config system ha', 'set group-name "g"', 'set mode a-p', 'set password "x"', 'set hbdev "port7" 50', 'end']) await fw.executeCommand(line);
+    expect(offered(fw, 'execute ha failover ')).toEqual(expect.arrayContaining(['set']));
+    expect(offered(fw, 'execute ha synchronize ')).toEqual(expect.arrayContaining(['start', 'stop']));
+  });
+
+  it('une unite seule refuse les sous-commandes de execute ha, comme la vraie boite', async () => {
+    const fw = neuf();
+    expect(await fw.executeCommand('execute ha failover')).toMatch(/command parse error before 'failover'/);
+    expect(await fw.executeCommand('execute ha manage')).toMatch(/command parse error before 'manage'/);
+  });
 
   it('la tabulation developpe un chemin imbrique et abrege', () => {
     const fw = neuf();
@@ -194,7 +205,7 @@ describe('garde-fou : l\'arbre `config` est offert en entier', () => {
         if (attribute.hidden === true || attribute.unimplemented !== undefined || attribute.name === 'name' || attribute.name === 'id') continue;
         if (new RegExp(`(^|\\n)${escape(attribute.name)}\\s`).test(offeredSet)) continue;
         const reply = await fw.executeCommand(`set ${attribute.name} 1`);
-        if (!/does not apply in the current configuration|read-only/.test(reply)) missing.push(`set ?: ${spec.path.join(' ')} ${attribute.name}`);
+        if (!/does not apply in the current configuration|read-only/.test(reply) && !(attribute.readOnly === true && /command parse error/.test(reply))) missing.push(`set ?: ${spec.path.join(' ')} ${attribute.name}`);
       }
     }
     expect(missing).toEqual([]);

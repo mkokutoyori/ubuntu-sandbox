@@ -84,7 +84,7 @@ describe('LOCK TABLE et GRANT sur un synonyme', () => {
     expect(exec('LOCK TABLE syn_lk IN EXCLUSIVE MODE').message).toBe('Table(s) Locked.');
   });
   test('LOCK TABLE d\'un nom inconnu : ORA-00942', () => {
-    expect(exec('LOCK TABLE nothing_lk IN EXCLUSIVE MODE').message).toContain('ORA-00942');
+    expect(() => exec('LOCK TABLE nothing_lk IN EXCLUSIVE MODE')).toThrow('ORA-00942');
   });
   test('GRANT ... ON synonyme accorde sur la table cible', () => {
     exec('CREATE USER grantee_u IDENTIFIED BY pw');

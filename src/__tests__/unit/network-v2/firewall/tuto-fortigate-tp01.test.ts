@@ -65,7 +65,7 @@ describe('TP 1 — installer et demarrer son premier FortiGate', () => {
   it('etape 4 : `get system status` rend les lignes que le TP fait lire', async () => {
     const { fgt } = await laboratoire();
     const out = await fgt.executeCommand('get system status');
-    expect(out).toMatch(/^Version: FortiGate-VM64 v7\.6\.\d+,build\d+/m);
+    expect(out).toMatch(/^Version: FortiGate-VM64-KVM v7\.6\.\d+,build\d+/m);
     expect(out).toMatch(/^Serial-Number: FGVM/m);
     expect(out).toMatch(/^License Status: /m);
     expect(out).toMatch(/^VM Resources: 1 CPU\/1 allowed, \d+ MB RAM\/\d+ MB allowed$/m);

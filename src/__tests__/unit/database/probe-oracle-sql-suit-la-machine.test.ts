@@ -116,7 +116,7 @@ describe('time zone functions and CAST', () => {
     const { sql } = await lab();
     expect(sql("SELECT FROM_TZ(TIMESTAMP '2026-07-01 12:00:00', 'Europe/Paris') FROM DUAL;")).toContain('01-JUL-26 12.00.00.000000000 PM +02:00');
     expect(sql("SELECT FROM_TZ(TIMESTAMP '2026-01-01 12:00:00', 'Europe/Paris') FROM DUAL;")).toContain('01-JAN-26 12.00.00.000000000 PM +01:00');
-    expect(sql("SELECT SYS_EXTRACT_UTC(FROM_TZ(TIMESTAMP '2026-07-01 12:00:00', 'Europe/Paris')) FROM DUAL;")).toContain('2026-07-01 10:00:00');
+    expect(sql("SELECT SYS_EXTRACT_UTC(FROM_TZ(TIMESTAMP '2026-07-01 12:00:00', 'Europe/Paris')) FROM DUAL;")).toContain('01-JUL-26 10.00.00.000000000 AM');
   });
 
   it('a catalog instant compares with a wall-clock expression on a machine east of UTC', async () => {

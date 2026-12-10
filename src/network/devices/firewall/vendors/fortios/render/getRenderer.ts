@@ -11,9 +11,11 @@ interface FieldRow {
   readonly value: string;
 }
 
-function fieldValue(spec: FortiAttributeSpec, values: readonly string[]): string {
+function fieldValue(spec: FortiAttributeSpec, rawValues: readonly string[]): string {
+  const values = spec.getDisplay === undefined ? rawValues : rawValues.map(spec.getDisplay);
   if (values.length === 0) return '';
-  if (spec.referenceTo === undefined && !(spec.multiValue && isQuoted(spec))) return values.join(' ');
+  if (spec.secret === true || values[0]?.startsWith('ENC ') === true) return '*';
+  if (!spec.multiValue || (spec.referenceTo === undefined && !isQuoted(spec))) return values.join(' ');
   return values.map(v => `"${v}"`).join(' ');
 }
 
@@ -21,7 +23,7 @@ export function renderObjectFields(object: FortiObject): string[] {
   const rows: FieldRow[] = [];
   for (const spec of object.spec.attributes) {
     if (!object.isAvailable(spec)) continue;
-    if (spec.unimplemented) continue;
+    if (spec.unimplemented && spec.showInGet !== true) continue;
     rows.push({ name: spec.name, value: fieldValue(spec, object.effective(spec.name)) });
   }
 
@@ -35,13 +37,31 @@ export function renderObjectFields(object: FortiObject): string[] {
   const trailing: string[] = [];
   const blockOf = (child: FortiTableSpec): string[] => {
     const header = `${child.path[child.path.length - 1]}:`;
+    if (child.kind === 'table') {
+      const label = child.attributes.find(attribute => attribute.readOnly === true)?.name ?? 'name';
+      return [header, ...object.childEntries(child.path[child.path.length - 1]).flatMap(entry => [`    == [ ${entry.key} ]`, `    ${label}:     ${entry.key}`])];
+    }
     const nested = child.kind === 'object' ? object.childObject(child.path[child.path.length - 1]) : undefined;
     if (nested === undefined) return [header];
     return [header, ...renderObjectFields(nested).map(line => `    ${line}`)];
   };
+  const childNames = new Set(children.map(child => child.path[child.path.length - 1]));
+  const chained = new Map<string, FortiTableSpec[]>();
   for (const child of children) {
-    if (child.getAfter === undefined) { trailing.push(...blockOf(child)); continue; }
-    placed.set(child.getAfter, [...(placed.get(child.getAfter) ?? []), ...blockOf(child)]);
+    if (child.getAfter === undefined) continue;
+    if (childNames.has(child.getAfter)) { chained.set(child.getAfter, [...(chained.get(child.getAfter) ?? []), child]); continue; }
+  }
+  const emitted = new Set<FortiTableSpec>();
+  const emitWithFollowers = (child: FortiTableSpec): string[] => {
+    if (emitted.has(child)) return [];
+    emitted.add(child);
+    const name = child.path[child.path.length - 1];
+    return [...blockOf(child), ...(chained.get(name) ?? []).flatMap(emitWithFollowers)];
+  };
+  for (const child of children) {
+    if (child.getAfter === undefined) { trailing.push(...emitWithFollowers(child)); continue; }
+    if (childNames.has(child.getAfter)) continue;
+    placed.set(child.getAfter, [...(placed.get(child.getAfter) ?? []), ...emitWithFollowers(child)]);
   }
   const out: string[] = [];
   rows.forEach((row, index) => {
@@ -57,7 +77,10 @@ export function renderTableKeys(table: FortiTable): string[] {
     out.push(`== [ ${object.key} ]`);
     const keyAttribute = table.spec.attributes.find(attribute => attribute.readOnly === true);
     const label = keyAttribute?.name ?? (table.spec.keyType === 'integer' ? 'policyid' : 'name');
-    out.push(`${label}: ${object.key}`);
+    const columns = (table.spec.getListColumns ?? [])
+      .filter(column => object.isExplicit(column))
+      .map(column => `   ${column}: ${object.effective(column).join(' ')}`);
+    out.push(`${label}: ${object.key}${columns.join('')}`);
   }
   return out;
 }

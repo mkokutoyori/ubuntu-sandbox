@@ -231,7 +231,7 @@ describe('config system ntp', () => {
       'config ntpserver', 'edit 1', 'set server "203.0.113.53"', 'next', 'end', 'end');
     expect(fw.getNtpAgent().getConfig().enabled).toBe(true);
 
-    run(sh, 'config system ntp', 'set ntpsync disable', 'end');
+    run(sh, 'config system ntp', 'set ntpsync disable', 'set server-mode disable', 'end');
 
     expect(fw.getNtpAgent().getConfig().enabled).toBe(false);
   });

@@ -1,4 +1,5 @@
-import { choice, count, enable, reference, text, type FortiAttributeSpec, type FortiTableSpec } from './types';
+import { address, choice, count, enable, reference, text, type FortiAttributeSpec, type FortiObjectView, type FortiTableSpec } from './types';
+import { addressOwnedByInterface } from './rejections';
 
 const bare = (name: string, help: string, byDefault: string): FortiAttributeSpec => ({
   name, help, quoted: false,
@@ -63,7 +64,7 @@ export const AUTHENTICATION_SETTING: FortiTableSpec = {
   attributes: [
     { ...reference('active-auth-scheme', 'Active authentication method (scheme name).', ['authentication scheme']), datasourceReference: true },
     { ...reference('sso-auth-scheme', 'Single-Sign-On authentication method (scheme name).', ['authentication scheme']), datasourceReference: true },
-    bare('update-time', 'Time of the last update.', '0000-00-00 00:00:00'),
+    { ...bare('update-time', 'Time of the last update.', '0000-00-00 00:00:00'), rejects: value => ({ lines: ['The attribute is not user-changeable.', `node_check_object fail! for update-time ${value}`], code: -651 }) },
     enable('persistent-cookie', 'Enable/disable persistent cookie on web portal authentication (default = enable).', true),
     enable('ip-auth-cookie', 'Enable/disable persistent cookie on IP based web portal authentication (default = disable).'),
     count('cookie-max-age', 'Persistent web portal cookie maximum age in minutes (30 - 10080 (1 week), default = 480 (8 hours)).', 30, 10080, 480),
@@ -72,8 +73,9 @@ export const AUTHENTICATION_SETTING: FortiTableSpec = {
       { keyword: 'fqdn', description: 'Use FQDN for captive portal.' },
       { keyword: 'ip', description: 'Use an IP address for captive portal.' },
     ], 'fqdn'),
-    { ...text('captive-portal', 'Captive portal host name.'), quoted: true },
-    { ...text('captive-portal6', 'IPv6 captive portal host name.'), quoted: true },
+    { ...reference('captive-portal', 'Captive portal host name.', ['firewall address']), datasourceReference: true, availableWhen: object => object.effective('captive-portal-type')[0] !== 'ip' },
+    { ...reference('captive-portal6', 'IPv6 captive portal host name.', ['firewall address6']), datasourceReference: true, availableWhen: object => object.effective('captive-portal-type')[0] !== 'ip' },
+    { ...address('captive-portal-ip', 'Captive portal IP address.', '0.0.0.0'), availableWhen: object => object.effective('captive-portal-type')[0] === 'ip' },
     enable('cert-auth', 'Enable/disable redirecting certificate authentication to HTTPS portal.'),
     count('captive-portal-port', 'Captive portal port number (1 - 65535, default = 7830).', 1, 65535, 7830),
     enable('auth-https', 'Enable/disable redirecting HTTP user authentication to HTTPS.', true),
@@ -82,6 +84,9 @@ export const AUTHENTICATION_SETTING: FortiTableSpec = {
     text('dev-range', 'Address range for the IP based device query.'),
   ],
 };
+
+const proxyOn = (object: FortiObjectView): boolean => object.effective('status')[0] === 'enable';
+const ftpsOn = (object: FortiObjectView): boolean => object.effective('ssl')[0] === 'enable';
 
 export const FTP_PROXY_EXPLICIT: FortiTableSpec = {
   path: ['ftp-proxy', 'explicit'],
@@ -92,7 +97,16 @@ export const FTP_PROXY_EXPLICIT: FortiTableSpec = {
   help: 'Configure explicit FTP proxy settings.',
   attributes: [
     enable('status', 'Enable/disable the explicit FTP proxy.'),
+    { name: 'incoming-port', help: 'Accept incoming FTP requests on one or more ports.', quoted: false, multiValue: true, parts: [{ name: 'incoming-port', type: 'WORD', description: 'Port or port range.' }], defaultValue: ['21'], availableWhen: proxyOn,
+      rejects: value => (/^\d+(-\d+)?$/.test(value) && value.split('-').every(part => Number(part) <= 65535) ? null : { lines: [`node_check_object fail! for incoming-port ${value}`], code: -651 }) },
+    { ...address('incoming-ip', 'Accept incoming FTP requests from this IP address. An interface must have this IP address.', '0.0.0.0'), availableWhen: proxyOn, rejects: addressOwnedByInterface(() => ({ lines: ['No manual addressing interface has this IP address'], code: -651, bare: true })) },
+    { ...address('outgoing-ip', 'Outgoing FTP requests will leave from this IP address. An interface must have this IP address.'), availableWhen: proxyOn, rejects: addressOwnedByInterface(() => ({ lines: ['No manual addressing interface has this IP address'], code: -651, bare: true })) },
+    { ...choice('sec-default-action', 'Accept or deny explicit FTP proxy sessions when no FTP proxy firewall policy exists.', [{ keyword: 'accept', description: 'accept' }, { keyword: 'deny', description: 'deny' }], 'deny'), availableWhen: proxyOn },
+    { ...choice('server-data-mode', 'Determine mode of data session on FTP server side.', [{ keyword: 'client', description: 'client' }, { keyword: 'passive', description: 'passive' }], 'client'), availableWhen: proxyOn },
     enable('ssl', 'Enable/disable the explicit FTPS proxy.'),
+    { ...reference('ssl-cert', 'List of certificate names to use for SSL connections to explicit FTP proxy.', ['vpn certificate local']), datasourceReference: true, availableWhen: ftpsOn },
+    { ...choice('ssl-dh-bits', 'Bit-size of Diffie-Hellman (DH) prime used in DHE-RSA negotiation (default = 2048).', [{ keyword: '768', description: '768' }, { keyword: '1024', description: '1024' }, { keyword: '1536', description: '1536' }, { keyword: '2048', description: '2048' }], '2048'), availableWhen: ftpsOn },
+    { ...choice('ssl-algorithm', 'Relative strength of encryption algorithms accepted in negotiation.', [{ keyword: 'high', description: 'high' }, { keyword: 'medium', description: 'medium' }, { keyword: 'low', description: 'low' }], 'high'), availableWhen: ftpsOn },
   ],
 };
 

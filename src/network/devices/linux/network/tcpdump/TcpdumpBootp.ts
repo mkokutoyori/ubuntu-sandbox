@@ -1,5 +1,6 @@
 import { DHCPPacket } from '@/network/dhcp/DHCPPacket';
 import { BOOTP_TAGS } from './TcpdumpBootpTags';
+import { signalLongjmp } from './TcpdumpTruncated';
 
 export interface BootpOption {
   readonly code: number;
@@ -252,7 +253,10 @@ const BOOTP_TRUNCATED = ' [|bootp]';
 export function bootpText(info: BootpInfo, verbose: number, length: number, padding: BootpPadding | null = null): string {
   const op = info.op === 1 ? 'Request' : info.op === 2 ? 'Reply' : `unknown (0x${info.op.toString(16).padStart(2, '0')})`;
   const from = info.op === 1 && info.htype === 1 && info.hlen === 6 ? ` from ${info.chaddr}` : '';
-  if (from !== '' && info.available < 34) return `BOOTP/DHCP, ${op}${BOOTP_TRUNCATED}`;
+  if (info.available < 3 || (from !== '' && info.available < 34)) {
+    signalLongjmp();
+    return `BOOTP/DHCP, ${op}${BOOTP_TRUNCATED}`;
+  }
   let line = `BOOTP/DHCP, ${op}${from}, length ${length}`;
   if (verbose === 0) return line;
   if (info.available < 10) return line + BOOTP_TRUNCATED;

@@ -42,7 +42,7 @@ function defaultTextOf(expr: object | undefined, value: unknown): string | null 
 
 const COLUMNS = [
   col.str('OWNER', 128), col.str('TABLE_NAME', 128), col.str('COLUMN_NAME', 128), col.str('DATA_TYPE', 128), col.str('DATA_TYPE_MOD', 3), col.str('DATA_TYPE_OWNER', 128),
-  col.num('DATA_LENGTH'), col.num('DATA_PRECISION'), col.num('DATA_SCALE'), col.str('NULLABLE', 1), col.num('COLUMN_ID'), col.num('DEFAULT_LENGTH'), col.str('DATA_DEFAULT', 4000),
+  col.num('DATA_LENGTH'), col.num('DATA_PRECISION'), col.num('DATA_SCALE'), col.str('NULLABLE', 1), col.num('COLUMN_ID'), col.num('DEFAULT_LENGTH'), col.long('DATA_DEFAULT'),
   col.str('DATA_DEFAULT_VC', 4000), col.num('NUM_DISTINCT'), col.str('LOW_VALUE', 1000), col.str('HIGH_VALUE', 1000), col.num('DENSITY'), col.num('NUM_NULLS'), col.num('NUM_BUCKETS'),
   col.date('LAST_ANALYZED'), col.num('SAMPLE_SIZE'), col.str('CHARACTER_SET_NAME', 44), col.num('CHAR_COL_DECL_LENGTH'), col.str('GLOBAL_STATS', 3), col.str('USER_STATS', 3),
   col.num('AVG_COL_LEN'), col.num('CHAR_LENGTH'), col.str('CHAR_USED', 1), col.str('V80_FMT_IMAGE', 3), col.str('DATA_UPGRADED', 3), col.str('HISTOGRAM', 15), col.str('DEFAULT_ON_NULL', 3),
@@ -77,7 +77,7 @@ export function tableColumnRecords(storage: import('../OracleStorage').OracleSto
       const isChar = name === 'VARCHAR2' || name === 'CHAR' || name === 'NVARCHAR2' || name === 'NCHAR';
       const defaultText = c.virtual ? c.virtual.text
         : c.identity ? `"${t.schema}"."${c.identity.sequence}".nextval`
-        : defaultTextOf(c.defaultExpr, c.defaultValue);
+        : c.defaultText ?? defaultTextOf(c.defaultExpr, c.defaultValue);
       if (!invisible) visibleId++;
       if (!virtual) segmentId++;
       records.push({

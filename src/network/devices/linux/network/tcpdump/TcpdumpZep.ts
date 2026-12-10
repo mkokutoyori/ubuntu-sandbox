@@ -2,7 +2,7 @@ import type { TcpdumpOptions } from './TcpdumpCli';
 import { strftime } from './CaptureFileWriter';
 import { hexAndAsciiLines, printableByte } from './TcpdumpHex';
 import { ieee802154Inner } from './TcpdumpIeee802154';
-import { Truncated } from './TcpdumpTruncated';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
 export const ZEP_PORT = 17754;
 
@@ -21,7 +21,7 @@ function timestamp(read: (at: number, width: number) => number, at: number): str
 
 export function zepText(payload: readonly number[], length: number, opt: TcpdumpOptions): string {
   const byte = (at: number): number => {
-    if (at >= payload.length) throw new Truncated();
+    if (at >= payload.length) throw new LongjmpTruncated();
     return payload[at];
   };
   const be = (at: number, width: number): number => {

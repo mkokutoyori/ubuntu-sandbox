@@ -77,7 +77,7 @@ class Reader {
   }
 
   check(at: number, length: number): void {
-    if (length > 0) this.u8(at + length - 1);
+    if (length > 0 && at + length > this.bytes.length) throw new Truncated();
   }
 
   slice(at: number, length: number): number[] {

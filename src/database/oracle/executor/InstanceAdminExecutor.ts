@@ -292,9 +292,11 @@ export class InstanceAdminExecutor {
       return emptyResult('Database altered.');
     }
     // DATAFILE '…' AUTOEXTEND ON|OFF
-    const autoMatch = /^\s*DATAFILE\s+'([^']+)'\s+.*\bAUTOEXTEND\s+(ON|OFF)\b/i.exec(stmt.action);
+    const autoMatch = /^\s*DATAFILE\s+'([^']+)'\s+.*\bAUTOEXTEND\s+(ON|OFF)\b(.*)$/i.exec(stmt.action);
     if (autoMatch) {
-      this.applyDatafileAutoextend(autoMatch[1], autoMatch[2].toUpperCase() === 'ON');
+      const next = /\bNEXT\s+(\d+\s*[KMGT]?)/i.exec(autoMatch[3])?.[1].replace(/\s+/g, '');
+      const maxSize = /\bMAXSIZE\s+(UNLIMITED|\d+\s*[KMGT]?)/i.exec(autoMatch[3])?.[1].replace(/\s+/g, '');
+      this.applyDatafileAutoextend(autoMatch[1], autoMatch[2].toUpperCase() === 'ON', next, maxSize);
       return emptyResult('Database altered.');
     }
     return emptyResult('Database altered.');
@@ -337,8 +339,8 @@ export class InstanceAdminExecutor {
     });
   }
 
-  private applyDatafileAutoextend(path: string, on: boolean): void {
-    const ts = this.storage.setDatafileAutoextend(path, on);
+  private applyDatafileAutoextend(path: string, on: boolean, next?: string, maxSize?: string): void {
+    const ts = this.storage.setDatafileAutoextend(path, on, next, maxSize);
     if (!ts) throw new OracleError(1516, oracleError(ORACLE_ERRORS.ORA_01516, path).replace(/^ORA-\d+: /, ''));
     this.bus.publish({
       topic: 'oracle.storage.datafile-autoextend-changed',
@@ -377,6 +379,10 @@ export class InstanceAdminExecutor {
   executeCreateTablespace(stmt: CreateTablespaceStatement): ResultSet {
     this.deps.privileges.requireSystemPrivilege('CREATE TABLESPACE');
     if (stmt.encrypted) this.requireOpenTdeWallet();
+    if (this.storage.datafileStateByPath(stmt.datafile) !== null) {
+      const message = oracleError(ORACLE_ERRORS.ORA_01537, stmt.datafile);
+      throw new OracleError(oracleErrorCode(message), message.replace(/^ORA-\d+: /, ''));
+    }
     const type: 'PERMANENT' | 'TEMPORARY' | 'UNDO' = stmt.temporary ? 'TEMPORARY' : stmt.undo ? 'UNDO' : 'PERMANENT';
     const datafiles = [{
       path: stmt.datafile, size: stmt.size, autoextend: stmt.autoextend?.on ?? false,

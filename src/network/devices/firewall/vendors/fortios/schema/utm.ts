@@ -72,7 +72,7 @@ export const ANTIVIRUS_PROFILE: FortiTableSpec = {
   attributes: [
     { ...word('name', 'Profile name.'), readOnly: true },
     text('comment', 'Comment.'),
-    word('replacemsg-group', 'Replacement message group customized for this profile.'),
+    { ...word('replacemsg-group', 'Replacement message group customized for this profile.'), acceptsEmptyValue: true },
     choice('feature-set', 'Flow/proxy feature set.', [
       { keyword: 'flow', description: 'Flow-based inspection.' },
       { keyword: 'proxy', description: 'Proxy-based inspection.' },
@@ -124,7 +124,7 @@ export const WEBFILTER_PROFILE: FortiTableSpec = {
     enable('log-all-url', 'Enable/disable logging all URLs visited.'),
     choice('unclassified-action', 'Action for domains this build cannot classify.',
       FILTER_ACTIONS, 'allow'),
-    word('replacemsg-group', 'Replacement message group.'),
+    { ...word('replacemsg-group', 'Replacement message group.'), acceptsEmptyValue: true },
     multiChoice('options', 'Options.', ['cookiefilter', 'block-invalid-url']),
     enable('https-replacemsg', 'Enable replacement messages for HTTPS.', ENABLED),
     choice('web-flow-log-encoding', 'Log encoding in flow mode.', [
@@ -404,6 +404,7 @@ export const FILE_FILTER_PROFILE: FortiTableSpec = {
 
 export const SSL_SSH_PROFILE: FortiTableSpec = {
   path: ['firewall', 'ssl-ssh-profile'],
+  getListColumns: ['use-ssl-server'],
   kind: 'table',
   keyType: 'name',
   ordered: false,
@@ -554,7 +555,7 @@ export const PROTOCOL_OPTIONS: FortiTableSpec = {
   children: [
     portChannel('http', 'Configure HTTP protocol options.', '80'),
     portChannel('https', 'Configure HTTPS protocol options.', '443'),
-    portChannel('ftp', 'Configure FTP protocol options.', '21'),
+    portChannel('ftp', 'Configure FTP protocol options.', '21', ['splice']),
     portChannel('dns', 'Configure DNS protocol options.', '53'),
   ],
   onCommit(object, context) {
@@ -575,7 +576,7 @@ export const PROTOCOL_OPTIONS: FortiTableSpec = {
   },
 };
 
-function portChannel(name: string, help: string, byDefault: string): FortiTableSpec {
+function portChannel(name: string, help: string, byDefault: string, extraOptions: readonly string[] = []): FortiTableSpec {
   return {
     path: [name],
     kind: 'object',
@@ -601,6 +602,7 @@ function portChannel(name: string, help: string, byDefault: string): FortiTableS
             description: 'Block files larger than oversize-limit instead of'
               + ' letting them through unscanned.',
           },
+          ...extraOptions.map(keyword => ({ keyword, description: keyword })),
         ], ''),
         multiValue: true,
         defaultValue: [],
@@ -626,7 +628,7 @@ export const APPLICATION_LIST: FortiTableSpec = {
       { keyword: 'pass', description: 'Let it through.' },
       { keyword: 'block', description: 'Block it.' },
     ], 'pass'),
-    word('replacemsg-group', 'Replacement message group.'),
+    { ...word('replacemsg-group', 'Replacement message group.'), acceptsEmptyValue: true },
     enable('extended-log', 'Enable/disable extended logging.'),
     enable('app-replacemsg', 'Enable/disable replacement messages for blocked applications.', ENABLED),
     enable('other-application-log', 'Enable/disable logging for other applications.'),
@@ -904,7 +906,7 @@ export const IPS_GLOBAL: FortiTableSpec = {
       { keyword: 'accurate', description: 'Accurately count concurrent sessions, demands more resources.' },
       { keyword: 'heuristic', description: 'Use heuristics to estimate the number of concurrent sessions. Acceptable in most cases.' },
     ], 'heuristic'),
-    count('socket-size', 'IPS socket buffer size. Max and default value depend on available memory. Can be changed to tune performance.', 0, 256, 128),
+    { ...count('socket-size', 'IPS socket buffer size. Max and default value depend on available memory. Can be changed to tune performance.', 0, 256, 128), getDisplay: (value: string) => `${value} (MB)` },
     count('engine-count', 'Number of IPS engines running. If set to the default value of 0, FortiOS sets the number to optimize performance depending on the number of CPU cores.', 0, 255, 0),
     enable('sync-session-ttl', 'Enable/disable use of kernel session TTL for IPS sessions.', true),
     count('deep-app-insp-timeout', 'Timeout for Deep application inspection (1 - 2147483647 sec., 0 = use recommended setting).', 0, 2147483647, 86400),
@@ -952,7 +954,13 @@ export const DLP_SENSOR: FortiTableSpec = {
     help: 'DLP sensor entries.',
     attributes: [
       { name: 'id', help: 'ID.', quoted: false, readOnly: true, parts: [{ name: 'id', type: 'INT', description: 'ID.', range: [0, 4294967295] }] },
+      { ...reference('dictionary', 'Select a DLP dictionary or exact-data-match.', ['dlp dictionary']), datasourceReference: true },
+      count('count', 'Count of dictionary matches to trigger sensor entry match (Dictionary might not be able to trigger more than once based on its settings).', 1, 255, 1),
+      enable('status', 'Enable/disable this entry.', true),
     ],
+    onCommit(object) {
+      return (object.effective('dictionary')[0] ?? '') === '' ? "Attribute 'dictionary' MUST be set." : undefined;
+    },
   }],
   onCommit() {},
 };

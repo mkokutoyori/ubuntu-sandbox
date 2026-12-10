@@ -57,14 +57,14 @@ describe('PTP against a real capture', () => {
   });
 
   it('refuses a message shorter than the header and names version 1 without decoding it, from print-ptp.c', () => {
-    expect(ptpText([2, 2], 20)).toBe(' (invalid)');
+    expect(ptpText([2, 2], 20)).toBe(' [length 20 < 34] (invalid)');
     expect(ptpText([0, 1, ...new Array<number>(40).fill(0)], 42)).toBe('PTPv1 (not implemented)');
     expect(ptpText([0, 3, ...new Array<number>(40).fill(0)], 42)).toBe('PTPv3');
   });
 
   it('marks a message cut inside its body truncated, from print-ptp.c', () => {
     const cut = header(0x00, 0).slice(0, 36);
-    expect(ptpText(cut, 44)).toMatch(/, log message interval : 0 \[\|ptp\]$/);
+    expect(ptpText(cut, 44)).toMatch(/, log message interval : 0, originTimeStamp : \[\|ptp\]$/);
   });
 
   it('prints a management message whose four fields all read the first byte of the body, from print-ptp.c', () => {

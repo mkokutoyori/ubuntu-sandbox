@@ -1,5 +1,5 @@
 const COMMON_HEADER_BYTES = 8;
-import { Truncated } from './TcpdumpTruncated';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 const PARAMETER_HEADER_BYTES = 4;
 const RELEASE_1_0 = 1;
 const TRUNCATED = ' [|m3ua]';
@@ -36,13 +36,13 @@ class Invalid extends Error {}
 export function m3uaText(bytes: readonly number[], size: number): string {
   let text = '';
   const byteAt = (index: number): number => {
-    if (index >= bytes.length) throw new Truncated();
+    if (index >= bytes.length) throw new LongjmpTruncated();
     return bytes[index];
   };
   const u16 = (index: number): number => (byteAt(index) << 8) | byteAt(index + 1);
   const u32 = (index: number): number => ((byteAt(index) << 24) | (byteAt(index + 1) << 16) | (byteAt(index + 2) << 8) | byteAt(index + 3)) >>> 0;
   const need = (index: number, count: number): void => {
-    if (index + count > bytes.length) throw new Truncated();
+    if (index + count > bytes.length) throw new LongjmpTruncated();
   };
   const hex = (value: number, width: number): string => value.toString(16).padStart(width, '0');
   try {

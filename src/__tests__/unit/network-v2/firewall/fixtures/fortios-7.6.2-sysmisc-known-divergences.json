@@ -1,0 +1,38 @@
+{
+  "31": {
+    "command": "show full",
+    "reason": "real: \"config system autoupdate tunneling\"; simulator: \"config system autoupdate tunneling\""
+  },
+  "83": {
+    "command": "edit 70000",
+    "reason": "real: \"The id value 70000 must be in the range of 0-65535.\"; simulator: \"new entry '70000' added\""
+  },
+  "84": {
+    "command": "edit 0",
+    "reason": "real: \"new entry '0' added\"; simulator: \"Unknown action 0\""
+  },
+  "85": {
+    "command": "show",
+    "reason": "real: \"config port\"; simulator: \"\""
+  },
+  "86": {
+    "command": "next",
+    "reason": "real: \"\"; simulator: \"\""
+  },
+  "88": {
+    "command": "get",
+    "reason": "real: \"default             : 3600\"; simulator: \"default             : 3600\""
+  },
+  "122": {
+    "command": "end",
+    "reason": "real: \"Attribute 'server' MUST be set.\"; simulator: \"\""
+  },
+  "124": {
+    "command": "get",
+    "reason": "real: \"ntpsync             : disable\"; simulator: \"ntpsync             : disable\""
+  },
+  "129": {
+    "command": "show full",
+    "reason": "real: \"config system session-helper\"; simulator: \"config system session-helper\""
+  }
+}

@@ -60,6 +60,7 @@ export interface ColumnMeta {
   /** Parsed DEFAULT expression (AST), evaluated per-row for omitted columns
    *  on INSERT. Typed loosely to avoid a parser→storage dependency. */
   defaultExpr?: object;
+  defaultText?: string;
   /**
    * Colonne d'identité (`GENERATED … AS IDENTITY`). Une identité n'est
    * pas un compteur de plus : Oracle la sert depuis une **séquence**
@@ -104,6 +105,10 @@ export interface IndexMeta {
   reverse?: boolean;
   compressPrefix?: number;
   logging?: boolean;
+  pctFree?: number;
+  initTrans?: number;
+  maxTrans?: number;
+  parallel?: number;
   unusable?: boolean;
   local?: boolean;
   iotTop?: boolean;
@@ -143,6 +148,7 @@ export interface TableMeta {
   peakRowCount?: number;
   segmentCreated?: boolean;
   rowMovement?: boolean;
+  physical?: { pctFree?: number; pctUsed?: number; initTrans?: number; maxTrans?: number; logging?: boolean; cache?: boolean; parallel?: number };
   rowLengthSamples?: number;
   rowLengthTotal?: number;
   /** Partitioning configuration, populated by CREATE TABLE … PARTITION BY. */

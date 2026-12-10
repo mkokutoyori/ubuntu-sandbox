@@ -430,15 +430,17 @@ export class OracleParser extends BaseParser {
         do {
           // Parse qualified column: t.col = s.col or col = value
           let colName: string;
+          let qualifier: string | undefined;
           const id1 = this.expectIdentifier();
           if (this.match(TokenType.DOT)) {
+            qualifier = id1;
             colName = this.expectIdentifier();
           } else {
             colName = id1;
           }
           this.expect(TokenType.COMPARISON_OP, '=');
           const value = this.parseExpression();
-          assignments.push({ type: 'Assignment', position: pos, column: colName, value });
+          assignments.push({ type: 'Assignment', position: pos, column: colName, qualifier, value });
         } while (this.match(TokenType.COMMA));
 
         let matchedWhere: Expression | undefined;
@@ -590,6 +592,10 @@ export class OracleParser extends BaseParser {
     if (this.matchKeyword('VIEW')) {
       const schema = this.parseSchemaPrefix();
       const name = this.expectIdentifier();
+      if (this.checkIdentifierOrKeyword('READ')) {
+        this.consumeRestOfStatement();
+        return { type: 'AlterViewStatement', position: pos, schema, name, editioningOnly: true };
+      }
       this.expectKeyword('COMPILE');
       return { type: 'AlterViewStatement', position: pos, schema, name };
     }
@@ -1332,14 +1338,16 @@ export class OracleParser extends BaseParser {
     if (this.matchKeyword('REBUILD')) {
       let compress: number | 'ALL' | 'NONE' | undefined;
       let reverse: boolean | undefined;
+      const physical: import('../engine/parser/ASTNode').PhysicalAttributes = {};
       while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) {
+        if (this.parsePhysicalAttribute(physical)) continue;
         if (this.matchKeyword('NOCOMPRESS')) compress = 'NONE';
         else if (this.matchKeyword('COMPRESS')) compress = this.check(TokenType.NUMBER_LITERAL) ? Number(this.advance().value) : 'ALL';
         else if (this.matchKeyword('REVERSE')) reverse = true;
         else if (this.matchKeyword('NOREVERSE')) reverse = false;
         else this.advance();
       }
-      return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'REBUILD', compress, reverse };
+      return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'REBUILD', compress, reverse, physical: Object.keys(physical).length > 0 ? physical : undefined };
     }
     if (this.matchWord('RENAME')) {
       this.expectKeyword('TO');
@@ -1365,9 +1373,13 @@ export class OracleParser extends BaseParser {
     if (this.matchKeyword('VISIBLE')) return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'VISIBLE' };
     if (this.matchKeyword('INVISIBLE')) return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'INVISIBLE' };
     if (this.matchKeyword('COALESCE')) { this.consumeRestOfStatement(); return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'COALESCE' }; }
-    if (this.matchKeyword('LOGGING')) return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'LOGGING' };
-    if (this.matchKeyword('NOLOGGING')) return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'NOLOGGING' };
-    if (this.matchKeyword('PARALLEL') || this.matchKeyword('NOPARALLEL') || this.matchWord('USABLE')) {
+    const attributes: import('../engine/parser/ASTNode').PhysicalAttributes = {};
+    if (this.parsePhysicalAttribute(attributes)) {
+      while (this.parsePhysicalAttribute(attributes)) { /* several attributes in one clause */ }
+      if (attributes.pctFree !== undefined || attributes.pctUsed !== undefined || attributes.cache !== undefined) return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'INVALID_OPTION' };
+      return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'PHYSICAL', physical: attributes };
+    }
+    if (this.matchWord('USABLE') || this.matchWord('ALLOCATE') || this.matchWord('DEALLOCATE') || this.matchWord('SHRINK')) {
       this.consumeRestOfStatement();
       return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'REBUILD' };
     }

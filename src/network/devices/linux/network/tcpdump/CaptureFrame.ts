@@ -220,6 +220,7 @@ export interface CaptureFrame {
   cookedAddressLength?: number;
   lan?: { readonly bytes: readonly number[]; readonly originalLength: number; readonly kind: 'fddi' | 'token' | 'arcnet' | 'arcnet-linux' | 'ltalk' | 'ipfc' };
   atm?: { readonly bytes: readonly number[]; readonly originalLength: number; readonly kind: 'rfc1483' | 'clip' | 'sun' };
+  wlan?: { readonly bytes: readonly number[]; readonly originalLength: number; readonly kind: 'plain' | 'radiotap' | 'avs' | 'prism' };
   fr?: { readonly bytes: readonly number[]; readonly originalLength: number; readonly mfr: boolean };
   ppp?: { readonly bytes: readonly number[]; readonly originalLength: number; readonly hdlc: boolean };
   encap?: { readonly bytes: readonly number[]; readonly originalLength: number; readonly kind: 'ppi' | 'pktap' };
@@ -233,6 +234,7 @@ export interface CaptureFrame {
   rawIpVersion?: number;
   appPayload?: number[];
   vlanId?: number;
+  vlanTpid?: number;
   vlanPriority?: number;
   vlanDei?: number;
   bootp?: BootpInfo;
@@ -683,6 +685,7 @@ function decodeEthernetFrameBytes(
     raw: [],
     rawLinkOffset: 0,
     vlanId: tag?.vid,
+    vlanTpid: tag?.tpid,
     vlanPriority: tag?.pcp,
     vlanDei: tag?.dei,
   };

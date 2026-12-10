@@ -25,7 +25,9 @@ beforeEach(() => {
 
 function s(name: string) {
   const srv = new LinuxServer('linux-server', name, 100, 100);
-  return SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']).subShell;
+  const shell = SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']).subShell;
+  shell.processLine('SET FEEDBACK ON');
+  return shell;
 }
 const run = (sh: ReturnType<typeof s>, q: string) => sh.processLine(q).output.join('\n');
 

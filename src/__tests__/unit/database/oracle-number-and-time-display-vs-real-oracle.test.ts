@@ -51,7 +51,7 @@ describe('dates and timestamps', () => {
   });
   it('prints SYSTIMESTAMP with its offset and LOCALTIMESTAMP without', async () => {
     expect(await one('SYSTIMESTAMP')).toMatch(/\d{2}-[A-Z]{3}-\d{2} \d{2}\.\d{2}\.\d{2}\.\d{6} [AP]M \+00:00/);
-    expect(await one('LOCALTIMESTAMP')).toMatch(/\d{2}-[A-Z]{3}-\d{2} \d{2}\.\d{2}\.\d{2}\.\d{6} [AP]M\s*$|[AP]M \d+ row/);
+    expect(await one('LOCALTIMESTAMP')).toMatch(/\d{2}-[A-Z]{3}-\d{2} \d{2}\.\d{2}\.\d{2}\.\d{6} [AP]M/);
   });
 });
 

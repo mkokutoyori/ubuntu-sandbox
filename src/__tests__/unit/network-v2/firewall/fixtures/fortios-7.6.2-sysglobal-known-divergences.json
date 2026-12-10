@@ -67,10 +67,6 @@
     "command": "show",
     "reason": "real: \"config system replacemsg-group\"; simulator: \"config system replacemsg-group\""
   },
-  "184": {
-    "command": "set group-name \"\"",
-    "reason": "real: \"\"; simulator: \"value parse error before ''\""
-  },
   "188": {
     "command": "set hbdev \"nope\"",
     "reason": "real: \"'nope' is not a valid interface\"; simulator: \"\""
@@ -87,12 +83,8 @@
     "command": "end",
     "reason": "real: \"\"; simulator: \"`nope` is not an interface of this unit.\""
   },
-  "196": {
-    "command": "get system ntp",
-    "reason": "real: \"ntpsync             : enable\"; simulator: \"command parse error before 'system'\""
-  },
   "197": {
     "command": "get system snmp sysinfo",
-    "reason": "real: \"status              : disable\"; simulator: \"command parse error before 'system'\""
+    "reason": "real: \"status              : disable\"; simulator: \"engine-id-type      : text\""
   }
 }

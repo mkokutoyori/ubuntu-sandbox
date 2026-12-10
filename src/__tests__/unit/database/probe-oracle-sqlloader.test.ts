@@ -65,7 +65,7 @@ describe('SQL*Loader', () => {
     const run = await l.sqlldr('userid=sys/oracle control=/tmp/emp.ctl log=/tmp/emp.log');
     expect(run.output).toContain('3 Rows successfully loaded.');
     expect(run.exitCode).toBe(0);
-    expect(l.sql('SELECT COUNT(*) FROM emp;')).toMatch(/\n\s+3\n/);
+    expect(l.sql('SELECT COUNT(*) FROM emp;')).toMatch(/\n\s+3\s*$/);
     expect(l.sql("SELECT name FROM emp WHERE id = 1;")).toContain('Smith, J');
     expect(l.read('/tmp/emp.log')).toContain('Control File:');
   });
@@ -102,7 +102,7 @@ describe('SQL*Loader', () => {
     expect(refused.exitCode).toBe(1);
     l.write('/tmp/t.ctl', CONTROL.replace('APPEND', 'TRUNCATE'));
     await l.sqlldr('userid=sys/oracle control=/tmp/t.ctl log=/tmp/t.log');
-    expect(l.sql('SELECT COUNT(*) FROM emp;')).toMatch(/\n\s+1\n/);
+    expect(l.sql('SELECT COUNT(*) FROM emp;')).toMatch(/\n\s+1\s*$/);
     expect(l.sql('SELECT COUNT(*) FROM emp WHERE id = 9;')).toContain('0');
     l.write('/tmp/w.ctl', `LOAD DATA\nINFILE *\nAPPEND\nINTO TABLE sys.emp WHEN (1:1) = 'A'\nFIELDS TERMINATED BY ','\n(tag FILLER, id)\nBEGINDATA\nA,5\nB,6\n`);
     const when = await l.sqlldr('userid=sys/oracle control=/tmp/w.ctl log=/tmp/w.log');
@@ -141,7 +141,7 @@ describe('AUDIT DIRECT_PATH LOAD', () => {
 
   it('records a direct path load, and only a direct path load', async () => {
     const direct = await audited('AUDIT DIRECT_PATH LOAD;', 'userid=loader/loader control=/tmp/emp.ctl log=/tmp/emp.log direct=true');
-    expect(direct.sql("SELECT COUNT(*) FROM dba_audit_trail WHERE username = 'LOADER' AND action_name = 'DIRECT PATH LOAD';")).toMatch(/\n\s+1\n/);
+    expect(direct.sql("SELECT COUNT(*) FROM dba_audit_trail WHERE username = 'LOADER' AND action_name = 'DIRECT PATH LOAD';")).toMatch(/\n\s+1\s*$/);
     const conventional = await audited('AUDIT DIRECT_PATH LOAD;', 'userid=loader/loader control=/tmp/emp.ctl log=/tmp/emp.log');
     expect(conventional.sql("SELECT COUNT(*) FROM dba_audit_trail WHERE action_name = 'DIRECT PATH LOAD';")).toContain('0');
   });
@@ -153,7 +153,7 @@ describe('AUDIT DIRECT_PATH LOAD', () => {
 
   it('audit options unaffected by a conventional load (witness)', async () => {
     const conventional = await audited('AUDIT INSERT TABLE;', 'userid=loader/loader control=/tmp/emp.ctl log=/tmp/emp.log');
-    expect(conventional.sql("SELECT COUNT(*) FROM dba_audit_trail WHERE username = 'LOADER' AND action_name = 'INSERT';")).toMatch(/\n\s+[1-9]\d*\n/);
+    expect(conventional.sql("SELECT COUNT(*) FROM dba_audit_trail WHERE username = 'LOADER' AND action_name = 'INSERT';")).toMatch(/\n\s+[1-9]\d*\s*$/);
   });
 
   it('feeds the unified DIRECT_LOAD component with the number of columns loaded', async () => {

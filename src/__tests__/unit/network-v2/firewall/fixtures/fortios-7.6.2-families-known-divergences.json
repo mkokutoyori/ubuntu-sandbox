@@ -11,29 +11,13 @@
     "command": "set pfs maybe",
     "reason": "real: \"command parse error before 'pfs'\"; simulator: \"command parse error before 'maybe'\""
   },
-  "29": {
-    "command": "get vpn ipsec stats tunnel",
-    "reason": "real: \"tunnels\"; simulator: \"tunnels\""
-  },
-  "76": {
-    "command": "set volume-ratio 0",
-    "reason": "real: \"command parse error before 'volume-ratio'\"; simulator: \"\""
-  },
-  "77": {
-    "command": "set volume-ratio 99999",
-    "reason": "real: \"command parse error before 'volume-ratio'\"; simulator: \"The volume-ratio value 99999 must be in the range of 0-255.\""
-  },
-  "78": {
-    "command": "set source 999.9.9.9",
-    "reason": "real: \"node_check_object fail! for source 999.9.9.9\"; simulator: \"command parse error before 'source'\""
-  },
   "100": {
     "command": "get system sdwan",
     "reason": "real: \"status              : enable\"; simulator: \"status              : enable\""
   },
   "101": {
     "command": "diagnose sys sdwan member",
-    "reason": "real: \"Failed to send command. errno: 107\"; simulator: \"Member(1): interface: port1, gateway: 10.0.0.1, priority: 0\""
+    "reason": "real: \"Failed to send command. errno: 107\"; simulator: \"Member(1): interface: port1, gateway: 10.0.0.1, priority: 1\""
   },
   "102": {
     "command": "diagnose sys sdwan service",
@@ -71,17 +55,25 @@
     "command": "diagnose sys link-monitor status",
     "reason": "real: \"link-monitor daemon is not running.\"; simulator: \"\""
   },
-  "139": {
-    "command": "set source-ip 999.9.9.9",
-    "reason": "real: \"node_check_object fail! for source-ip 999.9.9.9\"; simulator: \"Command fail. Return code -61\""
-  },
   "140": {
     "command": "end",
     "reason": "real: \"Port 0 is different from default port 514.\"; simulator: \"\""
   },
-  "157": {
-    "command": "execute log filter field bogus",
-    "reason": "real: \"Invalid field: bogus\"; simulator: \"\""
+  "142": {
+    "command": "set status enable",
+    "reason": "real: \"Unknown action 0\"; simulator: \"\""
+  },
+  "143": {
+    "command": "set server 999.9.9.9",
+    "reason": "real: \"Unknown action 0\"; simulator: \"command parse error before 'server'\""
+  },
+  "144": {
+    "command": "set upload-option bogus",
+    "reason": "real: \"Unknown action 0\"; simulator: \"command parse error before 'upload-option'\""
+  },
+  "145": {
+    "command": "end",
+    "reason": "real: \"Unknown action 0\"; simulator: \"\""
   },
   "165": {
     "command": "execute log delete",
@@ -89,7 +81,7 @@
   },
   "166": {
     "command": "execute log delete-all",
-    "reason": "real: \"command parse error before 'delete-all'\"; simulator: \"9 log entries deleted\""
+    "reason": "real: \"command parse error before 'delete-all'\"; simulator: \"12 log entries deleted\""
   },
   "167": {
     "command": "execute log roll",
@@ -99,57 +91,13 @@
     "command": "diagnose log kernel-stats",
     "reason": "real: \"fgtlog: 2\"; simulator: \"command parse error before 'kernel-stats'\""
   },
-  "175": {
-    "command": "diagnose debug application miglogd 1",
-    "reason": "real: \"Debug messages will be on for 30 minutes.\"; simulator: \"command parse error before 'miglogd'\""
-  },
-  "176": {
-    "command": "get log setting",
-    "reason": "real: \"resolve-ip          : disable\"; simulator: \"fwpolicy-implicit-log: disable\""
-  },
-  "177": {
-    "command": "get log disk setting",
-    "reason": "real: \"status              : enable\"; simulator: \"max-policy-packet-capture-size: 0\""
-  },
   "179": {
     "command": "get log syslogd setting",
     "reason": "real: \"status              : enable\"; simulator: \"status              : enable\""
   },
-  "189": {
-    "command": "set authtimeout 0",
-    "reason": "real: \"\"; simulator: \"command parse error before 'authtimeout'\""
-  },
-  "190": {
-    "command": "set authtimeout 99999",
-    "reason": "real: \"The authtimeout value 99999 must be in the range of 0-1440.\"; simulator: \"command parse error before 'authtimeout'\""
-  },
-  "191": {
-    "command": "set auth-concurrent-override bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'auth-concurrent-override'\""
-  },
-  "215": {
-    "command": "set password abc",
-    "reason": "real: \"ambiguous command before 'password'\"; simulator: \"\""
-  },
-  "245": {
-    "command": "set server 999.9.9.9",
-    "reason": "real: \"\"; simulator: \"command parse error before 'server'\""
-  },
-  "246": {
-    "command": "set port 0",
-    "reason": "real: \"The port value 0 must be in the range of 1-65535.\"; simulator: \"command parse error before 'port'\""
-  },
-  "247": {
-    "command": "set port 99999",
-    "reason": "real: \"The port value 99999 must be in the range of 1-65535.\"; simulator: \"command parse error before 'port'\""
-  },
-  "248": {
-    "command": "set password abc",
-    "reason": "real: \"\"; simulator: \"command parse error before 'password'\""
-  },
   "256": {
     "command": "get user local",
-    "reason": "real: \"== [ guest ]\"; simulator: \"== [ u1 ]\""
+    "reason": "real: \"== [ guest ]\"; simulator: \"== [ guest ]\""
   },
   "257": {
     "command": "get user radius",
@@ -157,11 +105,11 @@
   },
   "259": {
     "command": "get user group",
-    "reason": "real: \"== [ SSO_Guest_Users ]\"; simulator: \"== [ g1 ]\""
+    "reason": "real: \"== [ SSO_Guest_Users ]\"; simulator: \"== [ SSO_Guest_Users ]\""
   },
   "260": {
     "command": "get user setting",
-    "reason": "real: \"auth-type           : http https ftp telnet\"; simulator: \"auth-timeout        : 5\""
+    "reason": "real: \"auth-type           : http https ftp telnet\"; simulator: \"auth-type           : http https ftp telnet\""
   },
   "261": {
     "command": "show user local",
@@ -177,18 +125,10 @@
   },
   "269": {
     "command": "diagnose test authserver radius r1 pap u1 abc",
-    "reason": "real: \"authenticate 'u1' against 'pap' failed, assigned_rad_session_id=129085\"; simulator: \"command parse error before 'authserver'\""
+    "reason": "real: \"authenticate 'u1' against 'pap' failed, assigned_rad_session_id=129085395890177 session_timeout=0 secs idle_timeout=0 secs!\"; simulator: \"Command fail. Return code -61\""
   },
   "271": {
     "command": "diagnose test authserver ldap l1 u1 abc",
-    "reason": "real: \"authenticate 'u1' against 'l1' failed!\"; simulator: \"command parse error before 'authserver'\""
-  },
-  "282": {
-    "command": "execute fortitoken bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'fortitoken'\""
-  },
-  "283": {
-    "command": "execute fortitoken-mobile bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'fortitoken-mobile'\""
+    "reason": "real: \"authenticate 'u1' against 'l1' failed!\"; simulator: \"Command fail. Return code -61\""
   }
 }

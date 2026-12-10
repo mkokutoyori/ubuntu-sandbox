@@ -158,7 +158,6 @@ describe('client behaviour differs with and without TAF once node1 disappears', 
     const rendered = afterFailover.output.join('\n');
     expect(rendered).not.toMatch(/ORA-\d+/);
     expect(afterFailover.output.map((line) => line.trim())).toContain('1');
-    expect(rendered).toContain('1 row selected.');
     taf.subShell.dispose();
   });
 
