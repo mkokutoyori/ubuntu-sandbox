@@ -7,6 +7,7 @@ import type { SecurityRule, TcpSessionWithoutSyn } from '../../../model/Security
 
 const ADDRESS_TARGETS = ['firewall address', 'firewall addrgrp', 'firewall vip', 'firewall vipgrp'];
 const ADDRESS6_TARGETS = ['firewall address6', 'firewall addrgrp6'];
+const DESTINATION6_TARGETS = [...ADDRESS6_TARGETS, 'firewall vip6', 'firewall vipgrp6'];
 const INTERFACE_TARGETS = ['system interface', 'system zone', 'system sdwan zone'];
 const SERVICE_TARGETS = ['firewall service custom', 'firewall service group'];
 const SCHEDULE_TARGETS = ['firewall schedule recurring', 'firewall schedule onetime'];
@@ -21,6 +22,14 @@ function policyOwnsNat(object: FortiObjectView): boolean {
 
 function usesIpPool(object: FortiObjectView): boolean {
   return policyOwnsNat(object) && object.effective('ippool')[0] === 'enable';
+}
+
+function translatesNat64(object: FortiObjectView): boolean {
+  return object.effective('nat64')[0] === 'enable';
+}
+
+function isIpv6Policy(object: FortiObjectView): boolean {
+  return object.effective('srcaddr6').length > 0 || object.effective('dstaddr6').length > 0;
 }
 
 function denies(object: FortiObjectView): boolean {
@@ -77,7 +86,7 @@ export const FIREWALL_POLICY: FortiTableSpec = {
     refList('srcaddr6', 'Source IPv6 address and address group names.',
       ADDRESS6_TARGETS),
     refList('dstaddr6', 'Destination IPv6 address and address group names.',
-      ADDRESS6_TARGETS),
+      DESTINATION6_TARGETS),
     enable('srcaddr-negate', 'When enabled srcaddr specifies what the source address must NOT be.'),
     enable('dstaddr-negate', 'When enabled dstaddr specifies what the destination address must NOT be.'),
     refList('service', 'Service and service group names.', SERVICE_TARGETS),
@@ -99,7 +108,11 @@ export const FIREWALL_POLICY: FortiTableSpec = {
     },
     {
       ...refList('poolname', 'IP Pool names.', ['firewall ippool']),
-      availableWhen: usesIpPool,
+      availableWhen: (object) => usesIpPool(object) && !isIpv6Policy(object) && !translatesNat64(object),
+    },
+    {
+      ...refList('poolname6', 'IPv6 pool names.', ['firewall ippool6']),
+      availableWhen: (object) => usesIpPool(object) && isIpv6Policy(object) && !translatesNat64(object),
     },
     {
       ...enable('fixedport',
@@ -247,7 +260,8 @@ export const FIREWALL_POLICY: FortiTableSpec = {
       enabled: object.effective('status')[0] !== 'disable',
       natEnabled: object.effective('nat')[0] === 'enable',
       nat64Enabled: object.effective('nat64')[0] === 'enable',
-      natPool: usesIpPool(object) ? object.effective('poolname')[0] : undefined,
+      natPool: usesIpPool(object) && !isIpv6Policy(object) ? object.effective('poolname')[0] : undefined,
+      natPool6: usesIpPool(object) && isIpv6Policy(object) ? [...object.effective('poolname6')] : undefined,
       fixedPort: object.effective('fixedport')[0] === 'enable',
       matchTranslatedDestination: action === 'deny'
         ? object.effective('match-vip')[0] !== 'disable'

@@ -6,6 +6,7 @@
 import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
+import { col } from './_columns';
 
 const IN_OUT: Record<string, string> = { IN: 'IN', OUT: 'OUT', 'IN OUT': 'IN/OUT' };
 
@@ -47,7 +48,7 @@ registerView({
         { name: 'DATA_LEVEL', dataType: oracleNumber() },
         { name: 'DATA_TYPE', dataType: oracleVarchar2(30) },
         { name: 'DEFAULTED', dataType: oracleVarchar2(1) },
-        { name: 'DEFAULT_VALUE', dataType: oracleVarchar2(4000) },
+        col.long('DEFAULT_VALUE'),
         { name: 'DEFAULT_LENGTH', dataType: oracleNumber() },
         { name: 'IN_OUT', dataType: oracleVarchar2(9) },
         { name: 'DATA_LENGTH', dataType: oracleNumber() },

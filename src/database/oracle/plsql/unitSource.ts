@@ -1,13 +1,14 @@
 import { parsePlsql } from './PlsqlParser';
 import { PlsqlLexParseError } from './PlsqlLexer';
 import type { StoredUnitLike } from './PlsqlValue';
-import type { Block, Declaration, Stmt } from './PlsqlAst';
+import type { Block, Declaration, Expr, Stmt } from './PlsqlAst';
 import { PSEUDO_COLUMNS, relationReferences } from './SqlRelationReferences';
 
 export interface PlsqlCompilationError {
   line: number;
   position: number;
   text: string;
+  statement?: { line: number; position: number };
 }
 
 export interface UnitCompilationResult {
@@ -155,6 +156,32 @@ function childStatements(statement: Stmt): Stmt[] {
   }
 }
 
+const PLSQL_PSEUDO_NAMES = new Set(['SYSDATE', 'SYSTIMESTAMP', 'CURRENT_DATE', 'CURRENT_TIMESTAMP', 'LOCALTIMESTAMP', 'USER', 'UID', 'SQLCODE', 'SQLERRM', 'ROWNUM', 'LEVEL', 'TRUE', 'FALSE', 'NULL', 'DBTIMEZONE', 'SESSIONTIMEZONE']);
+
+function expressionNames(expression: Expr | null, out: string[]): void {
+  if (expression === null) return;
+  switch (expression.kind) {
+    case 'ident': out.push(expression.name.toUpperCase()); break;
+    case 'unary': expressionNames(expression.operand, out); break;
+    case 'binary': expressionNames(expression.left, out); expressionNames(expression.right, out); break;
+    case 'isnull': expressionNames(expression.operand, out); break;
+    case 'between': expressionNames(expression.operand, out); expressionNames(expression.low, out); expressionNames(expression.high, out); break;
+    case 'in': expressionNames(expression.operand, out); for (const item of expression.list) expressionNames(item, out); break;
+    case 'like': expressionNames(expression.operand, out); expressionNames(expression.pattern, out); break;
+    default: break;
+  }
+}
+
+function undeclaredInExpressions(statement: Stmt, declared: ReadonlySet<string>, out: string[]): void {
+  const names: string[] = [];
+  if (statement.kind === 'assign') expressionNames(statement.value, names);
+  else if (statement.kind === 'return') expressionNames(statement.value, names);
+  else if (statement.kind === 'if') for (const branch of statement.branches) expressionNames(branch.cond, names);
+  else if (statement.kind === 'while') expressionNames(statement.cond, names);
+  for (const name of names) if (!declared.has(name) && !PLSQL_PSEUDO_NAMES.has(name)) out.push(name);
+  for (const child of childStatements(statement)) undeclaredInExpressions(child, declared, out);
+}
+
 function undeclaredReferences(statement: Stmt, declared: ReadonlySet<string>, known: ReadonlySet<string>, out: string[]): void {
   if (statement.kind === 'call' && !statement.name.includes('.')) {
     const name = statement.name.toUpperCase();
@@ -177,7 +204,30 @@ function semanticErrors(unit: StoredUnitLike, program: Block, sourceLines: reado
     for (const declaration of block.declarations) if (declaration.kind === 'subprogram' && declaration.block) walk(declaration.block);
   };
   walk(program);
+  const inExpressions: string[] = [];
+  if (!unit.name.includes('.')) {
+    const walkExpressions = (block: Block): void => {
+      for (const statement of block.body) undeclaredInExpressions(statement, declared, inExpressions);
+      for (const handler of block.handlers) for (const statement of handler.body) undeclaredInExpressions(statement, declared, inExpressions);
+      for (const declaration of block.declarations) if (declaration.kind === 'subprogram' && declaration.block) walkExpressions(declaration.block);
+    };
+    walkExpressions(program);
+  }
   const errors: PlsqlCompilationError[] = [];
+  const { text: flat, lineStarts: flatStarts } = flatSource(sourceLines);
+  for (const name of [...new Set(inExpressions)].filter(candidate => !found.includes(candidate))) {
+    const occurrence = new RegExp(`(?:^|[^\\w.])(${name})\\b`, 'i').exec(flat.replace(/'(?:[^']|'')*'/g, match => ' '.repeat(match.length)));
+    if (occurrence === null) continue;
+    const identifierAt = occurrence.index + occurrence[0].length - name.length;
+    const boundaries = [...flat.slice(0, identifierAt).matchAll(/(?:;|\b(?:BEGIN|THEN|ELSE|LOOP|AS|IS)\b)\s*/gi)];
+    const last = boundaries[boundaries.length - 1];
+    const statementAt = last === undefined ? identifierAt : last.index! + last[0].length;
+    const statement = positionOf(statementAt, flatStarts);
+    errors.push(
+      { ...positionOf(identifierAt, flatStarts), text: `PLS-00201: identifier '${name}' must be declared`, statement },
+      { ...statement, text: 'PL/SQL: Statement ignored', statement },
+    );
+  }
   for (const name of [...new Set(found)]) {
     const pattern = new RegExp(`(?:^|[^\\w.])${name}\\b`, 'i');
     let line = 2;
@@ -206,7 +256,7 @@ export function compileStoredUnit(unit: StoredUnitLike, sourceLines: readonly st
   try {
     const program = parsePlsql(`DECLARE ${buildSubprogramSource(unit)} BEGIN NULL; END;`);
     const errors = [...semanticErrors(unit, program, sourceLines, knownProcedures), ...staticSqlErrors(program, sourceLines, relationExists)]
-      .sort((a, b) => a.line - b.line || a.position - b.position);
+      .sort((a, b) => (a.statement ?? a).line - (b.statement ?? b).line || (a.statement ?? a).position - (b.statement ?? b).position);
     return errors.length === 0 ? { ok: true, errors: [] } : { ok: false, errors };
   } catch (e) {
     const line = e instanceof PlsqlLexParseError && e.line > 0 ? e.line : 1;

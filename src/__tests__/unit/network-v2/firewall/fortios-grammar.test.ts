@@ -421,7 +421,7 @@ describe('la validation vient du schema', () => {
     const { sh } = shell();
     run(sh, 'config firewall policy', 'edit 1');
 
-    expect(run(sh, 'set policyid 7')).toContain('read-only');
+    expect(run(sh, 'set policyid 7')).toContain("command parse error before 'policyid'");
   });
 });
 

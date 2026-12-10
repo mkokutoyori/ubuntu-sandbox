@@ -182,7 +182,7 @@ describe('phase 2 : les selecteurs', () => {
     const refus = sh.execute('delete "vers_site_b"');
     run(sh, 'end');
 
-    expect(refus).toMatch(/used by other entries/i);
+    expect(refus).toMatch(/used by other \d+ entries/i);
     expect(fw.getTunnelTable().getPhase2('vers_site_b_p2')).toBeDefined();
   });
 

@@ -97,3 +97,7 @@ export const EXECUTE_BRANCHES: readonly DiagnoseBranch[] = [
 ];
 
 export const EXECUTE_SILENT_BRANCHES: readonly string[] = ['update-list'];
+
+export const GET_INCOMPLETE_BRANCHES: readonly string[] = ['firewall iprope', 'system checksum', 'system info', 'system session-helper-info'];
+
+export const GET_SILENT_BRANCHES: readonly string[] = ['router info', 'router info6', 'system fortiguard-log-service', 'system fortiguard-service', 'system central-mgmt', 'system cmdb', 'system fortianalyzer-connectivity', 'system session6', 'webfilter override-usr', 'ips session', 'ips view-map', 'ips rule-settings', 'application rule-settings'];

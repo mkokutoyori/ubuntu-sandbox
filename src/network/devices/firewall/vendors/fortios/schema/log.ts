@@ -1,6 +1,6 @@
 import * as rejections from './rejections';
 import {
-  address, choice, count, enable, reference, word,
+  address, choice, count, enable, reference, refList, word,
   type FortiTableSpec,
 } from './types';
 import { DEFAULT_LOG_FULL_THRESHOLDS } from '../../../logging/LogFullEvent';
@@ -74,6 +74,7 @@ function syslogSetting(
       { ...choice('format', 'Log format.', FORMATS, 'default'), unimplementedValues: { json: NO_JSON_LOG } },
       {
         ...address('source-ip', 'Source IP address of syslog.'),
+        rejects: rejections.nodeCheckedAddress('source-ip'),
         unimplemented: 'the syslog agent stamps the address of the egress or named interface; '
           + 'it has no per-collector source address, and a reliable (TCP) collector would ignore it.',
       },
@@ -212,7 +213,7 @@ export const LOG_DISK_SETTING: FortiTableSpec = {
     {
       ...count('max-policy-packet-capture-size',
         'Maximum size of policy sniffer in MB, 0 for unlimited.',
-        0, 4294967295, 0),
+        0, 4294967295, 100),
       rejects: rejections.invalidCaptureSize,
     },
     count('log-quota', 'Disk log quota (MB).', 0, 4294967295, 0),
@@ -315,6 +316,7 @@ export const LOG_SETTING: FortiTableSpec = {
         'Enable/disable adding resolved domain names to traffic logs.'),
       unimplemented: 'this simulator resolves names forward only, so a traffic '
         + 'log has no name to add to an address',
+      showInGet: true,
     },
     enable('resolve-port', 'Enable/disable adding resolved service names to traffic logs.', true),
     enable('log-user-in-upper', 'Enable/disable logs with user-in-upper.'),
@@ -339,6 +341,7 @@ export const LOG_SETTING: FortiTableSpec = {
     enable('long-live-session-stat', 'Enable/disable long-live-session statistics logging.', true),
     enable('extended-utm-log', 'Enable/disable extended UTM logging.'),
     enable('log-invalid-packet', 'Enable/disable invalid packet traffic logging.'),
+    { ...refList('custom-log-fields', 'Custom fields to append to all log messages.', ['log custom-field']), defaultValue: [] },
   ],
   onCommit(object, context) {
     context.device.applyLogSettings({

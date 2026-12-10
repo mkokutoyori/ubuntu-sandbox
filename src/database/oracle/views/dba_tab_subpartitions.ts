@@ -4,7 +4,7 @@ import { columnsOf, rowsOf, type ColumnSpec } from './_columns';
 import { locatePartition, locateSubpartition } from '../partitioning/PartitionRouter';
 
 const SPEC: readonly ColumnSpec[] = [
-  ['TABLE_OWNER', 'str', 128], ['TABLE_NAME', 'str', 128], ['PARTITION_NAME', 'str', 128], ['SUBPARTITION_NAME', 'str', 128], ['HIGH_VALUE', 'str', 4000], ['HIGH_VALUE_LENGTH', 'num'],
+  ['TABLE_OWNER', 'str', 128], ['TABLE_NAME', 'str', 128], ['PARTITION_NAME', 'str', 128], ['SUBPARTITION_NAME', 'str', 128], ['HIGH_VALUE', 'long'], ['HIGH_VALUE_LENGTH', 'num'],
   ['PARTITION_POSITION', 'num'], ['SUBPARTITION_POSITION', 'num'], ['TABLESPACE_NAME', 'str', 30], ['PCT_FREE', 'num'], ['PCT_USED', 'num'], ['INI_TRANS', 'num'], ['MAX_TRANS', 'num'],
   ['INITIAL_EXTENT', 'num'], ['NEXT_EXTENT', 'num'], ['MIN_EXTENT', 'num'], ['MAX_EXTENT', 'num'], ['MAX_SIZE', 'num'], ['PCT_INCREASE', 'num'], ['FREELISTS', 'num'], ['FREELIST_GROUPS', 'num'],
   ['LOGGING', 'str', 3], ['COMPRESSION', 'str', 8], ['COMPRESS_FOR', 'str', 30], ['NUM_ROWS', 'num'], ['BLOCKS', 'num'], ['EMPTY_BLOCKS', 'num'], ['AVG_SPACE', 'num'], ['CHAIN_CNT', 'num'],

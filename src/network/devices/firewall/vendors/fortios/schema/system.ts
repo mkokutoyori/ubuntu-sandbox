@@ -1,7 +1,8 @@
 import * as rejections from './rejections';
+import { IPAddress } from '../../../../../core/types';
 import {
   address, addressMask, choice, count, enable, reference, refList, text, word,
-  type FortiAttributeSpec, type FortiObjectView, type FortiTableSpec,
+  type FortiAttributeSpec, type FortiObjectView, type FortiRejection, type FortiTableSpec,
   type LldpSetting,
   type LldpVdomSetting,
 } from './types';
@@ -394,13 +395,14 @@ export const SYSTEM_PASSWORD_POLICY: FortiTableSpec = {
     {
       ...count('expire-day',
         'Number of days before an administrator password expires.', 1, 999, 90),
-      availableWhen: (object) => object.effective('expire-status')[0] === 'enable',
+      availableWhen: (object) => object.effective('status')[0] === 'enable' && object.effective('expire-status')[0] === 'enable',
     },
     enable('reuse-password', 'Enable/disable reuse of a previous password.', true),
     count('reuse-password-limit',
       'Number of the kept passwords that may still be reused.',
       MIN_REUSE_PASSWORD_LIMIT, MAX_REUSE_PASSWORD_LIMIT,
       DEFAULT_REUSE_PASSWORD_LIMIT),
+    enable('login-lockout-upon-downgrade', 'Enable/disable administrative user login lockout upon downgrade.'),
   ],
   onCommit(object, context) {
     context.device.applyPasswordExpiry({
@@ -423,8 +425,18 @@ export const SYSTEM_EMAIL_SERVER: FortiTableSpec = {
   renderOrder: 16,
   help: 'Configure the email server used by the FortiGate.',
   attributes: [
-    text('server', 'SMTP server IPv4 address.'),
-    text('reply-to', 'Reply-To email address.'),
+    choice('type', 'Use FortiGuard Message service or custom email server.', [{ keyword: 'custom', description: 'Use custom email server.' }], 'custom'),
+    { ...text('server', 'SMTP server IP address or hostname.'), defaultValue: ['fortinet-notifications.com'] },
+    count('port', 'SMTP server port.', 1, 65535, 465),
+    address('source-ip', 'SMTP server IPv4 source IP.', '0.0.0.0'),
+    { ...text('source-ip6', 'SMTP server IPv6 source IP.', '::'), quoted: false },
+    enable('authenticate', 'Enable/disable authentication.'),
+    enable('validate-server', 'Enable/disable validation of server certificate.'),
+    choice('security', 'Connection security used by the email server.', [{ keyword: 'none', description: 'None.' }, { keyword: 'starttls', description: 'STARTTLS.' }, { keyword: 'smtps', description: 'SSL/TLS.' }], 'smtps'),
+    choice('ssl-min-proto-version', 'Minimum supported protocol version for SSL/TLS connections (default is to follow system global setting).', [{ keyword: 'default', description: 'Follow system global setting.' }, { keyword: 'SSLv3', description: 'SSLv3.' }, { keyword: 'TLSv1', description: 'TLSv1.' }], 'default'),
+    choice('interface-select-method', 'Specify how to select outgoing interface to reach server.', [{ keyword: 'auto', description: 'Set outgoing interface automatically.' }, { keyword: 'sdwan', description: 'Set outgoing interface by SD-WAN or policy routing rules.' }, { keyword: 'specify', description: 'Set outgoing interface manually.' }], 'auto'),
+    count('vrf-select', 'VRF ID used for connection to server.', 0, 511, 0),
+    { ...text('reply-to', 'Reply-To email address.'), hidden: true },
   ],
   onCommit(object, context) {
     context.device.applyEmailServer({
@@ -607,6 +619,7 @@ export const SYSTEM_INTERFACE: FortiTableSpec = {
         { keyword: 'vlan', description: 'VLAN sub-interface.' },
         { keyword: 'loopback', description: 'Loopback interface.' },
         { keyword: 'aggregate', description: 'Link aggregate interface.' },
+        { keyword: 'redundant', description: 'Redundant interface.' },
       ], 'physical'),
       availableWhen: (object) => !object.hasPhysicalKey(),
     },
@@ -622,11 +635,12 @@ export const SYSTEM_INTERFACE: FortiTableSpec = {
       quoted: true,
       multiValue: true,
       referenceTo: ['system interface'],
+      checkedName: 'interface-name',
       parts: [{
         name: 'member', type: 'WORD',
         description: 'Physical interface name.',
       }],
-      availableWhen: isAggregate,
+      availableWhen: object => isAggregate(object) || interfaceType(object) === 'redundant',
     },
     {
       ...choice('lacp-mode', 'LACP mode.', [
@@ -783,8 +797,21 @@ export const SYSTEM_INTERFACE: FortiTableSpec = {
     ], 'vdom'),
   ],
   children: [SYSTEM_INTERFACE_IPV6],
+  commitDefaultsFrom: object => (object.effective('type')[0] === 'vlan' ? { role: ['lan'] } : {}),
+  derivedEntries: object => {
+    const role = object.effective('role')[0];
+    if (role !== 'lan' && role !== 'dmz') return [];
+    const [ip, mask] = object.effective('ip');
+    const values: Record<string, readonly string[]> = { type: ['interface-subnet'], interface: [object.key] };
+    if (ip !== undefined && mask !== undefined && ip !== '0.0.0.0') {
+      const network = new IPAddress(ip).toUint32() & new IPAddress(mask).toUint32();
+      values.subnet = [IPAddress.fromUint32(network >>> 0).toString(), mask];
+    }
+    return [{ path: ['firewall', 'address'], key: `${object.key} address`, values }];
+  },
   onCommit(object, context) {
     if ((object.effective('vdom')[0] ?? '') === '') return "Attribute 'vdom' MUST be set.";
+    if (object.effective('type')[0] === 'vlan' && (object.effective('interface')[0] ?? '') === '') return "Attribute 'interface' MUST be set.";
     const mode = object.effective('mode')[0];
     const ip = mode === 'static' && isRouted(object) ? object.effective('ip') : [];
     context.device.applyInterface(object.key, {
@@ -892,9 +919,30 @@ export const SYSTEM_DNS: FortiTableSpec = {
   attributes: [
     address('primary', 'Primary DNS server IP address.', '96.45.45.45'),
     address('secondary', 'Secondary DNS server IP address.', '96.45.46.46'),
+    choice('protocol', 'DNS transport protocols.', [{ keyword: 'cleartext', description: 'DNS over UDP/53, DNS over TCP/53.' }], 'cleartext'),
+    { ...word('ssl-certificate', 'Name of local certificate for SSL connections.'), defaultValue: ['Fortinet_Factory'] },
     { ...word('domain', 'Search suffix list for hostname lookup.'), rejects: rejections.invalidDnsDomain },
-    enable('cache-notfound-responses', 'Enable/disable response from the DNS server when a record is not in cache.'),
+    { ...text('ip6-primary', 'Primary DNS server IPv6 address.', '::'), quoted: false },
+    { ...text('ip6-secondary', 'Secondary DNS server IPv6 address.', '::'), quoted: false },
+    count('timeout', 'DNS query timeout interval in seconds (1 - 10).', 1, 10, 5),
+    count('retry', 'Number of times to retry (0 - 5).', 0, 5, 2),
+    count('dns-cache-limit', 'Maximum number of records in the DNS cache.', 0, 4294967295, 5000),
     count('dns-cache-ttl', 'Duration in seconds that the DNS cache retains information.', 60, 86400, 1800),
+    enable('cache-notfound-responses', 'Enable/disable response from the DNS server when a record is not in cache.'),
+    address('source-ip', 'IP address used by the DNS server as its source IP.', '0.0.0.0'),
+    { ...word('source-ip-interface', 'IP address of the specified interface as the source IP address.'), defaultValue: [] },
+    { ...text('root-servers', 'DNS root server IP addresses.'), quoted: false, multiValue: true, defaultValue: [] },
+    choice('interface-select-method', 'Specify how to select outgoing interface to reach server.', [{ keyword: 'auto', description: 'Set outgoing interface automatically.' }, { keyword: 'sdwan', description: 'Set outgoing interface by SD-WAN or policy routing rules.' }, { keyword: 'specify', description: 'Set outgoing interface manually.' }], 'auto'),
+    count('vrf-select', 'VRF ID used for connection to server (0 - 511).', 0, 511, 0),
+    choice('server-select-method', 'Specify how configured servers are prioritized.', [{ keyword: 'least-rtt', description: 'Select servers based on least round trip time.' }, { keyword: 'failover', description: 'Select servers based on the order they are configured.' }], 'least-rtt'),
+    address('alt-primary', 'Alternate primary DNS server.', '0.0.0.0'),
+    address('alt-secondary', 'Alternate secondary DNS server.', '0.0.0.0'),
+    choice('log', 'Local DNS log setting.', [{ keyword: 'disable', description: 'Disable.' }, { keyword: 'error', description: 'Enable local DNS error log.' }, { keyword: 'all', description: 'Enable local DNS log.' }], 'disable'),
+    count('fqdn-cache-ttl', 'FQDN cache time to live in seconds (0 - 86400, default = 0).', 0, 86400, 0),
+    count('fqdn-max-refresh', 'FQDN cache maximum refresh time in seconds (3600 - 86400, default = 3600).', 3600, 86400, 3600),
+    count('fqdn-min-refresh', 'FQDN cache minimum refresh time in seconds (10 - 3600, default = 60).', 10, 3600, 60),
+    count('hostname-ttl', 'TTL of hostname table entries (60 - 86400).', 60, 86400, 86400),
+    count('hostname-limit', 'Limit of the number of hostname table entries (0 - 50000).', 0, 50000, 5000),
   ],
   onCommit(object, context) {
     context.device.applyDnsSettings({
@@ -1055,7 +1103,7 @@ export const SYSTEM_DHCP_SERVER: FortiTableSpec = {
     },
     {
       ...count('lease-time', 'Lease time in seconds, 0 means unlimited.', 0, 8640000, 604800),
-      rejects: rejections.invalidLeaseTime,
+      rejects: (value: string) => rejections.invalidUnsignedInteger(value) ?? rejections.invalidLeaseTime(value),
       acceptsValue: (value: string) => {
         const seconds = Number(value);
         return seconds === 0 || (seconds >= 300 && seconds <= 8640000);
@@ -1069,11 +1117,11 @@ export const SYSTEM_DHCP_SERVER: FortiTableSpec = {
       { keyword: 'default', description: 'Use the system DNS servers.' },
       { keyword: 'specify', description: 'Use the servers named below.' },
     ], 'specify'),
-    address('dns-server1', 'DNS server 1.'),
-    address('dns-server2', 'DNS server 2.'),
-    address('dns-server3', 'DNS server 3.'),
-    address('dns-server4', 'DNS server 4.'),
-    word('domain', 'Domain name suffix for the IP addresses that the DHCP server assigns.'),
+    { ...address('dns-server1', 'DNS server 1.'), availableWhen: (object: FortiObjectView) => object.effective('dns-service')[0] === 'specify' },
+    { ...address('dns-server2', 'DNS server 2.'), availableWhen: (object: FortiObjectView) => object.effective('dns-service')[0] === 'specify' },
+    { ...address('dns-server3', 'DNS server 3.'), availableWhen: (object: FortiObjectView) => object.effective('dns-service')[0] === 'specify' },
+    { ...address('dns-server4', 'DNS server 4.'), availableWhen: (object: FortiObjectView) => object.effective('dns-service')[0] === 'specify' },
+    { ...word('domain', 'Domain name suffix for the IP addresses that the DHCP server assigns.'), rejects: rejections.invalidDomainSuffix },
     choice('ntp-service', 'Options for assigning Network Time Protocol (NTP) servers to DHCP clients.', [
       { keyword: 'local', description: 'Use the FortiGate as the NTP server.' },
       { keyword: 'default', description: 'Use the system NTP servers.' },
@@ -1185,6 +1233,11 @@ export const SYSTEM_DHCP_SERVER: FortiTableSpec = {
           availableWhen: (object: FortiObjectView) => object.effective('type')[0] === 'ip',
         },
       ],
+      onCommit(object) {
+        const isIp = object.effective('type')[0] === 'ip';
+        const present = isIp ? object.effective('ip').length > 0 : (object.effective('value')[0] ?? '') !== '';
+        return present ? undefined : 'value must be set!\nobject check operator error, -651, discard the setting';
+      },
     },
     {
       path: ['reserved-address'],
@@ -1264,9 +1317,17 @@ export const SYSTEM_DHCP_SERVER: FortiTableSpec = {
           expectedValue: 'an integer in range[300-8640000], or 0 for the default lease time.',
         },
       ],
+      onCommit(object) {
+        const start = object.effective('start-ip')[0] ?? '0.0.0.0';
+        const end = object.effective('end-ip')[0] ?? '0.0.0.0';
+        if (new IPAddress(start).toUint32() <= new IPAddress(end).toUint32()) return undefined;
+        return `Start-ip: ${start} is greater than end-ip: ${end}.\nobject check operator error, -40, discard the setting\n@end -40`;
+      },
     },
   ],
   onCommit(object, context) {
+    if ((object.effective('netmask')[0] ?? '0.0.0.0') === '0.0.0.0') return 'Netmask cannot be 0.0.0.0.\nobject check operator error, -56, discard the setting';
+    if (context.device.interfaceIsDhcpClient(object.effective('interface')[0] ?? '')) return 'Regular(Ethernet) DHCP servers cannot be created on interfaces that do not have a static IP address.\nobject set operator error, -236 discard the setting';
     return context.device.applyDhcpScope({
       id: object.key,
       enabled: object.effective('status')[0] !== 'disable',
@@ -1510,6 +1571,9 @@ const NTP_KEY_TYPES = [
 const NTP_KEY_ID = (help: string) => count('key-id', help, 0, 4294967295, 0);
 const NTP_KEY = { ...text('key', 'Key for authentication.'), quoted: true, secret: true };
 
+const ntpAuthenticates = (object: FortiObjectView): boolean =>
+  object.effective('server-mode')[0] === 'enable' && object.effective('authentication')[0] === 'enable';
+
 export const SYSTEM_NTP: FortiTableSpec = {
   path: ['system', 'ntp'],
   kind: 'object',
@@ -1517,22 +1581,23 @@ export const SYSTEM_NTP: FortiTableSpec = {
   accessGroup: 'sysgrp',
   renderOrder: 75,
   help: 'Configure system NTP information.',
+  factorySettings: { ntpsync: ['enable'], 'server-mode': ['enable'] },
   attributes: [
-    enable('authentication', 'Enable/disable authentication.'),
-    refList('interface', 'FortiGate interface(s) with NTP server mode enabled. Devices on your network can contact these interfaces for NTP services.',
-      ['system interface']),
-    NTP_KEY,
-    NTP_KEY_ID('Key ID for authentication.'),
-    choice('key-type', 'Key type for authentication (MD5, SHA1, SHA256).', NTP_KEY_TYPES, 'MD5'),
     enable('ntpsync', 'Enable/disable setting the FortiGate system time by synchronizing with an NTP Server.'),
-    enable('server-mode', 'Enable/disable FortiGate NTP Server Mode. Your FortiGate becomes an NTP server for other devices on your network. The FortiGate relays NTP requests to its configured NTP server.'),
-    { ...address('source-ip', 'Source IP address for communication to the NTP server.', '0.0.0.0'), rejects: rejections.nodeCheckedAddress('source-ip') },
-    { ...text('source-ip6', 'Source IPv6 address for communication to the NTP server.', '::'), quoted: false },
-    count('syncinterval', 'NTP synchronization interval (1 - 1440 min).', 1, 1440, 60),
     choice('type', 'Use the FortiGuard NTP server or any other available NTP Server.', [
       { keyword: 'fortiguard', description: 'Use the FortiGuard NTP server.' },
       { keyword: 'custom', description: 'Use any other available NTP server.' },
     ], 'fortiguard'),
+    count('syncinterval', 'NTP synchronization interval (1 - 1440 min).', 1, 1440, 60),
+    { ...address('source-ip', 'Source IP address for communication to the NTP server.', '0.0.0.0'), rejects: (value, object, environment) => rejections.nodeCheckedAddress('source-ip')(value) ?? rejections.addressOwnedByInterface(address => ({ lines: [`${address} does not match any interface ip in vdom root.`, `node_check_object fail! for source-ip ${address}`], code: -8 }))(value, object, environment) },
+    { ...text('source-ip6', 'Source IPv6 address for communication to the NTP server.', '::'), quoted: false },
+    enable('server-mode', 'Enable/disable FortiGate NTP Server Mode. Your FortiGate becomes an NTP server for other devices on your network. The FortiGate relays NTP requests to its configured NTP server.'),
+    { ...enable('authentication', 'Enable/disable authentication.'), availableWhen: (object) => object.effective('server-mode')[0] === 'enable' },
+    { ...refList('interface', 'FortiGate interface(s) with NTP server mode enabled. Devices on your network can contact these interfaces for NTP services.',
+      ['system interface']), defaultValue: ['fortilink'], availableWhen: (object) => object.effective('server-mode')[0] === 'enable' },
+    { ...NTP_KEY, availableWhen: ntpAuthenticates },
+    { ...NTP_KEY_ID('Key ID for authentication.'), availableWhen: ntpAuthenticates },
+    { ...choice('key-type', 'Key type for authentication (MD5, SHA1, SHA256).', NTP_KEY_TYPES, 'MD5'), availableWhen: ntpAuthenticates },
   ],
   children: [
     {
@@ -1611,6 +1676,17 @@ export const SYSTEM_NTP: FortiTableSpec = {
   },
 };
 
+const SESSION_TTL_MIN_SEC = 300;
+const SESSION_TTL_MAX_SEC = 2_764_800;
+
+function sessionTtlRejection(name: string, minimum: number): (value: string) => FortiRejection | null {
+  return (value) => {
+    if (value === 'never' && name === 'default') return null;
+    if (/^\d+$/.test(value) && Number(value) >= minimum && Number(value) <= SESSION_TTL_MAX_SEC) return null;
+    return { lines: [`The value must be between ${minimum} and ${SESSION_TTL_MAX_SEC}`, `node_check_object fail! for ${name} ${value}`], code: -2 };
+  };
+}
+
 const SESSION_TTL_PORT: FortiTableSpec = {
   path: ['port'],
   kind: 'table',
@@ -1621,10 +1697,11 @@ const SESSION_TTL_PORT: FortiTableSpec = {
   renderOrder: 78,
   help: 'Configure a session TTL for one protocol and port range.',
   attributes: [
+    { name: 'id', help: 'Table entry ID.', quoted: false, readOnly: true, parts: [{ name: 'id', type: 'INT', description: 'Table entry ID.', range: [0, 65535] }] },
     count('protocol', 'Protocol number. 0 matches every protocol.', 0, 255, 0),
     count('start-port', 'First port of the range.', 0, 65535, 0),
     count('end-port', 'Last port of the range.', 0, 65535, 65535),
-    count('timeout', 'Session timeout in seconds.', 1, 604800, 300),
+    { ...count('timeout', 'Session timeout in seconds.', 1, 2_764_800, 300), rejects: sessionTtlRejection('timeout', 1) },
   ],
   onCommit(object, context) {
     context.device.applySessionTtlPort({
@@ -1640,8 +1717,6 @@ const SESSION_TTL_PORT: FortiTableSpec = {
   },
 };
 
-const SESSION_TTL_MIN_SEC = 300;
-const SESSION_TTL_MAX_SEC = 2_764_800;
 
 function sessionTtlSeconds(value: string): number | null {
   if (value === 'never') return Number.POSITIVE_INFINITY;
@@ -1702,6 +1777,7 @@ export const SYSTEM_SESSION_TTL: FortiTableSpec = {
         description: 'Session timeout in seconds <300-2764800>, or `never`.',
       }],
       defaultValue: ['3600'],
+      rejects: sessionTtlRejection('default', SESSION_TTL_MIN_SEC),
       acceptsValue: (value) => sessionTtlSeconds(value) !== null,
       expectedValue: '<300-2764800> (minimum 300, maximum 2764800) or `never`.',
     },

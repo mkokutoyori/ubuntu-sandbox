@@ -1,0 +1,262 @@
+config system console
+set output standard
+end
+config firewall ippool6
+show
+get
+bogus
+edit
+delete
+set startip ::1
+edit p6a
+show full
+set startip 2001:db8:1::10
+set endip 2001:db8:1::20
+set comments "pool a"
+set nat46 enable
+show
+get
+next
+edit p6a
+set startip 2001:db8:1::0
+set endip 2001:db8:1::ff
+next
+edit p6a
+show
+set add-nat46-route disable
+get
+set nat46 disable
+set add-nat46-route disable
+next
+edit p6b
+set startip 2001:db8:1::30
+set endip 2001:db8:1::10
+end
+config firewall ippool6
+edit p6c
+set startip fe80::1
+set endip fe80::5
+set startip 10.0.0.1
+set endip zzz
+set nat46 maybe
+set comments 'a b c'
+set bogus 1
+next
+edit p6d
+set startip 2001:db8::1
+next
+edit p6d
+set endip 2001:db8::9
+set type nptv6
+set internal-prefix 2001:db8:a::/64
+set external-prefix 2001:db8:b::/64
+get
+next
+edit p6e
+set type nptv6
+next
+edit p6f
+set type nptv6
+set internal-prefix 2001:db8:a::/70
+set external-prefix 2001:db8:b::/64
+next
+delete p6z
+delete p6c
+end
+config firewall vip6
+show
+edit v6a
+show full
+set extip 2001:db8:100::10
+set mappedip 2001:db8:200::10
+set extport 80
+set portforward enable
+set extport 80
+set mappedport 8080
+set protocol tcp
+show
+get
+next
+edit v6b
+set extip 2001:db8:100::10-2001:db8:100::20
+set mappedip 2001:db8:200::10-2001:db8:200::20
+next
+edit v6c
+set extip 10.1.1.1
+set mappedip 10.1.1.2
+set type nat
+set type bogus
+set ndp-reply disable
+set src-filter 2001:db8::/32
+set src-filter bogus
+unset extip
+next
+edit v6a
+set extport 70000
+set extport 90-80
+set extport 80-90
+set mappedport 0
+set portforward disable
+show
+set comment x
+set color 99
+set color 5
+set uuid abc
+set nat66 disable
+set nat64 disable
+next
+edit v6d
+set extip 2001:db8:100::50
+set mappedip 2001:db8:200::50
+set nat66 disable
+set nat64 enable
+next
+edit v6e
+set extip 2001:db8:100::60
+set mappedip 2001:db8:200::60
+set portforward enable
+set protocol sctp
+set protocol icmp
+set extport 1-10
+set mappedport 1-5
+next
+edit v6e
+show
+get
+end
+config firewall vip6
+edit v6s
+set type server-load-balance
+set extip 2001:db8:100::70
+set server-type tcp
+set ldb-method round-robin
+set ldb-method bogus
+set server-type bogus
+show
+get
+set server-type http
+set server-type https
+set ?
+config realservers
+edit 1
+set ip 2001:db8::5
+set port 80
+set status active
+set weight 5
+show
+next
+edit 0
+end
+end
+next
+delete v6s
+end
+config firewall vipgrp6
+show
+edit g6a
+set member v6a v6x
+set member v6a
+set interface port1
+set color 3
+show
+next
+edit g6b
+next
+edit g6b
+set member v6a
+set color 99
+set comments hello
+set uuid abc
+next
+edit g6b
+get
+show
+end
+config firewall central-snat-map
+show
+edit 0
+show full
+set type ipv6
+set orig-addr6 all
+set dst-addr6 all
+set nat46 enable
+set nat64 enable
+set nat enable
+set nat-ippool6 p6a
+set nat-ippool6 nope
+set protocol 6
+set protocol 300
+set orig-port 80-90
+set orig-port 0
+get
+show
+next
+end
+config firewall central-snat-map
+edit 0
+set type ipv6
+set orig-addr6 all
+set dst-addr6 all
+set nat-ippool6 p6a
+show
+next
+delete 1
+delete 99
+end
+config firewall policy
+edit 0
+set srcaddr6 all
+set dstaddr6 all
+set action accept
+set schedule always
+set service ALL
+set nat64 enable
+set nat46 enable
+set nat66 enable
+set ippool enable
+set poolname6 p6a
+set poolname6 nope
+set poolname p6a
+set poolname nope
+show
+get
+unset nat64
+next
+edit 0
+set srcaddr all
+set dstaddr all
+set action accept
+set schedule always
+set service ALL
+set nat46 enable
+set ippool enable
+set poolname p6a
+set poolname6 p6a
+next
+delete 1
+delete 2
+end
+config firewall ippool6
+delete p6a
+end
+config firewall vip6
+delete v6a
+delete v6e
+end
+show firewall ippool6
+get firewall vip6
+config firewall vipgrp6
+delete g6a
+delete g6b
+end
+config firewall vip6
+delete v6a
+delete v6b
+delete v6d
+delete v6e
+end
+config firewall ippool6
+delete p6a
+delete p6d
+delete p6e
+end

@@ -57,6 +57,7 @@ export interface AdminConnectAuth {
 }
 import type { ExecutionContext } from '../engine/executor/BaseExecutor';
 import type { ResultSet } from '../engine/executor/ResultSet';
+import { missingRelation, oracleFailure } from './OracleFailure';
 import { ORACLE_ERRORS, oracleError, oracleErrorCode } from './OracleConfig';
 import { ParserError } from '../engine/parser/ParserError';
 import { emptyResult } from '../engine/executor/ResultSet';
@@ -1174,6 +1175,16 @@ export class OracleDatabase implements SqlCommandHost {
   private triggerDepth = 0;
 
   compileTrigger(trigger: TriggerMeta): PlsqlCompilationError[] {
+    this.lastCompiledUnit = { schema: trigger.schema, name: trigger.name, type: 'TRIGGER' };
+    if (!trigger.forEachRow) {
+      const bind = /:(NEW|OLD)\.(\w+)/i.exec(trigger.body);
+      if (bind !== null) {
+        const before = trigger.body.slice(0, bind.index);
+        const line = before.split('\n').length;
+        const position = bind.index - (before.lastIndexOf('\n') + 1) + 1;
+        return [{ line, position, text: `PLS-00049: bad bind variable '${bind[1].toUpperCase()}.${bind[2].toUpperCase()}'` }];
+      }
+    }
     let body = bareTriggerBody(trigger.body);
     const when = /^WHEN\s*\(/i.exec(body);
     if (when !== null) {
@@ -1275,9 +1286,7 @@ export class OracleDatabase implements SqlCommandHost {
       { schema: (stmt.schema ?? ctx.currentSchema).toUpperCase(), name: stmt.table.toUpperCase() },
       { exists: (target) => this.storage.getTableMeta(target.schema, target.name) != null, publicFallback: stmt.schema === undefined },
     );
-    if (!this.storage.getTableMeta(owner, table)) {
-      return emptyResult('ORA-00942: table or view does not exist');
-    }
+    if (!this.storage.getTableMeta(owner, table)) throw missingRelation(owner, table);
     const modeMap: Record<LockTableStatement['lockMode'], 2 | 3 | 4 | 5 | 6> = {
       'ROW SHARE': 2, 'SHARE UPDATE': 2, 'ROW EXCLUSIVE': 3,
       'SHARE': 4, 'SHARE ROW EXCLUSIVE': 5, 'EXCLUSIVE': 6,
@@ -1381,7 +1390,7 @@ export class OracleDatabase implements SqlCommandHost {
     const key = `${schema}.${stmt.name}`;
     const unit = this.storedUnits.get(key);
     const wanted = stmt.objectKind;
-    if (!unit || unit.type !== wanted) throw new OracleError(4043, `object ${stmt.name} does not exist`);
+    if (!unit || unit.type !== wanted) throw oracleFailure(ORACLE_ERRORS.ORA_04043, stmt.name);
     const bodyOnly = wanted === 'PACKAGE' && stmt.part === 'BODY';
     const label = wanted === 'PROCEDURE' ? 'Procedure' : wanted === 'FUNCTION' ? 'Function' : bodyOnly ? 'Package body' : 'Package';
     if (wanted === 'PACKAGE') {
@@ -1485,6 +1494,13 @@ export class OracleDatabase implements SqlCommandHost {
 
       flush();
       if (!outcome.ok && outcome.error) {
+        const notProcedure = /^PLS-00221: '([^']+)'/.exec(outcome.error.message);
+        if (notProcedure !== null) {
+          const line = outcome.error.line ?? 1;
+          const column = sql.split('\n')[line - 1]?.toUpperCase().indexOf(notProcedure[1]) ?? -1;
+          const where = [String(line), String(column < 0 ? 1 : column + 1)] as const;
+          return emptyResult(`${oracleError(ORACLE_ERRORS.ORA_06550, ...where, '00221', outcome.error.message.replace(/^PLS-00221: /, ''))}\n${oracleError(ORACLE_ERRORS.ORA_06550, ...where, '', '').split('\n')[0]}\nPL/SQL: Statement ignored`);
+        }
         const failed = emptyResult(`${outcome.error.message}\nORA-06512: at line ${outcome.error.line ?? 1}`);
         if (ctx.serverOutput && output.length > 0) failed.printedBefore = [...output];
         return failed;
@@ -1912,7 +1928,7 @@ export class OracleDatabase implements SqlCommandHost {
     const name = match[2].toUpperCase();
     executor.requireCreatePrivilege(owner, 'CREATE TYPE', 'DROP ANY TYPE');
     if (!this.instance.types.getObjectTypes().some(t => t.owner === owner && t.typeName === name && !t.predefined)) {
-      throw new OracleError(4043, `object ${name} does not exist`);
+      throw oracleFailure(ORACLE_ERRORS.ORA_04043, name);
     }
     const force = /FORCE/i.test(match[3] ?? '');
     const dependent = this.storage.getAllTables().some(t => t.columns.some(c => String(c.dataType.name).toUpperCase().split('.').pop() === name));
@@ -2195,7 +2211,7 @@ export class OracleDatabase implements SqlCommandHost {
     const nameMatch = cleaned.match(/^(\w+(?:\.\w+){0,2})\s*(?:\(|;|$)/);
     if (nameMatch) {
       const schema = (executor.getContext().currentSchema || 'SYS').toUpperCase();
-      if (this.resolveStoredUnit(schema, nameMatch[1])) {
+      if (this.resolveStoredUnit(schema, nameMatch[1])?.type !== 'FUNCTION' && this.resolveStoredUnit(schema, nameMatch[1])) {
         return this.callStoredUnit(executor, cleaned);
       }
     }
@@ -2315,7 +2331,7 @@ export class OracleDatabase implements SqlCommandHost {
     if (type === 'PACKAGE BODY') {
       const bodyKey = `${schema}.${name}.__BODY__`;
       if (!this.storedUnits.has(bodyKey)) {
-        return emptyResult(`ORA-04043: object ${name} does not exist`);
+        throw oracleFailure(ORACLE_ERRORS.ORA_04043, name);
       }
       this.storedUnits.delete(bodyKey);
       const pkg = this.userPackages.get(`${schema}.${name}`);
@@ -2328,7 +2344,7 @@ export class OracleDatabase implements SqlCommandHost {
 
     const key = `${schema}.${name}`;
     if (!this.storedUnits.has(key)) {
-      return emptyResult(`ORA-04043: object ${name} does not exist`);
+      throw oracleFailure(ORACLE_ERRORS.ORA_04043, name);
     }
     this.storedUnits.delete(key);
     const typeLabel = type === 'PROCEDURE' ? 'Procedure' : 'Function';
@@ -2460,7 +2476,7 @@ export class OracleDatabase implements SqlCommandHost {
     const bodyKey = `${schema}.${name}.__BODY__`;
 
     if (!this.storedUnits.has(specKey) && !this.storedUnits.has(bodyKey)) {
-      return emptyResult(`ORA-04043: object ${name} does not exist`);
+      throw oracleFailure(ORACLE_ERRORS.ORA_04043, name);
     }
 
     this.storedUnits.delete(specKey);

@@ -51,6 +51,10 @@ export const ORACLE_ERRORS = {
   ORA_00904: 'ORA-00904: "%s": invalid identifier',
   /** Missing right parenthesis */
   ORA_00906: 'ORA-00906: missing left parenthesis',
+  ORA_02258: 'ORA-02258: duplicate or conflicting NULL and/or NOT NULL specifications',
+  ORA_02260: 'ORA-02260: table can have only one primary key',
+  ORA_03302: 'ORA-03302: (ORA-01722 details) invalid string value: %s',
+  ORA_32796: 'ORA-32796: cannot update a generated always identity column',
   ORA_00907: 'ORA-00907: missing right parenthesis',
   ORA_00927: 'ORA-00927: missing equal sign',
   ORA_00928: 'ORA-00928: SELECT keyword missing',
@@ -83,9 +87,15 @@ export const ORACLE_ERRORS = {
   ORA_00909: 'ORA-00909: invalid number of arguments',
   ORA_00026: 'ORA-00026: missing or invalid session ID',
   ORA_00030: 'ORA-00030: User session ID does not exist.',
+  ORA_01537: "ORA-01537: cannot add file '%s' - file already part of database",
+  ORA_01647: "ORA-01647: tablespace '%s' is read-only, cannot allocate space in it",
+  ORA_42310: 'ORA-42310: Implementation restriction: this operation is only permitted on Editioning views',
   ORA_01516: 'ORA-01516: nonexistent log file, data file, or temporary file "%s" in the current container',
   ORA_02216: 'ORA-02216: tablespace name expected',
   ORA_02017: 'ORA-02017: integer value required',
+  ORA_14047: 'ORA-14047: ALTER TABLE|INDEX RENAME may not be combined with other operations',
+  ORA_00957: 'ORA-00957: duplicate column name',
+  ORA_00998: 'ORA-00998: must name this expression with a column alias',
   ORA_01730: 'ORA-01730: invalid number of column names specified',
   ORA_12081: 'ORA-12081: update operation not allowed on table "%s"."%s"',
   ORA_54013: 'ORA-54013: INSERT operation disallowed on virtual columns',
@@ -203,7 +213,7 @@ export const ORACLE_ERRORS = {
   /** Table already exists */
   ORA_00955: 'ORA-00955: name is already used by an existing object',
   /** Object does not exist */
-  ORA_04043: 'ORA-04043: object %s does not exist',
+  ORA_04043: 'ORA-04043: Object %s does not exist.',
   ORA_00905: 'ORA-00905: missing keyword',
   ORA_00956: 'ORA-00956: invalid auditing option',
   ORA_25705: 'ORA-25705: Schema "%s" does not exist.',
@@ -287,7 +297,8 @@ export const ORACLE_ERRORS = {
   ORA_02303: 'ORA-02303: cannot drop or replace a type with type or table dependents',
   ORA_02289: 'ORA-02289: sequence does not exist',
   ORA_30562: 'ORA-30562: SAMPLE percent must be in the range [0.000001,100)',
-  ORA_30926: 'ORA-30926: unable to get a stable set of rows in the source tables',
+  ORA_30926: "ORA-30926: The operation attempted to update the same row (rowid: '%s') twice.",
+  ORA_38104: 'ORA-38104: Columns referenced in the ON Clause cannot be updated: %s',
   /** Column already exists in table */
   ORA_01430: 'ORA-01430: column being added already exists in table',
   /** Cannot drop column — table has only one column */
@@ -403,6 +414,7 @@ export const ORACLE_ERRORS = {
   ORA_01114: 'ORA-01114: IO error writing block to file %s (block # %s)',
   SP2_0157: 'SP2-0157: unable to CONNECT to ORACLE after 3 attempts, exiting SQL*Plus',
   SP2_0158: 'SP2-0158: unknown %s option "%s"',
+  SP2_0547: 'SP2-0547: %s option %s out of range (%s through %s)',
   SP2_0267: 'SP2-0267: %s option %s out of range (%s through %s)',
   SP2_0640: 'SP2-0640: Not connected',
   SP2_0641: 'SP2-0641: "%s" requires connection to server',

@@ -8,7 +8,7 @@ import { LOG_CATEGORIES } from './log/logCategories';
 import { argumentAccepts, type ArgumentSpec, type EnumValue } from '../../../../../cli/ArgumentTypes';
 import { CommandTable, type CommandSpec, type TreeNode } from '../../../../../cli/CommandTable';
 import { newSession, type CliSession } from '../../../../../cli/CliSession';
-import { keywordMatches, parseCommand } from '../../../../../cli/CommandParser';
+import { keywordMatches, parseCommand, tokenize } from '../../../../../cli/CommandParser';
 import { complete, type CompletionTrigger, type Suggestion } from '../../../../../cli/CompletionEngine';
 import { FortiMessages, FORTI_CONFIG_RETURN } from './FortiMessages';
 import { bareDiagnoseBranch } from './diag/bareBranches';
@@ -116,6 +116,7 @@ export interface SocleDeps {
   readonly diagnose: (rest: readonly string[]) => string;
   readonly fnsysctl: (rest: readonly string[]) => string;
   readonly runExecute: (rest: readonly string[]) => string;
+  readonly haClustered?: () => boolean;
   readonly leaveCli: () => string;
   readonly enterGlobal: () => string;
   readonly globalScope?: () => boolean;
@@ -382,6 +383,17 @@ export class FortiSocle {
       for (const [word, help, children] of branches) {
         const branchKey = `${verb} ${word}`;
         if (!absent(branchKey)) continue;
+        if (verb === 'get') {
+          const shadowed = [...new Set(this.deps.tree.specPaths().map(path => path[0]))]
+            .filter((head): head is string => head !== undefined && head !== word && word.startsWith(head) && absent(`get ${head}`));
+          for (const head of shadowed) {
+            out.push(this.withArgument(`get ${head}`, ['get', head, {
+              name: 'rest', type: 'REST', optional: true, leadingOnly: true, description: 'Object path.',
+            }], 'Get dynamic and system information.',
+            (_session, args) => this.deps.inspect([head, ...words(args.rest)])));
+            declared.add(`get ${head}`);
+          }
+        }
         {
           const bare = EXECUTE_SILENT_BRANCHES.includes(word) && verb === 'execute'
             ? () => ''
@@ -461,9 +473,10 @@ export class FortiSocle {
         const argument: ArgumentSpec[] = leaf.argument === undefined ? [] : [{
           name: 'rest', type: 'REST', optional: true, description: leaf.argument,
         }];
-        out.push(this.withArgument(id, ['execute', command.name, ...leaf.words, ...argument],
+        const spec = this.withArgument(id, ['execute', command.name, ...leaf.words, ...argument],
           leaf.description,
-          (_s, args) => this.deps.runExecute([command.name, ...leaf.words, ...words(args.rest)])));
+          (_s, args) => this.deps.runExecute([command.name, ...leaf.words, ...words(args.rest)]));
+        out.push(command.name === 'ha' ? { ...spec, reachableWhen: () => this.deps.haClustered?.() ?? true } : spec);
       }
     }
     return out;
@@ -485,7 +498,7 @@ export class FortiSocle {
       command.help,
       (_s, args) => {
         const tail = (args.rest ?? '').split(/\s+/).filter(Boolean);
-        const missing = missingKeywords(command, tail);
+        const missing = command.name === 'ha' && this.deps.haClustered?.() === false ? null : missingKeywords(command, tail);
         if (missing !== null) {
           return FortiMessages.incomplete(missing.map(keyword => `\`${keyword}\``).join(' or '));
         }
@@ -760,16 +773,25 @@ export class FortiSocle {
         ['diagnose', 'sys', 'ha', 'reset-uptime'],
         'Reset this member cluster uptime, so the peer wins the next election.',
         () => this.deps.diagnose(['sys', 'ha', 'reset-uptime'])),
-      this.withArgument('execute ha synchronize',
-        ['execute', 'ha', 'synchronize', keywords('rest', '`start` or `stop`.', synchronizeWords())],
-        'Start or stop a configuration synchronisation.',
-        run2(['ha', 'synchronize'])),
-      this.plain('execute ha failover set', ['execute', 'ha', 'failover', 'set'],
-        'Give the primary role up.', () => this.deps.runExecute(['ha', 'failover', 'set'])),
-      this.withArgument('execute ha manage',
-        ['execute', 'ha', 'manage', rest('rest', 'Cluster member index.')],
-        'Open the CLI of another cluster member.',
-        run2(['ha', 'manage'])),
+      {
+        ...this.withArgument('execute ha synchronize',
+          ['execute', 'ha', 'synchronize', keywords('rest', '`start` or `stop`.', synchronizeWords())],
+          'Start or stop a configuration synchronisation.',
+          run2(['ha', 'synchronize'])),
+        reachableWhen: () => this.deps.haClustered?.() ?? true,
+      },
+      {
+        ...this.plain('execute ha failover set', ['execute', 'ha', 'failover', 'set'],
+          'Give the primary role up.', () => this.deps.runExecute(['ha', 'failover', 'set'])),
+        reachableWhen: () => this.deps.haClustered?.() ?? true,
+      },
+      {
+        ...this.withArgument('execute ha manage',
+          ['execute', 'ha', 'manage', rest('rest', 'Cluster member index.')],
+          'Open the CLI of another cluster member.',
+          run2(['ha', 'manage'])),
+        reachableWhen: () => this.deps.haClustered?.() ?? true,
+      },
       this.plain('diagnose debug reset', ['diagnose', 'debug', 'reset'],
         'Reset the debug settings.', () => this.deps.diagnose(['debug', 'reset'])),
       this.plain('diagnose debug enable', ['diagnose', 'debug', 'enable'],
@@ -944,14 +966,22 @@ export class FortiSocle {
       out.push(...this.attributeSpecs(attribute));
     }
 
+    const available = object.availableAttributes();
     for (const attribute of object.spec.attributes) {
       if (attribute.readOnly || !writable || object.isAvailable(attribute)) continue;
+      if (available.some(other => other.name.startsWith(attribute.name))) continue;
       out.push({
         ...this.withArgument(`set ${attribute.name}`,
           ['set', attribute.name, { name: 'value', type: 'REST', description: attribute.help, optional: true }],
           attribute.help,
           (_session, args) => FortiMessages.parseError(
             attribute.hiddenErrorAt === 'value' ? (args.value ?? attribute.name).split(/\s+/)[0] : attribute.name,
+            `\`${attribute.name}\` does not apply in the current configuration of this object.`)),
+        hidden: true,
+      });
+      out.push({
+        ...this.plain(`unset ${attribute.name}`, ['unset', attribute.name], attribute.help,
+          () => FortiMessages.parseError(attribute.name,
             `\`${attribute.name}\` does not apply in the current configuration of this object.`)),
         hidden: true,
       });
@@ -1003,6 +1033,7 @@ export class FortiSocle {
       return [{
         ...attribute.parts[0], name: 'value', type: 'REST',
         alternatives: alternatives && alternatives.length > 0 ? alternatives : undefined,
+        namesMayContainSpaces: attribute.referenceTo !== undefined,
       }];
     }
     if (attribute.referenceTo) {
@@ -1010,6 +1041,7 @@ export class FortiSocle {
       return [{
         ...attribute.parts[0],
         alternatives: alternatives.length > 0 ? alternatives : undefined,
+        namesMayContainSpaces: true,
       }];
     }
     return [...attribute.parts];
@@ -1066,7 +1098,7 @@ export class FortiSocle {
 }
 
 function words(raw: string | undefined): string[] {
-  return (raw ?? '').split(/\s+/).filter(Boolean);
+  return tokenize(raw ?? '', FORTI_TOKENS);
 }
 
 function collect(

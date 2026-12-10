@@ -1,5 +1,5 @@
 import { parseAuthorizedKeysLine } from '../../../../../protocols/ssh/SshPureUtils';
-import type { FortiObjectView, FortiRejection } from './types';
+import type { FortiObjectView, FortiRejection, FortiSchemaEnvironment } from './types';
 import { isValidIPv4, isValidIPv6 } from '../../../../../core/ip';
 
 const HOSTNAME_LABEL = /^[A-Za-z0-9]([A-Za-z0-9_-]*[A-Za-z0-9])?$/;
@@ -38,7 +38,17 @@ export function outsideVlanRange(value: string): FortiRejection | null {
   return { lines: [`node_check_object fail! for vlanid ${value}`], code: -158 };
 }
 
+const VLAN_PARENT_MTU_CEILING = 1500;
+
 export function invalidMtu(value: string, object?: FortiObjectView): FortiRejection | null {
+  if (object?.effective('type')[0] === 'vlan') {
+    const vlanMtu = Number(value);
+    if (Number.isInteger(vlanMtu) && vlanMtu >= 68 && vlanMtu <= VLAN_PARENT_MTU_CEILING) return null;
+    return {
+      lines: [`MTU size not valid. Should be in the range of 68 - ${VLAN_PARENT_MTU_CEILING}.`, `node_check_object fail! for mtu ${value}`],
+      code: -2,
+    };
+  }
   if (object?.effective('mode')[0] !== 'dhcp') return null;
   const number = Number(value);
   if (Number.isInteger(number) && number >= 576 && number <= 65535) return null;
@@ -144,6 +154,59 @@ export function invalidIpv6Prefix(value: string): FortiRejection | null {
   return valid ? null : { lines: ['invalid ipv6 prefix'], code: -8 };
 }
 
+const UUID_TEXT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function invalidUuid(value: string): FortiRejection | null {
+  return UUID_TEXT.test(value) ? null : { lines: [], code: -651, compact: true };
+}
+
+const MAXIMUM_VLAN_ID = 4094;
+
+export function invalidVlanFilter(attribute: string): (value: string) => FortiRejection | null {
+  return (value) => {
+    const failure = (line: string): FortiRejection => ({ lines: [line, `node_check_object fail! for ${attribute} ${value}`], code: -651 });
+    for (const token of value.split(',')) {
+      if (!/^\d/.test(token)) return failure(`VLAN id must start with a digit, not ${token.charAt(0)}.`);
+      const match = /^(\d+)(?:-(\d+))?$/.exec(token);
+      if (match === null) return failure(`Invalid VLAN id ${token}.`);
+      const low = Number(match[1]);
+      const high = match[2] === undefined ? low : Number(match[2]);
+      if (low < 1 || high > MAXIMUM_VLAN_ID || low > high) return failure(`Invalid VLAN id ${token}.`);
+    }
+    return null;
+  };
+}
+
+export function invalidUnsignedInteger(value: string): FortiRejection | null {
+  return /^\d+$/.test(value) ? null : { lines: [`invalid unsigned integer value: ${value}`], code: -651 };
+}
+
+export function invalidDomainSuffix(value: string): FortiRejection | null {
+  return validDomain(value) ? null : { lines: [`Domain name, ${value}, is not a valid domain name.`], code: -651, bare: true };
+}
+
+export function nonMulticastGroup(value: string): FortiRejection | null {
+  const first = Number(value.split('.')[0]);
+  return first >= 224 && first <= 239 ? null : { lines: ['ip address must be a multicast (Class D) ip'], code: -8 };
+}
+
+export function invalidIpv6Address(value: string): FortiRejection | null {
+  return isValidIPv6(value) ? null : { lines: ['invalid ipv6 address'], code: -8 };
+}
+
+export function invalidIpv6Range(attribute: string, startLabel: string): (value: string) => FortiRejection | null {
+  return (value) => {
+    const parts = value.split('-');
+    if (parts.length <= 2 && parts.every(isValidIPv6)) return null;
+    return { lines: [`invalid ${startLabel}`, `node_check_object fail! for ${attribute} ${value}`], code: -651 };
+  };
+}
+
+export function invalidIpv6SourceFilter(value: string): FortiRejection | null {
+  if (invalidIpv6Prefix(value) === null) return null;
+  return { lines: ['invalid start-external-IP', `node_check_object fail! for range ${value}`], code: -45 };
+}
+
 const AS_NUMBER_LIMIT = 4294967295;
 const FORTI_INCOMPLETE = -160;
 
@@ -183,6 +246,15 @@ export function invalidMemoryLogSize(value: string): FortiRejection | null {
 export function invalidSessionTtl(value: string): FortiRejection | null {
   if (/^\d+$/.test(value)) return null;
   return integerRejection(value, 'The value must be between 300 and 2764800', 'session-ttl', -2);
+}
+
+export function addressOwnedByInterface(
+  describe: (value: string) => Pick<FortiRejection, 'lines' | 'code'> & Partial<FortiRejection>,
+): (value: string, object?: unknown, environment?: FortiSchemaEnvironment) => FortiRejection | null {
+  return (value, _object, environment) => {
+    if (!isValidIPv4(value) || value === '0.0.0.0' || environment?.interfaceAddresses === undefined) return null;
+    return environment.interfaceAddresses().includes(value) ? null : describe(value);
+  };
 }
 
 export function nodeCheckedAddress(name: string): (value: string) => FortiRejection | null {
@@ -228,4 +300,26 @@ export function emptyCommunityName(value: string): FortiRejection | null {
 export function invalidBindingMac(value: string): FortiRejection | null {
   return /^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$/.test(value) ? null
     : { lines: ['Invalid mac address', `node_check_object fail! for mac ${value}`], code: -651 };
+}
+
+export function invalidIpMaskPair(value: string): FortiRejection | null {
+  return isValidIPv4(value) ? null : { lines: ['must use [ip mask] pairs'], code: 3, bare: true };
+}
+
+const HOLD_TIME = /^(?:([0-7])d)?(?:([01]?\d|2[0-3])h)?$/;
+
+export function signatureHoldHours(value: string): number {
+  const match = HOLD_TIME.exec(value);
+  if (match === null || (match[1] === undefined && match[2] === undefined)) return 0;
+  return Number(match[1] ?? 0) * 24 + Number(match[2] ?? 0);
+}
+
+export function invalidSignatureHoldTime(value: string): FortiRejection | null {
+  const match = HOLD_TIME.exec(value);
+  const valid = match !== null && (match[1] !== undefined || match[2] !== undefined)
+    && signatureHoldHours(value) <= 168;
+  return valid ? null : {
+    lines: ['The value is invalid. Format <#d##h> (day range: 0 - 7, hour range: 0 - 23, max hold time: 7d0h, default hold time: 0d0h).'],
+    code: -651, inline: true,
+  };
 }

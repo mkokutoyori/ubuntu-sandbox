@@ -10,13 +10,13 @@ export function renderIpsecTunnelStats(tunnels: IpsecTunnelTable): string {
 
   return [
     'tunnels',
-    `total: ${all.length}`,
-    `static/ddns: ${all.filter(t => t.type !== 'dynamic').length}`,
-    `dynamic: ${all.filter(t => t.type === 'dynamic').length}`,
-    'manual: 0',
-    `errors: ${states.filter(state => state?.failure != null).length}`,
+    `  total: ${all.length}`,
+    `    static/ddns: ${all.filter(t => t.type !== 'dynamic').length}`,
+    `    dynamic: ${all.filter(t => t.type === 'dynamic').length}`,
+    '    manual: 0',
+    `  errors: ${states.filter(state => state?.failure != null).length}`,
     'selectors',
-    `total: ${selectors.length}`,
-    `up: ${selectors.filter(Boolean).length}`,
+    `  total: ${selectors.length}`,
+    `  up: ${selectors.filter(Boolean).length}`,
   ].join('\n');
 }

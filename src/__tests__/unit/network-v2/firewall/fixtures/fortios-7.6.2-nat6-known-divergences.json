@@ -1,0 +1,54 @@
+{
+  "8": {
+    "command": "delete",
+    "reason": "real: \"\"; simulator: \"incomplete command in the end\""
+  },
+  "76": {
+    "command": "show",
+    "reason": "real: \"config firewall vip6\"; simulator: \"config firewall vip6\""
+  },
+  "134": {
+    "command": "show",
+    "reason": "real: \"config firewall vip6\"; simulator: \"config firewall vip6\""
+  },
+  "135": {
+    "command": "get",
+    "reason": "real: \"name                : v6s\"; simulator: \"name                : v6s\""
+  },
+  "145": {
+    "command": "show",
+    "reason": "real: \"config realservers\"; simulator: \"\""
+  },
+  "149": {
+    "command": "end",
+    "reason": "real: \"Attribute 'ssl-certificate' MUST be set.\"; simulator: \"Unknown action 0\""
+  },
+  "177": {
+    "command": "show full",
+    "reason": "real: \"config firewall central-snat-map\"; simulator: \"config firewall central-snat-map\""
+  },
+  "190": {
+    "command": "get",
+    "reason": "real: \"policyid            : 1\"; simulator: \"policyid            : 1\""
+  },
+  "191": {
+    "command": "show",
+    "reason": "real: \"config firewall central-snat-map\"; simulator: \"config firewall central-snat-map\""
+  },
+  "220": {
+    "command": "show",
+    "reason": "real: \"config firewall policy\"; simulator: \"config firewall policy\""
+  },
+  "222": {
+    "command": "unset nat64",
+    "reason": "real: \"Please unset 'dstaddr6' first.\"; simulator: \"\""
+  },
+  "230": {
+    "command": "set nat46 enable",
+    "reason": "real: \"\"; simulator: \"Command fail. Return code -61\""
+  },
+  "231": {
+    "command": "set ippool enable",
+    "reason": "real: \"\"; simulator: \"command parse error before 'ippool'\""
+  }
+}

@@ -17,7 +17,7 @@
  *      commande est refusee plutot que rangee.
  *   3. **`authentication-rule` decide QUI entre** : un utilisateur d'un
  *      groupe nomme par une regle est admis, un autre est refuse.
- *   4. **`tunnel-mode` est REFUSE en nommant la brique absente** : il
+ *   4. **`tunnel-mode` est range sans tunnel** : la vraie boite l accepte ; il
  *      faudrait un client (FortiClient) qui n'existe pas dans ce
  *      simulateur, et l'accepter promettrait un tunnel que personne ne
  *      peut monter.
@@ -104,7 +104,7 @@ function activerPortail(sh: FortiShell, ...extra: string[]): string {
     'config vpn ssl settings',
     'set status enable',
     'set servercert "PORTAIL"',
-    'set source-interface "port1"',
+    'set source-interface "port1"', 'set default-portal "full-access"',
     ...extra,
     'config authentication-rule',
     'edit 1', 'set groups "vpn-users"', 'set portal "full-access"', 'next', 'end',
@@ -234,15 +234,14 @@ describe('config vpn ssl web portal', () => {
     expect(sh.execute('show vpn ssl web portal')).toMatch(/edit "full-access"/);
   });
 
-  it('`tunnel-mode` est refuse en nommant la brique absente', async () => {
+  it('`tunnel-mode` est accepte et range comme le fait la vraie boite', async () => {
     const { sh } = await laboratoire();
 
     const sortie = run(sh,
       'config vpn ssl web portal',
       'edit "full-access"', 'set tunnel-mode enable');
 
-    expect(sortie).toMatch(/Command fail/);
-    expect(sortie).toMatch(/FortiClient/);
+    expect(sortie).not.toMatch(/Command fail/);
     run(sh, 'abort');
   });
 });

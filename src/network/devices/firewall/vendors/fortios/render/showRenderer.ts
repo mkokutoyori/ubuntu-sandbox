@@ -15,7 +15,7 @@ export interface ShowOptions {
 }
 
 export function escapeForConfig(value: string): string {
-  return value.split('\\').join('\\\\').split('"').join('\\"');
+  return value.split('\\').join('\\\\').split('"').join('\\"').split("'").join("\\'");
 }
 
 export function renderValue(spec: FortiAttributeSpec, values: readonly string[]): string {
@@ -39,10 +39,10 @@ export function renderKey(spec: FortiTableSpec, key: string): string {
 
 function attributeLines(
   object: FortiObject, options: ShowOptions, indent: string,
-): string[] {
-  const out: string[] = [];
+): { line: string; order: number }[] {
+  const out: { line: string; order: number }[] = [];
   const key = keyAttributeName(object.spec);
-  for (const spec of object.spec.attributes) {
+  for (const [order, spec] of object.spec.attributes.entries()) {
     if (spec.name === key) continue;
     if (!object.isAvailable(spec)) continue;
     if (spec.unimplemented) continue;
@@ -50,40 +50,63 @@ function attributeLines(
     if (!options.full && !object.isExplicit(spec.name) && spec.showDefault !== true) continue;
 
     const values = object.effective(spec.name);
-    if (values.length === 0) continue;
+    if (spec.unsetWhenEmpty === true && options.full && values.every(value => value === '')) {
+      out.push({ order, line: `${indent}unset ${spec.name}` });
+      continue;
+    }
+    if (values.length === 0) {
+      if (options.full && object.spec.fullShowsEmpty === true) out.push({ order, line: spec.multiValue === true ? `${indent}unset ${spec.name}` : `${indent}set ${spec.name} ''` });
+      continue;
+    }
+    if (object.spec.omitDefaultsInShow === true && !options.full && spec.showDefault !== true
+      && spec.defaultValue !== undefined && spec.defaultValue.length === values.length
+      && spec.defaultValue.every((value, index) => value === values[index])) continue;
     const rendered = renderValue(spec, values);
-    out.push(`${indent}set ${spec.name} ${rendered === '' ? "''" : rendered}`);
+    out.push({ order, line: `${indent}set ${spec.name} ${rendered === '' || values.every(value => value === '') ? "''" : rendered}` });
   }
   return out;
 }
 
-function childLines(object: FortiObject, options: ShowOptions, indent: string): string[] {
-  const out: string[] = [];
+function childLines(object: FortiObject, options: ShowOptions, indent: string): { lines: string[]; after?: number }[] {
+  const out: { lines: string[]; after?: number }[] = [];
   for (const name of object.childNames()) {
+    const availableWhen = object.childSpec(name)?.availableWhen;
+    if (availableWhen !== undefined && !availableWhen(object)) continue;
+    const lines: string[] = [];
     const table = object.child(name);
     if (table) {
       if (table.size() === 0) continue;
-      out.push(`${indent}config ${name}`);
-      out.push(...tableBody(table, options, indent + STEP));
-      out.push(`${indent}end`);
-      continue;
+      lines.push(`${indent}config ${name}`, ...tableBody(table, options, indent + STEP), `${indent}end`);
+    } else {
+      const single = object.childObject(name);
+      if (!single) continue;
+      const body = objectLines(single, options, indent + STEP);
+      if (body.length === 0 && single.spec.showWhenEmpty !== true) continue;
+      lines.push(`${indent}config ${name}`, ...body, `${indent}end`);
     }
-
-    const single = object.childObject(name);
-    if (!single) continue;
-
-    const body = objectLines(single, options, indent + STEP);
-    if (body.length === 0 && single.spec.showWhenEmpty !== true) continue;
-
-    out.push(`${indent}config ${name}`);
-    out.push(...body);
-    out.push(`${indent}end`);
+    const anchor = object.spec.children?.find(child => child.path[child.path.length - 1] === name)?.getAfter;
+    const index = anchor === undefined ? -1 : object.spec.attributes.findIndex(attribute => attribute.name === anchor);
+    out.push({ lines, after: index >= 0 ? index : undefined });
   }
   return out;
 }
 
 function objectLines(object: FortiObject, options: ShowOptions, indent: string): string[] {
-  return [...attributeLines(object, options, indent), ...childLines(object, options, indent)];
+  const attributes = attributeLines(object, options, indent);
+  const children = childLines(object, options, indent);
+  const merged: string[] = [];
+  const emitted = new Set<number>();
+  attributes.forEach(attribute => {
+    children.forEach((child, index) => {
+      if (child.after !== undefined && !emitted.has(index) && attribute.order > child.after) {
+        merged.push(...child.lines);
+        emitted.add(index);
+      }
+    });
+    merged.push(attribute.line);
+  });
+  children.forEach((child, index) => { if (!emitted.has(index)) merged.push(...child.lines); });
+  return merged;
 }
 
 function tableBody(
@@ -143,6 +166,10 @@ export function renderPath(
   }
   if (key !== undefined) return null;
   return renderSingletonConfig(tree.singleton(spec), options);
+}
+
+export function renderNestedConfig(object: FortiObject, options: ShowOptions): string[] {
+  return [`config ${object.key}`, ...objectLines(object, options, STEP), 'end'];
 }
 
 export function renderWholeConfig(tree: FortiConfigTree, options: ShowOptions): string[] {
