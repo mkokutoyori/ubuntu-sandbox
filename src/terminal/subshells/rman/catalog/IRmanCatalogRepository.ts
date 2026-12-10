@@ -28,6 +28,8 @@ export interface IRmanCatalogWriter {
   deleteBackupSet(bsKey: number):      Result<void, RmanError>;
   /** Switch every piece of a backup set to a new status (AVAILABLE / UNAVAILABLE). */
   setSetStatus(bsKey: number, status: 'AVAILABLE' | 'UNAVAILABLE'): Result<void, RmanError>;
+  /** CHANGE ... KEEP UNTIL / NOKEEP: the keep deadline of a set, or none. */
+  setSetKeep(bsKey: number, keepUntilMs: number | undefined): Result<void, RmanError>;
 }
 
 export interface IRmanCatalogRepository extends IRmanCatalogReader, IRmanCatalogWriter {
