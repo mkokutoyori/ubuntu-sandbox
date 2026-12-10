@@ -425,6 +425,7 @@ export const ORACLE_ERRORS = {
   SP2_0267: 'SP2-0267: %s option %s out of range (%s through %s)',
   SP2_0265: 'SP2-0265: %s must be set ON or OFF',
   SP2_0734: 'SP2-0734: unknown command beginning "%s..." - rest of line ignored.',
+  SP2_0044: 'SP2-0044: For a list of known commands enter HELP\nand to leave enter EXIT.',
   SP2_0042: 'SP2-0042: unknown command "%s" - rest of line ignored.',
   SP2_0584: 'SP2-0584: EXIT variable "%s" was non-numeric',
   SP2_0670: 'SP2-0670: Internal number conversion failed',
