@@ -23,10 +23,6 @@
     "command": "set risk 9",
     "reason": "real: \"\"; simulator: \"command parse error before 'risk'\""
   },
-  "55": {
-    "command": "set log enable",
-    "reason": "real: \"\"; simulator: \"command parse error before 'log'\""
-  },
   "56": {
     "command": "set log-packet enable",
     "reason": "real: \"\"; simulator: \"command parse error before 'log-packet'\""
