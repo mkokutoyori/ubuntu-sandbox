@@ -1175,6 +1175,16 @@ export class OracleDatabase implements SqlCommandHost {
   private triggerDepth = 0;
 
   compileTrigger(trigger: TriggerMeta): PlsqlCompilationError[] {
+    this.lastCompiledUnit = { schema: trigger.schema, name: trigger.name, type: 'TRIGGER' };
+    if (!trigger.forEachRow) {
+      const bind = /:(NEW|OLD)\.(\w+)/i.exec(trigger.body);
+      if (bind !== null) {
+        const before = trigger.body.slice(0, bind.index);
+        const line = before.split('\n').length;
+        const position = bind.index - (before.lastIndexOf('\n') + 1) + 1;
+        return [{ line, position, text: `PLS-00049: bad bind variable '${bind[1].toUpperCase()}.${bind[2].toUpperCase()}'` }];
+      }
+    }
     let body = bareTriggerBody(trigger.body);
     const when = /^WHEN\s*\(/i.exec(body);
     if (when !== null) {
