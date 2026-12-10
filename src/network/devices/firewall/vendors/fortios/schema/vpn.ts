@@ -1,3 +1,4 @@
+import { isValidIPv4 } from '../../../../../core/ip';
 import { implementedIkeGroups } from '../../../../../ipsec/IkeKeyExchange';
 import { parseProposal, SUPPORTED_CIPHERS } from '../../../vpn/IpsecProposals';
 import {
@@ -496,6 +497,7 @@ export const VPN_CERTIFICATE_OCSP_SERVER: FortiTableSpec = {
   accessGroup: 'vpngrp',
   renderOrder: 117.1,
   help: 'OCSP server configuration.',
+  fullShowsEmpty: true,
   attributes: [
     { ...word('name', 'OCSP server entry name.'), readOnly: true },
     text('url', 'OCSP server URL.'),
@@ -506,7 +508,7 @@ export const VPN_CERTIFICATE_OCSP_SERVER: FortiTableSpec = {
       { keyword: 'revoke', description: 'Revoke certificate if server is unavailable.' },
       { keyword: 'ignore', description: 'Ignore OCSP check if server is unavailable.' },
     ], 'revoke'),
-    { name: 'source-ip', help: 'Source IP address for dynamic AIA and OCSP queries.', quoted: false, parts: [{ name: 'source-ip', type: 'WORD', description: 'IP address or interface name.' }] },
+    { name: 'source-ip', help: 'Source IP address for dynamic AIA and OCSP queries.', quoted: false, parts: [{ name: 'source-ip', type: 'WORD', description: 'IP address or interface name.' }], rejects: value => (/^[\d.]+$/.test(value) && !isValidIPv4(value) ? { lines: ['Source IP address is invalid.', `node_check_object fail! for source-ip ${value}`], code: -8 } : null) },
   ],
   onCommit(object, context) {
     if ((object.effective('url')[0] ?? '') === '') return 'The server URL must not be empty\nobject set operator error, -56 discard the setting';
