@@ -432,6 +432,8 @@ export const ORACLE_ERRORS = {
   ORA_19504: 'ORA-19504: failed to create file "%s"',
   ORA_19573: 'ORA-19573: cannot obtain exclusive enqueue for datafile %s',
   ORA_19870: 'ORA-19870: error %s',
+  ORA_19890: 'ORA-19890: data file already in use',
+  ORA_45909: 'ORA-45909: Restore, recover or block media recovery may be in progress.',
   ORA_19501: 'ORA-19501: read error on file "%s"',
   ORA_19505: 'ORA-19505: failed to identify file "%s"',
   ORA_19566: 'ORA-19566: exceeded limit of %s corrupt blocks for file %s',

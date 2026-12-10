@@ -270,7 +270,7 @@ export class ReactiveRmanSubShell implements ISubShell {
       case 'JOB_STARTED':
         this._autobackupRunning = e.operation === 'AUTOBACKUP_CONTROLFILE';
         if (!SILENT_OPERATIONS.has(e.operation)) {
-          this._push('');
+          if (this._outputBuffer.length > 0) this._push('');
           this._push(`Starting ${this._opLabel(e.operation)} at ${formatOracleDate(this._session.wallNow?.())}`);
         }
         if (!this._repositoryNoticePrinted && !this._session.usesRecoveryCatalog) {
@@ -313,8 +313,7 @@ export class ReactiveRmanSubShell implements ISubShell {
         this._push(`channel ${e.channelId}: restoring datafile ${String(e.fileNo).padStart(5, '0')} to ${e.to}`);
         break;
       case 'RESTORE_DATAFILE_COMPLETED':
-        // We emit one "restore complete" line per file; collapsing later
-        // is the SubShell's prerogative if needed.
+        if (e.inSet === true) break;
         this._push(`channel ORA_DISK_1: restore complete, elapsed time: ${formatElapsed(e.elapsedMs)}`);
         break;
       case 'RECOVER_STARTED':
