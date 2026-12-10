@@ -3,6 +3,8 @@ import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import type { CatalogSnapshot } from '../catalog/types';
 import { backsUp, ListBackupCommand, type ListVariant } from './ListBackupCommand';
+import { completedWithin, parseCompletedClause } from '../core/completedTime';
+import { rmanNowMs } from '../core/pureUtils';
 
 export class ListBackupFilteredCommand implements IRmanCommand<string[]> {
   readonly name = 'LIST BACKUP';
@@ -10,8 +12,10 @@ export class ListBackupFilteredCommand implements IRmanCommand<string[]> {
 
   execute(args: string[], cmdCtx: RmanCommandContext): Result<string[], RmanError> {
     const scope = args.find(arg => /^OF\s/i.test(arg))?.replace(/^OF\s+/i, '').toUpperCase();
-    const tag = args.find(arg => !/^OF\s/i.test(arg))?.toUpperCase();
+    const completed = args.find(arg => /^COMPLETED\s/i.test(arg));
+    const tag = args.find(arg => !/^OF\s/i.test(arg) && !/^COMPLETED\s/i.test(arg))?.toUpperCase();
     const { ctx } = cmdCtx;
+    const window = completed === undefined ? null : parseCompletedClause(completed, rmanNowMs(ctx));
     const tablespace = /^TABLESPACE\s+(\S+)$/.exec(scope ?? '')?.[1];
     const tablespaceFiles = new Set(ctx.getDatafiles().filter(file => file.tablespace.toUpperCase() === tablespace).map(file => file.fileNo));
     const base = cmdCtx.catalog;
@@ -22,7 +26,8 @@ export class ListBackupFilteredCommand implements IRmanCommand<string[]> {
           if (all.ok === false) return all;
           const sets = all.value.sets.filter(set => set.type !== 'DATAFILECOPY' && set.type !== 'CONTROLFILECOPY'
             && (tag === undefined || set.tag.label.toUpperCase() === tag)
-            && (scope === undefined || backsUp(set, scope, tablespaceFiles)));
+            && (scope === undefined || backsUp(set, scope, tablespaceFiles))
+            && (window === null || completedWithin(window, set.completionTime)));
           const keys = new Set(sets.map(set => set.bsKey));
           return { ok: true, value: { ...all.value, sets, pieces: all.value.pieces.filter(piece => keys.has(piece.bsKey)) } };
         },
