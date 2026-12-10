@@ -8,6 +8,8 @@
 import { transactionXid } from './views/v_transaction';
 import { jsonPathMatches, parseJson, type JsonValue } from './functions/jsonPath';
 import { invalidNumber, missingRelation, oracleFailure } from './OracleFailure';
+import { builtinPackageRegistry } from './packages/PackageRegistry';
+import { SYS_PACKAGE_NAMES } from './naming/SysPackages';
 import { ORACLE_ERRORS, oracleError, oracleErrorCode } from './OracleConfig';
 import type { AuditEntry } from './OracleCatalog';
 import { OracleLexer } from './OracleLexer';
@@ -1299,7 +1301,7 @@ export class OracleExecutor extends BaseExecutor {
   private dispatchStatement(statement: Statement): ResultSet {
     this.rowSequenceValues = new WeakMap();
     switch (statement.type) {
-      case 'SelectStatement': return this.driveSliced(this.selectSteps(statement));
+      case 'SelectStatement': this.validateSelectNames(statement); return this.driveSliced(this.selectSteps(statement));
       case 'InsertStatement':
       case 'UpdateStatement':
       case 'DeleteStatement': {
@@ -3858,6 +3860,41 @@ export class OracleExecutor extends BaseExecutor {
       this.txn.rollbackToSavepoint(MERGE_STATEMENT_SAVEPOINT);
       throw error;
     }
+  }
+
+  private namesAnObject(name: string): boolean {
+    if (SYS_PACKAGE_NAMES.has(name) || builtinPackageRegistry.list().some(entry => entry.fullName.toUpperCase().startsWith(`${name}.`))) return true;
+    if (this.catalog.getStoredUnits().some(unit => unit.name.toUpperCase() === name || unit.name.toUpperCase().startsWith(`${name}.`))) return true;
+    if (this.catalog.userExists(name)) return true;
+    const schema = this.context.currentSchema.toUpperCase();
+    return this.storage.getSequence?.(schema, name) != null || this.storage.getSequence?.('SYS', name) != null;
+  }
+
+  private validateSelectNames(statement: SelectStatement): void {
+    const defined = new Set<string>();
+    const qualified: Array<{ qualifier: string; name: string }> = [];
+    let incompleteJoin = false;
+    const visit = (node: unknown): void => {
+      if (node === null || typeof node !== 'object') return;
+      if (Array.isArray(node)) { node.forEach(visit); return; }
+      const candidate = node as { type?: string; alias?: string; name?: unknown; table?: unknown; schema?: string; joinType?: string; on?: unknown; using?: unknown; ctes?: unknown };
+      if (candidate.type === 'TableRef' || candidate.type === 'SubqueryTableRef' || candidate.type === 'JsonTableRef' || candidate.type === 'TableFunctionRef') {
+        if (typeof candidate.alias === 'string') defined.add(candidate.alias.toUpperCase());
+        if (typeof candidate.name === 'string') defined.add(candidate.name.toUpperCase());
+        if (Array.isArray(candidate.name)) defined.add(String(candidate.name[candidate.name.length - 1]).toUpperCase());
+      } else if (candidate.type === 'JoinClause') {
+        if (candidate.on === undefined && candidate.using === undefined && /^(INNER|LEFT|RIGHT|FULL)$/.test(candidate.joinType ?? '')) incompleteJoin = true;
+      } else if (candidate.type === 'Identifier' && typeof candidate.table === 'string' && typeof candidate.name === 'string' && candidate.schema === undefined && !/^(NEXTVAL|CURRVAL)$/i.test(candidate.name)) {
+        qualified.push({ qualifier: candidate.table.toUpperCase(), name: candidate.name.toUpperCase() });
+      } else if (candidate.type === 'Star' && typeof candidate.table === 'string') {
+        qualified.push({ qualifier: candidate.table.toUpperCase(), name: '*' });
+      }
+      Object.values(node).forEach(visit);
+    };
+    visit(statement);
+    if (incompleteJoin) this.refuse(oracleError(ORACLE_ERRORS.ORA_02000, 'ON or USING'));
+    const unknown = qualified.find(reference => !defined.has(reference.qualifier) && !this.namesAnObject(reference.qualifier));
+    if (unknown !== undefined) throw oracleFailure(ORACLE_ERRORS.ORA_00904, unknown.name === '*' ? unknown.qualifier : `${unknown.qualifier}"."${unknown.name}`);
   }
 
   private validateMergeAssignments(stmt: MergeStatement, targetMeta: TableMeta, targetAlias: string, sourceCols: StorageColMeta[]): void {

@@ -894,7 +894,7 @@ export const SYSTEM_ZONE: FortiTableSpec = {
       { keyword: 'allow', description: 'Allow intra-zone traffic.' },
       { keyword: 'deny', description: 'Deny intra-zone traffic.' },
     ], 'deny'),
-    refList('interface', 'Add interfaces to this zone.', ['system interface']),
+    { ...refList('interface', 'Add interfaces to this zone.', ['system interface']), datasourceReference: true, rejects: rejections.interfaceNotAddressedByProtocol },
   ],
   onCommit(object, context) {
     for (const iface of object.effective('interface')) {

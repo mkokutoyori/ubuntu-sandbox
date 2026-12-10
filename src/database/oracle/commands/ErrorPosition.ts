@@ -121,7 +121,9 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
   switch (code) {
     case '00904': {
       const name = /^ORA-00904: ("[^"]+"(?:\."[^"]+")?)/.exec(message)?.[1]?.replace(/"/g, '');
-      return name === undefined ? null : firstWord(sql, name);
+      if (name === undefined) return null;
+      const at = firstWord(sql, name);
+      return at !== null && new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\.\\*`, 'i').test(sql.slice(at)) ? at + name.length + 1 : at;
     }
     case '00942': {
       if (/^\s*(?:drop\s+view|alter\s+table)\b/i.test(sql)) return 0;
@@ -177,6 +179,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     }
     case '01727': case '01723': { const size = /\b(?:number|varchar2|nvarchar2|char|nchar)\s*\(\s*\d+/i.exec(sql); return size === null ? null : size.index + size[0].length; }
     case '00957': return duplicateColumnOffset(sql);
+    case '02000': return /^\s*select\b/i.test(sql) ? sql.trimEnd().length : null;
     case '02149': return afterKeyword(sql, /\bdrop\s+partition\s+(\S+)/i);
     case '14074': return afterKeyword(sql, /\badd\s+partition\s+(\S+)/i);
     case '14400': return afterKeyword(sql, /^\s*insert\s+into\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
@@ -220,7 +223,11 @@ export function syntaxErrorMessage(parserMessage: string, statement: string, off
   const previousWord = /([A-Za-z_]+|[(,])$/.exec(before)?.[1]?.toUpperCase() ?? '';
   if (/^Expected keyword 'BY'/.test(parserMessage)) return ORACLE_ERRORS.ORA_00924;
   if (/^Expected keyword 'INTO'/.test(parserMessage)) return ORACLE_ERRORS.ORA_00925;
-  if (/^Expected RPAREN/.test(parserMessage)) return ORACLE_ERRORS.ORA_00907;
+  if (/^Expected RPAREN/.test(parserMessage)) return /^\s*insert\s+into\s+\S+\s*\(\s*[\w$#",\s]*$/i.test(before) ? ORACLE_ERRORS.ORA_00917 : ORACLE_ERRORS.ORA_00907;
+  if (/^Expected keyword 'VALUES'/.test(parserMessage) && /^\s*insert\b/i.test(statement)) return ORACLE_ERRORS.ORA_00926;
+  if (/^Expected keyword 'SET'/.test(parserMessage) && /^\s*update\b/i.test(statement)) return ORACLE_ERRORS.ORA_00971;
+  if (/^Unsupported CREATE target: *$/.test(parserMessage)) return ORACLE_ERRORS.ORA_00921;
+  if (/^Expected identifier or keyword/.test(parserMessage) && /^\s*grant\s*$/i.test(statement)) return ORACLE_ERRORS.ORA_00990;
   const missingKeyword = /^Expected keyword '(AND|UPDATE)'/.exec(parserMessage)?.[1];
   if (missingKeyword !== undefined) return oracleError(ORACLE_ERRORS.ORA_02000, missingKeyword);
   if (/^Expected keyword 'SELECT'/.test(parserMessage)) return ORACLE_ERRORS.ORA_00928;

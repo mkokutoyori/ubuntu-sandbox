@@ -102,6 +102,7 @@ export function seedPredefinedConfig(tree: FortiConfigTree): void {
       for (const [name, values] of Object.entries(settings)) object.set(name, [...values]);
     }
   }
+  for (const id of USER_GROUP.predefined ?? []) tree.table(effective(USER_GROUP)).ensure(id);
   for (const [path, entries] of Object.entries(PREDEFINED_PROFILE_SEEDS)) {
     const declared = specs.get(path);
     if (declared !== undefined && declared.kind === 'object') {
@@ -115,7 +116,6 @@ export function seedPredefinedConfig(tree: FortiConfigTree): void {
       table.markSeeded(entryName);
     }
   }
-  for (const id of USER_GROUP.predefined ?? []) tree.table(effective(USER_GROUP)).ensure(id);
   for (const spec of ABSENT_SWITCH_SPECS) {
     for (const id of spec.predefined ?? []) applySeed(tree.table(effective(spec)).ensure(id), SWITCH_PREDEFINED_SEEDS[pathKey(spec.path)]?.[id]);
   }

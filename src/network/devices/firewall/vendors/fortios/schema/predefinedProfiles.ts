@@ -3207,6 +3207,9 @@ export const PREDEFINED_PROFILE_SEEDS: Readonly<Record<string, Readonly<Record<s
    "children": {}
   }
  },
+ "user group": {
+  "Guest-group": { "settings": { "member": ["guest"] }, "children": {} }
+ },
  "user local": {
   "guest": {
    "settings": {
