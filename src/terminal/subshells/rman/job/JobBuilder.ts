@@ -120,26 +120,15 @@ export const JobBuilder = {
     if (opts.tablespace) params.tablespace = opts.tablespace.toUpperCase();
     if (opts.fileNo !== undefined) params.fileNo = String(opts.fileNo);
     if (opts.bsKey !== undefined)  params.bsKey  = String(opts.bsKey);
-    const portee = opts.scope === 'TABLESPACE' ? `tablespace ${opts.tablespace}`
-                 : opts.scope === 'DATAFILE'   ? `datafile ${opts.fileNo}`
-                 : opts.scope === 'BACKUPSET'  ? `backupset ${opts.bsKey}`
-                 :                                'database';
-    const label = opts.checkLogical ? `${portee} (check logical)` : portee;
     if (opts.flavor === 'BACKUP') {
       return _make('BACKUP_DATABASE', [
-        {
-          name: 'start_validate', pct: 10,
-          message: 'channel ORA_DISK_1: starting validation of datafile backup set',
-        },
-        {
-          name: 'validate_what', pct: 60,
-          message: `channel ORA_DISK_1: validating files in backup set (${label})`,
-        },
+        { name: 'start_validate', pct: 10, message: 'channel ORA_DISK_1: starting full datafile backup set' },
+        { name: 'validate_what', pct: 60, message: 'channel ORA_DISK_1: specifying datafile(s) in backup set' },
       ], params);
     }
-    return _make('VALIDATE', [
-      { name: 'start_validate', pct: 10, message: `channel ORA_DISK_1: starting validation of ${label}` },
-      { name: 'validate_what',  pct: 60, message: `channel ORA_DISK_1: validating ${label}` },
+    return _make('VALIDATE', opts.scope === 'BACKUPSET' ? [] : [
+      { name: 'start_validate', pct: 10, message: 'channel ORA_DISK_1: starting validation of datafile' },
+      { name: 'validate_what',  pct: 60, message: 'channel ORA_DISK_1: specifying datafile(s) for validation' },
     ], params);
   },
 

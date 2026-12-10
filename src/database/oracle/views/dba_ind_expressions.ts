@@ -5,6 +5,7 @@
 import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
+import { col } from './_columns';
 import { indexColumnEntries } from '../indexes/IndexColumns';
 
 registerView({
@@ -25,7 +26,7 @@ registerView({
         { name: 'INDEX_NAME', dataType: oracleVarchar2(128) },
         { name: 'TABLE_OWNER', dataType: oracleVarchar2(128) },
         { name: 'TABLE_NAME', dataType: oracleVarchar2(128) },
-        { name: 'COLUMN_EXPRESSION', dataType: oracleVarchar2(4000) },
+        col.long('COLUMN_EXPRESSION'),
         { name: 'COLUMN_POSITION', dataType: oracleNumber() },
       ],
       rows
