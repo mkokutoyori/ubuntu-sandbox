@@ -179,18 +179,6 @@
     "command": "show full",
     "reason": "real: \"config authentication setting\"; simulator: \"config authentication setting\""
   },
-  "292": {
-    "command": "set update-time bogus",
-    "reason": "real: \"The attribute is not user-changeable.\"; simulator: \"\""
-  },
-  "302": {
-    "command": "set captive-portal bogus",
-    "reason": "real: \"entry not found in datasource\"; simulator: \"\""
-  },
-  "310": {
-    "command": "get",
-    "reason": "real: \"active-auth-scheme  :\"; simulator: \"active-auth-scheme  :\""
-  },
   "332": {
     "command": "delete 1",
     "reason": "real: \"Unknown action 0\"; simulator: \"Command fail. Return code -61\""

@@ -1,4 +1,4 @@
-import { choice, count, enable, reference, text, type FortiAttributeSpec, type FortiTableSpec } from './types';
+import { address, choice, count, enable, reference, text, type FortiAttributeSpec, type FortiTableSpec } from './types';
 
 const bare = (name: string, help: string, byDefault: string): FortiAttributeSpec => ({
   name, help, quoted: false,
@@ -63,7 +63,7 @@ export const AUTHENTICATION_SETTING: FortiTableSpec = {
   attributes: [
     { ...reference('active-auth-scheme', 'Active authentication method (scheme name).', ['authentication scheme']), datasourceReference: true },
     { ...reference('sso-auth-scheme', 'Single-Sign-On authentication method (scheme name).', ['authentication scheme']), datasourceReference: true },
-    bare('update-time', 'Time of the last update.', '0000-00-00 00:00:00'),
+    { ...bare('update-time', 'Time of the last update.', '0000-00-00 00:00:00'), rejects: value => ({ lines: ['The attribute is not user-changeable.', `node_check_object fail! for update-time ${value}`], code: -651 }) },
     enable('persistent-cookie', 'Enable/disable persistent cookie on web portal authentication (default = enable).', true),
     enable('ip-auth-cookie', 'Enable/disable persistent cookie on IP based web portal authentication (default = disable).'),
     count('cookie-max-age', 'Persistent web portal cookie maximum age in minutes (30 - 10080 (1 week), default = 480 (8 hours)).', 30, 10080, 480),
@@ -72,8 +72,9 @@ export const AUTHENTICATION_SETTING: FortiTableSpec = {
       { keyword: 'fqdn', description: 'Use FQDN for captive portal.' },
       { keyword: 'ip', description: 'Use an IP address for captive portal.' },
     ], 'fqdn'),
-    { ...text('captive-portal', 'Captive portal host name.'), quoted: true },
-    { ...text('captive-portal6', 'IPv6 captive portal host name.'), quoted: true },
+    { ...reference('captive-portal', 'Captive portal host name.', ['firewall address']), datasourceReference: true, availableWhen: object => object.effective('captive-portal-type')[0] !== 'ip' },
+    { ...reference('captive-portal6', 'IPv6 captive portal host name.', ['firewall address6']), datasourceReference: true, availableWhen: object => object.effective('captive-portal-type')[0] !== 'ip' },
+    { ...address('captive-portal-ip', 'Captive portal IP address.', '0.0.0.0'), availableWhen: object => object.effective('captive-portal-type')[0] === 'ip' },
     enable('cert-auth', 'Enable/disable redirecting certificate authentication to HTTPS portal.'),
     count('captive-portal-port', 'Captive portal port number (1 - 65535, default = 7830).', 1, 65535, 7830),
     enable('auth-https', 'Enable/disable redirecting HTTP user authentication to HTTPS.', true),
