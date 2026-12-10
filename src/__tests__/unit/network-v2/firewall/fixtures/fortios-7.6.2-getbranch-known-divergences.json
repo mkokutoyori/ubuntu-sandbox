@@ -23,10 +23,6 @@
     "command": "get system sdwan",
     "reason": "real: \"status              : disable\"; simulator: \"status              : disable\""
   },
-  "148": {
-    "command": "get router multicast",
-    "reason": "real: \"route-threshold     : 2147483647\"; simulator: \"route-threshold     : 2147483647\""
-  },
   "157": {
     "command": "get router rip",
     "reason": "real: \"default-information-originate: disable\"; simulator: \"default-information-originate: disable\""
