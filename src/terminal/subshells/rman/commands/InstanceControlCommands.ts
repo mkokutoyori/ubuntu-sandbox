@@ -72,6 +72,17 @@ export class StartupCommand implements IRmanCommand<string[]> {
   }
 }
 
+export class AlterDatabaseMountCommand implements IRmanCommand<string[]> {
+  readonly name = 'ALTER DATABASE MOUNT';
+  execute(_args: string[], ctx: RmanCommandContext): Result<string[], RmanError> {
+    const done = delegate(ctx, 'ALTER DATABASE MOUNT');
+    if (done.ok === false) return done;
+    if (done.value.some(l => l.startsWith('RMAN-'))) return done;
+    const failed = done.value.find(l => /^ORA-/.test(l));
+    return ok(failed ? ['Statement processed', failed] : ['Statement processed']);
+  }
+}
+
 export class AlterDatabaseOpenCommand implements IRmanCommand<string[]> {
   readonly name = 'ALTER DATABASE OPEN';
   execute(args: string[], ctx: RmanCommandContext): Result<string[], RmanError> {

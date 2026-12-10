@@ -45,6 +45,7 @@ export class RetargetableRmanContext implements IRmanOracleContext {
   checkpointDatafiles(): void { this._current.checkpointDatafiles(); }
   getCurrentScn(): number { return this._current.getCurrentScn(); }
   markIncompleteRecovery(): void { this._current.markIncompleteRecovery(); }
+  readSpfile(): string | null { return this._current.readSpfile?.() ?? null; }
   getIncarnations() { return this._current.getIncarnations(); }
   runSqlStatement(statement: string): SqlStatementOutcome {
     return this._current.runSqlStatement(statement);

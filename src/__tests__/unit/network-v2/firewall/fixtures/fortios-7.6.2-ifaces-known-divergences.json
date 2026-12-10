@@ -15,10 +15,6 @@
     "command": "show",
     "reason": "real: \"config system dhcp server\"; simulator: \"config system dhcp server\""
   },
-  "155": {
-    "command": "show",
-    "reason": "real: \"config system dhcp server\"; simulator: \"config system dhcp server\""
-  },
   "156": {
     "command": "next",
     "reason": "real: \"Regular(Ethernet) DHCP servers cannot be created on interfaces that do not have a static IP address.\"; simulator: \"\""

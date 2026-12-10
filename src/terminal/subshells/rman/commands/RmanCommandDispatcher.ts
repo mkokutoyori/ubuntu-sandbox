@@ -38,7 +38,7 @@ import {
   SwitchDatafileCommand, ResetDatabaseCommand, SqlMacroCommand,
 } from './RecoveryCatalogCommands';
 import {
-  ShutdownCommand, StartupCommand, AlterDatabaseOpenCommand,
+  ShutdownCommand, StartupCommand, AlterDatabaseOpenCommand, AlterDatabaseMountCommand,
 } from './InstanceControlCommands';
 import { BlockRecoverCommand } from './BlockRecoverCommand';
 import { RestoreSystemCommand } from './RestoreSystemCommands';
@@ -123,6 +123,7 @@ export class RmanCommandDispatcher {
       { pattern: /^LIST DB_UNIQUE_NAME OF DATABASE$/i,                           command: new ListDbUniqueNameCommand() },
       { pattern: /^SHUTDOWN(?:\s+(IMMEDIATE|ABORT|NORMAL|TRANSACTIONAL))?$/i,     command: new ShutdownCommand() },
       { pattern: /^STARTUP(?:\s+(NOMOUNT|MOUNT|FORCE|OPEN))?$/i,                  command: new StartupCommand() },
+      { pattern: /^ALTER DATABASE MOUNT$/i,                                           command: new AlterDatabaseMountCommand() },
       { pattern: /^ALTER DATABASE OPEN(?:\s+(RESETLOGS))?$/i,                     command: new AlterDatabaseOpenCommand() },
       { pattern: /^SWITCH DATAFILE (ALL|\d+)$/i,                                 command: new SwitchDatafileCommand() },
       { pattern: /^RESET DATABASE(?: TO INCARNATION (\d+))?$/i,                  command: new ResetDatabaseCommand() },
@@ -179,10 +180,8 @@ export class RmanCommandDispatcher {
       { pattern: /^BACKUP RECOVERY AREA(.*)$/i,                    command: new BackupCommand('recoveryArea') },
       // RESTORE CONTROLFILE / SPFILE — précédent les autres RESTORE pour ne pas
       // matcher la pattern DATABASE accidentellement
-      { pattern: /^RESTORE CONTROLFILE FROM AUTOBACKUP$/i,           command: new RestoreSystemCommand('CONTROLFILE_AUTOBACKUP') },
-      { pattern: /^RESTORE CONTROLFILE FROM ('[^']+')$/i,            command: new RestoreSystemCommand('CONTROLFILE_FROM') },
-      { pattern: /^RESTORE SPFILE FROM AUTOBACKUP$/i,                command: new RestoreSystemCommand('SPFILE_AUTOBACKUP') },
-      { pattern: /^RESTORE SPFILE TO ('[^']+')$/i,                   command: new RestoreSystemCommand('SPFILE_TO') },
+      { pattern: /^RESTORE CONTROLFILE((?: TO '[^']+')?(?: FROM (?:AUTOBACKUP|'[^']+'))?)$/i, command: new RestoreSystemCommand('controlfile') },
+      { pattern: /^RESTORE SPFILE((?: TO '[^']+')?(?: FROM (?:AUTOBACKUP|'[^']+'))?)$/i,       command: new RestoreSystemCommand('spfile') },
       { pattern: /^RESTORE ARCHIVELOG ALL$/i,                        command: new RestoreArchivelogCommand('ALL') },
       { pattern: /^RESTORE ARCHIVELOG FROM SEQUENCE (\d+)$/i,        command: new RestoreArchivelogCommand('SEQUENCE') },
       { pattern: /^RESTORE ARCHIVELOG FROM SCN (\d+)$/i,             command: new RestoreArchivelogCommand('SCN') },

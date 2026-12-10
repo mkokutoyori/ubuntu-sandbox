@@ -1079,7 +1079,7 @@ export const SYSTEM_DNS_DATABASE: FortiTableSpec = {
   },
 };
 
-export const SYSTEM_DHCP_SERVER: FortiTableSpec = {
+const SYSTEM_DHCP_SERVER_UNORDERED: FortiTableSpec = {
   path: ['system', 'dhcp', 'server'],
   kind: 'table',
   keyType: 'integer',
@@ -1248,6 +1248,7 @@ export const SYSTEM_DHCP_SERVER: FortiTableSpec = {
       accessGroup: 'sysgrp',
       renderOrder: 72,
       help: 'Options for the DHCP server to assign IP settings to specific MAC addresses.',
+      omitDefaultsInShow: true,
       attributes: [
         { ...word('id', 'Reservation identifier.'), readOnly: true },
         choice('action', 'Options for the DHCP server to configure the client with the reserved MAC address.', [
@@ -1402,6 +1403,30 @@ export const SYSTEM_DHCP_SERVER: FortiTableSpec = {
   onDelete(key, context) {
     context.device.removeDhcpScope(key);
   },
+};
+
+const DHCP_SERVER_ATTRIBUTE_ORDER = [
+  'id', 'status', 'lease-time', 'mac-acl-default-action', 'forticlient-on-net-status', 'dns-service',
+  'dns-server1', 'dns-server2', 'dns-server3', 'dns-server4', 'wifi-ac-service', 'wifi-ac1', 'wifi-ac2', 'wifi-ac3',
+  'ntp-service', 'ntp-server1', 'ntp-server2', 'ntp-server3', 'domain', 'wins-server1', 'wins-server2',
+  'default-gateway', 'next-server', 'netmask', 'interface',
+];
+
+const DHCP_SERVER_CHILD_ORDER = ['ip-range', 'options', 'reserved-address'];
+
+function followingOrder<T>(items: readonly T[], names: readonly string[], nameOf: (item: T) => string): T[] {
+  const rank = (item: T, index: number): number => {
+    const position = names.indexOf(nameOf(item));
+    return position >= 0 ? position : names.length + index;
+  };
+  return items.map((item, index) => ({ item, key: rank(item, index) })).sort((a, b) => a.key - b.key).map(entry => entry.item);
+}
+
+export const SYSTEM_DHCP_SERVER: FortiTableSpec = {
+  ...SYSTEM_DHCP_SERVER_UNORDERED,
+  attributes: followingOrder(SYSTEM_DHCP_SERVER_UNORDERED.attributes, DHCP_SERVER_ATTRIBUTE_ORDER, attribute => attribute.name),
+  children: followingOrder(SYSTEM_DHCP_SERVER_UNORDERED.children ?? [], DHCP_SERVER_CHILD_ORDER, child => child.path[child.path.length - 1])
+    .map(child => (child.path[0] === 'ip-range' ? { ...child, getAfter: 'interface' } : child)),
 };
 
 const DHCP6_OPTIONS: FortiTableSpec = {

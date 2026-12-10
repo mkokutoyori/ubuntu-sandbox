@@ -187,6 +187,11 @@ export class ReactiveRmanSubShell implements ISubShell {
       return { output: failure === null ? [] : [failure], exit: false, prompt: this.getPrompt() };
     }
 
+    if (/^(SHUTDOWN|STARTUP)\b/i.test(trimmed)) {
+      this._automaticChannelsAnnounced.clear();
+      this._channels.reset();
+    }
+
     const preview = this._session.deletionPreview?.(trimmed);
     if (preview?.ok === true && preview.value !== null) {
       this._pendingDeletion = preview.value;
@@ -204,7 +209,8 @@ export class ReactiveRmanSubShell implements ISubShell {
       const parseFailure = result.error.code === 'RMAN_01009' || result.error.code === 'RMAN_00558';
       const failureNotice = !parseFailure && !this._repositoryNoticePrinted && !this._session.usesRecoveryCatalog && REPOSITORY_COMMAND.test(trimmed);
       if (failureNotice) this._repositoryNoticePrinted = true;
-      const failed = [...(failureNotice ? [REPOSITORY_NOTICE] : []), ...this._formatRmanError(result.error)];
+      const preamble = result.error.preamble !== undefined ? this._channels.apply(trimmed.toUpperCase(), result.error.preamble) : [];
+      const failed = [...(failureNotice ? [REPOSITORY_NOTICE] : []), ...preamble, ...this._formatRmanError(result.error)];
       this._spool.record(failed);
       return {
         output: failed,
@@ -399,7 +405,7 @@ export class ReactiveRmanSubShell implements ISubShell {
         this._push('');
         break;
       case 'JOB_FAILED':
-        this._push('');
+        if (this._outputBuffer[this._outputBuffer.length - 1] !== '') this._push('');
         for (const header of RMAN_ERROR_STACK_HEADER) this._push(header);
         if (e.scriptName !== undefined) this._push(rmanMessage(RMAN_ERRORS.RMAN_03015, e.scriptName));
         this._push(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, this._opLabel(e.operation), formatFailureTime(this._session.wallNow?.())));

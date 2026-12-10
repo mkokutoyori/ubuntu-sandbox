@@ -7,7 +7,9 @@
  * codes to keep matching trivial in tests and adapters.
  */
 
-export type RmanError =
+export type RmanError = RmanErrorKind & { readonly preamble?: readonly string[] };
+
+type RmanErrorKind =
   // Connection / parsing
   | { code: 'RMAN_00558'; message: string }   // syntax error
   | { code: 'RMAN_01009'; message: string }   // unknown command
