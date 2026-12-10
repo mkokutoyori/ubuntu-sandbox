@@ -84,7 +84,7 @@ export type RmanEvent =
   | { type: 'DELETE_DONE';          deleted: number; emptyMessage?: string; kind?: 'EXPIRED' }
   // Restore / Recover
   | { type: 'RESTORE_DATAFILE_STARTED';   jobId: string; channelId: string; fileNo: number; to: string }
-  | { type: 'RESTORE_DATAFILE_COMPLETED'; jobId: string; fileNo: number; elapsedMs: number }
+  | { type: 'RESTORE_DATAFILE_COMPLETED'; jobId: string; fileNo: number; elapsedMs: number; inSet?: boolean }
   | { type: 'RECOVER_STARTED';            jobId: string; fromScn: Scn }
   | { type: 'ARCHIVELOG_APPLIED';         jobId: string; thread: number; sequence: number; path: string; restoredFrom?: string; firstScn: number; nextScn: number }
   | { type: 'RECOVER_COMPLETED';          jobId: string; toScn: Scn; elapsedMs: number }
