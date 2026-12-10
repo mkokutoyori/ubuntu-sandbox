@@ -219,18 +219,6 @@
     "command": "config ips rule-settings",
     "reason": "real: \"incomplete command in the end\"; simulator: \"command parse error before 'rule-settings'\""
   },
-  "206": {
-    "command": "set image-base64 \"abc\"",
-    "reason": "real: \"Error: Invalid Base64 data (data length not a multiple of 4).\"; simulator: \"\""
-  },
-  "207": {
-    "command": "next",
-    "reason": "real: \"Error: No image data!\"; simulator: \"\""
-  },
-  "208": {
-    "command": "delete ri1",
-    "reason": "real: \"delete table entry ri1 unset oper error ret=-3\"; simulator: \"\""
-  },
   "213": {
     "command": "show full",
     "reason": "real: \"config router policy\"; simulator: \"config router policy\""
@@ -283,10 +271,6 @@
     "command": "set authorization maybe",
     "reason": "real: \"command parse error before 'maybe'\"; simulator: \"command parse error before 'authorization'\""
   },
-  "287": {
-    "command": "set source-ip 10.9.9.9",
-    "reason": "real: \"10.9.9.9 does not match any interface ip in vdom root.\"; simulator: \"command parse error before 'source-ip'\""
-  },
   "296": {
     "command": "set port 110",
     "reason": "real: \"Command fail. Return code -9999\"; simulator: \"\""
@@ -315,10 +299,6 @@
     "command": "show full",
     "reason": "real: \"config system dns-database\"; simulator: \"config system dns-database\""
   },
-  "406": {
-    "command": "set forwarder 999.0.0.1",
-    "reason": "real: \"The IP address is not assignable.\"; simulator: \"invalid ip address\""
-  },
   "407": {
     "command": "set source-ip 10.0.0.1",
     "reason": "real: \"10.0.0.1 does not match any interface ip in vdom root.\"; simulator: \"\""
@@ -331,16 +311,8 @@
     "command": "end",
     "reason": "real: \"node_check_object fail! for hostname is empty.\"; simulator: \"\""
   },
-  "430": {
-    "command": "show full",
-    "reason": "real: \"config system dns-server\"; simulator: \"config system dns-server\""
-  },
-  "433": {
-    "command": "set dnsfilter-profile bogus",
-    "reason": "real: \"entry not found in datasource\"; simulator: \"command parse error before 'bogus'\""
-  },
   "434": {
     "command": "set doh enable",
-    "reason": "real: \"Warning: other local in traffic on TCP port 443 (e.g., GUI management) won't work on 'port1'.\"; simulator: \"command parse error before 'doh'\""
+    "reason": "real: \"Warning: other local in traffic on TCP port 443 (e.g., GUI management) won't work on 'port1'.\"; simulator: \"\""
   }
 }

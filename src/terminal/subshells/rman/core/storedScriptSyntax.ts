@@ -57,10 +57,13 @@ export function firstRefusedStatement(text: string): RefusedStatement | null {
   return null;
 }
 
+export const REPORT_NEED_BACKUP_KEYWORDS = 'application, database, database root, datafile, days, device, incremental, of, pluggable, recovery, redundancy, tablespace, tag, using, with, ;';
+const REPORT_NEED_BACKUP_AFTER_SCOPE = 'device, of, tag, using, with, comma, ;';
+
 const VERBS_BEYOND_THE_LISTED_ONES = 'replace, report, reset, restore, resync, revoke, rollback, run, select, send, set, setlimit, show, shutdown, spool, sql, startup, switch, transport, truncate, unregister, update, upgrade, validate, with, summary, verbose, by, file, of';
 
 const KNOWN_KEYWORDS: ReadonlySet<string> = new Set(
-  [VERBS_BEYOND_THE_LISTED_ONES, RMAN_TOP_LEVEL_KEYWORDS, RMAN_LIST_KEYWORDS, ...Object.values(RMAN_VERB_KEYWORDS)]
+  [VERBS_BEYOND_THE_LISTED_ONES, REPORT_NEED_BACKUP_KEYWORDS, REPORT_NEED_BACKUP_AFTER_SCOPE, 'need, backup, window, using, with', RMAN_TOP_LEVEL_KEYWORDS, RMAN_LIST_KEYWORDS, ...Object.values(RMAN_VERB_KEYWORDS)]
     .flatMap(list => list.split(',').map(word => word.trim().toLowerCase()))
     .filter(word => word !== ''));
 
@@ -85,4 +88,32 @@ export function unknownWordSyntaxError(statement: string): RmanError | null {
   const second = words[1];
   if (list === undefined || second === undefined || KNOWN_KEYWORDS.has(second.toLowerCase()) || !/^[A-Za-z_][\w$#]*$/.test(second)) return null;
   return identifierError('identifier', list, statement.indexOf(second, first.length) + 1, second);
+}
+
+const LIST_BACKUP_FILTER_KEYWORDS = 'backed, completed, device, for, guid, like, recoverable, tag, ;';
+
+export function listBackupClauseOrderError(statement: string): RmanError | null {
+  const afterFilter = /^LIST\s+BACKUP\b.*?\b(?:TAG\s+'[^']*'|COMPLETED\s+(?:BEFORE|AFTER)\s+'[^']*')\s+(SUMMARY|VERBOSE)\b/i.exec(statement);
+  if (afterFilter !== null) {
+    const word = afterFilter[1];
+    return identifierError(word.toLowerCase(), LIST_BACKUP_FILTER_KEYWORDS, afterFilter[0].length - word.length + 1);
+  }
+  const afterSummary = /^LIST\s+BACKUP\s+(?:SUMMARY|VERBOSE)\s+(OF|BY)\b/i.exec(statement);
+  if (afterSummary !== null) {
+    const word = afterSummary[1];
+    return identifierError(word.toLowerCase(), LIST_BACKUP_FILTER_KEYWORDS, afterSummary[0].length - word.length + 1);
+  }
+  return null;
+}
+
+export function reportNeedBackupSyntaxError(statement: string, clauseStart: number): RmanError {
+  const afterScope = /^(?:TABLESPACE\s+[\w$#]+(?:\s*,\s*[\w$#]+)*|DATAFILE\s+\d+(?:\s*,\s*\d+)*)\s+(\S+)/i.exec(statement.slice(clauseStart));
+  if (afterScope !== null) {
+    const word = afterScope[1];
+    const known = KNOWN_KEYWORDS.has(word.toLowerCase());
+    return identifierError(known ? word.toLowerCase() : 'identifier', REPORT_NEED_BACKUP_AFTER_SCOPE, clauseStart + afterScope[0].length - word.length + 1, known ? undefined : word);
+  }
+  const word = statement.slice(clauseStart).trim().split(/\s+/)[0] ?? '';
+  const known = KNOWN_KEYWORDS.has(word.toLowerCase());
+  return identifierError(known ? word.toLowerCase() : 'identifier', REPORT_NEED_BACKUP_KEYWORDS, clauseStart + 1, known ? undefined : word);
 }
