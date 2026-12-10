@@ -954,7 +954,13 @@ export const DLP_SENSOR: FortiTableSpec = {
     help: 'DLP sensor entries.',
     attributes: [
       { name: 'id', help: 'ID.', quoted: false, readOnly: true, parts: [{ name: 'id', type: 'INT', description: 'ID.', range: [0, 4294967295] }] },
+      { ...reference('dictionary', 'Select a DLP dictionary or exact-data-match.', ['dlp dictionary']), datasourceReference: true },
+      count('count', 'Count of dictionary matches to trigger sensor entry match (Dictionary might not be able to trigger more than once based on its settings).', 1, 255, 1),
+      enable('status', 'Enable/disable this entry.', true),
     ],
+    onCommit(object) {
+      return (object.effective('dictionary')[0] ?? '') === '' ? "Attribute 'dictionary' MUST be set." : undefined;
+    },
   }],
   onCommit() {},
 };

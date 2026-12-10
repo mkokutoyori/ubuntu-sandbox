@@ -39,26 +39,6 @@
     "command": "show",
     "reason": "real: \"config dlp sensor\"; simulator: \"config dlp sensor\""
   },
-  "47": {
-    "command": "set dictionary bogus",
-    "reason": "real: \"entry not found in datasource\"; simulator: \"command parse error before 'dictionary'\""
-  },
-  "48": {
-    "command": "set count 0",
-    "reason": "real: \"The count value 0 must be in the range of 1-255.\"; simulator: \"command parse error before 'count'\""
-  },
-  "49": {
-    "command": "set count 99999",
-    "reason": "real: \"The count value 99999 must be in the range of 1-255.\"; simulator: \"command parse error before 'count'\""
-  },
-  "50": {
-    "command": "set status maybe",
-    "reason": "real: \"command parse error before 'maybe'\"; simulator: \"command parse error before 'status'\""
-  },
-  "51": {
-    "command": "next",
-    "reason": "real: \"Attribute 'dictionary' MUST be set.\"; simulator: \"\""
-  },
   "59": {
     "command": "edit 1",
     "reason": "real: \"\"; simulator: \"new entry '1' added\""
