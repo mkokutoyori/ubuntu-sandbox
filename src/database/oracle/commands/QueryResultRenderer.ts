@@ -7,7 +7,7 @@ import { renderDateFormat } from '../functions/dateFormatModel';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { formatInterval, intervalPrecisionOf, parseIntervalText, type IntervalPrecision } from '../functions/intervalValue';
 import { FUNCTION_ORDER, type BreakSpec, type ComputeFunction, type ComputeSpec } from './ReportSpecs';
-import { renderTitle, type SqlPlusTitle, type TitlePosition } from './SqlPlusTitle';
+import { renderReportTitle, renderTitle, type SqlPlusTitle, type TitleContext, type TitlePosition } from './SqlPlusTitle';
 import type { SqlPlusDefineValue } from './SqlPlusDefine';
 
 export interface ColumnFormat {
@@ -30,6 +30,8 @@ export interface ColumnFormat {
 export interface PageTitles {
   readonly top: SqlPlusTitle;
   readonly bottom: SqlPlusTitle;
+  readonly header: SqlPlusTitle;
+  readonly footer: SqlPlusTitle;
   readonly statement: string;
   readonly date: string;
   readonly pageLabel: string;
@@ -156,10 +158,8 @@ export class QueryResultRenderer {
     return undefined;
   }
 
-  private pageTitle(position: TitlePosition, page: number, firstLine: number, result: ResultSet, newRow: number, oldRow: number): string[] {
-    const titles = this.settings.titles;
-    if (titles === undefined) return [];
-    return renderTitle(position === 'top' ? titles.top : titles.bottom, position, {
+  private titleContext(titles: PageTitles, page: number, firstLine: number, result: ResultSet, newRow: number, oldRow: number): TitleContext {
+    return {
       linesize: this.settings.linesize,
       page,
       firstLine,
@@ -172,7 +172,20 @@ export class QueryResultRenderer {
       release: titles.release,
       variable: name => this.pageVariable(name, result, newRow, oldRow) ?? titles.variable(name),
       number: (value, model) => this.numberText(value, model),
-    });
+    };
+  }
+
+  private pageTitle(position: TitlePosition, page: number, firstLine: number, result: ResultSet, newRow: number, oldRow: number): string[] {
+    const titles = this.settings.titles;
+    if (titles === undefined) return [];
+    return renderTitle(position === 'top' ? titles.top : titles.bottom, position, this.titleContext(titles, page, firstLine, result, newRow, oldRow));
+  }
+
+  private reportTitle(which: 'header' | 'footer', page: number, firstLine: number, result: ResultSet, row: number, oldRow: number): { lines: string[]; page: boolean } {
+    const titles = this.settings.titles;
+    if (titles === undefined) return { lines: [], page: false };
+    const title = which === 'header' ? titles.header : titles.footer;
+    return { lines: renderReportTitle(title, this.titleContext(titles, page, firstLine, result, row, oldRow)), page: title.page };
   }
 
   private paginate(body: readonly BodyEntry[], header: readonly string[], result: ResultSet): string[] {
@@ -181,7 +194,8 @@ export class QueryResultRenderer {
     const headings = this.settings.heading && pagesize - blankLines >= MINIMUM_LINES_FOR_HEADINGS ? header : [];
     const topCount = this.pageTitle('top', 1, 1, result, 0, -1).length;
     const bottomCount = this.pageTitle('bottom', 1, 1, result, 0, -1).length;
-    const capacity = Math.max(1, pagesize - blankLines - topCount - headings.length - bottomCount);
+    const pageRoom = Math.max(1, pagesize - blankLines - topCount - bottomCount);
+    const capacity = Math.max(1, pageRoom - headings.length);
     const nextRow: number[] = new Array(body.length + 1).fill(-1);
     for (let index = body.length - 1; index >= 0; index--) {
       const entry = body[index];
@@ -190,6 +204,7 @@ export class QueryResultRenderer {
     const output: string[] = [];
     let formFeedPending = false;
     let used = 0;
+    let room = capacity;
     let rowPlaced = false;
     let trailingRoom: boolean | undefined;
     let page = 0;
@@ -199,30 +214,35 @@ export class QueryResultRenderer {
       output.push(formFeedPending ? FORM_FEED + text : text);
       formFeedPending = false;
     };
-    const openPage = (): void => {
+    const openPage = (withHeadings = true, leading: readonly string[] = []): void => {
       for (let line = 0; line < blankLines; line++) output.push('');
       formFeedPending = newpage === 0;
       page++;
       const first = nextRow[position] >= 0 ? nextRow[position] : lastRow;
       this.pageTitle('top', page, 1, result, first, first - 1).forEach(emit);
-      headings.forEach(emit);
-      used = 0;
+      leading.forEach(emit);
+      if (withHeadings) headings.forEach(emit);
+      room = withHeadings ? capacity : pageRoom;
+      used = leading.length;
       rowPlaced = false;
     };
     const closePage = (): void => {
       if (bottomCount === 0) return;
-      while (used < capacity) { emit(''); used++; }
+      while (used < room) { emit(''); used++; }
       const following = nextRow[position] >= 0 ? nextRow[position] : lastRow;
       this.pageTitle('bottom', page, pagesize - blankLines - bottomCount + 1, result, following, lastRow).forEach(emit);
     };
     const place = (text: string): void => {
-      if (used >= capacity) { closePage(); openPage(); }
+      if (used >= room) { closePage(); openPage(); }
       emit(text);
       used++;
     };
     const lastPrinted = body.findLastIndex(entry => entry.kind === 'row' || entry.kind === 'line');
 
-    openPage();
+    const reportHeader = this.reportTitle('header', 1, topCount + 1, result, nextRow[0], nextRow[0] - 1);
+    if (reportHeader.lines.length === 0) openPage();
+    else if (reportHeader.page) { openPage(false, reportHeader.lines); closePage(); openPage(); }
+    else openPage(true, reportHeader.lines);
     body.forEach((entry, index) => {
       position = index;
       if (entry.kind === 'page') {
@@ -230,16 +250,25 @@ export class QueryResultRenderer {
         if (index < lastPrinted && used > 0) { closePage(); openPage(); }
       } else if (entry.kind === 'skip') {
         if (index < lastPrinted) place('');
-        else if ((trailingRoom ??= used < capacity)) { emit(''); used++; }
+        else if ((trailingRoom ??= used < room)) { emit(''); used++; }
       } else if (entry.kind === 'line') {
         place(entry.text);
       } else {
-        (used >= capacity || !rowPlaced ? entry.atPageTop : entry.lines).forEach(place);
+        (used >= room || !rowPlaced ? entry.atPageTop : entry.lines).forEach(place);
         rowPlaced = true;
         lastRow = entry.row;
       }
     });
     position = body.length;
+    const reportFooter = this.reportTitle('footer', page, topCount + headings.length + used + 1, result, lastRow, lastRow);
+    if (reportFooter.lines.length > 0 && reportFooter.page) {
+      closePage();
+      openPage(false, reportFooter.lines);
+    } else if (reportFooter.lines.length > 0) {
+      if (used + reportFooter.lines.length + 1 > room) { closePage(); openPage(); }
+      reportFooter.lines.forEach(emit);
+      used += reportFooter.lines.length + 1;
+    }
     closePage();
     return output;
   }

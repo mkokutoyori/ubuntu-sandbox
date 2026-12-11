@@ -1,0 +1,118 @@
+
+	       x	 1
+	 N
+----------
+	 1
+	 2
+	 3
+	 4
+	 5
+	 6
+
+	 N
+----------
+	 7
+	 8
+	 9
+	10
+	11
+	12
+
+	 N
+----------
+			     f	       2
+
+12 rows selected.
+
+
+pg
+
+	 N
+----------
+	 1
+	 2
+	 3
+	 4
+	 5
+	 6
+	 7
+
+	 N
+----------
+	 8
+	 9
+	10
+	11
+	12
+
+pf
+
+12 rows selected.
+
+
+T	  1
+pg
+
+
+
+
+
+
+B	  1
+
+T	  2
+	 N
+----------
+	 1
+	 2
+	 3
+	 4
+	 5
+B	  2
+
+T	  3
+	 N
+----------
+	 6
+	 7
+	 8
+	 9
+	10
+B	  3
+
+T	  4
+	 N
+----------
+	11
+	12
+
+
+
+B	  4
+
+T	  5
+pf
+
+
+
+
+
+
+B	  5
+
+12 rows selected.
+
+
+no rows selected
+
+
+no rows selected
+
+repheader ON and is the following 4 characters:
+'sh'
+repfooter ON and is the following 7 characters:
+'short'
+repheader ON and is the following 4 characters:
+'sh'
+repfooter ON and is the following 7 characters:
+'short'
