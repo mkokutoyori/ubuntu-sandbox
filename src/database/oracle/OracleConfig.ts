@@ -388,6 +388,7 @@ export const ORACLE_ERRORS = {
   /** Role does not exist */
   ORA_01700: 'ORA-01700: duplicate username in list',
   ORA_01741: 'ORA-01741: illegal zero-length identifier',
+  ORA_01951: 'ORA-01951: Role "%s" not granted to "%s".',
   ORA_01952: 'ORA-01952: system privileges not granted to \'%s\'',
   ORA_01955: 'ORA-01955: Role "%s" not granted to the user.',
   ORA_02224: 'ORA-02224: invalid privilege on a table',

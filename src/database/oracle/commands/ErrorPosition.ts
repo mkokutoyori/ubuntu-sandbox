@@ -236,7 +236,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     case '02376': return afterKeyword(sql, /\blimit\s+(\S+)/i);
     case '02377': {
       const resource = /invalid profile limit (\w+)/.exec(message)?.[1];
-      return resource === undefined ? null : afterKeyword(sql, new RegExp(`\\b${resource}\\s+(-)`, 'i'));
+      return resource === undefined ? null : afterKeyword(sql, new RegExp(`\\b${resource}\\s+(-|[A-Za-z_]\\w*)`, 'i'));
     }
     case '02096': return afterKeyword(sql, /^\s*alter\s+session\s+set\s+([^\s=]+)(?=\s*=)/i);
     case '02149': return afterKeyword(sql, /\bdrop\s+partition\s+(\S+)/i);
