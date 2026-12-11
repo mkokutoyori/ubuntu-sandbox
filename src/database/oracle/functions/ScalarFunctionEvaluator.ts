@@ -88,6 +88,10 @@ export class ScalarFunctionEvaluator {
     } catch (error) {
       const argument = expr.args[index];
       if (!(error instanceof OracleError) || error.position !== undefined || argument === undefined) throw error;
+      if (argument.type === 'Identifier' && /unable to convert string value containing '.*' to a number:\n/.test(error.message)) {
+        const named = error.message.replace(/to a number:\n/, `to a number: ${argument.name.toUpperCase()}\n`);
+        throw new OracleError(oracleErrorCode(error.message), named, expr.position.offset);
+      }
       throw new OracleError(oracleErrorCode(error.message), error.message, argument.position.offset);
     }
   }
@@ -239,7 +243,7 @@ export class ScalarFunctionEvaluator {
         const text = String(args[0]);
         if (locale.decimal !== '.' && text.includes('.')) throw new OracleError(1722, 'invalid number');
         const n = Number(locale.decimal === '.' ? args[0] : text.replace(locale.decimal, '.'));
-        if (isNaN(n)) throw invalidNumber(text);
+        if (isNaN(n)) return this.atArgument(expr, 0, () => { throw invalidNumber(text); });
         return n;
       }
       case 'TO_DATE': {

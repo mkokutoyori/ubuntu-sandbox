@@ -38,7 +38,7 @@ import type { Statement, SelectStatement, InsertStatement, UpdateStatement, Dele
   CommitStatement, RollbackStatement,
   MergeStatement, WithClause, ConnectByClause, ExplainPlanStatement, CreateTriggerStatement, DropTriggerStatement,
   Expression, IdentifierExpr, LiteralExpr, BinaryExpr, UnaryExpr, FunctionCallExpr, SequenceExpr,
-  StarExpr, IsNullExpr, BetweenExpr, InExpr, LikeExpr, CaseExpr, SelectItem, SubqueryExpr,
+  StarExpr, IsNullExpr, BetweenExpr, InExpr, TupleExpr, LikeExpr, CaseExpr, SelectItem, SubqueryExpr,
   OrderByItem,
   CreateSynonymStatement, DropSynonymStatement, AlterSequenceStatement, AlterIndexStatement,
 } from '../engine/parser/ASTNode';
@@ -2100,7 +2100,7 @@ export class OracleExecutor extends BaseExecutor {
 
     // ── Step 2b: CONNECT BY (hierarchical query) ─────────────────
     if (stmt.connectBy) {
-      rows = yield* this.connectBySteps(rows, columns, stmt.connectBy, stmt.orderSiblings ? stmt.orderBy : undefined);
+      rows = yield* this.connectBySteps(rows.map(row => [...row]), columns, stmt.connectBy, stmt.orderSiblings ? stmt.orderBy : undefined);
       if (stmt.where) rows = rows.filter(row => this.evaluateCondition(stmt.where!, row, columns));
     }
 
@@ -3779,7 +3779,9 @@ export class OracleExecutor extends BaseExecutor {
     interface Walk { row: StorageRow; level: number; next: number; key: string | null; children?: StorageRow[]; hadChild: boolean }
     const stack: Walk[] = [];
 
+    const origins = new WeakMap<StorageRow, StorageRow>();
     const enter = (row: StorageRow, level: number): void => {
+      if (referencesPrior && !connectBy.noCycle && stack.some(walk => origins.get(walk.row) === origins.get(row))) throw oracleFailure(ORACLE_ERRORS.ORA_01436);
       const key = connectBy.noCycle ? JSON.stringify(row.map((value, position) => (position === levelIdx || position === rootIdx || position === pathIdx || position === leafIdx ? null : value))) : null;
       if (key !== null && visited.has(key)) return;
       if (level > depthCap) return;
@@ -3792,6 +3794,7 @@ export class OracleExecutor extends BaseExecutor {
     const orderedRoots = siblingsOrder ? [...rootRows].sort(siblingOrder) : rootRows;
     for (const root of orderedRoots) {
       const rootWithLevel = [...root];
+      origins.set(rootWithLevel, root);
       rootWithLevel[levelIdx] = 1;
       rootWithLevel[rootIdx] = rootWithLevel as unknown as CellValue;
       rootWithLevel[pathIdx] = { row: rootWithLevel, parent: null } as unknown as CellValue;
@@ -3804,6 +3807,7 @@ export class OracleExecutor extends BaseExecutor {
           const matching: StorageRow[] = [];
           for (const candidate of rows) {
             const childWithLevel = [...candidate];
+            origins.set(childWithLevel, candidate);
             childWithLevel[levelIdx] = top.level + 1;
             if (this.evaluateConnectByCondition(connectBy.condition, top.row, childWithLevel, columns)) {
               childWithLevel[rootIdx] = top.row[rootIdx];
@@ -6893,7 +6897,7 @@ export class OracleExecutor extends BaseExecutor {
     switch (expr.type) {
       case 'BinaryExpr': return ['=', '!=', '<>', '<', '>', '<=', '>=', 'AND', 'OR'].includes(expr.operator.toUpperCase());
       case 'UnaryExpr': return ['NOT', 'EXISTS', 'NOT EXISTS'].includes(expr.operator.toUpperCase());
-      case 'BetweenExpr': case 'InExpr': case 'LikeExpr': case 'IsNullExpr': return true;
+      case 'BetweenExpr': case 'InExpr': case 'LikeExpr': case 'IsNullExpr': case 'QuantifiedExpr': return true;
       case 'ParenExpr': return this.isPredicateExpression(expr.expr);
       default: return false;
     }
@@ -6940,6 +6944,26 @@ export class OracleExecutor extends BaseExecutor {
    * constraints accept TRUE *and* UNKNOWN (see ConstraintValidator
    * wiring), while WHERE keeps only TRUE.
    */
+  private evaluateTupleIn(expr: InExpr & { expr: TupleExpr }, row: StorageRow, columns: StorageColMeta[]): boolean | null {
+    const needle = expr.expr.items.map(item => this.evaluateExpression(item, row, columns));
+    const candidates: CellValue[][] = Array.isArray(expr.values)
+      ? expr.values.map(value => (value.type === 'TupleExpr' ? value.items : [value]).map(item => this.evaluateExpression(item, row, columns)))
+      : this.executeSubquery(expr.values as unknown as SelectStatement, row, columns).rows.map(r => [...r]);
+    let sawUnknown = false;
+    for (const candidate of candidates) {
+      if (candidate.length !== needle.length) throw new OracleError(oracleErrorCode(candidate.length < needle.length ? ORACLE_ERRORS.ORA_00947 : ORACLE_ERRORS.ORA_00913), (candidate.length < needle.length ? ORACLE_ERRORS.ORA_00947 : ORACLE_ERRORS.ORA_00913).replace(/^ORA-\d+: /, ''));
+      let state: boolean | null = true;
+      for (let i = 0; i < needle.length; i++) {
+        if (needle[i] === null || candidate[i] === null) { state = null; continue; }
+        if (!this.applyComparison('=', needle[i], candidate[i])) { state = false; break; }
+      }
+      if (state === true) return expr.negated ? false : true;
+      if (state === null) sawUnknown = true;
+    }
+    const outcome: boolean | null = sawUnknown ? null : false;
+    return expr.negated ? (outcome === null ? null : !outcome) : outcome;
+  }
+
   private evaluateCondition3VL(expr: Expression, row: StorageRow, columns: StorageColMeta[]): boolean | null {
     const not3 = (v: boolean | null): boolean | null => (v === null ? null : !v);
     switch (expr.type) {
@@ -7000,9 +7024,26 @@ export class OracleExecutor extends BaseExecutor {
             : geLow === null || leHigh === null ? null : true;
         return expr.negated ? not3(inRange) : inRange;
       }
+      case 'QuantifiedExpr': {
+        const val = this.evaluateExpression(expr.expr, row, columns);
+        if (!Array.isArray(expr.values) && expr.values.columns.length > 1) this.refuse(ORACLE_ERRORS.ORA_00913);
+        const candidates = Array.isArray(expr.values)
+          ? expr.values.map(v => this.evaluateExpression(v, row, columns))
+          : this.executeSubquery(expr.values, row, columns).rows.map(r => r[0]);
+        let sawUnknown = false;
+        for (const candidate of candidates) {
+          const outcome = val === null || candidate === null ? null : this.applyComparison(expr.operator, val, candidate);
+          if (outcome === null) { sawUnknown = true; continue; }
+          if (expr.quantifier === 'ANY' && outcome) return true;
+          if (expr.quantifier === 'ALL' && !outcome) return false;
+        }
+        if (candidates.length === 0) return expr.quantifier === 'ALL';
+        return sawUnknown ? null : expr.quantifier === 'ALL';
+      }
       case 'InExpr': {
         // IN is a chain of OR'd equalities: a NULL on either side makes
         // that comparison UNKNOWN, so `x NOT IN (1, NULL)` never passes.
+        if (expr.expr.type === 'TupleExpr') return this.evaluateTupleIn(expr as InExpr & { expr: TupleExpr }, row, columns);
         const val = this.evaluateExpression(expr.expr, row, columns);
         const inList = (values: CellValue[]): boolean | null => {
           let sawUnknown = false;
