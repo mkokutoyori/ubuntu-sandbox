@@ -470,6 +470,7 @@ export const ORACLE_ERRORS = {
   SP2_0246: 'SP2-0246: Illegal FORMAT string "%s"',
   SP2_0046: "SP2-0046: COLUMN '%s' not defined",
   SP2_0734: 'SP2-0734: unknown command beginning "%s..." - rest of line ignored.',
+  SP2_0738: 'SP2-0738: Restricted command "%s" not available',
   SP2_0044: 'SP2-0044: For a list of known commands enter HELP\nand to leave enter EXIT.',
   SP2_0042: 'SP2-0042: unknown command "%s" - rest of line ignored.',
   SP2_0584: 'SP2-0584: EXIT variable "%s" was non-numeric',

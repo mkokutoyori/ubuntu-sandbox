@@ -16,6 +16,8 @@ import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import type { CompletionItem } from '@/terminal/completion/sql/types';
 import { beforeCaret, wordEndAt } from '@/terminal/completion/caret';
 import { INVALID_LOGON, SqlPlusLoginDialog } from '@/database/oracle/commands/SqlPlusLoginDialog';
+import { parseRestrictLevel } from '@/database/oracle/commands/SqlPlusRestriction';
+import { asksForUsage, asksForVersion, SQLPLUS_USAGE, SQLPLUS_VERSION_BANNER } from '@/database/oracle/commands/SqlPlusUsage';
 import { SqlPlusCompleter } from './sqlplus/SqlPlusCompleter';
 import { sqlPlusCompletionSources, sqlPlusMetadata } from './sqlplus/SqlPlusSources';
 import { syncShellHostOf, wireSqlPlusSession, type SyncShellHost } from '@/terminal/commands/sqlPlusWiring';
@@ -58,6 +60,7 @@ interface SqlPlusLaunch {
   readonly exited: boolean;
   readonly exitCode?: number;
 }
+const SQLPLUS_USAGE_STATUS = 0;
 const SQLPLUS_LOGON_EXHAUSTED = 1;
 const SQLPLUS_LOGON_REFUSED = 1;
 
@@ -98,13 +101,22 @@ export class SqlPlusSubShell implements ISubShell {
 
   private static launch(
     device: Equipment,
-    args: string[],
+    launchArgs: string[],
     paths: (prefix: string) => readonly string[],
     bind: (session: SQLPlusSession) => void,
     osCtx: OsSecurityContext | undefined,
-    options: SqlPlusSessionOptions,
+    launchOptions: SqlPlusSessionOptions,
   ): SqlPlusLaunch {
     const deviceId = device.getId();
+    const restrictAt = launchArgs.findIndex((arg) => /^-R(?:ESTRICT)?$/i.test(arg));
+    const restrictLevel = restrictAt === -1 ? 0 : parseRestrictLevel(launchArgs[restrictAt + 1]);
+    const informative = asksForVersion(launchArgs) ? SQLPLUS_VERSION_BANNER : restrictLevel === null || asksForUsage(launchArgs) ? SQLPLUS_USAGE : null;
+    if (informative !== null) {
+      const { session } = createSQLPlusSession(deviceId, [], osCtx, launchOptions);
+      return { subShell: new SqlPlusSubShell(session, '', paths), banner: [], loginOutput: [], startupOutput: [...informative], exited: true, exitCode: SQLPLUS_USAGE_STATUS };
+    }
+    const args = restrictAt === -1 ? launchArgs : [...launchArgs.slice(0, restrictAt), ...launchArgs.slice(restrictAt + 2)];
+    const options: SqlPlusSessionOptions = { ...launchOptions, restrictLevel };
     const isNoLogon = (arg: string): boolean => arg.toLowerCase() === '/nolog';
     const noLogon = args.some(isNoLogon);
     const invocation = args.filter((arg) => !isNoLogon(arg));
@@ -142,8 +154,14 @@ export class SqlPlusSubShell implements ISubShell {
       subShell.prompt = subShell.dialogPrompt();
       return { subShell, banner, loginOutput, startupOutput: [], exited: false };
     }
-    const startup = startScript === null ? null : subShell.processLine(`@${startScript}`);
-    return { subShell, banner, loginOutput, startupOutput: startup?.output ?? [], exited: startup?.exit === true, ...(startup?.exitCode !== undefined ? { exitCode: startup.exitCode } : {}) };
+    const profiles = session.runProfiles();
+    if (profiles.exit) return { subShell, banner, loginOutput, startupOutput: profiles.output, exited: true, ...(profiles.exitCode !== undefined ? { exitCode: profiles.exitCode } : {}) };
+    const startup = startScript === null ? null : subShell.processStartScript(startScript);
+    return { subShell, banner, loginOutput, startupOutput: [...profiles.output, ...(startup?.output ?? [])], exited: startup?.exit === true, ...(startup?.exitCode !== undefined ? { exitCode: startup.exitCode } : {}) };
+  }
+
+  processStartScript(name: string): SubShellResult {
+    return this.subShellResult(`@${name}`, this.session.processStartScript(name));
   }
 
   private dialogPrompt(): string {
@@ -185,19 +203,21 @@ export class SqlPlusSubShell implements ISubShell {
       this.session = attempt.session;
       this.dialog = null;
       this.prompt = attempt.session.getPrompt();
+      const profiles = attempt.session.runProfiles();
+      if (profiles.exit) return { output: [...attempt.loginOutput, ...profiles.output], exit: true, ...(profiles.exitCode !== undefined ? { exitCode: profiles.exitCode } : {}), prompt: this.prompt };
       const script = this.deferredScript;
       this.deferredScript = null;
-      const ran = script === null ? null : this.processLine(`@${script}`);
-      return { output: [...attempt.loginOutput, ...(ran?.output ?? [])], exit: ran?.exit === true, prompt: this.prompt };
+      const ran = script === null ? null : this.processStartScript(script);
+      return { output: [...attempt.loginOutput, ...profiles.output, ...(ran?.output ?? [])], exit: ran?.exit === true, ...(ran?.exitCode !== undefined ? { exitCode: ran.exitCode } : {}), prompt: this.prompt };
     }
     return this.refuseLogon(attempt.loginOutput);
   }
 
-  static create(device: Equipment, args: string[], launchingUser?: string): SqlPlusLaunch {
+  static create(device: Equipment, args: string[], launchingUser?: string, environment?: (name: string) => string | undefined): SqlPlusLaunch {
     initOracleFilesystem(device);
     const osCtx = captureOsContext(device, syncShellHostOf(device), launchingUser);
     const paths = (prefix: string): readonly string[] => (device as { getCompletions?(line: string): string[] }).getCompletions?.(`cat ${prefix}`) ?? [];
-    return SqlPlusSubShell.launch(device, args, paths, (bound) => wireSqlPlusSession(device, bound, launchingUser), osCtx, { silent: isSilentSqlPlus(args) });
+    return SqlPlusSubShell.launch(device, args, paths, (bound) => wireSqlPlusSession(device, bound, launchingUser), osCtx, { silent: isSilentSqlPlus(args), ...(environment === undefined ? {} : { environment }) });
   }
 
   static runBatch(device: Equipment, args: string[], input: readonly string[], osCtx: OsSecurityContext | undefined, options: SqlPlusSessionOptions): SqlPlusRun {

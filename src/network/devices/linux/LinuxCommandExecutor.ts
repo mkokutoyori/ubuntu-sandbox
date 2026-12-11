@@ -2,6 +2,7 @@
  * Linux command executor - orchestrates parsing and dispatching to command modules.
  */
 
+import { asksForVersion, SQLPLUS_VERSION_BANNER } from '@/database/oracle/commands/SqlPlusUsage';
 import type { SqlPlusRun } from '@/terminal/commands/database';
 import { runOrapki } from '../../oracle-net/orapki';
 import { simulationNowMs } from '../../core/SystemClock';
@@ -7355,12 +7356,7 @@ export class LinuxCommandExecutor {
         return { output: '', exitCode: 0 };
       }
       case 'sqlplus': {
-        if (args.includes('-V') || args.includes('-version')) {
-          return {
-            output: 'SQL*Plus: Release 19.0.0.0.0 - Production\nVersion 19.3.0.0.0',
-            exitCode: 0,
-          };
-        }
+        if (asksForVersion(args)) return { output: `${SQLPLUS_VERSION_BANNER.join('\n')}\n`, exitCode: 0 };
         // Oracle Server profile: actually boot the instance the first
         // time sqlplus is invoked, so ps -ef shows ora_pmon/ora_smon
         // and lsnrctl status can read the listener state.

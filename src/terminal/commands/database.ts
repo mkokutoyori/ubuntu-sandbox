@@ -9,6 +9,7 @@
 import { superuserAdmittedAsOsdba } from '@/network/devices/linux/OracleOsAuthentication';
 import { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import { SQLPlusSession } from '@/database/oracle/commands/SQLPlusSession';
+import type { SqlPlusRestrictLevel } from '@/database/oracle/commands/SqlPlusRestriction';
 import type { OsSecurityContext } from '@/database/oracle/security/types';
 import { installAllDemoSchemas } from '@/database/oracle/demo/DemoSchemas';
 import { captureOracleDelta, restoreOracleDelta, type OracleDelta } from '@/database/oracle/persistence/OracleStateDelta';
@@ -324,6 +325,8 @@ export interface SqlPlusRun {
 export interface SqlPlusSessionOptions {
   readonly clientOnly?: boolean;
   readonly silent?: boolean;
+  readonly restrictLevel?: SqlPlusRestrictLevel;
+  readonly environment?: (name: string) => string | undefined;
 }
 
 function hostClockOf(device: unknown): OracleHostClock | null {
@@ -401,6 +404,8 @@ export function createSQLPlusSession(
   }
 
   session.setSilent(options.silent === true);
+  session.setRestrictLevel(options.restrictLevel ?? 0);
+  if (options.environment !== undefined) session.setEnvironment(options.environment);
   const banner = session.getBanner(hostClockOf(localDevice) ?? DEFAULT_HOST_CLOCK);
   let loginOutput: string[] = [];
 
@@ -747,6 +752,23 @@ export TNS_ADMIN=$ORACLE_HOME/network/admin
     [`${oracleHome}/lib/libsqlplus.so`]: '# SQL*Plus Library (stub)\n',
     [`${oracleHome}/lib/libnnz19.so`]: '# Oracle Security Library (stub)\n',
     [`${oracleHome}/lib/libocci.so`]: '# Oracle C++ Call Interface Library (stub)\n',
+
+    [`${oracleHome}/sqlplus/admin/glogin.sql`]: `--
+-- Copyright (c) 1988, 2005, Oracle.  All Rights Reserved.
+--
+-- NAME
+--   glogin.sql
+--
+-- DESCRIPTION
+--   SQL*Plus global login "site profile" file
+--
+--   Add any SQL*Plus commands here that are to be executed when a
+--   user starts SQL*Plus, or uses the SQL*Plus CONNECT command.
+--
+-- USAGE
+--   This script is automatically run
+--
+`,
 
     // ── Admin scripts ($ORACLE_HOME/rdbms/admin/) ─────────────
     [`${oracleHome}/rdbms/admin/catalog.sql`]:

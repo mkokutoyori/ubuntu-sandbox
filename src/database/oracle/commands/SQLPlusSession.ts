@@ -24,8 +24,10 @@ import { OracleExecutor } from '../OracleExecutor';
 import { through, settle } from '../../engine/executor/Continuation';
 import { DEFAULT_OS_CONTEXT, type OsSecurityContext } from '../security/types';
 import type { ResultSet, ColumnMeta } from '../../engine/executor/ResultSet';
-import { ORACLE_ERRORS, oracleError, oracleErrorCode } from '../OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, oracleErrorCode } from '../OracleConfig';
 import { INVALID_LOGON, logonIsMalformed, SqlPlusLoginDialog } from './SqlPlusLoginDialog';
+import { SQLPLUS_COPYRIGHT_LINE, SQLPLUS_RELEASE_LINE, SQLPLUS_VERSION_LINE } from './SqlPlusRelease';
+import { readsUserProfile, restrictedCommandLabel, type SqlPlusRestrictLevel } from './SqlPlusRestriction';
 import { ParserError } from '../../engine/parser/ParserError';
 import { DatabaseError } from '../../engine/types/DatabaseError';
 import type { RecoveryRunner } from './RecoveryRunner';
@@ -199,8 +201,6 @@ export function opensPlsqlBlock(text: string): boolean {
   return ANONYMOUS_BLOCK_START.test(start) || STORED_UNIT_START.test(start);
 }
 
-export const SQLPLUS_RELEASE_LINE = 'SQL*Plus: Release 19.0.0.0.0 - Production';
-export const SQLPLUS_VERSION_LINE = 'Version 19.3.0.0.0';
 const CONNECTED = 'Connected.';
 const CONNECTED_TO_IDLE_INSTANCE = 'Connected to an idle instance.';
 
@@ -264,6 +264,10 @@ export class SQLPlusSession {
   private spoolRenderings: Array<{ screen: string; spooled: string }> = [];
   /** Device VFS surface for SPOOL/@ — injected by the sub-shell. */
   private fileIO: SqlPlusFileIO | null = null;
+  private restrictLevel: SqlPlusRestrictLevel = 0;
+  private environmentVariable: (name: string) => string | undefined = () => undefined;
+  private successfulLogons = 0;
+  private commandLineStartPending = false;
   /** Prompt displayed before the line being processed (spool echo). */
   private lastPromptShown: string | null = null;
   /** User-defined substitution variables (DEFINE) */
@@ -442,6 +446,42 @@ export class SQLPlusSession {
     this.fileIO = io;
   }
 
+  setRestrictLevel(level: SqlPlusRestrictLevel): void {
+    this.restrictLevel = level;
+  }
+
+  setEnvironment(lookup: (name: string) => string | undefined): void {
+    this.environmentVariable = lookup;
+  }
+
+  runProfiles(): SQLPlusResult {
+    const home = this.environmentVariable('ORACLE_HOME') || ORACLE_CONFIG.HOME;
+    const profiles = [`${home}/sqlplus/admin/glogin.sql`];
+    if (readsUserProfile(this.restrictLevel)) {
+      const directories = (this.environmentVariable('ORACLE_PATH') ?? '').split(':').filter((directory) => directory !== '');
+      const userProfile = directories.map((directory) => `${directory.replace(/\/+$/, '')}/login.sql`).find((path) => this.readFile(path) !== null);
+      if (userProfile !== undefined) profiles.push(userProfile);
+    }
+    const output: string[] = [];
+    for (const path of profiles) {
+      const content = this.readFile(path);
+      if (content === null) continue;
+      const ran = this.runScriptLines(content);
+      output.push(...ran.output);
+      if (ran.exit) return { ...ran, output };
+    }
+    return { output, exit: false, needsMoreInput: this.collecting(), prompt: this.collecting() ? `  ${this.lineNumber}  ` : this.getPrompt() };
+  }
+
+  processStartScript(name: string): SQLPlusResult {
+    this.commandLineStartPending = true;
+    try {
+      return this.processLine(`@${name}`);
+    } finally {
+      this.commandLineStartPending = false;
+    }
+  }
+
   /**
    * Bind the launching shell's OS identity. Every subsequent login —
    * including in-session CONNECT — authenticates with this context,
@@ -566,7 +606,7 @@ export class SQLPlusSession {
       `${SQLPLUS_RELEASE_LINE} on ` + hostBannerTime(clientClock),
       SQLPLUS_VERSION_LINE,
       '',
-      'Copyright (c) 1982, 2019, Oracle.  All rights reserved.',
+      SQLPLUS_COPYRIGHT_LINE,
       '',
     ];
   }
@@ -646,8 +686,16 @@ export class SQLPlusSession {
   }
 
   private connectCommand(args: string): SQLPlusResult {
-    const connected = this.handleConnect(args);
-    return this.silent ? { ...connected, output: connected.output.filter(line => line !== CONNECTED && line !== CONNECTED_TO_IDLE_INSTANCE) } : connected;
+    const logons = this.successfulLogons;
+    const handled = this.handleConnect(args);
+    const connected = this.silent ? { ...handled, output: handled.output.filter(line => line !== CONNECTED && line !== CONNECTED_TO_IDLE_INSTANCE) } : handled;
+    return this.successfulLogons === logons || this.passwordChange !== null ? connected : this.followedByProfiles(connected);
+  }
+
+  private followedByProfiles(result: SQLPlusResult): SQLPlusResult {
+    if (result.exit) return result;
+    const profiles = this.runProfiles();
+    return { ...profiles, output: [...result.output, ...profiles.output] };
   }
 
   endOfInput(): SQLPlusResult {
@@ -699,8 +747,12 @@ export class SQLPlusSession {
     }
     if (change.first !== line) return done([ORACLE_ERRORS.SP2_0650, 'Password unchanged'], change.viaCommandLine);
     if (line === '') return done(['ERROR:', ORACLE_ERRORS.ORA_00988, '', 'Password unchanged'], change.viaCommandLine);
+    const logons = this.successfulLogons;
     const outcome = this.login(change.username, change.password, false, change.proxyUser, line);
-    if (this.connected) return done(['Password changed', '', ...outcome], false);
+    if (this.connected) {
+      const changed = done(['Password changed', '', ...outcome], false);
+      return this.successfulLogons === logons ? changed : this.followedByProfiles(changed);
+    }
     return done([...outcome, '', 'Password unchanged'], change.viaCommandLine);
   }
 
@@ -753,6 +805,7 @@ export class SQLPlusSession {
       }
       this.asSysdba = asSysdba;
       this.connected = true;
+      this.successfulLogons++;
       this.currentUser = asSysdba ? 'SYS' : username.toUpperCase();
       this.logonGreeting = answer.result?.logon ?? null;
       output.push(CONNECTED);
@@ -775,6 +828,7 @@ export class SQLPlusSession {
       this.executor = result.executor;
       this.sid = result.sid;
       this.connected = true;
+      this.successfulLogons++;
       this.currentUser = asSysdba ? 'SYS' : username.toUpperCase();
       const idle = this.db.instance.state === 'SHUTDOWN';
       this.logonGreeting = { previousLogon: result.previousLogon ?? null, versionBanner: idle ? null : this.db.instance.getVersionBanner() };
@@ -942,8 +996,21 @@ export class SQLPlusSession {
   }
 
   private commandContinuation: string | null = null;
+  private blockCommentOpen = false;
+
+  private afterBlockComment(text: string): SQLPlusResult {
+    const close = text.indexOf('*/');
+    if (close === -1) {
+      this.blockCommentOpen = true;
+      return this.ok();
+    }
+    this.blockCommentOpen = false;
+    const rest = text.slice(close + 2).trim();
+    return rest === '' ? this.ok() : this.dispatchLine(rest);
+  }
 
   private dispatchLine(line: string): SQLPlusResult {
+    if (this.blockCommentOpen) return this.afterBlockComment(line.trim());
     if (this.commandContinuation !== null && !this.plsqlMode && this.sqlBuffer.length === 0) {
       line = `${this.commandContinuation} ${line.trim()}`;
       this.commandContinuation = null;
@@ -975,7 +1042,15 @@ export class SQLPlusSession {
       return { output: [], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
     }
 
+    if (trimmed.startsWith('--') || /^REM(?:A(?:R(?:K)?)?)?(?:\s|$)/i.test(trimmed)) return this.ok();
+    if (trimmed.startsWith('/*')) return this.afterBlockComment(trimmed.slice(2));
+
     const upper = trimmed.toUpperCase();
+
+    const commandLineStart = this.commandLineStartPending;
+    this.commandLineStartPending = false;
+    const restricted = commandLineStart ? null : restrictedCommandLabel(trimmed, this.restrictLevel);
+    if (restricted !== null) return this.ok([oracleError(ORACLE_ERRORS.SP2_0738, restricted)]);
 
     if (trimmed.endsWith('-') && this.commands.some(command => command.matches(upper, trimmed))) {
       this.commandContinuation = trimmed.slice(0, -1).trimEnd();
@@ -1967,7 +2042,7 @@ export class SQLPlusSession {
         break;
       }
       default:
-        return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0158, 'SET', option));
+        return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0158, 'SET', parts[0]));
     }
 
     return { output: [], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
@@ -2852,8 +2927,11 @@ export class SQLPlusSession {
     let path = name;
     const base = path.split('/').pop() ?? path;
     if (!base.includes('.')) path += '.sql';
-    const resolved = this.fileIO ? this.fileIO.resolve(path) : path;
-    return { path, content: this.fileIO?.read(resolved) ?? this.db.instance.readDeviceFile(resolved) };
+    return { path, content: this.readFile(this.fileIO ? this.fileIO.resolve(path) : path) };
+  }
+
+  private readFile(resolved: string): string | null {
+    return this.fileIO?.read(resolved) ?? this.db.instance.readDeviceFile(resolved) ?? null;
   }
 
   scriptOpenError(name: string): string | null {
@@ -2870,6 +2948,10 @@ export class SQLPlusSession {
     if (content === null || content === undefined) {
       return this.afterOsError([`SP2-0310: unable to open file "${path}"`], NO_SUCH_FILE, false);
     }
+    return this.runScriptLines(content);
+  }
+
+  private runScriptLines(content: string): SQLPlusResult {
     const output: string[] = [];
     let scriptPrompt = this.getPrompt();
     for (const raw of content.replace(/\n$/, '').split('\n')) {
@@ -3082,7 +3164,7 @@ export class SQLPlusSession {
     if (content === null) return reply([`SP2-0160: unable to open "${path}"`]);
     const lines = content.replace(/\n+$/, '').split('\n');
     while (lines.length > 0 && /^\/\s*$/.test(lines[lines.length - 1])) lines.pop();
-    this.lastStatement = lines.join('\n').replace(/;\s*$/, '');
+    this.lastStatement = lines.join('\n');
     this.editLine = Math.max(0, lines.length - 1);
     return quiet ? reply([]) : this.listBuffer('');
   }
