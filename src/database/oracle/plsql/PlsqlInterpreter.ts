@@ -124,8 +124,9 @@ export class PlsqlInterpreter {
     }
   }
 
-  private missingElement(collection: PlsqlCollection): PlsqlException {
-    return collection.form === 'assoc'
+  private missingElement(collection: PlsqlCollection, key: unknown): PlsqlException {
+    const deletedInside = typeof key === 'number' && key >= 1 && [...collection.entries.keys()].some(k => typeof k === 'number' && k > key);
+    return collection.form === 'assoc' || deletedInside
       ? new PlsqlException('NO_DATA_FOUND', 1403, 'ORA-01403: no data found')
       : new PlsqlException('SUBSCRIPT_BEYOND_COUNT', 6533, 'ORA-06533: Subscript beyond count');
   }
@@ -995,7 +996,7 @@ export class PlsqlInterpreter {
         const c = this.evalExpr(e.collection, scope);
         if (c instanceof PlsqlCollection) {
           const k = c.key(this.evalExpr(e.index, scope));
-          if (!c.entries.has(k)) throw this.missingElement(c);
+          if (!c.entries.has(k)) throw this.missingElement(c, k);
           return c.entries.get(k) ?? null;
         }
         return null;
@@ -1133,7 +1134,7 @@ export class PlsqlInterpreter {
     if (directSlot && directSlot.value instanceof PlsqlCollection && args.length === 1) {
       const coll = directSlot.value;
       const k = coll.key(this.evalExpr(args[0].value, scope));
-      if (!coll.entries.has(k)) throw this.missingElement(coll);
+      if (!coll.entries.has(k)) throw this.missingElement(coll, k);
       return coll.entries.get(k) ?? null;
     }
 
