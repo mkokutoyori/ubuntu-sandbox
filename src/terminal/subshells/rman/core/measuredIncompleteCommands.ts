@@ -2733,7 +2733,25 @@ const INCOMPLETE_COMMANDS: Readonly<Record<string, number>> = {
   'validate tablespace root': 136,
 };
 
+const normalized = (statement: string): string => statement.trim().replace(/\s+/g, ' ').toLowerCase();
+
 export function incompleteCommandExpectation(statement: string): string | undefined {
-  const index = INCOMPLETE_COMMANDS[statement.trim().replace(/\s+/g, ' ').toLowerCase()];
+  const index = INCOMPLETE_COMMANDS[normalized(statement)];
   return index === undefined ? undefined : EXPECTATION_LISTS[index];
+}
+
+const KEYWORD_ONLY = /^(?:[a-z_]+(?: [a-z_]+)?|;|)$/;
+
+export function keywordExpectationBefore(statement: string): { list: string; word: string } | undefined {
+  const text = statement.trim().replace(/\s+/g, ' ');
+  const cut = text.lastIndexOf(' ');
+  if (cut < 0) return undefined;
+  const word = text.slice(cut + 1);
+  if (!/^[A-Za-z_][\w$#]*$/.test(word)) return undefined;
+  const index = INCOMPLETE_COMMANDS[text.slice(0, cut).toLowerCase()];
+  if (index === undefined) return undefined;
+  const list = EXPECTATION_LISTS[index];
+  const words = list.split(',').map(entry => entry.trim());
+  if (!words.every(entry => KEYWORD_ONLY.test(entry)) || words.includes(word.toLowerCase())) return undefined;
+  return { list, word };
 }

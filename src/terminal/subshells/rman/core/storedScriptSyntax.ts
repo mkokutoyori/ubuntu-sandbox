@@ -1,6 +1,6 @@
 import type { RmanError } from './RmanError';
 import { RMAN_VERB_KEYWORDS } from './verbKeywords';
-import { incompleteCommandExpectation } from './measuredIncompleteCommands';
+import { incompleteCommandExpectation, keywordExpectationBefore } from './measuredIncompleteCommands';
 import {
   RMAN_ERRORS, RMAN_LIST_KEYWORDS, RMAN_SCRIPT_BODY_KEYWORDS, RMAN_TOP_LEVEL_KEYWORDS, rmanFailure, rmanMessage, rmanStack,
 } from './RmanMessages';
@@ -189,4 +189,64 @@ export function backupTailVerdict(statement: string, allocatedChannels: Readonly
 export function incompleteStatementError(statement: string): RmanError | null {
   const expected = incompleteCommandExpectation(statement);
   return expected === undefined ? null : identifierError(';', expected, statement.length + 1);
+}
+
+export function strayWordStatementError(statement: string): RmanError | null {
+  const stray = keywordExpectationBefore(statement);
+  return stray === undefined || KNOWN_KEYWORDS.has(stray.word.toLowerCase())
+    ? null
+    : identifierError('identifier', stray.list, statement.trimEnd().length - stray.word.length + 1, stray.word);
+}
+
+const BODY_KEYWORDS: ReadonlySet<string> = new Set(RMAN_SCRIPT_BODY_KEYWORDS.split(',').map(word => word.trim().toLowerCase()).filter(word => word !== ''));
+
+function bodyStack(found: string, list: string, line: number, column: number, bad?: string): RmanError {
+  return rmanStack(
+    RMAN_ERRORS.RMAN_00558,
+    rmanMessage(RMAN_ERRORS.RMAN_01009_FOUND_KEYWORD, found, list),
+    ...(bad === undefined ? [] : [rmanMessage(RMAN_ERRORS.RMAN_01008_BAD_IDENTIFIER, bad)]),
+    rmanMessage(RMAN_ERRORS.RMAN_01007_AT, line, column),
+  );
+}
+
+export function runBodySyntaxError(body: string, firstLine: number, firstColumn: number): RmanError | null {
+  let line = firstLine;
+  let column = firstColumn;
+  let quote: string | null = null;
+  let start = -1;
+  let startLine = line;
+  let startColumn = column;
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i];
+    if (quote !== null) {
+      if (ch === quote) quote = null;
+    } else if (ch === "'" || ch === '"') {
+      if (start < 0) { start = i; startLine = line; startColumn = column; }
+      quote = ch;
+    } else if (ch === ';') {
+      if (start >= 0) {
+        const error = runStatementError(body.slice(start, i), startLine, startColumn, line, column);
+        if (error !== null) return error;
+      }
+      start = -1;
+    } else if (!/\s/.test(ch) && start < 0) {
+      start = i; startLine = line; startColumn = column;
+    }
+    if (ch === '\n') { line++; column = 1; } else column++;
+  }
+  return null;
+}
+
+function runStatementError(statement: string, line: number, column: number, endLine: number, endColumn: number): RmanError | null {
+  const text = statement.trim();
+  const first = /^\S+/.exec(text)?.[0] ?? '';
+  const refused = firstRefusedStatement(text);
+  if (refused !== null && refused.index === 0) return scriptBodySyntaxError(refused.found, line, column);
+  if (/^[A-Za-z_][\w$#]*$/.test(first) && !BODY_KEYWORDS.has(first.toLowerCase()) && !KNOWN_KEYWORDS.has(first.toLowerCase())) {
+    return bodyStack('identifier', RMAN_SCRIPT_BODY_KEYWORDS, line, column, first);
+  }
+  if (line !== endLine) return null;
+  const expected = incompleteCommandExpectation(text);
+  if (expected !== undefined) return bodyStack(';', expected, endLine, endColumn);
+  return null;
 }
