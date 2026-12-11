@@ -5645,6 +5645,7 @@ export class OracleExecutor extends BaseExecutor {
       } else if (action.action === 'DECRYPT_COLUMN') {
         (this.catalog as OracleCatalog).clearColumnEncryption(schema, tableName, action.columnName);
       } else if (action.action === 'DROP_COLUMN') {
+        if (schema === 'SYS') this.refuse(ORACLE_ERRORS.ORA_12988);
         this.dropColumnChecked(schema, tableName, action.columnName.toUpperCase());
       } else if (action.action === 'SET_UNUSED') {
         const meta = this.requireTableMeta(schema, tableName);
@@ -6144,6 +6145,37 @@ export class OracleExecutor extends BaseExecutor {
 
   // ── View DDL ─────────────────────────────────────────────────────
 
+  private freezeViewStar(stmt: CreateViewStatement, described: ResultSet | undefined): { query: SelectStatement; text: string } | null {
+    const items = stmt.query.columns;
+    const starAt = items.findIndex(item => item.expr.type === 'Star');
+    if (described === undefined || starAt < 0 || items.filter(item => item.expr.type === 'Star').length !== 1 || (stmt.query.from?.length ?? 0) !== 1 || (stmt.query.joins?.length ?? 0) > 0 || stmt.query.setOp !== undefined) return null;
+    const star = items[starAt].expr as { table?: string; position: SelectItem['position'] };
+    const width = described.columns.length - (items.length - 1);
+    if (width < 1) return null;
+    const names = described.columns.slice(starAt, starAt + width).map(column => column.name);
+    const qualifier = star.table;
+    const expanded = names.map(name => ({ type: 'SelectItem', position: star.position, expr: { type: 'Identifier', position: star.position, name, ...(qualifier === undefined ? {} : { table: qualifier }) } } as SelectItem));
+    const text = names.map(name => `${qualifier === undefined ? '' : `"${qualifier.toUpperCase()}".`}"${name}"`).join(',');
+    return { query: { ...stmt.query, columns: [...items.slice(0, starAt), ...expanded, ...items.slice(starAt + 1)] }, text };
+  }
+
+  private requireNamedViewColumns(stmt: CreateViewStatement, described: ResultSet | undefined): void {
+    if (described === undefined) return;
+    if (stmt.columns !== undefined) {
+      if (stmt.columns.length !== described.columns.length) this.refuse(ORACLE_ERRORS.ORA_01730);
+      if (new Set(stmt.columns.map(column => column.toUpperCase())).size !== stmt.columns.length) this.refuse(ORACLE_ERRORS.ORA_00957);
+      return;
+    }
+    const items = stmt.query.columns.filter(item => item.expr.type !== 'Star');
+    const unnamed = items.find(item => item.alias === undefined && item.expr.type !== 'Identifier' && item.expr.type !== 'SequenceExpr');
+    if (unnamed !== undefined && items.length === described.columns.length) throw this.positionedFailure(unnamed.expr.position.offset, ORACLE_ERRORS.ORA_00998);
+    const seen = new Set<string>();
+    for (const [index, column] of described.columns.entries()) {
+      if (seen.has(column.name)) throw this.positionedFailure(items.length === described.columns.length ? items[index].expr.position.offset : 0, ORACLE_ERRORS.ORA_00957);
+      seen.add(column.name);
+    }
+  }
+
   private executeCreateView(stmt: CreateViewStatement): ResultSet {
     const schema = this.resolveSchema(stmt.schema);
     const name = stmt.name.toUpperCase();
@@ -6152,7 +6184,7 @@ export class OracleExecutor extends BaseExecutor {
     if (!replacing && this.schemaObjectNameUsed(schema, name)) throw new OracleError(955, 'name is already used by an existing object');
     if (replacing) this.storage.dropView(schema, name);
     this.rejectSequenceIn(stmt.query);
-    const queryText = this.serializeSelect(stmt.query);
+    let queryText = this.serializeSelect(stmt.query);
     let compilationFailed = false;
     let compilationMessage = '';
     let described: ResultSet | undefined;
@@ -6164,8 +6196,11 @@ export class OracleExecutor extends BaseExecutor {
       else if (!stmt.force) throw failure;
       else { compilationFailed = true; compilationMessage = `${failure.code}: ${failure.message.replace(/^ORA-\d+: /, '')}`; }
     }
+    this.requireNamedViewColumns(stmt, described);
     const columns = stmt.columns?.map(c => c.toUpperCase()) ?? described?.columns.map(c => c.name);
-    const written = (stmt as unknown as { sourceText?: string }).sourceText;
+    const frozen = this.freezeViewStar(stmt, described);
+    if (frozen !== null) { stmt.query = frozen.query; queryText = this.serializeSelect(stmt.query); }
+    const written = frozen === null ? (stmt as unknown as { sourceText?: string }).sourceText : (stmt as unknown as { sourceText?: string }).sourceText?.replace(/\*/, frozen.text);
     const sourceText = written === undefined ? undefined : /\bAS\s+([\s\S]*?)\s*;?\s*$/i.exec(written.replace(/^[\s\S]*?\bVIEW\b[^()]*?(?:\([^)]*\))?\s*(?=\bAS\b)/i, ''))?.[1]?.replace(/(\bWITH\s+CHECK\s+OPTION)\s+CONSTRAINT\s+\w+\s*$/i, '$1 ');
     const draft: import('../engine/storage/BaseStorage').ViewMeta = { schema, name, columns, queryText, queryAST: stmt.query, withCheckOption: stmt.withCheckOption, withReadOnly: stmt.withReadOnly };
     const columnNullable = (columns ?? []).map((_, index) => {
