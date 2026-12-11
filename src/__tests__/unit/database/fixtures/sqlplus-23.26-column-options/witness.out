@@ -1,0 +1,30 @@
+COLUMN	 a ON
+HEADING  'AAA'
+FORMAT	 a15
+COLUMN	 c ON
+FORMAT	 a15
+NULL	 'none'
+
+AAA		B
+--------------- ---------------
+C
+---------------
+a		b
+none
+
+a		b
+none
+
+
+AAA		C
+--------------- ---------------
+a		c
+COLUMN	 c OFF
+FORMAT	 a15
+NULL	 'none'
+
+AAA		B		C
+--------------- --------------- -
+a		b		c
+SP2-0046: COLUMN 'zz' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/

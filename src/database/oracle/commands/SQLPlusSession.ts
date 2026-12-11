@@ -37,7 +37,7 @@ import type { HostCommandRunner } from './HostCommandRunner';
 
 import { QueryResultRenderer, type ColumnFormat } from './QueryResultRenderer';
 import { ReportSpecs } from './ReportSpecs';
-import { applyColumnOptions, columnListing } from './ColumnCommand';
+import { columnListing, findColumnFormat, parseColumnOptions } from './ColumnCommand';
 import { describeServerOutput, formatServerOutput, parseServerOutput, type ServerOutputFormat } from './ServerOutput';
 import { CONTINUE_WITHOUT_TRANSACTION, NO_SUCH_FILE, decideExit, osMessage, parseWhenever, wheneverCondition, type ContinueTransaction, type ErrorAction, type ExitStatusContext, type OsError } from './SqlPlusExitStatus';
 import { bindDeclarationLines, bindDisplayType, declareBindType } from './SqlPlusBindVariable';
@@ -1017,7 +1017,7 @@ export class SQLPlusSession {
   private dispatchLine(line: string): SQLPlusResult {
     if (this.blockCommentOpen) return this.afterBlockComment(line.trim());
     if (this.commandContinuation !== null && !this.plsqlMode && this.sqlBuffer.length === 0) {
-      line = `${this.commandContinuation} ${line.trim()}`;
+      line = `${this.commandContinuation} ${line.trimEnd()}`;
       this.commandContinuation = null;
     }
     const trimmed = line.trim();
@@ -1058,7 +1058,7 @@ export class SQLPlusSession {
     if (restricted !== null) return this.ok([oracleError(ORACLE_ERRORS.SP2_0738, restricted)]);
 
     if (trimmed.endsWith('-') && this.commands.some(command => command.matches(upper, trimmed))) {
-      this.commandContinuation = trimmed.slice(0, -1).trimEnd();
+      this.commandContinuation = trimmed.slice(0, -1);
       return { output: [], exit: false, needsMoreInput: true, prompt: '> ' };
     }
 
@@ -3072,22 +3072,21 @@ export class SQLPlusSession {
     const colName = typedName.toUpperCase();
     const optionText = nameEnd < 0 ? '' : args.slice(nameEnd).trim();
 
+    const stored = findColumnFormat(this.columnFormats, typedName);
     if (optionText === '') {
-      const stored = this.columnFormats.get(colName);
       if (stored === undefined) return this.ok([oracleError(ORACLE_ERRORS.SP2_0046, typedName.toLowerCase())]);
       return this.ok(columnListing(stored, this.settings.headsep));
     }
 
-    if (/^CLEAR$/i.test(optionText)) {
-      this.columnFormats.delete(colName);
+    const outcome = parseColumnOptions(stored ?? { name: colName, typedName }, optionText, this.settings.headsep, like => findColumnFormat(this.columnFormats, like));
+    if (outcome.kind === 'refused') return this.ok([outcome.error]);
+    if (outcome.kind === 'cleared') {
+      if (stored === undefined) return this.ok([oracleError(ORACLE_ERRORS.SP2_0046, typedName.toLowerCase())]);
+      this.columnFormats.delete(stored.name);
       return this.ok();
     }
-
-    const fmt: ColumnFormat = this.columnFormats.get(colName) ?? { name: colName, typedName };
-    const refusal = applyColumnOptions(fmt, optionText, this.settings.headsep, like => this.columnFormats.get(like.toUpperCase()));
-    if (refusal !== null) return this.ok([refusal]);
-    this.columnFormats.set(colName, fmt);
-    return this.ok();
+    this.columnFormats.set(outcome.format.name, outcome.format);
+    return this.ok([...outcome.warnings]);
   }
 
   // ── DEFINE ─────────────────────────────────────────────────────
