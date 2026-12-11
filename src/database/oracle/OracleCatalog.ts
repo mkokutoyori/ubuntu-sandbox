@@ -1701,7 +1701,8 @@ export class OracleCatalog extends BaseCatalog {
 
     // V$ views
     if (upper.startsWith('V$') || upper.startsWith('V_$')) {
-      return this.queryVDollar(upper.replace('V_$', 'V$'), currentUser, inst);
+      const canonical = upper.replace('V_$', 'V$');
+      return withRealColumnTypes(canonical, this.queryVDollar(canonical, currentUser, inst));
     }
 
     // GV$ views — in a real RAC cluster, GV$X = UNION ALL of every
@@ -1710,10 +1711,10 @@ export class OracleCatalog extends BaseCatalog {
     // prepend INST_ID = 1.
     if (upper.startsWith('GV$') || upper.startsWith('GV_$')) {
       const vName = upper.replace(/^GV_?\$/, 'V$');
-      const base = this.queryVDollar(vName, currentUser, inst);
+      const base = withRealColumnTypes(vName, this.queryVDollar(vName, currentUser, inst));
       if (!base || !base.isQuery) return base;
       return queryResult(
-        [{ name: 'INST_ID', dataType: oracleNumber(10) }, ...base.columns],
+        [{ name: 'INST_ID', dataType: oracleNumber() }, ...base.columns],
         base.rows.map(r => [1, ...r])
       );
     }
@@ -1731,7 +1732,7 @@ export class OracleCatalog extends BaseCatalog {
     if (upper === 'TAB' || upper === 'CAT') return this.queryTabCat(currentUser);
 
     // SYS internal tables (SYS.OBJ$, SYS.TAB$, etc.)
-    if (upper.startsWith('SYS.')) return this.querySysInternal(upper.substring(4));
+    if (upper.startsWith('SYS.')) return withRealColumnTypes(upper, this.querySysInternal(upper.substring(4)));
 
     // Generic catalog views registered by `views/*.ts` (PRODUCT_COMPONENT_VERSION,
     // NLS_DATABASE_PARAMETERS, UNIFIED_AUDIT_TRAIL, …).
@@ -1745,7 +1746,7 @@ export class OracleCatalog extends BaseCatalog {
       sessionNls: this.queryingSessionNls,
       sessionSid: this.queryingSessionSid,
     });
-    if (fromRegistry) return fromRegistry;
+    if (fromRegistry) return withRealColumnTypes(upper, fromRegistry);
 
     return null;
   }
