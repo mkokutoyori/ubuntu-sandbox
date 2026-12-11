@@ -64,7 +64,7 @@ test.describe('RMAN et SQL*Plus : HOST sans commande', () => {
     await openTerminal(page, server);
 
     await typeCmd(page, 'sqlplus / as sysdba');
-    expect(await modalText(page)).toContain('Connected.');
+    expect(await modalText(page)).toContain('Connected to:');
 
     await typeCmd(page, 'host');
     await typeCmd(page, 'echo dans-le-shell-sqlplus');
