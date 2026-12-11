@@ -1,4 +1,5 @@
 import { AutomaticChannelSession } from './core/automaticChannelSession';
+import { MAINTENANCE_ALLOCATION_COMMAND } from './core/maintenanceChannels';
 import { beforeCaret, wordEndAt } from '@/terminal/completion/caret';
 import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
@@ -43,7 +44,7 @@ const REPOSITORY_NOTICE = 'using target database control file instead of recover
 const TARGET_LOOKUP_FAILURE = /^RMAN-(?:20201|20202|20215|20242|20230|06587)\b/;
 
 const SILENT_OPERATIONS: ReadonlySet<string> = new Set(['CROSSCHECK', 'DELETE_EXPIRED', 'DELETE_OBSOLETE']);
-const REPOSITORY_COMMAND = /^(SHOW|CONFIGURE|LIST|REPORT|SWITCH|SQL|DELETE|SHUTDOWN|CHANGE)\b/i;
+const REPOSITORY_COMMAND = /^(SHOW|CONFIGURE|LIST|REPORT|SWITCH|SQL|DELETE|SHUTDOWN|CHANGE|ALLOCATE\s+CHANNEL\s+FOR\s+MAINTENANCE)\b/i;
 
 export class ReactiveRmanSubShell implements ISubShell {
   readonly kind = 'rman';
@@ -189,6 +190,8 @@ export class ReactiveRmanSubShell implements ISubShell {
       return { output: failure === null ? [] : [failure], exit: false, prompt: this.getPrompt() };
     }
 
+    if (MAINTENANCE_ALLOCATION_COMMAND.test(trimmed)) this._automaticChannelsAnnounced.clear();
+    this._maintenanceCommandRunning = this._channels.usesMaintenanceChannel(trimmed.toUpperCase());
     if (/^(SHUTDOWN|STARTUP)\b/i.test(trimmed)) {
       this._automaticChannelsAnnounced.clear();
       this._channels.reset();
@@ -292,7 +295,7 @@ export class ReactiveRmanSubShell implements ISubShell {
         }
         break;
       case 'CHANNEL_ALLOCATED':
-        if (this._autobackupRunning || !this._channelsAnnounced || this._continuesSet) break;
+        if (this._autobackupRunning || !this._channelsAnnounced || this._continuesSet || this._maintenanceCommandRunning) break;
         if (this._automaticChannelsAnnounced.has(e.channelId)) {
           this._push(`using channel ${e.channelId}`);
         } else {
@@ -457,6 +460,7 @@ export class ReactiveRmanSubShell implements ISubShell {
   private _lastPieceWasCopy = false;
   private _blankAfterChannel = false;
   private _channelsAnnounced = true;
+  private _maintenanceCommandRunning = false;
   private readonly _automaticChannelsAnnounced = new Set<string>();
   private readonly _channels = new AutomaticChannelSession();
   private _push(line: string): void { this._outputBuffer.push(line); }

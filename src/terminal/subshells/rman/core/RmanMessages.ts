@@ -100,6 +100,8 @@ export const RMAN_ERRORS = {
   RMAN_03031: 'RMAN-03031: this option of set command needs to be used inside a run block',
   RMAN_06148: 'RMAN-06148: redundancy count must be greater than zero',
   RMAN_06474: 'RMAN-06474: maintenance channels are not allocated',
+  RMAN_06908: 'RMAN-06908: warning: operation will not run in parallel on the allocated channels',
+  RMAN_06909: 'RMAN-06909: warning: parallelism require Enterprise Edition',
   RMAN_06209: 'RMAN-06209: List of failed objects',
   RMAN_06214_PIECE: 'RMAN-06214: Backup Piece    %s',
   RMAN_03009_CATALOG: 'RMAN-03009: failure of catalog command on ORA_DISK_1 channel at %s',

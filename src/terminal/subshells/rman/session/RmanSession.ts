@@ -38,7 +38,8 @@ import type { CatalogSnapshot } from '../catalog/types';
 import type { RmanCompletionSources } from '../completion/RmanCompleter';
 import { RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
-import { firstRefusedStatement, incompleteStatementError, releaseChannelNameError, runBodySyntaxError, scriptBodySyntaxError, strayWordStatementError, topLevelSyntaxError } from '../core/storedScriptSyntax';
+import { MaintenanceChannels, isMaintenanceAllocation } from '../core/maintenanceChannels';
+import { firstRefusedStatement, incompleteStatementError, maintenanceChannelIncompleteError, releaseChannelNameError, runBodySyntaxError, scriptBodySyntaxError, strayWordStatementError, topLevelSyntaxError } from '../core/storedScriptSyntax';
 
 const NO_IDENTIFIER = ORACLE_ERRORS.ORA_12154;
 
@@ -112,6 +113,7 @@ export class RmanSession implements IRmanSession {
   private _scriptCapture: { verb: 'CREATE' | 'REPLACE' | 'CREATE GLOBAL' | 'REPLACE GLOBAL'; name: string; comment: string; lines: string[]; lineNo: number } | null = null;
   /** User-aliased channels held by ALLOCATE CHANNEL. */
   private readonly _userChannels = new Map<string, import('../channel/types').ChannelHandle>();
+  private readonly _maintenanceChannels = new MaintenanceChannels();
   /** Rename map populated by SET NEWNAME FOR DATAFILE inside a RUN block. */
   private readonly _setNewname = new Map<number, string>();
   private readonly _setMaxCorrupt = new Map<number, number>();
@@ -288,6 +290,10 @@ export class RmanSession implements IRmanSession {
     if (/^EXECUTE\b/.test(cleanedUpper)) return err(topLevelSyntaxError('execute'));
 
     if (/^SET\s+(?:UNTIL|NEWNAME|MAXCORRUPT|BACKUP\s+COPIES|ARCHIVELOG\s+DESTINATION)\b/.test(cleanedUpper)) return err(rmanStack(RMAN_ERRORS.RMAN_03031));
+    const maintenanceIncomplete = maintenanceChannelIncompleteError(cleaned);
+    if (maintenanceIncomplete !== null) return err(maintenanceIncomplete);
+    if (isMaintenanceAllocation(cleaned)) return ok(this._maintenanceChannels.allocate());
+    if (cleanedUpper === 'RELEASE CHANNEL' && this._maintenanceChannels.allocated) return ok(this._maintenanceChannels.release());
     if (cleanedUpper === 'RELEASE CHANNEL' && this._userChannels.size === 0) {
       return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'release', formatFailureTime(this.wallNow?.())), RMAN_ERRORS.RMAN_06474));
     }

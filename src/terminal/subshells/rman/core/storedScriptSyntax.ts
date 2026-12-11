@@ -195,6 +195,11 @@ export function incompleteStatementError(statement: string): RmanError | null {
   return expected === undefined ? null : identifierError(';', expected, statement.length + 1);
 }
 
+export function maintenanceChannelIncompleteError(statement: string): RmanError | null {
+  const text = statement.trim();
+  return /^ALLOCATE\s+CHANNEL\s+FOR\s+MAINTENANCE$/i.test(text) ? identifierError(';', 'device, type', text.length + 1) : null;
+}
+
 export function releaseChannelNameError(statement: string): RmanError | null {
   const named = /^RELEASE\s+CHANNEL\s+(\S+)$/i.exec(statement.trim());
   return named === null ? null : identifierError('identifier', ';', statement.trimEnd().length - named[1].length + 1, named[1]);
