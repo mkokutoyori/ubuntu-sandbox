@@ -1,5 +1,6 @@
 import { OracleError } from '../../engine/types/DatabaseError';
 import { ORACLE_ERRORS, oracleErrorCode } from '../OracleConfig';
+import { oracleFailure } from '../OracleFailure';
 import { utcMsForLocal } from '@/network/core/time/TimeZoneRegistry';
 import {
   formatOracleOffset, oracleOffsetMinutes, parseOracleTimeZone, type OracleTimeZoneSpec,
@@ -35,8 +36,19 @@ function secondsOfDay(d: Date): number {
   return d.getUTCHours() * 3600 + d.getUTCMinutes() * 60 + d.getUTCSeconds();
 }
 
+const DATE_UNITS: ReadonlySet<string> = new Set([
+  'CC', 'SCC', 'SYYYY', 'YYYY', 'YEAR', 'SYEAR', 'YYY', 'YY', 'Y', 'IYYY', 'IYY', 'IY', 'I', 'Q', 'MONTH', 'MON', 'MM', 'RM',
+  'WW', 'W', 'IW', 'DAY', 'DY', 'D', 'DDD', 'DD', 'J', 'HH', 'HH12', 'HH24', 'MI',
+]);
+
+function requireDateUnit(unitArg: string): string {
+  const unit = unitArg.toUpperCase();
+  if (!DATE_UNITS.has(unit)) throw oracleFailure(ORACLE_ERRORS.ORA_01821);
+  return unit;
+}
+
 export function truncateDate(d: Date, unitArg: string | null): Date {
-  const unit = unitArg === null ? 'DD' : unitArg.toUpperCase();
+  const unit = unitArg === null ? 'DD' : requireDateUnit(unitArg);
   const y = d.getUTCFullYear();
   const m = d.getUTCMonth();
   const day = d.getUTCDate();
@@ -68,7 +80,7 @@ export function truncateDate(d: Date, unitArg: string | null): Date {
 }
 
 export function roundDate(d: Date, unitArg: string | null): Date {
-  const unit = unitArg === null ? 'DD' : unitArg.toUpperCase();
+  const unit = unitArg === null ? 'DD' : requireDateUnit(unitArg);
   const y = d.getUTCFullYear();
   const m = d.getUTCMonth();
   const day = d.getUTCDate();
@@ -114,7 +126,7 @@ export function monthsBetween(a: Date, b: Date): number {
 
 export function nextDay(d: Date, dayName: string): Date | null {
   const target = DAY_NUMBERS[dayName.toUpperCase().trim()];
-  if (target === undefined) return null;
+  if (target === undefined) throw oracleFailure(ORACLE_ERRORS.ORA_01846);
   const delta = ((target - d.getUTCDay() + 7) % 7) || 7;
   return new Date(d.getTime() + delta * MS_PER_DAY);
 }

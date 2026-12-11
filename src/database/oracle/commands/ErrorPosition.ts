@@ -242,6 +242,21 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const index = insertColumnIndex(sql, column, columnsOf);
       return index === null ? null : valueOffset(sql, index);
     }
+    case '30076': {
+      const source = /\bextract\s*\(\s*(?:hour|minute|second|timezone_\w+)\s+from\s+(date)\b/i.exec(sql);
+      return source === null ? null : source.index + source[0].length - source[1].length;
+    }
+    case '00975': return nthMatch(sql, /\+/g, 1);
+    case '01846': case '01821': {
+      const call = /\b(?:next_day|trunc|round)\s*\(/i.exec(sql);
+      if (call === null) return null;
+      const literal = /,\s*('(?:[^']|'')*')/.exec(sql.slice(call.index));
+      return literal === null ? null : call.index + literal.index + literal[0].length - literal[1].length;
+    }
+    case '01428': {
+      const argument = /^ORA-01428: Argument (-?[\d.]+)/.exec(message)?.[1];
+      return argument === undefined ? null : afterKeyword(sql, new RegExp(`\\w\\(\\s*(${argument.replace(/[.+*?^${}()|[\]\\]/g, '\\$&')})(?=\\s*[,)])`));
+    }
     case '04098': return afterKeyword(sql, /^\s*(?:insert\s+into|update|delete\s+from)\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '01732': return afterKeyword(sql, /^\s*(?:insert\s+into|update|delete\s+from)\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '01733': return /^\s*insert\b/i.test(sql) ? 0 : afterKeyword(sql, /\bset\s+("?[A-Za-z][\w$#]*"?)/i);
