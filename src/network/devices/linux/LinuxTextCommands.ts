@@ -244,10 +244,18 @@ export function cmdGrep(
         patternGiven = true;
         break;
       }
-      case 'm': fl.maxCount = parseInt(value, 10) || 0; break;
-      case 'A': fl.after = parseInt(value, 10) || 0; fl.contextGiven = true; break;
-      case 'B': fl.before = parseInt(value, 10) || 0; fl.contextGiven = true; break;
-      case 'C': fl.after = fl.before = parseInt(value, 10) || 0; fl.contextGiven = true; break;
+      case 'm':
+        if (!/^[+-]?\d+$/.test(value)) return { output: 'grep: invalid max count', exitCode: 2 };
+        fl.maxCount = parseInt(value, 10);
+        break;
+      case 'A': case 'B': case 'C': {
+        if (!/^\+?\d+$/.test(value)) return { output: `grep: ${value}: invalid context length argument`, exitCode: 2 };
+        const length = parseInt(value, 10);
+        if (item.letter !== 'B') fl.after = length;
+        if (item.letter !== 'A') fl.before = length;
+        fl.contextGiven = true;
+        break;
+      }
       case 'a': fl.binaryFiles = 'text'; break;
       case 'I': fl.binaryFiles = 'without-match'; break;
       case 'z': fl.nullData = true; break;
@@ -601,7 +609,7 @@ export function awkOptionError(args: readonly string[]): string | null {
   return null;
 }
 
-export function cmdAwk(ctx: ShellContext, args: string[], stdin?: string): string {
+export function cmdAwk(ctx: ShellContext, args: string[], stdin?: string): { output: string; exitCode: number } {
   let fieldSep: string | undefined;
   let program: string | null = null;
   const files: string[] = [];
@@ -644,11 +652,13 @@ export function cmdAwk(ctx: ShellContext, args: string[], stdin?: string): strin
   if (program === null) program = '';
 
   const fileAssign: Array<{ filename: string; content: string }> = [];
+  let unreadable: string | null = null;
   for (const f of files) {
     const eq = f.match(/^([A-Za-z_]\w*)=(.*)$/);
     if (eq) { assignments[eq[1]] = decodeAwkArg(eq[2]); continue; }
-    const absPath = ctx.vfs.normalizePath(f, ctx.cwd);
-    fileAssign.push({ filename: f, content: ctx.vfs.readFile(absPath) ?? '' });
+    const content = ctx.vfs.readFile(ctx.vfs.normalizePath(f, ctx.cwd));
+    if (content === null) { unreadable = f; break; }
+    fileAssign.push({ filename: f, content });
   }
   const sources = fileAssign.length > 0 ? fileAssign : [{ filename: '', content: stdin ?? '' }];
 
@@ -668,13 +678,12 @@ export function cmdAwk(ctx: ShellContext, args: string[], stdin?: string): strin
       const prior = w.append ? (ctx.vfs.readFile(abs) ?? '') : '';
       ctx.vfs.writeFile(abs, prior + w.content, ctx.uid, ctx.gid, 0o022);
     }
-    if (result.error) return result.error;
-    // POSIX awk newline-terminates every print — keep the trailing \n so
-    // `awk … > file` produces a properly terminated text file (wc -l).
-    return result.output;
+    if (result.error) return { output: `${result.error}\n`, exitCode: result.exitCode };
+    if (unreadable !== null && result.readsInput) return { output: `${result.output}awk: cannot open ${unreadable} (No such file or directory)\n`, exitCode: 2 };
+    return { output: result.output, exitCode: result.exitCode };
   } catch {
     const legacyVars = new Map<string, string>(Object.entries(assignments));
-    return executeAwk(sources.map(s => s.content).join('\n'), program, fieldSep ?? ' ', legacyVars);
+    return { output: executeAwk(sources.map(s => s.content).join('\n'), program, fieldSep ?? ' ', legacyVars), exitCode: 0 };
   }
 }
 

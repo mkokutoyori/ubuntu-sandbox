@@ -1,0 +1,234 @@
+ls /nonexistent
+ls -z
+ls --bogus
+ls -l /tmp/w/a.txt /tmp/w/nothere
+ls -d /tmp/w/d
+ls -1 /tmp/w
+ls -A /tmp/w
+ls -la /tmp/w/d
+ls --color=sometimes
+ls -w abc
+ls -I
+cat
+cat /tmp/w/nothere
+cat /tmp/w/d
+cat -z /tmp/w/a.txt
+cat -n /tmp/w/a.txt
+cat -A /tmp/w/a.txt
+cat /tmp/w/a.txt /tmp/w/nothere /tmp/w/b.txt
+cat --bogus
+cp
+cp /tmp/w/a.txt
+cp /tmp/w/nothere /tmp/w/x
+cp /tmp/w/d /tmp/w/x
+cp -r /tmp/w/d /tmp/w/x && ls /tmp/w/x
+cp /tmp/w/a.txt /tmp/w/b.txt /tmp/w/nothere
+cp -z a b
+cp /tmp/w/a.txt /tmp/w/a.txt
+mv
+mv /tmp/w/a.txt
+mv /tmp/w/nothere /tmp/w/x
+mv /tmp/w/a.txt /tmp/w/a.txt
+mv /tmp/w/a.txt /tmp/w/b.txt /tmp/w/nothere
+mv -z a b
+mkdir
+mkdir /tmp/w/d
+mkdir /tmp/w/q/r
+mkdir -p /tmp/w/q/r && ls /tmp/w/q
+mkdir -m 999 /tmp/w/m
+mkdir -m abc /tmp/w/m
+mkdir -z x
+rmdir
+rmdir /tmp/w/nothere
+rmdir /tmp/w/a.txt
+rmdir /tmp/w/d
+rmdir -z x
+rm
+rm /tmp/w/nothere
+rm /tmp/w/d
+rm -f /tmp/w/nothere
+rm -r /tmp/w/nothere
+rm -z x
+rm /tmp/w/a.txt /tmp/w/nothere
+rm -rf /
+touch
+touch /tmp/w/nodir/x
+touch -z x
+touch -d garbage /tmp/w/a.txt
+touch -t 99999999 /tmp/w/a.txt
+chmod
+chmod 755
+chmod 999 /tmp/w/a.txt
+chmod u+q /tmp/w/a.txt
+chmod 755 /tmp/w/nothere
+chmod -z 755 /tmp/w/a.txt
+chmod abc /tmp/w/a.txt
+chown
+chown nobody
+chown nosuchuser /tmp/w/a.txt
+chown :nosuchgroup /tmp/w/a.txt
+ln
+ln /tmp/w/a.txt
+ln /tmp/w/nothere /tmp/w/l2
+ln /tmp/w/d /tmp/w/l3
+ln -s
+ln -z a b
+head -n abc /tmp/w/a.txt
+head -n
+head /tmp/w/nothere
+head -z /tmp/w/a.txt
+head -n -1 /tmp/w/a.txt
+head -c abc /tmp/w/a.txt
+tail -n abc /tmp/w/a.txt
+tail -n
+tail /tmp/w/nothere
+tail -z /tmp/w/a.txt
+tail -n +2 /tmp/w/a.txt
+wc /tmp/w/nothere
+wc -z /tmp/w/a.txt
+wc /tmp/w/d
+wc -l /tmp/w/a.txt /tmp/w/b.txt
+sort /tmp/w/nothere
+sort -z /tmp/w/a.txt
+sort -k abc /tmp/w/a.txt
+sort -t
+sort -n /tmp/w/a.txt
+uniq /tmp/w/nothere
+uniq -z /tmp/w/a.txt
+uniq -c /tmp/w/a.txt
+cut
+cut -f1
+cut -d
+cut -f abc /tmp/w/a.txt
+cut -c0 /tmp/w/a.txt
+cut -d ab -f1 /tmp/w/a.txt
+tr
+tr a
+tr a b c d
+tr -z a b
+tr '[:bogus:]' x
+grep
+grep pattern /tmp/w/nothere
+grep -z
+grep -E '(' /tmp/w/a.txt
+grep '[' /tmp/w/a.txt
+grep -A abc x /tmp/w/a.txt
+grep alpha /tmp/w/d
+grep -r alpha /tmp/w/nothere
+grep -q alpha /tmp/w/a.txt
+grep -c a /tmp/w/a.txt /tmp/w/b.txt
+sed
+sed p /tmp/w/nothere
+sed -z p /tmp/w/a.txt
+sed 's/a/b' /tmp/w/a.txt
+sed 'bogus' /tmp/w/a.txt
+sed -n '1p;q' /tmp/w/a.txt
+sed -e
+awk
+awk '{' /tmp/w/a.txt
+awk '{print}' /tmp/w/nothere
+find /tmp/w/nothere
+find /tmp/w -z
+find /tmp/w -name
+find /tmp/w -type z
+find /tmp/w -maxdepth abc
+find /tmp/w -newer /tmp/w/nothere
+find /tmp/w -exec echo
+find /tmp/w -name a.txt
+xargs --bogus
+xargs -n abc echo
+echo | xargs -z
+basename
+basename a b c
+dirname
+dirname a b
+readlink
+readlink /tmp/w/nothere
+readlink /tmp/w/a.txt
+realpath /tmp/w/nothere
+realpath
+stat
+stat /tmp/w/nothere
+stat -z x
+stat -c %z
+du /tmp/w/nothere
+du -z
+du -d abc /tmp/w
+df /tmp/w/nothere
+df -z
+date -d garbage
+date -z
+date +%Y%m%d%q
+sleep
+sleep abc
+sleep -1
+sleep 1 2 x
+seq
+seq abc
+seq 1 2 3 4
+seq 0 0 5
+expr
+expr 1 +
+expr abc + 1
+expr 1 / 0
+expr 5 % 0
+test
+[ -z
+[ 1 -eq abc ]
+[ a -eq 1 ]
+true --bogus
+false extra
+echo -z
+printf
+printf '%d' abc
+printf '%z' 1
+printf '%s'
+export 1abc=x
+unset 1abc
+cd /tmp/w/nothere
+cd /tmp/w/a.txt
+cd a b c
+nosuchcommand
+/tmp/w/a.txt
+/tmp/w/nothere
+./nothere
+source /tmp/w/nothere
+. /tmp/w/nothere
+exit abc
+type nosuchcommand
+which nosuchcommand
+command -v nosuchcommand
+alias x
+unalias nosuchalias
+set -z
+shopt -z
+kill
+kill -9
+kill abc
+kill -z 1
+kill 999999
+env -z
+env nosuchcommand
+id nosuchuser
+id -z
+groups nosuchuser
+whoami extra
+hostname -z
+uname -z
+uname extra
+chgrp
+chgrp nosuchgroup /tmp/w/a.txt
+tee /tmp/w/nodir/x
+tee -z
+od -z
+od /tmp/w/nothere
+file
+file /tmp/w/nothere
+diff
+diff /tmp/w/a.txt
+diff /tmp/w/a.txt /tmp/w/nothere
+diff -z a b
+diff /tmp/w/a.txt /tmp/w/a.txt
+cmp /tmp/w/a.txt
+cmp /tmp/w/a.txt /tmp/w/nothere
+cmp /tmp/w/a.txt /tmp/w/b.txt
