@@ -410,6 +410,7 @@ export class OracleExecutor extends BaseExecutor {
    *  change what this session sees. */
   private _sessionCurrval: Map<string, number> = new Map();
   private rowSequenceValues = new WeakMap<object, Map<string, number>>();
+  private statementNextvals = new Set<string>();
 
   /** SQL*Plus / database session id (set by SQLPlusSession). */
   private _sessionId: string = '0';
@@ -1315,6 +1316,7 @@ export class OracleExecutor extends BaseExecutor {
 
   private dispatchStatement(statement: Statement): ResultSet {
     this.rowSequenceValues = new WeakMap();
+    this.statementNextvals = statement.type === 'SelectStatement' ? this.nextvalSequencesOf(statement.columns) : new Set();
     switch (statement.type) {
       case 'SelectStatement': this.validateSelectNames(statement); return this.driveSliced(this.selectSteps(statement));
       case 'InsertStatement':
@@ -6989,7 +6991,7 @@ export class OracleExecutor extends BaseExecutor {
         const target = this.resolveSequenceTarget(seqSchema, expr.sequenceName, expr.schema !== undefined);
         if (!this.storage.sequenceExists(target.schema, target.name)) throw this.positionedFailure(expr.position.offset, ORACLE_ERRORS.ORA_02289);
         this.auditObjectAction('SELECT SEQUENCE', target.schema, target.name);
-        return expr.operation === 'NEXTVAL'
+        return expr.operation === 'NEXTVAL' || this.statementNextvals.has(expr.sequenceName.toUpperCase())
           ? this.sequenceNextVal(seqSchema, expr.sequenceName, expr.schema !== undefined, row)
           : this.sequenceCurrVal(seqSchema, expr.sequenceName, expr.schema !== undefined);
       }
@@ -6997,6 +6999,15 @@ export class OracleExecutor extends BaseExecutor {
       default:
         return null;
     }
+  }
+
+  private nextvalSequencesOf(node: unknown, found = new Set<string>()): Set<string> {
+    if (Array.isArray(node)) { node.forEach(item => this.nextvalSequencesOf(item, found)); return found; }
+    if (node === null || typeof node !== 'object') return found;
+    const candidate = node as Expression;
+    if (candidate.type === 'SequenceExpr' && candidate.operation === 'NEXTVAL') found.add(candidate.sequenceName.toUpperCase());
+    else if (candidate.type !== 'SubqueryExpr') for (const [key, value] of Object.entries(node)) if (key !== 'position') this.nextvalSequencesOf(value, found);
+    return found;
   }
 
   private resolveSequenceTarget(schema: string, name: string, qualified: boolean): ObjectName {

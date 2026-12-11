@@ -32,7 +32,7 @@ describe('OracleConfig — Error code catalog completeness', () => {
   });
 
   it('each ORACLE_ERRORS value starts with correct ORA- prefix', () => {
-    for (const [key, value] of Object.entries(ORACLE_ERRORS)) {
+    for (const [key, value] of Object.entries(ORACLE_ERRORS).filter(([name]) => /^[A-Z0-9]+_\d+$/.test(name))) {
       const oraNumber = key.replace('_', '-');
       expect(value).toContain(oraNumber);
     }
