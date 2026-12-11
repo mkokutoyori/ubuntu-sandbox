@@ -1559,7 +1559,7 @@ export class SQLPlusSession {
     const line = position ? Math.min(Math.max(Number(position[1]), 1), lines.length) : 1;
     const column = position ? Math.max(Number(position[2]), 1) : 1;
     const echoed = lines[line - 1] ?? '';
-    return [...this.tabbed([echoed]), `${' '.repeat(Math.min(column - 1, echoed.length))}*`, `ERROR at line ${line}:`, message];
+    return [...this.tabbed([echoed]), `${' '.repeat(Math.min(column - 1, echoed.length))}*`, `ERROR at line ${line}:`, this.wrapErrorMessage(message)];
   }
 
   private renderSqlError(sql: string, err: unknown): string[] {
