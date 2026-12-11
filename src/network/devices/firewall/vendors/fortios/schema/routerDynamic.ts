@@ -828,6 +828,32 @@ const BGP_VRF: FortiTableSpec = {
   children: [BGP_LEAK_TARGET],
 };
 
+const BGP_REDISTRIBUTE_SOURCES = ['connected', 'rip', 'ospf', 'static', 'isis'];
+
+function bgpRedistribute(name: 'redistribute' | 'redistribute6'): FortiTableSpec {
+  return {
+    path: ['router', 'bgp', name],
+    keyOnConfigLine: true,
+    predefined: BGP_REDISTRIBUTE_SOURCES,
+    getRowLine: entry => `name:     ${entry.key}       status: ${entry.effective('status')[0]}            route-map: ${entry.effective('route-map')[0] ?? ''}`.trimEnd(),
+    kind: 'table',
+    keyType: 'name',
+    ordered: false,
+    scope: 'vdom',
+    accessGroup: 'netgrp',
+    renderOrder: name === 'redistribute' ? 4 : 5,
+    help: name === 'redistribute' ? 'BGP IPv4 redistribute table.' : 'BGP IPv6 redistribute table.',
+    attributes: [
+      { ...word('name', 'Distribute list entry name.'), readOnly: true },
+      choice('status', 'Status.', [
+        { keyword: 'enable', description: 'Enable setting.' },
+        { keyword: 'disable', description: 'Disable setting.' },
+      ], 'disable'),
+      { ...reference('route-map', 'Route map name.', ['router route-map']), datasourceReference: true },
+    ],
+  };
+}
+
 const BGP_NETWORK: FortiTableSpec = {
   path: ['router', 'bgp', 'network'],
   kind: 'table',
@@ -867,7 +893,7 @@ export const ROUTER_BGP: FortiTableSpec = {
     count('graceful-stalepath-time', 'Time to hold stale paths of restarting neighbor (sec).', 1, 3600, 360),
     enable('graceful-end-on-timer', 'Enable/disable to exit graceful restart on timer only.'),
   ],
-  children: [BGP_NEIGHBOR, BGP_NETWORK, BGP_VRF],
+  children: [BGP_NEIGHBOR, BGP_NETWORK, bgpRedistribute('redistribute'), bgpRedistribute('redistribute6'), BGP_VRF],
   onCommit(object, context) {
     const asn = Number.parseInt(object.effective('as')[0] ?? '0', 10);
     const leaks = object.childEntries('vrf').flatMap(origin => origin.childEntries('leak-target').map(target => ({
@@ -928,6 +954,9 @@ export const ROUTER_BGP: FortiTableSpec = {
         mask: entry.effective('prefix')[1] ?? '0.0.0.0',
         area: '',
       })),
+      redistribute: object.childEntries('redistribute')
+        .filter(entry => entry.effective('status')[0] === 'enable')
+        .map(entry => ({ source: entry.key, routeMap: entry.effective('route-map')[0] || undefined })),
     });
   },
 };

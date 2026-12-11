@@ -273,6 +273,10 @@ interface GroupBucket { key: CellValue[]; rows: StorageRow[]; nulled?: ReadonlyS
 
 const CONSTANT_PSEUDO_COLUMNS: ReadonlySet<string> = new Set(['SYSDATE', 'SYSTIMESTAMP', 'CURRENT_DATE', 'CURRENT_TIMESTAMP', 'LOCALTIMESTAMP', 'USER', 'UID', 'SESSIONTIMEZONE', 'DBTIMEZONE']);
 
+function isCharacterType(type: ColumnDataType): boolean {
+  return type.baseType === 'VARCHAR' || type.baseType === 'CHAR';
+}
+
 export class OracleExecutor extends BaseExecutor {
   declare protected catalog: OracleCatalog;
   declare protected storage: OracleStorage;
@@ -4001,8 +4005,26 @@ export class OracleExecutor extends BaseExecutor {
     if (violation !== null) throw this.positionedFailure(violation.offset, violation.template, ...violation.values);
   }
 
+  private rejectTimeFieldOfDate(statement: SelectStatement): void {
+    const visit = (node: unknown): void => {
+      if (node === null || typeof node !== 'object') return;
+      if (Array.isArray(node)) { node.forEach(visit); return; }
+      const candidate = node as { type?: string; name?: string; args?: Expression[] };
+      if (candidate.type === 'SelectStatement' || candidate.type === 'SubqueryExpr') return;
+      if (candidate.type === 'FunctionCall' && candidate.name?.toUpperCase() === 'EXTRACT' && candidate.args?.length === 2) {
+        const [field, source] = candidate.args;
+        const fieldName = field.type === 'Literal' ? String(field.value).toUpperCase() : '';
+        if (/^(?:HOUR|MINUTE|SECOND|TIMEZONE_\w+)$/.test(fieldName) && this.typeOfExpression(source, []).baseType === 'DATE') throw oracleFailure(ORACLE_ERRORS.ORA_30076);
+      }
+      Object.entries(node).forEach(([key, value]) => { if (key !== 'position') visit(value); });
+    };
+    visit(statement.columns);
+    visit(statement.where);
+  }
+
   private validateSelectNames(statement: SelectStatement): void {
     this.rejectAggregateIn(statement.where);
+    this.rejectTimeFieldOfDate(statement);
     this.lobRestrictionIn(statement);
     this.rejectSequenceIn([statement.where, statement.groupBy, statement.having, statement.orderBy]);
     if (statement.distinct === true || statement.setOp !== undefined) this.rejectSequenceIn(statement.columns);
@@ -4549,6 +4571,7 @@ export class OracleExecutor extends BaseExecutor {
     const tableMeta = this.requireTableMeta(schema, tableName);
     this.requireTablespaceOnline(schema, tableName);
     this.requireTableWritable(tableMeta);
+    this.rejectRepeated(stmt.columns);
     this.captureFlashbackImage(schema, tableName);
     this.privileges.requireObjectAccess(schema, tableName, 'INSERT');
     this.privileges.requireColumnAccess(schema, tableName, 'INSERT',
@@ -4730,6 +4753,14 @@ export class OracleExecutor extends BaseExecutor {
 
   private executeUpdate(stmt: UpdateStatement): ResultSet {
     this.rejectAggregateIn(stmt.where);
+    this.rejectRepeated(stmt.assignments.map(assignment => assignment.column));
+    const groups = new Map<object, number>();
+    for (const assignment of stmt.assignments) if (assignment.value.type === 'SubqueryExpr' && assignment.value.selectColumn !== undefined) groups.set(assignment.value.query, (groups.get(assignment.value.query) ?? 0) + 1);
+    for (const [query, size] of groups) {
+      const supplied = (query as SelectStatement).columns.length;
+      if (supplied < size) this.refuse(ORACLE_ERRORS.ORA_00947);
+      if (supplied > size) this.refuse(ORACLE_ERRORS.ORA_00913);
+    }
     this.requireWritableTransaction();
     this.txn.begin();
     const { schema, name: tableName } = this.resolveTableTarget(stmt.table.schema, stmt.table.name);
@@ -4776,10 +4807,11 @@ export class OracleExecutor extends BaseExecutor {
     const scan = this.storage.beginUpdateScan(schema, tableName);
     const targetPartition = this.partitions.targetMatcher(tableMeta, stmt.table.partition, stmt.table.partitionFor, stmt.table.subpartition);
     const rowidInWhere = this.rowidWanted;
+    const evaluated = this.qualifiedForAlias(tableMeta.columns, stmt.table.alias ?? stmt.table.name);
     const predicate = (row: StorageRow): boolean =>
       (indexed === null || indexed.has(row)) && (!visible || visible(row))
       && (targetPartition === null || targetPartition(row))
-      && (!stmt.where || (rowidInWhere ? this.withRowidTarget(schema, tableName, () => this.evaluateCondition(stmt.where!, row, tableMeta.columns)) : this.evaluateCondition(stmt.where!, row, tableMeta.columns)));
+      && (!stmt.where || (rowidInWhere ? this.withRowidTarget(schema, tableName, () => this.evaluateCondition(stmt.where!, row, evaluated)) : this.evaluateCondition(stmt.where!, row, evaluated)));
     const updater = (row: StorageRow): StorageRow => {
       const newRow = [...row];
       for (const assign of stmt.assignments) {
@@ -4787,7 +4819,7 @@ export class OracleExecutor extends BaseExecutor {
         if (colIdx >= 0) {
           newRow[colIdx] = isDefaultKeyword(assign.value)
             ? this.columnDefault(tableMeta, colIdx)
-            : this.evaluateExpression(assign.value, row, tableMeta.columns);
+            : this.evaluateExpression(assign.value, row, evaluated);
         }
       }
       this.computeVirtualColumns(tableMeta, newRow);
@@ -4823,6 +4855,14 @@ export class OracleExecutor extends BaseExecutor {
 
   // ── DELETE ────────────────────────────────────────────────────────
 
+  private rejectRepeated(columns: readonly string[] | undefined): void {
+    if (columns !== undefined && new Set(columns.map(column => column.toUpperCase())).size !== columns.length) this.refuse(ORACLE_ERRORS.ORA_00957);
+  }
+
+  private qualifiedForAlias(columns: StorageColMeta[], alias: string): StorageColMeta[] {
+    return columns.map(column => ({ ...column, _qualifiedNames: [column.name, `${alias}.${column.name}`] } as unknown as StorageColMeta));
+  }
+
   private executeDelete(stmt: DeleteStatement): ResultSet {
     this.rejectAggregateIn(stmt.where);
     this.requireWritableTransaction();
@@ -4852,10 +4892,11 @@ export class OracleExecutor extends BaseExecutor {
     this.noteLogicalReads(indexed === null ? this.storage.getRows(schema, tableName).length : indexed.size);
     const targetPartition = this.partitions.targetMatcher(tableMeta, stmt.table.partition, stmt.table.partitionFor, stmt.table.subpartition);
     const rowidInWhere = this.rowidWanted;
+    const evaluated = this.qualifiedForAlias(tableMeta.columns, stmt.table.alias ?? stmt.table.name);
     const deletable = (row: StorageRow): boolean =>
       (indexed === null || indexed.has(row)) && (!visible || visible(row))
       && (targetPartition === null || targetPartition(row))
-      && (!stmt.where || (rowidInWhere ? this.withRowidTarget(schema, tableName, () => this.evaluateCondition(stmt.where!, row, tableMeta.columns)) : this.evaluateCondition(stmt.where!, row, tableMeta.columns)));
+      && (!stmt.where || (rowidInWhere ? this.withRowidTarget(schema, tableName, () => this.evaluateCondition(stmt.where!, row, evaluated)) : this.evaluateCondition(stmt.where!, row, evaluated)));
 
     this.fireStatementTriggers(schema, tableName, tableMeta, 'DELETE', 'BEFORE');
     const scan = this.storage.beginDeleteScan(schema, tableName);
@@ -6775,6 +6816,10 @@ export class OracleExecutor extends BaseExecutor {
       case 'CastExpr': {
         const operand = this.evaluateExpression(expr.expr, row, columns);
         try {
+          if (expr.targetType.name.toUpperCase() === 'DATE' && typeof operand === 'string' && isCharacterType(this.typeOfExpression(expr.expr, columns))) {
+            const session = this.context.session as { nlsDateFormat?: string } | undefined;
+            return parseDateText(operand, tokenizeDateInputFormat(session?.nlsDateFormat ?? 'DD-MON-RR'));
+          }
           return this.castValue(operand, expr.targetType.name.toUpperCase(), expr.targetType);
         } catch (error) {
           if (!(error instanceof OracleError) || error.position !== undefined) throw error;
@@ -7247,7 +7292,7 @@ export class OracleExecutor extends BaseExecutor {
 
       if (lDate !== null && rDate !== null) {
         if (op === '-') return (lDate - rDate) / DAY;
-        // DATE + DATE is not legal in Oracle (ORA-00975) — fall through.
+        throw oracleFailure(ORACLE_ERRORS.ORA_00975);
       } else if (lDate !== null && (rNum !== null || typeof right !== 'string')) {
         const days = rNum ?? Number(right);
         if (!Number.isNaN(days)) {

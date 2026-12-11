@@ -113,6 +113,7 @@ export class FirewallRouting {
       egressToward: deps.egressToward,
       ports: deps.ports,
       connectedRoutes: deps.connectedRoutes,
+      staticRoutes: () => deps.selectedRoutes().filter(route => route.kind === 'static' || route.kind === 'default'),
       replaceRoutes: (routes) => {
         deps.replaceRoutes('bgp', routes.map((route) => ({ ...route, source: 'bgp' as const })));
       },

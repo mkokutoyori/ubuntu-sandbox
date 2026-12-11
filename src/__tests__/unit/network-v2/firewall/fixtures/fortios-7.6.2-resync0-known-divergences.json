@@ -3,10 +3,6 @@
     "command": "set member \"zzmissing\"",
     "reason": "real: \"entry not found in datasource\"; simulator: \"node_check_object fail! for member zzmissing\""
   },
-  "148": {
-    "command": "set interface \"zzmissing\"",
-    "reason": "real: \"node_check_object fail! for interface zzmissing\"; simulator: \"entry not found in datasource\""
-  },
   "158": {
     "command": "set remote-ip 999.9.9.9",
     "reason": "real: \"node_check_object fail! for ip is empty.\"; simulator: \"invalid ip address\""
@@ -29,6 +25,6 @@
   },
   "451": {
     "command": "set router-id 999.9.9.9",
-    "reason": "real: \"node_check_object fail! for router-id 999.9.9.9\"; simulator: \"invalid ip address\""
+    "reason": "real: \"node_check_object fail! for router-id 999.9.9.9\"; simulator: \"Invalid ip address\""
   }
 }
