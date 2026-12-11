@@ -715,6 +715,13 @@ export class OracleCatalog extends BaseCatalog {
         && row.objectSchema === os && row.objectName === on && row.columnName === c));
   }
 
+  override forgetObjectPrivileges(objectSchema: string, objectName: string): void {
+    super.forgetObjectPrivileges(objectSchema, objectName);
+    const sch = objectSchema.toUpperCase();
+    const obj = objectName.toUpperCase();
+    this.colPrivileges = this.colPrivileges.filter(row => !(row.objectSchema === sch && row.objectName === obj));
+  }
+
   getColumnPrivileges(): ReadonlyArray<{
     grantee: string; grantor: string; objectSchema: string; objectName: string;
     columnName: string; privilege: string; grantable: boolean;
