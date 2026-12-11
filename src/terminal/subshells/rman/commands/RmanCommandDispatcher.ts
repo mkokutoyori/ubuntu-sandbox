@@ -312,6 +312,10 @@ export class RmanCommandDispatcher {
       { pattern: /^DUPLICATE (?:TARGET )?DATABASE FOR STANDBY$/i,          command: new DuplicateCommand('STANDBY') },
       { pattern: /^DUPLICATE (?:TARGET )?DATABASE FOR STANDBY\s+(.+)$/i,   command: new DuplicateCommand('STANDBY') },
       // CHANGE BACKUP|BACKUPSET: status and keep attributes; DELETE and UNCATALOG go through the confirmation of DELETE
+      { pattern: /^CHANGE COPY (OF (?:DATAFILE \d+|TABLESPACE \S+)) DELETE$/i,    command: new DeleteCommand('COPY') },
+      { pattern: /^CHANGE COPY (OF (?:DATAFILE \d+|TABLESPACE \S+)) UNCATALOG$/i, command: new DeleteCommand('COPY', true) },
+      { pattern: /^CHANGE DATAFILECOPY (ALL|TAG '[^']+') DELETE$/i,                 command: new DeleteCommand('COPY', false, true) },
+      { pattern: /^CHANGE DATAFILECOPY (ALL|TAG '[^']+') UNCATALOG$/i,              command: new DeleteCommand('COPY', true, true) },
       { pattern: /^CHANGE BACKUPSET (\d+(?:\s*,\s*\d+)*) DELETE$/i,   command: new DeleteCommand('BY_BSKEY') },
       { pattern: /^CHANGE BACKUPSET (\d+(?:\s*,\s*\d+)*) UNCATALOG$/i, command: new DeleteCommand('BY_BSKEY', true) },
       { pattern: /^CHANGE BACKUP TAG '([^']+)' DELETE$/i,                command: new DeleteCommand('BY_TAG') },

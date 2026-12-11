@@ -191,7 +191,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
     const hasArchivedCopies = archivedCopies[0] === '';
     if (specification === undefined) lines.push(...(copies.length === 0 ? [NO_DATAFILE_COPY] : []), ...(controlCopies.length === 0 ? [NO_CONTROLFILE_COPY] : []), ...(hasArchivedCopies ? [] : [NO_ARCHIVED_LOG]));
     else if (copies.length === 0) return ok([NO_DATAFILE_COPY, '']);
-    lines.push(...datafileCopyLines(copies, ctx, expired));
+    if (copies.length > 0) lines.push(...datafileCopyLines(copies, ctx, expired));
     if (specification === undefined && controlCopies.length > 0) lines.push('', ...controlfileCopyLines(controlCopies, ctx, expired));
     lines.push(...(hasArchivedCopies ? archivedCopies : ['']));
     return ok(lines);

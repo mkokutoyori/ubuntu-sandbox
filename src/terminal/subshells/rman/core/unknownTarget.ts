@@ -32,10 +32,10 @@ export function unknownTargetFailure(known: readonly KnownDatafile[], scope: Tar
 const COPY_CHANNEL = ['allocated channel: ORA_DISK_1', 'channel ORA_DISK_1: SID=100 device type=DISK'];
 
 export function unknownCopyTargetFailure(
-  specification: string, known: readonly KnownDatafile[], verb: string, failedAt: string,
+  specification: string, known: readonly KnownDatafile[], verb: string, failedAt: string, withChannel = true,
 ): RmanError | null {
   const fileNo = /\bOF DATAFILE (\d+)\b/i.exec(specification)?.[1];
   const tablespace = /\bOF TABLESPACE (\S+)/i.exec(specification)?.[1];
   const failure = unknownTargetFailure(known, { fileNo, tablespace }, [rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, verb, failedAt)]);
-  return failure === null ? null : { ...failure, preamble: COPY_CHANNEL };
+  return failure === null || !withChannel ? failure : { ...failure, preamble: COPY_CHANNEL };
 }
