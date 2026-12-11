@@ -38,6 +38,7 @@ export function createSequenceMeta(name: string, options: SequenceOptions): Sequ
   const maxValue = typeof options.maxValue === 'number' ? options.maxValue : (descending ? -1 : SEQUENCE_CEILING);
   const startWith = options.startWith ?? (descending ? maxValue : minValue);
   const cache = options.cache === 'NOCACHE' ? 0 : (options.cache ?? DEFAULT_SEQUENCE_CACHE);
+  if (options.cycle === true && !descending && typeof options.maxValue !== 'number') refuse(ORACLE_ERRORS.ORA_04015);
   validateBounds({ incrementBy, minValue, maxValue, cache });
   if (startWith < minValue) refuse(ORACLE_ERRORS.ORA_04006);
   if (startWith > maxValue) refuse(ORACLE_ERRORS.ORA_04008);

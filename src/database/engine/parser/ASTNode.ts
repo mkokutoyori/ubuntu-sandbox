@@ -599,6 +599,7 @@ export interface CreateSequenceStatement extends ASTNode {
   cache?: number | 'NOCACHE';
   cycle?: boolean;
   order?: boolean;
+  conflictingOrderAt?: number;
 }
 
 export interface DropSequenceStatement extends ASTNode {
@@ -1080,6 +1081,7 @@ export interface AlterSequenceStatement extends ASTNode {
   cache?: number | 'NOCACHE';
   cycle?: boolean;
   order?: boolean;
+  conflictingOrderAt?: number;
 }
 
 // ── ALTER INDEX ─────────────────────────────────────────────────────

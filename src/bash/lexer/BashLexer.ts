@@ -15,7 +15,7 @@
  *   - Newlines (significant in bash)
  */
 
-import { TokenType, BASH_KEYWORDS, type Token, type SourcePosition } from './Token';
+import { TokenType, BASH_KEYWORDS, SPECIAL_PARAMETER_NAMES, type Token, type SourcePosition } from './Token';
 import { decodeBackslashEscapes } from '@/bash/runtime/EscapeSequences';
 import { LexerError } from './LexerError';
 
@@ -361,8 +361,7 @@ export class BashLexer {
       return this.scanVarBraced(start);
     }
 
-    // $? $$ $! $# $@ $* $0..$9
-    if ('?$!#@*'.includes(next) || this.isDigit(next)) {
+    if (SPECIAL_PARAMETER_NAMES.includes(next) || this.isDigit(next)) {
       this.advance();
       return { type: TokenType.VAR_SPECIAL, value: next, position: start };
     }

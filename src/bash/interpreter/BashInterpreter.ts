@@ -27,8 +27,9 @@ import type {
 } from '@/bash/parser/ASTNode';
 import type { SyntaxFailure } from '@/bash/parser/SyntaxFailure';
 import { parseScript } from '@/bash/parser/ParseScript';
-import { Environment } from '@/bash/runtime/Environment';
-import { initializeShellOptions, isShellOptionEnabled, optionFlags } from '@/bash/runtime/ShellOptions';
+import { Environment, withParentShellOptions } from '@/bash/runtime/Environment';
+import { initializeShellOptions, isShellOptionEnabled, optionFlags, type CommandSource } from '@/bash/runtime/ShellOptions';
+import { restrictedBuiltin, restrictedCommandName, restrictedOperand, restrictedRedirection } from '@/bash/runtime/RestrictedShell';
 import { signalName, signalNumber, terminatesByDefault } from '@/bash/runtime/Signals';
 import { expandWord, expandWords, expandPattern, expandText, BashRuntimeError, evaluateArithmetic } from '@/bash/runtime/Expansion';
 import type { GlobFn, HomeForFn } from '@/bash/runtime/Expansion';
@@ -213,6 +214,8 @@ export interface InterpreterOptions {
   fromStandardInput?: boolean;
   dashDiagnostics?: boolean;
   interrupt?: InterruptToken;
+  restricted?: boolean;
+  commandString?: boolean;
 }
 
 export interface InterruptToken {
@@ -290,6 +293,7 @@ export class BashInterpreter {
   private runningSource: string | null = null;
   private readonly fromStandardInput: boolean;
   private readonly dashDiagnostics: boolean;
+  private readonly commandSource: CommandSource;
   private readonly jobs = new Map<string, number>();
   private jobCounter = 0;
 
@@ -302,6 +306,7 @@ export class BashInterpreter {
     this.interactive = options.interactive ?? false;
     this.fromStandardInput = options.fromStandardInput ?? false;
     this.dashDiagnostics = options.dashDiagnostics ?? false;
+    this.commandSource = options.commandString === true ? 'command' : this.interactive || this.fromStandardInput ? 'stdin' : 'file';
     this.interrupt = options.interrupt;
     if (options.stdin !== undefined) this.stdin = new StdinSource(options.stdin);
     const now = (): number => this.io?.wallClock?.().nowMs() ?? Date.now();
@@ -313,7 +318,7 @@ export class BashInterpreter {
         EPOCHSECONDS: () => String(Math.floor(now() / 1000)),
         EPOCHREALTIME: () => (now() / 1000).toFixed(6),
         LINENO: () => String(this.currentLine),
-        '-': () => optionFlags(this.env, this.interactive),
+        '-': () => optionFlags(this.env, this.interactive, this.commandSource),
       },
       variables: options.variables,
       scriptName: options.scriptName ?? 'bash',
@@ -323,6 +328,7 @@ export class BashInterpreter {
       initialExitCode: options.initialExitCode,
     });
     initializeShellOptions(this.env, this.interactive);
+    if (options.restricted === true) this.env.restrict(true);
     this.publishCallFrames(this.env);
   }
 
@@ -719,7 +725,7 @@ export class BashInterpreter {
   private isLineAbort(e: unknown): e is Error {
     if (e instanceof BashRuntimeError) return !e.fatal;
     if (e instanceof ArithmeticError) return true;
-    return e instanceof Error && /^bash: .*: readonly variable$/.test(e.message);
+    return isReadonlyFailure(e);
   }
 
   private *resumeUnderExtglob(program: Program, run: (next: Program) => Effects<void>): Effects<Program> {
@@ -1066,7 +1072,7 @@ export class BashInterpreter {
       const value = this.env.get(name);
       if (value !== undefined) env[name] = value;
     }
-    return env;
+    return withParentShellOptions(env, this.env.get('SHELLOPTS'));
   }
 
   private flushOutSubs(): void {
@@ -1095,8 +1101,9 @@ export class BashInterpreter {
   private *applyCommandAssignments(
     node: SimpleCommand,
     declaration: DeclarationCommand | null,
-  ): Effects<boolean> {
+  ): Effects<'applied' | 'refused' | 'failed'> {
     const flags = declaration === null ? null : parseDeclarationFlags(node.words.slice(1).map(literalText), declaration);
+    let refused = false;
     for (const assign of node.assignments) {
       try {
         if (declaration !== null && flags !== null) {
@@ -1118,13 +1125,19 @@ export class BashInterpreter {
         yield* this.applyAssignment(assign);
         if (flags?.set.readonly) this.env.declare(assign.name, undefined, { readonly: true }, false);
       } catch (e) {
+        if (isReadonlyFailure(e) && (declaration !== null || node.words.length > 0)) {
+          const named = declaration === 'declare' || declaration === 'typeset' || declaration === 'local';
+          this.emitError(named ? e.message.replace(/^bash: /, `bash: ${declaration}: `) : e.message);
+          refused = true;
+          continue;
+        }
         if (e instanceof BashRuntimeError || e instanceof ArithmeticError || this.isLineAbort(e)) throw e;
         if (e instanceof Error) this.emitError(e.message);
         this.env.lastExitCode = 1;
-        return false;
+        return 'failed';
       }
     }
-    return true;
+    return refused ? 'refused' : 'applied';
   }
 
   private *runSimpleCommand(rawNode: SimpleCommand): Effects<void> {
@@ -1144,13 +1157,16 @@ export class BashInterpreter {
     const absorbedDecl = node.assignments.length > 0 && declaration !== null;
     const assignmentsFirst = node.words.length === 0 || declaration !== null;
 
+    let refused = false;
     if (assignmentsFirst) {
-      if (!(yield* this.applyCommandAssignments(node, declaration))) {
+      const outcome = yield* this.applyCommandAssignments(node, declaration);
+      if (outcome === 'failed') {
         if (node.words.length === 0) throw new ExitSignal(1);
         return;
       }
+      refused = outcome === 'refused';
       if (absorbedDecl && declaration !== null && parseDeclarationFlags(node.words.slice(1).map(literalText), declaration).names.length === 0) {
-        this.env.lastExitCode = 0;
+        this.env.lastExitCode = refused ? 1 : 0;
         return;
       }
       if (node.words.length === 0) {
@@ -1185,10 +1201,11 @@ export class BashInterpreter {
       return;
     }
     if (!assignmentsFirst) {
-      if (!(yield* this.applyCommandAssignments(node, null))) return;
+      if ((yield* this.applyCommandAssignments(node, null)) === 'failed') return;
     }
 
     const backgroundedPid = yield* this.runWithPlan(plan, cmdName, () => this.dispatchCommand(args, node, plan));
+    if (refused) this.env.lastExitCode = 1;
     if (backgroundedPid !== undefined) {
       yield* this.bindBackgroundStdout(node.redirections, backgroundedPid);
       this.announceBackground(backgroundedPid);
@@ -1225,6 +1242,7 @@ export class BashInterpreter {
 
     // Handle source/.: read file and execute in current environment
     if ((cmdName === 'source' || cmdName === '.') && args.length > 1) {
+      if (this.env.isRestricted() && args[1].includes('/')) return this.refuseRestricted(restrictedOperand(cmdName, args[1]));
       yield* this.executeSource(args[1], args.slice(2));
       return undefined;
     }
@@ -1234,6 +1252,7 @@ export class BashInterpreter {
       // `command` runs its operand skipping function and alias lookup.
       yield* this.runCommandWord(args.slice(1));
     } else if (cmdName === 'exec') {
+      if (args.length > 1 && this.env.isRestricted()) return this.refuseRestricted(restrictedBuiltin('exec'));
       if (args.length > 1) {
         this.execImage = args.slice(1);
         yield* this.runCommandWord(args.slice(1));
@@ -1270,6 +1289,8 @@ export class BashInterpreter {
           if (aliasesBefore.get(alias.name) !== alias.value) this.aliasDefinedOnLine.set(alias.name, this.currentLine);
         }
       }
+    } else if (this.env.isRestricted() && cmdName.includes('/')) {
+      return this.refuseRestricted(restrictedCommandName(cmdName));
     } else {
       const stdinText = this.io?.ignoresStdin?.(args) ? undefined : this.stdin?.readRest();
       const fullArgs = stdinText ? [...args, stdinText] : args;
@@ -1300,6 +1321,12 @@ export class BashInterpreter {
 
   private absolutePath(path: string): string {
     return this.io!.resolvePath(path, this.env.get('PWD'));
+  }
+
+  private refuseRestricted(message: string): undefined {
+    this.emitError(message);
+    this.env.lastExitCode = 1;
+    return undefined;
   }
 
   private diagnosticPrefix(): string {
@@ -1433,14 +1460,20 @@ export class BashInterpreter {
    */
   private *runCommandWord(rest: string[]): Effects<void> {
     let mode: 'run' | 'v' | 'V' = 'run';
+    let defaultPath = false;
     let i = 0;
     for (; i < rest.length; i++) {
       const a = rest[i];
-      if (a === '-v') { mode = 'v'; continue; }
-      if (a === '-V') { mode = 'V'; continue; }
-      if (a === '-p') continue;            // "use a default PATH" — accepted
       if (a === '--') { i++; break; }
-      break;
+      if (!/^-[pvV]+$/.test(a)) break;
+      for (const letter of a.slice(1)) {
+        if (letter === 'p') defaultPath = true;
+        else mode = letter as 'v' | 'V';
+      }
+    }
+    if (defaultPath && this.env.isRestricted()) {
+      this.refuseRestricted(restrictedOperand('command', '-p'));
+      return;
     }
     const target = rest.slice(i);
     if (target.length === 0) { this.env.lastExitCode = 0; return; }
@@ -1466,6 +1499,10 @@ export class BashInterpreter {
       );
       this.emitResult({ ...r, lineOriented: false }, r.exitCode);
       this.env.lastExitCode = r.exitCode;
+      return;
+    }
+    if (this.env.isRestricted() && name.includes('/')) {
+      this.refuseRestricted(restrictedCommandName(name));
       return;
     }
     const stdinText = this.io?.ignoresStdin?.(target) ? undefined : this.stdin?.readRest();
@@ -1564,6 +1601,7 @@ export class BashInterpreter {
         plan.sinks.set(descriptor, source);
         continue;
       }
+      if (this.env.isRestricted()) return fail(restrictedRedirection(target));
       const both = op === '&>' || op === '&>>' || op === '>&';
       const append = op === '>>' || op === '&>>';
       const descriptor = both ? 1 : (redir.fd ?? 1);
@@ -1685,6 +1723,10 @@ export class BashInterpreter {
         continue;
       }
       if (redir.op !== '>' && redir.op !== '>>') continue;
+      if (this.env.isRestricted()) {
+        this.refuseRestricted(restrictedRedirection(target));
+        return;
+      }
       const path = this.io ? this.absolutePath(target) : target;
       const append = redir.op === '>>';
       if (fd >= 3) {
@@ -1924,6 +1966,11 @@ export class BashInterpreter {
   }
 
   private *runHash(rest: string[]): Effects<void> {
+    const pathname = rest.includes('-p') ? rest[rest.indexOf('-p') + 1] : undefined;
+    if (this.env.isRestricted() && pathname?.includes('/') === true) {
+      this.refuseRestricted(restrictedOperand('hash', pathname));
+      return;
+    }
     const names = rest.filter((word) => !word.startsWith('-'));
     if (names.length === 0) {
       if (!rest.includes('-r')) this.log.write(1, 'hash: hash table empty\n');
@@ -2283,6 +2330,10 @@ function isUnconditional(condition: CommandList, expectTrue: boolean): boolean {
   const w = cmd.words[0];
   if (w.type !== 'LiteralWord') return false;
   return expectTrue ? (w.value === 'true' || w.value === ':') : w.value === 'false';
+}
+
+function isReadonlyFailure(e: unknown): e is Error {
+  return e instanceof Error && /^bash: .*: readonly variable$/.test(e.message);
 }
 
 function declarationCommand(name: string): DeclarationCommand | null {
