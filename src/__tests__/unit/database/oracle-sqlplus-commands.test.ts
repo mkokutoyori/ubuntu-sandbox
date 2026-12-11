@@ -108,9 +108,10 @@ describe('CONNECT user/password — session change', () => {
     expect(result.output).toContain('Connected.');
   });
 
-  test('CONNECT without password returns error', () => {
+  test('CONNECT without password asks for it', () => {
     const result = cmd('CONNECT someuser');
-    expect(result.output.some(l => l.includes('SP2-0306'))).toBe(true);
+    expect(result.output).toEqual([]);
+    expect(result.pendingInput).toEqual({ kind: 'password', promptText: 'Enter password: ' });
   });
 });
 

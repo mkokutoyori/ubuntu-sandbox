@@ -107,6 +107,15 @@ export interface Token {
    * word atoms into a single word — e.g. `name='a b'` or `pre"$x"post`.
    */
   adjacent?: boolean;
+  translatable?: boolean;
+  hereDocument?: HereDocument;
+}
+
+export interface HereDocument {
+  readonly delimiter: string;
+  readonly quoted: boolean;
+  readonly stripTabs: boolean;
+  readonly body: string;
 }
 
 /** Create a token (convenience factory). */

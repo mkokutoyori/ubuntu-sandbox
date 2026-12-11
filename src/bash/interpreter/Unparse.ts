@@ -1,36 +1,88 @@
 import type {
-  AndOrList, Assignment, Command, CommandList, DBExpr, Pipeline, Redirection, SimpleCommand, Word,
+  AndOrList, Assignment, CaseClause, Command, CommandList, DBExpr, FunctionDef, IfClause, Pipeline, Program, Redirection,
+  SimpleCommand, Word,
 } from '@/bash/parser/ASTNode';
+import { parseScript, quotedSubstitutions } from '@/bash/parser/ParseScript';
+import { isShellReservedWord } from '@/bash/runtime/Builtins';
+import { variableBody } from '@/bash/runtime/Expansion';
 
-const INDENT = '    ';
+type Connector = ';' | '\n' | '&' | '&&' | '||' | '|';
+
+type PrintNode =
+  | { readonly kind: 'connection'; readonly first: PrintNode; readonly connector: Connector; readonly second: PrintNode | null; readonly invert: boolean }
+  | { readonly kind: 'command'; readonly command: Command; readonly invert: boolean };
+
+const INDENTATION_AMOUNT = 4;
+
+function connection(first: PrintNode, connector: Connector, second: PrintNode | null): PrintNode {
+  return { kind: 'connection', first, connector, second, invert: false };
+}
+
+function commandNode(command: Command): PrintNode {
+  return { kind: 'command', command, invert: false };
+}
+
+function pipelineNode(pipeline: Pipeline): PrintNode {
+  const [head, ...tail] = pipeline.commands;
+  const node = tail.reduce<PrintNode>((left, command) => connection(left, '|', commandNode(command)), commandNode(head));
+  return pipeline.negated ? { ...node, invert: true } : node;
+}
+
+function andOrNode(entry: AndOrList): PrintNode {
+  return entry.rest.reduce<PrintNode>((left, part) => connection(left, part.operator, pipelineNode(part.pipeline)), pipelineNode(entry.first));
+}
+
+function listNode(list: CommandList): PrintNode | null {
+  let node: PrintNode | null = null;
+  let separator: Connector = ';';
+  for (const entry of list.commands) {
+    const current = andOrNode(entry);
+    node = node === null ? current : connection(node, separator, current);
+    separator = entry.background ? '&' : entry.newlineAfter ? '\n' : ';';
+  }
+  return node !== null && list.commands[list.commands.length - 1].background ? connection(node, '&', null) : node;
+}
+
+function singleQuote(text: string): string {
+  return `'${text.replace(/'/g, "'\\''")}'`;
+}
+
+function substitution(body: string): string {
+  const parsed = parseScript(body);
+  if (parsed.syntaxFailure !== undefined) return body;
+  return new CommandPrinter({ posix: false, comsub: true }).print(listNode(parsed.body));
+}
+
+function quotedText(text: string): string {
+  let printed = '';
+  let from = 0;
+  for (const span of quotedSubstitutions(text)) {
+    printed += `${text.slice(from, span.start)}$(${substitution(span.body)})`;
+    from = span.end;
+  }
+  return printed + text.slice(from);
+}
 
 function word(node: Word): string {
   switch (node.type) {
     case 'LiteralWord': return node.value;
-    case 'SingleQuotedWord': return `'${node.value}'`;
+    case 'SingleQuotedWord': return singleQuote(node.value);
     case 'DoubleQuotedWord':
       return `"${node.parts.map((part) => {
         switch (part.type) {
-          case 'text': return part.value;
-          case 'variable': return part.braced ? `\${${part.name}${part.modifier ?? ''}}` : `$${part.name}`;
+          case 'text': return quotedText(part.value);
+          case 'variable': return part.braced ? `\${${variableBody(part)}}` : `$${part.name}`;
           case 'special': return `$${part.name}`;
-          case 'command': return `$(${part.command})`;
+          case 'command': return `$(${substitution(part.command)})`;
           case 'arithmetic': return `$((${part.expression}))`;
         }
       }).join('')}"`;
-    case 'VariableRef': return node.braced ? `\${${node.name}${node.modifier ?? ''}}` : `$${node.name}`;
-    case 'CommandSubstitution': return node.backtick ? `\`${node.command}\`` : `$(${node.command})`;
+    case 'VariableRef': return node.braced ? `\${${variableBody(node)}}` : `$${node.name}`;
+    case 'CommandSubstitution': return node.backtick ? `\`${node.command}\`` : `$(${substitution(node.command)})`;
     case 'ArithmeticSubstitution': return `$((${node.expression}))`;
-    case 'ProcessSubstitution': return `${node.direction === 'in' ? '<' : '>'}(${node.command})`;
+    case 'ProcessSubstitution': return `${node.direction === 'in' ? '<' : '>'}(${substitution(node.command)})`;
     case 'CompoundWord': return node.parts.map(word).join('');
   }
-}
-
-function redirection(node: Redirection): string {
-  const target = word(node.target);
-  if (node.op === '<<<' || node.op === '<<') return `${node.fd ?? ''}${node.op} ${target}`;
-  if (node.op === '>&' || node.op === '<&') return `${node.fd ?? (node.op === '>&' ? 1 : 0)}${node.op}${target}`;
-  return `${node.fd ?? ''}${node.op} ${target}`;
 }
 
 function assignment(node: Assignment): string {
@@ -40,82 +92,401 @@ function assignment(node: Assignment): string {
   return `${node.name}${subscript}${operator}${node.value === null ? '' : word(node.value)}`;
 }
 
-function simple(node: SimpleCommand): string {
-  return [...node.assignments.map(assignment), ...node.words.map(word), ...node.redirections.map(redirection)].join(' ');
+function sourceOrder(parts: readonly { readonly node: Word | Assignment; readonly text: string }[]): string[] {
+  const ordered = parts.every((part) => part.node.position !== undefined)
+    ? [...parts].sort((left, right) => left.node.position!.offset - right.node.position!.offset)
+    : parts;
+  return ordered.map((part) => part.text);
 }
 
-function trailing(redirections: readonly Redirection[]): string {
-  return redirections.length === 0 ? '' : ` ${redirections.map(redirection).join(' ')}`;
+function descriptorTarget(target: string, redirector: number, duplicate: '<&' | '>&'): string {
+  if (target === '-') return `${redirector}>&-`;
+  const moved = /^(\d+)-$/.exec(target);
+  if (moved !== null) return `${redirector}${duplicate}${moved[1]}-`;
+  if (/^\d+$/.test(target)) return `${redirector}${duplicate}${target}`;
+  return `${redirector === (duplicate === '>&' ? 1 : 0) ? '' : redirector}${duplicate}${target}`;
 }
 
-function expression(node: DBExpr): string {
-  switch (node.kind) {
-    case 'or': return `${expression(node.left)} || ${expression(node.right)}`;
-    case 'and': return `${expression(node.left)} && ${expression(node.right)}`;
-    case 'not': return `! ${expression(node.expr)}`;
-    case 'unary': return `${node.op} ${word(node.arg)}`;
-    case 'binary': return `${word(node.lhs)} ${node.op} ${word(node.rhs)}`;
-    case 'lit': return word(node.word);
+function redirection(node: Redirection): string {
+  const target = word(node.target);
+  const prefix = (implicit: number): string => (node.fd === undefined || node.fd === implicit ? '' : `${node.fd}`);
+  switch (node.op) {
+    case '<': return `${prefix(0)}< ${target}`;
+    case '<<<': return `${prefix(0)}<<< ${target}`;
+    case '>': case '>>': case '>|': return `${prefix(1)}${node.op} ${target}`;
+    case '&>': case '&>>': return `${node.op} ${target}`;
+    case '>&': return descriptorTarget(target, node.fd ?? 1, '>&');
+    case '<&': return descriptorTarget(target, node.fd ?? 0, '<&');
+    default: return `${node.fd ?? ''}${node.op} ${target}`;
   }
 }
 
-function pipeline(node: Pipeline, depth: number): string {
-  const body = node.commands.map((command) => block(command, depth)).join(' | ');
-  return node.negated ? `! ${body}` : body;
+function heredocHeader(node: Redirection): string {
+  const heredoc = node.hereDocument!;
+  const redirector = node.fd === undefined || node.fd === 0 ? '' : `${node.fd}`;
+  const delimiter = heredoc.quoted ? singleQuote(heredoc.delimiter) : heredoc.delimiter;
+  return `${redirector}<<${heredoc.stripTabs ? '-' : ''}${delimiter}`;
 }
 
-function andOr(node: AndOrList, depth: number): string {
-  const rest = node.rest.map((part) => ` ${part.operator} ${pipeline(part.pipeline, depth)}`).join('');
-  return `${pipeline(node.first, depth)}${rest}${node.background ? ' &' : ''}`;
-}
-
-function list(node: CommandList, depth: number, terminateLast: boolean): string {
-  const pad = INDENT.repeat(depth);
-  const entries = node.commands.map((entry) => `${pad}${andOr(entry, depth)}`);
-  return entries.map((entry, index) => `${entry}${index < entries.length - 1 || terminateLast ? ';' : ''}\n`).join('');
-}
-
-function block(node: Command, depth: number): string {
-  const pad = INDENT.repeat(depth);
-  switch (node.type) {
-    case 'SimpleCommand': return simple(node);
-    case 'IfClause': {
-      let out = `if ${listInline(node.condition)}; then\n${list(node.thenBody, depth + 1, true)}`;
-      for (const elif of node.elifClauses) out += `${pad}elif ${listInline(elif.condition)}; then\n${list(elif.body, depth + 1, true)}`;
-      if (node.elseBody !== null) out += `${pad}else\n${list(node.elseBody, depth + 1, true)}`;
-      return `${out}${pad}fi${trailing(node.redirections)}`;
+function condition(node: DBExpr): string {
+  const printed = ((): string => {
+    switch (node.kind) {
+      case 'or': return `${condition(node.left)} || ${condition(node.right)}`;
+      case 'and': return `${condition(node.left)} && ${condition(node.right)}`;
+      case 'not': return `! ${condition(node.expr)}`;
+      case 'unary': return `${node.op} ${word(node.arg)}`;
+      case 'binary': return `${word(node.lhs)} ${node.op} ${word(node.rhs)}`;
+      case 'lit': return `-n ${word(node.word)}`;
     }
-    case 'ForClause': {
-      const words = node.words === null ? '' : ` in ${node.words.map(word).join(' ')}`;
-      return `${node.select ? 'select' : 'for'} ${node.variable}${words};\n${pad}do\n${list(node.body, depth + 1, true)}${pad}done${trailing(node.redirections)}`;
+  })();
+  return node.parenthesized ? `( ${printed} )` : printed;
+}
+
+function compoundRedirections(command: Command): readonly Redirection[] {
+  switch (command.type) {
+    case 'SimpleCommand': case 'FunctionDef': return [];
+    default: return command.redirections ?? [];
+  }
+}
+
+function functionParts(body: Command): { inner: PrintNode | null; redirections: readonly Redirection[] } {
+  if (body.type === 'BraceGroup') return { inner: listNode(body.body), redirections: body.redirections };
+  return { inner: commandNode(body), redirections: [] };
+}
+
+function elseAsNestedIf(node: IfClause): CommandList | null {
+  const [elif, ...rest] = node.elifClauses;
+  if (elif === undefined) return node.elseBody;
+  const nested: IfClause = { type: 'IfClause', condition: elif.condition, thenBody: elif.body, elifClauses: rest, elseBody: node.elseBody, redirections: [] };
+  return { type: 'CommandList', commands: [{ type: 'AndOrList', first: { type: 'Pipeline', commands: [nested] }, rest: [] }] };
+}
+
+class CommandPrinter {
+  private text = '';
+  private indentation = 0;
+  private skipThisIndent = 0;
+  private insideFunctionDef = 0;
+  private printingConnection = 0;
+  private deferredHeredocs: readonly Redirection[] = [];
+  private wasHeredoc = false;
+
+  constructor(private readonly mode: { readonly posix: boolean; readonly comsub: boolean }) {}
+
+  print(node: PrintNode | null): string {
+    this.node(node);
+    return this.text;
+  }
+
+  namedFunction(name: string, body: Command): string {
+    if (isShellReservedWord(name)) this.write('function ');
+    this.write(`${name} () \n`);
+    this.indentation += INDENTATION_AMOUNT;
+    this.insideFunctionDef++;
+    this.write('{ \n');
+    const { inner, redirections } = functionParts(body);
+    this.node(inner);
+    this.flushDeferredHeredocs('');
+    this.indentation = 0;
+    this.insideFunctionDef--;
+    this.closeFunction(redirections);
+    return this.text;
+  }
+
+  private write(text: string): void {
+    this.text += text;
+  }
+
+  private indent(amount: number): void {
+    this.write(' '.repeat(amount));
+  }
+
+  private newline(text: string): void {
+    this.write('\n');
+    this.indent(this.indentation);
+    this.write(text);
+  }
+
+  private semicolon(): void {
+    const last = this.text[this.text.length - 1];
+    if (last === '&' || last === '\n') return;
+    this.write(';');
+  }
+
+  private node(node: PrintNode | null): void {
+    if (node === null) return;
+    if (this.skipThisIndent > 0) this.skipThisIndent--;
+    else this.indent(this.indentation);
+    if (node.invert) this.write('! ');
+    if (node.kind === 'connection') {
+      this.connection(node);
+      return;
     }
-    case 'CStyleForClause':
-      return `for ((${node.init}; ${node.cond}; ${node.update}))\n${pad}do\n${list(node.body, depth + 1, true)}${pad}done`;
-    case 'WhileClause':
-      return `while ${listInline(node.condition)}; do\n${list(node.body, depth + 1, true)}${pad}done${trailing(node.redirections)}`;
-    case 'UntilClause':
-      return `until ${listInline(node.condition)}; do\n${list(node.body, depth + 1, true)}${pad}done${trailing(node.redirections)}`;
-    case 'CaseClause': {
-      let out = `case ${word(node.word)} in \n`;
-      for (const item of node.items) {
-        out += `${pad}${INDENT}${item.patterns.map(word).join(' | ')})\n`;
-        if (item.body !== null) out += list(item.body, depth + 2, false);
-        out += `${pad}${INDENT}${item.terminator ?? ';;'}\n`;
+    this.command(node.command);
+    const redirections = compoundRedirections(node.command);
+    if (redirections.length > 0) {
+      this.write(' ');
+      this.redirectionList(redirections);
+    }
+  }
+
+  private connection(node: Extract<PrintNode, { kind: 'connection' }>): void {
+    this.skipThisIndent++;
+    this.printingConnection++;
+    this.node(node.first);
+    const connector = node.connector === '\n' && !this.mode.comsub ? ';' : node.connector;
+    switch (connector) {
+      case '&':
+      case '|':
+        this.printDeferredHeredocs(` ${connector}`);
+        if (connector !== '&' || node.second !== null) {
+          this.write(' ');
+          this.skipThisIndent++;
+        }
+        break;
+      case '&&':
+      case '||':
+        this.printDeferredHeredocs(` ${connector} `);
+        if (node.second !== null) this.skipThisIndent++;
+        break;
+      case ';':
+      case '\n': {
+        const wasNewline = this.deferredHeredocs.length === 0 && !this.wasHeredoc && connector === '\n';
+        if (this.deferredHeredocs.length === 0) {
+          if (!this.wasHeredoc) this.write(connector);
+          else this.wasHeredoc = false;
+        } else {
+          this.printDeferredHeredocs(this.insideFunctionDef > 0 ? '' : ';');
+        }
+        if (this.insideFunctionDef > 0) this.write('\n');
+        else if (connector === '\n' && !wasNewline) this.write('\n');
+        else {
+          if (connector === ';') this.write(' ');
+          if (node.second !== null) this.skipThisIndent++;
+        }
+        break;
       }
-      return `${out}${pad}esac${trailing(node.redirections)}`;
     }
-    case 'FunctionDef': return `${node.name} () \n${block(node.body, depth)}`;
-    case 'BraceGroup': return `{ \n${list(node.body, depth + 1, false)}${pad}}${trailing(node.redirections)}`;
-    case 'Subshell': return `( ${node.body.commands.map((entry) => andOr(entry, depth)).join(`;\n${pad}`)} )${trailing(node.redirections)}`;
-    case 'DoubleBracket': return `[[ ${expression(node.expr)} ]]`;
-    case 'ArithmeticCommand': return `((${node.expression}))`;
+    this.node(node.second);
+    this.flushDeferredHeredocs('');
+    this.printingConnection--;
+  }
+
+  private command(command: Command): void {
+    switch (command.type) {
+      case 'SimpleCommand': this.simple(command); break;
+      case 'ForClause': {
+        const words = command.words === null ? '"$@"' : command.words.map(word).join(' ');
+        this.write(`${command.select ? 'select' : 'for'} ${command.variable} in ${words}`);
+        this.write(';');
+        this.loopBody(command.body, 'do\n');
+        break;
+      }
+      case 'CStyleForClause':
+        this.write(`for ((${command.init}; ${command.cond}; ${command.update}))`);
+        this.loopBody(command.body, 'do\n');
+        break;
+      case 'CaseClause': this.caseCommand(command); break;
+      case 'WhileClause': case 'UntilClause':
+        this.write(command.type === 'WhileClause' ? 'while ' : 'until ');
+        this.skipThisIndent++;
+        this.node(listNode(command.condition));
+        this.flushDeferredHeredocs('');
+        this.semicolon();
+        this.write(' do\n');
+        this.indentation += INDENTATION_AMOUNT;
+        this.node(listNode(command.body));
+        this.flushDeferredHeredocs('');
+        this.indentation -= INDENTATION_AMOUNT;
+        this.semicolon();
+        this.newline('done');
+        break;
+      case 'IfClause': this.ifCommand(command); break;
+      case 'ArithmeticCommand': this.write(`((${command.raw ?? command.expression}))`); break;
+      case 'DoubleBracket': this.write(`[[ ${condition(command.expr)} ]]`); break;
+      case 'FunctionDef': this.functionDef(command); break;
+      case 'BraceGroup': this.group(command.body); break;
+      case 'Subshell':
+        this.write('( ');
+        this.skipThisIndent++;
+        this.node(listNode(command.body));
+        this.flushDeferredHeredocs('');
+        this.write(' )');
+        break;
+    }
+  }
+
+  private loopBody(body: CommandList, opening: string): void {
+    this.newline(opening);
+    this.indentation += INDENTATION_AMOUNT;
+    this.node(listNode(body));
+    this.flushDeferredHeredocs('');
+    this.semicolon();
+    this.indentation -= INDENTATION_AMOUNT;
+    this.newline('done');
+  }
+
+  private simple(command: SimpleCommand): void {
+    const words = sourceOrder([
+      ...command.assignments.map((node) => ({ node, text: assignment(node) })),
+      ...command.words.map((node) => ({ node, text: word(node) })),
+    ]);
+    this.write(words.join(' '));
+    if (command.redirections.length > 0) {
+      if (words.length > 0) this.write(' ');
+      this.redirectionList(command.redirections);
+    }
+  }
+
+  private group(body: CommandList): void {
+    this.write('{ ');
+    if (this.insideFunctionDef === 0) this.skipThisIndent++;
+    else {
+      this.write('\n');
+      this.indentation += INDENTATION_AMOUNT;
+    }
+    this.node(listNode(body));
+    this.flushDeferredHeredocs('');
+    if (this.insideFunctionDef > 0) {
+      this.write('\n');
+      this.indentation -= INDENTATION_AMOUNT;
+      this.indent(this.indentation);
+    } else {
+      this.semicolon();
+      this.write(' ');
+    }
+    this.write('}');
+  }
+
+  private caseCommand(command: CaseClause): void {
+    this.write(`case ${word(command.word)} in `);
+    this.indentation += INDENTATION_AMOUNT;
+    for (const item of command.items) {
+      this.newline('');
+      this.write(item.patterns.map(word).join(' | '));
+      this.write(')\n');
+      this.indentation += INDENTATION_AMOUNT;
+      this.node(item.body === null ? null : listNode(item.body));
+      this.indentation -= INDENTATION_AMOUNT;
+      this.flushDeferredHeredocs('');
+      this.newline(item.terminator === ';&' || item.terminator === ';;&' ? item.terminator : ';;');
+    }
+    this.indentation -= INDENTATION_AMOUNT;
+    this.newline('esac');
+  }
+
+  private ifCommand(command: IfClause): void {
+    this.write('if ');
+    this.skipThisIndent++;
+    this.node(listNode(command.condition));
+    this.semicolon();
+    this.write(' then\n');
+    this.indentation += INDENTATION_AMOUNT;
+    this.node(listNode(command.thenBody));
+    this.flushDeferredHeredocs('');
+    this.indentation -= INDENTATION_AMOUNT;
+    const elseBody = elseAsNestedIf(command);
+    if (elseBody !== null) {
+      this.semicolon();
+      this.newline('else\n');
+      this.indentation += INDENTATION_AMOUNT;
+      this.node(listNode(elseBody));
+      this.flushDeferredHeredocs('');
+      this.indentation -= INDENTATION_AMOUNT;
+    }
+    this.semicolon();
+    this.newline('fi');
+  }
+
+  private functionDef(command: FunctionDef): void {
+    this.write(this.mode.posix ? `${command.name} () \n` : `function ${command.name} () \n`);
+    this.indent(this.indentation);
+    this.write('{ \n');
+    this.insideFunctionDef++;
+    this.indentation += INDENTATION_AMOUNT;
+    const { inner, redirections } = functionParts(command.body);
+    this.node(inner);
+    this.flushDeferredHeredocs('');
+    this.indentation -= INDENTATION_AMOUNT;
+    this.insideFunctionDef--;
+    this.closeFunction(redirections);
+  }
+
+  private closeFunction(redirections: readonly Redirection[]): void {
+    if (redirections.length > 0) {
+      this.newline('} ');
+      this.redirectionList(redirections);
+    } else {
+      this.newline('}');
+      this.wasHeredoc = false;
+    }
+  }
+
+  private redirectionList(redirections: readonly Redirection[]): void {
+    const heredocs: Redirection[] = [];
+    this.wasHeredoc = false;
+    redirections.forEach((node, index) => {
+      if (node.hereDocument !== undefined) {
+        this.write(heredocHeader(node));
+        heredocs.push(node);
+      } else {
+        this.write(redirection(node));
+      }
+      if (index < redirections.length - 1) this.write(' ');
+    });
+    if (heredocs.length > 0 && this.printingConnection > 0) this.deferredHeredocs = heredocs;
+    else if (heredocs.length > 0) this.heredocBodies(heredocs);
+  }
+
+  private heredocBodies(heredocs: readonly Redirection[]): void {
+    this.write('\n');
+    for (const node of heredocs) this.write(`${node.hereDocument!.body}${node.hereDocument!.delimiter}\n`);
+    this.wasHeredoc = true;
+  }
+
+  private printDeferredHeredocs(connector: string): void {
+    const printable = connector !== '' && (connector[0] !== ';' || connector.length > 1);
+    if (printable) this.write(connector);
+    if (this.deferredHeredocs.length > 0) {
+      this.heredocBodies(this.deferredHeredocs);
+      if (printable) this.write(' ');
+      this.wasHeredoc = true;
+    }
+    this.deferredHeredocs = [];
+  }
+
+  private flushDeferredHeredocs(connector: string): void {
+    if (this.deferredHeredocs.length > 0) this.printDeferredHeredocs(connector);
   }
 }
 
-function listInline(node: CommandList): string {
-  return node.commands.map((entry) => andOr(entry, 0)).join('; ');
+export function functionDefinition(name: string, body: Command, options: { readonly posix?: boolean } = {}): string {
+  return `${new CommandPrinter({ posix: options.posix ?? false, comsub: false }).namedFunction(name, body)}\n`;
 }
 
-export function functionDefinition(name: string, body: Command): string {
-  return `${name} () \n${block(body, 0)}\n`;
+export function commandString(command: Command): string {
+  return new CommandPrinter({ posix: false, comsub: false }).print(commandNode(command));
+}
+
+export function prettyPrint(program: Program): string {
+  const commands = program.body.commands;
+  let printed = '';
+  let lastWasNewline = false;
+  let consumedLine = (program.input?.firstLine ?? 1) - 1;
+  const emptyRead = (): void => {
+    if (!lastWasNewline) printed += '\n';
+    lastWasNewline = true;
+  };
+  for (let index = 0; index < commands.length;) {
+    const inputEnd = commands[index].inputEnd;
+    let end = index + 1;
+    while (end < commands.length && commands[end].inputEnd === inputEnd) end++;
+    if ((commands[index].position?.line ?? consumedLine + 1) > consumedLine + 1) emptyRead();
+    const group: CommandList = { type: 'CommandList', commands: commands.slice(index, end) };
+    printed += `${new CommandPrinter({ posix: true, comsub: false }).print(listNode(group))}\n`;
+    lastWasNewline = false;
+    consumedLine = inputEnd ?? consumedLine;
+    index = end;
+  }
+  if (program.syntaxFailure === undefined) emptyRead();
+  return printed;
 }

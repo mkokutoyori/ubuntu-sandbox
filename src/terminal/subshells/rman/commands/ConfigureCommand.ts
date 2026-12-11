@@ -20,7 +20,7 @@
  */
 
 import { ok, err, type Result } from '../core/Result';
-import { unknownWordSyntaxError } from '../core/storedScriptSyntax';
+import { configureSyntaxError, unknownWordSyntaxError } from '../core/storedScriptSyntax';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import { RedundancyPolicy } from '../policy/RedundancyPolicy';
@@ -224,7 +224,7 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
     if (upper === 'ENCRYPTION FOR DATABASE OFF') delta = cfg.setEncryptionForDatabase(false);
 
     if (!delta) {
-      return err(unknownWordSyntaxError(`CONFIGURE ${text}`) ?? rmanFailure(RMAN_ERRORS.RMAN_01009_CONFIGURE_CLAUSE, text));
+      return err(configureSyntaxError(`CONFIGURE ${text}`) ?? unknownWordSyntaxError(`CONFIGURE ${text}`) ?? rmanFailure(RMAN_ERRORS.RMAN_01009_CONFIGURE_CLAUSE, text));
     }
 
     cmdCtx.bus.emit({

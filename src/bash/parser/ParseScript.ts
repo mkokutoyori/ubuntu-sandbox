@@ -1,5 +1,6 @@
 import { BashLexer, type ExtglobPolicy } from '@/bash/lexer/BashLexer';
 import { TokenType, type Token } from '@/bash/lexer/Token';
+import { closingParenthesis } from '@/bash/lexer/Spans';
 import { BashParser } from './BashParser';
 import { describeLexerError, describeParserError, type SyntaxFailure } from './SyntaxFailure';
 import type { Program } from './ASTNode';
@@ -24,19 +25,21 @@ function restate(failure: SyntaxFailure, token: Token, source: string, firstLine
   };
 }
 
-function quotedSubstitutions(text: string): string[] {
-  const found: string[] = [];
+export interface SubstitutionSpan {
+  readonly start: number;
+  readonly end: number;
+  readonly body: string;
+}
+
+export function quotedSubstitutions(text: string): SubstitutionSpan[] {
+  const found: SubstitutionSpan[] = [];
   for (let at = 0; at < text.length; at++) {
     if (text[at] === '\\') { at++; continue; }
     if (text[at] !== '$' || text[at + 1] !== '(' || text[at + 2] === '(') continue;
-    let depth = 1;
-    let end = at + 2;
-    for (; end < text.length && depth > 0; end++) {
-      if (text[end] === '(') depth++;
-      else if (text[end] === ')') depth--;
-    }
-    found.push(text.slice(at + 2, depth === 0 ? end - 1 : end));
-    at = end - 1;
+    const close = closingParenthesis(text, at + 1);
+    if (close < 0) break;
+    found.push({ start: at, end: close + 1, body: text.slice(at + 2, close) });
+    at = close;
   }
   return found;
 }
@@ -44,7 +47,7 @@ function quotedSubstitutions(text: string): string[] {
 function nestedFailure(tokens: readonly Token[], source: string, firstLine: number, extglob: ExtglobPolicy): SyntaxFailure | null {
   for (const token of tokens) {
     const bodies = NESTED_SCRIPT_TOKENS.has(token.type) ? [token.value]
-      : token.type === TokenType.DOUBLE_QUOTED ? quotedSubstitutions(token.value) : [];
+      : token.type === TokenType.DOUBLE_QUOTED ? quotedSubstitutions(token.value).map((span) => span.body) : [];
     for (const body of bodies) {
       const inner = parseScript(body, token.position.line, extglob);
       if (inner.syntaxFailure !== undefined) return restate(inner.syntaxFailure, token, source, firstLine);

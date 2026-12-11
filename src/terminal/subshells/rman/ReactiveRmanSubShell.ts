@@ -318,8 +318,8 @@ export class ReactiveRmanSubShell implements ISubShell {
           this._push(`output file name=${e.piece.path} tag=${e.piece.tag.label} RECID=${e.copy.recid} STAMP=${e.copy.stamp}`);
           break;
         }
-        this._push(`channel ${e.channelId}: starting piece 1 at ${formatOracleDate(this._session.wallNow?.())}`);
-        this._push(`channel ${e.channelId}: finished piece 1 at ${formatOracleDate(this._session.wallNow?.())}`);
+        this._push(`channel ${e.channelId}: starting piece ${e.pieceNo ?? 1} at ${formatOracleDate(this._session.wallNow?.())}`);
+        this._push(`channel ${e.channelId}: finished piece ${e.pieceNo ?? 1} at ${formatOracleDate(this._session.wallNow?.())}`);
         this._push(`piece handle=${e.piece.path} tag=${e.piece.tag.label} comment=NONE`);
         break;
       case 'BACKUP_SET_COMPLETE':
