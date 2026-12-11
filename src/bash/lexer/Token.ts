@@ -107,6 +107,7 @@ export interface Token {
    * word atoms into a single word — e.g. `name='a b'` or `pre"$x"post`.
    */
   adjacent?: boolean;
+  translatable?: boolean;
 }
 
 /** Create a token (convenience factory). */

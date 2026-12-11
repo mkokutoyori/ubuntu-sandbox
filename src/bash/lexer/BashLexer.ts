@@ -351,6 +351,8 @@ export class BashLexer {
       return { type: TokenType.SINGLE_QUOTED, value: decodeBackslashEscapes(raw, 'ansi-c').text, position: start };
     }
 
+    if (next === '"') return { ...this.scanDoubleQuoted(), position: start, translatable: true };
+
     // $(cmd) — command substitution
     if (next === '(') {
       return this.scanCmdSub(start);

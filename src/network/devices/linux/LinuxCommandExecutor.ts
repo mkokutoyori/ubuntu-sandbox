@@ -159,7 +159,8 @@ import { SystemIdentity } from '../host/identity';
 import type { InterruptToken } from '@/bash/interpreter/BashInterpreter';
 import { runScript, runScriptAsync, runScriptContent, runScriptContentAsync, type ScriptResult } from '@/bash/runtime/ScriptRunner';
 import { parentShellOptions, seedWithShellOnly } from '@/bash/runtime/Environment';
-import { DEFAULT_PRIMARY_PROMPT, invocationVariables, isPosixInvocation, parseShellInvocation, type ShellInvocation, type ShellProgram } from '@/bash/runtime/ShellInvocation';
+import { DEBUGGER_START_FILE, DEFAULT_PRIMARY_PROMPT, invocationVariables, isPosixInvocation, parseShellInvocation, stringDumpOf, type ShellInvocation, type ShellProgram } from '@/bash/runtime/ShellInvocation';
+import { dumpTranslatableStrings, type StringDump } from '@/bash/parser/TranslatableStrings';
 import type { BashInterpreter } from '@/bash/interpreter/BashInterpreter';
 import { RedirectWriteError } from '@/bash/interpreter/RedirectWriteError';
 import { ExitSignal, DaemonParkSignal } from '@/bash/errors/BashError';
@@ -5129,22 +5130,51 @@ export class LinuxCommandExecutor {
     if (outcome.kind === 'exit') {
       return { kind: 'exit', result: { output: outcome.output, exitCode: outcome.exitCode, ...(outcome.stderr === '' ? {} : { stderr: outcome.stderr }) } };
     }
-    const { invocation } = outcome;
+    const dump = stringDumpOf(outcome.invocation);
+    const invocation: ShellInvocation = dump === null ? outcome.invocation
+      : { ...outcome.invocation, setOptions: [...outcome.invocation.setOptions, ['noexec', true]] };
     const { commandString, operands } = invocation;
     const mode: ShellLaunchMode = commandString !== null ? 'command'
       : operands.length > 0 && !invocation.readFromStdin ? 'script'
         : stdin !== undefined && stdin !== '' ? 'stdin' : 'none';
     if (mode === 'none') return { kind: 'exit', result: { output: invocation.listing, exitCode: 0 } };
-    const startup = this.runShellStartupFiles(program, invocation, invocationVariables(program, { ...this.commandEnvironment() }, invocation));
-    const preamble = { output: invocation.listing + startup.output, stderr: startup.stderr };
+    const startup = this.runShellStartupFiles(program, invocation, invocationVariables(program, { ...this.commandEnvironment() }, invocation), dump);
+    const arg0 = mode === 'command' ? operands[0] ?? cmd : mode === 'script' ? operands[0] : cmd;
+    const debuggerStart = program === 'bash' && invocation.longOptions.has('debugger') && (mode !== 'stdin' || !invocation.interactive)
+      ? this.startDebugger(program, arg0, startup.variables) : { variables: startup.variables, output: '', stderr: '' };
+    const inputDump = dump === null ? '' : dumpTranslatableStrings(
+      mode === 'command' ? commandString as string : mode === 'script' ? this.vfs.readFile(this.vfs.normalizePath(operands[0], this.cwd)) ?? '' : stdin as string,
+      mode === 'command' ? '-c' : arg0, dump,
+    );
+    const variables = debuggerStart.variables;
+    const preamble = { output: invocation.listing + startup.output + debuggerStart.output + inputDump, stderr: startup.stderr + debuggerStart.stderr };
     const identity = { dashDiagnostics: program === 'dash', restricted: invocation.restricted, interactive: invocation.interactive, login: program === 'bash' && invocation.login };
     if (mode === 'command') {
-      return { kind: 'command', text: commandString as string, arg0: operands[0] ?? cmd, positional: operands.slice(1), variables: startup.variables, preamble, identity };
+      return { kind: 'command', text: commandString as string, arg0, positional: operands.slice(1), variables, preamble, identity };
     }
     if (mode === 'script') {
-      return { kind: 'script', text: operands[0], arg0: operands[0], positional: operands.slice(1), variables: startup.variables, preamble, identity };
+      return { kind: 'script', text: operands[0], arg0, positional: operands.slice(1), variables, preamble, identity };
     }
-    return { kind: 'stdin', text: stdin as string, arg0: cmd, positional: [...operands], variables: startup.variables, preamble, identity };
+    return { kind: 'stdin', text: stdin as string, arg0, positional: [...operands], variables, preamble, identity };
+  }
+
+  private startDebugger(program: ShellProgram, shellName: string, variables: Record<string, string>): { variables: Record<string, string>; output: string; stderr: string } {
+    const started = this.sourceStartupFile(program, DEBUGGER_START_FILE, variables);
+    if (started !== null) return started;
+    const warning = `${shellName}: ${DEBUGGER_START_FILE}: No such file or directory\n${shellName}: warning: cannot start debugger; debugging mode disabled\n`;
+    return { variables, output: warning, stderr: warning };
+  }
+
+  private sourceStartupFile(program: ShellProgram, path: string, variables: Record<string, string>): { variables: Record<string, string>; output: string; stderr: string } | null {
+    if (!this.vfs.exists(path)) return null;
+    const result = runScriptContent(
+      `. ${quoteShellWord(path)}`, program, [],
+      (argv, env, background, outputPiped, stdin) => this.dispatchFromInterpreter(argv, env, background, outputPiped, stdin),
+      variables, this.buildIOContext(),
+      { pid: this.currentBashPid(), ppid: this.shellPpid, initialExitCode: 0 },
+      this.aliases, this.functions,
+    );
+    return { variables: result.env ?? variables, output: result.output, stderr: result.stderr ?? '' };
   }
 
   private static withPreamble(preamble: { readonly output: string; readonly stderr: string }, result: ScriptResult): ScriptResult {
@@ -5886,24 +5916,25 @@ export class LinuxCommandExecutor {
     };
   }
 
-  private runShellStartupFiles(program: ShellProgram, invocation: ShellInvocation, inherited: Record<string, string>): { variables: Record<string, string>; output: string; stderr: string } {
+  private runShellStartupFiles(program: ShellProgram, invocation: ShellInvocation, inherited: Record<string, string>, dump: StringDump | null): { variables: Record<string, string>; output: string; stderr: string } {
     let variables = invocation.interactive && !inherited.PS1 ? { ...inherited, PS1: DEFAULT_PRIMARY_PROMPT } : inherited;
     let output = '';
     let stderr = '';
     const home = variables.HOME ?? (this.userMgr.currentUid === 0 ? '/root' : `/home/${this.userMgr.currentUser}`);
     const source = (file: string): boolean => {
-      const path = this.vfs.normalizePath(file.startsWith('~/') ? `${home}${file.slice(1)}` : file, this.cwd);
-      if (!this.vfs.exists(path)) return false;
-      const result = runScriptContent(
-        `. ${quoteShellWord(path)}`, program, [],
-        (argv, env, background, outputPiped, stdin) => this.dispatchFromInterpreter(argv, env, background, outputPiped, stdin),
-        variables, this.buildIOContext(),
-        { pid: this.currentBashPid(), ppid: this.shellPpid, initialExitCode: 0 },
-        this.aliases, this.functions,
-      );
-      if (result.env) variables = result.env;
+      const named = file.startsWith('~/') ? `${home}${file.slice(1)}` : file;
+      const path = this.vfs.normalizePath(named, this.cwd);
+      if (dump !== null) {
+        const content = this.vfs.exists(path) ? this.vfs.readFile(path) : null;
+        if (content === null) return false;
+        output += dumpTranslatableStrings(content, named, dump);
+        return true;
+      }
+      const result = this.sourceStartupFile(program, path, variables);
+      if (result === null) return false;
+      variables = result.variables;
       output += result.output;
-      stderr += result.stderr ?? '';
+      stderr += result.stderr;
       return true;
     };
     const posix = isPosixInvocation(invocation);

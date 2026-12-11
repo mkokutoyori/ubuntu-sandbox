@@ -2,6 +2,7 @@ import { SET_OPTIONS, SHOPT_OPTIONS, DEFAULT_SET_OPTIONS, defaultShellOptionName
 import { builtinUsage } from './HelpBuiltin';
 import { optionColumn, reusableOptionLine } from './OptionBuiltins';
 import { BASH_VERSION, MACHTYPE } from './Environment';
+import type { StringDump } from '@/bash/parser/TranslatableStrings';
 
 export type ShellProgram = 'bash' | 'dash';
 
@@ -237,6 +238,13 @@ export function parseShellInvocation(program: ShellProgram, shellName: string, a
       operands: args.slice(at), listing,
     },
   };
+}
+
+export const DEBUGGER_START_FILE = '/usr/share/bashdb/bashdb-main.inc';
+
+export function stringDumpOf(invocation: ShellInvocation): StringDump | null {
+  if (invocation.longOptions.has('dump-po-strings')) return 'po';
+  return invocation.longOptions.has('dump-strings') ? 'plain' : null;
 }
 
 export function isPosixInvocation(invocation: ShellInvocation): boolean {

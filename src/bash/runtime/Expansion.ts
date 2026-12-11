@@ -212,6 +212,7 @@ function expandOperand(text: string, ctx: Context, pattern: boolean): string {
         continue;
       }
     }
+    if (character === '$' && text[index + 1] === '"') continue;
     if (character === '$') {
       const scanned = scanDollar(text, index, ctx);
       if (scanned !== null) {

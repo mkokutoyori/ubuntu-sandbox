@@ -24,7 +24,7 @@ function restate(failure: SyntaxFailure, token: Token, source: string, firstLine
   };
 }
 
-function quotedSubstitutions(text: string): string[] {
+export function quotedSubstitutions(text: string): string[] {
   const found: string[] = [];
   for (let at = 0; at < text.length; at++) {
     if (text[at] === '\\') { at++; continue; }
