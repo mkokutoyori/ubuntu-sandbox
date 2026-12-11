@@ -63,6 +63,12 @@ export abstract class BaseCatalog {
   /** System privilege grants (DBA_SYS_PRIVS). */
   getSysPrivilegeGrants(): ReadonlyArray<CatalogPrivilege> { return this.sysPrivileges; }
 
+  forgetObjectPrivileges(objectSchema: string, objectName: string): void {
+    const sch = objectSchema.toUpperCase();
+    const obj = objectName.toUpperCase();
+    this.tabPrivileges = this.tabPrivileges.filter(p => !(p.objectSchema?.toUpperCase() === sch && p.objectName?.toUpperCase() === obj));
+  }
+
   getTablePrivilegeGrants(): ReadonlyArray<CatalogPrivilege> { return this.tabPrivileges; }
 
   // ── User management ──────────────────────────────────────────────
