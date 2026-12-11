@@ -344,7 +344,7 @@ describe('ip command', () => {
 
     it('should return error for unknown addr subcommand', () => {
       const output = executeIpCommand(ctx, ['addr', 'foobar']);
-      expect(output).toContain('Command "foobar" is unknown, try "ip addr help".');
+      expect(output).toContain('Command "foobar" is unknown, try "ip address help".');
     });
   });
 
