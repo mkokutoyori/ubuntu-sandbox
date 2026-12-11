@@ -22,6 +22,7 @@ export interface LiteralExpr extends ASTNode {
   type: 'Literal';
   dataType: 'number' | 'string' | 'null' | 'boolean' | 'date' | 'timestamp' | 'interval';
   value: string | number | null | boolean;
+  binaryFloating?: 'BINARY_DOUBLE' | 'BINARY_FLOAT';
 }
 
 export interface IdentifierExpr extends ASTNode {
@@ -94,6 +95,13 @@ export interface IsNullExpr extends ASTNode {
   negated: boolean;
 }
 
+export interface IsFloatingClassExpr extends ASTNode {
+  type: 'IsFloatingClassExpr';
+  expr: Expression;
+  negated: boolean;
+  floatingClass: 'NAN' | 'INFINITE';
+}
+
 export interface FunctionCallExpr extends ASTNode {
   type: 'FunctionCall';
   schema?: string;
@@ -147,7 +155,7 @@ export interface ParenExpr extends ASTNode {
 export type Expression =
   | LiteralExpr | IdentifierExpr | StarExpr
   | BinaryExpr | UnaryExpr
-  | BetweenExpr | InExpr | LikeExpr | IsNullExpr | QuantifiedExpr | TupleExpr
+  | BetweenExpr | InExpr | LikeExpr | IsNullExpr | IsFloatingClassExpr | QuantifiedExpr | TupleExpr
   | FunctionCallExpr | CaseExpr | SubqueryExpr
   | CastExpr | SequenceExpr | BindVariableExpr | ParenExpr;
 

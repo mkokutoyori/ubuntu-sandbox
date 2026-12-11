@@ -98,7 +98,7 @@ On parle à une base dans un langage qui s'appelle **SQL** : on lui **pose des q
 
 > 💡 **Deux conventions de ce tutoriel.** `WHERE ROWNUM <= 3` veut dire *« ne garde que les 3 premières lignes »* (`ROWNUM` est le numéro de ligne que fournit Oracle). Et quand un bloc contient **plusieurs commandes**, il les affiche d'abord, puis tous leurs résultats **dans le même ordre**.
 
-👀 **Lire la sortie.** La première ligne, c'est ce que tu as demandé : *« donne-moi ces colonnes, dans la table `customers` du **schéma** `shop` »*. Un **schéma** est le « dossier » d'un utilisateur de la base : `shop` est le compte de l'application de la boutique. Ensuite, la réponse est un petit tableau (une ligne par client), puis un compte rendu (`3 rows selected.`).
+👀 **Lire la sortie.** La première ligne, c'est ce que tu as demandé : *« donne-moi ces colonnes, dans la table `customers` du **schéma** `shop` »*. Un **schéma** est le « dossier » d'un utilisateur de la base : `shop` est le compte de l'application de la boutique. Ensuite, la réponse est un petit tableau : une ligne par client, sous des en-têtes soulignés de tirets aussi larges que la colonne. Pas de compte rendu ici : SQL\*Plus n'écrit `n rows selected.` qu'à partir de **6 lignes** (tu le verras en 4.5).
 
 ✅ **À retenir.** Une base de données n'est pas un fichier que l'on ouvre avec un éditeur : c'est un **logiciel** (ici **Oracle**) qui gère des fichiers pour toi, protège les données quand plusieurs personnes écrivent en même temps, et sait refaire le travail après une panne. Ce tutoriel t'apprend à **lui faire survivre aux pannes**.
 
@@ -180,7 +180,7 @@ Un **utilisateur** Linux a un numéro (`uid`) et appartient à des **groupes** :
 
 {{step:zero-root-refuse}}
 
-`ORA-01031: insufficient privileges` : *« tu n'as pas le droit »*. Les erreurs Oracle ont toutes la forme `ORA-` + cinq chiffres ; on apprend à les reconnaître au chapitre 17. **Règle d'or du tutoriel : on administre Oracle en tant qu'`oracle`, jamais en root.**
+`ORA-01031: insufficient privileges` : *« tu n'as pas le droit »*. Les erreurs Oracle ont toutes la forme `ORA-` + cinq chiffres ; on apprend à les reconnaître au chapitre 17. Les lignes qui suivent (`SP2-0306: Invalid option.` et le mode d'emploi de `CONNECT`) ne sont pas une seconde faute : après un refus, SQL\*Plus **redemande un nom d'utilisateur** (l'invite est masquée par `-s`) et prend la ligne suivante, `SELECT 1 FROM dual;`, pour ce nom. `SP2-` est le préfixe des messages de SQL\*Plus lui-même, `ORA-` celui de la base. **Règle d'or du tutoriel : on administre Oracle en tant qu'`oracle`, jamais en root.**
 
 ### 1.4 SQL*Plus : parler à la base
 
@@ -436,6 +436,8 @@ Un dernier test, en tant qu'`oracle`, que le volume est bien **accessible en éc
 
 {{step:fichiers}}
 
+💡 **Pourquoi `COLUMN name FORMAT A50` ?** La colonne `NAME` de `v$datafile` peut contenir **513 caractères**. SQL\*Plus réserve toute cette largeur ; comme une ligne fait **80 caractères** (réglage `LINESIZE`), il replierait chaque ligne en deux, en-têtes compris. `COLUMN name FORMAT A50` veut dire *« affiche la colonne `NAME` sur 50 caractères »*. Le réglage ne dure que le temps de la session SQL\*Plus : tu le retrouveras donc devant d'autres requêtes (`handle`, `destination`…). Note aussi `6 rows selected.` : le compte rendu apparaît à partir de six lignes.
+
 👀 **Lire la sortie.** Trois listes : les **fichiers de données** (`v$datafile` : `shop_data01.dbf`, numéro 5, et `shop_idx01.dbf`, numéro 6, sont ceux de la boutique) ; les **deux fichiers de contrôle** (`control01.ctl`, `control02.ctl` : Oracle les **multiplie** pour qu'on n'en perde pas un seul) ; les **groupes de journaux** (`v$log`). Ce sont ces objets-là que les pannes vont détruire.
 
 ### 🧪 Vérifie-toi (chapitre 4)
@@ -596,7 +598,7 @@ On relit pour **vérifier** que la configuration a été prise en compte :
 
 {{step:vues-sauvegardes}}
 
-👀 **Lire la sortie.** `V$BACKUP_PIECE` liste les fichiers avec leur état ; `V$RMAN_BACKUP_JOB_DETAILS` l'**historique des travaux** (`COMPLETED`). Ce sont les vues qu'on interroge pour **superviser** une chaîne de sauvegarde depuis un outil de monitoring.
+👀 **Lire la sortie.** `V$BACKUP_PIECE` liste les fichiers avec leur état : la colonne `STATUS` ne contient qu'**une lettre** (`A` pour *available*, disponible), et SQL\*Plus coupe l'en-tête à la largeur de la colonne, d'où le `S` tout seul ; `V$RMAN_BACKUP_JOB_DETAILS` l'**historique des travaux** (`COMPLETED`). Ce sont les vues qu'on interroge pour **superviser** une chaîne de sauvegarde depuis un outil de monitoring.
 
 ⚠️ **Piège.** Une sauvegarde qui se termine sans erreur n'est **pas** une sauvegarde **testée** : `COMPLETED` dit que RMAN a fini d'écrire, pas que tu sais restaurer. Le test est l'objet du chapitre 9.
 

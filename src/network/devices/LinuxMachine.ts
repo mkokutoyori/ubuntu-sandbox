@@ -5870,6 +5870,11 @@ export abstract class LinuxMachine extends EndHost
     return this.executor.userMgr.getUser(name)?.home ?? null;
   }
 
+  exportedEnvironment(session?: LinuxShellSession): Readonly<Record<string, string>> {
+    const read = (): Readonly<Record<string, string>> => ({ ...this.executor.commandEnvironment() });
+    return session !== undefined && !session.disposed ? this.sessionSwap.withinSync(session, read, { capture: false }) : read();
+  }
+
   editorEnvironmentVariable(name: string, session?: LinuxShellSession): string | null {
     if (session !== undefined && !session.disposed) return session.env.get(name) ?? null;
     return this.executor.commandEnvironment()[name] ?? null;

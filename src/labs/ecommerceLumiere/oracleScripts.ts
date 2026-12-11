@@ -9,7 +9,7 @@ export const SCHEMA_SCRIPT = [
   `CREATE TABLESPACE shop_idx DATAFILE '${DATAFILE_DIR}/shop_idx01.dbf' SIZE 100M;`,
   `CREATE USER ${ORACLE.appUser} IDENTIFIED BY "${ORACLE.appPassword}" DEFAULT TABLESPACE shop_data QUOTA UNLIMITED ON shop_data QUOTA UNLIMITED ON shop_idx;`,
   `GRANT CREATE SESSION, CREATE TABLE, CREATE SEQUENCE, CREATE VIEW TO ${ORACLE.appUser};`,
-  `CREATE TABLE ${ORACLE.appUser}.customers (customer_id NUMBER PRIMARY KEY, email VARCHAR2(80) NOT NULL, full_name VARCHAR2(80) NOT NULL, city VARCHAR2(40), created_at DATE) TABLESPACE shop_data;`,
+  `CREATE TABLE ${ORACLE.appUser}.customers (customer_id NUMBER PRIMARY KEY, email VARCHAR2(80) NOT NULL, full_name VARCHAR2(40) NOT NULL, city VARCHAR2(25), created_at DATE) TABLESPACE shop_data;`,
   `CREATE TABLE ${ORACLE.appUser}.products (product_id NUMBER PRIMARY KEY, sku VARCHAR2(20) NOT NULL, name VARCHAR2(80) NOT NULL, price NUMBER(10,2) NOT NULL, stock NUMBER NOT NULL) TABLESPACE shop_data;`,
   `CREATE TABLE ${ORACLE.appUser}.orders (order_id NUMBER PRIMARY KEY, customer_id NUMBER NOT NULL REFERENCES ${ORACLE.appUser}.customers (customer_id), order_date DATE, status VARCHAR2(12), total NUMBER(12,2)) TABLESPACE shop_data;`,
   `CREATE TABLE ${ORACLE.appUser}.order_items (order_id NUMBER NOT NULL REFERENCES ${ORACLE.appUser}.orders (order_id), line_no NUMBER NOT NULL, product_id NUMBER NOT NULL REFERENCES ${ORACLE.appUser}.products (product_id), quantity NUMBER NOT NULL, unit_price NUMBER(10,2) NOT NULL) TABLESPACE shop_data;`,

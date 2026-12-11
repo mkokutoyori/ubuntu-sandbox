@@ -70,7 +70,7 @@ import { oracleVarchar2, oracleNumber } from '../../engine/catalog/DataType';
 import type { OracleInstance } from '../OracleInstance';
 
 /** Shared row builder for V$PARAMETER / V$SYSTEM_PARAMETER. */
-export function buildVParameter(instance: OracleInstance, sessionValues: ReadonlyMap<string, string> = new Map()): ResultSet {
+export function buildVParameter(instance: OracleInstance, sessionValues: ReadonlyMap<string, string> = new Map(), systemScope = false): ResultSet {
   const params = new Map(instance.getAllParameters());
   for (const [name, value] of sessionValues) if (params.has(name)) params.set(name, value);
   return queryResult(
@@ -93,7 +93,7 @@ export function buildVParameter(instance: OracleInstance, sessionValues: Readonl
     Array.from(params.entries()).map(([name, value], idx) => {
       const type = paramType(value);
       const isDefault = instance.isParameterModified(name) ? 'FALSE' : 'TRUE';
-      const isModified = instance.isParameterModified(name) ? 'SYSTEM_MOD' : sessionValues.has(name) ? 'MODIFIED' : 'FALSE';
+      const isModified = instance.isParameterModified(name) ? (systemScope ? 'MODIFIED' : 'SYSTEM_MOD') : sessionValues.has(name) ? 'MODIFIED' : 'FALSE';
       const desc = PARAMETER_DESCRIPTIONS[name] ?? '';
       const mod = parameterModifiability(name);
       return [

@@ -19,7 +19,7 @@ import { sshReplyWithoutSession } from '@/network/protocols/ssh/SshClientCommand
 import { OPENSSH_WINDOWS_8_6 } from '@/network/protocols/ssh/OpenSshRelease';
 import { isSshKeygenCapableHost } from '@/network/equipment/HostCapabilities';
 import { splitCmdArgs } from '@/network/devices/windows/cmdline';
-import { SQLPLUS_RELEASE_LINE, SQLPLUS_VERSION_LINE } from '@/database/oracle/commands/SQLPlusSession';
+import { SQLPLUS_RELEASE_LINE, SQLPLUS_VERSION_LINE } from '@/database/oracle/commands/SqlPlusRelease';
 import type { SqlPlusShell } from '@/shell/adapters/SqlPlusShell';
 import { parseSftpCommandLine } from '@/network/protocols/ssh/sftp/client/SftpCommandLine';
 import {

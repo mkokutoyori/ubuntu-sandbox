@@ -119,7 +119,9 @@ export class LinuxServer extends LinuxMachine {
 
     installOracleClientHooks(this as unknown as HostCapableDevice, this.executor);
     this.executor._oracleBootstrap = (args: string[], stdin?: string) =>
-      SqlPlusSubShell.runBatch(this, args, sqlPlusBatchInput(args, stdin), this.executor.oracleCaller('sqlplus'), { silent: isSilentSqlPlus(args) });
+      SqlPlusSubShell.runBatch(this, args, sqlPlusBatchInput(args, stdin), this.executor.oracleCaller('sqlplus'), {
+        silent: isSilentSqlPlus(args), environment: (name) => this.executor.commandEnvironment()[name],
+      });
     // Both the interactive terminal and the programmatic shell path
     // (executeShellCommandSync / SSH / scripts) go through the same real
     // handlers so lsnrctl/tnsping never diverge.

@@ -6,6 +6,7 @@ import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
 interface OracleClientExecutor {
   _oracleTnsping: ((args: string[]) => string) | null;
   _oracleBootstrap: ((args: string[], stdin?: string) => SqlPlusRun | null) | null;
+  commandEnvironment?(): Readonly<Record<string, string>>;
 }
 
 export function installOracleClientHooks(
@@ -19,6 +20,9 @@ export function installOracleClientHooks(
   executor._oracleBootstrap = (args, stdin) => {
     const { connArgs } = parseSqlPlusInvocation(args);
     if (!connArgs || !connArgs[0].includes('@')) return null;
-    return SqlPlusSubShell.runBatch(device, args, sqlPlusBatchInput(args, stdin), undefined, { ...options, silent: isSilentSqlPlus(args) });
+    const environment = executor.commandEnvironment?.bind(executor);
+    return SqlPlusSubShell.runBatch(device, args, sqlPlusBatchInput(args, stdin), undefined, {
+      ...options, silent: isSilentSqlPlus(args), ...(environment === undefined ? {} : { environment: (name: string) => environment()[name] }),
+    });
   };
 }

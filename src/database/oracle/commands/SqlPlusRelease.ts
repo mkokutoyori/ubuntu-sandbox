@@ -1,0 +1,4 @@
+export const SQLPLUS_RELEASE_LINE = 'SQL*Plus: Release 19.0.0.0.0 - Production';
+export const SQLPLUS_VERSION_LINE = 'Version 19.3.0.0.0';
+export const SQLPLUS_COPYRIGHT_LINE = 'Copyright (c) 1982, 2019, Oracle.  All rights reserved.';
+export const SQLPLUS_RELEASE_NUMBER = '1903000000';

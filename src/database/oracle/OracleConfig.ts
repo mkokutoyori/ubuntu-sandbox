@@ -166,6 +166,8 @@ export const ORACLE_ERRORS = {
   ORA_01407: 'ORA-01407: cannot update ("%s"."%s"."%s") to NULL',
   /** TOO_MANY_ROWS */
   ORA_01422: 'ORA-01422: exact fetch returned more than the requested number of rows (1)',
+  ORA_01426: 'ORA-01426: numeric overflow',
+  ORA_03087: 'ORA-03087: unable to convert BINARY_FLOAT or BINARY_DOUBLE NaN (Not a Number) value to NUMBER',
   /** Value larger than specified precision */
   ORA_01438: 'ORA-01438: value larger than specified precision allowed for this column',
   /** Divisor is equal to zero */
@@ -466,8 +468,14 @@ export const ORACLE_ERRORS = {
   SP2_0265: 'SP2-0265: %s must be set ON or OFF',
   SP2_0268: 'SP2-0268: %s option not a valid number',
   SP2_0246: 'SP2-0246: Illegal FORMAT string "%s"',
+  SP2_0277: 'SP2-0277: column value not valid',
+  SP2_0311: 'SP2-0311: string expected but not found',
+  SP2_0317: 'SP2-0317: expected symbol name is missing',
+  SQLPLUS_STRING_TOO_LONG: 'string "%s" is too long. maximum size is 1 character.',
+  SQLPLUS_UNTERMINATED_STRING: 'string "%s" missing terminating quote (%s).',
   SP2_0046: "SP2-0046: COLUMN '%s' not defined",
   SP2_0734: 'SP2-0734: unknown command beginning "%s..." - rest of line ignored.',
+  SP2_0738: 'SP2-0738: Restricted command "%s" not available',
   SP2_0044: 'SP2-0044: For a list of known commands enter HELP\nand to leave enter EXIT.',
   SP2_0042: 'SP2-0042: unknown command "%s" - rest of line ignored.',
   SP2_0584: 'SP2-0584: EXIT variable "%s" was non-numeric',

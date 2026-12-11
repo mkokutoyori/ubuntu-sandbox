@@ -144,6 +144,7 @@ export class LinuxBashShell extends AbstractShell {
         user: this.session?.user ?? this.user,
         parent: this,
         launchLine: line,
+        ...(this.device instanceof LinuxMachine ? { env: this.device.exportedEnvironment(this.session ?? undefined) } : {}),
       });
       if (child) {
         // Some adapters (SqlPlusShell, RmanShell) expose `isReady` and

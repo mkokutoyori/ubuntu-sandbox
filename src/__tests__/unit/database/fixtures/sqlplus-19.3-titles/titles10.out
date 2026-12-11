@@ -1,0 +1,12 @@
+DEFINE AN	       =	  7 (NUMBER)
+
+	 G
+----------
+	 3
+DEFINE VG	       =	  3 (NUMBER)
+old   1: select &vg + 1 r from dual
+new   1: select 	 3 + 1 r from dual
+
+	 R
+----------
+	 4

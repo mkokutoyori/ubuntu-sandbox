@@ -15,6 +15,7 @@ import { parseNumberModel } from '../functions/numberFormatModel';
 import { roundNumber, truncateNumber } from '../functions/numericFunctions';
 import { coerceDateValue, formatDateValue } from '../functions/dateSupport';
 import type { CellValue } from '../../engine/storage/BaseStorage';
+import { binaryFloatingTypeNamed, parseBinaryFloating, toBinaryFloating } from '../functions/binaryFloating';
 
 const MAX_LOOP = 1_000_000;
 
@@ -224,9 +225,14 @@ export class PlsqlInterpreter {
     if (value === null) return null;
     if (value instanceof PlsqlRecord || value instanceof PlsqlCollection) return value;
     const base = type.name.toUpperCase();
+    const floating = binaryFloatingTypeNamed(base);
+    if (floating !== null) {
+      const converted = typeof value === 'number' ? toBinaryFloating(value, floating) : parseBinaryFloating(String(value), floating);
+      if (converted === undefined) throw new PlsqlException('VALUE_ERROR', 6502, 'ORA-06502: PL/SQL: value or conversion error: character to number conversion error');
+      return converted;
+    }
     if (base.startsWith('NUMBER') || base === 'INTEGER' || base === 'INT' || base === 'PLS_INTEGER'
-      || base === 'BINARY_INTEGER' || base === 'SIMPLE_INTEGER' || base === 'BINARY_FLOAT'
-      || base === 'BINARY_DOUBLE' || base === 'FLOAT' || base === 'DEC' || base === 'DECIMAL' || base === 'NUMERIC' || base === 'SMALLINT') {
+      || base === 'BINARY_INTEGER' || base === 'SIMPLE_INTEGER' || base === 'FLOAT' || base === 'DEC' || base === 'DECIMAL' || base === 'NUMERIC' || base === 'SMALLINT') {
       const n = typeof value === 'number' ? value : Number(value);
       if (typeof value === 'string' && isNaN(n)) throw new PlsqlException('VALUE_ERROR', 6502, 'ORA-06502: PL/SQL: value or conversion error: character to number conversion error');
       if (isNaN(n)) return null;
