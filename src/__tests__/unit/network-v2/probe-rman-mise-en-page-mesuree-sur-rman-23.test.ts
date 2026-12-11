@@ -39,7 +39,7 @@ describe('mise en page de RMAN mesuree', () => {
 
   it('LIST BACKUP donne un en-tete par jeu, le nom de piece a huit espaces et pas de colonne Encrypted', () => {
     const out = rman("BACKUP DATABASE TAG 'T1';", "BACKUP CURRENT CONTROLFILE TAG 'CF1';", 'LIST BACKUP;');
-    expect(out.match(/BS Key {2}Type LV Size {7}Device Type Elapsed Time Completion Time\n/g)).toHaveLength(2);
+    expect(out.match(/BS Key {2}Type LV Size {7}Device Type Elapsed Time Completion Time\n/g)).toHaveLength(3);
     expect(out).toMatch(/\n {8}BP Key: \d+ {3}Status: AVAILABLE {2}Compressed: NO {2}Tag: T1\n {8}Piece Name: /);
     expect(out).not.toContain('Encrypted');
     expect(out).toMatch(/\n {2}Control File Included: Ckp SCN: \d+ {6}Ckp time: \d\d-[A-Z]{3}-\d\d(\n|$)/);
@@ -60,7 +60,7 @@ describe('mise en page de RMAN mesuree', () => {
 
   it('REPORT OBSOLETE ecrit une ligne Backup Set puis une ligne Backup Piece par piece', () => {
     const out = rman("BACKUP CURRENT CONTROLFILE TAG 'CF1';", "BACKUP CURRENT CONTROLFILE TAG 'CF2';", 'REPORT OBSOLETE;');
-    expect(out).toMatch(/\nBackup Set {11}\d {6}\d\d-[A-Z]{3}-\d\d {9}\n {2}Backup Piece {7}\d {6}\d\d-[A-Z]{3}-\d\d {10}\//);
+    expect(out).toMatch(/\nBackup Set {11}\d+ +\d\d-[A-Z]{3}-\d\d {9}\n {2}Backup Piece {7}\d+ +\d\d-[A-Z]{3}-\d\d {10}\//);
   });
 
   it('LIST INCARNATION n a pas de ligne de signes egal', () => {

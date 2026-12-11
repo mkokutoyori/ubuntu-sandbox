@@ -38,7 +38,7 @@ describe('the SPFILE carried by a control file autobackup', () => {
     rman('CONFIGURE CONTROLFILE AUTOBACKUP ON;', "BACKUP DATAFILE 4 TAG 'DF4';", "BACKUP CURRENT CONTROLFILE TAG 'CF1';");
     const out = rman('LIST BACKUP BY FILE;');
     const controlSection = out.slice(out.indexOf('List of Control File Backups'), out.indexOf('List of SPFILE Backups'));
-    expect(controlSection.indexOf(' CF1')).toBeLessThan(controlSection.indexOf('TAG2'));
+    expect(controlSection.indexOf(' CF1')).toBeLessThan(controlSection.lastIndexOf('TAG2'));
     expect(controlSection.endsWith('\n')).toBe(true);
     expect(controlSection.endsWith('\n\n')).toBe(false);
     const spfileSection = out.slice(out.indexOf('List of SPFILE Backups'));

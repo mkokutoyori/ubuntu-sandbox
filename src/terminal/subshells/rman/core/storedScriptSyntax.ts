@@ -1,6 +1,6 @@
 import type { RmanError } from './RmanError';
 import { RMAN_VERB_KEYWORDS } from './verbKeywords';
-import { incompleteCommandExpectation } from './measuredIncompleteCommands';
+import { incompleteCommandExpectation, keywordExpectationBefore } from './measuredIncompleteCommands';
 import {
   RMAN_ERRORS, RMAN_LIST_KEYWORDS, RMAN_SCRIPT_BODY_KEYWORDS, RMAN_TOP_LEVEL_KEYWORDS, rmanFailure, rmanMessage, rmanStack,
 } from './RmanMessages';
@@ -126,6 +126,7 @@ const BACKUP_CLAUSE_LISTS: Readonly<Record<string, string>> = {
   DATAFILE: `${BACKUP_CLAUSE_HEAD}, comma, (, ;`,
 };
 const BACKUP_ACCEPTED_WORDS: ReadonlySet<string> = new Set('compressed, encrypted, maxpiecesize, cumulative, input, scn, sequence, until, time, all, forever, copies, times, backed, up, size, level, plus, as, with, at, logical, noncompressed, optimized, name, device, type, disk, sbt, thread, between, and, of, by, like, controlfile, datafile, archivelog, delete, input'.split(', '));
+const BACKUP_CLAUSE_STARTERS: ReadonlySet<string> = new Set(BACKUP_CLAUSE_HEAD.split(', ').map(item => item.split(' ')[0]));
 const BACKUP_TAG_VALUE_LIST = 'double-quoted-string, identifier, single-quoted-string, ';
 
 export type BackupTailVerdict =
@@ -154,8 +155,11 @@ export function backupTailVerdict(statement: string, allocatedChannels: Readonly
   let scopeValueSeen = false;
   for (const [position, token] of tokens.entries()) {
     const word = token.text.toLowerCase();
-    const known = KNOWN_KEYWORDS.has(word) || BACKUP_ACCEPTED_WORDS.has(word);
+    const known = KNOWN_KEYWORDS.has(word) || BACKUP_ACCEPTED_WORDS.has(word) || BACKUP_CLAUSE_STARTERS.has(word);
     const isWord = !token.quoted && /^[A-Za-z_][\w$#]*$/.test(token.text);
+    if (!token.quoted && (word === 'comment' || word === 'check')) {
+      return { kind: 'syntax', error: identifierError(word, inScopeList ? list : BACKUP_CLAUSE_LISTS.DATABASE, token.index + 1) };
+    }
     if (word === 'channel') {
       const name = tokens[position + 1]?.text;
       if (name !== undefined && !allocatedChannels.has(name.toUpperCase())) return { kind: 'channel', name: name.toUpperCase() };
@@ -189,4 +193,70 @@ export function backupTailVerdict(statement: string, allocatedChannels: Readonly
 export function incompleteStatementError(statement: string): RmanError | null {
   const expected = incompleteCommandExpectation(statement);
   return expected === undefined ? null : identifierError(';', expected, statement.length + 1);
+}
+
+export function releaseChannelNameError(statement: string): RmanError | null {
+  const named = /^RELEASE\s+CHANNEL\s+(\S+)$/i.exec(statement.trim());
+  return named === null ? null : identifierError('identifier', ';', statement.trimEnd().length - named[1].length + 1, named[1]);
+}
+
+export function strayWordStatementError(statement: string): RmanError | null {
+  const stray = keywordExpectationBefore(statement);
+  const offered = stray === undefined ? [] : stray.list.split(',').map(item => item.trim().split(/\s+/)[0].toLowerCase());
+  return stray === undefined || KNOWN_KEYWORDS.has(stray.word.toLowerCase()) || offered.includes(stray.word.toLowerCase())
+    ? null
+    : identifierError('identifier', stray.list, statement.trimEnd().length - stray.word.length + 1, stray.word);
+}
+
+const BODY_KEYWORDS: ReadonlySet<string> = new Set(RMAN_SCRIPT_BODY_KEYWORDS.split(',').map(word => word.trim().toLowerCase()).filter(word => word !== ''));
+
+function bodyStack(found: string, list: string, line: number, column: number, bad?: string): RmanError {
+  return rmanStack(
+    RMAN_ERRORS.RMAN_00558,
+    rmanMessage(RMAN_ERRORS.RMAN_01009_FOUND_KEYWORD, found, list),
+    ...(bad === undefined ? [] : [rmanMessage(RMAN_ERRORS.RMAN_01008_BAD_IDENTIFIER, bad)]),
+    rmanMessage(RMAN_ERRORS.RMAN_01007_AT, line, column),
+  );
+}
+
+export function runBodySyntaxError(body: string, firstLine: number, firstColumn: number): RmanError | null {
+  let line = firstLine;
+  let column = firstColumn;
+  let quote: string | null = null;
+  let start = -1;
+  let startLine = line;
+  let startColumn = column;
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i];
+    if (quote !== null) {
+      if (ch === quote) quote = null;
+    } else if (ch === "'" || ch === '"') {
+      if (start < 0) { start = i; startLine = line; startColumn = column; }
+      quote = ch;
+    } else if (ch === ';') {
+      if (start >= 0) {
+        const error = runStatementError(body.slice(start, i), startLine, startColumn, line, column);
+        if (error !== null) return error;
+      }
+      start = -1;
+    } else if (!/\s/.test(ch) && start < 0) {
+      start = i; startLine = line; startColumn = column;
+    }
+    if (ch === '\n') { line++; column = 1; } else column++;
+  }
+  return null;
+}
+
+function runStatementError(statement: string, line: number, column: number, endLine: number, endColumn: number): RmanError | null {
+  const text = statement.trim();
+  const first = /^\S+/.exec(text)?.[0] ?? '';
+  const refused = firstRefusedStatement(text);
+  if (refused !== null && refused.index === 0) return scriptBodySyntaxError(refused.found, line, column);
+  if (/^[A-Za-z_][\w$#]*$/.test(first) && !BODY_KEYWORDS.has(first.toLowerCase()) && !KNOWN_KEYWORDS.has(first.toLowerCase())) {
+    return bodyStack('identifier', RMAN_SCRIPT_BODY_KEYWORDS, line, column, first);
+  }
+  if (line !== endLine) return null;
+  const expected = incompleteCommandExpectation(text);
+  if (expected !== undefined) return bodyStack(';', expected, endLine, endColumn);
+  return null;
 }

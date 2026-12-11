@@ -114,7 +114,7 @@ describe('RMAN completion', () => {
     shell.processLine("BACKUP TABLESPACE USERS TAG 'DAILY'");
     expect(at(shell, 'DELETE BACKUP TAG ')).toEqual(["'WEEKLY'", "'DAILY'"]);
     expect(at(shell, "RESTORE DATABASE FROM TAG 'W")).toEqual(["'WEEKLY'"]);
-    expect(at(shell, 'CHANGE BACKUPSET ').length).toBe(2);
+    expect(at(shell, 'CHANGE BACKUPSET ').length).toBe(3);
     expect(at(shell, 'CHANGE BACKUPSET 1 ')).toEqual(['AVAILABLE', 'UNAVAILABLE']);
   });
 

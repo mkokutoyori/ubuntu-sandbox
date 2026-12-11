@@ -317,6 +317,17 @@ export class StatisticsManager {
   }
 
   /** Gather stats for every table in a schema. */
+  gatherIndexStats(ownerIn: string, indexName: string): void {
+    const owner = ownerIn.toUpperCase();
+    const idx = this.storage.getIndexes(owner).find(candidate => candidate.name === indexName.toUpperCase());
+    const meta = idx === undefined ? undefined : this.storage.getTableMeta(owner, idx.tableName.toUpperCase());
+    if (idx === undefined || meta === undefined || idx.local || meta.partitioning) return;
+    const rows = this.storage.getRows(owner, meta.name);
+    const now = hostNowDate();
+    const avgRowLen = meta.columns.reduce((sum, column, index) => sum + this.columnStatisticsOf(owner, meta.name, column, rows.map(row => row[index]), now, 1).avgColLen, 0);
+    this.indexStats.set(`${owner}.${idx.name}`, this.indexStatisticsOf(owner, idx, meta, rows, avgRowLen, now, 1));
+  }
+
   gatherSchemaStats(schema: string): number {
     const upper = schema.toUpperCase();
     let n = 0;

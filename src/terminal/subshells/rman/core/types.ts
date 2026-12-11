@@ -60,7 +60,7 @@ export type RmanEvent =
   | { type: 'DISCONNECTED' }
   | { type: 'HOST_SHELL_REQUESTED' }
   // Job lifecycle
-  | { type: 'JOB_STARTED';    jobId: string; operation: RmanOperation; startedAt: number; withoutBanner?: boolean }
+  | { type: 'JOB_STARTED';    jobId: string; operation: RmanOperation; startedAt: number; withoutBanner?: boolean; continuesSet?: boolean }
   | { type: 'JOB_COMPLETED';  jobId: string; operation: RmanOperation; elapsedMs: number; withoutBanner?: boolean }
   | { type: 'JOB_FAILED';     jobId: string; operation: RmanOperation; error: RmanError; elapsedMs: number; scriptName?: string }
   | { type: 'JOB_CANCELLED';  jobId: string; operation: RmanOperation }
@@ -77,7 +77,7 @@ export type RmanEvent =
   | { type: 'BACKUP_VALIDATED';     jobId: string; what: string }
   | { type: 'BLOCK_RESTORED';       jobId: string; fileNo: number; blocks: number; from: string }
   | { type: 'CROSSCHECK_PIECE';     jobId: string; kind: 'backup piece' | 'archived log' | 'datafile copy' | 'control file copy'; status: 'AVAILABLE' | 'EXPIRED'; path?: string; recid?: number; stamp?: number; thread?: number; sequence?: number }
-  | { type: 'VALIDATION_REPORT';    jobId: string; files: ReadonlyArray<ValidatedFile>; elapsedMs: number; completion?: 'validation' | 'backup set' | 'none' }
+  | { type: 'VALIDATION_REPORT';    jobId: string; files: ReadonlyArray<ValidatedFile>; elapsedMs: number; completion?: 'validation' | 'backup set' | 'none'; listing?: 'datafiles' | 'copies' }
   | { type: 'ARCHIVELOG_DELETED';   jobId: string; path: string }
   | { type: 'BACKUP_PIECE_DELETED'; jobId: string; path: string; bpKey: number; stamp: number; uncataloged?: boolean }
   | { type: 'DELETE_LISTING';       pieces: ReadonlyArray<{ bpKey: number; bsKey: number; pieceNo: number; status: string; path: string }> }

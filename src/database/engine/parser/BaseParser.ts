@@ -2886,6 +2886,14 @@ export abstract class BaseParser {
     // Comparison operators
     if (this.check(TokenType.COMPARISON_OP)) {
       const op = this.advance().value;
+      const quantifier = ['ANY', 'SOME', 'ALL'].includes(this.current().value.toUpperCase()) && this.peekNext()?.type === TokenType.LPAREN
+        ? (this.advance().value.toUpperCase() === 'ALL' ? 'ALL' : 'ANY') : undefined;
+      if (quantifier !== undefined) {
+        this.expect(TokenType.LPAREN);
+        const values = this.checkKeyword('SELECT') ? this.parseSelect() : this.parseExpressionList();
+        this.expect(TokenType.RPAREN);
+        return { type: 'QuantifiedExpr', position: pos, expr: left, operator: op, quantifier, values };
+      }
       const right = this.parseAddition();
       left = { type: 'BinaryExpr', position: pos, operator: op, left, right };
     }
@@ -3098,6 +3106,12 @@ export abstract class BaseParser {
         return { type: 'SubqueryExpr', position: pos, query };
       }
       const expr = this.parseExpression();
+      if (this.check(TokenType.COMMA)) {
+        const items = [expr];
+        while (this.match(TokenType.COMMA)) items.push(this.parseExpression());
+        this.expect(TokenType.RPAREN);
+        return { type: 'TupleExpr', position: pos, items };
+      }
       this.expect(TokenType.RPAREN);
       return { type: 'ParenExpr', position: pos, expr };
     }
@@ -3135,6 +3149,11 @@ export abstract class BaseParser {
       const operand = this.check(TokenType.LPAREN) ? (this.advance(), this.parseExpression()) : this.parseIdentifierOrFunctionCall();
       if (this.tokens[this.pos - 1] !== undefined && this.check(TokenType.RPAREN) && operand) this.advance();
       return { type: 'FunctionCall', position: pos, name: 'CONNECT_BY_ROOT', args: [operand] };
+    }
+
+    if (this.outerJoinMarkAhead()) {
+      this.advance(); this.advance(); this.advance();
+      return { type: 'Identifier', position: pos, name: cleanName, outerJoin: true };
     }
 
     // Function call: name(...)
@@ -3224,6 +3243,11 @@ export abstract class BaseParser {
         return { type: 'Identifier', position: pos, schema: cleanName, table: next.value, name: col };
       }
 
+      if (this.outerJoinMarkAhead()) {
+        this.advance(); this.advance(); this.advance();
+        return { type: 'Identifier', position: pos, table: cleanName, name: next.value, outerJoin: true };
+      }
+
       // table.column — check for function call: schema.function(...)
       if (this.check(TokenType.LPAREN)) {
         this.advance();
@@ -3236,6 +3260,10 @@ export abstract class BaseParser {
     }
 
     return { type: 'Identifier', position: pos, name: cleanName };
+  }
+
+  private outerJoinMarkAhead(): boolean {
+    return this.check(TokenType.LPAREN) && this.peekNext()?.type === TokenType.ARITHMETIC_OP && this.peekNext()?.value === '+' && this.peekAt(2)?.type === TokenType.RPAREN;
   }
 
   protected parseCaseExpression(pos: import('../lexer/Token').SourcePosition): CaseExpr {

@@ -9,7 +9,7 @@
  *   CATALOG RECOVERY AREA [NOPROMPT]
  */
 
-import { rmanNowMs } from '../core/pureUtils';
+import { formatFailureTime, rmanNowMs, rmanWall } from '../core/pureUtils';
 
 import { ok, err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
@@ -17,8 +17,8 @@ import type { IRmanCommand, RmanCommandContext } from './types';
 import { BackupSetFactory } from '../catalog/BackupSetFactory';
 import { Scn } from '../values/Scn';
 import { classifyCatalogable, type CatalogableKind } from '../core/pieceValidation';
-import { ORACLE_CONFIG } from '@/database/oracle/OracleConfig';
-import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
+import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError } from '@/database/oracle/OracleConfig';
+import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack, rmanStackAfter } from '../core/RmanMessages';
 
 export type CatalogKind = 'DATAFILECOPY' | 'BACKUPPIECE' | 'ARCHIVELOG' | 'START_WITH' | 'RECOVERY_AREA';
 
@@ -44,7 +44,7 @@ export class CatalogCommand implements IRmanCommand<string[]> {
     }
     const path = m[1];
     if (!cmdCtx.ctx.vfs.fileExists(path)) {
-      return err(rmanFailure(RMAN_ERRORS.RMAN_06004_PIECE, path));
+      return err(this._missingFile(path, cmdCtx));
     }
     // Ce que le fichier EST decide : un journal archive catalogue comme
     // piece de sauvegarde est un enregistrement qui ment au catalogue.
@@ -55,6 +55,21 @@ export class CatalogCommand implements IRmanCommand<string[]> {
     const ligne = this._enregistrer(path, this._kind, cmdCtx);
     if (ligne.ok === false) return ligne;
     return ok([ligne.value]);
+  }
+
+  private _missingFile(path: string, cmdCtx: RmanCommandContext): RmanError {
+    const osError = ['Linux-x86_64 Error: 2: No such file or directory', 'Additional information: 7'];
+    const at = formatFailureTime(rmanWall(cmdCtx.ctx));
+    if (this._kind === 'DATAFILECOPY') {
+      return rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03009_CATALOG, at), oracleError(ORACLE_ERRORS.ORA_19625, path), ORACLE_ERRORS.ORA_27037, ...osError);
+    }
+    if (this._kind === 'BACKUPPIECE') {
+      return rmanStackAfter(
+        [oracleError(ORACLE_ERRORS.ORA_19870, `while restoring backup piece ${path}`), oracleError(ORACLE_ERRORS.ORA_19505, path), ORACLE_ERRORS.ORA_27037, ...osError],
+        rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'catalog', at),
+        RMAN_ERRORS.RMAN_06209, RMAN_ERRORS.RMAN_06211, RMAN_ERRORS.RMAN_06212, RMAN_ERRORS.RMAN_06213, rmanMessage(RMAN_ERRORS.RMAN_06214_PIECE, path));
+    }
+    return rmanFailure(RMAN_ERRORS.RMAN_06004_PIECE, path);
   }
 
   private _enregistrer(

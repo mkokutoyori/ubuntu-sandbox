@@ -290,6 +290,7 @@ export class UserAdminExecutor {
     if (authKind === 'PASSWORD' && stmt.password) {
       catalog.setRolePassword(stmt.name, stmt.password);
     }
+    catalog.grantRole(this.context.currentUser, upper, true);
     return emptyResult('Role created.');
   }
 

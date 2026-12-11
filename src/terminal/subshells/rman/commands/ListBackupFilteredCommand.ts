@@ -13,7 +13,8 @@ export class ListBackupFilteredCommand implements IRmanCommand<string[]> {
   execute(args: string[], cmdCtx: RmanCommandContext): Result<string[], RmanError> {
     const scope = args.find(arg => /^OF\s/i.test(arg))?.replace(/^OF\s+/i, '').toUpperCase();
     const completed = args.find(arg => /^COMPLETED\s/i.test(arg));
-    const tag = args.find(arg => !/^OF\s/i.test(arg) && !/^COMPLETED\s/i.test(arg))?.toUpperCase();
+    const recoverable = args.some(arg => arg.toUpperCase() === 'RECOVERABLE');
+    const tag = args.find(arg => !/^OF\s/i.test(arg) && !/^COMPLETED\s/i.test(arg) && arg.toUpperCase() !== 'RECOVERABLE')?.toUpperCase();
     const { ctx } = cmdCtx;
     const window = completed === undefined ? null : parseCompletedClause(completed, rmanNowMs(ctx));
     const tablespace = /^TABLESPACE\s+(\S+)$/.exec(scope ?? '')?.[1];
@@ -24,7 +25,9 @@ export class ListBackupFilteredCommand implements IRmanCommand<string[]> {
         value: (): Result<CatalogSnapshot, RmanError> => {
           const all = base.listAll();
           if (all.ok === false) return all;
+          const available = new Set(all.value.sets.filter(set => all.value.pieces.filter(piece => piece.bsKey === set.bsKey).every(piece => piece.status === 'AVAILABLE')).map(set => set.bsKey));
           const sets = all.value.sets.filter(set => set.type !== 'DATAFILECOPY' && set.type !== 'CONTROLFILECOPY'
+            && (!recoverable || available.has(set.bsKey))
             && (tag === undefined || set.tag.label.toUpperCase() === tag)
             && (scope === undefined || backsUp(set, scope, tablespaceFiles))
             && (window === null || completedWithin(window, set.completionTime)));

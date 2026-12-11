@@ -57,6 +57,7 @@ export interface BackupSet {
   readonly datafiles:      readonly DatafileEntry[];
   readonly archivedLogs?:  readonly ArchivedLogEntry[];
   readonly autobackup?:    boolean;
+  readonly spfileIncluded?: boolean;
   readonly keepForever?:   boolean;
   readonly keepUntilMs?:   number;
   readonly keepLogs?:      boolean;

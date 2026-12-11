@@ -30,6 +30,10 @@ import type { OracleInstance } from '../OracleInstance';
 import type { PrivilegeEnforcer } from '../security/PrivilegeEnforcer';
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, oracleErrorCode } from '../OracleConfig';
 import { oracleFailure } from '../OracleFailure';
+import { parseSize } from '../views/_fileSize';
+
+const BIGFILE_MINIMUM_BLOCKS = 784;
+const TABLESPACE_BLOCK_SIZE = 8192;
 import { isStaticParameter } from '../staticParameters';
 import { paramType } from '../views/_params';
 
@@ -59,8 +63,8 @@ export class InstanceAdminExecutor {
   // ── Instance lifecycle ────────────────────────────────────────────
 
   executeStartup(stmt: StartupStatement): ResultSet {
-    const output = this.instance.startup(stmt.mode);
-    return emptyResult(output.join('\n'));
+    this.deps.privileges.requireAdministrativeConnection();
+    return { ...emptyResult(), report: this.instance.startup(stmt.mode) };
   }
 
   executeRestorePoint(stmt: CreateRestorePointStatement | DropRestorePointStatement): ResultSet {
@@ -93,8 +97,9 @@ export class InstanceAdminExecutor {
   }
 
   executeShutdown(stmt: ShutdownStatement): ResultSet {
-    const output = this.instance.shutdown(stmt.mode);
-    return emptyResult(output.join('\n'));
+    this.deps.privileges.requireAdministrativeConnection();
+    if (this.instance.state === 'SHUTDOWN') throw oracleFailure(ORACLE_ERRORS.ORA_01034);
+    return { ...emptyResult(), report: this.instance.shutdown(stmt.mode) };
   }
 
   executeAlterSystem(stmt: AlterSystemStatement): ResultSet {
@@ -386,6 +391,9 @@ export class InstanceAdminExecutor {
       throw new OracleError(oracleErrorCode(message), message.replace(/^ORA-\d+: /, ''));
     }
     const type: 'PERMANENT' | 'TEMPORARY' | 'UNDO' = stmt.temporary ? 'TEMPORARY' : stmt.undo ? 'UNDO' : 'PERMANENT';
+    if (this.storage.getTablespace(stmt.name) !== undefined && this.storage.getTablespace(stmt.name) !== null) throw oracleFailure(ORACLE_ERRORS.ORA_01543, stmt.name.toUpperCase());
+    const bigfile = stmt.bigfile ?? type === 'PERMANENT';
+    if (type === 'PERMANENT' && bigfile && parseSize(stmt.size) < BIGFILE_MINIMUM_BLOCKS * TABLESPACE_BLOCK_SIZE) throw oracleFailure(ORACLE_ERRORS.ORA_03214, String(BIGFILE_MINIMUM_BLOCKS));
     const datafiles = [{
       path: stmt.datafile, size: stmt.size, autoextend: stmt.autoextend?.on ?? false,
       maxSize: stmt.autoextend?.maxSize,
@@ -397,6 +405,7 @@ export class InstanceAdminExecutor {
       status: 'ONLINE',
       datafiles,
       blockSize: 8192,
+      bigfile,
       logging: stmt.logging,
       extentManagement: stmt.extentManagement,
       segmentSpaceManagement: stmt.segmentSpaceManagement,
@@ -419,6 +428,7 @@ export class InstanceAdminExecutor {
   executeDropTablespace(stmt: DropTablespaceStatement): ResultSet {
     const ts = this.storage.getTablespace(stmt.name);
     if (!ts) throw new OracleError(959, `tablespace '${stmt.name.toUpperCase()}' does not exist`);
+    if (ts.name === 'SYSTEM') throw oracleFailure(ORACLE_ERRORS.ORA_01550);
     const datafiles = ts.datafiles.map(d => d.path);
     const type: 'PERMANENT' | 'TEMPORARY' | 'UNDO' = ts.type ?? 'PERMANENT';
     const contents = this.storage.getAllTables().filter(t => this.storage.tablespaceOf(t) === ts.name);
@@ -458,6 +468,7 @@ export class InstanceAdminExecutor {
       });
     switch (action.kind) {
       case 'ADD_DATAFILE': {
+        if (ts.bigfile) throw oracleFailure(ORACLE_ERRORS.ORA_32771);
         const df = { path: action.path, size: action.size, autoextend: action.autoextend ?? false, maxSize: action.maxSize, nextSize: action.nextSize };
         const updated = storage.addDatafileToTablespace(name, df);
         if (!updated) return;

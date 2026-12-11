@@ -76,9 +76,11 @@ export const ORACLE_ERRORS = {
   /** Missing expression */
   ORA_00936: 'ORA-00936: missing expression',
   /** Not enough values */
+  ORA_00913: 'ORA-00913: too many values',
   ORA_00947: 'ORA-00947: not enough values',
   /** Table or view does not exist */
   ORA_01471: 'ORA-01471: cannot create a synonym with same name as object',
+  ORA_01436: 'ORA-01436: CONNECT BY loop in user data',
   ORA_01752: 'ORA-01752: cannot delete from view without exactly one key-preserved table',
   ORA_01776: 'ORA-01776: cannot modify more than one base table through a join view',
   ORA_01779: 'ORA-01779: cannot modify a column which maps to a non key-preserved table',
@@ -98,6 +100,10 @@ export const ORACLE_ERRORS = {
   ORA_00909: 'ORA-00909: invalid number of arguments',
   ORA_00026: 'ORA-00026: missing or invalid session ID',
   ORA_00030: 'ORA-00030: User session ID does not exist.',
+  ORA_01550: 'ORA-01550: cannot drop system tablespace',
+  ORA_03214: 'ORA-03214: The specified file size is smaller than the minimum blocks %s.',
+  ORA_12988: 'ORA-12988: cannot drop column from table owned by SYS',
+  ORA_32771: 'ORA-32771: cannot add file to bigfile tablespace',
   ORA_01537: "ORA-01537: cannot add file '%s' - file already part of database",
   ORA_01647: "ORA-01647: tablespace '%s' is read-only, cannot allocate space in it",
   ORA_42310: 'ORA-42310: Implementation restriction: this operation is only permitted on Editioning views',
@@ -147,6 +153,7 @@ export const ORACLE_ERRORS = {
   /** Database must be mounted */
   ORA_01126: 'ORA-01126: database must be mounted and not open for this operation',
   ORA_01507: 'ORA-01507: database not mounted',
+  ORA_01109: 'ORA-01109: database not open',
 
   // ── Data Errors ──
   /** Cannot insert NULL */
@@ -382,6 +389,7 @@ export const ORACLE_ERRORS = {
   /** Role does not exist */
   ORA_01700: 'ORA-01700: duplicate username in list',
   ORA_01741: 'ORA-01741: illegal zero-length identifier',
+  ORA_01951: 'ORA-01951: Role "%s" not granted to "%s".',
   ORA_01952: 'ORA-01952: system privileges not granted to \'%s\'',
   ORA_01955: 'ORA-01955: Role "%s" not granted to the user.',
   ORA_02224: 'ORA-02224: invalid privilege on a table',
@@ -466,6 +474,10 @@ export const ORACLE_ERRORS = {
   ORA_00257: 'ORA-00257: Archiver error. Connect AS SYSDBA only until resolved.',
   ORA_19504: 'ORA-19504: failed to create file "%s"',
   ORA_19573: 'ORA-19573: cannot obtain exclusive enqueue for datafile %s',
+  ORA_32015: 'ORA-32015: unable to restore SPFILE',
+  ORA_07391: 'ORA-07391: sftopn: fopen error, unable to open text file.',
+  ORA_24373: 'ORA-24373: invalid length specified for statement',
+  ORA_19625: 'ORA-19625: error identifying file %s',
   ORA_19870: 'ORA-19870: error %s',
   ORA_19890: 'ORA-19890: data file already in use',
   ORA_45909: 'ORA-45909: Restore, recover or block media recovery may be in progress.',

@@ -467,7 +467,7 @@ export class SecurityDclExecutor {
           if (catalog.roleExists(entry.name)) {
             const hadRole = catalog.getRoleGrants().some(r => r.grantee === granteeU && r.role === privU);
             if (!hadRole && !entry.fromAll) {
-              throw new OracleError(1951, `ROLE '${privU}' not granted to '${granteeU}'`);
+              throw oracleFailure(ORACLE_ERRORS.ORA_01951, privU, granteeU);
             }
             catalog.revokeRole(grantee, entry.name);
           } else if (isAdministrativePrivilege(entry.name)) {

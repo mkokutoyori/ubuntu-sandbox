@@ -1025,14 +1025,7 @@ export class OracleInstance {
       // NOMOUNT
       this.transitionTo('NOMOUNT');
       this.startBackgroundProcesses();
-      {
-        // Real startup banner prints exact byte counts derived from the
-        // live sga_target, not canned figures.
-        const areas = this.getSgaAreas();
-        const total = areas.reduce((sum, area) => sum + area.bytes, 0);
-        output.push(`Total System Global Area ${padToWidth(String(total), 10, 'right')} bytes`);
-        for (const area of areas) output.push(`${padToWidth(area.name, 24)} ${padToWidth(String(area.bytes), 10, 'right')} bytes`);
-      }
+      output.push(...this.sgaReport());
 
       if (mode === 'NOMOUNT') {
         this.logAlert('Instance started in NOMOUNT mode');
@@ -1066,11 +1059,7 @@ export class OracleInstance {
       }
       this.markOpen();
       output.push(`Database opened.`);
-
-      if (mode === 'RESTRICT') {
-        output.push('Database opened in restricted mode.');
-        this.logAlert('Database opened in restricted mode');
-      }
+      if (mode === 'RESTRICT') this.logAlert('Database opened in restricted mode');
 
       return output;
     });
@@ -1188,16 +1177,18 @@ export class OracleInstance {
       const effectiveMode = mode ?? 'NORMAL';
       this.logAlert(`Shutting down instance (${effectiveMode.toLowerCase()})`);
 
-      if (this._state === 'OPEN') {
-        // Clean shutdowns checkpoint before closing (ABORT skips it, which
-        // is what makes the subsequent startup need instance recovery).
-        if (effectiveMode !== 'ABORT') this.performCheckpoint();
-        output.push('Database closed.');
-        this.logAlert('Database closed');
-      }
-      if (this._state === 'OPEN' || this._state === 'MOUNT') {
-        output.push('Database dismounted.');
-        this.logAlert('Database dismounted');
+      if (effectiveMode !== 'ABORT') {
+        if (this._state === 'OPEN') {
+          this.performCheckpoint();
+          output.push('Database closed.');
+          this.logAlert('Database closed');
+        } else {
+          output.push(this._state === 'MOUNT' ? ORACLE_ERRORS.ORA_01109 : ORACLE_ERRORS.ORA_01507);
+        }
+        if (this._state === 'OPEN' || this._state === 'MOUNT') {
+          output.push('Database dismounted.');
+          this.logAlert('Database dismounted');
+        }
       }
 
       output.push('ORACLE instance shut down.');
@@ -1697,6 +1688,15 @@ export class OracleInstance {
    * like ASMM on a real instance. Components are granule-rounded
    * (4M granules below 1G of SGA, 16M above, like real Oracle).
    */
+  sgaReport(): string[] {
+    const areas = this.getSgaAreas();
+    const total = areas.reduce((sum, area) => sum + area.bytes, 0);
+    return [
+      `Total System Global Area ${padToWidth(String(total), 10, 'right')} bytes`,
+      ...areas.map((area) => `${padToWidth(area.name, 24)} ${padToWidth(String(area.bytes), 10, 'right')} bytes`),
+    ];
+  }
+
   getSgaAreas(): Array<{ name: string; bytes: number }> {
     const sga = this.getSGAInfo();
     const b = (spec: string): number => parseSize(spec);

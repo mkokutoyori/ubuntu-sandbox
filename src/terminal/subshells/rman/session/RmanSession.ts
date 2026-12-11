@@ -25,7 +25,7 @@ import { RemoteRecoveryCatalog } from '../catalog/RemoteRecoveryCatalog';
 import { RmanJobEngine } from '../job/RmanJobEngine';
 import { RmanCommandDispatcher } from '../commands/RmanCommandDispatcher';
 import { ok, err, type Result } from '../core/Result';
-import { formatBannerTime, rmanNowMs, rmanWall } from '../core/pureUtils';
+import { formatBannerTime, formatFailureTime, rmanNowMs, rmanWall } from '../core/pureUtils';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanSession } from './IRmanSession';
 import type { RmanSessionOptions, RmanSessionState } from './types';
@@ -38,7 +38,7 @@ import type { CatalogSnapshot } from '../catalog/types';
 import type { RmanCompletionSources } from '../completion/RmanCompleter';
 import { RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
-import { firstRefusedStatement, incompleteStatementError, scriptBodySyntaxError, topLevelSyntaxError } from '../core/storedScriptSyntax';
+import { firstRefusedStatement, incompleteStatementError, releaseChannelNameError, runBodySyntaxError, scriptBodySyntaxError, strayWordStatementError, topLevelSyntaxError } from '../core/storedScriptSyntax';
 
 const NO_IDENTIFIER = ORACLE_ERRORS.ORA_12154;
 
@@ -242,6 +242,8 @@ export class RmanSession implements IRmanSession {
       if (this._state !== 'CONNECTED' && this._state !== 'RUNNING_JOB') {
         return err(rmanFailure(RMAN_ERRORS.RMAN_03002_NO_TARGET));
       }
+      const bodyError = runBodySyntaxError(inline[1], 1, trimmed.indexOf('{') + 2);
+      if (bodyError !== null) return err(bodyError);
       const body = inline[1].split(';').map(s => s.trim()).filter(Boolean);
       return this._runBlock(body);
     }
@@ -250,6 +252,7 @@ export class RmanSession implements IRmanSession {
     if (upper === 'RUN' || upper === 'RUN {' || trimmed === '{') {
       this._inBlock = true;
       this._block.length = 0;
+      this._blockRaw.length = 0;
       return ok([]);
     }
     if (trimmed === '}') {
@@ -258,6 +261,7 @@ export class RmanSession implements IRmanSession {
       }
       const lines = [...this._block];
       this._block.length = 0;
+      this._blockRaw.length = 0;
       this._inBlock = false;
       return this._runBlock(lines);
     }
@@ -265,6 +269,14 @@ export class RmanSession implements IRmanSession {
     if (this._inBlock) {
       // Drop trailing ; just like a single-line command would.
       const cmd = trimmed.endsWith(';') ? trimmed.slice(0, -1).trim() : trimmed;
+      const bodyError = runBodySyntaxError(uncommented, this._blockRaw.length + 2, 1);
+      if (bodyError !== null) {
+        this._block.length = 0;
+        this._blockRaw.length = 0;
+        this._inBlock = false;
+        return err(bodyError);
+      }
+      this._blockRaw.push(uncommented);
       if (cmd) this._block.push(cmd);
       return ok([]);
     }
@@ -275,8 +287,14 @@ export class RmanSession implements IRmanSession {
 
     if (/^EXECUTE\b/.test(cleanedUpper)) return err(topLevelSyntaxError('execute'));
 
+    if (/^SET\s+(?:UNTIL|NEWNAME|MAXCORRUPT|BACKUP\s+COPIES|ARCHIVELOG\s+DESTINATION)\b/.test(cleanedUpper)) return err(rmanStack(RMAN_ERRORS.RMAN_03031));
+    if (cleanedUpper === 'RELEASE CHANNEL' && this._userChannels.size === 0) {
+      return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'release', formatFailureTime(this.wallNow?.())), RMAN_ERRORS.RMAN_06474));
+    }
     const incomplete = incompleteStatementError(cleaned);
     if (incomplete !== null) return err(incomplete);
+    const stray = releaseChannelNameError(cleaned) ?? (this._dispatcher.recognizes(cleaned) ? null : strayWordStatementError(cleaned));
+    if (stray !== null) return err(stray);
 
     const oneLineScript = /^(?:CREATE|REPLACE)\s+(?:GLOBAL\s+)?SCRIPT\b[^{]*\{/i.exec(cleaned);
     if (oneLineScript !== null && cleaned.endsWith('}')) {
@@ -413,6 +431,7 @@ export class RmanSession implements IRmanSession {
     };
   }
 
+  private readonly _blockRaw: string[] = [];
   private readonly _auditedOperations = new Set<string>();
   private _targetUser = 'SYS';
 

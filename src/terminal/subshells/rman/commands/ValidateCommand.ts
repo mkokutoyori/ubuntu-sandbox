@@ -23,7 +23,7 @@ import type { IRmanCommand, RmanCommandContext } from './types';
 import { JobBuilder } from '../job/JobBuilder';
 import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
 
-export type ValidateScope = 'DATABASE' | 'TABLESPACE' | 'DATAFILE' | 'BACKUPSET';
+export type ValidateScope = 'DATABASE' | 'TABLESPACE' | 'DATAFILE' | 'BACKUPSET' | 'CONTROLFILE' | 'SPFILE' | 'COPY_OF_DATAFILE' | 'COPY_OF_TABLESPACE' | 'DATAFILECOPY';
 
 export class ValidateCommand implements IRmanCommand<void> {
   readonly name = 'VALIDATE';
@@ -57,6 +57,15 @@ export class ValidateCommand implements IRmanCommand<void> {
           checkLogical: this.checkLogical, flavor: this.flavor,
         }));
       }
+      case 'CONTROLFILE':
+      case 'SPFILE':
+        return engine.run(JobBuilder.validate({ scope: this.scope }));
+      case 'COPY_OF_DATAFILE':
+        return engine.run(JobBuilder.validate({ scope: 'COPY', fileNo: Number(args[0]) }));
+      case 'COPY_OF_TABLESPACE':
+        return engine.run(JobBuilder.validate({ scope: 'COPY', tablespace: args[0] ?? '' }));
+      case 'DATAFILECOPY':
+        return engine.run(JobBuilder.validate({ scope: 'COPY', ...(args[0] === undefined ? {} : { copyPath: args[0] }) }));
       case 'BACKUPSET': {
         const n = Number(args[0]);
         if (!Number.isFinite(n)) {

@@ -37,6 +37,8 @@ const SQL_KEYWORDS = new Set([
   'TRUE', 'FALSE', 'SYSDATE', 'CURRENT_TIMESTAMP', 'SYSTIMESTAMP', 'ROWNUM',
 ]);
 
+const PLS_INTEGER_LIMIT = 2147483647;
+
 export class PlsqlInterpreter {
   private host: PlsqlHost;
   private readonly sqlFunctions = createDefaultSqlFunctionRegistry();
@@ -122,13 +124,20 @@ export class PlsqlInterpreter {
     }
   }
 
+  private missingElement(collection: PlsqlCollection, key: unknown): PlsqlException {
+    const deletedInside = typeof key === 'number' && key >= 1 && [...collection.entries.keys()].some(k => typeof k === 'number' && k > key);
+    return collection.form === 'assoc' || deletedInside
+      ? new PlsqlException('NO_DATA_FOUND', 1403, 'ORA-01403: no data found')
+      : new PlsqlException('SUBSCRIPT_BEYOND_COUNT', 6533, 'ORA-06533: Subscript beyond count');
+  }
+
   private matchHandler(block: Block, ex: PlsqlException, scope: Scope) {
     for (const h of block.handlers) {
       if (h.others) return h;
       for (const nm of h.names) {
         if (nm === ex.exceptionName) return h;
         const userEx = scope.findException(nm);
-        if (userEx && userEx.code === ex.errorCode) return h;
+        if (userEx && (userEx.code === ex.errorCode || (userEx.named === true && Math.abs(userEx.code) === Math.abs(ex.errorCode)))) return h;
         const pre = findPredefinedException(nm);
         if (pre && (pre.errorCode === ex.errorCode || pre.name === ex.exceptionName)) return h;
       }
@@ -220,7 +229,11 @@ export class PlsqlInterpreter {
       || base === 'BINARY_DOUBLE' || base === 'FLOAT' || base === 'DEC' || base === 'DECIMAL' || base === 'NUMERIC' || base === 'SMALLINT') {
       const n = typeof value === 'number' ? value : Number(value);
       if (typeof value === 'string' && isNaN(n)) throw new PlsqlException('VALUE_ERROR', 6502, 'ORA-06502: PL/SQL: value or conversion error: character to number conversion error');
-      return isNaN(n) ? null : n;
+      if (isNaN(n)) return null;
+      if (/^(?:PLS_INTEGER|BINARY_INTEGER|SIMPLE_INTEGER)$/.test(base) && Math.abs(n) > PLS_INTEGER_LIMIT) throw new PlsqlException('NUMERIC_OVERFLOW', 1426, 'ORA-01426: numeric overflow');
+      const precision = base === 'NUMBER' ? type.args[0] : undefined;
+      if (precision !== undefined && Math.abs(Math.round(n * 10 ** (type.args[1] ?? 0)) / 10 ** (type.args[1] ?? 0)) >= 10 ** (precision - (type.args[1] ?? 0))) throw new PlsqlException('VALUE_ERROR', 6502, 'ORA-06502: PL/SQL: value or conversion error: number precision too large');
+      return n;
     }
     if (base === 'BOOLEAN') return typeof value === 'boolean' ? value : null;
     if (base.startsWith('VARCHAR') || base.startsWith('CHAR') || base.startsWith('NVARCHAR')
@@ -863,6 +876,9 @@ export class PlsqlInterpreter {
     }
     decl.params.forEach((p, i) => {
       const arg = args.find(a => a.name === p.name) ?? (args[i] && !args[i].name ? args[i] : undefined);
+      if ((p.mode === 'OUT' || p.mode === 'IN OUT') && arg && (arg.value.kind === 'num' || arg.value.kind === 'str')) {
+        throw new PlsqlException('USER_DEFINED', 6550, `PLS-00363: expression '${arg.value.value}' cannot be used as an assignment target`);
+      }
       let v: PlsqlValue;
       if (arg) v = this.evalExpr(arg.value, callerScope);
       else if (p.init) v = this.evalExpr(p.init, callScope);
@@ -983,7 +999,7 @@ export class PlsqlInterpreter {
         const c = this.evalExpr(e.collection, scope);
         if (c instanceof PlsqlCollection) {
           const k = c.key(this.evalExpr(e.index, scope));
-          if (!c.entries.has(k)) throw new PlsqlException('SUBSCRIPT_BEYOND_COUNT', 6533, 'ORA-06533: Subscript beyond count');
+          if (!c.entries.has(k)) throw this.missingElement(c, k);
           return c.entries.get(k) ?? null;
         }
         return null;
@@ -1121,7 +1137,7 @@ export class PlsqlInterpreter {
     if (directSlot && directSlot.value instanceof PlsqlCollection && args.length === 1) {
       const coll = directSlot.value;
       const k = coll.key(this.evalExpr(args[0].value, scope));
-      if (!coll.entries.has(k)) throw new PlsqlException('SUBSCRIPT_BEYOND_COUNT', 6533, 'ORA-06533: Subscript beyond count');
+      if (!coll.entries.has(k)) throw this.missingElement(coll, k);
       return coll.entries.get(k) ?? null;
     }
 
@@ -1307,7 +1323,7 @@ export class PlsqlInterpreter {
   }
 
   private toCellArgument(v: PlsqlValue, preserveValue: boolean): CellValue {
-    if (v instanceof PlsqlRecord || v instanceof PlsqlCollection) return null;
+    if (v instanceof PlsqlRecord || v instanceof PlsqlCollection || v === '') return null;
     if (!preserveValue && v instanceof Date) return formatDateValue(v);
     if (!preserveValue && typeof v === 'boolean') return this.toText(v);
     return v as CellValue;
