@@ -1305,7 +1305,7 @@ export class OracleDatabase implements SqlCommandHost {
       { exists: (target) => this.storage.getTableMeta(target.schema, target.name) != null, publicFallback: stmt.schema === undefined },
     );
     if (!this.storage.getTableMeta(owner, table)) throw missingRelation(owner, table);
-    const modeMap: Record<LockTableStatement['lockMode'], 2 | 3 | 4 | 5 | 6> = {
+    const modeMap: Record<Exclude<LockTableStatement['lockMode'], 'INVALID'>, 2 | 3 | 4 | 5 | 6> = {
       'ROW SHARE': 2, 'SHARE UPDATE': 2, 'ROW EXCLUSIVE': 3,
       'SHARE': 4, 'SHARE ROW EXCLUSIVE': 5, 'EXCLUSIVE': 6,
     };
@@ -1313,7 +1313,7 @@ export class OracleDatabase implements SqlCommandHost {
     try {
       this.instance.lockManager.lockTable({
         sessionId: String(sid), sid, schema: owner, table,
-        mode: modeMap[stmt.lockMode], nowait: stmt.nowait,
+        mode: modeMap[stmt.lockMode as keyof typeof modeMap], nowait: stmt.nowait,
       });
     } catch (e: unknown) {
       return emptyResult(e instanceof Error ? e.message : String(e));
