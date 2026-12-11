@@ -1,0 +1,1175 @@
+{
+ "image": "ubuntu:22.04 (coreutils 8.32, sed 4.8, mawk 1.3.4, bash 5.1), LANG=C.UTF-8, uid 1000",
+ "entries": [
+  {
+   "index": 0,
+   "command": "ls /nonexistent",
+   "output": "ls: cannot access '/nonexistent': No such file or directory\nrc=2"
+  },
+  {
+   "index": 1,
+   "command": "ls -z",
+   "output": "ls: invalid option -- 'z'\nTry 'ls --help' for more information.\nrc=2"
+  },
+  {
+   "index": 2,
+   "command": "ls --bogus",
+   "output": "ls: unrecognized option '--bogus'\nTry 'ls --help' for more information.\nrc=2"
+  },
+  {
+   "index": 3,
+   "command": "ls -l /tmp/w/a.txt /tmp/w/nothere",
+   "output": "ls: cannot access '/tmp/w/nothere': No such file or directory\n-rw-r--r-- 1 1000 1000 17 Dec 11 01:26 /tmp/w/a.txt\nrc=2"
+  },
+  {
+   "index": 4,
+   "command": "ls -d /tmp/w/d",
+   "output": "/tmp/w/d\nrc=0"
+  },
+  {
+   "index": 5,
+   "command": "ls -1 /tmp/w",
+   "output": "a.txt\nb.txt\nd\ne\nempty\nlink\nrc=0"
+  },
+  {
+   "index": 6,
+   "command": "ls -A /tmp/w",
+   "output": "a.txt\nb.txt\nd\ne\nempty\nlink\nrc=0"
+  },
+  {
+   "index": 7,
+   "command": "ls -la /tmp/w/d",
+   "output": "total 8\ndrwxr-xr-x 2 1000 1000 4096 Dec 11 01:26 .\ndrwxr-xr-x 4 1000 1000 4096 Dec 11 01:26 ..\nrc=0"
+  },
+  {
+   "index": 8,
+   "command": "ls --color=sometimes",
+   "output": "ls: invalid argument \u2018sometimes\u2019 for \u2018--color\u2019\nValid arguments are:\n  - \u2018always\u2019, \u2018yes\u2019, \u2018force\u2019\n  - \u2018never\u2019, \u2018no\u2019, \u2018none\u2019\n  - \u2018auto\u2019, \u2018tty\u2019, \u2018if-tty\u2019\nTry 'ls --help' for more information.\nrc=1"
+  },
+  {
+   "index": 9,
+   "command": "ls -w abc",
+   "output": "ls: invalid line width: \u2018abc\u2019\nrc=2"
+  },
+  {
+   "index": 10,
+   "command": "ls -I",
+   "output": "ls: option requires an argument -- 'I'\nTry 'ls --help' for more information.\nrc=2"
+  },
+  {
+   "index": 11,
+   "command": "cat",
+   "output": "rc=0"
+  },
+  {
+   "index": 12,
+   "command": "cat /tmp/w/nothere",
+   "output": "cat: /tmp/w/nothere: No such file or directory\nrc=1"
+  },
+  {
+   "index": 13,
+   "command": "cat /tmp/w/d",
+   "output": "cat: /tmp/w/d: Is a directory\nrc=1"
+  },
+  {
+   "index": 14,
+   "command": "cat -z /tmp/w/a.txt",
+   "output": "cat: invalid option -- 'z'\nTry 'cat --help' for more information.\nrc=1"
+  },
+  {
+   "index": 15,
+   "command": "cat -n /tmp/w/a.txt",
+   "output": "     1\talpha\n     2\tbeta\n     3\tgamma\nrc=0"
+  },
+  {
+   "index": 16,
+   "command": "cat -A /tmp/w/a.txt",
+   "output": "alpha$\nbeta$\ngamma$\nrc=0"
+  },
+  {
+   "index": 17,
+   "command": "cat /tmp/w/a.txt /tmp/w/nothere /tmp/w/b.txt",
+   "output": "alpha\nbeta\ngamma\ncat: /tmp/w/nothere: No such file or directory\nhi\nrc=1"
+  },
+  {
+   "index": 18,
+   "command": "cat --bogus",
+   "output": "cat: unrecognized option '--bogus'\nTry 'cat --help' for more information.\nrc=1"
+  },
+  {
+   "index": 19,
+   "command": "cp",
+   "output": "cp: missing file operand\nTry 'cp --help' for more information.\nrc=1"
+  },
+  {
+   "index": 20,
+   "command": "cp /tmp/w/a.txt",
+   "output": "cp: missing destination file operand after '/tmp/w/a.txt'\nTry 'cp --help' for more information.\nrc=1"
+  },
+  {
+   "index": 21,
+   "command": "cp /tmp/w/nothere /tmp/w/x",
+   "output": "cp: cannot stat '/tmp/w/nothere': No such file or directory\nrc=1"
+  },
+  {
+   "index": 22,
+   "command": "cp /tmp/w/d /tmp/w/x",
+   "output": "cp: -r not specified; omitting directory '/tmp/w/d'\nrc=1"
+  },
+  {
+   "index": 23,
+   "command": "cp -r /tmp/w/d /tmp/w/x && ls /tmp/w/x",
+   "output": "rc=0"
+  },
+  {
+   "index": 24,
+   "command": "cp /tmp/w/a.txt /tmp/w/b.txt /tmp/w/nothere",
+   "output": "cp: target '/tmp/w/nothere' is not a directory\nrc=1"
+  },
+  {
+   "index": 25,
+   "command": "cp -z a b",
+   "output": "cp: invalid option -- 'z'\nTry 'cp --help' for more information.\nrc=1"
+  },
+  {
+   "index": 26,
+   "command": "cp /tmp/w/a.txt /tmp/w/a.txt",
+   "output": "cp: '/tmp/w/a.txt' and '/tmp/w/a.txt' are the same file\nrc=1"
+  },
+  {
+   "index": 27,
+   "command": "mv",
+   "output": "mv: missing file operand\nTry 'mv --help' for more information.\nrc=1"
+  },
+  {
+   "index": 28,
+   "command": "mv /tmp/w/a.txt",
+   "output": "mv: missing destination file operand after '/tmp/w/a.txt'\nTry 'mv --help' for more information.\nrc=1"
+  },
+  {
+   "index": 29,
+   "command": "mv /tmp/w/nothere /tmp/w/x",
+   "output": "mv: cannot stat '/tmp/w/nothere': No such file or directory\nrc=1"
+  },
+  {
+   "index": 30,
+   "command": "mv /tmp/w/a.txt /tmp/w/a.txt",
+   "output": "mv: '/tmp/w/a.txt' and '/tmp/w/a.txt' are the same file\nrc=1"
+  },
+  {
+   "index": 31,
+   "command": "mv /tmp/w/a.txt /tmp/w/b.txt /tmp/w/nothere",
+   "output": "mv: target '/tmp/w/nothere' is not a directory\nrc=1"
+  },
+  {
+   "index": 32,
+   "command": "mv -z a b",
+   "output": "mv: invalid option -- 'z'\nTry 'mv --help' for more information.\nrc=1"
+  },
+  {
+   "index": 33,
+   "command": "mkdir",
+   "output": "mkdir: missing operand\nTry 'mkdir --help' for more information.\nrc=1"
+  },
+  {
+   "index": 34,
+   "command": "mkdir /tmp/w/d",
+   "output": "mkdir: cannot create directory \u2018/tmp/w/d\u2019: File exists\nrc=1"
+  },
+  {
+   "index": 35,
+   "command": "mkdir /tmp/w/q/r",
+   "output": "mkdir: cannot create directory \u2018/tmp/w/q/r\u2019: No such file or directory\nrc=1"
+  },
+  {
+   "index": 36,
+   "command": "mkdir -p /tmp/w/q/r && ls /tmp/w/q",
+   "output": "r\nrc=0"
+  },
+  {
+   "index": 37,
+   "command": "mkdir -m 999 /tmp/w/m",
+   "output": "mkdir: invalid mode \u2018999\u2019\nrc=1"
+  },
+  {
+   "index": 38,
+   "command": "mkdir -m abc /tmp/w/m",
+   "output": "mkdir: invalid mode \u2018abc\u2019\nrc=1"
+  },
+  {
+   "index": 39,
+   "command": "mkdir -z x",
+   "output": "mkdir: invalid option -- 'z'\nTry 'mkdir --help' for more information.\nrc=1"
+  },
+  {
+   "index": 40,
+   "command": "rmdir",
+   "output": "rmdir: missing operand\nTry 'rmdir --help' for more information.\nrc=1"
+  },
+  {
+   "index": 41,
+   "command": "rmdir /tmp/w/nothere",
+   "output": "rmdir: failed to remove '/tmp/w/nothere': No such file or directory\nrc=1"
+  },
+  {
+   "index": 42,
+   "command": "rmdir /tmp/w/a.txt",
+   "output": "rmdir: failed to remove '/tmp/w/a.txt': Not a directory\nrc=1"
+  },
+  {
+   "index": 43,
+   "command": "rmdir /tmp/w/d",
+   "output": "rc=0"
+  },
+  {
+   "index": 44,
+   "command": "rmdir -z x",
+   "output": "rmdir: invalid option -- 'z'\nTry 'rmdir --help' for more information.\nrc=1"
+  },
+  {
+   "index": 45,
+   "command": "rm",
+   "output": "rm: missing operand\nTry 'rm --help' for more information.\nrc=1"
+  },
+  {
+   "index": 46,
+   "command": "rm /tmp/w/nothere",
+   "output": "rm: cannot remove '/tmp/w/nothere': No such file or directory\nrc=1"
+  },
+  {
+   "index": 47,
+   "command": "rm /tmp/w/d",
+   "output": "rm: cannot remove '/tmp/w/d': Is a directory\nrc=1"
+  },
+  {
+   "index": 48,
+   "command": "rm -f /tmp/w/nothere",
+   "output": "rc=0"
+  },
+  {
+   "index": 49,
+   "command": "rm -r /tmp/w/nothere",
+   "output": "rm: cannot remove '/tmp/w/nothere': No such file or directory\nrc=1"
+  },
+  {
+   "index": 50,
+   "command": "rm -z x",
+   "output": "rm: invalid option -- 'z'\nTry 'rm --help' for more information.\nrc=1"
+  },
+  {
+   "index": 51,
+   "command": "rm /tmp/w/a.txt /tmp/w/nothere",
+   "output": "rm: cannot remove '/tmp/w/nothere': No such file or directory\nrc=1"
+  },
+  {
+   "index": 52,
+   "command": "rm -rf /",
+   "output": "rm: it is dangerous to operate recursively on '/'\nrm: use --no-preserve-root to override this failsafe\nrc=1"
+  },
+  {
+   "index": 53,
+   "command": "touch",
+   "output": "touch: missing file operand\nTry 'touch --help' for more information.\nrc=1"
+  },
+  {
+   "index": 54,
+   "command": "touch /tmp/w/nodir/x",
+   "output": "touch: cannot touch '/tmp/w/nodir/x': No such file or directory\nrc=1"
+  },
+  {
+   "index": 55,
+   "command": "touch -z x",
+   "output": "touch: invalid option -- 'z'\nTry 'touch --help' for more information.\nrc=1"
+  },
+  {
+   "index": 56,
+   "command": "touch -d garbage /tmp/w/a.txt",
+   "output": "touch: invalid date format \u2018garbage\u2019\nrc=1"
+  },
+  {
+   "index": 57,
+   "command": "touch -t 99999999 /tmp/w/a.txt",
+   "output": "touch: invalid date format \u201899999999\u2019\nrc=1"
+  },
+  {
+   "index": 58,
+   "command": "chmod",
+   "output": "chmod: missing operand\nTry 'chmod --help' for more information.\nrc=1"
+  },
+  {
+   "index": 59,
+   "command": "chmod 755",
+   "output": "chmod: missing operand after \u2018755\u2019\nTry 'chmod --help' for more information.\nrc=1"
+  },
+  {
+   "index": 60,
+   "command": "chmod 999 /tmp/w/a.txt",
+   "output": "chmod: invalid mode: \u2018999\u2019\nTry 'chmod --help' for more information.\nrc=1"
+  },
+  {
+   "index": 61,
+   "command": "chmod u+q /tmp/w/a.txt",
+   "output": "chmod: invalid mode: \u2018u+q\u2019\nTry 'chmod --help' for more information.\nrc=1"
+  },
+  {
+   "index": 62,
+   "command": "chmod 755 /tmp/w/nothere",
+   "output": "chmod: cannot access '/tmp/w/nothere': No such file or directory\nrc=1"
+  },
+  {
+   "index": 63,
+   "command": "chmod -z 755 /tmp/w/a.txt",
+   "output": "chmod: invalid option -- 'z'\nTry 'chmod --help' for more information.\nrc=1"
+  },
+  {
+   "index": 64,
+   "command": "chmod abc /tmp/w/a.txt",
+   "output": "chmod: invalid mode: \u2018abc\u2019\nTry 'chmod --help' for more information.\nrc=1"
+  },
+  {
+   "index": 65,
+   "command": "chown",
+   "output": "chown: missing operand\nTry 'chown --help' for more information.\nrc=1"
+  },
+  {
+   "index": 66,
+   "command": "chown nobody",
+   "output": "chown: missing operand after \u2018nobody\u2019\nTry 'chown --help' for more information.\nrc=1"
+  },
+  {
+   "index": 67,
+   "command": "chown nosuchuser /tmp/w/a.txt",
+   "output": "chown: invalid user: \u2018nosuchuser\u2019\nrc=1"
+  },
+  {
+   "index": 68,
+   "command": "chown :nosuchgroup /tmp/w/a.txt",
+   "output": "chown: invalid group: \u2018:nosuchgroup\u2019\nrc=1"
+  },
+  {
+   "index": 69,
+   "command": "ln",
+   "output": "ln: missing file operand\nTry 'ln --help' for more information.\nrc=1"
+  },
+  {
+   "index": 70,
+   "command": "ln /tmp/w/a.txt",
+   "output": "ln: failed to create hard link './a.txt': File exists\nrc=1"
+  },
+  {
+   "index": 71,
+   "command": "ln /tmp/w/nothere /tmp/w/l2",
+   "output": "ln: failed to access '/tmp/w/nothere': No such file or directory\nrc=1"
+  },
+  {
+   "index": 72,
+   "command": "ln /tmp/w/d /tmp/w/l3",
+   "output": "ln: /tmp/w/d: hard link not allowed for directory\nrc=1"
+  },
+  {
+   "index": 73,
+   "command": "ln -s",
+   "output": "ln: missing file operand\nTry 'ln --help' for more information.\nrc=1"
+  },
+  {
+   "index": 74,
+   "command": "ln -z a b",
+   "output": "ln: invalid option -- 'z'\nTry 'ln --help' for more information.\nrc=1"
+  },
+  {
+   "index": 75,
+   "command": "head -n abc /tmp/w/a.txt",
+   "output": "head: invalid number of lines: \u2018abc\u2019\nrc=1"
+  },
+  {
+   "index": 76,
+   "command": "head -n",
+   "output": "head: option requires an argument -- 'n'\nTry 'head --help' for more information.\nrc=1"
+  },
+  {
+   "index": 77,
+   "command": "head /tmp/w/nothere",
+   "output": "head: cannot open '/tmp/w/nothere' for reading: No such file or directory\nrc=1"
+  },
+  {
+   "index": 78,
+   "command": "head -z /tmp/w/a.txt",
+   "output": "alpha\nbeta\ngamma\nrc=0"
+  },
+  {
+   "index": 79,
+   "command": "head -n -1 /tmp/w/a.txt",
+   "output": "alpha\nbeta\nrc=0"
+  },
+  {
+   "index": 80,
+   "command": "head -c abc /tmp/w/a.txt",
+   "output": "head: invalid number of bytes: \u2018abc\u2019\nrc=1"
+  },
+  {
+   "index": 81,
+   "command": "tail -n abc /tmp/w/a.txt",
+   "output": "tail: invalid number of lines: \u2018abc\u2019\nrc=1"
+  },
+  {
+   "index": 82,
+   "command": "tail -n",
+   "output": "tail: option requires an argument -- 'n'\nTry 'tail --help' for more information.\nrc=1"
+  },
+  {
+   "index": 83,
+   "command": "tail /tmp/w/nothere",
+   "output": "tail: cannot open '/tmp/w/nothere' for reading: No such file or directory\nrc=1"
+  },
+  {
+   "index": 84,
+   "command": "tail -z /tmp/w/a.txt",
+   "output": "alpha\nbeta\ngamma\nrc=0"
+  },
+  {
+   "index": 85,
+   "command": "tail -n +2 /tmp/w/a.txt",
+   "output": "beta\ngamma\nrc=0"
+  },
+  {
+   "index": 86,
+   "command": "wc /tmp/w/nothere",
+   "output": "wc: /tmp/w/nothere: No such file or directory\nrc=1"
+  },
+  {
+   "index": 87,
+   "command": "wc -z /tmp/w/a.txt",
+   "output": "wc: invalid option -- 'z'\nTry 'wc --help' for more information.\nrc=1"
+  },
+  {
+   "index": 88,
+   "command": "wc /tmp/w/d",
+   "output": "wc: /tmp/w/d: Is a directory\n      0       0       0 /tmp/w/d\nrc=1"
+  },
+  {
+   "index": 89,
+   "command": "wc -l /tmp/w/a.txt /tmp/w/b.txt",
+   "output": " 3 /tmp/w/a.txt\n 1 /tmp/w/b.txt\n 4 total\nrc=0"
+  },
+  {
+   "index": 90,
+   "command": "sort /tmp/w/nothere",
+   "output": "sort: cannot read: /tmp/w/nothere: No such file or directory\nrc=2"
+  },
+  {
+   "index": 91,
+   "command": "sort -z /tmp/w/a.txt",
+   "output": "alpha\nbeta\ngamma\n\u0000rc=0"
+  },
+  {
+   "index": 92,
+   "command": "sort -k abc /tmp/w/a.txt",
+   "output": "sort: invalid number at field start: invalid count at start of \u2018abc\u2019\nrc=2"
+  },
+  {
+   "index": 93,
+   "command": "sort -t",
+   "output": "sort: option requires an argument -- 't'\nTry 'sort --help' for more information.\nrc=2"
+  },
+  {
+   "index": 94,
+   "command": "sort -n /tmp/w/a.txt",
+   "output": "alpha\nbeta\ngamma\nrc=0"
+  },
+  {
+   "index": 95,
+   "command": "uniq /tmp/w/nothere",
+   "output": "uniq: /tmp/w/nothere: No such file or directory\nrc=1"
+  },
+  {
+   "index": 96,
+   "command": "uniq -z /tmp/w/a.txt",
+   "output": "alpha\nbeta\ngamma\n\u0000rc=0"
+  },
+  {
+   "index": 97,
+   "command": "uniq -c /tmp/w/a.txt",
+   "output": "      1 alpha\n      1 beta\n      1 gamma\nrc=0"
+  },
+  {
+   "index": 98,
+   "command": "cut",
+   "output": "cut: you must specify a list of bytes, characters, or fields\nTry 'cut --help' for more information.\nrc=1"
+  },
+  {
+   "index": 99,
+   "command": "cut -f1",
+   "output": "rc=0"
+  },
+  {
+   "index": 100,
+   "command": "cut -d",
+   "output": "cut: option requires an argument -- 'd'\nTry 'cut --help' for more information.\nrc=1"
+  },
+  {
+   "index": 101,
+   "command": "cut -f abc /tmp/w/a.txt",
+   "output": "cut: invalid field value \u2018abc\u2019\nTry 'cut --help' for more information.\nrc=1"
+  },
+  {
+   "index": 102,
+   "command": "cut -c0 /tmp/w/a.txt",
+   "output": "cut: byte/character positions are numbered from 1\nTry 'cut --help' for more information.\nrc=1"
+  },
+  {
+   "index": 103,
+   "command": "cut -d ab -f1 /tmp/w/a.txt",
+   "output": "cut: the delimiter must be a single character\nTry 'cut --help' for more information.\nrc=1"
+  },
+  {
+   "index": 104,
+   "command": "tr",
+   "output": "tr: missing operand\nTry 'tr --help' for more information.\nrc=1"
+  },
+  {
+   "index": 105,
+   "command": "tr a",
+   "output": "tr: missing operand after \u2018a\u2019\nTwo strings must be given when translating.\nTry 'tr --help' for more information.\nrc=1"
+  },
+  {
+   "index": 106,
+   "command": "tr a b c d",
+   "output": "tr: extra operand \u2018c\u2019\nTry 'tr --help' for more information.\nrc=1"
+  },
+  {
+   "index": 107,
+   "command": "tr -z a b",
+   "output": "tr: invalid option -- 'z'\nTry 'tr --help' for more information.\nrc=1"
+  },
+  {
+   "index": 108,
+   "command": "tr '[:bogus:]' x",
+   "output": "tr: invalid character class \u2018bogus\u2019\nrc=1"
+  },
+  {
+   "index": 109,
+   "command": "grep",
+   "output": "Usage: grep [OPTION]... PATTERNS [FILE]...\nTry 'grep --help' for more information.\nrc=2"
+  },
+  {
+   "index": 110,
+   "command": "grep pattern /tmp/w/nothere",
+   "output": "grep: /tmp/w/nothere: No such file or directory\nrc=2"
+  },
+  {
+   "index": 111,
+   "command": "grep -z",
+   "output": "Usage: grep [OPTION]... PATTERNS [FILE]...\nTry 'grep --help' for more information.\nrc=2"
+  },
+  {
+   "index": 112,
+   "command": "grep -E '(' /tmp/w/a.txt",
+   "output": "grep: Unmatched ( or \\(\nrc=2"
+  },
+  {
+   "index": 113,
+   "command": "grep '[' /tmp/w/a.txt",
+   "output": "grep: Invalid regular expression\nrc=2"
+  },
+  {
+   "index": 114,
+   "command": "grep -A abc x /tmp/w/a.txt",
+   "output": "grep: abc: invalid context length argument\nrc=2"
+  },
+  {
+   "index": 115,
+   "command": "grep alpha /tmp/w/d",
+   "output": "grep: /tmp/w/d: Is a directory\nrc=2"
+  },
+  {
+   "index": 116,
+   "command": "grep -r alpha /tmp/w/nothere",
+   "output": "grep: /tmp/w/nothere: No such file or directory\nrc=2"
+  },
+  {
+   "index": 117,
+   "command": "grep -q alpha /tmp/w/a.txt",
+   "output": "rc=0"
+  },
+  {
+   "index": 118,
+   "command": "grep -c a /tmp/w/a.txt /tmp/w/b.txt",
+   "output": "/tmp/w/a.txt:3\n/tmp/w/b.txt:0\nrc=0"
+  },
+  {
+   "index": 119,
+   "command": "sed",
+   "output": "Usage: sed [OPTION]... {script-only-if-no-other-script} [input-file]...\n\n  -n, --quiet, --silent\n                 suppress automatic printing of pattern space\n      --debug\n                 annotate program execution\n  -e script, --expression=script\n                 add the script to the commands to be executed\n  -f script-file, --file=script-file\n                 add the contents of script-file to the commands to be executed\n  --follow-symlinks\n                 follow symlinks when processing in place\n  -i[SUFFIX], --in-place[=SUFFIX]\n                 edit files in place (makes backup if SUFFIX supplied)\n  -l N, --line-length=N\n                 specify the desired line-wrap length for the `l' command\n  --posix\n                 disable all GNU extensions.\n  -E, -r, --regexp-extended\n                 use extended regular expressions in the script\n                 (for portability use POSIX -E).\n  -s, --separate\n                 consider files as separate rather than as a single,\n                 continuous long stream.\n      --sandbox\n                 operate in sandbox mode (disable e/r/w commands).\n  -u, --unbuffered\n                 load minimal amounts of data from the input files and flush\n                 the output buffers more often\n  -z, --null-data\n                 separate lines by NUL characters\n      --help     display this help and exit\n      --version  output version information and exit\n\nIf no -e, --expression, -f, or --file option is given, then the first\nnon-option argument is taken as the sed script to interpret.  All\nremaining arguments are names of input files; if no input files are\nspecified, then the standard input is read.\n\nGNU sed home page: <https://www.gnu.org/software/sed/>.\nGeneral help using GNU software: <https://www.gnu.org/gethelp/>.\nrc=1"
+  },
+  {
+   "index": 120,
+   "command": "sed p /tmp/w/nothere",
+   "output": "sed: can't read /tmp/w/nothere: No such file or directory\nrc=2"
+  },
+  {
+   "index": 121,
+   "command": "sed -z p /tmp/w/a.txt",
+   "output": "alpha\nbeta\ngamma\n\u0000alpha\nbeta\ngamma\nrc=0"
+  },
+  {
+   "index": 122,
+   "command": "sed 's/a/b' /tmp/w/a.txt",
+   "output": "sed: -e expression #1, char 5: unterminated `s' command\nrc=1"
+  },
+  {
+   "index": 123,
+   "command": "sed 'bogus' /tmp/w/a.txt",
+   "output": "sed: can't find label for jump to `ogus'\nrc=4"
+  },
+  {
+   "index": 124,
+   "command": "sed -n '1p;q' /tmp/w/a.txt",
+   "output": "alpha\nrc=0"
+  },
+  {
+   "index": 125,
+   "command": "sed -e",
+   "output": "sed: option requires an argument -- 'e'\nUsage: sed [OPTION]... {script-only-if-no-other-script} [input-file]...\n\n  -n, --quiet, --silent\n                 suppress automatic printing of pattern space\n      --debug\n                 annotate program execution\n  -e script, --expression=script\n                 add the script to the commands to be executed\n  -f script-file, --file=script-file\n                 add the contents of script-file to the commands to be executed\n  --follow-symlinks\n                 follow symlinks when processing in place\n  -i[SUFFIX], --in-place[=SUFFIX]\n                 edit files in place (makes backup if SUFFIX supplied)\n  -l N, --line-length=N\n                 specify the desired line-wrap length for the `l' command\n  --posix\n                 disable all GNU extensions.\n  -E, -r, --regexp-extended\n                 use extended regular expressions in the script\n                 (for portability use POSIX -E).\n  -s, --separate\n                 consider files as separate rather than as a single,\n                 continuous long stream.\n      --sandbox\n                 operate in sandbox mode (disable e/r/w commands).\n  -u, --unbuffered\n                 load minimal amounts of data from the input files and flush\n                 the output buffers more often\n  -z, --null-data\n                 separate lines by NUL characters\n      --help     display this help and exit\n      --version  output version information and exit\n\nIf no -e, --expression, -f, or --file option is given, then the first\nnon-option argument is taken as the sed script to interpret.  All\nremaining arguments are names of input files; if no input files are\nspecified, then the standard input is read.\n\nGNU sed home page: <https://www.gnu.org/software/sed/>.\nGeneral help using GNU software: <https://www.gnu.org/gethelp/>.\nrc=1"
+  },
+  {
+   "index": 126,
+   "command": "awk",
+   "output": "Usage: mawk [Options] [Program] [file ...]\n\nProgram:\n    The -f option value is the name of a file containing program text.\n    If no -f option is given, a \"--\" ends option processing; the following\n    parameters are the program text.\n\nOptions:\n    -f program-file  Program  text is read from file instead of from the\n                     command-line.  Multiple -f options are accepted.\n    -F value         sets the field separator, FS, to value.\n    -v var=value     assigns value to program variable var.\n    --               unambiguous end of options.\n\n    Implementation-specific options are prefixed with \"-W\".  They can be\n    abbreviated:\n\n    -W version       show version information and exit.\n    -W dump          show assembler-like listing of program and exit.\n    -W help          show this message and exit.\n    -W interactive   set unbuffered output, line-buffered input.\n    -W exec file     use file as program as well as last option.\n    -W random=number set initial random seed.\n    -W sprintf=number adjust size of sprintf buffer.\n    -W posix_space   do not consider \"\\n\" a space.\n    -W usage         show this message and exit.\nrc=0"
+  },
+  {
+   "index": 127,
+   "command": "awk '{' /tmp/w/a.txt",
+   "output": "awk: line 2: missing } near end of file\nrc=2"
+  },
+  {
+   "index": 128,
+   "command": "awk '{print}' /tmp/w/nothere",
+   "output": "awk: cannot open /tmp/w/nothere (No such file or directory)\nrc=2"
+  },
+  {
+   "index": 129,
+   "command": "find /tmp/w/nothere",
+   "output": "find: \u2018/tmp/w/nothere\u2019: No such file or directory\nrc=1"
+  },
+  {
+   "index": 130,
+   "command": "find /tmp/w -z",
+   "output": "find: unknown predicate `-z'\nrc=1"
+  },
+  {
+   "index": 131,
+   "command": "find /tmp/w -name",
+   "output": "find: missing argument to `-name'\nrc=1"
+  },
+  {
+   "index": 132,
+   "command": "find /tmp/w -type z",
+   "output": "find: Unknown argument to -type: z\nrc=1"
+  },
+  {
+   "index": 133,
+   "command": "find /tmp/w -maxdepth abc",
+   "output": "find: Expected a positive decimal integer argument to -maxdepth, but got \u2018abc\u2019\nrc=1"
+  },
+  {
+   "index": 134,
+   "command": "find /tmp/w -newer /tmp/w/nothere",
+   "output": "find: \u2018/tmp/w/nothere\u2019: No such file or directory\nrc=1"
+  },
+  {
+   "index": 135,
+   "command": "find /tmp/w -exec echo",
+   "output": "find: missing argument to `-exec'\nrc=1"
+  },
+  {
+   "index": 136,
+   "command": "find /tmp/w -name a.txt",
+   "output": "/tmp/w/a.txt\nrc=0"
+  },
+  {
+   "index": 137,
+   "command": "xargs --bogus",
+   "output": "xargs: unrecognized option '--bogus'\nTry 'xargs --help' for more information.\nrc=1"
+  },
+  {
+   "index": 138,
+   "command": "xargs -n abc echo",
+   "output": "xargs: invalid number \"abc\" for -n option\nTry 'xargs --help' for more information.\nrc=1"
+  },
+  {
+   "index": 139,
+   "command": "echo | xargs -z",
+   "output": "xargs: invalid option -- 'z'\nTry 'xargs --help' for more information.\nrc=1"
+  },
+  {
+   "index": 140,
+   "command": "basename",
+   "output": "basename: missing operand\nTry 'basename --help' for more information.\nrc=1"
+  },
+  {
+   "index": 141,
+   "command": "basename a b c",
+   "output": "basename: extra operand \u2018c\u2019\nTry 'basename --help' for more information.\nrc=1"
+  },
+  {
+   "index": 142,
+   "command": "dirname",
+   "output": "dirname: missing operand\nTry 'dirname --help' for more information.\nrc=1"
+  },
+  {
+   "index": 143,
+   "command": "dirname a b",
+   "output": ".\n.\nrc=0"
+  },
+  {
+   "index": 144,
+   "command": "readlink",
+   "output": "readlink: missing operand\nTry 'readlink --help' for more information.\nrc=1"
+  },
+  {
+   "index": 145,
+   "command": "readlink /tmp/w/nothere",
+   "output": "rc=1"
+  },
+  {
+   "index": 146,
+   "command": "readlink /tmp/w/a.txt",
+   "output": "rc=1"
+  },
+  {
+   "index": 147,
+   "command": "realpath /tmp/w/nothere",
+   "output": "/tmp/w/nothere\nrc=0"
+  },
+  {
+   "index": 148,
+   "command": "realpath",
+   "output": "realpath: missing operand\nTry 'realpath --help' for more information.\nrc=1"
+  },
+  {
+   "index": 149,
+   "command": "stat",
+   "output": "stat: missing operand\nTry 'stat --help' for more information.\nrc=1"
+  },
+  {
+   "index": 150,
+   "command": "stat /tmp/w/nothere",
+   "output": "stat: cannot statx '/tmp/w/nothere': No such file or directory\nrc=1"
+  },
+  {
+   "index": 151,
+   "command": "stat -z x",
+   "output": "stat: invalid option -- 'z'\nTry 'stat --help' for more information.\nrc=1"
+  },
+  {
+   "index": 152,
+   "command": "stat -c %z",
+   "output": "stat: missing operand\nTry 'stat --help' for more information.\nrc=1"
+  },
+  {
+   "index": 153,
+   "command": "du /tmp/w/nothere",
+   "output": "du: cannot access '/tmp/w/nothere': No such file or directory\nrc=1"
+  },
+  {
+   "index": 154,
+   "command": "du -z",
+   "output": "du: invalid option -- 'z'\nTry 'du --help' for more information.\nrc=1"
+  },
+  {
+   "index": 155,
+   "command": "du -d abc /tmp/w",
+   "output": "du: invalid maximum depth \u2018abc\u2019\nTry 'du --help' for more information.\nrc=1"
+  },
+  {
+   "index": 156,
+   "command": "df /tmp/w/nothere",
+   "output": "df: /tmp/w/nothere: No such file or directory\nrc=1"
+  },
+  {
+   "index": 157,
+   "command": "df -z",
+   "output": "df: invalid option -- 'z'\nTry 'df --help' for more information.\nrc=1"
+  },
+  {
+   "index": 158,
+   "command": "date -d garbage",
+   "output": "date: invalid date \u2018garbage\u2019\nrc=1"
+  },
+  {
+   "index": 159,
+   "command": "date -z",
+   "output": "date: invalid option -- 'z'\nTry 'date --help' for more information.\nrc=1"
+  },
+  {
+   "index": 160,
+   "command": "date +%Y%m%d%q",
+   "output": "202612114\nrc=0"
+  },
+  {
+   "index": 161,
+   "command": "sleep",
+   "output": "sleep: missing operand\nTry 'sleep --help' for more information.\nrc=1"
+  },
+  {
+   "index": 162,
+   "command": "sleep abc",
+   "output": "sleep: invalid time interval \u2018abc\u2019\nTry 'sleep --help' for more information.\nrc=1"
+  },
+  {
+   "index": 163,
+   "command": "sleep -1",
+   "output": "sleep: invalid option -- '1'\nTry 'sleep --help' for more information.\nrc=1"
+  },
+  {
+   "index": 164,
+   "command": "sleep 1 2 x",
+   "output": "sleep: invalid time interval \u2018x\u2019\nTry 'sleep --help' for more information.\nrc=1"
+  },
+  {
+   "index": 165,
+   "command": "seq",
+   "output": "seq: missing operand\nTry 'seq --help' for more information.\nrc=1"
+  },
+  {
+   "index": 166,
+   "command": "seq abc",
+   "output": "seq: invalid floating point argument: \u2018abc\u2019\nTry 'seq --help' for more information.\nrc=1"
+  },
+  {
+   "index": 167,
+   "command": "seq 1 2 3 4",
+   "output": "seq: extra operand \u20184\u2019\nTry 'seq --help' for more information.\nrc=1"
+  },
+  {
+   "index": 168,
+   "command": "seq 0 0 5",
+   "output": "seq: invalid Zero increment value: \u20180\u2019\nTry 'seq --help' for more information.\nrc=1"
+  },
+  {
+   "index": 169,
+   "command": "expr",
+   "output": "expr: missing operand\nTry 'expr --help' for more information.\nrc=2"
+  },
+  {
+   "index": 170,
+   "command": "expr 1 +",
+   "output": "expr: syntax error: missing argument after \u2018+\u2019\nrc=2"
+  },
+  {
+   "index": 171,
+   "command": "expr abc + 1",
+   "output": "expr: non-integer argument\nrc=2"
+  },
+  {
+   "index": 172,
+   "command": "expr 1 / 0",
+   "output": "expr: division by zero\nrc=2"
+  },
+  {
+   "index": 173,
+   "command": "expr 5 % 0",
+   "output": "expr: division by zero\nrc=2"
+  },
+  {
+   "index": 174,
+   "command": "test",
+   "output": "rc=1"
+  },
+  {
+   "index": 175,
+   "command": "[ -z",
+   "output": "bash: [: missing `]'\nrc=2"
+  },
+  {
+   "index": 176,
+   "command": "[ 1 -eq abc ]",
+   "output": "bash: [: abc: integer expression expected\nrc=2"
+  },
+  {
+   "index": 177,
+   "command": "[ a -eq 1 ]",
+   "output": "bash: [: a: integer expression expected\nrc=2"
+  },
+  {
+   "index": 178,
+   "command": "true --bogus",
+   "output": "rc=0"
+  },
+  {
+   "index": 179,
+   "command": "false extra",
+   "output": "rc=1"
+  },
+  {
+   "index": 180,
+   "command": "echo -z",
+   "output": "-z\nrc=0"
+  },
+  {
+   "index": 181,
+   "command": "printf",
+   "output": "printf: usage: printf [-v var] format [arguments]\nrc=2"
+  },
+  {
+   "index": 182,
+   "command": "printf '%d' abc",
+   "output": "bash: printf: abc: invalid number\n0rc=1"
+  },
+  {
+   "index": 183,
+   "command": "printf '%z' 1",
+   "output": "bash: printf: `%z': missing format character\nrc=1"
+  },
+  {
+   "index": 184,
+   "command": "printf '%s'",
+   "output": "rc=0"
+  },
+  {
+   "index": 185,
+   "command": "export 1abc=x",
+   "output": "bash: export: `1abc=x': not a valid identifier\nrc=1"
+  },
+  {
+   "index": 186,
+   "command": "unset 1abc",
+   "output": "rc=0"
+  },
+  {
+   "index": 187,
+   "command": "cd /tmp/w/nothere",
+   "output": "bash: cd: /tmp/w/nothere: No such file or directory\nrc=1"
+  },
+  {
+   "index": 188,
+   "command": "cd /tmp/w/a.txt",
+   "output": "bash: cd: /tmp/w/a.txt: Not a directory\nrc=1"
+  },
+  {
+   "index": 189,
+   "command": "cd a b c",
+   "output": "bash: cd: too many arguments\nrc=1"
+  },
+  {
+   "index": 190,
+   "command": "nosuchcommand",
+   "output": "bash: nosuchcommand: command not found\nrc=127"
+  },
+  {
+   "index": 191,
+   "command": "/tmp/w/a.txt",
+   "output": "bash: /tmp/w/a.txt: Permission denied\nrc=126"
+  },
+  {
+   "index": 192,
+   "command": "/tmp/w/nothere",
+   "output": "bash: /tmp/w/nothere: No such file or directory\nrc=127"
+  },
+  {
+   "index": 193,
+   "command": "./nothere",
+   "output": "bash: ./nothere: No such file or directory\nrc=127"
+  },
+  {
+   "index": 194,
+   "command": "source /tmp/w/nothere",
+   "output": "bash: /tmp/w/nothere: No such file or directory\nrc=1"
+  },
+  {
+   "index": 195,
+   "command": ". /tmp/w/nothere",
+   "output": "bash: /tmp/w/nothere: No such file or directory\nrc=1"
+  },
+  {
+   "index": 196,
+   "command": "exit abc",
+   "output": "bash: exit: abc: numeric argument required"
+  },
+  {
+   "index": 197,
+   "command": "type nosuchcommand",
+   "output": "bash: type: nosuchcommand: not found\nrc=1"
+  },
+  {
+   "index": 198,
+   "command": "which nosuchcommand",
+   "output": "rc=1"
+  },
+  {
+   "index": 199,
+   "command": "command -v nosuchcommand",
+   "output": "rc=1"
+  },
+  {
+   "index": 200,
+   "command": "alias x",
+   "output": "bash: alias: x: not found\nrc=1"
+  },
+  {
+   "index": 201,
+   "command": "unalias nosuchalias",
+   "output": "bash: unalias: nosuchalias: not found\nrc=1"
+  },
+  {
+   "index": 202,
+   "command": "set -z",
+   "output": "bash: set: -z: invalid option\nset: usage: set [-abefhkmnptuvxBCHP] [-o option-name] [--] [arg ...]\nrc=2"
+  },
+  {
+   "index": 203,
+   "command": "shopt -z",
+   "output": "bash: shopt: -z: invalid option\nshopt: usage: shopt [-pqsu] [-o] [optname ...]\nrc=2"
+  },
+  {
+   "index": 204,
+   "command": "kill",
+   "output": "kill: usage: kill [-s sigspec | -n signum | -sigspec] pid | jobspec ... or kill -l [sigspec]\nrc=2"
+  },
+  {
+   "index": 205,
+   "command": "kill -9",
+   "output": "kill: usage: kill [-s sigspec | -n signum | -sigspec] pid | jobspec ... or kill -l [sigspec]\nrc=2"
+  },
+  {
+   "index": 206,
+   "command": "kill abc",
+   "output": "bash: kill: abc: arguments must be process or job IDs\nrc=1"
+  },
+  {
+   "index": 207,
+   "command": "kill -z 1",
+   "output": "bash: kill: z: invalid signal specification\nrc=1"
+  },
+  {
+   "index": 208,
+   "command": "kill 999999",
+   "output": "bash: kill: (999999) - No such process\nrc=1"
+  },
+  {
+   "index": 209,
+   "command": "env -z",
+   "output": "env: invalid option -- 'z'\nTry 'env --help' for more information.\nrc=125"
+  },
+  {
+   "index": 210,
+   "command": "env nosuchcommand",
+   "output": "env: \u2018nosuchcommand\u2019: No such file or directory\nrc=127"
+  },
+  {
+   "index": 211,
+   "command": "id nosuchuser",
+   "output": "id: \u2018nosuchuser\u2019: no such user\nrc=1"
+  },
+  {
+   "index": 212,
+   "command": "id -z",
+   "output": "id: option --zero not permitted in default format\nrc=1"
+  },
+  {
+   "index": 213,
+   "command": "groups nosuchuser",
+   "output": "groups: \u2018nosuchuser\u2019: no such user\nrc=1"
+  },
+  {
+   "index": 214,
+   "command": "whoami extra",
+   "output": "whoami: extra operand \u2018extra\u2019\nTry 'whoami --help' for more information.\nrc=1"
+  },
+  {
+   "index": 215,
+   "command": "hostname -z",
+   "output": "hostname: invalid option -- 'z'\nUsage: hostname [-b] {hostname|-F file}         set host name (from file)\n       hostname [-a|-A|-d|-f|-i|-I|-s|-y]       display formatted name\n       hostname                                 display host name\n\n       {yp,nis,}domainname {nisdomain|-F file}  set NIS domain name (from file)\n       {yp,nis,}domainname                      display NIS domain name\n\n       dnsdomainname                            display dns domain name\n\n       hostname -V|--version|-h|--help          print info and exit\n\nProgram name:\n       {yp,nis,}domainname=hostname -y\n       dnsdomainname=hostname -d\n\nProgram options:\n    -a, --alias            alias names\n    -A, --all-fqdns        all long host names (FQDNs)\n    -b, --boot             set default hostname if none available\n    -d, --domain           DNS domain name\n    -f, --fqdn, --long     long host name (FQDN)\n    -F, --file             read host name or NIS domain name from given file\n    -i, --ip-address       addresses for the host name\n    -I, --all-ip-addresses all addresses for the host\n    -s, --short            short host name\n    -y, --yp, --nis        NIS/YP domain name\n\nDescription:\n   This command can get or set the host name or the NIS domain name. You can\n   also get the DNS domain or the FQDN (fully qualified domain name).\n   Unless you are using bind or NIS for host lookups you can change the\n   FQDN (Fully Qualified Domain Name) and the DNS domain name (which is\n   part of the FQDN) in the /etc/hosts file.\nrc=255"
+  },
+  {
+   "index": 216,
+   "command": "uname -z",
+   "output": "uname: invalid option -- 'z'\nTry 'uname --help' for more information.\nrc=1"
+  },
+  {
+   "index": 217,
+   "command": "uname extra",
+   "output": "uname: extra operand \u2018extra\u2019\nTry 'uname --help' for more information.\nrc=1"
+  },
+  {
+   "index": 218,
+   "command": "chgrp",
+   "output": "chgrp: missing operand\nTry 'chgrp --help' for more information.\nrc=1"
+  },
+  {
+   "index": 219,
+   "command": "chgrp nosuchgroup /tmp/w/a.txt",
+   "output": "chgrp: invalid group: \u2018nosuchgroup\u2019\nrc=1"
+  },
+  {
+   "index": 220,
+   "command": "tee /tmp/w/nodir/x",
+   "output": "tee: /tmp/w/nodir/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 221,
+   "command": "tee -z",
+   "output": "tee: invalid option -- 'z'\nTry 'tee --help' for more information.\nrc=1"
+  },
+  {
+   "index": 222,
+   "command": "od -z",
+   "output": "od: invalid option -- 'z'\nTry 'od --help' for more information.\nrc=1"
+  },
+  {
+   "index": 223,
+   "command": "od /tmp/w/nothere",
+   "output": "od: /tmp/w/nothere: No such file or directory\nrc=1"
+  },
+  {
+   "index": 224,
+   "command": "file",
+   "output": "bash: file: command not found\nrc=127"
+  },
+  {
+   "index": 225,
+   "command": "file /tmp/w/nothere",
+   "output": "bash: file: command not found\nrc=127"
+  },
+  {
+   "index": 226,
+   "command": "diff",
+   "output": "diff: missing operand after 'diff'\ndiff: Try 'diff --help' for more information.\nrc=2"
+  },
+  {
+   "index": 227,
+   "command": "diff /tmp/w/a.txt",
+   "output": "diff: missing operand after '/tmp/w/a.txt'\ndiff: Try 'diff --help' for more information.\nrc=2"
+  },
+  {
+   "index": 228,
+   "command": "diff /tmp/w/a.txt /tmp/w/nothere",
+   "output": "diff: /tmp/w/nothere: No such file or directory\nrc=2"
+  },
+  {
+   "index": 229,
+   "command": "diff -z a b",
+   "output": "diff: invalid option -- 'z'\ndiff: Try 'diff --help' for more information.\nrc=2"
+  },
+  {
+   "index": 230,
+   "command": "diff /tmp/w/a.txt /tmp/w/a.txt",
+   "output": "rc=0"
+  },
+  {
+   "index": 231,
+   "command": "cmp /tmp/w/a.txt",
+   "output": "cmp: EOF on - which is empty\nrc=1"
+  },
+  {
+   "index": 232,
+   "command": "cmp /tmp/w/a.txt /tmp/w/nothere",
+   "output": "cmp: /tmp/w/nothere: No such file or directory\nrc=2"
+  },
+  {
+   "index": 233,
+   "command": "cmp /tmp/w/a.txt /tmp/w/b.txt",
+   "output": "/tmp/w/a.txt /tmp/w/b.txt differ: byte 1, line 1\nrc=1"
+  }
+ ]
+}
