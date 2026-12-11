@@ -46,7 +46,7 @@ registerView({
         const referenced = referencedKeyOf(c, parent);
         const enabled = c.enabled !== false;
         const indexName = c.indexName ?? c.name;
-        const backedByIndex = (c.type === 'PRIMARY_KEY' || c.type === 'UNIQUE') && storage.getIndexes(t.schema).some(i => i.name === indexName);
+        const backedByIndex = enabled && (c.type === 'PRIMARY_KEY' || c.type === 'UNIQUE') && storage.getIndexes(t.schema).some(i => i.name === indexName);
         rows.push([
           t.schema, c.name, typeCodeOf(c), t.name, searchCondition, searchCondition,
           referenced && parent ? parent.schema : null, referenced?.name ?? null,

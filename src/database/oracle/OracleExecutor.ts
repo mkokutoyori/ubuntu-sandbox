@@ -5893,8 +5893,16 @@ export class OracleExecutor extends BaseExecutor {
             }
           }
         }
+        const wasEnabled = target.enabled !== false;
         target.enabled = enabled;
         target.validated = enabled && validate;
+        if (target.type === 'PRIMARY_KEY' || target.type === 'UNIQUE') {
+          const backing = target.indexName ?? target.name;
+          if (wasEnabled && !enabled) { if (target.indexReused !== true) this.storage.dropIndex(schema, backing); }
+          else if (!wasEnabled && enabled && !this.storage.getIndexes(schema).some(i => i.name === backing)) {
+            this.storage.createIndex(schema, { name: backing, tableName, columns: target.columns, unique: true });
+          }
+        }
         if (action.initiallyDeferred !== undefined && target.deferrable === true) target.initiallyDeferred = action.initiallyDeferred;
         target.lastChange = hostNowDate();
       } else if (
@@ -6614,7 +6622,7 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private targetIsDroppable(schema: string, name: string): boolean {
-    return !this.storage.tableExists(schema, name) && !this.storage.viewExists(schema, name) && this.storage.sequenceExists(schema, name);
+    return this.storage.tableExists(schema, name) || this.storage.viewExists(schema, name) || this.storage.sequenceExists(schema, name);
   }
 
   private executeDropSynonym(stmt: DropSynonymStatement): ResultSet {
