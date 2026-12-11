@@ -25,6 +25,7 @@ import { through, settle } from '../../engine/executor/Continuation';
 import { DEFAULT_OS_CONTEXT, type OsSecurityContext } from '../security/types';
 import type { ResultSet, ColumnMeta } from '../../engine/executor/ResultSet';
 import { ORACLE_ERRORS, oracleError, oracleErrorCode } from '../OracleConfig';
+import { INVALID_LOGON, logonIsMalformed, SqlPlusLoginDialog } from './SqlPlusLoginDialog';
 import { ParserError } from '../../engine/parser/ParserError';
 import { DatabaseError } from '../../engine/types/DatabaseError';
 import type { RecoveryRunner } from './RecoveryRunner';
@@ -575,8 +576,7 @@ export class SQLPlusSession {
     this.clientOnly = clientOnly;
   }
 
-  private pendingAccept: { name: string; fallback: string | null; numeric: boolean } | null = null;
-  private unfinishedLine = '';
+  private pendingAccept: { name: string; fallback: string | null; numeric: boolean; prompt: string; hidden: boolean } | null = null;
   private pendingSubstitution: { sql: string; names: { name: string; persist: boolean }[]; answered: number; command?: boolean } | null = null;
 
   private missingSubstitutions(sql: string): { name: string; persist: boolean }[] {
@@ -598,16 +598,63 @@ export class SQLPlusSession {
     let fallback: string | null = null;
     let promptText: string | null = null;
     let numeric = false;
+    let hidden = false;
     for (let index = 1; index < words.length; index++) {
       const word = words[index].toUpperCase();
       if (/^NUM(?:B(?:E(?:R)?)?)?$/.test(word)) numeric = true;
+      if (word === 'HIDE') hidden = true;
       if (/^DEF(?:A(?:U(?:L(?:T)?)?)?)?$/.test(word) && words[index + 1] !== undefined) fallback = unquote(words[++index]);
       else if (/^PRO(?:M(?:P(?:T)?)?)?$/.test(word) && words[index + 1] !== undefined) promptText = unquote(words[++index]);
       else if (/^FOR(?:M(?:A(?:T)?)?)?$/.test(word)) index++;
     }
-    this.pendingAccept = { name: words[0].toUpperCase(), fallback, numeric };
-    this.unfinishedLine = promptText ?? '';
-    return this.ok();
+    this.pendingAccept = { name: words[0].toUpperCase(), fallback, numeric, prompt: promptText ?? '', hidden };
+    return hidden ? { ...this.ok(), pendingInput: { kind: 'password', promptText: promptText ?? '' } } : this.ok();
+  }
+
+  private connectDialog: SqlPlusLoginDialog | null = null;
+
+  private pendingReadPrompt(): string | null {
+    if (this.connectDialog !== null) return this.silent ? '' : this.connectDialog.prompt();
+    if (this.pendingSubstitution !== null) return `Enter value for ${this.pendingSubstitution.names[this.pendingSubstitution.answered].name.toLowerCase()}: `;
+    return this.pendingAccept === null ? null : this.pendingAccept.prompt;
+  }
+
+  private answerRead(line: string): SQLPlusResult {
+    if (this.connectDialog !== null) return this.answerConnectDialog(line);
+    return this.pendingSubstitution !== null ? this.answerSubstitution(line) : this.answerAccept(line);
+  }
+
+  private readIsHidden(): boolean {
+    return this.pendingAccept?.hidden === true || this.connectDialog?.askingPassword() === true;
+  }
+
+  private openConnectDialog(logon: string): SQLPlusResult {
+    this.connectDialog = new SqlPlusLoginDialog(null);
+    return logon === '' ? this.ok() : this.answerConnectDialog(logon);
+  }
+
+  private answerConnectDialog(line: string): SQLPlusResult {
+    const reply = this.connectDialog!.accept(line);
+    if (reply.kind === 'ask-password') return { ...this.ok(), pendingInput: { kind: 'password', promptText: reply.promptText } };
+    this.connectDialog = null;
+    if (reply.kind === 'invalid') return this.ok([...INVALID_LOGON]);
+    if (reply.kind === 'no-user') return this.ok(this.errorReport([ORACLE_ERRORS.ORA_01017]));
+    return this.connectCommand(reply.args.join(' '));
+  }
+
+  private connectCommand(args: string): SQLPlusResult {
+    const connected = this.handleConnect(args);
+    return this.silent ? { ...connected, output: connected.output.filter(line => line !== CONNECTED && line !== CONNECTED_TO_IDLE_INSTANCE) } : connected;
+  }
+
+  endOfInput(): SQLPlusResult {
+    if (this.pendingSubstitution !== null) {
+      this.pendingSubstitution = null;
+      return this.ok(['', ORACLE_ERRORS.SP2_0546]);
+    }
+    this.pendingAccept = null;
+    this.connectDialog = null;
+    return this.exitSession([], '');
   }
 
   private answerAccept(line: string): SQLPlusResult {
@@ -623,9 +670,7 @@ export class SQLPlusSession {
     const entry = pending.names[pending.answered];
     this.defines.set(entry.name, line.trim());
     pending.answered++;
-    if (pending.answered < pending.names.length) {
-      return { output: [`Enter value for ${pending.names[pending.answered].name.toLowerCase()}: `], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
-    }
+    if (pending.answered < pending.names.length) return this.ok();
     this.pendingSubstitution = null;
     const result = pending.command === true ? this.processLineInner(pending.sql) : this.executeSql(pending.sql);
     for (const name of pending.names) if (!name.persist) this.defines.delete(name.name);
@@ -844,19 +889,14 @@ export class SQLPlusSession {
 
   processLineSliced(line: string, sliceMs: number): SQLPlusResult {
     if (this.passwordChange !== null) return this.answerPasswordChange(line);
-    if (this.pendingSubstitution !== null) return this.answerSubstitution(line);
-    if (this.pendingAccept !== null) return this.answerAccept(line);
-    const promptBefore = this.lastPromptShown ?? this.getPrompt();
-    if (!this.silent) this.recordInSpool([`${promptBefore}${line}`]);
+    const readPrompt = this.pendingReadPrompt();
+    if (readPrompt !== null) this.recordInSpool([`${readPrompt}${this.readIsHidden() ? '' : line}`]);
+    else if (!this.silent) this.recordInSpool([`${this.lastPromptShown ?? this.getPrompt()}${line}`]);
     return through<SQLPlusResult>(
       (run) => this.atHostTime(run),
-      () => this.withLineSlice(sliceMs, () => this.processLineInner(line)),
+      () => this.withLineSlice(sliceMs, () => (readPrompt === null ? this.processLineInner(line) : this.answerRead(line))),
       (settled) => this.atHostTime(() => {
         let result = settled;
-        if (this.unfinishedLine !== '' && this.pendingAccept === null && result.output.length > 0) {
-          result = { ...result, output: [`${this.unfinishedLine}${result.output[0]}`, ...result.output.slice(1)] };
-          this.unfinishedLine = '';
-        }
         this.recordInSpool(result.spooled ?? result.output);
         this.flushSpool();
         this.closeSpoolIfAsked();
@@ -868,7 +908,7 @@ export class SQLPlusSession {
         } else {
           this.unknownCommandStreak = 0;
         }
-        if (this.silent) result = { ...result, prompt: '' };
+        if (this.silent) result = { ...result, prompt: this.pendingReadPrompt() ?? '' };
         this.lastPromptShown = result.prompt;
         return result;
       }),
@@ -1183,11 +1223,9 @@ export class SQLPlusSession {
       },
       {
         name: 'CONNECT',
-        matches: prefixOnly('CONN', 'CONNECT'),
+        matches: wordOrPrefix('CONN', 'CONNECT'),
         run: (trimmed, upper) => {
-          const args = upper.startsWith('CONN ') ? trimmed.substring(5).trim() : trimmed.substring(8).trim();
-          const connected = this.handleConnect(args);
-          return this.silent ? { ...connected, output: connected.output.filter(line => line !== CONNECTED && line !== CONNECTED_TO_IDLE_INSTANCE) } : connected;
+          return this.connectCommand(upper.startsWith('CONN ') ? trimmed.substring(5).trim() : trimmed.substring(8).trim());
         },
       },
       {
@@ -1223,7 +1261,7 @@ export class SQLPlusSession {
           const missing = this.missingSubstitutions(text);
           if (missing.length > 0) {
             this.pendingSubstitution = { sql: trimmed, names: missing, answered: 0, command: true };
-            return { output: [`Enter value for ${missing[0].name.toLowerCase()}: `], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+            return this.ok();
           }
           return this.ok(this.tabbed([this.substituteDefines(text).sql]));
         },
@@ -1464,7 +1502,7 @@ export class SQLPlusSession {
     const missing = this.missingSubstitutions(sql);
     if (missing.length > 0) {
       this.pendingSubstitution = { sql, names: missing, answered: 0 };
-      return { output: [`Enter value for ${missing[0].name.toLowerCase()}: `], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+      return this.ok();
     }
     const substituted = this.substituteDefines(sql);
     sql = substituted.sql;
@@ -2437,6 +2475,7 @@ export class SQLPlusSession {
     let username = '';
     let password = '';
     let sysdba = false;
+    if (logonIsMalformed(args)) return this.ok([...INVALID_LOGON]);
 
     const upper = args.toUpperCase();
     if (upper.includes('AS SYSDBA')) {
@@ -2444,6 +2483,7 @@ export class SQLPlusSession {
     }
 
     const connStr = args.replace(/\s+AS\s+SYSDBA/i, '').trim();
+    if (connStr === '' && !sysdba) return this.openConnectDialog('');
     if (connStr === '/' || connStr === '') {
       // A bare `/` is always a LOCAL bequeath connection; reset any 'tcp'
       // transport left over from a prior `user/pass@identifier` CONNECT so
@@ -2455,22 +2495,14 @@ export class SQLPlusSession {
         const loginOutput = this.login('SYS', '', true);
         return { output: loginOutput, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
       }
-      return { output: ['ERROR:', 'SP2-0306: Invalid option.'], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+      return { output: ['ERROR:', ORACLE_ERRORS.SP2_0306], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
     }
 
-    if (connStr.includes('/')) {
-      // Split on the FIRST slash only — EZConnect identifiers carry
-      // slashes of their own (user/pass@//host:port/service).
-      const slash = connStr.indexOf('/');
-      username = connStr.slice(0, slash);
-      password = connStr.slice(slash + 1);
-    } else {
-      username = connStr;
-      // In real SQL*Plus, this would prompt for password interactively.
-      // Since interactive password prompt in CONNECT is not supported in simulator,
-      // provide a helpful error message.
-      return { output: ['ERROR:', `SP2-0306: Invalid option.`, `Usage: CONNECT username/password[@connect_identifier] [AS SYSDBA]`], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
-    }
+    const credentials = connStr.includes('@') ? connStr.slice(0, connStr.indexOf('@')) : connStr;
+    if (!credentials.includes('/')) return this.openConnectDialog(args);
+    const slash = connStr.indexOf('/');
+    username = connStr.slice(0, slash);
+    password = connStr.slice(slash + 1);
 
     // user/password@connect_identifier goes through Oracle Net (local
     // listener or a remote host across the simulated network); a plain
@@ -3115,7 +3147,7 @@ export class SQLPlusSession {
   // ── Prompt ───────────────────────────────────────────────────────
 
   getPrompt(): string {
-    return this.silent ? '' : this.settings.sqlprompt;
+    return this.pendingReadPrompt() ?? (this.silent ? '' : this.settings.sqlprompt);
   }
 
   isConnected(): boolean {

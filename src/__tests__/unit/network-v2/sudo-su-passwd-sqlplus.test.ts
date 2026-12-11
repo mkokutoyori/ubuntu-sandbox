@@ -581,11 +581,11 @@ describe('Group 6: SQLPlus session management', () => {
     expect(session.isConnected()).toBe(true);
   });
 
-  it('should handle CONNECT without password with helpful error', () => {
+  it('should ask for the password of a CONNECT without one', () => {
     const { session } = createSQLPlusSession('test-device-14', ['/', 'as', 'sysdba']);
     const result = session.processLine('CONNECT scott');
-    expect(result.output.some(l => l.includes('SP2-0306'))).toBe(true);
-    expect(result.output.some(l => l.includes('Usage'))).toBe(true);
+    expect(result.pendingInput).toEqual({ kind: 'password', promptText: 'Enter password: ' });
+    expect(session.processLine('tiger').output).toContain('Connected.');
   });
 
   it('should handle unknown SET option', () => {
