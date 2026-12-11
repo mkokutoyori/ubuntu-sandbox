@@ -241,6 +241,26 @@ export function showTrailingError(statement: string): RmanError | null {
   return known ? identifierError(word.toLowerCase(), 'for, ;', column) : null;
 }
 
+export function configureSyntaxError(statement: string): RmanError | null {
+  const text = statement.trim();
+  const end = text.length + 1;
+  const rules: ReadonlyArray<readonly [RegExp, (match: RegExpExecArray) => RmanError]> = [
+    [/^CONFIGURE\s+DEVICE\s+TYPE\s+DISK$/i, () => identifierError(';', 'backup, clear, parallelism, sparse', end)],
+    [/^CONFIGURE\s+DEVICE\s+TYPE\s+DISK\s+PARALLELISM$/i, () => identifierError(';', 'integer', end)],
+    [/^CONFIGURE\s+DEVICE\s+TYPE\s+DISK\s+SPARSE$/i, () => identifierError(';', 'off, on', end)],
+    [/^CONFIGURE\s+RETENTION\s+POLICY\s+TO\s+REDUNDANCY\s+([A-Za-z_]\w*)$/i, match => identifierError('identifier', 'integer, ', end - match[1].length, match[1])],
+    [/^CONFIGURE\s+RETENTION\s+POLICY\s+TO\s+NONE\s+([A-Za-z_]\w*)\b/i, match => identifierError(match[1].toLowerCase(), 'for, ;', match[0].length - match[1].length + 1)],
+    [/^CONFIGURE\s+BACKUP\s+OPTIMIZATION\s+(?!ON$|OFF$|CLEAR$)([A-Za-z_]\w*)$/i, match => identifierError('identifier', 'clear, off, on', end - match[1].length, match[1])],
+    [/^CONFIGURE\s+EXCLUDE\s+(CLEAR)\b/i, match => identifierError('clear', 'for', match[0].length - match[1].length + 1)],
+    [/^CONFIGURE\s+AUXNAME\s+FOR\s+DATAFILE\s+(ALL)\b/i, match => identifierError('all', 'double-quoted-string, integer, single-quoted-string', match[0].length - match[1].length + 1)],
+  ];
+  for (const [pattern, build] of rules) {
+    const match = pattern.exec(text);
+    if (match !== null) return build(match);
+  }
+  return null;
+}
+
 export function releaseChannelNameError(statement: string): RmanError | null {
   const named = /^RELEASE\s+CHANNEL\s+(\S+)$/i.exec(statement.trim());
   return named === null ? null : identifierError('identifier', ';', statement.trimEnd().length - named[1].length + 1, named[1]);
