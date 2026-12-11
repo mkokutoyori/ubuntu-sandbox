@@ -50,6 +50,11 @@ export class BackupCommand implements IRmanCommand<void> {
     const opts = parseBackupOptions(all);
     if (this.forceCompressed) opts.compressed = true;
     if (this.forceAsCopy)     opts.asCopy     = true;
+    const defaultType = cmdCtx.config?.snapshot().defaultBackupType;
+    if (cmdCtx.explicitBackupType !== true && !opts.asCopy && (this.mode === 'database' || this.mode === 'tablespace' || this.mode === 'datafile')) {
+      if (defaultType === 'COMPRESSED BACKUPSET') opts.compressed = true;
+      if (defaultType === 'COPY') opts.asCopy = true;
+    }
     if (this.notBackedUpFromArg0) {
       const n = Number(args[0]);
       if (Number.isFinite(n)) opts.notBackedUpNTimes = n;
@@ -87,7 +92,9 @@ export class BackupCommand implements IRmanCommand<void> {
     const excluded = [...(cmdCtx.config?.snapshot().excludedTablespaces ?? [])];
 
     const leadingControlfile = opts.includeControlfile === true && !opts.asCopy && (this.mode === 'database' || this.mode === 'tablespace' || this.mode === 'datafile');
-    const run = (job: RmanJob): Result<void, RmanError> => engine.run(keepsLogs || systemSet ? JobBuilder.withBanner(job, { start: true, finish: false }) : leadingControlfile ? JobBuilder.withBanner(JobBuilder.continuingSet(job), { start: false, finish: true }) : job);
+    const maxSetSize = maxSetSizeBytes(all) ?? maxSetSizeBytes(`MAXSETSIZE ${configured?.maxSetSize ?? 'UNLIMITED'}`);
+    const sized = (job: RmanJob): RmanJob => (maxSetSize !== undefined && ['database', 'tablespace', 'datafile', 'incremental', 'incrementalTablespace', 'incrementalDatafile'].includes(this.mode) ? JobBuilder.withMaxSetSize(job, maxSetSize) : job);
+    const run = (job: RmanJob): Result<void, RmanError> => engine.run(sized(keepsLogs || systemSet ? JobBuilder.withBanner(job, { start: true, finish: false }) : leadingControlfile ? JobBuilder.withBanner(JobBuilder.continuingSet(job), { start: false, finish: true }) : job));
     if (leadingControlfile) {
       opts.tag ??= RmanTag.generate(rmanWall(cmdCtx.ctx)).label;
       const first = engine.run(JobBuilder.withBanner(JobBuilder.backupControlfile({ tag: opts.tag, format: opts.format }), { start: true, finish: false }));
@@ -277,10 +284,17 @@ export interface BackupOptions {
 }
 
 export function maxPieceSizeBytes(text: string | undefined): number | undefined {
-  const match = (text ?? '').match(/\bMAX(?:PIECE|SET)SIZE\s+(\d+)\s*([KMG])?/i);
+  return sizeBytes(/\bMAXPIECESIZE\s+(\d+)\s*([KMG])?/i.exec(text ?? ''));
+}
+
+export function maxSetSizeBytes(text: string | undefined): number | undefined {
+  return sizeBytes(/\b(?:MAXSETSIZE\s+TO\s+|MAXSETSIZE\s+)(\d+)\s*([KMGT])?/i.exec(text ?? ''));
+}
+
+function sizeBytes(match: RegExpExecArray | null): number | undefined {
   if (match === null) return undefined;
   const unit = match[2]?.toUpperCase();
-  return Number(match[1]) * (unit === 'G' ? 1_073_741_824 : unit === 'M' ? 1_048_576 : unit === 'K' ? 1024 : 1);
+  return Number(match[1]) * (unit === 'T' ? 1024 ** 4 : unit === 'G' ? 1024 ** 3 : unit === 'M' ? 1024 ** 2 : unit === 'K' ? 1024 : 1);
 }
 
 export function parseBackupOptions(text: string): BackupOptions {

@@ -98,6 +98,11 @@ export class RmanCommandDispatcher {
       const refused = cmdCtx.engine.run(JobBuilder.backupDatabase({ refusal }));
       return refused.ok ? ok([]) : (refused as Result<string[], RmanError>);
     }
+    const requestedDevice = /^BACKUP\s+DEVICE\s+TYPE\s+(DISK|SBT)\b/i.exec(line.trim())?.[1]?.toUpperCase() ?? cmdCtx.config?.snapshot().defaultDeviceType ?? 'DISK';
+    if (/^BACKUP\b/i.test(line.trim()) && !/^BACKUP\s+VALIDATE\b/i.test(line.trim()) && requestedDevice === 'SBT') {
+      const failed = cmdCtx.engine.run(JobBuilder.onTape(JobBuilder.backupDatabase({})));
+      return failed.ok ? ok([]) : (failed as Result<string[], RmanError>);
+    }
     const listBackup = parseListBackup(trimmed);
     if (listBackup?.kind === 'syntax') return err(listBackup.error);
     if (listBackup?.kind === 'request') {
@@ -113,7 +118,7 @@ export class RmanCommandDispatcher {
       if (m) {
         const capturedRaw = trimmed.match(pattern);
         const args = (capturedRaw ?? m).slice(1).filter((x): x is string => x !== undefined);
-        const r = command.execute(args, cmdCtx);
+        const r = command.execute(args, /^BACKUP\s+AS\s+(?:COMPRESSED\s+BACKUPSET|BACKUPSET|COPY)\b/i.test(line.trim()) ? { ...cmdCtx, explicitBackupType: true } : cmdCtx);
         if (!r.ok) return r as Result<string[], RmanError>;
         const value = r.value;
         return ok(Array.isArray(value) ? (value as string[]) : []);
@@ -205,9 +210,9 @@ export class RmanCommandDispatcher {
       { pattern: /^BACKUP DATABASE(.*)$/i,                         command: new BackupCommand('database') },
       { pattern: /^BACKUP ARCHIVELOG ALL(.*)$/i,                   command: new BackupCommand('archivelog') },
       { pattern: /^BACKUP ARCHIVELOG ((?:FROM SCN|FROM SEQUENCE|UNTIL SEQUENCE|SEQUENCE) \d+.*)$/i, command: new BackupCommand('archivelog') },
-      { pattern: /^BACKUP TABLESPACE ([\w$#]+(?:\s*,\s*[\w$#]+)*)(\s+TAG\b.*|\s+FORMAT\b.*|\s+COMPRESSED\b.*|\s+KEEP\b.*|\s+DELETE\b.*|\s+INCLUDE\b.*|(?:\s+SKIP\s+(?:READONLY|OFFLINE))+\b.*|\s+NOT\s+BACKED\s+UP\s+SINCE\s+TIME\b.*|\s+NOT\s+BACKED\s+UP\s+\d+\s+TIMES\b.*|)$/i,
+      { pattern: /^BACKUP TABLESPACE ([\w$#]+(?:\s*,\s*[\w$#]+)*)(\s+TAG\b.*|\s+FORMAT\b.*|\s+MAXSETSIZE\b.*|\s+COMPRESSED\b.*|\s+KEEP\b.*|\s+DELETE\b.*|\s+INCLUDE\b.*|(?:\s+SKIP\s+(?:READONLY|OFFLINE))+\b.*|\s+NOT\s+BACKED\s+UP\s+SINCE\s+TIME\b.*|\s+NOT\s+BACKED\s+UP\s+\d+\s+TIMES\b.*|)$/i,
                                                                    command: new BackupCommand('tablespace') },
-      { pattern: /^BACKUP DATAFILE (\d+(?:\s*,\s*\d+)*)(\s+TAG\b.*|\s+FORMAT\b.*|\s+COMPRESSED\b.*|\s+KEEP\b.*|\s+DELETE\b.*|\s+INCLUDE\b.*|(?:\s+SKIP\s+(?:READONLY|OFFLINE))+\b.*|\s+NOT\s+BACKED\s+UP\s+SINCE\s+TIME\b.*|\s+NOT\s+BACKED\s+UP\s+\d+\s+TIMES\b.*|)$/i,
+      { pattern: /^BACKUP DATAFILE (\d+(?:\s*,\s*\d+)*)(\s+TAG\b.*|\s+FORMAT\b.*|\s+MAXSETSIZE\b.*|\s+COMPRESSED\b.*|\s+KEEP\b.*|\s+DELETE\b.*|\s+INCLUDE\b.*|(?:\s+SKIP\s+(?:READONLY|OFFLINE))+\b.*|\s+NOT\s+BACKED\s+UP\s+SINCE\s+TIME\b.*|\s+NOT\s+BACKED\s+UP\s+\d+\s+TIMES\b.*|)$/i,
                                                                    command: new BackupCommand('datafile')   },
       { pattern: /^BACKUP SPFILE(.*)$/i,                           command: new BackupCommand('spfile')     },
       { pattern: /^(BACKUP (?:RECOVERY AREA|DB_RECOVERY_FILE_DEST)(?:\s.*)?)$/i,   command: new BackupCommand('recoveryArea') },
@@ -221,7 +226,7 @@ export class RmanCommandDispatcher {
       // matcher la pattern DATABASE accidentellement
       { pattern: /^RESTORE CONTROLFILE((?: TO '[^']+')?(?: FROM (?:AUTOBACKUP|'[^']+'))?(?: VALIDATE)?)$/i, command: new RestoreSystemCommand('controlfile') },
       { pattern: /^RESTORE SPFILE((?: TO (?:PFILE )?'[^']+')?(?: FROM (?:AUTOBACKUP|'[^']+'))?(?: VALIDATE)?)$/i,       command: new RestoreSystemCommand('spfile') },
-      { pattern: /^RESTORE ARCHIVELOG ((?:ALL|FROM SEQUENCE \d+(?: UNTIL SEQUENCE \d+)?|UNTIL SEQUENCE \d+|SEQUENCE \d+|FROM SCN \d+)(?: THREAD \d+)?)( VALIDATE)?$/i, command: new RestoreArchivelogCommand() },
+      { pattern: /^RESTORE ARCHIVELOG ((?:ALL|FROM SEQUENCE \d+(?: UNTIL SEQUENCE \d+)?|UNTIL SEQUENCE \d+|SEQUENCE \d+|FROM SCN \d+(?: UNTIL SCN \d+)?|UNTIL SCN \d+|FROM TIME '[^']+'(?: UNTIL TIME '[^']+')?|UNTIL TIME '[^']+'|LIKE '[^']*')(?: THREAD \d+)?)((?: (?:VALIDATE|PREVIEW))*)$/i, command: new RestoreArchivelogCommand() },
       { pattern: /^RESTORE (DATABASE)(?:\s+(.*))?$/i,     command: new RestoreCommand() },
       { pattern: /^RESTORE (TABLESPACE) (\S+)(?:\s+(.*))?$/i, command: new RestoreCommand() },
       { pattern: /^RESTORE (DATAFILE) (\d+)(?:\s+(.*))?$/i,   command: new RestoreCommand() },
