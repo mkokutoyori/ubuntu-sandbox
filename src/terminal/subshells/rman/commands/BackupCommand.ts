@@ -67,6 +67,7 @@ export class BackupCommand implements IRmanCommand<void> {
     const keepsLogs = opts.keepUntilTime !== undefined && !opts.keepForever && KEEP_COMPANION_MODES.has(this.mode);
     if (keepsLogs) opts.keepLogs = cmdCtx.ctx.isArchiveLogMode?.() === true ? 'required' : 'none';
     const datafileSetsBefore = this._newestDatafileSetKey(cmdCtx);
+    const setsBefore = this._newestSetKey(cmdCtx);
     const systemSet = !keepsLogs && !opts.asCopy && !opts.includeControlfile && !/\bPLUS\s+ARCHIVELOG\b/i.test(all) && cmdCtx.config?.snapshot().controlfileAutobackup !== true && this._backsUpSystemDatafile(args, cmdCtx);
 
     const tolerances = [...(cmdCtx.setMaxCorrupt ?? new Map<number, number>())]
@@ -194,11 +195,16 @@ export class BackupCommand implements IRmanCommand<void> {
     // when CONFIGURE CONTROLFILE AUTOBACKUP ON. Mirrors real Oracle's
     // behaviour. Self-trigger is guarded by `params.what === 'controlfile'`
     // so the autobackup doesn't recurse.
-    if (succeeded && cmdCtx.config?.snapshot().controlfileAutobackup === true) {
+    if (succeeded && this._newestSetKey(cmdCtx) !== setsBefore && cmdCtx.config?.snapshot().controlfileAutobackup === true) {
       const autobackupFormat = cmdCtx.config.snapshot().controlfileAutobackupFormat;
       engine.run(JobBuilder.autobackupControlfile(autobackupFormat === '%F' ? {} : { format: autobackupFormat }));
     }
     return result;
+  }
+
+  private _newestSetKey(cmdCtx: RmanCommandContext): number {
+    const snapshot = cmdCtx.catalog.listAll();
+    return snapshot.ok ? Math.max(0, ...snapshot.value.sets.map(set => set.bsKey)) : 0;
   }
 
   private _newestDatafileSetKey(cmdCtx: RmanCommandContext): number {
@@ -240,7 +246,7 @@ export interface BackupOptions {
   keepForever?: boolean; keepUntilTime?: string; keepLogs?: 'required' | 'none';
   cumulative?: boolean; maxPieceSize?: number;
   encrypted?: boolean; notBackedUpNTimes?: number;
-  asCopy?: boolean; maxCorrupt?: string; forRecoverOfCopy?: boolean; includeControlfile?: boolean;
+  asCopy?: boolean; maxCorrupt?: string; forRecoverOfCopy?: boolean; includeControlfile?: boolean; skipReadOnly?: boolean;
 }
 
 export function parseBackupOptions(text: string): BackupOptions {
@@ -258,6 +264,7 @@ export function parseBackupOptions(text: string): BackupOptions {
   if (keepUntil) out.keepUntilTime = keepUntil[1] ?? keepUntil[2];
   if (/\bCUMULATIVE\b/i.test(text)) out.cumulative = true;
   if (/\bINCLUDE\s+CURRENT\s+CONTROLFILE\b/i.test(text)) out.includeControlfile = true;
+  if (/\bSKIP\s+READONLY\b/i.test(text)) out.skipReadOnly = true;
   if (/\bENCRYPTED\b/i.test(text))  out.encrypted = true;
   if (/\bAS\s+COPY\b/i.test(text))  out.asCopy   = true;
   const notBackedUp = text.match(/\bNOT\s+BACKED\s+UP\s+(\d+)\s+TIMES\b/i);

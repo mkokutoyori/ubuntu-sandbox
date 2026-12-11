@@ -13,6 +13,7 @@ export interface DatafileInfo {
   readonly path:       string;
   readonly sizeBytes:  number;
   readonly tablespace: string;
+  readonly readOnly?:  boolean;
 }
 
 export interface TempfileInfo {

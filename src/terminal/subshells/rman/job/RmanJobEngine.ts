@@ -256,12 +256,20 @@ export class RmanJobEngine implements IRmanJobEngine {
     const tsExclusions = new Set(
       (params.excludeTablespaces ?? '').split(',').map(s => s.trim().toUpperCase()).filter(Boolean),
     );
-    const datafiles = allDatafiles.filter(df => {
+    let datafiles = allDatafiles.filter(df => {
       if (tsExclusions.has(df.tablespace.toUpperCase())) return false;
       if (fileFilters && !fileFilters.has(df.fileNo)) return false;
       if (tsFilters   && !tsFilters.has(df.tablespace.toUpperCase())) return false;
       return true;
     });
+    if (params.skipReadOnly === 'true') {
+      const readOnly = datafiles.filter(df => df.readOnly === true);
+      if (readOnly.length > 0) this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'skip_readonly', pct: 5, message: readOnly.map(df => `skipping read-only file ${df.fileNo}`).join('\n') });
+      datafiles = datafiles.filter(df => df.readOnly !== true);
+      if (datafiles.length === 0) return ok(undefined);
+      this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'start_backup', pct: 10, message: `channel ORA_DISK_1: starting${compressed ? ' compressed' : ''} full datafile backup set` });
+      this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'specify_files', pct: 20, message: 'channel ORA_DISK_1: specifying datafile(s) in backup set' });
+    }
     // `%f` et `%N` ne valent que pour une COPIE IMAGE, qui porte un seul
     // fichier : un jeu de sauvegarde en couvre plusieurs, et il n'y
     // aurait aucun fichier ni aucun tablespace a nommer.
