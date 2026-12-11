@@ -59,10 +59,6 @@
     "command": "show full",
     "reason": "real: \"config system mobile-tunnel\"; simulator: \"config system mobile-tunnel\""
   },
-  "285": {
-    "command": "show",
-    "reason": "real: \"config router bgp\"; simulator: \"config router bgp\""
-  },
   "319": {
     "command": "show full",
     "reason": "real: \"config system vxlan\"; simulator: \"config system vxlan\""
