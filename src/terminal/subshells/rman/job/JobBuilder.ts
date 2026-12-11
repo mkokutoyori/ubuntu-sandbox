@@ -29,7 +29,7 @@ export const JobBuilder = {
   },
 
   backupDatabase(opts: {
-    tag?: string; format?: string; compressed?: boolean;
+    tag?: string; format?: string; compressed?: boolean; deleteInput?: boolean;
     keepForever?: boolean; keepUntilTime?: string; keepLogs?: 'required' | 'none';
     maxPieceSize?: number; encrypted?: boolean;
     notBackedUpNTimes?: number;
@@ -44,6 +44,7 @@ export const JobBuilder = {
     if (opts.tag)              params.tag           = opts.tag;
     if (opts.format)           params.format        = opts.format;
     if (opts.compressed)       params.compressed    = 'true';
+    if (opts.deleteInput)      params.deleteInput   = 'true';
     if (opts.keepForever)      params.keepForever   = 'true';
     if (opts.keepUntilTime)    params.keepUntilTime = opts.keepUntilTime;
     if (opts.keepLogs) params.keepLogs = opts.keepLogs;
@@ -54,8 +55,8 @@ export const JobBuilder = {
       params.excludeTablespaces = opts.excludeTablespaces.map(s => s.toUpperCase()).join(',');
     }
     if (opts.asCopy) params.asCopy = 'true';
-    return _make('BACKUP_DATABASE', opts.asCopy || opts.keepForever || opts.refusal ? [] : [
-      { name: 'start_backup',  pct: 10, message: 'channel ORA_DISK_1: starting full datafile backup set' },
+    return _make('BACKUP_DATABASE', opts.asCopy || opts.keepForever || opts.refusal || opts.deleteInput ? [] : [
+      { name: 'start_backup',  pct: 10, message: `channel ORA_DISK_1: starting${opts.compressed ? ' compressed' : ''} full datafile backup set` },
       { name: 'specify_files', pct: 20, message: 'channel ORA_DISK_1: specifying datafile(s) in backup set' },
     ], params);
   },
@@ -74,10 +75,7 @@ export const JobBuilder = {
     if (opts.range?.thread !== undefined)        params.thread        = String(opts.range.thread);
     if (opts.archiveCurrent)                     params.archiveCurrent = 'true';
     if (opts.notBackedUpNTimes !== undefined)    params.notBackedUpNTimes = String(opts.notBackedUpNTimes);
-    return _make('BACKUP_ARCHIVELOG', [
-      { name: 'start_archivelog', pct: 10, message: 'channel ORA_DISK_1: starting archived log backup set' },
-      { name: 'specify_archivelogs', pct: 30, message: 'channel ORA_DISK_1: specifying archived log(s) in backup set' },
-    ], params);
+    return _make('BACKUP_ARCHIVELOG', [], params);
   },
 
   /** Incremental level 0 (full baseline) or level 1 (changes since 0). */
@@ -94,11 +92,10 @@ export const JobBuilder = {
     if (opts.format) params.format = opts.format;
     if (opts.cumulative) params.cumulative = 'true';
     if (opts.notBackedUpNTimes !== undefined) params.notBackedUpNTimes = String(opts.notBackedUpNTimes);
-    const cumLabel = opts.cumulative ? ' cumulative' : '';
     const noParent = (opts.filesWithoutParent ?? []).map((fileNo, i): JobStep => ({ name: `no_parent_${i}`, pct: 5, message: `no parent backup or copy of datafile ${fileNo} found` }));
     return _make('BACKUP_DATABASE', level !== 0 && level !== 1 ? [] : [
       ...noParent,
-      { name: 'start_backup',  pct: 10, message: `channel ORA_DISK_1: starting${cumLabel} incremental level ${level} datafile backup set` },
+      { name: 'start_backup',  pct: 10, message: `channel ORA_DISK_1: starting incremental level ${level} datafile backup set` },
       { name: 'specify_files', pct: 20, message: 'channel ORA_DISK_1: specifying datafile(s) in backup set' },
     ], params);
   },
@@ -126,8 +123,9 @@ export const JobBuilder = {
   /** BACKUP VALIDATE DATABASE — no piece written, no catalog change. */
   /** VALIDATE (12c+) — scope-aware validation without backup write. */
   validate(opts: {
-    scope: 'DATABASE' | 'TABLESPACE' | 'DATAFILE' | 'BACKUPSET';
+    scope: 'DATABASE' | 'TABLESPACE' | 'DATAFILE' | 'BACKUPSET' | 'CONTROLFILE' | 'SPFILE' | 'COPY';
     tablespace?: string;
+    copyPath?: string;
     fileNo?: number;
     bsKey?: number;
     checkLogical?: boolean;
@@ -140,19 +138,20 @@ export const JobBuilder = {
     if (opts.tablespace) params.tablespace = opts.tablespace.toUpperCase();
     if (opts.fileNo !== undefined) params.fileNo = String(opts.fileNo);
     if (opts.bsKey !== undefined)  params.bsKey  = String(opts.bsKey);
+    if (opts.copyPath !== undefined) params.copyPath = opts.copyPath;
     if (opts.flavor === 'BACKUP') {
       return _make('BACKUP_DATABASE', [
         { name: 'start_validate', pct: 10, message: 'channel ORA_DISK_1: starting full datafile backup set' },
         { name: 'validate_what', pct: 60, message: 'channel ORA_DISK_1: specifying datafile(s) in backup set' },
       ], params);
     }
-    return _make('VALIDATE', opts.scope === 'BACKUPSET' ? [] : [
+    return _make('VALIDATE', opts.scope === 'BACKUPSET' || opts.scope === 'CONTROLFILE' || opts.scope === 'SPFILE' || opts.scope === 'COPY' ? [] : [
       { name: 'start_validate', pct: 10, message: 'channel ORA_DISK_1: starting validation of datafile' },
       { name: 'validate_what',  pct: 60, message: 'channel ORA_DISK_1: specifying datafile(s) for validation' },
     ], params);
   },
 
-  backupDatafile(fileNos: number | ReadonlyArray<number>, opts: { tag?: string; format?: string; compressed?: boolean; asCopy?: boolean; notBackedUpNTimes?: number; maxCorrupt?: string; keepForever?: boolean; keepUntilTime?: string; keepLogs?: 'required' | 'none' } = {}): RmanJob {
+  backupDatafile(fileNos: number | ReadonlyArray<number>, opts: { tag?: string; format?: string; compressed?: boolean; deleteInput?: boolean; asCopy?: boolean; notBackedUpNTimes?: number; maxCorrupt?: string; keepForever?: boolean; keepUntilTime?: string; keepLogs?: 'required' | 'none' } = {}): RmanJob {
     const list = Array.isArray(fileNos) ? fileNos : [fileNos as number];
     const params: Record<string, string> = { fileNo: list.join(',') };
     if (opts.keepForever) params.keepForever = 'true';
@@ -162,10 +161,11 @@ export const JobBuilder = {
     if (opts.tag)        params.tag        = opts.tag;
     if (opts.format)     params.format     = opts.format;
     if (opts.compressed) params.compressed = 'true';
+    if (opts.deleteInput) params.deleteInput = 'true';
     if (opts.asCopy)     params.asCopy     = 'true';
     if (opts.notBackedUpNTimes !== undefined) params.notBackedUpNTimes = String(opts.notBackedUpNTimes);
-    return _make('BACKUP_DATABASE', opts.asCopy || opts.keepForever ? [] : [
-      { name: 'start_backup',  pct: 10, message: 'channel ORA_DISK_1: starting full datafile backup set' },
+    return _make('BACKUP_DATABASE', opts.asCopy || opts.keepForever || opts.deleteInput ? [] : [
+      { name: 'start_backup',  pct: 10, message: `channel ORA_DISK_1: starting${opts.compressed ? ' compressed' : ''} full datafile backup set` },
       { name: 'specify_file',  pct: 20, message: 'channel ORA_DISK_1: specifying datafile(s) in backup set' },
     ], params);
   },
@@ -183,7 +183,7 @@ export const JobBuilder = {
     ], params);
   },
 
-  backupTablespace(tsName: string | ReadonlyArray<string>, opts: { tag?: string; format?: string; asCopy?: boolean; notBackedUpNTimes?: number; maxCorrupt?: string; keepForever?: boolean; keepUntilTime?: string; keepLogs?: 'required' | 'none' } = {}): RmanJob {
+  backupTablespace(tsName: string | ReadonlyArray<string>, opts: { tag?: string; format?: string; asCopy?: boolean; compressed?: boolean; deleteInput?: boolean; notBackedUpNTimes?: number; maxCorrupt?: string; keepForever?: boolean; keepUntilTime?: string; keepLogs?: 'required' | 'none' } = {}): RmanJob {
     const list = (Array.isArray(tsName) ? tsName : [tsName as string]).map(s => s.toUpperCase());
     const params: Record<string, string> = { tablespace: list.join(',') };
     if (opts.keepForever) params.keepForever = 'true';
@@ -193,9 +193,11 @@ export const JobBuilder = {
     if (opts.tag)    params.tag    = opts.tag;
     if (opts.format) params.format = opts.format;
     if (opts.asCopy) params.asCopy = 'true';
+    if (opts.compressed) params.compressed = 'true';
+    if (opts.deleteInput) params.deleteInput = 'true';
     if (opts.notBackedUpNTimes !== undefined) params.notBackedUpNTimes = String(opts.notBackedUpNTimes);
-    return _make('BACKUP_TABLESPACE', opts.asCopy || opts.keepForever ? [] : [
-      { name: 'start_backup', pct: 10, message: 'channel ORA_DISK_1: starting full datafile backup set' },
+    return _make('BACKUP_TABLESPACE', opts.asCopy || opts.keepForever || opts.deleteInput ? [] : [
+      { name: 'start_backup', pct: 10, message: `channel ORA_DISK_1: starting${opts.compressed ? ' compressed' : ''} full datafile backup set` },
       { name: 'backup_ts',    pct: 50, message: 'channel ORA_DISK_1: specifying datafile(s) in backup set' },
     ], params);
   },
@@ -310,13 +312,7 @@ export const JobBuilder = {
     const params: Record<string, string> = { blockScope: opts.scope };
     if (opts.fileNo !== undefined) params.fileNo = String(opts.fileNo);
     if (opts.block  !== undefined) params.block  = String(opts.block);
-    return _make('BLOCK_RECOVER', [
-      { name: 'restoring_blocks', pct: 20, message: 'channel ORA_DISK_1: restoring block(s)' },
-      {
-        name: 'specifying_blocks', pct: 30,
-        message: 'channel ORA_DISK_1: specifying block(s) to restore from backup set',
-      },
-    ], params);
+    return _make('BLOCK_RECOVER', [], params);
   },
 
   recoverCopy(opts: { tag?: string; fileNo?: number } = {}): RmanJob {

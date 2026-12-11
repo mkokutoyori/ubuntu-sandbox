@@ -195,11 +195,15 @@ class ExpressionTyper {
 
   typeOf(expr: Expression): ColumnDataType {
     const type = this.ruleType(expr);
-    if (!isCharacter(type) || expr.type === 'Literal' || expr.type === 'CastExpr' || !isConstant(expr)) return type;
+    if (!isCharacter(type) || expr.type === 'Literal' || expr.type === 'CastExpr' || !isConstant(expr) || this.formatsNumber(expr)) return type;
     const folded = this.scope.constantValue(expr);
     if (folded === undefined) return type;
     const bytes = folded.value === null || folded.value === undefined ? 0 : encoder.encode(String(folded.value)).length;
     return type.name === 'CHAR' ? oracleChar(bytes) : varchar2(bytes);
+  }
+
+  private formatsNumber(expr: Expression): boolean {
+    return expr.type === 'FunctionCall' && expr.name.toUpperCase() === 'TO_CHAR' && expr.args.length > 1 && isNumeric(this.typeOf(expr.args[0]));
   }
 
   private ruleType(expr: Expression): ColumnDataType {

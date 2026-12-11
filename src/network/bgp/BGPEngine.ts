@@ -99,6 +99,11 @@ interface FlapState {
   timer: symbol | null;
 }
 
+export interface BgpRedistribution {
+  source: 'connected' | 'static';
+  accepts?: (network: string, prefixLength: number) => boolean;
+}
+
 export interface BGPConfig {
   dampening?: BgpDampening;
   gracefulRestart?: BgpGracefulRestart;
@@ -106,7 +111,7 @@ export interface BGPConfig {
   routerId?: string;
   networks: BgpNetworkStmt[];
   neighbors: Map<string, BgpNeighborCfg>;
-  redistribute: string[];
+  redistribute: BgpRedistribution[];
   /** `bgp default local-preference <n>` (RFC 4271 LOCAL_PREF seed). */
   defaultLocalPref: number;
 }
@@ -349,13 +354,23 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
 
   /** Prefixes really originated: a `network` stmt backed by a real
    *  connected network (BGP advertises only present routes). */
-  originatedPrefixes(): Array<{ network: IPAddress; mask: SubnetMask }> {
+  originatedPrefixes(): Array<{ network: IPAddress; mask: SubnetMask; origin: BgpOrigin }> {
     const conn = this.deviceCtx.connectedNetworks();
-    const out: Array<{ network: IPAddress; mask: SubnetMask }> = [];
+    const out: Array<{ network: IPAddress; mask: SubnetMask; origin: BgpOrigin }> = [];
     for (const s of this.config.networks) {
       const match = conn.some((c) => sameNet(s.network, s.mask, String(c.network)));
       if (match) {
-        out.push({ network: new IPAddress(s.network), mask: new SubnetMask(s.mask) });
+        out.push({ network: new IPAddress(s.network), mask: new SubnetMask(s.mask), origin: 'igp' });
+      }
+    }
+    for (const redistribution of this.config.redistribute) {
+      const candidates = redistribution.source === 'connected'
+        ? conn.map((c) => ({ network: c.network, mask: c.mask }))
+        : (this.deviceCtx.ribRoutes?.() ?? []).filter((route) => route.type === 'static');
+      for (const candidate of candidates) {
+        const length = candidate.mask.toCIDR();
+        if (redistribution.accepts?.(String(candidate.network), length) === false) continue;
+        out.push({ network: new IPAddress(String(candidate.network)), mask: new SubnetMask(String(candidate.mask)), origin: 'incomplete' });
       }
     }
     return out;
@@ -878,7 +893,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
         network: pre.network, mask: pre.mask, asPath: [], communities: [],
         source: 'originated', nextHop: null, iface: '',
         weight: BGP_WEIGHT_LOCAL, localPref: this.config.defaultLocalPref,
-        origin: 'igp', med: 0,
+        origin: pre.origin, med: 0,
         peerRouterId: this.routerId(), peerIp: '0.0.0.0',
       });
     }

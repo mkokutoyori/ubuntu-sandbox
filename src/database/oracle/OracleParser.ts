@@ -524,19 +524,18 @@ export class OracleParser extends BaseParser {
     if (this.matchWord('PLUGGABLE')) return this.parsePluggableDatabase(pos, 'CREATE');
     if (this.matchKeyword('TYPE')) return this.parseCreateType(pos);
     if (this.matchKeyword('TABLESPACE')) return this.parseCreateTablespace(pos);
-    if (this.matchKeyword('BIGFILE') || this.matchKeyword('SMALLFILE')) {
-      // BIGFILE / SMALLFILE are pure metadata hints; treat as a plain
-      // CREATE TABLESPACE (the simulator doesn't enforce file-count limits).
+    if (this.checkIdentifierOrKeyword('BIGFILE') || this.checkIdentifierOrKeyword('SMALLFILE')) {
+      const bigfile = this.advance().value.toUpperCase() === 'BIGFILE';
       if (this.matchKeyword('TEMPORARY')) {
         this.expectKeyword('TABLESPACE');
-        return this.parseCreateTablespace(pos, true);
+        return this.parseCreateTablespace(pos, true, false, bigfile);
       }
       if (this.matchKeyword('UNDO')) {
         this.expectKeyword('TABLESPACE');
-        return this.parseCreateTablespace(pos, false, true);
+        return this.parseCreateTablespace(pos, false, true, bigfile);
       }
       this.expectKeyword('TABLESPACE');
-      return this.parseCreateTablespace(pos);
+      return this.parseCreateTablespace(pos, false, false, bigfile);
     }
     if (this.matchKeyword('TEMPORARY')) {
       this.expectKeyword('TABLESPACE');
@@ -1079,7 +1078,7 @@ export class OracleParser extends BaseParser {
 
   // ── CREATE TABLESPACE ─────────────────────────────────────────────
 
-  private parseCreateTablespace(pos: SourcePosition, temporary: boolean = false, undo: boolean = false): CreateTablespaceStatement {
+  private parseCreateTablespace(pos: SourcePosition, temporary: boolean = false, undo: boolean = false, bigfile?: boolean): CreateTablespaceStatement {
     const name = this.expectIdentifier();
     const fileKeyword = temporary ? 'TEMPFILE' : 'DATAFILE';
     let datafile = '';
@@ -1161,7 +1160,7 @@ export class OracleParser extends BaseParser {
       type: 'CreateTablespaceStatement', position: pos,
       name, temporary: temporary || undefined, undo: undo || undefined,
       datafile, size, autoextend,
-      logging, extentManagement, segmentSpaceManagement, allocationType, encrypted,
+      logging, extentManagement, segmentSpaceManagement, allocationType, encrypted, bigfile,
     };
   }
 

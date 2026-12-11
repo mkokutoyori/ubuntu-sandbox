@@ -27,7 +27,7 @@ function setup(name: string) {
   const srv = new LinuxServer('linux-server', name, 100, 100);
   const { subShell } = SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']);
   subShell.processLine(
-    "CREATE TABLESPACE app_data DATAFILE '/u01/oradata/ORCL/app_data01.dbf' SIZE 100M;"
+    "CREATE SMALLFILE TABLESPACE app_data DATAFILE '/u01/oradata/ORCL/app_data01.dbf' SIZE 100M;"
   );
   return subShell;
 }

@@ -14,6 +14,7 @@ interface FieldRow {
 function fieldValue(spec: FortiAttributeSpec, rawValues: readonly string[]): string {
   const values = spec.getDisplay === undefined ? rawValues : rawValues.map(spec.getDisplay);
   if (values.length === 0) return '';
+  if (values.every(value => value === '')) return '';
   if (spec.secret === true || values[0]?.startsWith('ENC ') === true) return '*';
   if (!spec.multiValue || (spec.referenceTo === undefined && !isQuoted(spec))) return values.join(' ');
   return values.map(v => `"${v}"`).join(' ');

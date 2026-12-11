@@ -7,9 +7,8 @@ import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2 } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
 
-function rowFlags(timing: string, row: boolean): string[] {
-  const yes = (on: boolean): string => (on ? 'YES' : 'NO');
-  return [yes(timing === 'BEFORE' && !row), yes(timing === 'BEFORE' && row), yes(timing === 'AFTER' && row), yes(timing === 'AFTER' && !row), yes(timing === 'INSTEAD OF')];
+function rowFlags(): string[] {
+  return ['NO', 'NO', 'NO', 'NO', 'NO'];
 }
 
 registerView({
@@ -55,7 +54,7 @@ registerView({
           'PL/SQL',
           t.body,
           'NO',
-          ...rowFlags(t.timing, t.forEachRow),
+          ...rowFlags(),
           'YES', 'NO',
         ]),
         ...sysTriggers.map(s => [

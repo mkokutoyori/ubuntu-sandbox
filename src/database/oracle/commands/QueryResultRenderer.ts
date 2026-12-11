@@ -348,10 +348,10 @@ export class QueryResultRenderer {
   }
 
   private rowLines(rowCells: string[][], plan: RenderColumn[]): string[] {
-    const height = Math.max(...rowCells.map(c => c.length));
     const lines: string[] = [];
-    for (let lineIdx = 0; lineIdx < height; lineIdx++) {
-      for (const group of this.columnGroups(plan)) {
+    for (const group of this.columnGroups(plan)) {
+      const height = Math.max(...group.map(col => rowCells[plan.indexOf(col)].length));
+      for (let lineIdx = 0; lineIdx < height; lineIdx++) {
         const parts = group.map(col => {
           const text = rowCells[plan.indexOf(col)][lineIdx] ?? '';
           return col.numeric && !this.absentCells.has(rowCells[plan.indexOf(col)]) ? padToWidth(text, col.width, 'right') : padToWidth(text, col.width);
@@ -370,7 +370,7 @@ export class QueryResultRenderer {
 
   private renderCellLines(value: unknown, col: RenderColumn): string[] {
     const text = this.renderValue(value, col.format, col.numeric, col.isDate, col.timestamp, col.isLong === true, col.nullText, col.interval);
-    if (col.isLong === true && text.includes('\n')) {
+    if (text.includes('\n')) {
       return text.split('\n').flatMap(line => (line.length <= col.width ? [line] : Array.from({ length: Math.ceil(line.length / col.width) }, (_, i) => line.slice(i * col.width, (i + 1) * col.width))));
     }
     if (text.length <= col.width) return [text];

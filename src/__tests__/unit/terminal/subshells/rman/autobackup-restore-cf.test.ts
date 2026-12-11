@@ -94,7 +94,7 @@ describe('CONTROLFILE AUTOBACKUP — auto-trigger', () => {
     expect(operations).not.toContain('AUTOBACKUP_CONTROLFILE');
   });
 
-  it('BACKUP CURRENT CONTROLFILE does not recurse (no AUTOBACKUP after manual CF backup)', () => {
+  it('BACKUP CURRENT CONTROLFILE is followed by one autobackup, which does not recurse', () => {
     const s = new RmanSession(new RmanSessionOptionsBuilder().build(), ctx('OPEN'));
     s.connect();
     s.processLine('CONFIGURE CONTROLFILE AUTOBACKUP ON');
@@ -107,9 +107,8 @@ describe('CONTROLFILE AUTOBACKUP — auto-trigger', () => {
       }
     });
     s.processLine('BACKUP CURRENT CONTROLFILE');
-    // Only one — the explicit one. No AUTOBACKUP recursion.
-    expect(tags.length).toBe(1);
-    expect(operations).not.toContain('AUTOBACKUP_CONTROLFILE');
+    expect(tags.length).toBe(2);
+    expect(operations.filter(operation => operation === 'AUTOBACKUP_CONTROLFILE')).toHaveLength(1);
   });
 
   it('BACKUP TABLESPACE and BACKUP DATAFILE also trigger the autobackup', () => {
@@ -161,7 +160,7 @@ describe('RESTORE CONTROLFILE FROM AUTOBACKUP', () => {
     const r = s.processLine('RESTORE CONTROLFILE FROM AUTOBACKUP');
     expect(r.ok).toBe(false);
     if (r.ok === false) {
-      expect(r.error.code).toBe('RMAN_06172');
+      expect(r.error.message).toContain('RMAN-06172');
       expect(r.error.message).toMatch(/no autobackup found/i);
     }
   });
@@ -226,7 +225,7 @@ describe('RESTORE CONTROLFILE FROM AUTOBACKUP', () => {
     s.connect();
     const r = s.processLine("RESTORE SPFILE TO '/tmp/spfile.ora' FROM AUTOBACKUP");
     expect(r.ok).toBe(false);
-    if (r.ok === false) expect(r.error.code).toBe('RMAN_06172');
+    if (r.ok === false) expect(r.error.message).toContain('RMAN-06172');
   });
 });
 

@@ -78,6 +78,6 @@ describe('SET DBID', () => {
     s.processLine('SET DBID 42');
     const r = s.processLine('RESTORE CONTROLFILE FROM AUTOBACKUP');
     expect(r.ok).toBe(false);
-    if (r.ok === false) expect(r.error.code).toBe('RMAN_06172');
+    if (r.ok === false) expect(r.error.message).toContain('RMAN-06172');
   });
 });

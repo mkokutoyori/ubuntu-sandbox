@@ -1,6 +1,6 @@
 import { IPAddress, SubnetMask } from '../../../core/types';
 import { ipToUint32, tryIpToUint32, prefixLengthToMaskUint32 } from '../../../core/ip';
-import { BGPEngine, type BgpPeerLink, type BgpNeighborCfg, type BgpRouteDecision } from '../../../bgp/BGPEngine';
+import { BGPEngine, type BgpPeerLink, type BgpNeighborCfg, type BgpRouteDecision, type BgpRedistribution } from '../../../bgp/BGPEngine';
 import { BGP_DEFAULT_HOLD_SEC, BGP_DEFAULT_KEEPALIVE_SEC } from '../../../bgp/messages';
 import { BGP_PORT, CEASE_SUBCODE } from '../../../bgp/messages';
 import { BGP_DEFAULT_LOCAL_PREF } from '../../../bgp/bestPath';
@@ -27,6 +27,7 @@ export interface FirewallBgpDeps {
   readonly connectedRoutes: () => ReadonlyArray<{
     network: string; mask: string; iface: string;
   }>;
+  readonly staticRoutes: () => ReadonlyArray<{ network: string; mask: string }>;
   readonly replaceRoutes: (routes: ReadonlyArray<{
     network: string; mask: string; nextHop?: string; iface: string;
     distance: number; metric: number;
@@ -102,6 +103,7 @@ export class FirewallBgp {
     engine.setBus(this.deps.bus());
     engine.setDeviceContext({
       connectedNetworks: () => this.connectedNetworks(),
+      ribRoutes: () => this.staticRoutes(),
     });
     engine.setWire({ connect: (ip) => this.dial(ip) });
     engine.setOnRibChange(() => { this.installRoutes(); });
@@ -136,6 +138,7 @@ export class FirewallBgp {
     defaultLocalPref: number;
     gracefulRestart?: BgpConfiguration['gracefulRestart'];
     dampening?: BgpConfiguration['dampening'];
+    redistribute: BgpRedistribution[];
   } {
     return {
       ...(config.dampening ? { dampening: config.dampening } : {}),
@@ -151,6 +154,7 @@ export class FirewallBgp {
         ...this.filtersOf(peer),
       }])),
       defaultLocalPref: config.defaultLocalPreference ?? BGP_DEFAULT_LOCAL_PREF,
+      redistribute: this.redistributions(config),
     };
   }
 
@@ -261,6 +265,28 @@ export class FirewallBgp {
       localIface: egress.localIface,
       transport: bgpTransport(socket),
     };
+  }
+
+  private staticRoutes(): Array<{ network: IPAddress; mask: SubnetMask; type: string }> {
+    return this.deps.staticRoutes().map(route => ({
+      network: new IPAddress(route.network), mask: new SubnetMask(route.mask), type: 'static',
+    }));
+  }
+
+  private redistributions(config: BgpConfiguration): BgpRedistribution[] {
+    const sources = ['connected', 'static'] as const;
+    return config.redistribute.flatMap(entry => {
+      const source = sources.find(candidate => candidate === entry.source);
+      if (source === undefined) return [];
+      const name = entry.routeMap;
+      const accepts = name === undefined ? undefined : (network: string, prefixLength: number): boolean => {
+        const policy = this.deps.routePolicies().get(name);
+        if (policy === undefined) return true;
+        const verdict = policy.evaluate({ network, prefixLength, asPath: [], communities: [] }, this.deps.prefixLists(), this.deps.asPathLists(), this.deps.communityLists());
+        return verdict.action !== 'deny';
+      };
+      return [{ source, accepts }];
+    });
   }
 
   private connectedNetworks(): ConnectedNetwork[] {

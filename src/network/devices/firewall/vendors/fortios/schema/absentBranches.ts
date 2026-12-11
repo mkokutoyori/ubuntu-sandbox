@@ -1,6 +1,6 @@
 import { isValidIPv4 } from '../../../../../core/ip';
 import { address, addressMask, choice, count, enable, refList, reference, text, word, type FortiAttributeSpec, type FortiObjectView, type FortiTableSpec } from './types';
-import { interfaceWithoutAddress, invalidEmailAddress, invalidHexByte, invalidBase64Data, invalidAddr6Prefix, invalidIpv6Address, unsupportedMacAddress, nodeCheckedAddress, invalidGatewayAddress, invalidIpMaskPair, invalidIpv6Prefix, invalidSignatureHoldTime, signatureHoldHours, invalidUuid, invalidVlanFilter, nonMulticastGroup } from './rejections';
+import { sourceAddressOnInterface, interfaceWithoutAddress, invalidEmailAddress, invalidHexByte, invalidBase64Data, invalidAddr6Prefix, invalidIpv6Address, unsupportedMacAddress, nodeCheckedAddress, invalidGatewayAddress, invalidIpMaskPair, invalidIpv6Prefix, invalidSignatureHoldTime, signatureHoldHours, invalidUuid, invalidVlanFilter, nonMulticastGroup } from './rejections';
 import { PREDEFINED_ENTRY_SETTINGS } from './predefinedValues';
 
 function multiChoice(
@@ -169,6 +169,8 @@ export const SYSTEM_FEDERATED_UPGRADE_GEN: FortiTableSpec = {
   },
 };
 
+const sandboxOn = (object: FortiObjectView): boolean => object.effective('status')[0] === 'enable';
+
 export const SYSTEM_FORTISANDBOX_GEN: FortiTableSpec = {
   path: ["system", "fortisandbox"],
   kind: 'object',
@@ -178,12 +180,23 @@ export const SYSTEM_FORTISANDBOX_GEN: FortiTableSpec = {
   help: "system fortisandbox",
   attributes: [
     enable("status", "Enable/disable FortiSandbox."),
+    { ...enable("forticloud", "Enable/disable FortiSandbox Cloud."), availableWhen: sandboxOn },
+    { ...enable("inline-scan", "Enable/disable FortiSandbox inline scan."), availableWhen: sandboxOn },
+    { ...text("server", "Server address of FortiSandbox."), quoted: false , availableWhen: sandboxOn },
+    { ...text("source-ip", "Source IP address for communications to FortiSandbox."), quoted: false, rejects: sourceAddressOnInterface() , availableWhen: sandboxOn },
+    { ...choice("interface-select-method", "Specify how to select outgoing interface to reach server.", [{ keyword: "auto", description: "Set outgoing interface automatically." },{ keyword: "sdwan", description: "Set outgoing interface by SD-WAN or policy routing rules." },{ keyword: "specify", description: "Set outgoing interface manually." }], "auto"), availableWhen: sandboxOn },
+    { ...count("vrf-select", "VRF ID used for connection to server.", 0, 511, 0), availableWhen: sandboxOn },
+    { ...choice("enc-algorithm", "Configure the level of SSL protection for secure communication with FortiSandbox.", [{ keyword: "default", description: "SSL communication with high and medium encryption algorithms." },{ keyword: "low", description: "SSL communication with low encryption algorithms." }], "low"), availableWhen: sandboxOn },
+    { ...choice("ssl-min-proto-version", "Minimum supported protocol version for SSL/TLS connections (default is to follow system global setting).", [{ keyword: "default", description: "Follow system global setting." },{ keyword: "SSLv3", description: "SSLv3." },{ keyword: "TLSv1", description: "TLSv1." },{ keyword: "TLSv1-1", description: "TLSv1.1." },{ keyword: "TLSv1-2", description: "TLSv1.2." },{ keyword: "TLSv1-3", description: "TLSv1.3." }], "default"), availableWhen: sandboxOn },
     { ...text("email", "Notifier email address."), quoted: true, rejects: invalidEmailAddress },
+    { ...reference("ca", "The CA that signs the FortiSandbox certificate.", ["vpn certificate ca"]), datasourceReference: true, availableWhen: sandboxOn },
+    { ...text("cn", "The CN of the FortiSandbox certificate."), availableWhen: sandboxOn },
   ],
 };
 
 export const SYSTEM_GENEVE_GEN: FortiTableSpec = {
   path: ["system", "geneve"],
+  fullShowsEmpty: true,
   kind: 'table',
   keyType: 'name',
   ordered: false,
@@ -197,8 +210,8 @@ export const SYSTEM_GENEVE_GEN: FortiTableSpec = {
     count("vni", "GENEVE network ID.", 0, 16777215, 0),
     choice("type", "GENEVE type.", [{ keyword: "ethernet", description: "Internal packet includes Ethernet header." },{ keyword: "ppp", description: "Internal packet does not include Ethernet header." }], "ethernet"),
     choice("ip-version", "IP version to use for the GENEVE interface and so for communication over the GENEVE. IPv4 or IPv6 unicast.", [{ keyword: "ipv4-unicast", description: "Use IPv4 unicast addressing over the GENEVE." },{ keyword: "ipv6-unicast", description: "Use IPv6 unicast addressing over the GENEVE." }], "ipv4-unicast"),
-    { ...text("remote-ip", "IPv4 address of the GENEVE interface on the device at the remote end of the GENEVE."), quoted: true, defaultValue: ["0.0.0.0"] },
     count("dstport", "GENEVE destination port (1 - 65535, default = 6081).", 1, 65535, 6081),
+    address("remote-ip", "IPv4 address of the GENEVE interface on the device at the remote end of the GENEVE.", "0.0.0.0"),
   ],
   onCommit(object) {
     if ((object.effective("interface")[0] ?? '') === '') return "Attribute 'interface' MUST be set."; if ((object.effective("vni")[0] ?? '') === '') return "Attribute 'vni' MUST be set."; if ((object.effective("type")[0] ?? '') === '') return "Attribute 'type' MUST be set."; if ((object.effective("ip-version")[0] ?? '') === '') return "Attribute 'ip-version' MUST be set."; if ((object.effective("remote-ip")[0] ?? '') === '') return "Attribute 'remote-ip' MUST be set.";
