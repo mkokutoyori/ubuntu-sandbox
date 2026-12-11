@@ -24,6 +24,9 @@ export const BackupKey = {
       copy: 1,
     });
   },
+  nextPiece(bsKey: number): BackupKey {
+    return Object.freeze({ _tag: 'BackupKey' as const, bsKey, bpKey: _bpCounter++, copy: 1 });
+  },
   peekBsKey(): number { return _bsCounter; },
   toString: (k: BackupKey): string => `BS:${k.bsKey}/BP:${k.bpKey}`,
   /** Test-only reset. */
