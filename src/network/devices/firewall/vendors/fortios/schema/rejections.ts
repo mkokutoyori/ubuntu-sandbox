@@ -398,3 +398,8 @@ export function invalidSignatureHoldTime(value: string): FortiRejection | null {
     code: -651, inline: true,
   };
 }
+
+export function invalidQuarantineExpiry(value: string): FortiRejection | null {
+  return /^(?=\d)(\d+d)?(\d+h)?(\d+m)?$/.test(value) ? null
+    : { lines: [`node_check_object fail! for quarantine-expiry ${value}`], code: -61 };
+}

@@ -3,149 +3,9 @@
     "command": "get",
     "reason": "real: \"tag                 : ac1\"; simulator: \"tag                 : ac1\""
   },
-  "41": {
-    "command": "show full",
-    "reason": "real: \"config entries\"; simulator: \"config entries\""
-  },
-  "44": {
-    "command": "set application 1",
-    "reason": "real: \"\"; simulator: \"command parse error before '1'\""
-  },
-  "45": {
-    "command": "set application bogus",
-    "reason": "real: \"invalid unsigned integer value: bogus\"; simulator: \"command parse error before 'bogus'\""
-  },
-  "47": {
-    "command": "set risk 3",
-    "reason": "real: \"\"; simulator: \"command parse error before 'risk'\""
-  },
-  "48": {
-    "command": "set risk 9",
-    "reason": "real: \"\"; simulator: \"command parse error before 'risk'\""
-  },
-  "56": {
-    "command": "set log-packet enable",
-    "reason": "real: \"\"; simulator: \"command parse error before 'log-packet'\""
-  },
-  "57": {
-    "command": "set rate-count 10",
-    "reason": "real: \"\"; simulator: \"command parse error before 'rate-count'\""
-  },
-  "58": {
-    "command": "set rate-duration 60",
-    "reason": "real: \"\"; simulator: \"command parse error before 'rate-duration'\""
-  },
-  "59": {
-    "command": "set rate-mode periodic",
-    "reason": "real: \"\"; simulator: \"command parse error before 'rate-mode'\""
-  },
-  "60": {
-    "command": "set rate-track src-ip",
-    "reason": "real: \"\"; simulator: \"command parse error before 'rate-track'\""
-  },
-  "61": {
-    "command": "set session-ttl 60",
-    "reason": "real: \"\"; simulator: \"command parse error before 'session-ttl'\""
-  },
-  "64": {
-    "command": "set quarantine attacker",
-    "reason": "real: \"\"; simulator: \"command parse error before 'quarantine'\""
-  },
-  "65": {
-    "command": "set quarantine-expiry 60",
-    "reason": "real: \"node_check_object fail! for quarantine-expiry 60\"; simulator: \"command parse error before 'quarantine-expiry'\""
-  },
-  "66": {
-    "command": "set quarantine-log enable",
-    "reason": "real: \"\"; simulator: \"command parse error before 'quarantine-log'\""
-  },
-  "79": {
-    "command": "show full",
-    "reason": "real: \"config application group\"; simulator: \"config application group\""
-  },
-  "84": {
-    "command": "set application bogus",
-    "reason": "real: \"invalid unsigned integer value: bogus\"; simulator: \"command parse error before 'bogus'\""
-  },
-  "90": {
-    "command": "show full",
-    "reason": "real: \"config ips sensor\"; simulator: \"config ips sensor\""
-  },
-  "92": {
-    "command": "set replacemsg-group bogus",
-    "reason": "real: \"entry not found in datasource\"; simulator: \"Command fail. Return code -61\""
-  },
-  "93": {
-    "command": "set block-malicious-url enable",
-    "reason": "real: \"\"; simulator: \"Command fail. Return code -61\""
-  },
-  "95": {
-    "command": "set scan-botnet-connections block",
-    "reason": "real: \"\"; simulator: \"Command fail. Return code -61\""
-  },
-  "97": {
-    "command": "set extended-log enable",
-    "reason": "real: \"\"; simulator: \"Command fail. Return code -61\""
-  },
-  "101": {
-    "command": "show full",
-    "reason": "real: \"config entries\"; simulator: \"config entries\""
-  },
-  "103": {
-    "command": "set location server",
-    "reason": "real: \"command parse error before 'location'\"; simulator: \"\""
-  },
-  "104": {
-    "command": "set location bogus",
-    "reason": "real: \"command parse error before 'location'\"; simulator: \"\""
-  },
-  "105": {
-    "command": "set severity high",
-    "reason": "real: \"command parse error before 'severity'\"; simulator: \"\""
-  },
-  "106": {
-    "command": "set severity bogus",
-    "reason": "real: \"command parse error before 'severity'\"; simulator: \"\""
-  },
-  "107": {
-    "command": "set protocol HTTP",
-    "reason": "real: \"command parse error before 'protocol'\"; simulator: \"\""
-  },
-  "108": {
-    "command": "set os Windows",
-    "reason": "real: \"command parse error before 'os'\"; simulator: \"\""
-  },
-  "112": {
-    "command": "set log-packet enable",
-    "reason": "real: \"\"; simulator: \"Command fail. Return code -61\""
-  },
-  "113": {
-    "command": "set log-attack-context enable",
-    "reason": "real: \"\"; simulator: \"Command fail. Return code -61\""
-  },
-  "116": {
-    "command": "set rate-count 10",
-    "reason": "real: \"\"; simulator: \"Command fail. Return code -61\""
-  },
-  "117": {
-    "command": "set rate-duration 60",
-    "reason": "real: \"\"; simulator: \"Command fail. Return code -61\""
-  },
-  "118": {
-    "command": "set rate-mode periodic",
-    "reason": "real: \"\"; simulator: \"Command fail. Return code -61\""
-  },
-  "119": {
-    "command": "set rate-track src-ip",
-    "reason": "real: \"\"; simulator: \"Command fail. Return code -61\""
-  },
-  "121": {
-    "command": "set quarantine attacker",
-    "reason": "real: \"\"; simulator: \"Command fail. Return code -61\""
-  },
-  "122": {
-    "command": "set quarantine-expiry 60",
-    "reason": "real: \"node_check_object fail! for quarantine-expiry 60\"; simulator: \"Command fail. Return code -61\""
+  "46": {
+    "command": "set protocol 6",
+    "reason": "real: \"command parse error before 'protocol'\"; simulator: \"command parse error before 'protocols'\""
   },
   "144": {
     "command": "show full",
@@ -158,10 +18,6 @@
   "148": {
     "command": "set severity bogus",
     "reason": "real: \"user define attr severity parse operator return error bogus\"; simulator: \"\""
-  },
-  "155": {
-    "command": "set log-packet enable",
-    "reason": "real: \"\"; simulator: \"Command fail. Return code -61\""
   },
   "173": {
     "command": "config ips decoder",
