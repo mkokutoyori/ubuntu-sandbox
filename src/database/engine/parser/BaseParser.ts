@@ -3151,6 +3151,11 @@ export abstract class BaseParser {
       return { type: 'FunctionCall', position: pos, name: 'CONNECT_BY_ROOT', args: [operand] };
     }
 
+    if (this.outerJoinMarkAhead()) {
+      this.advance(); this.advance(); this.advance();
+      return { type: 'Identifier', position: pos, name: cleanName, outerJoin: true };
+    }
+
     // Function call: name(...)
     if (this.check(TokenType.LPAREN) && !this.isStatementBoundary()) {
       this.advance(); // (
@@ -3238,6 +3243,11 @@ export abstract class BaseParser {
         return { type: 'Identifier', position: pos, schema: cleanName, table: next.value, name: col };
       }
 
+      if (this.outerJoinMarkAhead()) {
+        this.advance(); this.advance(); this.advance();
+        return { type: 'Identifier', position: pos, table: cleanName, name: next.value, outerJoin: true };
+      }
+
       // table.column — check for function call: schema.function(...)
       if (this.check(TokenType.LPAREN)) {
         this.advance();
@@ -3250,6 +3260,10 @@ export abstract class BaseParser {
     }
 
     return { type: 'Identifier', position: pos, name: cleanName };
+  }
+
+  private outerJoinMarkAhead(): boolean {
+    return this.check(TokenType.LPAREN) && this.peekNext()?.type === TokenType.ARITHMETIC_OP && this.peekNext()?.value === '+' && this.peekAt(2)?.type === TokenType.RPAREN;
   }
 
   protected parseCaseExpression(pos: import('../lexer/Token').SourcePosition): CaseExpr {

@@ -38,7 +38,7 @@ import type { Statement, SelectStatement, InsertStatement, UpdateStatement, Dele
   CommitStatement, RollbackStatement,
   MergeStatement, WithClause, ConnectByClause, ExplainPlanStatement, CreateTriggerStatement, DropTriggerStatement,
   Expression, IdentifierExpr, LiteralExpr, BinaryExpr, UnaryExpr, FunctionCallExpr, SequenceExpr,
-  StarExpr, IsNullExpr, BetweenExpr, InExpr, TupleExpr, LikeExpr, CaseExpr, SelectItem, SubqueryExpr,
+  StarExpr, IsNullExpr, BetweenExpr, InExpr, TupleExpr, TableReference, LikeExpr, CaseExpr, SelectItem, SubqueryExpr,
   OrderByItem,
   CreateSynonymStatement, DropSynonymStatement, AlterSequenceStatement, AlterIndexStatement,
 } from '../engine/parser/ASTNode';
@@ -2054,7 +2054,8 @@ export class OracleExecutor extends BaseExecutor {
     return queryResult(columns, [row]);
   }
 
-  private *selectFromTableSteps(stmt: SelectStatement): Generator<void, ResultSet, void> {
+  private *selectFromTableSteps(source: SelectStatement): Generator<void, ResultSet, void> {
+    const stmt = this.withOuterJoins(source);
     if (!stmt.from || stmt.from.length === 0) {
       return this.executeSelectFromDual(stmt);
     }
@@ -3934,6 +3935,37 @@ export class OracleExecutor extends BaseExecutor {
   private positionedFailure(offset: number, template: string, ...values: string[]): OracleError {
     const message = oracleError(template, ...values);
     return new OracleError(oracleErrorCode(message), message.replace(/^ORA-\d+: /, ''), offset);
+  }
+
+  private withOuterJoins(stmt: SelectStatement): SelectStatement {
+    if (stmt.where === undefined || stmt.from === undefined || stmt.from.length !== 2 || (stmt.joins?.length ?? 0) > 0) return stmt;
+    const conjuncts: Expression[] = [];
+    const split = (node: Expression): void => {
+      if (node.type === 'BinaryExpr' && node.operator.toUpperCase() === 'AND') { split(node.left); split(node.right); } else conjuncts.push(node);
+    };
+    split(stmt.where);
+    const marked = (node: unknown): string[] => {
+      if (node === null || typeof node !== 'object') return [];
+      if (Array.isArray(node)) return node.flatMap(marked);
+      const candidate = node as { type?: string; outerJoin?: boolean; table?: string };
+      if (candidate.type === 'SelectStatement' || candidate.type === 'SubqueryExpr') return [];
+      const own = candidate.type === 'Identifier' && candidate.outerJoin === true && candidate.table !== undefined ? [candidate.table.toUpperCase()] : [];
+      return [...own, ...Object.entries(node).filter(([key]) => key !== 'position').flatMap(([, value]) => marked(value))];
+    };
+    const tables = new Set(conjuncts.flatMap(marked));
+    if (tables.size !== 1) return stmt;
+    const [optional] = [...tables];
+    const [first, second] = stmt.from;
+    const nameOf = (reference: TableReference): string => ((reference as { alias?: string }).alias ?? (reference as { name?: string }).name ?? '').toUpperCase();
+    if (nameOf(second) !== optional && nameOf(first) !== optional) return stmt;
+    const onClauses = conjuncts.filter(node => marked(node).length > 0);
+    const remaining = conjuncts.filter(node => marked(node).length === 0);
+    const cleaned = JSON.parse(JSON.stringify(onClauses.reduce((left, right) => ({ type: 'BinaryExpr', position: left.position, operator: 'AND', left, right } as Expression)), (key, value) => (key === 'outerJoin' ? undefined : value))) as Expression;
+    const joinType = nameOf(second) === optional ? 'LEFT' : 'RIGHT';
+    return {
+      ...stmt, from: [first], joins: [{ type: 'JoinClause', position: stmt.position, joinType, table: second, on: cleaned }],
+      where: remaining.length === 0 ? undefined : remaining.reduce((left, right) => ({ type: 'BinaryExpr', position: left.position, operator: 'AND', left, right } as Expression)),
+    };
   }
 
   private rejectSequenceIn(parts: unknown): void {
