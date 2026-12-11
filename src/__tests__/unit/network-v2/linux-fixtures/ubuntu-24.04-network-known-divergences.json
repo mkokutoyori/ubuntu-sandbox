@@ -7,14 +7,6 @@
   "command": "ip -z",
   "reason": "not reproduced yet, see TODO.md"
  },
- "3": {
-  "command": "ip addr bogus",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "4": {
-  "command": "ip addr add",
-  "reason": "not reproduced yet, see TODO.md"
- },
  "9": {
   "command": "ip addr del 10.0.0.1/24 dev lo",
   "reason": "not reproduced yet, see TODO.md"
@@ -29,10 +21,6 @@
  },
  "16": {
   "command": "ip link set",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "19": {
-  "command": "ip link set lo mtu abc",
   "reason": "not reproduced yet, see TODO.md"
  },
  "20": {
@@ -167,14 +155,6 @@
   "command": "ping -z",
   "reason": "not reproduced yet, see TODO.md"
  },
- "71": {
-  "command": "ping -c abc 127.0.0.1",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "72": {
-  "command": "ping -c 0 127.0.0.1",
-  "reason": "not reproduced yet, see TODO.md"
- },
  "73": {
   "command": "ping -c 1 -W abc 127.0.0.1",
   "reason": "not reproduced yet, see TODO.md"
@@ -217,22 +197,6 @@
  },
  "87": {
   "command": "traceroute -z",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "88": {
-  "command": "traceroute nosuch.invalid",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "89": {
-  "command": "traceroute -m abc 127.0.0.1",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "90": {
-  "command": "traceroute -q 0 127.0.0.1",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "91": {
-  "command": "traceroute -w abc 127.0.0.1",
   "reason": "not reproduced yet, see TODO.md"
  },
  "92": {

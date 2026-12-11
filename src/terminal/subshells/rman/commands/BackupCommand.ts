@@ -18,6 +18,7 @@ import { err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import { JobBuilder } from '../job/JobBuilder';
+import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
 import type { RmanJob } from '../job/types';
 import { parseArchivedLogRange } from '../core/archivedLogRange';
 import { RmanTag } from '../values/RmanTag';
@@ -27,7 +28,8 @@ export type BackupMode =
   | 'database' | 'archivelog' | 'tablespace' | 'incremental'
   | 'controlfile' | 'datafile' | 'spfile' | 'recoveryArea'
   | 'incrementalForRecoverOfCopy' | 'incrementalForRecoverOfCopyNoTag'
-  | 'incrementalTablespace' | 'incrementalDatafile';
+  | 'incrementalTablespace' | 'incrementalDatafile'
+  | 'copyOfDatabase' | 'copyOfDatafile' | 'copyOfTablespace' | 'datafilecopyAll' | 'datafilecopyName' | 'controlfilecopyAll';
 
 export class BackupCommand implements IRmanCommand<void> {
   readonly name = 'BACKUP';
@@ -170,8 +172,32 @@ export class BackupCommand implements IRmanCommand<void> {
         result = run(JobBuilder.backupDatafile(list.length > 0 ? list : [1], opts));
         break;
       }
-      case 'recoveryArea':
+      case 'recoveryArea': {
+        const snapshot = cmdCtx.catalog.listAll();
+        if (snapshot.ok === false) return snapshot;
+        if ((cmdCtx.ctx.getArchivedLogs?.() ?? []).length > 0 || snapshot.value.sets.some(set => set.type !== 'CONTROLFILECOPY')) {
+          return err(rmanFailure(RMAN_ERRORS.RMAN_01009_UNKNOWN_COMMAND, all.trim()));
+        }
         result = run(JobBuilder.backupRecoveryArea(opts));
+        break;
+      }
+      case 'copyOfDatabase':
+        result = run(JobBuilder.backupCopies({ scope: 'database', tag: opts.tag, format: opts.format }));
+        break;
+      case 'copyOfDatafile':
+        result = run(JobBuilder.backupCopies({ scope: 'datafile', fileNos: (args[0] ?? '').split(',').map(no => Number(no.trim())), tag: opts.tag, format: opts.format }));
+        break;
+      case 'copyOfTablespace':
+        result = run(JobBuilder.backupCopies({ scope: 'tablespace', tablespaces: (args[0] ?? '').split(',').map(name => name.trim()), tag: opts.tag, format: opts.format }));
+        break;
+      case 'datafilecopyAll':
+        result = run(JobBuilder.backupCopies({ scope: 'all', tag: opts.tag, format: opts.format }));
+        break;
+      case 'datafilecopyName':
+        result = run(JobBuilder.backupCopies({ scope: 'name', copyPath: args[0], tag: opts.tag, format: opts.format }));
+        break;
+      case 'controlfilecopyAll':
+        result = run(JobBuilder.backupCopies({ scope: 'controlfile', tag: opts.tag, format: opts.format }));
         break;
       case 'spfile':
         result = run(JobBuilder.backupSpfile(opts));

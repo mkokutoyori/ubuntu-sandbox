@@ -309,10 +309,23 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
   }
 }
 
+function truncatedFollowing(text: string): string {
+  if (text.length <= 30) return text;
+  const boundaries = [...text.matchAll(/\s+(?=\S)/g)].map(match => match.index! + match[0].length);
+  const start = boundaries.find(index => text.length - index <= 30) ?? text.length;
+  return `...${text.slice(start)}`;
+}
+
 export function syntaxErrorMessage(parserMessage: string, statement: string, offset: number): string | null {
   const before = statement.slice(0, Math.max(0, offset)).trimEnd();
   const previousWord = /([A-Za-z_]+|[(,])$/.exec(before)?.[1]?.toUpperCase() ?? '';
   if (/^Expected keyword 'BY'/.test(parserMessage)) return ORACLE_ERRORS.ORA_00924;
+  if (/^Expected keyword 'IN'/.test(parserMessage) && /^\s*lock\s+table\b/i.test(statement)) return ORACLE_ERRORS.ORA_01738;
+  const modifyConstraintWord = /^Unexpected token: (NOT|DEFERRABLE)$/i.exec(parserMessage)?.[1];
+  if (modifyConstraintWord !== undefined && /^\s*alter\s+table\b[\s\S]*\bmodify\s+constraint\s+\S+\s*$/i.test(before + ' ')) {
+    const word = modifyConstraintWord.toUpperCase();
+    return oracleError(word === 'NOT' ? ORACLE_ERRORS.ORA_03048 : ORACLE_ERRORS.ORA_03049, word, truncatedFollowing(before + ' '));
+  }
   if (/^Expected keyword 'INTO'/.test(parserMessage)) return ORACLE_ERRORS.ORA_00925;
   if (/^Expected RPAREN/.test(parserMessage)) return /^\s*insert\s+into\s+\S+\s*\(\s*[\w$#",\s]*$/i.test(before) ? ORACLE_ERRORS.ORA_00917 : ORACLE_ERRORS.ORA_00907;
   if (/^Expected keyword 'VALUES'/.test(parserMessage) && /^\s*insert\b/i.test(statement)) return ORACLE_ERRORS.ORA_00926;

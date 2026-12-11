@@ -39,7 +39,7 @@ import type { RmanCompletionSources } from '../completion/RmanCompleter';
 import { RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import { MaintenanceChannels, isMaintenanceAllocation } from '../core/maintenanceChannels';
-import { firstRefusedStatement, crosscheckControlfileCopyAllError, incompleteStatementError, maintenanceChannelIncompleteError, releaseChannelNameError, runBodySyntaxError, scriptBodySyntaxError, strayWordStatementError, topLevelSyntaxError } from '../core/storedScriptSyntax';
+import { firstRefusedStatement, controlfileCopyKeywordError, incompleteStatementError, maintenanceChannelIncompleteError, releaseChannelNameError, runBodySyntaxError, scriptBodySyntaxError, strayWordStatementError, topLevelSyntaxError } from '../core/storedScriptSyntax';
 
 const NO_IDENTIFIER = ORACLE_ERRORS.ORA_12154;
 
@@ -297,7 +297,7 @@ export class RmanSession implements IRmanSession {
     if (cleanedUpper === 'RELEASE CHANNEL' && this._userChannels.size === 0) {
       return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'release', formatFailureTime(this.wallNow?.())), RMAN_ERRORS.RMAN_06474));
     }
-    const incomplete = incompleteStatementError(cleaned) ?? crosscheckControlfileCopyAllError(cleaned);
+    const incomplete = incompleteStatementError(cleaned) ?? controlfileCopyKeywordError(cleaned);
     if (incomplete !== null) return err(incomplete);
     const stray = releaseChannelNameError(cleaned) ?? (this._dispatcher.recognizes(cleaned) ? null : strayWordStatementError(cleaned));
     if (stray !== null) return err(stray);

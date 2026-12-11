@@ -133,7 +133,8 @@ export const JobBuilder = {
   /** BACKUP VALIDATE DATABASE — no piece written, no catalog change. */
   /** VALIDATE (12c+) — scope-aware validation without backup write. */
   validate(opts: {
-    scope: 'DATABASE' | 'TABLESPACE' | 'DATAFILE' | 'BACKUPSET' | 'CONTROLFILE' | 'SPFILE' | 'COPY';
+    scope: 'DATABASE' | 'TABLESPACE' | 'DATAFILE' | 'BACKUPSET' | 'CONTROLFILE' | 'SPFILE' | 'COPY' | 'CONTROLFILECOPY' | 'ARCHIVELOG' | 'RECOVERY_AREA' | 'RECOVERY_FILES';
+    allFiles?: boolean;
     tablespace?: string;
     copyPath?: string;
     fileNo?: number;
@@ -145,6 +146,7 @@ export const JobBuilder = {
   }): RmanJob {
     const params: Record<string, string> = { validate: 'true', validateScope: opts.scope };
     if (opts.checkLogical) params.checkLogical = 'true';
+    if (opts.allFiles) params.allFiles = 'true';
     if (opts.tablespace) params.tablespace = opts.tablespace.toUpperCase();
     if (opts.fileNo !== undefined) params.fileNo = String(opts.fileNo);
     if (opts.bsKey !== undefined)  params.bsKey  = String(opts.bsKey);
@@ -155,7 +157,7 @@ export const JobBuilder = {
         { name: 'validate_what', pct: 60, message: 'channel ORA_DISK_1: specifying datafile(s) in backup set' },
       ], params);
     }
-    return _make('VALIDATE', opts.scope === 'BACKUPSET' || opts.scope === 'CONTROLFILE' || opts.scope === 'SPFILE' || opts.scope === 'COPY' ? [] : [
+    return _make('VALIDATE', ['BACKUPSET', 'CONTROLFILE', 'SPFILE', 'COPY', 'CONTROLFILECOPY', 'ARCHIVELOG', 'RECOVERY_AREA', 'RECOVERY_FILES'].includes(opts.scope) ? [] : [
       { name: 'start_validate', pct: 10, message: 'channel ORA_DISK_1: starting validation of datafile' },
       { name: 'validate_what',  pct: 60, message: 'channel ORA_DISK_1: specifying datafile(s) for validation' },
     ], params);
@@ -220,16 +222,22 @@ export const JobBuilder = {
     ], params);
   },
 
+  backupCopies(opts: { scope: 'database' | 'datafile' | 'tablespace' | 'all' | 'name' | 'controlfile'; fileNos?: ReadonlyArray<number>; tablespaces?: ReadonlyArray<string>; copyPath?: string; tag?: string; format?: string }): RmanJob {
+    const params: Record<string, string> = { copies: opts.scope };
+    if (opts.fileNos) params.fileNo = opts.fileNos.join(',');
+    if (opts.tablespaces) params.tablespace = opts.tablespaces.join(',');
+    if (opts.copyPath !== undefined) params.copyPath = opts.copyPath;
+    if (opts.tag) params.tag = opts.tag;
+    if (opts.format) params.format = opts.format;
+    return _make('BACKUP_DATABASE', [], params);
+  },
+
   /** BACKUP RECOVERY AREA — sauve toute la FRA (FULL+archives+CF). */
   backupRecoveryArea(opts: { tag?: string; format?: string } = {}): RmanJob {
     const params: Record<string, string> = { what: 'recoveryArea' };
     if (opts.tag)    params.tag    = opts.tag;
     if (opts.format) params.format = opts.format;
-    return _make('BACKUP_DATABASE', [
-      { name: 'start_backup',    pct: 10, message: 'channel ORA_DISK_1: starting recovery area backup' },
-      { name: 'flash_recovery',  pct: 30, message: 'channel ORA_DISK_1: scanning recovery area' },
-      { name: 'backup_what',     pct: 60, message: 'channel ORA_DISK_1: backing up recovery area contents' },
-    ], params);
+    return _make('BACKUP_DATABASE', [], params);
   },
 
   restoreDatabase(opts: RestoreOpts = {}): RmanJob {
