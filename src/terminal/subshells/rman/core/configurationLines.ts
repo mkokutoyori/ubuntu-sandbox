@@ -33,6 +33,8 @@ export function configurationLines(cmdCtx: RmanCommandContext): ConfigurationLin
   const cfAuto      = c?.controlfileAutobackup === false ? 'OFF' : 'ON';
   const cfFormat    = c?.controlfileAutobackupFormat ?? '%F';
   const parallel    = c?.deviceParallelism ?? 1;
+  const backupType  = c?.defaultBackupType ?? 'BACKUPSET';
+  const backupTypeFirst = c?.backupTypeFirst ?? false;
   const dfCopies    = c?.datafileBackupCopies ?? 1;
   const arCopies    = c?.archivelogBackupCopies ?? 1;
   const maxSize     = spacedSize(c?.maxSetSize ?? 'UNLIMITED');
@@ -63,7 +65,7 @@ export function configurationLines(cmdCtx: RmanCommandContext): ConfigurationLin
     line('DEFAULT_DEVICE_TYPE', `CONFIGURE DEFAULT DEVICE TYPE TO ${quotedDev};`, defDev === 'DISK'),
     line('CONTROLFILE_AUTOBACKUP', `CONFIGURE CONTROLFILE AUTOBACKUP ${cfAuto};`, (cfAuto === 'ON') === autobackupDefault),
     line('CONTROLFILE_AUTOBACKUP_FORMAT', `CONFIGURE CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE ${defDev} TO '${cfFormat}';`, cfFormat === '%F'),
-    line('DEVICE_TYPE', `CONFIGURE DEVICE TYPE ${quotedDev} PARALLELISM ${parallel} BACKUP TYPE TO BACKUPSET;`, parallel === 1),
+    line('DEVICE_TYPE', `CONFIGURE DEVICE TYPE DISK ${backupTypeFirst ? `BACKUP TYPE TO ${backupType} PARALLELISM ${parallel}` : `PARALLELISM ${parallel} BACKUP TYPE TO ${backupType}`};`, parallel === 1 && backupType === 'BACKUPSET'),
     line('DATAFILE_BACKUP_COPIES', `CONFIGURE DATAFILE BACKUP COPIES FOR DEVICE TYPE ${defDev} TO ${dfCopies};`, dfCopies === 1),
     line('ARCHIVELOG_BACKUP_COPIES', `CONFIGURE ARCHIVELOG BACKUP COPIES FOR DEVICE TYPE ${defDev} TO ${arCopies};`, arCopies === 1),
     ...channelFormatLines.map((entry): ConfigurationLine => line(entry.scope, entry.text, false)),

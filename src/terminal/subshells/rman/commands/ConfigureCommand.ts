@@ -55,7 +55,7 @@ const RESETS: ReadonlyArray<readonly [RegExp, (cfg: RmanConfig) => ConfigDelta]>
   [/^DEFAULT DEVICE TYPE CLEAR$/, cfg => cfg.setDefaultDeviceType('DISK')],
   [/^CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE (?:DISK|SBT) CLEAR$/, cfg => cfg.setControlfileAutobackupFormat('%F')],
   [/^CONTROLFILE AUTOBACKUP CLEAR$/, cfg => cfg.setControlfileAutobackup(cfg.snapshot().controlfileAutobackupDefault)],
-  [/^DEVICE TYPE (?:DISK|SBT) CLEAR$/, cfg => cfg.setDeviceParallelism(1)],
+  [/^DEVICE TYPE DISK CLEAR$/, cfg => { cfg.setDefaultBackupType('BACKUPSET'); cfg.setBackupTypeFirst(false); return cfg.setDeviceParallelism(1); }],
   [/^DATAFILE BACKUP COPIES FOR DEVICE TYPE (?:DISK|SBT) CLEAR$/, cfg => cfg.setDatafileBackupCopies(1)],
   [/^ARCHIVELOG BACKUP COPIES FOR DEVICE TYPE (?:DISK|SBT) CLEAR$/, cfg => cfg.setArchivelogBackupCopies(1)],
   [/^MAXSETSIZE CLEAR$/, cfg => cfg.setMaxSetSize('UNLIMITED')],
@@ -122,12 +122,14 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
     if (mCfFmt && !mCfFmt[2].includes('%F')) return failure(rmanMessage(RMAN_ERRORS.RMAN_06492, mCfFmt[2]));
     if (mCfFmt) delta = cfg.setControlfileAutobackupFormat(mCfFmt[2]);
     // DEVICE TYPE PARALLELISM ───────────────────────────────────────
-    const mPar = upper.match(/^DEVICE TYPE (DISK|SBT) PARALLELISM (\d+)(?: BACKUP TYPE TO (BACKUPSET|COMPRESSED BACKUPSET|COPY))?$/);
-    if (mPar) {
-      const n = parseInt(mPar[2], 10);
+    const mPar = upper.match(/^DEVICE TYPE DISK(?: PARALLELISM (\d+))?(?: BACKUP TYPE TO (BACKUPSET|COMPRESSED BACKUPSET|COPY))?(?: PARALLELISM (\d+))?$/);
+    if (mPar && (mPar[1] !== undefined || mPar[2] !== undefined || mPar[3] !== undefined) && !(mPar[1] !== undefined && mPar[3] !== undefined)) {
+      const requested = mPar[1] ?? mPar[3];
+      const n = requested === undefined ? cfg.snapshot().deviceParallelism : parseInt(requested, 10);
       if (n < 1 || n > 254) return failure(rmanMessage(RMAN_ERRORS.RMAN_06475, n));
       delta = cfg.setDeviceParallelism(n);
-      if (mPar[3]) cfg.setDefaultBackupType(mPar[3] as 'BACKUPSET' | 'COMPRESSED BACKUPSET' | 'COPY');
+      if (mPar[2]) cfg.setDefaultBackupType(mPar[2] as 'BACKUPSET' | 'COMPRESSED BACKUPSET' | 'COPY');
+      cfg.setBackupTypeFirst(mPar[1] === undefined && mPar[2] !== undefined);
     }
     const mChannel = text.match(/^CHANNEL(?:\s+(\d+))?\s+DEVICE TYPE\s+(DISK|SBT)\b\s*(.*)$/i);
     if (mChannel) {

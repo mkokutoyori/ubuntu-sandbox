@@ -118,7 +118,7 @@ export class RmanCommandDispatcher {
       if (m) {
         const capturedRaw = trimmed.match(pattern);
         const args = (capturedRaw ?? m).slice(1).filter((x): x is string => x !== undefined);
-        const r = command.execute(args, cmdCtx);
+        const r = command.execute(args, /^BACKUP\s+AS\s+(?:COMPRESSED\s+BACKUPSET|BACKUPSET|COPY)\b/i.test(line.trim()) ? { ...cmdCtx, explicitBackupType: true } : cmdCtx);
         if (!r.ok) return r as Result<string[], RmanError>;
         const value = r.value;
         return ok(Array.isArray(value) ? (value as string[]) : []);

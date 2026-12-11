@@ -21,6 +21,7 @@ export interface RmanConfigSnapshot {
   readonly defaultDeviceType:      'DISK' | 'SBT';
   readonly deviceParallelism:      number;
   readonly defaultBackupType:      'BACKUPSET' | 'COMPRESSED BACKUPSET' | 'COPY';
+  readonly backupTypeFirst:        boolean;
   readonly datafileBackupCopies:   number;
   readonly archivelogBackupCopies: number;
   readonly maxSetSize:             string; // 'UNLIMITED' or '<n>[KMGT]'
@@ -54,6 +55,7 @@ export class RmanConfig {
   private _defaultDeviceType: 'DISK' | 'SBT' = 'DISK';
   private _deviceParallelism = 1;
   private _defaultBackupType: 'BACKUPSET' | 'COMPRESSED BACKUPSET' | 'COPY' = 'BACKUPSET';
+  private _backupTypeFirst = false;
   private _datafileBackupCopies = 1;
   private _archivelogBackupCopies = 1;
   private _maxSetSize = 'UNLIMITED';
@@ -83,6 +85,7 @@ export class RmanConfig {
       defaultDeviceType:      this._defaultDeviceType,
       deviceParallelism:      this._deviceParallelism,
       defaultBackupType:      this._defaultBackupType,
+      backupTypeFirst:        this._backupTypeFirst,
       datafileBackupCopies:   this._datafileBackupCopies,
       archivelogBackupCopies: this._archivelogBackupCopies,
       maxSetSize:             this._maxSetSize,
@@ -167,6 +170,10 @@ export class RmanConfig {
     const old = this._controlfileAutobackupFormat;
     this._controlfileAutobackupFormat = fmt;
     return { key: 'controlfileAutobackupFormat', oldValue: old, newValue: fmt };
+  }
+
+  setBackupTypeFirst(first: boolean): void {
+    this._backupTypeFirst = first;
   }
 
   setDefaultBackupType(t: 'BACKUPSET' | 'COMPRESSED BACKUPSET' | 'COPY'): ConfigDelta {
