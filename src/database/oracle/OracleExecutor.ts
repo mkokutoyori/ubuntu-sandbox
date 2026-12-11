@@ -67,6 +67,7 @@ import { collectSelectColumnUsage, collectExpressionColumns, BARE_STAR, type Sel
 import type { FgaPolicy } from './OracleCatalog';
 import { resolveRlsPredicate, type RlsHost, type RlsOperation, type RlsPolicyRecord, type ReferencedColumns } from './security/RlsPredicateApplier';
 import { compareValues as compareOracleValues } from './functions/valueUtils';
+import { BINARY_FLOATING_CONSTANTS, binaryFloatingAsNumber, binaryFloatingText, binaryFloatingTypeOf, parseBinaryFloating, strongerBinaryFloatingType, toBinaryFloating } from './functions/binaryFloating';
 import { addMonths, attachTimeZone } from './functions/dateArithmetic';
 import { formatDayToSecond, intervalDays, intervalPrecisionOf, parseIntervalText, type IntervalPrecision } from './functions/intervalValue';
 import { resolveWindowFunction, type FrameRange, type WindowPartition } from './functions/windowFunctions';
@@ -287,6 +288,7 @@ export class OracleExecutor extends BaseExecutor {
    *  The host closures keep the executor's helpers private. */
   private readonly scalarFunctions = new ScalarFunctionEvaluator({
     evaluateExpression: (e, r, c) => this.evaluateExpression(e, r, c),
+    expressionType: (e, c) => this.typeOfExpression(e, c),
     compareValues: (a, b) => this.compareValues(a, b),
     getMetadataDDL: (a) => this.getMetadataDDL(a),
     getContext: () => this.context,
@@ -342,8 +344,13 @@ export class OracleExecutor extends BaseExecutor {
 
   private castValue(value: CellValue, target: string, spec?: { precision?: number; scale?: number }): CellValue {
     if (value === null || value === undefined) return null;
-    if (/^(NUMBER|INTEGER|INT|SMALLINT|FLOAT|DECIMAL|NUMERIC|BINARY_DOUBLE|BINARY_FLOAT|DOUBLE PRECISION|REAL)$/.test(target)) {
-      const number = typeof value === 'number' ? value : Number(String(value).trim());
+    if (target === 'BINARY_DOUBLE' || target === 'BINARY_FLOAT') {
+      const converted = typeof value === 'number' ? toBinaryFloating(value, target) : parseBinaryFloating(String(value), target);
+      if (converted === undefined) throw invalidNumber(String(value));
+      return converted;
+    }
+    if (/^(NUMBER|INTEGER|INT|SMALLINT|FLOAT|DECIMAL|NUMERIC|DOUBLE PRECISION|REAL)$/.test(target)) {
+      const number = typeof value === 'number' ? binaryFloatingAsNumber(value) : Number(String(value).trim());
       if (Number.isNaN(number)) throw invalidNumber(String(value));
       if (/^(INTEGER|INT|SMALLINT)$/.test(target)) return roundNumber(number, 0);
       if (target === 'NUMBER' && spec?.precision !== undefined) {
@@ -1788,7 +1795,7 @@ export class OracleExecutor extends BaseExecutor {
   private *selectInnerSteps(stmt: SelectStatement): Generator<void, ResultSet, void> {
     const outerRowNum = this._currentRowNum;
     try {
-      return yield* this.selectBlockSteps(stmt);
+      return this.withBinaryFloatPrecision(yield* this.selectBlockSteps(stmt));
     } finally {
       this._currentRowNum = outerRowNum;
     }
@@ -4746,6 +4753,19 @@ export class OracleExecutor extends BaseExecutor {
     });
   }
 
+  private assignedValue(column: StorageColMeta, expr: Expression, row: StorageRow, columns: StorageColMeta[]): CellValue {
+    const value = this.evaluateExpression(expr, row, columns);
+    if (typeof value !== 'number') return value;
+    if (isCharacterType(column.dataType)) return this.binaryFloatingAsText(expr, value, columns);
+    if (column.dataType.name.toUpperCase() !== 'NUMBER') return value;
+    try {
+      return binaryFloatingAsNumber(value);
+    } catch (error) {
+      if (!(error instanceof OracleError) || error.position !== undefined) throw error;
+      throw new OracleError(oracleErrorCode(error.message), error.message, expr.position.offset);
+    }
+  }
+
   private buildInsertRow(tableMeta: import('../engine/storage/BaseStorage').TableMeta, columns: string[] | undefined, values: Expression[]): StorageRow {
     const row: StorageRow = new Array(tableMeta.columns.length).fill(null);
     const provided = new Set<number>();
@@ -4757,7 +4777,7 @@ export class OracleExecutor extends BaseExecutor {
       for (let i = 0; i < columns.length && i < values.length; i++) {
         const idx = this.requireColumnIndex(tableMeta, columns[i]);
         if (isDefaultKeyword(values[i])) continue;
-        row[idx] = this.evaluateExpression(values[i], [], []);
+        row[idx] = this.assignedValue(tableMeta.columns[idx], values[i], [], []);
         provided.add(idx);
       }
     } else {
@@ -4766,7 +4786,7 @@ export class OracleExecutor extends BaseExecutor {
       if (values.length < implicit.length) throw new OracleError(947, 'not enough values');
       for (let i = 0; i < values.length; i++) {
         if (isDefaultKeyword(values[i])) continue;
-        row[implicit[i]] = this.evaluateExpression(values[i], [], []);
+        row[implicit[i]] = this.assignedValue(tableMeta.columns[implicit[i]], values[i], [], []);
         provided.add(implicit[i]);
       }
     }
@@ -4902,7 +4922,7 @@ export class OracleExecutor extends BaseExecutor {
         if (colIdx >= 0) {
           newRow[colIdx] = isDefaultKeyword(assign.value)
             ? this.columnDefault(tableMeta, colIdx)
-            : this.evaluateExpression(assign.value, row, evaluated);
+            : this.assignedValue(tableMeta.columns[colIdx], assign.value, row, evaluated);
         }
       }
       this.computeVirtualColumns(tableMeta, newRow);
@@ -6333,6 +6353,8 @@ export class OracleExecutor extends BaseExecutor {
           : `${expr.operator}${this.serializeExpr(expr.operand)}`;
       case 'IsNullExpr':
         return `${this.serializeExpr(expr.expr)} IS${expr.negated ? ' NOT' : ''} NULL`;
+      case 'IsFloatingClassExpr':
+        return `${this.serializeExpr(expr.expr)} IS${expr.negated ? ' NOT' : ''} ${expr.floatingClass}`;
       case 'InExpr': {
         if (!Array.isArray(expr.values)) return '?';
         const list = expr.values.map(v => this.serializeExpr(v)).join(', ');
@@ -6818,6 +6840,7 @@ export class OracleExecutor extends BaseExecutor {
     switch (expr.type) {
       case 'Literal':
         if (expr.dataType === 'null') return null;
+        if (expr.binaryFloating !== undefined && !Number.isFinite(Number(expr.value))) throw this.positionedFailure(expr.position.offset, ORACLE_ERRORS.ORA_01426);
         if (expr.dataType === 'number') return Number(expr.value);
         if (expr.dataType === 'timestamp' && /\.\d|\s[+-]\d\d:\d\d$/.test(String(expr.value))) return wallLiteralText(String(expr.value));
         if (expr.dataType === 'date' || expr.dataType === 'timestamp') return coerceDateValue(wallLiteralText(String(expr.value))) ?? new Date(String(expr.value));
@@ -6863,6 +6886,8 @@ export class OracleExecutor extends BaseExecutor {
         const clockValue = this.clockPseudoColumn(idName);
         if (clockValue !== undefined) return clockValue;
         if (idName === 'USER' || idName === 'UID') return this.sessionPseudoColumn(idName);
+        const floatingConstant = idTable === undefined ? BINARY_FLOATING_CONSTANTS.get(idName) : undefined;
+        if (floatingConstant !== undefined) return floatingConstant.value;
         if (idName === 'ROWNUM') return this._currentRowNum || 1;
         if (idName === 'ROWID' && idTable === undefined) {
           const targeted = this.rowidOfTarget(row);
@@ -6881,6 +6906,13 @@ export class OracleExecutor extends BaseExecutor {
       case 'BinaryExpr': {
         const left = this.evaluateExpression(expr.left, row, columns);
         const right = this.evaluateExpression(expr.right, row, columns);
+        if (expr.operator === '||' && (typeof left === 'number' || typeof right === 'number')) {
+          return this.applyBinaryOp('||', this.binaryFloatingAsText(expr.left, left, columns), this.binaryFloatingAsText(expr.right, right, columns));
+        }
+        if (typeof left === 'number' && typeof right === 'number' && ['+', '-', '*', '/'].includes(expr.operator) && (right === 0 || !Number.isFinite(left) || !Number.isFinite(right))) {
+          const floating = binaryFloatingTypeOf(this.typeOfExpression(expr, columns));
+          if (floating !== null) return toBinaryFloating(this.ieeeArithmetic(expr.operator, left, right), floating);
+        }
         if (expr.operator === '-' && left !== null && right !== null && typeof left !== 'number' && typeof right !== 'number') {
           const leftType = this.typeOfExpression(expr.left, columns);
           const rightType = this.typeOfExpression(expr.right, columns);
@@ -7018,7 +7050,7 @@ export class OracleExecutor extends BaseExecutor {
     switch (expr.type) {
       case 'BinaryExpr': return ['=', '!=', '<>', '<', '>', '<=', '>=', 'AND', 'OR'].includes(expr.operator.toUpperCase());
       case 'UnaryExpr': return ['NOT', 'EXISTS', 'NOT EXISTS'].includes(expr.operator.toUpperCase());
-      case 'BetweenExpr': case 'InExpr': case 'LikeExpr': case 'IsNullExpr': case 'QuantifiedExpr': return true;
+      case 'BetweenExpr': case 'InExpr': case 'LikeExpr': case 'IsNullExpr': case 'IsFloatingClassExpr': case 'QuantifiedExpr': return true;
       case 'ParenExpr': return this.isPredicateExpression(expr.expr);
       default: return false;
     }
@@ -7106,6 +7138,9 @@ export class OracleExecutor extends BaseExecutor {
         const left = this.evaluateExpression(expr.left, row, columns);
         const right = this.evaluateExpression(expr.right, row, columns);
         if (left === null || right === null) return null;
+        if (typeof left === 'number' && typeof right === 'number' && left !== right && Math.fround(left) === Math.fround(right) && this.comparedAsBinaryFloat(expr, columns)) {
+          return this.applyComparison(expr.operator, Math.fround(left), Math.fround(right));
+        }
         return this.applyComparison(expr.operator, left, right);
       }
       case 'UnaryExpr':
@@ -7130,6 +7165,13 @@ export class OracleExecutor extends BaseExecutor {
       case 'IsNullExpr': {
         const val = this.evaluateExpression(expr.expr, row, columns);
         return expr.negated ? val !== null : val === null;
+      }
+      case 'IsFloatingClassExpr': {
+        const val = this.evaluateExpression(expr.expr, row, columns);
+        if (val === null) return null;
+        const number = typeof val === 'number' ? val : this.toNumber(val);
+        const matches = expr.floatingClass === 'NAN' ? Number.isNaN(number) : number === Infinity || number === -Infinity;
+        return expr.negated ? !matches : matches;
       }
       case 'BetweenExpr': {
         // val BETWEEN low AND high == val >= low AND val <= high, in 3VL.
@@ -7474,7 +7516,7 @@ export class OracleExecutor extends BaseExecutor {
       case '+': return l + r;
       case '-': return l - r;
       case '*': return l * r;
-      case '/': if (r === 0) throw new OracleError(1476, 'divisor is equal to zero'); return l / r;
+      case '/': if (r === 0) throw oracleFailure(ORACLE_ERRORS.ORA_01476); return l / r;
       default: return this.applyComparison(op, left, right) ? 1 : 0;
     }
   }
@@ -7493,6 +7535,35 @@ export class OracleExecutor extends BaseExecutor {
     return coerceDateValue(value, this.serverZone())?.getTime() ?? null;
   }
 
+
+  private withBinaryFloatPrecision(result: ResultSet): ResultSet {
+    const floats = result.columns.flatMap((column, index) => (binaryFloatingTypeOf(column.dataType) === 'BINARY_FLOAT' ? [index] : []));
+    if (floats.length === 0) return result;
+    const inexact = (row: Row): boolean => floats.some(index => typeof row[index] === 'number' && toBinaryFloating(row[index] as number, 'BINARY_FLOAT') !== row[index]);
+    if (!result.rows.some(inexact)) return result;
+    const rows = result.rows.map(row => (inexact(row) ? row.map((value, index) => (floats.includes(index) && typeof value === 'number' ? toBinaryFloating(value, 'BINARY_FLOAT') : value)) : row));
+    return { ...result, rows };
+  }
+
+  private binaryFloatingAsText(expr: Expression, value: CellValue, columns: StorageColMeta[]): CellValue {
+    if (typeof value !== 'number') return value;
+    const floating = binaryFloatingTypeOf(this.typeOfExpression(expr, columns));
+    return floating === null ? value : binaryFloatingText(toBinaryFloating(value, floating), floating);
+  }
+
+  private ieeeArithmetic(op: string, left: number, right: number): number {
+    switch (op) {
+      case '+': return left + right;
+      case '-': return left - right;
+      case '*': return left * right;
+      default: return left / right;
+    }
+  }
+
+  private comparedAsBinaryFloat(expr: BinaryExpr, columns: StorageColMeta[]): boolean {
+    const operands = [binaryFloatingTypeOf(this.typeOfExpression(expr.left, columns)), binaryFloatingTypeOf(this.typeOfExpression(expr.right, columns))];
+    return strongerBinaryFloatingType(operands) === 'BINARY_FLOAT';
+  }
 
   private applyComparison(op: string, left: CellValue, right: CellValue): boolean {
     if (left === null || right === null) return false;

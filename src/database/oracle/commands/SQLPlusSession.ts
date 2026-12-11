@@ -53,6 +53,7 @@ import {
 } from '@/network/oracle-net/wire/OracleNetCall';
 import { callOverOracleNet } from '@/network/oracle-net/OracleNetSqlClient';
 import { renderDateFormat } from '../functions/dateFormatModel';
+import { binaryFloatingLiteral, binaryFloatingTypeNamed } from '../functions/binaryFloating';
 import { errorOffset, syntaxErrorMessage } from './ErrorPosition';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { blanksToTabs } from './TerminalTabs';
@@ -282,6 +283,8 @@ export class SQLPlusSession {
 
   private bindLiteral(value: unknown, type: string): string {
     if (value === null || value === undefined) return 'NULL';
+    const floating = binaryFloatingTypeNamed(type);
+    if (floating !== null && typeof value === 'number') return binaryFloatingLiteral(value, floating);
     if (typeof value === 'number' || /^(NUMBER|INTEGER|BINARY_)/i.test(type)) return String(value);
     return `'${String(value).replace(/'/g, "''")}'`;
   }

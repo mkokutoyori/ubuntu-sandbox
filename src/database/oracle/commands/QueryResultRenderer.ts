@@ -1,4 +1,5 @@
 import { formatNumberModel } from '../functions/numberFormatModel';
+import { binaryFloatingDisplay, binaryFloatingTypeOf, type BinaryFloatingType } from '../functions/binaryFloating';
 import type { ResultSet } from '../../engine/executor/ResultSet';
 import type { TimeZone } from '@/network/core/time/TimeZone';
 import { coerceDateValue } from '../functions/dateSupport';
@@ -56,6 +57,7 @@ interface RenderColumn {
   isDate: boolean;
   timestamp?: TimestampDisplay;
   interval?: IntervalPrecision;
+  floating?: BinaryFloatingType;
   isLong?: boolean;
   justify?: 'LEFT' | 'CENTER' | 'RIGHT';
   nullText?: string;
@@ -266,6 +268,7 @@ export class QueryResultRenderer {
       const isLong = col.dataType?.baseType === 'CLOB';
       const timestamp = col.dataType?.baseType === 'TIMESTAMP' ? { precision: col.dataType.precision ?? 6, zone: col.dataType.name === 'TIMESTAMP WITH TIME ZONE' } : undefined;
       const interval = intervalPrecisionOf(col.dataType?.name ?? '') ?? undefined;
+      const floating = binaryFloatingTypeOf(col.dataType) ?? undefined;
       const header = this.headingLines(fmt?.heading ?? displayName);
       const headerWidth = Math.max(...header.map(line => line.length));
 
@@ -286,13 +289,13 @@ export class QueryResultRenderer {
         if ((timestamp !== undefined || interval !== undefined) && !columnFormat) width = DATETIME_DISPLAY_WIDTH;
         for (const row of result.rows) {
           if (row[i] === null || row[i] === undefined) continue;
-          const len = isLong ? 0 : this.renderValue(row[i], columnFormat, numeric, isDate, timestamp, isLong, fmt?.nullText, interval).length;
+          const len = isLong ? 0 : this.renderValue(row[i], columnFormat, numeric, isDate, timestamp, isLong, fmt?.nullText, interval, floating).length;
           if (len > width) width = len;
         }
       }
       width = Math.max(1, Math.min(width, this.settings.linesize));
 
-      plan.push({ name: displayName.toUpperCase(), header, width, numeric, sourceIndex: i, format: columnFormat, isDate, timestamp, interval, isLong, justify: fmt?.justify, nullText: fmt?.nullText, wrap: fmt?.wrap });
+      plan.push({ name: displayName.toUpperCase(), header, width, numeric, sourceIndex: i, format: columnFormat, isDate, timestamp, interval, floating, isLong, justify: fmt?.justify, nullText: fmt?.nullText, wrap: fmt?.wrap });
     });
     return plan;
   }
@@ -369,7 +372,7 @@ export class QueryResultRenderer {
   }
 
   private renderCellLines(value: unknown, col: RenderColumn): string[] {
-    const text = this.renderValue(value, col.format, col.numeric, col.isDate, col.timestamp, col.isLong === true, col.nullText, col.interval);
+    const text = this.renderValue(value, col.format, col.numeric, col.isDate, col.timestamp, col.isLong === true, col.nullText, col.interval, col.floating);
     if (text.includes('\n')) {
       return text.split('\n').flatMap(line => (line.length <= col.width ? [line] : Array.from({ length: Math.ceil(line.length / col.width) }, (_, i) => line.slice(i * col.width, (i + 1) * col.width))));
     }
@@ -396,7 +399,7 @@ export class QueryResultRenderer {
     return `${renderDateFormat(wall, 'DD-MON-RR', 'date')} ${clock}${fraction} ${hours < 12 ? 'AM' : 'PM'}${zone}`;
   }
 
-  private renderValue(value: unknown, format: string | undefined, numeric: boolean, isDate: boolean, timestamp?: TimestampDisplay, longText = false, nullText?: string, interval?: IntervalPrecision): string {
+  private renderValue(value: unknown, format: string | undefined, numeric: boolean, isDate: boolean, timestamp?: TimestampDisplay, longText = false, nullText?: string, interval?: IntervalPrecision, floating?: BinaryFloatingType): string {
     if (value === null || value === undefined) return nullText ?? this.settings.nullDisplay;
     if (interval !== undefined && typeof value === 'string') {
       const parsed = parseIntervalText(value);
@@ -420,7 +423,8 @@ export class QueryResultRenderer {
       if (formatted !== null) return formatted;
     }
     if (typeof value === 'number') {
-      const text = this.renderNumberToWidth(value, this.settings.numWidth ?? NUMBER_DISPLAY_WIDTH);
+      const width = this.settings.numWidth ?? NUMBER_DISPLAY_WIDTH;
+      const text = floating !== undefined ? binaryFloatingDisplay(value, floating, width) : this.renderNumberToWidth(value, width);
       return this.settings.decimalCharacter === undefined || this.settings.decimalCharacter === '.' ? text : text.replace('.', this.settings.decimalCharacter);
     }
     return String(value);

@@ -21,6 +21,7 @@ import { ORACLE_ERRORS } from '../OracleConfig';
 import { OracleLexer } from '../OracleLexer';
 import { OracleParser } from '../OracleParser';
 import { compareValues } from '../functions/valueUtils';
+import { binaryFloatingAsNumber, parseBinaryFloating, toBinaryFloating } from '../functions/binaryFloating';
 
 /** Condition evaluator supplied by the executor (full expression machinery). */
 export type ConditionEvaluator = (
@@ -210,6 +211,15 @@ export class ConstraintValidator {
 
       const dt = col.dataType;
       const typeName = (typeof dt === 'string' ? dt : dt.name)?.toUpperCase();
+
+      if (typeName === 'BINARY_DOUBLE' || typeName === 'BINARY_FLOAT') {
+        const converted = typeof val === 'number' ? toBinaryFloating(val, typeName) : parseBinaryFloating(String(val), typeName);
+        if (converted === undefined) throw invalidNumber(String(val));
+        row[i] = converted;
+        continue;
+      }
+
+      if (typeName === 'NUMBER' && typeof val === 'number') binaryFloatingAsNumber(val);
 
       if (typeName === 'NUMBER' && typeof val === 'string') {
         const converted = val.trim() === '' ? Number.NaN : Number(val.trim());

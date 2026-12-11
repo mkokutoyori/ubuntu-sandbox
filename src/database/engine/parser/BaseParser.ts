@@ -2847,6 +2847,8 @@ export abstract class BaseParser {
     // IS [NOT] NULL
     if (this.matchKeyword('IS')) {
       const negated = this.matchKeyword('NOT');
+      if (this.matchWord('NAN')) return { type: 'IsFloatingClassExpr', position: pos, expr: left, negated, floatingClass: 'NAN' };
+      if (this.matchWord('INFINITE')) return { type: 'IsFloatingClassExpr', position: pos, expr: left, negated, floatingClass: 'INFINITE' };
       this.expectKeyword('NULL');
       return { type: 'IsNullExpr', position: pos, expr: left, negated };
     }
@@ -2959,6 +2961,13 @@ export abstract class BaseParser {
     if (token.type === TokenType.NUMBER_LITERAL) {
       this.advance();
       return { type: 'Literal', position: pos, dataType: 'number', value: Number(token.value) };
+    }
+
+    if (token.type === TokenType.BINARY_FLOATING_LITERAL) {
+      this.advance();
+      const binaryFloating = token.value.endsWith('F') ? 'BINARY_FLOAT' : 'BINARY_DOUBLE';
+      const value = Number(token.value.slice(0, -1));
+      return { type: 'Literal', position: pos, dataType: 'number', value: binaryFloating === 'BINARY_FLOAT' ? Math.fround(value) : value, binaryFloating };
     }
 
     // String literal

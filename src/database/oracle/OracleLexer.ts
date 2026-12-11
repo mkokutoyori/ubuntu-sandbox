@@ -6,6 +6,7 @@
  */
 
 import { BaseLexer } from '../engine/lexer/BaseLexer';
+import { TokenType, type Token } from '../engine/lexer/Token';
 
 /**
  * Oracle-specific keywords beyond the SQL standard set.
@@ -106,6 +107,16 @@ const ORACLE_KEYWORDS = new Set([
   'READ', 'WRITE', 'ONLY',
 ]);
 
+const BINARY_FLOATING_SUFFIX = /^[dDfF]$/;
+
 export class OracleLexer extends BaseLexer {
   protected readonly dialectKeywords = ORACLE_KEYWORDS;
+
+  protected override scanNumber(): Token {
+    const token = super.scanNumber();
+    let value = token.value;
+    if (/^\d+$/.test(value) && this.peek() === '.' && BINARY_FLOATING_SUFFIX.test(this.peekAt(1))) value += this.advance();
+    if (!BINARY_FLOATING_SUFFIX.test(this.peek())) return token;
+    return { type: TokenType.BINARY_FLOATING_LITERAL, value: value + this.advance().toUpperCase(), position: token.position };
+  }
 }

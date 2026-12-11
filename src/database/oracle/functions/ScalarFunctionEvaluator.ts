@@ -28,6 +28,8 @@ import { collationFor, binarySortKeyHex } from '../nls/Collation';
 import { DEFAULT_NUMBER_LOCALE, dateLanguageWith, sortNameWith, numberLocaleWith, type NlsSettings, type NumberLocale } from '../nls/NlsSettings';
 import { formatNumberModel, implicitCharacterText, numberText, parseNumberModel } from './numberFormatModel';
 import { roundNumber, truncateNumber } from './numericFunctions';
+import { binaryFloatingAsNumber, binaryFloatingDump, binaryFloatingText, binaryFloatingTypeOf, parseBinaryFloating, roundBinaryFloating, toBinaryFloating } from './binaryFloating';
+import type { ColumnDataType } from '../../engine/catalog/DataType';
 import { createDefaultSqlFunctionRegistry } from './index';
 import type { SqlFunctionContext } from './types';
 import {
@@ -41,6 +43,7 @@ export { coerceDate, formatDate };
 /** Services the evaluator needs from the executing engine. */
 export interface ScalarFunctionHost {
   evaluateExpression(expr: Expression, row: StorageRow, columns: StorageColMeta[]): CellValue;
+  expressionType(expr: Expression, columns: StorageColMeta[]): ColumnDataType;
   compareValues(a: CellValue, b: CellValue): number;
   getMetadataDDL(args: CellValue[]): CellValue;
   getContext(): ExecutionContext;
@@ -63,6 +66,8 @@ function parseBfileLocator(v: CellValue): { dir: string; file: string } | null {
   return { dir: rest.slice(0, slash), file: rest.slice(slash + 1) };
 }
 
+const BINARY_FLOATING_ARGUMENT_FUNCTIONS: ReadonlySet<string> = new Set(['DUMP', 'ROUND', 'TO_CHAR', 'TO_NUMBER']);
+
 /** Built-in packages whose members this evaluator implements inline. */
 const BUILTIN_PACKAGES = new Set([
   'DBMS_RANDOM', 'DBMS_LOCK', 'DBMS_UTILITY', 'DBMS_METADATA',
@@ -80,6 +85,15 @@ export class ScalarFunctionEvaluator {
 
   private wallDate(value: CellValue): Date | null {
     return coerceDate(value, this.host.serverZone());
+  }
+
+  private atFunction<T>(expr: FunctionCallExpr, evaluate: () => T): T {
+    try {
+      return evaluate();
+    } catch (error) {
+      if (!(error instanceof OracleError) || error.position !== undefined) throw error;
+      throw new OracleError(oracleErrorCode(error.message), error.message, expr.position.offset);
+    }
   }
 
   private atArgument<T>(expr: FunctionCallExpr, index: number, evaluate: () => T): T {
@@ -112,6 +126,14 @@ export class ScalarFunctionEvaluator {
     }
 
     checkFunctionArity(name, args.length);
+
+    const floating = typeof args[0] === 'number' && BINARY_FLOATING_ARGUMENT_FUNCTIONS.has(name) ? binaryFloatingTypeOf(this.host.expressionType(expr.args[0], columns)) : null;
+    if (floating !== null) {
+      const value = toBinaryFloating(args[0] as number, floating);
+      if (name === 'DUMP') return binaryFloatingDump(value, floating);
+      if (name === 'ROUND' && args[1] === undefined) return roundBinaryFloating(value, floating);
+      if (name === 'TO_CHAR' && args[1] == null) return binaryFloatingText(value, floating);
+    }
 
     switch (name) {
       // Numeric functions
@@ -236,8 +258,20 @@ export class ScalarFunctionEvaluator {
         const text = implicitCharacterText(args[0]);
         return text === '' ? null : rawCell(collationFor(sortName)?.sortKeyHex(text) ?? binarySortKeyHex(text));
       }
+      case 'TO_BINARY_DOUBLE':
+      case 'TO_BINARY_FLOAT': {
+        if (args[0] == null) return null;
+        const target = name === 'TO_BINARY_FLOAT' ? 'BINARY_FLOAT' : 'BINARY_DOUBLE';
+        if (typeof args[0] === 'number') return toBinaryFloating(args[0], target);
+        const text = String(args[0]);
+        if (args[1] != null) return toBinaryFloating(this.atArgument(expr, 0, () => parseNumberModel(text, String(args[1]), this.numberLocale(args[2]))), target);
+        const converted = parseBinaryFloating(text, target);
+        if (converted === undefined) return this.atArgument(expr, 0, () => { throw invalidNumber(text); });
+        return converted;
+      }
       case 'TO_NUMBER': {
         if (args[0] == null) return null;
+        if (floating !== null) return this.atFunction(expr, () => binaryFloatingAsNumber(args[0] as number));
         const locale = this.numberLocale(args[2]);
         if (args[1] != null) return parseNumberModel(String(args[0]), String(args[1]), locale);
         const text = String(args[0]);
