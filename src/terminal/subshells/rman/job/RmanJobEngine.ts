@@ -1308,6 +1308,8 @@ export class RmanJobEngine implements IRmanJobEngine {
   private _doValidate(job: RmanJob): Result<void, RmanError> {
     const params = job.params ?? {};
     if (params.validateScope === 'BACKUPSET') return this._validateBackupset(job, params.bsKey);
+    if (params.validateScope === 'CONTROLFILE' || params.validateScope === 'SPFILE') return this._validateSystemFile(job, params.validateScope);
+    if (params.validateScope === 'COPY') return this._validateDatafileCopies(job);
     const tsFilter = params.tablespace?.toUpperCase();
     const fileFilter = params.fileNo === undefined ? undefined : Number(params.fileNo);
     const datafiles = this._ctx.getDatafiles().filter(df => {
@@ -1362,6 +1364,61 @@ export class RmanJobEngine implements IRmanJobEngine {
     return ok(undefined);
   }
 
+  private _validateSystemFile(job: RmanJob, which: 'CONTROLFILE' | 'SPFILE'): Result<void, RmanError> {
+    this._emitControlFileSpfileValidation(job, which);
+    return ok(undefined);
+  }
+
+  private _validateDatafileCopies(job: RmanJob): Result<void, RmanError> {
+    const params = job.params ?? {};
+    const snap = this._catalog.listAll();
+    if (snap.ok === false) return snap;
+    const note = (message: string): void => { this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'validate_copies', pct: 30, message }); };
+    const known = this._ctx.getDatafiles();
+    const wantedFiles = params.fileNo !== undefined
+      ? [Number(params.fileNo)]
+      : params.tablespace !== undefined
+        ? known.filter(file => file.tablespace.toUpperCase() === params.tablespace?.toUpperCase()).map(file => file.fileNo)
+        : undefined;
+    if (wantedFiles !== undefined) {
+      const unknown = unknownTargetFailure(known, { fileNo: params.fileNo, tablespace: params.tablespace }, [], this._usesCatalog());
+      if (unknown !== null) return err(unknown);
+    }
+    const allCopies = snap.value.sets.filter(set => set.type === 'DATAFILECOPY');
+    const absolute = params.copyPath === undefined ? undefined : params.copyPath.startsWith('/') ? params.copyPath : `${ORACLE_CONFIG.HOME}/dbs/${params.copyPath}`;
+    const copies = allCopies.filter(set => (wantedFiles === undefined || set.datafiles.some(entry => wantedFiles.includes(entry.fileNo)))
+      && (absolute === undefined || set.pieces.some(piece => piece.path === absolute)));
+    if (absolute !== undefined && copies.length === 0) return err(rmanStack(RMAN_ERRORS.RMAN_20230, rmanMessage(RMAN_ERRORS.RMAN_06015, absolute)));
+    if (wantedFiles !== undefined) {
+      const missing = wantedFiles.filter(fileNo => !copies.some(set => set.datafiles.some(entry => entry.fileNo === fileNo)));
+      if (missing.length > 0) {
+        note(missing.map(fileNo => `no copy of datafile ${fileNo} found`).join('\n'));
+        return err(rmanStack(RMAN_ERRORS.RMAN_06587));
+      }
+    }
+    if (copies.length === 0) {
+      note(['specification does not match any datafile copy in the repository', 'validate cancelled because there are no files to validate'].join('\n'));
+      return ok(undefined);
+    }
+    const blockSize = Number(this._ctx.getSpfileParam('db_block_size') ?? 8192) || 8192;
+    const highScn = this._ctx.getCurrentScn?.() ?? 0;
+    const files: ValidatedFile[] = [];
+    for (const set of copies) {
+      for (const entry of set.datafiles) {
+        const path = set.pieces[0]?.path ?? '';
+        const original = known.find(file => file.fileNo === entry.fileNo);
+        const text = this._ctx.vfs.readFile(path);
+        const body = text.ok ? new TextDecoder().decode(text.value) : '';
+        const blocksExamined = Math.max(1, Math.ceil((original?.sizeBytes ?? body.length) / blockSize));
+        const blocksUsed = Math.min(blocksExamined, Math.ceil(body.length / blockSize));
+        files.push({ fileNo: entry.fileNo, path, status: 'OK', markedCorrupt: 0, emptyBlocks: blocksExamined - blocksUsed, blocksExamined, highScn });
+        note(['channel ORA_DISK_1: starting validation of datafile', `channel ORA_DISK_1: including datafile copy of datafile ${String(entry.fileNo).padStart(5, '0')} in backup set`, `input file name=${path}`].join('\n'));
+      }
+    }
+    this._bus.emit({ type: 'VALIDATION_REPORT', jobId: job.id, files: files.sort((a, b) => a.fileNo - b.fileNo), elapsedMs: 1_000, listing: 'copies' });
+    return ok(undefined);
+  }
+
   private _validateBackupset(job: RmanJob, bsKey?: string): Result<void, RmanError> {
     const snap = this._catalog.listAll();
     if (snap.ok === false) return snap;
@@ -1371,7 +1428,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     return this._validateSets(job, sets);
   }
 
-  private _emitControlFileSpfileValidation(job: RmanJob): void {
+  private _emitControlFileSpfileValidation(job: RmanJob, only?: 'CONTROLFILE' | 'SPFILE'): void {
     const backupFlavor = job.operation === 'BACKUP_DATABASE';
     const controlBytes = (this._ctx.getControlFilePaths?.() ?? []).reduce((size, path) => {
       const read = this._ctx.vfs.readFile(path);
@@ -1380,7 +1437,9 @@ export class RmanJobEngine implements IRmanJobEngine {
     const spfileBytes = this._ctx.readSpfile?.()?.length ?? 0;
     const cell = (text: string, width: number): string => text.padEnd(width);
     const row = (type: string, blocks: number): string => `${cell(type, 12)} ${cell('OK', 6)} ${cell('0', 14)} ${cell(String(blocks), 15)}`;
-    const lines = backupFlavor
+    const lines = only !== undefined
+      ? ['channel ORA_DISK_1: starting validation of datafile', 'channel ORA_DISK_1: specifying datafile(s) for validation', only === 'CONTROLFILE' ? 'including current control file for validation' : 'including current SPFILE in backup set', `channel ORA_DISK_1: validation complete, elapsed time: ${only === 'CONTROLFILE' ? '00:00:01' : '00:00:00'}`]
+      : backupFlavor
       ? ['channel ORA_DISK_1: starting full datafile backup set', 'channel ORA_DISK_1: specifying datafile(s) in backup set', 'including current control file in backup set', 'including current SPFILE in backup set', 'channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01']
       : ['channel ORA_DISK_1: starting validation of datafile', 'channel ORA_DISK_1: specifying datafile(s) for validation', 'including current control file for validation', 'including current SPFILE in backup set', 'channel ORA_DISK_1: validation complete, elapsed time: 00:00:01'];
     this._bus.emit({
@@ -1388,7 +1447,8 @@ export class RmanJobEngine implements IRmanJobEngine {
       message: [
         ...lines, 'List of Control File and SPFILE', '===============================',
         'File Type    Status Blocks Failing Blocks Examined', '------------ ------ -------------- ---------------',
-        row('SPFILE', Math.max(1, Math.ceil(spfileBytes / 8192))), row('Control File', Math.max(1, Math.ceil(controlBytes / 16384))),
+        ...(only === 'CONTROLFILE' ? [] : [row('SPFILE', Math.max(1, Math.ceil(spfileBytes / 8192)))]),
+        ...(only === 'SPFILE' ? [] : [row('Control File', Math.max(1, Math.ceil(controlBytes / 16384)))]),
       ].join('\n'),
     });
   }

@@ -123,8 +123,9 @@ export const JobBuilder = {
   /** BACKUP VALIDATE DATABASE — no piece written, no catalog change. */
   /** VALIDATE (12c+) — scope-aware validation without backup write. */
   validate(opts: {
-    scope: 'DATABASE' | 'TABLESPACE' | 'DATAFILE' | 'BACKUPSET';
+    scope: 'DATABASE' | 'TABLESPACE' | 'DATAFILE' | 'BACKUPSET' | 'CONTROLFILE' | 'SPFILE' | 'COPY';
     tablespace?: string;
+    copyPath?: string;
     fileNo?: number;
     bsKey?: number;
     checkLogical?: boolean;
@@ -137,13 +138,14 @@ export const JobBuilder = {
     if (opts.tablespace) params.tablespace = opts.tablespace.toUpperCase();
     if (opts.fileNo !== undefined) params.fileNo = String(opts.fileNo);
     if (opts.bsKey !== undefined)  params.bsKey  = String(opts.bsKey);
+    if (opts.copyPath !== undefined) params.copyPath = opts.copyPath;
     if (opts.flavor === 'BACKUP') {
       return _make('BACKUP_DATABASE', [
         { name: 'start_validate', pct: 10, message: 'channel ORA_DISK_1: starting full datafile backup set' },
         { name: 'validate_what', pct: 60, message: 'channel ORA_DISK_1: specifying datafile(s) in backup set' },
       ], params);
     }
-    return _make('VALIDATE', opts.scope === 'BACKUPSET' ? [] : [
+    return _make('VALIDATE', opts.scope === 'BACKUPSET' || opts.scope === 'CONTROLFILE' || opts.scope === 'SPFILE' || opts.scope === 'COPY' ? [] : [
       { name: 'start_validate', pct: 10, message: 'channel ORA_DISK_1: starting validation of datafile' },
       { name: 'validate_what',  pct: 60, message: 'channel ORA_DISK_1: specifying datafile(s) for validation' },
     ], params);
