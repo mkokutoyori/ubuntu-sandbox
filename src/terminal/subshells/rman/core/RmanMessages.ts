@@ -133,6 +133,7 @@ export const RMAN_ERRORS = {
   RMAN_20230: 'RMAN-20230: datafile copy not found in the repository',
   RMAN_20220: 'RMAN-20220: control file copy not found in the repository',
   RMAN_06090: 'RMAN-06090: error while looking up control file copy: %s',
+  RMAN_06603: 'RMAN-06603: TO DESTINATION option must be specified with RECOVERY AREA, RECOVERY FILES or DB_RECOVERY_FILE_DEST on disk device',
   RMAN_06917: 'RMAN-06917: skipping backup sets; RECOVERY FILES, RECOVERY AREA or DB_RECOVERY_FILE_DEST option cannot validate backup set',
   RMAN_06015: 'RMAN-06015: error while looking up datafile copy name: %s',
   RMAN_06729: 'RMAN-06729: no backup of the SPFILE found to restore',

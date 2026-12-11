@@ -210,7 +210,13 @@ export class RmanCommandDispatcher {
       { pattern: /^BACKUP DATAFILE (\d+(?:\s*,\s*\d+)*)(\s+TAG\b.*|\s+FORMAT\b.*|\s+COMPRESSED\b.*|\s+KEEP\b.*|\s+DELETE\b.*|\s+INCLUDE\b.*|(?:\s+SKIP\s+(?:READONLY|OFFLINE))+\b.*|\s+NOT\s+BACKED\s+UP\s+SINCE\s+TIME\b.*|\s+NOT\s+BACKED\s+UP\s+\d+\s+TIMES\b.*|)$/i,
                                                                    command: new BackupCommand('datafile')   },
       { pattern: /^BACKUP SPFILE(.*)$/i,                           command: new BackupCommand('spfile')     },
-      { pattern: /^BACKUP (?:RECOVERY AREA|DB_RECOVERY_FILE_DEST)(.*)$/i,   command: new BackupCommand('recoveryArea') },
+      { pattern: /^(BACKUP (?:RECOVERY AREA|DB_RECOVERY_FILE_DEST)(?:\s.*)?)$/i,   command: new BackupCommand('recoveryArea') },
+      { pattern: /^BACKUP COPY OF DATABASE(.*)$/i,                 command: new BackupCommand('copyOfDatabase') },
+      { pattern: /^BACKUP COPY OF DATAFILE (\d+(?:\s*,\s*\d+)*)(.*)$/i, command: new BackupCommand('copyOfDatafile') },
+      { pattern: /^BACKUP COPY OF TABLESPACE ([\w$#]+(?:\s*,\s*[\w$#]+)*)(.*)$/i, command: new BackupCommand('copyOfTablespace') },
+      { pattern: /^BACKUP DATAFILECOPY ALL(.*)$/i,                 command: new BackupCommand('datafilecopyAll') },
+      { pattern: /^BACKUP DATAFILECOPY '([^']+)'(.*)$/i,           command: new BackupCommand('datafilecopyName') },
+      { pattern: /^BACKUP CONTROLFILECOPY ALL(.*)$/i,              command: new BackupCommand('controlfilecopyAll') },
       // RESTORE CONTROLFILE / SPFILE — précédent les autres RESTORE pour ne pas
       // matcher la pattern DATABASE accidentellement
       { pattern: /^RESTORE CONTROLFILE((?: TO '[^']+')?(?: FROM (?:AUTOBACKUP|'[^']+'))?(?: VALIDATE)?)$/i, command: new RestoreSystemCommand('controlfile') },

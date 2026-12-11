@@ -207,6 +207,8 @@ export function controlfileCopyKeywordError(statement: string): RmanError | null
   if (crosscheck !== null) return identifierError('all', 'tag, double-quoted-string, integer, single-quoted-string', crosscheck[0].length - 2);
   const validate = /^VALIDATE\s+CONTROLFILECOPY\s+(TAG)\b/i.exec(text);
   if (validate !== null) return identifierError('tag', 'all, like, double-quoted-string, single-quoted-string', validate[0].length - 2);
+  const backupCopy = /^BACKUP\s+DATAFILECOPY\s+(TAG)\b/i.exec(text);
+  if (backupCopy !== null) return identifierError('tag', 'all, from, like, double-quoted-string, single-quoted-string', backupCopy[0].length - 2);
   const copyOf = /^VALIDATE\s+COPY\s+OF\s+(CONTROLFILE)\b/i.exec(text);
   if (copyOf !== null) return identifierError('controlfile', 'application, database, database root, datafile, pluggable, tablespace', copyOf[0].length - 10);
   return null;

@@ -222,16 +222,22 @@ export const JobBuilder = {
     ], params);
   },
 
+  backupCopies(opts: { scope: 'database' | 'datafile' | 'tablespace' | 'all' | 'name' | 'controlfile'; fileNos?: ReadonlyArray<number>; tablespaces?: ReadonlyArray<string>; copyPath?: string; tag?: string; format?: string }): RmanJob {
+    const params: Record<string, string> = { copies: opts.scope };
+    if (opts.fileNos) params.fileNo = opts.fileNos.join(',');
+    if (opts.tablespaces) params.tablespace = opts.tablespaces.join(',');
+    if (opts.copyPath !== undefined) params.copyPath = opts.copyPath;
+    if (opts.tag) params.tag = opts.tag;
+    if (opts.format) params.format = opts.format;
+    return _make('BACKUP_DATABASE', [], params);
+  },
+
   /** BACKUP RECOVERY AREA — sauve toute la FRA (FULL+archives+CF). */
   backupRecoveryArea(opts: { tag?: string; format?: string } = {}): RmanJob {
     const params: Record<string, string> = { what: 'recoveryArea' };
     if (opts.tag)    params.tag    = opts.tag;
     if (opts.format) params.format = opts.format;
-    return _make('BACKUP_DATABASE', [
-      { name: 'start_backup',    pct: 10, message: 'channel ORA_DISK_1: starting recovery area backup' },
-      { name: 'flash_recovery',  pct: 30, message: 'channel ORA_DISK_1: scanning recovery area' },
-      { name: 'backup_what',     pct: 60, message: 'channel ORA_DISK_1: backing up recovery area contents' },
-    ], params);
+    return _make('BACKUP_DATABASE', [], params);
   },
 
   restoreDatabase(opts: RestoreOpts = {}): RmanJob {

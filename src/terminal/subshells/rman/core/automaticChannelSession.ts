@@ -1,12 +1,14 @@
+import { RMAN_ERRORS, rmanMessage } from './RmanMessages';
+import { MAINTENANCE_ALLOCATION_COMMAND, MAINTENANCE_CHANNEL_COMMANDS } from './maintenanceChannels';
+
 const FRESH_CHANNEL_COMMAND = /^(?:CROSSCHECK\s+(?:ARCHIVELOG|COPY|CONTROLFILECOPY|DATAFILECOPY)\b|CHANGE\s+ARCHIVELOG\b.*\bCROSSCHECK\b|CHANGE\s+(?:ARCHIVELOG|COPY|DATAFILECOPY)\b.*(?<!UN)AVAILABLE\b|DELETE\s+(?:NOPROMPT\s+)?(?:EXPIRED\s+)?(?:ARCHIVELOG|COPY)\b)/;
 const REUSED_CHANNEL_COMMAND = /^(?:CROSSCHECK|DELETE|CHANGE|RESTORE\s+(?:CONTROLFILE|SPFILE))\b/;
 const MOUNT_COMMAND = /^ALTER\s+DATABASE\s+MOUNT\b/;
+const PARALLEL_WARNING = rmanMessage(RMAN_ERRORS.RMAN_06908);
 const ALLOCATED = 'allocated channel: ORA_DISK_1';
 const REUSED = 'using channel ORA_DISK_1';
 const RELEASED = 'released channel: ORA_DISK_1';
 const CHANNEL_DETAIL = /^channel ORA_DISK_1: SID=\d+ device type=DISK$/;
-
-import { MAINTENANCE_ALLOCATION_COMMAND, MAINTENANCE_CHANNEL_COMMANDS } from './maintenanceChannels';
 
 export class AutomaticChannelSession {
   private open = false;
@@ -27,7 +29,7 @@ export class AutomaticChannelSession {
       const released = this.open;
       this.open = false;
       this.maintenance = true;
-      const at = lines.findIndex(line => line.startsWith('RMAN-06908') || line.startsWith('allocated channel: '));
+      const at = lines.findIndex(line => line === PARALLEL_WARNING || line.startsWith('allocated channel: '));
       return released && at >= 0 ? [...lines.slice(0, at), RELEASED, ...lines.slice(at)] : [...lines];
     }
     if (/^RELEASE\s+CHANNEL;?$/.test(command) && lines.some(line => line.startsWith('released channel: ORA_MAINT_'))) {
