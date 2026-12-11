@@ -126,6 +126,7 @@ const BACKUP_CLAUSE_LISTS: Readonly<Record<string, string>> = {
   DATAFILE: `${BACKUP_CLAUSE_HEAD}, comma, (, ;`,
 };
 const BACKUP_ACCEPTED_WORDS: ReadonlySet<string> = new Set('compressed, encrypted, maxpiecesize, cumulative, input, scn, sequence, until, time, all, forever, copies, times, backed, up, size, level, plus, as, with, at, logical, noncompressed, optimized, name, device, type, disk, sbt, thread, between, and, of, by, like, controlfile, datafile, archivelog, delete, input'.split(', '));
+const BACKUP_CLAUSE_STARTERS: ReadonlySet<string> = new Set(BACKUP_CLAUSE_HEAD.split(', ').map(item => item.split(' ')[0]));
 const BACKUP_TAG_VALUE_LIST = 'double-quoted-string, identifier, single-quoted-string, ';
 
 export type BackupTailVerdict =
@@ -154,7 +155,7 @@ export function backupTailVerdict(statement: string, allocatedChannels: Readonly
   let scopeValueSeen = false;
   for (const [position, token] of tokens.entries()) {
     const word = token.text.toLowerCase();
-    const known = KNOWN_KEYWORDS.has(word) || BACKUP_ACCEPTED_WORDS.has(word);
+    const known = KNOWN_KEYWORDS.has(word) || BACKUP_ACCEPTED_WORDS.has(word) || BACKUP_CLAUSE_STARTERS.has(word);
     const isWord = !token.quoted && /^[A-Za-z_][\w$#]*$/.test(token.text);
     if (word === 'channel') {
       const name = tokens[position + 1]?.text;
@@ -198,7 +199,8 @@ export function releaseChannelNameError(statement: string): RmanError | null {
 
 export function strayWordStatementError(statement: string): RmanError | null {
   const stray = keywordExpectationBefore(statement);
-  return stray === undefined || KNOWN_KEYWORDS.has(stray.word.toLowerCase())
+  const offered = stray === undefined ? [] : stray.list.split(',').map(item => item.trim().split(/\s+/)[0].toLowerCase());
+  return stray === undefined || KNOWN_KEYWORDS.has(stray.word.toLowerCase()) || offered.includes(stray.word.toLowerCase())
     ? null
     : identifierError('identifier', stray.list, statement.trimEnd().length - stray.word.length + 1, stray.word);
 }

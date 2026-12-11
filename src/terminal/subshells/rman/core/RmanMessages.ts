@@ -124,6 +124,7 @@ export const RMAN_ERRORS = {
   RMAN_06171: 'RMAN-06171: not connected to recovery catalog',
   RMAN_06171_AUXILIARY: 'RMAN-06171: not connected to auxiliary database',
   RMAN_06172: 'RMAN-06172: no AUTOBACKUP found or specified handle is not a valid copy or piece',
+  RMAN_06030: 'RMAN-06030: the DELETE [ALL] INPUT option may not be used with a datafile backup set',
   RMAN_06587: 'RMAN-06587: one or more datafile copies were not found',
   RMAN_20232: 'RMAN-20232: tag does not match any datafile copy in the recovery catalog',
   RMAN_20230: 'RMAN-20230: datafile copy not found in the repository',

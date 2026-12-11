@@ -306,7 +306,7 @@ export class ReactiveRmanSubShell implements ISubShell {
       case 'BACKUP_PIECE_CREATED':
         this._lastPieceWasCopy = e.copy !== undefined;
         if (this._autobackupRunning) {
-          this._push(`piece handle=${e.piece.path} comment=NO COMMENT`);
+          this._push(`piece handle=${e.piece.path} comment=NONE`);
           break;
         }
         if (e.copy !== undefined) {

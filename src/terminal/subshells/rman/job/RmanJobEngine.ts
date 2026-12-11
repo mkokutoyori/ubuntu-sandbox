@@ -86,8 +86,11 @@ export class RmanJobEngine implements IRmanJobEngine {
 
   scriptName: string | null = null;
 
+  lastRunFailed(): boolean { return this._lastRunFailed; }
+
   run(job: RmanJob): Result<void, RmanError> {
     const start = rmanNowMs(this._ctx);
+    this._lastRunFailed = false;
 
     if (this._cancelled.has(job.id)) {
       return err({ code: 'JOB_CANCELLED', message: `Job ${job.id} was cancelled`, jobId: job.id });
@@ -169,6 +172,8 @@ export class RmanJobEngine implements IRmanJobEngine {
     return unknownTargetFailure(this._ctx.getDatafiles(), job.params ?? {}, [], this._usesCatalog());
   }
 
+  private _lastRunFailed = false;
+
   cancel(jobId: string): void { this._cancelled.add(jobId); }
 
   // ── Operation dispatch ──────────────────────────────────────────
@@ -216,6 +221,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       return err(rmanDatabaseNotMounted());
     }
     if (params.refusal !== undefined) return err(rmanStack(params.refusal));
+    if (deleteInput && !isArchivelog && !isControlfile && !isSpfile) return err(rmanStack(RMAN_ERRORS.RMAN_06030));
     if (params.keepForever === 'true') return err(rmanFailure(RMAN_ERRORS.RMAN_06522));
     const incLevel = params.incrementalLevel === '0' || params.incrementalLevel === '1'
       ? (Number(params.incrementalLevel) as 0 | 1)
@@ -1770,6 +1776,7 @@ export class RmanJobEngine implements IRmanJobEngine {
   }
 
   private _emitFailed(job: RmanJob, error: RmanError, start: number): void {
+    this._lastRunFailed = true;
     this._bus.emit({
       type: 'JOB_FAILED', jobId: job.id, operation: job.operation,
       error, elapsedMs: rmanNowMs(this._ctx) - start,
