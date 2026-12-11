@@ -54,7 +54,7 @@ export function applyColumnOptions(fmt: ColumnFormat, optionText: string, headse
       if (variable !== undefined) { fmt.newValue = variable.toUpperCase(); fmt.newValueText = variable; }
     } else if (word === 'OLD_VALUE') {
       const variable = value();
-      if (variable !== undefined) fmt.oldValueText = variable;
+      if (variable !== undefined) { fmt.oldValue = variable.toUpperCase(); fmt.oldValueText = variable; }
     } else if (word === 'NOPRINT' || word === 'NOP') fmt.noprint = true;
     else if (word === 'PRINT') fmt.noprint = false;
     else if (word in WRAP_OPTIONS) fmt.wrap = WRAP_OPTIONS[word];

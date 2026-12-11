@@ -1,0 +1,42 @@
+=== left format
+SP2-0311: string expected but not found
+SP2-0246: Illegal FORMAT string ""
+ttitle ON and is the following 16 characters:
+left 'ok' skip 1
+=== left 'a' format
+SP2-0311: string expected but not found
+SP2-0246: Illegal FORMAT string ""
+ttitle ON and is the following 15 characters:
+left 'a' format
+=== format alone
+ttitle ON and is the following 6 characters:
+format
+=== left 'a' format 'x'
+ttitle ON and is the following 19 characters:
+left 'a' format 'x'
+
+a
+         X
+----------
+         1
+=== tab bcd quoted
+string "'" missing terminating quote (').
+ttitle ON and is the following 15 characters:
+left 'q' skip 1
+=== tab b render
+
+ac
+axc
+         X
+----------
+         1
+=== col render
+
+axc
+         X
+----------
+         1
+=== col x after text
+SP2-0277: column value not valid
+ttitle ON and is the following 15 characters:
+left 'q' skip 1
