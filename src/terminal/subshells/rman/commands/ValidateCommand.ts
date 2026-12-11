@@ -23,7 +23,7 @@ import type { IRmanCommand, RmanCommandContext } from './types';
 import { JobBuilder } from '../job/JobBuilder';
 import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
 
-export type ValidateScope = 'DATABASE' | 'TABLESPACE' | 'DATAFILE' | 'BACKUPSET' | 'CONTROLFILE' | 'SPFILE' | 'COPY_OF_DATAFILE' | 'COPY_OF_TABLESPACE' | 'DATAFILECOPY';
+export type ValidateScope = 'DATABASE' | 'TABLESPACE' | 'DATAFILE' | 'BACKUPSET' | 'CONTROLFILE' | 'SPFILE' | 'COPY_OF_DATAFILE' | 'COPY_OF_TABLESPACE' | 'DATAFILECOPY' | 'COPY_OF_DATABASE' | 'CONTROLFILECOPY' | 'ARCHIVELOG' | 'RECOVERY_AREA' | 'RECOVERY_FILES';
 
 export class ValidateCommand implements IRmanCommand<void> {
   readonly name = 'VALIDATE';
@@ -64,6 +64,20 @@ export class ValidateCommand implements IRmanCommand<void> {
         return engine.run(JobBuilder.validate({ scope: 'COPY', fileNo: Number(args[0]) }));
       case 'COPY_OF_TABLESPACE':
         return engine.run(JobBuilder.validate({ scope: 'COPY', tablespace: args[0] ?? '' }));
+      case 'COPY_OF_DATABASE':
+        return engine.run(JobBuilder.validate({ scope: 'COPY', allFiles: true }));
+      case 'CONTROLFILECOPY':
+        return engine.run(JobBuilder.validate({ scope: 'CONTROLFILECOPY' }));
+      case 'ARCHIVELOG':
+      case 'RECOVERY_AREA':
+      case 'RECOVERY_FILES': {
+        const sets = cmdCtx.catalog.listAll();
+        if (sets.ok === false) return sets;
+        const holdsFiles = (cmdCtx.ctx.getArchivedLogs?.() ?? []).length > 0
+          || (this.scope !== 'ARCHIVELOG' && sets.value.sets.some(set => set.type === 'DATAFILECOPY' || (this.scope === 'RECOVERY_AREA' && set.type !== 'CONTROLFILECOPY')));
+        if (holdsFiles) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_UNKNOWN_COMMAND, args[0] ?? this.scope));
+        return engine.run(JobBuilder.validate({ scope: this.scope }));
+      }
       case 'DATAFILECOPY':
         return engine.run(JobBuilder.validate({ scope: 'COPY', ...(args[0] === undefined ? {} : { copyPath: args[0] }) }));
       case 'BACKUPSET': {

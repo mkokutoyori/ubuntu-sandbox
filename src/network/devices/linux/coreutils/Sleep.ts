@@ -1,3 +1,4 @@
+import { quoteLocale } from './CoreutilsKit';
 /**
  * GNU `sleep` — duration parser and (simulated) non-blocking wait.
  *
@@ -33,7 +34,7 @@ export function parseSleepOperand(token: string): number {
 }
 
 export class SleepError extends Error {
-  constructor(public readonly badToken: string) { super(`invalid time interval '${badToken}'`); }
+  constructor(public readonly badToken: string) { super(`invalid time interval ${quoteLocale(badToken)}`); }
 }
 
 export function runSleep(args: readonly string[]): SleepResult {
@@ -46,7 +47,7 @@ export function runSleep(args: readonly string[]): SleepResult {
     try { total += parseSleepOperand(op); }
     catch (e) {
       const msg = e instanceof SleepError
-        ? `sleep: invalid time interval '${e.badToken}'\nTry 'sleep --help' for more information.`
+        ? `sleep: invalid time interval ${quoteLocale(e.badToken)}\nTry 'sleep --help' for more information.`
         : "sleep: invalid time interval\nTry 'sleep --help' for more information.";
       return { output: msg, exitCode: 1, seconds: 0 };
     }

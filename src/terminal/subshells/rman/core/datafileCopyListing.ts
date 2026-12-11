@@ -5,6 +5,7 @@ import { renderTable, type TableColumn } from '@/network/devices/shells/cli/Text
 
 export const NO_DATAFILE_COPY = 'specification does not match any datafile copy in the repository';
 export const NO_CONTROLFILE_COPY = 'specification does not match any control file copy in the repository';
+export const NO_BACKUP_SET = 'specification does not match any backup set in the repository';
 export const NO_ARCHIVED_LOG = 'specification does not match any archived log in the repository';
 
 const STATUS_CODES = { AVAILABLE: 'A', EXPIRED: 'X', UNAVAILABLE: 'U', DELETED: 'D' } as const;

@@ -55,4 +55,17 @@ test.describe('RMAN : canaux de maintenance (mesures sur RMAN 23.26)', () => {
     const incomplete = await modalText(page);
     expect(incomplete.slice(incomplete.lastIndexOf('allocate channel for maintenance;'))).toContain('found ";": expecting one of: "device, type"');
   });
+
+  test('list backup ... recoverable : grammaire mesuree', async ({ page }) => {
+    test.slow();
+    const server = await addDevice(page, 'linux-server', 340, 260);
+    await openTerminal(page, server);
+    await typeCmd(page, 'rman target /');
+    await typeCmd(page, 'list backup recoverable summary;');
+    const refused = await modalText(page);
+    expect(refused.slice(refused.lastIndexOf('list backup recoverable summary;'))).toMatch(/found "summary": expecting one of: "backed, completed, device, for, guid, high, like, recoverable, tag, to restore point, until restore point, until, ;"\nRMAN-01007: at line 1 column 25/);
+    await typeCmd(page, 'list backup summary recoverable;');
+    const accepted = await modalText(page);
+    expect(accepted.slice(accepted.lastIndexOf('list backup summary recoverable;'))).not.toContain('RMAN-01009');
+  });
 });

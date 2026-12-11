@@ -41,6 +41,7 @@ import { dropBackupSet } from '../core/dropBackupSet';
 import { formatElapsed, formatFailureTime, formatOracleDate, generatePieceName, oracleStamp, rmanCurrentScn, rmanNowMs, rmanWall, simulateBackupElapsedMs } from '../core/pureUtils';
 import type { OmfBackupKind } from '@/database/oracle/storage/OracleManagedFiles';
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError } from '@/database/oracle/OracleConfig';
+import { NO_ARCHIVED_LOG, NO_BACKUP_SET, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY } from '../core/datafileCopyListing';
 import { snapshotControlfilePath } from '../core/snapshotControlfile';
 import { resolveFormatSpec } from '../core/formatSpec';
 import { renderBackupPieceImage, parseBackupPieceImage } from '../core/BackupPieceImage';
@@ -348,7 +349,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       if (params.sequence !== undefined && params.fromSequence === undefined && params.untilSequence === undefined) {
         return err(rmanStack(RMAN_ERRORS.RMAN_20242));
       }
-      this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'no_archivelog', pct: 25, message: 'specification does not match any archived log in the repository' });
+      this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'no_archivelog', pct: 25, message: NO_ARCHIVED_LOG });
       this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'no_archivelog', pct: 25, message: 'backup cancelled because there are no files to backup' });
       return ok(undefined);
     }
@@ -1336,6 +1337,8 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (params.validateScope === 'BACKUPSET') return this._validateBackupset(job, params.bsKey);
     if (params.validateScope === 'CONTROLFILE' || params.validateScope === 'SPFILE') return this._validateSystemFile(job, params.validateScope);
     if (params.validateScope === 'COPY') return this._validateDatafileCopies(job);
+    if (params.validateScope === 'CONTROLFILECOPY') return this._validateControlfileCopies(job);
+    if (params.validateScope === 'ARCHIVELOG' || params.validateScope === 'RECOVERY_AREA' || params.validateScope === 'RECOVERY_FILES') return this._validateRecoveryFiles(job, params.validateScope);
     const tsFilter = params.tablespace?.toUpperCase();
     const fileFilter = params.fileNo === undefined ? undefined : Number(params.fileNo);
     const datafiles = this._ctx.getDatafiles().filter(df => {
@@ -1401,7 +1404,9 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (snap.ok === false) return snap;
     const note = (message: string): void => { this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'validate_copies', pct: 30, message }); };
     const known = this._ctx.getDatafiles();
-    const wantedFiles = params.fileNo !== undefined
+    const wantedFiles = params.allFiles === 'true'
+      ? known.map(file => file.fileNo)
+      : params.fileNo !== undefined
       ? [Number(params.fileNo)]
       : params.tablespace !== undefined
         ? known.filter(file => file.tablespace.toUpperCase() === params.tablespace?.toUpperCase()).map(file => file.fileNo)
@@ -1423,7 +1428,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       }
     }
     if (copies.length === 0) {
-      note(['specification does not match any datafile copy in the repository', 'validate cancelled because there are no files to validate'].join('\n'));
+      note([NO_DATAFILE_COPY, 'validate cancelled because there are no files to validate'].join('\n'));
       return ok(undefined);
     }
     const blockSize = Number(this._ctx.getSpfileParam('db_block_size') ?? 8192) || 8192;
@@ -1442,6 +1447,36 @@ export class RmanJobEngine implements IRmanJobEngine {
       }
     }
     this._bus.emit({ type: 'VALIDATION_REPORT', jobId: job.id, files: files.sort((a, b) => a.fileNo - b.fileNo), elapsedMs: 1_000, listing: 'copies' });
+    return ok(undefined);
+  }
+
+  private _validateControlfileCopies(job: RmanJob): Result<void, RmanError> {
+    const snap = this._catalog.listAll();
+    if (snap.ok === false) return snap;
+    const copies = snap.value.sets.filter(set => set.type === 'CONTROLFILECOPY');
+    if (copies.length === 0) return err(rmanStack(RMAN_ERRORS.RMAN_20220));
+    const files: ValidatedFile[] = copies.map(set => {
+      const path = set.pieces[0]?.path ?? '';
+      const read = this._ctx.vfs.readFile(path);
+      return { fileNo: 0, path, status: 'OK', markedCorrupt: 0, emptyBlocks: 0, blocksExamined: Math.max(1, Math.ceil((read.ok ? read.value.length : 0) / 16384)), highScn: 0 };
+    });
+    for (const file of files) {
+      this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'validate_copies', pct: 30, message: ['channel ORA_DISK_1: starting validation of datafile', 'channel ORA_DISK_1: specifying datafile(s) for validation', `input control file copy name=${file.path}`].join('\n') });
+    }
+    this._bus.emit({ type: 'VALIDATION_REPORT', jobId: job.id, files, elapsedMs: 1_000, listing: 'copies' });
+    return ok(undefined);
+  }
+
+  private _validateRecoveryFiles(job: RmanJob, scope: 'ARCHIVELOG' | 'RECOVERY_AREA' | 'RECOVERY_FILES'): Result<void, RmanError> {
+    const note = (message: string): void => { this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'validate_recovery_files', pct: 30, message }); };
+    note(NO_ARCHIVED_LOG);
+    if (scope !== 'ARCHIVELOG') note(NO_DATAFILE_COPY);
+    if (scope === 'RECOVERY_FILES') {
+      note(rmanMessage(RMAN_ERRORS.RMAN_06917));
+      return ok(undefined);
+    }
+    if (scope === 'RECOVERY_AREA') note(NO_BACKUP_SET);
+    note('validate cancelled because there are no files to validate');
     return ok(undefined);
   }
 
@@ -1651,29 +1686,30 @@ export class RmanJobEngine implements IRmanJobEngine {
     const wantedLogs = job?.params?.logs === undefined ? undefined : new Set(job.params.logs.split(','));
     if (scope === 'COPY') {
       const catalogued = this._catalog.listAll();
-      const holds = (type: 'DATAFILECOPY' | 'CONTROLFILECOPY'): boolean => catalogued.ok && catalogued.value.sets.some(entry => entry.type === type);
-      if (!holds('DATAFILECOPY')) say('specification does not match any datafile copy in the repository');
-      if (!holds('CONTROLFILECOPY')) say('specification does not match any control file copy in the repository');
-      if (this._archivedLogs().length === 0) say('specification does not match any archived log in the repository');
+      const holds = (type: 'DATAFILECOPY' | 'CONTROLFILECOPY'): boolean => catalogued.ok && catalogued.value.sets.some(entry => entry.type === type && (setKeys === undefined || setKeys.has(entry.bsKey)));
+      if (!holds('DATAFILECOPY')) say(NO_DATAFILE_COPY);
+      if (!holds('CONTROLFILECOPY')) say(NO_CONTROLFILE_COPY);
+      if (this._archivedLogs().length === 0) say(NO_ARCHIVED_LOG);
       crosscheckDatafileCopies();
       crosscheckDatafileCopies('CONTROLFILECOPY');
       crosscheckArchivedLogs();
       if (available + expired > 0) this._bus.emit({ type: 'CROSSCHECK_DONE', available, expired });
       return ok(undefined);
     }
-    if (scope === 'DATAFILECOPY') {
+    if (scope === 'DATAFILECOPY' || scope === 'CONTROLFILECOPY') {
+      const type = scope;
       const copies = this._catalog.listAll();
-      if (copies.ok === false || !copies.value.sets.some(entry => entry.type === 'DATAFILECOPY')) {
-        say('specification does not match any datafile copy in the repository');
+      if (copies.ok === false || !copies.value.sets.some(entry => entry.type === type)) {
+        say(type === 'DATAFILECOPY' ? NO_DATAFILE_COPY : NO_CONTROLFILE_COPY);
         return ok(undefined);
       }
-      crosscheckDatafileCopies();
+      crosscheckDatafileCopies(type);
       this._bus.emit({ type: 'CROSSCHECK_DONE', available, expired });
       return ok(undefined);
     }
     if (scope === 'ARCHIVELOG') {
       if (this._archivedLogs().length === 0) {
-        say('specification does not match any archived log in the repository');
+        say(NO_ARCHIVED_LOG);
         return ok(undefined);
       }
       crosscheckArchivedLogs();

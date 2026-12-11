@@ -133,7 +133,8 @@ export const JobBuilder = {
   /** BACKUP VALIDATE DATABASE — no piece written, no catalog change. */
   /** VALIDATE (12c+) — scope-aware validation without backup write. */
   validate(opts: {
-    scope: 'DATABASE' | 'TABLESPACE' | 'DATAFILE' | 'BACKUPSET' | 'CONTROLFILE' | 'SPFILE' | 'COPY';
+    scope: 'DATABASE' | 'TABLESPACE' | 'DATAFILE' | 'BACKUPSET' | 'CONTROLFILE' | 'SPFILE' | 'COPY' | 'CONTROLFILECOPY' | 'ARCHIVELOG' | 'RECOVERY_AREA' | 'RECOVERY_FILES';
+    allFiles?: boolean;
     tablespace?: string;
     copyPath?: string;
     fileNo?: number;
@@ -145,6 +146,7 @@ export const JobBuilder = {
   }): RmanJob {
     const params: Record<string, string> = { validate: 'true', validateScope: opts.scope };
     if (opts.checkLogical) params.checkLogical = 'true';
+    if (opts.allFiles) params.allFiles = 'true';
     if (opts.tablespace) params.tablespace = opts.tablespace.toUpperCase();
     if (opts.fileNo !== undefined) params.fileNo = String(opts.fileNo);
     if (opts.bsKey !== undefined)  params.bsKey  = String(opts.bsKey);
@@ -155,7 +157,7 @@ export const JobBuilder = {
         { name: 'validate_what', pct: 60, message: 'channel ORA_DISK_1: specifying datafile(s) in backup set' },
       ], params);
     }
-    return _make('VALIDATE', opts.scope === 'BACKUPSET' || opts.scope === 'CONTROLFILE' || opts.scope === 'SPFILE' || opts.scope === 'COPY' ? [] : [
+    return _make('VALIDATE', ['BACKUPSET', 'CONTROLFILE', 'SPFILE', 'COPY', 'CONTROLFILECOPY', 'ARCHIVELOG', 'RECOVERY_AREA', 'RECOVERY_FILES'].includes(opts.scope) ? [] : [
       { name: 'start_validate', pct: 10, message: 'channel ORA_DISK_1: starting validation of datafile' },
       { name: 'validate_what',  pct: 60, message: 'channel ORA_DISK_1: specifying datafile(s) for validation' },
     ], params);
@@ -313,7 +315,7 @@ export const JobBuilder = {
   },
 
   crosscheck(
-    scope: 'BACKUP' | 'ARCHIVELOG' | 'COPY' | 'DATAFILECOPY' = 'BACKUP',
+    scope: 'BACKUP' | 'ARCHIVELOG' | 'COPY' | 'DATAFILECOPY' | 'CONTROLFILECOPY' = 'BACKUP',
     of: { fileNos?: string; tablespaces?: string; setKeys?: string; pieceKeys?: string; logs?: string; emptyMessage?: string } = {},
   ): RmanJob {
     const params: Record<string, string> = { scope };

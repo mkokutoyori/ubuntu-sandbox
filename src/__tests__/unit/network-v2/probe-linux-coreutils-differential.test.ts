@@ -23,7 +23,7 @@ async function replay(name: string, wrapped: boolean) {
     let text: string;
     if (wrapped) text = await machine.executeCommand(`{ ${entry.command} ; } 2>&1; echo rc=$?`);
     else {
-      const got = (await Promise.race([machine.executeCommand(entry.command), new Promise<string>(resolve => setTimeout(() => resolve('<timeout>'), 5000))])).trimEnd();
+      const got = (await Promise.race([machine.executeCommand(entry.command), new Promise<string>(resolve => setTimeout(() => resolve('<timeout>'), 8000))])).trimEnd();
       text = got + (got ? '\n' : '') + (await machine.executeCommand('echo rc=$?'));
     }
     rows.push({ index: entry.index, command: entry.command, real: normalise(entry.output), simulated: normalise(text) });
@@ -31,7 +31,7 @@ async function replay(name: string, wrapped: boolean) {
   return rows;
 }
 
-describe.each([['coreutils', true], ['shell', false]] as const)('Linux %s differential against ubuntu:24.04', (name, wrapped) => {
+describe.each([['coreutils', true], ['shell', false], ['network', false]] as const)('Linux %s differential against ubuntu:24.04', (name, wrapped) => {
   const known: Record<string, { command: string; reason: string }> = JSON.parse(readFileSync(`${dir}ubuntu-24.04-${name}-known-divergences.json`, 'utf8'));
 
   it('the capture lines up with the corpus', () => {

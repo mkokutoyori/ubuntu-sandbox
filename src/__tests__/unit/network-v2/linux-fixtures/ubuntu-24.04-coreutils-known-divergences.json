@@ -3,46 +3,6 @@
   "command": "ls -A /tmp/w",
   "reason": "not reproduced yet, see TODO.md"
  },
- "8": {
-  "command": "ls --color=sometimes",
-  "reason": "quoting style: 13 older probes pin the opposite wording for the same message, see TODO.md"
- },
- "9": {
-  "command": "ls -w abc",
-  "reason": "quoting style: 13 older probes pin the opposite wording for the same message, see TODO.md"
- },
- "20": {
-  "command": "cp /tmp/w/a.txt",
-  "reason": "quoting style: 13 older probes pin the opposite wording for the same message, see TODO.md"
- },
- "28": {
-  "command": "mv /tmp/w/a.txt",
-  "reason": "quoting style: 13 older probes pin the opposite wording for the same message, see TODO.md"
- },
- "34": {
-  "command": "mkdir /tmp/w/d",
-  "reason": "quoting style: 13 older probes pin the opposite wording for the same message, see TODO.md"
- },
- "35": {
-  "command": "mkdir /tmp/w/q/r",
-  "reason": "quoting style: 13 older probes pin the opposite wording for the same message, see TODO.md"
- },
- "56": {
-  "command": "touch -d garbage /tmp/w/a.txt",
-  "reason": "quoting style: 13 older probes pin the opposite wording for the same message, see TODO.md"
- },
- "57": {
-  "command": "touch -t 99999999 /tmp/w/a.txt",
-  "reason": "quoting style: 13 older probes pin the opposite wording for the same message, see TODO.md"
- },
- "119": {
-  "command": "sed",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "125": {
-  "command": "sed -e",
-  "reason": "not reproduced yet, see TODO.md"
- },
  "126": {
   "command": "awk",
   "reason": "not reproduced yet, see TODO.md"
@@ -51,52 +11,8 @@
   "command": "awk '{' /tmp/w/a.txt",
   "reason": "not reproduced yet, see TODO.md"
  },
- "129": {
-  "command": "find /tmp/w/nothere",
-  "reason": "quoting style: 13 older probes pin the opposite wording for the same message, see TODO.md"
- },
- "133": {
-  "command": "find /tmp/w -maxdepth abc",
-  "reason": "quoting style: 13 older probes pin the opposite wording for the same message, see TODO.md"
- },
- "134": {
-  "command": "find /tmp/w -newer /tmp/w/nothere",
-  "reason": "quoting style: 13 older probes pin the opposite wording for the same message, see TODO.md"
- },
- "153": {
-  "command": "du /tmp/w/nothere",
-  "reason": "quoting style: 13 older probes pin the opposite wording for the same message, see TODO.md"
- },
- "155": {
-  "command": "du -d abc /tmp/w",
-  "reason": "quoting style: 13 older probes pin the opposite wording for the same message, see TODO.md"
- },
- "162": {
-  "command": "sleep abc",
-  "reason": "quoting style: 13 older probes pin the opposite wording for the same message, see TODO.md"
- },
- "164": {
-  "command": "sleep 1 2 x",
-  "reason": "quoting style: 13 older probes pin the opposite wording for the same message, see TODO.md"
- },
  "182": {
   "command": "printf '%d' abc",
   "reason": "not reproduced yet, see TODO.md"
- },
- "214": {
-  "command": "whoami extra",
-  "reason": "quoting style: 13 older probes pin the opposite wording for the same message, see TODO.md"
- },
- "217": {
-  "command": "uname extra",
-  "reason": "quoting style: 13 older probes pin the opposite wording for the same message, see TODO.md"
- },
- "226": {
-  "command": "diff",
-  "reason": "quoting style: 13 older probes pin the opposite wording for the same message, see TODO.md"
- },
- "227": {
-  "command": "diff /tmp/w/a.txt",
-  "reason": "quoting style: 13 older probes pin the opposite wording for the same message, see TODO.md"
  }
 }
