@@ -58,7 +58,10 @@ export function parseScript(source: string, firstLine = 1, extglob: ExtglobPolic
   const nested = nestedFailure(tokens, source, firstLine, extglob);
   const limit = Math.min(lexerError?.position.line ?? Infinity, nested?.line ?? Infinity);
   const { program, error: parserError, resumeLine } = new BashParser().parseRecovering(tokens, limit);
-  const withWarnings: Program = warnings.length === 0 ? program : { ...program, warnings };
+  const lines = source === '' ? [] : source.split('\n');
+  if (source.endsWith('\n')) lines.pop();
+  const withInput: Program = { ...program, input: { firstLine, lines } };
+  const withWarnings: Program = warnings.length === 0 ? withInput : { ...withInput, warnings };
   const parserFirst = parserError !== null && (lexerError === null || parserError.detail.token?.type !== TokenType.EOF);
   const candidates: SyntaxFailure[] = [];
   if (parserFirst) candidates.push(describeParserError(parserError, source, firstLine));
