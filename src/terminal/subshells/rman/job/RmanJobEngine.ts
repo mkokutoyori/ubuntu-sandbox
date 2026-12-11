@@ -206,6 +206,8 @@ export class RmanJobEngine implements IRmanJobEngine {
 
   private _doBackup(job: RmanJob, channelId: string, what: string): Result<void, RmanError> {
     const params = job.params ?? {};
+    if (params.copies !== undefined) return this._doBackupCopies(job, channelId, what);
+    if (params.what === 'recoveryArea') return this._doBackupRecoveryArea(job);
     const deleteInput = params.deleteInput === 'true';
     const compressed = params.compressed === 'true';
     const encrypted  = params.encrypted  === 'true';
@@ -582,6 +584,104 @@ export class RmanJobEngine implements IRmanJobEngine {
       }
     }
 
+    return ok(undefined);
+  }
+
+  private _doBackupRecoveryArea(job: RmanJob): Result<void, RmanError> {
+    const say = (message: string): void => { this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'backup_recovery_area', pct: 30, message }); };
+    say([NO_ARCHIVED_LOG, NO_DATAFILE_COPY, NO_BACKUP_SET, 'backup cancelled because there are no files to backup'].join('\n'));
+    return ok(undefined);
+  }
+
+  private _doBackupCopies(job: RmanJob, channelId: string, what: string): Result<void, RmanError> {
+    const params = job.params ?? {};
+    const snapshot = this._catalog.listAll();
+    if (snapshot.ok === false) return snapshot;
+    const say = (message: string): void => { this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'backup_copies', pct: 30, message }); };
+    const tag = params.tag ? RmanTag.of(params.tag) : RmanTag.generate(rmanWall(this._ctx));
+    const known = this._ctx.getDatafiles();
+    const jobScn = rmanCurrentScn(this._ctx);
+    if (params.copies === 'controlfile') {
+      const copy = [...snapshot.value.sets].reverse().find(set => set.type === 'CONTROLFILECOPY');
+      if (copy === undefined) return err(rmanStack(RMAN_ERRORS.RMAN_20220));
+      say(['channel ORA_DISK_1: starting full datafile backup set', 'channel ORA_DISK_1: specifying datafile(s) in backup set', `input control file copy name=${copy.pieces[0].path}`].join('\n'));
+      return this._writeCopyBackupSet(job, channelId, what, tag, jobScn, [], this._controlFileImage(false), 'CONTROLFILE', params.format);
+    }
+    const copies = snapshot.value.sets.filter(set => set.type === 'DATAFILECOPY');
+    if (params.copies === 'all') {
+      if (copies.length === 0) return err(rmanStack(RMAN_ERRORS.RMAN_20230));
+    }
+    const absolute = params.copyPath === undefined ? undefined : params.copyPath.startsWith('/') ? params.copyPath : `${ORACLE_CONFIG.HOME}/dbs/${params.copyPath}`;
+    if (params.copies === 'name' && !copies.some(set => set.pieces.some(piece => piece.path === absolute))) {
+      return err(rmanStack(RMAN_ERRORS.RMAN_20230, rmanMessage(RMAN_ERRORS.RMAN_06015, absolute ?? '')));
+    }
+    const wantedFiles = params.copies === 'database'
+      ? known.map(file => file.fileNo)
+      : params.copies === 'datafile'
+        ? (params.fileNo ?? '').split(',').map(Number)
+        : params.copies === 'tablespace'
+          ? known.filter(file => (params.tablespace ?? '').toUpperCase().split(',').includes(file.tablespace.toUpperCase())).map(file => file.fileNo)
+          : undefined;
+    if (params.copies === 'datafile' || params.copies === 'tablespace') {
+      const unknown = unknownTargetFailure(known, { fileNo: params.fileNo, tablespace: params.tablespace }, [], this._usesCatalog());
+      if (unknown !== null) return err(unknown);
+    }
+    const newestFirst = [...copies].reverse();
+    const chosen = new Map<number, BackupSet>();
+    for (const set of newestFirst) {
+      const fileNo = set.datafiles[0]?.fileNo;
+      if (fileNo === undefined || chosen.has(fileNo)) continue;
+      if (wantedFiles !== undefined && !wantedFiles.includes(fileNo)) continue;
+      if (absolute !== undefined && !set.pieces.some(piece => piece.path === absolute)) continue;
+      chosen.set(fileNo, set);
+    }
+    if (wantedFiles !== undefined) {
+      const missing = wantedFiles.filter(fileNo => !chosen.has(fileNo));
+      if (missing.length > 0) {
+        say(missing.map(fileNo => `no copy of datafile ${fileNo} found`).join('\n'));
+        return err(rmanStack(RMAN_ERRORS.RMAN_06587));
+      }
+    }
+    const ordered = [...chosen.entries()].sort((a, b) => a[0] - b[0]);
+    say(['channel ORA_DISK_1: starting full datafile backup set', ...ordered.flatMap(([fileNo, set]) => [`channel ORA_DISK_1: including datafile copy of datafile ${String(fileNo).padStart(5, '0')} in backup set`, `input file name=${set.pieces[0].path}`])].join('\n'));
+    const datafiles: Record<string, string> = {};
+    const entries: DatafileEntry[] = [];
+    for (const [fileNo, set] of ordered) {
+      const original = known.find(file => file.fileNo === fileNo);
+      const read = this._ctx.vfs.readFile(set.pieces[0].path);
+      const path = original?.path ?? set.datafiles[0].path;
+      if (read.ok) datafiles[path] = new TextDecoder().decode(read.value);
+      entries.push(Object.freeze({ ...set.datafiles[0], path }));
+    }
+    return this._writeCopyBackupSet(job, channelId, what, tag, jobScn, entries, { datafiles, scn: this._ctx.getCurrentScn?.() }, 'FULL', params.format);
+  }
+
+  private _writeCopyBackupSet(
+    job: RmanJob, channelId: string, what: string, tag: RmanTag, jobScn: number, entries: ReadonlyArray<DatafileEntry>,
+    image: ControlFileImage | { datafiles: Record<string, string>; scn?: number }, type: 'FULL' | 'CONTROLFILE', format: string | undefined,
+  ): Result<void, RmanError> {
+    const isControlfile = type === 'CONTROLFILE';
+    const path = this._resolvePath(format, tag, isControlfile ? 'controlfile-spfile' : 'datafile-full', 1, undefined);
+    const size = Math.max(1, entries.reduce((total, entry) => total + (this._ctx.getDatafiles().find(file => file.fileNo === entry.fileNo)?.sizeBytes ?? 0), 0)) || 9_650_176;
+    if (format === undefined) {
+      let overflow = this._recoveryAreaOverflow(size);
+      if (overflow) { this._reclaimObsolete(size); overflow = this._recoveryAreaOverflow(size); }
+      if (overflow) return err(overflow);
+    }
+    this._bus.emit({ type: 'BACKUP_PIECE_STARTED', jobId: job.id, channelId, what });
+    const body = isControlfile
+      ? renderControlFileImage(`[ORACLE RMAN BACKUP PIECE - ${size} bytes]`, image as ControlFileImage)
+      : renderBackupPieceImage(`[ORACLE RMAN BACKUP PIECE - ${size} bytes]`, image as { datafiles: Record<string, string>; scn?: number });
+    const written = this._ctx.vfs.writeFile(path, new TextEncoder().encode(body), size);
+    if (!written.ok) return written;
+    const elapsedMs = simulateBackupElapsedMs(size);
+    this._ctx.spendHostTime?.(elapsedMs);
+    const set = BackupSetFactory.createBackupSet({ scn: jobScn, type, level: 0, path, sizeBytes: size, tag, nowMs: rmanNowMs(this._ctx), elapsedMs, datafiles: entries });
+    this._bus.emit({ type: 'BACKUP_PIECE_CREATED', jobId: job.id, channelId, piece: { key: set.pieces[0].key, tag, path, sizeBytes: size, checkpointScn: set.pieces[0].checkpointScn } });
+    const recorded = this._catalog.recordBackupSet(set);
+    if (!recorded.ok) return recorded;
+    this._bus.emit({ type: 'BACKUP_SET_COMPLETE', jobId: job.id, bsKey: set.bsKey, tag, sizeBytes: size, elapsedMs });
+    this._refreshControlFiles();
     return ok(undefined);
   }
 
