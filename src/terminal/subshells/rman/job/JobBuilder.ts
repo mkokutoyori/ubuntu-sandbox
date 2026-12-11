@@ -61,7 +61,7 @@ export const JobBuilder = {
       params.excludeTablespaces = opts.excludeTablespaces.map(s => s.toUpperCase()).join(',');
     }
     if (opts.asCopy) params.asCopy = 'true';
-    return _make('BACKUP_DATABASE', opts.asCopy || opts.keepForever || opts.refusal || opts.deleteInput || opts.skipReadOnly || opts.notBackedUpSince ? [] : [
+    return _make('BACKUP_DATABASE', opts.asCopy || opts.keepForever || opts.refusal || opts.deleteInput || opts.skipReadOnly || opts.notBackedUpSince || opts.notBackedUpNTimes !== undefined ? [] : [
       { name: 'start_backup',  pct: 10, message: `channel ORA_DISK_1: starting${opts.compressed ? ' compressed' : ''} full datafile backup set` },
       { name: 'specify_files', pct: 20, message: 'channel ORA_DISK_1: specifying datafile(s) in backup set' },
     ], params);
@@ -175,7 +175,7 @@ export const JobBuilder = {
     if (opts.notBackedUpSince) params.notBackedUpSince = opts.notBackedUpSince;
     if (opts.asCopy)     params.asCopy     = 'true';
     if (opts.notBackedUpNTimes !== undefined) params.notBackedUpNTimes = String(opts.notBackedUpNTimes);
-    return _make('BACKUP_DATABASE', opts.asCopy || opts.keepForever || opts.deleteInput || opts.skipReadOnly || opts.notBackedUpSince ? [] : [
+    return _make('BACKUP_DATABASE', opts.asCopy || opts.keepForever || opts.deleteInput || opts.skipReadOnly || opts.notBackedUpSince || opts.notBackedUpNTimes !== undefined ? [] : [
       { name: 'start_backup',  pct: 10, message: `channel ORA_DISK_1: starting${opts.compressed ? ' compressed' : ''} full datafile backup set` },
       { name: 'specify_file',  pct: 20, message: 'channel ORA_DISK_1: specifying datafile(s) in backup set' },
     ], params);
@@ -209,7 +209,7 @@ export const JobBuilder = {
     if (opts.skipReadOnly) params.skipReadOnly = 'true';
     if (opts.notBackedUpSince) params.notBackedUpSince = opts.notBackedUpSince;
     if (opts.notBackedUpNTimes !== undefined) params.notBackedUpNTimes = String(opts.notBackedUpNTimes);
-    return _make('BACKUP_TABLESPACE', opts.asCopy || opts.keepForever || opts.deleteInput || opts.skipReadOnly || opts.notBackedUpSince ? [] : [
+    return _make('BACKUP_TABLESPACE', opts.asCopy || opts.keepForever || opts.deleteInput || opts.skipReadOnly || opts.notBackedUpSince || opts.notBackedUpNTimes !== undefined ? [] : [
       { name: 'start_backup', pct: 10, message: `channel ORA_DISK_1: starting${opts.compressed ? ' compressed' : ''} full datafile backup set` },
       { name: 'backup_ts',    pct: 50, message: 'channel ORA_DISK_1: specifying datafile(s) in backup set' },
     ], params);
