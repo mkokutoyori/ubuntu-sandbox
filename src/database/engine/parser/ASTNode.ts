@@ -30,6 +30,7 @@ export interface IdentifierExpr extends ASTNode {
   schema?: string;
   table?: string;
   name: string;
+  outerJoin?: boolean;
 }
 
 export interface StarExpr extends ASTNode {
