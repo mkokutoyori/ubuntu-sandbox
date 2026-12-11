@@ -61,6 +61,7 @@ import { binaryFloatingLiteral, binaryFloatingTypeNamed } from '../functions/bin
 import { errorOffset, syntaxErrorMessage } from './ErrorPosition';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { blanksToTabs } from './TerminalTabs';
+import { scanSubstitutions, verifyListing, type ScannedText } from './SqlPlusSubstitution';
 export type { ColumnFormat } from './QueryResultRenderer';
 
 export interface SQLPlusSettings {
@@ -83,6 +84,8 @@ export interface SQLPlusSettings {
   tab: boolean;
   termout: boolean;
   define: string;
+  escape: string;
+  scan: boolean;
   sqlprompt: string;
   wrap: boolean;
   underline: string;
@@ -136,6 +139,7 @@ const MAXIMUM_SPACE = 10;
 
 const NEWPAGE_USAGE = 'Usage: SET NEWP[AGE] { 1 | n | NONE }';
 const BLOCK_TERMINATOR = '.';
+const DEFAULT_ESCAPE_CHARACTER = '\\';
 
 const RECORD_SEPARATOR_MODES: readonly { readonly keyword: string; readonly shortest: number; readonly setting: SQLPlusSettings['recsep'] }[] = [
   { keyword: 'WRAPPED', shortest: 2, setting: 'WRAP' },
@@ -154,6 +158,7 @@ interface SqlPlusCommand {
   matches: CommandMatcher;
   run(trimmed: string, upper: string): SQLPlusResult;
   readsTerminator?: true;
+  keepsTypedText?: true;
 }
 
 const withoutCommandTerminator = (line: string): string => line.replace(/;$/, '').trimEnd();
@@ -405,6 +410,8 @@ export class SQLPlusSession {
       tab: false,
       termout: true,
       define: '&',
+      escape: '',
+      scan: true,
       sqlprompt: 'SQL> ',
       wrap: true,
       underline: '-',
@@ -626,25 +633,8 @@ export class SQLPlusSession {
   private pendingAccept: { name: string; fallback: string | null; numeric: boolean; prompt: string; hidden: boolean } | null = null;
   private pendingSubstitution: { sql: string; names: { name: string; persist: boolean }[]; answered: number; command?: boolean } | null = null;
 
-  private missingSubstitutions(sql: string): { name: string; persist: boolean }[] {
-    const c = this.settings.define;
-    if (!c || !sql.includes(c)) return [];
-    const esc = c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const found: { name: string; persist: boolean }[] = [];
-    for (const match of sql.matchAll(new RegExp(`(${esc}{1,2})([A-Za-z_]\\w*)\\.?`, 'g'))) {
-      const name = match[2].toUpperCase();
-      if (this.definedValue(name) === undefined && !found.some(entry => entry.name === name)) found.push({ name, persist: match[1].length === 2 });
-    }
-    return found;
-  }
-
-  private substitutedCommand(line: string, text: string, run: (substituted: string) => SQLPlusResult): SQLPlusResult {
-    const missing = this.missingSubstitutions(text);
-    if (missing.length > 0) {
-      this.pendingSubstitution = { sql: line, names: missing, answered: 0, command: true };
-      return this.ok();
-    }
-    return run(this.substituteDefines(text).sql);
+  private scanned(text: string): ScannedText {
+    return scanSubstitutions(text, this.settings, name => this.definedValue(name));
   }
 
   private handleAccept(args: string): SQLPlusResult {
@@ -1073,7 +1063,14 @@ export class SQLPlusSession {
     for (const command of this.commands) {
       if (command.matches(upper, trimmed)) {
         const text = command.readsTerminator === true ? trimmed : withoutCommandTerminator(trimmed);
-        return command.run(text, text.toUpperCase());
+        if (command.keepsTypedText === true) return command.run(text, text.toUpperCase());
+        const scanned = this.scanned(text);
+        if (scanned.undefinedReferences.length > 0) {
+          this.pendingSubstitution = { sql: line, names: [...scanned.undefinedReferences], answered: 0, command: true };
+          return this.ok();
+        }
+        const result = command.run(scanned.text, scanned.text.toUpperCase());
+        return scanned.warnings.length === 0 ? result : { ...result, output: [...scanned.warnings, ...result.output] };
       }
     }
 
@@ -1243,17 +1240,20 @@ export class SQLPlusSession {
       },
       {
         name: 'CHANGE',
+        keepsTypedText: true,
         readsTerminator: true,
         matches: (_u, t) => /^C(?:HANGE)?(?:\s+\S|[/!#,|])/i.test(t),
         run: (trimmed) => this.changeBufferLine(trimmed.replace(/^C(?:HANGE)?\s*/i, '')),
       },
       {
         name: 'APPEND',
+        keepsTypedText: true,
         matches: (_u, t) => /^A(?:PPEND)?(?:\s|$)/i.test(t) && t.length > 1,
         run: (trimmed) => this.appendToBufferLine(trimmed.replace(/^\S+\s?/, '')),
       },
       {
         name: 'INPUT',
+        keepsTypedText: true,
         readsTerminator: true,
         matches: (_u, t) => /^I(?:NPUT)?\s+\S/i.test(t),
         run: (trimmed) => this.inputBufferLine(trimmed.replace(/^\S+\s+/, '')),
@@ -1276,6 +1276,7 @@ export class SQLPlusSession {
       {
         name: 'SET TRANSACTION',
         readsTerminator: true,
+        keepsTypedText: true,
         matches: (_u, t) => /^SET\s+(TRANSACTION|ROLE|CONSTRAINTS?)\b/i.test(t),
         run: (trimmed) => {
           if (trimmed.endsWith(';')) return this.executeSql(trimmed.slice(0, -1));
@@ -1342,20 +1343,20 @@ export class SQLPlusSession {
       {
         name: 'TTITLE',
         matches: wordOrPrefix('TTITLE', 'TTI', 'TTIT', 'TTITL'),
-        run: (trimmed) => this.substitutedCommand(trimmed, trimmed.replace(/^\S+/, ''), text => {
-          const answer = runTitleCommand('ttitle', this.topTitle, text);
+        run: (trimmed) => {
+          const answer = runTitleCommand('ttitle', this.topTitle, trimmed.replace(/^\S+/, ''));
           this.topTitle = answer.title;
           return this.ok(answer.output);
-        }),
+        },
       },
       {
         name: 'BTITLE',
         matches: wordOrPrefix('BTITLE', 'BTI', 'BTIT', 'BTITL'),
-        run: (trimmed) => this.substitutedCommand(trimmed, trimmed.replace(/^\S+/, ''), text => {
-          const answer = runTitleCommand('btitle', this.bottomTitle, text);
+        run: (trimmed) => {
+          const answer = runTitleCommand('btitle', this.bottomTitle, trimmed.replace(/^\S+/, ''));
           this.bottomTitle = answer.title;
           return this.ok(answer.output);
-        }),
+        },
       },
       {
         name: 'SPOOL',
@@ -1365,7 +1366,7 @@ export class SQLPlusSession {
       {
         name: 'PROMPT',
         matches: (u) => u === 'PROMPT' || u.startsWith('PROMPT '),
-        run: (trimmed) => this.substitutedCommand(trimmed, trimmed.substring('PROMPT'.length).trimStart(), text => this.ok(this.tabbed([text]))),
+        run: (trimmed) => this.ok(this.tabbed([trimmed.substring('PROMPT'.length).trimStart()])),
       },
       {
         name: 'HOST',
@@ -1407,6 +1408,7 @@ export class SQLPlusSession {
       },
       {
         name: 'EXECUTE',
+        keepsTypedText: true,
         matches: wordOrPrefix('EXEC', 'EXECUTE'),
         run: (trimmed) => {
           const undeclared = this.firstUndeclaredBind(trimmed);
@@ -1598,15 +1600,13 @@ export class SQLPlusSession {
       }
     }
 
-    // &var / &&var substitution (SET DEFINE). SET VERIFY ON prints the
-    // old/new line pair for every line that changed, like the real client.
-    const missing = this.missingSubstitutions(sql);
-    if (missing.length > 0) {
-      this.pendingSubstitution = { sql, names: missing, answered: 0 };
+    const scanned = this.scanned(sql);
+    if (scanned.undefinedReferences.length > 0) {
+      this.pendingSubstitution = { sql, names: [...scanned.undefinedReferences], answered: 0 };
       return this.ok();
     }
-    const substituted = this.substituteDefines(sql);
-    sql = substituted.sql;
+    const typed = sql;
+    sql = scanned.text;
 
     if (/^\s*(?:SELECT|INSERT|UPDATE|DELETE|MERGE|WITH|BEGIN|DECLARE|CALL)\b/i.test(sql)) {
       const undeclared = this.firstUndeclaredBind(sql);
@@ -1614,11 +1614,11 @@ export class SQLPlusSession {
     }
 
     if (this.executor) this.executor.sqlplusBinds = null;
-    this.lastStatement = writtenBlock ?? sql;
+    this.lastStatement = writtenBlock ?? typed;
     this.editLine = Math.max(0, this.lastStatement.split('\n').length - 1);
     const sentToServer = sql;
     sql = this.withBinds(sql, /^\s*(?:BEGIN|DECLARE|CALL)\b/i.test(sql));
-    const output: string[] = [...substituted.verifyLines];
+    const output: string[] = [...scanned.warnings, ...(this.settings.verify ? verifyListing(scanned) : [])];
     const sliceMs = this.lineDepth === 1 ? this.lineSliceMs : Infinity;
     const startTime = hostNowMs();
 
@@ -2054,6 +2054,21 @@ export class SQLPlusSession {
       case 'SQLPROMPT':
         this.settings.sqlprompt = value.replace(/^"(.*)"$/, '$1').replace(/^'(.*)'$/, '$1');
         break;
+      case 'ESCAPE': case 'ESC': case 'ESCA': case 'ESCAP': {
+        if (value.toUpperCase() === 'ON') {
+          this.settings.escape = DEFAULT_ESCAPE_CHARACTER;
+          break;
+        }
+        const refusal = this.singleCharacterOption(value);
+        if (refusal) return refusal;
+        this.settings.escape = value.toUpperCase() === 'OFF' ? '' : unquoted(value);
+        break;
+      }
+      case 'SCAN': {
+        const refusal = this.setOnOff('scan', value, (setting) => { this.settings.scan = setting; });
+        if (refusal) return refusal;
+        break;
+      }
       case 'DEFINE': case 'DEF':
         if (value.toUpperCase() === 'OFF') this.settings.define = '';
         else this.settings.define = value.toUpperCase() === 'ON' ? '&' : value.replace(/^(['"])(.)\1$/, '$2').charAt(0) || '&';
@@ -2158,6 +2173,7 @@ export class SQLPlusSession {
         output.push(`autocommit ${this.settings.autocommit ? 'ON' : 'OFF'}`);
         output.push(`colsep "${this.settings.colsep}"`);
         output.push(`echo ${this.settings.echo ? 'ON' : 'OFF'}`);
+        output.push(this.showSettingLine('ESCAPE')!);
         output.push(`feedback ${this.settings.feedback ? 'ON' : 'OFF'}`);
         output.push(`heading ${this.settings.heading ? 'ON' : 'OFF'}`);
         output.push(`linesize ${this.settings.linesize}`);
@@ -2303,8 +2319,8 @@ export class SQLPlusSession {
   }
 
   private singleCharacterOption(value: string): SQLPlusResult | undefined {
-    if (value === '') return this.setRefusal('SP2-0311: string expected but not found');
-    if (value.toUpperCase() !== 'OFF' && unquoted(value).length > 1) return this.setRefusal(`string "${value}" is too long. maximum size is 1 character.`);
+    if (value === '') return this.setRefusal(ORACLE_ERRORS.SP2_0311);
+    if (value.toUpperCase() !== 'OFF' && unquoted(value).length > 1) return this.setRefusal(oracleError(ORACLE_ERRORS.SQLPLUS_STRING_TOO_LONG, value));
     return undefined;
   }
 
@@ -2326,6 +2342,8 @@ export class SQLPlusSession {
       case 'NULL': return `null "${this.settings.null_display}"`;
       case 'WRAP': case 'WRA': return `wrap : lines will be ${this.settings.wrap ? 'wrapped' : 'truncated'}`;
       case 'DEFINE': case 'DEF': return this.settings.define === '' ? 'define OFF' : `define ${hex(this.settings.define)}`;
+      case 'ESCAPE': case 'ESC': case 'ESCA': case 'ESCAP': return this.settings.escape === '' ? 'escape OFF' : `escape ${hex(this.settings.escape)}`;
+      case 'SCAN': return `scan ${onOff(this.settings.scan)}`;
       case 'HEADSEP': case 'HEADS': return this.settings.headsep === '' ? 'headsep OFF' : `headsep ${hex(this.settings.headsep)}`;
       case 'RECSEP': return `recsep ${this.settings.recsep}`;
       case 'NEWPAGE': case 'NEWPAG': case 'NEWPA': case 'NEWP': return `newpage ${this.settings.newpage}`;
@@ -3045,35 +3063,6 @@ export class SQLPlusSession {
   }
 
   // ── DEFINE ─────────────────────────────────────────────────────
-
-  /**
-   * Apply DEFINE substitution variables to a statement. `&&name` behaves
-   * like `&name` for already-defined symbols (the interactive
-   * prompt-and-define flow is not simulated — undefined symbols are left
-   * verbatim and surface as ORA-/SP2 errors downstream). A trailing `.`
-   * terminates the symbol, as in the real client (`&tab.le`).
-   */
-  private substituteDefines(sql: string): { sql: string; verifyLines: string[] } {
-    const c = this.settings.define;
-    if (!c || !sql.includes(c)) {
-      return { sql, verifyLines: [] };
-    }
-    const esc = c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const re = new RegExp(`${esc}{1,2}(\\w+)\\.?`, 'g');
-    const verifyLines: string[] = [];
-    const outLines = sql.split('\n').map((line, i) => {
-      const replaced = line.replace(re, (match, symbol: string) => {
-        const value = this.definedValue(symbol.toUpperCase());
-        return value !== undefined ? value : match;
-      });
-      if (replaced !== line && this.settings.verify) {
-        verifyLines.push(`old   ${i + 1}: ${line}`);
-        verifyLines.push(`new   ${i + 1}: ${replaced}`);
-      }
-      return replaced;
-    });
-    return { sql: outLines.join('\n'), verifyLines };
-  }
 
   private definedEntry(name: string): SqlPlusDefineValue | undefined {
     const builtin = this.builtinDefines().find(([candidate]) => candidate === name)?.[1];

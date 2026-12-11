@@ -1,0 +1,30 @@
+COLUMN	 v ON
+HEADING  'h&b'
+ Name					   Null?    Type
+ ----------------------------------------- -------- ----------------------------
+ DUMMY						    VARCHAR2(1)
+
+old   1: select 'xyz' &c from &t
+new   1: select 'xyz' v from dual
+
+h&b
+---
+xyz
+
+  1  select 'xyz' &c from &t
+  2* where 1\&=1
+  2* where 1\&=1 \&t
+  1  select 'xyz' &c from &t
+  2* where 1\&=1 \&t
+  2* where 1\&=1 s
+  1  select 'xyz' &c from &t
+  2* where 1\&=1 s
+
+PL/SQL procedure successfully completed.
+
+e&f
+
+PL/SQL procedure successfully completed.
+
+p&q> 
+DEFINE Q	       = "Q1" (CHAR)
