@@ -20,7 +20,8 @@ import { RedundancyPolicy } from '../policy/RedundancyPolicy';
 import { RecoveryWindowPolicy } from '../policy/RecoveryWindowPolicy';
 import type { IRetentionPolicy } from '../policy/IRetentionPolicy';
 import { completedWithin, parseCompletedClause } from '../core/completedTime';
-import { oracleStamp, rmanNowMs } from '../core/pureUtils';
+import { formatFailureTime, oracleStamp, rmanNowMs, rmanWall } from '../core/pureUtils';
+import { unknownCopyTargetFailure } from '../core/unknownTarget';
 import { dropBackupSet } from '../core/dropBackupSet';
 import { controlfileCopyLines, datafileCopyLines, NO_ARCHIVED_LOG, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY, selectControlfileCopies, selectDatafileCopies } from '../core/datafileCopyListing';
 import { parseArchivedLogRange, selectArchivedLogs, timesBackedUp } from '../core/archivedLogRange';
@@ -108,8 +109,11 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
         return this.archivelogRun(args, cmdCtx, 'all');
 
       case 'COPY':
-      case 'EXPIRED_COPY':
+      case 'EXPIRED_COPY': {
+        const unknown = unknownCopyTargetFailure(args[0] ?? '', ctx.getDatafiles(), 'delete', formatFailureTime(rmanWall(ctx)));
+        if (unknown !== null) return err(unknown);
         return this.copyRun(args, cmdCtx, 'all');
+      }
     }
   }
 
@@ -182,6 +186,8 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
       }
       case 'COPY':
       case 'EXPIRED_COPY': {
+        const unknown = unknownCopyTargetFailure(args[0] ?? '', ctx.getDatafiles(), 'delete', formatFailureTime(rmanWall(ctx)));
+        if (unknown !== null) return err(unknown);
         const planned = this.copyPlan(args, cmdCtx);
         if (planned === null || planned.copies.length + planned.logs.length === 0) return ok(null);
         return ok({ listing: [...planned.listing, ''], proceed: () => this.copyRun(args, cmdCtx, 'proceed') });

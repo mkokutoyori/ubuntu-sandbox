@@ -74,10 +74,7 @@ export const JobBuilder = {
     if (opts.range?.thread !== undefined)        params.thread        = String(opts.range.thread);
     if (opts.archiveCurrent)                     params.archiveCurrent = 'true';
     if (opts.notBackedUpNTimes !== undefined)    params.notBackedUpNTimes = String(opts.notBackedUpNTimes);
-    return _make('BACKUP_ARCHIVELOG', [
-      { name: 'start_archivelog', pct: 10, message: 'channel ORA_DISK_1: starting archived log backup set' },
-      { name: 'specify_archivelogs', pct: 30, message: 'channel ORA_DISK_1: specifying archived log(s) in backup set' },
-    ], params);
+    return _make('BACKUP_ARCHIVELOG', [], params);
   },
 
   /** Incremental level 0 (full baseline) or level 1 (changes since 0). */
@@ -310,13 +307,7 @@ export const JobBuilder = {
     const params: Record<string, string> = { blockScope: opts.scope };
     if (opts.fileNo !== undefined) params.fileNo = String(opts.fileNo);
     if (opts.block  !== undefined) params.block  = String(opts.block);
-    return _make('BLOCK_RECOVER', [
-      { name: 'restoring_blocks', pct: 20, message: 'channel ORA_DISK_1: restoring block(s)' },
-      {
-        name: 'specifying_blocks', pct: 30,
-        message: 'channel ORA_DISK_1: specifying block(s) to restore from backup set',
-      },
-    ], params);
+    return _make('BLOCK_RECOVER', [], params);
   },
 
   recoverCopy(opts: { tag?: string; fileNo?: number } = {}): RmanJob {

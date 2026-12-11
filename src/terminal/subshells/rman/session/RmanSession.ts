@@ -25,7 +25,7 @@ import { RemoteRecoveryCatalog } from '../catalog/RemoteRecoveryCatalog';
 import { RmanJobEngine } from '../job/RmanJobEngine';
 import { RmanCommandDispatcher } from '../commands/RmanCommandDispatcher';
 import { ok, err, type Result } from '../core/Result';
-import { formatBannerTime, rmanNowMs, rmanWall } from '../core/pureUtils';
+import { formatBannerTime, formatFailureTime, rmanNowMs, rmanWall } from '../core/pureUtils';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanSession } from './IRmanSession';
 import type { RmanSessionOptions, RmanSessionState } from './types';
@@ -38,7 +38,7 @@ import type { CatalogSnapshot } from '../catalog/types';
 import type { RmanCompletionSources } from '../completion/RmanCompleter';
 import { RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
-import { firstRefusedStatement, incompleteStatementError, runBodySyntaxError, scriptBodySyntaxError, strayWordStatementError, topLevelSyntaxError } from '../core/storedScriptSyntax';
+import { firstRefusedStatement, incompleteStatementError, releaseChannelNameError, runBodySyntaxError, scriptBodySyntaxError, strayWordStatementError, topLevelSyntaxError } from '../core/storedScriptSyntax';
 
 const NO_IDENTIFIER = ORACLE_ERRORS.ORA_12154;
 
@@ -287,9 +287,13 @@ export class RmanSession implements IRmanSession {
 
     if (/^EXECUTE\b/.test(cleanedUpper)) return err(topLevelSyntaxError('execute'));
 
+    if (/^SET\s+(?:UNTIL|NEWNAME|MAXCORRUPT)\b/.test(cleanedUpper)) return err(rmanStack(RMAN_ERRORS.RMAN_03031));
+    if (cleanedUpper === 'RELEASE CHANNEL' && this._userChannels.size === 0) {
+      return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'release', formatFailureTime(this.wallNow?.())), RMAN_ERRORS.RMAN_06474));
+    }
     const incomplete = incompleteStatementError(cleaned);
     if (incomplete !== null) return err(incomplete);
-    const stray = this._dispatcher.recognizes(cleaned) ? null : strayWordStatementError(cleaned);
+    const stray = releaseChannelNameError(cleaned) ?? (this._dispatcher.recognizes(cleaned) ? null : strayWordStatementError(cleaned));
     if (stray !== null) return err(stray);
 
     const oneLineScript = /^(?:CREATE|REPLACE)\s+(?:GLOBAL\s+)?SCRIPT\b[^{]*\{/i.exec(cleaned);

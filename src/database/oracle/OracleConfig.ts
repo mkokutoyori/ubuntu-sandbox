@@ -468,6 +468,7 @@ export const ORACLE_ERRORS = {
   ORA_00257: 'ORA-00257: Archiver error. Connect AS SYSDBA only until resolved.',
   ORA_19504: 'ORA-19504: failed to create file "%s"',
   ORA_19573: 'ORA-19573: cannot obtain exclusive enqueue for datafile %s',
+  ORA_19625: 'ORA-19625: error identifying file %s',
   ORA_19870: 'ORA-19870: error %s',
   ORA_19890: 'ORA-19890: data file already in use',
   ORA_45909: 'ORA-45909: Restore, recover or block media recovery may be in progress.',

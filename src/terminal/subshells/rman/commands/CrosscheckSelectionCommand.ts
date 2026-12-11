@@ -4,6 +4,7 @@ import type { IRmanCommand, RmanCommandContext } from './types';
 import { JobBuilder } from '../job/JobBuilder';
 import { RMAN_ERRORS, rmanMessage, rmanStackAfter } from '../core/RmanMessages';
 import { formatFailureTime, rmanWall } from '../core/pureUtils';
+import { unknownCopyTargetFailure } from '../core/unknownTarget';
 import { selectBackupSetsByFilter } from '../core/backupSelection';
 import { parseArchivedLogRange, selectArchivedLogs, timesBackedUp } from '../core/archivedLogRange';
 import { rmanNowMs } from '../core/pureUtils';
@@ -47,6 +48,8 @@ export class CrosscheckSelectionCommand implements IRmanCommand<void> {
         return engine.run(JobBuilder.crosscheck('ARCHIVELOG', selected.length === 0 ? { emptyMessage: NO_ARCHIVED_LOG } : { logs: selected.map(log => `${log.thread}:${log.sequence}`).join(',') }));
       }
       case 'COPY': {
+        const unknown = unknownCopyTargetFailure(specification, ctx.getDatafiles(), 'crosscheck', formatFailureTime(rmanWall(ctx)));
+        if (unknown !== null) return err(unknown);
         const fileNo = /\bOF DATAFILE (\d+)\b/i.exec(specification)?.[1];
         const tablespace = /\bOF TABLESPACE (\S+)/i.exec(specification)?.[1]?.toUpperCase();
         const copies = selectDatafileCopies(snapshot.value.sets, ctx, { fileNo, tablespace });
