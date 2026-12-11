@@ -27,6 +27,7 @@ import { BASH_BUILTIN_NAMES, builtinEnable } from './EnableBuiltin';
 import { builtinHelp, firstInvalidOption, invalidOptionFailure } from './HelpBuiltin';
 import type { OptionResult } from './OptionBuiltins';
 import type { DeclarationCommand } from './Declare';
+import { restrictedBuiltin } from './RestrictedShell';
 
 /** Minimal IO interface for builtins that need filesystem access. */
 export interface BuiltinIO {
@@ -77,7 +78,7 @@ export function executeBuiltin(
     case 'echo': return builtinEcho(args);
     case 'printf': return builtinPrintf(args, env, io);
     case 'pwd': return { output: (env.get('PWD') ?? '/') + '\n', exitCode: 0 };
-    case 'cd': return builtinCd(args, env, io);
+    case 'cd': return env.isRestricted() ? fail(restrictedBuiltin(name)) : builtinCd(args, env, io);
     case 'unset': return builtinUnset(args, env, functions);
     case 'true': return { output: '', exitCode: 0 };
     case 'false': return { output: '', exitCode: 1 };
@@ -92,7 +93,7 @@ export function executeBuiltin(
     case 'continue': return builtinContinue(args);
     case 'shift': return builtinShift(args, env);
     case 'dirs': return builtinDirs(args, env);
-    case 'pushd': return builtinPushd(args, env, io);
+    case 'pushd': return env.isRestricted() ? fail(restrictedBuiltin(name)) : builtinPushd(args, env, io);
     case 'popd': return builtinPopd(args, env, io);
     case 'compgen': return builtinCompgen(args, env, functions, aliases);
     case 'times': return { output: '0m0.000s 0m0.000s\n0m0.000s 0m0.000s\n', exitCode: 0 };

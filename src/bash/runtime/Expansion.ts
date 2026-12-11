@@ -1,4 +1,5 @@
 import type { Word } from '@/bash/parser/ASTNode';
+import { SPECIAL_PARAMETER_NAMES } from '@/bash/lexer/Token';
 import { hasMagic } from '@/network/devices/linux/fs/Glob';
 import type { Environment } from './Environment';
 import { evaluateArithmeticExpression } from './Arithmetic';
@@ -117,7 +118,7 @@ function scanDollar(text: string, at: number, ctx: Context): Scanned | null {
   if (identifier !== null) {
     return { result: expandParameter(identifier[0], hostFor(ctx)), end: at + 1 + identifier[0].length };
   }
-  if (/[0-9]/.test(next) || '@*#?$!-'.includes(next)) {
+  if (/[0-9]/.test(next) || SPECIAL_PARAMETER_NAMES.includes(next)) {
     return { result: expandParameter(next, hostFor(ctx)), end: at + 2 };
   }
   return null;
