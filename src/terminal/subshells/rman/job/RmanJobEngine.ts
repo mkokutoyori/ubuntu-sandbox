@@ -262,10 +262,23 @@ export class RmanJobEngine implements IRmanJobEngine {
       if (tsFilters   && !tsFilters.has(df.tablespace.toUpperCase())) return false;
       return true;
     });
-    if (params.skipReadOnly === 'true') {
-      const readOnly = datafiles.filter(df => df.readOnly === true);
-      if (readOnly.length > 0) this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'skip_readonly', pct: 5, message: readOnly.map(df => `skipping read-only file ${df.fileNo}`).join('\n') });
-      datafiles = datafiles.filter(df => df.readOnly !== true);
+    if (params.skipReadOnly === 'true' || params.notBackedUpSince !== undefined) {
+      const readOnly = params.skipReadOnly === 'true' ? datafiles.filter(df => df.readOnly === true) : [];
+      const sinceMs = params.notBackedUpSince === undefined ? null : parseRmanTime(params.notBackedUpSince, rmanNowMs(this._ctx)) ?? null;
+      const recentBackup = (fileNo: number): number | undefined => {
+        const catalogued = this._catalog.listAll();
+        if (sinceMs === null || catalogued.ok === false) return undefined;
+        return Math.max(-1, ...catalogued.value.sets
+          .filter(set => (set.type === 'FULL' || set.type === 'INCREMENTAL_0' || set.type === 'INCREMENTAL_1') && set.completionTime >= sinceMs && set.datafiles.some(entry => entry.fileNo === fileNo))
+          .map(set => set.completionTime));
+      };
+      const recent = datafiles.filter(df => !readOnly.includes(df)).map(df => ({ df, at: recentBackup(df.fileNo) })).filter((entry): entry is { df: DatafileInfo; at: number } => entry.at !== undefined && entry.at >= 0);
+      const lines = [
+        ...readOnly.map(df => `skipping read-only file ${df.fileNo}`),
+        ...recent.map(entry => `skipping datafile ${entry.df.fileNo}; already backed up on ${formatOracleDate(rmanWall(this._ctx, entry.at))}`),
+      ];
+      if (lines.length > 0) this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'skip_files', pct: 5, message: lines.join('\n') });
+      datafiles = datafiles.filter(df => !readOnly.includes(df) && !recent.some(entry => entry.df === df));
       if (datafiles.length === 0) return ok(undefined);
       this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'start_backup', pct: 10, message: `channel ORA_DISK_1: starting${compressed ? ' compressed' : ''} full datafile backup set` });
       this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'specify_files', pct: 20, message: 'channel ORA_DISK_1: specifying datafile(s) in backup set' });
