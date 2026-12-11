@@ -211,10 +211,6 @@
   "command": "env =x",
   "reason": "not reproduced yet, see TODO.md"
  },
- "289": {
-  "command": "logname extra",
-  "reason": "quoting style: 13 older probes pin the opposite wording for the same message, see TODO.md"
- },
  "290": {
   "command": "users extra",
   "reason": "not reproduced yet, see TODO.md"
@@ -258,10 +254,6 @@
  "311": {
   "command": "hostname -z",
   "reason": "not reproduced yet, see TODO.md"
- },
- "316": {
-  "command": "nproc abc",
-  "reason": "quoting style: 13 older probes pin the opposite wording for the same message, see TODO.md"
  },
  "320": {
   "command": "locale -z",
