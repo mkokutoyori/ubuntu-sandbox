@@ -179,7 +179,7 @@ export const ORACLE_ERRORS = {
   /** Invalid number */
   ORA_01722: 'ORA-01722: invalid number',
   /** Not a valid month */
-  ORA_01843: 'ORA-01843: not a valid month',
+  ORA_01843: 'ORA-01843: An invalid month was specified.',
   /** Date format picture ends before input string */
   ORA_01830: 'ORA-01830: date format picture ends before converting entire input string',
   ORA_01821: 'ORA-01821: date format not recognized',
@@ -198,6 +198,8 @@ export const ORACLE_ERRORS = {
   ORA_01839: 'ORA-01839: date not valid for month specified',
   ORA_01840: 'ORA-01840: input value not long enough for date format',
   ORA_01841: 'ORA-01841: (full) year must be between -4713 and +9999, and not be 0',
+  ORA_30076: 'ORA-30076: invalid extract field for extract source',
+  ORA_00975: 'ORA-00975: date + date not allowed',
   ORA_01846: 'ORA-01846: not a valid day of the week',
   ORA_01847: 'ORA-01847: day of month must be between 1 and last day of month',
   ORA_01849: 'ORA-01849: hour must be between 1 and 12',

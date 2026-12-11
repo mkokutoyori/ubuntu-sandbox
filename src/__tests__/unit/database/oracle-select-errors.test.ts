@@ -788,7 +788,7 @@ describe('Oracle — EXTRACT function', () => {
 
   // 95. EXTRACT(HOUR FROM timestamp)
   it('EXTRACT(HOUR FROM timestamp) returns hour', () => {
-    const result = exec("SELECT EXTRACT(HOUR FROM TO_DATE('2025-03-15 14:30:00', 'YYYY-MM-DD HH24:MI:SS')) FROM DUAL");
+    const result = exec("SELECT EXTRACT(HOUR FROM TO_TIMESTAMP('2025-03-15 14:30:00', 'YYYY-MM-DD HH24:MI:SS')) FROM DUAL");
     expect(result.rows[0][0]).toBe(14);
   });
 

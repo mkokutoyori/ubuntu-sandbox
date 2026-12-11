@@ -273,6 +273,10 @@ interface GroupBucket { key: CellValue[]; rows: StorageRow[]; nulled?: ReadonlyS
 
 const CONSTANT_PSEUDO_COLUMNS: ReadonlySet<string> = new Set(['SYSDATE', 'SYSTIMESTAMP', 'CURRENT_DATE', 'CURRENT_TIMESTAMP', 'LOCALTIMESTAMP', 'USER', 'UID', 'SESSIONTIMEZONE', 'DBTIMEZONE']);
 
+function isCharacterType(type: ColumnDataType): boolean {
+  return type.baseType === 'VARCHAR' || type.baseType === 'CHAR';
+}
+
 export class OracleExecutor extends BaseExecutor {
   declare protected catalog: OracleCatalog;
   declare protected storage: OracleStorage;
@@ -4001,8 +4005,26 @@ export class OracleExecutor extends BaseExecutor {
     if (violation !== null) throw this.positionedFailure(violation.offset, violation.template, ...violation.values);
   }
 
+  private rejectTimeFieldOfDate(statement: SelectStatement): void {
+    const visit = (node: unknown): void => {
+      if (node === null || typeof node !== 'object') return;
+      if (Array.isArray(node)) { node.forEach(visit); return; }
+      const candidate = node as { type?: string; name?: string; args?: Expression[] };
+      if (candidate.type === 'SelectStatement' || candidate.type === 'SubqueryExpr') return;
+      if (candidate.type === 'FunctionCall' && candidate.name?.toUpperCase() === 'EXTRACT' && candidate.args?.length === 2) {
+        const [field, source] = candidate.args;
+        const fieldName = field.type === 'Literal' ? String(field.value).toUpperCase() : '';
+        if (/^(?:HOUR|MINUTE|SECOND|TIMEZONE_\w+)$/.test(fieldName) && this.typeOfExpression(source, []).baseType === 'DATE') throw oracleFailure(ORACLE_ERRORS.ORA_30076);
+      }
+      Object.entries(node).forEach(([key, value]) => { if (key !== 'position') visit(value); });
+    };
+    visit(statement.columns);
+    visit(statement.where);
+  }
+
   private validateSelectNames(statement: SelectStatement): void {
     this.rejectAggregateIn(statement.where);
+    this.rejectTimeFieldOfDate(statement);
     this.lobRestrictionIn(statement);
     this.rejectSequenceIn([statement.where, statement.groupBy, statement.having, statement.orderBy]);
     if (statement.distinct === true || statement.setOp !== undefined) this.rejectSequenceIn(statement.columns);
@@ -6775,6 +6797,10 @@ export class OracleExecutor extends BaseExecutor {
       case 'CastExpr': {
         const operand = this.evaluateExpression(expr.expr, row, columns);
         try {
+          if (expr.targetType.name.toUpperCase() === 'DATE' && typeof operand === 'string' && isCharacterType(this.typeOfExpression(expr.expr, columns))) {
+            const session = this.context.session as { nlsDateFormat?: string } | undefined;
+            return parseDateText(operand, tokenizeDateInputFormat(session?.nlsDateFormat ?? 'DD-MON-RR'));
+          }
           return this.castValue(operand, expr.targetType.name.toUpperCase(), expr.targetType);
         } catch (error) {
           if (!(error instanceof OracleError) || error.position !== undefined) throw error;
@@ -7247,7 +7273,7 @@ export class OracleExecutor extends BaseExecutor {
 
       if (lDate !== null && rDate !== null) {
         if (op === '-') return (lDate - rDate) / DAY;
-        // DATE + DATE is not legal in Oracle (ORA-00975) — fall through.
+        throw oracleFailure(ORACLE_ERRORS.ORA_00975);
       } else if (lDate !== null && (rNum !== null || typeof right !== 'string')) {
         const days = rNum ?? Number(right);
         if (!Number.isNaN(days)) {
