@@ -5754,6 +5754,7 @@ export class OracleExecutor extends BaseExecutor {
             delete (row as unknown as Record<string, unknown>)[oldUpper];
           }
         }
+        this.invalidateBrokenViews();
       } else if (action.action === 'RENAME_TABLE') {
         if (action.qualified) this.refuse(ORACLE_ERRORS.ORA_14047);
         this.requireTableMeta(schema, tableName);
@@ -6629,6 +6630,26 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   // ── ALTER SEQUENCE ────────────────────────────────────────────────
+
+  private invalidateBrokenViews(): void {
+    const catalog = this.catalog as OracleCatalog;
+    const invoker = { schema: this.context.currentSchema, user: this.context.currentUser };
+    for (const view of this.storage.getAllViews()) {
+      if (!view.queryAST) continue;
+      this.context.currentSchema = view.schema;
+      this.context.currentUser = view.schema;
+      try {
+        this.executeSelect(view.queryAST as SelectStatement);
+      } catch (failure) {
+        if (failure instanceof OracleError && failure.code === 'ORA-00904') {
+          catalog.setCompilationErrors(view.schema, view.name, 'VIEW', [{ line: 0, position: 0, text: `${failure.code}: ${failure.message.replace(/^ORA-\d+: /, '')}` }]);
+        }
+      } finally {
+        this.context.currentSchema = invoker.schema;
+        this.context.currentUser = invoker.user;
+      }
+    }
+  }
 
   private executeAlterView(stmt: import('../engine/parser/ASTNode').AlterViewStatement): ResultSet {
     const schema = this.resolveSchema(stmt.schema);
