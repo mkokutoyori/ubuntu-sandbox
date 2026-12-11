@@ -125,7 +125,7 @@ const BACKUP_CLAUSE_LISTS: Readonly<Record<string, string>> = {
   TABLESPACE: `${BACKUP_CLAUSE_HEAD}, colon, comma, (, ;`,
   DATAFILE: `${BACKUP_CLAUSE_HEAD}, comma, (, ;`,
 };
-const BACKUP_ACCEPTED_WORDS: ReadonlySet<string> = new Set('compressed, encrypted, maxpiecesize, cumulative, input, scn, sequence, until, time, all, forever, copies, times, backed, up, size, level, plus, as, with, at, logical, noncompressed, optimized, name, device, type, disk, sbt, thread, between, and, of, by, like, controlfile, datafile, archivelog, delete, input'.split(', '));
+const BACKUP_ACCEPTED_WORDS: ReadonlySet<string> = new Set('input, scn, sequence, until, time, all, forever, copies, times, backed, up, size, level, plus, as, with, at, logical, noncompressed, optimized, name, device, type, disk, sbt, thread, between, and, of, by, like, controlfile, datafile, archivelog, delete, input'.split(', '));
 const BACKUP_CLAUSE_STARTERS: ReadonlySet<string> = new Set(BACKUP_CLAUSE_HEAD.split(', ').map(item => item.split(' ')[0]));
 const BACKUP_TAG_VALUE_LIST = 'double-quoted-string, identifier, single-quoted-string, ';
 
@@ -157,7 +157,7 @@ export function backupTailVerdict(statement: string, allocatedChannels: Readonly
     const word = token.text.toLowerCase();
     const known = KNOWN_KEYWORDS.has(word) || BACKUP_ACCEPTED_WORDS.has(word) || BACKUP_CLAUSE_STARTERS.has(word);
     const isWord = !token.quoted && /^[A-Za-z_][\w$#]*$/.test(token.text);
-    if (!token.quoted && (word === 'comment' || word === 'check')) {
+    if (!token.quoted && (word === 'comment' || word === 'check' || word === 'maxpiecesize' || word === 'compressed' || word === 'cumulative')) {
       return { kind: 'syntax', error: identifierError(word, inScopeList ? list : BACKUP_CLAUSE_LISTS.DATABASE, token.index + 1) };
     }
     if (word === 'channel') {

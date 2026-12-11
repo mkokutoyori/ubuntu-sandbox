@@ -57,6 +57,10 @@ function quotedBareTags(line: string): string {
   return /^(?:BACKUP|RUN|CREATE|REPLACE|SQL)\b/i.test(line) ? line : line.replace(/\bTAG\s+(?!['"])([A-Za-z_][\w$#]*)(?=\s|;|$)/gi, "TAG '$1'");
 }
 
+function typedBackupLine(line: string): string {
+  return quotedBareTags(line.trim()).replace(/^(BACKUP)\s+DEVICE\s+TYPE\s+DISK\s+/i, '$1 ');
+}
+
 function normalizedBackupLine(line: string): string {
   return quotedBareTags(line.trim()).replace(/^(BACKUP)\s+DEVICE\s+TYPE\s+DISK\s+/i, '$1 ').replace(/^(BACKUP)\s+AS\s+(COMPRESSED\s+)?BACKUPSET\s+(.*)$/i,
     (_, verb: string, compressed: string | undefined, rest: string) => `${verb} ${rest}${compressed ? ' COMPRESSED' : ''}`);
@@ -86,7 +90,7 @@ export class RmanCommandDispatcher {
   dispatch(line: string, cmdCtx: RmanCommandContext): Result<string[], RmanError> {
     const trimmed = normalizedBackupLine(line);
     const allocated = new Set([...(cmdCtx.userChannels?.keys() ?? [])].map(name => name.toUpperCase()));
-    const backupTail = backupTailVerdict(trimmed, allocated);
+    const backupTail = backupTailVerdict(typedBackupLine(line), allocated);
     if (backupTail?.kind === 'syntax') return err(backupTail.error);
     if (backupTail !== null) {
       const refusal = rmanMessage(backupTail.kind === 'pluggable' ? RMAN_ERRORS.RMAN_06813 : RMAN_ERRORS.RMAN_06033, backupTail.name);

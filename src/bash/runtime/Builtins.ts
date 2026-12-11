@@ -24,7 +24,7 @@ import { runDeclaration } from './Declare';
 import { runSet, runShopt } from './OptionBuiltins';
 import { signalListing, signalName } from './Signals';
 import { BASH_BUILTIN_NAMES, builtinEnable } from './EnableBuiltin';
-import { builtinHelp } from './HelpBuiltin';
+import { builtinHelp, firstInvalidOption, invalidOptionFailure } from './HelpBuiltin';
 import type { OptionResult } from './OptionBuiltins';
 import type { DeclarationCommand } from './Declare';
 import { restrictedBuiltin } from './RestrictedShell';
@@ -54,6 +54,8 @@ const BUILTIN_NAMES = new Set([
   'eval', 'alias', 'unalias', 'getopts', 'trap', 'mapfile', 'readarray', 'enable', 'help',
 ]);
 
+const OPTION_CHECKED_BUILTINS: ReadonlySet<string> = new Set(['trap', 'unset', 'mapfile', 'readarray', 'export']);
+
 export function isBuiltin(name: string): boolean {
   return BUILTIN_NAMES.has(name);
 }
@@ -68,6 +70,10 @@ export function executeBuiltin(
   aliases?: AliasTable,
   readFd?: (fd: number) => StdinReader | undefined,
 ): BuiltinResult {
+  if (OPTION_CHECKED_BUILTINS.has(name)) {
+    const invalid = firstInvalidOption(name, args);
+    if (invalid !== null) return invalidOptionFailure(name, invalid);
+  }
   switch (name) {
     case 'echo': return builtinEcho(args);
     case 'printf': return builtinPrintf(args, env, io);
@@ -640,13 +646,21 @@ function builtinRead(args: string[], env: Environment, input?: StdinReader, read
       if (value === undefined) return fail(`bash: read: -${flag}: option requires an argument`, 2);
       if (flag === 'a') arrayName = value;
       else if (flag === 'd') delimiter = value === '' ? '\0' : value[0];
-      else if (flag === 'n' || flag === 'N') { limit = Number.parseInt(value, 10); exact = flag === 'N'; }
-      else if (flag === 't') timeout = Number(value);
+      else if (flag === 'n' || flag === 'N') {
+        if (!/^[+-]?\d+$/.test(value)) return fail(`bash: read: ${value}: invalid number`);
+        limit = Number.parseInt(value, 10); exact = flag === 'N';
+      }
+      else if (flag === 't') {
+        if (!/^\d+(\.\d+)?$/.test(value)) return fail(`bash: read: ${value}: invalid timeout specification`);
+        timeout = Number(value);
+      }
       else if (flag === 'u') fd = Number.parseInt(value, 10);
       else if (flag === 'p') prompt = value;
       break;
     }
   }
+  const badName = (arrayName === null ? names : [arrayName]).find((candidate) => !/^[A-Za-z_][A-Za-z0-9_]*$/.test(candidate));
+  if (badName !== undefined) return fail(`bash: read: \`${badName}': not a valid identifier`);
   const source = fd === 0 ? input : readFd?.(fd);
   if (fd !== 0 && source === undefined) return fail(`bash: read: ${fd}: invalid file descriptor: Bad file descriptor`, 1);
   if (timeout === 0) return { output: '', exitCode: source === undefined ? 1 : 0 };
@@ -752,7 +766,7 @@ function builtinLet(args: string[], env: Environment): BuiltinResult {
  */
 function builtinGetopts(args: string[], env: Environment): BuiltinResult {
   if (args.length < 2) {
-    return fail(`getopts: usage: getopts optstring name [args]`, 2);
+    return fail(`getopts: usage: getopts optstring name [arg ...]`, 2);
   }
   const optstring = args[0];
   const name = args[1];
@@ -914,7 +928,10 @@ function builtinMapfile(
       if (!'nOsduc C'.includes(flag)) continue;
       const attached = a.slice(j + 1);
       const value = attached !== '' ? attached : (args[++i] ?? '');
-      if (flag === 'n') { const n = Number.parseInt(value, 10) || 0; count = n === 0 ? Number.POSITIVE_INFINITY : n; }
+      if (flag === 'n') {
+        if (!/^[+-]?\d+$/.test(value)) return fail(`bash: mapfile: ${value}: invalid line count`);
+        const n = Number.parseInt(value, 10); count = n === 0 ? Number.POSITIVE_INFINITY : n;
+      }
       else if (flag === 'O') origin = Number.parseInt(value, 10) || 0;
       else if (flag === 's') skip = Number.parseInt(value, 10) || 0;
       else if (flag === 'd') delimiter = value === '' ? '\0' : value[0];

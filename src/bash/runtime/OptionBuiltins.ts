@@ -32,7 +32,7 @@ export function runSet(args: readonly string[], env: Environment): OptionResult 
   const apply = (name: string, enable: boolean): void => {
     if (!SET_OPTIONS.some((option) => option.name === name)) {
       stderr += `bash: set: ${name}: invalid option name\n`;
-      exitCode = 1;
+      exitCode = 2;
       return;
     }
     setShellOption(env, 'SHELLOPTS', name, enable);
