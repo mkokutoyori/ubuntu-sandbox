@@ -1,6 +1,6 @@
 import type { RmanError } from './RmanError';
 import { RMAN_VERB_KEYWORDS } from './verbKeywords';
-import { incompleteCommandExpectation } from './measuredIncompleteCommands';
+import { incompleteCommandExpectation, keywordExpectationBefore } from './measuredIncompleteCommands';
 import {
   RMAN_ERRORS, RMAN_LIST_KEYWORDS, RMAN_SCRIPT_BODY_KEYWORDS, RMAN_TOP_LEVEL_KEYWORDS, rmanFailure, rmanMessage, rmanStack,
 } from './RmanMessages';
@@ -189,4 +189,11 @@ export function backupTailVerdict(statement: string, allocatedChannels: Readonly
 export function incompleteStatementError(statement: string): RmanError | null {
   const expected = incompleteCommandExpectation(statement);
   return expected === undefined ? null : identifierError(';', expected, statement.length + 1);
+}
+
+export function strayWordStatementError(statement: string): RmanError | null {
+  const stray = keywordExpectationBefore(statement);
+  return stray === undefined || KNOWN_KEYWORDS.has(stray.word.toLowerCase())
+    ? null
+    : identifierError('identifier', stray.list, statement.trimEnd().length - stray.word.length + 1, stray.word);
 }

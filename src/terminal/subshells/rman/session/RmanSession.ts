@@ -38,7 +38,7 @@ import type { CatalogSnapshot } from '../catalog/types';
 import type { RmanCompletionSources } from '../completion/RmanCompleter';
 import { RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
-import { firstRefusedStatement, incompleteStatementError, scriptBodySyntaxError, topLevelSyntaxError } from '../core/storedScriptSyntax';
+import { firstRefusedStatement, incompleteStatementError, scriptBodySyntaxError, strayWordStatementError, topLevelSyntaxError } from '../core/storedScriptSyntax';
 
 const NO_IDENTIFIER = ORACLE_ERRORS.ORA_12154;
 
@@ -277,6 +277,8 @@ export class RmanSession implements IRmanSession {
 
     const incomplete = incompleteStatementError(cleaned);
     if (incomplete !== null) return err(incomplete);
+    const stray = this._dispatcher.recognizes(cleaned) ? null : strayWordStatementError(cleaned);
+    if (stray !== null) return err(stray);
 
     const oneLineScript = /^(?:CREATE|REPLACE)\s+(?:GLOBAL\s+)?SCRIPT\b[^{]*\{/i.exec(cleaned);
     if (oneLineScript !== null && cleaned.endsWith('}')) {
