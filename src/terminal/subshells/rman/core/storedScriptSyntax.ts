@@ -201,6 +201,12 @@ export function maintenanceChannelIncompleteError(statement: string): RmanError 
   return /^ALLOCATE\s+CHANNEL\s+FOR\s+MAINTENANCE$/i.test(text) ? identifierError(';', 'device, type', text.length + 1) : null;
 }
 
+export function crosscheckControlfileCopyAllError(statement: string): RmanError | null {
+  const text = statement.trim();
+  const matched = /^CROSSCHECK\s+CONTROLFILECOPY\s+(ALL)\b/i.exec(text);
+  return matched === null ? null : identifierError('all', 'tag, double-quoted-string, integer, single-quoted-string', matched[0].length - 2);
+}
+
 export function releaseChannelNameError(statement: string): RmanError | null {
   const named = /^RELEASE\s+CHANNEL\s+(\S+)$/i.exec(statement.trim());
   return named === null ? null : identifierError('identifier', ';', statement.trimEnd().length - named[1].length + 1, named[1]);
