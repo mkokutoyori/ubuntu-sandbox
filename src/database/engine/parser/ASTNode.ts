@@ -859,6 +859,7 @@ export interface CreateTablespaceStatement extends ASTNode {
   segmentSpaceManagement?: 'AUTO' | 'MANUAL';
   allocationType?: 'SYSTEM' | 'UNIFORM' | 'USER';
   encrypted?: boolean;
+  bigfile?: boolean;
 }
 
 export interface DropTablespaceStatement extends ASTNode {

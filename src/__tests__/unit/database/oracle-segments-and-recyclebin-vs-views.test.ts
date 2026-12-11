@@ -101,7 +101,7 @@ describe('DROP TABLE and the recycle bin', () => {
 
 describe('tablespace usage follows the segments', () => {
   it('DBA_FREE_SPACE is the datafile minus the bytes of DBA_SEGMENTS, to the extent', async () => {
-    await sql("CREATE TABLESPACE zzts DATAFILE '/u01/app/oracle/oradata/ORCL/zzts01.dbf' SIZE 2M;", 'CREATE TABLE zzg.u (a NUMBER PRIMARY KEY) TABLESPACE zzts;', 'INSERT INTO zzg.u VALUES (1);', 'COMMIT;');
+    await sql("CREATE SMALLFILE TABLESPACE zzts DATAFILE '/u01/app/oracle/oradata/ORCL/zzts01.dbf' SIZE 2M;", 'CREATE TABLE zzg.u (a NUMBER PRIMARY KEY) TABLESPACE zzts;', 'INSERT INTO zzg.u VALUES (1);', 'COMMIT;');
     const used = Number(/(\d+)/.exec(await sql("SELECT SUM(bytes) FROM dba_segments WHERE tablespace_name = 'ZZTS';"))![1]);
     const free = Number(/(\d+)/.exec(await sql("SELECT bytes FROM dba_free_space WHERE tablespace_name = 'ZZTS';"))![1]);
     expect(used).toBe(2 * 65536);
