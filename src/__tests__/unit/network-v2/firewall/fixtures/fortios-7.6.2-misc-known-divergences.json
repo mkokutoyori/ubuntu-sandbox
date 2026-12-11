@@ -66,13 +66,5 @@
   "319": {
     "command": "show full",
     "reason": "real: \"config system vxlan\"; simulator: \"config system vxlan\""
-  },
-  "321": {
-    "command": "set interface bogus",
-    "reason": "real: \"node_check_object fail! for interface bogus\"; simulator: \"entry not found in datasource\""
-  },
-  "335": {
-    "command": "show full",
-    "reason": "real: \"config system geneve\"; simulator: \"config system geneve\""
   }
 }

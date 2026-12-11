@@ -196,6 +196,7 @@ export const SYSTEM_FORTISANDBOX_GEN: FortiTableSpec = {
 
 export const SYSTEM_GENEVE_GEN: FortiTableSpec = {
   path: ["system", "geneve"],
+  fullShowsEmpty: true,
   kind: 'table',
   keyType: 'name',
   ordered: false,
@@ -209,8 +210,8 @@ export const SYSTEM_GENEVE_GEN: FortiTableSpec = {
     count("vni", "GENEVE network ID.", 0, 16777215, 0),
     choice("type", "GENEVE type.", [{ keyword: "ethernet", description: "Internal packet includes Ethernet header." },{ keyword: "ppp", description: "Internal packet does not include Ethernet header." }], "ethernet"),
     choice("ip-version", "IP version to use for the GENEVE interface and so for communication over the GENEVE. IPv4 or IPv6 unicast.", [{ keyword: "ipv4-unicast", description: "Use IPv4 unicast addressing over the GENEVE." },{ keyword: "ipv6-unicast", description: "Use IPv6 unicast addressing over the GENEVE." }], "ipv4-unicast"),
-    { ...text("remote-ip", "IPv4 address of the GENEVE interface on the device at the remote end of the GENEVE."), quoted: true, defaultValue: ["0.0.0.0"] },
     count("dstport", "GENEVE destination port (1 - 65535, default = 6081).", 1, 65535, 6081),
+    address("remote-ip", "IPv4 address of the GENEVE interface on the device at the remote end of the GENEVE.", "0.0.0.0"),
   ],
   onCommit(object) {
     if ((object.effective("interface")[0] ?? '') === '') return "Attribute 'interface' MUST be set."; if ((object.effective("vni")[0] ?? '') === '') return "Attribute 'vni' MUST be set."; if ((object.effective("type")[0] ?? '') === '') return "Attribute 'type' MUST be set."; if ((object.effective("ip-version")[0] ?? '') === '') return "Attribute 'ip-version' MUST be set."; if ((object.effective("remote-ip")[0] ?? '') === '') return "Attribute 'remote-ip' MUST be set.";
