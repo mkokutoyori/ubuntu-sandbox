@@ -262,8 +262,9 @@ export class RmanJobEngine implements IRmanJobEngine {
       if (tsFilters   && !tsFilters.has(df.tablespace.toUpperCase())) return false;
       return true;
     });
-    if (params.skipReadOnly === 'true' || params.notBackedUpSince !== undefined || params.notBackedUpNTimes !== undefined) {
-      const readOnly = params.skipReadOnly === 'true' ? datafiles.filter(df => df.readOnly === true) : [];
+    if (params.skipReadOnly === 'true' || params.skipOffline === 'true' || params.notBackedUpSince !== undefined || params.notBackedUpNTimes !== undefined) {
+      const offline = params.skipOffline === 'true' ? datafiles.filter(df => df.offline === true) : [];
+      const readOnly = params.skipReadOnly === 'true' ? datafiles.filter(df => df.readOnly === true && !offline.includes(df)) : [];
       const sinceMs = params.notBackedUpSince === undefined ? null : parseRmanTime(params.notBackedUpSince, rmanNowMs(this._ctx)) ?? null;
       const recentBackup = (fileNo: number): number | undefined => {
         const catalogued = this._catalog.listAll();
@@ -285,13 +286,16 @@ export class RmanJobEngine implements IRmanJobEngine {
         .map(df => ({ df, count: backupsOf(df.fileNo) }))
         .filter(entry => entry.count >= wantedCopies);
       const lines = [
+        ...offline.map(df => `skipping offline file ${df.fileNo}`),
         ...readOnly.map(df => `skipping read-only file ${df.fileNo}`),
         ...recent.map(entry => `skipping datafile ${entry.df.fileNo}; already backed up on ${formatOracleDate(rmanWall(this._ctx, entry.at))}`),
         ...covered.map(entry => `skipping datafile ${entry.df.fileNo}; already backed up ${entry.count} time(s)`),
       ];
       if (lines.length > 0) this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'skip_files', pct: 5, message: lines.join('\n') });
-      datafiles = datafiles.filter(df => !readOnly.includes(df) && !recent.some(entry => entry.df === df) && !covered.some(entry => entry.df === df));
+      datafiles = datafiles.filter(df => !offline.includes(df) && !readOnly.includes(df) && !recent.some(entry => entry.df === df) && !covered.some(entry => entry.df === df));
       if (datafiles.length === 0) return ok(undefined);
+      const compromised = [...new Set(offline.map(df => df.tablespace.toUpperCase()))];
+      if (compromised.length > 0) this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'skip_warning', pct: 6, message: compromised.map(name => rmanMessage(RMAN_ERRORS.RMAN_06060, name)).join('\n') });
       this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'start_backup', pct: 10, message: `channel ORA_DISK_1: starting${compressed ? ' compressed' : ''} full datafile backup set` });
       this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'specify_files', pct: 20, message: 'channel ORA_DISK_1: specifying datafile(s) in backup set' });
     }

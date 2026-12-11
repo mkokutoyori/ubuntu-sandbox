@@ -1,0 +1,349 @@
+if
+if true
+if true; then
+if true; then echo a
+fi
+done
+esac
+then
+else
+elif
+}
+{
+(
+)
+echo (
+echo )
+echo "unclosed
+echo 'unclosed
+echo `unclosed
+echo $(
+echo $((1+
+echo $((1+))
+echo $((1/0))
+echo $((a b))
+echo ${
+echo ${a
+echo ${!}
+echo ${#}
+echo ${a:b:c}
+echo ${a/}
+echo $((09))
+echo $((1 2))
+echo >
+echo >>
+echo <
+cat < /tmp/w/nothere
+echo hi > /tmp/w/nodir/x
+echo hi > /tmp/w/d
+echo hi >> /tmp/w/d
+cat <<
+cat <<<
+for
+for i
+for i in
+for i in 1 2; do
+for i in 1 2; do echo $i
+for ((i=0;i<2;i++)) ; do echo $i; done
+for ((;;
+while
+while true
+while true; do
+until
+case
+case x in
+case x in a) echo a
+case x in a) echo a;; esac
+select
+function
+function f
+function f {
+f() { echo a
+f() 
+f(
+f()) {
+let
+let 1+
+let a=
+let 1/0
+declare -z x
+declare -i x=abc; echo $x
+declare -p nosuch
+declare -A
+readonly 1x=1
+local x
+return
+break
+continue
+break abc
+continue 0
+shift abc
+shift 99
+exit 1 2
+exit -1
+exit 300
+trap
+trap -z
+trap 'echo' NOSUCHSIG
+trap -p
+wait abc
+wait 99999
+jobs -z
+fg
+bg
+fg %9
+disown
+read
+read -z x
+read -t abc x
+read -n abc x
+read 1x
+getopts
+getopts a
+getopts a b
+hash nosuch
+hash -z
+help nosuch
+history -z
+history abc
+history 1 2
+pushd /tmp/w/nothere
+pushd
+popd
+dirs -z
+umask abc
+umask 999
+umask -z
+ulimit -z
+ulimit abc
+ulimit -n abc
+ulimit -n -1
+eval
+eval 'echo ('
+exec nosuchcmd
+exec /tmp/w/a.txt
+builtin
+builtin nosuch
+command
+command -z
+enable -z
+enable nosuch
+mapfile
+mapfile -z x
+mapfile -n abc x
+unset -z x
+unset -f nosuch
+export -z
+export -n
+export -f nosuch
+set -o nosuch
+set +o nosuch
+set -e -z
+shopt -s nosuch
+shopt -u nosuch
+shopt -o nosuch
+test 1 -eq
+test -f
+test -z -z
+test 1 = 2 = 3
+test ( 1
+test ! 
+[[ 1 -eq ]]
+[[ -f ]]
+[[ a == ]]
+[[ ( 1 ]]
+[[ 1 ]] extra
+[[ ]]
+[ ]
+[ 1 -gt 2 -a ]
+[ -n ]
+[ -d ]
+[ a = ]
+[ 1 -o ]
+tar
+tar -z
+tar tf /tmp/w/nothere
+tar cf
+tar cf /tmp/w/x.tar /tmp/w/nothere
+tar xf /tmp/w/a.txt
+tar -c
+tar --bogus
+tar tzf /tmp/w/a.txt
+gzip /tmp/w/nothere
+gzip -z
+gzip -d /tmp/w/a.txt
+gzip -9 -1 /tmp/w/a.txt
+gunzip /tmp/w/nothere
+gunzip /tmp/w/a.txt
+zcat /tmp/w/nothere
+zcat /tmp/w/a.txt
+bzip2 /tmp/w/nothere
+bzip2 -d /tmp/w/a.txt
+xz /tmp/w/nothere
+xz -d /tmp/w/a.txt
+split
+split /tmp/w/nothere
+split -l abc /tmp/w/a.txt
+split -b abc /tmp/w/a.txt
+paste /tmp/w/nothere
+paste -z
+paste -d
+join
+join /tmp/w/a.txt
+join /tmp/w/a.txt /tmp/w/nothere
+join -z a b
+comm
+comm /tmp/w/a.txt
+comm /tmp/w/a.txt /tmp/w/nothere
+comm -z a b
+fold -w abc /tmp/w/a.txt
+fold -w 0 /tmp/w/a.txt
+fold /tmp/w/nothere
+fold -z
+fmt -w abc /tmp/w/a.txt
+fmt /tmp/w/nothere
+nl /tmp/w/nothere
+nl -z
+nl -b q /tmp/w/a.txt
+nl -w abc /tmp/w/a.txt
+rev /tmp/w/nothere
+rev -z
+tac /tmp/w/nothere
+tac -z
+expand /tmp/w/nothere
+expand -t abc /tmp/w/a.txt
+unexpand /tmp/w/nothere
+unexpand -t abc /tmp/w/a.txt
+column /tmp/w/nothere
+column -z
+column -c abc /tmp/w/a.txt
+shuf /tmp/w/nothere
+shuf -n abc /tmp/w/a.txt
+shuf -z
+shuf -i 5-1
+shuf -i abc
+tee -z
+tee /tmp/w/d
+xargs
+xargs -z
+xargs -n 0 echo
+xargs -s abc echo
+xargs -P abc echo
+xargs nosuchcommand
+stat /tmp/w/nothere /tmp/w/a.txt
+stat -c %Q /tmp/w/a.txt
+stat -c
+stat -f /tmp/w/nothere
+od -t z /tmp/w/a.txt
+od -N abc /tmp/w/a.txt
+od -j abc /tmp/w/a.txt
+od -A z /tmp/w/a.txt
+hexdump
+hexdump /tmp/w/nothere
+hexdump -z /tmp/w/a.txt
+hexdump -n abc /tmp/w/a.txt
+base64 /tmp/w/nothere
+base64 -d /tmp/w/a.txt
+base64 -w abc /tmp/w/a.txt
+md5sum /tmp/w/nothere
+md5sum -c /tmp/w/nothere
+md5sum -z
+sha256sum /tmp/w/nothere
+sha256sum -c /tmp/w/a.txt
+cksum /tmp/w/nothere
+truncate
+truncate /tmp/w/a.txt
+truncate -s abc /tmp/w/a.txt
+truncate -s 1 /tmp/w/nodir/x
+install
+install /tmp/w/a.txt
+install /tmp/w/nothere /tmp/w/x
+install -m abc /tmp/w/a.txt /tmp/w/x
+mktemp -z
+mktemp /tmp/w/noX
+mktemp /tmp/w/nodir/XXXX
+shred /tmp/w/nothere
+shred -n abc /tmp/w/a.txt
+tr -d
+tr -s
+tr -c
+tr abc
+tr 'a-' b
+tr 'z-a' b
+nohup
+nohup nosuchcommand
+timeout
+timeout abc sleep 1
+timeout 1
+timeout 1 nosuchcommand
+timeout -s NOSIG 1 sleep 1
+nice -n abc ls
+nice nosuchcommand
+env -u
+env -i nosuchcommand
+env =x
+printenv -z
+watch
+watch -n abc ls
+yes --bogus
+tty -z
+logname extra
+users extra
+who -z
+w -z
+uptime -z
+free -z
+free -s abc
+ps -z
+ps -p abc
+ps -p 999999
+pgrep
+pgrep -z x
+pkill
+pkill -z x
+top -z
+top -b -n abc
+lsof -z
+mount -z
+mount /dev/nosuch /mnt
+umount /nosuch
+umount
+dmesg -z
+hostname -z
+hostname a b
+uname -z
+arch -z
+nproc -z
+nproc abc
+getconf
+getconf NOSUCH
+getconf -z
+locale -z
+ldd /tmp/w/nothere
+ldd /tmp/w/a.txt
+strings /tmp/w/nothere
+strings -n abc /tmp/w/a.txt
+ln -s
+ln -s a b c d
+ln -sf
+readlink -z
+realpath -z
+realpath --bogus
+mkfifo
+mkfifo /tmp/w/nodir/x
+mkfifo /tmp/w/d
+mknod
+mknod /tmp/w/x
+mknod /tmp/w/x z
+mknod /tmp/w/x b
+chattr
+lsattr /tmp/w/nothere
+getfacl /tmp/w/nothere
+setfacl
+curl
+curl -z
+curl http://
+curl nosuchprotocol://x
+wget
+wget -z
+wget http://

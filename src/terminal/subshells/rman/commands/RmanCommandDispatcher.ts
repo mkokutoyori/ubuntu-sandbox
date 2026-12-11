@@ -57,6 +57,10 @@ function quotedBareTags(line: string): string {
   return /^(?:BACKUP|RUN|CREATE|REPLACE|SQL)\b/i.test(line) ? line : line.replace(/\bTAG\s+(?!['"])([A-Za-z_][\w$#]*)(?=\s|;|$)/gi, "TAG '$1'");
 }
 
+function typedBackupLine(line: string): string {
+  return quotedBareTags(line.trim()).replace(/^(BACKUP)\s+DEVICE\s+TYPE\s+DISK\s+/i, '$1 ');
+}
+
 function normalizedBackupLine(line: string): string {
   return quotedBareTags(line.trim()).replace(/^(BACKUP)\s+DEVICE\s+TYPE\s+DISK\s+/i, '$1 ').replace(/^(BACKUP)\s+AS\s+(COMPRESSED\s+)?BACKUPSET\s+(.*)$/i,
     (_, verb: string, compressed: string | undefined, rest: string) => `${verb} ${rest}${compressed ? ' COMPRESSED' : ''}`);
@@ -86,7 +90,7 @@ export class RmanCommandDispatcher {
   dispatch(line: string, cmdCtx: RmanCommandContext): Result<string[], RmanError> {
     const trimmed = normalizedBackupLine(line);
     const allocated = new Set([...(cmdCtx.userChannels?.keys() ?? [])].map(name => name.toUpperCase()));
-    const backupTail = backupTailVerdict(trimmed, allocated);
+    const backupTail = backupTailVerdict(typedBackupLine(line), allocated);
     if (backupTail?.kind === 'syntax') return err(backupTail.error);
     if (backupTail !== null) {
       const refusal = rmanMessage(backupTail.kind === 'pluggable' ? RMAN_ERRORS.RMAN_06813 : RMAN_ERRORS.RMAN_06033, backupTail.name);
@@ -193,9 +197,9 @@ export class RmanCommandDispatcher {
       { pattern: /^BACKUP DATABASE(.*)$/i,                         command: new BackupCommand('database') },
       { pattern: /^BACKUP ARCHIVELOG ALL(.*)$/i,                   command: new BackupCommand('archivelog') },
       { pattern: /^BACKUP ARCHIVELOG ((?:FROM SCN|FROM SEQUENCE|UNTIL SEQUENCE|SEQUENCE) \d+.*)$/i, command: new BackupCommand('archivelog') },
-      { pattern: /^BACKUP TABLESPACE ([\w$#]+(?:\s*,\s*[\w$#]+)*)(\s+TAG\b.*|\s+FORMAT\b.*|\s+COMPRESSED\b.*|\s+KEEP\b.*|\s+DELETE\b.*|\s+INCLUDE\b.*|\s+SKIP\s+READONLY\b.*|\s+NOT\s+BACKED\s+UP\s+SINCE\s+TIME\b.*|\s+NOT\s+BACKED\s+UP\s+\d+\s+TIMES\b.*|)$/i,
+      { pattern: /^BACKUP TABLESPACE ([\w$#]+(?:\s*,\s*[\w$#]+)*)(\s+TAG\b.*|\s+FORMAT\b.*|\s+COMPRESSED\b.*|\s+KEEP\b.*|\s+DELETE\b.*|\s+INCLUDE\b.*|(?:\s+SKIP\s+(?:READONLY|OFFLINE))+\b.*|\s+NOT\s+BACKED\s+UP\s+SINCE\s+TIME\b.*|\s+NOT\s+BACKED\s+UP\s+\d+\s+TIMES\b.*|)$/i,
                                                                    command: new BackupCommand('tablespace') },
-      { pattern: /^BACKUP DATAFILE (\d+(?:\s*,\s*\d+)*)(\s+TAG\b.*|\s+FORMAT\b.*|\s+COMPRESSED\b.*|\s+KEEP\b.*|\s+DELETE\b.*|\s+INCLUDE\b.*|\s+SKIP\s+READONLY\b.*|\s+NOT\s+BACKED\s+UP\s+SINCE\s+TIME\b.*|\s+NOT\s+BACKED\s+UP\s+\d+\s+TIMES\b.*|)$/i,
+      { pattern: /^BACKUP DATAFILE (\d+(?:\s*,\s*\d+)*)(\s+TAG\b.*|\s+FORMAT\b.*|\s+COMPRESSED\b.*|\s+KEEP\b.*|\s+DELETE\b.*|\s+INCLUDE\b.*|(?:\s+SKIP\s+(?:READONLY|OFFLINE))+\b.*|\s+NOT\s+BACKED\s+UP\s+SINCE\s+TIME\b.*|\s+NOT\s+BACKED\s+UP\s+\d+\s+TIMES\b.*|)$/i,
                                                                    command: new BackupCommand('datafile')   },
       { pattern: /^BACKUP SPFILE(.*)$/i,                           command: new BackupCommand('spfile')     },
       { pattern: /^BACKUP (?:RECOVERY AREA|DB_RECOVERY_FILE_DEST)(.*)$/i,   command: new BackupCommand('recoveryArea') },

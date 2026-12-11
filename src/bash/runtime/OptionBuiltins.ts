@@ -1,7 +1,9 @@
 import type { Environment } from './Environment';
 import {
-  SET_OPTIONS, SHOPT_OPTIONS, isShellOptionEnabled, setShellOption,
+  SET_OPTIONS, SHOPT_OPTIONS, isReadOnlyShellOption, isShellOptionEnabled, setShellOption,
 } from './ShellOptions';
+
+const SET_USAGE = 'set: usage: set [-abefhkmnptuvxBCEHPT] [-o option-name] [--] [-] [arg ...]\n';
 
 export interface OptionResult {
   readonly output: string;
@@ -30,7 +32,7 @@ export function runSet(args: readonly string[], env: Environment): OptionResult 
   const apply = (name: string, enable: boolean): void => {
     if (!SET_OPTIONS.some((option) => option.name === name)) {
       stderr += `bash: set: ${name}: invalid option name\n`;
-      exitCode = 1;
+      exitCode = 2;
       return;
     }
     setShellOption(env, 'SHELLOPTS', name, enable);
@@ -62,9 +64,14 @@ export function runSet(args: readonly string[], env: Environment): OptionResult 
         index++;
         continue;
       }
+      if (letter === 'r') {
+        if (enable) env.restrict(false);
+        else if (env.isRestricted()) return { output, stderr: `${stderr}bash: set: +r: invalid option\n${SET_USAGE}`, exitCode: 1 };
+        continue;
+      }
       const option = SET_OPTIONS.find((candidate) => candidate.letter === letter);
       if (option === undefined) {
-        stderr += `bash: set: ${arg[0]}${letter}: invalid option\nset: usage: set [-abefhkmnptuvxBCEHPT] [-o option-name] [--] [-] [arg ...]\n`;
+        stderr += `bash: set: ${arg[0]}${letter}: invalid option\n${SET_USAGE}`;
         return { output, stderr, exitCode: 2 };
       }
       apply(option.name, enable);
@@ -117,7 +124,7 @@ export function runShopt(args: readonly string[], env: Environment): OptionResul
       continue;
     }
     if (mode !== null) {
-      setShellOption(env, variable, name, mode === 's');
+      if (!isReadOnlyShellOption(name)) setShellOption(env, variable, name, mode === 's');
       continue;
     }
     const enabled = isShellOptionEnabled(env, name);

@@ -76,6 +76,7 @@ export class BackupCommand implements IRmanCommand<void> {
 
     const plusArchivelog = /\bPLUS\s+ARCHIVELOG\b/i.test(all);
     const configured = cmdCtx.config?.snapshot();
+    if (opts.maxPieceSize === undefined) opts.maxPieceSize = maxPieceSizeBytes(configured?.channelOptions.get('') ?? configured?.channelOptions.get('1'));
     const channelFormat = configured?.channelFormat;
     if (opts.format === undefined && channelFormat !== undefined && this.mode !== 'controlfile' && this.mode !== 'spfile') opts.format = channelFormat;
 
@@ -246,7 +247,14 @@ export interface BackupOptions {
   keepForever?: boolean; keepUntilTime?: string; keepLogs?: 'required' | 'none';
   cumulative?: boolean; maxPieceSize?: number;
   encrypted?: boolean; notBackedUpNTimes?: number;
-  asCopy?: boolean; maxCorrupt?: string; forRecoverOfCopy?: boolean; includeControlfile?: boolean; skipReadOnly?: boolean; notBackedUpSince?: string;
+  asCopy?: boolean; maxCorrupt?: string; forRecoverOfCopy?: boolean; includeControlfile?: boolean; skipReadOnly?: boolean; skipOffline?: boolean; notBackedUpSince?: string;
+}
+
+export function maxPieceSizeBytes(text: string | undefined): number | undefined {
+  const match = (text ?? '').match(/\bMAX(?:PIECE|SET)SIZE\s+(\d+)\s*([KMG])?/i);
+  if (match === null) return undefined;
+  const unit = match[2]?.toUpperCase();
+  return Number(match[1]) * (unit === 'G' ? 1_073_741_824 : unit === 'M' ? 1_048_576 : unit === 'K' ? 1024 : 1);
 }
 
 export function parseBackupOptions(text: string): BackupOptions {
@@ -265,19 +273,14 @@ export function parseBackupOptions(text: string): BackupOptions {
   if (/\bCUMULATIVE\b/i.test(text)) out.cumulative = true;
   if (/\bINCLUDE\s+CURRENT\s+CONTROLFILE\b/i.test(text)) out.includeControlfile = true;
   if (/\bSKIP\s+READONLY\b/i.test(text)) out.skipReadOnly = true;
+  if (/\bSKIP\s+OFFLINE\b/i.test(text)) out.skipOffline = true;
   const since = text.match(/\bNOT\s+BACKED\s+UP\s+SINCE\s+TIME\s+(?:'([^']+)'|"([^"]+)")/i);
   if (since) out.notBackedUpSince = since[1] ?? since[2];
   if (/\bENCRYPTED\b/i.test(text))  out.encrypted = true;
   if (/\bAS\s+COPY\b/i.test(text))  out.asCopy   = true;
   const notBackedUp = text.match(/\bNOT\s+BACKED\s+UP\s+(\d+)\s+TIMES\b/i);
   if (notBackedUp) out.notBackedUpNTimes = Number(notBackedUp[1]);
-  const mps = text.match(/\bMAX(?:PIECE|SET)SIZE\s+(\d+)\s*([KMG])?/i);
-  if (mps) {
-    const mult = mps[2]?.toUpperCase() === 'G' ? 1_073_741_824
-              : mps[2]?.toUpperCase() === 'M' ? 1_048_576
-              : mps[2]?.toUpperCase() === 'K' ? 1024
-              : 1;
-    out.maxPieceSize = Number(mps[1]) * mult;
-  }
+  const maxSize = maxPieceSizeBytes(text);
+  if (maxSize !== undefined) out.maxPieceSize = maxSize;
   return out;
 }

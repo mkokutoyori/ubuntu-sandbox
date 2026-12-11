@@ -72,6 +72,8 @@ export enum TokenType {
 
 // ─── Reserved Keywords ──────────────────────────────────────────────
 
+export const SPECIAL_PARAMETER_NAMES = '@*#?$!-';
+
 export const BASH_KEYWORDS = new Set([
   'if', 'then', 'elif', 'else', 'fi',
   'for', 'in', 'do', 'done',

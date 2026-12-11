@@ -158,7 +158,7 @@ import { KernelModuleTable } from './kernel/KernelModuleTable';
 import { SystemIdentity } from '../host/identity';
 import type { InterruptToken } from '@/bash/interpreter/BashInterpreter';
 import { runScript, runScriptAsync, runScriptContent, runScriptContentAsync, type ScriptResult } from '@/bash/runtime/ScriptRunner';
-import { seedWithShellOnly } from '@/bash/runtime/Environment';
+import { parentShellOptions, seedWithShellOnly } from '@/bash/runtime/Environment';
 import { invocationShellOptions, withInvocationOptions } from '@/bash/runtime/ShellOptions';
 import type { BashInterpreter } from '@/bash/interpreter/BashInterpreter';
 import { RedirectWriteError } from '@/bash/interpreter/RedirectWriteError';
@@ -5110,16 +5110,18 @@ export class LinuxCommandExecutor {
   private static parseBashOrShArgs(
     cmd: string,
     args: string[],
-  ): { arg0: string; cmdString: string | null; scriptArgv: string[]; login: boolean; interactive: boolean; options: readonly string[] } {
+  ): { arg0: string; cmdString: string | null; scriptArgv: string[]; login: boolean; interactive: boolean; restricted: boolean; options: readonly string[] } {
     let i = 0;
     const options = invocationShellOptions(args).enabled;
     let login = false;
     let interactive = false;
+    let restricted = false;
     let cmdString: string | null = null;
     while (i < args.length && args[i].startsWith('-') && args[i] !== '-') {
       const flags = args[i].slice(1);
       if (flags.includes('l')) login = true;
       if (flags.includes('i')) interactive = true;
+      if (flags.includes('r')) restricted = true;
       if (flags.includes('c')) {
         cmdString = args[i + 1] ?? '';
         i += 2;
@@ -5129,9 +5131,9 @@ export class LinuxCommandExecutor {
     }
     const defaultArg0 = login ? '-bash' : cmd;
     if (cmdString !== null) {
-      return { arg0: args[i] ?? defaultArg0, cmdString, scriptArgv: args.slice(i + 1), login, interactive, options };
+      return { arg0: args[i] ?? defaultArg0, cmdString, scriptArgv: args.slice(i + 1), login, interactive, restricted, options };
     }
-    return { arg0: defaultArg0, cmdString, scriptArgv: args.slice(i), login, interactive, options };
+    return { arg0: defaultArg0, cmdString, scriptArgv: args.slice(i), login, interactive, restricted, options };
   }
 
   /**
@@ -5162,12 +5164,12 @@ export class LinuxCommandExecutor {
         runScriptContentAsync(
           parsed.cmdString!, parsed.arg0, parsed.scriptArgv, bridge,
           startupVars, this.buildIOContext(),
-          { ...identity, daemonMode: this.daemonMode, dashDiagnostics }, this.aliases, this.functions,
+          { ...identity, daemonMode: this.daemonMode, dashDiagnostics, restricted: parsed.restricted, commandString: true }, this.aliases, this.functions,
         ));
     }
     if (parsed.scriptArgv.length > 0) {
       return this.runScriptProcessAsync(`${cmd} ${parsed.scriptArgv.join(' ')}`, (identity, bridge) =>
-        runScriptAsync(this.ctx(), parsed.scriptArgv[0], parsed.scriptArgv.slice(1), bridge, this.aliases, this.functions, 'interpreter', { ...identity, dashDiagnostics }, this.buildIOContext(), withInvocationOptions({ ...this.commandEnvironment() }, parsed.options)));
+        runScriptAsync(this.ctx(), parsed.scriptArgv[0], parsed.scriptArgv.slice(1), bridge, this.aliases, this.functions, 'interpreter', { ...identity, dashDiagnostics, restricted: parsed.restricted }, this.buildIOContext(), withInvocationOptions({ ...this.commandEnvironment() }, parsed.options)));
     }
     return { output: '', exitCode: 0 };
   }
@@ -5927,11 +5929,12 @@ export class LinuxCommandExecutor {
   commandEnvironment(): Readonly<Record<string, string>> {
     const inherited = this.buildEnvVars();
     for (const name of this.shellOnlyVariables) delete inherited[name];
+    if (!this.env.has('SHELLOPTS')) delete inherited.SHELLOPTS;
     return { ...inherited, ...(this._cmdEnv ?? {}) };
   }
 
   private monitorMode(live: Readonly<Record<string, string>> = {}): boolean {
-    return (live.SHELLOPTS ?? this.env.get('SHELLOPTS') ?? INTERACTIVE_SHELLOPTS).split(':').includes('monitor');
+    return (parentShellOptions(live) ?? live.SHELLOPTS ?? this.env.get('SHELLOPTS') ?? INTERACTIVE_SHELLOPTS).split(':').includes('monitor');
   }
 
   environmentOfCommand(): Readonly<Record<string, string>> {
@@ -6899,18 +6902,18 @@ export class LinuxCommandExecutor {
             runScriptContent(
               parsed.cmdString!, parsed.arg0, parsed.scriptArgv, bridge,
               startupVars, this.buildIOContext(),
-              { ...identity, daemonMode: this.daemonMode, stdin: this.scriptInput(stdin), dashDiagnostics }, this.aliases, this.functions,
+              { ...identity, daemonMode: this.daemonMode, stdin: this.scriptInput(stdin), dashDiagnostics, restricted: parsed.restricted, commandString: true }, this.aliases, this.functions,
             ));
         }
         if (parsed.scriptArgv.length > 0) {
           return this.runScriptProcess(`${cmd} ${parsed.scriptArgv.join(' ')}`, (identity, bridge) =>
-            runScript(c, parsed.scriptArgv[0], parsed.scriptArgv.slice(1), bridge, this.aliases, this.functions, 'interpreter', { ...identity, stdin: this.scriptInput(stdin), dashDiagnostics }, this.buildIOContext(), withInvocationOptions({ ...this.commandEnvironment() }, parsed.options)));
+            runScript(c, parsed.scriptArgv[0], parsed.scriptArgv.slice(1), bridge, this.aliases, this.functions, 'interpreter', { ...identity, stdin: this.scriptInput(stdin), dashDiagnostics, restricted: parsed.restricted }, this.buildIOContext(), withInvocationOptions({ ...this.commandEnvironment() }, parsed.options)));
         }
         if (stdin !== undefined && stdin !== '') {
           return this.runScriptProcess(cmd, (identity, bridge) =>
             runScriptContent(
               stdin, parsed.arg0, [], bridge, startupVars, this.buildIOContext(),
-              { ...identity, daemonMode: this.daemonMode, fromStandardInput: true, dashDiagnostics }, this.aliases, this.functions,
+              { ...identity, daemonMode: this.daemonMode, fromStandardInput: true, dashDiagnostics, restricted: parsed.restricted }, this.aliases, this.functions,
             ));
         }
         return { output: '', exitCode: 0 };

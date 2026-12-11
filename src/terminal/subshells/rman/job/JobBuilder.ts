@@ -33,7 +33,7 @@ export const JobBuilder = {
   },
 
   backupDatabase(opts: {
-    tag?: string; format?: string; compressed?: boolean; deleteInput?: boolean; skipReadOnly?: boolean; notBackedUpSince?: string;
+    tag?: string; format?: string; compressed?: boolean; deleteInput?: boolean; skipReadOnly?: boolean; skipOffline?: boolean; notBackedUpSince?: string;
     keepForever?: boolean; keepUntilTime?: string; keepLogs?: 'required' | 'none';
     maxPieceSize?: number; encrypted?: boolean;
     notBackedUpNTimes?: number;
@@ -50,6 +50,7 @@ export const JobBuilder = {
     if (opts.compressed)       params.compressed    = 'true';
     if (opts.deleteInput)      params.deleteInput   = 'true';
     if (opts.skipReadOnly)     params.skipReadOnly  = 'true';
+    if (opts.skipOffline)      params.skipOffline   = 'true';
     if (opts.notBackedUpSince) params.notBackedUpSince = opts.notBackedUpSince;
     if (opts.keepForever)      params.keepForever   = 'true';
     if (opts.keepUntilTime)    params.keepUntilTime = opts.keepUntilTime;
@@ -61,7 +62,7 @@ export const JobBuilder = {
       params.excludeTablespaces = opts.excludeTablespaces.map(s => s.toUpperCase()).join(',');
     }
     if (opts.asCopy) params.asCopy = 'true';
-    return _make('BACKUP_DATABASE', opts.asCopy || opts.keepForever || opts.refusal || opts.deleteInput || opts.skipReadOnly || opts.notBackedUpSince || opts.notBackedUpNTimes !== undefined ? [] : [
+    return _make('BACKUP_DATABASE', opts.asCopy || opts.keepForever || opts.refusal || opts.deleteInput || opts.skipReadOnly || opts.skipOffline || opts.notBackedUpSince || opts.notBackedUpNTimes !== undefined ? [] : [
       { name: 'start_backup',  pct: 10, message: `channel ORA_DISK_1: starting${opts.compressed ? ' compressed' : ''} full datafile backup set` },
       { name: 'specify_files', pct: 20, message: 'channel ORA_DISK_1: specifying datafile(s) in backup set' },
     ], params);
@@ -160,7 +161,7 @@ export const JobBuilder = {
     ], params);
   },
 
-  backupDatafile(fileNos: number | ReadonlyArray<number>, opts: { tag?: string; format?: string; compressed?: boolean; deleteInput?: boolean; skipReadOnly?: boolean; notBackedUpSince?: string; asCopy?: boolean; notBackedUpNTimes?: number; maxCorrupt?: string; keepForever?: boolean; keepUntilTime?: string; keepLogs?: 'required' | 'none' } = {}): RmanJob {
+  backupDatafile(fileNos: number | ReadonlyArray<number>, opts: { tag?: string; format?: string; maxPieceSize?: number; compressed?: boolean; deleteInput?: boolean; skipReadOnly?: boolean; skipOffline?: boolean; notBackedUpSince?: string; asCopy?: boolean; notBackedUpNTimes?: number; maxCorrupt?: string; keepForever?: boolean; keepUntilTime?: string; keepLogs?: 'required' | 'none' } = {}): RmanJob {
     const list = Array.isArray(fileNos) ? fileNos : [fileNos as number];
     const params: Record<string, string> = { fileNo: list.join(',') };
     if (opts.keepForever) params.keepForever = 'true';
@@ -171,11 +172,13 @@ export const JobBuilder = {
     if (opts.format)     params.format     = opts.format;
     if (opts.compressed) params.compressed = 'true';
     if (opts.deleteInput) params.deleteInput = 'true';
+    if (opts.maxPieceSize !== undefined) params.maxPieceSize = String(opts.maxPieceSize);
     if (opts.skipReadOnly) params.skipReadOnly = 'true';
+    if (opts.skipOffline) params.skipOffline = 'true';
     if (opts.notBackedUpSince) params.notBackedUpSince = opts.notBackedUpSince;
     if (opts.asCopy)     params.asCopy     = 'true';
     if (opts.notBackedUpNTimes !== undefined) params.notBackedUpNTimes = String(opts.notBackedUpNTimes);
-    return _make('BACKUP_DATABASE', opts.asCopy || opts.keepForever || opts.deleteInput || opts.skipReadOnly || opts.notBackedUpSince || opts.notBackedUpNTimes !== undefined ? [] : [
+    return _make('BACKUP_DATABASE', opts.asCopy || opts.keepForever || opts.deleteInput || opts.skipReadOnly || opts.skipOffline || opts.notBackedUpSince || opts.notBackedUpNTimes !== undefined ? [] : [
       { name: 'start_backup',  pct: 10, message: `channel ORA_DISK_1: starting${opts.compressed ? ' compressed' : ''} full datafile backup set` },
       { name: 'specify_file',  pct: 20, message: 'channel ORA_DISK_1: specifying datafile(s) in backup set' },
     ], params);
@@ -194,7 +197,7 @@ export const JobBuilder = {
     ], params);
   },
 
-  backupTablespace(tsName: string | ReadonlyArray<string>, opts: { tag?: string; format?: string; asCopy?: boolean; compressed?: boolean; deleteInput?: boolean; skipReadOnly?: boolean; notBackedUpSince?: string; notBackedUpNTimes?: number; maxCorrupt?: string; keepForever?: boolean; keepUntilTime?: string; keepLogs?: 'required' | 'none' } = {}): RmanJob {
+  backupTablespace(tsName: string | ReadonlyArray<string>, opts: { tag?: string; format?: string; maxPieceSize?: number; asCopy?: boolean; compressed?: boolean; deleteInput?: boolean; skipReadOnly?: boolean; skipOffline?: boolean; notBackedUpSince?: string; notBackedUpNTimes?: number; maxCorrupt?: string; keepForever?: boolean; keepUntilTime?: string; keepLogs?: 'required' | 'none' } = {}): RmanJob {
     const list = (Array.isArray(tsName) ? tsName : [tsName as string]).map(s => s.toUpperCase());
     const params: Record<string, string> = { tablespace: list.join(',') };
     if (opts.keepForever) params.keepForever = 'true';
@@ -206,10 +209,12 @@ export const JobBuilder = {
     if (opts.asCopy) params.asCopy = 'true';
     if (opts.compressed) params.compressed = 'true';
     if (opts.deleteInput) params.deleteInput = 'true';
+    if (opts.maxPieceSize !== undefined) params.maxPieceSize = String(opts.maxPieceSize);
     if (opts.skipReadOnly) params.skipReadOnly = 'true';
+    if (opts.skipOffline) params.skipOffline = 'true';
     if (opts.notBackedUpSince) params.notBackedUpSince = opts.notBackedUpSince;
     if (opts.notBackedUpNTimes !== undefined) params.notBackedUpNTimes = String(opts.notBackedUpNTimes);
-    return _make('BACKUP_TABLESPACE', opts.asCopy || opts.keepForever || opts.deleteInput || opts.skipReadOnly || opts.notBackedUpSince || opts.notBackedUpNTimes !== undefined ? [] : [
+    return _make('BACKUP_TABLESPACE', opts.asCopy || opts.keepForever || opts.deleteInput || opts.skipReadOnly || opts.skipOffline || opts.notBackedUpSince || opts.notBackedUpNTimes !== undefined ? [] : [
       { name: 'start_backup', pct: 10, message: `channel ORA_DISK_1: starting${opts.compressed ? ' compressed' : ''} full datafile backup set` },
       { name: 'backup_ts',    pct: 50, message: 'channel ORA_DISK_1: specifying datafile(s) in backup set' },
     ], params);

@@ -65,7 +65,17 @@ export function initializeShellOptions(env: Environment, interactive: boolean): 
   }
 }
 
+const DERIVED_SHOPT_OPTIONS: Readonly<Record<string, (env: Environment) => boolean>> = {
+  restricted_shell: (env) => env.startedRestricted(),
+};
+
+export function isReadOnlyShellOption(name: string): boolean {
+  return name in DERIVED_SHOPT_OPTIONS;
+}
+
 export function isShellOptionEnabled(env: Environment, name: string): boolean {
+  const derived = DERIVED_SHOPT_OPTIONS[name];
+  if (derived !== undefined) return derived(env);
   return names(env.get('SHELLOPTS')).includes(name) || names(env.get('BASHOPTS')).includes(name);
 }
 
@@ -76,12 +86,17 @@ export function setShellOption(env: Environment, variable: 'SHELLOPTS' | 'BASHOP
   env.set(variable, [...enabled].sort().join(':'));
 }
 
-export function optionFlags(env: Environment, interactive: boolean): string {
+export type CommandSource = 'command' | 'stdin' | 'file';
+
+const FLAG_ORDER = 'abefhikmnprtuvxBCEHPT';
+
+export function optionFlags(env: Environment, interactive: boolean, source: CommandSource): string {
   const enabled = names(env.get('SHELLOPTS'));
   const letters = SET_OPTIONS.filter((option) => option.letter !== undefined && enabled.includes(option.name)).map((option) => option.letter as string);
-  const order = 'abefhkmnptuvxBCEHPT';
-  const sorted = letters.sort((a, b) => order.indexOf(a) - order.indexOf(b)).join('');
-  return interactive ? `${sorted}i` : sorted;
+  if (interactive) letters.push('i');
+  if (env.isRestricted()) letters.push('r');
+  const sorted = letters.sort((a, b) => FLAG_ORDER.indexOf(a) - FLAG_ORDER.indexOf(b)).join('');
+  return sorted + (source === 'command' ? 'c' : source === 'stdin' ? 's' : '');
 }
 
 export interface InvocationOptions {

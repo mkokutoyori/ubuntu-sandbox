@@ -679,7 +679,7 @@ export function cmdAwk(ctx: ShellContext, args: string[], stdin?: string): { out
       ctx.vfs.writeFile(abs, prior + w.content, ctx.uid, ctx.gid, 0o022);
     }
     if (result.error) return { output: `${result.error}\n`, exitCode: result.exitCode };
-    if (unreadable !== null && result.readsInput) return { output: `${result.output}awk: cannot open ${unreadable} (No such file or directory)\n`, exitCode: 2 };
+    if (unreadable !== null && result.readsInput) return { output: `${result.output}awk: cannot open "${unreadable}" (No such file or directory)\n`, exitCode: 2 };
     return { output: result.output, exitCode: result.exitCode };
   } catch {
     const legacyVars = new Map<string, string>(Object.entries(assignments));
