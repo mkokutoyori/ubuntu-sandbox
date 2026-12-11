@@ -5,8 +5,8 @@
  * with no channel announcement and no autobackup after the failure. A valid clause the simulator does not evaluate (FILESPERSET, MAXSETSIZE, INCLUDE CURRENT CONTROLFILE, SKIP READONLY, NOT BACKED UP SINCE TIME, SECTION SIZE,
  * DISKRATIO, NOEXCLUDE) used to be glued to the tablespace name (`Tablespace not found ... "USERS FILESPERSET 1"`) or reported as a bad identifier although the real tool lists it among the expected words; it is now `unknown command`,
  * the honest answer for a clause that is not built yet (TODO.md keeps the list).
- * Not done: `BACKUP ... TAG t COMMENT 'x'` and `BACKUP TABLESPACE t CHECK LOGICAL` are syntax errors on the real tool (`found "comment"`), the simulator accepts the first and says unknown command to the second.
- * Discriminated with git stash on src/terminal: 6 of the 7 cases fall; the one that passes either way is the witness that a plain BACKUP TABLESPACE still backs up.
+ * COMMENT and CHECK after the scope are syntax errors on the real tool (`found "comment"`, `found "check"`, the clause list of the position, byte for byte the same as the simulator's now).
+ * Discriminated with git stash on src/terminal: 7 of the 8 cases fall; the one that passes either way is the witness that a plain BACKUP TABLESPACE still backs up.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -68,5 +68,13 @@ describe('BACKUP clauses', () => {
       expect(text, clause).not.toContain('the bad identifier was');
       expect(text, clause).toContain('unknown command');
     }
+  });
+
+  it('COMMENT and CHECK after the scope are syntax errors with the clause list', () => {
+    const comment = run("BACKUP TABLESPACE users TAG a COMMENT 'hello';");
+    expect(comment).toMatch(/RMAN-01009: syntax error: found "comment": expecting one of: "application, archivelog, [^\n]*skip readonly, skipinaccessible, spfile, tablespace, tag, to, xml backup, \(, ;"\nRMAN-01007: at line 1 column 31 file: standard input$/);
+    const check = run('BACKUP TABLESPACE users CHECK LOGICAL TAG a;');
+    expect(check).toMatch(/found "check": expecting one of: "application, [^\n]*xml backup, colon, comma, \(, ;"\nRMAN-01007: at line 1 column 25/);
+    expect(run('BACKUP DATAFILE 4 CHECK LOGICAL;')).toContain('RMAN-01007: at line 1 column 19');
   });
 });

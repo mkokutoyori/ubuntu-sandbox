@@ -157,6 +157,9 @@ export function backupTailVerdict(statement: string, allocatedChannels: Readonly
     const word = token.text.toLowerCase();
     const known = KNOWN_KEYWORDS.has(word) || BACKUP_ACCEPTED_WORDS.has(word) || BACKUP_CLAUSE_STARTERS.has(word);
     const isWord = !token.quoted && /^[A-Za-z_][\w$#]*$/.test(token.text);
+    if (!token.quoted && (word === 'comment' || word === 'check')) {
+      return { kind: 'syntax', error: identifierError(word, inScopeList ? list : BACKUP_CLAUSE_LISTS.DATABASE, token.index + 1) };
+    }
     if (word === 'channel') {
       const name = tokens[position + 1]?.text;
       if (name !== undefined && !allocatedChannels.has(name.toUpperCase())) return { kind: 'channel', name: name.toUpperCase() };
