@@ -1,4 +1,5 @@
 import { tokenizePlsql, PlsqlToken, PlsqlLexParseError } from './PlsqlLexer';
+import { AFTER_END_OF_FILE, EXPRESSION_AFTER_ASSIGNMENT, EXPRESSION_AFTER_OPERATOR, encounteredMessage } from './ExpectedSymbols';
 import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
 import type {
   Block, Stmt, Expr, Declaration, TypeRef, CallArg, ExceptionHandler,
@@ -87,21 +88,36 @@ export class PlsqlParser {
     return t.type === 'op' && t.value === op;
   }
   private eatKw(kw: string): void {
-    if (!this.isKw(kw)) this.err(`expected ${kw} but found '${this.cur().value || 'end-of-input'}'`);
+    if (!this.isKw(kw)) {
+      if (kw === 'LOOP') this.encounteredExpecting(['loop'], 'loop');
+      this.err(`expected ${kw} but found '${this.cur().value || 'end-of-input'}'`);
+    }
     this.advance();
   }
   private eatOp(op: string): void {
-    if (!this.isOp(op)) this.err(`expected '${op}' but found '${this.cur().value || 'end-of-input'}'`);
+    if (!this.isOp(op)) {
+      if (op === ';') this.encounteredExpecting(this.atEof() ? AFTER_END_OF_FILE : [';'], ';');
+      this.err(`expected '${op}' but found '${this.cur().value || 'end-of-input'}'`);
+    }
     this.advance();
   }
+  private columnOf(token: PlsqlToken): number {
+    if (token.type === 'eof') return Math.max(1, token.pos);
+    return token.pos - (this.source.lastIndexOf('\n', token.pos - 1) + 1) + 1;
+  }
   private err(msg: string): never {
-    throw new PlsqlLexParseError(`PLS-00103: ${msg}`, this.cur().line);
+    throw new PlsqlLexParseError(`PLS-00103: ${msg}`, this.cur().line, this.columnOf(this.cur()), this.cur().pos);
+  }
+  private encounteredExpecting(expected: readonly string[], substitute?: string): never {
+    const token = this.cur();
+    const symbol = token.type === 'eof' ? 'end-of-file' : token.type === 'ident' ? token.upper : token.value;
+    throw new PlsqlLexParseError(encounteredMessage(symbol, expected, substitute), token.line, this.columnOf(token), token.pos);
   }
 
   private encountered(): never {
     const token = this.cur();
     const column = token.pos - (this.source.lastIndexOf('\n', token.pos - 1) + 1) + 1;
-    throw new PlsqlLexParseError(oracleError(ORACLE_ERRORS.PLS_00103, token.value), token.line, column);
+    throw new PlsqlLexParseError(oracleError(ORACLE_ERRORS.PLS_00103, token.value), token.line, column, token.pos);
   }
 
   parseProgram(): Block {
@@ -952,7 +968,9 @@ export class PlsqlParser {
       this.advance();
       return { kind: 'ident', name: t.upper };
     }
-    this.err(`unexpected '${t.value || 'end-of-input'}' in expression`);
+    const previous = this.toks[this.i - 1];
+    const afterAssignment = previous === undefined || (previous.type === 'op' && previous.value === ':=') || previous.type === 'ident';
+    this.encounteredExpecting(afterAssignment ? EXPRESSION_AFTER_ASSIGNMENT : EXPRESSION_AFTER_OPERATOR);
   }
 
   private parseCaseExpr(): Expr {

@@ -1,3 +1,4 @@
+import { storedErrorText } from './ExpectedSymbols';
 import { parsePlsql } from './PlsqlParser';
 import { PlsqlLexParseError } from './PlsqlLexer';
 import type { StoredUnitLike } from './PlsqlValue';
@@ -105,9 +106,10 @@ function staticSqlErrors(program: Block, sourceLines: readonly string[], relatio
     const references = relationReferences(found[0]);
     const missing = references.find(reference => !relationExists.exists(reference.qualifier, reference.name));
     if (missing !== undefined) {
+      const statement = positionOf(statementStart, lineStarts);
       errors.push(
-        { ...positionOf(statementStart, lineStarts), text: 'PL/SQL: SQL Statement ignored' },
-        { ...positionOf(statementStart + missing.nameIndex, lineStarts), text: 'PL/SQL: ORA-00942: table or view does not exist' },
+        { ...positionOf(statementStart + missing.nameIndex, lineStarts), text: 'PL/SQL: ORA-00942: table or view does not exist', statement },
+        { ...statement, text: 'PL/SQL: SQL Statement ignored', statement },
       );
       continue;
     }
@@ -116,9 +118,10 @@ function staticSqlErrors(program: Block, sourceLines: readonly string[], relatio
     if (columns === null || /^\s*(?:INSERT|MERGE|DELETE)\b/i.test(sql)) continue;
     const unknown = unknownColumn(found[0], columns);
     if (unknown !== null) {
+      const statement = positionOf(statementStart, lineStarts);
       errors.push(
-        { ...positionOf(statementStart, lineStarts), text: 'PL/SQL: SQL Statement ignored' },
-        { ...positionOf(statementStart + unknown.offset, lineStarts), text: `PL/SQL: ORA-00904: "${unknown.name.toUpperCase()}": invalid identifier` },
+        { ...positionOf(statementStart + unknown.offset, lineStarts), text: `PL/SQL: ORA-00904: "${unknown.name.toUpperCase()}": invalid identifier`, statement },
+        { ...statement, text: 'PL/SQL: SQL Statement ignored', statement },
       );
     }
   }
@@ -249,9 +252,29 @@ export interface RelationCheck {
 
 const ANY_RELATION: RelationCheck = { exists: () => true, columns: () => null };
 
+function sourcePositionOf(unit: StoredUnitLike, sourceLines: readonly string[], offset: number): { line: number; position: number } | null {
+  const body = unit.body.trim().replace(/;+\s*$/, '');
+  const { text, lineStarts } = flatSource(sourceLines);
+  const bodyAt = text.indexOf(body);
+  if (bodyAt < 0) return null;
+  const synthetic = buildSubprogramSource(unit);
+  const headerLength = synthetic.indexOf(body.replace(/^DECLARE/i, ''));
+  if (headerLength < 0) return null;
+  const relative = offset - 'DECLARE '.length - headerLength + (/^DECLARE\b/i.test(body) ? 'DECLARE'.length : 0);
+  if (relative < 0) return null;
+  return positionOf(bodyAt + relative, lineStarts);
+}
+
 export function compileStoredUnit(unit: StoredUnitLike, sourceLines: readonly string[] = [], knownProcedures: ReadonlySet<string> = new Set(), relationExists: RelationCheck = ANY_RELATION): UnitCompilationResult {
   if (unit.type !== 'PROCEDURE' && unit.type !== 'FUNCTION') {
     return { ok: true, errors: [] };
+  }
+  const parameterNames = unit.parameters.map(parameter => parameter.name.toUpperCase());
+  if (new Set(parameterNames).size !== parameterNames.length) {
+    return { ok: false, errors: [
+      { line: 1, position: 1, text: 'PLS-00410: duplicate fields in RECORD,TABLE or argument list are not permitted' },
+      { line: 0, position: 0, text: 'PL/SQL: Compilation unit analysis terminated' },
+    ] };
   }
   try {
     const program = parsePlsql(`DECLARE ${buildSubprogramSource(unit)} BEGIN NULL; END;`);
@@ -259,8 +282,12 @@ export function compileStoredUnit(unit: StoredUnitLike, sourceLines: readonly st
       .sort((a, b) => (a.statement ?? a).line - (b.statement ?? b).line || (a.statement ?? a).position - (b.statement ?? b).position);
     return errors.length === 0 ? { ok: true, errors: [] } : { ok: false, errors };
   } catch (e) {
-    const line = e instanceof PlsqlLexParseError && e.line > 0 ? e.line : 1;
     const text = e instanceof Error ? e.message : String(e);
+    if (e instanceof PlsqlLexParseError && e.offset >= 0) {
+      const mapped = sourcePositionOf(unit, sourceLines, e.offset);
+      if (mapped !== null) return { ok: false, errors: [{ ...mapped, text: storedErrorText(text) }] };
+    }
+    const line = e instanceof PlsqlLexParseError && e.line > 0 ? e.line : 1;
     return { ok: false, errors: [{ line, position: 1, text }] };
   }
 }
