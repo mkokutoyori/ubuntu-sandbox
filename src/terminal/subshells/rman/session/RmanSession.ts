@@ -38,7 +38,7 @@ import type { CatalogSnapshot } from '../catalog/types';
 import type { RmanCompletionSources } from '../completion/RmanCompleter';
 import { RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
-import { firstRefusedStatement, incompleteStatementError, scriptBodySyntaxError, strayWordStatementError, topLevelSyntaxError } from '../core/storedScriptSyntax';
+import { firstRefusedStatement, incompleteStatementError, runBodySyntaxError, scriptBodySyntaxError, strayWordStatementError, topLevelSyntaxError } from '../core/storedScriptSyntax';
 
 const NO_IDENTIFIER = ORACLE_ERRORS.ORA_12154;
 
@@ -242,6 +242,8 @@ export class RmanSession implements IRmanSession {
       if (this._state !== 'CONNECTED' && this._state !== 'RUNNING_JOB') {
         return err(rmanFailure(RMAN_ERRORS.RMAN_03002_NO_TARGET));
       }
+      const bodyError = runBodySyntaxError(inline[1], 1, trimmed.indexOf('{') + 2);
+      if (bodyError !== null) return err(bodyError);
       const body = inline[1].split(';').map(s => s.trim()).filter(Boolean);
       return this._runBlock(body);
     }
@@ -250,6 +252,7 @@ export class RmanSession implements IRmanSession {
     if (upper === 'RUN' || upper === 'RUN {' || trimmed === '{') {
       this._inBlock = true;
       this._block.length = 0;
+      this._blockRaw.length = 0;
       return ok([]);
     }
     if (trimmed === '}') {
@@ -258,6 +261,7 @@ export class RmanSession implements IRmanSession {
       }
       const lines = [...this._block];
       this._block.length = 0;
+      this._blockRaw.length = 0;
       this._inBlock = false;
       return this._runBlock(lines);
     }
@@ -265,6 +269,14 @@ export class RmanSession implements IRmanSession {
     if (this._inBlock) {
       // Drop trailing ; just like a single-line command would.
       const cmd = trimmed.endsWith(';') ? trimmed.slice(0, -1).trim() : trimmed;
+      const bodyError = runBodySyntaxError(uncommented, this._blockRaw.length + 2, 1);
+      if (bodyError !== null) {
+        this._block.length = 0;
+        this._blockRaw.length = 0;
+        this._inBlock = false;
+        return err(bodyError);
+      }
+      this._blockRaw.push(uncommented);
       if (cmd) this._block.push(cmd);
       return ok([]);
     }
@@ -415,6 +427,7 @@ export class RmanSession implements IRmanSession {
     };
   }
 
+  private readonly _blockRaw: string[] = [];
   private readonly _auditedOperations = new Set<string>();
   private _targetUser = 'SYS';
 
