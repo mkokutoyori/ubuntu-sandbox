@@ -20,6 +20,8 @@ import type { IRmanCommand, RmanCommandContext } from './types';
 import { JobBuilder } from '../job/JobBuilder';
 import type { RmanJob } from '../job/types';
 import { parseArchivedLogRange } from '../core/archivedLogRange';
+import { RmanTag } from '../values/RmanTag';
+import { rmanWall } from '../core/pureUtils';
 
 export type BackupMode =
   | 'database' | 'archivelog' | 'tablespace' | 'incremental'
@@ -65,7 +67,7 @@ export class BackupCommand implements IRmanCommand<void> {
     const keepsLogs = opts.keepUntilTime !== undefined && !opts.keepForever && KEEP_COMPANION_MODES.has(this.mode);
     if (keepsLogs) opts.keepLogs = cmdCtx.ctx.isArchiveLogMode?.() === true ? 'required' : 'none';
     const datafileSetsBefore = this._newestDatafileSetKey(cmdCtx);
-    const systemSet = !keepsLogs && !opts.asCopy && !/\bPLUS\s+ARCHIVELOG\b/i.test(all) && cmdCtx.config?.snapshot().controlfileAutobackup !== true && this._backsUpSystemDatafile(args, cmdCtx);
+    const systemSet = !keepsLogs && !opts.asCopy && !opts.includeControlfile && !/\bPLUS\s+ARCHIVELOG\b/i.test(all) && cmdCtx.config?.snapshot().controlfileAutobackup !== true && this._backsUpSystemDatafile(args, cmdCtx);
 
     const tolerances = [...(cmdCtx.setMaxCorrupt ?? new Map<number, number>())]
       .map(([fichier, limite]) => `${fichier}:${limite}`).join(',');
@@ -80,7 +82,13 @@ export class BackupCommand implements IRmanCommand<void> {
     // automatiquement à BACKUP DATABASE / INCREMENTAL DATABASE.
     const excluded = [...(cmdCtx.config?.snapshot().excludedTablespaces ?? [])];
 
-    const run = (job: RmanJob): Result<void, RmanError> => engine.run(keepsLogs || systemSet ? JobBuilder.withBanner(job, { start: true, finish: false }) : job);
+    const leadingControlfile = opts.includeControlfile === true && !opts.asCopy && (this.mode === 'database' || this.mode === 'tablespace' || this.mode === 'datafile');
+    const run = (job: RmanJob): Result<void, RmanError> => engine.run(keepsLogs || systemSet ? JobBuilder.withBanner(job, { start: true, finish: false }) : leadingControlfile ? JobBuilder.withBanner(JobBuilder.continuingSet(job), { start: false, finish: true }) : job);
+    if (leadingControlfile) {
+      opts.tag ??= RmanTag.generate(rmanWall(cmdCtx.ctx)).label;
+      const first = engine.run(JobBuilder.withBanner(JobBuilder.backupControlfile({ tag: opts.tag, format: opts.format }), { start: true, finish: false }));
+      if (!first.ok || engine.lastRunFailed()) return first;
+    }
     let result: Result<void, RmanError>;
     switch (this.mode) {
       case 'database': {
@@ -232,7 +240,7 @@ export interface BackupOptions {
   keepForever?: boolean; keepUntilTime?: string; keepLogs?: 'required' | 'none';
   cumulative?: boolean; maxPieceSize?: number;
   encrypted?: boolean; notBackedUpNTimes?: number;
-  asCopy?: boolean; maxCorrupt?: string; forRecoverOfCopy?: boolean;
+  asCopy?: boolean; maxCorrupt?: string; forRecoverOfCopy?: boolean; includeControlfile?: boolean;
 }
 
 export function parseBackupOptions(text: string): BackupOptions {
@@ -249,6 +257,7 @@ export function parseBackupOptions(text: string): BackupOptions {
   const keepUntil = text.match(/\bKEEP\s+UNTIL\s+TIME\s+(?:'([^']+)'|"([^"]+)")/i);
   if (keepUntil) out.keepUntilTime = keepUntil[1] ?? keepUntil[2];
   if (/\bCUMULATIVE\b/i.test(text)) out.cumulative = true;
+  if (/\bINCLUDE\s+CURRENT\s+CONTROLFILE\b/i.test(text)) out.includeControlfile = true;
   if (/\bENCRYPTED\b/i.test(text))  out.encrypted = true;
   if (/\bAS\s+COPY\b/i.test(text))  out.asCopy   = true;
   const notBackedUp = text.match(/\bNOT\s+BACKED\s+UP\s+(\d+)\s+TIMES\b/i);

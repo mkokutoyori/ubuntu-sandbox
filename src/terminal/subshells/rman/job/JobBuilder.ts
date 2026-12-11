@@ -17,6 +17,10 @@ interface RestoreOpts {
 }
 
 export const JobBuilder = {
+  continuingSet(job: RmanJob): RmanJob {
+    return Object.freeze({ ...job, params: { ...job.params, continuesSet: 'true' } });
+  },
+
   withBanner(job: RmanJob, banner: { start: boolean; finish: boolean }): RmanJob {
     return Object.freeze({
       ...job,
