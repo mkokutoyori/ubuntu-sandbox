@@ -148,7 +148,6 @@ export class BackupCommand implements IRmanCommand<void> {
         break;
       }
       case 'controlfile':
-        if (!opts.asCopy) return run(JobBuilder.backupControlfile(opts));
         result = run(JobBuilder.backupControlfile(opts));
         break;
       case 'datafile': {
@@ -167,7 +166,8 @@ export class BackupCommand implements IRmanCommand<void> {
         break;
     }
 
-    if (result.ok && keepsLogs) {
+    const succeeded = result.ok && !engine.lastRunFailed();
+    if (succeeded && keepsLogs) {
       const companions = this._keepCompanions(cmdCtx, opts);
       if (!companions.ok) return companions;
     }
@@ -177,7 +177,7 @@ export class BackupCommand implements IRmanCommand<void> {
     // when CONFIGURE CONTROLFILE AUTOBACKUP ON. Mirrors real Oracle's
     // behaviour. Self-trigger is guarded by `params.what === 'controlfile'`
     // so the autobackup doesn't recurse.
-    if (result.ok && cmdCtx.config?.snapshot().controlfileAutobackup === true) {
+    if (succeeded && cmdCtx.config?.snapshot().controlfileAutobackup === true) {
       const autobackupFormat = cmdCtx.config.snapshot().controlfileAutobackupFormat;
       engine.run(JobBuilder.autobackupControlfile(autobackupFormat === '%F' ? {} : { format: autobackupFormat }));
     }
