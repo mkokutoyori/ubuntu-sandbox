@@ -287,7 +287,7 @@ export class RmanSession implements IRmanSession {
 
     if (/^EXECUTE\b/.test(cleanedUpper)) return err(topLevelSyntaxError('execute'));
 
-    if (/^SET\s+(?:UNTIL|NEWNAME|MAXCORRUPT)\b/.test(cleanedUpper)) return err(rmanStack(RMAN_ERRORS.RMAN_03031));
+    if (/^SET\s+(?:UNTIL|NEWNAME|MAXCORRUPT|BACKUP\s+COPIES|ARCHIVELOG\s+DESTINATION)\b/.test(cleanedUpper)) return err(rmanStack(RMAN_ERRORS.RMAN_03031));
     if (cleanedUpper === 'RELEASE CHANNEL' && this._userChannels.size === 0) {
       return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'release', formatFailureTime(this.wallNow?.())), RMAN_ERRORS.RMAN_06474));
     }
