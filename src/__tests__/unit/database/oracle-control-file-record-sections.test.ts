@@ -156,7 +156,7 @@ describe('V$CONTROLFILE_RECORD_SECTION compte, il n invente pas', () => {
 
   it('un tempfile n est pas compte parmi les datafiles sauvegardes', () => {
     rman('BACKUP DATABASE;');
-    expect(count('v$backup_datafile')).toBe(count('v$datafile'));
+    expect(count('(SELECT * FROM v$backup_datafile WHERE file# > 0)')).toBe(count('v$datafile'));
     expect(lab.sql(lab.prod, 'SELECT name FROM v$backup_datafile;')).not.toContain('temp01.dbf');
   });
 

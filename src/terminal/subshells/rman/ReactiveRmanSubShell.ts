@@ -267,6 +267,7 @@ export class ReactiveRmanSubShell implements ISubShell {
   // ── Event → text ────────────────────────────────────────────────
 
   private _autobackupRunning = false;
+  private _continuesSet = false;
 
   private _wireEvents(): void {
     this._unsubs.push(this._session.events$.subscribe(e => this._handleEvent(e)));
@@ -279,6 +280,7 @@ export class ReactiveRmanSubShell implements ISubShell {
         break;
       case 'JOB_STARTED':
         this._autobackupRunning = e.operation === 'AUTOBACKUP_CONTROLFILE';
+        this._continuesSet = e.continuesSet === true;
         this._blankAfterChannel = e.operation === 'RESTORE_DATABASE' || e.operation === 'RECOVER_DATABASE';
         if (!SILENT_OPERATIONS.has(e.operation) && e.withoutBanner !== true) {
           if (this._outputBuffer.length > 0) this._push('');
@@ -290,7 +292,7 @@ export class ReactiveRmanSubShell implements ISubShell {
         }
         break;
       case 'CHANNEL_ALLOCATED':
-        if (this._autobackupRunning || !this._channelsAnnounced) break;
+        if (this._autobackupRunning || !this._channelsAnnounced || this._continuesSet) break;
         if (this._automaticChannelsAnnounced.has(e.channelId)) {
           this._push(`using channel ${e.channelId}`);
         } else {

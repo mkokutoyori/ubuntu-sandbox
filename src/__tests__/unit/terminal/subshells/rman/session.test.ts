@@ -110,6 +110,8 @@ describe('RmanSession — lifecycle', () => {
     expect(transitions).toEqual([
       'CONNECTED→RUNNING_JOB',
       'RUNNING_JOB→CONNECTED',
+      'CONNECTED→RUNNING_JOB',
+      'RUNNING_JOB→CONNECTED',
     ]);
     expect(session.state).toBe('CONNECTED');
   });

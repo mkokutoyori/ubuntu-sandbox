@@ -64,6 +64,8 @@ export class BackupCommand implements IRmanCommand<void> {
 
     const keepsLogs = opts.keepUntilTime !== undefined && !opts.keepForever && KEEP_COMPANION_MODES.has(this.mode);
     if (keepsLogs) opts.keepLogs = cmdCtx.ctx.isArchiveLogMode?.() === true ? 'required' : 'none';
+    const datafileSetsBefore = this._newestDatafileSetKey(cmdCtx);
+    const systemSet = !keepsLogs && !opts.asCopy && !/\bPLUS\s+ARCHIVELOG\b/i.test(all) && cmdCtx.config?.snapshot().controlfileAutobackup !== true && this._backsUpSystemDatafile(args, cmdCtx);
 
     const tolerances = [...(cmdCtx.setMaxCorrupt ?? new Map<number, number>())]
       .map(([fichier, limite]) => `${fichier}:${limite}`).join(',');
@@ -78,7 +80,7 @@ export class BackupCommand implements IRmanCommand<void> {
     // automatiquement à BACKUP DATABASE / INCREMENTAL DATABASE.
     const excluded = [...(cmdCtx.config?.snapshot().excludedTablespaces ?? [])];
 
-    const run = (job: RmanJob): Result<void, RmanError> => engine.run(keepsLogs ? JobBuilder.withBanner(job, { start: true, finish: false }) : job);
+    const run = (job: RmanJob): Result<void, RmanError> => engine.run(keepsLogs || systemSet ? JobBuilder.withBanner(job, { start: true, finish: false }) : job);
     let result: Result<void, RmanError>;
     switch (this.mode) {
       case 'database': {
@@ -171,6 +173,13 @@ export class BackupCommand implements IRmanCommand<void> {
       const companions = this._keepCompanions(cmdCtx, opts);
       if (!companions.ok) return companions;
     }
+    if (systemSet) {
+      if (!succeeded || this._newestDatafileSetKey(cmdCtx) === datafileSetsBefore) return result;
+      const snapshot = cmdCtx.catalog.listAll();
+      const main = snapshot.ok ? [...snapshot.value.sets].reverse().find(set => set.datafiles.length > 0) : undefined;
+      const companion = engine.run(JobBuilder.withBanner(JobBuilder.backupControlfile({ tag: opts.tag ?? main?.tag.label, format: opts.format, withSpfile: true, continuesSet: true }), { start: false, finish: true }));
+      if (!companion.ok) return companion;
+    }
 
     // Controlfile autobackup — fires automatically after a successful
     // BACKUP DATABASE / TABLESPACE / DATAFILE / ARCHIVELOG / INCREMENTAL
@@ -182,6 +191,18 @@ export class BackupCommand implements IRmanCommand<void> {
       engine.run(JobBuilder.autobackupControlfile(autobackupFormat === '%F' ? {} : { format: autobackupFormat }));
     }
     return result;
+  }
+
+  private _newestDatafileSetKey(cmdCtx: RmanCommandContext): number {
+    const snapshot = cmdCtx.catalog.listAll();
+    return snapshot.ok ? Math.max(0, ...snapshot.value.sets.filter(set => set.datafiles.length > 0).map(set => set.bsKey)) : 0;
+  }
+
+  private _backsUpSystemDatafile(args: string[], cmdCtx: RmanCommandContext): boolean {
+    if (this.mode === 'database') return true;
+    if (this.mode === 'tablespace') return (args[0] ?? '').split(',').some(name => name.trim().toUpperCase() === 'SYSTEM');
+    if (this.mode === 'datafile') return (args[0] ?? '').split(',').some(fileNo => Number(fileNo.trim()) === 1);
+    return false;
   }
 
   private _keepCompanions(cmdCtx: RmanCommandContext, opts: BackupOptions): Result<void, RmanError> {
