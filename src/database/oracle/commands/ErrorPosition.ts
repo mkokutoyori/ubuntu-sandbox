@@ -105,9 +105,36 @@ function duplicateIndexColumnOffset(sql: string): number | null {
   return null;
 }
 
+function duplicateAssignmentOffset(sql: string): number | null {
+  const set = /\bset\s+/i.exec(sql);
+  if (set === null) return null;
+  const seen = new Set<string>();
+  let depth = 0;
+  let quoted = false;
+  let itemStart = set.index + set[0].length;
+  for (let i = itemStart; i <= sql.length; i++) {
+    const char = sql[i];
+    if (char === "'") quoted = !quoted;
+    if (quoted) continue;
+    if (char === '(') depth++;
+    else if (char === ')') depth--;
+    else if ((char === ',' && depth === 0) || i === sql.length || (depth === 0 && /^\swhere\s/i.test(sql.slice(i, i + 7)))) {
+      const name = /^\s*("?[A-Za-z][\w$#]*"?)\s*=/.exec(sql.slice(itemStart, i));
+      if (name !== null) {
+        const key = name[1].replace(/"/g, '').toUpperCase();
+        if (seen.has(key)) return itemStart + name[0].length - name[0].trimStart().length;
+        seen.add(key);
+      }
+      itemStart = i + 1;
+      if (i === sql.length || char !== ',') break;
+    }
+  }
+  return null;
+}
+
 function duplicateColumnOffset(sql: string): number | null {
   const open = sql.indexOf('(');
-  if (open < 0 || !/^\s*create\s+table\b/i.test(sql)) return null;
+  if (open < 0 || !/^\s*(?:create\s+table|insert\s+into)\b/i.test(sql)) return null;
   const seen = new Set<string>();
   let depth = 0;
   let itemStart = open + 1;
@@ -120,7 +147,7 @@ function duplicateColumnOffset(sql: string): number | null {
       const name = /^\s*("?[A-Za-z][\w$#]*"?)/.exec(item);
       if (name !== null && !/^(constraint|primary|unique|foreign|check)$/i.test(name[1])) {
         const key = name[1].replace(/"/g, '').toUpperCase();
-        if (seen.has(key)) return itemStart + name[0].length - name[1].length;
+        if (seen.has(key)) return /^\s*insert\b/i.test(sql) ? open + 1 + (sql.slice(open + 1).length - sql.slice(open + 1).trimStart().length) : itemStart + name[0].length - name[1].length;
         seen.add(key);
       }
       itemStart = i + 1;
@@ -152,7 +179,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     }
     case '04063': return afterKeyword(sql, /\bfrom\s+((?:"?[A-Za-z][\w$#]*"?\.)?"?[A-Za-z][\w$#]*"?)/i);
     case '12702': return afterKeyword(sql, /\bfrom\s+((?:"?[A-Za-z][\w$#]*"?\.)?"?[A-Za-z][\w$#]*"?)/i);
-    case '00913': case '00947': return afterKeyword(sql, /\binto\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
+    case '00913': return /^\s*update\b/i.test(sql) ? afterKeyword(sql, /=\s*\(\s*(select\b)/i) : afterKeyword(sql, /\binto\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '02065': case '02095': {
       const match = /^\s*alter\s+system\s+(?:set|reset)\s+/i.exec(sql);
       return match === null ? null : match[0].length;
@@ -197,7 +224,8 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       return at < 0 ? null : at;
     }
     case '01727': case '01723': { const size = /\b(?:number|varchar2|nvarchar2|char|nchar)\s*\(\s*\d+/i.exec(sql); return size === null ? null : size.index + size[0].length; }
-    case '00957': return /^\s*create\s+(?:unique\s+|bitmap\s+)?index\b/i.test(sql) ? duplicateIndexColumnOffset(sql) : duplicateColumnOffset(sql);
+    case '00957': return /^\s*create\s+(?:unique\s+|bitmap\s+)?index\b/i.test(sql) ? duplicateIndexColumnOffset(sql) : /^\s*update\b/i.test(sql) ? duplicateAssignmentOffset(sql) : duplicateColumnOffset(sql);
+    case '00947': return /^\s*update\b/i.test(sql) ? afterKeyword(sql, /=\s*\(\s*(select\b)/i) : /^\s*insert\b/i.test(sql) && /\bvalues\b/i.test(sql) ? sql.search(/\bvalues\b/i) : afterKeyword(sql, /\binto\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '01408': return afterKeyword(sql, /\bon\s+\S+?\(\s*("?[A-Za-z][\w$#]*"?)/i);
     case '01452': return afterKeyword(sql, /\bon\s+((?:"?[A-Za-z][\w$#]*"?\.)?"?[A-Za-z][\w$#]*"?)(?=\s*\()/i);
     case '02000': return /^\s*select\b/i.test(sql) ? sql.trimEnd().length : null;
