@@ -6505,7 +6505,7 @@ export class LinuxCommandExecutor {
       case 'awk': {
         const awkError = awkOptionError(args);
         if (awkError !== null) return { output: '', stderr: `${awkError}\n`, exitCode: 2 };
-        return { output: cmdAwk(c, args, stdin), exitCode: 0 };
+        return cmdAwk(c, args, stdin);
       }
       case 'sed': return cmdSed(c, args, stdin);
 

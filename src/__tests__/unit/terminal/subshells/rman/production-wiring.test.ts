@@ -90,7 +90,7 @@ describe('ReactiveRmanSubShell — shared-bus wiring', () => {
     b.subShell.processLine('BACKUP DATABASE');
     b.subShell.processLine('BACKUP DATABASE');
 
-    expect(seenByA.length).toBe(1);
+    expect(seenByA.length).toBe(2);
     a.subShell.dispose();
     b.subShell.dispose();
   });

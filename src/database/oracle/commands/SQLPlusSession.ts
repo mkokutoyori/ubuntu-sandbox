@@ -39,6 +39,7 @@ import { bindDeclarationLines, bindDisplayType, declareBindType } from './SqlPlu
 import type { OracleNetSession } from '@/network/oracle-net/OracleNetClient';
 const CONNECTION_LOST_ERRORS = ['ORA-03113', 'ORA-03114', 'ORA-03135', 'ORA-12571'];
 const SESSION_PARAMETER_STATEMENT = /^\s*ALTER\s+SESSION\s+SET\b/i;
+const INSTANCE_LIFECYCLE_STATEMENT = /^\s*(?:STARTUP|SHUTDOWN)\b/i;
 const SERVER_TERMINATION_CODES: ReadonlySet<string> = new Set(['ORA-00028', 'ORA-02396', 'ORA-02399']);
 
 function connectionWasLost(answer: OracleNetResponse): boolean {
@@ -96,6 +97,14 @@ export interface SQLPlusSettings {
 const MAXIMUM_NEWPAGE = 999;
 
 const ERROR_BLOCK_END: readonly string[] = ['', ''];
+const ORACLE_ERROR_LINE = /^ORA-\d{5}:/;
+
+function instanceReportLines(report: readonly string[]): string[] {
+  if (report.length === 1 && report[0] === ORACLE_ERRORS.ORA_01081) return [...report];
+  return report.flatMap((line, index) => (
+    ORACLE_ERROR_LINE.test(line) && !ORACLE_ERROR_LINE.test(report[index + 1] ?? '') ? [line, ...ERROR_BLOCK_END] : [line]
+  ));
+}
 
 const UNKNOWN_COMMAND_ECHO_LENGTH = 10;
 const UNKNOWN_COMMAND_HINT_AFTER = 4;
@@ -532,6 +541,7 @@ export class SQLPlusSession {
       affectedRows: result.affectedRows,
       isQuery: result.isQuery,
       message: result.message,
+      report: result.report,
     };
   }
 
@@ -1485,6 +1495,8 @@ export class SQLPlusSession {
           for (const line of this.formatQueryResult(result)) output.push(line);
           if (this.settings.feedback) feedbackLines.push('', ...(result.rows.length >= this.settings.feedbackRows ? [result.rows.length === 1 ? '1 row selected.' : `${result.rows.length} rows selected.`, ''] : []));
         }
+      } else if (result.report !== undefined) {
+        output.push(...instanceReportLines(result.report));
       } else if (result.message) {
         const failedBlock = this.blockErrorLines(sentToServer, result.message);
         if (failedBlock) {
@@ -1605,6 +1617,7 @@ export class SQLPlusSession {
     }
     const echoed = srcLines[line - 1] ?? '';
     const wrapped = this.wrapErrorMessage(message);
+    if (INSTANCE_LIFECYCLE_STATEMENT.test(sql) && !(err instanceof ParserError)) return message === ORACLE_ERRORS.ORA_01034 ? ['ERROR:', wrapped] : [wrapped];
     if (SESSION_PARAMETER_STATEMENT.test(sql) && !(err instanceof ParserError) && message !== ORACLE_ERRORS.ORA_02248 && message !== ORACLE_ERRORS.ORA_02183 && message !== ORACLE_ERRORS.ORA_02096 && message !== ORACLE_ERRORS.ORA_00922) return ['ERROR:', wrapped];
     return [
       ...this.tabbed([echoed]),
@@ -1969,10 +1982,7 @@ export class SQLPlusSession {
           output.push(ORACLE_ERRORS.SP2_0640);
           break;
         }
-        const areas = this.db.instance.getSgaAreas();
-        output.push('');
-        output.push(`Total System Global Area ${padToWidth(String(areas.reduce((sum, area) => sum + area.bytes, 0)), 10, 'right')} bytes`);
-        for (const area of areas) output.push(`${padToWidth(area.name, 24)} ${padToWidth(String(area.bytes), 10, 'right')} bytes`);
+        output.push('', ...this.db.instance.sgaReport());
         break;
       }
       case 'PARAMETER':

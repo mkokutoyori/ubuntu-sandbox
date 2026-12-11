@@ -46,7 +46,7 @@ export function backsUp(set: BackupSet, specification: string, tablespaceFiles: 
     case 'DATABASE':        return set.type === 'FULL' || set.type === 'INCREMENTAL_0' || set.type === 'INCREMENTAL_1';
     case 'ARCHIVELOG ALL':  return set.type === 'ARCHIVELOG';
     case 'CONTROLFILE':     return set.type === 'CONTROLFILE';
-    case 'SPFILE':          return set.type === 'SPFILE' || (set.type === 'CONTROLFILE' && set.autobackup === true);
+    case 'SPFILE':          return set.type === 'SPFILE' || (set.type === 'CONTROLFILE' && set.spfileIncluded === true);
     default:                return false;
   }
 }
@@ -205,7 +205,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       .sort((a, b) => a.entry.fileNo - b.entry.fileNo || a.set.bsKey - b.set.bsKey);
     const newestFirst = (a: BackupSet, b: BackupSet): number => b.bsKey - a.bsKey;
     const controlfileSets = sets.filter(set => set.type === 'CONTROLFILE').sort(newestFirst);
-    const spfileSets = sets.filter(set => set.type === 'SPFILE' || (set.type === 'CONTROLFILE' && set.autobackup === true)).sort(newestFirst);
+    const spfileSets = sets.filter(set => set.type === 'SPFILE' || (set.type === 'CONTROLFILE' && set.spfileIncluded === true)).sort(newestFirst);
     const archivedLogRows = sets
       .filter(set => set.type === 'ARCHIVELOG')
       .flatMap(set => (set.archivedLogs ?? []).map(entry => ({ set, entry })))

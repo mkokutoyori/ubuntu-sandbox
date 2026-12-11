@@ -98,7 +98,7 @@ export class RestoreSystemCommand implements IRmanCommand<string[]> {
       const snapshot = cmdCtx.catalog.listAll();
       if (snapshot.ok === false) return [];
       return snapshot.value.sets
-        .filter(set => (spfile ? set.type === 'SPFILE' || (set.type === 'CONTROLFILE' && set.autobackup === true) : set.type === 'CONTROLFILE') && (cmdCtx.setDbid?.value === undefined || set.dbId.value === cmdCtx.setDbid.value))
+        .filter(set => (spfile ? set.type === 'SPFILE' || (set.type === 'CONTROLFILE' && set.spfileIncluded === true) : set.type === 'CONTROLFILE') && (cmdCtx.setDbid?.value === undefined || set.dbId.value === cmdCtx.setDbid.value))
         .sort((a, b) => b.completionTime - a.completionTime);
     };
     const failure = (template: string, ...values: string[]): Result<string[], RmanError> => err({ ...rmanFailure(template, ...values), preamble: started });

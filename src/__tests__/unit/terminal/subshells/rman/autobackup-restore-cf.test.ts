@@ -77,7 +77,7 @@ describe('CONTROLFILE AUTOBACKUP — auto-trigger', () => {
     expect(operations).toEqual(['BACKUP_DATABASE', 'AUTOBACKUP_CONTROLFILE']);
   });
 
-  it('with AUTOBACKUP OFF, no CF backup follows', () => {
+  it('with AUTOBACKUP OFF, the control file and SPFILE travel in a second set, not in an autobackup', () => {
     const s = new RmanSession(new RmanSessionOptionsBuilder().build(), ctx('OPEN'));
     s.connect();
     s.processLine('CONFIGURE CONTROLFILE AUTOBACKUP OFF');
@@ -90,7 +90,7 @@ describe('CONTROLFILE AUTOBACKUP — auto-trigger', () => {
       }
     });
     s.processLine('BACKUP DATABASE');
-    expect(tags.length).toBe(1);
+    expect(tags.length).toBe(2);
     expect(operations).not.toContain('AUTOBACKUP_CONTROLFILE');
   });
 

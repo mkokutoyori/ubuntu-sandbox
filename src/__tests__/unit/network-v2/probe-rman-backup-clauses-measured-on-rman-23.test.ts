@@ -2,7 +2,7 @@
  * BACKUP clause handling measured on RMAN 23.26.4 (container ora, `rman target /` fed through stdin; 20 BACKUP forms on one tablespace, outputs compared line by line after masking numbers, paths and dates).
  * COMPRESSED says `starting compressed full datafile backup set` and the set lists as Compressed YES (the simulator dropped the flag for TABLESPACE and DATAFILE); CUMULATIVE keeps `starting incremental level 1 datafile backup set`
  * (no `cumulative` word); the autobackup piece line ends `comment=NONE` (not NO COMMENT) and BACKUP CURRENT CONTROLFILE is followed by the autobackup; DELETE INPUT on a datafile backup is RMAN-06030 right after `using channel`,
- * with no channel announcement and no autobackup after the failure. A valid clause the simulator does not evaluate (FILESPERSET, MAXSETSIZE, INCLUDE CURRENT CONTROLFILE, SKIP READONLY, NOT BACKED UP SINCE TIME, SECTION SIZE,
+ * with no channel announcement and no autobackup after the failure. A valid clause the simulator does not evaluate (FILESPERSET, MAXSETSIZE, SKIP OFFLINE, NOT BACKED UP SINCE TIME, SECTION SIZE,
  * DISKRATIO, NOEXCLUDE) used to be glued to the tablespace name (`Tablespace not found ... "USERS FILESPERSET 1"`) or reported as a bad identifier although the real tool lists it among the expected words; it is now `unknown command`,
  * the honest answer for a clause that is not built yet (TODO.md keeps the list).
  * COMMENT and CHECK after the scope are syntax errors on the real tool (`found "comment"`, `found "check"`, the clause list of the position, byte for byte the same as the simulator's now).
@@ -62,7 +62,7 @@ describe('BACKUP clauses', () => {
   });
 
   it('a clause that is not built is not glued to the tablespace name', () => {
-    for (const clause of ['FILESPERSET 1', 'MAXSETSIZE 100M', 'INCLUDE CURRENT CONTROLFILE', 'SKIP READONLY', 'SECTION SIZE 2M', 'DISKRATIO 1', 'NOEXCLUDE']) {
+    for (const clause of ['FILESPERSET 1', 'MAXSETSIZE 100M', 'SKIP OFFLINE', 'SECTION SIZE 2M', 'DISKRATIO 1', 'NOEXCLUDE']) {
       const text = run(`BACKUP TABLESPACE users ${clause} TAG a;`);
       expect(text, clause).not.toContain('Tablespace not found');
       expect(text, clause).not.toContain('the bad identifier was');
