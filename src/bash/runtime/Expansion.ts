@@ -583,6 +583,7 @@ function braceExpand(atoms: readonly Atom[]): Atom[][] {
 }
 
 function braceAlternatives(word: Word, env: Environment): Word[] {
+  if (!isShellOptionEnabled(env, 'braceexpand')) return [word];
   const atoms = toAtoms(word);
   if (!atoms.some((atom) => isChar(atom, '{'))) return [word];
   const expanded = braceExpand(atoms);

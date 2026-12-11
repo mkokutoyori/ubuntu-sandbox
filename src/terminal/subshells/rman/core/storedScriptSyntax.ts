@@ -201,10 +201,15 @@ export function maintenanceChannelIncompleteError(statement: string): RmanError 
   return /^ALLOCATE\s+CHANNEL\s+FOR\s+MAINTENANCE$/i.test(text) ? identifierError(';', 'device, type', text.length + 1) : null;
 }
 
-export function crosscheckControlfileCopyAllError(statement: string): RmanError | null {
+export function controlfileCopyKeywordError(statement: string): RmanError | null {
   const text = statement.trim();
-  const matched = /^CROSSCHECK\s+CONTROLFILECOPY\s+(ALL)\b/i.exec(text);
-  return matched === null ? null : identifierError('all', 'tag, double-quoted-string, integer, single-quoted-string', matched[0].length - 2);
+  const crosscheck = /^CROSSCHECK\s+CONTROLFILECOPY\s+(ALL)\b/i.exec(text);
+  if (crosscheck !== null) return identifierError('all', 'tag, double-quoted-string, integer, single-quoted-string', crosscheck[0].length - 2);
+  const validate = /^VALIDATE\s+CONTROLFILECOPY\s+(TAG)\b/i.exec(text);
+  if (validate !== null) return identifierError('tag', 'all, like, double-quoted-string, single-quoted-string', validate[0].length - 2);
+  const copyOf = /^VALIDATE\s+COPY\s+OF\s+(CONTROLFILE)\b/i.exec(text);
+  if (copyOf !== null) return identifierError('controlfile', 'application, database, database root, datafile, pluggable, tablespace', copyOf[0].length - 10);
+  return null;
 }
 
 export function releaseChannelNameError(statement: string): RmanError | null {
