@@ -1,6 +1,6 @@
 import { isValidIPv4, isValidIPv6 } from '../../../../../core/ip';
 import { invalidUuid, sourceAddressOnInterface } from './rejections';
-import { address, choice, count, enable, refList, reference, text, word, type FortiAttributeSpec, type FortiRejection, type FortiTableSpec } from './types';
+import { address, choice, count, enable, refList, reference, text, word, type FortiAttributeSpec, type FortiObjectView, type FortiRejection, type FortiTableSpec } from './types';
 
 function multiChoice(
   name: string, help: string, values: readonly (readonly [string, string])[], defaults: readonly string[] = [],
@@ -389,6 +389,8 @@ export const LOG_WEBTRENDS_SETTING_GEN2: FortiTableSpec = {
   ],
 };
 
+const fazOn = (object: FortiObjectView): boolean => object.effective('status')[0] === 'enable';
+
 export const LOG_FORTIANALYZER_SETTING_GEN2: FortiTableSpec = {
   path: ["log", "fortianalyzer", "setting"],
   kind: 'object',
@@ -398,7 +400,28 @@ export const LOG_FORTIANALYZER_SETTING_GEN2: FortiTableSpec = {
   help: "log fortianalyzer setting",
   attributes: [
     enable("status", "Enable/disable logging to FortiAnalyzer."),
+    { ...enable("ips-archive", "Enable/disable IPS packet archive logging.", true), availableWhen: fazOn },
+    { ...text("server", "The remote FortiAnalyzer."), quoted: false, availableWhen: fazOn },
+    { ...text("alt-server", "Alternate FortiAnalyzer."), quoted: false, availableWhen: fazOn },
+    { ...enable("fallback-to-primary", "Enable/disable this FortiGate unit to fallback to the primary FortiAnalyzer when it is available.", true), availableWhen: fazOn },
+    { ...enable("certificate-verification", "Enable/disable identity verification of FortiAnalyzer by use of certificate.", true), availableWhen: fazOn },
+    { ...text("serial", "Serial numbers of the FortiAnalyzer."), quoted: true, multiValue: true, defaultValue: [], availableWhen: fazOn },
+    { ...reference("server-cert-ca", "Mandatory CA on FortiGate in certificate chain of server.", ["vpn certificate ca"]), datasourceReference: true, availableWhen: fazOn },
+    { ...text("preshared-key", "Preshared-key used for auto-authorization on FortiAnalyzer."), quoted: false, secret: true, availableWhen: fazOn },
+    { ...enable("access-config", "Enable/disable FortiAnalyzer access to configuration and data.", true), availableWhen: fazOn },
+    { ...choice("enc-algorithm", "Configure the level of SSL protection for secure communication with FortiAnalyzer.", [{ keyword: "high-medium", description: "SSL communication with high and medium encryption algorithms." },{ keyword: "high", description: "SSL communication with high encryption algorithms." },{ keyword: "low", description: "SSL communication with low encryption algorithms." }], "low"), availableWhen: fazOn },
+    { ...choice("ssl-min-proto-version", "Minimum supported protocol version for SSL/TLS connections (default is to follow system global setting).", [{ keyword: "default", description: "Follow system global setting." },{ keyword: "SSLv3", description: "SSLv3." },{ keyword: "TLSv1", description: "TLSv1." },{ keyword: "TLSv1-1", description: "TLSv1.1." },{ keyword: "TLSv1-2", description: "TLSv1.2." },{ keyword: "TLSv1-3", description: "TLSv1.3." }], "default"), availableWhen: fazOn },
+    { ...count("conn-timeout", "FortiAnalyzer connection time-out in seconds (for status and log buffer).", 1, 3600, 10), availableWhen: fazOn },
+    { ...count("monitor-keepalive-period", "Time between OFTP keepalives in seconds (for status and log buffer).", 1, 120, 5), availableWhen: fazOn },
+    { ...count("monitor-failure-retry-period", "Time between FortiAnalyzer connection retries in seconds (for status and log buffer).", 1, 86400, 5), availableWhen: fazOn },
+    { ...reference("certificate", "Certificate used to communicate with FortiAnalyzer.", ["vpn certificate local"]), datasourceReference: true, availableWhen: fazOn },
+    { ...text("source-ip", "Source IPv4 or IPv6 address used to communicate with FortiAnalyzer."), quoted: false, rejects: sourceAddressOnInterface(), availableWhen: fazOn },
+    { ...choice("interface-select-method", "Specify how to select outgoing interface to reach server.", [{ keyword: "auto", description: "Set outgoing interface automatically." },{ keyword: "sdwan", description: "Set outgoing interface by SD-WAN or policy routing rules." },{ keyword: "specify", description: "Set outgoing interface manually." }], "auto"), availableWhen: fazOn },
     count("vrf-select", "VRF ID used for connection to server.", 0, 511, 0),
+    { ...choice("upload-option", "Enable/disable logging to hard disk and then uploading to FortiAnalyzer.", [{ keyword: "store-and-upload", description: "Log to hard disk and then upload to FortiAnalyzer." },{ keyword: "realtime", description: "Log directly to FortiAnalyzer in real time." },{ keyword: "1-minute", description: "Log directly to FortiAnalyzer at least every 1 minute." },{ keyword: "5-minute", description: "Log directly to FortiAnalyzer at least every 5 minutes." }], "realtime"), availableWhen: fazOn },
+    { ...enable("reliable", "Enable/disable reliable logging to FortiAnalyzer.", true), availableWhen: fazOn },
+    { ...choice("priority", "Set log transmission priority.", [{ keyword: "default", description: "Set FortiAnalyzer log transmission priority to default." },{ keyword: "low", description: "Set FortiAnalyzer log transmission priority to low." }], "default"), availableWhen: fazOn },
+    { ...count("max-log-rate", "FortiAnalyzer maximum log rate in MBps (0 = unlimited).", 0, 100000, 0), availableWhen: fazOn },
   ],
 };
 

@@ -206,6 +206,19 @@ function lastLogonText(timestampTz: string): string {
 
 export interface DescribedColumn { name: string; nullable: boolean; type: string; precision?: number; scale?: number; charSemantics?: boolean }
 
+const ERROR_TEXT_WIDTH = 65;
+
+function wrapWords(line: string, width: number): string[] {
+  const out: string[] = [];
+  let current = '';
+  for (const word of line.split(' ')) {
+    if (current !== '' && current.length + 1 + word.length > width) { out.push(current); current = word; }
+    else current = current === '' ? word : `${current} ${word}`;
+  }
+  if (current !== '') out.push(current);
+  return out;
+}
+
 export class SQLPlusSession {
   private db: OracleDatabase;
   private executor: OracleExecutor | null = null;
@@ -1694,7 +1707,8 @@ export class SQLPlusSession {
     lines.push('LINE/COL ERROR');
     lines.push('-------- ' + '-'.repeat(65));
     for (const err of [...entry.errors].sort((a, b) => a.line - b.line || a.position - b.position || (a.text < b.text ? -1 : a.text > b.text ? 1 : 0))) {
-      lines.push(`${padToWidth(`${err.line}/${err.position}`, 8)} ${err.text}`);
+      const wrapped = err.text.split('\n').map(line => line.trim()).filter(line => line !== '').flatMap(line => wrapWords(line, ERROR_TEXT_WIDTH));
+      wrapped.forEach((line, index) => lines.push(index === 0 ? `${padToWidth(`${err.line}/${err.position}`, 8)} ${line}` : `${' '.repeat(9)}${line}`));
     }
     return lines;
   }

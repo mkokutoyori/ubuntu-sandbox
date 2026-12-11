@@ -1,39 +1,7 @@
 {
-  "7": {
-    "command": "set server 10.0.0.9",
-    "reason": "real: \"\"; simulator: \"command parse error before 'server'\""
-  },
   "8": {
     "command": "set server 999.0.0.9",
-    "reason": "real: \"Unknown host: 999.0.0.9\"; simulator: \"command parse error before 'server'\""
-  },
-  "9": {
-    "command": "set upload-option realtime",
-    "reason": "real: \"\"; simulator: \"command parse error before 'upload-option'\""
-  },
-  "10": {
-    "command": "set upload-option bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'upload-option'\""
-  },
-  "11": {
-    "command": "set reliable enable",
-    "reason": "real: \"\"; simulator: \"command parse error before 'reliable'\""
-  },
-  "12": {
-    "command": "set reliable maybe",
-    "reason": "real: \"command parse error before 'maybe'\"; simulator: \"command parse error before 'reliable'\""
-  },
-  "13": {
-    "command": "set serial \"FL0000\"",
-    "reason": "real: \"\"; simulator: \"command parse error before 'serial'\""
-  },
-  "14": {
-    "command": "set source-ip 10.9.9.9",
-    "reason": "real: \"10.9.9.9 does not match any interface ip in vdom root.\"; simulator: \"command parse error before 'source-ip'\""
-  },
-  "15": {
-    "command": "get",
-    "reason": "real: \"status              : enable\"; simulator: \"status              : enable\""
+    "reason": "real: \"Unknown host: 999.0.0.9\"; simulator: \"\""
   },
   "31": {
     "command": "set server 10.0.0.9",
@@ -81,91 +49,19 @@
   },
   "201": {
     "command": "set server \"sandbox.example.com\"",
-    "reason": "real: \"Unknown host: sandbox.example.com\"; simulator: \"command parse error before 'server'\""
-  },
-  "204": {
-    "command": "set ssl-min-proto-version default",
-    "reason": "real: \"\"; simulator: \"command parse error before 'ssl-min-proto-version'\""
-  },
-  "205": {
-    "command": "set ssl-min-proto-version bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'ssl-min-proto-version'\""
-  },
-  "206": {
-    "command": "set enc-algorithm high",
-    "reason": "real: \"command parse error before 'high'\"; simulator: \"command parse error before 'enc-algorithm'\""
-  },
-  "207": {
-    "command": "set enc-algorithm bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'enc-algorithm'\""
+    "reason": "real: \"Unknown host: sandbox.example.com\"; simulator: \"\""
   },
   "208": {
     "command": "set source-ip 10.9.9.9",
-    "reason": "real: \"10.9.9.9 does not match any interface ip in vdom root.\"; simulator: \"command parse error before 'source-ip'\""
-  },
-  "209": {
-    "command": "get",
-    "reason": "real: \"status              : enable\"; simulator: \"status              : enable\""
+    "reason": "real: \"10.9.9.9 does not match any interface ip in vdom root.\"; simulator: \"10.9.9.9 does not match any interface ip in vdom root.\""
   },
   "214": {
     "command": "show full",
     "reason": "real: \"config system mobile-tunnel\"; simulator: \"config system mobile-tunnel\""
   },
-  "232": {
-    "command": "config router isis",
-    "reason": "real: \"\"; simulator: \"command parse error before 'isis'\""
-  },
-  "234": {
-    "command": "set is-type level-1",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "235": {
-    "command": "set is-type bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "236": {
-    "command": "set auth-mode-l1 md5",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "237": {
-    "command": "set auth-mode-l1 bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "238": {
-    "command": "set metric-style narrow",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "239": {
-    "command": "set metric-style bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "240": {
-    "command": "set redistribute-l1 enable",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "241": {
-    "command": "set default-originate enable",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "242": {
-    "command": "set adv-passive-only enable",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "243": {
-    "command": "set overload-bit enable",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "245": {
-    "command": "end",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
   "285": {
     "command": "show",
     "reason": "real: \"config router bgp\"; simulator: \"config router bgp\""
-  },
-  "288": {
-    "command": "show",
-    "reason": "real: \"config router rip\"; simulator: \"config router rip\""
   },
   "319": {
     "command": "show full",

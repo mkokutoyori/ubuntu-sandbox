@@ -55,6 +55,7 @@ export const ORACLE_ERRORS = {
   ORA_08178: 'ORA-08178: illegal SERIALIZABLE clause specified for user INTERNAL',
   ORA_02058: 'ORA-02058: no prepared transaction found with ID %s',
   ORA_02260: 'ORA-02260: table can have only one primary key',
+  ORA_03301: 'ORA-03301: (ORA-00001 details) row with column values (%s) already exists',
   ORA_03302: 'ORA-03302: (ORA-01722 details) invalid string value: %s',
   ORA_32796: 'ORA-32796: cannot update a generated always identity column',
   ORA_00907: 'ORA-00907: missing right parenthesis',
@@ -78,6 +79,9 @@ export const ORACLE_ERRORS = {
   ORA_00947: 'ORA-00947: not enough values',
   /** Table or view does not exist */
   ORA_01471: 'ORA-01471: cannot create a synonym with same name as object',
+  ORA_01752: 'ORA-01752: cannot delete from view without exactly one key-preserved table',
+  ORA_01776: 'ORA-01776: cannot modify more than one base table through a join view',
+  ORA_01779: 'ORA-01779: cannot modify a column which maps to a non key-preserved table',
   ORA_01775: 'ORA-01775: synonym %s resolves to itself due to circular translation',
   ORA_00980: 'ORA-00980: synonym translation is no longer valid',
   ORA_00942: 'ORA-00942: table or view does not exist',

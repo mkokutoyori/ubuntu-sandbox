@@ -1,0 +1,35 @@
+export const EXPRESSION_AFTER_ASSIGNMENT: readonly string[] = [
+  '( - + case mod new not null <an identifier>',
+  '<a double-quoted delimited-identifier> <a bind variable>',
+  'continue avg count current exists max min prior sql stddev',
+  'sum variance execute forall merge time timestamp interval',
+  'date <a string literal with character set specification>',
+  '<a number> <a single-quoted SQL string> pipe',
+  '<an alternatively-quoted string literal with character set specification>',
+  '<an alternatively',
+];
+
+export const EXPRESSION_AFTER_OPERATOR: readonly string[] = [
+  '( - + case mod new null <an identifier>',
+  '<a double-quoted delimited-identifier> <a bind variable>',
+  'continue avg count current max min prior sql stddev sum',
+  'variance execute forall merge time timestamp interval date',
+  '<a string literal with character set specification>',
+  '<a number> <a single-quoted SQL string> pipe',
+  '<an alternatively-quoted string literal with character set specification>',
+  '<an alternatively-quoted SQL',
+];
+
+export const AFTER_END_OF_FILE: readonly string[] = ['; <an identifier> <a double-quoted delimited-identifier>'];
+
+export function encounteredMessage(symbol: string, expected: readonly string[], substitute?: string): string {
+  const lines = [`PLS-00103: Encountered the symbol "${symbol}" when expecting one of the following:`, ...expected];
+  if (substitute !== undefined) lines.push(`The symbol "${substitute}" was substituted for "${symbol}" to continue.`);
+  return lines.join('\n');
+}
+
+export function storedErrorText(message: string): string {
+  const parts = /^(PLS-00103: Encountered the symbol [^\n]*following:)\n([\s\S]*?)(\nThe symbol [\s\S]*)?$/.exec(message);
+  if (parts === null) return message;
+  return `${parts[1]}\n\n${parts[2].split('\n').map(line => `   ${line}`).join('\n')}${parts[3] ?? ''}`;
+}

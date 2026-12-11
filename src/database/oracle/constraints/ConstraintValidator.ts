@@ -16,6 +16,7 @@ import type { BaseStorage, StorageRow, TableMeta, ColumnMeta, ConstraintMeta } f
 import type { Expression, SelectStatement } from '../../engine/parser/ASTNode';
 import { OracleError } from '../../engine/types/DatabaseError';
 import { invalidNumber, oracleFailure } from '../OracleFailure';
+import { uniqueViolation } from './UniqueViolation';
 import { ORACLE_ERRORS } from '../OracleConfig';
 import { OracleLexer } from '../OracleLexer';
 import { OracleParser } from '../OracleParser';
@@ -134,7 +135,7 @@ export class ConstraintValidator {
       if (excludeRow && existing === excludeRow) continue;
       const existingKey = colIndexes.map(i => existing[i]);
       if (newKey.every((v, i) => compareValues(v, existingKey[i]) === 0)) {
-        throw new OracleError(1, `unique constraint (${schema}.${name}) violated`);
+        throw uniqueViolation(schema, tableName, name, colIndexes.map(i => tableMeta.columns[i]), newKey);
       }
     }
   }
