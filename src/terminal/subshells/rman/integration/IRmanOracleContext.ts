@@ -14,6 +14,7 @@ export interface DatafileInfo {
   readonly sizeBytes:  number;
   readonly tablespace: string;
   readonly readOnly?:  boolean;
+  readonly offline?:   boolean;
 }
 
 export interface TempfileInfo {
