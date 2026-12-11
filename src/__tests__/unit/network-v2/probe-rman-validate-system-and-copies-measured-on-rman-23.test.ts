@@ -6,7 +6,7 @@
  * says `no copy of datafile n found` then RMAN-03002 + RMAN-06587, an unknown file name is RMAN-20230 + RMAN-06015 (a relative name is looked up in the dbs directory of the home). The simulator answered `unknown command`.
  * Not reproduced: `validate copy of database` (the real tool listed the copyless files and then did not validate the copy it had, which does not reduce to one rule) and `validate datafile n section size` (the totals shift by six blocks).
  * A failed lookup (unknown file, copy or backup set, no archived log) prints no blank line before the stack header, as a piped and a pty session both show; a failure of the restore planning does (`restore database from tag nope`).
- * Discriminated with git stash on src/terminal: 7 of the 9 cases fall; the two that pass either way are the witness that VALIDATE TABLESPACE still validates a datafile and the planning failure that keeps its blank line.
+ * Discriminated by running it against src/terminal of the commit before this one: 8 of the 9 cases fall; the one that passes either way is the witness that VALIDATE TABLESPACE still validates a datafile.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
