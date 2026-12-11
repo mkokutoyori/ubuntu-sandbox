@@ -1,7 +1,7 @@
 import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
 import type { SqlPlusDefineValue } from './SqlPlusDefine';
 
-export type TitleName = 'ttitle' | 'btitle';
+export type TitleName = 'ttitle' | 'btitle' | 'repheader' | 'repfooter';
 export type TitlePosition = 'top' | 'bottom';
 type TitleAlignment = 'LEFT' | 'CENTER' | 'RIGHT';
 
@@ -20,9 +20,13 @@ export interface SqlPlusTitle {
   readonly on: boolean;
   readonly oldForm: string | null;
   readonly items: readonly TitleItem[];
+  readonly page: boolean;
 }
 
-export const UNDEFINED_TITLE: SqlPlusTitle = { source: null, on: false, oldForm: null, items: [] };
+export const UNDEFINED_TITLE: SqlPlusTitle = { source: null, on: false, oldForm: null, items: [], page: false };
+
+const REPORT_TITLES: ReadonlySet<TitleName> = new Set<TitleName>(['repheader', 'repfooter']);
+const PAGE_KEYWORD = /^PAGE(?:\s+|$)/i;
 
 export const DEFAULT_PAGE_LABEL = 'page &P4';
 
@@ -88,11 +92,11 @@ function splitLeadingNumber(token: Token | undefined, signed: boolean): { value:
   return match === null ? null : { value: Number(match[1]), rest: match[2] };
 }
 
-function parseTitle(source: string): { title?: SqlPlusTitle; output: string[] } {
+function parseTitle(source: string, oldFormAllowed: boolean): { title?: SqlPlusTitle; output: string[] } {
   const tokenized = tokenize(source);
   if (typeof tokenized === 'string') return { output: [tokenized] };
   const tokens = tokenized;
-  if (tokens.length === 1) return { title: { source: tokens[0].text, on: true, oldForm: tokens[0].text, items: [] }, output: [] };
+  if (oldFormAllowed && tokens.length === 1) return { title: { source: tokens[0].text, on: true, oldForm: tokens[0].text, items: [], page: false }, output: [] };
   const items: TitleItem[] = [];
   const replaceNext = (index: number, rest: string): void => {
     if (rest === '') tokens.splice(index, 1);
@@ -133,20 +137,20 @@ function parseTitle(source: string): { title?: SqlPlusTitle; output: string[] } 
       if (model === undefined) {
         const output = [ORACLE_ERRORS.SP2_0311, oracleError(ORACLE_ERRORS.SP2_0246, '')];
         const printed = items.some(item => item.kind === 'text' || item.kind === 'word');
-        return printed ? { title: { source, on: true, oldForm: null, items }, output } : { output };
+        return printed ? { title: { source, on: true, oldForm: null, items, page: false }, output } : { output };
       }
       items.push({ kind: 'format', model: model.text });
       continue;
     }
     items.push({ kind: 'word', word: token.text });
   }
-  return { title: { source, on: true, oldForm: null, items }, output: [] };
+  return { title: { source, on: true, oldForm: null, items, page: false }, output: [] };
 }
 
 export function titleListing(name: TitleName, title: SqlPlusTitle): string[] {
   const state = title.on ? 'ON' : 'OFF';
-  if (title.source === null) return [`${name} ${state} and is the first few characters of the next SELECT statement`];
-  return [`${name} ${state} and is the following ${title.source.length} characters:`, title.source];
+  if (title.source === null) return [REPORT_TITLES.has(name) ? `${name} ${state} and is NULL` : `${name} ${state} and is the first few characters of the next SELECT statement`];
+  return [`${name} ${state}${title.page ? ' page' : ''} and is the following ${title.source.length} characters:`, title.source];
 }
 
 export function runTitleCommand(name: TitleName, current: SqlPlusTitle, args: string): { title: SqlPlusTitle; output: string[] } {
@@ -154,8 +158,15 @@ export function runTitleCommand(name: TitleName, current: SqlPlusTitle, args: st
   if (source === '') return { title: current, output: titleListing(name, current) };
   if (/^ON$/i.test(source)) return { title: { ...current, on: true }, output: [] };
   if (/^OFF$/i.test(source)) return { title: { ...current, on: false }, output: [] };
-  const parsed = parseTitle(source);
-  return { title: parsed.title ?? current, output: parsed.output };
+  if (!REPORT_TITLES.has(name)) {
+    const parsed = parseTitle(source, true);
+    return { title: parsed.title ?? current, output: parsed.output };
+  }
+  const page = PAGE_KEYWORD.exec(source);
+  const specification = page === null ? source : source.slice(page[0].length);
+  if (specification === '') return { title: { ...current, on: true, page: true }, output: [] };
+  const parsed = parseTitle(specification, false);
+  return { title: { ...(parsed.title ?? current), page: page !== null }, output: parsed.output };
 }
 
 class TitleLine {
@@ -300,4 +311,8 @@ export function renderTitle(title: SqlPlusTitle, position: TitlePosition, contex
     return renderOldForm(segments, position, context);
   }
   return renderNewForm(title.items, context);
+}
+
+export function renderReportTitle(title: SqlPlusTitle, context: TitleContext): string[] {
+  return title.on && title.source !== null ? renderNewForm(title.items, context) : [];
 }

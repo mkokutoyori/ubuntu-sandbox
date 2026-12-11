@@ -281,6 +281,8 @@ export class SQLPlusSession {
   private defines: Map<string, SqlPlusDefineValue> = new Map();
   private topTitle: SqlPlusTitle = UNDEFINED_TITLE;
   private bottomTitle: SqlPlusTitle = UNDEFINED_TITLE;
+  private reportHeader: SqlPlusTitle = UNDEFINED_TITLE;
+  private reportFooter: SqlPlusTitle = UNDEFINED_TITLE;
   /** Bind variables (VARIABLE / PRINT) */
   private bindVariables: Map<string, { type: string; value: unknown }> = new Map();
   private blockSource: { executed: string; written: string } | null = null;
@@ -1359,6 +1361,24 @@ export class SQLPlusSession {
         },
       },
       {
+        name: 'REPHEADER',
+        matches: wordOrPrefix('REPHEADER', 'REPH', 'REPHE', 'REPHEA', 'REPHEAD', 'REPHEADE'),
+        run: (trimmed) => {
+          const answer = runTitleCommand('repheader', this.reportHeader, trimmed.replace(/^\S+/, ''));
+          this.reportHeader = answer.title;
+          return this.ok(answer.output);
+        },
+      },
+      {
+        name: 'REPFOOTER',
+        matches: wordOrPrefix('REPFOOTER', 'REPF', 'REPFO', 'REPFOO', 'REPFOOT', 'REPFOOTE'),
+        run: (trimmed) => {
+          const answer = runTitleCommand('repfooter', this.reportFooter, trimmed.replace(/^\S+/, ''));
+          this.reportFooter = answer.title;
+          return this.ok(answer.output);
+        },
+      },
+      {
         name: 'SPOOL',
         matches: (u) => u === 'SPOOL' || u.startsWith('SPOOL '),
         run: (trimmed) => this.handleSpool(trimmed.substring(5).trim()),
@@ -1808,6 +1828,8 @@ export class SQLPlusSession {
         titles: {
           top: this.topTitle,
           bottom: this.bottomTitle,
+          header: this.reportHeader,
+          footer: this.reportFooter,
           statement: this.lastStatement,
           date: renderDateFormat(hostNowDate(), 'Dy Mon DD', 'date', { language: dateLanguage }),
           pageLabel: this.definedValue('_PAGE') ?? DEFAULT_PAGE_LABEL,
@@ -2201,6 +2223,12 @@ export class SQLPlusSession {
         break;
       case 'BTITLE': case 'BTI': case 'BTIT': case 'BTITL':
         output.push(...titleListing('btitle', this.bottomTitle));
+        break;
+      case 'REPHEADER': case 'REPH': case 'REPHE': case 'REPHEA': case 'REPHEAD': case 'REPHEADE':
+        output.push(...titleListing('repheader', this.reportHeader));
+        break;
+      case 'REPFOOTER': case 'REPF': case 'REPFO': case 'REPFOO': case 'REPFOOT': case 'REPFOOTE':
+        output.push(...titleListing('repfooter', this.reportFooter));
         break;
       case 'SPOOL':
         output.push(this.spool === null ? 'spool OFF' : `spool ON`);
