@@ -529,4 +529,31 @@ export const ipCommand: LinuxCommand = {
     const out = executeIpCommand(ipCtx, args, ctx.outputPiped === true);
     return out;
   },
+  runWithStatusSync(ctx: LinuxCommandContext, args: string[]): { output: string; exitCode: number } {
+    const output = this.run(ctx, args);
+    return { output: output as string, exitCode: ipExitStatus(output) };
+  },
+  async runWithStatus(ctx: LinuxCommandContext, args: string[]): Promise<{ output: string; exitCode: number }> {
+    const output = await this.run(ctx, args);
+    return { output, exitCode: ipExitStatus(output) };
+  },
 };
+
+const IP_FAILURES: ReadonlyArray<readonly [RegExp, number]> = [
+  [/^Object ".*" is unknown/, 1],
+  [/^Command ".*" is unknown/, 255],
+  [/^Option ".*" is unknown/, 255],
+  [/^Error: any valid prefix is expected/, 1],
+  [/^Error: either ".*" is duplicate/, 255],
+  [/^Cannot find device /, 1],
+  [/^Device ".*" does not exist\./, 1],
+  [/^Not enough information: "dev" argument is required\./, 1],
+  [/^Cannot open network namespace /, 255],
+  [/^RTNETLINK answers: /, 2],
+];
+
+function ipExitStatus(output: unknown): number {
+  if (typeof output !== 'string') return 0;
+  const first = output.split('\n')[0];
+  return IP_FAILURES.find(([pattern]) => pattern.test(first))?.[1] ?? 0;
+}

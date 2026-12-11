@@ -195,7 +195,7 @@ describe('sleep', () => {
     expect(run('sleep || echo BAD')).toContain('BAD');
   });
   it('Z5 invalid interval → exit 1 with util-linux phrasing', () => {
-    expect(run('sleep abc')).toContain("invalid time interval 'abc'");
+    expect(run('sleep abc').replace(/[\u2018\u2019]/g, "'")).toContain("invalid time interval 'abc'");
   });
   it('Z6 fractional seconds are accepted', () => {
     expect(run('sleep 0.5 && echo F')).toBe('F');

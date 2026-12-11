@@ -185,7 +185,7 @@ describe('ALTER SEQUENCE', () => {
   });
 
   test('ALTER SEQUENCE NOCYCLE', () => {
-    exec(`CREATE SEQUENCE cycle_seq START WITH 1 INCREMENT BY 1 CYCLE`);
+    exec(`CREATE SEQUENCE cycle_seq START WITH 1 INCREMENT BY 1 MAXVALUE 100 CYCLE`);
     const result = exec(`ALTER SEQUENCE cycle_seq NOCYCLE`);
     expect(result.message).toContain('Sequence altered');
   });

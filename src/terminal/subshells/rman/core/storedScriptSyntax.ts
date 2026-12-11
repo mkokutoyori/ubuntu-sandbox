@@ -91,14 +91,15 @@ export function unknownWordSyntaxError(statement: string): RmanError | null {
   return identifierError('identifier', list, statement.indexOf(second, first.length) + 1, second);
 }
 
-const LIST_BACKUP_FILTER_KEYWORDS = 'backed, completed, device, for, guid, like, recoverable, tag, ;';
+export const LIST_BACKUP_FILTER_KEYWORDS = 'backed, completed, device, for, guid, like, recoverable, tag, ;';
+export const LIST_BACKUP_RECOVERABLE_KEYWORDS = 'backed, completed, device, for, guid, high, like, recoverable, tag, to restore point, until restore point, until, ;';
+export const LIST_RECOVERABLE_BACKUP_KEYWORDS = 'of, ;';
+
+export function listBackupSyntaxError(found: string, list: string, column: number): RmanError {
+  return identifierError(found, list, column);
+}
 
 export function listBackupClauseOrderError(statement: string): RmanError | null {
-  const afterFilter = /^LIST\s+BACKUP\b.*?\b(?:TAG\s+'[^']*'|COMPLETED\s+(?:BEFORE|AFTER)\s+'[^']*')\s+(SUMMARY|VERBOSE)\b/i.exec(statement);
-  if (afterFilter !== null) {
-    const word = afterFilter[1];
-    return identifierError(word.toLowerCase(), LIST_BACKUP_FILTER_KEYWORDS, afterFilter[0].length - word.length + 1);
-  }
   const afterSummary = /^LIST\s+BACKUP\s+(?:SUMMARY|VERBOSE)\s+(OF|BY)\b/i.exec(statement);
   if (afterSummary !== null) {
     const word = afterSummary[1];
@@ -193,6 +194,17 @@ export function backupTailVerdict(statement: string, allocatedChannels: Readonly
 export function incompleteStatementError(statement: string): RmanError | null {
   const expected = incompleteCommandExpectation(statement);
   return expected === undefined ? null : identifierError(';', expected, statement.length + 1);
+}
+
+export function maintenanceChannelIncompleteError(statement: string): RmanError | null {
+  const text = statement.trim();
+  return /^ALLOCATE\s+CHANNEL\s+FOR\s+MAINTENANCE$/i.test(text) ? identifierError(';', 'device, type', text.length + 1) : null;
+}
+
+export function crosscheckControlfileCopyAllError(statement: string): RmanError | null {
+  const text = statement.trim();
+  const matched = /^CROSSCHECK\s+CONTROLFILECOPY\s+(ALL)\b/i.exec(text);
+  return matched === null ? null : identifierError('all', 'tag, double-quoted-string, integer, single-quoted-string', matched[0].length - 2);
 }
 
 export function releaseChannelNameError(statement: string): RmanError | null {

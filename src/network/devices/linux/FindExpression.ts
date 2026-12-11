@@ -1,3 +1,4 @@
+import { quoteLocale } from './coreutils/CoreutilsKit';
 import { simulationNowMs } from '@/network/core/SystemClock';
 import type { ShellContext } from './LinuxFileCommands';
 import { lsBlocksKiB, lsSize } from './LinuxFileCommands';
@@ -455,7 +456,7 @@ class FindParser {
     if (name === '/dev/stderr') return (text) => this.emit(text, '', 'stderr');
     const abs = this.ctx.vfs.normalizePath(name, this.ctx.cwd);
     const created = this.ctx.vfs.writeFile(abs, '', this.ctx.uid, this.ctx.gid, 0o022, false, undefined, false);
-    if (!created) throw new FindSyntaxError(`find: '${name}': No such file or directory`);
+    if (!created) throw new FindSyntaxError(`find: ${quoteLocale(name)}: No such file or directory`);
     this.files.set(abs, '');
     return (text) => { this.files.set(abs, (this.files.get(abs) ?? '') + text); };
   }
@@ -560,7 +561,7 @@ class FindParser {
 
   private consume(command: string, result: FindHostResult): boolean {
     if (result.exitCode === 127 && /not found/.test(result.stderr + result.stdout)) {
-      this.emit(`find: '${command}': No such file or directory`, '\n', 'stderr');
+      this.emit(`find: ${quoteLocale(command)}: No such file or directory`, '\n', 'stderr');
       return false;
     }
     if (result.stdout !== '') this.emit(result.stdout, '');
@@ -598,7 +599,7 @@ class FindParser {
           else if (run.link.type === 'symlink') {
             const resolved = ctx.vfs.resolveInode(run.path, true);
             if (resolved === null && ctx.vfs.symlinkLoops(run.path)) {
-              this.fail(`find: '${run.display}': Too many levels of symbolic links`);
+              this.fail(`find: ${quoteLocale(run.display)}: Too many levels of symbolic links`);
               return false;
             }
             node = resolved ?? run.link;
@@ -618,7 +619,7 @@ class FindParser {
         const uid = ctx.userMgr.resolveUid(name);
         if (uid >= 0) return this.criteria({ user: uid });
         if (/^\d+$/.test(name)) return this.criteria({ user: Number(name) });
-        throw new FindSyntaxError(`find: '${name}' is not the name of a known user`);
+        throw new FindSyntaxError(`find: ${quoteLocale(name)} is not the name of a known user`);
       }
       case '-group': {
         const name = this.argument(token);
@@ -626,7 +627,7 @@ class FindParser {
         const gid = ctx.userMgr.resolveGid(name);
         if (gid >= 0) return this.criteria({ group: gid });
         if (/^\d+$/.test(name)) return this.criteria({ group: Number(name) });
-        throw new FindSyntaxError(`find: '${name}' is not the name of an existing group`);
+        throw new FindSyntaxError(`find: ${quoteLocale(name)} is not the name of an existing group`);
       }
       case '-uid': { const test = numericTest(this.argument(token), token); return (run) => test(run.inode.uid); }
       case '-gid': { const test = numericTest(this.argument(token), token); return (run) => test(run.inode.gid); }
@@ -647,7 +648,7 @@ class FindParser {
       case '-samefile': {
         const name = this.argument(token);
         const reference = ctx.vfs.resolveInode(ctx.vfs.normalizePath(name, ctx.cwd));
-        if (!reference) throw new FindSyntaxError(`find: '${name}': No such file or directory`);
+        if (!reference) throw new FindSyntaxError(`find: ${quoteLocale(name)}: No such file or directory`);
         return (run) => run.inode.id === reference.id;
       }
       case '-lname': case '-ilname': {
@@ -702,7 +703,7 @@ class FindParser {
       case '-newer': case '-anewer': case '-cnewer': {
         const name = this.argument(token);
         const reference = ctx.vfs.resolveInode(ctx.vfs.normalizePath(name, ctx.cwd));
-        if (!reference) throw new FindSyntaxError(`find: '${name}': No such file or directory`);
+        if (!reference) throw new FindSyntaxError(`find: ${quoteLocale(name)}: No such file or directory`);
         const field = token === '-anewer' ? 'atime' : token === '-cnewer' ? 'ctime' : 'mtime';
         return this.criteria({ timeTests: [{ kind: 'newer', field, thanMs: reference.mtime }] });
       }
@@ -759,7 +760,7 @@ class FindParser {
       case '-exec': case '-execdir': case '-ok': case '-okdir': return this.execPredicate(token);
       case '-maxdepth': case '-mindepth': {
         const raw = this.argument(token);
-        if (!/^\d+$/.test(raw)) throw new FindSyntaxError(`find: Expected a positive decimal integer argument to ${token}, but got '${raw}'`);
+        if (!/^\d+$/.test(raw)) throw new FindSyntaxError(`find: Expected a positive decimal integer argument to ${token}, but got ${quoteLocale(raw)}`);
         if (token === '-maxdepth') this.maxdepth = Number(raw); else this.mindepth = Number(raw);
         return () => true;
       }
@@ -796,7 +797,7 @@ class FindParser {
       if (thanMs === null) throw new FindSyntaxError(`find: I cannot figure out how to interpret '${operand}' as a date or time`);
     } else {
       const reference = ctx.vfs.resolveInode(ctx.vfs.normalizePath(operand, ctx.cwd));
-      if (!reference) throw new FindSyntaxError(`find: '${operand}': No such file or directory`);
+      if (!reference) throw new FindSyntaxError(`find: ${quoteLocale(operand)}: No such file or directory`);
       thanMs = reference[field(match[2])];
     }
     return this.criteria({ timeTests: [{ kind: 'newer', field: field(match[1]), thanMs }] });
@@ -848,7 +849,7 @@ export function parseFind(ctx: ShellContext, args: readonly string[], host?: Fin
       return { error: `find: extra operand '${starts[0]}'\nfind: file operands cannot be combined with -files0-from`, exitCode: 1 };
     }
     const content = filesFrom === '-' ? (stdin ?? '') : ctx.vfs.readFile(ctx.vfs.normalizePath(filesFrom, ctx.cwd));
-    if (content === null) return { error: `find: '${filesFrom}': No such file or directory`, exitCode: 1 };
+    if (content === null) return { error: `find: ${quoteLocale(filesFrom)}: No such file or directory`, exitCode: 1 };
     const listed = content.split('\0').filter((entry, position, all) => entry !== '' || position < all.length - 1);
     if (listed.some((entry) => entry === '')) return { error: 'find: invalid zero-length file name', exitCode: 1 };
     starts.push(...listed);

@@ -41,6 +41,7 @@ import { dropBackupSet } from '../core/dropBackupSet';
 import { formatElapsed, formatFailureTime, formatOracleDate, generatePieceName, oracleStamp, rmanCurrentScn, rmanNowMs, rmanWall, simulateBackupElapsedMs } from '../core/pureUtils';
 import type { OmfBackupKind } from '@/database/oracle/storage/OracleManagedFiles';
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError } from '@/database/oracle/OracleConfig';
+import { NO_ARCHIVED_LOG, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY } from '../core/datafileCopyListing';
 import { snapshotControlfilePath } from '../core/snapshotControlfile';
 import { resolveFormatSpec } from '../core/formatSpec';
 import { renderBackupPieceImage, parseBackupPieceImage } from '../core/BackupPieceImage';
@@ -348,7 +349,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       if (params.sequence !== undefined && params.fromSequence === undefined && params.untilSequence === undefined) {
         return err(rmanStack(RMAN_ERRORS.RMAN_20242));
       }
-      this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'no_archivelog', pct: 25, message: 'specification does not match any archived log in the repository' });
+      this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'no_archivelog', pct: 25, message: NO_ARCHIVED_LOG });
       this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'no_archivelog', pct: 25, message: 'backup cancelled because there are no files to backup' });
       return ok(undefined);
     }
@@ -1423,7 +1424,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       }
     }
     if (copies.length === 0) {
-      note(['specification does not match any datafile copy in the repository', 'validate cancelled because there are no files to validate'].join('\n'));
+      note([NO_DATAFILE_COPY, 'validate cancelled because there are no files to validate'].join('\n'));
       return ok(undefined);
     }
     const blockSize = Number(this._ctx.getSpfileParam('db_block_size') ?? 8192) || 8192;
@@ -1651,29 +1652,30 @@ export class RmanJobEngine implements IRmanJobEngine {
     const wantedLogs = job?.params?.logs === undefined ? undefined : new Set(job.params.logs.split(','));
     if (scope === 'COPY') {
       const catalogued = this._catalog.listAll();
-      const holds = (type: 'DATAFILECOPY' | 'CONTROLFILECOPY'): boolean => catalogued.ok && catalogued.value.sets.some(entry => entry.type === type);
-      if (!holds('DATAFILECOPY')) say('specification does not match any datafile copy in the repository');
-      if (!holds('CONTROLFILECOPY')) say('specification does not match any control file copy in the repository');
-      if (this._archivedLogs().length === 0) say('specification does not match any archived log in the repository');
+      const holds = (type: 'DATAFILECOPY' | 'CONTROLFILECOPY'): boolean => catalogued.ok && catalogued.value.sets.some(entry => entry.type === type && (setKeys === undefined || setKeys.has(entry.bsKey)));
+      if (!holds('DATAFILECOPY')) say(NO_DATAFILE_COPY);
+      if (!holds('CONTROLFILECOPY')) say(NO_CONTROLFILE_COPY);
+      if (this._archivedLogs().length === 0) say(NO_ARCHIVED_LOG);
       crosscheckDatafileCopies();
       crosscheckDatafileCopies('CONTROLFILECOPY');
       crosscheckArchivedLogs();
       if (available + expired > 0) this._bus.emit({ type: 'CROSSCHECK_DONE', available, expired });
       return ok(undefined);
     }
-    if (scope === 'DATAFILECOPY') {
+    if (scope === 'DATAFILECOPY' || scope === 'CONTROLFILECOPY') {
+      const type = scope;
       const copies = this._catalog.listAll();
-      if (copies.ok === false || !copies.value.sets.some(entry => entry.type === 'DATAFILECOPY')) {
-        say('specification does not match any datafile copy in the repository');
+      if (copies.ok === false || !copies.value.sets.some(entry => entry.type === type)) {
+        say(type === 'DATAFILECOPY' ? NO_DATAFILE_COPY : NO_CONTROLFILE_COPY);
         return ok(undefined);
       }
-      crosscheckDatafileCopies();
+      crosscheckDatafileCopies(type);
       this._bus.emit({ type: 'CROSSCHECK_DONE', available, expired });
       return ok(undefined);
     }
     if (scope === 'ARCHIVELOG') {
       if (this._archivedLogs().length === 0) {
-        say('specification does not match any archived log in the repository');
+        say(NO_ARCHIVED_LOG);
         return ok(undefined);
       }
       crosscheckArchivedLogs();

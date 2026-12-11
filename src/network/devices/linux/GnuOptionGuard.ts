@@ -1,3 +1,4 @@
+import { quoteLocale } from './coreutils/CoreutilsKit';
 import { getoptDiagnostic, shortOptions, type LongOption } from './commands/Getopt';
 import { COREUTILS_DOCS } from './coreutils/CoreutilsDocs';
 
@@ -432,7 +433,7 @@ export function refuseUnknownGnuOption(command: string, args: readonly string[])
       return { output: `${docs[item.long]}\n`, exitCode: 0, informational: true };
     }
     if (item.kind === 'operand' && !set.operands) {
-      return { output: `${command}: extra operand '${item.value}'\n${trailer}`, exitCode: set.failureStatus ?? 1 };
+      return { output: `${command}: extra operand ${quoteLocale(item.value)}\n${trailer}`, exitCode: set.failureStatus ?? 1 };
     }
     if (item.kind === 'invalid' || item.kind === 'unrecognized'
       || item.kind === 'missing-argument' || item.kind === 'needless-argument') {

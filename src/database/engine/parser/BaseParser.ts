@@ -1590,6 +1590,7 @@ export abstract class BaseParser {
     let cache: number | 'NOCACHE' | undefined;
     let cycle: boolean | undefined;
     let order: boolean | undefined;
+    let conflictingOrderAt: number | undefined;
     const signedNumber = (): number => {
       const negative = this.check(TokenType.ARITHMETIC_OP) && this.current().value === '-' && (this.advance(), true);
       const value = Number(this.expect(TokenType.NUMBER_LITERAL).value);
@@ -1602,15 +1603,19 @@ export abstract class BaseParser {
       else if (this.matchModifierWord('NOMINVALUE')) { minValue = 'NOMINVALUE'; }
       else if (this.matchKeyword('MAXVALUE')) { maxValue = signedNumber(); }
       else if (this.matchModifierWord('NOMAXVALUE')) { maxValue = 'NOMAXVALUE'; }
-      else if (this.matchModifierWord('ORDER')) { order = true; }
-      else if (this.matchModifierWord('NOORDER')) { order = false; }
+      else if (this.checkIdentifierOrKeyword('ORDER') || this.checkIdentifierOrKeyword('NOORDER')) {
+        if (order !== undefined && conflictingOrderAt === undefined) conflictingOrderAt = this.current().position.offset;
+        order = this.checkIdentifierOrKeyword('ORDER');
+        this.advance();
+      }
+      else if (this.matchWord('SHARING')) { this.expect(TokenType.COMPARISON_OP, '='); this.expectKeyword('NONE'); }
       else if (this.matchKeyword('CACHE')) { cache = Number(this.expect(TokenType.NUMBER_LITERAL).value); }
       else if (this.matchKeyword('NOCACHE')) { cache = 'NOCACHE'; }
       else if (this.matchKeyword('CYCLE')) { cycle = true; }
       else if (this.matchKeyword('NOCYCLE')) { cycle = false; }
       else break;
     }
-    return { startWith, incrementBy, minValue, maxValue, cache, cycle, order };
+    return { startWith, incrementBy, minValue, maxValue, cache, cycle, order, conflictingOrderAt };
   }
 
   protected parseCreateUser(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').CreateUserStatement {

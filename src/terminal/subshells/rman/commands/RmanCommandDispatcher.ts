@@ -49,6 +49,7 @@ import {
   CreateScriptCommand, ReplaceScriptCommand, DeleteScriptCommand,
   PrintScriptCommand, ExecuteScriptCommand, ListScriptNamesCommand,
 } from './ScriptCommands';
+import { parseListBackup } from '../core/listBackupGrammar';
 import { RMAN_ERRORS, RMAN_LIST_KEYWORDS, rmanFailure, rmanMessage } from '../core/RmanMessages';
 import { JobBuilder } from '../job/JobBuilder';
 import { backupTailVerdict, listBackupClauseOrderError, listSyntaxError, unknownWordSyntaxError } from '../core/storedScriptSyntax';
@@ -96,6 +97,13 @@ export class RmanCommandDispatcher {
       const refusal = rmanMessage(backupTail.kind === 'pluggable' ? RMAN_ERRORS.RMAN_06813 : RMAN_ERRORS.RMAN_06033, backupTail.name);
       const refused = cmdCtx.engine.run(JobBuilder.backupDatabase({ refusal }));
       return refused.ok ? ok([]) : (refused as Result<string[], RmanError>);
+    }
+    const listBackup = parseListBackup(trimmed);
+    if (listBackup?.kind === 'syntax') return err(listBackup.error);
+    if (listBackup?.kind === 'request') {
+      const { request } = listBackup;
+      const args = [request.scope, request.completed, request.recoverable ? 'RECOVERABLE' : undefined, request.tag].filter((x): x is string => x !== undefined);
+      return new ListBackupFilteredCommand(request.view).execute(args, cmdCtx);
     }
     for (const { pattern, command } of this._entries) {
       // Test the upper-cased line so command keywords are case-insensitive,
@@ -218,14 +226,9 @@ export class RmanCommandDispatcher {
       { pattern: /^LIST EXPIRED COPY$/i,         command: new ListBackupCommand('EXPIRED_COPY') },
       { pattern: /^LIST BACKUP OF PLUGGABLE DATABASE (\S+)$/i, command: new ListBackupCommand('PLUGGABLE') },
       { pattern: /^LIST BACKUP (OF (?:DATABASE|DATAFILE\s+\d+|TABLESPACE\s+\S+|ARCHIVELOG ALL|CONTROLFILE|SPFILE)) (COMPLETED (?:BEFORE|AFTER|BETWEEN) .+)$/i, command: new ListBackupFilteredCommand('DETAIL') },
-      { pattern: /^LIST (?:(RECOVERABLE) BACKUP|BACKUP (RECOVERABLE))(?: (OF (?:DATABASE|DATAFILE\s+\d+|TABLESPACE\s+\S+|ARCHIVELOG ALL|CONTROLFILE|SPFILE)))?$/i, command: new ListBackupFilteredCommand('DETAIL') },
-      { pattern: /^LIST BACKUP (OF (?:DATABASE|DATAFILE\s+\d+|TABLESPACE\s+\S+|ARCHIVELOG ALL|CONTROLFILE|SPFILE)) (RECOVERABLE)$/i, command: new ListBackupFilteredCommand('DETAIL') },
-      { pattern: /^LIST BACKUP (?:(RECOVERABLE) TAG '?([^'\s]+)'?|TAG '?([^'\s]+)'? (RECOVERABLE))$/i, command: new ListBackupFilteredCommand('DETAIL') },
       { pattern: /^LIST BACKUP SUMMARY$/i,       command: new ListBackupCommand('SUMMARY') },
-      { pattern: /^LIST BACKUP (OF (?:DATABASE|DATAFILE\s+\d+|TABLESPACE\s+\S+|ARCHIVELOG ALL|CONTROLFILE)) SUMMARY$/i,        command: new ListBackupFilteredCommand('SUMMARY') },
-      { pattern: /^LIST BACKUP (?:(OF (?:DATABASE|DATAFILE\s+\d+|TABLESPACE\s+\S+|ARCHIVELOG ALL|CONTROLFILE)) )?SUMMARY TAG '([^']+)'$/i, command: new ListBackupFilteredCommand('SUMMARY') },
+      { pattern: /^LIST BACKUP (OF (?:DATABASE|DATAFILE\s+\d+|TABLESPACE\s+\S+|ARCHIVELOG ALL|CONTROLFILE|SPFILE)) SUMMARY$/i,        command: new ListBackupFilteredCommand('SUMMARY') },
       { pattern: /^LIST BACKUP (OF (?:DATABASE|DATAFILE\s+\d+|TABLESPACE\s+\S+|ARCHIVELOG ALL|CONTROLFILE)) TAG '([^']+)'$/i,    command: new ListBackupFilteredCommand('DETAIL') },
-      { pattern: /^LIST BACKUP BY FILE TAG '([^']+)'$/i,                 command: new ListBackupFilteredCommand('BY_FILE') },
       { pattern: /^LIST BACKUP$/i,               command: new ListBackupCommand('DETAIL') },
       { pattern: /^LIST BACKUP (COMPLETED\s+.+)$/i, command: new ListBackupCommand('DETAIL') },
       { pattern: /^LIST BACKUP BY FILE$/i,                                   command: new ListBackupCommand('BY_FILE') },
@@ -263,6 +266,10 @@ export class RmanCommandDispatcher {
       { pattern: /^CROSSCHECK BACKUPPIECE '([^']+)'$/i, command: new CrosscheckSelectionCommand('BACKUPPIECE') },
       { pattern: new RegExp(`^CROSSCHECK (?:COPY OF )?ARCHIVELOG (${ARCHIVED_LOG_RANGE_PATTERN}|${ARCHIVED_LOG_TIME_OR_LIKE_PATTERN})$`, 'i'), command: new CrosscheckSelectionCommand('ARCHIVELOG') },
       { pattern: /^CROSSCHECK COPY (OF (?:DATAFILE \d+|TABLESPACE \S+))$/i, command: new CrosscheckSelectionCommand('COPY') },
+      { pattern: /^CROSSCHECK COPY OF CONTROLFILE(?:\s+TAG\s+'?([^'\s]+)'?)?$/i, command: new CrosscheckSelectionCommand('CONTROLFILE_COPY') },
+      { pattern: /^CROSSCHECK CONTROLFILECOPY\s+TAG\s+'?([^'\s]+)'?$/i, command: new CrosscheckSelectionCommand('CONTROLFILECOPY_TAG') },
+      { pattern: /^CROSSCHECK CONTROLFILECOPY\s+'([^']+)'$/i, command: new CrosscheckSelectionCommand('CONTROLFILECOPY_NAME') },
+      { pattern: /^CROSSCHECK COPY\s+TAG\s+'?([^'\s]+)'?$/i, command: new CrosscheckSelectionCommand('COPY_TAG') },
       { pattern: /^DELETE (?:NOPROMPT )?EXPIRED BACKUP$/i,           command: new DeleteCommand('EXPIRED') },
       { pattern: new RegExp(`^DELETE (?:NOPROMPT )?EXPIRED ARCHIVELOG (${ARCHIVED_LOG_RANGE_PATTERN})$`, 'i'), command: new DeleteCommand('EXPIRED_ARCHIVELOG') },
       { pattern: /^DELETE (?:NOPROMPT )?COPY(?:\s+(OF (?:DATAFILE \d+|TABLESPACE \S+|CONTROLFILE)(?: TAG '[^']+')?|TAG '[^']+'))?$/i, command: new DeleteCommand('COPY') },

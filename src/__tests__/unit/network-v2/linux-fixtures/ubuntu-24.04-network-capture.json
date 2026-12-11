@@ -1,0 +1,865 @@
+{
+ "image": "ubuntu:24.04 (iproute2 6.1, iputils, dnsutils, openssl 3, iptables 1.8.10), LANG=en_US.UTF-8, uid 1000",
+ "entries": [
+  {
+   "index": 0,
+   "command": "ip",
+   "output": "Usage: ip [ OPTIONS ] OBJECT { COMMAND | help }\n       ip [ -force ] -batch filename\nwhere  OBJECT := { address | addrlabel | amt | fou | help | ila | ioam | l2tp |\n                   link | macsec | maddress | monitor | mptcp | mroute | mrule |\n                   neighbor | neighbour | netconf | netns | nexthop | ntable |\n                   ntbl | route | rule | sr | tap | tcpmetrics |\n                   token | tunnel | tuntap | vrf | xfrm }\n       OPTIONS := { -V[ersion] | -s[tatistics] | -d[etails] | -r[esolve] |\n                    -h[uman-readable] | -iec | -j[son] | -p[retty] |\n                    -f[amily] { inet | inet6 | mpls | bridge | link } |\n                    -4 | -6 | -M | -B | -0 |\n                    -l[oops] { maximum-addr-flush-attempts } | -br[ief] |\n                    -o[neline] | -t[imestamp] | -ts[hort] | -b[atch] [filename] |\n                    -rc[vbuf] [size] | -n[etns] name | -N[umeric] | -a[ll] |\n                    -c[olor]}\nrc=255"
+  },
+  {
+   "index": 1,
+   "command": "ip -z",
+   "output": "Option \"-z\" is unknown, try \"ip -help\".\nrc=255"
+  },
+  {
+   "index": 2,
+   "command": "ip bogus",
+   "output": "Object \"bogus\" is unknown, try \"ip help\".\nrc=1"
+  },
+  {
+   "index": 3,
+   "command": "ip addr bogus",
+   "output": "Command \"bogus\" is unknown, try \"ip address help\".\nrc=255"
+  },
+  {
+   "index": 4,
+   "command": "ip addr add",
+   "output": "Not enough information: \"dev\" argument is required.\nrc=1"
+  },
+  {
+   "index": 5,
+   "command": "ip addr add 10.0.0.1/33 dev lo",
+   "output": "Error: any valid prefix is expected rather than \"10.0.0.1/33\".\nrc=1"
+  },
+  {
+   "index": 6,
+   "command": "ip addr add 10.0.0.1/24 dev nosuch",
+   "output": "Cannot find device \"nosuch\"\nrc=1"
+  },
+  {
+   "index": 7,
+   "command": "ip addr add 999.0.0.1/24 dev lo",
+   "output": "Error: any valid prefix is expected rather than \"999.0.0.1/24\".\nrc=1"
+  },
+  {
+   "index": 8,
+   "command": "ip addr add 10.0.0.1/24",
+   "output": "Not enough information: \"dev\" argument is required.\nrc=1"
+  },
+  {
+   "index": 9,
+   "command": "ip addr del 10.0.0.1/24 dev lo",
+   "output": "RTNETLINK answers: Operation not permitted\nrc=2"
+  },
+  {
+   "index": 10,
+   "command": "ip addr show dev nosuch",
+   "output": "Device \"nosuch\" does not exist.\nrc=1"
+  },
+  {
+   "index": 11,
+   "command": "ip addr show bogus",
+   "output": "Device \"bogus\" does not exist.\nrc=1"
+  },
+  {
+   "index": 12,
+   "command": "ip -4 addr show lo",
+   "output": "1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN group default qlen 1000\n    inet 127.0.0.1/8 scope host lo\n       valid_lft forever preferred_lft forever\nrc=0"
+  },
+  {
+   "index": 13,
+   "command": "ip -6 -4 addr show lo",
+   "output": "1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN group default qlen 1000\n    inet 127.0.0.1/8 scope host lo\n       valid_lft forever preferred_lft forever\nrc=0"
+  },
+  {
+   "index": 14,
+   "command": "ip -j addr show nosuch",
+   "output": "Device \"nosuch\" does not exist.\nrc=1"
+  },
+  {
+   "index": 15,
+   "command": "ip link bogus",
+   "output": "Command \"bogus\" is unknown, try \"ip link help\".\nrc=255"
+  },
+  {
+   "index": 16,
+   "command": "ip link set",
+   "output": "Not enough information: \"dev\" argument is required.\nrc=255"
+  },
+  {
+   "index": 17,
+   "command": "ip link set nosuch up",
+   "output": "Cannot find device \"nosuch\"\nrc=1"
+  },
+  {
+   "index": 18,
+   "command": "ip link set lo bogus",
+   "output": "Error: either \"dev\" is duplicate, or \"bogus\" is a garbage.\nrc=255"
+  },
+  {
+   "index": 19,
+   "command": "ip link set lo mtu abc",
+   "output": "Error: argument \"abc\" is wrong: Invalid \"mtu\" value\nrc=255"
+  },
+  {
+   "index": 20,
+   "command": "ip link set lo mtu 100000",
+   "output": "RTNETLINK answers: Operation not permitted\nrc=2"
+  },
+  {
+   "index": 21,
+   "command": "ip link show nosuch",
+   "output": "Device \"nosuch\" does not exist.\nrc=1"
+  },
+  {
+   "index": 22,
+   "command": "ip link add",
+   "output": "Not enough information: \"type\" argument is required\nrc=1"
+  },
+  {
+   "index": 23,
+   "command": "ip link add type",
+   "output": "Command line is not complete. Try option \"help\"\nrc=255"
+  },
+  {
+   "index": 24,
+   "command": "ip link add name x type nosuchtype",
+   "output": "RTNETLINK answers: Operation not permitted\nrc=2"
+  },
+  {
+   "index": 25,
+   "command": "ip link del nosuch",
+   "output": "Cannot find device \"nosuch\"\nrc=1"
+  },
+  {
+   "index": 26,
+   "command": "ip route bogus",
+   "output": "Command \"bogus\" is unknown, try \"ip route help\".\nrc=255"
+  },
+  {
+   "index": 27,
+   "command": "ip route add",
+   "output": "Usage: ip route { list | flush } SELECTOR\n       ip route save SELECTOR\n       ip route restore\n       ip route showdump\n       ip route get [ ROUTE_GET_FLAGS ] ADDRESS\n                            [ from ADDRESS iif STRING ]\n                            [ oif STRING ] [ tos TOS ]\n                            [ mark NUMBER ] [ vrf NAME ]\n                            [ uid NUMBER ] [ ipproto PROTOCOL ]\n                            [ sport NUMBER ] [ dport NUMBER ]\n       ip route { add | del | change | append | replace } ROUTE\nSELECTOR := [ root PREFIX ] [ match PREFIX ] [ exact PREFIX ]\n            [ table TABLE_ID ] [ vrf NAME ] [ proto RTPROTO ]\n            [ type TYPE ] [ scope SCOPE ]\nROUTE := NODE_SPEC [ INFO_SPEC ]\nNODE_SPEC := [ TYPE ] PREFIX [ tos TOS ]\n             [ table TABLE_ID ] [ proto RTPROTO ]\n             [ scope SCOPE ] [ metric METRIC ]\n             [ ttl-propagate { enabled | disabled } ]\nINFO_SPEC := { NH | nhid ID } OPTIONS FLAGS [ nexthop NH ]...\nNH := [ encap ENCAPTYPE ENCAPHDR ] [ via [ FAMILY ] ADDRESS ]\n      [ dev STRING ] [ weight NUMBER ] NHFLAGS\nFAMILY := [ inet | inet6 | mpls | bridge | link ]\nOPTIONS := FLAGS [ mtu NUMBER ] [ advmss NUMBER ] [ as [ to ] ADDRESS ]\n           [ rtt TIME ] [ rttvar TIME ] [ reordering NUMBER ]\n           [ window NUMBER ] [ cwnd NUMBER ] [ initcwnd NUMBER ]\n           [ ssthresh NUMBER ] [ realms REALM ] [ src ADDRESS ]\n           [ rto_min TIME ] [ hoplimit NUMBER ] [ initrwnd NUMBER ]\n           [ features FEATURES ] [ quickack BOOL ] [ congctl NAME ]\n           [ pref PREF ] [ expires TIME ] [ fastopen_no_cookie BOOL ]\nTYPE := { unicast | local | broadcast | multicast | throw |\n          unreachable | prohibit | blackhole | nat }\nTABLE_ID := [ local | main | default | all | NUMBER ]\nSCOPE := [ host | link | global | NUMBER ]\nNHFLAGS := [ onlink | pervasive ]\nRTPROTO := [ kernel | boot | static | NUMBER ]\nPREF := [ low | medium | high ]\nTIME := NUMBER[s|ms]\nBOOL := [1|0]\nFEATURES := ecn\nENCAPTYPE := [ mpls | ip | ip6 | seg6 | seg6local | rpl | ioam6 | xfrm ]\nENCAPHDR := [ MPLSLABEL | SEG6HDR | SEG6LOCAL | IOAM6HDR | XFRMINFO ]\nSEG6HDR := [ mode SEGMODE ] segs ADDR1,ADDRi,ADDRn [hmac HMACKEYID] [cleanup]\nSEGMODE := [ encap | encap.red | inline | l2encap | l2encap.red ]\nSEG6LOCAL := action ACTION [ OPTIONS ] [ count ]\nACTION := { End | End.X | End.T | End.DX2 | End.DX6 | End.DX4 |\n            End.DT6 | End.DT4 | End.DT46 | End.B6 | End.B6.Encaps |\n            End.BM | End.S | End.AS | End.AM | End.BPF }\nOPTIONS := OPTION [ OPTIONS ]\nOPTION := { flavors FLAVORS | srh SEG6HDR | nh4 ADDR | nh6 ADDR | iif DEV | oif DEV |\n            table TABLEID | vrftable TABLEID | endpoint PROGNAME }\nFLAVORS := { FLAVOR[,FLAVOR] }\nFLAVOR := { psp | usp | usd | next-csid }\nIOAM6HDR := trace prealloc type IOAM6_TRACE_TYPE ns IOAM6_NAMESPACE size IOAM6_TRACE_SIZE\nXFRMINFO := if_id IF_ID [ link_dev LINK ]\nROUTE_GET_FLAGS := [ fibmatch ]\nrc=255"
+  },
+  {
+   "index": 28,
+   "command": "ip route add 10.0.0.0/24",
+   "output": "RTNETLINK answers: Operation not permitted\nrc=2"
+  },
+  {
+   "index": 29,
+   "command": "ip route add 10.0.0.0/24 via 999.0.0.1",
+   "output": "Error: inet address is expected rather than \"999.0.0.1\".\nrc=1"
+  },
+  {
+   "index": 30,
+   "command": "ip route add 10.0.0.0/33 dev lo",
+   "output": "Error: any valid prefix is expected rather than \"10.0.0.0/33\".\nrc=1"
+  },
+  {
+   "index": 31,
+   "command": "ip route add nosuch",
+   "output": "Error: any valid prefix is expected rather than \"nosuch\".\nrc=1"
+  },
+  {
+   "index": 32,
+   "command": "ip route del 10.0.0.0/24",
+   "output": "RTNETLINK answers: Operation not permitted\nrc=2"
+  },
+  {
+   "index": 33,
+   "command": "ip route get",
+   "output": "need at least a destination address\nrc=1"
+  },
+  {
+   "index": 34,
+   "command": "ip route get 999.0.0.1",
+   "output": "Error: any valid prefix is expected rather than \"999.0.0.1\".\nrc=1"
+  },
+  {
+   "index": 35,
+   "command": "ip route get nosuch",
+   "output": "Error: any valid prefix is expected rather than \"nosuch\".\nrc=1"
+  },
+  {
+   "index": 36,
+   "command": "ip route show table nosuch",
+   "output": "Error: argument \"nosuch\" is wrong: table id value is invalid\nrc=255"
+  },
+  {
+   "index": 37,
+   "command": "ip route show bogus",
+   "output": "Error: any valid prefix is expected rather than \"bogus\".\nrc=1"
+  },
+  {
+   "index": 38,
+   "command": "ip neigh bogus",
+   "output": "Command \"bogus\" is unknown, try \"ip neigh help\".\nrc=255"
+  },
+  {
+   "index": 39,
+   "command": "ip neigh add",
+   "output": "Device and destination are required arguments.\nrc=255"
+  },
+  {
+   "index": 40,
+   "command": "ip neigh show dev nosuch",
+   "output": "Cannot find device \"nosuch\"\nrc=1"
+  },
+  {
+   "index": 41,
+   "command": "ip neigh flush nosuch",
+   "output": "Error: any valid prefix is expected rather than \"nosuch\".\nrc=1"
+  },
+  {
+   "index": 42,
+   "command": "ip rule bogus",
+   "output": "Command \"bogus\" is unknown, try \"ip rule help\".\nrc=255"
+  },
+  {
+   "index": 43,
+   "command": "ip rule add",
+   "output": "\"ip rule add\" requires arguments.\nrc=1"
+  },
+  {
+   "index": 44,
+   "command": "ip rule add from 999.0.0.1 table 1",
+   "output": "Error: any valid prefix is expected rather than \"999.0.0.1\".\nrc=1"
+  },
+  {
+   "index": 45,
+   "command": "ip rule del",
+   "output": "\"ip rule del\" requires arguments.\nrc=1"
+  },
+  {
+   "index": 46,
+   "command": "ip -s",
+   "output": "Usage: ip [ OPTIONS ] OBJECT { COMMAND | help }\n       ip [ -force ] -batch filename\nwhere  OBJECT := { address | addrlabel | amt | fou | help | ila | ioam | l2tp |\n                   link | macsec | maddress | monitor | mptcp | mroute | mrule |\n                   neighbor | neighbour | netconf | netns | nexthop | ntable |\n                   ntbl | route | rule | sr | tap | tcpmetrics |\n                   token | tunnel | tuntap | vrf | xfrm }\n       OPTIONS := { -V[ersion] | -s[tatistics] | -d[etails] | -r[esolve] |\n                    -h[uman-readable] | -iec | -j[son] | -p[retty] |\n                    -f[amily] { inet | inet6 | mpls | bridge | link } |\n                    -4 | -6 | -M | -B | -0 |\n                    -l[oops] { maximum-addr-flush-attempts } | -br[ief] |\n                    -o[neline] | -t[imestamp] | -ts[hort] | -b[atch] [filename] |\n                    -rc[vbuf] [size] | -n[etns] name | -N[umeric] | -a[ll] |\n                    -c[olor]}\nrc=255"
+  },
+  {
+   "index": 47,
+   "command": "ip -o",
+   "output": "Usage: ip [ OPTIONS ] OBJECT { COMMAND | help }\n       ip [ -force ] -batch filename\nwhere  OBJECT := { address | addrlabel | amt | fou | help | ila | ioam | l2tp |\n                   link | macsec | maddress | monitor | mptcp | mroute | mrule |\n                   neighbor | neighbour | netconf | netns | nexthop | ntable |\n                   ntbl | route | rule | sr | tap | tcpmetrics |\n                   token | tunnel | tuntap | vrf | xfrm }\n       OPTIONS := { -V[ersion] | -s[tatistics] | -d[etails] | -r[esolve] |\n                    -h[uman-readable] | -iec | -j[son] | -p[retty] |\n                    -f[amily] { inet | inet6 | mpls | bridge | link } |\n                    -4 | -6 | -M | -B | -0 |\n                    -l[oops] { maximum-addr-flush-attempts } | -br[ief] |\n                    -o[neline] | -t[imestamp] | -ts[hort] | -b[atch] [filename] |\n                    -rc[vbuf] [size] | -n[etns] name | -N[umeric] | -a[ll] |\n                    -c[olor]}\nrc=255"
+  },
+  {
+   "index": 48,
+   "command": "ip -f bogus addr",
+   "output": "Error: argument \"bogus\" is wrong: invalid protocol family\nrc=255"
+  },
+  {
+   "index": 49,
+   "command": "ip -n nosuch addr",
+   "output": "Cannot open network namespace \"nosuch\": No such file or directory\nrc=255"
+  },
+  {
+   "index": 50,
+   "command": "ip netns bogus",
+   "output": "Command \"bogus\" is unknown, try \"ip netns help\".\nrc=255"
+  },
+  {
+   "index": 51,
+   "command": "ip netns add",
+   "output": "No netns name specified\nrc=1"
+  },
+  {
+   "index": 52,
+   "command": "ip netns del nosuch",
+   "output": "Cannot remove namespace file \"/run/netns/nosuch\": No such file or directory\nrc=1"
+  },
+  {
+   "index": 53,
+   "command": "ip netns exec nosuch ip addr",
+   "output": "Cannot open network namespace \"nosuch\": No such file or directory\nrc=255"
+  },
+  {
+   "index": 54,
+   "command": "ip maddr bogus",
+   "output": "Command \"bogus\" is unknown, try \"ip maddr help\".\nrc=255"
+  },
+  {
+   "index": 55,
+   "command": "ip tunnel bogus",
+   "output": "Command \"bogus\" is unknown, try \"ip tunnel help\"\nrc=255"
+  },
+  {
+   "index": 56,
+   "command": "ip tunnel add",
+   "output": "cannot determine tunnel mode (ipip, gre, vti or sit)\nrc=1"
+  },
+  {
+   "index": 57,
+   "command": "ip help",
+   "output": "Usage: ip [ OPTIONS ] OBJECT { COMMAND | help }\n       ip [ -force ] -batch filename\nwhere  OBJECT := { address | addrlabel | amt | fou | help | ila | ioam | l2tp |\n                   link | macsec | maddress | monitor | mptcp | mroute | mrule |\n                   neighbor | neighbour | netconf | netns | nexthop | ntable |\n                   ntbl | route | rule | sr | tap | tcpmetrics |\n                   token | tunnel | tuntap | vrf | xfrm }\n       OPTIONS := { -V[ersion] | -s[tatistics] | -d[etails] | -r[esolve] |\n                    -h[uman-readable] | -iec | -j[son] | -p[retty] |\n                    -f[amily] { inet | inet6 | mpls | bridge | link } |\n                    -4 | -6 | -M | -B | -0 |\n                    -l[oops] { maximum-addr-flush-attempts } | -br[ief] |\n                    -o[neline] | -t[imestamp] | -ts[hort] | -b[atch] [filename] |\n                    -rc[vbuf] [size] | -n[etns] name | -N[umeric] | -a[ll] |\n                    -c[olor]}\nrc=255"
+  },
+  {
+   "index": 58,
+   "command": "ss -z",
+   "output": "ss: SELinux is not enabled.\nrc=1"
+  },
+  {
+   "index": 59,
+   "command": "ss --bogus",
+   "output": "ss: unrecognized option '--bogus'\nUsage: ss [ OPTIONS ]\n       ss [ OPTIONS ] [ FILTER ]\n   -h, --help          this message\n   -V, --version       output version information\n   -n, --numeric       don't resolve service names\n   -r, --resolve       resolve host names\n   -a, --all           display all sockets\n   -l, --listening     display listening sockets\n   -o, --options       show timer information\n   -e, --extended      show detailed socket information\n   -m, --memory        show socket memory usage\n   -p, --processes     show process using socket\n   -T, --threads       show thread using socket\n   -i, --info          show internal TCP information\n       --tipcinfo      show internal tipc socket information\n   -s, --summary       show socket usage summary\n       --tos           show tos and priority information\n       --cgroup        show cgroup information\n   -b, --bpf           show bpf filter socket information\n   -E, --events        continually display sockets as they are destroyed\n   -Z, --context       display task SELinux security contexts\n   -z, --contexts      display task and socket SELinux security contexts\n   -N, --net           switch to the specified network namespace name\n\n   -4, --ipv4          display only IP version 4 sockets\n   -6, --ipv6          display only IP version 6 sockets\n   -0, --packet        display PACKET sockets\n   -t, --tcp           display only TCP sockets\n   -M, --mptcp         display only MPTCP sockets\n   -S, --sctp          display only SCTP sockets\n   -u, --udp           display only UDP sockets\n   -d, --dccp          display only DCCP sockets\n   -w, --raw           display only RAW sockets\n   -x, --unix          display only Unix domain sockets\n       --tipc          display only TIPC sockets\n       --vsock         display only vsock sockets\n       --xdp           display only XDP sockets\n   -f, --family=FAMILY display sockets of type FAMILY\n       FAMILY := {inet|inet6|link|unix|netlink|vsock|tipc|xdp|help}\n\n   -K, --kill          forcibly close sockets, display what was closed\n   -H, --no-header     Suppress header line\n   -O, --oneline       socket's data printed on a single line\n       --inet-sockopt  show various inet socket options\n\n   -A, --query=QUERY, --socket=QUERY\n       QUERY := {all|inet|tcp|mptcp|udp|raw|unix|unix_dgram|unix_stream|unix_seqpacket|packet|packet_raw|packet_dgram|netlink|dccp|sctp|vsock_stream|vsock_dgram|tipc|xdp}[,QUERY]\n\n   -D, --diag=FILE     Dump raw information about TCP sockets to FILE\n   -F, --filter=FILE   read filter information from FILE\n       FILTER := [ state STATE-FILTER ] [ EXPRESSION ]\n       STATE-FILTER := {all|connected|synchronized|bucket|big|TCP-STATES}\n         TCP-STATES := {established|syn-sent|syn-recv|fin-wait-{1,2}|time-wait|closed|close-wait|last-ack|listening|closing}\n          connected := {established|syn-sent|syn-recv|fin-wait-{1,2}|time-wait|close-wait|last-ack|closing}\n       synchronized := {established|syn-recv|fin-wait-{1,2}|time-wait|close-wait|last-ack|closing}\n             bucket := {syn-recv|time-wait}\n                big := {established|syn-sent|fin-wait-{1,2}|closed|close-wait|last-ack|listening|closing}\nrc=255"
+  },
+  {
+   "index": 60,
+   "command": "ss -t -z",
+   "output": "ss: SELinux is not enabled.\nrc=1"
+  },
+  {
+   "index": 61,
+   "command": "ss -o state bogus",
+   "output": "ss: wrong state name: bogus\nrc=255"
+  },
+  {
+   "index": 62,
+   "command": "ss state bogus",
+   "output": "ss: wrong state name: bogus\nrc=255"
+  },
+  {
+   "index": 63,
+   "command": "ss -p",
+   "output": "Netid State Recv-Q Send-Q Local Address:Port Peer Address:PortProcess\nRTNETLINK answers: Invalid argument\nrc=0"
+  },
+  {
+   "index": 64,
+   "command": "ss dst abc",
+   "output": "Error: an inet prefix is expected rather than \"abc\".\nCannot parse dst/src address.\nrc=1"
+  },
+  {
+   "index": 65,
+   "command": "ss sport = :abc",
+   "output": "Error: \"abc\" does not look like a port.\nCannot parse dst/src address.\nrc=1"
+  },
+  {
+   "index": 66,
+   "command": "ss -tn dst 999.0.0.1",
+   "output": "Error: an inet prefix is expected rather than \"999.0.0.1\".\nCannot parse dst/src address.\nrc=1"
+  },
+  {
+   "index": 67,
+   "command": "ss -H",
+   "output": "RTNETLINK answers: Invalid argument\nrc=0"
+  },
+  {
+   "index": 68,
+   "command": "ping",
+   "output": "ping: usage error: Destination address required\nrc=1"
+  },
+  {
+   "index": 69,
+   "command": "ping -z",
+   "output": "ping: invalid option -- 'z'\n\nUsage\n  ping [options] <destination>\n\nOptions:\n  <destination>      DNS name or IP address\n  -a                 use audible ping\n  -A                 use adaptive ping\n  -B                 sticky source address\n  -c <count>         stop after <count> replies\n  -C                 call connect() syscall on socket creation\n  -D                 print timestamps\n  -d                 use SO_DEBUG socket option\n  -e <identifier>    define identifier for ping session, default is random for\n                     SOCK_RAW and kernel defined for SOCK_DGRAM\n                     Imply using SOCK_RAW (for IPv4 only for identifier 0)\n  -f                 flood ping\n  -h                 print help and exit\n  -H                 force reverse DNS name resolution (useful for numeric\n                     destinations or for -f), override -n\n  -I <interface>     either interface name or address\n  -i <interval>      seconds between sending each packet\n  -L                 suppress loopback of multicast packets\n  -l <preload>       send <preload> number of packages while waiting replies\n  -m <mark>          tag the packets going out\n  -M <pmtud opt>     define path MTU discovery, can be one of <do|dont|want|probe>\n  -n                 no reverse DNS name resolution, override -H\n  -O                 report outstanding replies\n  -p <pattern>       contents of padding byte\n  -q                 quiet output\n  -Q <tclass>        use quality of service <tclass> bits\n  -s <size>          use <size> as number of data bytes to be sent\n  -S <size>          use <size> as SO_SNDBUF socket option value\n  -t <ttl>           define time to live\n  -U                 print user-to-user latency\n  -v                 verbose output\n  -V                 print version and exit\n  -w <deadline>      reply wait <deadline> in seconds\n  -W <timeout>       time to wait for response\n\nIPv4 options:\n  -4                 use IPv4\n  -b                 allow pinging broadcast\n  -R                 record route\n  -T <timestamp>     define timestamp, can be one of <tsonly|tsandaddr|tsprespec>\n\nIPv6 options:\n  -6                 use IPv6\n  -F <flowlabel>     define flow label, default is random\n  -N <nodeinfo opt>  use IPv6 node info query, try <help> as argument\n\nFor more details see ping(8).\nrc=2"
+  },
+  {
+   "index": 70,
+   "command": "ping 999.0.0.1",
+   "output": "ping: 999.0.0.1: Name or service not known\nrc=2"
+  },
+  {
+   "index": 71,
+   "command": "ping -c abc 127.0.0.1",
+   "output": "ping: invalid argument: 'abc'\nrc=1"
+  },
+  {
+   "index": 72,
+   "command": "ping -c 0 127.0.0.1",
+   "output": "ping: invalid argument: '0': out of range: 1 <= value <= 9223372036854775807\nrc=1"
+  },
+  {
+   "index": 73,
+   "command": "ping -c 1 -W abc 127.0.0.1",
+   "output": "PING 127.0.0.1 (127.0.0.1) 56(84) bytes of data.\n64 bytes from 127.0.0.1: icmp_seq=1 ttl=64 time=0.048 ms\n\n--- 127.0.0.1 ping statistics ---\n1 packets transmitted, 1 received, 0% packet loss, time 0ms\nrtt min/avg/max/mdev = 0.048/0.048/0.048/0.000 ms\nping: option argument contains garbage: abc\nping: this will become fatal error in the future\nrc=0"
+  },
+  {
+   "index": 74,
+   "command": "ping -c 1 -s 70000 127.0.0.1",
+   "output": "rc=124"
+  },
+  {
+   "index": 75,
+   "command": "ping -c 1 -t 0 127.0.0.1",
+   "output": "ping: cannot set unicast time-to-live: Invalid argument\nrc=2"
+  },
+  {
+   "index": 76,
+   "command": "ping -c 1 -i abc 127.0.0.1",
+   "output": "PING 127.0.0.1 (127.0.0.1) 56(84) bytes of data.\nping: option argument contains garbage: abc\nping: this will become fatal error in the future\nping: cannot flood, minimal interval for user must be >= 2 ms, use -i 0.002 (or higher)\nrc=2"
+  },
+  {
+   "index": 77,
+   "command": "ping -c 1 nosuch.invalid",
+   "output": "ping: nosuch.invalid: Name or service not known\nrc=2"
+  },
+  {
+   "index": 78,
+   "command": "ping -c 1 -I nosuch 127.0.0.1",
+   "output": "ping: SO_BINDTODEVICE nosuch: No such device\nrc=2"
+  },
+  {
+   "index": 79,
+   "command": "ping -c 1 -Q abc 127.0.0.1",
+   "output": "ping: bad TOS value: abc\nrc=2"
+  },
+  {
+   "index": 80,
+   "command": "ping -c 1 -p zz 127.0.0.1",
+   "output": "ping: patterns must be specified as hex digits: zz\nrc=2"
+  },
+  {
+   "index": 81,
+   "command": "ping -c 1 127.0.0.1",
+   "output": "PING 127.0.0.1 (127.0.0.1) 56(84) bytes of data.\n64 bytes from 127.0.0.1: icmp_seq=1 ttl=64 time=0.027 ms\n\n--- 127.0.0.1 ping statistics ---\n1 packets transmitted, 1 received, 0% packet loss, time 0ms\nrtt min/avg/max/mdev = 0.027/0.027/0.027/0.000 ms\nrc=0"
+  },
+  {
+   "index": 82,
+   "command": "ping -c 2 -i 0.1 127.0.0.1",
+   "output": "PING 127.0.0.1 (127.0.0.1) 56(84) bytes of data.\n64 bytes from 127.0.0.1: icmp_seq=1 ttl=64 time=0.028 ms\n64 bytes from 127.0.0.1: icmp_seq=2 ttl=64 time=0.034 ms\n\n--- 127.0.0.1 ping statistics ---\n2 packets transmitted, 2 received, 0% packet loss, time 101ms\nrtt min/avg/max/mdev = 0.028/0.031/0.034/0.003 ms\nrc=0"
+  },
+  {
+   "index": 83,
+   "command": "ping6 -c 1 ::1",
+   "output": "ping6: socktype: SOCK_DGRAM\nping6: socket: Address family not supported by protocol\nrc=2"
+  },
+  {
+   "index": 84,
+   "command": "ping -6 -c 1 127.0.0.1",
+   "output": "ping: socktype: SOCK_DGRAM\nping: socket: Address family not supported by protocol\nrc=2"
+  },
+  {
+   "index": 85,
+   "command": "ping -4 -c 1 ::1",
+   "output": "ping: ::1: Address family for hostname not supported\nrc=2"
+  },
+  {
+   "index": 86,
+   "command": "traceroute",
+   "output": "Usage:\n  traceroute [ -46dFITnreAUDV ] [ -f first_ttl ] [ -g gate,... ] [ -i device ] [ -m max_ttl ] [ -N squeries ] [ -p port ] [ -t tos ] [ -l flow_label ] [ -w MAX,HERE,NEAR ] [ -q nqueries ] [ -s src_addr ] [ -z sendwait ] [ --fwmark=num ] host [ packetlen ]\nOptions:\n  -4                          Use IPv4\n  -6                          Use IPv6\n  -d  --debug                 Enable socket level debugging\n  -F  --dont-fragment         Do not fragment packets\n  -f first_ttl  --first=first_ttl\n                              Start from the first_ttl hop (instead from 1)\n  -g gate,...  --gateway=gate,...\n                              Route packets through the specified gateway\n                              (maximum 8 for IPv4 and 127 for IPv6)\n  -I  --icmp                  Use ICMP ECHO for tracerouting\n  -T  --tcp                   Use TCP SYN for tracerouting (default port is 80)\n  -i device  --interface=device\n                              Specify a network interface to operate with\n  -m max_ttl  --max-hops=max_ttl\n                              Set the max number of hops (max TTL to be\n                              reached). Default is 30\n  -N squeries  --sim-queries=squeries\n                              Set the number of probes to be tried\n                              simultaneously (default is 16)\n  -n                          Do not resolve IP addresses to their domain names\n  -p port  --port=port        Set the destination port to use. It is either\n                              initial udp port value for \"default\" method\n                              (incremented by each probe, default is 33434), or\n                              initial seq for \"icmp\" (incremented as well,\n                              default from 1), or some constant destination\n                              port for other methods (with default of 80 for\n                              \"tcp\", 53 for \"udp\", etc.)\n  -t tos  --tos=tos           Set the TOS (IPv4 type of service) or TC (IPv6\n                              traffic class) value for outgoing packets\n  -l flow_label  --flowlabel=flow_label\n                              Use specified flow_label for IPv6 packets\n  -w MAX,HERE,NEAR  --wait=MAX,HERE,NEAR\n                              Wait for a probe no more than HERE (default 3)\n                              times longer than a response from the same hop,\n                              or no more than NEAR (default 10) times than some\n                              next hop, or MAX (default 5.0) seconds (float\n                              point values allowed too)\n  -q nqueries  --queries=nqueries\n                              Set the number of probes per each hop. Default is\n                              3\n  -r                          Bypass the normal routing and send directly to a\n                              host on an attached network\n  -s src_addr  --source=src_addr\n                              Use source src_addr for outgoing packets\n  -z sendwait  --sendwait=sendwait\n                              Minimal time interval between probes (default 0).\n                              If the value is more than 10, then it specifies a\n                              number in milliseconds, else it is a number of\n                              seconds (float point values allowed too)\n  -e  --extensions            Show ICMP extensions (if present), including MPLS\n  -A  --as-path-lookups       Perform AS path lookups in routing registries and\n                              print results directly after the corresponding\n                              addresses\n  -M name  --module=name      Use specified module (either builtin or external)\n                              for traceroute operations. Most methods have\n                              their shortcuts (`-I' means `-M icmp' etc.)\n  -O OPTS,...  --options=OPTS,...\n                              Use module-specific option OPTS for the\n                              traceroute module. Several OPTS allowed,\n                              separated by comma. If OPTS is \"help\", print info\n                              about available options\n  --sport=num                 Use source port num for outgoing packets. Implies\n                              `-N 1'\n  --fwmark=num                Set firewall mark for outgoing packets\n  -U  --udp                   Use UDP to particular port for tracerouting\n                              (instead of increasing the port per each probe),\n                              default port is 53\n  -UL                         Use UDPLITE for tracerouting (default dest port\n                              is 53)\n  -D  --dccp                  Use DCCP Request for tracerouting (default port\n                              is 33434)\n  -P prot  --protocol=prot    Use raw packet of protocol prot for tracerouting\n  --mtu                       Discover MTU along the path being traced. Implies\n                              `-F -N 1'\n  --back                      Guess the number of hops in the backward path and\n                              print if it differs\n  -V  --version               Print version info and exit\n  --help                      Read this help and exit\n\nArguments:\n+     host          The host to traceroute to\n      packetlen     The full packet length (default is the length of an IP\n                    header plus 40). Can be ignored or increased to a minimal\n                    allowed value\nrc=0"
+  },
+  {
+   "index": 87,
+   "command": "traceroute -z",
+   "output": "Option `-z' (argc 1) requires an argument: `-z sendwait'\nrc=2"
+  },
+  {
+   "index": 88,
+   "command": "traceroute nosuch.invalid",
+   "output": "nosuch.invalid: Name or service not known\nCannot handle \"host\" cmdline arg `nosuch.invalid' on position 1 (argc 1)\nrc=2"
+  },
+  {
+   "index": 89,
+   "command": "traceroute -m abc 127.0.0.1",
+   "output": "Cannot handle `-m' option with arg `abc' (argc 2)\nrc=2"
+  },
+  {
+   "index": 90,
+   "command": "traceroute -q 0 127.0.0.1",
+   "output": "no more than 10 probes per hop\nrc=2"
+  },
+  {
+   "index": 91,
+   "command": "traceroute -w abc 127.0.0.1",
+   "output": "Cannot handle `-w' option with arg `abc' (argc 2)\nrc=2"
+  },
+  {
+   "index": 92,
+   "command": "dig",
+   "output": "\n; <<>> DiG 9.18.39-0ubuntu0.24.04.9-Ubuntu <<>>\n;; global options: +cmd\n;; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 27513\n;; flags: qr rd ra; QUERY: 1, ANSWER: 0, AUTHORITY: 0, ADDITIONAL: 1\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 8192\n;; QUESTION SECTION:\n;.\t\t\t\tIN\tNS\n\n;; Query time: 0 msec\n;; SERVER: 203.0.113.53#53(203.0.113.53) (UDP)\n;; WHEN: Fri Dec 11 09:03:36 UTC 2026\n;; MSG SIZE  rcvd: 28\nrc=0"
+  },
+  {
+   "index": 93,
+   "command": "dig -z",
+   "output": "Invalid option: -z\nUsage:  dig [@global-server] [domain] [q-type] [q-class] {q-opt}\n            {global-d-opt} host [@local-server] {local-d-opt}\n            [ host [@local-server] {local-d-opt} [...]]\n\nUse \"dig -h\" (or \"dig -h | more\") for complete list of options\nrc=1"
+  },
+  {
+   "index": 94,
+   "command": "dig nosuch.invalid",
+   "output": "\n; <<>> DiG 9.18.39-0ubuntu0.24.04.9-Ubuntu <<>> nosuch.invalid\n;; global options: +cmd\n;; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 34240\n;; flags: qr rd ra; QUERY: 1, ANSWER: 0, AUTHORITY: 0, ADDITIONAL: 1\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 8192\n;; QUESTION SECTION:\n;nosuch.invalid.\t\t\tIN\tA\n\n;; Query time: 0 msec\n;; SERVER: 203.0.113.53#53(203.0.113.53) (UDP)\n;; WHEN: Fri Dec 11 09:03:36 UTC 2026\n;; MSG SIZE  rcvd: 43\nrc=0"
+  },
+  {
+   "index": 95,
+   "command": "dig @999.0.0.1 example.com",
+   "output": "dig: couldn't get address for '999.0.0.1': not found\nrc=1"
+  },
+  {
+   "index": 96,
+   "command": "dig -x 999.0.0.1",
+   "output": "\n; <<>> DiG 9.18.39-0ubuntu0.24.04.9-Ubuntu <<>> -x 999.0.0.1\n;; global options: +cmd\n;; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 27057\n;; flags: qr rd ra; QUERY: 1, ANSWER: 0, AUTHORITY: 0, ADDITIONAL: 1\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 8192\n;; QUESTION SECTION:\n;1.0.0.999.in-addr.arpa.\t\tIN\tPTR\n\n;; Query time: 0 msec\n;; SERVER: 203.0.113.53#53(203.0.113.53) (UDP)\n;; WHEN: Fri Dec 11 09:03:37 UTC 2026\n;; MSG SIZE  rcvd: 51\nrc=0"
+  },
+  {
+   "index": 97,
+   "command": "dig -p abc example.com",
+   "output": "invalid port number 'abc': not a valid number\ndig: Couldn't parse port number\nrc=1"
+  },
+  {
+   "index": 98,
+   "command": "dig +bogus example.com",
+   "output": "Invalid option: +bogus\nUsage:  dig [@global-server] [domain] [q-type] [q-class] {q-opt}\n            {global-d-opt} host [@local-server] {local-d-opt}\n            [ host [@local-server] {local-d-opt} [...]]\n\nUse \"dig -h\" (or \"dig -h | more\") for complete list of options\nrc=1"
+  },
+  {
+   "index": 99,
+   "command": "dig +time=abc example.com",
+   "output": "invalid timeout 'abc': not a valid number\ndig: Couldn't parse timeout\nrc=10"
+  },
+  {
+   "index": 100,
+   "command": "dig example.com TYPEBOGUS",
+   "output": "\n; <<>> DiG 9.18.39-0ubuntu0.24.04.9-Ubuntu <<>> example.com TYPEBOGUS\n;; global options: +cmd\n;; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 59042\n;; flags: qr rd ra; QUERY: 1, ANSWER: 0, AUTHORITY: 0, ADDITIONAL: 1\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 8192\n;; QUESTION SECTION:\n;example.com.\t\t\tIN\tA\n\n;; Query time: 0 msec\n;; SERVER: 203.0.113.53#53(203.0.113.53) (UDP)\n;; WHEN: Fri Dec 11 09:03:37 UTC 2026\n;; MSG SIZE  rcvd: 40\n\n;; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 18735\n;; flags: qr rd ra; QUERY: 1, ANSWER: 0, AUTHORITY: 0, ADDITIONAL: 1\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 8192\n;; QUESTION SECTION:\n;TYPEBOGUS.\t\t\tIN\tA\n\n;; Query time: 0 msec\n;; SERVER: 203.0.113.53#53(203.0.113.53) (UDP)\n;; WHEN: Fri Dec 11 09:03:37 UTC 2026\n;; MSG SIZE  rcvd: 38\nrc=0"
+  },
+  {
+   "index": 101,
+   "command": "dig example.com IN BOGUS",
+   "output": "\n; <<>> DiG 9.18.39-0ubuntu0.24.04.9-Ubuntu <<>> example.com IN BOGUS\n;; global options: +cmd\n;; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 21559\n;; flags: qr rd ra; QUERY: 1, ANSWER: 0, AUTHORITY: 0, ADDITIONAL: 1\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 8192\n;; QUESTION SECTION:\n;example.com.\t\t\tIN\tA\n\n;; Query time: 0 msec\n;; SERVER: 203.0.113.53#53(203.0.113.53) (UDP)\n;; WHEN: Fri Dec 11 09:03:37 UTC 2026\n;; MSG SIZE  rcvd: 40\n\n;; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 62690\n;; flags: qr rd ra; QUERY: 1, ANSWER: 0, AUTHORITY: 0, ADDITIONAL: 1\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 8192\n;; QUESTION SECTION:\n;BOGUS.\t\t\t\tIN\tA\n\n;; Query time: 0 msec\n;; SERVER: 203.0.113.53#53(203.0.113.53) (UDP)\n;; WHEN: Fri Dec 11 09:03:37 UTC 2026\n;; MSG SIZE  rcvd: 34\nrc=0"
+  },
+  {
+   "index": 102,
+   "command": "dig -t bogus example.com",
+   "output": "\n; <<>> DiG 9.18.39-0ubuntu0.24.04.9-Ubuntu <<>> -t bogus example.com\n;; global options: +cmd\n;; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 5885\n;; flags: qr rd ra; QUERY: 1, ANSWER: 0, AUTHORITY: 0, ADDITIONAL: 1\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 8192\n;; QUESTION SECTION:\n;example.com.\t\t\tIN\tA\n\n;; Query time: 0 msec\n;; SERVER: 203.0.113.53#53(203.0.113.53) (UDP)\n;; WHEN: Fri Dec 11 09:03:38 UTC 2026\n;; MSG SIZE  rcvd: 40\n\n;; Warning, ignoring invalid type bogus\nrc=0"
+  },
+  {
+   "index": 103,
+   "command": "dig -c bogus example.com",
+   "output": "\n; <<>> DiG 9.18.39-0ubuntu0.24.04.9-Ubuntu <<>> -c bogus example.com\n;; global options: +cmd\n;; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 56674\n;; flags: qr rd ra; QUERY: 1, ANSWER: 0, AUTHORITY: 0, ADDITIONAL: 1\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 8192\n;; QUESTION SECTION:\n;example.com.\t\t\tIN\tA\n\n;; Query time: 0 msec\n;; SERVER: 203.0.113.53#53(203.0.113.53) (UDP)\n;; WHEN: Fri Dec 11 09:03:38 UTC 2026\n;; MSG SIZE  rcvd: 40\n\n;; Warning, ignoring invalid class bogus\nrc=0"
+  },
+  {
+   "index": 104,
+   "command": "dig -4 -6 example.com",
+   "output": "dig: only one of -4 and -6 allowed\nrc=1"
+  },
+  {
+   "index": 105,
+   "command": "dig @127.0.0.1 -p 1 +time=1 +tries=1 example.com",
+   "output": ";; communications error to 127.0.0.1#1: connection refused\n\n; <<>> DiG 9.18.39-0ubuntu0.24.04.9-Ubuntu <<>> @127.0.0.1 -p 1 +time=1 +tries=1 example.com\n; (1 server found)\n;; global options: +cmd\n;; no servers could be reached\nrc=9"
+  },
+  {
+   "index": 106,
+   "command": "nslookup",
+   "output": "rc=1"
+  },
+  {
+   "index": 107,
+   "command": "nslookup -z",
+   "output": "*** Invalid option: z\nrc=1"
+  },
+  {
+   "index": 108,
+   "command": "nslookup nosuch.invalid 127.0.0.1",
+   "output": ";; communications error to 127.0.0.1#53: connection refused\n;; communications error to 127.0.0.1#53: connection refused\n;; communications error to 127.0.0.1#53: connection refused\n;; no servers could be reached\nrc=1"
+  },
+  {
+   "index": 109,
+   "command": "host",
+   "output": "Usage: host [-aCdilrTvVw] [-c class] [-N ndots] [-t type] [-W time]\n            [-R number] [-m flag] [-p port] hostname [server]\n       -a is equivalent to -v -t ANY\n       -A is like -a but omits RRSIG, NSEC, NSEC3\n       -c specifies query class for non-IN data\n       -C compares SOA records on authoritative nameservers\n       -d is equivalent to -v\n       -l lists all hosts in a domain, using AXFR\n       -m set memory debugging flag (trace|record|usage)\n       -N changes the number of dots allowed before root lookup is done\n       -p specifies the port on the server to query\n       -r disables recursive processing\n       -R specifies number of retries for UDP packets\n       -s a SERVFAIL response should stop query\n       -t specifies the query type\n       -T enables TCP/IP mode\n       -U enables UDP mode\n       -v enables verbose output\n       -V print version number and exit\n       -w specifies to wait forever for a reply\n       -W specifies how long to wait for a reply\n       -4 use IPv4 query transport only\n       -6 use IPv6 query transport only\nrc=1"
+  },
+  {
+   "index": 110,
+   "command": "host -z",
+   "output": "host: illegal option -- z\nUsage: host [-aCdilrTvVw] [-c class] [-N ndots] [-t type] [-W time]\n            [-R number] [-m flag] [-p port] hostname [server]\n       -a is equivalent to -v -t ANY\n       -A is like -a but omits RRSIG, NSEC, NSEC3\n       -c specifies query class for non-IN data\n       -C compares SOA records on authoritative nameservers\n       -d is equivalent to -v\n       -l lists all hosts in a domain, using AXFR\n       -m set memory debugging flag (trace|record|usage)\n       -N changes the number of dots allowed before root lookup is done\n       -p specifies the port on the server to query\n       -r disables recursive processing\n       -R specifies number of retries for UDP packets\n       -s a SERVFAIL response should stop query\n       -t specifies the query type\n       -T enables TCP/IP mode\n       -U enables UDP mode\n       -v enables verbose output\n       -V print version number and exit\n       -w specifies to wait forever for a reply\n       -W specifies how long to wait for a reply\n       -4 use IPv4 query transport only\n       -6 use IPv6 query transport only\nrc=1"
+  },
+  {
+   "index": 111,
+   "command": "host nosuch.invalid 127.0.0.1",
+   "output": ";; communications error to 127.0.0.1#53: connection refused\n;; communications error to 127.0.0.1#53: connection refused\n;; no servers could be reached\nrc=1"
+  },
+  {
+   "index": 112,
+   "command": "host -t bogus example.com",
+   "output": "host: invalid type: bogus\nrc=2"
+  },
+  {
+   "index": 113,
+   "command": "openssl",
+   "output": "help:\n\nStandard commands\nasn1parse         ca                ciphers           cmp               \ncms               crl               crl2pkcs7         dgst              \ndhparam           dsa               dsaparam          ec                \necparam           enc               engine            errstr            \nfipsinstall       gendsa            genpkey           genrsa            \nhelp              info              kdf               list              \nmac               nseq              ocsp              passwd            \npkcs12            pkcs7             pkcs8             pkey              \npkeyparam         pkeyutl           prime             rand              \nrehash            req               rsa               rsautl            \ns_client          s_server          s_time            sess_id           \nsmime             speed             spkac             srp               \nstoreutl          ts                verify            version           \nx509              \n\nMessage Digest commands (see the `dgst' command for more details)\nblake2b512        blake2s256        md4               md5               \nrmd160            sha1              sha224            sha256            \nsha3-224          sha3-256          sha3-384          sha3-512          \nsha384            sha512            sha512-224        sha512-256        \nshake128          shake256          sm3               \n\nCipher commands (see the `enc' command for more details)\naes-128-cbc       aes-128-ecb       aes-192-cbc       aes-192-ecb       \naes-256-cbc       aes-256-ecb       aria-128-cbc      aria-128-cfb      \naria-128-cfb1     aria-128-cfb8     aria-128-ctr      aria-128-ecb      \naria-128-ofb      aria-192-cbc      aria-192-cfb      aria-192-cfb1     \naria-192-cfb8     aria-192-ctr      aria-192-ecb      aria-192-ofb      \naria-256-cbc      aria-256-cfb      aria-256-cfb1     aria-256-cfb8     \naria-256-ctr      aria-256-ecb      aria-256-ofb      base64            \nbf                bf-cbc            bf-cfb            bf-ecb            \nbf-ofb            camellia-128-cbc  camellia-128-ecb  camellia-192-cbc  \ncamellia-192-ecb  camellia-256-cbc  camellia-256-ecb  cast              \ncast-cbc          cast5-cbc         cast5-cfb         cast5-ecb         \ncast5-ofb         des               des-cbc           des-cfb           \ndes-ecb           des-ede           des-ede-cbc       des-ede-cfb       \ndes-ede-ofb       des-ede3          des-ede3-cbc      des-ede3-cfb      \ndes-ede3-ofb      des-ofb           des3              desx              \nrc2               rc2-40-cbc        rc2-64-cbc        rc2-cbc           \nrc2-cfb           rc2-ecb           rc2-ofb           rc4               \nrc4-40            seed              seed-cbc          seed-cfb          \nseed-ecb          seed-ofb          sm4-cbc           sm4-cfb           \nsm4-ctr           sm4-ecb           sm4-ofb           \nrc=0"
+  },
+  {
+   "index": 114,
+   "command": "openssl bogus",
+   "output": "Invalid command 'bogus'; type \"help\" for a list.\nrc=1"
+  },
+  {
+   "index": 115,
+   "command": "openssl version -z",
+   "output": "version: Unknown option: -z\nversion: Use -help for summary.\nrc=1"
+  },
+  {
+   "index": 116,
+   "command": "openssl x509 -in /tmp/w/nothere",
+   "output": "Could not open file or uri for loading certificate from /tmp/w/nothere\n4097FDCEFB7F0000:error:16000069:STORE routines:ossl_store_get0_loader_int:unregistered scheme:../crypto/store/store_register.c:237:scheme=file\n4097FDCEFB7F0000:error:80000002:system library:file_open:No such file or directory:../providers/implementations/storemgmt/file_store.c:267:calling stat(/tmp/w/nothere)\nUnable to load certificate\nrc=1"
+  },
+  {
+   "index": 117,
+   "command": "openssl x509 -in /tmp/w/a.txt",
+   "output": "Could not read certificate from /tmp/w/a.txt\nUnable to load certificate\nrc=1"
+  },
+  {
+   "index": 118,
+   "command": "openssl genrsa -z",
+   "output": "genrsa: Unknown cipher: z\n4047374E907F0000:error:0308010C:digital envelope routines:inner_evp_generic_fetch:unsupported:../crypto/evp/evp_fetch.c:386:Global default library context, Algorithm (z : 0), Properties (<null>)\nrc=1"
+  },
+  {
+   "index": 119,
+   "command": "openssl genrsa 99999999999",
+   "output": "genrsa: Value \"99999999999\" outside integer range\nrc=1"
+  },
+  {
+   "index": 120,
+   "command": "openssl req -z",
+   "output": "req: Unknown option or message digest: z\nreq: Use -help for summary.\nrc=1"
+  },
+  {
+   "index": 121,
+   "command": "openssl req -new -key /tmp/w/nothere",
+   "output": "Could not open file or uri for loading private key from /tmp/w/nothere\n4077170BEF7F0000:error:16000069:STORE routines:ossl_store_get0_loader_int:unregistered scheme:../crypto/store/store_register.c:237:scheme=file\n4077170BEF7F0000:error:80000002:system library:file_open:No such file or directory:../providers/implementations/storemgmt/file_store.c:267:calling stat(/tmp/w/nothere)\nrc=1"
+  },
+  {
+   "index": 122,
+   "command": "openssl dgst -bogus /tmp/w/a.txt",
+   "output": "dgst: Unknown option or message digest: bogus\ndgst: Use -help for summary.\n4067857F617F0000:error:0308010C:digital envelope routines:inner_evp_generic_fetch:unsupported:../crypto/evp/evp_fetch.c:386:Global default library context, Algorithm (bogus : 0), Properties (<null>)\nrc=1"
+  },
+  {
+   "index": 123,
+   "command": "openssl dgst -sha256 /tmp/w/nothere",
+   "output": "/tmp/w/nothere: No such file or directory\n40C7676D757F0000:error:80000002:system library:file_ctrl:No such file or directory:../crypto/bio/bss_file.c:297:calling fopen(/tmp/w/nothere, r)\n40C7676D757F0000:error:10080002:BIO routines:file_ctrl:system lib:../crypto/bio/bss_file.c:300:\nrc=1"
+  },
+  {
+   "index": 124,
+   "command": "openssl enc -bogus",
+   "output": "enc: Unknown cipher: bogus\nenc: Use -help for summary.\n40F76ABF147F0000:error:0308010C:digital envelope routines:inner_evp_generic_fetch:unsupported:../crypto/evp/evp_fetch.c:386:Global default library context, Algorithm (bogus : 0), Properties (<null>)\nrc=1"
+  },
+  {
+   "index": 125,
+   "command": "openssl enc -aes-256-cbc -in /tmp/w/nothere",
+   "output": "Can't open \"/tmp/w/nothere\" for reading, No such file or directory\n4097E23CB87F0000:error:80000002:system library:BIO_new_file:No such file or directory:../crypto/bio/bss_file.c:67:calling fopen(/tmp/w/nothere, rb)\n4097E23CB87F0000:error:10000080:BIO routines:BIO_new_file:no such file:../crypto/bio/bss_file.c:75:\nrc=1"
+  },
+  {
+   "index": 126,
+   "command": "openssl rand",
+   "output": "rc=0"
+  },
+  {
+   "index": 127,
+   "command": "openssl rand abc",
+   "output": "rand: Can't parse \"abc\" as a number\nrand: Use -help for summary.\nrc=1"
+  },
+  {
+   "index": 128,
+   "command": "openssl rand -hex",
+   "output": "rc=0"
+  },
+  {
+   "index": 129,
+   "command": "openssl s_client -connect",
+   "output": "s_client: Option -connect needs a value\ns_client: Use -help for summary.\nrc=1"
+  },
+  {
+   "index": 130,
+   "command": "openssl s_client -connect 127.0.0.1:1 -brief",
+   "output": "40A7A3F99D7F0000:error:8000006F:system library:BIO_connect:Connection refused:../crypto/bio/bio_sock2.c:114:calling connect()\n40A7A3F99D7F0000:error:10000067:BIO routines:BIO_connect:connect error:../crypto/bio/bio_sock2.c:116:\nconnect:errno=111\nrc=1"
+  },
+  {
+   "index": 131,
+   "command": "openssl verify /tmp/w/nothere",
+   "output": "Could not open file or uri for loading certificate file from /tmp/w/nothere\n40D75E0C547F0000:error:16000069:STORE routines:ossl_store_get0_loader_int:unregistered scheme:../crypto/store/store_register.c:237:scheme=file\n40D75E0C547F0000:error:80000002:system library:file_open:No such file or directory:../providers/implementations/storemgmt/file_store.c:267:calling stat(/tmp/w/nothere)\nUnable to load certificate file\nrc=2"
+  },
+  {
+   "index": 132,
+   "command": "openssl pkey -in /tmp/w/nothere",
+   "output": "Could not open file or uri for loading key from /tmp/w/nothere\n4067D826E37F0000:error:16000069:STORE routines:ossl_store_get0_loader_int:unregistered scheme:../crypto/store/store_register.c:237:scheme=file\n4067D826E37F0000:error:80000002:system library:file_open:No such file or directory:../providers/implementations/storemgmt/file_store.c:267:calling stat(/tmp/w/nothere)\nrc=1"
+  },
+  {
+   "index": 133,
+   "command": "openssl ciphers -z",
+   "output": "ciphers: Unknown option: -z\nciphers: Use -help for summary.\nrc=1"
+  },
+  {
+   "index": 134,
+   "command": "openssl list -z",
+   "output": "list: Unknown option: -z\nlist: Use -help for summary.\nrc=1"
+  },
+  {
+   "index": 135,
+   "command": "ifconfig -z",
+   "output": "ifconfig: option `-z' not recognised.\nifconfig: `--help' gives usage information.\nrc=1"
+  },
+  {
+   "index": 136,
+   "command": "ifconfig nosuch",
+   "output": "nosuch: error fetching interface information: Device not found\nrc=1"
+  },
+  {
+   "index": 137,
+   "command": "ifconfig lo bogus",
+   "output": "bogus: Unknown host\nifconfig: `--help' gives usage information.\nrc=1"
+  },
+  {
+   "index": 138,
+   "command": "ifconfig lo mtu abc",
+   "output": "SIOCSIFMTU: Operation not permitted\nrc=1"
+  },
+  {
+   "index": 139,
+   "command": "netstat -z",
+   "output": "netstat: invalid option -- 'z'\nusage: netstat [-vWeenNcCF] [<Af>] -r         netstat {-V|--version|-h|--help}\n       netstat [-vWnNcaeol] [<Socket> ...]\n       netstat { [-vWeenNac] -i | [-cnNe] -M | -s [-6tuw] }\n\n        -r, --route              display routing table\n        -i, --interfaces         display interface table\n        -g, --groups             display multicast group memberships\n        -s, --statistics         display networking statistics (like SNMP)\n        -M, --masquerade         display masqueraded connections\n\n        -v, --verbose            be verbose\n        -W, --wide               don't truncate IP addresses\n        -n, --numeric            don't resolve names\n        --numeric-hosts          don't resolve host names\n        --numeric-ports          don't resolve port names\n        --numeric-users          don't resolve user names\n        -N, --symbolic           resolve hardware names\n        -e, --extend             display other/more information\n        -p, --programs           display PID/Program name for sockets\n        -o, --timers             display timers\n        -c, --continuous         continuous listing\n\n        -l, --listening          display listening server sockets\n        -a, --all                display all sockets (default: connected)\n        -F, --fib                display Forwarding Information Base (default)\n        -C, --cache              display routing cache instead of FIB\n        -Z, --context            display SELinux security context for sockets\n\n  <Socket>={-t|--tcp} {-u|--udp} {-U|--udplite} {-S|--sctp} {-w|--raw}\n           {-x|--unix} --ax25 --ipx --netrom\n  <AF>=Use '-6|-4' or '-A <af>' or '--<af>'; default: inet\n  List of possible address families (which support routing):\n    inet (DARPA Internet) inet6 (IPv6) ax25 (AMPR AX.25) \n    netrom (AMPR NET/ROM) rose (AMPR ROSE) ipx (Novell IPX) \n    ddp (Appletalk DDP) x25 (CCITT X.25) \nrc=3"
+  },
+  {
+   "index": 140,
+   "command": "netstat --bogus",
+   "output": "netstat: unrecognized option '--bogus'\nusage: netstat [-vWeenNcCF] [<Af>] -r         netstat {-V|--version|-h|--help}\n       netstat [-vWnNcaeol] [<Socket> ...]\n       netstat { [-vWeenNac] -i | [-cnNe] -M | -s [-6tuw] }\n\n        -r, --route              display routing table\n        -i, --interfaces         display interface table\n        -g, --groups             display multicast group memberships\n        -s, --statistics         display networking statistics (like SNMP)\n        -M, --masquerade         display masqueraded connections\n\n        -v, --verbose            be verbose\n        -W, --wide               don't truncate IP addresses\n        -n, --numeric            don't resolve names\n        --numeric-hosts          don't resolve host names\n        --numeric-ports          don't resolve port names\n        --numeric-users          don't resolve user names\n        -N, --symbolic           resolve hardware names\n        -e, --extend             display other/more information\n        -p, --programs           display PID/Program name for sockets\n        -o, --timers             display timers\n        -c, --continuous         continuous listing\n\n        -l, --listening          display listening server sockets\n        -a, --all                display all sockets (default: connected)\n        -F, --fib                display Forwarding Information Base (default)\n        -C, --cache              display routing cache instead of FIB\n        -Z, --context            display SELinux security context for sockets\n\n  <Socket>={-t|--tcp} {-u|--udp} {-U|--udplite} {-S|--sctp} {-w|--raw}\n           {-x|--unix} --ax25 --ipx --netrom\n  <AF>=Use '-6|-4' or '-A <af>' or '--<af>'; default: inet\n  List of possible address families (which support routing):\n    inet (DARPA Internet) inet6 (IPv6) ax25 (AMPR AX.25) \n    netrom (AMPR NET/ROM) rose (AMPR ROSE) ipx (Novell IPX) \n    ddp (Appletalk DDP) x25 (CCITT X.25) \nrc=3"
+  },
+  {
+   "index": 141,
+   "command": "netstat -tn -z",
+   "output": "netstat: invalid option -- 'z'\nusage: netstat [-vWeenNcCF] [<Af>] -r         netstat {-V|--version|-h|--help}\n       netstat [-vWnNcaeol] [<Socket> ...]\n       netstat { [-vWeenNac] -i | [-cnNe] -M | -s [-6tuw] }\n\n        -r, --route              display routing table\n        -i, --interfaces         display interface table\n        -g, --groups             display multicast group memberships\n        -s, --statistics         display networking statistics (like SNMP)\n        -M, --masquerade         display masqueraded connections\n\n        -v, --verbose            be verbose\n        -W, --wide               don't truncate IP addresses\n        -n, --numeric            don't resolve names\n        --numeric-hosts          don't resolve host names\n        --numeric-ports          don't resolve port names\n        --numeric-users          don't resolve user names\n        -N, --symbolic           resolve hardware names\n        -e, --extend             display other/more information\n        -p, --programs           display PID/Program name for sockets\n        -o, --timers             display timers\n        -c, --continuous         continuous listing\n\n        -l, --listening          display listening server sockets\n        -a, --all                display all sockets (default: connected)\n        -F, --fib                display Forwarding Information Base (default)\n        -C, --cache              display routing cache instead of FIB\n        -Z, --context            display SELinux security context for sockets\n\n  <Socket>={-t|--tcp} {-u|--udp} {-U|--udplite} {-S|--sctp} {-w|--raw}\n           {-x|--unix} --ax25 --ipx --netrom\n  <AF>=Use '-6|-4' or '-A <af>' or '--<af>'; default: inet\n  List of possible address families (which support routing):\n    inet (DARPA Internet) inet6 (IPv6) ax25 (AMPR AX.25) \n    netrom (AMPR NET/ROM) rose (AMPR ROSE) ipx (Novell IPX) \n    ddp (Appletalk DDP) x25 (CCITT X.25) \nrc=3"
+  },
+  {
+   "index": 142,
+   "command": "route -z",
+   "output": "Usage: route [-nNvee] [-FC] [<AF>]           List kernel routing tables\n       route [-v] [-FC] {add|del|flush} ...  Modify routing table for AF.\n\n       route {-h|--help} [<AF>]              Detailed usage syntax for specified AF.\n       route {-V|--version}                  Display version/author and exit.\n\n        -v, --verbose            be verbose\n        -n, --numeric            don't resolve names\n        -e, --extend             display other/more information\n        -F, --fib                display Forwarding Information Base (default)\n        -C, --cache              display routing cache instead of FIB\n\n  <AF>=Use -4, -6, '-A <af>' or '--<af>'; default: inet\n  List of possible address families (which support routing):\nroute: invalid option -- 'z'\n    inet (DARPA Internet) inet6 (IPv6) ax25 (AMPR AX.25) \n    netrom (AMPR NET/ROM) rose (AMPR ROSE) ipx (Novell IPX) \n    ddp (Appletalk DDP) x25 (CCITT X.25) \nrc=0"
+  },
+  {
+   "index": 143,
+   "command": "route add",
+   "output": "Usage: inet_route [-vF] del {-host|-net} Target[/prefix] [gw Gw] [metric M] [[dev] If]\n       inet_route [-vF] add {-host|-net} Target[/prefix] [gw Gw] [metric M]\n                              [netmask N] [mss Mss] [window W] [irtt I]\n                              [mod] [dyn] [reinstate] [[dev] If]\n       inet_route [-vF] add {-host|-net} Target[/prefix] [metric M] reject\n       inet_route [-FC] flush      NOT supported\nrc=0"
+  },
+  {
+   "index": 144,
+   "command": "route add -net 10.0.0.0 netmask 255.255.255.0",
+   "output": "SIOCADDRT: Operation not permitted\nrc=7"
+  },
+  {
+   "index": 145,
+   "command": "route del nosuch",
+   "output": "nosuch: Unknown host\nrc=6"
+  },
+  {
+   "index": 146,
+   "command": "arp -z",
+   "output": "arp: invalid option -- 'z'\nUsage:\n  arp [-vn]  [<HW>] [-i <if>] [-a] [<hostname>]             <-Display ARP cache\n  arp [-v]          [-i <if>] -d  <host> [pub]               <-Delete ARP entry\n  arp [-vnD] [<HW>] [-i <if>] -f  [<filename>]            <-Add entry from file\n  arp [-v]   [<HW>] [-i <if>] -s  <host> <hwaddr> [temp]            <-Add entry\n  arp [-v]   [<HW>] [-i <if>] -Ds <host> <if> [netmask <nm>] pub          <-''-\n\n        -a                       display (all) hosts in alternative (BSD) style\n        -e                       display (all) hosts in default (Linux) style\n        -s, --set                set a new ARP entry\n        -d, --delete             delete a specified entry\n        -v, --verbose            be verbose\n        -n, --numeric            don't resolve names\n        -i, --device             specify network interface (e.g. eth0)\n        -D, --use-device         read <hwaddr> from given device\n        -A, -p, --protocol       specify protocol family\n        -f, --file               read new entries from file or from /etc/ethers\n\n  <HW>=Use '-H <hw>' to specify hardware address type. Default: ether\n  List of possible hardware types (which support ARP):\n    ash (Ash) ether (Ethernet) ax25 (AMPR AX.25) \n    netrom (AMPR NET/ROM) rose (AMPR ROSE) arcnet (ARCnet) \n    dlci (Frame Relay DLCI) fddi (Fiber Distributed Data Interface) hippi (HIPPI) \n    irda (IrLAP) x25 (generic X.25) eui64 (Generic EUI-64) \nrc=3"
+  },
+  {
+   "index": 147,
+   "command": "arp -d nosuch",
+   "output": "nosuch: Unknown host\nrc=255"
+  },
+  {
+   "index": 148,
+   "command": "arp -s",
+   "output": "arp: need host name\nrc=255"
+  },
+  {
+   "index": 149,
+   "command": "arp -s 999.0.0.1 00:11:22:33:44:55",
+   "output": "999.0.0.1: Unknown host\nrc=255"
+  },
+  {
+   "index": 150,
+   "command": "arp -s 10.0.0.1 zz",
+   "output": "arp: invalid hardware address\nrc=255"
+  },
+  {
+   "index": 151,
+   "command": "iptables",
+   "output": "iptables v1.8.10 (nf_tables): no command specified\nTry `iptables -h' or 'iptables --help' for more information.\nrc=2"
+  },
+  {
+   "index": 152,
+   "command": "iptables -z",
+   "output": "iptables v1.8.10 (nf_tables): unknown option \"-z\"\nTry `iptables -h' or 'iptables --help' for more information.\nrc=2"
+  },
+  {
+   "index": 153,
+   "command": "iptables -L",
+   "output": "iptables v1.8.10 (nf_tables): Could not fetch rule set generation id: Permission denied (you must be root)\nrc=4"
+  },
+  {
+   "index": 154,
+   "command": "iptables -A",
+   "output": "iptables v1.8.10 (nf_tables): option \"-A\" requires an argument\nTry `iptables -h' or 'iptables --help' for more information.\nrc=2"
+  },
+  {
+   "index": 155,
+   "command": "iptables -A INPUT",
+   "output": "iptables v1.8.10 (nf_tables): Could not fetch rule set generation id: Permission denied (you must be root)\nrc=4"
+  },
+  {
+   "index": 156,
+   "command": "iptables -A NOSUCH -j ACCEPT",
+   "output": "iptables v1.8.10 (nf_tables): Could not fetch rule set generation id: Permission denied (you must be root)\nrc=4"
+  },
+  {
+   "index": 157,
+   "command": "iptables -A INPUT -j NOSUCH",
+   "output": "iptables v1.8.10 (nf_tables): Could not fetch rule set generation id: Permission denied (you must be root)\nrc=4"
+  },
+  {
+   "index": 158,
+   "command": "iptables -A INPUT -p bogus -j ACCEPT",
+   "output": "iptables v1.8.10 (nf_tables): unknown protocol \"bogus\" specified\nTry `iptables -h' or 'iptables --help' for more information.\nrc=2"
+  },
+  {
+   "index": 159,
+   "command": "iptables -A INPUT -s 999.0.0.1 -j ACCEPT",
+   "output": "iptables v1.8.10 (nf_tables): host/network `999.0.0.1' not found\nTry `iptables -h' or 'iptables --help' for more information.\nrc=2"
+  },
+  {
+   "index": 160,
+   "command": "iptables -A INPUT --dport 80 -j ACCEPT",
+   "output": "iptables v1.8.10 (nf_tables): unknown option \"--dport\"\nTry `iptables -h' or 'iptables --help' for more information.\nrc=2"
+  },
+  {
+   "index": 161,
+   "command": "iptables -t bogus -L",
+   "output": "iptables v1.8.10 (nf_tables): table 'bogus' does not exist\nPerhaps iptables or your kernel needs to be upgraded.\nrc=3"
+  },
+  {
+   "index": 162,
+   "command": "iptables -F",
+   "output": "iptables v1.8.10 (nf_tables): Could not fetch rule set generation id: Permission denied (you must be root)\nrc=4"
+  },
+  {
+   "index": 163,
+   "command": "iptables -D INPUT 1",
+   "output": "iptables v1.8.10 (nf_tables): Could not fetch rule set generation id: Permission denied (you must be root)\nrc=4"
+  },
+  {
+   "index": 164,
+   "command": "iptables -N",
+   "output": "iptables v1.8.10 (nf_tables): option \"-N\" requires an argument\nTry `iptables -h' or 'iptables --help' for more information.\nrc=2"
+  },
+  {
+   "index": 165,
+   "command": "iptables -X NOSUCH",
+   "output": "iptables v1.8.10 (nf_tables): Could not fetch rule set generation id: Permission denied (you must be root)\nrc=4"
+  },
+  {
+   "index": 166,
+   "command": "iptables -P INPUT BOGUS",
+   "output": "iptables v1.8.10 (nf_tables): Could not fetch rule set generation id: Permission denied (you must be root)\nrc=4"
+  },
+  {
+   "index": 167,
+   "command": "iptables-save -z",
+   "output": "iptables-save: invalid option -- 'z'\nLook at manual page `iptables-save.8' for more information.\nrc=1"
+  },
+  {
+   "index": 168,
+   "command": "ip6tables -L",
+   "output": "ip6tables v1.8.10 (nf_tables): Could not fetch rule set generation id: Permission denied (you must be root)\nrc=4"
+  },
+  {
+   "index": 169,
+   "command": "nft",
+   "output": "nft: no command specified\nrc=1"
+  },
+  {
+   "index": 170,
+   "command": "nft list ruleset",
+   "output": "Operation not permitted (you must be root)\nnetlink: Error: cache initialization failed: Operation not permitted\nrc=1"
+  },
+  {
+   "index": 171,
+   "command": "nft bogus",
+   "output": "Operation not permitted (you must be root)\nError: syntax error, unexpected newline, expecting string or last\nbogus\n     ^\nrc=1"
+  }
+ ]
+}

@@ -132,11 +132,11 @@ export function cmdTouch(ctx: ShellContext, args: string[]): string {
   }
   if (stampSpec !== null) {
     const parsed = parseTouchStamp(stampSpec, ctx.zone, nowMs);
-    if (parsed === null) return bad(`invalid date format '${stampSpec}'`);
+    if (parsed === null) return bad(`invalid date format ${quoteLocale(stampSpec)}`);
     stampMs = parsed;
   } else if (dateSpec !== null) {
     const parsed = parseTouchDate(dateSpec, ctx.zone, referenceMs ?? nowMs);
-    if (parsed === null) return bad(`invalid date format '${dateSpec}'`);
+    if (parsed === null) return bad(`invalid date format ${quoteLocale(dateSpec)}`);
     stampMs = parsed;
   } else if (referenceMs !== null) {
     stampMs = referenceMs;
@@ -243,8 +243,8 @@ const LS_ARGUMENT_CHOICES: Readonly<Record<string, readonly string[]>> = {
 function lsInvalidArgument(option: string, value: string, requestedKind: 'invalid' | 'ambiguous' = 'invalid'): string {
   const kind = value === '' ? 'ambiguous' : requestedKind;
   const choices = LS_ARGUMENT_CHOICES[option];
-  const lines = [`ls: ${kind} argument '${value}' for '--${option}'`];
-  if (choices !== undefined) lines.push('Valid arguments are:', ...choices.map((choice) => `  - ${choice}`), "Try 'ls --help' for more information.");
+  const lines = [`ls: ${kind} argument ${quoteLocale(value)} for ${quoteLocale(`--${option}`)}`];
+  if (choices !== undefined) lines.push('Valid arguments are:', ...choices.map((choice) => `  - ${choice.replace(/'([^']*)'/g, (_whole, word: string) => quoteLocale(word))}`), "Try 'ls --help' for more information.");
   return lines.join('\n');
 }
 
@@ -316,7 +316,7 @@ function parseLsArguments(ctx: ShellContext, args: readonly string[]): { opts: L
       case 'D': opts.dired = true; break;
       case 'I': opts.ignore.push(argument ?? ''); break;
       case 'w': {
-        if (argument === undefined || !/^\d+$/.test(argument)) return `ls: invalid line width: '${argument ?? ''}'`;
+        if (argument === undefined || !/^\d+$/.test(argument)) return `ls: invalid line width: ${quoteLocale(argument ?? '')}`;
         opts.width = Number(argument);
         break;
       }
@@ -345,7 +345,7 @@ function parseLsArguments(ctx: ShellContext, args: readonly string[]): { opts: L
       case 'full-time': opts.format = 'long'; opts.timing.style = 'full-iso'; break;
       case 'time-style': {
         const style = parseLsTimeStyle(argument ?? '');
-        if (style === null) return `ls: invalid argument '${argument ?? ''}' for '--time-style'`;
+        if (style === null) return `ls: invalid argument ${quoteLocale(argument ?? '')} for ${quoteLocale('--time-style')}`;
         opts.timing.style = style;
         break;
       }
@@ -429,7 +429,7 @@ function parseLsArguments(ctx: ShellContext, args: readonly string[]): { opts: L
         break;
       }
       case 'width': {
-        if (argument === undefined || !/^\d+$/.test(argument)) return `ls: invalid line width: '${argument ?? ''}'`;
+        if (argument === undefined || !/^\d+$/.test(argument)) return `ls: invalid line width: ${quoteLocale(argument ?? '')}`;
         opts.width = Number(argument);
         break;
       }
