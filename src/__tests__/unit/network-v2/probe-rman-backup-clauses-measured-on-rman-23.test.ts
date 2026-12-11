@@ -62,7 +62,7 @@ describe('BACKUP clauses', () => {
   });
 
   it('a clause that is not built is not glued to the tablespace name', () => {
-    for (const clause of ['FILESPERSET 1', 'SKIP INACCESSIBLE', 'SECTION SIZE 2M', 'DISKRATIO 1', 'NOEXCLUDE']) {
+    for (const clause of ['FILESPERSET 1', 'SKIP INACCESSIBLE', 'DISKRATIO 1', 'NOEXCLUDE']) {
       const text = run(`BACKUP TABLESPACE users ${clause} TAG a;`);
       expect(text, clause).not.toContain('Tablespace not found');
       expect(text, clause).not.toContain('the bad identifier was');

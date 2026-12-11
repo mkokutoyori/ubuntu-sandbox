@@ -242,6 +242,7 @@ export class RmanJobEngine implements IRmanJobEngine {
 
   private _doBackup(job: RmanJob, channelId: string, what: string): Result<void, RmanError> {
     const params = job.params ?? {};
+    if (params.sectionSize !== undefined) return this._doBackupSections(job, channelId, what);
     if (params.copies !== undefined) return this._doBackupCopies(job, channelId, what);
     if (params.what === 'recoveryArea') return this._doBackupRecoveryArea(job);
     const deleteInput = params.deleteInput === 'true';
@@ -602,6 +603,58 @@ export class RmanJobEngine implements IRmanJobEngine {
       }
     }
 
+    return ok(undefined);
+  }
+
+  private _doBackupSections(job: RmanJob, channelId: string, what: string): Result<void, RmanError> {
+    const params = job.params ?? {};
+    const say = (message: string): void => { this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'backup_sections', pct: 30, message }); };
+    const blockSize = Number(this._ctx.getSpfileParam('db_block_size') ?? 8192) || 8192;
+    const sectionBlocks = Math.max(4, Math.ceil(Number(params.sectionSize) / blockSize));
+    const files = [...this._selectedDatafiles(params)].sort((a, b) => b.sizeBytes - a.sizeBytes || a.fileNo - b.fileNo);
+    const tag = params.tag ? RmanTag.of(params.tag) : RmanTag.generate(rmanWall(this._ctx));
+    const jobScn = rmanCurrentScn(this._ctx);
+    const scnResult = Scn.of(jobScn);
+    const checkpoint = scnResult.ok ? scnResult.value : Scn.ZERO;
+    this._ctx.checkpointDatafiles?.();
+    for (const file of files) {
+      const blocks = Math.max(1, Math.ceil(file.sizeBytes / blockSize));
+      say(['channel ORA_DISK_1: starting full datafile backup set', 'channel ORA_DISK_1: specifying datafile(s) in backup set'].join('\n'));
+      if (blocks <= sectionBlocks) {
+        const { sectionSize: _section, tablespace: _tablespaces, ...rest } = params;
+        const single = this._doBackup({ ...job, params: { ...rest, fileNo: String(file.fileNo) } }, channelId, what);
+        if (!single.ok) return single;
+        continue;
+      }
+      const sections = Math.ceil(blocks / sectionBlocks);
+      const image = { datafiles: this._readDatafileImages([file]), scn: this._ctx.getCurrentScn?.() };
+      const pieces: Array<{ path: string; sizeBytes: number }> = [];
+      for (let index = 0; index < sections; index++) {
+        const first = index * sectionBlocks + 1;
+        const last = Math.min(blocks, (index + 1) * sectionBlocks);
+        const path = this._resolvePath(params.format, tag, 'datafile-full', index + 1, undefined);
+        const size = Math.max(1, (last - first + 1) * blockSize);
+        if (index > 0) say(['channel ORA_DISK_1: starting full datafile backup set', 'channel ORA_DISK_1: specifying datafile(s) in backup set'].join('\n'));
+        say([`input datafile file number=${String(file.fileNo).padStart(5, '0')} name=${file.path}`, `backing up blocks ${first} through ${last} for section ${index}`].join('\n'));
+        this._bus.emit({ type: 'BACKUP_PIECE_STARTED', jobId: job.id, channelId, what });
+        const written = this._ctx.vfs.writeFile(path, new TextEncoder().encode(renderBackupPieceImage(`[ORACLE RMAN BACKUP PIECE - ${size} bytes]`, index === 0 ? image : null)), size);
+        if (!written.ok) return written;
+        pieces.push({ path, sizeBytes: size });
+        const elapsedMs = simulateBackupElapsedMs(size);
+        this._ctx.spendHostTime?.(elapsedMs);
+        const key = BackupKey.peekBsKey();
+        this._bus.emit({ type: 'BACKUP_PIECE_CREATED', jobId: job.id, channelId, pieceNo: index + 1, piece: { key: { _tag: 'BackupKey', bsKey: key, bpKey: index + 1, copy: 1 }, tag, path, sizeBytes: size, checkpointScn: Scn.ZERO } });
+        this._bus.emit({ type: 'BACKUP_SET_COMPLETE', jobId: job.id, bsKey: key, tag, sizeBytes: size, elapsedMs });
+      }
+      const set = BackupSetFactory.createBackupSet({
+        scn: jobScn, type: 'FULL', level: 0, path: pieces[0].path, sizeBytes: pieces[0].sizeBytes, tag, nowMs: rmanNowMs(this._ctx),
+        elapsedMs: simulateBackupElapsedMs(file.sizeBytes), extraPieces: pieces.slice(1),
+        datafiles: [Object.freeze({ fileNo: file.fileNo, level: 0 as 0 | 1, ckpScn: checkpoint, ckpTime: rmanNowMs(this._ctx), path: file.path })],
+      });
+      const recorded = this._catalog.recordBackupSet(set);
+      if (!recorded.ok) return recorded;
+    }
+    this._refreshControlFiles();
     return ok(undefined);
   }
 
