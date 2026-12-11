@@ -5675,6 +5675,11 @@ export class OracleExecutor extends BaseExecutor {
         }
         const colNameU = col.name.toUpperCase();
         const colIdx = meta.columns.findIndex(c => c.name === colNameU);
+        if (col.defaultValue !== undefined) {
+          existing.defaultExpr = col.defaultValue;
+          existing.defaultText = col.defaultText;
+          existing.defaultValue = this.evaluateExpression(col.defaultValue as Expression, [], []) as CellValue;
+        }
         if (col.invisible !== undefined) {
           if (col.invisible) existing.invisible = true; else delete existing.invisible;
         }
@@ -5763,6 +5768,7 @@ export class OracleExecutor extends BaseExecutor {
           throw new OracleError(955, 'name is already used by an existing object');
         }
         this.storage.renameTable(schema, tableName, newUpper);
+        (this.catalog as OracleCatalog).renameComments(schema, tableName, newUpper);
       } else if (action.action === 'MOVE_TABLESPACE') {
         const meta = this.requireTableMeta(schema, tableName);
         const target = action.tablespace.toUpperCase();
