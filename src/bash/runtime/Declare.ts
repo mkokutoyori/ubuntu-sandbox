@@ -1,3 +1,4 @@
+import { builtinUsage } from './HelpBuiltin';
 import type { Command } from '@/bash/parser/ASTNode';
 import { functionDefinition } from '@/bash/interpreter/Unparse';
 import type { Environment, VariableAttributes, VariableDescription, VariableKind } from './Environment';
@@ -153,12 +154,15 @@ export function runDeclaration(
   const flags = parseDeclarationFlags(args, command);
   const prefix = `bash: ${command}`;
   if (flags.invalid !== null) {
-    return { output: '', stderr: `${prefix}: ${flags.invalid}: invalid option\n${command}: usage: ${command} [-aAfFgilnrtux] [-p] [name[=value] ...]\n`, exitCode: 2 };
+    return { output: '', stderr: `${prefix}: ${flags.invalid}: invalid option\n${command}: usage: ${builtinUsage(command)}\n`, exitCode: 2 };
   }
   if (command === 'local' && env.getParent() === null) {
     return { output: '', stderr: `${prefix}: can only be used in a function\n`, exitCode: 1 };
   }
-  if (flags.functions && command === 'export') return { output: '', stderr: '', exitCode: flags.names.every((name) => functions.has(name)) ? 0 : 1 };
+  if (flags.functions && command === 'export') {
+    const missing = flags.names.filter((name) => !functions.has(name));
+    return { output: '', stderr: missing.map((name) => `${prefix}: ${name}: not a function\n`).join(''), exitCode: missing.length === 0 ? 0 : 1 };
+  }
   if (flags.functions) return functionListing(functions, flags, flags.names);
   const printing = flags.print || (flags.names.length === 0 && (command === 'readonly' || command === 'export'));
   if (flags.names.length === 0) {

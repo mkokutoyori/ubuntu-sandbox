@@ -1,0 +1,1750 @@
+{
+ "image": "ubuntu:24.04 (coreutils 9.4, sed 4.9, bash 5.2.21, find 4.9, mawk 1.3.4), LANG=en_US.UTF-8, uid 1000",
+ "entries": [
+  {
+   "index": 0,
+   "command": "if",
+   "output": "bash: -c: line 2: syntax error: unexpected end of file\nrc=2"
+  },
+  {
+   "index": 1,
+   "command": "if true",
+   "output": "bash: -c: line 2: syntax error: unexpected end of file\nrc=2"
+  },
+  {
+   "index": 2,
+   "command": "if true; then",
+   "output": "bash: -c: line 2: syntax error: unexpected end of file\nrc=2"
+  },
+  {
+   "index": 3,
+   "command": "if true; then echo a",
+   "output": "bash: -c: line 2: syntax error: unexpected end of file\nrc=2"
+  },
+  {
+   "index": 4,
+   "command": "fi",
+   "output": "bash: -c: line 1: syntax error near unexpected token `fi'\nbash: -c: line 1: `fi'\nrc=2"
+  },
+  {
+   "index": 5,
+   "command": "done",
+   "output": "bash: -c: line 1: syntax error near unexpected token `done'\nbash: -c: line 1: `done'\nrc=2"
+  },
+  {
+   "index": 6,
+   "command": "esac",
+   "output": "bash: -c: line 1: syntax error near unexpected token `esac'\nbash: -c: line 1: `esac'\nrc=2"
+  },
+  {
+   "index": 7,
+   "command": "then",
+   "output": "bash: -c: line 1: syntax error near unexpected token `then'\nbash: -c: line 1: `then'\nrc=2"
+  },
+  {
+   "index": 8,
+   "command": "else",
+   "output": "bash: -c: line 1: syntax error near unexpected token `else'\nbash: -c: line 1: `else'\nrc=2"
+  },
+  {
+   "index": 9,
+   "command": "elif",
+   "output": "bash: -c: line 1: syntax error near unexpected token `elif'\nbash: -c: line 1: `elif'\nrc=2"
+  },
+  {
+   "index": 10,
+   "command": "}",
+   "output": "bash: -c: line 1: syntax error near unexpected token `}'\nbash: -c: line 1: `}'\nrc=2"
+  },
+  {
+   "index": 11,
+   "command": "{",
+   "output": "bash: -c: line 2: syntax error: unexpected end of file\nrc=2"
+  },
+  {
+   "index": 12,
+   "command": "(",
+   "output": "bash: -c: line 2: syntax error: unexpected end of file\nrc=2"
+  },
+  {
+   "index": 13,
+   "command": ")",
+   "output": "bash: -c: line 1: syntax error near unexpected token `)'\nbash: -c: line 1: `)'\nrc=2"
+  },
+  {
+   "index": 14,
+   "command": "echo (",
+   "output": "bash: -c: line 1: syntax error near unexpected token `newline'\nbash: -c: line 1: `echo ('\nrc=2"
+  },
+  {
+   "index": 15,
+   "command": "echo )",
+   "output": "bash: -c: line 1: syntax error near unexpected token `)'\nbash: -c: line 1: `echo )'\nrc=2"
+  },
+  {
+   "index": 16,
+   "command": "echo \"unclosed",
+   "output": "bash: -c: line 1: unexpected EOF while looking for matching `\"'\nrc=2"
+  },
+  {
+   "index": 17,
+   "command": "echo 'unclosed",
+   "output": "bash: -c: line 1: unexpected EOF while looking for matching `''\nrc=2"
+  },
+  {
+   "index": 18,
+   "command": "echo `unclosed",
+   "output": "bash: -c: line 1: unexpected EOF while looking for matching ``'\nrc=2"
+  },
+  {
+   "index": 19,
+   "command": "echo $(",
+   "output": "bash: -c: line 2: unexpected EOF while looking for matching `)'\nrc=2"
+  },
+  {
+   "index": 20,
+   "command": "echo $((1+",
+   "output": "bash: -c: line 1: unexpected EOF while looking for matching `)'\nrc=2"
+  },
+  {
+   "index": 21,
+   "command": "echo $((1+))",
+   "output": "bash: 1+: syntax error: operand expected (error token is \"+\")\nrc=1"
+  },
+  {
+   "index": 22,
+   "command": "echo $((1/0))",
+   "output": "bash: 1/0: division by 0 (error token is \"0\")\nrc=1"
+  },
+  {
+   "index": 23,
+   "command": "echo $((a b))",
+   "output": "bash: a b: syntax error in expression (error token is \"b\")\nrc=1"
+  },
+  {
+   "index": 24,
+   "command": "echo ${",
+   "output": "bash: -c: line 1: unexpected EOF while looking for matching `}'\nrc=2"
+  },
+  {
+   "index": 25,
+   "command": "echo ${a",
+   "output": "bash: -c: line 1: unexpected EOF while looking for matching `}'\nrc=2"
+  },
+  {
+   "index": 26,
+   "command": "echo ${!}",
+   "output": "rc=0"
+  },
+  {
+   "index": 27,
+   "command": "echo ${#}",
+   "output": "0\nrc=0"
+  },
+  {
+   "index": 28,
+   "command": "echo ${a:b:c}",
+   "output": "rc=0"
+  },
+  {
+   "index": 29,
+   "command": "echo ${a/}",
+   "output": "rc=0"
+  },
+  {
+   "index": 30,
+   "command": "echo $((09))",
+   "output": "bash: 09: value too great for base (error token is \"09\")\nrc=1"
+  },
+  {
+   "index": 31,
+   "command": "echo $((1 2))",
+   "output": "bash: 1 2: syntax error in expression (error token is \"2\")\nrc=1"
+  },
+  {
+   "index": 32,
+   "command": "echo >",
+   "output": "bash: -c: line 1: syntax error near unexpected token `newline'\nbash: -c: line 1: `echo >'\nrc=2"
+  },
+  {
+   "index": 33,
+   "command": "echo >>",
+   "output": "bash: -c: line 1: syntax error near unexpected token `newline'\nbash: -c: line 1: `echo >>'\nrc=2"
+  },
+  {
+   "index": 34,
+   "command": "echo <",
+   "output": "bash: -c: line 1: syntax error near unexpected token `newline'\nbash: -c: line 1: `echo <'\nrc=2"
+  },
+  {
+   "index": 35,
+   "command": "cat < /tmp/w/nothere",
+   "output": "bash: /tmp/w/nothere: No such file or directory\nrc=1"
+  },
+  {
+   "index": 36,
+   "command": "echo hi > /tmp/w/nodir/x",
+   "output": "bash: /tmp/w/nodir/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 37,
+   "command": "echo hi > /tmp/w/d",
+   "output": "bash: /tmp/w/d: Is a directory\nrc=1"
+  },
+  {
+   "index": 38,
+   "command": "echo hi >> /tmp/w/d",
+   "output": "bash: /tmp/w/d: Is a directory\nrc=1"
+  },
+  {
+   "index": 39,
+   "command": "cat <<",
+   "output": "bash: -c: line 1: syntax error near unexpected token `newline'\nbash: -c: line 1: `cat <<'\nrc=2"
+  },
+  {
+   "index": 40,
+   "command": "cat <<<",
+   "output": "bash: -c: line 1: syntax error near unexpected token `newline'\nbash: -c: line 1: `cat <<<'\nrc=2"
+  },
+  {
+   "index": 41,
+   "command": "for",
+   "output": "bash: -c: line 1: syntax error near unexpected token `newline'\nbash: -c: line 1: `for'\nrc=2"
+  },
+  {
+   "index": 42,
+   "command": "for i",
+   "output": "bash: -c: line 2: syntax error: unexpected end of file\nrc=2"
+  },
+  {
+   "index": 43,
+   "command": "for i in",
+   "output": "bash: -c: line 2: syntax error: unexpected end of file\nrc=2"
+  },
+  {
+   "index": 44,
+   "command": "for i in 1 2; do",
+   "output": "bash: -c: line 2: syntax error: unexpected end of file\nrc=2"
+  },
+  {
+   "index": 45,
+   "command": "for i in 1 2; do echo $i",
+   "output": "bash: -c: line 2: syntax error: unexpected end of file\nrc=2"
+  },
+  {
+   "index": 46,
+   "command": "for ((i=0;i<2;i++)) ; do echo $i; done",
+   "output": "0\n1\nrc=0"
+  },
+  {
+   "index": 47,
+   "command": "for ((;;",
+   "output": "bash: -c: line 1: unexpected EOF while looking for matching `)'\nrc=2"
+  },
+  {
+   "index": 48,
+   "command": "while",
+   "output": "bash: -c: line 2: syntax error: unexpected end of file\nrc=2"
+  },
+  {
+   "index": 49,
+   "command": "while true",
+   "output": "bash: -c: line 2: syntax error: unexpected end of file\nrc=2"
+  },
+  {
+   "index": 50,
+   "command": "while true; do",
+   "output": "bash: -c: line 2: syntax error: unexpected end of file\nrc=2"
+  },
+  {
+   "index": 51,
+   "command": "until",
+   "output": "bash: -c: line 2: syntax error: unexpected end of file\nrc=2"
+  },
+  {
+   "index": 52,
+   "command": "case",
+   "output": "bash: -c: line 1: syntax error near unexpected token `newline'\nbash: -c: line 1: `case'\nrc=2"
+  },
+  {
+   "index": 53,
+   "command": "case x in",
+   "output": "bash: -c: line 2: syntax error: unexpected end of file\nrc=2"
+  },
+  {
+   "index": 54,
+   "command": "case x in a) echo a",
+   "output": "bash: -c: line 2: syntax error: unexpected end of file\nrc=2"
+  },
+  {
+   "index": 55,
+   "command": "case x in a) echo a;; esac",
+   "output": "rc=0"
+  },
+  {
+   "index": 56,
+   "command": "select",
+   "output": "bash: -c: line 1: syntax error near unexpected token `newline'\nbash: -c: line 1: `select'\nrc=2"
+  },
+  {
+   "index": 57,
+   "command": "function",
+   "output": "bash: -c: line 1: syntax error near unexpected token `newline'\nbash: -c: line 1: `function'\nrc=2"
+  },
+  {
+   "index": 58,
+   "command": "function f",
+   "output": "bash: -c: line 2: syntax error: unexpected end of file\nrc=2"
+  },
+  {
+   "index": 59,
+   "command": "function f {",
+   "output": "bash: -c: line 2: syntax error: unexpected end of file\nrc=2"
+  },
+  {
+   "index": 60,
+   "command": "f() { echo a",
+   "output": "bash: -c: line 2: syntax error: unexpected end of file\nrc=2"
+  },
+  {
+   "index": 61,
+   "command": "f() ",
+   "output": "bash: -c: line 2: syntax error: unexpected end of file\nrc=2"
+  },
+  {
+   "index": 62,
+   "command": "f(",
+   "output": "bash: -c: line 1: syntax error near unexpected token `newline'\nbash: -c: line 1: `f('\nrc=2"
+  },
+  {
+   "index": 63,
+   "command": "f()) {",
+   "output": "bash: -c: line 1: syntax error near unexpected token `)'\nbash: -c: line 1: `f()) {'\nrc=2"
+  },
+  {
+   "index": 64,
+   "command": "let",
+   "output": "bash: let: expression expected\nrc=1"
+  },
+  {
+   "index": 65,
+   "command": "let 1+",
+   "output": "bash: let: 1+: syntax error: operand expected (error token is \"+\")\nrc=1"
+  },
+  {
+   "index": 66,
+   "command": "let a=",
+   "output": "bash: let: a=: syntax error: operand expected (error token is \"=\")\nrc=1"
+  },
+  {
+   "index": 67,
+   "command": "let 1/0",
+   "output": "bash: let: 1/0: division by 0 (error token is \"0\")\nrc=1"
+  },
+  {
+   "index": 68,
+   "command": "declare -z x",
+   "output": "bash: declare: -z: invalid option\ndeclare: usage: declare [-aAfFgiIlnrtux] [name[=value] ...] or declare -p [-aAfFilnrtux] [name ...]\nrc=2"
+  },
+  {
+   "index": 69,
+   "command": "declare -i x=abc; echo $x",
+   "output": "0\nrc=0"
+  },
+  {
+   "index": 70,
+   "command": "declare -p nosuch",
+   "output": "bash: declare: nosuch: not found\nrc=1"
+  },
+  {
+   "index": 71,
+   "command": "declare -A",
+   "output": "declare -A BASH_ALIASES=()\ndeclare -A BASH_CMDS=()\nrc=0"
+  },
+  {
+   "index": 72,
+   "command": "readonly 1x=1",
+   "output": "bash: readonly: `1x=1': not a valid identifier\nrc=1"
+  },
+  {
+   "index": 73,
+   "command": "local x",
+   "output": "bash: local: can only be used in a function\nrc=1"
+  },
+  {
+   "index": 74,
+   "command": "return",
+   "output": "bash: return: can only `return' from a function or sourced script\nrc=2"
+  },
+  {
+   "index": 75,
+   "command": "break",
+   "output": "bash: break: only meaningful in a `for', `while', or `until' loop\nrc=0"
+  },
+  {
+   "index": 76,
+   "command": "continue",
+   "output": "bash: continue: only meaningful in a `for', `while', or `until' loop\nrc=0"
+  },
+  {
+   "index": 77,
+   "command": "break abc",
+   "output": "bash: break: only meaningful in a `for', `while', or `until' loop\nrc=0"
+  },
+  {
+   "index": 78,
+   "command": "continue 0",
+   "output": "bash: continue: only meaningful in a `for', `while', or `until' loop\nrc=0"
+  },
+  {
+   "index": 79,
+   "command": "shift abc",
+   "output": "bash: shift: abc: numeric argument required\nrc=1"
+  },
+  {
+   "index": 80,
+   "command": "shift 99",
+   "output": "rc=1"
+  },
+  {
+   "index": 81,
+   "command": "exit 1 2",
+   "output": "bash: exit: too many arguments\nrc=1"
+  },
+  {
+   "index": 82,
+   "command": "exit -1",
+   "output": "rc=255"
+  },
+  {
+   "index": 83,
+   "command": "exit 300",
+   "output": "rc=44"
+  },
+  {
+   "index": 84,
+   "command": "trap",
+   "output": "rc=0"
+  },
+  {
+   "index": 85,
+   "command": "trap -z",
+   "output": "bash: trap: -z: invalid option\ntrap: usage: trap [-lp] [[arg] signal_spec ...]\nrc=2"
+  },
+  {
+   "index": 86,
+   "command": "trap 'echo' NOSUCHSIG",
+   "output": "bash: trap: NOSUCHSIG: invalid signal specification\nrc=1"
+  },
+  {
+   "index": 87,
+   "command": "trap -p",
+   "output": "rc=0"
+  },
+  {
+   "index": 88,
+   "command": "wait abc",
+   "output": "bash: wait: `abc': not a pid or valid job spec\nrc=1"
+  },
+  {
+   "index": 89,
+   "command": "wait 99999",
+   "output": "bash: wait: pid 99999 is not a child of this shell\nrc=127"
+  },
+  {
+   "index": 90,
+   "command": "jobs -z",
+   "output": "bash: jobs: -z: invalid option\njobs: usage: jobs [-lnprs] [jobspec ...] or jobs -x command [args]\nrc=2"
+  },
+  {
+   "index": 91,
+   "command": "fg",
+   "output": "bash: fg: no job control\nrc=1"
+  },
+  {
+   "index": 92,
+   "command": "bg",
+   "output": "bash: bg: no job control\nrc=1"
+  },
+  {
+   "index": 93,
+   "command": "fg %9",
+   "output": "bash: fg: no job control\nrc=1"
+  },
+  {
+   "index": 94,
+   "command": "disown",
+   "output": "bash: disown: current: no such job\nrc=1"
+  },
+  {
+   "index": 95,
+   "command": "read",
+   "output": "rc=1"
+  },
+  {
+   "index": 96,
+   "command": "read -z x",
+   "output": "bash: read: -z: invalid option\nread: usage: read [-ers] [-a array] [-d delim] [-i text] [-n nchars] [-N nchars] [-p prompt] [-t timeout] [-u fd] [name ...]\nrc=2"
+  },
+  {
+   "index": 97,
+   "command": "read -t abc x",
+   "output": "bash: read: abc: invalid timeout specification\nrc=1"
+  },
+  {
+   "index": 98,
+   "command": "read -n abc x",
+   "output": "bash: read: abc: invalid number\nrc=1"
+  },
+  {
+   "index": 99,
+   "command": "read 1x",
+   "output": "bash: read: `1x': not a valid identifier\nrc=1"
+  },
+  {
+   "index": 100,
+   "command": "getopts",
+   "output": "getopts: usage: getopts optstring name [arg ...]\nrc=2"
+  },
+  {
+   "index": 101,
+   "command": "getopts a",
+   "output": "getopts: usage: getopts optstring name [arg ...]\nrc=2"
+  },
+  {
+   "index": 102,
+   "command": "getopts a b",
+   "output": "rc=1"
+  },
+  {
+   "index": 103,
+   "command": "hash nosuch",
+   "output": "bash: hash: nosuch: not found\nrc=1"
+  },
+  {
+   "index": 104,
+   "command": "hash -z",
+   "output": "bash: hash: -z: invalid option\nhash: usage: hash [-lr] [-p pathname] [-dt] [name ...]\nrc=2"
+  },
+  {
+   "index": 105,
+   "command": "help nosuch",
+   "output": "bash: help: no help topics match `nosuch'.  Try `help help' or `man -k nosuch' or `info nosuch'.\nrc=1"
+  },
+  {
+   "index": 106,
+   "command": "history -z",
+   "output": "bash: history: -z: invalid option\nhistory: usage: history [-c] [-d offset] [n] or history -anrw [filename] or history -ps arg [arg...]\nrc=2"
+  },
+  {
+   "index": 107,
+   "command": "history abc",
+   "output": "bash: history: abc: numeric argument required\nrc=1"
+  },
+  {
+   "index": 108,
+   "command": "history 1 2",
+   "output": "bash: history: too many arguments\nrc=1"
+  },
+  {
+   "index": 109,
+   "command": "pushd /tmp/w/nothere",
+   "output": "bash: pushd: /tmp/w/nothere: No such file or directory\nrc=1"
+  },
+  {
+   "index": 110,
+   "command": "pushd",
+   "output": "bash: pushd: no other directory\nrc=1"
+  },
+  {
+   "index": 111,
+   "command": "popd",
+   "output": "bash: popd: directory stack empty\nrc=1"
+  },
+  {
+   "index": 112,
+   "command": "dirs -z",
+   "output": "bash: dirs: -z: invalid number\ndirs: usage: dirs [-clpv] [+N] [-N]\nrc=2"
+  },
+  {
+   "index": 113,
+   "command": "umask abc",
+   "output": "bash: umask: `b': invalid symbolic mode operator\nrc=1"
+  },
+  {
+   "index": 114,
+   "command": "umask 999",
+   "output": "bash: umask: 999: octal number out of range\nrc=1"
+  },
+  {
+   "index": 115,
+   "command": "umask -z",
+   "output": "bash: umask: -z: invalid option\numask: usage: umask [-p] [-S] [mode]\nrc=2"
+  },
+  {
+   "index": 116,
+   "command": "ulimit -z",
+   "output": "bash: ulimit: -z: invalid option\nulimit: usage: ulimit [-SHabcdefiklmnpqrstuvxPRT] [limit]\nrc=2"
+  },
+  {
+   "index": 117,
+   "command": "ulimit abc",
+   "output": "bash: ulimit: abc: invalid number\nrc=1"
+  },
+  {
+   "index": 118,
+   "command": "ulimit -n abc",
+   "output": "bash: ulimit: abc: invalid number\nrc=1"
+  },
+  {
+   "index": 119,
+   "command": "ulimit -n -1",
+   "output": "bash: ulimit: -1: invalid option\nulimit: usage: ulimit [-SHabcdefiklmnpqrstuvxPRT] [limit]\nrc=2"
+  },
+  {
+   "index": 120,
+   "command": "eval",
+   "output": "rc=0"
+  },
+  {
+   "index": 121,
+   "command": "eval 'echo ('",
+   "output": "bash: eval: line 1: syntax error near unexpected token `newline'\nbash: eval: line 1: `echo ('\nrc=2"
+  },
+  {
+   "index": 122,
+   "command": "exec nosuchcmd",
+   "output": "bash: exec: nosuchcmd: not found\nrc=127"
+  },
+  {
+   "index": 123,
+   "command": "exec /tmp/w/a.txt",
+   "output": "bash: /tmp/w/a.txt: Permission denied\nbash: exec: /tmp/w/a.txt: cannot execute: Permission denied\nrc=126"
+  },
+  {
+   "index": 124,
+   "command": "builtin",
+   "output": "rc=0"
+  },
+  {
+   "index": 125,
+   "command": "builtin nosuch",
+   "output": "bash: builtin: nosuch: not a shell builtin\nrc=1"
+  },
+  {
+   "index": 126,
+   "command": "command",
+   "output": "rc=0"
+  },
+  {
+   "index": 127,
+   "command": "command -z",
+   "output": "bash: command: -z: invalid option\ncommand: usage: command [-pVv] command [arg ...]\nrc=2"
+  },
+  {
+   "index": 128,
+   "command": "enable -z",
+   "output": "bash: enable: -z: invalid option\nenable: usage: enable [-a] [-dnps] [-f filename] [name ...]\nrc=2"
+  },
+  {
+   "index": 129,
+   "command": "enable nosuch",
+   "output": "bash: enable: nosuch: not a shell builtin\nrc=1"
+  },
+  {
+   "index": 130,
+   "command": "mapfile",
+   "output": "rc=0"
+  },
+  {
+   "index": 131,
+   "command": "mapfile -z x",
+   "output": "bash: mapfile: -z: invalid option\nmapfile: usage: mapfile [-d delim] [-n count] [-O origin] [-s count] [-t] [-u fd] [-C callback] [-c quantum] [array]\nrc=2"
+  },
+  {
+   "index": 132,
+   "command": "mapfile -n abc x",
+   "output": "bash: mapfile: abc: invalid line count\nrc=1"
+  },
+  {
+   "index": 133,
+   "command": "unset -z x",
+   "output": "bash: unset: -z: invalid option\nunset: usage: unset [-f] [-v] [-n] [name ...]\nrc=2"
+  },
+  {
+   "index": 134,
+   "command": "unset -f nosuch",
+   "output": "rc=0"
+  },
+  {
+   "index": 135,
+   "command": "export -z",
+   "output": "bash: export: -z: invalid option\nexport: usage: export [-fn] [name[=value] ...] or export -p\nrc=2"
+  },
+  {
+   "index": 136,
+   "command": "export -n",
+   "output": "declare -x HOME=\"/home/ubuntu\"\ndeclare -x HOSTNAME=\"27979cc4beae\"\ndeclare -x LANG=\"en_US.UTF-8\"\ndeclare -x OLDPWD\ndeclare -x PATH=\"/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\"\ndeclare -x PWD=\"/tmp/w\"\ndeclare -x SHLVL=\"1\"\nrc=0"
+  },
+  {
+   "index": 137,
+   "command": "export -f nosuch",
+   "output": "bash: export: nosuch: not a function\nrc=1"
+  },
+  {
+   "index": 138,
+   "command": "set -o nosuch",
+   "output": "bash: set: nosuch: invalid option name\nrc=2"
+  },
+  {
+   "index": 139,
+   "command": "set +o nosuch",
+   "output": "bash: set: nosuch: invalid option name\nrc=2"
+  },
+  {
+   "index": 140,
+   "command": "set -e -z",
+   "output": "bash: set: -z: invalid option\nset: usage: set [-abefhkmnptuvxBCEHPT] [-o option-name] [--] [-] [arg ...]\nrc=2"
+  },
+  {
+   "index": 141,
+   "command": "shopt -s nosuch",
+   "output": "bash: shopt: nosuch: invalid shell option name\nrc=1"
+  },
+  {
+   "index": 142,
+   "command": "shopt -u nosuch",
+   "output": "bash: shopt: nosuch: invalid shell option name\nrc=1"
+  },
+  {
+   "index": 143,
+   "command": "shopt -o nosuch",
+   "output": "bash: shopt: nosuch: invalid option name\nrc=1"
+  },
+  {
+   "index": 144,
+   "command": "test 1 -eq",
+   "output": "bash: test: 1: unary operator expected\nrc=2"
+  },
+  {
+   "index": 145,
+   "command": "test -f",
+   "output": "rc=0"
+  },
+  {
+   "index": 146,
+   "command": "test -z -z",
+   "output": "rc=1"
+  },
+  {
+   "index": 147,
+   "command": "test 1 = 2 = 3",
+   "output": "bash: test: too many arguments\nrc=2"
+  },
+  {
+   "index": 148,
+   "command": "test ( 1",
+   "output": "bash: -c: line 1: syntax error near unexpected token `1'\nbash: -c: line 1: `test ( 1'\nrc=2"
+  },
+  {
+   "index": 149,
+   "command": "test ! ",
+   "output": "rc=0"
+  },
+  {
+   "index": 150,
+   "command": "[[ 1 -eq ]]",
+   "output": "bash: -c: line 1: unexpected argument `]]' to conditional binary operator\nbash: -c: line 1: syntax error near `]]'\nbash: -c: line 1: `[[ 1 -eq ]]'\nrc=2"
+  },
+  {
+   "index": 151,
+   "command": "[[ -f ]]",
+   "output": "bash: -c: line 1: unexpected argument `]]' to conditional unary operator\nbash: -c: line 1: syntax error near `]]'\nbash: -c: line 1: `[[ -f ]]'\nrc=2"
+  },
+  {
+   "index": 152,
+   "command": "[[ a == ]]",
+   "output": "bash: -c: line 1: unexpected argument `]]' to conditional binary operator\nbash: -c: line 1: syntax error near `]]'\nbash: -c: line 1: `[[ a == ]]'\nrc=2"
+  },
+  {
+   "index": 153,
+   "command": "[[ ( 1 ]]",
+   "output": "bash: -c: line 1: unexpected token `]]', expected `)'\nbash: -c: line 1: syntax error near `]]'\nbash: -c: line 1: `[[ ( 1 ]]'\nrc=2"
+  },
+  {
+   "index": 154,
+   "command": "[[ 1 ]] extra",
+   "output": "bash: -c: line 1: syntax error near unexpected token `extra'\nbash: -c: line 1: `[[ 1 ]] extra'\nrc=2"
+  },
+  {
+   "index": 155,
+   "command": "[[ ]]",
+   "output": "bash: -c: line 1: syntax error near `]]'\nbash: -c: line 1: `[[ ]]'\nrc=2"
+  },
+  {
+   "index": 156,
+   "command": "[ ]",
+   "output": "rc=1"
+  },
+  {
+   "index": 157,
+   "command": "[ 1 -gt 2 -a ]",
+   "output": "bash: [: argument expected\nrc=2"
+  },
+  {
+   "index": 158,
+   "command": "[ -n ]",
+   "output": "rc=0"
+  },
+  {
+   "index": 159,
+   "command": "[ -d ]",
+   "output": "rc=0"
+  },
+  {
+   "index": 160,
+   "command": "[ a = ]",
+   "output": "bash: [: a: unary operator expected\nrc=2"
+  },
+  {
+   "index": 161,
+   "command": "[ 1 -o ]",
+   "output": "bash: [: 1: unary operator expected\nrc=2"
+  },
+  {
+   "index": 162,
+   "command": "tar",
+   "output": "tar: You must specify one of the '-Acdtrux', '--delete' or '--test-label' options\nTry 'tar --help' or 'tar --usage' for more information.\nrc=2"
+  },
+  {
+   "index": 163,
+   "command": "tar -z",
+   "output": "tar: You must specify one of the '-Acdtrux', '--delete' or '--test-label' options\nTry 'tar --help' or 'tar --usage' for more information.\nrc=2"
+  },
+  {
+   "index": 164,
+   "command": "tar tf /tmp/w/nothere",
+   "output": "tar: /tmp/w/nothere: Cannot open: No such file or directory\ntar: Error is not recoverable: exiting now\nrc=2"
+  },
+  {
+   "index": 165,
+   "command": "tar cf",
+   "output": "tar: Old option 'f' requires an argument.\nTry 'tar --help' or 'tar --usage' for more information.\nrc=2"
+  },
+  {
+   "index": 166,
+   "command": "tar cf /tmp/w/x.tar /tmp/w/nothere",
+   "output": "tar: Removing leading `/' from member names\ntar: /tmp/w/nothere: Cannot stat: No such file or directory\ntar: Exiting with failure status due to previous errors\nrc=2"
+  },
+  {
+   "index": 167,
+   "command": "tar xf /tmp/w/a.txt",
+   "output": "tar: This does not look like a tar archive\ntar: Exiting with failure status due to previous errors\nrc=2"
+  },
+  {
+   "index": 168,
+   "command": "tar -c",
+   "output": "tar: Cowardly refusing to create an empty archive\nTry 'tar --help' or 'tar --usage' for more information.\nrc=2"
+  },
+  {
+   "index": 169,
+   "command": "tar --bogus",
+   "output": "tar: unrecognized option '--bogus'\nTry 'tar --help' or 'tar --usage' for more information.\nrc=64"
+  },
+  {
+   "index": 170,
+   "command": "tar tzf /tmp/w/a.txt",
+   "output": "\ngzip: stdin: not in gzip format\ntar: Child returned status 1\ntar: Error is not recoverable: exiting now\nrc=2"
+  },
+  {
+   "index": 171,
+   "command": "gzip /tmp/w/nothere",
+   "output": "gzip: /tmp/w/nothere: No such file or directory\nrc=1"
+  },
+  {
+   "index": 172,
+   "command": "gzip -z",
+   "output": "gzip: invalid option -- 'z'\nTry `gzip --help' for more information.\nrc=1"
+  },
+  {
+   "index": 173,
+   "command": "gzip -d /tmp/w/a.txt",
+   "output": "gzip: /tmp/w/a.txt: unknown suffix -- ignored\nrc=2"
+  },
+  {
+   "index": 174,
+   "command": "gzip -9 -1 /tmp/w/a.txt",
+   "output": "rc=0"
+  },
+  {
+   "index": 175,
+   "command": "gunzip /tmp/w/nothere",
+   "output": "gzip: /tmp/w/nothere.gz: No such file or directory\nrc=1"
+  },
+  {
+   "index": 176,
+   "command": "gunzip /tmp/w/a.txt",
+   "output": "gzip: /tmp/w/a.txt: unknown suffix -- ignored\nrc=2"
+  },
+  {
+   "index": 177,
+   "command": "zcat /tmp/w/nothere",
+   "output": "gzip: /tmp/w/nothere.gz: No such file or directory\nrc=1"
+  },
+  {
+   "index": 178,
+   "command": "zcat /tmp/w/a.txt",
+   "output": "\ngzip: /tmp/w/a.txt: not in gzip format\nrc=1"
+  },
+  {
+   "index": 179,
+   "command": "bzip2 /tmp/w/nothere",
+   "output": "bash: bzip2: command not found\nrc=127"
+  },
+  {
+   "index": 180,
+   "command": "bzip2 -d /tmp/w/a.txt",
+   "output": "bash: bzip2: command not found\nrc=127"
+  },
+  {
+   "index": 181,
+   "command": "xz /tmp/w/nothere",
+   "output": "bash: xz: command not found\nrc=127"
+  },
+  {
+   "index": 182,
+   "command": "xz -d /tmp/w/a.txt",
+   "output": "bash: xz: command not found\nrc=127"
+  },
+  {
+   "index": 183,
+   "command": "split",
+   "output": "rc=0"
+  },
+  {
+   "index": 184,
+   "command": "split /tmp/w/nothere",
+   "output": "split: cannot open '/tmp/w/nothere' for reading: No such file or directory\nrc=1"
+  },
+  {
+   "index": 185,
+   "command": "split -l abc /tmp/w/a.txt",
+   "output": "split: invalid number of lines: \u2018abc\u2019\nrc=1"
+  },
+  {
+   "index": 186,
+   "command": "split -b abc /tmp/w/a.txt",
+   "output": "split: invalid number of bytes: \u2018abc\u2019\nrc=1"
+  },
+  {
+   "index": 187,
+   "command": "paste /tmp/w/nothere",
+   "output": "paste: /tmp/w/nothere: No such file or directory\nrc=1"
+  },
+  {
+   "index": 188,
+   "command": "paste -z",
+   "output": "rc=0"
+  },
+  {
+   "index": 189,
+   "command": "paste -d",
+   "output": "paste: option requires an argument -- 'd'\nTry 'paste --help' for more information.\nrc=1"
+  },
+  {
+   "index": 190,
+   "command": "join",
+   "output": "join: missing operand\nTry 'join --help' for more information.\nrc=1"
+  },
+  {
+   "index": 191,
+   "command": "join /tmp/w/a.txt",
+   "output": "join: missing operand after \u2018/tmp/w/a.txt\u2019\nTry 'join --help' for more information.\nrc=1"
+  },
+  {
+   "index": 192,
+   "command": "join /tmp/w/a.txt /tmp/w/nothere",
+   "output": "join: /tmp/w/nothere: No such file or directory\nrc=1"
+  },
+  {
+   "index": 193,
+   "command": "join -z a b",
+   "output": "join: a: No such file or directory\nrc=1"
+  },
+  {
+   "index": 194,
+   "command": "comm",
+   "output": "comm: missing operand\nTry 'comm --help' for more information.\nrc=1"
+  },
+  {
+   "index": 195,
+   "command": "comm /tmp/w/a.txt",
+   "output": "comm: missing operand after \u2018/tmp/w/a.txt\u2019\nTry 'comm --help' for more information.\nrc=1"
+  },
+  {
+   "index": 196,
+   "command": "comm /tmp/w/a.txt /tmp/w/nothere",
+   "output": "comm: /tmp/w/nothere: No such file or directory\nrc=1"
+  },
+  {
+   "index": 197,
+   "command": "comm -z a b",
+   "output": "comm: a: No such file or directory\nrc=1"
+  },
+  {
+   "index": 198,
+   "command": "fold -w abc /tmp/w/a.txt",
+   "output": "fold: invalid number of columns: \u2018abc\u2019\nrc=1"
+  },
+  {
+   "index": 199,
+   "command": "fold -w 0 /tmp/w/a.txt",
+   "output": "fold: invalid number of columns: \u20180\u2019: Numerical result out of range\nrc=1"
+  },
+  {
+   "index": 200,
+   "command": "fold /tmp/w/nothere",
+   "output": "fold: /tmp/w/nothere: No such file or directory\nrc=1"
+  },
+  {
+   "index": 201,
+   "command": "fold -z",
+   "output": "fold: invalid option -- 'z'\nTry 'fold --help' for more information.\nrc=1"
+  },
+  {
+   "index": 202,
+   "command": "fmt -w abc /tmp/w/a.txt",
+   "output": "fmt: invalid width: \u2018abc\u2019\nrc=1"
+  },
+  {
+   "index": 203,
+   "command": "fmt /tmp/w/nothere",
+   "output": "fmt: cannot open '/tmp/w/nothere' for reading: No such file or directory\nrc=1"
+  },
+  {
+   "index": 204,
+   "command": "nl /tmp/w/nothere",
+   "output": "nl: /tmp/w/nothere: No such file or directory\nrc=1"
+  },
+  {
+   "index": 205,
+   "command": "nl -z",
+   "output": "nl: invalid option -- 'z'\nTry 'nl --help' for more information.\nrc=1"
+  },
+  {
+   "index": 206,
+   "command": "nl -b q /tmp/w/a.txt",
+   "output": "nl: invalid body numbering style: \u2018q\u2019\nTry 'nl --help' for more information.\nrc=1"
+  },
+  {
+   "index": 207,
+   "command": "nl -w abc /tmp/w/a.txt",
+   "output": "nl: invalid line number field width: \u2018abc\u2019\nrc=1"
+  },
+  {
+   "index": 208,
+   "command": "rev /tmp/w/nothere",
+   "output": "rev: cannot open /tmp/w/nothere: No such file or directory\nrc=1"
+  },
+  {
+   "index": 209,
+   "command": "rev -z",
+   "output": "rev: invalid option -- 'z'\nTry 'rev --help' for more information.\nrc=1"
+  },
+  {
+   "index": 210,
+   "command": "tac /tmp/w/nothere",
+   "output": "tac: failed to open '/tmp/w/nothere' for reading: No such file or directory\nrc=1"
+  },
+  {
+   "index": 211,
+   "command": "tac -z",
+   "output": "tac: invalid option -- 'z'\nTry 'tac --help' for more information.\nrc=1"
+  },
+  {
+   "index": 212,
+   "command": "expand /tmp/w/nothere",
+   "output": "expand: /tmp/w/nothere: No such file or directory\nrc=1"
+  },
+  {
+   "index": 213,
+   "command": "expand -t abc /tmp/w/a.txt",
+   "output": "expand: tab size contains invalid character(s): \u2018abc\u2019\nrc=1"
+  },
+  {
+   "index": 214,
+   "command": "unexpand /tmp/w/nothere",
+   "output": "unexpand: /tmp/w/nothere: No such file or directory\nrc=1"
+  },
+  {
+   "index": 215,
+   "command": "unexpand -t abc /tmp/w/a.txt",
+   "output": "unexpand: tab size contains invalid character(s): \u2018abc\u2019\nrc=1"
+  },
+  {
+   "index": 216,
+   "command": "column /tmp/w/nothere",
+   "output": "column: /tmp/w/nothere: No such file or directory\nrc=1"
+  },
+  {
+   "index": 217,
+   "command": "column -z",
+   "output": "column: invalid option -- 'z'\nTry 'column --help' for more information.\nrc=1"
+  },
+  {
+   "index": 218,
+   "command": "column -c abc /tmp/w/a.txt",
+   "output": "column: invalid columns argument: 'abc'\nrc=1"
+  },
+  {
+   "index": 219,
+   "command": "shuf /tmp/w/nothere",
+   "output": "shuf: /tmp/w/nothere: No such file or directory\nrc=1"
+  },
+  {
+   "index": 220,
+   "command": "shuf -n abc /tmp/w/a.txt",
+   "output": "shuf: invalid line count: \u2018abc\u2019\nrc=1"
+  },
+  {
+   "index": 221,
+   "command": "shuf -z",
+   "output": "rc=0"
+  },
+  {
+   "index": 222,
+   "command": "shuf -i 5-1",
+   "output": "shuf: invalid input range: \u20185-1\u2019\nrc=1"
+  },
+  {
+   "index": 223,
+   "command": "shuf -i abc",
+   "output": "shuf: invalid input range: \u2018abc\u2019\nrc=1"
+  },
+  {
+   "index": 224,
+   "command": "tee -z",
+   "output": "tee: invalid option -- 'z'\nTry 'tee --help' for more information.\nrc=1"
+  },
+  {
+   "index": 225,
+   "command": "tee /tmp/w/d",
+   "output": "tee: /tmp/w/d: Is a directory\nrc=1"
+  },
+  {
+   "index": 226,
+   "command": "xargs",
+   "output": "rc=0"
+  },
+  {
+   "index": 227,
+   "command": "xargs -z",
+   "output": "xargs: invalid option -- 'z'\nTry 'xargs --help' for more information.\nrc=1"
+  },
+  {
+   "index": 228,
+   "command": "xargs -n 0 echo",
+   "output": "xargs: value 0 for -n option should be >= 1\nTry 'xargs --help' for more information.\nrc=1"
+  },
+  {
+   "index": 229,
+   "command": "xargs -s abc echo",
+   "output": "xargs: invalid number \"abc\" for -s option\nTry 'xargs --help' for more information.\nrc=1"
+  },
+  {
+   "index": 230,
+   "command": "xargs -P abc echo",
+   "output": "xargs: invalid number \"abc\" for -P option\nTry 'xargs --help' for more information.\nrc=1"
+  },
+  {
+   "index": 231,
+   "command": "xargs nosuchcommand",
+   "output": "xargs: nosuchcommand: No such file or directory\nrc=127"
+  },
+  {
+   "index": 232,
+   "command": "stat /tmp/w/nothere /tmp/w/a.txt",
+   "output": "  File: /tmp/w/a.txt\n  Size: 17        \tBlocks: 8          IO Block: 4096   regular file\nDevice: 0,44\tInode: 1237931     Links: 1\nAccess: (0644/-rw-r--r--)  Uid: ( 1000/  ubuntu)   Gid: ( 1000/  ubuntu)\nAccess: 2026-12-11 07:53:48.332721528 +0000\nModify: 2026-12-11 07:53:48.333096815 +0000\nChange: 2026-12-11 07:53:48.333096815 +0000\n Birth: 2026-12-11 07:53:48.332721528 +0000\nstat: cannot statx '/tmp/w/nothere': No such file or directory\nrc=1"
+  },
+  {
+   "index": 233,
+   "command": "stat -c %Q /tmp/w/a.txt",
+   "output": "?\nrc=0"
+  },
+  {
+   "index": 234,
+   "command": "stat -c",
+   "output": "stat: option requires an argument -- 'c'\nTry 'stat --help' for more information.\nrc=1"
+  },
+  {
+   "index": 235,
+   "command": "stat -f /tmp/w/nothere",
+   "output": "stat: cannot read file system information for '/tmp/w/nothere': No such file or directory\nrc=1"
+  },
+  {
+   "index": 236,
+   "command": "od -t z /tmp/w/a.txt",
+   "output": "od: invalid character 'z' in type string \u2018z\u2019\nrc=1"
+  },
+  {
+   "index": 237,
+   "command": "od -N abc /tmp/w/a.txt",
+   "output": "od: invalid -N argument 'abc'\nrc=1"
+  },
+  {
+   "index": 238,
+   "command": "od -j abc /tmp/w/a.txt",
+   "output": "od: invalid -j argument 'abc'\nrc=1"
+  },
+  {
+   "index": 239,
+   "command": "od -A z /tmp/w/a.txt",
+   "output": "od: invalid output address radix 'z'; it must be one character from [doxn]\nrc=1"
+  },
+  {
+   "index": 240,
+   "command": "hexdump",
+   "output": "rc=0"
+  },
+  {
+   "index": 241,
+   "command": "hexdump /tmp/w/nothere",
+   "output": "hexdump: /tmp/w/nothere: No such file or directory\nhexdump: all input file arguments failed\nrc=1"
+  },
+  {
+   "index": 242,
+   "command": "hexdump -z /tmp/w/a.txt",
+   "output": "hexdump: invalid option -- 'z'\nTry 'hexdump --help' for more information.\nrc=1"
+  },
+  {
+   "index": 243,
+   "command": "hexdump -n abc /tmp/w/a.txt",
+   "output": "hexdump: failed to parse length: 'abc': Invalid argument\nrc=1"
+  },
+  {
+   "index": 244,
+   "command": "base64 /tmp/w/nothere",
+   "output": "base64: /tmp/w/nothere: No such file or directory\nrc=1"
+  },
+  {
+   "index": 245,
+   "command": "base64 -d /tmp/w/a.txt",
+   "output": "jZai\ufffd\ufffdj\u0006\ufffd\ufffdbase64: invalid input\nrc=1"
+  },
+  {
+   "index": 246,
+   "command": "base64 -w abc /tmp/w/a.txt",
+   "output": "base64: invalid wrap size: \u2018abc\u2019\nrc=1"
+  },
+  {
+   "index": 247,
+   "command": "md5sum /tmp/w/nothere",
+   "output": "md5sum: /tmp/w/nothere: No such file or directory\nrc=1"
+  },
+  {
+   "index": 248,
+   "command": "md5sum -c /tmp/w/nothere",
+   "output": "md5sum: /tmp/w/nothere: No such file or directory\nrc=1"
+  },
+  {
+   "index": 249,
+   "command": "md5sum -z",
+   "output": "d41d8cd98f00b204e9800998ecf8427e  -\u0000\nrc=0"
+  },
+  {
+   "index": 250,
+   "command": "sha256sum /tmp/w/nothere",
+   "output": "sha256sum: /tmp/w/nothere: No such file or directory\nrc=1"
+  },
+  {
+   "index": 251,
+   "command": "sha256sum -c /tmp/w/a.txt",
+   "output": "sha256sum: /tmp/w/a.txt: no properly formatted checksum lines found\nrc=1"
+  },
+  {
+   "index": 252,
+   "command": "cksum /tmp/w/nothere",
+   "output": "cksum: /tmp/w/nothere: No such file or directory\nrc=1"
+  },
+  {
+   "index": 253,
+   "command": "truncate",
+   "output": "truncate: you must specify either \u2018--size\u2019 or \u2018--reference\u2019\nTry 'truncate --help' for more information.\nrc=1"
+  },
+  {
+   "index": 254,
+   "command": "truncate /tmp/w/a.txt",
+   "output": "truncate: you must specify either \u2018--size\u2019 or \u2018--reference\u2019\nTry 'truncate --help' for more information.\nrc=1"
+  },
+  {
+   "index": 255,
+   "command": "truncate -s abc /tmp/w/a.txt",
+   "output": "truncate: Invalid number: \u2018abc\u2019\nrc=1"
+  },
+  {
+   "index": 256,
+   "command": "truncate -s 1 /tmp/w/nodir/x",
+   "output": "truncate: cannot open '/tmp/w/nodir/x' for writing: No such file or directory\nrc=1"
+  },
+  {
+   "index": 257,
+   "command": "install",
+   "output": "install: missing file operand\nTry 'install --help' for more information.\nrc=1"
+  },
+  {
+   "index": 258,
+   "command": "install /tmp/w/a.txt",
+   "output": "install: missing destination file operand after '/tmp/w/a.txt'\nTry 'install --help' for more information.\nrc=1"
+  },
+  {
+   "index": 259,
+   "command": "install /tmp/w/nothere /tmp/w/x",
+   "output": "install: cannot stat '/tmp/w/nothere': No such file or directory\nrc=1"
+  },
+  {
+   "index": 260,
+   "command": "install -m abc /tmp/w/a.txt /tmp/w/x",
+   "output": "install: invalid mode \u2018abc\u2019\nrc=1"
+  },
+  {
+   "index": 261,
+   "command": "mktemp -z",
+   "output": "mktemp: invalid option -- 'z'\nTry 'mktemp --help' for more information.\nrc=1"
+  },
+  {
+   "index": 262,
+   "command": "mktemp /tmp/w/noX",
+   "output": "mktemp: too few X's in template \u2018/tmp/w/noX\u2019\nrc=1"
+  },
+  {
+   "index": 263,
+   "command": "mktemp /tmp/w/nodir/XXXX",
+   "output": "mktemp: failed to create file via template \u2018/tmp/w/nodir/XXXX\u2019: No such file or directory\nrc=1"
+  },
+  {
+   "index": 264,
+   "command": "shred /tmp/w/nothere",
+   "output": "shred: /tmp/w/nothere: failed to open for writing: No such file or directory\nrc=1"
+  },
+  {
+   "index": 265,
+   "command": "shred -n abc /tmp/w/a.txt",
+   "output": "shred: invalid number of passes: \u2018abc\u2019\nrc=1"
+  },
+  {
+   "index": 266,
+   "command": "tr -d",
+   "output": "tr: missing operand\nTry 'tr --help' for more information.\nrc=1"
+  },
+  {
+   "index": 267,
+   "command": "tr -s",
+   "output": "tr: missing operand\nTry 'tr --help' for more information.\nrc=1"
+  },
+  {
+   "index": 268,
+   "command": "tr -c",
+   "output": "tr: missing operand\nTry 'tr --help' for more information.\nrc=1"
+  },
+  {
+   "index": 269,
+   "command": "tr abc",
+   "output": "tr: missing operand after \u2018abc\u2019\nTwo strings must be given when translating.\nTry 'tr --help' for more information.\nrc=1"
+  },
+  {
+   "index": 270,
+   "command": "tr 'a-' b",
+   "output": "rc=0"
+  },
+  {
+   "index": 271,
+   "command": "tr 'z-a' b",
+   "output": "tr: range-endpoints of 'z-a' are in reverse collating sequence order\nrc=1"
+  },
+  {
+   "index": 272,
+   "command": "nohup",
+   "output": "nohup: missing operand\nTry 'nohup --help' for more information.\nrc=125"
+  },
+  {
+   "index": 273,
+   "command": "nohup nosuchcommand",
+   "output": "nohup: failed to run command 'nosuchcommand': No such file or directory\nrc=127"
+  },
+  {
+   "index": 274,
+   "command": "timeout",
+   "output": "Try 'timeout --help' for more information.\nrc=125"
+  },
+  {
+   "index": 275,
+   "command": "timeout abc sleep 1",
+   "output": "timeout: invalid time interval \u2018abc\u2019\nTry 'timeout --help' for more information.\nrc=125"
+  },
+  {
+   "index": 276,
+   "command": "timeout 1",
+   "output": "Try 'timeout --help' for more information.\nrc=125"
+  },
+  {
+   "index": 277,
+   "command": "timeout 1 nosuchcommand",
+   "output": "timeout: failed to run command \u2018nosuchcommand\u2019: No such file or directory\nrc=127"
+  },
+  {
+   "index": 278,
+   "command": "timeout -s NOSIG 1 sleep 1",
+   "output": "timeout: \u2018NOSIG\u2019: invalid signal\nTry 'timeout --help' for more information.\nrc=125"
+  },
+  {
+   "index": 279,
+   "command": "nice -n abc ls",
+   "output": "nice: invalid adjustment \u2018abc\u2019\nrc=125"
+  },
+  {
+   "index": 280,
+   "command": "nice nosuchcommand",
+   "output": "nice: \u2018nosuchcommand\u2019: No such file or directory\nrc=127"
+  },
+  {
+   "index": 281,
+   "command": "env -u",
+   "output": "env: option requires an argument -- 'u'\nTry 'env --help' for more information.\nrc=125"
+  },
+  {
+   "index": 282,
+   "command": "env -i nosuchcommand",
+   "output": "env: \u2018nosuchcommand\u2019: No such file or directory\nrc=127"
+  },
+  {
+   "index": 283,
+   "command": "env =x",
+   "output": "HOSTNAME=27979cc4beae\nPWD=/tmp/w\nHOME=/home/ubuntu\nLANG=en_US.UTF-8\nSHLVL=0\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n_=/usr/bin/env\n=x\nrc=0"
+  },
+  {
+   "index": 284,
+   "command": "printenv -z",
+   "output": "printenv: invalid option -- 'z'\nTry 'printenv --help' for more information.\nrc=2"
+  },
+  {
+   "index": 285,
+   "command": "watch",
+   "output": "\nUsage:\n watch [options] command\n\nOptions:\n  -b, --beep             beep if command has a non-zero exit\n  -c, --color            interpret ANSI color and style sequences\n  -C, --no-color         do not interpret ANSI color and style sequences\n  -d, --differences[=<permanent>]\n                         highlight changes between updates\n  -e, --errexit          exit if command has a non-zero exit\n  -g, --chgexit          exit when output from command changes\n  -q, --equexit <cycles>\n                         exit when output from command does not change\n  -n, --interval <secs>  seconds to wait between updates\n  -p, --precise          attempt run command in precise intervals\n  -r, --no-rerun         do not rerun program on window resize\n  -t, --no-title         turn off header\n  -w, --no-wrap          turn off line wrapping\n  -x, --exec             pass command to exec instead of \"sh -c\"\n\n -h, --help     display this help and exit\n -v, --version  output version information and exit\n\nFor more details see watch(1).\nrc=1"
+  },
+  {
+   "index": 286,
+   "command": "watch -n abc ls",
+   "output": "watch: failed to parse argument: 'abc': Invalid argument\nrc=1"
+  },
+  {
+   "index": 287,
+   "command": "yes --bogus",
+   "output": "yes: unrecognized option '--bogus'\nTry 'yes --help' for more information.\nrc=1"
+  },
+  {
+   "index": 288,
+   "command": "tty -z",
+   "output": "tty: invalid option -- 'z'\nTry 'tty --help' for more information.\nrc=2"
+  },
+  {
+   "index": 289,
+   "command": "logname extra",
+   "output": "logname: extra operand \u2018extra\u2019\nTry 'logname --help' for more information.\nrc=1"
+  },
+  {
+   "index": 290,
+   "command": "users extra",
+   "output": "rc=0"
+  },
+  {
+   "index": 291,
+   "command": "who -z",
+   "output": "who: invalid option -- 'z'\nTry 'who --help' for more information.\nrc=1"
+  },
+  {
+   "index": 292,
+   "command": "w -z",
+   "output": "w: invalid option -- 'z'\n\nUsage:\n w [options] [user]\n\nOptions:\n -h, --no-header     do not print header\n -u, --no-current    ignore current process username\n -s, --short         short format\n -f, --from          show remote hostname field\n -o, --old-style     old style output\n -i, --ip-addr       display IP address instead of hostname (if possible)\n -p, --pids          show the PID(s) of processes in WHAT\n\n     --help     display this help and exit\n -V, --version  output version information and exit\n\nFor more details see w(1).\nrc=1"
+  },
+  {
+   "index": 293,
+   "command": "uptime -z",
+   "output": "uptime: invalid option -- 'z'\n\nUsage:\n uptime [options]\n\nOptions:\n -p, --pretty   show uptime in pretty format\n -h, --help     display this help and exit\n -s, --since    system up since\n -V, --version  output version information and exit\n\nFor more details see uptime(1).\nrc=1"
+  },
+  {
+   "index": 294,
+   "command": "free -z",
+   "output": "free: invalid option -- 'z'\n\nUsage:\n free [options]\n\nOptions:\n -b, --bytes         show output in bytes\n     --kilo          show output in kilobytes\n     --mega          show output in megabytes\n     --giga          show output in gigabytes\n     --tera          show output in terabytes\n     --peta          show output in petabytes\n -k, --kibi          show output in kibibytes\n -m, --mebi          show output in mebibytes\n -g, --gibi          show output in gibibytes\n     --tebi          show output in tebibytes\n     --pebi          show output in pebibytes\n -h, --human         show human-readable output\n     --si            use powers of 1000 not 1024\n -l, --lohi          show detailed low and high memory statistics\n -L, --line          show output on a single line\n -t, --total         show total for RAM + swap\n -v, --committed     show committed memory and commit limit\n -s N, --seconds N   repeat printing every N seconds\n -c N, --count N     repeat printing N times, then exit\n -w, --wide          wide output\n\n     --help     display this help and exit\n -V, --version  output version information and exit\n\nFor more details see free(1).\nrc=1"
+  },
+  {
+   "index": 295,
+   "command": "free -s abc",
+   "output": "free: seconds argument failed: 'abc': Invalid argument\nrc=1"
+  },
+  {
+   "index": 296,
+   "command": "ps -z",
+   "output": "error: unsupported SysV option\n\nUsage:\n ps [options]\n\n Try 'ps --help <simple|list|output|threads|misc|all>'\n  or 'ps --help <s|l|o|t|m|a>'\n for additional help text.\n\nFor more details see ps(1).\nrc=1"
+  },
+  {
+   "index": 297,
+   "command": "ps -p abc",
+   "output": "error: process ID list syntax error\n\nUsage:\n ps [options]\n\n Try 'ps --help <simple|list|output|threads|misc|all>'\n  or 'ps --help <s|l|o|t|m|a>'\n for additional help text.\n\nFor more details see ps(1).\nrc=1"
+  },
+  {
+   "index": 298,
+   "command": "ps -p 999999",
+   "output": "    PID TTY          TIME CMD\nrc=1"
+  },
+  {
+   "index": 299,
+   "command": "pgrep",
+   "output": "pgrep: no matching criteria specified\nTry `pgrep --help' for more information.\nrc=2"
+  },
+  {
+   "index": 300,
+   "command": "pgrep -z x",
+   "output": "pgrep: invalid option -- 'z'\n\nUsage:\n pgrep [options] <pattern>\n\nOptions:\n -d, --delimiter <string>  specify output delimiter\n -l, --list-name           list PID and process name\n -a, --list-full           list PID and full command line\n -v, --inverse             negates the matching\n -w, --lightweight         list all TID\n -c, --count               count of matching processes\n -f, --full                use full process name to match\n -g, --pgroup <PGID,...>   match listed process group IDs\n -G, --group <GID,...>     match real group IDs\n -i, --ignore-case         match case insensitively\n -n, --newest              select most recently started\n -o, --oldest              select least recently started\n -O, --older <seconds>     select where older than seconds\n -P, --parent <PPID,...>   match only child processes of the given parent\n -s, --session <SID,...>   match session IDs\n     --signal <sig>        signal to send (either number or name)\n -t, --terminal <tty,...>  match by controlling terminal\n -u, --euid <ID,...>       match by effective IDs\n -U, --uid <ID,...>        match by real IDs\n -x, --exact               match exactly with the command name\n -F, --pidfile <file>      read PIDs from file\n -L, --logpidfile          fail if PID file is not locked\n -r, --runstates <state>   match runstates [D,S,Z,...]\n -A, --ignore-ancestors    exclude our ancestors from results\n --cgroup <grp,...>        match by cgroup v2 names\n --ns <PID>                match the processes that belong to the same\n                           namespace as <pid>\n --nslist <ns,...>         list which namespaces will be considered for\n                           the --ns option.\n                           Available namespaces: ipc, mnt, net, pid, user, uts\n\n -h, --help     display this help and exit\n -V, --version  output version information and exit\n\nFor more details see pgrep(1).\nrc=2"
+  },
+  {
+   "index": 301,
+   "command": "pkill",
+   "output": "pkill: no matching criteria specified\nTry `pkill --help' for more information.\nrc=2"
+  },
+  {
+   "index": 302,
+   "command": "pkill -z x",
+   "output": "pkill: invalid option -- 'z'\n\nUsage:\n pkill [options] <pattern>\n\nOptions:\n -<sig>                    signal to send (either number or name)\n -H, --require-handler     match only if signal handler is present\n -q, --queue <value>       integer value to be sent with the signal\n -e, --echo                display what is killed\n -c, --count               count of matching processes\n -f, --full                use full process name to match\n -g, --pgroup <PGID,...>   match listed process group IDs\n -G, --group <GID,...>     match real group IDs\n -i, --ignore-case         match case insensitively\n -n, --newest              select most recently started\n -o, --oldest              select least recently started\n -O, --older <seconds>     select where older than seconds\n -P, --parent <PPID,...>   match only child processes of the given parent\n -s, --session <SID,...>   match session IDs\n     --signal <sig>        signal to send (either number or name)\n -t, --terminal <tty,...>  match by controlling terminal\n -u, --euid <ID,...>       match by effective IDs\n -U, --uid <ID,...>        match by real IDs\n -x, --exact               match exactly with the command name\n -F, --pidfile <file>      read PIDs from file\n -L, --logpidfile          fail if PID file is not locked\n -r, --runstates <state>   match runstates [D,S,Z,...]\n -A, --ignore-ancestors    exclude our ancestors from results\n --cgroup <grp,...>        match by cgroup v2 names\n --ns <PID>                match the processes that belong to the same\n                           namespace as <pid>\n --nslist <ns,...>         list which namespaces will be considered for\n                           the --ns option.\n                           Available namespaces: ipc, mnt, net, pid, user, uts\n\n -h, --help     display this help and exit\n -V, --version  output version information and exit\n\nFor more details see pgrep(1).\nrc=2"
+  },
+  {
+   "index": 303,
+   "command": "top -z",
+   "output": "top: invalid option -- 'z'\nrc=1"
+  },
+  {
+   "index": 304,
+   "command": "top -b -n abc",
+   "output": "top: bad iterations argument 'abc'\nrc=1"
+  },
+  {
+   "index": 305,
+   "command": "lsof -z",
+   "output": "lsof: illegal option character: z\nlsof 4.95.0\n latest revision: https://github.com/lsof-org/lsof\n latest FAQ: https://github.com/lsof-org/lsof/blob/master/00FAQ\n latest (non-formatted) man page: https://github.com/lsof-org/lsof/blob/master/Lsof.8\n usage: [-?abhKlnNoOPRtUvVX] [+|-c c] [+|-d s] [+D D] [+|-E] [+|-e s] [+|-f[gG]]\n [-F [f]] [-g [s]] [-i [i]] [+|-L [l]] [+m [m]] [+|-M] [-o [o]] [-p s]\n [+|-r [t]] [-s [p:s]] [-S [t]] [-T [t]] [-u s] [+|-w] [-x [fl]] [--] [names]\nUse the ``-h'' option to get more help information.\nrc=1"
+  },
+  {
+   "index": 306,
+   "command": "mount -z",
+   "output": "mount: invalid option -- 'z'\nTry 'mount --help' for more information.\nrc=1"
+  },
+  {
+   "index": 307,
+   "command": "mount /dev/nosuch /mnt",
+   "output": "mount: /mnt: must be superuser to use mount.\n       dmesg(1) may have more information after failed mount system call.\nrc=32"
+  },
+  {
+   "index": 308,
+   "command": "umount /nosuch",
+   "output": "umount: /nosuch: No such file or directory\nrc=1"
+  },
+  {
+   "index": 309,
+   "command": "umount",
+   "output": "umount: bad usage\nTry 'umount --help' for more information.\nrc=1"
+  },
+  {
+   "index": 310,
+   "command": "dmesg -z",
+   "output": "dmesg: invalid option -- 'z'\nTry 'dmesg --help' for more information.\nrc=1"
+  },
+  {
+   "index": 311,
+   "command": "hostname -z",
+   "output": "Usage: hostname [-b] {hostname|-F file}         set host name (from file)\n       hostname [-a|-A|-d|-f|-i|-I|-s|-y]       display formatted name\n       hostname                                 display host name\n\n       {yp,nis,}domainname {nisdomain|-F file}  set NIS domain name (from file)\n       {yp,nis,}domainname                      display NIS domain name\n\n       dnsdomainname                            display dns domain name\n\n       hostname -V|--version|-h|--help          print info and exit\n\nProgram name:\n       {yp,nis,}domainname=hostname -y\n       dnsdomainname=hostname -d\n\nProgram options:\n    -a, --alias            alias names\n    -A, --all-fqdns        all long host names (FQDNs)\n    -b, --boot             set default hostname if none available\n    -d, --domain           DNS domain name\n    -f, --fqdn, --long     long host name (FQDN)\n    -F, --file             read host name or NIS domain name from given file\n    -i, --ip-address       addresses for the host name\n    -I, --all-ip-addresses all addresses for the host\n    -s, --short            short host name\n    -y, --yp, --nis        NIS/YP domain name\n\nDescription:\n   This command can get or set the host name or the NIS domain name. You can\n   also get the DNS domain or the FQDN (fully qualified domain name).\n   Unless you are using bind or NIS for host lookups you can change the\n   FQDN (Fully Qualified Domain Name) and the DNS domain name (which is\n   part of the FQDN) in the /etc/hosts file.\nhostname: invalid option -- 'z'\nrc=255"
+  },
+  {
+   "index": 312,
+   "command": "hostname a b",
+   "output": "Usage: hostname [-b] {hostname|-F file}         set host name (from file)\n       hostname [-a|-A|-d|-f|-i|-I|-s|-y]       display formatted name\n       hostname                                 display host name\n\n       {yp,nis,}domainname {nisdomain|-F file}  set NIS domain name (from file)\n       {yp,nis,}domainname                      display NIS domain name\n\n       dnsdomainname                            display dns domain name\n\n       hostname -V|--version|-h|--help          print info and exit\n\nProgram name:\n       {yp,nis,}domainname=hostname -y\n       dnsdomainname=hostname -d\n\nProgram options:\n    -a, --alias            alias names\n    -A, --all-fqdns        all long host names (FQDNs)\n    -b, --boot             set default hostname if none available\n    -d, --domain           DNS domain name\n    -f, --fqdn, --long     long host name (FQDN)\n    -F, --file             read host name or NIS domain name from given file\n    -i, --ip-address       addresses for the host name\n    -I, --all-ip-addresses all addresses for the host\n    -s, --short            short host name\n    -y, --yp, --nis        NIS/YP domain name\n\nDescription:\n   This command can get or set the host name or the NIS domain name. You can\n   also get the DNS domain or the FQDN (fully qualified domain name).\n   Unless you are using bind or NIS for host lookups you can change the\n   FQDN (Fully Qualified Domain Name) and the DNS domain name (which is\n   part of the FQDN) in the /etc/hosts file.\nrc=255"
+  },
+  {
+   "index": 313,
+   "command": "uname -z",
+   "output": "uname: invalid option -- 'z'\nTry 'uname --help' for more information.\nrc=1"
+  },
+  {
+   "index": 314,
+   "command": "arch -z",
+   "output": "arch: invalid option -- 'z'\nTry 'arch --help' for more information.\nrc=1"
+  },
+  {
+   "index": 315,
+   "command": "nproc -z",
+   "output": "nproc: invalid option -- 'z'\nTry 'nproc --help' for more information.\nrc=1"
+  },
+  {
+   "index": 316,
+   "command": "nproc abc",
+   "output": "nproc: extra operand \u2018abc\u2019\nTry 'nproc --help' for more information.\nrc=1"
+  },
+  {
+   "index": 317,
+   "command": "getconf",
+   "output": "Usage: getconf [-v specification] variable_name [pathname]\n       getconf -a [pathname]\nrc=2"
+  },
+  {
+   "index": 318,
+   "command": "getconf NOSUCH",
+   "output": "getconf: Unrecognized variable `NOSUCH'\nrc=2"
+  },
+  {
+   "index": 319,
+   "command": "getconf -z",
+   "output": "getconf: Unrecognized variable `-z'\nrc=2"
+  },
+  {
+   "index": 320,
+   "command": "locale -z",
+   "output": "locale: invalid option -- 'z'\nTry `locale --help' or `locale --usage' for more information.\nrc=64"
+  },
+  {
+   "index": 321,
+   "command": "ldd /tmp/w/nothere",
+   "output": "ldd: /tmp/w/nothere: No such file or directory\nrc=1"
+  },
+  {
+   "index": 322,
+   "command": "ldd /tmp/w/a.txt",
+   "output": "\tnot a dynamic executable\nrc=1"
+  },
+  {
+   "index": 323,
+   "command": "strings /tmp/w/nothere",
+   "output": "strings: '/tmp/w/nothere': No such file\nrc=1"
+  },
+  {
+   "index": 324,
+   "command": "strings -n abc /tmp/w/a.txt",
+   "output": "strings: invalid integer argument abc\nrc=1"
+  },
+  {
+   "index": 325,
+   "command": "ln -s",
+   "output": "ln: missing file operand\nTry 'ln --help' for more information.\nrc=1"
+  },
+  {
+   "index": 326,
+   "command": "ln -s a b c d",
+   "output": "rc=0"
+  },
+  {
+   "index": 327,
+   "command": "ln -sf",
+   "output": "ln: missing file operand\nTry 'ln --help' for more information.\nrc=1"
+  },
+  {
+   "index": 328,
+   "command": "readlink -z",
+   "output": "readlink: missing operand\nTry 'readlink --help' for more information.\nrc=1"
+  },
+  {
+   "index": 329,
+   "command": "realpath -z",
+   "output": "realpath: missing operand\nTry 'realpath --help' for more information.\nrc=1"
+  },
+  {
+   "index": 330,
+   "command": "realpath --bogus",
+   "output": "realpath: unrecognized option '--bogus'\nTry 'realpath --help' for more information.\nrc=1"
+  },
+  {
+   "index": 331,
+   "command": "mkfifo",
+   "output": "mkfifo: missing operand\nTry 'mkfifo --help' for more information.\nrc=1"
+  },
+  {
+   "index": 332,
+   "command": "mkfifo /tmp/w/nodir/x",
+   "output": "mkfifo: cannot create fifo '/tmp/w/nodir/x': No such file or directory\nrc=1"
+  },
+  {
+   "index": 333,
+   "command": "mkfifo /tmp/w/d",
+   "output": "mkfifo: cannot create fifo '/tmp/w/d': File exists\nrc=1"
+  },
+  {
+   "index": 334,
+   "command": "mknod",
+   "output": "mknod: missing operand\nTry 'mknod --help' for more information.\nrc=1"
+  },
+  {
+   "index": 335,
+   "command": "mknod /tmp/w/x",
+   "output": "mknod: missing operand after \u2018/tmp/w/x\u2019\nTry 'mknod --help' for more information.\nrc=1"
+  },
+  {
+   "index": 336,
+   "command": "mknod /tmp/w/x z",
+   "output": "mknod: missing operand after \u2018z\u2019\nSpecial files require major and minor device numbers.\nTry 'mknod --help' for more information.\nrc=1"
+  },
+  {
+   "index": 337,
+   "command": "mknod /tmp/w/x b",
+   "output": "mknod: missing operand after \u2018b\u2019\nSpecial files require major and minor device numbers.\nTry 'mknod --help' for more information.\nrc=1"
+  },
+  {
+   "index": 338,
+   "command": "chattr",
+   "output": "Usage: chattr [-RVf] [-+=aAcCdDeijPsStTuFx] [-p project] [-v version] files...\nrc=1"
+  },
+  {
+   "index": 339,
+   "command": "lsattr /tmp/w/nothere",
+   "output": "lsattr: No such file or directory while trying to stat /tmp/w/nothere\nrc=1"
+  },
+  {
+   "index": 340,
+   "command": "getfacl /tmp/w/nothere",
+   "output": "getfacl: /tmp/w/nothere: No such file or directory\nrc=1"
+  },
+  {
+   "index": 341,
+   "command": "setfacl",
+   "output": "Usage: setfacl [-bkndRLP] { -m|-M|-x|-X ... } file ...\nTry `setfacl --help' for more information.\nrc=2"
+  },
+  {
+   "index": 342,
+   "command": "curl",
+   "output": "curl: try 'curl --help' or 'curl --manual' for more information\nrc=2"
+  },
+  {
+   "index": 343,
+   "command": "curl -z",
+   "output": "curl: option -z: requires parameter\ncurl: try 'curl --help' or 'curl --manual' for more information\nrc=2"
+  },
+  {
+   "index": 344,
+   "command": "curl http://",
+   "output": "curl: (3) URL rejected: No host part in the URL\nrc=3"
+  },
+  {
+   "index": 345,
+   "command": "curl nosuchprotocol://x",
+   "output": "curl: (1) Protocol \"nosuchprotocol\" not supported or disabled in libcurl\nrc=1"
+  },
+  {
+   "index": 346,
+   "command": "wget",
+   "output": "wget: missing URL\nUsage: wget [OPTION]... [URL]...\n\nTry `wget --help' for more options.\nrc=1"
+  },
+  {
+   "index": 347,
+   "command": "wget -z",
+   "output": "wget: invalid option -- 'z'\nUsage: wget [OPTION]... [URL]...\n\nTry `wget --help' for more options.\nrc=2"
+  },
+  {
+   "index": 348,
+   "command": "wget http://",
+   "output": "http://: Invalid host name.\nrc=1"
+  }
+ ]
+}
