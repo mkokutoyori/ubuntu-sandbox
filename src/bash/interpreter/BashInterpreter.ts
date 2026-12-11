@@ -215,6 +215,7 @@ export interface InterpreterOptions {
   dashDiagnostics?: boolean;
   interrupt?: InterruptToken;
   restricted?: boolean;
+  login?: boolean;
   commandString?: boolean;
 }
 
@@ -329,6 +330,7 @@ export class BashInterpreter {
     });
     initializeShellOptions(this.env, this.interactive);
     if (options.restricted === true) this.env.restrict(true);
+    if (options.login === true) this.env.markLoginShell();
     this.publishCallFrames(this.env);
   }
 
