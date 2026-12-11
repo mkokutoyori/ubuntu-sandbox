@@ -22,7 +22,7 @@ export const SED_USAGE = `Usage: sed [OPTION]... {script-only-if-no-other-script
                  use extended regular expressions in the script
                  (for portability use POSIX -E).
   -s, --separate
-                 consider files as separate rather than as a single
+                 consider files as separate rather than as a single,
                  continuous long stream.
       --sandbox
                  operate in sandbox mode (disable e/r/w commands).

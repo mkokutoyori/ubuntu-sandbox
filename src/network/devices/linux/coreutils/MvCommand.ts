@@ -73,7 +73,7 @@ export function runMv(ctx: ShellContext, args: readonly string[], stdin: string 
   }
   if (operands.length === 0) return usageFailure('mv', 'mv: missing file operand');
   if (targetDirectory === null && operands.length === 1) {
-    return usageFailure('mv', `mv: missing destination file operand after ${quoteLocale(operands[0])}`);
+    return usageFailure('mv', `mv: missing destination file operand after ${quoteShell(operands[0])}`);
   }
   if (noTargetDirectory && operands.length > 2) return usageFailure('mv', `mv: extra operand ${quoteLocale(operands[2])}`);
 

@@ -11,6 +11,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { LinuxPC } from '@/network/devices/LinuxPC';
+const q = (text: string): string => text.replace(/[\u2018\u2019]/g, "'");
 
 type Sh = { executeCommand(line: string): Promise<string> };
 
@@ -30,7 +31,7 @@ describe('dmesg refuses what it does not know', () => {
       .toBe("dmesg: invalid option -- 'Q'\nTry 'dmesg --help' for more information.\n1");
   });
   it('an operand', async () => {
-    expect(await pc().executeCommand('sudo dmesg zorglub'))
+    expect(q(await pc().executeCommand('sudo dmesg zorglub')))
       .toBe("dmesg: extra operand 'zorglub'\nTry 'dmesg --help' for more information.");
   });
 });
