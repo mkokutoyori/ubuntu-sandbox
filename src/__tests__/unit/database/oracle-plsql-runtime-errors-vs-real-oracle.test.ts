@@ -43,7 +43,7 @@ describe('PL/SQL runtime errors', () => {
     expect(await block('DECLARE e EXCEPTION; BEGIN RAISE e; END;')).toContain('ORA-06510: PL/SQL: unhandled user-defined exception');
   });
   it('RAISE_APPLICATION_ERROR out of range is ORA-21000', async () => {
-    expect(await block("BEGIN RAISE_APPLICATION_ERROR(-19999, 'bad'); END;")).toContain('ORA-21000: error number argument to raise_application_error of -19999 is out of range');
+    expect(await block("BEGIN RAISE_APPLICATION_ERROR(-19999, 'bad'); END;")).toContain('ORA-21000: error number argument to raise_application_error of -19999 is out of\nrange');
   });
   it('a cursor closed twice', async () => {
     expect(await block('DECLARE c SYS_REFCURSOR; BEGIN OPEN c FOR SELECT 1 FROM dual; CLOSE c; CLOSE c; END;')).toContain('ORA-01001: cursor number is invalid or does not exist');

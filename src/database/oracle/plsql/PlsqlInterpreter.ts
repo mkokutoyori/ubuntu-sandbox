@@ -876,6 +876,9 @@ export class PlsqlInterpreter {
     }
     decl.params.forEach((p, i) => {
       const arg = args.find(a => a.name === p.name) ?? (args[i] && !args[i].name ? args[i] : undefined);
+      if ((p.mode === 'OUT' || p.mode === 'IN OUT') && arg && (arg.value.kind === 'num' || arg.value.kind === 'str')) {
+        throw new PlsqlException('USER_DEFINED', 6550, `PLS-00363: expression '${arg.value.value}' cannot be used as an assignment target`);
+      }
       let v: PlsqlValue;
       if (arg) v = this.evalExpr(arg.value, callerScope);
       else if (p.init) v = this.evalExpr(p.init, callScope);

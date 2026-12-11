@@ -3880,6 +3880,7 @@ export class OracleExecutor extends BaseExecutor {
     const { schema: targetSchema, name: targetName } = this.resolveTableTarget(stmt.target.schema, stmt.target.name);
 
     const targetMeta = this.requireTableMeta(targetSchema, targetName);
+    this.requireTableWritable(targetMeta);
 
     // Load source data
     let sourceRows: StorageRow[];
@@ -5654,10 +5655,12 @@ export class OracleExecutor extends BaseExecutor {
         if (schema === 'SYS') this.refuse(ORACLE_ERRORS.ORA_12988);
         this.dropColumnChecked(schema, tableName, action.columnName.toUpperCase());
       } else if (action.action === 'SET_UNUSED') {
+        if (schema === 'SYS') this.refuse(ORACLE_ERRORS.ORA_12988);
         const meta = this.requireTableMeta(schema, tableName);
         for (const columnName of action.columnNames) this.dropColumnChecked(schema, tableName, columnName);
         meta.unusedColumns = (meta.unusedColumns ?? 0) + action.columnNames.length;
       } else if (action.action === 'DROP_UNUSED_COLUMNS') {
+        if (schema === 'SYS') this.refuse(ORACLE_ERRORS.ORA_12988);
         this.requireTableMeta(schema, tableName).unusedColumns = 0;
       } else if (action.action === 'RENAME_COLUMN') {
         const meta = this.requireTableMeta(schema, tableName);
