@@ -27,6 +27,7 @@ export interface Program extends ASTBase {
   syntaxFailure?: SyntaxFailure;
   resume?: { readonly line: number; readonly source: string };
   warnings?: ReadonlyArray<{ readonly line: number; readonly reportedLine: number; readonly text: string }>;
+  input?: { readonly firstLine: number; readonly lines: readonly string[] };
 }
 
 // ─── Command List (Sequence of And/Or lists) ─────────────────────
@@ -43,6 +44,7 @@ export interface AndOrList extends ASTBase {
   first: Pipeline;
   rest: AndOrPart[];
   background?: boolean;
+  inputEnd?: number;
 }
 
 export interface AndOrPart {

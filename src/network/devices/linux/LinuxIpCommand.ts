@@ -590,7 +590,7 @@ function ipAddr(ctx: IpNetworkContext, args: string[], opts: IpOutputOptions): s
   if (args[0] === 'del' || args[0] === 'delete') return ipAddrDel(ctx, args.slice(1));
   if (args[0] === 'flush') return ipAddrFlush(ctx, args.slice(1));
   if (args[0] === 'help') return IP_ADDR_HELP;
-  return `Command "${args[0]}" is unknown, try "ip addr help".`;
+  return `Command "${args[0]}" is unknown, try "ip address help".`;
 }
 
 function ipAddrFlush(ctx: IpNetworkContext, args: string[]): string {
@@ -847,7 +847,7 @@ function parseAddrArgs(args: string[]): ParsedAddrArgs | string {
     }
   }
 
-  if (!addrStr) return 'Error: either "local" or "peer" address is required.';
+  if (!addrStr) return 'Not enough information: "dev" argument is required.';
   if (unknown.length > 0) {
     return `Error: garbage instead of arguments "${unknown.join(' ')}", try "ip addr help".`;
   }
@@ -1254,7 +1254,7 @@ function ipLinkSet(ctx: IpNetworkContext, args: string[]): string {
   if (!ctx.getInterfaceInfo(devName)) return `Cannot find device "${devName}"`;
 
   if (mtu !== null) {
-    if (isNaN(mtu)) return 'Error: argument "mtu" is wrong: invalid numeric value';
+    if (isNaN(mtu)) return `Error: argument "${args[args.indexOf('mtu') + 1]}" is wrong: Invalid "mtu" value`;
     const mtuResult = ctx.setInterfaceMTU(devName, mtu);
     if (mtuResult) return mtuResult;
   }

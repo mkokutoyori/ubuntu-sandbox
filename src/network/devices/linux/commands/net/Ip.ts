@@ -545,6 +545,7 @@ const IP_FAILURES: ReadonlyArray<readonly [RegExp, number]> = [
   [/^Option ".*" is unknown/, 255],
   [/^Error: any valid prefix is expected/, 1],
   [/^Error: either ".*" is duplicate/, 255],
+  [/^Error: argument ".*" is wrong: /, 255],
   [/^Cannot find device /, 1],
   [/^Device ".*" does not exist\./, 1],
   [/^Not enough information: "dev" argument is required\./, 1],

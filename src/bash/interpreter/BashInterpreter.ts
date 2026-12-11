@@ -28,7 +28,8 @@ import type {
 import type { SyntaxFailure } from '@/bash/parser/SyntaxFailure';
 import { parseScript } from '@/bash/parser/ParseScript';
 import { Environment, withParentShellOptions } from '@/bash/runtime/Environment';
-import { initializeShellOptions, isShellOptionEnabled, optionFlags, type CommandSource } from '@/bash/runtime/ShellOptions';
+import { initializeShellOptions, isShellOptionEnabled, optionFlags, setShellOption, type CommandSource } from '@/bash/runtime/ShellOptions';
+import { InputLines } from '@/bash/interpreter/InputLines';
 import { restrictedBuiltin, restrictedCommandName, restrictedOperand, restrictedRedirection } from '@/bash/runtime/RestrictedShell';
 import { signalName, signalNumber, terminatesByDefault } from '@/bash/runtime/Signals';
 import { expandWord, expandWords, expandPattern, expandText, BashRuntimeError, evaluateArithmetic } from '@/bash/runtime/Expansion';
@@ -476,8 +477,14 @@ export class BashInterpreter {
   private *runProgram(program: Program): Effects<{ output: string; exitCode: number; stderr: string }> {
     this.log = new OutputLog();
     try {
-      yield* this.visitTopLevel(program.body, program.warnings);
-      const last = yield* this.resumeUnderExtglob(program, (next) => this.visitTopLevel(next.body, next.warnings));
+      const fromString = this.commandSource === 'command';
+      let input = InputLines.of(program);
+      yield* this.visitTopLevel(program.body, program.warnings, input, fromString);
+      const last = yield* this.resumeUnderExtglob(program, (next) => {
+        input = InputLines.of(next);
+        return this.visitTopLevel(next.body, next.warnings, input, fromString);
+      });
+      this.echoInput(input, last.syntaxFailure?.line ?? Infinity, fromString);
       if (last.syntaxFailure !== undefined) this.reportSyntaxFailure(last.syntaxFailure, this.syntaxLabel());
     } catch (e) {
       if (e instanceof ExitSignal) {
@@ -587,6 +594,7 @@ export class BashInterpreter {
       const ast = parser.parse(tokens);
       this.log = inner;
       this.env = savedEnv.createSubshell();
+      setShellOption(this.env, 'SHELLOPTS', 'verbose', false);
       try {
         yield* this.visitCommandList(ast.body);
         status = this.env.lastExitCode;
@@ -739,9 +747,23 @@ export class BashInterpreter {
     return current;
   }
 
-  private *visitTopLevel(node: CommandList, warnings: Program['warnings'] = []): Effects<void> {
+  private echoInput(input: InputLines | null, throughLine: number | undefined, fromString: boolean): void {
+    const text = input?.readThrough(throughLine ?? Infinity) ?? '';
+    if (text === '' || !isShellOptionEnabled(this.env, 'verbose') || (this.dashDiagnostics && fromString)) return;
+    this.log.write(2, text);
+  }
+
+  private *visitEchoing(node: CommandList, input: InputLines | null, fromString: boolean): Effects<void> {
+    for (const andOr of node.commands) {
+      this.echoInput(input, andOr.inputEnd, fromString);
+      yield* this.visitCommandList({ ...node, commands: [andOr] });
+    }
+  }
+
+  private *visitTopLevel(node: CommandList, warnings: Program['warnings'] = [], input: InputLines | null = null, fromString = false): Effects<void> {
     let abortedLine = 0;
     for (const [index, andOr] of node.commands.entries()) {
+      this.echoInput(input, andOr.inputEnd, fromString);
       const nextStart = node.commands[index + 1]?.position?.line ?? Infinity;
       for (const warning of warnings) {
         if (warning.line >= (andOr.position?.line ?? 0) && warning.line < nextStart) {
@@ -2024,8 +2046,13 @@ export class BashInterpreter {
   private *executeEvalG(code: string, sourced = false, firstLine = 1, label?: string): Effects<void> {
     try {
       const ast = parseScript(code, firstLine, this.interactive || isShellOptionEnabled(this.env, 'extglob') ? 'always' : 'declared');
-      yield* this.visitCommandList(ast.body);
-      const last = yield* this.resumeUnderExtglob(ast, (next) => this.visitCommandList(next.body));
+      let input = InputLines.of(ast);
+      yield* this.visitEchoing(ast.body, input, !sourced);
+      const last = yield* this.resumeUnderExtglob(ast, (next) => {
+        input = InputLines.of(next);
+        return this.visitEchoing(next.body, input, !sourced);
+      });
+      this.echoInput(input, last.syntaxFailure?.line ?? Infinity, !sourced);
       if (last.syntaxFailure !== undefined) this.reportSyntaxFailure(last.syntaxFailure, label ?? this.syntaxLabel());
     } catch (e) {
       if (sourced && e instanceof ReturnSignal) {
