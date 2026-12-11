@@ -5,7 +5,8 @@ import {
 import { DEFAULT_SEARCH_ENGINES } from '../../../inspection/SearchEngines';
 import { isValidIPv6 } from '../../../../../core/ip';
 import { parseIpsSignature } from '../../../inspection/IpsEngine';
-import { APPLICATION_SIGNATURES } from '../../../inspection/ApplicationSignatures';
+import { applicationNameOfId } from '../../../inspection/ApplicationSignatures';
+import { invalidQuarantineExpiry, invalidUnsignedInteger } from './rejections';
 import {
   DEFAULT_OVERSIZE_LIMIT_MB, MIN_OVERSIZE_LIMIT_MB, MAX_OVERSIZE_LIMIT_MB,
 } from '../../../inspection/StreamAssembler';
@@ -612,6 +613,10 @@ function portChannel(name: string, help: string, byDefault: string, extraOptions
   };
 }
 
+const applicationSelected = (entry: FortiObjectView): boolean => entry.effective('application').length > 0;
+const applicationFilter = (entry: FortiObjectView): boolean => entry.effective('application').length === 0;
+const appQuarantineOn = (entry: FortiObjectView): boolean => entry.effective('quarantine')[0] === 'attacker';
+
 export const APPLICATION_LIST: FortiTableSpec = {
   path: ['application', 'list'],
   kind: 'table',
@@ -657,30 +662,46 @@ export const APPLICATION_LIST: FortiTableSpec = {
       help: 'Application control entries.',
       attributes: [
         { ...word('id', 'Entry identifier.'), readOnly: true },
-        {
-          name: 'application',
-          help: 'Applications recognised by their own protocol exchange.',
-          quoted: true,
-          multiValue: true,
-          parts: [{
-            name: 'application', type: 'ENUM', description: 'Application.',
-            values: APPLICATION_SIGNATURES.map(signature => ({
-              keyword: signature.name, description: signature.description,
-            })),
-          }],
-          defaultValue: [],
-        },
-        {
-          name: 'category', help: 'Category ID list.', quoted: false, multiValue: true,
-          parts: [{ name: 'category', type: 'WORD', description: 'Category ID.' }],
-          defaultValue: [],
-        },
+        { ...word('protocols', 'Application protocol filter.', 'all'), quoted: false, availableWhen: applicationFilter },
+        { ...word('vendor', 'Application vendor filter.', 'all'), quoted: false, availableWhen: applicationFilter },
+        { ...word('technology', 'Application technology filter.', 'all'), quoted: false, availableWhen: applicationFilter },
+        { ...word('behavior', 'Application behavior filter.', 'all'), quoted: false, availableWhen: applicationFilter },
+        { name: 'popularity', help: 'Application popularity filter (1 - 5, from least to most popular).', quoted: false, multiValue: true,
+          parts: [{ name: 'level', type: 'INT', description: 'Popularity level.', range: [1, 5] }], defaultValue: ['1', '2', '3', '4', '5'], availableWhen: applicationFilter },
+        { name: 'risk', help: 'Risk, or impact, of allowing traffic from this application to occur (1 - 5; Low, Elevated, Medium, High, and Critical).', quoted: false, multiValue: true,
+          parts: [{ name: 'level', type: 'INT', description: 'Risk, or impact, of allowing traffic from this application to occur (1 - 5; Low, Elevated, Medium, High, and Critical).' }], defaultValue: [], omittedWhenEmpty: true, availableWhen: applicationSelected },
+        { name: 'category', help: 'Category ID list.', quoted: false, multiValue: true,
+          parts: [{ name: 'category', type: 'WORD', description: 'Category ID.' }], defaultValue: [], omittedWhenEmpty: true },
+        { name: 'application', help: 'ID of allowed Application.', quoted: false, multiValue: true,
+          parts: [{ name: 'id', type: 'INT', description: 'Application IDs.', range: [0, 4294967295] }], defaultValue: [], omittedWhenEmpty: true,
+          rejects: invalidUnsignedInteger },
         choice('action', 'Action taken for the matched application.', [
           { keyword: 'pass', description: 'Let the flow through.' },
           { keyword: 'block', description: 'Block the flow.' },
           { keyword: 'reset', description: 'Reset the connection.' },
         ], 'block'),
         enable('log', 'Enable/disable logging for this application list entry.', true),
+        enable('log-packet', 'Enable/disable packet logging.', false),
+        { ...count('rate-count', 'Count of the rate.', 0, 65535, 0), availableWhen: applicationSelected },
+        { ...count('rate-duration', 'Duration (sec) of the rate.', 1, 65535, 60), availableWhen: applicationSelected },
+        { ...choice('rate-mode', 'Rate limit mode.', [
+          { keyword: 'periodical', description: 'Allow configured number of packets every rate-duration.' },
+          { keyword: 'continuous', description: 'Block packets once the rate is reached.' },
+        ], 'continuous'), availableWhen: applicationSelected },
+        { ...choice('rate-track', 'Track the packet protocol field.', [
+          { keyword: 'none', description: 'none' },
+          { keyword: 'src-ip', description: 'Source IP.' },
+          { keyword: 'dest-ip', description: 'Destination IP.' },
+          { keyword: 'dhcp-client-mac', description: 'DHCP client.' },
+          { keyword: 'dns-domain', description: 'DNS domain.' },
+        ], 'none'), availableWhen: applicationSelected },
+        count('session-ttl', 'Session TTL (0 = default).', 0, 4294967295, 0),
+        choice('quarantine', 'Quarantine method.', [
+          { keyword: 'none', description: 'Quarantine is disabled.' },
+          { keyword: 'attacker', description: "Block all traffic sent from attacker's IP address." },
+        ], 'none'),
+        { ...word('quarantine-expiry', 'Duration of quarantine.', '5m'), showDefault: true, quoted: false, availableWhen: appQuarantineOn, rejects: invalidQuarantineExpiry },
+        { ...enable('quarantine-log', 'Enable/disable quarantine logging.', true), availableWhen: appQuarantineOn },
       ],
     },
   ],
@@ -688,7 +709,7 @@ export const APPLICATION_LIST: FortiTableSpec = {
     context.device.applyApplicationList({
       name: object.key,
       entries: listOf(object, 'entries').flatMap(entry =>
-        [...entry.effective('application')].map(application => ({
+        [...entry.effective('application')].flatMap(identifier => applicationNameOfId(Number(identifier)) ?? []).map(application => ({
           id: entry.key,
           application,
           action: field(entry, 'action') === 'pass' ? 'allow' : 'block',
@@ -731,15 +752,15 @@ export const IPS_CUSTOM: FortiTableSpec = {
         const parsed = parseIpsSignature(value.replace(/^'|'$/g, ''));
         return parsed.ok ? null : parsed.error;
       } },
-    { ...count('rule-id', 'Signature ID. Read-only.', 0, 4294967295, 0), readOnly: true },
-    word('severity', 'Relative severity of the signature, from info to critical. Log messages generated by the signature include the severity.'),
-    word('location', 'Protect client or server traffic.'),
-    word('os', 'Operating system(s) that the signature protects. Blank for all operating systems.'),
-    word('application', 'Applications to be protected. Blank for all applications.'),
-    word('protocol', 'Protocol(s) that the signature scans. Blank for all protocols.'),
+    { ...count('rule-id', 'Signature ID. Read-only.', 0, 4294967295, 0), readOnly: true, showInGet: true },
+    { ...word('severity', 'Relative severity of the signature, from info to critical. Log messages generated by the signature include the severity.'), unsetWhenEmpty: true },
+    { ...word('location', 'Protect client or server traffic.'), unsetWhenEmpty: true },
+    { ...word('os', 'Operating system(s) that the signature protects. Blank for all operating systems.'), unsetWhenEmpty: true },
+    { ...word('application', 'Applications to be protected. Blank for all applications.'), unsetWhenEmpty: true },
+    { ...word('protocol', 'Protocol(s) that the signature scans. Blank for all protocols.'), unsetWhenEmpty: true },
     enable('status', 'Enable/disable this signature.', true),
     enable('log', 'Enable/disable logging.', true),
-    { ...enable('log-packet', 'Enable/disable packet logging.', false), unimplementedValues: { enable: IPS_NO_PACKET_LOG } },
+    enable('log-packet', 'Enable/disable packet logging.', false),
     choice('action', 'Default action (pass or block) for this signature.', [
       { keyword: 'pass', description: 'Pass or allow matching traffic.' },
       { keyword: 'block', description: 'Block or drop matching traffic.' },
@@ -769,6 +790,14 @@ export const IPS_CUSTOM: FortiTableSpec = {
   },
 };
 
+const filterMode = (entry: FortiObjectView): boolean => entry.effective('rule').length === 0;
+const ruleMode = (entry: FortiObjectView): boolean => entry.effective('rule').length > 0;
+const quarantineOn = (entry: FortiObjectView): boolean => entry.effective('quarantine')[0] === 'attacker';
+
+function listAttributeAlways(name: string, help: string): FortiAttributeSpec {
+  return listAttribute(name, help);
+}
+
 export const IPS_SENSOR: FortiTableSpec = {
   path: ['ips', 'sensor'],
   kind: 'table',
@@ -778,17 +807,18 @@ export const IPS_SENSOR: FortiTableSpec = {
   accessGroup: 'utmgrp',
   renderOrder: 461,
   help: 'Configure IPS sensors.',
+  fullShowsEmpty: true,
   attributes: [
     { ...word('name', 'Sensor name.'), readOnly: true },
     text('comment', 'Comment.'),
-    { ...enable('block-malicious-url', 'Enable/disable malicious URL blocking.', false), unimplemented: IPS_NO_DB },
-    { ...enable('extended-log', 'Enable/disable extended logging.', false), unimplemented: IPS_NO_PACKET_LOG },
-    { ...word('replacemsg-group', 'Replacement message group.'), unimplemented: 'replacement messages are not rendered for blocked IPS sessions here, the session is dropped.' },
-    { ...choice('scan-botnet-connections', 'Block or monitor connections to Botnet servers, or disable Botnet scanning.', [
+    { ...reference('replacemsg-group', 'Replacement message group.', ['system replacemsg-group']), acceptsEmptyValue: true, datasourceReference: true, showDefault: true },
+    enable('block-malicious-url', 'Enable/disable malicious URL blocking.', false),
+    choice('scan-botnet-connections', 'Block or monitor connections to Botnet servers, or disable Botnet scanning.', [
       { keyword: 'disable', description: 'Do not scan connections to botnet servers.' },
       { keyword: 'block', description: 'Block connections to botnet servers.' },
       { keyword: 'monitor', description: 'Log connections to botnet servers.' },
-    ], 'disable'), unimplemented: IPS_NO_DB },
+    ], 'disable'),
+    enable('extended-log', 'Enable/disable extended logging.', false),
   ],
   children: [
     {
@@ -801,58 +831,58 @@ export const IPS_SENSOR: FortiTableSpec = {
       renderOrder: 462,
       help: 'IPS sensor filter.',
       attributes: [
+        listAttributeAlways('rule', 'Identifiers of the rules selected by the filter.'),
+        { ...word('location', 'Protect client or server traffic.', 'all'), quoted: false, availableWhen: filterMode },
+        { ...word('severity', 'Relative severity of the signature, from info to critical.', 'all'), quoted: false, availableWhen: filterMode },
+        { ...word('protocol', 'Protocols to be examined. Use all for every protocol and other for unlisted protocols.', 'all'), quoted: false, availableWhen: filterMode },
+        { ...word('os', 'Operating systems to be protected. Use all for every operating system and other for unlisted operating systems.', 'all'), quoted: false, availableWhen: filterMode },
+        { ...word('application', 'Operating systems to be protected. Use all for every application and other for unlisted application.', 'all'), quoted: false, availableWhen: filterMode },
+        { ...choice('default-action', 'Signature default action filter.', [
+          { keyword: 'all', description: 'Selects signatures with any default action.' },
+          { keyword: 'pass', description: "Selects signatures with default action 'pass'." },
+          { keyword: 'block', description: "Selects signatures with default action 'block'." },
+        ], 'all'), availableWhen: filterMode },
+        { ...choice('default-status', 'Signature default status filter.', [
+          { keyword: 'all', description: 'Selects signatures with any default status.' },
+          { keyword: 'enable', description: 'Selects signatures enabled by default.' },
+          { keyword: 'disable', description: 'Selects signatures disabled by default.' },
+        ], 'all'), availableWhen: filterMode },
+        { ...word('last-modified', 'Filter by signature last modified date.'), unsetWhenEmpty: true, quoted: false, availableWhen: filterMode },
+        choice('status', 'Status of the signatures included in filter. Only those filtered signatures with a status are enabled.', [
+          { keyword: 'disable', description: 'Disable status of selected rules.' },
+          { keyword: 'enable', description: 'Enable status of selected rules.' },
+          { keyword: 'default', description: 'Default.' },
+        ], 'default'),
+        enable('log', 'Enable/disable logging of signatures included in filter.', true),
+        enable('log-packet', 'Enable/disable packet logging.', false),
+        enable('log-attack-context', 'Enable/disable logging of attack context: URL buffer, header buffer, body buffer, packet buffer.', false),
         choice('action', 'Action taken with traffic in which signatures are detected.', [
           { keyword: 'pass', description: 'Pass or allow matching traffic.' },
           { keyword: 'block', description: 'Block or drop matching traffic.' },
           { keyword: 'reset', description: 'Reset sessions for matching traffic.' },
           { keyword: 'default', description: 'Pass or drop matching traffic, depending on the default action of the signature.' },
         ], 'default'),
-        word('application', 'Operating systems to be protected. Use all for every application and other for unlisted application.', 'all'),
-        { ...listAttribute('cve', 'List of CVE IDs of the signatures to add to the sensor.'), unimplemented: IPS_NO_DB },
-        choice('default-action', 'Signature default action filter.', [
-          { keyword: 'all', description: 'Selects signatures with any default action.' },
-          { keyword: 'pass', description: "Selects signatures with default action 'pass'." },
-          { keyword: 'block', description: "Selects signatures with default action 'block'." },
-        ], 'all'),
-        choice('default-status', 'Signature default status filter.', [
-          { keyword: 'all', description: 'Selects signatures with any default status.' },
-          { keyword: 'enable', description: 'Selects signatures enabled by default.' },
-          { keyword: 'disable', description: 'Selects signatures disabled by default.' },
-        ], 'all'),
-        { ...word('last-modified', 'Filter by signature last modified date.'), unimplemented: 'a custom signature carries no modification date to filter on.' },
-        word('location', 'Protect client or server traffic.', 'all'),
-        enable('log', 'Enable/disable logging of signatures included in filter.', true),
-        { ...enable('log-attack-context', 'Enable/disable logging of attack context: URL buffer, header buffer, body buffer, packet buffer.', false), unimplemented: IPS_NO_PACKET_LOG },
-        { ...enable('log-packet', 'Enable/disable packet logging.', false), unimplemented: IPS_NO_PACKET_LOG },
-        word('os', 'Operating systems to be protected. Use all for every operating system and other for unlisted operating systems.', 'all'),
-        word('protocol', 'Protocols to be examined. Use all for every protocol and other for unlisted protocols.', 'all'),
-        { ...choice('quarantine', 'Quarantine method.', [
-          { keyword: 'none', description: 'Quarantine is disabled.' },
-          { keyword: 'attacker', description: "Block all traffic sent from attacker's IP address." },
-        ], 'none'), unimplemented: IPS_NO_QUARANTINE },
-        { ...word('quarantine-expiry', 'Duration of quarantine.'), unimplemented: IPS_NO_QUARANTINE },
-        { ...enable('quarantine-log', 'Enable/disable quarantine logging.', true), unimplemented: IPS_NO_QUARANTINE },
-        { ...count('rate-count', 'Count of the rate.', 0, 65535, 0), unimplemented: IPS_NO_RATE },
-        { ...count('rate-duration', 'Duration (sec) of the rate.', 1, 65535, 60), unimplemented: IPS_NO_RATE },
+        { ...count('rate-count', 'Count of the rate.', 0, 65535, 0), availableWhen: ruleMode },
+        { ...count('rate-duration', 'Duration (sec) of the rate.', 1, 65535, 60), availableWhen: ruleMode },
         { ...choice('rate-mode', 'Rate limit mode.', [
           { keyword: 'periodical', description: 'Allow configured number of packets every rate-duration.' },
           { keyword: 'continuous', description: 'Block packets once the rate is reached.' },
-        ], 'continuous'), unimplemented: IPS_NO_RATE },
+        ], 'continuous'), availableWhen: ruleMode },
         { ...choice('rate-track', 'Track the packet protocol field.', [
           { keyword: 'none', description: 'none' },
           { keyword: 'src-ip', description: 'Source IP.' },
           { keyword: 'dest-ip', description: 'Destination IP.' },
           { keyword: 'dhcp-client-mac', description: 'DHCP client.' },
           { keyword: 'dns-domain', description: 'DNS domain.' },
-        ], 'none'), unimplemented: IPS_NO_RATE },
-        listAttribute('rule', 'Identifiers of the rules selected by the filter.'),
-        word('severity', 'Relative severity of the signature, from info to critical.', 'all'),
-        choice('status', 'Status of the signatures included in filter. Only those filtered signatures with a status are enabled.', [
-          { keyword: 'disable', description: 'Disable status of selected rules.' },
-          { keyword: 'enable', description: 'Enable status of selected rules.' },
-          { keyword: 'default', description: 'Default.' },
-        ], 'default'),
-        { ...listAttribute('vuln-type', 'List of signature vulnerability types to filter by.'), unimplemented: IPS_NO_DB },
+        ], 'none'), availableWhen: ruleMode },
+        choice('quarantine', 'Quarantine method.', [
+          { keyword: 'none', description: 'Quarantine is disabled.' },
+          { keyword: 'attacker', description: "Block all traffic sent from attacker's IP address." },
+        ], 'none'),
+        { ...word('quarantine-expiry', 'Duration of quarantine.', '5m'), showDefault: true, quoted: false, availableWhen: quarantineOn, rejects: invalidQuarantineExpiry },
+        { ...enable('quarantine-log', 'Enable/disable quarantine logging.', true), availableWhen: quarantineOn },
+        { ...listAttribute('cve', 'List of CVE IDs of the signatures to add to the sensor.'), unimplemented: IPS_NO_DB, availableWhen: filterMode },
+        { ...listAttribute('vuln-type', 'List of signature vulnerability types to filter by.'), unimplemented: IPS_NO_DB, availableWhen: filterMode },
       ],
       onCommit() {},
     },

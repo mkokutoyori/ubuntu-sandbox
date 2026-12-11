@@ -10,6 +10,7 @@ import {
 } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
+import { APPLICATION_IDS } from '@/network/devices/firewall/inspection/ApplicationSignatures';
 
 beforeEach(() => {
   resetCounters();
@@ -113,7 +114,7 @@ describe('TP 14 — le bilan, exigence par exigence', () => {
       'config application list', 'edit "APP-Lab"',
       'set comment "Controle applicatif du laboratoire"',
       'config entries', 'edit 1',
-      `set application "${application}"`,
+      `set application ${APPLICATION_IDS[application]}`,
       'set action block',
       'next', 'end', 'next', 'end',
       'config firewall policy', 'edit 2',
