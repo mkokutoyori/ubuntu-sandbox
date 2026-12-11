@@ -1671,20 +1671,26 @@ export class OracleExecutor extends BaseExecutor {
       schema, table, this.instance.getCurrentScn(), this.storage.getRows(schema, table));
   }
 
+  private flashbackFailure(template: string, offset: number | undefined): OracleError {
+    return offset === undefined
+      ? new OracleError(oracleErrorCode(template), oracleError(template).replace(/^ORA-\d+: /, ''))
+      : this.positionedFailure(offset, template);
+  }
+
   private flashbackRowsAt(schema: string, table: string,
-    asOf: NonNullable<import('../engine/parser/ASTNode').TableRef['asOf']>): StorageRow[] | null {
+    asOf: NonNullable<import('../engine/parser/ASTNode').TableRef['asOf']>, offset?: number): StorageRow[] | null {
     const value = this.evaluateExpression(asOf.expr, [], []);
     const history = (this.catalog as OracleCatalog).tableHistory;
     if (asOf.kind === 'SCN') {
       const scn = Number(value);
       if (!Number.isFinite(scn) || scn < this.instance.getInitialScn() || scn > this.instance.getCurrentScn()) {
-        throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_08181), oracleError(ORACLE_ERRORS.ORA_08181).replace(/^ORA-\d+: /, ''));
+        throw this.flashbackFailure(ORACLE_ERRORS.ORA_08181, offset);
       }
       return history.stateAtScn(schema, table, scn);
     }
     const ms = instantMsOf(value, this.serverZone());
     if (ms === null || ms > hostNowMs()) {
-      throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_08186), oracleError(ORACLE_ERRORS.ORA_08186).replace(/^ORA-\d+: /, ''));
+      throw this.flashbackFailure(ORACLE_ERRORS.ORA_08186, offset);
     }
     return history.stateAtTime(schema, table, ms);
   }
@@ -2707,7 +2713,7 @@ export class OracleExecutor extends BaseExecutor {
     this.privileges.requireObjectAccess(schema, tableName, 'SELECT');
     let storageRows = this.txn.visibleRows(schema, tableName) ?? this.storage.getRows(schema, tableName);
     if (ref.asOf) {
-      storageRows = this.flashbackRowsAt(schema, tableName, ref.asOf) ?? storageRows;
+      storageRows = this.flashbackRowsAt(schema, tableName, ref.asOf, ref.position?.offset) ?? storageRows;
     }
     const partitionMatcher = this.partitions.targetMatcher(meta, ref.partition, ref.partitionFor, ref.subpartition);
     if (partitionMatcher !== null) storageRows = storageRows.filter(partitionMatcher);
