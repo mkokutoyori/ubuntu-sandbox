@@ -103,6 +103,11 @@ export class RmanJobEngine implements IRmanJobEngine {
       this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'archive_current', pct: 5, message: 'current log archived' });
     }
 
+    const oversizedSet = this._maxSetSizeRefusal(job);
+    if (oversizedSet !== null) {
+      this._emitFailed(job, oversizedSet, start);
+      return ok(undefined);
+    }
     if (job.params?.deviceType === 'SBT') {
       this._emitFailed(job, rmanStack(oracleError(ORACLE_ERRORS.ORA_19554, 'SBT_TAPE', ''), ORACLE_ERRORS.ORA_27211, 'Additional information: 2'), start);
       return ok(undefined);
@@ -209,6 +214,32 @@ export class RmanJobEngine implements IRmanJobEngine {
     }
   }
 
+  private _selectedDatafiles(params: Readonly<Record<string, string>>): ReadonlyArray<DatafileInfo> {
+    const fileFilters = params.fileNo
+      ? new Set(params.fileNo.split(',').map(s => Number(s.trim())).filter(Number.isFinite))
+      : null;
+    const tsFilters = params.tablespace
+      ? new Set(params.tablespace.split(',').map(s => s.trim().toUpperCase()))
+      : null;
+    const tsExclusions = new Set(
+      (params.excludeTablespaces ?? '').split(',').map(s => s.trim().toUpperCase()).filter(Boolean),
+    );
+    return this._ctx.getDatafiles().filter(df => {
+      if (tsExclusions.has(df.tablespace.toUpperCase())) return false;
+      if (fileFilters && !fileFilters.has(df.fileNo)) return false;
+      if (tsFilters   && !tsFilters.has(df.tablespace.toUpperCase())) return false;
+      return true;
+    });
+  }
+
+  private _maxSetSizeRefusal(job: RmanJob): RmanError | null {
+    const limit = job.params?.maxSetSize === undefined ? undefined : Number(job.params.maxSetSize);
+    if (limit === undefined || job.params?.what === 'controlfile' || job.params?.what === 'spfile' || job.operation === 'BACKUP_ARCHIVELOG') return null;
+    if (limit < 1024 || limit > 2048 * 1_073_741_824) return rmanStack(RMAN_ERRORS.RMAN_06192);
+    const oversized = this._selectedDatafiles(job.params ?? {}).find(file => file.sizeBytes > limit);
+    return oversized === undefined ? null : rmanStack(rmanMessage(RMAN_ERRORS.RMAN_06183, oversized.path, oversized.fileNo));
+  }
+
   private _doBackup(job: RmanJob, channelId: string, what: string): Result<void, RmanError> {
     const params = job.params ?? {};
     if (params.copies !== undefined) return this._doBackupCopies(job, channelId, what);
@@ -251,25 +282,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       return err(rmanStack(RMAN_ERRORS.RMAN_06149));
     }
 
-    const allDatafiles = this._ctx.getDatafiles();
-    // Multi-fileNo : params.fileNo peut contenir "4" ou "1,2,3"
-    const fileFilters = params.fileNo
-      ? new Set(params.fileNo.split(',').map(s => Number(s.trim())).filter(Number.isFinite))
-      : null;
-    // Multi-tablespace : params.tablespace peut contenir "USERS" ou "SYSTEM,USERS"
-    const tsFilters = params.tablespace
-      ? new Set(params.tablespace.split(',').map(s => s.trim().toUpperCase()))
-      : null;
-    // Exclusions de CONFIGURE EXCLUDE FOR TABLESPACE name (CSV)
-    const tsExclusions = new Set(
-      (params.excludeTablespaces ?? '').split(',').map(s => s.trim().toUpperCase()).filter(Boolean),
-    );
-    let datafiles = allDatafiles.filter(df => {
-      if (tsExclusions.has(df.tablespace.toUpperCase())) return false;
-      if (fileFilters && !fileFilters.has(df.fileNo)) return false;
-      if (tsFilters   && !tsFilters.has(df.tablespace.toUpperCase())) return false;
-      return true;
-    });
+    let datafiles = this._selectedDatafiles(params);
     if (params.skipReadOnly === 'true' || params.skipOffline === 'true' || params.notBackedUpSince !== undefined || params.notBackedUpNTimes !== undefined) {
       const offline = params.skipOffline === 'true' ? datafiles.filter(df => df.offline === true) : [];
       const readOnly = params.skipReadOnly === 'true' ? datafiles.filter(df => df.readOnly === true && !offline.includes(df)) : [];

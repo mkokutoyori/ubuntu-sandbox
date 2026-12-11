@@ -45,7 +45,7 @@ describe('BACKUP clauses that are refused', () => {
   });
 
   it('WITNESS: a valid MAXSETSIZE is accepted', () => {
-    const out = text('BACKUP DATABASE MAXSETSIZE 100M;');
+    const out = text('BACKUP DATABASE MAXSETSIZE 100G;');
     expect(out).toContain('Finished backup at');
     expect(out).not.toContain('RMAN-06192');
   });
