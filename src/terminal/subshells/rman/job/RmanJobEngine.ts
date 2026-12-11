@@ -303,13 +303,15 @@ export class RmanJobEngine implements IRmanJobEngine {
     const backedUpLogs = isArchivelog ? this._logsOfBackup(params) : [];
     if (isArchivelog && backedUpLogs.length === 0) {
       if (params.sequence !== undefined && params.fromSequence === undefined && params.untilSequence === undefined) {
-        return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'backup', formatFailureTime(rmanWall(this._ctx))), RMAN_ERRORS.RMAN_20242));
+        return err(rmanStack(RMAN_ERRORS.RMAN_20242));
       }
       this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'no_archivelog', pct: 25, message: 'specification does not match any archived log in the repository' });
       this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'no_archivelog', pct: 25, message: 'backup cancelled because there are no files to backup' });
       return ok(undefined);
     }
     if (isArchivelog) {
+      this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'start_archivelog', pct: 10, message: 'channel ORA_DISK_1: starting archived log backup set' });
+      this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'specify_archivelogs', pct: 30, message: 'channel ORA_DISK_1: specifying archived log(s) in backup set' });
       const stamp = Math.floor(rmanNowMs(this._ctx) / 1000);
       backedUpLogs.forEach((log, i) => {
         this._bus.emit({
@@ -988,7 +990,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const wanted = selectArchivedLogs(this._archivedLogs(), {
       fromSequence: number('fromSequence'), untilSequence: number('untilSequence'), sequence: number('sequence'), thread: number('thread'), fromScn: number('fromScn'),
     });
-    if (wanted.length === 0) return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'restore', formatFailureTime(rmanWall(this._ctx))), RMAN_ERRORS.RMAN_20242));
+    if (wanted.length === 0) return err(rmanStack(RMAN_ERRORS.RMAN_20242));
     const absent = wanted.filter(log => !this._ctx.vfs.fileExists(log.path));
     const unavailable: ArchivedLogRecord[] = [];
     const validating = params.validate === 'true';
@@ -1472,6 +1474,12 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (etat === 'SHUTDOWN') return err(rmanInstanceDown(false));
     if (etat === 'NOMOUNT') return err(rmanDatabaseNotMounted());
     const params = job.params ?? {};
+    if (params.blockScope === 'DATAFILE') {
+      const unknown = unknownTargetFailure(this._ctx.getDatafiles(), { fileNo: params.fileNo }, [], this._usesCatalog());
+      if (unknown !== null) return err(unknown);
+    }
+    this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'restoring_blocks', pct: 20, message: 'channel ORA_DISK_1: restoring block(s)' });
+    this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'specifying_blocks', pct: 30, message: 'channel ORA_DISK_1: specifying block(s) to restore from backup set' });
     const registre = this._ctx.getBlockCorruptions?.() ?? [];
     const cibles = params.blockScope === 'CORRUPTION_LIST'
       ? registre

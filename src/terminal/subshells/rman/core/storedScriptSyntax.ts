@@ -191,6 +191,11 @@ export function incompleteStatementError(statement: string): RmanError | null {
   return expected === undefined ? null : identifierError(';', expected, statement.length + 1);
 }
 
+export function releaseChannelNameError(statement: string): RmanError | null {
+  const named = /^RELEASE\s+CHANNEL\s+(\S+)$/i.exec(statement.trim());
+  return named === null ? null : identifierError('identifier', ';', statement.trimEnd().length - named[1].length + 1, named[1]);
+}
+
 export function strayWordStatementError(statement: string): RmanError | null {
   const stray = keywordExpectationBefore(statement);
   return stray === undefined || KNOWN_KEYWORDS.has(stray.word.toLowerCase())

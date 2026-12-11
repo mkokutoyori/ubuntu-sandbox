@@ -18,6 +18,7 @@ import type { IRmanCommand, RmanCommandContext } from './types';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanFailure, rmanMessage } from '../core/RmanMessages';
 import { formatFailureTime, rmanWall } from '../core/pureUtils';
+import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 
 const NOT_CONNECTED: RmanError = rmanFailure(RMAN_ERRORS.RMAN_06171);
 
@@ -142,15 +143,17 @@ export class SqlMacroCommand implements IRmanCommand<string[]> {
   readonly name = 'SQL';
   execute(args: string[], ctx: RmanCommandContext): Result<string[], RmanError> {
     const stmt = (args[0] ?? '').replace(/^["']|["']$/g, '');
-    const outcome = ctx.ctx.runSqlStatement?.(stmt);
+    const outcome = stmt === '' ? { ok: false as const, error: ORACLE_ERRORS.ORA_24373 } : ctx.ctx.runSqlStatement?.(stmt);
     const failed = outcome?.ok === false ? outcome.error : (outcome?.lines ?? []).find(l => /^ORA-/.test(l));
     if (failed === undefined) return ok(['sql statement: ' + stmt]);
+    const code = /^ORA-(\d+)/.exec(failed)?.[1];
     return ok([
       'sql statement: ' + stmt,
       ...RMAN_ERROR_STACK_HEADER,
       rmanMessage(RMAN_ERRORS.RMAN_03009_SQL, formatFailureTime(rmanWall(ctx.ctx))),
       rmanMessage(RMAN_ERRORS.RMAN_11003, stmt),
       failed,
+      ...(code === undefined ? [] : [`Help: https://docs.oracle.com/error-help/db/ora-${code}/`]),
     ]);
   }
 }

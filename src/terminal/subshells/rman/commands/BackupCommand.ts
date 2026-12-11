@@ -85,7 +85,7 @@ export class BackupCommand implements IRmanCommand<void> {
         const r = run(JobBuilder.backupDatabase({ ...opts, excludeTablespaces: excluded }));
         if (!r.ok) return r;
         if (plusArchivelog) {
-          const r2 = run(JobBuilder.backupArchivelog({ deleteInput: opts.deleteInput, format: opts.format }));
+          const r2 = run(JobBuilder.backupArchivelog({ deleteInput: opts.deleteInput, format: opts.format, archiveCurrent: true }));
           if (!r2.ok) return r2;
         }
         result = r;
