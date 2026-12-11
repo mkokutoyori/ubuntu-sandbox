@@ -167,14 +167,6 @@
   "command": "ping -z",
   "reason": "not reproduced yet, see TODO.md"
  },
- "71": {
-  "command": "ping -c abc 127.0.0.1",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "72": {
-  "command": "ping -c 0 127.0.0.1",
-  "reason": "not reproduced yet, see TODO.md"
- },
  "73": {
   "command": "ping -c 1 -W abc 127.0.0.1",
   "reason": "not reproduced yet, see TODO.md"
@@ -217,22 +209,6 @@
  },
  "87": {
   "command": "traceroute -z",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "88": {
-  "command": "traceroute nosuch.invalid",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "89": {
-  "command": "traceroute -m abc 127.0.0.1",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "90": {
-  "command": "traceroute -q 0 127.0.0.1",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "91": {
-  "command": "traceroute -w abc 127.0.0.1",
   "reason": "not reproduced yet, see TODO.md"
  },
  "92": {

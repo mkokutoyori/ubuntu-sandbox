@@ -599,7 +599,15 @@ export const tracerouteCommand: LinuxCommand = {
     await runTraceroute(args, tracerouteHostOf(ctx), (line) => lines.push(line));
     return lines.join('\n');
   },
+  async runWithStatus(ctx: LinuxCommandContext, args: string[]): Promise<{ output: string; exitCode: number }> {
+    const output = await this.run(ctx, args);
+    return { output, exitCode: tracerouteExitStatus(output) };
+  },
 };
+
+function tracerouteExitStatus(output: string): number {
+  return output.split('\n').some((line) => /^(Cannot handle |no more than \d+ probes per hop)/.test(line)) ? 2 : 0;
+}
 
 export const traceroute6Command: LinuxCommand = {
   ...tracerouteCommand,
@@ -612,5 +620,9 @@ export const traceroute6Command: LinuxCommand = {
     const lines: string[] = [];
     await runTraceroute(tracerouteArgvOf('traceroute6', args), tracerouteHostOf(ctx), (line) => lines.push(line));
     return lines.join('\n');
+  },
+  async runWithStatus(ctx: LinuxCommandContext, args: string[]): Promise<{ output: string; exitCode: number }> {
+    const output = await this.run(ctx, args);
+    return { output, exitCode: tracerouteExitStatus(output) };
   },
 };
