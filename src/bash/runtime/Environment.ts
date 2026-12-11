@@ -9,15 +9,18 @@ const SHELL_LOCAL_VARIABLES = new Set([
   'COLUMNS', 'LINES', 'SHELLOPTS', 'BASHOPTS',
 ]);
 
+export const BASH_VERSION = '5.2.21(1)-release';
+export const MACHTYPE = 'x86_64-pc-linux-gnu';
+
 const DEFAULT_SHELL_VARIABLES: Readonly<Record<string, string>> = {
   IFS: ' \t\n',
   OSTYPE: 'linux-gnu',
   HOSTTYPE: 'x86_64',
-  MACHTYPE: 'x86_64-pc-linux-gnu',
-  BASH_VERSION: '5.2.21(1)-release',
+  MACHTYPE,
+  BASH_VERSION,
 };
 
-const BASH_VERSION_INFORMATION = ['5', '2', '21', '1', 'release', 'x86_64-pc-linux-gnu'];
+const BASH_VERSION_INFORMATION = ['5', '2', '21', '1', 'release', MACHTYPE];
 
 export const SHELL_ONLY_VARIABLES: unique symbol = Symbol('shellOnlyVariables');
 
@@ -113,6 +116,7 @@ export class Environment implements ArithmeticScope {
   private dynamic: Readonly<Record<string, () => string>> = {};
   private positional: string[] | undefined;
   private restriction: { readonly invoked: boolean } | null = null;
+  private loginShell = false;
   private scriptName = 'bash';
   private backgroundPid = '';
 
@@ -338,6 +342,11 @@ export class Environment implements ArithmeticScope {
   }
   isRestricted(): boolean { return this.parent !== null ? this.parent.isRestricted() : this.restriction !== null; }
   startedRestricted(): boolean { return this.parent !== null ? this.parent.startedRestricted() : this.restriction?.invoked === true; }
+  markLoginShell(): void {
+    if (this.parent !== null) this.parent.markLoginShell();
+    else this.loginShell = true;
+  }
+  isLoginShell(): boolean { return this.parent !== null ? this.parent.isLoginShell() : this.loginShell; }
   listTraps(): Array<[string, string]> { return this.parent !== null ? this.parent.listTraps() : [...this.traps.entries()]; }
 
   setReadonly(name: string, value?: string): void {
@@ -548,6 +557,7 @@ export class Environment implements ArithmeticScope {
     sub.positional = [...this.positionalList()];
     sub.scriptName = this.scriptName;
     sub.restriction = this.rootRestriction();
+    sub.loginShell = this.isLoginShell();
     return sub;
   }
 

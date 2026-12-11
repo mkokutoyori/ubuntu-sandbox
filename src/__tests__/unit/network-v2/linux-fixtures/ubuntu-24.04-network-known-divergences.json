@@ -1,0 +1,538 @@
+{
+ "0": {
+  "command": "ip",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "1": {
+  "command": "ip -z",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "3": {
+  "command": "ip addr bogus",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "4": {
+  "command": "ip addr add",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "9": {
+  "command": "ip addr del 10.0.0.1/24 dev lo",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "12": {
+  "command": "ip -4 addr show lo",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "13": {
+  "command": "ip -6 -4 addr show lo",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "16": {
+  "command": "ip link set",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "19": {
+  "command": "ip link set lo mtu abc",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "20": {
+  "command": "ip link set lo mtu 100000",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "22": {
+  "command": "ip link add",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "23": {
+  "command": "ip link add type",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "24": {
+  "command": "ip link add name x type nosuchtype",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "27": {
+  "command": "ip route add",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "28": {
+  "command": "ip route add 10.0.0.0/24",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "29": {
+  "command": "ip route add 10.0.0.0/24 via 999.0.0.1",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "30": {
+  "command": "ip route add 10.0.0.0/33 dev lo",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "31": {
+  "command": "ip route add nosuch",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "32": {
+  "command": "ip route del 10.0.0.0/24",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "33": {
+  "command": "ip route get",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "34": {
+  "command": "ip route get 999.0.0.1",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "35": {
+  "command": "ip route get nosuch",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "36": {
+  "command": "ip route show table nosuch",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "37": {
+  "command": "ip route show bogus",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "39": {
+  "command": "ip neigh add",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "41": {
+  "command": "ip neigh flush nosuch",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "43": {
+  "command": "ip rule add",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "44": {
+  "command": "ip rule add from 999.0.0.1 table 1",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "45": {
+  "command": "ip rule del",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "46": {
+  "command": "ip -s",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "47": {
+  "command": "ip -o",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "48": {
+  "command": "ip -f bogus addr",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "49": {
+  "command": "ip -n nosuch addr",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "51": {
+  "command": "ip netns add",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "52": {
+  "command": "ip netns del nosuch",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "53": {
+  "command": "ip netns exec nosuch ip addr",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "55": {
+  "command": "ip tunnel bogus",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "56": {
+  "command": "ip tunnel add",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "57": {
+  "command": "ip help",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "63": {
+  "command": "ss -p",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "67": {
+  "command": "ss -H",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "69": {
+  "command": "ping -z",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "71": {
+  "command": "ping -c abc 127.0.0.1",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "72": {
+  "command": "ping -c 0 127.0.0.1",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "73": {
+  "command": "ping -c 1 -W abc 127.0.0.1",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "74": {
+  "command": "ping -c 1 -s 70000 127.0.0.1",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "75": {
+  "command": "ping -c 1 -t 0 127.0.0.1",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "76": {
+  "command": "ping -c 1 -i abc 127.0.0.1",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "81": {
+  "command": "ping -c 1 127.0.0.1",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "82": {
+  "command": "ping -c 2 -i 0.1 127.0.0.1",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "83": {
+  "command": "ping6 -c 1 ::1",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "84": {
+  "command": "ping -6 -c 1 127.0.0.1",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "85": {
+  "command": "ping -4 -c 1 ::1",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "86": {
+  "command": "traceroute",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "87": {
+  "command": "traceroute -z",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "88": {
+  "command": "traceroute nosuch.invalid",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "89": {
+  "command": "traceroute -m abc 127.0.0.1",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "90": {
+  "command": "traceroute -q 0 127.0.0.1",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "91": {
+  "command": "traceroute -w abc 127.0.0.1",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "92": {
+  "command": "dig",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "93": {
+  "command": "dig -z",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "94": {
+  "command": "dig nosuch.invalid",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "95": {
+  "command": "dig @999.0.0.1 example.com",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "96": {
+  "command": "dig -x 999.0.0.1",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "97": {
+  "command": "dig -p abc example.com",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "98": {
+  "command": "dig +bogus example.com",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "99": {
+  "command": "dig +time=abc example.com",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "100": {
+  "command": "dig example.com TYPEBOGUS",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "101": {
+  "command": "dig example.com IN BOGUS",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "102": {
+  "command": "dig -t bogus example.com",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "103": {
+  "command": "dig -c bogus example.com",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "104": {
+  "command": "dig -4 -6 example.com",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "105": {
+  "command": "dig @127.0.0.1 -p 1 +time=1 +tries=1 example.com",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "106": {
+  "command": "nslookup",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "107": {
+  "command": "nslookup -z",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "108": {
+  "command": "nslookup nosuch.invalid 127.0.0.1",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "113": {
+  "command": "openssl",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "115": {
+  "command": "openssl version -z",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "116": {
+  "command": "openssl x509 -in /tmp/w/nothere",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "117": {
+  "command": "openssl x509 -in /tmp/w/a.txt",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "118": {
+  "command": "openssl genrsa -z",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "119": {
+  "command": "openssl genrsa 99999999999",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "120": {
+  "command": "openssl req -z",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "121": {
+  "command": "openssl req -new -key /tmp/w/nothere",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "122": {
+  "command": "openssl dgst -bogus /tmp/w/a.txt",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "123": {
+  "command": "openssl dgst -sha256 /tmp/w/nothere",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "124": {
+  "command": "openssl enc -bogus",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "125": {
+  "command": "openssl enc -aes-256-cbc -in /tmp/w/nothere",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "126": {
+  "command": "openssl rand",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "127": {
+  "command": "openssl rand abc",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "128": {
+  "command": "openssl rand -hex",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "129": {
+  "command": "openssl s_client -connect",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "130": {
+  "command": "openssl s_client -connect 127.0.0.1:1 -brief",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "131": {
+  "command": "openssl verify /tmp/w/nothere",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "132": {
+  "command": "openssl pkey -in /tmp/w/nothere",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "133": {
+  "command": "openssl ciphers -z",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "134": {
+  "command": "openssl list -z",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "135": {
+  "command": "ifconfig -z",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "136": {
+  "command": "ifconfig nosuch",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "137": {
+  "command": "ifconfig lo bogus",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "138": {
+  "command": "ifconfig lo mtu abc",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "139": {
+  "command": "netstat -z",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "140": {
+  "command": "netstat --bogus",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "141": {
+  "command": "netstat -tn -z",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "142": {
+  "command": "route -z",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "143": {
+  "command": "route add",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "144": {
+  "command": "route add -net 10.0.0.0 netmask 255.255.255.0",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "145": {
+  "command": "route del nosuch",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "146": {
+  "command": "arp -z",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "147": {
+  "command": "arp -d nosuch",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "148": {
+  "command": "arp -s",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "149": {
+  "command": "arp -s 999.0.0.1 00:11:22:33:44:55",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "150": {
+  "command": "arp -s 10.0.0.1 zz",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "151": {
+  "command": "iptables",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "152": {
+  "command": "iptables -z",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "153": {
+  "command": "iptables -L",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "154": {
+  "command": "iptables -A",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "155": {
+  "command": "iptables -A INPUT",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "156": {
+  "command": "iptables -A NOSUCH -j ACCEPT",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "157": {
+  "command": "iptables -A INPUT -j NOSUCH",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "158": {
+  "command": "iptables -A INPUT -p bogus -j ACCEPT",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "159": {
+  "command": "iptables -A INPUT -s 999.0.0.1 -j ACCEPT",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "160": {
+  "command": "iptables -A INPUT --dport 80 -j ACCEPT",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "161": {
+  "command": "iptables -t bogus -L",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "162": {
+  "command": "iptables -F",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "163": {
+  "command": "iptables -D INPUT 1",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "164": {
+  "command": "iptables -N",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "165": {
+  "command": "iptables -X NOSUCH",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "166": {
+  "command": "iptables -P INPUT BOGUS",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "167": {
+  "command": "iptables-save -z",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "168": {
+  "command": "ip6tables -L",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "169": {
+  "command": "nft",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "170": {
+  "command": "nft list ruleset",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "171": {
+  "command": "nft bogus",
+  "reason": "not reproduced yet, see TODO.md"
+ }
+}
