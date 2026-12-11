@@ -60,9 +60,9 @@ describe('BACKUP CUMULATIVE / MAXPIECESIZE / ENCRYPTED', () => {
       if (e.type === 'BACKUP_PIECE_CREATED') pieces.push((e as Extract<RmanEvent, { type: 'BACKUP_PIECE_CREATED' }>).piece.path);
     });
     s.processLine('BACKUP DATABASE MAXPIECESIZE 50M');
-    // 100 MB datafile, 50 MB pieces → 2 pieces
-    expect(pieces.length).toBe(2);
-    expect(new Set(pieces).size).toBe(2); // distinct paths
+    // 100 MB datafile, 50 MB pieces → 2 pieces, plus the piece of the control file set
+    expect(pieces.length).toBe(3);
+    expect(new Set(pieces).size).toBe(3); // distinct paths
   });
 
   it('ENCRYPTED flag is captured on the BackupSet and rendered in LIST BACKUP', () => {

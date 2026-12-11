@@ -106,8 +106,10 @@ export const JobBuilder = {
     return _make('AUTOBACKUP_CONTROLFILE', [], params);
   },
 
-  backupControlfile(opts: { tag?: string; format?: string; asCopy?: boolean; keepUntilTime?: string; keepLogs?: 'required' | 'none' } = {}): RmanJob {
+  backupControlfile(opts: { tag?: string; format?: string; asCopy?: boolean; keepUntilTime?: string; keepLogs?: 'required' | 'none'; withSpfile?: boolean; continuesSet?: boolean } = {}): RmanJob {
     const params: Record<string, string> = { what: 'controlfile' };
+    if (opts.continuesSet) params.continuesSet = 'true';
+    if (opts.withSpfile) params.withSpfile = 'true';
     if (opts.keepUntilTime) params.keepUntilTime = opts.keepUntilTime;
     if (opts.keepLogs) params.keepLogs = opts.keepLogs;
     if (opts.tag) params.tag = opts.tag;
@@ -117,6 +119,7 @@ export const JobBuilder = {
       { name: 'start_backup',  pct: 10, message: 'channel ORA_DISK_1: starting full datafile backup set' },
       { name: 'specify_files', pct: 20, message: 'channel ORA_DISK_1: specifying datafile(s) in backup set' },
       { name: 'controlfile',   pct: 50, message: 'including current control file in backup set' },
+      ...(opts.withSpfile ? [{ name: 'spfile', pct: 55, message: 'including current SPFILE in backup set' }] : []),
     ], params);
   },
 

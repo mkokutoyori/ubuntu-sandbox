@@ -85,7 +85,7 @@ const rman = (srv: LinuxServer, lignes: string[]): string =>
   sh(srv, `echo "${lignes.join('\n')}" | rman target /`);
 
 function pieceSauvegardee(srv: LinuxServer): string {
-  rman(srv, ['BACKUP DATABASE;', 'EXIT;']);
+  rman(srv, ['BACKUP TABLESPACE USERS;', 'EXIT;']);
   const piece = /(\/\S+\.bkp)/.exec(rman(srv, ['LIST BACKUP;', 'EXIT;']))?.[1] ?? '';
   expect(piece).not.toBe('');
   return piece;

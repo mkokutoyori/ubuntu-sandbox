@@ -136,7 +136,7 @@ describe('constat #10 — LEVEL 1 incremental is smaller than LEVEL 0/FULL', () 
     const level0Size = catalogSets(srv).at(-1)!.pieces[0].sizeBytes;
 
     rman.subShell.processLine('backup database;');
-    const fullSize = catalogSets(srv).at(-1)!.pieces[0].sizeBytes;
+    const fullSize = catalogSets(srv).filter(set => set.datafiles.length > 0).at(-1)!.pieces[0].sizeBytes;
     rman.subShell.dispose();
 
     expect(fullSize).toBe(level0Size);

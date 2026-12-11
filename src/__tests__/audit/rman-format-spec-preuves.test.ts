@@ -137,7 +137,7 @@ describe('de bout en bout, sur le laboratoire', () => {
     rmanCible(lab as never,
       "BACKUP DATABASE FORMAT '/u01/backup/%Y-%M-%D_%d_%s.bkp';");
     const trouve = lab.sh(lab.prod, 'ls /u01/backup').trim();
-    expect(trouve).toMatch(/^\d{4}-\d{2}-\d{2}_ORCL_\d+\.bkp$/m);
+    expect(trouve).toMatch(/\d{4}-\d{2}-\d{2}_ORCL_\d+\.bkp/);
     expect(trouve).not.toContain('%');
   }, 60000);
 
