@@ -134,6 +134,8 @@ export const ORACLE_ERRORS = {
   /** Not a GROUP BY expression */
   ORA_00978: 'ORA-00978: nested group function without GROUP BY',
   ORA_00934: 'ORA-00934: group function is not allowed here',
+  ORA_30485: 'ORA-30485: missing ORDER BY expression in the window specification',
+  ORA_30486: 'ORA-30486: invalid window aggregation group in the window specification',
   ORA_00979: 'ORA-00979: %s: must appear in the GROUP BY clause or be used in an aggregate function',
 
   // ── Authentication & Session Errors ──

@@ -271,6 +271,8 @@ interface GroupBucket { key: CellValue[]; rows: StorageRow[]; nulled?: ReadonlyS
 
 
 
+const ORDER_REQUIRED_WINDOW_FUNCTIONS = new Set(['ROW_NUMBER', 'RANK', 'DENSE_RANK', 'NTILE', 'LAG', 'LEAD', 'CUME_DIST', 'PERCENT_RANK']);
+
 const CONSTANT_PSEUDO_COLUMNS: ReadonlySet<string> = new Set(['SYSDATE', 'SYSTIMESTAMP', 'CURRENT_DATE', 'CURRENT_TIMESTAMP', 'LOCALTIMESTAMP', 'USER', 'UID', 'SESSIONTIMEZONE', 'DBTIMEZONE']);
 
 function isCharacterType(type: ColumnDataType): boolean {
@@ -2112,6 +2114,7 @@ export class OracleExecutor extends BaseExecutor {
     }
 
     // ── Step 3: GROUP BY + aggregation ─────────────────────────────
+    this.validateWindowSpecifications(stmt);
     const hasAggregates = this.selectHasAggregates(stmt.columns);
     if (stmt.groupBy || hasAggregates) {
       if (stmt.forUpdate) throw new OracleError(1786, 'FOR UPDATE cannot be used with aggregate function');
@@ -2229,7 +2232,7 @@ export class OracleExecutor extends BaseExecutor {
     const offset = fetch.offset ? Math.max(0, Number(this.evaluateExpression(fetch.offset, [], []))) : 0;
     if (!fetch.count) return rows.slice(offset);
     const requested = Number(this.evaluateExpression(fetch.count, [], []));
-    const limit = fetch.percent ? Math.ceil(rows.length * Math.max(0, Math.min(100, requested)) / 100) : requested;
+    const limit = fetch.percent ? Math.ceil(rows.length * Math.max(0, Math.min(100, requested)) / 100) : Math.max(0, requested);
     return rows.slice(offset, offset + limit);
   }
 
@@ -3000,6 +3003,29 @@ export class OracleExecutor extends BaseExecutor {
     return Object.entries(expr).some(([key, value]) => key !== 'position' && children(value));
   }
 
+  private validateWindowSpecifications(stmt: SelectStatement): void {
+    const visit = (node: unknown): void => {
+      if (Array.isArray(node)) { node.forEach(visit); return; }
+      if (node === null || typeof node !== 'object') return;
+      const candidate = node as Expression;
+      if (candidate.type === 'SubqueryExpr') return;
+      if (candidate.type === 'FunctionCall' && candidate.over !== undefined) this.validateWindowOf(candidate);
+      for (const [key, value] of Object.entries(node)) if (key !== 'position') visit(value);
+    };
+    for (const item of stmt.columns) if (item.expr.type !== 'Star') visit(item.expr);
+  }
+
+  private validateWindowOf(call: FunctionCallExpr): void {
+    const over = call.over!;
+    const ordered = (over.orderBy?.length ?? 0) > 0;
+    const frame = over.frame;
+    const frameRank: Record<string, number> = { UNBOUNDED_PRECEDING: 0, PRECEDING: 1, CURRENT_ROW: 2, FOLLOWING: 3, UNBOUNDED_FOLLOWING: 4 };
+    if (frame?.end !== undefined && frameRank[frame.start.type] > frameRank[frame.end.type]) throw this.positionedFailure(call.position.offset, ORACLE_ERRORS.ORA_30486);
+    const needsOrder = ORDER_REQUIRED_WINDOW_FUNCTIONS.has(call.name.toUpperCase())
+      || (frame !== undefined && frame.type === 'ROWS' && (frame.start.value !== undefined || frame.end?.value !== undefined));
+    if (needsOrder && !ordered) throw this.positionedFailure(call.position.offset, ORACLE_ERRORS.ORA_30485);
+  }
+
   private validateGroupByExpressions(stmt: SelectStatement, columns: StorageColMeta[]): void {
     const withoutGroupBy = !stmt.groupBy || stmt.groupBy.length === 0;
     if (withoutGroupBy && !stmt.columns.some(item => item.expr.type !== 'Star' && this.exprHasAggregate(item.expr))) return;
@@ -3013,10 +3039,19 @@ export class OracleExecutor extends BaseExecutor {
       if (item.expr.type === 'Star') continue; // SELECT * with GROUP BY is unusual but skip validation
       this.validateExprInGroupBy(item.expr, groupByKeys, withoutGroupBy);
     }
+    if (stmt.having) {
+      const havingKeys = new Set(groupByKeys);
+      for (const key of groupByKeys) havingKeys.add(key.slice(key.lastIndexOf('.') + 1));
+      this.validateExprInGroupBy(stmt.having, havingKeys, false);
+    }
   }
 
   private validateExprInGroupBy(expr: Expression, groupByKeys: Set<string>, withoutGroupBy = false): void {
-    if (expr.type === 'FunctionCall' && (expr.over !== undefined || isAggregateFunction(expr.name.toUpperCase()))) return;
+    if (expr.type === 'FunctionCall' && expr.over === undefined && isAggregateFunction(expr.name.toUpperCase())) return;
+    if (expr.type === 'FunctionCall' && expr.over !== undefined) {
+      for (const arg of expr.args) this.validateExprInGroupBy(arg, groupByKeys, withoutGroupBy);
+      return;
+    }
     // If it's a literal, it's fine
     if (expr.type === 'Literal') return;
     // If the whole expression matches a GROUP BY key, it's fine
