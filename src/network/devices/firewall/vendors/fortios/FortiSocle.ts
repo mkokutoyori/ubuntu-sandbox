@@ -659,23 +659,6 @@ export class FortiSocle {
       this.plain('execute log display', ['execute', 'log', 'display'],
         'Display the filtered log records.',
         () => this.deps.runExecute(['log', 'display'])),
-      this.plain('execute log delete-all', ['execute', 'log', 'delete-all'],
-        'Delete every stored log record.',
-        () => this.deps.runExecute(['log', 'delete-all'])),
-      this.withArgument('execute log delete',
-        ['execute', 'log', 'delete', {
-          name: 'category', type: 'WORD', optional: true,
-          description: 'Log category.',
-          alternatives: LOG_CATEGORIES.map(entry => ({
-            keyword: String(entry.index), description: entry.name,
-          })),
-        }],
-        'Delete local logs of one category.',
-        (_s, args) => this.deps.runExecute(
-          ['log', 'delete', ...(args.category ? [args.category] : [])])),
-      this.plain('execute log roll', ['execute', 'log', 'roll'],
-        'Roll log files now.',
-        () => this.deps.runExecute(['log', 'roll'])),
       this.withArgument('execute log list',
         ['execute', 'log', 'list', {
           name: 'category', type: 'WORD', optional: true,

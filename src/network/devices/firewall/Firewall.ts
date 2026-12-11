@@ -255,6 +255,7 @@ import { localOriginatedSessions } from './session/LocalOriginatedSessions';
 import { SyslogAgent } from '../../syslog/SyslogAgent';
 import { SyslogCollectorTable } from './logging/SyslogCollectors';
 import { projectLoggingOntoSyslogAgent } from '../../syslog/loggingProjection';
+import { LogRoller } from './logging/LogRoller';
 import {
   type FirewallLogEvent,
   type FirewallLogFacts,
@@ -317,6 +318,10 @@ const SINGLE_VDOM_LEGACY_BLOCKS: readonly string[] = ['config vdom', 'config sys
 
 export class Firewall extends Equipment {
   private readonly logDisk = new LogDisk();
+  private readonly logRoller = new LogRoller({
+    store: () => this.getLogStore(), disk: () => this.getLogDisk(),
+    now: () => this.now(), scheduler: () => this.getScheduler(),
+  });
   private readonly savedConfig = new SavedConfiguration();
   consoleLineCount(): number { return 1; }
 
@@ -627,6 +632,7 @@ export class Firewall extends Equipment {
         this.load.reassess();
       },
     });
+    this.getLogStore().addSink(() => { this.logRoller.onAppend(); });
     this.ipConflicts = new IpConflictDetection({
       ownAddresses: () => this.interfaces.all()
         .filter((iface) => iface.ip !== undefined && iface.ip !== '0.0.0.0')
@@ -2473,6 +2479,7 @@ export class Firewall extends Equipment {
     });
   }
   getLogDisk(): LogDisk { return this.logDisk; }
+  getLogRoller(): LogRoller { return this.logRoller; }
   getSavedConfiguration(): SavedConfiguration { return this.savedConfig; }
   getUtmProfiles(vdom?: string): UtmProfileStore { return this.getVdom(vdom).utm; }
   getIdentityTable(vdom?: string): IdentityTable { return this.getVdom(vdom).identities; }

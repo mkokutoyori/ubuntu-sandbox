@@ -4,6 +4,7 @@ import {
   type FortiTableSpec,
 } from './types';
 import { DEFAULT_LOG_FULL_THRESHOLDS } from '../../../logging/LogFullEvent';
+import { parseRollTime } from '../../../logging/LogRoller';
 
 const SEVERITIES = [
   { keyword: 'emergency', description: 'Emergency level.' },
@@ -238,6 +239,12 @@ export const LOG_DISK_SETTING: FortiTableSpec = {
   onCommit(object, context) {
     context.device.applyPolicyCaptureSize(Number.parseInt(
       object.effective('max-policy-packet-capture-size')[0] ?? '0', 10));
+    context.device.applyLogRolling({
+      maxFileBytes: Number.parseInt(object.effective('max-log-file-size')[0] ?? '20', 10) * 1024 * 1024,
+      schedule: object.effective('roll-schedule')[0] === 'weekly' ? 'weekly' : 'daily',
+      rollMinutes: parseRollTime(object.effective('roll-time')[0] ?? '00:00'),
+      maximumAgeDays: Number.parseInt(object.effective('maximum-log-age')[0] ?? '7', 10),
+    });
   },
 };
 
