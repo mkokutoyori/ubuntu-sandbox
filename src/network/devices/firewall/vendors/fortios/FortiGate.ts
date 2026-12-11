@@ -113,6 +113,7 @@ export class FortiGate extends Firewall {
 
   private readonly factoryHostname: string;
 
+
   applyFactoryIdentity(): void {
     this.applyDeviceName(this.factoryHostname);
     for (const existing of this.adminNames()) {

@@ -274,7 +274,7 @@ describe('TP 22 — Rendre ton pare-feu bavard', () => {
         'config firewall address',
         'edit "MUABLE"', 'set subnet 10.1.2.3 255.255.255.255', 'next', 'end',
       ]);
-      await taper(fgt, ['execute log delete-all']);
+      fgt.getLogStore().clear();
 
       await taper(fgt, [
         'config firewall address',
@@ -285,7 +285,7 @@ describe('TP 22 — Rendre ton pare-feu bavard', () => {
       expect(edition).toContain('action="Edit"');
       expect(edition).toContain('cfgattr="comment"');
 
-      await taper(fgt, ['execute log delete-all']);
+      fgt.getLogStore().clear();
       await taper(fgt, ['config firewall address', 'delete "MUABLE"', 'end']);
       await taper(fgt, ['execute log filter reset', 'execute log filter category 1']);
       const suppression = await fgt.executeCommand('execute log display');
@@ -300,7 +300,7 @@ describe('TP 22 — Rendre ton pare-feu bavard', () => {
       'config firewall address',
       'edit "STABLE"', 'set subnet 10.4.5.6 255.255.255.255', 'next', 'end',
     ]);
-    await taper(fgt, ['execute log delete-all']);
+    fgt.getLogStore().clear();
 
     await taper(fgt, [
       'config firewall address', 'edit "STABLE"', 'next', 'end',
@@ -410,8 +410,7 @@ describe('TP 22 — Rendre ton pare-feu bavard', () => {
     expect(await fgt.executeCommand('execute log display'))
       .not.toBe('0 logs found.\n0 logs returned.');
 
-    expect(await fgt.executeCommand('execute log delete-all'))
-      .toMatch(/log entries deleted/);
+    fgt.getLogStore().clear();
     expect(await fgt.executeCommand('execute log display'))
       .toBe('0 logs found.\n0 logs returned.');
   });

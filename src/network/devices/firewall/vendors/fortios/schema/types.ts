@@ -134,6 +134,7 @@ export interface FortiAttributeSpec {
 
 export type { LldpSetting, LldpVdomSetting } from '../../../l2/LldpIntent';
 import type { LldpSetting, LldpVdomSetting } from '../../../l2/LldpIntent';
+import type { LogRollingPolicy } from '../../../logging/LogRoller';
 
 export interface FortiInterfacePatch {
   readonly explicitWebProxy?: boolean;
@@ -544,6 +545,7 @@ export interface FortiCommitDevice {
   applySyslogFilter(settings: SyslogFilterSettings): string | void;
   applyLogSettings(patch: LogSettingsPatch): void;
   applyPolicyCaptureSize(megabytes: number): void;
+  applyLogRolling(policy: LogRollingPolicy): void;
   applyPasswordExpiry(policy: PasswordExpiryPolicy): void;
   applyAccessList(list: AccessList): void;
   removeAccessList(name: string): void;
