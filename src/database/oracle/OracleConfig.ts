@@ -304,6 +304,8 @@ export const ORACLE_ERRORS = {
   ORA_04007: 'ORA-04007: MINVALUE cannot exceed the current value',
   ORA_04008: 'ORA-04008: START WITH cannot be greater than MAXVALUE',
   ORA_04009: 'ORA-04009: MAXVALUE cannot be made to be less than the current value',
+  ORA_02282: 'ORA-02282: duplicate or conflicting ORDER/NOORDER specifications',
+  ORA_04015: 'ORA-04015: MAXVALUE must be specified for ascending sequences that cycle.',
   ORA_04010: 'ORA-04010: the number of values to CACHE must be greater than 1',
   ORA_02283: 'ORA-02283: cannot alter starting sequence number',
   ORA_02287: 'ORA-02287: sequence number not allowed here',
