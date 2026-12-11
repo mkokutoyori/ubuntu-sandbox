@@ -26,7 +26,7 @@ import { dropBackupSet } from '../core/dropBackupSet';
 import { controlfileCopyLines, datafileCopyLines, NO_ARCHIVED_LOG, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY, selectControlfileCopies, selectDatafileCopies } from '../core/datafileCopyListing';
 import { parseArchivedLogRange, selectArchivedLogs, timesBackedUp } from '../core/archivedLogRange';
 import { archivedLogLines } from '../core/backupSetReport';
-import { RMAN_ERRORS, rmanFailure, rmanMessage } from '../core/RmanMessages';
+import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 
 const NO_MATCHING_BACKUP = 'specification does not match any backup in the repository';
 const NO_OBSOLETE_BACKUP = 'no obsolete backups found';
@@ -42,7 +42,7 @@ export interface DeletionPreview {
 
 export class DeleteCommand implements IRmanCommand<string[] | void> {
   readonly name = 'DELETE';
-  constructor(private readonly mode: DeleteMode, private readonly uncatalog = false) {}
+  constructor(private readonly mode: DeleteMode, private readonly uncatalog = false, private readonly datafilesOnly = false) {}
 
   execute(args: string[], cmdCtx: RmanCommandContext): Result<string[] | void, RmanError> {
     const { catalog, ctx, policy, engine } = cmdCtx;
@@ -110,11 +110,24 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
 
       case 'COPY':
       case 'EXPIRED_COPY': {
-        const unknown = unknownCopyTargetFailure(args[0] ?? '', ctx.getDatafiles(), 'delete', formatFailureTime(rmanWall(ctx)));
-        if (unknown !== null) return err(unknown);
+        const refused = this.copyTargetFailure(args, cmdCtx);
+        if (refused !== null) return err(refused);
         return this.copyRun(args, cmdCtx, 'all');
       }
     }
+  }
+
+  private copyTargetFailure(args: string[], cmdCtx: RmanCommandContext): RmanError | null {
+    const { catalog, ctx } = cmdCtx;
+    const verb = this.uncatalog ? 'uncatalog' : 'delete';
+    const failedAt = formatFailureTime(rmanWall(ctx));
+    const unknown = unknownCopyTargetFailure(args[0] ?? '', ctx.getDatafiles(), verb, failedAt, !this.uncatalog);
+    if (unknown !== null) return unknown;
+    const tag = /\bTAG '([^']+)'$/i.exec(args[0] ?? '')?.[1]?.toUpperCase();
+    const snap = catalog.listAll();
+    if (!this.datafilesOnly || tag === undefined || snap.ok === false || snap.value.sets.some(set => set.type === 'DATAFILECOPY' && set.tag.label.toUpperCase() === tag)) return null;
+    const stack = rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, verb, failedAt), RMAN_ERRORS.RMAN_20232);
+    return this.uncatalog ? stack : { ...stack, preamble: ['allocated channel: ORA_DISK_1', 'channel ORA_DISK_1: SID=100 device type=DISK'] };
   }
 
   preview(args: string[], cmdCtx: RmanCommandContext): Result<DeletionPreview | null, RmanError> {
@@ -186,8 +199,9 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
       }
       case 'COPY':
       case 'EXPIRED_COPY': {
-        const unknown = unknownCopyTargetFailure(args[0] ?? '', ctx.getDatafiles(), 'delete', formatFailureTime(rmanWall(ctx)));
-        if (unknown !== null) return err(unknown);
+        const refused = this.copyTargetFailure(args, cmdCtx);
+        if (refused !== null) return err(refused);
+        if (this.uncatalog) return ok(null);
         const planned = this.copyPlan(args, cmdCtx);
         if (planned === null || planned.copies.length + planned.logs.length === 0) return ok(null);
         return ok({ listing: [...planned.listing, ''], proceed: () => this.copyRun(args, cmdCtx, 'proceed') });
@@ -205,7 +219,7 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
     const fileNo = /\bOF DATAFILE (\d+)\b/i.exec(specification)?.[1];
     const tablespace = /\bOF TABLESPACE (\S+)/i.exec(specification)?.[1]?.toUpperCase();
     const controlfileOnly = /\bOF CONTROLFILE\b/i.test(specification);
-    const everything = fileNo === undefined && tablespace === undefined && !controlfileOnly;
+    const everything = fileNo === undefined && tablespace === undefined && !controlfileOnly && !this.datafilesOnly;
     const wantsControlfile = everything || controlfileOnly;
     const expiredKeys = new Set(snap.value.pieces.filter(piece => piece.status === 'EXPIRED').map(piece => piece.bsKey));
     const datafileCopies = controlfileOnly ? [] : selectDatafileCopies(snap.value.sets, ctx, { fileNo, tablespace, tag }).filter(set => !expiredOnly || expiredKeys.has(set.bsKey));
@@ -233,16 +247,18 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
     const plan = this.copyPlan(args, cmdCtx);
     if (plan === null) return ok([]);
     const { copies, logs, channel, missing, listing, expiredOnly } = plan;
-    if (copies.length + logs.length === 0) return ok([...channel, ...missing, '']);
+    if (copies.length + logs.length === 0) return ok([...(this.uncatalog ? [] : channel), ...missing, '']);
     const deletedCopies = copies.flatMap(set => {
-      dropBackupSet(ctx, catalog, set);
       const piece = set.pieces[0];
-      return [set.type === 'CONTROLFILECOPY' ? 'deleted control file copy' : 'deleted datafile copy', `${set.type === 'CONTROLFILECOPY' ? 'control file copy' : 'datafile copy'} file name=${piece.path} RECID=${piece.key.bpKey} STAMP=${oracleStamp(piece.completionTime)}`];
+      if (this.uncatalog) catalog.deleteBackupSet(set.bsKey);
+      else dropBackupSet(ctx, catalog, set);
+      const kind = set.type === 'CONTROLFILECOPY' ? 'control file copy' : 'datafile copy';
+      return [`${this.uncatalog ? 'uncataloged' : 'deleted'} ${kind}`, `${kind} file name=${piece.path} RECID=${piece.key.bpKey} STAMP=${oracleStamp(piece.completionTime)}`];
     });
     const deletedLogs = this.archivedLogDeletions(logs, cmdCtx, expiredOnly);
     const deleted = [...deletedCopies, ...deletedLogs];
-    const summary = [`Deleted ${copies.length + logs.length} ${expiredOnly ? 'EXPIRED ' : ''}objects`, '', ''];
-    return ok(stage === 'proceed' ? [...deleted, ...summary] : [...listing, ...deleted, ...summary]);
+    const summary = [`${this.uncatalog ? 'Uncataloged' : 'Deleted'} ${copies.length + logs.length} ${expiredOnly ? 'EXPIRED ' : ''}objects`, '', ''];
+    return ok(stage === 'proceed' ? [...deleted, ...summary] : [...(this.uncatalog ? [] : listing), ...deleted, ...summary]);
   }
 
   private archivedLogDeletions(selected: ReadonlyArray<{ path: string; recid?: number }>, cmdCtx: RmanCommandContext, expiredOnly: boolean): string[] {
