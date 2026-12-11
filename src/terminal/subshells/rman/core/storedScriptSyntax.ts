@@ -64,7 +64,7 @@ const REPORT_NEED_BACKUP_AFTER_SCOPE = 'device, of, tag, using, with, comma, ;';
 const VERBS_BEYOND_THE_LISTED_ONES = 'replace, report, reset, restore, resync, revoke, rollback, run, select, send, set, setlimit, show, shutdown, spool, sql, startup, switch, transport, truncate, unregister, update, upgrade, validate, with, summary, verbose, by, file, of';
 
 const KNOWN_KEYWORDS: ReadonlySet<string> = new Set(
-  [VERBS_BEYOND_THE_LISTED_ONES, REPORT_NEED_BACKUP_KEYWORDS, REPORT_NEED_BACKUP_AFTER_SCOPE, 'need, backup, window, using, with', RMAN_TOP_LEVEL_KEYWORDS, RMAN_LIST_KEYWORDS, ...Object.values(RMAN_VERB_KEYWORDS)]
+  [VERBS_BEYOND_THE_LISTED_ONES, REPORT_NEED_BACKUP_KEYWORDS, REPORT_NEED_BACKUP_AFTER_SCOPE, 'need, backup, window, using, with, type, disk, sbt', RMAN_TOP_LEVEL_KEYWORDS, RMAN_LIST_KEYWORDS, ...Object.values(RMAN_VERB_KEYWORDS)]
     .flatMap(list => list.split(',').map(word => word.trim().toLowerCase()))
     .filter(word => word !== ''));
 
@@ -212,6 +212,33 @@ export function controlfileCopyKeywordError(statement: string): RmanError | null
   const copyOf = /^VALIDATE\s+COPY\s+OF\s+(CONTROLFILE)\b/i.exec(text);
   if (copyOf !== null) return identifierError('controlfile', 'application, database, database root, datafile, pluggable, tablespace', copyOf[0].length - 10);
   return null;
+}
+
+const SHOW_TARGET = /^SHOW\s+(?:ALL|(?:DEFAULT\s+)?DEVICE\s+TYPE|RETENTION\s+POLICY|BACKUP\s+OPTIMIZATION|CONTROLFILE\s+AUTOBACKUP(?:\s+FORMAT)?|DATAFILE\s+BACKUP\s+COPIES|ARCHIVELOG\s+(?:BACKUP\s+COPIES|DELETION\s+POLICY)|MAXSETSIZE|ENCRYPTION\s+(?:ALGORITHM|FOR\s+DATABASE)|COMPRESSION\s+ALGORITHM|SNAPSHOT\s+CONTROLFILE\s+NAME|AUXNAME|DB_UNIQUE_NAME|EXCLUDE)\b/i;
+
+export function showTrailingError(statement: string): RmanError | null {
+  const text = statement.trim();
+  const channel = /^SHOW\s+CHANNEL\s+(?!FOR\b)([A-Za-z_]\w*)/i.exec(text);
+  if (channel !== null) return identifierError(channel[1].toLowerCase(), 'for device, for, ;', channel[0].length - channel[1].length + 1);
+  const backup = /^SHOW\s+BACKUP\s+(?!OPTIMIZATION\b)([A-Za-z_]\w*)/i.exec(text);
+  if (backup !== null && KNOWN_KEYWORDS.has(backup[1].toLowerCase())) return identifierError(backup[1].toLowerCase(), 'optimization', backup[0].length - backup[1].length + 1);
+  const target = SHOW_TARGET.exec(text);
+  if (target === null) return null;
+  const rest = text.slice(target[0].length);
+  const next = /^\s*(\S+)(?:\s+(\S+))?/.exec(rest);
+  if (next === null) return null;
+  const word = next[1];
+  const column = target[0].length + rest.indexOf(word) + 1;
+  if (word.toLowerCase() === 'for') {
+    const after = next[2];
+    if (after === undefined || after.toLowerCase() === 'db_unique_name') return null;
+    if (after.toLowerCase() === 'device') return identifierError('for device', 'for, ;', column);
+    return identifierError(after.toLowerCase(), 'db_unique_name', column + 4);
+  }
+  if (!/^[A-Za-z_][\w$#]*$/.test(word) && !/^\d+$/.test(word)) return null;
+  const known = KNOWN_KEYWORDS.has(word.toLowerCase());
+  if (/^\d+$/.test(word)) return identifierError('integer', 'for, ;', column);
+  return known ? identifierError(word.toLowerCase(), 'for, ;', column) : null;
 }
 
 export function releaseChannelNameError(statement: string): RmanError | null {
