@@ -55,7 +55,7 @@ describe('SKIP READONLY', () => {
     expect(run('BACKUP TABLESPACE ro1 SKIP READONLY TAG a;')).not.toContain('Autobackup');
   });
 
-  it('WITNESS: SKIP OFFLINE is not built and stays unknown', () => {
-    expect(run('BACKUP TABLESPACE ro1 SKIP OFFLINE TAG a;')).toContain('unknown command');
+  it('WITNESS: SKIP INACCESSIBLE is not built and stays unknown', () => {
+    expect(run('BACKUP TABLESPACE ro1 SKIP INACCESSIBLE TAG a;')).toContain('unknown command');
   });
 });
