@@ -5519,3 +5519,5 @@ Measured by running 20 BACKUP forms on one tablespace in the container `ora` and
 ### [rman] BACKUP NOT BACKED UP n TIMES counts every datafile backup of the file, the real tool only those at the file's checkpoint
 
 Measured on RMAN 23.26.4 (container ora): on a mounted database the skip line is `skipping datafile 7; already backed up N time(s)` and on an open database no online file is skipped (done, `probe-rman-not-backed-up-n-times-measured-on-rman-23`). What is not modelled: the count only holds backups whose checkpoint SCN equals the file's current one, so a backup taken while the database was open stops counting once it is mounted; the simulator counts every full or incremental datafile backup of the file. It needs the datafile checkpoint SCN of the control file at startup compared with each set's.
+
+- [rman] `MAXPIECESIZE` (channel or `MAXSETSIZE`) still catalogues each piece as its own backup set; the real tool writes ONE set with N pieces (measured with SECTION SIZE on 23.26.4). Same root as the SECTION SIZE entry.

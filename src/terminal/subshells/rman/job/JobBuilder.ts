@@ -161,7 +161,7 @@ export const JobBuilder = {
     ], params);
   },
 
-  backupDatafile(fileNos: number | ReadonlyArray<number>, opts: { tag?: string; format?: string; compressed?: boolean; deleteInput?: boolean; skipReadOnly?: boolean; skipOffline?: boolean; notBackedUpSince?: string; asCopy?: boolean; notBackedUpNTimes?: number; maxCorrupt?: string; keepForever?: boolean; keepUntilTime?: string; keepLogs?: 'required' | 'none' } = {}): RmanJob {
+  backupDatafile(fileNos: number | ReadonlyArray<number>, opts: { tag?: string; format?: string; maxPieceSize?: number; compressed?: boolean; deleteInput?: boolean; skipReadOnly?: boolean; skipOffline?: boolean; notBackedUpSince?: string; asCopy?: boolean; notBackedUpNTimes?: number; maxCorrupt?: string; keepForever?: boolean; keepUntilTime?: string; keepLogs?: 'required' | 'none' } = {}): RmanJob {
     const list = Array.isArray(fileNos) ? fileNos : [fileNos as number];
     const params: Record<string, string> = { fileNo: list.join(',') };
     if (opts.keepForever) params.keepForever = 'true';
@@ -172,6 +172,7 @@ export const JobBuilder = {
     if (opts.format)     params.format     = opts.format;
     if (opts.compressed) params.compressed = 'true';
     if (opts.deleteInput) params.deleteInput = 'true';
+    if (opts.maxPieceSize !== undefined) params.maxPieceSize = String(opts.maxPieceSize);
     if (opts.skipReadOnly) params.skipReadOnly = 'true';
     if (opts.skipOffline) params.skipOffline = 'true';
     if (opts.notBackedUpSince) params.notBackedUpSince = opts.notBackedUpSince;
@@ -196,7 +197,7 @@ export const JobBuilder = {
     ], params);
   },
 
-  backupTablespace(tsName: string | ReadonlyArray<string>, opts: { tag?: string; format?: string; asCopy?: boolean; compressed?: boolean; deleteInput?: boolean; skipReadOnly?: boolean; skipOffline?: boolean; notBackedUpSince?: string; notBackedUpNTimes?: number; maxCorrupt?: string; keepForever?: boolean; keepUntilTime?: string; keepLogs?: 'required' | 'none' } = {}): RmanJob {
+  backupTablespace(tsName: string | ReadonlyArray<string>, opts: { tag?: string; format?: string; maxPieceSize?: number; asCopy?: boolean; compressed?: boolean; deleteInput?: boolean; skipReadOnly?: boolean; skipOffline?: boolean; notBackedUpSince?: string; notBackedUpNTimes?: number; maxCorrupt?: string; keepForever?: boolean; keepUntilTime?: string; keepLogs?: 'required' | 'none' } = {}): RmanJob {
     const list = (Array.isArray(tsName) ? tsName : [tsName as string]).map(s => s.toUpperCase());
     const params: Record<string, string> = { tablespace: list.join(',') };
     if (opts.keepForever) params.keepForever = 'true';
@@ -208,6 +209,7 @@ export const JobBuilder = {
     if (opts.asCopy) params.asCopy = 'true';
     if (opts.compressed) params.compressed = 'true';
     if (opts.deleteInput) params.deleteInput = 'true';
+    if (opts.maxPieceSize !== undefined) params.maxPieceSize = String(opts.maxPieceSize);
     if (opts.skipReadOnly) params.skipReadOnly = 'true';
     if (opts.skipOffline) params.skipOffline = 'true';
     if (opts.notBackedUpSince) params.notBackedUpSince = opts.notBackedUpSince;

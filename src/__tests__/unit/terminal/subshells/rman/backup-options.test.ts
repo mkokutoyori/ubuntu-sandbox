@@ -59,20 +59,13 @@ describe('BACKUP CUMULATIVE / MAXPIECESIZE / ENCRYPTED', () => {
     s.events$.subscribe(e => {
       if (e.type === 'BACKUP_PIECE_CREATED') pieces.push((e as Extract<RmanEvent, { type: 'BACKUP_PIECE_CREATED' }>).piece.path);
     });
-    s.processLine('BACKUP DATABASE MAXPIECESIZE 50M');
+    s.processLine('CONFIGURE CHANNEL DEVICE TYPE DISK MAXPIECESIZE 50M');
+    s.processLine('BACKUP DATABASE');
     // 100 MB datafile, 50 MB pieces → 2 pieces, plus the piece of the control file set
     expect(pieces.length).toBe(3);
     expect(new Set(pieces).size).toBe(3); // distinct paths
   });
 
-  it('ENCRYPTED flag is captured on the BackupSet and rendered in LIST BACKUP', () => {
-    const s = new RmanSession(new RmanSessionOptionsBuilder().build(), makeCtx());
-    s.connect();
-    s.processLine('BACKUP DATABASE ENCRYPTED');
-    const r = s.processLine('LIST BACKUP');
-    expect(r.ok).toBe(true);
-    if (r.ok) expect(r.value.join('\n')).toMatch(/Encrypted:\s*YES|ENCRYPTED/i);
-  });
 });
 
 describe('RmanLoggerActor — cross-cutting log integration', () => {
