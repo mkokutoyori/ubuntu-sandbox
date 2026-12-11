@@ -45,7 +45,7 @@ import { NO_ARCHIVED_LOG, NO_BACKUP_SET, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY }
 import { snapshotControlfilePath } from '../core/snapshotControlfile';
 import { resolveFormatSpec } from '../core/formatSpec';
 import { renderBackupPieceImage, parseBackupPieceImage } from '../core/BackupPieceImage';
-import { restorePreviewLines } from '../core/backupSetReport';
+import { archivedLogLines, restorePreviewLines } from '../core/backupSetReport';
 import { renderControlFileImage, controlFileBody, type ControlFileImage } from '@/database/oracle/storage/ControlFileImage';
 import { parseRedoStream, applyRedoToTablespace, type RedoRecord } from '@/database/oracle/storage/RedoStream';
 import { parseDatafileImage, renderDatafileImage, datafileBannerOf } from '@/database/oracle/storage/DatafileImage';
@@ -61,7 +61,7 @@ import type { IRetentionPolicy } from '../policy/IRetentionPolicy';
 import { BackupKey } from '../values/BackupKey';
 import { parseRmanTime } from '../core/completedTime';
 import { selectArchivedLogs, timesBackedUp } from '../core/archivedLogRange';
-import { RMAN_ERRORS, rmanDatabaseNotMounted, rmanFailure, rmanInstanceDown, rmanMessage, rmanStack } from '../core/RmanMessages';
+import { RMAN_ERRORS, rmanDatabaseNotMounted, rmanFailure, rmanBareMessage, rmanInstanceDown, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { unknownTargetFailure } from '../core/unknownTarget';
 
 export class RmanJobEngine implements IRmanJobEngine {
@@ -1114,10 +1114,13 @@ export class RmanJobEngine implements IRmanJobEngine {
     const inst = this._ctx.getInstanceState?.();
     if (inst === 'SHUTDOWN') return err(rmanInstanceDown(true));
     const number = (key: string): number | undefined => (params[key] === undefined ? undefined : Number(params[key]));
+    if (params.like !== undefined) return err(rmanStack(RMAN_ERRORS.RMAN_06141));
     const wanted = selectArchivedLogs(this._archivedLogs(), {
       fromSequence: number('fromSequence'), untilSequence: number('untilSequence'), sequence: number('sequence'), thread: number('thread'), fromScn: number('fromScn'),
+      untilScn: number('untilScn'), fromTime: number('fromTime'), untilTime: number('untilTime'),
     });
-    if (wanted.length === 0) return err(rmanStack(RMAN_ERRORS.RMAN_20242));
+    const bySpecification = ['fromScn', 'untilScn', 'fromTime', 'untilTime'].some(key => params[key] !== undefined);
+    if (wanted.length === 0) return err(rmanStack(bySpecification ? RMAN_ERRORS.RMAN_06027 : RMAN_ERRORS.RMAN_20242));
     const absent = wanted.filter(log => !this._ctx.vfs.fileExists(log.path));
     const unavailable: ArchivedLogRecord[] = [];
     const validating = params.validate === 'true';
@@ -1125,6 +1128,16 @@ export class RmanJobEngine implements IRmanJobEngine {
     const missingStack = (logs: ReadonlyArray<ArchivedLogRecord>): RmanError => rmanStack(
       RMAN_ERRORS.RMAN_06026_ABORT,
       ...[...logs].sort((a, b) => b.sequence - a.sequence).map(l => rmanMessage(RMAN_ERRORS.RMAN_06025, l.thread, l.sequence, l.firstScn)));
+    if (params.preview === 'true') {
+      const snapshot = this._catalog.listAll();
+      const held = snapshot.ok ? snapshot.value.sets : [];
+      if (absent.some(log => timesBackedUp(held, log) > 0) || (validating && absent.length > 0)) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_UNKNOWN_COMMAND, params.statement ?? 'restore archivelog preview'));
+      const unbacked = absent.map(log => rmanBareMessage(RMAN_ERRORS.RMAN_06025, log.thread, log.sequence, log.firstScn));
+      if (unbacked.length > 0) say('preview_no_backup', unbacked.join('\n'));
+      const onDisk = wanted.filter(log => this._ctx.vfs.fileExists(log.path));
+      if (onDisk.length > 0) say('preview_archivelogs', archivedLogLines(onDisk, this._ctx.dbName, this._ctx).join('\n'));
+      if (!validating) return ok(undefined);
+    }
     if (validating) {
       const snapshot = this._catalog.listAll();
       const sets = snapshot.ok ? snapshot.value.sets : [];

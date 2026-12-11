@@ -270,10 +270,13 @@ export const JobBuilder = {
     return _make('RESTORE_DATABASE', [], params);
   },
 
-  restoreArchivelog(range: { fromSequence?: number; untilSequence?: number; sequence?: number; thread?: number; fromScn?: number; validate?: boolean } = {}): RmanJob {
+  restoreArchivelog(range: { fromSequence?: number; untilSequence?: number; sequence?: number; thread?: number; fromScn?: number; untilScn?: number; fromTime?: number; untilTime?: number; like?: string; validate?: boolean; preview?: boolean; statement?: string } = {}): RmanJob {
     const params: Record<string, string> = {};
     if (range.validate) params.validate = 'true';
-    for (const key of ['fromSequence', 'untilSequence', 'sequence', 'thread', 'fromScn'] as const) {
+    if (range.preview) params.preview = 'true';
+    if (range.like !== undefined) params.like = range.like;
+    if (range.statement !== undefined) params.statement = range.statement;
+    for (const key of ['fromSequence', 'untilSequence', 'sequence', 'thread', 'fromScn', 'untilScn', 'fromTime', 'untilTime'] as const) {
       if (range[key] !== undefined) params[key] = String(range[key]);
     }
     return _make('RESTORE_ARCHIVELOG', [], Object.keys(params).length ? params : undefined);
