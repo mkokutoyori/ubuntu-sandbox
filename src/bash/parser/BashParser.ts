@@ -61,6 +61,9 @@ const STRAY_RESERVED_WORDS: ReadonlySet<string> = new Set(['then', 'elif', 'else
 
 const CLOSING_KEYWORDS: ReadonlySet<string> = new Set(['fi', 'done', 'esac', 'then', 'do']);
 
+const OPERAND_REQUIRING_TOKENS: ReadonlySet<TokenType> = new Set([TokenType.LESS, TokenType.GREAT, TokenType.DGREAT, TokenType.LESSAND, TokenType.GREATAND, TokenType.FD_GREAT, TokenType.FD_DGREAT, TokenType.REDIR_OP, TokenType.HEREDOC, TokenType.HERESTRING]);
+const OPERAND_REQUIRING_WORDS: ReadonlySet<string> = new Set(['for', 'case', 'select', 'function']);
+
 export class BashParser {
   private tokens: Token[] = [];
   private pos: number = 0;
@@ -120,7 +123,11 @@ export class BashParser {
     const index = this.tokens.indexOf(token);
     const functionHeader = token.type === TokenType.LPAREN && index > 0 && this.tokens[index - 1].type === TokenType.WORD;
     const following = this.tokens[index + 1];
-    const reported = functionHeader && following !== undefined && (following.type === TokenType.NEWLINE || following.type === TokenType.EOF) ? following : token;
+    const previous = index > 0 ? this.tokens[index - 1] : undefined;
+    const operandMissing = token.type === TokenType.EOF && previous !== undefined
+      && (OPERAND_REQUIRING_TOKENS.has(previous.type) || (previous.type === TokenType.WORD && OPERAND_REQUIRING_WORDS.has(previous.value)));
+    const atEnd: Token = operandMissing ? { ...token, type: TokenType.NEWLINE, value: 'newline' } : token;
+    const reported = functionHeader && following !== undefined && (following.type === TokenType.NEWLINE || following.type === TokenType.EOF) ? following : atEnd;
     const wordAfterHeader = functionHeader && following !== undefined && following.type === TokenType.WORD;
     const closing = expecting ?? (wordAfterHeader ? ')' : (reported.type === TokenType.EOF ? this.closerStack[this.closerStack.length - 1] : undefined));
     return new ParserError(`Unexpected token '${reported.value}'`, reported.position, {
