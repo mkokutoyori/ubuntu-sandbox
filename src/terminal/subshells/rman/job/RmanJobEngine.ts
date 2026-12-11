@@ -1187,8 +1187,9 @@ export class RmanJobEngine implements IRmanJobEngine {
     }
     const images = this._readPieceImages(snap.value.sets);
     const target = this._auxiliaryContext ?? this._ctx;
+    const auxnames = new Map((job.params?.auxnames ?? '').split('\n').filter(Boolean).map((entry): [number, string] => [Number(entry.slice(0, entry.indexOf('='))), entry.slice(entry.indexOf('=') + 1)]));
     for (const df of this._ctx.getDatafiles()) {
-      const dest = df.path.replace(this._ctx.dbName.toUpperCase(), aux);
+      const dest = auxnames.get(df.fileNo) ?? df.path.replace(this._ctx.dbName.toUpperCase(), aux);
       this._bus.emit({
         type: 'RESTORE_DATAFILE_STARTED', jobId: job.id, channelId,
         fileNo: df.fileNo, to: dest,

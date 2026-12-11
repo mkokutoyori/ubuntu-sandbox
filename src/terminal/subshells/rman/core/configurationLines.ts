@@ -57,6 +57,10 @@ export function configurationLines(cmdCtx: RmanCommandContext): ConfigurationLin
   const channelFormatLines: ConfigurationLine[] = [...defaultChannelLine, ...numberedChannelLines];
   const excluded = c?.excludedTablespaces;
   const excludedLines = excluded && excluded.size > 0 ? [...excluded].sort().map(ts => `CONFIGURE EXCLUDE FOR TABLESPACE ${ts};`) : [];
+  const auxnameLines = [...(c?.auxnames ?? [])].sort(([a], [b]) => a - b).flatMap(([fileNo, name]) => {
+    const file = cmdCtx.ctx.getDatafiles().find(entry => entry.fileNo === fileNo);
+    return file === undefined ? [] : [`CONFIGURE AUXNAME FOR DATAFILE '${file.path}' TO '${name}';`];
+  });
   const autobackupDefault = c?.controlfileAutobackupDefault ?? true;
 
   return [
@@ -74,6 +78,7 @@ export function configurationLines(cmdCtx: RmanCommandContext): ConfigurationLin
     line('ENCRYPTION_ALGORITHM', `CONFIGURE ENCRYPTION ALGORITHM '${encAlg}';`, encAlg === 'AES128'),
     line('COMPRESSION_ALGORITHM', `CONFIGURE COMPRESSION ALGORITHM '${compAlg}' AS OF RELEASE 'DEFAULT' OPTIMIZE FOR LOAD ${compAlg === 'BASIC' && compOptimize ? 'TRUE ' : compOptimize ? 'TRUE' : 'FALSE'};`, compAlg === 'BASIC' && compOptimize),
     ...excludedLines.map((text): ConfigurationLine => line('EXCLUDE', text, false)),
+    ...auxnameLines.map((text): ConfigurationLine => line('AUXNAME', text, false)),
     line('ARCHIVELOG_DELETION_POLICY', `CONFIGURE ARCHIVELOG DELETION POLICY TO ${arDelPol};`, arDelPol === 'NONE'),
     line('SNAPSHOT_CONTROLFILE', `CONFIGURE SNAPSHOT CONTROLFILE NAME TO '${snapshotControlfilePath(c?.snapshotControlfile, cmdCtx.ctx.dbName)}';`, c?.snapshotControlfile === undefined),
   ];

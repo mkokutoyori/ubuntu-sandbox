@@ -47,6 +47,7 @@ const SET_SCOPES: ReadonlyArray<readonly [RegExp, ConfiguredScope]> = [
   [/^COMPRESSION ALGORITHM\b/, 'COMPRESSION_ALGORITHM'],
   [/^ARCHIVELOG DELETION POLICY\b/, 'ARCHIVELOG_DELETION_POLICY'],
   [/^SNAPSHOT CONTROLFILE NAME\b/, 'SNAPSHOT_CONTROLFILE'],
+  [/^AUXNAME\b/, 'AUXNAME'],
 ];
 
 const RESETS: ReadonlyArray<readonly [RegExp, (cfg: RmanConfig) => ConfigDelta]> = [
@@ -185,6 +186,17 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
     if (mExcRem) {
       delta = cfg.removeExcludedTablespace(mExcRem[1]);
       notes = [`Tablespace ${mExcRem[1]} will be included in future whole database backups`, 'old RMAN configuration parameters are successfully deleted'];
+    }
+    const mAux = text.match(/^AUXNAME FOR DATAFILE (\d+) (?:TO '([^']*)'|(CLEAR)|TO (NULL))$/i);
+    if (mAux) {
+      const fileNo = Number(mAux[1]);
+      const unknown = unknownTargetFailure(cmdCtx.ctx.getDatafiles(), { fileNo: mAux[1] }, [rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'configure', formatFailureTime(rmanWall(cmdCtx.ctx)))]);
+      if (unknown !== null) return err(unknown);
+      const name = mAux[2];
+      delta = cfg.setAuxname(fileNo, name);
+      notes = name === undefined
+        ? ['old RMAN configuration parameters are successfully deleted']
+        : [`auxiliary name for datafile ${fileNo} set to: ${name}`, 'new RMAN configuration parameters are successfully stored'];
     }
     // DEFAULT DEVICE TYPE ───────────────────────────────────────────
     if (upper === 'DEFAULT DEVICE TYPE TO DISK') delta = cfg.setDefaultDeviceType('DISK');

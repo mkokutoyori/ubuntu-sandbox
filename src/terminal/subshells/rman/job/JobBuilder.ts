@@ -286,12 +286,12 @@ export const JobBuilder = {
     return _make('RESTORE_ARCHIVELOG', [], Object.keys(params).length ? params : undefined);
   },
 
-  duplicateDatabase(targetDbName: string): RmanJob {
+  duplicateDatabase(targetDbName: string, auxnames: ReadonlyMap<number, string> = new Map()): RmanJob {
     return _make('DUPLICATE_DATABASE', [
       { name: 'set_auxiliary',    pct: 20, message: `contents of Memory Script: { set newname for datafiles }` },
       { name: 'restore_clone',    pct: 60, message: 'restore clone database' },
       { name: 'switch_clone',     pct: 80, message: 'switch clone datafile' },
-    ], { auxiliary: targetDbName });
+    ], { auxiliary: targetDbName, ...(auxnames.size === 0 ? {} : { auxnames: [...auxnames].map(([fileNo, name]) => `${fileNo}=${name}`).join('\n') }) });
   },
 
   duplicateForStandby(opts: {

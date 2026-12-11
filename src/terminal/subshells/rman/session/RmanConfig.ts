@@ -38,6 +38,7 @@ export interface RmanConfigSnapshot {
   readonly excludedTablespaces:    ReadonlySet<string>;
   /** CONFIGURE SNAPSHOT CONTROLFILE NAME TO '<x>'; undefined while the default applies. */
   readonly snapshotControlfile:    string | undefined;
+  readonly auxnames:               ReadonlyMap<number, string>;
   /** Value CONFIGURE CONTROLFILE AUTOBACKUP has until a CONFIGURE sets it. */
   readonly controlfileAutobackupDefault: boolean;
 }
@@ -69,6 +70,7 @@ export class RmanConfig {
   private readonly _channelOptions = new Map<string, string>();
   private _excludedTablespaces = new Set<string>();
   private _snapshotControlfile: string | undefined;
+  private readonly _auxnames = new Map<number, string>();
   private readonly _controlfileAutobackupDefault: boolean;
 
   constructor(initialPolicy: IRetentionPolicy = new RedundancyPolicy(1), initialAutobackup = true) {
@@ -99,6 +101,7 @@ export class RmanConfig {
       channelOptions:         this._channelOptions,
       excludedTablespaces:    this._excludedTablespaces,
       snapshotControlfile:    this._snapshotControlfile,
+      auxnames:               this._auxnames,
       controlfileAutobackupDefault: this._controlfileAutobackupDefault,
     };
   }
@@ -139,6 +142,13 @@ export class RmanConfig {
     const old = this._snapshotControlfile ?? '<default>';
     this._snapshotControlfile = path;
     return { key: 'snapshotControlfile', oldValue: old, newValue: path ?? '<default>' };
+  }
+
+  setAuxname(fileNo: number, name: string | undefined): ConfigDelta {
+    const old = this._auxnames.get(fileNo) ?? '<unset>';
+    if (name === undefined || name === '') this._auxnames.delete(fileNo);
+    else this._auxnames.set(fileNo, name);
+    return { key: 'auxname', oldValue: old, newValue: name || '<unset>' };
   }
 
   setMaxSetSize(value: string): ConfigDelta {
