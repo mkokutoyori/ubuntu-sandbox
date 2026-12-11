@@ -27,6 +27,8 @@ import type { RmanError } from '../core/RmanError';
 import type { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import { getOracleDatabase } from '@/terminal/commands/database';
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError } from '@/database/oracle/OracleConfig';
+import { ParserError } from '@/database/engine/parser/ParserError';
+import { syntaxErrorMessage } from '@/database/oracle/commands/ErrorPosition';
 import { simulationNowMs } from '@/network/core/SystemClock';
 import { archivedLogFromPath } from '../core/archivedLogNaming';
 import { recoveryAreaUsage } from '@/database/oracle/storage/RecoveryArea';
@@ -273,6 +275,11 @@ export class LinuxRmanContext implements IRmanOracleContext {
       for (const row of result.rows ?? []) lines.push(row.map(String).join(' '));
       return { ok: true, lines: lines.map(l => l.trim()).filter(Boolean) };
     } catch (e) {
+      if (e instanceof ParserError) {
+        const lines = statement.replace(/;$/, '').split('\n');
+        const offset = lines.slice(0, Math.max(e.position.line - 1, 0)).reduce((sum, line) => sum + line.length + 1, 0) + Math.max(e.position.column - 1, 0);
+        return { ok: false, error: syntaxErrorMessage(e.message, lines.join('\n'), offset) ?? ORACLE_ERRORS.ORA_00900 };
+      }
       return { ok: false, error: e instanceof Error ? e.message : String(e) };
     }
   }
