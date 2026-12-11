@@ -18,7 +18,7 @@ export function translatableStrings(source: string, firstLine = 1): Translatable
   for (const token of new BashLexer().tokenizeRecovering(source, true, firstLine).tokens) {
     if (token.translatable === true) found.push({ text: token.value, line: token.position.line });
     if (token.type === TokenType.DOUBLE_QUOTED) {
-      for (const body of quotedSubstitutions(token.value)) found.push(...translatableStrings(body, token.position.line));
+      for (const { body } of quotedSubstitutions(token.value)) found.push(...translatableStrings(body, token.position.line));
     } else if (PARSED_SUBSTITUTIONS.has(token.type)) {
       found.push(...translatableStrings(token.value, token.position.line));
     }

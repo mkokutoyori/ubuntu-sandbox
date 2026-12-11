@@ -841,6 +841,17 @@ decalage partage ; ecrire `<>` sans lui donnerait la moitie de l'effet. `SHELLOP
 options et le rendre lecture seule demande que `set -o`/`shopt -s` le reecrivent sans passer par le garde de
 `setReadonly`.
 
+### [bash] `export -f` ne passe pas par l'environnement, et `coproc` n'existe pas
+Mesure contre bash 5.2.21 : `f() { echo in-f; }; export -f f; env | grep BASH_FUNC` rend `BASH_FUNC_f%%=() {  echo in-f`
+sur le vrai ; le simulateur n'ecrit aucune variable `BASH_FUNC_f%%`, et l'enfant `bash -c f` trouve quand meme la
+fonction, y compris sous `env -i bash -c f` ou le vrai repond `f: command not found` : la definition traverse la memoire,
+pas l'environnement (le texte a ecrire est celui de `functionDefinition` de `Unparse.ts`, sans le nom). Meme mesure :
+`coproc C { echo hi; }; read -u ${C[0]} x` rend `hi` sur le vrai, et `syntax error near unexpected token `{'` (code 2)
+sur le simulateur, ou `coproc` n'est qu'un nom de mot reserve pour `type`/`compgen -k`.
+**Report** : l'export de fonction demande que l'environnement d'un enfant soit le seul canal (retirer le partage en
+memoire touche tous les lancements de `bash` du simulateur) ; `coproc` demande deux tubes nommes dans `${C[@]}`, ce que le
+modele des descripteurs (`fdInputs` instantane) ne sait pas exprimer.
+
 ### [vim] Motifs : quelques manquements mesures apres le traducteur `VimRegex`
 Mesure avec les labos `vim-pattern-oracle.test.ts` (7661 cas enregistres
 sur un vrai vim 9.1) et `vim-pattern-commands-oracle.test.ts` (496) :

@@ -374,8 +374,8 @@ class Fields {
   }
 }
 
-function variableBody(name: string, modifier: string | undefined): string {
-  return modifier === '#' ? `#${name}` : name + (modifier ?? '');
+export function variableBody(reference: { readonly name: string; readonly modifier?: string; readonly length?: boolean }): string {
+  return reference.length === true ? `#${reference.name}` : reference.name + (reference.modifier ?? '');
 }
 
 function addLiteral(raw: string, fields: Fields): void {
@@ -405,7 +405,7 @@ function doubleQuotedText(word: Extract<Word, { type: 'DoubleQuotedWord' }>, ctx
         walkDoubleQuoted(part.value, ctx, sink);
         break;
       case 'variable':
-        sink.parameter(expandParameter(variableBody(part.name, part.modifier), hostFor(ctx)));
+        sink.parameter(expandParameter(variableBody(part), hostFor(ctx)));
         break;
       case 'special':
         sink.parameter(expandParameter(part.name, hostFor(ctx)));
@@ -434,7 +434,7 @@ function addWord(word: Word, ctx: Context, fields: Fields, leading: boolean): vo
       doubleQuotedText(word, ctx, fields);
       return;
     case 'VariableRef':
-      fields.parameter(expandParameter(variableBody(word.name, word.modifier), hostFor(ctx)), false);
+      fields.parameter(expandParameter(variableBody(word), hostFor(ctx)), false);
       return;
     case 'CommandSubstitution':
       fields.splittable(commandOutput(word.backtick ? backtickCommand(word.command) : word.command, ctx));
@@ -644,8 +644,10 @@ export function expandWords(
   return result;
 }
 
+export function expandArithmeticText(expr: string, env: Environment, execCmd?: CommandSubstitutionFn): string {
+  return expr.includes('$') || expr.includes('`') ? expandOperand(expr, { env, execCmd }, false) : expr;
+}
+
 export function evaluateArithmetic(expr: string, env: Environment, execCmd?: CommandSubstitutionFn): string {
-  const ctx: Context = { env, execCmd };
-  const expanded = expr.includes('$') || expr.includes('`') ? expandOperand(expr, ctx, false) : expr;
-  return String(evaluateArithmeticExpression(expanded, env));
+  return String(evaluateArithmeticExpression(expandArithmeticText(expr, env, execCmd), env));
 }

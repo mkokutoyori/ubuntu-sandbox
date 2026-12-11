@@ -28,6 +28,7 @@ export interface ResolutionDetails {
   description?: string;
   special?: boolean;
   location?: FileLocation;
+  definition?: string;
 }
 
 /** One interpretation of a name. `type -a` surfaces several, ordered. */
@@ -63,7 +64,7 @@ export class CommandResolution {
     switch (this.kind) {
       case 'alias': return `${this.name} is aliased to \`${this.details.aliasValue ?? ''}'`;
       case 'keyword': return `${this.name} is a shell keyword`;
-      case 'function': return `${this.name} is a function`;
+      case 'function': return `${this.name} is a function\n${this.details.definition}`;
       case 'builtin': return `${this.name} is a shell builtin`;
       case 'file': return `${this.name} is ${this.details.location!.path}`;
       case 'not-found': return `bash: type: ${this.name}: not found`;
@@ -77,8 +78,7 @@ export interface ShellIntrospection {
   readonly pathDirs: readonly string[];
   /** Alias replacement string, or undefined when not an alias. */
   aliasValue(name: string): string | undefined;
-  /** Whether a shell function with this name is defined. */
-  isFunction(name: string): boolean;
+  functionDefinition(name: string): string | undefined;
   /** Reserved-word description, or undefined. */
   keywordDescription(name: string): string | undefined;
   /** Builtin metadata `{ description, special }`, or undefined. */
@@ -95,14 +95,15 @@ export class CommandResolver {
    * element is the one that would actually run. `forcePath` (bash `type -P`
    * / `command -p`) skips the alias/keyword/function/builtin layers.
    */
-  resolveAll(name: string, opts: { forcePath?: boolean } = {}): CommandResolution[] {
+  resolveAll(name: string, opts: { forcePath?: boolean; skipFunctions?: boolean } = {}): CommandResolution[] {
     const out: CommandResolution[] = [];
     if (!opts.forcePath) {
       const av = this.shell.aliasValue(name);
       if (av !== undefined) out.push(new CommandResolution(name, 'alias', { aliasValue: av }));
       const kw = this.shell.keywordDescription(name);
       if (kw !== undefined) out.push(new CommandResolution(name, 'keyword', { description: kw }));
-      if (this.shell.isFunction(name)) out.push(new CommandResolution(name, 'function'));
+      const definition = opts.skipFunctions ? undefined : this.shell.functionDefinition(name);
+      if (definition !== undefined) out.push(new CommandResolution(name, 'function', { definition }));
       const binfo = this.shell.builtinInfo(name);
       if (binfo) out.push(new CommandResolution(name, 'builtin', { description: binfo.description, special: binfo.special }));
     }

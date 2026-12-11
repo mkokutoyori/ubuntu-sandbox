@@ -46,7 +46,7 @@ export function runScript(
   aliases: AliasTable | undefined,
   functions: Map<string, import('@/bash/parser/ASTNode').Command> | undefined,
   invocation: 'direct' | 'interpreter' = 'direct',
-  identity: { pid?: number; ppid?: number; initialExitCode?: number; stdin?: string; interactive?: boolean; dashDiagnostics?: boolean; restricted?: boolean; login?: boolean; commandString?: boolean } | undefined,
+  identity: { pid?: number; ppid?: number; initialExitCode?: number; stdin?: string; interactive?: boolean; dashDiagnostics?: boolean; restricted?: boolean; login?: boolean; prettyPrint?: boolean; commandString?: boolean } | undefined,
   io: IOContext,
   inherited?: Record<string, string>,
 ): ScriptResult {
@@ -95,7 +95,7 @@ export function runScriptContent(
   executeCommand: (args: string[], env?: Record<string, string>, background?: boolean, outputPiped?: boolean, stdin?: string) => { output: string; exitCode: number; backgroundPid?: number },
   variables?: Record<string, string>,
   io?: IOContext,
-  identity?: { pid?: number; ppid?: number; initialExitCode?: number; daemonMode?: boolean; stdin?: string; interactive?: boolean; fromStandardInput?: boolean; dashDiagnostics?: boolean; restricted?: boolean; login?: boolean; commandString?: boolean },
+  identity?: { pid?: number; ppid?: number; initialExitCode?: number; daemonMode?: boolean; stdin?: string; interactive?: boolean; fromStandardInput?: boolean; dashDiagnostics?: boolean; restricted?: boolean; login?: boolean; prettyPrint?: boolean; commandString?: boolean },
   aliases?: AliasTable,
   functions?: Map<string, import('@/bash/parser/ASTNode').Command>,
 ): ScriptResult {
@@ -123,6 +123,7 @@ export function runScriptContent(
       dashDiagnostics: identity?.dashDiagnostics,
       restricted: identity?.restricted,
       login: identity?.login,
+      prettyPrint: identity?.prettyPrint,
       commandString: identity?.commandString,
       stdin: identity?.stdin,
     });
@@ -164,7 +165,7 @@ export async function runScriptAsync(
   aliases: AliasTable | undefined,
   functions: Map<string, import('@/bash/parser/ASTNode').Command> | undefined,
   invocation: 'direct' | 'interpreter' = 'direct',
-  identity: { pid?: number; ppid?: number; initialExitCode?: number; interactive?: boolean; dashDiagnostics?: boolean; restricted?: boolean; login?: boolean; commandString?: boolean } | undefined,
+  identity: { pid?: number; ppid?: number; initialExitCode?: number; interactive?: boolean; dashDiagnostics?: boolean; restricted?: boolean; login?: boolean; prettyPrint?: boolean; commandString?: boolean } | undefined,
   io: IOContext,
   inherited?: Record<string, string>,
 ): Promise<ScriptResult> {
@@ -211,7 +212,7 @@ export async function runScriptContentAsync(
     | Promise<{ output: string; exitCode: number; stderr?: string; backgroundPid?: number }>,
   variables?: Record<string, string>,
   io?: IOContext,
-  identity?: { pid?: number; ppid?: number; initialExitCode?: number; daemonMode?: boolean; interactive?: boolean; dashDiagnostics?: boolean; restricted?: boolean; login?: boolean; commandString?: boolean; interrupt?: InterruptToken },
+  identity?: { pid?: number; ppid?: number; initialExitCode?: number; daemonMode?: boolean; interactive?: boolean; dashDiagnostics?: boolean; restricted?: boolean; login?: boolean; prettyPrint?: boolean; commandString?: boolean; interrupt?: InterruptToken },
   aliases?: AliasTable,
   functions?: Map<string, import('@/bash/parser/ASTNode').Command>,
 ): Promise<ScriptResult> {
@@ -237,6 +238,7 @@ export async function runScriptContentAsync(
       dashDiagnostics: identity?.dashDiagnostics,
       restricted: identity?.restricted,
       login: identity?.login,
+      prettyPrint: identity?.prettyPrint,
       commandString: identity?.commandString,
       interrupt: identity?.interrupt,
     });

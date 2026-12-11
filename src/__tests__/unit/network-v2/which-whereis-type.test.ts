@@ -123,9 +123,9 @@ describe('type', () => {
     expect(run('type ll')).toBe("ll is aliased to `ls -l'");
     expect(run('type -t ll')).toBe('alias');
   });
-  it('C8 reports a shell function defined in the executor', () => {
-    exec.functions.set('myfn', { kind: 'simple' } as never);
-    expect(run('type myfn')).toBe('myfn is a function');
+  it('C8 reports a shell function defined in the executor with its body, as bash prints it', () => {
+    run('myfn() { echo hi; }');
+    expect(run('type myfn')).toBe('myfn is a function\nmyfn () \n{ \n    echo hi\n}');
     expect(run('type -t myfn')).toBe('function');
   });
   it('C9 -a lists every interpretation in precedence order', () => {

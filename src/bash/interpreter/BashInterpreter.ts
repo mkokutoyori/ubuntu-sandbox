@@ -32,12 +32,13 @@ import { initializeShellOptions, isShellOptionEnabled, optionFlags, setShellOpti
 import { InputLines } from '@/bash/interpreter/InputLines';
 import { restrictedBuiltin, restrictedCommandName, restrictedOperand, restrictedRedirection } from '@/bash/runtime/RestrictedShell';
 import { signalName, signalNumber, terminatesByDefault } from '@/bash/runtime/Signals';
-import { expandWord, expandWords, expandPattern, expandText, BashRuntimeError, evaluateArithmetic } from '@/bash/runtime/Expansion';
+import { expandWord, expandWords, expandPattern, expandText, BashRuntimeError, evaluateArithmetic, expandArithmeticText } from '@/bash/runtime/Expansion';
 import type { GlobFn, HomeForFn } from '@/bash/runtime/Expansion';
+import { evaluateArithmeticExpression } from '@/bash/runtime/Arithmetic';
+import { commandString, functionDefinition, prettyPrint } from './Unparse';
 import {
   ArithmeticError, ExitSignal, ReturnSignal, BreakSignal, ContinueSignal, DaemonParkSignal,
 } from '@/bash/errors/BashError';
-import { backgroundGroupText } from './CommandText';
 import { yieldToEventLoop, yieldWhenSliceIsSpent } from '@/events/CooperativeYield';
 import { isBuiltin, isShellBuiltinName, executeBuiltin } from '@/bash/runtime/Builtins';
 import { parseDeclarationFlags } from '@/bash/runtime/Declare';
@@ -218,6 +219,7 @@ export interface InterpreterOptions {
   restricted?: boolean;
   login?: boolean;
   commandString?: boolean;
+  prettyPrint?: boolean;
 }
 
 export interface InterruptToken {
@@ -295,6 +297,7 @@ export class BashInterpreter {
   private runningSource: string | null = null;
   private readonly fromStandardInput: boolean;
   private readonly dashDiagnostics: boolean;
+  private readonly prettyPrint: boolean;
   private readonly commandSource: CommandSource;
   private readonly jobs = new Map<string, number>();
   private jobCounter = 0;
@@ -308,6 +311,7 @@ export class BashInterpreter {
     this.interactive = options.interactive ?? false;
     this.fromStandardInput = options.fromStandardInput ?? false;
     this.dashDiagnostics = options.dashDiagnostics ?? false;
+    this.prettyPrint = options.prettyPrint ?? false;
     this.commandSource = options.commandString === true ? 'command' : this.interactive || this.fromStandardInput ? 'stdin' : 'file';
     this.interrupt = options.interrupt;
     if (options.stdin !== undefined) this.stdin = new StdinSource(options.stdin);
@@ -476,6 +480,7 @@ export class BashInterpreter {
 
   private *runProgram(program: Program): Effects<{ output: string; exitCode: number; stderr: string }> {
     this.log = new OutputLog();
+    if (this.prettyPrint) return this.prettyPrintProgram(program);
     try {
       const fromString = this.commandSource === 'command';
       let input = InputLines.of(program);
@@ -712,6 +717,16 @@ export class BashInterpreter {
     return name ?? 'bash';
   }
 
+  private prettyPrintProgram(program: Program): { output: string; exitCode: number; stderr: string } {
+    this.log.write(1, prettyPrint(program), 'never');
+    this.env.lastExitCode = 0;
+    if (program.syntaxFailure !== undefined) {
+      this.reportSyntaxFailure(program.syntaxFailure, this.syntaxLabel());
+      this.env.lastExitCode = 1;
+    }
+    return { output: this.log.terminal(), exitCode: this.env.lastExitCode, stderr: this.log.stream(2) };
+  }
+
   private reportSyntaxFailure(failure: SyntaxFailure, label: string): void {
     const dashed = this.dashDiagnostics ? failure.diagnostics[0]?.dash : undefined;
     if (dashed !== undefined) {
@@ -834,14 +849,14 @@ export class BashInterpreter {
         && node.first.commands.length === 1
         && (node.first.commands[0].type === 'Subshell' || node.first.commands[0].type === 'BraceGroup')
         && this.io?.beginBackgroundSubshell !== undefined) {
-      yield* this.runBackgroundGroup(node.first.commands[0]);
+      yield* this.runBackgroundGroup(node.first.commands[0], commandString(node.first.commands[0]));
       this.env.lastExitCode = 0;
       return;
     }
     if (node.background && node.rest.length === 0 && !node.first.negated
         && node.first.commands.length === 1 && isLoopCommand(node.first.commands[0])
         && this.io?.beginBackgroundSubshell !== undefined) {
-      yield* this.runBackgroundGroup(loopAsGroup(node, node.first.commands[0]));
+      yield* this.runBackgroundGroup(loopAsGroup(node, node.first.commands[0]), commandString(node.first.commands[0]));
       this.env.lastExitCode = 0;
       return;
     }
@@ -1017,9 +1032,9 @@ export class BashInterpreter {
       case 'FunctionDef': this.visitFunctionDef(node); break;
       case 'BraceGroup': yield* this.withRedirections(node.redirections, () => this.visitBraceGroup(node)); break;
       case 'Subshell': yield* this.withRedirections(node.redirections, () => this.visitSubshell(node)); break;
-      case 'DoubleBracket': yield* this.visitDoubleBracket(node); break;
-      case 'ArithmeticCommand': this.visitArithmeticCommand(node); break;
-      case 'CStyleForClause': yield* this.visitCStyleFor(node); break;
+      case 'DoubleBracket': yield* this.withRedirections(node.redirections, () => this.visitDoubleBracket(node)); break;
+      case 'ArithmeticCommand': yield* this.withRedirections(node.redirections, () => this.visitArithmeticCommand(node)); break;
+      case 'CStyleForClause': yield* this.withRedirections(node.redirections, () => this.visitCStyleFor(node)); break;
     }
   }
 
@@ -1549,8 +1564,9 @@ export class BashInterpreter {
     if (this.builtinActive(name)) {
       return verbose ? `${name} is a shell builtin` : name;
     }
-    if (this.functions.has(name)) {
-      return verbose ? `${name} is a function` : name;
+    const body = this.functions.get(name);
+    if (body !== undefined) {
+      return verbose ? `${name} is a function\n${functionDefinition(name, body, { posix: isShellOptionEnabled(this.env, 'posix') }).slice(0, -1)}` : name;
     }
     const probe = normalizeResult(yield { argv: ['command', verbose ? '-V' : '-v', name] });
     const text = probe.output.trim();
@@ -1592,7 +1608,9 @@ export class BashInterpreter {
       const target = yield* this.expandWordG(yield* this.materializeWord(redir.target));
       const op = redir.op;
       if (op === '<<<' || op === '<<') {
-        plan.stdin = target + '\n';
+        const descriptor = redir.fd ?? 0;
+        if (descriptor === 0) plan.stdin = target + '\n';
+        else this.fdInputs.set(descriptor, new StdinSource(target + '\n'));
         continue;
       }
       if (this.io === null) continue;
@@ -2116,9 +2134,9 @@ export class BashInterpreter {
     if (text) this.log.write(1, `${text}\n`, 'never');
   }
 
-  private *runBackgroundGroup(group: Subshell | BraceGroup): Effects<void> {
+  private *runBackgroundGroup(group: Subshell | BraceGroup, label: string): Effects<void> {
     const io = this.io!;
-    const pid = io.beginBackgroundSubshell!(backgroundGroupText(group));
+    const pid = io.beginBackgroundSubshell!(label);
     this.env.recordBackgroundPid(String(pid));
     const parentEnv = this.env;
     const parentLog = this.log;
@@ -2289,11 +2307,14 @@ export class BashInterpreter {
 
   // ─── (( arithmetic command )) ────────────────────────────────
 
-  private visitArithmeticCommand(node: ArithmeticCommand): void {
+  private *arithmeticG(text: string): Effects<bigint> {
+    const expanded = yield* this.withSubstitutions((cmdExec) => expandArithmeticText(text, this.env, cmdExec));
+    return evaluateArithmeticExpression(expanded, this.env);
+  }
+
+  private *visitArithmeticCommand(node: ArithmeticCommand): Effects<void> {
     try {
-      const result = evaluateArithmetic(node.raw ?? node.expression, this.env);
-      // Bash: exit 0 iff the arithmetic result is non-zero.
-      this.env.lastExitCode = BigInt(result) !== 0n ? 0 : 1;
+      this.env.lastExitCode = (yield* this.arithmeticG(node.raw ?? node.expression)) !== 0n ? 0 : 1;
     } catch (e) {
       if (!(e instanceof ArithmeticError)) throw e;
       this.emitError(`bash: ((: ${e.message}`);
@@ -2304,14 +2325,11 @@ export class BashInterpreter {
   // ─── for ((init; cond; update)) ──────────────────────────────
 
   private *visitCStyleFor(node: CStyleForClause): Effects<void> {
-    if (node.init) evaluateArithmetic(node.init, this.env);
+    if (node.init) yield* this.arithmeticG(node.init);
     let iters = 0;
     while (iters++ < this.loopIterationCap(SYNCHRONOUS_ARITHMETIC_LOOP_CAP)) {
       yield* this.loopCheckpoint(iters);
-      if (node.cond) {
-        const v = evaluateArithmetic(node.cond, this.env);
-        if (Number.parseInt(v, 10) === 0) break;
-      }
+      if (node.cond && (yield* this.arithmeticG(node.cond)) === 0n) break;
       this.loopDepth++;
       try {
         yield* this.visitCommandList(node.body);
@@ -2326,7 +2344,7 @@ export class BashInterpreter {
       } finally {
         this.loopDepth--;
       }
-      if (node.update) evaluateArithmetic(node.update, this.env);
+      if (node.update) yield* this.arithmeticG(node.update);
     }
   }
 }

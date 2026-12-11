@@ -108,6 +108,14 @@ export interface Token {
    */
   adjacent?: boolean;
   translatable?: boolean;
+  hereDocument?: HereDocument;
+}
+
+export interface HereDocument {
+  readonly delimiter: string;
+  readonly quoted: boolean;
+  readonly stripTabs: boolean;
+  readonly body: string;
 }
 
 /** Create a token (convenience factory). */
