@@ -360,7 +360,7 @@ export class QueryResultRenderer {
       if (!width) {
         const declared = (col.dataType?.baseType === 'VARCHAR' || col.dataType?.baseType === 'CHAR') && col.dataType.precision !== undefined ? col.dataType.precision
           : col.dataType?.baseType === 'RAW' && col.dataType.precision !== undefined ? 2 * col.dataType.precision : undefined;
-        width = declared !== undefined && !fmt?.heading ? declared : headerWidth;
+        width = declared ?? headerWidth;
         if (col.dataType?.baseType === 'BOOLEAN') width = BOOLEAN_DISPLAY_WIDTH;
         if (isLong) width = 80;
         if (col.dataType?.baseType === 'BLOB') width = BLOB_DISPLAY_WIDTH;
@@ -368,7 +368,7 @@ export class QueryResultRenderer {
         if (numeric && columnFormat) width = Math.max(headerWidth, this.formatWithModel(0, columnFormat)?.length ?? 0);
         if (isDate && !columnFormat) {
           const dateWidth = renderDateFormat(new Date(Date.UTC(2024, 8, 25, 15, 4, 5)), this.settings.dateFormat, 'date', { language: this.settings.dateLanguage }).length;
-          width = fmt?.heading === undefined ? dateWidth : Math.max(headerWidth, dateWidth);
+          width = dateWidth;
         }
         if ((timestamp !== undefined || interval !== undefined) && !columnFormat) width = DATETIME_DISPLAY_WIDTH;
         for (const row of result.rows) {

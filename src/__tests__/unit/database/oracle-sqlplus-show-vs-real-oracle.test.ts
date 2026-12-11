@@ -3,7 +3,7 @@
  * counts and V$SGA is NAME / VALUE (NUMBER) / CON_ID over the four areas; STARTUP, SHOW SGA and V$SGA now read one list (OracleInstance.getSgaAreas), the total being the sum of the four.
  * SHOW CON_NAME / CON_ID / PARAMETER start with a blank line; SHOW FEEDBACK reads "FEEDBACK ON for n or more rows SQL_ID OFF" or "feedback OFF SQL_ID OFF" and SET FEEDBACK n is evaluated for
  * queries (rows below n print no "n rows selected."; DML and DDL confirmations ignore it); SHOW VERIFY / ECHO / COLSEP / UNDERLINE / TERMOUT / NULL / WRAP / DEFINE / TRIMSPOOL exist; an unknown option
- * is echoed as typed with its Help line. Instance identity (ORCL vs FREE, sizes, archive mode) is the simulator's own and is not compared.
+ * is echoed as typed (23.26 adds a `Help:` line; the 19.3 client whose banner the simulator prints does not, measured December 2026, so neither does the simulator). Instance identity (ORCL vs FREE, sizes, archive mode) is the simulator's own and is not compared.
  * Discrimination (git stash -- src/database): 15 of 16 cases fail before; the witness (SHOW USER) passes either way.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -54,10 +54,10 @@ describe('SHOW layout', () => {
     ['SHOW VERIFY', 'verify ON'], ['SHOW ECHO', 'echo OFF'], ['SHOW COLSEP', 'colsep " "'], ['SHOW UNDERLINE', 'underline "-" (hex 2d)'], ['SHOW TERMOUT', 'termout ON'],
     ['SHOW NULL', 'null ""'], ['SHOW WRAP', 'wrap : lines will be wrapped'], ['SHOW DEFINE', 'define "&" (hex 26)'], ['SHOW TRIMSPOOL', 'trimspool OFF'],
   ])('%s prints %s', async (command, printed) => { expect(await sql(command)).toContain(printed); });
-  it('an unknown option is echoed as typed with its Help line', async () => {
+  it('an unknown option is echoed as typed, with no Help line as on a 19.3 client', async () => {
     const text = await sql('SHOW xmloptions');
     expect(text).toContain('SP2-0158: unknown SHOW option "xmloptions"');
-    expect(text).toContain('Help: https://docs.oracle.com/error-help/db/sp2-0158/');
+    expect(text).not.toContain('Help:');
   });
 });
 

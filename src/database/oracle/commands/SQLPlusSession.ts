@@ -2261,7 +2261,7 @@ export class SQLPlusSession {
         } else {
           const line = this.showSettingLine(option);
           if (line !== null) output.push(line);
-          else output.push(oracleError(ORACLE_ERRORS.SP2_0158, 'SHOW', args.trim()), `Help: https://docs.oracle.com/error-help/db/sp2-0158/`);
+          else if (option !== '') output.push(oracleError(ORACLE_ERRORS.SP2_0158, 'SHOW', args.trim()));
         }
         break;
       }
@@ -3183,7 +3183,7 @@ export class SQLPlusSession {
     if (existing !== null && mode === 'CREATE') return reply([`SP2-0540: File "${path}" already exists.`, 'Use "SAVE filename[.ext] REPLACE".']);
     const body = `${this.lastStatement}\n/\n`;
     if (!this.fileIO.write(path, mode === 'APPEND' && existing !== null ? existing + body : body)) return reply([`SP2-0110: Cannot create save file "${path}"`]);
-    return reply([mode === 'REPLACE' && existing !== null ? `Wrote file ${path}` : mode === 'APPEND' ? `Appended file to ${path}` : `Created file ${path}`]);
+    return reply([mode === 'REPLACE' ? `Wrote file ${path}` : mode === 'APPEND' ? `Appended file to ${path}` : `Created file ${path}`]);
   }
 
   private getBuffer(spec: string): SQLPlusResult {
