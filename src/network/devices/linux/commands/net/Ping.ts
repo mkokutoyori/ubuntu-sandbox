@@ -160,7 +160,7 @@ export function parsePingArgs(args: readonly string[], cmd: 'ping' | 'ping6' = '
     outstanding: false, flood: false, recordRoute: false,
   };
   const warnings: string[] = [];
-  const fail = (line: string): ParseOutcome => ({ kind: 'exit', lines: [...warnings, line], code: 2 });
+  const fail = (line: string): ParseOutcome => ({ kind: 'exit', lines: [...warnings, line], code: line.includes(': invalid argument: ') ? 1 : 2 });
 
   const apply = (ch: string, arg: string | undefined): ParseOutcome | null => {
     switch (ch) {
