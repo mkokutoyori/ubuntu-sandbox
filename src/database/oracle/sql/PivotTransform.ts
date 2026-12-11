@@ -91,12 +91,12 @@ function unpivotRows(source: LoadedRelation, pivot: Extract<PivotClause, { kind:
   pivot.keyColumns.forEach((name, position) => columns.push(withNames(name.toUpperCase(), keyColumnType(pivot.entries.map(entry => entry.labels[position])), columns.length, alias)));
   pivot.valueColumns.forEach((name, position) => columns.push(withNames(name.toUpperCase(), source.columns[entryIndexes[0][position]].dataType, columns.length, alias)));
   const rows: StorageRow[] = [];
-  for (const row of source.rows) {
-    pivot.entries.forEach((entry, which) => {
+  pivot.entries.forEach((entry, which) => {
+    for (const row of source.rows) {
       const values = entryIndexes[which].map(index => row[index]);
-      if (!pivot.includeNulls && values.every(value => value === null)) return;
+      if (!pivot.includeNulls && values.every(value => value === null)) continue;
       rows.push([...keptIndexes.map(index => row[index]), ...entry.labels, ...values] as StorageRow);
-    });
-  }
+    }
+  });
   return { rows, columns };
 }

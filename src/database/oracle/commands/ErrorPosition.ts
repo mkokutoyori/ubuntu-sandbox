@@ -179,7 +179,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     }
     case '04063': return afterKeyword(sql, /\bfrom\s+((?:"?[A-Za-z][\w$#]*"?\.)?"?[A-Za-z][\w$#]*"?)/i);
     case '12702': return afterKeyword(sql, /\bfrom\s+((?:"?[A-Za-z][\w$#]*"?\.)?"?[A-Za-z][\w$#]*"?)/i);
-    case '00913': return /^\s*update\b/i.test(sql) ? afterKeyword(sql, /=\s*\(\s*(select\b)/i) : afterKeyword(sql, /\binto\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
+    case '00913': return /^\s*select\b/i.test(sql) ? afterKeyword(sql, /\b(?:in|all|any|some)\s*\(\s*(select\b)/i) : /^\s*update\b/i.test(sql) ? afterKeyword(sql, /=\s*\(\s*(select\b)/i) : afterKeyword(sql, /\binto\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '02065': case '02095': {
       const match = /^\s*alter\s+system\s+(?:set|reset)\s+/i.exec(sql);
       return match === null ? null : match[0].length;
@@ -225,7 +225,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     }
     case '01727': case '01723': { const size = /\b(?:number|varchar2|nvarchar2|char|nchar)\s*\(\s*\d+/i.exec(sql); return size === null ? null : size.index + size[0].length; }
     case '00957': return /^\s*create\s+(?:unique\s+|bitmap\s+)?index\b/i.test(sql) ? duplicateIndexColumnOffset(sql) : /^\s*update\b/i.test(sql) ? duplicateAssignmentOffset(sql) : duplicateColumnOffset(sql);
-    case '00947': return /^\s*update\b/i.test(sql) ? afterKeyword(sql, /=\s*\(\s*(select\b)/i) : /^\s*insert\b/i.test(sql) && /\bvalues\b/i.test(sql) ? sql.search(/\bvalues\b/i) : afterKeyword(sql, /\binto\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
+    case '00947': return /^\s*select\b/i.test(sql) ? afterKeyword(sql, /\b(?:in|all|any|some)\s*\(\s*(select\b)/i) : /^\s*update\b/i.test(sql) ? afterKeyword(sql, /=\s*\(\s*(select\b)/i) : /^\s*insert\b/i.test(sql) && /\bvalues\b/i.test(sql) ? sql.search(/\bvalues\b/i) : afterKeyword(sql, /\binto\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '01408': return afterKeyword(sql, /\bon\s+\S+?\(\s*("?[A-Za-z][\w$#]*"?)/i);
     case '01452': return afterKeyword(sql, /\bon\s+((?:"?[A-Za-z][\w$#]*"?\.)?"?[A-Za-z][\w$#]*"?)(?=\s*\()/i);
     case '02000': return /^\s*select\b/i.test(sql) ? sql.trimEnd().length : null;

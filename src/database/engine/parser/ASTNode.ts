@@ -51,6 +51,19 @@ export interface UnaryExpr extends ASTNode {
   operand: Expression;
 }
 
+export interface QuantifiedExpr extends ASTNode {
+  type: 'QuantifiedExpr';
+  expr: Expression;
+  operator: string;
+  quantifier: 'ANY' | 'ALL';
+  values: Expression[] | SelectStatement;
+}
+
+export interface TupleExpr extends ASTNode {
+  type: 'TupleExpr';
+  items: Expression[];
+}
+
 export interface BetweenExpr extends ASTNode {
   type: 'BetweenExpr';
   expr: Expression;
@@ -133,7 +146,7 @@ export interface ParenExpr extends ASTNode {
 export type Expression =
   | LiteralExpr | IdentifierExpr | StarExpr
   | BinaryExpr | UnaryExpr
-  | BetweenExpr | InExpr | LikeExpr | IsNullExpr
+  | BetweenExpr | InExpr | LikeExpr | IsNullExpr | QuantifiedExpr | TupleExpr
   | FunctionCallExpr | CaseExpr | SubqueryExpr
   | CastExpr | SequenceExpr | BindVariableExpr | ParenExpr;
 

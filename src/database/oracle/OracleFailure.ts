@@ -10,7 +10,7 @@ export function missingRelation(schema: string, name: string): OracleError {
   return new OracleError(942, `table or view "${schema.toUpperCase()}"."${name.toUpperCase()}" does not exist`);
 }
 
-export function invalidNumber(text: string): OracleError {
+export function invalidNumber(text: string, column?: string): OracleError {
   let i = 0;
   while (text[i] === ' ') i++;
   if (text[i] === '+' || text[i] === '-') i++;
@@ -23,5 +23,5 @@ export function invalidNumber(text: string): OracleError {
   while (text[i] === ' ') i++;
   const offending = i < text.length ? text[i] : text[Math.max(0, text.length - 1)];
   const message = oracleError(ORACLE_ERRORS.ORA_03302, text);
-  return new OracleError(1722, `unable to convert string value containing '${offending}' to a number:\n${message}`);
+  return new OracleError(1722, `unable to convert string value containing '${offending}' to a number:${column === undefined ? '' : ` ${column}`}\n${message}`);
 }

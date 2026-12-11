@@ -2886,6 +2886,14 @@ export abstract class BaseParser {
     // Comparison operators
     if (this.check(TokenType.COMPARISON_OP)) {
       const op = this.advance().value;
+      const quantifier = ['ANY', 'SOME', 'ALL'].includes(this.current().value.toUpperCase()) && this.peekNext()?.type === TokenType.LPAREN
+        ? (this.advance().value.toUpperCase() === 'ALL' ? 'ALL' : 'ANY') : undefined;
+      if (quantifier !== undefined) {
+        this.expect(TokenType.LPAREN);
+        const values = this.checkKeyword('SELECT') ? this.parseSelect() : this.parseExpressionList();
+        this.expect(TokenType.RPAREN);
+        return { type: 'QuantifiedExpr', position: pos, expr: left, operator: op, quantifier, values };
+      }
       const right = this.parseAddition();
       left = { type: 'BinaryExpr', position: pos, operator: op, left, right };
     }
@@ -3098,6 +3106,12 @@ export abstract class BaseParser {
         return { type: 'SubqueryExpr', position: pos, query };
       }
       const expr = this.parseExpression();
+      if (this.check(TokenType.COMMA)) {
+        const items = [expr];
+        while (this.match(TokenType.COMMA)) items.push(this.parseExpression());
+        this.expect(TokenType.RPAREN);
+        return { type: 'TupleExpr', position: pos, items };
+      }
       this.expect(TokenType.RPAREN);
       return { type: 'ParenExpr', position: pos, expr };
     }
