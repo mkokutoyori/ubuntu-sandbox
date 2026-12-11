@@ -215,6 +215,7 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
         affectedRows: result.affectedRows,
         isQuery: result.isQuery,
         message: result.message,
+        report: result.report,
         currentSchema: session.executor.getContext().currentSchema,
       };
       return encodeResponse({ status: OracleNetCallStatus.Ok, result: payload });

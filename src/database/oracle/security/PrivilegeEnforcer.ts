@@ -87,6 +87,12 @@ export class PrivilegeEnforcer {
     return session?.getEnabledRoles?.() ?? null;
   }
 
+  requireAdministrativeConnection(): void {
+    if (this.currentUser === 'SYS') { this.noteUsed('SYSDBA'); return; }
+    if (this.currentUser === 'PUBLIC') { this.noteUsed('SYSOPER'); return; }
+    throw oracleFailure(ORACLE_ERRORS.ORA_01031);
+  }
+
   /** Throws ORA-01031 if the current user lacks every one of the listed system privileges. */
   requireSystemPrivilege(...privileges: string[]): void {
     const user = this.currentUser;

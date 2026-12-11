@@ -143,6 +143,7 @@ export const ORACLE_ERRORS = {
   /** Database must be mounted */
   ORA_01126: 'ORA-01126: database must be mounted and not open for this operation',
   ORA_01507: 'ORA-01507: database not mounted',
+  ORA_01109: 'ORA-01109: database not open',
 
   // ── Data Errors ──
   /** Cannot insert NULL */

@@ -59,8 +59,8 @@ export class InstanceAdminExecutor {
   // ── Instance lifecycle ────────────────────────────────────────────
 
   executeStartup(stmt: StartupStatement): ResultSet {
-    const output = this.instance.startup(stmt.mode);
-    return emptyResult(output.join('\n'));
+    this.deps.privileges.requireAdministrativeConnection();
+    return { ...emptyResult(), report: this.instance.startup(stmt.mode) };
   }
 
   executeRestorePoint(stmt: CreateRestorePointStatement | DropRestorePointStatement): ResultSet {
@@ -93,8 +93,9 @@ export class InstanceAdminExecutor {
   }
 
   executeShutdown(stmt: ShutdownStatement): ResultSet {
-    const output = this.instance.shutdown(stmt.mode);
-    return emptyResult(output.join('\n'));
+    this.deps.privileges.requireAdministrativeConnection();
+    if (this.instance.state === 'SHUTDOWN') throw oracleFailure(ORACLE_ERRORS.ORA_01034);
+    return { ...emptyResult(), report: this.instance.shutdown(stmt.mode) };
   }
 
   executeAlterSystem(stmt: AlterSystemStatement): ResultSet {
