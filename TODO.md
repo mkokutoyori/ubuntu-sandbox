@@ -5602,3 +5602,5 @@ Measured on RMAN 23.26.4 (container ora): on a mounted database the skip line is
 
 - `families` capture on a freshly booted 7.6.2 unit (second box `fg2`, one replay): 34 known divergences against 32 on the previous capture, so the previous capture was kept. The sdwan lines (`diagnose sys sdwan member`, `health-check`, `neighbor`) answer `Failed to send command. errno: 107` there too: the corpus enables SD-WAN and queries it immediately, while the daemon needs a few seconds to start (measured with a pause: the daemon answers like the simulator); the real answer therefore depends on a start-up delay the simulator, which answers at once, does not have.
 
+
+- [oracle-synonym-recompile] Measured on Oracle Free 23.26.4: a synonym invalidated by DROP TABLE stays INVALID in USER_OBJECTS after the table is recreated, until the synonym is used or compiled (a select through it makes it VALID); the simulator derives the status from the target's existence, so it answers VALID at once. Needs a stored invalid mark cleared on use or ALTER SYNONYM COMPILE.

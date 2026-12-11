@@ -34,9 +34,9 @@ describe('synonyms', () => {
     const out = await sql('CREATE SEQUENCE z_q;', 'CREATE SYNONYM z_qs FOR z_q;', 'DROP SEQUENCE z_q;', "SELECT status FROM user_objects WHERE object_name = 'Z_QS';");
     expect(flat(out)).toContain('STATUS ------- INVALID');
   });
-  it('a synonym of a missing table or of a dropped table is VALID', async () => {
+  it('a synonym of a missing table is VALID and a synonym of a dropped table is INVALID', async () => {
     const out = await sql(...SETUP, 'CREATE SYNONYM z_bad FOR z_nothing;', 'DROP TABLE z_t;', "SELECT object_name, status FROM user_objects WHERE object_type = 'SYNONYM' AND object_name LIKE 'Z\\_%' ESCAPE '\\' ORDER BY 1;");
-    expect(flat(out)).toContain('Z_BAD VALID Z_SYN VALID');
+    expect(flat(out)).toContain('Z_BAD VALID Z_SYN INVALID');
   });
   it('a synonym with the name of its target is ORA-01471', async () => {
     const statement = 'create synonym z_t for z_t';

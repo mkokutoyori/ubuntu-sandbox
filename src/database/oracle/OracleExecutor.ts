@@ -6614,7 +6614,7 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private targetIsDroppable(schema: string, name: string): boolean {
-    return !this.storage.tableExists(schema, name) && !this.storage.viewExists(schema, name) && this.storage.sequenceExists(schema, name);
+    return this.storage.tableExists(schema, name) || this.storage.viewExists(schema, name) || this.storage.sequenceExists(schema, name);
   }
 
   private executeDropSynonym(stmt: DropSynonymStatement): ResultSet {
