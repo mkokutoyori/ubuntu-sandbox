@@ -49,6 +49,9 @@ test.describe('RMAN : jeu du fichier de controle et du SPFILE apres le fichier 1
     const tail = database.slice(database.lastIndexOf('backup database tag s1;'));
     expect(tail).toContain('including current control file in backup set\nincluding current SPFILE in backup set');
     expect(tail).not.toContain('Autobackup');
+    await typeCmd(page, 'backup datafile 4 include current controlfile tag s3;');
+    const included = await modalText(page);
+    expect(included.slice(included.lastIndexOf('include current controlfile tag s3;'))).toContain('including current control file in backup set');
     await typeCmd(page, 'backup datafile 4 tag s2;');
     const datafile = await modalText(page);
     expect(datafile.slice(datafile.lastIndexOf('backup datafile 4 tag s2;'))).not.toContain('including current control file');

@@ -184,13 +184,13 @@ export class OracleStorage extends BaseStorage {
    * context and the instance's open-time existence checks, so they all
    * agree on file numbers and paths.
    */
-  listDatafiles(): { fileNo: number; path: string; sizeBytes: number; tablespace: string }[] {
-    const out: { fileNo: number; path: string; sizeBytes: number; tablespace: string }[] = [];
+  listDatafiles(): { fileNo: number; path: string; sizeBytes: number; tablespace: string; readOnly: boolean; offline: boolean }[] {
+    const out: { fileNo: number; path: string; sizeBytes: number; tablespace: string; readOnly: boolean; offline: boolean }[] = [];
     let fileNo = 1;
     for (const ts of this.getAllTablespaces()) {
       if (ts.type === 'TEMPORARY') continue;
       for (const df of ts.datafiles) {
-        out.push({ fileNo: fileNo++, path: df.path, sizeBytes: parseSize(df.size), tablespace: ts.name });
+        out.push({ fileNo: fileNo++, path: df.path, sizeBytes: parseSize(df.size), tablespace: ts.name, readOnly: ts.status === 'READ ONLY', offline: ts.status === 'OFFLINE' || df.offline === true });
       }
     }
     return out;

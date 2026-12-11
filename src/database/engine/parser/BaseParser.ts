@@ -3159,7 +3159,8 @@ export abstract class BaseParser {
     // Function call: name(...)
     if (this.check(TokenType.LPAREN) && !this.isStatementBoundary()) {
       this.advance(); // (
-      const distinct = this.matchKeyword('DISTINCT');
+      const distinct = this.matchKeyword('DISTINCT') || this.matchKeyword('UNIQUE');
+      if (!distinct) this.matchKeyword('ALL');
       let args: Expression[] = [];
       if (!this.check(TokenType.RPAREN)) {
         // Special case: COUNT(*)

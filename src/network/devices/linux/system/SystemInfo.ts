@@ -201,6 +201,7 @@ function strftime(fmt: string, d: Date, rendu: DateRendering = UTC_RENDERING): s
     'b': MONTHS[M],
     'h': MONTHS[M],
     'B': FULL_MONTHS[M],
+    'q': String(Math.floor(M / 3) + 1),
     'w': String(dow),
     'u': String(dow === 0 ? 7 : dow),
     'U': two(Math.floor((dayOfYear(d) + 6 - dow) / 7)),
