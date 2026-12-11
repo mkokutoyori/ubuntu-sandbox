@@ -519,7 +519,7 @@ export type AlterTableAction =
   | { action: 'DROP_CONSTRAINT'; constraintName: string; cascade?: boolean; indexAction?: 'KEEP' | 'DROP' }
   | { action: 'DROP_KEY'; key: 'PRIMARY' | 'UNIQUE'; columns?: string[]; cascade?: boolean; indexAction?: 'KEEP' | 'DROP' }
   | { action: 'RENAME_CONSTRAINT'; oldName: string; newName: string }
-  | { action: 'SET_CONSTRAINT_STATE'; constraintName: string; enabled?: boolean; validate?: boolean }
+  | { action: 'SET_CONSTRAINT_STATE'; constraintName: string; enabled?: boolean; validate?: boolean; initiallyDeferred?: boolean }
   | { action: 'RENAME_COLUMN'; oldName: string; newName: string }
   | { action: 'RENAME_TABLE'; newName: string; qualified?: boolean }
   | { action: 'MOVE_TABLESPACE'; tablespace: string }
@@ -811,6 +811,7 @@ export interface SetConstraintsStatement extends ASTNode {
   type: 'SetConstraintsStatement';
   all: boolean;
   names?: string[];
+  nameOffsets?: number[];
   mode: 'DEFERRED' | 'IMMEDIATE';
 }
 
@@ -1268,8 +1269,9 @@ export interface LockTableStatement extends ASTNode {
   type: 'LockTableStatement';
   schema?: string;
   table: string;
-  lockMode: 'ROW SHARE' | 'ROW EXCLUSIVE' | 'SHARE UPDATE' | 'SHARE' | 'SHARE ROW EXCLUSIVE' | 'EXCLUSIVE';
+  lockMode: 'ROW SHARE' | 'ROW EXCLUSIVE' | 'SHARE UPDATE' | 'SHARE' | 'SHARE ROW EXCLUSIVE' | 'EXCLUSIVE' | 'INVALID';
   nowait: boolean;
+  modeOffset?: number;
 }
 
 export interface CreateRestorePointStatement extends ASTNode {

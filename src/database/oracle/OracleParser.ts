@@ -112,11 +112,12 @@ export class OracleParser extends BaseParser {
     while (!this.checkIdentifierOrKeyword('MODE') && !this.check(TokenType.EOF)) {
       words.push(this.expectIdentifierOrKeyword().toUpperCase());
     }
+    const modeOffset = this.current().position.offset;
     this.expectIdentifierOrKeyword(); // MODE
     const nowait = this.checkIdentifierOrKeyword('NOWAIT');
     if (nowait) this.advance();
     const lockMode = this.normalizeLockMode(words.join(' '));
-    return { type: 'LockTableStatement', position: pos, schema, table, lockMode, nowait };
+    return { type: 'LockTableStatement', position: pos, schema, table, lockMode: lockMode ?? 'INVALID', nowait, modeOffset };
   }
 
   private parseCreateFlashbackArchive(pos: SourcePosition): import('../engine/parser/ASTNode').CreateFlashbackArchiveStatement {
@@ -272,7 +273,7 @@ export class OracleParser extends BaseParser {
     return { type: 'AlterSessionStatement', position: pos, param, value };
   }
 
-  private normalizeLockMode(phrase: string): import('../engine/parser/ASTNode').LockTableStatement['lockMode'] {
+  private normalizeLockMode(phrase: string): import('../engine/parser/ASTNode').LockTableStatement['lockMode'] | null {
     const p = phrase.replace(/\s+/g, ' ').trim();
     switch (p) {
       case 'ROW SHARE': return 'ROW SHARE';
@@ -281,7 +282,7 @@ export class OracleParser extends BaseParser {
       case 'SHARE': return 'SHARE';
       case 'SHARE ROW EXCLUSIVE': return 'SHARE ROW EXCLUSIVE';
       case 'EXCLUSIVE': return 'EXCLUSIVE';
-      default: return 'EXCLUSIVE';
+      default: return null;
     }
   }
 

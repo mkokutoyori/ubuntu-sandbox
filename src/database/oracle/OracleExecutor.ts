@@ -1496,6 +1496,7 @@ export class OracleExecutor extends BaseExecutor {
       case 'AdministerKeyManagementStatement': return this.securityDcl.executeAdministerKeyManagement(statement);
       case 'LockTableStatement': {
         const lock = statement as import('../engine/parser/ASTNode').LockTableStatement;
+        if (lock.lockMode === 'INVALID') throw this.positionedFailure(lock.modeOffset ?? 0, ORACLE_ERRORS.ORA_01737);
         this.privileges.requireTableOperation(this.resolveSchema(lock.schema), lock.table, 'LOCK ANY TABLE', ['SELECT', 'INSERT', 'UPDATE', 'DELETE']);
         this.txn.begin();
         return this.requireCommandHost().execLockTable(statement, this.context);
@@ -1641,6 +1642,10 @@ export class OracleExecutor extends BaseExecutor {
   private executeSetConstraints(
     stmt: import('../engine/parser/ASTNode').SetConstraintsStatement,
   ): ResultSet {
+    (stmt.names ?? []).forEach((name, index) => {
+      const known = this.storage.getAllTables().some(table => table.constraints.some(c => c.name === name));
+      if (!known) throw this.positionedFailure(stmt.nameOffsets?.[index] ?? 0, ORACLE_ERRORS.ORA_02448);
+    });
     if (stmt.mode === 'IMMEDIATE') {
       const violated = this.constraints.findDeferredViolation(
         c => c.deferrable === true && (stmt.all || (c.name && stmt.names?.includes(c.name))) === true,
@@ -5867,6 +5872,7 @@ export class OracleExecutor extends BaseExecutor {
         }
         target.enabled = enabled;
         target.validated = enabled && validate;
+        if (action.initiallyDeferred !== undefined && target.deferrable === true) target.initiallyDeferred = action.initiallyDeferred;
         target.lastChange = hostNowDate();
       } else if (
         action.action === 'FLASHBACK_ARCHIVE' || action.action === 'NO_FLASHBACK_ARCHIVE'

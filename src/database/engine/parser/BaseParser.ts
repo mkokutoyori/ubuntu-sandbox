@@ -1799,8 +1799,9 @@ export abstract class BaseParser {
       // an ENCRYPT/DECRYPT clause instead of a type spec.
       if (this.matchKeyword('CONSTRAINT')) {
         const constraintName = this.expectIdentifier();
+        if (this.checkKeyword('DEFERRABLE') || this.checkKeyword('NOT')) throw this.error(`Unexpected token: ${this.current().value}`);
         const state = this.parseDeferrableClause();
-        actions.push({ action: 'SET_CONSTRAINT_STATE', constraintName, enabled: state.enabled, validate: state.validated });
+        actions.push({ action: 'SET_CONSTRAINT_STATE', constraintName, enabled: state.enabled, validate: state.validated, initiallyDeferred: state.initiallyDeferred });
       } else if (this.checkIdentifierOrKeyword('PARTITION')
           || this.checkIdentifierOrKeyword('SUBPARTITION')
           || this.checkIdentifierOrKeyword('LOB')) {
@@ -2450,16 +2451,17 @@ export abstract class BaseParser {
     if (this.matchKeyword('CONSTRAINTS') || this.matchKeyword('CONSTRAINT')) {
       let all = false;
       const names: string[] = [];
+      const nameOffsets: number[] = [];
       if (this.matchKeyword('ALL')) {
         all = true;
       } else {
-        do { names.push(this.expectIdentifier().toUpperCase()); } while (this.match(TokenType.COMMA));
+        do { nameOffsets.push(this.current().position.offset); names.push(this.expectIdentifier().toUpperCase()); } while (this.match(TokenType.COMMA));
       }
       let mode: 'DEFERRED' | 'IMMEDIATE' = 'IMMEDIATE';
       if (this.matchKeyword('DEFERRED')) mode = 'DEFERRED';
       else this.matchKeyword('IMMEDIATE');
       this.consumeRestOfStatement();
-      return { type: 'SetConstraintsStatement', position: pos, all, names: all ? undefined : names, mode };
+      return { type: 'SetConstraintsStatement', position: pos, all, names: all ? undefined : names, nameOffsets: all ? undefined : nameOffsets, mode };
     }
     if (this.matchKeyword('ROLE')) return this.parseSetRoleBody(pos);
     throw this.error(`Unsupported SET target: ${this.current().value}`);
