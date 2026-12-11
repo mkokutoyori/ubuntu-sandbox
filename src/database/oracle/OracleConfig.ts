@@ -471,6 +471,8 @@ export const ORACLE_ERRORS = {
   ORA_00257: 'ORA-00257: Archiver error. Connect AS SYSDBA only until resolved.',
   ORA_19504: 'ORA-19504: failed to create file "%s"',
   ORA_19573: 'ORA-19573: cannot obtain exclusive enqueue for datafile %s',
+  ORA_32015: 'ORA-32015: unable to restore SPFILE',
+  ORA_07391: 'ORA-07391: sftopn: fopen error, unable to open text file.',
   ORA_24373: 'ORA-24373: invalid length specified for statement',
   ORA_19625: 'ORA-19625: error identifying file %s',
   ORA_19870: 'ORA-19870: error %s',

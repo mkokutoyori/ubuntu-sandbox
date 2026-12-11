@@ -202,7 +202,7 @@ export class RmanCommandDispatcher {
       // RESTORE CONTROLFILE / SPFILE — précédent les autres RESTORE pour ne pas
       // matcher la pattern DATABASE accidentellement
       { pattern: /^RESTORE CONTROLFILE((?: TO '[^']+')?(?: FROM (?:AUTOBACKUP|'[^']+'))?(?: VALIDATE)?)$/i, command: new RestoreSystemCommand('controlfile') },
-      { pattern: /^RESTORE SPFILE((?: TO '[^']+')?(?: FROM (?:AUTOBACKUP|'[^']+'))?(?: VALIDATE)?)$/i,       command: new RestoreSystemCommand('spfile') },
+      { pattern: /^RESTORE SPFILE((?: TO (?:PFILE )?'[^']+')?(?: FROM (?:AUTOBACKUP|'[^']+'))?(?: VALIDATE)?)$/i,       command: new RestoreSystemCommand('spfile') },
       { pattern: /^RESTORE ARCHIVELOG ((?:ALL|FROM SEQUENCE \d+(?: UNTIL SEQUENCE \d+)?|UNTIL SEQUENCE \d+|SEQUENCE \d+|FROM SCN \d+)(?: THREAD \d+)?)( VALIDATE)?$/i, command: new RestoreArchivelogCommand() },
       { pattern: /^RESTORE (DATABASE)(?:\s+(.*))?$/i,     command: new RestoreCommand() },
       { pattern: /^RESTORE (TABLESPACE) (\S+)(?:\s+(.*))?$/i, command: new RestoreCommand() },

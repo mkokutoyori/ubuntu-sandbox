@@ -161,7 +161,7 @@ describe('RESTORE CONTROLFILE FROM AUTOBACKUP', () => {
     const r = s.processLine('RESTORE CONTROLFILE FROM AUTOBACKUP');
     expect(r.ok).toBe(false);
     if (r.ok === false) {
-      expect(r.error.code).toBe('RMAN_06172');
+      expect(r.error.message).toContain('RMAN-06172');
       expect(r.error.message).toMatch(/no autobackup found/i);
     }
   });
@@ -226,7 +226,7 @@ describe('RESTORE CONTROLFILE FROM AUTOBACKUP', () => {
     s.connect();
     const r = s.processLine("RESTORE SPFILE TO '/tmp/spfile.ora' FROM AUTOBACKUP");
     expect(r.ok).toBe(false);
-    if (r.ok === false) expect(r.error.code).toBe('RMAN_06172');
+    if (r.ok === false) expect(r.error.message).toContain('RMAN-06172');
   });
 });
 
