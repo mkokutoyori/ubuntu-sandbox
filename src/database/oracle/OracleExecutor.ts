@@ -6101,6 +6101,7 @@ export class OracleExecutor extends BaseExecutor {
       }
     }
     this.storage.createIndex(schema, created);
+    this.instance.statistics?.gatherIndexStats(schema, indexName);
     return emptyResult('Index created.');
   }
 
@@ -6605,6 +6606,7 @@ export class OracleExecutor extends BaseExecutor {
       if (stmt.reverse !== undefined) target.reverse = stmt.reverse;
       if (stmt.physical) Object.assign(target, this.indexPhysical(stmt.physical));
       target.unusable = false;
+      this.instance.statistics?.gatherIndexStats(schema, target.name);
       return emptyResult('Index altered.');
     }
     if (stmt.action === 'VISIBLE') {
