@@ -9,7 +9,8 @@
 import type { IRetentionPolicy } from '../policy/IRetentionPolicy';
 import { RedundancyPolicy } from '../policy/RedundancyPolicy';
 
-export type CompressionAlg = 'BASIC' | 'LOW' | 'MEDIUM' | 'HIGH';
+export type CompressionAlg = string;
+export const COMPRESSION_ALGORITHMS: ReadonlyArray<string> = ['BASIC', 'LOW', 'MEDIUM', 'HIGH'];
 export type EncryptionAlg  = 'AES128' | 'AES192' | 'AES256';
 export type ArchivelogDelPolicy = 'NONE' | 'APPLIED_ON_ALL_STANDBY' | 'BACKED_UP';
 
@@ -24,6 +25,7 @@ export interface RmanConfigSnapshot {
   readonly archivelogBackupCopies: number;
   readonly maxSetSize:             string; // 'UNLIMITED' or '<n>[KMGT]'
   readonly compressionAlgorithm:   CompressionAlg;
+  readonly compressionOptimizeForLoad: boolean;
   readonly encryptionForDatabase:  boolean;
   readonly encryptionAlgorithm:    EncryptionAlg;
   readonly archivelogDeletionPolicy: ArchivelogDelPolicy;
@@ -56,6 +58,7 @@ export class RmanConfig {
   private _archivelogBackupCopies = 1;
   private _maxSetSize = 'UNLIMITED';
   private _compressionAlgorithm: CompressionAlg = 'BASIC';
+  private _compressionOptimizeForLoad = true;
   private _encryptionForDatabase = false;
   private _encryptionAlgorithm: EncryptionAlg = 'AES128';
   private _archivelogDeletionPolicy: ArchivelogDelPolicy = 'NONE';
@@ -84,6 +87,7 @@ export class RmanConfig {
       archivelogBackupCopies: this._archivelogBackupCopies,
       maxSetSize:             this._maxSetSize,
       compressionAlgorithm:   this._compressionAlgorithm,
+      compressionOptimizeForLoad: this._compressionOptimizeForLoad,
       encryptionForDatabase:  this._encryptionForDatabase,
       encryptionAlgorithm:    this._encryptionAlgorithm,
       archivelogDeletionPolicy: this._archivelogDeletionPolicy,
@@ -140,9 +144,10 @@ export class RmanConfig {
     return { key: 'maxSetSize', oldValue: old, newValue: value };
   }
 
-  setCompressionAlgorithm(alg: CompressionAlg): ConfigDelta {
+  setCompressionAlgorithm(alg: CompressionAlg, optimizeForLoad = true): ConfigDelta {
     const old = this._compressionAlgorithm;
     this._compressionAlgorithm = alg;
+    this._compressionOptimizeForLoad = optimizeForLoad;
     return { key: 'compressionAlgorithm', oldValue: old, newValue: alg };
   }
 

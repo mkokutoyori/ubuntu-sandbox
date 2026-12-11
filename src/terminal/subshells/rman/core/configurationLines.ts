@@ -39,6 +39,7 @@ export function configurationLines(cmdCtx: RmanCommandContext): ConfigurationLin
   const encDb       = c?.encryptionForDatabase ? 'ON' : 'OFF';
   const encAlg      = c?.encryptionAlgorithm ?? 'AES128';
   const compAlg     = c?.compressionAlgorithm ?? 'BASIC';
+  const compOptimize = c?.compressionOptimizeForLoad ?? true;
   const arDelPolRaw = c?.archivelogDeletionPolicy ?? 'NONE';
   const arDelPol    = arDelPolRaw === 'APPLIED_ON_ALL_STANDBY' ? 'APPLIED ON ALL STANDBY'
                    :  arDelPolRaw === 'BACKED_UP'             ? 'BACKED UP'
@@ -69,7 +70,7 @@ export function configurationLines(cmdCtx: RmanCommandContext): ConfigurationLin
     line('MAXSETSIZE', `CONFIGURE MAXSETSIZE TO ${maxSize};`, maxSize === 'UNLIMITED'),
     line('ENCRYPTION_FOR_DATABASE', `CONFIGURE ENCRYPTION FOR DATABASE ${encDb};`, encDb === 'OFF'),
     line('ENCRYPTION_ALGORITHM', `CONFIGURE ENCRYPTION ALGORITHM '${encAlg}';`, encAlg === 'AES128'),
-    line('COMPRESSION_ALGORITHM', `CONFIGURE COMPRESSION ALGORITHM '${compAlg}' AS OF RELEASE 'DEFAULT' OPTIMIZE FOR LOAD TRUE ;`, compAlg === 'BASIC'),
+    line('COMPRESSION_ALGORITHM', `CONFIGURE COMPRESSION ALGORITHM '${compAlg}' AS OF RELEASE 'DEFAULT' OPTIMIZE FOR LOAD ${compAlg === 'BASIC' && compOptimize ? 'TRUE ' : compOptimize ? 'TRUE' : 'FALSE'};`, compAlg === 'BASIC' && compOptimize),
     ...excludedLines.map((text): ConfigurationLine => line('EXCLUDE', text, false)),
     line('ARCHIVELOG_DELETION_POLICY', `CONFIGURE ARCHIVELOG DELETION POLICY TO ${arDelPol};`, arDelPol === 'NONE'),
     line('SNAPSHOT_CONTROLFILE', `CONFIGURE SNAPSHOT CONTROLFILE NAME TO '${snapshotControlfilePath(c?.snapshotControlfile, cmdCtx.ctx.dbName)}';`, c?.snapshotControlfile === undefined),

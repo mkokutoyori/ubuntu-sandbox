@@ -26,7 +26,8 @@ import type { IRmanCommand, RmanCommandContext } from './types';
 import { RedundancyPolicy } from '../policy/RedundancyPolicy';
 import { RecoveryWindowPolicy } from '../policy/RecoveryWindowPolicy';
 import { NonePolicy } from '../policy/NonePolicy';
-import type { ConfigDelta, RmanConfig } from '../session/RmanConfig';
+import { COMPRESSION_ALGORITHMS, type ConfigDelta, type RmanConfig } from '../session/RmanConfig';
+import { unknownTargetFailure } from '../core/unknownTarget';
 import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { configurationLines, DEFAULT_MARK, type ConfigurationLine, type ConfiguredScope } from '../core/configurationLines';
 import { formatFailureTime, rmanWall } from '../core/pureUtils';
@@ -118,6 +119,7 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
     if (upper === 'CONTROLFILE AUTOBACKUP ON')  delta = cfg.setControlfileAutobackup(true);
     if (upper === 'CONTROLFILE AUTOBACKUP OFF') delta = cfg.setControlfileAutobackup(false);
     const mCfFmt = text.match(/^CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE (DISK|SBT) TO '([^']+)'$/i);
+    if (mCfFmt && !mCfFmt[2].includes('%F')) return failure(rmanMessage(RMAN_ERRORS.RMAN_06492, mCfFmt[2]));
     if (mCfFmt) delta = cfg.setControlfileAutobackupFormat(mCfFmt[2]);
     // DEVICE TYPE PARALLELISM ───────────────────────────────────────
     const mPar = upper.match(/^DEVICE TYPE (DISK|SBT) PARALLELISM (\d+)(?: BACKUP TYPE TO (BACKUPSET|COMPRESSED BACKUPSET|COPY))?$/);
@@ -164,13 +166,16 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
     const mArDP = upper.match(/^ARCHIVELOG DELETION POLICY TO BACKED UP (\d+) TIMES TO DEVICE TYPE (DISK|SBT)$/);
     if (mArDP) delta = cfg.setArchivelogDeletionPolicy('BACKED_UP');
     // ENCRYPTION ALGORITHM ──────────────────────────────────────────
-    const mEncAlg = upper.match(/^ENCRYPTION ALGORITHM '(AES128|AES192|AES256)'$/);
+    const mEncAlg = text.match(/^ENCRYPTION ALGORITHM '([^']*)'$/i);
+    if (mEncAlg && !['AES128', 'AES192', 'AES256'].includes(mEncAlg[1])) return failure(RMAN_ERRORS.RMAN_06763);
     if (mEncAlg) delta = cfg.setEncryptionAlgorithm(mEncAlg[1] as 'AES128' | 'AES192' | 'AES256');
     // EXCLUDE FOR TABLESPACE ────────────────────────────────────────
     //   CONFIGURE EXCLUDE FOR TABLESPACE <name>
     //   CONFIGURE EXCLUDE FOR TABLESPACE <name> CLEAR
     const mExcAdd = upper.match(/^EXCLUDE FOR TABLESPACE (\S+)$/);
     if (mExcAdd) {
+      const unknown = unknownTargetFailure(cmdCtx.ctx.getDatafiles(), { tablespace: mExcAdd[1] }, [rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'configure', formatFailureTime(rmanWall(cmdCtx.ctx)))]);
+      if (unknown !== null) return err(unknown);
       delta = cfg.addExcludedTablespace(mExcAdd[1]);
       notes = [`Tablespace ${mExcAdd[1]} will be excluded from future whole database backups`, 'new RMAN configuration parameters are successfully stored'];
     }
@@ -194,8 +199,9 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
       delta = cfg.setMaxSetSize(mMax[1]);
     }
     // COMPRESSION ALGORITHM ─────────────────────────────────────────
-    const mComp = upper.match(/^COMPRESSION ALGORITHM '(BASIC|LOW|MEDIUM|HIGH)'$/);
-    if (mComp) delta = cfg.setCompressionAlgorithm(mComp[1] as 'BASIC' | 'LOW' | 'MEDIUM' | 'HIGH');
+    const mComp = text.match(/^COMPRESSION ALGORITHM '([^']*)'(?:\s+AS OF RELEASE '([^']*)')?(?:\s+OPTIMIZE FOR LOAD (TRUE|FALSE))?$/i);
+    if (mComp && !COMPRESSION_ALGORITHMS.includes(mComp[1].toUpperCase())) return failure(rmanMessage(RMAN_ERRORS.RMAN_06806, mComp[1], mComp[2] ?? 'DEFAULT'));
+    if (mComp) delta = cfg.setCompressionAlgorithm(mComp[1], (mComp[3] ?? 'TRUE').toUpperCase() === 'TRUE');
     // SNAPSHOT CONTROLFILE NAME ─────────────────────────────────────
     const mSnap = text.match(/^SNAPSHOT CONTROLFILE NAME TO '([^']+)'$/i);
     if (mSnap) delta = cfg.setSnapshotControlfile(mSnap[1]);

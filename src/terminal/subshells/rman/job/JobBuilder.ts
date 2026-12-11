@@ -21,6 +21,10 @@ export const JobBuilder = {
     return Object.freeze({ ...job, params: { ...job.params, continuesSet: 'true' } });
   },
 
+  onTape(job: RmanJob): RmanJob {
+    return Object.freeze({ ...job, steps: Object.freeze([]), params: { ...job.params, deviceType: 'SBT' } });
+  },
+
   withBanner(job: RmanJob, banner: { start: boolean; finish: boolean }): RmanJob {
     return Object.freeze({
       ...job,

@@ -98,6 +98,11 @@ export class RmanCommandDispatcher {
       const refused = cmdCtx.engine.run(JobBuilder.backupDatabase({ refusal }));
       return refused.ok ? ok([]) : (refused as Result<string[], RmanError>);
     }
+    const requestedDevice = /^BACKUP\s+DEVICE\s+TYPE\s+(DISK|SBT)\b/i.exec(line.trim())?.[1]?.toUpperCase() ?? cmdCtx.config?.snapshot().defaultDeviceType ?? 'DISK';
+    if (/^BACKUP\b/i.test(line.trim()) && !/^BACKUP\s+VALIDATE\b/i.test(line.trim()) && requestedDevice === 'SBT') {
+      const failed = cmdCtx.engine.run(JobBuilder.onTape(JobBuilder.backupDatabase({})));
+      return failed.ok ? ok([]) : (failed as Result<string[], RmanError>);
+    }
     const listBackup = parseListBackup(trimmed);
     if (listBackup?.kind === 'syntax') return err(listBackup.error);
     if (listBackup?.kind === 'request') {

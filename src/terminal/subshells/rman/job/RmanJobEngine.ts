@@ -103,6 +103,11 @@ export class RmanJobEngine implements IRmanJobEngine {
       this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'archive_current', pct: 5, message: 'current log archived' });
     }
 
+    if (job.params?.deviceType === 'SBT') {
+      this._emitFailed(job, rmanStack(oracleError(ORACLE_ERRORS.ORA_19554, 'SBT_TAPE', ''), ORACLE_ERRORS.ORA_27211, 'Additional information: 2'), start);
+      return ok(undefined);
+    }
+
     // 1. Allocate channel
     const chanResult = this._pool.allocate();
     if (chanResult.ok === false) {
