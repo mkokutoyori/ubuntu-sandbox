@@ -27,10 +27,6 @@
     "command": "end",
     "reason": "real: \"\"; simulator: \"Unknown action 0\""
   },
-  "37": {
-    "command": "show",
-    "reason": "real: \"config dlp sensor\"; simulator: \"config dlp sensor\""
-  },
   "59": {
     "command": "edit 1",
     "reason": "real: \"\"; simulator: \"new entry '1' added\""
@@ -63,17 +59,13 @@
     "command": "set file-type bogus",
     "reason": "real: \"entry not found in datasource\"; simulator: \"command parse error before 'bogus'\""
   },
-  "107": {
-    "command": "show",
-    "reason": "real: \"config emailfilter profile\"; simulator: \"config emailfilter profile\""
+  "261": {
+    "command": "next",
+    "reason": "real: \"Must configure fsso agent or domain controller setting\"; simulator: \"\""
   },
-  "152": {
-    "command": "show",
-    "reason": "real: \"config icap profile\"; simulator: \"config icap profile\""
-  },
-  "234": {
-    "command": "show",
-    "reason": "real: \"config casb profile\"; simulator: \"config casb profile\""
+  "262": {
+    "command": "delete sc1",
+    "reason": "real: \"delete table entry sc1 unset oper error ret=-3\"; simulator: \"\""
   },
   "332": {
     "command": "delete 1",
