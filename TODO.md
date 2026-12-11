@@ -829,6 +829,18 @@ fichier ; `$HOME` suit l'utilisateur courant. Reste, de l'entree d'origine :
 remplacer par un flux d'octets avec un terminateur explicite est un lot en soi, et le corpus `exec` evite ces cas
 (`EXEC_FILTERS`).
 
+### [bash] la redirection en lecture-ecriture `<>` et `SHELLOPTS` en lecture seule
+Mesure contre bash 5.2.21 (`bash -c 'cat <> f'`) : le vrai ouvre `f` en lecture-ecriture (`O_RDWR|O_CREAT`) sur le
+descripteur 0 par defaut, et le decalage est partage entre la lecture et l'ecriture ; le simulateur refuse le jeton
+(`bash: -c: syntax error near unexpected token `>'`, code 2). En mode restreint, le vrai refuse `<>` comme une sortie
+(`f: restricted: cannot redirect output`) ; le refus de `openRedirections` s'y appliquera des que l'operateur existera.
+Meme mesure : `declare -p SHELLOPTS` rend `declare -r SHELLOPTS=...` sur le vrai, alors que le simulateur ne marque pas
+la variable en lecture seule (`SHELLOPTS=x` y passe sans erreur).
+**Report** : le modele des descripteurs (`fdInputs` instantane en lecture, `fdOutputs` puits en ajout) n'a pas de
+decalage partage ; ecrire `<>` sans lui donnerait la moitie de l'effet. `SHELLOPTS` n'est qu'un miroir recalcule des
+options et le rendre lecture seule demande que `set -o`/`shopt -s` le reecrivent sans passer par le garde de
+`setReadonly`.
+
 ### [vim] Motifs : quelques manquements mesures apres le traducteur `VimRegex`
 Mesure avec les labos `vim-pattern-oracle.test.ts` (7661 cas enregistres
 sur un vrai vim 9.1) et `vim-pattern-commands-oracle.test.ts` (496) :
@@ -981,6 +993,14 @@ tables du schema sont offerts par `config ?` et tous leurs attributs disponibles
 `Authorization: Bearer` ou `access_token`, lecture seule de l'API) ; `execute api-user generate-key` n'est pas porte faute de sortie
 attestee. Un FortiGate rejoue sa configuration ligne a ligne : les lignes refusees sont rapportees (`ImportResult.warnings`) mais
 l'ordre de rejeu reste celui de `show`.
+
+### [netstat] trois sockets UDP de `radtest`/`radclient` ouvertes des le demarrage de toute machine Linux
+Mesure le 2026-12-11 avec `netcmds-oracle.test.ts` : 26 pas `netstat` echouent deja sur la base (`git stash`), parce que
+`netstat -a`/`-l`/`-u` d'une machine neuve rend `udp 0.0.0.0:49997`, `49998` et `49999` que le vrai (espace de noms neuf)
+n'a pas. `LinuxMachine` les lie au demarrage (`RADCLIENT_COA_SOURCE_PORT`, `RADCLIENT_ACCT_SOURCE_PORT`,
+`RADTEST_SOURCE_PORT`, `udpBind`) pour recevoir les reponses RADIUS ; le vrai `radtest`/`radclient` ouvre sa socket le
+temps de la requete. **Report** : lier la socket a l'envoi et la fermer a la reponse ou au delai demande de deplacer la
+reception dans `RadiusClientAgent`, hors du sujet du changement qui l'a vu (bash).
 
 ### [nc] ce que le portage de `netcat.c` (Ubuntu 1.226-1ubuntu2) laisse
 Mesure avec `netcmds-oracle.test.ts` (corpus `nc-1.226.json`, binaire reel dans un espace de noms) :
