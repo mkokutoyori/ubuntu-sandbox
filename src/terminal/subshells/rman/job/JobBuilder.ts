@@ -21,6 +21,10 @@ export const JobBuilder = {
     return Object.freeze({ ...job, params: { ...job.params, continuesSet: 'true' } });
   },
 
+  onTape(job: RmanJob): RmanJob {
+    return Object.freeze({ ...job, steps: Object.freeze([]), params: { ...job.params, deviceType: 'SBT' } });
+  },
+
   withBanner(job: RmanJob, banner: { start: boolean; finish: boolean }): RmanJob {
     return Object.freeze({
       ...job,
@@ -270,21 +274,24 @@ export const JobBuilder = {
     return _make('RESTORE_DATABASE', [], params);
   },
 
-  restoreArchivelog(range: { fromSequence?: number; untilSequence?: number; sequence?: number; thread?: number; fromScn?: number; validate?: boolean } = {}): RmanJob {
+  restoreArchivelog(range: { fromSequence?: number; untilSequence?: number; sequence?: number; thread?: number; fromScn?: number; untilScn?: number; fromTime?: number; untilTime?: number; like?: string; validate?: boolean; preview?: boolean; statement?: string } = {}): RmanJob {
     const params: Record<string, string> = {};
     if (range.validate) params.validate = 'true';
-    for (const key of ['fromSequence', 'untilSequence', 'sequence', 'thread', 'fromScn'] as const) {
+    if (range.preview) params.preview = 'true';
+    if (range.like !== undefined) params.like = range.like;
+    if (range.statement !== undefined) params.statement = range.statement;
+    for (const key of ['fromSequence', 'untilSequence', 'sequence', 'thread', 'fromScn', 'untilScn', 'fromTime', 'untilTime'] as const) {
       if (range[key] !== undefined) params[key] = String(range[key]);
     }
     return _make('RESTORE_ARCHIVELOG', [], Object.keys(params).length ? params : undefined);
   },
 
-  duplicateDatabase(targetDbName: string): RmanJob {
+  duplicateDatabase(targetDbName: string, auxnames: ReadonlyMap<number, string> = new Map()): RmanJob {
     return _make('DUPLICATE_DATABASE', [
       { name: 'set_auxiliary',    pct: 20, message: `contents of Memory Script: { set newname for datafiles }` },
       { name: 'restore_clone',    pct: 60, message: 'restore clone database' },
       { name: 'switch_clone',     pct: 80, message: 'switch clone datafile' },
-    ], { auxiliary: targetDbName });
+    ], { auxiliary: targetDbName, ...(auxnames.size === 0 ? {} : { auxnames: [...auxnames].map(([fileNo, name]) => `${fileNo}=${name}`).join('\n') }) });
   },
 
   duplicateForStandby(opts: {

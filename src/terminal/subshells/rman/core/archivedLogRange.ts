@@ -6,6 +6,7 @@ export interface ArchivedLogRange {
   readonly sequence?: number;
   readonly thread?: number;
   readonly fromScn?: number;
+  readonly untilScn?: number;
   readonly backedUpTimes?: number;
   readonly fromTime?: number;
   readonly untilTime?: number;
@@ -16,6 +17,7 @@ export interface RangedArchivedLog {
   readonly thread: number;
   readonly sequence: number;
   readonly nextScn: number;
+  readonly firstScn?: number;
   readonly firstTime?: number;
   readonly nextTime?: number;
   readonly path?: string;
@@ -45,6 +47,7 @@ export function parseArchivedLogRange(specification: string, nowMs?: number): Ar
     sequence: read(/(?:^|\s)SEQUENCE (\d+)/i) ?? undefined,
     thread: read(/\bTHREAD (\d+)/i),
     fromScn: read(/\bFROM SCN (\d+)/i),
+    untilScn: read(/\bUNTIL SCN (\d+)/i),
     backedUpTimes: read(/(?<!NOT\s)\bBACKED UP (\d+) TIMES/i),
     fromTime: timeOf(/\bFROM TIME '([^']+)'/i),
     untilTime: timeOf(/\bUNTIL TIME '([^']+)'/i),
@@ -60,6 +63,7 @@ export function selectArchivedLogs<T extends RangedArchivedLog>(
     && (range.fromSequence === undefined || log.sequence >= range.fromSequence)
     && (range.untilSequence === undefined || log.sequence <= range.untilSequence)
     && (range.fromScn === undefined || log.nextScn >= range.fromScn)
+    && (range.untilScn === undefined || (log.firstScn ?? 0) <= range.untilScn)
     && (range.fromTime === undefined || (log.nextTime ?? 0) >= range.fromTime)
     && (range.untilTime === undefined || (log.firstTime ?? 0) <= range.untilTime)
     && (range.like === undefined || likeToRegExp(range.like).test(log.path ?? ''))

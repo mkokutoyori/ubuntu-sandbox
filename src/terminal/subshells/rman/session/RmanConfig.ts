@@ -9,7 +9,8 @@
 import type { IRetentionPolicy } from '../policy/IRetentionPolicy';
 import { RedundancyPolicy } from '../policy/RedundancyPolicy';
 
-export type CompressionAlg = 'BASIC' | 'LOW' | 'MEDIUM' | 'HIGH';
+export type CompressionAlg = string;
+export const COMPRESSION_ALGORITHMS: ReadonlyArray<string> = ['BASIC', 'LOW', 'MEDIUM', 'HIGH'];
 export type EncryptionAlg  = 'AES128' | 'AES192' | 'AES256';
 export type ArchivelogDelPolicy = 'NONE' | 'APPLIED_ON_ALL_STANDBY' | 'BACKED_UP';
 
@@ -20,10 +21,12 @@ export interface RmanConfigSnapshot {
   readonly defaultDeviceType:      'DISK' | 'SBT';
   readonly deviceParallelism:      number;
   readonly defaultBackupType:      'BACKUPSET' | 'COMPRESSED BACKUPSET' | 'COPY';
+  readonly backupTypeFirst:        boolean;
   readonly datafileBackupCopies:   number;
   readonly archivelogBackupCopies: number;
   readonly maxSetSize:             string; // 'UNLIMITED' or '<n>[KMGT]'
   readonly compressionAlgorithm:   CompressionAlg;
+  readonly compressionOptimizeForLoad: boolean;
   readonly encryptionForDatabase:  boolean;
   readonly encryptionAlgorithm:    EncryptionAlg;
   readonly archivelogDeletionPolicy: ArchivelogDelPolicy;
@@ -35,6 +38,7 @@ export interface RmanConfigSnapshot {
   readonly excludedTablespaces:    ReadonlySet<string>;
   /** CONFIGURE SNAPSHOT CONTROLFILE NAME TO '<x>'; undefined while the default applies. */
   readonly snapshotControlfile:    string | undefined;
+  readonly auxnames:               ReadonlyMap<number, string>;
   /** Value CONFIGURE CONTROLFILE AUTOBACKUP has until a CONFIGURE sets it. */
   readonly controlfileAutobackupDefault: boolean;
 }
@@ -52,10 +56,12 @@ export class RmanConfig {
   private _defaultDeviceType: 'DISK' | 'SBT' = 'DISK';
   private _deviceParallelism = 1;
   private _defaultBackupType: 'BACKUPSET' | 'COMPRESSED BACKUPSET' | 'COPY' = 'BACKUPSET';
+  private _backupTypeFirst = false;
   private _datafileBackupCopies = 1;
   private _archivelogBackupCopies = 1;
   private _maxSetSize = 'UNLIMITED';
   private _compressionAlgorithm: CompressionAlg = 'BASIC';
+  private _compressionOptimizeForLoad = true;
   private _encryptionForDatabase = false;
   private _encryptionAlgorithm: EncryptionAlg = 'AES128';
   private _archivelogDeletionPolicy: ArchivelogDelPolicy = 'NONE';
@@ -64,6 +70,7 @@ export class RmanConfig {
   private readonly _channelOptions = new Map<string, string>();
   private _excludedTablespaces = new Set<string>();
   private _snapshotControlfile: string | undefined;
+  private readonly _auxnames = new Map<number, string>();
   private readonly _controlfileAutobackupDefault: boolean;
 
   constructor(initialPolicy: IRetentionPolicy = new RedundancyPolicy(1), initialAutobackup = true) {
@@ -80,10 +87,12 @@ export class RmanConfig {
       defaultDeviceType:      this._defaultDeviceType,
       deviceParallelism:      this._deviceParallelism,
       defaultBackupType:      this._defaultBackupType,
+      backupTypeFirst:        this._backupTypeFirst,
       datafileBackupCopies:   this._datafileBackupCopies,
       archivelogBackupCopies: this._archivelogBackupCopies,
       maxSetSize:             this._maxSetSize,
       compressionAlgorithm:   this._compressionAlgorithm,
+      compressionOptimizeForLoad: this._compressionOptimizeForLoad,
       encryptionForDatabase:  this._encryptionForDatabase,
       encryptionAlgorithm:    this._encryptionAlgorithm,
       archivelogDeletionPolicy: this._archivelogDeletionPolicy,
@@ -92,6 +101,7 @@ export class RmanConfig {
       channelOptions:         this._channelOptions,
       excludedTablespaces:    this._excludedTablespaces,
       snapshotControlfile:    this._snapshotControlfile,
+      auxnames:               this._auxnames,
       controlfileAutobackupDefault: this._controlfileAutobackupDefault,
     };
   }
@@ -134,15 +144,23 @@ export class RmanConfig {
     return { key: 'snapshotControlfile', oldValue: old, newValue: path ?? '<default>' };
   }
 
+  setAuxname(fileNo: number, name: string | undefined): ConfigDelta {
+    const old = this._auxnames.get(fileNo) ?? '<unset>';
+    if (name === undefined || name === '') this._auxnames.delete(fileNo);
+    else this._auxnames.set(fileNo, name);
+    return { key: 'auxname', oldValue: old, newValue: name || '<unset>' };
+  }
+
   setMaxSetSize(value: string): ConfigDelta {
     const old = this._maxSetSize;
     this._maxSetSize = value;
     return { key: 'maxSetSize', oldValue: old, newValue: value };
   }
 
-  setCompressionAlgorithm(alg: CompressionAlg): ConfigDelta {
+  setCompressionAlgorithm(alg: CompressionAlg, optimizeForLoad = true): ConfigDelta {
     const old = this._compressionAlgorithm;
     this._compressionAlgorithm = alg;
+    this._compressionOptimizeForLoad = optimizeForLoad;
     return { key: 'compressionAlgorithm', oldValue: old, newValue: alg };
   }
 
@@ -162,6 +180,10 @@ export class RmanConfig {
     const old = this._controlfileAutobackupFormat;
     this._controlfileAutobackupFormat = fmt;
     return { key: 'controlfileAutobackupFormat', oldValue: old, newValue: fmt };
+  }
+
+  setBackupTypeFirst(first: boolean): void {
+    this._backupTypeFirst = first;
   }
 
   setDefaultBackupType(t: 'BACKUPSET' | 'COMPRESSED BACKUPSET' | 'COPY'): ConfigDelta {

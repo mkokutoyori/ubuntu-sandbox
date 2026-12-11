@@ -94,6 +94,7 @@ export class BashParser {
     this.closerStack = [];
     const commands: AndOrList[] = [];
     const endLines: number[] = [];
+    const inputEnds: Array<number | undefined> = [];
     let error: ParserError | null = null;
     try {
       this.skipNewlines();
@@ -101,6 +102,7 @@ export class BashParser {
         commands.push(this.parseAndOrList());
         this.markBackgroundIfAmp(commands);
         endLines.push(this.tokens[Math.max(0, this.pos - 1)].position.line);
+        inputEnds.push(this.check(TokenType.NEWLINE) ? (this.tokens[this.pos + 1]?.position.line ?? Infinity) - 1 : undefined);
         if (!this.matchSeparator()) {
           if (!this.isAtEnd()) throw this.unexpected(this.peek());
           break;
@@ -113,6 +115,11 @@ export class BashParser {
     }
     const parseFailedAt = error === null || error.detail.token?.type === TokenType.EOF ? Infinity : error.position.line;
     const failedAt = Math.min(parseFailedAt, limitLine);
+    let groupEnd = Infinity;
+    for (let index = commands.length - 1; index >= 0; index--) {
+      groupEnd = inputEnds[index] ?? groupEnd;
+      commands[index].inputEnd = groupEnd;
+    }
     const complete = commands.filter((_, index) => endLines[index] < failedAt);
     const position = tokens[0]?.position;
     const resumeLine = complete.length === 0 ? (position?.line ?? 1) : endLines[complete.length - 1] + 1;

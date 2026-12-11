@@ -44,9 +44,15 @@ export function runSet(args: readonly string[], env: Environment): OptionResult 
       positional = args.slice(index + 1) as string[];
       break;
     }
-    if (arg === '-' || arg === '+') {
-      positional = args.slice(index + 1) as string[];
+    if (arg === '-') {
+      setShellOption(env, 'SHELLOPTS', 'xtrace', false);
+      setShellOption(env, 'SHELLOPTS', 'verbose', false);
+      if (index + 1 < args.length) positional = args.slice(index + 1) as string[];
       break;
+    }
+    if (arg === '+') {
+      index++;
+      continue;
     }
     if (!/^[-+]./.test(arg)) {
       positional = args.slice(index) as string[];

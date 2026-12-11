@@ -22,6 +22,6 @@ export class DuplicateCommand implements IRmanCommand<void> {
       }));
     }
     const name = (args[0] ?? 'AUX').trim();
-    return cmdCtx.engine.run(JobBuilder.duplicateDatabase(name));
+    return cmdCtx.engine.run(JobBuilder.duplicateDatabase(name, cmdCtx.config?.snapshot().auxnames));
   }
 }

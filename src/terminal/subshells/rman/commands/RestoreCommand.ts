@@ -18,6 +18,7 @@ import { JobBuilder } from '../job/JobBuilder';
 import { parseArchivedLogRange } from '../core/archivedLogRange';
 import { parseUntilClause } from './untilClause';
 import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
+import { rmanNowMs } from '../core/pureUtils';
 
 export class RestoreCommand implements IRmanCommand<void> {
   readonly name = 'RESTORE';
@@ -63,9 +64,11 @@ export class RestoreCommand implements IRmanCommand<void> {
 export class RestoreArchivelogCommand implements IRmanCommand<void> {
   readonly name = 'RESTORE ARCHIVELOG';
 
-  execute(args: string[], { engine }: RmanCommandContext): Result<void, RmanError> {
-    const validate = args.some(arg => /^VALIDATE$/i.test(arg.trim()));
-    const range = parseArchivedLogRange(args[0] ?? 'ALL');
-    return engine.run(JobBuilder.restoreArchivelog({ ...range, validate }));
+  execute(args: string[], { engine, ctx }: RmanCommandContext): Result<void, RmanError> {
+    const flags = args.slice(1).join(' ');
+    const validate = /\bVALIDATE\b/i.test(flags);
+    const preview = /\bPREVIEW\b/i.test(flags);
+    const range = parseArchivedLogRange(args[0] ?? 'ALL', rmanNowMs(ctx));
+    return engine.run(JobBuilder.restoreArchivelog({ ...range, validate, preview, statement: `restore archivelog ${args.join(' ').trim()}` }));
   }
 }

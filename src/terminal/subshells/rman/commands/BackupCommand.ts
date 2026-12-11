@@ -50,6 +50,11 @@ export class BackupCommand implements IRmanCommand<void> {
     const opts = parseBackupOptions(all);
     if (this.forceCompressed) opts.compressed = true;
     if (this.forceAsCopy)     opts.asCopy     = true;
+    const defaultType = cmdCtx.config?.snapshot().defaultBackupType;
+    if (cmdCtx.explicitBackupType !== true && !opts.asCopy && (this.mode === 'database' || this.mode === 'tablespace' || this.mode === 'datafile')) {
+      if (defaultType === 'COMPRESSED BACKUPSET') opts.compressed = true;
+      if (defaultType === 'COPY') opts.asCopy = true;
+    }
     if (this.notBackedUpFromArg0) {
       const n = Number(args[0]);
       if (Number.isFinite(n)) opts.notBackedUpNTimes = n;
