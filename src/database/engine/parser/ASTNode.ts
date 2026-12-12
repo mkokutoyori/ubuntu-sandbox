@@ -218,6 +218,7 @@ export interface TableRef extends ASTNode {
   asOf?: { kind: 'TIMESTAMP' | 'SCN'; expr: Expression };
   sample?: { percent: number; block: boolean; seed?: number };
   pivot?: PivotClause;
+  inlineQuery?: SelectStatement;
 }
 
 export interface PivotAggregate { fn: string; column?: string; star?: boolean; alias?: string }

@@ -670,7 +670,7 @@ export abstract class BaseParser {
     if (this.checkIdentifierOrKeyword('ALL') || this.checkIdentifierOrKeyword('FIRST')) return this.parseMultiTableInsert(pos);
     this.expectKeyword('INTO');
 
-    const table = this.parseTableRefSimple();
+    const table = this.parseDmlTarget();
     let columns: string[] | undefined;
     if (this.match(TokenType.LPAREN)) {
       columns = [];
@@ -743,7 +743,7 @@ export abstract class BaseParser {
     const pos = this.current().position;
     this.expectKeyword('UPDATE');
     if (this.check(TokenType.HINT)) this.advance();
-    const table = this.parseTableRefSimple();
+    const table = this.parseDmlTarget();
     this.expectKeyword('SET');
     const assignments = this.parseAssignmentList();
     let where: Expression | undefined;
@@ -759,7 +759,7 @@ export abstract class BaseParser {
     this.expectKeyword('DELETE');
     if (this.check(TokenType.HINT)) this.advance();
     this.matchKeyword('FROM');
-    const table = this.parseTableRefSimple();
+    const table = this.parseDmlTarget();
     let where: Expression | undefined;
     if (this.matchKeyword('WHERE')) where = this.parseExpression();
     const returning = this.parseReturningClause();
@@ -3470,6 +3470,16 @@ export abstract class BaseParser {
       assignments.push({ type: 'Assignment', position: pos, column, value });
     } while (this.match(TokenType.COMMA));
     return assignments;
+  }
+
+  protected parseDmlTarget(): TableRef {
+    if (!(this.check(TokenType.LPAREN) && /^(SELECT|WITH)$/i.test(this.peekNext()?.value ?? ''))) return this.parseTableRefSimple();
+    const pos = this.current().position;
+    this.advance();
+    const inlineQuery = this.parseSelect();
+    this.expect(TokenType.RPAREN);
+    const alias = this.parseOptionalAlias();
+    return { type: 'TableRef', position: pos, name: 'INLINE$VIEW', alias, inlineQuery };
   }
 
   protected parseTableRefSimple(): TableRef {
