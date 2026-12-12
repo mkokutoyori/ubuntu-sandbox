@@ -14,18 +14,20 @@ import { formatFailureTime, rmanNowMs, rmanWall } from '../core/pureUtils';
 import { ok, err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
+import type { DeletionPreview } from './DeleteCommand';
 import { BackupSetFactory } from '../catalog/BackupSetFactory';
 import { Scn } from '../values/Scn';
 import { classifyCatalogable, type CatalogableKind } from '../core/pieceValidation';
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError } from '@/database/oracle/OracleConfig';
-import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack, rmanStackAfter } from '../core/RmanMessages';
+import { RMAN_CATALOG_CONFIRMATION_PROMPT, RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack, rmanStackAfter } from '../core/RmanMessages';
 
-export type CatalogKind = 'DATAFILECOPY' | 'BACKUPPIECE' | 'ARCHIVELOG' | 'START_WITH' | 'RECOVERY_AREA';
+export type CatalogKind = 'DATAFILECOPY' | 'CONTROLFILECOPY' | 'BACKUPPIECE' | 'ARCHIVELOG' | 'START_WITH' | 'RECOVERY_AREA';
 
 const ETIQUETTE: Record<string, string> = {
   DATAFILECOPY: 'datafile copy',
   BACKUPPIECE:  'backup piece',
   ARCHIVELOG:   'archived log',
+  CONTROLFILECOPY: 'control file copy',
 };
 
 export class CatalogCommand implements IRmanCommand<string[]> {
@@ -38,7 +40,7 @@ export class CatalogCommand implements IRmanCommand<string[]> {
       return this._balayer(args, cmdCtx);
     }
     const raw = (args[0] ?? '').trim();
-    const m = raw.match(/^'([^']+)'$/);
+    const m = raw.match(/^'([^']+)'((?:\s+(?:TAG\s+'?[^'\s]+'?|LEVEL\s+\d))*)$/i);
     if (!m) {
       return err(rmanFailure(RMAN_ERRORS.RMAN_01009_CATALOG_PATH, this._kind));
     }
@@ -46,13 +48,16 @@ export class CatalogCommand implements IRmanCommand<string[]> {
     if (!cmdCtx.ctx.vfs.fileExists(path)) {
       return err(this._missingFile(path, cmdCtx));
     }
+    if (this._kind === 'CONTROLFILECOPY') {
+      return err(rmanFailure(RMAN_ERRORS.RMAN_01009_UNKNOWN_COMMAND, `catalog controlfilecopy ${raw}`));
+    }
     // Ce que le fichier EST decide : un journal archive catalogue comme
     // piece de sauvegarde est un enregistrement qui ment au catalogue.
     const nature = classifyCatalogable(cmdCtx.ctx.vfs, path);
     if (nature !== null && nature !== this._kind) {
       return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_07517, path, ETIQUETTE[this._kind])));
     }
-    const ligne = this._enregistrer(path, this._kind, cmdCtx);
+    const ligne = this._enregistrer(path, this._kind as 'DATAFILECOPY' | 'BACKUPPIECE' | 'ARCHIVELOG', cmdCtx);
     if (ligne.ok === false) return ligne;
     return ok([ligne.value]);
   }
@@ -60,7 +65,7 @@ export class CatalogCommand implements IRmanCommand<string[]> {
   private _missingFile(path: string, cmdCtx: RmanCommandContext): RmanError {
     const osError = ['Linux-x86_64 Error: 2: No such file or directory', 'Additional information: 7'];
     const at = formatFailureTime(rmanWall(cmdCtx.ctx));
-    if (this._kind === 'DATAFILECOPY') {
+    if (this._kind === 'DATAFILECOPY' || this._kind === 'CONTROLFILECOPY' || this._kind === 'ARCHIVELOG') {
       return rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03009_CATALOG, at), oracleError(ORACLE_ERRORS.ORA_19625, path), ORACLE_ERRORS.ORA_27037, ...osError);
     }
     if (this._kind === 'BACKUPPIECE') {
@@ -99,42 +104,93 @@ export class CatalogCommand implements IRmanCommand<string[]> {
     return ok(`cataloged ${ETIQUETTE[nature]}: ${path}`);
   }
 
-  private _balayer(args: string[], cmdCtx: RmanCommandContext): Result<string[], RmanError> {
-    const prefixe = this._kind === 'RECOVERY_AREA'
-      ? (cmdCtx.ctx.getSpfileParam('db_recovery_file_dest') ?? ORACLE_CONFIG.FRA)
-      : ((args[0] ?? '').trim().match(/^'([^']+)'$/)?.[1] ?? '');
-    if (!prefixe) {
-      return err(rmanFailure(RMAN_ERRORS.RMAN_01009_CATALOG_START_WITH));
+  preview(args: string[], cmdCtx: RmanCommandContext): Result<DeletionPreview | null, RmanError> {
+    if (this._kind !== 'START_WITH' && this._kind !== 'RECOVERY_AREA') return ok(null);
+    const scan = this._scan(args, cmdCtx);
+    if (scan.ok === false) return scan;
+    if (scan.value.unknown.length === 0) return ok(null);
+    const { header, unknown } = scan.value;
+    const listing = [...header, 'List of Files Unknown to the Database', '=====================================', ...unknown.map(f => `File Name: ${f.path}`), ''];
+    return ok({
+      listing,
+      prompt: RMAN_CATALOG_CONFIRMATION_PROMPT,
+      proceed: () => this._catalogUnknown(unknown, cmdCtx),
+    });
+  }
+
+  private _scan(args: string[], cmdCtx: RmanCommandContext): Result<{ header: string[]; unknown: Array<{ path: string; nature: Exclude<CatalogableKind, null> }> }, RmanError> {
+    let prefix: string;
+    let header: string[];
+    if (this._kind === 'RECOVERY_AREA') {
+      const area = cmdCtx.ctx.getSpfileParam('db_recovery_file_dest');
+      header = ['searching for all files in the recovery area', ''];
+      if (!area) {
+        const at = formatFailureTime(rmanWall(cmdCtx.ctx));
+        return err({ ...rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'catalog', at), ORACLE_ERRORS.ORA_19801, 'Help: https://docs.oracle.com/error-help/db/ora-19801/'), preamble: header });
+      }
+      prefix = area;
+    } else {
+      prefix = (args[0] ?? '').trim().match(/^'([^']+)'/)?.[1] ?? '';
+      if (!prefix) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_CATALOG_START_WITH));
+      header = [`searching for all files that match the pattern ${prefix}`, ''];
     }
-    const lignes = [`searching for all files that match the pattern ${prefixe}`, ''];
-    const trouves = cmdCtx.ctx.vfs.listFilesRecursively?.(prefixe) ?? [];
+    const found = cmdCtx.ctx.vfs.listFilesRecursively?.(prefix) ?? [];
     const snap = cmdCtx.catalog.listAll();
     if (snap.ok === false) return snap;
-    const deja = new Set<string>();
-    for (const s of snap.value.sets) for (const p of s.pieces) deja.add(p.path);
-    for (const l of cmdCtx.ctx.getArchivedLogs?.() ?? []) deja.add(l.path);
-
-    const inconnus: Array<{ path: string; nature: Exclude<CatalogableKind, null> }> = [];
-    for (const path of trouves) {
-      if (deja.has(path)) continue;
+    const known = new Set<string>();
+    for (const s of snap.value.sets) for (const p of s.pieces) known.add(p.path);
+    for (const l of cmdCtx.ctx.getArchivedLogs?.() ?? []) known.add(l.path);
+    const unknown: Array<{ path: string; nature: Exclude<CatalogableKind, null> }> = [];
+    for (const path of found) {
+      if (known.has(path)) continue;
       const nature = classifyCatalogable(cmdCtx.ctx.vfs, path);
       if (nature === null) continue;
-      inconnus.push({ path, nature });
+      unknown.push({ path, nature });
     }
-    if (inconnus.length === 0) {
-      lignes.push('no files found to be unknown to the database', '');
-      return ok(lignes);
+    return ok({ header, unknown });
+  }
+
+  private _catalogUnknown(unknown: Array<{ path: string; nature: Exclude<CatalogableKind, null> }>, cmdCtx: RmanCommandContext): Result<string[], RmanError> {
+    const lines = ['cataloging files...', 'cataloging done', '', 'List of Cataloged Files', '======================='];
+    for (const f of unknown) {
+      const written = this._enregistrer(f.path, f.nature, cmdCtx);
+      if (written.ok === false) return written;
+      lines.push(`File Name: ${f.path}`);
     }
-    lignes.push('List of Files Unknown to the Database', '=====================================');
-    for (const f of inconnus) lignes.push(`File Name: ${f.path}`);
-    lignes.push('', 'cataloging files...', 'cataloging done', '');
-    lignes.push('List of Cataloged Files', '=======================');
-    for (const f of inconnus) {
-      const ecrit = this._enregistrer(f.path, f.nature, cmdCtx);
-      if (ecrit.ok === false) return ecrit;
-      lignes.push(`File Name: ${f.path}`);
-    }
-    lignes.push('');
-    return ok(lignes);
+    lines.push('');
+    return ok(lines);
+  }
+
+  private _balayer(args: string[], cmdCtx: RmanCommandContext): Result<string[], RmanError> {
+    const scan = this._scan(args, cmdCtx);
+    if (scan.ok === false) return scan;
+    const { header, unknown } = scan.value;
+    if (unknown.length === 0) return ok([...header, 'no files found to be unknown to the database', '']);
+    const listing = [...header, 'List of Files Unknown to the Database', '=====================================', ...unknown.map(f => `File Name: ${f.path}`), ''];
+    const cataloged = this._catalogUnknown(unknown, cmdCtx);
+    return cataloged.ok === false ? cataloged : ok([...listing, ...cataloged.value]);
+  }
+}
+
+export type UncatalogByNameKind = 'BACKUPPIECE' | 'ARCHIVELOG' | 'CONTROLFILECOPY';
+
+export class UncatalogByNameCommand implements IRmanCommand<string[]> {
+  readonly name = 'CHANGE';
+
+  constructor(private readonly _kind: UncatalogByNameKind) {}
+
+  execute(args: string[], cmdCtx: RmanCommandContext): Result<string[], RmanError> {
+    const path = (args[0] ?? '').trim().match(/^'([^']+)'$/)?.[1] ?? '';
+    const snap = cmdCtx.catalog.listAll();
+    if (snap.ok === false) return snap;
+    const known = this._kind === 'ARCHIVELOG'
+      ? (cmdCtx.ctx.getArchivedLogs?.() ?? []).some(log => log.path === path)
+      : snap.value.sets.some(set => set.pieces.some(piece => piece.path === path));
+    if (known) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_UNKNOWN_COMMAND, `change ${this._kind.toLowerCase()} '${path}' uncatalog`));
+    const at = formatFailureTime(rmanWall(cmdCtx.ctx));
+    const failure = rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'uncatalog', at);
+    if (this._kind === 'ARCHIVELOG') return err(rmanStack(failure, RMAN_ERRORS.RMAN_20240, rmanMessage(RMAN_ERRORS.RMAN_06046, path)));
+    if (this._kind === 'CONTROLFILECOPY') return err(rmanStack(failure, RMAN_ERRORS.RMAN_20220, rmanMessage(RMAN_ERRORS.RMAN_06090, path)));
+    return err(rmanStack(failure, RMAN_ERRORS.RMAN_20260, RMAN_ERRORS.RMAN_06092));
   }
 }

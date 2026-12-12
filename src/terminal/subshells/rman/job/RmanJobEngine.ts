@@ -1530,7 +1530,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (params.validateScope === 'BACKUPSET') return this._validateBackupset(job, params.bsKey);
     if (params.validateScope === 'CONTROLFILE' || params.validateScope === 'SPFILE') return this._validateSystemFile(job, params.validateScope);
     if (params.validateScope === 'COPY') return this._validateDatafileCopies(job);
-    if (params.validateScope === 'CONTROLFILECOPY') return this._validateControlfileCopies(job);
+    if (params.validateScope === 'CONTROLFILECOPY') return this._validateControlfileCopies(job, params.copyPath);
     if (params.validateScope === 'ARCHIVELOG' || params.validateScope === 'RECOVERY_AREA' || params.validateScope === 'RECOVERY_FILES') return this._validateRecoveryFiles(job, params.validateScope);
     const tsFilter = params.tablespace?.toUpperCase();
     const fileFilter = params.fileNo === undefined ? undefined : Number(params.fileNo);
@@ -1643,10 +1643,12 @@ export class RmanJobEngine implements IRmanJobEngine {
     return ok(undefined);
   }
 
-  private _validateControlfileCopies(job: RmanJob): Result<void, RmanError> {
+  private _validateControlfileCopies(job: RmanJob, copyPath?: string): Result<void, RmanError> {
     const snap = this._catalog.listAll();
     if (snap.ok === false) return snap;
-    const copies = snap.value.sets.filter(set => set.type === 'CONTROLFILECOPY');
+    const absolute = copyPath === undefined ? undefined : copyPath.startsWith('/') ? copyPath : `${ORACLE_CONFIG.HOME}/dbs/${copyPath}`;
+    const copies = snap.value.sets.filter(set => set.type === 'CONTROLFILECOPY' && (absolute === undefined || set.pieces.some(piece => piece.path === absolute)));
+    if (absolute !== undefined && copies.length === 0) return err(rmanStack(RMAN_ERRORS.RMAN_20220, rmanMessage(RMAN_ERRORS.RMAN_06090, absolute)));
     if (copies.length === 0) return err(rmanStack(RMAN_ERRORS.RMAN_20220));
     const files: ValidatedFile[] = copies.map(set => {
       const path = set.pieces[0]?.path ?? '';

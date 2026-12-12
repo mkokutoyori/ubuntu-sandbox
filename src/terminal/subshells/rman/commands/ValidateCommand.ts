@@ -67,7 +67,7 @@ export class ValidateCommand implements IRmanCommand<void> {
       case 'COPY_OF_DATABASE':
         return engine.run(JobBuilder.validate({ scope: 'COPY', allFiles: true }));
       case 'CONTROLFILECOPY':
-        return engine.run(JobBuilder.validate({ scope: 'CONTROLFILECOPY' }));
+        return engine.run(JobBuilder.validate({ scope: 'CONTROLFILECOPY', ...(args[0] === undefined ? {} : { copyPath: args[0] }) }));
       case 'ARCHIVELOG':
       case 'RECOVERY_AREA':
       case 'RECOVERY_FILES': {
