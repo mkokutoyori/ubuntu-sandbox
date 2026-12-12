@@ -7462,12 +7462,35 @@ export class OracleExecutor extends BaseExecutor {
     });
   }
 
+  private dateOperandsOfComparison(expr: { left: Expression; right: Expression }, left: CellValue, right: CellValue, columns: StorageColMeta[]): [CellValue, CellValue] {
+    const isDate = (operand: Expression): boolean => this.typeOfExpression(operand, columns)?.baseType === 'DATE';
+    const asDate = (operand: Expression, value: CellValue): CellValue => {
+      if (typeof value !== 'string' || !isCharacterType(this.typeOfExpression(operand, columns))) return value;
+      const session = this.context.session as { nlsDateFormat?: string } | undefined;
+      try {
+        return parseDateText(value, tokenizeDateInputFormat(session?.nlsDateFormat ?? 'DD-MON-RR'));
+      } catch (error) {
+        if (!(error instanceof OracleError) || error.position !== undefined) throw error;
+        throw new OracleError(oracleErrorCode(error.message), error.message, operand.position.offset);
+      }
+    };
+    if (isDate(expr.left) && !isDate(expr.right)) return [left, asDate(expr.right, right)];
+    if (isDate(expr.right) && !isDate(expr.left)) return [asDate(expr.left, left), right];
+    return [left, right];
+  }
+
   private coerceDateColumns(tableMeta: TableMeta, row: StorageRow): void {
     const session = this.context.session as { nlsDateFormat?: string } | undefined;
     tableMeta.columns.forEach((column, i) => {
       const value = row[i];
       if (column.dataType.baseType !== 'DATE' || typeof value !== 'string' || coerceDateValue(value) !== null) return;
-      row[i] = parseDateText(value, tokenizeDateInputFormat(session?.nlsDateFormat ?? 'DD-MON-RR'));
+      try {
+        row[i] = parseDateText(value, tokenizeDateInputFormat(session?.nlsDateFormat ?? 'DD-MON-RR'));
+      } catch (error) {
+        const offset = this._lastSqlText.indexOf(`'${value.replace(/'/g, "''")}'`);
+        if (!(error instanceof OracleError) || error.position !== undefined || offset < 0) throw error;
+        throw new OracleError(oracleErrorCode(error.message), error.message, offset);
+      }
     });
   }
 
@@ -7527,7 +7550,8 @@ export class OracleExecutor extends BaseExecutor {
         if (typeof left === 'number' && typeof right === 'number' && left !== right && Math.fround(left) === Math.fround(right) && this.comparedAsBinaryFloat(expr, columns)) {
           return this.applyComparison(expr.operator, Math.fround(left), Math.fround(right));
         }
-        return this.applyComparison(expr.operator, left, right);
+        const [leftDate, rightDate] = this.dateOperandsOfComparison(expr, left, right, columns);
+        return this.applyComparison(expr.operator, leftDate, rightDate);
       }
       case 'UnaryExpr':
         if (expr.operator === 'NOT') {
