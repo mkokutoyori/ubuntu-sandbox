@@ -69,12 +69,11 @@ export const ORACLE_ERRORS = {
   ORA_01788: 'ORA-01788: CONNECT BY clause required in this query block',
   ORA_25154: 'ORA-25154: column part of USING clause cannot have qualifier',
   ORA_00918: 'ORA-00918: column ambiguously defined',
-  ORA_00918_NAMED: 'ORA-00918: %s: column ambiguously specified - appears in %s and %s',
   /** FROM keyword not found where expected */
   ORA_00923: 'ORA-00923: FROM keyword not found where expected',
   /** Inconsistent datatypes */
   ORA_00932: 'ORA-00932: inconsistent datatypes: expected %s got %s',
-  ORA_00932_EXPRESSION: 'ORA-00932: expression is of data type %s, which is incompatible with expected data type %s',
+  ORA_00932_EXPRESSION: 'ORA-00932: inconsistent datatypes: expected %s got %s',
   /** SQL command not properly ended */
   ORA_00933: 'ORA-00933: SQL command not properly ended',
   /** Missing expression */
@@ -229,7 +228,7 @@ export const ORACLE_ERRORS = {
   ORA_01858: 'ORA-01858: a non-numeric character was found where a numeric was expected',
   ORA_01861: 'ORA-01861: literal does not match format string',
   ORA_01862: 'ORA-01862: the numeric value does not match the length of the format item',
-  ORA_01882: 'ORA-01882: time zone region not found',
+  ORA_01882: 'ORA-01882: timezone region not found',
 
   // ── Constraint Errors ──
   /** Integrity constraint violated - parent key not found */
@@ -325,7 +324,7 @@ export const ORACLE_ERRORS = {
   ORA_04010: 'ORA-04010: the number of values to CACHE must be greater than 1',
   ORA_02283: 'ORA-02283: cannot alter starting sequence number',
   ORA_02287: 'ORA-02287: sequence number not allowed here',
-  ORA_08002: 'ORA-08002: Sequence %s.CURRVAL is not yet defined in this session.',
+  ORA_08002: 'ORA-08002: sequence %s.CURRVAL is not yet defined in this session',
   ORA_08004: 'ORA-08004: Sequence %s.NEXTVAL exceeds MAXVALUE and cannot be instantiated.',
   ORA_02273: 'ORA-02273: this unique/primary key is referenced by some foreign keys',
   ORA_02441: 'ORA-02441: Cannot drop nonexistent primary key',

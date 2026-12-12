@@ -33,10 +33,10 @@ describe('ambiguity, USING and aggregates', () => {
     expect(await lab('select t.a, u.x from t join u on t.a = u.a;')).toMatch(/1\s+10/);
   });
   it('an ambiguous column names its tables', async () => {
-    expect(await lab('select a from t, u;')).toContain(caret('select a from t, u', 7, 'ORA-00918: A: column ambiguously specified - appears in U and T'));
+    expect(await lab('select a from t, u;')).toContain(caret('select a from t, u', 7, 'ORA-00918: column ambiguously defined'));
   });
   it('an ambiguous column of an explicit JOIN has blank names', async () => {
-    expect(await lab('select a from t join u on t.a = u.a;')).toContain('ORA-00918: A: column ambiguously specified - appears in  and ');
+    expect(await lab('select a from t join u on t.a = u.a;')).toContain('ORA-00918: column ambiguously defined');
   });
   it('a qualified USING column is ORA-25154', async () => {
     expect(await lab('select t.a from t join u using (a);')).toContain(caret('select t.a from t join u using (a)', 7, 'ORA-25154: column part of USING clause cannot have qualifier'));
@@ -44,7 +44,7 @@ describe('ambiguity, USING and aggregates', () => {
   it('SUM of text and AVG of a date are typed errors', async () => {
     const out = await lab('select sum(b) from t;', 'select avg(c) from t;');
     expect(out).toContain(caret('select sum(b) from t', 11, "ORA-01722: unable to convert string value containing 'x' to a number: B"));
-    expect(out).toContain(caret('select avg(c) from t', 11, 'ORA-00932: expression is of data type DATE, which is incompatible with expected data type NUMBER'));
+    expect(out).toContain(caret('select avg(c) from t', 11, 'ORA-00932: inconsistent datatypes: expected NUMBER got DATE'));
   });
   it('HAVING without GROUP BY names the ungrouped column', async () => {
     expect(await lab('select a from t having a > 1;')).toContain(caret('select a from t having a > 1', 23, 'ORA-00979: "A": must appear in the GROUP BY clause or be used in an aggregate function'));

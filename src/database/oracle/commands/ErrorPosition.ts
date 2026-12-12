@@ -251,10 +251,6 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     case '12154': { const link = sql.indexOf('@'); return link < 0 ? null : link + 1; }
     case '32795': case '54013': return afterKeyword(sql, /^\s*insert\s+into\s+\S+\s*\(\s*("?[A-Za-z][\w$#]*"?)/i);
     case '32796': case '54017': return afterKeyword(sql, /\bset\s+(?:\(\s*)?("?[A-Za-z][\w$#]*"?)/i);
-    case '00918': {
-      const named = /^ORA-00918: (\w+):/.exec(message)?.[1];
-      return named === undefined ? null : firstWord(sql, named);
-    }
     case '25154': {
       const column = /\busing\s*\(\s*([A-Za-z_][\w$#]*)/i.exec(sql)?.[1];
       if (column === undefined) return null;
@@ -349,7 +345,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     }
     case '01730': return afterKeyword(sql, /^\s*create\s+(?:or\s+replace\s+)?(?:(?:no)?force\s+)?view\s+\S+\s*\(\s*("?[A-Za-z][\w$#]*"?)/i);
     case '04098': return afterKeyword(sql, /^\s*(?:insert\s+into|update|delete\s+from)\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
-    case '01732': return afterKeyword(sql, /^\s*(?:insert\s+into|update|delete\s+from)\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
+    case '01732': if (/^\s*(?:insert\s+into|update|delete\s+from)\s*\(\s*select\b[\s\S]*\b(?:union|intersect|minus)\b/i.test(sql)) return sql.indexOf('('); return afterKeyword(sql, /^\s*(?:insert\s+into|update|delete\s+from)\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '01733': return /^\s*insert\b/i.test(sql) ? 0 : afterKeyword(sql, /\bset\s+("?[A-Za-z][\w$#]*"?)/i);
     case '00980': case '01775': return afterKeyword(sql, /\bfrom\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '01465': {
@@ -394,6 +390,7 @@ export function syntaxErrorMessage(parserMessage: string, statement: string, off
   if (/^Expected identifier or keyword/.test(parserMessage) && /^\s*grant\s*$/i.test(statement)) return ORACLE_ERRORS.ORA_00990;
   const missingKeyword = /^Expected keyword '(AND|UPDATE)'/.exec(parserMessage)?.[1];
   if (missingKeyword !== undefined) return oracleError(ORACLE_ERRORS.ORA_02000, missingKeyword);
+  if (/^Expected keyword 'WHEN'/.test(parserMessage) && /^\s*merge\b/i.test(statement)) return ORACLE_ERRORS.ORA_00905;
   if (/^Expected keyword 'SELECT'/.test(parserMessage)) return ORACLE_ERRORS.ORA_00928;
   if (/^Expected keyword 'THEN'/.test(parserMessage) && (previousWord === 'WHEN' || previousWord === 'THEN')) return ORACLE_ERRORS.ORA_00936;
   if (/^Expected LPAREN/.test(parserMessage)) return previousWord === 'VALUES' ? ORACLE_ERRORS.ORA_00936 : ORACLE_ERRORS.ORA_00906;

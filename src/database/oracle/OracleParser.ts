@@ -418,6 +418,7 @@ export class OracleParser extends BaseParser {
 
     let whenMatched: MergeStatement['whenMatched'];
     let whenNotMatched: MergeStatement['whenNotMatched'];
+    if (!this.checkKeyword('WHEN')) this.expectKeyword('WHEN');
 
     // WHEN MATCHED / WHEN NOT MATCHED (in any order)
     for (let i = 0; i < 2; i++) {

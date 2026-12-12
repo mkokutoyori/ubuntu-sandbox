@@ -3561,7 +3561,7 @@ export class OracleExecutor extends BaseExecutor {
     // Collect non-null values
     if (expr.distinct && name === 'MEDIAN') throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_30482), ORACLE_ERRORS.ORA_30482.replace(/^ORA-\d+: /, ''), expr.position.offset);
     if ((name === 'SUM' || name === 'AVG' || name === 'MEDIAN') && expr.args[0] !== undefined && this.typeOfExpression(expr.args[0], columns).baseType === 'DATE') {
-      throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_00932_EXPRESSION), oracleError(ORACLE_ERRORS.ORA_00932_EXPRESSION, 'DATE', 'NUMBER').replace(/^ORA-\d+: /, ''), expr.args[0].position.offset);
+      throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_00932_EXPRESSION), oracleError(ORACLE_ERRORS.ORA_00932_EXPRESSION, 'NUMBER', 'DATE').replace(/^ORA-\d+: /, ''), expr.args[0].position.offset);
     }
     const values: number[] = [];
     const distinctSeen = new Set<string>();
@@ -4696,7 +4696,21 @@ export class OracleExecutor extends BaseExecutor {
     return emptyResult(`${created} row${created === 1 ? '' : 's'} created.`, created);
   }
 
+  private throughInlineView<S extends { table: import('../engine/parser/ASTNode').TableRef }>(stmt: S, run: (rewritten: S) => ResultSet): ResultSet {
+    const query = stmt.table.inlineQuery!;
+    const schema = this.resolveSchema(undefined);
+    const name = `INLINE$VIEW$${this.storage.getAllViews().length}`;
+    const described = this.executeSelect(query);
+    this.storage.createView({ schema, name, columns: described.columns.map(c => c.name), columnTypes: described.columns.map(c => c.dataType), queryText: this.serializeSelect(query), queryAST: query });
+    try {
+      return run({ ...stmt, table: { ...stmt.table, schema, name, inlineQuery: undefined } });
+    } finally {
+      this.storage.dropView(schema, name);
+    }
+  }
+
   private executeInsert(stmt: InsertStatement): ResultSet {
+    if (stmt.table.inlineQuery !== undefined) return this.throughInlineView(stmt, rewritten => this.executeInsert(rewritten));
     if (stmt.multi) return this.executeMultiInsert(stmt);
     this.requireWritableTransaction();
     this.txn.begin();
@@ -4910,6 +4924,7 @@ export class OracleExecutor extends BaseExecutor {
   // ── UPDATE ────────────────────────────────────────────────────────
 
   private executeUpdate(stmt: UpdateStatement): ResultSet {
+    if (stmt.table.inlineQuery !== undefined) return this.throughInlineView(stmt, rewritten => this.executeUpdate(rewritten));
     this.rejectAggregateIn(stmt.where);
     for (const assignment of stmt.assignments) {
       if (assignment.value.type === 'SubqueryExpr' && assignment.value.selectColumn === undefined && assignment.value.query.columns.length > 1) this.refuse(ORACLE_ERRORS.ORA_00913);
@@ -5026,6 +5041,7 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private executeDelete(stmt: DeleteStatement): ResultSet {
+    if (stmt.table.inlineQuery !== undefined) return this.throughInlineView(stmt, rewritten => this.executeDelete(rewritten));
     this.rejectAggregateIn(stmt.where);
     this.requireWritableTransaction();
     this.txn.begin();
@@ -7551,11 +7567,9 @@ export class OracleExecutor extends BaseExecutor {
     return displayName === 'LEVEL' ? oracleFailure(ORACLE_ERRORS.ORA_01788) : new OracleError(904, `${quotedIdentifier(displayName)}: invalid identifier`);
   }
 
-  private ambiguousColumn(name: string, candidates: readonly StorageColMeta[]): OracleError {
-    const owners = candidates.map(column => (column as StorageColMeta & { _qualifiedNames?: string[] })._qualifiedNames?.find(qualified => qualified.includes('.'))?.split('.')[0]?.toUpperCase());
-    if (owners.some(owner => owner === undefined)) return oracleFailure(ORACLE_ERRORS.ORA_00918);
-    const joined = /\bjoin\b/i.test(this._lastSqlText);
-    return oracleFailure(ORACLE_ERRORS.ORA_00918_NAMED, name, joined ? '' : owners[owners.length - 1]!, joined ? '' : owners[0]!);
+  private ambiguousColumn(name: string): OracleError {
+    const offset = this.offsetOfWord(name, 0);
+    return offset === null ? oracleFailure(ORACLE_ERRORS.ORA_00918) : this.positionedFailure(offset, ORACLE_ERRORS.ORA_00918);
   }
 
   private resolveColumnIndex(expr: Expression, columns: StorageColMeta[]): number {
@@ -7580,7 +7594,7 @@ export class OracleExecutor extends BaseExecutor {
       for (let i = 0; i < columns.length; i++) {
         if (columns[i].name === name) matchingIndices.push(i);
       }
-      if (matchingIndices.length > 1) throw this.ambiguousColumn(name, matchingIndices.map(index => columns[index]));
+      if (matchingIndices.length > 1) throw this.ambiguousColumn(name);
       if (matchingIndices.length === 1) return matchingIndices[0];
 
       // Try qualified names for unqualified reference — also check ambiguity
@@ -7589,7 +7603,7 @@ export class OracleExecutor extends BaseExecutor {
         const qNames = (columns[i] as StorageColMeta & { _qualifiedNames?: string[] })._qualifiedNames;
         if (qNames && qNames.some(qn => qn.toUpperCase() === name)) qMatchIndices.push(i);
       }
-      if (qMatchIndices.length > 1) throw this.ambiguousColumn(name, qMatchIndices.map(index => columns[index]));
+      if (qMatchIndices.length > 1) throw this.ambiguousColumn(name);
       return qMatchIndices.length === 1 ? qMatchIndices[0] : -1;
     }
     if (expr.type === 'Literal' && expr.dataType === 'number') {
