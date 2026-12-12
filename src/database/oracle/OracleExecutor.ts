@@ -4170,11 +4170,23 @@ export class OracleExecutor extends BaseExecutor {
     visit(condition);
   }
 
+  private relationColumnNames(table: import('../engine/parser/ASTNode').TableRef): Set<string> | null {
+    const meta = this.storage.getTableMeta(this.resolveSchema(table.schema), table.name.toUpperCase());
+    if (meta !== undefined && meta !== null) return new Set(meta.columns.map(column => column.name.toUpperCase()));
+    const position = table.position;
+    const never: Expression = { type: 'BinaryExpr', operator: '=', left: { type: 'Literal', dataType: 'number', value: 1, position }, right: { type: 'Literal', dataType: 'number', value: 0, position }, position };
+    try {
+      const described = this.executeSelect({ type: 'SelectStatement', position, columns: [{ type: 'SelectItem', position, expr: { type: 'Star', position } as Expression }], from: [{ ...table, alias: undefined }], where: never });
+      return new Set(described.columns.map(column => column.name.toUpperCase()));
+    } catch {
+      return null;
+    }
+  }
+
   private lastUnresolvedColumn(table: import('../engine/parser/ASTNode').TableRef | undefined, expressions: readonly unknown[], extraNames: ReadonlyArray<{ name: string; offset: number }> = [], aliases: ReadonlySet<string> = new Set()): void {
     if (table === undefined || table.inlineQuery !== undefined || table.dbLink !== undefined || table.pivot !== undefined) return;
-    const meta = this.storage.getTableMeta(this.resolveSchema(table.schema), table.name.toUpperCase());
-    if (meta === undefined || meta === null) return;
-    const known = new Set(meta.columns.map(column => column.name.toUpperCase()));
+    const known = this.relationColumnNames(table);
+    if (known === null) return;
     const owners = new Set([table.name.toUpperCase(), (table.alias ?? '').toUpperCase()]);
     const PSEUDO = /^(ROWID|ROWNUM|LEVEL|SYSDATE|SYSTIMESTAMP|CURRENT_DATE|CURRENT_TIMESTAMP|LOCALTIMESTAMP|USER|UID|SESSIONTIMEZONE|DBTIMEZONE|NEXTVAL|CURRVAL|NULL|DUAL|CONNECT_BY_ISLEAF|CONNECT_BY_ISCYCLE|ORA_ROWSCN|VERSIONS_\w+|XMLDATA|COLUMN_VALUE|OBJECT_VALUE|DEFAULT|BINARY_DOUBLE_\w+|BINARY_FLOAT_\w+|SYS_GUID|SYSDATE)$/;
     let last: { name: string; offset: number; display: string } | undefined;
