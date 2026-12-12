@@ -45,6 +45,8 @@ export class RetargetableRmanContext implements IRmanOracleContext {
   getRecoveryAreaUsedBytes(): number { return this._current.getRecoveryAreaUsedBytes(); }
   checkpointDatafiles(): void { this._current.checkpointDatafiles(); }
   getCurrentScn(): number { return this._current.getCurrentScn(); }
+  getCheckpointScn(): number | undefined { return this._current.getCheckpointScn?.(); }
+  getCheckpointTime(): Date | undefined { return this._current.getCheckpointTime?.(); }
   markIncompleteRecovery(): void { this._current.markIncompleteRecovery(); }
   readSpfile(): string | null { return this._current.readSpfile?.() ?? null; }
   getIncarnations() { return this._current.getIncarnations(); }
