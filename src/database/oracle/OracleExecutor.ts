@@ -4543,7 +4543,14 @@ export class OracleExecutor extends BaseExecutor {
       exists: candidate => isRelation(this.storage, this.catalog, candidate),
       publicFallback: !qualifier,
     });
-    if ((target.schema !== start.schema || target.name !== start.name) && !isRelation(this.storage, this.catalog, target)) {
+    const catalog = this.catalog as OracleCatalog;
+    const followed = target.schema !== start.schema || target.name !== start.name;
+    if (followed) {
+      const synonym = this.storage.getSynonym(start.schema, start.name) ?? this.storage.getSynonym('PUBLIC', start.name);
+      if (synonym !== undefined) catalog.markValid('SYNONYM', synonym.owner, synonym.name);
+    }
+    if (this.storage.viewExists(target.schema, target.name)) catalog.markValid('VIEW', target.schema, target.name);
+    if (followed && !isRelation(this.storage, this.catalog, target)) {
       throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_00980), ORACLE_ERRORS.ORA_00980.replace(/^ORA-\d+: /, ''));
     }
     return target;
@@ -5542,6 +5549,7 @@ export class OracleExecutor extends BaseExecutor {
       for (const row of selectResult.rows) {
         this.storage.insertRow(schema, tableName, row as StorageRow);
       }
+      (this.catalog as OracleCatalog).invalidateDependentsOf(schema, tableName);
       return emptyResult('Table created.');
     }
 
@@ -5726,6 +5734,7 @@ export class OracleExecutor extends BaseExecutor {
       if (c.type === 'PRIMARY_KEY' || c.type === 'UNIQUE') this.createConstraintIndex(schema, tableName, c, pendingIndexes.get(c), stmt.tablespace?.toUpperCase() || 'USERS');
     }
 
+    (this.catalog as OracleCatalog).invalidateDependentsOf(schema, tableName);
     return emptyResult('Table created.');
   }
 
