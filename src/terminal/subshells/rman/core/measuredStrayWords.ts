@@ -73,6 +73,7 @@ export const STRAY_WORD_LISTS: ReadonlyArray<string> = [
   "comment, from, {",
   "algorithm, identified, newline, off, only, on, using, ;",
   "algorithm, identified, newline, off, on, using, ;",
+  "integer, ",
 ];
 
 export const STRAY_WORD_PREFIXES: Readonly<Record<string, number>> = {
@@ -193,6 +194,7 @@ export const STRAY_WORD_PREFIXES: Readonly<Record<string, number>> = {
   "set controlfile autobackup format for device type sbt to 'x'": 53,
   "set decryption identified by users": 66,
   "set decryption identified by 'x'": 66,
+  "report need backup days": 74,
   "set encryption on identified by 'x'": 72,
   "set encryption on identified by 'x' only": 73,
   "set encryption off identified by 'x'": 72,
@@ -204,7 +206,7 @@ export const STRAY_WORD_PREFIXES: Readonly<Record<string, number>> = {
   "replace script users": 71,
 };
 
-const ACCEPTED_BUT_UNLISTED: Readonly<Record<string, readonly string[]>> = { set: ['autolocate'] };
+const ACCEPTED_BUT_UNLISTED: Readonly<Record<string, readonly string[]>> = { set: ['autolocate'], 'report obsolete': ['orphan'] };
 
 const PREFIX_PATTERNS: ReadonlyArray<{ readonly pattern: RegExp; readonly list: string; readonly words: number; readonly prefix: string }> = Object.entries(STRAY_WORD_PREFIXES)
   .map(([prefix, index]) => ({

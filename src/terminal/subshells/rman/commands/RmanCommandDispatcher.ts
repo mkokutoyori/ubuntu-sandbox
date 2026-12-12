@@ -330,7 +330,7 @@ export class RmanCommandDispatcher {
       { pattern: /^VALIDATE TABLESPACE (\S+)$/i,          command: new ValidateCommand('TABLESPACE') },
       { pattern: /^VALIDATE DATAFILE (\d+)$/i,            command: new ValidateCommand('DATAFILE') },
       { pattern: /^VALIDATE BACKUPSET (\d+)$/i,           command: new ValidateCommand('BACKUPSET') },
-      { pattern: /^REPORT SCHEMA(?:\s+(AT\s+(?:TIME|SCN)\s+.+))?$/i, command: new ReportCommand('SCHEMA') },
+      { pattern: /^REPORT SCHEMA(?:\s+(AT\s+(?:TIME|SCN|SEQUENCE)\s+.+))?$/i, command: new ReportCommand('SCHEMA') },
       { pattern: /^REPORT NEED BACKUP(?:\s+(.+))?$/i,                                 command: new ReportCommand('NEED_BACKUP') },
       { pattern: /^REPORT OBSOLETE(?:\s+(.+))?$/i,                                    command: new ReportCommand('OBSOLETE') },
       { pattern: /^REPORT UNRECOVERABLE(?: DATABASE)?$/i, command: new ReportCommand('UNRECOVERABLE') },

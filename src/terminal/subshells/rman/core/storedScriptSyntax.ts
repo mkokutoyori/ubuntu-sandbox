@@ -65,7 +65,7 @@ const REPORT_NEED_BACKUP_AFTER_SCOPE = 'device, of, tag, using, with, comma, ;';
 const VERBS_BEYOND_THE_LISTED_ONES = 'replace, report, reset, restore, resync, revoke, rollback, run, select, send, set, setlimit, show, shutdown, spool, sql, startup, switch, transport, truncate, unregister, update, upgrade, validate, with, summary, verbose, by, file, of';
 
 const KNOWN_KEYWORDS: ReadonlySet<string> = new Set(
-  [VERBS_BEYOND_THE_LISTED_ONES, REPORT_NEED_BACKUP_KEYWORDS, REPORT_NEED_BACKUP_AFTER_SCOPE, 'need, backup, window, using, with, type, disk, sbt, append, cancel, available', RMAN_TOP_LEVEL_KEYWORDS, RMAN_LIST_KEYWORDS, ...Object.values(RMAN_VERB_KEYWORDS)]
+  [VERBS_BEYOND_THE_LISTED_ONES, REPORT_NEED_BACKUP_KEYWORDS, REPORT_NEED_BACKUP_AFTER_SCOPE, 'need, backup, window, using, with, type, disk, sbt, append, cancel, available, skip', RMAN_TOP_LEVEL_KEYWORDS, RMAN_LIST_KEYWORDS, ...Object.values(RMAN_VERB_KEYWORDS)]
     .flatMap(list => list.split(',').map(word => word.trim().toLowerCase()))
     .filter(word => word !== ''));
 
