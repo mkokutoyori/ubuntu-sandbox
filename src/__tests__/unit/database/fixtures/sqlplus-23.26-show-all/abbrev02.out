@@ -1,0 +1,59 @@
+SP2-0158: unknown SHOW option "c"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0158: unknown SHOW option "cl"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0158: unknown SHOW option "clo"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0158: unknown SHOW option "clos"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0158: unknown SHOW option "close"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0158: unknown SHOW option "closec"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0158: unknown SHOW option "closecu"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+closecursor OFF
+closecursor OFF
+closecursor OFF
+closecursor OFF
+SP2-0158: unknown SHOW option "d"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0158: unknown SHOW option "do"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+document ON
+document ON
+document ON
+document ON
+document ON
+document ON
+SP2-0158: unknown SHOW option "m"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0158: unknown SHOW option "ma"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0158: unknown SHOW option "max"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+maxdata 0
+maxdata 0
+maxdata 0
+maxdata 0
+SP2-0158: unknown SHOW option "x"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0158: unknown SHOW option "xq"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0158: unknown SHOW option "xqu"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0158: unknown SHOW option "xque"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0158: unknown SHOW option "xquer"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+xquery BASEURI "" CONTEXT "" NODE DEFAULT ORDERING DEFAULT
+SP2-0158: unknown SHOW option "s"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0158: unknown SHOW option "st"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0158: unknown SHOW option "sto"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0158: unknown SHOW option "stor"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0158: unknown SHOW option "store"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/

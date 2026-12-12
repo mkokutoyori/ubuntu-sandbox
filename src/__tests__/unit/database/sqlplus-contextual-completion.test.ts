@@ -160,7 +160,7 @@ function expand(items: readonly GrammarItem[]): string[][] {
 }
 
 const SEPARATE_SESSION = /^(STARTUP|SHUTDOWN|RECOVER|ALTER DATABASE|ALTER SYSTEM|FLASHBACK|DROP USER|DROP TABLESPACE|CONNECT|CONN|DISCONNECT|DISC|EXIT|QUIT|HOST|EDIT|ARCHIVE|CLEAR|CREATE USER|ALTER USER)\b/i;
-const MALFORMED = /SP2-0734|SP2-0042|ORA-00900|ORA-00905|ORA-00922|ORA-00923|ORA-00933|ORA-00936|ORA-00911/;
+const MALFORMED = /SP2-0734|SP2-0042|SP2-0158|SP2-0735|ORA-00900|ORA-00905|ORA-00922|ORA-00923|ORA-00933|ORA-00936|ORA-00911/;
 
 describe('SQL*Plus completion — every proposed sentence executes', () => {
   it('no sentence of the grammar is answered "unknown command" or "malformed SQL"', { timeout: 120_000 }, () => {

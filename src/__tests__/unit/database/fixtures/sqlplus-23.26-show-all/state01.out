@@ -1,0 +1,14 @@
+autocommit IMMEDIATE
+autocommit OFF
+echo OFF
+spool ON
+spool OFF
+space 3
+colsep "   "
+space 3
+space 0
+feedback OFF SQL_ID OFF
+FEEDBACK ON for 1 or more rows SQL_ID OFF
+linesize 120
+pagesize 0
+wrap : lines will be truncated
