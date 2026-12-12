@@ -48,6 +48,7 @@ export class ReportCommand implements IRmanCommand<string[]> {
       const { sets: obsolete, logs: obsoleteLogs } = findObsolescence(activePolicy, snap.value.sets, ctx.getArchivedLogs?.() ?? [], rmanNowMs(ctx));
       const lines = [
         ...(suffix === '' ? ['RMAN retention policy will be applied to the command', `RMAN retention policy is set to ${activePolicy.describe().toLowerCase()}`] : []),
+        ...(activePolicy.kind === 'recovery_window' && activePolicy.value > (Number(ctx.getSpfileParam('control_file_record_keep_time')) || 7) ? [rmanMessage(RMAN_ERRORS.RMAN_07553)] : []),
         ...(obsolete.length + obsoleteLogs.length === 0 ? ['no obsolete backups found'] : ['Report of obsolete backups and copies', ...obsoleteTableLines(obsolete, ctx, obsoleteLogs)]),
         '',
       ];

@@ -1910,10 +1910,11 @@ export class RmanJobEngine implements IRmanJobEngine {
       const holds = (type: 'DATAFILECOPY' | 'CONTROLFILECOPY'): boolean => catalogued.ok && catalogued.value.sets.some(entry => entry.type === type && (setKeys === undefined || setKeys.has(entry.bsKey)));
       if (!holds('DATAFILECOPY')) say(NO_DATAFILE_COPY);
       if (!holds('CONTROLFILECOPY')) say(NO_CONTROLFILE_COPY);
+      const withLogs = job?.params?.withoutLogs !== 'true';
       if (this._archivedLogs().length === 0) say(NO_ARCHIVED_LOG);
       crosscheckDatafileCopies();
       crosscheckDatafileCopies('CONTROLFILECOPY');
-      crosscheckArchivedLogs();
+      if (withLogs) crosscheckArchivedLogs();
       if (available + expired > 0) this._bus.emit({ type: 'CROSSCHECK_DONE', available, expired });
       return ok(undefined);
     }

@@ -24,6 +24,7 @@ import { AllocateChannelCommand } from './AllocateChannelCommand';
 import { ReleaseChannelCommand } from './ReleaseChannelCommand';
 import { CatalogCommand, UncatalogByNameCommand } from './CatalogCommand';
 import { ConvertCommand } from './ConvertCommand';
+import { DebugOffCommand, ScriptFileCommand, SendCommand } from './SessionUtilityCommands';
 import { DuplicateCommand } from './DuplicateCommand';
 import { ChangeCommand } from './ChangeCommand';
 import { ChangeArchivelogStatusCommand, ChangeCopyStatusCommand } from './ChangeCopyCommands';
@@ -54,7 +55,7 @@ import { parseListBackup } from '../core/listBackupGrammar';
 import { RMAN_ERRORS, RMAN_LIST_KEYWORDS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { formatFailureTime, rmanWall } from '../core/pureUtils';
 import { JobBuilder } from '../job/JobBuilder';
-import { backupTailVerdict, listArchivelogTailError, listBackupClauseOrderError, listSyntaxError, unknownWordSyntaxError } from '../core/storedScriptSyntax';
+import { backupTailVerdict, listArchivelogTailError, spoolLogWordError, listBackupClauseOrderError, listSyntaxError, unknownWordSyntaxError } from '../core/storedScriptSyntax';
 
 function quotedBareTags(line: string): string {
   return /^(?:BACKUP|RUN|CREATE|REPLACE|SQL)\b/i.test(line) ? line : line.replace(/\bTAG\s+(?!['"])([A-Za-z_][\w$#]*)(?=\s|;|$)/gi, "TAG '$1'");
@@ -140,6 +141,8 @@ export class RmanCommandDispatcher {
         return ok(Array.isArray(value) ? (value as string[]) : []);
       }
     }
+    const spoolWord = spoolLogWordError(trimmed);
+    if (spoolWord !== null) return err(spoolWord);
     const archivelogTail = listArchivelogTailError(trimmed, ARCHIVED_LOG_RANGE_PATTERN);
     if (archivelogTail !== null) return err(archivelogTail);
     const clauseOrder = listBackupClauseOrderError(trimmed);
@@ -352,6 +355,9 @@ export class RmanCommandDispatcher {
       { pattern: /^ALLOCATE AUXILIARY CHANNEL (\S+) DEVICE TYPE (DISK|SBT)(?:\s+.*)?$/i, command: new AllocateChannelCommand() },
       { pattern: /^RELEASE CHANNEL (\S+)$/i,                                              command: new ReleaseChannelCommand() },
       // Manual catalog registration (DEF-RMAN-16)
+      { pattern: /^@@?\s*(\S+)$/i, command: new ScriptFileCommand() },
+      { pattern: /^SEND\s+('[^']*')(?:\s+.*)?$/i, command: new SendCommand() },
+      { pattern: /^DEBUG OFF$/i, command: new DebugOffCommand() },
       { pattern: /^CONVERT DATAFILE ('[^']+'(?:\s*,\s*'[^']+')*)(?:\s+(?:FROM PLATFORM '[^']+'|FORMAT '[^']+'|DB_FILE_NAME_CONVERT\s*\([^)]*\)))*$/i, command: new ConvertCommand('DATAFILE') },
       { pattern: /^CONVERT TABLESPACE (\S+(?:\s*,\s*\S+)*) TO PLATFORM '[^']+'(?:\s+(?:FORMAT '[^']+'|DB_FILE_NAME_CONVERT\s*\([^)]*\)|PARALLELISM \d+))*$/i, command: new ConvertCommand('TABLESPACE') },
       { pattern: /^CONVERT DATABASE NEW DATABASE '[^']+' TO PLATFORM '[^']+'(?:\s+(?:FORMAT '[^']+'|DB_FILE_NAME_CONVERT\s*\([^)]*\)|PARALLELISM \d+))*$/i, command: new ConvertCommand('DATABASE') },
