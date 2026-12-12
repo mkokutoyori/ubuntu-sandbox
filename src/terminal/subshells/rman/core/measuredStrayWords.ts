@@ -62,6 +62,15 @@ export const STRAY_WORD_LISTS: ReadonlyArray<string> = [
   "archivelog, auxiliary, auxname, backup, channel, compression, controlfile, datafile, db_unique_name, default, device, encryption, exclude, incremental, maxsetsize, raftlog, retention, snapshot, ",
   "abort, immediate, newline, normal, transactional, ;",
   "dba, force, mount, newline, nomount, pfile, ;",
+  "guid, tag, double-quoted-string, integer, single-quoted-string",
+  "tag, double-quoted-string, integer, single-quoted-string",
+  "device, comma, ;",
+  "newline, comma, ;",
+  "from, ;",
+  "database, pluggable",
+  "double-quoted-string, single-quoted-string, ;",
+  "to, ;",
+  "comment, from, {",
 ];
 
 export const STRAY_WORD_PREFIXES: Readonly<Record<string, number>> = {
@@ -173,6 +182,21 @@ export const STRAY_WORD_PREFIXES: Readonly<Record<string, number>> = {
   "set newname for datafile 1 to 'x'": 53,
   "set maxcorrupt for datafile 1 to 5": 53,
   "set command id to 'x'": 53,
+  "crosscheck backuppiece": 63,
+  "delete backuppiece": 63,
+  "delete controlfilecopy": 64,
+  "crosscheck backuppiece 1": 65,
+  "list incarnation of database users": 10,
+  "set controlfile autobackup format for device type disk to 'x'": 53,
+  "set controlfile autobackup format for device type sbt to 'x'": 53,
+  "set decryption identified by users": 66,
+  "set decryption identified by 'x'": 66,
+  "resync catalog": 67,
+  "duplicate target": 68,
+  "host": 69,
+  "reset database": 70,
+  "print script users": 70,
+  "replace script users": 71,
 };
 
 const ACCEPTED_BUT_UNLISTED: Readonly<Record<string, readonly string[]>> = { set: ['autolocate'] };

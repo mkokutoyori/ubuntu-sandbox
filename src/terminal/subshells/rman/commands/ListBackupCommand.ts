@@ -70,6 +70,8 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(ctx))), rmanMessage(RMAN_ERRORS.RMAN_06813, (args[0] ?? '').toUpperCase())));
     }
     if (this.variant === 'INCARNATION') {
+      const named = args.find(arg => arg !== undefined && arg !== '');
+      if (named !== undefined && named.toUpperCase() !== ctx.dbName.toUpperCase()) return ok(['']);
       const known = ctx.getIncarnations?.() ?? [];
       const rows = (known.length > 0 ? known : [{ key: 1, status: 'CURRENT' as const, resetScn: 1, resetTime: new Date(rmanNowMs(ctx)) }]).map(inc => ({
         incKey: inc.key, status: inc.status, resetScn: inc.resetScn,

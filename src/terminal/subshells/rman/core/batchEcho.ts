@@ -2,6 +2,9 @@ import { rmanErrorCode } from './RmanMessages';
 
 const COLUMN = /column (\d+)/;
 
+const READS_ONE_TOKEN_AHEAD = /^(?:(?:restore|recover|validate|switch|backup)\s+database|(?:print|replace)\s+script|configure\s+device\s+type|crosscheck\s+(?:backupset|backuppiece|copy)|delete\s+(?:backuppiece|controlfilecopy))\s+$/i;
+const TOKEN = /^(?:;|'[^']*'?|"[^"]*"?|[^\s;]+)/;
+
 export function echoedCommand(line: string, output: readonly string[]): string {
   const text = line.trim();
   const connect = /^(CONNECT\s+(?:TARGET|CATALOG|AUXILIARY))\s+\S/i.exec(text);
@@ -10,8 +13,11 @@ export function echoedCommand(line: string, output: readonly string[]): string {
   const column = parsing ? COLUMN.exec(output.find(entry => rmanErrorCode(entry) === 1007) ?? '') : null;
   if (column === null) return text;
   const start = Number(column[1]) - 1;
-  const token = /^(?:;|'[^']*'?|"[^"]*"?|[^\s;]+)/.exec(text.slice(start));
-  const end = start + (token?.[0].length ?? 0);
+  const token = TOKEN.exec(text.slice(start));
+  const afterToken = start + (token?.[0].length ?? 0);
+  const following = READS_ONE_TOKEN_AHEAD.test(text.slice(0, start)) ? /^\s+/.exec(text.slice(afterToken)) : null;
+  const ahead = following === null ? null : TOKEN.exec(text.slice(afterToken + following[0].length));
+  const end = ahead === null ? afterToken : afterToken + (following?.[0].length ?? 0) + ahead[0].length;
   return text.slice(0, end) + (/^(?:\s+|;)/.exec(text.slice(end))?.[0] ?? '');
 }
 
