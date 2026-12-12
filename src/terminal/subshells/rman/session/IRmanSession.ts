@@ -16,6 +16,7 @@ export interface IRmanSession {
   readonly usesRecoveryCatalog?: boolean;
   connect(target?: string): Result<void, RmanError>;
   processLine(line: string): Result<string[], RmanError>;
+  parseError?(line: string): RmanError | null;
   deletionPreview?(line: string): Result<DeletionPreview | null, RmanError>;
   takeSuspendedDeletion?(): DeletionPreview | null;
   getBanner(): string[];

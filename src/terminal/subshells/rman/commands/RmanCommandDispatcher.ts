@@ -144,19 +144,23 @@ export class RmanCommandDispatcher {
         return ok(Array.isArray(value) ? (value as string[]) : []);
       }
     }
+    return err(this.unrecognizedError(trimmed));
+  }
+
+  unrecognizedError(trimmed: string): RmanError {
     const spoolWord = spoolLogWordError(trimmed);
-    if (spoolWord !== null) return err(spoolWord);
+    if (spoolWord !== null) return spoolWord;
     const archivelogTail = listArchivelogTailError(trimmed, ARCHIVED_LOG_RANGE_PATTERN);
-    if (archivelogTail !== null) return err(archivelogTail);
+    if (archivelogTail !== null) return archivelogTail;
     const clauseOrder = listBackupClauseOrderError(trimmed);
-    if (clauseOrder !== null) return err(clauseOrder);
+    if (clauseOrder !== null) return clauseOrder;
     const unknownWord = unknownWordSyntaxError(trimmed);
-    if (unknownWord !== null) return err(unknownWord);
+    if (unknownWord !== null) return unknownWord;
     const listWord = /^LIST\s+(\S+)/i.exec(trimmed)?.[1];
     if (listWord !== undefined && !LIST_WORDS.has(listWord.toLowerCase())) {
-      return err(listSyntaxError(listWord.toLowerCase(), trimmed.indexOf(listWord) + 1));
+      return listSyntaxError(listWord.toLowerCase(), trimmed.indexOf(listWord) + 1);
     }
-    return err(rmanFailure(RMAN_ERRORS.RMAN_01009_UNKNOWN_COMMAND, trimmed));
+    return rmanFailure(RMAN_ERRORS.RMAN_01009_UNKNOWN_COMMAND, trimmed);
   }
 
   preview(line: string, cmdCtx: RmanCommandContext): Result<DeletionPreview | null, RmanError> {

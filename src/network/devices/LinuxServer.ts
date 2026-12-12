@@ -23,7 +23,7 @@ import { installOracleClientHooks } from './linux/oracleClientHooks';
 import { handleLsnrctl, handleAdrci, handleExpdp, handleImpdp, handleSqlldr } from '@/terminal/commands/OracleCommands';
 import { runDgmgrl } from '@/terminal/commands/DgmgrlCommands';
 import { ReactiveRmanSubShell } from '@/terminal/subshells/rman';
-import { scriptLines, scriptTranscript } from '@/terminal/subshells/rman/core/scriptTranscript';
+import { fileLines, scriptLines, scriptTranscript } from '@/terminal/subshells/rman/core/scriptTranscript';
 import { parseRmanInvocation } from '@/terminal/subshells/rman/RmanInvocation';
 import type { RmanRun } from './linux/LinuxCommandExecutor';
 import type { HostCapableDevice } from '@/network';
@@ -238,8 +238,9 @@ export class LinuxServer extends LinuxMachine {
     }
     const { subShell, banner } = ReactiveRmanSubShell.create(this, args);
     const out = [...banner];
-    yield* scriptTranscript(subShell, scriptLines(source), out, {
+    yield* scriptTranscript(subShell, invocation.commandFile !== null ? fileLines(source) : scriptLines(source), out, {
       fromFile: invocation.commandFile !== null,
+      fileName: invocation.commandFile ?? undefined,
       asInclude: false,
       closing: true,
       readScript: path => vfs.readFile(vfs.normalizePath(path, cwd)),
