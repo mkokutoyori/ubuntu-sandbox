@@ -24,4 +24,5 @@ export interface IRmanSession {
   wallNow?(): Date;
   completionSources?(): RmanCompletionSources;
   echoesCommands?(): boolean;
+  soleUserChannel?(): string | null;
 }

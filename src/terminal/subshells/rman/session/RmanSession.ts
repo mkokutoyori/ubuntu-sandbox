@@ -38,7 +38,7 @@ import type { CatalogSnapshot } from '../catalog/types';
 import type { RmanCompletionSources } from '../completion/RmanCompleter';
 import { RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
-import { MaintenanceChannels, isMaintenanceAllocation } from '../core/maintenanceChannels';
+import { MaintenanceChannels, isMaintenanceAllocation, type ParallelismWarning } from '../core/maintenanceChannels';
 import { allocateChannelOutsideRunError, firstRefusedStatement, controlfileCopyKeywordError, showTrailingError, incompleteStatementError, maintenanceChannelIncompleteError, releaseChannelNameError, runBodySyntaxError, scriptBodySyntaxError, strayWordStatementError, topLevelSyntaxError } from '../core/storedScriptSyntax';
 
 const NO_IDENTIFIER = ORACLE_ERRORS.ORA_12154;
@@ -114,7 +114,8 @@ export class RmanSession implements IRmanSession {
   private _scriptCapture: { verb: 'CREATE' | 'REPLACE' | 'CREATE GLOBAL' | 'REPLACE GLOBAL'; name: string; comment: string; lines: string[]; lineNo: number } | null = null;
   /** User-aliased channels held by ALLOCATE CHANNEL. */
   private readonly _userChannels = new Map<string, import('../channel/types').ChannelHandle>();
-  private readonly _maintenanceChannels = new MaintenanceChannels();
+  private readonly _parallelismWarning: ParallelismWarning = { shown: false };
+  private readonly _maintenanceChannels = new MaintenanceChannels(this._parallelismWarning);
   /** Rename map populated by SET NEWNAME FOR DATAFILE inside a RUN block. */
   private readonly _setNewname = new Map<number, string>();
   private readonly _setMaxCorrupt = new Map<number, number>();
@@ -181,6 +182,8 @@ export class RmanSession implements IRmanSession {
   wallNow(): Date { return rmanWall(this._ctx); }
 
   echoesCommands(): boolean { return this._setEcho.value; }
+
+  soleUserChannel(): string | null { return this._userChannels.size >= 1 ? [...this._userChannels.keys()][0] : null; }
   get usesRecoveryCatalog(): boolean { return this._recoveryCatalog !== null; }
 
   completionSources(): RmanCompletionSources {
@@ -441,6 +444,7 @@ export class RmanSession implements IRmanSession {
       setDbid:      this._setDbid,
       setAutobackupFormat: this._setAutobackupFormat,
       setEcho:      this._setEcho,
+      parallelismWarning: this._parallelismWarning,
       setUntil:     this._setUntil,
       scripts:      this._catalog.scripts,
       runBlock:     (lines: string[], scriptName?: string) => this._runBlock(lines, scriptName),
@@ -493,13 +497,19 @@ export class RmanSession implements IRmanSession {
           return ok(output);
         }
         const r = this._dispatchAudited(cmd);
-        if (!r.ok) return r;
+        if (!r.ok) {
+          for (const [alias, handle] of [...this._userChannels]) {
+            this._pool.release(handle);
+            this._userChannels.delete(alias);
+          }
+          return r;
+        }
         output.push(...r.value);
       }
-      for (const [alias, handle] of [...this._userChannels]) {
+      for (const [index, [alias, handle]] of [...this._userChannels].entries()) {
         this._pool.release(handle);
         this._userChannels.delete(alias);
-        this._bus.emit({ type: 'CHANNEL_RELEASED', channelId: alias, implicit: true });
+        this._bus.emit({ type: 'CHANNEL_RELEASED', channelId: alias, implicit: index === 0 });
       }
       return ok(output);
     } finally {

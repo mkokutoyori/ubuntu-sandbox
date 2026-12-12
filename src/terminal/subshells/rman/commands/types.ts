@@ -36,6 +36,7 @@ export interface RmanCommandContext {
   readonly setDbid?:     { value?: number };
   readonly setAutobackupFormat?: { value?: string };
   readonly setEcho?: { value: boolean };
+  readonly parallelismWarning?: { shown: boolean };
   readonly scripts?: StoredScripts;
   readonly runBlock?: (lines: string[], scriptName?: string) => Result<string[], RmanError>;
   readonly recoveryCatalog?: RemoteRecoveryCatalog | null;

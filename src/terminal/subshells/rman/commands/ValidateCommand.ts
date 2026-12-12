@@ -23,7 +23,7 @@ import type { IRmanCommand, RmanCommandContext } from './types';
 import { JobBuilder } from '../job/JobBuilder';
 import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
 
-export type ValidateScope = 'DATABASE' | 'TABLESPACE' | 'DATAFILE' | 'BACKUPSET' | 'CONTROLFILE' | 'SPFILE' | 'COPY_OF_DATAFILE' | 'COPY_OF_TABLESPACE' | 'DATAFILECOPY' | 'COPY_OF_DATABASE' | 'CONTROLFILECOPY' | 'ARCHIVELOG' | 'RECOVERY_AREA' | 'RECOVERY_FILES' | 'DATABASE_PLUS_ARCHIVELOG';
+export type ValidateScope = 'DATABASE' | 'TABLESPACE' | 'DATAFILE' | 'BACKUPSET' | 'CONTROLFILE' | 'SPFILE' | 'COPY_OF_DATAFILE' | 'COPY_OF_TABLESPACE' | 'DATAFILECOPY' | 'COPY_OF_DATABASE' | 'CONTROLFILECOPY' | 'ARCHIVELOG' | 'RECOVERY_AREA' | 'RECOVERY_FILES';
 
 export class ValidateCommand implements IRmanCommand<void> {
   readonly name = 'VALIDATE';
@@ -32,19 +32,21 @@ export class ValidateCommand implements IRmanCommand<void> {
     private readonly scope: ValidateScope,
     private readonly checkLogical = false,
     private readonly flavor: 'BACKUP' | 'VALIDATE' = 'VALIDATE',
+    private readonly plusArchivelog = false,
   ) {}
 
   execute(args: string[], cmdCtx: RmanCommandContext): Result<void, RmanError> {
     const { engine } = cmdCtx;
+    if (this.scope === 'ARCHIVELOG' && this.flavor === 'BACKUP') return engine.run(JobBuilder.validateArchivedLogsAsBackup());
+    if (this.plusArchivelog) {
+      const before = engine.run(JobBuilder.validateArchivedLogsAsBackup());
+      if (!before.ok || engine.lastRunFailed()) return before;
+      const lastSequence = Math.max(0, ...(cmdCtx.ctx.getArchivedLogs?.() ?? []).map(log => log.sequence));
+      const middle = new ValidateCommand(this.scope, this.checkLogical, this.flavor).execute(args, cmdCtx);
+      if (!middle.ok || engine.lastRunFailed()) return middle;
+      return engine.run(JobBuilder.validateArchivedLogsAsBackup({ afterSequence: lastSequence }));
+    }
     switch (this.scope) {
-      case 'DATABASE_PLUS_ARCHIVELOG': {
-        const before = engine.run(JobBuilder.validateArchivedLogsAsBackup());
-        if (!before.ok || engine.lastRunFailed()) return before;
-        const lastSequence = Math.max(0, ...(cmdCtx.ctx.getArchivedLogs?.() ?? []).map(log => log.sequence));
-        const database = engine.run(JobBuilder.validate({ scope: 'DATABASE', checkLogical: this.checkLogical, flavor: 'BACKUP' }));
-        if (!database.ok || engine.lastRunFailed()) return database;
-        return engine.run(JobBuilder.validateArchivedLogsAsBackup({ afterSequence: lastSequence }));
-      }
       case 'DATABASE':
         return engine.run(JobBuilder.validate({ scope: 'DATABASE', checkLogical: this.checkLogical, flavor: this.flavor }));
       case 'TABLESPACE': {
@@ -67,7 +69,7 @@ export class ValidateCommand implements IRmanCommand<void> {
       }
       case 'CONTROLFILE':
       case 'SPFILE':
-        return engine.run(JobBuilder.validate({ scope: this.scope }));
+        return engine.run(JobBuilder.validate({ scope: this.scope, flavor: this.flavor }));
       case 'COPY_OF_DATAFILE':
         return engine.run(JobBuilder.validate({ scope: 'COPY', fileNo: Number(args[0]) }));
       case 'COPY_OF_TABLESPACE':
