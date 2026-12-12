@@ -467,6 +467,7 @@ export interface CreateTableStatement extends ASTNode {
   physical?: PhysicalAttributes;
   compress?: string;
   rowMovement?: boolean;
+  segmentCreation?: 'IMMEDIATE' | 'DEFERRED';
 }
 
 export interface PartitioningClause {
@@ -531,9 +532,10 @@ export type AlterTableAction =
   | { action: 'SET_CONSTRAINT_STATE'; constraintName: string; enabled?: boolean; validate?: boolean; initiallyDeferred?: boolean }
   | { action: 'RENAME_COLUMN'; oldName: string; newName: string }
   | { action: 'RENAME_TABLE'; newName: string; qualified?: boolean }
-  | { action: 'MOVE_TABLESPACE'; tablespace: string }
+  | { action: 'MOVE_TABLESPACE'; tablespace: string; online?: boolean }
+  | { action: 'STORAGE'; initialAt?: number }
   | { action: 'MOVE_COMPRESS'; compressionLevel?: string }
-  | { action: 'SHRINK_SPACE'; compact?: boolean; cascade?: boolean }
+  | { action: 'SHRINK_SPACE'; compact?: boolean; cascade?: boolean; table?: boolean }
   | { action: 'ROW_MOVEMENT'; enabled: boolean }
   | { action: 'READ_ONLY'; readOnly: boolean }
   | { action: 'ADD_PARTITION'; name?: string; boundExprs?: Expression[]; tablespace?: string }

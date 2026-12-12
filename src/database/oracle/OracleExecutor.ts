@@ -5476,7 +5476,7 @@ export class OracleExecutor extends BaseExecutor {
       ...(stmt.physical ? { physical: stmt.physical } : {}),
       ...(stmt.rowMovement !== undefined ? { rowMovement: stmt.rowMovement } : {}),
       ...(stmt.compress !== undefined ? { compression: stmt.compress === 'NONE' ? { enabled: false } : { enabled: true, for: stmt.compress } } : {}),
-      segmentCreated: this.instance.getAllParameters().get('deferred_segment_creation')?.toUpperCase() === 'FALSE',
+      segmentCreated: stmt.segmentCreation !== undefined ? stmt.segmentCreation === 'IMMEDIATE' : this.instance.getAllParameters().get('deferred_segment_creation')?.toUpperCase() === 'FALSE',
       partitioning: stmt.partitioning ? {
         type: stmt.partitioning.strategy === 'REFERENCE' ? 'REFERENCE'
             : stmt.partitioning.strategy === 'SYSTEM' ? 'SYSTEM'
@@ -5818,6 +5818,10 @@ export class OracleExecutor extends BaseExecutor {
           throw new OracleError(959, `tablespace '${target}' does not exist`);
         }
         if (target) meta.tablespace = target;
+        if (!action.online) this.invalidateGlobalIndexes(schema, tableName);
+      } else if (action.action === 'STORAGE') {
+        if (action.initialAt !== undefined) throw this.positionedFailure(action.initialAt, ORACLE_ERRORS.ORA_02203);
+        this.requireTableMeta(schema, tableName);
       } else if (action.action === 'MOVE_COMPRESS') {
         const meta = this.requireTableMeta(schema, tableName);
         const level = action.compressionLevel?.trim().toUpperCase();
@@ -5874,8 +5878,7 @@ export class OracleExecutor extends BaseExecutor {
         this.partitions.mergePartitions(this.requireTableMeta(schema, tableName), action.names, action.into);
         if (!action.updateIndexes) this.invalidateGlobalIndexes(schema, tableName);
       } else if (action.action === 'SHRINK_SPACE') {
-        // No persisted state changes in the simulator; the operation
-        // succeeds the same way it does on a real instance with no rows.
+        if (action.table === true && this.requireTableMeta(schema, tableName).rowMovement !== true) this.refuse(ORACLE_ERRORS.ORA_10636);
       } else if (action.action === 'ADD_SUPPLEMENTAL_LOG_GROUP') {
         (this.catalog as OracleCatalog).addSupplementalLogGroup({
           owner: schema,

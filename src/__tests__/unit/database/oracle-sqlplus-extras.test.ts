@@ -64,6 +64,7 @@ describe('ALTER TABLE storage operations', () => {
   it('SHRINK SPACE [COMPACT|CASCADE]', () => {
     const sh = s('shrink');
     run(sh, 'CREATE TABLE hr.t (id NUMBER);');
+    run(sh, 'ALTER TABLE hr.t ENABLE ROW MOVEMENT;');
     for (const stmt of [
       'ALTER TABLE hr.t SHRINK SPACE;',
       'ALTER TABLE hr.t SHRINK SPACE COMPACT;',

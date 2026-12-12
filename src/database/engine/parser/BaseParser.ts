@@ -864,10 +864,16 @@ export abstract class BaseParser {
     const physical: import('./ASTNode').PhysicalAttributes = {};
     let compress: string | undefined;
     let rowMovement: boolean | undefined;
+    let segmentCreation: 'IMMEDIATE' | 'DEFERRED' | undefined;
     let safety = 1000;
     while (--safety > 0 && !this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) {
       if (this.matchKeyword('TABLESPACE')) { tablespace = this.expectIdentifier(); continue; }
       if (this.parsePhysicalAttribute(physical)) continue;
+      if (this.checkIdentifierOrKeyword('SEGMENT') && this.peekNext()?.value.toUpperCase() === 'CREATION') {
+        this.advance(); this.advance();
+        segmentCreation = this.advance().value.toUpperCase() === 'IMMEDIATE' ? 'IMMEDIATE' : 'DEFERRED';
+        continue;
+      }
       if (this.matchKeyword('NOCOMPRESS')) { compress = 'NONE'; continue; }
       if (this.checkKeyword('COMPRESS') || (this.checkIdentifierOrKeyword('ROW') && this.peekNext()?.value.toUpperCase() === 'STORE')) {
         if (this.matchKeyword('ROW')) this.matchKeyword('STORE');
@@ -916,7 +922,7 @@ export abstract class BaseParser {
     return {
       type: 'CreateTableStatement', position: pos, schema, name,
       columns, constraints, tablespace, partitioning, onCommit, organizationIndex,
-      physical: Object.keys(physical).length > 0 ? physical : undefined, compress, rowMovement,
+      physical: Object.keys(physical).length > 0 ? physical : undefined, compress, rowMovement, segmentCreation,
     };
   }
 
@@ -1941,7 +1947,7 @@ export abstract class BaseParser {
       } else if (this.matchKeyword('TABLESPACE')) {
         actions.push({ action: 'MOVE_TABLESPACE', tablespace: this.expectIdentifier() });
       } else if (this.matchKeyword('COMPRESS')) {
-        let level: string | undefined;
+        let level: string | undefined = 'BASIC';
         if (this.matchKeyword('FOR')) {
           const parts: string[] = [];
           while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) parts.push(this.advance().value);
@@ -1949,9 +1955,9 @@ export abstract class BaseParser {
         }
         actions.push({ action: 'MOVE_COMPRESS', compressionLevel: level });
       } else {
-        // Swallow unknown MOVE clauses gracefully.
-        while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) this.advance();
-        actions.push({ action: 'MOVE_TABLESPACE', tablespace: '' });
+        let online = false;
+        while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) online = this.advance().value.toUpperCase() === 'ONLINE' || online;
+        actions.push({ action: 'MOVE_TABLESPACE', tablespace: '', online });
       }
     } else if (this.matchKeyword('SHRINK')) {
       this.matchKeyword('SPACE');
@@ -1960,7 +1966,7 @@ export abstract class BaseParser {
         compact = compact || true;
         if (this.tokens[this.pos - 1]?.value.toUpperCase() === 'CASCADE') cascade = true;
       }
-      actions.push({ action: 'SHRINK_SPACE', compact: compact || undefined, cascade: cascade || undefined });
+      actions.push({ action: 'SHRINK_SPACE', compact: compact || undefined, cascade: cascade || undefined, table: true });
     } else if ((this.checkKeyword('ENABLE') || this.checkKeyword('DISABLE'))
       && this.constraintStateAhead()) {
       const enabled = this.matchKeyword('ENABLE');
@@ -1987,11 +1993,23 @@ export abstract class BaseParser {
       const parts: string[] = [];
       while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) parts.push(this.advance().value);
       actions.push({ action: 'MOVE_COMPRESS', compressionLevel: parts.join(' ') || undefined });
-    } else if (this.matchKeyword('NOCOMPRESS') || this.matchKeyword('COMPRESS')) {
-      // Plain NOCOMPRESS / COMPRESS — collapse to MOVE_COMPRESS semantics.
+    } else if (this.checkKeyword('NOCOMPRESS') || this.checkKeyword('COMPRESS')) {
+      const compressing = this.advance().value.toUpperCase() === 'COMPRESS';
       const parts: string[] = [];
       while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) parts.push(this.advance().value);
-      actions.push({ action: 'MOVE_COMPRESS', compressionLevel: parts.join(' ') || undefined });
+      actions.push({ action: 'MOVE_COMPRESS', compressionLevel: compressing ? parts.join(' ') || 'BASIC' : 'NOCOMPRESS' });
+    } else if (this.matchWord('STORAGE')) {
+      let initialAt: number | undefined;
+      if (this.match(TokenType.LPAREN)) {
+        let depth = 1;
+        while (depth > 0 && !this.check(TokenType.EOF)) {
+          if (this.check(TokenType.LPAREN)) depth++;
+          else if (this.check(TokenType.RPAREN)) depth--;
+          else if (initialAt === undefined && this.checkIdentifierOrKeyword('INITIAL')) initialAt = this.current().position.offset;
+          this.advance();
+        }
+      }
+      actions.push({ action: 'STORAGE', initialAt });
     } else if (this.checkIdentifierOrKeyword('TRUNCATE') && this.peekNext()?.value?.toUpperCase() === 'PARTITION') {
       this.advance(); this.advance();
       const target = this.parsePartitionTarget();

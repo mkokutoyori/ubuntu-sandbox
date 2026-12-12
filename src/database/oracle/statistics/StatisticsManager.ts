@@ -17,6 +17,7 @@ import type { OracleStorage } from '../OracleStorage';
 import { hostNowDate } from '../time/OracleHostClock';
 import { allocateExtents, allocatePartitionExtents, BLOCK_HEADER_BYTES, indexLeafBlocks, ROW_SLOT_BYTES, rowsPerBlock, storedValueLength, tableDataBlocks, tableHighWaterBlocks } from '../storage/BlockModel';
 import { locatePartition } from '../partitioning/PartitionRouter';
+import { columnStatisticsInternalHex, compareColumnValues } from './ColumnValueEncoding';
 
 const PARTITION_EXTENT_OVERHEAD_BLOCKS = 18;
 
@@ -56,13 +57,8 @@ export class ColumnStatistics {
     readonly histogram: HistogramKind,
     readonly lastAnalyzed: Date,
     readonly sampleSize: number,
+    readonly analyzed: boolean = false,
   ) {}
-}
-
-function compareCells(a: CellValue, b: CellValue): number {
-  if (typeof a === 'number' && typeof b === 'number') return a - b;
-  const x = String(a), y = String(b);
-  return x < y ? -1 : x > y ? 1 : 0;
 }
 
 export function histogramSizeFor(methodOpt: string | undefined, column: string, all: readonly string[], indexed: readonly string[]): number {
@@ -94,12 +90,12 @@ export function histogramSizeFor(methodOpt: string | undefined, column: string, 
 }
 
 export function buildHistogram(values: readonly CellValue[], size: number): { kind: HistogramKind; buckets: { endpoint: number; value: string }[] } | null {
-  const non = values.filter(v => v !== null && v !== undefined).sort(compareCells);
+  const non = values.filter(v => v !== null && v !== undefined).sort(compareColumnValues);
   if (non.length === 0) return null;
   const counts: { value: CellValue; count: number }[] = [];
   for (const v of non) {
     const last = counts[counts.length - 1];
-    if (last !== undefined && compareCells(last.value, v) === 0) last.count++; else counts.push({ value: v, count: 1 });
+    if (last !== undefined && compareColumnValues(last.value, v) === 0) last.count++; else counts.push({ value: v, count: 1 });
   }
   if (counts.length <= size) {
     let running = 0;
@@ -202,17 +198,18 @@ export class StatisticsManager {
   }
 
   private columnStatisticsOf(
-    owner: string, tableName: string, c: { name: string; dataType: { baseType: string } }, values: readonly CellValue[], now: Date, sampleRatio: number,
+    owner: string, tableName: string, c: { name: string; dataType: { baseType: string } }, values: readonly CellValue[], now: Date, sampleRatio: number, analyzed: boolean = false,
   ): ColumnStatistics {
     const non = values.filter(v => v !== null && v !== undefined);
     const distinct = new Set(non.map(v => String(v))).size;
-    const sorted = non.map(v => String(v)).sort();
+    const ordered = [...non].sort(compareColumnValues);
+    const encoded = (value: CellValue | undefined): string => (value === undefined ? '' : columnStatisticsInternalHex(value, c.dataType.baseType));
     const avgColLen = non.length === 0 ? 0
       : Math.max(1, Math.round(non.reduce<number>((sum, v) => sum + storedValueLength(v, c.dataType.baseType === 'DATE'), 0) / non.length));
     return new ColumnStatistics(
       owner, tableName, c.name.toUpperCase(), distinct, values.length - non.length, 1,
       distinct === 0 ? 0 : Math.round(1e9 / distinct) / 1e9, avgColLen,
-      sorted[0] ?? '', sorted[sorted.length - 1] ?? '', 'NONE', now, Math.max(1, Math.floor(non.length * sampleRatio)),
+      encoded(ordered[0]), encoded(ordered[ordered.length - 1]), 'NONE', now, Math.max(1, Math.floor(non.length * sampleRatio)), analyzed,
     );
   }
 
@@ -232,10 +229,11 @@ export class StatisticsManager {
     for (let ci = 0; ci < meta.columns.length; ci++) {
       const c = meta.columns[ci];
       const values = rows.map(r => r[ci]);
-      const stats = this.columnStatisticsOf(owner, tableName, c, values, now, sampleRatio);
+      const stats = this.columnStatisticsOf(owner, tableName, c, values, now, sampleRatio, analyze);
       avgRowLen += stats.avgColLen;
-      const low = stats.lowValue;
-      const high = stats.highValue;
+      const present = values.filter(v => v !== null && v !== undefined).sort(compareColumnValues);
+      const low = present.length === 0 ? '' : String(present[0]);
+      const high = present.length === 0 ? '' : String(present[present.length - 1]);
       this.columnStats.set(`${owner}.${tableName}.${c.name}`, stats);
       // Drop stale histogram buckets for this column, then re-fill.
       this.histogramBuckets = this.histogramBuckets.filter(b =>
@@ -246,7 +244,7 @@ export class StatisticsManager {
         this.columnStats.set(`${owner}.${tableName}.${c.name}`, new ColumnStatistics(
           stats.owner, stats.tableName, stats.columnName, stats.numDistinct, stats.numNulls, built.buckets.length,
           built.kind === 'FREQUENCY' ? Number((1 / (2 * Math.max(1, values.length - stats.numNulls))).toPrecision(15)) : stats.density, stats.avgColLen,
-          stats.lowValue, stats.highValue, built.kind, stats.lastAnalyzed, stats.sampleSize,
+          stats.lowValue, stats.highValue, built.kind, stats.lastAnalyzed, stats.sampleSize, stats.analyzed,
         ));
         for (const bucket of built.buckets) this.histogramBuckets.push(new HistogramBucket(owner, tableName, c.name.toUpperCase(), bucket.endpoint, bucket.value, bucket.value));
       } else if (stats.numNulls < values.length) {
