@@ -1,6 +1,6 @@
 /**
  * VIEW and SYNONYM status measured on Oracle Database 19c 19.9 (docker, doctorkirk/oracle-19c), battery b75: the status is stored state. DROP TABLE makes the view and the synonym on it INVALID; an access to the synonym (even the failing one, ORA-00980) makes it VALID; re-creating the table makes it INVALID again; the view stays INVALID until it is queried.
- * Discrimination (git stash -- src/database): 2 of 4 cases fail before (the failing-access and re-creation ones); the witness and the drop case pass either way because the old derivation also answered INVALID when the target was gone.
+ * Discrimination (git stash -- src/database): 2 of 5 cases fail before at the b75 commit (failing access, re-creation) and 1 more for the ORA-04063 of a view over an invalid view, which names the outer view on 19c (battery b77); the witness and the drop case pass either way because the old derivation also answered INVALID when the target was gone.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -47,5 +47,9 @@ describe('19c object status', () => {
     const out = await lab('drop table t;', 'select * from s1;', 'create table t (id number);', status);
     expect(out).toContain('SYNONYM:INVALID');
     expect(out).toContain('VIEW:INVALID');
+  });
+  it('a view over an invalid view names the outer view in ORA-04063', async () => {
+    const out = await lab('create view v2 as select * from v1;', 'drop table t;', 'select * from v2;');
+    expect(out).toContain('ORA-04063: view "C##Z_T.V2" has errors');
   });
 });

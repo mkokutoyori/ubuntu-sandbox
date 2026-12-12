@@ -2241,6 +2241,7 @@ export class OracleDatabase implements SqlCommandHost {
       const target = frontier.pop()!;
       for (const row of rows) {
         if (row[3] !== target.owner || row[4] !== target.name) continue;
+        if (row[2] === 'SYNONYM' && column !== undefined) continue;
         if (row[2] === 'VIEW' || row[2] === 'SYNONYM') {
           const marker = `${row[2]}.${row[0]}.${row[1]}`;
           if (reached.has(marker)) continue;

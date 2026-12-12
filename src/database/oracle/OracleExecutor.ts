@@ -2817,7 +2817,7 @@ export class OracleExecutor extends BaseExecutor {
     try {
       result = this.executeSelect(viewMeta.queryAST as SelectStatement);
     } catch (error) {
-      if (error instanceof OracleError && (error.code === 'ORA-00942' || (wasInvalid && error.code === 'ORA-00904'))) {
+      if (error instanceof OracleError && (error.code === 'ORA-00942' || error.code === 'ORA-04063' || (wasInvalid && error.code === 'ORA-00904'))) {
         throw new OracleError(4063, `view "${viewMeta.schema}.${viewMeta.name}" has errors`);
       }
       throw error;
