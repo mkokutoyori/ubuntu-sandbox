@@ -22,6 +22,7 @@ export interface LiteralExpr extends ASTNode {
   type: 'Literal';
   dataType: 'number' | 'string' | 'null' | 'boolean' | 'date' | 'timestamp' | 'interval';
   value: string | number | null | boolean;
+  binaryFloating?: 'BINARY_DOUBLE' | 'BINARY_FLOAT';
 }
 
 export interface IdentifierExpr extends ASTNode {
@@ -94,6 +95,13 @@ export interface IsNullExpr extends ASTNode {
   negated: boolean;
 }
 
+export interface IsFloatingClassExpr extends ASTNode {
+  type: 'IsFloatingClassExpr';
+  expr: Expression;
+  negated: boolean;
+  floatingClass: 'NAN' | 'INFINITE';
+}
+
 export interface FunctionCallExpr extends ASTNode {
   type: 'FunctionCall';
   schema?: string;
@@ -147,7 +155,7 @@ export interface ParenExpr extends ASTNode {
 export type Expression =
   | LiteralExpr | IdentifierExpr | StarExpr
   | BinaryExpr | UnaryExpr
-  | BetweenExpr | InExpr | LikeExpr | IsNullExpr | QuantifiedExpr | TupleExpr
+  | BetweenExpr | InExpr | LikeExpr | IsNullExpr | IsFloatingClassExpr | QuantifiedExpr | TupleExpr
   | FunctionCallExpr | CaseExpr | SubqueryExpr
   | CastExpr | SequenceExpr | BindVariableExpr | ParenExpr;
 
@@ -348,6 +356,7 @@ export interface ColumnDefinition extends ASTNode {
   defaultOnNull?: boolean;
   invisible?: boolean;
   virtual?: { expr: Expression; text: string };
+  dropIdentity?: boolean;
   constraints: ColumnConstraint[];
 }
 
@@ -458,6 +467,7 @@ export interface CreateTableStatement extends ASTNode {
   physical?: PhysicalAttributes;
   compress?: string;
   rowMovement?: boolean;
+  segmentCreation?: 'IMMEDIATE' | 'DEFERRED';
 }
 
 export interface PartitioningClause {
@@ -512,7 +522,7 @@ export type AlterTableAction =
   | { action: 'DEALLOCATE_UNUSED' }
   | { action: 'ADD_COLUMN'; column: ColumnDefinition }
   | { action: 'MODIFY_COLUMN'; column: ColumnDefinition }
-  | { action: 'DROP_COLUMN'; columnName: string }
+  | { action: 'DROP_COLUMN'; columnName: string; cascadeConstraints?: boolean }
   | { action: 'SET_UNUSED'; columnNames: string[] }
   | { action: 'DROP_UNUSED_COLUMNS' }
   | { action: 'ADD_CONSTRAINT'; constraint: TableConstraint }
@@ -522,9 +532,10 @@ export type AlterTableAction =
   | { action: 'SET_CONSTRAINT_STATE'; constraintName: string; enabled?: boolean; validate?: boolean; initiallyDeferred?: boolean }
   | { action: 'RENAME_COLUMN'; oldName: string; newName: string }
   | { action: 'RENAME_TABLE'; newName: string; qualified?: boolean }
-  | { action: 'MOVE_TABLESPACE'; tablespace: string }
+  | { action: 'MOVE_TABLESPACE'; tablespace: string; online?: boolean }
+  | { action: 'STORAGE'; initialAt?: number }
   | { action: 'MOVE_COMPRESS'; compressionLevel?: string }
-  | { action: 'SHRINK_SPACE'; compact?: boolean; cascade?: boolean }
+  | { action: 'SHRINK_SPACE'; compact?: boolean; cascade?: boolean; table?: boolean }
   | { action: 'ROW_MOVEMENT'; enabled: boolean }
   | { action: 'READ_ONLY'; readOnly: boolean }
   | { action: 'ADD_PARTITION'; name?: string; boundExprs?: Expression[]; tablespace?: string }

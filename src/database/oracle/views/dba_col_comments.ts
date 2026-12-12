@@ -17,6 +17,10 @@ registerView({
         rows.push([t.schema, t.name, c.name, cat.getColumnComment?.(t.schema, t.name, c.name) ?? null, 1]);
       }
     }
+    const recycling = catalog as unknown as { recycledTables(): Array<{ owner: string; name: string; meta: { name: string; columns: Array<{ name: string }> } }> };
+    for (const dropped of recycling.recycledTables()) {
+      for (const c of dropped.meta.columns) rows.push([dropped.owner, dropped.name, c.name, cat.getColumnComment?.(dropped.owner, dropped.meta.name, c.name) ?? null, 1]);
+    }
     return queryResult(
       [
         col.str('OWNER', 30),

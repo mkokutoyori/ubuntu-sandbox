@@ -1,0 +1,36 @@
+sqlblanklines OFF
+sqlblanklines ON
+
+	 A
+----------
+	 1
+  1  select 1 a
+  2
+  3* from dual
+  1  select 2 b
+  2
+  3*
+
+	 B
+----------
+	 2
+sqlblanklines OFF
+SP2-0042: unknown command "from dual" - rest of line ignored.
+Help: https://docs.oracle.com/error-help/db/sp2-0042/
+  1* select 3 c
+SP2-0158: unknown SET option "sqlb"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0265: sqlblanklines must be set ON or OFF
+Help: https://docs.oracle.com/error-help/db/sp2-0265/
+SP2-0265: sqlblanklines must be set ON or OFF
+Help: https://docs.oracle.com/error-help/db/sp2-0265/
+sqlblanklines OFF
+  1  begin
+  2
+  3  null;
+  4
+  5* end;
+  1  begin
+  2
+  3  null;
+  4* end;

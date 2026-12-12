@@ -34,6 +34,7 @@ export interface Token {
 export const TokenType = {
   // ── Literals ────────────────────────────────────────
   NUMBER_LITERAL: 'NUMBER_LITERAL',
+  BINARY_FLOATING_LITERAL: 'BINARY_FLOATING_LITERAL',
   STRING_LITERAL: 'STRING_LITERAL',
   BIND_VARIABLE: 'BIND_VARIABLE',
 

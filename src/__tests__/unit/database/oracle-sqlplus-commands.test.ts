@@ -108,9 +108,10 @@ describe('CONNECT user/password — session change', () => {
     expect(result.output).toContain('Connected.');
   });
 
-  test('CONNECT without password returns error', () => {
+  test('CONNECT without password asks for it', () => {
     const result = cmd('CONNECT someuser');
-    expect(result.output.some(l => l.includes('SP2-0306'))).toBe(true);
+    expect(result.output).toEqual([]);
+    expect(result.pendingInput).toEqual({ kind: 'password', promptText: 'Enter password: ' });
   });
 });
 
@@ -243,7 +244,7 @@ describe('SET ECHO ON/OFF', () => {
 describe('SET AUTOCOMMIT ON/OFF', () => {
   test('SET AUTOCOMMIT ON enables autocommit', () => {
     cmd('SET AUTOCOMMIT ON');
-    expect(output('SHOW AUTOCOMMIT')).toContain('ON');
+    expect(output('SHOW AUTOCOMMIT')).toContain('autocommit IMMEDIATE');
   });
 
   test('SET AUTO OFF uses abbreviation', () => {
@@ -314,7 +315,7 @@ describe('SHOW ALL', () => {
   test('displays all SQL*Plus settings', () => {
     const out = output('SHOW ALL');
     expect(out).toContain('autocommit');
-    expect(out).toContain('feedback');
+    expect(out).toContain('FEEDBACK ON for 6 or more rows');
     expect(out).toContain('linesize');
     expect(out).toContain('pagesize');
     expect(out).toContain('serveroutput');
@@ -1021,7 +1022,7 @@ describe('SET WRAP ON/OFF', () => {
   test('SET WRAP OFF disables wrapping', () => {
     cmd('SET WRAP OFF');
     const show = output('SHOW ALL');
-    expect(show).toContain('wrap OFF');
+    expect(show).toContain('wrap : lines will be truncated');
   });
 });
 

@@ -26,7 +26,7 @@ registerView({
         grantor,
         p.privilege,
         p.grantable ? 'YES' : 'NO',
-        'NO', 'NO', 'TABLE', 'NO',
+        'NO', 'NO', p.privilege === 'INHERIT PRIVILEGES' ? 'USER' : 'TABLE', 'NO',
       ]);
     }
     return queryResult(

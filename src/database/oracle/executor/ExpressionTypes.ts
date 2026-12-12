@@ -4,6 +4,7 @@ import { dateFormatLength } from '../functions/dateFormatModel';
 import { numberFormatLength } from '../functions/numberFormatModel';
 import { isAggregateFunction } from '../functions/aggregateFunctions';
 import { STATISTICAL_AGGREGATES } from '../functions/statisticalAggregates';
+import { BINARY_FLOATING_CONSTANTS } from '../functions/binaryFloating';
 
 export interface ExpressionTypeScope {
   columnType(identifier: IdentifierExpr): ColumnDataType | undefined;
@@ -159,6 +160,7 @@ function literalNumber(expr: Expression | undefined): number | undefined {
 function isConstant(expr: Expression): boolean {
   switch (expr.type) {
     case 'Literal': return true;
+    case 'Identifier': return expr.table === undefined && BINARY_FLOATING_CONSTANTS.has(expr.name.toUpperCase());
     case 'ParenExpr': return isConstant(expr.expr);
     case 'UnaryExpr': return (expr.operator === '-' || expr.operator === '+') && isConstant(expr.operand);
     case 'BinaryExpr': return isConstant(expr.left) && isConstant(expr.right);
@@ -234,6 +236,7 @@ class ExpressionTyper {
       case 'InExpr':
       case 'LikeExpr':
       case 'IsNullExpr':
+      case 'IsFloatingClassExpr':
         return parseOracleType('BOOLEAN');
       default:
         return varchar2(MAX_VARCHAR2_BYTES);
@@ -242,7 +245,7 @@ class ExpressionTyper {
 
   private literalType(expr: LiteralExpr): ColumnDataType {
     switch (expr.dataType) {
-      case 'number': return oracleNumber();
+      case 'number': return expr.binaryFloating ? parseOracleType(expr.binaryFloating) : oracleNumber();
       case 'string': return oracleChar(encoder.encode(String(expr.value)).length);
       case 'null': return oracleVarchar2(0);
       case 'boolean': return parseOracleType('BOOLEAN');
@@ -257,6 +260,8 @@ class ExpressionTyper {
     const declared = this.scope.columnType(expr);
     if (declared) return declared;
     if (expr.table) return varchar2(MAX_VARCHAR2_BYTES);
+    const floatingConstant = BINARY_FLOATING_CONSTANTS.get(expr.name.toUpperCase());
+    if (floatingConstant) return parseOracleType(floatingConstant.type);
     switch (expr.name.toUpperCase()) {
       case 'SYSDATE':
       case 'CURRENT_DATE':
@@ -365,7 +370,8 @@ class ExpressionTyper {
     }
     if ((name === 'ROUND' || name === 'TRUNC') && args[0] !== undefined) {
       const type = argType(0);
-      return isTemporal(type) ? oracleDate() : numericResult([type]);
+      if (isTemporal(type)) return oracleDate();
+      return args.length > 1 ? oracleNumber() : numericResult([type]);
     }
     if (ORDERED_SET_FUNCTIONS.has(name)) {
       const ordered = expr.withinGroup?.[0];

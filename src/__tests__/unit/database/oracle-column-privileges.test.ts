@@ -60,11 +60,11 @@ describe('UPDATE restreint aux colonnes accordées', () => {
     sh.dispose();
   });
 
-  it('une autre colonne rend ORA-01031 — le défaut que ce PRD corrige', () => {
+  it('une autre colonne rend ORA-41900', () => {
     const sh = lab('cp2');
     run(sh, 'GRANT UPDATE (salary) ON SYS.emp TO alice;');
     run(sh, 'CONNECT alice/Aa1234');
-    expect(run(sh, 'UPDATE SYS.emp SET id = 9;')).toMatch(/ORA-01031/);
+    expect(run(sh, 'UPDATE SYS.emp SET id = 9;')).toMatch(/ORA-41900/);
     sh.dispose();
   });
 
@@ -83,7 +83,7 @@ describe('UPDATE restreint aux colonnes accordées', () => {
     run(sh, 'GRANT UPDATE (salary) ON SYS.emp TO alice;');
     run(sh, 'GRANT SELECT ON SYS.emp TO alice;');
     run(sh, 'CONNECT alice/Aa1234');
-    expect(run(sh, 'UPDATE SYS.emp SET salary = 500, id = 9;')).toMatch(/ORA-01031/);
+    expect(run(sh, 'UPDATE SYS.emp SET salary = 500, id = 9;')).toMatch(/ORA-41900/);
     expect(run(sh, 'SELECT salary FROM SYS.emp;')).toMatch(/100/);
     sh.dispose();
   });
@@ -161,11 +161,11 @@ describe('INSERT restreint aux colonnes accordées', () => {
     sh.dispose();
   });
 
-  it('une autre colonne rend ORA-01031', () => {
+  it('une autre colonne rend ORA-41900', () => {
     const sh = lab('cp15');
     run(sh, 'GRANT INSERT (id) ON SYS.emp TO alice;');
     run(sh, 'CONNECT alice/Aa1234');
-    expect(run(sh, 'INSERT INTO SYS.emp (id, salary) VALUES (2, 50);')).toMatch(/ORA-01031/);
+    expect(run(sh, 'INSERT INTO SYS.emp (id, salary) VALUES (2, 50);')).toMatch(/ORA-41900/);
     sh.dispose();
   });
 });

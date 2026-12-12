@@ -1,0 +1,8 @@
+
+	 A
+----------
+	 1
+  1  select 2 b
+  2* from dual
+# not at the start of a command
+sqlprompt "SQL> "

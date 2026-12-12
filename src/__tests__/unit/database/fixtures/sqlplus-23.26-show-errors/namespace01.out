@@ -1,0 +1,84 @@
+
+Warning: Trigger created with compilation errors.
+
+
+Warning: Procedure created with compilation errors.
+
+
+Warning: Procedure created with compilation errors.
+
+## a trigger and a procedure share a name
+Errors for TRIGGER T66:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/7      PLS-00049: bad bind variable 'NEW.A'
+Errors for PROCEDURE T66:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/24     PL/SQL: Statement ignored
+1/24     PLS-00201: identifier 'W' must be declared
+Errors for PROCEDURE T66:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/24     PL/SQL: Statement ignored
+1/24     PLS-00201: identifier 'W' must be declared
+
+NAME       TYPE               LINE   POSITION
+---------- ------------ ---------- ----------
+TEXT
+--------------------------------------------------
+P66        PROCEDURE             1         24
+PLS-00201: identifier 'X' must be declared
+
+P66        PROCEDURE             1         24
+PL/SQL: Statement ignored
+
+T66        PROCEDURE             1         24
+PLS-00201: identifier 'W' must be declared
+
+
+NAME       TYPE               LINE   POSITION
+---------- ------------ ---------- ----------
+TEXT
+--------------------------------------------------
+T66        PROCEDURE             1         24
+PL/SQL: Statement ignored
+
+T66        TRIGGER               1          7
+PLS-00049: bad bind variable 'NEW.A'
+
+## dropping an object drops its errors
+
+NAME       TYPE               LINE   POSITION
+---------- ------------ ---------- ----------
+TEXT
+--------------------------------------------------
+T66        PROCEDURE             1         24
+PLS-00201: identifier 'W' must be declared
+
+T66        PROCEDURE             1         24
+PL/SQL: Statement ignored
+
+No errors.
+No errors.
+Errors for PROCEDURE T66:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/24     PL/SQL: Statement ignored
+1/24     PLS-00201: identifier 'W' must be declared
+Errors for PROCEDURE C##U66.T66:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/24     PL/SQL: Statement ignored
+1/24     PLS-00201: identifier 'W' must be declared
+No errors.
+## dropping the user drops its errors
+
+  COUNT(*)
+----------
+         0

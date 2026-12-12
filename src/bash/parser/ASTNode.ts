@@ -9,7 +9,7 @@
  *   Program → CommandList → Pipeline → Command → Word
  */
 
-import type { SourcePosition } from '@/bash/lexer/Token';
+import type { HereDocument, SourcePosition } from '@/bash/lexer/Token';
 import type { SyntaxFailure } from './SyntaxFailure';
 
 // ─── Base ────────────────────────────────────────────────────────
@@ -44,6 +44,7 @@ export interface AndOrList extends ASTBase {
   first: Pipeline;
   rest: AndOrPart[];
   background?: boolean;
+  newlineAfter?: boolean;
   inputEnd?: number;
 }
 
@@ -84,17 +85,19 @@ export type Command =
  * `=~` regex, glob `==`, lexical `<`/`>`, no word-splitting — without
  * re-tokenising at run time.
  */
-export type DBExpr =
+export type DBExpr = (
   | { kind: 'or';   left: DBExpr; right: DBExpr }
   | { kind: 'and';  left: DBExpr; right: DBExpr }
   | { kind: 'not';  expr: DBExpr }
   | { kind: 'unary'; op: string; arg: Word }
   | { kind: 'binary'; op: string; lhs: Word; rhs: Word }
-  | { kind: 'lit'; word: Word };
+  | { kind: 'lit'; word: Word }
+) & { parenthesized?: boolean };
 
 export interface DoubleBracket extends ASTBase {
   type: 'DoubleBracket';
   expr: DBExpr;
+  redirections: Redirection[];
 }
 
 /** `((expr))` standalone arithmetic command. */
@@ -102,6 +105,7 @@ export interface ArithmeticCommand extends ASTBase {
   type: 'ArithmeticCommand';
   expression: string;
   raw?: string;
+  redirections: Redirection[];
 }
 
 /** `for ((init; cond; update)) do … done` C-style for-loop. */
@@ -111,6 +115,7 @@ export interface CStyleForClause extends ASTBase {
   cond: string;
   update: string;
   body: CommandList;
+  redirections: Redirection[];
 }
 
 // ─── Simple Command ─────────────────────────────────────────────
@@ -232,7 +237,7 @@ export interface DoubleQuotedWord extends ASTBase {
 /** Part of a double-quoted string — either literal text or an expansion. */
 export type WordPart =
   | { type: 'text'; value: string }
-  | { type: 'variable'; name: string; braced: boolean; modifier?: string }
+  | { type: 'variable'; name: string; braced: boolean; modifier?: string; length?: boolean }
   | { type: 'special'; name: string }
   | { type: 'command'; command: string }
   | { type: 'arithmetic'; expression: string };
@@ -242,6 +247,7 @@ export interface VariableRef extends ASTBase {
   name: string;
   braced: boolean;
   modifier?: string;   // e.g. ":-default", ":+alt", ":=default", "#pattern"
+  length?: boolean;
 }
 
 export interface CommandSubstitution extends ASTBase {
@@ -288,6 +294,7 @@ export interface Redirection extends ASTBase {
   op: RedirectionOp;
   fd?: number;          // file descriptor (default: 1 for >, 0 for <)
   target: Word;
+  hereDocument?: HereDocument;
 }
 
 // ─── Factory Functions ──────────────────────────────────────────

@@ -1,0 +1,24 @@
+a#b
+a&b
+define "&" (hex 26)
+escape "\" (hex 5c)
+escape "\" (hex 5c)
+a&b
+define "\" (hex 5c)
+SP2-0317: expected symbol name is missing
+escape "\" (hex 5c)
+define "\" (hex 5c)
+
+T&b
+	 1
+----------
+	 1
+
+SP2-0311: string expected but not found
+DEFINE X	       = "a&b" (CHAR)
+
+V
+-
+q
+
+[&nv]

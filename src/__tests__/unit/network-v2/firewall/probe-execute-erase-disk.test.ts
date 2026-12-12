@@ -114,7 +114,7 @@ describe('execute erase-disk', () => {
 
   it('efface aussi les fichiers roules du disque', () => {
     const { fw, sh } = banc();
-    sh.execute('execute log roll');
+    fw.getLogRoller().rollNow();
     expect(sh.execute('execute log list event')).toContain('elog.1');
 
     sh.execute('execute erase-disk Internal');

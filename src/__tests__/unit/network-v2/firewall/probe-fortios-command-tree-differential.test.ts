@@ -25,7 +25,6 @@ const SIMULATOR_ONLY: Readonly<Record<string, readonly string[]>> = {
   'get sys': ['nat64', 'vdom-property'],
   'diagnose sys': ['checkused'],
   'diagnose netlink': ['port'],
-  'execute log': ['delete', 'delete-all', 'roll'],
 };
 
 function simulated(shell: FortiShell, prefix: string): string[] {

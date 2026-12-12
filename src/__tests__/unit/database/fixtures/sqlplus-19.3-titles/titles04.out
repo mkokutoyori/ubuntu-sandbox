@@ -1,0 +1,142 @@
+=== Q1 on undefined long statement
+
+{DATE}                     page    1
+select 1 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+------------------------------
+BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+----------------------------------------
+                             1
+                                       2
+
+
+{DATE}                     page    1
+          select 1 x
+from dual
+
+         X
+----------
+         1
+=== Q2 bold variants
+
+ab
+ b
+ b
+
+         X
+----------
+         1
+
+b
+b
+b
+
+
+c
+c
+c
+
+         X
+----------
+         1
+
+ab
+ b
+ b
+
+cd
+cd
+cd
+
+         X
+----------
+         1
+=== Q3 char new_value
+
+[abcd]
+[ab]
+[abcd  ]
+         X
+----------
+         1
+=== Q4 skip x and tab
+
+a
+xb
+         X
+----------
+         1
+string "'" missing terminating quote (').
+
+a
+xb
+         X
+----------
+         1
+SP2-0277: column value not valid
+ttitle ON and is the following 19 characters:
+left 'a' skip x 'b'
+=== Q5 old btitle bar
+
+         X
+----------
+         1
+
+
+
+                  one
+                  two
+=== Q6 newpage
+
+
+T
+         X
+----------
+         1
+T
+         X
+----------
+         1
+T
+         X
+----------
+         1
+=== Q10 bar in new form
+
+a|b
+         X
+----------
+         1
+=== Q11 lno in btitle
+
+L         1
+         X
+----------
+         1
+
+
+B         7
+=== Q13 sqlcode
+select 1/0 from dual
+        *
+ERROR at line 1:
+ORA-01476: divisor is equal to zero
+
+
+
+C         0
+         X
+----------
+         1
+=== Q14 numformat
+
+P   1
+   X
+----
+   1
+
+P   1
+   X
+----
+   1

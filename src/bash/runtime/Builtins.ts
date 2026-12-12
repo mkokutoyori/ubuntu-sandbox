@@ -216,6 +216,10 @@ export function isShellBuiltinName(name: string): boolean {
   return BASH_BUILTIN_NAMES.includes(name);
 }
 
+export function isShellReservedWord(name: string): boolean {
+  return BASH_KEYWORD_NAMES.includes(name);
+}
+
 const BASH_KEYWORD_NAMES = [
   '!', '[[', ']]', 'case', 'coproc', 'do', 'done', 'elif', 'else', 'esac', 'fi', 'for', 'function', 'if', 'in', 'select',
   'then', 'time', 'until', 'while', '{', '}',

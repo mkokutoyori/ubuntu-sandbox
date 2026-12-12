@@ -1,0 +1,185 @@
+=== R21 ttitle on when undefined
+ttitle ON and is the first few characters of the next SELECT statement
+
+{DATE}                     page    1
+          select 1 x from dual
+
+         X
+----------
+         1
+=== R1 single unquoted word
+
+{DATE}                     page    1
+                 Sales
+
+         X
+----------
+         1
+=== R2 two quoted strings
+
+ab
+         X
+----------
+         1
+=== R3 bar
+
+{DATE}                     page    1
+                  one
+                  two
+
+                 three
+
+         X
+----------
+         1
+=== R4 bold
+
+bbcc
+  cc
+  cc
+
+         X
+----------
+         1
+=== R6 _page
+
+{DATE}                       Page  1
+                   pg
+
+         X
+----------
+         1
+
+{DATE}                     page    1
+                  pg2
+
+         X
+----------
+         1
+=== R7 group
+
+                   ab
+                               Page:   1
+abXYefghij
+abcZef
+M                                      R
+one
+two
+         X
+----------
+         1
+=== R15 long title
+
+a very long title text here that exceeds
+rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr
+         X
+----------
+         1
+=== R18 format a5 on text
+
+abcdefgh
+1.5
+         X
+----------
+         1
+=== R8 pagesize 0
+         1
+=== R8b heading off
+
+                    T
+         1
+=== R9 no rows
+
+no rows selected
+
+=== R10 pno across queries
+
+P         1
+         N
+----------
+         1
+         2
+
+P         2
+         N
+----------
+         3
+
+
+P         1
+         N
+----------
+         1
+         2
+
+P         2
+         N
+----------
+         3
+
+=== R12 feedback with btitle
+
+P         1
+         N
+----------
+         1
+BOT
+
+P         2
+         N
+----------
+         2
+BOT
+
+2 rows selected.
+
+=== R11 new_value per page old_value btitle
+
+G=         1
+         G         G2          N
+---------- ---------- ----------
+         1          1          1
+         1          1          2
+OG=         1
+
+G=         2
+         G         G2          N
+---------- ---------- ----------
+         2          2          3
+         2          2          4
+OG=         2
+
+G=         3
+         G         G2          N
+---------- ---------- ----------
+         3          3          5
+         3          3          6
+OG=         3
+=== R13 errors
+string "'x" missing terminating quote (').
+ttitle ON and is the following 19 characters:
+left 'G=' vg skip 1
+SP2-0277: column value not valid
+ttitle ON and is the following 19 characters:
+left 'G=' vg skip 1
+ttitle ON and is the following 6 characters:
+skip x
+SP2-0311: string expected but not found
+SP2-0246: Illegal FORMAT string ""
+ttitle ON and is the following 6 characters:
+skip x
+ttitle ON and is the following 3 characters:
+tab
+ttitle OFF and is the following 3 characters:
+tab
+btitle OFF and is the following 13 characters:
+left 'OG=' og
+=== R14 abbrev
+ttitle ON and is the following 16 characters:
+left 'ab' skip 1
+btitle ON and is the following 15 characters:
+left 'b' skip 1
+SP2-0042: unknown command "tt" - rest of line ignored.
+=== R22 substitution
+ttitle ON and is the following 19 characters:
+left 'subst' skip 1

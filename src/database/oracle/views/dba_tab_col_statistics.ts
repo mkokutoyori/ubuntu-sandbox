@@ -15,7 +15,7 @@ registerView({
         if (!s) continue;
         rows.push([
           s.owner, s.tableName, s.columnName, s.numDistinct, s.lowValue, s.highValue, s.density, s.numNulls,
-          s.numBuckets, s.lastAnalyzed.toISOString(), s.sampleSize, 'YES', 'NO', '', s.avgColLen, s.histogram, 'SHARED',
+          s.numBuckets, s.lastAnalyzed.toISOString(), s.sampleSize, s.analyzed ? 'NO' : 'YES', 'NO', '', s.analyzed ? Math.max(0, s.avgColLen - 1) : s.avgColLen, s.histogram, 'SHARED',
         ]);
       }
     }
@@ -25,8 +25,8 @@ registerView({
         col.str('TABLE_NAME', 128),
         col.str('COLUMN_NAME', 128),
         col.num('NUM_DISTINCT'),
-        col.str('LOW_VALUE', 1000),
-        col.str('HIGH_VALUE', 1000),
+        col.str('LOW_VALUE', 2000),
+        col.str('HIGH_VALUE', 2000),
         col.num('DENSITY'),
         col.num('NUM_NULLS'),
         col.num('NUM_BUCKETS'),

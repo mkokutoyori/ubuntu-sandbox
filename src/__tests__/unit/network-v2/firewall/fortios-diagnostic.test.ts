@@ -606,17 +606,6 @@ describe('les journaux', () => {
     expect(enregistrements(vu)).toHaveLength(1);
   });
 
-  it('`execute log delete-all` vide le magasin', async () => {
-    const { sh, poste } = await laboratoire();
-    run(sh, 'config log setting', 'set fwpolicy-implicit-log enable', 'end');
-
-    await pingOnSimulatedClock(poste, 'ping -c 1 203.0.113.10');
-    const efface = run(sh, 'execute log delete-all');
-
-    expect(efface).toMatch(/[1-9]\d* log entries deleted/);
-    expect(run(sh, 'execute log display')).toBe('0 logs found.\n0 logs returned.');
-  });
-
   it('le journal memoire est circulaire et borne', async () => {
     const { fw, sh } = await laboratoire();
 

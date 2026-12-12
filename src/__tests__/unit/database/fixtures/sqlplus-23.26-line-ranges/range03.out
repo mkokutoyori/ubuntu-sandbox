@@ -1,0 +1,58 @@
+[list 7]
+SP2-0226: Invalid line number
+Help: https://docs.oracle.com/error-help/db/sp2-0226/
+[list 0]
+SP2-0226: Invalid line number
+Help: https://docs.oracle.com/error-help/db/sp2-0226/
+[list 2 9]
+SP2-0226: Invalid line number range
+Help: https://docs.oracle.com/error-help/db/sp2-0226/
+[list x]
+SP2-0224: invalid starting line number
+Help: https://docs.oracle.com/error-help/db/sp2-0224/
+[list 2 x]
+SP2-0225: invalid ending line number
+Help: https://docs.oracle.com/error-help/db/sp2-0225/
+[list 4 2]
+SP2-0622: Starting line number must be less than ending line number
+Help: https://docs.oracle.com/error-help/db/sp2-0622/
+[list 1 2 3]
+  1  select 1 a
+  2* , 2 b
+[list last 2]
+SP2-0622: Starting line number must be less than ending line number
+Help: https://docs.oracle.com/error-help/db/sp2-0622/
+[list -1]
+SP2-0226: Invalid line number
+Help: https://docs.oracle.com/error-help/db/sp2-0226/
+[list 0 2]
+SP2-0226: Invalid line number range
+Help: https://docs.oracle.com/error-help/db/sp2-0226/
+[list 2;]
+  2* , 2 b
+[l 2 3]
+  2  , 2 b
+  3* , 3 c
+[list * last]
+  3  , 3 c
+  4  , 4 d
+  5  , 5 e
+  6* from dual
+[3]
+  3* , 3 c
+[list 2 *]
+  2  , 2 b
+  3* , 3 c
+[list * 2]
+SP2-0622: Starting line number must be less than ending line number
+Help: https://docs.oracle.com/error-help/db/sp2-0622/
+[7]
+SP2-0226: Invalid line number
+Help: https://docs.oracle.com/error-help/db/sp2-0226/
+[0]
+SP2-0226: Invalid line number
+Help: https://docs.oracle.com/error-help/db/sp2-0226/
+[list *;]
+  3* , 3 c
+[list last;]
+  6* from dual

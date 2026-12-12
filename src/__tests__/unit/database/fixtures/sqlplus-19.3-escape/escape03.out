@@ -1,0 +1,39 @@
+
+V
+--
+ab
+
+
+V
+---
+a\b
+
+
+V
+---
+a&b
+
+  1* select 'a\&b' v from dual
+
+V
+---
+a&b
+
+pq&r
+
+PL/SQL procedure successfully completed.
+
+
+V
+--
+ab
+
+xy
+x\y\&z
+escape "\" (hex 5c)
+escape "^" (hex 5e)
+m\n
+\\
+\
+t\ u
+done

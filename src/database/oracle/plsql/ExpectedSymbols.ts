@@ -20,6 +20,13 @@ export const EXPRESSION_AFTER_OPERATOR: readonly string[] = [
   '<an alternatively-quoted SQL',
 ];
 
+export const AFTER_EXPRESSION_OPERAND: readonly string[] = [
+  '* & = - + ; < / > at in is mod remainder not rem',
+  '<an exponent (**)> <> or != or ~= >= <= <> and or like like2',
+  'like4 likec between || multiset member submultiset <=> <->',
+  '<#>',
+];
+
 export const AFTER_END_OF_FILE: readonly string[] = ['; <an identifier> <a double-quoted delimited-identifier>'];
 
 export function encounteredMessage(symbol: string, expected: readonly string[], substitute?: string): string {

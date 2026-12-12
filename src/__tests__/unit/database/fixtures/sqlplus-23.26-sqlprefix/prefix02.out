@@ -1,0 +1,23 @@
+sqlprefix OFF
+  1  select 1 a
+  2  #prompt after off
+  3* from dual
+sqlprefix "#" (hex 23)
+sqlprefix "#" (hex 23)
+SP2-0042: unknown command "zork" - rest of line ignored.
+Help: https://docs.oracle.com/error-help/db/sp2-0042/
+
+	 B
+----------
+	 2
+spaced
+  1  select 9 g
+  2* from dual
+SP2-0272: sqlprefix character cannot be alphanumeric or whitespace
+Help: https://docs.oracle.com/error-help/db/sp2-0272/
+
+	 C
+----------
+	 3
+SP2-0042: unknown command "from dual" - rest of line ignored.
+Help: https://docs.oracle.com/error-help/db/sp2-0042/

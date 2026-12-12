@@ -2,6 +2,7 @@ import { builtinUsage } from './HelpBuiltin';
 import type { Command } from '@/bash/parser/ASTNode';
 import { functionDefinition } from '@/bash/interpreter/Unparse';
 import type { Environment, VariableAttributes, VariableDescription, VariableKind } from './Environment';
+import { isShellOptionEnabled } from './ShellOptions';
 
 export type DeclarationCommand = 'declare' | 'typeset' | 'local' | 'readonly' | 'export';
 
@@ -130,7 +131,7 @@ function hasAttributes(description: VariableDescription): boolean {
   return Object.values(description.attributes).some(Boolean);
 }
 
-function functionListing(functions: ReadonlyMap<string, Command>, flags: DeclarationFlags, names: readonly string[]): DeclareResult {
+function functionListing(functions: ReadonlyMap<string, Command>, flags: DeclarationFlags, names: readonly string[], posix: boolean): DeclareResult {
   let output = '';
   let exitCode = 0;
   const targets = names.length > 0 ? [...names] : [...functions.keys()].sort();
@@ -140,7 +141,7 @@ function functionListing(functions: ReadonlyMap<string, Command>, flags: Declara
       exitCode = 1;
       continue;
     }
-    output += flags.functionNames ? (names.length > 0 ? `${name}\n` : `declare -f ${name}\n`) : functionDefinition(name, body);
+    output += flags.functionNames ? (names.length > 0 ? `${name}\n` : `declare -f ${name}\n`) : functionDefinition(name, body, { posix });
   }
   return { output, stderr: '', exitCode };
 }
@@ -163,7 +164,7 @@ export function runDeclaration(
     const missing = flags.names.filter((name) => !functions.has(name));
     return { output: '', stderr: missing.map((name) => `${prefix}: ${name}: not a function\n`).join(''), exitCode: missing.length === 0 ? 0 : 1 };
   }
-  if (flags.functions) return functionListing(functions, flags, flags.names);
+  if (flags.functions) return functionListing(functions, flags, flags.names, isShellOptionEnabled(env, 'posix'));
   const printing = flags.print || (flags.names.length === 0 && (command === 'readonly' || command === 'export'));
   if (flags.names.length === 0) {
     if (printing) return { output: listVariables(env, flags, 'declare'), stderr: '', exitCode: 0 };

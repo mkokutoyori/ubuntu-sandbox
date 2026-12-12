@@ -1,0 +1,34 @@
+SP2-0158: unknown COLUMN option "zork"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+COLUMN	 b ON
+FORMAT	 a5
+COLUMN	 b ON
+FORMAT	 a5
+FOLD_AFTER 1 truncate PRINT 
+SP2-0158: unknown COLUMN option "zork"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+COLUMN	 b ON
+FORMAT	 a5
+FOLD_AFTER 1 truncate PRINT 
+COLUMN	 b ON
+FORMAT	 a5
+FOLD_BEFORE 1 FOLD_AFTER 1 truncate PRINT 
+COLUMN	 b OFF
+FORMAT	 a5
+FOLD_BEFORE 1 FOLD_AFTER 1 truncate PRINT 
+
+A
+--------------------
+B		     C
+-------------------- -
+a
+b		     c
+
+
+A B
+- --------------------------------------
+C
+-
+a b
+c
+

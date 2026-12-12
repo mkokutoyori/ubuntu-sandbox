@@ -117,6 +117,7 @@ export class UserAdminExecutor {
     if (stmt.quota && stmt.quota.length > 0) {
       catalog.getSecurityEngine()?.applyQuotas(username, stmt.quota);
     }
+    catalog.grantTablePrivilege('PUBLIC', 'INHERIT PRIVILEGES', 'SYS', username, false, username);
     this.deps.storage.ensureSchema(username);
     this.emitUserActivity(username, 'CREATED', { profile: profileName, authType });
     return emptyResult('User created.');
@@ -267,6 +268,7 @@ export class UserAdminExecutor {
     for (const name of sequences) storage.dropSequence(username, name);
     for (const synonym of storage.getAllSynonyms().filter(s => !s.isPublic && s.owner === username)) storage.dropSynonym(synonym.owner, synonym.name);
     catalog.dropStoredUnitsOf(username);
+    catalog.forgetCompilationErrorsOf(username);
     const killedSids = catalog.getSecurityEngine()?.dropUserCleanup(username) ?? [];
     for (const sid of killedSids) this.deps.instance.releaseServerProcess(sid);
     catalog.dropUser(username);

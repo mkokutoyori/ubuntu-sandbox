@@ -6,12 +6,13 @@
  */
 
 import { columnsOf } from './_columns';
+import type { ViewContext } from './types';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { registerView } from './registry';
 import { followSynonyms, isRelation } from '../naming/SynonymResolution';
 import { relationReferences } from '../plsql/SqlRelationReferences';
 
-type DependencyRow = (string | null)[];
+export type DependencyRow = (string | null)[];
 
 const STANDARD_TYPES = /\b(?:NUMBER|VARCHAR2|DATE|INTEGER|BOOLEAN|CHAR|PLS_INTEGER|BINARY_INTEGER|TIMESTAMP|CLOB|BLOB)\b|%(?:ROW)?TYPE/i;
 
@@ -20,10 +21,7 @@ const scrubbed = (source: string): string => source
   .replace(/--[^\n]*/g, ' ')
   .replace(/'(?:[^']|'')*'/g, "''");
 
-registerView({
-  name: 'DBA_DEPENDENCIES',
-  comment: 'Object dependencies',
-  query({ catalog, storage }) {
+export function dependencyRows({ catalog, storage }: Pick<ViewContext, 'catalog' | 'storage'>): DependencyRow[] {
     const rows: DependencyRow[] = [];
     const seen = new Set<string>();
     const add = (owner: string, name: string, type: string, refOwner: string, refName: string, refType: string, link: string | null = null, dependency = 'HARD'): void => {
@@ -37,7 +35,11 @@ registerView({
         exists: candidate => isRelation(storage, catalog, candidate),
         publicFallback: qualifier === null,
       });
-      return isRelation(storage, catalog, target) ? { owner: target.schema, name: target.name } : null;
+      if (!isRelation(storage, catalog, target)) return null;
+      const written = { schema: (qualifier ?? schema).toUpperCase(), name: name.toUpperCase() };
+      if (isRelation(storage, catalog, written)) return { owner: target.schema, name: target.name };
+      const synonym = storage.getSynonym(written.schema, written.name) ?? (qualifier === null ? storage.getSynonym('PUBLIC', written.name) : undefined);
+      return synonym !== undefined ? { owner: synonym.owner, name: synonym.name } : { owner: target.schema, name: target.name };
     };
     const units = catalog.getStoredUnits();
     const sqlReferences = (owner: string, name: string, type: string, source: string): void => {
@@ -76,13 +78,23 @@ registerView({
       if (!subprogram && unit.type !== 'PACKAGE BODY') continue;
       if (unit.type === 'PACKAGE BODY') add(unit.schema, unit.name, unit.type, unit.schema, unit.name, 'PACKAGE');
       if (STANDARD_TYPES.test(`${unit.body} ${unit.returnType ?? ''} ${unit.parameters.map(p => p.dataType).join(' ')}`)) add(unit.schema, unit.name, unit.type, 'SYS', 'STANDARD', 'PACKAGE');
-      if (subprogram) add(unit.schema, unit.name, unit.type, 'SYS', 'SYS_STUB_FOR_PURITY_ANALYSIS', 'PACKAGE');
       sqlReferences(unit.schema, unit.name, unit.type, unit.body);
+      for (const supplied of scrubbed(unit.body).matchAll(/(?<![\w.])((?:DBMS|UTL)_\w+)\s*\./gi)) {
+        add(unit.schema, unit.name, unit.type, 'SYS', supplied[1].toUpperCase(), 'PACKAGE');
+        add(unit.schema, unit.name, unit.type, 'SYS', 'STANDARD', 'PACKAGE');
+      }
+      if (subprogram && rows.some(row => row[0] === unit.schema && row[1] === unit.name && row[2] === unit.type && row[4] !== 'STANDARD')) add(unit.schema, unit.name, unit.type, 'SYS', 'SYS_STUB_FOR_PURITY_ANALYSIS', 'PACKAGE');
     }
+    return rows;
+}
 
+registerView({
+  name: 'DBA_DEPENDENCIES',
+  comment: 'Object dependencies',
+  query({ catalog, storage }) {
     return queryResult(
       columnsOf([['OWNER', 'str'], ['NAME', 'str'], ['TYPE', 'str', 18], ['REFERENCED_OWNER', 'str'], ['REFERENCED_NAME', 'str'], ['REFERENCED_TYPE', 'str', 18], ['REFERENCED_LINK_NAME', 'str'], ['DEPENDENCY_TYPE', 'str', 4]]),
-      rows,
+      dependencyRows({ catalog, storage }),
     );
   },
 });

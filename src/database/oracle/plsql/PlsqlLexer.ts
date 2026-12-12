@@ -116,6 +116,10 @@ export function tokenizePlsql(source: string): PlsqlToken[] {
           val += exp; j = k;
         }
       }
+      if (/^[dDfF]$/.test(source[j] ?? '')) {
+        if (source[j] === 'f' || source[j] === 'F') val = String(Math.fround(Number(val)));
+        j++;
+      }
       push('number', val, i);
       i = j;
       continue;

@@ -1,0 +1,258 @@
+=== nop
+SP2-0158: unknown COLUMN option "nop"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== nopr
+SP2-0158: unknown COLUMN option "nopr"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== nopri
+SP2-0158: unknown COLUMN option "x"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== pr
+SP2-0158: unknown COLUMN option "pr"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== pri
+SP2-0158: unknown COLUMN option "x"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== al
+SP2-0158: unknown COLUMN option "al"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== ali
+COLUMN	 b ON
+ALIAS	 x
+=== newl
+SP2-0158: unknown COLUMN option "x"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== new
+SP2-0158: unknown COLUMN option "new"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== new_
+SP2-0158: unknown COLUMN option "new_"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== new_v
+COLUMN	 b ON
+NEW_VALUE x
+=== fold
+SP2-0158: unknown COLUMN option "fold"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== fold_
+SP2-0158: unknown COLUMN option "fold_"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== fold_a
+SP2-0158: unknown COLUMN option "x"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== fold_af
+SP2-0158: unknown COLUMN option "x"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== fold_b
+SP2-0158: unknown COLUMN option "x"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== entm
+SP2-0158: unknown ENTMAP option "x"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== ent
+SP2-0158: unknown COLUMN option "ent"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== entmap
+SP2-0158: unknown ENTMAP option "x"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== cle
+SP2-0158: unknown COLUMN option "x"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== jus l
+SP2-0158: unknown COLUMN option "x"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== jus c
+SP2-0158: unknown COLUMN option "x"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== jus r
+SP2-0158: unknown COLUMN option "x"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== jus centre
+SP2-0158: unknown COLUMN option "x"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== jus zz
+SP2-0158: unknown COLUMN JUSTIFY option "zz"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== jus le
+SP2-0158: unknown COLUMN option "x"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== jus ce
+SP2-0158: unknown COLUMN option "x"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== jus ri
+SP2-0158: unknown COLUMN option "x"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== wor
+SP2-0158: unknown COLUMN option "x"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== wo
+SP2-0158: unknown COLUMN option "wo"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== wra
+SP2-0158: unknown COLUMN option "x"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== wr
+SP2-0158: unknown COLUMN option "wr"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== tru
+SP2-0158: unknown COLUMN option "x"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== tr
+SP2-0158: unknown COLUMN option "tr"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== lik
+SP2-0158: unknown COLUMN option "lik"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== like
+SP2-0052: like COLUMN 'x' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0052/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== of
+SP2-0158: unknown COLUMN option "of"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== o
+SP2-0158: unknown COLUMN option "o"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/

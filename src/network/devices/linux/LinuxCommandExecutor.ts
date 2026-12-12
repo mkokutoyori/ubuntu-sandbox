@@ -2,6 +2,7 @@
  * Linux command executor - orchestrates parsing and dispatching to command modules.
  */
 
+import { asksForVersion, SQLPLUS_VERSION_BANNER } from '@/database/oracle/commands/SqlPlusUsage';
 import type { SqlPlusRun } from '@/terminal/commands/database';
 import { runOrapki } from '../../oracle-net/orapki';
 import { simulationNowMs } from '../../core/SystemClock';
@@ -161,6 +162,7 @@ import { runScript, runScriptAsync, runScriptContent, runScriptContentAsync, typ
 import { parentShellOptions, seedWithShellOnly } from '@/bash/runtime/Environment';
 import { DEBUGGER_START_FILE, DEFAULT_PRIMARY_PROMPT, invocationVariables, isPosixInvocation, parseShellInvocation, stringDumpOf, type ShellInvocation, type ShellProgram } from '@/bash/runtime/ShellInvocation';
 import { dumpTranslatableStrings, type StringDump } from '@/bash/parser/TranslatableStrings';
+import { functionDefinition } from '@/bash/interpreter/Unparse';
 import type { BashInterpreter } from '@/bash/interpreter/BashInterpreter';
 import { RedirectWriteError } from '@/bash/interpreter/RedirectWriteError';
 import { ExitSignal, DaemonParkSignal } from '@/bash/errors/BashError';
@@ -5147,8 +5149,16 @@ export class LinuxCommandExecutor {
       mode === 'command' ? '-c' : arg0, dump,
     );
     const variables = debuggerStart.variables;
-    const preamble = { output: invocation.listing + startup.output + debuggerStart.output + inputDump, stderr: startup.stderr + debuggerStart.stderr };
-    const identity = { dashDiagnostics: program === 'dash', restricted: invocation.restricted, interactive: invocation.interactive, login: program === 'bash' && invocation.login };
+    const prettyPrintRequested = program === 'bash' && invocation.longOptions.has('pretty-print') && mode !== 'command';
+    const prettyPrintWarning = prettyPrintRequested && invocation.interactive ? `${cmd}: warning: pretty-printing mode ignored in interactive shells\n` : '';
+    const preamble = {
+      output: invocation.listing + startup.output + debuggerStart.output + inputDump + prettyPrintWarning,
+      stderr: startup.stderr + debuggerStart.stderr + prettyPrintWarning,
+    };
+    const identity = {
+      dashDiagnostics: program === 'dash', restricted: invocation.restricted, interactive: invocation.interactive,
+      login: program === 'bash' && invocation.login, prettyPrint: prettyPrintRequested && !invocation.interactive,
+    };
     if (mode === 'command') {
       return { kind: 'command', text: commandString as string, arg0, positional: operands.slice(1), variables, preamble, identity };
     }
@@ -5971,8 +5981,12 @@ export class LinuxCommandExecutor {
     return { ...inherited, ...(this._cmdEnv ?? {}) };
   }
 
+  private liveShellOptions(live: Readonly<Record<string, string>>): readonly string[] {
+    return (parentShellOptions(live) ?? live.SHELLOPTS ?? this.env.get('SHELLOPTS') ?? INTERACTIVE_SHELLOPTS).split(':');
+  }
+
   private monitorMode(live: Readonly<Record<string, string>> = {}): boolean {
-    return (parentShellOptions(live) ?? live.SHELLOPTS ?? this.env.get('SHELLOPTS') ?? INTERACTIVE_SHELLOPTS).split(':').includes('monitor');
+    return this.liveShellOptions(live).includes('monitor');
   }
 
   environmentOfCommand(): Readonly<Record<string, string>> {
@@ -7342,12 +7356,7 @@ export class LinuxCommandExecutor {
         return { output: '', exitCode: 0 };
       }
       case 'sqlplus': {
-        if (args.includes('-V') || args.includes('-version')) {
-          return {
-            output: 'SQL*Plus: Release 19.0.0.0.0 - Production\nVersion 19.3.0.0.0',
-            exitCode: 0,
-          };
-        }
+        if (asksForVersion(args)) return { output: `${SQLPLUS_VERSION_BANNER.join('\n')}\n`, exitCode: 0 };
         // Oracle Server profile: actually boot the instance the first
         // time sqlplus is invoked, so ps -ef shows ora_pmon/ora_smon
         // and lsnrctl status can read the listener state.
@@ -8761,7 +8770,10 @@ export class LinuxCommandExecutor {
     return {
       pathDirs,
       aliasValue: (n) => this.aliases.get(n)?.value,
-      isFunction: (n) => this.functions.has(n),
+      functionDefinition: (n) => {
+        const body = this.functions.get(n);
+        return body === undefined ? undefined : functionDefinition(n, body, { posix: this.liveShellOptions(this._cmdEnv ?? {}).includes('posix') }).slice(0, -1);
+      },
       keywordDescription: (n) => SHELL_CATALOG.keyword(n)?.description,
       builtinInfo: (n) => {
         const b = SHELL_CATALOG.builtin(n);
@@ -8832,7 +8844,7 @@ export class LinuxCommandExecutor {
   }
 
   private handleType(args: string[]): { output: string; exitCode: number; stderr?: string } {
-    let typeOnly = false, pathOnly = false, all = false, forcePath = false;
+    let typeOnly = false, pathOnly = false, all = false, forcePath = false, skipFunctions = false;
     const names: string[] = [];
     for (let i = 0; i < args.length; i++) {
       const a = args[i];
@@ -8843,7 +8855,7 @@ export class LinuxCommandExecutor {
           else if (f === 'p') pathOnly = true;
           else if (f === 'a') all = true;
           else if (f === 'P') { forcePath = true; pathOnly = true; }
-          else if (f === 'f') { /* suppress function lookup — accepted */ }
+          else if (f === 'f') skipFunctions = true;
         }
         continue;
       }
@@ -8855,7 +8867,7 @@ export class LinuxCommandExecutor {
     const errors: string[] = [];
     let exitCode = 0;
     for (const name of names) {
-      const resolutions = resolver.resolveAll(name, { forcePath });
+      const resolutions = resolver.resolveAll(name, { forcePath, skipFunctions });
       const found = resolutions[0].kind !== 'not-found';
       if (!found) {
         exitCode = 1;

@@ -355,7 +355,7 @@ export class SecurityDclExecutor {
       const upper = name.toUpperCase();
       if (!this.catalog.roleExists(upper) && !ORACLE_SYSTEM_PRIVILEGES.has(upper) && !isAdministrativePrivilege(upper)) {
         if (/\s/.test(upper)) throw new OracleError(990, 'missing or invalid privilege');
-        throw this.failure(ORACLE_ERRORS.ORA_01919, upper);
+        throw this.failure(this.privileges.mayGrantAnyRole() ? ORACLE_ERRORS.ORA_01919 : ORACLE_ERRORS.ORA_01924, upper);
       }
     }
   }
@@ -735,7 +735,7 @@ export class SecurityDclExecutor {
     });
     const schema = resolved.schema;
     // Commenting on a foreign schema requires COMMENT ANY TABLE.
-    this.privileges.requireTableOperation(schema, resolved.name, 'COMMENT ANY TABLE', []);
+    this.privileges.requireTableOperation(schema, resolved.name, 'COMMENT ANY TABLE', [], 'COMMENT');
     const tableName = resolved.name;
     const meta = this.storage.getTableMeta(schema, tableName);
     if (meta == null && !this.grantableObjectExists(schema, tableName)) throw missingRelation(schema, tableName);

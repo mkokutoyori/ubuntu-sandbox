@@ -35,6 +35,6 @@ export class LinuxPC extends LinuxMachine {
       y = d ?? 0;
     }
     super(type, name, x, y, LINUX_PC_PROFILE);
-    installOracleClientHooks(this as unknown as HostCapableDevice, this.id, this.executor);
+    installOracleClientHooks(this as unknown as HostCapableDevice, this.executor);
   }
 }
