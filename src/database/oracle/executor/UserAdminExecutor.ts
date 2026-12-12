@@ -73,14 +73,14 @@ export class UserAdminExecutor {
     const catalog = this.catalog;
     if (stmt.username.toUpperCase() === 'PUBLIC') throw new OracleError(1935, 'missing or invalid user name');
     if (stmt.username === '' || stmt.password === '') throw oracleFailure(ORACLE_ERRORS.ORA_01741);
-    if (catalog.userExists(stmt.username) || catalog.roleExists(stmt.username)) {
-      throw new OracleError(1920, `user name '${stmt.username.toUpperCase()}' conflicts with another user or role name`);
-    }
-    this.assertTablespaces(stmt.defaultTablespace, stmt.temporaryTablespace, stmt.quota);
     const profileName = (stmt.profile || 'DEFAULT').toUpperCase();
     if (stmt.profile && !catalog.profileExists(profileName)) {
       throw new OracleError(2380, `profile ${profileName} does not exist`);
     }
+    if (catalog.userExists(stmt.username) || catalog.roleExists(stmt.username)) {
+      throw new OracleError(1920, `user name '${stmt.username.toUpperCase()}' conflicts with another user or role name`);
+    }
+    this.assertTablespaces(stmt.defaultTablespace, stmt.temporaryTablespace, stmt.quota);
     const username = stmt.username.toUpperCase();
     const authType = stmt.authenticationKind ?? (stmt.password ? 'PASSWORD' : 'PASSWORD');
     // Reject weak passwords up-front when the chosen profile carries a

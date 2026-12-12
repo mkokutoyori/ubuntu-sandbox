@@ -265,7 +265,7 @@ export const ORACLE_ERRORS = {
   ORA_28201: 'ORA-28201: An invalid command was used to enable secure application role "%s".',
   ORA_01924: 'ORA-01924: Role "%s" not granted or does not exist.',
   ORA_04042: 'ORA-04042: procedure, function, package, or package body does not exist',
-  ORA_01927: 'ORA-01927: A privilege cannot be revoked if you did not grant it.',
+  ORA_01927: 'ORA-01927: cannot REVOKE privileges you did not grant',
   ORA_24244: 'ORA-24244: invalid host or port for access control list (ACL) assignment',
   ORA_24245: 'ORA-24245: invalid network privilege',
   ORA_46114: 'ORA-46114: A valid RAS ACL name %s not found.',
@@ -390,7 +390,7 @@ export const ORACLE_ERRORS = {
   // ── Account Errors ──
   /** Account is locked */
   ORA_28000: 'ORA-28000: the account is locked',
-  ORA_00988: 'ORA-00988: missing or invalid passwords',
+  ORA_00988: 'ORA-00988: missing or invalid password(s)',
   /** Password has expired */
   ORA_28001: 'ORA-28001: the password has expired',
 
@@ -413,7 +413,7 @@ export const ORACLE_ERRORS = {
   /** Role does not exist */
   ORA_01700: 'ORA-01700: duplicate username in list',
   ORA_01741: 'ORA-01741: illegal zero-length identifier',
-  ORA_01951: 'ORA-01951: Role "%s" not granted to "%s".',
+  ORA_01951: 'ORA-01951: ROLE \'%s\' not granted to \'%s\'',
   ORA_01952: 'ORA-01952: system privileges not granted to \'%s\'',
   ORA_01955: 'ORA-01955: Role "%s" not granted to the user.',
   ORA_02224: 'ORA-02224: invalid privilege on a table',
@@ -423,7 +423,7 @@ export const ORACLE_ERRORS = {
   ORA_02305: 'ORA-02305: only EXECUTE, DEBUG, and UNDER privileges are valid for types',
   ORA_00969: 'ORA-00969: missing ON keyword',
   ORA_00993: 'ORA-00993: missing GRANT keyword',
-  ORA_01919: 'ORA-01919: Role \'%s\' does not exist.',
+  ORA_01919: 'ORA-01919: role \'%s\' does not exist',
 
   // ── Miscellaneous ──
   /** Deadlock detected */
