@@ -50,7 +50,7 @@ describe('aggregates, FETCH and ORDER BY errors', () => {
     expect(caretLine(out, 'UPDATE z_g SET v = 1 WHERE SUM(v) > 1')).toBe(`${' '.repeat(27)}*`);
   });
   it('ORA-00979 names the column', async () => {
-    expect(flatten(await run(...SETUP, 'SELECT g, v FROM z_g GROUP BY g;'))).toContain('ORA-00979: "V": must appear in the GROUP BY clause or be used in an aggregate function');
+    expect(flatten(await run(...SETUP, 'SELECT g, v FROM z_g GROUP BY g;'))).toContain('ORA-00979: not a GROUP BY expression');
   });
   it('FETCH FIRST n PERCENT', async () => {
     expect(flatten(await run(...SETUP, 'SELECT id FROM z_g ORDER BY id FETCH FIRST 50 PERCENT ROWS ONLY;'))).toMatch(/ID -+ 1 2 ?$/);

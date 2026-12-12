@@ -43,11 +43,11 @@ describe('ambiguity, USING and aggregates', () => {
   });
   it('SUM of text and AVG of a date are typed errors', async () => {
     const out = await lab('select sum(b) from t;', 'select avg(c) from t;');
-    expect(out).toContain(caret('select sum(b) from t', 11, "ORA-01722: unable to convert string value containing 'x' to a number: B"));
+    expect(out).toContain(caret('select sum(b) from t', 11, "ORA-01722: invalid number"));
     expect(out).toContain(caret('select avg(c) from t', 11, 'ORA-00932: inconsistent datatypes: expected NUMBER got DATE'));
   });
   it('HAVING without GROUP BY names the ungrouped column', async () => {
-    expect(await lab('select a from t having a > 1;')).toContain(caret('select a from t having a > 1', 23, 'ORA-00979: "A": must appear in the GROUP BY clause or be used in an aggregate function'));
+    expect(await lab('select a from t having a > 1;')).toContain(caret('select a from t having a > 1', 23, 'ORA-00979: not a GROUP BY expression'));
   });
   it('LEVEL without CONNECT BY is ORA-01788', async () => {
     expect(await lab('select level from t;')).toContain(caret('select level from t', 18, 'ORA-01788: CONNECT BY clause required in this query block'));

@@ -267,9 +267,12 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       return bare === null || !/^\s*create\s+table\b/i.test(sql) ? null : bare.index + bare[0].length;
     }
     case '01722': {
-      const text = /invalid string value: ([\s\S]*)$/.exec(message)?.[1];
-      const at = text === undefined ? -1 : sql.indexOf(`'${text.replace(/'/g, "''")}'`);
-      return at < 0 ? null : at;
+      const literal = /'(?:[^']|'')*'/g;
+      for (const match of sql.matchAll(literal)) if (!Number.isFinite(Number(match[0].slice(1, -1).trim())) || match[0].slice(1, -1).trim() === '') return match.index!;
+      const filter = /\bwhere\s+/i.exec(sql);
+      if (filter !== null) return filter.index + filter[0].length;
+      const first = /^\s*select\s+(?:distinct\s+|unique\s+|all\s+)?/i.exec(sql);
+      return first === null ? null : first[0].length;
     }
     case '01727': case '01723': { const size = /\b(?:number|varchar2|nvarchar2|char|nchar)\s*\(\s*\d+/i.exec(sql); return size === null ? null : size.index + size[0].length; }
     case '00957': return /^\s*create\s+(?:unique\s+|bitmap\s+)?index\b/i.test(sql) ? duplicateIndexColumnOffset(sql) : /^\s*update\b/i.test(sql) ? duplicateAssignmentOffset(sql) : duplicateColumnOffset(sql);

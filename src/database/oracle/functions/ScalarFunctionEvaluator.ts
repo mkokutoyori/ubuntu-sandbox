@@ -22,7 +22,7 @@ import type { ExecutionContext } from '../../engine/executor/BaseExecutor';
 // scalar evaluator and the PL/SQL interpreter cannot drift apart.
 import { coerceDateValue as coerceDate, formatDateValue as formatDate, fractionTextOf, parseDateText, parseTimestampText, zoneTextOf } from './dateSupport';
 import { renderDateFormat, tokenizeDateInputFormat } from './dateFormatModel';
-import { ORACLE_ERRORS, oracleErrorCode } from '../OracleConfig';
+import { ORACLE_ERRORS, oracleError, oracleErrorCode } from '../OracleConfig';
 import { RawValue, rawCell } from './RawValue';
 import { collationFor, binarySortKeyHex } from '../nls/Collation';
 import { DEFAULT_NUMBER_LOCALE, dateLanguageWith, sortNameWith, numberLocaleWith, type NlsSettings, type NumberLocale } from '../nls/NlsSettings';
@@ -107,10 +107,7 @@ export class ScalarFunctionEvaluator {
     } catch (error) {
       const argument = expr.args[index];
       if (!(error instanceof OracleError) || error.position !== undefined || argument === undefined) throw error;
-      if (argument.type === 'Identifier' && /unable to convert string value containing '.*' to a number:\n/.test(error.message)) {
-        const named = error.message.replace(/to a number:\n/, `to a number: ${argument.name.toUpperCase()}\n`);
-        throw new OracleError(oracleErrorCode(error.message), named, expr.position.offset);
-      }
+      if (argument.type === 'Identifier' && expr.name.toUpperCase() === 'TO_NUMBER' && error.message === oracleError(ORACLE_ERRORS.ORA_01722)) throw new OracleError(oracleErrorCode(error.message), error.message, expr.position.offset);
       throw new OracleError(oracleErrorCode(error.message), error.message, argument.position.offset);
     }
   }
@@ -121,7 +118,7 @@ export class ScalarFunctionEvaluator {
       if (typeof value !== 'string') continue;
       if ((name === 'ROUND' || name === 'TRUNC') && (args[0] instanceof Date || (typeof args[0] === 'string' && this.wallDate(args[0]) != null))) continue;
       const trimmed = value.trim();
-      if (trimmed === '' || !Number.isFinite(Number(trimmed))) this.atArgument(expr, index, () => { throw invalidNumber(value); });
+      if (trimmed === '' || !Number.isFinite(Number(trimmed))) this.atArgument(expr, index, () => { throw invalidNumber(); });
     }
     if (name === 'CHR' && typeof args[0] === 'number' && args[0] < 0) this.atFunction(expr, () => { throw oracleFailure(ORACLE_ERRORS.ORA_01426); });
   }
@@ -285,7 +282,7 @@ export class ScalarFunctionEvaluator {
         const text = String(args[0]);
         if (args[1] != null) return toBinaryFloating(this.atArgument(expr, 0, () => parseNumberModel(text, String(args[1]), this.numberLocale(args[2]))), target);
         const converted = parseBinaryFloating(text, target);
-        if (converted === undefined) return this.atArgument(expr, 0, () => { throw invalidNumber(text); });
+        if (converted === undefined) return this.atArgument(expr, 0, () => { throw invalidNumber(); });
         return converted;
       }
       case 'TO_NUMBER': {
@@ -296,7 +293,7 @@ export class ScalarFunctionEvaluator {
         const text = String(args[0]);
         if (locale.decimal !== '.' && text.includes('.')) throw new OracleError(1722, 'invalid number');
         const n = Number(locale.decimal === '.' ? args[0] : text.replace(locale.decimal, '.'));
-        if (isNaN(n)) return this.atArgument(expr, 0, () => { throw invalidNumber(text); });
+        if (isNaN(n)) return this.atArgument(expr, 0, () => { throw invalidNumber(); });
         return n;
       }
       case 'TO_DATE': {

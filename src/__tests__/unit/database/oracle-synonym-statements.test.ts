@@ -50,7 +50,7 @@ describe('synonyms', () => {
   it('ALTER SYNONYM COMPILE', async () => {
     const out = await sql(...SETUP, 'alter synonym z_syn compile;', 'alter synonym z_gone compile;');
     expect(out).toContain('Synonym altered.');
-    expect(out).toContain(refusal('alter synonym z_gone compile', 6, 'ORA-00942: table or view "SYS"."Z_GONE" does not exist'));
+    expect(out).toContain(refusal('alter synonym z_gone compile', 6, 'ORA-00942: table or view does not exist'));
   });
   it('COMMENT ON TABLE through a synonym comments the base table', async () => {
     const out = await sql(...SETUP, "comment on table z_syn is 'x';", "SELECT comments FROM user_tab_comments WHERE table_name = 'Z_T';");
@@ -61,7 +61,7 @@ describe('synonyms', () => {
   it('TRUNCATE TABLE does not follow a synonym', async () => {
     const statement = 'truncate table z_syn';
     const out = await sql(...SETUP, `${statement};`, 'SELECT count(*) FROM z_t;');
-    expect(out).toContain(refusal(statement, 15, 'ORA-00942: table or view "SYS"."Z_SYN" does not exist'));
+    expect(out).toContain(refusal(statement, 15, 'ORA-00942: table or view does not exist'));
     expect(flat(out)).toContain('COUNT(*) ---------- 1');
   });
 });

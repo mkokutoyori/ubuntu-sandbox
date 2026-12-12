@@ -192,7 +192,7 @@ export class SecurityDclExecutor {
 
   private assertGrantableObjectExists(schema: string, objName: string): void {
     if (!this.grantableObjectExists(schema, objName)) {
-      throw missingRelation(schema, objName);
+      throw missingRelation();
     }
   }
 
@@ -738,7 +738,7 @@ export class SecurityDclExecutor {
     this.privileges.requireTableOperation(schema, resolved.name, 'COMMENT ANY TABLE', [], 'COMMENT');
     const tableName = resolved.name;
     const meta = this.storage.getTableMeta(schema, tableName);
-    if (meta == null && !this.grantableObjectExists(schema, tableName)) throw missingRelation(schema, tableName);
+    if (meta == null && !this.grantableObjectExists(schema, tableName)) throw missingRelation();
     if (stmt.target === 'COLUMN' && stmt.columnName && meta != null && !meta.columns.some(column => column.name.toUpperCase() === stmt.columnName!.toUpperCase())) {
       throw this.failure(ORACLE_ERRORS.ORA_00904, stmt.columnName.toUpperCase());
     }

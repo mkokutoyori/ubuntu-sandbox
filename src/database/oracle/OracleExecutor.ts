@@ -346,12 +346,12 @@ export class OracleExecutor extends BaseExecutor {
     if (value === null || value === undefined) return null;
     if (target === 'BINARY_DOUBLE' || target === 'BINARY_FLOAT') {
       const converted = typeof value === 'number' ? toBinaryFloating(value, target) : parseBinaryFloating(String(value), target);
-      if (converted === undefined) throw invalidNumber(String(value));
+      if (converted === undefined) throw invalidNumber();
       return converted;
     }
     if (/^(NUMBER|INTEGER|INT|SMALLINT|FLOAT|DECIMAL|NUMERIC|DOUBLE PRECISION|REAL)$/.test(target)) {
       const number = typeof value === 'number' ? binaryFloatingAsNumber(value) : Number(String(value).trim());
-      if (Number.isNaN(number)) throw invalidNumber(String(value));
+      if (Number.isNaN(number)) throw invalidNumber();
       if (/^(INTEGER|INT|SMALLINT)$/.test(target)) return roundNumber(number, 0);
       if (target === 'NUMBER' && spec?.precision !== undefined) {
         const scale = spec.scale ?? 0;
@@ -1381,7 +1381,7 @@ export class OracleExecutor extends BaseExecutor {
         if (s.target === 'TABLE') {
           this.privileges.requireTableOperation(schema, name, 'ANALYZE ANY', []);
           if (!this.storage.tableExists(schema, name)) {
-            throw missingRelation(schema, name);
+            throw missingRelation();
           }
           if (s.action === 'COMPUTE_STATISTICS' || s.action === 'ESTIMATE_STATISTICS') {
             this.instance.attachStatistics(this.storage).gatherTableStats(schema, name, 1.0, undefined, true);
@@ -3101,7 +3101,7 @@ export class OracleExecutor extends BaseExecutor {
     if (expr.type === 'Identifier') {
       if (withoutGroupBy) throw new OracleError(937, 'not a single-group group function', expr.position.offset);
       const qualifier = (expr as IdentifierExpr).table;
-      throw this.positionedFailure(expr.position.offset, ORACLE_ERRORS.ORA_00979, qualifier === undefined ? `"${expr.name.toUpperCase()}"` : `"${qualifier.toUpperCase()}"."${expr.name.toUpperCase()}"`);
+      throw this.positionedFailure(expr.position.offset, ORACLE_ERRORS.ORA_00979);
     }
   }
 
@@ -3531,7 +3531,7 @@ export class OracleExecutor extends BaseExecutor {
   private aggregateOperand(expr: FunctionCallExpr, value: CellValue): number {
     const argument = expr.args[0];
     if (typeof value !== 'string' || (value.trim() !== '' && Number.isFinite(Number(value)))) return Number(value);
-    const failure = invalidNumber(value, argument.type === 'Identifier' ? argument.name.toUpperCase() : undefined);
+    const failure = invalidNumber();
     throw new OracleError(oracleErrorCode(failure.message), failure.message, argument.position.offset);
   }
 
@@ -4431,7 +4431,7 @@ export class OracleExecutor extends BaseExecutor {
 
   private requireTableMeta(schema: string, tableName: string): TableMeta {
     const meta = this.storage.getTableMeta(schema, tableName);
-    if (!meta) throw missingRelation(schema, tableName);
+    if (!meta) throw missingRelation();
     return meta;
   }
 
@@ -5342,7 +5342,7 @@ export class OracleExecutor extends BaseExecutor {
     const literal = col.defaultValue;
     if (/^(NUMBER|INTEGER|INT|FLOAT|SMALLINT|DECIMAL|NUMERIC|BINARY_FLOAT|BINARY_DOUBLE)$/.test(typeName) && literal?.type === 'Literal'
       && literal.dataType === 'string' && typeof literal.value === 'string' && !Number.isFinite(Number(literal.value.trim() === '' ? NaN : literal.value))) {
-      throw new OracleError(1722, `unable to convert string value containing '${literal.value}' to a number:\n${oracleError(ORACLE_ERRORS.ORA_03302, literal.value)}`);
+      throw invalidNumber();
     }
   }
 
@@ -5581,7 +5581,7 @@ export class OracleExecutor extends BaseExecutor {
 
     if (!this.storage.tableExists(schema, tableName)) {
       if (stmt.ifExists) return emptyResult('');
-      throw missingRelation(schema, tableName);
+      throw missingRelation();
     }
 
     // A parent referenced by enabled foreign keys needs CASCADE
@@ -5706,7 +5706,7 @@ export class OracleExecutor extends BaseExecutor {
     const tableName = stmt.name.toUpperCase();
     this.privileges.requireTableOperation(schema, tableName, 'ALTER ANY TABLE', ['ALTER']);
     if (!this.storage.tableExists(schema, tableName)) {
-      throw missingRelation(schema, tableName);
+      throw missingRelation();
     }
 
     if (stmt.actions.length === 0) throw new OracleError(2210, ORACLE_ERRORS.ORA_02210.replace(/^ORA-\d+: /, ''));
@@ -6064,7 +6064,7 @@ export class OracleExecutor extends BaseExecutor {
     const parent = parentName === tableName
       ? { columns: ownColumns, constraints: ownConstraints }
       : this.storage.getTableMeta(schema, parentName);
-    if (!parent) throw missingRelation('PUBLIC', parentName);
+    if (!parent) throw missingRelation();
     for (const column of fk.columns) {
       if (!ownColumns.some(own => own.name.toUpperCase() === column)) throw new OracleError(904, `"${column}": invalid identifier`);
     }
@@ -6239,7 +6239,7 @@ export class OracleExecutor extends BaseExecutor {
     const indexName = stmt.name.toUpperCase();
     const tableName = stmt.table.toUpperCase();
     if (!this.storage.tableExists(schema, tableName)) {
-      throw missingRelation(schema, tableName);
+      throw missingRelation();
     }
     if (this.storage.getIndexes(schema).some(i => i.name === indexName)) {
       throw new OracleError(955, 'name is already used by an existing object');
@@ -6437,7 +6437,7 @@ export class OracleExecutor extends BaseExecutor {
     const schema = this.resolveSchema(stmt.schema);
     const name = stmt.name.toUpperCase();
     if (!this.storage.viewExists(schema, name)) {
-      throw missingRelation(schema, name);
+      throw missingRelation();
     }
     (this.catalog as OracleCatalog).invalidateDependentsOf(schema, name);
     this.storage.dropView(schema, name);
@@ -6795,7 +6795,7 @@ export class OracleExecutor extends BaseExecutor {
   private executeAlterView(stmt: import('../engine/parser/ASTNode').AlterViewStatement): ResultSet {
     const schema = this.resolveSchema(stmt.schema);
     const view = this.storage.getViewMeta(schema, stmt.name.toUpperCase());
-    if (!view) throw missingRelation(schema, stmt.name);
+    if (!view) throw missingRelation();
     if (stmt.editioningOnly) this.refuse(ORACLE_ERRORS.ORA_42310);
     try {
       this.executeSelect(view.queryAST as SelectStatement);
@@ -7615,7 +7615,7 @@ export class OracleExecutor extends BaseExecutor {
   private toNumber(value: CellValue): number {
     if (typeof value === 'number') return value;
     const n = Number(value);
-    if (isNaN(n)) throw invalidNumber(String(value));
+    if (isNaN(n)) throw invalidNumber();
     return n;
   }
 
@@ -7747,7 +7747,7 @@ export class OracleExecutor extends BaseExecutor {
     if (left === null || right === null) return false;
     if ((typeof left === 'number' && typeof right === 'string') || (typeof left === 'string' && typeof right === 'number')) {
       const text = typeof left === 'string' ? left : (right as string);
-      if (text.trim() === '' || Number.isNaN(Number(text.trim()))) throw invalidNumber(text);
+      if (text.trim() === '' || Number.isNaN(Number(text.trim()))) throw invalidNumber();
     }
     const cmp = this.compareValues(left, right);
     switch (op) {
