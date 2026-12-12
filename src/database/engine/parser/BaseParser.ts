@@ -1870,7 +1870,10 @@ export abstract class BaseParser {
         this.consumeRestOfStatement();
         actions.push({ action: 'DROP_UNUSED_COLUMNS' });
       } else if (this.matchKeyword('COLUMN')) {
-        actions.push({ action: 'DROP_COLUMN', columnName: this.expectIdentifier() });
+        const columnName = this.expectIdentifier();
+        const cascadeConstraints = this.matchKeyword('CASCADE') && this.matchWord('CONSTRAINTS');
+        this.matchWord('INVALIDATE');
+        actions.push({ action: 'DROP_COLUMN', columnName, cascadeConstraints: cascadeConstraints || undefined });
       } else if (this.matchKeyword('CONSTRAINT')) {
         const constraintName = this.expectIdentifier();
         const cascade = this.matchKeyword('CASCADE');

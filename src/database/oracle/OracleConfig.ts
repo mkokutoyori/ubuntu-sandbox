@@ -102,6 +102,8 @@ export const ORACLE_ERRORS = {
   ORA_00030: 'ORA-00030: User session ID does not exist.',
   ORA_01550: 'ORA-01550: cannot drop system tablespace',
   ORA_03214: 'ORA-03214: The specified file size is smaller than the minimum blocks %s.',
+  ORA_12991: 'ORA-12991: column is referenced in a multi-column constraint',
+  ORA_12992: 'ORA-12992: cannot drop parent key column',
   ORA_12988: 'ORA-12988: cannot drop column from table owned by SYS',
   ORA_32771: 'ORA-32771: cannot add file to bigfile tablespace',
   ORA_01537: "ORA-01537: cannot add file '%s' - file already part of database",

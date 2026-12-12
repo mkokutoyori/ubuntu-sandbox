@@ -5617,18 +5617,24 @@ export class OracleExecutor extends BaseExecutor {
     throw new OracleError(oracleErrorCode(message), message.replace(/^ORA-\d+: /, ''));
   }
 
+  private foreignKeysReferencing(schema: string, tableName: string, target: ConstraintMeta): Array<{ meta: TableMeta; constraint: ConstraintMeta }> {
+    const meta = this.requireTableMeta(schema, tableName);
+    const dependants: Array<{ meta: TableMeta; constraint: ConstraintMeta }> = [];
+    for (const other of this.storage.getTableNames(schema)) {
+      const otherMeta = this.storage.getTableMeta(schema, other);
+      for (const c of otherMeta?.constraints ?? []) {
+        if (c.type !== 'FOREIGN_KEY' || c.refTable?.toUpperCase().split('.').pop() !== tableName) continue;
+        const referenced = c.refColumns && c.refColumns.length > 0 ? c.refColumns : meta.constraints.find(k => k.type === 'PRIMARY_KEY')?.columns;
+        if (referenced?.join(',') === target.columns.join(',') && otherMeta) dependants.push({ meta: otherMeta, constraint: c });
+      }
+    }
+    return dependants;
+  }
+
   private dropConstraintChecked(schema: string, tableName: string, target: ConstraintMeta, cascade: boolean, indexAction?: 'KEEP' | 'DROP'): void {
     const meta = this.requireTableMeta(schema, tableName);
     if (target.type === 'PRIMARY_KEY' || target.type === 'UNIQUE') {
-      const dependants: Array<{ meta: TableMeta; constraint: ConstraintMeta }> = [];
-      for (const other of this.storage.getTableNames(schema)) {
-        const otherMeta = this.storage.getTableMeta(schema, other);
-        for (const c of otherMeta?.constraints ?? []) {
-          if (c.type !== 'FOREIGN_KEY' || c.refTable?.toUpperCase().split('.').pop() !== tableName) continue;
-          const referenced = c.refColumns && c.refColumns.length > 0 ? c.refColumns : meta.constraints.find(k => k.type === 'PRIMARY_KEY')?.columns;
-          if (referenced?.join(',') === target.columns.join(',') && otherMeta) dependants.push({ meta: otherMeta, constraint: c });
-        }
-      }
+      const dependants = this.foreignKeysReferencing(schema, tableName, target);
       if (dependants.length > 0 && !cascade) this.refuse(ORACLE_ERRORS.ORA_02273);
       for (const { meta: childMeta, constraint } of dependants) childMeta.constraints = childMeta.constraints.filter(c => c !== constraint);
       const dropsIndex = indexAction === 'DROP' || (indexAction === undefined && target.indexReused !== true);
@@ -5756,7 +5762,7 @@ export class OracleExecutor extends BaseExecutor {
       } else if (action.action === 'DROP_COLUMN') {
         if (schema === 'SYS') this.refuse(ORACLE_ERRORS.ORA_12988);
         (this.catalog as OracleCatalog).invalidateDependentsOf(schema, tableName, action.columnName);
-        this.dropColumnChecked(schema, tableName, action.columnName.toUpperCase());
+        this.dropColumnChecked(schema, tableName, action.columnName.toUpperCase(), action.cascadeConstraints === true);
       } else if (action.action === 'SET_UNUSED') {
         if (schema === 'SYS') this.refuse(ORACLE_ERRORS.ORA_12988);
         const meta = this.requireTableMeta(schema, tableName);
@@ -5973,12 +5979,22 @@ export class OracleExecutor extends BaseExecutor {
    * it never enforced anything). Validates the existing rows before
    * enabling it and creates the PK/UNIQUE backing index.
    */
-  private dropColumnChecked(schema: string, tableName: string, columnName: string): void {
+  private dropColumnChecked(schema: string, tableName: string, columnName: string, cascadeConstraints = false): void {
     const meta = this.requireTableMeta(schema, tableName);
     if (!meta.columns.some(c => c.name.toUpperCase() === columnName)) {
       throw new OracleError(904, `"${columnName}": invalid identifier`);
     }
     if (meta.columns.length === 1) throw new OracleError(12983, 'cannot drop all columns in a table');
+    const affected = meta.constraints.filter(c => c.columns.some(column => column.toUpperCase() === columnName));
+    if (!cascadeConstraints) {
+      const referenced = affected.some(c => (c.type === 'PRIMARY_KEY' || c.type === 'UNIQUE') && this.foreignKeysReferencing(schema, tableName, c).length > 0);
+      if (referenced) this.refuse(ORACLE_ERRORS.ORA_12992);
+      if (affected.some(c => c.columns.length > 1)) this.refuse(ORACLE_ERRORS.ORA_12991);
+    }
+    for (const constraint of affected) this.dropConstraintChecked(schema, tableName, constraint, true);
+    for (const index of this.storage.getIndexes(schema)) {
+      if (index.tableName === tableName && index.columns.some(column => column.toUpperCase() === columnName)) this.storage.dropIndex(schema, index.name);
+    }
     this.storage.dropColumn(schema, tableName, columnName);
   }
 
@@ -6027,6 +6043,7 @@ export class OracleExecutor extends BaseExecutor {
       throw new OracleError(2264, 'name already used by an existing constraint');
     }
     if (tc.constraintType === 'PRIMARY_KEY' || tc.constraintType === 'UNIQUE') this.rejectLobKey(meta.columns, tc.columns, Math.max(0, this._lastSqlText.search(/\b(?:primary\s+key|unique)\b/i)));
+    if (tc.constraintType === 'PRIMARY_KEY' && meta.constraints.some(c => c.type === 'PRIMARY_KEY')) this.refuse(ORACLE_ERRORS.ORA_02260);
     const newC = this.constraintFromDefinition(tc, cname);
     if (newC.type === 'CHECK' && tc.checkExpr) this.requireCheckColumns(meta.columns, tc.checkExpr);
     if (newC.type === 'FOREIGN_KEY') {
