@@ -64,9 +64,9 @@ describe('read-only application user', () => {
     expect(rs.rows.flat().join(',')).toContain('ALICE');
   });
 
-  it('INSERT is refused with ORA-01031 (privilege known to exist but not granted)', () => {
+  it('INSERT is refused with ORA-41900 (privilege known to exist but not granted)', () => {
     const { executor } = makeReadOnlyUser();
-    expectFails(executor, "INSERT INTO appschema.customers VALUES (2, 'BOB')", 'ORA-01031');
+    expectFails(executor, "INSERT INTO appschema.customers VALUES (2, 'BOB')", 'ORA-41900');
   });
 
   it('CREATE TABLE (DDL) is refused with ORA-01031', () => {

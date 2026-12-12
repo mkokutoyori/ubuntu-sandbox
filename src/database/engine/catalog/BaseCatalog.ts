@@ -81,7 +81,7 @@ export abstract class BaseCatalog {
     const upper = username.toUpperCase();
     this.users.delete(upper);
     this.sysPrivileges = this.sysPrivileges.filter(p => p.grantee !== upper);
-    this.tabPrivileges = this.tabPrivileges.filter(p => p.grantee !== upper && p.objectSchema?.toUpperCase() !== upper);
+    this.tabPrivileges = this.tabPrivileges.filter(p => p.grantee !== upper && p.objectSchema?.toUpperCase() !== upper && !(p.privilege === 'INHERIT PRIVILEGES' && p.objectName?.toUpperCase() === upper));
     this.roleGrants = this.roleGrants.filter(rg => rg.grantee !== upper);
     this.schemaPrivileges = this.schemaPrivileges.filter(p => p.grantee !== upper && p.schema !== upper);
   }

@@ -21,7 +21,7 @@ beforeEach(() => {
 });
 
 const sql = (...lines: string[]) => server.executeCommand(`sqlplus -s / as sysdba <<'EOF'\n${lines.join('\n')}\nEXIT\nEOF`);
-const grants = "select 'G:' || count(*) from dba_tab_privs where table_name like 'C##Z\\_%' escape '\\';";
+const grants = "select 'G:' || count(*) from dba_tab_privs where table_name like 'C##Z\\_%' escape '\\' and privilege <> 'INHERIT PRIVILEGES';";
 const columnGrants = "select 'C:' || count(*) from dba_col_privs where table_name like 'C##Z\\_%' escape '\\';";
 const setup = ['create user c##z_a identified by "Abcd#1234";', 'create role c##z_r;', 'create table c##z_t(id number, v number);', 'create view c##z_v as select * from c##z_t;', 'create sequence c##z_s;',
   'grant select on c##z_t to c##z_a;', 'grant insert on c##z_t to c##z_r;', 'grant update (v) on c##z_t to c##z_a;', 'grant select on c##z_v to c##z_a;', 'grant select on c##z_s to c##z_a;'];

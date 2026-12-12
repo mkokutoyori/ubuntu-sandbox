@@ -1859,7 +1859,8 @@ export class SQLPlusSession {
 
   private renderSqlError(sql: string, err: unknown): string[] {
     if (err instanceof Error && oracleErrorCode(err.message) === 1436) return ['ERROR:', this.wrapErrorMessage(err.message.startsWith('ORA-') ? err.message : `ORA-01436: ${err.message}`), '', 'no rows selected'];
-    const srcLines = sql.replace(/;\s*$/, '').split('\n');
+    const written = this.blockSource !== null && this.blockSource.executed === sql ? this.blockSource.written : null;
+    const srcLines = (written ?? sql.replace(/;\s*$/, '')).split('\n');
     let line = 1;
     let column = 1;
     if (err instanceof ParserError) {
