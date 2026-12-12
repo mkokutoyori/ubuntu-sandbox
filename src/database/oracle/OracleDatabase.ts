@@ -1833,6 +1833,11 @@ export class OracleDatabase implements SqlCommandHost {
           if (msg.includes('PLS-00302')) return { handled: false, value: null };
           // Other PL/SQL diagnostics (ORA-04067, ORA-04068, …) surface
           // as the SQL error for this expression, like real Oracle.
+          if (/^PLS-00306: wrong number or types of arguments in call to '([^']+)'/.test(msg)) {
+            throw new OracleError(6553, `PLS-306: wrong number or types of arguments in call to '${/'([^']+)'/.exec(msg)![1]}'`);
+          }
+          if (/^ORA-06502: PL\/SQL: numeric or value error: character to number conversion error/.test(msg)) throw new OracleError(1722, 'invalid number');
+          if (/^ORA-04067/.test(msg)) throw new OracleError(4067, `${msg.replace(/^ORA-04067: /, '')}\nORA-06512: at line 1`);
           throw e instanceof Error ? e : new Error(msg);
         }
       }
@@ -2442,35 +2447,7 @@ export class OracleDatabase implements SqlCommandHost {
 
     executor.auditObjectAction('EXECUTE PROCEDURE', unit.schema, unit.name);
 
-    // Parse arguments
-    const args = argsStr ? argsStr.split(',').map(a => a.trim()) : [];
-
-    // Build variable map from parameters + arguments
-    const body = unit.body;
-
-    // Construct a PL/SQL block that declares params as variables and runs the body
-    let block = 'DECLARE\n';
-    for (let i = 0; i < unit.parameters.length; i++) {
-      const p = unit.parameters[i];
-      const argValue = args[i] ?? p.defaultValue ?? 'NULL';
-      block += `  ${p.name} ${p.dataType} := ${argValue};\n`;
-    }
-    // A stored body is `[local declarations] BEGIN … END` (the DECLARE
-    // keyword is implied by IS/AS in the unit header). Local declarations —
-    // variables, cursors, PRAGMA AUTONOMOUS_TRANSACTION — must stay in the
-    // declarative section of the wrapper block, never be wrapped as
-    // executable statements.
-    const upperBody = body.toUpperCase().trim();
-    if (upperBody.startsWith('DECLARE')) {
-      // Tolerated legacy form: merge into our open DECLARE section.
-      block += body.replace(/^\s*DECLARE\b/i, '');
-    } else if (upperBody.startsWith('BEGIN') || /\bBEGIN\b/i.test(body)) {
-      block += body;
-    } else {
-      // Bare statement list without BEGIN…END (not valid Oracle, but
-      // tolerated for units captured from loose sources).
-      block += 'BEGIN\n' + body + '\nEND;';
-    }
+    const block = `BEGIN ${name}${argsStr === '' && !/\(/.test(callExpr) ? '' : `(${argsStr})`}; END;`;
 
     if (ctx && unit.schema !== currentUser) {
       const savedUser = ctx.currentUser;
