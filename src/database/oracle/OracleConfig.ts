@@ -242,6 +242,10 @@ export const ORACLE_ERRORS = {
   /** Name already used by an existing constraint */
   ORA_02256: 'ORA-02256: number of referencing columns must match referenced columns',
   ORA_02267: 'ORA-02267: column type incompatible with referenced column type',
+  ORA_01439: 'ORA-01439: column to be modified must be empty to change datatype',
+  ORA_01440: 'ORA-01440: column to be modified must be empty to decrease precision or scale',
+  ORA_01441: 'ORA-01441: cannot decrease column length because some value is too big',
+  ORA_01463: 'ORA-01463: cannot modify column datatype with current constraint(s)',
   ORA_02270: 'ORA-02270: no matching unique or primary key for this column-list',
   ORA_02275: 'ORA-02275: such a referential constraint already exists in the table',
   ORA_02264: 'ORA-02264: name already used by an existing constraint',
