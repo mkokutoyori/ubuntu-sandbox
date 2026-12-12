@@ -2,7 +2,7 @@ import { rmanErrorCode } from './RmanMessages';
 
 const COLUMN = /column (\d+)/;
 
-const READS_ONE_TOKEN_AHEAD = /^(?:(?:restore|recover|validate|switch|backup)\s+database|(?:print|replace)\s+script|configure\s+device\s+type|crosscheck\s+(?:backupset|backuppiece|copy)|delete\s+(?:backuppiece|controlfilecopy))\s+$/i;
+const READS_ONE_TOKEN_AHEAD = /^(?:(?:restore|recover|validate|switch|backup)\s+database|(?:print|replace)\s+script|report\s+need\s+backup|configure\s+device\s+type|crosscheck\s+(?:backupset|backuppiece|copy)|delete\s+(?:backuppiece|controlfilecopy))\s+$/i;
 const TOKEN = /^(?:;|'[^']*'?|"[^"]*"?|[^\s;]+)/;
 
 export function echoedCommand(line: string, output: readonly string[]): string {

@@ -42,12 +42,16 @@ export class ReportCommand implements IRmanCommand<string[]> {
         return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'report', formatFailureTime(rmanWall(ctx))), RMAN_ERRORS.RMAN_06148));
       }
       if (/^(?:RECOVERY\s+WINDOW\s+OF\s+0+\s+DAYS?|DAYS\s+0+)$/i.test(suffix)) return ok(['no obsolete backups found', '']);
+      if (/^ORPHAN$/i.test(suffix)) return ok(['no obsolete backups found', '']);
       const activePolicy = suffix ? parsePolicySuffix(suffix, policy) : policy;
       const snap = catalog.listAll();
       if (snap.ok === false) return snap;
-      const { sets: obsolete, logs: obsoleteLogs } = findObsolescence(activePolicy, snap.value.sets, ctx.getArchivedLogs?.() ?? [], rmanNowMs(ctx));
+      const deviceFilter = /^DEVICE\s+TYPE\s+(DISK|SBT(?:_TAPE)?)$/i.exec(suffix)?.[1].toUpperCase();
+      const found = findObsolescence(activePolicy, snap.value.sets, ctx.getArchivedLogs?.() ?? [], rmanNowMs(ctx));
+      const obsoleteLogs = found.logs;
+      const obsolete = deviceFilter === undefined ? found.sets : found.sets.filter(set => set.pieces.some(piece => piece.deviceType === (deviceFilter === 'DISK' ? 'DISK' : 'SBT')));
       const lines = [
-        ...(suffix === '' ? ['RMAN retention policy will be applied to the command', `RMAN retention policy is set to ${activePolicy.describe().toLowerCase()}`] : []),
+        ...(!/^(?:REDUNDANCY|RECOVERY\s+WINDOW|DAYS)\b/i.test(suffix) ? ['RMAN retention policy will be applied to the command', `RMAN retention policy is set to ${activePolicy.describe().toLowerCase()}`] : []),
         ...(activePolicy.kind === 'recovery_window' && activePolicy.value > (Number(ctx.getSpfileParam('control_file_record_keep_time')) || 7) ? [rmanMessage(RMAN_ERRORS.RMAN_07553)] : []),
         ...(obsolete.length + obsoleteLogs.length === 0 ? ['no obsolete backups found'] : ['Report of obsolete backups and copies', ...obsoleteTableLines(obsolete, ctx, obsoleteLogs)]),
         '',
@@ -77,7 +81,7 @@ export class ReportCommand implements IRmanCommand<string[]> {
       lines.push('');
       return ok(lines);
     }
-    if (this.mode === 'SCHEMA' && /^AT\s+(?:TIME|SCN)\b/i.test(suffix)) {
+    if (this.mode === 'SCHEMA' && /^AT\s+(?:TIME|SCN|SEQUENCE)\b/i.test(suffix)) {
       return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'report', formatFailureTime(rmanWall(ctx))), RMAN_ERRORS.RMAN_06137));
     }
     if (this.mode === 'SCHEMA') {
