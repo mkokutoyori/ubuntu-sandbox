@@ -1,18 +1,31 @@
+import { SHOW_OPTIONS_NOT_ANSWERED, SQLPLUS_OPTIONS } from '@/database/oracle/commands/SqlPlusOptions';
+
 const ON_OFF = '{ON|OFF}';
+
+const SHOW_OPTIONS_WITH_ARGUMENTS: ReadonlySet<string> = new Set(['ERRORS', 'PARAMETERS', 'SPPARAMETERS']);
+
+const abbreviated = (name: string): string => {
+  const shortest = SQLPLUS_OPTIONS.find(([option]) => option === name)?.[1] ?? name.length;
+  return shortest < name.length ? `${name}/${name.slice(0, shortest)}` : name;
+};
+
+const options = (...names: string[]): string => `{${names.map(abbreviated).join('|')}}`;
+
+const SHOWN_OPTIONS = SQLPLUS_OPTIONS.map(([name]) => name).filter((name) => !SHOW_OPTIONS_WITH_ARGUMENTS.has(name) && !SHOW_OPTIONS_NOT_ANSWERED.has(name));
+
 const SCOPE = '[ {SCOPE=BOTH|SCOPE=MEMORY|SCOPE=SPFILE} ]';
 
 export const SQLPLUS_COMMAND_TEMPLATES: readonly string[] = [
-  `SET {LINESIZE/LIN|PAGESIZE/PAGES} <number>`,
-  'SET NEWPAGE/NEWP {<number>|NONE}',
-  `SET {SERVEROUTPUT/SERVEROUT|FEEDBACK/FEED|TIMING/TIM|HEADING/HEA|ECHO|VERIFY/VER|WRAP|TERMOUT/TERM|TRIMSPOOL/TRIMS|TRIMOUT/TRIM|TAB|DEFINE/DEF|AUTOCOMMIT/AUTO} ${ON_OFF}`,
-  'SET {COLSEP|NULL|SQLPROMPT} <text>',
-  'SET UNDERLINE/UND <text>',
+  `SET ${options('LINESIZE', 'PAGESIZE')} <number>`,
+  `SET ${options('NEWPAGE')} {<number>|NONE}`,
+  `SET ${options('SERVEROUTPUT', 'FEEDBACK', 'TIMING', 'HEADING', 'ECHO', 'VERIFY', 'WRAP', 'TERMOUT', 'TRIMSPOOL', 'TRIMOUT', 'TAB', 'DEFINE', 'AUTOCOMMIT')} ${ON_OFF}`,
+  `SET ${options('COLSEP', 'NULL', 'SQLPROMPT', 'UNDERLINE')} <text>`,
   'SET TRANSACTION {READ {ONLY|WRITE}|ISOLATION LEVEL {SERIALIZABLE|READ COMMITTED}|USE ROLLBACK SEGMENT <segment>}',
   'SET ROLE {ALL|NONE|<role>}',
   'SET CONSTRAINTS {ALL|<constraint>} {IMMEDIATE|DEFERRED}',
-  'SHOW {USER|CON_NAME|CON_ID|LINESIZE|PAGESIZE|NEWPAGE|SERVEROUTPUT|FEEDBACK|TIMING|AUTOCOMMIT|HEADING|SGA|ALL|RELEASE|SQLPROMPT|TAB|TRIMOUT}',
-  'SHOW {PARAMETER|PARAMETERS|SPPARAMETER|SPPARAMETERS} [<parameter>]',
-  'SHOW {ERRORS|ERR} [{FUNCTION|PROCEDURE|PACKAGE|PACKAGE BODY|TRIGGER|VIEW|TYPE|TYPE BODY} [<object>]]',
+  `SHOW/SHO {${SHOWN_OPTIONS.join('|')}}`,
+  'SHOW/SHO {PARAMETER|PARAMETERS|SPPARAMETER|SPPARAMETERS} [<parameter>]',
+  'SHOW/SHO {ERRORS|ERR} [{FUNCTION|PROCEDURE|PACKAGE|PACKAGE BODY|TRIGGER|VIEW|TYPE|TYPE BODY} [<object>]]',
   '{DESCRIBE/DESC} <object>',
   'CONNECT/CONN {<user>|<connect_string>}',
   'DISCONNECT/DISC',

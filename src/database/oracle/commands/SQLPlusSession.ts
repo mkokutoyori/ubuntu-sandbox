@@ -27,7 +27,8 @@ import { DEFAULT_OS_CONTEXT, type OsSecurityContext } from '../security/types';
 import type { ResultSet, ColumnMeta } from '../../engine/executor/ResultSet';
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, oracleErrorCode } from '../OracleConfig';
 import { INVALID_LOGON, logonIsMalformed, SqlPlusLoginDialog } from './SqlPlusLoginDialog';
-import { SQLPLUS_COPYRIGHT_LINE, SQLPLUS_RELEASE_LINE, SQLPLUS_RELEASE_NUMBER, SQLPLUS_VERSION_LINE } from './SqlPlusRelease';
+import { SQLPLUS_COMPATIBILITY, SQLPLUS_COPYRIGHT_LINE, SQLPLUS_RELEASE_LINE, SQLPLUS_RELEASE_NUMBER, SQLPLUS_VERSION_LINE } from './SqlPlusRelease';
+import { SQLPLUS_OPTIONS, sqlplusOptionNamed } from './SqlPlusOptions';
 import { defineListing, type SqlPlusDefineValue } from './SqlPlusDefine';
 import { DEFAULT_PAGE_LABEL, UNDEFINED_TITLE, runTitleCommand, titleListing, type SqlPlusTitle } from './SqlPlusTitle';
 import { readsUserProfile, restrictedCommandLabel, type SqlPlusRestrictLevel } from './SqlPlusRestriction';
@@ -95,7 +96,6 @@ export interface SQLPlusSettings {
   recsep: 'WRAP' | 'EACH' | 'OFF';
   recsepchar: string;
   newpage: number | 'NONE';
-  space: number;
   null_display: string;
   numwidth: number;
   describeAnnotation: boolean;
@@ -131,9 +131,15 @@ const DEFAULT_CONCAT = '.';
 
 const MAXIMUM_ARRAYSIZE = 5000;
 
-const ABBREVIATED_SET_OPTIONS: ReadonlyArray<readonly [string, number]> = [['ARRAYSIZE', 5], ['CMDSEP', 4], ['CONCAT', 3], ['SQLBLANKLINES', 5], ['SQLCASE', 4], ['SQLPREFIX', 6], ['SQLPROMPT', 4], ['SQLTERMINATOR', 4], ['SUFFIX', 3]];
+const SHOW_OPTION_WORD = /^[A-Za-z0-9]+/;
 
-const setOptionNamed = (word: string): string => ABBREVIATED_SET_OPTIONS.find(([name, shortest]) => word.length >= shortest && name.startsWith(word))?.[0] ?? word;
+const SQL_CONTINUE_PROMPT = '> ';
+
+const DEFAULT_MARKUP_LINES: readonly string[] = [
+  `markup HTML OFF HEAD "<style type='text/css'> body {font:10pt Arial,Helvetica,sans-serif; color:black; background:White;} p {font:10pt Arial,Helvetica,sans-serif; color:black; background:White;} table,tr,td {font:10pt Arial,Helvetica,sans-serif; color:Black; background:#f7f7e7; padding:0px 0px 0px 0px; margin:0px 0px 0px 0px;} th {font:bold 10pt Arial,Helvetica,sans-serif; color:#336699; background:#cccc99; padding:0px 0px 0px 0px;} h1 {font:16pt Arial,Helvetica,Geneva,sans-serif; color:#336699; background-color:White; border-bottom:1px solid #cccc99; margin-top:0pt; margin-bottom:0pt; padding:0px 0px 0px 0px;-`,
+  `} h2 {font:bold 10pt Arial,Helvetica,Geneva,sans-serif; color:#336699; background-color:White; margin-top:4pt; margin-bottom:0pt;} a {font:9pt Arial,Helvetica,sans-serif; color:#663300; background:#ffffff; margin-top:0pt; margin-bottom:0pt; vertical-align:top;}</style><title>SQL*Plus Report</title>" BODY "" TABLE "border='1' width='90%' align='center' summary='Script output'" SPOOL OFF ENTMAP ON PREFORMAT OFF`,
+  `markup CSV OFF DELIMITER , QUOTE ON`,
+];
 
 const SEPARATOR_CHARACTER_REFUSED = /^[A-Za-z0-9\s]$/;
 
@@ -151,6 +157,12 @@ function instanceReportLines(report: readonly string[]): string[] {
 
 const UNKNOWN_COMMAND_ECHO_LENGTH = 10;
 const UNKNOWN_COMMAND_HINT_AFTER = 4;
+
+function unknownOption(command: string, typed: string): string {
+  return typed.length > UNKNOWN_COMMAND_ECHO_LENGTH
+    ? oracleError(ORACLE_ERRORS.SP2_0735, command, typed.slice(0, UNKNOWN_COMMAND_ECHO_LENGTH))
+    : oracleError(ORACLE_ERRORS.SP2_0158, command, typed);
+}
 
 const TRAILING_BLANKS = / +$/;
 
@@ -475,7 +487,6 @@ export class SQLPlusSession {
       recsep: 'WRAP',
       recsepchar: ' ',
       newpage: 1,
-      space: 1,
       numwidth: 10,
       describeAnnotation: false,
       describeDepth: 1,
@@ -1128,7 +1139,7 @@ export class SQLPlusSession {
 
     if (trimmed.endsWith('-') && this.commands.some(command => command.matches(upper, trimmed))) {
       this.commandContinuation = trimmed.slice(0, -1);
-      return { output: [], exit: false, needsMoreInput: true, prompt: '> ' };
+      return { output: [], exit: false, needsMoreInput: true, prompt: SQL_CONTINUE_PROMPT };
     }
 
     for (const command of this.commands) {
@@ -1371,13 +1382,16 @@ export class SQLPlusSession {
       },
       {
         name: 'SET',
-        matches: prefixOnly('SET'),
-        run: (trimmed) => this.handleSet(trimmed.substring(4).trim()),
+        matches: (u) => u === 'SET' || u.startsWith('SET '),
+        run: (trimmed) => (trimmed.length === 3 ? this.ok([ORACLE_ERRORS.SP2_0545]) : this.handleSet(trimmed.substring(4).trim())),
       },
       {
         name: 'SHOW',
-        matches: (u) => u === 'SHOW' || u.startsWith('SHOW '),
-        run: (trimmed) => this.handleShow(trimmed.substring(4).trim()),
+        matches: (u) => /^SHOW?(?:\s|$)/.test(u),
+        run: (trimmed) => {
+          const options = trimmed.replace(/^\S+/, '');
+          return this.handleShow(this.withoutSqlTerminator(options) ?? options);
+        },
       },
       {
         name: 'DESCRIBE',
@@ -2018,22 +2032,21 @@ export class SQLPlusSession {
   // ── SET command ──────────────────────────────────────────────────
 
   private static readonly SET_OPTIONS_WITH_ONE_VALUE = new Set([
-    'LINESIZE', 'LIN', 'PAGESIZE', 'PAGES', 'FEEDBACK', 'FEED', 'HEADING', 'HEAD', 'HEADI', 'HEADIN', 'ECHO', 'VERIFY', 'VER', 'TIMING', 'TIMI', 'TIME', 'TRIMSPOOL', 'TRIMS',
-    'TRIMOUT', 'TRIMOU', 'TRIMO', 'TRIM', 'TAB', 'AUTOCOMMIT', 'AUTO', 'LONG', 'LONGCHUNKSIZE', 'NUMFORMAT', 'NUMF', 'NUMWIDTH', 'NUM', 'COLSEP', 'TERMOUT', 'TERM', 'UNDERLINE', 'UND', 'ARRAYSIZE', 'ARRAY',
-    'DEFINE', 'DEF', 'SCAN', 'SERVEROUTPUT', 'SERVEROUT', 'SPACE', 'NULL', 'WRAP', 'WRA', 'PAUSE', 'ESCAPE', 'ESC', 'NEWPAGE', 'NEWPAG', 'NEWPA', 'NEWP',
+    'LINESIZE', 'PAGESIZE', 'FEEDBACK', 'HEADING', 'ECHO', 'VERIFY', 'TIMING', 'TIME', 'TRIMSPOOL', 'TRIMOUT', 'TAB', 'AUTOCOMMIT', 'LONG', 'LONGCHUNKSIZE',
+    'NUMFORMAT', 'NUMWIDTH', 'COLSEP', 'TERMOUT', 'UNDERLINE', 'ARRAYSIZE', 'DEFINE', 'SCAN', 'SERVEROUTPUT', 'SPACE', 'NULL', 'WRAP', 'PAUSE', 'ESCAPE', 'NEWPAGE',
     'CMDSEP', 'SQLCASE', 'SQLTERMINATOR', 'SUFFIX', 'SQLPREFIX', 'SQLBLANKLINES', 'CONCAT',
   ]);
 
   private handleSet(args: string): SQLPlusResult {
     const tokens = args.split(/\s+/).filter(token => token.length > 0);
     const known = SQLPlusSession.SET_OPTIONS_WITH_ONE_VALUE;
-    if (tokens.length > 2 && known.has(setOptionNamed(tokens[0].toUpperCase()))) {
+    if (tokens.length > 2 && known.has(sqlplusOptionNamed(tokens[0].toUpperCase()))) {
       const groups: string[][] = [];
       for (let i = 0; i < tokens.length;) {
-        const option = setOptionNamed(tokens[i].toUpperCase());
+        const option = sqlplusOptionNamed(tokens[i].toUpperCase());
         if (!known.has(option) || i + 1 >= tokens.length) { groups.length = 0; break; }
         let end = i + 2;
-        if (option === 'SERVEROUTPUT' || option === 'SERVEROUT') {
+        if (option === 'SERVEROUTPUT') {
           while (end < tokens.length && ['SIZE', 'FORMAT', 'UNLIMITED'].includes(tokens[end].toUpperCase())) end += tokens[end].toUpperCase() === 'UNLIMITED' ? 1 : 2;
         }
         groups.push(tokens.slice(i, end));
@@ -2054,7 +2067,7 @@ export class SQLPlusSession {
 
   private handleSetOne(args: string): SQLPlusResult {
     const parts = args.split(/\s+/);
-    const option = setOptionNamed(parts[0]?.toUpperCase() ?? '');
+    const option = sqlplusOptionNamed(parts[0]?.toUpperCase() ?? '');
     const value = parts.slice(1).join(' ');
 
     switch (option) {
@@ -2106,17 +2119,17 @@ export class SQLPlusSession {
         if (value === '') return this.setRefusal(ORACLE_ERRORS.SP2_0311);
         this.settings.suffix = unquoted(value);
         break;
-      case 'LINESIZE': case 'LIN': {
+      case 'LINESIZE': {
         const parsed = parseInt(value);
         this.settings.linesize = isNaN(parsed) ? 80 : parsed;
         break;
       }
-      case 'PAGESIZE': case 'PAGES': {
+      case 'PAGESIZE': {
         const refusal = this.setInteger('pagesize', value, (setting) => { this.settings.pagesize = setting; });
         if (refusal) return refusal;
         break;
       }
-      case 'NUMFORMAT': case 'NUMF':
+      case 'NUMFORMAT':
         this.settings.numformat = value.replace(/^(['"])(.*)\1$/, '$2');
         break;
       case 'DESCRIBE': {
@@ -2137,7 +2150,7 @@ export class SQLPlusSession {
         }
         break;
       }
-      case 'NUMWIDTH': case 'NUM': {
+      case 'NUMWIDTH': {
         const refusal = this.setInteger('numwidth', value, (setting) => { this.settings.numwidth = setting; });
         if (refusal) return refusal;
         break;
@@ -2147,7 +2160,7 @@ export class SQLPlusSession {
         if (refusal) return refusal;
         break;
       }
-      case 'SERVEROUTPUT': case 'SERVEROUT': {
+      case 'SERVEROUTPUT': {
         const parsed = parseServerOutput(value, { enabled: this.settings.serveroutput, size: this.settings.serveroutputSize, format: this.settings.serveroutputFormat });
         if ('lines' in parsed) return this.ok(parsed.lines);
         this.settings.serveroutput = parsed.settings.enabled;
@@ -2156,14 +2169,14 @@ export class SQLPlusSession {
         if (this.executor) this.executor.updateContext({ serverOutput: this.settings.serveroutput, serverOutputLimit: this.settings.serveroutputSize });
         break;
       }
-      case 'FEEDBACK': case 'FEED':
+      case 'FEEDBACK':
         if (value.toUpperCase() === 'OFF') this.settings.feedbackRows = 0;
         else if (value.toUpperCase() === 'ON') this.settings.feedbackRows = 1;
         else if (/^\d+$/.test(value)) this.settings.feedbackRows = Number(value);
         this.settings.feedback = this.settings.feedbackRows > 0;
         if (this.executor) this.executor.updateContext({ feedback: this.settings.feedback });
         break;
-      case 'TIMING': case 'TIM': {
+      case 'TIMING': {
         const refusal = this.setOnOff('timing', value, (setting) => {
           this.settings.timing = setting;
           if (this.executor) this.executor.updateContext({ timing: setting });
@@ -2171,7 +2184,7 @@ export class SQLPlusSession {
         if (refusal) return refusal;
         break;
       }
-      case 'HEADING': case 'HEA': case 'HEAD': case 'HEADI': case 'HEADIN': {
+      case 'HEADING': {
         const refusal = this.setOnOff('heading', value, (setting) => { this.settings.heading = setting; });
         if (refusal) return refusal;
         break;
@@ -2181,12 +2194,12 @@ export class SQLPlusSession {
         if (refusal) return refusal;
         break;
       }
-      case 'VERIFY': case 'VER': {
+      case 'VERIFY': {
         const refusal = this.setOnOff('verify', value, (setting) => { this.settings.verify = setting; });
         if (refusal) return refusal;
         break;
       }
-      case 'AUTOCOMMIT': case 'AUTO':
+      case 'AUTOCOMMIT':
         this.settings.autocommit = value.toUpperCase() === 'ON';
         if (this.executor) this.executor.updateContext({ autoCommit: this.settings.autocommit });
         break;
@@ -2196,16 +2209,16 @@ export class SQLPlusSession {
       case 'NULL':
         this.settings.null_display = value.replace(/^"(.*)"$/, '$1').replace(/^'(.*)'$/, '$1');
         break;
-      case 'WRAP': case 'WRA': {
+      case 'WRAP': {
         const refusal = this.setOnOff('wrap', value, (setting) => { this.settings.wrap = setting; });
         if (refusal) return refusal;
         break;
       }
-      case 'UNDERLINE': case 'UND':
+      case 'UNDERLINE':
         if (value.toUpperCase() === 'OFF') this.settings.underline = '';
         else this.settings.underline = unquoted(value).charAt(0) || '-';
         break;
-      case 'HEADSEP': case 'HEADS': {
+      case 'HEADSEP': {
         const refusal = this.singleCharacterOption(value, 'headsep');
         if (refusal) return refusal;
         this.settings.headsep = value.toUpperCase() === 'OFF' ? '' : unquoted(value);
@@ -2218,7 +2231,7 @@ export class SQLPlusSession {
         this.settings.recsep = mode.setting;
         break;
       }
-      case 'NEWPAGE': case 'NEWPAG': case 'NEWPA': case 'NEWP': {
+      case 'NEWPAGE': {
         const refusal = this.setNewpage(value);
         if (refusal) return refusal;
         break;
@@ -2232,13 +2245,12 @@ export class SQLPlusSession {
       case 'SPACE':
         if (!/^\d+$/.test(value)) return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0268, 'space'));
         if (Number(value) > MAXIMUM_SPACE) return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0267, 'space', value, 0, MAXIMUM_SPACE));
-        this.settings.space = Number(value);
-        this.settings.colsep = ' '.repeat(this.settings.space);
+        this.settings.colsep = ' '.repeat(Number(value));
         break;
       case 'SQLPROMPT':
         this.settings.sqlprompt = value.replace(/^"(.*)"$/, '$1').replace(/^'(.*)'$/, '$1');
         break;
-      case 'ESCAPE': case 'ESC': case 'ESCA': case 'ESCAP': {
+      case 'ESCAPE': {
         if (value.toUpperCase() === 'ON') {
           this.settings.escape = DEFAULT_ESCAPE_CHARACTER;
           break;
@@ -2253,22 +2265,22 @@ export class SQLPlusSession {
         if (refusal) return refusal;
         break;
       }
-      case 'DEFINE': case 'DEF':
+      case 'DEFINE':
         if (!['ON', 'OFF'].includes(value.toUpperCase()) && SEPARATOR_CHARACTER_REFUSED.test(unquoted(value))) return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0272, 'define'));
         if (value.toUpperCase() === 'OFF') this.settings.define = '';
         else this.settings.define = value.toUpperCase() === 'ON' ? '&' : value.replace(/^(['"])(.)\1$/, '$2').charAt(0) || '&';
         break;
-      case 'TERMOUT': case 'TERM': {
+      case 'TERMOUT': {
         const refusal = this.setOnOff('termout', value, (setting) => { this.settings.termout = setting; });
         if (refusal) return refusal;
         break;
       }
-      case 'TRIMSPOOL': case 'TRIMS': {
+      case 'TRIMSPOOL': {
         const refusal = this.setOnOff('trimspool', value, (setting) => { this.settings.trimspool = setting; });
         if (refusal) return refusal;
         break;
       }
-      case 'TRIMOUT': case 'TRIMOU': case 'TRIMO': case 'TRIM': {
+      case 'TRIMOUT': {
         const refusal = this.setOnOff('trimout', value, (setting) => { this.settings.trimout = setting; });
         if (refusal) return refusal;
         break;
@@ -2279,7 +2291,7 @@ export class SQLPlusSession {
         break;
       }
       default:
-        return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0158, 'SET', parts[0]));
+        return this.setRefusal(unknownOption('SET', parts[0]));
     }
 
     return { output: [], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
@@ -2288,177 +2300,53 @@ export class SQLPlusSession {
   // ── SHOW command ─────────────────────────────────────────────────
 
   private handleShow(args: string): SQLPlusResult {
-    const option = args.trim().toUpperCase();
     const output: string[] = [];
-
-    switch (option) {
-      case 'USER':
-        output.push(`USER is "${this.currentUser}"`);
-        break;
-      case 'CON_NAME':
-        output.push('', `CON_NAME`, '------------------------------',
-          this.executor ? this.executor.getCurrentContainer().name : 'CDB$ROOT');
-        break;
-      case 'CON_ID':
-        output.push('', `CON_ID`, '------------------------------',
-          String(this.executor ? this.executor.getCurrentContainer().id : 1));
-        break;
-      case 'LINESIZE': case 'LIN':
-        output.push(`linesize ${this.settings.linesize}`);
-        break;
-      case 'PAGESIZE': case 'PAGES':
-        output.push(`pagesize ${this.settings.pagesize}`);
-        break;
-      case 'NUMWIDTH': case 'NUM':
-        output.push(`numwidth ${this.settings.numwidth}`);
-        break;
-      case 'LONG':
-        output.push(`long ${this.settings.long}`);
-        break;
-      case 'SERVEROUTPUT': case 'SERVEROUT':
-        output.push(this.describeServerOutput());
-        break;
-      case 'FEEDBACK': case 'FEED':
-        output.push(this.settings.feedbackRows > 0 ? `FEEDBACK ON for ${this.settings.feedbackRows} or more rows SQL_ID OFF` : 'feedback OFF SQL_ID OFF');
-        break;
-      case 'TIMING': case 'TIM':
-        output.push(`timing ${this.settings.timing ? 'ON' : 'OFF'}`);
-        break;
-      case 'AUTOCOMMIT': case 'AUTO':
-        output.push(`autocommit ${this.settings.autocommit ? 'ON' : 'OFF'}`);
-        break;
-      case 'HEADING': case 'HEA': case 'HEAD': case 'HEADI': case 'HEADIN':
-        output.push(`heading ${this.settings.heading ? 'ON' : 'OFF'}`);
-        break;
-      case 'SGA': {
-        if (!this.connected || !this.executor) {
-          output.push(ORACLE_ERRORS.SP2_0640);
-          break;
-        }
-        output.push('', ...this.db.instance.sgaReport());
+    let rest = args.trim();
+    while (rest !== '') {
+      const token = rest.split(/\s/)[0];
+      const typed = SQLPLUS_OPTIONS.some(([name]) => name === sqlplusOptionNamed(token.toUpperCase())) ? token : SHOW_OPTION_WORD.exec(token)?.[0] ?? token;
+      rest = rest.slice(typed.length).trimStart();
+      const option = sqlplusOptionNamed(typed.toUpperCase());
+      if (option === 'ERRORS') {
+        output.push(...this.renderShowErrors(rest === '' ? null : rest.toUpperCase()));
         break;
       }
-      case 'PARAMETER':
-      case 'PARAMETERS': {
-        if (!this.connected) {
-          output.push(ORACLE_ERRORS.SP2_0640);
-          break;
-        }
-        const params = this.sessionParameters();
-        output.push('');
-        output.push(padToWidth('NAME', 44) + padToWidth('TYPE', 12) + 'VALUE');
-        output.push('-'.repeat(44) + ' ' + '-'.repeat(11) + ' ' + '-'.repeat(30));
-        for (const [name, value] of [...params].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
-          const type = this.getParamTypeStr(value, name);
-          output.push(padToWidth(name, 44) + padToWidth(type, 12) + value);
-        }
+      if (option === 'PARAMETERS' || option === 'SPPARAMETERS') {
+        output.push(...this.showParameters(option, rest.split(/\s/)[0].toLowerCase()));
         break;
       }
-      case 'ALL':
-        output.push(`autocommit ${this.settings.autocommit ? 'ON' : 'OFF'}`);
-        output.push(`colsep "${this.settings.colsep}"`);
-        output.push(`echo ${this.settings.echo ? 'ON' : 'OFF'}`);
-        output.push(this.showSettingLine('ESCAPE')!);
-        output.push(`feedback ${this.settings.feedback ? 'ON' : 'OFF'}`);
-        output.push(`heading ${this.settings.heading ? 'ON' : 'OFF'}`);
-        output.push(`linesize ${this.settings.linesize}`);
-        output.push(`newpage ${this.settings.newpage}`);
-        output.push(`null "${this.settings.null_display}"`);
-        output.push(`pagesize ${this.settings.pagesize}`);
-        output.push(this.describeServerOutput());
-        output.push(`tab ${this.settings.tab ? 'ON' : 'OFF'}`);
-        output.push(`timing ${this.settings.timing ? 'ON' : 'OFF'}`);
-        output.push(`trimout ${this.settings.trimout ? 'ON' : 'OFF'}`);
-        output.push(`verify ${this.settings.verify ? 'ON' : 'OFF'}`);
-        output.push(`wrap ${this.settings.wrap ? 'ON' : 'OFF'}`);
-        break;
-      case 'ERRORS':
-        output.push(...this.renderShowErrors(null));
-        break;
-      case 'RELEASE':
-        output.push(`release ${SQLPLUS_RELEASE_NUMBER}`);
-        break;
-      case 'SQLCODE':
-        output.push(`sqlcode ${this.lastSqlCode}`);
-        break;
-      case 'TTITLE': case 'TTI': case 'TTIT': case 'TTITL':
-        output.push(...titleListing('ttitle', this.topTitle));
-        break;
-      case 'BTITLE': case 'BTI': case 'BTIT': case 'BTITL':
-        output.push(...titleListing('btitle', this.bottomTitle));
-        break;
-      case 'REPHEADER': case 'REPH': case 'REPHE': case 'REPHEA': case 'REPHEAD': case 'REPHEADE':
-        output.push(...titleListing('repheader', this.reportHeader));
-        break;
-      case 'REPFOOTER': case 'REPF': case 'REPFO': case 'REPFOO': case 'REPFOOT': case 'REPFOOTE':
-        output.push(...titleListing('repfooter', this.reportFooter));
-        break;
-      case 'SPOOL':
-        output.push(this.spool === null ? 'spool OFF' : `spool ON`);
-        break;
-      case 'RECYCLEBIN': case 'RECYC': case 'RECYCLE': case 'RECYCLEB': case 'RECYCLEBI': {
-        if (!this.connected || !this.executor) { output.push(ORACLE_ERRORS.SP2_0640, oracleError(ORACLE_ERRORS.SP2_0641, 'SHOW RECYCLEBIN')); break; }
-        const owner = this.executor.getContext().currentSchema;
-        const dropped = this.db.catalog.getRecyclebin()
-          .filter(entry => entry.owner === owner && entry.type === 'TABLE')
-          .sort((a, b) => a.originalName.localeCompare(b.originalName) || a.droptime.getTime() - b.droptime.getTime());
-        if (dropped.length === 0) break;
-        output.push('ORIGINAL NAME    RECYCLEBIN NAME                OBJECT TYPE  DROP TIME');
-        output.push(`${'-'.repeat(16)} ${'-'.repeat(30)} ${'-'.repeat(12)} ${'-'.repeat(19)}`);
-        for (const entry of dropped) output.push(`${padToWidth(entry.originalName, 16)} ${padToWidth(entry.objectName, 30)} ${padToWidth(entry.type, 12)} ${entry.droptime.toISOString().slice(0, 19).replace('T', ':')}`);
-        break;
-      }
-      case 'SQLPROMPT':
-        output.push(`sqlprompt "${this.settings.sqlprompt}"`);
-        break;
-      default: {
-        if (option.startsWith('ERRORS ') || option.startsWith('ERR ')) {
-          output.push(...this.renderShowErrors(option.replace(/^ERR(ORS)?\s+/, '')));
-          break;
-        }
-        // SHOW PARAMETER <name> — show matching parameters with TYPE column
-        if (option.startsWith('PARAMETER ') || option.startsWith('PARAMETERS ') || option === 'PARAMETER' || option === 'PARAMETERS') {
-          const search = option.replace(/^PARAMETERS?\s*/, '').toLowerCase();
-          if (this.connected) {
-            const params = this.sessionParameters();
-            const matching = [...params].filter(([name]) => !search || name.includes(search)).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-            if (matching.length > 0) {
-              output.push('', padToWidth('NAME', 37) + padToWidth('TYPE', 12) + 'VALUE');
-              output.push('-'.repeat(36) + ' ' + '-'.repeat(11) + ' ' + '-'.repeat(30));
-              for (const [name, value] of matching) {
-                output.push(padToWidth(name, 37) + padToWidth(this.getParamTypeStr(value, name), 12) + value);
-              }
-            }
-          } else {
-            output.push(ORACLE_ERRORS.SP2_0640);
-          }
-        // SHOW SPPARAMETER <name> — show server parameter file parameters
-        } else if (option.startsWith('SPPARAMETER ') || option.startsWith('SPPARAMETERS ') || option === 'SPPARAMETER' || option === 'SPPARAMETERS') {
-          const search = option.replace(/^SPPARAMETERS?\s*/, '').toLowerCase();
-          if (this.connected) {
-            const params = this.db.instance.getSpfileParameters();
-            output.push('');
-            output.push(padToWidth('SID', 10) + padToWidth('NAME', 44) + padToWidth('TYPE', 12) + 'VALUE');
-            output.push('-'.repeat(9) + ' ' + '-'.repeat(44) + ' ' + '-'.repeat(11) + ' ' + '-'.repeat(30));
-            for (const [name, value] of params) {
-              if (!search || name.includes(search)) {
-                const type = this.getParamTypeStr(value);
-                output.push(padToWidth('*', 10) + padToWidth(name, 44) + padToWidth(type, 12) + value);
-              }
-            }
-          } else {
-            output.push(ORACLE_ERRORS.SP2_0640);
-          }
-        } else {
-          const line = this.showSettingLine(option);
-          if (line !== null) output.push(line);
-          else if (option !== '') output.push(oracleError(ORACLE_ERRORS.SP2_0158, 'SHOW', args.trim()));
-        }
-        break;
-      }
+      output.push(...(this.showOptionLines(option) ?? [unknownOption('SHOW', typed)]));
     }
-
     return { output, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+  }
+
+  private showParameters(option: 'PARAMETERS' | 'SPPARAMETERS', search: string): string[] {
+    if (!this.connected) return [ORACLE_ERRORS.SP2_0640];
+    const type = (value: string, name?: string): string => padToWidth(this.getParamTypeStr(value, name), 12);
+    if (option === 'SPPARAMETERS') {
+      const matching = [...this.db.instance.getSpfileParameters()].filter(([name]) => name.includes(search));
+      if (matching.length === 0) return [];
+      return ['', padToWidth('SID', 9) + padToWidth('NAME', 30) + padToWidth('TYPE', 12) + 'VALUE', `${'-'.repeat(8)} ${'-'.repeat(29)} ${'-'.repeat(11)} ${'-'.repeat(28)}`,
+        ...matching.map(([name, value]) => padToWidth('*', 9) + padToWidth(name, 30) + type(value) + value)];
+    }
+    const matching = [...this.sessionParameters()].filter(([name]) => name.includes(search)).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    if (matching.length === 0) return [];
+    return ['', padToWidth('NAME', 37) + padToWidth('TYPE', 12) + 'VALUE', `${'-'.repeat(36)} ${'-'.repeat(11)} ${'-'.repeat(30)}`,
+      ...matching.map(([name, value]) => padToWidth(name, 37) + type(value, name) + value)];
+  }
+
+  private showRecyclebin(): string[] {
+    if (!this.connected || !this.executor) return [ORACLE_ERRORS.SP2_0640, oracleError(ORACLE_ERRORS.SP2_0641, 'SHOW RECYCLEBIN')];
+    const owner = this.executor.getContext().currentSchema;
+    const dropped = this.db.catalog.getRecyclebin()
+      .filter(entry => entry.owner === owner && entry.type === 'TABLE')
+      .sort((a, b) => a.originalName.localeCompare(b.originalName) || a.droptime.getTime() - b.droptime.getTime());
+    if (dropped.length === 0) return [];
+    return [
+      'ORIGINAL NAME    RECYCLEBIN NAME                OBJECT TYPE  DROP TIME',
+      `${'-'.repeat(16)} ${'-'.repeat(30)} ${'-'.repeat(12)} ${'-'.repeat(19)}`,
+      ...dropped.map(entry => `${padToWidth(entry.originalName, 16)} ${padToWidth(entry.objectName, 30)} ${padToWidth(entry.type, 12)} ${entry.droptime.toISOString().slice(0, 19).replace('T', ':')}`),
+    ];
   }
 
   private sessionParameters(): Map<string, string> {
@@ -2528,38 +2416,106 @@ export class SQLPlusSession {
     return this.settings.tab ? lines.map(blanksToTabs) : [...lines];
   }
 
-  private showSettingLine(option: string): string | null {
+  private showOptionLines(option: string): string[] | null {
     const onOff = (value: boolean): string => (value ? 'ON' : 'OFF');
     const hex = (text: string): string => `"${text}" (hex ${text.charCodeAt(0).toString(16).padStart(2, '0')})`;
-    switch (setOptionNamed(option)) {
-      case 'ARRAYSIZE': return `arraysize ${this.settings.arraysize}`;
-      case 'SQLTERMINATOR': return this.settings.sqlterminator === '' ? 'sqlterminator OFF' : `sqlterminator ${hex(this.settings.sqlterminator)}`;
-      case 'SQLCASE': return `sqlcase ${this.settings.sqlcase}`;
-      case 'SUFFIX': return `suffix "${this.settings.suffix}"`;
-      case 'CMDSEP': return this.settings.cmdsep === '' ? 'cmdsep OFF' : `cmdsep ${hex(this.settings.cmdsep)}`;
-      case 'SQLPREFIX': return this.settings.sqlprefix === '' ? 'sqlprefix OFF' : `sqlprefix ${hex(this.settings.sqlprefix)}`;
-      case 'SQLBLANKLINES': return `sqlblanklines ${onOff(this.settings.sqlblanklines)}`;
-      case 'VERIFY': case 'VER': return `verify ${onOff(this.settings.verify)}`;
-      case 'ECHO': return `echo ${onOff(this.settings.echo)}`;
-      case 'COLSEP': return `colsep "${this.settings.colsep}"`;
-      case 'UNDERLINE': case 'UND': return this.settings.underline === '' ? 'underline OFF' : `underline ${hex(this.settings.underline)}`;
-      case 'TERMOUT': case 'TERM': return `termout ${onOff(this.settings.termout)}`;
-      case 'NUMFORMAT': case 'NUMF': return `numformat "${this.settings.numformat}"`;
-      case 'DESCRIBE': return `describe ANNOTATION ${onOff(this.settings.describeAnnotation)} DEPTH ${this.settings.describeDepth} LINENUM ${onOff(this.settings.describeLinenum)} INDENT ${onOff(this.settings.describeIndent)}`;
-      case 'NULL': return `null "${this.settings.null_display}"`;
-      case 'WRAP': case 'WRA': return `wrap : lines will be ${this.settings.wrap ? 'wrapped' : 'truncated'}`;
-      case 'DEFINE': case 'DEF': return this.settings.define === '' ? 'define OFF' : `define ${hex(this.settings.define)}`;
-      case 'CONCAT': return this.settings.concat === '' ? 'concat OFF' : `concat ${hex(this.settings.concat)}`;
-      case 'ESCAPE': case 'ESC': case 'ESCA': case 'ESCAP': return this.settings.escape === '' ? 'escape OFF' : `escape ${hex(this.settings.escape)}`;
-      case 'SCAN': return `scan ${onOff(this.settings.scan)}`;
-      case 'HEADSEP': case 'HEADS': return this.settings.headsep === '' ? 'headsep OFF' : `headsep ${hex(this.settings.headsep)}`;
-      case 'RECSEP': return `recsep ${this.settings.recsep}`;
-      case 'NEWPAGE': case 'NEWPAG': case 'NEWPA': case 'NEWP': return `newpage ${this.settings.newpage}`;
-      case 'RECSEPCHAR': return `recsepchar ${hex(this.settings.recsepchar)}`;
-      case 'SPACE': return `space ${this.settings.space}`;
-      case 'TRIMSPOOL': case 'TRIMS': return `trimspool ${onOff(this.settings.trimspool)}`;
-      case 'TRIMOUT': case 'TRIMOU': case 'TRIMO': case 'TRIM': return `trimout ${onOff(this.settings.trimout)}`;
-      case 'TAB': return `tab ${onOff(this.settings.tab)}`;
+    const character = (name: string, value: string): string => (value === '' ? `${name} OFF` : `${name} ${hex(value)}`);
+    switch (option) {
+      case 'ALL': return SQLPLUS_OPTIONS.filter(([, , listedByShowAll]) => listedByShowAll).flatMap(([name]) => this.showOptionLines(name) ?? []);
+      case 'APPINFO': return ['appinfo is OFF and set to "SQL*Plus"'];
+      case 'ARRAYSIZE': return [`arraysize ${this.settings.arraysize}`];
+      case 'AUTOCOMMIT': return [`autocommit ${this.settings.autocommit ? 'IMMEDIATE' : 'OFF'}`];
+      case 'AUTOPRINT': return ['autoprint OFF'];
+      case 'AUTORECOVERY': return ['autorecovery OFF'];
+      case 'AUTOTRACE': return ['autotrace OFF'];
+      case 'BLOCKTERMINATOR': return [`blockterminator ${hex(BLOCK_TERMINATOR)}`];
+      case 'BTITLE': return titleListing('btitle', this.bottomTitle);
+      case 'BUFFER': return ['buffer SQL'];
+      case 'CLOSECURSOR': return ['closecursor OFF'];
+      case 'CMDSEP': return [character('cmdsep', this.settings.cmdsep)];
+      case 'COLINVISIBLE': return ['colinvisible OFF'];
+      case 'COLJSON': return ['coljson OFF'];
+      case 'COLSEP': return [`colsep "${this.settings.colsep}"`];
+      case 'COMPATIBILITY': return ['compatibility version NATIVE'];
+      case 'CONCAT': return [character('concat', this.settings.concat)];
+      case 'CON_ID': return ['', 'CON_ID', '------------------------------', String(this.executor ? this.executor.getCurrentContainer().id : 1)];
+      case 'CON_NAME': return ['', 'CON_NAME', '------------------------------', this.executor ? this.executor.getCurrentContainer().name : 'CDB$ROOT'];
+      case 'COPYCOMMIT': return ['copycommit 0'];
+      case 'COPYTYPECHECK': return ['COPYTYPECHECK is ON'];
+      case 'DEFINE': return [character('define', this.settings.define)];
+      case 'DESCRIBE': return [`describe ANNOTATION ${onOff(this.settings.describeAnnotation)} DEPTH ${this.settings.describeDepth} LINENUM ${onOff(this.settings.describeLinenum)} INDENT ${onOff(this.settings.describeIndent)}`];
+      case 'DOCUMENT': return ['document ON'];
+      case 'ECHO': return [`echo ${onOff(this.settings.echo && !this.silent)}`];
+      case 'EDITFILE': return ['editfile "afiedt.buf"'];
+      case 'EMBEDDED': return ['embedded OFF'];
+      case 'ERRORLOGGING': return ['errorlogging is OFF'];
+      case 'ESCAPE': return [character('escape', this.settings.escape)];
+      case 'ESCCHAR': return ['escchar OFF'];
+      case 'EXITCOMMIT': return ['exitcommit ON'];
+      case 'FEEDBACK': return [this.settings.feedbackRows > 0 ? `FEEDBACK ON for ${this.settings.feedbackRows} or more rows SQL_ID OFF` : 'feedback OFF SQL_ID OFF'];
+      case 'FLAGGER': return ['flagger OFF'];
+      case 'FLUSH': return ['flush ON'];
+      case 'FULLCOLNAME': return ['fullcolname OFF'];
+      case 'HEADING': return [`heading ${onOff(this.settings.heading)}`];
+      case 'HEADSEP': return [character('headsep', this.settings.headsep)];
+      case 'HISTORY': return ['history is OFF'];
+      case 'INSTANCE': return ['instance "local"'];
+      case 'JSONPRINT': return ['jsonprint NORMAL'];
+      case 'LINESIZE': return [`linesize ${this.settings.linesize}`];
+      case 'LOBOFFSET': return ['loboffset 1'];
+      case 'LOBPREFETCH': return ['lobprefetch 0'];
+      case 'LOGSOURCE': return ['logsource ""'];
+      case 'LONG': return [`long ${this.settings.long}`];
+      case 'LONGCHUNKSIZE': return ['longchunksize 80'];
+      case 'MARKUP': return [...DEFAULT_MARKUP_LINES];
+      case 'MAXDATA': return ['maxdata 0'];
+      case 'NETTIMEOUT': return ['nettimeout ON'];
+      case 'NEWPAGE': return [`newpage ${this.settings.newpage}`];
+      case 'NULL': return [`null "${this.settings.null_display}"`];
+      case 'NUMFORMAT': return [`numformat "${this.settings.numformat}"`];
+      case 'NUMWIDTH': return [`numwidth ${this.settings.numwidth}`];
+      case 'PAGESIZE': return [`pagesize ${this.settings.pagesize}`];
+      case 'PAUSE': return ['PAUSE is OFF'];
+      case 'RECSEP': return [`recsep ${this.settings.recsep}`];
+      case 'RECSEPCHAR': return [`recsepchar ${hex(this.settings.recsepchar)}`];
+      case 'RECYCLEBIN': return this.showRecyclebin();
+      case 'RELEASE': return [`release ${SQLPLUS_RELEASE_NUMBER}`];
+      case 'REPFOOTER': return titleListing('repfooter', this.reportFooter);
+      case 'REPHEADER': return titleListing('repheader', this.reportHeader);
+      case 'ROWLIMIT': return ['rowlimit OFF'];
+      case 'ROWPREFETCH': return ['rowprefetch 1'];
+      case 'SCAN': return [`scan ${onOff(this.settings.scan)}`];
+      case 'SECUREDCOL': return ['securedcol is OFF'];
+      case 'SERVEROUTPUT': return [this.describeServerOutput()];
+      case 'SGA': return !this.connected || !this.executor ? [ORACLE_ERRORS.SP2_0640] : ['', ...this.db.instance.sgaReport()];
+      case 'SHIFTINOUT': return ['shiftinout INVISIBLE'];
+      case 'SHOWMODE': return ['showmode OFF'];
+      case 'SPACE': return [`space ${this.settings.colsep.length}`];
+      case 'SPOOL': return [`spool ${onOff(this.spool !== null)}`];
+      case 'SQLBLANKLINES': return [`sqlblanklines ${onOff(this.settings.sqlblanklines)}`];
+      case 'SQLCASE': return [`sqlcase ${this.settings.sqlcase}`];
+      case 'SQLCODE': return [`sqlcode ${this.lastSqlCode}`];
+      case 'SQLCONTINUE': return [`sqlcontinue "${SQL_CONTINUE_PROMPT}"`];
+      case 'SQLNUMBER': return ['sqlnumber ON'];
+      case 'SQLPLUSCOMPATIBILITY': return [`sqlpluscompatibility ${SQLPLUS_COMPATIBILITY}`];
+      case 'SQLPREFIX': return [character('sqlprefix', this.settings.sqlprefix)];
+      case 'SQLPROMPT': return [`sqlprompt "${this.settings.sqlprompt}"`];
+      case 'SQLTERMINATOR': return [character('sqlterminator', this.settings.sqlterminator)];
+      case 'STATEMENTCACHE': return ['statementcache is 0'];
+      case 'SUFFIX': return [`suffix "${this.settings.suffix}"`];
+      case 'TAB': return [`tab ${onOff(this.settings.tab)}`];
+      case 'TERMOUT': return [`termout ${onOff(this.settings.termout)}`];
+      case 'TIME': return ['time OFF'];
+      case 'TIMING': return [`timing ${onOff(this.settings.timing)}`];
+      case 'TRIMOUT': return [`trimout ${onOff(this.settings.trimout)}`];
+      case 'TRIMSPOOL': return [`trimspool ${onOff(this.settings.trimspool)}`];
+      case 'TTITLE': return titleListing('ttitle', this.topTitle);
+      case 'UNDERLINE': return [character('underline', this.settings.underline)];
+      case 'USER': return [`USER is "${this.currentUser}"`];
+      case 'VERIFY': return [`verify ${onOff(this.settings.verify)}`];
+      case 'WRAP': return [`wrap : lines will be ${this.settings.wrap ? 'wrapped' : 'truncated'}`];
+      case 'XMLOPTIMIZATIONCHECK': return ['xmloptimizationcheck OFF'];
+      case 'XQUERY': return ['xquery BASEURI "" CONTEXT "" NODE DEFAULT ORDERING DEFAULT'];
       default: return null;
     }
   }
