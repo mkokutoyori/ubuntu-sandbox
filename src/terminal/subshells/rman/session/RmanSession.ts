@@ -39,6 +39,7 @@ import type { RmanCompletionSources } from '../completion/RmanCompleter';
 import { RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import { MaintenanceChannels, isMaintenanceAllocation, type ParallelismWarning } from '../core/maintenanceChannels';
+import { notConnectedToTargetError } from '../core/notConnected';
 import { allocateChannelOutsideRunError, backupStrayWordError, configureSyntaxError, firstRefusedStatement, controlfileCopyKeywordError, showTrailingError, incompleteStatementError, maintenanceChannelIncompleteError, releaseChannelNameError, runBodySyntaxError, scriptBodySyntaxError, strayWordStatementError, strayWordAfterPrefixError, topLevelSyntaxError, untilClauseError } from '../core/storedScriptSyntax';
 
 const NO_IDENTIFIER = ORACLE_ERRORS.ORA_12154;
@@ -268,7 +269,7 @@ export class RmanSession implements IRmanSession {
     const inline = trimmed.match(/^RUN\s*\{(.*)\}\s*;?\s*$/i);
     if (inline) {
       if (this._state !== 'CONNECTED' && this._state !== 'RUNNING_JOB') {
-        return err(rmanFailure(RMAN_ERRORS.RMAN_03002_NO_TARGET));
+        return err(notConnectedToTargetError(trimmed, this.wallNow()));
       }
       const bodyError = runBodySyntaxError(inline[1], 1, trimmed.indexOf('{') + 2);
       if (bodyError !== null) return err(bodyError);
@@ -367,7 +368,7 @@ export class RmanSession implements IRmanSession {
     }
 
     if (this._state !== 'CONNECTED' && this._state !== 'RUNNING_JOB') {
-      return err(rmanFailure(RMAN_ERRORS.RMAN_03002_NO_TARGET));
+      return err(notConnectedToTargetError(cleaned, this.wallNow()));
     }
 
     this._selfShutdown = /^SHUTDOWN\b/i.test(cleanedUpper);

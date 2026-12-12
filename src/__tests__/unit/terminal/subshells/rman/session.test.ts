@@ -74,11 +74,11 @@ describe('RmanSession — lifecycle', () => {
     expect(events.some(e => e.type === 'CONNECTED')).toBe(true);
   });
 
-  it('non-meta command without connection returns RMAN_03002', () => {
+  it('non-meta command without connection is RMAN-03002 of the command and RMAN-06171, as measured on RMAN 23.26.4', () => {
     const session = new RmanSession(new RmanSessionOptionsBuilder().build(), ctx());
     const r = session.processLine('LIST BACKUP');
     expect(r.ok).toBe(false);
-    if (r.ok === false) expect(r.error.code).toBe('RMAN_03002');
+    if (r.ok === false) expect(r.error.message).toMatch(/^RMAN-03002: failure of list command at [^\n]+\nRMAN-06171: not connected to target database$/);
   });
 
   it('processLine BACKUP DATABASE drives the full sequence', () => {

@@ -1,4 +1,5 @@
 import { scriptLines, scriptTranscript } from './core/scriptTranscript';
+import { rmanUsesNoCatalog } from './RmanCommandLine';
 import { AutomaticChannelSession } from './core/automaticChannelSession';
 import { MAINTENANCE_ALLOCATION_COMMAND } from './core/maintenanceChannels';
 import { beforeCaret, wordEndAt } from '@/terminal/completion/caret';
@@ -157,10 +158,12 @@ export class ReactiveRmanSubShell implements ISubShell {
     const loggerActor   = new RmanLoggerActor(bus, sessionId);
     const deviceId      = (device as { id?: string }).id ?? '';
     const oracleWatcher = deviceId ? new OracleInstanceWatcherActor(bus, deviceId, session) : null;
-    return {
-      subShell: new ReactiveRmanSubShell(session, new RmanSpool(ctx.vfs), scriptReader(ctx), loggerActor, oracleWatcher),
-      banner,
-    };
+    const subShell = new ReactiveRmanSubShell(session, new RmanSpool(ctx.vfs), scriptReader(ctx), loggerActor, oracleWatcher);
+    if (targetIdx !== -1 && rmanUsesNoCatalog(args)) {
+      banner.splice(Math.max(0, banner.length - 1), 0, REPOSITORY_NOTICE);
+      subShell.announceRepository();
+    }
+    return { subShell, banner };
   }
 
   // ── ISubShell ────────────────────────────────────────────────────
@@ -193,6 +196,10 @@ export class ReactiveRmanSubShell implements ISubShell {
     if (e.key === 'd' && e.ctrlKey) { this._shouldExit = true; return true; }
     if (e.key === 'c' && e.ctrlKey) return true;
     return false;
+  }
+
+  announceRepository(): void {
+    this._repositoryNoticePrinted = true;
   }
 
   parseFailureOf(line: string): string[] | null {
