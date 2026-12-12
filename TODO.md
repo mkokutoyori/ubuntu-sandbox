@@ -5674,3 +5674,7 @@ ORA-00942, ORA-01722, ORA-00001, ORA-00979 and ORA-30562 now speak 19c (measured
 ## [oracle-plsql-compile-checks] PL/SQL compile-time errors measured on 19.9 and not reproduced
 
 Measured in battery b87 against Oracle 19.9: a boolean operand of `||` (`a.exists(2) || ''`) is `PLS-00306: wrong number or types of arguments in call to '||'`; a field a cursor FOR loop record does not have (`r.nope`) is `PLS-00302: component 'NOPE' must be declared`; a FORALL whose DML uses the index outside a subscript is `PLS-00430` + `PLS-00435`; `OPEN` of an already open declared cursor adds `ORA-06512: at line <declaration line>` before the line of the OPEN. The simulator runs all four. Not closed: the compile pass has no expression typing for PL/SQL blocks.
+
+## [oracle-scheduler] DBMS_SCHEDULER corners measured on 19.9 and not reproduced
+
+Measured in batteries b89-b92: a PLSQL_BLOCK action `begin insert into t values (4); end` (no final semicolon) is refused by 19.9 with PLS-00103 at run time and the simulator runs it; the wrapper Oracle builds around the action puts the column of its ORA-06550 errors near 780, the simulator reports columns of the action itself; `run_job` with `use_current_session => FALSE` starts the job in a slave and its run-details row may appear after the next query, where the simulator is synchronous; the `BYMONTH`, `BYMONTHDAY`, `BYMINUTE`, `BYSECOND` and `INTERVAL` value errors of `repeat_interval` were not measured, so they still fail only at the first run (ORA-27419).

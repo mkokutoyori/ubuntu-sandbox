@@ -99,9 +99,9 @@ describe('DBMS_SCHEDULER named arguments and the calendar', () => {
     expect(nextRun(sql, 'H')).toContain('2026-10-07 07:25:00');
   });
 
-  it('refuses an expression that cannot give a date (ORA-27419)', async () => {
+  it('refuses an expression that cannot give a date (ORA-27412 on 19c)', async () => {
     const { sql } = await lab();
-    expect(sql(job('B', 'FREQ=BOGUS'))).toContain('ORA-27419');
+    expect(sql(job('B', 'FREQ=BOGUS'))).toContain('ORA-27412');
   });
 });
 

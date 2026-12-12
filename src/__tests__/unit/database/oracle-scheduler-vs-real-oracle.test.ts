@@ -38,11 +38,11 @@ describe('DBMS_SCHEDULER calls', () => {
   it('refuses a duplicate job (ORA-27477) and a bad job type (ORA-27463) with the package frames', async () => {
     await sql(create('j3', ', enabled => FALSE'), '/');
     const duplicate = await sql(create('j3'), '/');
-    expect(duplicate).toContain('ORA-27477: "ZZK"."J3" already exists\nORA-06512: at "SYS.DBMS_ISCHED", line 191\nORA-06512: at "SYS.DBMS_SCHEDULER", line 332\nORA-06512: at line 1');
+    expect(duplicate).toContain('ORA-27477: "ZZK"."J3" already exists\nORA-06512: at "SYS.DBMS_ISCHED", line 175\nORA-06512: at "SYS.DBMS_SCHEDULER", line 286\nORA-06512: at line 1');
     expect(await sql("BEGIN dbms_scheduler.create_job(job_name => 'zzk.j4', job_type => 'BOGUS', job_action => 'x'); END;", '/')).toContain('ORA-27463: invalid program type BOGUS');
   });
   it('refuses to drop an unknown job with the DROP_JOB frames', async () => {
-    expect(await sql("BEGIN dbms_scheduler.drop_job('zzk.nosuch'); END;", '/')).toContain('ORA-27475: unknown job "ZZK"."NOSUCH"\nORA-06512: at "SYS.DBMS_ISCHED", line 302\nORA-06512: at "SYS.DBMS_SCHEDULER", line 843');
+    expect(await sql("BEGIN dbms_scheduler.drop_job('zzk.nosuch'); END;", '/')).toContain('ORA-27475: unknown job "ZZK"."NOSUCH"\nORA-06512: at "SYS.DBMS_ISCHED", line 278\nORA-06512: at "SYS.DBMS_SCHEDULER", line 751');
   });
   it('defaults AUTO_DROP to TRUE and honours auto_drop => FALSE', async () => {
     await sql(create('j5', ', enabled => FALSE'), '/');

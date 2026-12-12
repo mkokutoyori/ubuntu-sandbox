@@ -154,6 +154,14 @@ export class SchedulerManager {
     return this.jobs.delete(`${owner.toUpperCase()}.${jobName.toUpperCase()}`);
   }
 
+  hasJob(owner: string, jobName: string): boolean {
+    return this.lookup(owner, jobName) !== undefined && this.lookup(owner, jobName) !== null;
+  }
+
+  isJobAttribute(attribute: string): boolean {
+    return ['JOB_ACTION', 'REPEAT_INTERVAL', 'START_DATE', 'END_DATE', 'ENABLED', 'COMMENTS', 'DATABASE_ROLE', 'MAX_RUN_DURATION', 'MAX_RUNS', 'MAX_FAILURES', 'AUTO_DROP'].includes(attribute);
+  }
+
   requireJob(owner: string, jobName: string): SchedulerJob {
     const job = this.lookup(owner, jobName);
     if (!job) throw new OracleError(27475, `unknown job "${owner.toUpperCase()}"."${jobName.toUpperCase()}"`);
@@ -202,9 +210,11 @@ export class SchedulerManager {
     return true;
   }
 
-  runJob(owner: string, jobName: string, useCurrentSession: boolean = true): SchedulerJobRun | null {
+  runJob(owner: string, jobName: string, useCurrentSession: boolean = true, manual: boolean = false): SchedulerJobRun | null {
     const j = this.lookup(owner, jobName);
     if (!j) return null;
+    const stateBefore = j.state;
+    const runCountBefore = j.runCount;
     this.refreshFromNamedObjects(j);
     const startedAt = this.now();
     j.recordStart(startedAt);
@@ -241,7 +251,7 @@ export class SchedulerManager {
           // already carry an executable statement / anonymous block.
           const action = j.jobType === 'STORED_PROCEDURE'
             ? `BEGIN ${j.jobAction.replace(/;\s*$/, '')}; END;`
-            : j.jobAction;
+            : /^\s*(begin|declare)\b/i.test(j.jobAction) ? j.jobAction : `BEGIN ${j.jobAction} END;`;
           const result = this.db.executeSql(executor, action);
           output = result.message ?? '';
           // PL/SQL / SQL errors surface in the result message (ORA-/PLS-),
@@ -266,7 +276,7 @@ export class SchedulerManager {
     }
     const endedAt = this.now();
     j.recordEnd(endedAt, status === 'SUCCEEDED');
-    j.nextRunDate = j.state === 'SCHEDULED' ? this.nextRunFor(j, endedAt.getTime()) : null;
+    if (manual) { j.state = stateBefore; j.runCount = runCountBefore; } else j.nextRunDate = j.state === 'SCHEDULED' ? this.nextRunFor(j, endedAt.getTime()) : null;
     const run = new SchedulerJobRun({
       runId: this.nextRunId++, owner: j.owner, jobName: j.jobName,
       status, startedAt, endedAt, errorCode, errorMessage, output,
@@ -283,7 +293,7 @@ export class SchedulerManager {
       } as never,
     });
     void useCurrentSession;
-    if (j.autoDrop && j.state === 'COMPLETED' && j.enabled && !j.repeatInterval) this.jobs.delete(`${j.owner}.${j.jobName}`);
+    if (!manual && j.autoDrop && j.state === 'COMPLETED' && j.enabled && !j.repeatInterval) this.jobs.delete(`${j.owner}.${j.jobName}`);
     return run;
   }
 

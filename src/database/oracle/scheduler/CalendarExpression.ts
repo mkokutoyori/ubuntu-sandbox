@@ -1,5 +1,8 @@
 import type { TimeZone } from '@/network/core/time/TimeZone';
 import { partsAt, utcMsForLocal } from '@/network/core/time/TimeZoneRegistry';
+import { OracleError } from '../../engine/types/DatabaseError';
+import { ORACLE_ERRORS } from '../OracleConfig';
+import { oracleFailure } from '../OracleFailure';
 import { DAY_ABBREVIATIONS, MONTH_ABBREVIATIONS } from '../functions/dateFormatModel';
 
 export type CalendarFrequency =
@@ -177,4 +180,42 @@ export function nextOccurrenceAfter(
     }
   }
   return null;
+}
+
+const CALENDAR_KEYS: readonly string[] = ['FREQ', 'INTERVAL', 'BYMONTH', 'BYMONTHDAY', 'BYDAY', 'BYHOUR', 'BYMINUTE', 'BYSECOND'];
+
+const PLSQL_INTERVAL_WORDS: readonly string[] = ['SYSDATE', 'SYSTIMESTAMP', 'CURRENT_DATE', 'CURRENT_TIMESTAMP', 'LOCALTIMESTAMP', 'TRUNC', 'NEXT_DAY', 'ADD_MONTHS', 'LAST_DAY', 'ROUND', 'MOD', 'TO_DATE', 'TO_TIMESTAMP', 'NUMTODSINTERVAL', 'NUMTOYMINTERVAL', 'INTERVAL', 'DAY', 'HOUR', 'MINUTE', 'SECOND', 'MONTH', 'YEAR', 'SELECT', 'FROM', 'DUAL'];
+
+export function validateRepeatInterval(text: string, owner: string): void {
+  const qualified = (token: string): string => `"${owner.toUpperCase()}"."${token.trim().toUpperCase()}"`;
+  const trimmed = text.trim();
+  if (trimmed.length === 0) return;
+  if (!trimmed.includes('=')) {
+    const unknown = trimmed.match(/[A-Za-z_][\w$#]*/g)?.find(word => !PLSQL_INTERVAL_WORDS.includes(word.toUpperCase()));
+    if (unknown !== undefined) throw oracleFailure(ORACLE_ERRORS.ORA_27412, qualified(unknown));
+    return;
+  }
+  const clauses = trimmed.split(';').map(clause => clause.trim()).filter(clause => clause.length > 0);
+  clauses.forEach((clause, index) => {
+    const separator = clause.indexOf('=');
+    const key = (separator < 0 ? clause : clause.slice(0, separator)).trim().toUpperCase();
+    const value = separator < 0 ? '' : clause.slice(separator + 1).trim();
+    if (!CALENDAR_KEYS.includes(key)) throw oracleFailure(ORACLE_ERRORS.ORA_27412, key);
+    if (index === 0 && key !== 'FREQ') {
+      const lines = [
+        ORACLE_ERRORS.ORA_27465.replace('%s', text).replace('%s', 'REPEAT_INTERVAL'),
+        ORACLE_ERRORS.ORA_27420.replace('%s', 'PL/SQL'),
+        'ORA-00907: missing right parenthesis',
+        ORACLE_ERRORS.ORA_27420.replace('%s', 'ICAL'),
+        ORACLE_ERRORS.ORA_27415,
+      ];
+      throw new OracleError(27465, lines.join('\n').replace(/^ORA-27465: /, ''));
+    }
+    if (key === 'FREQ' && !FREQUENCIES.includes(value.toUpperCase())) throw oracleFailure(ORACLE_ERRORS.ORA_27412, qualified(value));
+    if (key === 'BYHOUR') {
+      const hours = numberList(value);
+      if (hours === null || hours.some(hour => hour < 0 || hour > 23)) throw oracleFailure(ORACLE_ERRORS.ORA_27414, 'BYHOUR');
+    }
+    if (key === 'BYDAY' && weekdayList(value) === null) throw oracleFailure(ORACLE_ERRORS.ORA_27416);
+  });
 }
