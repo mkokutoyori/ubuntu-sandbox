@@ -4256,11 +4256,27 @@ export class OracleExecutor extends BaseExecutor {
     this.rejectTextAgainstNumberColumn(statement.from[0], statement.where);
   }
 
+  private rejectConditionOnlyFunctions(statement: SelectStatement): void {
+    const visit = (expr: Expression): void => {
+      switch (expr.type) {
+        case 'FunctionCall':
+          if (expr.name.toUpperCase() === 'REGEXP_LIKE') throw this.positionedFailure(expr.position.offset, ORACLE_ERRORS.ORA_00904, 'REGEXP_LIKE');
+          expr.args.forEach(visit);
+          return;
+        case 'ParenExpr': visit(expr.expr); return;
+        case 'BinaryExpr': visit(expr.left); visit(expr.right); return;
+        default:
+      }
+    };
+    statement.columns.forEach(item => visit(item.expr));
+  }
+
   private validateSelectNames(statement: SelectStatement): void {
     this.resolveSelectColumns(statement);
     this.requireMatchingSubqueryArity(statement.where);
     this.rejectAggregateIn(statement.where);
     this.rejectTimeFieldOfDate(statement);
+    this.rejectConditionOnlyFunctions(statement);
     this.lobRestrictionIn(statement);
     this.rejectSequenceIn([statement.where, statement.groupBy, statement.having, statement.orderBy]);
     if (statement.distinct === true || statement.setOp !== undefined) this.rejectSequenceIn(statement.columns);
