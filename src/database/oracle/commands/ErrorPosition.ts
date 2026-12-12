@@ -279,6 +279,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       return first === null ? null : first[0].length;
     }
     case '01727': case '01723': { const size = /\b(?:number|varchar2|nvarchar2|char|nchar)\s*\(\s*\d+/i.exec(sql); return size === null ? null : size.index + size[0].length; }
+    case '01741': return /^\s*create\s+user\s+""/i.test(sql) ? sql.indexOf('"') : null;
     case '00957': return /^\s*create\s+(?:unique\s+|bitmap\s+)?index\b/i.test(sql) ? duplicateIndexColumnOffset(sql) : /^\s*update\b/i.test(sql) ? duplicateAssignmentOffset(sql) : duplicateColumnOffset(sql);
     case '00947': return /^\s*select\b/i.test(sql) ? afterKeyword(sql, /(?:\b(?:in|all|any|some)|[=<>])\s*\(\s*(select\b)/i) : /^\s*update\b/i.test(sql) ? afterKeyword(sql, /=\s*\(\s*(select\b)/i) : /^\s*insert\s+into\s+\S+\s*\(/i.test(sql) && /\bvalues\b/i.test(sql) ? sql.search(/\bvalues\b/i) : afterKeyword(sql, /\binto\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '01408': return afterKeyword(sql, /\bon\s+\S+?\(\s*("?[A-Za-z][\w$#]*"?)/i);
@@ -395,6 +396,7 @@ export function syntaxErrorMessage(parserMessage: string, statement: string, off
   if (/^Expected keyword 'SET'/.test(parserMessage) && /^\s*update\b/i.test(statement)) return ORACLE_ERRORS.ORA_00971;
   if (/^Unsupported CREATE target: *$/.test(parserMessage)) return ORACLE_ERRORS.ORA_00921;
   if (/^Expected identifier or keyword/.test(parserMessage) && /^\s*grant\s*$/i.test(statement)) return ORACLE_ERRORS.ORA_00990;
+  if (/^Expected identifier/.test(parserMessage) && /^\s*(?:create|alter)\s+user\b[\s\S]*\bidentified\s+by\s*$/i.test(statement)) return ORACLE_ERRORS.ORA_00988;
   const missingKeyword = /^Expected keyword '(AND|UPDATE)'/.exec(parserMessage)?.[1];
   if (missingKeyword !== undefined) return oracleError(ORACLE_ERRORS.ORA_02000, missingKeyword);
   if (/^Expected keyword 'WHEN'/.test(parserMessage) && /^\s*merge\b/i.test(statement)) return ORACLE_ERRORS.ORA_00905;

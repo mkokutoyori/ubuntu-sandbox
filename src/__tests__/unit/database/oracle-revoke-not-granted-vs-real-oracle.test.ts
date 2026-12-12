@@ -1,5 +1,5 @@
 /**
- * REVOKE of an object privilege that was never granted, against Oracle Database Free 23.26.4 (docker): ORA-01927 reads "A privilege cannot be revoked if you did not grant it." (the catalogue text);
+ * REVOKE of an object privilege that was never granted, against Oracle Database Free 23.26.4 (docker): ORA-01927 reads "cannot REVOKE privileges you did not grant" on 19c (the former text was Free 23ai's);
  * three executor sites spelled the 19c wording out by hand.
  * Discrimination (git stash -- src/database): 1 of 2 cases fail before; the witness (the first REVOKE succeeds) passes either way.
  */
@@ -28,6 +28,6 @@ describe('REVOKE of a privilege not granted', () => {
   });
   it('the second revoke answers the catalogue text', async () => {
     const out = await sql('CREATE USER z_rv IDENTIFIED BY z;', 'GRANT SELECT ON dba_users TO z_rv;', 'REVOKE SELECT ON dba_users FROM z_rv;', 'REVOKE SELECT ON dba_users FROM z_rv;');
-    expect(out).toContain('ORA-01927: A privilege cannot be revoked if you did not grant it.');
+    expect(out).toContain('ORA-01927: cannot REVOKE privileges you did not grant');
   });
 });
