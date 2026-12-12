@@ -467,6 +467,8 @@ export const ORACLE_ERRORS = {
   SP2_0267: 'SP2-0267: %s option %s out of range (%s through %s)',
   SP2_0265: 'SP2-0265: %s must be set ON or OFF',
   SP2_0268: 'SP2-0268: %s option not a valid number',
+  SP2_0272: 'SP2-0272: %s character cannot be alphanumeric or whitespace',
+  SP2_0281: 'SP2-0281: %s missing set option',
   SP2_0246: 'SP2-0246: Illegal FORMAT string "%s"',
   SP2_0277: 'SP2-0277: column value not valid',
   SP2_0311: 'SP2-0311: string expected but not found',

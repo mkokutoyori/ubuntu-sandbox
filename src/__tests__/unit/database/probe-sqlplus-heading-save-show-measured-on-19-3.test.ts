@@ -1,7 +1,9 @@
 /**
  * Probe - the width a COLUMN HEADING leaves a character or DATE column, the message of SAVE ... REPLACE, and SHOW with an unknown or no
  * option, measured on Oracle Database 19c Enterprise Edition 19.3.0.0.0 (doctorkirk/oracle-19c, SQL*Plus 19.3.0.0.0): each fixture of
- * fixtures/sqlplus-19.3-heading-save-show was run with `sqlplus -s / as sysdba @script` (show01 on standard input) and kept as captured.
+ * fixtures/sqlplus-19.3-heading-save-show was run with `sqlplus -s / as sysdba @script` (show01 on standard input) and kept as captured,
+ * but for the SYSDATE of heading01, replaced by {DATE} and filled in with the simulator's day in DD-MON-YY, so the case does not hold
+ * only on the day of the capture.
  *
  * What 19.3 does. A heading never widens a VARCHAR2, CHAR or DATE column: with no FORMAT, `COLUMN v HEADING 'longheading'` over `'x'`
  * prints `l`, over `'xyz'` `lon`, over SYSDATE `longheadi` (the 9 of DD-MON-YY), each line of a HEADSEP heading cut alike, JUSTIFY
@@ -23,6 +25,7 @@ import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { resetAllOracleInstances } from '@/terminal/commands/database';
+import { hostNowDate } from '@/database/oracle/time/OracleHostClock';
 
 const FIXTURES = join(__dirname, 'fixtures', 'sqlplus-19.3-heading-save-show');
 
@@ -41,7 +44,12 @@ const expandTabs = (line: string): string => {
 
 const screen = (text: string): string[] => text.replace(/\s+$/, '').split('\n').map(expandTabs);
 
-const expected = (name: string): string[] => screen(readFileSync(join(FIXTURES, `${name}.out`), 'utf8'));
+const todayInDefaultDateFormat = (): string => {
+  const [, day, month, year] = hostNowDate().toUTCString().split(' ');
+  return `${day}-${month.toUpperCase()}-${year.slice(2)}`;
+};
+
+const expected = (name: string): string[] => screen(readFileSync(join(FIXTURES, `${name}.out`), 'utf8').replaceAll('{DATE}', todayInDefaultDateFormat()));
 
 const runScript = async (name: string): Promise<string[]> => {
   server.writeTextFile(`/tmp/${name}.sql`, readFileSync(join(FIXTURES, `${name}.sql`), 'utf8'));
