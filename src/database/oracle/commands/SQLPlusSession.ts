@@ -230,6 +230,19 @@ export interface SqlPlusFileIO {
 const STORED_UNIT_START = /^CREATE\s+(OR\s+REPLACE\s+)?(EDITIONABLE\s+|NONEDITIONABLE\s+)?(PROCEDURE|FUNCTION|PACKAGE(\s+BODY)?|TRIGGER)\b/i;
 const ANONYMOUS_BLOCK_START = /^(BEGIN|DECLARE)\b/i;
 
+function bufferLineRange(selector: string, lineCount: number, currentLine: number): { first: number; last: number } | { refusal: string } {
+  const lineNumber = (word: string): number | null =>
+    word === '*' ? currentLine + 1 : /^L(?:A(?:ST?)?)?$/i.test(word) ? lineCount : /^[+-]?\d+$/.test(word) ? Number(word) : null;
+  const words = selector.trim().split(/\s+/);
+  const first = lineNumber(words[0]);
+  if (first === null) return { refusal: ORACLE_ERRORS.SP2_0224 };
+  const last = words.length === 1 ? first : lineNumber(words[1]);
+  if (last === null) return { refusal: ORACLE_ERRORS.SP2_0225 };
+  if (first > last) return { refusal: ORACLE_ERRORS.SP2_0622 };
+  if (first < 1 || last > lineCount) return { refusal: first === last ? ORACLE_ERRORS.SP2_0226 : ORACLE_ERRORS.SP2_0226_RANGE };
+  return { first: first - 1, last: last - 1 };
+}
+
 function errorMarker(echoed: string, width: number): string {
   return `${[...echoed.slice(0, width)].map(character => (character === '\t' ? '\t' : ' ')).join('')}*`;
 }
@@ -1299,7 +1312,7 @@ export class SQLPlusSession {
       },
       {
         name: 'LIST',
-        matches: (_u, t) => /^L(?:IST)?(?:\s+(?:\d+|\*|LAST)){0,2}\s*;?$/i.test(t),
+        matches: (_u, t) => /^L(?:I(?:ST?)?)?(?:\s|;|$)/i.test(t),
         run: (trimmed) => this.listBuffer(trimmed.replace(/^\S+\s*/, '').trim()),
       },
       {
@@ -1334,7 +1347,7 @@ export class SQLPlusSession {
       },
       {
         name: 'DEL',
-        matches: (_u, t) => /^DEL(?:\s+\d+)?\s*$/i.test(t),
+        matches: (_u, t) => /^DEL(?:\s|;|$)/i.test(t),
         run: (trimmed) => this.deleteBufferLine(trimmed.replace(/^DEL\s*/i, '').trim()),
       },
       {
@@ -3302,14 +3315,11 @@ export class SQLPlusSession {
   private listBuffer(selector: string): SQLPlusResult {
     const lines = this.bufferLines();
     const reply = (output: string[]): SQLPlusResult => ({ output, exit: false, needsMoreInput: false, prompt: this.getPrompt() });
-    if (lines.length === 0) return reply(['SP2-0223: No lines in SQL buffer.']);
-    const lineOf = (word: string): number => (word === '*' ? this.editLine : word.toUpperCase() === 'LAST' ? lines.length - 1 : Number(word) - 1);
-    const words = selector === '' ? [] : selector.split(/\s+/);
-    const first = words.length === 0 ? 0 : lineOf(words[0]);
-    const last = words.length === 0 ? lines.length - 1 : words.length === 1 ? first : lineOf(words[1]);
-    if (first < 0 || first >= lines.length || last < 0 || last >= lines.length || last < first) return reply(['SP2-0226: Invalid line number']);
-    this.editLine = last;
-    return reply(lines.slice(first, last + 1).map((_, offset) => this.showBufferLine(lines, first + offset)));
+    if (lines.length === 0) return reply([ORACLE_ERRORS.SP2_0223]);
+    const range = selector === '' ? { first: 0, last: lines.length - 1 } : bufferLineRange(selector, lines.length, this.editLine);
+    if ('refusal' in range) return reply([range.refusal]);
+    this.editLine = range.last;
+    return reply(lines.slice(range.first, range.last + 1).map((_, offset) => this.showBufferLine(lines, range.first + offset)));
   }
 
   private changeBufferLine(spec: string): SQLPlusResult {
@@ -3330,7 +3340,7 @@ export class SQLPlusSession {
   private appendToBufferLine(text: string): SQLPlusResult {
     const reply = (output: string[]): SQLPlusResult => ({ output, exit: false, needsMoreInput: false, prompt: this.getPrompt() });
     const lines = this.bufferLines();
-    if (lines.length === 0) return reply(['SP2-0223: No lines in SQL buffer.']);
+    if (lines.length === 0) return reply([ORACLE_ERRORS.SP2_0223]);
     lines[this.editLine] += text;
     this.lastStatement = lines.join('\n');
     return reply([this.showBufferLine(lines, this.editLine)]);
@@ -3382,12 +3392,12 @@ export class SQLPlusSession {
   private deleteBufferLine(selector: string): SQLPlusResult {
     const reply = (output: string[]): SQLPlusResult => ({ output, exit: false, needsMoreInput: false, prompt: this.getPrompt() });
     const lines = this.bufferLines();
-    if (lines.length === 0) return reply(['SP2-0026: No lines to delete.']);
-    const target = selector === '' ? this.editLine : Number(selector) - 1;
-    if (target < 0 || target >= lines.length) return reply(['SP2-0226: Invalid line number']);
-    lines.splice(target, 1);
+    if (lines.length === 0) return reply([ORACLE_ERRORS.SP2_0026]);
+    const range = bufferLineRange(selector === '' ? '*' : selector, lines.length, this.editLine);
+    if ('refusal' in range) return reply([range.refusal]);
+    lines.splice(range.first, range.last - range.first + 1);
     this.lastStatement = lines.join('\n');
-    this.editLine = Math.min(this.editLine, Math.max(0, lines.length - 1));
+    this.editLine = Math.max(0, Math.min(range.first, lines.length - 1));
     return reply([]);
   }
 

@@ -1,0 +1,24 @@
+  1  select 1 a
+  2  , 3 c
+  3  , 4 d
+  4  , 5 e
+  5* from dual
+  1  select 1 a
+  2  , 3 c
+  3  , 4 d
+  4* , 5 e
+  2  , 3 c
+  3* , 4 d
+  3* , 4 d
+  4* , 5 e
+  3* , 4 d
+SP2-0226: Invalid line number
+Help: https://docs.oracle.com/error-help/db/sp2-0226/
+  4* , 5 e
+  1  select 1 a
+  2  , 3 c
+  3* , 4 d
+
+	 A	    C	       D
+---------- ---------- ----------
+	 1	    3	       4

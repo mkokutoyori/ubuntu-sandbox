@@ -1,0 +1,57 @@
+[del 7]
+SP2-0226: Invalid line number
+Help: https://docs.oracle.com/error-help/db/sp2-0226/
+[del 0]
+SP2-0226: Invalid line number
+Help: https://docs.oracle.com/error-help/db/sp2-0226/
+[del 2 9]
+SP2-0226: Invalid line number range
+Help: https://docs.oracle.com/error-help/db/sp2-0226/
+[del x]
+SP2-0224: invalid starting line number
+Help: https://docs.oracle.com/error-help/db/sp2-0224/
+[del 2 x]
+SP2-0225: invalid ending line number
+Help: https://docs.oracle.com/error-help/db/sp2-0225/
+[del 2 2]
+[list]
+  1  select 1 a
+  2  , 3 c
+  3  , 4 d
+  4  , 5 e
+  5* from dual
+[del 1 2 3]
+[list]
+  1  , 4 d
+  2  , 5 e
+  3* from dual
+[del last 2]
+SP2-0622: Starting line number must be less than ending line number
+Help: https://docs.oracle.com/error-help/db/sp2-0622/
+[del * *]
+[list *]
+  2* , 5 e
+[del last last]
+[list]
+  1* , 4 d
+[del -1]
+SP2-0226: Invalid line number
+Help: https://docs.oracle.com/error-help/db/sp2-0226/
+[del 2 -1]
+SP2-0622: Starting line number must be less than ending line number
+Help: https://docs.oracle.com/error-help/db/sp2-0622/
+[del 1 0]
+SP2-0622: Starting line number must be less than ending line number
+Help: https://docs.oracle.com/error-help/db/sp2-0622/
+[del 0 2]
+SP2-0226: Invalid line number range
+Help: https://docs.oracle.com/error-help/db/sp2-0226/
+  2* , 4 d
+  5* , 5 e
+  4* , 4 d
+  1* select 1 a
+SP2-0622: Starting line number must be less than ending line number
+Help: https://docs.oracle.com/error-help/db/sp2-0622/
+SP2-0223: No lines in SQL buffer.
+Help: https://docs.oracle.com/error-help/db/sp2-0223/
+  1* , 2 b
