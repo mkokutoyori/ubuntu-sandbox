@@ -39,6 +39,7 @@ export function parseListBackup(statement: string): ListBackupParse | null {
   let scope: string | undefined;
   let view: ListBackupView | undefined;
   let verbose = false;
+  let byBackup = false;
   let completed: string | undefined;
   let tag: string | undefined;
   let recoverable = leadingRecoverable;
@@ -63,6 +64,12 @@ export function parseListBackup(statement: string): ListBackupParse | null {
   if (upper[at] === 'SUMMARY') { view = 'SUMMARY'; at += 1; }
   else if (upper[at] === 'VERBOSE') { verbose = true; at += 1; }
   else if (upper[at] === 'BY' && upper[at + 1] === 'FILE') { view = 'BY_FILE'; at += 2; }
+  else if (upper[at] === 'BY' && upper[at + 1] === 'BACKUP') {
+    byBackup = true;
+    at += 2;
+    view = upper[at] === 'SUMMARY' ? 'SUMMARY' : 'DETAIL';
+    if (view === 'SUMMARY') at += 1;
+  }
   for (;;) {
     const word = upper[at];
     if (word === 'RECOVERABLE') { recoverable = true; last = 'recoverable'; at += 1; }
@@ -74,8 +81,8 @@ export function parseListBackup(statement: string): ListBackupParse | null {
     } else break;
     filters += 1;
   }
-  if (at < words.length) return filters > 0 ? failure() : null;
+  if (at < words.length) return filters > 0 || view === 'BY_FILE' ? failure() : null;
   if (!recoverable && view === undefined && !verbose) return null;
-  if (filters === 0 && !leadingRecoverable && !verbose) return null;
+  if (filters === 0 && !leadingRecoverable && !verbose && !byBackup) return null;
   return { kind: 'request', request: { view: view ?? 'DETAIL', ...(scope === undefined ? {} : { scope }), ...(completed === undefined ? {} : { completed }), ...(tag === undefined ? {} : { tag }), recoverable } };
 }
