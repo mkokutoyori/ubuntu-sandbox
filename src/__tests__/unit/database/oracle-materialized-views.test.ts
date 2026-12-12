@@ -48,9 +48,9 @@ describe('CREATE MATERIALIZED VIEW builds a queryable container', () => {
     expect(out).toMatch(/FRESH/);
   });
 
-  it('rejects a duplicate name with ORA-00955', () => {
+  it('rejects a duplicate name with ORA-12006 on 19c', () => {
     run('CREATE MATERIALIZED VIEW hr.dup_mv AS SELECT * FROM hr.emp;');
-    expect(run('CREATE MATERIALIZED VIEW hr.dup_mv AS SELECT * FROM hr.emp;')).toMatch(/ORA-00955/);
+    expect(run('CREATE MATERIALIZED VIEW hr.dup_mv AS SELECT * FROM hr.emp;')).toMatch(/ORA-12006/);
   });
 
   it('BUILD DEFERRED creates an empty, UNUSABLE container', () => {

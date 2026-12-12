@@ -254,6 +254,8 @@ export const ORACLE_ERRORS = {
   // ── Object Errors ──
   /** Table already exists */
   ORA_00955: 'ORA-00955: name is already used by an existing object',
+  ORA_12003: 'ORA-12003: materialized view or zonemap "%s"."%s" does not exist',
+  ORA_12006: 'ORA-12006: materialized view or zonemap "%s"."%s" already exists',
   /** Object does not exist */
   ORA_04043: 'ORA-04043: object %s does not exist',
   ORA_00905: 'ORA-00905: missing keyword',
