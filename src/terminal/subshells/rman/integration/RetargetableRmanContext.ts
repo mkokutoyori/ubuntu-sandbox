@@ -40,6 +40,7 @@ export class RetargetableRmanContext implements IRmanOracleContext {
   }
   isArchiveLogMode(): boolean { return this._current.isArchiveLogMode?.() ?? true; }
   isDatafileOffline(fileNo: number): boolean { return this._current.isDatafileOffline(fileNo); }
+  isOpenReadOnly(): boolean { return this._current.isOpenReadOnly(); }
   setDatafileNeedsRecovery(fileNo: number, needsRecovery: boolean): void { this._current.setDatafileNeedsRecovery(fileNo, needsRecovery); }
   getRecoveryAreaUsedBytes(): number { return this._current.getRecoveryAreaUsedBytes(); }
   checkpointDatafiles(): void { this._current.checkpointDatafiles(); }

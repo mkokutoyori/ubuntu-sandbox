@@ -1289,7 +1289,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const params = job.params ?? {};
     const aux = this._auxiliaryContext;
     if (!aux) {
-      return err(this._standbyRefusal(RMAN_ERRORS.RMAN_06171_AUXILIARY));
+      return err(this._standbyRefusal(RMAN_ERRORS.RMAN_06174));
     }
     const auxState = aux.getInstanceState?.() ?? 'NOMOUNT';
     if (auxState === 'MOUNT' || auxState === 'OPEN') {
@@ -1348,7 +1348,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     }
     const mounted = aux.runSqlStatement?.('ALTER DATABASE MOUNT STANDBY DATABASE');
     if (!mounted) {
-      return err(this._standbyRefusal(RMAN_ERRORS.RMAN_06171_AUXILIARY));
+      return err(this._standbyRefusal(RMAN_ERRORS.RMAN_06174));
     }
     if (mounted.ok === false) {
       return err(this._standbyRefusal(mounted.error));

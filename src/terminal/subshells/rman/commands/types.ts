@@ -40,6 +40,7 @@ export interface RmanCommandContext {
   readonly runBlock?: (lines: string[], scriptName?: string) => Result<string[], RmanError>;
   readonly recoveryCatalog?: RemoteRecoveryCatalog | null;
   readonly auxiliary?: IRmanOracleContext | null;
+  readonly auxiliaryConnected?: boolean;
   /** True when the BACKUP statement named its own type (AS BACKUPSET, AS COMPRESSED BACKUPSET, AS COPY). */
   readonly explicitBackupType?: boolean;
 }

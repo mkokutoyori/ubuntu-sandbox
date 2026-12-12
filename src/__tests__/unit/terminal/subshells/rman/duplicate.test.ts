@@ -43,6 +43,7 @@ describe('DUPLICATE DATABASE — DEF-RMAN-17', () => {
     s.connect();
     const types: string[] = [];
     s.events$.subscribe(e => types.push(e.type));
+    s.processLine('CONNECT AUXILIARY /');
     s.processLine('DUPLICATE TARGET DATABASE TO DUP1');
     expect(types).toContain('JOB_FAILED');
   });
@@ -54,6 +55,8 @@ describe('DUPLICATE DATABASE — DEF-RMAN-17', () => {
 
     const events: RmanEvent[] = [];
     s.events$.subscribe(e => events.push(e));
+
+    s.processLine('CONNECT AUXILIARY /');
 
     s.processLine('DUPLICATE TARGET DATABASE TO DUP1');
 
@@ -74,6 +77,7 @@ describe('DUPLICATE DATABASE — DEF-RMAN-17', () => {
     s.processLine('BACKUP DATABASE');
     const types: string[] = [];
     s.events$.subscribe(e => types.push(e.type));
+    s.processLine('CONNECT AUXILIARY /');
     s.processLine('DUPLICATE DATABASE TO DUP2');
     expect(types).toContain('JOB_COMPLETED');
   });

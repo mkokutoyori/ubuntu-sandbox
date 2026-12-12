@@ -103,6 +103,7 @@ export class RmanSession implements IRmanSession {
   private readonly _catalog:    InMemoryRmanCatalog;
   private _recoveryCatalog: RemoteRecoveryCatalog | null = null;
   private _auxiliary: IRmanOracleContext | null = null;
+  private _auxiliaryConnected = false;
   private readonly _engine:     RmanJobEngine;
   private readonly _dispatcher: RmanCommandDispatcher;
   private readonly _config:     RmanConfig;
@@ -408,6 +409,7 @@ export class RmanSession implements IRmanSession {
   private _connectAuxiliary(line: string): Result<string[], RmanError> {
     const identifier = /@(\S+)/.exec(line)?.[1]?.replace(/;$/, '');
     if (!identifier) {
+      this._auxiliaryConnected = true;
       return ok([`connected to auxiliary database: ${this._ctx.dbName} (not started)`]);
     }
     const outcome = this._ctx.connectPeer?.(identifier, credentialsOf(line));
@@ -415,6 +417,7 @@ export class RmanSession implements IRmanSession {
       return err(rmanFailure(RMAN_ERRORS.RMAN_04006_AUXILIARY, outcome && outcome.ok === false ? outcome.error : NO_IDENTIFIER));
     }
     this._auxiliary = outcome.context;
+    this._auxiliaryConnected = true;
     return ok([`connected to auxiliary database: ${outcome.dbName}`]);
   }
 
@@ -425,6 +428,7 @@ export class RmanSession implements IRmanSession {
       catalog: this._catalog,
       recoveryCatalog: this._recoveryCatalog,
       auxiliary: this._auxiliary,
+      auxiliaryConnected: this._auxiliaryConnected,
       ctx:     this._ctx,
       policy:  this._config.snapshot().retentionPolicy,
       config:  this._config,

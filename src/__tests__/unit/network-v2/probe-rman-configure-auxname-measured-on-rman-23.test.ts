@@ -58,6 +58,7 @@ describe('CONFIGURE AUXNAME', () => {
     session.connect();
     session.processLine('BACKUP TABLESPACE USERS');
     session.processLine("CONFIGURE AUXNAME FOR DATAFILE 4 TO '/clone/users_aux.dbf'");
+    session.processLine('CONNECT AUXILIARY /');
     session.processLine('DUPLICATE TARGET DATABASE TO CLN');
     expect(written).toContain('/clone/users_aux.dbf');
     expect(written.some(path => path.includes('/CLN/') || path.includes('CLN'))).toBe(true);

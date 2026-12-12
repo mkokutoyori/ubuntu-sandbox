@@ -44,7 +44,7 @@ const REPOSITORY_NOTICE = 'using target database control file instead of recover
 const TARGET_LOOKUP_FAILURE = /^RMAN-(?:20201|20202|20215|20242|20230|06587)\b/;
 
 const SILENT_OPERATIONS: ReadonlySet<string> = new Set(['CROSSCHECK', 'DELETE_EXPIRED', 'DELETE_OBSOLETE']);
-const REPOSITORY_COMMAND = /^(SHOW|CONFIGURE|LIST|REPORT|SWITCH|SQL|DELETE|SHUTDOWN|CHANGE|CATALOG|ALLOCATE\s+CHANNEL\s+FOR\s+MAINTENANCE)\b/i;
+const REPOSITORY_COMMAND = /^(SHOW|CONFIGURE|LIST|REPORT|SWITCH|SQL|DELETE|SHUTDOWN|CHANGE|CATALOG|CONVERT|ALLOCATE\s+CHANNEL\s+FOR\s+MAINTENANCE)\b/i;
 
 export class ReactiveRmanSubShell implements ISubShell {
   readonly kind = 'rman';
@@ -136,6 +136,12 @@ export class ReactiveRmanSubShell implements ISubShell {
           : `connected to target database: ${ctx.dbName} (DBID=${ctx.dbId.value})`);
         banner.push('');
       }
+    }
+    const auxiliaryIdx = args.findIndex(a => a.toUpperCase() === 'AUXILIARY');
+    if (auxiliaryIdx !== -1) {
+      const connected = session.processLine(`CONNECT AUXILIARY ${args[auxiliaryIdx + 1] ?? '/'}`);
+      if (connected.ok === false) banner.push(...RMAN_ERROR_STACK_HEADER, ...connected.error.message.split('\n'), '');
+      else banner.splice(Math.max(0, banner.length - 1), 0, ...connected.value);
     }
 
     const loggerActor   = new RmanLoggerActor(bus, sessionId);
