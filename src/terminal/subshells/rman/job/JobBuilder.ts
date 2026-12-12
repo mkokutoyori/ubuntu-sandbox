@@ -342,12 +342,13 @@ export const JobBuilder = {
 
   crosscheck(
     scope: 'BACKUP' | 'ARCHIVELOG' | 'COPY' | 'DATAFILECOPY' | 'CONTROLFILECOPY' = 'BACKUP',
-    of: { fileNos?: string; tablespaces?: string; setKeys?: string; pieceKeys?: string; logs?: string; emptyMessage?: string } = {},
+    of: { fileNos?: string; tablespaces?: string; setKeys?: string; pieceKeys?: string; logs?: string; emptyMessage?: string; withoutLogs?: boolean } = {},
   ): RmanJob {
     const params: Record<string, string> = { scope };
     if (of.fileNos) params.fileNos = of.fileNos;
     if (of.tablespaces) params.tablespaces = of.tablespaces;
     if (of.setKeys) params.setKeys = of.setKeys;
+    if (of.withoutLogs) params.withoutLogs = 'true';
     if (of.pieceKeys) params.pieceKeys = of.pieceKeys;
     if (of.logs) params.logs = of.logs;
     if (of.emptyMessage) params.emptyMessage = of.emptyMessage;
