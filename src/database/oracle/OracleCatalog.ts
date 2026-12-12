@@ -24,6 +24,7 @@ import { BaseCatalog, type CatalogUser, type CatalogPrivilege } from '../engine/
 import { type ResultSet, queryResult, emptyResult } from '../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber, oracleDate } from '../engine/catalog/DataType';
 import type { OracleStorage } from './OracleStorage';
+import { quotaBytesUsed } from './storage/SegmentCatalog';
 import type { OracleInstance } from './OracleInstance';
 import { ORACLE_CONFIG } from './OracleConfig';
 import { queryView, listCatalogViewEntries, registeredViewCount, type CatalogViewEntry } from './views/registry';
@@ -2305,8 +2306,9 @@ export class OracleCatalog extends BaseCatalog {
         { name: 'DROPPED', dataType: oracleVarchar2(3) },
       ], quotas.map(q => {
         const maxBytes = q.maxBytes === -1 ? -1 : q.maxBytes;
-        return [q.tablespace, q.bytesUsed, maxBytes,
-          Math.ceil(q.bytesUsed / blockSize),
+        const used = quotaBytesUsed(this.storage as OracleStorage, currentUser, q.tablespace);
+        return [q.tablespace, used, maxBytes,
+          Math.ceil(used / blockSize),
           maxBytes === -1 ? -1 : Math.ceil(maxBytes / blockSize), 'NO'];
       }));
     }

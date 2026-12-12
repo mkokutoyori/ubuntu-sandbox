@@ -43,7 +43,7 @@ function defaultTextOf(expr: object | undefined, value: unknown): string | null 
 const COLUMNS = [
   col.str('OWNER', 128), col.str('TABLE_NAME', 128), col.str('COLUMN_NAME', 128), col.str('DATA_TYPE', 128), col.str('DATA_TYPE_MOD', 3), col.str('DATA_TYPE_OWNER', 128),
   col.num('DATA_LENGTH'), col.num('DATA_PRECISION'), col.num('DATA_SCALE'), col.str('NULLABLE', 1), col.num('COLUMN_ID'), col.num('DEFAULT_LENGTH'), col.long('DATA_DEFAULT'),
-  col.str('DATA_DEFAULT_VC', 4000), col.num('NUM_DISTINCT'), col.str('LOW_VALUE', 1000), col.str('HIGH_VALUE', 1000), col.num('DENSITY'), col.num('NUM_NULLS'), col.num('NUM_BUCKETS'),
+  col.str('DATA_DEFAULT_VC', 4000), col.num('NUM_DISTINCT'), col.str('LOW_VALUE', 2000), col.str('HIGH_VALUE', 2000), col.num('DENSITY'), col.num('NUM_NULLS'), col.num('NUM_BUCKETS'),
   col.date('LAST_ANALYZED'), col.num('SAMPLE_SIZE'), col.str('CHARACTER_SET_NAME', 44), col.num('CHAR_COL_DECL_LENGTH'), col.str('GLOBAL_STATS', 3), col.str('USER_STATS', 3),
   col.num('AVG_COL_LEN'), col.num('CHAR_LENGTH'), col.str('CHAR_USED', 1), col.str('V80_FMT_IMAGE', 3), col.str('DATA_UPGRADED', 3), col.str('HISTOGRAM', 15), col.str('DEFAULT_ON_NULL', 3),
   col.str('DEFAULT_ON_NULL_UPD', 3), col.str('RESERVABLE_COLUMN', 3), col.str('IDENTITY_COLUMN', 3), col.str('SENSITIVE_COLUMN', 3), col.str('EVALUATION_EDITION', 128),
@@ -61,7 +61,27 @@ export interface TableColumnRecord {
 
 export const TAB_COLUMN_NAMES: readonly string[] = COLUMNS.map(c => c.name);
 
-export function tableColumnRecords(storage: import('../OracleStorage').OracleStorage): TableColumnRecord[] {
+function withStatistics(cells: (string | number | null)[], stats: import('../statistics/StatisticsManager').ColumnStatistics | undefined): (string | number | null)[] {
+  if (stats === undefined) return cells;
+  const at = (name: string): number => TAB_COLUMN_NAMES.indexOf(name);
+  const filled = [...cells];
+  filled[at('NUM_DISTINCT')] = stats.numDistinct;
+  filled[at('LOW_VALUE')] = stats.lowValue === '' ? null : stats.lowValue;
+  filled[at('HIGH_VALUE')] = stats.highValue === '' ? null : stats.highValue;
+  filled[at('DENSITY')] = stats.density;
+  filled[at('NUM_NULLS')] = stats.numNulls;
+  filled[at('NUM_BUCKETS')] = stats.numBuckets;
+  filled[at('LAST_ANALYZED')] = stats.lastAnalyzed.toISOString();
+  filled[at('SAMPLE_SIZE')] = stats.sampleSize;
+  filled[at('GLOBAL_STATS')] = stats.analyzed ? 'NO' : 'YES';
+  filled[at('AVG_COL_LEN')] = stats.analyzed ? Math.max(0, stats.avgColLen - 1) : stats.avgColLen;
+  filled[at('HISTOGRAM')] = stats.histogram;
+  return filled;
+}
+
+export function tableColumnRecords(storage: import('../OracleStorage').OracleStorage, statistics?: import('../statistics/StatisticsManager').StatisticsManager): TableColumnRecord[] {
+  const columnStats = new Map<string, import('../statistics/StatisticsManager').ColumnStatistics>();
+  for (const stats of statistics?.getAllColumnStats() ?? []) columnStats.set(`${stats.owner}.${stats.tableName}.${stats.columnName}`, stats);
   const records: TableColumnRecord[] = [];
   for (const t of storage.getAllTables()) {
     let visibleId = 0;
@@ -85,14 +105,14 @@ export function tableColumnRecords(storage: import('../OracleStorage').OracleSto
         virtual,
         segmentColumnId: virtual ? null : segmentId,
         internalColumnId: position + 1,
-        cells: [
+        cells: withStatistics([
           t.schema, t.name, c.name, dataTypeTextOf(c.dataType), null, null,
           dataLengthOf(c.dataType), isNumber ? c.dataType.precision ?? null : null, dataScaleOf(c.dataType),
           notNull ? 'N' : 'Y', invisible ? null : visibleId, defaultText === null ? null : defaultText.length, defaultText, defaultText,
           null, null, null, null, null, null, null, null,
           isChar ? 'CHAR_CS' : null, isChar ? dataLengthOf(c.dataType) : null, 'NO', 'NO', null, isChar ? c.dataType.precision ?? null : 0, isChar ? (c.dataType.charSemantics ? 'C' : 'B') : null,
           'YES', 'NO', 'NONE', c.defaultOnNull || (c.identity?.onNull === true) ? 'YES' : 'NO', 'NO', 'NO', c.identity ? 'YES' : 'NO', 'NO', null, null, null, isChar ? 'USING_NLS_COMP' : null, null, null, null, null, null, null,
-        ],
+        ], columnStats.get(`${t.schema}.${t.name}.${c.name.toUpperCase()}`)),
       });
     });
   }
@@ -102,9 +122,9 @@ export function tableColumnRecords(storage: import('../OracleStorage').OracleSto
 registerView({
   name: 'DBA_TAB_COLUMNS',
   comment: 'Table columns',
-  query({ storage }) {
+  query({ storage, instance }) {
     const rows: (string | number | null)[][] = [];
-    for (const record of tableColumnRecords(storage)) {
+    for (const record of tableColumnRecords(storage, instance.statistics)) {
       if (!record.invisible) rows.push(record.cells);
     }
     for (const view of storage.getAllViews()) {

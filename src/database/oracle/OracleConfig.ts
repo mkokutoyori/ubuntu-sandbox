@@ -331,6 +331,8 @@ export const ORACLE_ERRORS = {
   ORA_42399: 'ORA-42399: cannot perform a DML operation on a read-only view',
   ORA_01732: 'ORA-01732: data manipulation operation not legal on this view',
   ORA_01733: 'ORA-01733: virtual column not allowed here',
+  ORA_02203: 'ORA-02203: INITIAL storage options not allowed',
+  ORA_10636: 'ORA-10636: ROW MOVEMENT is not enabled',
   ORA_01402: 'ORA-01402: view WITH CHECK OPTION where-clause violation',
   ORA_25022: 'ORA-25022: cannot reference a trigger of a different type',
   ORA_02382: 'ORA-02382: profile %s has users assigned, cannot drop without CASCADE',
