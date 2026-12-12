@@ -1,3 +1,4 @@
+import { auditOptionFault } from '../security/audit/classic/AuditOptionCatalog';
 import { RESERVED_WORDS } from '../../engine/parser/ReservedWords';
 import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
 
@@ -73,6 +74,26 @@ function insertColumnIndex(sql: string, column: string, columnsOf: (table: strin
   const listed = header[3] !== undefined ? header[3].split(',').map(name => name.trim().replace(/"/g, '').toUpperCase()) : columnsOf(header[1].replace(/"/g, '').toUpperCase()).map(name => name.toUpperCase());
   const index = listed.indexOf(column.toUpperCase());
   return index < 0 ? null : index;
+}
+
+function auditOptionFaultOffset(sql: string): number | null {
+  const head = /^\s*(?:no)?audit\s+/i.exec(sql);
+  if (head === null) return null;
+  const tail = sql.slice(head[0].length);
+  const stop = tail.search(/\s(?:by|whenever|on|in|container)\b/i);
+  const optionText = stop < 0 ? tail : tail.slice(0, stop);
+  let groupStart = 0;
+  for (const group of optionText.split(',')) {
+    const words = [...group.matchAll(/\S+/g)].map(match => ({ text: match[0], offset: groupStart + (match.index ?? 0) }));
+    groupStart += group.length + 1;
+    if (words.length === 0) continue;
+    const fault = auditOptionFault(words.map(word => word.text));
+    if (fault === null) continue;
+    const word = words[fault.wordIndex] ?? words[words.length - 1];
+    const last = fault.wordIndex >= words.length ? word.text.length - 1 : 0;
+    return head[0].length + word.offset + last;
+  }
+  return null;
 }
 
 function afterKeyword(sql: string, pattern: RegExp): number | null {
@@ -222,6 +243,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const found = new RegExp(`(?<![\\w$#])("?${escape(named[1])}"?\\s*\\.\\s*)?"?${escape(named[2])}"?(?![\\w$#])`, 'i').exec(sql);
       return found === null ? null : found.index + (found[1]?.length ?? 0);
     }
+    case '00956': case '00969': case '00933': return auditOptionFaultOffset(sql);
     case '04063': return afterKeyword(sql, /\bfrom\s+((?:"?[A-Za-z][\w$#]*"?\.)?"?[A-Za-z][\w$#]*"?)/i);
     case '12702': return afterKeyword(sql, /\bfrom\s+((?:"?[A-Za-z][\w$#]*"?\.)?"?[A-Za-z][\w$#]*"?)/i);
     case '00913': return /^\s*select\b/i.test(sql) ? afterKeyword(sql, /(?:\b(?:in|all|any|some)|[=<>])\s*\(\s*(select\b)/i) : /^\s*update\b/i.test(sql) ? afterKeyword(sql, /=\s*\(\s*(select\b)/i) : afterKeyword(sql, /\binto\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);

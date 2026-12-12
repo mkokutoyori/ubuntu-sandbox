@@ -5672,3 +5672,19 @@ ORA-00942, ORA-01722, ORA-00001, ORA-00979 and ORA-30562 now speak 19c (measured
 - [rman-run-block-syntax] Measured on RMAN 23.26.4 and not built (probe `probe-rman-run-block-syntax-errors-measured-on-rman-23` covers the rest): inside `run { ... }` a pluggable name after `database` (`run { restore database foo; }`) is RMAN-03002 + RMAN-06813 and `run { alter; }` is RMAN-03002 `sql statement` + ORA-00921; the simulator answers a restore attempt and `unknown command`. The incomplete-statement lists of a block differ from the top-level ones for `allocate channel` and `switch datafile` only as far as measured; the others reuse the top-level table.
 
 - [oracle-lateral] Measured on 19.9 (batteries b83-b85), not reproduced: `OUTER APPLY` and `LEFT JOIN LATERAL ... ON 1 = 1` over `(select id x from dual where id > 1)` answer NO row at all (not even the left rows), and the null-extended column of an OUTER APPLY whose inline view is empty prints with a width-1 header (`ID X` / `-`). Both look like server defects on that shape; a normal OUTER APPLY over a table is reproduced. `select * from t cross apply nope` is ORA-00904 "NOPE" on 19.9 and ORA-00900 here. Also measured, not built: the MODEL clause (ORA-03049 here), XMLELEMENT, `UNPIVOT` over columns of mixed datatypes (ORA-01790 on 19.9, the simulator unpivots them).
+
+## [oracle-plsql-compile-checks] PL/SQL compile-time errors measured on 19.9 and not reproduced
+
+Measured in battery b87 against Oracle 19.9: a boolean operand of `||` (`a.exists(2) || ''`) is `PLS-00306: wrong number or types of arguments in call to '||'`; a field a cursor FOR loop record does not have (`r.nope`) is `PLS-00302: component 'NOPE' must be declared`; a FORALL whose DML uses the index outside a subscript is `PLS-00430` + `PLS-00435`; `OPEN` of an already open declared cursor adds `ORA-06512: at line <declaration line>` before the line of the OPEN. The simulator runs all four. Not closed: the compile pass has no expression typing for PL/SQL blocks.
+
+## [oracle-scheduler] DBMS_SCHEDULER corners measured on 19.9 and not reproduced
+
+Measured in batteries b89-b92: a PLSQL_BLOCK action `begin insert into t values (4); end` (no final semicolon) is refused by 19.9 with PLS-00103 at run time and the simulator runs it; the wrapper Oracle builds around the action puts the column of its ORA-06550 errors near 780, the simulator reports columns of the action itself; `run_job` with `use_current_session => FALSE` starts the job in a slave and its run-details row may appear after the next query, where the simulator is synchronous; the `BYMONTH`, `BYMONTHDAY`, `BYMINUTE`, `BYSECOND` and `INTERVAL` value errors of `repeat_interval` were not measured, so they still fail only at the first run (ORA-27419).
+
+## [oracle-audit-views] Audit view rendering measured on 19.9 and not reproduced
+
+`select sel, ins, upd, del from user_obj_audit_opts` is rendered by SQL*Plus on 19.9 with columns 9 characters wide (`SEL       INS`) although `desc` reports VARCHAR2(3); the simulator renders 3. The cause was not found (the dictionary view probably declares a wider expression type than `desc` shows). Measured in battery b94.
+
+## [oracle-maintained-objects] Oracle-maintained accounts and public grants measured on 19.9 and not reproduced
+
+Battery b101: Oracle 19.9 lists 33 Oracle-maintained accounts in DBA_USERS (ANONYMOUS, APPQOSSYS, AUDSYS, CTXSYS, DBSFWUSER, DIP, DVF, DVSYS, GGSYS, GSM*, LBACSYS, MDDATA, MDSYS, OJVMSYS, OLAPSYS, ORACLE_OCM, ORDDATA, ORDPLUGINS, ORDSYS, OUTLN, REMOTE_SCHEDULER_AGENT, SI_INFORMTN_SCHEMA, SYS$UMF, SYSBACKUP, SYSDG, SYSKM, SYSRAC, WMSYS, XDB…) with their statuses (LOCKED, EXPIRED & LOCKED); the simulator lists SYS, SYSTEM, DBSNMP, PUBLIC-less demo accounts only. DBA_TAB_PRIVS holds 43379 rows for PUBLIC alone on 19.9 and none in the simulator. The 19c dictionary has no DELETE_CATALOG_ROLE in this image although the documentation lists it; the simulator keeps it.

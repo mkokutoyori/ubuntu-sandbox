@@ -36,7 +36,7 @@ import type { OracleInstance } from '../OracleInstance';
 import { ALL_OBJECT_PRIVILEGES, OBJECT_PRIVILEGE_NAMES, isAllObjectPrivileges, objectPrivilegeRefusal, type GrantableObjectKind } from '../security/objectPrivilegeKinds';
 import { UnifiedPolicyStore, type PolicyAlteration } from '../security/audit/unified/UnifiedPolicyStore';
 import type { EnablementKind } from '../security/audit/unified/UnifiedAuditPolicy';
-import { classifyAuditOption, objectActionsFor } from '../security/audit/classic/AuditOptionCatalog';
+import { auditOptionFault, objectActionsFor, expandAuditOptions } from '../security/audit/classic/AuditOptionCatalog';
 import type { ObjectAuditMode, StatementAuditOption } from '../security/audit/classic/ClassicAuditPolicy';
 
 const ALL_AUDIT_OPTIONS: ReadonlySet<string> = new Set(['ALL', 'ALL STATEMENTS', 'ALL PRIVILEGES']);
@@ -510,7 +510,9 @@ export class SecurityDclExecutor {
   private validateStatementAuditOptions(options: readonly string[]): void {
     for (const option of options) {
       if (ALL_AUDIT_OPTIONS.has(option)) continue;
-      if (classifyAuditOption(option) === null) throw this.auditFailure(ORACLE_ERRORS.ORA_00956);
+      const fault = auditOptionFault(option.split(' '));
+      if (fault === null) continue;
+      throw this.auditFailure(fault.kind === 'invalid' ? ORACLE_ERRORS.ORA_00956 : fault.kind === 'missingOn' ? ORACLE_ERRORS.ORA_00969 : ORACLE_ERRORS.ORA_00933);
     }
   }
 
@@ -585,7 +587,7 @@ export class SecurityDclExecutor {
     const success = stmt.whenever === 'NOT SUCCESSFUL' ? 'NOT SET' : mode;
     const failure = stmt.whenever === 'SUCCESSFUL' ? 'NOT SET' : mode;
     for (const userName of this.auditUsers(stmt)) {
-      for (const auditOption of options) {
+      for (const auditOption of expandAuditOptions(options)) {
         const option = { auditOption, userName, success, failure };
         if (stmt.inSessionCurrent) this.sessionAuditOptions.push(option);
         else catalog.addStmtAuditOption(option);
@@ -613,7 +615,7 @@ export class SecurityDclExecutor {
 
     this.validateStatementAuditOptions(options);
     for (const userName of this.auditUsers(stmt)) {
-      for (const auditOption of options) catalog.removeStmtAuditOption(auditOption, userName);
+      for (const auditOption of expandAuditOptions(options)) catalog.removeStmtAuditOption(auditOption, userName);
     }
     return emptyResult('Noaudit succeeded.');
   }

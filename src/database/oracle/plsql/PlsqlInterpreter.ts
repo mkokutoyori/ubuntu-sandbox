@@ -46,6 +46,7 @@ export class PlsqlInterpreter {
   private sqlcode = 0;
   private sqlerrm = 'ORA-0000: normal, successful completion';
   private sqlRowCount = 0;
+  private bulkRowTotal: number | null = null;
   private sqlFound: boolean | null = null;
 
   constructor(host: PlsqlHost) {
@@ -356,12 +357,17 @@ export class PlsqlInterpreter {
     if (s.reverse) { for (let v = hi; v >= lo; v--) values.push(v); }
     else { for (let v = lo; v <= hi; v++) values.push(v); }
     let idx = 0;
-    yield* this.runLoopIndexedSteps(s.label, () => idx < values.length, s.body, scope, () => {
-      const sc = scope.child();
-      sc.declareVar(s.varName, { type: { name: 'PLS_INTEGER', args: [] }, value: values[idx], constant: true });
-      idx++;
-      return sc;
-    });
+    if (s.bulk) { this.bulkRowTotal = 0; this.sqlRowCount = 0; }
+    try {
+      yield* this.runLoopIndexedSteps(s.label, () => idx < values.length, s.body, scope, () => {
+        const sc = scope.child();
+        sc.declareVar(s.varName, { type: { name: 'PLS_INTEGER', args: [] }, value: values[idx], constant: true });
+        idx++;
+        return sc;
+      });
+    } finally {
+      if (s.bulk) this.bulkRowTotal = null;
+    }
   }
 
   private *runLoopIndexedSteps(label: string | null, cond: () => boolean, body: Stmt[], parent: Scope, makeScope: () => Scope): Generator<void, void, void> {
@@ -460,7 +466,7 @@ export class PlsqlInterpreter {
     if (base instanceof PlsqlCollection) {
       const key = base.key(this.evalExpr(target.index, scope));
       if (!base.initialized) throw new PlsqlException('COLLECTION_IS_NULL', 6531, 'ORA-06531: Reference to uninitialized collection');
-      if (base.form === 'varray' && typeof key === 'number' && base.limit !== null && key > base.limit) throw new PlsqlException('SUBSCRIPT_OUTSIDE_LIMIT', 6532, 'ORA-06532: subscript outside of limit');
+      if (base.form === 'varray' && typeof key === 'number' && base.limit !== null && key > base.limit) throw new PlsqlException('SUBSCRIPT_OUTSIDE_LIMIT', 6532, 'ORA-06532: Subscript outside of limit');
       if (base.form !== 'assoc' && typeof key === 'number' && !base.entries.has(key) && key > Number(base.last() ?? 0)) throw new PlsqlException('SUBSCRIPT_BEYOND_COUNT', 6533, 'ORA-06533: Subscript beyond count');
       base.entries.set(key, value as PlsqlValue);
       return;
@@ -656,6 +662,10 @@ export class PlsqlInterpreter {
   private execSql(sql: string): void {
     const r = this.host.runSql(sql);
     this.sqlRowCount = r.affectedRows ?? (r.isQuery ? r.rows.length : 0);
+    if (this.bulkRowTotal !== null) {
+      this.bulkRowTotal += this.sqlRowCount;
+      this.sqlRowCount = this.bulkRowTotal;
+    }
     this.sqlFound = this.sqlRowCount > 0;
   }
 
@@ -989,7 +999,7 @@ export class PlsqlInterpreter {
         if (!coll.initialized) throw new PlsqlException('COLLECTION_IS_NULL', 6531, 'ORA-06531: Reference to uninitialized collection');
         const n = args.length ? Number(this.evalExpr(args[0].value, scope)) : 1;
         const start = Number(coll.last() ?? 0) + 1;
-        if (coll.form === 'varray' && coll.limit !== null && start + n - 1 > coll.limit) throw new PlsqlException('SUBSCRIPT_OUTSIDE_LIMIT', 6532, 'ORA-06532: subscript outside of limit');
+        if (coll.form === 'varray' && coll.limit !== null && start + n - 1 > coll.limit) throw new PlsqlException('SUBSCRIPT_OUTSIDE_LIMIT', 6532, 'ORA-06532: Subscript outside of limit');
         for (let k = 0; k < n; k++) coll.entries.set(start + k, null);
         return true;
       }
@@ -1093,6 +1103,7 @@ export class PlsqlInterpreter {
     }
     const cur = scope.findCursor(up);
     if (cur) {
+      if (!cur.isOpen && attr !== 'ISOPEN') throw new PlsqlException('INVALID_CURSOR', 1001, 'ORA-01001: invalid cursor');
       switch (attr) {
         case 'ISOPEN': return cur.isOpen;
         case 'FOUND': return cur.position < 0 ? null : (cur.rows ? cur.position < cur.rows.length : false);

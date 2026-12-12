@@ -33,7 +33,7 @@ describe('the database role of a scheduler job', () => {
   it('WITNESS: a PRIMARY job runs on a primary database', () => {
     const shell = boot('jobrole-1');
     run(shell, 'CREATE TABLE t (id NUMBER);');
-    run(shell, "BEGIN DBMS_SCHEDULER.CREATE_JOB('J1', 'PLSQL_BLOCK', 'INSERT INTO t VALUES (1)', '', '', '', 'TRUE'); END;");
+    run(shell, "BEGIN DBMS_SCHEDULER.CREATE_JOB('J1', 'PLSQL_BLOCK', 'INSERT INTO t VALUES (1);', '', '', '', 'TRUE'); END;");
     virtualTime.advance(1100);
     expect(run(shell, 'SELECT COUNT(*) AS n FROM t;')).toMatch(/\b1\b/);
   });
@@ -41,7 +41,7 @@ describe('the database role of a scheduler job', () => {
   it('a job set to LOGICAL STANDBY is not swept', () => {
     const shell = boot('jobrole-2');
     run(shell, 'CREATE TABLE t (id NUMBER);');
-    run(shell, "BEGIN DBMS_SCHEDULER.CREATE_JOB('J1', 'PLSQL_BLOCK', 'INSERT INTO t VALUES (1)', '', '', '', 'FALSE'); END;");
+    run(shell, "BEGIN DBMS_SCHEDULER.CREATE_JOB('J1', 'PLSQL_BLOCK', 'INSERT INTO t VALUES (1);', '', '', '', 'FALSE'); END;");
     run(shell, "BEGIN DBMS_SCHEDULER.SET_ATTRIBUTE('J1', 'database_role', 'LOGICAL STANDBY'); END;");
     run(shell, "BEGIN DBMS_SCHEDULER.ENABLE('J1'); END;");
     virtualTime.advance(1100);

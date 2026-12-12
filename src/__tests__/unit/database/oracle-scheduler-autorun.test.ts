@@ -55,7 +55,7 @@ describe('CJQ0 sweeper auto-executes due jobs', () => {
     // so the job is immediately due.
     run(sh,
       "BEGIN DBMS_SCHEDULER.CREATE_JOB('AUTO_JOB', 'PLSQL_BLOCK', "
-      + "'INSERT INTO auto_t VALUES (42)', '', '', '', 'TRUE'); END;");
+      + "'INSERT INTO auto_t VALUES (42);', '', '', '', 'TRUE'); END;");
 
     // Nothing has swept yet.
     expect(run(sh, 'SELECT COUNT(*) FROM auto_t;')).toMatch(/\b0\b/);
@@ -75,7 +75,7 @@ describe('CJQ0 sweeper auto-executes due jobs', () => {
     run(sh, 'CREATE TABLE auto_d (id NUMBER);');
     run(sh,
       "BEGIN DBMS_SCHEDULER.CREATE_JOB('DIS_JOB', 'PLSQL_BLOCK', "
-      + "'INSERT INTO auto_d VALUES (1)', '', '', '', 'FALSE'); END;");
+      + "'INSERT INTO auto_d VALUES (1);', '', '', '', 'FALSE'); END;");
     vts.advance(2000);
     expect(run(sh, 'SELECT COUNT(*) FROM auto_d;')).toMatch(/\b0\b/);
     sh.dispose();
@@ -89,7 +89,7 @@ describe('CJQ0 sweeper auto-executes due jobs', () => {
     sh.processLine('STARTUP');
     run(sh,
       "BEGIN DBMS_SCHEDULER.CREATE_JOB('RESTART_JOB', 'PLSQL_BLOCK', "
-      + "'INSERT INTO auto_r VALUES (7)', '', '', '', 'TRUE'); END;");
+      + "'INSERT INTO auto_r VALUES (7);', '', '', '', 'TRUE'); END;");
     vts.advance(1100);
     expect(run(sh, 'SELECT id FROM auto_r;')).toMatch(/7/);
     sh.dispose();

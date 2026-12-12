@@ -42,7 +42,7 @@ describe('collections', () => {
     const out = flat(await block("DECLARE TYPE va IS VARRAY(3) OF NUMBER; v va := va(1,2,3); BEGIN DBMS_OUTPUT.PUT_LINE('before'); v.EXTEND; END;"));
     expect(out.indexOf('before')).toBeGreaterThanOrEqual(0);
     expect(out.indexOf('before')).toBeLessThan(out.indexOf('ORA-06532'));
-    expect(out).toContain('ORA-06532: subscript outside of limit');
+    expect(out).toContain('ORA-06532: Subscript outside of limit');
     expect(out).toContain('ORA-06512: at line 1');
   });
   it('reports the line of the failing statement in the ORA-06512 frame', async () => {
