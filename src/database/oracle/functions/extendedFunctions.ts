@@ -10,7 +10,7 @@ import { jsonPathMatches, parseJson, type JsonValue } from './jsonPath';
 
 const num = (value: CellValue): number => Number(value);
 const unary = (fn: (n: number) => number) => ([v]: CellValue[]): CellValue => (v == null ? null : fn(num(v)));
-const outOfRange = (value: number): never => { throw new OracleError(1428, `Argument ${value} is out of range.`); };
+const outOfRange = (value: number): never => { throw new OracleError(1428, `argument '${value}' is out of range`); };
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();

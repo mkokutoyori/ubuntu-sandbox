@@ -194,7 +194,7 @@ export const ORACLE_ERRORS = {
   /** Invalid number */
   ORA_01722: 'ORA-01722: invalid number',
   /** Not a valid month */
-  ORA_01843: 'ORA-01843: An invalid month was specified.',
+  ORA_01843: 'ORA-01843: not a valid month',
   /** Date format picture ends before input string */
   ORA_01830: 'ORA-01830: date format picture ends before converting entire input string',
   ORA_01821: 'ORA-01821: date format not recognized',
