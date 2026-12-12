@@ -1833,6 +1833,11 @@ export class OracleDatabase implements SqlCommandHost {
           if (msg.includes('PLS-00302')) return { handled: false, value: null };
           // Other PL/SQL diagnostics (ORA-04067, ORA-04068, …) surface
           // as the SQL error for this expression, like real Oracle.
+          if (/^PLS-00306: wrong number or types of arguments in call to '([^']+)'/.test(msg)) {
+            throw new OracleError(6553, `PLS-306: wrong number or types of arguments in call to '${/'([^']+)'/.exec(msg)![1]}'`);
+          }
+          if (/^ORA-06502: PL\/SQL: numeric or value error: character to number conversion error/.test(msg)) throw new OracleError(1722, 'invalid number');
+          if (/^ORA-04067/.test(msg)) throw new OracleError(4067, `${msg.replace(/^ORA-04067: /, '')}\nORA-06512: at line 1`);
           throw e instanceof Error ? e : new Error(msg);
         }
       }

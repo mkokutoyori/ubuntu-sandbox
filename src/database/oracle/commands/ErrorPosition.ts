@@ -237,7 +237,9 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     }
     case '06553': case '06576': case '06577': {
       const match = /^\s*call\s+/i.exec(sql);
-      return match === null ? null : match[0].length;
+      if (match !== null) return match[0].length;
+      const call = /\b([A-Za-z_][\w$#]*\s*\.\s*[A-Za-z_][\w$#]*)\s*\(/.exec(sql);
+      return call === null ? null : call.index;
     }
     case '01402': return afterKeyword(sql, /^\s*(?:insert\s+into|update)\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '08004': return /^\s*insert\b/i.test(sql) ? afterKeyword(sql, /\b(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)(?=\.nextval\b)/i) : null;
@@ -331,6 +333,10 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     case '00955': if (/^\s*alter\s+index\b/i.test(sql)) return afterKeyword(sql, /\brename\s+to\s+(\S+)/i);
       return afterKeyword(sql, /^\s*create\s+(?:or\s+replace\s+)?(?:public\s+)?(?:table|synonym|sequence|view|index)\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '12006': return afterKeyword(sql, /\bfrom\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
+    case '04067': {
+      const call = /\b([A-Za-z_][\w$#]*\s*\.\s*[A-Za-z_][\w$#]*)\s*\(/.exec(sql);
+      return call === null ? null : call.index;
+    }
     case '01434': case '01432': return afterKeyword(sql, /^\s*drop\s+(?:public\s+)?synonym\s+(\S+)/i);
     case '02210': return sql.trimEnd().length;
     case '00937': case '00979': return firstSelectItem(sql);

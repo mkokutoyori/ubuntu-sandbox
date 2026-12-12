@@ -75,8 +75,9 @@ export function dependencyRows({ catalog, storage }: Pick<ViewContext, 'catalog'
     }
     for (const unit of units) {
       const subprogram = unit.type === 'PROCEDURE' || unit.type === 'FUNCTION';
+      if (unit.type === 'PACKAGE') { if (STANDARD_TYPES.test(unit.body)) add(unit.schema, unit.name, unit.type, 'SYS', 'STANDARD', 'PACKAGE'); continue; }
       if (!subprogram && unit.type !== 'PACKAGE BODY') continue;
-      if (unit.type === 'PACKAGE BODY') add(unit.schema, unit.name, unit.type, unit.schema, unit.name, 'PACKAGE');
+      if (unit.type === 'PACKAGE BODY') { add(unit.schema, unit.name, unit.type, unit.schema, unit.name, 'PACKAGE'); }
       if (STANDARD_TYPES.test(`${unit.body} ${unit.returnType ?? ''} ${unit.parameters.map(p => p.dataType).join(' ')}`)) add(unit.schema, unit.name, unit.type, 'SYS', 'STANDARD', 'PACKAGE');
       sqlReferences(unit.schema, unit.name, unit.type, unit.body);
       for (const supplied of scrubbed(unit.body).matchAll(/(?<![\w.])((?:DBMS|UTL)_\w+)\s*\./gi)) {
