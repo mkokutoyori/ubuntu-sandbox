@@ -254,7 +254,7 @@ describe('sqlplus on a Windows PC', () => {
     await send('sqlplus pwu/hr1@10.20.0.20:1521/ORCL');
     await send('');
     await send('');
-    expect(screen()).toContain('ORA-00988: missing or invalid passwords');
+    expect(screen()).toContain('ORA-00988: missing or invalid password(s)');
     expect(screen()).toContain('Password unchanged');
   });
 

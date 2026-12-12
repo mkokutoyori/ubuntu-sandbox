@@ -4,6 +4,7 @@ import { FortiGate } from '@/network/devices/firewall/vendors/fortios/FortiGate'
 import { Cable } from '@/network/hardware/Cable';
 import { IPAddress, SubnetMask } from '@/network/core/types';
 import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
+import { strayTerminatorOffset } from '@/database/oracle/commands/SQLPlusSession';
 
 export interface RmanLab {
   readonly prod: LinuxServer;
@@ -83,7 +84,13 @@ export async function buildRmanLab(): Promise<RmanLab> {
 
   const sql = (device: LinuxServer, statement: string): string => {
     const session = SqlPlusSubShell.create(device, ['/', 'as', 'sysdba']).subShell;
-    const out = session.processLine(statement).output.join('\n').trim();
+    const lines: string[] = [];
+    for (let rest = statement.trim(); rest !== ''; ) {
+      const offset = strayTerminatorOffset(rest);
+      lines.push(offset === null ? rest : rest.slice(0, offset + 1));
+      rest = offset === null ? '' : rest.slice(offset + 1).trim();
+    }
+    const out = lines.map(line => session.processLine(line).output.join('\n')).join('\n').trim();
     session.dispose();
     return out;
   };

@@ -4988,6 +4988,11 @@ export class OracleExecutor extends BaseExecutor {
     row: StorageRow,
     provided: Set<number>,
   ): void {
+    tableMeta.columns.forEach((col, i) => {
+      if (col.identity?.always && provided.has(i) && row[i] !== null && row[i] !== undefined) {
+        throw this.positionedFailure(this.insertListOffset(col.name) ?? 0, ORACLE_ERRORS.ORA_32795);
+      }
+    });
     for (let i = 0; i < tableMeta.columns.length; i++) {
       const col = tableMeta.columns[i];
       if (col.virtual) {
@@ -5455,9 +5460,27 @@ export class OracleExecutor extends BaseExecutor {
     return [...out.values()];
   }
 
+  private defaultTextOf(col: import('../engine/parser/ASTNode').ColumnDefinition): string | undefined {
+    const value = col.defaultValue;
+    if (value?.type !== 'SequenceExpr') return col.defaultText;
+    return `"${(value.schema ?? this.context.currentSchema).toUpperCase()}"."${value.sequenceName.toUpperCase()}"."${value.operation}"`;
+  }
+
+  private firstColumnReference(expr: Expression): { name: string; position: { offset: number } } | undefined {
+    switch (expr.type) {
+      case 'Identifier': return expr.table === undefined && CONSTANT_PSEUDO_COLUMNS.has(expr.name.toUpperCase()) ? undefined : expr;
+      case 'ParenExpr': return this.firstColumnReference(expr.expr);
+      case 'BinaryExpr': return this.firstColumnReference(expr.left) ?? this.firstColumnReference(expr.right);
+      case 'FunctionCall': return expr.args.map(arg => this.firstColumnReference(arg)).find(found => found !== undefined);
+      default: return undefined;
+    }
+  }
+
   private validateColumnDefinition(col: import('../engine/parser/ASTNode').ColumnDefinition, typeName: string): void {
     if (/^(VARCHAR2|NVARCHAR2|RAW)$/.test(typeName) && col.dataType.precision === undefined) this.refuse(ORACLE_ERRORS.ORA_00906);
     if (col.constraints.filter(constraint => constraint.constraintType === 'NOT_NULL' || constraint.constraintType === 'NULL').length > 1) this.refuse(ORACLE_ERRORS.ORA_02258);
+    const unknownName = col.defaultValue === undefined ? undefined : this.firstColumnReference(col.defaultValue);
+    if (unknownName !== undefined) throw this.positionedFailure(unknownName.position.offset, ORACLE_ERRORS.ORA_00904, unknownName.name.toUpperCase());
     const literal = col.defaultValue;
     if (/^(NUMBER|INTEGER|INT|FLOAT|SMALLINT|DECIMAL|NUMERIC|BINARY_FLOAT|BINARY_DOUBLE)$/.test(typeName) && literal?.type === 'Literal'
       && literal.dataType === 'string' && typeof literal.value === 'string' && !Number.isFinite(Number(literal.value.trim() === '' ? NaN : literal.value))) {
@@ -5551,7 +5574,7 @@ export class OracleExecutor extends BaseExecutor {
         dataType: parseOracleType(col.dataType.name, col.dataType.precision, col.dataType.scale, col.dataType.lengthUnit),
         ordinalPosition: i,
         defaultExpr: col.defaultValue,
-        defaultText: col.defaultText,
+        defaultText: this.defaultTextOf(col),
       };
       if (col.defaultOnNull) meta.defaultOnNull = true;
       if (col.invisible) meta.invisible = true;
@@ -5854,7 +5877,7 @@ export class OracleExecutor extends BaseExecutor {
           ordinalPosition: meta.columns.length,
           defaultValue: defaultVal,
           defaultExpr: col.defaultValue,
-          defaultText: col.defaultText,
+          defaultText: this.defaultTextOf(col),
           ...(col.defaultOnNull ? { defaultOnNull: true } : {}),
           ...(col.invisible ? { invisible: true } : {}),
           ...(col.virtual ? { virtual: { expr: col.virtual.expr, text: col.virtual.text } } : {}),
@@ -6553,7 +6576,7 @@ export class OracleExecutor extends BaseExecutor {
         ? (stmt.constraintName ?? `SYS_C${String(10000 + this.instance.nextSysConstraintId()).padStart(6, '0')}`).toUpperCase()
         : undefined,
     });
-    (this.catalog as OracleCatalog).setCompilationErrors(schema, name, 'VIEW', compilationFailed ? [{ line: 0, position: 0, text: compilationMessage }] : []);
+    (this.catalog as OracleCatalog).setCompilationErrors(schema, name, 'VIEW', compilationFailed ? [...(stmt.query.columns.some(item => item.expr.type === 'Star') ? [{ line: 0, position: 0, text: ORACLE_ERRORS.ORA_54039 }] : []), { line: 0, position: 0, text: compilationMessage }] : []);
     (this.catalog as OracleCatalog).noteCompiled(schema, name, 'VIEW');
     return emptyResult(compilationFailed ? 'Warning: View created with compilation errors.' : 'View created.');
   }
