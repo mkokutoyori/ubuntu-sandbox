@@ -168,7 +168,7 @@ export const JobBuilder = {
     if (opts.bsKey !== undefined)  params.bsKey  = String(opts.bsKey);
     if (opts.copyPath !== undefined) params.copyPath = opts.copyPath;
     if (opts.flavor === 'BACKUP') {
-      return _make('BACKUP_DATABASE', [
+      return _make('BACKUP_DATABASE', opts.scope === 'CONTROLFILE' || opts.scope === 'SPFILE' ? [] : [
         { name: 'start_validate', pct: 10, message: 'channel ORA_DISK_1: starting full datafile backup set' },
         { name: 'validate_what', pct: 60, message: 'channel ORA_DISK_1: specifying datafile(s) in backup set' },
       ], params);

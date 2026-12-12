@@ -37,6 +37,7 @@ export class ValidateCommand implements IRmanCommand<void> {
 
   execute(args: string[], cmdCtx: RmanCommandContext): Result<void, RmanError> {
     const { engine } = cmdCtx;
+    if (this.scope === 'ARCHIVELOG' && this.flavor === 'BACKUP') return engine.run(JobBuilder.validateArchivedLogsAsBackup());
     if (this.plusArchivelog) {
       const before = engine.run(JobBuilder.validateArchivedLogsAsBackup());
       if (!before.ok || engine.lastRunFailed()) return before;
@@ -68,7 +69,7 @@ export class ValidateCommand implements IRmanCommand<void> {
       }
       case 'CONTROLFILE':
       case 'SPFILE':
-        return engine.run(JobBuilder.validate({ scope: this.scope }));
+        return engine.run(JobBuilder.validate({ scope: this.scope, flavor: this.flavor }));
       case 'COPY_OF_DATAFILE':
         return engine.run(JobBuilder.validate({ scope: 'COPY', fileNo: Number(args[0]) }));
       case 'COPY_OF_TABLESPACE':

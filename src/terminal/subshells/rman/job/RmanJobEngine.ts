@@ -1724,7 +1724,9 @@ export class RmanJobEngine implements IRmanJobEngine {
     const spfileBytes = this._ctx.readSpfile?.()?.length ?? 0;
     const cell = (text: string, width: number): string => text.padEnd(width);
     const row = (type: string, blocks: number): string => `${cell(type, 12)} ${cell('OK', 6)} ${cell('0', 14)} ${cell(String(blocks), 15)}`;
-    const lines = only !== undefined
+    const lines = only !== undefined && backupFlavor
+      ? ['channel ORA_DISK_1: starting full datafile backup set', 'channel ORA_DISK_1: specifying datafile(s) in backup set', only === 'CONTROLFILE' ? 'including current control file in backup set' : 'including current SPFILE in backup set', `channel ORA_DISK_1: backup set complete, elapsed time: ${only === 'CONTROLFILE' ? '00:00:01' : '00:00:00'}`]
+      : only !== undefined
       ? ['channel ORA_DISK_1: starting validation of datafile', 'channel ORA_DISK_1: specifying datafile(s) for validation', only === 'CONTROLFILE' ? 'including current control file for validation' : 'including current SPFILE in backup set', `channel ORA_DISK_1: validation complete, elapsed time: ${only === 'CONTROLFILE' ? '00:00:01' : '00:00:00'}`]
       : backupFlavor
       ? ['channel ORA_DISK_1: starting full datafile backup set', 'channel ORA_DISK_1: specifying datafile(s) in backup set', 'including current control file in backup set', 'including current SPFILE in backup set', 'channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01']
