@@ -11,6 +11,7 @@ import { ok, err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
+import { parallelismWarningLines } from '../core/maintenanceChannels';
 
 export class AllocateChannelCommand implements IRmanCommand<string[]> {
   readonly name = 'ALLOCATE CHANNEL';
@@ -22,11 +23,13 @@ export class AllocateChannelCommand implements IRmanCommand<string[]> {
     if (!cmdCtx.pool || !cmdCtx.userChannels) {
       return err(rmanFailure(RMAN_ERRORS.RMAN_00558_ALLOCATE_POOL));
     }
+    const warning = cmdCtx.userChannels.size >= 1 && cmdCtx.parallelismWarning !== undefined ? parallelismWarningLines(cmdCtx.parallelismWarning) : [];
     const r = cmdCtx.pool.allocate(alias);
     if (!r.ok) return r as Result<string[], RmanError>;
     const handle = r.value;
     cmdCtx.userChannels.set(alias, handle);
     return ok([
+      ...warning,
       `allocated channel: ${alias}`,
       `channel ${alias}: SID=${handle.sid} device type=${deviceType}`,
     ]);
