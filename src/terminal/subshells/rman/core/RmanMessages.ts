@@ -97,6 +97,8 @@ export const RMAN_ERRORS = {
   RMAN_20202: 'RMAN-20202: Tablespace not found in the recovery catalog',
   RMAN_20215: 'RMAN-20215: backup set not found',
   RMAN_20260: 'RMAN-20260: backup piece not found in the repository',
+  RMAN_20240: 'RMAN-20240: archived log not found in the repository',
+  RMAN_06046: 'RMAN-06046: archived log name: %s',
   RMAN_03031: 'RMAN-03031: this option of set command needs to be used inside a run block',
   RMAN_06148: 'RMAN-06148: redundancy count must be greater than zero',
   RMAN_06474: 'RMAN-06474: maintenance channels are not allocated',
@@ -173,6 +175,7 @@ export const RMAN_ERROR_STACK_HEADER: readonly string[] = [
   RMAN_ERRORS.RMAN_00571,
 ];
 
+export const RMAN_CATALOG_CONFIRMATION_PROMPT = 'Do you really want to catalog the above files (enter YES or NO)? ';
 export const RMAN_DELETE_CONFIRMATION_PROMPT = 'Do you really want to delete the above objects (enter YES or NO)? ';
 export const RMAN_INVALID_RESPONSE = '"%s" is an invalid response - please re-enter.';
 

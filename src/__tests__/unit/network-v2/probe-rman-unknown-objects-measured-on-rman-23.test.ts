@@ -77,7 +77,7 @@ describe('objects that do not exist', () => {
 
   it('CATALOG BACKUPPIECE of a missing file prints the ORA lines first and lists the failed object', () => {
     const out = session()("CATALOG BACKUPPIECE '/nonexistent/x.bkp';");
-    expect(out).toMatch(/^ORA-19870: error while restoring backup piece \/nonexistent\/x\.bkp\nORA-19505: failed to identify file "\/nonexistent\/x\.bkp"\nORA-27037: unable to obtain file status\nLinux-x86_64 Error: 2: No such file or directory\nAdditional information: 7\nRMAN-00571/);
+    expect(out).toMatch(/^using target database control file instead of recovery catalog\nORA-19870: error while restoring backup piece \/nonexistent\/x\.bkp\nORA-19505: failed to identify file "\/nonexistent\/x\.bkp"\nORA-27037: unable to obtain file status\nLinux-x86_64 Error: 2: No such file or directory\nAdditional information: 7\nRMAN-00571/);
     expect(out).toMatch(/RMAN-03002: failure of catalog command at \S+ \S+\nRMAN-06209: List of failed objects\nRMAN-06211: =+\nRMAN-06212:   Object Type   Filename\/Handle\nRMAN-06213: -+ -+\nRMAN-06214: Backup Piece    \/nonexistent\/x\.bkp$/);
   });
 

@@ -22,7 +22,7 @@ import { HelpCommand } from './HelpCommand';
 import { ConfigureCommand } from './ConfigureCommand';
 import { AllocateChannelCommand } from './AllocateChannelCommand';
 import { ReleaseChannelCommand } from './ReleaseChannelCommand';
-import { CatalogCommand } from './CatalogCommand';
+import { CatalogCommand, UncatalogByNameCommand } from './CatalogCommand';
 import { DuplicateCommand } from './DuplicateCommand';
 import { ChangeCommand } from './ChangeCommand';
 import { ChangeArchivelogStatusCommand, ChangeCopyStatusCommand } from './ChangeCopyCommands';
@@ -141,9 +141,9 @@ export class RmanCommandDispatcher {
 
   preview(line: string, cmdCtx: RmanCommandContext): Result<DeletionPreview | null, RmanError> {
     const trimmed = normalizedBackupLine(line);
-    if (!/^(?:DELETE|CHANGE)\b/i.test(trimmed) || /\bNOPROMPT\b/i.test(trimmed)) return ok(null);
+    if (!/^(?:DELETE|CHANGE|CATALOG)\b/i.test(trimmed) || /\bNOPROMPT\b/i.test(trimmed)) return ok(null);
     for (const { pattern, command } of this._entries) {
-      if (!(command instanceof DeleteCommand)) continue;
+      if (!(command instanceof DeleteCommand || command instanceof CatalogCommand)) continue;
       const matched = trimmed.toUpperCase().match(pattern);
       if (matched === null) continue;
       const args = (trimmed.match(pattern) ?? matched).slice(1).filter((x): x is string => x !== undefined);
@@ -336,10 +336,11 @@ export class RmanCommandDispatcher {
       { pattern: /^RELEASE CHANNEL (\S+)$/i,                                              command: new ReleaseChannelCommand() },
       // Manual catalog registration (DEF-RMAN-16)
       { pattern: /^CATALOG DATAFILECOPY (.+)$/i, command: new CatalogCommand('DATAFILECOPY') },
+      { pattern: /^CATALOG CONTROLFILECOPY (.+)$/i, command: new CatalogCommand('CONTROLFILECOPY') },
       { pattern: /^CATALOG BACKUPPIECE (.+)$/i,  command: new CatalogCommand('BACKUPPIECE')  },
       { pattern: /^CATALOG ARCHIVELOG (.+)$/i,   command: new CatalogCommand('ARCHIVELOG')   },
-      { pattern: /^CATALOG RECOVERY AREA(?:\s+NOPROMPT)?$/i, command: new CatalogCommand('RECOVERY_AREA') },
-      { pattern: /^CATALOG START WITH ('[^']+')(?:\s+NOPROMPT)?$/i, command: new CatalogCommand('START_WITH') },
+      { pattern: /^CATALOG START WITH ('[^']+')( NOPROMPT)?$/i, command: new CatalogCommand('START_WITH') },
+      { pattern: /^CATALOG (?:RECOVERY AREA|DB_RECOVERY_FILE_DEST)( NOPROMPT)?$/i, command: new CatalogCommand('RECOVERY_AREA') },
       // DUPLICATE DATABASE (DEF-RMAN-17) — wide pattern catches every Oracle clause
       { pattern: /^DUPLICATE (?:TARGET )?DATABASE TO (\S+)(?:\s+(.*))?$/i, command: new DuplicateCommand() },
       { pattern: /^DUPLICATE (?:TARGET )?DATABASE FOR STANDBY$/i,          command: new DuplicateCommand('STANDBY') },
@@ -349,6 +350,9 @@ export class RmanCommandDispatcher {
       { pattern: /^CHANGE COPY (OF (?:DATAFILE \d+|TABLESPACE \S+)) UNCATALOG$/i, command: new DeleteCommand('COPY', true) },
       { pattern: /^CHANGE DATAFILECOPY (ALL|TAG '[^']+') DELETE$/i,                 command: new DeleteCommand('COPY', false, true) },
       { pattern: /^CHANGE DATAFILECOPY (ALL|TAG '[^']+') UNCATALOG$/i,              command: new DeleteCommand('COPY', true, true) },
+      { pattern: /^CHANGE BACKUPPIECE ('[^']+') UNCATALOG$/i,       command: new UncatalogByNameCommand('BACKUPPIECE') },
+      { pattern: /^CHANGE ARCHIVELOG ('[^']+') UNCATALOG$/i,        command: new UncatalogByNameCommand('ARCHIVELOG') },
+      { pattern: /^CHANGE CONTROLFILECOPY ('[^']+') UNCATALOG$/i,   command: new UncatalogByNameCommand('CONTROLFILECOPY') },
       { pattern: /^CHANGE BACKUPSET (\d+(?:\s*,\s*\d+)*) DELETE$/i,   command: new DeleteCommand('BY_BSKEY') },
       { pattern: /^CHANGE BACKUPSET (\d+(?:\s*,\s*\d+)*) UNCATALOG$/i, command: new DeleteCommand('BY_BSKEY', true) },
       { pattern: /^CHANGE BACKUP TAG '([^']+)' DELETE$/i,                command: new DeleteCommand('BY_TAG') },

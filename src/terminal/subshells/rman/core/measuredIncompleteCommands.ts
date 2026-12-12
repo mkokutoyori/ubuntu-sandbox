@@ -182,6 +182,8 @@ const EXPECTATION_LISTS: ReadonlyArray<string> = [
   'clear, double-quoted-string, single-quoted-string',
   'clear, format, off, on',
   'unlimited, integer',
+  'archivelog, backuppiece, backup, controlfilecopy, datafilecopy, db_recovery_file_dest, device, foreign, preplugin, raftlog, recovery, start',
+  'with',
 ];
 
 const INCOMPLETE_COMMANDS: Readonly<Record<string, number>> = {
@@ -1170,6 +1172,9 @@ const INCOMPLETE_COMMANDS: Readonly<Record<string, number>> = {
   'blockrecover using compressed': 125,
   'blockrecover validate': 75,
   'blockrecover validate header': 67,
+  'catalog': 183,
+  'catalog start': 184,
+  'catalog start with': 17,
   'change': 7,
   'change archivelog': 77,
   'change backup': 97,

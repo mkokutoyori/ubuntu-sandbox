@@ -528,6 +528,7 @@ export const ORACLE_ERRORS = {
   ORA_07391: 'ORA-07391: sftopn: fopen error, unable to open text file.',
   ORA_24373: 'ORA-24373: invalid length specified for statement',
   ORA_19625: 'ORA-19625: error identifying file %s',
+  ORA_19801: 'ORA-19801: initialization parameter DB_RECOVERY_FILE_DEST is not set',
   ORA_19870: 'ORA-19870: error %s',
   ORA_19890: 'ORA-19890: data file already in use',
   ORA_45909: 'ORA-45909: Restore, recover or block media recovery may be in progress.',
