@@ -4114,7 +4114,26 @@ export class OracleExecutor extends BaseExecutor {
     visit(statement.where);
   }
 
+  private requireMatchingSubqueryArity(node: unknown): void {
+    if (node === null || typeof node !== 'object') return;
+    if (Array.isArray(node)) { node.forEach(item => this.requireMatchingSubqueryArity(item)); return; }
+    const candidate = node as { type?: string; expr?: Expression; left?: Expression; right?: Expression; values?: unknown };
+    const suppliedBy = (query: SelectStatement): number | undefined => (query.columns.some(column => (column as { expr?: { type?: string } }).expr?.type === 'Star') ? undefined : query.columns.length);
+    const compare = (wanted: Expression | undefined, query: SelectStatement | undefined): void => {
+      if (wanted === undefined || query === undefined) return;
+      const supplied = suppliedBy(query);
+      const size = wanted.type === 'TupleExpr' ? wanted.items.length : 1;
+      if (supplied === undefined) return;
+      if (supplied < size) this.refuse(ORACLE_ERRORS.ORA_00947);
+      if (supplied > size) this.refuse(ORACLE_ERRORS.ORA_00913);
+    };
+    if (candidate.type === 'InExpr' && candidate.values !== undefined && !Array.isArray(candidate.values)) compare(candidate.expr, candidate.values as SelectStatement);
+    if (candidate.type === 'BinaryExpr' && candidate.right?.type === 'SubqueryExpr') compare(candidate.left, candidate.right.query);
+    Object.entries(node).forEach(([key, value]) => { if (key !== 'position') this.requireMatchingSubqueryArity(value); });
+  }
+
   private validateSelectNames(statement: SelectStatement): void {
+    this.requireMatchingSubqueryArity(statement.where);
     this.rejectAggregateIn(statement.where);
     this.rejectTimeFieldOfDate(statement);
     this.lobRestrictionIn(statement);
@@ -4873,6 +4892,10 @@ export class OracleExecutor extends BaseExecutor {
 
   private executeUpdate(stmt: UpdateStatement): ResultSet {
     this.rejectAggregateIn(stmt.where);
+    for (const assignment of stmt.assignments) {
+      if (assignment.value.type === 'SubqueryExpr' && assignment.value.selectColumn === undefined && assignment.value.query.columns.length > 1) this.refuse(ORACLE_ERRORS.ORA_00913);
+    }
+    this.requireMatchingSubqueryArity(stmt.where);
     this.rejectRepeated(stmt.assignments.map(assignment => assignment.column));
     const groups = new Map<object, number>();
     for (const assignment of stmt.assignments) if (assignment.value.type === 'SubqueryExpr' && assignment.value.selectColumn !== undefined) groups.set(assignment.value.query, (groups.get(assignment.value.query) ?? 0) + 1);

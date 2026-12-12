@@ -31,3 +31,8 @@ export function checkFunctionArity(name: string, count: number): void {
   if (count < range[0]) throw new OracleError(938, ORACLE_ERRORS.ORA_00938.replace(/^ORA-\d+: /, ''));
   if (count > range[1]) throw new OracleError(939, ORACLE_ERRORS.ORA_00939.replace(/^ORA-\d+: /, ''));
 }
+
+export function firstExtraArgument(name: string, count: number): number | undefined {
+  const range = RANGE[name];
+  return range !== undefined && count > range[1] ? range[1] : undefined;
+}

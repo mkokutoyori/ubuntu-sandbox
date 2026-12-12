@@ -3210,6 +3210,9 @@ export abstract class BaseParser {
         if (this.check(TokenType.STAR) && this.peekNext()?.type === TokenType.RPAREN) {
           args.push({ type: 'Star', position: this.current().position });
           this.advance();
+        } else if (this.check(TokenType.STAR) && this.peekNext()?.type === TokenType.COMMA) {
+          this.advance();
+          this.expect(TokenType.RPAREN);
         } else if (cleanName.toUpperCase() === 'JSON_OBJECT') {
           do {
             this.matchKeyword('KEY');

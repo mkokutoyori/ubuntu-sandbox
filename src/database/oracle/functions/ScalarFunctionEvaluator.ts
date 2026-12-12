@@ -10,19 +10,19 @@
 
 
 import { transactionXid } from '../views/v_transaction';
-import { checkFunctionArity } from './functionArity';
+import { checkFunctionArity, firstExtraArgument } from './functionArity';
 import type { TimeZone } from '@/network/core/time/TimeZone';
 
 import type { FunctionCallExpr, Expression } from '../../engine/parser/ASTNode';
 import { OracleError } from '../../engine/types/DatabaseError';
-import { invalidNumber } from '../OracleFailure';
+import { invalidNumber, oracleFailure } from '../OracleFailure';
 import type { CellValue, StorageRow, ColumnMeta as StorageColMeta } from '../../engine/storage/BaseStorage';
 import type { ExecutionContext } from '../../engine/executor/BaseExecutor';
 // Date parsing/formatting lives in one place — dateSupport — so the SQL
 // scalar evaluator and the PL/SQL interpreter cannot drift apart.
 import { coerceDateValue as coerceDate, formatDateValue as formatDate, fractionTextOf, parseDateText, parseTimestampText, zoneTextOf } from './dateSupport';
 import { renderDateFormat, tokenizeDateInputFormat } from './dateFormatModel';
-import { oracleErrorCode } from '../OracleConfig';
+import { ORACLE_ERRORS, oracleErrorCode } from '../OracleConfig';
 import { RawValue, rawCell } from './RawValue';
 import { collationFor, binarySortKeyHex } from '../nls/Collation';
 import { DEFAULT_NUMBER_LOCALE, dateLanguageWith, sortNameWith, numberLocaleWith, type NlsSettings, type NumberLocale } from '../nls/NlsSettings';
@@ -74,6 +74,11 @@ const BUILTIN_PACKAGES = new Set([
   'DBMS_STATS', 'DBMS_LOB', 'DBMS_FLASHBACK', 'DBMS_TRANSACTION',
 ]);
 
+const NUMERIC_ARGUMENTS: Readonly<Record<string, readonly number[]>> = {
+  ABS: [0], CEIL: [0], FLOOR: [0], SIGN: [0], SQRT: [0], EXP: [0], LN: [0], SIN: [0], COS: [0], TAN: [0], MOD: [0, 1], REMAINDER: [0, 1], POWER: [0, 1], LOG: [0, 1],
+  ROUND: [0, 1], TRUNC: [0, 1], SUBSTR: [1, 2], LPAD: [1], RPAD: [1], INSTR: [2, 3], CHR: [0], ADD_MONTHS: [1],
+};
+
 export class ScalarFunctionEvaluator {
   constructor(private readonly host: ScalarFunctionHost) {}
 
@@ -110,6 +115,17 @@ export class ScalarFunctionEvaluator {
     }
   }
 
+  private requireNumericArguments(expr: FunctionCallExpr, name: string, args: CellValue[]): void {
+    for (const index of NUMERIC_ARGUMENTS[name] ?? []) {
+      const value = args[index];
+      if (typeof value !== 'string') continue;
+      if ((name === 'ROUND' || name === 'TRUNC') && (args[0] instanceof Date || (typeof args[0] === 'string' && this.wallDate(args[0]) != null))) continue;
+      const trimmed = value.trim();
+      if (trimmed === '' || !Number.isFinite(Number(trimmed))) this.atArgument(expr, index, () => { throw invalidNumber(value); });
+    }
+    if (name === 'CHR' && typeof args[0] === 'number' && args[0] < 0) this.atFunction(expr, () => { throw oracleFailure(ORACLE_ERRORS.ORA_01426); });
+  }
+
   evaluate(expr: FunctionCallExpr, row: StorageRow, columns: StorageColMeta[]): CellValue {
     const name = expr.name.toUpperCase();
     const args = expr.args.map(a => this.host.evaluateExpression(a, row, columns));
@@ -125,7 +141,10 @@ export class ScalarFunctionEvaluator {
       return this.resolveNonBuiltin(`${qualifier}.${name}`, args);
     }
 
-    checkFunctionArity(name, args.length);
+    const extraArgument = firstExtraArgument(name, args.length);
+    if (extraArgument !== undefined) this.atArgument(expr, extraArgument, () => checkFunctionArity(name, args.length));
+    this.atFunction(expr, () => checkFunctionArity(name, args.length));
+    this.requireNumericArguments(expr, name, args);
 
     const floating = typeof args[0] === 'number' && BINARY_FLOATING_ARGUMENT_FUNCTIONS.has(name) ? binaryFloatingTypeOf(this.host.expressionType(expr.args[0], columns)) : null;
     if (floating !== null) {
