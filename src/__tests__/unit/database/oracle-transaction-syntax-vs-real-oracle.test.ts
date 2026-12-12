@@ -54,10 +54,11 @@ describe('SET TRANSACTION and isolation level', () => {
     const asOrdinaryUser = await sql('CREATE USER z_ro IDENTIFIED BY z_ro QUOTA UNLIMITED ON users;', 'GRANT CREATE SESSION, CREATE TABLE TO z_ro;', 'CONNECT z_ro/z_ro', ...LAB, 'COMMIT;', 'SET TRANSACTION READ ONLY;', 'INSERT INTO t VALUES (2);');
     expect(flat(asOrdinaryUser)).toContain('ORA-01456: may not perform insert, delete, update operation inside a READ ONLY transaction');
   });
-  it('ALTER SESSION SET ISOLATION_LEVEL accepts the two levels and refuses the rest', async () => {
+  it('ALTER SESSION SET ISOLATION_LEVEL accepts READ COMMITTED, refuses SERIALIZABLE for SYS and the rest', async () => {
     const out = await sql('ALTER SESSION SET ISOLATION_LEVEL = SERIALIZABLE;', 'ALTER SESSION SET ISOLATION_LEVEL = READ COMMITTED;', 'ALTER SESSION SET ISOLATION_LEVEL = nonsense;');
-    expect(out.match(/Session altered\./g)).toHaveLength(2);
-    expect(out).toContain('ALTER SESSION SET ISOLATION_LEVEL = nonsense\n *\nERROR at line 1:\nORA-02183: valid options: ISOLATION_LEVEL { SERIALIZABLE | READ COMMITTED }');
+    expect(out.match(/Session altered\./g)).toHaveLength(1);
+    expect(out).toContain('ERROR:\nORA-08178: illegal SERIALIZABLE clause specified for user INTERNAL');
+    expect(out).toContain('ALTER SESSION SET ISOLATION_LEVEL = nonsense\n'+' '.repeat(36)+'*\nERROR at line 1:\nORA-02183: valid options: ISOLATION_LEVEL { SERIALIZABLE | READ COMMITTED }');
   });
   it('a package function without parentheses is headed by its last name', async () => {
     expect(await sql('SELECT dbms_transaction.local_transaction_id FROM dual;')).toMatch(/^LOCAL_TRANSACTION_ID/m);

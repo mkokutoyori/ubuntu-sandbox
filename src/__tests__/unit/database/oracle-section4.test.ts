@@ -139,8 +139,8 @@ describe('NLS Parameters', () => {
     expect(db.instance.getParameter('nls_territory')).toBe('AMERICA');
   });
 
-  test('nls_date_format is DD-MON-RR', () => {
-    expect(db.instance.getParameter('nls_date_format')).toBe('DD-MON-RR');
+  test('nls_date_format is not set at instance level (the session default is DD-MON-RR)', () => {
+    expect(db.instance.getParameter('nls_date_format')).toBe('');
   });
 
   test('nls_characterset is AL32UTF8', () => {
@@ -245,7 +245,7 @@ describe('V$PARAMETER', () => {
   });
 
   test('V$PARAMETER shows TRUE for ISDEFAULT on unmodified parameters', () => {
-    const result = exec("SELECT * FROM V$PARAMETER WHERE NAME = 'db_name'");
+    const result = exec("SELECT * FROM V$PARAMETER WHERE NAME = 'recyclebin'");
     expect(result.rows.length).toBe(1);
     const colIdx = result.columns.findIndex(c => c.name === 'ISDEFAULT');
     expect(result.rows[0][colIdx]).toBe('TRUE');

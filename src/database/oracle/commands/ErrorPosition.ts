@@ -177,6 +177,10 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const dropped = afterKeyword(sql, /^\s*drop\s+table\s+(\S+)/i);
       return dropped ?? missingRelation(sql, exists);
     }
+    case '02183': {
+      const match = /^\s*alter\s+session\s+set\s+isolation_level\s*=\s*/i.exec(sql);
+      return match === null ? null : match[0].length;
+    }
     case '01750': {
       const at = sql.indexOf('(');
       return at < 0 ? null : at;

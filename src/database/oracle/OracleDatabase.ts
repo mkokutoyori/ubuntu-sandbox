@@ -166,7 +166,9 @@ interface UserPackage {
 
 const MAX_TRIGGER_DEPTH = 50;
 
-const SESSION_ONLY_PARAMETERS: ReadonlySet<string> = new Set(['SERVEROUTPUT', 'CURRENT_SCHEMA', 'CONTAINER', 'TIME_ZONE', 'SQL_TRACE', 'EVENTS', 'ISOLATION_LEVEL', 'CONSTRAINTS', 'CONSTRAINT', 'EDITION', 'FLAGGER', 'STATISTICS_LEVEL', 'TRACEFILE_IDENTIFIER', 'RECYCLEBIN', 'DDL_LOCK_TIMEOUT', 'COMMIT_WAIT', 'COMMIT_LOGGING', 'PLSQL_WARNINGS']);
+const SESSION_ONLY_PARAMETERS: ReadonlySet<string> = new Set(['SERVEROUTPUT', 'CURRENT_SCHEMA', 'CONTAINER', 'TIME_ZONE', 'SQL_TRACE', 'EVENTS', 'ISOLATION_LEVEL', 'CONSTRAINTS', 'CONSTRAINT', 'EDITION', 'FLAGGER', 'TRACEFILE_IDENTIFIER', 'RECYCLEBIN', 'DDL_LOCK_TIMEOUT', 'COMMIT_WAIT', 'COMMIT_LOGGING', 'PLSQL_WARNINGS']);
+
+const ENUMERATED_SESSION_PARAMETERS: ReadonlySet<string> = new Set(['OPTIMIZER_MODE', 'CURSOR_SHARING', 'STATISTICS_LEVEL']);
 
 export class OracleDatabase implements SqlCommandHost {
   readonly instance: OracleInstance;
@@ -1397,7 +1399,7 @@ export class OracleDatabase implements SqlCommandHost {
     }
     const pdb = this.instance.multitenant.findByName(name);
     if (!pdb || pdb.name === 'PDB$SEED') {
-      return emptyResult(`ORA-65011: Pluggable database ${name} does not exist.`);
+      throw oracleFailure(ORACLE_ERRORS.ORA_65011, name);
     }
     if (pdb.openMode === 'MOUNTED') {
       return emptyResult(`ORA-65040: unable to do the operation inside a pluggable database`);
@@ -1482,10 +1484,15 @@ export class OracleDatabase implements SqlCommandHost {
         if (!['SERIALIZABLE', 'READ COMMITTED'].includes(stmt.value.replace(/^'|'$/g, '').trim().toUpperCase().replace(/\s+/g, ' '))) {
           throw new OracleError(2183, ORACLE_ERRORS.ORA_02183.replace(/^ORA-\d+: /, ''));
         }
+        if (ctx.currentUser.toUpperCase() === 'SYS' && /serializable/i.test(stmt.value)) throw oracleFailure(ORACLE_ERRORS.ORA_08178);
       } else if (stmt.param === 'OPTIMIZER_MODE') {
         const allowed = ['first_rows_1000', 'first_rows_100', 'first_rows_10', 'first_rows_1', 'first_rows', 'all_rows', 'choose', 'rule'];
         const given = stmt.value.replace(/^'|'$/g, '');
         if (!allowed.includes(given.toLowerCase())) throw new OracleError(96, oracleError(ORACLE_ERRORS.ORA_00096, given, 'optimizer_mode', allowed.join(', ')).replace(/^ORA-\d+: /, ''));
+      } else if (stmt.param === 'STATISTICS_LEVEL') {
+        const allowed = ['ALL', 'TYPICAL', 'BASIC'];
+        const given = stmt.value.replace(/^'|'$/g, '');
+        if (!allowed.includes(given.toUpperCase())) throw new OracleError(96, oracleError(ORACLE_ERRORS.ORA_00096, given.toUpperCase(), 'statistics_level', allowed.join(', ')).replace(/^ORA-\d+: /, ''));
       } else if (stmt.param === 'CURSOR_SHARING') {
         const allowed = ['SIMILAR', 'EXACT', 'FORCE'];
         const given = stmt.value.replace(/^'|'$/g, '');
@@ -1493,6 +1500,10 @@ export class OracleDatabase implements SqlCommandHost {
       }
       if (!SESSION_ONLY_PARAMETERS.has(stmt.param) && !stmt.param.startsWith('NLS_') && this.instance.hasParameter(stmt.param.toLowerCase()) && !isSessionModifiable(stmt.param.toLowerCase())) {
         throw oracleFailure(ORACLE_ERRORS.ORA_02096);
+      }
+      if (!SESSION_ONLY_PARAMETERS.has(stmt.param) && !stmt.param.startsWith('NLS_') && this.instance.hasParameter(stmt.param.toLowerCase())) {
+        const given = stmt.value.replace(/^'|'$/g, '');
+        (ctx.session as { nls?: NlsSettings } | undefined)?.nls?.setSessionParameter(stmt.param, ENUMERATED_SESSION_PARAMETERS.has(stmt.param) ? given.toUpperCase() : given);
       }
       if (!SESSION_ONLY_PARAMETERS.has(stmt.param) && !stmt.param.startsWith('NLS_') && !this.instance.hasParameter(stmt.param.toLowerCase())) {
         throw new OracleError(2248, ORACLE_ERRORS.ORA_02248.replace(/^ORA-\d+: /, ''));
