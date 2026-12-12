@@ -1395,6 +1395,21 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (inst === 'SHUTDOWN') return err(rmanInstanceDown(false));
     if (inst === 'NOMOUNT') return err(rmanDatabaseNotMounted());
     const params = job.params ?? {};
+    if (params.noRedo === 'true') return ok(undefined);
+    if (inst === 'OPEN' && (params.tablespace !== undefined || params.fileNo !== undefined) && this._ctx.isDatafileOffline !== undefined) {
+      const inScope = this._ctx.getDatafiles().filter(df => params.fileNo !== undefined ? df.fileNo === Number(params.fileNo) : df.tablespace.toUpperCase() === params.tablespace?.toUpperCase());
+      const online = inScope.find(df => this._ctx.isDatafileOffline?.(df.fileNo) === false);
+      if (online !== undefined) {
+        this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'media_recovery_failed', pct: 40, message: 'media recovery failed' });
+        return err(rmanStack(
+          ORACLE_ERRORS.ORA_00283,
+          rmanMessage(RMAN_ERRORS.RMAN_11003, 'alter database recover\n if needed start partial'),
+          ORACLE_ERRORS.ORA_00283,
+          oracleError(ORACLE_ERRORS.ORA_01124, online.fileNo),
+          oracleError(ORACLE_ERRORS.ORA_01110, online.fileNo, online.path),
+          'Help: https://docs.oracle.com/error-help/db/ora-00283/'));
+      }
+    }
     let fromValue = rmanCurrentScn(this._ctx);
     let toValue = fromValue;
     if (params.untilScn !== undefined) {
@@ -1792,19 +1807,16 @@ export class RmanJobEngine implements IRmanJobEngine {
       const unknown = unknownTargetFailure(this._ctx.getDatafiles(), { fileNo: params.fileNo }, [], this._usesCatalog());
       if (unknown !== null) return err(unknown);
     }
+    const registre = this._ctx.getBlockCorruptions?.() ?? [];
+    if (params.blockScope === 'CORRUPTION_LIST' && registre.length === 0) {
+      this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'media_recovery', pct: 50, message: 'starting media recovery\nmedia recovery complete, elapsed time: 00:00:00' });
+      return ok(undefined);
+    }
     this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'restoring_blocks', pct: 20, message: 'channel ORA_DISK_1: restoring block(s)' });
     this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'specifying_blocks', pct: 30, message: 'channel ORA_DISK_1: specifying block(s) to restore from backup set' });
-    const registre = this._ctx.getBlockCorruptions?.() ?? [];
     const cibles = params.blockScope === 'CORRUPTION_LIST'
       ? registre
       : [{ fileNo: Number(params.fileNo), blocks: 1 }];
-    if (cibles.length === 0) {
-      this._bus.emit({
-        type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'no_corruption', pct: 50,
-        message: 'no corrupt blocks to recover',
-      });
-      return ok(undefined);
-    }
     const snap = this._catalog.listAll();
     if (snap.ok === false) return snap;
     const utilisables = snap.value.sets.filter(set =>

@@ -326,9 +326,10 @@ export const JobBuilder = {
 
   recoverDatabase(opts: {
     untilScn?: number; untilTime?: string; untilCancel?: boolean;
-    tablespace?: string; fileNo?: number;
+    tablespace?: string; fileNo?: number; noRedo?: boolean;
   } = {}): RmanJob {
     const params: Record<string, string> = {};
+    if (opts.noRedo) return _make('RECOVER_DATABASE', [], { noRedo: 'true' });
     if (opts.untilScn !== undefined)  params.untilScn   = String(opts.untilScn);
     if (opts.untilTime !== undefined) params.untilTime  = opts.untilTime;
     if (opts.untilCancel)             params.untilCancel = 'true';
@@ -364,10 +365,7 @@ export const JobBuilder = {
     const params: Record<string, string> = {};
     if (opts.tag) params.tag = opts.tag;
     if (opts.fileNo !== undefined) params.fileNo = String(opts.fileNo);
-    const portee = opts.fileNo === undefined ? 'database' : `datafile ${opts.fileNo}`;
-    return _make('RECOVER_COPY', [
-      { name: 'recover_copy', pct: 20, message: `recovering copy of ${portee}` },
-    ], params);
+    return _make('RECOVER_COPY', [], params);
   },
 
   deleteExpired(): RmanJob {

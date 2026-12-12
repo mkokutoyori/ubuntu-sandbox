@@ -540,6 +540,8 @@ export const ORACLE_ERRORS = {
   ORA_17628: 'ORA-17628: Oracle error returned by remote Oracle server',
   ORA_03113: 'ORA-03113: end-of-file on communication channel',
   ORA_01110: "ORA-01110: data file %s: '%s'",
+  ORA_00283: 'ORA-00283: recovery session canceled due to errors',
+  ORA_01124: 'ORA-01124: cannot recover data file %s - file is in use or recovery',
   ORA_16524: 'ORA-16524: unsupported command, option, or argument',
   ORA_16661: 'ORA-16661: the standby database needs to be reinstated',
   ORA_16653: 'ORA-16653: failed to reinstate database',
