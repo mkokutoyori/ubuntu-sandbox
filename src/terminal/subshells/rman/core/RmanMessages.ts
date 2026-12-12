@@ -19,6 +19,8 @@ export const RMAN_ERRORS = {
   RMAN_00569: 'RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============',
   RMAN_00571: 'RMAN-00571: ===========================================================',
   RMAN_01006: 'RMAN-01006: error signaled during parse',
+  RMAN_00556: 'RMAN-00556: could not open CMDFILE "%s"',
+  RMAN_06422: 'RMAN-06422: no channels found for SEND command',
   RMAN_01007: 'RMAN-01007: at line 1 column 1 file: standard input',
   RMAN_02001: 'RMAN-02001: unrecognized punctuation symbol "%s"',
   RMAN_01009: 'RMAN-01009: %s',

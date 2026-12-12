@@ -64,7 +64,7 @@ const REPORT_NEED_BACKUP_AFTER_SCOPE = 'device, of, tag, using, with, comma, ;';
 const VERBS_BEYOND_THE_LISTED_ONES = 'replace, report, reset, restore, resync, revoke, rollback, run, select, send, set, setlimit, show, shutdown, spool, sql, startup, switch, transport, truncate, unregister, update, upgrade, validate, with, summary, verbose, by, file, of';
 
 const KNOWN_KEYWORDS: ReadonlySet<string> = new Set(
-  [VERBS_BEYOND_THE_LISTED_ONES, REPORT_NEED_BACKUP_KEYWORDS, REPORT_NEED_BACKUP_AFTER_SCOPE, 'need, backup, window, using, with, type, disk, sbt', RMAN_TOP_LEVEL_KEYWORDS, RMAN_LIST_KEYWORDS, ...Object.values(RMAN_VERB_KEYWORDS)]
+  [VERBS_BEYOND_THE_LISTED_ONES, REPORT_NEED_BACKUP_KEYWORDS, REPORT_NEED_BACKUP_AFTER_SCOPE, 'need, backup, window, using, with, type, disk, sbt, append', RMAN_TOP_LEVEL_KEYWORDS, RMAN_LIST_KEYWORDS, ...Object.values(RMAN_VERB_KEYWORDS)]
     .flatMap(list => list.split(',').map(word => word.trim().toLowerCase()))
     .filter(word => word !== ''));
 
@@ -89,6 +89,15 @@ export function unknownWordSyntaxError(statement: string): RmanError | null {
   const second = words[1];
   if (list === undefined || second === undefined || KNOWN_KEYWORDS.has(second.toLowerCase()) || !/^[A-Za-z_][\w$#]*$/.test(second)) return null;
   return identifierError('identifier', list, statement.indexOf(second, first.length) + 1, second);
+}
+
+export function spoolLogWordError(statement: string): RmanError | null {
+  const text = statement.trim().replace(/;$/, '');
+  const head = /^SPOOL\s+LOG\s+([A-Za-z_][\w$#]*)/i.exec(text);
+  if (head === null || /^(?:TO|OFF)$/i.test(head[1])) return null;
+  const word = head[1].toLowerCase();
+  const known = KNOWN_KEYWORDS.has(word);
+  return identifierError(known ? word : 'identifier', 'off, to', head[0].length - word.length + 1, known ? undefined : head[1]);
 }
 
 export const LIST_ARCHIVELOG_RANGE_KEYWORDS = 'all, backed, completed, device, for, guid, incarnation, like, recoverable, tag, thread, ;';
