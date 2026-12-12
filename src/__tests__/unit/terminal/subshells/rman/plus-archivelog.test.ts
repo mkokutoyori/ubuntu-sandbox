@@ -1,8 +1,9 @@
 /**
  * BACKUP DATABASE PLUS ARCHIVELOG (DEF-RMAN-10).
  *
- * Oracle's compound form runs two jobs back-to-back: a database backup,
- * then an archivelog backup. With DELETE INPUT, the archivelog backup
+ * Measured on RMAN 23.26.4: the compound form runs three jobs back-to-back,
+ * each with its own Starting/Finished banner: the archived logs, the database,
+ * then the logs the first two left unsaved. With DELETE INPUT, the archivelog backup
  * also deletes the source archived redo logs.
  *
  *   BACKUP DATABASE PLUS ARCHIVELOG;
@@ -36,7 +37,7 @@ function makeCtx(arclogs: string[] = []): IRmanOracleContext {
 describe('BACKUP DATABASE PLUS ARCHIVELOG — DEF-RMAN-10', () => {
   beforeEach(() => BackupKey._reset());
 
-  it('runs two jobs: BACKUP_DATABASE then BACKUP_ARCHIVELOG', () => {
+  it('runs three jobs: BACKUP_ARCHIVELOG, BACKUP_DATABASE, BACKUP_ARCHIVELOG', () => {
     const s = new RmanSession(new RmanSessionOptionsBuilder().build(), makeCtx());
     s.connect();
     const ops: string[] = [];
@@ -44,7 +45,7 @@ describe('BACKUP DATABASE PLUS ARCHIVELOG — DEF-RMAN-10', () => {
       if (e.type === 'JOB_COMPLETED') ops.push((e as Extract<RmanEvent, { type: 'JOB_COMPLETED' }>).operation);
     });
     s.processLine('BACKUP DATABASE PLUS ARCHIVELOG');
-    expect(ops).toEqual(['BACKUP_DATABASE', 'BACKUP_ARCHIVELOG']);
+    expect(ops).toEqual(['BACKUP_ARCHIVELOG', 'BACKUP_DATABASE', 'BACKUP_ARCHIVELOG']);
   });
 
   it('with DELETE INPUT, archivelogs are removed after the second job', () => {

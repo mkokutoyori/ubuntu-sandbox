@@ -179,6 +179,12 @@ export const JobBuilder = {
     ], params);
   },
 
+  validateArchivedLogsAsBackup(opts: { afterSequence?: number } = {}): RmanJob {
+    const params: Record<string, string> = { validate: 'true', validateScope: 'ARCHIVELOG', backupFlavor: 'true', archiveCurrent: 'true' };
+    if (opts.afterSequence !== undefined) params.afterSequence = String(opts.afterSequence);
+    return _make('BACKUP_DATABASE', [], params);
+  },
+
   backupDatafile(fileNos: number | ReadonlyArray<number>, opts: { tag?: string; format?: string; maxPieceSize?: number; compressed?: boolean; deleteInput?: boolean; skipReadOnly?: boolean; skipOffline?: boolean; notBackedUpSince?: string; asCopy?: boolean; notBackedUpNTimes?: number; maxCorrupt?: string; keepForever?: boolean; keepUntilTime?: string; keepLogs?: 'required' | 'none' } = {}): RmanJob {
     const list = Array.isArray(fileNos) ? fileNos : [fileNos as number];
     const params: Record<string, string> = { fileNo: list.join(',') };

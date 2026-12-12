@@ -69,7 +69,7 @@ export type RmanEvent =
   | { type: 'PROGRESS_UPDATED'; jobId: string; stepName: string; pct: number; message: string }
   // Channels
   | { type: 'CHANNEL_ALLOCATED'; channelId: string; sid: number; deviceType: 'DISK' | 'SBT' }
-  | { type: 'CHANNEL_RELEASED';  channelId: string }
+  | { type: 'CHANNEL_RELEASED';  channelId: string; implicit?: boolean }
   | { type: 'CHANNEL_ERROR';     channelId: string; error: RmanError }
   // Backup
   | { type: 'BACKUP_PIECE_STARTED'; jobId: string; channelId: string; what: string }

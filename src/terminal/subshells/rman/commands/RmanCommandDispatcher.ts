@@ -211,6 +211,7 @@ export class RmanCommandDispatcher {
       { pattern: /^BACKUP VALIDATE CHECK LOGICAL DATABASE$/i,      command: new ValidateCommand('DATABASE', true, 'BACKUP') },
       { pattern: /^BACKUP VALIDATE CHECK LOGICAL TABLESPACE (\S+)$/i, command: new ValidateCommand('TABLESPACE', true, 'BACKUP') },
       { pattern: /^BACKUP VALIDATE CHECK LOGICAL DATAFILE (\d+)$/i,   command: new ValidateCommand('DATAFILE', true, 'BACKUP') },
+      { pattern: /^BACKUP VALIDATE DATABASE PLUS ARCHIVELOG$/i,    command: new ValidateCommand('DATABASE_PLUS_ARCHIVELOG', false, 'BACKUP') },
       { pattern: /^BACKUP VALIDATE DATABASE$/i,                    command: new ValidateCommand('DATABASE', false, 'BACKUP') },
       { pattern: /^BACKUP VALIDATE TABLESPACE (\S+)$/i,            command: new ValidateCommand('TABLESPACE', false, 'BACKUP') },
       { pattern: /^BACKUP VALIDATE DATAFILE (\d+)$/i,              command: new ValidateCommand('DATAFILE', false, 'BACKUP') },
@@ -356,7 +357,7 @@ export class RmanCommandDispatcher {
       { pattern: /^RELEASE CHANNEL (\S+)$/i,                                              command: new ReleaseChannelCommand() },
       // Manual catalog registration (DEF-RMAN-16)
       { pattern: /^@@?\s*(\S+)$/i, command: new ScriptFileCommand() },
-      { pattern: /^SEND\s+('[^']*')(?:\s+.*)?$/i, command: new SendCommand() },
+      { pattern: /^SEND\s+(?:((?:DEVICE TYPE \S+|CHANNEL \S+))\s+)?('[^']*')$/i, command: new SendCommand() },
       { pattern: /^DEBUG OFF$/i, command: new DebugOffCommand() },
       { pattern: /^CONVERT DATAFILE ('[^']+'(?:\s*,\s*'[^']+')*)(?:\s+(?:FROM PLATFORM '[^']+'|FORMAT '[^']+'|DB_FILE_NAME_CONVERT\s*\([^)]*\)))*$/i, command: new ConvertCommand('DATAFILE') },
       { pattern: /^CONVERT TABLESPACE (\S+(?:\s*,\s*\S+)*) TO PLATFORM '[^']+'(?:\s+(?:FORMAT '[^']+'|DB_FILE_NAME_CONVERT\s*\([^)]*\)|PARALLELISM \d+))*$/i, command: new ConvertCommand('TABLESPACE') },
