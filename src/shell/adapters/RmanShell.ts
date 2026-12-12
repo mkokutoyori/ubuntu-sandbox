@@ -4,6 +4,7 @@ import type { ShellLineResult } from '../IShell';
 
 const HOST_COMPLETE = 'host command complete';
 import { ReactiveRmanSubShell } from '@/terminal/subshells/rman/ReactiveRmanSubShell';
+import { rmanCommandLineFailure } from '@/terminal/subshells/rman/RmanCommandLine';
 
 export class RmanShell extends AbstractShell {
   readonly kind = 'rman';
@@ -11,10 +12,19 @@ export class RmanShell extends AbstractShell {
   private subShell: ReactiveRmanSubShell | null = null;
   private banner: readonly string[] = [];
   private hostShellOpen = false;
+  readonly exitedAtLaunch: boolean;
+  readonly launchExitCode: number | undefined;
 
   constructor(opts: AbstractShellOptions & { launchLine?: string }) {
     super(opts);
     const args = (opts.launchLine ?? 'rman').trim().split(/\s+/).slice(1);
+    const commandLineFailure = rmanCommandLineFailure(args);
+    this.exitedAtLaunch = commandLineFailure !== null;
+    this.launchExitCode = commandLineFailure === null ? undefined : 1;
+    if (commandLineFailure !== null) {
+      this.banner = commandLineFailure.split('\n');
+      return;
+    }
     try {
       const created = ReactiveRmanSubShell.create(opts.device, args);
       this.subShell = created.subShell;
@@ -24,7 +34,7 @@ export class RmanShell extends AbstractShell {
     }
   }
 
-  get isReady(): boolean { return this.subShell !== null; }
+  get isReady(): boolean { return this.subShell !== null || this.exitedAtLaunch; }
 
   getPrompt(): string {
     return this.subShell?.getPrompt() ?? 'RMAN> ';
