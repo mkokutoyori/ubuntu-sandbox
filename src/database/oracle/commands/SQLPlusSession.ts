@@ -101,7 +101,34 @@ export interface SQLPlusSettings {
   describeLinenum: boolean;
   describeIndent: boolean;
   long: number;
+  arraysize: number;
+  sqlterminator: string;
+  sqlcase: SqlCase;
+  suffix: string;
+  cmdsep: string;
 }
+
+type SqlCase = 'MIXED' | 'LOWER' | 'UPPER';
+
+const SQL_CASES: ReadonlyArray<readonly [SqlCase, number]> = [['MIXED', 3], ['LOWER', 2], ['UPPER', 2]];
+
+const SQL_CASE_CONVERSIONS: Record<SqlCase, (text: string) => string> = {
+  MIXED: text => text,
+  LOWER: text => text.toLowerCase(),
+  UPPER: text => text.toUpperCase(),
+};
+
+const DEFAULT_SQL_TERMINATOR = ';';
+
+const DEFAULT_COMMAND_SEPARATOR = ';';
+
+const MAXIMUM_ARRAYSIZE = 5000;
+
+const ABBREVIATED_SET_OPTIONS: ReadonlyArray<readonly [string, number]> = [['ARRAYSIZE', 5], ['CMDSEP', 4], ['SQLCASE', 4], ['SQLTERMINATOR', 4], ['SUFFIX', 3]];
+
+const setOptionNamed = (word: string): string => ABBREVIATED_SET_OPTIONS.find(([name, shortest]) => word.length >= shortest && name.startsWith(word))?.[0] ?? word;
+
+const SEPARATOR_CHARACTER_REFUSED = /^[A-Za-z0-9\s]$/;
 
 const MAXIMUM_NEWPAGE = 999;
 
@@ -161,7 +188,7 @@ interface SqlPlusCommand {
   keepsTypedText?: true;
 }
 
-const withoutCommandTerminator = (line: string): string => line.replace(/;$/, '').trimEnd();
+const withoutCommandTerminator = (line: string, terminator: string): string => (terminator !== '' && line.endsWith(terminator) ? line.slice(0, -terminator.length).trimEnd() : line);
 
 export interface SQLPlusResult {
   output: string[];
@@ -175,6 +202,7 @@ export interface SQLPlusResult {
   logonFailed?: boolean;
   exitCode?: number;
   spooled?: string[];
+  restOfLineIgnored?: boolean;
 }
 
 /**
@@ -275,6 +303,7 @@ export class SQLPlusSession {
   private environmentVariable: (name: string) => string | undefined = () => undefined;
   private successfulLogons = 0;
   private commandLineStartPending = false;
+  private separatedCommandPending = false;
   /** Prompt displayed before the line being processed (spool echo). */
   private lastPromptShown: string | null = null;
   /** User-defined substitution variables (DEFINE) */
@@ -429,6 +458,11 @@ export class SQLPlusSession {
       describeIndent: true,
       long: 80,
       null_display: '',
+      arraysize: 15,
+      sqlterminator: DEFAULT_SQL_TERMINATOR,
+      sqlcase: 'MIXED',
+      suffix: 'sql',
+      cmdsep: '',
     };
   }
 
@@ -1015,6 +1049,8 @@ export class SQLPlusSession {
   }
 
   private dispatchLine(line: string): SQLPlusResult {
+    const separatedCommand = this.separatedCommandPending;
+    this.separatedCommandPending = false;
     if (this.blockCommentOpen) return this.afterBlockComment(line.trim());
     if (this.commandContinuation !== null && !this.plsqlMode && this.sqlBuffer.length === 0) {
       line = `${this.commandContinuation} ${line.trimEnd()}`;
@@ -1031,9 +1067,9 @@ export class SQLPlusSession {
         return this.executeBuffer();
       }
       if (trimmed === '' || trimmed === BLOCK_TERMINATOR) return this.keepCollectedInBuffer();
-      // Check if line ends with ;
-      if (trimmed.endsWith(';')) {
-        this.sqlBuffer += (this.sqlBuffer ? '\n' : '') + trimmed.slice(0, -1);
+      const lastLine = this.withoutSqlTerminator(trimmed);
+      if (lastLine !== null) {
+        this.sqlBuffer += (this.sqlBuffer ? '\n' : '') + lastLine;
         return this.executeBuffer();
       }
       // Continue accumulating
@@ -1050,6 +1086,11 @@ export class SQLPlusSession {
     if (trimmed.startsWith('--') || /^REM(?:A(?:R(?:K)?)?)?(?:\s|$)/i.test(trimmed)) return this.ok();
     if (trimmed.startsWith('/*')) return this.afterBlockComment(trimmed.slice(2));
 
+    if (this.settings.cmdsep !== '' && trimmed.includes(this.settings.cmdsep)) {
+      const commands = trimmed.split(this.settings.cmdsep).filter(command => command.trim() !== '');
+      return commands.length === 0 ? this.ok() : this.dispatchSeparated(commands);
+    }
+
     const upper = trimmed.toUpperCase();
 
     const commandLineStart = this.commandLineStartPending;
@@ -1064,7 +1105,7 @@ export class SQLPlusSession {
 
     for (const command of this.commands) {
       if (command.matches(upper, trimmed)) {
-        const text = command.readsTerminator === true ? trimmed : withoutCommandTerminator(trimmed);
+        const text = command.readsTerminator === true ? trimmed : withoutCommandTerminator(trimmed, this.settings.sqlterminator);
         if (command.keepsTypedText === true) return command.run(text, text.toUpperCase());
         const scanned = this.scanned(text);
         if (scanned.undefinedReferences.length > 0) {
@@ -1086,9 +1127,8 @@ export class SQLPlusSession {
     }
 
     if (this.isSqlStart(upper)) {
-      if (trimmed.endsWith(';')) {
-        return this.executeSql(trimmed.slice(0, -1));
-      }
+      const statement = this.withoutSqlTerminator(trimmed);
+      if (statement !== null) return this.executeSql(statement);
       this.sqlBuffer = trimmed;
       this.lineNumber = 2;
       return { output: [], exit: false, needsMoreInput: true, prompt: `  2  ` };
@@ -1109,10 +1149,23 @@ export class SQLPlusSession {
     }
 
     // Unknown command
-    const written = trimmed.replace(/;\s*$/, '');
-    return { output: [written.length <= UNKNOWN_COMMAND_ECHO_LENGTH ? oracleError(ORACLE_ERRORS.SP2_0042, written) : oracleError(ORACLE_ERRORS.SP2_0734, written.substring(0, UNKNOWN_COMMAND_ECHO_LENGTH))], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+    const written = (separatedCommand ? line.trimStart() : trimmed).replace(/;\s*$/, '');
+    return { output: [written.length <= UNKNOWN_COMMAND_ECHO_LENGTH ? oracleError(ORACLE_ERRORS.SP2_0042, written) : oracleError(ORACLE_ERRORS.SP2_0734, written.substring(0, UNKNOWN_COMMAND_ECHO_LENGTH))], exit: false, needsMoreInput: false, prompt: this.getPrompt(), restOfLineIgnored: true };
   }
 
+
+  private dispatchSeparated(commands: readonly string[]): SQLPlusResult {
+    this.separatedCommandPending = true;
+    return this.thenDispatch(this.dispatchLine(commands[0]), commands.slice(1));
+  }
+
+  private thenDispatch(result: SQLPlusResult, rest: readonly string[]): SQLPlusResult {
+    if (rest.length === 0 || result.exit || result.restOfLineIgnored === true) return result;
+    const pending = result.continuation;
+    if (pending !== undefined) return { ...result, continuation: () => this.thenDispatch(pending(), rest) };
+    const after = this.dispatchSeparated(rest);
+    return { ...after, output: [...result.output, ...after.output] };
+  }
 
   private ok(output: string[] = []): SQLPlusResult {
     return { output, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
@@ -1281,7 +1334,8 @@ export class SQLPlusSession {
         keepsTypedText: true,
         matches: (_u, t) => /^SET\s+(TRANSACTION|ROLE|CONSTRAINTS?)\b/i.test(t),
         run: (trimmed) => {
-          if (trimmed.endsWith(';')) return this.executeSql(trimmed.slice(0, -1));
+          const statement = this.withoutSqlTerminator(trimmed);
+          if (statement !== null) return this.executeSql(statement);
           this.sqlBuffer = trimmed;
           this.lineNumber = 2;
           return { output: [], exit: false, needsMoreInput: true, prompt: '  2  ' };
@@ -1579,8 +1633,18 @@ export class SQLPlusSession {
     // keyword with a trailing semicolon (e.g. "COMMIT;" — real SQL*Plus
     // executes it without complaint).
     return sqlKeywords.some(kw =>
-      upper === kw || upper === kw + ';' || upper.startsWith(kw + ' '),
+      upper === kw || upper === kw + this.settings.sqlterminator || upper.startsWith(kw + ' '),
     );
+  }
+
+  private inSqlCase(scanned: ScannedText): ScannedText {
+    const convert = SQL_CASE_CONVERSIONS[this.settings.sqlcase];
+    return { ...scanned, text: convert(scanned.text), lines: scanned.lines.map(line => ({ ...line, text: convert(line.text) })) };
+  }
+
+  private withoutSqlTerminator(line: string): string | null {
+    const terminator = this.settings.sqlterminator;
+    return terminator !== '' && line.endsWith(terminator) ? line.slice(0, -terminator.length) : null;
   }
 
   private executeBuffer(): SQLPlusResult {
@@ -1626,7 +1690,8 @@ export class SQLPlusSession {
       return this.ok();
     }
     const typed = sql;
-    sql = scanned.text;
+    const cased = this.inSqlCase(scanned);
+    sql = cased.text;
 
     if (/^\s*(?:SELECT|INSERT|UPDATE|DELETE|MERGE|WITH|BEGIN|DECLARE|CALL)\b/i.test(sql)) {
       const undeclared = this.firstUndeclaredBind(sql);
@@ -1638,7 +1703,7 @@ export class SQLPlusSession {
     this.editLine = Math.max(0, this.lastStatement.split('\n').length - 1);
     const sentToServer = sql;
     sql = this.withBinds(sql, /^\s*(?:BEGIN|DECLARE|CALL)\b/i.test(sql));
-    const output: string[] = [...scanned.warnings, ...(this.settings.verify ? verifyListing(scanned) : [])];
+    const output: string[] = [...scanned.warnings, ...(this.settings.verify ? verifyListing(cased) : [])];
     const sliceMs = this.lineDepth === 1 ? this.lineSliceMs : Infinity;
     const startTime = hostNowMs();
 
@@ -1909,15 +1974,16 @@ export class SQLPlusSession {
     'LINESIZE', 'LIN', 'PAGESIZE', 'PAGES', 'FEEDBACK', 'FEED', 'HEADING', 'HEAD', 'HEADI', 'HEADIN', 'ECHO', 'VERIFY', 'VER', 'TIMING', 'TIMI', 'TIME', 'TRIMSPOOL', 'TRIMS',
     'TRIMOUT', 'TRIMOU', 'TRIMO', 'TRIM', 'TAB', 'AUTOCOMMIT', 'AUTO', 'LONG', 'LONGCHUNKSIZE', 'NUMFORMAT', 'NUMF', 'NUMWIDTH', 'NUM', 'COLSEP', 'TERMOUT', 'TERM', 'UNDERLINE', 'UND', 'ARRAYSIZE', 'ARRAY',
     'DEFINE', 'DEF', 'SCAN', 'SERVEROUTPUT', 'SERVEROUT', 'SPACE', 'NULL', 'WRAP', 'WRA', 'PAUSE', 'ESCAPE', 'ESC', 'NEWPAGE', 'NEWPAG', 'NEWPA', 'NEWP',
+    'CMDSEP', 'SQLCASE', 'SQLTERMINATOR', 'SUFFIX',
   ]);
 
   private handleSet(args: string): SQLPlusResult {
     const tokens = args.split(/\s+/).filter(token => token.length > 0);
     const known = SQLPlusSession.SET_OPTIONS_WITH_ONE_VALUE;
-    if (tokens.length > 2 && known.has(tokens[0].toUpperCase())) {
+    if (tokens.length > 2 && known.has(setOptionNamed(tokens[0].toUpperCase()))) {
       const groups: string[][] = [];
       for (let i = 0; i < tokens.length;) {
-        const option = tokens[i].toUpperCase();
+        const option = setOptionNamed(tokens[i].toUpperCase());
         if (!known.has(option) || i + 1 >= tokens.length) { groups.length = 0; break; }
         let end = i + 2;
         if (option === 'SERVEROUTPUT' || option === 'SERVEROUT') {
@@ -1941,10 +2007,41 @@ export class SQLPlusSession {
 
   private handleSetOne(args: string): SQLPlusResult {
     const parts = args.split(/\s+/);
-    const option = parts[0]?.toUpperCase();
+    const option = setOptionNamed(parts[0]?.toUpperCase() ?? '');
     const value = parts.slice(1).join(' ');
 
     switch (option) {
+      case 'ARRAYSIZE': {
+        if (value !== '' && !INTEGER_TEXT.test(value)) return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0268, 'arraysize'));
+        const size = value === '' ? 0 : Number(value);
+        if (size < 1 || size > MAXIMUM_ARRAYSIZE) return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0267, 'arraysize', value === '' ? '0' : value, 1, MAXIMUM_ARRAYSIZE));
+        this.settings.arraysize = size;
+        break;
+      }
+      case 'SQLTERMINATOR': {
+        const character = this.separatorCharacter('sqlterminator', value, DEFAULT_SQL_TERMINATOR);
+        if (typeof character !== 'string') return character;
+        this.settings.sqlterminator = character;
+        break;
+      }
+      case 'CMDSEP': {
+        const character = this.separatorCharacter('cmdsep', value, DEFAULT_COMMAND_SEPARATOR);
+        if (typeof character !== 'string') return character;
+        this.settings.cmdsep = character;
+        break;
+      }
+      case 'SQLCASE': {
+        if (value === '') return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0281, 'sqlcase'));
+        const typed = value.toUpperCase();
+        const sqlCase = SQL_CASES.find(([name, shortest]) => typed.length >= shortest && name.startsWith(typed))?.[0];
+        if (sqlCase === undefined) return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0158, 'SET sqlcase', value));
+        this.settings.sqlcase = sqlCase;
+        break;
+      }
+      case 'SUFFIX':
+        if (value === '') return this.setRefusal(ORACLE_ERRORS.SP2_0311);
+        this.settings.suffix = unquoted(value);
+        break;
       case 'LINESIZE': case 'LIN': {
         const parsed = parseInt(value);
         this.settings.linesize = isNaN(parsed) ? 80 : parsed;
@@ -2045,7 +2142,7 @@ export class SQLPlusSession {
         else this.settings.underline = unquoted(value).charAt(0) || '-';
         break;
       case 'HEADSEP': case 'HEADS': {
-        const refusal = this.singleCharacterOption(value);
+        const refusal = this.singleCharacterOption(value, 'headsep');
         if (refusal) return refusal;
         this.settings.headsep = value.toUpperCase() === 'OFF' ? '' : unquoted(value);
         break;
@@ -2082,7 +2179,7 @@ export class SQLPlusSession {
           this.settings.escape = DEFAULT_ESCAPE_CHARACTER;
           break;
         }
-        const refusal = this.singleCharacterOption(value);
+        const refusal = this.singleCharacterOption(value, 'escape');
         if (refusal) return refusal;
         this.settings.escape = value.toUpperCase() === 'OFF' ? '' : unquoted(value);
         break;
@@ -2093,6 +2190,7 @@ export class SQLPlusSession {
         break;
       }
       case 'DEFINE': case 'DEF':
+        if (!['ON', 'OFF'].includes(value.toUpperCase()) && SEPARATOR_CHARACTER_REFUSED.test(unquoted(value))) return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0272, 'define'));
         if (value.toUpperCase() === 'OFF') this.settings.define = '';
         else this.settings.define = value.toUpperCase() === 'ON' ? '&' : value.replace(/^(['"])(.)\1$/, '$2').charAt(0) || '&';
         break;
@@ -2347,10 +2445,18 @@ export class SQLPlusSession {
     return undefined;
   }
 
-  private singleCharacterOption(value: string): SQLPlusResult | undefined {
+  private singleCharacterOption(value: string, separatorOption?: string): SQLPlusResult | undefined {
     if (value === '') return this.setRefusal(ORACLE_ERRORS.SP2_0311);
-    if (value.toUpperCase() !== 'OFF' && unquoted(value).length > 1) return this.setRefusal(oracleError(ORACLE_ERRORS.SQLPLUS_STRING_TOO_LONG, value));
+    if (value.toUpperCase() === 'OFF') return undefined;
+    if (unquoted(value).length > 1) return this.setRefusal(oracleError(ORACLE_ERRORS.SQLPLUS_STRING_TOO_LONG, value));
+    if (separatorOption !== undefined && SEPARATOR_CHARACTER_REFUSED.test(unquoted(value))) return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0272, separatorOption));
     return undefined;
+  }
+
+  private separatorCharacter(option: string, value: string, whenOn: string): string | SQLPlusResult {
+    if (value.toUpperCase() === 'ON') return whenOn;
+    if (value.toUpperCase() === 'OFF') return '';
+    return this.singleCharacterOption(value, option) ?? unquoted(value);
   }
 
   private tabbed(lines: readonly string[]): string[] {
@@ -2360,7 +2466,12 @@ export class SQLPlusSession {
   private showSettingLine(option: string): string | null {
     const onOff = (value: boolean): string => (value ? 'ON' : 'OFF');
     const hex = (text: string): string => `"${text}" (hex ${text.charCodeAt(0).toString(16).padStart(2, '0')})`;
-    switch (option) {
+    switch (setOptionNamed(option)) {
+      case 'ARRAYSIZE': return `arraysize ${this.settings.arraysize}`;
+      case 'SQLTERMINATOR': return this.settings.sqlterminator === '' ? 'sqlterminator OFF' : `sqlterminator ${hex(this.settings.sqlterminator)}`;
+      case 'SQLCASE': return `sqlcase ${this.settings.sqlcase}`;
+      case 'SUFFIX': return `suffix "${this.settings.suffix}"`;
+      case 'CMDSEP': return this.settings.cmdsep === '' ? 'cmdsep OFF' : `cmdsep ${hex(this.settings.cmdsep)}`;
       case 'VERIFY': case 'VER': return `verify ${onOff(this.settings.verify)}`;
       case 'ECHO': return `echo ${onOff(this.settings.echo)}`;
       case 'COLSEP': return `colsep "${this.settings.colsep}"`;
@@ -3014,10 +3125,13 @@ export class SQLPlusSession {
    * real client (ECHO never applies to interactive input).
    */
   private scriptFile(name: string): { path: string; content: string | null | undefined } {
-    let path = name;
-    const base = path.split('/').pop() ?? path;
-    if (!base.includes('.')) path += '.sql';
+    const path = this.withDefaultSuffix(name);
     return { path, content: this.readFile(this.fileIO ? this.fileIO.resolve(path) : path) };
+  }
+
+  private withDefaultSuffix(name: string): string {
+    const base = name.split('/').pop() ?? name;
+    return base.includes('.') || this.settings.suffix === '' ? name : `${name}.${this.settings.suffix}`;
   }
 
   private readFile(resolved: string): string | null {
@@ -3196,7 +3310,7 @@ export class SQLPlusSession {
   }
 
   private bufferFilePath(name: string): string {
-    const withExtension = /\.[A-Za-z0-9]+$/.test(name) ? name : `${name}.sql`;
+    const withExtension = this.withDefaultSuffix(name);
     return this.fileIO ? this.fileIO.resolve(withExtension) : withExtension;
   }
 

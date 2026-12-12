@@ -1,0 +1,21 @@
+
+MIX LOW
+--- ---
+ABC DEF
+  1* select 'abc' "Mixed", 'Def' lower_alias from dual
+PL/SQL TEXT
+
+mix D
+--- -
+abc X
+
+X
+---
+AbC
+this prompt stays as typed
+old   1: select '&v' y from dual
+new   1: SELECT 'ABC' Y FROM DUAL
+
+Y
+---
+ABC
