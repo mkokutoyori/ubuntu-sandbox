@@ -171,6 +171,7 @@ export class ScalarFunctionEvaluator {
       case 'ADD_MONTHS': {
         if (args[0] == null || args[1] == null) return null;
         const base = this.wallDate(args[0]);
+        if (base == null && typeof args[0] === 'string') this.atArgument(expr, 0, () => { throw oracleFailure(ORACLE_ERRORS.ORA_01858); });
         return base == null ? null : formatDate(addMonths(base, Number(args[1])));
       }
       case 'MONTHS_BETWEEN': {

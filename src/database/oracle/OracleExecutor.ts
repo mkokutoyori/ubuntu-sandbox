@@ -280,6 +280,11 @@ function isCharacterType(type: ColumnDataType): boolean {
   return type.baseType === 'VARCHAR' || type.baseType === 'CHAR';
 }
 
+function typeFamily(type: ColumnDataType): 'CHAR' | 'NUMBER' | null {
+  if (isCharacterType(type)) return 'CHAR';
+  return ['NUMERIC', 'DECIMAL', 'INTEGER', 'SMALLINT', 'BIGINT'].includes(type.baseType) ? 'NUMBER' : null;
+}
+
 export class OracleExecutor extends BaseExecutor {
   declare protected catalog: OracleCatalog;
   declare protected storage: OracleStorage;
@@ -2050,6 +2055,8 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private executeSelectFromDual(stmt: SelectStatement): ResultSet {
+    const sample = stmt.from?.[0]?.type === 'TableRef' ? stmt.from[0].sample : undefined;
+    if (sample !== undefined) this.sampleRows([], sample);
     const columns: ColumnMeta[] = [];
     const row: CellValue[] = [];
     const dualRow: StorageRow = ['X'];
@@ -7176,7 +7183,14 @@ export class OracleExecutor extends BaseExecutor {
           const difference = intervalPrecisionOf(this.typeOfExpression(expr, columns).name);
           if (leftType.baseType === 'TIMESTAMP' && rightType.baseType === 'TIMESTAMP' && difference !== null) return this.timestampDifference(left, right, difference);
         }
-        return this.applyBinaryOp(expr.operator, left, right);
+        try {
+          return this.applyBinaryOp(expr.operator, left, right);
+        } catch (error) {
+          if (!(error instanceof OracleError) || error.position !== undefined || error.message !== oracleError(ORACLE_ERRORS.ORA_01722)) throw error;
+          const offending = [expr.right, expr.left].find(operand => operand.type === 'Literal' && operand.dataType === 'string');
+          if (offending === undefined) throw error;
+          throw new OracleError(oracleErrorCode(error.message), error.message, offending.position.offset);
+        }
       }
 
       case 'UnaryExpr': {
@@ -7624,7 +7638,29 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   /** Scalar SQL functions are evaluated by the dedicated module (SRP). */
+  private readonly checkedBranchSets = new WeakSet<object>();
+
+  private assertCompatibleBranches(owner: object, branches: Expression[], columns: StorageColMeta[]): void {
+    if (this.checkedBranchSets.has(owner)) return;
+    let expected: 'CHAR' | 'NUMBER' | null = null;
+    for (const branch of branches) {
+      if (branch.type === 'Literal' && branch.dataType === 'null') continue;
+      const family = typeFamily(this.typeOfExpression(branch, columns));
+      if (family === null) continue;
+      if (expected === null) expected = family;
+      else if (family !== expected) throw this.positionedFailure(branch.position.offset, ORACLE_ERRORS.ORA_00932_EXPRESSION, expected === 'CHAR' ? 'CHAR' : 'NUMBER', family === 'CHAR' ? 'CHAR' : 'NUMBER');
+    }
+    this.checkedBranchSets.add(owner);
+  }
+
   private evaluateFunction(expr: FunctionCallExpr, row: StorageRow, columns: StorageColMeta[]): CellValue {
+    const name = expr.name.toUpperCase();
+    if (name === 'COALESCE') this.assertCompatibleBranches(expr, expr.args, columns);
+    if (name === 'NVL' && expr.args.length === 2 && this.checkedBranchSets.has(expr) === false) {
+      this.checkedBranchSets.add(expr);
+      const [first, second] = expr.args;
+      if (typeFamily(this.typeOfExpression(first, columns)) === 'NUMBER' && second.type === 'Literal' && second.dataType === 'string' && !Number.isFinite(Number(String(second.value).trim() === '' ? NaN : second.value))) throw this.positionedFailure(second.position.offset, ORACLE_ERRORS.ORA_01722);
+    }
     return this.scalarFunctions.evaluate(expr, row, columns);
   }
 
@@ -7640,6 +7676,7 @@ export class OracleExecutor extends BaseExecutor {
 
 
   private evaluateCase(expr: CaseExpr, row: StorageRow, columns: StorageColMeta[]): CellValue {
+    this.assertCompatibleBranches(expr, [...expr.whenClauses.map(wc => wc.then), ...(expr.elseClause ? [expr.elseClause] : [])], columns);
     if (expr.operand) {
       const val = this.evaluateExpression(expr.operand, row, columns);
       for (const wc of expr.whenClauses) {

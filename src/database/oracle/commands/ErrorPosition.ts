@@ -270,6 +270,10 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const bare = /\b(?:varchar2|nvarchar2|raw)(?=\s*[,)])/i.exec(sql);
       return bare === null || !/^\s*create\s+table\b/i.test(sql) ? null : bare.index + bare[0].length;
     }
+    case '30562': {
+      const percentage = /\bsample\s*(?:block\s*)?\(\s*/i.exec(sql);
+      return percentage === null ? null : percentage.index + percentage[0].length;
+    }
     case '01722': {
       const literal = /'(?:[^']|'')*'/g;
       for (const match of sql.matchAll(literal)) if (!Number.isFinite(Number(match[0].slice(1, -1).trim())) || match[0].slice(1, -1).trim() === '') return match.index!;
@@ -410,6 +414,7 @@ export function syntaxErrorMessage(parserMessage: string, statement: string, off
   if (/^Expected identifier or key/.test(parserMessage) && /^\s*create\s+table\b/i.test(statement)) return ORACLE_ERRORS.ORA_02263;
   if (/^Unexpected token: /.test(parserMessage) && /^\s*select\b/i.test(statement) && !/\bfrom\b/i.test(statement.slice(0, offset + 1))) return ORACLE_ERRORS.ORA_00923;
   const stray = /^Unexpected token: (\w+)$/.exec(parserMessage)?.[1];
+  if (stray?.toUpperCase() === 'ON' && /^\s*select\b[\s\S]*\bcross\s+join\b/i.test(statement)) return ORACLE_ERRORS.ORA_00933;
   if (stray !== undefined && /^\s*select\b/i.test(statement)) {
     const word = stray.toUpperCase();
     return oracleError(RESERVED_WORDS.has(word) ? ORACLE_ERRORS.ORA_03048 : ORACLE_ERRORS.ORA_03049, word, statement.slice(0, Math.max(0, offset)));
