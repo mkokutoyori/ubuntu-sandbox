@@ -51,6 +51,18 @@ import { decodeBrokerCommand } from '../dataguard/BrokerCommandCodec';
 
 export const BROKER_COMMAND_PARAMETER = '_dg_broker_command';
 
+const ALTER_SYSTEM_OPTIONS: ReadonlySet<string> = new Set([
+  'SET', 'RESET', 'FLUSH', 'SWITCH', 'CHECKPOINT', 'KILL', 'DISCONNECT', 'ARCHIVE', 'ENABLE', 'DISABLE', 'SUSPEND', 'RESUME', 'QUIESCE', 'UNQUIESCE',
+  'REGISTER', 'DUMP', 'SHUTDOWN', 'CANCEL', 'ENABLE', 'RESTRICTED', 'FLUSH', 'CHECK', 'REWRITE', 'STOP', 'START', 'RELOCATE', 'AFFINITY', 'SECURITY', 'ADD', 'DROP', 'LOGFILE',
+]);
+
+const ALTER_DATABASE_OPTIONS: ReadonlySet<string> = new Set([
+  'OPEN', 'MOUNT', 'ARCHIVELOG', 'NOARCHIVELOG', 'ADD', 'DROP', 'DATAFILE', 'TEMPFILE', 'DEFAULT', 'RENAME', 'MOVE', 'FLASHBACK', 'FORCE', 'NO', 'SET', 'RECOVER', 'CONVERT',
+  'COMMIT', 'SWITCHOVER', 'FAILOVER', 'ACTIVATE', 'BACKUP', 'CLEAR', 'CREATE', 'DISABLE', 'ENABLE', 'DISMOUNT', 'END', 'GUARD', 'PREPARE', 'REGISTER', 'RESET', 'SUPPLEMENTAL',
+  'CHARACTER', 'NATIONAL', 'UPGRADE', 'ROLLING', 'MIGRATE', 'UNDO', 'COMPATIBLE', 'STANDBY', 'LOGFILE', 'CONTROLFILE', 'READ', 'RESETLOGS', 'NORESETLOGS', 'PLUGGABLE', 'CONTAINER',
+  'DATABASE', 'FINISH', 'SUSPEND', 'RESUME', 'ALTER', 'OPEN', 'CANCEL', 'INSTANCE', 'MAXIMIZE', 'ENCRYPTION', 'TABLESPACE', 'SYSTEM', 'LOCAL', 'GLOBAL', 'PRIMARY',
+]);
+
 export class InstanceAdminExecutor {
   constructor(private readonly deps: InstanceAdminDeps) {}
 
@@ -166,6 +178,8 @@ export class InstanceAdminExecutor {
       this.instance.resetParameter(name, stmt.scope as 'MEMORY' | 'SPFILE' | 'BOTH' | undefined);
       return emptyResult('System altered.');
     }
+    if (stmt.action === 'UNKNOWN') throw oracleFailure(ORACLE_ERRORS.ORA_00921);
+    if (!ALTER_SYSTEM_OPTIONS.has(stmt.action.trim().split(/\s+/)[0].toUpperCase())) throw oracleFailure(ORACLE_ERRORS.ORA_02065);
     return emptyResult('System altered.');
   }
 
@@ -307,6 +321,7 @@ export class InstanceAdminExecutor {
       this.applyDatafileAutoextend(autoMatch[1], autoMatch[2].toUpperCase() === 'ON', next, maxSize);
       return emptyResult('Database altered.');
     }
+    if (!ALTER_DATABASE_OPTIONS.has(stmt.action.trim().split(/\s+/)[0].toUpperCase())) throw oracleFailure(ORACLE_ERRORS.ORA_02231);
     return emptyResult('Database altered.');
   }
 

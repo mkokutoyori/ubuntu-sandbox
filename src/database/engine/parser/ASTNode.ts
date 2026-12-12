@@ -1366,6 +1366,7 @@ export interface AlterSessionStatement extends ASTNode {
   param?: string;
   value?: string;
   closeDbLink?: string;
+  invalidOption?: boolean;
 }
 
 // ── Top-level statement union ───────────────────────────────────────

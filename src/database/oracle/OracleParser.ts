@@ -20,6 +20,8 @@ import type {
 } from '../engine/parser/ASTNode';
 import type { SourcePosition } from '../engine/lexer/Token';
 
+const ALTER_SESSION_OPTIONS: ReadonlySet<string> = new Set(['ENABLE', 'DISABLE', 'FORCE', 'ADVISE', 'SYNC', 'SET', 'CLOSE']);
+
 export class OracleParser extends BaseParser {
 
   // ── PRIOR as unary operator ──────────────────────────────────────
@@ -269,8 +271,10 @@ export class OracleParser extends BaseParser {
           : token.value.replace(/^['"]|['"]$/g, '').toUpperCase();
       }
     }
+    const firstOption = param === undefined ? this.current().value.toUpperCase() : '';
     while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) this.advance();
-    return { type: 'AlterSessionStatement', position: pos, param, value };
+    const invalidOption = param === undefined && !ALTER_SESSION_OPTIONS.has(firstOption);
+    return { type: 'AlterSessionStatement', position: pos, param, value, ...(invalidOption ? { invalidOption } : {}) };
   }
 
   private normalizeLockMode(phrase: string): import('../engine/parser/ASTNode').LockTableStatement['lockMode'] | null {
