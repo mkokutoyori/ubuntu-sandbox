@@ -284,7 +284,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     }
 
     let datafiles = this._selectedDatafiles(params);
-    if (params.skipReadOnly === 'true' || params.skipOffline === 'true' || params.notBackedUpSince !== undefined || params.notBackedUpNTimes !== undefined) {
+    if (!isArchivelog && (params.skipReadOnly === 'true' || params.skipOffline === 'true' || params.notBackedUpSince !== undefined || params.notBackedUpNTimes !== undefined)) {
       const offline = params.skipOffline === 'true' ? datafiles.filter(df => df.offline === true) : [];
       const readOnly = params.skipReadOnly === 'true' ? datafiles.filter(df => df.readOnly === true && !offline.includes(df)) : [];
       const sinceMs = params.notBackedUpSince === undefined ? null : parseRmanTime(params.notBackedUpSince, rmanNowMs(this._ctx)) ?? null;
