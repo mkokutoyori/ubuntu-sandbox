@@ -27,20 +27,20 @@ const CAPTION = 'ERROR at line 1:';
 const refusal = (statement: string, caret: number, message: string) => `${statement}\n${' '.repeat(caret)}*\n${CAPTION}\n${message}`;
 
 describe('tablespaces', () => {
-  it('a permanent tablespace is BIGFILE by default', async () => {
-    const out = await sql('SET PAGESIZE 100 LINESIZE 150', "create tablespace z_ts datafile '/tmp/z_ts01.dbf' size 10m;", "create smallfile tablespace z_sm datafile '/tmp/z_sm01.dbf' size 10m;", "select tablespace_name, bigfile from dba_tablespaces where tablespace_name in ('Z_TS','Z_SM') order by 1;");
-    expect(flat(out)).toContain('Z_SM NO Z_TS YES');
+  it('a permanent tablespace is SMALLFILE by default on 19c (BIGFILE on Free 23ai)', async () => {
+    const out = await sql('SET PAGESIZE 100 LINESIZE 150', "create tablespace z_ts datafile '/tmp/z_ts01.dbf' size 10m;", "create bigfile tablespace z_sm datafile '/tmp/z_sm01.dbf' size 10m;", "select tablespace_name, bigfile from dba_tablespaces where tablespace_name in ('Z_TS','Z_SM') order by 1;");
+    expect(flat(out)).toContain('Z_SM YES Z_TS NO');
   });
   it('ADD DATAFILE to a bigfile tablespace', async () => {
     const statement = "alter tablespace z_ts add datafile '/tmp/z_ts05.dbf' size 20m";
-    expect(await sql("create tablespace z_ts datafile '/tmp/z_ts01.dbf' size 10m;", `${statement};`)).toContain(refusal(statement, 0, 'ORA-32771: cannot add file to bigfile tablespace'));
+    expect(await sql("create bigfile tablespace z_ts datafile '/tmp/z_ts01.dbf' size 10m;", `${statement};`)).toContain(refusal(statement, 0, 'ORA-32771: cannot add file to bigfile tablespace'));
   });
   it('ADD DATAFILE to a smallfile tablespace', async () => {
     expect(await sql("create smallfile tablespace z_sm datafile '/tmp/z_sm01.dbf' size 10m;", "alter tablespace z_sm add datafile '/tmp/z_sm05.dbf' size 10m;")).toContain('Tablespace altered.');
   });
   it('a datafile below the minimum', async () => {
-    const statement = "create tablespace z_ts3 datafile '/tmp/z_ts03.dbf' size 1m";
-    expect(await sql(`${statement};`)).toContain(refusal(statement, 0, 'ORA-03214: The specified file size is smaller than the minimum blocks 784.'));
+    const statement = "create bigfile tablespace z_ts3 datafile '/tmp/z_ts03.dbf' size 1m";
+    expect(await sql(`${statement};`)).toContain(refusal(statement, 0, 'ORA-03214: File Size specified is smaller than minimum required'));
   });
   it('an existing name is reported before the size', async () => {
     const statement = "create tablespace z_ts datafile '/tmp/z_ts02.dbf' size 1m";

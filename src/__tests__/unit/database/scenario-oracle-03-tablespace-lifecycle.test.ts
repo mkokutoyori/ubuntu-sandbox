@@ -66,7 +66,7 @@ describe('AUTOEXTEND grows a datafile transparently as a tablespace fills up', (
   it('inserts keep succeeding past the initial size while AUTOEXTEND has room under MAXSIZE', () => {
     const { srv, subShell: s } = boot('ts3');
     sql(s, "CREATE SMALLFILE TABLESPACE app_growth DATAFILE '/u01/app/oracle/oradata/ORCL/app_growth01.dbf' "
-      + 'SIZE 64K AUTOEXTEND ON NEXT 64K MAXSIZE 1M;');
+      + 'SIZE 96K AUTOEXTEND ON NEXT 64K MAXSIZE 1M;');
     sql(s, 'CREATE TABLE app_growth.orders (item VARCHAR2(4000)) TABLESPACE app_growth;');
 
     for (let i = 0; i < 40; i++) {
@@ -88,12 +88,12 @@ describe('AUTOEXTEND grows a datafile transparently as a tablespace fills up', (
   it('saturating a tablespace at its MAXSIZE raises ORA-01653', () => {
     const { subShell: s } = boot('ts4');
     sql(s, "CREATE SMALLFILE TABLESPACE app_capped DATAFILE '/u01/app/oracle/oradata/ORCL/app_capped01.dbf' "
-      + 'SIZE 8K AUTOEXTEND ON NEXT 8K MAXSIZE 16K;');
-    sql(s, 'CREATE TABLE app_capped.orders (item VARCHAR2(10)) TABLESPACE app_capped;');
+      + 'SIZE 96K AUTOEXTEND ON NEXT 16K MAXSIZE 128K;');
+    sql(s, 'CREATE TABLE app_capped.orders (item VARCHAR2(4000)) TABLESPACE app_capped;');
 
     let failure = '';
     for (let i = 0; i < 200 && !failure; i++) {
-      const out = sql(s, `INSERT INTO app_capped.orders VALUES ('o${i}');`);
+      const out = sql(s, `INSERT INTO app_capped.orders VALUES (RPAD('o${i}', 3000, 'x'));`);
       if (/ORA-01653/.test(out)) failure = out;
     }
     expect(failure).toMatch(/ORA-01653/);
@@ -104,12 +104,12 @@ describe('AUTOEXTEND grows a datafile transparently as a tablespace fills up', (
 
   it('a tablespace without AUTOEXTEND fails immediately at its declared size', () => {
     const { subShell: s } = boot('ts5');
-    sql(s, "CREATE SMALLFILE TABLESPACE app_fixed DATAFILE '/u01/app/oracle/oradata/ORCL/app_fixed01.dbf' SIZE 8K;");
-    sql(s, 'CREATE TABLE app_fixed.orders (item VARCHAR2(10)) TABLESPACE app_fixed;');
+    sql(s, "CREATE SMALLFILE TABLESPACE app_fixed DATAFILE '/u01/app/oracle/oradata/ORCL/app_fixed01.dbf' SIZE 96K;");
+    sql(s, 'CREATE TABLE app_fixed.orders (item VARCHAR2(4000)) TABLESPACE app_fixed;');
 
     let failure = '';
     for (let i = 0; i < 200 && !failure; i++) {
-      const out = sql(s, `INSERT INTO app_fixed.orders VALUES ('o${i}');`);
+      const out = sql(s, `INSERT INTO app_fixed.orders VALUES (RPAD('o${i}', 3000, 'x'));`);
       if (/ORA-01653/.test(out)) failure = out;
     }
     expect(failure).toMatch(/ORA-01653/);
@@ -123,12 +123,12 @@ describe('AUTOEXTEND grows a datafile transparently as a tablespace fills up', (
 describe('adding a datafile unblocks a saturated tablespace without an instance restart', () => {
   it('ALTER TABLESPACE ADD DATAFILE lets INSERT succeed again immediately', () => {
     const { srv, subShell: s } = boot('ts6');
-    sql(s, "CREATE SMALLFILE TABLESPACE app_relief DATAFILE '/u01/app/oracle/oradata/ORCL/app_relief01.dbf' SIZE 8K;");
-    sql(s, 'CREATE TABLE app_relief.orders (item VARCHAR2(10)) TABLESPACE app_relief;');
+    sql(s, "CREATE SMALLFILE TABLESPACE app_relief DATAFILE '/u01/app/oracle/oradata/ORCL/app_relief01.dbf' SIZE 96K;");
+    sql(s, 'CREATE TABLE app_relief.orders (item VARCHAR2(4000)) TABLESPACE app_relief;');
 
     let failure = '';
     for (let i = 0; i < 200 && !failure; i++) {
-      const out = sql(s, `INSERT INTO app_relief.orders VALUES ('o${i}');`);
+      const out = sql(s, `INSERT INTO app_relief.orders VALUES (RPAD('o${i}', 3000, 'x'));`);
       if (/ORA-01653/.test(out)) failure = out;
     }
     expect(failure).toMatch(/ORA-01653/);
