@@ -116,7 +116,6 @@ export const ORACLE_ERRORS = {
   ORA_12910: 'ORA-12910: cannot specify temporary tablespace as default tablespace',
   ORA_01119: "ORA-01119: error in creating database file '%s'",
   ORA_17610: "ORA-17610: file '%s' does not exist and no size specified",
-  ORA_27037: 'ORA-27037: unable to obtain file status',
   ORA_42310: 'ORA-42310: Implementation restriction: this operation is only permitted on Editioning views',
   ORA_01516: 'ORA-01516: nonexistent log file, data file, or temporary file "%s" in the current container',
   ORA_02216: 'ORA-02216: tablespace name expected',
