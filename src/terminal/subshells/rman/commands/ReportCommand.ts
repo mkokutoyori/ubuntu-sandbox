@@ -54,12 +54,22 @@ export class ReportCommand implements IRmanCommand<string[]> {
       return ok(lines);
     }
     if (this.mode === 'UNRECOVERABLE') {
+      const scope = /^(TABLESPACE|DATAFILE)\s+(.+)$/i.exec(suffix);
+      const kind = scope?.[1].toUpperCase();
+      const names = (scope?.[2] ?? '').split(',').map(part => part.trim()).filter(Boolean);
+      const known = ctx.getDatafiles();
+      const unknown = scope === null ? null : unknownTargetFailure(known, kind === 'DATAFILE' ? { fileNo: scope[2] } : { tablespace: scope[2] },
+        [rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'report', formatFailureTime(rmanWall(ctx)))]);
+      if (unknown !== null) return err(unknown);
+      const inScope = (fileNo: number): boolean => scope === null
+        || (kind === 'DATAFILE' ? names.some(name => Number(name) === fileNo)
+          : known.some(file => file.fileNo === fileNo && names.some(name => name.toUpperCase() === file.tablespace.toUpperCase())));
       const lines = [
         'Report of files that need backup due to unrecoverable operations',
         'File Type of Backup Required Name',
         '---- ----------------------- -----------------------------------',
       ];
-      const touches = ctx.getUnrecoverableFiles?.() ?? [];
+      const touches = (ctx.getUnrecoverableFiles?.() ?? []).filter(file => inScope(file.fileNo));
       for (const df of touches) {
         lines.push(`${padToWidth(String(df.fileNo), 4)} full or incremental     ${df.path}`);
       }

@@ -1049,15 +1049,11 @@ export class RmanJobEngine implements IRmanJobEngine {
     const snap = this._catalog.listAll();
     if (snap.ok === false) return snap;
     let sets = snap.value.sets.filter(set => set.datafiles.length > 0);
-    if (params.tag) {
-      sets = sets.filter(s => s.tag.label.toUpperCase() === params.tag);
-      if (sets.length === 0) {
-        return err(rmanFailure(RMAN_ERRORS.RMAN_06023_TAG, params.tag));
-      }
-    }
-    if (sets.length === 0) {
-      return err(rmanFailure(RMAN_ERRORS.RMAN_06023_NO_BACKUP));
-    }
+    if (params.tag) sets = sets.filter(s => s.tag.label.toUpperCase() === params.tag);
+    const restoreTablespace = params.tablespace ? params.tablespace.toUpperCase() : undefined;
+    const restoreFileNo = params.fileNo ? Number(params.fileNo) : undefined;
+    const restoreTargets = this._ctx.getDatafiles().filter(df => restoreFileNo !== undefined ? df.fileNo === restoreFileNo : restoreTablespace !== undefined ? df.tablespace.toUpperCase() === restoreTablespace : true);
+    const hadSets = sets.length > 0;
 
     // SET UNTIL SCN/TIME (PITR) — only backup sets checkpointed at or
     // before the requested bound are eligible; a later set would restore
@@ -1070,9 +1066,15 @@ export class RmanJobEngine implements IRmanJobEngine {
         if (untilTimeMs !== null) return s.completionTime <= untilTimeMs;
         return true;
       });
-      if (sets.length === 0) {
+      if (sets.length === 0 && hadSets) {
         return err(rmanFailure(RMAN_ERRORS.RMAN_06026));
       }
+    }
+    const uncovered = restoreTargets.filter(df => !sets.some(set => set.datafiles.some(entry => entry.fileNo === df.fileNo)));
+    if (uncovered.length > 0) {
+      return err(rmanStack(
+        RMAN_ERRORS.RMAN_06026_ABORT,
+        ...uncovered.map(df => df.fileNo).sort((a, b) => b - a).map(fileNo => rmanMessage(RMAN_ERRORS.RMAN_06023_DATAFILE, fileNo))));
     }
 
     if (params.preview === 'true') {
@@ -1113,13 +1115,9 @@ export class RmanJobEngine implements IRmanJobEngine {
     }
 
     const restoredImages = this._readPieceImages(usableSets);
-    const tsFilter   = params.tablespace ? params.tablespace.toUpperCase() : undefined;
-    const fileFilter = params.fileNo     ? Number(params.fileNo) : undefined;
-    const datafiles  = this._ctx.getDatafiles().filter(df => {
-      if (fileFilter !== undefined) return df.fileNo === fileFilter;
-      if (tsFilter   !== undefined) return df.tablespace.toUpperCase() === tsFilter;
-      return true;
-    });
+    const tsFilter   = restoreTablespace;
+    const fileFilter = restoreFileNo;
+    const datafiles  = restoreTargets;
     if (datafiles.length === 0 && (tsFilter || fileFilter !== undefined)) {
       return err(rmanFailure(RMAN_ERRORS.RMAN_06023_RESTORE_SCOPE));
     }
