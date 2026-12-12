@@ -2394,12 +2394,12 @@ export class OracleCatalog extends BaseCatalog {
     const names = [...userTables.map(t => t.name), ...this.recycledTables().filter(t => t.owner === currentUser.toUpperCase()).map(t => t.name)];
     if (catalogForm) {
       return queryResult(
-        [{ name: 'TABLE_NAME', dataType: oracleVarchar2(128) }, { name: 'TABLE_TYPE', dataType: oracleVarchar2(11) }],
+        [{ name: 'TABLE_NAME', dataType: { ...oracleVarchar2(128), nullable: false } }, { name: 'TABLE_TYPE', dataType: oracleVarchar2(11) }],
         names.map(name => [name, 'TABLE'])
       );
     }
     return queryResult(
-      [{ name: 'TNAME', dataType: oracleVarchar2(128) }, { name: 'TABTYPE', dataType: oracleVarchar2(13) }, { name: 'CLUSTERID', dataType: oracleNumber() }],
+      [{ name: 'TNAME', dataType: { ...oracleVarchar2(128), nullable: false } }, { name: 'TABTYPE', dataType: oracleVarchar2(13) }, { name: 'CLUSTERID', dataType: oracleNumber() }],
       names.map(name => [name, 'TABLE', null])
     );
   }
