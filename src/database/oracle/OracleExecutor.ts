@@ -6076,7 +6076,7 @@ export class OracleExecutor extends BaseExecutor {
       } else if (action.action === 'SET_CONSTRAINT_STATE') {
         const meta = this.requireTableMeta(schema, tableName);
         const target = meta.constraints.find(c => c.name === action.constraintName.toUpperCase());
-        if (!target) throw new OracleError(2431, `cannot ${action.enabled === false ? 'disable' : 'enable'} constraint (${action.constraintName.toUpperCase()}) - no such constraint`);
+        if (!target) throw oracleFailure(action.enabled === false ? ORACLE_ERRORS.ORA_02431 : ORACLE_ERRORS.ORA_02430, action.constraintName.toUpperCase());
         const enabled = action.enabled ?? target.enabled !== false;
         const validate = action.validate ?? (action.enabled === undefined ? target.validated !== false : action.enabled);
         if (enabled && validate && (target.enabled === false || target.validated === false)) {
@@ -6189,6 +6189,12 @@ export class OracleExecutor extends BaseExecutor {
     }
     if (tc.constraintType === 'PRIMARY_KEY' || tc.constraintType === 'UNIQUE') this.rejectLobKey(meta.columns, tc.columns, Math.max(0, this._lastSqlText.search(/\b(?:primary\s+key|unique)\b/i)));
     if (tc.constraintType === 'PRIMARY_KEY' && meta.constraints.some(c => c.type === 'PRIMARY_KEY')) this.refuse(ORACLE_ERRORS.ORA_02260);
+    const unknownKeyColumns = tc.constraintType === 'CHECK' ? [] : tc.columns.filter(column => this.findColumnIndex(meta, column) < 0);
+    if (unknownKeyColumns.length > 0) {
+      const named = unknownKeyColumns[unknownKeyColumns.length - 1].toUpperCase();
+      const offset = this.offsetOfWord(named, Math.max(0, this._lastSqlText.search(/\b(?:primary\s+key|unique|foreign\s+key)\b/i)));
+      throw offset === null ? oracleFailure(ORACLE_ERRORS.ORA_00904, named) : this.positionedFailure(offset, ORACLE_ERRORS.ORA_00904, named);
+    }
     const newC = this.constraintFromDefinition(tc, cname);
     if (newC.type === 'CHECK' && tc.checkExpr) this.requireCheckColumns(meta.columns, tc.checkExpr);
     if (newC.type === 'FOREIGN_KEY') {
