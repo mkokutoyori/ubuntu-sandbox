@@ -299,14 +299,15 @@ export abstract class BaseParser {
   protected parseTableReference(): TableReference {
     const pos = this.current().position;
 
-    // Subquery: (SELECT ...)
+    const lateral = this.checkKeyword('LATERAL') && this.peekNext()?.type === TokenType.LPAREN;
+    if (lateral) this.advance();
     if (this.check(TokenType.LPAREN)) {
       this.advance();
       const query = this.parseSelect();
       this.expect(TokenType.RPAREN);
       const pivot = this.parseOptionalPivot();
       const alias = this.parseOptionalAlias() ?? 'subquery';
-      return { type: 'SubqueryTableRef', position: pos, query, alias, pivot: pivot ?? this.parseOptionalPivot() };
+      return { type: 'SubqueryTableRef', position: pos, query, alias, pivot: pivot ?? this.parseOptionalPivot(), ...(lateral ? { lateral: true } : {}) };
     }
 
     if (this.checkKeyword('TABLE') && this.peekNext()?.type === TokenType.LPAREN) return this.parseTableFunction(pos);
@@ -550,6 +551,14 @@ export abstract class BaseParser {
       joinType = 'FULL'; this.matchKeyword('OUTER'); hasJoinKeyword = true;
     } else if (this.matchKeyword('CROSS')) {
       joinType = 'CROSS'; hasJoinKeyword = true;
+    } else if (this.checkKeyword('OUTER') && this.peekNext()?.value.toUpperCase() === 'APPLY') {
+      this.advance(); joinType = 'LEFT'; hasJoinKeyword = true;
+    }
+
+    if (hasJoinKeyword && (joinType === 'CROSS' || joinType === 'LEFT') && this.matchKeyword('APPLY')) {
+      const table = this.parseTableReference();
+      if (table.type !== 'SubqueryTableRef') throw this.error('Expected subquery after APPLY');
+      return { type: 'JoinClause', position: pos, joinType, table: { ...table, lateral: true } };
     }
 
     if (!this.matchKeyword('JOIN')) {

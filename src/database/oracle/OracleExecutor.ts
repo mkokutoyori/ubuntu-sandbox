@@ -2277,6 +2277,12 @@ export class OracleExecutor extends BaseExecutor {
         columns = applied.columns;
         continue;
       }
+      if (reference.type === 'SubqueryTableRef' && reference.lateral === true) {
+        const applied = this.applyLateral(rows, columns, reference, crossJoin as unknown as import('../engine/parser/ASTNode').JoinClause);
+        rows = applied.rows;
+        columns = applied.columns;
+        continue;
+      }
       const right = this.loadTableReference(stmt.from![i]);
       const result = this.performJoin(rows, columns, right.rows, right.columns, crossJoin as unknown as import('../engine/parser/ASTNode').JoinClause);
       rows = result.rows;
@@ -2288,6 +2294,12 @@ export class OracleExecutor extends BaseExecutor {
       for (const join of stmt.joins) {
         if (join.table.type === 'JsonTableRef') {
           const applied = this.applyJsonTable(rows, columns, join.table, join);
+          rows = applied.rows;
+          columns = applied.columns;
+          continue;
+        }
+        if (join.table.type === 'SubqueryTableRef' && join.table.lateral === true) {
+          const applied = this.applyLateral(rows, columns, join.table, join);
           rows = applied.rows;
           columns = applied.columns;
           continue;
@@ -2683,6 +2695,25 @@ export class OracleExecutor extends BaseExecutor {
       rows.push(...joined.rows);
     }
     if (leftRows.length === 0) columns = [...leftColumns, ...this.jsonTableColumns(ref)];
+    return { rows, columns };
+  }
+
+  private applyLateral(
+    leftRows: StorageRow[], leftColumns: StorageColMeta[], ref: import('../engine/parser/ASTNode').SubqueryTableRef,
+    join: import('../engine/parser/ASTNode').JoinClause,
+  ): { rows: StorageRow[]; columns: StorageColMeta[] } {
+    const alias = ref.alias.toUpperCase();
+    let columns = leftColumns;
+    const rows: StorageRow[] = [];
+    for (const row of leftRows) {
+      const result = this.executeSubquery(ref.query, row, leftColumns);
+      const rightColumns: StorageColMeta[] = result.columns.map((c: ColumnMeta, i: number) => ({
+        name: c.name, dataType: c.dataType || 'VARCHAR2', ordinalPosition: i, _qualifiedNames: [c.name, `${alias}.${c.name}`],
+      } as unknown as StorageColMeta & { _qualifiedNames: string[] }));
+      const joined = this.performJoin([row], leftColumns, result.rows.map((r: Row) => [...r]), rightColumns, join);
+      columns = joined.columns;
+      rows.push(...joined.rows);
+    }
     return { rows, columns };
   }
 
@@ -4298,7 +4329,7 @@ export class OracleExecutor extends BaseExecutor {
         if (Array.isArray(candidate.name)) defined.add(String(candidate.name[candidate.name.length - 1]).toUpperCase());
       } else if (candidate.type === 'JoinClause') {
         for (const column of Array.isArray(candidate.using) ? candidate.using : []) usingColumns.add(String(column).toUpperCase());
-        if (candidate.on === undefined && candidate.using === undefined && /^(INNER|LEFT|RIGHT|FULL)$/.test(candidate.joinType ?? '')) incompleteJoin = true;
+        if (candidate.on === undefined && candidate.using === undefined && (candidate.table as { lateral?: boolean } | undefined)?.lateral !== true && /^(INNER|LEFT|RIGHT|FULL)$/.test(candidate.joinType ?? '')) incompleteJoin = true;
       } else if (candidate.type === 'Identifier' && typeof candidate.table === 'string' && typeof candidate.name === 'string' && candidate.schema === undefined && !/^(NEXTVAL|CURRVAL)$/i.test(candidate.name)) {
         qualified.push({ qualifier: candidate.table.toUpperCase(), name: candidate.name.toUpperCase() });
       } else if (candidate.type === 'Star' && typeof candidate.table === 'string') {
@@ -7713,10 +7744,13 @@ export class OracleExecutor extends BaseExecutor {
     return index;
   }
 
+  private readonly outerColumnScopes: StorageColMeta[][] = [];
+
   private executeSubquery(subStmt: SelectStatement, outerRow: StorageRow, outerColumns: StorageColMeta[]): ResultSet {
     const standing = this.uncorrelatedSubqueries.get(subStmt);
     if (standing !== undefined) return standing;
     let readOuterRow = false;
+    this.outerColumnScopes.push(outerColumns);
     // Create a patched version that falls back to outer row for unresolved identifiers
     const origMethod = this.evaluateExpression;
     this.evaluateExpression = (expr: Expression, row: StorageRow, columns: StorageColMeta[]): CellValue => {
@@ -7732,6 +7766,7 @@ export class OracleExecutor extends BaseExecutor {
           readOuterRow = true;
           return outerRow[outerIdx];
         }
+        if (outerIdx >= 0) { readOuterRow = true; return null; }
         // DBMS_RANDOM without parens
         if ((expr as IdentifierExpr).table?.toUpperCase() === 'DBMS_RANDOM') {
           const fn = (expr as IdentifierExpr).name.toUpperCase();
@@ -7763,6 +7798,7 @@ export class OracleExecutor extends BaseExecutor {
       if (!readOuterRow) this.uncorrelatedSubqueries.set(subStmt, result);
       return result;
     } finally {
+      this.outerColumnScopes.pop();
       this.evaluateExpression = origMethod;
     }
   }
@@ -8108,7 +8144,8 @@ export class OracleExecutor extends BaseExecutor {
           // Check if it's a known pseudo-column or package reference
           const knownPseudo = !table && PSEUDO_COLUMN_NAMES.includes(name);
           const knownPackage = !!table && ['DBMS_RANDOM', 'DBMS_UTILITY', 'DBMS_LOB'].includes(table);
-          if (!knownPseudo && !knownPackage && columns.length > 0) {
+          const correlated = this.outerColumnScopes.some(scope => this.resolveColumnIndex(item.expr, scope) >= 0);
+          if (!knownPseudo && !knownPackage && !correlated && columns.length > 0) {
             const displayName = table ? `${table}.${name}` : name;
             throw this.unresolvedColumn(displayName);
           }
