@@ -230,6 +230,10 @@ export interface SqlPlusFileIO {
 const STORED_UNIT_START = /^CREATE\s+(OR\s+REPLACE\s+)?(EDITIONABLE\s+|NONEDITIONABLE\s+)?(PROCEDURE|FUNCTION|PACKAGE(\s+BODY)?|TRIGGER)\b/i;
 const ANONYMOUS_BLOCK_START = /^(BEGIN|DECLARE)\b/i;
 
+function errorMarker(echoed: string, width: number): string {
+  return `${[...echoed.slice(0, width)].map(character => (character === '\t' ? '\t' : ' ')).join('')}*`;
+}
+
 export function opensStoredUnit(text: string): boolean {
   return STORED_UNIT_START.test(text.trimStart());
 }
@@ -1062,9 +1066,10 @@ export class SQLPlusSession {
       this.commandContinuation = null;
     }
     const trimmed = line.trim();
+    const typedLine = line.trimEnd();
 
     if (this.plsqlMode) {
-      return this.handlePLSQLLine(trimmed, line.replace(/\s+$/, ''));
+      return this.handlePLSQLLine(trimmed, typedLine);
     }
 
     if (this.sqlBuffer.length > 0) {
@@ -1072,13 +1077,12 @@ export class SQLPlusSession {
         return this.executeBuffer();
       }
       if (trimmed === '' || trimmed === BLOCK_TERMINATOR) return this.keepCollectedInBuffer();
-      const lastLine = this.withoutSqlTerminator(trimmed);
+      const lastLine = this.withoutSqlTerminator(typedLine);
       if (lastLine !== null) {
-        this.sqlBuffer += (this.sqlBuffer ? '\n' : '') + lastLine;
+        this.sqlBuffer += '\n' + lastLine;
         return this.executeBuffer();
       }
-      // Continue accumulating
-      this.sqlBuffer += (this.sqlBuffer ? '\n' : '') + trimmed;
+      this.sqlBuffer += '\n' + typedLine;
       this.lineNumber++;
       return { output: [], exit: false, needsMoreInput: true, prompt: `  ${this.lineNumber}  ` };
     }
@@ -1126,15 +1130,15 @@ export class SQLPlusSession {
       this.plsqlMode = true;
       this.plsqlUnitMode = true;
       this.plsqlDepth = 0;
-      this.sqlBuffer = trimmed;
+      this.sqlBuffer = typedLine;
       this.lineNumber = 2;
       return { output: [], exit: false, needsMoreInput: true, prompt: `  ${this.lineNumber}  ` };
     }
 
     if (this.isSqlStart(upper)) {
-      const statement = this.withoutSqlTerminator(trimmed);
+      const statement = this.withoutSqlTerminator(typedLine);
       if (statement !== null) return this.executeSql(statement);
-      this.sqlBuffer = trimmed;
+      this.sqlBuffer = typedLine;
       this.lineNumber = 2;
       return { output: [], exit: false, needsMoreInput: true, prompt: `  2  ` };
     }
@@ -1146,7 +1150,7 @@ export class SQLPlusSession {
     }
 
     if (ANONYMOUS_BLOCK_START.test(upper)) {
-      return this.startPLSQLBlock(trimmed);
+      return this.startPLSQLBlock(typedLine);
     }
 
     if (upper.startsWith('RECOVER')) {
@@ -1588,7 +1592,7 @@ export class SQLPlusSession {
   }
 
   private keepCollectedInBuffer(): SQLPlusResult {
-    const collected = this.sqlBuffer.trim();
+    const collected = this.sqlBuffer.trimEnd();
     this.sqlBuffer = '';
     this.lineNumber = 0;
     this.plsqlMode = false;
@@ -1606,7 +1610,7 @@ export class SQLPlusSession {
   private prefixedCommand(text: string): SQLPlusResult {
     if (!this.collecting()) return text.trim() === '' ? this.ok() : this.dispatchLine(text);
     const entered = { sqlBuffer: this.sqlBuffer, lineNumber: this.lineNumber, plsqlMode: this.plsqlMode, plsqlUnitMode: this.plsqlUnitMode, plsqlDepth: this.plsqlDepth };
-    this.lastStatement = this.sqlBuffer.trim();
+    this.lastStatement = this.sqlBuffer.trimEnd();
     this.editLine = Math.max(0, this.lastStatement.split('\n').length - 1);
     const stillEntering = (result: SQLPlusResult): SQLPlusResult => ({ ...result, needsMoreInput: true, prompt: `  ${this.lineNumber}  ` });
     if (text.trim() === '') return stillEntering(this.ok());
@@ -1633,7 +1637,7 @@ export class SQLPlusSession {
   }
 
   private executePLSQLBuffer(): SQLPlusResult {
-    const sql = this.sqlBuffer.trim();
+    const sql = this.sqlBuffer.trimEnd();
     this.sqlBuffer = '';
     this.lineNumber = 0;
     this.plsqlMode = false;
@@ -1656,11 +1660,8 @@ export class SQLPlusSession {
       // 19c TDE / keystore administration commands.
       'ADMINISTER',
     ];
-    // Match the keyword followed by a space, the bare keyword, or the
-    // keyword with a trailing semicolon (e.g. "COMMIT;" — real SQL*Plus
-    // executes it without complaint).
     return sqlKeywords.some(kw =>
-      upper === kw || upper === kw + this.settings.sqlterminator || upper.startsWith(kw + ' '),
+      upper === kw || upper === kw + this.settings.sqlterminator || (upper.startsWith(kw) && /\s/.test(upper.charAt(kw.length))),
     );
   }
 
@@ -1675,10 +1676,10 @@ export class SQLPlusSession {
   }
 
   private executeBuffer(): SQLPlusResult {
-    const sql = this.sqlBuffer.trim();
+    const sql = this.sqlBuffer;
     this.sqlBuffer = '';
     this.lineNumber = 0;
-    if (!sql) {
+    if (sql.trim() === '') {
       return { output: ['SP2-0103: Nothing in SQL buffer to run.'], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
     }
     return this.executeSql(sql);
@@ -1822,7 +1823,7 @@ export class SQLPlusSession {
     const line = position ? Math.min(Math.max(Number(position[1]), 1), lines.length) : 1;
     const column = position ? Math.max(Number(position[2]), 1) : 1;
     const echoed = lines[line - 1] ?? '';
-    return [...this.tabbed([echoed]), `${' '.repeat(Math.min(column - 1, echoed.length))}*`, `ERROR at line ${line}:`, this.wrapErrorMessage(message)];
+    return [...this.tabbed([echoed]), errorMarker(echoed, Math.min(column - 1, echoed.length)), `ERROR at line ${line}:`, this.wrapErrorMessage(message)];
   }
 
   private renderSqlError(sql: string, err: unknown): string[] {
@@ -1872,7 +1873,7 @@ export class SQLPlusSession {
     if (SESSION_PARAMETER_STATEMENT.test(sql) && !(err instanceof ParserError) && message !== ORACLE_ERRORS.ORA_02248 && message !== ORACLE_ERRORS.ORA_02183 && message !== ORACLE_ERRORS.ORA_02096 && message !== ORACLE_ERRORS.ORA_00922) return ['ERROR:', wrapped];
     return [
       ...this.tabbed([echoed]),
-      `${' '.repeat(Math.min(column - 1, Math.max(0, echoed.length - 1)))}*`,
+      errorMarker(echoed, Math.min(column - 1, Math.max(0, echoed.length - 1))),
       `ERROR at line ${line}:`,
       wrapped,
     ];

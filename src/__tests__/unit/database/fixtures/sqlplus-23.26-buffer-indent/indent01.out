@@ -1,0 +1,37 @@
+
+	 A	    B
+---------- ----------
+	 1	    2
+  1	select 1 a,
+  2	    2 b
+  3*   from dual
+
+	 A	    B
+---------- ----------
+	 1	    2
+  1  select 1 a
+  2  	, 2 b
+  3* 	from dual
+    zzz c
+    *
+ERROR at line 3:
+ORA-00904: "ZZZ": invalid identifier
+Help: https://docs.oracle.com/error-help/db/ora-00904/
+
+
+     where 1 =
+              *
+ERROR at line 3:
+ORA-00936: missing expression
+Help: https://docs.oracle.com/error-help/db/ora-00936/
+
+
+  1  begin
+  2	null;
+  3	  null;
+  4* end;
+
+	 A
+----------
+	 1
+  1* select 1 a from dual
