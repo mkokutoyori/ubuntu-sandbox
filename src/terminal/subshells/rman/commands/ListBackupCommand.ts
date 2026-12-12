@@ -18,6 +18,7 @@ import { parseArchivedLogRange, selectArchivedLogs, timesBackedUp, type Archived
 import { renderTable, type TableColumn, type TableStyle } from '@/network/devices/shells/cli/TextTable';
 import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { unknownTargetFailure } from '../core/unknownTarget';
+import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import { controlfileCopyLines, datafileCopyLines, NO_ARCHIVED_LOG, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY, selectControlfileCopies, selectDatafileCopies } from '../core/datafileCopyListing';
 
 const RMAN_TABLE: TableStyle = { gap: 1, rule: true };
@@ -53,6 +54,11 @@ export function backsUp(set: BackupSet, specification: string, tablespaceFiles: 
 
 const INCARNATION_RULE = '------- ------- -------- ---------------- --- ---------- ----------';
 
+const unreadableTime = (ctx: IRmanOracleContext): RmanError => rmanStack(
+  rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(ctx))),
+  ORACLE_ERRORS.ORA_01858,
+  'Help: https://docs.oracle.com/error-help/db/ora-01858/');
+
 export class ListBackupCommand implements IRmanCommand<string[]> {
   readonly name = 'LIST BACKUP';
   constructor(private readonly variant: ListVariant = 'DETAIL') {}
@@ -84,7 +90,12 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
     const snap = catalog.listAll();
     if (snap.ok === false) return snap;
 
-    if (this.variant === 'ARCHIVELOG' && ctx.getArchivedLogs) return ok(this._archivedLogCopies(parseArchivedLogRange(args[0] ?? 'ALL', rmanNowMs(ctx)), snap.value.sets, ctx));
+    if (this.variant === 'ARCHIVELOG' && ctx.getArchivedLogs) {
+      const range = parseArchivedLogRange(args[0] ?? 'ALL', rmanNowMs(ctx));
+      if (/\bTAG\s+\S/i.test(args[0] ?? '')) return ok(['']);
+      if (/\bCOMPLETED\b/i.test(args[0] ?? '') && range.completed === undefined) return err(unreadableTime(ctx));
+      return ok(this._archivedLogCopies(range, snap.value.sets, ctx));
+    }
     if (this.variant === 'ARCHIVELOG') {
       const arc = snap.value.sets.filter(s => s.type === 'ARCHIVELOG');
       if (arc.length === 0) return ok(['specification does not match any archived log in the repository', '']);
@@ -139,7 +150,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
     if (args[0] !== undefined) {
       const window = parseCompletedClause(args[0], rmanNowMs(ctx));
       if (window === null) {
-        return err(rmanFailure(RMAN_ERRORS.RMAN_01009_LIST_BACKUP_DATE, args[0]));
+        return err(unreadableTime(ctx));
       }
       sets = sets.filter(set => completedWithin(window, set.completionTime));
       if (sets.length === 0) return ok(['specification does not match any backup in the repository', '']);
@@ -170,7 +181,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
   private _archivedLogCopies(range: ArchivedLogRange, sets: ReadonlyArray<BackupSet>, ctx: IRmanOracleContext, onlyExpired = false): string[] {
     const known = (ctx.getArchivedLogs?.() ?? []).filter(log => !onlyExpired || log.expired === true);
     const selected = selectArchivedLogs(known, range, log => timesBackedUp(sets, log));
-    if (selected.length === 0 && range.backedUpTimes !== undefined) return [''];
+    if (selected.length === 0 && (range.backedUpTimes !== undefined || range.like !== undefined || range.completed !== undefined)) return [''];
     return archivedLogLines(selected, ctx.dbName, ctx);
   }
 

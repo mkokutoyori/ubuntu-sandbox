@@ -10,7 +10,7 @@ import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import { BackupCommand } from './BackupCommand';
 import { RestoreCommand, RestoreArchivelogCommand } from './RestoreCommand';
-import { ARCHIVED_LOG_RANGE_PATTERN, ARCHIVED_LOG_TIME_OR_LIKE_PATTERN } from '../core/archivedLogRange';
+import { ARCHIVED_LOG_FILTER_PATTERN, ARCHIVED_LOG_RANGE_PATTERN, ARCHIVED_LOG_TIME_OR_LIKE_PATTERN } from '../core/archivedLogRange';
 import { RecoverCommand } from './RecoverCommand';
 import { CrosscheckCommand } from './CrosscheckCommand';
 import { CrosscheckSelectionCommand } from './CrosscheckSelectionCommand';
@@ -277,7 +277,7 @@ export class RmanCommandDispatcher {
       { pattern: /^LIST BACKUP BY FILE$/i,                                   command: new ListBackupCommand('BY_FILE') },
       { pattern: new RegExp(`^LIST BACKUP OF (DATABASE|DATAFILE\\s+\\d+|TABLESPACE\\s+\\S+|ARCHIVELOG ${ARCHIVED_LOG_RANGE_PATTERN}|CONTROLFILE|SPFILE)$`, 'i'), command: new ListBackupCommand('OF') },
       { pattern: /^LIST FAILURE$/i,                  command: new ListFailureCommand() },
-      { pattern: new RegExp(`^LIST ARCHIVELOG (${ARCHIVED_LOG_RANGE_PATTERN}(?: LIKE '[^']*')?|${ARCHIVED_LOG_TIME_OR_LIKE_PATTERN})$`, 'i'), command: new ListBackupCommand('ARCHIVELOG') },
+      { pattern: new RegExp(`^LIST ARCHIVELOG (${ARCHIVED_LOG_RANGE_PATTERN}${ARCHIVED_LOG_FILTER_PATTERN}|${ARCHIVED_LOG_TIME_OR_LIKE_PATTERN})$`, 'i'), command: new ListBackupCommand('ARCHIVELOG') },
       { pattern: /^LIST EXPIRED BACKUP(?:\s+(SUMMARY))?$/i,       command: new ListBackupCommand('EXPIRED') },
       { pattern: new RegExp(`^LIST EXPIRED (ARCHIVELOG ${ARCHIVED_LOG_RANGE_PATTERN})$`, 'i'), command: new ListBackupCommand('EXPIRED') },
       { pattern: new RegExp(`^LIST COPY(?:\\s+OF\\s+(DATABASE|DATAFILE\\s+\\d+|TABLESPACE\\s+\\S+|CONTROLFILE|ARCHIVELOG ${ARCHIVED_LOG_RANGE_PATTERN}))?$`, 'i'), command: new ListBackupCommand('COPY') },

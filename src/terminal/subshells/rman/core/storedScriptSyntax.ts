@@ -112,6 +112,10 @@ const LIST_ARCHIVELOG_CONTINUATIONS: ReadonlySet<string> = new Set(['backed', 'c
 
 export function listArchivelogTailError(statement: string, rangePattern: string): RmanError | null {
   const text = statement.trim().replace(/;$/, '');
+  const bareClause = new RegExp(`^LIST\\s+ARCHIVELOG\\s+(?:${rangePattern})\\s+(COMPLETED|TAG)$`, 'i').exec(text);
+  if (bareClause !== null) {
+    return identifierError(';', bareClause[1].toUpperCase() === 'TAG' ? 'like, double-quoted-string, identifier, single-quoted-string, ' : 'after, before, between', text.length + 1);
+  }
   const head = new RegExp(`^LIST\\s+(?:EXPIRED\\s+)?ARCHIVELOG\\s+(${rangePattern})\\s+([A-Za-z_][\\w$#]*)`, 'i').exec(text);
   if (head === null) return null;
   const word = head[2].toLowerCase();
