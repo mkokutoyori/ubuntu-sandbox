@@ -2318,6 +2318,11 @@ export class OracleCatalog extends BaseCatalog {
     const result = viewName === 'USER_DEPENDENCIES' ? this.withSchemaId(derived) : derived;
     // Filter to current user's schema
     const ownerIdx = result.columns.findIndex(c => c.name === 'OWNER' || c.name === 'SEQUENCE_OWNER');
+    const droppedOwner = OracleCatalog.USER_VIEW_DROPPED_COLUMNS[viewName]?.find(name => name.endsWith('_OWNER'));
+    const droppedOwnerIdx = droppedOwner === undefined ? -1 : result.columns.findIndex(c => c.name === droppedOwner);
+    if (ownerIdx < 0 && droppedOwnerIdx >= 0) {
+      result.rows = result.rows.filter(r => String(r[droppedOwnerIdx]).toUpperCase() === currentUser.toUpperCase());
+    }
     if (ownerIdx >= 0) {
       result.rows = result.rows.filter(r => String(r[ownerIdx]).toUpperCase() === currentUser.toUpperCase());
       if (result.columns[ownerIdx].name === 'OWNER' && !USER_VIEWS_KEEPING_OWNER.has(viewName)) {

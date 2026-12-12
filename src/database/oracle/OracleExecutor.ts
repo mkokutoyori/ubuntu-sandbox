@@ -4473,11 +4473,24 @@ export class OracleExecutor extends BaseExecutor {
     return classification.view;
   }
 
+  private insertListOffset(column: string): number | null {
+    const sqlText = this._lastSqlText;
+    if (!/^\s*insert\b/i.test(sqlText)) return null;
+    const listStart = sqlText.indexOf('(');
+    if (listStart < 0) return null;
+    const named = new RegExp(`(?<![\\w$#])${column.replace(/[$#]/g, '\\$&')}(?![\\w$#])`, 'i').exec(sqlText.slice(listStart + 1));
+    return named === null ? null : listStart + 1 + named.index;
+  }
+
   private viewBaseColumn(target: UpdatableView, written: string): string {
     const index = target.viewColumns.findIndex(c => c.toUpperCase() === written.toUpperCase());
     if (index < 0) throw new OracleError(904, `${quotedIdentifier(written.toUpperCase())}: invalid identifier`);
     const base = target.baseColumns[index];
-    if (base === null) refuseIndex(ORACLE_ERRORS.ORA_01733);
+    if (base === null) {
+      const offset = this.insertListOffset(written);
+      if (offset !== null) throw this.positionedFailure(offset, ORACLE_ERRORS.ORA_01733);
+      refuseIndex(ORACLE_ERRORS.ORA_01733);
+    }
     return base;
   }
 
@@ -4813,10 +4826,7 @@ export class OracleExecutor extends BaseExecutor {
       const col = tableMeta.columns[i];
       if (col.virtual) {
         if (provided.has(i)) {
-          const sqlText = this._lastSqlText;
-          const listStart = sqlText.indexOf('(');
-          const named = new RegExp(`(?<![\\w$#])${col.name.replace(/[$#]/g, '\\$&')}(?![\\w$#])`, 'i').exec(sqlText.slice(listStart + 1));
-          throw this.positionedFailure(listStart >= 0 && named !== null ? listStart + 1 + named.index : 0, ORACLE_ERRORS.ORA_54013);
+          throw this.positionedFailure(this.insertListOffset(col.name) ?? 0, ORACLE_ERRORS.ORA_54013);
         }
         continue;
       }
