@@ -17,7 +17,7 @@ import type { RmanJob } from '../job/types';
 import { CrosscheckCommand } from './CrosscheckCommand';
 import { CrosscheckSelectionCommand } from './CrosscheckSelectionCommand';
 import { DeleteCommand, type DeletionPreview } from './DeleteCommand';
-import { ListBackupCommand } from './ListBackupCommand';
+import { LIST_BACKUP_SCOPE, ListBackupCommand } from './ListBackupCommand';
 import { ReportCommand } from './ReportCommand';
 import { ShowCommand } from './ShowCommand';
 import { HelpCommand } from './HelpCommand';
@@ -292,14 +292,17 @@ export class RmanCommandDispatcher {
       { pattern: /^LIST RESTORE POINT ALL$/i,    command: new ListBackupCommand('RESTORE_POINT') },
       { pattern: /^LIST EXPIRED COPY$/i,         command: new ListBackupCommand('EXPIRED_COPY') },
       { pattern: /^LIST BACKUP OF PLUGGABLE DATABASE (\S+)$/i, command: new ListBackupCommand('PLUGGABLE') },
-      { pattern: /^LIST BACKUP (OF (?:DATABASE|DATAFILE\s+\d+|TABLESPACE\s+\S+|ARCHIVELOG ALL|CONTROLFILE|SPFILE)) (COMPLETED (?:BEFORE|AFTER|BETWEEN) .+)$/i, command: new ListBackupFilteredCommand('DETAIL') },
+      { pattern: new RegExp(`^LIST BACKUP (OF (?:${LIST_BACKUP_SCOPE})) (COMPLETED (?:BEFORE|AFTER|BETWEEN) .+)$`, 'i'), command: new ListBackupFilteredCommand('DETAIL') },
+      { pattern: /^LIST BACKUP LIKE '[^']*'$/i, command: new ListBackupCommand('LIKE_REFUSED') },
+      { pattern: new RegExp(`^LIST BACKUP(?:\\s+(OF (?:${LIST_BACKUP_SCOPE})))?\\s+(DEVICE TYPE (?:DISK|SBT|SBT_TAPE|'[^']*'|"[^"]*"|[A-Za-z_][\\w$#]*))$`, 'i'), command: new ListBackupFilteredCommand('DETAIL') },
+      { pattern: /^LIST COPY (?:(TAG\s+(?:'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*))|(LIKE\s+'[^']*'))$/i, command: new ListBackupCommand('COPY_FILTERED') },
       { pattern: /^LIST BACKUP SUMMARY$/i,       command: new ListBackupCommand('SUMMARY') },
-      { pattern: /^LIST BACKUP (OF (?:DATABASE|DATAFILE\s+\d+|TABLESPACE\s+\S+|ARCHIVELOG ALL|CONTROLFILE|SPFILE)) SUMMARY$/i,        command: new ListBackupFilteredCommand('SUMMARY') },
-      { pattern: /^LIST BACKUP (OF (?:DATABASE|DATAFILE\s+\d+|TABLESPACE\s+\S+|ARCHIVELOG ALL|CONTROLFILE)) TAG '([^']+)'$/i,    command: new ListBackupFilteredCommand('DETAIL') },
+      { pattern: new RegExp(`^LIST BACKUP (OF (?:${LIST_BACKUP_SCOPE})) SUMMARY$`, 'i'),        command: new ListBackupFilteredCommand('SUMMARY') },
+      { pattern: new RegExp(`^LIST BACKUP (OF (?:${LIST_BACKUP_SCOPE})) TAG '([^']+)'$`, 'i'),    command: new ListBackupFilteredCommand('DETAIL') },
       { pattern: /^LIST BACKUP$/i,               command: new ListBackupCommand('DETAIL') },
       { pattern: /^LIST BACKUP (COMPLETED\s+.+)$/i, command: new ListBackupCommand('DETAIL') },
       { pattern: /^LIST BACKUP BY FILE$/i,                                   command: new ListBackupCommand('BY_FILE') },
-      { pattern: new RegExp(`^LIST BACKUP OF (DATABASE|DATAFILE\\s+\\d+|TABLESPACE\\s+\\S+|ARCHIVELOG ${ARCHIVED_LOG_RANGE_PATTERN}|CONTROLFILE|SPFILE)$`, 'i'), command: new ListBackupCommand('OF') },
+      { pattern: new RegExp(`^LIST BACKUP OF (${LIST_BACKUP_SCOPE.replace('ARCHIVELOG ALL', `ARCHIVELOG ${ARCHIVED_LOG_RANGE_PATTERN}`)})$`, 'i'), command: new ListBackupCommand('OF') },
       { pattern: /^LIST FAILURE$/i,                  command: new ListFailureCommand() },
       { pattern: new RegExp(`^LIST ARCHIVELOG (${ARCHIVED_LOG_RANGE_PATTERN}${ARCHIVED_LOG_FILTER_PATTERN}|${ARCHIVED_LOG_TIME_OR_LIKE_PATTERN})$`, 'i'), command: new ListBackupCommand('ARCHIVELOG') },
       { pattern: /^LIST EXPIRED BACKUP(?:\s+(SUMMARY))?$/i,       command: new ListBackupCommand('EXPIRED') },
