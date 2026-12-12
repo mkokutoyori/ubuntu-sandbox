@@ -1687,7 +1687,7 @@ export class SQLPlusSession {
 
   private notConnected(requiredBy?: string): SQLPlusResult {
     if (this.serverTerminated) return { output: ['ERROR:', ORACLE_ERRORS.ORA_01012], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
-    const output = [ORACLE_ERRORS.SP2_0640];
+    const output: string[] = [ORACLE_ERRORS.SP2_0640];
     if (requiredBy !== undefined) output.push(oracleError(ORACLE_ERRORS.SP2_0641, requiredBy));
     return { output, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
   }
@@ -2119,7 +2119,7 @@ export class SQLPlusSession {
       }
       case 'SERVEROUTPUT': case 'SERVEROUT': {
         const parsed = parseServerOutput(value, { enabled: this.settings.serveroutput, size: this.settings.serveroutputSize, format: this.settings.serveroutputFormat });
-        if (!parsed.ok) return this.ok(parsed.lines);
+        if ('lines' in parsed) return this.ok(parsed.lines);
         this.settings.serveroutput = parsed.settings.enabled;
         this.settings.serveroutputSize = parsed.settings.size;
         this.settings.serveroutputFormat = parsed.settings.format;

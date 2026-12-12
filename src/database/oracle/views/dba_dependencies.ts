@@ -35,7 +35,11 @@ export function dependencyRows({ catalog, storage }: Pick<ViewContext, 'catalog'
         exists: candidate => isRelation(storage, catalog, candidate),
         publicFallback: qualifier === null,
       });
-      return isRelation(storage, catalog, target) ? { owner: target.schema, name: target.name } : null;
+      if (!isRelation(storage, catalog, target)) return null;
+      const written = { schema: (qualifier ?? schema).toUpperCase(), name: name.toUpperCase() };
+      if (isRelation(storage, catalog, written)) return { owner: target.schema, name: target.name };
+      const synonym = storage.getSynonym(written.schema, written.name) ?? (qualifier === null ? storage.getSynonym('PUBLIC', written.name) : undefined);
+      return synonym !== undefined ? { owner: synonym.owner, name: synonym.name } : { owner: target.schema, name: target.name };
     };
     const units = catalog.getStoredUnits();
     const sqlReferences = (owner: string, name: string, type: string, source: string): void => {

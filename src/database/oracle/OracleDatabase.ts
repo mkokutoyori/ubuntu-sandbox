@@ -501,7 +501,7 @@ export class OracleDatabase implements SqlCommandHost {
     if (!shared) {
       this.catalog.setStoredUnitsProvider(() => this.getStoredUnits());
       this.catalog.setStoredUnitsDropper(schema => this.dropUnitsOfSchema(schema));
-      this.catalog.setDependentsInvalidator((schema, name) => this.invalidateDependents(schema, name));
+      this.catalog.setDependentsInvalidator((schema, name, column) => this.invalidateDependents(schema, name, column));
       this.catalog.setPackageMembersProvider(() => this.getPackageMembers());
       this.catalog.setSecurityEngine(this.securityEngine);
     }
@@ -2206,7 +2206,7 @@ export class OracleDatabase implements SqlCommandHost {
     return errors;
   }
 
-  private invalidateDependents(schema: string, name: string): void {
+  private invalidateDependents(schema: string, name: string, column?: string): void {
     const rows = dependencyRows({ catalog: this.catalog, storage: this.storage });
     const frontier = [{ owner: schema, name }];
     const reached = new Set<string>();
@@ -2216,6 +2216,7 @@ export class OracleDatabase implements SqlCommandHost {
         if (row[3] !== target.owner || row[4] !== target.name) continue;
         const dependent = [...this.storedUnits.values()].find(u => u.schema === row[0] && u.name === row[1] && u.type === row[2]);
         if (dependent === undefined) continue;
+        if (column !== undefined && target.owner === schema && target.name === name && !new RegExp(`(?<![\\w$#])${column.replace(/[$#]/g, '\\$&')}(?![\\w$#])`, 'i').test(dependent.body)) continue;
         const marker = `${dependent.schema}.${dependent.name}.${dependent.type}`;
         if (reached.has(marker)) continue;
         reached.add(marker);
@@ -2359,7 +2360,8 @@ export class OracleDatabase implements SqlCommandHost {
     const nameMatch = cleaned.match(/^(\w+(?:\.\w+){0,2})\s*(?:\(|;|$)/);
     if (nameMatch) {
       const schema = (executor.getContext().currentSchema || 'SYS').toUpperCase();
-      if (this.resolveStoredUnit(schema, nameMatch[1])?.type !== 'FUNCTION' && this.resolveStoredUnit(schema, nameMatch[1])) {
+      const called = this.resolveStoredUnit(schema, nameMatch[1]);
+      if (called?.type !== 'FUNCTION' && called !== undefined && called.status !== 'INVALID') {
         return this.callStoredUnit(executor, cleaned);
       }
     }
@@ -2657,7 +2659,9 @@ export class OracleDatabase implements SqlCommandHost {
     if (!pkg) return undefined;
     const invalidBody = this.storedUnits.get(`${pkg.schema}.${pkg.name}.__BODY__`);
     if (invalidBody !== undefined && invalidBody.status === 'INVALID' && invalidBody.pendingReferences !== undefined && this.revalidatePackageBody(invalidBody).length > 0) {
-      throw new OracleError(4063, `package body "${pkg.schema}.${pkg.name}" has errors`);
+      const qualified = `${pkg.schema}.${pkg.name}`;
+      const refusal = oracleError(ORACLE_ERRORS.ORA_04063, 'package body', qualified);
+      throw new OracleError(oracleErrorCode(refusal), `${refusal.replace(/^ORA-\d+: /, '')}\n${oracleError(ORACLE_ERRORS.ORA_06508, qualified)}`);
     }
 
     // EXECUTE privilege: same information-hiding rule as stored units —

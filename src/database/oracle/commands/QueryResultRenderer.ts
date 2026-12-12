@@ -245,7 +245,7 @@ export class QueryResultRenderer {
       used++;
       printedOnPage ||= printed;
     };
-    const lastPrinted = body.findLastIndex(entry => entry.kind === 'row' || entry.kind === 'line');
+    const lastPrinted = body.reduce((last, entry, index) => (entry.kind === 'row' || entry.kind === 'line' ? index : last), -1);
 
     const reportHeader = this.reportTitle('header', 1, topCount + 1, result, nextRow[0], nextRow[0] - 1);
     if (reportHeader.lines.length === 0) openPage();
