@@ -356,6 +356,7 @@ export interface ColumnDefinition extends ASTNode {
   defaultOnNull?: boolean;
   invisible?: boolean;
   virtual?: { expr: Expression; text: string };
+  dropIdentity?: boolean;
   constraints: ColumnConstraint[];
 }
 

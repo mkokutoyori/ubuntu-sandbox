@@ -4812,7 +4812,12 @@ export class OracleExecutor extends BaseExecutor {
     for (let i = 0; i < tableMeta.columns.length; i++) {
       const col = tableMeta.columns[i];
       if (col.virtual) {
-        if (provided.has(i)) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_54013), oracleError(ORACLE_ERRORS.ORA_54013).replace(/^ORA-\d+: /, ''));
+        if (provided.has(i)) {
+          const sqlText = this._lastSqlText;
+          const listStart = sqlText.indexOf('(');
+          const named = new RegExp(`(?<![\\w$#])${col.name.replace(/[$#]/g, '\\$&')}(?![\\w$#])`, 'i').exec(sqlText.slice(listStart + 1));
+          throw this.positionedFailure(listStart >= 0 && named !== null ? listStart + 1 + named.index : 0, ORACLE_ERRORS.ORA_54013);
+        }
         continue;
       }
       if (col.identity) {
@@ -5342,6 +5347,17 @@ export class OracleExecutor extends BaseExecutor {
     const primaryKeys = stmt.columns.filter(col => col.constraints.some(constraint => constraint.constraintType === 'PRIMARY_KEY')).length
       + stmt.constraints.filter(constraint => constraint.constraintType === 'PRIMARY_KEY').length;
     if (primaryKeys > 1) this.refuse(ORACLE_ERRORS.ORA_02260);
+    if (stmt.columns.filter(col => col.identity !== undefined).length > 1) {
+      const sqlText = this._lastSqlText;
+      const open = sqlText.indexOf('(', sqlText.search(/\btable\b/i));
+      let depth = 0;
+      let close = sqlText.length - 1;
+      for (let at = open; at < sqlText.length; at++) {
+        if (sqlText[at] === '(') depth++;
+        if (sqlText[at] === ')' && --depth === 0) { close = at; break; }
+      }
+      throw this.positionedFailure(close, ORACLE_ERRORS.ORA_30669);
+    }
     const columns: StorageColMeta[] = stmt.columns.map((col, i) => {
       const meta: StorageColMeta = {
         name: col.name.toUpperCase(),
@@ -5626,6 +5642,7 @@ export class OracleExecutor extends BaseExecutor {
         const colNameU = col.name.toUpperCase();
         const meta = this.requireTableMeta(schema, tableName);
         if (meta.columns.some(existing => existing.name.toUpperCase() === colNameU)) throw new OracleError(1430, ORACLE_ERRORS.ORA_01430.replace(/^ORA-\d+: /, ''));
+        if (col.identity !== undefined && meta.columns.some(existing => existing.identity !== undefined)) throw this.positionedFailure(col.position.offset, ORACLE_ERRORS.ORA_30669);
         const notNull = col.constraints.some(c => c.constraintType === 'NOT_NULL');
         const hasDefault = col.defaultValue !== undefined;
         // NOT NULL without a default needs an empty table (ORA-01758) —
@@ -5668,6 +5685,12 @@ export class OracleExecutor extends BaseExecutor {
         const existing = meta.columns.find(c => c.name === col.name.toUpperCase());
         if (!existing) throw new OracleError(904, `"${col.name.toUpperCase()}": invalid identifier`);
         // Update data type (a typeless MODIFY — `(col NOT NULL)` — leaves it).
+        if (col.dataType.name && meta.columns.some(other => other.virtual !== undefined && new RegExp(`(?<![\\w$#])${existing.name.replace(/[$#]/g, '\\$&')}(?![\\w$#])`, 'i').test(other.virtual.text))) throw this.positionedFailure(col.position.offset, ORACLE_ERRORS.ORA_54031);
+        if (col.identity !== undefined && existing.identity !== undefined) existing.identity = { ...existing.identity, always: col.identity.always, onNull: col.identity.onNull };
+        if (col.dropIdentity === true && existing.identity !== undefined) {
+          this.storage.dropSequence(schema, existing.identity.sequence);
+          delete existing.identity;
+        }
         if (col.dataType.name) {
           if (this.lobTypeName(existing) !== null) throw this.positionedFailure(col.position.offset, ORACLE_ERRORS.ORA_22859);
           if (this.lobTypeName({ dataType: { name: col.dataType.name } }) !== null) throw this.positionedFailure(col.position.offset, ORACLE_ERRORS.ORA_22858);
