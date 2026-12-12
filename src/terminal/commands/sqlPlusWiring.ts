@@ -21,11 +21,12 @@ export function wireSqlPlusSession(device: Equipment, session: SQLPlusSession, l
   session.setRecoveryRunner({
     recover(rmanStatement: string): string[] {
       const { subShell } = ReactiveRmanSubShell.create(device, ['target', '/']);
-      const result = subShell.processLine(rmanStatement);
+      const untilCancel = /\s+UNTIL\s+CANCEL\s*$/i.test(rmanStatement);
+      const result = subShell.processLine(rmanStatement.replace(/\s+UNTIL\s+CANCEL\s*$/i, ''));
       subShell.dispose();
       const text = result.output.join('\n');
       if (/media recovery complete|Finished recover/i.test(text)) {
-        if (/\bUNTIL\b/i.test(rmanStatement)) getOracleDatabase(device.getId())?.instance.markIncompleteRecovery();
+        if (untilCancel || /\bUNTIL\b/i.test(rmanStatement)) getOracleDatabase(device.getId())?.instance.markIncompleteRecovery();
         return ['Media recovery complete.'];
       }
       const oracleErrors = result.output.filter((line) => /^ORA-\d{5}/.test(line.trim()));
