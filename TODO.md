@@ -5682,3 +5682,7 @@ Measured in batteries b89-b92: a PLSQL_BLOCK action `begin insert into t values 
 ## [oracle-audit-views] Audit view rendering measured on 19.9 and not reproduced
 
 `select sel, ins, upd, del from user_obj_audit_opts` is rendered by SQL*Plus on 19.9 with columns 9 characters wide (`SEL       INS`) although `desc` reports VARCHAR2(3); the simulator renders 3. The cause was not found (the dictionary view probably declares a wider expression type than `desc` shows). Measured in battery b94.
+
+## [oracle-maintained-objects] Oracle-maintained accounts and public grants measured on 19.9 and not reproduced
+
+Battery b101: Oracle 19.9 lists 33 Oracle-maintained accounts in DBA_USERS (ANONYMOUS, APPQOSSYS, AUDSYS, CTXSYS, DBSFWUSER, DIP, DVF, DVSYS, GGSYS, GSM*, LBACSYS, MDDATA, MDSYS, OJVMSYS, OLAPSYS, ORACLE_OCM, ORDDATA, ORDPLUGINS, ORDSYS, OUTLN, REMOTE_SCHEDULER_AGENT, SI_INFORMTN_SCHEMA, SYS$UMF, SYSBACKUP, SYSDG, SYSKM, SYSRAC, WMSYS, XDB…) with their statuses (LOCKED, EXPIRED & LOCKED); the simulator lists SYS, SYSTEM, DBSNMP, PUBLIC-less demo accounts only. DBA_TAB_PRIVS holds 43379 rows for PUBLIC alone on 19.9 and none in the simulator. The 19c dictionary has no DELETE_CATALOG_ROLE in this image although the documentation lists it; the simulator keeps it.
