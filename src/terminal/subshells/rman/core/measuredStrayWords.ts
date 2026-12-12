@@ -55,9 +55,20 @@ export const STRAY_WORD_LISTS: ReadonlyArray<string> = [
   "newline, ;",
   "backed, completed, device, for, guid, like, of, tag, integer, ;",
   "archivelog, autobackup, auxiliary, auxname, backup, catalog, command, compression, controlfile, database, dbid, db_unique_name, decryption, default, echo, encryption, foreign, high, incarnation, incremental, long, maxcorrupt, maxseq, newname, nocfau, numwidth, passphrase, preplugin, raftlog, restore, snapshot, tenantid, to restore point, until restore point, until, ",
+  "clear, to",
+  "clear, off, on",
+  "integer",
+  "clear, double-quoted-string, single-quoted-string",
+  "archivelog, auxiliary, auxname, backup, channel, compression, controlfile, datafile, db_unique_name, default, device, encryption, exclude, incremental, maxsetsize, raftlog, retention, snapshot, ",
 ];
 
 export const STRAY_WORD_PREFIXES: Readonly<Record<string, number>> = {
+  "configure retention policy to recovery window of 3 days": 27,
+  "configure retention policy": 56,
+  "configure backup optimization": 57,
+  "configure device type disk parallelism": 58,
+  "configure compression algorithm": 59,
+  "configure": 60,
   "delete backupset": 54,
   "set": 55,
   "list recoverable backup": 9,

@@ -372,6 +372,10 @@ export function configureSyntaxError(statement: string): RmanError | null {
     [/^CONFIGURE\s+ENCRYPTION\s+FOR\s+DATABASE\s+(?!ON\b|OFF\b|CLEAR\b)([A-Za-z_]\w*)/i, match => wordError(match[1], 'clear, off, on', match[0].length - match[1].length + 1)],
     [/^CONFIGURE\s+MAXSETSIZE\s+TO\s+\d+(?![KMG]\b)([A-Za-z_]\w*)\b/i, match => wordError(match[1], 'for, g, k, m, ;', match[0].length - match[1].length + 1)],
     [/^CONFIGURE\s+CHANNEL\s+\d+\s+DEVICE\s+TYPE\s+DISK$/i, () => identifierError(';', 'auxiliary, clear, connect, format, input, maxopenfiles, maxpiecesize, parms, rate, send, to', end)],
+    [/^CONFIGURE\s+(?:CONTROLFILE\s+AUTOBACKUP\s+FORMAT|DATAFILE\s+BACKUP\s+COPIES|ARCHIVELOG\s+BACKUP\s+COPIES)\s+(FOR)$/i, match => identifierError('for', 'for device', match[0].length - match[1].length + 1)],
+    [/^CONFIGURE\s+DB_UNIQUE_NAME\s+(?:'[^']*'|"[^"]*"|[A-Za-z_]\w*)$/i, () => identifierError(';', 'clear, connect', end)],
+    [/^CONFIGURE\s+DB_UNIQUE_NAME\s+(?:'[^']*'|"[^"]*"|[A-Za-z_]\w*)\s+CONNECT$/i, () => identifierError(';', 'identifier', end)],
+    [/^CONFIGURE\s+DB_UNIQUE_NAME\s+(?:'[^']*'|"[^"]*"|[A-Za-z_]\w*)\s+CONNECT\s+IDENTIFIER$/i, () => identifierError(';', 'double-quoted-string, single-quoted-string', end)],
     [/^CONFIGURE\s+EXCLUDE\s+(CLEAR)\b/i, match => identifierError('clear', 'for', match[0].length - match[1].length + 1)],
     [/^CONFIGURE\s+AUXNAME\s+FOR\s+DATAFILE\s+(ALL)\b/i, match => identifierError('all', 'double-quoted-string, integer, single-quoted-string', match[0].length - match[1].length + 1)],
   ];
