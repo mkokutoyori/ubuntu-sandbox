@@ -433,6 +433,8 @@ export class RmanCommandDispatcher {
       { pattern: /^SET ARCHIVELOG DESTINATION TO '([^']*)'$/i,           command: new SetCommand('ARCHIVELOG_DESTINATION') },
       { pattern: /^SET AUTOLOCATE (ON|OFF)$/i,                           command: new SetCommand('AUTOLOCATE') },
       { pattern: /^SET NOCFAU$/i,                                        command: new SetCommand('NOCFAU') },
+      { pattern: /^SET DECRYPTION IDENTIFIED BY\s+(?:'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*)(?:\s*,\s*(?:'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*))*$/i, command: new SetCommand('DECRYPTION') },
+      { pattern: /^SET ENCRYPTION(?=\s+\S)(?:\s+(?:ON|OFF))?(?:\s+IDENTIFIED BY\s+(?:'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*)(?:\s+ONLY)?)?(?:\s+FOR ALL TABLESPACES)?(?:\s+ALGORITHM\s+'[^']*')?$/i, command: new SetCommand('ENCRYPTION') },
       { pattern: /^SET ECHO (ON|OFF)$/i,                                  command: new SetCommand('ECHO') },
       { pattern: /^SET CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE (?:DISK|SBT) TO '([^']+)'$/i, command: new SetCommand('AUTOBACKUP_FORMAT') },
       { pattern: /^SET MAXCORRUPT FOR DATAFILE (\d+) TO (\d+)$/i,    command: new SetCommand('MAXCORRUPT') },

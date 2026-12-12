@@ -20,7 +20,7 @@ import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStackAfter } from '../core/R
 import { formatFailureTime, rmanWall } from '../core/pureUtils';
 import { parseUntilClause } from './untilClause';
 
-export type SetMode = 'NEWNAME' | 'UNTIL' | 'MAXCORRUPT' | 'DBID' | 'AUTOBACKUP_FORMAT' | 'COMMAND_ID' | 'ECHO' | 'BACKUP_COPIES' | 'ARCHIVELOG_DESTINATION' | 'AUTOLOCATE' | 'NOCFAU';
+export type SetMode = 'NEWNAME' | 'UNTIL' | 'MAXCORRUPT' | 'DBID' | 'AUTOBACKUP_FORMAT' | 'COMMAND_ID' | 'ECHO' | 'BACKUP_COPIES' | 'ARCHIVELOG_DESTINATION' | 'AUTOLOCATE' | 'NOCFAU' | 'ENCRYPTION' | 'DECRYPTION';
 
 export class SetCommand implements IRmanCommand<string[]> {
   readonly name = 'SET';
@@ -36,6 +36,8 @@ export class SetCommand implements IRmanCommand<string[]> {
     if (this.mode === 'BACKUP_COPIES') return ok(['executing command: SET BACKUP COPIES']);
     if (this.mode === 'ARCHIVELOG_DESTINATION') return ok(['executing command: SET ARCHIVELOG DESTINATION']);
     if (this.mode === 'AUTOLOCATE') return ok(['executing command: SET autolocate']);
+    if (this.mode === 'ENCRYPTION') return ok(['executing command: SET encryption']);
+    if (this.mode === 'DECRYPTION') return ok(['executing command: SET decryption']);
     if (this.mode === 'NOCFAU') return ok(['executing command: SET NOCFAU']);
     if (this.mode === 'UNTIL') {
       const kind = (args[0] ?? '').toUpperCase();
