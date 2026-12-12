@@ -101,6 +101,16 @@ export class ScalarFunctionEvaluator {
     }
   }
 
+  private likeFirstArgument(expr: FunctionCallExpr, args: CellValue[]): CellValue[] {
+    if (typeof args[0] !== 'number') return args.map((value, index) => (index > 0 && typeof value === 'number' ? String(value) : value));
+    return args.map((value, index) => {
+      if (typeof value !== 'string') return value;
+      const trimmed = value.trim();
+      if (trimmed === '' || !Number.isFinite(Number(trimmed))) this.atArgument(expr, index, () => { throw invalidNumber(); });
+      return Number(trimmed);
+    });
+  }
+
   private atArgument<T>(expr: FunctionCallExpr, index: number, evaluate: () => T): T {
     try {
       return evaluate();
@@ -226,10 +236,10 @@ export class ScalarFunctionEvaluator {
       // Oracle: GREATEST/LEAST return NULL when ANY argument is NULL.
       case 'GREATEST':
         if (args.length === 0 || args.some(a => a == null)) return null;
-        return args.reduce<CellValue>((a, b) => (this.host.compareValues(a, b) >= 0 ? a : b), args[0]);
+        return this.likeFirstArgument(expr, args).reduce<CellValue>((a, b) => (this.host.compareValues(a, b) >= 0 ? a : b), args[0]);
       case 'LEAST':
         if (args.length === 0 || args.some(a => a == null)) return null;
-        return args.reduce<CellValue>((a, b) => (this.host.compareValues(a, b) <= 0 ? a : b), args[0]);
+        return this.likeFirstArgument(expr, args).reduce<CellValue>((a, b) => (this.host.compareValues(a, b) <= 0 ? a : b), args[0]);
 
       // Null handling
       case 'NVL': return args[0] ?? args[1] ?? null;
