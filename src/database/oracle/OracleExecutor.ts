@@ -6553,7 +6553,7 @@ export class OracleExecutor extends BaseExecutor {
         ? (stmt.constraintName ?? `SYS_C${String(10000 + this.instance.nextSysConstraintId()).padStart(6, '0')}`).toUpperCase()
         : undefined,
     });
-    (this.catalog as OracleCatalog).setCompilationErrors(schema, name, 'VIEW', compilationFailed ? [{ line: 0, position: 0, text: compilationMessage }] : []);
+    (this.catalog as OracleCatalog).setCompilationErrors(schema, name, 'VIEW', compilationFailed ? [...(stmt.query.columns.some(item => item.expr.type === 'Star') ? [{ line: 0, position: 0, text: ORACLE_ERRORS.ORA_54039 }] : []), { line: 0, position: 0, text: compilationMessage }] : []);
     (this.catalog as OracleCatalog).noteCompiled(schema, name, 'VIEW');
     return emptyResult(compilationFailed ? 'Warning: View created with compilation errors.' : 'View created.');
   }

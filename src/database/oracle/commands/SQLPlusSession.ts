@@ -35,7 +35,7 @@ import { defineListing, type SqlPlusDefineValue } from './SqlPlusDefine';
 import { DEFAULT_PAGE_LABEL, UNDEFINED_TITLE, runTitleCommand, titleListing, type SqlPlusTitle } from './SqlPlusTitle';
 import { readsUserProfile, restrictedCommandLabel, type SqlPlusRestrictLevel } from './SqlPlusRestriction';
 import { ParserError } from '../../engine/parser/ParserError';
-import { DatabaseError } from '../../engine/types/DatabaseError';
+import { DatabaseError, OracleError } from '../../engine/types/DatabaseError';
 import type { RecoveryRunner } from './RecoveryRunner';
 import type { HostCommandRunner } from './HostCommandRunner';
 
@@ -211,6 +211,22 @@ interface SqlPlusCommand {
   run(trimmed: string, upper: string): SQLPlusResult;
   readsTerminator?: true;
   keepsTypedText?: true;
+}
+
+const PLAIN_SQL_STATEMENT = /^\s*(?:select|insert|update|delete|merge|with|drop|truncate|alter|grant|revoke|comment|rename|analyze|create\s+(?:global\s+temporary\s+table|table|(?:or\s+replace\s+)?(?:force\s+)?view|(?:unique\s+|bitmap\s+)?index|sequence|user|role|public\s+synonym|synonym))\b/i;
+
+export function strayTerminatorOffset(sql: string): number | null {
+  if (!PLAIN_SQL_STATEMENT.test(sql)) return null;
+  let quote: string | null = null;
+  for (let index = 0; index < sql.length; index++) {
+    const character = sql[index];
+    if (quote !== null) { if (character === quote) quote = null; continue; }
+    if (character === "'" || character === '"') quote = character;
+    else if (character === '-' && sql[index + 1] === '-') { const end = sql.indexOf('\n', index); if (end < 0) return null; index = end; }
+    else if (character === '/' && sql[index + 1] === '*') { const end = sql.indexOf('*/', index + 2); if (end < 0) return null; index = end + 1; }
+    else if (character === ';') return sql.slice(index + 1).trim() === '' ? null : index;
+  }
+  return null;
 }
 
 const withoutCommandTerminator = (line: string, terminator: string): string => (terminator !== '' && line.endsWith(terminator) ? line.slice(0, -terminator.length).trimEnd() : line);
@@ -1819,6 +1835,9 @@ export class SQLPlusSession {
       }
       return this.afterSqlError(output);
     };
+
+    const stray = strayTerminatorOffset(sentToServer);
+    if (stray !== null) return fail(new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_00933), ORACLE_ERRORS.ORA_00933.replace(/^ORA-\d+: /, ''), stray));
 
     const follow = (result: ResultSet): SQLPlusResult => {
       const next = result.continuation;

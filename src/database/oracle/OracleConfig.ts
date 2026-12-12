@@ -111,6 +111,7 @@ export const ORACLE_ERRORS = {
   ORA_32771: 'ORA-32771: cannot add file to bigfile tablespace',
   ORA_01537: "ORA-01537: cannot add file '%s' - file already part of database",
   ORA_01647: "ORA-01647: tablespace '%s' is read-only, cannot allocate space in it",
+  ORA_54039: 'ORA-54039: table must have at least one column that is not invisible',
   ORA_42310: 'ORA-42310: Implementation restriction: this operation is only permitted on Editioning views',
   ORA_01516: 'ORA-01516: nonexistent log file, data file, or temporary file "%s" in the current container',
   ORA_02216: 'ORA-02216: tablespace name expected',
