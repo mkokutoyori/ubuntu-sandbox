@@ -164,7 +164,7 @@ export class PrivilegeEnforcer {
     const user = this.currentUser;
     if (user === 'SYS') return;
     const targetUpper = targetSchema.toUpperCase();
-    if (targetUpper === user) return;
+    if (targetUpper === user || targetUpper === '__CTE__') return;
     const engine = this.catalog.getSecurityEngine();
     if (!engine) return;
     const enabled = this.enabledRoles;
