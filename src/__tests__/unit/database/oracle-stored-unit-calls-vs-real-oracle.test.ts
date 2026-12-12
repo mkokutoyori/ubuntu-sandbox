@@ -40,7 +40,7 @@ describe('stored unit calls', () => {
     expect(out).toContain('Function created.\n\nBEGIN z_f(2); END;');
   });
   it('DROP PACKAGE of a missing package echoes the statement', async () => {
-    expect(await sql('DROP PACKAGE z_nopk;')).toContain('DROP PACKAGE z_nopk\n*\nERROR at line 1:\nORA-04043: Object Z_NOPK does not exist.');
+    expect(await sql('DROP PACKAGE z_nopk;')).toContain('DROP PACKAGE z_nopk\n*\nERROR at line 1:\nORA-04043: object Z_NOPK does not exist');
   });
   it('DEFAULT_VALUE of USER_ARGUMENTS is a LONG', async () => {
     expect(await sql('DESC user_arguments')).toMatch(/DEFAULT_VALUE\s+LONG/);

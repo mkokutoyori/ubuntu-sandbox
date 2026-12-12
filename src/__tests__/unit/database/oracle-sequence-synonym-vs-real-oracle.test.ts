@@ -27,10 +27,10 @@ const tagged = (out: string, tag: string) => out.split('\n').map(line => line.tr
 describe('sequences', () => {
   it('MAXVALUE below the range of a large INCREMENT is ORA-04005', async () => {
     const out = await sql('create sequence c##sq1 start with 5 increment by 5 minvalue 1 maxvalue 100 cycle;', 'alter sequence c##sq1 increment by 50 maxvalue 120;', 'alter sequence c##sq1 maxvalue 10;');
-    expect(out).toContain('ORA-04005: The INCREMENT must be less than the MAXVALUE minus MINVALUE.');
+    expect(out).toContain('ORA-04005: INCREMENT must be less than MAXVALUE minus MINVALUE');
   });
   it('ORA-04004 is on one line', async () => {
-    expect(await sql('create sequence c##sq3 minvalue 10 maxvalue 5;')).toContain('ORA-04004: The MINVALUE integer value is not less than the MAXVALUE integer value.');
+    expect(await sql('create sequence c##sq3 minvalue 10 maxvalue 5;')).toContain('ORA-04004: MINVALUE must be less than MAXVALUE');
   });
 });
 
