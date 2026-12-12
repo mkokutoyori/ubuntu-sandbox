@@ -496,6 +496,7 @@ export const ORACLE_ERRORS = {
   SP2_0676: 'SP2-0676: Bind variable length cannot exceed %s',
   SP2_0640: 'SP2-0640: Not connected',
   SP2_0026: 'SP2-0026: No lines to delete.',
+  SP2_0103: 'SP2-0103: Nothing in SQL buffer to run.',
   SP2_0223: 'SP2-0223: No lines in SQL buffer.',
   SP2_0224: 'SP2-0224: invalid starting line number',
   SP2_0225: 'SP2-0225: invalid ending line number',

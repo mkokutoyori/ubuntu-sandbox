@@ -107,6 +107,7 @@ export interface SQLPlusSettings {
   suffix: string;
   cmdsep: string;
   sqlprefix: string;
+  sqlblanklines: boolean;
 }
 
 type SqlCase = 'MIXED' | 'LOWER' | 'UPPER';
@@ -127,7 +128,7 @@ const DEFAULT_SQL_PREFIX = '#';
 
 const MAXIMUM_ARRAYSIZE = 5000;
 
-const ABBREVIATED_SET_OPTIONS: ReadonlyArray<readonly [string, number]> = [['ARRAYSIZE', 5], ['CMDSEP', 4], ['SQLCASE', 4], ['SQLPREFIX', 6], ['SQLPROMPT', 4], ['SQLTERMINATOR', 4], ['SUFFIX', 3]];
+const ABBREVIATED_SET_OPTIONS: ReadonlyArray<readonly [string, number]> = [['ARRAYSIZE', 5], ['CMDSEP', 4], ['SQLBLANKLINES', 5], ['SQLCASE', 4], ['SQLPREFIX', 6], ['SQLPROMPT', 4], ['SQLTERMINATOR', 4], ['SUFFIX', 3]];
 
 const setOptionNamed = (word: string): string => ABBREVIATED_SET_OPTIONS.find(([name, shortest]) => word.length >= shortest && name.startsWith(word))?.[0] ?? word;
 
@@ -484,6 +485,7 @@ export class SQLPlusSession {
       suffix: 'sql',
       cmdsep: '',
       sqlprefix: DEFAULT_SQL_PREFIX,
+      sqlblanklines: false,
     };
   }
 
@@ -1089,7 +1091,7 @@ export class SQLPlusSession {
       if (trimmed === '/') {
         return this.executeBuffer();
       }
-      if (trimmed === '' || trimmed === BLOCK_TERMINATOR) return this.keepCollectedInBuffer();
+      if (typedLine === BLOCK_TERMINATOR || (trimmed === '' && !this.settings.sqlblanklines)) return this.keepCollectedInBuffer();
       const lastLine = this.withoutSqlTerminator(typedLine);
       if (lastLine !== null) {
         this.sqlBuffer += '\n' + lastLine;
@@ -1101,7 +1103,7 @@ export class SQLPlusSession {
     }
 
     // Fresh input line
-    if (!trimmed) {
+    if (!trimmed || typedLine === BLOCK_TERMINATOR) {
       return { output: [], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
     }
 
@@ -1290,7 +1292,7 @@ export class SQLPlusSession {
         matches: (_u, t) => t === '/',
         run: () => {
           if (this.lastStatement) return this.runStatement(this.lastStatement);
-          return this.ok(['SP2-0103: Nothing in SQL buffer to run.']);
+          return this.ok([ORACLE_ERRORS.SP2_0103]);
         },
       },
       {
@@ -1302,7 +1304,7 @@ export class SQLPlusSession {
         name: 'RUN',
         matches: (_u, t) => /^R(?:UN)?\s*;?$/i.test(t),
         run: () => {
-          if (!this.lastStatement) return this.ok(['SP2-0103: Nothing in SQL buffer to run.']);
+          if (!this.lastStatement) return this.ok([ORACLE_ERRORS.SP2_0103]);
           const lines = this.bufferLines();
           this.editLine = lines.length - 1;
           const listed = lines.map((_, index) => this.showBufferLine(lines, index));
@@ -1578,12 +1580,11 @@ export class SQLPlusSession {
     return { output: [], exit: false, needsMoreInput: true, prompt: `  ${this.lineNumber}  ` };
   }
 
-  private handlePLSQLLine(trimmed: string, raw: string = trimmed): SQLPlusResult {
-    // / on its own executes the PL/SQL buffer
+  private handlePLSQLLine(trimmed: string, raw: string): SQLPlusResult {
     if (trimmed === '/') {
       return this.executePLSQLBuffer();
     }
-    if (trimmed === BLOCK_TERMINATOR) return this.keepCollectedInBuffer();
+    if (raw === BLOCK_TERMINATOR) return this.keepCollectedInBuffer();
     this.sqlBuffer += '\n' + raw;
     this.lineNumber++;
     this.updatePLSQLDepth(trimmed);
@@ -1605,7 +1606,7 @@ export class SQLPlusSession {
   }
 
   private keepCollectedInBuffer(): SQLPlusResult {
-    const collected = this.sqlBuffer.trimEnd();
+    const collected = this.sqlBuffer;
     this.sqlBuffer = '';
     this.lineNumber = 0;
     this.plsqlMode = false;
@@ -1623,7 +1624,7 @@ export class SQLPlusSession {
   private prefixedCommand(text: string): SQLPlusResult {
     if (!this.collecting()) return text.trim() === '' ? this.ok() : this.dispatchLine(text);
     const entered = { sqlBuffer: this.sqlBuffer, lineNumber: this.lineNumber, plsqlMode: this.plsqlMode, plsqlUnitMode: this.plsqlUnitMode, plsqlDepth: this.plsqlDepth };
-    this.lastStatement = this.sqlBuffer.trimEnd();
+    this.lastStatement = this.sqlBuffer;
     this.editLine = Math.max(0, this.lastStatement.split('\n').length - 1);
     const stillEntering = (result: SQLPlusResult): SQLPlusResult => ({ ...result, needsMoreInput: true, prompt: `  ${this.lineNumber}  ` });
     if (text.trim() === '') return stillEntering(this.ok());
@@ -1650,15 +1651,15 @@ export class SQLPlusSession {
   }
 
   private executePLSQLBuffer(): SQLPlusResult {
-    const sql = this.sqlBuffer.trimEnd();
+    const sql = this.sqlBuffer;
     this.sqlBuffer = '';
     this.lineNumber = 0;
     this.plsqlMode = false;
     this.plsqlUnitMode = false;
     this.plsqlDepth = 0;
 
-    if (!sql) {
-      return { output: ['SP2-0103: Nothing in SQL buffer to run.'], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+    if (sql.trim() === '') {
+      return { output: [ORACLE_ERRORS.SP2_0103], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
     }
     return this.runStatement(sql);
   }
@@ -1693,7 +1694,7 @@ export class SQLPlusSession {
     this.sqlBuffer = '';
     this.lineNumber = 0;
     if (sql.trim() === '') {
-      return { output: ['SP2-0103: Nothing in SQL buffer to run.'], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+      return { output: [ORACLE_ERRORS.SP2_0103], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
     }
     return this.executeSql(sql);
   }
@@ -2015,7 +2016,7 @@ export class SQLPlusSession {
     'LINESIZE', 'LIN', 'PAGESIZE', 'PAGES', 'FEEDBACK', 'FEED', 'HEADING', 'HEAD', 'HEADI', 'HEADIN', 'ECHO', 'VERIFY', 'VER', 'TIMING', 'TIMI', 'TIME', 'TRIMSPOOL', 'TRIMS',
     'TRIMOUT', 'TRIMOU', 'TRIMO', 'TRIM', 'TAB', 'AUTOCOMMIT', 'AUTO', 'LONG', 'LONGCHUNKSIZE', 'NUMFORMAT', 'NUMF', 'NUMWIDTH', 'NUM', 'COLSEP', 'TERMOUT', 'TERM', 'UNDERLINE', 'UND', 'ARRAYSIZE', 'ARRAY',
     'DEFINE', 'DEF', 'SCAN', 'SERVEROUTPUT', 'SERVEROUT', 'SPACE', 'NULL', 'WRAP', 'WRA', 'PAUSE', 'ESCAPE', 'ESC', 'NEWPAGE', 'NEWPAG', 'NEWPA', 'NEWP',
-    'CMDSEP', 'SQLCASE', 'SQLTERMINATOR', 'SUFFIX', 'SQLPREFIX',
+    'CMDSEP', 'SQLCASE', 'SQLTERMINATOR', 'SUFFIX', 'SQLPREFIX', 'SQLBLANKLINES',
   ]);
 
   private handleSet(args: string): SQLPlusResult {
@@ -2069,6 +2070,11 @@ export class SQLPlusSession {
         const character = this.separatorCharacter('cmdsep', value, DEFAULT_COMMAND_SEPARATOR);
         if (typeof character !== 'string') return character;
         this.settings.cmdsep = character;
+        break;
+      }
+      case 'SQLBLANKLINES': {
+        const refusal = this.setOnOff('sqlblanklines', value, (setting) => { this.settings.sqlblanklines = setting; });
+        if (refusal) return refusal;
         break;
       }
       case 'SQLPREFIX': {
@@ -2520,6 +2526,7 @@ export class SQLPlusSession {
       case 'SUFFIX': return `suffix "${this.settings.suffix}"`;
       case 'CMDSEP': return this.settings.cmdsep === '' ? 'cmdsep OFF' : `cmdsep ${hex(this.settings.cmdsep)}`;
       case 'SQLPREFIX': return this.settings.sqlprefix === '' ? 'sqlprefix OFF' : `sqlprefix ${hex(this.settings.sqlprefix)}`;
+      case 'SQLBLANKLINES': return `sqlblanklines ${onOff(this.settings.sqlblanklines)}`;
       case 'VERIFY': case 'VER': return `verify ${onOff(this.settings.verify)}`;
       case 'ECHO': return `echo ${onOff(this.settings.echo)}`;
       case 'COLSEP': return `colsep "${this.settings.colsep}"`;
