@@ -311,6 +311,45 @@ export function untilClauseError(statement: string): RmanError | null {
   return null;
 }
 
+const BACKUP_AFTER_SCOPE_KEYWORDS = 'application, archivelog, auxiliary, backuppiece, backupset, backup, channel, controlfilecopy, copy, current, database, database root, datafilecopy, datafile, datapump, datapump backup, db_recovery_file_dest, delete, diskratio, filesperset, force, format, from, include, keep, maxsetsize, noexclude, nokeep, not, passwordfile, plus, pluggable, pool, raftlog, recovery, reuse, root, section, skip offline, skip readonly, skipinaccessible, spfile, tablespace, tag, to, xml backup, double-quoted-string, identifier, single-quoted-string, (, ;';
+const BACKUP_AFTER_CONTROLFILE_KEYWORDS = 'application, archivelog, auxiliary, backuppiece, backupset, backup, channel, controlfilecopy, copy, current, database, database root, datafilecopy, datafile, datapump, datapump backup, db_recovery_file_dest, delete, diskratio, filesperset, force, format, for, from, include, keep, maxsetsize, noexclude, nokeep, not, passwordfile, plus, pluggable, pool, raftlog, recovery, reuse, section, skip offline, skip readonly, skipinaccessible, spfile, tablespace, tag, to, xml backup, (, ;';
+const BACKUP_AFTER_LEVEL_KEYWORDS = 'all, application, archivelog, as, auxiliary, backuppiece, backupset, backup, channel, check, consistent, controlfilecopy, copies, copy, cumulative, current, database, database root, datafilecopy, datafile, datapump, datapump backup, db_file_name_convert, db_recovery_file_dest, device, diskratio, duration, filesperset, force, format, for, from, full, incremental, keep, maxsetsize, nochecksum, noexclude, nokeep, not, passwordfile, pluggable, pool, proxy, raftlog, recovery, reuse, section, skip offline, skip readonly, skipinaccessible, spfile, tablespace, tag, to, unplug into, validate, ';
+const BACKUP_AFTER_SCOPE_WORDS: ReadonlySet<string> = new Set(BACKUP_AFTER_SCOPE_KEYWORDS.split(', ').map(word => word.trim()));
+
+export function backupStrayWordError(statement: string): RmanError | null {
+  const text = statement.trim();
+  const word = (match: RegExpExecArray, group: number): { word: string; column: number } => ({ word: match[group], column: match[0].length - match[group].length + 1 });
+  const afterDatabase = /^BACKUP\s+DATABASE\s+(SKIP(?!\s+(?:OFFLINE|READONLY|INACCESSIBLE)\b)|MAXCORRUPT|DURATION|CHECK)\b/i.exec(text);
+  if (afterDatabase !== null) {
+    const found = word(afterDatabase, 1);
+    return identifierError(found.word.toLowerCase(), BACKUP_AFTER_SCOPE_KEYWORDS, found.column);
+  }
+  const afterScope = /^BACKUP\s+(ARCHIVELOG\s+ALL|SPFILE|CURRENT\s+CONTROLFILE)\s+([A-Za-z_][\w$#]*)$/i.exec(text);
+  const controlfile = afterScope !== null && /^CURRENT/i.test(afterScope[1]);
+  if (afterScope !== null && !BACKUP_AFTER_SCOPE_WORDS.has(afterScope[2].toLowerCase()) && !(controlfile && afterScope[2].toLowerCase() === 'for')) {
+    const found = word(afterScope, 2);
+    return identifierError('identifier', controlfile ? BACKUP_AFTER_CONTROLFILE_KEYWORDS : BACKUP_AFTER_CONTROLFILE_KEYWORDS.replace('force, format, for, from', 'force, format, from'), found.column, found.word);
+  }
+  const datafile = /^BACKUP\s+DATAFILE\s+([A-Za-z_][\w$#]*)$/i.exec(text);
+  if (datafile !== null) {
+    const found = word(datafile, 1);
+    return identifierError('identifier', 'double-quoted-string, integer, single-quoted-string', found.column, found.word);
+  }
+  const afterLevel = /^BACKUP\s+INCREMENTAL\s+LEVEL\s+\d+\s+([A-Za-z_][\w$#]*)$/i.exec(text);
+  if (afterLevel !== null && !BACKUP_AFTER_LEVEL_KEYWORDS.split(', ').includes(afterLevel[1].toLowerCase())) {
+    const found = word(afterLevel, 1);
+    return identifierError('identifier', BACKUP_AFTER_LEVEL_KEYWORDS, found.column, found.word);
+  }
+  const format = /^BACKUP\b.*?\bFORMAT\s+(\d+)\b/i.exec(text);
+  if (format !== null) return identifierError('integer', 'new, double-quoted-string, single-quoted-string, ', word(format, 1).column);
+  const filesPerSet = /^BACKUP\b.*?\bFILESPERSET\s+([A-Za-z_][\w$#]*)\b/i.exec(text);
+  if (filesPerSet !== null) {
+    const found = word(filesPerSet, 1);
+    return identifierError('identifier', 'integer, ', found.column, found.word);
+  }
+  return null;
+}
+
 export function configureSyntaxError(statement: string): RmanError | null {
   const text = statement.trim();
   const end = text.length + 1;
