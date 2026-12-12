@@ -119,6 +119,7 @@ export class RmanSession implements IRmanSession {
   private readonly _setMaxCorrupt = new Map<number, number>();
   private readonly _setDbid: { value?: number } = {};
   private readonly _setAutobackupFormat: { value?: string } = {};
+  private readonly _setEcho: { value: boolean } = { value: true };
   /** UNTIL TIME / UNTIL SCN binding set inside a RUN block — cleared on block close. */
   private readonly _setUntil: { untilTime?: string; untilScn?: number } = {};
   private _state: RmanSessionState = 'IDLE';
@@ -177,6 +178,8 @@ export class RmanSession implements IRmanSession {
   get state(): RmanSessionState { return this._state; }
 
   wallNow(): Date { return rmanWall(this._ctx); }
+
+  echoesCommands(): boolean { return this._setEcho.value; }
   get usesRecoveryCatalog(): boolean { return this._recoveryCatalog !== null; }
 
   completionSources(): RmanCompletionSources {
@@ -431,6 +434,7 @@ export class RmanSession implements IRmanSession {
       setMaxCorrupt: this._setMaxCorrupt,
       setDbid:      this._setDbid,
       setAutobackupFormat: this._setAutobackupFormat,
+      setEcho:      this._setEcho,
       setUntil:     this._setUntil,
       scripts:      this._catalog.scripts,
       runBlock:     (lines: string[], scriptName?: string) => this._runBlock(lines, scriptName),

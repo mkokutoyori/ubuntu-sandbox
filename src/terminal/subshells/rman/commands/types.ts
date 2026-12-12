@@ -35,6 +35,7 @@ export interface RmanCommandContext {
   /** Session binding populated by SET DBID n; RESTORE ... FROM AUTOBACKUP looks for this database's autobackups. */
   readonly setDbid?:     { value?: number };
   readonly setAutobackupFormat?: { value?: string };
+  readonly setEcho?: { value: boolean };
   readonly scripts?: StoredScripts;
   readonly runBlock?: (lines: string[], scriptName?: string) => Result<string[], RmanError>;
   readonly recoveryCatalog?: RemoteRecoveryCatalog | null;

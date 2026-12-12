@@ -23,6 +23,7 @@ import { installOracleClientHooks } from './linux/oracleClientHooks';
 import { handleLsnrctl, handleAdrci, handleExpdp, handleImpdp, handleSqlldr } from '@/terminal/commands/OracleCommands';
 import { runDgmgrl } from '@/terminal/commands/DgmgrlCommands';
 import { ReactiveRmanSubShell } from '@/terminal/subshells/rman';
+import { echoGap, echoedCommand } from '@/terminal/subshells/rman/core/batchEcho';
 import { parseRmanInvocation } from '@/terminal/subshells/rman/RmanInvocation';
 import type { RmanRun } from './linux/LinuxCommandExecutor';
 import type { HostCapableDevice } from '@/network';
@@ -238,11 +239,43 @@ export class LinuxServer extends LinuxMachine {
     const { subShell, banner } = ReactiveRmanSubShell.create(this, args);
     const out = [...banner];
     const script = source.split(/\r?\n/).map(l => l.trimEnd()).filter(l => l.trim() !== '');
+    const fromFile = invocation.commandFile !== null;
+    let previousFailed = false;
+    let first = true;
+    let exited = false;
+    let echoingAfterPrevious = true;
+    if (fromFile) {
+      while (out.length > 0 && out[out.length - 1] === '') out.pop();
+      out.push('');
+      script.forEach((line, index) => out.push(`${index === 0 ? 'RMAN> ' : `${index + 1}> `}${line}`));
+      out.push(`${script.length + 1}> `);
+    }
     for (const line of script) {
+      const echoing = subShell.echoesCommands;
+      const prompt = subShell.getPrompt();
       const res = subShell.processLine(line);
-      for (const text of res.output) out.push(text);
-      if (res.exit) break;
+      let shown = res.output;
+      while (out.length > 0 && out[out.length - 1] === '') out.pop();
+      if (fromFile) out.push('');
+      else {
+        for (let gap = echoGap(previousFailed, first, echoingAfterPrevious); gap > 0; gap--) out.push('');
+        out.push(`${prompt}${echoing ? echoedCommand(line, res.output) : ''}`);
+      }
+      while (shown.length > 0 && shown[0] === '') shown = shown.slice(1);
+      if (res.exit && !fromFile) out.push('');
+      first = false;
+      echoingAfterPrevious = subShell.echoesCommands;
+      previousFailed = res.output.some(entry => entry.includes('ERROR MESSAGE STACK FOLLOWS'));
+      for (const text of shown) out.push(text);
+      if (res.exit) { exited = true; break; }
       yield;
+    }
+    if (!exited) {
+      while (out.length > 0 && out[out.length - 1] === '') out.pop();
+      if (fromFile) out.push('');
+      else for (let gap = echoGap(previousFailed, first, echoingAfterPrevious); gap > 0; gap--) out.push('');
+      if (!fromFile) out.push('RMAN> ', '');
+      out.push('Recovery Manager complete.');
     }
     subShell.dispose();
     const output = out.join('\n');

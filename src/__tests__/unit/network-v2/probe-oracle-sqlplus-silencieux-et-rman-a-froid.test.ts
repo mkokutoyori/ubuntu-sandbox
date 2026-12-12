@@ -64,7 +64,7 @@ describe('un script rman long cede la main', () => {
 
 describe('rman sur un serveur neuf', () => {
   it('BACKUP DATABASE reussit sans sqlplus prealable', async () => {
-    const out = await run('echo "BACKUP DATABASE;" | rman target / | tail -3');
+    const out = await run('echo "BACKUP DATABASE;" | rman target / | tail -8');
     expect(out).not.toContain('ORA-19504');
     expect(out).toContain('Finished backup');
   });

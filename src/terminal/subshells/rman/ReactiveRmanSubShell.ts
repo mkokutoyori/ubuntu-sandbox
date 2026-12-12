@@ -149,6 +149,8 @@ export class ReactiveRmanSubShell implements ISubShell {
 
   // ── ISubShell ────────────────────────────────────────────────────
 
+  get echoesCommands(): boolean { return this._session.echoesCommands?.() ?? true; }
+
   getPrompt(): string { return this._pendingDeletion === null ? 'RMAN> ' : this._pendingDeletion.prompt ?? RMAN_DELETE_CONFIRMATION_PROMPT; }
 
   getCompletions(line: string): string[] {
@@ -225,7 +227,8 @@ export class ReactiveRmanSubShell implements ISubShell {
     }
 
     const upper = trimmed.toUpperCase();
-    const exitNow = this._shouldExit || upper === 'EXIT' || upper === 'QUIT';
+    const statement = upper.replace(/\s*;+\s*$/, '');
+    const exitNow = this._shouldExit || statement === 'EXIT' || statement === 'QUIT';
 
     const printsNotice = !this._repositoryNoticePrinted && !this._session.usesRecoveryCatalog
       && REPOSITORY_COMMAND.test(trimmed) && result.value.length > 0;
