@@ -1,0 +1,75 @@
+import { test, expect, type Page } from '@playwright/test';
+
+async function waitForStore(page: Page): Promise<void> {
+  await page.waitForFunction(() => !!(window as Record<string, unknown>).__networkStore, { timeout: 45_000 });
+}
+
+async function addDevice(page: Page, type: string, x: number, y: number): Promise<string> {
+  return page.evaluate(({ type, x, y }) => {
+    const store = (window as Record<string, unknown>).__networkStore as { getState(): { addDevice(t: string, x: number, y: number): { id: string } } };
+    return store.getState().addDevice(type, x, y).id;
+  }, { type, x, y });
+}
+
+async function openTerminal(page: Page, id: string): Promise<void> {
+  await page.locator(`[data-device-id="${id}"]`).first().dblclick({ timeout: 8_000 });
+  await page.locator('[data-testid="terminal-modal"]').waitFor({ state: 'visible', timeout: 10_000 });
+  await page.waitForTimeout(800);
+}
+
+async function typeCmd(page: Page, command: string): Promise<void> {
+  const input = page.locator('[data-testid="terminal-modal"] input[type="text"]').last();
+  await input.click();
+  await input.fill(command);
+  await input.press('Enter');
+  await page.waitForTimeout(600);
+}
+
+async function modalText(page: Page): Promise<string> {
+  return (await page.locator('[data-testid="terminal-modal"]').innerText()).trim();
+}
+
+test.describe('RMAN : formes mesurees sur RMAN 23.26 (copies, VALIDATE, CONFIGURE, SHOW)', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/', { timeout: 60_000 });
+    await waitForStore(page);
+  });
+
+  test('copies, VALIDATE, RESTORE ARCHIVELOG et CROSSCHECK sans objet', async ({ page }) => {
+    test.slow();
+    const server = await addDevice(page, 'linux-server', 340, 260);
+    await openTerminal(page, server);
+    await typeCmd(page, 'rman target /');
+    await typeCmd(page, 'backup datafilecopy all;');
+    const copies = await modalText(page);
+    expect(copies.slice(copies.lastIndexOf('backup datafilecopy all;'))).toContain('RMAN-20230: datafile copy not found in the repository');
+    await typeCmd(page, 'validate controlfilecopy all;');
+    const validate = await modalText(page);
+    expect(validate.slice(validate.lastIndexOf('validate controlfilecopy all;'))).toContain('RMAN-20220: control file copy not found in the repository');
+    await typeCmd(page, "restore archivelog like '%';");
+    const restore = await modalText(page);
+    expect(restore.slice(restore.lastIndexOf("restore archivelog like '%';"))).toContain('RMAN-06141: cannot specify ARCHIVELOG LIKE option with RESTORE');
+    await typeCmd(page, 'crosscheck copy of controlfile;');
+    const crosscheck = await modalText(page);
+    expect(crosscheck.slice(crosscheck.lastIndexOf('crosscheck copy of controlfile;'))).toContain('specification does not match any control file copy in the repository');
+  });
+
+  test('CONFIGURE refuse les valeurs invalides, SHOW refuse un mot en trop', async ({ page }) => {
+    test.slow();
+    const server = await addDevice(page, 'linux-server', 340, 260);
+    await openTerminal(page, server);
+    await typeCmd(page, 'rman target /');
+    await typeCmd(page, "configure encryption algorithm 'aes192';");
+    const encryption = await modalText(page);
+    expect(encryption.slice(encryption.lastIndexOf("configure encryption algorithm"))).toContain('RMAN-06763: specified encryption algorithm not supported');
+    await typeCmd(page, 'configure device type disk;');
+    const incomplete = await modalText(page);
+    expect(incomplete.slice(incomplete.lastIndexOf('configure device type disk;'))).toContain('found ";": expecting one of: "backup, clear, parallelism, sparse"');
+    await typeCmd(page, 'show device type disk;');
+    const show = await modalText(page);
+    expect(show.slice(show.lastIndexOf('show device type disk;'))).toContain('found "disk": expecting one of: "for, ;"');
+    await typeCmd(page, "configure auxname for datafile 1 to '/tmp/aux1.dbf';");
+    const auxname = await modalText(page);
+    expect(auxname.slice(auxname.lastIndexOf('configure auxname'))).toContain('auxiliary name for datafile 1 set to: /tmp/aux1.dbf');
+  });
+});
