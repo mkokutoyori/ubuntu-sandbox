@@ -266,7 +266,7 @@ export const ORACLE_ERRORS = {
   /** Object does not exist */
   ORA_04043: 'ORA-04043: object %s does not exist',
   ORA_00905: 'ORA-00905: missing keyword',
-  ORA_00956: 'ORA-00956: invalid auditing option',
+  ORA_00956: 'ORA-00956: missing or invalid auditing option',
   ORA_25705: 'ORA-25705: Schema "%s" does not exist.',
   ORA_25709: 'ORA-25709: schema privileges not granted to "%s"',
   ORA_00990: 'ORA-00990: missing or invalid privilege',

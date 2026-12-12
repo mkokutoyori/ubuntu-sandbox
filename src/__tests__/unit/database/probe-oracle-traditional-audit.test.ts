@@ -135,7 +135,7 @@ describe('AUDIT refuses what the standard does not define', () => {
   it('an unknown option, and an object action without ON', () => {
     const { run } = lab();
     expect(run('AUDIT FROBNICATE;')).toContain('ORA-00956');
-    expect(run('AUDIT SELECT;')).toContain('ORA-00956');
+    expect(run('AUDIT SELECT;')).toContain('ORA-00969: missing ON keyword');
     expect(run('AUDIT TABLE;')).toContain('Audit succeeded.');
   });
 

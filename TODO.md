@@ -5678,3 +5678,7 @@ Measured in battery b87 against Oracle 19.9: a boolean operand of `||` (`a.exist
 ## [oracle-scheduler] DBMS_SCHEDULER corners measured on 19.9 and not reproduced
 
 Measured in batteries b89-b92: a PLSQL_BLOCK action `begin insert into t values (4); end` (no final semicolon) is refused by 19.9 with PLS-00103 at run time and the simulator runs it; the wrapper Oracle builds around the action puts the column of its ORA-06550 errors near 780, the simulator reports columns of the action itself; `run_job` with `use_current_session => FALSE` starts the job in a slave and its run-details row may appear after the next query, where the simulator is synchronous; the `BYMONTH`, `BYMONTHDAY`, `BYMINUTE`, `BYSECOND` and `INTERVAL` value errors of `repeat_interval` were not measured, so they still fail only at the first run (ORA-27419).
+
+## [oracle-audit-views] Audit view rendering measured on 19.9 and not reproduced
+
+`select sel, ins, upd, del from user_obj_audit_opts` is rendered by SQL*Plus on 19.9 with columns 9 characters wide (`SEL       INS`) although `desc` reports VARCHAR2(3); the simulator renders 3. The cause was not found (the dictionary view probably declares a wider expression type than `desc` shows). Measured in battery b94.
