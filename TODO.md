@@ -5604,3 +5604,5 @@ Measured on RMAN 23.26.4 (container ora): on a mounted database the skip line is
 
 
 - [oracle-synonym-recompile] Measured on Oracle Free 23.26.4: a synonym invalidated by DROP TABLE stays INVALID in USER_OBJECTS after the table is recreated, until the synonym is used or compiled (a select through it makes it VALID); the simulator derives the status from the target's existence, so it answers VALID at once. Needs a stored invalid mark cleared on use or ALTER SYNONYM COMPILE.
+
+- [oracle-trigger-on-sys-table] Measured on Oracle Free 23.26.4: CREATE TRIGGER on a table owned by SYS is ORA-04089 (cannot create triggers on objects owned by SYS), caret under the trigger name; the simulator accepts it. About 45 tests in 8 files (oracle-declencheurs-dml, oracle-trigger-dictionary, oracle-container-clause-and-trigger-errors-vs-real-oracle, oracle-dependencies-vs-real-oracle, oracle-object-management, oracle-phase4, oracle-plsql-calls-vs-real-oracle, oracle-plsql-compile-errors) build their trigger labs on SYS-owned tables, so the refusal needs those fixtures moved to a user schema first; the refusal was written, the probe passed, and it was withdrawn for that reason.
