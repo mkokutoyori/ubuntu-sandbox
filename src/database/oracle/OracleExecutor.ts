@@ -4148,7 +4148,49 @@ export class OracleExecutor extends BaseExecutor {
     Object.entries(node).forEach(([key, value]) => { if (key !== 'position') this.requireMatchingSubqueryArity(value); });
   }
 
+  private lastUnresolvedColumn(table: import('../engine/parser/ASTNode').TableRef | undefined, expressions: readonly unknown[], extraNames: ReadonlyArray<{ name: string; offset: number }> = [], aliases: ReadonlySet<string> = new Set()): void {
+    if (table === undefined || table.inlineQuery !== undefined || table.dbLink !== undefined || table.pivot !== undefined) return;
+    const meta = this.storage.getTableMeta(this.resolveSchema(table.schema), table.name.toUpperCase());
+    if (meta === undefined || meta === null) return;
+    const known = new Set(meta.columns.map(column => column.name.toUpperCase()));
+    const owners = new Set([table.name.toUpperCase(), (table.alias ?? '').toUpperCase()]);
+    const PSEUDO = /^(ROWID|ROWNUM|LEVEL|SYSDATE|SYSTIMESTAMP|CURRENT_DATE|CURRENT_TIMESTAMP|LOCALTIMESTAMP|USER|UID|SESSIONTIMEZONE|DBTIMEZONE|NEXTVAL|CURRVAL|NULL|DUAL|CONNECT_BY_ISLEAF|CONNECT_BY_ISCYCLE|ORA_ROWSCN|VERSIONS_\w+|XMLDATA|COLUMN_VALUE|OBJECT_VALUE|DEFAULT|BINARY_DOUBLE_\w+|BINARY_FLOAT_\w+|SYS_GUID|SYSDATE)$/;
+    let last: { name: string; offset: number; display: string } | undefined;
+    let complex = false;
+    const consider = (name: string, offset: number, display: string): void => {
+      if (last === undefined || offset >= last.offset) last = { name, offset, display };
+    };
+    const visit = (node: unknown): void => {
+      if (node === null || typeof node !== 'object' || complex) return;
+      if (Array.isArray(node)) { node.forEach(visit); return; }
+      const candidate = node as { type?: string; name?: unknown; table?: unknown; schema?: unknown; position?: { offset: number } };
+      if (candidate.type === 'SelectStatement' || candidate.type === 'SubqueryExpr' || candidate.type === 'WindowFunction' || candidate.type === 'Star' || candidate.type === 'CaseExpr' && false) { complex = candidate.type !== 'Star'; return; }
+      if (candidate.type === 'Identifier' && typeof candidate.name === 'string' && candidate.position !== undefined) {
+        const upper = candidate.name.toUpperCase();
+        if (candidate.schema !== undefined) { complex = true; return; }
+        if (typeof candidate.table === 'string') {
+          if (!owners.has(candidate.table.toUpperCase())) { complex = true; return; }
+          if (!known.has(upper) && !PSEUDO.test(upper)) consider(upper, candidate.position.offset, `${candidate.table.toUpperCase()}"."${upper}`);
+        } else if (!known.has(upper) && !PSEUDO.test(upper) && !aliases.has(upper)) consider(upper, candidate.position.offset, upper);
+        return;
+      }
+      Object.entries(node).forEach(([key, value]) => { if (key !== 'position') visit(value); });
+    };
+    visit(expressions);
+    if (complex) return;
+    for (const extra of extraNames) if (!known.has(extra.name.toUpperCase())) consider(extra.name.toUpperCase(), extra.offset, extra.name.toUpperCase());
+    const found = last as { name: string; offset: number; display: string } | undefined;
+    if (found !== undefined) throw this.positionedFailure(found.offset, ORACLE_ERRORS.ORA_00904, found.display);
+  }
+
+  private resolveSelectColumns(statement: SelectStatement): void {
+    if (statement.setOp !== undefined || statement.withClause !== undefined || statement.connectBy !== undefined || (statement.joins?.length ?? 0) > 0 || statement.from?.length !== 1 || statement.from[0].type !== 'TableRef') return;
+    const aliases = new Set(statement.columns.map(item => (item.alias ?? '').toUpperCase()).filter(alias => alias !== ''));
+    this.lastUnresolvedColumn(statement.from[0], [statement.columns.map(item => item.expr), statement.where, statement.groupBy, statement.having, statement.orderBy?.map(item => item.expr)], [], aliases);
+  }
+
   private validateSelectNames(statement: SelectStatement): void {
+    this.resolveSelectColumns(statement);
     this.requireMatchingSubqueryArity(statement.where);
     this.rejectAggregateIn(statement.where);
     this.rejectTimeFieldOfDate(statement);
@@ -4712,6 +4754,7 @@ export class OracleExecutor extends BaseExecutor {
   private executeInsert(stmt: InsertStatement): ResultSet {
     if (stmt.table.inlineQuery !== undefined) return this.throughInlineView(stmt, rewritten => this.executeInsert(rewritten));
     if (stmt.multi) return this.executeMultiInsert(stmt);
+    if (stmt.columns !== undefined) this.lastUnresolvedColumn(stmt.table, [], stmt.columns.flatMap(column => { const listStart = this._lastSqlText.indexOf('('); const offset = listStart < 0 ? null : this.offsetOfWord(column, listStart); return offset === null ? [] : [{ name: column, offset }]; }));
     this.requireWritableTransaction();
     this.txn.begin();
     const { schema, name: tableName } = this.resolveTableTarget(stmt.table.schema, stmt.table.name);
@@ -4925,6 +4968,8 @@ export class OracleExecutor extends BaseExecutor {
 
   private executeUpdate(stmt: UpdateStatement): ResultSet {
     if (stmt.table.inlineQuery !== undefined) return this.throughInlineView(stmt, rewritten => this.executeUpdate(rewritten));
+    const setStart = Math.max(0, this._lastSqlText.search(/\bset\b/i));
+    this.lastUnresolvedColumn(stmt.table, [stmt.assignments.map(assignment => assignment.value), stmt.where], stmt.assignments.flatMap(assignment => { const offset = this.offsetOfWord(assignment.column, setStart); return offset === null ? [] : [{ name: assignment.column, offset }]; }));
     this.rejectAggregateIn(stmt.where);
     for (const assignment of stmt.assignments) {
       if (assignment.value.type === 'SubqueryExpr' && assignment.value.selectColumn === undefined && assignment.value.query.columns.length > 1) this.refuse(ORACLE_ERRORS.ORA_00913);
@@ -5042,6 +5087,7 @@ export class OracleExecutor extends BaseExecutor {
 
   private executeDelete(stmt: DeleteStatement): ResultSet {
     if (stmt.table.inlineQuery !== undefined) return this.throughInlineView(stmt, rewritten => this.executeDelete(rewritten));
+    this.lastUnresolvedColumn(stmt.table, [stmt.where]);
     this.rejectAggregateIn(stmt.where);
     this.requireWritableTransaction();
     this.txn.begin();

@@ -1873,7 +1873,7 @@ export class SQLPlusSession {
       column = Math.max(err.position.column, 1);
     } else if (err instanceof DatabaseError && typeof err.position === 'number') {
       // DatabaseError.position is a character offset into the statement.
-      let remaining = err.position;
+      let remaining = err.position + (sql.length - sql.trimStart().length);
       for (let i = 0; i < srcLines.length; i++) {
         if (remaining <= srcLines[i].length) { line = i + 1; column = remaining + 1; break; }
         remaining -= srcLines[i].length + 1;
