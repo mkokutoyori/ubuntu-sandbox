@@ -287,6 +287,18 @@ function wordError(word: string, list: string, column: number): RmanError {
   return identifierError(known ? word.toLowerCase() : 'identifier', list, column, known ? undefined : word);
 }
 
+export function statementGateError(statement: string): RmanError | null {
+  return controlfileCopyKeywordError(statement) ?? showTrailingError(statement) ?? configureSyntaxError(statement) ?? untilClauseError(statement) ?? backupStrayWordError(statement) ?? strayWordAfterPrefixError(statement);
+}
+
+function withoutWords(error: RmanError, words: readonly string[]): RmanError {
+  return { ...error, message: error.message.replace(/expecting one of: "([^"]*)"/, (_whole, list: string) => `expecting one of: "${list.split(', ').filter(word => !words.includes(word)).join(', ')}"`) };
+}
+
+function shiftedToStatement(error: RmanError, line: number, column: number): RmanError {
+  return { ...error, message: error.message.replace(/at line 1 column (\d+) file: standard input/, (_whole, offset: string) => `at line ${line} column ${Number(offset) + column - 1} file: standard input`) };
+}
+
 export function strayWordAfterPrefixError(statement: string): RmanError | null {
   const stray = strayWordAfterPrefix(statement);
   return stray === null ? null : wordError(stray.word, stray.list, stray.column);
@@ -410,6 +422,10 @@ function bodyStack(found: string, list: string, line: number, column: number, ba
   );
 }
 
+export function emptyBlockError(column: number): RmanError {
+  return bodyStack('}', RMAN_SCRIPT_BODY_KEYWORDS, 1, column);
+}
+
 export function runBodySyntaxError(body: string, firstLine: number, firstColumn: number): RmanError | null {
   let line = firstLine;
   let column = firstColumn;
@@ -425,6 +441,7 @@ export function runBodySyntaxError(body: string, firstLine: number, firstColumn:
       if (start < 0) { start = i; startLine = line; startColumn = column; }
       quote = ch;
     } else if (ch === ';') {
+      if (start < 0) return bodyStack(';', RMAN_SCRIPT_BODY_KEYWORDS, line, column);
       if (start >= 0) {
         const error = runStatementError(body.slice(start, i), startLine, startColumn, line, column);
         if (error !== null) return error;
@@ -438,6 +455,11 @@ export function runBodySyntaxError(body: string, firstLine: number, firstColumn:
   return null;
 }
 
+const IN_BLOCK_INCOMPLETE_LISTS: Readonly<Record<string, string>> = {
+  'allocate channel': 'channel_id, double-quoted-string, identifier, single-quoted-string, ',
+  'switch datafile': 'all, double-quoted-string, integer, single-quoted-string',
+};
+
 function runStatementError(statement: string, line: number, column: number, endLine: number, endColumn: number): RmanError | null {
   const text = statement.trim();
   const first = /^\S+/.exec(text)?.[0] ?? '';
@@ -447,7 +469,11 @@ function runStatementError(statement: string, line: number, column: number, endL
     return bodyStack('identifier', RMAN_SCRIPT_BODY_KEYWORDS, line, column, first);
   }
   if (line !== endLine) return null;
+  const normalized = text.replace(/\s+/g, ' ').toLowerCase();
+  const inBlockList = IN_BLOCK_INCOMPLETE_LISTS[normalized];
+  if (inBlockList !== undefined) return bodyStack(';', inBlockList, endLine, endColumn);
   const expected = incompleteCommandExpectation(text);
   if (expected !== undefined) return bodyStack(';', expected, endLine, endColumn);
-  return null;
+  const gate = statementGateError(text) ?? strayWordStatementError(text);
+  return gate === null ? null : shiftedToStatement(/^DELETE\b/i.test(text) ? withoutWords(gate, ['global', 'script']) : gate, line, column);
 }

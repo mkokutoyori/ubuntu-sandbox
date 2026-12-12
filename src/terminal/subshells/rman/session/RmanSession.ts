@@ -40,7 +40,7 @@ import { RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanFailure, rmanMessage, rmanSta
 import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import { MaintenanceChannels, isMaintenanceAllocation, type ParallelismWarning } from '../core/maintenanceChannels';
 import { notConnectedToTargetError } from '../core/notConnected';
-import { allocateChannelOutsideRunError, backupStrayWordError, configureSyntaxError, firstRefusedStatement, controlfileCopyKeywordError, showTrailingError, incompleteStatementError, maintenanceChannelIncompleteError, releaseChannelNameError, runBodySyntaxError, scriptBodySyntaxError, strayWordStatementError, strayWordAfterPrefixError, topLevelSyntaxError, untilClauseError } from '../core/storedScriptSyntax';
+import { allocateChannelOutsideRunError, emptyBlockError, firstRefusedStatement, incompleteStatementError, maintenanceChannelIncompleteError, releaseChannelNameError, runBodySyntaxError, scriptBodySyntaxError, statementGateError, strayWordStatementError, topLevelSyntaxError } from '../core/storedScriptSyntax';
 
 const NO_IDENTIFIER = ORACLE_ERRORS.ORA_12154;
 
@@ -236,7 +236,7 @@ export class RmanSession implements IRmanSession {
   }
 
   private _statementSyntaxError(cleaned: string): RmanError | null {
-    return incompleteStatementError(cleaned) ?? controlfileCopyKeywordError(cleaned) ?? showTrailingError(cleaned) ?? configureSyntaxError(cleaned) ?? untilClauseError(cleaned) ?? backupStrayWordError(cleaned) ?? strayWordAfterPrefixError(cleaned);
+    return incompleteStatementError(cleaned) ?? statementGateError(cleaned);
   }
 
   processLine(line: string): Result<string[], RmanError> {
@@ -271,7 +271,7 @@ export class RmanSession implements IRmanSession {
       if (this._state !== 'CONNECTED' && this._state !== 'RUNNING_JOB') {
         return err(notConnectedToTargetError(trimmed, this.wallNow()));
       }
-      const bodyError = runBodySyntaxError(inline[1], 1, trimmed.indexOf('{') + 2);
+      const bodyError = inline[1].trim() === '' ? emptyBlockError(trimmed.indexOf('}') + 1) : runBodySyntaxError(inline[1], 1, trimmed.indexOf('{') + 2);
       if (bodyError !== null) return err(bodyError);
       const body = inline[1].split(';').map(s => s.trim()).filter(Boolean);
       return this._runBlock(body);

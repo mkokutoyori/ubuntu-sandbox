@@ -212,9 +212,11 @@ const EXPECTATION_LISTS: ReadonlyArray<string> = [
   'clear, connect',
   'identifier',
   'output',
+  'channel, device, double-quoted-string, single-quoted-string',
 ];
 
 const INCOMPLETE_COMMANDS: Readonly<Record<string, number>> = {
+  'send': 213,
   'configure retention policy to': 199,
   'configure retention policy to redundancy': 23,
   'configure retention policy to recovery': 170,
