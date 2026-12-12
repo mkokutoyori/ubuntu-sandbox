@@ -36,7 +36,7 @@ function lvCode(s: BackupSet): string {
   }
 }
 
-export type ListVariant = 'SUMMARY' | 'DETAIL' | 'OF' | 'BY_FILE' | 'ARCHIVELOG' | 'EXPIRED' | 'EXPIRED_COPY' | 'COPY' | 'INCARNATION' | 'TAG' | 'BACKUPSET' | 'RESTORE_POINT' | 'PLUGGABLE';
+export type ListVariant = 'SUMMARY' | 'DETAIL' | 'OF' | 'BY_FILE' | 'ARCHIVELOG' | 'EXPIRED' | 'EXPIRED_COPY' | 'COPY' | 'COPY_RECOVERABLE' | 'INCARNATION' | 'TAG' | 'BACKUPSET' | 'RESTORE_POINT' | 'PLUGGABLE';
 
 export function backsUp(set: BackupSet, specification: string, tablespaceFiles: ReadonlySet<number>): boolean {
   if (/^TABLESPACE\s+\S+$/i.test(specification)) return set.datafiles.some(entry => tablespaceFiles.has(entry.fileNo));
@@ -99,7 +99,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       if (expiredSets.length === 0) return ok(['specification does not match any backup in the repository', '']);
       return ok((args[0] ?? '').toUpperCase() === 'SUMMARY' ? this._summary(expiredSets, ctx) : this._detail(expiredSets, ctx));
     }
-    if (this.variant === 'COPY') return this._copies(snap.value.sets, args[0], ctx, Boolean(recoveryCatalog), new Set(snap.value.pieces.filter(piece => piece.status === 'EXPIRED').map(piece => piece.bsKey)));
+    if (this.variant === 'COPY' || this.variant === 'COPY_RECOVERABLE') return this._copies(snap.value.sets, args[0], ctx, Boolean(recoveryCatalog), new Set(snap.value.pieces.filter(piece => piece.status === 'EXPIRED').map(piece => piece.bsKey)), this.variant === 'COPY_RECOVERABLE');
     if (this.variant === 'TAG') {
       const tagged = snap.value.sets.filter(set => set.tag.label.toUpperCase() === (args[0] ?? '').toUpperCase());
       return ok(tagged.length === 0 ? ['specification does not match any backup in the repository', ''] : this._detail(tagged, ctx));
@@ -174,9 +174,11 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
     return archivedLogLines(selected, ctx.dbName, ctx);
   }
 
-  private _copies(sets: ReadonlyArray<BackupSet>, specification: string | undefined, ctx: IRmanOracleContext, viaCatalog: boolean, expired: ReadonlySet<number>): Result<string[], RmanError> {
+  private _copies(sets: ReadonlyArray<BackupSet>, specification: string | undefined, ctx: IRmanOracleContext, viaCatalog: boolean, expired: ReadonlySet<number>, recoverable = false): Result<string[], RmanError> {
     const wanted = specification?.toUpperCase();
     const controlCopies = selectControlfileCopies(sets, {});
+    const unmeasured = (): Result<string[], RmanError> => err(rmanFailure(RMAN_ERRORS.RMAN_01009_UNKNOWN_COMMAND, `list copy ${specification === undefined ? '' : `of ${specification.toLowerCase()} `}recoverable`));
+    if (recoverable && wanted === 'CONTROLFILE') return unmeasured();
     if (wanted === 'CONTROLFILE') return ok(controlCopies.length === 0 ? [NO_CONTROLFILE_COPY, ''] : [...controlfileCopyLines(controlCopies, ctx, expired), '']);
     if (wanted?.startsWith('ARCHIVELOG') && ctx.getArchivedLogs) return ok(this._archivedLogCopies(parseArchivedLogRange(specification ?? ''), sets, ctx));
     if (wanted === 'ARCHIVELOG ALL') return ok([NO_ARCHIVED_LOG, '']);
@@ -186,10 +188,12 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       [rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(ctx)))], viaCatalog);
     if (unknown !== null) return err(unknown);
     const copies = selectDatafileCopies(sets, ctx, { fileNo, tablespace });
+    if (recoverable && copies.length > 0) return unmeasured();
+    if (recoverable && specification !== undefined) return ok([]);
     const lines: string[] = [];
     const archivedCopies = specification === undefined && ctx.getArchivedLogs ? this._archivedLogCopies({}, sets, ctx) : [];
     const hasArchivedCopies = archivedCopies[0] === '';
-    if (specification === undefined) lines.push(...(copies.length === 0 ? [NO_DATAFILE_COPY] : []), ...(controlCopies.length === 0 ? [NO_CONTROLFILE_COPY] : []), ...(hasArchivedCopies ? [] : [NO_ARCHIVED_LOG]));
+    if (specification === undefined) lines.push(...(copies.length === 0 && !recoverable ? [NO_DATAFILE_COPY] : []), ...(controlCopies.length === 0 ? [NO_CONTROLFILE_COPY] : []), ...(hasArchivedCopies ? [] : [NO_ARCHIVED_LOG]));
     else if (copies.length === 0) return ok([NO_DATAFILE_COPY, '']);
     if (copies.length > 0) lines.push(...datafileCopyLines(copies, ctx, expired));
     if (specification === undefined && controlCopies.length > 0) lines.push('', ...controlfileCopyLines(controlCopies, ctx, expired));
