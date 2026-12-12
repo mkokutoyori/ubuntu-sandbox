@@ -169,7 +169,7 @@ export const ORACLE_ERRORS = {
   /** Cannot update to NULL */
   ORA_01407: 'ORA-01407: cannot update ("%s"."%s"."%s") to NULL',
   /** TOO_MANY_ROWS */
-  ORA_01422: 'ORA-01422: exact fetch returned more than the requested number of rows (1)',
+  ORA_01422: 'ORA-01422: exact fetch returns more than requested number of rows',
   ORA_01426: 'ORA-01426: numeric overflow',
   ORA_03087: 'ORA-03087: unable to convert BINARY_FLOAT or BINARY_DOUBLE NaN (Not a Number) value to NUMBER',
   /** Value larger than specified precision */

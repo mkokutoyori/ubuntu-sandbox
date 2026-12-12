@@ -1,5 +1,5 @@
 /**
- * PL/SQL character variables against Oracle Database Free 23.26.4 (docker): a VARCHAR2(n) variable refuses a longer string with ORA-06502 `PL/SQL: value or conversion error: character string buffer too small` followed by
+ * PL/SQL character variables against Oracle Database Free 23.26.4 (docker): a VARCHAR2(n) variable refuses a longer string with ORA-06502 `PL/SQL: numeric or value error: character string buffer too small` followed by
  * ORA-06512 `at line 1` - on an assignment, on an initial value, on a concatenation that grows it and on SELECT ... INTO; a string that fits (the exact length, NULL, `n CHAR`) is accepted.
  * Not closed (TODO.md): CHAR(n) padding and byte semantics of a multi-byte string.
  * Discrimination (git stash -- src/database): 4 of 5 cases fail before; the witness (a string that fits) passes either way.
@@ -22,7 +22,7 @@ beforeEach(() => {
 });
 
 const run = (block: string) => server.executeCommand(`sqlplus -s / as sysdba <<'EOF'\n${block}\n/\nEXIT\nEOF`);
-const TOO_SMALL = 'ORA-06502: PL/SQL: value or conversion error: character string buffer too small\nORA-06512: at line 1';
+const TOO_SMALL = 'ORA-06502: PL/SQL: numeric or value error: character string buffer too small\nORA-06512: at line 1';
 
 describe('VARCHAR2(n) variables', () => {
   it('witness: a string that fits, NULL and a CHAR length are accepted', async () => {

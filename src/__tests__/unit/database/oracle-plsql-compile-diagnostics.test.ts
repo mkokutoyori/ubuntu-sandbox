@@ -38,8 +38,8 @@ describe('anonymous block compile diagnostics', () => {
     const out = await sql(...PACKAGE, 'begin c##z_p.p(5); end;', '/');
     expect(out).toContain('begin c##z_p.p(5); end;\n               *\nERROR at line 1:\nORA-06550: line 1, column 16:\nPLS-00363: expression \'5\' cannot be used as an assignment target\nORA-06550: line 1, column 7:\nPL/SQL: Statement ignored');
   });
-  it('a long block error wraps at the line size', async () => {
+  it('a block error that fits the line size is not wrapped', async () => {
     const out = await sql('declare x number; begin x := \'abc\'; end;', '/');
-    expect(out).toContain('ORA-06502: PL/SQL: value or conversion error: character to number conversion\nerror');
+    expect(out).toContain('ORA-06502: PL/SQL: numeric or value error: character to number conversion error');
   });
 });
