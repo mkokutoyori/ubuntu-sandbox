@@ -20,7 +20,15 @@ export class SendCommand implements IRmanCommand<string[]> {
   readonly name = 'SEND';
 
   execute(args: string[], cmdCtx: RmanCommandContext): Result<string[], RmanError> {
-    if ((cmdCtx.userChannels?.size ?? 0) > 0) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_UNKNOWN_COMMAND, `send ${args.join(' ')}`));
+    const channels = [...(cmdCtx.userChannels?.values() ?? [])];
+    if (channels.length > 0) {
+      const selector = args.length > 1 ? (args[0] ?? '').trim() : '';
+      const byChannel = /^CHANNEL\s+(\S+)$/i.exec(selector)?.[1]?.toLowerCase();
+      const byDevice = /^DEVICE\s+TYPE\s+(\S+)$/i.exec(selector)?.[1]?.toUpperCase();
+      const chosen = channels.filter(channel => (byChannel === undefined || channel.id.toLowerCase() === byChannel) && (byDevice === undefined || String(channel.deviceType).toUpperCase() === byDevice));
+      if (chosen.length === 0 || (selector !== '' && byChannel === undefined && byDevice === undefined)) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_UNKNOWN_COMMAND, `send ${args.join(' ')}`.trim()));
+      return ok(chosen.map(channel => `sent command to channel: ${channel.id}`));
+    }
     return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'send', formatFailureTime(rmanWall(cmdCtx.ctx))), RMAN_ERRORS.RMAN_06422));
   }
 }

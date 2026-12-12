@@ -91,6 +91,12 @@ export function unknownWordSyntaxError(statement: string): RmanError | null {
   return identifierError('identifier', list, statement.indexOf(second, first.length) + 1, second);
 }
 
+export function allocateChannelOutsideRunError(statement: string): RmanError | null {
+  const head = /^\s*ALLOCATE\s+CHANNEL\s+(?!FOR\b)([A-Za-z_][\w$#]*)/i.exec(statement);
+  if (head === null) return null;
+  return identifierError('identifier', 'for', head[0].length - head[1].length + 1, head[1]);
+}
+
 export function spoolLogWordError(statement: string): RmanError | null {
   const text = statement.trim().replace(/;$/, '');
   const head = /^SPOOL\s+LOG\s+([A-Za-z_][\w$#]*)/i.exec(text);

@@ -39,7 +39,7 @@ import type { RmanCompletionSources } from '../completion/RmanCompleter';
 import { RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import { MaintenanceChannels, isMaintenanceAllocation } from '../core/maintenanceChannels';
-import { firstRefusedStatement, controlfileCopyKeywordError, showTrailingError, incompleteStatementError, maintenanceChannelIncompleteError, releaseChannelNameError, runBodySyntaxError, scriptBodySyntaxError, strayWordStatementError, topLevelSyntaxError } from '../core/storedScriptSyntax';
+import { allocateChannelOutsideRunError, firstRefusedStatement, controlfileCopyKeywordError, showTrailingError, incompleteStatementError, maintenanceChannelIncompleteError, releaseChannelNameError, runBodySyntaxError, scriptBodySyntaxError, strayWordStatementError, topLevelSyntaxError } from '../core/storedScriptSyntax';
 
 const NO_IDENTIFIER = ORACLE_ERRORS.ORA_12154;
 
@@ -294,6 +294,8 @@ export class RmanSession implements IRmanSession {
     if (/^EXECUTE\b/.test(cleanedUpper)) return err(topLevelSyntaxError('execute'));
 
     if (/^SET\s+(?:UNTIL|NEWNAME|MAXCORRUPT|BACKUP\s+COPIES|ARCHIVELOG\s+DESTINATION)\b/.test(cleanedUpper)) return err(rmanStack(RMAN_ERRORS.RMAN_03031));
+    const allocateOutside = allocateChannelOutsideRunError(cleaned);
+    if (allocateOutside !== null) return err(allocateOutside);
     const maintenanceIncomplete = maintenanceChannelIncompleteError(cleaned);
     if (maintenanceIncomplete !== null) return err(maintenanceIncomplete);
     if (isMaintenanceAllocation(cleaned)) return ok(this._maintenanceChannels.allocate());
@@ -493,6 +495,11 @@ export class RmanSession implements IRmanSession {
         const r = this._dispatchAudited(cmd);
         if (!r.ok) return r;
         output.push(...r.value);
+      }
+      for (const [alias, handle] of [...this._userChannels]) {
+        this._pool.release(handle);
+        this._userChannels.delete(alias);
+        this._bus.emit({ type: 'CHANNEL_RELEASED', channelId: alias, implicit: true });
       }
       return ok(output);
     } finally {

@@ -303,8 +303,11 @@ export class ReactiveRmanSubShell implements ISubShell {
           this._push(REPOSITORY_NOTICE);
         }
         break;
+      case 'CHANNEL_RELEASED':
+        if (e.implicit === true) this._push(`released channel: ${e.channelId}`);
+        break;
       case 'CHANNEL_ALLOCATED':
-        if (this._autobackupRunning || !this._channelsAnnounced || this._continuesSet || this._maintenanceCommandRunning) break;
+        if (this._autobackupRunning || !this._channelsAnnounced || this._continuesSet || this._maintenanceCommandRunning || !/^ORA_/.test(e.channelId)) break;
         if (this._automaticChannelsAnnounced.has(e.channelId)) {
           this._push(`using channel ${e.channelId}`);
         } else {
