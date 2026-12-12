@@ -485,7 +485,7 @@ export abstract class BaseParser {
       const entries: { columns: string[]; labels: Array<string | number | null> }[] = [];
       do {
         const columns = nameList();
-        let labels: Array<string | number | null> = columns.map(column => column.toUpperCase());
+        let labels: Array<string | number | null> = keyColumns.length === 1 ? [columns.map(column => column.toUpperCase()).join('_')] : columns.map(column => column.toUpperCase());
         if (this.matchKeyword('AS')) {
           labels = [];
           if (this.match(TokenType.LPAREN)) {
