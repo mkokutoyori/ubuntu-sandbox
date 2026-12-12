@@ -270,6 +270,10 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const bare = /\b(?:varchar2|nvarchar2|raw)(?=\s*[,)])/i.exec(sql);
       return bare === null || !/^\s*create\s+table\b/i.test(sql) ? null : bare.index + bare[0].length;
     }
+    case '02019': {
+      const link = /@\s*/.exec(sql);
+      return link === null ? null : link.index + link[0].length;
+    }
     case '30562': {
       const percentage = /\bsample\s*(?:block\s*)?\(\s*/i.exec(sql);
       return percentage === null ? null : percentage.index + percentage[0].length;
