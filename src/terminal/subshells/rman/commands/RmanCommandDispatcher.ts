@@ -59,11 +59,15 @@ function quotedBareTags(line: string): string {
 }
 
 function typedBackupLine(line: string): string {
-  return quotedBareTags(line.trim()).replace(/^(BACKUP)\s+DEVICE\s+TYPE\s+DISK\s+/i, '$1 ');
+  return logSequenceAliasRemoved(quotedBareTags(line.trim())).replace(/^(BACKUP)\s+DEVICE\s+TYPE\s+DISK\s+/i, '$1 ');
+}
+
+function logSequenceAliasRemoved(line: string): string {
+  return /\bARCHIVELOG\b/i.test(line) ? line.replace(/\bLOGSEQ\b/gi, 'SEQUENCE') : line;
 }
 
 function normalizedBackupLine(line: string): string {
-  return quotedBareTags(line.trim()).replace(/^(BACKUP)\s+DEVICE\s+TYPE\s+DISK\s+/i, '$1 ').replace(/^(BACKUP)\s+AS\s+(COMPRESSED\s+)?BACKUPSET\s+(.*)$/i,
+  return logSequenceAliasRemoved(quotedBareTags(line.trim())).replace(/^(BACKUP)\s+DEVICE\s+TYPE\s+DISK\s+/i, '$1 ').replace(/^(BACKUP)\s+AS\s+(COMPRESSED\s+)?BACKUPSET\s+(.*)$/i,
     (_, verb: string, compressed: string | undefined, rest: string) => `${verb} ${rest}${compressed ? ' COMPRESSED' : ''}`);
 }
 
