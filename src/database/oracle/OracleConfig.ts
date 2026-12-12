@@ -474,6 +474,7 @@ export const ORACLE_ERRORS = {
   SQLPLUS_STRING_TOO_LONG: 'string "%s" is too long. maximum size is 1 character.',
   SQLPLUS_UNTERMINATED_STRING: 'string "%s" missing terminating quote (%s).',
   SP2_0046: "SP2-0046: COLUMN '%s' not defined",
+  SP2_0052: "SP2-0052: like COLUMN '%s' not defined",
   SP2_0734: 'SP2-0734: unknown command beginning "%s..." - rest of line ignored.',
   SP2_0738: 'SP2-0738: Restricted command "%s" not available',
   SP2_0044: 'SP2-0044: For a list of known commands enter HELP\nand to leave enter EXIT.',

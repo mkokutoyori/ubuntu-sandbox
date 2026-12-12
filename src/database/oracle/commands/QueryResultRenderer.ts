@@ -6,6 +6,7 @@ import { coerceDateValue } from '../functions/dateSupport';
 import { renderDateFormat } from '../functions/dateFormatModel';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { formatInterval, intervalPrecisionOf, parseIntervalText, type IntervalPrecision } from '../functions/intervalValue';
+import { findColumnFormat } from './ColumnCommand';
 import { FUNCTION_ORDER, type BreakSpec, type ComputeFunction, type ComputeSpec } from './ReportSpecs';
 import { renderReportTitle, renderTitle, type SqlPlusTitle, type TitleContext, type TitlePosition } from './SqlPlusTitle';
 import type { SqlPlusDefineValue } from './SqlPlusDefine';
@@ -25,6 +26,10 @@ export interface ColumnFormat {
   newValueText?: string;
   oldValue?: string;
   oldValueText?: string;
+  alias?: string;
+  entmap?: boolean;
+  foldBefore?: boolean;
+  foldAfter?: boolean;
 }
 
 export interface PageTitles {
@@ -81,6 +86,8 @@ interface RenderColumn {
   justify?: 'LEFT' | 'CENTER' | 'RIGHT';
   nullText?: string;
   wrap?: 'WRAPPED' | 'WORD_WRAPPED' | 'TRUNCATED';
+  foldBefore?: boolean;
+  foldAfter?: boolean;
 }
 
 interface TimestampDisplay { precision: number; zone: boolean }
@@ -278,7 +285,7 @@ export class QueryResultRenderer {
     const levels = specs
       .filter(spec => spec.target.kind === 'column')
       .map(spec => ({ spec, name: spec.target.kind === 'column' ? spec.target.name : '' }))
-      .map(level => ({ ...level, col: plan.find(col => col.name === level.name) }))
+      .map(level => ({ ...level, col: plan.find(col => col.name === (findColumnFormat(this.columnFormats, level.name)?.name ?? level.name)) }))
       .filter((level): level is typeof level & { col: RenderColumn } => level.col !== undefined);
     const reportSpec = specs.find(spec => spec.target.kind === 'report');
     const rowSpec = specs.find(spec => spec.target.kind === 'row');
@@ -409,7 +416,7 @@ export class QueryResultRenderer {
       }
       width = Math.max(1, Math.min(width, this.settings.linesize));
 
-      plan.push({ name: displayName.toUpperCase(), header, width, numeric, sourceIndex: i, format: columnFormat, isDate, timestamp, interval, floating, isLong, justify: fmt?.justify, nullText: fmt?.nullText, wrap: fmt?.wrap });
+      plan.push({ name: displayName.toUpperCase(), header, width, numeric, sourceIndex: i, format: columnFormat, isDate, timestamp, interval, floating, isLong, justify: fmt?.justify, nullText: fmt?.nullText, wrap: fmt?.wrap, foldBefore: fmt?.foldBefore, foldAfter: fmt?.foldAfter });
     });
     return plan;
   }
@@ -417,16 +424,17 @@ export class QueryResultRenderer {
   private columnGroups(plan: RenderColumn[]): RenderColumn[][] {
     const groups: RenderColumn[][] = [];
     let used = 0;
-    for (const col of plan) {
+    plan.forEach((col, index) => {
       const need = col.width + (groups.length > 0 && used > 0 ? this.settings.colsep.length : 0);
-      if (groups.length === 0 || used + need > this.settings.linesize) {
+      const folded = index > 0 && (col.foldBefore === true || plan[index - 1].foldAfter === true);
+      if (groups.length === 0 || folded || used + need > this.settings.linesize) {
         groups.push([col]);
         used = col.width;
       } else {
         groups[groups.length - 1].push(col);
         used += need;
       }
-    }
+    });
     return groups;
   }
 
@@ -452,8 +460,8 @@ export class QueryResultRenderer {
 
   private headerLines(plan: RenderColumn[]): string[] {
     const lines: string[] = [];
-    const height = Math.max(...plan.map(col => col.header.length));
     for (const group of this.columnGroups(plan)) {
+      const height = Math.max(...group.map(col => col.header.length));
       for (let lineIdx = 0; lineIdx < height; lineIdx++) {
         const headers = group.map(col => {
           const text = col.header[lineIdx - (height - col.header.length)] ?? '';

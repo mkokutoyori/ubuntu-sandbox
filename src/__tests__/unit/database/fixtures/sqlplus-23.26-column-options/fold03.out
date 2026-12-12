@@ -1,0 +1,103 @@
+COLUMN	 b ON
+FOLD_AFTER 1 
+COLUMN	 b ON
+FOLD_BEFORE 1 FOLD_AFTER 1 
+SP2-0158: unknown COLUMN option "zork"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+COLUMN	 b ON
+HEADING  'H'
+FORMAT	 a3
+NULL	 'n'
+FOLD_BEFORE 1 FOLD_AFTER 1 JUSTIFY right word_wrap NOPRINT 
+COLUMN	 b ON
+FORMAT	 a4
+FOLD_AFTER 1 
+
+A		B
+--------------- ---------------
+C		D
+--------------- -
+a		b
+c		d
+
+a		b
+c		d
+
+
+A
+---------------
+B
+---------------
+C		D
+--------------- -
+a
+b
+c		d
+
+a
+b
+c		d
+
+
+  B
+A B
+- -
+C
+-
+a b
+c
+
+a b
+c
+
+
+	 A B
+---------- -
+C
+-
+	 0 b
+c
+
+**********
+-
+
+count
+1
+
+
+	 1 b
+c
+
+	   b
+c
+
+**********
+-
+
+count
+2
+
+
+
+	 A B
+---------- -
+C
+-
+	 0 b
+c
+**********
+-
+count
+1
+
+	 1 b
+c
+	   b
+c
+**********
+-
+count
+2
+
