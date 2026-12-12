@@ -5337,9 +5337,8 @@ export class OracleExecutor extends BaseExecutor {
     } else {
       this.privileges.requireSystemPrivilege('CREATE ANY MATERIALIZED VIEW');
     }
-    if (this.storage.tableExists(owner, name) || this.catalog.getMaterializedView(owner, name)) {
-      throw new OracleError(955, 'name is already used by an existing object');
-    }
+    if (this.catalog.getMaterializedView(owner, name)) this.refuse(ORACLE_ERRORS.ORA_12006, owner, name);
+    if (this.storage.tableExists(owner, name)) this.refuse(ORACLE_ERRORS.ORA_00955);
 
     if (stmt.refreshMethod === 'FAST') {
       for (const base of this.collectBaseTables(stmt.query)) {
@@ -5385,7 +5384,7 @@ export class OracleExecutor extends BaseExecutor {
     const name = stmt.name.toUpperCase();
     const meta = this.catalog.getMaterializedView(owner, name);
     if (!meta) {
-      throw new OracleError(12003, `materialized view "${owner}"."${name}" does not exist`);
+      this.refuse(ORACLE_ERRORS.ORA_12003, owner, name);
     }
     this.catalog.dropMaterializedView(owner, name);
     if (this.storage.tableExists(owner, name)) this.storage.dropTable(owner, name);
@@ -5401,7 +5400,7 @@ export class OracleExecutor extends BaseExecutor {
     const o = owner.toUpperCase(); const n = name.toUpperCase();
     const meta = this.catalog.getMaterializedView(o, n);
     if (!meta) {
-      throw new OracleError(12003, `materialized view "${o}"."${n}" does not exist`);
+      this.refuse(ORACLE_ERRORS.ORA_12003, o, n);
     }
     if (meta.refreshMethod === 'FAST') {
       for (const base of meta.baseTables) {
@@ -5828,8 +5827,8 @@ export class OracleExecutor extends BaseExecutor {
     return emptyResult('Table truncated.');
   }
 
-  private refuse(template: string): never {
-    const message = oracleError(template);
+  private refuse(template: string, ...values: string[]): never {
+    const message = oracleError(template, ...values);
     throw new OracleError(oracleErrorCode(message), message.replace(/^ORA-\d+: /, ''));
   }
 
