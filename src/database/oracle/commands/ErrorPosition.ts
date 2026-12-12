@@ -167,6 +167,10 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       return at !== null && new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\.\\*`, 'i').test(sql.slice(at)) ? at + name.length + 1 : at;
     }
     case '00942': {
+      if (/^\s*alter\s+table\b/i.test(sql)) {
+        const parent = /\breferences\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i.exec(sql);
+        if (parent !== null && !exists(parent[1].replace(/"/g, ''))) return parent.index + parent[0].length - parent[1].length;
+      }
       if (/^\s*(?:drop\s+view|alter\s+table)\b/i.test(sql)) return 0;
       const viewed = afterKeyword(sql, /^\s*alter\s+view\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
       if (viewed !== null) return viewed;
