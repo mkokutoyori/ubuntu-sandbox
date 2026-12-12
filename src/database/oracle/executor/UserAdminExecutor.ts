@@ -58,7 +58,10 @@ export class UserAdminExecutor {
     const requireExisting = (name: string): void => {
       if (!storage.tablespaceExists(name.toUpperCase())) throw new OracleError(959, `tablespace '${name.toUpperCase()}' does not exist`);
     };
-    if (defaultTablespace) requireExisting(defaultTablespace);
+    if (defaultTablespace) {
+      requireExisting(defaultTablespace);
+      if (storage.getTablespace(defaultTablespace.toUpperCase())?.type === 'TEMPORARY') throw oracleFailure(ORACLE_ERRORS.ORA_12910);
+    }
     if (temporaryTablespace) {
       requireExisting(temporaryTablespace);
       if (storage.getTablespace(temporaryTablespace.toUpperCase())?.type !== 'TEMPORARY') {

@@ -33,6 +33,7 @@ import { oracleFailure } from '../OracleFailure';
 import { parseSize } from '../views/_fileSize';
 
 const BIGFILE_MINIMUM_BLOCKS = 784;
+const SMALLFILE_MINIMUM_BLOCKS = 11;
 const TABLESPACE_BLOCK_SIZE = 8192;
 import { isStaticParameter } from '../staticParameters';
 import { paramType } from '../views/_params';
@@ -392,8 +393,11 @@ export class InstanceAdminExecutor {
     }
     const type: 'PERMANENT' | 'TEMPORARY' | 'UNDO' = stmt.temporary ? 'TEMPORARY' : stmt.undo ? 'UNDO' : 'PERMANENT';
     if (this.storage.getTablespace(stmt.name) !== undefined && this.storage.getTablespace(stmt.name) !== null) throw oracleFailure(ORACLE_ERRORS.ORA_01543, stmt.name.toUpperCase());
-    const bigfile = stmt.bigfile ?? type === 'PERMANENT';
-    if (type === 'PERMANENT' && bigfile && parseSize(stmt.size) < BIGFILE_MINIMUM_BLOCKS * TABLESPACE_BLOCK_SIZE) throw oracleFailure(ORACLE_ERRORS.ORA_03214, String(BIGFILE_MINIMUM_BLOCKS));
+    if (stmt.size === '' && stmt.datafile !== '') {
+      throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_01119), [oracleError(ORACLE_ERRORS.ORA_01119, stmt.datafile), oracleError(ORACLE_ERRORS.ORA_17610, stmt.datafile), ORACLE_ERRORS.ORA_27037, 'Linux-x86_64 Error: 2: No such file or directory', 'Additional information: 7'].join('\n').replace(/^ORA-\d+: /, ''));
+    }
+    const bigfile = stmt.bigfile ?? false;
+    if (type === 'PERMANENT' && parseSize(stmt.size) < (bigfile ? BIGFILE_MINIMUM_BLOCKS : SMALLFILE_MINIMUM_BLOCKS) * TABLESPACE_BLOCK_SIZE) throw oracleFailure(ORACLE_ERRORS.ORA_03214);
     const datafiles = [{
       path: stmt.datafile, size: stmt.size, autoextend: stmt.autoextend?.on ?? false,
       maxSize: stmt.autoextend?.maxSize,
