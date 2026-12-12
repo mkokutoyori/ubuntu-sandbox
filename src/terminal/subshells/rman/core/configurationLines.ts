@@ -23,7 +23,7 @@ function line(scope: ConfiguredScope, text: string, isDefault: boolean): Configu
   return { scope, text: `${text}${isDefault ? DEFAULT_MARK : ''}` };
 }
 
-export function configurationLines(cmdCtx: RmanCommandContext): ConfigurationLine[] {
+export function configurationLines(cmdCtx: RmanCommandContext, withTouchedTapeDefault = false): ConfigurationLine[] {
   const { policy, config } = cmdCtx;
   const c = config?.snapshot();
   const retention   = c?.retentionPolicy.describe() ?? policy.describe();
@@ -61,6 +61,10 @@ export function configurationLines(cmdCtx: RmanCommandContext): ConfigurationLin
     const file = cmdCtx.ctx.getDatafiles().find(entry => entry.fileNo === fileNo);
     return file === undefined ? [] : [`CONFIGURE AUXNAME FOR DATAFILE '${file.path}' TO '${name}';`];
   });
+  const tape = c?.tapeDevice ?? null;
+  const tapeDeviceLines: ConfigurationLine[] = tape !== null
+    ? [line('DEVICE_TYPE', `CONFIGURE DEVICE TYPE 'SBT_TAPE' ${tape.backupTypeFirst ? `BACKUP TYPE TO ${tape.backupType} PARALLELISM ${tape.parallelism}` : `PARALLELISM ${tape.parallelism} BACKUP TYPE TO ${tape.backupType}`};`, false)]
+    : withTouchedTapeDefault && c?.tapeDeviceTouched === true ? [line('DEVICE_TYPE', 'CONFIGURE DEVICE TYPE SBT_TAPE PARALLELISM 1 BACKUP TYPE TO BACKUPSET;', true)] : [];
   const autobackupDefault = c?.controlfileAutobackupDefault ?? true;
 
   return [
@@ -68,9 +72,13 @@ export function configurationLines(cmdCtx: RmanCommandContext): ConfigurationLin
     line('BACKUP_OPTIMIZATION', `CONFIGURE BACKUP OPTIMIZATION ${optim};`, optim === 'OFF'),
     line('DEFAULT_DEVICE_TYPE', `CONFIGURE DEFAULT DEVICE TYPE TO ${quotedDev};`, defDev === 'DISK'),
     line('CONTROLFILE_AUTOBACKUP', `CONFIGURE CONTROLFILE AUTOBACKUP ${cfAuto};`, (cfAuto === 'ON') === autobackupDefault),
+    ...(tape === null ? [] : [line('CONTROLFILE_AUTOBACKUP_FORMAT', "CONFIGURE CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE SBT_TAPE TO '%F';", true)]),
     line('CONTROLFILE_AUTOBACKUP_FORMAT', `CONFIGURE CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE ${defDev} TO '${cfFormat}';`, cfFormat === '%F'),
+    ...tapeDeviceLines,
     line('DEVICE_TYPE', `CONFIGURE DEVICE TYPE DISK ${backupTypeFirst ? `BACKUP TYPE TO ${backupType} PARALLELISM ${parallel}` : `PARALLELISM ${parallel} BACKUP TYPE TO ${backupType}`};`, parallel === 1 && backupType === 'BACKUPSET'),
+    ...(tape === null ? [] : [line('DATAFILE_BACKUP_COPIES', 'CONFIGURE DATAFILE BACKUP COPIES FOR DEVICE TYPE SBT_TAPE TO 1;', true)]),
     line('DATAFILE_BACKUP_COPIES', `CONFIGURE DATAFILE BACKUP COPIES FOR DEVICE TYPE ${defDev} TO ${dfCopies};`, dfCopies === 1),
+    ...(tape === null ? [] : [line('ARCHIVELOG_BACKUP_COPIES', 'CONFIGURE ARCHIVELOG BACKUP COPIES FOR DEVICE TYPE SBT_TAPE TO 1;', true)]),
     line('ARCHIVELOG_BACKUP_COPIES', `CONFIGURE ARCHIVELOG BACKUP COPIES FOR DEVICE TYPE ${defDev} TO ${arCopies};`, arCopies === 1),
     ...channelFormatLines.map((entry): ConfigurationLine => line(entry.scope, entry.text, false)),
     line('MAXSETSIZE', `CONFIGURE MAXSETSIZE TO ${maxSize};`, maxSize === 'UNLIMITED'),

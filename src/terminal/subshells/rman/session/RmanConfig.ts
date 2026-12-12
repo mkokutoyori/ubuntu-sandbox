@@ -9,6 +9,12 @@
 import type { IRetentionPolicy } from '../policy/IRetentionPolicy';
 import { RedundancyPolicy } from '../policy/RedundancyPolicy';
 
+export interface TapeDevice {
+  readonly parallelism: number;
+  readonly backupType: 'BACKUPSET' | 'COMPRESSED BACKUPSET' | 'COPY';
+  readonly backupTypeFirst: boolean;
+}
+
 export type CompressionAlg = string;
 export const COMPRESSION_ALGORITHMS: ReadonlyArray<string> = ['BASIC', 'LOW', 'MEDIUM', 'HIGH'];
 export type EncryptionAlg  = 'AES128' | 'AES192' | 'AES256';
@@ -22,6 +28,9 @@ export interface RmanConfigSnapshot {
   readonly deviceParallelism:      number;
   readonly defaultBackupType:      'BACKUPSET' | 'COMPRESSED BACKUPSET' | 'COPY';
   readonly backupTypeFirst:        boolean;
+  readonly tapeDevice:             TapeDevice | null;
+  readonly tapeDeviceTouched:      boolean;
+  readonly parallelismWarningShown: boolean;
   readonly datafileBackupCopies:   number;
   readonly archivelogBackupCopies: number;
   readonly maxSetSize:             string; // 'UNLIMITED' or '<n>[KMGT]'
@@ -57,6 +66,9 @@ export class RmanConfig {
   private _deviceParallelism = 1;
   private _defaultBackupType: 'BACKUPSET' | 'COMPRESSED BACKUPSET' | 'COPY' = 'BACKUPSET';
   private _backupTypeFirst = false;
+  private _tapeDevice: TapeDevice | null = null;
+  private _tapeDeviceTouched = false;
+  private _parallelismWarningShown = false;
   private _datafileBackupCopies = 1;
   private _archivelogBackupCopies = 1;
   private _maxSetSize = 'UNLIMITED';
@@ -88,6 +100,9 @@ export class RmanConfig {
       deviceParallelism:      this._deviceParallelism,
       defaultBackupType:      this._defaultBackupType,
       backupTypeFirst:        this._backupTypeFirst,
+      tapeDevice:             this._tapeDevice,
+      tapeDeviceTouched:      this._tapeDeviceTouched,
+      parallelismWarningShown: this._parallelismWarningShown,
       datafileBackupCopies:   this._datafileBackupCopies,
       archivelogBackupCopies: this._archivelogBackupCopies,
       maxSetSize:             this._maxSetSize,
@@ -180,6 +195,17 @@ export class RmanConfig {
     const old = this._controlfileAutobackupFormat;
     this._controlfileAutobackupFormat = fmt;
     return { key: 'controlfileAutobackupFormat', oldValue: old, newValue: fmt };
+  }
+
+  setTapeDevice(device: TapeDevice | null): ConfigDelta {
+    const old = this._tapeDevice === null ? '<default>' : `${this._tapeDevice.parallelism}`;
+    this._tapeDevice = device;
+    this._tapeDeviceTouched = true;
+    return { key: 'tapeDevice', oldValue: old, newValue: device === null ? '<default>' : `${device.parallelism}` };
+  }
+
+  markParallelismWarningShown(): void {
+    this._parallelismWarningShown = true;
   }
 
   setBackupTypeFirst(first: boolean): void {

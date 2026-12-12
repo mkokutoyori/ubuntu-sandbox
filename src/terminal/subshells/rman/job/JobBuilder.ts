@@ -21,6 +21,10 @@ export const JobBuilder = {
     return Object.freeze({ ...job, params: { ...job.params, continuesSet: 'true' } });
   },
 
+  splitIntoPieces(job: RmanJob): RmanJob {
+    return Object.freeze({ ...job, steps: Object.freeze([]), params: { ...job.params, splitPieces: 'true' } });
+  },
+
   withSectionSize(job: RmanJob, bytes: number): RmanJob {
     return Object.freeze({ ...job, steps: Object.freeze([]), params: { ...job.params, sectionSize: String(bytes) } });
   },

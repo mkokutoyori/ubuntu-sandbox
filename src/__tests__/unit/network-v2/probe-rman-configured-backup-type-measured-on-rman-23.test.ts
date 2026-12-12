@@ -3,7 +3,7 @@
  * `CONFIGURE DEVICE TYPE DISK BACKUP TYPE TO COMPRESSED BACKUPSET PARALLELISM 1;` (the clause typed first comes first; `parallelism 2 backup type to backupset` shows PARALLELISM first), and it decides
  * the default of BACKUP DATABASE|TABLESPACE|DATAFILE: `starting compressed full datafile backup set` and Compressed YES in LIST BACKUP, `backup as backupset` overriding it; `... backup type to copy`
  * makes the same statements write image copies (`starting datafile copy`), `backup as backupset` overriding it. The simulator refused the BACKUP TYPE form without PARALLELISM first and never read the type.
- * `configure device type sbt ...` is no longer stored on the disk line (it is refused until the SBT_TAPE line exists, TODO.md).
+ * `configure device type sbt ...` is no longer stored on the disk line (see probe-rman-configure-tape-device-measured-on-rman-23).
  * Discriminated with git stash on src/terminal: 4 of the 6 cases fall; the CLEAR case and the witness (the default is a plain backup set) pass either way.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -55,7 +55,7 @@ describe('the configured backup type', () => {
   });
 
   it('a TAPE device type is not stored on the disk line', () => {
-    expect(run('CONFIGURE DEVICE TYPE SBT PARALLELISM 1;')).not.toContain('successfully stored');
+    run('CONFIGURE DEVICE TYPE SBT PARALLELISM 1;');
     expect(run('SHOW DEVICE TYPE;')).toContain('CONFIGURE DEVICE TYPE DISK PARALLELISM 1 BACKUP TYPE TO BACKUPSET; # default');
   });
 
