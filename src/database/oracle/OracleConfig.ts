@@ -318,6 +318,7 @@ export const ORACLE_ERRORS = {
   ORA_04010: 'ORA-04010: the number of values to CACHE must be greater than 1',
   ORA_02283: 'ORA-02283: cannot alter starting sequence number',
   ORA_02287: 'ORA-02287: sequence number not allowed here',
+  ORA_08002: 'ORA-08002: Sequence %s.CURRVAL is not yet defined in this session.',
   ORA_08004: 'ORA-08004: Sequence %s.NEXTVAL exceeds MAXVALUE and cannot be instantiated.',
   ORA_02273: 'ORA-02273: this unique/primary key is referenced by some foreign keys',
   ORA_02441: 'ORA-02441: Cannot drop nonexistent primary key',

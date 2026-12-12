@@ -7135,7 +7135,7 @@ export class OracleExecutor extends BaseExecutor {
     }
     const val = this._sessionCurrval.get(`${s}.${n}`);
     if (val === undefined) {
-      throw new OracleError(8002, `sequence ${n}.CURRVAL is not yet defined in this session`);
+      throw oracleFailure(ORACLE_ERRORS.ORA_08002, n);
     }
     return val;
   }
