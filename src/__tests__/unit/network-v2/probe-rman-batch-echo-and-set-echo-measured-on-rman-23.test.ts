@@ -9,6 +9,7 @@
  * Discriminated with git stash on src/terminal and src/network: 6 of the first 8 cases fall; the `@file` case, added with its change, falls alone before it; the two witnesses (the command output is still printed with the echo off, the banner is unchanged) pass either way.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
+import { ReactiveRmanSubShell } from '@/terminal/subshells/rman/ReactiveRmanSubShell';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
 import { resetCounters, MACAddress } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
@@ -77,5 +78,15 @@ describe('cmdfile', () => {
 
   it('WITNESS: the banner is unchanged', () => {
     expect(run()).toMatch(/^\nRecovery Manager: Release [\d.]+ - Production on /);
+  });
+});
+
+describe('@file typed in the interactive sub-shell', () => {
+  it('runs the file with the same echo layout and ends with **end-of-file**', () => {
+    lab.prod.executeShellCommandSync("printf 'show retention policy;\\nset echo off;\\nshow retention policy;\\n' > /tmp/inter.rman");
+    const shell = ReactiveRmanSubShell.create(lab.prod, ['target', '/']).subShell;
+    const out = shell.processLine('@/tmp/inter.rman').output.join('\n');
+    expect(out).toMatch(/^RMAN> show retention policy;\n[\s\S]*REDUNDANCY 1;[^\n]*\n\nRMAN> set echo off;\necho set off\n\nRMAN> show retention policy;\n[\s\S]*REDUNDANCY 1;[^\n]*\n\nRMAN> \*\*end-of-file\*\*$/);
+    expect(shell.echoesCommands).toBe(false);
   });
 });

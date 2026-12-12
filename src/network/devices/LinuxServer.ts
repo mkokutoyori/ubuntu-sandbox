@@ -23,7 +23,7 @@ import { installOracleClientHooks } from './linux/oracleClientHooks';
 import { handleLsnrctl, handleAdrci, handleExpdp, handleImpdp, handleSqlldr } from '@/terminal/commands/OracleCommands';
 import { runDgmgrl } from '@/terminal/commands/DgmgrlCommands';
 import { ReactiveRmanSubShell } from '@/terminal/subshells/rman';
-import { echoGap, echoedCommand } from '@/terminal/subshells/rman/core/batchEcho';
+import { scriptLines, scriptTranscript } from '@/terminal/subshells/rman/core/scriptTranscript';
 import { parseRmanInvocation } from '@/terminal/subshells/rman/RmanInvocation';
 import type { RmanRun } from './linux/LinuxCommandExecutor';
 import type { HostCapableDevice } from '@/network';
@@ -238,74 +238,12 @@ export class LinuxServer extends LinuxMachine {
     }
     const { subShell, banner } = ReactiveRmanSubShell.create(this, args);
     const out = [...banner];
-    const script = source.split(/\r?\n/).map(l => l.trimEnd()).filter(l => l.trim() !== '');
-    const END_OF_SCRIPT_FILE = '\u0000end-of-file';
-    const fromFile = invocation.commandFile !== null;
-    let previousFailed = false;
-    let first = true;
-    let exited = false;
-    let echoingAfterPrevious = true;
-    let rightAfterInclude = false;
-    let includeDepth = 0;
-    if (fromFile) {
-      while (out.length > 0 && out[out.length - 1] === '') out.pop();
-      out.push('');
-      script.forEach((line, index) => out.push(`${index === 0 ? 'RMAN> ' : `${index + 1}> `}${line}`));
-      out.push(`${script.length + 1}> `);
-    }
-    const queue = [...script];
-    while (queue.length > 0) {
-      const line = queue.shift() ?? '';
-      const nested = !fromFile ? /^@@?\s*(\S+?);?$/.exec(line.trim()) : null;
-      const nestedPath = nested === null ? null : vfs.normalizePath(nested[1], cwd);
-      const nestedText = nestedPath === null ? null : vfs.readFile(nestedPath);
-      if (nestedText !== null) {
-        while (out.length > 0 && out[out.length - 1] === '') out.pop();
-        for (let gap = echoGap(previousFailed, first, echoingAfterPrevious); gap > 0; gap--) out.push('');
-        out.push(`${subShell.getPrompt()}${subShell.echoesCommands ? line.trim() : ''}`);
-        first = false;
-        rightAfterInclude = true;
-        includeDepth += 1;
-        queue.unshift(...nestedText.split(/\r?\n/).map(l => l.trimEnd()).filter(l => l.trim() !== ''), END_OF_SCRIPT_FILE);
-        continue;
-      }
-      if (line === END_OF_SCRIPT_FILE) {
-        while (out.length > 0 && out[out.length - 1] === '') out.pop();
-        for (let gap = echoGap(previousFailed, first, echoingAfterPrevious); gap > 0; gap--) out.push('');
-        out.push(`${subShell.getPrompt()}**end-of-file**`);
-        includeDepth -= 1;
-        previousFailed = false;
-        echoingAfterPrevious = subShell.echoesCommands;
-        continue;
-      }
-      const included = includeDepth > 0;
-      const echoing = subShell.echoesCommands || included;
-      const prompt = subShell.getPrompt();
-      const res = subShell.processLine(line);
-      let shown = res.output;
-      while (out.length > 0 && out[out.length - 1] === '') out.pop();
-      if (fromFile) out.push('');
-      else {
-        for (let gap = rightAfterInclude ? 0 : included ? 1 : echoGap(previousFailed, first, echoingAfterPrevious); gap > 0; gap--) out.push('');
-        rightAfterInclude = false;
-        out.push(`${prompt}${echoing ? echoedCommand(line, res.output) : ''}`);
-      }
-      while (shown.length > 0 && shown[0] === '') shown = shown.slice(1);
-      if (res.exit && !fromFile) out.push('');
-      first = false;
-      echoingAfterPrevious = subShell.echoesCommands;
-      previousFailed = res.output.some(entry => entry.includes('ERROR MESSAGE STACK FOLLOWS'));
-      for (const text of shown) out.push(text);
-      if (res.exit) { exited = true; break; }
-      yield;
-    }
-    if (!exited) {
-      while (out.length > 0 && out[out.length - 1] === '') out.pop();
-      if (fromFile) out.push('');
-      else for (let gap = echoGap(previousFailed, first, echoingAfterPrevious); gap > 0; gap--) out.push('');
-      if (!fromFile) out.push('RMAN> ', '');
-      out.push('Recovery Manager complete.');
-    }
+    yield* scriptTranscript(subShell, scriptLines(source), out, {
+      fromFile: invocation.commandFile !== null,
+      asInclude: false,
+      closing: true,
+      readScript: path => vfs.readFile(vfs.normalizePath(path, cwd)),
+    });
     subShell.dispose();
     const output = out.join('\n');
     const exitCode = /RMAN-\d|ORA-\d/.test(output) ? 1 : 0;
