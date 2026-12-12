@@ -168,6 +168,8 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     }
     case '00942': {
       if (/^\s*(?:drop\s+view|alter\s+table)\b/i.test(sql)) return 0;
+      const viewed = afterKeyword(sql, /^\s*alter\s+view\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
+      if (viewed !== null) return viewed;
       const synonym = /^\s*alter\s+(?:public\s+)?synonym\b/i.exec(sql);
       if (synonym !== null) return synonym[0].search(/synonym/i);
       const referenced = afterKeyword(sql, /\breferences\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);

@@ -2575,7 +2575,7 @@ export class SQLPlusSession {
       return this.handleDescribe(`${synonym.tableOwner}.${synonym.tableName}`);
     }
 
-    const missing = oracleError(ORACLE_ERRORS.ORA_04043, objectName.trim());
+    const missing = this.db.storage.getViewMeta(schema, name) !== undefined ? ORACLE_ERRORS.ORA_24372 : oracleError(ORACLE_ERRORS.ORA_04043, objectName.trim());
     this.lastSqlCode = oracleErrorCode(missing);
     return this.afterSqlError(this.errorReport([missing]));
   }

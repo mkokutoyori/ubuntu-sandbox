@@ -37,7 +37,7 @@ function referencedKeyOf(c: ConstraintMeta, parent: TableMeta | undefined): Cons
 registerView({
   name: 'DBA_CONSTRAINTS',
   comment: 'Constraints',
-  query({ storage }) {
+  query({ storage, catalog }) {
     const rows: (string | number | Date | null)[][] = [];
     for (const t of storage.getAllTables()) {
       for (const c of t.constraints) {
@@ -57,6 +57,21 @@ registerView({
           (c.generated ?? GENERATED_NAME.test(c.name)) ? 'GENERATED NAME' : 'USER NAME',
           null, null, null, c.lastChange ?? hostNowDate(),
           backedByIndex ? t.schema : null, backedByIndex ? indexName : null, null, null, null,
+        ]);
+      }
+    }
+    for (const dropped of (catalog as unknown as { recycledTables(): Array<{ owner: string; name: string; meta: TableMeta; constraintNames: Map<ConstraintMeta, string> }> }).recycledTables()) {
+      for (const c of dropped.meta.constraints) {
+        const searchCondition = searchConditionOf(c);
+        const enabled = c.enabled !== false;
+        rows.push([
+          dropped.owner, dropped.constraintNames.get(c)!, typeCodeOf(c), dropped.name, searchCondition, searchCondition,
+          null, null, null, null, null,
+          deleteRuleOf(c), enabled ? 'ENABLED' : 'DISABLED',
+          c.deferrable ? 'DEFERRABLE' : 'NOT DEFERRABLE', c.initiallyDeferred ? 'DEFERRED' : 'IMMEDIATE',
+          enabled && c.validated !== false ? 'VALIDATED' : 'NOT VALIDATED',
+          (c.generated ?? GENERATED_NAME.test(c.name)) ? 'GENERATED NAME' : 'USER NAME',
+          null, null, null, c.lastChange ?? hostNowDate(), null, null, null, null, null,
         ]);
       }
     }

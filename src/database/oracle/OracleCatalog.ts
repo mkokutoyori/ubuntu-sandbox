@@ -1271,6 +1271,17 @@ export class OracleCatalog extends BaseCatalog {
 
   getRecyclebin(): readonly RecyclebinEntry[] { return this.recyclebin; }
 
+  recycledTables(): Array<{ owner: string; name: string; meta: import('../engine/storage/BaseStorage').TableMeta; constraintNames: Map<import('../engine/storage/BaseStorage').ConstraintMeta, string> }> {
+    const tables: Array<{ owner: string; name: string; meta: import('../engine/storage/BaseStorage').TableMeta; constraintNames: Map<import('../engine/storage/BaseStorage').ConstraintMeta, string> }> = [];
+    for (const entry of this.recyclebin) {
+      const payload = entry.payload as { meta?: import('../engine/storage/BaseStorage').TableMeta } | null | undefined;
+      if (entry.type !== 'TABLE' || payload?.meta === undefined) continue;
+      const constraintNames = new Map(payload.meta.constraints.map((constraint, position) => [constraint, entry.objectName.replace(/^(BIN\$.{6}).(.*)$/, (_, head: string, tail: string) => `${head}${position + 3}${tail}`)] as const));
+      tables.push({ owner: entry.owner, name: entry.objectName, meta: payload.meta, constraintNames });
+    }
+    return tables;
+  }
+
   // ── Supplemental log groups ──────────────────────────────────────
 
   /**
@@ -1780,7 +1791,7 @@ export class OracleCatalog extends BaseCatalog {
     // Special tables
     if (upper === 'DICTIONARY' || upper === 'DICT') return this.queryDictionary();
     if (upper === 'DUAL') return this.queryDual();
-    if (upper === 'TAB' || upper === 'CAT') return this.queryTabCat(currentUser);
+    if (upper === 'TAB' || upper === 'CAT') return this.queryTabCat(currentUser, upper === 'CAT');
 
     // SYS internal tables (SYS.OBJ$, SYS.TAB$, etc.)
     if (upper.startsWith('SYS.')) return withRealColumnTypes(upper, this.querySysInternal(upper.substring(4)));
@@ -2377,15 +2388,19 @@ export class OracleCatalog extends BaseCatalog {
 
   // ── TAB / CAT ──────────────────────────────────────────────────
 
-  private queryTabCat(currentUser: string): ResultSet {
+  private queryTabCat(currentUser: string, catalogForm: boolean): ResultSet {
     const tables = this.storage.getAllTables();
     const userTables = tables.filter(t => t.schema === currentUser.toUpperCase());
+    const names = [...userTables.map(t => t.name), ...this.recycledTables().filter(t => t.owner === currentUser.toUpperCase()).map(t => t.name)];
+    if (catalogForm) {
+      return queryResult(
+        [{ name: 'TABLE_NAME', dataType: oracleVarchar2(128) }, { name: 'TABLE_TYPE', dataType: oracleVarchar2(11) }],
+        names.map(name => [name, 'TABLE'])
+      );
+    }
     return queryResult(
-      [
-        { name: 'TNAME', dataType: oracleVarchar2(30) },
-        { name: 'TABTYPE', dataType: oracleVarchar2(7) },
-      ],
-      userTables.map(t => [t.name, 'TABLE'])
+      [{ name: 'TNAME', dataType: oracleVarchar2(128) }, { name: 'TABTYPE', dataType: oracleVarchar2(13) }, { name: 'CLUSTERID', dataType: oracleNumber() }],
+      names.map(name => [name, 'TABLE', null])
     );
   }
 

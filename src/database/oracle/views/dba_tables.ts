@@ -44,7 +44,7 @@ function rowOf(t: TableMeta, stats: { numRows: number; blocks: number; emptyBloc
   };
 }
 
-registerView({
+const TABLES_VIEW = {
   name: 'DBA_TABLES',
   comment: 'Database tables',
   query({ storage, instance }) {
@@ -56,4 +56,7 @@ registerView({
       }),
     );
   },
-});
+};
+
+registerView(TABLES_VIEW);
+registerView({ ...TABLES_VIEW, name: 'DBA_ALL_TABLES', comment: 'Description of all object and relational tables in the database' });

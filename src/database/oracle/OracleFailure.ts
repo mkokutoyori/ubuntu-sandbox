@@ -6,8 +6,12 @@ export function oracleFailure(template: string, ...values: readonly string[]): O
   return new OracleError(oracleErrorCode(message), message.replace(/^ORA-\d+: /, ''));
 }
 
+const DICTIONARY_VIEW_NAME = /^(?:DBA_|CDB_|G?V\$)/;
+
 export function missingRelation(schema: string, name: string): OracleError {
-  return new OracleError(942, `table or view "${schema.toUpperCase()}"."${name.toUpperCase()}" does not exist`);
+  const upper = name.toUpperCase();
+  const dictionary = DICTIONARY_VIEW_NAME.test(upper);
+  return new OracleError(942, `table or view "${dictionary ? 'SYS' : schema.toUpperCase()}"."${dictionary ? upper.replace('$', '_$') : upper}" does not exist`);
 }
 
 export function invalidNumber(text: string, column?: string): OracleError {

@@ -104,6 +104,7 @@ export const ORACLE_ERRORS = {
   ORA_03214: 'ORA-03214: The specified file size is smaller than the minimum blocks %s.',
   ORA_12991: 'ORA-12991: column is referenced in a multi-column constraint',
   ORA_12992: 'ORA-12992: cannot drop parent key column',
+  ORA_24372: 'ORA-24372: invalid object for describe',
   ORA_12988: 'ORA-12988: cannot drop column from table owned by SYS',
   ORA_32771: 'ORA-32771: cannot add file to bigfile tablespace',
   ORA_01537: "ORA-01537: cannot add file '%s' - file already part of database",
