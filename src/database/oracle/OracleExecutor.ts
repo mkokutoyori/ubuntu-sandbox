@@ -1823,7 +1823,7 @@ export class OracleExecutor extends BaseExecutor {
     // the row-generator idiom `SELECT … FROM DUAL CONNECT BY LEVEL <= N`
     // needs the full hierarchical pipeline.
     if (stmt.from && stmt.from.length === 1 && stmt.from[0].type === 'TableRef'
-        && !stmt.connectBy && !stmt.groupBy && !stmt.where) {
+        && stmt.from[0].dbLink === undefined && !stmt.connectBy && !stmt.groupBy && !stmt.where) {
       const firstName = stmt.from[0].name.toUpperCase();
       if (firstName === 'DUAL') {
         return this.executeSelectFromDual(stmt);
