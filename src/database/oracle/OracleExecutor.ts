@@ -5938,7 +5938,9 @@ export class OracleExecutor extends BaseExecutor {
           if (this.lobTypeName({ dataType: { name: col.dataType.name } }) !== null) throw this.positionedFailure(col.position.offset, ORACLE_ERRORS.ORA_22858);
         }
         if (col.dataType.name) {
-          existing.dataType = { ...parseOracleType(col.dataType.name, col.dataType.precision, col.dataType.scale, col.dataType.lengthUnit), nullable: existing.dataType.nullable };
+          const changed = parseOracleType(col.dataType.name, col.dataType.precision, col.dataType.scale, col.dataType.lengthUnit);
+          this.assertColumnTypeChange(schema, tableName, meta, existing, changed, col.position.offset);
+          existing.dataType = { ...changed, nullable: existing.dataType.nullable };
         }
         const colNameU = col.name.toUpperCase();
         const colIdx = meta.columns.findIndex(c => c.name === colNameU);
@@ -6261,10 +6263,39 @@ export class OracleExecutor extends BaseExecutor {
     fk.refColumns = refColumns;
   }
 
+  private columnTypeFamily(type: { name: string; baseType: string }): string {
+    if (/^(?:NUMBER|FLOAT|BINARY_FLOAT|BINARY_DOUBLE)$/.test(type.name)) return 'NUMBER';
+    if (/^(?:VARCHAR2|CHAR|NVARCHAR2|NCHAR)$/.test(type.name)) return 'CHARACTER';
+    if (/^(?:DATE|TIMESTAMP.*)$/.test(type.name)) return 'DATETIME';
+    return type.name;
+  }
+
+  private assertColumnTypeChange(schema: string, tableName: string, meta: TableMeta, existing: StorageColMeta, changed: ColumnDataType, offset: number): void {
+    const fail = (template: string): never => { throw this.positionedFailure(offset, template); };
+    const before = existing.dataType;
+    const familyChanged = this.columnTypeFamily(before) !== this.columnTypeFamily(changed);
+    if (familyChanged && meta.constraints.some(c => c.type === 'CHECK' && c.columns.includes(existing.name))) fail(ORACLE_ERRORS.ORA_01463);
+    const index = meta.columns.indexOf(existing);
+    const values = this.storage.getRows(schema, tableName).map(row => row[index]).filter(value => value !== null && value !== undefined);
+    if (values.length === 0) return;
+    if (familyChanged) fail(ORACLE_ERRORS.ORA_01439);
+    if (this.columnTypeFamily(changed) === 'CHARACTER') {
+      const longest = Math.max(...values.map(value => String(value).length));
+      if (changed.precision !== undefined && changed.precision < longest) fail(ORACLE_ERRORS.ORA_01441);
+      return;
+    }
+    if (this.columnTypeFamily(changed) === 'NUMBER' && before.name === 'NUMBER') {
+      const integerDigits = (type: ColumnDataType): number => type.name === 'FLOAT' ? 126 : type.precision === undefined ? Number.POSITIVE_INFINITY : type.precision - (type.scale ?? 0);
+      const scale = (type: ColumnDataType): number => type.name === 'FLOAT' || type.precision === undefined ? Number.POSITIVE_INFINITY : type.scale ?? 0;
+      if (integerDigits(changed) < integerDigits(before) || scale(changed) < scale(before)) fail(ORACLE_ERRORS.ORA_01440);
+    }
+  }
+
   private addTableConstraint(schema: string, tableName: string, tc: import('../engine/parser/ASTNode').TableConstraint): void {
     const meta = this.requireTableMeta(schema, tableName);
     const cname = (tc.constraintName
       || `SYS_C${String(10000 + this.instance.nextSysConstraintId()).padStart(6, '0')}`).toUpperCase();
+    if (tc.constraintType === 'PRIMARY_KEY' && meta.constraints.some(c => c.type === 'PRIMARY_KEY')) this.refuse(ORACLE_ERRORS.ORA_02260);
     if (meta.constraints.some(c => c.name === cname)) {
       throw new OracleError(2264, 'name already used by an existing constraint');
     }

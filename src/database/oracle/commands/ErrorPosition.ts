@@ -180,6 +180,8 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       if (referenced !== null && /^\s*create\s+table\b/i.test(sql)) return referenced;
       const commented = afterKeyword(sql, /^\s*comment\s+on\s+table\s+(\S+)/i);
       if (commented !== null) return commented;
+      const commentedColumn = afterKeyword(sql, /^\s*comment\s+on\s+column\s+(\S+)/i);
+      if (commentedColumn !== null) return commentedColumn;
       const dropped = afterKeyword(sql, /^\s*drop\s+table\s+(\S+)/i);
       return dropped ?? missingRelation(sql, exists);
     }
@@ -265,6 +267,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     }
     case '01788': return afterKeyword(sql, /\bfrom\s+((?:"?[A-Za-z][\w$#]*"?\.)?"?[A-Za-z][\w$#]*"?)/i);
     case '12991': case '12992': return afterKeyword(sql, /^\s*alter\s+table\s+\S+\s+drop\s+column\s+(\S+)/i);
+    case '02270': return afterKeyword(sql, /\breferences\s+(?:"?[A-Za-z][\w$#]*"?\.)?"?[A-Za-z][\w$#]*"?\s*\(\s*("?[A-Za-z][\w$#]*"?)/i);
     case '02260': return /^\s*alter\s+table\b/i.test(sql) ? nthMatch(sql, /\bprimary\s+key\b/gi, 1) : nthMatch(sql, /\bprimary\s+key\b/gi, 2);
     case '02267': return afterKeyword(sql, /\bforeign\s+key\s*\(\s*("?[A-Za-z][\w$#]*"?)/i);
     case '02258': return nthMatch(sql, /\b(?:not\s+)?null\b/gi, 2);
