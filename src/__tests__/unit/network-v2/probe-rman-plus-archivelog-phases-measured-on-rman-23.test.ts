@@ -107,3 +107,16 @@ describe('BACKUP VALIDATE of the system files and of the logs', () => {
     expect(run('BACKUP VALIDATE CURRENT CONTROLFILE PLUS ARCHIVELOG;').match(/List of Control File and SPFILE/g)?.length).toBe(1);
   });
 });
+
+describe('BACKUP TABLESPACE|DATAFILE ... PLUS ARCHIVELOG (the same three commands, by symmetry with the measured validate forms)', () => {
+  it.each(['BACKUP TABLESPACE USERS PLUS ARCHIVELOG;', 'BACKUP DATAFILE 1 PLUS ARCHIVELOG TAG PA1;'])('%s', line => {
+    const out = ReactiveRmanSubShell.create(lab.prod, ['target', '/']).subShell.processLine(line).output.join('\n');
+    expect(out.match(/^Starting backup at /gm)?.length).toBe(3);
+    const logs = [...out.matchAll(/starting archived log backup set/g)].map(match => match.index ?? 0);
+    const datafiles = [...out.matchAll(/starting full datafile backup set/g)].map(match => match.index ?? 0);
+    expect(logs.length).toBe(2);
+    expect(datafiles.length).toBe(1);
+    expect(logs[0]).toBeLessThan(datafiles[0]);
+    expect(datafiles[0]).toBeLessThan(logs[1]);
+  });
+});

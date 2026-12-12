@@ -1,3 +1,4 @@
+import { scriptLines, scriptTranscript } from './core/scriptTranscript';
 import { AutomaticChannelSession } from './core/automaticChannelSession';
 import { MAINTENANCE_ALLOCATION_COMMAND } from './core/maintenanceChannels';
 import { beforeCaret, wordEndAt } from '@/terminal/completion/caret';
@@ -40,6 +41,13 @@ import { backupPieceListing } from './core/backupPieceListing';
 import { RMAN_DELETE_CONFIRMATION_PROMPT, RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, RMAN_INVALID_RESPONSE, rmanErrorCode, rmanMessage } from './core/RmanMessages';
 import type { DeletionPreview } from './commands/DeleteCommand';
 
+function scriptReader(ctx: IRmanOracleContext): (path: string) => string | null {
+  return path => {
+    const read = ctx.vfs.readFile(path);
+    return read.ok === true ? new TextDecoder().decode(read.value) : null;
+  };
+}
+
 const REPOSITORY_NOTICE = 'using target database control file instead of recovery catalog';
 const TARGET_LOOKUP_FAILURE = /^RMAN-(?:20201|20202|20215|20242|20230|06587)\b/;
 
@@ -62,6 +70,7 @@ export class ReactiveRmanSubShell implements ISubShell {
   private constructor(
     private readonly _session: IRmanSession,
     private readonly _spool: RmanSpool,
+    private readonly _readScript: (path: string) => string | null,
     loggerActor: RmanLoggerActor | null = null,
     oracleWatcher: OracleInstanceWatcherActor | null = null,
   ) {
@@ -82,7 +91,7 @@ export class ReactiveRmanSubShell implements ISubShell {
     ctx: IRmanOracleContext,
   ): { subShell: ReactiveRmanSubShell; banner: string[] } {
     const { session, banner } = RmanSession.create(args, ctx);
-    return { subShell: new ReactiveRmanSubShell(session, new RmanSpool(ctx.vfs)), banner };
+    return { subShell: new ReactiveRmanSubShell(session, new RmanSpool(ctx.vfs), scriptReader(ctx)), banner };
   }
 
   /**
@@ -148,7 +157,7 @@ export class ReactiveRmanSubShell implements ISubShell {
     const deviceId      = (device as { id?: string }).id ?? '';
     const oracleWatcher = deviceId ? new OracleInstanceWatcherActor(bus, deviceId, session) : null;
     return {
-      subShell: new ReactiveRmanSubShell(session, new RmanSpool(ctx.vfs), loggerActor, oracleWatcher),
+      subShell: new ReactiveRmanSubShell(session, new RmanSpool(ctx.vfs), scriptReader(ctx), loggerActor, oracleWatcher),
       banner,
     };
   }
@@ -192,6 +201,14 @@ export class ReactiveRmanSubShell implements ISubShell {
 
     // Drain stale buffer
     this._outputBuffer.length = 0;
+
+    const include = /^@@?\s*(\S+?);?$/.exec(trimmed);
+    const includedText = include === null ? null : this._readScript(include[1]);
+    if (includedText !== null) {
+      const transcript: string[] = [];
+      Array.from(scriptTranscript(this, scriptLines(includedText), transcript, { fromFile: false, asInclude: true, closing: false, readScript: this._readScript }));
+      return { output: transcript, exit: false, prompt: this.getPrompt() };
+    }
 
     if (this._spool.isCommand(trimmed)) {
       const failure = this._spool.apply(trimmed);

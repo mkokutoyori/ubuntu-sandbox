@@ -104,19 +104,19 @@ export class BackupCommand implements IRmanCommand<void> {
       if (!first.ok || engine.lastRunFailed()) return first;
     }
     let result: Result<void, RmanError>;
+    const withArchivedLogs = (middle: () => Result<void, RmanError>): Result<void, RmanError> => {
+      if (!plusArchivelog) return middle();
+      const before = run(JobBuilder.backupArchivelog({ deleteInput: opts.deleteInput, format: opts.format, archiveCurrent: true }));
+      if (!before.ok) return before;
+      const main = middle();
+      if (!main.ok) return main;
+      const after = run(JobBuilder.backupArchivelog({ deleteInput: opts.deleteInput, format: opts.format, archiveCurrent: true, notBackedUpNTimes: 1 }));
+      return after.ok ? main : after;
+    };
     switch (this.mode) {
       case 'database': {
-        if (plusArchivelog) {
-          const before = run(JobBuilder.backupArchivelog({ deleteInput: opts.deleteInput, format: opts.format, archiveCurrent: true }));
-          if (!before.ok) return before;
-        }
-        const r = run(JobBuilder.backupDatabase({ ...opts, excludeTablespaces: excluded }));
-        if (!r.ok) return r;
-        if (plusArchivelog) {
-          const after = run(JobBuilder.backupArchivelog({ deleteInput: opts.deleteInput, format: opts.format, archiveCurrent: true, notBackedUpNTimes: 1 }));
-          if (!after.ok) return after;
-        }
-        result = r;
+        result = withArchivedLogs(() => run(JobBuilder.backupDatabase({ ...opts, excludeTablespaces: excluded })));
+        if (!result.ok) return result;
         break;
       }
       case 'archivelog': {
@@ -128,7 +128,7 @@ export class BackupCommand implements IRmanCommand<void> {
       case 'tablespace': {
         // args[0] = "USERS" ou "SYSTEM, USERS, SYSAUX" (séparateur virgule)
         const list = (args[0] ?? 'USERS').split(',').map(s => s.trim()).filter(Boolean);
-        result = run(JobBuilder.backupTablespace(list, opts));
+        result = withArchivedLogs(() => run(JobBuilder.backupTablespace(list, opts)));
         break;
       }
       // BACKUP INCREMENTAL LEVEL n FOR RECOVER OF COPY [WITH TAG 't'] DATABASE
@@ -183,7 +183,7 @@ export class BackupCommand implements IRmanCommand<void> {
         const list = (args[0] ?? '1').split(',')
           .map(s => Number(s.trim()))
           .filter(n => Number.isFinite(n));
-        result = run(JobBuilder.backupDatafile(list.length > 0 ? list : [1], opts));
+        result = withArchivedLogs(() => run(JobBuilder.backupDatafile(list.length > 0 ? list : [1], opts)));
         break;
       }
       case 'recoveryArea': {
