@@ -12,6 +12,8 @@ import { BackupCommand } from './BackupCommand';
 import { RestoreCommand, RestoreArchivelogCommand } from './RestoreCommand';
 import { ARCHIVED_LOG_FILTER_PATTERN, ARCHIVED_LOG_RANGE_PATTERN, ARCHIVED_LOG_TIME_OR_LIKE_PATTERN } from '../core/archivedLogRange';
 import { RecoverCommand } from './RecoverCommand';
+import { pluggableNameError, pluggableNameOf } from '../core/pluggableName';
+import type { RmanJob } from '../job/types';
 import { CrosscheckCommand } from './CrosscheckCommand';
 import { CrosscheckSelectionCommand } from './CrosscheckSelectionCommand';
 import { DeleteCommand, type DeletionPreview } from './DeleteCommand';
@@ -81,6 +83,17 @@ interface DispatchEntry {
 
 const LIST_WORDS: ReadonlySet<string> = new Set(RMAN_LIST_KEYWORDS.split(', ').concat('failure'));
 
+function pluggableRefusalJob(verb: string, refusal: string): RmanJob | null {
+  switch (verb) {
+    case 'restore': return JobBuilder.refused(JobBuilder.restoreDatabase({}), refusal);
+    case 'recover': return JobBuilder.refused(JobBuilder.recoverDatabase({}), refusal);
+    case 'validate': return JobBuilder.refused(JobBuilder.validate({ scope: 'DATABASE' }), refusal);
+    case 'crosscheck': return JobBuilder.refused(JobBuilder.crosscheck('BACKUP'), refusal);
+    case 'delete': return JobBuilder.refused(JobBuilder.deleteExpired(), refusal);
+    default: return null;
+  }
+}
+
 export class RmanCommandDispatcher {
   private readonly _entries: DispatchEntry[] = [];
 
@@ -104,6 +117,13 @@ export class RmanCommandDispatcher {
       const refusal = rmanMessage(backupTail.kind === 'pluggable' ? RMAN_ERRORS.RMAN_06813 : RMAN_ERRORS.RMAN_06033, backupTail.name);
       const refused = cmdCtx.engine.run(JobBuilder.backupDatabase({ refusal }));
       return refused.ok ? ok([]) : (refused as Result<string[], RmanError>);
+    }
+    const pluggable = pluggableNameOf(trimmed);
+    if (pluggable !== null) {
+      const refused = pluggableRefusalJob(pluggable.verb, rmanMessage(RMAN_ERRORS.RMAN_06813, pluggable.name));
+      if (refused === null) return err(pluggableNameError(pluggable.verb, pluggable.name, rmanWall(cmdCtx.ctx)));
+      const run = cmdCtx.engine.run(refused);
+      return run.ok ? ok([]) : (run as Result<string[], RmanError>);
     }
     const requestedDevice = /^BACKUP\s+DEVICE\s+TYPE\s+(DISK|SBT)\b/i.exec(line.trim())?.[1]?.toUpperCase() ?? cmdCtx.config?.snapshot().defaultDeviceType ?? 'DISK';
     if (/^BACKUP\b/i.test(line.trim()) && !/^BACKUP\s+VALIDATE\b/i.test(line.trim()) && requestedDevice !== 'DISK') {
