@@ -244,6 +244,7 @@ export class ScalarFunctionEvaluator {
         const d = this.wallDate(args[1]);
         if (d === null) return null;
         const field = String(args[0]);
+        if (/^(?:HOUR|MINUTE|SECOND|TIMEZONE_\w+)$/i.test(field) && this.host.expressionType(expr.args[1], columns).baseType === 'DATE') this.atArgument(expr, 1, () => { throw oracleFailure(ORACLE_ERRORS.ORA_30076); });
         const fraction = field.toUpperCase() === 'SECOND' ? fractionTextOf(args[1]) : undefined;
         return fraction === undefined ? extractField(d, field) : Number(`${d.getUTCSeconds()}.${fraction}`);
       }
@@ -290,7 +291,7 @@ export class ScalarFunctionEvaluator {
         if (args[0] == null) return null;
         if (floating !== null) return this.atFunction(expr, () => binaryFloatingAsNumber(args[0] as number));
         const locale = this.numberLocale(args[2]);
-        if (args[1] != null) return parseNumberModel(String(args[0]), String(args[1]), locale);
+        if (args[1] != null) return this.atArgument(expr, 0, () => parseNumberModel(String(args[0]), String(args[1]), locale));
         const text = String(args[0]);
         if (locale.decimal !== '.' && text.includes('.')) throw new OracleError(1722, 'invalid number');
         const n = Number(locale.decimal === '.' ? args[0] : text.replace(locale.decimal, '.'));
