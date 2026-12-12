@@ -1,0 +1,25 @@
+## feedback on, errors
+
+Warning: Procedure created with compilation errors.
+
+## feedback on, ok
+
+Procedure created.
+
+## feedback off, errors
+
+Warning: Procedure created with compilation errors.
+
+## feedback off, ok
+## feedback off, view errors
+
+Warning: View created with compilation errors.
+
+## feedback off, alter compile errors
+
+Warning: Procedure created with compilation errors.
+
+
+Warning: Procedure altered with compilation errors.
+
+## end

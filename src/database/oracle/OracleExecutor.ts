@@ -2798,7 +2798,7 @@ export class OracleExecutor extends BaseExecutor {
       throw new OracleError(942, `view ${viewMeta.name} has no query`);
     }
     let result: ResultSet;
-    const wasInvalid = (this.catalog as OracleCatalog).getCompilationErrors(viewMeta.schema, viewMeta.name) !== undefined;
+    const wasInvalid = (this.catalog as OracleCatalog).getCompilationErrors(viewMeta.schema, viewMeta.name, 'VIEW') !== undefined;
     const invoker = { schema: this.context.currentSchema, user: this.context.currentUser };
     this.context.currentSchema = viewMeta.schema;
     this.context.currentUser = viewMeta.schema;
@@ -2814,7 +2814,7 @@ export class OracleExecutor extends BaseExecutor {
       this.context.currentUser = invoker.user;
     }
 
-    if (wasInvalid) (this.catalog as OracleCatalog).clearCompilationErrors(viewMeta.schema, viewMeta.name);
+    if (wasInvalid) (this.catalog as OracleCatalog).clearCompilationErrors(viewMeta.schema, viewMeta.name, 'VIEW');
     // Convert ResultSet rows back to StorageRow format
     const columns: StorageColMeta[] = result.columns.map((c: ColumnMeta, i: number) => {
       const colName = viewMeta.columns?.[i] || c.name;
@@ -6318,7 +6318,6 @@ export class OracleExecutor extends BaseExecutor {
     this.privileges.requireCreatePrivilege(schema, 'CREATE VIEW', 'CREATE ANY VIEW');
     const replacing = stmt.orReplace === true && this.storage.viewExists(schema, name);
     if (!replacing && this.schemaObjectNameUsed(schema, name)) throw new OracleError(955, 'name is already used by an existing object');
-    if (replacing) this.storage.dropView(schema, name);
     this.rejectSequenceIn(stmt.query);
     let queryText = this.serializeSelect(stmt.query);
     let compilationFailed = false;
@@ -6344,6 +6343,7 @@ export class OracleExecutor extends BaseExecutor {
       const baseMeta = plain === null ? undefined : this.storage.getTableMeta(plain.schema ?? schema, plain.table);
       return !(plain !== null && (baseMeta?.constraints.some(c => (c.type === 'NOT_NULL' || c.type === 'PRIMARY_KEY') && c.columns.includes(plain.column) && c.enabled !== false) ?? false));
     });
+    if (replacing) this.storage.dropView(schema, name);
     this.storage.createView({
       ...draft,
       columnTypes: described?.columns.map(c => c.dataType),
@@ -6354,6 +6354,7 @@ export class OracleExecutor extends BaseExecutor {
         : undefined,
     });
     (this.catalog as OracleCatalog).setCompilationErrors(schema, name, 'VIEW', compilationFailed ? [{ line: 0, position: 0, text: compilationMessage }] : []);
+    (this.catalog as OracleCatalog).noteCompiled(schema, name, 'VIEW');
     return emptyResult(compilationFailed ? 'Warning: View created with compilation errors.' : 'View created.');
   }
 
@@ -6366,7 +6367,7 @@ export class OracleExecutor extends BaseExecutor {
     (this.catalog as OracleCatalog).invalidateDependentsOf(schema, name);
     this.storage.dropView(schema, name);
     (this.catalog as OracleCatalog).forgetObjectPrivileges(schema, name);
-    (this.catalog as OracleCatalog).clearCompilationErrors(schema, name);
+    (this.catalog as OracleCatalog).clearCompilationErrors(schema, name, 'VIEW');
     return emptyResult('View dropped.');
   }
 
@@ -6563,7 +6564,7 @@ export class OracleExecutor extends BaseExecutor {
       catalog.setCompilationErrors(schema, name, 'TRIGGER', errors);
       return emptyResult('Warning: Trigger created with compilation errors.');
     }
-    catalog.clearCompilationErrors(schema, name);
+    catalog.clearCompilationErrors(schema, name, 'TRIGGER');
     return emptyResult('Trigger created.');
   }
 
@@ -6580,14 +6581,14 @@ export class OracleExecutor extends BaseExecutor {
         catalog.setCompilationErrors(schema, name, 'TRIGGER', errors);
         return emptyResult('Warning: Trigger altered with compilation errors.');
       }
-      catalog.clearCompilationErrors(schema, name);
+      catalog.clearCompilationErrors(schema, name, 'TRIGGER');
       return emptyResult('Trigger altered.');
     }
     if (stmt.action === 'RENAME') {
       const renamed = stmt.newName!.toUpperCase();
       if (this.storage.getAllTriggers().some(t => t.schema === schema && t.name === renamed)) throw new OracleError(955, 'name is already used by an existing object');
       this.storage.renameTrigger(schema, name, renamed);
-      catalog.clearCompilationErrors(schema, name);
+      catalog.clearCompilationErrors(schema, name, 'TRIGGER');
       return emptyResult('Trigger altered.');
     }
     trigger.enabled = stmt.action === 'ENABLE';
@@ -6603,6 +6604,7 @@ export class OracleExecutor extends BaseExecutor {
       throw new OracleError(4080, `trigger '${name}' does not exist`);
     }
     this.storage.dropTrigger(schema, name);
+    (this.catalog as OracleCatalog).clearCompilationErrors(schema, name, 'TRIGGER');
     return emptyResult('Trigger dropped.');
   }
 

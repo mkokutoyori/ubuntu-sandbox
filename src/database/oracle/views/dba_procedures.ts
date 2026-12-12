@@ -21,7 +21,7 @@ registerView({
       isFunction ? 'YES' : 'NO', isFunction ? 'NO' : 'YES',
     ];
     const standalone = catalog.getStoredUnits()
-      .filter(u => (u.type === 'PROCEDURE' || u.type === 'FUNCTION') && (catalog.getCompilationErrors(u.schema, u.name)?.errors.length ?? 0) === 0)
+      .filter(u => (u.type === 'PROCEDURE' || u.type === 'FUNCTION') && (catalog.getCompilationErrors(u.schema, u.name, u.type)?.errors.length ?? 0) === 0)
       .map(u => row(u.schema, u.name, null, objectIds.get(`${u.schema}.${u.name}.${u.type}`) ?? null, 1, null, u.type,
         { pipelined: u.pipelined, parallel: u.parallelEnable, deterministic: u.deterministic, authid: u.authid, resultCache: u.resultCache }, u.type === 'FUNCTION'));
     const triggers = (storage.getAllTriggers?.() ?? []).map(t => row(t.schema, t.name, null, objectIds.get(`${t.schema}.${t.name}.TRIGGER`) ?? null, 1, null, 'TRIGGER', {}, false));

@@ -1,0 +1,25 @@
+## bare
+SP2-0640: Not connected
+Help: https://docs.oracle.com/error-help/db/sp2-0640/
+SP2-0641: "SHOW ERRORS" requires connection to server
+Help: https://docs.oracle.com/error-help/db/sp2-0641/
+## typed
+SP2-0640: Not connected
+Help: https://docs.oracle.com/error-help/db/sp2-0640/
+SP2-0641: "SHOW ERRORS" requires connection to server
+Help: https://docs.oracle.com/error-help/db/sp2-0641/
+## usage
+SP2-0640: Not connected
+Help: https://docs.oracle.com/error-help/db/sp2-0640/
+SP2-0641: "SHOW ERRORS" requires connection to server
+Help: https://docs.oracle.com/error-help/db/sp2-0641/
+## malformed
+SP2-0640: Not connected
+Help: https://docs.oracle.com/error-help/db/sp2-0640/
+SP2-0641: "SHOW ERRORS" requires connection to server
+Help: https://docs.oracle.com/error-help/db/sp2-0641/
+## java
+SP2-0640: Not connected
+Help: https://docs.oracle.com/error-help/db/sp2-0640/
+SP2-0641: "SHOW ERRORS" requires connection to server
+Help: https://docs.oracle.com/error-help/db/sp2-0641/

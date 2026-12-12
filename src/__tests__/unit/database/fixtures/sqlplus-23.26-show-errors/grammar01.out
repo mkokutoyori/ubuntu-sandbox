@@ -1,0 +1,108 @@
+
+Warning: Procedure created with compilation errors.
+
+## name alone
+Usage: SHOW ERRORS [{ FUNCTION | PROCEDURE | PACKAGE |
+       PACKAGE BODY | TRIGGER | VIEW | TYPE | TYPE BODY |
+       DIMENSION | HIERARCHY | ANALYTIC VIEW | ATTRIBUTE DIMENSION |
+       JAVA SOURCE | JAVA CLASS } [schema.]name]
+## type alone
+Usage: SHOW ERRORS [{ FUNCTION | PROCEDURE | PACKAGE |
+       PACKAGE BODY | TRIGGER | VIEW | TYPE | TYPE BODY |
+       DIMENSION | HIERARCHY | ANALYTIC VIEW | ATTRIBUTE DIMENSION |
+       JAVA SOURCE | JAVA CLASS } [schema.]name]
+## unknown type
+Usage: SHOW ERRORS [{ FUNCTION | PROCEDURE | PACKAGE |
+       PACKAGE BODY | TRIGGER | VIEW | TYPE | TYPE BODY |
+       DIMENSION | HIERARCHY | ANALYTIC VIEW | ATTRIBUTE DIMENSION |
+       JAVA SOURCE | JAVA CLASS } [schema.]name]
+## word after the name
+Usage: SHOW ERRORS [{ FUNCTION | PROCEDURE | PACKAGE |
+       PACKAGE BODY | TRIGGER | VIEW | TYPE | TYPE BODY |
+       DIMENSION | HIERARCHY | ANALYTIC VIEW | ATTRIBUTE DIMENSION |
+       JAVA SOURCE | JAVA CLASS } [schema.]name]
+## abbreviated types
+Usage: SHOW ERRORS [{ FUNCTION | PROCEDURE | PACKAGE |
+       PACKAGE BODY | TRIGGER | VIEW | TYPE | TYPE BODY |
+       DIMENSION | HIERARCHY | ANALYTIC VIEW | ATTRIBUTE DIMENSION |
+       JAVA SOURCE | JAVA CLASS } [schema.]name]
+Usage: SHOW ERRORS [{ FUNCTION | PROCEDURE | PACKAGE |
+       PACKAGE BODY | TRIGGER | VIEW | TYPE | TYPE BODY |
+       DIMENSION | HIERARCHY | ANALYTIC VIEW | ATTRIBUTE DIMENSION |
+       JAVA SOURCE | JAVA CLASS } [schema.]name]
+Usage: SHOW ERRORS [{ FUNCTION | PROCEDURE | PACKAGE |
+       PACKAGE BODY | TRIGGER | VIEW | TYPE | TYPE BODY |
+       DIMENSION | HIERARCHY | ANALYTIC VIEW | ATTRIBUTE DIMENSION |
+       JAVA SOURCE | JAVA CLASS } [schema.]name]
+Usage: SHOW ERRORS [{ FUNCTION | PROCEDURE | PACKAGE |
+       PACKAGE BODY | TRIGGER | VIEW | TYPE | TYPE BODY |
+       DIMENSION | HIERARCHY | ANALYTIC VIEW | ATTRIBUTE DIMENSION |
+       JAVA SOURCE | JAVA CLASS } [schema.]name]
+Usage: SHOW ERRORS [{ FUNCTION | PROCEDURE | PACKAGE |
+       PACKAGE BODY | TRIGGER | VIEW | TYPE | TYPE BODY |
+       DIMENSION | HIERARCHY | ANALYTIC VIEW | ATTRIBUTE DIMENSION |
+       JAVA SOURCE | JAVA CLASS } [schema.]name]
+## two-word types without a name
+Usage: SHOW ERRORS [{ FUNCTION | PROCEDURE | PACKAGE |
+       PACKAGE BODY | TRIGGER | VIEW | TYPE | TYPE BODY |
+       DIMENSION | HIERARCHY | ANALYTIC VIEW | ATTRIBUTE DIMENSION |
+       JAVA SOURCE | JAVA CLASS } [schema.]name]
+Usage: SHOW ERRORS [{ FUNCTION | PROCEDURE | PACKAGE |
+       PACKAGE BODY | TRIGGER | VIEW | TYPE | TYPE BODY |
+       DIMENSION | HIERARCHY | ANALYTIC VIEW | ATTRIBUTE DIMENSION |
+       JAVA SOURCE | JAVA CLASS } [schema.]name]
+Usage: SHOW ERRORS [{ FUNCTION | PROCEDURE | PACKAGE |
+       PACKAGE BODY | TRIGGER | VIEW | TYPE | TYPE BODY |
+       DIMENSION | HIERARCHY | ANALYTIC VIEW | ATTRIBUTE DIMENSION |
+       JAVA SOURCE | JAVA CLASS } [schema.]name]
+## half of a two-word type
+Usage: SHOW ERRORS [{ FUNCTION | PROCEDURE | PACKAGE |
+       PACKAGE BODY | TRIGGER | VIEW | TYPE | TYPE BODY |
+       DIMENSION | HIERARCHY | ANALYTIC VIEW | ATTRIBUTE DIMENSION |
+       JAVA SOURCE | JAVA CLASS } [schema.]name]
+Usage: SHOW ERRORS [{ FUNCTION | PROCEDURE | PACKAGE |
+       PACKAGE BODY | TRIGGER | VIEW | TYPE | TYPE BODY |
+       DIMENSION | HIERARCHY | ANALYTIC VIEW | ATTRIBUTE DIMENSION |
+       JAVA SOURCE | JAVA CLASS } [schema.]name]
+## space after the dot
+Usage: SHOW ERRORS [{ FUNCTION | PROCEDURE | PACKAGE |
+       PACKAGE BODY | TRIGGER | VIEW | TYPE | TYPE BODY |
+       DIMENSION | HIERARCHY | ANALYTIC VIEW | ATTRIBUTE DIMENSION |
+       JAVA SOURCE | JAVA CLASS } [schema.]name]
+## any case, tabs, abbreviated ERRORS, terminator
+Errors for PROCEDURE P66:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/24     PL/SQL: Statement ignored
+1/24     PLS-00201: identifier 'X' must be declared
+Errors for PROCEDURE P66:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/24     PL/SQL: Statement ignored
+1/24     PLS-00201: identifier 'X' must be declared
+Errors for PROCEDURE P66:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/24     PL/SQL: Statement ignored
+1/24     PLS-00201: identifier 'X' must be declared
+Errors for PROCEDURE P66:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/24     PL/SQL: Statement ignored
+1/24     PLS-00201: identifier 'X' must be declared
+Errors for PROCEDURE P66:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/24     PL/SQL: Statement ignored
+1/24     PLS-00201: identifier 'X' must be declared
+Errors for PROCEDURE P66:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/24     PL/SQL: Statement ignored
+1/24     PLS-00201: identifier 'X' must be declared
