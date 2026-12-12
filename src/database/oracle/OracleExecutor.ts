@@ -5722,11 +5722,15 @@ export class OracleExecutor extends BaseExecutor {
         (this.catalog as OracleCatalog).clearColumnEncryption(schema, tableName, action.columnName);
       } else if (action.action === 'DROP_COLUMN') {
         if (schema === 'SYS') this.refuse(ORACLE_ERRORS.ORA_12988);
+        (this.catalog as OracleCatalog).invalidateDependentsOf(schema, tableName, action.columnName);
         this.dropColumnChecked(schema, tableName, action.columnName.toUpperCase());
       } else if (action.action === 'SET_UNUSED') {
         if (schema === 'SYS') this.refuse(ORACLE_ERRORS.ORA_12988);
         const meta = this.requireTableMeta(schema, tableName);
-        for (const columnName of action.columnNames) this.dropColumnChecked(schema, tableName, columnName);
+        for (const columnName of action.columnNames) {
+          (this.catalog as OracleCatalog).invalidateDependentsOf(schema, tableName, columnName);
+          this.dropColumnChecked(schema, tableName, columnName);
+        }
         meta.unusedColumns = (meta.unusedColumns ?? 0) + action.columnNames.length;
       } else if (action.action === 'DROP_UNUSED_COLUMNS') {
         if (schema === 'SYS') this.refuse(ORACLE_ERRORS.ORA_12988);
@@ -6648,6 +6652,7 @@ export class OracleExecutor extends BaseExecutor {
         ? new OracleError(1432, 'public synonym to be dropped does not exist')
         : new OracleError(1434, 'private synonym to be dropped does not exist');
     }
+    (this.catalog as OracleCatalog).invalidateDependentsOf(owner, name);
     this.storage.dropSynonym(owner, name);
     return emptyResult('Synonym dropped.');
   }

@@ -307,6 +307,8 @@ export const ORACLE_ERRORS = {
   ORA_04008: 'ORA-04008: START WITH cannot be greater than MAXVALUE',
   ORA_04009: 'ORA-04009: MAXVALUE cannot be made to be less than the current value',
   ORA_02282: 'ORA-02282: duplicate or conflicting ORDER/NOORDER specifications',
+  ORA_04063: 'ORA-04063: %s "%s" has errors',
+  ORA_06508: 'ORA-06508: PL/SQL: could not find program unit being called: "%s"',
   ORA_04015: 'ORA-04015: MAXVALUE must be specified for ascending sequences that cycle.',
   ORA_01737: 'ORA-01737: valid modes: [ROW] SHARE, [[SHARE] ROW] EXCLUSIVE, SHARE UPDATE',
   ORA_01738: 'ORA-01738: missing IN keyword',
