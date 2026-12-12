@@ -309,6 +309,8 @@ export const ORACLE_ERRORS = {
   ORA_02282: 'ORA-02282: duplicate or conflicting ORDER/NOORDER specifications',
   ORA_04063: 'ORA-04063: %s "%s" has errors',
   ORA_06508: 'ORA-06508: PL/SQL: could not find program unit being called: "%s"',
+  ORA_30669: 'ORA-30669: table can have only one identity column',
+  ORA_54031: 'ORA-54031: column to be dropped or modified is used in a virtual column expression',
   ORA_04015: 'ORA-04015: MAXVALUE must be specified for ascending sequences that cycle.',
   ORA_01737: 'ORA-01737: valid modes: [ROW] SHARE, [[SHARE] ROW] EXCLUSIVE, SHARE UPDATE',
   ORA_01738: 'ORA-01738: missing IN keyword',

@@ -1122,7 +1122,8 @@ export abstract class BaseParser {
       || this.checkKeyword('CONSTRAINT') || this.checkKeyword('UNIQUE')
       || this.checkKeyword('PRIMARY') || this.checkKeyword('CHECK')
       || this.checkKeyword('REFERENCES') || this.checkKeyword('DEFAULT')
-      || this.checkIdentifierOrKeyword('INVISIBLE') || this.checkIdentifierOrKeyword('VISIBLE');
+      || this.checkIdentifierOrKeyword('INVISIBLE') || this.checkIdentifierOrKeyword('VISIBLE')
+      || (this.checkIdentifierOrKeyword('GENERATED') && this.peekAfterGenerated() === 'IDENTITY') || this.checkKeyword('DROP');
     const dataType: TypeSpec = typeless
       ? { type: 'TypeSpec', position: pos, name: '' }
       : this.parseTypeSpec();
@@ -1132,6 +1133,7 @@ export abstract class BaseParser {
     let invisible: boolean | undefined;
     let virtual: { expr: Expression; text: string } | undefined;
     let identity: { always: boolean; onNull?: boolean; startWith?: number; incrementBy?: number } | undefined;
+    let dropIdentity = false;
     const constraints: ColumnConstraint[] = [];
 
     for (;;) {
@@ -1154,6 +1156,10 @@ export abstract class BaseParser {
         virtual = this.parseVirtualColumnBody();
       } else if (this.checkIdentifierOrKeyword('GENERATED')) {
         identity = this.parseIdentityClause();
+      } else if (this.checkKeyword('DROP') && this.peekNext()?.value?.toUpperCase() === 'IDENTITY') {
+        this.advance();
+        this.advance();
+        dropIdentity = true;
       } else {
         break;
       }
@@ -1174,7 +1180,7 @@ export abstract class BaseParser {
       constraints.push(constraint);
     }
 
-    return { type: 'ColumnDefinition', position: pos, name, dataType, defaultValue, defaultText, defaultOnNull: defaultOnNull || undefined, invisible, virtual, identity, constraints };
+    return { type: 'ColumnDefinition', position: pos, name, dataType, defaultValue, defaultText, defaultOnNull: defaultOnNull || undefined, invisible, virtual, identity, dropIdentity: dropIdentity || undefined, constraints };
   }
 
   private peekAfterGenerated(): 'IDENTITY' | 'EXPRESSION' {
