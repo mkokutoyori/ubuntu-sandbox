@@ -1,6 +1,7 @@
 import type { RmanError } from './RmanError';
 import { RMAN_VERB_KEYWORDS } from './verbKeywords';
 import { incompleteCommandExpectation, keywordExpectationBefore } from './measuredIncompleteCommands';
+import { strayWordAfterPrefix } from './measuredStrayWords';
 import {
   RMAN_ERRORS, RMAN_LIST_KEYWORDS, RMAN_SCRIPT_BODY_KEYWORDS, RMAN_TOP_LEVEL_KEYWORDS, rmanFailure, rmanMessage, rmanStack,
 } from './RmanMessages';
@@ -259,7 +260,7 @@ const SHOW_TARGET = /^SHOW\s+(?:ALL|(?:DEFAULT\s+)?DEVICE\s+TYPE|RETENTION\s+POL
 export function showTrailingError(statement: string): RmanError | null {
   const text = statement.trim();
   const channel = /^SHOW\s+CHANNEL\s+(?!FOR\b)([A-Za-z_]\w*)/i.exec(text);
-  if (channel !== null) return identifierError(channel[1].toLowerCase(), 'for device, for, ;', channel[0].length - channel[1].length + 1);
+  if (channel !== null) return wordError(channel[1], 'for device, for, ;', channel[0].length - channel[1].length + 1);
   const backup = /^SHOW\s+BACKUP\s+(?!OPTIMIZATION\b)([A-Za-z_]\w*)/i.exec(text);
   if (backup !== null && KNOWN_KEYWORDS.has(backup[1].toLowerCase())) return identifierError(backup[1].toLowerCase(), 'optimization', backup[0].length - backup[1].length + 1);
   const target = SHOW_TARGET.exec(text);
@@ -284,6 +285,11 @@ export function showTrailingError(statement: string): RmanError | null {
 function wordError(word: string, list: string, column: number): RmanError {
   const known = KNOWN_KEYWORDS.has(word.toLowerCase());
   return identifierError(known ? word.toLowerCase() : 'identifier', list, column, known ? undefined : word);
+}
+
+export function strayWordAfterPrefixError(statement: string): RmanError | null {
+  const stray = strayWordAfterPrefix(statement);
+  return stray === null ? null : wordError(stray.word, stray.list, stray.column);
 }
 
 export function untilClauseError(statement: string): RmanError | null {

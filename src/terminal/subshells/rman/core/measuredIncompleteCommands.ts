@@ -185,9 +185,54 @@ const EXPECTATION_LISTS: ReadonlyArray<string> = [
   'archivelog, backuppiece, backup, controlfilecopy, datafilecopy, db_recovery_file_dest, device, foreign, preplugin, raftlog, recovery, start',
   'with',
   'farsync, standby',
+  'new, double-quoted-string, single-quoted-string',
+  'from, double-quoted-string, single-quoted-string',
+  'area',
+  'alter, analyze, associate statistics, audit, begin, call, catalog, channel, comment, commit, create, declare, delete, delete from, disassociate statistics, drop, drop database, explain plan, flashback, flashback table, grant, insert, lock, merge, noaudit, purge, rename, revoke, rollback, root, savepoint, select, set constraint, set role, set transaction, target, truncate, update, double-quoted-string, identifier, single-quoted-string',
+  'off, to',
+  'auxiliary, catalog, target',
+  'database, for, pluggable, target, to',
+  'for, to, double-quoted-string, identifier, single-quoted-string, ',
+  'allow, application, database, database root, datafile, db_file_name_convert, delete, force, format, from, parallelism, pluggable, tablespace, to',
+  'root, to, double-quoted-string, identifier, single-quoted-string',
+  'application, auxiliary, database, device, pluggable, preview, undo, validate',
+  'high, root, to restore point, to, until restore point, until, double-quoted-string, identifier, single-quoted-string',
+  'before, scn, sequence, time',
 ];
 
 const INCOMPLETE_COMMANDS: Readonly<Record<string, number>> = {
+  'restore database from tag': 91,
+  'delete archivelog until': 52,
+  'delete archivelog all completed': 81,
+  'delete noprompt': 95,
+  'report need backup days': 23,
+  'report need backup redundancy': 23,
+  'report need backup recovery': 170,
+  'set newname for datafile': 26,
+  'set newname for datafile 1': 151,
+  'set newname for datafile 1 to': 186,
+  'set command id to': 17,
+  'catalog backuppiece': 187,
+  'catalog datafilecopy': 17,
+  'catalog recovery': 188,
+  'sql': 189,
+  'spool': 144,
+  'spool log': 190,
+  'spool log to': 51,
+  'connect': 191,
+  'duplicate': 192,
+  'duplicate database': 193,
+  'duplicate database to': 51,
+  'convert': 194,
+  'convert datafile': 17,
+  'switch': 128,
+  'switch datafile': 26,
+  'switch database': 195,
+  'switch database to': 100,
+  'flashback': 196,
+  'flashback database': 197,
+  'flashback database to': 198,
+  'flashback database to scn': 23,
   'backup database include current': 19,
   'backup database keep until': 113,
   'backup database keep until time': 132,
@@ -2805,6 +2850,7 @@ export function incompleteCommandExpectation(statement: string): string | undefi
 }
 
 const KEYWORD_ONLY = /^(?:[a-z_]+(?: [a-z_]+)?|;|)$/;
+const LITERAL_KINDS_REFUSING_AN_IDENTIFIER: ReadonlySet<string> = new Set(['double-quoted-string', 'single-quoted-string', 'integer']);
 
 export function keywordExpectationBefore(statement: string): { list: string; word: string } | undefined {
   const text = statement.trim().replace(/\s+/g, ' ');
@@ -2816,6 +2862,6 @@ export function keywordExpectationBefore(statement: string): { list: string; wor
   if (index === undefined) return undefined;
   const list = EXPECTATION_LISTS[index];
   const words = list.split(',').map(entry => entry.trim());
-  if (!words.every(entry => KEYWORD_ONLY.test(entry)) || words.includes(word.toLowerCase())) return undefined;
+  if (!words.every(entry => KEYWORD_ONLY.test(entry) || LITERAL_KINDS_REFUSING_AN_IDENTIFIER.has(entry)) || words.includes('identifier') || words.includes(word.toLowerCase())) return undefined;
   return { list, word };
 }
