@@ -106,7 +106,13 @@ export function spoolLogWordError(statement: string): RmanError | null {
   return identifierError(known ? word : 'identifier', 'off, to', head[0].length - word.length + 1, known ? undefined : head[1]);
 }
 
-export const LIST_ARCHIVELOG_RANGE_KEYWORDS = 'all, backed, completed, device, for, guid, incarnation, like, recoverable, tag, thread, ;';
+export function listArchivelogRangeKeywords(range: string): string {
+  if (/^ALL\b/i.test(range) || /\bBACKED\s+UP\b/i.test(range)) return LIST_BACKUP_FILTER_KEYWORDS;
+  const threaded = /\bTHREAD\b/i.test(range);
+  const openFrom = /^FROM\s+SEQUENCE\b/i.test(range) && !/\bUNTIL\b/i.test(range) && !threaded;
+  const words = ['all', 'backed', 'completed', 'device', 'for', 'guid', ...(openFrom ? ['high'] : []), 'incarnation', 'like', 'recoverable', 'tag', ...(threaded ? [] : ['thread']), ...(openFrom ? ['until'] : []), ';'];
+  return words.join(', ');
+}
 
 const LIST_ARCHIVELOG_CONTINUATIONS: ReadonlySet<string> = new Set(['backed', 'completed', 'device', 'for', 'guid', 'like', 'recoverable', 'tag', 'thread', 'incarnation', 'all']);
 
@@ -120,7 +126,7 @@ export function listArchivelogTailError(statement: string, rangePattern: string)
   if (head === null) return null;
   const word = head[2].toLowerCase();
   if (LIST_ARCHIVELOG_CONTINUATIONS.has(word)) return null;
-  const list = /^ALL$/i.test(head[1]) ? LIST_BACKUP_FILTER_KEYWORDS : LIST_ARCHIVELOG_RANGE_KEYWORDS;
+  const list = listArchivelogRangeKeywords(head[1]);
   const known = KNOWN_KEYWORDS.has(word);
   return identifierError(known ? word : 'identifier', list, head[0].length - word.length + 1, known ? undefined : head[2]);
 }
