@@ -91,6 +91,21 @@ export function unknownWordSyntaxError(statement: string): RmanError | null {
   return identifierError('identifier', list, statement.indexOf(second, first.length) + 1, second);
 }
 
+export const LIST_ARCHIVELOG_RANGE_KEYWORDS = 'all, backed, completed, device, for, guid, incarnation, like, recoverable, tag, thread, ;';
+
+const LIST_ARCHIVELOG_CONTINUATIONS: ReadonlySet<string> = new Set(['backed', 'completed', 'device', 'for', 'guid', 'like', 'recoverable', 'tag', 'thread', 'incarnation', 'all']);
+
+export function listArchivelogTailError(statement: string, rangePattern: string): RmanError | null {
+  const text = statement.trim().replace(/;$/, '');
+  const head = new RegExp(`^LIST\\s+(?:EXPIRED\\s+)?ARCHIVELOG\\s+(${rangePattern})\\s+([A-Za-z_][\\w$#]*)`, 'i').exec(text);
+  if (head === null) return null;
+  const word = head[2].toLowerCase();
+  if (LIST_ARCHIVELOG_CONTINUATIONS.has(word)) return null;
+  const list = /^ALL$/i.test(head[1]) ? LIST_BACKUP_FILTER_KEYWORDS : LIST_ARCHIVELOG_RANGE_KEYWORDS;
+  const known = KNOWN_KEYWORDS.has(word);
+  return identifierError(known ? word : 'identifier', list, head[0].length - word.length + 1, known ? undefined : head[2]);
+}
+
 export const LIST_BACKUP_FILTER_KEYWORDS = 'backed, completed, device, for, guid, like, recoverable, tag, ;';
 export const LIST_BACKUP_RECOVERABLE_KEYWORDS = 'backed, completed, device, for, guid, high, like, recoverable, tag, to restore point, until restore point, until, ;';
 export const LIST_RECOVERABLE_BACKUP_KEYWORDS = 'of, ;';

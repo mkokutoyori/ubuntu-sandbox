@@ -95,6 +95,7 @@ export const RMAN_ERRORS = {
   RMAN_20202: 'RMAN-20202: Tablespace not found in the recovery catalog',
   RMAN_20215: 'RMAN-20215: backup set not found',
   RMAN_20260: 'RMAN-20260: backup piece not found in the repository',
+  RMAN_06142: 'RMAN-06142: DEVICE TYPE cannot be specified with this command',
   RMAN_05037: 'RMAN-05037: FOR DB_UNIQUE_NAME option cannot be used in nocatalog mode',
   RMAN_20240: 'RMAN-20240: archived log not found in the repository',
   RMAN_06046: 'RMAN-06046: archived log name: %s',

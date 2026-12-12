@@ -53,7 +53,7 @@ import { parseListBackup } from '../core/listBackupGrammar';
 import { RMAN_ERRORS, RMAN_LIST_KEYWORDS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { formatFailureTime, rmanWall } from '../core/pureUtils';
 import { JobBuilder } from '../job/JobBuilder';
-import { backupTailVerdict, listBackupClauseOrderError, listSyntaxError, unknownWordSyntaxError } from '../core/storedScriptSyntax';
+import { backupTailVerdict, listArchivelogTailError, listBackupClauseOrderError, listSyntaxError, unknownWordSyntaxError } from '../core/storedScriptSyntax';
 
 function quotedBareTags(line: string): string {
   return /^(?:BACKUP|RUN|CREATE|REPLACE|SQL)\b/i.test(line) ? line : line.replace(/\bTAG\s+(?!['"])([A-Za-z_][\w$#]*)(?=\s|;|$)/gi, "TAG '$1'");
@@ -108,6 +108,9 @@ export class RmanCommandDispatcher {
       const failed = cmdCtx.engine.run(JobBuilder.onTape(JobBuilder.backupDatabase({})));
       return failed.ok ? ok([]) : (failed as Result<string[], RmanError>);
     }
+    if (new RegExp(`^LIST\\s+(?:EXPIRED\\s+)?ARCHIVELOG\\s+${ARCHIVED_LOG_RANGE_PATTERN}\\s+DEVICE\\s+TYPE\\s+\\w+$`, 'i').test(trimmed)) {
+      return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(cmdCtx.ctx))), RMAN_ERRORS.RMAN_06142));
+    }
     const forName = /^(SHOW|LIST|REPORT\s+SCHEMA)\b(.*?)\s+FOR\s+DB_UNIQUE_NAME\s+\S+$/i.exec(trimmed);
     if (forName !== null && !cmdCtx.recoveryCatalog) {
       const withoutClause = `${forName[1]}${forName[2]}`;
@@ -136,6 +139,8 @@ export class RmanCommandDispatcher {
         return ok(Array.isArray(value) ? (value as string[]) : []);
       }
     }
+    const archivelogTail = listArchivelogTailError(trimmed, ARCHIVED_LOG_RANGE_PATTERN);
+    if (archivelogTail !== null) return err(archivelogTail);
     const clauseOrder = listBackupClauseOrderError(trimmed);
     if (clauseOrder !== null) return err(clauseOrder);
     const unknownWord = unknownWordSyntaxError(trimmed);
@@ -257,7 +262,7 @@ export class RmanCommandDispatcher {
       { pattern: /^LIST BACKUP BY FILE$/i,                                   command: new ListBackupCommand('BY_FILE') },
       { pattern: new RegExp(`^LIST BACKUP OF (DATABASE|DATAFILE\\s+\\d+|TABLESPACE\\s+\\S+|ARCHIVELOG ${ARCHIVED_LOG_RANGE_PATTERN}|CONTROLFILE|SPFILE)$`, 'i'), command: new ListBackupCommand('OF') },
       { pattern: /^LIST FAILURE$/i,                  command: new ListFailureCommand() },
-      { pattern: new RegExp(`^LIST ARCHIVELOG (${ARCHIVED_LOG_RANGE_PATTERN}|${ARCHIVED_LOG_TIME_OR_LIKE_PATTERN})$`, 'i'), command: new ListBackupCommand('ARCHIVELOG') },
+      { pattern: new RegExp(`^LIST ARCHIVELOG (${ARCHIVED_LOG_RANGE_PATTERN}(?: LIKE '[^']*')?|${ARCHIVED_LOG_TIME_OR_LIKE_PATTERN})$`, 'i'), command: new ListBackupCommand('ARCHIVELOG') },
       { pattern: /^LIST EXPIRED BACKUP(?:\s+(SUMMARY))?$/i,       command: new ListBackupCommand('EXPIRED') },
       { pattern: new RegExp(`^LIST EXPIRED (ARCHIVELOG ${ARCHIVED_LOG_RANGE_PATTERN})$`, 'i'), command: new ListBackupCommand('EXPIRED') },
       { pattern: new RegExp(`^LIST COPY(?:\\s+OF\\s+(DATABASE|DATAFILE\\s+\\d+|TABLESPACE\\s+\\S+|CONTROLFILE|ARCHIVELOG ${ARCHIVED_LOG_RANGE_PATTERN}))?$`, 'i'), command: new ListBackupCommand('COPY') },
