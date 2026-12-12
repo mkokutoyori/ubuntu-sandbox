@@ -137,6 +137,12 @@ export class ReactiveRmanSubShell implements ISubShell {
         banner.push('');
       }
     }
+    const auxiliaryIdx = args.findIndex(a => a.toUpperCase() === 'AUXILIARY');
+    if (auxiliaryIdx !== -1) {
+      const connected = session.processLine(`CONNECT AUXILIARY ${args[auxiliaryIdx + 1] ?? '/'}`);
+      if (connected.ok === false) banner.push(...RMAN_ERROR_STACK_HEADER, ...connected.error.message.split('\n'), '');
+      else banner.splice(Math.max(0, banner.length - 1), 0, ...connected.value);
+    }
 
     const loggerActor   = new RmanLoggerActor(bus, sessionId);
     const deviceId      = (device as { id?: string }).id ?? '';

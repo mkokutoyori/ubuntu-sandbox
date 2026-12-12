@@ -36,8 +36,8 @@
  * telles) : RMAN-05501 « aborting duplication of target database »,
  * RMAN-05500 « the auxiliary database must be not mounted when issuing a
  * DUPLICATE command », RMAN-05001 « auxiliary file name ... conflicts
- * with a file used by the target database », RMAN-06171 « not connected
- * to auxiliary database », et pour PREVIEW les trois lignes « recovery
+ * with a file used by the target database », RMAN-06174 « not connected
+ * to auxiliary database » (RMAN-06171 dans la documentation ; la version 23.26.4 imprime 06174), et pour PREVIEW les trois lignes « recovery
  * will be done up to SCN / Media recovery start SCN is / Recovery must
  * be done beyond SCN ... to clear datafile fuzziness ».
  *
@@ -165,12 +165,12 @@ describe('DUPLICATE ... FOR STANDBY', () => {
     expect(lab.sql(lab.dr, 'SELECT database_role FROM v$database;')).toContain('PRIMARY');
   });
 
-  it('sans session AUXILIARY, la duplication est refusee (RMAN-06171)', () => {
+  it('sans session AUXILIARY, la duplication est refusee (RMAN-06174)', () => {
     primaryWithOneRow();
     auxiliaryInNomount();
     const out = duplicateFromProd(DUPLICATE_FULL, false);
     expect(out).toContain('RMAN-05501: aborting duplication of target database');
-    expect(out).toContain('RMAN-06171: not connected to auxiliary database');
+    expect(out).toContain('RMAN-06174: not connected to auxiliary database');
   });
 
   it('une auxiliaire deja MONTEE est refusee (RMAN-05500)', () => {
@@ -197,7 +197,7 @@ describe('DUPLICATE ... FOR STANDBY', () => {
   it('TEMOIN — la forme clone DUPLICATE ... TO AUX reste servie', () => {
     primaryWithOneRow();
     rman(lab.prod, ['BACKUP DATABASE;', 'EXIT;']);
-    const out = rman(lab.prod, ['DUPLICATE TARGET DATABASE TO AUX;', 'EXIT;']);
+    const out = rman(lab.prod, ['CONNECT AUXILIARY /;', 'DUPLICATE TARGET DATABASE TO AUX;', 'EXIT;']);
     expect(out).toContain('Finished Duplicate Db at');
     expect(out).toContain('restore clone database');
   });
