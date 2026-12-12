@@ -76,8 +76,12 @@ registerView({
       if (!subprogram && unit.type !== 'PACKAGE BODY') continue;
       if (unit.type === 'PACKAGE BODY') add(unit.schema, unit.name, unit.type, unit.schema, unit.name, 'PACKAGE');
       if (STANDARD_TYPES.test(`${unit.body} ${unit.returnType ?? ''} ${unit.parameters.map(p => p.dataType).join(' ')}`)) add(unit.schema, unit.name, unit.type, 'SYS', 'STANDARD', 'PACKAGE');
-      if (subprogram) add(unit.schema, unit.name, unit.type, 'SYS', 'SYS_STUB_FOR_PURITY_ANALYSIS', 'PACKAGE');
       sqlReferences(unit.schema, unit.name, unit.type, unit.body);
+      for (const supplied of scrubbed(unit.body).matchAll(/(?<![\w.])((?:DBMS|UTL)_\w+)\s*\./gi)) {
+        add(unit.schema, unit.name, unit.type, 'SYS', supplied[1].toUpperCase(), 'PACKAGE');
+        add(unit.schema, unit.name, unit.type, 'SYS', 'STANDARD', 'PACKAGE');
+      }
+      if (subprogram && rows.some(row => row[0] === unit.schema && row[1] === unit.name && row[2] === unit.type && row[4] !== 'STANDARD')) add(unit.schema, unit.name, unit.type, 'SYS', 'SYS_STUB_FOR_PURITY_ANALYSIS', 'PACKAGE');
     }
 
     return queryResult(
