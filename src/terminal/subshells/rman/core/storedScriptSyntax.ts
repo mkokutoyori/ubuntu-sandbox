@@ -1,6 +1,6 @@
 import type { RmanError } from './RmanError';
 import { RMAN_VERB_KEYWORDS } from './verbKeywords';
-import { incompleteCommandExpectation, keywordExpectationBefore } from './measuredIncompleteCommands';
+import { incompleteCommandExpectation, keywordExpectationAfterValue, keywordExpectationBefore } from './measuredIncompleteCommands';
 import { strayWordAfterPrefix } from './measuredStrayWords';
 import {
   RMAN_ERRORS, RMAN_LIST_KEYWORDS, RMAN_SCRIPT_BODY_KEYWORDS, RMAN_TOP_LEVEL_KEYWORDS, rmanFailure, rmanMessage, rmanStack,
@@ -403,18 +403,32 @@ export function releaseChannelNameError(statement: string): RmanError | null {
   return named === null ? null : identifierError('identifier', ';', statement.trimEnd().length - named[1].length + 1, named[1]);
 }
 
-export function trailingStrayWordError(statement: string): RmanError | null {
-  const stray = keywordExpectationBefore(statement);
-  const offered = stray === undefined ? [] : stray.list.split(',').map(item => item.trim().split(/\s+/)[0].toLowerCase());
-  return stray === undefined || KNOWN_KEYWORDS.has(stray.word.toLowerCase()) || offered.includes(stray.word.toLowerCase())
+const KEYWORDS_ABSENT_FROM_THE_MEASURED_LISTS: ReadonlySet<string> = new Set(['service', 'plugin', 'xml', 'rman', 'blockrecover', 'transport', 'logseq']);
+
+function strayWordAfterValue(statement: string): RmanError | null {
+  const stray = keywordExpectationAfterValue(statement);
+  return stray === undefined || KNOWN_KEYWORDS.has(stray.word.toLowerCase()) || KEYWORDS_ABSENT_FROM_THE_MEASURED_LISTS.has(stray.word.toLowerCase())
     ? null
     : identifierError('identifier', stray.list, statement.trimEnd().length - stray.word.length + 1, stray.word);
 }
 
+export function trailingStrayWordError(statement: string): RmanError | null {
+  const stray = keywordExpectationBefore(statement);
+  const offered = stray === undefined ? [] : stray.list.split(',').map(item => item.trim().split(/\s+/)[0].toLowerCase());
+  return stray === undefined || KNOWN_KEYWORDS.has(stray.word.toLowerCase()) || KEYWORDS_ABSENT_FROM_THE_MEASURED_LISTS.has(stray.word.toLowerCase()) || offered.includes(stray.word.toLowerCase())
+    ? null
+    : identifierError('identifier', stray.list, statement.trimEnd().length - stray.word.length + 1, stray.word);
+}
+
+const FAILURE_ADVISOR_COMMANDS = /^(?:LIST|ADVISE|REPAIR|CHANGE)\s+FAILURE\b/i;
+
 export function strayWordStatementError(statement: string): RmanError | null {
+  if (FAILURE_ADVISOR_COMMANDS.test(statement.trim())) return null;
   for (const token of statement.matchAll(/\S+/g)) {
     if (token.index === 0) continue;
-    const error = trailingStrayWordError(statement.slice(0, token.index + token[0].length));
+    const truncated = statement.slice(0, token.index + token[0].length);
+    if (/['",]/.test(truncated)) return null;
+    const error = trailingStrayWordError(truncated) ?? strayWordAfterValue(truncated);
     if (error !== null) return error;
   }
   return null;
