@@ -1554,7 +1554,7 @@ export class OracleDatabase implements SqlCommandHost {
 
       flush();
       if (!outcome.ok && outcome.error) {
-        const compileFailure = /^PLS-(00221|00201|00302|00363|00905): (?:(?:identifier |component |expression )?'([^']+)'|object (?:[\w$#]+\.)?([\w$#]+) is invalid)/.exec(outcome.error.message);
+        const compileFailure = /^PLS-(00221|00201|00302|00306|00363|00905): (?:(?:identifier |component |expression |wrong number or types of arguments in call to )?'([^']+)'|object (?:[\w$#]+\.)?([\w$#]+) is invalid)/.exec(outcome.error.message);
         if (compileFailure !== null) {
           const line = outcome.error.line ?? 1;
           const text = (sql.split('\n')[line - 1] ?? '').toUpperCase();
@@ -1563,9 +1563,9 @@ export class OracleDatabase implements SqlCommandHost {
           const statement = compileFailure[1] !== '00221' ? (text.lastIndexOf('GOTO', named) >= 0 ? text.lastIndexOf('GOTO', named) : boundary === undefined ? Math.max(0, named) : boundary.index! + boundary[0].length) : named;
           const at = (offset: number): readonly [string, string] => [String(line), String(offset < 0 ? 1 : offset + 1)];
           const detail = outcome.error.message.replace(/^PLS-\d+: /, '');
-          return emptyResult(`${oracleError(ORACLE_ERRORS.ORA_06550, ...at(named), compileFailure[1], detail)}\n${oracleError(ORACLE_ERRORS.ORA_06550, ...at(statement), '', '').split('\n')[0]}\nPL/SQL: Statement ignored`);
+          return emptyResult(`${oracleError(ORACLE_ERRORS.ORA_06550, ...at(compileFailure[1] === '00306' ? statement : named), compileFailure[1], detail)}\n${oracleError(ORACLE_ERRORS.ORA_06550, ...at(statement), '', '').split('\n')[0]}\nPL/SQL: Statement ignored`);
         }
-        const failed = emptyResult(/^ORA-01422/.test(outcome.error.message) ? outcome.error.message : `${outcome.error.message}\nORA-06512: at line ${outcome.error.line ?? 1}`);
+        const failed = emptyResult(`${outcome.error.message}\nORA-06512: at line ${outcome.error.line ?? 1}`);
         if (ctx.serverOutput && output.length > 0) failed.printedBefore = [...output];
         return failed;
       }

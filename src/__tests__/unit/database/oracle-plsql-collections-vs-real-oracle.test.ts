@@ -53,7 +53,7 @@ describe('collections', () => {
 describe('conversions and dynamic SQL', () => {
   it('raises VALUE_ERROR for a character-to-number conversion in PL/SQL', async () => {
     const out = flat(await block("DECLARE n NUMBER; BEGIN n := TO_NUMBER('abc'); EXCEPTION WHEN VALUE_ERROR THEN DBMS_OUTPUT.PUT_LINE('ve ' || SQLERRM); END;"));
-    expect(out).toContain('ve ORA-06502: PL/SQL: value or conversion error: character to number conversion error');
+    expect(out).toContain('ve ORA-06502: PL/SQL: numeric or value error: character to number conversion error');
   });
   it('accepts a number format in TO_NUMBER inside a block', async () => {
     expect(flat(await block("DECLARE n NUMBER; BEGIN n := TO_NUMBER('1,234.5', '9,999.9'); DBMS_OUTPUT.PUT_LINE(n); END;"))).toContain('1234.5');

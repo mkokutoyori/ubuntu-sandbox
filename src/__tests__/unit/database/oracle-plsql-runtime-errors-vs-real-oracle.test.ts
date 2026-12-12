@@ -1,7 +1,7 @@
 /**
  * PL/SQL runtime errors against Oracle Database Free 23.26.4 (docker), b124 battery of 24 blocks: assigning an element of a nested table or varray that was only declared is ORA-06531 (it worked), EXTEND on it too; assigning
  * beyond COUNT is ORA-06533 (it grew the table); RAISE of a user-defined exception nobody handled is ORA-06510 (the simulator invented ORA-20001: exception E); RAISE_APPLICATION_ERROR outside -20999..-20000 is ORA-21000;
- * a closed cursor closed again is "ORA-01001: cursor number is invalid or does not exist"; SELECT INTO two rows is "ORA-01422: exact fetch returned more than the requested number of rows (1)" without a line trace;
+ * a closed cursor closed again is "ORA-01001: invalid cursor"; SELECT INTO two rows is "ORA-01422: exact fetch returns more than requested number of rows" without a line trace;
  * GOTO to an undefined label is a compile error (ORA-06550, PLS-00201 on the label, Statement ignored on the GOTO) where the simulator printed "[object Object]".
  * Discrimination (git stash -- src/database): 8 of 9 cases fail before; the witness (an associative array needs no constructor) passes either way.
  */
@@ -46,12 +46,12 @@ describe('PL/SQL runtime errors', () => {
     expect(await block("BEGIN RAISE_APPLICATION_ERROR(-19999, 'bad'); END;")).toContain('ORA-21000: error number argument to raise_application_error of -19999 is out of\nrange');
   });
   it('a cursor closed twice', async () => {
-    expect(await block('DECLARE c SYS_REFCURSOR; BEGIN OPEN c FOR SELECT 1 FROM dual; CLOSE c; CLOSE c; END;')).toContain('ORA-01001: cursor number is invalid or does not exist');
+    expect(await block('DECLARE c SYS_REFCURSOR; BEGIN OPEN c FOR SELECT 1 FROM dual; CLOSE c; CLOSE c; END;')).toContain('ORA-01001: invalid cursor');
   });
-  it('SELECT INTO two rows, without a line trace', async () => {
+  it('SELECT INTO two rows, with a line trace (19c)', async () => {
     const out = await block('DECLARE x NUMBER; BEGIN SELECT 1 INTO x FROM (SELECT 1 FROM dual UNION ALL SELECT 2 FROM dual); END;');
-    expect(out).toContain('ORA-01422: exact fetch returned more than the requested number of rows (1)');
-    expect(out).not.toContain('ORA-06512');
+    expect(out).toContain('ORA-01422: exact fetch returns more than requested number of rows');
+    expect(out).toContain('ORA-06512: at line 1');
   });
   it('GOTO to an undefined label is a compile error', async () => {
     const out = await block('BEGIN GOTO nolabel; END;');

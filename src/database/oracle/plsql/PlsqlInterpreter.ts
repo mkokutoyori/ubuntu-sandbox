@@ -228,17 +228,17 @@ export class PlsqlInterpreter {
     const floating = binaryFloatingTypeNamed(base);
     if (floating !== null) {
       const converted = typeof value === 'number' ? toBinaryFloating(value, floating) : parseBinaryFloating(String(value), floating);
-      if (converted === undefined) throw new PlsqlException('VALUE_ERROR', 6502, 'ORA-06502: PL/SQL: value or conversion error: character to number conversion error');
+      if (converted === undefined) throw new PlsqlException('VALUE_ERROR', 6502, 'ORA-06502: PL/SQL: numeric or value error: character to number conversion error');
       return converted;
     }
     if (base.startsWith('NUMBER') || base === 'INTEGER' || base === 'INT' || base === 'PLS_INTEGER'
       || base === 'BINARY_INTEGER' || base === 'SIMPLE_INTEGER' || base === 'FLOAT' || base === 'DEC' || base === 'DECIMAL' || base === 'NUMERIC' || base === 'SMALLINT') {
       const n = typeof value === 'number' ? value : Number(value);
-      if (typeof value === 'string' && isNaN(n)) throw new PlsqlException('VALUE_ERROR', 6502, 'ORA-06502: PL/SQL: value or conversion error: character to number conversion error');
+      if (typeof value === 'string' && isNaN(n)) throw new PlsqlException('VALUE_ERROR', 6502, 'ORA-06502: PL/SQL: numeric or value error: character to number conversion error');
       if (isNaN(n)) return null;
       if (/^(?:PLS_INTEGER|BINARY_INTEGER|SIMPLE_INTEGER)$/.test(base) && Math.abs(n) > PLS_INTEGER_LIMIT) throw new PlsqlException('NUMERIC_OVERFLOW', 1426, 'ORA-01426: numeric overflow');
       const precision = base === 'NUMBER' ? type.args[0] : undefined;
-      if (precision !== undefined && Math.abs(Math.round(n * 10 ** (type.args[1] ?? 0)) / 10 ** (type.args[1] ?? 0)) >= 10 ** (precision - (type.args[1] ?? 0))) throw new PlsqlException('VALUE_ERROR', 6502, 'ORA-06502: PL/SQL: value or conversion error: number precision too large');
+      if (precision !== undefined && Math.abs(Math.round(n * 10 ** (type.args[1] ?? 0)) / 10 ** (type.args[1] ?? 0)) >= 10 ** (precision - (type.args[1] ?? 0))) throw new PlsqlException('VALUE_ERROR', 6502, 'ORA-06502: PL/SQL: numeric or value error: number precision too large');
       return n;
     }
     if (base === 'BOOLEAN') return typeof value === 'boolean' ? value : null;
@@ -246,7 +246,7 @@ export class PlsqlInterpreter {
       || base.startsWith('NCHAR') || base === 'STRING' || base === 'CLOB' || base === 'LONG') {
       const text = value instanceof Date ? value.toISOString() : String(value);
       const limit = base.startsWith('VARCHAR') || base.startsWith('NVARCHAR') ? type.args[0] : undefined;
-      if (limit !== undefined && text.length > limit) throw new PlsqlException('VALUE_ERROR', 6502, 'ORA-06502: PL/SQL: value or conversion error: character string buffer too small');
+      if (limit !== undefined && text.length > limit) throw new PlsqlException('VALUE_ERROR', 6502, 'ORA-06502: PL/SQL: numeric or value error: character string buffer too small');
       return text;
     }
     if (base === 'DATE' || base.startsWith('TIMESTAMP')) {
@@ -509,7 +509,7 @@ export class PlsqlInterpreter {
 
   private execOpen(name: string, args: CallArg[], scope: Scope): void {
     const decl = scope.findCursorDecl(name);
-    if (!decl) throw new PlsqlException('INVALID_CURSOR', 1001, 'ORA-01001: cursor number is invalid or does not exist');
+    if (!decl) throw new PlsqlException('INVALID_CURSOR', 1001, 'ORA-01001: invalid cursor');
     const existing = scope.findCursor(name);
     if (existing && existing.isOpen) throw new PlsqlException('CURSOR_ALREADY_OPEN', 6511, 'ORA-06511: PL/SQL: cursor already open');
     const childScope = scope.child();
@@ -537,7 +537,7 @@ export class PlsqlInterpreter {
 
   private execFetch(s: Extract<Stmt, { kind: 'fetch' }>, scope: Scope): void {
     const cur = scope.findCursor(s.cursorName);
-    if (!cur || !cur.isOpen) throw new PlsqlException('INVALID_CURSOR', 1001, 'ORA-01001: cursor number is invalid or does not exist');
+    if (!cur || !cur.isOpen) throw new PlsqlException('INVALID_CURSOR', 1001, 'ORA-01001: invalid cursor');
     const rows = cur.rows ?? [];
     if (s.bulk) {
       const limit = s.limit ? Number(this.evalExpr(s.limit, scope)) : Infinity;
@@ -551,6 +551,7 @@ export class PlsqlInterpreter {
       const coll = this.resolveTarget(target, scope);
       if (coll instanceof PlsqlCollection) {
         coll.entries.clear();
+        coll.initialized = true;
         collected.forEach((r, idx) => coll.entries.set(idx + 1, this.bulkElement(coll, cur.columns ?? [], r, scope)));
       }
       return;
@@ -584,7 +585,7 @@ export class PlsqlInterpreter {
 
   private execClose(name: string, scope: Scope): void {
     const cur = scope.findCursor(name);
-    if (!cur || !cur.isOpen) throw new PlsqlException('INVALID_CURSOR', 1001, 'ORA-01001: cursor number is invalid or does not exist');
+    if (!cur || !cur.isOpen) throw new PlsqlException('INVALID_CURSOR', 1001, 'ORA-01001: invalid cursor');
     cur.isOpen = false;
     cur.rows = null;
     cur.position = -1;
@@ -598,12 +599,13 @@ export class PlsqlInterpreter {
       const coll = this.resolveTarget(target, scope);
       if (coll instanceof PlsqlCollection) {
         coll.entries.clear();
+        coll.initialized = true;
         rs.rows.forEach((r, idx) => coll.entries.set(idx + 1, this.bulkElement(coll, rs.columns, r, scope)));
       }
       return;
     }
     if (rs.rows.length === 0) throw new PlsqlException('NO_DATA_FOUND', 1403, 'ORA-01403: no data found');
-    if (rs.rows.length > 1) throw new PlsqlException('TOO_MANY_ROWS', 1422, 'ORA-01422: exact fetch returned more than the requested number of rows (1)');
+    if (rs.rows.length > 1) throw new PlsqlException('TOO_MANY_ROWS', 1422, 'ORA-01422: exact fetch returns more than requested number of rows');
     const row = rs.rows[0];
     if (s.intoTargets.length === 1 && this.targetIsRecord(s.intoTargets[0], scope)) {
       const rec = new PlsqlRecord('ROW');
@@ -638,12 +640,13 @@ export class PlsqlInterpreter {
         const coll = this.resolveTarget(s.intoTargets[0], scope);
         if (coll instanceof PlsqlCollection) {
           coll.entries.clear();
+          coll.initialized = true;
           rs.rows.forEach((r, idx) => coll.entries.set(idx + 1, this.bulkElement(coll, rs.columns, r, scope)));
         }
         return;
       }
       if (rs.rows.length === 0) throw new PlsqlException('NO_DATA_FOUND', 1403, 'ORA-01403: no data found');
-      if (rs.rows.length > 1) throw new PlsqlException('TOO_MANY_ROWS', 1422, 'ORA-01422: exact fetch returned more than the requested number of rows (1)');
+      if (rs.rows.length > 1) throw new PlsqlException('TOO_MANY_ROWS', 1422, 'ORA-01422: exact fetch returns more than requested number of rows');
       s.intoTargets.forEach((t, i) => this.execAssign(t, rs.rows[0][i] ?? null, scope));
       return;
     }
@@ -676,6 +679,12 @@ export class PlsqlInterpreter {
       throw new PlsqlException('USER_DEFINED', code, `${codeStr}: ${message}`, true);
     }
 
+    if (up.startsWith('DBMS_OUTPUT.')) {
+      const member = up.slice('DBMS_OUTPUT.'.length);
+      const arity: Record<string, readonly number[]> = { PUT_LINE: [1], PUT: [1], NEW_LINE: [0], ENABLE: [0, 1], DISABLE: [0], GET_LINE: [2], GET_LINES: [2] };
+      if (arity[member] === undefined) throw new PlsqlException('USER_DEFINED', 6550, `PLS-00302: component '${member}' must be declared`);
+      if (!arity[member].includes(args.length)) throw new PlsqlException('USER_DEFINED', 6550, `PLS-00306: wrong number or types of arguments in call to '${member}'`);
+    }
     if (up === 'DBMS_OUTPUT.PUT_LINE') {
       this.host.putLine(this.toText(args.length ? this.evalExpr(args[0].value, scope) : ''));
       return;
@@ -697,6 +706,7 @@ export class PlsqlInterpreter {
     if (up === 'DBMS_OUTPUT.GET_LINES' && this.host.takeOutputLines !== undefined) {
       const taken = this.host.takeOutputLines(Number(this.evalExpr(args[1].value, scope)));
       const collection = new PlsqlCollection('DBMS_OUTPUT.CHARARR', 'assoc', null, false);
+      collection.initialized = true;
       taken.forEach((line, index) => collection.entries.set(index + 1, line));
       const linesTarget = this.exprToTarget(args[0].value);
       const countTarget = this.exprToTarget(args[1].value);
@@ -1093,6 +1103,7 @@ export class PlsqlInterpreter {
     const slot = scope.findSlot(up);
     if (slot && slot.value instanceof PlsqlCollection) {
       const coll = slot.value;
+      if (!coll.initialized && ['COUNT', 'FIRST', 'LAST', 'LIMIT'].includes(attr)) throw new PlsqlException('COLLECTION_IS_NULL', 6531, 'ORA-06531: Reference to uninitialized collection');
       switch (attr) {
         case 'COUNT': return coll.count();
         case 'FIRST': return coll.first();
@@ -1118,6 +1129,7 @@ export class PlsqlInterpreter {
     if (obj instanceof PlsqlRecord) return obj.fields.get(name.toUpperCase())?.value ?? null;
     if (obj instanceof PlsqlCollection) {
       const m = name.toUpperCase();
+      if (!obj.initialized && ['COUNT', 'FIRST', 'LAST', 'LIMIT'].includes(m)) throw new PlsqlException('COLLECTION_IS_NULL', 6531, 'ORA-06531: Reference to uninitialized collection');
       if (m === 'COUNT') return obj.count();
       if (m === 'FIRST') return obj.first();
       if (m === 'LAST') return obj.last();
@@ -1273,6 +1285,7 @@ export class PlsqlInterpreter {
     const slot = scope.findSlot(baseName);
     if (!slot || !(slot.value instanceof PlsqlCollection)) return { handled: false, value: null };
     const coll = slot.value;
+    if (!coll.initialized && method !== 'EXISTS') throw new PlsqlException('COLLECTION_IS_NULL', 6531, 'ORA-06531: Reference to uninitialized collection');
     switch (method) {
       case 'COUNT': return { handled: true, value: coll.count() };
       case 'FIRST': return { handled: true, value: coll.first() };
@@ -1309,7 +1322,7 @@ export class PlsqlInterpreter {
         if (args.length > 1) return { handled: false, value: null };
         return h(typeof v === 'number' ? String(v) : this.toText(v));
       }
-      case 'TO_NUMBER': { const v = ev(0); if (v === null) return h(null); const model = args.length > 1 ? ev(1) : null; const n = model !== null && model !== undefined ? parseNumberModel(String(v), String(model)) : Number(v); if (isNaN(n)) throw new PlsqlException('VALUE_ERROR', 6502, 'ORA-06502: PL/SQL: value or conversion error: character to number conversion error'); return h(n); }
+      case 'TO_NUMBER': { const v = ev(0); if (v === null) return h(null); const model = args.length > 1 ? ev(1) : null; const n = model !== null && model !== undefined ? parseNumberModel(String(v), String(model)) : Number(v); if (isNaN(n)) throw new PlsqlException('VALUE_ERROR', 6502, 'ORA-06502: PL/SQL: numeric or value error: character to number conversion error'); return h(n); }
       case 'SQLCODE': return h(this.sqlcode);
       case 'SQLERRM': { if (args.length) { const c = num(0); const pre = matchPredefinedException(`ORA-${String(Math.abs(c)).padStart(5, '0')}`); return h(pre ? pre.defaultMessage : `ORA-${String(Math.abs(c)).padStart(5, '0')}: Message ${Math.abs(c)} not found`); } return h(this.sqlerrm); }
       case 'SYSDATE': case 'CURRENT_DATE': return h(this.clockDate(up));
