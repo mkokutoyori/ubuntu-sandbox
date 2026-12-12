@@ -106,6 +106,7 @@ export interface SQLPlusSettings {
   sqlcase: SqlCase;
   suffix: string;
   cmdsep: string;
+  sqlprefix: string;
 }
 
 type SqlCase = 'MIXED' | 'LOWER' | 'UPPER';
@@ -122,9 +123,11 @@ const DEFAULT_SQL_TERMINATOR = ';';
 
 const DEFAULT_COMMAND_SEPARATOR = ';';
 
+const DEFAULT_SQL_PREFIX = '#';
+
 const MAXIMUM_ARRAYSIZE = 5000;
 
-const ABBREVIATED_SET_OPTIONS: ReadonlyArray<readonly [string, number]> = [['ARRAYSIZE', 5], ['CMDSEP', 4], ['SQLCASE', 4], ['SQLTERMINATOR', 4], ['SUFFIX', 3]];
+const ABBREVIATED_SET_OPTIONS: ReadonlyArray<readonly [string, number]> = [['ARRAYSIZE', 5], ['CMDSEP', 4], ['SQLCASE', 4], ['SQLPREFIX', 6], ['SQLPROMPT', 4], ['SQLTERMINATOR', 4], ['SUFFIX', 3]];
 
 const setOptionNamed = (word: string): string => ABBREVIATED_SET_OPTIONS.find(([name, shortest]) => word.length >= shortest && name.startsWith(word))?.[0] ?? word;
 
@@ -463,6 +466,7 @@ export class SQLPlusSession {
       sqlcase: 'MIXED',
       suffix: 'sql',
       cmdsep: '',
+      sqlprefix: DEFAULT_SQL_PREFIX,
     };
   }
 
@@ -1052,6 +1056,7 @@ export class SQLPlusSession {
     const separatedCommand = this.separatedCommandPending;
     this.separatedCommandPending = false;
     if (this.blockCommentOpen) return this.afterBlockComment(line.trim());
+    if (this.settings.sqlprefix !== '' && line.startsWith(this.settings.sqlprefix)) return this.prefixedCommand(line.slice(this.settings.sqlprefix.length));
     if (this.commandContinuation !== null && !this.plsqlMode && this.sqlBuffer.length === 0) {
       line = `${this.commandContinuation} ${line.trimEnd()}`;
       this.commandContinuation = null;
@@ -1598,6 +1603,28 @@ export class SQLPlusSession {
     return this.plsqlMode || this.sqlBuffer.length > 0;
   }
 
+  private prefixedCommand(text: string): SQLPlusResult {
+    if (!this.collecting()) return text.trim() === '' ? this.ok() : this.dispatchLine(text);
+    const entered = { sqlBuffer: this.sqlBuffer, lineNumber: this.lineNumber, plsqlMode: this.plsqlMode, plsqlUnitMode: this.plsqlUnitMode, plsqlDepth: this.plsqlDepth };
+    this.lastStatement = this.sqlBuffer.trim();
+    this.editLine = Math.max(0, this.lastStatement.split('\n').length - 1);
+    const stillEntering = (result: SQLPlusResult): SQLPlusResult => ({ ...result, needsMoreInput: true, prompt: `  ${this.lineNumber}  ` });
+    if (text.trim() === '') return stillEntering(this.ok());
+    this.sqlBuffer = '';
+    this.lineNumber = 0;
+    this.plsqlMode = false;
+    this.plsqlUnitMode = false;
+    this.plsqlDepth = 0;
+    const result = this.dispatchLine(text);
+    if (this.commands.some(command => (command.name === '/' || command.name === 'RUN') && command.matches(text.trim().toUpperCase(), text.trim()))) return result;
+    this.sqlBuffer = entered.sqlBuffer;
+    this.lineNumber = entered.lineNumber;
+    this.plsqlMode = entered.plsqlMode;
+    this.plsqlUnitMode = entered.plsqlUnitMode;
+    this.plsqlDepth = entered.plsqlDepth;
+    return stillEntering(result);
+  }
+
   private runStatement(text: string): SQLPlusResult {
     if (!opensPlsqlBlock(text)) return this.executeSql(text);
     const executed = text.replace(/;\s*$/, '');
@@ -1973,7 +2000,7 @@ export class SQLPlusSession {
     'LINESIZE', 'LIN', 'PAGESIZE', 'PAGES', 'FEEDBACK', 'FEED', 'HEADING', 'HEAD', 'HEADI', 'HEADIN', 'ECHO', 'VERIFY', 'VER', 'TIMING', 'TIMI', 'TIME', 'TRIMSPOOL', 'TRIMS',
     'TRIMOUT', 'TRIMOU', 'TRIMO', 'TRIM', 'TAB', 'AUTOCOMMIT', 'AUTO', 'LONG', 'LONGCHUNKSIZE', 'NUMFORMAT', 'NUMF', 'NUMWIDTH', 'NUM', 'COLSEP', 'TERMOUT', 'TERM', 'UNDERLINE', 'UND', 'ARRAYSIZE', 'ARRAY',
     'DEFINE', 'DEF', 'SCAN', 'SERVEROUTPUT', 'SERVEROUT', 'SPACE', 'NULL', 'WRAP', 'WRA', 'PAUSE', 'ESCAPE', 'ESC', 'NEWPAGE', 'NEWPAG', 'NEWPA', 'NEWP',
-    'CMDSEP', 'SQLCASE', 'SQLTERMINATOR', 'SUFFIX',
+    'CMDSEP', 'SQLCASE', 'SQLTERMINATOR', 'SUFFIX', 'SQLPREFIX',
   ]);
 
   private handleSet(args: string): SQLPlusResult {
@@ -2027,6 +2054,12 @@ export class SQLPlusSession {
         const character = this.separatorCharacter('cmdsep', value, DEFAULT_COMMAND_SEPARATOR);
         if (typeof character !== 'string') return character;
         this.settings.cmdsep = character;
+        break;
+      }
+      case 'SQLPREFIX': {
+        const character = this.separatorCharacter('sqlprefix', value, DEFAULT_SQL_PREFIX);
+        if (typeof character !== 'string') return character;
+        this.settings.sqlprefix = character;
         break;
       }
       case 'SQLCASE': {
@@ -2471,6 +2504,7 @@ export class SQLPlusSession {
       case 'SQLCASE': return `sqlcase ${this.settings.sqlcase}`;
       case 'SUFFIX': return `suffix "${this.settings.suffix}"`;
       case 'CMDSEP': return this.settings.cmdsep === '' ? 'cmdsep OFF' : `cmdsep ${hex(this.settings.cmdsep)}`;
+      case 'SQLPREFIX': return this.settings.sqlprefix === '' ? 'sqlprefix OFF' : `sqlprefix ${hex(this.settings.sqlprefix)}`;
       case 'VERIFY': case 'VER': return `verify ${onOff(this.settings.verify)}`;
       case 'ECHO': return `echo ${onOff(this.settings.echo)}`;
       case 'COLSEP': return `colsep "${this.settings.colsep}"`;
