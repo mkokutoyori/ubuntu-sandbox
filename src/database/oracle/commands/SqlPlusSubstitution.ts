@@ -2,6 +2,7 @@ import { ORACLE_ERRORS } from '../OracleConfig';
 
 export interface SubstitutionCharacters {
   readonly define: string;
+  readonly concat: string;
   readonly escape: string;
   readonly scan: boolean;
 }
@@ -60,7 +61,8 @@ export function scanSubstitutions(text: string, characters: SubstitutionCharacte
         index = afterMarks;
         continue;
       }
-      const end = nameStart + name.length + (typed[nameStart + name.length] === '.' ? 1 : 0);
+      const nameEnd = nameStart + name.length;
+      const end = nameEnd + (characters.concat !== '' && typed.startsWith(characters.concat, nameEnd) ? characters.concat.length : 0);
       const symbol = name.toUpperCase();
       const value = lookup(symbol);
       if (value === undefined) {
