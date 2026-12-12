@@ -527,7 +527,7 @@ export class PlsqlParser {
     const high = this.parseExpr();
     if (this.isKw('SAVE')) { this.advance(); this.eatKw('EXCEPTIONS'); }
     const dml = this.parseStatement();
-    return { kind: 'forNum', label: null, varName, reverse: false, low, high, body: dml ? [dml] : [] };
+    return { kind: 'forNum', label: null, varName, reverse: false, low, high, body: dml ? [dml] : [], bulk: true };
   }
 
   private tryDetectRange(): boolean {
