@@ -429,11 +429,14 @@ export class RmanCommandDispatcher {
       { pattern: /^SWITCH DATAFILE (\d+) TO COPY$/i,                         command: new SwitchCommand('DATAFILE') },
       { pattern: /^SET DBID\s+(\d+)$/i,                                   command: new SetCommand('DBID') },
       { pattern: /^SET COMMAND ID TO '([^']*)'$/i,                       command: new SetCommand('COMMAND_ID') },
+      { pattern: /^SET BACKUP COPIES\s+(\d+)$/i,                         command: new SetCommand('BACKUP_COPIES') },
+      { pattern: /^SET ARCHIVELOG DESTINATION TO '([^']*)'$/i,           command: new SetCommand('ARCHIVELOG_DESTINATION') },
+      { pattern: /^SET AUTOLOCATE (ON|OFF)$/i,                           command: new SetCommand('AUTOLOCATE') },
+      { pattern: /^SET NOCFAU$/i,                                        command: new SetCommand('NOCFAU') },
       { pattern: /^SET ECHO (ON|OFF)$/i,                                  command: new SetCommand('ECHO') },
       { pattern: /^SET CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE (?:DISK|SBT) TO '([^']+)'$/i, command: new SetCommand('AUTOBACKUP_FORMAT') },
       { pattern: /^SET MAXCORRUPT FOR DATAFILE (\d+) TO (\d+)$/i,    command: new SetCommand('MAXCORRUPT') },
-      { pattern: /^SET UNTIL TIME '([^']+)'$/i,                     command: new SetCommand('UNTIL_TIME') },
-      { pattern: /^SET UNTIL SCN (\d+)$/i,                          command: new SetCommand('UNTIL_SCN')  },
+      { pattern: /^SET UNTIL (SCN|TIME|SEQUENCE)\s+(.+)$/i,              command: new SetCommand('UNTIL') },
       // CONNECT AUXILIARY — accepted no-op against the in-memory aux
       { pattern: /^CONNECT AUXILIARY(.*)$/i,                        command: new ConnectAuxiliaryCommand() },
       // RESYNC CATALOG — recopie le repertoire du fichier de controle

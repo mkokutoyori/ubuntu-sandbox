@@ -54,6 +54,7 @@ const REPOSITORY_NOTICE = 'using target database control file instead of recover
 const TARGET_LOOKUP_FAILURE = /^RMAN-(?:20201|20202|20215|20242|20230|06587)\b/;
 
 const SILENT_OPERATIONS: ReadonlySet<string> = new Set(['CROSSCHECK', 'DELETE_EXPIRED', 'DELETE_OBSOLETE']);
+const REPOSITORY_READING_LINE = 'executing command: SET MAX CORRUPT';
 const REPOSITORY_COMMAND = /^(SHOW|CONFIGURE|LIST|REPORT|SWITCH|SQL|DELETE|SHUTDOWN|CHANGE|CATALOG|CONVERT|SEND|ALLOCATE\s+CHANNEL\s+FOR\s+MAINTENANCE)\b/i;
 
 export class ReactiveRmanSubShell implements ISubShell {
@@ -271,7 +272,10 @@ export class ReactiveRmanSubShell implements ISubShell {
     const printsNotice = !this._repositoryNoticePrinted && !this._session.usesRecoveryCatalog
       && REPOSITORY_COMMAND.test(trimmed) && result.value.length > 0;
     if (printsNotice) this._repositoryNoticePrinted = true;
-    const output = this._channels.apply(upper, [...(printsNotice ? [REPOSITORY_NOTICE] : []), ...result.value, ...this._outputBuffer]);
+    const readingAt = this._repositoryNoticePrinted || this._session.usesRecoveryCatalog ? -1 : result.value.indexOf(REPOSITORY_READING_LINE);
+    const reported = readingAt === -1 ? result.value : [...result.value.slice(0, readingAt + 1), REPOSITORY_NOTICE, ...result.value.slice(readingAt + 1)];
+    if (readingAt !== -1) this._repositoryNoticePrinted = true;
+    const output = this._channels.apply(upper, [...(printsNotice ? [REPOSITORY_NOTICE] : []), ...reported, ...this._outputBuffer]);
     this._outputBuffer.length = 0;
     this._pendingDeletion = this._session.takeSuspendedDeletion?.() ?? null;
     this._spool.record(output);
