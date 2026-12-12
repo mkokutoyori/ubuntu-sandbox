@@ -17,7 +17,7 @@ registerView({
   query({ catalog }) {
     return queryResult(
       [
-        { name: 'GRANTEE', dataType: oracleVarchar2(30) },
+        { name: 'GRANTEE', dataType: oracleVarchar2(128) },
         { name: 'PRIVILEGE', dataType: oracleVarchar2(40) },
         { name: 'ADMIN_OPTION', dataType: oracleVarchar2(3) },
         { name: 'COMMON', dataType: oracleVarchar2(3) },
