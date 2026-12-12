@@ -23,4 +23,5 @@ export interface IRmanSession {
   ownsPendingShutdown?(): boolean;
   wallNow?(): Date;
   completionSources?(): RmanCompletionSources;
+  echoesCommands?(): boolean;
 }

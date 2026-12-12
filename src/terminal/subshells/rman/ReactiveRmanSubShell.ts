@@ -149,6 +149,8 @@ export class ReactiveRmanSubShell implements ISubShell {
 
   // ── ISubShell ────────────────────────────────────────────────────
 
+  get echoesCommands(): boolean { return this._session.echoesCommands?.() ?? true; }
+
   getPrompt(): string { return this._pendingDeletion === null ? 'RMAN> ' : this._pendingDeletion.prompt ?? RMAN_DELETE_CONFIRMATION_PROMPT; }
 
   getCompletions(line: string): string[] {
@@ -225,7 +227,8 @@ export class ReactiveRmanSubShell implements ISubShell {
     }
 
     const upper = trimmed.toUpperCase();
-    const exitNow = this._shouldExit || upper === 'EXIT' || upper === 'QUIT';
+    const statement = upper.replace(/\s*;+\s*$/, '');
+    const exitNow = this._shouldExit || statement === 'EXIT' || statement === 'QUIT';
 
     const printsNotice = !this._repositoryNoticePrinted && !this._session.usesRecoveryCatalog
       && REPOSITORY_COMMAND.test(trimmed) && result.value.length > 0;
@@ -358,7 +361,15 @@ export class ReactiveRmanSubShell implements ISubShell {
         break;
       case 'VALIDATION_REPORT':
         if (e.completion !== 'none') this._push(`channel ORA_DISK_1: ${e.completion ?? 'validation'} complete, elapsed time: ${formatElapsed(e.elapsedMs)}`);
-        if (e.files.length > 0) {
+        if (e.files.length > 0 && e.listing === 'archived logs') {
+          this._push('List of Archived Logs');
+          this._push('=====================');
+          this._push('Thrd Seq     Status Blocks Failing Blocks Examined Name');
+          this._push('---- ------- ------ -------------- --------------- ---------------');
+          for (const f of e.files) {
+            this._push(`${[padToWidth(String(f.thread ?? 1), 4), padToWidth(String(f.fileNo), 7), padToWidth(f.status, 6), padToWidth(String(f.markedCorrupt), 14), padToWidth(String(f.blocksExamined), 15)].join(' ')} ${f.path}`);
+          }
+        } else if (e.files.length > 0) {
           this._push(e.listing === 'copies' ? 'List of Datafile Copies' : 'List of Datafiles');
           this._push(e.listing === 'copies' ? '=======================' : '=================');
           for (const f of e.files) {

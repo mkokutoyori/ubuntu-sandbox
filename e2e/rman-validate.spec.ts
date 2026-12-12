@@ -42,7 +42,7 @@ test.describe('RMAN : VALIDATE (mesures sur RMAN 23.26)', () => {
     await typeCmd(page, 'rman target /');
     await typeCmd(page, 'shutdown immediate;');
     await typeCmd(page, 'startup mount;');
-    await typeCmd(page, "backup tablespace users tag 'T1';");
+    await typeCmd(page, "backup database tag 'T1';");
     await typeCmd(page, 'validate datafile 4;');
     const report = await modalText(page);
     const tail = report.slice(report.lastIndexOf('validate datafile 4;'));
@@ -63,7 +63,7 @@ test.describe('RMAN : VALIDATE (mesures sur RMAN 23.26)', () => {
     await typeCmd(page, 'rman target /');
     await typeCmd(page, 'shutdown immediate;');
     await typeCmd(page, 'startup mount;');
-    await typeCmd(page, "backup tablespace users tag 'T1';");
+    await typeCmd(page, "backup database tag 'T1';");
     await typeCmd(page, 'restore database validate;');
     const restore = await modalText(page);
     const restoreTail = restore.slice(restore.lastIndexOf('restore database validate;'));

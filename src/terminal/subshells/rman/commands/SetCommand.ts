@@ -19,7 +19,7 @@ import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
 
-export type SetMode = 'NEWNAME' | 'UNTIL_TIME' | 'UNTIL_SCN' | 'MAXCORRUPT' | 'DBID' | 'AUTOBACKUP_FORMAT' | 'COMMAND_ID';
+export type SetMode = 'NEWNAME' | 'UNTIL_TIME' | 'UNTIL_SCN' | 'MAXCORRUPT' | 'DBID' | 'AUTOBACKUP_FORMAT' | 'COMMAND_ID' | 'ECHO';
 
 export class SetCommand implements IRmanCommand<string[]> {
   readonly name = 'SET';
@@ -27,6 +27,11 @@ export class SetCommand implements IRmanCommand<string[]> {
 
   execute(args: string[], cmdCtx: RmanCommandContext): Result<string[], RmanError> {
     if (this.mode === 'COMMAND_ID') return ok(['executing command: SET COMMAND ID']);
+    if (this.mode === 'ECHO') {
+      const on = /^ON$/i.test((args[0] ?? '').trim());
+      if (cmdCtx.setEcho) cmdCtx.setEcho.value = on;
+      return ok([`echo set ${on ? 'on' : 'off'}`]);
+    }
     if (this.mode === 'UNTIL_TIME') {
       const raw = (args[0] ?? '').replace(/^'|'$/g, '').trim();
       if (!raw) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_SET_UNTIL_TIME));

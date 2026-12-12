@@ -73,7 +73,12 @@ export class ValidateCommand implements IRmanCommand<void> {
       case 'RECOVERY_FILES': {
         const sets = cmdCtx.catalog.listAll();
         if (sets.ok === false) return sets;
-        const holdsFiles = (cmdCtx.ctx.getArchivedLogs?.() ?? []).length > 0
+        const area = cmdCtx.ctx.getSpfileParam('db_recovery_file_dest');
+        const logs = cmdCtx.ctx.getArchivedLogs?.() ?? [];
+        const logsUnmeasured = this.scope === 'RECOVERY_AREA'
+          ? logs.some(log => area !== undefined && log.path.startsWith(`${area}/`))
+          : logs.some(log => !cmdCtx.ctx.vfs.fileExists(log.path));
+        const holdsFiles = logsUnmeasured
           || (this.scope !== 'ARCHIVELOG' && sets.value.sets.some(set => set.type === 'DATAFILECOPY' || (this.scope === 'RECOVERY_AREA' && set.type !== 'CONTROLFILECOPY')));
         if (holdsFiles) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_UNKNOWN_COMMAND, args[0] ?? this.scope));
         return engine.run(JobBuilder.validate({ scope: this.scope }));
