@@ -1964,7 +1964,8 @@ export class SQLPlusSession {
     let type: string | null = null;
 
     if (target) {
-      const parts = target.trim().split(/\s+/);
+      const typed = /^(PACKAGE\s+BODY|TYPE\s+BODY|\S+)\s+(\S+)$/i.exec(target.trim());
+      const parts = typed === null ? [target.trim()] : [typed[1].replace(/\s+/g, ' '), typed[2]];
       type = parts.length > 1 ? parts[0].toUpperCase() : null;
       const qualified = (parts.length > 1 ? parts[1] : parts[0]).toUpperCase();
       const dotted = qualified.split('.');

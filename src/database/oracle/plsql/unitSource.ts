@@ -265,7 +265,30 @@ function sourcePositionOf(unit: StoredUnitLike, sourceLines: readonly string[], 
   return positionOf(bodyAt + relative, lineStarts);
 }
 
-export function compileStoredUnit(unit: StoredUnitLike, sourceLines: readonly string[] = [], knownProcedures: ReadonlySet<string> = new Set(), relationExists: RelationCheck = ANY_RELATION): UnitCompilationResult {
+function invalidCallErrors(unit: StoredUnitLike, sourceLines: readonly string[], invalidUnits: ReadonlyMap<string, string>): PlsqlCompilationError[] {
+  const errors: PlsqlCompilationError[] = [];
+  const { text: flat, lineStarts: flatStarts } = flatSource(sourceLines);
+  const code = flat.replace(/'(?:[^']|'')*'/g, quoted => ' '.repeat(quoted.length));
+  const header = /\b(?:AS|IS)\b/i.exec(code);
+  const bodyStart = header === null ? 0 : header.index + header[0].length;
+  for (const [name, qualified] of invalidUnits) {
+    if (name === unit.name.toUpperCase()) continue;
+    const occurrence = new RegExp(`(?:^|[^\\w.])(${name.replace(/[$#]/g, '\\$&')})(?![\\w$#])`, 'i').exec(code.slice(bodyStart));
+    if (occurrence === null) continue;
+    const identifierAt = bodyStart + occurrence.index + occurrence[0].length - name.length;
+    const boundaries = [...code.slice(0, identifierAt).matchAll(/(?:;|\b(?:BEGIN|THEN|ELSE|LOOP)\b)\s*/gi)];
+    const last = boundaries[boundaries.length - 1];
+    const statement = positionOf(last === undefined ? identifierAt : last.index! + last[0].length, flatStarts);
+    const at = positionOf(identifierAt, flatStarts);
+    errors.push(
+      { ...statement, text: 'PL/SQL: Statement ignored', statement },
+      { ...at, text: `PLS-00905: object ${qualified} is invalid`, statement },
+    );
+  }
+  return errors;
+}
+
+export function compileStoredUnit(unit: StoredUnitLike, sourceLines: readonly string[] = [], knownProcedures: ReadonlySet<string> = new Set(), relationExists: RelationCheck = ANY_RELATION, invalidUnits: ReadonlyMap<string, string> = new Map()): UnitCompilationResult {
   if (unit.type !== 'PROCEDURE' && unit.type !== 'FUNCTION') {
     return { ok: true, errors: [] };
   }
@@ -278,7 +301,7 @@ export function compileStoredUnit(unit: StoredUnitLike, sourceLines: readonly st
   }
   try {
     const program = parsePlsql(`DECLARE ${buildSubprogramSource(unit)} BEGIN NULL; END;`);
-    const errors = [...semanticErrors(unit, program, sourceLines, knownProcedures), ...staticSqlErrors(program, sourceLines, relationExists)]
+    const errors = [...semanticErrors(unit, program, sourceLines, knownProcedures), ...staticSqlErrors(program, sourceLines, relationExists), ...invalidCallErrors(unit, sourceLines, invalidUnits)]
       .sort((a, b) => (a.statement ?? a).line - (b.statement ?? b).line || (a.statement ?? a).position - (b.statement ?? b).position);
     return errors.length === 0 ? { ok: true, errors: [] } : { ok: false, errors };
   } catch (e) {
