@@ -281,7 +281,7 @@ export class RmanCommandDispatcher {
       { pattern: /^VALIDATE CONTROLFILECOPY ALL$/i,       command: new ValidateCommand('CONTROLFILECOPY') },
       { pattern: /^VALIDATE CONTROLFILECOPY '([^']+)'$/i, command: new ValidateCommand('CONTROLFILECOPY') },
       { pattern: /^(VALIDATE ARCHIVELOG ALL)$/i,          command: new ValidateCommand('ARCHIVELOG') },
-      { pattern: /^(VALIDATE RECOVERY AREA)$/i,           command: new ValidateCommand('RECOVERY_AREA') },
+      { pattern: /^(VALIDATE (?:RECOVERY AREA|DB_RECOVERY_FILE_DEST))$/i, command: new ValidateCommand('RECOVERY_AREA') },
       { pattern: /^(VALIDATE RECOVERY FILES)$/i,          command: new ValidateCommand('RECOVERY_FILES') },
       { pattern: /^VALIDATE TABLESPACE (\S+)$/i,          command: new ValidateCommand('TABLESPACE') },
       { pattern: /^VALIDATE DATAFILE (\d+)$/i,            command: new ValidateCommand('DATAFILE') },
