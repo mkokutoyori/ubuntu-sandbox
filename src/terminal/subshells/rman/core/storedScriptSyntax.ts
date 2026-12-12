@@ -271,6 +271,11 @@ export function showTrailingError(statement: string): RmanError | null {
   return known ? identifierError(word.toLowerCase(), 'for, ;', column) : null;
 }
 
+function wordError(word: string, list: string, column: number): RmanError {
+  const known = KNOWN_KEYWORDS.has(word.toLowerCase());
+  return identifierError(known ? word.toLowerCase() : 'identifier', list, column, known ? undefined : word);
+}
+
 export function configureSyntaxError(statement: string): RmanError | null {
   const text = statement.trim();
   const end = text.length + 1;
@@ -279,8 +284,14 @@ export function configureSyntaxError(statement: string): RmanError | null {
     [/^CONFIGURE\s+DEVICE\s+TYPE\s+DISK\s+PARALLELISM$/i, () => identifierError(';', 'integer', end)],
     [/^CONFIGURE\s+DEVICE\s+TYPE\s+DISK\s+SPARSE$/i, () => identifierError(';', 'off, on', end)],
     [/^CONFIGURE\s+RETENTION\s+POLICY\s+TO\s+REDUNDANCY\s+([A-Za-z_]\w*)$/i, match => identifierError('identifier', 'integer, ', end - match[1].length, match[1])],
-    [/^CONFIGURE\s+RETENTION\s+POLICY\s+TO\s+NONE\s+([A-Za-z_]\w*)\b/i, match => identifierError(match[1].toLowerCase(), 'for, ;', match[0].length - match[1].length + 1)],
+    [/^CONFIGURE\s+RETENTION\s+POLICY\s+TO\s+NONE\s+([A-Za-z_]\w*)\b/i, match => wordError(match[1], 'for, ;', match[0].length - match[1].length + 1)],
     [/^CONFIGURE\s+BACKUP\s+OPTIMIZATION\s+(?!ON$|OFF$|CLEAR$)([A-Za-z_]\w*)$/i, match => identifierError('identifier', 'clear, off, on', end - match[1].length, match[1])],
+    [/^CONFIGURE\s+CONTROLFILE\s+AUTOBACKUP\s+(?!ON\b|OFF\b|CLEAR\b|FORMAT\b)([A-Za-z_]\w*)/i, match => wordError(match[1], 'clear, format, off, on', match[0].length - match[1].length + 1)],
+    [/^CONFIGURE\s+DEVICE\s+TYPE\s+DISK\s+BACKUP\s+TYPE\s+TO\s+(?!BACKUPSET\b|COMPRESSED\b|COPY\b)([A-Za-z_]\w*)/i, match => wordError(match[1], 'backupset, compressed, copy', match[0].length - match[1].length + 1)],
+    [/^CONFIGURE\s+ARCHIVELOG\s+DELETION\s+POLICY\s+TO\s+(?!APPLIED\b|BACKED\b|NONE\b|SHIPPED\b)([A-Za-z_]\w*)/i, match => wordError(match[1], 'applied, backed, none, shipped', match[0].length - match[1].length + 1)],
+    [/^CONFIGURE\s+ENCRYPTION\s+FOR\s+DATABASE\s+(?!ON\b|OFF\b|CLEAR\b)([A-Za-z_]\w*)/i, match => wordError(match[1], 'clear, off, on', match[0].length - match[1].length + 1)],
+    [/^CONFIGURE\s+MAXSETSIZE\s+TO\s+\d+(?![KMG]\b)([A-Za-z_]\w*)\b/i, match => wordError(match[1], 'for, g, k, m, ;', match[0].length - match[1].length + 1)],
+    [/^CONFIGURE\s+CHANNEL\s+\d+\s+DEVICE\s+TYPE\s+DISK$/i, () => identifierError(';', 'auxiliary, clear, connect, format, input, maxopenfiles, maxpiecesize, parms, rate, send, to', end)],
     [/^CONFIGURE\s+EXCLUDE\s+(CLEAR)\b/i, match => identifierError('clear', 'for', match[0].length - match[1].length + 1)],
     [/^CONFIGURE\s+AUXNAME\s+FOR\s+DATAFILE\s+(ALL)\b/i, match => identifierError('all', 'double-quoted-string, integer, single-quoted-string', match[0].length - match[1].length + 1)],
   ];
