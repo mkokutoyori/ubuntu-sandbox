@@ -1,4 +1,4 @@
-import { SHOW_OPTIONS_NOT_ANSWERED, SQLPLUS_OPTIONS } from '@/database/oracle/commands/SqlPlusOptions';
+import { SHOW_ERRORS_OBJECT_TYPES, SHOW_OPTIONS_NOT_ANSWERED, SQLPLUS_OPTIONS } from '@/database/oracle/commands/SqlPlusOptions';
 
 const ON_OFF = '{ON|OFF}';
 
@@ -25,7 +25,7 @@ export const SQLPLUS_COMMAND_TEMPLATES: readonly string[] = [
   'SET CONSTRAINTS {ALL|<constraint>} {IMMEDIATE|DEFERRED}',
   `SHOW/SHO {${SHOWN_OPTIONS.join('|')}}`,
   'SHOW/SHO {PARAMETER|PARAMETERS|SPPARAMETER|SPPARAMETERS} [<parameter>]',
-  'SHOW/SHO {ERRORS|ERR} [{FUNCTION|PROCEDURE|PACKAGE|PACKAGE BODY|TRIGGER|VIEW|TYPE|TYPE BODY} [<object>]]',
+  `SHOW/SHO ${options('ERRORS')} [{${SHOW_ERRORS_OBJECT_TYPES.join('|')}} <object>]`,
   '{DESCRIBE/DESC} <object>',
   'CONNECT/CONN {<user>|<connect_string>}',
   'DISCONNECT/DISC',

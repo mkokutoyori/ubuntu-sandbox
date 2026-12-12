@@ -20,6 +20,7 @@
 import { hostBannerTime, hostNowDate, hostNowMs, withHostClock, type OracleHostClock } from '../time/OracleHostClock';
 
 import { OracleDatabase } from '../OracleDatabase';
+import type { StoredUnitErrors } from '../OracleCatalog';
 import { OracleExecutor } from '../OracleExecutor';
 import { through, settle } from '../../engine/executor/Continuation';
 import { DEFAULT_OS_CONTEXT, type OsSecurityContext } from '../security/types';
@@ -27,7 +28,8 @@ import type { ResultSet, ColumnMeta } from '../../engine/executor/ResultSet';
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, oracleErrorCode } from '../OracleConfig';
 import { INVALID_LOGON, logonIsMalformed, SqlPlusLoginDialog } from './SqlPlusLoginDialog';
 import { SQLPLUS_COMPATIBILITY, SQLPLUS_COPYRIGHT_LINE, SQLPLUS_RELEASE_LINE, SQLPLUS_RELEASE_NUMBER, SQLPLUS_VERSION_LINE } from './SqlPlusRelease';
-import { SQLPLUS_OPTIONS, sqlplusOptionNamed } from './SqlPlusOptions';
+import { SHOW_ERRORS_OBJECT_TYPES, SHOW_ERRORS_USAGE, SQLPLUS_OPTIONS, sqlplusOptionNamed } from './SqlPlusOptions';
+import { identifierNamed, objectNameAsTyped, objectNameParts } from './SqlPlusObjectName';
 import { defineListing, type SqlPlusDefineValue } from './SqlPlusDefine';
 import { DEFAULT_PAGE_LABEL, UNDEFINED_TITLE, runTitleCommand, titleListing, type SqlPlusTitle } from './SqlPlusTitle';
 import { readsUserProfile, restrictedCommandLabel, type SqlPlusRestrictLevel } from './SqlPlusRestriction';
@@ -183,6 +185,10 @@ function elapsedLine(milliseconds: number): string {
 const MAXIMUM_SPACE = 10;
 
 const NEWPAGE_USAGE = 'Usage: SET NEWP[AGE] { 1 | n | NONE }';
+
+const DESCRIBE_USAGE = 'Usage: DESCRIBE [schema.]object[@db_link]';
+
+const COMPILATION_WARNING = /^Warning: .+ with compilation errors\.$/;
 const BLOCK_TERMINATOR = '.';
 const DEFAULT_ESCAPE_CHARACTER = '\\';
 
@@ -1394,10 +1400,8 @@ export class SQLPlusSession {
       },
       {
         name: 'DESCRIBE',
-        matches: (u) => /^DESC(?:R(?:I(?:B(?:E)?)?)?)?\s/.test(u),
-        run: (trimmed) => {
-          return this.handleDescribe(trimmed.replace(/^\S+\s+/, '').trim());
-        },
+        matches: (u) => /^DESC(?:R(?:I(?:B(?:E)?)?)?)?(?:\s|$)/.test(u),
+        run: (trimmed) => this.handleDescribe(trimmed.replace(/^\S+/, '').trim()),
       },
       {
         name: 'DISCONNECT',
@@ -1790,7 +1794,7 @@ export class SQLPlusSession {
         } else if (result.serverOutputLines !== undefined) {
           output.push(...formatServerOutput(result.serverOutputLines, this.settings.serveroutputFormat, this.settings.linesize));
           if (this.settings.feedback) output.push('', result.message.slice(result.serverOutputLines.join('\n').length).replace(/^\n\n/, ''), '');
-        } else if (this.settings.feedback) {
+        } else if (this.settings.feedback || COMPILATION_WARNING.test(result.message)) {
           output.push('', result.message, '');
         }
       }
@@ -1991,36 +1995,39 @@ export class SQLPlusSession {
   }
 
 
-  private renderShowErrors(target: string | null): string[] {
-    let owner: string | null = null;
-    let name: string | null = null;
-    let type: string | null = null;
-
-    if (target) {
-      const typed = /^(PACKAGE\s+BODY|TYPE\s+BODY|\S+)\s+(\S+)$/i.exec(target.trim());
-      const parts = typed === null ? [target.trim()] : [typed[1].replace(/\s+/g, ' '), typed[2]];
-      type = parts.length > 1 ? parts[0].toUpperCase() : null;
-      const qualified = (parts.length > 1 ? parts[1] : parts[0]).toUpperCase();
-      const dotted = qualified.split('.');
-      owner = dotted.length > 1 ? dotted[0] : this.currentUser.toUpperCase();
-      name = dotted.length > 1 ? dotted[1] : dotted[0];
-    } else {
-      const last = this.db.getLastCompiledUnit();
-      if (!last) return ['No errors.'];
-      owner = last.schema;
-      name = last.name;
-      type = last.type;
+  private showErrors(target: string, before: readonly string[]): SQLPlusResult {
+    if (!this.connected || !this.executor) return this.ok([...before, ORACLE_ERRORS.SP2_0640, oracleError(ORACLE_ERRORS.SP2_0641, 'SHOW ERRORS')]);
+    const words = target.split(/\s+/).filter(word => word !== '');
+    if (words.length === 0) {
+      const last = this.db.catalog.getLastCompiled();
+      if (last === null) return this.ok([...before, 'No errors.']);
+      return this.ok([...before, ...this.compilationErrorLines(last.type, last.name, this.db.catalog.getCompilationErrors(last.owner, last.name, last.type))]);
     }
+    const typed = words.map(word => word.toUpperCase());
+    const type = SHOW_ERRORS_OBJECT_TYPES.filter(candidate => candidate.split(' ').every((word, index) => typed[index] === word))
+      .sort((a, b) => b.length - a.length)[0];
+    if (type === undefined || words.length !== type.split(' ').length + 1) return this.ok([...before, ...SHOW_ERRORS_USAGE]);
+    const objectName = words[words.length - 1];
+    const parts = objectNameParts(objectName);
+    if (parts.length > 2 || parts.includes('')) return this.ok([...before, oracleError(ORACLE_ERRORS.SP2_0564, objectName)]);
+    const owner = parts.length === 2 ? identifierNamed(parts[0]) : this.currentUser.toUpperCase();
+    let name = identifierNamed(parts[parts.length - 1]);
+    if (type.startsWith('JAVA ')) {
+      try {
+        const shortName = `SELECT DBMS_JAVA.SHORTNAME('${name.replace(/'/g, "''")}') FROM DUAL`;
+        name = String((this.netSession ? this.executeOverOracleNet(shortName) : this.db.executeSql(this.executor, shortName)).rows[0]?.[0] ?? name);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        this.lastSqlCode = oracleErrorCode(message) ?? 0;
+        return this.afterSqlError([...before, ...this.errorReport([message])]);
+      }
+    }
+    return this.ok([...before, ...this.compilationErrorLines(type, objectNameAsTyped(objectName), this.db.catalog.getCompilationErrors(owner, name, type))]);
+  }
 
-    const entry = this.db.catalog.getCompilationErrors(owner, name);
-    if (!entry || entry.errors.length === 0) return ['No errors.'];
-
-    const lines: string[] = [];
-    const qualifiedInput = target !== null && target.trim().split(/\s+/).pop()!.includes('.');
-    lines.push(`Errors for ${type ?? entry.type} ${qualifiedInput ? `${entry.owner}.` : ''}${entry.name}:`);
-    lines.push('');
-    lines.push('LINE/COL ERROR');
-    lines.push('-------- ' + '-'.repeat(65));
+  private compilationErrorLines(type: string, shownName: string, entry: StoredUnitErrors | undefined): string[] {
+    if (entry === undefined || entry.errors.length === 0) return ['No errors.'];
+    const lines = [`Errors for ${type} ${shownName}:`, '', 'LINE/COL ERROR', '-------- ' + '-'.repeat(65)];
     for (const err of [...entry.errors].sort((a, b) => a.line - b.line || a.position - b.position || (a.text < b.text ? -1 : a.text > b.text ? 1 : 0))) {
       const wrapped = err.text.split('\n').map(line => line.trim()).filter(line => line !== '').flatMap(line => wrapWords(line, ERROR_TEXT_WIDTH));
       wrapped.forEach((line, index) => lines.push(index === 0 ? `${padToWidth(`${err.line}/${err.position}`, 8)} ${line}` : `${' '.repeat(9)}${line}`));
@@ -2306,10 +2313,7 @@ export class SQLPlusSession {
       const typed = SQLPLUS_OPTIONS.some(([name]) => name === sqlplusOptionNamed(token.toUpperCase())) ? token : SHOW_OPTION_WORD.exec(token)?.[0] ?? token;
       rest = rest.slice(typed.length).trimStart();
       const option = sqlplusOptionNamed(typed.toUpperCase());
-      if (option === 'ERRORS') {
-        output.push(...this.renderShowErrors(rest === '' ? null : rest.toUpperCase()));
-        break;
-      }
+      if (option === 'ERRORS') return this.showErrors(rest, output);
       if (option === 'PARAMETERS' || option === 'SPPARAMETERS') {
         output.push(...this.showParameters(option, rest.split(/\s/)[0].toLowerCase()));
         break;
@@ -2530,16 +2534,14 @@ export class SQLPlusSession {
   private handleDescribe(objectName: string): SQLPlusResult {
     if (!this.connected || (!this.executor && !this.netSession)) return this.notConnected('DESCRIBE');
 
-    const upper = objectName.toUpperCase();
-
-    // Parse schema.object
-    let schema = this.executor.getContext().currentSchema;
-    let name = upper;
-    if (upper.includes('.')) {
-      const parts = upper.split('.');
-      schema = parts[0];
-      name = parts[1];
+    const parts = objectNameParts(objectName);
+    if (objectName === '' || /\s/.test(objectName) || parts.length > 2 || parts.slice(0, -1).includes('')) return this.ok([DESCRIBE_USAGE]);
+    if (parts[parts.length - 1] === '') {
+      this.lastSqlCode = oracleErrorCode(ORACLE_ERRORS.ORA_00931) ?? 0;
+      return this.afterSqlError(this.errorReport([ORACLE_ERRORS.ORA_00931]));
     }
+    const schema = parts.length === 2 ? identifierNamed(parts[0]) : this.executor.getContext().currentSchema;
+    const name = identifierNamed(parts[parts.length - 1]);
 
     const relationColumns = this.relationColumns(schema, name);
     if (relationColumns !== null) return this.formatDescribe(relationColumns);

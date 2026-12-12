@@ -57,6 +57,12 @@ export interface StoredUnitErrors {
   errors: PlsqlCompilationError[];
 }
 
+export interface CompiledObject {
+  owner: string;
+  name: string;
+  type: string;
+}
+
 /** A user-package member row (DBA_PROCEDURES source). */
 export interface PackageMemberRow {
   schema: string;
@@ -356,26 +362,39 @@ export class OracleCatalog extends BaseCatalog {
 
   private compilationErrors: Map<string, StoredUnitErrors> = new Map();
 
+  private lastCompiled: CompiledObject | null = null;
+
+  private static compilationErrorsKey(owner: string, name: string, type: string): string {
+    return `${owner}.${name}.${type}`;
+  }
+
   setCompilationErrors(owner: string, name: string, type: string, errors: PlsqlCompilationError[]): void {
-    const key = `${owner.toUpperCase()}.${name.toUpperCase()}`;
+    const key = OracleCatalog.compilationErrorsKey(owner, name, type);
     if (errors.length === 0) {
       this.compilationErrors.delete(key);
       return;
     }
-    this.compilationErrors.set(key, {
-      owner: owner.toUpperCase(),
-      name: name.toUpperCase(),
-      type: type.toUpperCase(),
-      errors,
-    });
+    this.compilationErrors.set(key, { owner, name, type, errors });
   }
 
-  clearCompilationErrors(owner: string, name: string): void {
-    this.compilationErrors.delete(`${owner.toUpperCase()}.${name.toUpperCase()}`);
+  clearCompilationErrors(owner: string, name: string, type: string): void {
+    this.compilationErrors.delete(OracleCatalog.compilationErrorsKey(owner, name, type));
   }
 
-  getCompilationErrors(owner: string, name: string): StoredUnitErrors | undefined {
-    return this.compilationErrors.get(`${owner.toUpperCase()}.${name.toUpperCase()}`);
+  forgetCompilationErrorsOf(owner: string): void {
+    for (const [key, entry] of this.compilationErrors) if (entry.owner === owner) this.compilationErrors.delete(key);
+  }
+
+  getCompilationErrors(owner: string, name: string, type: string): StoredUnitErrors | undefined {
+    return this.compilationErrors.get(OracleCatalog.compilationErrorsKey(owner, name, type));
+  }
+
+  noteCompiled(owner: string, name: string, type: string): void {
+    this.lastCompiled = { owner, name, type };
+  }
+
+  getLastCompiled(): CompiledObject | null {
+    return this.lastCompiled;
   }
 
   getAllCompilationErrors(): StoredUnitErrors[] {
@@ -1976,7 +1995,7 @@ export class OracleCatalog extends BaseCatalog {
         owner: v.schema, name: v.name, subobject: null,
         objectId: allocId(nextId++), dataObjectId: null,
         type: 'VIEW', created, lastDdl: created,
-        timestamp: ts(created), status: this.getCompilationErrors(v.schema, v.name) === undefined && this.viewReferencesAreResolvable(v) ? 'VALID' : 'INVALID',
+        timestamp: ts(created), status: this.getCompilationErrors(v.schema, v.name, 'VIEW') === undefined && this.viewReferencesAreResolvable(v) ? 'VALID' : 'INVALID',
         temporary: 'N', generated: 'N', secondary: 'N',
         namespace: 1, oracleMaintained: SYS_SCHEMAS.has(v.schema) ? 'Y' : 'N',
       });
