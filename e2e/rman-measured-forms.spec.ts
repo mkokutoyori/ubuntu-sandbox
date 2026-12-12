@@ -128,4 +128,18 @@ test.describe('RMAN : formes mesurees sur RMAN 23.26 (copies, VALIDATE, CONFIGUR
     expect(unreadable.slice(unreadable.lastIndexOf("list archivelog all completed after 'not a time';"))).toContain('ORA-01858');
     await typeCmd(page, 'exit');
   });
+  test('une ligne de commande rman erronee affiche la table d usage et rend le shell', async ({ page }) => {
+    test.slow();
+    const server = await addDevice(page, 'linux-server', 340, 260);
+    await openTerminal(page, server);
+    await typeCmd(page, 'rman target / foo');
+    const refused = await modalText(page);
+    const tail = refused.slice(refused.lastIndexOf('rman target / foo'));
+    expect(tail).toContain('Argument     Value          Description');
+    expect(tail).toContain('RMAN-00552: syntax error in command line arguments');
+    expect(tail).toContain('RMAN-01007: at line 2 column 1 file: command line arguments');
+    expect(tail).not.toContain('Recovery Manager: Release');
+    await typeCmd(page, 'echo back-in-bash');
+    expect((await modalText(page)).trimEnd().split('\n').filter(line => line.includes('back-in-bash')).length).toBeGreaterThan(1);
+  });
 });

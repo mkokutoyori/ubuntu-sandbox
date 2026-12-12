@@ -25,6 +25,7 @@ import { runDgmgrl } from '@/terminal/commands/DgmgrlCommands';
 import { ReactiveRmanSubShell } from '@/terminal/subshells/rman';
 import { fileLines, scriptLines, scriptTranscript } from '@/terminal/subshells/rman/core/scriptTranscript';
 import { parseRmanInvocation } from '@/terminal/subshells/rman/RmanInvocation';
+import { rmanChecksSyntaxOnly, rmanCommandLineFailure, rmanMissingCmdfileFailure } from '@/terminal/subshells/rman/RmanCommandLine';
 import type { RmanRun } from './linux/LinuxCommandExecutor';
 import type { HostCapableDevice } from '@/network';
 import { RadiusServerAgent } from '../radius/RadiusServerAgent';
@@ -224,6 +225,8 @@ export class LinuxServer extends LinuxMachine {
 
   private *rmanScriptSteps(args: string[], stdin?: string): Generator<void, RmanRun> {
     const invocation = parseRmanInvocation(args);
+    const commandLineFailure = rmanCommandLineFailure(args);
+    if (commandLineFailure !== null) return { output: commandLineFailure, exitCode: 1 };
     const denied = this.rmanBequeathDenial(args);
     if (denied !== null) return denied;
     const vfs = this.executor.vfs;
@@ -232,7 +235,7 @@ export class LinuxServer extends LinuxMachine {
     if (invocation.commandFile !== null) {
       const content = vfs.readFile(vfs.normalizePath(invocation.commandFile, cwd));
       if (content === null) {
-        return { output: `cmdfile=${invocation.commandFile}: No such file or directory`, exitCode: 1 };
+        return { output: rmanMissingCmdfileFailure(invocation.commandFile), exitCode: 1 };
       }
       source = content;
     }
@@ -241,6 +244,7 @@ export class LinuxServer extends LinuxMachine {
     yield* scriptTranscript(subShell, invocation.commandFile !== null ? fileLines(source) : scriptLines(source), out, {
       fromFile: invocation.commandFile !== null,
       fileName: invocation.commandFile ?? undefined,
+      checkSyntaxOnly: rmanChecksSyntaxOnly(args),
       asInclude: false,
       closing: true,
       readScript: path => vfs.readFile(vfs.normalizePath(path, cwd)),

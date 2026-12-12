@@ -60,9 +60,13 @@ export const STRAY_WORD_LISTS: ReadonlyArray<string> = [
   "integer",
   "clear, double-quoted-string, single-quoted-string",
   "archivelog, auxiliary, auxname, backup, channel, compression, controlfile, datafile, db_unique_name, default, device, encryption, exclude, incremental, maxsetsize, raftlog, retention, snapshot, ",
+  "abort, immediate, newline, normal, transactional, ;",
+  "dba, force, mount, newline, nomount, pfile, ;",
 ];
 
 export const STRAY_WORD_PREFIXES: Readonly<Record<string, number>> = {
+  "shutdown": 61,
+  "startup": 62,
   "configure retention policy to recovery window of 3 days": 27,
   "configure retention policy": 56,
   "configure backup optimization": 57,

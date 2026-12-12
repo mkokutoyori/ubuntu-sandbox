@@ -12,9 +12,11 @@ export interface TranscriptOptions {
   readonly asInclude: boolean;
   readonly closing: boolean;
   readonly fileName?: string;
+  readonly checkSyntaxOnly?: boolean;
   readonly readScript: (path: string) => string | null;
 }
 
+const CHECKSYNTAX_PASSED = 'The cmdfile has no syntax errors';
 const END_OF_SCRIPT_FILE = '\u0000end-of-file';
 
 export function scriptLines(text: string): string[] {
@@ -68,11 +70,15 @@ export function* scriptTranscript(shell: TranscriptShell, script: readonly strin
       for (const entry of failure.output) {
         out.push(entry.replace(/at line 1 column (\d+) file: standard input/, `at line ${failure.index + 1} column $1 file: ${options.fileName ?? 'standard input'}`));
       }
-      out.push('', 'Recovery Manager complete.');
+      out.push('', ...(options.checkSyntaxOnly === true ? [''] : []), 'Recovery Manager complete.');
       return false;
     }
     script.forEach((line, index) => out.push(`${index === 0 ? 'RMAN> ' : `${index + 1}> `}${line}`));
     out.push(`${script.length + 1}> `);
+    if (options.checkSyntaxOnly === true) {
+      out.push(CHECKSYNTAX_PASSED, '', 'Recovery Manager complete.');
+      return false;
+    }
   }
   const queue = options.asInclude ? [...script, END_OF_SCRIPT_FILE] : [...script];
   let exited = false;
