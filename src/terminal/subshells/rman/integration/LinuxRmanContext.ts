@@ -243,6 +243,14 @@ export class LinuxRmanContext implements IRmanOracleContext {
     return this._oracle?.instance.getCurrentScn() ?? 0;
   }
 
+  getCheckpointScn(): number | undefined {
+    return this._oracle?.instance.getCheckpointScn();
+  }
+
+  getCheckpointTime(): Date | undefined {
+    return this._oracle?.instance.getCheckpointTime();
+  }
+
   receiveDatafile(datafile: ShippedDatafile): Result<void, RmanError> {
     if (this._netSession) {
       const answer = shipDatafileOverOracleNet(this._netSession, datafile);

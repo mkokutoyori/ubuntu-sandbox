@@ -131,6 +131,8 @@ export interface IRmanOracleContext {
   receiveDatafile?(datafile: ShippedDatafile): Result<void, RmanError>;
   checkpointDatafiles?(): void;
   getCurrentScn?(): number;
+  getCheckpointScn?(): number;
+  getCheckpointTime?(): Date;
   markIncompleteRecovery?(): void;
   readSpfile?(): string | null;
   getIncarnations?(): ReadonlyArray<{ key: number; resetScn: number; resetTime: Date; status: 'CURRENT' | 'PARENT' }>;

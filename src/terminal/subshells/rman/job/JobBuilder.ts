@@ -341,9 +341,7 @@ export const JobBuilder = {
     if (opts.untilCancel)             params.untilCancel = 'true';
     if (opts.tablespace !== undefined) params.tablespace = opts.tablespace.toUpperCase();
     if (opts.fileNo     !== undefined) params.fileNo     = String(opts.fileNo);
-    return _make('RECOVER_DATABASE', [
-      { name: 'start_recover', pct: 20, message: 'starting media recovery' },
-    ], params);
+    return _make('RECOVER_DATABASE', [], params);
   },
 
   crosscheck(

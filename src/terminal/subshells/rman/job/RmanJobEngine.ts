@@ -1004,8 +1004,16 @@ export class RmanJobEngine implements IRmanJobEngine {
     });
   }
 
+  private _untilBeforeResetlogs(params: Readonly<Record<string, string>>): RmanError | null {
+    if (params.untilScn === undefined) return null;
+    const current = this._ctx.getIncarnations?.().find(incarnation => incarnation.status === 'CURRENT');
+    return current !== undefined && Number(params.untilScn) <= current.resetScn ? rmanStack(RMAN_ERRORS.RMAN_20208) : null;
+  }
+
   private _doRestore(job: RmanJob, channelId: string): Result<void, RmanError> {
     const params = job.params ?? {};
+    const beforeResetlogs = this._untilBeforeResetlogs(params);
+    if (beforeResetlogs !== null) return err(beforeResetlogs);
     // PREVIEW et VALIDATE n'ecrivent aucun datafile : l'exigence de
     // l'etat MOUNT ne porte que sur la forme qui en REECRIT.
     const lectureSeule = params.preview === 'true' || params.validate === 'true';
@@ -1394,12 +1402,54 @@ export class RmanJobEngine implements IRmanJobEngine {
     return aux.vfs.writeFile(file.path, new TextEncoder().encode(file.body), file.sizeBytes);
   }
 
+  private _untilBeforeCheckpoint(params: Readonly<Record<string, string>>): RmanError | null {
+    const checkpointScn = this._ctx.getCheckpointScn?.();
+    const checkpointTime = this._ctx.getCheckpointTime?.();
+    const bound = params.untilTime === undefined ? null : parseRmanTime(params.untilTime, rmanNowMs(this._ctx));
+    if (bound !== null && checkpointTime !== undefined && bound < checkpointTime.getTime()) {
+      return rmanStack(rmanMessage(RMAN_ERRORS.RMAN_06555, formatOracleDate(rmanWall(this._ctx, bound))));
+    }
+    if (bound === null && params.untilScn !== undefined && checkpointScn !== undefined && Number(params.untilScn) <= checkpointScn) {
+      return rmanStack(rmanMessage(RMAN_ERRORS.RMAN_06556, params.untilScn));
+    }
+    return null;
+  }
+
+  private _openDatabaseRecoveryFailure(job: RmanJob, params: Readonly<Record<string, string>>): RmanError | null {
+    const online = this._ctx.getDatafiles().find(df => this._ctx.isDatafileOffline?.(df.fileNo) === false);
+    if (online === undefined) return null;
+    const bound = params.untilTime === undefined ? null : parseRmanTime(params.untilTime, rmanNowMs(this._ctx));
+    const wall = rmanWall(this._ctx, bound ?? rmanNowMs(this._ctx));
+    const pad = (n: number): string => String(n).padStart(2, '0');
+    const until = bound !== null ? ` until time '${wall.getFullYear()}/${pad(wall.getMonth() + 1)}/${pad(wall.getDate())} ${pad(wall.getHours())}:${pad(wall.getMinutes())}:${pad(wall.getSeconds())}'`
+      : params.untilScn !== undefined ? ` until change ${params.untilScn}`
+      : params.untilCancel === 'true' ? ' until cancel'
+      : '';
+    this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'media_recovery_failed', pct: 40, message: 'media recovery failed' });
+    return rmanStack(
+      ORACLE_ERRORS.ORA_00283,
+      rmanMessage(RMAN_ERRORS.RMAN_11003, `alter database recover\n if needed start${until}`),
+      ORACLE_ERRORS.ORA_00283,
+      oracleError(ORACLE_ERRORS.ORA_01124, online.fileNo),
+      oracleError(ORACLE_ERRORS.ORA_01110, online.fileNo, online.path),
+      'Help: https://docs.oracle.com/error-help/db/ora-00283/');
+  }
+
   private _doRecover(job: RmanJob): Result<void, RmanError> {
     const inst = this._ctx.getInstanceState?.();
+    const params = job.params ?? {};
+    const beforeResetlogs = this._untilBeforeResetlogs(params);
+    if (beforeResetlogs !== null) return err(beforeResetlogs);
+    const beforeCheckpoint = inst === 'OPEN' && params.tablespace === undefined && params.fileNo === undefined ? this._untilBeforeCheckpoint(params) : null;
+    if (beforeCheckpoint !== null) return err(beforeCheckpoint);
+    if (params.noRedo !== 'true') {
+      this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'start_recover', pct: 20, message: 'starting media recovery' });
+    }
     if (inst === 'SHUTDOWN') return err(rmanInstanceDown(false));
     if (inst === 'NOMOUNT') return err(rmanDatabaseNotMounted());
-    const params = job.params ?? {};
     if (params.noRedo === 'true') return ok(undefined);
+    const openRecovery = inst === 'OPEN' && params.tablespace === undefined && params.fileNo === undefined ? this._openDatabaseRecoveryFailure(job, params) : null;
+    if (openRecovery !== null) return err(openRecovery);
     if (inst === 'OPEN' && (params.tablespace !== undefined || params.fileNo !== undefined) && this._ctx.isDatafileOffline !== undefined) {
       const inScope = this._ctx.getDatafiles().filter(df => params.fileNo !== undefined ? df.fileNo === Number(params.fileNo) : df.tablespace.toUpperCase() === params.tablespace?.toUpperCase());
       const online = inScope.find(df => this._ctx.isDatafileOffline?.(df.fileNo) === false);
