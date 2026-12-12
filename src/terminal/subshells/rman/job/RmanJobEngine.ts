@@ -125,6 +125,12 @@ export class RmanJobEngine implements IRmanJobEngine {
     }
     const channel = chanResult.value;
 
+    if (job.params?.refusal !== undefined && !job.operation.startsWith('BACKUP')) {
+      this._pool.release(channel);
+      this._emitFailed(job, rmanStack(job.params.refusal), start);
+      return ok(undefined);
+    }
+
     const unknownTarget = this._unknownTarget(job);
     if (unknownTarget !== null) {
       this._pool.release(channel);
