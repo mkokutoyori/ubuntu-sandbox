@@ -72,4 +72,24 @@ test.describe('RMAN : formes mesurees sur RMAN 23.26 (copies, VALIDATE, CONFIGUR
     const auxname = await modalText(page);
     expect(auxname.slice(auxname.lastIndexOf('configure auxname'))).toContain('auxiliary name for datafile 1 set to: /tmp/aux1.dbf');
   });
+  test('CATALOG, CHANGE UNCATALOG, LIST COPY RECOVERABLE et VALIDATE CONTROLFILECOPY', async ({ page }) => {
+    test.slow();
+    const server = await addDevice(page, 'linux-server', 340, 260);
+    await openTerminal(page, server);
+    await typeCmd(page, 'rman target /');
+    await typeCmd(page, 'catalog start;');
+    const incomplete = await modalText(page);
+    expect(incomplete.slice(incomplete.lastIndexOf('catalog start;'))).toContain('found ";": expecting one of: "with"');
+    await typeCmd(page, "change archivelog '/nonexistent/a.arc' uncatalog;");
+    const uncatalog = await modalText(page);
+    expect(uncatalog.slice(uncatalog.lastIndexOf('uncatalog;'))).toContain('RMAN-06046: archived log name: /nonexistent/a.arc');
+    await typeCmd(page, 'list copy recoverable;');
+    const listed = await modalText(page);
+    const tail = listed.slice(listed.lastIndexOf('list copy recoverable;'));
+    expect(tail).toContain('specification does not match any control file copy in the repository');
+    expect(tail).not.toContain('specification does not match any datafile copy');
+    await typeCmd(page, "validate controlfilecopy '/nonexistent/c.ctl';");
+    const validate = await modalText(page);
+    expect(validate.slice(validate.lastIndexOf('validate controlfilecopy'))).toContain('RMAN-06090: error while looking up control file copy: /nonexistent/c.ctl');
+  });
 });
