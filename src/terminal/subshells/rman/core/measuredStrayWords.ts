@@ -71,6 +71,8 @@ export const STRAY_WORD_LISTS: ReadonlyArray<string> = [
   "double-quoted-string, single-quoted-string, ;",
   "to, ;",
   "comment, from, {",
+  "algorithm, identified, newline, off, only, on, using, ;",
+  "algorithm, identified, newline, off, on, using, ;",
 ];
 
 export const STRAY_WORD_PREFIXES: Readonly<Record<string, number>> = {
@@ -191,6 +193,9 @@ export const STRAY_WORD_PREFIXES: Readonly<Record<string, number>> = {
   "set controlfile autobackup format for device type sbt to 'x'": 53,
   "set decryption identified by users": 66,
   "set decryption identified by 'x'": 66,
+  "set encryption on identified by 'x'": 72,
+  "set encryption on identified by 'x' only": 73,
+  "set encryption off identified by 'x'": 72,
   "resync catalog": 67,
   "duplicate target": 68,
   "host": 69,
