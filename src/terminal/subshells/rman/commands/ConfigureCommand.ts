@@ -27,6 +27,7 @@ import { RedundancyPolicy } from '../policy/RedundancyPolicy';
 import { RecoveryWindowPolicy } from '../policy/RecoveryWindowPolicy';
 import { NonePolicy } from '../policy/NonePolicy';
 import { COMPRESSION_ALGORITHMS, type ConfigDelta, type RmanConfig } from '../session/RmanConfig';
+import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import { unknownTargetFailure } from '../core/unknownTarget';
 import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { configurationLines, DEFAULT_MARK, type ConfigurationLine, type ConfiguredScope } from '../core/configurationLines';
@@ -48,6 +49,7 @@ const SET_SCOPES: ReadonlyArray<readonly [RegExp, ConfiguredScope]> = [
   [/^ARCHIVELOG DELETION POLICY\b/, 'ARCHIVELOG_DELETION_POLICY'],
   [/^SNAPSHOT CONTROLFILE NAME\b/, 'SNAPSHOT_CONTROLFILE'],
   [/^AUXNAME\b/, 'AUXNAME'],
+  [/^DB_UNIQUE_NAME\b/, 'DB_UNIQUE_NAME'],
 ];
 
 const RESETS: ReadonlyArray<readonly [RegExp, (cfg: RmanConfig) => ConfigDelta]> = [
@@ -88,6 +90,8 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
     const failure = (message: string): Result<string[], RmanError> => err(rmanStack(
       rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'configure', formatFailureTime(rmanWall(cmdCtx.ctx))), message));
     const before = configurationLines(cmdCtx);
+
+    if (/^DEVICE TYPE (?!DISK\b|SBT\b)\w+ CLEAR$/.test(upper)) return ok(['RMAN configuration parameters are successfully reset to default value']);
 
     for (const [pattern, reset] of RESETS) {
       if (!pattern.test(upper)) continue;
@@ -153,7 +157,7 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
       }
       else {
         if (format) cfg.setChannelFormat(format[1]);
-        const kept = (selector === '' && format ? rest.replace(format[0], '') : rest).replace(/\s+/g, ' ').trim();
+        const kept = (selector === '' && format ? rest.replace(format[0], '') : rest).replace(/\s+/g, ' ').trim().replace(/'[^']*'|[A-Za-z_]+/g, word => word.startsWith("'") ? word : word.toUpperCase());
         delta = cfg.setChannelOptions(selector, kept);
       }
     }
@@ -208,8 +212,16 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
         : [`auxiliary name for datafile ${fileNo} set to: ${name}`, 'new RMAN configuration parameters are successfully stored'];
     }
     // DEFAULT DEVICE TYPE ───────────────────────────────────────────
-    if (upper === 'DEFAULT DEVICE TYPE TO DISK') delta = cfg.setDefaultDeviceType('DISK');
-    if (upper === 'DEFAULT DEVICE TYPE TO SBT')  delta = cfg.setDefaultDeviceType('SBT');
+    const mDefDev = upper.match(/^DEFAULT DEVICE TYPE TO ([A-Z_]\w*)$/);
+    if (mDefDev) delta = cfg.setDefaultDeviceType(mDefDev[1] === 'SBT_TAPE' ? 'SBT' : mDefDev[1]);
+    const mDbName = text.match(/^DB_UNIQUE_NAME\s+'([^']+)'\s+CONNECT\s+IDENTIFIER\s+'([^']+)'$/i);
+    if (mDbName) delta = cfg.setDbUniqueName(mDbName[1], mDbName[2]);
+    const mDbClear = text.match(/^DB_UNIQUE_NAME\s+'([^']+)'\s+CLEAR$/i);
+    if (mDbClear) {
+      const previous = before.filter(entry => entry.scope === 'DB_UNIQUE_NAME' && entry.text.startsWith(`CONFIGURE DB_UNIQUE_NAME '${mDbClear[1]}' `));
+      delta = cfg.clearDbUniqueName(mDbClear[1]);
+      notes = [...previous.flatMap(entry => ['old RMAN configuration parameters:', plain(entry.text)]), 'old RMAN configuration parameters are successfully deleted'];
+    }
     // BACKUP OPTIMIZATION ───────────────────────────────────────────
     if (upper === 'BACKUP OPTIMIZATION ON')  delta = cfg.setBackupOptimization(true);
     if (upper === 'BACKUP OPTIMIZATION OFF') delta = cfg.setBackupOptimization(false);
@@ -226,6 +238,7 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
     if (mComp && !COMPRESSION_ALGORITHMS.includes(mComp[1].toUpperCase())) return failure(rmanMessage(RMAN_ERRORS.RMAN_06806, mComp[1], mComp[2] ?? 'DEFAULT'));
     if (mComp) delta = cfg.setCompressionAlgorithm(mComp[1], (mComp[3] ?? 'TRUE').toUpperCase() === 'TRUE');
     // SNAPSHOT CONTROLFILE NAME ─────────────────────────────────────
+    if (/^SNAPSHOT CONTROLFILE NAME TO ''$/i.test(text)) return failure(`${ORACLE_ERRORS.ORA_07202}\nHelp: https://docs.oracle.com/error-help/db/ora-07202/`);
     const mSnap = text.match(/^SNAPSHOT CONTROLFILE NAME TO '([^']+)'$/i);
     if (mSnap) delta = cfg.setSnapshotControlfile(mSnap[1]);
     // ENCRYPTION FOR DATABASE ───────────────────────────────────────
@@ -243,7 +256,7 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
     if (notes !== null) return ok(notes);
     const after = configurationLines(cmdCtx);
     if (scope === 'CHANNEL' || scope === undefined) scope = 'CHANNEL';
-    const diffed = scope === 'CHANNEL' || scope === 'DEVICE_TYPE';
+    const diffed = scope === 'CHANNEL' || scope === 'DEVICE_TYPE' || scope === 'DB_UNIQUE_NAME';
     const previous = diffed
       ? before.filter(entry => entry.scope === scope && !entry.text.endsWith(DEFAULT_MARK) && !after.some(candidate => sameText(candidate, entry)))
       : before.filter(entry => entry.scope === scope && !entry.text.endsWith(DEFAULT_MARK));

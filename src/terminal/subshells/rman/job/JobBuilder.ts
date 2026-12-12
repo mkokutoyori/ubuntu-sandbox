@@ -33,8 +33,8 @@ export const JobBuilder = {
     return Object.freeze({ ...job, params: { ...job.params, maxSetSize: String(bytes) } });
   },
 
-  onTape(job: RmanJob): RmanJob {
-    return Object.freeze({ ...job, steps: Object.freeze([]), params: { ...job.params, deviceType: 'SBT' } });
+  onTape(job: RmanJob, deviceType = 'SBT'): RmanJob {
+    return Object.freeze({ ...job, steps: Object.freeze([]), params: { ...job.params, deviceType } });
   },
 
   withBanner(job: RmanJob, banner: { start: boolean; finish: boolean }): RmanJob {

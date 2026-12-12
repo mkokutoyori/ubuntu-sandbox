@@ -522,6 +522,8 @@ export const ORACLE_ERRORS = {
   ORA_00257: 'ORA-00257: Archiver error. Connect AS SYSDBA only until resolved.',
   ORA_19504: 'ORA-19504: failed to create file "%s"',
   ORA_19554: 'ORA-19554: error allocating device, device type: %s, device name: %s',
+  ORA_07202: 'ORA-07202: sltln: invalid parameter to sltln.',
+  ORA_27001: 'ORA-27001: unsupported device type',
   ORA_27211: 'ORA-27211: failed to load media management library',
   ORA_19573: 'ORA-19573: cannot obtain exclusive enqueue for datafile %s',
   ORA_32015: 'ORA-32015: unable to restore SPFILE',

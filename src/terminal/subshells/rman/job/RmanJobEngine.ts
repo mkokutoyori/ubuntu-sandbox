@@ -112,6 +112,10 @@ export class RmanJobEngine implements IRmanJobEngine {
       this._emitFailed(job, rmanStack(oracleError(ORACLE_ERRORS.ORA_19554, 'SBT_TAPE', ''), ORACLE_ERRORS.ORA_27211, 'Additional information: 2'), start);
       return ok(undefined);
     }
+    if (job.params?.deviceType !== undefined && job.params.deviceType !== 'DISK') {
+      this._emitFailed(job, rmanStack(oracleError(ORACLE_ERRORS.ORA_19554, job.params.deviceType, ''), ORACLE_ERRORS.ORA_27001), start);
+      return ok(undefined);
+    }
 
     // 1. Allocate channel
     const chanResult = this._pool.allocate();

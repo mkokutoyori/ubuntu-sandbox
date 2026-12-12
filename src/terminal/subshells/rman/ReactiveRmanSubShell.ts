@@ -43,6 +43,7 @@ import type { DeletionPreview } from './commands/DeleteCommand';
 
 function scriptReader(ctx: IRmanOracleContext): (path: string) => string | null {
   return path => {
+    if (!ctx.vfs.fileExists(path)) return null;
     const read = ctx.vfs.readFile(path);
     return read.ok === true ? new TextDecoder().decode(read.value) : null;
   };

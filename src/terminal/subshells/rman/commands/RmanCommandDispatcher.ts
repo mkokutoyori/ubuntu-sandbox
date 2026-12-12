@@ -106,8 +106,8 @@ export class RmanCommandDispatcher {
       return refused.ok ? ok([]) : (refused as Result<string[], RmanError>);
     }
     const requestedDevice = /^BACKUP\s+DEVICE\s+TYPE\s+(DISK|SBT)\b/i.exec(line.trim())?.[1]?.toUpperCase() ?? cmdCtx.config?.snapshot().defaultDeviceType ?? 'DISK';
-    if (/^BACKUP\b/i.test(line.trim()) && !/^BACKUP\s+VALIDATE\b/i.test(line.trim()) && requestedDevice === 'SBT') {
-      const failed = cmdCtx.engine.run(JobBuilder.onTape(JobBuilder.backupDatabase({})));
+    if (/^BACKUP\b/i.test(line.trim()) && !/^BACKUP\s+VALIDATE\b/i.test(line.trim()) && requestedDevice !== 'DISK') {
+      const failed = cmdCtx.engine.run(JobBuilder.onTape(JobBuilder.backupDatabase({}), requestedDevice));
       return failed.ok ? ok([]) : (failed as Result<string[], RmanError>);
     }
     if (new RegExp(`^LIST\\s+(?:EXPIRED\\s+)?ARCHIVELOG\\s+${ARCHIVED_LOG_RANGE_PATTERN}\\s+DEVICE\\s+TYPE\\s+\\w+$`, 'i').test(trimmed)) {

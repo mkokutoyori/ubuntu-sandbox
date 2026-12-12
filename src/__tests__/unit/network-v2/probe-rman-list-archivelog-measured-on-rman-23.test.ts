@@ -50,7 +50,7 @@ describe('LIST ARCHIVELOG', () => {
   });
 
   it('LIST COPY OF ARCHIVELOG answers like LIST ARCHIVELOG', () => {
-    expect(rman('LIST COPY OF ARCHIVELOG ALL;')).toBe(rman('LIST ARCHIVELOG ALL;'));
+    expect(rman('LIST COPY OF ARCHIVELOG ALL;').replace('LIST COPY OF ARCHIVELOG ALL;', 'LIST ARCHIVELOG ALL;')).toBe(rman('LIST ARCHIVELOG ALL;'));
     expect(sequences(rman('LIST COPY OF ARCHIVELOG FROM SEQUENCE 2;'))).toEqual([2, 3]);
     expect(sequences(rman('LIST COPY OF ARCHIVELOG UNTIL SEQUENCE 1;'))).toEqual([1]);
     expect(rman('LIST COPY OF ARCHIVELOG SEQUENCE 99;')).toContain('specification does not match any archived log in the repository');

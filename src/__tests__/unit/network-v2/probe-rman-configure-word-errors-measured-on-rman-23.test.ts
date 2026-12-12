@@ -4,8 +4,7 @@
  * `controlfile autobackup <w>` clear, format, off, on; `device type disk backup type to <w>` backupset, compressed, copy; `archivelog deletion policy to <w>` applied, backed, none, shipped;
  * `encryption for database <w>` clear, off, on; `maxsetsize to 5x` for, g, k, m, ; (the bad identifier is x); `retention policy to none <w>` for, ;; `configure channel 1 device type disk;` is
  * `found ";"` expecting auxiliary, clear, connect, format, input, maxopenfiles, maxpiecesize, parms, rate, send, to. The simulator answered `unrecognized CONFIGURE clause` (or stored the channel line).
- * Accepted by the real tool and not built (TODO.md): `configure default device type to foo` stores 'FOO', `configure db_unique_name 'x' connect identifier 'y'`, `configure channel ... maxpiecesize 0`
- * (kept as typed), and `configure snapshot controlfile name to ''` is RMAN-03002 + ORA-07202 sltln.
+ * The forms the real tool accepts are in probe-rman-configure-accepted-forms-measured-on-rman-23; `configure snapshot controlfile name to ''` (RMAN-03002 + ORA-07202 sltln) is still in TODO.md.
  * Discriminated with git stash on src/terminal: 7 of the 8 cases fall; the witness (`backup optimization maybe`, already measured) passes either way.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
