@@ -94,7 +94,8 @@ export class BackupCommand implements IRmanCommand<void> {
     const leadingControlfile = opts.includeControlfile === true && !opts.asCopy && (this.mode === 'database' || this.mode === 'tablespace' || this.mode === 'datafile');
     const maxSetSize = maxSetSizeBytes(all) ?? maxSetSizeBytes(`MAXSETSIZE ${configured?.maxSetSize ?? 'UNLIMITED'}`);
     const sectionSize = sectionSizeBytes(all);
-    const sectioned = (job: RmanJob): RmanJob => (sectionSize !== undefined && (this.mode === 'datafile' || this.mode === 'tablespace') ? JobBuilder.withSectionSize(job, sectionSize) : job);
+    const perFile = this.mode === 'datafile' || this.mode === 'tablespace';
+    const sectioned = (job: RmanJob): RmanJob => (sectionSize !== undefined && perFile ? JobBuilder.withSectionSize(job, sectionSize) : opts.maxPieceSize !== undefined && perFile && !opts.asCopy ? JobBuilder.splitIntoPieces(job) : job);
     const sized = (job: RmanJob): RmanJob => (maxSetSize !== undefined && ['database', 'tablespace', 'datafile', 'incremental', 'incrementalTablespace', 'incrementalDatafile'].includes(this.mode) ? JobBuilder.withMaxSetSize(job, maxSetSize) : job);
     const run = (job: RmanJob): Result<void, RmanError> => engine.run(sectioned(sized(keepsLogs || systemSet ? JobBuilder.withBanner(job, { start: true, finish: false }) : leadingControlfile ? JobBuilder.withBanner(JobBuilder.continuingSet(job), { start: false, finish: true }) : job)));
     if (leadingControlfile) {
