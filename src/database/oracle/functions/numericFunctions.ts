@@ -7,7 +7,7 @@ const withNumber = (value: CellValue, fn: (n: number) => CellValue): CellValue =
   value == null ? null : fn(Number(value));
 
 function outOfRange(value: number): never {
-  throw new OracleError(1428, `Argument ${value} is out of range.`);
+  throw new OracleError(1428, `argument '${value}' is out of range`);
 }
 
 export function powerOf(base: number, exponent: number): number {

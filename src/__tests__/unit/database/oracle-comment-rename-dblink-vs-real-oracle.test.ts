@@ -40,7 +40,7 @@ describe('COMMENT, RENAME and database link errors', () => {
     expect(caretLine(out, "COMMENT ON COLUMN z_c1.nocol IS 'x'")).toBe(`${' '.repeat(23)}*`);
   });
   it('RENAME of a missing table is ORA-04043', async () => {
-    expect(await sql('RENAME z_nope TO z_other;')).toContain('ORA-04043: Object Z_NOPE does not exist.');
+    expect(await sql('RENAME z_nope TO z_other;')).toContain('ORA-04043: object Z_NOPE does not exist');
   });
   it('duplicate database link: caret on the name', async () => {
     const out = await sql("CREATE DATABASE LINK z_dl CONNECT TO nobody IDENTIFIED BY x USING 'nowhere';", "CREATE DATABASE LINK z_dl CONNECT TO nobody IDENTIFIED BY x USING 'nowhere';");

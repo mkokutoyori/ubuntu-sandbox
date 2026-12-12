@@ -343,7 +343,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       return literal === null ? null : call.index + literal.index + literal[0].length - literal[1].length;
     }
     case '01428': {
-      const argument = /^ORA-01428: Argument (-?[\d.]+)/.exec(message)?.[1];
+      const argument = /^ORA-01428: argument '(-?[\d.]+)'/.exec(message)?.[1];
       return argument === undefined ? null : afterKeyword(sql, new RegExp(`\\w\\(\\s*(${argument.replace(/[.+*?^${}()|[\]\\]/g, '\\$&')})(?=\\s*[,)])`));
     }
     case '01730': return afterKeyword(sql, /^\s*create\s+(?:or\s+replace\s+)?(?:(?:no)?force\s+)?view\s+\S+\s*\(\s*("?[A-Za-z][\w$#]*"?)/i);

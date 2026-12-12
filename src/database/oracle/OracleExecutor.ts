@@ -4148,6 +4148,28 @@ export class OracleExecutor extends BaseExecutor {
     Object.entries(node).forEach(([key, value]) => { if (key !== 'position') this.requireMatchingSubqueryArity(value); });
   }
 
+  private rejectTextAgainstNumberColumn(table: import('../engine/parser/ASTNode').TableRef | undefined, condition: unknown): void {
+    if (table === undefined || table.inlineQuery !== undefined || table.dbLink !== undefined) return;
+    const meta = this.storage.getTableMeta(this.resolveSchema(table.schema), table.name.toUpperCase());
+    if (meta === undefined || meta === null) return;
+    const numeric = new Set(meta.columns.filter(column => column.dataType.baseType === 'NUMERIC').map(column => column.name.toUpperCase()));
+    const visit = (node: unknown): void => {
+      if (node === null || typeof node !== 'object') return;
+      if (Array.isArray(node)) { node.forEach(visit); return; }
+      const candidate = node as { type?: string; operator?: string; left?: Expression; right?: Expression };
+      if (candidate.type === 'SelectStatement' || candidate.type === 'SubqueryExpr') return;
+      if (candidate.type === 'BinaryExpr' && /^(=|<>|!=|<|>|<=|>=)$/.test(candidate.operator ?? '') && candidate.left !== undefined && candidate.right !== undefined) {
+        for (const [column, literal] of [[candidate.left, candidate.right], [candidate.right, candidate.left]] as const) {
+          if (column.type === 'Identifier' && column.table === undefined && numeric.has(column.name.toUpperCase()) && literal.type === 'Literal' && literal.dataType === 'string' && typeof literal.value === 'string' && (literal.value.trim() === '' || !Number.isFinite(Number(literal.value)))) {
+            throw this.positionedFailure(literal.position.offset, ORACLE_ERRORS.ORA_01722);
+          }
+        }
+      }
+      Object.entries(node).forEach(([key, value]) => { if (key !== 'position') visit(value); });
+    };
+    visit(condition);
+  }
+
   private lastUnresolvedColumn(table: import('../engine/parser/ASTNode').TableRef | undefined, expressions: readonly unknown[], extraNames: ReadonlyArray<{ name: string; offset: number }> = [], aliases: ReadonlySet<string> = new Set()): void {
     if (table === undefined || table.inlineQuery !== undefined || table.dbLink !== undefined || table.pivot !== undefined) return;
     const meta = this.storage.getTableMeta(this.resolveSchema(table.schema), table.name.toUpperCase());
@@ -4187,6 +4209,7 @@ export class OracleExecutor extends BaseExecutor {
     if (statement.setOp !== undefined || statement.withClause !== undefined || statement.connectBy !== undefined || (statement.joins?.length ?? 0) > 0 || statement.from?.length !== 1 || statement.from[0].type !== 'TableRef') return;
     const aliases = new Set(statement.columns.map(item => (item.alias ?? '').toUpperCase()).filter(alias => alias !== ''));
     this.lastUnresolvedColumn(statement.from[0], [statement.columns.map(item => item.expr), statement.where, statement.groupBy, statement.having, statement.orderBy?.map(item => item.expr)], [], aliases);
+    this.rejectTextAgainstNumberColumn(statement.from[0], statement.where);
   }
 
   private validateSelectNames(statement: SelectStatement): void {
@@ -4754,6 +4777,10 @@ export class OracleExecutor extends BaseExecutor {
   private executeInsert(stmt: InsertStatement): ResultSet {
     if (stmt.table.inlineQuery !== undefined) return this.throughInlineView(stmt, rewritten => this.executeInsert(rewritten));
     if (stmt.multi) return this.executeMultiInsert(stmt);
+    if (stmt.values !== undefined && stmt.values.length > 1) {
+      const separator = /\bvalues\s*\((?:[^()']|'(?:[^']|'')*'|\([^()]*\))*\)\s*(,)/i.exec(this._lastSqlText);
+      throw separator === null ? oracleFailure(ORACLE_ERRORS.ORA_00933) : this.positionedFailure(separator.index + separator[0].length - 1, ORACLE_ERRORS.ORA_00933);
+    }
     if (stmt.columns !== undefined) this.lastUnresolvedColumn(stmt.table, [], stmt.columns.flatMap(column => { const listStart = this._lastSqlText.indexOf('('); const offset = listStart < 0 ? null : this.offsetOfWord(column, listStart); return offset === null ? [] : [{ name: column, offset }]; }));
     this.requireWritableTransaction();
     this.txn.begin();
@@ -4970,6 +4997,7 @@ export class OracleExecutor extends BaseExecutor {
     if (stmt.table.inlineQuery !== undefined) return this.throughInlineView(stmt, rewritten => this.executeUpdate(rewritten));
     const setStart = Math.max(0, this._lastSqlText.search(/\bset\b/i));
     this.lastUnresolvedColumn(stmt.table, [stmt.assignments.map(assignment => assignment.value), stmt.where], stmt.assignments.flatMap(assignment => { const offset = this.offsetOfWord(assignment.column, setStart); return offset === null ? [] : [{ name: assignment.column, offset }]; }));
+    this.rejectTextAgainstNumberColumn(stmt.table, stmt.where);
     this.rejectAggregateIn(stmt.where);
     for (const assignment of stmt.assignments) {
       if (assignment.value.type === 'SubqueryExpr' && assignment.value.selectColumn === undefined && assignment.value.query.columns.length > 1) this.refuse(ORACLE_ERRORS.ORA_00913);
@@ -5088,6 +5116,7 @@ export class OracleExecutor extends BaseExecutor {
   private executeDelete(stmt: DeleteStatement): ResultSet {
     if (stmt.table.inlineQuery !== undefined) return this.throughInlineView(stmt, rewritten => this.executeDelete(rewritten));
     this.lastUnresolvedColumn(stmt.table, [stmt.where]);
+    this.rejectTextAgainstNumberColumn(stmt.table, stmt.where);
     this.rejectAggregateIn(stmt.where);
     this.requireWritableTransaction();
     this.txn.begin();

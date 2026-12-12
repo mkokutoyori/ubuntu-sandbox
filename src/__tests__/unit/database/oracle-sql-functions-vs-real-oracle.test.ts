@@ -44,8 +44,8 @@ describe('rounding and range errors', () => {
   it.each([['ROUND(-2.5)', '-3'], ['ROUND(2.5)', ' 3 '], ['ROUND(1234.567,-2)', '1200'], ['TRUNC(1234.567,-2)', '1200'], ['TRUNC(-1.55,1)', '-1.5'], ['CAST(1.5 AS INTEGER)', ' 2 '],
     ["ROUND(DATE '2024-03-16','MONTH')", '01-APR-24']])('%s prints %s', async (expression, printed) => { expect(await one(expression)).toContain(printed); });
   it('answers ORA-01428 for POWER, SQRT and LN out of range', async () => {
-    expect(await one('POWER(-8,1/3)')).toContain('ORA-01428: Argument -8 is out of range.');
-    expect(await one('SQRT(-4)')).toContain('ORA-01428: Argument -4 is out of range.');
+    expect(await one('POWER(-8,1/3)')).toContain('ORA-01428: argument \'-8\' is out of range');
+    expect(await one('SQRT(-4)')).toContain('ORA-01428: argument \'-4\' is out of range');
     expect(await one('LN(0)')).toContain('ORA-01428');
   });
 });

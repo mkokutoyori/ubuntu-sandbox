@@ -194,7 +194,7 @@ export const ORACLE_ERRORS = {
   /** Invalid number */
   ORA_01722: 'ORA-01722: invalid number',
   /** Not a valid month */
-  ORA_01843: 'ORA-01843: An invalid month was specified.',
+  ORA_01843: 'ORA-01843: not a valid month',
   /** Date format picture ends before input string */
   ORA_01830: 'ORA-01830: date format picture ends before converting entire input string',
   ORA_01821: 'ORA-01821: date format not recognized',
@@ -247,7 +247,7 @@ export const ORACLE_ERRORS = {
   /** Table already exists */
   ORA_00955: 'ORA-00955: name is already used by an existing object',
   /** Object does not exist */
-  ORA_04043: 'ORA-04043: Object %s does not exist.',
+  ORA_04043: 'ORA-04043: object %s does not exist',
   ORA_00905: 'ORA-00905: missing keyword',
   ORA_00956: 'ORA-00956: invalid auditing option',
   ORA_25705: 'ORA-25705: Schema "%s" does not exist.',
@@ -303,12 +303,12 @@ export const ORACLE_ERRORS = {
   ORA_46368: 'ORA-46368: The unified audit policy does not have a simple rule condition.',
   ORA_46369: 'ORA-46369: An error occurred while evaluating unified audit policy condition.',
   /** Sequence does not exist */
-  ORA_04002: 'ORA-04002: INCREMENT is not a positive integer.',
-  ORA_04004: 'ORA-04004: The MINVALUE integer value is not less than the MAXVALUE integer value.',
-  ORA_04005: 'ORA-04005: The INCREMENT must be less than the MAXVALUE minus MINVALUE.',
+  ORA_04002: 'ORA-04002: INCREMENT must be a non-zero integer',
+  ORA_04004: 'ORA-04004: MINVALUE must be less than MAXVALUE',
+  ORA_04005: 'ORA-04005: INCREMENT must be less than MAXVALUE minus MINVALUE',
   ORA_04006: 'ORA-04006: START WITH cannot be less than MINVALUE',
   ORA_04007: 'ORA-04007: MINVALUE cannot exceed the current value',
-  ORA_04008: 'ORA-04008: START WITH cannot be greater than MAXVALUE',
+  ORA_04008: 'ORA-04008: START WITH cannot be more than MAXVALUE',
   ORA_04009: 'ORA-04009: MAXVALUE cannot be made to be less than the current value',
   ORA_02282: 'ORA-02282: duplicate or conflicting ORDER/NOORDER specifications',
   ORA_04063: 'ORA-04063: %s "%s" has errors',

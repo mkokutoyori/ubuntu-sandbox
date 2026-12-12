@@ -8,7 +8,7 @@
  DUMMY                                              VARCHAR2(1)
 
 ERROR:
-ORA-04043: Object "A.B" does not exist.
+ORA-04043: object "A.B" does not exist
 Help: https://docs.oracle.com/error-help/db/ora-04043/
 
 
@@ -29,12 +29,12 @@ Help: https://docs.oracle.com/error-help/db/ora-00931/
  DUMMY                                              VARCHAR2(1)
 
 ERROR:
-ORA-04043: Object nosuch66 does not exist.
+ORA-04043: object nosuch66 does not exist
 Help: https://docs.oracle.com/error-help/db/ora-04043/
 
 
 ERROR:
-ORA-04043: Object sys.nosuch66 does not exist.
+ORA-04043: object sys.nosuch66 does not exist
 Help: https://docs.oracle.com/error-help/db/ora-04043/
 
 
