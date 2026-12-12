@@ -3,7 +3,7 @@
  *
  *   RECOVER TABLESPACE <name>
  *   RECOVER DATAFILE  <n>
- *   RECOVER DATABASE UNTIL CANCEL
+ *   RECOVER DATABASE UNTIL CANCEL (a syntax error in RMAN 23.26.4)
  */
 
 import { describe, it, expect } from 'vitest';
@@ -48,13 +48,11 @@ describe('RECOVER TABLESPACE / DATAFILE — §7.4', () => {
     expect(messages.some(m => m.includes('datafile 4'))).toBe(true);
   });
 
-  it("RECOVER DATABASE UNTIL CANCEL completes (operator-aborted recovery)", () => {
+  it("RECOVER DATABASE UNTIL CANCEL is a syntax error, as measured on RMAN 23.26.4", () => {
     const s = new RmanSession(new RmanSessionOptionsBuilder().build(), ctxOpen());
     s.connect();
-    const types: string[] = [];
-    s.events$.subscribe(e => types.push(e.type));
     const r = s.processLine('RECOVER DATABASE UNTIL CANCEL');
-    expect(r.ok).toBe(true);
-    expect(types).toContain('JOB_COMPLETED');
+    expect(r.ok).toBe(false);
+    expect(r.ok === false && r.error.message).toContain('RMAN-01009: syntax error: found "cancel": expecting one of: "available, scn, sequence, time"');
   });
 });

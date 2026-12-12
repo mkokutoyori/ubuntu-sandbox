@@ -4,8 +4,8 @@
  * `recover database` on an open database with file 1 online: `until time` before the file checkpoint is RMAN-06555 `datafile 1 must be restored from backup created before <DD-MON-YY of the bound>` and
  * `until scn|sequence` at or before it is RMAN-06556 `... older than SCN N`, both WITHOUT `starting media recovery`; a bound after the checkpoint (`sysdate`, `sysdate+1`, scn 99999999999) and a plain
  * `recover database` reach `starting media recovery` / `media recovery failed` then ORA-00283 + RMAN-11003 (`alter database recover\n if needed start [until time 'YYYY/MM/DD HH:MI:SS' | until change N]`)
- * + ORA-01124 + ORA-01110. The simulator completed every one of them. Not built (TODO.md): `until sequence <absent>` is `until cancel` there, `recover database until cancel` is a syntax error
- * (`found "cancel": expecting one of: "available, scn, sequence, time"`), the checkpoint of a MOUNTED database after a restore.
+ * + ORA-01124 + ORA-01110. The simulator completed every one of them. Not built (TODO.md): `until sequence <absent>` is `until cancel` there,
+ * the checkpoint of a MOUNTED database after a restore.
  * Discriminated with git stash on src/terminal: 7 of the 9 cases fall; the witnesses (a mounted database still recovers; `until scn` above the reset SCN is not RMAN-20208) pass either way.
  */
 import { describe, it, expect, beforeEach } from 'vitest';

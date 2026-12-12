@@ -64,7 +64,7 @@ const REPORT_NEED_BACKUP_AFTER_SCOPE = 'device, of, tag, using, with, comma, ;';
 const VERBS_BEYOND_THE_LISTED_ONES = 'replace, report, reset, restore, resync, revoke, rollback, run, select, send, set, setlimit, show, shutdown, spool, sql, startup, switch, transport, truncate, unregister, update, upgrade, validate, with, summary, verbose, by, file, of';
 
 const KNOWN_KEYWORDS: ReadonlySet<string> = new Set(
-  [VERBS_BEYOND_THE_LISTED_ONES, REPORT_NEED_BACKUP_KEYWORDS, REPORT_NEED_BACKUP_AFTER_SCOPE, 'need, backup, window, using, with, type, disk, sbt, append', RMAN_TOP_LEVEL_KEYWORDS, RMAN_LIST_KEYWORDS, ...Object.values(RMAN_VERB_KEYWORDS)]
+  [VERBS_BEYOND_THE_LISTED_ONES, REPORT_NEED_BACKUP_KEYWORDS, REPORT_NEED_BACKUP_AFTER_SCOPE, 'need, backup, window, using, with, type, disk, sbt, append, cancel, available', RMAN_TOP_LEVEL_KEYWORDS, RMAN_LIST_KEYWORDS, ...Object.values(RMAN_VERB_KEYWORDS)]
     .flatMap(list => list.split(',').map(word => word.trim().toLowerCase()))
     .filter(word => word !== ''));
 
@@ -274,6 +274,31 @@ export function showTrailingError(statement: string): RmanError | null {
 function wordError(word: string, list: string, column: number): RmanError {
   const known = KNOWN_KEYWORDS.has(word.toLowerCase());
   return identifierError(known ? word.toLowerCase() : 'identifier', list, column, known ? undefined : word);
+}
+
+export function untilClauseError(statement: string): RmanError | null {
+  const text = statement.trim();
+  const end = text.length + 1;
+  const head = /^(RECOVER|RESTORE)\s+DATABASE\s+UNTIL\s+(\S+)/i.exec(text);
+  const verb = head?.[1].toUpperCase();
+  const kinds = verb === 'RECOVER' ? 'available, scn, sequence, time' : 'scn, sequence, time';
+  const quotedTimes = 'double-quoted-string, single-quoted-string, ';
+  if (head !== null && !kinds.split(', ').includes(head[2].toLowerCase())) {
+    return wordError(head[2], kinds, head[0].length - head[2].length + 1);
+  }
+  const rules: ReadonlyArray<readonly [RegExp, (match: RegExpExecArray) => RmanError]> = [
+    [/^(?:RECOVER|RESTORE)\s+DATABASE\s+UNTIL\s+TIME$/i, () => identifierError(';', quotedTimes, end)],
+    [/^(?:RECOVER|RESTORE)\s+DATABASE\s+UNTIL\s+(?:SCN|SEQUENCE)$/i, () => identifierError(';', 'integer, ', end)],
+    [/^RECOVER\s+DATABASE\s+UNTIL\s+AVAILABLE$/i, () => identifierError(';', 'redo', end)],
+    [/^(?:RECOVER|RESTORE)\s+DATABASE\s+UNTIL\s+SEQUENCE\s+\d+\s+THREAD$/i, () => identifierError(';', 'integer, ', end)],
+    [/^(?:RECOVER|RESTORE)\s+DATABASE\s+UNTIL\s+(?:SCN|SEQUENCE)\s+(?!\d)(\S+)$/i, match => wordError(match[1], 'integer, ', end - match[1].length)],
+    [/^(?:RECOVER|RESTORE)\s+DATABASE\s+UNTIL\s+TIME\s+(?!['"])(\S+)$/i, match => wordError(match[1], quotedTimes, end - match[1].length)],
+  ];
+  for (const [pattern, build] of rules) {
+    const match = pattern.exec(text);
+    if (match !== null) return build(match);
+  }
+  return null;
 }
 
 export function configureSyntaxError(statement: string): RmanError | null {
