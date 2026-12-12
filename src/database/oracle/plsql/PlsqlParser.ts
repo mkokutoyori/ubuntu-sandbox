@@ -1,5 +1,5 @@
 import { tokenizePlsql, PlsqlToken, PlsqlLexParseError } from './PlsqlLexer';
-import { AFTER_END_OF_FILE, EXPRESSION_AFTER_ASSIGNMENT, EXPRESSION_AFTER_OPERATOR, encounteredMessage } from './ExpectedSymbols';
+import { AFTER_END_OF_FILE, AFTER_EXPRESSION_OPERAND, EXPRESSION_AFTER_ASSIGNMENT, EXPRESSION_AFTER_OPERATOR, encounteredMessage } from './ExpectedSymbols';
 import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
 import type {
   Block, Stmt, Expr, Declaration, TypeRef, CallArg, ExceptionHandler,
@@ -96,10 +96,14 @@ export class PlsqlParser {
   }
   private eatOp(op: string): void {
     if (!this.isOp(op)) {
-      if (op === ';') this.encounteredExpecting(this.atEof() ? AFTER_END_OF_FILE : [';'], ';');
+      if (op === ';') this.encounteredExpecting(this.atEof() ? AFTER_END_OF_FILE : this.endsExpressionOperand() ? AFTER_EXPRESSION_OPERAND : [';'], ';');
       this.err(`expected '${op}' but found '${this.cur().value || 'end-of-input'}'`);
     }
     this.advance();
+  }
+  private endsExpressionOperand(): boolean {
+    const previous = this.toks[this.i - 1];
+    return previous !== undefined && (previous.type === 'number' || previous.type === 'string' || (previous.type === 'op' && previous.value === ')'));
   }
   private columnOf(token: PlsqlToken): number {
     if (token.type === 'eof') return Math.max(1, token.pos);

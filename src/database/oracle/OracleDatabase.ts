@@ -1196,6 +1196,18 @@ export class OracleDatabase implements SqlCommandHost {
         return [{ line, position, text: `PLS-00049: bad bind variable '${bind[1].toUpperCase()}.${bind[2].toUpperCase()}'` }];
       }
     }
+    if (trigger.forEachRow) {
+      const columns = (this.storage.getTableMeta(trigger.tableSchema, trigger.tableName)?.columns ?? this.storage.getViewMeta(trigger.tableSchema, trigger.tableName)?.columns?.map(name => ({ name })))?.map(column => column.name.toUpperCase());
+      if (columns !== undefined) {
+        for (const bind of trigger.body.matchAll(/:(NEW|OLD)\.(\w+)/gi)) {
+          if (columns.includes(bind[2].toUpperCase())) continue;
+          const before = trigger.body.slice(0, bind.index);
+          const line = before.split('\n').length;
+          const position = (bind.index ?? 0) - (before.lastIndexOf('\n') + 1) + 1;
+          return [{ line, position, text: `PLS-00049: bad bind variable '${bind[1].toUpperCase()}.${bind[2].toUpperCase()}'` }];
+        }
+      }
+    }
     let body = bareTriggerBody(trigger.body);
     const when = /^WHEN\s*\(/i.exec(body);
     if (when !== null) {
@@ -2502,7 +2514,7 @@ export class OracleDatabase implements SqlCommandHost {
     }
 
     const key = `${schema}.${name}`;
-    if (!this.storedUnits.has(key)) {
+    if (this.storedUnits.get(key)?.type !== type) {
       throw oracleFailure(ORACLE_ERRORS.ORA_04043, name);
     }
     this.invalidateDependents(schema, name);
