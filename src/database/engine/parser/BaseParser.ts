@@ -561,9 +561,9 @@ export abstract class BaseParser {
     let on: Expression | undefined;
     let using: string[] | undefined;
 
-    if (this.matchKeyword('ON')) {
+    if (joinType !== 'CROSS' && this.matchKeyword('ON')) {
       on = this.parseExpression();
-    } else if (this.matchKeyword('USING')) {
+    } else if (joinType !== 'CROSS' && this.matchKeyword('USING')) {
       this.expect(TokenType.LPAREN);
       using = [];
       do { using.push(this.expectIdentifier()); } while (this.match(TokenType.COMMA));
