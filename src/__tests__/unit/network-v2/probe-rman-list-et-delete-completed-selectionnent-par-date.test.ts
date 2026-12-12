@@ -6,7 +6,7 @@
  * disparu. La date « maintenant » est celle de la machine (`rmanNowMs`), donc un saut d'horloge (`date -s`) deplace la
  * fenetre. Une clause illisible est refusee, pas ignoree.
  *
- * Discrimine par `git stash` sur src/terminal : 6 des 8 cas tombent avant ; « date illisible » passe des deux cotes (avant : « unknown command », meme code RMAN-01009, non-regression). Le TEMOIN (DELETE ... COMPLETED BEFORE
+ * Discrimine par `git stash` sur src/terminal : 7 des 8 cas tombent avant ; « date illisible » est ORA-01858 depuis la mesure sur RMAN 23.26.4 (RMAN-03002 + ORA-01858 + ligne Help, pour LIST BACKUP comme pour LIST ARCHIVELOG ; avant : RMAN-01009). Le TEMOIN (DELETE ... COMPLETED BEFORE
  * existait deja) passe des deux cotes.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -60,7 +60,7 @@ describe('LIST BACKUP et DELETE BACKUP COMPLETED', () => {
 
   it('une date illisible est refusee, pas ignoree', () => {
     const out = rman.execute("LIST BACKUP COMPLETED AFTER 'not-a-date';");
-    expect(out).toContain('RMAN-01009');
+    expect(out).toContain('ORA-01858');
   });
 
   it('un saut d horloge deplace la fenetre', async () => {

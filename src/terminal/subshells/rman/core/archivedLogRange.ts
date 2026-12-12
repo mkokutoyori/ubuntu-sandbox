@@ -1,4 +1,4 @@
-import { parseRmanTime } from './completedTime';
+import { completedWithin, parseCompletedClause, parseRmanTime, type CompletedWindow } from './completedTime';
 
 export interface ArchivedLogRange {
   readonly fromSequence?: number;
@@ -11,6 +11,7 @@ export interface ArchivedLogRange {
   readonly fromTime?: number;
   readonly untilTime?: number;
   readonly like?: string;
+  readonly completed?: CompletedWindow;
 }
 
 export interface RangedArchivedLog {
@@ -24,6 +25,8 @@ export interface RangedArchivedLog {
 }
 
 export const ARCHIVED_LOG_RANGE_PATTERN = '(?:ALL|FROM SEQUENCE \\d+(?: UNTIL SEQUENCE \\d+)?(?: THREAD \\d+)?|UNTIL SEQUENCE \\d+(?: THREAD \\d+)?|SEQUENCE \\d+(?: THREAD \\d+)?)(?: BACKED UP \\d+ TIMES TO DISK)?';
+
+export const ARCHIVED_LOG_FILTER_PATTERN = "(?: LIKE '[^']*')?(?: COMPLETED (?:AFTER|BEFORE|BETWEEN) .+| TAG (?:'[^']*'|\"[^\"]*\"|[A-Za-z_][\\w$#]*))?";
 
 export const ARCHIVED_LOG_TIME_OR_LIKE_PATTERN = "(?:FROM TIME '[^']+'(?: UNTIL TIME '[^']+')?|UNTIL TIME '[^']+'|LIKE '[^']*')";
 
@@ -52,6 +55,7 @@ export function parseArchivedLogRange(specification: string, nowMs?: number): Ar
     fromTime: timeOf(/\bFROM TIME '([^']+)'/i),
     untilTime: timeOf(/\bUNTIL TIME '([^']+)'/i),
     like: /\bLIKE '([^']*)'/i.exec(specification)?.[1],
+    completed: nowMs === undefined ? undefined : parseCompletedClause(/\bCOMPLETED\s+(?:AFTER|BEFORE|BETWEEN)\s+.+$/i.exec(specification)?.[0] ?? '', nowMs) ?? undefined,
   };
 }
 
@@ -67,6 +71,7 @@ export function selectArchivedLogs<T extends RangedArchivedLog>(
     && (range.fromTime === undefined || (log.nextTime ?? 0) >= range.fromTime)
     && (range.untilTime === undefined || (log.firstTime ?? 0) <= range.untilTime)
     && (range.like === undefined || likeToRegExp(range.like).test(log.path ?? ''))
+    && (range.completed === undefined || completedWithin(range.completed, log.nextTime ?? 0))
     && (range.sequence === undefined || range.fromSequence !== undefined || range.untilSequence !== undefined || log.sequence === range.sequence));
 }
 

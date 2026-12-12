@@ -104,4 +104,28 @@ test.describe('RMAN : formes mesurees sur RMAN 23.26 (copies, VALIDATE, CONFIGUR
     expect(tail).not.toMatch(/RMAN> show retention policy;[\s\S]*RMAN> show retention policy;/);
     expect(tail).toContain('Recovery Manager complete.');
   });
+  test('CONFIGURE accepte DB_UNIQUE_NAME et un type de peripherique inconnu, UNTIL et LIST ARCHIVELOG refusent ou filtrent comme RMAN', async ({ page }) => {
+    test.slow();
+    const server = await addDevice(page, 'linux-server', 340, 260);
+    await openTerminal(page, server);
+    await typeCmd(page, 'rman target /');
+    await typeCmd(page, "configure db_unique_name 'nosuch' connect identifier 'x';");
+    const stored = await modalText(page);
+    expect(stored.slice(stored.lastIndexOf("configure db_unique_name 'nosuch'"))).toContain("CONFIGURE DB_UNIQUE_NAME 'nosuch' CONNECT IDENTIFIER  'x';");
+    await typeCmd(page, "configure db_unique_name 'nosuch' clear;");
+    const cleared = await modalText(page);
+    expect(cleared.slice(cleared.lastIndexOf("configure db_unique_name 'nosuch' clear;"))).toContain('old RMAN configuration parameters are successfully deleted');
+    await typeCmd(page, 'configure default device type to foo;');
+    await typeCmd(page, 'backup spfile;');
+    const unsupported = await modalText(page);
+    expect(unsupported.slice(unsupported.lastIndexOf('backup spfile;'))).toContain('ORA-27001: unsupported device type');
+    await typeCmd(page, 'configure default device type clear;');
+    await typeCmd(page, 'recover database until cancel;');
+    const until = await modalText(page);
+    expect(until.slice(until.lastIndexOf('recover database until cancel;'))).toMatch(/RMAN-01009: syntax error: found "cancel": expecting one of: "available, scn, sequence, time"\nRMAN-01007: at line 1 column 24/);
+    await typeCmd(page, "list archivelog all completed after 'not a time';");
+    const unreadable = await modalText(page);
+    expect(unreadable.slice(unreadable.lastIndexOf("list archivelog all completed after 'not a time';"))).toContain('ORA-01858');
+    await typeCmd(page, 'exit');
+  });
 });
