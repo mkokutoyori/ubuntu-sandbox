@@ -1525,7 +1525,9 @@ export class OracleExecutor extends BaseExecutor {
         this.privileges.requireCreatePrivilege(this.resolveSchema(type.schema), 'CREATE TYPE', 'CREATE ANY TYPE');
         return this.requireCommandHost().execCreateType(statement, this.context);
       }
-      case 'AlterSessionStatement': return this.requireCommandHost().execAlterSession(statement, this.context);
+      case 'AlterSessionStatement':
+        if (statement.invalidOption === true) throw oracleFailure(ORACLE_ERRORS.ORA_00922);
+        return this.requireCommandHost().execAlterSession(statement, this.context);
       case 'AlterCompileStatement': return this.requireCommandHost().execAlterCompile(statement, this.context);
       case 'CommentStatement': return this.securityDcl.executeComment(statement);
       default:
