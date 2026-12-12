@@ -58,6 +58,7 @@ export interface AdminConnectAuth {
 import type { ExecutionContext } from '../engine/executor/BaseExecutor';
 import type { ResultSet } from '../engine/executor/ResultSet';
 import { missingRelation, oracleFailure } from './OracleFailure';
+import { dependencyRows } from './views/dba_dependencies';
 import { isSessionModifiable } from './views/_params';
 import { ORACLE_ERRORS, oracleError, oracleErrorCode } from './OracleConfig';
 import { ParserError } from '../engine/parser/ParserError';
@@ -145,6 +146,7 @@ export interface StoredPLSQLUnit {
   sourceLines: string[]; // Source split by lines (for DBA_SOURCE)
   created: Date;
   status: 'VALID' | 'INVALID';
+  pendingReferences?: Array<{ schema: string; name: string }>;
 }
 
 /**
@@ -499,6 +501,7 @@ export class OracleDatabase implements SqlCommandHost {
     if (!shared) {
       this.catalog.setStoredUnitsProvider(() => this.getStoredUnits());
       this.catalog.setStoredUnitsDropper(schema => this.dropUnitsOfSchema(schema));
+      this.catalog.setDependentsInvalidator((schema, name) => this.invalidateDependents(schema, name));
       this.catalog.setPackageMembersProvider(() => this.getPackageMembers());
       this.catalog.setSecurityEngine(this.securityEngine);
     }
@@ -1415,6 +1418,13 @@ export class OracleDatabase implements SqlCommandHost {
     if (!unit || unit.type !== wanted) throw oracleFailure(ORACLE_ERRORS.ORA_04043, stmt.name);
     const bodyOnly = wanted === 'PACKAGE' && stmt.part === 'BODY';
     const label = wanted === 'PROCEDURE' ? 'Procedure' : wanted === 'FUNCTION' ? 'Function' : bodyOnly ? 'Package body' : 'Package';
+    const packageBody = wanted === 'PACKAGE' ? this.storedUnits.get(`${schema}.${stmt.name}.__BODY__`) : undefined;
+    if (packageBody !== undefined && packageBody.status === 'INVALID' && packageBody.pendingReferences !== undefined && stmt.part !== 'SPECIFICATION') {
+      const bodyErrors = this.revalidatePackageBody(packageBody);
+      this.lastCompiledUnit = { schema, name: stmt.name, type: 'PACKAGE BODY' };
+      if (bodyErrors.length > 0) return emptyResult('Warning: Package Body altered with compilation errors.');
+      if (bodyOnly) return emptyResult('Package body altered.');
+    }
     if (wanted === 'PACKAGE') {
       const compilation = compilePackageSection(unit.body);
       unit.status = compilation.ok ? 'VALID' : 'INVALID';
@@ -1425,8 +1435,7 @@ export class OracleDatabase implements SqlCommandHost {
       this.catalog.clearCompilationErrors(schema, stmt.name);
       return emptyResult(`${label} altered.`);
     }
-    const known = new Set([...this.storedUnits.values()].map(u => u.name.toUpperCase()));
-    const compilation = compileStoredUnit(unit, unit.sourceLines, known, this.relationCheckFor(unit.schema));
+    const compilation = this.compileUnit(unit);
     unit.status = compilation.ok ? 'VALID' : 'INVALID';
     this.lastCompiledUnit = { schema, name: stmt.name, type: unit.type };
     if (compilation.ok) {
@@ -1523,11 +1532,11 @@ export class OracleDatabase implements SqlCommandHost {
 
       flush();
       if (!outcome.ok && outcome.error) {
-        const compileFailure = /^PLS-(00221|00201|00302|00363): (?:identifier |component |expression )?'([^']+)'/.exec(outcome.error.message);
+        const compileFailure = /^PLS-(00221|00201|00302|00363|00905): (?:(?:identifier |component |expression )?'([^']+)'|object (?:[\w$#]+\.)?([\w$#]+) is invalid)/.exec(outcome.error.message);
         if (compileFailure !== null) {
           const line = outcome.error.line ?? 1;
           const text = (sql.split('\n')[line - 1] ?? '').toUpperCase();
-          const named = text.indexOf(compileFailure[2]);
+          const named = text.indexOf((compileFailure[2] ?? compileFailure[3]).toUpperCase());
           const boundary = [...text.slice(0, Math.max(0, named)).matchAll(/(?:;|\b(?:BEGIN|THEN|ELSE|LOOP|DECLARE)\b)\s*/g)].pop();
           const statement = compileFailure[1] !== '00221' ? (text.lastIndexOf('GOTO', named) >= 0 ? text.lastIndexOf('GOTO', named) : boundary === undefined ? Math.max(0, named) : boundary.index! + boundary[0].length) : named;
           const at = (offset: number): readonly [string, string] => [String(line), String(offset < 0 ? 1 : offset + 1)];
@@ -1846,6 +1855,13 @@ export class OracleDatabase implements SqlCommandHost {
       ? this.resolveStoredUnit(schema, up)
       : this.storedUnits.get(`${schema}.${up}`) ?? this.storedUnits.get(`SYS.${up}`) ?? this.unitBehindSynonym(schema, up);
     if (!unit) return undefined;
+    if (unit.status === 'INVALID' && (unit.type === 'PROCEDURE' || unit.type === 'FUNCTION')) {
+      const compilation = this.compileUnit(unit);
+      unit.status = compilation.ok ? 'VALID' : 'INVALID';
+      if (compilation.ok) this.catalog.clearCompilationErrors(unit.schema, unit.name);
+      else this.catalog.setCompilationErrors(unit.schema, unit.name, unit.type, compilation.errors);
+      if (!compilation.ok) throw new PlsqlException('USER_DEFINED', 6550, `PLS-00905: object ${unit.schema}.${unit.name} is invalid`, false);
+    }
     executor.auditObjectAction('EXECUTE PROCEDURE', unit.schema, unit.name);
     return unit as StoredUnitLike;
   }
@@ -2120,8 +2136,7 @@ export class OracleDatabase implements SqlCommandHost {
    * produced on failure, like real Oracle (SHOW ERRORS reads them back).
    */
   private storeCompiledUnit(key: string, unit: StoredPLSQLUnit): ResultSet {
-    const known = new Set([...this.storedUnits.values()].map(u => u.name.toUpperCase()));
-    const compilation = compileStoredUnit(unit, unit.sourceLines, known, this.relationCheckFor(unit.schema));
+    const compilation = this.compileUnit(unit);
     unit.status = compilation.ok ? 'VALID' : 'INVALID';
     this.storedUnits.set(key, unit);
     this.lastCompiledUnit = { schema: unit.schema, name: unit.name, type: unit.type };
@@ -2133,6 +2148,82 @@ export class OracleDatabase implements SqlCommandHost {
     this.catalog.setCompilationErrors(unit.schema, unit.name, unit.type, compilation.errors);
     const label = unit.type === 'FUNCTION' ? 'Function' : 'Procedure';
     return emptyResult(`Warning: ${label} created with compilation errors.`);
+  }
+
+  private compileUnit(unit: StoredPLSQLUnit, visiting: Set<StoredPLSQLUnit> = new Set()): ReturnType<typeof compileStoredUnit> {
+    visiting.add(unit);
+    const callable = (candidate: StoredPLSQLUnit): boolean => candidate.type === 'PROCEDURE' || candidate.type === 'FUNCTION';
+    for (const callee of this.storedUnits.values()) {
+      if (callee === unit || visiting.has(callee) || callee.status !== 'INVALID' || !callable(callee)) continue;
+      if (!new RegExp(`(?<![\\w.$#])${callee.name.replace(/[$#]/g, '\\$&')}(?![\\w$#])`, 'i').test(unit.body)) continue;
+      const compilation = this.compileUnit(callee, visiting);
+      callee.status = compilation.ok ? 'VALID' : 'INVALID';
+      if (compilation.ok) this.catalog.clearCompilationErrors(callee.schema, callee.name);
+      else this.catalog.setCompilationErrors(callee.schema, callee.name, callee.type, compilation.errors);
+    }
+    const known = new Set([...this.storedUnits.values()].map(u => u.name.toUpperCase()));
+    const invalid = new Map<string, string>();
+    for (const other of this.storedUnits.values()) {
+      if (other !== unit && callable(other) && other.status === 'INVALID') invalid.set(other.name.toUpperCase(), `${other.schema}.${other.name}`);
+    }
+    return compileStoredUnit(unit, unit.sourceLines, known, this.relationCheckFor(unit.schema), invalid);
+  }
+
+  private revalidatePackageBody(body: StoredPLSQLUnit): PlsqlCompilationError[] {
+    const errors: PlsqlCompilationError[] = [];
+    const lines = body.sourceLines.map((line, index) => (index === 0 ? line.replace(/^\s*CREATE\s+(?:OR\s+REPLACE\s+)?(?:(?:NON)?EDITIONABLE\s+)?/i, '') : line));
+    const locate = (name: string): { line: number; position: number } => {
+      const pattern = new RegExp(`(?<![\\w$#.])${name.replace(/[$#]/g, '\\$&')}(?![\\w$#])`, 'i');
+      for (let index = 0; index < lines.length; index++) {
+        const found = pattern.exec(lines[index]);
+        if (found !== null) return { line: index + 1, position: found.index + 1 };
+      }
+      return { line: 1, position: 1 };
+    };
+    for (const reference of body.pendingReferences ?? []) {
+      const unit = this.storedUnits.get(`${reference.schema}.${reference.name}`);
+      if (unit !== undefined && (unit.type === 'PROCEDURE' || unit.type === 'FUNCTION')) {
+        if (unit.status === 'INVALID') {
+          const compilation = this.compileUnit(unit);
+          unit.status = compilation.ok ? 'VALID' : 'INVALID';
+          if (compilation.ok) this.catalog.clearCompilationErrors(unit.schema, unit.name);
+          else this.catalog.setCompilationErrors(unit.schema, unit.name, unit.type, compilation.errors);
+        }
+        if (unit.status === 'VALID') continue;
+        const at = locate(reference.name);
+        errors.push({ ...at, text: 'PL/SQL: Statement ignored' }, { ...at, text: `PLS-00905: object ${unit.schema}.${unit.name} is invalid` });
+        continue;
+      }
+      if (relationVisible(this.storage, this.catalog, reference.schema, null, reference.name)) continue;
+      const at = locate(reference.name);
+      errors.push({ ...at, text: 'PL/SQL: Statement ignored' }, { ...at, text: `PLS-00201: identifier '${reference.name}' must be declared` });
+    }
+    body.status = errors.length === 0 ? 'VALID' : 'INVALID';
+    if (errors.length === 0) {
+      body.pendingReferences = undefined;
+      this.catalog.clearCompilationErrors(body.schema, body.name);
+    } else this.catalog.setCompilationErrors(body.schema, body.name, 'PACKAGE BODY', errors);
+    return errors;
+  }
+
+  private invalidateDependents(schema: string, name: string): void {
+    const rows = dependencyRows({ catalog: this.catalog, storage: this.storage });
+    const frontier = [{ owner: schema, name }];
+    const reached = new Set<string>();
+    while (frontier.length > 0) {
+      const target = frontier.pop()!;
+      for (const row of rows) {
+        if (row[3] !== target.owner || row[4] !== target.name) continue;
+        const dependent = [...this.storedUnits.values()].find(u => u.schema === row[0] && u.name === row[1] && u.type === row[2]);
+        if (dependent === undefined) continue;
+        const marker = `${dependent.schema}.${dependent.name}.${dependent.type}`;
+        if (reached.has(marker)) continue;
+        reached.add(marker);
+        dependent.status = 'INVALID';
+        if (dependent.type === 'PACKAGE BODY') dependent.pendingReferences = [...(dependent.pendingReferences ?? []), { schema: target.owner, name: target.name }];
+        frontier.push({ owner: dependent.schema, name: dependent.name });
+      }
+    }
   }
 
   private relationCheckFor(schema: string): RelationCheck {
@@ -2390,6 +2481,7 @@ export class OracleDatabase implements SqlCommandHost {
       if (!this.storedUnits.has(bodyKey)) {
         throw oracleFailure(ORACLE_ERRORS.ORA_04043, name);
       }
+      this.invalidateDependents(schema, name);
       this.storedUnits.delete(bodyKey);
       const pkg = this.userPackages.get(`${schema}.${name}`);
       if (pkg) {
@@ -2403,6 +2495,7 @@ export class OracleDatabase implements SqlCommandHost {
     if (!this.storedUnits.has(key)) {
       throw oracleFailure(ORACLE_ERRORS.ORA_04043, name);
     }
+    this.invalidateDependents(schema, name);
     this.storedUnits.delete(key);
     const typeLabel = type === 'PROCEDURE' ? 'Procedure' : 'Function';
     return emptyResult(`${typeLabel} dropped.`);
@@ -2562,6 +2655,10 @@ export class OracleDatabase implements SqlCommandHost {
       pkg = this.userPackages.get(`${parts[0]}.${parts[1]}`);
     }
     if (!pkg) return undefined;
+    const invalidBody = this.storedUnits.get(`${pkg.schema}.${pkg.name}.__BODY__`);
+    if (invalidBody !== undefined && invalidBody.status === 'INVALID' && invalidBody.pendingReferences !== undefined && this.revalidatePackageBody(invalidBody).length > 0) {
+      throw new OracleError(4063, `package body "${pkg.schema}.${pkg.name}" has errors`);
+    }
 
     // EXECUTE privilege: same information-hiding rule as stored units —
     // a caller without rights simply does not see the package.

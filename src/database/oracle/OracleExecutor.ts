@@ -5557,6 +5557,7 @@ export class OracleExecutor extends BaseExecutor {
         });
       }
     }
+    (this.catalog as OracleCatalog).invalidateDependentsOf(schema, tableName);
     this.storage.dropTable(schema, tableName);
     (this.catalog as OracleCatalog).forgetObjectPrivileges(schema, tableName);
     // Drop any external-table metadata so DBA_EXTERNAL_TABLES/LOCATIONS
@@ -6232,6 +6233,7 @@ export class OracleExecutor extends BaseExecutor {
     if (!this.storage.sequenceExists(schema, name)) {
       throw new OracleError(2289, 'sequence does not exist');
     }
+    (this.catalog as OracleCatalog).invalidateDependentsOf(schema, name);
     this.storage.dropSequence(schema, name);
     (this.catalog as OracleCatalog).forgetObjectPrivileges(schema, name);
     return emptyResult('Sequence dropped.');
@@ -6321,6 +6323,7 @@ export class OracleExecutor extends BaseExecutor {
     if (!this.storage.viewExists(schema, name)) {
       throw missingRelation(schema, name);
     }
+    (this.catalog as OracleCatalog).invalidateDependentsOf(schema, name);
     this.storage.dropView(schema, name);
     (this.catalog as OracleCatalog).forgetObjectPrivileges(schema, name);
     (this.catalog as OracleCatalog).clearCompilationErrors(schema, name);

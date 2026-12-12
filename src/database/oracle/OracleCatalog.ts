@@ -418,6 +418,16 @@ export class OracleCatalog extends BaseCatalog {
     }
   }
 
+  private dependentsInvalidator: ((schema: string, name: string) => void) | null = null;
+
+  setDependentsInvalidator(invalidator: (schema: string, name: string) => void): void {
+    this.dependentsInvalidator = invalidator;
+  }
+
+  invalidateDependentsOf(schema: string, name: string): void {
+    this.dependentsInvalidator?.(schema.toUpperCase(), name.toUpperCase());
+  }
+
   private storedUnitsDropper: ((schema: string) => void) | null = null;
 
   setStoredUnitsDropper(dropper: (schema: string) => void): void {

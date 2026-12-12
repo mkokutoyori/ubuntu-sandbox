@@ -6,12 +6,13 @@
  */
 
 import { columnsOf } from './_columns';
+import type { ViewContext } from './types';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { registerView } from './registry';
 import { followSynonyms, isRelation } from '../naming/SynonymResolution';
 import { relationReferences } from '../plsql/SqlRelationReferences';
 
-type DependencyRow = (string | null)[];
+export type DependencyRow = (string | null)[];
 
 const STANDARD_TYPES = /\b(?:NUMBER|VARCHAR2|DATE|INTEGER|BOOLEAN|CHAR|PLS_INTEGER|BINARY_INTEGER|TIMESTAMP|CLOB|BLOB)\b|%(?:ROW)?TYPE/i;
 
@@ -20,10 +21,7 @@ const scrubbed = (source: string): string => source
   .replace(/--[^\n]*/g, ' ')
   .replace(/'(?:[^']|'')*'/g, "''");
 
-registerView({
-  name: 'DBA_DEPENDENCIES',
-  comment: 'Object dependencies',
-  query({ catalog, storage }) {
+export function dependencyRows({ catalog, storage }: Pick<ViewContext, 'catalog' | 'storage'>): DependencyRow[] {
     const rows: DependencyRow[] = [];
     const seen = new Set<string>();
     const add = (owner: string, name: string, type: string, refOwner: string, refName: string, refType: string, link: string | null = null, dependency = 'HARD'): void => {
@@ -83,10 +81,16 @@ registerView({
       }
       if (subprogram && rows.some(row => row[0] === unit.schema && row[1] === unit.name && row[2] === unit.type && row[4] !== 'STANDARD')) add(unit.schema, unit.name, unit.type, 'SYS', 'SYS_STUB_FOR_PURITY_ANALYSIS', 'PACKAGE');
     }
+    return rows;
+}
 
+registerView({
+  name: 'DBA_DEPENDENCIES',
+  comment: 'Object dependencies',
+  query({ catalog, storage }) {
     return queryResult(
       columnsOf([['OWNER', 'str'], ['NAME', 'str'], ['TYPE', 'str', 18], ['REFERENCED_OWNER', 'str'], ['REFERENCED_NAME', 'str'], ['REFERENCED_TYPE', 'str', 18], ['REFERENCED_LINK_NAME', 'str'], ['DEPENDENCY_TYPE', 'str', 4]]),
-      rows,
+      dependencyRows({ catalog, storage }),
     );
   },
 });
