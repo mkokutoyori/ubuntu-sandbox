@@ -38,8 +38,8 @@ function aggregate(fn: string, values: CellValue[], countStar: boolean, rowCount
   }
 }
 
-export function applyPivot(source: LoadedRelation, pivot: PivotClause, alias: string | undefined): LoadedRelation {
-  return pivot.kind === 'PIVOT' ? pivotRows(source, pivot, alias) : unpivotRows(source, pivot, alias);
+export function applyPivot(source: LoadedRelation, pivot: PivotClause, alias: string | undefined, locate?: (name: string) => number | null): LoadedRelation {
+  return pivot.kind === 'PIVOT' ? pivotRows(source, pivot, alias) : unpivotRows(source, pivot, alias, locate);
 }
 
 function pivotRows(source: LoadedRelation, pivot: Extract<PivotClause, { kind: 'PIVOT' }>, alias: string | undefined): LoadedRelation {
@@ -83,8 +83,20 @@ function keyColumnType(labels: readonly (string | number | null)[]): ColumnMeta[
   return parseOracleType('VARCHAR2', Math.max(1, ...labels.map(label => UTF8.encode(label === null ? '' : String(label)).length)));
 }
 
-function unpivotRows(source: LoadedRelation, pivot: Extract<PivotClause, { kind: 'UNPIVOT' }>, alias: string | undefined): LoadedRelation {
+function typeFamilyOf(type: ColumnMeta['dataType']): string {
+  if (typeof type === 'string') return type;
+  if (/^(?:NUMBER|FLOAT|BINARY_FLOAT|BINARY_DOUBLE)$/.test(type.name)) return 'NUMBER';
+  if (/^(?:VARCHAR2|CHAR|NVARCHAR2|NCHAR)$/.test(type.name)) return 'CHARACTER';
+  if (/^(?:DATE|TIMESTAMP.*)$/.test(type.name)) return 'DATETIME';
+  return type.name;
+}
+
+function unpivotRows(source: LoadedRelation, pivot: Extract<PivotClause, { kind: 'UNPIVOT' }>, alias: string | undefined, locate?: (name: string) => number | null): LoadedRelation {
   const entryIndexes = pivot.entries.map(entry => entry.columns.map(name => columnNamed(source.columns, name)));
+  entryIndexes.forEach((indexes, which) => indexes.forEach((index, position) => {
+    if (typeFamilyOf(source.columns[index].dataType) === typeFamilyOf(source.columns[entryIndexes[0][position]].dataType)) return;
+    throw new OracleError(1790, 'expression must have same datatype as corresponding expression', locate?.(pivot.entries[which].columns[position]) ?? undefined);
+  }));
   const consumed = new Set(entryIndexes.flat());
   const keptIndexes = source.columns.map((_, index) => index).filter(index => !consumed.has(index));
   const columns: ColumnMeta[] = keptIndexes.map((index, position) => withNames(source.columns[index].name, source.columns[index].dataType, position, alias));
