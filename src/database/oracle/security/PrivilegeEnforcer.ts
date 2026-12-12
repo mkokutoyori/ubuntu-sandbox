@@ -87,6 +87,12 @@ export class PrivilegeEnforcer {
     return session?.getEnabledRoles?.() ?? null;
   }
 
+  mayGrantAnyRole(): boolean {
+    if (this.currentUser === 'SYS') return true;
+    const engine = this.catalog.getSecurityEngine();
+    return engine === undefined || engine === null || engine.privileges.hasSystemPrivilege(this.currentUser, 'GRANT ANY ROLE', this.enabledRoles);
+  }
+
   requireAdministrativeConnection(): void {
     if (this.currentUser === 'SYS') { this.noteUsed('SYSDBA'); return; }
     if (this.currentUser === 'PUBLIC') { this.noteUsed('SYSOPER'); return; }
@@ -131,7 +137,7 @@ export class PrivilegeEnforcer {
     else this.requireSystemPrivilege(anyPrivilege);
   }
 
-  requireTableOperation(targetSchema: string, tableName: string, anyPrivilege: string, objectPrivileges: readonly string[]): void {
+  requireTableOperation(targetSchema: string, tableName: string, anyPrivilege: string, objectPrivileges: readonly string[], missingPrivilege?: string): void {
     const user = this.currentUser;
     if (user === 'SYS') return;
     const schema = targetSchema.toUpperCase();
@@ -143,6 +149,7 @@ export class PrivilegeEnforcer {
     if (engine.privileges.anyPrivilegeCovers(user, anyPrivilege, schema, enabled)) { this.noteUsed(anyPrivilege); return; }
     if (objectPrivileges.some(op => engine.privileges.hasObjectPrivilege(user, op, schema, table, enabled))) return;
     const hasAnyObjectPriv = OBJECT_PRIVILEGE_KINDS.some(op => engine.privileges.hasObjectPrivilege(user, op, schema, table, enabled));
+    if (hasAnyObjectPriv && missingPrivilege !== undefined) throw oracleFailure(ORACLE_ERRORS.ORA_41900, missingPrivilege, schema, table);
     throw hasAnyObjectPriv ? new OracleError(1031, 'insufficient privileges') : missingRelation(schema, table);
   }
 
@@ -170,7 +177,7 @@ export class PrivilegeEnforcer {
     if (engine.privileges.hasObjectPrivilege(user, operation, targetUpper, objNameUpper, enabled)) return;
     const hasAnyObjectPriv = OBJECT_PRIVILEGE_KINDS.some(op =>
       engine.privileges.hasObjectPrivilege(user, op, targetUpper, objNameUpper, enabled));
-    if (hasAnyObjectPriv) throw new OracleError(1031, 'insufficient privileges');
+    if (hasAnyObjectPriv) throw oracleFailure(ORACLE_ERRORS.ORA_41900, operation === 'SELECT' ? 'READ' : operation, targetUpper, objNameUpper);
     throw missingRelation(targetUpper, objNameUpper);
   }
 
@@ -207,7 +214,7 @@ export class PrivilegeEnforcer {
     if (granted === null) return;
     for (const col of columns) {
       if (!granted.has(col.toUpperCase())) {
-        throw new OracleError(1031, 'insufficient privileges');
+        throw oracleFailure(ORACLE_ERRORS.ORA_41900, operation, targetSchema.toUpperCase(), objectName.toUpperCase());
       }
     }
   }

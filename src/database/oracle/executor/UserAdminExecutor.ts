@@ -117,6 +117,7 @@ export class UserAdminExecutor {
     if (stmt.quota && stmt.quota.length > 0) {
       catalog.getSecurityEngine()?.applyQuotas(username, stmt.quota);
     }
+    catalog.grantTablePrivilege('PUBLIC', 'INHERIT PRIVILEGES', 'SYS', username, false, username);
     this.deps.storage.ensureSchema(username);
     this.emitUserActivity(username, 'CREATED', { profile: profileName, authType });
     return emptyResult('User created.');

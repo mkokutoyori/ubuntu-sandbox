@@ -177,6 +177,39 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const dropped = afterKeyword(sql, /^\s*drop\s+table\s+(\S+)/i);
       return dropped ?? missingRelation(sql, exists);
     }
+    case '01750': {
+      const at = sql.indexOf('(');
+      return at < 0 ? null : at;
+    }
+    case '00990': {
+      const match = /^\s*(?:grant|revoke)\s+/i.exec(sql);
+      return match === null ? null : match[0].length;
+    }
+    case '01924': {
+      const name = /"([^"]+)"/.exec(message)?.[1];
+      return name === undefined ? null : firstWord(sql, name);
+    }
+    case '01031': {
+      const relation = String.raw`((?:"?[A-Za-z][\w$#]*"?\s*\.\s*)?)("?[A-Za-z][\w$#]*"?)`;
+      const patterns = [
+        new RegExp(String.raw`^\s*(?:truncate|drop|analyze)\s+table\s+${relation}`, 'i'),
+        new RegExp(String.raw`^\s*grant\b[^;]*?\bon\s+${relation}(?=\s+to\b)`, 'i'),
+        new RegExp(String.raw`^\s*create\s+(?:or\s+replace\s+)?trigger\b[^;]*?\bon\s+${relation}`, 'i'),
+        new RegExp(String.raw`^\s*create\s+(?:or\s+replace\s+)?(?:force\s+)?view\s+${relation}`, 'i'),
+      ];
+      for (const pattern of patterns) {
+        const match = pattern.exec(sql);
+        if (match !== null) return match[0].length - match[2].length;
+      }
+      return null;
+    }
+    case '41900': {
+      const named = /"([^"]+)"\."([^"]+)"$/.exec(message);
+      if (named === null) return null;
+      const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const found = new RegExp(`(?<![\\w$#])("?${escape(named[1])}"?\\s*\\.\\s*)?"?${escape(named[2])}"?(?![\\w$#])`, 'i').exec(sql);
+      return found === null ? null : found.index + (found[1]?.length ?? 0);
+    }
     case '04063': return afterKeyword(sql, /\bfrom\s+((?:"?[A-Za-z][\w$#]*"?\.)?"?[A-Za-z][\w$#]*"?)/i);
     case '12702': return afterKeyword(sql, /\bfrom\s+((?:"?[A-Za-z][\w$#]*"?\.)?"?[A-Za-z][\w$#]*"?)/i);
     case '00913': return /^\s*select\b/i.test(sql) ? afterKeyword(sql, /\b(?:in|all|any|some)\s*\(\s*(select\b)/i) : /^\s*update\b/i.test(sql) ? afterKeyword(sql, /=\s*\(\s*(select\b)/i) : afterKeyword(sql, /\binto\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);

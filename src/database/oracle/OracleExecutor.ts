@@ -1571,7 +1571,7 @@ export class OracleExecutor extends BaseExecutor {
     const enabledByName = stmt.mode === 'LIST' ? stmt.roles : [];
     for (const { name, password } of enabledByName) {
       if (!granted.has(name)) {
-        throw new OracleError(1924, `role '${name}' not granted or does not exist`);
+        throw oracleFailure(ORACLE_ERRORS.ORA_01924, name);
       }
       if (catalog.getAllRoles().some(r => r.name === name && r.authenticationType === 'APPLICATION')) {
         throw new OracleError(28201, oracleError(ORACLE_ERRORS.ORA_28201, name).replace(/^ORA-\d+: /, ''));

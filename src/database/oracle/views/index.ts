@@ -468,6 +468,7 @@ import './audit_unified_contexts';
 import './auditable_system_actions';
 import './all_def_audit_opts';
 // Privilege views — MADE / RECD families
+import './user_tab_privs';
 import './user_tab_privs_made';
 import './user_tab_privs_recd';
 import './all_tab_privs_made';

@@ -118,14 +118,14 @@ describe('la doctrine d’erreur d’Oracle sur les objets', () => {
     sh.dispose();
   });
 
-  it('ORA-01031 quand il en détient un autre — il sait déjà que l’objet existe', () => {
+  it('ORA-41900 quand il en détient un autre — il sait déjà que l’objet existe', () => {
     const sh = sysdba('b9');
     run(sh, 'CREATE TABLE secret (x NUMBER);');
     run(sh, 'CREATE USER bob IDENTIFIED BY "Aa1234";');
     run(sh, 'GRANT CREATE SESSION TO bob;');
     run(sh, 'GRANT SELECT ON SYS.secret TO bob;');
     run(sh, 'CONNECT bob/Aa1234');
-    expect(run(sh, 'DELETE FROM SYS.secret;')).toMatch(/ORA-01031/);
+    expect(run(sh, 'DELETE FROM SYS.secret;')).toMatch(/ORA-41900: missing DELETE privilege/);
     sh.dispose();
   });
 });
