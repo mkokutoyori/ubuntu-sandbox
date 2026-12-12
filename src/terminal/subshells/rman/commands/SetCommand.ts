@@ -3,8 +3,7 @@
  *
  * Modes:
  *   - 'NEWNAME'     SET NEWNAME FOR DATAFILE <n> TO '<path>'
- *   - 'UNTIL_TIME'  SET UNTIL TIME '<date>'
- *   - 'UNTIL_SCN'   SET UNTIL SCN  <n>
+ *   - 'UNTIL'       SET UNTIL SCN <n> | TIME '<date>' | SEQUENCE <n> [THREAD <t>]
  *   - 'MAXCORRUPT'  SET MAXCORRUPT FOR DATAFILE <n> TO <m>
  *   - 'DBID'        SET DBID <n>
  *   - 'AUTOBACKUP_FORMAT'  SET CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE DISK TO '<format with %F>'
@@ -17,9 +16,11 @@
 import { ok, err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
-import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
+import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStackAfter } from '../core/RmanMessages';
+import { formatFailureTime, rmanWall } from '../core/pureUtils';
+import { parseUntilClause } from './untilClause';
 
-export type SetMode = 'NEWNAME' | 'UNTIL_TIME' | 'UNTIL_SCN' | 'MAXCORRUPT' | 'DBID' | 'AUTOBACKUP_FORMAT' | 'COMMAND_ID' | 'ECHO';
+export type SetMode = 'NEWNAME' | 'UNTIL' | 'MAXCORRUPT' | 'DBID' | 'AUTOBACKUP_FORMAT' | 'COMMAND_ID' | 'ECHO' | 'BACKUP_COPIES' | 'ARCHIVELOG_DESTINATION' | 'AUTOLOCATE' | 'NOCFAU';
 
 export class SetCommand implements IRmanCommand<string[]> {
   readonly name = 'SET';
@@ -32,24 +33,28 @@ export class SetCommand implements IRmanCommand<string[]> {
       if (cmdCtx.setEcho) cmdCtx.setEcho.value = on;
       return ok([`echo set ${on ? 'on' : 'off'}`]);
     }
-    if (this.mode === 'UNTIL_TIME') {
-      const raw = (args[0] ?? '').replace(/^'|'$/g, '').trim();
-      if (!raw) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_SET_UNTIL_TIME));
+    if (this.mode === 'BACKUP_COPIES') return ok(['executing command: SET BACKUP COPIES']);
+    if (this.mode === 'ARCHIVELOG_DESTINATION') return ok(['executing command: SET ARCHIVELOG DESTINATION']);
+    if (this.mode === 'AUTOLOCATE') return ok(['executing command: SET autolocate']);
+    if (this.mode === 'NOCFAU') return ok(['executing command: SET NOCFAU']);
+    if (this.mode === 'UNTIL') {
+      const kind = (args[0] ?? '').toUpperCase();
+      const bound = parseUntilClause(`UNTIL ${kind} ${args[1] ?? ''}`, cmdCtx.ctx);
+      if (bound.ok === false || bound.value === null) {
+        return err(rmanFailure(kind === 'TIME' ? RMAN_ERRORS.RMAN_01009_SET_UNTIL_TIME : RMAN_ERRORS.RMAN_01009_SET_UNTIL_SCN));
+      }
       const u = cmdCtx.setUntil;
-      if (u) { u.untilTime = raw; u.untilScn = undefined; }
-      return ok([`executing command: SET until clause`]);
-    }
-    if (this.mode === 'UNTIL_SCN') {
-      const n = Number(args[0]);
-      if (!Number.isFinite(n)) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_SET_UNTIL_SCN));
-      const u = cmdCtx.setUntil;
-      if (u) { u.untilScn = n; u.untilTime = undefined; }
-      return ok([`executing command: SET until clause`]);
+      if (u) { u.untilTime = bound.value.untilTime; u.untilScn = bound.value.untilScn; }
+      return ok([`executing command: SET until clause (${kind})`]);
     }
     if (this.mode === 'DBID') {
       const value = Number(args[0]);
       if (!Number.isInteger(value) || value <= 0) {
         return err(rmanFailure(RMAN_ERRORS.RMAN_01009_SET_DBID));
+      }
+      if (cmdCtx.ctx.getInstanceState?.() === 'MOUNT' || cmdCtx.ctx.getInstanceState?.() === 'OPEN') {
+        return err(rmanStackAfter(['executing command: SET DBID'],
+          rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'set', formatFailureTime(rmanWall(cmdCtx.ctx))), RMAN_ERRORS.RMAN_06188));
       }
       if (cmdCtx.setDbid) cmdCtx.setDbid.value = value;
       return ok(['executing command: SET DBID']);
@@ -69,7 +74,7 @@ export class SetCommand implements IRmanCommand<string[]> {
         return err(rmanFailure(RMAN_ERRORS.RMAN_01009_SET_MAXCORRUPT));
       }
       cmdCtx.setMaxCorrupt?.set(fichier, limite);
-      return ok(['executing command: SET MAXCORRUPT']);
+      return ok(['executing command: SET MAX CORRUPT']);
     }
     // 'NEWNAME'
     const n = Number(args[0]);
@@ -78,6 +83,6 @@ export class SetCommand implements IRmanCommand<string[]> {
       return err(rmanFailure(RMAN_ERRORS.RMAN_01009_SET_NEWNAME));
     }
     cmdCtx.setNewname?.set(n, target.replace(/^'|'$/g, ''));
-    return ok([`new name for datafile ${n}: ${target}`]);
+    return ok(['executing command: SET NEWNAME']);
   }
 }

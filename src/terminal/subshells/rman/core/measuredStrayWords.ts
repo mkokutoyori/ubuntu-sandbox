@@ -175,11 +175,14 @@ export const STRAY_WORD_PREFIXES: Readonly<Record<string, number>> = {
   "set command id to 'x'": 53,
 };
 
-const PREFIX_PATTERNS: ReadonlyArray<{ readonly pattern: RegExp; readonly list: string; readonly words: number }> = Object.entries(STRAY_WORD_PREFIXES)
+const ACCEPTED_BUT_UNLISTED: Readonly<Record<string, readonly string[]>> = { set: ['autolocate'] };
+
+const PREFIX_PATTERNS: ReadonlyArray<{ readonly pattern: RegExp; readonly list: string; readonly words: number; readonly prefix: string }> = Object.entries(STRAY_WORD_PREFIXES)
   .map(([prefix, index]) => ({
     pattern: new RegExp(`^${prefix.split(' ').map(token => token === "'x'" ? "'[^']*'" : /^\d+$/.test(token) ? '\\d+' : token === 'users' ? '[A-Za-z_][\\w$#]*' : token).join('\\s+')}\\s+([A-Za-z_][\\w$#]*)`, 'i'),
     list: STRAY_WORD_LISTS[index],
     words: prefix.split(' ').length,
+    prefix,
   }))
   .sort((a, b) => b.words - a.words);
 
@@ -189,7 +192,7 @@ export function strayWordAfterPrefix(statement: string): { readonly word: string
     const match = entry.pattern.exec(text);
     if (match === null) continue;
     const word = match[1];
-    if (entry.list.split(', ').includes(word.toLowerCase())) return null;
+    if (entry.list.split(', ').includes(word.toLowerCase()) || (ACCEPTED_BUT_UNLISTED[entry.prefix] ?? []).includes(word.toLowerCase())) return null;
     return { word, list: entry.list, column: match[0].length - word.length + 1 };
   }
   return null;

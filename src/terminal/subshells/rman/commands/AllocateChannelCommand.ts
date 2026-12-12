@@ -10,7 +10,8 @@
 import { ok, err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
-import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
+import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
+import { formatFailureTime, rmanWall } from '../core/pureUtils';
 import { parallelismWarningLines } from '../core/maintenanceChannels';
 
 export class AllocateChannelCommand implements IRmanCommand<string[]> {
@@ -22,6 +23,9 @@ export class AllocateChannelCommand implements IRmanCommand<string[]> {
     if (!alias) return err(rmanFailure(RMAN_ERRORS.RMAN_00558_ALLOCATE_ALIAS));
     if (!cmdCtx.pool || !cmdCtx.userChannels) {
       return err(rmanFailure(RMAN_ERRORS.RMAN_00558_ALLOCATE_POOL));
+    }
+    if (cmdCtx.userChannels.has(alias)) {
+      return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'allocate', formatFailureTime(rmanWall(cmdCtx.ctx))), rmanMessage(RMAN_ERRORS.RMAN_06013, alias)));
     }
     const warning = cmdCtx.userChannels.size >= 1 && cmdCtx.parallelismWarning !== undefined ? parallelismWarningLines(cmdCtx.parallelismWarning) : [];
     const r = cmdCtx.pool.allocate(alias);

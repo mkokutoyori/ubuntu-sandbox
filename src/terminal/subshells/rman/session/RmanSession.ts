@@ -516,13 +516,15 @@ export class RmanSession implements IRmanSession {
           output.push(...shown.listing);
           return ok(output);
         }
-        const r = this._dispatchAudited(cmd);
-        if (!r.ok) {
+        const r: Result<string[], RmanError> = /^SET\s+(?:ECHO|DECRYPTION|ENCRYPTION)\b/i.test(cmd) ? err(rmanStack(RMAN_ERRORS.RMAN_03032)) : this._dispatchAudited(cmd);
+        if (r.ok === false) {
+          const released = [...this._userChannels.keys()];
           for (const [alias, handle] of [...this._userChannels]) {
             this._pool.release(handle);
             this._userChannels.delete(alias);
           }
-          return r;
+          const shown = [...output, ...(released.length > 0 && output.length > 0 ? ['', `released channel: ${released[0]}`] : [])];
+          return shown.length === 0 ? r : err({ ...r.error, preamble: [...shown, ...(r.error.preamble ?? [])] });
         }
         output.push(...r.value);
       }
