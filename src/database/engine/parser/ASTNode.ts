@@ -233,6 +233,7 @@ export interface SubqueryTableRef extends ASTNode {
   query: SelectStatement;
   alias: string;
   pivot?: PivotClause;
+  lateral?: boolean;
 }
 
 export interface JoinClause extends ASTNode {
