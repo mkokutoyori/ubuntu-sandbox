@@ -15,7 +15,7 @@ import { ORACLE_CONFIG } from '@/database/oracle/OracleConfig';
 const CHANNEL = ['allocated channel: ORA_DISK_1', 'channel ORA_DISK_1: SID=100 device type=DISK'];
 const NO_BACKUP = 'specification does not match any backup in the repository';
 
-export type CrosscheckSelection = 'FILTER' | 'BACKUPSET' | 'BACKUPPIECE' | 'ARCHIVELOG' | 'COPY' | 'CONTROLFILE_COPY' | 'CONTROLFILECOPY_TAG' | 'CONTROLFILECOPY_NAME' | 'COPY_TAG' | 'COPY_COMPLETED';
+export type CrosscheckSelection = 'FILTER' | 'BACKUPSET' | 'BACKUPPIECE' | 'ARCHIVELOG' | 'COPY' | 'CONTROLFILE_COPY' | 'CONTROLFILECOPY_TAG' | 'CONTROLFILECOPY_NAME' | 'COPY_TAG' | 'COPY_COMPLETED' | 'COPY_SPFILE';
 
 export class CrosscheckSelectionCommand implements IRmanCommand<void> {
   readonly name = 'CROSSCHECK';
@@ -49,6 +49,8 @@ export class CrosscheckSelectionCommand implements IRmanCommand<void> {
         const selected = selectArchivedLogs(ctx.getArchivedLogs?.() ?? [], parseArchivedLogRange(specification, rmanNowMs(ctx)), log => timesBackedUp(snapshot.value.sets, log));
         return engine.run(JobBuilder.crosscheck('ARCHIVELOG', selected.length === 0 ? { emptyMessage: NO_ARCHIVED_LOG } : { logs: selected.map(log => `${log.thread}:${log.sequence}`).join(',') }));
       }
+      case 'COPY_SPFILE':
+        return failure(RMAN_ERRORS.RMAN_06535);
       case 'COPY_COMPLETED': {
         const window = parseCompletedClause(specification, rmanNowMs(ctx));
         const within = snapshot.value.sets.filter(set => (set.type === 'DATAFILECOPY' || set.type === 'CONTROLFILECOPY') && (window === null || completedWithin(window, set.completionTime)));

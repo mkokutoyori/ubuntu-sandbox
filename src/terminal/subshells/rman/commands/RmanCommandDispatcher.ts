@@ -283,6 +283,7 @@ export class RmanCommandDispatcher {
       { pattern: new RegExp(`^CROSSCHECK (?:COPY OF )?ARCHIVELOG (${ARCHIVED_LOG_RANGE_PATTERN}|${ARCHIVED_LOG_TIME_OR_LIKE_PATTERN})$`, 'i'), command: new CrosscheckSelectionCommand('ARCHIVELOG') },
       { pattern: /^CROSSCHECK COPY (OF (?:DATAFILE \d+|TABLESPACE \S+))$/i, command: new CrosscheckSelectionCommand('COPY') },
       { pattern: /^CROSSCHECK COPY OF CONTROLFILE(?:\s+TAG\s+'?([^'\s]+)'?)?(?:\s+(COMPLETED\s+(?:BEFORE|AFTER|BETWEEN)\s+.+))?$/i, command: new CrosscheckSelectionCommand('CONTROLFILE_COPY') },
+      { pattern: /^CROSSCHECK COPY OF SPFILE$/i, command: new CrosscheckSelectionCommand('COPY_SPFILE') },
       { pattern: /^CROSSCHECK COPY\s+(COMPLETED\s+(?:BEFORE|AFTER|BETWEEN)\s+.+)$/i, command: new CrosscheckSelectionCommand('COPY_COMPLETED') },
       { pattern: /^CROSSCHECK CONTROLFILECOPY\s+TAG\s+'?([^'\s]+)'?$/i, command: new CrosscheckSelectionCommand('CONTROLFILECOPY_TAG') },
       { pattern: /^CROSSCHECK CONTROLFILECOPY\s+'([^']+)'$/i, command: new CrosscheckSelectionCommand('CONTROLFILECOPY_NAME') },
@@ -321,7 +322,7 @@ export class RmanCommandDispatcher {
       { pattern: new RegExp(`^CHANGE ARCHIVELOG (${ARCHIVED_LOG_RANGE_PATTERN}) (UNAVAILABLE|AVAILABLE)$`, 'i'), command: new ChangeArchivelogStatusCommand() },
       { pattern: /^CHANGE (?:COPY|DATAFILECOPY) (ALL|OF DATAFILE \d+|OF TABLESPACE \S+|OF CONTROLFILE|TAG '[^']+') (UNAVAILABLE|AVAILABLE)$/i, command: new ChangeCopyStatusCommand() },
       { pattern: /^CROSSCHECK COPY$/i,                command: new CrosscheckCommand('COPY') },
-      { pattern: /^CROSSCHECK DATAFILECOPY ALL$/i,    command: new CrosscheckCommand('DATAFILECOPY') },
+      { pattern: /^CROSSCHECK (?:DATAFILECOPY ALL|COPY OF DATABASE)$/i,    command: new CrosscheckCommand('DATAFILECOPY') },
       { pattern: /^HELP$/i,                      command: new HelpCommand() },
       // CONFIGURE — capture the everything after the keyword in args[0]
       { pattern: /^CONFIGURE (.+)$/i,            command: new ConfigureCommand() },

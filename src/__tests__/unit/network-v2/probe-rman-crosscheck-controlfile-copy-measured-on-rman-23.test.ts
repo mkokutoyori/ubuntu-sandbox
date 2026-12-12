@@ -4,8 +4,8 @@
  * freshly allocated channel (the simulator answered `unknown command`); an unknown tag or file name is RMAN-20220 (+ RMAN-06090 with the name, a relative name resolved under $ORACLE_HOME/dbs) after the
  * channel; `crosscheck copy of controlfile tag nope` is only `specification does not match any control file copy in the repository`; `crosscheck controlfilecopy all` is a syntax error that expects
  * "tag, double-quoted-string, integer, single-quoted-string" at column 28. `crosscheck datafilecopy all` and `crosscheck controlfilecopy` now announce a fresh channel like the other copy forms.
- * `completed after|before|between '...'` after `copy` or `copy of controlfile [tag t]` (accepted by 23.26.4, measured with a copy made minutes before) selects the copies by completion time. Not built: `crosscheck copy of database`.
- * Discriminated with git stash on src/terminal: 5 of the first 6 cases fall (the witness, the copy exists, passes either way); the COMPLETED case, added with its change, falls alone before it.
+ * `completed after|before|between '...'` after `copy` or `copy of controlfile [tag t]` (accepted by 23.26.4, measured with a copy made minutes before) selects the copies by completion time. `crosscheck copy of database` (accepted by 23.26.4: the datafile copy notice only) crosschecks the datafile copies.
+ * Discriminated with git stash on src/terminal: 5 of the first 6 cases fall (the witness, the copy exists, passes either way); the COMPLETED, COPY OF DATABASE and COPY OF SPFILE cases, added with their changes, each fall alone before them.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -61,6 +61,16 @@ describe('CROSSCHECK of control file copies', () => {
     expect(run("CROSSCHECK COPY OF CONTROLFILE COMPLETED AFTER 'SYSDATE-1';")).toMatch(validated);
     expect(run("CROSSCHECK COPY COMPLETED AFTER 'SYSDATE-1';")).toMatch(validated);
     expect(run("CROSSCHECK COPY OF CONTROLFILE TAG CFC1 COMPLETED BEFORE 'SYSDATE-1';")).toContain('specification does not match any control file copy in the repository');
+  });
+
+  it('COPY OF DATABASE only looks at datafile copies', () => {
+    const out = run('CROSSCHECK COPY OF DATABASE;');
+    expect(out).toContain('specification does not match any datafile copy in the repository');
+    expect(out).not.toContain('control file copy');
+  });
+
+  it('COPY OF SPFILE is RMAN-06535 after the channel', () => {
+    expect(run('CROSSCHECK COPY OF SPFILE;')).toMatch(/channel ORA_DISK_1: SID=\d+ device type=DISK\n[\s\S]*RMAN-03002: failure of crosscheck command at [^\n]*\nRMAN-06535: LIST COPY OF SPFILE is not supported/);
   });
 
   it('WITNESS: the copy exists', () => {
