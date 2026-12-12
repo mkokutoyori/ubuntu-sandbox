@@ -80,6 +80,8 @@ export const RMAN_ERRORS = {
   RMAN_05001: 'RMAN-05001: auxiliary file name %s conflicts with a file used by the target database',
   RMAN_05500: 'RMAN-05500: the auxiliary database must be not mounted when issuing a DUPLICATE command',
   RMAN_05501: 'RMAN-05501: aborting duplication of target database',
+  RMAN_06599: 'RMAN-06599: Tablespace %s is not read-only',
+  RMAN_06920: 'RMAN-06920: database %s is not open read-only',
   RMAN_06174: 'RMAN-06174: not connected to auxiliary database',
   RMAN_06004_BACKUPSET: 'RMAN-06004: backupset %s not found in catalog',
   RMAN_06004_PIECE: 'RMAN-06004: backup piece not found: %s',

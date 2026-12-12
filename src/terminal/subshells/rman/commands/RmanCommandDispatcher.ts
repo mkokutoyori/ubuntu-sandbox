@@ -23,6 +23,7 @@ import { ConfigureCommand } from './ConfigureCommand';
 import { AllocateChannelCommand } from './AllocateChannelCommand';
 import { ReleaseChannelCommand } from './ReleaseChannelCommand';
 import { CatalogCommand, UncatalogByNameCommand } from './CatalogCommand';
+import { ConvertCommand } from './ConvertCommand';
 import { DuplicateCommand } from './DuplicateCommand';
 import { ChangeCommand } from './ChangeCommand';
 import { ChangeArchivelogStatusCommand, ChangeCopyStatusCommand } from './ChangeCopyCommands';
@@ -351,6 +352,9 @@ export class RmanCommandDispatcher {
       { pattern: /^ALLOCATE AUXILIARY CHANNEL (\S+) DEVICE TYPE (DISK|SBT)(?:\s+.*)?$/i, command: new AllocateChannelCommand() },
       { pattern: /^RELEASE CHANNEL (\S+)$/i,                                              command: new ReleaseChannelCommand() },
       // Manual catalog registration (DEF-RMAN-16)
+      { pattern: /^CONVERT DATAFILE ('[^']+'(?:\s*,\s*'[^']+')*)(?:\s+(?:FROM PLATFORM '[^']+'|FORMAT '[^']+'|DB_FILE_NAME_CONVERT\s*\([^)]*\)))*$/i, command: new ConvertCommand('DATAFILE') },
+      { pattern: /^CONVERT TABLESPACE (\S+(?:\s*,\s*\S+)*) TO PLATFORM '[^']+'(?:\s+(?:FORMAT '[^']+'|DB_FILE_NAME_CONVERT\s*\([^)]*\)|PARALLELISM \d+))*$/i, command: new ConvertCommand('TABLESPACE') },
+      { pattern: /^CONVERT DATABASE NEW DATABASE '[^']+' TO PLATFORM '[^']+'(?:\s+(?:FORMAT '[^']+'|DB_FILE_NAME_CONVERT\s*\([^)]*\)|PARALLELISM \d+))*$/i, command: new ConvertCommand('DATABASE') },
       { pattern: /^CATALOG DATAFILECOPY (.+)$/i, command: new CatalogCommand('DATAFILECOPY') },
       { pattern: /^CATALOG CONTROLFILECOPY (.+)$/i, command: new CatalogCommand('CONTROLFILECOPY') },
       { pattern: /^CATALOG BACKUPPIECE (.+)$/i,  command: new CatalogCommand('BACKUPPIECE')  },

@@ -211,6 +211,10 @@ export class LinuxRmanContext implements IRmanOracleContext {
     return [{ fileNo: 1, path: `${ORADATA_BASE}/${this.dbName}/temp01.dbf`, sizeBytes: 104_857_600, tablespace: 'TEMP', autoextend: true, maxSizeBytes: 34_359_721_984 }];
   }
 
+  isOpenReadOnly(): boolean {
+    return this._oracle?.instance.state === 'OPEN' && this._oracle.instance.openReadOnly;
+  }
+
   isDatafileOffline(fileNo: number): boolean {
     return this._oracle?.storage.datafileIsOffline(fileNo) ?? false;
   }
