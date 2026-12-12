@@ -1320,7 +1320,7 @@ export class OracleDatabase implements SqlCommandHost {
       { schema: (stmt.schema ?? ctx.currentSchema).toUpperCase(), name: stmt.table.toUpperCase() },
       { exists: (target) => this.storage.getTableMeta(target.schema, target.name) != null, publicFallback: stmt.schema === undefined },
     );
-    if (!this.storage.getTableMeta(owner, table)) throw missingRelation(owner, table);
+    if (!this.storage.getTableMeta(owner, table)) throw missingRelation();
     const modeMap: Record<Exclude<LockTableStatement['lockMode'], 'INVALID'>, 2 | 3 | 4 | 5 | 6> = {
       'ROW SHARE': 2, 'SHARE UPDATE': 2, 'ROW EXCLUSIVE': 3,
       'SHARE': 4, 'SHARE ROW EXCLUSIVE': 5, 'EXCLUSIVE': 6,
@@ -1422,7 +1422,7 @@ export class OracleDatabase implements SqlCommandHost {
   execAlterCompile(stmt: import('../engine/parser/ASTNode').AlterCompileStatement, ctx: ExecutionContext): ResultSet {
     const schema = (stmt.schema ?? ctx.currentSchema ?? 'SYS').toUpperCase();
     if (stmt.objectKind === 'SYNONYM') {
-      if (this.storage.getSynonym(stmt.isPublic ? 'PUBLIC' : schema, stmt.name) === undefined) throw missingRelation(schema, stmt.name);
+      if (this.storage.getSynonym(stmt.isPublic ? 'PUBLIC' : schema, stmt.name) === undefined) throw missingRelation();
       return emptyResult('Synonym altered.');
     }
     const key = `${schema}.${stmt.name}`;

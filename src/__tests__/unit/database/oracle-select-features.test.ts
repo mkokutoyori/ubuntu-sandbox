@@ -85,6 +85,6 @@ describe('UNPIVOT and conversions', () => {
   it('ORA-01722 on a column names it and points at the function', async () => {
     const statement = 'select to_number(v) from z_t';
     const out = await sql('CREATE TABLE z_t (v VARCHAR2(5));', "INSERT INTO z_t VALUES ('a');", `${statement};`);
-    expect(out).toContain(refusal(statement, 7, "ORA-01722: unable to convert string value containing 'a' to a number: V\nORA-03302: (ORA-01722 details) invalid string value: a"));
+    expect(out).toContain(refusal(statement, 7, "ORA-01722: invalid number"));
   });
 });

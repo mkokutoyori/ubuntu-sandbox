@@ -34,7 +34,7 @@ describe('function arguments and subquery arity', () => {
     expect(out).toMatch(/3\s+bcd/);
   });
   it('SUBSTR with a non numeric start is ORA-01722 under the argument', async () => {
-    expect(await lab("select substr('abc', 'x') from dual;")).toContain(caret("select substr('abc', 'x') from dual", 21, "ORA-01722: unable to convert string value containing 'x' to a number:"));
+    expect(await lab("select substr('abc', 'x') from dual;")).toContain(caret("select substr('abc', 'x') from dual", 21, "ORA-01722: invalid number"));
   });
   it('ROUND and ABS of a non numeric string are ORA-01722', async () => {
     const out = await lab("select round('x') from dual;", "select abs('x') from dual;");

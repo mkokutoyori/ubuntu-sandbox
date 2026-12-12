@@ -88,6 +88,6 @@ describe('MERGE and SAMPLE', () => {
     const counts = [...out.matchAll(/^\s+(\d+)$/gm)].map(m => m[1]);
     expect(counts).toHaveLength(2);
     expect(counts[0]).toBe(counts[1]);
-    expect(await sql(...ROWS, 'SELECT COUNT(*) FROM t SAMPLE (100);')).toContain('ORA-30562: SAMPLE percent must be in the range [0.000001,100)');
+    expect(await sql(...ROWS, 'SELECT COUNT(*) FROM t SAMPLE (100);')).toContain('ORA-30562: SAMPLE percentage must be in the range [0.000001,100)');
   });
 });

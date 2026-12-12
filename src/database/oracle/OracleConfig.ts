@@ -55,8 +55,6 @@ export const ORACLE_ERRORS = {
   ORA_08178: 'ORA-08178: illegal SERIALIZABLE clause specified for user INTERNAL',
   ORA_02058: 'ORA-02058: no prepared transaction found with ID %s',
   ORA_02260: 'ORA-02260: table can have only one primary key',
-  ORA_03301: 'ORA-03301: (ORA-00001 details) row with column values (%s) already exists',
-  ORA_03302: 'ORA-03302: (ORA-01722 details) invalid string value: %s',
   ORA_32796: 'ORA-32796: cannot update a generated always identity column',
   ORA_00907: 'ORA-00907: missing right parenthesis',
   ORA_00927: 'ORA-00927: missing equal sign',
@@ -142,7 +140,7 @@ export const ORACLE_ERRORS = {
   ORA_00934: 'ORA-00934: group function is not allowed here',
   ORA_30485: 'ORA-30485: missing ORDER BY expression in the window specification',
   ORA_30486: 'ORA-30486: invalid window aggregation group in the window specification',
-  ORA_00979: 'ORA-00979: %s: must appear in the GROUP BY clause or be used in an aggregate function',
+  ORA_00979: 'ORA-00979: not a GROUP BY expression',
 
   // ── Authentication & Session Errors ──
   /** Not logged on */
@@ -347,7 +345,7 @@ export const ORACLE_ERRORS = {
   ORA_02382: 'ORA-02382: profile %s has users assigned, cannot drop without CASCADE',
   ORA_02303: 'ORA-02303: cannot drop or replace a type with type or table dependents',
   ORA_02289: 'ORA-02289: sequence does not exist',
-  ORA_30562: 'ORA-30562: SAMPLE percent must be in the range [0.000001,100)',
+  ORA_30562: 'ORA-30562: SAMPLE percentage must be in the range [0.000001,100)',
   ORA_30926: "ORA-30926: The operation attempted to update the same row (rowid: '%s') twice.",
   ORA_38104: 'ORA-38104: Columns referenced in the ON Clause cannot be updated: %s',
   /** Column already exists in table */
