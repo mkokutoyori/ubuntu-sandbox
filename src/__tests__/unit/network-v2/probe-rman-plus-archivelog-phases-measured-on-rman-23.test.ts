@@ -3,6 +3,7 @@
  * The compound form is THREE commands, each with its own `Starting backup` / `Finished backup`: (1) `current log archived` and the backup of the archived logs, (2) the datafile backup sets, (3) a new
  * `current log archived` and a backup of only the logs that appeared since (one log, sequence 60 there). The simulator ran the database first and the logs last, in one pass, and a NOT BACKED UP clause on an
  * archived log job leaked the datafile set announcement (`starting full datafile backup set`) into the log backup.
+ * The same three phases wrap `backup validate tablespace|datafile ... plus archivelog` (measured), and `backup [validate] archivelog ... plus archivelog` is RMAN-03002 `failure of backup plus archivelog command` + RMAN-06042: those cases were added with that change and fall before it.
  * `backup validate database plus archivelog` runs the same three phases with validation tables (`starting archived log backup set`, `backup set complete`, the `List of Archived Logs` table, the existing datafile and `List of Control File and SPFILE` reports): its case was added with that change and falls alone before it.
  * Discriminated with git stash on src/terminal: all 4 cases fall (before the change the logs were backed up only after the database, so even the first-phase witness fell).
  */
@@ -67,5 +68,20 @@ describe('BACKUP VALIDATE DATABASE PLUS ARCHIVELOG', () => {
     expect(tables[1]).toBe(1);
     expect(validated).toMatch(/List of Datafiles[\s\S]*List of Control File and SPFILE\n=+\n[\s\S]*Finished backup at/);
     expect(validated).not.toContain('Starting validate');
+  });
+});
+
+describe('BACKUP VALIDATE TABLESPACE|DATAFILE ... PLUS ARCHIVELOG and the non-datafile refusal', () => {
+  it.each(['BACKUP VALIDATE TABLESPACE USERS PLUS ARCHIVELOG;', 'BACKUP VALIDATE DATAFILE 1 PLUS ARCHIVELOG;'])('%s runs the three phases', line => {
+    const shell = ReactiveRmanSubShell.create(lab.prod, ['target', '/']).subShell;
+    const validated = shell.processLine(line).output.join('\n');
+    expect(validated.match(/^Starting backup at /gm)?.length).toBe(3);
+    expect(validated.match(/List of Archived Logs/g)?.length).toBe(2);
+    expect(validated).toContain('List of Datafiles');
+  });
+
+  it('PLUS ARCHIVELOG on an archived log backup is RMAN-06042', () => {
+    const shell = ReactiveRmanSubShell.create(lab.prod, ['target', '/']).subShell;
+    expect(shell.processLine('BACKUP ARCHIVELOG ALL PLUS ARCHIVELOG;').output.join('\n')).toMatch(/RMAN-03002: failure of backup plus archivelog command at [^\n]*\nRMAN-06042: PLUS ARCHIVELOG option is not supported with non-datafile backups\s*$/);
   });
 });

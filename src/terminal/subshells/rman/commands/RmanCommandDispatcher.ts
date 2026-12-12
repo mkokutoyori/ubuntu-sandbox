@@ -113,6 +113,9 @@ export class RmanCommandDispatcher {
     if (new RegExp(`^LIST\\s+(?:EXPIRED\\s+)?ARCHIVELOG\\s+${ARCHIVED_LOG_RANGE_PATTERN}\\s+DEVICE\\s+TYPE\\s+\\w+$`, 'i').test(trimmed)) {
       return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(cmdCtx.ctx))), RMAN_ERRORS.RMAN_06142));
     }
+    if (/^BACKUP\s+(?:VALIDATE\s+)?ARCHIVELOG\b.*\bPLUS\s+ARCHIVELOG$/i.test(trimmed)) {
+      return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'backup plus archivelog', formatFailureTime(rmanWall(cmdCtx.ctx))), RMAN_ERRORS.RMAN_06042));
+    }
     const forName = /^(SHOW|LIST|REPORT\s+SCHEMA)\b(.*?)\s+FOR\s+DB_UNIQUE_NAME\s+\S+$/i.exec(trimmed);
     if (forName !== null && !cmdCtx.recoveryCatalog) {
       const withoutClause = `${forName[1]}${forName[2]}`;
@@ -211,7 +214,9 @@ export class RmanCommandDispatcher {
       { pattern: /^BACKUP VALIDATE CHECK LOGICAL DATABASE$/i,      command: new ValidateCommand('DATABASE', true, 'BACKUP') },
       { pattern: /^BACKUP VALIDATE CHECK LOGICAL TABLESPACE (\S+)$/i, command: new ValidateCommand('TABLESPACE', true, 'BACKUP') },
       { pattern: /^BACKUP VALIDATE CHECK LOGICAL DATAFILE (\d+)$/i,   command: new ValidateCommand('DATAFILE', true, 'BACKUP') },
-      { pattern: /^BACKUP VALIDATE DATABASE PLUS ARCHIVELOG$/i,    command: new ValidateCommand('DATABASE_PLUS_ARCHIVELOG', false, 'BACKUP') },
+      { pattern: /^BACKUP VALIDATE DATABASE PLUS ARCHIVELOG$/i,    command: new ValidateCommand('DATABASE', false, 'BACKUP', true) },
+      { pattern: /^BACKUP VALIDATE TABLESPACE (\S+) PLUS ARCHIVELOG$/i, command: new ValidateCommand('TABLESPACE', false, 'BACKUP', true) },
+      { pattern: /^BACKUP VALIDATE DATAFILE (\d+) PLUS ARCHIVELOG$/i,   command: new ValidateCommand('DATAFILE', false, 'BACKUP', true) },
       { pattern: /^BACKUP VALIDATE DATABASE$/i,                    command: new ValidateCommand('DATABASE', false, 'BACKUP') },
       { pattern: /^BACKUP VALIDATE TABLESPACE (\S+)$/i,            command: new ValidateCommand('TABLESPACE', false, 'BACKUP') },
       { pattern: /^BACKUP VALIDATE DATAFILE (\d+)$/i,              command: new ValidateCommand('DATAFILE', false, 'BACKUP') },
