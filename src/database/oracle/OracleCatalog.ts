@@ -444,6 +444,14 @@ export class OracleCatalog extends BaseCatalog {
     this.dependentsInvalidator = invalidator;
   }
 
+  private readonly staleObjects = new Set<string>();
+
+  markStale(type: 'VIEW' | 'SYNONYM', owner: string, name: string): void { this.staleObjects.add(`${type}.${owner.toUpperCase()}.${name.toUpperCase()}`); }
+
+  markValid(type: 'VIEW' | 'SYNONYM', owner: string, name: string): void { this.staleObjects.delete(`${type}.${owner.toUpperCase()}.${name.toUpperCase()}`); }
+
+  isStale(type: 'VIEW' | 'SYNONYM', owner: string, name: string): boolean { return this.staleObjects.has(`${type}.${owner.toUpperCase()}.${name.toUpperCase()}`); }
+
   invalidateDependentsOf(schema: string, name: string, column?: string): void {
     this.dependentsInvalidator?.(schema.toUpperCase(), name.toUpperCase(), column?.toUpperCase());
   }
@@ -2006,7 +2014,7 @@ export class OracleCatalog extends BaseCatalog {
         owner: v.schema, name: v.name, subobject: null,
         objectId: allocId(nextId++), dataObjectId: null,
         type: 'VIEW', created, lastDdl: created,
-        timestamp: ts(created), status: this.getCompilationErrors(v.schema, v.name, 'VIEW') === undefined && this.viewReferencesAreResolvable(v) ? 'VALID' : 'INVALID',
+        timestamp: ts(created), status: this.getCompilationErrors(v.schema, v.name, 'VIEW') === undefined && !this.isStale('VIEW', v.schema, v.name) && this.viewReferencesAreResolvable(v) ? 'VALID' : 'INVALID',
         temporary: 'N', generated: 'N', secondary: 'N',
         namespace: 1, oracleMaintained: SYS_SCHEMAS.has(v.schema) ? 'Y' : 'N',
       });
@@ -2055,7 +2063,7 @@ export class OracleCatalog extends BaseCatalog {
     for (const s of synonyms) listed.add(`${s.owner}.${s.name}`);
     for (const s of synonyms) {
       const created = hostNowDate();
-      const resolvable = s.dbLink !== undefined || s.invalidWhenTargetGone !== true || listed.has(`${s.tableOwner.toUpperCase()}.${s.tableName.toUpperCase()}`);
+      const resolvable = !this.isStale('SYNONYM', s.owner, s.name);
       out.push({
         owner: s.owner, name: s.name, subobject: null,
         objectId: allocId(nextId++), dataObjectId: null,

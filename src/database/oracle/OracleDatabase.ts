@@ -2241,6 +2241,14 @@ export class OracleDatabase implements SqlCommandHost {
       const target = frontier.pop()!;
       for (const row of rows) {
         if (row[3] !== target.owner || row[4] !== target.name) continue;
+        if (row[2] === 'VIEW' || row[2] === 'SYNONYM') {
+          const marker = `${row[2]}.${row[0]}.${row[1]}`;
+          if (reached.has(marker)) continue;
+          reached.add(marker);
+          this.catalog.markStale(row[2], row[0]!, row[1]!);
+          frontier.push({ owner: row[0]!, name: row[1]! });
+          continue;
+        }
         const dependent = [...this.storedUnits.values()].find(u => u.schema === row[0] && u.name === row[1] && u.type === row[2]);
         if (dependent === undefined) continue;
         if (column !== undefined && target.owner === schema && target.name === name && !new RegExp(`(?<![\\w$#])${column.replace(/[$#]/g, '\\$&')}(?![\\w$#])`, 'i').test(dependent.body)) continue;
