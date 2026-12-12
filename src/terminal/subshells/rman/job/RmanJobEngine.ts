@@ -99,7 +99,7 @@ export class RmanJobEngine implements IRmanJobEngine {
 
     this._bus.emit({ type: 'JOB_STARTED', jobId: job.id, operation: job.operation, startedAt: start, ...(job.params?.withoutStartBanner === 'true' ? { withoutBanner: true } : {}), ...(job.params?.continuesSet === 'true' ? { continuesSet: true } : {}) });
 
-    if (job.operation === 'BACKUP_ARCHIVELOG' && job.params?.archiveCurrent === 'true' && this._ctx.archiveCurrentLog?.() === true) {
+    if ((job.operation === 'BACKUP_ARCHIVELOG' || job.params?.backupFlavor === 'true') && job.params?.archiveCurrent === 'true' && this._ctx.archiveCurrentLog?.() === true) {
       this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'archive_current', pct: 5, message: 'current log archived' });
     }
 
@@ -1677,20 +1677,22 @@ export class RmanJobEngine implements IRmanJobEngine {
 
   private _validateRecoveryFiles(job: RmanJob, scope: 'ARCHIVELOG' | 'RECOVERY_AREA' | 'RECOVERY_FILES'): Result<void, RmanError> {
     const note = (message: string): void => { this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'validate_recovery_files', pct: 30, message }); };
-    const logs = scope === 'RECOVERY_AREA' ? [] : this._archivedLogs();
+    const asBackup = job.params?.backupFlavor === 'true';
+    const afterSequence = job.params?.afterSequence === undefined ? undefined : Number(job.params.afterSequence);
+    const logs = scope === 'RECOVERY_AREA' ? [] : this._archivedLogs().filter(log => afterSequence === undefined || log.sequence > afterSequence);
     if (logs.length > 0) {
       if (scope === 'RECOVERY_FILES') {
         note(NO_DATAFILE_COPY);
         note(rmanMessage(RMAN_ERRORS.RMAN_06917));
       }
       const stamp = Math.floor(rmanNowMs(this._ctx) / 1000);
-      note(['channel ORA_DISK_1: starting validation of archived log', 'channel ORA_DISK_1: specifying archived log(s) for validation',
+      note([asBackup ? 'channel ORA_DISK_1: starting archived log backup set' : 'channel ORA_DISK_1: starting validation of archived log', asBackup ? 'channel ORA_DISK_1: specifying archived log(s) in backup set' : 'channel ORA_DISK_1: specifying archived log(s) for validation',
         ...logs.map((log, index) => `input archived log thread=${log.thread} sequence=${log.sequence} RECID=${log.recid ?? index + 1} STAMP=${stamp}`)].join('\n'));
       const files: ValidatedFile[] = logs.map(log => {
         const read = this._ctx.vfs.readFile(log.path);
         return { fileNo: log.sequence, thread: log.thread, path: log.path, status: 'OK', markedCorrupt: 0, emptyBlocks: 0, blocksExamined: Math.max(1, Math.ceil((read.ok ? read.value.length : 0) / 512)), highScn: 0 };
       });
-      this._bus.emit({ type: 'VALIDATION_REPORT', jobId: job.id, files, elapsedMs: 1_000, listing: 'archived logs' });
+      this._bus.emit({ type: 'VALIDATION_REPORT', jobId: job.id, files, elapsedMs: 1_000, listing: 'archived logs', ...(asBackup ? { completion: 'backup set' as const } : {}) });
       return ok(undefined);
     }
     note(NO_ARCHIVED_LOG);

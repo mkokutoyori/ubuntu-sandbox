@@ -3,7 +3,7 @@
  * The compound form is THREE commands, each with its own `Starting backup` / `Finished backup`: (1) `current log archived` and the backup of the archived logs, (2) the datafile backup sets, (3) a new
  * `current log archived` and a backup of only the logs that appeared since (one log, sequence 60 there). The simulator ran the database first and the logs last, in one pass, and a NOT BACKED UP clause on an
  * archived log job leaked the datafile set announcement (`starting full datafile backup set`) into the log backup.
- * `backup validate database plus archivelog` stays `unknown command` (TODO.md).
+ * `backup validate database plus archivelog` runs the same three phases with validation tables (`starting archived log backup set`, `backup set complete`, the `List of Archived Logs` table, the existing datafile and `List of Control File and SPFILE` reports): its case was added with that change and falls alone before it.
  * Discriminated with git stash on src/terminal: all 4 cases fall (before the change the logs were backed up only after the database, so even the first-phase witness fell).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -51,5 +51,21 @@ describe('BACKUP DATABASE PLUS ARCHIVELOG', () => {
   it('the first phase backs up every log', () => {
     const first = out.slice(0, out.indexOf('Finished backup at '));
     expect(first.match(/input archived log thread=/g)?.length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe('BACKUP VALIDATE DATABASE PLUS ARCHIVELOG', () => {
+  it('validates the logs, the files and the control file, then the logs that appeared meanwhile', () => {
+    const shell = ReactiveRmanSubShell.create(lab.prod, ['target', '/']).subShell;
+    const validated = shell.processLine('BACKUP VALIDATE DATABASE PLUS ARCHIVELOG;').output.join('\n');
+    expect(validated.match(/^Starting backup at /gm)?.length).toBe(3);
+    expect(validated.match(/^Finished backup at /gm)?.length).toBe(3);
+    expect(validated.match(/current log archived/g)?.length).toBe(2);
+    const tables = [...validated.matchAll(/List of Archived Logs\n=+\nThrd Seq +Status Blocks Failing Blocks Examined Name\n-[- ]*\n((?:\d+ +\d+ +OK[^\n]*\n)+)/g)].map(match => match[1].trim().split('\n').length);
+    expect(tables.length).toBe(2);
+    expect(tables[0]).toBeGreaterThanOrEqual(3);
+    expect(tables[1]).toBe(1);
+    expect(validated).toMatch(/List of Datafiles[\s\S]*List of Control File and SPFILE\n=+\n[\s\S]*Finished backup at/);
+    expect(validated).not.toContain('Starting validate');
   });
 });

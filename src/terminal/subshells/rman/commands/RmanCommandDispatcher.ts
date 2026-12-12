@@ -211,6 +211,7 @@ export class RmanCommandDispatcher {
       { pattern: /^BACKUP VALIDATE CHECK LOGICAL DATABASE$/i,      command: new ValidateCommand('DATABASE', true, 'BACKUP') },
       { pattern: /^BACKUP VALIDATE CHECK LOGICAL TABLESPACE (\S+)$/i, command: new ValidateCommand('TABLESPACE', true, 'BACKUP') },
       { pattern: /^BACKUP VALIDATE CHECK LOGICAL DATAFILE (\d+)$/i,   command: new ValidateCommand('DATAFILE', true, 'BACKUP') },
+      { pattern: /^BACKUP VALIDATE DATABASE PLUS ARCHIVELOG$/i,    command: new ValidateCommand('DATABASE_PLUS_ARCHIVELOG', false, 'BACKUP') },
       { pattern: /^BACKUP VALIDATE DATABASE$/i,                    command: new ValidateCommand('DATABASE', false, 'BACKUP') },
       { pattern: /^BACKUP VALIDATE TABLESPACE (\S+)$/i,            command: new ValidateCommand('TABLESPACE', false, 'BACKUP') },
       { pattern: /^BACKUP VALIDATE DATAFILE (\d+)$/i,              command: new ValidateCommand('DATAFILE', false, 'BACKUP') },
