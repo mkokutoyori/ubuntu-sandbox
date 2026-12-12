@@ -66,11 +66,15 @@ export const ORACLE_ERRORS = {
   /** Invalid character */
   ORA_00911: 'ORA-00911: invalid character',
   /** Column ambiguously defined */
+  ORA_01788: 'ORA-01788: CONNECT BY clause required in this query block',
+  ORA_25154: 'ORA-25154: column part of USING clause cannot have qualifier',
   ORA_00918: 'ORA-00918: column ambiguously defined',
+  ORA_00918_NAMED: 'ORA-00918: %s: column ambiguously specified - appears in %s and %s',
   /** FROM keyword not found where expected */
   ORA_00923: 'ORA-00923: FROM keyword not found where expected',
   /** Inconsistent datatypes */
   ORA_00932: 'ORA-00932: inconsistent datatypes: expected %s got %s',
+  ORA_00932_EXPRESSION: 'ORA-00932: expression is of data type %s, which is incompatible with expected data type %s',
   /** SQL command not properly ended */
   ORA_00933: 'ORA-00933: SQL command not properly ended',
   /** Missing expression */

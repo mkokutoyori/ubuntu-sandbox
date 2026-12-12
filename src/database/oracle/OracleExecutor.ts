@@ -2130,7 +2130,7 @@ export class OracleExecutor extends BaseExecutor {
     // ── Step 3: GROUP BY + aggregation ─────────────────────────────
     this.validateWindowSpecifications(stmt);
     const hasAggregates = this.selectHasAggregates(stmt.columns);
-    if (stmt.groupBy || hasAggregates) {
+    if (stmt.groupBy || hasAggregates || stmt.having) {
       if (stmt.forUpdate) throw new OracleError(1786, 'FOR UPDATE cannot be used with aggregate function');
       // ORA-00979: validate that non-aggregate SELECT items are in GROUP BY
       const nested = this.nestedAggregateResult(rows, columns, stmt);
@@ -3042,13 +3042,13 @@ export class OracleExecutor extends BaseExecutor {
 
   private validateGroupByExpressions(stmt: SelectStatement, columns: StorageColMeta[]): void {
     const withoutGroupBy = !stmt.groupBy || stmt.groupBy.length === 0;
-    if (withoutGroupBy && !stmt.columns.some(item => item.expr.type !== 'Star' && this.exprHasAggregate(item.expr))) return;
+    if (withoutGroupBy && !stmt.having && !stmt.columns.some(item => item.expr.type !== 'Star' && this.exprHasAggregate(item.expr))) return;
     // Collect normalized GROUP BY expression keys
     const groupByKeys = new Set<string>();
     for (const gExpr of stmt.groupBy ?? []) {
       groupByKeys.add(this.normalizeExprKey(gExpr));
     }
-    // Validate each SELECT item
+    if (withoutGroupBy && stmt.having) this.validateExprInGroupBy(stmt.having, groupByKeys, false);
     for (const item of stmt.columns) {
       if (item.expr.type === 'Star') continue; // SELECT * with GROUP BY is unusual but skip validation
       this.validateExprInGroupBy(item.expr, groupByKeys, withoutGroupBy);
@@ -3528,6 +3528,13 @@ export class OracleExecutor extends BaseExecutor {
     return groupRows.filter(row => compareRows(row, best) === 0);
   }
 
+  private aggregateOperand(expr: FunctionCallExpr, value: CellValue): number {
+    const argument = expr.args[0];
+    if (typeof value !== 'string' || (value.trim() !== '' && Number.isFinite(Number(value)))) return Number(value);
+    const failure = invalidNumber(value, argument.type === 'Identifier' ? argument.name.toUpperCase() : undefined);
+    throw new OracleError(oracleErrorCode(failure.message), failure.message, argument.position.offset);
+  }
+
   private evaluateAggregate(name: string, expr: FunctionCallExpr, allRows: StorageRow[], columns: StorageColMeta[]): CellValue {
     const groupRows = this.keptRows(expr, allRows, columns);
     if (name === 'COUNT') {
@@ -3553,6 +3560,9 @@ export class OracleExecutor extends BaseExecutor {
 
     // Collect non-null values
     if (expr.distinct && name === 'MEDIAN') throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_30482), ORACLE_ERRORS.ORA_30482.replace(/^ORA-\d+: /, ''), expr.position.offset);
+    if ((name === 'SUM' || name === 'AVG' || name === 'MEDIAN') && expr.args[0] !== undefined && this.typeOfExpression(expr.args[0], columns).baseType === 'DATE') {
+      throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_00932_EXPRESSION), oracleError(ORACLE_ERRORS.ORA_00932_EXPRESSION, 'DATE', 'NUMBER').replace(/^ORA-\d+: /, ''), expr.args[0].position.offset);
+    }
     const values: number[] = [];
     const distinctSeen = new Set<string>();
     for (const row of groupRows) {
@@ -3563,7 +3573,7 @@ export class OracleExecutor extends BaseExecutor {
         if (distinctSeen.has(identity)) continue;
         distinctSeen.add(identity);
       }
-      values.push(Number(val));
+      values.push(name === 'SUM' || name === 'AVG' || name === 'MEDIAN' ? this.aggregateOperand(expr, val) : Number(val));
     }
 
     if (values.length === 0) return null;
@@ -3731,6 +3741,12 @@ export class OracleExecutor extends BaseExecutor {
 
     // Execute right side
     const rightResult = this.executeSelect(stmt.setOp!.right);
+    for (const item of [...(stmt.orderBy ?? []), ...(stmt.setOp!.right.orderBy ?? [])]) {
+      const ordered = item.expr;
+      if (ordered.type === 'Identifier' && ordered.table === undefined && !leftResult.columns.some(column => column.name.toUpperCase() === ordered.name.toUpperCase())) {
+        throw new OracleError(904, `${quotedIdentifier(ordered.name.toUpperCase())}: invalid identifier`, ordered.position.offset);
+      }
+    }
 
     // ORA-01789: validate column count match
     if (leftResult.columns.length !== rightResult.columns.length) {
@@ -4143,6 +4159,7 @@ export class OracleExecutor extends BaseExecutor {
     this.rejectSequenceIn([statement.from, statement.joins].flat().filter(reference => (reference as { type?: string } | undefined)?.type === 'SubqueryTableRef' || (reference as { type?: string } | undefined)?.type === 'JoinClause'));
     const defined = new Set<string>();
     const qualified: Array<{ qualifier: string; name: string }> = [];
+    const usingColumns = new Set<string>();
     let incompleteJoin = false;
     const visit = (node: unknown): void => {
       if (node === null || typeof node !== 'object') return;
@@ -4153,6 +4170,7 @@ export class OracleExecutor extends BaseExecutor {
         if (typeof candidate.name === 'string') defined.add(candidate.name.toUpperCase());
         if (Array.isArray(candidate.name)) defined.add(String(candidate.name[candidate.name.length - 1]).toUpperCase());
       } else if (candidate.type === 'JoinClause') {
+        for (const column of Array.isArray(candidate.using) ? candidate.using : []) usingColumns.add(String(column).toUpperCase());
         if (candidate.on === undefined && candidate.using === undefined && /^(INNER|LEFT|RIGHT|FULL)$/.test(candidate.joinType ?? '')) incompleteJoin = true;
       } else if (candidate.type === 'Identifier' && typeof candidate.table === 'string' && typeof candidate.name === 'string' && candidate.schema === undefined && !/^(NEXTVAL|CURRVAL)$/i.test(candidate.name)) {
         qualified.push({ qualifier: candidate.table.toUpperCase(), name: candidate.name.toUpperCase() });
@@ -4163,6 +4181,7 @@ export class OracleExecutor extends BaseExecutor {
     };
     visit(statement);
     if (incompleteJoin) this.refuse(oracleError(ORACLE_ERRORS.ORA_02000, 'ON or USING'));
+    if (qualified.some(reference => usingColumns.has(reference.name))) this.refuse(ORACLE_ERRORS.ORA_25154);
     const unknown = qualified.find(reference => !defined.has(reference.qualifier) && !this.namesAnObject(reference.qualifier));
     if (unknown !== undefined) throw oracleFailure(ORACLE_ERRORS.ORA_00904, unknown.name === '*' ? unknown.qualifier : `${unknown.qualifier}"."${unknown.name}`);
   }
@@ -7025,7 +7044,7 @@ export class OracleExecutor extends BaseExecutor {
         // ORA-00904: invalid identifier — mirrors real Oracle behavior
         if (columns.length > 0) {
           const displayName = pkgName ? `${pkgName}.${idName}` : idName;
-          throw new OracleError(904, `${quotedIdentifier(displayName)}: invalid identifier`);
+          throw this.unresolvedColumn(displayName);
         }
         return null;
       }
@@ -7479,7 +7498,7 @@ export class OracleExecutor extends BaseExecutor {
         if (columns.length > 0 || outerColumns.length > 0) {
           const tbl = (expr as IdentifierExpr).table?.toUpperCase();
           const displayName = tbl ? `${tbl}.${name}` : name;
-          throw new OracleError(904, `${quotedIdentifier(displayName)}: invalid identifier`);
+          throw this.unresolvedColumn(displayName);
         }
         return null;
       }
@@ -7528,6 +7547,17 @@ export class OracleExecutor extends BaseExecutor {
 
   // ── Helpers ───────────────────────────────────────────────────────
 
+  private unresolvedColumn(displayName: string): OracleError {
+    return displayName === 'LEVEL' ? oracleFailure(ORACLE_ERRORS.ORA_01788) : new OracleError(904, `${quotedIdentifier(displayName)}: invalid identifier`);
+  }
+
+  private ambiguousColumn(name: string, candidates: readonly StorageColMeta[]): OracleError {
+    const owners = candidates.map(column => (column as StorageColMeta & { _qualifiedNames?: string[] })._qualifiedNames?.find(qualified => qualified.includes('.'))?.split('.')[0]?.toUpperCase());
+    if (owners.some(owner => owner === undefined)) return oracleFailure(ORACLE_ERRORS.ORA_00918);
+    const joined = /\bjoin\b/i.test(this._lastSqlText);
+    return oracleFailure(ORACLE_ERRORS.ORA_00918_NAMED, name, joined ? '' : owners[owners.length - 1]!, joined ? '' : owners[0]!);
+  }
+
   private resolveColumnIndex(expr: Expression, columns: StorageColMeta[]): number {
     if (expr.type === 'Identifier') {
       const name = expr.name.toUpperCase();
@@ -7550,9 +7580,7 @@ export class OracleExecutor extends BaseExecutor {
       for (let i = 0; i < columns.length; i++) {
         if (columns[i].name === name) matchingIndices.push(i);
       }
-      if (matchingIndices.length > 1) {
-        throw new OracleError(918, `column ambiguously defined`);
-      }
+      if (matchingIndices.length > 1) throw this.ambiguousColumn(name, matchingIndices.map(index => columns[index]));
       if (matchingIndices.length === 1) return matchingIndices[0];
 
       // Try qualified names for unqualified reference — also check ambiguity
@@ -7561,9 +7589,7 @@ export class OracleExecutor extends BaseExecutor {
         const qNames = (columns[i] as StorageColMeta & { _qualifiedNames?: string[] })._qualifiedNames;
         if (qNames && qNames.some(qn => qn.toUpperCase() === name)) qMatchIndices.push(i);
       }
-      if (qMatchIndices.length > 1) {
-        throw new OracleError(918, `column ambiguously defined`);
-      }
+      if (qMatchIndices.length > 1) throw this.ambiguousColumn(name, qMatchIndices.map(index => columns[index]));
       return qMatchIndices.length === 1 ? qMatchIndices[0] : -1;
     }
     if (expr.type === 'Literal' && expr.dataType === 'number') {
@@ -7810,7 +7836,7 @@ export class OracleExecutor extends BaseExecutor {
           const knownPackage = !!table && ['DBMS_RANDOM', 'DBMS_UTILITY', 'DBMS_LOB'].includes(table);
           if (!knownPseudo && !knownPackage && columns.length > 0) {
             const displayName = table ? `${table}.${name}` : name;
-            throw new OracleError(904, `${quotedIdentifier(displayName)}: invalid identifier`);
+            throw this.unresolvedColumn(displayName);
           }
           result.push({ name: item.alias || name, colIndex: -1, dataType: this.typeOfExpression(item.expr, columns), expr: item.expr });
         }

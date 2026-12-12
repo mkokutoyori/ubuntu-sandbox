@@ -251,6 +251,17 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     case '12154': { const link = sql.indexOf('@'); return link < 0 ? null : link + 1; }
     case '32795': case '54013': return afterKeyword(sql, /^\s*insert\s+into\s+\S+\s*\(\s*("?[A-Za-z][\w$#]*"?)/i);
     case '32796': case '54017': return afterKeyword(sql, /\bset\s+(?:\(\s*)?("?[A-Za-z][\w$#]*"?)/i);
+    case '00918': {
+      const named = /^ORA-00918: (\w+):/.exec(message)?.[1];
+      return named === undefined ? null : firstWord(sql, named);
+    }
+    case '25154': {
+      const column = /\busing\s*\(\s*([A-Za-z_][\w$#]*)/i.exec(sql)?.[1];
+      if (column === undefined) return null;
+      const qualified = new RegExp(`\\b[A-Za-z_][\\w$#]*\\s*\\.\\s*${column}\\b`, 'i').exec(sql);
+      return qualified === null ? null : qualified.index;
+    }
+    case '01788': return afterKeyword(sql, /\bfrom\s+((?:"?[A-Za-z][\w$#]*"?\.)?"?[A-Za-z][\w$#]*"?)/i);
     case '12991': case '12992': return afterKeyword(sql, /^\s*alter\s+table\s+\S+\s+drop\s+column\s+(\S+)/i);
     case '02260': return /^\s*alter\s+table\b/i.test(sql) ? nthMatch(sql, /\bprimary\s+key\b/gi, 1) : nthMatch(sql, /\bprimary\s+key\b/gi, 2);
     case '02267': return afterKeyword(sql, /\bforeign\s+key\s*\(\s*("?[A-Za-z][\w$#]*"?)/i);
