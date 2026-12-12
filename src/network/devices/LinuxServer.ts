@@ -17,7 +17,8 @@ import { IPAddress, IPv6Address, type DeviceType, type EthernetFrame, type IPv4P
 import { LinuxMachine } from './LinuxMachine';
 import { LINUX_SERVER_PROFILE } from './linux/LinuxProfile';
 import { oracleSqlConnector } from '@/adapters/RadiusOracleSql';
-import { createSQLPlusSession, getOracleDatabase, parseSqlPlusInvocation, runSqlPlusScript, serveOracleNetConnection } from '@/terminal/commands/database';
+import { createSQLPlusSession, getOracleDatabase, isSilentSqlPlus, serveOracleNetConnection, sqlPlusBatchInput } from '@/terminal/commands/database';
+import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
 import { installOracleClientHooks } from './linux/oracleClientHooks';
 import { handleLsnrctl, handleAdrci, handleExpdp, handleImpdp, handleSqlldr } from '@/terminal/commands/OracleCommands';
 import { runDgmgrl } from '@/terminal/commands/DgmgrlCommands';
@@ -116,54 +117,11 @@ export class LinuxServer extends LinuxMachine {
     this.smtpSubmissionServer = new SmtpServer(this.getTcpStack(), smtpConfig, SMTP_SUBMISSION_PORT, { tls: smtpTls });
     this.smtpImplicitTlsServer = new SmtpServer(this.getTcpStack(), smtpConfig, SMTP_SUBMISSION_TLS_PORT, { tls: smtpTls, implicitTls: true });
 
-    // Wire Oracle bootstrap so `sqlplus` from the bash interpreter
-    // actually boots the instance (pmon/smon/lgwr appear in ps -ef).
-    installOracleClientHooks(this as unknown as HostCapableDevice, this.id, this.executor);
-    this.executor._oracleBootstrap = (args: string[], stdin?: string) => {
-      const db = getOracleDatabase(this.id);
-      const banner =
-        'SQL*Plus: Release 19.0.0.0.0 - Production\n\n' +
-        'Connected to:\nOracle Database 19c Enterprise Edition Release 19.0.0.0.0\n';
-      // SQL commands can arrive on the command line or piped on stdin
-      // (`echo "SHUTDOWN ABORT;" | sqlplus / as sysdba`).
-      const script = `${args.join(' ')}\n${stdin ?? ''}`;
-      const invocation = parseSqlPlusInvocation(args, stdin);
-      if ((invocation.sqlSource || invocation.startScript !== null) && invocation.connArgs) {
-        return runSqlPlusScript(this.id, invocation.connArgs, invocation.sqlSource, invocation.startScript, this.executor.oracleCaller('sqlplus'), { silent: invocation.silent });
-      }
-
-      // SHUTDOWN [ABORT|IMMEDIATE|TRANSACTIONAL|NORMAL] — stop the
-      // instance; OracleInstance.shutdown publishes background-process-
-      // stopped, which clears ora_pmon/ora_smon from the process table.
-      const shut = /\bSHUTDOWN\b\s*(ABORT|IMMEDIATE|TRANSACTIONAL|NORMAL)?/i.exec(script);
-      if (shut) {
-        const mode = (shut[1]?.toUpperCase() ?? 'NORMAL') as
-          'NORMAL' | 'IMMEDIATE' | 'TRANSACTIONAL' | 'ABORT';
-        const lines = db.instance.shutdown(mode);
-        return { output: `${banner}\nSQL> ${lines.join('\n')}\nSQL> Disconnected from Oracle Database 19c.`, exitCode: 0 };
-      }
-      // STARTUP piped in re-opens a stopped instance.
-      if (/\bSTARTUP\b/i.test(script) && db.instance.state === 'SHUTDOWN') {
-        const lines = db.instance.startup();
-        return { output: `${banner}\nSQL> ${lines.join('\n')}\nSQL> Disconnected from Oracle Database 19c.`, exitCode: 0 };
-      }
-
-      // Run piped/arg SQL through the real engine — for both
-      // `user/pass@conn "SQL"` and `… | sqlplus / as sysdba` (used to
-      // drop the SQL on the sysdba path and fake "1 row selected" on the
-      // password path).
-      const { connArgs, sqlSource, isSysdba, startScript, silent } = parseSqlPlusInvocation(args, stdin);
-      if ((sqlSource || startScript !== null) && connArgs && (db.instance.state === 'OPEN' || startScript !== null)) {
-        return runSqlPlusScript(this.id, connArgs, sqlSource, startScript, undefined, { silent });
-      }
-      if (connArgs && !isSysdba && connArgs[0].includes('@')) {
-        return runSqlPlusScript(this.id, connArgs, sqlSource, startScript, undefined, { silent });
-      }
-      if (args.length === 0 || isSysdba) {
-        return { output: `${banner}\nSQL> Disconnected from Oracle Database 19c.`, exitCode: 0 };
-      }
-      return null;
-    };
+    installOracleClientHooks(this as unknown as HostCapableDevice, this.executor);
+    this.executor._oracleBootstrap = (args: string[], stdin?: string) =>
+      SqlPlusSubShell.runBatch(this, args, sqlPlusBatchInput(args, stdin), this.executor.oracleCaller('sqlplus'), {
+        silent: isSilentSqlPlus(args), environment: (name) => this.executor.commandEnvironment()[name],
+      });
     // Both the interactive terminal and the programmatic shell path
     // (executeShellCommandSync / SSH / scripts) go through the same real
     // handlers so lsnrctl/tnsping never diverge.

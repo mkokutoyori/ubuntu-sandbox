@@ -233,6 +233,7 @@ export interface SynonymMeta {
   tableName: string;
   dbLink?: string;
   isPublic: boolean;
+  invalidWhenTargetGone?: boolean;
 }
 
 // ── Abstract Storage ────────────────────────────────────────────────

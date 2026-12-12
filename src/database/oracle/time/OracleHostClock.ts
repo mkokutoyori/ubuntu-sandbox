@@ -1,7 +1,7 @@
 import { simulationNowMs } from '@/network/core/SystemClock';
 import { TimeZone } from '@/network/core/time/TimeZone';
 import { offsetMinutesAt } from '@/network/core/time/TimeZoneRegistry';
-import { formatOracleOffset, type OracleTimeZoneSpec } from './OracleTimeZone';
+import { formatOracleOffset, oracleTimestampText, type OracleTimeZoneSpec } from './OracleTimeZone';
 import { renderDateFormat } from '../functions/dateFormatModel';
 
 export interface OracleHostClock {
@@ -62,6 +62,16 @@ export function hostWallDate(clock: OracleHostClock, atMs: number = clock.nowMs(
 
 export function hostBannerDate(clock: OracleHostClock): string {
   return renderDateFormat(hostWallDate(clock), 'Dy Mon DD YYYY');
+}
+
+export const BANNER_TIME_FORMAT = 'Dy Mon DD HH24:MI:SS YYYY';
+
+export function hostBannerTime(clock: OracleHostClock): string {
+  return renderDateFormat(hostWallDate(clock), BANNER_TIME_FORMAT);
+}
+
+export function hostTimestampTzText(clock: OracleHostClock, atMs: number): string {
+  return oracleTimestampText(atMs, offsetMinutesAt(hostZoneOf(clock), atMs));
 }
 
 export function hostWallTime(clock: OracleHostClock): string {

@@ -1,7 +1,7 @@
 import { shortOptions, getoptDiagnostic, type LongOption } from '../commands/Getopt';
 import { paginateLines } from './PrCommand';
 import { defaultFormats, ifdefFormats, renderEd, renderGroupFormat, renderSideBySide, withMarker, type DiffLine, type DiffOp, type GroupFormats } from './DiffFormats';
-import { docsResult, quoteLocale } from './CoreutilsKit';
+import { docsResult, quoteLocale, quoteShell } from './CoreutilsKit';
 
 export interface DiffEntryStat {
   readonly type: 'file' | 'directory' | 'symlink' | 'other';
@@ -571,7 +571,7 @@ export function cmdDiff(fs: DiffFs, cwd: string, args: string[]): DiffResult {
   const trouble = (message: string): DiffResult => ({ output: `${message}\ndiff: Try 'diff --help' for more information.\n`, exitCode: 2 });
   const anchored = options.fromFile ?? options.toFile;
   if (anchored !== null) {
-    if (operands.length === 0) return trouble(`diff: missing operand after ${quoteLocale('diff')}`);
+    if (operands.length === 0) return trouble(`diff: missing operand after ${quoteShell('diff')}`);
     const differ = new Differ(fs, cwd, options);
     for (const operand of operands) {
       if (options.fromFile !== null) differ.compare(options.fromFile, operand, false);
@@ -580,7 +580,7 @@ export function cmdDiff(fs: DiffFs, cwd: string, args: string[]): DiffResult {
     return { output: differ.text(), exitCode: differ.status };
   }
   if (operands.length < 2) {
-    return trouble(operands.length === 0 ? `diff: missing operand after ${quoteLocale('diff')}` : `diff: missing operand after ${quoteLocale(operands[0])}`);
+    return trouble(operands.length === 0 ? `diff: missing operand after ${quoteShell('diff')}` : `diff: missing operand after ${quoteShell(operands[0])}`);
   }
   if (operands.length > 2) return trouble(`diff: extra operand ${quoteLocale(operands[2])}`);
   const differ = new Differ(fs, cwd, options);

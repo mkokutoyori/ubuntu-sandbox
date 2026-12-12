@@ -56,3 +56,31 @@ export function builtinHelp(args: readonly string[]): HelpResult {
   const last = patterns[patterns.length - 1];
   return { output, stderr: `bash: help: no help topics match \`${last}'.  Try \`help help' or \`man -k ${last}' or \`info ${last}'.\n`, exitCode: 1 };
 }
+
+export function builtinUsage(name: string): string {
+  const topic = HELP_TOPICS.find((candidate) => candidate.name === name);
+  return topic === undefined ? '' : topic.synopsis.replace(`${name}: `, '');
+}
+
+export function invalidOptionFailure(name: string, option: string): HelpResult {
+  return { output: '', stderr: `bash: ${name}: ${option}: invalid option\n${name}: usage: ${builtinUsage(name)}\n`, exitCode: 2 };
+}
+
+export function firstInvalidOption(name: string, args: readonly string[]): string | null {
+  const usage = builtinUsage(name);
+  const valid = new Set<string>();
+  const taking = new Set<string>();
+  for (const group of usage.matchAll(/(?:^|[\s[])-([A-Za-z]+)( [a-z])?/g)) {
+    for (const letter of group[1]) valid.add(letter);
+    if (group[2] !== undefined) taking.add(group[1]);
+  }
+  for (let index = 0; index < args.length; index++) {
+    const word = args[index];
+    if (word === '--' || !word.startsWith('-') || word.length < 2) return null;
+    for (let at = 1; at < word.length; at++) {
+      if (!valid.has(word[at])) return `-${word[at]}`;
+      if (taking.has(word[at])) { if (at === word.length - 1) index++; break; }
+    }
+  }
+  return null;
+}

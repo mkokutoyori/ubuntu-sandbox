@@ -85,6 +85,7 @@ export function isNlsParameter(name: string): name is NlsParameterName {
 export class NlsSettings {
   private readonly effective = new Map<string, string>();
   private readonly typed = new Map<string, string>();
+  private readonly sessionParameters = new Map<string, string>();
 
   constructor() {
     this.setLanguageDefaults('AMERICAN');
@@ -117,7 +118,11 @@ export class NlsSettings {
   }
 
   typedOverrides(): Map<string, string> {
-    return new Map([...this.typed].map(([name, value]) => [name.toLowerCase(), value]));
+    return new Map([...[...this.typed].map(([name, value]): [string, string] => [name.toLowerCase(), value]), ...this.sessionParameters]);
+  }
+
+  setSessionParameter(name: string, value: string): void {
+    this.sessionParameters.set(name.toLowerCase(), value);
   }
 
   apply(name: NlsParameterName, raw: string): void {

@@ -1,0 +1,66 @@
+{
+  "8": {
+    "command": "set server 999.0.0.9",
+    "reason": "real: \"Unknown host: 999.0.0.9\"; simulator: \"\""
+  },
+  "31": {
+    "command": "set server 10.0.0.9",
+    "reason": "real: \"\"; simulator: \"command parse error before 'server'\""
+  },
+  "32": {
+    "command": "set server 999.0.0.9",
+    "reason": "real: \"\"; simulator: \"command parse error before 'server'\""
+  },
+  "69": {
+    "command": "show full",
+    "reason": "real: \"config log setting\"; simulator: \"config log setting\""
+  },
+  "84": {
+    "command": "set anonymization-hash \"abc\"",
+    "reason": "real: \"\"; simulator: \"command parse error before 'anonymization-hash'\""
+  },
+  "91": {
+    "command": "set resolve-ip enable",
+    "reason": "real: \"\"; simulator: \"Command fail. Return code -61\""
+  },
+  "93": {
+    "command": "get",
+    "reason": "real: \"resolve-ip          : enable\"; simulator: \"resolve-ip          : disable\""
+  },
+  "112": {
+    "command": "show full",
+    "reason": "real: \"config system link-monitor\"; simulator: \"config system link-monitor\""
+  },
+  "116": {
+    "command": "set server 999.0.0.9",
+    "reason": "real: \"999.0.0.9 is not an IP address; Please ensure it is a valid FQDN.\"; simulator: \"invalid ip address\""
+  },
+  "124": {
+    "command": "set update-cascade-interface enable",
+    "reason": "real: \"\"; simulator: \"command parse error before 'update-cascade-interface'\""
+  },
+  "137": {
+    "command": "set diffservcode 000000",
+    "reason": "real: \"\"; simulator: \"command parse error before 'diffservcode'\""
+  },
+  "138": {
+    "command": "set diffservcode 1111111",
+    "reason": "real: \"code value out of range!\"; simulator: \"command parse error before 'diffservcode'\""
+  },
+  "201": {
+    "command": "set server \"sandbox.example.com\"",
+    "reason": "real: \"Unknown host: sandbox.example.com\"; simulator: \"\""
+  },
+  "208": {
+    "command": "set source-ip 10.9.9.9",
+    "reason": "real: \"10.9.9.9 does not match any interface ip in vdom root.\"; simulator: \"10.9.9.9 does not match any interface ip in vdom root.\""
+  },
+  "214": {
+    "command": "show full",
+    "reason": "real: \"config system mobile-tunnel\"; simulator: \"config system mobile-tunnel\""
+  },
+  "319": {
+    "command": "show full",
+    "reason": "real: \"config system vxlan\"; simulator: \"config system vxlan\""
+  }
+}

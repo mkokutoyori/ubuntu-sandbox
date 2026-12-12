@@ -16,7 +16,8 @@ registerView({
       getDirectory?: (name: string) => unknown;
     };
     const storedUnits = cat.getStoredUnits?.() ?? [];
-    const resolveType = (schema: string, name: string): string => {
+    const resolveType = (schema: string, name: string, privilege: string): string => {
+      if (privilege === 'INHERIT PRIVILEGES') return 'USER';
       if (schema === 'SYS' && cat.getDirectory?.(name)) return 'DIRECTORY';
       if (storage.getTableMeta(schema, name)) return 'TABLE';
       if (storage.getViewMeta?.(schema, name)) return 'VIEW';
@@ -34,7 +35,7 @@ registerView({
       p.grantable ? 'YES' : 'NO',
       'NO',
       'NO',
-      resolveType(p.objectSchema ?? 'SYS', p.objectName ?? ''),
+      resolveType(p.objectSchema ?? 'SYS', p.objectName ?? '', p.privilege),
       'NO',
     ]);
     return queryResult(

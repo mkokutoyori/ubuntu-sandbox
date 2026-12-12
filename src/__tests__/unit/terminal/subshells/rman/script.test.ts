@@ -122,6 +122,6 @@ describe('RmanSession — multi-line + RUN blocks', () => {
     s.events$.subscribe(e => types.push(e.type));
     s.processLine('}');
     const completed = types.filter(t => t === 'JOB_COMPLETED').length;
-    expect(completed).toBe(2);
+    expect(completed).toBe(4);
   });
 });

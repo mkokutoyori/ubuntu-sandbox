@@ -29,7 +29,7 @@ const sql = (s: ReturnType<typeof boot>['subShell'], q: string) => s.processLine
 describe('DBA_TABLESPACES / DBA_DATA_FILES / DBA_FREE_SPACE agree with the tablespace definition', () => {
   it('a freshly created tablespace reports its declared size as fully free', () => {
     const { subShell: s } = boot('ts1');
-    sql(s, "CREATE TABLESPACE reporting DATAFILE '/u01/app/oracle/oradata/ORCL/reporting01.dbf' SIZE 1M;");
+    sql(s, "CREATE SMALLFILE TABLESPACE reporting DATAFILE '/u01/app/oracle/oradata/ORCL/reporting01.dbf' SIZE 1M;");
 
     expect(sql(s, "SELECT tablespace_name, status FROM dba_tablespaces WHERE tablespace_name='REPORTING';"))
       .toMatch(/REPORTING\s+ONLINE/);
@@ -46,7 +46,7 @@ describe('DBA_TABLESPACES / DBA_DATA_FILES / DBA_FREE_SPACE agree with the table
 
   it('free space shrinks by whole extents as rows are inserted, DELETE gives nothing back and TRUNCATE does', () => {
     const { subShell: s } = boot('ts2');
-    sql(s, "CREATE TABLESPACE ledger DATAFILE '/u01/app/oracle/oradata/ORCL/ledger01.dbf' SIZE 1M;");
+    sql(s, "CREATE SMALLFILE TABLESPACE ledger DATAFILE '/u01/app/oracle/oradata/ORCL/ledger01.dbf' SIZE 1M;");
     sql(s, 'CREATE TABLE ledger.entries (x VARCHAR2(10)) TABLESPACE ledger;');
 
     const free = () => Number(sql(s, "SELECT bytes FROM dba_free_space WHERE tablespace_name='LEDGER';").match(/\d+/)![0]);
@@ -65,7 +65,7 @@ describe('DBA_TABLESPACES / DBA_DATA_FILES / DBA_FREE_SPACE agree with the table
 describe('AUTOEXTEND grows a datafile transparently as a tablespace fills up', () => {
   it('inserts keep succeeding past the initial size while AUTOEXTEND has room under MAXSIZE', () => {
     const { srv, subShell: s } = boot('ts3');
-    sql(s, "CREATE TABLESPACE app_growth DATAFILE '/u01/app/oracle/oradata/ORCL/app_growth01.dbf' "
+    sql(s, "CREATE SMALLFILE TABLESPACE app_growth DATAFILE '/u01/app/oracle/oradata/ORCL/app_growth01.dbf' "
       + 'SIZE 64K AUTOEXTEND ON NEXT 64K MAXSIZE 1M;');
     sql(s, 'CREATE TABLE app_growth.orders (item VARCHAR2(4000)) TABLESPACE app_growth;');
 
@@ -87,7 +87,7 @@ describe('AUTOEXTEND grows a datafile transparently as a tablespace fills up', (
 
   it('saturating a tablespace at its MAXSIZE raises ORA-01653', () => {
     const { subShell: s } = boot('ts4');
-    sql(s, "CREATE TABLESPACE app_capped DATAFILE '/u01/app/oracle/oradata/ORCL/app_capped01.dbf' "
+    sql(s, "CREATE SMALLFILE TABLESPACE app_capped DATAFILE '/u01/app/oracle/oradata/ORCL/app_capped01.dbf' "
       + 'SIZE 8K AUTOEXTEND ON NEXT 8K MAXSIZE 16K;');
     sql(s, 'CREATE TABLE app_capped.orders (item VARCHAR2(10)) TABLESPACE app_capped;');
 
@@ -104,7 +104,7 @@ describe('AUTOEXTEND grows a datafile transparently as a tablespace fills up', (
 
   it('a tablespace without AUTOEXTEND fails immediately at its declared size', () => {
     const { subShell: s } = boot('ts5');
-    sql(s, "CREATE TABLESPACE app_fixed DATAFILE '/u01/app/oracle/oradata/ORCL/app_fixed01.dbf' SIZE 8K;");
+    sql(s, "CREATE SMALLFILE TABLESPACE app_fixed DATAFILE '/u01/app/oracle/oradata/ORCL/app_fixed01.dbf' SIZE 8K;");
     sql(s, 'CREATE TABLE app_fixed.orders (item VARCHAR2(10)) TABLESPACE app_fixed;');
 
     let failure = '';
@@ -123,7 +123,7 @@ describe('AUTOEXTEND grows a datafile transparently as a tablespace fills up', (
 describe('adding a datafile unblocks a saturated tablespace without an instance restart', () => {
   it('ALTER TABLESPACE ADD DATAFILE lets INSERT succeed again immediately', () => {
     const { srv, subShell: s } = boot('ts6');
-    sql(s, "CREATE TABLESPACE app_relief DATAFILE '/u01/app/oracle/oradata/ORCL/app_relief01.dbf' SIZE 8K;");
+    sql(s, "CREATE SMALLFILE TABLESPACE app_relief DATAFILE '/u01/app/oracle/oradata/ORCL/app_relief01.dbf' SIZE 8K;");
     sql(s, 'CREATE TABLE app_relief.orders (item VARCHAR2(10)) TABLESPACE app_relief;');
 
     let failure = '';
@@ -151,7 +151,7 @@ describe('adding a datafile unblocks a saturated tablespace without an instance 
 describe('the physical filesystem view of datafiles stays coherent with the dictionary', () => {
   it('HOST ls sees every datafile the dictionary lists, at every phase', () => {
     const { srv, subShell: s } = boot('ts7');
-    sql(s, "CREATE TABLESPACE fscoh DATAFILE '/u01/app/oracle/oradata/ORCL/fscoh01.dbf' SIZE 1M;");
+    sql(s, "CREATE SMALLFILE TABLESPACE fscoh DATAFILE '/u01/app/oracle/oradata/ORCL/fscoh01.dbf' SIZE 1M;");
     let ls = sql(s, 'HOST ls /u01/app/oracle/oradata/ORCL/');
     expect(ls).toContain('fscoh01.dbf');
 

@@ -20,13 +20,14 @@
  */
 
 import { ok, err, type Result } from '../core/Result';
-import { unknownWordSyntaxError } from '../core/storedScriptSyntax';
+import { configureSyntaxError, unknownWordSyntaxError } from '../core/storedScriptSyntax';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import { RedundancyPolicy } from '../policy/RedundancyPolicy';
 import { RecoveryWindowPolicy } from '../policy/RecoveryWindowPolicy';
 import { NonePolicy } from '../policy/NonePolicy';
-import type { ConfigDelta, RmanConfig } from '../session/RmanConfig';
+import { COMPRESSION_ALGORITHMS, type ConfigDelta, type RmanConfig } from '../session/RmanConfig';
+import { unknownTargetFailure } from '../core/unknownTarget';
 import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { configurationLines, DEFAULT_MARK, type ConfigurationLine, type ConfiguredScope } from '../core/configurationLines';
 import { formatFailureTime, rmanWall } from '../core/pureUtils';
@@ -46,6 +47,7 @@ const SET_SCOPES: ReadonlyArray<readonly [RegExp, ConfiguredScope]> = [
   [/^COMPRESSION ALGORITHM\b/, 'COMPRESSION_ALGORITHM'],
   [/^ARCHIVELOG DELETION POLICY\b/, 'ARCHIVELOG_DELETION_POLICY'],
   [/^SNAPSHOT CONTROLFILE NAME\b/, 'SNAPSHOT_CONTROLFILE'],
+  [/^AUXNAME\b/, 'AUXNAME'],
 ];
 
 const RESETS: ReadonlyArray<readonly [RegExp, (cfg: RmanConfig) => ConfigDelta]> = [
@@ -54,7 +56,8 @@ const RESETS: ReadonlyArray<readonly [RegExp, (cfg: RmanConfig) => ConfigDelta]>
   [/^DEFAULT DEVICE TYPE CLEAR$/, cfg => cfg.setDefaultDeviceType('DISK')],
   [/^CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE (?:DISK|SBT) CLEAR$/, cfg => cfg.setControlfileAutobackupFormat('%F')],
   [/^CONTROLFILE AUTOBACKUP CLEAR$/, cfg => cfg.setControlfileAutobackup(cfg.snapshot().controlfileAutobackupDefault)],
-  [/^DEVICE TYPE (?:DISK|SBT) CLEAR$/, cfg => cfg.setDeviceParallelism(1)],
+  [/^DEVICE TYPE SBT CLEAR$/, cfg => cfg.setTapeDevice(null)],
+  [/^DEVICE TYPE DISK CLEAR$/, cfg => { cfg.setDefaultBackupType('BACKUPSET'); cfg.setBackupTypeFirst(false); return cfg.setDeviceParallelism(1); }],
   [/^DATAFILE BACKUP COPIES FOR DEVICE TYPE (?:DISK|SBT) CLEAR$/, cfg => cfg.setDatafileBackupCopies(1)],
   [/^ARCHIVELOG BACKUP COPIES FOR DEVICE TYPE (?:DISK|SBT) CLEAR$/, cfg => cfg.setArchivelogBackupCopies(1)],
   [/^MAXSETSIZE CLEAR$/, cfg => cfg.setMaxSetSize('UNLIMITED')],
@@ -118,14 +121,25 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
     if (upper === 'CONTROLFILE AUTOBACKUP ON')  delta = cfg.setControlfileAutobackup(true);
     if (upper === 'CONTROLFILE AUTOBACKUP OFF') delta = cfg.setControlfileAutobackup(false);
     const mCfFmt = text.match(/^CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE (DISK|SBT) TO '([^']+)'$/i);
+    if (mCfFmt && !mCfFmt[2].includes('%F')) return failure(rmanMessage(RMAN_ERRORS.RMAN_06492, mCfFmt[2]));
     if (mCfFmt) delta = cfg.setControlfileAutobackupFormat(mCfFmt[2]);
     // DEVICE TYPE PARALLELISM ───────────────────────────────────────
-    const mPar = upper.match(/^DEVICE TYPE (DISK|SBT) PARALLELISM (\d+)(?: BACKUP TYPE TO (BACKUPSET|COMPRESSED BACKUPSET|COPY))?$/);
-    if (mPar) {
-      const n = parseInt(mPar[2], 10);
+    const mPar = upper.match(/^DEVICE TYPE DISK(?: PARALLELISM (\d+))?(?: BACKUP TYPE TO (BACKUPSET|COMPRESSED BACKUPSET|COPY))?(?: PARALLELISM (\d+))?$/);
+    if (mPar && (mPar[1] !== undefined || mPar[2] !== undefined || mPar[3] !== undefined) && !(mPar[1] !== undefined && mPar[3] !== undefined)) {
+      const requested = mPar[1] ?? mPar[3];
+      const n = requested === undefined ? cfg.snapshot().deviceParallelism : parseInt(requested, 10);
       if (n < 1 || n > 254) return failure(rmanMessage(RMAN_ERRORS.RMAN_06475, n));
       delta = cfg.setDeviceParallelism(n);
-      if (mPar[3]) cfg.setDefaultBackupType(mPar[3] as 'BACKUPSET' | 'COMPRESSED BACKUPSET' | 'COPY');
+      if (mPar[2]) cfg.setDefaultBackupType(mPar[2] as 'BACKUPSET' | 'COMPRESSED BACKUPSET' | 'COPY');
+      cfg.setBackupTypeFirst(mPar[1] === undefined && mPar[2] !== undefined);
+    }
+    const mTape = upper.match(/^DEVICE TYPE SBT(?:_TAPE)?(?: PARALLELISM (\d+))?(?: BACKUP TYPE TO (BACKUPSET|COMPRESSED BACKUPSET|COPY))?(?: PARALLELISM (\d+))?$/);
+    if (mTape && (mTape[1] !== undefined || mTape[2] !== undefined || mTape[3] !== undefined) && !(mTape[1] !== undefined && mTape[3] !== undefined)) {
+      const kept = cfg.snapshot().tapeDevice;
+      const requested = mTape[1] ?? mTape[3];
+      const n = requested === undefined ? (kept?.parallelism ?? 1) : parseInt(requested, 10);
+      if (n < 1 || n > 254) return failure(rmanMessage(RMAN_ERRORS.RMAN_06475, n));
+      delta = cfg.setTapeDevice({ parallelism: n, backupType: (mTape[2] as 'BACKUPSET' | 'COMPRESSED BACKUPSET' | 'COPY' | undefined) ?? kept?.backupType ?? 'BACKUPSET', backupTypeFirst: mTape[1] === undefined && mTape[2] !== undefined });
     }
     const mChannel = text.match(/^CHANNEL(?:\s+(\d+))?\s+DEVICE TYPE\s+(DISK|SBT)\b\s*(.*)$/i);
     if (mChannel) {
@@ -164,13 +178,16 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
     const mArDP = upper.match(/^ARCHIVELOG DELETION POLICY TO BACKED UP (\d+) TIMES TO DEVICE TYPE (DISK|SBT)$/);
     if (mArDP) delta = cfg.setArchivelogDeletionPolicy('BACKED_UP');
     // ENCRYPTION ALGORITHM ──────────────────────────────────────────
-    const mEncAlg = upper.match(/^ENCRYPTION ALGORITHM '(AES128|AES192|AES256)'$/);
+    const mEncAlg = text.match(/^ENCRYPTION ALGORITHM '([^']*)'$/i);
+    if (mEncAlg && !['AES128', 'AES192', 'AES256'].includes(mEncAlg[1])) return failure(RMAN_ERRORS.RMAN_06763);
     if (mEncAlg) delta = cfg.setEncryptionAlgorithm(mEncAlg[1] as 'AES128' | 'AES192' | 'AES256');
     // EXCLUDE FOR TABLESPACE ────────────────────────────────────────
     //   CONFIGURE EXCLUDE FOR TABLESPACE <name>
     //   CONFIGURE EXCLUDE FOR TABLESPACE <name> CLEAR
     const mExcAdd = upper.match(/^EXCLUDE FOR TABLESPACE (\S+)$/);
     if (mExcAdd) {
+      const unknown = unknownTargetFailure(cmdCtx.ctx.getDatafiles(), { tablespace: mExcAdd[1] }, [rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'configure', formatFailureTime(rmanWall(cmdCtx.ctx)))]);
+      if (unknown !== null) return err(unknown);
       delta = cfg.addExcludedTablespace(mExcAdd[1]);
       notes = [`Tablespace ${mExcAdd[1]} will be excluded from future whole database backups`, 'new RMAN configuration parameters are successfully stored'];
     }
@@ -178,6 +195,17 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
     if (mExcRem) {
       delta = cfg.removeExcludedTablespace(mExcRem[1]);
       notes = [`Tablespace ${mExcRem[1]} will be included in future whole database backups`, 'old RMAN configuration parameters are successfully deleted'];
+    }
+    const mAux = text.match(/^AUXNAME FOR DATAFILE (\d+) (?:TO '([^']*)'|(CLEAR)|TO (NULL))$/i);
+    if (mAux) {
+      const fileNo = Number(mAux[1]);
+      const unknown = unknownTargetFailure(cmdCtx.ctx.getDatafiles(), { fileNo: mAux[1] }, [rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'configure', formatFailureTime(rmanWall(cmdCtx.ctx)))]);
+      if (unknown !== null) return err(unknown);
+      const name = mAux[2];
+      delta = cfg.setAuxname(fileNo, name);
+      notes = name === undefined
+        ? ['old RMAN configuration parameters are successfully deleted']
+        : [`auxiliary name for datafile ${fileNo} set to: ${name}`, 'new RMAN configuration parameters are successfully stored'];
     }
     // DEFAULT DEVICE TYPE ───────────────────────────────────────────
     if (upper === 'DEFAULT DEVICE TYPE TO DISK') delta = cfg.setDefaultDeviceType('DISK');
@@ -194,8 +222,9 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
       delta = cfg.setMaxSetSize(mMax[1]);
     }
     // COMPRESSION ALGORITHM ─────────────────────────────────────────
-    const mComp = upper.match(/^COMPRESSION ALGORITHM '(BASIC|LOW|MEDIUM|HIGH)'$/);
-    if (mComp) delta = cfg.setCompressionAlgorithm(mComp[1] as 'BASIC' | 'LOW' | 'MEDIUM' | 'HIGH');
+    const mComp = text.match(/^COMPRESSION ALGORITHM '([^']*)'(?:\s+AS OF RELEASE '([^']*)')?(?:\s+OPTIMIZE FOR LOAD (TRUE|FALSE))?$/i);
+    if (mComp && !COMPRESSION_ALGORITHMS.includes(mComp[1].toUpperCase())) return failure(rmanMessage(RMAN_ERRORS.RMAN_06806, mComp[1], mComp[2] ?? 'DEFAULT'));
+    if (mComp) delta = cfg.setCompressionAlgorithm(mComp[1], (mComp[3] ?? 'TRUE').toUpperCase() === 'TRUE');
     // SNAPSHOT CONTROLFILE NAME ─────────────────────────────────────
     const mSnap = text.match(/^SNAPSHOT CONTROLFILE NAME TO '([^']+)'$/i);
     if (mSnap) delta = cfg.setSnapshotControlfile(mSnap[1]);
@@ -204,7 +233,7 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
     if (upper === 'ENCRYPTION FOR DATABASE OFF') delta = cfg.setEncryptionForDatabase(false);
 
     if (!delta) {
-      return err(unknownWordSyntaxError(`CONFIGURE ${text}`) ?? rmanFailure(RMAN_ERRORS.RMAN_01009_CONFIGURE_CLAUSE, text));
+      return err(configureSyntaxError(`CONFIGURE ${text}`) ?? unknownWordSyntaxError(`CONFIGURE ${text}`) ?? rmanFailure(RMAN_ERRORS.RMAN_01009_CONFIGURE_CLAUSE, text));
     }
 
     cmdCtx.bus.emit({
@@ -214,10 +243,11 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
     if (notes !== null) return ok(notes);
     const after = configurationLines(cmdCtx);
     if (scope === 'CHANNEL' || scope === undefined) scope = 'CHANNEL';
-    const previous = scope === 'CHANNEL'
-      ? before.filter(entry => entry.scope === scope && !after.some(candidate => sameText(candidate, entry)))
+    const diffed = scope === 'CHANNEL' || scope === 'DEVICE_TYPE';
+    const previous = diffed
+      ? before.filter(entry => entry.scope === scope && !entry.text.endsWith(DEFAULT_MARK) && !after.some(candidate => sameText(candidate, entry)))
       : before.filter(entry => entry.scope === scope && !entry.text.endsWith(DEFAULT_MARK));
-    const current = scope === 'CHANNEL'
+    const current = diffed
       ? after.filter(entry => entry.scope === scope && !before.some(candidate => sameText(candidate, entry)))
       : after.filter(entry => entry.scope === scope);
     return ok([

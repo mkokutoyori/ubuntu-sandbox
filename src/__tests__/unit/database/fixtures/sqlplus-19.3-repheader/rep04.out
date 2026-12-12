@@ -1,0 +1,37 @@
+repheader ON page and is the following 3 characters:
+'x'
+repheader OFF page and is the following 3 characters:
+'x'
+repheader ON page and is the following 3 characters:
+'x'
+
+x
+
+	 N
+----------
+	 1
+string "'abc" missing terminating quote (').
+repheader ON and is the following 3 characters:
+'y'
+SP2-0277: column value not valid
+repheader ON and is the following 3 characters:
+'y'
+
+y
+	 N
+----------
+	 1
+repheader ON page and is the following 3 characters:
+'y'
+repfooter ON page and is the following 3 characters:
+'z'
+
+y
+
+	 N
+----------
+	 1
+
+z
+repheader ON page and is the following 3 characters:
+'y'

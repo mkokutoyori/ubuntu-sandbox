@@ -104,7 +104,7 @@ describe('RMAN suit l\'horloge de la machine', () => {
     await setClock('2026-03-15 09:30:00');
     rman.execute('BACKUP DATABASE TAG recente;');
     const out = rman.execute("DELETE NOPROMPT BACKUP COMPLETED BEFORE 'SYSDATE-30';");
-    expect(out).toContain('Deleted 1 objects');
+    expect(out).toContain('Deleted 2 objects');
     const list = rman.execute('LIST BACKUP SUMMARY;');
     expect(list).toContain('RECENTE');
     expect(list).not.toContain('ANCIENNE');
@@ -135,7 +135,7 @@ describe('suppression RMAN', () => {
     expect(out).not.toContain('RMAN-01009');
     expect(out).toContain('deleted backup piece');
     expect(out).toMatch(/backup piece handle=\S+ RECID=\d+ STAMP=\d+/);
-    expect(out).toContain('Deleted 1 objects');
+    expect(out).toContain('Deleted 2 objects');
     expect(rman.execute('LIST BACKUP SUMMARY;')).toContain('specification does not match any backup in the repository');
   });
 
@@ -173,14 +173,14 @@ describe('suppression RMAN', () => {
       expect(out).toContain('Finished backup');
     }
     const kept = rman.execute('LIST BACKUP SUMMARY;').match(/\n\d+\s+B\s+F/g) ?? [];
-    expect(kept.length).toBeLessThanOrEqual(2);
+    expect(kept.length).toBeLessThanOrEqual(5);
   });
 
   it('TEMOIN — sans politique de retention rien n\'est recuperable et la zone pleine refuse', () => {
     rman.execute('CONFIGURE RETENTION POLICY TO NONE;');
     const outputs = [1, 2, 3].map(() => rman.execute('BACKUP DATABASE;'));
     expect(outputs[2]).toContain('ORA-19809');
-    expect(rman.execute('LIST BACKUP SUMMARY;').match(/\n\d+\s+B\s+F/g)?.length).toBe(2);
+    expect(rman.execute('LIST BACKUP SUMMARY;').match(/\n\d+\s+B\s+F/g)?.length).toBe(4);
   });
 
   it('SPACE_RECLAIMABLE compte les pieces obsoletes selon la politique de retention, pas 10 % de l\'espace utilise', () => {

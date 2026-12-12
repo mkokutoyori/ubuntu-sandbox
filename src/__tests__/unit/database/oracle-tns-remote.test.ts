@@ -61,7 +61,7 @@ describe('sqlplus over EZConnect reaches the remote database', () => {
   it('user/pass@//ip/service binds the session to the remote instance', () => {
     const { client } = lan();
     const r = SqlPlusSubShell.create(client, ['system/oracle@//10.0.0.2/ORCL']);
-    expect(r.loginOutput.join('\n')).toContain('Connected.');
+    expect(r.loginOutput.join('\n')).toContain('Connected to:');
     const rows = r.subShell.processLine('SELECT city FROM system.remote_marker;');
     expect(rows.output.join('\n')).toContain('YAOUNDE');
     r.subShell.dispose();
@@ -91,7 +91,7 @@ describe('sqlplus over EZConnect reaches the remote database', () => {
 
     handleLsnrctl(dbhost, ['start'], () => {});
     const ok = SqlPlusSubShell.create(client, ['system/oracle@//10.0.0.2/ORCL']);
-    expect(ok.loginOutput.join('\n')).toContain('Connected.');
+    expect(ok.loginOutput.join('\n')).toContain('Connected to:');
     ok.subShell.dispose();
   });
 
@@ -118,7 +118,7 @@ REMOTEDB =
   )
 `);
     const r = SqlPlusSubShell.create(client, ['system/oracle@REMOTEDB']);
-    expect(r.loginOutput.join('\n')).toContain('Connected.');
+    expect(r.loginOutput.join('\n')).toContain('Connected to:');
     const rows = r.subShell.processLine('SELECT city FROM system.remote_marker;');
     expect(rows.output.join('\n')).toContain('YAOUNDE');
     r.subShell.dispose();
@@ -286,7 +286,7 @@ describe('remote connections honour the host firewall (iptables)', () => {
     // Flushing the rule restores reachability.
     await dbhost.executeCommand('iptables -F INPUT');
     const ok = SqlPlusSubShell.create(client, ['system/oracle@//10.0.0.2/ORCL']);
-    expect(ok.loginOutput.join('\n')).toContain('Connected.');
+    expect(ok.loginOutput.join('\n')).toContain('Connected to:');
     ok.subShell.dispose();
   });
 
@@ -302,7 +302,7 @@ describe('remote connections honour the host firewall (iptables)', () => {
     const { client, dbhost } = lan();
     await dbhost.executeCommand('iptables -A INPUT -p tcp --dport 22 -j DROP');
     const ok = SqlPlusSubShell.create(client, ['system/oracle@//10.0.0.2/ORCL']);
-    expect(ok.loginOutput.join('\n')).toContain('Connected.');
+    expect(ok.loginOutput.join('\n')).toContain('Connected to:');
     ok.subShell.dispose();
   });
 
@@ -311,7 +311,7 @@ describe('remote connections honour the host firewall (iptables)', () => {
     await dbhost.executeCommand('iptables -A INPUT -p tcp --dport 1521 -j DROP');
     // `/ as sysdba` on the host itself never crosses the network.
     const local = SqlPlusSubShell.create(dbhost, ['/', 'as', 'sysdba']);
-    expect(local.loginOutput.join('\n')).toContain('Connected.');
+    expect(local.loginOutput.join('\n')).toContain('Connected to:');
     local.subShell.dispose();
   });
 });
@@ -330,7 +330,7 @@ describe('remote connections honour the configured listener port', () => {
     refused.subShell.dispose();
 
     const ok = SqlPlusSubShell.create(client, ['system/oracle@//10.0.0.2:1530/ORCL']);
-    expect(ok.loginOutput.join('\n')).toContain('Connected.');
+    expect(ok.loginOutput.join('\n')).toContain('Connected to:');
     ok.subShell.dispose();
 
     expect(tnsping(client, '//10.0.0.2:1530/ORCL')).toMatch(/OK \(\d+ msec\)/);

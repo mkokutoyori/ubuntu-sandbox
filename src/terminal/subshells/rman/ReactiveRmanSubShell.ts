@@ -1,4 +1,5 @@
 import { AutomaticChannelSession } from './core/automaticChannelSession';
+import { MAINTENANCE_ALLOCATION_COMMAND } from './core/maintenanceChannels';
 import { beforeCaret, wordEndAt } from '@/terminal/completion/caret';
 import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
@@ -40,8 +41,10 @@ import { RMAN_DELETE_CONFIRMATION_PROMPT, RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, 
 import type { DeletionPreview } from './commands/DeleteCommand';
 
 const REPOSITORY_NOTICE = 'using target database control file instead of recovery catalog';
+const TARGET_LOOKUP_FAILURE = /^RMAN-(?:20201|20202|20215|20242|20230|06587)\b/;
+
 const SILENT_OPERATIONS: ReadonlySet<string> = new Set(['CROSSCHECK', 'DELETE_EXPIRED', 'DELETE_OBSOLETE']);
-const REPOSITORY_COMMAND = /^(SHOW|CONFIGURE|LIST|REPORT|SWITCH|SQL|DELETE|SHUTDOWN|CHANGE)\b/i;
+const REPOSITORY_COMMAND = /^(SHOW|CONFIGURE|LIST|REPORT|SWITCH|SQL|DELETE|SHUTDOWN|CHANGE|ALLOCATE\s+CHANNEL\s+FOR\s+MAINTENANCE)\b/i;
 
 export class ReactiveRmanSubShell implements ISubShell {
   readonly kind = 'rman';
@@ -187,6 +190,8 @@ export class ReactiveRmanSubShell implements ISubShell {
       return { output: failure === null ? [] : [failure], exit: false, prompt: this.getPrompt() };
     }
 
+    if (MAINTENANCE_ALLOCATION_COMMAND.test(trimmed)) this._automaticChannelsAnnounced.clear();
+    this._maintenanceCommandRunning = this._channels.usesMaintenanceChannel(trimmed.toUpperCase());
     if (/^(SHUTDOWN|STARTUP)\b/i.test(trimmed)) {
       this._automaticChannelsAnnounced.clear();
       this._channels.reset();
@@ -265,6 +270,7 @@ export class ReactiveRmanSubShell implements ISubShell {
   // ── Event → text ────────────────────────────────────────────────
 
   private _autobackupRunning = false;
+  private _continuesSet = false;
 
   private _wireEvents(): void {
     this._unsubs.push(this._session.events$.subscribe(e => this._handleEvent(e)));
@@ -277,6 +283,7 @@ export class ReactiveRmanSubShell implements ISubShell {
         break;
       case 'JOB_STARTED':
         this._autobackupRunning = e.operation === 'AUTOBACKUP_CONTROLFILE';
+        this._continuesSet = e.continuesSet === true;
         this._blankAfterChannel = e.operation === 'RESTORE_DATABASE' || e.operation === 'RECOVER_DATABASE';
         if (!SILENT_OPERATIONS.has(e.operation) && e.withoutBanner !== true) {
           if (this._outputBuffer.length > 0) this._push('');
@@ -288,7 +295,7 @@ export class ReactiveRmanSubShell implements ISubShell {
         }
         break;
       case 'CHANNEL_ALLOCATED':
-        if (this._autobackupRunning || !this._channelsAnnounced) break;
+        if (this._autobackupRunning || !this._channelsAnnounced || this._continuesSet || this._maintenanceCommandRunning) break;
         if (this._automaticChannelsAnnounced.has(e.channelId)) {
           this._push(`using channel ${e.channelId}`);
         } else {
@@ -304,15 +311,15 @@ export class ReactiveRmanSubShell implements ISubShell {
       case 'BACKUP_PIECE_CREATED':
         this._lastPieceWasCopy = e.copy !== undefined;
         if (this._autobackupRunning) {
-          this._push(`piece handle=${e.piece.path} comment=NO COMMENT`);
+          this._push(`piece handle=${e.piece.path} comment=NONE`);
           break;
         }
         if (e.copy !== undefined) {
           this._push(`output file name=${e.piece.path} tag=${e.piece.tag.label} RECID=${e.copy.recid} STAMP=${e.copy.stamp}`);
           break;
         }
-        this._push(`channel ${e.channelId}: starting piece 1 at ${formatOracleDate(this._session.wallNow?.())}`);
-        this._push(`channel ${e.channelId}: finished piece 1 at ${formatOracleDate(this._session.wallNow?.())}`);
+        this._push(`channel ${e.channelId}: starting piece ${e.pieceNo ?? 1} at ${formatOracleDate(this._session.wallNow?.())}`);
+        this._push(`channel ${e.channelId}: finished piece ${e.pieceNo ?? 1} at ${formatOracleDate(this._session.wallNow?.())}`);
         this._push(`piece handle=${e.piece.path} tag=${e.piece.tag.label} comment=NONE`);
         break;
       case 'BACKUP_SET_COMPLETE':
@@ -352,8 +359,8 @@ export class ReactiveRmanSubShell implements ISubShell {
       case 'VALIDATION_REPORT':
         if (e.completion !== 'none') this._push(`channel ORA_DISK_1: ${e.completion ?? 'validation'} complete, elapsed time: ${formatElapsed(e.elapsedMs)}`);
         if (e.files.length > 0) {
-          this._push('List of Datafiles');
-          this._push('=================');
+          this._push(e.listing === 'copies' ? 'List of Datafile Copies' : 'List of Datafiles');
+          this._push(e.listing === 'copies' ? '=======================' : '=================');
           for (const f of e.files) {
             this._push('File Status Marked Corrupt Empty Blocks Blocks Examined High SCN');
             this._push('---- ------ -------------- ------------ --------------- ----------');
@@ -415,7 +422,9 @@ export class ReactiveRmanSubShell implements ISubShell {
         this._push('');
         break;
       case 'JOB_FAILED':
-        if (this._outputBuffer[this._outputBuffer.length - 1] !== '' && !e.operation.startsWith('BACKUP_')) this._push('');
+        if (TARGET_LOOKUP_FAILURE.test(rmanErrorMessage(e.error))) {
+          if (this._blankAfterChannel && this._outputBuffer[this._outputBuffer.length - 1] === '') this._outputBuffer.pop();
+        } else if (this._outputBuffer[this._outputBuffer.length - 1] !== '' && !e.operation.startsWith('BACKUP_')) this._push('');
         for (const header of RMAN_ERROR_STACK_HEADER) this._push(header);
         if (e.scriptName !== undefined) this._push(rmanMessage(RMAN_ERRORS.RMAN_03015, e.scriptName));
         this._push(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, this._opLabel(e.operation), formatFailureTime(this._session.wallNow?.())));
@@ -451,6 +460,7 @@ export class ReactiveRmanSubShell implements ISubShell {
   private _lastPieceWasCopy = false;
   private _blankAfterChannel = false;
   private _channelsAnnounced = true;
+  private _maintenanceCommandRunning = false;
   private readonly _automaticChannelsAnnounced = new Set<string>();
   private readonly _channels = new AutomaticChannelSession();
   private _push(line: string): void { this._outputBuffer.push(line); }

@@ -76,7 +76,13 @@ function childLines(object: FortiObject, options: ShowOptions, indent: string): 
     const table = object.child(name);
     if (table) {
       if (table.size() === 0) continue;
-      lines.push(`${indent}config ${name}`, ...tableBody(table, options, indent + STEP), `${indent}end`);
+      if (table.spec.keyOnConfigLine === true) {
+        for (const entry of table.all()) {
+          lines.push(`${indent}config ${name} ${renderKey(table.spec, entry.key)}`, ...objectLines(entry, options, indent + STEP), `${indent}end`);
+        }
+      } else {
+        lines.push(`${indent}config ${name}`, ...tableBody(table, options, indent + STEP), `${indent}end`);
+      }
     } else {
       const single = object.childObject(name);
       if (!single) continue;

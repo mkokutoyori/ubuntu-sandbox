@@ -1,0 +1,55 @@
+USER is "SYS"
+linesize 80
+linesize 80
+SP2-0158: unknown SHOW option "xyz"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+pagesize 14
+release 2326040000
+USER is "SYS"
+linesize 80
+SP2-0158: unknown SHOW option ",pages"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+linesize 80
+SP2-0158: unknown SHOW option "$x"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+linesize 80
+SP2-0158: unknown SHOW option "#x"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+linesize 80
+linesize 80
+linesize 80
+SP2-0158: unknown SHOW option ";"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+pagesize 14
+linesize 80
+pagesize 14
+linesize 80
+concat "." (hex 2e)
+SP2-0158: unknown SHOW option "_"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+concat "." (hex 2e)
+SP2-0158: unknown SHOW option "_i"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+
+CON_ID
+------------------------------
+1
+SP2-0158: unknown SHOW option ""lines""
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0158: unknown SHOW option "abcdefghij"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0735: unknown SHOW option beginning "abcdefghij..."
+Help: https://docs.oracle.com/error-help/db/sp2-0735/
+SP2-0735: unknown SHOW option beginning "Abcdefghij..."
+Help: https://docs.oracle.com/error-help/db/sp2-0735/
+SP2-0158: unknown SET option "abcdefghij"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0735: unknown SET option beginning "abcdefghij..."
+Help: https://docs.oracle.com/error-help/db/sp2-0735/
+SP2-0735: unknown SET option beginning "autorecove..."
+Help: https://docs.oracle.com/error-help/db/sp2-0735/
+SP2-0545: SET command requires an argument.
+Help: https://docs.oracle.com/error-help/db/sp2-0545/
+linesize 80
+SP2-0158: unknown SHOW option ";"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/

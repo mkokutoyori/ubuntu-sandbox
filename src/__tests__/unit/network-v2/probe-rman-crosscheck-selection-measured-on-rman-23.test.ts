@@ -33,7 +33,7 @@ function session() {
 
 describe('CROSSCHECK BACKUP selection', () => {
   it('WITNESS: the bare CROSSCHECK BACKUP covers every piece', () => {
-    expect(session()('CROSSCHECK BACKUP;')).toMatch(/Crosschecked 2 objects/);
+    expect(session()('CROSSCHECK BACKUP;')).toMatch(/Crosschecked 3 objects/);
   });
 
   it('TAG narrows the crosscheck to one set', () => {

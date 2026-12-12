@@ -481,7 +481,7 @@ describe('Group 6: SQLPlus session management', () => {
 
     expect(banner.length).toBeGreaterThan(0);
     expect(banner.some(l => l.includes('SQL*Plus'))).toBe(true);
-    expect(loginOutput).toContain('Connected.');
+    expect(loginOutput).toContain('Connected to:');
     expect(session.isConnected()).toBe(true);
     expect(session.getCurrentUser()).toBe('SYS');
     expect(session.isSysdba()).toBe(true);
@@ -489,14 +489,14 @@ describe('Group 6: SQLPlus session management', () => {
 
   it('should create a SQLPlus session with / as sysdba', () => {
     const { session, loginOutput } = createSQLPlusSession('test-device-2', ['/', 'as', 'sysdba']);
-    expect(loginOutput).toContain('Connected.');
+    expect(loginOutput).toContain('Connected to:');
     expect(session.isConnected()).toBe(true);
     expect(session.isSysdba()).toBe(true);
   });
 
-  it('should show "Not connected" when no credentials provided', () => {
+  it('should print nothing and stay unconnected when no credentials are provided', () => {
     const { session, loginOutput } = createSQLPlusSession('test-device-3', []);
-    expect(loginOutput).toContain('Not connected.');
+    expect(loginOutput).toEqual([]);
     expect(session.isConnected()).toBe(false);
   });
 
@@ -581,11 +581,11 @@ describe('Group 6: SQLPlus session management', () => {
     expect(session.isConnected()).toBe(true);
   });
 
-  it('should handle CONNECT without password with helpful error', () => {
+  it('should ask for the password of a CONNECT without one', () => {
     const { session } = createSQLPlusSession('test-device-14', ['/', 'as', 'sysdba']);
     const result = session.processLine('CONNECT scott');
-    expect(result.output.some(l => l.includes('SP2-0306'))).toBe(true);
-    expect(result.output.some(l => l.includes('Usage'))).toBe(true);
+    expect(result.pendingInput).toEqual({ kind: 'password', promptText: 'Enter password: ' });
+    expect(session.processLine('tiger').output).toContain('Connected.');
   });
 
   it('should handle unknown SET option', () => {

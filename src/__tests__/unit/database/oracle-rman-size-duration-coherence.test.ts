@@ -77,7 +77,8 @@ describe('constat #9 — VFS piece size matches the RMAN catalog', () => {
     sh(srv, 'mkdir -p /u01/backup && chown oracle:oinstall /u01/backup');
     const before = catalogSets(srv).length;
     const rman = ReactiveRmanSubShell.create(srv, ['target', '/']);
-    rman.subShell.processLine('backup database format \'/u01/backup/piece_%U\' maxpiecesize 500K;');
+    rman.subShell.processLine('configure channel device type disk maxpiecesize 500K;');
+    rman.subShell.processLine('backup database format \'/u01/backup/piece_%U\';');
     rman.subShell.dispose();
 
     // Each MAXPIECESIZE split piece is catalogued as its own backup set
@@ -136,7 +137,7 @@ describe('constat #10 — LEVEL 1 incremental is smaller than LEVEL 0/FULL', () 
     const level0Size = catalogSets(srv).at(-1)!.pieces[0].sizeBytes;
 
     rman.subShell.processLine('backup database;');
-    const fullSize = catalogSets(srv).at(-1)!.pieces[0].sizeBytes;
+    const fullSize = catalogSets(srv).filter(set => set.datafiles.length > 0).at(-1)!.pieces[0].sizeBytes;
     rman.subShell.dispose();
 
     expect(fullSize).toBe(level0Size);

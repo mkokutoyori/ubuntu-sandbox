@@ -2,7 +2,7 @@
  * The SQL*Plus buffer commands and ACCEPT against Oracle Database Free 23.26.4 (docker): LIST takes a range (`l 2 3`, `l 1 last`, `l * `) and marks the last listed line current; a bare number selects that line (`1` prints `  1* ...`);
  * RUN lists the statement then runs it; CLEAR BUFFER empties it, after which LIST answers SP2-0223, RUN and `/` SP2-0103, CHANGE SP2-0024 and DEL SP2-0026; ACCEPT var [NUMBER] [DEFAULT x] [PROMPT 'text'] reads the next line of the
  * input as the value (the default when it is empty, padded to NUMWIDTH for NUMBER), prints its prompt without a line break so that the next output continues the line, and defines the variable.
- * Not closed (TODO.md): the ORA-03048 wording of `select ... from dual and 5=5`, the ACCEPT FORMAT / HIDE / DATE checks (SP2-0425), the `Wrote file` / `Created file` choice on the host file system of the container.
+ * Not closed (TODO.md): the ORA-03048 wording of `select ... from dual and 5=5`, the ACCEPT FORMAT / HIDE / DATE checks (SP2-0425).
  * Discrimination (git stash -- src/database): 6 of 7 cases fail before; the witness (a plain LIST) passes either way.
  */
 import { describe, it, expect, beforeEach } from 'vitest';

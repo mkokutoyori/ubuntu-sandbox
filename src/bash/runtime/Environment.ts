@@ -1,22 +1,26 @@
 import { evaluateArithmeticExpression } from './Arithmetic';
 import type { ArithmeticScope } from './Arithmetic';
+import { RESTRICTED_VARIABLES } from './RestrictedShell';
 
 const SHELL_LOCAL_VARIABLES = new Set([
   'UID', 'EUID', 'PPID', 'HOSTNAME', 'BASH', 'BASH_VERSION', 'BASH_VERSINFO', 'BASH_SUBSHELL',
   'OSTYPE', 'HOSTTYPE', 'MACHTYPE', 'IFS', 'PS1', 'PS2', 'PS4',
   'RANDOM', 'SECONDS', 'LINENO', 'BASHPID', 'GROUPS', 'HISTFILE', 'HISTSIZE',
-  'COLUMNS', 'LINES',
+  'COLUMNS', 'LINES', 'SHELLOPTS', 'BASHOPTS',
 ]);
+
+export const BASH_VERSION = '5.2.21(1)-release';
+export const MACHTYPE = 'x86_64-pc-linux-gnu';
 
 const DEFAULT_SHELL_VARIABLES: Readonly<Record<string, string>> = {
   IFS: ' \t\n',
   OSTYPE: 'linux-gnu',
   HOSTTYPE: 'x86_64',
-  MACHTYPE: 'x86_64-pc-linux-gnu',
-  BASH_VERSION: '5.2.21(1)-release',
+  MACHTYPE,
+  BASH_VERSION,
 };
 
-const BASH_VERSION_INFORMATION = ['5', '2', '21', '1', 'release', 'x86_64-pc-linux-gnu'];
+const BASH_VERSION_INFORMATION = ['5', '2', '21', '1', 'release', MACHTYPE];
 
 export const SHELL_ONLY_VARIABLES: unique symbol = Symbol('shellOnlyVariables');
 
@@ -26,6 +30,17 @@ export function seedWithShellOnly(variables: Record<string, string>, shellOnly: 
   const seed: VariableSeed = { ...variables };
   Object.defineProperty(seed, SHELL_ONLY_VARIABLES, { value: shellOnly, enumerable: false });
   return seed;
+}
+
+const PARENT_SHELL_OPTIONS: unique symbol = Symbol('parentShellOptions');
+
+export function withParentShellOptions(variables: Record<string, string>, shellOptions: string | undefined): Record<string, string> {
+  Object.defineProperty(variables, PARENT_SHELL_OPTIONS, { value: shellOptions, enumerable: false });
+  return variables;
+}
+
+export function parentShellOptions(variables: Readonly<Record<string, string>>): string | undefined {
+  return (variables as { [PARENT_SHELL_OPTIONS]?: string })[PARENT_SHELL_OPTIONS];
 }
 
 export interface EnvironmentOptions {
@@ -100,6 +115,8 @@ export class Environment implements ArithmeticScope {
   private readonly ppid: number | undefined;
   private dynamic: Readonly<Record<string, () => string>> = {};
   private positional: string[] | undefined;
+  private restriction: { readonly invoked: boolean } | null = null;
+  private loginShell = false;
   private scriptName = 'bash';
   private backgroundPid = '';
 
@@ -318,6 +335,18 @@ export class Environment implements ArithmeticScope {
   }
   isBuiltinDisabled(name: string): boolean { return this.parent !== null ? this.parent.isBuiltinDisabled(name) : this.disabledBuiltins.has(name); }
   listDisabledBuiltins(): string[] { return this.parent !== null ? this.parent.listDisabledBuiltins() : [...this.disabledBuiltins]; }
+  restrict(invoked: boolean): void {
+    if (this.parent !== null) { this.parent.restrict(invoked); return; }
+    this.restriction ??= { invoked };
+    for (const name of RESTRICTED_VARIABLES) this.setReadonly(name);
+  }
+  isRestricted(): boolean { return this.parent !== null ? this.parent.isRestricted() : this.restriction !== null; }
+  startedRestricted(): boolean { return this.parent !== null ? this.parent.startedRestricted() : this.restriction?.invoked === true; }
+  markLoginShell(): void {
+    if (this.parent !== null) this.parent.markLoginShell();
+    else this.loginShell = true;
+  }
+  isLoginShell(): boolean { return this.parent !== null ? this.parent.isLoginShell() : this.loginShell; }
   listTraps(): Array<[string, string]> { return this.parent !== null ? this.parent.listTraps() : [...this.traps.entries()]; }
 
   setReadonly(name: string, value?: string): void {
@@ -527,7 +556,13 @@ export class Environment implements ArithmeticScope {
     }
     sub.positional = [...this.positionalList()];
     sub.scriptName = this.scriptName;
+    sub.restriction = this.rootRestriction();
+    sub.loginShell = this.isLoginShell();
     return sub;
+  }
+
+  private rootRestriction(): { readonly invoked: boolean } | null {
+    return this.parent !== null ? this.parent.rootRestriction() : this.restriction;
   }
 
   get lastExitCode(): number { return this._lastExitCode; }

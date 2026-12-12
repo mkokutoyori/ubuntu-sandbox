@@ -6,11 +6,12 @@
 import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
+import { quotaBytesUsed } from '../storage/SegmentCatalog';
 
 registerView({
   name: 'DBA_TS_QUOTAS',
   comment: 'Tablespace quotas',
-  query({ catalog }) {
+  query({ catalog, storage }) {
     const cols = [
       { name: 'TABLESPACE_NAME', dataType: oracleVarchar2(30) },
       { name: 'USERNAME', dataType: oracleVarchar2(128) },
@@ -25,9 +26,10 @@ registerView({
     const blockSize = 8192;
     return queryResult(cols, engine.quotas.getAllQuotas().map(q => {
       const maxBytes = q.maxBytes === -1 ? -1 : q.maxBytes;
+      const used = quotaBytesUsed(storage, q.username, q.tablespace);
       return [
-        q.tablespace, q.username, q.bytesUsed, maxBytes,
-        Math.ceil(q.bytesUsed / blockSize),
+        q.tablespace, q.username, used, maxBytes,
+        Math.ceil(used / blockSize),
         maxBytes === -1 ? -1 : Math.ceil(maxBytes / blockSize),
         'NO',
       ];

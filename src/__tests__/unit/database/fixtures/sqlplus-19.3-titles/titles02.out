@@ -1,0 +1,134 @@
+=== M0 listing before any title
+ttitle OFF and is the first few characters of the next SELECT statement
+btitle OFF and is the first few characters of the next SELECT statement
+ttitle OFF and is the first few characters of the next SELECT statement
+btitle OFF and is the first few characters of the next SELECT statement
+=== M1 center new form ls60
+
+                              a
+                             ab
+                             abc
+                            abcd
+                            abcde
+                           abcdef
+         X
+----------
+         1
+=== M1b center new form ls61
+
+                              a
+                              ab
+                             abc
+                             abcd
+                            abcde
+                            abcdef
+         X
+----------
+         1
+=== M2 old form ls61 widths
+
+{DATE}                                          page    1
+                              a
+
+         X
+----------
+         1
+
+{DATE}                                          page    1
+                            abcd
+
+         X
+----------
+         1
+=== M2b old form ls60 widths
+
+{DATE}                                         page    1
+                             a
+
+         X
+----------
+         1
+
+{DATE}                                         page    1
+                            abcd
+
+         X
+----------
+         1
+
+{DATE}                                         page    1
+                           abcde
+
+         X
+----------
+         1
+=== M4 concatenation and no trailing skip
+
+ab                                                         z
+         X
+----------
+         1
+=== M4b center skip 2 then left
+
+                              x
+
+y
+         X
+----------
+         1
+=== M5 col tab
+
+x                  y     z
+         X
+----------
+         1
+=== M6 format pno
+
+Page:   1
+         X
+----------
+         1
+=== M7 sql vars
+
+SYS
+1903000000
+         3
+         0
+         1
+         X
+----------
+         1
+=== M8 define var and bare word
+
+hello
+undefinedword
+qhello
+         X
+----------
+         1
+=== M12 uppercase listing
+ttitle ON and is the following 15 characters:
+LEFT 'X' SKIP 1
+=== M17 double quotes
+
+dq
+         X
+----------
+         1
+=== M18 bold
+
+bb
+
+
+
+         X
+----------
+         1
+=== M21 unquoted old form
+
+SalesReport
+         X
+----------
+         1
+ttitle ON and is the following 12 characters:
+Sales Report

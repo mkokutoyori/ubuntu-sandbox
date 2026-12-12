@@ -48,7 +48,10 @@ export class LoginTracker {
     rec.lastFailedAt = null;
     rec.lockedAt = null;
     rec.lockReason = null;
-    rec.lastSuccessAt = hostNowDate();
+  }
+
+  recordLogon(username: string, atMs: number): void {
+    this.record(username.toUpperCase()).lastSuccessAt = new Date(Math.floor(atMs / 1000) * 1000);
   }
 
   // ── Lock management ───────────────────────────────────────────────

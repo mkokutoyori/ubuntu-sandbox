@@ -63,7 +63,7 @@ describe('sqlplus asks for the password on a Linux server', () => {
     const { session, type, answer } = await terminal();
     await type('sqlplus hr@//127.0.0.1:1521/ORCL');
     const output = (await answer('hr')).join('\n');
-    expect(output).toContain('Connected.');
+    expect(output).toContain('Connected to:');
     expect(session.getPrompt()).toContain('SQL>');
   });
   it('a wrong password is refused and the user name is asked again', async () => {
@@ -77,7 +77,7 @@ describe('sqlplus asks for the password on a Linux server', () => {
     const { session, type, answer } = await terminal();
     await type('sqlplus hr');
     expect(session.currentInputMode.type).toBe('password');
-    expect((await answer('hr')).join('\n')).toContain('Connected.');
+    expect((await answer('hr')).join('\n')).toContain('Connected to:');
   });
   it('three refusals end SQL*Plus with SP2-0157 and give the shell back', async () => {
     const { session, type, answer, typeInSql } = await terminal();
@@ -93,7 +93,7 @@ describe('sqlplus asks for the password on a Linux server', () => {
   it('WITNESS: a password given on the command line connects directly', async () => {
     const { session, type } = await terminal();
     const output = (await type('sqlplus hr/hr@//127.0.0.1:1521/ORCL')).join('\n');
-    expect(output).toContain('Connected.');
+    expect(output).toContain('Connected to:');
     expect(session.getPrompt()).toContain('SQL>');
   });
 });

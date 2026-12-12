@@ -22,6 +22,7 @@ export interface LiteralExpr extends ASTNode {
   type: 'Literal';
   dataType: 'number' | 'string' | 'null' | 'boolean' | 'date' | 'timestamp' | 'interval';
   value: string | number | null | boolean;
+  binaryFloating?: 'BINARY_DOUBLE' | 'BINARY_FLOAT';
 }
 
 export interface IdentifierExpr extends ASTNode {
@@ -30,6 +31,7 @@ export interface IdentifierExpr extends ASTNode {
   schema?: string;
   table?: string;
   name: string;
+  outerJoin?: boolean;
 }
 
 export interface StarExpr extends ASTNode {
@@ -49,6 +51,19 @@ export interface UnaryExpr extends ASTNode {
   type: 'UnaryExpr';
   operator: string; // NOT, -, +, EXISTS
   operand: Expression;
+}
+
+export interface QuantifiedExpr extends ASTNode {
+  type: 'QuantifiedExpr';
+  expr: Expression;
+  operator: string;
+  quantifier: 'ANY' | 'ALL';
+  values: Expression[] | SelectStatement;
+}
+
+export interface TupleExpr extends ASTNode {
+  type: 'TupleExpr';
+  items: Expression[];
 }
 
 export interface BetweenExpr extends ASTNode {
@@ -78,6 +93,13 @@ export interface IsNullExpr extends ASTNode {
   type: 'IsNullExpr';
   expr: Expression;
   negated: boolean;
+}
+
+export interface IsFloatingClassExpr extends ASTNode {
+  type: 'IsFloatingClassExpr';
+  expr: Expression;
+  negated: boolean;
+  floatingClass: 'NAN' | 'INFINITE';
 }
 
 export interface FunctionCallExpr extends ASTNode {
@@ -133,7 +155,7 @@ export interface ParenExpr extends ASTNode {
 export type Expression =
   | LiteralExpr | IdentifierExpr | StarExpr
   | BinaryExpr | UnaryExpr
-  | BetweenExpr | InExpr | LikeExpr | IsNullExpr
+  | BetweenExpr | InExpr | LikeExpr | IsNullExpr | IsFloatingClassExpr | QuantifiedExpr | TupleExpr
   | FunctionCallExpr | CaseExpr | SubqueryExpr
   | CastExpr | SequenceExpr | BindVariableExpr | ParenExpr;
 
@@ -334,6 +356,7 @@ export interface ColumnDefinition extends ASTNode {
   defaultOnNull?: boolean;
   invisible?: boolean;
   virtual?: { expr: Expression; text: string };
+  dropIdentity?: boolean;
   constraints: ColumnConstraint[];
 }
 
@@ -444,6 +467,7 @@ export interface CreateTableStatement extends ASTNode {
   physical?: PhysicalAttributes;
   compress?: string;
   rowMovement?: boolean;
+  segmentCreation?: 'IMMEDIATE' | 'DEFERRED';
 }
 
 export interface PartitioningClause {
@@ -498,19 +522,20 @@ export type AlterTableAction =
   | { action: 'DEALLOCATE_UNUSED' }
   | { action: 'ADD_COLUMN'; column: ColumnDefinition }
   | { action: 'MODIFY_COLUMN'; column: ColumnDefinition }
-  | { action: 'DROP_COLUMN'; columnName: string }
+  | { action: 'DROP_COLUMN'; columnName: string; cascadeConstraints?: boolean }
   | { action: 'SET_UNUSED'; columnNames: string[] }
   | { action: 'DROP_UNUSED_COLUMNS' }
   | { action: 'ADD_CONSTRAINT'; constraint: TableConstraint }
   | { action: 'DROP_CONSTRAINT'; constraintName: string; cascade?: boolean; indexAction?: 'KEEP' | 'DROP' }
   | { action: 'DROP_KEY'; key: 'PRIMARY' | 'UNIQUE'; columns?: string[]; cascade?: boolean; indexAction?: 'KEEP' | 'DROP' }
   | { action: 'RENAME_CONSTRAINT'; oldName: string; newName: string }
-  | { action: 'SET_CONSTRAINT_STATE'; constraintName: string; enabled?: boolean; validate?: boolean }
+  | { action: 'SET_CONSTRAINT_STATE'; constraintName: string; enabled?: boolean; validate?: boolean; initiallyDeferred?: boolean }
   | { action: 'RENAME_COLUMN'; oldName: string; newName: string }
   | { action: 'RENAME_TABLE'; newName: string; qualified?: boolean }
-  | { action: 'MOVE_TABLESPACE'; tablespace: string }
+  | { action: 'MOVE_TABLESPACE'; tablespace: string; online?: boolean }
+  | { action: 'STORAGE'; initialAt?: number }
   | { action: 'MOVE_COMPRESS'; compressionLevel?: string }
-  | { action: 'SHRINK_SPACE'; compact?: boolean; cascade?: boolean }
+  | { action: 'SHRINK_SPACE'; compact?: boolean; cascade?: boolean; table?: boolean }
   | { action: 'ROW_MOVEMENT'; enabled: boolean }
   | { action: 'READ_ONLY'; readOnly: boolean }
   | { action: 'ADD_PARTITION'; name?: string; boundExprs?: Expression[]; tablespace?: string }
@@ -585,6 +610,7 @@ export interface CreateSequenceStatement extends ASTNode {
   cache?: number | 'NOCACHE';
   cycle?: boolean;
   order?: boolean;
+  conflictingOrderAt?: number;
 }
 
 export interface DropSequenceStatement extends ASTNode {
@@ -796,6 +822,7 @@ export interface SetConstraintsStatement extends ASTNode {
   type: 'SetConstraintsStatement';
   all: boolean;
   names?: string[];
+  nameOffsets?: number[];
   mode: 'DEFERRED' | 'IMMEDIATE';
 }
 
@@ -845,6 +872,7 @@ export interface CreateTablespaceStatement extends ASTNode {
   segmentSpaceManagement?: 'AUTO' | 'MANUAL';
   allocationType?: 'SYSTEM' | 'UNIFORM' | 'USER';
   encrypted?: boolean;
+  bigfile?: boolean;
 }
 
 export interface DropTablespaceStatement extends ASTNode {
@@ -1065,6 +1093,7 @@ export interface AlterSequenceStatement extends ASTNode {
   cache?: number | 'NOCACHE';
   cycle?: boolean;
   order?: boolean;
+  conflictingOrderAt?: number;
 }
 
 // ── ALTER INDEX ─────────────────────────────────────────────────────
@@ -1251,8 +1280,9 @@ export interface LockTableStatement extends ASTNode {
   type: 'LockTableStatement';
   schema?: string;
   table: string;
-  lockMode: 'ROW SHARE' | 'ROW EXCLUSIVE' | 'SHARE UPDATE' | 'SHARE' | 'SHARE ROW EXCLUSIVE' | 'EXCLUSIVE';
+  lockMode: 'ROW SHARE' | 'ROW EXCLUSIVE' | 'SHARE UPDATE' | 'SHARE' | 'SHARE ROW EXCLUSIVE' | 'EXCLUSIVE' | 'INVALID';
   nowait: boolean;
+  modeOffset?: number;
 }
 
 export interface CreateRestorePointStatement extends ASTNode {
@@ -1322,7 +1352,8 @@ export interface CreateTypeStatement extends ASTNode {
 /** `ALTER {PROCEDURE|FUNCTION|PACKAGE} [schema.]name COMPILE [BODY]` — recompile (no-op message). */
 export interface AlterCompileStatement extends ASTNode {
   type: 'AlterCompileStatement';
-  objectKind: 'PROCEDURE' | 'FUNCTION' | 'PACKAGE';
+  objectKind: 'PROCEDURE' | 'FUNCTION' | 'PACKAGE' | 'SYNONYM';
+  isPublic?: boolean;
   schema?: string;
   name: string;
   part?: 'SPECIFICATION' | 'BODY' | 'PACKAGE';

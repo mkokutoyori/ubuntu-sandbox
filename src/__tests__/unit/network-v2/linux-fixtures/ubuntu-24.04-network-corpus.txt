@@ -1,0 +1,172 @@
+ip
+ip -z
+ip bogus
+ip addr bogus
+ip addr add
+ip addr add 10.0.0.1/33 dev lo
+ip addr add 10.0.0.1/24 dev nosuch
+ip addr add 999.0.0.1/24 dev lo
+ip addr add 10.0.0.1/24
+ip addr del 10.0.0.1/24 dev lo
+ip addr show dev nosuch
+ip addr show bogus
+ip -4 addr show lo
+ip -6 -4 addr show lo
+ip -j addr show nosuch
+ip link bogus
+ip link set
+ip link set nosuch up
+ip link set lo bogus
+ip link set lo mtu abc
+ip link set lo mtu 100000
+ip link show nosuch
+ip link add
+ip link add type
+ip link add name x type nosuchtype
+ip link del nosuch
+ip route bogus
+ip route add
+ip route add 10.0.0.0/24
+ip route add 10.0.0.0/24 via 999.0.0.1
+ip route add 10.0.0.0/33 dev lo
+ip route add nosuch
+ip route del 10.0.0.0/24
+ip route get
+ip route get 999.0.0.1
+ip route get nosuch
+ip route show table nosuch
+ip route show bogus
+ip neigh bogus
+ip neigh add
+ip neigh show dev nosuch
+ip neigh flush nosuch
+ip rule bogus
+ip rule add
+ip rule add from 999.0.0.1 table 1
+ip rule del
+ip -s
+ip -o
+ip -f bogus addr
+ip -n nosuch addr
+ip netns bogus
+ip netns add
+ip netns del nosuch
+ip netns exec nosuch ip addr
+ip maddr bogus
+ip tunnel bogus
+ip tunnel add
+ip help
+ss -z
+ss --bogus
+ss -t -z
+ss -o state bogus
+ss state bogus
+ss -p
+ss dst abc
+ss sport = :abc
+ss -tn dst 999.0.0.1
+ss -H
+ping
+ping -z
+ping 999.0.0.1
+ping -c abc 127.0.0.1
+ping -c 0 127.0.0.1
+ping -c 1 -W abc 127.0.0.1
+ping -c 1 -s 70000 127.0.0.1
+ping -c 1 -t 0 127.0.0.1
+ping -c 1 -i abc 127.0.0.1
+ping -c 1 nosuch.invalid
+ping -c 1 -I nosuch 127.0.0.1
+ping -c 1 -Q abc 127.0.0.1
+ping -c 1 -p zz 127.0.0.1
+ping -c 1 127.0.0.1
+ping -c 2 -i 0.1 127.0.0.1
+ping6 -c 1 ::1
+ping -6 -c 1 127.0.0.1
+ping -4 -c 1 ::1
+traceroute
+traceroute -z
+traceroute nosuch.invalid
+traceroute -m abc 127.0.0.1
+traceroute -q 0 127.0.0.1
+traceroute -w abc 127.0.0.1
+dig
+dig -z
+dig nosuch.invalid
+dig @999.0.0.1 example.com
+dig -x 999.0.0.1
+dig -p abc example.com
+dig +bogus example.com
+dig +time=abc example.com
+dig example.com TYPEBOGUS
+dig example.com IN BOGUS
+dig -t bogus example.com
+dig -c bogus example.com
+dig -4 -6 example.com
+dig @127.0.0.1 -p 1 +time=1 +tries=1 example.com
+nslookup
+nslookup -z
+nslookup nosuch.invalid 127.0.0.1
+host
+host -z
+host nosuch.invalid 127.0.0.1
+host -t bogus example.com
+openssl
+openssl bogus
+openssl version -z
+openssl x509 -in /tmp/w/nothere
+openssl x509 -in /tmp/w/a.txt
+openssl genrsa -z
+openssl genrsa 99999999999
+openssl req -z
+openssl req -new -key /tmp/w/nothere
+openssl dgst -bogus /tmp/w/a.txt
+openssl dgst -sha256 /tmp/w/nothere
+openssl enc -bogus
+openssl enc -aes-256-cbc -in /tmp/w/nothere
+openssl rand
+openssl rand abc
+openssl rand -hex
+openssl s_client -connect
+openssl s_client -connect 127.0.0.1:1 -brief
+openssl verify /tmp/w/nothere
+openssl pkey -in /tmp/w/nothere
+openssl ciphers -z
+openssl list -z
+ifconfig -z
+ifconfig nosuch
+ifconfig lo bogus
+ifconfig lo mtu abc
+netstat -z
+netstat --bogus
+netstat -tn -z
+route -z
+route add
+route add -net 10.0.0.0 netmask 255.255.255.0
+route del nosuch
+arp -z
+arp -d nosuch
+arp -s
+arp -s 999.0.0.1 00:11:22:33:44:55
+arp -s 10.0.0.1 zz
+iptables
+iptables -z
+iptables -L
+iptables -A
+iptables -A INPUT
+iptables -A NOSUCH -j ACCEPT
+iptables -A INPUT -j NOSUCH
+iptables -A INPUT -p bogus -j ACCEPT
+iptables -A INPUT -s 999.0.0.1 -j ACCEPT
+iptables -A INPUT --dport 80 -j ACCEPT
+iptables -t bogus -L
+iptables -F
+iptables -D INPUT 1
+iptables -N
+iptables -X NOSUCH
+iptables -P INPUT BOGUS
+iptables-save -z
+ip6tables -L
+nft
+nft list ruleset
+nft bogus

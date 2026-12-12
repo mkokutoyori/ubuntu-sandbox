@@ -55,7 +55,7 @@ export function runMkdir(ctx: ShellContext, args: readonly string[]): CoreutilsR
     if (verbose) streams.stdout(`mkdir: created directory ${quoteShell(shown)}\n`);
   };
   const fail = (shown: string, reason: string): void => {
-    streams.diagnostic(`mkdir: cannot create directory ${quoteShell(shown)}: ${reason}`);
+    streams.diagnostic(`mkdir: cannot create directory ${quoteLocale(shown)}: ${reason}`);
     streams.exitCode = 1;
   };
   for (const operand of operands) {

@@ -112,11 +112,12 @@ export class OracleParser extends BaseParser {
     while (!this.checkIdentifierOrKeyword('MODE') && !this.check(TokenType.EOF)) {
       words.push(this.expectIdentifierOrKeyword().toUpperCase());
     }
+    const modeOffset = this.current().position.offset;
     this.expectIdentifierOrKeyword(); // MODE
     const nowait = this.checkIdentifierOrKeyword('NOWAIT');
     if (nowait) this.advance();
     const lockMode = this.normalizeLockMode(words.join(' '));
-    return { type: 'LockTableStatement', position: pos, schema, table, lockMode, nowait };
+    return { type: 'LockTableStatement', position: pos, schema, table, lockMode: lockMode ?? 'INVALID', nowait, modeOffset };
   }
 
   private parseCreateFlashbackArchive(pos: SourcePosition): import('../engine/parser/ASTNode').CreateFlashbackArchiveStatement {
@@ -230,7 +231,9 @@ export class OracleParser extends BaseParser {
   }
 
   private parseAlterCompile(pos: SourcePosition): import('../engine/parser/ASTNode').AlterCompileStatement {
-    const objectKind = this.advance().value.toUpperCase() as 'PROCEDURE' | 'FUNCTION' | 'PACKAGE';
+    const isPublic = this.checkIdentifierOrKeyword('PUBLIC');
+    if (isPublic) this.advance();
+    const objectKind = this.advance().value.toUpperCase() as 'PROCEDURE' | 'FUNCTION' | 'PACKAGE' | 'SYNONYM';
     let name = this.expectIdentifier();
     let schema: string | undefined;
     if (this.match(TokenType.DOT)) { schema = name; name = this.expectIdentifier(); }
@@ -239,7 +242,7 @@ export class OracleParser extends BaseParser {
       const word = this.advance().value.toUpperCase();
       if (word === 'SPECIFICATION' || word === 'BODY' || word === 'PACKAGE') part = word;
     }
-    return { type: 'AlterCompileStatement', position: pos, objectKind, schema: schema?.toUpperCase(), name: name.toUpperCase(), part };
+    return { type: 'AlterCompileStatement', position: pos, objectKind, schema: schema?.toUpperCase(), name: name.toUpperCase(), part, ...(isPublic ? { isPublic } : {}) };
   }
 
   private parseAlterSession(pos: SourcePosition): import('../engine/parser/ASTNode').AlterSessionStatement {
@@ -270,7 +273,7 @@ export class OracleParser extends BaseParser {
     return { type: 'AlterSessionStatement', position: pos, param, value };
   }
 
-  private normalizeLockMode(phrase: string): import('../engine/parser/ASTNode').LockTableStatement['lockMode'] {
+  private normalizeLockMode(phrase: string): import('../engine/parser/ASTNode').LockTableStatement['lockMode'] | null {
     const p = phrase.replace(/\s+/g, ' ').trim();
     switch (p) {
       case 'ROW SHARE': return 'ROW SHARE';
@@ -279,7 +282,7 @@ export class OracleParser extends BaseParser {
       case 'SHARE': return 'SHARE';
       case 'SHARE ROW EXCLUSIVE': return 'SHARE ROW EXCLUSIVE';
       case 'EXCLUSIVE': return 'EXCLUSIVE';
-      default: return 'EXCLUSIVE';
+      default: return null;
     }
   }
 
@@ -522,19 +525,18 @@ export class OracleParser extends BaseParser {
     if (this.matchWord('PLUGGABLE')) return this.parsePluggableDatabase(pos, 'CREATE');
     if (this.matchKeyword('TYPE')) return this.parseCreateType(pos);
     if (this.matchKeyword('TABLESPACE')) return this.parseCreateTablespace(pos);
-    if (this.matchKeyword('BIGFILE') || this.matchKeyword('SMALLFILE')) {
-      // BIGFILE / SMALLFILE are pure metadata hints; treat as a plain
-      // CREATE TABLESPACE (the simulator doesn't enforce file-count limits).
+    if (this.checkIdentifierOrKeyword('BIGFILE') || this.checkIdentifierOrKeyword('SMALLFILE')) {
+      const bigfile = this.advance().value.toUpperCase() === 'BIGFILE';
       if (this.matchKeyword('TEMPORARY')) {
         this.expectKeyword('TABLESPACE');
-        return this.parseCreateTablespace(pos, true);
+        return this.parseCreateTablespace(pos, true, false, bigfile);
       }
       if (this.matchKeyword('UNDO')) {
         this.expectKeyword('TABLESPACE');
-        return this.parseCreateTablespace(pos, false, true);
+        return this.parseCreateTablespace(pos, false, true, bigfile);
       }
       this.expectKeyword('TABLESPACE');
-      return this.parseCreateTablespace(pos);
+      return this.parseCreateTablespace(pos, false, false, bigfile);
     }
     if (this.matchKeyword('TEMPORARY')) {
       this.expectKeyword('TABLESPACE');
@@ -574,7 +576,8 @@ export class OracleParser extends BaseParser {
     }
     if (this.matchWord('PLUGGABLE')) return this.parsePluggableDatabase(pos, 'ALTER');
     if (this.matchKeyword('SESSION')) return this.parseAlterSession(pos);
-    if (this.checkIdentifierOrKeyword('PROCEDURE') || this.checkIdentifierOrKeyword('FUNCTION') || this.checkIdentifierOrKeyword('PACKAGE')) {
+    if (this.checkIdentifierOrKeyword('PROCEDURE') || this.checkIdentifierOrKeyword('FUNCTION') || this.checkIdentifierOrKeyword('PACKAGE') || this.checkIdentifierOrKeyword('SYNONYM')
+      || (this.checkIdentifierOrKeyword('PUBLIC') && this.peekNext()?.value.toUpperCase() === 'SYNONYM')) {
       return this.parseAlterCompile(pos);
     }
     if (this.matchKeyword('SYSTEM')) return this.parseAlterSystem(pos);
@@ -1076,7 +1079,7 @@ export class OracleParser extends BaseParser {
 
   // ── CREATE TABLESPACE ─────────────────────────────────────────────
 
-  private parseCreateTablespace(pos: SourcePosition, temporary: boolean = false, undo: boolean = false): CreateTablespaceStatement {
+  private parseCreateTablespace(pos: SourcePosition, temporary: boolean = false, undo: boolean = false, bigfile?: boolean): CreateTablespaceStatement {
     const name = this.expectIdentifier();
     const fileKeyword = temporary ? 'TEMPFILE' : 'DATAFILE';
     let datafile = '';
@@ -1158,7 +1161,7 @@ export class OracleParser extends BaseParser {
       type: 'CreateTablespaceStatement', position: pos,
       name, temporary: temporary || undefined, undo: undo || undefined,
       datafile, size, autoextend,
-      logging, extentManagement, segmentSpaceManagement, allocationType, encrypted,
+      logging, extentManagement, segmentSpaceManagement, allocationType, encrypted, bigfile,
     };
   }
 

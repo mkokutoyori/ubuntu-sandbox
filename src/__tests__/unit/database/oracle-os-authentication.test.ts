@@ -100,7 +100,7 @@ describe('terminal — bequeath authentication follows the real shell user', () 
   it('root (provisioned as DBA staff) connects with / as sysdba', () => {
     const srv = makeServer('dbsrv2');
     const { subShell, loginOutput } = SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']);
-    expect(loginOutput.join('\n')).toContain('Connected.');
+    expect(loginOutput.join('\n')).toContain('Connected to:');
     subShell.dispose();
   });
 
@@ -124,7 +124,7 @@ describe('terminal — bequeath authentication follows the real shell user', () 
     await srv.executeCommand('su - eve');
 
     const granted = SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']);
-    expect(granted.loginOutput.join('\n')).toContain('Connected.');
+    expect(granted.loginOutput.join('\n')).toContain('Connected to:');
 
     // The session carries the real OS identity into V$SESSION.
     const osusers = granted.subShell
@@ -142,7 +142,7 @@ describe('terminal — bequeath authentication follows the real shell user', () 
     boot.subShell.dispose();
 
     const app = SqlPlusSubShell.create(srv, ['appuser/secret']);
-    expect(app.loginOutput.join('\n')).toContain('Connected.');
+    expect(app.loginOutput.join('\n')).toContain('Connected to:');
     app.subShell.dispose();
 
     const audit = SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']).subShell

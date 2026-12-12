@@ -117,3 +117,11 @@ export function describeSegments(storage: OracleStorage): SegmentDescription[] {
   }
   return segments;
 }
+
+export function quotaBytesUsed(storage: OracleStorage, owner: string, tablespace: string): number {
+  const ownerName = owner.toUpperCase();
+  const tablespaceName = tablespace.toUpperCase();
+  return describeSegments(storage)
+    .filter(segment => segment.owner.toUpperCase() === ownerName && segment.tablespace.toUpperCase() === tablespaceName)
+    .reduce((sum, segment) => sum + segment.extentBlocks.reduce((blocks, extent) => blocks + extent, 0) * 8192, 0);
+}

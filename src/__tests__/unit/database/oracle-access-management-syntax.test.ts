@@ -54,7 +54,7 @@ describe('GRANT / REVOKE — multiple grantees', () => {
       .filter(rg => rg.role === 'DEVELOPER_ROLE')
       .map(rg => rg.grantee)
       .sort();
-    expect(granted).toEqual(['BOB', 'CAROL', 'DAVE']);
+    expect(granted).toEqual(['BOB', 'CAROL', 'DAVE', 'SYS']);
   });
 
   test('REVOKE from several users', () => {

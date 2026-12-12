@@ -15,10 +15,13 @@
 import type { BaseStorage, StorageRow, TableMeta, ColumnMeta, ConstraintMeta } from '../../engine/storage/BaseStorage';
 import type { Expression, SelectStatement } from '../../engine/parser/ASTNode';
 import { OracleError } from '../../engine/types/DatabaseError';
-import { invalidNumber } from '../OracleFailure';
+import { invalidNumber, oracleFailure } from '../OracleFailure';
+import { uniqueViolation } from './UniqueViolation';
+import { ORACLE_ERRORS } from '../OracleConfig';
 import { OracleLexer } from '../OracleLexer';
 import { OracleParser } from '../OracleParser';
 import { compareValues } from '../functions/valueUtils';
+import { binaryFloatingAsNumber, parseBinaryFloating, toBinaryFloating } from '../functions/binaryFloating';
 
 /** Condition evaluator supplied by the executor (full expression machinery). */
 export type ConditionEvaluator = (
@@ -133,7 +136,7 @@ export class ConstraintValidator {
       if (excludeRow && existing === excludeRow) continue;
       const existingKey = colIndexes.map(i => existing[i]);
       if (newKey.every((v, i) => compareValues(v, existingKey[i]) === 0)) {
-        throw new OracleError(1, `unique constraint (${schema}.${name}) violated`);
+        throw uniqueViolation(schema, tableName, name, colIndexes.map(i => tableMeta.columns[i]), newKey);
       }
     }
   }
@@ -209,6 +212,15 @@ export class ConstraintValidator {
       const dt = col.dataType;
       const typeName = (typeof dt === 'string' ? dt : dt.name)?.toUpperCase();
 
+      if (typeName === 'BINARY_DOUBLE' || typeName === 'BINARY_FLOAT') {
+        const converted = typeof val === 'number' ? toBinaryFloating(val, typeName) : parseBinaryFloating(String(val), typeName);
+        if (converted === undefined) throw invalidNumber(String(val));
+        row[i] = converted;
+        continue;
+      }
+
+      if (typeName === 'NUMBER' && typeof val === 'number') binaryFloatingAsNumber(val);
+
       if (typeName === 'NUMBER' && typeof val === 'string') {
         const converted = val.trim() === '' ? Number.NaN : Number(val.trim());
         if (Number.isNaN(converted)) throw invalidNumber(val);
@@ -224,6 +236,14 @@ export class ConstraintValidator {
           if (strVal.length > maxLen) {
             throw new OracleError(12899, `value too large for column "${schema}"."${tableName}"."${col.name}" (actual: ${strVal.length}, maximum: ${maxLen})`);
           }
+        }
+      }
+
+      if (typeName === 'RAW' && typeof dt !== 'string') {
+        if (typeof val === 'string' && !/^[0-9A-Fa-f]*$/.test(val)) throw oracleFailure(ORACLE_ERRORS.ORA_01465);
+        const bytes = Math.ceil(String(val).length / 2);
+        if (dt.precision != null && dt.precision > 0 && bytes > dt.precision) {
+          throw new OracleError(12899, `value too large for column "${schema}"."${tableName}"."${col.name}" (actual: ${bytes}, maximum: ${dt.precision})`);
         }
       }
 

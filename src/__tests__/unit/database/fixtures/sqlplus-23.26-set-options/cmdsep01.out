@@ -1,0 +1,20 @@
+pagesize 20
+linesize 80
+pagesize 20
+a
+SP2-0042: unknown command "b" - rest of line ignored.
+Help: https://docs.oracle.com/error-help/db/sp2-0042/
+'a
+SP2-0042: unknown command "b'" - rest of line ignored.
+Help: https://docs.oracle.com/error-help/db/sp2-0042/
+a
+SP2-0042: unknown command "b" - rest of line ignored.
+Help: https://docs.oracle.com/error-help/db/sp2-0042/
+string "'x" missing terminating quote (').
+SP2-0042: unknown command "y' " - rest of line ignored.
+Help: https://docs.oracle.com/error-help/db/sp2-0042/
+COLUMN	 a ON
+FORMAT	 a5
+lead
+two
+a+b;c

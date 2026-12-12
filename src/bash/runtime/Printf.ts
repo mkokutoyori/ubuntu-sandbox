@@ -50,6 +50,7 @@ function parseFormat(format: string): Piece[] {
       continue;
     }
     flushLiteral();
+    const directiveStart = index;
     index++;
     let flags = '';
     while (index < format.length && "-+ #0'".includes(format[index])) flags += format[index++];
@@ -78,7 +79,7 @@ function parseFormat(format: string): Piece[] {
       continue;
     }
     const conversion = format[index];
-    if (conversion === undefined) throw new FormatError('missing format character');
+    if (conversion === undefined) throw new FormatError(`\`${format.slice(directiveStart)}': missing format character`);
     if (!'diouxXcsbqfFeEgGaA'.includes(conversion)) throw new FormatError(`\`${conversion}': invalid format character`);
     pieces.push({ specification: { flags, width, precision, conversion } });
     index++;

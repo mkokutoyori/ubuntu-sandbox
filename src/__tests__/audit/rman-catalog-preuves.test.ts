@@ -103,7 +103,7 @@ describe('CATALOG enregistre ce que le fichier EST', () => {
   it('TEMOIN — un fichier absent est refuse', () => {
     const srv = enArchivelog();
     expect(rman(srv, [`CATALOG BACKUPPIECE '${ARC_DIR}/pas_la.bkp';`, 'EXIT;']))
-      .toContain('RMAN-06004');
+      .toContain('ORA-19505');
   });
 });
 

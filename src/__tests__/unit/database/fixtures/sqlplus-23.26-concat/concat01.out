@@ -1,0 +1,38 @@
+old   1: select '&v.x' a from dual
+new   1: select 'abcx' a from dual
+
+A
+----
+abcx
+concat "." (hex 2e)
+concat "+" (hex 2b)
+old   1: select '&v+x' a, '&v.x' b from dual
+new   1: select 'abcx' a, 'abc.x' b from dual
+
+A    B
+---- -----
+abcx abc.x
+concat OFF
+old   1: select '&v.x' a from dual
+new   1: select 'abc.x' a from dual
+
+A
+-----
+abc.x
+concat "." (hex 2e)
+SP2-0272: concat character cannot be alphanumeric or whitespace
+Help: https://docs.oracle.com/error-help/db/sp2-0272/
+string "ab" is too long. maximum size is 1 character.
+SP2-0311: string expected but not found
+Help: https://docs.oracle.com/error-help/db/sp2-0311/
+concat "!" (hex 21)
+concat "#" (hex 23)
+SP2-0272: concat character cannot be alphanumeric or whitespace
+Help: https://docs.oracle.com/error-help/db/sp2-0272/
+concat "#" (hex 23)
+old   1: select '&v..y' a from dual
+new   1: select 'abc.y' a from dual
+
+A
+-----
+abc.y

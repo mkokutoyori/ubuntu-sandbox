@@ -26,12 +26,14 @@ export interface BackupSetSpec {
   readonly encrypted?:  boolean;
   readonly deviceType?: DeviceType;
   readonly autobackup?: boolean;
+  readonly spfileIncluded?: boolean;
   readonly keepForever?: boolean;
   readonly keepUntilMs?: number;
   readonly keepLogs?:   boolean;
   readonly nowMs?:      number;
   readonly scn?:        number;
   readonly elapsedMs?:  number;
+  readonly extraPieces?: ReadonlyArray<{ readonly path: string; readonly sizeBytes: number }>;
 }
 
 export const BackupSetFactory = {
@@ -57,19 +59,22 @@ export const BackupSetFactory = {
       encrypted:      spec.encrypted  ?? false,
     });
 
+    const extra: BackupPiece[] = (spec.extraPieces ?? []).map(more => Object.freeze({ ...piece, key: BackupKey.nextPiece(key.bsKey), path: more.path, sizeBytes: more.sizeBytes }));
+
     return Object.freeze({
       bsKey:          key.bsKey,
       type:           spec.type,
       level:          spec.level,
       dbId,
       tag,
-      pieces:         Object.freeze([piece]),
+      pieces:         Object.freeze([piece, ...extra]),
       startTime:      now - (spec.elapsedMs ?? 15_000),
       completionTime: now,
-      sizeBytes:      spec.sizeBytes,
+      sizeBytes:      spec.sizeBytes + extra.reduce((total, more) => total + more.sizeBytes, 0),
       datafiles:      Object.freeze([...spec.datafiles]),
       archivedLogs:   spec.archivedLogs === undefined ? undefined : Object.freeze([...spec.archivedLogs]),
       autobackup:     spec.autobackup,
+      spfileIncluded: spec.spfileIncluded ?? spec.autobackup,
       keepForever:    spec.keepForever,
       keepUntilMs:    spec.keepUntilMs,
       keepLogs:       spec.keepLogs,

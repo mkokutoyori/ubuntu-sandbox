@@ -24,6 +24,7 @@ import { BaseCatalog, type CatalogUser, type CatalogPrivilege } from '../engine/
 import { type ResultSet, queryResult, emptyResult } from '../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber, oracleDate } from '../engine/catalog/DataType';
 import type { OracleStorage } from './OracleStorage';
+import { quotaBytesUsed } from './storage/SegmentCatalog';
 import type { OracleInstance } from './OracleInstance';
 import { ORACLE_CONFIG } from './OracleConfig';
 import { queryView, listCatalogViewEntries, registeredViewCount, type CatalogViewEntry } from './views/registry';
@@ -54,6 +55,12 @@ export interface StoredUnitErrors {
   name: string;
   type: string;
   errors: PlsqlCompilationError[];
+}
+
+export interface CompiledObject {
+  owner: string;
+  name: string;
+  type: string;
 }
 
 /** A user-package member row (DBA_PROCEDURES source). */
@@ -355,26 +362,39 @@ export class OracleCatalog extends BaseCatalog {
 
   private compilationErrors: Map<string, StoredUnitErrors> = new Map();
 
+  private lastCompiled: CompiledObject | null = null;
+
+  private static compilationErrorsKey(owner: string, name: string, type: string): string {
+    return `${owner}.${name}.${type}`;
+  }
+
   setCompilationErrors(owner: string, name: string, type: string, errors: PlsqlCompilationError[]): void {
-    const key = `${owner.toUpperCase()}.${name.toUpperCase()}`;
+    const key = OracleCatalog.compilationErrorsKey(owner, name, type);
     if (errors.length === 0) {
       this.compilationErrors.delete(key);
       return;
     }
-    this.compilationErrors.set(key, {
-      owner: owner.toUpperCase(),
-      name: name.toUpperCase(),
-      type: type.toUpperCase(),
-      errors,
-    });
+    this.compilationErrors.set(key, { owner, name, type, errors });
   }
 
-  clearCompilationErrors(owner: string, name: string): void {
-    this.compilationErrors.delete(`${owner.toUpperCase()}.${name.toUpperCase()}`);
+  clearCompilationErrors(owner: string, name: string, type: string): void {
+    this.compilationErrors.delete(OracleCatalog.compilationErrorsKey(owner, name, type));
   }
 
-  getCompilationErrors(owner: string, name: string): StoredUnitErrors | undefined {
-    return this.compilationErrors.get(`${owner.toUpperCase()}.${name.toUpperCase()}`);
+  forgetCompilationErrorsOf(owner: string): void {
+    for (const [key, entry] of this.compilationErrors) if (entry.owner === owner) this.compilationErrors.delete(key);
+  }
+
+  getCompilationErrors(owner: string, name: string, type: string): StoredUnitErrors | undefined {
+    return this.compilationErrors.get(OracleCatalog.compilationErrorsKey(owner, name, type));
+  }
+
+  noteCompiled(owner: string, name: string, type: string): void {
+    this.lastCompiled = { owner, name, type };
+  }
+
+  getLastCompiled(): CompiledObject | null {
+    return this.lastCompiled;
   }
 
   getAllCompilationErrors(): StoredUnitErrors[] {
@@ -416,6 +436,16 @@ export class OracleCatalog extends BaseCatalog {
       this.queryingSessionNls = previousNls;
       this.queryingSessionSid = previousSid;
     }
+  }
+
+  private dependentsInvalidator: ((schema: string, name: string, column?: string) => void) | null = null;
+
+  setDependentsInvalidator(invalidator: (schema: string, name: string, column?: string) => void): void {
+    this.dependentsInvalidator = invalidator;
+  }
+
+  invalidateDependentsOf(schema: string, name: string, column?: string): void {
+    this.dependentsInvalidator?.(schema.toUpperCase(), name.toUpperCase(), column?.toUpperCase());
   }
 
   private storedUnitsDropper: ((schema: string) => void) | null = null;
@@ -713,6 +743,13 @@ export class OracleCatalog extends BaseCatalog {
     this.colPrivileges = this.colPrivileges.filter(row =>
       !(row.grantee === g && row.privilege === p
         && row.objectSchema === os && row.objectName === on && row.columnName === c));
+  }
+
+  override forgetObjectPrivileges(objectSchema: string, objectName: string): void {
+    super.forgetObjectPrivileges(objectSchema, objectName);
+    const sch = objectSchema.toUpperCase();
+    const obj = objectName.toUpperCase();
+    this.colPrivileges = this.colPrivileges.filter(row => !(row.objectSchema === sch && row.objectName === obj));
   }
 
   getColumnPrivileges(): ReadonlyArray<{
@@ -1234,6 +1271,17 @@ export class OracleCatalog extends BaseCatalog {
 
   getRecyclebin(): readonly RecyclebinEntry[] { return this.recyclebin; }
 
+  recycledTables(): Array<{ owner: string; name: string; meta: import('../engine/storage/BaseStorage').TableMeta; constraintNames: Map<import('../engine/storage/BaseStorage').ConstraintMeta, string> }> {
+    const tables: Array<{ owner: string; name: string; meta: import('../engine/storage/BaseStorage').TableMeta; constraintNames: Map<import('../engine/storage/BaseStorage').ConstraintMeta, string> }> = [];
+    for (const entry of this.recyclebin) {
+      const payload = entry.payload as { meta?: import('../engine/storage/BaseStorage').TableMeta } | null | undefined;
+      if (entry.type !== 'TABLE' || payload?.meta === undefined) continue;
+      const constraintNames = new Map(payload.meta.constraints.map((constraint, position) => [constraint, entry.objectName.replace(/^(BIN\$.{6}).(.*)$/, (_, head: string, tail: string) => `${head}${position + 3}${tail}`)] as const));
+      tables.push({ owner: entry.owner, name: entry.objectName, meta: payload.meta, constraintNames });
+    }
+    return tables;
+  }
+
   // ── Supplemental log groups ──────────────────────────────────────
 
   /**
@@ -1320,6 +1368,20 @@ export class OracleCatalog extends BaseCatalog {
   }
   getColumnComment(schema: string, table: string, column: string): string | null {
     return this.columnComments.get(OracleCatalog.colCommentKey(schema, table, column)) ?? null;
+  }
+  renameComments(schema: string, from: string, to: string): void {
+    const tableKey = OracleCatalog.tabCommentKey(schema, from);
+    const text = this.tableComments.get(tableKey);
+    if (text !== undefined) {
+      this.tableComments.delete(tableKey);
+      this.tableComments.set(OracleCatalog.tabCommentKey(schema, to), text);
+    }
+    const prefix = `${OracleCatalog.tabCommentKey(schema, from)}.`;
+    for (const [key, value] of [...this.columnComments]) {
+      if (!key.startsWith(prefix)) continue;
+      this.columnComments.delete(key);
+      this.columnComments.set(`${OracleCatalog.tabCommentKey(schema, to)}.${key.slice(prefix.length)}`, value);
+    }
   }
   getAllTableComments(): ReadonlyMap<string, string> { return this.tableComments; }
   getAllColumnComments(): ReadonlyMap<string, string> { return this.columnComments; }
@@ -1701,7 +1763,8 @@ export class OracleCatalog extends BaseCatalog {
 
     // V$ views
     if (upper.startsWith('V$') || upper.startsWith('V_$')) {
-      return this.queryVDollar(upper.replace('V_$', 'V$'), currentUser, inst);
+      const canonical = upper.replace('V_$', 'V$');
+      return withRealColumnTypes(canonical, this.queryVDollar(canonical, currentUser, inst));
     }
 
     // GV$ views — in a real RAC cluster, GV$X = UNION ALL of every
@@ -1710,10 +1773,10 @@ export class OracleCatalog extends BaseCatalog {
     // prepend INST_ID = 1.
     if (upper.startsWith('GV$') || upper.startsWith('GV_$')) {
       const vName = upper.replace(/^GV_?\$/, 'V$');
-      const base = this.queryVDollar(vName, currentUser, inst);
+      const base = withRealColumnTypes(vName, this.queryVDollar(vName, currentUser, inst));
       if (!base || !base.isQuery) return base;
       return queryResult(
-        [{ name: 'INST_ID', dataType: oracleNumber(10) }, ...base.columns],
+        [{ name: 'INST_ID', dataType: oracleNumber() }, ...base.columns],
         base.rows.map(r => [1, ...r])
       );
     }
@@ -1728,10 +1791,10 @@ export class OracleCatalog extends BaseCatalog {
     // Special tables
     if (upper === 'DICTIONARY' || upper === 'DICT') return this.queryDictionary();
     if (upper === 'DUAL') return this.queryDual();
-    if (upper === 'TAB' || upper === 'CAT') return this.queryTabCat(currentUser);
+    if (upper === 'TAB' || upper === 'CAT') return this.queryTabCat(currentUser, upper === 'CAT');
 
     // SYS internal tables (SYS.OBJ$, SYS.TAB$, etc.)
-    if (upper.startsWith('SYS.')) return this.querySysInternal(upper.substring(4));
+    if (upper.startsWith('SYS.')) return withRealColumnTypes(upper, this.querySysInternal(upper.substring(4)));
 
     // Generic catalog views registered by `views/*.ts` (PRODUCT_COMPONENT_VERSION,
     // NLS_DATABASE_PARAMETERS, UNIFIED_AUDIT_TRAIL, …).
@@ -1745,7 +1808,7 @@ export class OracleCatalog extends BaseCatalog {
       sessionNls: this.queryingSessionNls,
       sessionSid: this.queryingSessionSid,
     });
-    if (fromRegistry) return fromRegistry;
+    if (fromRegistry) return withRealColumnTypes(upper, fromRegistry);
 
     return null;
   }
@@ -1943,7 +2006,7 @@ export class OracleCatalog extends BaseCatalog {
         owner: v.schema, name: v.name, subobject: null,
         objectId: allocId(nextId++), dataObjectId: null,
         type: 'VIEW', created, lastDdl: created,
-        timestamp: ts(created), status: this.getCompilationErrors(v.schema, v.name) === undefined && this.viewReferencesAreResolvable(v) ? 'VALID' : 'INVALID',
+        timestamp: ts(created), status: this.getCompilationErrors(v.schema, v.name, 'VIEW') === undefined && this.viewReferencesAreResolvable(v) ? 'VALID' : 'INVALID',
         temporary: 'N', generated: 'N', secondary: 'N',
         namespace: 1, oracleMaintained: SYS_SCHEMAS.has(v.schema) ? 'Y' : 'N',
       });
@@ -1992,7 +2055,7 @@ export class OracleCatalog extends BaseCatalog {
     for (const s of synonyms) listed.add(`${s.owner}.${s.name}`);
     for (const s of synonyms) {
       const created = hostNowDate();
-      const resolvable = s.dbLink !== undefined || listed.has(`${s.tableOwner.toUpperCase()}.${s.tableName.toUpperCase()}`);
+      const resolvable = s.dbLink !== undefined || s.invalidWhenTargetGone !== true || listed.has(`${s.tableOwner.toUpperCase()}.${s.tableName.toUpperCase()}`);
       out.push({
         owner: s.owner, name: s.name, subobject: null,
         objectId: allocId(nextId++), dataObjectId: null,
@@ -2273,8 +2336,9 @@ export class OracleCatalog extends BaseCatalog {
         { name: 'DROPPED', dataType: oracleVarchar2(3) },
       ], quotas.map(q => {
         const maxBytes = q.maxBytes === -1 ? -1 : q.maxBytes;
-        return [q.tablespace, q.bytesUsed, maxBytes,
-          Math.ceil(q.bytesUsed / blockSize),
+        const used = quotaBytesUsed(this.storage as OracleStorage, currentUser, q.tablespace);
+        return [q.tablespace, used, maxBytes,
+          Math.ceil(used / blockSize),
           maxBytes === -1 ? -1 : Math.ceil(maxBytes / blockSize), 'NO'];
       }));
     }
@@ -2286,6 +2350,11 @@ export class OracleCatalog extends BaseCatalog {
     const result = viewName === 'USER_DEPENDENCIES' ? this.withSchemaId(derived) : derived;
     // Filter to current user's schema
     const ownerIdx = result.columns.findIndex(c => c.name === 'OWNER' || c.name === 'SEQUENCE_OWNER');
+    const droppedOwner = OracleCatalog.USER_VIEW_DROPPED_COLUMNS[viewName]?.find(name => name.endsWith('_OWNER'));
+    const droppedOwnerIdx = droppedOwner === undefined ? -1 : result.columns.findIndex(c => c.name === droppedOwner);
+    if (ownerIdx < 0 && droppedOwnerIdx >= 0) {
+      result.rows = result.rows.filter(r => String(r[droppedOwnerIdx]).toUpperCase() === currentUser.toUpperCase());
+    }
     if (ownerIdx >= 0) {
       result.rows = result.rows.filter(r => String(r[ownerIdx]).toUpperCase() === currentUser.toUpperCase());
       if (result.columns[ownerIdx].name === 'OWNER' && !USER_VIEWS_KEEPING_OWNER.has(viewName)) {
@@ -2319,15 +2388,19 @@ export class OracleCatalog extends BaseCatalog {
 
   // ── TAB / CAT ──────────────────────────────────────────────────
 
-  private queryTabCat(currentUser: string): ResultSet {
+  private queryTabCat(currentUser: string, catalogForm: boolean): ResultSet {
     const tables = this.storage.getAllTables();
     const userTables = tables.filter(t => t.schema === currentUser.toUpperCase());
+    const names = [...userTables.map(t => t.name), ...this.recycledTables().filter(t => t.owner === currentUser.toUpperCase()).map(t => t.name)];
+    if (catalogForm) {
+      return queryResult(
+        [{ name: 'TABLE_NAME', dataType: oracleVarchar2(128) }, { name: 'TABLE_TYPE', dataType: oracleVarchar2(11) }],
+        names.map(name => [name, 'TABLE'])
+      );
+    }
     return queryResult(
-      [
-        { name: 'TNAME', dataType: oracleVarchar2(30) },
-        { name: 'TABTYPE', dataType: oracleVarchar2(7) },
-      ],
-      userTables.map(t => [t.name, 'TABLE'])
+      [{ name: 'TNAME', dataType: oracleVarchar2(128) }, { name: 'TABTYPE', dataType: oracleVarchar2(13) }, { name: 'CLUSTERID', dataType: oracleNumber() }],
+      names.map(name => [name, 'TABLE', null])
     );
   }
 

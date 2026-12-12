@@ -45,8 +45,8 @@ describe('CREATE TRIGGER', () => {
     await sql('CREATE OR REPLACE TRIGGER zzr.t_bi BEFORE INSERT ON zzr.t FOR EACH ROW BEGIN NULL; END;', '/');
     expect(await one('description', 'T_AD')).toContain('zzr.t_ad AFTER DELETE ON zzr.t');
     expect(await one('description', 'T_BI')).toContain('zzr.t_bi BEFORE INSERT ON zzr.t FOR EACH ROW');
-    expect(await one("before_statement || after_statement || before_row || after_row || instead_of_row || fire_once || crossedition", 'T_BI')).toMatch(/S -+ NONOYESNONOYESNO/);
-    expect(await one("after_statement || before_row", 'T_AD')).toMatch(/S -+ YESNO/);
+    expect(await one("before_statement || after_statement || before_row || after_row || instead_of_row || fire_once || crossedition", 'T_BI')).toMatch(/S -+ NONONONONOYESNO/);
+    expect(await one("after_statement || before_row", 'T_AD')).toMatch(/S -+ NONO/);
   });
   it('refuses FOLLOWS a trigger of another type (ORA-25022) and orders a same-type FOLLOWS', async () => {
     await sql('CREATE OR REPLACE TRIGGER zzr.t_a AFTER INSERT ON zzr.t FOR EACH ROW BEGIN INSERT INTO zzr.log VALUES (\'a\'); END;', '/');

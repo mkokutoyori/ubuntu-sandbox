@@ -17,6 +17,12 @@ import { bindWindowsClient, isOracleClientOnly, windowsClientIdentity, windowsCl
 import { isSilentSqlPlus } from '@/terminal/commands/database';
 import { processSubShellLine } from '@/terminal/subshells/ISubShell';
 
+function launchEnvironment(opts: AbstractShellOptions): (name: string) => string | undefined {
+  if (opts.context.env.size > 0) return (name) => opts.context.env.get(name);
+  const device = opts.device as { editorEnvironmentVariable?: (name: string) => string | null };
+  return (name) => device.editorEnvironmentVariable?.(name) ?? undefined;
+}
+
 export class SqlPlusShell extends AbstractShell {
   readonly kind = 'sqlplus';
   protected override exitWords: ReadonlySet<string> = new Set();
@@ -34,10 +40,10 @@ export class SqlPlusShell extends AbstractShell {
     try {
       const created = isOracleClientOnly(opts.device) && opts.device instanceof WindowsPC
         ? SqlPlusSubShell.createClient(opts.device, args, windowsClientPaths(opts.device), (session) => bindWindowsClient(opts.device as WindowsPC, session), windowsClientIdentity(opts.device))
-        : SqlPlusSubShell.create(opts.device, args, opts.user);
+        : SqlPlusSubShell.create(opts.device, args, opts.user, launchEnvironment(opts));
       this.subShell = created.subShell;
       this.banner = isSilentSqlPlus(args)
-        ? [...created.loginOutput.filter((line) => line !== 'Connected.'), ...created.startupOutput]
+        ? [...created.loginOutput, ...created.startupOutput]
         : [...created.banner, ...created.loginOutput, ...created.startupOutput];
       this.launchExited = created.exited;
       this.launchStatus = created.exitCode;

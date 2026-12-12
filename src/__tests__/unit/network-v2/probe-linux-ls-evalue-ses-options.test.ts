@@ -22,6 +22,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { LinuxPC } from '@/network/devices/LinuxPC';
+const q = (text: string): string => text.replace(/[\u2018\u2019]/g, "'");
 
 type Sh = { executeCommand(line: string): Promise<string> };
 
@@ -77,7 +78,7 @@ describe('ls evaluates what it accepts, like GNU ls 9.4', () => {
     ["- 1 f", "ls: cannot access '-': No such file or directory\nls: cannot access '1': No such file or directory\nls: cannot access 'f': No such file or directory"],
   ])('ls %s', async (args, expected) => {
     const machine = await lab();
-    expect(await machine.executeCommand(`cd /tmp/fx; ls ${args}`)).toBe(expected);
+    expect(q(await machine.executeCommand(`cd /tmp/fx; ls ${args}`))).toBe(q(expected));
   });
 
   it('ls -lF marks directories and executables but not the symlink, whose target is shown', async () => {

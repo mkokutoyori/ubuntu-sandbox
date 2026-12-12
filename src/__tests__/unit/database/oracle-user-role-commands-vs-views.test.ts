@@ -27,7 +27,7 @@ const count = async (query: string) => Number(/\d+/.exec((await sql(query)).repl
 describe('dropping a role', () => {
   it('removes the grants of the role to users and the system privileges granted to the role', async () => {
     await sql('CREATE ROLE zzr;', 'CREATE USER zzu IDENTIFIED BY "Pw_12345";', 'GRANT CREATE TABLE, SELECT ANY TABLE TO zzr;', 'GRANT zzr TO zzu;');
-    expect(await count("SELECT COUNT(*) FROM dba_role_privs WHERE granted_role = 'ZZR';")).toBe(1);
+    expect(await count("SELECT COUNT(*) FROM dba_role_privs WHERE granted_role = 'ZZR';")).toBe(2);
     expect(await count("SELECT COUNT(*) FROM dba_sys_privs WHERE grantee = 'ZZR';")).toBe(2);
     await sql('DROP ROLE zzr;');
     expect(await count("SELECT COUNT(*) FROM dba_role_privs WHERE granted_role = 'ZZR';")).toBe(0);

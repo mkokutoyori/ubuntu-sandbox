@@ -15,6 +15,10 @@ registerView({
     for (const t of storage.getAllTables()) {
       rows.push([t.schema, t.name, 'TABLE', c.getTableComment?.(t.schema, t.name) ?? null, 1]);
     }
+    const recycling = catalog as unknown as { recycledTables(): Array<{ owner: string; name: string; meta: { name: string } }> };
+    for (const dropped of recycling.recycledTables()) {
+      rows.push([dropped.owner, dropped.name, 'TABLE', c.getTableComment?.(dropped.owner, dropped.meta.name) ?? null, 1]);
+    }
     for (const v of storage.getAllViews()) {
       rows.push([v.schema, v.name, 'VIEW', c.getTableComment?.(v.schema, v.name) ?? null, 1]);
     }

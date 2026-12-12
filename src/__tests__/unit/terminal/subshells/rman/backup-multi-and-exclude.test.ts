@@ -90,7 +90,7 @@ describe('BACKUP multi-datafile', () => {
 describe('BACKUP RECOVERY AREA', () => {
   beforeEach(() => { BackupKey._reset(); DeviceCatalogRegistry._reset(); DeviceConfigRegistry._reset(); });
 
-  it('accepted + emits canonical progress lines', () => {
+  it('with nothing in the recovery area the backup is cancelled (measured on RMAN 23.26.4)', () => {
     const s = new RmanSession(new RmanSessionOptionsBuilder().build(), ctx());
     s.connect();
     const messages: string[] = [];
@@ -99,8 +99,8 @@ describe('BACKUP RECOVERY AREA', () => {
     });
     const r = s.processLine('BACKUP RECOVERY AREA');
     expect(r.ok).toBe(true);
-    expect(messages.some(m => /scanning recovery area/i.test(m))).toBe(true);
-    expect(messages.some(m => /backing up recovery area contents/i.test(m))).toBe(true);
+    expect(messages.join('\n')).toContain('backup cancelled because there are no files to backup');
+    expect(messages.some(m => /scanning recovery area|backing up recovery area contents/i.test(m))).toBe(false);
   });
 });
 

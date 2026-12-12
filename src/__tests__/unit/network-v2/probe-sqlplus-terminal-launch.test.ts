@@ -40,13 +40,13 @@ describe('which sqlplus lines open the REPL', () => {
 });
 
 describe('silent mode in the REPL', () => {
-  it('prints neither the banner nor Connected.', () => {
+  it('prints neither the banner nor the Connected to: block', () => {
     const shell = ShellFactory.create('sqlplus', { device: server, user: 'oracle', launchLine: 'sqlplus -s / as sysdba' } as never);
     expect(shell.getActivationBanner()).toEqual([]);
   });
-  it('a login without -s still prints the banner and Connected.', () => {
+  it('a login without -s still prints the banner and the Connected to: block', () => {
     const shell = ShellFactory.create('sqlplus', { device: server, user: 'oracle', launchLine: 'sqlplus / as sysdba' } as never);
-    expect(shell.getActivationBanner().join('\n')).toContain('Connected.');
+    expect(shell.getActivationBanner().join('\n')).toContain('Connected to:');
   });
 });
 

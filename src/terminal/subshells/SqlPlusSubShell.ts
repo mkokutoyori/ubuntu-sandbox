@@ -11,11 +11,13 @@ import type { ISubShell, SubShellResult } from './ISubShell';
 import type { SQLPlusSession, SQLPlusResult } from '@/database/oracle/commands/SQLPlusSession';
 import { yieldToEventLoop } from '@/events/CooperativeYield';
 import type { OsSecurityContext } from '@/database/oracle/security/types';
-import { createSQLPlusSession, initOracleFilesystem, isSilentSqlPlus, parseSqlPlusInvocation, type SqlPlusSessionOptions } from '@/terminal/commands/database';
+import { createSQLPlusSession, initOracleFilesystem, isSilentSqlPlus, parseSqlPlusInvocation, type SqlPlusRun, type SqlPlusSessionOptions } from '@/terminal/commands/database';
 import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import type { CompletionItem } from '@/terminal/completion/sql/types';
 import { beforeCaret, wordEndAt } from '@/terminal/completion/caret';
-import { SqlPlusLoginDialog } from './sqlplus/SqlPlusLoginDialog';
+import { INVALID_LOGON, SqlPlusLoginDialog } from '@/database/oracle/commands/SqlPlusLoginDialog';
+import { parseRestrictLevel } from '@/database/oracle/commands/SqlPlusRestriction';
+import { asksForUsage, asksForVersion, SQLPLUS_USAGE, SQLPLUS_VERSION_BANNER } from '@/database/oracle/commands/SqlPlusUsage';
 import { SqlPlusCompleter } from './sqlplus/SqlPlusCompleter';
 import { sqlPlusCompletionSources, sqlPlusMetadata } from './sqlplus/SqlPlusSources';
 import { syncShellHostOf, wireSqlPlusSession, type SyncShellHost } from '@/terminal/commands/sqlPlusWiring';
@@ -49,7 +51,22 @@ function captureOsContext(device: Equipment, host: SyncShellHost | null, launchi
 }
 
 const SQL_SLICE_MS = 12;
+
+interface SqlPlusLaunch {
+  readonly subShell: SqlPlusSubShell;
+  readonly banner: string[];
+  readonly loginOutput: string[];
+  readonly startupOutput: string[];
+  readonly exited: boolean;
+  readonly exitCode?: number;
+}
+const SQLPLUS_USAGE_STATUS = 0;
 const SQLPLUS_LOGON_EXHAUSTED = 1;
+const SQLPLUS_LOGON_REFUSED = 1;
+
+function terminalText(bytes: string): string {
+  return bytes.endsWith('\n') && !bytes.endsWith('\n\n') ? bytes.slice(0, -1) : bytes;
+}
 
 export class SqlPlusSubShell implements ISubShell {
   readonly kind = 'sqlplus';
@@ -59,7 +76,7 @@ export class SqlPlusSubShell implements ISubShell {
   private readonly completer: SqlPlusCompleter;
   private dialog: SqlPlusLoginDialog | null = null;
   private deferredScript: string | null = null;
-  private clientLink: { readonly deviceId: string; readonly osCtx: OsSecurityContext; readonly bind: (session: SQLPlusSession) => void; readonly options: SqlPlusSessionOptions } | null = null;
+  private clientLink: { readonly deviceId: string; readonly osCtx: OsSecurityContext | undefined; readonly bind: (session: SQLPlusSession) => void; readonly options: SqlPlusSessionOptions } | null = null;
 
   private constructor(session: SQLPlusSession, prompt: string, paths: (prefix: string) => readonly string[]) {
     this.session = session;
@@ -78,49 +95,99 @@ export class SqlPlusSubShell implements ISubShell {
     paths: (prefix: string) => readonly string[],
     bind: (session: SQLPlusSession) => void,
     osCtx: OsSecurityContext,
-  ): { subShell: SqlPlusSubShell; banner: string[]; loginOutput: string[]; startupOutput: string[]; exited: boolean; exitCode?: number } {
+  ): SqlPlusLaunch {
+    return SqlPlusSubShell.launch(device, args, paths, bind, osCtx, { clientOnly: true, silent: isSilentSqlPlus(args) });
+  }
+
+  private static launch(
+    device: Equipment,
+    launchArgs: string[],
+    paths: (prefix: string) => readonly string[],
+    bind: (session: SQLPlusSession) => void,
+    osCtx: OsSecurityContext | undefined,
+    launchOptions: SqlPlusSessionOptions,
+  ): SqlPlusLaunch {
     const deviceId = device.getId();
-    const noLogon = args.some((arg) => arg.toLowerCase() === '/nolog');
-    const { connArgs, startScript } = parseSqlPlusInvocation(args.filter((arg) => arg.toLowerCase() !== '/nolog'));
+    const restrictAt = launchArgs.findIndex((arg) => /^-R(?:ESTRICT)?$/i.test(arg));
+    const restrictLevel = restrictAt === -1 ? 0 : parseRestrictLevel(launchArgs[restrictAt + 1]);
+    const informative = asksForVersion(launchArgs) ? SQLPLUS_VERSION_BANNER : restrictLevel === null || asksForUsage(launchArgs) ? SQLPLUS_USAGE : null;
+    if (informative !== null) {
+      const { session } = createSQLPlusSession(deviceId, [], osCtx, launchOptions);
+      return { subShell: new SqlPlusSubShell(session, '', paths), banner: [], loginOutput: [], startupOutput: [...informative], exited: true, exitCode: SQLPLUS_USAGE_STATUS };
+    }
+    const args = restrictAt === -1 ? launchArgs : [...launchArgs.slice(0, restrictAt), ...launchArgs.slice(restrictAt + 2)];
+    const options: SqlPlusSessionOptions = { ...launchOptions, restrictLevel };
+    const isNoLogon = (arg: string): boolean => arg.toLowerCase() === '/nolog';
+    const noLogon = args.some(isNoLogon);
+    const invocation = args.filter((arg) => !isNoLogon(arg));
+    const { connArgs, startScript } = parseSqlPlusInvocation(invocation);
+    const scriptIndex = invocation.findIndex((arg) => arg.startsWith('@') && arg.length > 1);
+    const logonWords = scriptIndex === -1 ? invocation : invocation.slice(0, scriptIndex);
     const logon = noLogon ? null : connArgs;
     const credentialsOf = (arg: string): string => (arg.includes('@') ? arg.slice(0, arg.indexOf('@')) : arg);
     const askPassword = logon !== null && logon[0] !== '/' && !credentialsOf(logon[0]).includes('/');
     const keepFailure = args.some((arg) => /^-l(ogon)?$/i.test(arg));
-    const first = askPassword || logon === null ? [] : logon;
-    const options = { clientOnly: true, silent: isSilentSqlPlus(args) };
-    const { session, banner, loginOutput } = createSQLPlusSession(deviceId, first, osCtx, options);
+    const { session, banner, loginOutput } = createSQLPlusSession(deviceId, askPassword || logon === null ? [] : logonWords, osCtx, options);
     bind(session);
     const subShell = new SqlPlusSubShell(session, session.getPrompt(), paths);
     subShell.clientLink = { deviceId, osCtx, bind, options };
-    const failed = loginOutput.some((line) => /^ERROR|ORA-\d/.test(line));
     if (session.passwordChangeOffered) {
       subShell.prompt = session.getPrompt();
       return { subShell, banner, loginOutput: [...loginOutput, ...session.passwordChangeHeader()], startupOutput: [], exited: false };
     }
     if (!noLogon && (askPassword || logon === null)) {
       const at = askPassword ? logon![0].indexOf('@') : -1;
+      const asSysdba = /(^|\s)as\s+sysdba(\s|$)/i.test(logonWords.join(' '));
       subShell.dialog = new SqlPlusLoginDialog(askPassword
-        ? { user: at < 0 ? logon![0] : logon![0].slice(0, at), identifier: at < 0 ? null : logon![0].slice(at + 1), asSysdba: false }
+        ? { user: at < 0 ? logon![0] : logon![0].slice(0, at), identifier: at < 0 ? null : logon![0].slice(at + 1), asSysdba }
         : null);
-      subShell.prompt = subShell.dialog.prompt();
-    } else if (failed && keepFailure) {
-      return { subShell, banner, loginOutput, startupOutput: [], exited: true };
-    } else if (failed) {
+      subShell.prompt = subShell.dialogPrompt();
+      const missing = startScript === null ? null : session.scriptOpenError(startScript);
+      if (startScript !== null && missing === null) subShell.deferredScript = startScript;
+      return { subShell, banner, loginOutput: [], startupOutput: missing === null ? [] : [missing], exited: false };
+    }
+    const failed = loginOutput.some((line) => /^ERROR|ORA-\d/.test(line));
+    if (failed && keepFailure) return { subShell, banner, loginOutput: [...loginOutput, ORACLE_ERRORS.SP2_0751], startupOutput: [], exited: true, exitCode: SQLPLUS_LOGON_REFUSED };
+    if (failed) {
       subShell.dialog = new SqlPlusLoginDialog(null);
       subShell.dialog.failed();
-      subShell.prompt = subShell.dialog.prompt();
+      subShell.prompt = subShell.dialogPrompt();
+      return { subShell, banner, loginOutput, startupOutput: [], exited: false };
     }
-    const startup = startScript !== null && !failed && subShell.dialog === null ? subShell.processLine(`@${startScript}`) : null;
-    return { subShell, banner, loginOutput: askPassword || logon === null ? [] : loginOutput, startupOutput: startup?.output ?? [], exited: startup?.exit === true, ...(startup?.exitCode !== undefined ? { exitCode: startup.exitCode } : {}) };
+    const profiles = session.runProfiles();
+    if (profiles.exit) return { subShell, banner, loginOutput, startupOutput: profiles.output, exited: true, ...(profiles.exitCode !== undefined ? { exitCode: profiles.exitCode } : {}) };
+    const startup = startScript === null ? null : subShell.processStartScript(startScript);
+    return { subShell, banner, loginOutput, startupOutput: [...profiles.output, ...(startup?.output ?? [])], exited: startup?.exit === true, ...(startup?.exitCode !== undefined ? { exitCode: startup.exitCode } : {}) };
+  }
+
+  processStartScript(name: string): SubShellResult {
+    return this.subShellResult(`@${name}`, this.session.processStartScript(name));
+  }
+
+  private dialogPrompt(): string {
+    return this.clientLink?.options.silent === true || this.dialog === null ? '' : this.dialog.prompt();
+  }
+
+  private refuseLogon(output: readonly string[]): SubShellResult {
+    const exhausted = this.dialog!.failed();
+    this.prompt = this.dialogPrompt();
+    return {
+      output: [...output, ...(exhausted ? [ORACLE_ERRORS.SP2_0157] : [])],
+      exit: exhausted,
+      ...(exhausted ? { exitCode: SQLPLUS_LOGON_EXHAUSTED } : {}),
+      prompt: this.prompt,
+    };
   }
 
   private continueLogin(line: string): SubShellResult {
     const dialog = this.dialog!;
     const reply = dialog.accept(line);
     if (reply.kind === 'ask-password') {
-      this.prompt = dialog.prompt();
+      this.prompt = this.dialogPrompt();
       return { output: [], exit: false, prompt: this.prompt, pendingInput: { kind: 'password', promptText: reply.promptText } };
     }
+    if (reply.kind === 'invalid') return this.refuseLogon(INVALID_LOGON);
+    if (reply.kind === 'no-user') return this.refuseLogon(this.session.errorReport([ORACLE_ERRORS.ORA_01017]));
     const link = this.clientLink!;
     const attempt = createSQLPlusSession(link.deviceId, reply.args, link.osCtx, link.options);
     if (attempt.session.passwordChangeOffered) {
@@ -136,74 +203,68 @@ export class SqlPlusSubShell implements ISubShell {
       this.session = attempt.session;
       this.dialog = null;
       this.prompt = attempt.session.getPrompt();
+      const profiles = attempt.session.runProfiles();
+      if (profiles.exit) return { output: [...attempt.loginOutput, ...profiles.output], exit: true, ...(profiles.exitCode !== undefined ? { exitCode: profiles.exitCode } : {}), prompt: this.prompt };
       const script = this.deferredScript;
       this.deferredScript = null;
-      const ran = script === null ? null : this.processLine(`@${script}`);
-      return { output: [...attempt.loginOutput, ...(ran?.output ?? [])], exit: ran?.exit === true, prompt: this.prompt };
+      const ran = script === null ? null : this.processStartScript(script);
+      return { output: [...attempt.loginOutput, ...profiles.output, ...(ran?.output ?? [])], exit: ran?.exit === true, ...(ran?.exitCode !== undefined ? { exitCode: ran.exitCode } : {}), prompt: this.prompt };
     }
-    const exhausted = dialog.failed();
-    this.prompt = dialog.prompt();
-    return {
-      output: [...attempt.loginOutput, ...(exhausted ? [ORACLE_ERRORS.SP2_0157] : [])],
-      exit: exhausted,
-      ...(exhausted ? { exitCode: SQLPLUS_LOGON_EXHAUSTED } : {}),
-      prompt: this.prompt,
-    };
+    return this.refuseLogon(attempt.loginOutput);
   }
 
-  /**
-   * Factory: create a SQL*Plus sub-shell for a device.
-   * Initialises the Oracle filesystem and creates the session.
-   *
-   * @returns The sub-shell, banner lines, and login output.
-   * @throws If the session cannot be created (bad credentials, etc.).
-   */
-  static create(
-    device: Equipment,
-    args: string[],
-    launchingUser?: string,
-  ): { subShell: SqlPlusSubShell; banner: string[]; loginOutput: string[]; startupOutput: string[]; exited: boolean; exitCode?: number } {
+  static create(device: Equipment, args: string[], launchingUser?: string, environment?: (name: string) => string | undefined): SqlPlusLaunch {
     initOracleFilesystem(device);
-    const deviceId = device.getId();
-    const host = syncShellHostOf(device);
-    const osCtx = captureOsContext(device, host, launchingUser);
-    const { startScript, connArgs } = parseSqlPlusInvocation(args.filter((arg) => arg.toLowerCase() !== '/nolog'));
-    const credentialsOf = (arg: string): string => (arg.includes('@') ? arg.slice(0, arg.indexOf('@')) : arg);
-    const noLogon = args.some((arg) => arg.toLowerCase() === '/nolog');
-    const askPassword = !noLogon && connArgs !== null && connArgs[0] !== '/' && !credentialsOf(connArgs[0]).includes('/');
-    const askUserName = !noLogon && connArgs === null;
-    const bind = (bound: SQLPlusSession): void => wireSqlPlusSession(device, bound, launchingUser);
-    const options = { silent: isSilentSqlPlus(args) };
-    const { session, banner, loginOutput } = createSQLPlusSession(deviceId, askPassword || askUserName ? [] : args, osCtx, options);
-    bind(session);
+    const osCtx = captureOsContext(device, syncShellHostOf(device), launchingUser);
+    const paths = (prefix: string): readonly string[] => (device as { getCompletions?(line: string): string[] }).getCompletions?.(`cat ${prefix}`) ?? [];
+    return SqlPlusSubShell.launch(device, args, paths, (bound) => wireSqlPlusSession(device, bound, launchingUser), osCtx, { silent: isSilentSqlPlus(args), ...(environment === undefined ? {} : { environment }) });
+  }
 
-    const subShell = new SqlPlusSubShell(session, session.getPrompt(), (prefix) => (device as { getCompletions?(line: string): string[] }).getCompletions?.(`cat ${prefix}`) ?? []);
-    if (askUserName) {
-      subShell.clientLink = { deviceId, osCtx, bind, options };
-      subShell.dialog = new SqlPlusLoginDialog(null);
-      subShell.prompt = subShell.dialog.prompt();
-      const missing = startScript === null ? null : session.scriptOpenError(startScript);
-      if (startScript !== null && missing === null) subShell.deferredScript = startScript;
-      return { subShell, banner: banner.filter((line) => line !== 'Not connected.'), loginOutput: [], startupOutput: missing === null ? [] : [missing], exited: false };
-    }
-    if (askPassword) {
-      const target = connArgs![0];
-      const at = target.indexOf('@');
-      subShell.clientLink = { deviceId, osCtx, bind, options };
-      subShell.dialog = new SqlPlusLoginDialog({ user: at < 0 ? target : target.slice(0, at), identifier: at < 0 ? null : target.slice(at + 1), asSysdba: false });
-      subShell.prompt = subShell.dialog.prompt();
-      return { subShell, banner, loginOutput: [], startupOutput: [], exited: false };
-    }
-    const loggedIn = !loginOutput.some(line => /^ERROR|ORA-\d/.test(line));
-    const startup = startScript !== null && loggedIn ? subShell.processLine(`@${startScript}`) : null;
-    return {
-      subShell,
-      banner,
-      loginOutput,
-      startupOutput: startup?.output ?? [],
-      exited: startup?.exit === true,
-      ...(startup?.exitCode !== undefined ? { exitCode: startup.exitCode } : {}),
+  static runBatch(device: Equipment, args: string[], input: readonly string[], osCtx: OsSecurityContext | undefined, options: SqlPlusSessionOptions): SqlPlusRun {
+    const launched = SqlPlusSubShell.launch(device, args, () => [], (bound) => wireSqlPlusSession(device, bound, osCtx?.osUser), osCtx, options);
+    const { subShell } = launched;
+    let bytes = '';
+    const write = (lines: readonly string[]): void => {
+      for (const line of lines) bytes += `${line}\n`;
     };
+    const finish = (exitCode: number): SqlPlusRun => {
+      subShell.dispose();
+      return { output: terminalText(bytes), exitCode };
+    };
+    if (options.silent !== true) write(launched.banner);
+    write(launched.loginOutput);
+    write(launched.startupOutput);
+    if (launched.exited) return finish(launched.exitCode ?? 0);
+    const pending = [...input];
+    let hidden = subShell.pendingLoginInput !== null;
+    if (hidden && pending.length > 0) {
+      bytes += `${subShell.getPrompt()}\n`;
+      const result = subShell.processLine(pending.splice(0).join('\n'));
+      write(result.output);
+      if (result.exit) return finish(result.exitCode ?? 0);
+      hidden = result.pendingInput?.kind === 'password';
+    }
+    for (;;) {
+      if (hidden) {
+        bytes += `${subShell.getPrompt()}\n`;
+        const result = subShell.processLine('');
+        write(result.output);
+        if (result.exit) return finish(result.exitCode ?? 0);
+        hidden = result.pendingInput?.kind === 'password';
+        continue;
+      }
+      bytes += subShell.getPrompt();
+      const line = pending.shift();
+      const result = line === undefined ? subShell.endOfInput() : subShell.processLine(line);
+      write(result.output);
+      if (result.exit) return finish(result.exitCode ?? 0);
+      hidden = result.pendingInput?.kind === 'password';
+    }
+  }
+
+  endOfInput(): SubShellResult {
+    if (this.dialog !== null) return { output: [], exit: true, exitCode: 0, prompt: '' };
+    return this.subShellResult('', this.session.endOfInput());
   }
 
   getPrompt(): string {
@@ -246,10 +307,10 @@ export class SqlPlusSubShell implements ISubShell {
 
   private subShellResult(line: string, result: SQLPlusResult): SubShellResult {
     this.prompt = result.prompt;
-    if (result.logonFailed === true && this.clientLink?.options.clientOnly === true) {
+    if (result.logonFailed === true && this.clientLink !== null) {
       this.dialog = new SqlPlusLoginDialog(null);
       this.dialog.failed();
-      this.prompt = this.dialog.prompt();
+      this.prompt = this.dialogPrompt();
     }
 
     // Phase 7c: the OracleFilesystemSync adapter (auto-attached by

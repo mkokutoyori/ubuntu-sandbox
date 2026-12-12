@@ -3,6 +3,7 @@ import { err, ok, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import { RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { formatFailureTime, rmanWall } from '../core/pureUtils';
+import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 
 function delegate(
   ctx: RmanCommandContext,
@@ -43,12 +44,14 @@ export class ShutdownCommand implements IRmanCommand<string[]> {
   readonly name = 'SHUTDOWN';
   execute(args: string[], ctx: RmanCommandContext): Result<string[], RmanError> {
     const mode = (args[0] ?? 'NORMAL').toUpperCase();
+    if (ctx.ctx.getInstanceState?.() === 'SHUTDOWN') return ok([ORACLE_ERRORS.ORA_01034]);
     const done = delegate(ctx, `SHUTDOWN ${mode}`);
     if (done.ok === false) return done;
     if (done.value.some(l => l.startsWith('RMAN-'))) return done;
-    const failures = oracleErrors(done.value);
-    if (failures.length > 0) return ok(failures);
-    if (ctx.ctx.getInstanceState?.() !== 'SHUTDOWN') return ok(done.value);
+    if (ctx.ctx.getInstanceState?.() !== 'SHUTDOWN') {
+      const failures = oracleErrors(done.value);
+      return ok(failures.length > 0 ? failures : done.value);
+    }
     if (mode === 'ABORT') return ok(['Oracle instance shut down']);
     return ok(['database closed', 'database dismounted', 'Oracle instance shut down']);
   }

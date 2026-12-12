@@ -1,59 +1,156 @@
 import type { ColumnFormat } from './QueryResultRenderer';
+import { formatNumberModel } from '../functions/numberFormatModel';
+import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
 
 const tokenize = (text: string): string[] => text.match(/'[^']*'|"[^"]*"|\S+/g) ?? [];
 
 const unquote = (text: string): string => text.replace(/^'(.*)'$/s, '$1').replace(/^"(.*)"$/s, '$1');
 
-const WRAP_OPTIONS: Record<string, NonNullable<ColumnFormat['wrap']>> = { WRAPPED: 'WRAPPED', WRA: 'WRAPPED', WORD_WRAPPED: 'WORD_WRAPPED', WOR: 'WORD_WRAPPED', TRUNCATED: 'TRUNCATED', TRU: 'TRUNCATED' };
+const ALPHANUMERIC_FORMAT = /^A(\d+)$/i;
 
-export function applyColumnOptions(fmt: ColumnFormat, optionText: string, headsep: string, lookup: (name: string) => ColumnFormat | undefined): string | null {
-  const words = tokenize(optionText);
-  for (let index = 0; index < words.length; index++) {
-    const word = words[index].toUpperCase();
-    const value = (): string | undefined => words[++index];
-    if (word === 'FORMAT' || word === 'FOR') {
-      const format = value();
-      if (format === undefined) return 'SP2-0246: Illegal FORMAT string ""';
-      fmt.format = format;
-      const alpha = /^A(\d+)$/i.exec(format);
-      if (alpha !== null) fmt.width = parseInt(alpha[1], 10);
-      else if (/^[$]?[09,.]+$/.test(format)) fmt.width = format.length + 1;
-    } else if (word === 'HEADING' || word === 'HEA') {
-      const heading = value();
-      if (heading !== undefined) {
-        const text = unquote(heading);
-        fmt.heading = headsep === '' ? text : text.split(headsep).join('\n');
-      }
-    } else if (word === 'JUSTIFY' || word === 'JUS') {
-      const side = value()?.toUpperCase();
-      if (side === 'LEFT' || side === 'RIGHT' || side === 'CENTER') fmt.justify = side;
-      else if (side === 'CENTRE') fmt.justify = 'CENTER';
-    } else if (word === 'NULL') {
-      const text = value();
-      if (text !== undefined) fmt.nullText = unquote(text);
-    } else if (word === 'NEW_VALUE') {
-      const variable = value();
-      if (variable !== undefined) { fmt.newValue = variable.toUpperCase(); fmt.newValueText = variable; }
-    } else if (word === 'OLD_VALUE') {
-      const variable = value();
-      if (variable !== undefined) fmt.oldValueText = variable;
-    } else if (word === 'NOPRINT' || word === 'NOP') fmt.noprint = true;
-    else if (word === 'PRINT') fmt.noprint = false;
-    else if (word in WRAP_OPTIONS) fmt.wrap = WRAP_OPTIONS[word];
-    else if (word === 'LIKE') {
-      const source = value();
-      const model = source === undefined ? undefined : lookup(source);
-      if (model === undefined) return `SP2-0046: COLUMN '${(source ?? '').toLowerCase()}' not defined`;
-      const { name, typedName, off, ...inherited } = model;
-      Object.assign(fmt, inherited);
-    } else if (word === 'ON') fmt.off = false;
-    else if (word === 'OFF') fmt.off = true;
+const JULIAN_DATE_FORMAT = /^DATE$/i;
+
+function isColumnFormat(format: string): boolean {
+  if (ALPHANUMERIC_FORMAT.test(format) || JULIAN_DATE_FORMAT.test(format)) return true;
+  if (format === '') return false;
+  try {
+    formatNumberModel(0, format);
+    return true;
+  } catch {
+    return false;
   }
-  return null;
+}
+
+const WRAP_OPTIONS: Record<string, NonNullable<ColumnFormat['wrap']>> = { WRAPPED: 'WRAPPED', WORD_WRAPPED: 'WORD_WRAPPED', TRUNCATED: 'TRUNCATED' };
+
+const COLUMN_OPTIONS: ReadonlyArray<readonly [string, number]> = [
+  ['ALIAS', 3], ['CLEAR', 3], ['ENTMAP', 4], ['FOLD_AFTER', 6], ['FOLD_BEFORE', 6], ['FORMAT', 3], ['HEADING', 3], ['JUSTIFY', 3],
+  ['LIKE', 4], ['NEWLINE', 4], ['NEW_VALUE', 5], ['NOPRINT', 5], ['NULL', 3], ['OFF', 3], ['OLD_VALUE', 5], ['ON', 2], ['PRINT', 3],
+  ['TRUNCATED', 3], ['WORD_WRAPPED', 3], ['WRAPPED', 3],
+];
+
+const JUSTIFICATIONS: ReadonlyArray<readonly [string, NonNullable<ColumnFormat['justify']>]> = [
+  ['LEFT', 'LEFT'], ['CENTER', 'CENTER'], ['CENTRE', 'CENTER'], ['RIGHT', 'RIGHT'],
+];
+
+const FOLD_COUNT = /^[+-]?\d+$/;
+
+const abbreviates = (typed: string, word: string, shortest: number): boolean => typed.length >= shortest && word.startsWith(typed);
+
+const optionNamed = (typed: string): string | undefined => COLUMN_OPTIONS.find(([word, shortest]) => abbreviates(typed, word, shortest))?.[0];
+
+export function findColumnFormat(formats: ReadonlyMap<string, ColumnFormat>, name: string): ColumnFormat | undefined {
+  const upper = name.toUpperCase();
+  return formats.get(upper) ?? [...formats.values()].reverse().find(fmt => fmt.alias?.toUpperCase() === upper);
+}
+
+export type ColumnOptionsOutcome =
+  | { readonly kind: 'applied'; readonly format: ColumnFormat; readonly warnings: readonly string[] }
+  | { readonly kind: 'cleared' }
+  | { readonly kind: 'refused'; readonly error: string };
+
+export function parseColumnOptions(current: ColumnFormat, optionText: string, headsep: string, lookup: (name: string) => ColumnFormat | undefined): ColumnOptionsOutcome {
+  const words = tokenize(optionText);
+  const explicit: Partial<ColumnFormat> = {};
+  const warnings: string[] = [];
+  let model: ColumnFormat | undefined;
+  let cleared = false;
+  for (let index = 0; index < words.length; index++) {
+    const typed = words[index];
+    const option = optionNamed(typed.toUpperCase());
+    const value = (): string | undefined => words[++index];
+    const required = (): string | null => {
+      const next = value();
+      return next === undefined ? null : unquote(next);
+    };
+    switch (option) {
+      case 'ALIAS': {
+        const alias = required();
+        if (alias === null) return { kind: 'refused', error: ORACLE_ERRORS.SP2_0311 };
+        explicit.alias = alias;
+        break;
+      }
+      case 'CLEAR': cleared = true; break;
+      case 'ENTMAP': {
+        const next = words[index + 1];
+        if (next === undefined) break;
+        if (!/^(?:ON|OFF)$/i.test(next)) return { kind: 'refused', error: oracleError(ORACLE_ERRORS.SP2_0158, 'ENTMAP', next) };
+        explicit.entmap = next.toUpperCase() === 'ON';
+        index++;
+        break;
+      }
+      case 'FOLD_AFTER':
+      case 'FOLD_BEFORE':
+      case 'NEWLINE':
+        if (option === 'FOLD_AFTER') explicit.foldAfter = true;
+        else explicit.foldBefore = true;
+        if (FOLD_COUNT.test(words[index + 1] ?? '')) index++;
+        break;
+      case 'FORMAT': {
+        const format = required();
+        if (format === null) return { kind: 'refused', error: ORACLE_ERRORS.SP2_0311 };
+        if (!isColumnFormat(format)) return { kind: 'refused', error: oracleError(ORACLE_ERRORS.SP2_0246, format) };
+        explicit.format = format;
+        const alpha = ALPHANUMERIC_FORMAT.exec(format);
+        explicit.width = alpha !== null ? parseInt(alpha[1], 10) : /^[$]?[09,.]+$/.test(format) ? format.length + 1 : undefined;
+        break;
+      }
+      case 'HEADING': {
+        const heading = required();
+        if (heading === null) return { kind: 'refused', error: ORACLE_ERRORS.SP2_0311 };
+        explicit.heading = headsep === '' ? heading : heading.split(headsep).join('\n');
+        break;
+      }
+      case 'JUSTIFY': {
+        const side = value() ?? '';
+        const justification = JUSTIFICATIONS.find(([word]) => abbreviates(side.toUpperCase(), word, 1))?.[1];
+        if (justification === undefined) return { kind: 'refused', error: oracleError(ORACLE_ERRORS.SP2_0158, 'COLUMN JUSTIFY', side) };
+        explicit.justify = justification;
+        break;
+      }
+      case 'LIKE': {
+        const source = required();
+        if (source === null) return { kind: 'refused', error: ORACLE_ERRORS.SP2_0311 };
+        model = lookup(source);
+        if (model === undefined) return { kind: 'refused', error: oracleError(ORACLE_ERRORS.SP2_0052, source) };
+        break;
+      }
+      case 'NEW_VALUE':
+      case 'OLD_VALUE': {
+        const variable = value();
+        if (variable === undefined) { warnings.push(ORACLE_ERRORS.SP2_0317); break; }
+        if (option === 'NEW_VALUE') { explicit.newValue = variable.toUpperCase(); explicit.newValueText = variable; }
+        else { explicit.oldValue = variable.toUpperCase(); explicit.oldValueText = variable; }
+        break;
+      }
+      case 'NOPRINT': explicit.noprint = true; break;
+      case 'PRINT': explicit.noprint = false; break;
+      case 'NULL': {
+        const text = required();
+        if (text === null) return { kind: 'refused', error: ORACLE_ERRORS.SP2_0311 };
+        explicit.nullText = text;
+        break;
+      }
+      case 'ON': explicit.off = false; break;
+      case 'OFF': explicit.off = true; break;
+      case 'TRUNCATED':
+      case 'WORD_WRAPPED':
+      case 'WRAPPED':
+        explicit.wrap = WRAP_OPTIONS[option];
+        break;
+      default:
+        return { kind: 'refused', error: oracleError(ORACLE_ERRORS.SP2_0158, 'COLUMN', typed) };
+    }
+  }
+  if (cleared) return { kind: 'cleared' };
+  const inherited = model === undefined ? {} : (({ name, typedName, off, ...attributes }) => attributes)(model);
+  return { kind: 'applied', format: { ...current, ...inherited, ...explicit }, warnings };
 }
 
 export function columnListing(fmt: ColumnFormat, headsep: string): string[] {
   const lines = [`COLUMN\t ${fmt.typedName ?? fmt.name} ${fmt.off === true ? 'OFF' : 'ON'}`];
+  if (fmt.entmap !== undefined) lines.push(`ENTMAP\t ${fmt.entmap ? 'ON' : 'OFF'}`);
+  if (fmt.alias !== undefined) lines.push(`ALIAS\t ${fmt.alias}`);
   if (fmt.heading !== undefined) {
     const separator = fmt.heading.includes('\n') ? headsep || '|' : '';
     lines.push(`HEADING  '${fmt.heading.split('\n').join(separator)}'${fmt.heading.includes('\n') ? ` headsep '${separator}'` : ''}`);
@@ -63,9 +160,11 @@ export function columnListing(fmt: ColumnFormat, headsep: string): string[] {
   if (fmt.oldValueText !== undefined) lines.push(`OLD_VALUE ${fmt.oldValueText}`);
   if (fmt.newValueText !== undefined) lines.push(`NEW_VALUE ${fmt.newValueText}`);
   const flags = [
+    fmt.foldBefore === true ? 'FOLD_BEFORE 1' : null,
+    fmt.foldAfter === true ? 'FOLD_AFTER 1' : null,
     fmt.justify === undefined ? null : `JUSTIFY ${fmt.justify.toLowerCase()}`,
-    fmt.noprint === undefined ? null : fmt.noprint ? 'NOPRINT' : 'PRINT',
     fmt.wrap === undefined ? null : fmt.wrap === 'WRAPPED' ? 'wrap' : fmt.wrap === 'WORD_WRAPPED' ? 'word_wrap' : 'truncate',
+    fmt.noprint === undefined ? null : fmt.noprint ? 'NOPRINT' : 'PRINT',
   ].filter((flag): flag is string => flag !== null);
   if (flags.length > 0) lines.push(`${flags.join(' ')} `);
   return lines;

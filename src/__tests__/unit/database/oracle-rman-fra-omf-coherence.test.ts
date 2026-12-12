@@ -192,7 +192,7 @@ describe('la FRA est un QUOTA, pas seulement un répertoire', () => {
     expect(third).toContain('ORA-19809');
     expect(third).toContain('ORA-19804');
     expect(sh(srv, 'find /u01/app/oracle/fast_recovery_area -name "*.bkp"')
-      .trim().split('\n').filter(Boolean).length).toBe(2);
+      .trim().split('\n').filter(Boolean).length).toBe(4);
   });
 
   it('V$RECOVERY_FILE_DEST et V$RECOVERY_AREA_USAGE comptent la pièce que LIST BACKUP montre', () => {
@@ -205,9 +205,9 @@ describe('la FRA est un QUOTA, pas seulement un répertoire', () => {
       .output.join('\n');
     const sets = sql.processLine('SELECT COUNT(*) FROM V$BACKUP_SET;').output.join('\n');
     sql.dispose();
-    expect(dest).toMatch(/\b1730150400\b/);
-    expect(usage).toMatch(/\b1\b/);
-    expect(sets).toMatch(/\b1\b/);
+    expect(dest).toMatch(/\b1739800576\b/);
+    expect(usage).toMatch(/\b2\b/);
+    expect(sets).toMatch(/\b2\b/);
   });
 
   it('une pièce écrite HORS de la FRA ne consomme pas son quota', () => {
@@ -219,6 +219,6 @@ describe('la FRA est un QUOTA, pas seulement un répertoire', () => {
     const sets = sql.processLine('SELECT COUNT(*) FROM V$BACKUP_SET;').output.join('\n');
     sql.dispose();
     expect(dest).toMatch(/\b0\b/);
-    expect(sets).toMatch(/\b1\b/);
+    expect(sets).toMatch(/\b2\b/);
   });
 });

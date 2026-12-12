@@ -4,7 +4,8 @@
  */
 
 import { queryResult } from '../../engine/executor/ResultSet';
-import { oracleVarchar2, oracleNumber, oracleDate } from '../../engine/catalog/DataType';
+import { oracleVarchar2, oracleNumber, oracleDate, parseOracleType } from '../../engine/catalog/DataType';
+import { hostTimestampTzText } from '../time/OracleHostClock';
 import { registerView } from './registry';
 import { ORACLE_MAINTAINED_USERS } from '../security/OracleMaintainedAccounts';
 
@@ -14,17 +15,10 @@ registerView({
   query({ catalog, instance }) {
     const users = catalog.getAllUsers();
     const engine = catalog.getSecurityEngine();
-    // Build a username → most-recent successful connection map so the
-    // native DBA_USERS.LAST_LOGIN column is populated coherently with
-    // DBA_CONNECTION_TRACES / UNIFIED_AUDIT_TRAIL.
-    const lastLogin = new Map<string, string>();
-    for (const t of instance.getAuditJournal().getConnectionTraces()) {
-      if (t.outcome !== 'SUCCESS') continue;
-      const existing = lastLogin.get(t.username);
-      if (!existing || existing < t.timestamp.toISOString()) {
-        lastLogin.set(t.username, t.timestamp.toISOString());
-      }
-    }
+    const lastLogin = (username: string): string | null => {
+      const at = engine?.loginTracker.getLastSuccessfulLogin(username) ?? null;
+      return at === null ? null : hostTimestampTzText(instance.hostClock(), at.getTime());
+    };
     return queryResult(
       [
         { name: 'USERNAME', dataType: oracleVarchar2(128) },
@@ -45,7 +39,7 @@ registerView({
         { name: 'AUTHENTICATION_TYPE', dataType: oracleVarchar2(8) },
         { name: 'PROXY_ONLY_CONNECT', dataType: oracleVarchar2(1) },
         { name: 'COMMON', dataType: oracleVarchar2(3) },
-        { name: 'LAST_LOGIN', dataType: oracleDate() },
+        { name: 'LAST_LOGIN', dataType: parseOracleType('TIMESTAMP WITH TIME ZONE', 9) },
         { name: 'ORACLE_MAINTAINED', dataType: oracleVarchar2(1) },
         { name: 'INHERITED', dataType: oracleVarchar2(3) },
         { name: 'DEFAULT_COLLATION', dataType: oracleVarchar2(100) },
@@ -96,7 +90,7 @@ registerView({
           u.authenticationType === 'PASSWORD' ? '11G 12C' : null,
           'N', u.authenticationType, catalog.isProxyOnlyConnect(u.username) ? 'Y' : 'N',
           oracleMaintained === 'Y' || u.username.startsWith('C##') ? 'YES' : 'NO',
-          lastLogin.get(u.username) ?? null,
+          lastLogin(u.username),
           oracleMaintained,
           'NO', 'USING_NLS_COMP', 'NO', 'NO', 'NO',
           oracleMaintained === 'Y' ? null : u.created.toISOString(),

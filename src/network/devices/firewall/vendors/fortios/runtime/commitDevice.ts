@@ -578,6 +578,9 @@ export function buildCommitDevice(
       applyPolicyCaptureSize(megabytes) {
         fw.getPolicyCaptures().setMaxSizeMb(megabytes);
       },
+      applyLogRolling(policy) {
+        fw.getLogRoller().apply(policy);
+      },
       applyLogSettings(patch) {
         fw.getLogSettings().apply(patch);
       },

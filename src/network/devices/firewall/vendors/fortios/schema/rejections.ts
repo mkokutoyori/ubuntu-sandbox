@@ -172,6 +172,11 @@ export function invalidHexByte(name: string): (value: string) => FortiRejection 
   });
 }
 
+export function invalidEmailAddress(value: string): FortiRejection | null {
+  return value === '' || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value) ? null
+    : { lines: [`${value} is not a valid email address.`, `node_check_object fail! for email ${value}`], code: -61 };
+}
+
 export function invalidIpv4Subnet(value: string): FortiRejection | null {
   const [address, length, extra] = value.split('/');
   const valid = extra === undefined && isValidIPv4(address)
@@ -392,4 +397,9 @@ export function invalidSignatureHoldTime(value: string): FortiRejection | null {
     lines: ['The value is invalid. Format <#d##h> (day range: 0 - 7, hour range: 0 - 23, max hold time: 7d0h, default hold time: 0d0h).'],
     code: -651, inline: true,
   };
+}
+
+export function invalidQuarantineExpiry(value: string): FortiRejection | null {
+  return /^(?=\d)(\d+d)?(\d+h)?(\d+m)?$/.test(value) ? null
+    : { lines: [`node_check_object fail! for quarantine-expiry ${value}`], code: -61 };
 }

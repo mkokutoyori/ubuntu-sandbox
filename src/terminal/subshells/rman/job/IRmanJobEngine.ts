@@ -13,6 +13,8 @@ export interface IRmanJobEngine {
    * is only used for synchronous fatal pre-conditions.
    */
   run(job: RmanJob): Result<void, RmanError>;
+  /** Whether the latest `run` published a JOB_FAILED. */
+  lastRunFailed(): boolean;
   /** Cancel an in-flight job; emits JOB_CANCELLED if the job is still active. */
   cancel(jobId: string): void;
 }

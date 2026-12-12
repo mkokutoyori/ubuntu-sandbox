@@ -4,6 +4,7 @@ import { dateFormatLength } from '../functions/dateFormatModel';
 import { numberFormatLength } from '../functions/numberFormatModel';
 import { isAggregateFunction } from '../functions/aggregateFunctions';
 import { STATISTICAL_AGGREGATES } from '../functions/statisticalAggregates';
+import { BINARY_FLOATING_CONSTANTS } from '../functions/binaryFloating';
 
 export interface ExpressionTypeScope {
   columnType(identifier: IdentifierExpr): ColumnDataType | undefined;
@@ -28,6 +29,8 @@ const LEADING_UNIT_RULES: ReadonlySet<CommonTypeRule> = new Set(['case', 'decode
 
 export const MAXIMUM_TEXT_BYTES: Readonly<Record<string, number>> = { VARCHAR2: 4000, NVARCHAR2: 4000, CHAR: 2000, NCHAR: 2000 };
 const MAX_VARCHAR2_BYTES = MAXIMUM_TEXT_BYTES.VARCHAR2;
+const EXTENDED_VARCHAR2_BYTES = 32767;
+const CLOB_PRESERVING_FUNCTIONS: ReadonlySet<string> = new Set(['UPPER', 'LOWER', 'INITCAP', 'SUBSTR', 'TRIM', 'LTRIM', 'RTRIM', 'REPLACE', 'REVERSE']);
 const MAX_CHAR_BYTES = MAXIMUM_TEXT_BYTES.CHAR;
 const NUMBER_TEXT_BYTES = 40;
 const USER_NAME_BYTES = 128;
@@ -157,6 +160,7 @@ function literalNumber(expr: Expression | undefined): number | undefined {
 function isConstant(expr: Expression): boolean {
   switch (expr.type) {
     case 'Literal': return true;
+    case 'Identifier': return expr.table === undefined && BINARY_FLOATING_CONSTANTS.has(expr.name.toUpperCase());
     case 'ParenExpr': return isConstant(expr.expr);
     case 'UnaryExpr': return (expr.operator === '-' || expr.operator === '+') && isConstant(expr.operand);
     case 'BinaryExpr': return isConstant(expr.left) && isConstant(expr.right);
@@ -193,11 +197,15 @@ class ExpressionTyper {
 
   typeOf(expr: Expression): ColumnDataType {
     const type = this.ruleType(expr);
-    if (!isCharacter(type) || expr.type === 'Literal' || expr.type === 'CastExpr' || !isConstant(expr)) return type;
+    if (!isCharacter(type) || expr.type === 'Literal' || expr.type === 'CastExpr' || !isConstant(expr) || this.formatsNumber(expr)) return type;
     const folded = this.scope.constantValue(expr);
     if (folded === undefined) return type;
     const bytes = folded.value === null || folded.value === undefined ? 0 : encoder.encode(String(folded.value)).length;
     return type.name === 'CHAR' ? oracleChar(bytes) : varchar2(bytes);
+  }
+
+  private formatsNumber(expr: Expression): boolean {
+    return expr.type === 'FunctionCall' && expr.name.toUpperCase() === 'TO_CHAR' && expr.args.length > 1 && isNumeric(this.typeOf(expr.args[0]));
   }
 
   private ruleType(expr: Expression): ColumnDataType {
@@ -228,6 +236,7 @@ class ExpressionTyper {
       case 'InExpr':
       case 'LikeExpr':
       case 'IsNullExpr':
+      case 'IsFloatingClassExpr':
         return parseOracleType('BOOLEAN');
       default:
         return varchar2(MAX_VARCHAR2_BYTES);
@@ -236,7 +245,7 @@ class ExpressionTyper {
 
   private literalType(expr: LiteralExpr): ColumnDataType {
     switch (expr.dataType) {
-      case 'number': return oracleNumber();
+      case 'number': return expr.binaryFloating ? parseOracleType(expr.binaryFloating) : oracleNumber();
       case 'string': return oracleChar(encoder.encode(String(expr.value)).length);
       case 'null': return oracleVarchar2(0);
       case 'boolean': return parseOracleType('BOOLEAN');
@@ -251,6 +260,8 @@ class ExpressionTyper {
     const declared = this.scope.columnType(expr);
     if (declared) return declared;
     if (expr.table) return varchar2(MAX_VARCHAR2_BYTES);
+    const floatingConstant = BINARY_FLOATING_CONSTANTS.get(expr.name.toUpperCase());
+    if (floatingConstant) return parseOracleType(floatingConstant.type);
     switch (expr.name.toUpperCase()) {
       case 'SYSDATE':
       case 'CURRENT_DATE':
@@ -351,13 +362,16 @@ class ExpressionTyper {
     const name = expr.name.toUpperCase();
     const args = expr.args;
     const argType = (index: number): ColumnDataType => (args[index] === undefined ? oracleVarchar2(0) : this.typeOf(args[index]));
+    if (expr.schema === undefined && CLOB_PRESERVING_FUNCTIONS.has(name) && args[0] !== undefined && argType(0).baseType === 'CLOB') return argType(0);
+    if (expr.schema?.toUpperCase() === 'DBMS_LOB' && name === 'SUBSTR') return oracleVarchar2(EXTENDED_VARCHAR2_BYTES);
     if (ARGUMENT_TYPED_FUNCTIONS.has(name)) {
       const type = argType(0);
       return isNumeric(type) ? numericResult([type]) : type;
     }
     if ((name === 'ROUND' || name === 'TRUNC') && args[0] !== undefined) {
       const type = argType(0);
-      return isTemporal(type) ? oracleDate() : numericResult([type]);
+      if (isTemporal(type)) return oracleDate();
+      return args.length > 1 ? oracleNumber() : numericResult([type]);
     }
     if (ORDERED_SET_FUNCTIONS.has(name)) {
       const ordered = expr.withinGroup?.[0];

@@ -78,13 +78,20 @@ export interface OracleNetColumn {
   readonly dataType: string;
 }
 
+export interface OracleNetLogonGreeting {
+  readonly previousLogon: string | null;
+  readonly versionBanner: readonly string[];
+}
+
 export interface OracleNetResult {
   readonly columns: OracleNetColumn[];
   readonly rows: unknown[][];
   readonly affectedRows?: number;
   readonly isQuery: boolean;
   readonly message?: string;
+  readonly report?: readonly string[];
   readonly currentSchema?: string;
+  readonly logon?: OracleNetLogonGreeting;
 }
 
 export type OracleNetRequest =

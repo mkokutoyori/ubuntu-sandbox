@@ -212,15 +212,9 @@ describe('ALTER TABLE', () => {
     expect(nameCol!.dataType.nullable).toBe(false);
   });
 
-  test('DROP column', () => {
-    exec('ALTER TABLE alter_test DROP COLUMN name');
-    const meta = db.storage.getTableMeta('SYS', 'ALTER_TEST');
-    expect(meta!.columns.length).toBe(1);
-    expect(meta!.columns[0].name).toBe('ID');
-    // Data should also lose the dropped column
-    const rows = db.storage.getRows('SYS', 'ALTER_TEST');
-    expect(rows[0].length).toBe(1);
-    expect(rows[0][0]).toBe(1);
+  test('DROP column of a table owned by SYS is ORA-12988 (measured on Oracle Free 23.26.4)', () => {
+    expect(() => exec('ALTER TABLE alter_test DROP COLUMN name')).toThrow(/ORA-12988/);
+    expect(db.storage.getTableMeta('SYS', 'ALTER_TEST')!.columns.length).toBe(2);
   });
 
   test('ALTER on non-existent table raises ORA-00942', () => {

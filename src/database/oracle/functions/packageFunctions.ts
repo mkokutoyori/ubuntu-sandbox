@@ -1,3 +1,4 @@
+import { RawValue } from './RawValue';
 import type { CellValue } from '../../engine/storage/BaseStorage';
 import { decodeRowid, type RowidParts } from '../executor/RowId';
 import { ORACLE_ERRORS, oracleErrorCode } from '../OracleConfig';
@@ -77,7 +78,7 @@ export const packageFunctions: SqlFunctionBundle = {
 
   'DBMS_STATS.GATHER_SCHEMA_STATS': () => null,
 
-  'DBMS_LOB.GETLENGTH': ([v]) => (v != null ? String(v).length : null),
+  'DBMS_LOB.GETLENGTH': ([v]) => (v != null ? (v instanceof RawValue ? String(v).length / 2 : String(v).length) : null),
 
   // UTL_FILE is intentionally absent: it is a PL/SQL-only package served by
   // UtlFileEngine through the interpreter, and is an invalid identifier in

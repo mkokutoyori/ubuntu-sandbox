@@ -9,13 +9,13 @@
 import { superuserAdmittedAsOsdba } from '@/network/devices/linux/OracleOsAuthentication';
 import { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import { SQLPlusSession } from '@/database/oracle/commands/SQLPlusSession';
+import type { SqlPlusRestrictLevel } from '@/database/oracle/commands/SqlPlusRestriction';
 import type { OsSecurityContext } from '@/database/oracle/security/types';
 import { installAllDemoSchemas } from '@/database/oracle/demo/DemoSchemas';
 import { captureOracleDelta, restoreOracleDelta, type OracleDelta } from '@/database/oracle/persistence/OracleStateDelta';
 import { ORACLE_CONFIG } from '@/database/oracle/OracleConfig';
 import { controlFileBody, mergeControlFileImage, parseControlFileImage, controlFileStructureOf } from '@/database/oracle/storage/ControlFileImage';
 import { OracleFilesystemSync } from '@/adapters/OracleFilesystemSync';
-import { wireSqlPlusSession } from './sqlPlusWiring';
 import { OracleRedoTransport } from '@/adapters/OracleRedoTransport';
 import { OracleManagedRecovery } from '@/adapters/OracleManagedRecovery';
 import { OracleBrokerDmon } from '@/adapters/OracleBrokerDmon';
@@ -33,6 +33,7 @@ import { DeviceConfigRegistry } from '@/terminal/subshells/rman/session/DeviceCo
 import { resolveRacMembership, joinOrCreateCluster, resetRacClusterRegistry } from '@/database/oracle/rac/RacClusterRegistry';
 import { attachRacCssAgent, _resetRacCssAgentAttachments } from '@/database/oracle/rac/RacCssAgent';
 import { attachRacCacheFusionAgent, _resetRacCacheFusionAgentAttachments } from '@/database/oracle/rac/RacCacheFusionAgent';
+import { DEFAULT_HOST_CLOCK, type OracleHostClock } from '@/database/oracle/time/OracleHostClock';
 
 const detachedOracleBuses: Map<string, IEventBus> = new Map();
 
@@ -88,12 +89,8 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
     // by the FS sync adapter without manual *ToDevice helper calls.
     db.instance.setEventBus(oracleBusFor(deviceId));
     db.instance.setDeviceId(deviceId);
-    const hostWithClock = dev as unknown as {
-      hostWallClock?: () => { nowMs(): number; zoneName(): string };
-    } | null;
-    if (typeof hostWithClock?.hostWallClock === 'function') {
-      db.instance.setHostClock(hostWithClock.hostWallClock());
-    }
+    const clock = hostClockOf(dev);
+    if (clock !== null) db.instance.setHostClock(clock);
     db.instance.setRecoveryAreaReclaimProbe(() => {
       const snapshot = DeviceCatalogRegistry.get(deviceId).listAll();
       if (snapshot.ok === false) return 0;
@@ -279,10 +276,7 @@ const SQL_ARGUMENT = /\b(select|insert|update|delete|merge|begin|exec|create|dro
 
 export interface SqlPlusInvocation {
   readonly connArgs: string[] | null;
-  readonly sqlSource: string;
-  readonly isSysdba: boolean;
   readonly startScript: string | null;
-  readonly silent: boolean;
 }
 
 export function readsStandardInput(line: string): boolean {
@@ -293,57 +287,35 @@ export function isSilentSqlPlus(args: readonly string[]): boolean {
   return args.some(arg => /^-s(ilent)?$/i.test(arg));
 }
 
-export function parseSqlPlusInvocation(args: readonly string[], stdin?: string): SqlPlusInvocation {
+function invocationWords(args: readonly string[]): { readonly options: readonly string[]; readonly startScript: string | null; readonly connectArg: string | undefined } {
   const scriptIndex = args.findIndex(a => a.startsWith('@') && a.length > 1);
   const startScript = scriptIndex === -1 ? null : [args[scriptIndex].slice(1), ...args.slice(scriptIndex + 1)].join(' ');
   const options = scriptIndex === -1 ? args : args.slice(0, scriptIndex);
+  return { options, startScript, connectArg: options.find(a => !a.startsWith('-') && (a.includes('/') || a.includes('@'))) };
+}
+
+export function parseSqlPlusInvocation(args: readonly string[]): SqlPlusInvocation {
+  const { options, startScript, connectArg } = invocationWords(args);
   const isSysdba = /^\s*\/\s+as\s+sysdba\s*$/i.test(options.filter(a => !a.startsWith('-')).join(' '));
-  const connectArg = options.find(a => !a.startsWith('-') && (a.includes('/') || a.includes('@')));
-  const piped = stdin === undefined || stdin.trim() === '' ? [] : [stdin.trimStart().replace(/\n?$/, '\n')];
-  const sqlSource = [
-    ...options.filter(a => a !== connectArg && !a.startsWith('-') && SQL_ARGUMENT.test(a)),
-    ...piped,
-  ].join('\n').trimStart();
   const bareUser = connectArg === undefined && !isSysdba
     ? options.find(a => !a.startsWith('-') && !SQL_ARGUMENT.test(a) && !/^(as|sysdba|sysoper)$/i.test(a))
     : undefined;
   const connArgs = isSysdba ? ['/', 'as', 'sysdba'] : connectArg ? [connectArg] : bareUser ? [bareUser] : null;
-  return { connArgs, sqlSource, isSysdba, startScript, silent: isSilentSqlPlus(args) };
+  return { connArgs, startScript };
+}
+
+export function sqlPlusBatchInput(args: readonly string[], stdin?: string): string[] {
+  const { options, connectArg } = invocationWords(args);
+  const statements = options
+    .filter(a => a !== connectArg && !a.startsWith('-') && SQL_ARGUMENT.test(a))
+    .flatMap(a => a.split(';').map(statement => statement.trim()).filter(Boolean).map(statement => `${statement};`));
+  const lines = stdin === undefined || stdin === '' ? [] : stdin.replace(/\r?\n$/, '').split(/\r?\n/);
+  return [...statements, ...lines];
 }
 
 export interface SqlPlusRun {
   readonly output: string;
   readonly exitCode: number;
-}
-
-export function runSqlPlusScript(deviceId: string, connArgs: string[], sqlSource: string, startScript: string | null = null, osCtx?: OsSecurityContext, options: SqlPlusSessionOptions = {}): SqlPlusRun {
-  const { session, loginOutput } = createSQLPlusSession(deviceId, connArgs, osCtx, options);
-  if (loginOutput.some(l => /^ERROR|ORA-\d/.test(l))) return { output: standardOutput(loginOutput), exitCode: 0 };
-  const device = EquipmentRegistry.getInstance().getById(deviceId);
-  if (device) wireSqlPlusSession(device, session, osCtx?.osUser);
-  const out: string[] = [];
-  let exitCode = 0;
-  const feed = (line: string): boolean => {
-    const result = session.processLine(line);
-    out.push(...result.output);
-    if (result.exit) exitCode = result.exitCode ?? 0;
-    return result.exit;
-  };
-  let exited = startScript !== null && feed(`@${startScript}`);
-  const lines = sqlSource.includes('\n')
-    ? sqlSource.split('\n')
-    : sqlSource.split(';').map(statement => statement.trim()).filter(Boolean).map(statement => (statement.startsWith('@') ? statement : `${statement};`));
-  for (const line of lines) {
-    if (exited) break;
-    exited = feed(line);
-  }
-  session.disconnect();
-  return { output: standardOutput(out), exitCode };
-}
-
-function standardOutput(lines: readonly string[]): string {
-  const text = lines.join('\n');
-  return lines.length > 0 && lines[lines.length - 1] === '' ? `${text}\n` : text;
 }
 
 /**
@@ -353,6 +325,13 @@ function standardOutput(lines: readonly string[]): string {
 export interface SqlPlusSessionOptions {
   readonly clientOnly?: boolean;
   readonly silent?: boolean;
+  readonly restrictLevel?: SqlPlusRestrictLevel;
+  readonly environment?: (name: string) => string | undefined;
+}
+
+function hostClockOf(device: unknown): OracleHostClock | null {
+  const host = device as { hostWallClock?: () => OracleHostClock } | null;
+  return typeof host?.hostWallClock === 'function' ? host.hostWallClock() : null;
 }
 
 export function createSQLPlusSession(
@@ -425,7 +404,9 @@ export function createSQLPlusSession(
   }
 
   session.setSilent(options.silent === true);
-  const banner = session.getBanner();
+  session.setRestrictLevel(options.restrictLevel ?? 0);
+  if (options.environment !== undefined) session.setEnvironment(options.environment);
+  const banner = session.getBanner(hostClockOf(localDevice) ?? DEFAULT_HOST_CLOCK);
   let loginOutput: string[] = [];
 
   // Parse sqlplus arguments:
@@ -459,18 +440,15 @@ export function createSQLPlusSession(
     // For `sqlplus sys/pw@host as sysdba` the credentials drive
     // password-file authentication; `sqlplus / as sysdba` is a local
     // bequeath connection (username/password empty → OS authentication).
-    loginOutput = session.login(username || 'SYS', password, true);
+    loginOutput = session.logOn(username || 'SYS', password, true);
   } else if (username) {
-    loginOutput = session.login(username, password);
-  } else {
-    // No credentials — just show banner, user can CONNECT later
-    loginOutput = ['Not connected.'];
+    loginOutput = session.logOn(username, password);
   }
 
   if (loginOutput[0] === 'ERROR:' && loginOutput[loginOutput.length - 1] !== '' && !session.passwordChangeOffered) loginOutput = session.errorReport(loginOutput.slice(1));
 
   // Connecting through a PDB service lands the session in that container.
-  if (connectIdentifier && localDevice && loginOutput.includes('Connected.')) {
+  if (connectIdentifier && localDevice && session.isConnected()) {
     const service = parseConnectIdentifier(localDevice, connectIdentifier)?.service;
     if (service) session.enterContainerIfPdb(service);
   }
@@ -774,6 +752,23 @@ export TNS_ADMIN=$ORACLE_HOME/network/admin
     [`${oracleHome}/lib/libsqlplus.so`]: '# SQL*Plus Library (stub)\n',
     [`${oracleHome}/lib/libnnz19.so`]: '# Oracle Security Library (stub)\n',
     [`${oracleHome}/lib/libocci.so`]: '# Oracle C++ Call Interface Library (stub)\n',
+
+    [`${oracleHome}/sqlplus/admin/glogin.sql`]: `--
+-- Copyright (c) 1988, 2005, Oracle.  All Rights Reserved.
+--
+-- NAME
+--   glogin.sql
+--
+-- DESCRIPTION
+--   SQL*Plus global login "site profile" file
+--
+--   Add any SQL*Plus commands here that are to be executed when a
+--   user starts SQL*Plus, or uses the SQL*Plus CONNECT command.
+--
+-- USAGE
+--   This script is automatically run
+--
+`,
 
     // ── Admin scripts ($ORACLE_HOME/rdbms/admin/) ─────────────
     [`${oracleHome}/rdbms/admin/catalog.sql`]:

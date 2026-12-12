@@ -300,7 +300,7 @@ export function runCp(ctx: ShellContext, args: readonly string[], stdin: string 
   const destinationName = request.targetDirectory ?? operands.pop() as string;
   if (operands.length === 0) {
     return usageFailure('cp', request.targetDirectory === null
-      ? `cp: missing destination file operand after ${quoteLocale(destinationName)}`
+      ? `cp: missing destination file operand after ${quoteShell(destinationName)}`
       : 'cp: missing file operand');
   }
   const copier = new Copier(ctx, request, stdin);

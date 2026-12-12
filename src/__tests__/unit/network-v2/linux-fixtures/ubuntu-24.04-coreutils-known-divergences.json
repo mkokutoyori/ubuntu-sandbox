@@ -1,0 +1,18 @@
+{
+ "6": {
+  "command": "ls -A /tmp/w",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "126": {
+  "command": "awk",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "127": {
+  "command": "awk '{' /tmp/w/a.txt",
+  "reason": "not reproduced yet, see TODO.md"
+ },
+ "182": {
+  "command": "printf '%d' abc",
+  "reason": "not reproduced yet, see TODO.md"
+ }
+}

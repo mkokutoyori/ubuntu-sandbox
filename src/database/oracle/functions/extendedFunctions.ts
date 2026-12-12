@@ -158,6 +158,29 @@ export const extendedFunctions: SqlFunctionBundle = {
   },
 
   'UTL_RAW.CAST_TO_RAW': ([v]) => (v == null ? null : rawCell([...encoder.encode(String(v))].map(b => b.toString(16).padStart(2, '0')).join(''))),
+  'UTL_RAW.LENGTH': ([v]) => (v == null ? null : String(v).length / 2),
+  EMPTY_CLOB: () => '',
+  EMPTY_BLOB: () => rawCell(''),
+  'DBMS_LOB.SUBSTR': ([v, amount, offset]) => {
+    if (v == null || amount == null || offset == null) return null;
+    const text = String(v);
+    const unit = v instanceof RawValue ? 2 : 1;
+    const start = (Number(offset) - 1) * unit;
+    const piece = text.slice(start, start + Number(amount) * unit);
+    return piece === '' ? null : v instanceof RawValue ? rawCell(piece) : piece;
+  },
+  'DBMS_LOB.INSTR': ([v, pattern, offset, occurrence]) => {
+    if (v == null || pattern == null) return null;
+    const text = String(v);
+    let from = Number(offset ?? 1) - 1;
+    for (let found = 0, position = -1; found < Number(occurrence ?? 1); found++) {
+      position = text.indexOf(String(pattern), from);
+      if (position < 0) return 0;
+      if (found === Number(occurrence ?? 1) - 1) return position + 1;
+      from = position + 1;
+    }
+    return 0;
+  },
   'UTL_RAW.CAST_TO_VARCHAR2': ([v]) => {
     if (v == null) return null;
     const hex = String(v);

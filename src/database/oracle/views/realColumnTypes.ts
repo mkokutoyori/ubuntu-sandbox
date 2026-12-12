@@ -1,5 +1,5 @@
 import type { ResultSet } from '../../engine/executor/ResultSet';
-import { oracleVarchar2, oracleChar, oracleNumber, type ColumnDataType } from '../../engine/catalog/DataType';
+import { oracleVarchar2, oracleChar, oracleNumber, oracleTimestamp, type ColumnDataType } from '../../engine/catalog/DataType';
 import overlay from './realColumnTypes.json';
 import notNull from './realNotNullColumns.json';
 
@@ -10,6 +10,7 @@ function typeOf(code: string): ColumnDataType | null {
   const body = code.slice(1);
   if (code[0] === 'V') return oracleVarchar2(Number(body));
   if (code[0] === 'C') return oracleChar(Number(body));
+  if (code[0] === 'T') return oracleTimestamp(Number(body));
   if (code[0] === 'N') {
     if (body === '') return oracleNumber();
     const [precision, scale] = body.split(',');

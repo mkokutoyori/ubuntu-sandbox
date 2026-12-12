@@ -57,8 +57,8 @@ describe('les deux portees de CROSSCHECK', () => {
   it('CROSSCHECK BACKUP couvre aussi les sauvegardes de journaux : un objet par piece, journaux compris', () => {
     twoKindsOfBackup();
     const out = rman('CROSSCHECK BACKUP;');
-    expect(objects(out)).toBe(2);
-    expect((out.match(/backup piece handle=/g) ?? []).length).toBe(2);
+    expect(objects(out)).toBe(3);
+    expect((out.match(/backup piece handle=/g) ?? []).length).toBe(3);
   });
 
   it('CROSSCHECK ARCHIVELOG ALL controle les fichiers de journaux, pas leurs sauvegardes', () => {

@@ -2,7 +2,7 @@
  * SQL*Plus without a connection against Oracle Database Free 23.26.4 (docker, batteries b117, b118, `sqlplus -s /nolog`): a SQL statement, a PL/SQL block, COMMIT, ROLLBACK, ALTER SESSION, SHOW PARAMETER and SHOW SGA answer `SP2-0640: Not connected`
  * (the simulator answered `ERROR: ORA-01012: not logged on`); DESCRIBE, EXECUTE and SHOW RECYCLEBIN answer SP2-0640 and then `SP2-0641: "<COMMAND>" requires connection to server`, PRINT only the SP2-0641 line pair;
  * SHOW USER prints `USER is ""`; a CONNECT that fails ends with a blank line, and when it replaced a live session `Warning: You are no longer connected to ORACLE.` follows, after which the session is not connected.
- * Not closed (TODO.md): the 23ai wording of ORA-01017 (`invalid credential or not authorized; logon denied`; the simulator announces 19c), SHOW ERRORS / SHOW PDBS offline (SP2-0641 lines), SHOW SPPARAMETER (SP2-0614 / SP2-1539), SHOW RELEASE offline (`release 0`).
+ * Not closed (TODO.md): the 23ai wording of ORA-01017 (`invalid credential or not authorized; logon denied`; the simulator announces 19c), SHOW PDBS offline (SP2-0641 lines; SHOW ERRORS offline is closed by probe-sqlplus-show-errors-measured-on-23-26), SHOW SPPARAMETER (SP2-0614 / SP2-1539), SHOW RELEASE offline (`release 0`).
  * Discrimination (git stash -- src/database): 6 of 6 cases fail before.
  */
 import { describe, it, expect, beforeEach } from 'vitest';

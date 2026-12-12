@@ -5,7 +5,7 @@ import { fnmatch } from './fs/Glob';
 import { lsHumanSize } from './LsLayout';
 import { formatLocalTime } from './system/SystemInfo';
 import { parseBlockSize, type BlockScale } from './coreutils/BlockSize';
-import { Streams, docsResult, quoteLocale, quotef, type CoreutilsRun } from './coreutils/CoreutilsKit';
+import { Streams, docsResult, quoteLocale, quoteShell, quotef, type CoreutilsRun } from './coreutils/CoreutilsKit';
 import type { INode } from './VirtualFileSystem';
 
 const BLOCK_BYTES = 4096;
@@ -78,7 +78,7 @@ function parseDuArguments(ctx: ShellContext, args: readonly string[]): { opts: D
       case 'c': case 'total': opts.total = true; break;
       case 'D': case 'H': case 'dereference-args': if (opts.dereference === 'none') opts.dereference = 'arguments'; break;
       case 'd': case 'max-depth': {
-        if (!/^-?\d+$/.test(argument ?? '')) return `du: invalid maximum depth '${argument ?? ''}'\n${TRY_HELP}`;
+        if (!/^-?\d+$/.test(argument ?? '')) return `du: invalid maximum depth ${quoteLocale(argument ?? '')}\n${TRY_HELP}`;
         opts.maxDepth = Number(argument) < 0 ? null : Number(argument);
         break;
       }
@@ -256,7 +256,7 @@ export function runDu(ctx: ShellContext, args: string[], stdin: string | undefin
     if (excluded(target.split('/').pop() ?? target, target)) continue;
     const absPath = ctx.vfs.normalizePath(target, ctx.cwd);
     if (!ctx.vfs.lstat(absPath)) {
-      fail(`du: cannot access ${quoteLocale(target)}: No such file or directory`);
+      fail(`du: cannot access ${quoteShell(target)}: No such file or directory`);
       continue;
     }
     const result = visit(absPath, target, 0, ctx.deviceOf?.(absPath), true);

@@ -31,7 +31,7 @@ describe('creating an encrypted tablespace requires an open wallet with an activ
   it('fails with ORA-28365 when no wallet has ever been created', () => {
     const { subShell: s } = boot('tde1');
     const out = sql(s,
-      "CREATE TABLESPACE secure_ts DATAFILE '/u01/app/oracle/oradata/ORCL/secure01.dbf' SIZE 1M ENCRYPTION USING 'AES256' ENCRYPT;");
+      "CREATE SMALLFILE TABLESPACE secure_ts DATAFILE '/u01/app/oracle/oradata/ORCL/secure01.dbf' SIZE 1M ENCRYPTION USING 'AES256' ENCRYPT;");
     expect(out).toMatch(/ORA-28365/);
     s.dispose();
   });
@@ -40,7 +40,7 @@ describe('creating an encrypted tablespace requires an open wallet with an activ
     const { subShell: s } = boot('tde2');
     sql(s, "ADMINISTER KEY MANAGEMENT CREATE KEYSTORE '/opt/oracle/wallet' IDENTIFIED BY \"WalletP@ss1\";");
     const out = sql(s,
-      "CREATE TABLESPACE secure_ts DATAFILE '/u01/app/oracle/oradata/ORCL/secure01.dbf' SIZE 1M ENCRYPTION USING 'AES256' ENCRYPT;");
+      "CREATE SMALLFILE TABLESPACE secure_ts DATAFILE '/u01/app/oracle/oradata/ORCL/secure01.dbf' SIZE 1M ENCRYPTION USING 'AES256' ENCRYPT;");
     expect(out).toMatch(/ORA-28365/);
     s.dispose();
   });
@@ -57,7 +57,7 @@ describe('creating an encrypted tablespace requires an open wallet with an activ
     expect(status).not.toContain('NO_MASTER_KEY');
 
     const out = sql(s,
-      "CREATE TABLESPACE secure_ts DATAFILE '/u01/app/oracle/oradata/ORCL/secure01.dbf' SIZE 1M ENCRYPTION USING 'AES256' ENCRYPT;");
+      "CREATE SMALLFILE TABLESPACE secure_ts DATAFILE '/u01/app/oracle/oradata/ORCL/secure01.dbf' SIZE 1M ENCRYPTION USING 'AES256' ENCRYPT;");
     expect(out).toContain('Tablespace created');
     s.dispose();
   });
@@ -70,7 +70,7 @@ describe('creating an encrypted tablespace requires an open wallet with an activ
     sql(s, "ADMINISTER KEY MANAGEMENT SET KEYSTORE CLOSE IDENTIFIED BY \"WalletP@ss1\";");
 
     const out = sql(s,
-      "CREATE TABLESPACE later_ts DATAFILE '/u01/app/oracle/oradata/ORCL/later01.dbf' SIZE 1M ENCRYPTION USING 'AES256' ENCRYPT;");
+      "CREATE SMALLFILE TABLESPACE later_ts DATAFILE '/u01/app/oracle/oradata/ORCL/later01.dbf' SIZE 1M ENCRYPTION USING 'AES256' ENCRYPT;");
     expect(out).toMatch(/ORA-28365/);
     s.dispose();
   });
@@ -86,8 +86,8 @@ describe('V$ENCRYPTED_TABLESPACES and DBA_TABLESPACES.ENCRYPTED reflect real sta
   it('an encrypted tablespace shows up in both views; a plain one does not', () => {
     const { subShell: s } = boot('tde5');
     withOpenWallet(s);
-    sql(s, "CREATE TABLESPACE secure_ts DATAFILE '/u01/app/oracle/oradata/ORCL/secure01.dbf' SIZE 1M ENCRYPTION USING 'AES256' ENCRYPT;");
-    sql(s, "CREATE TABLESPACE plain_ts DATAFILE '/u01/app/oracle/oradata/ORCL/plain01.dbf' SIZE 1M;");
+    sql(s, "CREATE SMALLFILE TABLESPACE secure_ts DATAFILE '/u01/app/oracle/oradata/ORCL/secure01.dbf' SIZE 1M ENCRYPTION USING 'AES256' ENCRYPT;");
+    sql(s, "CREATE SMALLFILE TABLESPACE plain_ts DATAFILE '/u01/app/oracle/oradata/ORCL/plain01.dbf' SIZE 1M;");
 
     const tbs = sql(s, "SELECT tablespace_name, encrypted FROM dba_tablespaces WHERE tablespace_name IN ('SECURE_TS','PLAIN_TS');");
     expect(tbs).toMatch(/SECURE_TS\s+YES/);
@@ -102,7 +102,7 @@ describe('V$ENCRYPTED_TABLESPACES and DBA_TABLESPACES.ENCRYPTED reflect real sta
   it('ALTER TABLESPACE ... ENCRYPTION ONLINE ENCRYPT re-encrypts an existing tablespace', () => {
     const { subShell: s } = boot('tde6');
     withOpenWallet(s);
-    sql(s, "CREATE TABLESPACE later_ts DATAFILE '/u01/app/oracle/oradata/ORCL/later01.dbf' SIZE 1M;");
+    sql(s, "CREATE SMALLFILE TABLESPACE later_ts DATAFILE '/u01/app/oracle/oradata/ORCL/later01.dbf' SIZE 1M;");
     expect(sql(s, "SELECT encrypted FROM dba_tablespaces WHERE tablespace_name = 'LATER_TS';")).toContain('NO');
 
     sql(s, 'ALTER TABLESPACE later_ts ENCRYPTION ONLINE ENCRYPT;');
@@ -118,8 +118,8 @@ describe('encrypted datafiles are unreadable plaintext at the OS/VFS level; unen
     sql(s, "ADMINISTER KEY MANAGEMENT CREATE KEYSTORE '/opt/oracle/wallet' IDENTIFIED BY \"WalletP@ss1\";");
     sql(s, "ADMINISTER KEY MANAGEMENT SET KEYSTORE OPEN IDENTIFIED BY \"WalletP@ss1\";");
     sql(s, "ADMINISTER KEY MANAGEMENT SET KEY USING TAG 'master-2026' IDENTIFIED BY \"WalletP@ss1\" WITH BACKUP;");
-    sql(s, "CREATE TABLESPACE secure_ts DATAFILE '/u01/app/oracle/oradata/ORCL/secure01.dbf' SIZE 1M ENCRYPTION USING 'AES256' ENCRYPT;");
-    sql(s, "CREATE TABLESPACE plain_ts DATAFILE '/u01/app/oracle/oradata/ORCL/plain01.dbf' SIZE 1M;");
+    sql(s, "CREATE SMALLFILE TABLESPACE secure_ts DATAFILE '/u01/app/oracle/oradata/ORCL/secure01.dbf' SIZE 1M ENCRYPTION USING 'AES256' ENCRYPT;");
+    sql(s, "CREATE SMALLFILE TABLESPACE plain_ts DATAFILE '/u01/app/oracle/oradata/ORCL/plain01.dbf' SIZE 1M;");
 
     const plainContent = srv.executeShellCommandSync('cat /u01/app/oracle/oradata/ORCL/plain01.dbf');
     expect(plainContent).toContain('PLAIN_TS');
@@ -137,7 +137,7 @@ describe('encrypted datafiles are unreadable plaintext at the OS/VFS level; unen
     sql(s, "ADMINISTER KEY MANAGEMENT CREATE KEYSTORE '/opt/oracle/wallet' IDENTIFIED BY \"WalletP@ss1\";");
     sql(s, "ADMINISTER KEY MANAGEMENT SET KEYSTORE OPEN IDENTIFIED BY \"WalletP@ss1\";");
     sql(s, "ADMINISTER KEY MANAGEMENT SET KEY USING TAG 'master-2026' IDENTIFIED BY \"WalletP@ss1\" WITH BACKUP;");
-    sql(s, "CREATE TABLESPACE later_ts DATAFILE '/u01/app/oracle/oradata/ORCL/later01.dbf' SIZE 1M;");
+    sql(s, "CREATE SMALLFILE TABLESPACE later_ts DATAFILE '/u01/app/oracle/oradata/ORCL/later01.dbf' SIZE 1M;");
 
     const before = srv.executeShellCommandSync('cat /u01/app/oracle/oradata/ORCL/later01.dbf');
     expect(before).toContain('LATER_TS');
@@ -177,7 +177,7 @@ describe('TDE is fully transparent to SQL: encrypted data reads and writes exact
     sql(s, "ADMINISTER KEY MANAGEMENT CREATE KEYSTORE '/opt/oracle/wallet' IDENTIFIED BY \"WalletP@ss1\";");
     sql(s, "ADMINISTER KEY MANAGEMENT SET KEYSTORE OPEN IDENTIFIED BY \"WalletP@ss1\";");
     sql(s, "ADMINISTER KEY MANAGEMENT SET KEY USING TAG 'master-2026' IDENTIFIED BY \"WalletP@ss1\" WITH BACKUP;");
-    sql(s, "CREATE TABLESPACE secure_ts DATAFILE '/u01/app/oracle/oradata/ORCL/secure01.dbf' SIZE 1M ENCRYPTION USING 'AES256' ENCRYPT;");
+    sql(s, "CREATE SMALLFILE TABLESPACE secure_ts DATAFILE '/u01/app/oracle/oradata/ORCL/secure01.dbf' SIZE 1M ENCRYPTION USING 'AES256' ENCRYPT;");
     const created = sql(s, 'CREATE TABLE vault (customer VARCHAR2(30)) TABLESPACE secure_ts;');
     expect(created).toContain('Table created');
     const inserted = sql(s, "INSERT INTO vault VALUES ('BOB');");

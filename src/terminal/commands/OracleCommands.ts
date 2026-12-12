@@ -413,7 +413,7 @@ export function handleExpdp(
   }
 
   const jobName = `SYS_EXPORT_${full ? 'FULL' : tables ? 'TABLE' : 'SCHEMA'}_01`;
-  addLine(`Connected to: Oracle Database ${ORACLE_CONFIG.VERSION} Enterprise Edition`);
+  addLine(`Connected to: ${db.instance.getVersionBanner()[0]}`);
   addLine(`Starting "${jobUser}"."${jobName}":`);
   addLine('');
 
@@ -537,7 +537,7 @@ export function handleImpdp(
 
   const importMode = tables ? 'TABLE' : schemas ? 'SCHEMA' : 'FULL';
   const jobName = `SYS_IMPORT_${importMode}_01`;
-  addLine(`Connected to: Oracle Database ${ORACLE_CONFIG.VERSION} Enterprise Edition`);
+  addLine(`Connected to: ${db.instance.getVersionBanner()[0]}`);
   addLine(`Master table "${jobUser}"."${jobName}" successfully loaded/unloaded`);
   addLine(`Starting "${jobUser}"."${jobName}":`);
   addLine('');

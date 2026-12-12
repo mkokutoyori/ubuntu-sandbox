@@ -147,6 +147,13 @@ export class FortiNavigator {
   }
 
   private descendChild(parent: FortiObject, words: readonly string[]): string {
+    if (words.length === 2 && parent.child(words[0])?.spec.keyOnConfigLine === true) {
+      const keyed = parent.child(words[0])!;
+      this.stack.push({ kind: 'table', table: keyed });
+      const opened = this.edit(words[1]);
+      if (opened !== EMPTY && !opened.startsWith(NEW_ENTRY_PREFIX)) this.stack.pop();
+      return opened;
+    }
     if (words.length !== 1) return FortiMessages.unknownPath(words.join(' '));
 
     const single = parent.childObject(words[0]);

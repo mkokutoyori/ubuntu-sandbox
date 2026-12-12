@@ -111,7 +111,7 @@ describe('remote AS SYSDBA authenticates against the password file', () => {
   it('sys with the correct password connects', () => {
     const { client } = lan();
     const r = SqlPlusSubShell.create(client, ezSysdba('10.0.0.2', 'sys', 'oracle'));
-    expect(r.loginOutput.join('\n')).toContain('Connected.');
+    expect(r.loginOutput.join('\n')).toContain('Connected to:');
     r.subShell.dispose();
   });
 
@@ -138,7 +138,7 @@ describe('remote AS SYSDBA authenticates against the password file', () => {
     admin.dispose();
 
     const ok = SqlPlusSubShell.create(client, ezSysdba('10.0.0.2', 'appdba', 'Strong1#'));
-    expect(ok.loginOutput.join('\n')).toContain('Connected.');
+    expect(ok.loginOutput.join('\n')).toContain('Connected to:');
     ok.subShell.dispose();
 
     const bad = SqlPlusSubShell.create(client, ezSysdba('10.0.0.2', 'appdba', 'nope'));

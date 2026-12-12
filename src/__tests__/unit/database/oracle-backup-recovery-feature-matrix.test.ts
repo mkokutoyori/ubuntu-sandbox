@@ -161,10 +161,11 @@ describe('incremental backup', () => {
     expect(output).toContain('starting incremental level 0 datafile backup set');
   });
 
-  it('a cumulative level 1 is announced as cumulative and listed as level 1', async () => {
+  it('a cumulative level 1 is announced as a level 1 set, as the real tool does, and listed as level 1', async () => {
     await rman('BACKUP INCREMENTAL LEVEL 0 DATABASE;');
     const output = await rman('BACKUP INCREMENTAL LEVEL 1 CUMULATIVE DATABASE;');
-    expect(output).toContain('starting cumulative incremental level 1 datafile backup set');
+    expect(output).toContain('starting incremental level 1 datafile backup set');
+    expect(output).not.toContain('cumulative incremental');
     expect(output).toContain('Finished backup at');
   });
 

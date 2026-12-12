@@ -46,7 +46,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
   oracle('test-ecriture-sauvegarde', PRD, "touch /backup/ecriture-test\nstat -c '%n %y' /backup/ecriture-test\nsleep 3\ntouch /backup/ecriture-test\nstat -c '%n %y' /backup/ecriture-test\nrm /backup/ecriture-test", [/ecriture-test/]),
   sql('sante', '@/home/oracle/scripts/health.sql', [/SHOP_DATA/, /SHOP_IDX/, /NOARCHIVELOG/]),
   sql('identite-base', 'SELECT name, dbid, log_mode, open_mode FROM v$database;', [/ORCL\s+\d{6,}\s+NOARCHIVELOG/], { capture: { DBID: /ORCL\s+(\d{6,})\s+NOARCHIVELOG/ } }),
-  sql('fichiers', 'SELECT file#, name FROM v$datafile ORDER BY 1;\nSELECT name FROM v$controlfile;\nSELECT group#, members, status FROM v$log;', [/shop_data01\.dbf/, /control01\.ctl/, /control02\.ctl/]),
+  sql('fichiers', 'COLUMN name FORMAT A50\nSELECT file#, name FROM v$datafile ORDER BY 1;\nSELECT name FROM v$controlfile;\nSELECT group#, members, status FROM v$log;', [/shop_data01\.dbf/, /control01\.ctl/, /control02\.ctl/]),
 
   rman('noarchivelog-refus', 'BACKUP DATABASE;', [/RMAN-06149: cannot BACKUP DATABASE in NOARCHIVELOG mode/], { forbids: [/piece handle/] }),
   sql('passage-archivelog', '@/home/oracle/scripts/03_archivelog.sql', [/Database log mode\s+Archive Mode/], { head: 4, tail: 9 }),
@@ -64,7 +64,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
   rman('premiere-sauvegarde', "BACKUP DATABASE PLUS ARCHIVELOG TAG 'PREMIERE';", [/Finished backup/, /piece handle=\/backup\/ORCL_/, /tag=PREMIERE/], { forbids: [/RMAN-0\d{4}: (?!00571|00569)/] }),
   rman('liste-sauvegardes', 'LIST BACKUP SUMMARY;\nREPORT SCHEMA;\nREPORT NEED BACKUP;', [/PREMIERE/, /SHOP_DATA/, /Report of files that must be backed up/], { head: 14, tail: 14 }),
   root('preuve-par-le-fil', 'BKP-HQ', 'ls -ln /srv/backup/rman', [/54321\s+54321/, /ORCL_\d{8}_/, /cf_c-\d+-\d{8}-\d\d/]),
-  sql('vues-sauvegardes', 'SELECT handle, status FROM v$backup_piece;\nSELECT session_key, input_type, status FROM v$rman_backup_job_details;', [/\/backup\/ORCL_/, /COMPLETED/], undefined),
+  sql('vues-sauvegardes', 'COLUMN handle FORMAT A45\nSELECT handle, status FROM v$backup_piece;\nSELECT session_key, input_type, status FROM v$rman_backup_job_details;', [/\/backup\/ORCL_/, /COMPLETED/], undefined),
 
   oracle('ecriture-scripts', PRD, [
     `mkdir -p ${LOGS}`,
@@ -125,13 +125,13 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
 
   sql('audit-echecs', 'AUDIT SESSION WHENEVER NOT SUCCESSFUL;', [/Audit succeeded\./]),
   root('acces-intrus', PRD, 'useradd -m stagiaire\nsudo -u stagiaire rman target /', [/RMAN-04005/, /ORA-01031/], { forbids: [/connected to target database/] }),
-  sql('acces-audit', 'SELECT os_username, returncode FROM dba_audit_trail WHERE returncode = 1031;', [/stagiaire/, /1031/]),
+  sql('acces-audit', 'COLUMN os_username FORMAT A15\nSELECT os_username, returncode FROM dba_audit_trail WHERE returncode = 1031;', [/stagiaire/, /1031/]),
   oracle('journal-alerte', PRD, `grep -i "failed sysdba logon" ${ALERT_LOG} | tail -2`, [/stagiaire/]),
 
   root('dr-tunnel', 'FGT-HQ', 'get vpn ipsec tunnel summary', [/'to-dr'.*selectors\(total,up\): 1\/1/]),
   sql('dr-nomount', 'SHUTDOWN IMMEDIATE\nSTARTUP NOMOUNT', [/ORACLE instance started/], undefined, STB),
   rman('dr-duplicate', 'CONNECT AUXILIARY sys/oracle@10.20.30.10:1521/ORCL;\nDUPLICATE TARGET DATABASE FOR STANDBY FROM ACTIVE DATABASE DORECOVER NOFILENAMECHECK;', [/connected to auxiliary database/, /alter database mount standby database/, /Finished Duplicate Db/], { head: 12, tail: 6 }),
-  sql('dr-role', 'SELECT database_role, open_mode, log_mode FROM v$database;\nSELECT file#, name FROM v$datafile ORDER BY 1;', [/PHYSICAL STANDBY\s+MOUNTED\s+ARCHIVELOG/, /shop_data01\.dbf/], undefined, STB),
+  sql('dr-role', 'SELECT database_role, open_mode, log_mode FROM v$database;\nCOLUMN name FORMAT A50\nSELECT file#, name FROM v$datafile ORDER BY 1;', [/PHYSICAL STANDBY\s+MOUNTED\s+ARCHIVELOG/, /shop_data01\.dbf/], undefined, STB),
   sql('dr-expedition', "ALTER SYSTEM SET log_archive_dest_2='SERVICE=10.20.30.10:1521/ORCL ASYNC VALID_FOR=(ONLINE_LOGFILES,PRIMARY_ROLE) DB_UNIQUE_NAME=ORCL_STB' SCOPE=BOTH;\nALTER SYSTEM SET log_archive_dest_state_2=ENABLE SCOPE=BOTH;", [/System altered/]),
   sql('dr-application', 'ALTER DATABASE RECOVER MANAGED STANDBY DATABASE DISCONNECT FROM SESSION;', [/Database altered/], undefined, STB),
   sql('dr-journaux-standby-prd', "ALTER DATABASE ADD STANDBY LOGFILE GROUP 11 ('/u01/app/oracle/oradata/ORCL/srl11.log') SIZE 50M;\nSELECT group#, thread#, bytes, status FROM v$standby_log;", [/Database altered/, /11\s+1\s+52428800\s+UNASSIGNED/]),
@@ -142,7 +142,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
   sql('dr-niveau', 'SELECT protection_mode, protection_level FROM v$database;', [/MAXIMUM AVAILABILITY\s+MAXIMUM AVAILABILITY/]),
   oracle('dr-fsfo', 'BKP-HQ', "dgmgrl sys/oracle@10.10.30.10:1521/ORCL <<'E'\nENABLE FAST_START FAILOVER;\nSHOW FAST_START FAILOVER;\nSTART OBSERVER observateur1;\nE", [/Enabled in Zero Data Loss Mode\./, /Observer started/, /Active Target:\s+ORCL_STB/, /Threshold:\s+30 seconds/]),
   oracle('dr-observateur', 'BKP-HQ', "dgmgrl sys/oracle@10.10.30.10:1521/ORCL <<'E'\nSHOW OBSERVER;\nE", [/Observer "observateur1" - Master/, /Last Ping to Primary:\s+\d+ seconds? ago/], { advanceMs: 9000 }),
-  sql('dr-commande', "INSERT INTO shop.orders VALUES (3001, 2, SYSDATE, 'NEW', 42);\nCOMMIT;\nALTER SYSTEM SWITCH LOGFILE;\nINSERT INTO shop.orders VALUES (3002, 3, SYSDATE, 'NEW', 17);\nCOMMIT;\nSELECT dest_id, status, destination FROM v$archive_dest WHERE dest_id <= 2;", [/10\.20\.30\.10:1521\/ORCL/, /VALID/]),
+  sql('dr-commande', "INSERT INTO shop.orders VALUES (3001, 2, SYSDATE, 'NEW', 42);\nCOMMIT;\nALTER SYSTEM SWITCH LOGFILE;\nINSERT INTO shop.orders VALUES (3002, 3, SYSDATE, 'NEW', 17);\nCOMMIT;\nCOLUMN destination FORMAT A40\nSELECT dest_id, status, destination FROM v$archive_dest WHERE dest_id <= 2;", [/10\.20\.30\.10:1521\/ORCL/, /VALID/]),
   sql('dr-lecture', 'SELECT COUNT(*) AS logs_appliques FROM v$archived_log WHERE applied = \'YES\';\nALTER DATABASE RECOVER MANAGED STANDBY DATABASE CANCEL;\nALTER DATABASE OPEN READ ONLY;\nSELECT COUNT(*) AS commande_3001 FROM shop.orders WHERE order_id = 3001;\nSELECT COUNT(*) AS commande_3002 FROM shop.orders WHERE order_id = 3002;', [/LOGS_APPLIQUES/, /COMMANDE_3001/, /COMMANDE_3002/, /READ ONLY|Database altered/], undefined, STB),
   sql('dr-sinistre', 'SHUTDOWN ABORT', [/ORACLE instance shut down/]),
   sql('dr-bascule', 'SHUTDOWN IMMEDIATE\nSTARTUP MOUNT\nALTER DATABASE FAILOVER TO ORCL;\nALTER DATABASE OPEN;\nSELECT database_role, open_mode FROM v$database;\nSELECT COUNT(*) AS commande_3001 FROM shop.orders WHERE order_id = 3001;\nSELECT COUNT(*) AS commande_3002 FROM shop.orders WHERE order_id = 3002;', [/PRIMARY\s+READ WRITE/, /COMMANDE_3001/, /COMMANDE_3002/], undefined, STB),

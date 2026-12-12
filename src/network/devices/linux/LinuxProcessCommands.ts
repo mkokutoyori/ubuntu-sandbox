@@ -348,7 +348,7 @@ export function cmdKill(args: string[], ctx: ProcessCmdContext): KillResult {
   }
 
   if (pidArgs.length === 0) {
-    return { output: 'kill: not enough arguments', exitCode: 2 };
+    return { output: 'kill: usage: kill [-s sigspec | -n signum | -sigspec] pid | jobspec ... or kill -l [sigspec]', exitCode: 2 };
   }
 
   // Self-kill with a terminating signal: bash exits with 128+signum

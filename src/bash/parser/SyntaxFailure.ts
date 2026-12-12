@@ -18,7 +18,7 @@ const LEXER_CLOSERS: ReadonlyArray<readonly [string, string, boolean]> = [
   ['single-quoted', "'", false],
   ['double-quoted', '"', false],
   ['backtick', '`', false],
-  ['arithmetic substitution', ')', true],
+  ['arithmetic substitution', ')', false],
   ['command substitution', ')', true],
   ['variable expansion', '}', false],
   ['process substitution', ')', true],
@@ -30,7 +30,9 @@ function sourceLine(source: string, line: number, firstLine: number): string {
 }
 
 function endOfFileLine(source: string, firstLine: number): number {
-  return source.split('\n').length + firstLine - 1;
+  const lines = source.split('\n');
+  if (lines[lines.length - 1] === '') lines.pop();
+  return lines.length + firstLine;
 }
 
 function dashUnmatched(closer: string, line: number, endLine: number, arithmetic = false): { line: number; text: string } {

@@ -12,7 +12,7 @@ import {
   type IRmanOracleContext, type RmanEvent,
 } from '@/terminal/subshells/rman';
 
-function makeCtx(): IRmanOracleContext {
+function makeCtx(state: 'OPEN' | 'MOUNT' = 'OPEN'): IRmanOracleContext {
   return {
     dbId: DbId.DEFAULT, dbName: 'ORCL',
     vfs: {
@@ -23,15 +23,15 @@ function makeCtx(): IRmanOracleContext {
       { fileNo: 1, path: '/u01/oradata/ORCL/system01.dbf', sizeBytes: 1_000, tablespace: 'SYSTEM' },
     ],
     getSpfileParam: () => undefined,
-    getInstanceState: () => 'OPEN',
+    getInstanceState: () => state,
   } as unknown as IRmanOracleContext;
 }
 
 describe('BACKUP NOT BACKED UP n TIMES', () => {
   beforeEach(() => BackupKey._reset());
 
-  it('skips datafiles already backed up n times', () => {
-    const s = new RmanSession(new RmanSessionOptionsBuilder().build(), makeCtx());
+  it('skips datafiles already backed up n times, on a mounted database', () => {
+    const s = new RmanSession(new RmanSessionOptionsBuilder().build(), makeCtx('MOUNT'));
     s.connect();
     s.processLine('BACKUP DATABASE');           // count = 1
     s.processLine('BACKUP DATABASE');           // count = 2

@@ -37,7 +37,7 @@ describe('sqlplus launch', () => {
   it('witness: hr@//localhost:1521/ORCL asks the password and connects', async () => {
     const shell = await launch('sqlplus hr@//localhost:1521/ORCL');
     expect((shell as unknown as { initialPendingInput: { promptText: string } }).initialPendingInput.promptText).toBe('Enter password: ');
-    expect((await type(shell, 'hr')).output).toContain('Connected.');
+    expect((await type(shell, 'hr')).output).toContain('Connected to:');
   });
   it('@name is a script: SP2-0310 first, then Enter user-name:, no connect error', async () => {
     const shell = await launch('sqlplus @hr://localhost:1521/ORCL');
@@ -45,7 +45,7 @@ describe('sqlplus launch', () => {
     expect(banner(shell)).not.toContain('ORA-12545');
     expect(shell.getPrompt()).toBe('Enter user-name: ');
     expect((await type(shell, 'hr')).pendingInput).toMatchObject({ kind: 'password' });
-    expect((await type(shell, 'hr')).output).toContain('Connected.');
+    expect((await type(shell, 'hr')).output).toContain('Connected to:');
   });
   it('a bare sqlplus asks for the user name', async () => {
     const shell = await launch('sqlplus');

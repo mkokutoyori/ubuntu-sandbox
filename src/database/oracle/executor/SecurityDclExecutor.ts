@@ -355,7 +355,7 @@ export class SecurityDclExecutor {
       const upper = name.toUpperCase();
       if (!this.catalog.roleExists(upper) && !ORACLE_SYSTEM_PRIVILEGES.has(upper) && !isAdministrativePrivilege(upper)) {
         if (/\s/.test(upper)) throw new OracleError(990, 'missing or invalid privilege');
-        throw this.failure(ORACLE_ERRORS.ORA_01919, upper);
+        throw this.failure(this.privileges.mayGrantAnyRole() ? ORACLE_ERRORS.ORA_01919 : ORACLE_ERRORS.ORA_01924, upper);
       }
     }
   }
@@ -467,7 +467,7 @@ export class SecurityDclExecutor {
           if (catalog.roleExists(entry.name)) {
             const hadRole = catalog.getRoleGrants().some(r => r.grantee === granteeU && r.role === privU);
             if (!hadRole && !entry.fromAll) {
-              throw new OracleError(1951, `ROLE '${privU}' not granted to '${granteeU}'`);
+              throw oracleFailure(ORACLE_ERRORS.ORA_01951, privU, granteeU);
             }
             catalog.revokeRole(grantee, entry.name);
           } else if (isAdministrativePrivilege(entry.name)) {
@@ -728,19 +728,24 @@ export class SecurityDclExecutor {
   // ── COMMENT ON … IS … ────────────────────────────────────────────
 
   executeComment(stmt: CommentStatement): ResultSet {
-    const schema = this.resolveSchema(stmt.schema);
+    const written = { schema: this.resolveSchema(stmt.schema), name: stmt.tableName.toUpperCase() };
+    const resolved = followSynonyms(this.storage, written, {
+      exists: ({ schema: owner, name: object }) => this.storage.tableExists(owner, object) || this.storage.viewExists(owner, object),
+      publicFallback: stmt.schema === undefined,
+    });
+    const schema = resolved.schema;
     // Commenting on a foreign schema requires COMMENT ANY TABLE.
-    this.privileges.requireTableOperation(schema, stmt.tableName, 'COMMENT ANY TABLE', []);
-    const tableName = stmt.tableName.toUpperCase();
+    this.privileges.requireTableOperation(schema, resolved.name, 'COMMENT ANY TABLE', [], 'COMMENT');
+    const tableName = resolved.name;
     const meta = this.storage.getTableMeta(schema, tableName);
     if (meta == null && !this.grantableObjectExists(schema, tableName)) throw missingRelation(schema, tableName);
     if (stmt.target === 'COLUMN' && stmt.columnName && meta != null && !meta.columns.some(column => column.name.toUpperCase() === stmt.columnName!.toUpperCase())) {
       throw this.failure(ORACLE_ERRORS.ORA_00904, stmt.columnName.toUpperCase());
     }
     if (stmt.target === 'COLUMN' && stmt.columnName) {
-      this.catalog.setColumnComment(schema, stmt.tableName, stmt.columnName, stmt.text);
+      this.catalog.setColumnComment(schema, tableName, stmt.columnName, stmt.text);
     } else {
-      this.catalog.setTableComment(schema, stmt.tableName, stmt.text);
+      this.catalog.setTableComment(schema, tableName, stmt.text);
     }
     return emptyResult('Comment created.');
   }

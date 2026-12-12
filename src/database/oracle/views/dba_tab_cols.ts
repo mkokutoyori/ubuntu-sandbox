@@ -17,8 +17,8 @@ const DATE_COLUMNS: ReadonlySet<string> = new Set(['LAST_ANALYZED']);
 registerView({
   name: 'DBA_TAB_COLS',
   comment: 'Table columns including hidden / invisible / system-generated',
-  query({ storage }) {
-    const rows = tableColumnRecords(storage).map(record => TAB_COLS_LAYOUT.map(name => {
+  query({ storage, instance }) {
+    const rows = tableColumnRecords(storage, instance.statistics).map(record => TAB_COLS_LAYOUT.map(name => {
       switch (name) {
         case 'HIDDEN_COLUMN': return record.invisible ? 'YES' : 'NO';
         case 'VIRTUAL_COLUMN': return record.virtual ? 'YES' : 'NO';
@@ -31,7 +31,7 @@ registerView({
       }
     }));
     return queryResult(
-      TAB_COLS_LAYOUT.map(name => (name === 'DATA_DEFAULT' ? col.long(name) : NUMBER_COLUMNS.has(name) ? col.num(name) : DATE_COLUMNS.has(name) ? col.date(name) : col.str(name, name === 'DATA_DEFAULT' || name === 'QUALIFIED_COL_NAME' || name === 'DATA_DEFAULT_VC' ? 4000 : 128))),
+      TAB_COLS_LAYOUT.map(name => (name === 'DATA_DEFAULT' ? col.long(name) : NUMBER_COLUMNS.has(name) ? col.num(name) : DATE_COLUMNS.has(name) ? col.date(name) : col.str(name, name === 'DATA_DEFAULT' || name === 'QUALIFIED_COL_NAME' || name === 'DATA_DEFAULT_VC' ? 4000 : name === 'LOW_VALUE' || name === 'HIGH_VALUE' ? 2000 : 128))),
       rows,
     );
   },

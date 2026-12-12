@@ -108,7 +108,10 @@ export const SYSTEM_VDOM_LINK: FortiTableSpec = {
       ], 'vcluster1'),
       availableWhen: (object) => (object.setting('system ha', 'mode')[0] ?? 'standalone') !== 'standalone',
     },
-    enable('type', 'VDOM link type.'),
+    choice('type', 'VDOM link type: PPP or Ethernet.', [
+      { keyword: 'ppp', description: 'PPP VDOM link.' },
+      { keyword: 'ethernet', description: 'Ethernet VDOM link.' },
+    ], 'ppp'),
   ],
   onCommit(object, context) {
     context.device.applyVdomLink(object.key);

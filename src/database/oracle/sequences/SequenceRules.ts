@@ -38,6 +38,7 @@ export function createSequenceMeta(name: string, options: SequenceOptions): Sequ
   const maxValue = typeof options.maxValue === 'number' ? options.maxValue : (descending ? -1 : SEQUENCE_CEILING);
   const startWith = options.startWith ?? (descending ? maxValue : minValue);
   const cache = options.cache === 'NOCACHE' ? 0 : (options.cache ?? DEFAULT_SEQUENCE_CACHE);
+  if (options.cycle === true && !descending && typeof options.maxValue !== 'number') refuse(ORACLE_ERRORS.ORA_04015);
   validateBounds({ incrementBy, minValue, maxValue, cache });
   if (startWith < minValue) refuse(ORACLE_ERRORS.ORA_04006);
   if (startWith > maxValue) refuse(ORACLE_ERRORS.ORA_04008);
@@ -51,7 +52,7 @@ export function alterSequenceMeta(sequence: SequenceMeta, options: SequenceOptio
   const maxValue = options.maxValue === 'NOMAXVALUE' ? (incrementBy < 0 ? -1 : SEQUENCE_CEILING) : (options.maxValue ?? sequence.maxValue);
   const cache = options.cache === 'NOCACHE' ? 0 : (options.cache ?? sequence.cache);
   validateBounds({ incrementBy, minValue, maxValue, cache }, (sequence.issued ?? 0) > 0 ? sequence.currentValue : undefined);
-  if ((sequence.issued ?? 0) > 0) sequence.cacheFlushedAt = { lastNumber: sequence.currentValue + incrementBy, issued: sequence.issued ?? 0 };
+  sequence.cacheFlushedAt = { lastNumber: sequence.currentValue + incrementBy, issued: sequence.issued ?? 0 };
   sequence.incrementBy = incrementBy;
   sequence.minValue = minValue;
   sequence.maxValue = maxValue;

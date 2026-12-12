@@ -1,0 +1,59 @@
+COLUMN	 b ON
+FOLD_AFTER 1 
+
+A B
+- -
+C
+-
+a b
+c
+
+a b
+c
+
+COLUMN	 b ON
+FOLD_AFTER 1 
+
+A B
+- -
+C
+-
+a b
+c
+
+a b
+c
+
+COLUMN	 b ON
+FOLD_BEFORE 1 
+
+A
+-
+B C
+- -
+a
+b c
+
+a
+b c
+
+COLUMN	 b ON
+FOLD_BEFORE 1 
+
+A
+-
+B C
+- -
+a
+b c
+
+
+A B C
+- - -
+a b c
+a b c
+
+A B C
+- - -
+a b c
+a b c

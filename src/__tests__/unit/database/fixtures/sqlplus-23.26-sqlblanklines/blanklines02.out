@@ -1,0 +1,32 @@
+[after dot]
+[after two dots]
+  1* select 1 a
+
+	 B
+----------
+	 2
+  1  select 2 b
+  2
+  3
+  4
+  5  from dual
+  6
+  7*
+
+	 C
+----------
+	 3
+  .
+  *
+ERROR at line 3:
+ORA-00923: FROM keyword not found where expected
+Help: https://docs.oracle.com/error-help/db/ora-00923/
+
+
+  1  select 4 d
+  2
+  3    .
+  4  list
+  5  select 5 e
+  6
+  7* from dual

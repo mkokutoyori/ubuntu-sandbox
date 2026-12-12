@@ -42,7 +42,7 @@
    "index": 6,
    "command": "show full",
    "prompt": "vr-fortinet (d1) #",
-   "output": "config dlp dictionary\n    edit \"d1\"\n        set uuid 50daf5a0-f429-51f1-0f85-a86fdbbd961d\n        set match-type match-any\n        set match-around disable\n        set comment ''\n    next\nend"
+   "output": "config dlp dictionary\n    edit \"d1\"\n        set uuid 01215342-f4fb-51f1-5dc1-15805cd6c647\n        set match-type match-any\n        set match-around disable\n        set comment ''\n    next\nend"
   },
   {
    "index": 7,
@@ -192,7 +192,7 @@
    "index": 31,
    "command": "show",
    "prompt": "vr-fortinet (d1) #",
-   "output": "config dlp dictionary\n    edit \"d1\"\n        set uuid 50daf5a0-f429-51f1-0f85-a86fdbbd961d\n        set match-around enable\n        set comment \"x\"\n    next\nend"
+   "output": "config dlp dictionary\n    edit \"d1\"\n        set uuid 01215342-f4fb-51f1-5dc1-15805cd6c647\n        set match-around enable\n        set comment \"x\"\n    next\nend"
   },
   {
    "index": 32,
@@ -228,7 +228,7 @@
    "index": 37,
    "command": "show",
    "prompt": "vr-fortinet (sensor) #",
-   "output": "config dlp sensor\n    edit \"zz1\"\n    next\n    edit \"0\"\n    next\nend"
+   "output": "config dlp sensor\nend"
   },
   {
    "index": 38,
@@ -648,7 +648,7 @@
    "index": 107,
    "command": "show",
    "prompt": "vr-fortinet (profile) #",
-   "output": "config emailfilter profile\n    edit \"sniffer-profile\"\n        set comment \"Malware and phishing URL monitoring.\"\n        config imap\n        end\n        config pop3\n        end\n        config smtp\n        end\n    next\n    edit \"default\"\n        set comment \"Malware and phishing URL filtering.\"\n        config imap\n        end\n        config pop3\n        end\n        config smtp\n        end\n    next\n    edit \"zz1\"\n        config imap\n        end\n        config pop3\n        end\n        config smtp\n        end\n    next\n    edit \"1\"\n        config imap\n        end\n        config pop3\n        end\n        config smtp\n        end\n    next\nend"
+   "output": "config emailfilter profile\n    edit \"sniffer-profile\"\n        set comment \"Malware and phishing URL monitoring.\"\n        config imap\n        end\n        config pop3\n        end\n        config smtp\n        end\n    next\n    edit \"default\"\n        set comment \"Malware and phishing URL filtering.\"\n        config imap\n        end\n        config pop3\n        end\n        config smtp\n        end\n    next\nend"
   },
   {
    "index": 108,
@@ -918,7 +918,7 @@
    "index": 152,
    "command": "show",
    "prompt": "vr-fortinet (profile) #",
-   "output": "config icap profile\n    edit \"default\"\n        config icap-headers\n            edit 1\n                set name \"X-Authenticated-User\"\n                set content \"$auth_user_uri\"\n                set base64-encoding enable\n            next\n            edit 2\n                set name \"X-Authenticated-Groups\"\n                set content \"$auth_group_uri\"\n                set base64-encoding enable\n            next\n        end\n    next\n    edit \"zz1\"\n    next\n    edit \"1\"\n    next\nend"
+   "output": "config icap profile\n    edit \"default\"\n        config icap-headers\n            edit 1\n                set name \"X-Authenticated-User\"\n                set content \"$auth_user_uri\"\n                set base64-encoding enable\n            next\n            edit 2\n                set name \"X-Authenticated-Groups\"\n                set content \"$auth_group_uri\"\n                set base64-encoding enable\n            next\n        end\n    next\nend"
   },
   {
    "index": 153,
@@ -1410,7 +1410,7 @@
    "index": 234,
    "command": "show",
    "prompt": "vr-fortinet (profile) #",
-   "output": "config casb profile\n    edit \"default\"\n    next\n    edit \"zz1\"\n    next\n    edit \"1\"\n    next\nend"
+   "output": "config casb profile\n    edit \"default\"\n    next\nend"
   },
   {
    "index": 235,
@@ -1572,13 +1572,13 @@
    "index": 261,
    "command": "next",
    "prompt": "vr-fortinet (sc1) #",
-   "output": ""
+   "output": "Must configure fsso agent or domain controller setting\nobject check operator error, -56, discard the setting\nCommand fail. Return code 1"
   },
   {
    "index": 262,
    "command": "delete sc1",
    "prompt": "vr-fortinet (scheme) #",
-   "output": ""
+   "output": "delete table entry sc1 unset oper error ret=-3\nCommand fail. Return code -3"
   },
   {
    "index": 263,

@@ -28,7 +28,7 @@ registerView({
           8192, null, null, null,
           'NO', 'YES', 'NO', 'NO', 'NO',
           'YES', typeName === 'CLOB' || typeName === 'NCLOB' ? 'ENDIAN NEUTRAL' : 'NOT APPLICABLE',
-          'NO', 'YES', 'YES', 'DEFAULT', null, 'NO', 4000,
+          'NO', (t.tablespace ?? 'USERS').toUpperCase() === 'SYSTEM' ? 'NO' : 'YES', 'YES', 'DEFAULT', null, 'NO', 4000,
         ]);
       });
     }

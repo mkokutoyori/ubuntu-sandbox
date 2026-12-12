@@ -1,5 +1,5 @@
 import type { Expression, SelectStatement, TableRef } from '../../engine/parser/ASTNode';
-import type { ViewMeta } from '../../engine/storage/BaseStorage';
+import type { ViewMeta, ConstraintMeta } from '../../engine/storage/BaseStorage';
 
 export interface UpdatableView {
   baseSchema: string | undefined;
@@ -14,11 +14,21 @@ export interface UpdatableView {
 
 export type ViewDmlClass = { kind: 'UPDATABLE'; view: UpdatableView } | { kind: 'READ_ONLY' } | { kind: 'NOT_UPDATABLE' };
 
+function mentionsRownum(node: unknown): boolean {
+  if (node === null || typeof node !== 'object') return false;
+  if (Array.isArray(node)) return node.some(mentionsRownum);
+  const candidate = node as { type?: string; name?: unknown };
+  if (candidate.type === 'SelectStatement' || candidate.type === 'SubqueryExpr') return false;
+  if (candidate.type === 'Identifier' && typeof candidate.name === 'string' && candidate.name.toUpperCase() === 'ROWNUM') return true;
+  return Object.entries(node).some(([key, value]) => key !== 'position' && mentionsRownum(value));
+}
+
 export function classifyViewForDml(view: ViewMeta, selectHasAggregate: (query: SelectStatement) => boolean): ViewDmlClass {
   if (view.withReadOnly) return { kind: 'READ_ONLY' };
   const query = view.queryAST as SelectStatement | undefined;
   if (!query || query.distinct || query.setOp || query.groupBy?.length || query.having || query.connectBy || (query.joins?.length ?? 0) > 0) return { kind: 'NOT_UPDATABLE' };
   if (!query.from || query.from.length !== 1 || query.from[0].type !== 'TableRef' || selectHasAggregate(query)) return { kind: 'NOT_UPDATABLE' };
+  if (mentionsRownum(query.columns) || mentionsRownum(query.where)) return { kind: 'NOT_UPDATABLE' };
   const base = query.from[0] as TableRef;
   const viewColumns = view.columns ?? [];
   const sources: (Expression | null)[] = [];
@@ -87,4 +97,73 @@ export function conjunction(left: Expression | undefined, right: Expression | un
   if (left === undefined) return right;
   if (right === undefined) return left;
   return { type: 'BinaryExpr', position: left.position, operator: 'AND', left, right } as Expression;
+}
+
+export interface JoinViewColumn {
+  readonly viewColumn: string;
+  readonly alias: string;
+  readonly column: string;
+}
+
+export interface JoinViewSource {
+  readonly alias: string;
+  readonly written: string;
+  readonly schema: string | undefined;
+  readonly table: string;
+}
+
+export interface JoinView {
+  readonly query: SelectStatement;
+  readonly sources: readonly JoinViewSource[];
+  readonly columns: readonly JoinViewColumn[];
+}
+
+export function classifyJoinView(view: ViewMeta, selectHasAggregate: (query: SelectStatement) => boolean): JoinView | null {
+  if (view.withReadOnly) return null;
+  const query = view.queryAST as SelectStatement | undefined;
+  if (!query || query.distinct || query.setOp || query.groupBy?.length || query.having || query.connectBy || (query.joins?.length ?? 0) === 0) return null;
+  if (!query.from || query.from.length !== 1 || query.from[0].type !== 'TableRef' || selectHasAggregate(query)) return null;
+  if ((query.joins ?? []).some(join => join.table.type !== 'TableRef' || !/^(?:INNER|CROSS)$/.test(join.joinType) || join.on === undefined)) return null;
+  if (mentionsRownum(query.columns) || mentionsRownum(query.where)) return null;
+  const references = [query.from[0] as TableRef, ...(query.joins ?? []).map(join => join.table as TableRef)];
+  const sources = references.map(reference => ({ alias: (reference.alias ?? reference.name).toUpperCase(), written: reference.alias ?? reference.name, schema: reference.schema, table: reference.name.toUpperCase() }));
+  const viewColumns = view.columns ?? [];
+  const columns: JoinViewColumn[] = [];
+  for (const [index, item] of query.columns.entries()) {
+    if (item.expr.type !== 'Identifier' || item.expr.table === undefined) return null;
+    const alias = item.expr.table.toUpperCase();
+    if (!sources.some(source => source.alias === alias)) return null;
+    columns.push({ viewColumn: (viewColumns[index] ?? item.alias ?? item.expr.name).toUpperCase(), alias, column: item.expr.name.toUpperCase() });
+  }
+  return { query, sources, columns };
+}
+
+export function keyPreservedAliasesOf(
+  join: JoinView, schema: string, tableMeta: (schema: string, table: string) => { constraints: readonly ConstraintMeta[] } | undefined | null,
+): Set<string> {
+  const preserved = new Set(join.sources.map(source => source.alias));
+  const equalities: Array<{ left: { alias: string; column: string }; right: { alias: string; column: string } }> = [];
+  const collect = (node: unknown): void => {
+    if (node === null || typeof node !== 'object') return;
+    const candidate = node as { type?: string; operator?: string; left?: Expression; right?: Expression };
+    if (candidate.type !== 'BinaryExpr') return;
+    if (candidate.operator?.toUpperCase() === 'AND') { collect(candidate.left); collect(candidate.right); return; }
+    const { left, right } = candidate;
+    if (candidate.operator === '=' && left?.type === 'Identifier' && right?.type === 'Identifier' && left.table !== undefined && right.table !== undefined) {
+      equalities.push({ left: { alias: left.table.toUpperCase(), column: left.name.toUpperCase() }, right: { alias: right.table.toUpperCase(), column: right.name.toUpperCase() } });
+    }
+  };
+  for (const joined of join.query.joins ?? []) collect(joined.on);
+  const covers = (alias: string, equated: ReadonlySet<string>): boolean => {
+    const source = join.sources.find(candidate => candidate.alias === alias);
+    const meta = source === undefined ? undefined : tableMeta((source.schema ?? schema).toUpperCase(), source.table);
+    return meta?.constraints.some(constraint => (constraint.type === 'PRIMARY_KEY' || constraint.type === 'UNIQUE') && constraint.enabled !== false && constraint.columns.every(column => equated.has(column.toUpperCase()))) ?? false;
+  };
+  for (const pair of equalities) {
+    for (const [mine, other] of [[pair.left, pair.right], [pair.right, pair.left]] as const) {
+      const equated = new Set(equalities.flatMap(e => (e.left.alias === other.alias && e.right.alias === mine.alias ? [e.left.column] : e.right.alias === other.alias && e.left.alias === mine.alias ? [e.right.column] : [])));
+      if (!covers(other.alias, equated)) preserved.delete(mine.alias);
+    }
+  }
+  return preserved;
 }

@@ -1,0 +1,40 @@
+## quoted
+ Name                                      Null?    Type
+ ----------------------------------------- -------- ----------------------------
+ DUMMY                                              VARCHAR2(1)
+
+ Name                                      Null?    Type
+ ----------------------------------------- -------- ----------------------------
+ DUMMY                                              VARCHAR2(1)
+
+ERROR:
+ORA-04043: Object "A.B" does not exist.
+Help: https://docs.oracle.com/error-help/db/ora-04043/
+
+
+## malformed
+Usage: DESCRIBE [schema.]object[@db_link]
+Usage: DESCRIBE [schema.]object[@db_link]
+Usage: DESCRIBE [schema.]object[@db_link]
+Usage: DESCRIBE [schema.]object[@db_link]
+Usage: DESCRIBE [schema.]object[@db_link]
+ERROR:
+ORA-00931: missing identifier
+Help: https://docs.oracle.com/error-help/db/ora-00931/
+
+
+## plain
+ Name                                      Null?    Type
+ ----------------------------------------- -------- ----------------------------
+ DUMMY                                              VARCHAR2(1)
+
+ERROR:
+ORA-04043: Object nosuch66 does not exist.
+Help: https://docs.oracle.com/error-help/db/ora-04043/
+
+
+ERROR:
+ORA-04043: Object sys.nosuch66 does not exist.
+Help: https://docs.oracle.com/error-help/db/ora-04043/
+
+

@@ -2022,6 +2022,7 @@ export const SYSTEM_PROXY_ARP: FortiTableSpec = {
 
 export const SYSTEM_VXLAN: FortiTableSpec = {
   path: ['system', 'vxlan'],
+  fullShowsEmpty: true,
   kind: 'table',
   keyType: 'name',
   ordered: false,
@@ -2031,9 +2032,8 @@ export const SYSTEM_VXLAN: FortiTableSpec = {
   help: 'Configure VXLAN devices.',
   attributes: [
     { ...word('name', 'VXLAN device or interface name.'), readOnly: true },
-    reference('interface', 'Outgoing interface for VXLAN encapsulated traffic.', INTERFACE_ONLY),
+    { ...reference('interface', 'Outgoing interface for VXLAN encapsulated traffic.', INTERFACE_ONLY), checkedName: 'interface' },
     count('vni', 'VXLAN network ID.', 1, 16777215, 0),
-    count('dstport', 'VXLAN destination port (1 - 65535, default = 4789).', 1, 65535, 4789),
     {
       ...choice('ip-version', 'IP version to use for the VXLAN interface and so for communication over the VXLAN.', [
         { keyword: 'ipv4-unicast', description: 'Use IPv4 unicast addressing over the VXLAN.' },
@@ -2047,14 +2047,15 @@ export const SYSTEM_VXLAN: FortiTableSpec = {
         'ipv6-multicast': 'the VXLAN agent encapsulates over IPv4 only.',
       },
     },
+    count('dstport', 'VXLAN destination port (1 - 65535, default = 4789).', 1, 65535, 4789),
     {
       name: 'remote-ip', help: 'IPv4 address of the VXLAN interface on the device at the remote end of the VXLAN.',
-      quoted: true, multiValue: true,
+      quoted: true, multiValue: true, omittedWhenEmpty: true,
       parts: [{ name: 'remote-ip', type: 'IP_ADDR', description: 'IPv4 address.' }],
       defaultValue: [],
     },
     enable('learn-from-traffic', 'Enable/disable VXLAN MAC learning from traffic.'),
-    { ...count('evpn-id', 'EVPN instance.', 1, 65535, 0), unimplemented: 'no BGP EVPN control plane exists here; VTEPs come from remote-ip.' },
+    { ...count('evpn-id', 'EVPN instance.', 1, 65535, 0), defaultValue: [], unsetWhenEmpty: true, unimplemented: 'no BGP EVPN control plane exists here; VTEPs come from remote-ip.' },
     { ...count('multicast-ttl', 'VXLAN multicast TTL (1-255, default = 0).', 1, 255, 0), unimplemented: 'multicast VXLAN is not built; remote-ip carries the VTEP list.' },
   ],
   onCommit(object, context) {

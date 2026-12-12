@@ -30,7 +30,7 @@ describe('tablespace and datafile commands', () => {
   it('witness: a valid CREATE TABLESPACE', async () => { expect(await sql(CREATE)).toContain('Tablespace created.'); });
   it('creating or renaming onto an existing tablespace is ORA-01543', async () => {
     expect(await sql(CREATE, "CREATE TABLESPACE zst DATAFILE '/tmp/zst02.dbf' SIZE 1M;")).toContain("ORA-01543: tablespace 'ZST' already exists");
-    expect(await sql(CREATE, "CREATE TABLESPACE zst2 DATAFILE '/tmp/zst03.dbf' SIZE 1M;", 'ALTER TABLESPACE zst2 RENAME TO zst;')).toContain("ORA-01543: tablespace 'ZST' already exists");
+    expect(await sql(CREATE, "CREATE SMALLFILE TABLESPACE zst2 DATAFILE '/tmp/zst03.dbf' SIZE 1M;", 'ALTER TABLESPACE zst2 RENAME TO zst;')).toContain("ORA-01543: tablespace 'ZST' already exists");
   });
   it('RESIZE and AUTOEXTEND of a datafile that does not exist are ORA-01516', async () => {
     expect(await sql("ALTER DATABASE DATAFILE '/tmp/nofile.dbf' RESIZE 1M;")).toContain('ORA-01516: nonexistent log file, data file, or temporary file "/tmp/nofile.dbf"');

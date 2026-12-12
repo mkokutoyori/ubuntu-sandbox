@@ -1,0 +1,68 @@
+  1  select 1 a
+  2  , 4 d
+  3  , 5 e
+  4* from dual
+  1* select 1 a
+  2* , 2 b
+  1  select 1 a
+  2  , 5 e
+  3* from dual
+  1  select 1 a
+  2  , 2 b
+  3* , 3 c
+  1  select 1 a
+  2  , 2 b
+  3  , 3 c
+  4  , 4 d
+  5* , 5 e
+  3* , 3 c
+  1  select 1 a
+  2  , 2 b
+  3  , 4 d
+  4  , 5 e
+  5* from dual
+SP2-0622: Starting line number must be less than ending line number
+Help: https://docs.oracle.com/error-help/db/sp2-0622/
+  1  select 1 a
+  2  , 2 b
+  3  , 3 c
+  4  , 4 d
+  5  , 5 e
+  6* from dual
+SP2-0226: Invalid line number
+Help: https://docs.oracle.com/error-help/db/sp2-0226/
+SP2-0226: Invalid line number
+Help: https://docs.oracle.com/error-help/db/sp2-0226/
+SP2-0226: Invalid line number range
+Help: https://docs.oracle.com/error-help/db/sp2-0226/
+SP2-0224: invalid starting line number
+Help: https://docs.oracle.com/error-help/db/sp2-0224/
+SP2-0622: Starting line number must be less than ending line number
+Help: https://docs.oracle.com/error-help/db/sp2-0622/
+SP2-0223: No lines in SQL buffer.
+Help: https://docs.oracle.com/error-help/db/sp2-0223/
+SP2-0026: No lines to delete.
+Help: https://docs.oracle.com/error-help/db/sp2-0026/
+SP2-0026: No lines to delete.
+Help: https://docs.oracle.com/error-help/db/sp2-0026/
+SP2-0026: No lines to delete.
+Help: https://docs.oracle.com/error-help/db/sp2-0026/
+SP2-0042: unknown command "d 2" - rest of line ignored.
+Help: https://docs.oracle.com/error-help/db/sp2-0042/
+  1  select 1 a
+  2  , 2 b
+  3  , 3 c
+  4  , 4 d
+  5  , 5 e
+  6* from dual
+SP2-0042: unknown command "de 2" - rest of line ignored.
+Help: https://docs.oracle.com/error-help/db/sp2-0042/
+  1  select 1 a
+  2  , 2 b
+  3  , 3 c
+  4  , 4 d
+  5  , 5 e
+  6* from dual
+  1  select 1 a
+  2  , 5 e
+  3* from dual

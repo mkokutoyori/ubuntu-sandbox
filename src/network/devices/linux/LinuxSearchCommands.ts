@@ -1,3 +1,4 @@
+import { quoteLocale } from './coreutils/CoreutilsKit';
 /**
  * Search commands: find, locate, which, whereis, command
  */
@@ -27,7 +28,7 @@ export function cmdFind(ctx: ShellContext, args: string[], host?: FindHost, stdi
   for (const start of plan.starts) {
     const absStart = ctx.vfs.normalizePath(start, ctx.cwd);
     if (start === '' || (!ctx.vfs.exists(absStart) && ctx.vfs.lstat(absStart) === null)) {
-      emitError(`find: '${start}': No such file or directory`);
+      emitError(`find: ${quoteLocale(start)}: No such file or directory`);
       continue;
     }
     const typed = start.replace(/\/+$/, '') || '/';

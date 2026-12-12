@@ -1,7 +1,10 @@
 import type { Environment } from './Environment';
 import {
-  SET_OPTIONS, SHOPT_OPTIONS, isShellOptionEnabled, setShellOption,
+  SET_OPTIONS, SHOPT_OPTIONS, isReadOnlyShellOption, isShellOptionEnabled, setShellOption,
 } from './ShellOptions';
+import { builtinUsage } from './HelpBuiltin';
+
+const SET_USAGE = `set: usage: ${builtinUsage('set')}\n`;
 
 export interface OptionResult {
   readonly output: string;
@@ -10,14 +13,14 @@ export interface OptionResult {
   readonly positional?: string[];
 }
 
-function column(name: string, enabled: boolean): string {
+export function optionColumn(name: string, enabled: boolean): string {
   return `${name.padEnd(15)}\t${enabled ? 'on' : 'off'}\n`;
 }
 
 function listSetOptions(env: Environment, reusable: boolean): string {
   return SET_OPTIONS.map((option) => {
     const enabled = isShellOptionEnabled(env, option.name);
-    return reusable ? `set ${enabled ? '-' : '+'}o ${option.name}\n` : column(option.name, enabled);
+    return reusable ? reusableOptionLine(option.name, enabled, true) : optionColumn(option.name, enabled);
   }).join('');
 }
 
@@ -30,7 +33,7 @@ export function runSet(args: readonly string[], env: Environment): OptionResult 
   const apply = (name: string, enable: boolean): void => {
     if (!SET_OPTIONS.some((option) => option.name === name)) {
       stderr += `bash: set: ${name}: invalid option name\n`;
-      exitCode = 1;
+      exitCode = 2;
       return;
     }
     setShellOption(env, 'SHELLOPTS', name, enable);
@@ -41,9 +44,15 @@ export function runSet(args: readonly string[], env: Environment): OptionResult 
       positional = args.slice(index + 1) as string[];
       break;
     }
-    if (arg === '-' || arg === '+') {
-      positional = args.slice(index + 1) as string[];
+    if (arg === '-') {
+      setShellOption(env, 'SHELLOPTS', 'xtrace', false);
+      setShellOption(env, 'SHELLOPTS', 'verbose', false);
+      if (index + 1 < args.length) positional = args.slice(index + 1) as string[];
       break;
+    }
+    if (arg === '+') {
+      index++;
+      continue;
     }
     if (!/^[-+]./.test(arg)) {
       positional = args.slice(index) as string[];
@@ -62,9 +71,14 @@ export function runSet(args: readonly string[], env: Environment): OptionResult 
         index++;
         continue;
       }
+      if (letter === 'r') {
+        if (enable) env.restrict(false);
+        else if (env.isRestricted()) return { output, stderr: `${stderr}bash: set: +r: invalid option\n${SET_USAGE}`, exitCode: 1 };
+        continue;
+      }
       const option = SET_OPTIONS.find((candidate) => candidate.letter === letter);
       if (option === undefined) {
-        stderr += `bash: set: ${arg[0]}${letter}: invalid option\nset: usage: set [-abefhkmnptuvxBCEHPT] [-o option-name] [--] [-] [arg ...]\n`;
+        stderr += `bash: set: ${arg[0]}${letter}: invalid option\n${SET_USAGE}`;
         return { output, stderr, exitCode: 2 };
       }
       apply(option.name, enable);
@@ -106,7 +120,7 @@ export function runShopt(args: readonly string[], env: Environment): OptionResul
       const enabled = isShellOptionEnabled(env, name);
       if (mode === 's' && !enabled) continue;
       if (mode === 'u' && enabled) continue;
-      if (!quiet) output += reusable ? reusableLine(name, enabled, setStyle) : column(name, enabled);
+      if (!quiet) output += reusable ? reusableOptionLine(name, enabled, setStyle) : optionColumn(name, enabled);
     }
     return { output, stderr, exitCode };
   }
@@ -117,16 +131,16 @@ export function runShopt(args: readonly string[], env: Environment): OptionResul
       continue;
     }
     if (mode !== null) {
-      setShellOption(env, variable, name, mode === 's');
+      if (!isReadOnlyShellOption(name)) setShellOption(env, variable, name, mode === 's');
       continue;
     }
     const enabled = isShellOptionEnabled(env, name);
     if (!enabled) exitCode = 1;
-    if (!quiet) output += reusable ? reusableLine(name, enabled, setStyle) : column(name, enabled);
+    if (!quiet) output += reusable ? reusableOptionLine(name, enabled, setStyle) : optionColumn(name, enabled);
   }
   return { output, stderr, exitCode };
 }
 
-function reusableLine(name: string, enabled: boolean, setStyle: boolean): string {
+export function reusableOptionLine(name: string, enabled: boolean, setStyle: boolean): string {
   return setStyle ? `set ${enabled ? '-' : '+'}o ${name}\n` : `shopt -${enabled ? 's' : 'u'} ${name}\n`;
 }

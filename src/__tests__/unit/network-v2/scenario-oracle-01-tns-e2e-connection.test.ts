@@ -107,7 +107,7 @@ describe('the SQL*Plus session establishes end to end over the alias', () => {
   it('sqlplus system/oracle@ORCLDB connects and the login banner confirms it', () => {
     const { client } = lan();
     const r = SqlPlusSubShell.create(client, ['system/oracle@ORCLDB']);
-    expect(r.loginOutput.join('\n')).toContain('Connected.');
+    expect(r.loginOutput.join('\n')).toContain('Connected to:');
     r.subShell.dispose();
   });
 

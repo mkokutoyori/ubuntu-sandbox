@@ -2,6 +2,7 @@
  * Linux command executor - orchestrates parsing and dispatching to command modules.
  */
 
+import { asksForVersion, SQLPLUS_VERSION_BANNER } from '@/database/oracle/commands/SqlPlusUsage';
 import type { SqlPlusRun } from '@/terminal/commands/database';
 import { runOrapki } from '../../oracle-net/orapki';
 import { simulationNowMs } from '../../core/SystemClock';
@@ -158,8 +159,10 @@ import { KernelModuleTable } from './kernel/KernelModuleTable';
 import { SystemIdentity } from '../host/identity';
 import type { InterruptToken } from '@/bash/interpreter/BashInterpreter';
 import { runScript, runScriptAsync, runScriptContent, runScriptContentAsync, type ScriptResult } from '@/bash/runtime/ScriptRunner';
-import { seedWithShellOnly } from '@/bash/runtime/Environment';
-import { invocationShellOptions, withInvocationOptions } from '@/bash/runtime/ShellOptions';
+import { parentShellOptions, seedWithShellOnly } from '@/bash/runtime/Environment';
+import { DEBUGGER_START_FILE, DEFAULT_PRIMARY_PROMPT, invocationVariables, isPosixInvocation, parseShellInvocation, stringDumpOf, type ShellInvocation, type ShellProgram } from '@/bash/runtime/ShellInvocation';
+import { dumpTranslatableStrings, type StringDump } from '@/bash/parser/TranslatableStrings';
+import { functionDefinition } from '@/bash/interpreter/Unparse';
 import type { BashInterpreter } from '@/bash/interpreter/BashInterpreter';
 import { RedirectWriteError } from '@/bash/interpreter/RedirectWriteError';
 import { ExitSignal, DaemonParkSignal } from '@/bash/errors/BashError';
@@ -1175,10 +1178,32 @@ export class LinuxCommandExecutor {
     if (this.vfs.readFile('/etc/profile') == null) {
       this.vfs.writeFile('/etc/profile',
         '# /etc/profile: system-wide .profile file for the Bourne shell (sh(1))\n'
-        + '# and Bourne compatible shells (bash(1), ksh(1), ash(1), ...).\n\n'
-        + 'if [ "$(id -u)" -eq 0 ]; then\n  PS1=\'# \'\nelse\n  PS1=\'$ \'\nfi\n\n'
-        + 'if [ -d /etc/profile.d ]; then\n  for i in /etc/profile.d/*.sh; do\n'
-        + '    if [ -r "$i" ]; then\n      . "$i"\n    fi\n  done\n  unset i\nfi\n', 0, 0, 0o022);
+        + '# and Bourne compatible shells (bash(1), ksh(1), ash(1), ...).\n'
+        + '\n'
+        + 'if [ "${PS1-}" ]; then\n'
+        + '  if [ "${BASH-}" ] && [ "$BASH" != "/bin/sh" ]; then\n'
+        + '    # The file bash.bashrc already sets the default PS1.\n'
+        + '    # PS1=\'\\h:\\w\\$ \'\n'
+        + '    if [ -f /etc/bash.bashrc ]; then\n'
+        + '      . /etc/bash.bashrc\n'
+        + '    fi\n'
+        + '  else\n'
+        + '    if [ "$(id -u)" -eq 0 ]; then\n'
+        + '      PS1=\'# \'\n'
+        + '    else\n'
+        + '      PS1=\'$ \'\n'
+        + '    fi\n'
+        + '  fi\n'
+        + 'fi\n'
+        + '\n'
+        + 'if [ -d /etc/profile.d ]; then\n'
+        + '  for i in /etc/profile.d/*.sh; do\n'
+        + '    if [ -r $i ]; then\n'
+        + '      . $i\n'
+        + '    fi\n'
+        + '  done\n'
+        + '  unset i\n'
+        + 'fi\n', 0, 0, 0o022);
     }
     if (this.vfs.readFile('/etc/bash.bashrc') == null) {
       this.vfs.writeFile('/etc/bash.bashrc',
@@ -5101,37 +5126,70 @@ export class LinuxCommandExecutor {
     }
   }
 
-  /**
-   * Pure parse of `bash`/`sh` argv — shared by the synchronous `case 'bash':`/
-   * `case 'sh':` in the switch and {@link runBashOrShAsync}, so the two
-   * entry points can never silently diverge on flag handling (`-l`, `-i`,
-   * `-c`, combined bundles like `-lc`).
-   */
-  private static parseBashOrShArgs(
-    cmd: string,
-    args: string[],
-  ): { arg0: string; cmdString: string | null; scriptArgv: string[]; login: boolean; interactive: boolean; options: readonly string[] } {
-    let i = 0;
-    const options = invocationShellOptions(args).enabled;
-    let login = false;
-    let interactive = false;
-    let cmdString: string | null = null;
-    while (i < args.length && args[i].startsWith('-') && args[i] !== '-') {
-      const flags = args[i].slice(1);
-      if (flags.includes('l')) login = true;
-      if (flags.includes('i')) interactive = true;
-      if (flags.includes('c')) {
-        cmdString = args[i + 1] ?? '';
-        i += 2;
-        break;
-      }
-      i++;
+  private shellLaunch(cmd: string, args: string[], stdin: string | undefined): ShellLaunch {
+    const program: ShellProgram = cmd === 'bash' ? 'bash' : 'dash';
+    const outcome = parseShellInvocation(program, cmd, args);
+    if (outcome.kind === 'exit') {
+      return { kind: 'exit', result: { output: outcome.output, exitCode: outcome.exitCode, ...(outcome.stderr === '' ? {} : { stderr: outcome.stderr }) } };
     }
-    const defaultArg0 = login ? '-bash' : cmd;
-    if (cmdString !== null) {
-      return { arg0: args[i] ?? defaultArg0, cmdString, scriptArgv: args.slice(i + 1), login, interactive, options };
+    const dump = stringDumpOf(outcome.invocation);
+    const invocation: ShellInvocation = dump === null ? outcome.invocation
+      : { ...outcome.invocation, setOptions: [...outcome.invocation.setOptions, ['noexec', true]] };
+    const { commandString, operands } = invocation;
+    const mode: ShellLaunchMode = commandString !== null ? 'command'
+      : operands.length > 0 && !invocation.readFromStdin ? 'script'
+        : stdin !== undefined && stdin !== '' ? 'stdin' : 'none';
+    if (mode === 'none') return { kind: 'exit', result: { output: invocation.listing, exitCode: 0 } };
+    const startup = this.runShellStartupFiles(program, invocation, invocationVariables(program, { ...this.commandEnvironment() }, invocation), dump);
+    const arg0 = mode === 'command' ? operands[0] ?? cmd : mode === 'script' ? operands[0] : cmd;
+    const debuggerStart = program === 'bash' && invocation.longOptions.has('debugger') && (mode !== 'stdin' || !invocation.interactive)
+      ? this.startDebugger(program, arg0, startup.variables) : { variables: startup.variables, output: '', stderr: '' };
+    const inputDump = dump === null ? '' : dumpTranslatableStrings(
+      mode === 'command' ? commandString as string : mode === 'script' ? this.vfs.readFile(this.vfs.normalizePath(operands[0], this.cwd)) ?? '' : stdin as string,
+      mode === 'command' ? '-c' : arg0, dump,
+    );
+    const variables = debuggerStart.variables;
+    const prettyPrintRequested = program === 'bash' && invocation.longOptions.has('pretty-print') && mode !== 'command';
+    const prettyPrintWarning = prettyPrintRequested && invocation.interactive ? `${cmd}: warning: pretty-printing mode ignored in interactive shells\n` : '';
+    const preamble = {
+      output: invocation.listing + startup.output + debuggerStart.output + inputDump + prettyPrintWarning,
+      stderr: startup.stderr + debuggerStart.stderr + prettyPrintWarning,
+    };
+    const identity = {
+      dashDiagnostics: program === 'dash', restricted: invocation.restricted, interactive: invocation.interactive,
+      login: program === 'bash' && invocation.login, prettyPrint: prettyPrintRequested && !invocation.interactive,
+    };
+    if (mode === 'command') {
+      return { kind: 'command', text: commandString as string, arg0, positional: operands.slice(1), variables, preamble, identity };
     }
-    return { arg0: defaultArg0, cmdString, scriptArgv: args.slice(i), login, interactive, options };
+    if (mode === 'script') {
+      return { kind: 'script', text: operands[0], arg0, positional: operands.slice(1), variables, preamble, identity };
+    }
+    return { kind: 'stdin', text: stdin as string, arg0, positional: [...operands], variables, preamble, identity };
+  }
+
+  private startDebugger(program: ShellProgram, shellName: string, variables: Record<string, string>): { variables: Record<string, string>; output: string; stderr: string } {
+    const started = this.sourceStartupFile(program, DEBUGGER_START_FILE, variables);
+    if (started !== null) return started;
+    const warning = `${shellName}: ${DEBUGGER_START_FILE}: No such file or directory\n${shellName}: warning: cannot start debugger; debugging mode disabled\n`;
+    return { variables, output: warning, stderr: warning };
+  }
+
+  private sourceStartupFile(program: ShellProgram, path: string, variables: Record<string, string>): { variables: Record<string, string>; output: string; stderr: string } | null {
+    if (!this.vfs.exists(path)) return null;
+    const result = runScriptContent(
+      `. ${quoteShellWord(path)}`, program, [],
+      (argv, env, background, outputPiped, stdin) => this.dispatchFromInterpreter(argv, env, background, outputPiped, stdin),
+      variables, this.buildIOContext(),
+      { pid: this.currentBashPid(), ppid: this.shellPpid, initialExitCode: 0 },
+      this.aliases, this.functions,
+    );
+    return { variables: result.env ?? variables, output: result.output, stderr: result.stderr ?? '' };
+  }
+
+  private static withPreamble(preamble: { readonly output: string; readonly stderr: string }, result: ScriptResult): ScriptResult {
+    if (preamble.output === '' && preamble.stderr === '') return result;
+    return { ...result, output: preamble.output + result.output, stderr: preamble.stderr + (result.stderr ?? '') };
   }
 
   /**
@@ -5152,22 +5210,19 @@ export class LinuxCommandExecutor {
     // préambule de `dispatch()` qui émet l'`execve` de l'interpréteur, et
     // le détour par le jumeau async le sautait.
     this.noteInterpreterExec(cmd);
-    const parsed = LinuxCommandExecutor.parseBashOrShArgs(cmd, args);
-    const dashDiagnostics = cmd !== 'bash';
-    const startupVars = withInvocationOptions(cmd === 'bash'
-      ? this.runBashStartupFiles(parsed.login, parsed.interactive)
-      : { ...this.commandEnvironment() }, parsed.options);
-    if (parsed.cmdString !== null) {
-      return this.runScriptProcessAsync(`${cmd} -c ${parsed.cmdString}`, (identity, bridge) =>
-        runScriptContentAsync(
-          parsed.cmdString!, parsed.arg0, parsed.scriptArgv, bridge,
-          startupVars, this.buildIOContext(),
-          { ...identity, daemonMode: this.daemonMode, dashDiagnostics }, this.aliases, this.functions,
-        ));
+    const launch = this.shellLaunch(cmd, args, undefined);
+    if (launch.kind === 'exit') return launch.result;
+    if (launch.kind === 'command') {
+      return this.runScriptProcessAsync(`${cmd} -c ${launch.text}`, async (identity, bridge) =>
+        LinuxCommandExecutor.withPreamble(launch.preamble, await runScriptContentAsync(
+          launch.text, launch.arg0, launch.positional, bridge,
+          launch.variables, this.buildIOContext(),
+          { ...identity, ...launch.identity, daemonMode: this.daemonMode, commandString: true }, this.aliases, this.functions,
+        )));
     }
-    if (parsed.scriptArgv.length > 0) {
-      return this.runScriptProcessAsync(`${cmd} ${parsed.scriptArgv.join(' ')}`, (identity, bridge) =>
-        runScriptAsync(this.ctx(), parsed.scriptArgv[0], parsed.scriptArgv.slice(1), bridge, this.aliases, this.functions, 'interpreter', { ...identity, dashDiagnostics }, this.buildIOContext(), withInvocationOptions({ ...this.commandEnvironment() }, parsed.options)));
+    if (launch.kind === 'script') {
+      return this.runScriptProcessAsync(`${cmd} ${[launch.text, ...launch.positional].join(' ')}`, async (identity, bridge) =>
+        LinuxCommandExecutor.withPreamble(launch.preamble, await runScriptAsync(this.ctx(), launch.text, launch.positional, bridge, this.aliases, this.functions, 'interpreter', { ...identity, ...launch.identity }, this.buildIOContext(), launch.variables)));
     }
     return { output: '', exitCode: 0 };
   }
@@ -5871,67 +5926,67 @@ export class LinuxCommandExecutor {
     };
   }
 
-  /**
-   * Source the real bash startup files for a `bash` invocation, matching
-   * POSIX/bash invocation rules: a login shell sources /etc/profile, then
-   * every /etc/profile.d/*.sh, then the first of ~/.bash_profile,
-   * ~/.bash_login, ~/.profile that exists; a non-login interactive shell
-   * sources /etc/bash.bashrc then ~/.bashrc; a non-interactive shell
-   * sources nothing except $BASH_ENV, if set.
-   *
-   * Returns the resulting variable set for the *new* shell — it does not
-   * mutate `this.env`, matching real Unix process semantics: a child
-   * shell's own rc-file exports never leak back into whatever spawned it.
-   */
-  private runBashStartupFiles(login: boolean, interactive: boolean): Record<string, string> {
-    const home = this.userMgr.currentUid === 0 ? '/root' : `/home/${this.userMgr.currentUser}`;
-    let vars = { ...this.commandEnvironment() };
-    // Real bash sets PS1 before sourcing rc files for an interactive shell —
-    // /etc/bash.bashrc / ~/.bashrc commonly bail out early on `[ -z "$PS1" ]`.
-    if ((login || interactive) && !vars.PS1) {
-      vars = { ...vars, PS1: this.userMgr.currentUid === 0 ? '# ' : '$ ' };
-    }
-    const source = (path: string): boolean => {
-      if (!this.vfs.exists(path)) return false;
-      const result = runScriptContent(
-        `. ${path}`, 'bash', [],
-        (argv, env, background, outputPiped, stdin) => this.dispatchFromInterpreter(argv, env, background, outputPiped, stdin),
-        vars, this.buildIOContext(),
-        { pid: this.currentBashPid(), ppid: this.shellPpid, initialExitCode: 0 },
-        this.aliases, this.functions,
-      );
-      if (result.env) vars = result.env;
+  private runShellStartupFiles(program: ShellProgram, invocation: ShellInvocation, inherited: Record<string, string>, dump: StringDump | null): { variables: Record<string, string>; output: string; stderr: string } {
+    let variables = invocation.interactive && !inherited.PS1 ? { ...inherited, PS1: DEFAULT_PRIMARY_PROMPT } : inherited;
+    let output = '';
+    let stderr = '';
+    const home = variables.HOME ?? (this.userMgr.currentUid === 0 ? '/root' : `/home/${this.userMgr.currentUser}`);
+    const source = (file: string): boolean => {
+      const named = file.startsWith('~/') ? `${home}${file.slice(1)}` : file;
+      const path = this.vfs.normalizePath(named, this.cwd);
+      if (dump !== null) {
+        const content = this.vfs.exists(path) ? this.vfs.readFile(path) : null;
+        if (content === null) return false;
+        output += dumpTranslatableStrings(content, named, dump);
+        return true;
+      }
+      const result = this.sourceStartupFile(program, path, variables);
+      if (result === null) return false;
+      variables = result.variables;
+      output += result.output;
+      stderr += result.stderr;
       return true;
     };
-    if (login) {
-      source('/etc/profile');
-      const entries = this.vfs.listDirectory('/etc/profile.d');
-      if (entries) {
-        for (const e of entries.filter((f) => f.name.endsWith('.sh')).sort((a, b) => a.name.localeCompare(b.name))) {
-          source(`/etc/profile.d/${e.name}`);
-        }
+    const posix = isPosixInvocation(invocation);
+    const privileged = invocation.setOptions.some(([name, on]) => name === 'privileged' && on);
+    if (program === 'dash') {
+      if (invocation.login) {
+        source('/etc/profile');
+        source('~/.profile');
       }
-      for (const rc of ['.bash_profile', '.bash_login', '.profile']) {
-        if (source(`${home}/${rc}`)) break;
-      }
-    } else if (interactive) {
-      source('/etc/bash.bashrc');
-      source(`${home}/.bashrc`);
-    } else {
-      const bashEnv = vars.BASH_ENV;
-      if (bashEnv) source(this.vfs.normalizePath(bashEnv, this.cwd));
+      if (invocation.interactive && !privileged && variables.ENV) source(variables.ENV);
+      return { variables, output, stderr };
     }
-    return vars;
+    if (invocation.login && !posix && !invocation.noProfile) {
+      source('/etc/profile');
+      if (!source('~/.bash_profile') && !source('~/.bash_login')) source('~/.profile');
+    }
+    if (!invocation.interactive) {
+      if (!posix && !privileged && variables.BASH_ENV) source(variables.BASH_ENV);
+      return { variables, output, stderr };
+    }
+    if (posix) {
+      if (!privileged && variables.ENV) source(variables.ENV);
+    } else if (!invocation.login && !invocation.noRc) {
+      source('/etc/bash.bashrc');
+      source(invocation.rcFile ?? '~/.bashrc');
+    }
+    return { variables, output, stderr };
   }
 
   commandEnvironment(): Readonly<Record<string, string>> {
     const inherited = this.buildEnvVars();
     for (const name of this.shellOnlyVariables) delete inherited[name];
+    if (!this.env.has('SHELLOPTS')) delete inherited.SHELLOPTS;
     return { ...inherited, ...(this._cmdEnv ?? {}) };
   }
 
+  private liveShellOptions(live: Readonly<Record<string, string>>): readonly string[] {
+    return (parentShellOptions(live) ?? live.SHELLOPTS ?? this.env.get('SHELLOPTS') ?? INTERACTIVE_SHELLOPTS).split(':');
+  }
+
   private monitorMode(live: Readonly<Record<string, string>> = {}): boolean {
-    return (live.SHELLOPTS ?? this.env.get('SHELLOPTS') ?? INTERACTIVE_SHELLOPTS).split(':').includes('monitor');
+    return this.liveShellOptions(live).includes('monitor');
   }
 
   environmentOfCommand(): Readonly<Record<string, string>> {
@@ -6505,7 +6560,7 @@ export class LinuxCommandExecutor {
       case 'awk': {
         const awkError = awkOptionError(args);
         if (awkError !== null) return { output: '', stderr: `${awkError}\n`, exitCode: 2 };
-        return { output: cmdAwk(c, args, stdin), exitCode: 0 };
+        return cmdAwk(c, args, stdin);
       }
       case 'sed': return cmdSed(c, args, stdin);
 
@@ -6888,32 +6943,26 @@ export class LinuxCommandExecutor {
       case 'bash':
       case 'sh':
       case 'dash': {
-        const parsed = LinuxCommandExecutor.parseBashOrShArgs(cmd, args);
-        const dashDiagnostics = cmd !== 'bash';
-        const startupVars = withInvocationOptions(cmd === 'bash'
-          ? this.runBashStartupFiles(parsed.login, parsed.interactive)
-          : { ...this.commandEnvironment() }, parsed.options);
-        if (parsed.cmdString !== null) {
+        const launch = this.shellLaunch(cmd, args, stdin);
+        if (launch.kind === 'exit') return launch.result;
+        if (launch.kind === 'command') {
           this.execInput = stdin ?? this.execInput;
-          return this.runScriptProcess(`${cmd} -c ${parsed.cmdString}`, (identity, bridge) =>
-            runScriptContent(
-              parsed.cmdString!, parsed.arg0, parsed.scriptArgv, bridge,
-              startupVars, this.buildIOContext(),
-              { ...identity, daemonMode: this.daemonMode, stdin: this.scriptInput(stdin), dashDiagnostics }, this.aliases, this.functions,
-            ));
+          return this.runScriptProcess(`${cmd} -c ${launch.text}`, (identity, bridge) =>
+            LinuxCommandExecutor.withPreamble(launch.preamble, runScriptContent(
+              launch.text, launch.arg0, launch.positional, bridge,
+              launch.variables, this.buildIOContext(),
+              { ...identity, ...launch.identity, daemonMode: this.daemonMode, stdin: this.scriptInput(stdin), commandString: true }, this.aliases, this.functions,
+            )));
         }
-        if (parsed.scriptArgv.length > 0) {
-          return this.runScriptProcess(`${cmd} ${parsed.scriptArgv.join(' ')}`, (identity, bridge) =>
-            runScript(c, parsed.scriptArgv[0], parsed.scriptArgv.slice(1), bridge, this.aliases, this.functions, 'interpreter', { ...identity, stdin: this.scriptInput(stdin), dashDiagnostics }, this.buildIOContext(), withInvocationOptions({ ...this.commandEnvironment() }, parsed.options)));
+        if (launch.kind === 'script') {
+          return this.runScriptProcess(`${cmd} ${[launch.text, ...launch.positional].join(' ')}`, (identity, bridge) =>
+            LinuxCommandExecutor.withPreamble(launch.preamble, runScript(c, launch.text, launch.positional, bridge, this.aliases, this.functions, 'interpreter', { ...identity, ...launch.identity, stdin: this.scriptInput(stdin) }, this.buildIOContext(), launch.variables)));
         }
-        if (stdin !== undefined && stdin !== '') {
-          return this.runScriptProcess(cmd, (identity, bridge) =>
-            runScriptContent(
-              stdin, parsed.arg0, [], bridge, startupVars, this.buildIOContext(),
-              { ...identity, daemonMode: this.daemonMode, fromStandardInput: true, dashDiagnostics }, this.aliases, this.functions,
-            ));
-        }
-        return { output: '', exitCode: 0 };
+        return this.runScriptProcess(cmd, (identity, bridge) =>
+          LinuxCommandExecutor.withPreamble(launch.preamble, runScriptContent(
+            launch.text, launch.arg0, launch.positional, bridge, launch.variables, this.buildIOContext(),
+            { ...identity, ...launch.identity, daemonMode: this.daemonMode, fromStandardInput: true }, this.aliases, this.functions,
+          )));
       }
 
       // iptables-save — dump all rules in iptables-save format
@@ -7307,12 +7356,7 @@ export class LinuxCommandExecutor {
         return { output: '', exitCode: 0 };
       }
       case 'sqlplus': {
-        if (args.includes('-V') || args.includes('-version')) {
-          return {
-            output: 'SQL*Plus: Release 19.0.0.0.0 - Production\nVersion 19.3.0.0.0',
-            exitCode: 0,
-          };
-        }
+        if (asksForVersion(args)) return { output: `${SQLPLUS_VERSION_BANNER.join('\n')}\n`, exitCode: 0 };
         // Oracle Server profile: actually boot the instance the first
         // time sqlplus is invoked, so ps -ef shows ora_pmon/ora_smon
         // and lsnrctl status can read the listener state.
@@ -8726,7 +8770,10 @@ export class LinuxCommandExecutor {
     return {
       pathDirs,
       aliasValue: (n) => this.aliases.get(n)?.value,
-      isFunction: (n) => this.functions.has(n),
+      functionDefinition: (n) => {
+        const body = this.functions.get(n);
+        return body === undefined ? undefined : functionDefinition(n, body, { posix: this.liveShellOptions(this._cmdEnv ?? {}).includes('posix') }).slice(0, -1);
+      },
       keywordDescription: (n) => SHELL_CATALOG.keyword(n)?.description,
       builtinInfo: (n) => {
         const b = SHELL_CATALOG.builtin(n);
@@ -8797,7 +8844,7 @@ export class LinuxCommandExecutor {
   }
 
   private handleType(args: string[]): { output: string; exitCode: number; stderr?: string } {
-    let typeOnly = false, pathOnly = false, all = false, forcePath = false;
+    let typeOnly = false, pathOnly = false, all = false, forcePath = false, skipFunctions = false;
     const names: string[] = [];
     for (let i = 0; i < args.length; i++) {
       const a = args[i];
@@ -8808,7 +8855,7 @@ export class LinuxCommandExecutor {
           else if (f === 'p') pathOnly = true;
           else if (f === 'a') all = true;
           else if (f === 'P') { forcePath = true; pathOnly = true; }
-          else if (f === 'f') { /* suppress function lookup — accepted */ }
+          else if (f === 'f') skipFunctions = true;
         }
         continue;
       }
@@ -8820,7 +8867,7 @@ export class LinuxCommandExecutor {
     const errors: string[] = [];
     let exitCode = 0;
     for (const name of names) {
-      const resolutions = resolver.resolveAll(name, { forcePath });
+      const resolutions = resolver.resolveAll(name, { forcePath, skipFunctions });
       const found = resolutions[0].kind !== 'not-found';
       if (!found) {
         exitCode = 1;
@@ -9689,6 +9736,20 @@ function niceWrappedCommand(argv: string[]): { argv: string[]; adjustment: numbe
 }
 
 const NOHUP_OUT_UMASK = 0o177;
+type ShellLaunchMode = 'command' | 'script' | 'stdin' | 'none';
+
+interface ShellLaunchRun {
+  readonly kind: 'command' | 'script' | 'stdin';
+  readonly text: string;
+  readonly arg0: string;
+  readonly positional: string[];
+  readonly variables: Record<string, string>;
+  readonly preamble: { readonly output: string; readonly stderr: string };
+  readonly identity: { readonly dashDiagnostics: boolean; readonly restricted: boolean; readonly interactive: boolean; readonly login: boolean };
+}
+
+type ShellLaunch = ShellLaunchRun | { readonly kind: 'exit'; readonly result: { output: string; exitCode: number; stderr?: string } };
+
 const INTERACTIVE_SHELLOPTS = 'braceexpand:emacs:hashall:histexpand:history:interactive-comments:monitor';
 
 const TIMEOUT_EXIT_TIMEDOUT = 124;

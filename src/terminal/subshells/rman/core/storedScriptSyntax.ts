@@ -1,5 +1,6 @@
 import type { RmanError } from './RmanError';
 import { RMAN_VERB_KEYWORDS } from './verbKeywords';
+import { incompleteCommandExpectation, keywordExpectationBefore } from './measuredIncompleteCommands';
 import {
   RMAN_ERRORS, RMAN_LIST_KEYWORDS, RMAN_SCRIPT_BODY_KEYWORDS, RMAN_TOP_LEVEL_KEYWORDS, rmanFailure, rmanMessage, rmanStack,
 } from './RmanMessages';
@@ -63,7 +64,7 @@ const REPORT_NEED_BACKUP_AFTER_SCOPE = 'device, of, tag, using, with, comma, ;';
 const VERBS_BEYOND_THE_LISTED_ONES = 'replace, report, reset, restore, resync, revoke, rollback, run, select, send, set, setlimit, show, shutdown, spool, sql, startup, switch, transport, truncate, unregister, update, upgrade, validate, with, summary, verbose, by, file, of';
 
 const KNOWN_KEYWORDS: ReadonlySet<string> = new Set(
-  [VERBS_BEYOND_THE_LISTED_ONES, REPORT_NEED_BACKUP_KEYWORDS, REPORT_NEED_BACKUP_AFTER_SCOPE, 'need, backup, window, using, with', RMAN_TOP_LEVEL_KEYWORDS, RMAN_LIST_KEYWORDS, ...Object.values(RMAN_VERB_KEYWORDS)]
+  [VERBS_BEYOND_THE_LISTED_ONES, REPORT_NEED_BACKUP_KEYWORDS, REPORT_NEED_BACKUP_AFTER_SCOPE, 'need, backup, window, using, with, type, disk, sbt', RMAN_TOP_LEVEL_KEYWORDS, RMAN_LIST_KEYWORDS, ...Object.values(RMAN_VERB_KEYWORDS)]
     .flatMap(list => list.split(',').map(word => word.trim().toLowerCase()))
     .filter(word => word !== ''));
 
@@ -90,14 +91,15 @@ export function unknownWordSyntaxError(statement: string): RmanError | null {
   return identifierError('identifier', list, statement.indexOf(second, first.length) + 1, second);
 }
 
-const LIST_BACKUP_FILTER_KEYWORDS = 'backed, completed, device, for, guid, like, recoverable, tag, ;';
+export const LIST_BACKUP_FILTER_KEYWORDS = 'backed, completed, device, for, guid, like, recoverable, tag, ;';
+export const LIST_BACKUP_RECOVERABLE_KEYWORDS = 'backed, completed, device, for, guid, high, like, recoverable, tag, to restore point, until restore point, until, ;';
+export const LIST_RECOVERABLE_BACKUP_KEYWORDS = 'of, ;';
+
+export function listBackupSyntaxError(found: string, list: string, column: number): RmanError {
+  return identifierError(found, list, column);
+}
 
 export function listBackupClauseOrderError(statement: string): RmanError | null {
-  const afterFilter = /^LIST\s+BACKUP\b.*?\b(?:TAG\s+'[^']*'|COMPLETED\s+(?:BEFORE|AFTER)\s+'[^']*')\s+(SUMMARY|VERBOSE)\b/i.exec(statement);
-  if (afterFilter !== null) {
-    const word = afterFilter[1];
-    return identifierError(word.toLowerCase(), LIST_BACKUP_FILTER_KEYWORDS, afterFilter[0].length - word.length + 1);
-  }
   const afterSummary = /^LIST\s+BACKUP\s+(?:SUMMARY|VERBOSE)\s+(OF|BY)\b/i.exec(statement);
   if (afterSummary !== null) {
     const word = afterSummary[1];
@@ -124,7 +126,8 @@ const BACKUP_CLAUSE_LISTS: Readonly<Record<string, string>> = {
   TABLESPACE: `${BACKUP_CLAUSE_HEAD}, colon, comma, (, ;`,
   DATAFILE: `${BACKUP_CLAUSE_HEAD}, comma, (, ;`,
 };
-const BACKUP_ACCEPTED_WORDS: ReadonlySet<string> = new Set('compressed, encrypted, maxpiecesize, cumulative, input, scn, sequence, until, time, all, forever, copies, times, backed, up, size, level, plus, as, with, at, logical, noncompressed, optimized, name, device, type, disk, sbt, thread, between, and, of, by, like, controlfile, datafile, archivelog, delete, input'.split(', '));
+const BACKUP_ACCEPTED_WORDS: ReadonlySet<string> = new Set('input, scn, sequence, until, time, all, forever, copies, times, backed, up, size, level, plus, as, with, at, logical, noncompressed, optimized, name, device, type, disk, sbt, thread, between, and, of, by, like, controlfile, datafile, archivelog, delete, input'.split(', '));
+const BACKUP_CLAUSE_STARTERS: ReadonlySet<string> = new Set(BACKUP_CLAUSE_HEAD.split(', ').map(item => item.split(' ')[0]));
 const BACKUP_TAG_VALUE_LIST = 'double-quoted-string, identifier, single-quoted-string, ';
 
 export type BackupTailVerdict =
@@ -153,8 +156,11 @@ export function backupTailVerdict(statement: string, allocatedChannels: Readonly
   let scopeValueSeen = false;
   for (const [position, token] of tokens.entries()) {
     const word = token.text.toLowerCase();
-    const known = KNOWN_KEYWORDS.has(word) || BACKUP_ACCEPTED_WORDS.has(word);
+    const known = KNOWN_KEYWORDS.has(word) || BACKUP_ACCEPTED_WORDS.has(word) || BACKUP_CLAUSE_STARTERS.has(word);
     const isWord = !token.quoted && /^[A-Za-z_][\w$#]*$/.test(token.text);
+    if (!token.quoted && (word === 'comment' || word === 'check' || word === 'maxpiecesize' || word === 'compressed' || word === 'cumulative')) {
+      return { kind: 'syntax', error: identifierError(word, inScopeList ? list : BACKUP_CLAUSE_LISTS.DATABASE, token.index + 1) };
+    }
     if (word === 'channel') {
       const name = tokens[position + 1]?.text;
       if (name !== undefined && !allocatedChannels.has(name.toUpperCase())) return { kind: 'channel', name: name.toUpperCase() };
@@ -182,5 +188,141 @@ export function backupTailVerdict(statement: string, allocatedChannels: Readonly
   if (previous.text.toLowerCase() === 'tag') {
     return { kind: 'syntax', error: identifierError(';', BACKUP_TAG_VALUE_LIST, statement.length + 1) };
   }
+  return null;
+}
+
+export function incompleteStatementError(statement: string): RmanError | null {
+  const expected = incompleteCommandExpectation(statement);
+  return expected === undefined ? null : identifierError(';', expected, statement.length + 1);
+}
+
+export function maintenanceChannelIncompleteError(statement: string): RmanError | null {
+  const text = statement.trim();
+  return /^ALLOCATE\s+CHANNEL\s+FOR\s+MAINTENANCE$/i.test(text) ? identifierError(';', 'device, type', text.length + 1) : null;
+}
+
+export function controlfileCopyKeywordError(statement: string): RmanError | null {
+  const text = statement.trim();
+  const crosscheck = /^CROSSCHECK\s+CONTROLFILECOPY\s+(ALL)\b/i.exec(text);
+  if (crosscheck !== null) return identifierError('all', 'tag, double-quoted-string, integer, single-quoted-string', crosscheck[0].length - 2);
+  const validate = /^VALIDATE\s+CONTROLFILECOPY\s+(TAG)\b/i.exec(text);
+  if (validate !== null) return identifierError('tag', 'all, like, double-quoted-string, single-quoted-string', validate[0].length - 2);
+  const backupCopy = /^BACKUP\s+DATAFILECOPY\s+(TAG)\b/i.exec(text);
+  if (backupCopy !== null) return identifierError('tag', 'all, from, like, double-quoted-string, single-quoted-string', backupCopy[0].length - 2);
+  const copyOf = /^VALIDATE\s+COPY\s+OF\s+(CONTROLFILE)\b/i.exec(text);
+  if (copyOf !== null) return identifierError('controlfile', 'application, database, database root, datafile, pluggable, tablespace', copyOf[0].length - 10);
+  return null;
+}
+
+const SHOW_TARGET = /^SHOW\s+(?:ALL|(?:DEFAULT\s+)?DEVICE\s+TYPE|RETENTION\s+POLICY|BACKUP\s+OPTIMIZATION|CONTROLFILE\s+AUTOBACKUP(?:\s+FORMAT)?|DATAFILE\s+BACKUP\s+COPIES|ARCHIVELOG\s+(?:BACKUP\s+COPIES|DELETION\s+POLICY)|MAXSETSIZE|ENCRYPTION\s+(?:ALGORITHM|FOR\s+DATABASE)|COMPRESSION\s+ALGORITHM|SNAPSHOT\s+CONTROLFILE\s+NAME|AUXNAME|DB_UNIQUE_NAME|EXCLUDE)\b/i;
+
+export function showTrailingError(statement: string): RmanError | null {
+  const text = statement.trim();
+  const channel = /^SHOW\s+CHANNEL\s+(?!FOR\b)([A-Za-z_]\w*)/i.exec(text);
+  if (channel !== null) return identifierError(channel[1].toLowerCase(), 'for device, for, ;', channel[0].length - channel[1].length + 1);
+  const backup = /^SHOW\s+BACKUP\s+(?!OPTIMIZATION\b)([A-Za-z_]\w*)/i.exec(text);
+  if (backup !== null && KNOWN_KEYWORDS.has(backup[1].toLowerCase())) return identifierError(backup[1].toLowerCase(), 'optimization', backup[0].length - backup[1].length + 1);
+  const target = SHOW_TARGET.exec(text);
+  if (target === null) return null;
+  const rest = text.slice(target[0].length);
+  const next = /^\s*(\S+)(?:\s+(\S+))?/.exec(rest);
+  if (next === null) return null;
+  const word = next[1];
+  const column = target[0].length + rest.indexOf(word) + 1;
+  if (word.toLowerCase() === 'for') {
+    const after = next[2];
+    if (after === undefined || after.toLowerCase() === 'db_unique_name') return null;
+    if (after.toLowerCase() === 'device') return identifierError('for device', 'for, ;', column);
+    return identifierError(after.toLowerCase(), 'db_unique_name', column + 4);
+  }
+  if (!/^[A-Za-z_][\w$#]*$/.test(word) && !/^\d+$/.test(word)) return null;
+  const known = KNOWN_KEYWORDS.has(word.toLowerCase());
+  if (/^\d+$/.test(word)) return identifierError('integer', 'for, ;', column);
+  return known ? identifierError(word.toLowerCase(), 'for, ;', column) : null;
+}
+
+export function configureSyntaxError(statement: string): RmanError | null {
+  const text = statement.trim();
+  const end = text.length + 1;
+  const rules: ReadonlyArray<readonly [RegExp, (match: RegExpExecArray) => RmanError]> = [
+    [/^CONFIGURE\s+DEVICE\s+TYPE\s+DISK$/i, () => identifierError(';', 'backup, clear, parallelism, sparse', end)],
+    [/^CONFIGURE\s+DEVICE\s+TYPE\s+DISK\s+PARALLELISM$/i, () => identifierError(';', 'integer', end)],
+    [/^CONFIGURE\s+DEVICE\s+TYPE\s+DISK\s+SPARSE$/i, () => identifierError(';', 'off, on', end)],
+    [/^CONFIGURE\s+RETENTION\s+POLICY\s+TO\s+REDUNDANCY\s+([A-Za-z_]\w*)$/i, match => identifierError('identifier', 'integer, ', end - match[1].length, match[1])],
+    [/^CONFIGURE\s+RETENTION\s+POLICY\s+TO\s+NONE\s+([A-Za-z_]\w*)\b/i, match => identifierError(match[1].toLowerCase(), 'for, ;', match[0].length - match[1].length + 1)],
+    [/^CONFIGURE\s+BACKUP\s+OPTIMIZATION\s+(?!ON$|OFF$|CLEAR$)([A-Za-z_]\w*)$/i, match => identifierError('identifier', 'clear, off, on', end - match[1].length, match[1])],
+    [/^CONFIGURE\s+EXCLUDE\s+(CLEAR)\b/i, match => identifierError('clear', 'for', match[0].length - match[1].length + 1)],
+    [/^CONFIGURE\s+AUXNAME\s+FOR\s+DATAFILE\s+(ALL)\b/i, match => identifierError('all', 'double-quoted-string, integer, single-quoted-string', match[0].length - match[1].length + 1)],
+  ];
+  for (const [pattern, build] of rules) {
+    const match = pattern.exec(text);
+    if (match !== null) return build(match);
+  }
+  return null;
+}
+
+export function releaseChannelNameError(statement: string): RmanError | null {
+  const named = /^RELEASE\s+CHANNEL\s+(\S+)$/i.exec(statement.trim());
+  return named === null ? null : identifierError('identifier', ';', statement.trimEnd().length - named[1].length + 1, named[1]);
+}
+
+export function strayWordStatementError(statement: string): RmanError | null {
+  const stray = keywordExpectationBefore(statement);
+  const offered = stray === undefined ? [] : stray.list.split(',').map(item => item.trim().split(/\s+/)[0].toLowerCase());
+  return stray === undefined || KNOWN_KEYWORDS.has(stray.word.toLowerCase()) || offered.includes(stray.word.toLowerCase())
+    ? null
+    : identifierError('identifier', stray.list, statement.trimEnd().length - stray.word.length + 1, stray.word);
+}
+
+const BODY_KEYWORDS: ReadonlySet<string> = new Set(RMAN_SCRIPT_BODY_KEYWORDS.split(',').map(word => word.trim().toLowerCase()).filter(word => word !== ''));
+
+function bodyStack(found: string, list: string, line: number, column: number, bad?: string): RmanError {
+  return rmanStack(
+    RMAN_ERRORS.RMAN_00558,
+    rmanMessage(RMAN_ERRORS.RMAN_01009_FOUND_KEYWORD, found, list),
+    ...(bad === undefined ? [] : [rmanMessage(RMAN_ERRORS.RMAN_01008_BAD_IDENTIFIER, bad)]),
+    rmanMessage(RMAN_ERRORS.RMAN_01007_AT, line, column),
+  );
+}
+
+export function runBodySyntaxError(body: string, firstLine: number, firstColumn: number): RmanError | null {
+  let line = firstLine;
+  let column = firstColumn;
+  let quote: string | null = null;
+  let start = -1;
+  let startLine = line;
+  let startColumn = column;
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i];
+    if (quote !== null) {
+      if (ch === quote) quote = null;
+    } else if (ch === "'" || ch === '"') {
+      if (start < 0) { start = i; startLine = line; startColumn = column; }
+      quote = ch;
+    } else if (ch === ';') {
+      if (start >= 0) {
+        const error = runStatementError(body.slice(start, i), startLine, startColumn, line, column);
+        if (error !== null) return error;
+      }
+      start = -1;
+    } else if (!/\s/.test(ch) && start < 0) {
+      start = i; startLine = line; startColumn = column;
+    }
+    if (ch === '\n') { line++; column = 1; } else column++;
+  }
+  return null;
+}
+
+function runStatementError(statement: string, line: number, column: number, endLine: number, endColumn: number): RmanError | null {
+  const text = statement.trim();
+  const first = /^\S+/.exec(text)?.[0] ?? '';
+  const refused = firstRefusedStatement(text);
+  if (refused !== null && refused.index === 0) return scriptBodySyntaxError(refused.found, line, column);
+  if (/^[A-Za-z_][\w$#]*$/.test(first) && !BODY_KEYWORDS.has(first.toLowerCase()) && !KNOWN_KEYWORDS.has(first.toLowerCase())) {
+    return bodyStack('identifier', RMAN_SCRIPT_BODY_KEYWORDS, line, column, first);
+  }
+  if (line !== endLine) return null;
+  const expected = incompleteCommandExpectation(text);
+  if (expected !== undefined) return bodyStack(';', expected, endLine, endColumn);
   return null;
 }

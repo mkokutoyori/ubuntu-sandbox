@@ -1,0 +1,28 @@
+define x=X
+prompt a & b
+prompt a&
+prompt [&x.y] [&x..y]
+prompt &1
+ONE
+show scan
+set scan off
+show scan
+show define
+prompt s&x\&x
+set scan on
+show scan
+show define
+set define off
+show scan
+prompt s&x\&x
+set define on
+set escape \
+prompt q\&x &x
+set escape off
+set escape on
+set scan off
+show escape
+set scan on
+prompt \&x
+set escape off
+exit

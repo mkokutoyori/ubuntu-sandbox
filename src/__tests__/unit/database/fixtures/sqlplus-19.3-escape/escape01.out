@@ -1,0 +1,32 @@
+escape OFF
+escape "\" (hex 5c)
+a&b
+ab
+a\b
+a\BB
+a&BB
+end
+
+V
+---
+x&y
+
+escape OFF
+a\BB
+escape "\" (hex 5c)
+c&d
+escape "^" (hex 5e)
+e&f
+e^f
+escape "\" (hex 5c)
+escape "#" (hex 23)
+g&h
+string "abc" is too long. maximum size is 1 character.
+escape "#" (hex 23)
+SP2-0317: expected symbol name is missing
+escape "&" (hex 26)
+escape "!" (hex 21)
+SP2-0311: string expected but not found
+escape "!" (hex 21)
+escape "~" (hex 7e)
+i&j

@@ -42,11 +42,14 @@ describe('security audit — connection traces', () => {
     sh.dispose();
   });
 
-  it('DBA_USERS.LAST_LOGIN is populated after a successful logon', () => {
+  it('DBA_USERS.LAST_LOGIN is populated after a successful logon, never by a SYSDBA one', () => {
     const sh = newSession('sec-conn-2');
-    const out = run(sh, `SELECT USERNAME, LAST_LOGIN FROM DBA_USERS WHERE USERNAME='SYS';`);
-    expect(out).toMatch(/SYS/);
-    expect(out).toMatch(/\d{2}-[A-Z]{3}-\d{2}/);
+    run(sh, `CREATE USER audited IDENTIFIED BY pw;`);
+    run(sh, `GRANT CREATE SESSION TO audited;`);
+    run(sh, `CONNECT audited/pw`);
+    run(sh, `CONNECT / AS SYSDBA`);
+    expect(run(sh, `SELECT LAST_LOGIN FROM DBA_USERS WHERE USERNAME='AUDITED';`)).toMatch(/^\d{2}-[A-Z]{3}-\d{2} /m);
+    expect(run(sh, `SELECT COUNT(*) FROM DBA_USERS WHERE USERNAME='SYS' AND LAST_LOGIN IS NULL;`)).toMatch(/^ +1$/m);
     sh.dispose();
   });
 

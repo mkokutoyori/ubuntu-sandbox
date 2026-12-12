@@ -117,6 +117,7 @@ export interface BgpConfiguration {
   readonly routerId: string;
   readonly neighbours: readonly BgpNeighbour[];
   readonly networks: readonly DynamicNetwork[];
+  readonly redistribute: readonly { readonly source: string; readonly routeMap?: string }[];
 }
 
 export const BGP_DEFAULTS: BgpConfiguration = Object.freeze({
@@ -125,6 +126,7 @@ export const BGP_DEFAULTS: BgpConfiguration = Object.freeze({
   routerId: '',
   neighbours: Object.freeze([]),
   networks: Object.freeze([]),
+  redistribute: Object.freeze([]),
 });
 
 export const RIP_DEFAULTS: RipConfiguration = Object.freeze({

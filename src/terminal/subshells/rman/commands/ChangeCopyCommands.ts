@@ -1,7 +1,8 @@
-import { ok, type Result } from '../core/Result';
+import { ok, err, type Result } from '../core/Result';
+import { unknownCopyTargetFailure } from '../core/unknownTarget';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
-import { oracleStamp, rmanNowMs } from '../core/pureUtils';
+import { formatFailureTime, oracleStamp, rmanNowMs, rmanWall } from '../core/pureUtils';
 import { parseArchivedLogRange, selectArchivedLogs, timesBackedUp } from '../core/archivedLogRange';
 import { NO_ARCHIVED_LOG, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY, selectControlfileCopies, selectDatafileCopies } from '../core/datafileCopyListing';
 
@@ -45,6 +46,8 @@ export class ChangeCopyStatusCommand implements IRmanCommand<string[]> {
     const status = statusOf(args[1] ?? '');
     const snapshot = catalog.listAll();
     if (snapshot.ok === false) return snapshot;
+    const unknown = unknownCopyTargetFailure(specification, ctx.getDatafiles(), status.toLowerCase(), formatFailureTime(rmanWall(ctx)));
+    if (unknown !== null) return err(unknown);
     const tag = /\bTAG '([^']+)'$/i.exec(specification)?.[1]?.toUpperCase();
     const fileNo = /\bOF DATAFILE (\d+)\b/i.exec(specification)?.[1];
     const tablespace = /\bOF TABLESPACE (\S+)/i.exec(specification)?.[1]?.toUpperCase();

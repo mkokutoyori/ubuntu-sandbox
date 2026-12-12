@@ -647,7 +647,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   constructor(type: DeviceType = 'windows-pc', name: string = 'WindowsPC', x: number = 0, y: number = 0) {
     super(type, name, x, y);
-    installOracleClientHooks(this as unknown as HostCapableDevice, this.id, this, { clientOnly: true });
+    installOracleClientHooks(this as unknown as HostCapableDevice, this, { clientOnly: true });
     // Windows (Vista+) uses the strong host model on IPv4: packets are only
     // accepted when addressed to the ingress interface (RFC 1122 §3.3.4.2).
     this.hostModel = 'strong';
@@ -5452,6 +5452,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   simulatedDate(): Date {
     return ZonedDate.in(this.clockPort.wall(), this.identity.timezone);
+  }
+
+  hostWallClock(): { nowMs(): number; zoneName(): string } {
+    return { nowMs: () => this.simulatedDate().getTime(), zoneName: () => this.identity.timezone };
   }
 
   simulatedNow(): number {

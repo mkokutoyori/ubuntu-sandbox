@@ -28,6 +28,7 @@ export interface RunAwkResult {
   error: string | null;
   exitCode: number;
   fileWrites: AwkFileWrite[];
+  readsInput: boolean;
 }
 
 export function runAwk(options: RunAwkOptions): RunAwkResult {
@@ -35,7 +36,7 @@ export function runAwk(options: RunAwkOptions): RunAwkResult {
   try {
     program = AwkParser.parse(options.program);
   } catch (e) {
-    if (e instanceof AwkSyntaxError) return { output: '', error: e.message, exitCode: 2, fileWrites: [] };
+    if (e instanceof AwkSyntaxError) return { output: '', error: e.message, exitCode: 2, fileWrites: [], readsInput: false };
     throw e;
   }
 
@@ -50,10 +51,10 @@ export function runAwk(options: RunAwkOptions): RunAwkResult {
     const fileWrites: AwkFileWrite[] = [...result.files.entries()].map(([path, v]) => ({
       path, content: v.content, append: v.append,
     }));
-    return { output: result.output, error: null, exitCode: result.exitCode, fileWrites };
+    return { output: result.output, error: null, exitCode: result.exitCode, fileWrites, readsInput: program.rules.some(rule => rule.pattern.type !== 'begin') };
   } catch (e) {
-    if (e instanceof AwkRuntimeError) return { output: '', error: e.message, exitCode: 2, fileWrites: [] };
-    if (e instanceof RangeError) return { output: '', error: 'awk: program nesting too deep', exitCode: 2, fileWrites: [] };
+    if (e instanceof AwkRuntimeError) return { output: '', error: e.message, exitCode: 2, fileWrites: [], readsInput: false };
+    if (e instanceof RangeError) return { output: '', error: 'awk: program nesting too deep', exitCode: 2, fileWrites: [], readsInput: false };
     throw e;
   }
 }

@@ -50,7 +50,7 @@ export const SHOPT_OPTIONS: ReadonlyArray<{ readonly name: string; readonly enab
     'hostcomplete', 'interactive_comments', 'patsub_replacement', 'progcomp', 'promptvars', 'sourcepath'].includes(name),
 }));
 
-const DEFAULT_SET_OPTIONS = ['braceexpand', 'hashall', 'interactive-comments'];
+export const DEFAULT_SET_OPTIONS: readonly string[] = ['braceexpand', 'hashall', 'interactive-comments'];
 
 function names(value: string | undefined): string[] {
   return (value ?? '').split(':').filter(Boolean);
@@ -58,14 +58,27 @@ function names(value: string | undefined): string[] {
 
 export function initializeShellOptions(env: Environment, interactive: boolean): void {
   if (env.get('SHELLOPTS') === undefined) env.set('SHELLOPTS', DEFAULT_SET_OPTIONS.join(':'));
-  if (env.get('BASHOPTS') === undefined) {
-    const enabled = SHOPT_OPTIONS.filter((option) => option.enabled).map((option) => option.name);
-    if (interactive) enabled.push('expand_aliases');
-    env.set('BASHOPTS', enabled.sort().join(':'));
-  }
+  if (env.get('BASHOPTS') === undefined) env.set('BASHOPTS', defaultShellOptionNames(interactive).join(':'));
+}
+
+export function defaultShellOptionNames(interactive: boolean): string[] {
+  const enabled = SHOPT_OPTIONS.filter((option) => option.enabled).map((option) => option.name);
+  if (interactive) enabled.push('expand_aliases');
+  return enabled.sort();
+}
+
+const DERIVED_SHOPT_OPTIONS: Readonly<Record<string, (env: Environment) => boolean>> = {
+  restricted_shell: (env) => env.startedRestricted(),
+  login_shell: (env) => env.isLoginShell(),
+};
+
+export function isReadOnlyShellOption(name: string): boolean {
+  return name in DERIVED_SHOPT_OPTIONS;
 }
 
 export function isShellOptionEnabled(env: Environment, name: string): boolean {
+  const derived = DERIVED_SHOPT_OPTIONS[name];
+  if (derived !== undefined) return derived(env);
   return names(env.get('SHELLOPTS')).includes(name) || names(env.get('BASHOPTS')).includes(name);
 }
 
@@ -76,43 +89,15 @@ export function setShellOption(env: Environment, variable: 'SHELLOPTS' | 'BASHOP
   env.set(variable, [...enabled].sort().join(':'));
 }
 
-export function optionFlags(env: Environment, interactive: boolean): string {
+export type CommandSource = 'command' | 'stdin' | 'file';
+
+const FLAG_ORDER = 'abefhikmnprtuvxBCEHPT';
+
+export function optionFlags(env: Environment, interactive: boolean, source: CommandSource): string {
   const enabled = names(env.get('SHELLOPTS'));
   const letters = SET_OPTIONS.filter((option) => option.letter !== undefined && enabled.includes(option.name)).map((option) => option.letter as string);
-  const order = 'abefhkmnptuvxBCEHPT';
-  const sorted = letters.sort((a, b) => order.indexOf(a) - order.indexOf(b)).join('');
-  return interactive ? `${sorted}i` : sorted;
-}
-
-export interface InvocationOptions {
-  readonly enabled: readonly string[];
-  readonly consumed: number;
-}
-
-export function invocationShellOptions(args: readonly string[]): InvocationOptions {
-  const enabled: string[] = [];
-  const byLetter = new Map(SET_OPTIONS.filter((option) => option.letter !== undefined).map((option) => [option.letter!, option.name]));
-  let at = 0;
-  while (at < args.length && /^[-+]./.test(args[at]) && args[at] !== '--') {
-    const flag = args[at];
-    const on = flag[0] === '-';
-    if (flag === '-o' || flag === '+o') {
-      if (on && args[at + 1] !== undefined) enabled.push(args[at + 1]);
-      at += 2;
-      continue;
-    }
-    for (const letter of flag.slice(1)) {
-      const name = byLetter.get(letter);
-      if (name !== undefined && on) enabled.push(name);
-    }
-    at++;
-    if (flag.includes('c')) break;
-  }
-  return { enabled, consumed: at };
-}
-
-export function withInvocationOptions(variables: Record<string, string>, enabled: readonly string[]): Record<string, string> {
-  if (enabled.length === 0) return variables;
-  const merged = new Set([...names(variables.SHELLOPTS ?? DEFAULT_SET_OPTIONS.join(':')), ...enabled]);
-  return { ...variables, SHELLOPTS: [...merged].sort().join(':') };
+  if (interactive) letters.push('i');
+  if (env.isRestricted()) letters.push('r');
+  const sorted = letters.sort((a, b) => FLAG_ORDER.indexOf(a) - FLAG_ORDER.indexOf(b)).join('');
+  return sorted + (source === 'command' ? 'c' : source === 'stdin' ? 's' : '');
 }
