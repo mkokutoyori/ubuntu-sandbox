@@ -84,6 +84,7 @@ export interface SQLPlusSettings {
   tab: boolean;
   termout: boolean;
   define: string;
+  concat: string;
   escape: string;
   scan: boolean;
   sqlprompt: string;
@@ -125,10 +126,11 @@ const DEFAULT_SQL_TERMINATOR = ';';
 const DEFAULT_COMMAND_SEPARATOR = ';';
 
 const DEFAULT_SQL_PREFIX = '#';
+const DEFAULT_CONCAT = '.';
 
 const MAXIMUM_ARRAYSIZE = 5000;
 
-const ABBREVIATED_SET_OPTIONS: ReadonlyArray<readonly [string, number]> = [['ARRAYSIZE', 5], ['CMDSEP', 4], ['SQLBLANKLINES', 5], ['SQLCASE', 4], ['SQLPREFIX', 6], ['SQLPROMPT', 4], ['SQLTERMINATOR', 4], ['SUFFIX', 3]];
+const ABBREVIATED_SET_OPTIONS: ReadonlyArray<readonly [string, number]> = [['ARRAYSIZE', 5], ['CMDSEP', 4], ['CONCAT', 3], ['SQLBLANKLINES', 5], ['SQLCASE', 4], ['SQLPREFIX', 6], ['SQLPROMPT', 4], ['SQLTERMINATOR', 4], ['SUFFIX', 3]];
 
 const setOptionNamed = (word: string): string => ABBREVIATED_SET_OPTIONS.find(([name, shortest]) => word.length >= shortest && name.startsWith(word))?.[0] ?? word;
 
@@ -462,6 +464,7 @@ export class SQLPlusSession {
       tab: false,
       termout: true,
       define: '&',
+      concat: DEFAULT_CONCAT,
       escape: '',
       scan: true,
       sqlprompt: 'SQL> ',
@@ -2017,7 +2020,7 @@ export class SQLPlusSession {
     'LINESIZE', 'LIN', 'PAGESIZE', 'PAGES', 'FEEDBACK', 'FEED', 'HEADING', 'HEAD', 'HEADI', 'HEADIN', 'ECHO', 'VERIFY', 'VER', 'TIMING', 'TIMI', 'TIME', 'TRIMSPOOL', 'TRIMS',
     'TRIMOUT', 'TRIMOU', 'TRIMO', 'TRIM', 'TAB', 'AUTOCOMMIT', 'AUTO', 'LONG', 'LONGCHUNKSIZE', 'NUMFORMAT', 'NUMF', 'NUMWIDTH', 'NUM', 'COLSEP', 'TERMOUT', 'TERM', 'UNDERLINE', 'UND', 'ARRAYSIZE', 'ARRAY',
     'DEFINE', 'DEF', 'SCAN', 'SERVEROUTPUT', 'SERVEROUT', 'SPACE', 'NULL', 'WRAP', 'WRA', 'PAUSE', 'ESCAPE', 'ESC', 'NEWPAGE', 'NEWPAG', 'NEWPA', 'NEWP',
-    'CMDSEP', 'SQLCASE', 'SQLTERMINATOR', 'SUFFIX', 'SQLPREFIX', 'SQLBLANKLINES',
+    'CMDSEP', 'SQLCASE', 'SQLTERMINATOR', 'SUFFIX', 'SQLPREFIX', 'SQLBLANKLINES', 'CONCAT',
   ]);
 
   private handleSet(args: string): SQLPlusResult {
@@ -2071,6 +2074,12 @@ export class SQLPlusSession {
         const character = this.separatorCharacter('cmdsep', value, DEFAULT_COMMAND_SEPARATOR);
         if (typeof character !== 'string') return character;
         this.settings.cmdsep = character;
+        break;
+      }
+      case 'CONCAT': {
+        const character = this.separatorCharacter('concat', value, DEFAULT_CONCAT);
+        if (typeof character !== 'string') return character;
+        this.settings.concat = character;
         break;
       }
       case 'SQLBLANKLINES': {
@@ -2538,6 +2547,7 @@ export class SQLPlusSession {
       case 'NULL': return `null "${this.settings.null_display}"`;
       case 'WRAP': case 'WRA': return `wrap : lines will be ${this.settings.wrap ? 'wrapped' : 'truncated'}`;
       case 'DEFINE': case 'DEF': return this.settings.define === '' ? 'define OFF' : `define ${hex(this.settings.define)}`;
+      case 'CONCAT': return this.settings.concat === '' ? 'concat OFF' : `concat ${hex(this.settings.concat)}`;
       case 'ESCAPE': case 'ESC': case 'ESCA': case 'ESCAP': return this.settings.escape === '' ? 'escape OFF' : `escape ${hex(this.settings.escape)}`;
       case 'SCAN': return `scan ${onOff(this.settings.scan)}`;
       case 'HEADSEP': case 'HEADS': return this.settings.headsep === '' ? 'headsep OFF' : `headsep ${hex(this.settings.headsep)}`;

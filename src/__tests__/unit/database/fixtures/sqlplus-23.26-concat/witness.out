@@ -1,0 +1,10 @@
+old   1: select '&v.x' a, '&v..y' b from dual
+new   1: select 'abcx' a, 'abc.y' b from dual
+
+A    B
+---- -----
+abcx abc.y
+
+C
+---
+abc
