@@ -403,12 +403,21 @@ export function releaseChannelNameError(statement: string): RmanError | null {
   return named === null ? null : identifierError('identifier', ';', statement.trimEnd().length - named[1].length + 1, named[1]);
 }
 
-export function strayWordStatementError(statement: string): RmanError | null {
+export function trailingStrayWordError(statement: string): RmanError | null {
   const stray = keywordExpectationBefore(statement);
   const offered = stray === undefined ? [] : stray.list.split(',').map(item => item.trim().split(/\s+/)[0].toLowerCase());
   return stray === undefined || KNOWN_KEYWORDS.has(stray.word.toLowerCase()) || offered.includes(stray.word.toLowerCase())
     ? null
     : identifierError('identifier', stray.list, statement.trimEnd().length - stray.word.length + 1, stray.word);
+}
+
+export function strayWordStatementError(statement: string): RmanError | null {
+  for (const token of statement.matchAll(/\S+/g)) {
+    if (token.index === 0) continue;
+    const error = trailingStrayWordError(statement.slice(0, token.index + token[0].length));
+    if (error !== null) return error;
+  }
+  return null;
 }
 
 const BODY_KEYWORDS: ReadonlySet<string> = new Set(RMAN_SCRIPT_BODY_KEYWORDS.split(',').map(word => word.trim().toLowerCase()).filter(word => word !== ''));
@@ -474,6 +483,6 @@ function runStatementError(statement: string, line: number, column: number, endL
   if (inBlockList !== undefined) return bodyStack(';', inBlockList, endLine, endColumn);
   const expected = incompleteCommandExpectation(text);
   if (expected !== undefined) return bodyStack(';', expected, endLine, endColumn);
-  const gate = statementGateError(text) ?? strayWordStatementError(text);
+  const gate = statementGateError(text) ?? trailingStrayWordError(text);
   return gate === null ? null : shiftedToStatement(/^DELETE\b/i.test(text) ? withoutWords(gate, ['global', 'script']) : gate, line, column);
 }

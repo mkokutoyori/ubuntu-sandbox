@@ -398,6 +398,12 @@ function truncatedFollowing(text: string): string {
   return `...${text.slice(start)}`;
 }
 
+const ALTER_OBJECT_WORDS: ReadonlySet<string> = new Set([
+  'ANALYTIC', 'ATTRIBUTE', 'AUDIT', 'CLUSTER', 'DATABASE', 'DIMENSION', 'DISKGROUP', 'EDITION', 'FLASHBACK', 'FUNCTION', 'HIERARCHY', 'INDEX', 'INDEXTYPE', 'INMEMORY', 'JAVA', 'LIBRARY',
+  'LOCKDOWN', 'MATERIALIZED', 'OPERATOR', 'OUTLINE', 'PACKAGE', 'PLUGGABLE', 'PROCEDURE', 'PROFILE', 'RESOURCE', 'ROLE', 'ROLLBACK', 'SEQUENCE', 'SESSION', 'SHARED', 'SYNONYM', 'SYSTEM',
+  'TABLE', 'TABLESPACE', 'TRIGGER', 'TYPE', 'USER', 'VIEW', 'PUBLIC',
+]);
+
 export function syntaxErrorMessage(parserMessage: string, statement: string, offset: number): string | null {
   const before = statement.slice(0, Math.max(0, offset)).trimEnd();
   const previousWord = /([A-Za-z_]+|[(,])$/.exec(before)?.[1]?.toUpperCase() ?? '';
@@ -413,6 +419,9 @@ export function syntaxErrorMessage(parserMessage: string, statement: string, off
   if (/^Expected keyword 'VALUES'/.test(parserMessage) && /^\s*insert\b/i.test(statement)) return ORACLE_ERRORS.ORA_00926;
   if (/^Expected keyword 'SET'/.test(parserMessage) && /^\s*update\b/i.test(statement)) return ORACLE_ERRORS.ORA_00971;
   if (/^Unsupported CREATE target: *$/.test(parserMessage)) return ORACLE_ERRORS.ORA_00921;
+  if (/^Unsupported ALTER target: *$/.test(parserMessage)) return ORACLE_ERRORS.ORA_00921;
+  const alterTarget = /^Unsupported ALTER target: (\S+)$/.exec(parserMessage)?.[1];
+  if (alterTarget !== undefined && !ALTER_OBJECT_WORDS.has(alterTarget.toUpperCase())) return ORACLE_ERRORS.ORA_00940;
   if (/^Expected identifier or keyword/.test(parserMessage) && /^\s*grant\s*$/i.test(statement)) return ORACLE_ERRORS.ORA_00990;
   if (/^Expected identifier/.test(parserMessage) && /^\s*(?:create|alter)\s+user\b[\s\S]*\bidentified\s+by\s*$/i.test(statement)) return ORACLE_ERRORS.ORA_00988;
   const missingKeyword = /^Expected keyword '(AND|UPDATE)'/.exec(parserMessage)?.[1];

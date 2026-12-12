@@ -308,7 +308,7 @@ export class RmanCommandDispatcher {
       { pattern: new RegExp(`^LIST COPY(?:\\s+OF\\s+(DATABASE|DATAFILE\\s+\\d+|TABLESPACE\\s+\\S+|CONTROLFILE|ARCHIVELOG ${ARCHIVED_LOG_RANGE_PATTERN}))?\\s+RECOVERABLE$`, 'i'), command: new ListBackupCommand('COPY_RECOVERABLE') },
       { pattern: /^LIST BACKUP TAG '?([^'\s]+)'?$/i, command: new ListBackupCommand('TAG') },
       { pattern: /^LIST BACKUPSET (\d+(?:\s*,\s*\d+)*)$/i, command: new ListBackupCommand('BACKUPSET') },
-      { pattern: /^LIST INCARNATION(?:\s+OF DATABASE)?$/i, command: new ListBackupCommand('INCARNATION') },
+      { pattern: /^LIST INCARNATION(?:\s+OF DATABASE(?:\s+(?:'([^']*)'|"([^"]*)"|([A-Za-z_][\w$#]*)))?)?$/i, command: new ListBackupCommand('INCARNATION') },
       // VALIDATE (12c+) — distinct from BACKUP VALIDATE
       { pattern: /^VALIDATE CHECK LOGICAL DATABASE$/i,     command: new ValidateCommand('DATABASE', true) },
       { pattern: /^VALIDATE CHECK LOGICAL TABLESPACE (\S+)$/i, command: new ValidateCommand('TABLESPACE', true) },

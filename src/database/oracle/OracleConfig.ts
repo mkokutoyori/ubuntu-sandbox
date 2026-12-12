@@ -92,6 +92,7 @@ export const ORACLE_ERRORS = {
   /** Invalid number of arguments */
   ORA_00903: 'ORA-00903: invalid table name',
   ORA_00917: 'ORA-00917: missing comma',
+  ORA_00940: 'ORA-00940: invalid ALTER command',
   ORA_00921: 'ORA-00921: unexpected end of SQL command',
   ORA_00926: 'ORA-00926: Missing VALUES or SET keyword',
   ORA_00971: 'ORA-00971: missing SET keyword',
