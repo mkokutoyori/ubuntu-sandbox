@@ -1,0 +1,23 @@
+
+	 A	    B
+---------- ----------
+	 1	    2
+  1  select 1 a,
+  2  2 b
+  3* from dual
+where zzz = 1
+      *
+ERROR at line 3:
+ORA-00904: "ZZZ": invalid identifier
+Help: https://docs.oracle.com/error-help/db/ora-00904/
+
+
+  1  begin
+  2  null;
+  3* end;
+Wrote file /tmp/w2save.sql
+begin
+null;
+end;
+/
+
