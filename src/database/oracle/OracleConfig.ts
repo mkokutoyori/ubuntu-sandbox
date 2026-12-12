@@ -65,6 +65,7 @@ export const ORACLE_ERRORS = {
   ORA_00911: 'ORA-00911: invalid character',
   /** Column ambiguously defined */
   ORA_01788: 'ORA-01788: CONNECT BY clause required in this query block',
+  ORA_01790: 'ORA-01790: expression must have same datatype as corresponding expression',
   ORA_25154: 'ORA-25154: column part of USING clause cannot have qualifier',
   ORA_00918: 'ORA-00918: column ambiguously defined',
   /** FROM keyword not found where expected */
