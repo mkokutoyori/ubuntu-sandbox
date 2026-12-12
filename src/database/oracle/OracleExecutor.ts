@@ -2196,6 +2196,7 @@ export class OracleExecutor extends BaseExecutor {
     // ── Step 4b: Evaluate window functions ────────────────────────
     if (windowColIndices.length > 0) {
       this.evaluateWindowFunctions(resultRows, rows, columns, stmt.columns, windowColIndices);
+      if (!stmt.orderBy?.length) resultRows = this.inFirstWindowOrder(resultRows, rows, columns, (stmt.columns[windowColIndices[0]].expr as FunctionCallExpr).over!);
     }
 
     // ── Step 5: DISTINCT ───────────────────────────────────────────
@@ -2399,6 +2400,10 @@ export class OracleExecutor extends BaseExecutor {
     const table = ref.name.toUpperCase();
     const meta = this.storage.getTableMeta(schema, table);
     if (!meta) return rows; // view / dictionary row source — nothing to lock
+    for (const column of forUpdate.columns ?? []) {
+      const bare = column.split('.').pop()!.toUpperCase();
+      if (!meta.columns.some(candidate => candidate.name.toUpperCase() === bare)) throw oracleFailure(ORACLE_ERRORS.ORA_00904, bare);
+    }
     const sessionId = this._sessionId || '0';
     const lm = this.instance.lockManager;
     const pk = meta.constraints.find(c => c.type === 'PRIMARY_KEY');
@@ -3281,6 +3286,21 @@ export class OracleExecutor extends BaseExecutor {
 
   // ── Window Function Evaluation ──────────────────────────────────
 
+  private inFirstWindowOrder(resultRows: Row[], sourceRows: StorageRow[], sourceColumns: StorageColMeta[], spec: NonNullable<FunctionCallExpr['over']>): Row[] {
+    const items = [...(spec.partitionBy ?? []).map(expr => ({ expr, direction: 'ASC' as const, nullsPosition: undefined })), ...(spec.orderBy ?? [])];
+    if (items.length === 0 || resultRows.length !== sourceRows.length) return resultRows;
+    const keys = sourceRows.map(row => items.map(item => this.evaluateExpression(item.expr, row, sourceColumns)));
+    const order = resultRows.map((_, position) => position);
+    order.sort((left, right) => {
+      for (let k = 0; k < items.length; k++) {
+        const cmp = this.compareWithOrderSpec(keys[left][k], keys[right][k], items[k] as never);
+        if (cmp !== 0) return cmp;
+      }
+      return left - right;
+    });
+    return order.map(position => resultRows[position]);
+  }
+
   private evaluateWindowFunctions(
     resultRows: Row[],
     sourceRows: StorageRow[],
@@ -3750,7 +3770,7 @@ export class OracleExecutor extends BaseExecutor {
     const rightResult = this.executeSelect(stmt.setOp!.right);
     for (const item of [...(stmt.orderBy ?? []), ...(stmt.setOp!.right.orderBy ?? [])]) {
       const ordered = item.expr;
-      if (ordered.type === 'Identifier' && ordered.table === undefined && !leftResult.columns.some(column => column.name.toUpperCase() === ordered.name.toUpperCase())) {
+      if (ordered.type === 'Identifier' && ordered.table === undefined && (stmt.columns.some(selected => selected.expr.type === 'Star') || !leftResult.columns.some(column => column.name.toUpperCase() === ordered.name.toUpperCase()))) {
         throw new OracleError(904, `${quotedIdentifier(ordered.name.toUpperCase())}: invalid identifier`, ordered.position.offset);
       }
     }
@@ -3759,6 +3779,11 @@ export class OracleExecutor extends BaseExecutor {
     if (leftResult.columns.length !== rightResult.columns.length) {
       throw new OracleError(1789, 'query block has incorrect number of result columns');
     }
+    leftResult.columns.forEach((column, index) => {
+      const left = typeFamily(column.dataType);
+      const right = typeFamily(rightResult.columns[index].dataType);
+      if (left !== null && right !== null && left !== right) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_01790), ORACLE_ERRORS.ORA_01790.replace(/^ORA-\d+: /, ''), stmt.columns[index]?.expr.position.offset);
+    });
 
     const op = stmt.setOp!.op;
     const setColumns = leftResult.columns.map((column, index) => ({ ...column, dataType: commonType([column.dataType, rightResult.columns[index].dataType], 'union', this.bytesPerCharacter()) }));
