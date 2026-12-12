@@ -184,9 +184,20 @@ const EXPECTATION_LISTS: ReadonlyArray<string> = [
   'unlimited, integer',
   'archivelog, backuppiece, backup, controlfilecopy, datafilecopy, db_recovery_file_dest, device, foreign, preplugin, raftlog, recovery, start',
   'with',
+  'farsync, standby',
 ];
 
 const INCOMPLETE_COMMANDS: Readonly<Record<string, number>> = {
+  'backup database include current': 19,
+  'backup database keep until': 113,
+  'backup database keep until time': 132,
+  'backup database not backed up since': 113,
+  'backup database not backed up since time': 132,
+  'backup current': 19,
+  'backup current controlfile for': 185,
+  'backup spfile format': 30,
+  'backup database section size': 23,
+  'backup archivelog from sequence': 23,
   'allocate': 12,
   'allocate channel': 109,
   'allocate channel for': 116,
