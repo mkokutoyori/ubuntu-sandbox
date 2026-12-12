@@ -17,6 +17,7 @@
  */
 
 
+import { NON_PARAMETER_SETTINGS, PARAMETER_TYPE_NAMES, paramType } from '../views/_params';
 import { hostBannerTime, hostNowDate, hostNowMs, withHostClock, type OracleHostClock } from '../time/OracleHostClock';
 
 import { OracleDatabase } from '../OracleDatabase';
@@ -2325,17 +2326,17 @@ export class SQLPlusSession {
 
   private showParameters(option: 'PARAMETERS' | 'SPPARAMETERS', search: string): string[] {
     if (!this.connected) return [ORACLE_ERRORS.SP2_0640];
-    const type = (value: string): string => padToWidth(this.getParamTypeStr(value), 12);
+    const type = (value: string, name?: string): string => padToWidth(this.getParamTypeStr(value, name), 12);
     if (option === 'SPPARAMETERS') {
       const matching = [...this.db.instance.getSpfileParameters()].filter(([name]) => name.includes(search));
       if (matching.length === 0) return [];
       return ['', padToWidth('SID', 9) + padToWidth('NAME', 30) + padToWidth('TYPE', 12) + 'VALUE', `${'-'.repeat(8)} ${'-'.repeat(29)} ${'-'.repeat(11)} ${'-'.repeat(28)}`,
         ...matching.map(([name, value]) => padToWidth('*', 9) + padToWidth(name, 30) + type(value) + value)];
     }
-    const matching = [...this.sessionParameters()].filter(([name]) => name.includes(search));
+    const matching = [...this.sessionParameters()].filter(([name]) => name.includes(search)).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
     if (matching.length === 0) return [];
     return ['', padToWidth('NAME', 37) + padToWidth('TYPE', 12) + 'VALUE', `${'-'.repeat(36)} ${'-'.repeat(11)} ${'-'.repeat(30)}`,
-      ...matching.map(([name, value]) => padToWidth(name, 37) + type(value) + value)];
+      ...matching.map(([name, value]) => padToWidth(name, 37) + type(value, name) + value)];
   }
 
   private showRecyclebin(): string[] {
@@ -2354,6 +2355,7 @@ export class SQLPlusSession {
 
   private sessionParameters(): Map<string, string> {
     const params = new Map(this.db.instance.getAllParameters());
+    for (const hidden of NON_PARAMETER_SETTINGS) params.delete(hidden);
     const session = this.executor?.getContext().session as { nls?: { typedOverrides(): Map<string, string> } } | undefined;
     for (const [name, value] of session?.nls?.typedOverrides() ?? []) params.set(name, value);
     return params;
@@ -2522,11 +2524,8 @@ export class SQLPlusSession {
     }
   }
 
-  private getParamTypeStr(value: string): string {
-    if (value === 'TRUE' || value === 'FALSE') return 'boolean';
-    if (/^\d+$/.test(value)) return 'integer';
-    if (/^\d+[MmGgKk]$/i.test(value)) return 'big integer';
-    return 'string';
+  private getParamTypeStr(value: string, name?: string): string {
+    return PARAMETER_TYPE_NAMES[paramType(value, name)];
   }
 
   // ── DESCRIBE ─────────────────────────────────────────────────────

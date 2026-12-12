@@ -56,8 +56,13 @@ export const PARAMETER_DESCRIPTIONS: Record<string, string> = {
   sec_case_sensitive_logon: 'Case sensitive logon enabled',
 };
 
+export const PARAMETER_TYPE_NAMES: Readonly<Record<number, string>> = { 1: 'boolean', 2: 'string', 3: 'integer', 6: 'big integer' };
+
 /** Oracle V$PARAMETER TYPE: 1=Boolean, 2=String, 3=Integer, 6=Big integer. */
-export function paramType(value: string): number {
+const STRING_VALUED_PARAMETERS: ReadonlySet<string> = new Set(['nls_nchar_conv_excp']);
+
+export function paramType(value: string, name?: string): number {
+  if (name !== undefined && STRING_VALUED_PARAMETERS.has(name)) return 2;
   if (value === 'TRUE' || value === 'FALSE') return 1;
   if (/^\d+$/.test(value)) return 3;
   if (/^\d+[MmGgKk]$/.test(value)) return 6;
@@ -69,9 +74,17 @@ import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber } from '../../engine/catalog/DataType';
 import type { OracleInstance } from '../OracleInstance';
 
+const SPFILE_PARAMETERS: ReadonlySet<string> = new Set([
+  'compatible', 'control_files', 'db_block_size', 'db_name', 'diagnostic_dest', 'dispatchers', 'enable_pluggable_database', 'fast_start_parallel_rollback', 'local_listener',
+  'nls_language', 'nls_territory', 'open_cursors', 'pga_aggregate_target', 'processes', 'remote_login_passwordfile', 'sga_target', 'spatial_vector_acceleration', 'undo_tablespace',
+]);
+
+export const NON_PARAMETER_SETTINGS: readonly string[] = ['nls_characterset', 'nls_nchar_characterset'];
+
 /** Shared row builder for V$PARAMETER / V$SYSTEM_PARAMETER. */
 export function buildVParameter(instance: OracleInstance, sessionValues: ReadonlyMap<string, string> = new Map(), systemScope = false): ResultSet {
   const params = new Map(instance.getAllParameters());
+  for (const hidden of NON_PARAMETER_SETTINGS) params.delete(hidden);
   for (const [name, value] of sessionValues) if (params.has(name)) params.set(name, value);
   return queryResult(
     [
@@ -91,13 +104,13 @@ export function buildVParameter(instance: OracleInstance, sessionValues: Readonl
       { name: 'DESCRIPTION', dataType: oracleVarchar2(255) },
     ],
     Array.from(params.entries()).map(([name, value], idx) => {
-      const type = paramType(value);
-      const isDefault = instance.isParameterModified(name) ? 'FALSE' : 'TRUE';
+      const type = paramType(value, name);
+      const isDefault = instance.isParameterModified(name) || SPFILE_PARAMETERS.has(name) ? 'FALSE' : 'TRUE';
       const isModified = instance.isParameterModified(name) ? (systemScope ? 'MODIFIED' : 'SYSTEM_MOD') : sessionValues.has(name) ? 'MODIFIED' : 'FALSE';
       const desc = PARAMETER_DESCRIPTIONS[name] ?? '';
       const mod = parameterModifiability(name);
       return [
-        idx + 1, name, type, value, value, isDefault,
+        idx + 1, name, type, value === '' ? null : value, value === '' ? null : value, isDefault,
         mod.ses, mod.sys, mod.instance,
         isModified, 'FALSE', 'FALSE', mod.basic, desc,
       ];
@@ -117,7 +130,7 @@ export function isSessionModifiable(name: string): boolean {
 function parameterModifiability(name: string): { ses: 'TRUE' | 'FALSE'; sys: 'IMMEDIATE' | 'DEFERRED' | 'FALSE'; instance: 'TRUE' | 'FALSE'; basic: 'TRUE' | 'FALSE' } {
   const SES_TRUE = new Set([
     'nls_language', 'nls_territory', 'nls_date_format', 'nls_currency',
-    'cursor_sharing', 'optimizer_mode', 'sql_trace', 'plsql_optimize_level',
+    'cursor_sharing', 'optimizer_mode', 'statistics_level', 'sql_trace', 'plsql_optimize_level',
   ]);
   const SYS_IMMEDIATE = new Set([
     'log_archive_dest_1', 'log_archive_dest', 'db_recovery_file_dest',

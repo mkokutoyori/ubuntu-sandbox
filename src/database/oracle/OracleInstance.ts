@@ -1561,7 +1561,10 @@ export class OracleInstance {
     // NLS
     p.set('nls_language', 'AMERICAN');
     p.set('nls_territory', 'AMERICA');
-    p.set('nls_date_format', 'DD-MON-RR');
+    for (const unset of ['nls_calendar', 'nls_currency', 'nls_date_format', 'nls_date_language', 'nls_dual_currency', 'nls_iso_currency', 'nls_numeric_characters', 'nls_sort', 'nls_time_format', 'nls_time_tz_format', 'nls_timestamp_format', 'nls_timestamp_tz_format']) p.set(unset, '');
+    p.set('nls_comp', 'BINARY');
+    p.set('nls_length_semantics', 'BYTE');
+    p.set('nls_nchar_conv_excp', 'FALSE');
     p.set('nls_characterset', 'AL32UTF8');
     p.set('nls_nchar_characterset', 'AL16UTF16');
 
@@ -1570,6 +1573,8 @@ export class OracleInstance {
     p.set('optimizer_index_cost_adj', '100');
     p.set('optimizer_index_caching', '0');
     p.set('cursor_sharing', 'EXACT');
+    p.set('statistics_level', 'TYPICAL');
+    p.set('client_statistics_level', 'TYPICAL');
     p.set('result_cache_max_size', '0');
 
     // Security

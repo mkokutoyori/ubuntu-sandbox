@@ -15,7 +15,7 @@ registerView({
       ['NLS_TERRITORY', instance.getParameter('nls_territory') ?? 'AMERICA'],
       ['NLS_SORT', null],
       ['NLS_DATE_LANGUAGE', null],
-      ['NLS_DATE_FORMAT', instance.getParameter('nls_date_format') ?? null],
+      ['NLS_DATE_FORMAT', instance.getParameter('nls_date_format') || null],
       ['NLS_CURRENCY', null],
       ['NLS_NUMERIC_CHARACTERS', null],
       ['NLS_ISO_CURRENCY', null],

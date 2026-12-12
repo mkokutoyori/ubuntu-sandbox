@@ -222,7 +222,7 @@ export const ORACLE_ERRORS = {
   ORA_01858: 'ORA-01858: a non-numeric character was found where a numeric was expected',
   ORA_01861: 'ORA-01861: literal does not match format string',
   ORA_01862: 'ORA-01862: the numeric value does not match the length of the format item',
-  ORA_01882: 'ORA-01882: timezone region not found',
+  ORA_01882: 'ORA-01882: time zone region not found',
 
   // ── Constraint Errors ──
   /** Integrity constraint violated - parent key not found */
@@ -332,6 +332,7 @@ export const ORACLE_ERRORS = {
   ORA_01732: 'ORA-01732: data manipulation operation not legal on this view',
   ORA_01733: 'ORA-01733: virtual column not allowed here',
   ORA_02203: 'ORA-02203: INITIAL storage options not allowed',
+  ORA_65011: 'ORA-65011: Pluggable database %s does not exist.',
   ORA_41900: 'ORA-41900: missing %s privilege on "%s"."%s"',
   ORA_10636: 'ORA-10636: ROW MOVEMENT is not enabled',
   ORA_01402: 'ORA-01402: view WITH CHECK OPTION where-clause violation',
