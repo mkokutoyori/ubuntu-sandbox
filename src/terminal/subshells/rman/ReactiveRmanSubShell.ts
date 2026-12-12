@@ -307,7 +307,7 @@ export class ReactiveRmanSubShell implements ISubShell {
         if (e.implicit === true) this._push(`released channel: ${e.channelId}`);
         break;
       case 'CHANNEL_ALLOCATED':
-        if (this._autobackupRunning || !this._channelsAnnounced || this._continuesSet || this._maintenanceCommandRunning || !/^ORA_/.test(e.channelId)) break;
+        if (this._autobackupRunning || !this._channelsAnnounced || this._continuesSet || this._maintenanceCommandRunning || !/^ORA_/.test(e.channelId) || this._session.soleUserChannel?.() != null) break;
         if (this._automaticChannelsAnnounced.has(e.channelId)) {
           this._push(`using channel ${e.channelId}`);
         } else {
@@ -483,7 +483,10 @@ export class ReactiveRmanSubShell implements ISubShell {
   private _maintenanceCommandRunning = false;
   private readonly _automaticChannelsAnnounced = new Set<string>();
   private readonly _channels = new AutomaticChannelSession();
-  private _push(line: string): void { this._outputBuffer.push(line); }
+  private _push(line: string): void {
+    const alias = this._session.soleUserChannel?.() ?? null;
+    this._outputBuffer.push(alias === null ? line : line.replaceAll('ORA_DISK_1', alias));
+  }
 
   private _formatRmanError(e: RmanError): string[] {
     const banner = [...RMAN_ERROR_STACK_HEADER];

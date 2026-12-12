@@ -3,8 +3,8 @@
  * `allocate channel c1 device type disk;` outside a RUN block is a syntax error (`found "identifier": expecting one of: "for"`, the bad identifier is the channel name, column 18); inside `run { }` it prints
  * the two allocation lines ONCE, and the block releases a channel it did not release itself (`released channel: c1` after the last command); `send 'x'` with a channel prints `sent command to channel: c1`
  * for each channel, `send device type disk 'x'` and `send channel c1 'x'` select by device type or name. The simulator printed the allocation lines twice (command output and pool event), kept the channel after
- * the block, answered `unknown command` to a `send` with a channel, and let `allocate channel c1` outside a block through. Jobs run in the block still use the automatic channel in the simulator (TODO.md).
- * Discriminated with git stash on src/terminal: 3 of the 5 cases fall; the two that pass either way are the explicit release (witness) and SEND with no channel (closed by an earlier change).
+ * the block, answered `unknown command` to a `send` with a channel, and let `allocate channel c1` outside a block through. A job run in the block names the allocated channel in its channel lines and announces no automatic channel (one allocated channel only: with several the simulator still names ORA_DISK_1).
+ * Discriminated with git stash on src/terminal: 3 of the 5 first cases fall; the jobs case, added with its change, falls alone before it; the two that pass either way are the explicit release (witness) and SEND with no channel (closed by an earlier change).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -50,5 +50,16 @@ describe('manual channels', () => {
 
   it('SEND with no channel stays RMAN-06422', () => {
     expect(run("SEND 'abc';")).toContain('RMAN-06422: no channels found for SEND command');
+  });
+});
+
+describe('jobs in a RUN block use the allocated channel', () => {
+  it('names it in every channel line and announces no automatic channel', () => {
+    const out = run('RUN { ALLOCATE CHANNEL c1 DEVICE TYPE DISK; BACKUP DATAFILE 1; }');
+    expect(out).toMatch(/allocated channel: c1\nchannel c1: SID=\d+ device type=DISK\nStarting backup at /);
+    expect(out).toContain('channel c1: starting full datafile backup set');
+    expect(out).toContain('channel c1: backup set complete');
+    expect(out).not.toContain('ORA_DISK_1');
+    expect(out).toMatch(/Finished backup at [^\n]*\n+released channel: c1\s*$/);
   });
 });

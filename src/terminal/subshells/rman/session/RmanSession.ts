@@ -181,6 +181,8 @@ export class RmanSession implements IRmanSession {
   wallNow(): Date { return rmanWall(this._ctx); }
 
   echoesCommands(): boolean { return this._setEcho.value; }
+
+  soleUserChannel(): string | null { return this._userChannels.size === 1 ? [...this._userChannels.keys()][0] : null; }
   get usesRecoveryCatalog(): boolean { return this._recoveryCatalog !== null; }
 
   completionSources(): RmanCompletionSources {
