@@ -2,6 +2,7 @@ import { echoGap, echoedCommand } from './batchEcho';
 
 export interface TranscriptShell {
   readonly echoesCommands: boolean;
+  parseFailureOf?(line: string): string[] | null;
   getPrompt(): string;
   processLine(line: string): { readonly output: string[]; readonly exit: boolean };
 }
@@ -10,6 +11,7 @@ export interface TranscriptOptions {
   readonly fromFile: boolean;
   readonly asInclude: boolean;
   readonly closing: boolean;
+  readonly fileName?: string;
   readonly readScript: (path: string) => string | null;
 }
 
@@ -17,6 +19,32 @@ const END_OF_SCRIPT_FILE = '\u0000end-of-file';
 
 export function scriptLines(text: string): string[] {
   return text.split(/\r?\n/).map(line => line.trimEnd()).filter(line => line.trim() !== '');
+}
+
+export function fileLines(text: string): string[] {
+  const lines = text.split(/\r?\n/).map(line => line.trimEnd());
+  if (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
+  return lines;
+}
+
+function firstFileParseFailure(shell: TranscriptShell, lines: readonly string[]): { readonly index: number; readonly output: string[] } | null {
+  let inBlock = false;
+  for (const [index, line] of lines.entries()) {
+    const text = line.trim();
+    if (text === '') continue;
+    if (inBlock) {
+      inBlock = !text.endsWith('}');
+      continue;
+    }
+    if (/^(?:RUN|CREATE\s+(?:GLOBAL\s+)?SCRIPT|REPLACE\s+(?:GLOBAL\s+)?SCRIPT)\b/i.test(text) || text === '{') {
+      inBlock = !text.endsWith('}');
+      continue;
+    }
+    if (!text.endsWith(';')) continue;
+    const failure = shell.parseFailureOf?.(line) ?? null;
+    if (failure !== null) return { index, output: failure };
+  }
+  return null;
 }
 
 export function* scriptTranscript(shell: TranscriptShell, script: readonly string[], out: string[], options: TranscriptOptions): Generator<void, boolean> {
@@ -31,6 +59,18 @@ export function* scriptTranscript(shell: TranscriptShell, script: readonly strin
   if (fromFile) {
     trimTrailingBlanks();
     out.push('');
+    const failure = firstFileParseFailure(shell, script);
+    if (failure !== null) {
+      script.slice(0, failure.index + 1).forEach((line, index) => {
+        const shown = index === failure.index ? echoedCommand(line, failure.output) : line;
+        out.push(`${index === 0 ? 'RMAN> ' : `${index + 1}> `}${shown}`);
+      });
+      for (const entry of failure.output) {
+        out.push(entry.replace(/at line 1 column (\d+) file: standard input/, `at line ${failure.index + 1} column $1 file: ${options.fileName ?? 'standard input'}`));
+      }
+      out.push('', 'Recovery Manager complete.');
+      return false;
+    }
     script.forEach((line, index) => out.push(`${index === 0 ? 'RMAN> ' : `${index + 1}> `}${line}`));
     out.push(`${script.length + 1}> `);
   }
@@ -59,6 +99,7 @@ export function* scriptTranscript(shell: TranscriptShell, script: readonly strin
       echoingAfterPrevious = shell.echoesCommands;
       continue;
     }
+    if (fromFile && line.trim() === '') continue;
     const included = includeDepth > 0;
     const echoing = shell.echoesCommands || included;
     const prompt = shell.getPrompt();
@@ -78,6 +119,7 @@ export function* scriptTranscript(shell: TranscriptShell, script: readonly strin
     previousFailed = res.output.some(entry => entry.includes('ERROR MESSAGE STACK FOLLOWS'));
     for (const text of shown) out.push(text);
     if (res.exit) { exited = true; break; }
+    if (fromFile && previousFailed) break;
     yield;
   }
   if (!exited && options.closing) {

@@ -97,6 +97,8 @@ function withoutComment(line: string): string {
   return line;
 }
 
+const SESSION_HANDLED_STATEMENT = /^(?:EXIT|QUIT|CONNECT\s+(?:TARGET|CATALOG|AUXILIARY)\b|RELEASE\s+CHANNEL\b|SET\s+(?:UNTIL|NEWNAME|MAXCORRUPT|BACKUP\s+COPIES|ARCHIVELOG\s+DESTINATION)\b)/;
+
 export class RmanSession implements IRmanSession {
   private readonly _bus:        RmanEventBus;
   private readonly _pool:       ReactiveChannelPool;
@@ -219,6 +221,23 @@ export class RmanSession implements IRmanSession {
     return ok(undefined);
   }
 
+  parseError(line: string): RmanError | null {
+    const cleaned = withoutComment(line).trim().replace(/;$/, '').trim();
+    if (cleaned === '' || this._inBlock || this._scriptCapture !== null) return null;
+    const cleanedUpper = cleaned.toUpperCase();
+    if (/^EXECUTE\b/.test(cleanedUpper)) return topLevelSyntaxError('execute');
+    const verdict = allocateChannelOutsideRunError(cleaned) ?? maintenanceChannelIncompleteError(cleaned) ?? this._statementSyntaxError(cleaned);
+    if (verdict !== null) return verdict;
+    const stray = releaseChannelNameError(cleaned) ?? (this._dispatcher.recognizes(cleaned) ? null : strayWordStatementError(cleaned));
+    if (stray !== null) return stray;
+    if (SESSION_HANDLED_STATEMENT.test(cleanedUpper)) return null;
+    return this._dispatcher.recognizes(cleaned) ? null : this._dispatcher.unrecognizedError(cleaned);
+  }
+
+  private _statementSyntaxError(cleaned: string): RmanError | null {
+    return incompleteStatementError(cleaned) ?? controlfileCopyKeywordError(cleaned) ?? showTrailingError(cleaned) ?? configureSyntaxError(cleaned) ?? untilClauseError(cleaned) ?? backupStrayWordError(cleaned) ?? strayWordAfterPrefixError(cleaned);
+  }
+
   processLine(line: string): Result<string[], RmanError> {
     const uncommented = withoutComment(line);
     const trimmed = uncommented.trim();
@@ -305,7 +324,7 @@ export class RmanSession implements IRmanSession {
     if (cleanedUpper === 'RELEASE CHANNEL' && this._userChannels.size === 0) {
       return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'release', formatFailureTime(this.wallNow?.())), RMAN_ERRORS.RMAN_06474));
     }
-    const incomplete = incompleteStatementError(cleaned) ?? controlfileCopyKeywordError(cleaned) ?? showTrailingError(cleaned) ?? configureSyntaxError(cleaned) ?? untilClauseError(cleaned) ?? backupStrayWordError(cleaned) ?? strayWordAfterPrefixError(cleaned);
+    const incomplete = this._statementSyntaxError(cleaned);
     if (incomplete !== null) return err(incomplete);
     if (/^SET\s+(?:UNTIL|NEWNAME|MAXCORRUPT|BACKUP\s+COPIES|ARCHIVELOG\s+DESTINATION)\b/.test(cleanedUpper)) return err(rmanStack(RMAN_ERRORS.RMAN_03031));
     const stray = releaseChannelNameError(cleaned) ?? (this._dispatcher.recognizes(cleaned) ? null : strayWordStatementError(cleaned));

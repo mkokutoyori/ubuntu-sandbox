@@ -195,6 +195,13 @@ export class ReactiveRmanSubShell implements ISubShell {
     return false;
   }
 
+  parseFailureOf(line: string): string[] | null {
+    const text = line.trim();
+    if (this._spool.isCommand(text) || /^@@?\s*\S/.test(text)) return null;
+    const error = this._session.parseError?.(line) ?? null;
+    return error === null ? null : this._formatRmanError(error);
+  }
+
   processLine(line: string): SubShellResult {
     if (this._pendingDeletion !== null) return this._answerDeletion(line);
     const trimmed = line.trim();
