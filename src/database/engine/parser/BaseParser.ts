@@ -653,7 +653,11 @@ export abstract class BaseParser {
     let columns: string[] | undefined;
     if (this.matchKeyword('OF')) {
       columns = [];
-      do { columns.push(this.expectIdentifier()); } while (this.match(TokenType.COMMA));
+      do {
+        let column = this.expectIdentifier();
+        while (this.match(TokenType.DOT)) column = this.expectIdentifier();
+        columns.push(column);
+      } while (this.match(TokenType.COMMA));
     }
     let wait: number | 'NOWAIT' | 'SKIP_LOCKED' | undefined;
     if (this.matchKeyword('NOWAIT')) wait = 'NOWAIT';
