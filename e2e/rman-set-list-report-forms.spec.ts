@@ -147,4 +147,28 @@ test.describe('RMAN : SET, LIST et REPORT mesures sur RMAN 23.26 (terminal du na
     const missing = await modalText(page);
     expect(missing.slice(missing.lastIndexOf('run { switch datafile 1; }'))).toContain('RMAN-06039: SET NEWNAME command has not been issued for datafile 1');
   });
+
+  test('FILESPERSET refusals, VALIDATE DATAFILE SECTION SIZE et BACKUP COPY OF sans copie', async ({ page }) => {
+    test.slow();
+    const server = await addDevice(page, 'linux-server', 340, 260);
+    await openTerminal(page, server);
+    await typeCmd(page, 'rman target /');
+    await typeCmd(page, 'backup datafile 4 filesperset 2 filesperset 3;');
+    const duplicate = await modalText(page);
+    expect(duplicate.slice(duplicate.lastIndexOf('backup datafile 4 filesperset 2 filesperset 3;'))).toContain('RMAN-06018: duplicate operand specified in backup specification: FPERSET');
+    await typeCmd(page, 'backup as copy filesperset 2 datafile 4;');
+    const copy = await modalText(page);
+    expect(copy.slice(copy.lastIndexOf('backup as copy filesperset 2 datafile 4;'))).toContain('RMAN-06580: the FPERSET option cannot be used with AS COPY');
+    await typeCmd(page, 'validate datafile 4 section size 40m;');
+    const sections = await modalText(page);
+    const validated = sections.slice(sections.lastIndexOf('validate datafile 4 section size 40m;'));
+    expect(validated).toContain('validating blocks 1 through 5120');
+    expect(validated).toContain('validating blocks 10241 through 12800');
+    await typeCmd(page, 'validate datafile 4 section size;');
+    const syntax = await modalText(page);
+    expect(syntax.slice(syntax.lastIndexOf('validate datafile 4 section size;'))).toContain('found ";": expecting one of: "integer, "');
+    await typeCmd(page, 'backup copy of database;');
+    const nocopy = await modalText(page);
+    expect(nocopy.slice(nocopy.lastIndexOf('backup copy of database;'))).toContain('RMAN-06587: one or more datafile copies were not found');
+  });
 });
