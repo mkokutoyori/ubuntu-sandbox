@@ -17,7 +17,7 @@
  */
 
 
-import { NON_PARAMETER_SETTINGS, PARAMETER_TYPE_NAMES, paramType } from '../views/_params';
+import { PARAMETER_TYPE_NAMES, paramType, effectiveParameterValues, parameterBytes, parameterDisplay } from '../views/_params';
 import { hostBannerTime, hostNowDate, hostNowMs, withHostClock, type OracleHostClock } from '../time/OracleHostClock';
 
 import { OracleDatabase } from '../OracleDatabase';
@@ -2355,7 +2355,7 @@ export class SQLPlusSession {
     const matching = [...this.sessionParameters()].filter(([name]) => name.includes(search)).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
     if (matching.length === 0) return [];
     return ['', padToWidth('NAME', 37) + padToWidth('TYPE', 12) + 'VALUE', `${'-'.repeat(36)} ${'-'.repeat(11)} ${'-'.repeat(30)}`,
-      ...matching.map(([name, value]) => padToWidth(name, 37) + type(value, name) + value)];
+      ...matching.map(([name, value]) => padToWidth(name, 37) + type(value, name) + parameterDisplay(name, parameterBytes(value)))];
   }
 
   private showRecyclebin(): string[] {
@@ -2373,11 +2373,8 @@ export class SQLPlusSession {
   }
 
   private sessionParameters(): Map<string, string> {
-    const params = new Map(this.db.instance.getAllParameters());
-    for (const hidden of NON_PARAMETER_SETTINGS) params.delete(hidden);
     const session = this.executor?.getContext().session as { nls?: { typedOverrides(): Map<string, string> } } | undefined;
-    for (const [name, value] of session?.nls?.typedOverrides() ?? []) params.set(name, value);
-    return params;
+    return effectiveParameterValues(this.db.instance, session?.nls?.typedOverrides());
   }
 
   private handleClear(option: string): SQLPlusResult {
