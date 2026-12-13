@@ -1643,6 +1643,22 @@ export class OracleExecutor extends BaseExecutor {
     return emptyResult('Role set.');
   }
 
+  private callScopeSerial = 0;
+
+  openCallScope(): string {
+    const name = `__PLSQL_CALL_${++this.callScopeSerial}__`;
+    this.txn.createSavepoint(name);
+    return name;
+  }
+
+  abandonCallScope(name: string): void {
+    try {
+      this.txn.rollbackToSavepoint(name);
+    } catch (error) {
+      if (!(error instanceof OracleError) || error.code !== 'ORA-01086') throw error;
+    }
+  }
+
   private refuseForcedTransaction(transactionId: string): never {
     this.privileges.requireSystemPrivilege('FORCE TRANSACTION', 'FORCE ANY TRANSACTION');
     throw oracleFailure(ORACLE_ERRORS.ORA_02058, transactionId);

@@ -21,6 +21,7 @@ export interface ExecutionContext {
   serverOutput: boolean;
   /** DBMS_OUTPUT buffer limit in characters (SET SERVEROUTPUT ... SIZE n); null is UNLIMITED */
   serverOutputLimit?: number | null;
+  dbmsOutputDisabled?: boolean;
   /** Feedback (show row count) */
   feedback: boolean;
   /** Timing (show execution time) */
