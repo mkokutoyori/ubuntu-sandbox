@@ -1122,7 +1122,9 @@ export class OracleDatabase implements SqlCommandHost {
   }
 
   private parseAndRun(executor: OracleExecutor, sql: string, sliceMs: number): ResultSet {
-    const trimmed = sql.trim().replace(/;\s*$/, '');
+    const original = sql.trim();
+    const keepsTerminator = /^CREATE\s+(?:OR\s+REPLACE\s+)?(?:EDITIONABLE\s+|NONEDITIONABLE\s+)?TRIGGER\b[\s\S]*\bEND\s*(?:\w+\s*)?;$/i.test(original);
+    const trimmed = keepsTerminator ? original : original.replace(/;\s*$/, '');
     if (!trimmed) return emptyResult();
 
     this.idleMonitor.sweep();
@@ -1815,7 +1817,15 @@ export class OracleDatabase implements SqlCommandHost {
 
   hasStoredFunction(executor: import('../engine/executor/BaseExecutor').BaseExecutor, name: string): boolean {
     const schema = ((executor as OracleExecutor).getContext().currentSchema ?? 'SYS').toUpperCase();
+    const dot = name.lastIndexOf('.');
+    if (dot > 0) return this.packageDeclaresFunction(executor as OracleExecutor, name.slice(0, dot), name.slice(dot + 1));
     return this.resolveStoredUnit(schema, name)?.type === 'FUNCTION';
+  }
+
+  private packageDeclaresFunction(executor: OracleExecutor, packageName: string, member: string): boolean {
+    const handle = this.resolvePackageHandle(executor, packageName.toUpperCase());
+    if (!handle) return false;
+    return handle.publicNames.has(member.toUpperCase());
   }
 
   execScalarFunctionCall(
@@ -1839,6 +1849,9 @@ export class OracleDatabase implements SqlCommandHost {
       const member = parts[parts.length - 1];
       const handle = this.resolvePackageHandle(oraExecutor, pkgName);
       if (handle) {
+        if (handle.publicNames.has(member) && !handle.declarations.some(d => d.kind === 'subprogram' && d.name === member && d.isFunction)) {
+          throw new OracleError(6553, `PLS-221: '${member}' is not a procedure or is undefined`);
+        }
         const { host } = this.buildPlsqlHost(oraExecutor, output);
         const interp = new PlsqlInterpreter(host);
         try {
@@ -1873,7 +1886,14 @@ export class OracleDatabase implements SqlCommandHost {
 
     const { host } = this.buildPlsqlHost(oraExecutor, output);
     const interp = new PlsqlInterpreter(host);
-    const value = interp.callStoredFunction(unit as StoredUnitLike, args as Scalar[]);
+    let value: ReturnType<typeof interp.callStoredFunction>;
+    try {
+      value = interp.callStoredFunction(unit as StoredUnitLike, args as Scalar[]);
+    } catch (e) {
+      const arity = e instanceof Error ? /^PLS-00306: wrong number or types of arguments in call to '([^']+)'/.exec(e.message) : null;
+      if (arity) throw new OracleError(6553, `PLS-306: wrong number or types of arguments in call to '${arity[1]}'`);
+      throw e;
+    }
     if (value === null || value === undefined) return { handled: true, value: null };
     if (typeof value === 'number' || typeof value === 'string' || value instanceof Date) {
       return { handled: true, value };

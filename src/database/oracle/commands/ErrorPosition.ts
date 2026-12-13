@@ -261,6 +261,13 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     case '06553': case '06576': case '06577': {
       const match = /^\s*call\s+/i.exec(sql);
       if (match !== null) return match[0].length;
+      const quoted = /'([^']+)'/.exec(message)?.[1];
+      if (quoted !== undefined) {
+        const member = new RegExp(`\\b[A-Za-z_][\\w$#]*\\s*\\.\\s*${quoted}\\b`, 'i').exec(sql);
+        if (member !== null) return member.index;
+        const standalone = new RegExp(`\\b${quoted}\\s*\\(`, 'i').exec(sql);
+        if (standalone !== null) return standalone.index;
+      }
       const call = /\b([A-Za-z_][\w$#]*\s*\.\s*[A-Za-z_][\w$#]*)\s*\(/.exec(sql);
       return call === null ? null : call.index;
     }

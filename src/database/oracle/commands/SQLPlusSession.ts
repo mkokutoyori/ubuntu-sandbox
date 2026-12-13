@@ -1686,7 +1686,7 @@ export class SQLPlusSession {
 
   private runStatement(text: string): SQLPlusResult {
     if (!opensPlsqlBlock(text)) return this.executeSql(text);
-    const executed = text.replace(/;\s*$/, '');
+    const executed = /^\s*CREATE\s+(?:OR\s+REPLACE\s+)?(?:EDITIONABLE\s+|NONEDITIONABLE\s+)?TRIGGER\b/i.test(text) ? text : text.replace(/;\s*$/, '');
     this.blockSource = { executed, written: text };
     return this.executeSql(executed);
   }

@@ -7492,8 +7492,8 @@ export class OracleExecutor extends BaseExecutor {
           const targeted = this.rowidOfTarget(row);
           if (targeted !== null) return targeted;
         }
-        if (idTable === undefined && idSchema === undefined && this.isStoredFunctionName(idName)) {
-          const called = this.commandHost!.execScalarFunctionCall(this, idName, []);
+        if (idSchema === undefined && this.isStoredFunctionName(idTable === undefined ? idName : `${idTable}.${idName}`)) {
+          const called = this.commandHost!.execScalarFunctionCall(this, idTable === undefined ? idName : `${idTable}.${idName}`, []);
           if (called.handled) return called.value as CellValue;
         }
         // ORA-00904: invalid identifier — mirrors real Oracle behavior
@@ -7995,8 +7995,10 @@ export class OracleExecutor extends BaseExecutor {
         if (clockValue !== undefined) return clockValue;
         if (name === 'USER' || name === 'UID') return this.sessionPseudoColumn(name);
         if (name === 'ROWNUM') return this._currentRowNum || 1;
-        if ((expr as IdentifierExpr).table === undefined && (expr as IdentifierExpr).schema === undefined && this.isStoredFunctionName(name)) {
-          const called = this.commandHost!.execScalarFunctionCall(this, name, []);
+        const qualifier = (expr as IdentifierExpr).table?.toUpperCase();
+        const callable = qualifier === undefined ? name : `${qualifier}.${name}`;
+        if ((expr as IdentifierExpr).schema === undefined && this.isStoredFunctionName(callable)) {
+          const called = this.commandHost!.execScalarFunctionCall(this, callable, []);
           if (called.handled) return called.value as CellValue;
         }
         // ORA-00904: invalid identifier — mirrors real Oracle behavior
@@ -8362,7 +8364,7 @@ export class OracleExecutor extends BaseExecutor {
           const knownPseudo = !table && PSEUDO_COLUMN_NAMES.includes(name);
           const knownPackage = !!table && ['DBMS_RANDOM', 'DBMS_UTILITY', 'DBMS_LOB'].includes(table);
           const correlated = this.outerColumnScopes.some(scope => this.resolveColumnIndex(item.expr, scope) >= 0);
-          if (!knownPseudo && !knownPackage && !correlated && columns.length > 0 && !(table === undefined && this.isStoredFunctionName(name))) {
+          if (!knownPseudo && !knownPackage && !correlated && columns.length > 0 && !this.isStoredFunctionName(table === undefined ? name : `${table}.${name}`)) {
             const displayName = table ? `${table}.${name}` : name;
             throw this.unresolvedColumn(displayName);
           }
