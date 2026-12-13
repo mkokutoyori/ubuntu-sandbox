@@ -319,9 +319,10 @@ export const JobBuilder = {
     return _make('RESTORE_DATABASE', [], params);
   },
 
-  restoreArchivelog(range: { fromSequence?: number; untilSequence?: number; sequence?: number; thread?: number; fromScn?: number; untilScn?: number; fromTime?: number; untilTime?: number; like?: string; validate?: boolean; preview?: boolean; statement?: string } = {}): RmanJob {
+  restoreArchivelog(range: { fromSequence?: number; untilSequence?: number; sequence?: number; thread?: number; fromScn?: number; untilScn?: number; fromTime?: number; untilTime?: number; like?: string; validate?: boolean; preview?: boolean; summary?: boolean; statement?: string } = {}): RmanJob {
     const params: Record<string, string> = {};
     if (range.validate) params.validate = 'true';
+    if (range.summary) params.summary = 'true';
     if (range.preview) params.preview = 'true';
     if (range.like !== undefined) params.like = range.like;
     if (range.statement !== undefined) params.statement = range.statement;

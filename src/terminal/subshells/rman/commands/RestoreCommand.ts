@@ -81,6 +81,7 @@ export class RestoreArchivelogCommand implements IRmanCommand<void> {
     const validate = /\bVALIDATE\b/i.test(flags);
     const preview = /\bPREVIEW\b/i.test(flags);
     const range = parseArchivedLogRange(args[0] ?? 'ALL', rmanNowMs(ctx));
-    return engine.run(JobBuilder.restoreArchivelog({ ...range, validate, preview, statement: `restore archivelog ${args.join(' ').trim()}` }));
+    const summary = /\bPREVIEW\s+SUMMARY\b/i.test(flags);
+    return engine.run(JobBuilder.restoreArchivelog({ ...range, validate, preview, summary, statement: `restore archivelog ${args.join(' ').trim()}` }));
   }
 }
