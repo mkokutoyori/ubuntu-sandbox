@@ -25,7 +25,7 @@ const RMAN_TABLE: TableStyle = { gap: 1, rule: true };
 
 export const LIST_BACKUP_SCOPE = 'DATABASE|DATAFILE\\s+\\d+(?:\\s*,\\s*\\d+)*|TABLESPACE\\s+\\w[\\w$#]*(?:\\s*,\\s*\\w[\\w$#]*)*|ARCHIVELOG ALL|CONTROLFILE|SPFILE';
 
-export type ListVariant = 'LIKE_REFUSED' | 'COPY_FILTERED' | 'SUMMARY' | 'DETAIL' | 'OF' | 'BY_FILE' | 'ARCHIVELOG' | 'EXPIRED' | 'EXPIRED_COPY' | 'EXPIRED_COPY_RECOVERABLE' | 'COPY' | 'COPY_RECOVERABLE' | 'INCARNATION' | 'TAG' | 'BACKUPSET' | 'RESTORE_POINT' | 'PLUGGABLE' | 'FOREIGN_ARCHIVELOG' | 'EXPIRED_DATAFILECOPY' | 'DATAFILECOPY_KEY' | 'RAFTLOG' | 'DATAFILECOPY_TAG' | 'DATAFILECOPY_NAME' | 'DATAFILECOPY_LIKE';
+export type ListVariant = 'LIKE_REFUSED' | 'COPY_FILTERED' | 'ARCHIVELOG_COPY_TAGGED' | 'SUMMARY' | 'DETAIL' | 'OF' | 'BY_FILE' | 'ARCHIVELOG' | 'EXPIRED' | 'EXPIRED_COPY' | 'EXPIRED_COPY_RECOVERABLE' | 'COPY' | 'COPY_RECOVERABLE' | 'INCARNATION' | 'TAG' | 'BACKUPSET' | 'RESTORE_POINT' | 'PLUGGABLE' | 'FOREIGN_ARCHIVELOG' | 'EXPIRED_DATAFILECOPY' | 'DATAFILECOPY_KEY' | 'RAFTLOG' | 'DATAFILECOPY_TAG' | 'DATAFILECOPY_NAME' | 'DATAFILECOPY_LIKE';
 
 export function backsUp(set: BackupSet, specification: string, tablespaceFiles: ReadonlySet<number>): boolean {
   if (/^TABLESPACE\s+\S+/i.test(specification)) return set.datafiles.some(entry => tablespaceFiles.has(entry.fileNo));
@@ -63,6 +63,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
     if (this.variant === 'LIKE_REFUSED') {
       return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(ctx))), RMAN_ERRORS.RMAN_06143));
     }
+    if (this.variant === 'ARCHIVELOG_COPY_TAGGED') return ok(['']);
     if (this.variant === 'COPY_FILTERED') {
       const snapshot = catalog.listAll();
       if (snapshot.ok === false) return snapshot;
@@ -84,7 +85,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       const datafileLines = datafileCopies.length === 0 ? [NO_DATAFILE_COPY] : datafileCopyLines(datafileCopies, ctx, expired);
       const controlLines = controlCopies.length === 0 ? [NO_CONTROLFILE_COPY] : ['', ...controlfileCopyLines(controlCopies, ctx, expired)];
       const controlSection = scope === '' || scope === 'CONTROLFILE' ? (recoverable && controlCopies.length === 0 ? [NO_CONTROLFILE_COPY] : controlLines) : [];
-      const datafileSection = scope === 'CONTROLFILE' ? [] : datafileLines;
+      const datafileSection = scope === 'CONTROLFILE' || (recoverable && datafileCopies.length === 0) ? [] : datafileLines;
       return ok(recoverable ? [...controlSection, ...datafileSection, ''] : [...datafileSection, ...controlSection, '']);
     }
     if (this.variant === 'RESTORE_POINT') {

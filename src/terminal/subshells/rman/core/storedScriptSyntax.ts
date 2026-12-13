@@ -363,8 +363,23 @@ export function allocateChannelOptionError(statement: string): RmanError | null 
   return null;
 }
 
+const LIST_AFTER_DATABASE_SCOPE = 'application, archivelog, backed, by, completed, controlfile, database, database root, datafile, device, foreign, for, guid, like, plugin file, pluggable, raftlog, recoverable, root, skip, spfile, summary, tablespace, tag, double-quoted-string, identifier, single-quoted-string, ;';
+const LIST_BACKUP_AFTER_DATAFILE_NUMBER = 'application, archivelog, backed, by, completed, controlfile, database, database root, datafile, device, foreign, for, guid, like, plugin file, pluggable, raftlog, recoverable, spfile, summary, tablespace, tag, comma, ;';
+const LIST_BACKUP_AFTER_TABLESPACE_NAME = 'application, archivelog, backed, by, completed, controlfile, database, database root, datafile, device, foreign, for, guid, like, plugin file, pluggable, raftlog, recoverable, spfile, summary, tablespace, tag, colon, comma, ;';
+const LIST_COPY_AFTER_DATAFILE_NUMBER = 'application, archivelog, backed, completed, controlfile, database, database root, datafile, device, foreign, for, guid, like, plugin file, pluggable, raftlog, recoverable, spfile, tablespace, tag, comma, ;';
+
+export function listScopeStrayError(statement: string): RmanError | null {
+  const text = statement.trim().replace(/;$/, '');
+  const notBackedUp = /^LIST\s+BACKUP\s+OF\s+DATABASE\s+(NOT)\b/i.exec(text);
+  if (notBackedUp !== null) return identifierError('not', LIST_AFTER_DATABASE_SCOPE, notBackedUp[0].length - notBackedUp[1].length + 1);
+  const datafile = /^LIST\s+(BACKUP|COPY)\s+OF\s+DATAFILE\s+\d+\s+(\d+)\b/i.exec(text);
+  if (datafile !== null) return identifierError('integer', datafile[1].toUpperCase() === 'BACKUP' ? LIST_BACKUP_AFTER_DATAFILE_NUMBER : LIST_COPY_AFTER_DATAFILE_NUMBER, datafile[0].length - datafile[2].length + 1);
+  const tablespace = /^LIST\s+BACKUP\s+OF\s+TABLESPACE\s+\S+\s+(\d+)\b/i.exec(text);
+  return tablespace === null ? null : identifierError('integer', LIST_BACKUP_AFTER_TABLESPACE_NAME, tablespace[0].length - tablespace[1].length + 1);
+}
+
 export function statementGateError(statement: string): RmanError | null {
-  return allocateChannelOptionError(statement) ?? controlfileCopyKeywordError(statement) ?? blockrecoverTailError(statement) ?? validateSectionTailError(statement) ?? showTrailingError(statement) ?? configureSyntaxError(statement) ?? untilClauseError(statement) ?? backupStrayWordError(statement) ?? strayWordAfterPrefixError(statement);
+  return allocateChannelOptionError(statement) ?? listScopeStrayError(statement) ?? controlfileCopyKeywordError(statement) ?? blockrecoverTailError(statement) ?? validateSectionTailError(statement) ?? showTrailingError(statement) ?? configureSyntaxError(statement) ?? untilClauseError(statement) ?? backupStrayWordError(statement) ?? strayWordAfterPrefixError(statement);
 }
 
 function withoutWords(error: RmanError, words: readonly string[]): RmanError {
