@@ -4,7 +4,7 @@
  * Start is the lowest checkpoint SCN of the restored datafiles, `beyond` the highest one, and `up to` the next SCN of the last archived log listed (the same 12226388 whatever the scope). The simulator printed the lowest checkpoint as `up to` and `start`,
  * and put the archived-log SCN on the `beyond` line. Unmeasured and left as they were: `up to` without any archived log, and with UNTIL SCN (the only transcript errored with RMAN-20208).
  * Also measured: the archived logs are listed like `list archivelog` (title with db_unique_name, one blank line after each entry) and a datafile or tablespace preview lists only the restored files of each backup set (the set keeps its full size).
- * Discriminated with git stash on src/terminal: the 5 cases fall.
+ * Discriminated with git stash on src/terminal: the 5 first cases fall before the earlier commit of this probe; the summary case falls alone against it; `preview recall` passes either way.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -59,6 +59,16 @@ describe('RESTORE PREVIEW closing lines', () => {
     const { upTo, start, beyond } = closing(out);
     expect(start).toBe(beyond);
     expect(upTo).toBeGreaterThan(beyond);
+  });
+  it('preview summary lists the sets as the summary table', () => {
+    const out = previewAfterBackup('restore database preview summary;');
+    expect(out).toContain('List of Backups\n===============');
+    expect(out).toContain('Key     TY LV S Device Type Completion Time #Pieces #Copies Compressed Tag');
+    expect(out).not.toContain('List of Backup Sets');
+    expect(out).toContain('recovery will be done up to SCN');
+  });
+  it('preview recall is read as preview', () => {
+    expect(previewAfterBackup('restore database preview recall;')).toContain('List of Backup Sets');
   });
   it('tablespace: same lines as the datafile', () => {
     const out = previewAfterBackup('restore tablespace users preview;');

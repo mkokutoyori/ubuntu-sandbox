@@ -12,7 +12,7 @@ import type { RmanOperation } from '../core/types';
 let _jobCounter = 1;
 
 interface RestoreOpts {
-  tag?: string; preview?: boolean; validate?: boolean;
+  tag?: string; preview?: boolean; summary?: boolean; validate?: boolean;
   untilScn?: number; untilTime?: string;
 }
 
@@ -270,6 +270,7 @@ export const JobBuilder = {
     const params: Record<string, string> = {};
     if (opts.tag)      params.tag      = opts.tag;
     if (opts.preview)  params.preview  = 'true';
+    if (opts.summary)  params.summary  = 'true';
     if (opts.validate) params.validate = 'true';
     if (opts.untilScn !== undefined)  params.untilScn  = String(opts.untilScn);
     if (opts.untilTime !== undefined) params.untilTime = opts.untilTime;
@@ -280,6 +281,7 @@ export const JobBuilder = {
     const params: Record<string, string> = { tablespace: ts.toUpperCase() };
     if (opts.tag)      params.tag      = opts.tag;
     if (opts.preview)  params.preview  = 'true';
+    if (opts.summary)  params.summary  = 'true';
     if (opts.validate) params.validate = 'true';
     if (opts.untilScn !== undefined)  params.untilScn  = String(opts.untilScn);
     if (opts.untilTime !== undefined) params.untilTime = opts.untilTime;
@@ -290,6 +292,7 @@ export const JobBuilder = {
     const params: Record<string, string> = { fileNo: String(fileNo) };
     if (opts.tag)      params.tag      = opts.tag;
     if (opts.preview)  params.preview  = 'true';
+    if (opts.summary)  params.summary  = 'true';
     if (opts.validate) params.validate = 'true';
     if (opts.untilScn !== undefined)  params.untilScn  = String(opts.untilScn);
     if (opts.untilTime !== undefined) params.untilTime = opts.untilTime;
