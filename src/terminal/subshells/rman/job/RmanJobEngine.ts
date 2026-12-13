@@ -43,7 +43,7 @@ import type { OmfBackupKind } from '@/database/oracle/storage/OracleManagedFiles
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError } from '@/database/oracle/OracleConfig';
 import { NO_ARCHIVED_LOG, NO_BACKUP_SET, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY } from '../core/datafileCopyListing';
 import { groupDatafilesPerSet } from '../core/datafileSetGrouping';
-import { availableCopiesOf, pieceNumberOf, readableCopyOf } from '../core/backupSetCopies';
+import { availableCopiesOf, pieceNumberOf, pieceReadLines, readableCopyOf } from '../core/backupSetCopies';
 import { snapshotControlfilePath } from '../core/snapshotControlfile';
 import { resolveFormatSpec } from '../core/formatSpec';
 import { renderBackupPieceImage, parseBackupPieceImage } from '../core/BackupPieceImage';
@@ -1304,11 +1304,9 @@ export class RmanJobEngine implements IRmanJobEngine {
       this._bus.emit({
         type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'restore_set_done', pct: 70,
         message: [
-          ...pieces.flatMap((piece, index) => [
-            `channel ${channelId}: reading from backup piece ${piece.path}`,
-            `channel ${channelId}: piece handle=${piece.path} tag=${group.set?.tag.label ?? ''}`,
-            `channel ${channelId}: restored backup piece ${index + 1}`,
-          ]),
+          ...pieces.flatMap((piece, index) => (group.set === undefined
+            ? [`channel ${channelId}: reading from backup piece ${piece.path}`, `channel ${channelId}: piece handle=${piece.path} tag=`, `channel ${channelId}: restored backup piece ${index + 1}`]
+            : pieceReadLines(channelId, group.set, piece, index + 1))),
           `channel ${channelId}: restore complete, elapsed time: ${formatElapsed(groupMs)}`,
         ].join('\n'),
       });

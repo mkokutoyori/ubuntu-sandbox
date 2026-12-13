@@ -2,7 +2,7 @@
  * BACKUP COPIES n, SET BACKUP COPIES n and CONFIGURE DATAFILE|ARCHIVELOG BACKUP COPIES measured on RMAN 23.26.4 (container ora_scratch, 14 forms): a duplexed backup set writes n pieces of the same
  * number, the copy number last in the default name (`..._1_1`, `..._1_2`) and `%c` in a FORMAT; the output is `finished piece 1 at DATE with 2 copies and tag T` followed by one
  * `piece handle=... comment=NONE` per copy (no tag on the handle lines); FORMAT 'a','b' gives each copy its own template (the last one repeats when the list is short, the extras are ignored);
- * LIST BACKUP SUMMARY shows #Copies 2; CHANGE BACKUPPIECE n[,m] UNAVAILABLE|AVAILABLE changes single pieces (`changed backup piece unavailable`, handle, `Changed n objects to ... status`, an unknown key is RMAN-20260 + RMAN-06092 under `failure of unavailable command`), a RESTORE with one copy unavailable lists and reads only the other in the layout of a single copy, with both it lists both, with none it is RMAN-06026/06023; LIST BACKUP uses another layout, a `BS Key  Type LV Size` table, the files, then one `Backup Set Copy #n of backup set K` block per copy with its own
+ * LIST BACKUP SUMMARY shows #Copies 2; CHANGE BACKUPPIECE n[,m] UNAVAILABLE|AVAILABLE changes single pieces (`changed backup piece unavailable`, handle, `Changed n objects to ... status`, an unknown key is RMAN-20260 + RMAN-06092 under `failure of unavailable command`), a RESTORE whose first copy file is gone prints `errors found reading piece handle=` then `failover to piece handle=<second> tag=T` and CROSSCHECK marks that piece EXPIRED; a RESTORE with one copy unavailable lists and reads only the other in the layout of a single copy, with both it lists both, with none it is RMAN-06026/06023; LIST BACKUP uses another layout, a `BS Key  Type LV Size` table, the files, then one `Backup Set Copy #n of backup set K` block per copy with its own
  * piece table (the archived log sets use `BS Key  Size`); DELETE BACKUP lists every copy with its Cp# column; a count outside 1-4 is RMAN-06411 `backup copies setting out of range (1-4): 5`
  * after `using channel`; `SET BACKUP COPIES 3` inside a RUN block applies to the next backup, an explicit COPIES wins, and the CONFIGURE value is the default of a backup with no clause.
  * The simulator stored the CONFIGURE and the SET value and ignored them, and answered `unknown command` for the clause.
@@ -142,6 +142,17 @@ describe('BACKUP COPIES', () => {
     expect(rman("LIST BACKUP TAG 'CP';").match(/UNAVAILABLE/g)?.length).toBe(2);
     const missing = rman('CHANGE BACKUPPIECE 99999 UNAVAILABLE;');
     expect(missing).toMatch(/RMAN-03002: failure of unavailable command at [^\n]+\nRMAN-20260: backup piece not found in the repository\nRMAN-06092: error while looking up backup piece/);
+  });
+
+  it('fails over to the second copy when the file of the first one is gone', () => {
+    rman('BACKUP COPIES 2 DATAFILE 4 TAG M1;');
+    const paths = [...rman("LIST BACKUP TAG 'M1';").matchAll(/^ {4}\d+ +1 +AVAILABLE +(\S+)$/gm)].map(match => match[1]);
+    lab.prod.executeShellCommandSync(`mv ${paths[0]} ${paths[0]}.moved`);
+    const out = rman('RESTORE DATAFILE 4 FROM TAG M1 VALIDATE;');
+    expect(out).toContain(`reading from backup piece ${paths[0]}\nchannel ORA_DISK_1: errors found reading piece handle=${paths[0]}\nchannel ORA_DISK_1: failover to piece handle=${paths[1]} tag=M1\nchannel ORA_DISK_1: restored backup piece 1`);
+    const crosscheck = rman('CROSSCHECK BACKUP TAG M1;');
+    expect(crosscheck).toMatch(/crosschecked backup piece: found to be 'EXPIRED'\nbackup piece handle=\S+ RECID=\d+ STAMP=\d+\ncrosschecked backup piece: found to be 'AVAILABLE'/);
+    expect(rman("LIST BACKUP TAG 'M1';")).toMatch(/EXPIRED +\S+[\s\S]*AVAILABLE +\S+/);
   });
 
   it('the CONFIGURE value is the default of a backup with no clause, per kind of backup', () => {
