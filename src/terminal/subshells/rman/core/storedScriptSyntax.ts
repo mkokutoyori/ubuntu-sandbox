@@ -132,6 +132,16 @@ export function listArchivelogTailError(statement: string, rangePattern: string)
   return identifierError(known ? word : 'identifier', list, head[0].length - word.length + 1, known ? undefined : head[2]);
 }
 
+export function listCopyTailError(statement: string): RmanError | null {
+  const text = statement.trim();
+  const datafileCopies = /^LIST\s+DATAFILECOPY\s+ALL\s+(?!FOR\b|NODUPLICATES\b)([^\s;]+)/i.exec(text);
+  if (datafileCopies !== null) return wordError(datafileCopies[1], 'for, noduplicates, ;', datafileCopies[0].length - datafileCopies[1].length + 1);
+  const raftlog = /^LIST\s+RAFTLOG\s+ALL\s+([^\s;]+)/i.exec(text);
+  if (raftlog !== null) return wordError(raftlog[1], 'backed, completed, device, for, guid, like, of, recoverable, ruincarnation, tag, ;', raftlog[0].length - raftlog[1].length + 1);
+  const controlfileCopies = /^LIST\s+CONTROLFILECOPY\s+(ALL)\b/i.exec(text);
+  return controlfileCopies === null ? null : wordError(controlfileCopies[1], 'tag, double-quoted-string, integer, single-quoted-string', controlfileCopies[0].length - controlfileCopies[1].length + 1);
+}
+
 export function recoverableArchivelogTailError(statement: string): RmanError | null {
   const head = /^LIST\s+RECOVERABLE\s+ARCHIVELOG\s+ALL\s+([^\s;]+)/i.exec(statement.trim());
   return head === null ? null : wordError(head[1], ';', head[0].length - head[1].length + 1);
@@ -325,7 +335,8 @@ export function untilClauseError(statement: string): RmanError | null {
   const rules: ReadonlyArray<readonly [RegExp, (match: RegExpExecArray) => RmanError]> = [
     [/^(?:RECOVER|RESTORE)\s+DATABASE\s+UNTIL\s+TIME$/i, () => identifierError(';', quotedTimes, end)],
     [/^(?:RECOVER|RESTORE)\s+DATABASE\s+UNTIL\s+(?:SCN|SEQUENCE)$/i, () => identifierError(';', 'integer, ', end)],
-    [/^(?:RECOVER|RESTORE)\s+DATABASE\s+UNTIL\s+RESTORE\s+POINT$/i, () => identifierError(';', restorePointNames, end)],
+    [/^RESTORE\s+ARCHIVELOG\s+UNTIL\s+RESTORE\s+POINT\b/i, match => identifierError('until restore point', 'all, from, high, like, low, scn, sequence, time, until', match[0].length - 'until restore point'.length + 1)],
+    [/^(?:RECOVER|RESTORE)\s+(?:DATABASE|CONTROLFILE|SPFILE)\s+UNTIL\s+RESTORE\s+POINT$/i, () => identifierError(';', restorePointNames, end)],
     [/^(?:RECOVER|RESTORE)\s+DATABASE\s+UNTIL\s+RESTORE\s+POINT\s+(\d+)$/i, match => identifierError('integer', restorePointNames, end - match[1].length)],
     [/^SET\s+UNTIL\s+SEQUENCE\s+\d+\s+THREAD$/i, () => identifierError(';', 'integer, ', end)],
     [/^SET\s+UNTIL\s+SEQUENCE\s+\d+\s+THREAD\s+\d+\s+([A-Za-z_]\w*)$/i, match => wordError(match[1], 'newline, ;', end - match[1].length)],

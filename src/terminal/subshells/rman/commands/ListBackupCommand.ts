@@ -25,7 +25,7 @@ const RMAN_TABLE: TableStyle = { gap: 1, rule: true };
 
 export const LIST_BACKUP_SCOPE = 'DATABASE|DATAFILE\\s+\\d+(?:\\s*,\\s*\\d+)*|TABLESPACE\\s+\\w[\\w$#]*(?:\\s*,\\s*\\w[\\w$#]*)*|ARCHIVELOG ALL|CONTROLFILE|SPFILE';
 
-export type ListVariant = 'LIKE_REFUSED' | 'COPY_FILTERED' | 'SUMMARY' | 'DETAIL' | 'OF' | 'BY_FILE' | 'ARCHIVELOG' | 'EXPIRED' | 'EXPIRED_COPY' | 'COPY' | 'COPY_RECOVERABLE' | 'INCARNATION' | 'TAG' | 'BACKUPSET' | 'RESTORE_POINT' | 'PLUGGABLE' | 'FOREIGN_ARCHIVELOG' | 'EXPIRED_DATAFILECOPY' | 'DATAFILECOPY_KEY' | 'DATAFILECOPY_NAME' | 'DATAFILECOPY_LIKE';
+export type ListVariant = 'LIKE_REFUSED' | 'COPY_FILTERED' | 'SUMMARY' | 'DETAIL' | 'OF' | 'BY_FILE' | 'ARCHIVELOG' | 'EXPIRED' | 'EXPIRED_COPY' | 'COPY' | 'COPY_RECOVERABLE' | 'INCARNATION' | 'TAG' | 'BACKUPSET' | 'RESTORE_POINT' | 'PLUGGABLE' | 'FOREIGN_ARCHIVELOG' | 'EXPIRED_DATAFILECOPY' | 'DATAFILECOPY_KEY' | 'RAFTLOG' | 'DATAFILECOPY_TAG' | 'DATAFILECOPY_NAME' | 'DATAFILECOPY_LIKE';
 
 export function backsUp(set: BackupSet, specification: string, tablespaceFiles: ReadonlySet<number>): boolean {
   if (/^TABLESPACE\s+\S+/i.test(specification)) return set.datafiles.some(entry => tablespaceFiles.has(entry.fileNo));
@@ -145,6 +145,13 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       const expiredSets = snap.value.sets.filter(set => expiredKeys.has(set.bsKey));
       if (expiredSets.length === 0) return ok(['specification does not match any backup in the repository', '']);
       return ok((args[0] ?? '').toUpperCase() === 'SUMMARY' ? backupSummaryLines(expiredSets, ctx) : this._detail(expiredSets, ctx));
+    }
+    if (this.variant === 'RAFTLOG') return ok([]);
+    if (this.variant === 'DATAFILECOPY_TAG') {
+      const tag = (args[0] ?? '').replace(/^'|'$/g, '').toUpperCase();
+      const tagged = selectDatafileCopies(snap.value.sets, ctx, {}).filter(set => set.tag.label.toUpperCase() === tag);
+      if (tagged.length > 0) return ok([...datafileCopyLines(tagged, ctx), '']);
+      return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(ctx))), RMAN_ERRORS.RMAN_20232));
     }
     if (this.variant === 'DATAFILECOPY_NAME' || this.variant === 'DATAFILECOPY_LIKE') {
       const text = (args[0] ?? '').replace(/^'|'$/g, '');

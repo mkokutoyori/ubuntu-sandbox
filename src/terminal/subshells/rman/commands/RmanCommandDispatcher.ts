@@ -57,7 +57,7 @@ import { parseListBackup } from '../core/listBackupGrammar';
 import { RMAN_ERRORS, RMAN_LIST_KEYWORDS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { formatFailureTime, rmanWall } from '../core/pureUtils';
 import { JobBuilder } from '../job/JobBuilder';
-import { backupTailVerdict, listArchivelogTailError, recoverableArchivelogTailError, spoolLogWordError, listBackupClauseOrderError, listSyntaxError, unknownWordSyntaxError } from '../core/storedScriptSyntax';
+import { backupTailVerdict, listArchivelogTailError, listCopyTailError, recoverableArchivelogTailError, spoolLogWordError, listBackupClauseOrderError, listSyntaxError, unknownWordSyntaxError } from '../core/storedScriptSyntax';
 
 function quotedBareTags(line: string): string {
   return /^(?:BACKUP|RUN|CREATE|REPLACE|SQL)\b/i.test(line) ? line : line.replace(/\bTAG\s+(?!['"])([A-Za-z_][\w$#]*)(?=\s|;|$)/gi, "TAG '$1'");
@@ -155,6 +155,11 @@ export class RmanCommandDispatcher {
     if (/^VALIDATE\s+PLUGGABLE\s+DATABASE\s+ROOT\s*;?$/i.test(trimmed)) {
       return err(rmanStack(RMAN_ERRORS.RMAN_00558, rmanMessage(RMAN_ERRORS.RMAN_01009_FOUND_KEYWORD, 'database root', 'database'), rmanMessage(RMAN_ERRORS.RMAN_01007_AT, 1, 20)));
     }
+    const copyTail = listCopyTailError(line);
+    if (copyTail !== null) return err(copyTail);
+    const failureAt = rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(cmdCtx.ctx)));
+    if (/^LIST\s+EXPIRED\s+EXPIRED\b/i.test(trimmed)) return err(rmanStack(failureAt, rmanMessage(RMAN_ERRORS.RMAN_06543, 'expired', 'expired')));
+    if (/^LIST\s+PREPLUGIN\s+BACKUP\b/i.test(trimmed)) return err(rmanStack(failureAt, RMAN_ERRORS.RMAN_07546));
     const recoverableTail = recoverableArchivelogTailError(line);
     if (recoverableTail !== null) return err(recoverableTail);
     const deviceFirst = /^LIST\s+(?:DEVICE\s+TYPE\s+(?:DISK|SBT)|RECOVERABLE)\s+BACKUP(?:SET)?\s+(?!OF\b)([^\s;]+)/i.exec(line.trim());
@@ -249,7 +254,8 @@ export class RmanCommandDispatcher {
       { pattern: /^SQL ("[^"]+"|'[^']+')$/i,                                     command: new SqlMacroCommand() },
       { pattern: /^SQL ([^;]+)$/i,                                               command: new SqlMacroCommand() },
       // Block-level recovery
-      { pattern: /^(?:BLOCKRECOVER|RECOVER) DATAFILE (\d+) BLOCK (\d+)$/i,        command: new BlockRecoverCommand('BY_BLOCK') },
+      { pattern: /^BLOCKRECOVER DATAFILE (\d+)$/i,                                    command: new BlockRecoverCommand('NO_BLOCK') },
+      { pattern: /^(?:BLOCKRECOVER|RECOVER) DATAFILE (\d+) BLOCK (\d+)(?: FROM BACKUPSET)?$/i,        command: new BlockRecoverCommand('BY_BLOCK') },
       { pattern: /^(?:BLOCKRECOVER|RECOVER) CORRUPTION LIST$/i,                   command: new BlockRecoverCommand('CORRUPTION_LIST') },
       { pattern: /^RECOVER COPY OF DATABASE(?:\s+WITH TAG\s+'([^']+)')?(?:\s+UNTIL TIME\s+'[^']+')?$/i, command: new BlockRecoverCommand('COPY_OF_DATABASE') },
       { pattern: /^RECOVER COPY OF DATAFILE (\d+)(?:\s+WITH TAG\s+'([^']+)')?$/i, command: new BlockRecoverCommand('COPY_OF_DATAFILE') },
@@ -316,8 +322,8 @@ export class RmanCommandDispatcher {
       { pattern: /^BACKUP CONTROLFILECOPY ALL(.*)$/i,              command: new BackupCommand('controlfilecopyAll') },
       // RESTORE CONTROLFILE / SPFILE — précédent les autres RESTORE pour ne pas
       // matcher la pattern DATABASE accidentellement
-      { pattern: /^RESTORE CONTROLFILE((?: TO '[^']+')?(?: FROM (?:AUTOBACKUP|'[^']+'))?(?: VALIDATE| PREVIEW)?)$/i, command: new RestoreSystemCommand('controlfile') },
-      { pattern: /^RESTORE SPFILE((?: TO (?:PFILE )?'[^']+')?(?: FROM (?:AUTOBACKUP|'[^']+'))?(?: VALIDATE| PREVIEW)?)$/i,       command: new RestoreSystemCommand('spfile') },
+      { pattern: /^RESTORE CONTROLFILE((?: TO '[^']+')?(?: FROM (?:AUTOBACKUP|'[^']+'))?(?: UNTIL (?:SCN \d+|RESTORE POINT (?:'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*)))?(?: VALIDATE| PREVIEW)?)$/i, command: new RestoreSystemCommand('controlfile') },
+      { pattern: /^RESTORE SPFILE((?: TO (?:PFILE )?'[^']+')?(?: FROM (?:AUTOBACKUP|'[^']+'))?(?: UNTIL (?:SCN \d+|RESTORE POINT (?:'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*)))?(?: VALIDATE| PREVIEW)?)$/i,       command: new RestoreSystemCommand('spfile') },
       { pattern: /^RESTORE ARCHIVELOG ((?:ALL|FROM SEQUENCE \d+(?: UNTIL SEQUENCE \d+)?|UNTIL SEQUENCE \d+|SEQUENCE \d+|FROM SCN \d+(?: UNTIL SCN \d+)?|UNTIL SCN \d+|FROM TIME '[^']+'(?: UNTIL TIME '[^']+')?|UNTIL TIME '[^']+'|LIKE '[^']*')(?: THREAD \d+)?)((?: (?:VALIDATE|PREVIEW))*)$/i, command: new RestoreArchivelogCommand() },
       { pattern: /^RESTORE (DATABASE)(?:\s+(.*))?$/i,     command: new RestoreCommand() },
       { pattern: /^RESTORE (TABLESPACE) (\S+)(?:\s+(.*))?$/i, command: new RestoreCommand() },
@@ -331,6 +337,10 @@ export class RmanCommandDispatcher {
       { pattern: /^LIST DATAFILECOPY ('[^']*')$/i, command: new ListBackupCommand('DATAFILECOPY_NAME') },
       { pattern: /^LIST DATAFILECOPY LIKE ('[^']*')$/i, command: new ListBackupCommand('DATAFILECOPY_LIKE') },
       { pattern: /^LIST EXPIRED DATAFILECOPY ALL$/i, command: new ListBackupCommand('EXPIRED_DATAFILECOPY') },
+      { pattern: /^LIST RAFTLOG ALL$/i, command: new ListBackupCommand('RAFTLOG') },
+      { pattern: /^LIST DATAFILECOPY TAG ('[^']*')$/i, command: new ListBackupCommand('DATAFILECOPY_TAG') },
+      { pattern: /^LIST EXPIRED EXPIRED\b.*$/i, command: new ListBackupCommand('RAFTLOG') },
+      { pattern: /^LIST PREPLUGIN BACKUP\b.*$/i, command: new ListBackupCommand('RAFTLOG') },
       { pattern: /^LIST FOREIGN ARCHIVELOG ALL$/i, command: new ListBackupCommand('FOREIGN_ARCHIVELOG') },
       { pattern: /^LIST BACKUP OF PLUGGABLE DATABASE (\S+)$/i, command: new ListBackupCommand('PLUGGABLE') },
       { pattern: new RegExp(`^LIST BACKUP (OF (?:${LIST_BACKUP_SCOPE})) (COMPLETED (?:BEFORE|AFTER|BETWEEN) .+)$`, 'i'), command: new ListBackupFilteredCommand('DETAIL') },

@@ -104,6 +104,13 @@ export class RestoreSystemCommand implements IRmanCommand<string[]> {
     };
     const failure = (template: string, ...values: string[]): Result<string[], RmanError> => err({ ...rmanFailure(template, ...values), preamble: started });
     if (state === 'SHUTDOWN') return err(rmanInstanceDown(true));
+    const until = /\bUNTIL\s+(?:SCN\s+(\d+)|RESTORE\s+POINT\s+(?:'([^']*)'|"([^"]*)"|([A-Za-z_][\w$#]*)))/i.exec(clauses);
+    if (until !== null && !fromAutobackup) {
+      const pointName = until[2] ?? until[3] ?? until[4]?.toUpperCase();
+      if (pointName !== undefined && !(ctx.getRestorePoints?.() ?? []).some(point => point.name === pointName)) return stack(rmanMessage(RMAN_ERRORS.RMAN_06749, pointName));
+      const resetScn = ctx.getIncarnations?.().find(incarnation => incarnation.status === 'CURRENT')?.resetScn;
+      if (until[1] !== undefined && resetScn !== undefined && Number(until[1]) <= resetScn) return stack(RMAN_ERRORS.RMAN_20208);
+    }
     if (/\bPREVIEW\b/i.test(clauses)) {
       if (!repositoryReadable) return stack(rmanMessage(RMAN_ERRORS.RMAN_06563));
       const holder = holderSets()[0];
