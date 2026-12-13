@@ -98,7 +98,19 @@ export class ConnectCatalogCommand implements IRmanCommand<string[]> {
 export class ListDbUniqueNameCommand implements IRmanCommand<string[]> {
   readonly name = 'LIST DB_UNIQUE_NAME';
   execute(_args: string[], { ctx, recoveryCatalog }: RmanCommandContext): Result<string[], RmanError> {
-    if (!recoveryCatalog) return err(NOT_CONNECTED);
+    if (!recoveryCatalog) {
+      const known = ctx.getIncarnations?.() ?? [];
+      const current = known.find(incarnation => incarnation.status === 'CURRENT') ?? known[known.length - 1];
+      const cells = [String(current?.key ?? 1), ctx.dbName, String(ctx.dbId.value), 'PRIMARY', ctx.dbName];
+      const widths = [8, 9, 17, 17, 20];
+      return ok([
+        'List of Databases',
+        'DB Key  DB Name  DB ID            Database Role    Db_unique_name',
+        '------- ------- ----------------- ---------------  ------------------',
+        cells.map((cell, index) => padToWidth(cell, widths[index])).join(''),
+        '',
+      ]);
+    }
     if (!recoveryCatalog.isRegistered()) return ok(['', 'List of Databases', '=================', '']);
     return ok([
       '',

@@ -116,7 +116,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
         resetTime: formatOracleDate(rmanWall(ctx, inc.resetTime.getTime())),
       }));
       const columns: ReadonlyArray<TableColumn<typeof rows[number]>> = [
-        { header: 'DB Key',     width: 7,  value: () => '1' },
+        { header: 'DB Key',     width: 7,  value: row => (recoveryCatalog ? '1' : String(row.incKey)) },
         { header: 'Inc Key',    width: 7,  value: row => String(row.incKey) },
         { header: 'DB Name',    width: 8,  value: () => ctx.dbName },
         { header: 'DB ID',      width: 16, value: () => String(ctx.dbId.value) },
