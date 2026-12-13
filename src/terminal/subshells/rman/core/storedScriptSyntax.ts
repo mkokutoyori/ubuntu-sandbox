@@ -133,6 +133,7 @@ export function listArchivelogTailError(statement: string, rangePattern: string)
 }
 
 export const LIST_BACKUP_FILTER_KEYWORDS = 'backed, completed, device, for, guid, like, recoverable, tag, ;';
+export const LIST_BACKUP_DEVICE_KEYWORDS = 'backed, completed, device, for, guid, like, recoverable, tag, comma, ;';
 export const LIST_BACKUP_RECOVERABLE_KEYWORDS = 'backed, completed, device, for, guid, high, like, recoverable, tag, to restore point, until restore point, until, ;';
 export const LIST_RECOVERABLE_BACKUP_KEYWORDS = 'of, ;';
 
