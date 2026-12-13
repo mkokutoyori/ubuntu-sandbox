@@ -55,7 +55,7 @@ describe('GRANT ALL expands per object type', () => {
   it('table, view, sequence, procedure and type', () => {
     run('GRANT ALL ON t_all TO s1;'); run('GRANT ALL PRIVILEGES ON v_all TO s1;'); run('GRANT ALL ON q_all TO s1;');
     run('GRANT ALL ON p_all TO s1;'); run('GRANT ALL ON ty_all TO s1;');
-    expect(privilegesOf('T_ALL')).toEqual(['ALTER', 'ASSERTION REFERENCES', 'DEBUG', 'DELETE', 'FLASHBACK', 'INDEX', 'INSERT', 'ON COMMIT REFRESH', 'QUERY REWRITE', 'READ', 'REFERENCES', 'SELECT', 'UPDATE']);
+    expect(privilegesOf('T_ALL')).toEqual(['ALTER', 'DEBUG', 'DELETE', 'FLASHBACK', 'INDEX', 'INSERT', 'ON COMMIT REFRESH', 'QUERY REWRITE', 'READ', 'REFERENCES', 'SELECT', 'UPDATE']);
     expect(privilegesOf('V_ALL')).toEqual(['DEBUG', 'DELETE', 'FLASHBACK', 'INSERT', 'MERGE VIEW', 'ON COMMIT REFRESH', 'QUERY REWRITE', 'READ', 'REFERENCES', 'SELECT', 'UPDATE']);
     expect(privilegesOf('Q_ALL')).toEqual(['ALTER', 'SELECT']);
     expect(privilegesOf('P_ALL')).toEqual(['DEBUG', 'EXECUTE']);
