@@ -326,6 +326,12 @@ function randomId(): string {
   ).join('');
 }
 
+export interface DependentsScope {
+  column?: string;
+  viewsOnly?: boolean;
+  unitOwners?: readonly string[];
+}
+
 export class OracleCatalog extends BaseCatalog {
   private storage: OracleStorage;
   private instance: OracleInstance;
@@ -439,9 +445,9 @@ export class OracleCatalog extends BaseCatalog {
     }
   }
 
-  private dependentsInvalidator: ((schema: string, name: string, column?: string, viewsOnly?: boolean) => void) | null = null;
+  private dependentsInvalidator: ((schema: string, name: string, scope?: DependentsScope) => void) | null = null;
 
-  setDependentsInvalidator(invalidator: (schema: string, name: string, column?: string, viewsOnly?: boolean) => void): void {
+  setDependentsInvalidator(invalidator: (schema: string, name: string, scope?: DependentsScope) => void): void {
     this.dependentsInvalidator = invalidator;
   }
 
@@ -454,11 +460,15 @@ export class OracleCatalog extends BaseCatalog {
   isStale(type: 'VIEW' | 'SYNONYM', owner: string, name: string): boolean { return this.staleObjects.has(`${type}.${owner.toUpperCase()}.${name.toUpperCase()}`); }
 
   invalidateDependentsOf(schema: string, name: string, column?: string): void {
-    this.dependentsInvalidator?.(schema.toUpperCase(), name.toUpperCase(), column?.toUpperCase());
+    this.dependentsInvalidator?.(schema.toUpperCase(), name.toUpperCase(), { column: column?.toUpperCase() });
   }
 
   invalidateDependentViewsOf(schema: string, name: string): void {
-    this.dependentsInvalidator?.(schema.toUpperCase(), name.toUpperCase(), undefined, true);
+    this.dependentsInvalidator?.(schema.toUpperCase(), name.toUpperCase(), { viewsOnly: true });
+  }
+
+  invalidateDependentUnitsOwnedBy(schema: string, name: string, owners: readonly string[]): void {
+    this.dependentsInvalidator?.(schema.toUpperCase(), name.toUpperCase(), { unitOwners: owners.map(owner => owner.toUpperCase()) });
   }
 
   private storedUnitsDropper: ((schema: string) => void) | null = null;

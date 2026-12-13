@@ -22,7 +22,7 @@ import {
 } from './time/OracleTimeZone';
 import { OracleStorage } from './OracleStorage';
 import { parseDatafileImage } from './storage/DatafileImage';
-import { OracleCatalog, type PackageMemberRow } from './OracleCatalog';
+import { OracleCatalog, type DependentsScope, type PackageMemberRow } from './OracleCatalog';
 import { OracleLexer } from './OracleLexer';
 import { OracleParser } from './OracleParser';
 import type { SqlCommandHost, TriggerFiring } from './SqlCommandHost';
@@ -502,7 +502,7 @@ export class OracleDatabase implements SqlCommandHost {
     if (!shared) {
       this.catalog.setStoredUnitsProvider(() => this.getStoredUnits());
       this.catalog.setStoredUnitsDropper(schema => this.dropUnitsOfSchema(schema));
-      this.catalog.setDependentsInvalidator((schema, name, column, viewsOnly) => this.invalidateDependents(schema, name, column, viewsOnly));
+      this.catalog.setDependentsInvalidator((schema, name, scope) => this.invalidateDependents(schema, name, scope));
       this.catalog.setPackageMembersProvider(() => this.getPackageMembers());
       this.catalog.setSecurityEngine(this.securityEngine);
     }
@@ -1270,6 +1270,13 @@ export class OracleDatabase implements SqlCommandHost {
       return `'${value.replace(/'/g, "''")}'`;
     };
 
+    if (trigger.valid === false) {
+      const recompilation = this.compileTrigger(trigger);
+      if (recompilation.length === 0) {
+        trigger.valid = true;
+        this.catalog.clearCompilationErrors(trigger.schema, trigger.name, 'TRIGGER');
+      }
+    }
     let body = bareTriggerBody(trigger.body);
     const when = /^WHEN\s*\(/i.exec(body);
     if (when !== null) {
@@ -2245,7 +2252,8 @@ export class OracleDatabase implements SqlCommandHost {
     return (view.columns ?? []).some(candidate => candidate.toUpperCase() === column) || word.test(view.queryText ?? '');
   }
 
-  private invalidateDependents(schema: string, name: string, column?: string, viewsOnly = false): void {
+  private invalidateDependents(schema: string, name: string, scope: DependentsScope = {}): void {
+    const { column, viewsOnly = false, unitOwners } = scope;
     const rows = dependencyRows({ catalog: this.catalog, storage: this.storage });
     const frontier = [{ owner: schema, name }];
     const reached = new Set<string>();
@@ -2253,6 +2261,7 @@ export class OracleDatabase implements SqlCommandHost {
       const target = frontier.pop()!;
       for (const row of rows) {
         if (row[3] !== target.owner || row[4] !== target.name) continue;
+        if (unitOwners !== undefined && (row[2] === 'VIEW' || row[2] === 'SYNONYM')) continue;
         if (row[2] === 'SYNONYM' && column !== undefined) continue;
         if (row[2] === 'VIEW' && column !== undefined && target.owner === schema && target.name === name && !this.viewUsesColumn(row[0]!, row[1]!, column)) continue;
         if (row[2] === 'VIEW' || row[2] === 'SYNONYM') {
@@ -2266,6 +2275,7 @@ export class OracleDatabase implements SqlCommandHost {
         if (viewsOnly) continue;
         const dependent = [...this.storedUnits.values()].find(u => u.schema === row[0] && u.name === row[1] && u.type === row[2]);
         if (dependent === undefined) continue;
+        if (unitOwners !== undefined && !unitOwners.includes('PUBLIC') && !unitOwners.includes(dependent.schema)) continue;
         if (column !== undefined && target.owner === schema && target.name === name && !new RegExp(`(?<![\\w$#])${column.replace(/[$#]/g, '\\$&')}(?![\\w$#])`, 'i').test(dependent.body)) continue;
         const marker = `${dependent.schema}.${dependent.name}.${dependent.type}`;
         if (reached.has(marker)) continue;
