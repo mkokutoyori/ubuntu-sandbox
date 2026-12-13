@@ -79,6 +79,7 @@ const STATEMENT_SYNONYMS: ReadonlyArray<readonly [RegExp, string]> = [
   [/^LIST\s+DATAFILECOPY\s+ALL\s*;?$/i, 'LIST COPY OF DATABASE'],
   [/^(LIST)\s+RECOVERABLE\s+BACKUP(?:SET)?\s*;?$/i, '$1 BACKUP RECOVERABLE'],
   [/^(LIST)\s+RECOVERABLE\s+(ARCHIVELOG\s+ALL)\s*;?$/i, '$1 $2'],
+  [/^LIST\s+RECOVERABLE\s+COPY(\s+OF\s+(?:DATABASE|DATAFILE\s+\d+|TABLESPACE\s+\S+|CONTROLFILE))?\s*;?$/i, 'LIST COPY$1 RECOVERABLE'],
   [/^(BACKUP\s+VALIDATE(?:\s+CHECK\s+LOGICAL)?)\s+SKIP\s+(\w+)\s+DATABASE\b/i, '$1 DATABASE SKIP $2'],
   [/^(BACKUP)\s+DEVICE\s+TYPE\s+DISK\s+/i, '$1 '],
 ];

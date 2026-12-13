@@ -67,6 +67,11 @@ describe('recoverable, foreign, datafilecopy', () => {
   it.each(['backup', 'backupset'])('list recoverable %s answers like list backup recoverable', (word) => {
     expect(body(batch(`list recoverable ${word};`))).toBe(body(batch('list backup recoverable;')));
   });
+  it('list recoverable copy answers like list copy recoverable, and prints nothing for a database or datafile scope', () => {
+    expect(body(batch('list recoverable copy;'))).toBe(body(batch('list copy recoverable;')));
+    expect(batch('list recoverable copy;')).toContain('specification does not match any control file copy in the repository');
+    expect(batch('list recoverable copy of database;')).not.toContain('unknown command');
+  });
   it('list foreign archivelog all', () => {
     expect(batch('list foreign archivelog all;')).toContain('specification does not match any foreign archived log in the repository');
   });
