@@ -12,8 +12,8 @@ import type { RmanOperation } from '../core/types';
 let _jobCounter = 1;
 
 interface RestoreOpts {
-  tag?: string; preview?: boolean; validate?: boolean;
-  untilScn?: number; untilTime?: string;
+  tag?: string; preview?: boolean; summary?: boolean; validate?: boolean; header?: boolean;
+  untilScn?: number; untilTime?: string; untilRestorePoint?: string;
 }
 
 export const JobBuilder = {
@@ -33,8 +33,12 @@ export const JobBuilder = {
     return Object.freeze({ ...job, params: { ...job.params, maxSetSize: String(bytes) } });
   },
 
-  onTape(job: RmanJob): RmanJob {
-    return Object.freeze({ ...job, steps: Object.freeze([]), params: { ...job.params, deviceType: 'SBT' } });
+  refused(job: RmanJob, refusal: string): RmanJob {
+    return Object.freeze({ ...job, steps: Object.freeze([]), params: { ...job.params, refusal } });
+  },
+
+  onTape(job: RmanJob, deviceType = 'SBT'): RmanJob {
+    return Object.freeze({ ...job, steps: Object.freeze([]), params: { ...job.params, deviceType } });
   },
 
   withBanner(job: RmanJob, banner: { start: boolean; finish: boolean }): RmanJob {
@@ -149,8 +153,12 @@ export const JobBuilder = {
   /** BACKUP VALIDATE DATABASE — no piece written, no catalog change. */
   /** VALIDATE (12c+) — scope-aware validation without backup write. */
   validate(opts: {
-    scope: 'DATABASE' | 'TABLESPACE' | 'DATAFILE' | 'BACKUPSET' | 'CONTROLFILE' | 'SPFILE' | 'COPY' | 'CONTROLFILECOPY' | 'ARCHIVELOG' | 'RECOVERY_AREA' | 'RECOVERY_FILES';
+    scope: 'DATABASE' | 'TABLESPACE' | 'DATAFILE' | 'BACKUPSET' | 'CONTROLFILE' | 'SPFILE' | 'COPY' | 'CONTROLFILECOPY' | 'ARCHIVELOG' | 'RECOVERY_AREA' | 'RECOVERY_FILES' | 'PLUGGABLE';
     allFiles?: boolean;
+    pluggable?: string;
+    skipReadOnly?: boolean;
+    skipInaccessible?: boolean;
+    skipOffline?: boolean;
     tablespace?: string;
     copyPath?: string;
     fileNo?: number;
@@ -162,21 +170,31 @@ export const JobBuilder = {
   }): RmanJob {
     const params: Record<string, string> = { validate: 'true', validateScope: opts.scope };
     if (opts.checkLogical) params.checkLogical = 'true';
+    if (opts.pluggable !== undefined) params.pluggable = opts.pluggable;
+    if (opts.skipReadOnly) params.skipReadOnly = 'true';
+    if (opts.skipInaccessible) params.skipInaccessible = 'true';
+    if (opts.skipOffline) params.skipOffline = 'true';
     if (opts.allFiles) params.allFiles = 'true';
     if (opts.tablespace) params.tablespace = opts.tablespace.toUpperCase();
     if (opts.fileNo !== undefined) params.fileNo = String(opts.fileNo);
     if (opts.bsKey !== undefined)  params.bsKey  = String(opts.bsKey);
     if (opts.copyPath !== undefined) params.copyPath = opts.copyPath;
     if (opts.flavor === 'BACKUP') {
-      return _make('BACKUP_DATABASE', [
+      return _make('BACKUP_DATABASE', opts.scope === 'CONTROLFILE' || opts.scope === 'SPFILE' ? [] : [
         { name: 'start_validate', pct: 10, message: 'channel ORA_DISK_1: starting full datafile backup set' },
         { name: 'validate_what', pct: 60, message: 'channel ORA_DISK_1: specifying datafile(s) in backup set' },
       ], params);
     }
-    return _make('VALIDATE', ['BACKUPSET', 'CONTROLFILE', 'SPFILE', 'COPY', 'CONTROLFILECOPY', 'ARCHIVELOG', 'RECOVERY_AREA', 'RECOVERY_FILES'].includes(opts.scope) ? [] : [
+    return _make('VALIDATE', ['BACKUPSET', 'CONTROLFILE', 'SPFILE', 'COPY', 'CONTROLFILECOPY', 'ARCHIVELOG', 'RECOVERY_AREA', 'RECOVERY_FILES', 'PLUGGABLE'].includes(opts.scope) ? [] : [
       { name: 'start_validate', pct: 10, message: 'channel ORA_DISK_1: starting validation of datafile' },
       { name: 'validate_what',  pct: 60, message: 'channel ORA_DISK_1: specifying datafile(s) for validation' },
     ], params);
+  },
+
+  validateArchivedLogsAsBackup(opts: { afterSequence?: number } = {}): RmanJob {
+    const params: Record<string, string> = { validate: 'true', validateScope: 'ARCHIVELOG', backupFlavor: 'true', archiveCurrent: 'true' };
+    if (opts.afterSequence !== undefined) params.afterSequence = String(opts.afterSequence);
+    return _make('BACKUP_DATABASE', [], params);
   },
 
   backupDatafile(fileNos: number | ReadonlyArray<number>, opts: { tag?: string; format?: string; maxPieceSize?: number; compressed?: boolean; deleteInput?: boolean; skipReadOnly?: boolean; skipOffline?: boolean; notBackedUpSince?: string; asCopy?: boolean; notBackedUpNTimes?: number; maxCorrupt?: string; keepForever?: boolean; keepUntilTime?: string; keepLogs?: 'required' | 'none' } = {}): RmanJob {
@@ -260,9 +278,12 @@ export const JobBuilder = {
     const params: Record<string, string> = {};
     if (opts.tag)      params.tag      = opts.tag;
     if (opts.preview)  params.preview  = 'true';
+    if (opts.summary)  params.summary  = 'true';
     if (opts.validate) params.validate = 'true';
+    if (opts.header)   params.header   = 'true';
     if (opts.untilScn !== undefined)  params.untilScn  = String(opts.untilScn);
     if (opts.untilTime !== undefined) params.untilTime = opts.untilTime;
+    if (opts.untilRestorePoint !== undefined) params.untilRestorePoint = opts.untilRestorePoint;
     return _make('RESTORE_DATABASE', [], Object.keys(params).length ? params : undefined);
   },
 
@@ -270,9 +291,12 @@ export const JobBuilder = {
     const params: Record<string, string> = { tablespace: ts.toUpperCase() };
     if (opts.tag)      params.tag      = opts.tag;
     if (opts.preview)  params.preview  = 'true';
+    if (opts.summary)  params.summary  = 'true';
     if (opts.validate) params.validate = 'true';
+    if (opts.header)   params.header   = 'true';
     if (opts.untilScn !== undefined)  params.untilScn  = String(opts.untilScn);
     if (opts.untilTime !== undefined) params.untilTime = opts.untilTime;
+    if (opts.untilRestorePoint !== undefined) params.untilRestorePoint = opts.untilRestorePoint;
     return _make('RESTORE_DATABASE', [], params);
   },
 
@@ -280,9 +304,12 @@ export const JobBuilder = {
     const params: Record<string, string> = { fileNo: String(fileNo) };
     if (opts.tag)      params.tag      = opts.tag;
     if (opts.preview)  params.preview  = 'true';
+    if (opts.summary)  params.summary  = 'true';
     if (opts.validate) params.validate = 'true';
+    if (opts.header)   params.header   = 'true';
     if (opts.untilScn !== undefined)  params.untilScn  = String(opts.untilScn);
     if (opts.untilTime !== undefined) params.untilTime = opts.untilTime;
+    if (opts.untilRestorePoint !== undefined) params.untilRestorePoint = opts.untilRestorePoint;
     return _make('RESTORE_DATABASE', [], params);
   },
 
@@ -325,28 +352,30 @@ export const JobBuilder = {
   },
 
   recoverDatabase(opts: {
-    untilScn?: number; untilTime?: string; untilCancel?: boolean;
-    tablespace?: string; fileNo?: number;
+    untilScn?: number; untilTime?: string; untilCancel?: boolean; untilRestorePoint?: string;
+    tablespace?: string; fileNo?: number; noRedo?: boolean; preview?: boolean;
   } = {}): RmanJob {
     const params: Record<string, string> = {};
+    if (opts.noRedo) return _make('RECOVER_DATABASE', [], { noRedo: 'true' });
     if (opts.untilScn !== undefined)  params.untilScn   = String(opts.untilScn);
     if (opts.untilTime !== undefined) params.untilTime  = opts.untilTime;
     if (opts.untilCancel)             params.untilCancel = 'true';
+    if (opts.untilRestorePoint !== undefined) params.untilRestorePoint = opts.untilRestorePoint;
     if (opts.tablespace !== undefined) params.tablespace = opts.tablespace.toUpperCase();
     if (opts.fileNo     !== undefined) params.fileNo     = String(opts.fileNo);
-    return _make('RECOVER_DATABASE', [
-      { name: 'start_recover', pct: 20, message: 'starting media recovery' },
-    ], params);
+    if (opts.preview) params.preview = 'true';
+    return _make('RECOVER_DATABASE', [], params);
   },
 
   crosscheck(
     scope: 'BACKUP' | 'ARCHIVELOG' | 'COPY' | 'DATAFILECOPY' | 'CONTROLFILECOPY' = 'BACKUP',
-    of: { fileNos?: string; tablespaces?: string; setKeys?: string; pieceKeys?: string; logs?: string; emptyMessage?: string } = {},
+    of: { fileNos?: string; tablespaces?: string; setKeys?: string; pieceKeys?: string; logs?: string; emptyMessage?: string; withoutLogs?: boolean } = {},
   ): RmanJob {
     const params: Record<string, string> = { scope };
     if (of.fileNos) params.fileNos = of.fileNos;
     if (of.tablespaces) params.tablespaces = of.tablespaces;
     if (of.setKeys) params.setKeys = of.setKeys;
+    if (of.withoutLogs) params.withoutLogs = 'true';
     if (of.pieceKeys) params.pieceKeys = of.pieceKeys;
     if (of.logs) params.logs = of.logs;
     if (of.emptyMessage) params.emptyMessage = of.emptyMessage;
@@ -364,10 +393,7 @@ export const JobBuilder = {
     const params: Record<string, string> = {};
     if (opts.tag) params.tag = opts.tag;
     if (opts.fileNo !== undefined) params.fileNo = String(opts.fileNo);
-    const portee = opts.fileNo === undefined ? 'database' : `datafile ${opts.fileNo}`;
-    return _make('RECOVER_COPY', [
-      { name: 'recover_copy', pct: 20, message: `recovering copy of ${portee}` },
-    ], params);
+    return _make('RECOVER_COPY', [], params);
   },
 
   deleteExpired(): RmanJob {

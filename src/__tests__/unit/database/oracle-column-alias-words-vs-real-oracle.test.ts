@@ -38,8 +38,8 @@ describe('unquoted column aliases', () => {
   it.each(['mode', 'size', 'cluster', 'comment', 'rows', 'user', 'session', 'row', 'audit', 'number', 'date', 'index'])('%s is refused as an alias', async (word) => {
     expect(await sql(`SELECT 1 ${word} FROM dual;`)).toContain('ERROR at line 1:');
   });
-  it('a boolean expression aliased LOCKED reads back like the real run', async () => {
-    const text = await sql('SELECT dummy IS NOT NULL locked FROM dual;');
+  it('a case expression aliased LOCKED reads back like the real run', async () => {
+    const text = await sql("SELECT CASE WHEN dummy IS NOT NULL THEN 'yyyyyyy' END locked FROM dual;");
     expect(text).not.toContain('ORA-');
     expect(text).toContain('LOCKED');
   });

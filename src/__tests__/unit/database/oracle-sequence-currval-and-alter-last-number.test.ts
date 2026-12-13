@@ -1,6 +1,6 @@
 /**
  * CURRVAL before NEXTVAL and ALTER SEQUENCE on a never-used sequence against Oracle Database Free 23.26.4 (docker), battery b40: ORA-08002 carries the 23ai wording
- * ("Sequence S1.CURRVAL is not yet defined in this session.") with the caret under the sequence name, and ALTER SEQUENCE of an unused sequence moves LAST_NUMBER to
+ * ("sequence S1.CURRVAL is not yet defined in this session") with the caret under the sequence name, and ALTER SEQUENCE of an unused sequence moves LAST_NUMBER to
  * the old current value plus the NEW increment (start 5, increment 3 altered to 5: LAST_NUMBER 7, first NEXTVAL 7).
  * Discrimination (git stash -- src/database): 2 of 3 cases fail before; the witness (NEXTVAL after ALTER) passes either way.
  */
@@ -32,7 +32,7 @@ describe('sequence CURRVAL and ALTER on an unused sequence', () => {
   });
   it('ORA-08002 uses the 23ai wording with the caret under the sequence', async () => {
     const out = await sql('create sequence c##z_s2;', 'select c##z_s2.currval from dual;');
-    expect(out).toContain('select c##z_s2.currval from dual\n       *\nERROR at line 1:\nORA-08002: Sequence C##Z_S2.CURRVAL is not yet defined in this session.');
+    expect(out).toContain('select c##z_s2.currval from dual\n       *\nERROR at line 1:\nORA-08002: sequence C##Z_S2.CURRVAL is not yet defined in this session');
   });
   it('ALTER SEQUENCE of an unused sequence reports LAST_NUMBER with the new increment', async () => {
     const out = await sql('create sequence c##z_s3 start with 5 increment by 3 cache 4;', 'alter sequence c##z_s3 increment by 5 nocache;', "select last_number from dba_sequences where sequence_name = 'C##Z_S3';");

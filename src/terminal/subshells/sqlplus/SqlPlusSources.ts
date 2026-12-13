@@ -110,7 +110,10 @@ export function sqlPlusCompletionSources(sessionOf: () => SQLPlusSession, paths:
     values.filter((value) => value.schema === schema).map((value) => value.name);
   return {
     currentSchema: () => sessionOf().getCurrentSchema(),
-    schemas: () => database()?.catalog.getAllUsers().map((user) => user.username) ?? [],
+    schemas: () => {
+      const own = new Set([sessionOf().getCurrentUser().toUpperCase(), sessionOf().getCurrentSchema()]);
+      return (database()?.catalog.getAllUsers().map((user) => user.username) ?? []).filter((schema) => own.has(schema) || visibleRelations(schema).length > 0);
+    },
     tables: (schema) => visibleRelations(schema).filter((relation) => relation.kind === 'TABLE').map((relation) => relation.name),
     views: (schema) => visibleRelations(schema).filter((relation) => relation.kind === 'VIEW').map((relation) => relation.name),
     relations: (schema) => visibleRelations(schema).map((relation) => relation.name),

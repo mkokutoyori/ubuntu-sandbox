@@ -23,8 +23,7 @@ export const EXPRESSION_AFTER_OPERATOR: readonly string[] = [
 export const AFTER_EXPRESSION_OPERAND: readonly string[] = [
   '* & = - + ; < / > at in is mod remainder not rem',
   '<an exponent (**)> <> or != or ~= >= <= <> and or like like2',
-  'like4 likec between || multiset member submultiset <=> <->',
-  '<#>',
+  'like4 likec between || multiset member submultiset',
 ];
 
 export const AFTER_END_OF_FILE: readonly string[] = ['; <an identifier> <a double-quoted delimited-identifier>'];

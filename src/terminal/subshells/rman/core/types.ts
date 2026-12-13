@@ -43,6 +43,7 @@ export interface ValidatedFile {
   readonly emptyBlocks:    number;
   readonly blocksExamined: number;
   readonly highScn:        number;
+  readonly thread?:        number;
 }
 
 export interface BackupPieceInfo {
@@ -68,7 +69,7 @@ export type RmanEvent =
   | { type: 'PROGRESS_UPDATED'; jobId: string; stepName: string; pct: number; message: string }
   // Channels
   | { type: 'CHANNEL_ALLOCATED'; channelId: string; sid: number; deviceType: 'DISK' | 'SBT' }
-  | { type: 'CHANNEL_RELEASED';  channelId: string }
+  | { type: 'CHANNEL_RELEASED';  channelId: string; implicit?: boolean }
   | { type: 'CHANNEL_ERROR';     channelId: string; error: RmanError }
   // Backup
   | { type: 'BACKUP_PIECE_STARTED'; jobId: string; channelId: string; what: string }
@@ -77,7 +78,7 @@ export type RmanEvent =
   | { type: 'BACKUP_VALIDATED';     jobId: string; what: string }
   | { type: 'BLOCK_RESTORED';       jobId: string; fileNo: number; blocks: number; from: string }
   | { type: 'CROSSCHECK_PIECE';     jobId: string; kind: 'backup piece' | 'archived log' | 'datafile copy' | 'control file copy'; status: 'AVAILABLE' | 'EXPIRED'; path?: string; recid?: number; stamp?: number; thread?: number; sequence?: number }
-  | { type: 'VALIDATION_REPORT';    jobId: string; files: ReadonlyArray<ValidatedFile>; elapsedMs: number; completion?: 'validation' | 'backup set' | 'none'; listing?: 'datafiles' | 'copies' }
+  | { type: 'VALIDATION_REPORT';    jobId: string; files: ReadonlyArray<ValidatedFile>; elapsedMs: number; completion?: 'validation' | 'backup set' | 'none'; listing?: 'datafiles' | 'copies' | 'archived logs' }
   | { type: 'ARCHIVELOG_DELETED';   jobId: string; path: string }
   | { type: 'BACKUP_PIECE_DELETED'; jobId: string; path: string; bpKey: number; stamp: number; uncataloged?: boolean }
   | { type: 'DELETE_LISTING';       pieces: ReadonlyArray<{ bpKey: number; bsKey: number; pieceNo: number; status: string; path: string }> }

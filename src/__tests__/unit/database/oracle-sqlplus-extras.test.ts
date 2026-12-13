@@ -39,7 +39,8 @@ describe('SQL*Plus single-keyword statements + trailing semicolon', () => {
 describe('ANALYZE TABLE / EXEC are accepted', () => {
   it('ANALYZE TABLE … COMPUTE STATISTICS returns success', () => {
     const sh = s('analyze');
-    const out = run(sh, "CREATE TABLE hr.t (id NUMBER); ANALYZE TABLE hr.t COMPUTE STATISTICS;");
+    run(sh, "CREATE TABLE hr.t (id NUMBER);");
+    const out = run(sh, "ANALYZE TABLE hr.t COMPUTE STATISTICS;");
     expect(out).not.toMatch(/SP2-|ORA-/);
     sh.dispose();
   });

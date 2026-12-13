@@ -77,7 +77,7 @@ describe('BINARY_DOUBLE and BINARY_FLOAT as Oracle Free 23.26 prints them', () =
   });
 
   it("TO_BINARY_DOUBLE and TO_BINARY_FLOAT read numbers, INF, INFINITY and NaN", async () => {
-    expect(await transcript("select to_binary_double('1.5'), to_binary_float(2) from dual;\nselect to_binary_double('-inf') a, to_binary_double('NaN') b, to_binary_float('1e39') c, to_binary_double('') e from dual;\nselect to_binary_double('1.5d') from dual;")).toBe("\nTO_BINARY_DOUBLE('1.5') TO_BINARY_FLOAT(2)\n----------------------- ------------------\n               1.5E+000           2.0E+000\n\n\n         A          B          C          E\n---------- ---------- ---------- ----------\n      -Inf        Nan        Inf\n\nselect to_binary_double('1.5d') from dual\n                        *\nERROR at line 1:\nORA-01722: unable to convert string value containing 'd' to a number:\nORA-03302: (ORA-01722 details) invalid string value: 1.5d");
+    expect(await transcript("select to_binary_double('1.5'), to_binary_float(2) from dual;\nselect to_binary_double('-inf') a, to_binary_double('NaN') b, to_binary_float('1e39') c, to_binary_double('') e from dual;\nselect to_binary_double('1.5d') from dual;")).toBe("\nTO_BINARY_DOUBLE('1.5') TO_BINARY_FLOAT(2)\n----------------------- ------------------\n               1.5E+000           2.0E+000\n\n\n         A          B          C          E\n---------- ---------- ---------- ----------\n      -Inf        Nan        Inf\n\nselect to_binary_double('1.5d') from dual\n                        *\nERROR at line 1:\nORA-01722: invalid number");
   });
 
   it("NaN sorts last and equals itself; IS NAN and IS INFINITE test the class", async () => {

@@ -1320,7 +1320,7 @@ export class OracleDatabase implements SqlCommandHost {
       { schema: (stmt.schema ?? ctx.currentSchema).toUpperCase(), name: stmt.table.toUpperCase() },
       { exists: (target) => this.storage.getTableMeta(target.schema, target.name) != null, publicFallback: stmt.schema === undefined },
     );
-    if (!this.storage.getTableMeta(owner, table)) throw missingRelation(owner, table);
+    if (!this.storage.getTableMeta(owner, table)) throw missingRelation();
     const modeMap: Record<Exclude<LockTableStatement['lockMode'], 'INVALID'>, 2 | 3 | 4 | 5 | 6> = {
       'ROW SHARE': 2, 'SHARE UPDATE': 2, 'ROW EXCLUSIVE': 3,
       'SHARE': 4, 'SHARE ROW EXCLUSIVE': 5, 'EXCLUSIVE': 6,
@@ -1422,7 +1422,7 @@ export class OracleDatabase implements SqlCommandHost {
   execAlterCompile(stmt: import('../engine/parser/ASTNode').AlterCompileStatement, ctx: ExecutionContext): ResultSet {
     const schema = (stmt.schema ?? ctx.currentSchema ?? 'SYS').toUpperCase();
     if (stmt.objectKind === 'SYNONYM') {
-      if (this.storage.getSynonym(stmt.isPublic ? 'PUBLIC' : schema, stmt.name) === undefined) throw missingRelation(schema, stmt.name);
+      if (this.storage.getSynonym(stmt.isPublic ? 'PUBLIC' : schema, stmt.name) === undefined) throw missingRelation();
       return emptyResult('Synonym altered.');
     }
     const key = `${schema}.${stmt.name}`;
@@ -1554,7 +1554,7 @@ export class OracleDatabase implements SqlCommandHost {
 
       flush();
       if (!outcome.ok && outcome.error) {
-        const compileFailure = /^PLS-(00221|00201|00302|00363|00905): (?:(?:identifier |component |expression )?'([^']+)'|object (?:[\w$#]+\.)?([\w$#]+) is invalid)/.exec(outcome.error.message);
+        const compileFailure = /^PLS-(00221|00201|00302|00306|00363|00905): (?:(?:identifier |component |expression |wrong number or types of arguments in call to )?'([^']+)'|object (?:[\w$#]+\.)?([\w$#]+) is invalid)/.exec(outcome.error.message);
         if (compileFailure !== null) {
           const line = outcome.error.line ?? 1;
           const text = (sql.split('\n')[line - 1] ?? '').toUpperCase();
@@ -1563,9 +1563,9 @@ export class OracleDatabase implements SqlCommandHost {
           const statement = compileFailure[1] !== '00221' ? (text.lastIndexOf('GOTO', named) >= 0 ? text.lastIndexOf('GOTO', named) : boundary === undefined ? Math.max(0, named) : boundary.index! + boundary[0].length) : named;
           const at = (offset: number): readonly [string, string] => [String(line), String(offset < 0 ? 1 : offset + 1)];
           const detail = outcome.error.message.replace(/^PLS-\d+: /, '');
-          return emptyResult(`${oracleError(ORACLE_ERRORS.ORA_06550, ...at(named), compileFailure[1], detail)}\n${oracleError(ORACLE_ERRORS.ORA_06550, ...at(statement), '', '').split('\n')[0]}\nPL/SQL: Statement ignored`);
+          return emptyResult(`${oracleError(ORACLE_ERRORS.ORA_06550, ...at(compileFailure[1] === '00306' ? statement : named), compileFailure[1], detail)}\n${oracleError(ORACLE_ERRORS.ORA_06550, ...at(statement), '', '').split('\n')[0]}\nPL/SQL: Statement ignored`);
         }
-        const failed = emptyResult(/^ORA-01422/.test(outcome.error.message) ? outcome.error.message : `${outcome.error.message}\nORA-06512: at line ${outcome.error.line ?? 1}`);
+        const failed = emptyResult(`${outcome.error.message}\nORA-06512: at line ${outcome.error.line ?? 1}`);
         if (ctx.serverOutput && output.length > 0) failed.printedBefore = [...output];
         return failed;
       }
@@ -1833,6 +1833,11 @@ export class OracleDatabase implements SqlCommandHost {
           if (msg.includes('PLS-00302')) return { handled: false, value: null };
           // Other PL/SQL diagnostics (ORA-04067, ORA-04068, …) surface
           // as the SQL error for this expression, like real Oracle.
+          if (/^PLS-00306: wrong number or types of arguments in call to '([^']+)'/.test(msg)) {
+            throw new OracleError(6553, `PLS-306: wrong number or types of arguments in call to '${/'([^']+)'/.exec(msg)![1]}'`);
+          }
+          if (/^ORA-06502: PL\/SQL: numeric or value error: character to number conversion error/.test(msg)) throw new OracleError(1722, 'invalid number');
+          if (/^ORA-04067/.test(msg)) throw new OracleError(4067, `${msg.replace(/^ORA-04067: /, '')}\nORA-06512: at line 1`);
           throw e instanceof Error ? e : new Error(msg);
         }
       }
@@ -1969,7 +1974,7 @@ export class OracleDatabase implements SqlCommandHost {
     const tbl = table.toUpperCase();
     switch (action.action) {
       case 'FLASHBACK_ARCHIVE':
-        this.instance.flashbackArchive.enableTable(owner, tbl, action.archive);
+        if (this.instance.flashbackArchive.enableTable(owner, tbl, action.archive) === null && action.archive === undefined) throw oracleFailure(ORACLE_ERRORS.ORA_55608);
         break;
       case 'NO_FLASHBACK_ARCHIVE':
         this.instance.flashbackArchive.disableTable(owner, tbl);
@@ -2236,6 +2241,15 @@ export class OracleDatabase implements SqlCommandHost {
       const target = frontier.pop()!;
       for (const row of rows) {
         if (row[3] !== target.owner || row[4] !== target.name) continue;
+        if (row[2] === 'SYNONYM' && column !== undefined) continue;
+        if (row[2] === 'VIEW' || row[2] === 'SYNONYM') {
+          const marker = `${row[2]}.${row[0]}.${row[1]}`;
+          if (reached.has(marker)) continue;
+          reached.add(marker);
+          this.catalog.markStale(row[2], row[0]!, row[1]!);
+          frontier.push({ owner: row[0]!, name: row[1]! });
+          continue;
+        }
         const dependent = [...this.storedUnits.values()].find(u => u.schema === row[0] && u.name === row[1] && u.type === row[2]);
         if (dependent === undefined) continue;
         if (column !== undefined && target.owner === schema && target.name === name && !new RegExp(`(?<![\\w$#])${column.replace(/[$#]/g, '\\$&')}(?![\\w$#])`, 'i').test(dependent.body)) continue;
@@ -2442,35 +2456,7 @@ export class OracleDatabase implements SqlCommandHost {
 
     executor.auditObjectAction('EXECUTE PROCEDURE', unit.schema, unit.name);
 
-    // Parse arguments
-    const args = argsStr ? argsStr.split(',').map(a => a.trim()) : [];
-
-    // Build variable map from parameters + arguments
-    const body = unit.body;
-
-    // Construct a PL/SQL block that declares params as variables and runs the body
-    let block = 'DECLARE\n';
-    for (let i = 0; i < unit.parameters.length; i++) {
-      const p = unit.parameters[i];
-      const argValue = args[i] ?? p.defaultValue ?? 'NULL';
-      block += `  ${p.name} ${p.dataType} := ${argValue};\n`;
-    }
-    // A stored body is `[local declarations] BEGIN … END` (the DECLARE
-    // keyword is implied by IS/AS in the unit header). Local declarations —
-    // variables, cursors, PRAGMA AUTONOMOUS_TRANSACTION — must stay in the
-    // declarative section of the wrapper block, never be wrapped as
-    // executable statements.
-    const upperBody = body.toUpperCase().trim();
-    if (upperBody.startsWith('DECLARE')) {
-      // Tolerated legacy form: merge into our open DECLARE section.
-      block += body.replace(/^\s*DECLARE\b/i, '');
-    } else if (upperBody.startsWith('BEGIN') || /\bBEGIN\b/i.test(body)) {
-      block += body;
-    } else {
-      // Bare statement list without BEGIN…END (not valid Oracle, but
-      // tolerated for units captured from loose sources).
-      block += 'BEGIN\n' + body + '\nEND;';
-    }
+    const block = `BEGIN ${name}${argsStr === '' && !/\(/.test(callExpr) ? '' : `(${argsStr})`}; END;`;
 
     if (ctx && unit.schema !== currentUser) {
       const savedUser = ctx.currentUser;

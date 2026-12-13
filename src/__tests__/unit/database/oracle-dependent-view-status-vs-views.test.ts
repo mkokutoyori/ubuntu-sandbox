@@ -37,9 +37,11 @@ describe('view status', () => {
     expect(await statuses()).toMatch(/V1 INVALID V2 INVALID V3 VALID V4 INVALID/);
   });
 
-  it('the table coming back makes them usable again', async () => {
+  it('the table coming back leaves them INVALID until they are read, as measured on 19c', async () => {
     await sql('DROP TABLE zzd.t;', 'FLASHBACK TABLE zzd.t TO BEFORE DROP;');
-    expect(await statuses()).toMatch(/V1 VALID V2 VALID V3 VALID V4 VALID/);
+    expect(await statuses()).toMatch(/V1 INVALID V2 INVALID V3 VALID V4 INVALID/);
+    await sql('SELECT * FROM zzd.v1;');
+    expect(await statuses()).toMatch(/V1 VALID V2 INVALID V3 VALID V4 INVALID/);
   });
 });
 

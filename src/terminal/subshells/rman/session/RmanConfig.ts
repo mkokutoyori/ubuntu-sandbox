@@ -24,7 +24,7 @@ export interface RmanConfigSnapshot {
   readonly retentionPolicy:        IRetentionPolicy;
   readonly controlfileAutobackup:  boolean;
   readonly controlfileAutobackupFormat: string;
-  readonly defaultDeviceType:      'DISK' | 'SBT';
+  readonly defaultDeviceType:      string;
   readonly deviceParallelism:      number;
   readonly defaultBackupType:      'BACKUPSET' | 'COMPRESSED BACKUPSET' | 'COPY';
   readonly backupTypeFirst:        boolean;
@@ -48,6 +48,7 @@ export interface RmanConfigSnapshot {
   /** CONFIGURE SNAPSHOT CONTROLFILE NAME TO '<x>'; undefined while the default applies. */
   readonly snapshotControlfile:    string | undefined;
   readonly auxnames:               ReadonlyMap<number, string>;
+  readonly dbUniqueNames:          ReadonlyMap<string, string>;
   /** Value CONFIGURE CONTROLFILE AUTOBACKUP has until a CONFIGURE sets it. */
   readonly controlfileAutobackupDefault: boolean;
 }
@@ -62,7 +63,8 @@ export class RmanConfig {
   private _retentionPolicy: IRetentionPolicy;
   private _controlfileAutobackup: boolean;
   private _controlfileAutobackupFormat = '%F';
-  private _defaultDeviceType: 'DISK' | 'SBT' = 'DISK';
+  private _defaultDeviceType = 'DISK';
+  private readonly _dbUniqueNames = new Map<string, string>();
   private _deviceParallelism = 1;
   private _defaultBackupType: 'BACKUPSET' | 'COMPRESSED BACKUPSET' | 'COPY' = 'BACKUPSET';
   private _backupTypeFirst = false;
@@ -117,6 +119,7 @@ export class RmanConfig {
       excludedTablespaces:    this._excludedTablespaces,
       snapshotControlfile:    this._snapshotControlfile,
       auxnames:               this._auxnames,
+      dbUniqueNames:          this._dbUniqueNames,
       controlfileAutobackupDefault: this._controlfileAutobackupDefault,
     };
   }
@@ -141,10 +144,22 @@ export class RmanConfig {
     return { key: 'deviceParallelism', oldValue: old, newValue: String(n) };
   }
 
-  setDefaultDeviceType(t: 'DISK' | 'SBT'): ConfigDelta {
+  setDefaultDeviceType(t: string): ConfigDelta {
     const old = this._defaultDeviceType;
     this._defaultDeviceType = t;
     return { key: 'defaultDeviceType', oldValue: old, newValue: t };
+  }
+
+  setDbUniqueName(name: string, connectIdentifier: string): ConfigDelta {
+    const old = this._dbUniqueNames.get(name) ?? '<unset>';
+    this._dbUniqueNames.set(name, connectIdentifier);
+    return { key: 'dbUniqueName', oldValue: old, newValue: connectIdentifier };
+  }
+
+  clearDbUniqueName(name: string): ConfigDelta {
+    const old = this._dbUniqueNames.get(name) ?? '<unset>';
+    this._dbUniqueNames.delete(name);
+    return { key: 'dbUniqueName', oldValue: old, newValue: '<unset>' };
   }
 
   setBackupOptimization(on: boolean): ConfigDelta {

@@ -36,6 +36,7 @@ export type DeleteMode = 'EXPIRED' | 'OBSOLETE' | 'BY_TAG' | 'BY_BSKEY' | 'ARCHI
 
 export interface DeletionPreview {
   readonly listing: string[];
+  readonly prompt?: string;
   readonly proceed: () => Result<string[] | void, RmanError>;
   readonly declined?: () => Result<string[] | void, RmanError>;
 }

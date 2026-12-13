@@ -1,0 +1,141 @@
+import { echoGap, echoedCommand } from './batchEcho';
+
+export interface TranscriptShell {
+  readonly echoesCommands: boolean;
+  parseFailureOf?(line: string): string[] | null;
+  getPrompt(): string;
+  processLine(line: string): { readonly output: string[]; readonly exit: boolean };
+}
+
+export interface TranscriptOptions {
+  readonly fromFile: boolean;
+  readonly asInclude: boolean;
+  readonly closing: boolean;
+  readonly fileName?: string;
+  readonly checkSyntaxOnly?: boolean;
+  readonly readScript: (path: string) => string | null;
+}
+
+const CHECKSYNTAX_PASSED = 'The cmdfile has no syntax errors';
+const END_OF_SCRIPT_FILE = '\u0000end-of-file';
+
+export function scriptLines(text: string): string[] {
+  return text.split(/\r?\n/).map(line => line.trimEnd()).filter(line => line.trim() !== '');
+}
+
+export function fileLines(text: string): string[] {
+  const lines = text.split(/\r?\n/).map(line => line.trimEnd());
+  if (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
+  return lines;
+}
+
+function firstFileParseFailure(shell: TranscriptShell, lines: readonly string[]): { readonly index: number; readonly output: string[] } | null {
+  let inBlock = false;
+  for (const [index, line] of lines.entries()) {
+    const text = line.trim();
+    if (text === '') continue;
+    if (inBlock) {
+      inBlock = !text.endsWith('}');
+      continue;
+    }
+    if (/^(?:RUN|CREATE\s+(?:GLOBAL\s+)?SCRIPT|REPLACE\s+(?:GLOBAL\s+)?SCRIPT)\b/i.test(text) || text === '{') {
+      inBlock = !text.endsWith('}');
+      continue;
+    }
+    if (!text.endsWith(';')) continue;
+    const failure = shell.parseFailureOf?.(line) ?? null;
+    if (failure !== null) return { index, output: failure };
+  }
+  return null;
+}
+
+export function* scriptTranscript(shell: TranscriptShell, script: readonly string[], out: string[], options: TranscriptOptions): Generator<void, boolean> {
+  const { fromFile } = options;
+  let previousFailed = false;
+  let first = true;
+  let echoingAfterPrevious = true;
+  let rightAfterInclude = options.asInclude;
+  let includeDepth = options.asInclude ? 1 : 0;
+  const trimTrailingBlanks = (): void => { while (out.length > 0 && out[out.length - 1] === '') out.pop(); };
+  const pushGap = (): void => { for (let gap = echoGap(previousFailed, first, echoingAfterPrevious); gap > 0; gap--) out.push(''); };
+  if (fromFile) {
+    trimTrailingBlanks();
+    out.push('');
+    const failure = firstFileParseFailure(shell, script);
+    if (failure !== null) {
+      script.slice(0, failure.index + 1).forEach((line, index) => {
+        const shown = index === failure.index ? echoedCommand(line, failure.output) : line;
+        out.push(`${index === 0 ? 'RMAN> ' : `${index + 1}> `}${shown}`);
+      });
+      for (const entry of failure.output) {
+        out.push(entry.replace(/at line 1 column (\d+) file: standard input/, `at line ${failure.index + 1} column $1 file: ${options.fileName ?? 'standard input'}`));
+      }
+      out.push('', ...(options.checkSyntaxOnly === true ? [''] : []), 'Recovery Manager complete.');
+      return false;
+    }
+    script.forEach((line, index) => out.push(`${index === 0 ? 'RMAN> ' : `${index + 1}> `}${line}`));
+    out.push(`${script.length + 1}> `);
+    if (options.checkSyntaxOnly === true) {
+      out.push(CHECKSYNTAX_PASSED, '', 'Recovery Manager complete.');
+      return false;
+    }
+  }
+  const queue = options.asInclude ? [...script, END_OF_SCRIPT_FILE] : [...script];
+  let exited = false;
+  while (queue.length > 0) {
+    const line = queue.shift() ?? '';
+    const nested = !fromFile ? /^@@?\s*(\S+?);?$/.exec(line.trim()) : null;
+    const nestedText = nested === null ? null : options.readScript(nested[1]);
+    if (nestedText !== null) {
+      trimTrailingBlanks();
+      pushGap();
+      out.push(`${shell.getPrompt()}${shell.echoesCommands ? line.trim() : ''}`);
+      first = false;
+      rightAfterInclude = true;
+      includeDepth += 1;
+      queue.unshift(...scriptLines(nestedText), END_OF_SCRIPT_FILE);
+      continue;
+    }
+    if (line === END_OF_SCRIPT_FILE) {
+      trimTrailingBlanks();
+      pushGap();
+      out.push(`${shell.getPrompt()}**end-of-file**`);
+      includeDepth -= 1;
+      previousFailed = false;
+      echoingAfterPrevious = shell.echoesCommands;
+      continue;
+    }
+    if (fromFile && line.trim() === '') continue;
+    const included = includeDepth > 0;
+    const echoing = shell.echoesCommands || included;
+    const prompt = shell.getPrompt();
+    const res = shell.processLine(line);
+    let shown = res.output;
+    trimTrailingBlanks();
+    if (fromFile) out.push('');
+    else {
+      for (let gap = rightAfterInclude ? 0 : included ? 1 : echoGap(previousFailed, first, echoingAfterPrevious); gap > 0; gap--) out.push('');
+      rightAfterInclude = false;
+      out.push(`${prompt}${echoing ? echoedCommand(line, res.output) : ''}`);
+    }
+    while (shown.length > 0 && shown[0] === '') shown = shown.slice(1);
+    if (res.exit && !fromFile) out.push('');
+    first = false;
+    echoingAfterPrevious = shell.echoesCommands;
+    previousFailed = res.output.some(entry => entry.includes('ERROR MESSAGE STACK FOLLOWS'));
+    for (const text of shown) out.push(text);
+    if (res.exit) { exited = true; break; }
+    if (fromFile && previousFailed) break;
+    yield;
+  }
+  if (!exited && options.closing) {
+    trimTrailingBlanks();
+    if (fromFile) out.push('');
+    else {
+      pushGap();
+      out.push('RMAN> ', '');
+    }
+    out.push('Recovery Manager complete.');
+  }
+  return exited;
+}

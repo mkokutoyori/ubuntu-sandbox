@@ -23,7 +23,7 @@ import type { IRmanCommand, RmanCommandContext } from './types';
 import { JobBuilder } from '../job/JobBuilder';
 import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
 
-export type ValidateScope = 'DATABASE' | 'TABLESPACE' | 'DATAFILE' | 'BACKUPSET' | 'CONTROLFILE' | 'SPFILE' | 'COPY_OF_DATAFILE' | 'COPY_OF_TABLESPACE' | 'DATAFILECOPY' | 'COPY_OF_DATABASE' | 'CONTROLFILECOPY' | 'ARCHIVELOG' | 'RECOVERY_AREA' | 'RECOVERY_FILES';
+export type ValidateScope = 'DATABASE' | 'TABLESPACE' | 'DATAFILE' | 'BACKUPSET' | 'CONTROLFILE' | 'SPFILE' | 'COPY_OF_DATAFILE' | 'COPY_OF_TABLESPACE' | 'DATAFILECOPY' | 'COPY_OF_DATABASE' | 'PLUGGABLE' | 'CONTROLFILECOPY' | 'ARCHIVELOG' | 'RECOVERY_AREA' | 'RECOVERY_FILES';
 
 export class ValidateCommand implements IRmanCommand<void> {
   readonly name = 'VALIDATE';
@@ -32,19 +32,35 @@ export class ValidateCommand implements IRmanCommand<void> {
     private readonly scope: ValidateScope,
     private readonly checkLogical = false,
     private readonly flavor: 'BACKUP' | 'VALIDATE' = 'VALIDATE',
+    private readonly plusArchivelog = false,
   ) {}
 
   execute(args: string[], cmdCtx: RmanCommandContext): Result<void, RmanError> {
     const { engine } = cmdCtx;
+    if (this.scope === 'ARCHIVELOG' && this.flavor === 'BACKUP') return engine.run(JobBuilder.validateArchivedLogsAsBackup());
+    if (this.plusArchivelog) {
+      const before = engine.run(JobBuilder.validateArchivedLogsAsBackup());
+      if (!before.ok || engine.lastRunFailed()) return before;
+      const lastSequence = Math.max(0, ...(cmdCtx.ctx.getArchivedLogs?.() ?? []).map(log => log.sequence));
+      const middle = new ValidateCommand(this.scope, this.checkLogical, this.flavor).execute(args, cmdCtx);
+      if (!middle.ok || engine.lastRunFailed()) return middle;
+      return engine.run(JobBuilder.validateArchivedLogsAsBackup({ afterSequence: lastSequence }));
+    }
     switch (this.scope) {
-      case 'DATABASE':
-        return engine.run(JobBuilder.validate({ scope: 'DATABASE', checkLogical: this.checkLogical, flavor: this.flavor }));
+      case 'PLUGGABLE':
+        return engine.run(JobBuilder.validate({ scope: 'PLUGGABLE', pluggable: (args[0] ?? '').toUpperCase() }));
+      case 'DATABASE': {
+        const skip = (args[0] ?? '').toUpperCase();
+        return engine.run(JobBuilder.validate({ scope: 'DATABASE', checkLogical: this.checkLogical, flavor: this.flavor, skipReadOnly: skip === 'READONLY', skipInaccessible: skip === 'INACCESSIBLE', skipOffline: skip === 'OFFLINE' }));
+      }
       case 'TABLESPACE': {
         const ts = (args[0] ?? '').toUpperCase();
         if (!ts) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_VALIDATE_TABLESPACE));
+        const skip = (args[1] ?? '').toUpperCase();
         return engine.run(JobBuilder.validate({
           scope: 'TABLESPACE', tablespace: ts,
           checkLogical: this.checkLogical, flavor: this.flavor,
+          skipReadOnly: skip === 'READONLY', skipInaccessible: skip === 'INACCESSIBLE', skipOffline: skip === 'OFFLINE',
         }));
       }
       case 'DATAFILE': {
@@ -59,7 +75,7 @@ export class ValidateCommand implements IRmanCommand<void> {
       }
       case 'CONTROLFILE':
       case 'SPFILE':
-        return engine.run(JobBuilder.validate({ scope: this.scope }));
+        return engine.run(JobBuilder.validate({ scope: this.scope, flavor: this.flavor }));
       case 'COPY_OF_DATAFILE':
         return engine.run(JobBuilder.validate({ scope: 'COPY', fileNo: Number(args[0]) }));
       case 'COPY_OF_TABLESPACE':
@@ -67,13 +83,18 @@ export class ValidateCommand implements IRmanCommand<void> {
       case 'COPY_OF_DATABASE':
         return engine.run(JobBuilder.validate({ scope: 'COPY', allFiles: true }));
       case 'CONTROLFILECOPY':
-        return engine.run(JobBuilder.validate({ scope: 'CONTROLFILECOPY' }));
+        return engine.run(JobBuilder.validate({ scope: 'CONTROLFILECOPY', ...(args[0] === undefined ? {} : { copyPath: args[0] }) }));
       case 'ARCHIVELOG':
       case 'RECOVERY_AREA':
       case 'RECOVERY_FILES': {
         const sets = cmdCtx.catalog.listAll();
         if (sets.ok === false) return sets;
-        const holdsFiles = (cmdCtx.ctx.getArchivedLogs?.() ?? []).length > 0
+        const area = cmdCtx.ctx.getSpfileParam('db_recovery_file_dest');
+        const logs = cmdCtx.ctx.getArchivedLogs?.() ?? [];
+        const logsUnmeasured = this.scope === 'RECOVERY_AREA'
+          ? logs.some(log => area !== undefined && log.path.startsWith(`${area}/`))
+          : logs.some(log => !cmdCtx.ctx.vfs.fileExists(log.path));
+        const holdsFiles = logsUnmeasured
           || (this.scope !== 'ARCHIVELOG' && sets.value.sets.some(set => set.type === 'DATAFILECOPY' || (this.scope === 'RECOVERY_AREA' && set.type !== 'CONTROLFILECOPY')));
         if (holdsFiles) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_UNKNOWN_COMMAND, args[0] ?? this.scope));
         return engine.run(JobBuilder.validate({ scope: this.scope }));

@@ -34,7 +34,7 @@ describe('PL/SQL runtime', () => {
     expect(await block('e exception; pragma exception_init(e,-1476);', "begin dbms_output.put_line(1/0); exception when e then dbms_output.put_line('caught'); end;")).toContain('caught');
   });
   it('NUMBER(2) overflow', async () => {
-    expect(await block('n number(2);', 'n := 123;')).toContain('ORA-06502: PL/SQL: value or conversion error: number precision too large');
+    expect(await block('n number(2);', 'n := 123;')).toContain('ORA-06502: PL/SQL: numeric or value error: number precision too large');
   });
   it('PLS_INTEGER overflow', async () => {
     expect(await block('n pls_integer;', 'n := 2147483647; n := n + 1;')).toContain('ORA-01426: numeric overflow');

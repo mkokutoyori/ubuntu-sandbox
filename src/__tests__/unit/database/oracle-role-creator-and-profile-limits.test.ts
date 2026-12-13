@@ -1,6 +1,6 @@
 /**
  * Roles and profiles against Oracle Database Free 23.26.4 (docker), b176-b178 batteries: CREATE ROLE grants the role to its creator WITH ADMIN OPTION (DBA_ROLE_PRIVS shows it, SET ROLE works),
- * REVOKE of a role the grantee does not hold is ORA-01951 `Role "R" not granted to "U".`, and the caret of ORA-02377 sits under a non-numeric profile limit.
+ * REVOKE of a role the grantee does not hold is ORA-01951 `ROLE 'R' not granted to 'U'` (19c wording), and the caret of ORA-02377 sits under a non-numeric profile limit.
  * Discrimination (git stash -- src/database): 4 of 5 cases fail before; the witness (CREATE ROLE) passes either way.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -36,7 +36,7 @@ describe('role creator and profile limits', () => {
   });
   it('REVOKE of a role not held is ORA-01951', async () => {
     const out = await sql('create role c##k_r;', 'create user c##k_u identified by "Abc#12345";', 'revoke c##k_r from c##k_u;');
-    expect(out).toContain('ORA-01951: Role "C##K_R" not granted to "C##K_U".');
+    expect(out).toContain("ORA-01951: ROLE 'C##K_R' not granted to 'C##K_U'");
   });
   it('ORA-02377 points at a non-numeric limit', async () => {
     const out = await sql('create profile c##k_p limit sessions_per_user 1;', 'alter profile c##k_p limit sessions_per_user bogus;');

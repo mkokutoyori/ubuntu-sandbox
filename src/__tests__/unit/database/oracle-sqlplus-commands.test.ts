@@ -366,7 +366,7 @@ describe('DESC table_name / DESCRIBE table_name', () => {
   test('DESC nonexistent table returns ORA-04043 with the object name substituted', () => {
     const result = cmd('DESC NONEXISTENT_TABLE');
     const out = result.output.join('\n');
-    expect(out).toContain('ORA-04043: Object NONEXISTENT_TABLE does not exist.');
+    expect(out).toContain('ORA-04043: object NONEXISTENT_TABLE does not exist');
     expect(out).not.toContain('%s');
   });
 

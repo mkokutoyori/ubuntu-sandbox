@@ -183,14 +183,14 @@ describe('RmanJobEngine — RESTORE / RECOVER / CROSSCHECK', () => {
     catalog.changes$.subscribe(e => bus.emit(e));
   });
 
-  it('RESTORE with no backups emits JOB_FAILED (RMAN_06023)', () => {
+  it('RESTORE with no backups emits JOB_FAILED (RMAN-06026 and RMAN-06023 per datafile)', () => {
     const { ctx } = fakeCtx();
     const engine = new RmanJobEngine(bus, pool, catalog, ctx);
     const events = trace(bus);
     engine.run(JobBuilder.restoreDatabase());
     const failed = events.find(e => e.type === 'JOB_FAILED');
     if (failed && failed.type === 'JOB_FAILED') {
-      expect(failed.error.code).toBe('RMAN_06023');
+      expect(failed.error.message).toMatch(/RMAN-06026: some targets not found - aborting restore\nRMAN-06023: no backup or copy of datafile \d+ found to restore/);
     } else {
       throw new Error('expected JOB_FAILED');
     }

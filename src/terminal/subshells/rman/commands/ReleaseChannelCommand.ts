@@ -18,9 +18,7 @@ export class ReleaseChannelCommand implements IRmanCommand<string[]> {
     }
     const h = cmdCtx.userChannels.get(alias);
     if (!h) {
-      // Idempotent: still emit a release event so subscribers can react.
-      cmdCtx.bus.emit({ type: 'CHANNEL_RELEASED', channelId: alias });
-      return ok([`released channel: ${alias}`]);
+      return ok([]);
     }
     cmdCtx.pool.release(h);
     // Re-publish with the user alias for visibility.

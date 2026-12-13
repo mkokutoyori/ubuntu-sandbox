@@ -4,7 +4,7 @@
  * `List of Archived Log Copies for database with db_unique_name X` table of the selected logs still on disk, then `Finished restore`; `preview validate` adds the `scanning archived log` lines after the table;
  * `restore archivelog like '...'` is RMAN-03002 + RMAN-06141 after the channel; `from time ... until time ...`, `until time`, `from scn ... until scn ...` and `until scn` select by the log times and SCNs, and a
  * selection by time or SCN that matches nothing is RMAN-06027 `no archived logs found that match specification` (a selection by sequence stays RMAN-20242). The simulator answered `unknown command` to all of them.
- * With a selected log backed up but missing from disk the preview output was not measured: the simulator answers `unknown command` there.
+ * `logseq` is an alias of `sequence` in every archived log range (RESTORE, LIST and BACKUP ARCHIVELOG measured on 23.26.4). With a selected log backed up but missing from disk the preview output was not measured: the simulator answers `unknown command` there.
  * Discriminated with git stash on src/terminal: 5 of the 6 cases fall; the witness (the logs are on disk, plain RESTORE ARCHIVELOG names them) passes either way.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -62,6 +62,12 @@ describe('RESTORE ARCHIVELOG PREVIEW', () => {
   it('a time or SCN selection that matches nothing is RMAN-06027, a sequence selection stays RMAN-20242', () => {
     expect(run('RESTORE ARCHIVELOG FROM SCN 999999999 PREVIEW;')).toContain('RMAN-06027: no archived logs found that match specification');
     expect(run('RESTORE ARCHIVELOG SEQUENCE 9999 PREVIEW;')).toContain('RMAN-20242: specification does not match any archived log in the repository');
+  });
+
+  it('LOGSEQ means SEQUENCE in RESTORE, LIST and BACKUP ARCHIVELOG', () => {
+    expect(run('RESTORE ARCHIVELOG FROM LOGSEQ 2 UNTIL LOGSEQ 3 PREVIEW;')).toMatch(/\n\d+ +1 +2 +A [\s\S]*\n\d+ +1 +3 +A /);
+    expect(run('LIST ARCHIVELOG LOGSEQ 2;')).toMatch(/\n\d+ +1 +2 +A /);
+    expect(run('BACKUP ARCHIVELOG FROM LOGSEQ 2 UNTIL LOGSEQ 2 TAG LQ1;')).toContain('input archived log thread=1 sequence=2');
   });
 
   it('WITNESS: the logs are on disk and a plain restore names them', () => {

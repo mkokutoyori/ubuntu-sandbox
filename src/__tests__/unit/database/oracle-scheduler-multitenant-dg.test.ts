@@ -40,7 +40,7 @@ describe('DBMS_SCHEDULER', () => {
   it('RUN_JOB actually executes the job action', () => {
     const { sh } = newSession('sch-2');
     sh.processLine("CREATE TABLE SCHED_T (id NUMBER);");
-    typeStatement(sh, "BEGIN DBMS_SCHEDULER.CREATE_JOB('LOAD_JOB', 'PLSQL_BLOCK', 'INSERT INTO SCHED_T VALUES (1)', '', '', '', 'TRUE'); END;");
+    typeStatement(sh, "BEGIN DBMS_SCHEDULER.CREATE_JOB('LOAD_JOB', 'PLSQL_BLOCK', 'INSERT INTO SCHED_T VALUES (1);', '', '', '', 'TRUE'); END;");
     typeStatement(sh, "BEGIN DBMS_SCHEDULER.RUN_JOB('LOAD_JOB'); END;");
     const rows = run(sh, 'SELECT * FROM SCHED_T;');
     expect(rows).toMatch(/\b1\b/);
@@ -64,7 +64,7 @@ describe('DBMS_SCHEDULER', () => {
 
   it('failing job action shows FAILED status and ORA error code', () => {
     const { sh } = newSession('sch-4');
-    typeStatement(sh, "BEGIN DBMS_SCHEDULER.CREATE_JOB('BAD_JOB', 'PLSQL_BLOCK', 'RAISE_APPLICATION_ERROR(-20500, ''boom'')', '', '', '', 'TRUE'); END;");
+    typeStatement(sh, "BEGIN DBMS_SCHEDULER.CREATE_JOB('BAD_JOB', 'PLSQL_BLOCK', 'RAISE_APPLICATION_ERROR(-20500, ''boom'');', '', '', '', 'TRUE'); END;");
     typeStatement(sh, "BEGIN DBMS_SCHEDULER.RUN_JOB('BAD_JOB'); END;");
     const out = run(sh, "SELECT JOB_NAME, STATUS, ERROR# FROM DBA_SCHEDULER_JOB_RUN_DETAILS WHERE JOB_NAME='BAD_JOB';");
     expect(out).toMatch(/BAD_JOB/);
@@ -75,7 +75,7 @@ describe('DBMS_SCHEDULER', () => {
   it('background sweeper auto-runs a due job without explicit RUN_JOB', async () => {
     const { sh, deviceId } = newSession('sch-sweep');
     run(sh, 'CREATE TABLE SWEPT_T (id NUMBER);');
-    typeStatement(sh, "BEGIN DBMS_SCHEDULER.CREATE_JOB('SWEEP_JOB', 'PLSQL_BLOCK', 'INSERT INTO SWEPT_T VALUES (42)', '', '', '', 'TRUE'); END;");
+    typeStatement(sh, "BEGIN DBMS_SCHEDULER.CREATE_JOB('SWEEP_JOB', 'PLSQL_BLOCK', 'INSERT INTO SWEPT_T VALUES (42);', '', '', '', 'TRUE'); END;");
     const db = (await import('@/terminal/commands/database')).getRegisteredOracleDatabase(deviceId)!;
     db.instance.scheduler!.sweep();
     const out = run(sh, 'SELECT COUNT(*) FROM SWEPT_T;');

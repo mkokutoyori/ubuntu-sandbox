@@ -23,7 +23,9 @@ import { installOracleClientHooks } from './linux/oracleClientHooks';
 import { handleLsnrctl, handleAdrci, handleExpdp, handleImpdp, handleSqlldr } from '@/terminal/commands/OracleCommands';
 import { runDgmgrl } from '@/terminal/commands/DgmgrlCommands';
 import { ReactiveRmanSubShell } from '@/terminal/subshells/rman';
+import { fileLines, scriptLines, scriptTranscript } from '@/terminal/subshells/rman/core/scriptTranscript';
 import { parseRmanInvocation } from '@/terminal/subshells/rman/RmanInvocation';
+import { rmanChecksSyntaxOnly, rmanCommandLineFailure, rmanMissingCmdfileFailure } from '@/terminal/subshells/rman/RmanCommandLine';
 import type { RmanRun } from './linux/LinuxCommandExecutor';
 import type { HostCapableDevice } from '@/network';
 import { RadiusServerAgent } from '../radius/RadiusServerAgent';
@@ -223,6 +225,8 @@ export class LinuxServer extends LinuxMachine {
 
   private *rmanScriptSteps(args: string[], stdin?: string): Generator<void, RmanRun> {
     const invocation = parseRmanInvocation(args);
+    const commandLineFailure = rmanCommandLineFailure(args);
+    if (commandLineFailure !== null) return { output: commandLineFailure, exitCode: 1 };
     const denied = this.rmanBequeathDenial(args);
     if (denied !== null) return denied;
     const vfs = this.executor.vfs;
@@ -231,19 +235,20 @@ export class LinuxServer extends LinuxMachine {
     if (invocation.commandFile !== null) {
       const content = vfs.readFile(vfs.normalizePath(invocation.commandFile, cwd));
       if (content === null) {
-        return { output: `cmdfile=${invocation.commandFile}: No such file or directory`, exitCode: 1 };
+        return { output: rmanMissingCmdfileFailure(invocation.commandFile), exitCode: 1 };
       }
       source = content;
     }
     const { subShell, banner } = ReactiveRmanSubShell.create(this, args);
     const out = [...banner];
-    const script = source.split(/\r?\n/).map(l => l.trimEnd()).filter(l => l.trim() !== '');
-    for (const line of script) {
-      const res = subShell.processLine(line);
-      for (const text of res.output) out.push(text);
-      if (res.exit) break;
-      yield;
-    }
+    yield* scriptTranscript(subShell, invocation.commandFile !== null ? fileLines(source) : scriptLines(source), out, {
+      fromFile: invocation.commandFile !== null,
+      fileName: invocation.commandFile ?? undefined,
+      checkSyntaxOnly: rmanChecksSyntaxOnly(args),
+      asInclude: false,
+      closing: true,
+      readScript: path => vfs.readFile(vfs.normalizePath(path, cwd)),
+    });
     subShell.dispose();
     const output = out.join('\n');
     const exitCode = /RMAN-\d|ORA-\d/.test(output) ? 1 : 0;

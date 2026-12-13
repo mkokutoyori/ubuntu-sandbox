@@ -65,7 +65,7 @@ describe('DESCRIBE other objects', () => {
 
   it('a sequence is not describable and an unknown object keeps the case typed', async () => {
     expect(await sql('DESC zzd.s')).toContain('SP2-0381: DESCRIBE sequence is not available');
-    expect(await sql('DESC zzd.nosuch')).toContain('ORA-04043: Object zzd.nosuch does not exist.');
+    expect(await sql('DESC zzd.nosuch')).toContain('ORA-04043: object zzd.nosuch does not exist');
   });
 });
 

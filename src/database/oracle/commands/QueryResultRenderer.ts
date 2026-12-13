@@ -394,6 +394,7 @@ export class QueryResultRenderer {
       const headerWidth = Math.max(...header.map(line => line.length));
 
       let width = fmt?.width ?? 0;
+      if (numeric && fmt?.format !== undefined && width > 0) width = Math.max(width, headerWidth);
       if (!width) {
         const declared = (col.dataType?.baseType === 'VARCHAR' || col.dataType?.baseType === 'CHAR') && col.dataType.precision !== undefined ? col.dataType.precision
           : col.dataType?.baseType === 'RAW' && col.dataType.precision !== undefined ? 2 * col.dataType.precision : undefined;
@@ -559,9 +560,9 @@ export class QueryResultRenderer {
 
   private renderNumberToWidth(value: number, width: number): string {
     if (!Number.isFinite(value) || value === 0) return String(value);
-    const scientific = (): string => value.toExponential(4).toUpperCase().replace(/E([+-])(\d)$/, 'E$10$2');
     const sign = value < 0 ? '-' : '';
     const room = width - sign.length;
+    const scientific = (): string => value.toExponential(Math.max(0, Math.min(4, room - 6))).toUpperCase().replace(/E([+-])(\d)$/, 'E$10$2');
     const abs = Math.abs(value);
     const integerDigits = abs >= 1 ? Math.floor(Math.log10(abs)) + 1 : 0;
     if (integerDigits > room) return scientific();

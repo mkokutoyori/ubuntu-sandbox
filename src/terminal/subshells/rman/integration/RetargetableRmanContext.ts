@@ -40,12 +40,16 @@ export class RetargetableRmanContext implements IRmanOracleContext {
   }
   isArchiveLogMode(): boolean { return this._current.isArchiveLogMode?.() ?? true; }
   isDatafileOffline(fileNo: number): boolean { return this._current.isDatafileOffline(fileNo); }
+  isOpenReadOnly(): boolean { return this._current.isOpenReadOnly(); }
   setDatafileNeedsRecovery(fileNo: number, needsRecovery: boolean): void { this._current.setDatafileNeedsRecovery(fileNo, needsRecovery); }
   getRecoveryAreaUsedBytes(): number { return this._current.getRecoveryAreaUsedBytes(); }
   checkpointDatafiles(): void { this._current.checkpointDatafiles(); }
   getCurrentScn(): number { return this._current.getCurrentScn(); }
+  getCheckpointScn(): number | undefined { return this._current.getCheckpointScn?.(); }
+  getCheckpointTime(): Date | undefined { return this._current.getCheckpointTime?.(); }
   markIncompleteRecovery(): void { this._current.markIncompleteRecovery(); }
   readSpfile(): string | null { return this._current.readSpfile?.() ?? null; }
+  getRestorePoints() { return this._current.getRestorePoints?.() ?? []; }
   getIncarnations() { return this._current.getIncarnations(); }
   runSqlStatement(statement: string): SqlStatementOutcome {
     return this._current.runSqlStatement(statement);

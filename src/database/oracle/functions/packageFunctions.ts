@@ -1,6 +1,6 @@
 import { RawValue } from './RawValue';
 import type { CellValue } from '../../engine/storage/BaseStorage';
-import { decodeRowid, type RowidParts } from '../executor/RowId';
+import { composeExtendedRowid, composeRestrictedRowid, decodeRowid, restrictedRowidParts, rowidFormat, type RowidParts } from '../executor/RowId';
 import { ORACLE_ERRORS, oracleErrorCode } from '../OracleConfig';
 
 
@@ -29,6 +29,24 @@ export const packageFunctions: SqlFunctionBundle = {
   'DBMS_ROWID.ROWID_RELATIVE_FNO': rowidPart(parts => parts.fileNumber),
   'DBMS_ROWID.ROWID_BLOCK_NUMBER': rowidPart(parts => parts.blockNumber),
   'DBMS_ROWID.ROWID_ROW_NUMBER': rowidPart(parts => parts.rowNumber),
+  'DBMS_ROWID.ROWID_TYPE': ([value]) => {
+    if (value == null) return 0;
+    const format = rowidFormat(String(value));
+    if (format === null) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_01410), `${ORACLE_ERRORS.ORA_01410.replace(/^ORA-\d+: /, '')}\nORA-06512: at "SYS.DBMS_ROWID", line 67`);
+    return format;
+  },
+  'DBMS_ROWID.ROWID_CREATE': ([type, objectId, fileNumber, blockNumber, rowNumber]) => {
+    if ([type, objectId, fileNumber, blockNumber, rowNumber].some(argument => argument == null)) return null;
+    const parts: RowidParts = { objectId: Number(objectId), fileNumber: Number(fileNumber), blockNumber: Number(blockNumber), rowNumber: Number(rowNumber) };
+    return Number(type) === 0 ? composeRestrictedRowid(parts) : composeExtendedRowid(parts);
+  },
+  'DBMS_ROWID.ROWID_TO_RESTRICTED': ([value]) => {
+    if (value == null) return null;
+    const text = String(value);
+    const parts = restrictedRowidParts(text) ?? decodeRowid(text);
+    if (parts === null) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_01410), ORACLE_ERRORS.ORA_01410.replace(/^ORA-\d+: /, ''));
+    return composeRestrictedRowid(parts);
+  },
   'DBMS_RANDOM.VALUE': (args) => {
     if (args.length >= 2) {
       const low = Number(args[0]);

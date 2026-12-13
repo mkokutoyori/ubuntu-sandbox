@@ -1,3 +1,4 @@
+import { auditOptionFault } from '../security/audit/classic/AuditOptionCatalog';
 import { RESERVED_WORDS } from '../../engine/parser/ReservedWords';
 import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
 
@@ -73,6 +74,26 @@ function insertColumnIndex(sql: string, column: string, columnsOf: (table: strin
   const listed = header[3] !== undefined ? header[3].split(',').map(name => name.trim().replace(/"/g, '').toUpperCase()) : columnsOf(header[1].replace(/"/g, '').toUpperCase()).map(name => name.toUpperCase());
   const index = listed.indexOf(column.toUpperCase());
   return index < 0 ? null : index;
+}
+
+function auditOptionFaultOffset(sql: string): number | null {
+  const head = /^\s*(?:no)?audit\s+/i.exec(sql);
+  if (head === null) return null;
+  const tail = sql.slice(head[0].length);
+  const stop = tail.search(/\s(?:by|whenever|on|in|container)\b/i);
+  const optionText = stop < 0 ? tail : tail.slice(0, stop);
+  let groupStart = 0;
+  for (const group of optionText.split(',')) {
+    const words = [...group.matchAll(/\S+/g)].map(match => ({ text: match[0], offset: groupStart + (match.index ?? 0) }));
+    groupStart += group.length + 1;
+    if (words.length === 0) continue;
+    const fault = auditOptionFault(words.map(word => word.text));
+    if (fault === null) continue;
+    const word = words[fault.wordIndex] ?? words[words.length - 1];
+    const last = fault.wordIndex >= words.length ? word.text.length - 1 : 0;
+    return head[0].length + word.offset + last;
+  }
+  return null;
 }
 
 function afterKeyword(sql: string, pattern: RegExp): number | null {
@@ -167,6 +188,10 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       return at !== null && new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\.\\*`, 'i').test(sql.slice(at)) ? at + name.length + 1 : at;
     }
     case '00942': {
+      if (/^\s*alter\s+table\b/i.test(sql)) {
+        const parent = /\breferences\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i.exec(sql);
+        if (parent !== null && !exists(parent[1].replace(/"/g, ''))) return parent.index + parent[0].length - parent[1].length;
+      }
       if (/^\s*(?:drop\s+view|alter\s+table)\b/i.test(sql)) return 0;
       const viewed = afterKeyword(sql, /^\s*alter\s+view\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
       if (viewed !== null) return viewed;
@@ -176,6 +201,8 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       if (referenced !== null && /^\s*create\s+table\b/i.test(sql)) return referenced;
       const commented = afterKeyword(sql, /^\s*comment\s+on\s+table\s+(\S+)/i);
       if (commented !== null) return commented;
+      const commentedColumn = afterKeyword(sql, /^\s*comment\s+on\s+column\s+(\S+)/i);
+      if (commentedColumn !== null) return commentedColumn;
       const dropped = afterKeyword(sql, /^\s*drop\s+table\s+(\S+)/i);
       return dropped ?? missingRelation(sql, exists);
     }
@@ -216,6 +243,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const found = new RegExp(`(?<![\\w$#])("?${escape(named[1])}"?\\s*\\.\\s*)?"?${escape(named[2])}"?(?![\\w$#])`, 'i').exec(sql);
       return found === null ? null : found.index + (found[1]?.length ?? 0);
     }
+    case '00956': case '00969': case '00933': return auditOptionFaultOffset(sql);
     case '04063': return afterKeyword(sql, /\bfrom\s+((?:"?[A-Za-z][\w$#]*"?\.)?"?[A-Za-z][\w$#]*"?)/i);
     case '12702': return afterKeyword(sql, /\bfrom\s+((?:"?[A-Za-z][\w$#]*"?\.)?"?[A-Za-z][\w$#]*"?)/i);
     case '00913': return /^\s*select\b/i.test(sql) ? afterKeyword(sql, /(?:\b(?:in|all|any|some)|[=<>])\s*\(\s*(select\b)/i) : /^\s*update\b/i.test(sql) ? afterKeyword(sql, /=\s*\(\s*(select\b)/i) : afterKeyword(sql, /\binto\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
@@ -233,7 +261,9 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     }
     case '06553': case '06576': case '06577': {
       const match = /^\s*call\s+/i.exec(sql);
-      return match === null ? null : match[0].length;
+      if (match !== null) return match[0].length;
+      const call = /\b([A-Za-z_][\w$#]*\s*\.\s*[A-Za-z_][\w$#]*)\s*\(/.exec(sql);
+      return call === null ? null : call.index;
     }
     case '01402': return afterKeyword(sql, /^\s*(?:insert\s+into|update)\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '08004': return /^\s*insert\b/i.test(sql) ? afterKeyword(sql, /\b(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)(?=\.nextval\b)/i) : null;
@@ -251,10 +281,6 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     case '12154': { const link = sql.indexOf('@'); return link < 0 ? null : link + 1; }
     case '32795': case '54013': return afterKeyword(sql, /^\s*insert\s+into\s+\S+\s*\(\s*("?[A-Za-z][\w$#]*"?)/i);
     case '32796': case '54017': return afterKeyword(sql, /\bset\s+(?:\(\s*)?("?[A-Za-z][\w$#]*"?)/i);
-    case '00918': {
-      const named = /^ORA-00918: (\w+):/.exec(message)?.[1];
-      return named === undefined ? null : firstWord(sql, named);
-    }
     case '25154': {
       const column = /\busing\s*\(\s*([A-Za-z_][\w$#]*)/i.exec(sql)?.[1];
       if (column === undefined) return null;
@@ -263,6 +289,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     }
     case '01788': return afterKeyword(sql, /\bfrom\s+((?:"?[A-Za-z][\w$#]*"?\.)?"?[A-Za-z][\w$#]*"?)/i);
     case '12991': case '12992': return afterKeyword(sql, /^\s*alter\s+table\s+\S+\s+drop\s+column\s+(\S+)/i);
+    case '02270': return afterKeyword(sql, /\breferences\s+(?:"?[A-Za-z][\w$#]*"?\.)?"?[A-Za-z][\w$#]*"?\s*\(\s*("?[A-Za-z][\w$#]*"?)/i);
     case '02260': return /^\s*alter\s+table\b/i.test(sql) ? nthMatch(sql, /\bprimary\s+key\b/gi, 1) : nthMatch(sql, /\bprimary\s+key\b/gi, 2);
     case '02267': return afterKeyword(sql, /\bforeign\s+key\s*\(\s*("?[A-Za-z][\w$#]*"?)/i);
     case '02258': return nthMatch(sql, /\b(?:not\s+)?null\b/gi, 2);
@@ -270,12 +297,24 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const bare = /\b(?:varchar2|nvarchar2|raw)(?=\s*[,)])/i.exec(sql);
       return bare === null || !/^\s*create\s+table\b/i.test(sql) ? null : bare.index + bare[0].length;
     }
+    case '02019': {
+      const link = /@\s*/.exec(sql);
+      return link === null ? null : link.index + link[0].length;
+    }
+    case '30562': {
+      const percentage = /\bsample\s*(?:block\s*)?\(\s*/i.exec(sql);
+      return percentage === null ? null : percentage.index + percentage[0].length;
+    }
     case '01722': {
-      const text = /invalid string value: ([\s\S]*)$/.exec(message)?.[1];
-      const at = text === undefined ? -1 : sql.indexOf(`'${text.replace(/'/g, "''")}'`);
-      return at < 0 ? null : at;
+      const literal = /'(?:[^']|'')*'/g;
+      for (const match of sql.matchAll(literal)) if (!Number.isFinite(Number(match[0].slice(1, -1).trim())) || match[0].slice(1, -1).trim() === '') return match.index!;
+      const filter = /\bwhere\s+/i.exec(sql);
+      if (filter !== null) return filter.index + filter[0].length;
+      const first = /^\s*select\s+(?:distinct\s+|unique\s+|all\s+)?/i.exec(sql);
+      return first === null ? null : first[0].length;
     }
     case '01727': case '01723': { const size = /\b(?:number|varchar2|nvarchar2|char|nchar)\s*\(\s*\d+/i.exec(sql); return size === null ? null : size.index + size[0].length; }
+    case '01741': return /^\s*create\s+user\s+""/i.test(sql) ? sql.indexOf('"') : null;
     case '00957': return /^\s*create\s+(?:unique\s+|bitmap\s+)?index\b/i.test(sql) ? duplicateIndexColumnOffset(sql) : /^\s*update\b/i.test(sql) ? duplicateAssignmentOffset(sql) : duplicateColumnOffset(sql);
     case '00947': return /^\s*select\b/i.test(sql) ? afterKeyword(sql, /(?:\b(?:in|all|any|some)|[=<>])\s*\(\s*(select\b)/i) : /^\s*update\b/i.test(sql) ? afterKeyword(sql, /=\s*\(\s*(select\b)/i) : /^\s*insert\s+into\s+\S+\s*\(/i.test(sql) && /\bvalues\b/i.test(sql) ? sql.search(/\bvalues\b/i) : afterKeyword(sql, /\binto\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '01408': return afterKeyword(sql, /\bon\s+\S+?\(\s*("?[A-Za-z][\w$#]*"?)/i);
@@ -293,14 +332,14 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       return resource === undefined ? null : afterKeyword(sql, new RegExp(`\\b${resource}\\s+(-|[A-Za-z_]\\w*)`, 'i'));
     }
     case '02096': return afterKeyword(sql, /^\s*alter\s+session\s+set\s+([^\s=]+)(?=\s*=)/i);
-    case '02149': return afterKeyword(sql, /\bdrop\s+partition\s+(\S+)/i);
+    case '02149': return afterKeyword(sql, /\b(?:drop\s+partition|from\s+\S+\s+partition\s*\()\s*(\w+)/i);
     case '14074': return afterKeyword(sql, /\badd\s+partition\s+(\S+)/i);
     case '14400': return afterKeyword(sql, /^\s*insert\s+into\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '02264': return afterKeyword(sql, /\badd\s+constraint\s+(\S+)/i);
     case '01418': return /^\s*alter\s+index\b/i.test(sql) ? 0 : afterKeyword(sql, /^\s*drop\s+index\s+(\S+)/i) ?? 1;
     case '42399': return afterKeyword(sql, /^\s*delete\s+(?:from\s+)?(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i) ?? afterKeyword(sql, /^\s*update\s+\S+\s+(?:\w+\s+)?set\s+(\S+)/i);
     case '00959': {
-      if (/^\s*(?:(?:drop|alter)\s+tablespace|(?:create|alter)\s+user)\b/i.test(sql)) return 0;
+      if (/^\s*(?:(?:drop|alter)\s+tablespace|alter\s+database\s+default\s+(?:temporary\s+)?tablespace|(?:create|alter)\s+user)\b/i.test(sql)) return 0;
       const match = /\btablespace\s+/i.exec(sql);
       return match === null ? null : match.index + match[0].length;
     }
@@ -318,6 +357,11 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     case '01430': return afterKeyword(sql, /\badd\s*\(?\s*("?[A-Za-z][\w$#]*"?)/i);
     case '00955': if (/^\s*alter\s+index\b/i.test(sql)) return afterKeyword(sql, /\brename\s+to\s+(\S+)/i);
       return afterKeyword(sql, /^\s*create\s+(?:or\s+replace\s+)?(?:public\s+)?(?:table|synonym|sequence|view|index)\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
+    case '12006': return afterKeyword(sql, /\bfrom\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
+    case '04067': {
+      const call = /\b([A-Za-z_][\w$#]*\s*\.\s*[A-Za-z_][\w$#]*)\s*\(/.exec(sql);
+      return call === null ? null : call.index;
+    }
     case '01434': case '01432': return afterKeyword(sql, /^\s*drop\s+(?:public\s+)?synonym\s+(\S+)/i);
     case '02210': return sql.trimEnd().length;
     case '00937': case '00979': return firstSelectItem(sql);
@@ -344,12 +388,12 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       return literal === null ? null : call.index + literal.index + literal[0].length - literal[1].length;
     }
     case '01428': {
-      const argument = /^ORA-01428: Argument (-?[\d.]+)/.exec(message)?.[1];
+      const argument = /^ORA-01428: argument '(-?[\d.]+)'/.exec(message)?.[1];
       return argument === undefined ? null : afterKeyword(sql, new RegExp(`\\w\\(\\s*(${argument.replace(/[.+*?^${}()|[\]\\]/g, '\\$&')})(?=\\s*[,)])`));
     }
     case '01730': return afterKeyword(sql, /^\s*create\s+(?:or\s+replace\s+)?(?:(?:no)?force\s+)?view\s+\S+\s*\(\s*("?[A-Za-z][\w$#]*"?)/i);
     case '04098': return afterKeyword(sql, /^\s*(?:insert\s+into|update|delete\s+from)\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
-    case '01732': return afterKeyword(sql, /^\s*(?:insert\s+into|update|delete\s+from)\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
+    case '01732': if (/^\s*(?:insert\s+into|update|delete\s+from)\s*\(\s*select\b[\s\S]*\b(?:union|intersect|minus)\b/i.test(sql)) return sql.indexOf('('); return afterKeyword(sql, /^\s*(?:insert\s+into|update|delete\s+from)\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '01733': return /^\s*insert\b/i.test(sql) ? 0 : afterKeyword(sql, /\bset\s+("?[A-Za-z][\w$#]*"?)/i);
     case '00980': case '01775': return afterKeyword(sql, /\bfrom\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '01465': {
@@ -376,6 +420,12 @@ function truncatedFollowing(text: string): string {
   return `...${text.slice(start)}`;
 }
 
+const ALTER_OBJECT_WORDS: ReadonlySet<string> = new Set([
+  'ANALYTIC', 'ATTRIBUTE', 'AUDIT', 'CLUSTER', 'DATABASE', 'DIMENSION', 'DISKGROUP', 'EDITION', 'FLASHBACK', 'FUNCTION', 'HIERARCHY', 'INDEX', 'INDEXTYPE', 'INMEMORY', 'JAVA', 'LIBRARY',
+  'LOCKDOWN', 'MATERIALIZED', 'OPERATOR', 'OUTLINE', 'PACKAGE', 'PLUGGABLE', 'PROCEDURE', 'PROFILE', 'RESOURCE', 'ROLE', 'ROLLBACK', 'SEQUENCE', 'SESSION', 'SHARED', 'SYNONYM', 'SYSTEM',
+  'TABLE', 'TABLESPACE', 'TRIGGER', 'TYPE', 'USER', 'VIEW', 'PUBLIC',
+]);
+
 export function syntaxErrorMessage(parserMessage: string, statement: string, offset: number): string | null {
   const before = statement.slice(0, Math.max(0, offset)).trimEnd();
   const previousWord = /([A-Za-z_]+|[(,])$/.exec(before)?.[1]?.toUpperCase() ?? '';
@@ -391,9 +441,14 @@ export function syntaxErrorMessage(parserMessage: string, statement: string, off
   if (/^Expected keyword 'VALUES'/.test(parserMessage) && /^\s*insert\b/i.test(statement)) return ORACLE_ERRORS.ORA_00926;
   if (/^Expected keyword 'SET'/.test(parserMessage) && /^\s*update\b/i.test(statement)) return ORACLE_ERRORS.ORA_00971;
   if (/^Unsupported CREATE target: *$/.test(parserMessage)) return ORACLE_ERRORS.ORA_00921;
+  if (/^Unsupported ALTER target: *$/.test(parserMessage)) return ORACLE_ERRORS.ORA_00921;
+  const alterTarget = /^Unsupported ALTER target: (\S+)$/.exec(parserMessage)?.[1];
+  if (alterTarget !== undefined && !ALTER_OBJECT_WORDS.has(alterTarget.toUpperCase())) return ORACLE_ERRORS.ORA_00940;
   if (/^Expected identifier or keyword/.test(parserMessage) && /^\s*grant\s*$/i.test(statement)) return ORACLE_ERRORS.ORA_00990;
+  if (/^Expected identifier/.test(parserMessage) && /^\s*(?:create|alter)\s+user\b[\s\S]*\bidentified\s+by\s*$/i.test(statement)) return ORACLE_ERRORS.ORA_00988;
   const missingKeyword = /^Expected keyword '(AND|UPDATE)'/.exec(parserMessage)?.[1];
   if (missingKeyword !== undefined) return oracleError(ORACLE_ERRORS.ORA_02000, missingKeyword);
+  if (/^Expected keyword 'WHEN'/.test(parserMessage) && /^\s*merge\b/i.test(statement)) return ORACLE_ERRORS.ORA_00905;
   if (/^Expected keyword 'SELECT'/.test(parserMessage)) return ORACLE_ERRORS.ORA_00928;
   if (/^Expected keyword 'THEN'/.test(parserMessage) && (previousWord === 'WHEN' || previousWord === 'THEN')) return ORACLE_ERRORS.ORA_00936;
   if (/^Expected LPAREN/.test(parserMessage)) return previousWord === 'VALUES' ? ORACLE_ERRORS.ORA_00936 : ORACLE_ERRORS.ORA_00906;
@@ -404,6 +459,7 @@ export function syntaxErrorMessage(parserMessage: string, statement: string, off
   if (/^Expected identifier or key/.test(parserMessage) && /^\s*create\s+table\b/i.test(statement)) return ORACLE_ERRORS.ORA_02263;
   if (/^Unexpected token: /.test(parserMessage) && /^\s*select\b/i.test(statement) && !/\bfrom\b/i.test(statement.slice(0, offset + 1))) return ORACLE_ERRORS.ORA_00923;
   const stray = /^Unexpected token: (\w+)$/.exec(parserMessage)?.[1];
+  if (stray?.toUpperCase() === 'ON' && /^\s*select\b[\s\S]*\bcross\s+join\b/i.test(statement)) return ORACLE_ERRORS.ORA_00933;
   if (stray !== undefined && /^\s*select\b/i.test(statement)) {
     const word = stray.toUpperCase();
     return oracleError(RESERVED_WORDS.has(word) ? ORACLE_ERRORS.ORA_03048 : ORACLE_ERRORS.ORA_03049, word, statement.slice(0, Math.max(0, offset)));

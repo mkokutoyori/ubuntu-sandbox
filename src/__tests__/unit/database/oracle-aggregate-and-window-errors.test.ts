@@ -24,7 +24,7 @@ const SETUP = ['set linesize 200', 'create table c##z_t (id number, g varchar2(5
 const sql = (...lines: string[]) => server.executeCommand(`sqlplus -s / as sysdba <<'EOF'\n${[...SETUP, ...lines].join('\n')}\nEXIT\nEOF`);
 const flat = (text: string) => text.replace(/\s+/g, ' ');
 const refusal = (statement: string, caret: number, message: string) => `${statement}\n${' '.repeat(caret)}*\nERROR at line 1:\n${message}`;
-const UNGROUPED = (name: string) => `ORA-00979: "${name}": must appear in the GROUP BY clause or be used in an aggregate function`;
+const UNGROUPED = (name: string) => 'ORA-00979: not a GROUP BY expression';
 const NEEDS_ORDER = 'ORA-30485: missing ORDER BY expression in the window specification';
 
 describe('aggregate and window errors', () => {

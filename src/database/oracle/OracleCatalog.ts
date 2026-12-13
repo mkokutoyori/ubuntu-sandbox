@@ -1,3 +1,4 @@
+import { MAINTAINED_ACCOUNTS_19C } from './security/maintainedAccounts19c';
 import { USER_VIEWS_KEEPING_OWNER } from './views/userViewsKeepingOwner';
 import { withRealColumnTypes } from './views/realColumnTypes';
 import { relationReferences } from './plsql/SqlRelationReferences';
@@ -444,6 +445,14 @@ export class OracleCatalog extends BaseCatalog {
     this.dependentsInvalidator = invalidator;
   }
 
+  private readonly staleObjects = new Set<string>();
+
+  markStale(type: 'VIEW' | 'SYNONYM', owner: string, name: string): void { this.staleObjects.add(`${type}.${owner.toUpperCase()}.${name.toUpperCase()}`); }
+
+  markValid(type: 'VIEW' | 'SYNONYM', owner: string, name: string): void { this.staleObjects.delete(`${type}.${owner.toUpperCase()}.${name.toUpperCase()}`); }
+
+  isStale(type: 'VIEW' | 'SYNONYM', owner: string, name: string): boolean { return this.staleObjects.has(`${type}.${owner.toUpperCase()}.${name.toUpperCase()}`); }
+
   invalidateDependentsOf(schema: string, name: string, column?: string): void {
     this.dependentsInvalidator?.(schema.toUpperCase(), name.toUpperCase(), column?.toUpperCase());
   }
@@ -555,7 +564,7 @@ export class OracleCatalog extends BaseCatalog {
     const defaultUsers: (CatalogUser & { password: string })[] = [
       { username: 'SYS', userId: this.nextUserId++, defaultTablespace: 'SYSTEM', temporaryTablespace: 'TEMP', accountStatus: 'OPEN', lockDate: null, expiryDate: null, created: now, profile: 'DEFAULT', authenticationType: 'PASSWORD', password: 'oracle' },
       { username: 'SYSTEM', userId: this.nextUserId++, defaultTablespace: 'SYSTEM', temporaryTablespace: 'TEMP', accountStatus: 'OPEN', lockDate: null, expiryDate: null, created: now, profile: 'DEFAULT', authenticationType: 'PASSWORD', password: 'oracle' },
-      { username: 'DBSNMP', userId: this.nextUserId++, defaultTablespace: 'SYSAUX', temporaryTablespace: 'TEMP', accountStatus: 'OPEN', lockDate: null, expiryDate: null, created: now, profile: 'DEFAULT', authenticationType: 'PASSWORD', password: 'dbsnmp' },
+      { username: 'DBSNMP', userId: this.nextUserId++, defaultTablespace: 'SYSAUX', temporaryTablespace: 'TEMP', accountStatus: 'LOCKED', lockDate: null, expiryDate: null, created: now, profile: 'DEFAULT', authenticationType: 'PASSWORD', password: 'dbsnmp' },
       { username: 'HR', userId: this.nextUserId++, defaultTablespace: 'USERS', temporaryTablespace: 'TEMP', accountStatus: 'OPEN', lockDate: null, expiryDate: null, created: now, profile: 'DEFAULT', authenticationType: 'PASSWORD', password: 'hr' },
       { username: 'SCOTT', userId: this.nextUserId++, defaultTablespace: 'USERS', temporaryTablespace: 'TEMP', accountStatus: 'OPEN', lockDate: null, expiryDate: null, created: now, profile: 'DEFAULT', authenticationType: 'PASSWORD', password: 'tiger' },
       { username: 'FCUBSLIVE', userId: this.nextUserId++, defaultTablespace: 'USERS', temporaryTablespace: 'TEMP', accountStatus: 'OPEN', lockDate: null, expiryDate: null, created: now, profile: 'DEFAULT', authenticationType: 'PASSWORD', password: 'fcubs' },
@@ -564,6 +573,9 @@ export class OracleCatalog extends BaseCatalog {
       const { password, ...user } = u;
       this.createUser(user);
       this.setPassword(u.username, password);
+    }
+    for (const account of MAINTAINED_ACCOUNTS_19C) {
+      this.createUser({ username: account.username, userId: this.nextUserId++, defaultTablespace: account.defaultTablespace, temporaryTablespace: 'TEMP', accountStatus: account.accountStatus, lockDate: null, expiryDate: null, created: now, profile: account.profile, authenticationType: account.authenticationType });
     }
 
     // Classic Oracle 19c roles + their canonical privileges
@@ -2006,7 +2018,7 @@ export class OracleCatalog extends BaseCatalog {
         owner: v.schema, name: v.name, subobject: null,
         objectId: allocId(nextId++), dataObjectId: null,
         type: 'VIEW', created, lastDdl: created,
-        timestamp: ts(created), status: this.getCompilationErrors(v.schema, v.name, 'VIEW') === undefined && this.viewReferencesAreResolvable(v) ? 'VALID' : 'INVALID',
+        timestamp: ts(created), status: this.getCompilationErrors(v.schema, v.name, 'VIEW') === undefined && !this.isStale('VIEW', v.schema, v.name) && this.viewReferencesAreResolvable(v) ? 'VALID' : 'INVALID',
         temporary: 'N', generated: 'N', secondary: 'N',
         namespace: 1, oracleMaintained: SYS_SCHEMAS.has(v.schema) ? 'Y' : 'N',
       });
@@ -2055,7 +2067,7 @@ export class OracleCatalog extends BaseCatalog {
     for (const s of synonyms) listed.add(`${s.owner}.${s.name}`);
     for (const s of synonyms) {
       const created = hostNowDate();
-      const resolvable = s.dbLink !== undefined || s.invalidWhenTargetGone !== true || listed.has(`${s.tableOwner.toUpperCase()}.${s.tableName.toUpperCase()}`);
+      const resolvable = !this.isStale('SYNONYM', s.owner, s.name);
       out.push({
         owner: s.owner, name: s.name, subobject: null,
         objectId: allocId(nextId++), dataObjectId: null,
@@ -2394,12 +2406,12 @@ export class OracleCatalog extends BaseCatalog {
     const names = [...userTables.map(t => t.name), ...this.recycledTables().filter(t => t.owner === currentUser.toUpperCase()).map(t => t.name)];
     if (catalogForm) {
       return queryResult(
-        [{ name: 'TABLE_NAME', dataType: oracleVarchar2(128) }, { name: 'TABLE_TYPE', dataType: oracleVarchar2(11) }],
+        [{ name: 'TABLE_NAME', dataType: { ...oracleVarchar2(128), nullable: false } }, { name: 'TABLE_TYPE', dataType: oracleVarchar2(11) }],
         names.map(name => [name, 'TABLE'])
       );
     }
     return queryResult(
-      [{ name: 'TNAME', dataType: oracleVarchar2(128) }, { name: 'TABTYPE', dataType: oracleVarchar2(13) }, { name: 'CLUSTERID', dataType: oracleNumber() }],
+      [{ name: 'TNAME', dataType: { ...oracleVarchar2(128), nullable: false } }, { name: 'TABTYPE', dataType: oracleVarchar2(13) }, { name: 'CLUSTERID', dataType: oracleNumber() }],
       names.map(name => [name, 'TABLE', null])
     );
   }

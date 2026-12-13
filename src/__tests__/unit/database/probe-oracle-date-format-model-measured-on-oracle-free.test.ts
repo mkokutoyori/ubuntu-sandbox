@@ -335,7 +335,7 @@ describe('SQL*Plus: the session date format keeps its case and is checked', () =
 
   it('every ALTER SESSION SET error is printed with ERROR: alone, an unknown time zone too', () => {
     expect(sqlplus(["ALTER SESSION SET TIME_ZONE = 'Not/AZone';"]).slice(0, 2))
-      .toEqual(['ERROR:', 'ORA-01882: time zone region not found']);
+      .toEqual(['ERROR:', 'ORA-01882: timezone region not found']);
   });
 
   it('a TO_CHAR format error points at the format argument', () => {

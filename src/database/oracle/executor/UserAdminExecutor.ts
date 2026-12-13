@@ -58,7 +58,10 @@ export class UserAdminExecutor {
     const requireExisting = (name: string): void => {
       if (!storage.tablespaceExists(name.toUpperCase())) throw new OracleError(959, `tablespace '${name.toUpperCase()}' does not exist`);
     };
-    if (defaultTablespace) requireExisting(defaultTablespace);
+    if (defaultTablespace) {
+      requireExisting(defaultTablespace);
+      if (storage.getTablespace(defaultTablespace.toUpperCase())?.type === 'TEMPORARY') throw oracleFailure(ORACLE_ERRORS.ORA_12910);
+    }
     if (temporaryTablespace) {
       requireExisting(temporaryTablespace);
       if (storage.getTablespace(temporaryTablespace.toUpperCase())?.type !== 'TEMPORARY') {
@@ -73,14 +76,14 @@ export class UserAdminExecutor {
     const catalog = this.catalog;
     if (stmt.username.toUpperCase() === 'PUBLIC') throw new OracleError(1935, 'missing or invalid user name');
     if (stmt.username === '' || stmt.password === '') throw oracleFailure(ORACLE_ERRORS.ORA_01741);
-    if (catalog.userExists(stmt.username) || catalog.roleExists(stmt.username)) {
-      throw new OracleError(1920, `user name '${stmt.username.toUpperCase()}' conflicts with another user or role name`);
-    }
-    this.assertTablespaces(stmt.defaultTablespace, stmt.temporaryTablespace, stmt.quota);
     const profileName = (stmt.profile || 'DEFAULT').toUpperCase();
     if (stmt.profile && !catalog.profileExists(profileName)) {
       throw new OracleError(2380, `profile ${profileName} does not exist`);
     }
+    if (catalog.userExists(stmt.username) || catalog.roleExists(stmt.username)) {
+      throw new OracleError(1920, `user name '${stmt.username.toUpperCase()}' conflicts with another user or role name`);
+    }
+    this.assertTablespaces(stmt.defaultTablespace, stmt.temporaryTablespace, stmt.quota);
     const username = stmt.username.toUpperCase();
     const authType = stmt.authenticationKind ?? (stmt.password ? 'PASSWORD' : 'PASSWORD');
     // Reject weak passwords up-front when the chosen profile carries a

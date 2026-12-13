@@ -33,6 +33,7 @@ import { oracleFailure } from '../OracleFailure';
 import { parseSize } from '../views/_fileSize';
 
 const BIGFILE_MINIMUM_BLOCKS = 784;
+const SMALLFILE_MINIMUM_BLOCKS = 11;
 const TABLESPACE_BLOCK_SIZE = 8192;
 import { isStaticParameter } from '../staticParameters';
 import { paramType } from '../views/_params';
@@ -49,6 +50,18 @@ export interface InstanceAdminDeps {
 import { decodeBrokerCommand } from '../dataguard/BrokerCommandCodec';
 
 export const BROKER_COMMAND_PARAMETER = '_dg_broker_command';
+
+const ALTER_SYSTEM_OPTIONS: ReadonlySet<string> = new Set([
+  'SET', 'RESET', 'FLUSH', 'SWITCH', 'CHECKPOINT', 'KILL', 'DISCONNECT', 'ARCHIVE', 'ENABLE', 'DISABLE', 'SUSPEND', 'RESUME', 'QUIESCE', 'UNQUIESCE',
+  'REGISTER', 'DUMP', 'SHUTDOWN', 'CANCEL', 'ENABLE', 'RESTRICTED', 'FLUSH', 'CHECK', 'REWRITE', 'STOP', 'START', 'RELOCATE', 'AFFINITY', 'SECURITY', 'ADD', 'DROP', 'LOGFILE',
+]);
+
+const ALTER_DATABASE_OPTIONS: ReadonlySet<string> = new Set([
+  'OPEN', 'MOUNT', 'ARCHIVELOG', 'NOARCHIVELOG', 'ADD', 'DROP', 'DATAFILE', 'TEMPFILE', 'DEFAULT', 'RENAME', 'MOVE', 'FLASHBACK', 'FORCE', 'NO', 'SET', 'RECOVER', 'CONVERT',
+  'COMMIT', 'SWITCHOVER', 'FAILOVER', 'ACTIVATE', 'BACKUP', 'CLEAR', 'CREATE', 'DISABLE', 'ENABLE', 'DISMOUNT', 'END', 'GUARD', 'PREPARE', 'REGISTER', 'RESET', 'SUPPLEMENTAL',
+  'CHARACTER', 'NATIONAL', 'UPGRADE', 'ROLLING', 'MIGRATE', 'UNDO', 'COMPATIBLE', 'STANDBY', 'LOGFILE', 'CONTROLFILE', 'READ', 'RESETLOGS', 'NORESETLOGS', 'PLUGGABLE', 'CONTAINER',
+  'DATABASE', 'FINISH', 'SUSPEND', 'RESUME', 'ALTER', 'OPEN', 'CANCEL', 'INSTANCE', 'MAXIMIZE', 'ENCRYPTION', 'TABLESPACE', 'SYSTEM', 'LOCAL', 'GLOBAL', 'PRIMARY',
+]);
 
 export class InstanceAdminExecutor {
   constructor(private readonly deps: InstanceAdminDeps) {}
@@ -165,6 +178,8 @@ export class InstanceAdminExecutor {
       this.instance.resetParameter(name, stmt.scope as 'MEMORY' | 'SPFILE' | 'BOTH' | undefined);
       return emptyResult('System altered.');
     }
+    if (stmt.action === 'UNKNOWN') throw oracleFailure(ORACLE_ERRORS.ORA_00921);
+    if (!ALTER_SYSTEM_OPTIONS.has(stmt.action.trim().split(/\s+/)[0].toUpperCase())) throw oracleFailure(ORACLE_ERRORS.ORA_02065);
     return emptyResult('System altered.');
   }
 
@@ -306,6 +321,7 @@ export class InstanceAdminExecutor {
       this.applyDatafileAutoextend(autoMatch[1], autoMatch[2].toUpperCase() === 'ON', next, maxSize);
       return emptyResult('Database altered.');
     }
+    if (!ALTER_DATABASE_OPTIONS.has(stmt.action.trim().split(/\s+/)[0].toUpperCase())) throw oracleFailure(ORACLE_ERRORS.ORA_02231);
     return emptyResult('Database altered.');
   }
 
@@ -338,6 +354,8 @@ export class InstanceAdminExecutor {
   }
 
   private applyDatafileResize(path: string, size: string): void {
+    const owner = this.storage.getAllTablespaces().find((candidate) => candidate.datafiles.some((file) => file.path === path));
+    if (owner?.status === 'READ ONLY') throw oracleFailure(ORACLE_ERRORS.ORA_02495, path, owner.name);
     const ts = this.storage.resizeDatafile(path, size);
     if (!ts) throw new OracleError(1516, oracleError(ORACLE_ERRORS.ORA_01516, path).replace(/^ORA-\d+: /, ''));
     this.bus.publish({
@@ -392,8 +410,11 @@ export class InstanceAdminExecutor {
     }
     const type: 'PERMANENT' | 'TEMPORARY' | 'UNDO' = stmt.temporary ? 'TEMPORARY' : stmt.undo ? 'UNDO' : 'PERMANENT';
     if (this.storage.getTablespace(stmt.name) !== undefined && this.storage.getTablespace(stmt.name) !== null) throw oracleFailure(ORACLE_ERRORS.ORA_01543, stmt.name.toUpperCase());
-    const bigfile = stmt.bigfile ?? type === 'PERMANENT';
-    if (type === 'PERMANENT' && bigfile && parseSize(stmt.size) < BIGFILE_MINIMUM_BLOCKS * TABLESPACE_BLOCK_SIZE) throw oracleFailure(ORACLE_ERRORS.ORA_03214, String(BIGFILE_MINIMUM_BLOCKS));
+    if (stmt.size === '' && stmt.datafile !== '') {
+      throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_01119), [oracleError(ORACLE_ERRORS.ORA_01119, stmt.datafile), oracleError(ORACLE_ERRORS.ORA_17610, stmt.datafile), ORACLE_ERRORS.ORA_27037, 'Linux-x86_64 Error: 2: No such file or directory', 'Additional information: 7'].join('\n').replace(/^ORA-\d+: /, ''));
+    }
+    const bigfile = stmt.bigfile ?? false;
+    if (type === 'PERMANENT' && parseSize(stmt.size) < (bigfile ? BIGFILE_MINIMUM_BLOCKS : SMALLFILE_MINIMUM_BLOCKS) * TABLESPACE_BLOCK_SIZE) throw oracleFailure(ORACLE_ERRORS.ORA_03214);
     const datafiles = [{
       path: stmt.datafile, size: stmt.size, autoextend: stmt.autoextend?.on ?? false,
       maxSize: stmt.autoextend?.maxSize,
@@ -488,7 +509,7 @@ export class InstanceAdminExecutor {
           for (const file of storage.listDatafiles().filter((candidate) => candidate.tablespace === ts.name)) this.requireDatafileUsable(file.fileNo, file.path);
           for (const entry of ts.datafiles) entry.offline = false;
         }
-        if (storage.setTablespaceStatus(name, 'ONLINE')) publishStatus(old, 'ONLINE');
+        if (!(action.kind === 'ONLINE' && old === 'READ ONLY') && storage.setTablespaceStatus(name, 'ONLINE')) publishStatus(old, 'ONLINE');
         return;
       }
       case 'OFFLINE': {
@@ -496,7 +517,7 @@ export class InstanceAdminExecutor {
         if (action.mode === 'IMMEDIATE' && !this.instance.archiveLogMode) {
           throw new OracleError(1145, 'offline immediate disallowed unless media recovery enabled');
         }
-        if (storage.setTablespaceStatus(name, 'OFFLINE')) publishStatus(old, 'OFFLINE');
+        if (old !== 'READ ONLY' && storage.setTablespaceStatus(name, 'OFFLINE')) publishStatus(old, 'OFFLINE');
         return;
       }
       case 'READ_ONLY': {

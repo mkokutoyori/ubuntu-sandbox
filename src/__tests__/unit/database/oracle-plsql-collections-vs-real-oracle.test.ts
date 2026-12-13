@@ -42,7 +42,7 @@ describe('collections', () => {
     const out = flat(await block("DECLARE TYPE va IS VARRAY(3) OF NUMBER; v va := va(1,2,3); BEGIN DBMS_OUTPUT.PUT_LINE('before'); v.EXTEND; END;"));
     expect(out.indexOf('before')).toBeGreaterThanOrEqual(0);
     expect(out.indexOf('before')).toBeLessThan(out.indexOf('ORA-06532'));
-    expect(out).toContain('ORA-06532: subscript outside of limit');
+    expect(out).toContain('ORA-06532: Subscript outside of limit');
     expect(out).toContain('ORA-06512: at line 1');
   });
   it('reports the line of the failing statement in the ORA-06512 frame', async () => {
@@ -53,7 +53,7 @@ describe('collections', () => {
 describe('conversions and dynamic SQL', () => {
   it('raises VALUE_ERROR for a character-to-number conversion in PL/SQL', async () => {
     const out = flat(await block("DECLARE n NUMBER; BEGIN n := TO_NUMBER('abc'); EXCEPTION WHEN VALUE_ERROR THEN DBMS_OUTPUT.PUT_LINE('ve ' || SQLERRM); END;"));
-    expect(out).toContain('ve ORA-06502: PL/SQL: value or conversion error: character to number conversion error');
+    expect(out).toContain('ve ORA-06502: PL/SQL: numeric or value error: character to number conversion error');
   });
   it('accepts a number format in TO_NUMBER inside a block', async () => {
     expect(flat(await block("DECLARE n NUMBER; BEGIN n := TO_NUMBER('1,234.5', '9,999.9'); DBMS_OUTPUT.PUT_LINE(n); END;"))).toContain('1234.5');

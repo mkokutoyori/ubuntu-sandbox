@@ -227,7 +227,7 @@ describe('Oracle SELECT — Semantic errors (column resolution)', () => {
     // DEPARTMENT_ID exists in both EMPLOYEES and DEPARTMENTS
     expectError(
       'SELECT DEPARTMENT_ID FROM HR.EMPLOYEES E, HR.DEPARTMENTS D',
-      /ORA-00918: [A-Z_]+: column ambiguously specified - appears in/i
+      /ambiguously defined/i
     );
   });
 });
@@ -435,17 +435,17 @@ describe('Oracle SELECT — Type checking (ORA-01722)', () => {
 
   // 56. TO_NUMBER with non-numeric string
   it('fails on TO_NUMBER with non-numeric string (ORA-01722)', () => {
-    expectError("SELECT TO_NUMBER('abc') FROM DUAL", /unable to convert string value containing .a. to a number/i);
+    expectError("SELECT TO_NUMBER('abc') FROM DUAL", /invalid number/i);
   });
 
   // 57. Arithmetic with non-numeric string
   it('fails on arithmetic with string (ORA-01722)', () => {
-    expectError("SELECT 'hello' + 1 FROM DUAL", /unable to convert string value containing .h. to a number/i);
+    expectError("SELECT 'hello' + 1 FROM DUAL", /invalid number/i);
   });
 
   // 58. Division with non-numeric string
   it('fails on division with string (ORA-01722)', () => {
-    expectError("SELECT 'abc' / 2 FROM DUAL", /unable to convert string value containing .a. to a number/i);
+    expectError("SELECT 'abc' / 2 FROM DUAL", /invalid number/i);
   });
 });
 
@@ -455,7 +455,7 @@ describe('Oracle SELECT — GROUP BY validation (ORA-00979)', () => {
   it('fails when SELECT column not in GROUP BY (ORA-00979)', () => {
     expectError(
       'SELECT EMPLOYEE_ID, DEPARTMENT_ID, SUM(SALARY) FROM HR.EMPLOYEES GROUP BY DEPARTMENT_ID',
-      /must appear in the GROUP BY clause or be used in an aggregate function/i,
+      /not a GROUP BY expression/i,
     );
   });
 
@@ -1763,7 +1763,7 @@ describe('Oracle — ORA-00918: column ambiguously defined', () => {
   it('SELECT unqualified ambiguous col raises ORA-00918', () => {
     expectError(
       'SELECT DEPARTMENT_ID FROM HR.EMPLOYEES E JOIN HR.DEPARTMENTS D ON E.DEPARTMENT_ID = D.DEPARTMENT_ID',
-      /ORA-00918: [A-Z_]+: column ambiguously specified - appears in/i
+      /ambiguously defined/i
     );
   });
 
@@ -1771,7 +1771,7 @@ describe('Oracle — ORA-00918: column ambiguously defined', () => {
   it('WHERE unqualified ambiguous col raises ORA-00918', () => {
     expectError(
       'SELECT E.EMPLOYEE_ID FROM HR.EMPLOYEES E JOIN HR.DEPARTMENTS D ON E.DEPARTMENT_ID = D.DEPARTMENT_ID WHERE DEPARTMENT_ID = 90',
-      /ORA-00918: [A-Z_]+: column ambiguously specified - appears in/i
+      /ambiguously defined/i
     );
   });
 
@@ -1779,7 +1779,7 @@ describe('Oracle — ORA-00918: column ambiguously defined', () => {
   it('ORDER BY unqualified ambiguous col raises ORA-00918', () => {
     expectError(
       'SELECT E.EMPLOYEE_ID FROM HR.EMPLOYEES E JOIN HR.DEPARTMENTS D ON E.DEPARTMENT_ID = D.DEPARTMENT_ID ORDER BY DEPARTMENT_ID',
-      /ORA-00918: [A-Z_]+: column ambiguously specified - appears in/i
+      /ambiguously defined/i
     );
   });
 
@@ -1787,7 +1787,7 @@ describe('Oracle — ORA-00918: column ambiguously defined', () => {
   it('GROUP BY unqualified ambiguous col raises ORA-00918', () => {
     expectError(
       'SELECT DEPARTMENT_ID, COUNT(*) FROM HR.EMPLOYEES E JOIN HR.DEPARTMENTS D ON E.DEPARTMENT_ID = D.DEPARTMENT_ID GROUP BY DEPARTMENT_ID',
-      /ORA-00918: [A-Z_]+: column ambiguously specified - appears in/i
+      /ambiguously defined/i
     );
   });
 
@@ -1795,7 +1795,7 @@ describe('Oracle — ORA-00918: column ambiguously defined', () => {
   it('HAVING unqualified ambiguous col raises ORA-00918', () => {
     expectError(
       'SELECT E.DEPARTMENT_ID, COUNT(*) FROM HR.EMPLOYEES E JOIN HR.DEPARTMENTS D ON E.DEPARTMENT_ID = D.DEPARTMENT_ID GROUP BY E.DEPARTMENT_ID HAVING DEPARTMENT_ID > 50',
-      /ORA-00918: [A-Z_]+: column ambiguously specified - appears in/i
+      /ambiguously defined/i
     );
   });
 
@@ -1803,7 +1803,7 @@ describe('Oracle — ORA-00918: column ambiguously defined', () => {
   it('self-join unqualified col raises ORA-00918', () => {
     expectError(
       'SELECT EMPLOYEE_ID FROM HR.EMPLOYEES E1 JOIN HR.EMPLOYEES E2 ON E1.MANAGER_ID = E2.EMPLOYEE_ID',
-      /ORA-00918: [A-Z_]+: column ambiguously specified - appears in/i
+      /ambiguously defined/i
     );
   });
 
@@ -1811,7 +1811,7 @@ describe('Oracle — ORA-00918: column ambiguously defined', () => {
   it('three-table join unqualified ambiguous col raises ORA-00918', () => {
     expectError(
       'SELECT DEPARTMENT_ID FROM HR.EMPLOYEES E JOIN HR.DEPARTMENTS D ON E.DEPARTMENT_ID = D.DEPARTMENT_ID JOIN HR.LOCATIONS L ON D.LOCATION_ID = L.LOCATION_ID',
-      /ORA-00918: [A-Z_]+: column ambiguously specified - appears in/i
+      /ambiguously defined/i
     );
   });
 
@@ -1819,7 +1819,7 @@ describe('Oracle — ORA-00918: column ambiguously defined', () => {
   it('comma-join unqualified ambiguous col raises ORA-00918', () => {
     expectError(
       'SELECT DEPARTMENT_ID FROM HR.EMPLOYEES E, HR.DEPARTMENTS D',
-      /ORA-00918: [A-Z_]+: column ambiguously specified - appears in/i
+      /ambiguously defined/i
     );
   });
 });

@@ -1932,6 +1932,13 @@ export class LinuxTerminalSession extends TerminalSession {
         this.notify();
         return;
       }
+      if (shell.exitedAtLaunch) {
+        if (shell.launchExitCode !== undefined && this.shell) this.shell.lastExitCode = shell.launchExitCode;
+        for (const line of shell.getActivationBanner()) this.addLine(line);
+        shell.dispose();
+        this.notify();
+        return;
+      }
       this.activeSubShell = new ShellSubShellAdapter(shell);
       for (const line of shell.getActivationBanner()) this.addLine(line);
       shell.activate();

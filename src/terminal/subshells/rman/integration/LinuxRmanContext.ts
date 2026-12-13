@@ -211,6 +211,10 @@ export class LinuxRmanContext implements IRmanOracleContext {
     return [{ fileNo: 1, path: `${ORADATA_BASE}/${this.dbName}/temp01.dbf`, sizeBytes: 104_857_600, tablespace: 'TEMP', autoextend: true, maxSizeBytes: 34_359_721_984 }];
   }
 
+  isOpenReadOnly(): boolean {
+    return this._oracle?.instance.state === 'OPEN' && this._oracle.instance.openReadOnly;
+  }
+
   isDatafileOffline(fileNo: number): boolean {
     return this._oracle?.storage.datafileIsOffline(fileNo) ?? false;
   }
@@ -229,6 +233,10 @@ export class LinuxRmanContext implements IRmanOracleContext {
     return read.ok ? new TextDecoder().decode(read.value) : null;
   }
 
+  getRestorePoints() {
+    return this._oracle?.instance.getRestorePoints() ?? [];
+  }
+
   getIncarnations() {
     return this._oracle?.instance.getIncarnations() ?? [];
   }
@@ -237,6 +245,14 @@ export class LinuxRmanContext implements IRmanOracleContext {
     const distant = this.askRemoteScalar('SELECT current_scn FROM V$DATABASE', 'CURRENT_SCN');
     if (distant !== null) return Number(distant);
     return this._oracle?.instance.getCurrentScn() ?? 0;
+  }
+
+  getCheckpointScn(): number | undefined {
+    return this._oracle?.instance.getCheckpointScn();
+  }
+
+  getCheckpointTime(): Date | undefined {
+    return this._oracle?.instance.getCheckpointTime();
   }
 
   receiveDatafile(datafile: ShippedDatafile): Result<void, RmanError> {

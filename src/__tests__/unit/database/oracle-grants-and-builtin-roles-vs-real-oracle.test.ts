@@ -1,6 +1,6 @@
 /*
  * Sonde — GRANT / REVOKE et rôles prédéfinis contre Oracle Database Free 23.26.4 (docker), un même script des deux côtés (statement par statement).
- * Écarts mesurés puis fermés : le rôle DBA ne portait que 33 privilèges système sur 287 (SYSTEM ne pouvait pas faire DROP ROLE), 84 rôles
+ * Écarts mesurés puis fermés : le rôle DBA ne portait que 33 privilèges système sur 287 (Oracle Free 23ai ; 235 sur Oracle 19c, mesure b101) (SYSTEM ne pouvait pas faire DROP ROLE), 84 rôles
  * Oracle-maintained manquaient ; GRANT ALL sur un objet stockait « ALL » au lieu des privilèges propres au type d'objet ; EXECUTE sur une table,
  * SELECT sur une procédure, INSERT sur une séquence, ALTER sur une vue, SELECT sur un type étaient acceptés ; WITH ADMIN OPTION sur un privilège
  * objet, GRANT SELECT (col), deux fois le même bénéficiaire, un privilège objet inconnu, DEFAULT ROLE d'un rôle non accordé, CREATE USER "" /
@@ -41,11 +41,11 @@ describe('predefined roles', () => {
   it('WITNESS: CONNECT holds CREATE SESSION and SET CONTAINER', () => {
     expect(count("SELECT COUNT(*) FROM dba_sys_privs WHERE grantee = 'CONNECT';")).toBe(2);
   });
-  it('DBA holds the 287 system privileges of the real role', () => {
-    expect(count("SELECT COUNT(*) FROM dba_sys_privs WHERE grantee = 'DBA';")).toBe(287);
+  it('DBA holds the 235 system privileges of the real role', () => {
+    expect(count("SELECT COUNT(*) FROM dba_sys_privs WHERE grantee = 'DBA';")).toBe(235);
   });
-  it('the 107 Oracle-maintained roles exist and SYSTEM, a DBA, may drop a role', () => {
-    expect(count("SELECT COUNT(*) FROM dba_roles WHERE role <> 'DELETE_CATALOG_ROLE';")).toBe(107);
+  it('the 89 Oracle-maintained roles exist and SYSTEM, a DBA, may drop a role', () => {
+    expect(count("SELECT COUNT(*) FROM dba_roles WHERE role <> 'DELETE_CATALOG_ROLE';")).toBe(89);
     run('CREATE ROLE r3 IDENTIFIED EXTERNALLY;');
     expect(run('DROP ROLE r3;')).toContain('Role dropped.');
   });
@@ -55,7 +55,7 @@ describe('GRANT ALL expands per object type', () => {
   it('table, view, sequence, procedure and type', () => {
     run('GRANT ALL ON t_all TO s1;'); run('GRANT ALL PRIVILEGES ON v_all TO s1;'); run('GRANT ALL ON q_all TO s1;');
     run('GRANT ALL ON p_all TO s1;'); run('GRANT ALL ON ty_all TO s1;');
-    expect(privilegesOf('T_ALL')).toEqual(['ALTER', 'ASSERTION REFERENCES', 'DEBUG', 'DELETE', 'FLASHBACK', 'INDEX', 'INSERT', 'ON COMMIT REFRESH', 'QUERY REWRITE', 'READ', 'REFERENCES', 'SELECT', 'UPDATE']);
+    expect(privilegesOf('T_ALL')).toEqual(['ALTER', 'DEBUG', 'DELETE', 'FLASHBACK', 'INDEX', 'INSERT', 'ON COMMIT REFRESH', 'QUERY REWRITE', 'READ', 'REFERENCES', 'SELECT', 'UPDATE']);
     expect(privilegesOf('V_ALL')).toEqual(['DEBUG', 'DELETE', 'FLASHBACK', 'INSERT', 'MERGE VIEW', 'ON COMMIT REFRESH', 'QUERY REWRITE', 'READ', 'REFERENCES', 'SELECT', 'UPDATE']);
     expect(privilegesOf('Q_ALL')).toEqual(['ALTER', 'SELECT']);
     expect(privilegesOf('P_ALL')).toEqual(['DEBUG', 'EXECUTE']);

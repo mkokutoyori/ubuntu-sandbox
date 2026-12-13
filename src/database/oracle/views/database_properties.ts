@@ -19,6 +19,7 @@ registerView({
       ['DICT.BASE', '2', 'dictionary base tables version #'],
       ['DEFAULT_TEMP_TABLESPACE', ctx.instance.getDefaultTablespace('TEMPORARY'), 'Name of default temporary tablespace'],
       ['DEFAULT_PERMANENT_TABLESPACE', ctx.instance.getDefaultTablespace('PERMANENT'), 'Name of default permanent tablespace'],
+      ['DEFAULT_TBS_TYPE', 'SMALLFILE', 'Default tablespace type'],
       ['DEFAULT_EDITION', 'ORA$BASE', 'Name of the database default edition'],
       ['DBTIMEZONE', '+00:00', 'DB time zone'],
       ['GLOBAL_DB_NAME', `${ctx.instance.config.sid}${ctx.instance.getParameter('db_domain') ? `.${ctx.instance.getParameter('db_domain')}` : ''}`.toUpperCase(), 'Global database name'],

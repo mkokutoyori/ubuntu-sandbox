@@ -75,7 +75,7 @@ export class CrosscheckSelectionCommand implements IRmanCommand<void> {
       }
       case 'COPY_TAG': {
         const tagged = snapshot.value.sets.filter(set => (set.type === 'DATAFILECOPY' || set.type === 'CONTROLFILECOPY') && set.tag.label.toUpperCase() === specification.toUpperCase());
-        return engine.run(JobBuilder.crosscheck('COPY', { setKeys: tagged.length === 0 ? '-1' : tagged.map(set => set.bsKey).join(',') }));
+        return engine.run(JobBuilder.crosscheck('COPY', { setKeys: tagged.length === 0 ? '-1' : tagged.map(set => set.bsKey).join(','), withoutLogs: true }));
       }
       case 'COPY': {
         const unknown = unknownCopyTargetFailure(specification, ctx.getDatafiles(), 'crosscheck', formatFailureTime(rmanWall(ctx)));

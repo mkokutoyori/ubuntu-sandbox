@@ -136,7 +136,7 @@ export class ConstraintValidator {
       if (excludeRow && existing === excludeRow) continue;
       const existingKey = colIndexes.map(i => existing[i]);
       if (newKey.every((v, i) => compareValues(v, existingKey[i]) === 0)) {
-        throw uniqueViolation(schema, tableName, name, colIndexes.map(i => tableMeta.columns[i]), newKey);
+        throw uniqueViolation(schema, name);
       }
     }
   }
@@ -214,7 +214,7 @@ export class ConstraintValidator {
 
       if (typeName === 'BINARY_DOUBLE' || typeName === 'BINARY_FLOAT') {
         const converted = typeof val === 'number' ? toBinaryFloating(val, typeName) : parseBinaryFloating(String(val), typeName);
-        if (converted === undefined) throw invalidNumber(String(val));
+        if (converted === undefined) throw invalidNumber();
         row[i] = converted;
         continue;
       }
@@ -223,7 +223,7 @@ export class ConstraintValidator {
 
       if (typeName === 'NUMBER' && typeof val === 'string') {
         const converted = val.trim() === '' ? Number.NaN : Number(val.trim());
-        if (Number.isNaN(converted)) throw invalidNumber(val);
+        if (Number.isNaN(converted)) throw invalidNumber();
         row[i] = converted;
         val = converted;
       }

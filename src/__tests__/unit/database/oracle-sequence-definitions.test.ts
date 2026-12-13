@@ -31,7 +31,7 @@ describe('sequence definitions', () => {
     expect(await sql('create sequence c##z_s order noorder;')).toContain('create sequence c##z_s order noorder\n                             *\nERROR at line 1:\nORA-02282: duplicate or conflicting ORDER/NOORDER specifications');
   });
   it('a cycling ascending sequence needs MAXVALUE', async () => {
-    expect(await sql('create sequence c##z_s cache 1 cycle;')).toContain('ORA-04015: MAXVALUE must be specified for ascending sequences that cycle.');
+    expect(await sql('create sequence c##z_s cache 1 cycle;')).toContain('ORA-04015: ascending sequences that CYCLE must specify MAXVALUE');
   });
   it('SHARING=NONE parses', async () => {
     expect(await sql('create sequence c##z_s sharing=none;')).toContain('Sequence created.');

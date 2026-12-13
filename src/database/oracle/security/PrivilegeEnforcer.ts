@@ -150,7 +150,7 @@ export class PrivilegeEnforcer {
     if (objectPrivileges.some(op => engine.privileges.hasObjectPrivilege(user, op, schema, table, enabled))) return;
     const hasAnyObjectPriv = OBJECT_PRIVILEGE_KINDS.some(op => engine.privileges.hasObjectPrivilege(user, op, schema, table, enabled));
     if (hasAnyObjectPriv && missingPrivilege !== undefined) throw oracleFailure(ORACLE_ERRORS.ORA_41900, missingPrivilege, schema, table);
-    throw hasAnyObjectPriv ? new OracleError(1031, 'insufficient privileges') : missingRelation(schema, table);
+    throw hasAnyObjectPriv ? new OracleError(1031, 'insufficient privileges') : missingRelation();
   }
 
   /**
@@ -164,7 +164,7 @@ export class PrivilegeEnforcer {
     const user = this.currentUser;
     if (user === 'SYS') return;
     const targetUpper = targetSchema.toUpperCase();
-    if (targetUpper === user) return;
+    if (targetUpper === user || targetUpper === '__CTE__') return;
     const engine = this.catalog.getSecurityEngine();
     if (!engine) return;
     const enabled = this.enabledRoles;
@@ -178,7 +178,7 @@ export class PrivilegeEnforcer {
     const hasAnyObjectPriv = OBJECT_PRIVILEGE_KINDS.some(op =>
       engine.privileges.hasObjectPrivilege(user, op, targetUpper, objNameUpper, enabled));
     if (hasAnyObjectPriv) throw oracleFailure(ORACLE_ERRORS.ORA_41900, operation === 'SELECT' ? 'READ' : operation, targetUpper, objNameUpper);
-    throw missingRelation(targetUpper, objNameUpper);
+    throw missingRelation();
   }
 
   /**

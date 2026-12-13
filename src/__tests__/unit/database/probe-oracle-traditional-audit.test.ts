@@ -135,7 +135,7 @@ describe('AUDIT refuses what the standard does not define', () => {
   it('an unknown option, and an object action without ON', () => {
     const { run } = lab();
     expect(run('AUDIT FROBNICATE;')).toContain('ORA-00956');
-    expect(run('AUDIT SELECT;')).toContain('ORA-00956');
+    expect(run('AUDIT SELECT;')).toContain('ORA-00969: missing ON keyword');
     expect(run('AUDIT TABLE;')).toContain('Audit succeeded.');
   });
 
@@ -409,7 +409,7 @@ describe('the object actions of Table 3 reach the trail', () => {
     expect(run('RENAME ro TO rn;')).toContain('Table renamed.');
     expect(run('SELECT id FROM rn;')).toMatch(/\b7\b/);
     expect(run('SELECT id FROM ro;')).toContain('ORA-00942');
-    expect(run('RENAME nosuch TO x;')).toContain('ORA-04043: Object NOSUCH does not exist.');
+    expect(run('RENAME nosuch TO x;')).toContain('ORA-04043: object NOSUCH does not exist');
     expect(trail(run, "action_name = 'RENAME'")).toMatch(/RENAME\s+RO/);
   });
 });

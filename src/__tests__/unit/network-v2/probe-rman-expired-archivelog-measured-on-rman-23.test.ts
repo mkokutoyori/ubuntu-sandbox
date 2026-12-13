@@ -74,6 +74,6 @@ describe('expired archived logs', () => {
   });
 
   it('DELETE EXPIRED ARCHIVELOG with nothing expired says so', () => {
-    expect(rman('DELETE NOPROMPT EXPIRED ARCHIVELOG ALL;')).toMatch(/device type=DISK\nspecification does not match any archived log in the repository\s*$/);
+    expect(rman('DELETE NOPROMPT EXPIRED ARCHIVELOG ALL;')).toMatch(/device type=DISK\nspecification does not match any archived log in the repository[\s\S]*Recovery Manager complete\.\s*$/);
   });
 });

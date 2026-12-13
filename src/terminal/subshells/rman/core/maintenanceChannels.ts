@@ -10,9 +10,19 @@ export function isMaintenanceAllocation(statement: string): boolean {
   return ALLOCATION.test(statement.trim());
 }
 
+export interface ParallelismWarning {
+  shown: boolean;
+}
+
+export function parallelismWarningLines(state: ParallelismWarning): string[] {
+  if (state.shown) return [];
+  state.shown = true;
+  return [rmanMessage(RMAN_ERRORS.RMAN_06908), rmanMessage(RMAN_ERRORS.RMAN_06909)];
+}
+
 export class MaintenanceChannels {
   private readonly open: string[] = [];
-  private warned = false;
+  constructor(private readonly parallelism: ParallelismWarning = { shown: false }) {}
   private nextSid = 101;
 
   get allocated(): boolean {
@@ -21,10 +31,7 @@ export class MaintenanceChannels {
 
   allocate(): string[] {
     const name = `ORA_MAINT_DISK_${this.open.length + 1}`;
-    const warning = this.open.length === 1 && !this.warned
-      ? [rmanMessage(RMAN_ERRORS.RMAN_06908), rmanMessage(RMAN_ERRORS.RMAN_06909)]
-      : [];
-    if (warning.length > 0) this.warned = true;
+    const warning = this.open.length === 1 ? parallelismWarningLines(this.parallelism) : [];
     this.open.push(name);
     return [...warning, `allocated channel: ${name}`, `channel ${name}: SID=${this.nextSid++} device type=DISK`];
   }

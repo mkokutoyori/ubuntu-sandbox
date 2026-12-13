@@ -48,7 +48,7 @@ describe('CREATE TABLE refusals and identity columns', () => {
   });
   it('a text default for a NUMBER column is ORA-01722 then ORA-03302', async () => {
     const out = await sql("CREATE TABLE z_t (a NUMBER DEFAULT 'x');");
-    expect(out).toContain("ORA-01722: unable to convert string value containing 'x' to a number:\nORA-03302: (ORA-01722 details) invalid string value: x");
+    expect(out).toContain("ORA-01722: invalid number");
     expect(caretLine(out, "CREATE TABLE z_t (a NUMBER DEFAULT 'x')")).toBe(`${' '.repeat(35)}*`);
   });
   it('a doubled NOT NULL is ORA-02258, caret on the second one', async () => {

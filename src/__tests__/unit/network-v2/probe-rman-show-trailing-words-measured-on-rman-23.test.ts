@@ -45,6 +45,13 @@ describe('SHOW with a word after the target', () => {
     refusal('SHOW EXCLUDE FOR TABLESPACE USERS;', 'tablespace', 'db_unique_name', 18);
   });
 
+  it('a name after FOR is an identifier, not a keyword (measured again on 23.26.4, battery of 2,688 prefixes)', () => {
+    const out = run('SHOW ALL FOR foo;');
+    expect(out).toContain('RMAN-01009: syntax error: found "identifier": expecting one of: "db_unique_name"');
+    expect(out).toContain('RMAN-01008: the bad identifier was: foo');
+    expect(out).toContain('RMAN-01007: at line 1 column 14 file: standard input');
+  });
+
   it('SHOW CHANNEL and SHOW BACKUP have their own expectations', () => {
     refusal('SHOW CHANNEL DEVICE TYPE DISK;', 'device', 'for device, for, ;', 14);
     refusal('SHOW BACKUP TYPE;', 'type', 'optimization', 13);

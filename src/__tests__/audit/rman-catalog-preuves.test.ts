@@ -145,6 +145,6 @@ describe('CATALOG START WITH balaye un repertoire', () => {
     const srv = lab.prod;
     const out = rman(srv, ['CATALOG RECOVERY AREA NOPROMPT;', 'EXIT;']);
     expect(out).not.toContain('RMAN-01009');
-    expect(out).toContain('searching for all files that match the pattern /u01/app/oracle/fast_recovery_area');
+    expect(out).toContain('searching for all files in the recovery area');
   });
 });

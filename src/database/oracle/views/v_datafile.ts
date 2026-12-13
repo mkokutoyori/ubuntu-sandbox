@@ -34,7 +34,7 @@ registerView({
           ts.name,
           bytes,
           ts.blockSize || 8192,
-          df.needsRecovery === true ? 'RECOVER' : ts.status === 'OFFLINE' || df.offline === true ? 'OFFLINE' : 'ONLINE',
+          df.needsRecovery === true ? 'RECOVER' : ts.name === 'SYSTEM' ? 'SYSTEM' : ts.status === 'OFFLINE' || df.offline === true ? 'OFFLINE' : 'ONLINE',
           ts.status === 'READ ONLY' ? 'READ ONLY' : (ts.status === 'OFFLINE' || df.offline === true ? 'DISABLED' : 'READ WRITE'),
           DEFAULT_CREATION_TIME,
           // One consistent checkpoint SCN across all headers — agrees

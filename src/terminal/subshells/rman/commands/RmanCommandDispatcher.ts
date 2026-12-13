@@ -10,19 +10,23 @@ import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import { BackupCommand } from './BackupCommand';
 import { RestoreCommand, RestoreArchivelogCommand } from './RestoreCommand';
-import { ARCHIVED_LOG_RANGE_PATTERN, ARCHIVED_LOG_TIME_OR_LIKE_PATTERN } from '../core/archivedLogRange';
+import { ARCHIVED_LOG_FILTER_PATTERN, ARCHIVED_LOG_RANGE_PATTERN, ARCHIVED_LOG_TIME_OR_LIKE_PATTERN } from '../core/archivedLogRange';
 import { RecoverCommand } from './RecoverCommand';
+import { pluggableNameError, pluggableNameOf } from '../core/pluggableName';
+import type { RmanJob } from '../job/types';
 import { CrosscheckCommand } from './CrosscheckCommand';
 import { CrosscheckSelectionCommand } from './CrosscheckSelectionCommand';
 import { DeleteCommand, type DeletionPreview } from './DeleteCommand';
-import { ListBackupCommand } from './ListBackupCommand';
+import { LIST_BACKUP_SCOPE, ListBackupCommand } from './ListBackupCommand';
 import { ReportCommand } from './ReportCommand';
 import { ShowCommand } from './ShowCommand';
 import { HelpCommand } from './HelpCommand';
 import { ConfigureCommand } from './ConfigureCommand';
 import { AllocateChannelCommand } from './AllocateChannelCommand';
 import { ReleaseChannelCommand } from './ReleaseChannelCommand';
-import { CatalogCommand } from './CatalogCommand';
+import { CatalogCommand, UncatalogByNameCommand } from './CatalogCommand';
+import { ConvertCommand } from './ConvertCommand';
+import { DebugOffCommand, ScriptFileCommand, SendCommand } from './SessionUtilityCommands';
 import { DuplicateCommand } from './DuplicateCommand';
 import { ChangeCommand } from './ChangeCommand';
 import { ChangeArchivelogStatusCommand, ChangeCopyStatusCommand } from './ChangeCopyCommands';
@@ -50,20 +54,38 @@ import {
   PrintScriptCommand, ExecuteScriptCommand, ListScriptNamesCommand,
 } from './ScriptCommands';
 import { parseListBackup } from '../core/listBackupGrammar';
-import { RMAN_ERRORS, RMAN_LIST_KEYWORDS, rmanFailure, rmanMessage } from '../core/RmanMessages';
+import { RMAN_ERRORS, RMAN_LIST_KEYWORDS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
+import { formatFailureTime, rmanWall } from '../core/pureUtils';
 import { JobBuilder } from '../job/JobBuilder';
-import { backupTailVerdict, listBackupClauseOrderError, listSyntaxError, unknownWordSyntaxError } from '../core/storedScriptSyntax';
+import { backupTailVerdict, listArchivelogTailError, listCopyTailError, recoverableArchivelogTailError, spoolLogWordError, listBackupClauseOrderError, listSyntaxError, unknownWordSyntaxError } from '../core/storedScriptSyntax';
 
 function quotedBareTags(line: string): string {
   return /^(?:BACKUP|RUN|CREATE|REPLACE|SQL)\b/i.test(line) ? line : line.replace(/\bTAG\s+(?!['"])([A-Za-z_][\w$#]*)(?=\s|;|$)/gi, "TAG '$1'");
 }
 
 function typedBackupLine(line: string): string {
-  return quotedBareTags(line.trim()).replace(/^(BACKUP)\s+DEVICE\s+TYPE\s+DISK\s+/i, '$1 ');
+  return logSequenceAliasRemoved(quotedBareTags(line.trim())).replace(/^(BACKUP)\s+DEVICE\s+TYPE\s+DISK\s+/i, '$1 ');
 }
 
+function logSequenceAliasRemoved(line: string): string {
+  return /\bARCHIVELOG\b/i.test(line) ? line.replace(/\bLOGSEQ\b/gi, 'SEQUENCE') : line;
+}
+
+const STATEMENT_SYNONYMS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/^(LIST)\s+DEVICE\s+TYPE\s+DISK\s+(?=BACKUP)/i, '$1 '],
+  [/^(REPORT)\s+DEVICE\s+TYPE\s+DISK\s+(?=\S)/i, '$1 '],
+  [/^(REPORT\s+(?:SCHEMA|UNRECOVERABLE))\s+DEVICE\s+TYPE\s+DISK\b/i, '$1'],
+  [/^(LIST)\s+BACKUPSET(?=\s+(?!\d)|\s*;?$)/i, '$1 BACKUP'],
+  [/^LIST\s+DATAFILECOPY\s+ALL\s*;?$/i, 'LIST COPY OF DATABASE'],
+  [/^(LIST)\s+RECOVERABLE\s+BACKUP(?:SET)?\s*;?$/i, '$1 BACKUP RECOVERABLE'],
+  [/^(LIST)\s+RECOVERABLE\s+(ARCHIVELOG\s+ALL)\s*;?$/i, '$1 $2'],
+  [/^LIST\s+RECOVERABLE\s+COPY(\s+OF\s+(?:DATABASE|DATAFILE\s+\d+|TABLESPACE\s+\S+|CONTROLFILE))?\s*;?$/i, 'LIST COPY$1 RECOVERABLE'],
+  [/^(BACKUP\s+VALIDATE(?:\s+CHECK\s+LOGICAL)?)\s+SKIP\s+(\w+)\s+DATABASE\b/i, '$1 DATABASE SKIP $2'],
+  [/^(BACKUP)\s+DEVICE\s+TYPE\s+DISK\s+/i, '$1 '],
+];
+
 function normalizedBackupLine(line: string): string {
-  return quotedBareTags(line.trim()).replace(/^(BACKUP)\s+DEVICE\s+TYPE\s+DISK\s+/i, '$1 ').replace(/^(BACKUP)\s+AS\s+(COMPRESSED\s+)?BACKUPSET\s+(.*)$/i,
+  return STATEMENT_SYNONYMS.reduce((text, [pattern, replacement]) => text.replace(pattern, replacement), logSequenceAliasRemoved(quotedBareTags(line.trim()))).replace(/^(BACKUP)\s+AS\s+(COMPRESSED\s+)?BACKUPSET\s+(.*)$/i,
     (_, verb: string, compressed: string | undefined, rest: string) => `${verb} ${rest}${compressed ? ' COMPRESSED' : ''}`);
 }
 
@@ -72,7 +94,21 @@ interface DispatchEntry {
   command: IRmanCommand<unknown>;
 }
 
+const DEVICE_FIRST_OF_OTHER_WORDS = 'application, archivelog, controlfile, database, database root, datafile, foreign, plugin file, pluggable, raftlog, spfile, tablespace, ;';
+const DEVICE_FIRST_OF_DATABASE_WORDS = 'application, archivelog, controlfile, database, database root, datafile, foreign, plugin file, pluggable, raftlog, root, skip, spfile, tablespace, double-quoted-string, identifier, single-quoted-string, ;';
+
 const LIST_WORDS: ReadonlySet<string> = new Set(RMAN_LIST_KEYWORDS.split(', ').concat('failure'));
+
+function pluggableRefusalJob(verb: string, refusal: string): RmanJob | null {
+  switch (verb) {
+    case 'restore': return JobBuilder.refused(JobBuilder.restoreDatabase({}), refusal);
+    case 'recover': return JobBuilder.refused(JobBuilder.recoverDatabase({}), refusal);
+    case 'validate': return JobBuilder.refused(JobBuilder.validate({ scope: 'DATABASE' }), refusal);
+    case 'crosscheck': return JobBuilder.refused(JobBuilder.crosscheck('BACKUP'), refusal);
+    case 'delete': return JobBuilder.refused(JobBuilder.deleteExpired(), refusal);
+    default: return null;
+  }
+}
 
 export class RmanCommandDispatcher {
   private readonly _entries: DispatchEntry[] = [];
@@ -98,16 +134,58 @@ export class RmanCommandDispatcher {
       const refused = cmdCtx.engine.run(JobBuilder.backupDatabase({ refusal }));
       return refused.ok ? ok([]) : (refused as Result<string[], RmanError>);
     }
+    const pluggable = pluggableNameOf(trimmed);
+    if (pluggable !== null) {
+      const refused = pluggableRefusalJob(pluggable.verb, rmanMessage(RMAN_ERRORS.RMAN_06813, pluggable.name));
+      if (refused === null) return err(pluggableNameError(pluggable.verb, pluggable.name, rmanWall(cmdCtx.ctx)));
+      const run = cmdCtx.engine.run(refused);
+      return run.ok ? ok([]) : (run as Result<string[], RmanError>);
+    }
     const requestedDevice = /^BACKUP\s+DEVICE\s+TYPE\s+(DISK|SBT)\b/i.exec(line.trim())?.[1]?.toUpperCase() ?? cmdCtx.config?.snapshot().defaultDeviceType ?? 'DISK';
-    if (/^BACKUP\b/i.test(line.trim()) && !/^BACKUP\s+VALIDATE\b/i.test(line.trim()) && requestedDevice === 'SBT') {
-      const failed = cmdCtx.engine.run(JobBuilder.onTape(JobBuilder.backupDatabase({})));
+    if (/^BACKUP\b/i.test(line.trim()) && !/^BACKUP\s+VALIDATE\b/i.test(line.trim()) && requestedDevice !== 'DISK') {
+      const failed = cmdCtx.engine.run(JobBuilder.onTape(JobBuilder.backupDatabase({}), requestedDevice));
       return failed.ok ? ok([]) : (failed as Result<string[], RmanError>);
+    }
+    if (new RegExp(`^LIST\\s+(?:EXPIRED\\s+)?ARCHIVELOG\\s+${ARCHIVED_LOG_RANGE_PATTERN}\\s+DEVICE\\s+TYPE\\s+\\w+$`, 'i').test(trimmed)) {
+      return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(cmdCtx.ctx))), RMAN_ERRORS.RMAN_06142));
+    }
+    if (/^LIST\s+DEVICE\s+TYPE\s+\w+\s+(?:ARCHIVELOG|COPY)\b/i.test(trimmed)) {
+      return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(cmdCtx.ctx))), RMAN_ERRORS.RMAN_06142));
+    }
+    if (/^VALIDATE\s+PLUGGABLE\s+DATABASE\s+ROOT\s*;?$/i.test(trimmed)) {
+      return err(rmanStack(RMAN_ERRORS.RMAN_00558, rmanMessage(RMAN_ERRORS.RMAN_01009_FOUND_KEYWORD, 'database root', 'database'), rmanMessage(RMAN_ERRORS.RMAN_01007_AT, 1, 20)));
+    }
+    const copyTail = listCopyTailError(line);
+    if (copyTail !== null) return err(copyTail);
+    const failureAt = rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(cmdCtx.ctx)));
+    if (/^LIST\s+EXPIRED\s+EXPIRED\b/i.test(trimmed)) return err(rmanStack(failureAt, rmanMessage(RMAN_ERRORS.RMAN_06543, 'expired', 'expired')));
+    if (/^LIST\s+PREPLUGIN\s+BACKUP\b/i.test(trimmed)) return err(rmanStack(failureAt, RMAN_ERRORS.RMAN_07546));
+    const recoverableTail = recoverableArchivelogTailError(line);
+    if (recoverableTail !== null) return err(recoverableTail);
+    const deviceFirst = /^LIST\s+(?:DEVICE\s+TYPE\s+(?:DISK|SBT)|RECOVERABLE)\s+BACKUP(?:SET)?\s+(?!OF\b)([^\s;]+)/i.exec(line.trim());
+    if (deviceFirst !== null) {
+      return err(rmanStack(RMAN_ERRORS.RMAN_00558, rmanMessage(RMAN_ERRORS.RMAN_01009_FOUND_KEYWORD, deviceFirst[1].toLowerCase(), 'of, ;'), rmanMessage(RMAN_ERRORS.RMAN_01007_AT, 1, deviceFirst[0].length - deviceFirst[1].length + 1)));
+    }
+    const deviceFirstOf = /^LIST\s+(?:DEVICE\s+TYPE\s+(?:DISK|SBT)|RECOVERABLE)\s+BACKUP(?:SET)?\s+OF\s+(DATABASE|CONTROLFILE|SPFILE|ARCHIVELOG\s+ALL)\s+([^\s;]+)/i.exec(line.trim());
+    if (deviceFirstOf !== null) {
+      const expected = /^DATABASE$/i.test(deviceFirstOf[1]) ? DEVICE_FIRST_OF_DATABASE_WORDS : DEVICE_FIRST_OF_OTHER_WORDS;
+      return err(rmanStack(RMAN_ERRORS.RMAN_00558, rmanMessage(RMAN_ERRORS.RMAN_01009_FOUND_KEYWORD, deviceFirstOf[2].toLowerCase(), expected), rmanMessage(RMAN_ERRORS.RMAN_01007_AT, 1, deviceFirstOf[0].length - deviceFirstOf[2].length + 1)));
+    }
+    if (/^BACKUP\s+(?:VALIDATE\s+)?ARCHIVELOG\b.*\bPLUS\s+ARCHIVELOG$/i.test(trimmed)) {
+      return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'backup plus archivelog', formatFailureTime(rmanWall(cmdCtx.ctx))), RMAN_ERRORS.RMAN_06042));
+    }
+    const forName = /^(SHOW|LIST|REPORT\s+SCHEMA)\b(.*?)\s+FOR\s+DB_UNIQUE_NAME\s+\S+$/i.exec(trimmed);
+    if (forName !== null && !cmdCtx.recoveryCatalog) {
+      const withoutClause = `${forName[1]}${forName[2]}`;
+      if (this.recognizes(withoutClause) || parseListBackup(withoutClause)?.kind === 'request') {
+        return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, forName[1].split(/\s/)[0].toLowerCase(), formatFailureTime(rmanWall(cmdCtx.ctx))), RMAN_ERRORS.RMAN_05037));
+      }
     }
     const listBackup = parseListBackup(trimmed);
     if (listBackup?.kind === 'syntax') return err(listBackup.error);
     if (listBackup?.kind === 'request') {
       const { request } = listBackup;
-      const args = [request.scope, request.completed, request.recoverable ? 'RECOVERABLE' : undefined, request.tag].filter((x): x is string => x !== undefined);
+      const args = [request.scope, request.completed, request.recoverable ? 'RECOVERABLE' : undefined, request.device === undefined ? undefined : `DEVICE TYPE ${request.device}`, request.tag].filter((x): x is string => x !== undefined);
       return new ListBackupFilteredCommand(request.view).execute(args, cmdCtx);
     }
     for (const { pattern, command } of this._entries) {
@@ -124,22 +202,30 @@ export class RmanCommandDispatcher {
         return ok(Array.isArray(value) ? (value as string[]) : []);
       }
     }
+    return err(this.unrecognizedError(trimmed));
+  }
+
+  unrecognizedError(trimmed: string): RmanError {
+    const spoolWord = spoolLogWordError(trimmed);
+    if (spoolWord !== null) return spoolWord;
+    const archivelogTail = listArchivelogTailError(trimmed, ARCHIVED_LOG_RANGE_PATTERN);
+    if (archivelogTail !== null) return archivelogTail;
     const clauseOrder = listBackupClauseOrderError(trimmed);
-    if (clauseOrder !== null) return err(clauseOrder);
+    if (clauseOrder !== null) return clauseOrder;
     const unknownWord = unknownWordSyntaxError(trimmed);
-    if (unknownWord !== null) return err(unknownWord);
+    if (unknownWord !== null) return unknownWord;
     const listWord = /^LIST\s+(\S+)/i.exec(trimmed)?.[1];
     if (listWord !== undefined && !LIST_WORDS.has(listWord.toLowerCase())) {
-      return err(listSyntaxError(listWord.toLowerCase(), trimmed.indexOf(listWord) + 1));
+      return listSyntaxError(listWord.toLowerCase(), trimmed.indexOf(listWord) + 1);
     }
-    return err(rmanFailure(RMAN_ERRORS.RMAN_01009_UNKNOWN_COMMAND, trimmed));
+    return rmanFailure(RMAN_ERRORS.RMAN_01009_UNKNOWN_COMMAND, trimmed);
   }
 
   preview(line: string, cmdCtx: RmanCommandContext): Result<DeletionPreview | null, RmanError> {
     const trimmed = normalizedBackupLine(line);
-    if (!/^(?:DELETE|CHANGE)\b/i.test(trimmed) || /\bNOPROMPT\b/i.test(trimmed)) return ok(null);
+    if (!/^(?:DELETE|CHANGE|CATALOG)\b/i.test(trimmed) || /\bNOPROMPT\b/i.test(trimmed)) return ok(null);
     for (const { pattern, command } of this._entries) {
-      if (!(command instanceof DeleteCommand)) continue;
+      if (!(command instanceof DeleteCommand || command instanceof CatalogCommand)) continue;
       const matched = trimmed.toUpperCase().match(pattern);
       if (matched === null) continue;
       const args = (trimmed.match(pattern) ?? matched).slice(1).filter((x): x is string => x !== undefined);
@@ -162,7 +248,7 @@ export class RmanCommandDispatcher {
       { pattern: /^STARTUP(?:\s+(NOMOUNT|MOUNT|FORCE|OPEN))?$/i,                  command: new StartupCommand() },
       { pattern: /^ALTER DATABASE MOUNT$/i,                                           command: new AlterDatabaseMountCommand() },
       { pattern: /^ALTER DATABASE OPEN(?:\s+(RESETLOGS))?$/i,                     command: new AlterDatabaseOpenCommand() },
-      { pattern: /^(ALTER (?:DATABASE|SYSTEM)\b.*)$/i,                                command: new AlterStatementCommand() },
+      { pattern: /^(ALTER\b.*)$/i, command: new AlterStatementCommand() },
       { pattern: /^SWITCH DATAFILE (ALL|\d+)$/i,                                 command: new SwitchDatafileCommand() },
       { pattern: /^RESET DATABASE(?: TO INCARNATION (\d+))?$/i,                  command: new ResetDatabaseCommand() },
       { pattern: /^SQL ("[^"]+"|'[^']+')$/i,                                     command: new SqlMacroCommand() },
@@ -190,7 +276,18 @@ export class RmanCommandDispatcher {
       { pattern: /^BACKUP VALIDATE CHECK LOGICAL DATABASE$/i,      command: new ValidateCommand('DATABASE', true, 'BACKUP') },
       { pattern: /^BACKUP VALIDATE CHECK LOGICAL TABLESPACE (\S+)$/i, command: new ValidateCommand('TABLESPACE', true, 'BACKUP') },
       { pattern: /^BACKUP VALIDATE CHECK LOGICAL DATAFILE (\d+)$/i,   command: new ValidateCommand('DATAFILE', true, 'BACKUP') },
+      { pattern: /^BACKUP VALIDATE DATABASE PLUS ARCHIVELOG$/i,    command: new ValidateCommand('DATABASE', false, 'BACKUP', true) },
+      { pattern: /^BACKUP VALIDATE TABLESPACE (\S+) PLUS ARCHIVELOG$/i, command: new ValidateCommand('TABLESPACE', false, 'BACKUP', true) },
+      { pattern: /^BACKUP VALIDATE DATAFILE (\d+) PLUS ARCHIVELOG$/i,   command: new ValidateCommand('DATAFILE', false, 'BACKUP', true) },
+      { pattern: /^BACKUP VALIDATE CURRENT CONTROLFILE PLUS ARCHIVELOG$/i, command: new ValidateCommand('CONTROLFILE', false, 'BACKUP', true) },
+      { pattern: /^BACKUP VALIDATE SPFILE PLUS ARCHIVELOG$/i,        command: new ValidateCommand('SPFILE', false, 'BACKUP', true) },
+      { pattern: /^BACKUP VALIDATE CURRENT CONTROLFILE$/i,         command: new ValidateCommand('CONTROLFILE', false, 'BACKUP') },
+      { pattern: /^BACKUP VALIDATE SPFILE$/i,                      command: new ValidateCommand('SPFILE', false, 'BACKUP') },
+      { pattern: /^BACKUP VALIDATE ARCHIVELOG ALL$/i,              command: new ValidateCommand('ARCHIVELOG', false, 'BACKUP') },
       { pattern: /^BACKUP VALIDATE DATABASE$/i,                    command: new ValidateCommand('DATABASE', false, 'BACKUP') },
+      { pattern: /^BACKUP VALIDATE DATABASE SKIP (INACCESSIBLE|READONLY|OFFLINE)$/i, command: new ValidateCommand('DATABASE', false, 'BACKUP') },
+      { pattern: /^BACKUP VALIDATE CHECK LOGICAL DATABASE SKIP (INACCESSIBLE|READONLY|OFFLINE)$/i, command: new ValidateCommand('DATABASE', true, 'BACKUP') },
+      { pattern: /^BACKUP VALIDATE TABLESPACE (\S+) SKIP (INACCESSIBLE|READONLY|OFFLINE)$/i, command: new ValidateCommand('TABLESPACE', false, 'BACKUP') },
       { pattern: /^BACKUP VALIDATE TABLESPACE (\S+)$/i,            command: new ValidateCommand('TABLESPACE', false, 'BACKUP') },
       { pattern: /^BACKUP VALIDATE DATAFILE (\d+)$/i,              command: new ValidateCommand('DATAFILE', false, 'BACKUP') },
       { pattern: /^BACKUP CURRENT CONTROLFILE(.*)$/i,              command: new BackupCommand('controlfile') },
@@ -210,9 +307,9 @@ export class RmanCommandDispatcher {
       { pattern: /^BACKUP DATABASE(.*)$/i,                         command: new BackupCommand('database') },
       { pattern: /^BACKUP ARCHIVELOG ALL(.*)$/i,                   command: new BackupCommand('archivelog') },
       { pattern: /^BACKUP ARCHIVELOG ((?:FROM SCN|FROM SEQUENCE|UNTIL SEQUENCE|SEQUENCE) \d+.*)$/i, command: new BackupCommand('archivelog') },
-      { pattern: /^BACKUP TABLESPACE ([\w$#]+(?:\s*,\s*[\w$#]+)*)(\s+TAG\b.*|\s+FORMAT\b.*|\s+MAXSETSIZE\b.*|\s+SECTION\s+SIZE\b.*|\s+COMPRESSED\b.*|\s+KEEP\b.*|\s+DELETE\b.*|\s+INCLUDE\b.*|(?:\s+SKIP\s+(?:READONLY|OFFLINE))+\b.*|\s+NOT\s+BACKED\s+UP\s+SINCE\s+TIME\b.*|\s+NOT\s+BACKED\s+UP\s+\d+\s+TIMES\b.*|)$/i,
+      { pattern: /^BACKUP TABLESPACE ([\w$#]+(?:\s*,\s*[\w$#]+)*)(\s+PLUS\s+ARCHIVELOG\b.*|\s+TAG\b.*|\s+FORMAT\b.*|\s+MAXSETSIZE\b.*|\s+SECTION\s+SIZE\b.*|\s+COMPRESSED\b.*|\s+KEEP\b.*|\s+DELETE\b.*|\s+INCLUDE\b.*|(?:\s+SKIP\s+(?:READONLY|OFFLINE))+\b.*|\s+NOT\s+BACKED\s+UP\s+SINCE\s+TIME\b.*|\s+NOT\s+BACKED\s+UP\s+\d+\s+TIMES\b.*|)$/i,
                                                                    command: new BackupCommand('tablespace') },
-      { pattern: /^BACKUP DATAFILE (\d+(?:\s*,\s*\d+)*)(\s+TAG\b.*|\s+FORMAT\b.*|\s+MAXSETSIZE\b.*|\s+SECTION\s+SIZE\b.*|\s+COMPRESSED\b.*|\s+KEEP\b.*|\s+DELETE\b.*|\s+INCLUDE\b.*|(?:\s+SKIP\s+(?:READONLY|OFFLINE))+\b.*|\s+NOT\s+BACKED\s+UP\s+SINCE\s+TIME\b.*|\s+NOT\s+BACKED\s+UP\s+\d+\s+TIMES\b.*|)$/i,
+      { pattern: /^BACKUP DATAFILE (\d+(?:\s*,\s*\d+)*)(\s+PLUS\s+ARCHIVELOG\b.*|\s+TAG\b.*|\s+FORMAT\b.*|\s+MAXSETSIZE\b.*|\s+SECTION\s+SIZE\b.*|\s+COMPRESSED\b.*|\s+KEEP\b.*|\s+DELETE\b.*|\s+INCLUDE\b.*|(?:\s+SKIP\s+(?:READONLY|OFFLINE))+\b.*|\s+NOT\s+BACKED\s+UP\s+SINCE\s+TIME\b.*|\s+NOT\s+BACKED\s+UP\s+\d+\s+TIMES\b.*|)$/i,
                                                                    command: new BackupCommand('datafile')   },
       { pattern: /^BACKUP SPFILE(.*)$/i,                           command: new BackupCommand('spfile')     },
       { pattern: /^(BACKUP (?:RECOVERY AREA|DB_RECOVERY_FILE_DEST)(?:\s.*)?)$/i,   command: new BackupCommand('recoveryArea') },
@@ -224,8 +321,8 @@ export class RmanCommandDispatcher {
       { pattern: /^BACKUP CONTROLFILECOPY ALL(.*)$/i,              command: new BackupCommand('controlfilecopyAll') },
       // RESTORE CONTROLFILE / SPFILE — précédent les autres RESTORE pour ne pas
       // matcher la pattern DATABASE accidentellement
-      { pattern: /^RESTORE CONTROLFILE((?: TO '[^']+')?(?: FROM (?:AUTOBACKUP|'[^']+'))?(?: VALIDATE)?)$/i, command: new RestoreSystemCommand('controlfile') },
-      { pattern: /^RESTORE SPFILE((?: TO (?:PFILE )?'[^']+')?(?: FROM (?:AUTOBACKUP|'[^']+'))?(?: VALIDATE)?)$/i,       command: new RestoreSystemCommand('spfile') },
+      { pattern: /^RESTORE CONTROLFILE((?: TO '[^']+')?(?: FROM (?:AUTOBACKUP|'[^']+'))?(?: UNTIL (?:SCN \d+|RESTORE POINT (?:'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*)))?(?: VALIDATE| PREVIEW)?)$/i, command: new RestoreSystemCommand('controlfile') },
+      { pattern: /^RESTORE SPFILE((?: TO (?:PFILE )?'[^']+')?(?: FROM (?:AUTOBACKUP|'[^']+'))?(?: UNTIL (?:SCN \d+|RESTORE POINT (?:'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*)))?(?: VALIDATE| PREVIEW)?)$/i,       command: new RestoreSystemCommand('spfile') },
       { pattern: /^RESTORE ARCHIVELOG ((?:ALL|FROM SEQUENCE \d+(?: UNTIL SEQUENCE \d+)?|UNTIL SEQUENCE \d+|SEQUENCE \d+|FROM SCN \d+(?: UNTIL SCN \d+)?|UNTIL SCN \d+|FROM TIME '[^']+'(?: UNTIL TIME '[^']+')?|UNTIL TIME '[^']+'|LIKE '[^']*')(?: THREAD \d+)?)((?: (?:VALIDATE|PREVIEW))*)$/i, command: new RestoreArchivelogCommand() },
       { pattern: /^RESTORE (DATABASE)(?:\s+(.*))?$/i,     command: new RestoreCommand() },
       { pattern: /^RESTORE (TABLESPACE) (\S+)(?:\s+(.*))?$/i, command: new RestoreCommand() },
@@ -233,25 +330,37 @@ export class RmanCommandDispatcher {
       { pattern: /^RECOVER (DATABASE)(?:\s+(.*))?$/i,        command: new RecoverCommand() },
       { pattern: /^RECOVER (TABLESPACE) (\S+)(?:\s+(.*))?$/i, command: new RecoverCommand() },
       { pattern: /^RECOVER (DATAFILE) (\d+)(?:\s+(.*))?$/i,   command: new RecoverCommand() },
-      { pattern: /^LIST RESTORE POINT ALL$/i,    command: new ListBackupCommand('RESTORE_POINT') },
+      { pattern: /^LIST RESTORE POINT (ALL|'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*)$/i,    command: new ListBackupCommand('RESTORE_POINT') },
       { pattern: /^LIST EXPIRED COPY$/i,         command: new ListBackupCommand('EXPIRED_COPY') },
+      { pattern: /^LIST DATAFILECOPY (\d+)$/i, command: new ListBackupCommand('DATAFILECOPY_KEY') },
+      { pattern: /^LIST DATAFILECOPY ('[^']*')$/i, command: new ListBackupCommand('DATAFILECOPY_NAME') },
+      { pattern: /^LIST DATAFILECOPY LIKE ('[^']*')$/i, command: new ListBackupCommand('DATAFILECOPY_LIKE') },
+      { pattern: /^LIST EXPIRED DATAFILECOPY ALL$/i, command: new ListBackupCommand('EXPIRED_DATAFILECOPY') },
+      { pattern: /^LIST RAFTLOG ALL$/i, command: new ListBackupCommand('RAFTLOG') },
+      { pattern: /^LIST DATAFILECOPY TAG ('[^']*')$/i, command: new ListBackupCommand('DATAFILECOPY_TAG') },
+      { pattern: /^LIST EXPIRED EXPIRED\b.*$/i, command: new ListBackupCommand('RAFTLOG') },
+      { pattern: /^LIST PREPLUGIN BACKUP\b.*$/i, command: new ListBackupCommand('RAFTLOG') },
+      { pattern: /^LIST FOREIGN ARCHIVELOG ALL$/i, command: new ListBackupCommand('FOREIGN_ARCHIVELOG') },
       { pattern: /^LIST BACKUP OF PLUGGABLE DATABASE (\S+)$/i, command: new ListBackupCommand('PLUGGABLE') },
-      { pattern: /^LIST BACKUP (OF (?:DATABASE|DATAFILE\s+\d+|TABLESPACE\s+\S+|ARCHIVELOG ALL|CONTROLFILE|SPFILE)) (COMPLETED (?:BEFORE|AFTER|BETWEEN) .+)$/i, command: new ListBackupFilteredCommand('DETAIL') },
+      { pattern: new RegExp(`^LIST BACKUP (OF (?:${LIST_BACKUP_SCOPE})) (COMPLETED (?:BEFORE|AFTER|BETWEEN) .+)$`, 'i'), command: new ListBackupFilteredCommand('DETAIL') },
+      { pattern: /^LIST BACKUP LIKE '[^']*'$/i, command: new ListBackupCommand('LIKE_REFUSED') },
+      { pattern: new RegExp(`^LIST COPY(?: (OF (?:DATABASE|DATAFILE \\d+|TABLESPACE [A-Za-z_][\\w$#]*|CONTROLFILE)))?((?: (?:TAG (?:'[^']*'|"[^"]*"|[A-Za-z_][\\w$#]*)|LIKE '[^']*'|COMPLETED (?:(?:BEFORE|AFTER) (?:'[^']*'|"[^"]*")|BETWEEN (?:'[^']*'|"[^"]*") AND (?:'[^']*'|"[^"]*"))))+)$`, 'i'), command: new ListBackupCommand('COPY_FILTERED') },
       { pattern: /^LIST BACKUP SUMMARY$/i,       command: new ListBackupCommand('SUMMARY') },
-      { pattern: /^LIST BACKUP (OF (?:DATABASE|DATAFILE\s+\d+|TABLESPACE\s+\S+|ARCHIVELOG ALL|CONTROLFILE|SPFILE)) SUMMARY$/i,        command: new ListBackupFilteredCommand('SUMMARY') },
-      { pattern: /^LIST BACKUP (OF (?:DATABASE|DATAFILE\s+\d+|TABLESPACE\s+\S+|ARCHIVELOG ALL|CONTROLFILE)) TAG '([^']+)'$/i,    command: new ListBackupFilteredCommand('DETAIL') },
+      { pattern: new RegExp(`^LIST BACKUP (OF (?:${LIST_BACKUP_SCOPE})) SUMMARY$`, 'i'),        command: new ListBackupFilteredCommand('SUMMARY') },
+      { pattern: new RegExp(`^LIST BACKUP (OF (?:${LIST_BACKUP_SCOPE})) TAG '([^']+)'$`, 'i'),    command: new ListBackupFilteredCommand('DETAIL') },
       { pattern: /^LIST BACKUP$/i,               command: new ListBackupCommand('DETAIL') },
       { pattern: /^LIST BACKUP (COMPLETED\s+.+)$/i, command: new ListBackupCommand('DETAIL') },
       { pattern: /^LIST BACKUP BY FILE$/i,                                   command: new ListBackupCommand('BY_FILE') },
-      { pattern: new RegExp(`^LIST BACKUP OF (DATABASE|DATAFILE\\s+\\d+|TABLESPACE\\s+\\S+|ARCHIVELOG ${ARCHIVED_LOG_RANGE_PATTERN}|CONTROLFILE|SPFILE)$`, 'i'), command: new ListBackupCommand('OF') },
+      { pattern: new RegExp(`^LIST BACKUP OF (${LIST_BACKUP_SCOPE.replace('ARCHIVELOG ALL', `ARCHIVELOG ${ARCHIVED_LOG_RANGE_PATTERN}`)})$`, 'i'), command: new ListBackupCommand('OF') },
       { pattern: /^LIST FAILURE$/i,                  command: new ListFailureCommand() },
-      { pattern: new RegExp(`^LIST ARCHIVELOG (${ARCHIVED_LOG_RANGE_PATTERN}|${ARCHIVED_LOG_TIME_OR_LIKE_PATTERN})$`, 'i'), command: new ListBackupCommand('ARCHIVELOG') },
+      { pattern: new RegExp(`^LIST ARCHIVELOG (${ARCHIVED_LOG_RANGE_PATTERN}${ARCHIVED_LOG_FILTER_PATTERN}|${ARCHIVED_LOG_TIME_OR_LIKE_PATTERN})$`, 'i'), command: new ListBackupCommand('ARCHIVELOG') },
       { pattern: /^LIST EXPIRED BACKUP(?:\s+(SUMMARY))?$/i,       command: new ListBackupCommand('EXPIRED') },
       { pattern: new RegExp(`^LIST EXPIRED (ARCHIVELOG ${ARCHIVED_LOG_RANGE_PATTERN})$`, 'i'), command: new ListBackupCommand('EXPIRED') },
       { pattern: new RegExp(`^LIST COPY(?:\\s+OF\\s+(DATABASE|DATAFILE\\s+\\d+|TABLESPACE\\s+\\S+|CONTROLFILE|ARCHIVELOG ${ARCHIVED_LOG_RANGE_PATTERN}))?$`, 'i'), command: new ListBackupCommand('COPY') },
+      { pattern: new RegExp(`^LIST COPY(?:\\s+OF\\s+(DATABASE|DATAFILE\\s+\\d+|TABLESPACE\\s+\\S+|CONTROLFILE|ARCHIVELOG ${ARCHIVED_LOG_RANGE_PATTERN}))?\\s+RECOVERABLE$`, 'i'), command: new ListBackupCommand('COPY_RECOVERABLE') },
       { pattern: /^LIST BACKUP TAG '?([^'\s]+)'?$/i, command: new ListBackupCommand('TAG') },
       { pattern: /^LIST BACKUPSET (\d+(?:\s*,\s*\d+)*)$/i, command: new ListBackupCommand('BACKUPSET') },
-      { pattern: /^LIST INCARNATION(?:\s+OF DATABASE)?$/i, command: new ListBackupCommand('INCARNATION') },
+      { pattern: /^LIST INCARNATION(?:\s+OF DATABASE(?:\s+(?:'([^']*)'|"([^"]*)"|([A-Za-z_][\w$#]*)))?)?$/i, command: new ListBackupCommand('INCARNATION') },
       // VALIDATE (12c+) — distinct from BACKUP VALIDATE
       { pattern: /^VALIDATE CHECK LOGICAL DATABASE$/i,     command: new ValidateCommand('DATABASE', true) },
       { pattern: /^VALIDATE CHECK LOGICAL TABLESPACE (\S+)$/i, command: new ValidateCommand('TABLESPACE', true) },
@@ -264,18 +373,22 @@ export class RmanCommandDispatcher {
       { pattern: /^VALIDATE COPY OF DATAFILE (\d+)$/i,        command: new ValidateCommand('COPY_OF_DATAFILE') },
       { pattern: /^VALIDATE COPY OF TABLESPACE (\S+)$/i,      command: new ValidateCommand('COPY_OF_TABLESPACE') },
       { pattern: /^VALIDATE DATABASE(?: ROOT)?$/i,            command: new ValidateCommand('DATABASE') },
+      { pattern: /^VALIDATE DATABASE SKIP (INACCESSIBLE|READONLY|OFFLINE)$/i, command: new ValidateCommand('DATABASE') },
+      { pattern: /^VALIDATE PLUGGABLE DATABASE ('[^']*'|"[^"]*"|(?!ROOT$)[A-Za-z_][\w$#]*)$/i, command: new ValidateCommand('PLUGGABLE') },
       { pattern: /^VALIDATE COPY OF DATABASE$/i,          command: new ValidateCommand('COPY_OF_DATABASE') },
       { pattern: /^VALIDATE CONTROLFILECOPY ALL$/i,       command: new ValidateCommand('CONTROLFILECOPY') },
+      { pattern: /^VALIDATE CONTROLFILECOPY '([^']+)'$/i, command: new ValidateCommand('CONTROLFILECOPY') },
       { pattern: /^(VALIDATE ARCHIVELOG ALL)$/i,          command: new ValidateCommand('ARCHIVELOG') },
-      { pattern: /^(VALIDATE RECOVERY AREA)$/i,           command: new ValidateCommand('RECOVERY_AREA') },
+      { pattern: /^(VALIDATE (?:RECOVERY AREA|DB_RECOVERY_FILE_DEST))$/i, command: new ValidateCommand('RECOVERY_AREA') },
       { pattern: /^(VALIDATE RECOVERY FILES)$/i,          command: new ValidateCommand('RECOVERY_FILES') },
       { pattern: /^VALIDATE TABLESPACE (\S+)$/i,          command: new ValidateCommand('TABLESPACE') },
       { pattern: /^VALIDATE DATAFILE (\d+)$/i,            command: new ValidateCommand('DATAFILE') },
       { pattern: /^VALIDATE BACKUPSET (\d+)$/i,           command: new ValidateCommand('BACKUPSET') },
-      { pattern: /^REPORT SCHEMA(?:\s+(AT\s+(?:TIME|SCN)\s+.+))?$/i, command: new ReportCommand('SCHEMA') },
+      { pattern: /^REPORT SCHEMA(?:\s+(AT\s+(?:TIME|SCN|SEQUENCE)\s+.+))?$/i, command: new ReportCommand('SCHEMA') },
       { pattern: /^REPORT NEED BACKUP(?:\s+(.+))?$/i,                                 command: new ReportCommand('NEED_BACKUP') },
       { pattern: /^REPORT OBSOLETE(?:\s+(.+))?$/i,                                    command: new ReportCommand('OBSOLETE') },
       { pattern: /^REPORT UNRECOVERABLE(?: DATABASE)?$/i, command: new ReportCommand('UNRECOVERABLE') },
+      { pattern: /^REPORT UNRECOVERABLE ((?:TABLESPACE|DATAFILE) \S.*)$/i, command: new ReportCommand('UNRECOVERABLE') },
       { pattern: /^CROSSCHECK BACKUP$/i,         command: new CrosscheckCommand() },
       { pattern: /^CROSSCHECK BACKUP\s+((?:(?:OF (?:DATABASE|ARCHIVELOG ALL|CONTROLFILE|DATAFILE \d+|TABLESPACE \S+)|TAG '[^']+'|COMPLETED (?:BEFORE|AFTER|BETWEEN) '[^']+'(?: AND '[^']+')?)\s*)+)$/i, command: new CrosscheckSelectionCommand('FILTER') },
       { pattern: /^CROSSCHECK BACKUPSET (\d+(?:\s*,\s*\d+)*)$/i, command: new CrosscheckSelectionCommand('BACKUPSET') },
@@ -310,6 +423,10 @@ export class RmanCommandDispatcher {
       { pattern: /^SHOW ARCHIVELOG BACKUP COPIES$/i,  command: new ShowCommand('ARCHIVELOG_BACKUP_COPIES') },
       { pattern: /^SHOW MAXSETSIZE$/i,                command: new ShowCommand('MAXSETSIZE') },
       { pattern: /^SHOW ENCRYPTION FOR DATABASE$/i,   command: new ShowCommand('ENCRYPTION_FOR_DATABASE') },
+      { pattern: /^SHOW ENCRYPTION FOR TABLESPACE$/i, command: new ShowCommand('ENCRYPTION_FOR_TABLESPACE') },
+      { pattern: /^SHOW ENCRYPTION USING$/i,          command: new ShowCommand('ENCRYPTION_ALGORITHM') },
+      { pattern: /^SHOW COMPRESSION USING$/i,         command: new ShowCommand('COMPRESSION_ALGORITHM') },
+      { pattern: /^SHOW AUXILIARY CHANNEL(?:\s+FOR DEVICE TYPE (?:DISK|SBT))?$/i, command: new ShowCommand('AUXILIARY_CHANNEL') },
       { pattern: /^SHOW ENCRYPTION ALGORITHM$/i,      command: new ShowCommand('ENCRYPTION_ALGORITHM') },
       { pattern: /^SHOW COMPRESSION ALGORITHM$/i,     command: new ShowCommand('COMPRESSION_ALGORITHM') },
       { pattern: /^SHOW SNAPSHOT CONTROLFILE NAME$/i,      command: new ShowCommand('SNAPSHOT_CONTROLFILE') },
@@ -331,11 +448,18 @@ export class RmanCommandDispatcher {
       { pattern: /^ALLOCATE AUXILIARY CHANNEL (\S+) DEVICE TYPE (DISK|SBT)(?:\s+.*)?$/i, command: new AllocateChannelCommand() },
       { pattern: /^RELEASE CHANNEL (\S+)$/i,                                              command: new ReleaseChannelCommand() },
       // Manual catalog registration (DEF-RMAN-16)
+      { pattern: /^@@?\s*(\S+)$/i, command: new ScriptFileCommand() },
+      { pattern: /^SEND\s+(?:((?:DEVICE TYPE \S+|CHANNEL \S+))\s+)?('[^']*')$/i, command: new SendCommand() },
+      { pattern: /^DEBUG OFF$/i, command: new DebugOffCommand() },
+      { pattern: /^CONVERT DATAFILE ('[^']+'(?:\s*,\s*'[^']+')*)(?:\s+(?:FROM PLATFORM '[^']+'|FORMAT '[^']+'|DB_FILE_NAME_CONVERT\s*\([^)]*\)))*$/i, command: new ConvertCommand('DATAFILE') },
+      { pattern: /^CONVERT TABLESPACE (\S+(?:\s*,\s*\S+)*) TO PLATFORM '[^']+'(?:\s+(?:FORMAT '[^']+'|DB_FILE_NAME_CONVERT\s*\([^)]*\)|PARALLELISM \d+))*$/i, command: new ConvertCommand('TABLESPACE') },
+      { pattern: /^CONVERT DATABASE NEW DATABASE '[^']+' TO PLATFORM '[^']+'(?:\s+(?:FORMAT '[^']+'|DB_FILE_NAME_CONVERT\s*\([^)]*\)|PARALLELISM \d+))*$/i, command: new ConvertCommand('DATABASE') },
       { pattern: /^CATALOG DATAFILECOPY (.+)$/i, command: new CatalogCommand('DATAFILECOPY') },
+      { pattern: /^CATALOG CONTROLFILECOPY (.+)$/i, command: new CatalogCommand('CONTROLFILECOPY') },
       { pattern: /^CATALOG BACKUPPIECE (.+)$/i,  command: new CatalogCommand('BACKUPPIECE')  },
       { pattern: /^CATALOG ARCHIVELOG (.+)$/i,   command: new CatalogCommand('ARCHIVELOG')   },
-      { pattern: /^CATALOG RECOVERY AREA(?:\s+NOPROMPT)?$/i, command: new CatalogCommand('RECOVERY_AREA') },
-      { pattern: /^CATALOG START WITH ('[^']+')(?:\s+NOPROMPT)?$/i, command: new CatalogCommand('START_WITH') },
+      { pattern: /^CATALOG START WITH ('[^']+')( NOPROMPT)?$/i, command: new CatalogCommand('START_WITH') },
+      { pattern: /^CATALOG (?:RECOVERY AREA|DB_RECOVERY_FILE_DEST)( NOPROMPT)?$/i, command: new CatalogCommand('RECOVERY_AREA') },
       // DUPLICATE DATABASE (DEF-RMAN-17) — wide pattern catches every Oracle clause
       { pattern: /^DUPLICATE (?:TARGET )?DATABASE TO (\S+)(?:\s+(.*))?$/i, command: new DuplicateCommand() },
       { pattern: /^DUPLICATE (?:TARGET )?DATABASE FOR STANDBY$/i,          command: new DuplicateCommand('STANDBY') },
@@ -345,6 +469,9 @@ export class RmanCommandDispatcher {
       { pattern: /^CHANGE COPY (OF (?:DATAFILE \d+|TABLESPACE \S+)) UNCATALOG$/i, command: new DeleteCommand('COPY', true) },
       { pattern: /^CHANGE DATAFILECOPY (ALL|TAG '[^']+') DELETE$/i,                 command: new DeleteCommand('COPY', false, true) },
       { pattern: /^CHANGE DATAFILECOPY (ALL|TAG '[^']+') UNCATALOG$/i,              command: new DeleteCommand('COPY', true, true) },
+      { pattern: /^CHANGE BACKUPPIECE ('[^']+') UNCATALOG$/i,       command: new UncatalogByNameCommand('BACKUPPIECE') },
+      { pattern: /^CHANGE ARCHIVELOG ('[^']+') UNCATALOG$/i,        command: new UncatalogByNameCommand('ARCHIVELOG') },
+      { pattern: /^CHANGE CONTROLFILECOPY ('[^']+') UNCATALOG$/i,   command: new UncatalogByNameCommand('CONTROLFILECOPY') },
       { pattern: /^CHANGE BACKUPSET (\d+(?:\s*,\s*\d+)*) DELETE$/i,   command: new DeleteCommand('BY_BSKEY') },
       { pattern: /^CHANGE BACKUPSET (\d+(?:\s*,\s*\d+)*) UNCATALOG$/i, command: new DeleteCommand('BY_BSKEY', true) },
       { pattern: /^CHANGE BACKUP TAG '([^']+)' DELETE$/i,                command: new DeleteCommand('BY_TAG') },
@@ -360,10 +487,17 @@ export class RmanCommandDispatcher {
       { pattern: /^SWITCH DATAFILE (\d+) TO COPY$/i,                         command: new SwitchCommand('DATAFILE') },
       { pattern: /^SET DBID\s+(\d+)$/i,                                   command: new SetCommand('DBID') },
       { pattern: /^SET COMMAND ID TO '([^']*)'$/i,                       command: new SetCommand('COMMAND_ID') },
+      { pattern: /^SET BACKUP COPIES\s+(\d+)$/i,                         command: new SetCommand('BACKUP_COPIES') },
+      { pattern: /^SET ARCHIVELOG DESTINATION TO '([^']*)'$/i,           command: new SetCommand('ARCHIVELOG_DESTINATION') },
+      { pattern: /^SET AUTOLOCATE (ON|OFF)$/i,                           command: new SetCommand('AUTOLOCATE') },
+      { pattern: /^SET NOCFAU$/i,                                        command: new SetCommand('NOCFAU') },
+      { pattern: /^SET DECRYPTION IDENTIFIED BY\s+(?:'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*)(?:\s*,\s*(?:'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*))*$/i, command: new SetCommand('DECRYPTION') },
+      { pattern: /^SET ENCRYPTION(?=\s+\S)(?:\s+(?:ON|OFF))?(?:\s+IDENTIFIED BY\s+(?:'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*)(?:\s+ONLY)?)?(?:\s+FOR ALL TABLESPACES)?(?:\s+ALGORITHM\s+'[^']*')?$/i, command: new SetCommand('ENCRYPTION') },
+      { pattern: /^SET ECHO (ON|OFF)$/i,                                  command: new SetCommand('ECHO') },
       { pattern: /^SET CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE (?:DISK|SBT) TO '([^']+)'$/i, command: new SetCommand('AUTOBACKUP_FORMAT') },
       { pattern: /^SET MAXCORRUPT FOR DATAFILE (\d+) TO (\d+)$/i,    command: new SetCommand('MAXCORRUPT') },
-      { pattern: /^SET UNTIL TIME '([^']+)'$/i,                     command: new SetCommand('UNTIL_TIME') },
-      { pattern: /^SET UNTIL SCN (\d+)$/i,                          command: new SetCommand('UNTIL_SCN')  },
+      { pattern: /^SET UNTIL (SCN|TIME|SEQUENCE)\s+(.+)$/i,              command: new SetCommand('UNTIL') },
+      { pattern: /^SET UNTIL RESTORE POINT\s+('[^']*'|"[^"]*"|[A-Za-z_][\w$#]*)$/i, command: new SetCommand('UNTIL_RESTORE_POINT') },
       // CONNECT AUXILIARY — accepted no-op against the in-memory aux
       { pattern: /^CONNECT AUXILIARY(.*)$/i,                        command: new ConnectAuxiliaryCommand() },
       // RESYNC CATALOG — recopie le repertoire du fichier de controle

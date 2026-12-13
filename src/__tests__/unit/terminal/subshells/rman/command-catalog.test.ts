@@ -68,13 +68,17 @@ describe('SHOW CHANNEL', () => {
     if (r.ok) expect(r.value.join('\n')).not.toMatch(/CONFIGURE CHANNEL/);
   });
 
-  it('reports each explicit channel allocated in a RUN block', () => {
+  it('a channel allocated in a RUN block is gone when the block ends (released channel)', () => {
     const s = new RmanSession(new RmanSessionOptionsBuilder().build(), makeCtx());
     s.connect();
-    s.processLine('RUN { ALLOCATE CHANNEL c1 DEVICE TYPE DISK; }');
+    const released: string[] = [];
+    s.events$.subscribe(e => { if (e.type === 'CHANNEL_RELEASED') released.push(e.channelId); });
+    const run = s.processLine('RUN { ALLOCATE CHANNEL c1 DEVICE TYPE DISK; }');
+    expect(run.ok && run.value.join('\n')).toContain('allocated channel: c1');
+    expect(released).toContain('c1');
     const r = s.processLine('SHOW CHANNEL');
     expect(r.ok).toBe(true);
-    if (r.ok) expect(r.value.join('\n')).toContain('c1');
+    if (r.ok) expect(r.value.join('\n')).not.toContain('c1');
     void ({} as RmanEvent);
   });
 });

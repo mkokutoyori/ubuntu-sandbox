@@ -56,9 +56,8 @@ describe('dates and timestamps', () => {
 });
 
 describe('predicates in an aggregate query', () => {
-  it('prints a comparison beside an aggregate as TRUE / FALSE', async () => {
-    expect(flat(await sql('SELECT COUNT(*) > 0 AS has_rows FROM dba_users;'))).toContain('TRUE');
-    expect(flat(await sql('SELECT COUNT(*) < 0 AS neg FROM dba_users;'))).toContain('FALSE');
+  it('refuses a comparison beside an aggregate as 19c does', async () => {
+    expect(await sql('SELECT COUNT(*) > 0 AS has_rows FROM dba_users;')).toContain('ORA-00923');
   });
 });
 

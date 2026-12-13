@@ -22,7 +22,7 @@ import type { ExecutionContext } from '../../engine/executor/BaseExecutor';
 // scalar evaluator and the PL/SQL interpreter cannot drift apart.
 import { coerceDateValue as coerceDate, formatDateValue as formatDate, fractionTextOf, parseDateText, parseTimestampText, zoneTextOf } from './dateSupport';
 import { renderDateFormat, tokenizeDateInputFormat } from './dateFormatModel';
-import { ORACLE_ERRORS, oracleErrorCode } from '../OracleConfig';
+import { ORACLE_ERRORS, oracleError, oracleErrorCode } from '../OracleConfig';
 import { RawValue, rawCell } from './RawValue';
 import { collationFor, binarySortKeyHex } from '../nls/Collation';
 import { DEFAULT_NUMBER_LOCALE, dateLanguageWith, sortNameWith, numberLocaleWith, type NlsSettings, type NumberLocale } from '../nls/NlsSettings';
@@ -79,6 +79,8 @@ const NUMERIC_ARGUMENTS: Readonly<Record<string, readonly number[]>> = {
   ROUND: [0, 1], TRUNC: [0, 1], SUBSTR: [1, 2], LPAD: [1], RPAD: [1], INSTR: [2, 3], CHR: [0], ADD_MONTHS: [1],
 };
 
+export const CONVERSION_ERROR_CODES: ReadonlySet<number> = new Set([1722, 1830, 1839, 1840, 1841, 1843, 1847, 1848, 1858, 1861, 1873, 1876, 1877, 1878, 1880, 1881, 1882, 1883, 1884]);
+
 export class ScalarFunctionEvaluator {
   constructor(private readonly host: ScalarFunctionHost) {}
 
@@ -101,16 +103,23 @@ export class ScalarFunctionEvaluator {
     }
   }
 
+  private likeFirstArgument(expr: FunctionCallExpr, args: CellValue[]): CellValue[] {
+    if (typeof args[0] !== 'number') return args.map((value, index) => (index > 0 && typeof value === 'number' ? String(value) : value));
+    return args.map((value, index) => {
+      if (typeof value !== 'string') return value;
+      const trimmed = value.trim();
+      if (trimmed === '' || !Number.isFinite(Number(trimmed))) this.atArgument(expr, index, () => { throw invalidNumber(); });
+      return Number(trimmed);
+    });
+  }
+
   private atArgument<T>(expr: FunctionCallExpr, index: number, evaluate: () => T): T {
     try {
       return evaluate();
     } catch (error) {
       const argument = expr.args[index];
       if (!(error instanceof OracleError) || error.position !== undefined || argument === undefined) throw error;
-      if (argument.type === 'Identifier' && /unable to convert string value containing '.*' to a number:\n/.test(error.message)) {
-        const named = error.message.replace(/to a number:\n/, `to a number: ${argument.name.toUpperCase()}\n`);
-        throw new OracleError(oracleErrorCode(error.message), named, expr.position.offset);
-      }
+      if (argument.type === 'Identifier' && expr.name.toUpperCase() === 'TO_NUMBER' && error.message === oracleError(ORACLE_ERRORS.ORA_01722)) throw new OracleError(oracleErrorCode(error.message), error.message, expr.position.offset);
       throw new OracleError(oracleErrorCode(error.message), error.message, argument.position.offset);
     }
   }
@@ -121,12 +130,30 @@ export class ScalarFunctionEvaluator {
       if (typeof value !== 'string') continue;
       if ((name === 'ROUND' || name === 'TRUNC') && (args[0] instanceof Date || (typeof args[0] === 'string' && this.wallDate(args[0]) != null))) continue;
       const trimmed = value.trim();
-      if (trimmed === '' || !Number.isFinite(Number(trimmed))) this.atArgument(expr, index, () => { throw invalidNumber(value); });
+      if (trimmed === '' || !Number.isFinite(Number(trimmed))) this.atArgument(expr, index, () => { throw invalidNumber(); });
     }
     if (name === 'CHR' && typeof args[0] === 'number' && args[0] < 0) this.atFunction(expr, () => { throw oracleFailure(ORACLE_ERRORS.ORA_01426); });
   }
 
   evaluate(expr: FunctionCallExpr, row: StorageRow, columns: StorageColMeta[]): CellValue {
+    if (expr.conversionDefault === undefined) return this.evaluateCall(expr, row, columns);
+    try {
+      return this.evaluateCall(expr, row, columns);
+    } catch (error) {
+      if (!(error instanceof OracleError) || !CONVERSION_ERROR_CODES.has(oracleErrorCode(error.message))) throw error;
+      const fallback = this.host.evaluateExpression(expr.conversionDefault, row, columns);
+      if (expr.name.toUpperCase() !== 'TO_NUMBER' || typeof fallback !== 'string') return fallback;
+      const defaultAsArgument: FunctionCallExpr = { ...expr, args: [expr.conversionDefault], conversionDefault: undefined };
+      try {
+        return this.evaluateCall(defaultAsArgument, row, columns);
+      } catch (failure) {
+        if (failure instanceof OracleError && failure.position === undefined) throw new OracleError(oracleErrorCode(failure.message), failure.message, expr.conversionDefault.position.offset);
+        throw failure;
+      }
+    }
+  }
+
+  private evaluateCall(expr: FunctionCallExpr, row: StorageRow, columns: StorageColMeta[]): CellValue {
     const name = expr.name.toUpperCase();
     const args = expr.args.map(a => this.host.evaluateExpression(a, row, columns));
 
@@ -137,7 +164,7 @@ export class ScalarFunctionEvaluator {
     if (registered !== undefined) return registered(args, this.functionContext());
     if (qualifier && !BUILTIN_PACKAGES.has(qualifier)) {
       const packaged = this.registry.resolve(name, qualifier);
-      if (packaged !== undefined) return packaged(args, this.functionContext());
+      if (packaged !== undefined) return this.atFunction(expr, () => packaged(args, this.functionContext()));
       return this.resolveNonBuiltin(`${qualifier}.${name}`, args);
     }
 
@@ -174,6 +201,7 @@ export class ScalarFunctionEvaluator {
       case 'ADD_MONTHS': {
         if (args[0] == null || args[1] == null) return null;
         const base = this.wallDate(args[0]);
+        if (base == null && typeof args[0] === 'string') this.atArgument(expr, 0, () => { throw oracleFailure(ORACLE_ERRORS.ORA_01858); });
         return base == null ? null : formatDate(addMonths(base, Number(args[1])));
       }
       case 'MONTHS_BETWEEN': {
@@ -228,10 +256,10 @@ export class ScalarFunctionEvaluator {
       // Oracle: GREATEST/LEAST return NULL when ANY argument is NULL.
       case 'GREATEST':
         if (args.length === 0 || args.some(a => a == null)) return null;
-        return args.reduce<CellValue>((a, b) => (this.host.compareValues(a, b) >= 0 ? a : b), args[0]);
+        return this.likeFirstArgument(expr, args).reduce<CellValue>((a, b) => (this.host.compareValues(a, b) >= 0 ? a : b), args[0]);
       case 'LEAST':
         if (args.length === 0 || args.some(a => a == null)) return null;
-        return args.reduce<CellValue>((a, b) => (this.host.compareValues(a, b) <= 0 ? a : b), args[0]);
+        return this.likeFirstArgument(expr, args).reduce<CellValue>((a, b) => (this.host.compareValues(a, b) <= 0 ? a : b), args[0]);
 
       // Null handling
       case 'NVL': return args[0] ?? args[1] ?? null;
@@ -246,6 +274,7 @@ export class ScalarFunctionEvaluator {
         const d = this.wallDate(args[1]);
         if (d === null) return null;
         const field = String(args[0]);
+        if (/^(?:HOUR|MINUTE|SECOND|TIMEZONE_\w+)$/i.test(field) && this.host.expressionType(expr.args[1], columns).baseType === 'DATE') this.atArgument(expr, 1, () => { throw oracleFailure(ORACLE_ERRORS.ORA_30076); });
         const fraction = field.toUpperCase() === 'SECOND' ? fractionTextOf(args[1]) : undefined;
         return fraction === undefined ? extractField(d, field) : Number(`${d.getUTCSeconds()}.${fraction}`);
       }
@@ -285,18 +314,18 @@ export class ScalarFunctionEvaluator {
         const text = String(args[0]);
         if (args[1] != null) return toBinaryFloating(this.atArgument(expr, 0, () => parseNumberModel(text, String(args[1]), this.numberLocale(args[2]))), target);
         const converted = parseBinaryFloating(text, target);
-        if (converted === undefined) return this.atArgument(expr, 0, () => { throw invalidNumber(text); });
+        if (converted === undefined) return this.atArgument(expr, 0, () => { throw invalidNumber(); });
         return converted;
       }
       case 'TO_NUMBER': {
         if (args[0] == null) return null;
         if (floating !== null) return this.atFunction(expr, () => binaryFloatingAsNumber(args[0] as number));
         const locale = this.numberLocale(args[2]);
-        if (args[1] != null) return parseNumberModel(String(args[0]), String(args[1]), locale);
+        if (args[1] != null) return this.atArgument(expr, 0, () => parseNumberModel(String(args[0]), String(args[1]), locale));
         const text = String(args[0]);
         if (locale.decimal !== '.' && text.includes('.')) throw new OracleError(1722, 'invalid number');
         const n = Number(locale.decimal === '.' ? args[0] : text.replace(locale.decimal, '.'));
-        if (isNaN(n)) return this.atArgument(expr, 0, () => { throw invalidNumber(text); });
+        if (isNaN(n)) return this.atArgument(expr, 0, () => { throw invalidNumber(); });
         return n;
       }
       case 'TO_DATE': {

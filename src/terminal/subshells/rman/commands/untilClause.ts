@@ -10,16 +10,22 @@ export interface UntilBound {
   untilScn?: number;
   untilTime?: string;
   untilCancel?: boolean;
+  untilRestorePoint?: string;
 }
 
-const UNTIL = /^UNTIL\s+(SCN|TIME|SEQUENCE|CANCEL)\b\s*(.*)$/i;
+const UNTIL = /^UNTIL\s+(SCN|TIME|SEQUENCE|CANCEL|RESTORE\s+POINT)\b\s*(.*)$/i;
 
 export function parseUntilClause(trailing: string, ctx: IRmanOracleContext): Result<UntilBound | null, RmanError> {
   const match = UNTIL.exec(trailing.trim());
   if (match === null) return ok(null);
-  const kind = match[1].toUpperCase();
+  const kind = match[1].toUpperCase().replace(/\s+/g, ' ');
   const rest = match[2].trim();
   if (kind === 'CANCEL') return ok({ untilCancel: true });
+  if (kind === 'RESTORE POINT') {
+    const name = /^(?:'([^']*)'|"([^"]*)"|([A-Za-z_][\w$#]*))/.exec(rest);
+    if (name === null) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_RECOVER_CLAUSE, trailing));
+    return ok({ untilRestorePoint: name[1] ?? name[2] ?? name[3].toUpperCase() });
+  }
   if (kind === 'SCN') {
     const value = Scn.of(/^(\S+)/.exec(rest)?.[1] ?? '');
     if (value.ok === false) return value;

@@ -101,6 +101,9 @@ export interface CollectionTypeDef {
 
 const PREDEFINED_COLLECTION_TYPES: Readonly<Record<string, CollectionTypeDef>> = {
   'DBMS_OUTPUT.CHARARR': { form: 'table', element: { name: 'VARCHAR2', args: [32767] }, indexed: true, limit: null },
+  ...Object.fromEntries(['ODCINUMBERLIST', 'SYS.ODCINUMBERLIST'].map(name => [name, { form: 'varray', element: { name: 'NUMBER', args: [] }, indexed: false, limit: 32767 } as CollectionTypeDef])),
+  ...Object.fromEntries(['ODCIVARCHAR2LIST', 'SYS.ODCIVARCHAR2LIST'].map(name => [name, { form: 'varray', element: { name: 'VARCHAR2', args: [4000] }, indexed: false, limit: 32767 } as CollectionTypeDef])),
+  ...Object.fromEntries(['ODCIDATELIST', 'SYS.ODCIDATELIST'].map(name => [name, { form: 'varray', element: { name: 'DATE', args: [] }, indexed: false, limit: 32767 } as CollectionTypeDef])),
 };
 
 export class Scope {

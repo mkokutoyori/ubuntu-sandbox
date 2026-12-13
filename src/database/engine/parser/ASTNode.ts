@@ -112,6 +112,10 @@ export interface FunctionCallExpr extends ASTNode {
   over?: WindowSpec;
   withinGroup?: OrderByItem[];
   keep?: { rank: 'FIRST' | 'LAST'; orderBy: OrderByItem[] };
+  ignoreNulls?: boolean;
+  fromLast?: boolean;
+  conversionDefault?: Expression;
+  listaggOverflow?: { truncate: boolean; indicator: string; withCount: boolean };
 }
 
 export interface CaseExpr extends ASTNode {
@@ -132,6 +136,7 @@ export interface CastExpr extends ASTNode {
   type: 'CastExpr';
   expr: Expression;
   targetType: TypeSpec;
+  conversionDefault?: Expression;
 }
 
 export interface SequenceExpr extends ASTNode {
@@ -218,6 +223,7 @@ export interface TableRef extends ASTNode {
   asOf?: { kind: 'TIMESTAMP' | 'SCN'; expr: Expression };
   sample?: { percent: number; block: boolean; seed?: number };
   pivot?: PivotClause;
+  inlineQuery?: SelectStatement;
 }
 
 export interface PivotAggregate { fn: string; column?: string; star?: boolean; alias?: string }
@@ -232,6 +238,7 @@ export interface SubqueryTableRef extends ASTNode {
   query: SelectStatement;
   alias: string;
   pivot?: PivotClause;
+  lateral?: boolean;
 }
 
 export interface JoinClause extends ASTNode {
@@ -529,7 +536,7 @@ export type AlterTableAction =
   | { action: 'DROP_CONSTRAINT'; constraintName: string; cascade?: boolean; indexAction?: 'KEEP' | 'DROP' }
   | { action: 'DROP_KEY'; key: 'PRIMARY' | 'UNIQUE'; columns?: string[]; cascade?: boolean; indexAction?: 'KEEP' | 'DROP' }
   | { action: 'RENAME_CONSTRAINT'; oldName: string; newName: string }
-  | { action: 'SET_CONSTRAINT_STATE'; constraintName: string; enabled?: boolean; validate?: boolean; initiallyDeferred?: boolean }
+  | { action: 'SET_CONSTRAINT_STATE'; constraintName?: string; key?: { kind: 'PRIMARY_KEY' } | { kind: 'UNIQUE'; columns: string[] }; cascade?: boolean; enabled?: boolean; validate?: boolean; initiallyDeferred?: boolean }
   | { action: 'RENAME_COLUMN'; oldName: string; newName: string }
   | { action: 'RENAME_TABLE'; newName: string; qualified?: boolean }
   | { action: 'MOVE_TABLESPACE'; tablespace: string; online?: boolean }
@@ -574,6 +581,8 @@ export interface TruncateTableStatement extends ASTNode {
   type: 'TruncateTableStatement';
   schema?: string;
   name: string;
+  nameOffset?: number;
+  cascade?: boolean;
 }
 
 export interface CreateIndexStatement extends ASTNode {
@@ -1365,6 +1374,7 @@ export interface AlterSessionStatement extends ASTNode {
   param?: string;
   value?: string;
   closeDbLink?: string;
+  invalidOption?: boolean;
 }
 
 // ── Top-level statement union ───────────────────────────────────────

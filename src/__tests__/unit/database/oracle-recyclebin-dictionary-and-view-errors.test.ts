@@ -60,7 +60,7 @@ describe('dropped tables and dictionary errors', () => {
   });
   it('a missing dictionary view is named under SYS', async () => {
     const out = await lab('select count(*) from dba_tables;');
-    expect(out).toContain('ORA-00942: table or view "SYS"."DBA_TABLES" does not exist');
+    expect(out).toContain('ORA-00942: table or view does not exist');
   });
   it('ALTER VIEW of an unknown view puts the caret under the name, DESCRIBE of an invalid view is ORA-24372', async () => {
     const out = await lab('create table t(a number);', 'create view v as select a from t;', 'drop table t;', 'alter view nope compile;', 'describe v');

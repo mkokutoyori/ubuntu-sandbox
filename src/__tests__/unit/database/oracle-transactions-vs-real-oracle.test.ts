@@ -58,9 +58,9 @@ describe('locks, kill session, local transaction id', () => {
     expect(await sql("ALTER SYSTEM KILL SESSION '142,12345';")).toContain('ORA-00030: User session ID does not exist.');
   });
   it('DBMS_TRANSACTION.LOCAL_TRANSACTION_ID follows the transaction and V$TRANSACTION', async () => {
-    const text = flat(await sql(...SETUP, 'SELECT dbms_transaction.local_transaction_id IS NULL t FROM dual;', 'INSERT INTO zx2 VALUES (99, 99);', 'SELECT dbms_transaction.local_transaction_id IS NULL t FROM dual;', "SELECT dbms_transaction.local_transaction_id = xidusn || '.' || xidslot || '.' || xidsqn same FROM v$transaction;"));
-    expect(text).toContain('T ----------- TRUE');
-    expect(text).toContain('T ----------- FALSE');
-    expect(text).toContain('SAME ----------- TRUE');
+    const text = flat(await sql(...SETUP, "SELECT CASE WHEN dbms_transaction.local_transaction_id IS NULL THEN 'TRUE' ELSE 'FALSE' END t FROM dual;", 'INSERT INTO zx2 VALUES (99, 99);', "SELECT CASE WHEN dbms_transaction.local_transaction_id IS NULL THEN 'TRUE' ELSE 'FALSE' END t FROM dual;", "SELECT CASE WHEN dbms_transaction.local_transaction_id = xidusn || '.' || xidslot || '.' || xidsqn THEN 'TRUE' ELSE 'FALSE' END same FROM v$transaction;"));
+    expect(text).toMatch(/T -+ TRUE/);
+    expect(text).toMatch(/T -+ FALSE/);
+    expect(text).toMatch(/SAME -+ TRUE/);
   });
 });

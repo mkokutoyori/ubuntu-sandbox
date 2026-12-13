@@ -37,7 +37,7 @@ describe('stored unit compile errors', () => {
     const out = await lab('create or replace function f1 return number as begin return 1 end;', '/', 'show errors function f1');
     expect(out).toContain('* & = - + ; < / > at in is mod remainder not rem');
     expect(out).toContain('<an exponent (**)> <> or != or ~= >= <= <> and or like like2');
-    expect(out).toContain('like4 likec between || multiset member submultiset <=> <->');
+    expect(out).toContain('like4 likec between || multiset member submultiset');
   });
   it('a row trigger on a missing column is created with compilation errors', async () => {
     const out = await lab('create table t(a number);', 'create or replace trigger tr1 before insert on t for each row begin :new.zz := 1; end;', '/', 'show errors trigger tr1', "select status from user_objects where object_name = 'TR1';");
@@ -47,7 +47,7 @@ describe('stored unit compile errors', () => {
   });
   it('DROP FUNCTION of a procedure is ORA-04043 and keeps the procedure', async () => {
     const out = await lab('create or replace procedure p1 as begin null; end;', '/', 'drop function p1;', "select count(*) from user_source where name = 'P1';");
-    expect(out).toContain('ORA-04043: Object P1 does not exist.');
+    expect(out).toContain('ORA-04043: object P1 does not exist');
     expect(out).toMatch(/^\s*1\s*$/m);
   });
 });

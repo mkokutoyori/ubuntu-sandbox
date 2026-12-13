@@ -31,14 +31,17 @@ export interface RmanCommandContext {
   /** Optional per-datafile tolerance populated by SET MAXCORRUPT FOR DATAFILE n TO m. */
   readonly setMaxCorrupt?: Map<number, number>;
   /** Optional UNTIL binding populated by SET UNTIL TIME / SET UNTIL SCN. */
-  readonly setUntil?:    { untilTime?: string; untilScn?: number };
+  readonly setUntil?:    { untilTime?: string; untilScn?: number; untilRestorePoint?: string };
   /** Session binding populated by SET DBID n; RESTORE ... FROM AUTOBACKUP looks for this database's autobackups. */
   readonly setDbid?:     { value?: number };
   readonly setAutobackupFormat?: { value?: string };
+  readonly setEcho?: { value: boolean };
+  readonly parallelismWarning?: { shown: boolean };
   readonly scripts?: StoredScripts;
   readonly runBlock?: (lines: string[], scriptName?: string) => Result<string[], RmanError>;
   readonly recoveryCatalog?: RemoteRecoveryCatalog | null;
   readonly auxiliary?: IRmanOracleContext | null;
+  readonly auxiliaryConnected?: boolean;
   /** True when the BACKUP statement named its own type (AS BACKUPSET, AS COMPRESSED BACKUPSET, AS COPY). */
   readonly explicitBackupType?: boolean;
 }

@@ -42,31 +42,46 @@ export class ReportCommand implements IRmanCommand<string[]> {
         return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'report', formatFailureTime(rmanWall(ctx))), RMAN_ERRORS.RMAN_06148));
       }
       if (/^(?:RECOVERY\s+WINDOW\s+OF\s+0+\s+DAYS?|DAYS\s+0+)$/i.test(suffix)) return ok(['no obsolete backups found', '']);
+      if (/^ORPHAN$/i.test(suffix)) return ok(['no obsolete backups found', '']);
       const activePolicy = suffix ? parsePolicySuffix(suffix, policy) : policy;
       const snap = catalog.listAll();
       if (snap.ok === false) return snap;
-      const { sets: obsolete, logs: obsoleteLogs } = findObsolescence(activePolicy, snap.value.sets, ctx.getArchivedLogs?.() ?? [], rmanNowMs(ctx));
+      const deviceFilter = /^DEVICE\s+TYPE\s+(DISK|SBT(?:_TAPE)?)$/i.exec(suffix)?.[1].toUpperCase();
+      const found = findObsolescence(activePolicy, snap.value.sets, ctx.getArchivedLogs?.() ?? [], rmanNowMs(ctx));
+      const obsoleteLogs = found.logs;
+      const obsolete = deviceFilter === undefined ? found.sets : found.sets.filter(set => set.pieces.some(piece => piece.deviceType === (deviceFilter === 'DISK' ? 'DISK' : 'SBT')));
       const lines = [
-        ...(suffix === '' ? ['RMAN retention policy will be applied to the command', `RMAN retention policy is set to ${activePolicy.describe().toLowerCase()}`] : []),
+        ...(!/^(?:REDUNDANCY|RECOVERY\s+WINDOW|DAYS)\b/i.test(suffix) ? ['RMAN retention policy will be applied to the command', `RMAN retention policy is set to ${activePolicy.describe().toLowerCase()}`] : []),
+        ...(activePolicy.kind === 'recovery_window' && activePolicy.value > (Number(ctx.getSpfileParam('control_file_record_keep_time')) || 7) ? [rmanMessage(RMAN_ERRORS.RMAN_07553)] : []),
         ...(obsolete.length + obsoleteLogs.length === 0 ? ['no obsolete backups found'] : ['Report of obsolete backups and copies', ...obsoleteTableLines(obsolete, ctx, obsoleteLogs)]),
         '',
       ];
       return ok(lines);
     }
     if (this.mode === 'UNRECOVERABLE') {
+      const scope = /^(TABLESPACE|DATAFILE)\s+(.+)$/i.exec(suffix);
+      const kind = scope?.[1].toUpperCase();
+      const names = (scope?.[2] ?? '').split(',').map(part => part.trim()).filter(Boolean);
+      const known = ctx.getDatafiles();
+      const unknown = scope === null ? null : unknownTargetFailure(known, kind === 'DATAFILE' ? { fileNo: scope[2] } : { tablespace: scope[2] },
+        [rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'report', formatFailureTime(rmanWall(ctx)))]);
+      if (unknown !== null) return err(unknown);
+      const inScope = (fileNo: number): boolean => scope === null
+        || (kind === 'DATAFILE' ? names.some(name => Number(name) === fileNo)
+          : known.some(file => file.fileNo === fileNo && names.some(name => name.toUpperCase() === file.tablespace.toUpperCase())));
       const lines = [
         'Report of files that need backup due to unrecoverable operations',
         'File Type of Backup Required Name',
         '---- ----------------------- -----------------------------------',
       ];
-      const touches = ctx.getUnrecoverableFiles?.() ?? [];
+      const touches = (ctx.getUnrecoverableFiles?.() ?? []).filter(file => inScope(file.fileNo));
       for (const df of touches) {
         lines.push(`${padToWidth(String(df.fileNo), 4)} full or incremental     ${df.path}`);
       }
       lines.push('');
       return ok(lines);
     }
-    if (this.mode === 'SCHEMA' && /^AT\s+(?:TIME|SCN)\b/i.test(suffix)) {
+    if (this.mode === 'SCHEMA' && /^AT\s+(?:TIME|SCN|SEQUENCE)\b/i.test(suffix)) {
       return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'report', formatFailureTime(rmanWall(ctx))), RMAN_ERRORS.RMAN_06137));
     }
     if (this.mode === 'SCHEMA') {

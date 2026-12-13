@@ -119,7 +119,7 @@ export type Stmt =
   | { kind: 'case'; selector: Expr | null; whens: { match: Expr; body: Stmt[] }[]; elseBody: Stmt[] | null }
   | { kind: 'loop'; label: string | null; body: Stmt[] }
   | { kind: 'while'; label: string | null; cond: Expr; body: Stmt[] }
-  | { kind: 'forNum'; label: string | null; varName: string; reverse: boolean; low: Expr; high: Expr; body: Stmt[] }
+  | { kind: 'forNum'; label: string | null; varName: string; reverse: boolean; low: Expr; high: Expr; body: Stmt[]; bulk?: boolean }
   | { kind: 'forCursor'; label: string | null; varName: string; cursorName: string | null; args: CallArg[]; query: string | null; body: Stmt[] }
   | { kind: 'exit'; label: string | null; when: Expr | null }
   | { kind: 'continue'; label: string | null; when: Expr | null }

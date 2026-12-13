@@ -49,7 +49,7 @@ describe('SQL statement failures', () => {
   });
 
   it('a missing table is ORA-00942 with its Help line', () => {
-    expect(failure('select * from nosuchtab')).toMatch(/ORA-00942: table or view "SYS"\."NOSUCHTAB" does not exist\nHelp: https:\/\/docs\.oracle\.com\/error-help\/db\/ora-00942\/$/);
+    expect(failure('select * from nosuchtab')).toMatch(/ORA-00942: table or view does not exist\nHelp: https:\/\/docs\.oracle\.com\/error-help\/db\/ora-00942\/$/);
   });
 
   it('an empty statement is ORA-24373', () => {

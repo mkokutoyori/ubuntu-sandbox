@@ -1,7 +1,7 @@
 /**
  * Batteries b37/b38 against Oracle Database Free 23.26.4 (docker): ALTER SESSION SET of a session-modifiable parameter (cursor_sharing, optimizer_mode, statistics_level) is read back by V$PARAMETER (ISMODIFIED MODIFIED, enumerations upper-cased)
  * and SHOW PARAMETER, statistics_level validates its value (ORA-00096), the NLS parameters V$PARAMETER lists are the 17 real ones (empty when unset, NLS_COMP BINARY, nls_nchar_conv_excp a string, no nls_characterset), SHOW PARAMETER sorts by name,
- * the spfile-set parameters have ISDEFAULT FALSE, ORA-01882 reads "time zone region not found", an ALTER SESSION on an unknown container is ERROR: ORA-65011, and SERIALIZABLE as SYS is ORA-08178.
+ * the spfile-set parameters have ISDEFAULT FALSE, ORA-01882 reads "timezone region not found", an ALTER SESSION on an unknown container is ERROR: ORA-65011, and SERIALIZABLE as SYS is ORA-08178.
  * Discrimination (git stash -- src/database): 8 of 9 cases fail before; the witness (ALTER SESSION SET cursor_sharing=force is accepted) passes either way.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -58,7 +58,7 @@ describe('session parameters', () => {
   });
   it('ORA-01882 wording and ORA-65011 header', async () => {
     const out = await sql("alter session set time_zone='Nowhere/Land';", 'alter session set container=nope;');
-    expect(out).toContain('ORA-01882: time zone region not found');
+    expect(out).toContain('ORA-01882: timezone region not found');
     expect(out).toContain('ERROR:\nORA-65011: Pluggable database NOPE does not exist.');
   });
   it('SERIALIZABLE as SYS is ORA-08178', async () => {

@@ -1,6 +1,7 @@
 import type { RmanError } from './RmanError';
 import { RMAN_VERB_KEYWORDS } from './verbKeywords';
-import { incompleteCommandExpectation, keywordExpectationBefore } from './measuredIncompleteCommands';
+import { incompleteCommandExpectation, keywordExpectationAfterValue, keywordExpectationBefore } from './measuredIncompleteCommands';
+import { strayWordAfterPrefix } from './measuredStrayWords';
 import {
   RMAN_ERRORS, RMAN_LIST_KEYWORDS, RMAN_SCRIPT_BODY_KEYWORDS, RMAN_TOP_LEVEL_KEYWORDS, rmanFailure, rmanMessage, rmanStack,
 } from './RmanMessages';
@@ -64,7 +65,7 @@ const REPORT_NEED_BACKUP_AFTER_SCOPE = 'device, of, tag, using, with, comma, ;';
 const VERBS_BEYOND_THE_LISTED_ONES = 'replace, report, reset, restore, resync, revoke, rollback, run, select, send, set, setlimit, show, shutdown, spool, sql, startup, switch, transport, truncate, unregister, update, upgrade, validate, with, summary, verbose, by, file, of';
 
 const KNOWN_KEYWORDS: ReadonlySet<string> = new Set(
-  [VERBS_BEYOND_THE_LISTED_ONES, REPORT_NEED_BACKUP_KEYWORDS, REPORT_NEED_BACKUP_AFTER_SCOPE, 'need, backup, window, using, with, type, disk, sbt', RMAN_TOP_LEVEL_KEYWORDS, RMAN_LIST_KEYWORDS, ...Object.values(RMAN_VERB_KEYWORDS)]
+  [VERBS_BEYOND_THE_LISTED_ONES, REPORT_NEED_BACKUP_KEYWORDS, REPORT_NEED_BACKUP_AFTER_SCOPE, 'need, backup, window, using, with, type, disk, sbt, append, cancel, available, skip, blockrecover', RMAN_TOP_LEVEL_KEYWORDS, RMAN_LIST_KEYWORDS, ...Object.values(RMAN_VERB_KEYWORDS)]
     .flatMap(list => list.split(',').map(word => word.trim().toLowerCase()))
     .filter(word => word !== ''));
 
@@ -91,7 +92,63 @@ export function unknownWordSyntaxError(statement: string): RmanError | null {
   return identifierError('identifier', list, statement.indexOf(second, first.length) + 1, second);
 }
 
+export function allocateChannelOutsideRunError(statement: string): RmanError | null {
+  const head = /^\s*ALLOCATE\s+CHANNEL\s+(?!FOR\b)([A-Za-z_][\w$#]*)/i.exec(statement);
+  if (head === null) return null;
+  return identifierError('identifier', 'for', head[0].length - head[1].length + 1, head[1]);
+}
+
+export function spoolLogWordError(statement: string): RmanError | null {
+  const text = statement.trim().replace(/;$/, '');
+  const head = /^SPOOL\s+LOG\s+([A-Za-z_][\w$#]*)/i.exec(text);
+  if (head === null || /^(?:TO|OFF)$/i.test(head[1])) return null;
+  const word = head[1].toLowerCase();
+  const known = KNOWN_KEYWORDS.has(word);
+  return identifierError(known ? word : 'identifier', 'off, to', head[0].length - word.length + 1, known ? undefined : head[1]);
+}
+
+export function listArchivelogRangeKeywords(range: string): string {
+  if (/^ALL\b/i.test(range) || /\bBACKED\s+UP\b/i.test(range)) return LIST_BACKUP_FILTER_KEYWORDS;
+  const threaded = /\bTHREAD\b/i.test(range);
+  const openFrom = /^FROM\s+SEQUENCE\b/i.test(range) && !/\bUNTIL\b/i.test(range) && !threaded;
+  const words = ['all', 'backed', 'completed', 'device', 'for', 'guid', ...(openFrom ? ['high'] : []), 'incarnation', 'like', 'recoverable', 'tag', ...(threaded ? [] : ['thread']), ...(openFrom ? ['until'] : []), ';'];
+  return words.join(', ');
+}
+
+const LIST_ARCHIVELOG_CONTINUATIONS: ReadonlySet<string> = new Set(['backed', 'completed', 'device', 'for', 'guid', 'like', 'recoverable', 'tag', 'thread', 'incarnation', 'all']);
+
+export function listArchivelogTailError(statement: string, rangePattern: string): RmanError | null {
+  const text = statement.trim().replace(/;$/, '');
+  const bareClause = new RegExp(`^LIST\\s+ARCHIVELOG\\s+(?:${rangePattern})\\s+(COMPLETED|TAG)$`, 'i').exec(text);
+  if (bareClause !== null) {
+    return identifierError(';', bareClause[1].toUpperCase() === 'TAG' ? 'like, double-quoted-string, identifier, single-quoted-string, ' : 'after, before, between', text.length + 1);
+  }
+  const head = new RegExp(`^LIST\\s+(?:EXPIRED\\s+)?ARCHIVELOG\\s+(${rangePattern})\\s+([A-Za-z_][\\w$#]*)`, 'i').exec(text);
+  if (head === null) return null;
+  const word = head[2].toLowerCase();
+  if (LIST_ARCHIVELOG_CONTINUATIONS.has(word)) return null;
+  const list = listArchivelogRangeKeywords(head[1]);
+  const known = KNOWN_KEYWORDS.has(word);
+  return identifierError(known ? word : 'identifier', list, head[0].length - word.length + 1, known ? undefined : head[2]);
+}
+
+export function listCopyTailError(statement: string): RmanError | null {
+  const text = statement.trim();
+  const datafileCopies = /^LIST\s+DATAFILECOPY\s+ALL\s+(?!FOR\b|NODUPLICATES\b)([^\s;]+)/i.exec(text);
+  if (datafileCopies !== null) return wordError(datafileCopies[1], 'for, noduplicates, ;', datafileCopies[0].length - datafileCopies[1].length + 1);
+  const raftlog = /^LIST\s+RAFTLOG\s+ALL\s+([^\s;]+)/i.exec(text);
+  if (raftlog !== null) return wordError(raftlog[1], 'backed, completed, device, for, guid, like, of, recoverable, ruincarnation, tag, ;', raftlog[0].length - raftlog[1].length + 1);
+  const controlfileCopies = /^LIST\s+CONTROLFILECOPY\s+(ALL)\b/i.exec(text);
+  return controlfileCopies === null ? null : wordError(controlfileCopies[1], 'tag, double-quoted-string, integer, single-quoted-string', controlfileCopies[0].length - controlfileCopies[1].length + 1);
+}
+
+export function recoverableArchivelogTailError(statement: string): RmanError | null {
+  const head = /^LIST\s+RECOVERABLE\s+ARCHIVELOG\s+ALL\s+([^\s;]+)/i.exec(statement.trim());
+  return head === null ? null : wordError(head[1], ';', head[0].length - head[1].length + 1);
+}
+
 export const LIST_BACKUP_FILTER_KEYWORDS = 'backed, completed, device, for, guid, like, recoverable, tag, ;';
+export const LIST_BACKUP_DEVICE_KEYWORDS = 'backed, completed, device, for, guid, like, recoverable, tag, comma, ;';
 export const LIST_BACKUP_RECOVERABLE_KEYWORDS = 'backed, completed, device, for, guid, high, like, recoverable, tag, to restore point, until restore point, until, ;';
 export const LIST_RECOVERABLE_BACKUP_KEYWORDS = 'of, ;';
 
@@ -219,7 +276,7 @@ const SHOW_TARGET = /^SHOW\s+(?:ALL|(?:DEFAULT\s+)?DEVICE\s+TYPE|RETENTION\s+POL
 export function showTrailingError(statement: string): RmanError | null {
   const text = statement.trim();
   const channel = /^SHOW\s+CHANNEL\s+(?!FOR\b)([A-Za-z_]\w*)/i.exec(text);
-  if (channel !== null) return identifierError(channel[1].toLowerCase(), 'for device, for, ;', channel[0].length - channel[1].length + 1);
+  if (channel !== null) return wordError(channel[1], 'for device, for, ;', channel[0].length - channel[1].length + 1);
   const backup = /^SHOW\s+BACKUP\s+(?!OPTIMIZATION\b)([A-Za-z_]\w*)/i.exec(text);
   if (backup !== null && KNOWN_KEYWORDS.has(backup[1].toLowerCase())) return identifierError(backup[1].toLowerCase(), 'optimization', backup[0].length - backup[1].length + 1);
   const target = SHOW_TARGET.exec(text);
@@ -233,12 +290,105 @@ export function showTrailingError(statement: string): RmanError | null {
     const after = next[2];
     if (after === undefined || after.toLowerCase() === 'db_unique_name') return null;
     if (after.toLowerCase() === 'device') return identifierError('for device', 'for, ;', column);
-    return identifierError(after.toLowerCase(), 'db_unique_name', column + 4);
+    return wordError(after, 'db_unique_name', column + 4);
   }
   if (!/^[A-Za-z_][\w$#]*$/.test(word) && !/^\d+$/.test(word)) return null;
   const known = KNOWN_KEYWORDS.has(word.toLowerCase());
   if (/^\d+$/.test(word)) return identifierError('integer', 'for, ;', column);
   return known ? identifierError(word.toLowerCase(), 'for, ;', column) : null;
+}
+
+function wordError(word: string, list: string, column: number): RmanError {
+  const known = KNOWN_KEYWORDS.has(word.toLowerCase());
+  return identifierError(known ? word.toLowerCase() : 'identifier', list, column, known ? undefined : word);
+}
+
+export function statementGateError(statement: string): RmanError | null {
+  return controlfileCopyKeywordError(statement) ?? showTrailingError(statement) ?? configureSyntaxError(statement) ?? untilClauseError(statement) ?? backupStrayWordError(statement) ?? strayWordAfterPrefixError(statement);
+}
+
+function withoutWords(error: RmanError, words: readonly string[]): RmanError {
+  return { ...error, message: error.message.replace(/expecting one of: "([^"]*)"/, (_whole, list: string) => `expecting one of: "${list.split(', ').filter(word => !words.includes(word)).join(', ')}"`) };
+}
+
+function shiftedToStatement(error: RmanError, line: number, column: number): RmanError {
+  return { ...error, message: error.message.replace(/at line 1 column (\d+) file: standard input/, (_whole, offset: string) => `at line ${line} column ${Number(offset) + column - 1} file: standard input`) };
+}
+
+export function strayWordAfterPrefixError(statement: string): RmanError | null {
+  const stray = strayWordAfterPrefix(statement);
+  return stray === null ? null : wordError(stray.word, stray.list, stray.column);
+}
+
+export function untilClauseError(statement: string): RmanError | null {
+  const text = statement.trim();
+  const end = text.length + 1;
+  const head = /^(RECOVER|RESTORE)\s+DATABASE\s+UNTIL\s+(\S+)/i.exec(text);
+  const verb = head?.[1].toUpperCase();
+  const kinds = verb === 'RECOVER' ? 'available, scn, sequence, time' : 'scn, sequence, time';
+  const quotedTimes = 'double-quoted-string, single-quoted-string, ';
+  const restorePointNames = 'double-quoted-string, identifier, single-quoted-string';
+  const restorePoint = /^(?:RECOVER|RESTORE)\s+DATABASE\s+UNTIL\s+RESTORE\s+POINT\b/i.test(text);
+  if (head !== null && !restorePoint && !kinds.split(', ').includes(head[2].toLowerCase())) {
+    return wordError(head[2], kinds, head[0].length - head[2].length + 1);
+  }
+  const rules: ReadonlyArray<readonly [RegExp, (match: RegExpExecArray) => RmanError]> = [
+    [/^(?:RECOVER|RESTORE)\s+DATABASE\s+UNTIL\s+TIME$/i, () => identifierError(';', quotedTimes, end)],
+    [/^(?:RECOVER|RESTORE)\s+DATABASE\s+UNTIL\s+(?:SCN|SEQUENCE)$/i, () => identifierError(';', 'integer, ', end)],
+    [/^RESTORE\s+ARCHIVELOG\s+UNTIL\s+RESTORE\s+POINT\b/i, match => identifierError('until restore point', 'all, from, high, like, low, scn, sequence, time, until', match[0].length - 'until restore point'.length + 1)],
+    [/^(?:RECOVER|RESTORE)\s+(?:DATABASE|CONTROLFILE|SPFILE)\s+UNTIL\s+RESTORE\s+POINT$/i, () => identifierError(';', restorePointNames, end)],
+    [/^(?:RECOVER|RESTORE)\s+DATABASE\s+UNTIL\s+RESTORE\s+POINT\s+(\d+)$/i, match => identifierError('integer', restorePointNames, end - match[1].length)],
+    [/^SET\s+UNTIL\s+SEQUENCE\s+\d+\s+THREAD$/i, () => identifierError(';', 'integer, ', end)],
+    [/^SET\s+UNTIL\s+SEQUENCE\s+\d+\s+THREAD\s+\d+\s+([A-Za-z_]\w*)$/i, match => wordError(match[1], 'newline, ;', end - match[1].length)],
+    [/^RECOVER\s+DATABASE\s+UNTIL\s+AVAILABLE$/i, () => identifierError(';', 'redo', end)],
+    [/^(?:RECOVER|RESTORE)\s+DATABASE\s+UNTIL\s+SEQUENCE\s+\d+\s+THREAD$/i, () => identifierError(';', 'integer, ', end)],
+    [/^(?:RECOVER|RESTORE)\s+DATABASE\s+UNTIL\s+(?:SCN|SEQUENCE)\s+(?!\d)(\S+)$/i, match => wordError(match[1], 'integer, ', end - match[1].length)],
+    [/^(?:RECOVER|RESTORE)\s+DATABASE\s+UNTIL\s+TIME\s+(?!['"])(\S+)$/i, match => wordError(match[1], quotedTimes, end - match[1].length)],
+  ];
+  for (const [pattern, build] of rules) {
+    const match = pattern.exec(text);
+    if (match !== null) return build(match);
+  }
+  return null;
+}
+
+const BACKUP_AFTER_SCOPE_KEYWORDS = 'application, archivelog, auxiliary, backuppiece, backupset, backup, channel, controlfilecopy, copy, current, database, database root, datafilecopy, datafile, datapump, datapump backup, db_recovery_file_dest, delete, diskratio, filesperset, force, format, from, include, keep, maxsetsize, noexclude, nokeep, not, passwordfile, plus, pluggable, pool, raftlog, recovery, reuse, root, section, skip offline, skip readonly, skipinaccessible, spfile, tablespace, tag, to, xml backup, double-quoted-string, identifier, single-quoted-string, (, ;';
+const BACKUP_AFTER_CONTROLFILE_KEYWORDS = 'application, archivelog, auxiliary, backuppiece, backupset, backup, channel, controlfilecopy, copy, current, database, database root, datafilecopy, datafile, datapump, datapump backup, db_recovery_file_dest, delete, diskratio, filesperset, force, format, for, from, include, keep, maxsetsize, noexclude, nokeep, not, passwordfile, plus, pluggable, pool, raftlog, recovery, reuse, section, skip offline, skip readonly, skipinaccessible, spfile, tablespace, tag, to, xml backup, (, ;';
+const BACKUP_AFTER_LEVEL_KEYWORDS = 'all, application, archivelog, as, auxiliary, backuppiece, backupset, backup, channel, check, consistent, controlfilecopy, copies, copy, cumulative, current, database, database root, datafilecopy, datafile, datapump, datapump backup, db_file_name_convert, db_recovery_file_dest, device, diskratio, duration, filesperset, force, format, for, from, full, incremental, keep, maxsetsize, nochecksum, noexclude, nokeep, not, passwordfile, pluggable, pool, proxy, raftlog, recovery, reuse, section, skip offline, skip readonly, skipinaccessible, spfile, tablespace, tag, to, unplug into, validate, ';
+const BACKUP_AFTER_SCOPE_WORDS: ReadonlySet<string> = new Set(BACKUP_AFTER_SCOPE_KEYWORDS.split(', ').map(word => word.trim()));
+
+export function backupStrayWordError(statement: string): RmanError | null {
+  const text = statement.trim();
+  const word = (match: RegExpExecArray, group: number): { word: string; column: number } => ({ word: match[group], column: match[0].length - match[group].length + 1 });
+  const afterDatabase = /^BACKUP\s+DATABASE\s+(SKIP(?!\s+(?:OFFLINE|READONLY|INACCESSIBLE)\b)|MAXCORRUPT|DURATION|CHECK)\b/i.exec(text);
+  if (afterDatabase !== null) {
+    const found = word(afterDatabase, 1);
+    return identifierError(found.word.toLowerCase(), BACKUP_AFTER_SCOPE_KEYWORDS, found.column);
+  }
+  const afterScope = /^BACKUP\s+(ARCHIVELOG\s+ALL|SPFILE|CURRENT\s+CONTROLFILE)\s+([A-Za-z_][\w$#]*)$/i.exec(text);
+  const controlfile = afterScope !== null && /^CURRENT/i.test(afterScope[1]);
+  if (afterScope !== null && !BACKUP_AFTER_SCOPE_WORDS.has(afterScope[2].toLowerCase()) && !(controlfile && afterScope[2].toLowerCase() === 'for')) {
+    const found = word(afterScope, 2);
+    return identifierError('identifier', controlfile ? BACKUP_AFTER_CONTROLFILE_KEYWORDS : BACKUP_AFTER_CONTROLFILE_KEYWORDS.replace('force, format, for, from', 'force, format, from'), found.column, found.word);
+  }
+  const datafile = /^BACKUP\s+DATAFILE\s+([A-Za-z_][\w$#]*)$/i.exec(text);
+  if (datafile !== null) {
+    const found = word(datafile, 1);
+    return identifierError('identifier', 'double-quoted-string, integer, single-quoted-string', found.column, found.word);
+  }
+  const afterLevel = /^BACKUP\s+INCREMENTAL\s+LEVEL\s+\d+\s+([A-Za-z_][\w$#]*)$/i.exec(text);
+  if (afterLevel !== null && !BACKUP_AFTER_LEVEL_KEYWORDS.split(', ').includes(afterLevel[1].toLowerCase())) {
+    const found = word(afterLevel, 1);
+    return identifierError('identifier', BACKUP_AFTER_LEVEL_KEYWORDS, found.column, found.word);
+  }
+  const format = /^BACKUP\b.*?\bFORMAT\s+(\d+)\b/i.exec(text);
+  if (format !== null) return identifierError('integer', 'new, double-quoted-string, single-quoted-string, ', word(format, 1).column);
+  const filesPerSet = /^BACKUP\b.*?\bFILESPERSET\s+([A-Za-z_][\w$#]*)\b/i.exec(text);
+  if (filesPerSet !== null) {
+    const found = word(filesPerSet, 1);
+    return identifierError('identifier', 'integer, ', found.column, found.word);
+  }
+  return null;
 }
 
 export function configureSyntaxError(statement: string): RmanError | null {
@@ -249,8 +399,18 @@ export function configureSyntaxError(statement: string): RmanError | null {
     [/^CONFIGURE\s+DEVICE\s+TYPE\s+DISK\s+PARALLELISM$/i, () => identifierError(';', 'integer', end)],
     [/^CONFIGURE\s+DEVICE\s+TYPE\s+DISK\s+SPARSE$/i, () => identifierError(';', 'off, on', end)],
     [/^CONFIGURE\s+RETENTION\s+POLICY\s+TO\s+REDUNDANCY\s+([A-Za-z_]\w*)$/i, match => identifierError('identifier', 'integer, ', end - match[1].length, match[1])],
-    [/^CONFIGURE\s+RETENTION\s+POLICY\s+TO\s+NONE\s+([A-Za-z_]\w*)\b/i, match => identifierError(match[1].toLowerCase(), 'for, ;', match[0].length - match[1].length + 1)],
+    [/^CONFIGURE\s+RETENTION\s+POLICY\s+TO\s+NONE\s+([A-Za-z_]\w*)\b/i, match => wordError(match[1], 'for, ;', match[0].length - match[1].length + 1)],
     [/^CONFIGURE\s+BACKUP\s+OPTIMIZATION\s+(?!ON$|OFF$|CLEAR$)([A-Za-z_]\w*)$/i, match => identifierError('identifier', 'clear, off, on', end - match[1].length, match[1])],
+    [/^CONFIGURE\s+CONTROLFILE\s+AUTOBACKUP\s+(?!ON\b|OFF\b|CLEAR\b|FORMAT\b)([A-Za-z_]\w*)/i, match => wordError(match[1], 'clear, format, off, on', match[0].length - match[1].length + 1)],
+    [/^CONFIGURE\s+DEVICE\s+TYPE\s+DISK\s+BACKUP\s+TYPE\s+TO\s+(?!BACKUPSET\b|COMPRESSED\b|COPY\b)([A-Za-z_]\w*)/i, match => wordError(match[1], 'backupset, compressed, copy', match[0].length - match[1].length + 1)],
+    [/^CONFIGURE\s+ARCHIVELOG\s+DELETION\s+POLICY\s+TO\s+(?!APPLIED\b|BACKED\b|NONE\b|SHIPPED\b)([A-Za-z_]\w*)/i, match => wordError(match[1], 'applied, backed, none, shipped', match[0].length - match[1].length + 1)],
+    [/^CONFIGURE\s+ENCRYPTION\s+FOR\s+DATABASE\s+(?!ON\b|OFF\b|CLEAR\b)([A-Za-z_]\w*)/i, match => wordError(match[1], 'clear, off, on', match[0].length - match[1].length + 1)],
+    [/^CONFIGURE\s+MAXSETSIZE\s+TO\s+\d+(?![KMG]\b)([A-Za-z_]\w*)\b/i, match => wordError(match[1], 'for, g, k, m, ;', match[0].length - match[1].length + 1)],
+    [/^CONFIGURE\s+CHANNEL\s+\d+\s+DEVICE\s+TYPE\s+DISK$/i, () => identifierError(';', 'auxiliary, clear, connect, format, input, maxopenfiles, maxpiecesize, parms, rate, send, to', end)],
+    [/^CONFIGURE\s+(?:CONTROLFILE\s+AUTOBACKUP\s+FORMAT|DATAFILE\s+BACKUP\s+COPIES|ARCHIVELOG\s+BACKUP\s+COPIES)\s+(FOR)$/i, match => identifierError('for', 'for device', match[0].length - match[1].length + 1)],
+    [/^CONFIGURE\s+DB_UNIQUE_NAME\s+(?:'[^']*'|"[^"]*"|[A-Za-z_]\w*)$/i, () => identifierError(';', 'clear, connect', end)],
+    [/^CONFIGURE\s+DB_UNIQUE_NAME\s+(?:'[^']*'|"[^"]*"|[A-Za-z_]\w*)\s+CONNECT$/i, () => identifierError(';', 'identifier', end)],
+    [/^CONFIGURE\s+DB_UNIQUE_NAME\s+(?:'[^']*'|"[^"]*"|[A-Za-z_]\w*)\s+CONNECT\s+IDENTIFIER$/i, () => identifierError(';', 'double-quoted-string, single-quoted-string', end)],
     [/^CONFIGURE\s+EXCLUDE\s+(CLEAR)\b/i, match => identifierError('clear', 'for', match[0].length - match[1].length + 1)],
     [/^CONFIGURE\s+AUXNAME\s+FOR\s+DATAFILE\s+(ALL)\b/i, match => identifierError('all', 'double-quoted-string, integer, single-quoted-string', match[0].length - match[1].length + 1)],
   ];
@@ -266,12 +426,121 @@ export function releaseChannelNameError(statement: string): RmanError | null {
   return named === null ? null : identifierError('identifier', ';', statement.trimEnd().length - named[1].length + 1, named[1]);
 }
 
-export function strayWordStatementError(statement: string): RmanError | null {
-  const stray = keywordExpectationBefore(statement);
-  const offered = stray === undefined ? [] : stray.list.split(',').map(item => item.trim().split(/\s+/)[0].toLowerCase());
-  return stray === undefined || KNOWN_KEYWORDS.has(stray.word.toLowerCase()) || offered.includes(stray.word.toLowerCase())
+const KEYWORDS_ABSENT_FROM_THE_MEASURED_LISTS: ReadonlySet<string> = new Set(['service', 'plugin', 'xml', 'rman', 'blockrecover', 'transport', 'logseq', 'autolocate', 'orphan']);
+
+function strayWordAfterValue(statement: string, kind: 'identifier' | 'quoted' | 'integer' = 'identifier'): RmanError | null {
+  const stray = keywordExpectationAfterValue(statement, kind);
+  return stray === undefined || KNOWN_KEYWORDS.has(stray.word.toLowerCase()) || KEYWORDS_ABSENT_FROM_THE_MEASURED_LISTS.has(stray.word.toLowerCase())
     ? null
     : identifierError('identifier', stray.list, statement.trimEnd().length - stray.word.length + 1, stray.word);
+}
+
+export function trailingStrayWordError(statement: string): RmanError | null {
+  const stray = keywordExpectationBefore(statement);
+  const offered = stray === undefined ? [] : stray.list.split(',').map(item => item.trim().split(/\s+/)[0].toLowerCase());
+  return stray === undefined || KNOWN_KEYWORDS.has(stray.word.toLowerCase()) || KEYWORDS_ABSENT_FROM_THE_MEASURED_LISTS.has(stray.word.toLowerCase()) || offered.includes(stray.word.toLowerCase())
+    ? null
+    : identifierError('identifier', stray.list, statement.trimEnd().length - stray.word.length + 1, stray.word);
+}
+
+const FAILURE_ADVISOR_COMMANDS = /^(?:LIST|ADVISE|REPAIR|CHANGE)\s+FAILURE\b/i;
+
+const LITERAL_TOKEN_KINDS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/^'[^']*'$/, 'single-quoted-string'],
+  [/^"[^"]*"$/, 'double-quoted-string'],
+  [/^\d+$/, 'integer'],
+];
+
+function literalStrayError(statement: string, token: string): RmanError | null {
+  const kind = LITERAL_TOKEN_KINDS.find(([pattern]) => pattern.test(token))?.[1];
+  if (kind === undefined) return null;
+  const list = incompleteCommandExpectation(statement.trimEnd().slice(0, statement.trimEnd().length - token.length));
+  if (list === undefined) return null;
+  const words = list.split(',').map(entry => entry.trim());
+  if (words.includes(kind) || words.some(entry => !/^(?:[a-z_]+(?: [a-z_]+){0,2}|;|\(|identifier|integer|(?:single|double)-quoted-string|)$/.test(entry))) return null;
+  return identifierError(kind, list, statement.trimEnd().length - token.length + 1);
+}
+
+function valueKindBefore(prefix: string): 'identifier' | 'quoted' | 'integer' {
+  return /['"]$/.test(prefix) ? 'quoted' : /(?:^|\s)\d+$/.test(prefix) ? 'integer' : 'identifier';
+}
+
+function phraseWordsAfter(prefix: string, word: string, followingWords: ReadonlyArray<string>): number {
+  const list = incompleteCommandExpectation(prefix);
+  if (list === undefined) return 0;
+  for (const entry of list.split(',').map(item => item.trim().split(' '))) {
+    if (entry.length > 1 && entry[0] === word.toLowerCase() && entry.slice(1).every((expected, offset) => followingWords[offset]?.toLowerCase() === expected)) return entry.length - 1;
+  }
+  return 0;
+}
+
+const RESTORE_POINT_UNTIL = /\buntil\s+restore\s+point\s+(?:'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*)/gi;
+
+function restorePointAsScn(text: string): string {
+  return text.replace(RESTORE_POINT_UNTIL, matched => `until scn ${'5'.repeat(matched.length - 10)}`);
+}
+
+export function strayWordStatementError(statement: string): RmanError | null {
+  if (FAILURE_ADVISOR_COMMANDS.test(statement.trim())) return null;
+  const tokens = [...statement.matchAll(/'[^']*'|"[^"]*"|\S+/g)];
+  let exempt = 0;
+  for (const [position, token] of tokens.entries()) {
+    if (position === 0) continue;
+    if (token[0].includes(',')) return null;
+    if (exempt > 0) { exempt--; continue; }
+    const typed = statement.slice(0, (token.index ?? 0) + token[0].length);
+    const error = strayWordAt(typed, token[0]) ?? (restorePointAsScn(typed) === typed ? null : strayWordAt(restorePointAsScn(typed), token[0])) ?? strayWordAfterUntilValue(typed, token[0]) ?? strayWordAfterPreview(typed, token[0]);
+    if (error !== null) return error;
+    if (/^[A-Za-z_][\w$#]*$/.test(token[0])) exempt = phraseWordsAfter(typed.slice(0, typed.length - token[0].length).trim().replace(/\s+/g, ' ').toLowerCase(), token[0], tokens.slice(position + 1).map(next => next[0]));
+    if (token[0].toLowerCase() === 'until' && tokens[position + 1]?.[0].toLowerCase() === 'restore' && tokens[position + 2]?.[0].toLowerCase() === 'point') exempt = 3;
+  }
+  return null;
+}
+
+const RECOVER_AFTER_UNTIL_WORDS = 'allow, archivelog, auxiliary, check, clear, datapump, delete, drop, dump, exclude, file_name_convert, from, fromforeign, frompreplugin, from service, high, nonlogged, noparallel, noredo, notableimport, parallel, pfile, plugin dblink, plugin file, preview, remap, restore, section, skip offline, skip readonly, skip, snapshot, test, to restore point, undo, until restore point, until, using, validate, ;';
+
+const RESTORE_AFTER_PREVIEW_WORDS = 'asdecrypted, asencrypted, by, channel, check, device, file_name_convert, force, from, frompreplugin, from service, high, plugin tag, preview, recall, section, skip preplugin, skip readonly, summary, to restore point, to, until restore point, until, using, validate, ;';
+
+const UNTIL_VALUE_CLAUSE = /\buntil\s+(?:restore\s+point\s+(?:'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*)|scn\s+\d+|sequence\s+\d+(?:\s+thread\s+\d+)?|time\s+(?:'[^']*'|"[^"]*"))/i;
+
+function strayWordAfterUntilValue(typed: string, token: string): RmanError | null {
+  if (!/^[A-Za-z_][\w$#]*$/.test(token) || !/^(?:RESTORE|RECOVER)\s/i.test(typed)) return null;
+  if (/^(?:THREAD)$/i.test(token) && /\bsequence\s+\d+\s+thread$/i.test(typed)) return null;
+  const clause = UNTIL_VALUE_CLAUSE.exec(typed);
+  if (clause === null) return null;
+  const tail = typed.slice(clause.index + clause[0].length).trim();
+  if (tail !== token) return null;
+  const bySequence = /^until\s+sequence\s+\d+$/i.test(clause[0]);
+  const scoped = typed.replace(/^(RESTORE|RECOVER)\s+(?:TABLESPACE\s+\S+|DATAFILE\s+\d+)/i, '$1 database');
+  const view = scoped.replace(UNTIL_VALUE_CLAUSE, 'until restore point x');
+  const column = typed.length - token.length + 1;
+  const recovering = /^RECOVER\s/i.test(typed);
+  const offered = RECOVER_AFTER_UNTIL_WORDS.split(',').map(item => item.trim().split(/\s+/)[0].toLowerCase());
+  const error = recovering ? (offered.includes(token.toLowerCase()) ? null : wordError(token, RECOVER_AFTER_UNTIL_WORDS, column)) : strayWordAt(view, token);
+  if (error === null) return null;
+  return {
+    ...error,
+    message: error.message
+      .replace(/at line 1 column \d+/, `at line 1 column ${column}`)
+      .replace(/(, to restore point)/, bySequence ? ', thread$1' : '$1'),
+  };
+}
+
+const PREVIEW_TAIL = /^(RESTORE|RECOVER)\s+DATABASE(?:\s+UNTIL\s+(?:RESTORE\s+POINT\s+(?:'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*)|SCN\s+\d+|SEQUENCE\s+\d+(?:\s+THREAD\s+\d+)?|TIME\s+(?:'[^']*'|"[^"]*")))?\s+PREVIEW(?:\s+(?:SUMMARY|RECALL))?\s+([A-Za-z_][\w$#]*)$/i;
+const RECOVER_AFTER_PREVIEW_WORDS = 'allow, archivelog, auxiliary, by, check, clear, datapump, delete, drop, dump, exclude, file_name_convert, from, frompreplugin, from service, nonlogged, noparallel, noredo, notableimport, parallel, pfile, plugin dblink, plugin file, plugin tag, preview, recall, remap, restore, section, skip offline, skip readonly, summary, test, to, undo, using, validate, comma, ;';
+
+function strayWordAfterPreview(typed: string, token: string): RmanError | null {
+  const match = PREVIEW_TAIL.exec(typed);
+  if (match === null) return null;
+  const list = /^RESTORE$/i.test(match[1]) ? RESTORE_AFTER_PREVIEW_WORDS : RECOVER_AFTER_PREVIEW_WORDS;
+  const offered = list.split(',').map(item => item.trim().split(/\s+/)[0].toLowerCase());
+  return offered.includes(token.toLowerCase()) ? null : wordError(token, list, typed.length - token.length + 1);
+}
+
+function strayWordAt(truncated: string, token: string): RmanError | null {
+  const isWord = /^[A-Za-z_][\w$#]*$/.test(token);
+  if (LITERAL_TOKEN_KINDS.some(([pattern]) => pattern.test(token))) return literalStrayError(truncated, token);
+  return isWord ? trailingStrayWordError(truncated) ?? strayWordAfterValue(truncated, valueKindBefore(truncated.slice(0, truncated.length - token.length).trimEnd())) : null;
 }
 
 const BODY_KEYWORDS: ReadonlySet<string> = new Set(RMAN_SCRIPT_BODY_KEYWORDS.split(',').map(word => word.trim().toLowerCase()).filter(word => word !== ''));
@@ -283,6 +552,10 @@ function bodyStack(found: string, list: string, line: number, column: number, ba
     ...(bad === undefined ? [] : [rmanMessage(RMAN_ERRORS.RMAN_01008_BAD_IDENTIFIER, bad)]),
     rmanMessage(RMAN_ERRORS.RMAN_01007_AT, line, column),
   );
+}
+
+export function emptyBlockError(column: number): RmanError {
+  return bodyStack('}', RMAN_SCRIPT_BODY_KEYWORDS, 1, column);
 }
 
 export function runBodySyntaxError(body: string, firstLine: number, firstColumn: number): RmanError | null {
@@ -300,6 +573,7 @@ export function runBodySyntaxError(body: string, firstLine: number, firstColumn:
       if (start < 0) { start = i; startLine = line; startColumn = column; }
       quote = ch;
     } else if (ch === ';') {
+      if (start < 0) return bodyStack(';', RMAN_SCRIPT_BODY_KEYWORDS, line, column);
       if (start >= 0) {
         const error = runStatementError(body.slice(start, i), startLine, startColumn, line, column);
         if (error !== null) return error;
@@ -313,6 +587,11 @@ export function runBodySyntaxError(body: string, firstLine: number, firstColumn:
   return null;
 }
 
+const IN_BLOCK_INCOMPLETE_LISTS: Readonly<Record<string, string>> = {
+  'allocate channel': 'channel_id, double-quoted-string, identifier, single-quoted-string, ',
+  'switch datafile': 'all, double-quoted-string, integer, single-quoted-string',
+};
+
 function runStatementError(statement: string, line: number, column: number, endLine: number, endColumn: number): RmanError | null {
   const text = statement.trim();
   const first = /^\S+/.exec(text)?.[0] ?? '';
@@ -322,7 +601,11 @@ function runStatementError(statement: string, line: number, column: number, endL
     return bodyStack('identifier', RMAN_SCRIPT_BODY_KEYWORDS, line, column, first);
   }
   if (line !== endLine) return null;
+  const normalized = text.replace(/\s+/g, ' ').toLowerCase();
+  const inBlockList = IN_BLOCK_INCOMPLETE_LISTS[normalized];
+  if (inBlockList !== undefined) return bodyStack(';', inBlockList, endLine, endColumn);
   const expected = incompleteCommandExpectation(text);
   if (expected !== undefined) return bodyStack(';', expected, endLine, endColumn);
-  return null;
+  const gate = statementGateError(text) ?? (/^(?:ALLOCATE|RELEASE)\b/i.test(text) ? trailingStrayWordError(text) : strayWordStatementError(text));
+  return gate === null ? null : shiftedToStatement(/^DELETE\b/i.test(text) ? withoutWords(gate, ['global', 'script']) : gate, line, column);
 }

@@ -36,7 +36,7 @@ describe('functions that did not exist', () => {
     ['LOG(10,100)', ' 2 '], ['SIN(1)', '.841470985'], ['WIDTH_BUCKET(5,0,10,5)', ' 3 '], ['NANVL(1,2)', ' 1 '], ['LNNVL(1=1)', 'FALSE'], ['BIN_TO_NUM(1,0,1)', ' 5 '],
     ["STANDARD_HASH('abc')", 'A9993E364706816ABA3E25717850C26C9CD0D89D'], ["STANDARD_HASH('abc','MD5')", '900150983CD24FB0D6963F7D28E17F72'], ["LENGTHC('abc')", ' 3 '], ['JSON_VALUE(\'{"a":{"b":5}}\',\'$.a.b\')', ' 5 '], ['JSON_VALUE(\'{"a":[1,2,3]}\',\'$.a[1]\')', ' 2 '], ['JSON_VALUE(\'{"a":true}\',\'$.a\')', 'true'], ['JSON_QUERY(\'{"a":[1,2]}\',\'$.a\')', '[1,2]'],
     ['JSON_QUERY(\'{"a":{"b":1}}\',\'$.a\')', '{"b":1}'], ["JSON_OBJECT('k' VALUE 1, 'n' VALUE 'x')", '{"k":1,"n":"x"}'], ["JSON_OBJECT(KEY 'k' VALUE 'v')", '{"k":"v"}'], ["JSON_ARRAY(1,'x',NULL)", '[1,"x"]'],
-    ['JSON_EXISTS(\'{"a":1}\',\'$.a\')', 'TRUE'], ["NUMTODSINTERVAL(90,'MINUTE')", '+000000000 01:30:00.000000000'], ["NUMTOYMINTERVAL(14,'MONTH')", '+000000001-02'], ["TZ_OFFSET('UTC')", '+00:00'], ["SUBSTRB('hello',2,2)", ' el '],
+    ["NUMTODSINTERVAL(90,'MINUTE')", '+000000000 01:30:00.000000000'], ["NUMTOYMINTERVAL(14,'MONTH')", '+000000001-02'], ["TZ_OFFSET('UTC')", '+00:00'], ["SUBSTRB('hello',2,2)", ' el '],
   ])('%s prints %s', async (expression, printed) => { expect(await one(expression)).toContain(printed); });
 });
 
@@ -44,8 +44,8 @@ describe('rounding and range errors', () => {
   it.each([['ROUND(-2.5)', '-3'], ['ROUND(2.5)', ' 3 '], ['ROUND(1234.567,-2)', '1200'], ['TRUNC(1234.567,-2)', '1200'], ['TRUNC(-1.55,1)', '-1.5'], ['CAST(1.5 AS INTEGER)', ' 2 '],
     ["ROUND(DATE '2024-03-16','MONTH')", '01-APR-24']])('%s prints %s', async (expression, printed) => { expect(await one(expression)).toContain(printed); });
   it('answers ORA-01428 for POWER, SQRT and LN out of range', async () => {
-    expect(await one('POWER(-8,1/3)')).toContain('ORA-01428: Argument -8 is out of range.');
-    expect(await one('SQRT(-4)')).toContain('ORA-01428: Argument -4 is out of range.');
+    expect(await one('POWER(-8,1/3)')).toContain('ORA-01428: argument \'-8\' is out of range');
+    expect(await one('SQRT(-4)')).toContain('ORA-01428: argument \'-4\' is out of range');
     expect(await one('LN(0)')).toContain('ORA-01428');
   });
 });

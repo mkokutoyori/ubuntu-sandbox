@@ -118,6 +118,7 @@ export interface IRmanOracleContext {
   archiveCurrentLog?(): boolean;
   /** Whether a datafile is offline (its own flag or its tablespace's): a restore of an online file under an open database is refused. */
   isDatafileOffline?(fileNo: number): boolean;
+  isOpenReadOnly?(): boolean;
   /** Marks a datafile as restored from a backup older than the control file (needs media recovery) or recovered. */
   setDatafileNeedsRecovery?(fileNo: number, needsRecovery: boolean): void;
   /**
@@ -130,8 +131,11 @@ export interface IRmanOracleContext {
   receiveDatafile?(datafile: ShippedDatafile): Result<void, RmanError>;
   checkpointDatafiles?(): void;
   getCurrentScn?(): number;
+  getCheckpointScn?(): number;
+  getCheckpointTime?(): Date;
   markIncompleteRecovery?(): void;
   readSpfile?(): string | null;
+  getRestorePoints?(): ReadonlyArray<{ name: string; scn: number; time: Date; guarantee: boolean }>;
   getIncarnations?(): ReadonlyArray<{ key: number; resetScn: number; resetTime: Date; status: 'CURRENT' | 'PARENT' }>;
   runSqlStatement?(statement: string): SqlStatementOutcome;
   recordBackupPiece?(piece: RecordedBackupPiece): void;
