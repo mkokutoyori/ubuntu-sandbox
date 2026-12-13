@@ -1,4 +1,4 @@
-import { ORACLE_ERRORS, oracleErrorCode } from '../OracleConfig';
+import { ORACLE_ERRORS, oracleError, oracleErrorCode } from '../OracleConfig';
 import { oracleFailure } from '../OracleFailure';
 import { rowidFormat } from '../executor/RowId';
 import { RawValue, rawCell } from './RawValue';
@@ -13,6 +13,16 @@ const num = (value: CellValue): number => Number(value);
 const unary = (fn: (n: number) => number) => ([v]: CellValue[]): CellValue => (v == null ? null : fn(num(v)));
 const outOfRange = (value: number): never => { throw new OracleError(1428, `argument '${value}' is out of range`); };
 
+const rawBytes = (v: unknown): number[] => (String(v).match(/../g) ?? []).map(pair => parseInt(pair, 16));
+const bytesToRaw = (bytes: ArrayLike<number>): CellValue => rawCell(Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('').toUpperCase());
+const bitwiseRaw = (a: unknown, b: unknown, combine: (x: number, y: number) => number): CellValue => {
+  if (a == null || b == null) return null;
+  const left = rawBytes(a);
+  const right = rawBytes(b);
+  const shorter = Math.min(left.length, right.length);
+  const longer = left.length >= right.length ? left : right;
+  return bytesToRaw(longer.map((byte, i) => (i < shorter ? combine(left[i], right[i]) : byte)));
+};
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const NUMTO_INTERVAL_PRECISION = 9;
@@ -279,6 +289,59 @@ export const extendedFunctions: SqlFunctionBundle = {
   },
 
   'UTL_RAW.CAST_TO_RAW': ([v]) => (v == null ? null : rawCell([...encoder.encode(String(v))].map(b => b.toString(16).padStart(2, '0')).join(''))),
+  'UTL_RAW.CONCAT': args => (args.some(v => v == null) ? null : rawCell(args.map(String).join(''))),
+  'UTL_RAW.SUBSTR': ([v, position, length]) => {
+    if (v == null || position == null) return null;
+    const bytes = rawBytes(v);
+    const requested = Number(position) === 0 ? 1 : Number(position);
+    const start = requested > 0 ? requested - 1 : bytes.length + requested;
+    if (start < 0 || start >= bytes.length || (length != null && Number(length) <= 0)) {
+      throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_06502), `${oracleError(ORACLE_ERRORS.ORA_06502, '').replace(/^ORA-\d+: /, '')}\nORA-06512: at "SYS.UTL_RAW", line 380\nORA-06512: at line 1`);
+    }
+    return bytesToRaw(bytes.slice(start, length == null ? undefined : start + Number(length)));
+  },
+  'UTL_RAW.BIT_AND': ([a, b]) => bitwiseRaw(a, b, (x, y) => x & y),
+  'UTL_RAW.BIT_OR': ([a, b]) => bitwiseRaw(a, b, (x, y) => x | y),
+  'UTL_RAW.BIT_XOR': ([a, b]) => bitwiseRaw(a, b, (x, y) => x ^ y),
+  'UTL_RAW.REVERSE': ([v]) => (v == null ? null : bytesToRaw(rawBytes(v).reverse())),
+  'UTL_RAW.COMPARE': ([a, b, pad]) => {
+    if (a == null || b == null) return null;
+    const left = rawBytes(a);
+    const right = rawBytes(b);
+    const filler = pad == null ? 0 : rawBytes(pad)[0] ?? 0;
+    for (let i = 0; i < Math.max(left.length, right.length); i++) {
+      if ((left[i] ?? filler) !== (right[i] ?? filler)) return i + 1;
+    }
+    return 0;
+  },
+  'UTL_RAW.CAST_TO_BINARY_INTEGER': ([v, endianness]) => {
+    if (v == null) return null;
+    const bytes = rawBytes(v).slice(0, 4);
+    const ordered = Number(endianness) === 2 ? bytes.reverse() : bytes;
+    return ordered.reduce((acc, byte) => acc * 256 + byte, 0) | 0;
+  },
+  'UTL_RAW.CAST_FROM_BINARY_INTEGER': ([v, endianness]) => {
+    if (v == null) return null;
+    const bytes = [24, 16, 8, 0].map(shift => (Number(v) >> shift) & 0xff);
+    return bytesToRaw(Number(endianness) === 2 ? bytes.reverse() : bytes);
+  },
+  'UTL_ENCODE.BASE64_ENCODE': ([v]) => (v == null ? null : bytesToRaw(encoder.encode(btoa(String.fromCharCode(...rawBytes(v)))))),
+  'UTL_ENCODE.BASE64_DECODE': ([v]) => (v == null ? null : bytesToRaw([...atob(decoder.decode(Uint8Array.from(rawBytes(v))))].map(c => c.charCodeAt(0)))),
+  'UTL_I18N.STRING_TO_RAW': ([v, charset]) => {
+    if (v == null) return null;
+    const name = charset == null ? 'AL32UTF8' : String(charset).toUpperCase();
+    if (name === 'AL32UTF8' || name === 'UTF8') return bytesToRaw(encoder.encode(String(v)));
+    if (name === 'WE8ISO8859P1' || name === 'US7ASCII') return bytesToRaw([...String(v)].map(c => (c.charCodeAt(0) < (name === 'US7ASCII' ? 128 : 256) ? c.charCodeAt(0) : 0x3f)));
+    return null;
+  },
+  'DBMS_LOB.COMPARE': ([a, b, amount, offsetA, offsetB]) => {
+    if (a == null || b == null) return null;
+    const unit = a instanceof RawValue ? 2 : 1;
+    const slice = (v: unknown, offset: unknown) => String(v).slice((Number(offset ?? 1) - 1) * unit, amount == null ? undefined : (Number(offset ?? 1) - 1 + Number(amount)) * unit);
+    const left = slice(a, offsetA);
+    const right = slice(b, offsetB);
+    return left < right ? -1 : left > right ? 1 : 0;
+  },
   'UTL_RAW.LENGTH': ([v]) => (v == null ? null : String(v).length / 2),
   EMPTY_CLOB: () => '',
   EMPTY_BLOB: () => rawCell(''),
@@ -310,10 +373,14 @@ export const extendedFunctions: SqlFunctionBundle = {
   },
   'DBMS_ASSERT.SIMPLE_SQL_NAME': ([v]) => {
     if (v == null) return null;
-    if (!/^[A-Za-z][\w$#]*$/.test(String(v)) && !/^"[^"]+"$/.test(String(v))) throw new OracleError(44003, 'invalid SQL name');
+    if (!/^[A-Za-z][\w$#]*$/.test(String(v)) && !/^"[^"]+"$/.test(String(v))) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_44003), `${ORACLE_ERRORS.ORA_44003.replace(/^ORA-\d+: /, '')}\nORA-06512: at "SYS.DBMS_ASSERT", line 215`);
     return String(v);
   },
-  'DBMS_ASSERT.ENQUOTE_LITERAL': ([v]) => (v == null ? null : `'${String(v).replace(/'/g, "''")}'`),
+  'DBMS_ASSERT.ENQUOTE_LITERAL': ([v]) => {
+    if (v == null) return null;
+    if (/(^|[^'])'('')*([^']|$)/.test(String(v))) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_06502), `${oracleError(ORACLE_ERRORS.ORA_06502, '').replace(/^ORA-\d+: /, '')}\nORA-06512: at "SYS.DBMS_ASSERT", line 493\nORA-06512: at "SYS.DBMS_ASSERT", line 583`);
+    return `'${String(v)}'`;
+  },
   'DBMS_ASSERT.ENQUOTE_NAME': ([v, capitalize]) => (v == null ? null : `"${capitalize === false ? String(v) : String(v).toUpperCase()}"`),
 
   LNNVL: ([condition]) => condition !== true && condition !== 1,
