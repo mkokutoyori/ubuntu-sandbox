@@ -354,6 +354,8 @@ export class InstanceAdminExecutor {
   }
 
   private applyDatafileResize(path: string, size: string): void {
+    const owner = this.storage.getAllTablespaces().find((candidate) => candidate.datafiles.some((file) => file.path === path));
+    if (owner?.status === 'READ ONLY') throw oracleFailure(ORACLE_ERRORS.ORA_02495, path, owner.name);
     const ts = this.storage.resizeDatafile(path, size);
     if (!ts) throw new OracleError(1516, oracleError(ORACLE_ERRORS.ORA_01516, path).replace(/^ORA-\d+: /, ''));
     this.bus.publish({
@@ -507,7 +509,7 @@ export class InstanceAdminExecutor {
           for (const file of storage.listDatafiles().filter((candidate) => candidate.tablespace === ts.name)) this.requireDatafileUsable(file.fileNo, file.path);
           for (const entry of ts.datafiles) entry.offline = false;
         }
-        if (storage.setTablespaceStatus(name, 'ONLINE')) publishStatus(old, 'ONLINE');
+        if (!(action.kind === 'ONLINE' && old === 'READ ONLY') && storage.setTablespaceStatus(name, 'ONLINE')) publishStatus(old, 'ONLINE');
         return;
       }
       case 'OFFLINE': {
@@ -515,7 +517,7 @@ export class InstanceAdminExecutor {
         if (action.mode === 'IMMEDIATE' && !this.instance.archiveLogMode) {
           throw new OracleError(1145, 'offline immediate disallowed unless media recovery enabled');
         }
-        if (storage.setTablespaceStatus(name, 'OFFLINE')) publishStatus(old, 'OFFLINE');
+        if (old !== 'READ ONLY' && storage.setTablespaceStatus(name, 'OFFLINE')) publishStatus(old, 'OFFLINE');
         return;
       }
       case 'READ_ONLY': {

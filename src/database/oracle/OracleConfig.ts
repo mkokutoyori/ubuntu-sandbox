@@ -118,6 +118,7 @@ export const ORACLE_ERRORS = {
   ORA_01119: "ORA-01119: error in creating database file '%s'",
   ORA_17610: "ORA-17610: file '%s' does not exist and no size specified",
   ORA_42310: 'ORA-42310: Implementation restriction: this operation is only permitted on Editioning views',
+  ORA_02495: 'ORA-02495: cannot resize file %s, tablespace %s is read only',
   ORA_01516: 'ORA-01516: nonexistent log file, data file, or temporary file "%s" in the current container',
   ORA_02216: 'ORA-02216: tablespace name expected',
   ORA_02017: 'ORA-02017: integer value required',
