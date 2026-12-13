@@ -33,6 +33,7 @@ export const stringFunctions: SqlFunctionBundle = {
   SUBSTR: ([v, startArg, lenArg]) => withText(v, str => {
     let start = Number(startArg);
     const len = lenArg != null ? Number(lenArg) : undefined;
+    if (len !== undefined && len < 1) return null;
     if (start < 0) start = str.length + start + 1;
     if (start === 0) start = 1;
     const jsStart = start - 1;
@@ -103,7 +104,7 @@ export const stringFunctions: SqlFunctionBundle = {
     padTo(str, Number(lenArg), padArg != null ? String(padArg) : ' ', false)),
 
   REPLACE: ([v, search, replacement]) => withText(v, str =>
-    str.replaceAll(String(search ?? ''), String(replacement ?? ''))),
+    search == null || String(search) === '' ? str : str.replaceAll(String(search), String(replacement ?? ''))),
 
   CONCAT: ([a, b]) => (a != null ? implicitCharacterText(a) : '') + (b != null ? implicitCharacterText(b) : ''),
 

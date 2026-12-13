@@ -1389,7 +1389,7 @@ describe('24. SYSDATE / TIMESTAMP arithmetic across views', () => {
 describe('25. SYS_CONTEXT and USERENV', () => {
   it.each<Case>([
     // Authentication-related attributes — concrete expected token sets.
-    { sql: "SELECT SYS_CONTEXT('USERENV','AUTHENTICATION_TYPE') FROM dual;",          want: /\b(DATABASE|EXTERNAL|GLOBAL|OS|SYSDBA)\b/i },
+    { sql: "SELECT SYS_CONTEXT('USERENV','AUTHENTICATION_METHOD') FROM dual;",          want: /\b(DATABASE|EXTERNAL|GLOBAL|OS|SYSDBA)\b/i },
     { sql: "SELECT SYS_CONTEXT('USERENV','AUTHENTICATED_IDENTITY') FROM dual;",       want: /\S/ },
     { sql: "SELECT SYS_CONTEXT('USERENV','BG_JOB_ID') FROM dual;",                    want: /\b(\d+|)\b/ },
     { sql: "SELECT SYS_CONTEXT('USERENV','CLIENT_IDENTIFIER') FROM dual;",            want: /\b\S*\b/ },
