@@ -18,14 +18,14 @@ import { likeToRegExp, parseArchivedLogRange, selectArchivedLogs, timesBackedUp,
 import { renderTable, type TableColumn, type TableStyle } from '@/network/devices/shells/cli/TextTable';
 import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { unknownTargetFailure } from '../core/unknownTarget';
-import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import { controlfileCopyLines, datafileCopyLines, NO_ARCHIVED_LOG, NO_CONTROLFILE_COPY, NO_FOREIGN_ARCHIVED_LOG, NO_DATAFILE_COPY, selectControlfileCopies, selectDatafileCopies } from '../core/datafileCopyListing';
 
 const RMAN_TABLE: TableStyle = { gap: 1, rule: true };
 
 export const LIST_BACKUP_SCOPE = 'DATABASE|DATAFILE\\s+\\d+(?:\\s*,\\s*\\d+)*|TABLESPACE\\s+\\w[\\w$#]*(?:\\s*,\\s*\\w[\\w$#]*)*|ARCHIVELOG ALL|CONTROLFILE|SPFILE';
 
-export type ListVariant = 'LIKE_REFUSED' | 'COPY_FILTERED' | 'SUMMARY' | 'DETAIL' | 'OF' | 'BY_FILE' | 'ARCHIVELOG' | 'EXPIRED' | 'EXPIRED_COPY' | 'COPY' | 'COPY_RECOVERABLE' | 'INCARNATION' | 'TAG' | 'BACKUPSET' | 'RESTORE_POINT' | 'PLUGGABLE' | 'FOREIGN_ARCHIVELOG' | 'EXPIRED_DATAFILECOPY' | 'DATAFILECOPY_KEY';
+export type ListVariant = 'LIKE_REFUSED' | 'COPY_FILTERED' | 'SUMMARY' | 'DETAIL' | 'OF' | 'BY_FILE' | 'ARCHIVELOG' | 'EXPIRED' | 'EXPIRED_COPY' | 'COPY' | 'COPY_RECOVERABLE' | 'INCARNATION' | 'TAG' | 'BACKUPSET' | 'RESTORE_POINT' | 'PLUGGABLE' | 'FOREIGN_ARCHIVELOG' | 'EXPIRED_DATAFILECOPY' | 'DATAFILECOPY_KEY' | 'DATAFILECOPY_NAME' | 'DATAFILECOPY_LIKE';
 
 export function backsUp(set: BackupSet, specification: string, tablespaceFiles: ReadonlySet<number>): boolean {
   if (/^TABLESPACE\s+\S+/i.test(specification)) return set.datafiles.some(entry => tablespaceFiles.has(entry.fileNo));
@@ -145,6 +145,16 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       const expiredSets = snap.value.sets.filter(set => expiredKeys.has(set.bsKey));
       if (expiredSets.length === 0) return ok(['specification does not match any backup in the repository', '']);
       return ok((args[0] ?? '').toUpperCase() === 'SUMMARY' ? backupSummaryLines(expiredSets, ctx) : this._detail(expiredSets, ctx));
+    }
+    if (this.variant === 'DATAFILECOPY_NAME' || this.variant === 'DATAFILECOPY_LIKE') {
+      const text = (args[0] ?? '').replace(/^'|'$/g, '');
+      const all = selectDatafileCopies(snap.value.sets, ctx, {});
+      const absolute = text.startsWith('/') ? text : `${ORACLE_CONFIG.HOME}/dbs/${text}`;
+      const matches = this.variant === 'DATAFILECOPY_NAME' ? (set: BackupSet): boolean => set.pieces.some(piece => piece.path === absolute) : ((): ((set: BackupSet) => boolean) => { const pattern = likeToRegExp(text); return set => set.pieces.some(piece => pattern.test(piece.path)); })();
+      const found = all.filter(matches);
+      if (found.length > 0) return ok([...datafileCopyLines(found, ctx), '']);
+      if (this.variant === 'DATAFILECOPY_LIKE') return ok([NO_DATAFILE_COPY, '']);
+      return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(ctx))), RMAN_ERRORS.RMAN_20230, rmanMessage(RMAN_ERRORS.RMAN_06015, absolute)));
     }
     if (this.variant === 'DATAFILECOPY_KEY') {
       const key = Number(args[0]);

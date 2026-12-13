@@ -327,6 +327,8 @@ export function untilClauseError(statement: string): RmanError | null {
     [/^(?:RECOVER|RESTORE)\s+DATABASE\s+UNTIL\s+(?:SCN|SEQUENCE)$/i, () => identifierError(';', 'integer, ', end)],
     [/^(?:RECOVER|RESTORE)\s+DATABASE\s+UNTIL\s+RESTORE\s+POINT$/i, () => identifierError(';', restorePointNames, end)],
     [/^(?:RECOVER|RESTORE)\s+DATABASE\s+UNTIL\s+RESTORE\s+POINT\s+(\d+)$/i, match => identifierError('integer', restorePointNames, end - match[1].length)],
+    [/^SET\s+UNTIL\s+SEQUENCE\s+\d+\s+THREAD$/i, () => identifierError(';', 'integer, ', end)],
+    [/^SET\s+UNTIL\s+SEQUENCE\s+\d+\s+THREAD\s+\d+\s+([A-Za-z_]\w*)$/i, match => wordError(match[1], 'newline, ;', end - match[1].length)],
     [/^RECOVER\s+DATABASE\s+UNTIL\s+AVAILABLE$/i, () => identifierError(';', 'redo', end)],
     [/^(?:RECOVER|RESTORE)\s+DATABASE\s+UNTIL\s+SEQUENCE\s+\d+\s+THREAD$/i, () => identifierError(';', 'integer, ', end)],
     [/^(?:RECOVER|RESTORE)\s+DATABASE\s+UNTIL\s+(?:SCN|SEQUENCE)\s+(?!\d)(\S+)$/i, match => wordError(match[1], 'integer, ', end - match[1].length)],
@@ -476,7 +478,7 @@ export function strayWordStatementError(statement: string): RmanError | null {
     if (token[0].includes(',')) return null;
     if (exempt > 0) { exempt--; continue; }
     const typed = statement.slice(0, (token.index ?? 0) + token[0].length);
-    const error = strayWordAt(typed, token[0]) ?? (restorePointAsScn(typed) === typed ? null : strayWordAt(restorePointAsScn(typed), token[0])) ?? strayWordAfterUntilValue(typed, token[0]);
+    const error = strayWordAt(typed, token[0]) ?? (restorePointAsScn(typed) === typed ? null : strayWordAt(restorePointAsScn(typed), token[0])) ?? strayWordAfterUntilValue(typed, token[0]) ?? strayWordAfterPreview(typed, token[0]);
     if (error !== null) return error;
     if (/^[A-Za-z_][\w$#]*$/.test(token[0])) exempt = phraseWordsAfter(typed.slice(0, typed.length - token[0].length).trim().replace(/\s+/g, ' ').toLowerCase(), token[0], tokens.slice(position + 1).map(next => next[0]));
     if (token[0].toLowerCase() === 'until' && tokens[position + 1]?.[0].toLowerCase() === 'restore' && tokens[position + 2]?.[0].toLowerCase() === 'point') exempt = 3;
@@ -486,13 +488,17 @@ export function strayWordStatementError(statement: string): RmanError | null {
 
 const RECOVER_AFTER_UNTIL_WORDS = 'allow, archivelog, auxiliary, check, clear, datapump, delete, drop, dump, exclude, file_name_convert, from, fromforeign, frompreplugin, from service, high, nonlogged, noparallel, noredo, notableimport, parallel, pfile, plugin dblink, plugin file, preview, remap, restore, section, skip offline, skip readonly, skip, snapshot, test, to restore point, undo, until restore point, until, using, validate, ;';
 
+const RESTORE_AFTER_PREVIEW_WORDS = 'asdecrypted, asencrypted, by, channel, check, device, file_name_convert, force, from, frompreplugin, from service, high, plugin tag, preview, recall, section, skip preplugin, skip readonly, summary, to restore point, to, until restore point, until, using, validate, ;';
+
 const UNTIL_VALUE_CLAUSE = /\buntil\s+(?:restore\s+point\s+(?:'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*)|scn\s+\d+|sequence\s+\d+(?:\s+thread\s+\d+)?|time\s+(?:'[^']*'|"[^"]*"))/i;
 
 function strayWordAfterUntilValue(typed: string, token: string): RmanError | null {
   if (!/^[A-Za-z_][\w$#]*$/.test(token) || !/^(?:RESTORE|RECOVER)\s/i.test(typed)) return null;
   if (/^(?:THREAD)$/i.test(token) && /\bsequence\s+\d+\s+thread$/i.test(typed)) return null;
   const clause = UNTIL_VALUE_CLAUSE.exec(typed);
-  if (clause === null || typed.slice(clause.index + clause[0].length).trim() !== token) return null;
+  if (clause === null) return null;
+  const tail = typed.slice(clause.index + clause[0].length).trim();
+  if (tail !== token) return null;
   const bySequence = /^until\s+sequence\s+\d+$/i.test(clause[0]);
   const scoped = typed.replace(/^(RESTORE|RECOVER)\s+(?:TABLESPACE\s+\S+|DATAFILE\s+\d+)/i, '$1 database');
   const view = scoped.replace(UNTIL_VALUE_CLAUSE, 'until restore point x');
@@ -507,6 +513,17 @@ function strayWordAfterUntilValue(typed: string, token: string): RmanError | nul
       .replace(/at line 1 column \d+/, `at line 1 column ${column}`)
       .replace(/(, to restore point)/, bySequence ? ', thread$1' : '$1'),
   };
+}
+
+const PREVIEW_TAIL = /^(RESTORE|RECOVER)\s+DATABASE(?:\s+UNTIL\s+(?:RESTORE\s+POINT\s+(?:'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*)|SCN\s+\d+|SEQUENCE\s+\d+(?:\s+THREAD\s+\d+)?|TIME\s+(?:'[^']*'|"[^"]*")))?\s+PREVIEW(?:\s+(?:SUMMARY|RECALL))?\s+([A-Za-z_][\w$#]*)$/i;
+const RECOVER_AFTER_PREVIEW_WORDS = 'allow, archivelog, auxiliary, by, check, clear, datapump, delete, drop, dump, exclude, file_name_convert, from, frompreplugin, from service, nonlogged, noparallel, noredo, notableimport, parallel, pfile, plugin dblink, plugin file, plugin tag, preview, recall, remap, restore, section, skip offline, skip readonly, summary, test, to, undo, using, validate, comma, ;';
+
+function strayWordAfterPreview(typed: string, token: string): RmanError | null {
+  const match = PREVIEW_TAIL.exec(typed);
+  if (match === null) return null;
+  const list = /^RESTORE$/i.test(match[1]) ? RESTORE_AFTER_PREVIEW_WORDS : RECOVER_AFTER_PREVIEW_WORDS;
+  const offered = list.split(',').map(item => item.trim().split(/\s+/)[0].toLowerCase());
+  return offered.includes(token.toLowerCase()) ? null : wordError(token, list, typed.length - token.length + 1);
 }
 
 function strayWordAt(truncated: string, token: string): RmanError | null {
