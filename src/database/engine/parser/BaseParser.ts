@@ -2899,6 +2899,10 @@ export abstract class BaseParser {
       const negated = this.matchKeyword('NOT');
       if (this.matchWord('NAN')) return { type: 'IsFloatingClassExpr', position: pos, expr: left, negated, floatingClass: 'NAN' };
       if (this.matchWord('INFINITE')) return { type: 'IsFloatingClassExpr', position: pos, expr: left, negated, floatingClass: 'INFINITE' };
+      if (this.matchWord('JSON')) {
+        while (['STRICT', 'LAX', 'WITH', 'WITHOUT', 'UNIQUE', 'KEYS', 'SCALARS', 'ARRAY', 'OBJECT', 'VALUE'].includes(this.current().value.toUpperCase()) && !this.check(TokenType.EOF)) this.advance();
+        return { type: 'FunctionCall', position: pos, name: negated ? 'IS_NOT_JSON' : 'IS_JSON', args: [left] };
+      }
       this.expectKeyword('NULL');
       return { type: 'IsNullExpr', position: pos, expr: left, negated };
     }
@@ -3228,6 +3232,8 @@ export abstract class BaseParser {
       const distinct = this.matchKeyword('DISTINCT') || this.matchKeyword('UNIQUE');
       if (!distinct) this.matchKeyword('ALL');
       let args: Expression[] = [];
+      let conversionDefault: Expression | undefined;
+      let listaggOverflow: { truncate: boolean; indicator: string; withCount: boolean } | undefined;
       if (!this.check(TokenType.RPAREN)) {
         // Special case: COUNT(*)
         if (this.check(TokenType.STAR) && this.peekNext()?.type === TokenType.RPAREN) {
@@ -3246,13 +3252,38 @@ export abstract class BaseParser {
         } else {
           args = this.parseExpressionList();
         }
+        if (/^TO_(NUMBER|DATE|TIMESTAMP|TIMESTAMP_TZ|BINARY_FLOAT|BINARY_DOUBLE|DSINTERVAL|YMINTERVAL)$/i.test(cleanName) && this.checkIdentifierOrKeyword('DEFAULT')) {
+          this.advance();
+          conversionDefault = this.parseExpression();
+          this.expectKeyword('ON');
+          this.expectKeyword('CONVERSION');
+          this.expectKeyword('ERROR');
+          if (this.match(TokenType.COMMA)) args.push(...this.parseExpressionList());
+        }
+        if (cleanName.toUpperCase() === 'LISTAGG' && this.checkIdentifierOrKeyword('ON') && this.peekNext()?.value?.toUpperCase() === 'OVERFLOW') {
+          this.advance(); this.advance();
+          if (this.matchKeyword('ERROR')) listaggOverflow = { truncate: false, indicator: '...', withCount: true };
+          else {
+            this.expectKeyword('TRUNCATE');
+            let indicator = '...';
+            if (this.check(TokenType.STRING_LITERAL)) indicator = this.advance().value.replace(/^'|'$/g, '').replace(/''/g, "'");
+            let withCount = true;
+            if (this.matchKeyword('WITHOUT')) { this.expectKeyword('COUNT'); withCount = false; }
+            else if (this.matchKeyword('WITH')) this.expectKeyword('COUNT');
+            listaggOverflow = { truncate: true, indicator, withCount };
+          }
+        }
         if (/^JSON_(OBJECT|ARRAY|VALUE|QUERY)$/i.test(cleanName)) {
           let depth = 0;
+          const clause: Array<{ text: string; quoted: boolean }> = [];
           while (!this.check(TokenType.EOF) && !(depth === 0 && this.check(TokenType.RPAREN))) {
             if (this.check(TokenType.LPAREN)) depth++;
             if (this.check(TokenType.RPAREN)) depth--;
-            this.advance();
+            const token = this.advance();
+            const quoted = token.type === TokenType.STRING_LITERAL;
+            clause.push({ text: quoted ? token.value.replace(/^'|'$/g, '').replace(/''/g, "'") : token.value, quoted });
           }
+          if (clause.length > 0) args.push({ type: 'Literal', position: pos, dataType: 'string', value: `\u0001${JSON.stringify(clause)}` });
         }
       }
       this.expect(TokenType.RPAREN);
@@ -3286,7 +3317,7 @@ export abstract class BaseParser {
         over = this.parseWindowSpec();
       }
 
-      return { type: 'FunctionCall', position: pos, name: cleanName.toUpperCase(), args, distinct: distinct || undefined, over, ...(withinGroup ? { withinGroup } : {}), ...(keep ? { keep } : {}) };
+      return { type: 'FunctionCall', position: pos, name: cleanName.toUpperCase(), args, distinct: distinct || undefined, over, ...(withinGroup ? { withinGroup } : {}), ...(keep ? { keep } : {}), ...(conversionDefault ? { conversionDefault } : {}), ...(listaggOverflow ? { listaggOverflow } : {}) };
     }
 
     // Dotted reference: schema.table.column or table.column or seq.NEXTVAL

@@ -1,6 +1,6 @@
 /**
- * Static dictionary views captured from Oracle Database 19c 19.9 (docker, doctorkirk/oracle-19c), batteries b106 and b107: DBA_AUTOTASK_*, DBA_ADVISOR_*, DBA_SCHEDULER_GROUPS, DBA_SQL_MANAGEMENT_CONFIG, V$SQL_HINT, V$SQLCOMMAND, V$BACKUP_DEVICE and others were missing (ORA-00942); they now answer the rows of the real instance.
- * Discrimination (git stash -- src/database): 6 of 7 cases fail before; the witness (DBA_USERS still answers) passes either way.
+ * Static dictionary views captured from Oracle Database 19c 19.9 (docker, doctorkirk/oracle-19c), batteries b106, b107 and b117: DBA_AUTOTASK_*, DBA_ADVISOR_*, DBA_SCHEDULER_GROUPS, DBA_SQL_MANAGEMENT_CONFIG, V$SQL_HINT, V$SQLCOMMAND, V$BACKUP_DEVICE, DBA_THRESHOLDS, V$WAITSTAT, DBA_QUEUES and others were missing (ORA-00942); they now answer the rows of the real instance.
+ * Discrimination (git stash -- src/database): 6 of 7 cases failed before the first capture (b106), and the 3 cases added with b117 fail before the second; the witness (DBA_USERS still answers) passes either way.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -44,6 +44,17 @@ describe('captured 19c dictionary views', () => {
   });
   it('has the backup devices view', async () => {
     expect(await sql('select count(*) from v$backup_device;')).not.toContain('ORA-00942');
+  });
+  it('has the alert thresholds', async () => {
+    expect(await sql('select metrics_name from dba_thresholds order by 1;')).toContain('Tablespace Space Usage');
+  });
+  it('has the wait classes', async () => {
+    expect(await sql('select class from v$waitstat order by 1;')).toContain('data block');
+  });
+  it('has the system queues and plain NUMBER columns', async () => {
+    const out = await sql('select count(*) from dba_queues;', 'desc dba_queue_tables');
+    expect(out).not.toContain('ORA-00942');
+    expect(out).not.toContain('NUMBER(10)');
   });
   it('witness: DBA_USERS still answers', async () => {
     expect(await sql('select username from dba_users where username = \'SYS\';')).toContain('SYS');

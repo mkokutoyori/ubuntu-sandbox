@@ -1,4 +1,5 @@
 import { ORACLE_ERRORS, oracleErrorCode } from '../OracleConfig';
+import { oracleFailure } from '../OracleFailure';
 import { decodeRowid } from '../executor/RowId';
 import { RawValue, rawCell } from './RawValue';
 import { OracleError } from '../../engine/types/DatabaseError';
@@ -57,23 +58,124 @@ function jsonPath(document: CellValue, path: CellValue): JsonValue | undefined {
 
 const jsonScalar = (value: CellValue): JsonValue => (value instanceof Date ? value.toISOString() : value);
 
+interface ClauseToken { readonly text: string; readonly quoted: boolean }
+
+function splitClause(args: readonly CellValue[]): { values: CellValue[]; clause: ClauseToken[] } {
+  const last = args[args.length - 1];
+  if (typeof last === 'string' && last.startsWith('\u0001')) return { values: args.slice(0, -1), clause: JSON.parse(last.slice(1)) as ClauseToken[] };
+  return { values: [...args], clause: [] };
+}
+
+const clauseWords = (clause: readonly ClauseToken[]): string[] => clause.map(token => (token.quoted ? `'${token.text}'` : token.text.toUpperCase()));
+
+function nullHandling(words: readonly string[], fallback: 'NULL' | 'ABSENT'): 'NULL' | 'ABSENT' {
+  const at = words.findIndex((word, index) => word === 'ON' && words[index + 1] === 'NULL');
+  return at > 0 && (words[at - 1] === 'NULL' || words[at - 1] === 'ABSENT') ? words[at - 1] as 'NULL' | 'ABSENT' : fallback;
+}
+
+type OnClause = { kind: 'NULL' } | { kind: 'ERROR' } | { kind: 'DEFAULT'; value: CellValue };
+
+function onClauses(clause: readonly ClauseToken[]): { empty: OnClause; error: OnClause } {
+  const result: { empty: OnClause; error: OnClause } = { empty: { kind: 'NULL' }, error: { kind: 'NULL' } };
+  for (let at = 0; at < clause.length; at++) {
+    const word = clause[at].text.toUpperCase();
+    if (clause[at].quoted) continue;
+    let handler: OnClause | undefined;
+    let next = at;
+    if (word === 'DEFAULT' && clause[at + 1] !== undefined) {
+      const literal = clause[at + 1];
+      handler = { kind: 'DEFAULT', value: literal.quoted || Number.isNaN(Number(literal.text)) ? literal.text : Number(literal.text) };
+      next = at + 2;
+    } else if (word === 'ERROR' || word === 'NULL') {
+      handler = { kind: word };
+      next = at + 1;
+    }
+    if (handler !== undefined && clause[next]?.text.toUpperCase() === 'ON') {
+      const target = clause[next + 1]?.text.toUpperCase();
+      if (target === 'EMPTY') result.empty = handler;
+      if (target === 'ERROR') result.error = handler;
+    }
+  }
+  return result;
+}
+
+function jsonDocument(document: CellValue): JsonValue | undefined {
+  return parseJson(String(document));
+}
+
+function isLaxJsonContainer(text: string): boolean {
+  const lax = text.replace(/'([^'\\]*)'/g, '"$1"').replace(/([{,]\s*)([A-Za-z_][\w$]*)(\s*:)/g, '$1"$2"$3');
+  const parsed = parseJson(lax);
+  return parsed !== undefined && parsed !== null && typeof parsed === 'object';
+}
+
+function jsonMergePatch(target: JsonValue, patch: JsonValue): JsonValue {
+  if (patch === null || typeof patch !== 'object' || Array.isArray(patch)) return patch;
+  const base: { [key: string]: JsonValue } = target !== null && typeof target === 'object' && !Array.isArray(target) ? { ...target } : {};
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === null) delete base[key];
+    else base[key] = jsonMergePatch(base[key] ?? null, value);
+  }
+  return base;
+}
+
 export const extendedFunctions: SqlFunctionBundle = {
-  JSON_VALUE: ([document, path]) => {
+  JSON_VALUE: rawArgs => {
+    const { values: [document, path], clause } = splitClause(rawArgs);
     if (document == null || path == null) return null;
-    const found = jsonPath(document, path);
-    if (found === undefined || found === null || typeof found === 'object') return null;
-    return typeof found === 'boolean' ? String(found) : found;
+    const on = onClauses(clause);
+    const settle = (handler: OnClause, error: () => never): CellValue => {
+      if (handler.kind === 'ERROR') return error();
+      return handler.kind === 'DEFAULT' ? handler.value : null;
+    };
+    const parsed = jsonDocument(document);
+    if (parsed === undefined) return settle(on.error, () => { throw oracleFailure(ORACLE_ERRORS.ORA_40441); });
+    const found = jsonPathMatches(parsed, String(path))[0];
+    if (found === undefined) return settle(on.empty, () => { throw oracleFailure(ORACLE_ERRORS.ORA_40462); });
+    if (found !== null && typeof found === 'object') return settle(on.error, () => { throw oracleFailure(ORACLE_ERRORS.ORA_40456); });
+    if (found === null) return null;
+    return typeof found === 'boolean' ? String(found) : (found as string | number);
   },
-  JSON_QUERY: ([document, path]) => {
+  JSON_QUERY: rawArgs => {
+    const { values: [document, path], clause } = splitClause(rawArgs);
     if (document == null || path == null) return null;
-    const found = jsonPath(document, path);
-    return found !== null && typeof found === 'object' ? JSON.stringify(found) : null;
+    const words = clauseWords(clause);
+    const parsed = jsonDocument(document);
+    if (parsed === undefined) throw oracleFailure(ORACLE_ERRORS.ORA_40441);
+    const matches = jsonPathMatches(parsed, String(path));
+    const wrapped = words.includes('WITH') && words.includes('WRAPPER');
+    const conditional = words.includes('CONDITIONAL');
+    if (wrapped) {
+      if (matches.length === 0) return null;
+      const single = matches.length === 1 && matches[0] !== null && typeof matches[0] === 'object';
+      return JSON.stringify(conditional && single ? matches[0] : matches);
+    }
+    const found = matches[0];
+    return found !== null && found !== undefined && typeof found === 'object' ? JSON.stringify(found) : null;
+  },
+  IS_JSON: ([document]) => (document == null ? false : isLaxJsonContainer(String(document))),
+  IS_NOT_JSON: ([document]) => (document == null ? false : !isLaxJsonContainer(String(document))),
+  JSON_MERGEPATCH: ([target, patch]) => {
+    if (target == null || patch == null) return null;
+    const left = jsonDocument(target);
+    const right = jsonDocument(patch);
+    if (left === undefined || right === undefined) throw oracleFailure(ORACLE_ERRORS.ORA_40441);
+    return JSON.stringify(jsonMergePatch(left, right));
   },
   JSON_EXISTS: ([document, path]) => (document == null || path == null ? null : jsonPath(document, path) !== undefined),
-  JSON_ARRAY: args => JSON.stringify(args.filter(value => value !== null).map(jsonScalar)),
-  JSON_OBJECT: args => {
+  JSON_ARRAY: rawArgs => {
+    const { values, clause } = splitClause(rawArgs);
+    const keepNulls = nullHandling(clauseWords(clause), 'ABSENT') === 'NULL';
+    return JSON.stringify(values.filter(value => keepNulls || value !== null).map(jsonScalar));
+  },
+  JSON_OBJECT: rawArgs => {
+    const { values, clause } = splitClause(rawArgs);
+    const absent = nullHandling(clauseWords(clause), 'NULL') === 'ABSENT';
     const out: { [key: string]: JsonValue } = {};
-    for (let at = 0; at + 1 < args.length; at += 2) out[String(args[at])] = jsonScalar(args[at + 1]);
+    for (let at = 0; at + 1 < values.length; at += 2) {
+      if (absent && values[at + 1] === null) continue;
+      out[String(values[at])] = jsonScalar(values[at + 1]);
+    }
     return JSON.stringify(out);
   },
 

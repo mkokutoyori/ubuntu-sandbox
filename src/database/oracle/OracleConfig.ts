@@ -202,6 +202,7 @@ export const ORACLE_ERRORS = {
   /** Unable to extend table/segment — tablespace full and not (further) autoextensible */
   ORA_01653: 'ORA-01653: unable to extend table %s.%s by %s in tablespace %s',
   /** Invalid number */
+  ORA_01489: 'ORA-01489: result of string concatenation is too long',
   ORA_01722: 'ORA-01722: invalid number',
   /** Not a valid month */
   ORA_01843: 'ORA-01843: not a valid month',
@@ -330,6 +331,9 @@ export const ORACLE_ERRORS = {
   ORA_04004: 'ORA-04004: MINVALUE must be less than MAXVALUE',
   ORA_04005: 'ORA-04005: INCREMENT must be less than MAXVALUE minus MINVALUE',
   ORA_04006: 'ORA-04006: START WITH cannot be less than MINVALUE',
+  ORA_40441: 'ORA-40441: JSON syntax error',
+  ORA_40456: 'ORA-40456: JSON_VALUE evaluated to non-scalar value',
+  ORA_40462: 'ORA-40462: JSON_VALUE evaluated to no value',
   ORA_04007: 'ORA-04007: MINVALUE cannot be made to exceed the current value',
   ORA_04008: 'ORA-04008: START WITH cannot be more than MAXVALUE',
   ORA_04009: 'ORA-04009: MAXVALUE cannot be made to be less than the current value',

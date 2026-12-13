@@ -79,6 +79,8 @@ const NUMERIC_ARGUMENTS: Readonly<Record<string, readonly number[]>> = {
   ROUND: [0, 1], TRUNC: [0, 1], SUBSTR: [1, 2], LPAD: [1], RPAD: [1], INSTR: [2, 3], CHR: [0], ADD_MONTHS: [1],
 };
 
+const CONVERSION_ERROR_CODES: ReadonlySet<number> = new Set([1722, 1830, 1839, 1840, 1841, 1843, 1847, 1848, 1858, 1861, 1873, 1876, 1877, 1878, 1880, 1881, 1882, 1883, 1884]);
+
 export class ScalarFunctionEvaluator {
   constructor(private readonly host: ScalarFunctionHost) {}
 
@@ -134,6 +136,24 @@ export class ScalarFunctionEvaluator {
   }
 
   evaluate(expr: FunctionCallExpr, row: StorageRow, columns: StorageColMeta[]): CellValue {
+    if (expr.conversionDefault === undefined) return this.evaluateCall(expr, row, columns);
+    try {
+      return this.evaluateCall(expr, row, columns);
+    } catch (error) {
+      if (!(error instanceof OracleError) || !CONVERSION_ERROR_CODES.has(oracleErrorCode(error.message))) throw error;
+      const fallback = this.host.evaluateExpression(expr.conversionDefault, row, columns);
+      if (expr.name.toUpperCase() !== 'TO_NUMBER' || typeof fallback !== 'string') return fallback;
+      const defaultAsArgument: FunctionCallExpr = { ...expr, args: [expr.conversionDefault], conversionDefault: undefined };
+      try {
+        return this.evaluateCall(defaultAsArgument, row, columns);
+      } catch (failure) {
+        if (failure instanceof OracleError && failure.position === undefined) throw new OracleError(oracleErrorCode(failure.message), failure.message, expr.conversionDefault.position.offset);
+        throw failure;
+      }
+    }
+  }
+
+  private evaluateCall(expr: FunctionCallExpr, row: StorageRow, columns: StorageColMeta[]): CellValue {
     const name = expr.name.toUpperCase();
     const args = expr.args.map(a => this.host.evaluateExpression(a, row, columns));
 
