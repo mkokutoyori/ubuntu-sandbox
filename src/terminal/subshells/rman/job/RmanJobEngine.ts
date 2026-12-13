@@ -746,10 +746,12 @@ export class RmanJobEngine implements IRmanJobEngine {
       const missing = wantedFiles.filter(fileNo => !chosen.has(fileNo));
       if (missing.length > 0) {
         say(missing.map(fileNo => `no copy of datafile ${fileNo} found`).join('\n'));
-        return err(rmanStack(RMAN_ERRORS.RMAN_06587));
+        if (chosen.size === 0) return err(rmanStack(RMAN_ERRORS.RMAN_06587));
+        if (params.copies === 'database') return ok(undefined);
       }
     }
-    const ordered = [...chosen.entries()].sort((a, b) => a[0] - b[0]);
+    const sizeOf = (fileNo: number): number => known.find(file => file.fileNo === fileNo)?.sizeBytes ?? 0;
+    const ordered = [...chosen.entries()].sort((a, b) => sizeOf(b[0]) - sizeOf(a[0]) || a[0] - b[0]);
     say(['channel ORA_DISK_1: starting full datafile backup set', ...ordered.flatMap(([fileNo, set]) => [`channel ORA_DISK_1: including datafile copy of datafile ${String(fileNo).padStart(5, '0')} in backup set`, `input file name=${set.pieces[0].path}`])].join('\n'));
     const datafiles: Record<string, string> = {};
     const entries: DatafileEntry[] = [];
