@@ -6719,6 +6719,9 @@ export class OracleExecutor extends BaseExecutor {
     if (!this.storage.getIndexes(schema).some(i => i.name === indexName)) {
       throw new OracleError(1418, 'specified index does not exist');
     }
+    const enforcing = this.storage.getAllTables().some(table => table.schema === schema
+      && table.constraints.some(constraint => (constraint.type === 'PRIMARY_KEY' || constraint.type === 'UNIQUE') && (constraint.indexName ?? constraint.name) === indexName));
+    if (enforcing) throw oracleFailure(ORACLE_ERRORS.ORA_02429);
     this.storage.dropIndex(schema, indexName);
     return emptyResult('Index dropped.');
   }
