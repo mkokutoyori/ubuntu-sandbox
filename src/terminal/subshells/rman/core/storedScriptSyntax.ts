@@ -405,8 +405,8 @@ export function releaseChannelNameError(statement: string): RmanError | null {
 
 const KEYWORDS_ABSENT_FROM_THE_MEASURED_LISTS: ReadonlySet<string> = new Set(['service', 'plugin', 'xml', 'rman', 'blockrecover', 'transport', 'logseq']);
 
-function strayWordAfterValue(statement: string): RmanError | null {
-  const stray = keywordExpectationAfterValue(statement);
+function strayWordAfterValue(statement: string, kind: 'identifier' | 'quoted' | 'integer' = 'identifier'): RmanError | null {
+  const stray = keywordExpectationAfterValue(statement, kind);
   return stray === undefined || KNOWN_KEYWORDS.has(stray.word.toLowerCase()) || KEYWORDS_ABSENT_FROM_THE_MEASURED_LISTS.has(stray.word.toLowerCase())
     ? null
     : identifierError('identifier', stray.list, statement.trimEnd().length - stray.word.length + 1, stray.word);
@@ -422,14 +422,50 @@ export function trailingStrayWordError(statement: string): RmanError | null {
 
 const FAILURE_ADVISOR_COMMANDS = /^(?:LIST|ADVISE|REPAIR|CHANGE)\s+FAILURE\b/i;
 
+const LITERAL_TOKEN_KINDS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/^'[^']*'$/, 'single-quoted-string'],
+  [/^"[^"]*"$/, 'double-quoted-string'],
+  [/^\d+$/, 'integer'],
+];
+
+function literalStrayError(statement: string, token: string): RmanError | null {
+  const kind = LITERAL_TOKEN_KINDS.find(([pattern]) => pattern.test(token))?.[1];
+  if (kind === undefined) return null;
+  const list = incompleteCommandExpectation(statement.trimEnd().slice(0, statement.trimEnd().length - token.length));
+  if (list === undefined) return null;
+  const words = list.split(',').map(entry => entry.trim());
+  if (words.includes(kind) || words.some(entry => !/^(?:[a-z_]+(?: [a-z_]+){0,2}|;|\(|identifier|integer|(?:single|double)-quoted-string|)$/.test(entry))) return null;
+  return identifierError(kind, list, statement.trimEnd().length - token.length + 1);
+}
+
+function valueKindBefore(prefix: string): 'identifier' | 'quoted' | 'integer' {
+  return /['"]$/.test(prefix) ? 'quoted' : /(?:^|\s)\d+$/.test(prefix) ? 'integer' : 'identifier';
+}
+
+function phraseWordsAfter(prefix: string, word: string, followingWords: ReadonlyArray<string>): number {
+  const list = incompleteCommandExpectation(prefix);
+  if (list === undefined) return 0;
+  for (const entry of list.split(',').map(item => item.trim().split(' '))) {
+    if (entry.length > 1 && entry[0] === word.toLowerCase() && entry.slice(1).every((expected, offset) => followingWords[offset]?.toLowerCase() === expected)) return entry.length - 1;
+  }
+  return 0;
+}
+
 export function strayWordStatementError(statement: string): RmanError | null {
   if (FAILURE_ADVISOR_COMMANDS.test(statement.trim())) return null;
-  for (const token of statement.matchAll(/\S+/g)) {
-    if (token.index === 0) continue;
-    const truncated = statement.slice(0, token.index + token[0].length);
-    if (/['",]/.test(truncated)) return null;
-    const error = trailingStrayWordError(truncated) ?? strayWordAfterValue(truncated);
+  const tokens = [...statement.matchAll(/'[^']*'|"[^"]*"|\S+/g)];
+  let exempt = 0;
+  for (const [position, token] of tokens.entries()) {
+    if (position === 0) continue;
+    if (token[0].includes(',')) return null;
+    if (exempt > 0) { exempt--; continue; }
+    const truncated = statement.slice(0, (token.index ?? 0) + token[0].length);
+    const isWord = /^[A-Za-z_][\w$#]*$/.test(token[0]);
+    const error = LITERAL_TOKEN_KINDS.some(([pattern]) => pattern.test(token[0]))
+      ? literalStrayError(truncated, token[0])
+      : isWord ? trailingStrayWordError(truncated) ?? strayWordAfterValue(truncated, valueKindBefore(truncated.slice(0, truncated.length - token[0].length).trimEnd())) : null;
     if (error !== null) return error;
+    if (isWord) exempt = phraseWordsAfter(truncated.slice(0, truncated.length - token[0].length).trim().replace(/\s+/g, ' ').toLowerCase(), token[0], tokens.slice(position + 1).map(next => next[0]));
   }
   return null;
 }
