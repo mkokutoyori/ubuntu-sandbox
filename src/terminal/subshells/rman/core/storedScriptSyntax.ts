@@ -167,6 +167,21 @@ export function blockrecoverTailError(statement: string): RmanError | null {
   return wordError(found[1], list, end - found[1].length);
 }
 
+const VALIDATE_AFTER_SECTION_SIZE_WORDS = 'check, device, from, g, k, mirror, m, noexclude, nonlogged, section, skip offline, skip readonly, skipinaccessible, ;';
+
+export function validateSectionTailError(statement: string): RmanError | null {
+  const text = statement.trim().replace(/;$/, '');
+  const end = text.length + 1;
+  if (/^VALIDATE\s+DATAFILE\s+\d+\s+SECTION\s+SIZE$/i.test(text)) return identifierError(';', 'integer, ', end);
+  const glued = /^VALIDATE\s+DATAFILE\s+\d+\s+SECTION\s+(\d+)\S*$/i.exec(text);
+  if (glued !== null) return identifierError('integer', 'size', text.length - glued[0].split(/\s+/).pop()!.length + 1);
+  const bad = /^VALIDATE\s+DATAFILE\s+\d+\s+SECTION\s+SIZE\s+\d+([A-Za-z_]\w*)$/i.exec(text);
+  if (bad !== null && !['g', 'k', 'm'].includes(bad[1].toLowerCase())) return wordError(bad[1], VALIDATE_AFTER_SECTION_SIZE_WORDS, end - bad[1].length);
+  const checked = /^VALIDATE\s+CHECK\s+LOGICAL\s+DATAFILE\s+\d+\s+(SECTION)\b/i.exec(text);
+  if (checked !== null) return identifierError('section', 'block, include, plus, comma, ;', checked[0].length - checked[1].length + 1);
+  return null;
+}
+
 export function recoverableArchivelogTailError(statement: string): RmanError | null {
   const head = /^LIST\s+RECOVERABLE\s+ARCHIVELOG\s+ALL\s+([^\s;]+)/i.exec(statement.trim());
   return head === null ? null : wordError(head[1], ';', head[0].length - head[1].length + 1);
@@ -329,7 +344,7 @@ function wordError(word: string, list: string, column: number): RmanError {
 }
 
 export function statementGateError(statement: string): RmanError | null {
-  return controlfileCopyKeywordError(statement) ?? blockrecoverTailError(statement) ?? showTrailingError(statement) ?? configureSyntaxError(statement) ?? untilClauseError(statement) ?? backupStrayWordError(statement) ?? strayWordAfterPrefixError(statement);
+  return controlfileCopyKeywordError(statement) ?? blockrecoverTailError(statement) ?? validateSectionTailError(statement) ?? showTrailingError(statement) ?? configureSyntaxError(statement) ?? untilClauseError(statement) ?? backupStrayWordError(statement) ?? strayWordAfterPrefixError(statement);
 }
 
 function withoutWords(error: RmanError, words: readonly string[]): RmanError {
