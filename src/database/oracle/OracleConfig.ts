@@ -370,7 +370,6 @@ export const ORACLE_ERRORS = {
   ORA_01733: 'ORA-01733: virtual column not allowed here',
   ORA_02203: 'ORA-02203: INITIAL storage options not allowed',
   ORA_65011: 'ORA-65011: Pluggable database %s does not exist.',
-  ORA_41900: 'ORA-41900: missing %s privilege on "%s"."%s"',
   ORA_10636: 'ORA-10636: ROW MOVEMENT is not enabled',
   ORA_01402: 'ORA-01402: view WITH CHECK OPTION where-clause violation',
   ORA_25022: 'ORA-25022: cannot reference a trigger of a different type',

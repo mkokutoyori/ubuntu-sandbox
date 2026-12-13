@@ -5216,6 +5216,7 @@ export class OracleExecutor extends BaseExecutor {
     this.requireTableWritable(tableMeta);
     this.captureFlashbackImage(schema, tableName);
     this.privileges.requireObjectAccess(schema, tableName, 'UPDATE');
+    if (stmt.where !== undefined) this.privileges.requireObjectAccess(schema, tableName, 'SELECT');
     this.privileges.requireColumnAccess(schema, tableName, 'UPDATE',
       stmt.assignments.map(a => a.column));
 
@@ -5318,6 +5319,7 @@ export class OracleExecutor extends BaseExecutor {
     this.requireUsableUniqueIndexes(schema, tableName);
     this.captureFlashbackImage(schema, tableName);
     this.privileges.requireObjectAccess(schema, tableName, 'DELETE');
+    if (stmt.where !== undefined) this.privileges.requireObjectAccess(schema, tableName, 'SELECT');
 
     const visible = this.rlsRowGuard(schema, tableName, 'DELETE', tableMeta.columns);
     const indexed = this.indexedRowSet(stmt.table, schema, tableName, stmt.where);

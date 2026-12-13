@@ -3,7 +3,7 @@
  * `t1` was looked for in the invoker's schema) - the stored query now runs with its owner's schema and rights, as definer's rights views do; USER_COL_PRIVS, USER_COL_PRIVS_MADE, USER_COL_PRIVS_RECD, ALL_COL_PRIVS,
  * ALL_COL_PRIVS_MADE and ALL_COL_PRIVS_RECD did not exist (ORA-00942) although DBA_COL_PRIVS did; ALL_TAB_PRIVS carried the DBA_ layout (OWNER) where Oracle has GRANTOR, GRANTEE, TABLE_SCHEMA, TABLE_NAME, ...;
  * DBA_USERS.COMMON and DBA_ROLES.COMMON are YES for the users and roles of the root container (C## names, Oracle-maintained).
- * Not closed (TODO.md): the PUBLIC INHERIT PRIVILEGES grant every real user carries is not modelled; ORA-41900 (missing UPDATE privilege on ...) is the 23ai wording of ORA-01031, the simulator keeps the 19c one.
+ * Not closed (TODO.md): the PUBLIC INHERIT PRIVILEGES grant every real user carries is not modelled; ORA-41900 is a 23ai answer wording of ORA-01031, the simulator keeps the 19c one.
  * Discrimination (git stash -- src/database): 7 of 8 cases fail before; the witness (a view queried by its owner) passes either way.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
