@@ -1,6 +1,7 @@
 import type { BackupSet } from '../catalog/types';
 import { formatOracleDate, formatSize, formatElapsed, rmanWall } from './pureUtils';
 import { renderTable, type TableColumn, type TableStyle } from '@/network/devices/shells/cli/TextTable';
+import { copyCountOf, pieceCountOf, piecesOfCopy } from './backupSetCopies';
 
 const RMAN_TABLE: TableStyle = { gap: 1, rule: true };
 const RMAN_NESTED_TABLE: TableStyle = { gap: 1, rule: true, indent: '  ' };
@@ -113,8 +114,8 @@ export function backupSummaryLines(sets: ReadonlyArray<BackupSet>, ctx: { hostZo
     { header: 'S',               width: 1,  value: setStatusCode },
     { header: 'Device Type',     width: 11, value: () => 'DISK' },
     { header: 'Completion Time', width: 15, value: set => formatOracleDate(rmanWall(ctx, set.completionTime)) },
-    { header: '#Pieces',         width: 7,  value: set => String(set.pieces.length) },
-    { header: '#Copies',         width: 7,  value: () => '1' },
+    { header: '#Pieces',         width: 7,  value: set => String(pieceCountOf(set)) },
+    { header: '#Copies',         width: 7,  value: set => String(copyCountOf(set)) },
     { header: 'Compressed',      width: 10, value: set => set.pieces.some(p => p.compressed) ? 'YES' : 'NO' },
     { header: 'Tag', ruleWidth: 3,           value: set => set.tag.label },
   ];
@@ -127,6 +128,10 @@ export function backupSetLines(sets: ReadonlyArray<BackupSet>, ctx?: { hostZoneN
   const wall: WallOf = (atMs) => rmanWall(ctx, atMs);
   const lines: string[] = ['', 'List of Backup Sets', '===================', ''];
   sets.forEach(set => {
+    if (copyCountOf(set) > 1) {
+      lines.push('', ...duplexedSetLines(set, wall));
+      return;
+    }
     const columns = set.type === 'ARCHIVELOG' ? setColumns(wall).filter(column => column.header !== 'Type' && column.header !== 'LV') : setColumns(wall);
     lines.push('', ...renderTable([set], columns, RMAN_TABLE));
     for (const piece of set.pieces) {
@@ -158,6 +163,52 @@ export function backupSetLines(sets: ReadonlyArray<BackupSet>, ctx?: { hostZoneN
         datafileColumns(wall), RMAN_NESTED_TABLE));
     }
   });
+  lines.push('');
+  return lines;
+}
+
+const duplexedSetColumns = (): ReadonlyArray<TableColumn<BackupSet>> => [
+  { header: 'BS Key', width: 7,  value: set => String(set.bsKey) },
+  { header: 'Type',               value: set => (set.type === 'ARCHIVELOG' ? '' : typeOf(set)) },
+  { header: 'LV',     width: 2,  value: levelOf },
+  { header: 'Size',   width: 10, value: set => formatSize(set.sizeBytes) },
+];
+
+const duplexedCopyColumns = (wall: WallOf): ReadonlyArray<TableColumn<BackupSet>> => [
+  { header: 'Device Type',     width: 11, value: () => 'DISK' },
+  { header: 'Elapsed Time',    width: 12, value: set => formatElapsed(set.completionTime - set.startTime) },
+  { header: 'Completion Time', width: 15, value: set => formatOracleDate(wall(set.completionTime)) },
+  { header: 'Compressed',      width: 10, value: set => (set.pieces.some(piece => piece.compressed) ? 'YES' : 'NO') },
+  { header: 'Tag', ruleWidth: 3,           value: set => set.tag.label },
+];
+
+const duplexedPieceColumns = (): ReadonlyArray<TableColumn<{ key: number; number: number; status: string; path: string }>> => [
+  { header: 'BP Key',     width: 7,  value: row => String(row.key) },
+  { header: 'Pc#',        width: 3,  value: row => String(row.number) },
+  { header: 'Status',     width: 11, value: row => row.status },
+  { header: 'Piece Name', width: 10, value: row => row.path },
+];
+
+function duplexedSetLines(set: BackupSet, wall: WallOf): string[] {
+  const table = set.type === 'ARCHIVELOG'
+    ? renderTable([set], [duplexedSetColumns()[0], duplexedSetColumns()[3]], RMAN_TABLE)
+    : renderTable([set], duplexedSetColumns(), RMAN_TABLE);
+  const lines: string[] = [...table];
+  if (set.archivedLogs !== undefined && set.archivedLogs.length > 0) {
+    lines.push('', `  List of Archived Logs in backup set ${set.bsKey}`, ...renderTable(set.archivedLogs, archivedLogBackupColumns(wall), RMAN_NESTED_TABLE));
+  }
+  if (set.datafiles.length > 0) {
+    lines.push(`  List of Datafiles in backup set ${set.bsKey}`, ...renderTable(
+      set.datafiles.map(df => ({ fileNo: df.fileNo, level: levelOf(set), ckpScn: df.ckpScn.value, ckpTime: df.ckpTime, path: df.path })),
+      datafileColumns(wall), RMAN_NESTED_TABLE));
+  }
+  for (let copy = 1; copy <= copyCountOf(set); copy++) {
+    lines.push('', `  Backup Set Copy #${copy} of backup set ${set.bsKey}`,
+      ...renderTable([set], duplexedCopyColumns(wall), RMAN_NESTED_TABLE),
+      '', `    List of Backup Pieces for backup set ${set.bsKey} Copy #${copy}`,
+      ...renderTable(piecesOfCopy(set, copy).map((piece, index) => ({ key: piece.key.bpKey, number: index + 1, status: piece.status, path: piece.path })),
+        duplexedPieceColumns(), { gap: 1, rule: true, indent: '    ' }));
+  }
   lines.push('');
   return lines;
 }

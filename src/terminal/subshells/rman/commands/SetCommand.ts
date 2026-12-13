@@ -37,7 +37,10 @@ export class SetCommand implements IRmanCommand<string[]> {
       if (cmdCtx.setEcho) cmdCtx.setEcho.value = on;
       return ok([`echo set ${on ? 'on' : 'off'}`]);
     }
-    if (this.mode === 'BACKUP_COPIES') return ok(['executing command: SET BACKUP COPIES']);
+    if (this.mode === 'BACKUP_COPIES') {
+      if (cmdCtx.setBackupCopies) cmdCtx.setBackupCopies.value = Number(args[0]);
+      return ok(['executing command: SET BACKUP COPIES']);
+    }
     if (this.mode === 'ARCHIVELOG_DESTINATION') return ok(['executing command: SET ARCHIVELOG DESTINATION']);
     if (this.mode === 'AUTOLOCATE') return ok(['executing command: SET autolocate']);
     if (this.mode === 'ENCRYPTION') return ok(['executing command: SET encryption']);

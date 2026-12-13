@@ -34,6 +34,7 @@ export interface BackupSetSpec {
   readonly scn?:        number;
   readonly elapsedMs?:  number;
   readonly extraPieces?: ReadonlyArray<{ readonly path: string; readonly sizeBytes: number }>;
+  readonly copyPaths?: ReadonlyArray<string>;
 }
 
 export const BackupSetFactory = {
@@ -61,13 +62,15 @@ export const BackupSetFactory = {
 
     const extra: BackupPiece[] = (spec.extraPieces ?? []).map(more => Object.freeze({ ...piece, key: BackupKey.nextPiece(key.bsKey), path: more.path, sizeBytes: more.sizeBytes }));
 
+    const duplicates: BackupPiece[] = (spec.copyPaths ?? []).map((path, index) => Object.freeze({ ...piece, key: BackupKey.nextCopy(key.bsKey, index + 2), path }));
+
     return Object.freeze({
       bsKey:          key.bsKey,
       type:           spec.type,
       level:          spec.level,
       dbId,
       tag,
-      pieces:         Object.freeze([piece, ...extra]),
+      pieces:         Object.freeze([piece, ...extra, ...duplicates]),
       startTime:      now - (spec.elapsedMs ?? 15_000),
       completionTime: now,
       sizeBytes:      spec.sizeBytes + extra.reduce((total, more) => total + more.sizeBytes, 0),

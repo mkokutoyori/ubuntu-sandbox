@@ -43,6 +43,7 @@ import type { OmfBackupKind } from '@/database/oracle/storage/OracleManagedFiles
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError } from '@/database/oracle/OracleConfig';
 import { NO_ARCHIVED_LOG, NO_BACKUP_SET, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY } from '../core/datafileCopyListing';
 import { groupDatafilesPerSet } from '../core/datafileSetGrouping';
+import { pieceNumberOf } from '../core/backupSetCopies';
 import { snapshotControlfilePath } from '../core/snapshotControlfile';
 import { resolveFormatSpec } from '../core/formatSpec';
 import { renderBackupPieceImage, parseBackupPieceImage } from '../core/BackupPieceImage';
@@ -288,6 +289,7 @@ export class RmanJobEngine implements IRmanJobEngine {
             : incLevel === 1    ? 'datafile-incremental-1'
               : 'datafile-full';
     const maxPieceSize = params.maxPieceSize ? Number(params.maxPieceSize) : undefined;
+    const duplex = isControlfile || isSpfile || params.asCopy === 'true' ? 1 : Math.max(1, Number(params.duplex ?? 1));
     if (maxPieceSize !== undefined && (maxPieceSize < 1024 || maxPieceSize > 2048 * 1_073_741_824)) return err(rmanFailure(RMAN_ERRORS.RMAN_06192));
 
     if (job.operation === 'BACKUP_DATABASE' && !isControlfile && !isSpfile && this._ctx.isArchiveLogMode?.() === false
@@ -563,6 +565,16 @@ export class RmanJobEngine implements IRmanJobEngine {
           `[ORACLE RMAN BACKUP PIECE - ${size} bytes]`, i === 1 ? image : null);
       const writeResult = this._ctx.vfs.writeFile(path, new TextEncoder().encode(body), size);
       if (!writeResult.ok) return writeResult;
+      const duplicatePaths: string[] = [];
+      for (let copy = 2; copy <= duplex; copy++) {
+        const formats = params.formats === undefined ? [] : JSON.parse(params.formats) as string[];
+        const wanted = formats.length === 0 ? params.format : formats[Math.min(copy - 1, formats.length - 1)];
+        const candidateCopy = this._resolvePath(wanted, tag, omfKind, i, fichierUnique, copy);
+        const copyPath = usedPaths.has(candidateCopy) || duplicatePaths.includes(candidateCopy) ? `${candidateCopy}.c${copy}` : candidateCopy;
+        const copyWritten = this._ctx.vfs.writeFile(copyPath, new TextEncoder().encode(body), size);
+        if (!copyWritten.ok) return copyWritten;
+        duplicatePaths.push(copyPath);
+      }
       if (isControlfile) {
         const snapshot = this._writeSnapshotControlfile();
         if (!snapshot.ok) return snapshot;
@@ -574,6 +586,7 @@ export class RmanJobEngine implements IRmanJobEngine {
         scn: jobScn,
         type, level, path, sizeBytes: size, tag, nowMs: rmanNowMs(this._ctx), elapsedMs,
         datafiles: i === 1 ? dfEntries : [],
+        copyPaths: duplicatePaths,
         compressed, encrypted, autobackup: isAutobackup, spfileIncluded: isAutobackup || (isControlfile && params.withSpfile === 'true'),
         archivedLogs: isArchivelog ? backedUpLogs.map(log => ({
           thread: log.thread, sequence: log.sequence, lowScn: log.firstScn, lowTime: log.firstTime ?? rmanNowMs(this._ctx),
@@ -586,6 +599,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       this._bus.emit({
         type: 'BACKUP_PIECE_CREATED', jobId: job.id, channelId,
         piece: { key: set.pieces[0].key, tag, path, sizeBytes: size, checkpointScn: set.pieces[0].checkpointScn },
+        ...(duplicatePaths.length > 0 ? { duplicates: duplicatePaths } : {}),
       });
 
       const recR = this._catalog.recordBackupSet(set);
@@ -604,6 +618,15 @@ export class RmanJobEngine implements IRmanJobEngine {
           ? backedUpLogs.map(log => ({ thread: log.thread, sequence: log.sequence, firstScn: log.firstScn, nextScn: log.nextScn }))
           : [],
       });
+
+      for (const duplicate of set.pieces.filter(piece => piece.key.copy > 1)) {
+        this._ctx.recordBackupPiece?.({
+          setId: set.bsKey, pieceId: duplicate.key.bpKey, copyNo: duplicate.key.copy,
+          type: isControlfile ? 'CONTROLFILE' : isSpfile ? 'SPFILE' : isArchivelog ? 'ARCHIVELOG' : incLevel === undefined ? 'FULL' : 'INCREMENTAL',
+          handle: duplicate.path, bytes: size, startedAt: set.startTime, completedAt: set.completionTime,
+          tag: tag.label, incrementalLevel: incLevel ?? null, controlfileIncluded: isControlfile, datafiles: [], archivedLogs: [],
+        });
+      }
 
       this._bus.emit({ type: 'BACKUP_SET_COMPLETE', jobId: job.id, bsKey: set.bsKey, tag, sizeBytes: size, elapsedMs });
     }
@@ -1008,7 +1031,7 @@ export class RmanJobEngine implements IRmanJobEngine {
   /** Resolve a piece file path from an optional FORMAT template + tag. */
   private _resolvePath(
     format: string | undefined, tag: RmanTag, kind: OmfBackupKind, pieceNumber = 1,
-    seul?: { fileNumber?: number; tablespace?: string },
+    seul?: { fileNumber?: number; tablespace?: string }, copyNumber = 1,
   ): string {
     if (!format) {
       const dest = this._ctx.getSpfileParam('db_recovery_file_dest') ?? ORACLE_CONFIG.FRA;
@@ -1022,7 +1045,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       activationId: this._ctx.dbId.value % 1_000_000_000,
       setNumber:    BackupKey.peekBsKey(),
       pieceNumber,
-      copyNumber:   1,
+      copyNumber,
       logSequence:  1,
       logThread:    1,
       at:           rmanWall(this._ctx),
@@ -2235,7 +2258,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const expiredList = expired ? this._catalog.listExpired() : null;
     const expiredKeys = new Set(expiredList?.ok === true ? expiredList.value.map(piece => piece.key.bpKey) : []);
     const listed = doomed.flatMap(set => set.pieces.flatMap((piece, index) => (expired && !expiredKeys.has(piece.key.bpKey) ? [] : [{
-      bpKey: piece.key.bpKey, bsKey: set.bsKey, pieceNo: index + 1, status: expired ? 'EXPIRED' : piece.status, path: piece.path,
+      bpKey: piece.key.bpKey, bsKey: set.bsKey, pieceNo: pieceNumberOf(set, index), copyNo: piece.key.copy, status: expired ? 'EXPIRED' : piece.status, path: piece.path,
     }])));
     if (listed.length > 0 && job.params?.pieceListing !== 'false') this._bus.emit({ type: 'DELETE_LISTING', pieces: listed });
     if (job.params?.preview === 'true') return ok(undefined);

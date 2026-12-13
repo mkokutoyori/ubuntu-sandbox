@@ -125,6 +125,7 @@ export class RmanSession implements IRmanSession {
   private readonly _setNewname = new Map<number, string>();
   private readonly _setMaxCorrupt = new Map<number, number>();
   private readonly _setDbid: { value?: number } = {};
+  private readonly _setBackupCopies: { value?: number } = {};
   private readonly _setAutobackupFormat: { value?: string } = {};
   private readonly _setEcho: { value: boolean } = { value: true };
   /** UNTIL TIME / UNTIL SCN binding set inside a RUN block — cleared on block close. */
@@ -465,6 +466,7 @@ export class RmanSession implements IRmanSession {
       setNewname:   this._setNewname,
       setMaxCorrupt: this._setMaxCorrupt,
       setDbid:      this._setDbid,
+      setBackupCopies: this._setBackupCopies,
       setAutobackupFormat: this._setAutobackupFormat,
       setEcho:      this._setEcho,
       parallelismWarning: this._parallelismWarning,
@@ -554,6 +556,7 @@ export class RmanSession implements IRmanSession {
       this._engine.scriptName = null;
       if (this._suspendedDeletion === null) {
         this._setNewname.clear();
+        this._setBackupCopies.value = undefined;
         this._setMaxCorrupt.clear();
         this._setUntil.untilTime = undefined;
         this._setUntil.untilScn  = undefined;

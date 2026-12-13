@@ -166,6 +166,7 @@ export type SqlStatementOutcome =
 export interface RecordedBackupPiece {
   readonly setId:       number;
   readonly pieceId:     number;
+  readonly copyNo?:     number;
   readonly type:        'FULL' | 'INCREMENTAL' | 'ARCHIVELOG' | 'CONTROLFILE' | 'SPFILE';
   readonly handle:      string;
   readonly bytes:       number;

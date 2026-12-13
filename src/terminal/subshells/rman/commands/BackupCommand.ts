@@ -56,6 +56,8 @@ export class BackupCommand implements IRmanCommand<void> {
       if (defaultType === 'COMPRESSED BACKUPSET') opts.compressed = true;
       if (defaultType === 'COPY') opts.asCopy = true;
     }
+    const clauseCopies = copiesOf(all) ?? cmdCtx.setBackupCopies?.value;
+    if (clauseCopies !== undefined && DUPLEX_MODES.has(this.mode) && (clauseCopies < 1 || clauseCopies > 4)) return engine.run(JobBuilder.refused(JobBuilder.backupDatabase({}), rmanMessage(RMAN_ERRORS.RMAN_06411, String(clauseCopies))));
     if (filesPerSetClauses > 1) return engine.run(JobBuilder.refused(JobBuilder.backupDatabase({}), rmanMessage(RMAN_ERRORS.RMAN_06018, 'FPERSET')));
     if (filesPerSetClauses > 0 && opts.asCopy) return engine.run(JobBuilder.refused(JobBuilder.backupDatabase({}), RMAN_ERRORS.RMAN_06580));
     if (this.notBackedUpFromArg0) {
@@ -101,8 +103,11 @@ export class BackupCommand implements IRmanCommand<void> {
     const perFile = this.mode === 'datafile' || this.mode === 'tablespace';
     const sectioned = (job: RmanJob): RmanJob => (sectionSize !== undefined && perFile ? JobBuilder.withSectionSize(job, sectionSize) : opts.maxPieceSize !== undefined && perFile && !opts.asCopy ? JobBuilder.splitIntoPieces(job) : job);
     const sized = (job: RmanJob): RmanJob => (maxSetSize !== undefined && ['database', 'tablespace', 'datafile', 'incremental', 'incrementalTablespace', 'incrementalDatafile'].includes(this.mode) ? JobBuilder.withMaxSetSize(job, maxSetSize) : job);
+    const explicitCopies = copiesOf(all) ?? cmdCtx.setBackupCopies?.value;
+    const duplex = opts.asCopy === true || !DUPLEX_MODES.has(this.mode) ? 1 : explicitCopies ?? (this.mode === 'archivelog' ? configured?.archivelogBackupCopies : configured?.datafileBackupCopies) ?? 1;
+    const duplexed = (job: RmanJob): RmanJob => (duplex > 1 ? JobBuilder.withDuplex(job, duplex, opts.formats ?? []) : job);
     const grouped = (job: RmanJob): RmanJob => (filesPerSet !== undefined && filesPerSet > 0 && SET_GROUPING_MODES.has(this.mode) ? JobBuilder.withFilesPerSet(job, filesPerSet) : job);
-    const run = (job: RmanJob): Result<void, RmanError> => engine.run(grouped(sectioned(sized(keepsLogs || systemSet ? JobBuilder.withBanner(job, { start: true, finish: false }) : leadingControlfile ? JobBuilder.withBanner(JobBuilder.continuingSet(job), { start: false, finish: true }) : job))));
+    const run = (job: RmanJob): Result<void, RmanError> => engine.run(duplexed(grouped(sectioned(sized(keepsLogs || systemSet ? JobBuilder.withBanner(job, { start: true, finish: false }) : leadingControlfile ? JobBuilder.withBanner(JobBuilder.continuingSet(job), { start: false, finish: true }) : job)))));
     if (leadingControlfile) {
       opts.tag ??= RmanTag.generate(rmanWall(cmdCtx.ctx)).label;
       const first = engine.run(JobBuilder.withBanner(JobBuilder.backupControlfile({ tag: opts.tag, format: opts.format }), { start: true, finish: false }));
@@ -292,14 +297,21 @@ export interface BackupOptions {
   keepForever?: boolean; keepUntilTime?: string; keepLogs?: 'required' | 'none';
   cumulative?: boolean; maxPieceSize?: number;
   encrypted?: boolean; notBackedUpNTimes?: number;
-  asCopy?: boolean; maxCorrupt?: string; forRecoverOfCopy?: boolean; includeControlfile?: boolean; skipReadOnly?: boolean; skipOffline?: boolean; notBackedUpSince?: string;
+  formats?: ReadonlyArray<string>; asCopy?: boolean; maxCorrupt?: string; forRecoverOfCopy?: boolean; includeControlfile?: boolean; skipReadOnly?: boolean; skipOffline?: boolean; notBackedUpSince?: string;
 }
 
 export function maxPieceSizeBytes(text: string | undefined): number | undefined {
   return sizeBytes(/\bMAXPIECESIZE\s+(\d+)\s*([KMG])?/i.exec(text ?? ''));
 }
 
+const DUPLEX_MODES: ReadonlySet<BackupMode> = new Set<BackupMode>(['database', 'tablespace', 'datafile', 'archivelog', 'incremental', 'incrementalTablespace', 'incrementalDatafile']);
+
 const SET_GROUPING_MODES: ReadonlySet<BackupMode> = new Set<BackupMode>(['database', 'tablespace', 'datafile', 'incremental', 'incrementalTablespace', 'incrementalDatafile']);
+
+export function copiesOf(text: string): number | undefined {
+  const match = /\bCOPIES\s+(\d+)/i.exec(text);
+  return match === null ? undefined : Number(match[1]);
+}
 
 export function filesPerSetOf(text: string): number | undefined {
   const match = /\bFILESPERSET\s+(\d+)/i.exec(text);
@@ -324,8 +336,12 @@ export function parseBackupOptions(text: string): BackupOptions {
   const out: BackupOptions = {};
   const tagMatch = text.match(/\bTAG\s+(?:'([^']+)'|"([^"]+)"|([A-Za-z][\w$#]*))/i);
   if (tagMatch) out.tag = (tagMatch[1] ?? tagMatch[2] ?? tagMatch[3]).toUpperCase();
-  const fmtMatch = text.match(/\bFORMAT\s+(?:'([^']+)'|"([^"]+)")/i);
-  if (fmtMatch) out.format = fmtMatch[1] ?? fmtMatch[2];
+  const fmtMatch = text.match(/\bFORMAT\s+((?:'[^']+'|"[^"]+")(?:\s*,\s*(?:'[^']+'|"[^"]+"))*)/i);
+  if (fmtMatch) {
+    const formats = [...fmtMatch[1].matchAll(/'([^']+)'|"([^"]+)"/g)].map(match => match[1] ?? match[2]);
+    out.format = formats[0];
+    out.formats = formats;
+  }
   if (/\bDELETE\s+INPUT\b/i.test(text)) out.deleteInput = true;
   if (/\bCOMPRESSED\b/i.test(text))     out.compressed = true;
   const scnMatch = text.match(/\bFROM\s+SCN\s+(\d+)/i);
