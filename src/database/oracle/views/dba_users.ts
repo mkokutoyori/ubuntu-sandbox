@@ -72,7 +72,7 @@ registerView({
             lifetimeDays,
             engine.profiles.resolvePasswordGraceDays(u.profile)
           );
-          const isExpired = pwStatus === 'EXPIRED' || pwStatus === 'EXPIRED(GRACE)';
+          const isExpired = pwStatus === 'EXPIRED' || pwStatus === 'EXPIRED(GRACE)' || u.accountStatus === 'EXPIRED & LOCKED';
           if (isLocked && isExpired) accountStatus = `${pwStatus === 'EXPIRED(GRACE)' ? 'EXPIRED(GRACE)' : 'EXPIRED'} & ${lockWord}`;
           else if (isLocked) accountStatus = lockWord;
           else if (isExpired) accountStatus = pwStatus === 'EXPIRED(GRACE)' ? 'EXPIRED(GRACE)' : 'EXPIRED';

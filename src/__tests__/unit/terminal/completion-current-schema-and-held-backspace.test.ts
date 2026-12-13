@@ -206,12 +206,12 @@ describe('ALTER SESSION SET offers what the engine evaluates', () => {
 
   it('the schemas after CURRENT_SCHEMA =', () => {
     const sub = localSqlPlus();
-    expect(texts(sub, 'ALTER SESSION SET CURRENT_SCHEMA = A')).toEqual(['APP']);
+    expect(texts(sub, 'ALTER SESSION SET CURRENT_SCHEMA = A')).toContain('APP');
     expect(texts(sub, 'ALTER SESSION SET CURRENT_SCHEMA = ')).toEqual(expect.arrayContaining(['SYS', 'SYSTEM', 'APP']));
   });
 
   it('the written-together form CURRENT_SCHEMA=', () => {
-    expect(texts(localSqlPlus(), 'ALTER SESSION SET current_schema=A')).toEqual(['current_schema=APP']);
+    expect(texts(localSqlPlus(), 'ALTER SESSION SET current_schema=A')).toContain('current_schema=APP');
   });
 
   it('the root and the open PDBs after CONTAINER =', () => {

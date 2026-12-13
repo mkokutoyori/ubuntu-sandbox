@@ -38,6 +38,7 @@ import './dba_scheduler_schedules';
 import './dba_scheduler_job_log';
 import './dba_scheduler_job_run_details';
 import './system_privilege_map';
+import './capturedViews';
 import './dba_scheduler_windows';
 import './dba_scheduler_credentials';
 import './dba_libraries';
