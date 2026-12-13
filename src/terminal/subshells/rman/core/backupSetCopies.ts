@@ -30,7 +30,32 @@ export function availableCopiesOf(set: BackupSet): BackupSet | null {
   return kept.length === 0 ? null : restrictedTo(set, kept);
 }
 
+const SKIPPED_COPIES = new WeakMap<object, ReadonlyArray<BackupPiece>>();
+
+export function skippedCopyPieces(set: object): ReadonlyArray<BackupPiece> {
+  return SKIPPED_COPIES.get(set) ?? [];
+}
+
 export function readableCopyOf(set: BackupSet, isPieceReadable: (piece: BackupPiece) => boolean): BackupSet | null {
-  const chosen = copyNumbersOf(set).map(copy => piecesOfCopy(set, copy)).find(pieces => pieces.every(isPieceReadable));
-  return chosen === undefined ? null : restrictedTo(set, chosen);
+  const copies = copyNumbersOf(set).map(copy => piecesOfCopy(set, copy));
+  const index = copies.findIndex(pieces => pieces.every(isPieceReadable));
+  if (index < 0) return null;
+  const readable = restrictedTo(set, copies[index]);
+  if (index === 0) return readable;
+  const own = readable === set ? Object.freeze({ ...set }) : readable;
+  SKIPPED_COPIES.set(own, copies.slice(0, index).map(pieces => pieces.find(piece => !isPieceReadable(piece)) ?? pieces[0]));
+  return own;
+}
+
+export function pieceReadLines(channel: string, set: object, piece: { readonly path: string; readonly tag: { readonly label: string } }, pieceNumber: number): string[] {
+  const skipped = skippedCopyPieces(set)[0];
+  if (skipped === undefined) {
+    return [`channel ${channel}: reading from backup piece ${piece.path}`, `channel ${channel}: piece handle=${piece.path} tag=${piece.tag.label}`, `channel ${channel}: restored backup piece ${pieceNumber}`];
+  }
+  return [
+    `channel ${channel}: reading from backup piece ${skipped.path}`,
+    `channel ${channel}: errors found reading piece handle=${skipped.path}`,
+    `channel ${channel}: failover to piece handle=${piece.path} tag=${piece.tag.label}`,
+    `channel ${channel}: restored backup piece ${pieceNumber}`,
+  ];
 }
