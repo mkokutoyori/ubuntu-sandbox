@@ -76,6 +76,7 @@ export interface SQLPlusSettings {
   serveroutputFormat: ServerOutputFormat;
   feedback: boolean;
   feedbackRows: number;
+  feedbackOnly: boolean;
   timing: boolean;
   heading: boolean;
   echo: boolean;
@@ -487,6 +488,7 @@ export class SQLPlusSession {
       serveroutputFormat: 'WORD_WRAPPED',
       feedback: true,
       feedbackRows: 6,
+      feedbackOnly: false,
       timing: false,
       heading: true,
       echo: false,
@@ -1796,7 +1798,7 @@ export class SQLPlusSession {
         if (result.rows.length === 0) {
           if (this.settings.feedback) output.push('', 'no rows selected', '');
         } else {
-          for (const line of this.formatQueryResult(result)) output.push(line);
+          if (!this.settings.feedbackOnly) for (const line of this.formatQueryResult(result)) output.push(line);
           if (this.settings.feedback) feedbackLines.push('', ...(result.rows.length >= this.settings.feedbackRows ? [result.rows.length === 1 ? '1 row selected.' : `${result.rows.length} rows selected.`, ''] : []));
         }
       } else if (result.report !== undefined) {
@@ -2196,8 +2198,9 @@ export class SQLPlusSession {
         break;
       }
       case 'FEEDBACK':
+        this.settings.feedbackOnly = value.toUpperCase() === 'ONLY';
         if (value.toUpperCase() === 'OFF') this.settings.feedbackRows = 0;
-        else if (value.toUpperCase() === 'ON') this.settings.feedbackRows = 1;
+        else if (value.toUpperCase() === 'ON' || value.toUpperCase() === 'ONLY') this.settings.feedbackRows = 1;
         else if (/^\d+$/.test(value)) this.settings.feedbackRows = Number(value);
         this.settings.feedback = this.settings.feedbackRows > 0;
         if (this.executor) this.executor.updateContext({ feedback: this.settings.feedback });
@@ -2472,7 +2475,7 @@ export class SQLPlusSession {
       case 'ESCAPE': return [character('escape', this.settings.escape)];
       case 'ESCCHAR': return ['escchar OFF'];
       case 'EXITCOMMIT': return ['exitcommit ON'];
-      case 'FEEDBACK': return [this.settings.feedbackRows > 0 ? `FEEDBACK ON for ${this.settings.feedbackRows} or more rows SQL_ID OFF` : 'feedback OFF SQL_ID OFF'];
+      case 'FEEDBACK': return [this.settings.feedbackOnly ? 'feedback ONLY SQL_ID OFF' : this.settings.feedbackRows > 0 ? `FEEDBACK ON for ${this.settings.feedbackRows} or more rows SQL_ID OFF` : 'feedback OFF SQL_ID OFF'];
       case 'FLAGGER': return ['flagger OFF'];
       case 'FLUSH': return ['flush ON'];
       case 'FULLCOLNAME': return ['fullcolname OFF'];
