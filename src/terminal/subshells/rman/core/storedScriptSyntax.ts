@@ -275,7 +275,7 @@ export function showTrailingError(statement: string): RmanError | null {
     const after = next[2];
     if (after === undefined || after.toLowerCase() === 'db_unique_name') return null;
     if (after.toLowerCase() === 'device') return identifierError('for device', 'for, ;', column);
-    return identifierError(after.toLowerCase(), 'db_unique_name', column + 4);
+    return wordError(after, 'db_unique_name', column + 4);
   }
   if (!/^[A-Za-z_][\w$#]*$/.test(word) && !/^\d+$/.test(word)) return null;
   const known = KNOWN_KEYWORDS.has(word.toLowerCase());
