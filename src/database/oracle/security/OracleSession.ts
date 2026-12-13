@@ -19,6 +19,8 @@
 
 
 import { NlsSettings } from '../nls/NlsSettings';
+import { ORACLE_ERRORS } from '../OracleConfig';
+import { oracleFailure } from '../OracleFailure';
 import type { OsSecurityContext } from './types';
 import {
   oracleZoneLabel, UTC_SPEC, type OracleTimeZoneSpec,
@@ -75,6 +77,12 @@ export interface OracleSessionInit {
     serverHost: string;
   };
 }
+
+const USERENV_PARAMETERS_WITHOUT_VALUE: ReadonlySet<string> = new Set([
+  'AUDITED_CURSORID', 'AUTHENTICATION_DATA', 'CDB_NAME', 'CURRENT_BIND', 'CURRENT_EDITION_ID', 'CURRENT_EDITION_NAME', 'CURRENT_SQL', 'CURRENT_SQL_LENGTH', 'CURRENT_USERID',
+  'DATABASE_ROLE', 'DB_SUPPLEMENTAL_LOG_LEVEL', 'DBLINK_INFO', 'ENTRYID', 'GLOBAL_CONTEXT_MEMORY', 'GLOBAL_UID', 'IS_APPLY_SERVER', 'IS_DG_ROLLING_UPGRADE', 'ORACLE_HOME',
+  'PLATFORM_SLASH', 'POLICY_INVOKER', 'PROXY_ENTERPRISE_IDENTITY', 'SCHEDULER_JOB', 'SESSION_EDITION_ID', 'SESSION_EDITION_NAME', 'STATEMENTID', 'UNIFIED_AUDIT_SESSIONID', 'CLIENT_PROGRAM_NAME',
+]);
 
 export class OracleSession {
   readonly explainedPlans: { statementId: string | null; plan: import('../plan/ExecutionPlan').ExecutionPlan }[] = [];
@@ -274,7 +282,6 @@ export class OracleSession {
       case 'OS_USER':                        return this.osUser;
 
       // Authentication
-      case 'AUTHENTICATION_TYPE':            return this.authenticationType;
       case 'AUTHENTICATION_METHOD':          return this.authenticationMethod;
       case 'AUTHENTICATED_IDENTITY':         return this.authenticatedIdentity;
       case 'IDENTIFICATION_TYPE':            return this.identificationType;
@@ -319,11 +326,12 @@ export class OracleSession {
       case 'NLS_CURRENCY':                   return this.nlsCurrency;
       case 'NLS_CALENDAR':                   return this.nlsCalendar;
       case 'NLS_DATE_FORMAT':                return this.nlsDateFormat;
-      case 'SESSION_TIMEZONE':               return oracleZoneLabel(this.timeZone ?? UTC_SPEC);
       case 'NLS_DATE_LANGUAGE':              return this.nlsDateLanguage;
       case 'NLS_SORT':                       return this.nlsSort;
 
-      default:                               return null;
+      default:
+        if (USERENV_PARAMETERS_WITHOUT_VALUE.has(parameter.toUpperCase())) return null;
+        throw oracleFailure(ORACLE_ERRORS.ORA_02003);
     }
   }
 

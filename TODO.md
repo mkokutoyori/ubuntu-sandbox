@@ -5748,7 +5748,7 @@ Measured on 19c 19.9 (b132): `ora_hash('abc')` = 1194017796, `ora_hash('abc',10,
 
 ## [oracle-rename-objects] ORA-08004 caret
 
-Measured on 19c 19.9 (b135/b137): the caret of ORA-08004 in a plain SELECT moves with the cursor's history on the real server (column 1, the expression, or the table), so it is not modelled.
+Measured on 19c 19.9 (b135/b137): the caret of ORA-08004 in a plain SELECT moves with the cursor's history on the real server (column 1, the expression, or the table), so it is not modelled. ORA-02003 (invalid USERENV parameter) behaves the same: the caret was under the FROM table in one run and at column 1 in the next.
 
 ## [oracle-profile-rollover-release] PASSWORD_ROLLOVER_TIME is listed by DBA_PROFILES
 

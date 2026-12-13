@@ -253,6 +253,7 @@ export const ORACLE_ERRORS = {
   ORA_30556: 'ORA-30556: either functional or bitmap join index is defined on the column to be modified',
   ORA_01463: 'ORA-01463: cannot modify column datatype with current constraint(s)',
   ORA_01456: 'ORA-01456: may not perform insert/delete/update operation inside a READ ONLY transaction',
+  ORA_02003: 'ORA-02003: invalid USERENV parameter',
   ORA_02030: 'ORA-02030: can only select from fixed tables/views',
   ORA_02251: 'ORA-02251: subquery not allowed here',
   ORA_02268: 'ORA-02268: referenced table does not have a primary key',
