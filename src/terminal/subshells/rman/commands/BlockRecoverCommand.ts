@@ -12,7 +12,7 @@ import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import { JobBuilder } from '../job/JobBuilder';
 
-export type BlockRecoverMode = 'BY_BLOCK' | 'CORRUPTION_LIST' | 'COPY_OF_DATABASE' | 'COPY_OF_DATAFILE';
+export type BlockRecoverMode = 'BY_BLOCK' | 'NO_BLOCK' | 'CORRUPTION_LIST' | 'COPY_OF_DATABASE' | 'COPY_OF_DATAFILE';
 
 export class BlockRecoverCommand implements IRmanCommand<void> {
   readonly name = 'BLOCKRECOVER';
@@ -21,6 +21,9 @@ export class BlockRecoverCommand implements IRmanCommand<void> {
   execute(args: string[], { engine }: RmanCommandContext): Result<void, RmanError> {
     if (this.mode === 'CORRUPTION_LIST') {
       return engine.run(JobBuilder.blockRecover({ scope: 'CORRUPTION_LIST' }));
+    }
+    if (this.mode === 'NO_BLOCK') {
+      return engine.run(JobBuilder.blockRecover({ scope: 'DATAFILE', fileNo: Number(args[0]) }));
     }
     if (this.mode === 'BY_BLOCK') {
       return engine.run(JobBuilder.blockRecover({

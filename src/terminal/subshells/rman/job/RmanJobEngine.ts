@@ -1932,6 +1932,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (params.blockScope === 'DATAFILE') {
       const unknown = unknownTargetFailure(this._ctx.getDatafiles(), { fileNo: params.fileNo }, [], this._usesCatalog());
       if (unknown !== null) return err(unknown);
+      if (params.block === undefined) return err(rmanStack(RMAN_ERRORS.RMAN_05060));
     }
     const registre = this._ctx.getBlockCorruptions?.() ?? [];
     if (params.blockScope === 'CORRUPTION_LIST' && registre.length === 0) {
