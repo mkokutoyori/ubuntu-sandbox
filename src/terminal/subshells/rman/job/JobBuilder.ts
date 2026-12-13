@@ -166,6 +166,7 @@ export const JobBuilder = {
     tablespace?: string;
     copyPath?: string;
     fileNo?: number;
+    sectionSize?: number;
     bsKey?: number;
     checkLogical?: boolean;
     /** `BACKUP VALIDATE` lit les memes fichiers et n'ecrit aucune piece :
@@ -181,6 +182,7 @@ export const JobBuilder = {
     if (opts.allFiles) params.allFiles = 'true';
     if (opts.tablespace) params.tablespace = opts.tablespace.toUpperCase();
     if (opts.fileNo !== undefined) params.fileNo = String(opts.fileNo);
+    if (opts.sectionSize !== undefined && opts.sectionSize > 0) params.sectionSize = String(opts.sectionSize);
     if (opts.bsKey !== undefined)  params.bsKey  = String(opts.bsKey);
     if (opts.copyPath !== undefined) params.copyPath = opts.copyPath;
     if (opts.flavor === 'BACKUP') {

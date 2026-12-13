@@ -392,6 +392,7 @@ export class RmanCommandDispatcher {
       { pattern: /^(VALIDATE RECOVERY FILES)$/i,          command: new ValidateCommand('RECOVERY_FILES') },
       { pattern: /^VALIDATE TABLESPACE (\S+)$/i,          command: new ValidateCommand('TABLESPACE') },
       { pattern: /^VALIDATE DATAFILE (\d+)$/i,            command: new ValidateCommand('DATAFILE') },
+      { pattern: /^VALIDATE DATAFILE (\d+) SECTION SIZE (\d+(?:\s*[KMG])?)$/i, command: new ValidateCommand('DATAFILE') },
       { pattern: /^VALIDATE BACKUPSET (\d+)$/i,           command: new ValidateCommand('BACKUPSET') },
       { pattern: /^REPORT SCHEMA(?:\s+(AT\s+(?:TIME|SCN|SEQUENCE)\s+.+))?$/i, command: new ReportCommand('SCHEMA') },
       { pattern: /^REPORT NEED BACKUP(?:\s+(.+))?$/i,                                 command: new ReportCommand('NEED_BACKUP') },

@@ -1784,8 +1784,24 @@ export class RmanJobEngine implements IRmanJobEngine {
         blocksExamined, highScn,
       };
     });
-    for (const file of [...files].sort((a, b) => a.fileNo - b.fileNo)) {
-      this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'validate_input', pct: 40, message: `input datafile file number=${String(file.fileNo).padStart(5, '0')} name=${file.path}` });
+    const sectionBlocks = params.sectionSize === undefined || fileFilter === undefined ? 0 : Math.max(1, Math.floor(Number(params.sectionSize) / blockSize));
+    const sectionCount = sectionBlocks === 0 || files.length !== 1 ? 1 : Math.ceil(files[0].blocksExamined / sectionBlocks);
+    if (sectionCount > 1) {
+      const only = files[0];
+      const total = only.blocksExamined;
+      const opening = ['channel ORA_DISK_1: starting validation of datafile', 'channel ORA_DISK_1: specifying datafile(s) for validation'];
+      for (let section = 0; section < sectionCount; section++) {
+        const first = section * sectionBlocks + 1;
+        const last = Math.min(total, (section + 1) * sectionBlocks);
+        const lines = [...(section === 0 ? [] : opening), `input datafile file number=${String(only.fileNo).padStart(5, '0')} name=${only.path}`, `validating blocks ${first} through ${last}`];
+        this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'validate_input', pct: 40, message: lines.join('\n') });
+        if (section < sectionCount - 1) this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'validate_section_done', pct: 41, message: `channel ORA_DISK_1: validation complete, elapsed time: ${formatElapsed(1_000)}` });
+      }
+      files[0] = { ...only, blocksExamined: total - (sectionCount - 1) };
+    } else {
+      for (const file of [...files].sort((a, b) => a.fileNo - b.fileNo)) {
+        this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'validate_input', pct: 40, message: `input datafile file number=${String(file.fileNo).padStart(5, '0')} name=${file.path}` });
+      }
     }
     this._bus.emit({ type: 'VALIDATION_REPORT', jobId: job.id, files: [...files].sort((a, b) => a.fileNo - b.fileNo), elapsedMs: 1_000, ...(job.operation === 'BACKUP_DATABASE' ? { completion: 'backup set' as const } : {}) });
     if (fileFilter === undefined && tsFilter === undefined) this._emitControlFileSpfileValidation(job);

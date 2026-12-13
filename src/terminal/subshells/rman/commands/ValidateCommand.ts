@@ -22,6 +22,7 @@ import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import { JobBuilder } from '../job/JobBuilder';
 import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
+import { sectionSizeBytes } from './BackupCommand';
 
 export type ValidateScope = 'DATABASE' | 'TABLESPACE' | 'DATAFILE' | 'BACKUPSET' | 'CONTROLFILE' | 'SPFILE' | 'COPY_OF_DATAFILE' | 'COPY_OF_TABLESPACE' | 'DATAFILECOPY' | 'COPY_OF_DATABASE' | 'PLUGGABLE' | 'CONTROLFILECOPY' | 'ARCHIVELOG' | 'RECOVERY_AREA' | 'RECOVERY_FILES';
 
@@ -71,6 +72,7 @@ export class ValidateCommand implements IRmanCommand<void> {
         return engine.run(JobBuilder.validate({
           scope: 'DATAFILE', fileNo: n,
           checkLogical: this.checkLogical, flavor: this.flavor,
+          sectionSize: args[1] === undefined ? undefined : sectionSizeBytes(`SECTION SIZE ${args[1]}`),
         }));
       }
       case 'CONTROLFILE':
