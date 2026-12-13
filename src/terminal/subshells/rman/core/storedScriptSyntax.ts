@@ -378,8 +378,24 @@ export function listScopeStrayError(statement: string): RmanError | null {
   return tablespace === null ? null : identifierError('integer', LIST_BACKUP_AFTER_TABLESPACE_NAME, tablespace[0].length - tablespace[1].length + 1);
 }
 
+const AFTER_DATABASE_NAME_WORDS: Readonly<Record<string, string>> = {
+  'RESTORE': 'allforeign, application, archivelog, asdecrypted, asencrypted, backupset, channel, check, controlfile, database, database root, datafile, device, dump, exclude, farsync, file_name_convert, file, force, foreign, from, frompreplugin, from service, high, plugin dblink, plugin file, pluggable, preview, primary, raftlog, section, skip preplugin, skip readonly, skip, spfile, standby, tablespace, to restore point, transport file, transport list, until restore point, until, using, validate, xml file, comma, (, ;',
+  'RECOVER': 'allow, application, archivelog, auxiliary, check, clear, database, database root, datapump, delete, drop, dump, exclude, file_name_convert, from, fromforeign, frompreplugin, from service, high, nonlogged, noparallel, noredo, notableimport, parallel, pfile, plugin dblink, plugin file, pluggable, preview, remap, restore, section, skip offline, skip readonly, skip, snapshot, tablespace, test, to restore point, undo, until restore point, until, using, validate, comma, ;',
+  'VALIDATE': 'check, device, from, include, mirror, noexclude, nonlogged, plus, section, skip offline, skip readonly, skipinaccessible, comma, ;'
+};
+
+export function databaseNameStrayError(statement: string): RmanError | null {
+  const text = statement.trim().replace(/;$/, '');
+  const head = /^(RESTORE|RECOVER|VALIDATE)\s+DATABASE\s+([A-Za-z_][\w$#]*)\s+([^\s;]+)/i.exec(text);
+  if (head === null) return null;
+  const verb = head[1].toUpperCase();
+  const list = AFTER_DATABASE_NAME_WORDS[verb];
+  if (KNOWN_KEYWORDS.has(head[2].toLowerCase()) || list.split(', ').includes(head[3].toLowerCase())) return null;
+  return wordError(head[3], list, head[0].length - head[3].length + 1);
+}
+
 export function statementGateError(statement: string): RmanError | null {
-  return allocateChannelOptionError(statement) ?? listScopeStrayError(statement) ?? controlfileCopyKeywordError(statement) ?? blockrecoverTailError(statement) ?? validateSectionTailError(statement) ?? showTrailingError(statement) ?? configureSyntaxError(statement) ?? untilClauseError(statement) ?? backupStrayWordError(statement) ?? strayWordAfterPrefixError(statement);
+  return allocateChannelOptionError(statement) ?? databaseNameStrayError(statement) ?? listScopeStrayError(statement) ?? controlfileCopyKeywordError(statement) ?? blockrecoverTailError(statement) ?? validateSectionTailError(statement) ?? showTrailingError(statement) ?? configureSyntaxError(statement) ?? untilClauseError(statement) ?? backupStrayWordError(statement) ?? strayWordAfterPrefixError(statement);
 }
 
 function withoutWords(error: RmanError, words: readonly string[]): RmanError {
