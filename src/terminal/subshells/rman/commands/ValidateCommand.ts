@@ -51,14 +51,16 @@ export class ValidateCommand implements IRmanCommand<void> {
         return engine.run(JobBuilder.validate({ scope: 'PLUGGABLE', pluggable: (args[0] ?? '').toUpperCase() }));
       case 'DATABASE': {
         const skip = (args[0] ?? '').toUpperCase();
-        return engine.run(JobBuilder.validate({ scope: 'DATABASE', checkLogical: this.checkLogical, flavor: this.flavor, skipReadOnly: skip === 'READONLY', skipInaccessible: skip === 'INACCESSIBLE' }));
+        return engine.run(JobBuilder.validate({ scope: 'DATABASE', checkLogical: this.checkLogical, flavor: this.flavor, skipReadOnly: skip === 'READONLY', skipInaccessible: skip === 'INACCESSIBLE', skipOffline: skip === 'OFFLINE' }));
       }
       case 'TABLESPACE': {
         const ts = (args[0] ?? '').toUpperCase();
         if (!ts) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_VALIDATE_TABLESPACE));
+        const skip = (args[1] ?? '').toUpperCase();
         return engine.run(JobBuilder.validate({
           scope: 'TABLESPACE', tablespace: ts,
           checkLogical: this.checkLogical, flavor: this.flavor,
+          skipReadOnly: skip === 'READONLY', skipInaccessible: skip === 'INACCESSIBLE', skipOffline: skip === 'OFFLINE',
         }));
       }
       case 'DATAFILE': {

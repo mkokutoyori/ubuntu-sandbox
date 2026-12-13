@@ -71,8 +71,20 @@ function logSequenceAliasRemoved(line: string): string {
   return /\bARCHIVELOG\b/i.test(line) ? line.replace(/\bLOGSEQ\b/gi, 'SEQUENCE') : line;
 }
 
+const STATEMENT_SYNONYMS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/^(LIST)\s+DEVICE\s+TYPE\s+DISK\s+(?=BACKUP)/i, '$1 '],
+  [/^(REPORT)\s+DEVICE\s+TYPE\s+DISK\s+(?=\S)/i, '$1 '],
+  [/^(REPORT\s+(?:SCHEMA|UNRECOVERABLE))\s+DEVICE\s+TYPE\s+DISK\b/i, '$1'],
+  [/^(LIST)\s+BACKUPSET(?=\s+(?!\d)|\s*;?$)/i, '$1 BACKUP'],
+  [/^LIST\s+DATAFILECOPY\s+ALL\s*;?$/i, 'LIST COPY OF DATABASE'],
+  [/^(LIST)\s+RECOVERABLE\s+BACKUP(?:SET)?\s*;?$/i, '$1 BACKUP RECOVERABLE'],
+  [/^(LIST)\s+RECOVERABLE\s+(ARCHIVELOG\s+ALL)\s*;?$/i, '$1 $2'],
+  [/^(BACKUP\s+VALIDATE(?:\s+CHECK\s+LOGICAL)?)\s+SKIP\s+(\w+)\s+DATABASE\b/i, '$1 DATABASE SKIP $2'],
+  [/^(BACKUP)\s+DEVICE\s+TYPE\s+DISK\s+/i, '$1 '],
+];
+
 function normalizedBackupLine(line: string): string {
-  return logSequenceAliasRemoved(quotedBareTags(line.trim())).replace(/^(LIST)\s+DEVICE\s+TYPE\s+DISK\s+(?=BACKUP)/i, '$1 ').replace(/^(REPORT)\s+DEVICE\s+TYPE\s+DISK\s+(?=\S)/i, '$1 ').replace(/^(REPORT\s+(?:SCHEMA|UNRECOVERABLE))\s+DEVICE\s+TYPE\s+DISK\b/i, '$1').replace(/^(LIST)\s+BACKUPSET(?=\s+(?!\d)|\s*;?$)/i, '$1 BACKUP').replace(/^LIST\s+DATAFILECOPY\s+ALL\s*;?$/i, 'LIST COPY OF DATABASE').replace(/^(LIST)\s+RECOVERABLE\s+BACKUP(?:SET)?\s*;?$/i, '$1 BACKUP RECOVERABLE').replace(/^(LIST)\s+RECOVERABLE\s+(ARCHIVELOG\s+ALL)\s*;?$/i, '$1 $2').replace(/^(BACKUP)\s+DEVICE\s+TYPE\s+DISK\s+/i, '$1 ').replace(/^(BACKUP)\s+AS\s+(COMPRESSED\s+)?BACKUPSET\s+(.*)$/i,
+  return STATEMENT_SYNONYMS.reduce((text, [pattern, replacement]) => text.replace(pattern, replacement), logSequenceAliasRemoved(quotedBareTags(line.trim()))).replace(/^(BACKUP)\s+AS\s+(COMPRESSED\s+)?BACKUPSET\s+(.*)$/i,
     (_, verb: string, compressed: string | undefined, rest: string) => `${verb} ${rest}${compressed ? ' COMPRESSED' : ''}`);
 }
 
@@ -138,6 +150,9 @@ export class RmanCommandDispatcher {
     }
     if (/^LIST\s+DEVICE\s+TYPE\s+\w+\s+(?:ARCHIVELOG|COPY)\b/i.test(trimmed)) {
       return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(cmdCtx.ctx))), RMAN_ERRORS.RMAN_06142));
+    }
+    if (/^VALIDATE\s+PLUGGABLE\s+DATABASE\s+ROOT\s*;?$/i.test(trimmed)) {
+      return err(rmanStack(RMAN_ERRORS.RMAN_00558, rmanMessage(RMAN_ERRORS.RMAN_01009_FOUND_KEYWORD, 'database root', 'database'), rmanMessage(RMAN_ERRORS.RMAN_01007_AT, 1, 20)));
     }
     const recoverableTail = recoverableArchivelogTailError(line);
     if (recoverableTail !== null) return err(recoverableTail);
@@ -264,6 +279,9 @@ export class RmanCommandDispatcher {
       { pattern: /^BACKUP VALIDATE SPFILE$/i,                      command: new ValidateCommand('SPFILE', false, 'BACKUP') },
       { pattern: /^BACKUP VALIDATE ARCHIVELOG ALL$/i,              command: new ValidateCommand('ARCHIVELOG', false, 'BACKUP') },
       { pattern: /^BACKUP VALIDATE DATABASE$/i,                    command: new ValidateCommand('DATABASE', false, 'BACKUP') },
+      { pattern: /^BACKUP VALIDATE DATABASE SKIP (INACCESSIBLE|READONLY|OFFLINE)$/i, command: new ValidateCommand('DATABASE', false, 'BACKUP') },
+      { pattern: /^BACKUP VALIDATE CHECK LOGICAL DATABASE SKIP (INACCESSIBLE|READONLY|OFFLINE)$/i, command: new ValidateCommand('DATABASE', true, 'BACKUP') },
+      { pattern: /^BACKUP VALIDATE TABLESPACE (\S+) SKIP (INACCESSIBLE|READONLY|OFFLINE)$/i, command: new ValidateCommand('TABLESPACE', false, 'BACKUP') },
       { pattern: /^BACKUP VALIDATE TABLESPACE (\S+)$/i,            command: new ValidateCommand('TABLESPACE', false, 'BACKUP') },
       { pattern: /^BACKUP VALIDATE DATAFILE (\d+)$/i,              command: new ValidateCommand('DATAFILE', false, 'BACKUP') },
       { pattern: /^BACKUP CURRENT CONTROLFILE(.*)$/i,              command: new BackupCommand('controlfile') },
@@ -343,8 +361,8 @@ export class RmanCommandDispatcher {
       { pattern: /^VALIDATE COPY OF DATAFILE (\d+)$/i,        command: new ValidateCommand('COPY_OF_DATAFILE') },
       { pattern: /^VALIDATE COPY OF TABLESPACE (\S+)$/i,      command: new ValidateCommand('COPY_OF_TABLESPACE') },
       { pattern: /^VALIDATE DATABASE(?: ROOT)?$/i,            command: new ValidateCommand('DATABASE') },
-      { pattern: /^VALIDATE DATABASE SKIP (INACCESSIBLE|READONLY)$/i, command: new ValidateCommand('DATABASE') },
-      { pattern: /^VALIDATE PLUGGABLE DATABASE ('[^']*'|"[^"]*"|[A-Za-z_][\w$#]*)$/i, command: new ValidateCommand('PLUGGABLE') },
+      { pattern: /^VALIDATE DATABASE SKIP (INACCESSIBLE|READONLY|OFFLINE)$/i, command: new ValidateCommand('DATABASE') },
+      { pattern: /^VALIDATE PLUGGABLE DATABASE ('[^']*'|"[^"]*"|(?!ROOT$)[A-Za-z_][\w$#]*)$/i, command: new ValidateCommand('PLUGGABLE') },
       { pattern: /^VALIDATE COPY OF DATABASE$/i,          command: new ValidateCommand('COPY_OF_DATABASE') },
       { pattern: /^VALIDATE CONTROLFILECOPY ALL$/i,       command: new ValidateCommand('CONTROLFILECOPY') },
       { pattern: /^VALIDATE CONTROLFILECOPY '([^']+)'$/i, command: new ValidateCommand('CONTROLFILECOPY') },

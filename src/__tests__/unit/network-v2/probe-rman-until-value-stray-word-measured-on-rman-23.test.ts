@@ -1,0 +1,49 @@
+/**
+ * The word after the value of an UNTIL clause, measured on RMAN 23.26.4 (container ora, FREE; syntax errors only): `restore|recover database|tablespace|datafile ... until scn|sequence|time <value> bar` is refused
+ * with the continuation list of the verb (`thread` is offered only right after `until sequence n`, and not once `thread t` was typed), at the column of the word. The simulator ran the command (a stray word after
+ * the clause was never read). The clause's own continuations (`recover database until scn 5 noredo|skip offline`, `restore ... from tag`, `preview`) stay accepted: witnesses built in the same lab.
+ * Discriminated with git stash on src/terminal: 10 of the 14 cases fall; the four witnesses pass either way (valid continuations).
+ */
+import { describe, it, expect, beforeEach } from 'vitest';
+import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
+import { resetCounters, MACAddress } from '@/network/core/types';
+import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
+import { resetAllOracleInstances } from '@/terminal/commands/database';
+
+let lab: RmanLab;
+const batch = (line: string): string => lab.prod.executeShellCommandSync(`printf '${line.replace(/'/g, "'\\''").replace(/%/g, '%%')}\n' | rman target /`);
+
+const MEASURED: ReadonlyArray<readonly [string, number, string]> = [
+  ["restore database until scn 5 bar", 30, "asdecrypted, asencrypted, channel, check, device, file_name_convert, force, from, frompreplugin, from service, high, preview, section, skip preplugin, skip readonly, to restore point, until restore point, until, using, validate, ;"],
+  ["restore database until sequence 5 bar", 35, "asdecrypted, asencrypted, channel, check, device, file_name_convert, force, from, frompreplugin, from service, high, preview, section, skip preplugin, skip readonly, thread, to restore point, until restore point, until, using, validate, ;"],
+  ["restore database until sequence 5 thread 1 bar", 44, "asdecrypted, asencrypted, channel, check, device, file_name_convert, force, from, frompreplugin, from service, high, preview, section, skip preplugin, skip readonly, to restore point, until restore point, until, using, validate, ;"],
+  ["restore database until time 'x' bar", 33, "asdecrypted, asencrypted, channel, check, device, file_name_convert, force, from, frompreplugin, from service, high, preview, section, skip preplugin, skip readonly, to restore point, until restore point, until, using, validate, ;"],
+  ["restore tablespace users until scn 5 bar", 38, "asdecrypted, asencrypted, channel, check, device, file_name_convert, force, from, frompreplugin, from service, high, preview, section, skip preplugin, skip readonly, to restore point, until restore point, until, using, validate, ;"],
+  ["restore datafile 1 until scn 5 bar", 32, "asdecrypted, asencrypted, channel, check, device, file_name_convert, force, from, frompreplugin, from service, high, preview, section, skip preplugin, skip readonly, to restore point, until restore point, until, using, validate, ;"],
+  ["recover database until scn 5 bar", 30, "allow, archivelog, auxiliary, check, clear, datapump, delete, drop, dump, exclude, file_name_convert, from, fromforeign, frompreplugin, from service, high, nonlogged, noparallel, noredo, notableimport, parallel, pfile, plugin dblink, plugin file, preview, remap, restore, section, skip offline, skip readonly, skip, snapshot, test, to restore point, undo, until restore point, until, using, validate, ;"],
+  ["recover database until time 'x' bar", 33, "allow, archivelog, auxiliary, check, clear, datapump, delete, drop, dump, exclude, file_name_convert, from, fromforeign, frompreplugin, from service, high, nonlogged, noparallel, noredo, notableimport, parallel, pfile, plugin dblink, plugin file, preview, remap, restore, section, skip offline, skip readonly, skip, snapshot, test, to restore point, undo, until restore point, until, using, validate, ;"],
+  ["recover database until sequence 5 bar", 35, "allow, archivelog, auxiliary, check, clear, datapump, delete, drop, dump, exclude, file_name_convert, from, fromforeign, frompreplugin, from service, high, nonlogged, noparallel, noredo, notableimport, parallel, pfile, plugin dblink, plugin file, preview, remap, restore, section, skip offline, skip readonly, skip, snapshot, test, thread, to restore point, undo, until restore point, until, using, validate, ;"],
+  ["recover tablespace users until scn 5 bar", 38, "allow, archivelog, auxiliary, check, clear, datapump, delete, drop, dump, exclude, file_name_convert, from, fromforeign, frompreplugin, from service, high, nonlogged, noparallel, noredo, notableimport, parallel, pfile, plugin dblink, plugin file, preview, remap, restore, section, skip offline, skip readonly, skip, snapshot, test, to restore point, undo, until restore point, until, using, validate, ;"],
+];
+
+beforeEach(async () => {
+  resetCounters(); resetDeviceCounters(); MACAddress.resetCounter(); resetAllOracleInstances();
+  lab = await buildRmanLab();
+});
+
+describe('a stray word after the value of UNTIL', () => {
+  it.each(MEASURED)('%s', (statement, column, list) => {
+    const out = batch(`${statement};`);
+    expect(out).toContain(`RMAN-01009: syntax error: found "identifier": expecting one of: "${list}"`);
+    expect(out).toContain('RMAN-01008: the bad identifier was: bar');
+    expect(out).toContain(`RMAN-01007: at line 1 column ${column} file: standard input`);
+  });
+  it.each([
+    'recover database until scn 5 noredo',
+    'recover database until scn 5 skip offline',
+    "restore database until scn 5 from tag 'x'",
+    'restore database until scn 5 preview',
+  ])('witness: %s is not a syntax error', (statement) => {
+    expect(batch(`${statement};`)).not.toContain('RMAN-00558');
+  });
+});

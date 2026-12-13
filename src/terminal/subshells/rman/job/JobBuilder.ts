@@ -158,6 +158,7 @@ export const JobBuilder = {
     pluggable?: string;
     skipReadOnly?: boolean;
     skipInaccessible?: boolean;
+    skipOffline?: boolean;
     tablespace?: string;
     copyPath?: string;
     fileNo?: number;
@@ -172,6 +173,7 @@ export const JobBuilder = {
     if (opts.pluggable !== undefined) params.pluggable = opts.pluggable;
     if (opts.skipReadOnly) params.skipReadOnly = 'true';
     if (opts.skipInaccessible) params.skipInaccessible = 'true';
+    if (opts.skipOffline) params.skipOffline = 'true';
     if (opts.allFiles) params.allFiles = 'true';
     if (opts.tablespace) params.tablespace = opts.tablespace.toUpperCase();
     if (opts.fileNo !== undefined) params.fileNo = String(opts.fileNo);
