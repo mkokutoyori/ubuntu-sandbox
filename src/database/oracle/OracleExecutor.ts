@@ -287,6 +287,12 @@ function typeFamily(type: ColumnDataType): 'CHAR' | 'NUMBER' | null {
   return ['NUMERIC', 'DECIMAL', 'INTEGER', 'SMALLINT', 'BIGINT'].includes(type.baseType) ? 'NUMBER' : null;
 }
 
+const ODCI_COLLECTION_TYPES: Readonly<Record<string, { name: string; precision?: number }>> = {
+  ODCINUMBERLIST: { name: 'NUMBER' },
+  ODCIVARCHAR2LIST: { name: 'VARCHAR2', precision: 4000 },
+  ODCIDATELIST: { name: 'DATE' },
+};
+
 export class OracleExecutor extends BaseExecutor {
   declare protected catalog: OracleCatalog;
   declare protected storage: OracleStorage;
@@ -2592,6 +2598,11 @@ export class OracleExecutor extends BaseExecutor {
 
   private tableFunctionFor(ref: import('../engine/parser/ASTNode').TableFunctionRef): { rows: StorageRow[]; columns: StorageColMeta[] } {
     const qualified = ref.name.map(part => part.toUpperCase());
+    const collectionType = ODCI_COLLECTION_TYPES[qualified[qualified.length - 1]];
+    if (collectionType !== undefined && (qualified.length === 1 || (qualified.length === 2 && qualified[0] === 'SYS'))) {
+      const columns = [{ name: 'COLUMN_VALUE', dataType: parseOracleType(collectionType.name, collectionType.precision), ordinalPosition: 0 }] as unknown as StorageColMeta[];
+      return { rows: ref.args.map(arg => [this.evaluateExpression(arg, [], [])]) as StorageRow[], columns };
+    }
     if (qualified.join('.') !== 'DBMS_XPLAN.DISPLAY') {
       throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_00904), oracleError(ORACLE_ERRORS.ORA_00904, qualified.map(part => `"${part}"`).join('.')).replace(/^ORA-\d+: /, ''));
     }
@@ -3401,6 +3412,8 @@ export class OracleExecutor extends BaseExecutor {
           frame: (pos) => this.resolveFrameRange(windowSpec, indices.length, pos, peers),
           rowsEqual: (a, b) => this.windowRowsEqual(windowSpec, sourceRows[indices[a]], sourceRows[indices[b]], sourceColumns),
           compare: (a, b) => this.compareValues(a, b),
+          ignoreNulls: funcExpr.ignoreNulls,
+          fromLast: funcExpr.fromLast,
         };
         const values = impl(partition);
         for (let pos = 0; pos < indices.length; pos++) {

@@ -3218,6 +3218,16 @@ export abstract class BaseParser {
     throw this.error(`Unexpected token in expression: ${token.value} (${token.type})`);
   }
 
+  private nullsTreatmentAhead(): boolean {
+    return (this.checkIdentifierOrKeyword('IGNORE') || this.checkIdentifierOrKeyword('RESPECT')) && this.peekNext()?.value?.toUpperCase() === 'NULLS';
+  }
+
+  private parseNullsTreatment(): boolean {
+    const ignore = this.advance().value.toUpperCase() === 'IGNORE';
+    this.advance();
+    return ignore;
+  }
+
   private asJsonOperand(operand: Expression): Expression {
     if (operand.type !== 'FunctionCall' || !/^JSON_(OBJECT|ARRAY|OBJECTAGG|ARRAYAGG|QUERY|MERGEPATCH)$/i.test(operand.name)) return operand;
     return { type: 'FunctionCall', position: operand.position, name: 'JSON_RAW', args: [operand] };
@@ -3248,6 +3258,8 @@ export abstract class BaseParser {
       let listaggOverflow: { truncate: boolean; indicator: string; withCount: boolean } | undefined;
       let conversionDefault: Expression | undefined;
       let inlineOrder: OrderByItem[] | undefined;
+      let ignoreNulls: boolean | undefined;
+      let fromLast: boolean | undefined;
       if (!this.check(TokenType.RPAREN)) {
         // Special case: COUNT(*)
         if (this.check(TokenType.STAR) && this.peekNext()?.type === TokenType.RPAREN) {
@@ -3267,6 +3279,7 @@ export abstract class BaseParser {
           args = this.parseExpressionList();
           if (/^JSON_(ARRAY|ARRAYAGG)$/i.test(cleanName)) args = args.map(argument => this.asJsonOperand(argument));
         }
+        if (/^(FIRST_VALUE|LAST_VALUE|NTH_VALUE|LAG|LEAD)$/i.test(cleanName) && this.nullsTreatmentAhead()) ignoreNulls = this.parseNullsTreatment();
         if (/^TO_(NUMBER|DATE|TIMESTAMP|TIMESTAMP_TZ|BINARY_FLOAT|BINARY_DOUBLE|DSINTERVAL|YMINTERVAL)$/i.test(cleanName) && this.checkIdentifierOrKeyword('DEFAULT')) {
           this.advance();
           conversionDefault = this.parseExpression();
@@ -3331,13 +3344,23 @@ export abstract class BaseParser {
         this.expect(TokenType.RPAREN);
       }
 
+      if (cleanName.toUpperCase() === 'NTH_VALUE' && this.checkKeyword('FROM') && ['FIRST', 'LAST'].includes(this.peekNext()?.value?.toUpperCase() ?? '')) {
+        this.advance();
+        fromLast = this.advance().value.toUpperCase() === 'LAST';
+      }
+      if (/^(FIRST_VALUE|LAST_VALUE|NTH_VALUE|LAG|LEAD)$/i.test(cleanName) && this.nullsTreatmentAhead()) ignoreNulls = this.parseNullsTreatment();
+
       // Analytic window: OVER (...)
       let over: import('./ASTNode').WindowSpec | undefined;
       if (this.matchKeyword('OVER')) {
         over = this.parseWindowSpec();
+        if (cleanName.toUpperCase() === 'LISTAGG' && withinGroup !== undefined) {
+          over = { ...over, orderBy: withinGroup, frame: { type: 'ROWS', start: { type: 'UNBOUNDED_PRECEDING' }, end: { type: 'UNBOUNDED_FOLLOWING' } } };
+          withinGroup = undefined;
+        }
       }
 
-      return { type: 'FunctionCall', position: pos, name: cleanName.toUpperCase(), args, distinct: distinct || undefined, over, ...(withinGroup ? { withinGroup } : {}), ...(keep ? { keep } : {}), ...(conversionDefault ? { conversionDefault } : {}), ...(listaggOverflow ? { listaggOverflow } : {}) };
+      return { type: 'FunctionCall', position: pos, name: cleanName.toUpperCase(), args, distinct: distinct || undefined, over, ...(withinGroup ? { withinGroup } : {}), ...(keep ? { keep } : {}), ...(ignoreNulls ? { ignoreNulls } : {}), ...(fromLast ? { fromLast } : {}), ...(conversionDefault ? { conversionDefault } : {}), ...(listaggOverflow ? { listaggOverflow } : {}) };
     }
 
     // Dotted reference: schema.table.column or table.column or seq.NEXTVAL
