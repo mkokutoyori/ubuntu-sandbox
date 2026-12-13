@@ -4,7 +4,7 @@
  * (RMAN-01009 found "summary" expecting "of, ;" at the word's column, and after `of <scope>` the scope list of the real parser). `list recoverable archivelog all|backup|backupset` answers like the plain form,
  * `list foreign archivelog all` prints the foreign-log notice, `list datafilecopy all` answers like `list copy of database`, `list expired datafilecopy all` prints the datafile-copy notice, `list recoverable backup[set] <word>` and `... of <scope> <word>` are refused like the device-type form, `list recoverable archivelog all <word>` expects `;`, `list device type x archivelog|copy` is RMAN-06142, `list datafilecopy <key>` of a missing copy is RMAN-20230, `show auxiliary channel [for device type disk]` and `show encryption for tablespace` print
  * the header and `no stored or default parameters`, `show compression using` / `show encryption using` print the algorithm lines of `show compression|encryption algorithm`.
- * Discriminated with git stash on src/terminal: 31 of the 35 cases fall; the four that pass either way are the lab witness (the plain forms answer), `list recoverable backup` (already a synonym of `list backup recoverable`) and `list recoverable backup summary|tag x` (the bare refusals were already right); a copy listed by its key prints the table `list copy` already prints (not measured on the real tool: the container holds no datafile copy) (already a synonym of `list backup recoverable`).
+ * Discriminated with git stash on src/terminal: 34 of the 38 cases fall (the datafilecopy name and like cases, the recoverable copy case and the key cases included); the four that pass either way are the lab witness (the plain forms answer), `list recoverable backup` (already a synonym of `list backup recoverable`) and `list recoverable backup summary|tag x` (the bare refusals were already right); a copy listed by its key prints the table `list copy` already prints (not measured on the real tool: the container holds no datafile copy) (already a synonym of `list backup recoverable`).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -91,6 +91,15 @@ describe('recoverable, foreign, datafilecopy', () => {
     const key = /^\s*(\d+)\s+1\s+A\b/m.exec(batch('list copy of datafile 1;'))?.[1] ?? '';
     expect(key).not.toBe('');
     expect(batch(`list datafilecopy ${key};`)).toContain('List of Datafile Copies');
+  });
+  it('list datafilecopy of a name that is not catalogued is RMAN-20230 + RMAN-06015 with the resolved path', () => {
+    const absolute = batch("list datafilecopy '/tmp/y.dbf';");
+    expect(absolute).toContain('RMAN-20230: datafile copy not found in the repository');
+    expect(absolute).toContain('RMAN-06015: error while looking up datafile copy name: /tmp/y.dbf');
+    expect(batch("list datafilecopy 'x';")).toMatch(/RMAN-06015: error while looking up datafile copy name: \/.+\/dbs\/x\n/);
+  });
+  it('list datafilecopy like matching nothing prints the datafile-copy notice', () => {
+    expect(batch("list datafilecopy like '%x%';")).toContain('specification does not match any datafile copy in the repository');
   });
   it('list datafilecopy all answers like list copy of database', () => {
     expect(body(batch('list datafilecopy all;'))).toBe(body(batch('list copy of database;')));

@@ -328,6 +328,8 @@ export class RmanCommandDispatcher {
       { pattern: /^LIST RESTORE POINT (ALL|'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*)$/i,    command: new ListBackupCommand('RESTORE_POINT') },
       { pattern: /^LIST EXPIRED COPY$/i,         command: new ListBackupCommand('EXPIRED_COPY') },
       { pattern: /^LIST DATAFILECOPY (\d+)$/i, command: new ListBackupCommand('DATAFILECOPY_KEY') },
+      { pattern: /^LIST DATAFILECOPY ('[^']*')$/i, command: new ListBackupCommand('DATAFILECOPY_NAME') },
+      { pattern: /^LIST DATAFILECOPY LIKE ('[^']*')$/i, command: new ListBackupCommand('DATAFILECOPY_LIKE') },
       { pattern: /^LIST EXPIRED DATAFILECOPY ALL$/i, command: new ListBackupCommand('EXPIRED_DATAFILECOPY') },
       { pattern: /^LIST FOREIGN ARCHIVELOG ALL$/i, command: new ListBackupCommand('FOREIGN_ARCHIVELOG') },
       { pattern: /^LIST BACKUP OF PLUGGABLE DATABASE (\S+)$/i, command: new ListBackupCommand('PLUGGABLE') },
