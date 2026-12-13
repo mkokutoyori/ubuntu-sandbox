@@ -21,6 +21,8 @@ export interface WindowPartition {
   rowsEqual(a: number, b: number): boolean;
   /** Oracle three-way comparison (MIN/MAX must work on any data type). */
   compare(a: CellValue, b: CellValue): number;
+  ignoreNulls?: boolean;
+  fromLast?: boolean;
 }
 
 export interface FrameRange {
@@ -124,32 +126,64 @@ function lagLead(direction: -1 | 1): WindowFunctionImpl {
     const out: CellValue[] = new Array(p.size);
     for (let pos = 0; pos < p.size; pos++) {
       const offset = p.argCount > 1 ? Number(p.arg(1, pos)) : 1;
-      const target = pos + direction * offset;
-      if (target < 0 || target >= p.size) {
-        out[pos] = p.argCount > 2 ? p.arg(2, pos) : null;
-      } else {
-        out[pos] = p.arg(0, target);
+      let target = pos;
+      let remaining = offset;
+      while (remaining > 0) {
+        target += direction;
+        if (target < 0 || target >= p.size) break;
+        if (!p.ignoreNulls || p.arg(0, target) !== null) remaining--;
       }
+      out[pos] = remaining > 0 ? (p.argCount > 2 ? p.arg(2, pos) : null) : p.arg(0, target);
     }
     return out;
   };
 }
 
-const FIRST_VALUE = frameAggregate((p, frame) =>
-  frameLength(frame) === 0 ? null : p.arg(0, frame.start));
+function frameValues(p: WindowPartition, frame: FrameRange): CellValue[] {
+  const values: CellValue[] = [];
+  for (let at = frame.start; at <= frame.end; at++) {
+    const value = p.arg(0, at);
+    if (!p.ignoreNulls || value !== null) values.push(value);
+  }
+  return values;
+}
 
-const LAST_VALUE = frameAggregate((p, frame) =>
-  frameLength(frame) === 0 ? null : p.arg(0, frame.end));
+const FIRST_VALUE = frameAggregate((p, frame) => {
+  if (!p.ignoreNulls) return frameLength(frame) === 0 ? null : p.arg(0, frame.start);
+  return frameValues(p, frame)[0] ?? null;
+});
+
+const LAST_VALUE = frameAggregate((p, frame) => {
+  if (!p.ignoreNulls) return frameLength(frame) === 0 ? null : p.arg(0, frame.end);
+  const values = frameValues(p, frame);
+  return values.length === 0 ? null : values[values.length - 1];
+});
 
 const NTH_VALUE: WindowFunctionImpl = (p) => {
   const out: CellValue[] = new Array(p.size);
   for (let pos = 0; pos < p.size; pos++) {
     const n = p.argCount > 1 ? Number(p.arg(1, pos)) : 1;
     const frame = p.frame(pos);
-    out[pos] = n < 1 || n > frameLength(frame) ? null : p.arg(0, frame.start + n - 1);
+    if (!p.ignoreNulls && !p.fromLast) {
+      out[pos] = n < 1 || n > frameLength(frame) ? null : p.arg(0, frame.start + n - 1);
+      continue;
+    }
+    const values = frameValues(p, frame);
+    if (p.fromLast) values.reverse();
+    out[pos] = n < 1 || n > values.length ? null : values[n - 1];
   }
   return out;
 };
+
+const LISTAGG: WindowFunctionImpl = (p) => frameAggregate((partition, frame) => {
+  const delimiter = partition.argCount > 1 ? String(partition.arg(1, frame.start) ?? '') : '';
+  const parts: string[] = [];
+  for (let at = frame.start; at <= frame.end; at++) {
+    const value = partition.arg(0, at);
+    if (value !== null && value !== undefined) parts.push(String(value));
+  }
+  return parts.length === 0 ? null : parts.join(delimiter);
+})(p);
 
 interface RunningSum {
   total: number;
@@ -247,6 +281,7 @@ const WINDOW_FUNCTIONS: ReadonlyMap<string, WindowFunctionImpl> = new Map<string
   ['FIRST_VALUE', FIRST_VALUE],
   ['LAST_VALUE', LAST_VALUE],
   ['NTH_VALUE', NTH_VALUE],
+  ['LISTAGG', LISTAGG],
   ['COUNT', COUNT],
   ['SUM', SUM],
   ['AVG', AVG],

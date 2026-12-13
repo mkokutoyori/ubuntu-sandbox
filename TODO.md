@@ -5703,3 +5703,11 @@ Measured on 19c 19.9 (battery b113): `insert ... select ... log errors into err_
 ## [oracle-json-xml-functions] JSON aggregates, JSON_EXISTS placement and the SQL/XML functions (battery b118)
 
 Measured on 19c 19.9: `JSON_ARRAYAGG(n ORDER BY n)` and `JSON_OBJECTAGG(k VALUE v)` are aggregates (the simulator answers ORA-00907), `JSON_EXISTS` in a select list is `ORA-40458: JSON_EXISTS used outside predicate` (the simulator answers TRUE), and XMLELEMENT/XMLATTRIBUTES/XMLAGG/XMLQUERY/XMLSERIALIZE/XMLROOT/XMLTABLE/EXTRACTVALUE and the XMLTYPE constructor are all unparsed (ORA-00907 or ORA-00904). The JSON clause family (ON NULL, WITH WRAPPER, DEFAULT/ERROR ON EMPTY, IS JSON, JSON_MERGEPATCH) was closed in the same battery.
+
+## [oracle-flashback-model] Flashback query, MODEL clause, display width of analytic results
+
+Measured on 19.9, not closed:
+- `SELECT … AS OF TIMESTAMP` on a table created seconds ago answers its rows; the real server refuses with ORA-01466 until the table definition is older than the undo window allows.
+- `VERSIONS BETWEEN SCN MINVALUE AND MAXVALUE` is ORA-03049 here.
+- The `MODEL` clause (`DIMENSION BY … MEASURES … RULES`) is ORA-03049 here.
+- A numeric column built from `DECODE(…, NULL, …)` or an analytic function over it wraps onto its own line on the real SQL*Plus (wider derived column) where the simulator pads it on one line; the values are identical.
