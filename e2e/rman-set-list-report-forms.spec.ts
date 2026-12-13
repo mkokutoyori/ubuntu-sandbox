@@ -93,4 +93,22 @@ test.describe('RMAN : SET, LIST et REPORT mesures sur RMAN 23.26 (terminal du na
     const alive = await modalText(page);
     expect(alive.slice(alive.lastIndexOf('show retention policy;'))).toContain('CONFIGURE RETENTION POLICY');
   });
+  test('LIST BACKUPSET, DEVICE TYPE avant le mot-cle, LIST FOREIGN ARCHIVELOG et SHOW COMPRESSION USING', async ({ page }) => {
+    test.slow();
+    const server = await addDevice(page, 'linux-server', 340, 260);
+    await openTerminal(page, server);
+    await typeCmd(page, 'rman target /');
+    await typeCmd(page, 'list backupset;');
+    const backupset = await modalText(page);
+    expect(backupset.slice(backupset.lastIndexOf('list backupset;'))).toContain('specification does not match any backup in the repository');
+    await typeCmd(page, 'list device type disk backup summary;');
+    const device = await modalText(page);
+    expect(device.slice(device.lastIndexOf('list device type disk backup summary;'))).toContain('found "summary": expecting one of: "of, ;"');
+    await typeCmd(page, 'list foreign archivelog all;');
+    const foreign = await modalText(page);
+    expect(foreign.slice(foreign.lastIndexOf('list foreign archivelog all;'))).toContain('specification does not match any foreign archived log in the repository');
+    await typeCmd(page, 'show compression using;');
+    const compression = await modalText(page);
+    expect(compression.slice(compression.lastIndexOf('show compression using;'))).toContain("CONFIGURE COMPRESSION ALGORITHM 'BASIC'");
+  });
 });

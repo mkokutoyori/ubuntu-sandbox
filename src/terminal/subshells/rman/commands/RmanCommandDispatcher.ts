@@ -72,7 +72,7 @@ function logSequenceAliasRemoved(line: string): string {
 }
 
 function normalizedBackupLine(line: string): string {
-  return logSequenceAliasRemoved(quotedBareTags(line.trim())).replace(/^(LIST)\s+BACKUPSET(?=\s+(?!\d)|\s*;?$)/i, '$1 BACKUP').replace(/^(BACKUP)\s+DEVICE\s+TYPE\s+DISK\s+/i, '$1 ').replace(/^(BACKUP)\s+AS\s+(COMPRESSED\s+)?BACKUPSET\s+(.*)$/i,
+  return logSequenceAliasRemoved(quotedBareTags(line.trim())).replace(/^(LIST)\s+DEVICE\s+TYPE\s+DISK\s+(?=BACKUP)/i, '$1 ').replace(/^(REPORT)\s+DEVICE\s+TYPE\s+DISK\s+(?=\S)/i, '$1 ').replace(/^(REPORT\s+(?:SCHEMA|UNRECOVERABLE))\s+DEVICE\s+TYPE\s+DISK\b/i, '$1').replace(/^(LIST)\s+BACKUPSET(?=\s+(?!\d)|\s*;?$)/i, '$1 BACKUP').replace(/^LIST\s+DATAFILECOPY\s+ALL\s*;?$/i, 'LIST COPY OF DATABASE').replace(/^(LIST)\s+RECOVERABLE\s+BACKUP(?:SET)?\s*;?$/i, '$1 BACKUP RECOVERABLE').replace(/^(LIST)\s+RECOVERABLE\s+(ARCHIVELOG\s+ALL)\s*;?$/i, '$1 $2').replace(/^(BACKUP)\s+DEVICE\s+TYPE\s+DISK\s+/i, '$1 ').replace(/^(BACKUP)\s+AS\s+(COMPRESSED\s+)?BACKUPSET\s+(.*)$/i,
     (_, verb: string, compressed: string | undefined, rest: string) => `${verb} ${rest}${compressed ? ' COMPRESSED' : ''}`);
 }
 
@@ -80,6 +80,9 @@ interface DispatchEntry {
   pattern: RegExp;
   command: IRmanCommand<unknown>;
 }
+
+const DEVICE_FIRST_OF_OTHER_WORDS = 'application, archivelog, controlfile, database, database root, datafile, foreign, plugin file, pluggable, raftlog, spfile, tablespace, ;';
+const DEVICE_FIRST_OF_DATABASE_WORDS = 'application, archivelog, controlfile, database, database root, datafile, foreign, plugin file, pluggable, raftlog, root, skip, spfile, tablespace, double-quoted-string, identifier, single-quoted-string, ;';
 
 const LIST_WORDS: ReadonlySet<string> = new Set(RMAN_LIST_KEYWORDS.split(', ').concat('failure'));
 
@@ -132,6 +135,18 @@ export class RmanCommandDispatcher {
     }
     if (new RegExp(`^LIST\\s+(?:EXPIRED\\s+)?ARCHIVELOG\\s+${ARCHIVED_LOG_RANGE_PATTERN}\\s+DEVICE\\s+TYPE\\s+\\w+$`, 'i').test(trimmed)) {
       return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(cmdCtx.ctx))), RMAN_ERRORS.RMAN_06142));
+    }
+    if (/^LIST\s+DEVICE\s+TYPE\s+\w+\s+(?:ARCHIVELOG|COPY)\b/i.test(trimmed)) {
+      return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(cmdCtx.ctx))), RMAN_ERRORS.RMAN_06142));
+    }
+    const deviceFirst = /^LIST\s+DEVICE\s+TYPE\s+(?:DISK|SBT)\s+BACKUP(?:SET)?\s+(?!OF\b)([^\s;]+)/i.exec(line.trim());
+    if (deviceFirst !== null) {
+      return err(rmanStack(RMAN_ERRORS.RMAN_00558, rmanMessage(RMAN_ERRORS.RMAN_01009_FOUND_KEYWORD, deviceFirst[1].toLowerCase(), 'of, ;'), rmanMessage(RMAN_ERRORS.RMAN_01007_AT, 1, deviceFirst[0].length - deviceFirst[1].length + 1)));
+    }
+    const deviceFirstOf = /^LIST\s+DEVICE\s+TYPE\s+(?:DISK|SBT)\s+BACKUP(?:SET)?\s+OF\s+(DATABASE|CONTROLFILE|SPFILE|ARCHIVELOG\s+ALL)\s+([^\s;]+)/i.exec(line.trim());
+    if (deviceFirstOf !== null) {
+      const expected = /^DATABASE$/i.test(deviceFirstOf[1]) ? DEVICE_FIRST_OF_DATABASE_WORDS : DEVICE_FIRST_OF_OTHER_WORDS;
+      return err(rmanStack(RMAN_ERRORS.RMAN_00558, rmanMessage(RMAN_ERRORS.RMAN_01009_FOUND_KEYWORD, deviceFirstOf[2].toLowerCase(), expected), rmanMessage(RMAN_ERRORS.RMAN_01007_AT, 1, deviceFirstOf[0].length - deviceFirstOf[2].length + 1)));
     }
     if (/^BACKUP\s+(?:VALIDATE\s+)?ARCHIVELOG\b.*\bPLUS\s+ARCHIVELOG$/i.test(trimmed)) {
       return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'backup plus archivelog', formatFailureTime(rmanWall(cmdCtx.ctx))), RMAN_ERRORS.RMAN_06042));
@@ -291,6 +306,9 @@ export class RmanCommandDispatcher {
       { pattern: /^RECOVER (DATAFILE) (\d+)(?:\s+(.*))?$/i,   command: new RecoverCommand() },
       { pattern: /^LIST RESTORE POINT (ALL|'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*)$/i,    command: new ListBackupCommand('RESTORE_POINT') },
       { pattern: /^LIST EXPIRED COPY$/i,         command: new ListBackupCommand('EXPIRED_COPY') },
+      { pattern: /^LIST DATAFILECOPY (\d+)$/i, command: new ListBackupCommand('DATAFILECOPY_KEY') },
+      { pattern: /^LIST EXPIRED DATAFILECOPY ALL$/i, command: new ListBackupCommand('EXPIRED_DATAFILECOPY') },
+      { pattern: /^LIST FOREIGN ARCHIVELOG ALL$/i, command: new ListBackupCommand('FOREIGN_ARCHIVELOG') },
       { pattern: /^LIST BACKUP OF PLUGGABLE DATABASE (\S+)$/i, command: new ListBackupCommand('PLUGGABLE') },
       { pattern: new RegExp(`^LIST BACKUP (OF (?:${LIST_BACKUP_SCOPE})) (COMPLETED (?:BEFORE|AFTER|BETWEEN) .+)$`, 'i'), command: new ListBackupFilteredCommand('DETAIL') },
       { pattern: /^LIST BACKUP LIKE '[^']*'$/i, command: new ListBackupCommand('LIKE_REFUSED') },
@@ -371,6 +389,10 @@ export class RmanCommandDispatcher {
       { pattern: /^SHOW ARCHIVELOG BACKUP COPIES$/i,  command: new ShowCommand('ARCHIVELOG_BACKUP_COPIES') },
       { pattern: /^SHOW MAXSETSIZE$/i,                command: new ShowCommand('MAXSETSIZE') },
       { pattern: /^SHOW ENCRYPTION FOR DATABASE$/i,   command: new ShowCommand('ENCRYPTION_FOR_DATABASE') },
+      { pattern: /^SHOW ENCRYPTION FOR TABLESPACE$/i, command: new ShowCommand('ENCRYPTION_FOR_TABLESPACE') },
+      { pattern: /^SHOW ENCRYPTION USING$/i,          command: new ShowCommand('ENCRYPTION_ALGORITHM') },
+      { pattern: /^SHOW COMPRESSION USING$/i,         command: new ShowCommand('COMPRESSION_ALGORITHM') },
+      { pattern: /^SHOW AUXILIARY CHANNEL(?:\s+FOR DEVICE TYPE (?:DISK|SBT))?$/i, command: new ShowCommand('AUXILIARY_CHANNEL') },
       { pattern: /^SHOW ENCRYPTION ALGORITHM$/i,      command: new ShowCommand('ENCRYPTION_ALGORITHM') },
       { pattern: /^SHOW COMPRESSION ALGORITHM$/i,     command: new ShowCommand('COMPRESSION_ALGORITHM') },
       { pattern: /^SHOW SNAPSHOT CONTROLFILE NAME$/i,      command: new ShowCommand('SNAPSHOT_CONTROLFILE') },
