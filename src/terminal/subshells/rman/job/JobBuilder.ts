@@ -29,6 +29,10 @@ export const JobBuilder = {
     return Object.freeze({ ...job, steps: Object.freeze([]), params: { ...job.params, sectionSize: String(bytes) } });
   },
 
+  withFilesPerSet(job: RmanJob, filesPerSet: number): RmanJob {
+    return Object.freeze({ ...job, params: { ...job.params, filesPerSet: String(filesPerSet) } });
+  },
+
   withMaxSetSize(job: RmanJob, bytes: number): RmanJob {
     return Object.freeze({ ...job, params: { ...job.params, maxSetSize: String(bytes) } });
   },

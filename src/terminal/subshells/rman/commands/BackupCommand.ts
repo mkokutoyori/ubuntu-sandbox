@@ -18,7 +18,7 @@ import { err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import { JobBuilder } from '../job/JobBuilder';
-import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
+import { RMAN_ERRORS, rmanFailure, rmanMessage } from '../core/RmanMessages';
 import type { RmanJob } from '../job/types';
 import { parseArchivedLogRange } from '../core/archivedLogRange';
 import { RmanTag } from '../values/RmanTag';
@@ -50,11 +50,14 @@ export class BackupCommand implements IRmanCommand<void> {
     const opts = parseBackupOptions(all);
     if (this.forceCompressed) opts.compressed = true;
     if (this.forceAsCopy)     opts.asCopy     = true;
+    const filesPerSetClauses = all.match(/\bFILESPERSET\s+\d+/gi)?.length ?? 0;
     const defaultType = cmdCtx.config?.snapshot().defaultBackupType;
     if (cmdCtx.explicitBackupType !== true && !opts.asCopy && (this.mode === 'database' || this.mode === 'tablespace' || this.mode === 'datafile')) {
       if (defaultType === 'COMPRESSED BACKUPSET') opts.compressed = true;
       if (defaultType === 'COPY') opts.asCopy = true;
     }
+    if (filesPerSetClauses > 1) return engine.run(JobBuilder.refused(JobBuilder.backupDatabase({}), rmanMessage(RMAN_ERRORS.RMAN_06018, 'FPERSET')));
+    if (filesPerSetClauses > 0 && opts.asCopy) return engine.run(JobBuilder.refused(JobBuilder.backupDatabase({}), RMAN_ERRORS.RMAN_06580));
     if (this.notBackedUpFromArg0) {
       const n = Number(args[0]);
       if (Number.isFinite(n)) opts.notBackedUpNTimes = n;
@@ -94,10 +97,12 @@ export class BackupCommand implements IRmanCommand<void> {
     const leadingControlfile = opts.includeControlfile === true && !opts.asCopy && (this.mode === 'database' || this.mode === 'tablespace' || this.mode === 'datafile');
     const maxSetSize = maxSetSizeBytes(all) ?? maxSetSizeBytes(`MAXSETSIZE ${configured?.maxSetSize ?? 'UNLIMITED'}`);
     const sectionSize = sectionSizeBytes(all);
+    const filesPerSet = filesPerSetOf(all);
     const perFile = this.mode === 'datafile' || this.mode === 'tablespace';
     const sectioned = (job: RmanJob): RmanJob => (sectionSize !== undefined && perFile ? JobBuilder.withSectionSize(job, sectionSize) : opts.maxPieceSize !== undefined && perFile && !opts.asCopy ? JobBuilder.splitIntoPieces(job) : job);
     const sized = (job: RmanJob): RmanJob => (maxSetSize !== undefined && ['database', 'tablespace', 'datafile', 'incremental', 'incrementalTablespace', 'incrementalDatafile'].includes(this.mode) ? JobBuilder.withMaxSetSize(job, maxSetSize) : job);
-    const run = (job: RmanJob): Result<void, RmanError> => engine.run(sectioned(sized(keepsLogs || systemSet ? JobBuilder.withBanner(job, { start: true, finish: false }) : leadingControlfile ? JobBuilder.withBanner(JobBuilder.continuingSet(job), { start: false, finish: true }) : job)));
+    const grouped = (job: RmanJob): RmanJob => (filesPerSet !== undefined && filesPerSet > 0 && SET_GROUPING_MODES.has(this.mode) ? JobBuilder.withFilesPerSet(job, filesPerSet) : job);
+    const run = (job: RmanJob): Result<void, RmanError> => engine.run(grouped(sectioned(sized(keepsLogs || systemSet ? JobBuilder.withBanner(job, { start: true, finish: false }) : leadingControlfile ? JobBuilder.withBanner(JobBuilder.continuingSet(job), { start: false, finish: true }) : job))));
     if (leadingControlfile) {
       opts.tag ??= RmanTag.generate(rmanWall(cmdCtx.ctx)).label;
       const first = engine.run(JobBuilder.withBanner(JobBuilder.backupControlfile({ tag: opts.tag, format: opts.format }), { start: true, finish: false }));
@@ -292,6 +297,13 @@ export interface BackupOptions {
 
 export function maxPieceSizeBytes(text: string | undefined): number | undefined {
   return sizeBytes(/\bMAXPIECESIZE\s+(\d+)\s*([KMG])?/i.exec(text ?? ''));
+}
+
+const SET_GROUPING_MODES: ReadonlySet<BackupMode> = new Set<BackupMode>(['database', 'tablespace', 'datafile', 'incremental', 'incrementalTablespace', 'incrementalDatafile']);
+
+export function filesPerSetOf(text: string): number | undefined {
+  const match = /\bFILESPERSET\s+(\d+)/i.exec(text);
+  return match === null ? undefined : Number(match[1]);
 }
 
 export function sectionSizeBytes(text: string | undefined): number | undefined {
