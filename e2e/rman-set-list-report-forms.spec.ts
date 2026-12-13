@@ -177,4 +177,22 @@ test.describe('RMAN : SET, LIST et REPORT mesures sur RMAN 23.26 (terminal du na
     const nocopy = await modalText(page);
     expect(nocopy.slice(nocopy.lastIndexOf('backup copy of database;'))).toContain('RMAN-06587: one or more datafile copies were not found');
   });
+
+  test('ALLOCATE CHANNEL refuse une option inconnue, applique FORMAT et MAXPIECESIZE, et BACKUP DATABASE ne fait qu un jeu', async ({ page }) => {
+    test.slow();
+    const server = await addDevice(page, 'linux-server', 340, 260);
+    await openTerminal(page, server);
+    await typeCmd(page, 'rman target /');
+    await typeCmd(page, 'run { allocate channel c1 device type disk foo 5; }');
+    const refused = await modalText(page);
+    const refusal = refused.slice(refused.lastIndexOf('run { allocate channel c1 device type disk foo 5; }'));
+    expect(refusal).toContain('expecting one of: "auxiliary, connect, format, input, maxopenfiles, maxpiecesize, parms, rate, send, to, ;"');
+    expect(refusal).toContain('RMAN-01008: the bad identifier was: foo');
+    await typeCmd(page, "run { allocate channel c1 device type disk format '/tmp/e2e_%U.bkp' maxpiecesize 30m; backup datafile 4 tag 'E2E1'; }");
+    const cut = await modalText(page);
+    const backup = cut.slice(cut.lastIndexOf("backup datafile 4 tag 'E2E1'; }"));
+    expect(backup).toContain('piece handle=/tmp/e2e_');
+    expect(backup.match(/starting piece \d+ at/g)?.length).toBe(4);
+    expect(backup.match(/backup set complete/g)?.length).toBe(1);
+  });
 });
