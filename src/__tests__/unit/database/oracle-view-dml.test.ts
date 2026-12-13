@@ -44,11 +44,12 @@ describe('DML through views', () => {
     expect(out).toContain('1 row updated.');
     expect(out).toContain(refusal('insert into z_gv values (1, 1)', 0, 'ORA-01733: virtual column not allowed here'));
   });
-  it('UPDATE of a column of the key-preserved table, and of the other table', async () => {
+  it('UPDATE of a column of the key-preserved table, ORA-01779 for the other table (measured on 19c 19.9)', async () => {
     const out = await sql(...SETUP, "UPDATE z_j SET name = 'zz' WHERE id = 1;", "UPDATE z_j SET d_name = 'yy' WHERE id = 1;", 'SELECT name FROM z_d WHERE id = 1;', 'SELECT d_name FROM z_e;');
-    expect(out.match(/1 row updated\./g)?.length).toBe(2);
+    expect(out.match(/1 row updated\./g)?.length).toBe(1);
+    expect(out).toContain('ORA-01779: cannot modify a column which maps to a non key-preserved table');
     expect(flat(out)).toContain('NAME ---------- zz');
-    expect(flat(out)).toContain('D_NAME ---------- yy');
+    expect(flat(out)).toContain('D_NAME ---------- ten');
   });
   it('UPDATE spanning two base tables is ORA-01776 with the caret under the foreign column', async () => {
     const statement = "update z_j set name='n', d_name='yy' where id=1";
