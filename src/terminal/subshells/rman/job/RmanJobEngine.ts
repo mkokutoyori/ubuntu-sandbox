@@ -1259,7 +1259,6 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (params.preview === 'true') {
       const snapshot = this._catalog.listAll();
       const held = snapshot.ok ? snapshot.value.sets : [];
-      if (validating && absent.length > 0) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_UNKNOWN_COMMAND, params.statement ?? 'restore archivelog preview'));
       const backedUp = absent.filter(log => timesBackedUp(held, log) > 0);
       const holders = held.filter(set => set.type === 'ARCHIVELOG' && backedUp.some(log => timesBackedUp([set], log) > 0));
       const needed = (set: BackupSet): NonNullable<BackupSet['archivedLogs']> => (set.archivedLogs ?? []).filter(row => backedUp.some(log => log.thread === row.thread && log.sequence === row.sequence));
@@ -1280,6 +1279,7 @@ export class RmanJobEngine implements IRmanJobEngine {
         if (holder === undefined) unavailable.push(log); else holders.add(holder);
       }
       if (unavailable.length > 0) return err(missingStack(unavailable));
+      if (params.preview !== 'true' && holders.size > 0) say('validate_gap', '');
       wanted.filter(log => this._ctx.vfs.fileExists(log.path)).forEach(log => say('scan_archivelog', `channel ORA_DISK_1: scanning archived log ${log.path}`));
       return holders.size === 0 ? ok(undefined) : this._validateSets(job, [...holders]);
     }

@@ -4,7 +4,7 @@
  * statement needs) and then `List of Archived Log Copies` for the logs that are still on disk; `preview summary` swaps the set listing for `List of Backups` (Key TY LV S ... with LV A); `preview recall` prints the same as `preview`;
  * a log that is backed up nowhere and missing from disk is still the `no backup of archived log ...` line printed before the listings. The simulator answered `unknown command`.
  * The container's two incarnations of sequence 1 and 2 (old copies that stay on disk) are not reproduced: the lab has one.
- * Discriminated with git stash on src/terminal: 4 of the 6 cases fall; the two that pass either way are the lab witness (with every log on disk the preview lists only the copies) and the range of logs still on disk (copies only). The blank lines around the listings follow the raw transcript of the container (two blanks before `List of Backup Sets`, none between the set table and the copies, one before `Finished restore`).
+ * Discriminated with git stash on src/terminal: 6 of the 8 cases fall; the two that pass either way are the lab witness (with every log on disk the preview lists only the copies) and the range of logs still on disk (copies only) and `preview recall` (the two answers are equal even when both are `unknown command`). The blank lines around the listings follow the raw transcript of the container (two blanks before `List of Backup Sets`, none between the set table and the copies, one before `Finished restore`).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -65,6 +65,20 @@ describe('logs backed up and missing from disk', () => {
     expect(out).toContain('List of Backups\n===============');
     expect(out).toMatch(/Key     TY LV S Device Type Completion Time #Pieces #Copies Compressed Tag\n/);
     expect(out).not.toContain('List of Backup Sets');
+  });
+  it('preview validate lists the sets and the copies, then scans the logs on disk and validates the set', () => {
+    backUpFirstTwoAndRemoveThem();
+    const out = rman('RESTORE ARCHIVELOG ALL PREVIEW VALIDATE;');
+    expect(out).toContain('List of Backup Sets');
+    expect(out).toMatch(/Name: \S+\n\n\nchannel ORA_DISK_1: scanning archived log \S+\n/);
+    expect(out).toContain('channel ORA_DISK_1: starting validation of archived log backup set');
+    expect(out).toContain('channel ORA_DISK_1: validation complete, elapsed time:');
+  });
+  it('validate with a backup set to validate prints a blank line after the channel and before the scan lines (with every log on disk there is none)', () => {
+    backUpFirstTwoAndRemoveThem();
+    const out = rman('RESTORE ARCHIVELOG ALL VALIDATE;');
+    expect(out).toMatch(/device type=DISK\n\nchannel ORA_DISK_1: scanning archived log /);
+    expect(out).toContain('channel ORA_DISK_1: starting validation of archived log backup set');
   });
   it('preview recall answers like preview', () => {
     backUpFirstTwoAndRemoveThem();
