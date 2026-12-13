@@ -38,7 +38,7 @@ import { BackupSetFactory } from '../catalog/BackupSetFactory';
 import { RmanTag } from '../values/RmanTag';
 import { Scn } from '../values/Scn';
 import { dropBackupSet } from '../core/dropBackupSet';
-import { formatElapsed, formatFailureTime, formatOracleDate, generatePieceName, oracleStamp, rmanCurrentScn, rmanNowMs, rmanWall, simulateBackupElapsedMs } from '../core/pureUtils';
+import { formatElapsed, formatFailureTime, formatOracleDate, generatePieceName, oracleStamp, rmanCurrentScn, rmanNowMs, rmanWall, rmanWallDay, simulateBackupElapsedMs } from '../core/pureUtils';
 import type { OmfBackupKind } from '@/database/oracle/storage/OracleManagedFiles';
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError } from '@/database/oracle/OracleConfig';
 import { NO_ARCHIVED_LOG, NO_BACKUP_SET, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY } from '../core/datafileCopyListing';
@@ -787,6 +787,7 @@ export class RmanJobEngine implements IRmanJobEngine {
   }
 
   private _restoredScn = 0;
+  private _restoredFromMs: number | undefined;
 
   private _readPieceImages(
     sets: ReadonlyArray<{ pieces: ReadonlyArray<{ path: string }> }>,
@@ -1207,6 +1208,7 @@ export class RmanJobEngine implements IRmanJobEngine {
         if (destination === df.path) {
           this._ctx.setDatafileNeedsRecovery?.(df.fileNo, true);
           this._freshlyRestored.set(df.fileNo, group.set?.bsKey ?? -1);
+          this._restoredFromMs = group.set?.datafiles.find(entry => entry.fileNo === df.fileNo)?.ckpTime ?? group.set?.completionTime;
         } else {
           const copy = BackupSetFactory.createBackupSet({
             scn: group.set?.datafiles.find(entry => entry.fileNo === df.fileNo)?.ckpScn.value ?? this._ctx.getCurrentScn?.() ?? 0,
@@ -1574,12 +1576,6 @@ export class RmanJobEngine implements IRmanJobEngine {
         pct: 30, message: 'recovery cancelled by operator',
       });
     }
-    if (params.tablespace !== undefined) {
-      this._bus.emit({
-        type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'recover_tablespace',
-        pct: 40, message: `recovering tablespace ${params.tablespace}`,
-      });
-    }
     if (params.fileNo !== undefined) {
       this._bus.emit({
         type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'recover_datafile',
@@ -1622,6 +1618,14 @@ export class RmanJobEngine implements IRmanJobEngine {
         type: 'ARCHIVELOG_APPLIED', jobId: job.id,
         thread: log.thread, sequence: log.sequence, path: log.path, restoredFrom: restoredFrom.get(log.path),
         firstScn, nextScn: log.nextScn > firstScn ? log.nextScn : firstScn + 1,
+      });
+    }
+    if (logs.length > 0 && this._restoredFromMs !== undefined) {
+      const wall = rmanWall(this._ctx, this._restoredFromMs);
+      const pad = (value: number): string => String(value).padStart(2, '0');
+      this._bus.emit({
+        type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'recovery_status', pct: 80,
+        message: `recovery status time_needed ${rmanWallDay(wall)} ${pad(wall.getHours())}:${pad(wall.getMinutes())}:${pad(wall.getSeconds())}\narchived log file name=${logs[0].path} thread=${logs[0].thread} sequence=${logs[0].sequence}`,
       });
     }
     this._applyArchivedLogs(arcPaths, params.untilScn !== undefined ? Number(params.untilScn) : undefined);
