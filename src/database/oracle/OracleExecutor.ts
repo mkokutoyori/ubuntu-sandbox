@@ -1399,10 +1399,10 @@ export class OracleExecutor extends BaseExecutor {
       case 'AlterRoleStatement': return this.userAdmin.executeAlterRole(statement);
       case 'DropRoleStatement': return this.userAdmin.executeDropRole(statement);
       case 'CommitStatement':
-        if (statement.force !== undefined) throw oracleFailure(ORACLE_ERRORS.ORA_02058, statement.force);
+        if (statement.force !== undefined) this.refuseForcedTransaction(statement.force);
         return this.executeCommit();
       case 'RollbackStatement':
-        if (statement.force !== undefined) throw oracleFailure(ORACLE_ERRORS.ORA_02058, statement.force);
+        if (statement.force !== undefined) this.refuseForcedTransaction(statement.force);
         return this.executeRollback(statement.savepoint);
       case 'SavepointStatement': return this.executeSavepoint(statement.name);
       case 'SetTransactionStatement':
@@ -1643,10 +1643,13 @@ export class OracleExecutor extends BaseExecutor {
     return emptyResult('Role set.');
   }
 
+  private refuseForcedTransaction(transactionId: string): never {
+    this.privileges.requireSystemPrivilege('FORCE TRANSACTION', 'FORCE ANY TRANSACTION');
+    throw oracleFailure(ORACLE_ERRORS.ORA_02058, transactionId);
+  }
+
   private requireWritableTransaction(): void {
-    if (this.readOnlyTransaction) {
-      throw new OracleError(1456, 'may not perform insert, delete, update operation inside a READ ONLY transaction');
-    }
+    if (this.readOnlyTransaction) throw oracleFailure(ORACLE_ERRORS.ORA_01456);
   }
 
   beginAutonomousScope(): void {
