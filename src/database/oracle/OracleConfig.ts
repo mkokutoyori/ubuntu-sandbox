@@ -643,6 +643,18 @@ export function oracleMessageOfCode(code: number): string | undefined {
   return Object.values(ORACLE_ERRORS).find(template => template.startsWith(prefix) && !template.includes('%s'));
 }
 
+export function sqlerrmOfCode(code: number): string {
+  if (code === 0) return 'ORA-0000: normal, successful completion';
+  if (code === 100) return 'ORA-01403: no data found';
+  if (code === 1) return 'User-Defined Exception';
+  if (code > 0) return ` -${code}: non-ORACLE exception`;
+  const magnitude = -code;
+  if (magnitude >= 20000 && magnitude <= 20999) return `ORA-${magnitude}: `;
+  const template = (ORACLE_ERRORS as Record<string, string>)[`ORA_${String(magnitude).padStart(5, '0')}`];
+  if (template === undefined) return ` ${magnitude}: non-ORACLE exception`;
+  return template.replace(/constraint \(%s\)/g, 'constraint (.)').replace(/%[sd]/g, '').replace(/""/g, '').trimEnd();
+}
+
 export function oracleErrorCode(message: string): number {
   return Number(/ORA-(\d+)/.exec(message)?.[1] ?? 0);
 }

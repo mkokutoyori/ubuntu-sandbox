@@ -198,6 +198,7 @@ export interface PlsqlHost {
   };
   putLine(text: string): void;
   takeOutputLines?(count: number): string[];
+  setOutputBuffer?(enabled: boolean, limit?: number): void;
   formatDate?(date: Date): string;
   put(text: string): void;
   isServerOutput(): boolean;

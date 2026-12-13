@@ -1548,6 +1548,7 @@ export class OracleDatabase implements SqlCommandHost {
     const output: string[] = [];
     const { host, flush } = this.buildPlsqlHost(executor, output);
     host.sliceSpent = () => executor.sliceSpent();
+    const callScope = executor.openCallScope();
 
     const conclude = (outcome: PlsqlRunOutcome): ResultSet => {
       if (outcome.parseError) {
@@ -1572,6 +1573,7 @@ export class OracleDatabase implements SqlCommandHost {
           const detail = outcome.error.message.replace(/^PLS-\d+: /, '');
           return emptyResult(`${oracleError(ORACLE_ERRORS.ORA_06550, ...at(compileFailure[1] === '00306' ? statement : named), compileFailure[1], detail)}\n${oracleError(ORACLE_ERRORS.ORA_06550, ...at(statement), '', '').split('\n')[0]}\nPL/SQL: Statement ignored`);
         }
+        executor.abandonCallScope(callScope);
         const failed = emptyResult(`${outcome.error.message}\nORA-06512: at line ${outcome.error.line ?? 1}`);
         if (ctx.serverOutput && output.length > 0) failed.printedBefore = [...output];
         return failed;
@@ -1627,8 +1629,11 @@ export class OracleDatabase implements SqlCommandHost {
           message: r.message,
         };
       },
-      putLine: (t: string) => { reserve(t.length); output.push(buf.pending + t); buf.pending = ''; },
-      put: (t: string) => { reserve(t.length); buf.pending += t; },
+      putLine: (t: string) => { if (ctx.dbmsOutputDisabled) return; reserve(t.length); output.push(buf.pending + t); buf.pending = ''; },
+      put: (t: string) => { if (ctx.dbmsOutputDisabled) return; reserve(t.length); buf.pending += t; },
+      setOutputBuffer: (enabled: boolean, limit?: number) => {
+        executor.updateContext(limit !== undefined && Number.isFinite(limit) ? { dbmsOutputDisabled: !enabled, serverOutputLimit: limit } : { dbmsOutputDisabled: !enabled });
+      },
       takeOutputLines: (count: number) => { const taken = output.splice(0, count); output.length = 0; return taken; },
       isServerOutput: () => !!ctx.serverOutput,
       formatDate: (date: Date) => {

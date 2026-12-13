@@ -5764,3 +5764,7 @@ Measured on 19c 19.9 (b167/b168): `create table "mixedT"`, `create view "mixedV"
 ## [oracle-dictionary-view-dml] DML on a data dictionary view
 
 Measured on 19c 19.9 (b172): `delete from dba_users` is ORA-01752, `update dba_users` and `insert into dba_users` ORA-01779 (the view joins several tables), `delete from dba_tables` and `update user_tables` ORA-02030 (built on fixed tables), `delete from dba_objects` ORA-01732. The simulator answers ORA-00942 for all of them: each dictionary view's answer follows its real definition, which the simulator does not carry. Only the V$, GV$ and X$ fixed views are closed (ORA-02030).
+
+## [oracle-plsql-dynamic-and-boolean] Four PL/SQL answers that differ from 19c
+
+Measured on 19c 19.9 (b175): `execute immediate 'begin null; end'` is ORA-06550 / PLS-00103 (end-of-file, the block needs its `;`) where the simulator runs it (the parser accepts a missing final `;`, and making it strict broke 107 tests because other paths hand it bodies without one); `dbms_output.put_line(true)` and `put_line(a > b)` are PLS-00306 at compile time where the simulator prints TRUE; `raise_application_error` with a 3000 character message is cut to 2048 bytes by the server and gets no ORA-06512 line; `open c` on an already open explicit cursor lists ORA-06512 twice.
