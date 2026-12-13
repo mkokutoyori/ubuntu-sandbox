@@ -17,6 +17,7 @@
  */
 
 
+import { getSqlPlusColumnWidthMode } from './SqlPlusColumnWidthMode';
 import { PARAMETER_TYPE_NAMES, paramType, effectiveParameterValues, parameterBytes, parameterDisplay } from '../views/_params';
 import { hostBannerTime, hostNowDate, hostNowMs, withHostClock, type OracleHostClock } from '../time/OracleHostClock';
 
@@ -1938,6 +1939,7 @@ export class SQLPlusSession {
   }
 
   private wrapErrorMessage(message: string): string {
+    if (getSqlPlusColumnWidthMode() === 'compact') return message;
     const width = this.settings.linesize - 1;
     return message.split('\n').map(line => {
       if (line.length <= width) return line;

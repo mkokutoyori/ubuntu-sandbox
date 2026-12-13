@@ -430,7 +430,7 @@ export class QueryResultRenderer {
     plan.forEach((col, index) => {
       const need = col.width + (groups.length > 0 && used > 0 ? this.settings.colsep.length : 0);
       const folded = index > 0 && (col.foldBefore === true || plan[index - 1].foldAfter === true);
-      if (groups.length === 0 || folded || used + need > this.settings.linesize) {
+      if (groups.length === 0 || folded || (used + need > this.settings.linesize && getSqlPlusColumnWidthMode() !== 'compact')) {
         groups.push([col]);
         used = col.width;
       } else {
