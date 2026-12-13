@@ -1459,6 +1459,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (beforeResetlogs !== null) return err(beforeResetlogs);
     const beforeCheckpoint = inst === 'OPEN' && params.tablespace === undefined && params.fileNo === undefined ? this._untilBeforeCheckpoint(params) : null;
     if (beforeCheckpoint !== null) return err(beforeCheckpoint);
+    if (params.preview === 'true' && inst !== 'SHUTDOWN' && inst !== 'NOMOUNT') return this._previewRecover(job, params);
     if (params.noRedo !== 'true') {
       this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'start_recover', pct: 20, message: 'starting media recovery' });
     }
@@ -1828,6 +1829,25 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (snap.ok === false) return [];
     return snap.value.sets.filter(s =>
       s.type === 'DATAFILECOPY' && s.tag.label.toUpperCase() === tag.label.toUpperCase());
+  }
+
+  private _previewRecover(job: RmanJob, params: Record<string, string>): Result<void, RmanError> {
+    const UNBOUNDED_SCN = '18446744073709551615';
+    const start = this._ctx.getCheckpointScn?.() ?? 0;
+    const needed = this._logsNeededByRecovery().filter(log => log.nextScn > start);
+    const onDisk = needed.filter(log => this._ctx.vfs.fileExists(log.path));
+    const missing = needed.filter(log => !onDisk.includes(log) && this._restoreArchivedLogFromBackup(log.path) === null);
+    const lines = [
+      ...(onDisk.length === 0 || missing.length > 0 ? [''] : []),
+      ...missing.map(log => rmanBareMessage(RMAN_ERRORS.RMAN_06025, log.thread, log.sequence, log.firstScn)),
+      ...(onDisk.length > 0 ? archivedLogLines(onDisk, this._ctx.dbName, this._ctx).slice(0, -1) : []),
+      ...(needed.length === 0 ? [`archived logs generated after SCN ${start} not found in repository`] : []),
+      `recovery will be done up to SCN ${UNBOUNDED_SCN}`,
+      `Media recovery start SCN is ${start}`,
+      `Recovery must be done beyond SCN ${UNBOUNDED_SCN} to clear datafile fuzziness`,
+    ];
+    this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'preview', pct: 60, message: lines.join('\n') });
+    return ok(undefined);
   }
 
   private _doRecoverCopy(job: RmanJob): Result<void, RmanError> {

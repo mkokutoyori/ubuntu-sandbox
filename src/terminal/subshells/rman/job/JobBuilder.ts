@@ -342,7 +342,7 @@ export const JobBuilder = {
 
   recoverDatabase(opts: {
     untilScn?: number; untilTime?: string; untilCancel?: boolean;
-    tablespace?: string; fileNo?: number; noRedo?: boolean;
+    tablespace?: string; fileNo?: number; noRedo?: boolean; preview?: boolean;
   } = {}): RmanJob {
     const params: Record<string, string> = {};
     if (opts.noRedo) return _make('RECOVER_DATABASE', [], { noRedo: 'true' });
@@ -351,6 +351,7 @@ export const JobBuilder = {
     if (opts.untilCancel)             params.untilCancel = 'true';
     if (opts.tablespace !== undefined) params.tablespace = opts.tablespace.toUpperCase();
     if (opts.fileNo     !== undefined) params.fileNo     = String(opts.fileNo);
+    if (opts.preview) params.preview = 'true';
     return _make('RECOVER_DATABASE', [], params);
   },
 
