@@ -343,6 +343,8 @@ export class RmanCommandDispatcher {
       { pattern: /^VALIDATE COPY OF DATAFILE (\d+)$/i,        command: new ValidateCommand('COPY_OF_DATAFILE') },
       { pattern: /^VALIDATE COPY OF TABLESPACE (\S+)$/i,      command: new ValidateCommand('COPY_OF_TABLESPACE') },
       { pattern: /^VALIDATE DATABASE(?: ROOT)?$/i,            command: new ValidateCommand('DATABASE') },
+      { pattern: /^VALIDATE DATABASE SKIP (INACCESSIBLE|READONLY)$/i, command: new ValidateCommand('DATABASE') },
+      { pattern: /^VALIDATE PLUGGABLE DATABASE ('[^']*'|"[^"]*"|[A-Za-z_][\w$#]*)$/i, command: new ValidateCommand('PLUGGABLE') },
       { pattern: /^VALIDATE COPY OF DATABASE$/i,          command: new ValidateCommand('COPY_OF_DATABASE') },
       { pattern: /^VALIDATE CONTROLFILECOPY ALL$/i,       command: new ValidateCommand('CONTROLFILECOPY') },
       { pattern: /^VALIDATE CONTROLFILECOPY '([^']+)'$/i, command: new ValidateCommand('CONTROLFILECOPY') },
