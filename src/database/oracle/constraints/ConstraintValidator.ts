@@ -84,6 +84,12 @@ export class ConstraintValidator {
           }
         }
       }
+    }
+    const evaluationRank = (type: string): number => (type === 'CHECK' ? 0 : type === 'FOREIGN_KEY' ? 2 : 1);
+    const ordered = tableMeta.constraints.map((constraint, position) => ({ constraint, position }))
+      .sort((a, b) => evaluationRank(a.constraint.type) - evaluationRank(b.constraint.type) || a.position - b.position);
+    for (const { constraint } of ordered) {
+      if (constraint.enabled === false) continue;
       if ((constraint.type === 'PRIMARY_KEY' || constraint.type === 'UNIQUE') && !isDeferred?.(constraint)) {
         this.assertUniqueKey(schema, tableName, tableMeta, constraint.columns, constraint.name, row, excludeRow);
       }
