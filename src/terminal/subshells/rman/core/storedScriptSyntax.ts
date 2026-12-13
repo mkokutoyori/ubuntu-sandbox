@@ -335,7 +335,7 @@ export function untilClauseError(statement: string): RmanError | null {
   const rules: ReadonlyArray<readonly [RegExp, (match: RegExpExecArray) => RmanError]> = [
     [/^(?:RECOVER|RESTORE)\s+DATABASE\s+UNTIL\s+TIME$/i, () => identifierError(';', quotedTimes, end)],
     [/^(?:RECOVER|RESTORE)\s+DATABASE\s+UNTIL\s+(?:SCN|SEQUENCE)$/i, () => identifierError(';', 'integer, ', end)],
-    [/^(?:RECOVER|RESTORE)\s+DATABASE\s+UNTIL\s+RESTORE\s+POINT$/i, () => identifierError(';', restorePointNames, end)],
+    [/^(?:RECOVER|RESTORE)\s+(?:DATABASE|CONTROLFILE|SPFILE)\s+UNTIL\s+RESTORE\s+POINT$/i, () => identifierError(';', restorePointNames, end)],
     [/^(?:RECOVER|RESTORE)\s+DATABASE\s+UNTIL\s+RESTORE\s+POINT\s+(\d+)$/i, match => identifierError('integer', restorePointNames, end - match[1].length)],
     [/^SET\s+UNTIL\s+SEQUENCE\s+\d+\s+THREAD$/i, () => identifierError(';', 'integer, ', end)],
     [/^SET\s+UNTIL\s+SEQUENCE\s+\d+\s+THREAD\s+\d+\s+([A-Za-z_]\w*)$/i, match => wordError(match[1], 'newline, ;', end - match[1].length)],
