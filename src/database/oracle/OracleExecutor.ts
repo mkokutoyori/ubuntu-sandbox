@@ -5686,10 +5686,12 @@ export class OracleExecutor extends BaseExecutor {
       }
       throw this.positionedFailure(close, ORACLE_ERRORS.ORA_30669);
     }
-    const columns: StorageColMeta[] = stmt.columns.map((col, i) => {
+    const columns: StorageColMeta[] = [];
+    stmt.columns.forEach((col, i) => {
+      this.requireNoVirtualReference(col.virtual, columns);
       const meta: StorageColMeta = {
         name: col.name.toUpperCase(),
-        dataType: parseOracleType(col.dataType.name, col.dataType.precision, col.dataType.scale, col.dataType.lengthUnit),
+        dataType: col.dataType.name === '' && col.virtual ? this.typeOfExpression(col.virtual.expr, columns) : parseOracleType(col.dataType.name, col.dataType.precision, col.dataType.scale, col.dataType.lengthUnit),
         ordinalPosition: i,
         defaultExpr: col.defaultValue,
         defaultText: this.defaultTextOf(col),
@@ -5712,7 +5714,7 @@ export class OracleExecutor extends BaseExecutor {
         });
         meta.identity = { always: col.identity.always, onNull: col.identity.onNull, sequence: seq };
       }
-      return meta;
+      columns.push(meta);
     });
 
     const constraints: ConstraintMeta[] = [];
@@ -5916,19 +5918,32 @@ export class OracleExecutor extends BaseExecutor {
     const tableName = stmt.name.toUpperCase();
     this.privileges.requireTableOperation(schema, tableName, 'DROP ANY TABLE', []);
     this.requireTableMeta(schema, tableName);
-    // An enabled FK from another table blocks TRUNCATE (ORA-02266) — even
-    // with no child rows, unlike DELETE; self-references do not block.
+    const truncated = this.truncationOrder(schema, tableName, stmt.cascade === true, stmt.nameOffset);
+    for (const table of truncated) this.storage.truncateTable(schema, table);
+    return emptyResult('Table truncated.');
+  }
+
+  private requireNoVirtualReference(virtual: { text: string } | undefined, existing: StorageColMeta[]): void {
+    if (virtual === undefined) return;
+    const referencesVirtual = existing.some(other => other.virtual !== undefined && new RegExp(`(?<![\\w$#])${other.name.replace(/[$#]/g, '\\$&')}(?![\\w$#])`, 'i').test(virtual.text));
+    if (referencesVirtual) this.refuse(ORACLE_ERRORS.ORA_54012);
+  }
+
+  private truncationOrder(schema: string, tableName: string, cascade: boolean, offset: number | undefined, seen: Set<string> = new Set()): string[] {
+    if (seen.has(tableName)) return [];
+    seen.add(tableName);
+    const order: string[] = [];
     for (const child of this.storage.getTableNames(schema)) {
       if (child === tableName) continue;
-      const childMeta = this.storage.getTableMeta(schema, child);
-      const referenced = childMeta?.constraints.some(
-        c => c.type === 'FOREIGN_KEY' && c.refTable?.toUpperCase().split('.').pop() === tableName);
-      if (referenced) {
-        throw new OracleError(2266, 'unique/primary keys in table referenced by enabled foreign keys');
-      }
+      const referencing = this.storage.getTableMeta(schema, child)?.constraints.filter(
+        c => c.type === 'FOREIGN_KEY' && c.refTable?.toUpperCase().split('.').pop() === tableName) ?? [];
+      if (referencing.length === 0) continue;
+      if (!cascade) throw this.positionedFailure(offset ?? 0, ORACLE_ERRORS.ORA_02266);
+      if (referencing.some(c => c.onDelete !== 'CASCADE') && this.storage.getRows(schema, child).length > 0) throw this.positionedFailure(offset ?? 0, ORACLE_ERRORS.ORA_14705, schema, child);
+      order.push(...this.truncationOrder(schema, child, cascade, offset, seen));
     }
-    this.storage.truncateTable(schema, tableName);
-    return emptyResult('Table truncated.');
+    order.push(tableName);
+    return order;
   }
 
   private refuse(template: string, ...values: string[]): never {
@@ -5987,12 +6002,13 @@ export class OracleExecutor extends BaseExecutor {
         }
         // The DEFAULT fills existing rows once (evaluated now) and is kept
         // as an expression for future per-row inserts.
+        this.requireNoVirtualReference(col.virtual, meta.columns);
         const defaultVal = hasDefault
           ? this.evaluateExpression(col.defaultValue as Expression, [], []) as CellValue
           : undefined;
         this.storage.addColumn(schema, tableName, {
           name: colNameU,
-          dataType: parseOracleType(col.dataType.name, col.dataType.precision, col.dataType.scale, col.dataType.lengthUnit),
+          dataType: col.dataType.name === '' && col.virtual ? this.typeOfExpression(col.virtual.expr, meta.columns) : parseOracleType(col.dataType.name, col.dataType.precision, col.dataType.scale, col.dataType.lengthUnit),
           ordinalPosition: meta.columns.length,
           defaultValue: defaultVal,
           defaultExpr: col.defaultValue,

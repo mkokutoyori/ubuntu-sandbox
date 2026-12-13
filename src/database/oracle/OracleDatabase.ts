@@ -1974,7 +1974,7 @@ export class OracleDatabase implements SqlCommandHost {
     const tbl = table.toUpperCase();
     switch (action.action) {
       case 'FLASHBACK_ARCHIVE':
-        this.instance.flashbackArchive.enableTable(owner, tbl, action.archive);
+        if (this.instance.flashbackArchive.enableTable(owner, tbl, action.archive) === null && action.archive === undefined) throw oracleFailure(ORACLE_ERRORS.ORA_55608);
         break;
       case 'NO_FLASHBACK_ARCHIVE':
         this.instance.flashbackArchive.disableTable(owner, tbl);
