@@ -1758,7 +1758,9 @@ export abstract class BaseParser {
 
   private constraintStateAhead(): boolean {
     for (let i = this.pos + 1; i < this.pos + 3 && i < this.tokens.length; i++) {
-      if (this.tokens[i].value.toUpperCase() === 'CONSTRAINT') return true;
+      const word = this.tokens[i].value.toUpperCase();
+      if (word === 'CONSTRAINT' || word === 'UNIQUE') return true;
+      if (word === 'PRIMARY' && this.tokens[i + 1]?.value.toUpperCase() === 'KEY') return true;
     }
     return false;
   }
@@ -1986,8 +1988,20 @@ export abstract class BaseParser {
       let validate = enabled;
       if (this.matchKeyword('NOVALIDATE')) validate = false;
       else if (this.matchKeyword('VALIDATE')) validate = true;
-      this.expectKeyword('CONSTRAINT');
-      actions.push({ action: 'SET_CONSTRAINT_STATE', constraintName: this.expectIdentifier(), enabled, validate });
+      if (this.matchKeyword('PRIMARY')) {
+        this.expectKeyword('KEY');
+        actions.push({ action: 'SET_CONSTRAINT_STATE', key: { kind: 'PRIMARY_KEY' }, cascade: this.matchKeyword('CASCADE') || undefined, enabled, validate });
+      } else if (this.matchKeyword('UNIQUE')) {
+        this.expect(TokenType.LPAREN);
+        const columns = [this.expectIdentifier().toUpperCase()];
+        while (this.match(TokenType.COMMA)) columns.push(this.expectIdentifier().toUpperCase());
+        this.expect(TokenType.RPAREN);
+        actions.push({ action: 'SET_CONSTRAINT_STATE', key: { kind: 'UNIQUE', columns }, cascade: this.matchKeyword('CASCADE') || undefined, enabled, validate });
+      } else {
+        this.expectKeyword('CONSTRAINT');
+        actions.push({ action: 'SET_CONSTRAINT_STATE', constraintName: this.expectIdentifier(), enabled, validate });
+      }
+      while (this.matchKeyword('KEEP') || this.matchKeyword('DROP')) this.expectKeyword('INDEX');
 
     } else if (this.matchKeyword('ENABLE')) {
       if (this.matchKeyword('ALL')) { this.expectKeyword('TRIGGERS'); actions.push({ action: 'ALL_TRIGGERS', enabled: true }); }
