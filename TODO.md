@@ -5767,3 +5767,11 @@ Measured on 19c 19.9 (b172): `delete from dba_users` is ORA-01752, `update dba_u
 ## [oracle-plsql-dynamic-and-boolean] Four PL/SQL answers that differ from 19c
 
 Measured on 19c 19.9 (b175): `execute immediate 'begin null; end'` is ORA-06550 / PLS-00103 (end-of-file, the block needs its `;`) where the simulator runs it (the parser accepts a missing final `;`, and making it strict broke 107 tests because other paths hand it bodies without one); `dbms_output.put_line(true)` and `put_line(a > b)` are PLS-00306 at compile time where the simulator prints TRUE; `raise_application_error` with a 3000 character message is cut to 2048 bytes by the server and gets no ORA-06512 line; `open c` on an already open explicit cursor lists ORA-06512 twice.
+
+## [oracle-error-logging-other-dml] LOG ERRORS exists for INSERT only
+
+Measured on 19c 19.9 (b177/b178): `INSERT … LOG ERRORS INTO … REJECT LIMIT` is parsed and evaluated (one `ORA_ERR_` row per failing row, written autonomously, the row's own error raised once the limit is exceeded). `UPDATE`, `DELETE` and `MERGE` accept the same clause on a real server (operation codes `U`, `D`, and `UU` for the old image of an updated row); the simulator refuses it at the clause with ORA-00900. A multi-table `INSERT ALL … LOG ERRORS` and direct-path insert (`/*+ APPEND */`, where the unique-constraint errors are not logged) are not modelled either.
+
+## [oracle-xml-sql-functions] XMLELEMENT, XMLATTRIBUTES, XMLFOREST and XMLAGG ORDER BY are missing
+
+Measured on 19c 19.9 (b177): `select xmlelement("a", xmlattributes(id as "i"), v) from t` answers `<a i="1">a</a>`, `xmlforest(id as "i", v as "v")` answers `<i>2</i><v>b</v>` and `xmlagg(xmlelement("r", id) order by id).getstringval()` answers `<r>1</r><r>2</r><r>3</r>`; the simulator stops at the `AS` inside the call with ORA-00907. The grammar needs the `value_expr [AS alias]` item form, the XMLTYPE result with `GETSTRINGVAL()` and the SQL*Plus column header for an unaliased XML expression. Also seen, not worth an entry of its own: `GROUP BY CUBE(d)` on one column lists the grand total first on 19c and last in the simulator (no ORDER BY, so not a contract), and `NUM_BLOCKS` after `DBMS_STATS.GATHER_TABLE_STATS` is 5 for a three-row table where the simulator says 1.

@@ -735,7 +735,8 @@ export abstract class BaseParser {
     }
 
     const returning = this.parseReturningClause();
-    return { type: 'InsertStatement', position: pos, table, columns, values, query, returning: returning || undefined };
+    const errorLogging = this.parseErrorLoggingClause();
+    return { type: 'InsertStatement', position: pos, table, columns, values, query, returning: returning || undefined, ...(errorLogging === null ? {} : { errorLogging }) };
   }
 
   protected parseMultiTableInsert(pos: import('../lexer/Token').SourcePosition): InsertStatement {
@@ -2877,6 +2878,38 @@ export abstract class BaseParser {
     this.expectKeyword('SAVEPOINT');
     const name = this.expectIdentifier();
     return { type: 'SavepointStatement', position: pos, name };
+  }
+
+  protected parseErrorLoggingClause(): import('./ASTNode').ErrorLoggingClause | null {
+    if (!this.checkIdentifierOrKeyword('LOG')) return null;
+    this.advance();
+    this.expectWord('ERRORS');
+    let table: { schema?: string; name: string; offset: number } | undefined;
+    let tag: Expression | undefined;
+    if (this.matchKeyword('INTO')) {
+      const offset = this.current().position.offset;
+      const first = this.expectIdentifier();
+      if (this.match(TokenType.DOT)) table = { schema: first, name: this.expectIdentifier(), offset };
+      else table = { name: first, offset };
+    }
+    if (this.match(TokenType.LPAREN)) {
+      tag = this.parseExpression();
+      this.expect(TokenType.RPAREN);
+    }
+    let rejectLimit: number | 'UNLIMITED' = 0;
+    let rejectLimitOffset = this.current().position.offset;
+    if (this.matchWord('REJECT')) {
+      this.expectWord('LIMIT');
+      rejectLimitOffset = this.current().position.offset;
+      if (this.matchWord('UNLIMITED')) rejectLimit = 'UNLIMITED';
+      else {
+        const negative = this.current().type === TokenType.ARITHMETIC_OP && this.current().value === '-';
+        if (negative) this.advance();
+        const value = Number(this.expect(TokenType.NUMBER_LITERAL).value);
+        rejectLimit = negative ? -value : value;
+      }
+    }
+    return { table, tag, rejectLimit, rejectLimitOffset };
   }
 
   // ── RETURNING clause ──────────────────────────────────────────────
