@@ -153,8 +153,11 @@ export const JobBuilder = {
   /** BACKUP VALIDATE DATABASE — no piece written, no catalog change. */
   /** VALIDATE (12c+) — scope-aware validation without backup write. */
   validate(opts: {
-    scope: 'DATABASE' | 'TABLESPACE' | 'DATAFILE' | 'BACKUPSET' | 'CONTROLFILE' | 'SPFILE' | 'COPY' | 'CONTROLFILECOPY' | 'ARCHIVELOG' | 'RECOVERY_AREA' | 'RECOVERY_FILES';
+    scope: 'DATABASE' | 'TABLESPACE' | 'DATAFILE' | 'BACKUPSET' | 'CONTROLFILE' | 'SPFILE' | 'COPY' | 'CONTROLFILECOPY' | 'ARCHIVELOG' | 'RECOVERY_AREA' | 'RECOVERY_FILES' | 'PLUGGABLE';
     allFiles?: boolean;
+    pluggable?: string;
+    skipReadOnly?: boolean;
+    skipInaccessible?: boolean;
     tablespace?: string;
     copyPath?: string;
     fileNo?: number;
@@ -166,6 +169,9 @@ export const JobBuilder = {
   }): RmanJob {
     const params: Record<string, string> = { validate: 'true', validateScope: opts.scope };
     if (opts.checkLogical) params.checkLogical = 'true';
+    if (opts.pluggable !== undefined) params.pluggable = opts.pluggable;
+    if (opts.skipReadOnly) params.skipReadOnly = 'true';
+    if (opts.skipInaccessible) params.skipInaccessible = 'true';
     if (opts.allFiles) params.allFiles = 'true';
     if (opts.tablespace) params.tablespace = opts.tablespace.toUpperCase();
     if (opts.fileNo !== undefined) params.fileNo = String(opts.fileNo);
@@ -177,7 +183,7 @@ export const JobBuilder = {
         { name: 'validate_what', pct: 60, message: 'channel ORA_DISK_1: specifying datafile(s) in backup set' },
       ], params);
     }
-    return _make('VALIDATE', ['BACKUPSET', 'CONTROLFILE', 'SPFILE', 'COPY', 'CONTROLFILECOPY', 'ARCHIVELOG', 'RECOVERY_AREA', 'RECOVERY_FILES'].includes(opts.scope) ? [] : [
+    return _make('VALIDATE', ['BACKUPSET', 'CONTROLFILE', 'SPFILE', 'COPY', 'CONTROLFILECOPY', 'ARCHIVELOG', 'RECOVERY_AREA', 'RECOVERY_FILES', 'PLUGGABLE'].includes(opts.scope) ? [] : [
       { name: 'start_validate', pct: 10, message: 'channel ORA_DISK_1: starting validation of datafile' },
       { name: 'validate_what',  pct: 60, message: 'channel ORA_DISK_1: specifying datafile(s) for validation' },
     ], params);

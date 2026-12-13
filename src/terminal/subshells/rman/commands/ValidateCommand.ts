@@ -23,7 +23,7 @@ import type { IRmanCommand, RmanCommandContext } from './types';
 import { JobBuilder } from '../job/JobBuilder';
 import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
 
-export type ValidateScope = 'DATABASE' | 'TABLESPACE' | 'DATAFILE' | 'BACKUPSET' | 'CONTROLFILE' | 'SPFILE' | 'COPY_OF_DATAFILE' | 'COPY_OF_TABLESPACE' | 'DATAFILECOPY' | 'COPY_OF_DATABASE' | 'CONTROLFILECOPY' | 'ARCHIVELOG' | 'RECOVERY_AREA' | 'RECOVERY_FILES';
+export type ValidateScope = 'DATABASE' | 'TABLESPACE' | 'DATAFILE' | 'BACKUPSET' | 'CONTROLFILE' | 'SPFILE' | 'COPY_OF_DATAFILE' | 'COPY_OF_TABLESPACE' | 'DATAFILECOPY' | 'COPY_OF_DATABASE' | 'PLUGGABLE' | 'CONTROLFILECOPY' | 'ARCHIVELOG' | 'RECOVERY_AREA' | 'RECOVERY_FILES';
 
 export class ValidateCommand implements IRmanCommand<void> {
   readonly name = 'VALIDATE';
@@ -47,8 +47,12 @@ export class ValidateCommand implements IRmanCommand<void> {
       return engine.run(JobBuilder.validateArchivedLogsAsBackup({ afterSequence: lastSequence }));
     }
     switch (this.scope) {
-      case 'DATABASE':
-        return engine.run(JobBuilder.validate({ scope: 'DATABASE', checkLogical: this.checkLogical, flavor: this.flavor }));
+      case 'PLUGGABLE':
+        return engine.run(JobBuilder.validate({ scope: 'PLUGGABLE', pluggable: (args[0] ?? '').toUpperCase() }));
+      case 'DATABASE': {
+        const skip = (args[0] ?? '').toUpperCase();
+        return engine.run(JobBuilder.validate({ scope: 'DATABASE', checkLogical: this.checkLogical, flavor: this.flavor, skipReadOnly: skip === 'READONLY', skipInaccessible: skip === 'INACCESSIBLE' }));
+      }
       case 'TABLESPACE': {
         const ts = (args[0] ?? '').toUpperCase();
         if (!ts) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_VALIDATE_TABLESPACE));
