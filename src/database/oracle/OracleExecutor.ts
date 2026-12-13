@@ -6239,6 +6239,8 @@ export class OracleExecutor extends BaseExecutor {
         if (!action.updateIndexes) this.invalidateGlobalIndexes(schema, tableName);
       } else if (action.action === 'RENAME_PARTITION') {
         this.partitions.renamePartition(this.requireTableMeta(schema, tableName), action.oldName, action.forExprs, action.newName);
+      } else if (action.action === 'MODIFY_PARTITION') {
+        this.partitions.targetMatcher(this.requireTableMeta(schema, tableName), action.name, action.forExprs);
       } else if (action.action === 'MOVE_PARTITION') {
         this.partitions.movePartition(this.requireTableMeta(schema, tableName), action.name, action.forExprs, action.tablespace);
         if (!action.updateIndexes) this.invalidateGlobalIndexes(schema, tableName);

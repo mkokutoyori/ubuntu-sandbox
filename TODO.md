@@ -5751,3 +5751,6 @@ Measured on 19c 19.9 (b135/b137): `RENAME old TO new` answers `Table renamed.` f
 ## [oracle-profile-rollover-release] PASSWORD_ROLLOVER_TIME is listed by DBA_PROFILES
 
 Measured on 19c 19.9 (b138): `DBA_PROFILES` has no `PASSWORD_ROLLOVER_TIME` row (the limit came with release update 19.12) and the simulator lists it, with the rollover itself implemented (`PasswordManager`, `SecurityEngine`). Everything else of the user, profile, role, quota and grant battery matched. Not closed: hiding the row would leave an enforced limit invisible, removing the feature is a decision for the release the simulator announces.
+
+## [oracle-modify-partition-attributes] ALTER TABLE MODIFY PARTITION clauses are validated, not applied
+Measured against 19.9 (b151): `MODIFY PARTITION px …` now refuses a missing partition (ORA-02149) but the attributes after the name (READ ONLY, INDEXING, COMPRESS, DEFAULT ATTRIBUTES, ADD/DROP VALUES, REBUILD UNUSABLE LOCAL INDEXES) are consumed without effect. `MODIFY SUBPARTITION` and `MODIFY LOB` are still swallowed whole. Not closed: needs a per-partition read-only flag read by DML and the partition views.

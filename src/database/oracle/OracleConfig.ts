@@ -590,6 +590,7 @@ export const ORACLE_ERRORS = {
   ORA_16524: 'ORA-16524: unsupported command, option, or argument',
   ORA_16661: 'ORA-16661: the standby database needs to be reinstated',
   ORA_16653: 'ORA-16653: failed to reinstate database',
+  ORA_14300: 'ORA-14300: partitioning key maps to a partition outside maximum permitted number of partitions',
   ORA_14400: 'ORA-14400: no partition found in table %s for inserted partition key %s',
   ORA_14402: 'ORA-14402: updating partition key column would cause a partition change',
   ORA_14074: 'ORA-14074: partition bound must collate higher than that of the last partition',
