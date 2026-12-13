@@ -316,7 +316,8 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     case '01741': return /^\s*create\s+user\s+""/i.test(sql) ? sql.indexOf('"') : null;
     case '00957': return /^\s*create\s+(?:unique\s+|bitmap\s+)?index\b/i.test(sql) ? duplicateIndexColumnOffset(sql) : /^\s*update\b/i.test(sql) ? duplicateAssignmentOffset(sql) : duplicateColumnOffset(sql);
     case '00947': return /^\s*select\b/i.test(sql) ? afterKeyword(sql, /(?:\b(?:in|all|any|some)|[=<>])\s*\(\s*(select\b)/i) : /^\s*update\b/i.test(sql) ? afterKeyword(sql, /=\s*\(\s*(select\b)/i) : /^\s*insert\s+into\s+\S+\s*\(/i.test(sql) && /\bvalues\b/i.test(sql) ? sql.search(/\bvalues\b/i) : afterKeyword(sql, /\binto\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
-    case '01408': return afterKeyword(sql, /\bon\s+\S+?\(\s*("?[A-Za-z][\w$#]*"?)/i);
+    case '01408': return afterKeyword(sql, /\bon\s+\S+?\s*\(\s*("?[A-Za-z][\w$#]*"?)/i);
+    case '25194': return afterKeyword(sql, /\bcompress\s+(\d+)/i);
     case '01452': return afterKeyword(sql, /\bon\s+((?:"?[A-Za-z][\w$#]*"?\.)?"?[A-Za-z][\w$#]*"?)(?=\s*\()/i);
     case '02000': return /^\s*select\b/i.test(sql) ? sql.trimEnd().length : null;
     case '00978': return nthMatch(sql, /\b[A-Za-z_]\w*\s*\(/g, 2);
@@ -336,6 +337,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     case '14400': return afterKeyword(sql, /^\s*insert\s+into\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '02264': return afterKeyword(sql, /\badd\s+constraint\s+(\S+)/i);
     case '01418': return /^\s*alter\s+index\b/i.test(sql) ? 0 : afterKeyword(sql, /^\s*drop\s+index\s+(\S+)/i) ?? 1;
+    case '02429': return afterKeyword(sql, /^\s*drop\s+index\s+(\S+)/i);
     case '42399': return afterKeyword(sql, /^\s*delete\s+(?:from\s+)?(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i) ?? afterKeyword(sql, /^\s*update\s+\S+\s+(?:\w+\s+)?set\s+(\S+)/i);
     case '00959': {
       if (/^\s*(?:(?:drop|alter)\s+tablespace|alter\s+database\s+default\s+(?:temporary\s+)?tablespace|(?:create|alter)\s+user)\b/i.test(sql)) return 0;
