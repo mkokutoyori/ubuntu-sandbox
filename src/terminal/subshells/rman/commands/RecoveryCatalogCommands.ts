@@ -139,8 +139,12 @@ export class SwitchDatafileCommand implements IRmanCommand<string[]> {
       const destination = setNewname?.get(file.fileNo) ?? file.path;
       const copy = snapshot.value.sets.find(set => set.type === 'DATAFILECOPY' && set.pieces[0]?.path === destination && set.datafiles.some(entry => entry.fileNo === file.fileNo));
       if (copy === undefined) return err(rmanStack(failureAt, RMAN_ERRORS.RMAN_20230, rmanMessage(RMAN_ERRORS.RMAN_06015, destination)));
+      const oldImage = ctx.vfs.readFile(file.path);
+      const newImage = ctx.vfs.readFile(destination);
       const renamed = ctx.runSqlStatement?.(`ALTER DATABASE RENAME FILE '${file.path}' TO '${destination}'`);
       if (renamed?.ok === false) return err(rmanFailure(RMAN_ERRORS.RMAN_01009, renamed.error));
+      if (oldImage.ok) ctx.vfs.writeFile(file.path, oldImage.value);
+      if (newImage.ok) ctx.vfs.writeFile(destination, newImage.value);
       const dropped = catalog.deleteBackupSet(copy.bsKey);
       if (dropped.ok === false) return dropped;
       const previous = BackupSetFactory.createBackupSet({

@@ -1100,7 +1100,8 @@ export class RmanJobEngine implements IRmanJobEngine {
         return err(rmanFailure(RMAN_ERRORS.RMAN_06026));
       }
     }
-    const uncovered = restoreTargets.filter(df => !sets.some(set => set.datafiles.some(entry => entry.fileNo === df.fileNo)));
+    const copiesOf = (fileNo: number): BackupSet[] => { const all = this._catalog.listAll(); return all.ok ? all.value.sets.filter(set => set.type === 'DATAFILECOPY' && set.pieces[0]?.status === 'AVAILABLE' && set.datafiles.some(entry => entry.fileNo === fileNo) && this._ctx.vfs.fileExists(set.pieces[0].path)) : []; };
+    const uncovered = restoreTargets.filter(df => !sets.some(set => set.datafiles.some(entry => entry.fileNo === df.fileNo)) && copiesOf(df.fileNo).length === 0);
     if (uncovered.length > 0) {
       return err(rmanStack(
         RMAN_ERRORS.RMAN_06026_ABORT,
@@ -1143,7 +1144,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       refusees.push(...casses);
       return casses.length === 0;
     });
-    if (usableSets.length === 0) {
+    if (usableSets.length === 0 && !restoreTargets.some(df => copiesOf(df.fileNo).length > 0)) {
       const premier = refusees[0];
       this._bus.emit({
         type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'restore', pct: 0,
@@ -1167,7 +1168,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const newestFirst = [...usableSets].sort((x, y) => y.completionTime - x.completionTime || y.bsKey - x.bsKey);
     const supplierOf = (df: DatafileInfo): BackupSet | undefined =>
       newestFirst.find(set => set.datafiles.some(entry => entry.fileNo === df.fileNo)) ?? newestFirst[0];
-    const alreadyRestored = datafiles.filter(df => this._freshlyRestored.get(df.fileNo) === supplierOf(df)?.bsKey);
+    const alreadyRestored = datafiles.filter(df => this._freshlyRestored.has(df.fileNo) && this._freshlyRestored.get(df.fileNo) === supplierOf(df)?.bsKey);
     if (alreadyRestored.length > 0) {
       this._bus.emit({
         type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'restore_skipped', pct: 10,
@@ -1182,8 +1183,42 @@ export class RmanJobEngine implements IRmanJobEngine {
       });
       return ok(undefined);
     }
+    const catalogued = this._catalog.listAll();
+    const untilScnBound = params.untilScn !== undefined ? Number(params.untilScn) : undefined;
+    const checkpointOf = (set: BackupSet, fileNo: number): number => set.datafiles.find(entry => entry.fileNo === fileNo)?.ckpScn.value ?? set.pieces[0]?.checkpointScn.value ?? 0;
+    const newestCopy = (df: DatafileInfo): BackupSet | undefined => (catalogued.ok ? catalogued.value.sets : [])
+      .filter(set => set.type === 'DATAFILECOPY' && set.pieces[0]?.status === 'AVAILABLE' && set.datafiles.some(entry => entry.fileNo === df.fileNo)
+        && this._ctx.vfs.fileExists(set.pieces[0].path) && (untilScnBound === undefined || checkpointOf(set, df.fileNo) <= untilScnBound))
+      .sort((a, b) => checkpointOf(b, df.fileNo) - checkpointOf(a, df.fileNo) || b.bsKey - a.bsKey)[0];
+    const copyFiles = pending.filter(df => {
+      const copy = newestCopy(df);
+      const set = supplierOf(df);
+      return copy !== undefined && (set === undefined || !set.datafiles.some(entry => entry.fileNo === df.fileNo) || checkpointOf(copy, df.fileNo) >= checkpointOf(set, df.fileNo));
+    });
+    for (const df of copyFiles) {
+      const copy = newestCopy(df) as BackupSet;
+      const destination = newnames[df.fileNo] ?? df.path;
+      const number = String(df.fileNo).padStart(5, '0');
+      const copyMs = simulateBackupElapsedMs(df.sizeBytes);
+      const content = this._ctx.vfs.readFile(copy.pieces[0].path);
+      this._ctx.vfs.writeFile(destination, content.ok ? content.value : new TextEncoder().encode(`[ORACLE DATAFILE - ${df.tablespace} tablespace]`));
+      this._bus.emit({
+        type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'restore_from_copy', pct: 40,
+        message: [`channel ${channelId}: restoring datafile ${number}`,
+          `input datafile copy RECID=${copy.pieces[0].key.bpKey} STAMP=${oracleStamp(copy.pieces[0].completionTime)} file name=${copy.pieces[0].path}`,
+          `destination for restore of datafile ${number}: ${destination}`,
+          `channel ${channelId}: copied datafile copy of datafile ${number}, elapsed time: ${formatElapsed(copyMs)}`,
+          `output file name=${destination} RECID=0 STAMP=0`].join('\n'),
+      });
+      this._ctx.spendHostTime?.(copyMs);
+      if (destination === df.path) {
+        this._ctx.setDatafileNeedsRecovery?.(df.fileNo, true);
+        this._freshlyRestored.set(df.fileNo, copy.bsKey);
+        this._restoredFromMs = copy.datafiles.find(entry => entry.fileNo === df.fileNo)?.ckpTime ?? copy.completionTime;
+      }
+    }
     const groups = new Map<number, { set: BackupSet | undefined; files: DatafileInfo[] }>();
-    for (const df of pending) {
+    for (const df of pending.filter(entry => !copyFiles.includes(entry))) {
       const set = supplierOf(df);
       const group = groups.get(set?.bsKey ?? -1) ?? { set, files: [] };
       group.files.push(df);
