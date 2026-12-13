@@ -2031,7 +2031,7 @@ export abstract class BaseParser {
         actions.push({ action: 'SET_CONSTRAINT_STATE', key: { kind: 'UNIQUE', columns }, cascade: this.matchKeyword('CASCADE') || undefined, enabled, validate });
       } else {
         this.expectKeyword('CONSTRAINT');
-        actions.push({ action: 'SET_CONSTRAINT_STATE', constraintName: this.expectIdentifier(), enabled, validate });
+        actions.push({ action: 'SET_CONSTRAINT_STATE', constraintName: this.expectIdentifier(), cascade: this.matchKeyword('CASCADE') || undefined, enabled, validate });
       }
       while (this.matchKeyword('KEEP') || this.matchKeyword('DROP')) this.expectKeyword('INDEX');
 

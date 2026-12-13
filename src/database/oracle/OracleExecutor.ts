@@ -6426,7 +6426,7 @@ export class OracleExecutor extends BaseExecutor {
     }
     const primary = parent.constraints.find(c => c.type === 'PRIMARY_KEY');
     const referenced = fk.refColumns ?? primary?.columns;
-    if (referenced === undefined) fail(ORACLE_ERRORS.ORA_02270);
+    if (referenced === undefined) fail(ORACLE_ERRORS.ORA_02268);
     const refColumns = referenced as string[];
     for (const column of refColumns) {
       if (!parent.columns.some(candidate => candidate.name.toUpperCase() === column)) throw new OracleError(904, `"${column}": invalid identifier`);
@@ -6494,13 +6494,14 @@ export class OracleExecutor extends BaseExecutor {
       throw new OracleError(2264, 'name already used by an existing constraint');
     }
     if (tc.constraintType === 'PRIMARY_KEY' || tc.constraintType === 'UNIQUE') this.rejectLobKey(meta.columns, tc.columns, Math.max(0, this._lastSqlText.search(/\b(?:primary\s+key|unique)\b/i)));
-    if (tc.constraintType === 'PRIMARY_KEY' && meta.constraints.some(c => c.type === 'PRIMARY_KEY')) this.refuse(ORACLE_ERRORS.ORA_02260);
     const unknownKeyColumns = tc.constraintType === 'CHECK' ? [] : tc.columns.filter(column => this.findColumnIndex(meta, column) < 0);
     if (unknownKeyColumns.length > 0) {
       const named = unknownKeyColumns[unknownKeyColumns.length - 1].toUpperCase();
       const offset = this.offsetOfWord(named, Math.max(0, this._lastSqlText.search(/\b(?:primary\s+key|unique|foreign\s+key)\b/i)));
       throw offset === null ? oracleFailure(ORACLE_ERRORS.ORA_00904, named) : this.positionedFailure(offset, ORACLE_ERRORS.ORA_00904, named);
     }
+    if ((tc.constraintType === 'PRIMARY_KEY' || tc.constraintType === 'UNIQUE') && meta.constraints.some(c => (c.type === 'PRIMARY_KEY' || c.type === 'UNIQUE')
+      && c.columns.length === tc.columns.length && tc.columns.every(column => c.columns.includes(column.toUpperCase())))) this.refuse(ORACLE_ERRORS.ORA_02261);
     const newC = this.constraintFromDefinition(tc, cname);
     if (newC.type === 'CHECK' && tc.checkExpr) this.requireCheckColumns(meta.columns, tc.checkExpr);
     if (newC.type === 'FOREIGN_KEY' && meta.temporary === true) throw this.positionedFailure(0, ORACLE_ERRORS.ORA_14455);
@@ -6533,6 +6534,7 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private requireCheckColumns(columns: StorageColMeta[], condition: Expression): void {
+    if (/"type":"(?:SubqueryExpr|SelectStatement)"/.test(JSON.stringify(condition))) this.refuse(ORACLE_ERRORS.ORA_02251);
     try {
       this.evaluateCondition3VL(condition, new Array(columns.length).fill(null), columns);
     } catch (error) {
