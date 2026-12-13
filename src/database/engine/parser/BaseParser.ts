@@ -2899,6 +2899,10 @@ export abstract class BaseParser {
       const negated = this.matchKeyword('NOT');
       if (this.matchWord('NAN')) return { type: 'IsFloatingClassExpr', position: pos, expr: left, negated, floatingClass: 'NAN' };
       if (this.matchWord('INFINITE')) return { type: 'IsFloatingClassExpr', position: pos, expr: left, negated, floatingClass: 'INFINITE' };
+      if (this.matchWord('JSON')) {
+        while (['STRICT', 'LAX', 'WITH', 'WITHOUT', 'UNIQUE', 'KEYS', 'SCALARS', 'ARRAY', 'OBJECT', 'VALUE'].includes(this.current().value.toUpperCase()) && !this.check(TokenType.EOF)) this.advance();
+        return { type: 'FunctionCall', position: pos, name: negated ? 'IS_NOT_JSON' : 'IS_JSON', args: [left] };
+      }
       this.expectKeyword('NULL');
       return { type: 'IsNullExpr', position: pos, expr: left, negated };
     }
@@ -3248,11 +3252,15 @@ export abstract class BaseParser {
         }
         if (/^JSON_(OBJECT|ARRAY|VALUE|QUERY)$/i.test(cleanName)) {
           let depth = 0;
+          const clause: Array<{ text: string; quoted: boolean }> = [];
           while (!this.check(TokenType.EOF) && !(depth === 0 && this.check(TokenType.RPAREN))) {
             if (this.check(TokenType.LPAREN)) depth++;
             if (this.check(TokenType.RPAREN)) depth--;
-            this.advance();
+            const token = this.advance();
+            const quoted = token.type === TokenType.STRING_LITERAL;
+            clause.push({ text: quoted ? token.value.replace(/^'|'$/g, '').replace(/''/g, "'") : token.value, quoted });
           }
+          if (clause.length > 0) args.push({ type: 'Literal', position: pos, dataType: 'string', value: `\u0001${JSON.stringify(clause)}` });
         }
       }
       this.expect(TokenType.RPAREN);

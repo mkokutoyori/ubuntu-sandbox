@@ -5699,3 +5699,7 @@ Measured on 19c 19.9 (battery b113): `insert ... select ... log errors into err_
 ## [sqlplus-show-and-column-listing] SQL*Plus gaps measured on 19c (battery b114)
 
 `COLUMN` (or `col`) with no argument lists every column format, the SQL*Plus built-in ones included (`COLUMN NAME_COL_PLUS_SHOW_PARAM ON ...`); the simulator answers `SP2-0042: unknown command "col"`. `SHOW PNO` and `SHOW LNO` answer `pno N` / `lno N` (current page and line, which needs a paging model); the simulator answers SP2-0158. `SHOW TAB` reads `tab ON` by default on 19c, `tab OFF` here, and switching the default would put tabs in every report the tests read.
+
+## [oracle-json-xml-functions] JSON aggregates, JSON_EXISTS placement and the SQL/XML functions (battery b118)
+
+Measured on 19c 19.9: `JSON_ARRAYAGG(n ORDER BY n)` and `JSON_OBJECTAGG(k VALUE v)` are aggregates (the simulator answers ORA-00907), `JSON_EXISTS` in a select list is `ORA-40458: JSON_EXISTS used outside predicate` (the simulator answers TRUE), and XMLELEMENT/XMLATTRIBUTES/XMLAGG/XMLQUERY/XMLSERIALIZE/XMLROOT/XMLTABLE/EXTRACTVALUE and the XMLTYPE constructor are all unparsed (ORA-00907 or ORA-00904). The JSON clause family (ON NULL, WITH WRAPPER, DEFAULT/ERROR ON EMPTY, IS JSON, JSON_MERGEPATCH) was closed in the same battery.
