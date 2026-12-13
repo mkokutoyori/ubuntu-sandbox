@@ -135,6 +135,8 @@ export interface IRmanOracleContext {
   getCheckpointTime?(): Date;
   markIncompleteRecovery?(): void;
   readSpfile?(): string | null;
+  getFlashbackState?(): { readonly on: boolean; readonly oldestScn?: number; readonly oldestTimeMs?: number };
+  flashbackDatabase?(target: { readonly kind: 'SCN' | 'TIME'; readonly value: number; readonly before: boolean }): string;
   getRestorePoints?(): ReadonlyArray<{ name: string; scn: number; time: Date; guarantee: boolean }>;
   getIncarnations?(): ReadonlyArray<{ key: number; resetScn: number; resetTime: Date; status: 'CURRENT' | 'PARENT' }>;
   runSqlStatement?(statement: string): SqlStatementOutcome;

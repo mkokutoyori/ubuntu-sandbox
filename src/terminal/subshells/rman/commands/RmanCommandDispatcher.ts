@@ -10,6 +10,7 @@ import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import { BackupCommand } from './BackupCommand';
 import { RestoreCommand, RestoreArchivelogCommand } from './RestoreCommand';
+import { FlashbackCommand } from './FlashbackCommand';
 import { ARCHIVED_LOG_FILTER_PATTERN, ARCHIVED_LOG_RANGE_PATTERN, ARCHIVED_LOG_TIME_OR_LIKE_PATTERN } from '../core/archivedLogRange';
 import { RecoverCommand } from './RecoverCommand';
 import { pluggableNameError, pluggableNameOf } from '../core/pluggableName';
@@ -324,6 +325,7 @@ export class RmanCommandDispatcher {
       // matcher la pattern DATABASE accidentellement
       { pattern: /^RESTORE CONTROLFILE((?: TO '[^']+')?(?: FROM (?:AUTOBACKUP|'[^']+'))?(?: UNTIL (?:SCN \d+|RESTORE POINT (?:'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*)))?(?: VALIDATE| PREVIEW)?)$/i, command: new RestoreSystemCommand('controlfile') },
       { pattern: /^RESTORE SPFILE((?: TO (?:PFILE )?'[^']+')?(?: FROM (?:AUTOBACKUP|'[^']+'))?(?: UNTIL (?:SCN \d+|RESTORE POINT (?:'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*)))?(?: VALIDATE| PREVIEW)?)$/i,       command: new RestoreSystemCommand('spfile') },
+      { pattern: /^FLASHBACK DATABASE TO ((?:BEFORE )?(?:SCN \d+|TIME (?:'[^']*'|"[^"]*")|SEQUENCE \d+(?: THREAD \d+)?|RESTORE POINT (?:'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*))(?: PREVIEW(?: SUMMARY)?| VALIDATE HEADER)?)$/i, command: new FlashbackCommand() },
       { pattern: /^RESTORE ARCHIVELOG ((?:ALL|FROM SEQUENCE \d+(?: UNTIL SEQUENCE \d+)?|UNTIL SEQUENCE \d+|SEQUENCE \d+|FROM SCN \d+(?: UNTIL SCN \d+)?|UNTIL SCN \d+|FROM TIME '[^']+'(?: UNTIL TIME '[^']+')?|UNTIL TIME '[^']+'|LIKE '[^']*')(?: THREAD \d+)?)((?: (?:VALIDATE|PREVIEW))*)$/i, command: new RestoreArchivelogCommand() },
       { pattern: /^RESTORE (DATABASE)(?:\s+(.*))?$/i,     command: new RestoreCommand() },
       { pattern: /^RESTORE (TABLESPACE) (\S+)(?:\s+(.*))?$/i, command: new RestoreCommand() },

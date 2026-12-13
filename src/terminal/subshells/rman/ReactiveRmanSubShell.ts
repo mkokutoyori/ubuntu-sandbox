@@ -505,6 +505,7 @@ export class ReactiveRmanSubShell implements ISubShell {
       case 'BLOCK_RECOVER':        return 'recover';
       case 'RECOVER_COPY':         return 'recover';
       case 'RECOVER_DATABASE':     return 'recover';
+      case 'FLASHBACK_DATABASE':   return 'flashback';
       case 'DUPLICATE_DATABASE':   return 'Duplicate Db';
       case 'CROSSCHECK':           return 'crosscheck';
       case 'DELETE_EXPIRED':

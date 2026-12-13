@@ -129,4 +129,22 @@ test.describe('RMAN : SET, LIST et REPORT mesures sur RMAN 23.26 (terminal du na
     const missing = await modalText(page);
     expect(missing.slice(missing.lastIndexOf('restore database until restore point;'))).toContain('expecting one of: "double-quoted-string, identifier, single-quoted-string"');
   });
+  test('FLASHBACK DATABASE PREVIEW et SET NEWNAME / SWITCH DATAFILE', async ({ page }) => {
+    test.slow();
+    const server = await addDevice(page, 'linux-server', 340, 260);
+    await openTerminal(page, server);
+    await typeCmd(page, 'rman target /');
+    await typeCmd(page, 'flashback database to scn 5 preview;');
+    const preview = await modalText(page);
+    expect(preview.slice(preview.lastIndexOf('flashback database to scn 5 preview;'))).toContain('Flashback database logging is not on.');
+    await typeCmd(page, 'flashback database to restore point nosuch preview;');
+    const unknown = await modalText(page);
+    expect(unknown.slice(unknown.lastIndexOf('flashback database to restore point nosuch preview;'))).toContain('RMAN-06749: restore point NOSUCH does not exist.');
+    await typeCmd(page, 'switch datafile all;');
+    const outside = await modalText(page);
+    expect(outside.slice(outside.lastIndexOf('switch datafile all;'))).toContain('found "all": expecting one of: "double-quoted-string, integer, single-quoted-string"');
+    await typeCmd(page, 'run { switch datafile 1; }');
+    const missing = await modalText(page);
+    expect(missing.slice(missing.lastIndexOf('run { switch datafile 1; }'))).toContain('RMAN-06039: SET NEWNAME command has not been issued for datafile 1');
+  });
 });
