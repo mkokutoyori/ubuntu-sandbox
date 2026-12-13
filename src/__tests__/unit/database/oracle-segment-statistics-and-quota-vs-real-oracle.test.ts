@@ -40,7 +40,7 @@ describe('segments, statistics and quota', () => {
     expect(out).toContain('XVALIDX');
   });
   it('SHRINK SPACE without row movement is ORA-10636', async () => {
-    const out = await sql(...lab, 'create table t (id number);', 'alter table t shrink space;');
+    const out = await sql(...lab, 'create table t (id number);', 'insert into t values (1);', 'alter table t shrink space;');
     expect(out).toContain('ORA-10636: ROW MOVEMENT is not enabled');
   });
   it('plain COMPRESS is ENABLED BASIC', async () => {

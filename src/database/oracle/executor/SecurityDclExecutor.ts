@@ -456,6 +456,7 @@ export class SecurityDclExecutor {
           }
         }
       }
+      catalog.invalidateDependentUnitsOwnedBy(schema, objectName, grantees);
     } else {
       const expanded = this.expandSystemPrivileges(stmt.privileges);
       this.assertKnownPrivilegeNames(expanded.map(e => e.name));

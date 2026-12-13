@@ -5998,6 +5998,7 @@ export class OracleExecutor extends BaseExecutor {
     if (target.type === 'PRIMARY_KEY' || target.type === 'UNIQUE') {
       const dependants = this.foreignKeysReferencing(schema, tableName, target);
       if (dependants.length > 0 && !cascade) this.refuse(ORACLE_ERRORS.ORA_02273);
+      (this.catalog as OracleCatalog).invalidateDependentViewsOf(schema, tableName);
       for (const { meta: childMeta, constraint } of dependants) childMeta.constraints = childMeta.constraints.filter(c => c !== constraint);
       const dropsIndex = indexAction === 'DROP' || (indexAction === undefined && target.indexReused !== true);
       if (dropsIndex) this.storage.dropIndex(schema, target.indexName ?? target.name);
@@ -6017,6 +6018,7 @@ export class OracleExecutor extends BaseExecutor {
     const altered = this.requireTableMeta(schema, tableName);
     if (altered.temporary === true && this.storage.getRows(schema, tableName).length > 0) throw this.positionedFailure(0, ORACLE_ERRORS.ORA_14450);
     for (const action of stmt.actions) {
+      if (['ADD_COLUMN', 'MODIFY_COLUMN', 'DROP_COLUMN', 'SET_UNUSED', 'RENAME_COLUMN', 'RENAME_TABLE'].includes(action.action)) this.invalidateTriggersOf(schema, tableName);
       if (action.action === 'ADD_COLUMN') {
         const col = action.column;
         const colNameU = col.name.toUpperCase();
@@ -6256,7 +6258,8 @@ export class OracleExecutor extends BaseExecutor {
         this.partitions.mergePartitions(this.requireTableMeta(schema, tableName), action.names, action.into);
         if (!action.updateIndexes) this.invalidateGlobalIndexes(schema, tableName);
       } else if (action.action === 'SHRINK_SPACE') {
-        if (action.table === true && this.requireTableMeta(schema, tableName).rowMovement !== true) this.refuse(ORACLE_ERRORS.ORA_10636);
+        const shrunk = this.requireTableMeta(schema, tableName);
+        if (action.table === true && shrunk.rowMovement !== true && (shrunk.segmentCreated === true || shrunk.rowCount > 0)) this.refuse(ORACLE_ERRORS.ORA_10636);
       } else if (action.action === 'ADD_SUPPLEMENTAL_LOG_GROUP') {
         (this.catalog as OracleCatalog).addSupplementalLogGroup({
           owner: schema,
@@ -8319,6 +8322,12 @@ export class OracleExecutor extends BaseExecutor {
       }
     }
     return result;
+  }
+
+  private invalidateTriggersOf(schema: string, tableName: string): void {
+    for (const trigger of this.storage.getAllTriggers()) {
+      if (trigger.tableSchema.toUpperCase() === schema && trigger.tableName.toUpperCase() === tableName) trigger.valid = false;
+    }
   }
 
   private isStoredFunctionName(name: string): boolean {
