@@ -5745,3 +5745,7 @@ Measured on 19c 19.9 (b132): `ora_hash('abc')` = 1194017796, `ora_hash('abc',10,
 ## [oracle-rename-objects] RENAME of views and private synonyms; ORA-08004 caret
 
 Measured on 19c 19.9 (b135/b137): `RENAME old TO new` answers `Table renamed.` for a table, a view, a sequence and a private synonym; the simulator renames tables and sequences only, a view or a synonym is ORA-04043. The caret of ORA-08004 in a plain SELECT moves with the cursor's history on the real server (column 1, the expression, or the table), so it is not modelled.
+
+## [oracle-profile-rollover-release] PASSWORD_ROLLOVER_TIME is listed by DBA_PROFILES
+
+Measured on 19c 19.9 (b138): `DBA_PROFILES` has no `PASSWORD_ROLLOVER_TIME` row (the limit came with release update 19.12) and the simulator lists it, with the rollover itself implemented (`PasswordManager`, `SecurityEngine`). Everything else of the user, profile, role, quota and grant battery matched. Not closed: hiding the row would leave an enforced limit invisible, removing the feature is a decision for the release the simulator announces.
