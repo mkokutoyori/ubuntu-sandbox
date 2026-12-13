@@ -488,13 +488,20 @@ export function strayWordStatementError(statement: string): RmanError | null {
 
 const RECOVER_AFTER_UNTIL_WORDS = 'allow, archivelog, auxiliary, check, clear, datapump, delete, drop, dump, exclude, file_name_convert, from, fromforeign, frompreplugin, from service, high, nonlogged, noparallel, noredo, notableimport, parallel, pfile, plugin dblink, plugin file, preview, remap, restore, section, skip offline, skip readonly, skip, snapshot, test, to restore point, undo, until restore point, until, using, validate, ;';
 
+const RESTORE_AFTER_PREVIEW_WORDS = 'asdecrypted, asencrypted, by, channel, check, device, file_name_convert, force, from, frompreplugin, from service, high, plugin tag, preview, recall, section, skip preplugin, skip readonly, summary, to restore point, to, until restore point, until, using, validate, ;';
+
 const UNTIL_VALUE_CLAUSE = /\buntil\s+(?:restore\s+point\s+(?:'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*)|scn\s+\d+|sequence\s+\d+(?:\s+thread\s+\d+)?|time\s+(?:'[^']*'|"[^"]*"))/i;
 
 function strayWordAfterUntilValue(typed: string, token: string): RmanError | null {
   if (!/^[A-Za-z_][\w$#]*$/.test(token) || !/^(?:RESTORE|RECOVER)\s/i.test(typed)) return null;
   if (/^(?:THREAD)$/i.test(token) && /\bsequence\s+\d+\s+thread$/i.test(typed)) return null;
   const clause = UNTIL_VALUE_CLAUSE.exec(typed);
-  if (clause === null || typed.slice(clause.index + clause[0].length).trim() !== token) return null;
+  if (clause === null) return null;
+  const tail = typed.slice(clause.index + clause[0].length).trim();
+  if (/^RESTORE\s/i.test(typed) && tail.toLowerCase() === `preview ${token.toLowerCase()}` && token.toLowerCase() !== 'summary' && token.toLowerCase() !== 'recall') {
+    return wordError(token, RESTORE_AFTER_PREVIEW_WORDS, typed.length - token.length + 1);
+  }
+  if (tail !== token) return null;
   const bySequence = /^until\s+sequence\s+\d+$/i.test(clause[0]);
   const scoped = typed.replace(/^(RESTORE|RECOVER)\s+(?:TABLESPACE\s+\S+|DATAFILE\s+\d+)/i, '$1 database');
   const view = scoped.replace(UNTIL_VALUE_CLAUSE, 'until restore point x');

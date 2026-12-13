@@ -2,7 +2,7 @@
  * The word after the value of an UNTIL clause, measured on RMAN 23.26.4 (container ora, FREE; syntax errors only): `restore|recover database|tablespace|datafile ... until scn|sequence|time <value> bar` is refused
  * with the continuation list of the verb (`thread` is offered only right after `until sequence n`, and not once `thread t` was typed), at the column of the word. The simulator ran the command (a stray word after
  * the clause was never read). The clause's own continuations (`recover database until scn 5 noredo|skip offline`, `restore ... from tag`, `preview`) stay accepted: witnesses built in the same lab.
- * Discriminated with git stash on src/terminal: 12 of the 16 cases fall (the last two cases belong to SET UNTIL SEQUENCE ... THREAD); the four witnesses pass either way (valid continuations).
+ * Discriminated with git stash on src/terminal: 13 of the 19 cases fall (two belong to SET UNTIL SEQUENCE ... THREAD, one to PREVIEW); the six witnesses pass either way (valid continuations).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -59,5 +59,16 @@ describe('SET UNTIL SEQUENCE n THREAD (measured on RMAN 23.26.4 with the same co
     expect(out).toContain('RMAN-01009: syntax error: found "identifier": expecting one of: "newline, ;"');
     expect(out).toContain('RMAN-01008: the bad identifier was: bar');
     expect(out).toContain('RMAN-01007: at line 1 column 31 file: standard input');
+  });
+});
+
+describe('PREVIEW after the value of UNTIL', () => {
+  it('a word after preview lists the preview continuations', () => {
+    const out = batch('restore database until scn 5 preview bar;');
+    expect(out).toContain('RMAN-01009: syntax error: found "identifier": expecting one of: "asdecrypted, asencrypted, by, channel, check, device, file_name_convert, force, from, frompreplugin, from service, high, plugin tag, preview, recall, section, skip preplugin, skip readonly, summary, to restore point, to, until restore point, until, using, validate, ;"');
+    expect(out).toContain('RMAN-01007: at line 1 column 38 file: standard input');
+  });
+  it.each(['summary', 'recall'])('witness: preview %s stays valid', (word) => {
+    expect(batch(`restore database until scn 5 preview ${word};`)).not.toContain('RMAN-00558');
   });
 });
