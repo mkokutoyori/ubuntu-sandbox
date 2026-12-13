@@ -13,7 +13,7 @@ import type { IRmanCommand, RmanCommandContext } from './types';
 import type { BackupSet } from '../catalog/types';
 import type { IRmanOracleContext } from '../integration/IRmanOracleContext';
 import { formatFailureTime, formatOracleDate, rmanNowMs, rmanWall } from '../core/pureUtils';
-import { archivedLogLines, backupSetLines, setStatusCode } from '../core/backupSetReport';
+import { archivedLogLines, backupSetLines, backupSummaryLines, lvCode, setStatusCode } from '../core/backupSetReport';
 import { likeToRegExp, parseArchivedLogRange, selectArchivedLogs, timesBackedUp, type ArchivedLogRange } from '../core/archivedLogRange';
 import { renderTable, type TableColumn, type TableStyle } from '@/network/devices/shells/cli/TextTable';
 import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
@@ -22,20 +22,6 @@ import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import { controlfileCopyLines, datafileCopyLines, NO_ARCHIVED_LOG, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY, selectControlfileCopies, selectDatafileCopies } from '../core/datafileCopyListing';
 
 const RMAN_TABLE: TableStyle = { gap: 1, rule: true };
-
-/** Render the LV column (TY column already always 'B' for backupset). */
-function lvCode(s: BackupSet): string {
-  switch (s.type) {
-    case 'FULL':           return 'F';
-    case 'INCREMENTAL_0':  return '0';
-    case 'INCREMENTAL_1':  return '1';
-    case 'ARCHIVELOG':     return 'A';
-    case 'CONTROLFILE':    return 'F';
-    case 'SPFILE':         return 'F';
-    case 'DATAFILECOPY':   return 'F';
-    case 'CONTROLFILECOPY': return 'F';
-  }
-}
 
 export const LIST_BACKUP_SCOPE = 'DATABASE|DATAFILE\\s+\\d+(?:\\s*,\\s*\\d+)*|TABLESPACE\\s+\\w[\\w$#]*(?:\\s*,\\s*\\w[\\w$#]*)*|ARCHIVELOG ALL|CONTROLFILE|SPFILE';
 
@@ -139,7 +125,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       const expiredKeys = new Set(snap.value.pieces.filter(piece => piece.status === 'EXPIRED').map(piece => piece.bsKey));
       const expiredSets = snap.value.sets.filter(set => expiredKeys.has(set.bsKey));
       if (expiredSets.length === 0) return ok(['specification does not match any backup in the repository', '']);
-      return ok((args[0] ?? '').toUpperCase() === 'SUMMARY' ? this._summary(expiredSets, ctx) : this._detail(expiredSets, ctx));
+      return ok((args[0] ?? '').toUpperCase() === 'SUMMARY' ? backupSummaryLines(expiredSets, ctx) : this._detail(expiredSets, ctx));
     }
     if (this.variant === 'COPY' || this.variant === 'COPY_RECOVERABLE') return this._copies(snap.value.sets, args[0], ctx, Boolean(recoveryCatalog), new Set(snap.value.pieces.filter(piece => piece.status === 'EXPIRED').map(piece => piece.bsKey)), this.variant === 'COPY_RECOVERABLE');
     if (this.variant === 'TAG') {
@@ -191,25 +177,9 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
     if (sets.length === 0) {
       return ok(['specification does not match any backup in the repository', '']);
     }
-    return ok(this.variant === 'SUMMARY' ? this._summary(sets, ctx) : this._detail(sets, ctx));
+    return ok(this.variant === 'SUMMARY' ? backupSummaryLines(sets, ctx) : this._detail(sets, ctx));
   }
 
-  private _summary(sets: ReadonlyArray<BackupSet>, ctx: IRmanOracleContext): string[] {
-    const columns: ReadonlyArray<TableColumn<BackupSet>> = [
-      { header: 'Key',             width: 7,  value: set => String(set.bsKey) },
-      { header: 'TY',              width: 2,  value: () => 'B' },
-      { header: 'LV',              width: 2,  value: lvCode },
-      { header: 'S',               width: 1,  value: setStatusCode },
-      { header: 'Device Type',     width: 11, value: () => 'DISK' },
-      { header: 'Completion Time', width: 15, value: set => formatOracleDate(rmanWall(ctx, set.completionTime)) },
-      { header: '#Pieces',         width: 7,  value: set => String(set.pieces.length) },
-      { header: '#Copies',         width: 7,  value: () => '1' },
-      { header: 'Compressed',      width: 10, value: set => set.pieces.some(p => p.compressed) ? 'YES' : 'NO' },
-      { header: 'Tag', ruleWidth: 3,           value: set => set.tag.label },
-    ];
-    return ['', 'List of Backups', '===============',
-      ...renderTable(sets, columns, RMAN_TABLE), ''];
-  }
 
   private _archivedLogCopies(range: ArchivedLogRange, sets: ReadonlyArray<BackupSet>, ctx: IRmanOracleContext, onlyExpired = false, allListed = true): string[] {
     const known = (ctx.getArchivedLogs?.() ?? []).filter(log => !onlyExpired || log.expired === true);

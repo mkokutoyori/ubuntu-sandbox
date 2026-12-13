@@ -91,6 +91,36 @@ export function setStatusCode(set: BackupSet): string {
   return PIECE_STATUS_CODES[set.pieces[0]?.status ?? 'AVAILABLE'];
 }
 
+/** Render the LV column (TY column already always 'B' for backupset). */
+export function lvCode(s: BackupSet): string {
+  switch (s.type) {
+    case 'FULL':           return 'F';
+    case 'INCREMENTAL_0':  return '0';
+    case 'INCREMENTAL_1':  return '1';
+    case 'ARCHIVELOG':     return 'A';
+    case 'CONTROLFILE':    return 'F';
+    case 'SPFILE':         return 'F';
+    case 'DATAFILECOPY':   return 'F';
+    case 'CONTROLFILECOPY': return 'F';
+  }
+}
+
+export function backupSummaryLines(sets: ReadonlyArray<BackupSet>, ctx: { hostZoneName?(): string }): string[] {
+  const columns: ReadonlyArray<TableColumn<BackupSet>> = [
+    { header: 'Key',             width: 7,  value: set => String(set.bsKey) },
+    { header: 'TY',              width: 2,  value: () => 'B' },
+    { header: 'LV',              width: 2,  value: lvCode },
+    { header: 'S',               width: 1,  value: setStatusCode },
+    { header: 'Device Type',     width: 11, value: () => 'DISK' },
+    { header: 'Completion Time', width: 15, value: set => formatOracleDate(rmanWall(ctx, set.completionTime)) },
+    { header: '#Pieces',         width: 7,  value: set => String(set.pieces.length) },
+    { header: '#Copies',         width: 7,  value: () => '1' },
+    { header: 'Compressed',      width: 10, value: set => set.pieces.some(p => p.compressed) ? 'YES' : 'NO' },
+    { header: 'Tag', ruleWidth: 3,           value: set => set.tag.label },
+  ];
+  return ['', 'List of Backups', '===============', ...renderTable(sets, columns, RMAN_TABLE), ''];
+}
+
 export type WallOf = (atMs: number) => Date;
 
 export function backupSetLines(sets: ReadonlyArray<BackupSet>, ctx?: { hostZoneName?(): string; dbName?: string }): string[] {
@@ -158,13 +188,14 @@ export function restorePreviewLines(
   untilScn?: number,
   ctx?: { hostZoneName?(): string },
   dbName = '',
+  summary = false,
 ): string[] {
   const checkpoints = sets.flatMap(set => set.datafiles.length > 0
     ? set.datafiles.map(df => df.ckpScn.value)
     : set.pieces.map(piece => piece.checkpointScn.value));
   const startScn = checkpoints.length > 0 ? Math.min(...checkpoints) : 0;
   const fuzziness = Math.max(startScn, ...checkpoints, 0);
-  const lines = backupSetLines(sets, ctx);
+  const lines = summary ? backupSummaryLines(sets, ctx ?? {}) : backupSetLines(sets, ctx);
   if (logs.length > 0) lines.push(...archivedLogLines(logs, dbName, ctx).slice(0, -1));
   const recoveryScn = untilScn ?? logs.reduce((high, log) => Math.max(high, log.nextScn), fuzziness);
   lines.push(
