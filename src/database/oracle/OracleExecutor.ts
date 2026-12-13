@@ -78,6 +78,7 @@ import {
   formatDateValue, coerceDateValue, parseDateText, instantMsOf, isInstantText, wallLiteralText, WallDate,
 } from './functions/dateSupport';
 import { renderDateFormat, tokenizeDateInputFormat } from './functions/dateFormatModel';
+import { defaultErrorLogTableName, errorLogRow } from './executor/ErrorLogging';
 import { implicitCharacterText } from './functions/numberFormatModel';
 import type { NlsSettings } from './nls/NlsSettings';
 import { collationFor, type Collation } from './nls/Collation';
@@ -1284,17 +1285,27 @@ export class OracleExecutor extends BaseExecutor {
     // Attribute every row mutation of this statement to this session's
     // transaction (row-level undo). Scoped save/restore keeps nested
     // executions (PL/SQL calling back into SQL) on the right session.
+    const statementScope = statement.type === 'InsertStatement' || statement.type === 'UpdateStatement' || statement.type === 'DeleteStatement'
+      ? `__STATEMENT_${++this.statementScopeSerial}__` : null;
+    if (statementScope !== null) this.txn.createSavepoint(statementScope);
     return through<ResultSet>(
       (run) => {
         const prevSink = this.storage.setUndoSink(this.txn);
         try {
           return run();
+        } catch (error) {
+          if (statementScope !== null) {
+            this.abandonCallScope(statementScope);
+            this.txn.releaseSavepoint(statementScope);
+          }
+          throw error;
         } finally {
           this.storage.setUndoSink(prevSink);
         }
       },
       () => this.dispatchStatement(statement),
       (out) => {
+        if (statementScope !== null) this.txn.releaseSavepoint(statementScope);
         if (isDdl && this.txn.isActive) this.commitActiveTransaction();
         // SQL*Plus SET AUTOCOMMIT ON: every successful DML commits at once.
         const isDml = statement.type === 'InsertStatement' || statement.type === 'UpdateStatement'
@@ -1644,6 +1655,7 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private callScopeSerial = 0;
+  private statementScopeSerial = 0;
 
   openCallScope(): string {
     const name = `__PLSQL_CALL_${++this.callScopeSerial}__`;
@@ -5030,20 +5042,16 @@ export class OracleExecutor extends BaseExecutor {
     let insertedCount = 0;
     const returned: StorageRow[] = [];
     const targetPartition = this.partitions.targetMatcher(tableMeta, stmt.table.partition, stmt.table.partitionFor, stmt.table.subpartition);
+    const errorLog = stmt.errorLogging === undefined ? null : this.openErrorLog(stmt.errorLogging, schema, tableName, tableMeta);
     this.fireStatementTriggers(schema, tableName, tableMeta, 'INSERT', 'BEFORE');
 
     if (stmt.values) {
       for (const valueList of stmt.values) {
-        const row = this.buildInsertRow(tableMeta, stmt.columns, valueList);
-        this.fireRowTriggers(schema, tableName, tableMeta, 'INSERT', 'BEFORE', null, row);
-        requireWritable(row);
-        this.constraints.validateDataTypes(schema, tableName, tableMeta, row);
-        this.constraints.validateConstraints(schema, tableName, tableMeta, row, undefined, this.deferredConstraintPredicate);
-        this.constraints.validateUniqueIndexes(schema, tableName, tableMeta, row);
-        this.insertRowChecked(schema, tableName, tableMeta, row, targetPartition);
-        this.fireRowTriggers(schema, tableName, tableMeta, 'INSERT', 'AFTER', null, row);
+        let row: StorageRow | null = null;
+        const stored = errorLog === null ? (() => { row = this.buildInsertRow(tableMeta, stmt.columns, valueList); this.storeInsertedRow(schema, tableName, tableMeta, row, targetPartition, requireWritable); return true; })() : errorLog.attempt(() => row, () => { row = this.buildInsertRow(tableMeta, stmt.columns, valueList); this.storeInsertedRow(schema, tableName, tableMeta, row, targetPartition, requireWritable); });
+        if (!stored) continue;
         insertedCount++;
-        returned.push(row);
+        returned.push(row!);
       }
       this.fireStatementTriggers(schema, tableName, tableMeta, 'INSERT', 'AFTER');
       this.applyReturning(stmt.returning, tableMeta, returned);
@@ -5080,13 +5088,8 @@ export class OracleExecutor extends BaseExecutor {
             }
             // Columns the SELECT did not supply fall back to their DEFAULT.
             this.applyColumnDefaults(tableMeta, row, provided);
-            this.fireRowTriggers(schema, tableName, tableMeta, 'INSERT', 'BEFORE', null, row);
-            requireWritable(row);
-            this.constraints.validateDataTypes(schema, tableName, tableMeta, row);
-        this.constraints.validateConstraints(schema, tableName, tableMeta, row, undefined, this.deferredConstraintPredicate);
-            this.constraints.validateUniqueIndexes(schema, tableName, tableMeta, row);
-            this.insertRowChecked(schema, tableName, tableMeta, row, targetPartition);
-            this.fireRowTriggers(schema, tableName, tableMeta, 'INSERT', 'AFTER', null, row);
+            if (errorLog === null) this.storeInsertedRow(schema, tableName, tableMeta, row, targetPartition, requireWritable);
+            else if (!errorLog.attempt(() => row, () => this.storeInsertedRow(schema, tableName, tableMeta, row, targetPartition, requireWritable))) continue;
             job.inserted++;
           }
           this.fireStatementTriggers(schema, tableName, tableMeta, 'INSERT', 'AFTER');
@@ -5097,6 +5100,50 @@ export class OracleExecutor extends BaseExecutor {
     }
 
     return rowsCreated(insertedCount);
+  }
+
+  private storeInsertedRow(schema: string, tableName: string, tableMeta: TableMeta, row: StorageRow, targetPartition: ((row: StorageRow) => boolean) | null, requireWritable: (row: StorageRow) => void): void {
+    this.fireRowTriggers(schema, tableName, tableMeta, 'INSERT', 'BEFORE', null, row);
+    requireWritable(row);
+    this.constraints.validateDataTypes(schema, tableName, tableMeta, row);
+    this.constraints.validateConstraints(schema, tableName, tableMeta, row, undefined, this.deferredConstraintPredicate);
+    this.constraints.validateUniqueIndexes(schema, tableName, tableMeta, row);
+    this.insertRowChecked(schema, tableName, tableMeta, row, targetPartition);
+    this.fireRowTriggers(schema, tableName, tableMeta, 'INSERT', 'AFTER', null, row);
+  }
+
+  private openErrorLog(clause: import('../engine/parser/ASTNode').ErrorLoggingClause, schema: string, tableName: string, tableMeta: TableMeta): { attempt(row: () => StorageRow | null, work: () => void): boolean } {
+    if (typeof clause.rejectLimit === 'number' && clause.rejectLimit < 0) throw this.positionedFailure(clause.rejectLimitOffset, ORACLE_ERRORS.ORA_30645);
+    const logSchema = this.resolveSchema(clause.table?.schema);
+    const logName = (clause.table?.name ?? defaultErrorLogTableName(tableName)).toUpperCase();
+    const logMeta = this.storage.getTableMeta(logSchema, logName);
+    if (logMeta === undefined) throw this.positionedFailure(clause.table?.offset ?? 0, ORACLE_ERRORS.ORA_00942);
+    const tagValue = clause.tag === undefined ? null : this.evaluateExpression(clause.tag, [], []);
+    const tag = tagValue === null || tagValue === undefined ? null : String(this.castValue(tagValue, 'VARCHAR2', { precision: 2000 }));
+    const mirrored = tableMeta.columns.map((column, at) => ({ column, at })).filter(entry => !entry.column.virtual);
+    const target = { schema: logSchema, name: logName, columns: logMeta.columns };
+    let logged = 0;
+    return {
+      attempt: (row, work) => {
+        try {
+          work();
+          return true;
+        } catch (error) {
+          if (!(error instanceof OracleError)) throw error;
+          const failedRow = row();
+          const copy = mirrored.map(({ column, at }) => {
+            const value = failedRow === null ? null : failedRow[at];
+            if (value === null || value === undefined) return null;
+            return column.dataType.name.toUpperCase() === 'RAW' ? String(value) : this.castValue(value, 'VARCHAR2', { precision: 4000 });
+          });
+          this.txn.enterAutonomous();
+          try { this.storage.insertRow(logSchema, logName, errorLogRow(target, error, 'I', tag, copy)); } finally { this.txn.exitAutonomous(); }
+          logged++;
+          if (clause.rejectLimit !== 'UNLIMITED' && logged > clause.rejectLimit) throw error;
+          return false;
+        }
+      },
+    };
   }
 
   private applyReturning(returning: import('../engine/parser/ASTNode').ReturningClause | undefined, tableMeta: TableMeta, rows: readonly StorageRow[]): void {

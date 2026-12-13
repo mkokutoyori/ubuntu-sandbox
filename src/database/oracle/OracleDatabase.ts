@@ -1956,6 +1956,7 @@ export class OracleDatabase implements SqlCommandHost {
       || upper.startsWith('DBMS_REDACT.')
       || upper.startsWith('DBMS_NETWORK_ACL_ADMIN.')
       || upper.startsWith('DBMS_PRIVILEGE_CAPTURE.')
+      || upper.startsWith('DBMS_ERRLOG.')
     ) {
       this.invokeBuiltinPackage(executor, call, noVars, output);
       return true;

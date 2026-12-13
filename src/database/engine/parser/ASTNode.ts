@@ -419,6 +419,14 @@ export interface InsertStatement extends ASTNode {
   values?: Expression[][];
   query?: SelectStatement;
   returning?: ReturningClause;
+  errorLogging?: ErrorLoggingClause;
+}
+
+export interface ErrorLoggingClause {
+  table?: { schema?: string; name: string; offset: number };
+  tag?: Expression;
+  rejectLimit: number | 'UNLIMITED';
+  rejectLimitOffset: number;
 }
 
 export interface UpdateStatement extends ASTNode {
