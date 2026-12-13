@@ -59,6 +59,7 @@ describe('SWITCH DATAFILE', () => {
     const copies = rman('list copy;');
     expect(copies).toContain('Name: /u01/app/oracle/oradata/ORCL/users01.dbf');
     expect(copies).not.toContain('Name: /tmp/users_new.dbf');
+    expect(lab.prod.executeShellCommandSync('ls /u01/app/oracle/oradata/ORCL/users01.dbf /tmp/users_new.dbf')).not.toContain('No such file');
   });
   it('the output keeps the order of the statements of the block', () => {
     const out = rman(`run { sql "alter tablespace users offline immediate"; set newname for datafile 4 to '/tmp/users_new.dbf'; restore tablespace users; switch datafile 4; sql "alter tablespace users online"; }`);
