@@ -132,6 +132,11 @@ export function listArchivelogTailError(statement: string, rangePattern: string)
   return identifierError(known ? word : 'identifier', list, head[0].length - word.length + 1, known ? undefined : head[2]);
 }
 
+export function recoverableArchivelogTailError(statement: string): RmanError | null {
+  const head = /^LIST\s+RECOVERABLE\s+ARCHIVELOG\s+ALL\s+([^\s;]+)/i.exec(statement.trim());
+  return head === null ? null : wordError(head[1], ';', head[0].length - head[1].length + 1);
+}
+
 export const LIST_BACKUP_FILTER_KEYWORDS = 'backed, completed, device, for, guid, like, recoverable, tag, ;';
 export const LIST_BACKUP_DEVICE_KEYWORDS = 'backed, completed, device, for, guid, like, recoverable, tag, comma, ;';
 export const LIST_BACKUP_RECOVERABLE_KEYWORDS = 'backed, completed, device, for, guid, high, like, recoverable, tag, to restore point, until restore point, until, ;';

@@ -57,7 +57,7 @@ import { parseListBackup } from '../core/listBackupGrammar';
 import { RMAN_ERRORS, RMAN_LIST_KEYWORDS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { formatFailureTime, rmanWall } from '../core/pureUtils';
 import { JobBuilder } from '../job/JobBuilder';
-import { backupTailVerdict, listArchivelogTailError, spoolLogWordError, listBackupClauseOrderError, listSyntaxError, unknownWordSyntaxError } from '../core/storedScriptSyntax';
+import { backupTailVerdict, listArchivelogTailError, recoverableArchivelogTailError, spoolLogWordError, listBackupClauseOrderError, listSyntaxError, unknownWordSyntaxError } from '../core/storedScriptSyntax';
 
 function quotedBareTags(line: string): string {
   return /^(?:BACKUP|RUN|CREATE|REPLACE|SQL)\b/i.test(line) ? line : line.replace(/\bTAG\s+(?!['"])([A-Za-z_][\w$#]*)(?=\s|;|$)/gi, "TAG '$1'");
@@ -139,11 +139,13 @@ export class RmanCommandDispatcher {
     if (/^LIST\s+DEVICE\s+TYPE\s+\w+\s+(?:ARCHIVELOG|COPY)\b/i.test(trimmed)) {
       return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(cmdCtx.ctx))), RMAN_ERRORS.RMAN_06142));
     }
-    const deviceFirst = /^LIST\s+DEVICE\s+TYPE\s+(?:DISK|SBT)\s+BACKUP(?:SET)?\s+(?!OF\b)([^\s;]+)/i.exec(line.trim());
+    const recoverableTail = recoverableArchivelogTailError(line);
+    if (recoverableTail !== null) return err(recoverableTail);
+    const deviceFirst = /^LIST\s+(?:DEVICE\s+TYPE\s+(?:DISK|SBT)|RECOVERABLE)\s+BACKUP(?:SET)?\s+(?!OF\b)([^\s;]+)/i.exec(line.trim());
     if (deviceFirst !== null) {
       return err(rmanStack(RMAN_ERRORS.RMAN_00558, rmanMessage(RMAN_ERRORS.RMAN_01009_FOUND_KEYWORD, deviceFirst[1].toLowerCase(), 'of, ;'), rmanMessage(RMAN_ERRORS.RMAN_01007_AT, 1, deviceFirst[0].length - deviceFirst[1].length + 1)));
     }
-    const deviceFirstOf = /^LIST\s+DEVICE\s+TYPE\s+(?:DISK|SBT)\s+BACKUP(?:SET)?\s+OF\s+(DATABASE|CONTROLFILE|SPFILE|ARCHIVELOG\s+ALL)\s+([^\s;]+)/i.exec(line.trim());
+    const deviceFirstOf = /^LIST\s+(?:DEVICE\s+TYPE\s+(?:DISK|SBT)|RECOVERABLE)\s+BACKUP(?:SET)?\s+OF\s+(DATABASE|CONTROLFILE|SPFILE|ARCHIVELOG\s+ALL)\s+([^\s;]+)/i.exec(line.trim());
     if (deviceFirstOf !== null) {
       const expected = /^DATABASE$/i.test(deviceFirstOf[1]) ? DEVICE_FIRST_OF_DATABASE_WORDS : DEVICE_FIRST_OF_OTHER_WORDS;
       return err(rmanStack(RMAN_ERRORS.RMAN_00558, rmanMessage(RMAN_ERRORS.RMAN_01009_FOUND_KEYWORD, deviceFirstOf[2].toLowerCase(), expected), rmanMessage(RMAN_ERRORS.RMAN_01007_AT, 1, deviceFirstOf[0].length - deviceFirstOf[2].length + 1)));

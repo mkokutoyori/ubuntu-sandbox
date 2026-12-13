@@ -11,7 +11,7 @@ import { resetAllOracleInstances } from '@/terminal/commands/database';
 
 let lab: RmanLab;
 const batch = (line: string): string => lab.prod.executeShellCommandSync(`printf '${line.replace(/'/g, "'\\''").replace(/%/g, '%%')}\n' | rman target /`);
-const withoutEcho = (out: string): string => out.replace(/^RMAN> list .*$/m, 'RMAN> list');
+const withoutEcho = (out: string): string => out.replace(/^RMAN> list .*$/m, 'RMAN> list').replace(/Production on .*$/m, 'Production');
 
 beforeEach(async () => {
   resetCounters(); resetDeviceCounters(); MACAddress.resetCounter(); resetAllOracleInstances();

@@ -2,9 +2,9 @@
  * Valid LIST / REPORT / SHOW forms the simulator answered `unknown command`, measured on RMAN 23.26.4 (container ora, FREE). `list|report device type disk <form>` answers like the form without the clause
  * (`list device type disk backup|backupset [of ...]`, `report device type disk obsolete|need backup`, `report schema|unrecoverable device type disk`); after `list device type disk|sbt backup[set]` only `of` is accepted
  * (RMAN-01009 found "summary" expecting "of, ;" at the word's column, and after `of <scope>` the scope list of the real parser). `list recoverable archivelog all|backup|backupset` answers like the plain form,
- * `list foreign archivelog all` prints the foreign-log notice, `list datafilecopy all` answers like `list copy of database`, `list expired datafilecopy all` prints the datafile-copy notice, `list device type x archivelog|copy` is RMAN-06142, `list datafilecopy <key>` of a missing copy is RMAN-20230, `show auxiliary channel [for device type disk]` and `show encryption for tablespace` print
+ * `list foreign archivelog all` prints the foreign-log notice, `list datafilecopy all` answers like `list copy of database`, `list expired datafilecopy all` prints the datafile-copy notice, `list recoverable backup[set] <word>` and `... of <scope> <word>` are refused like the device-type form, `list recoverable archivelog all <word>` expects `;`, `list device type x archivelog|copy` is RMAN-06142, `list datafilecopy <key>` of a missing copy is RMAN-20230, `show auxiliary channel [for device type disk]` and `show encryption for tablespace` print
  * the header and `no stored or default parameters`, `show compression using` / `show encryption using` print the algorithm lines of `show compression|encryption algorithm`.
- * Discriminated with git stash on src/terminal: 28 of the 30 cases fall; the two that pass either way are the lab witness (the plain forms answer) and `list recoverable backup` (already a synonym of `list backup recoverable`); a copy listed by its key prints the table `list copy` already prints (not measured on the real tool: the container holds no datafile copy) (already a synonym of `list backup recoverable`).
+ * Discriminated with git stash on src/terminal: 31 of the 35 cases fall; the four that pass either way are the lab witness (the plain forms answer), `list recoverable backup` (already a synonym of `list backup recoverable`) and `list recoverable backup summary|tag x` (the bare refusals were already right); a copy listed by its key prints the table `list copy` already prints (not measured on the real tool: the container holds no datafile copy) (already a synonym of `list backup recoverable`).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -14,7 +14,7 @@ import { resetAllOracleInstances } from '@/terminal/commands/database';
 
 let lab: RmanLab;
 const batch = (line: string): string => lab.prod.executeShellCommandSync(`printf '${line.replace(/'/g, "'\\''").replace(/%/g, '%%')}\n' | rman target /`);
-const body = (out: string): string => out.replace(/^RMAN> .*$/m, 'RMAN> cmd').replace(/failure of \w+ command at [^\n]*/g, 'failure');
+const body = (out: string): string => out.replace(/Production on .*$/m, 'Production').replace(/^RMAN> .*$/m, 'RMAN> cmd').replace(/failure of \w+ command at [^\n]*/g, 'failure');
 
 beforeEach(async () => {
   resetCounters(); resetDeviceCounters(); MACAddress.resetCounter(); resetAllOracleInstances();
@@ -46,6 +46,11 @@ describe('only OF follows list device type x backup', () => {
     ['list device type disk backup by file', 'by', 30, 'of, ;'],
     ['list device type disk backupset by file', 'by', 33, 'of, ;'],
     ['list device type sbt backup summary', 'summary', 29, 'of, ;'],
+    ['list recoverable backup summary', 'summary', 25, 'of, ;'],
+    ['list recoverable backup tag x', 'tag', 25, 'of, ;'],
+    ['list recoverable backup of controlfile summary', 'summary', 40, 'application, archivelog, controlfile, database, database root, datafile, foreign, plugin file, pluggable, raftlog, spfile, tablespace, ;'],
+    ['list recoverable backup of database summary', 'summary', 37, 'application, archivelog, controlfile, database, database root, datafile, foreign, plugin file, pluggable, raftlog, root, skip, spfile, tablespace, double-quoted-string, identifier, single-quoted-string, ;'],
+    ['list recoverable archivelog all summary', 'summary', 33, ';'],
     ['list device type disk backup of controlfile summary', 'summary', 45, 'application, archivelog, controlfile, database, database root, datafile, foreign, plugin file, pluggable, raftlog, spfile, tablespace, ;'],
     ['list device type disk backupset of database summary', 'summary', 45, 'application, archivelog, controlfile, database, database root, datafile, foreign, plugin file, pluggable, raftlog, root, skip, spfile, tablespace, double-quoted-string, identifier, single-quoted-string, ;'],
   ])('%s', (typed, word, column, expected) => {
