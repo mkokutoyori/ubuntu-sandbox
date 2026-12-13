@@ -3340,7 +3340,7 @@ export function incompleteCommandExpectation(statement: string): string | undefi
   return index === undefined ? undefined : EXPECTATION_LISTS[index];
 }
 
-const KEYWORD_ONLY = /^(?:[a-z_]+(?: [a-z_]+){0,2}|;|)$/;
+const KEYWORD_ONLY = /^(?:[a-z_]+(?: [a-z_]+){0,2}|;|\(|)$/;
 const LITERAL_KINDS_REFUSING_AN_IDENTIFIER: ReadonlySet<string> = new Set(['double-quoted-string', 'single-quoted-string', 'integer']);
 
 export function keywordExpectationBefore(statement: string): { list: string; word: string } | undefined {
