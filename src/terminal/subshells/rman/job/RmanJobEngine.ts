@@ -1100,7 +1100,8 @@ export class RmanJobEngine implements IRmanJobEngine {
         return err(rmanFailure(RMAN_ERRORS.RMAN_06026));
       }
     }
-    const uncovered = restoreTargets.filter(df => !sets.some(set => set.datafiles.some(entry => entry.fileNo === df.fileNo)));
+    const copiesOf = (fileNo: number): BackupSet[] => { const all = this._catalog.listAll(); return all.ok ? all.value.sets.filter(set => set.type === 'DATAFILECOPY' && set.pieces[0]?.status === 'AVAILABLE' && set.datafiles.some(entry => entry.fileNo === fileNo) && this._ctx.vfs.fileExists(set.pieces[0].path)) : []; };
+    const uncovered = restoreTargets.filter(df => !sets.some(set => set.datafiles.some(entry => entry.fileNo === df.fileNo)) && copiesOf(df.fileNo).length === 0);
     if (uncovered.length > 0) {
       return err(rmanStack(
         RMAN_ERRORS.RMAN_06026_ABORT,
@@ -1143,7 +1144,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       refusees.push(...casses);
       return casses.length === 0;
     });
-    if (usableSets.length === 0) {
+    if (usableSets.length === 0 && !restoreTargets.some(df => copiesOf(df.fileNo).length > 0)) {
       const premier = refusees[0];
       this._bus.emit({
         type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'restore', pct: 0,
@@ -1167,7 +1168,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const newestFirst = [...usableSets].sort((x, y) => y.completionTime - x.completionTime || y.bsKey - x.bsKey);
     const supplierOf = (df: DatafileInfo): BackupSet | undefined =>
       newestFirst.find(set => set.datafiles.some(entry => entry.fileNo === df.fileNo)) ?? newestFirst[0];
-    const alreadyRestored = datafiles.filter(df => this._freshlyRestored.get(df.fileNo) === supplierOf(df)?.bsKey);
+    const alreadyRestored = datafiles.filter(df => this._freshlyRestored.has(df.fileNo) && this._freshlyRestored.get(df.fileNo) === supplierOf(df)?.bsKey);
     if (alreadyRestored.length > 0) {
       this._bus.emit({
         type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'restore_skipped', pct: 10,
@@ -1192,7 +1193,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const copyFiles = pending.filter(df => {
       const copy = newestCopy(df);
       const set = supplierOf(df);
-      return copy !== undefined && (set === undefined || checkpointOf(copy, df.fileNo) >= checkpointOf(set, df.fileNo));
+      return copy !== undefined && (set === undefined || !set.datafiles.some(entry => entry.fileNo === df.fileNo) || checkpointOf(copy, df.fileNo) >= checkpointOf(set, df.fileNo));
     });
     for (const df of copyFiles) {
       const copy = newestCopy(df) as BackupSet;
