@@ -2137,12 +2137,19 @@ export class RmanJobEngine implements IRmanJobEngine {
       this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'media_recovery', pct: 50, message: 'starting media recovery\nmedia recovery complete, elapsed time: 00:00:00' });
       return ok(undefined);
     }
+    const beforeResetlogs = this._untilBeforeResetlogs(params);
+    if (beforeResetlogs !== null) return err(beforeResetlogs);
     const snap = this._catalog.listAll();
     if (snap.ok === false) return snap;
+    const sequenceLog = params.untilSequence === undefined ? undefined : this._archivedLogs().find(log => log.sequence === Number(params.untilSequence));
+    const boundScn = params.untilScn !== undefined ? Number(params.untilScn) : sequenceLog?.firstScn;
+    const boundMs = params.untilTime === undefined ? null : parseRmanTime(params.untilTime, rmanNowMs(this._ctx));
     const fromCopy = params.blockSource === 'DATAFILECOPY';
     const wantedTag = params.fromTag?.toUpperCase();
     const sources = snap.value.sets.filter(set => (fromCopy ? set.type === 'DATAFILECOPY' : set.type !== 'DATAFILECOPY')
       && (wantedTag === undefined || set.tag.label.toUpperCase() === wantedTag)
+      && (boundScn === undefined || set.pieces[0].checkpointScn.value <= boundScn)
+      && (boundMs === null || set.completionTime <= boundMs)
       && set.pieces.every(p => (fromCopy ? this._ctx.vfs.fileExists(p.path) : validateBackupPiece(this._ctx.vfs, p.path).fault === null)));
     const covered = (fileNo: number): BackupSet | undefined => [...sources].reverse().find(set => set.datafiles.some(entry => entry.fileNo === fileNo));
     const missing = cibles.find(cible => covered(cible.fileNo) === undefined);
