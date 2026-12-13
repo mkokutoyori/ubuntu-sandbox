@@ -178,7 +178,89 @@ function duplicateColumnOffset(sql: string): number | null {
   return null;
 }
 
-export function errorOffset(sql: string, message: string, exists: RelationExists, columnsOf: (table: string) => readonly string[]): number | null {
+
+interface ItemSpan { start: number; end: number }
+
+function listItems(sql: string, from: number, stop: RegExp): ItemSpan[] {
+  const items: ItemSpan[] = [];
+  let depth = 0;
+  let inString = false;
+  let start = from;
+  let i = from;
+  for (; i < sql.length; i++) {
+    const ch = sql[i];
+    if (inString) { if (ch === "'") inString = false; continue; }
+    if (ch === "'") { inString = true; continue; }
+    if (ch === '(') depth++;
+    else if (ch === ')') { if (depth === 0) break; depth--; }
+    else if (depth === 0 && ch === ',') { items.push({ start, end: i }); start = i + 1; }
+    else if (depth === 0 && /\s/.test(ch) && stop.test(sql.slice(i))) break;
+  }
+  items.push({ start, end: i });
+  return items.map(item => {
+    let { start: first, end } = item;
+    while (first < end && /\s/.test(sql[first])) first++;
+    while (end > first && /\s/.test(sql[end - 1])) end--;
+    return { start: first, end };
+  });
+}
+
+function expressionRoot(sql: string, span: ItemSpan): number {
+  const text = sql.slice(span.start, span.end);
+  if (/^\(\s*select\b/i.test(text)) {
+    const inner = firstSelectItem(text.slice(1));
+    return inner === null ? span.start : span.start + 1 + inner;
+  }
+  let depth = 0;
+  let inString = false;
+  let additive = -1;
+  let multiplicative = -1;
+  let operand = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) { if (ch === "'") { inString = false; operand = true; } continue; }
+    if (ch === "'") { inString = true; continue; }
+    if (ch === '(') { depth++; continue; }
+    if (ch === ')') { depth--; operand = true; continue; }
+    if (depth > 0) continue;
+    if (/\s/.test(ch)) continue;
+    if (operand && (ch === '+' || ch === '-' || (ch === '|' && text[i + 1] === '|'))) { if (ch === '|') i++; additive = i; operand = false; continue; }
+    if (operand && (ch === '*' || ch === '/')) { multiplicative = i; operand = false; continue; }
+    operand = true;
+  }
+  const root = additive >= 0 ? additive : multiplicative;
+  return root >= 0 ? span.start + root : span.start;
+}
+
+function assignedValueOffset(sql: string, column: string, columnsOf: (table: string) => readonly string[]): number | null {
+  const name = column.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const assigned = new RegExp(`(?:\\bset|,)\\s*(?:"?[\\w$#]+"?\\.)?"?${name}"?\\s*=\\s*`, 'i').exec(sql);
+  if (/^\s*(?:update|merge)\b/i.test(sql) && assigned !== null) {
+    const [item] = listItems(sql, assigned.index + assigned[0].length, /^\s+(?:where|when|delete)\b/i);
+    return expressionRoot(sql, item);
+  }
+  const mergeInsert = /\binsert\s*\(([^)]*)\)\s*values\s*\(/i.exec(sql);
+  if (/^\s*merge\b/i.test(sql) && mergeInsert !== null) {
+    const at = mergeInsert[1].split(',').map(entry => entry.trim().replace(/"/g, '').toUpperCase()).indexOf(column.toUpperCase());
+    const item = at < 0 ? undefined : listItems(sql, mergeInsert.index + mergeInsert[0].length, /^$/)[at];
+    return item === undefined ? null : expressionRoot(sql, item);
+  }
+  const header = /^\s*insert\s+into\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)\s*(\(([^)]*)\))?\s*(values\s*\(|(?=select\b|with\b))/i.exec(sql);
+  if (header === null) return null;
+  const listed = header[3] !== undefined ? header[3].split(',').map(entry => entry.trim().replace(/"/g, '').toUpperCase()) : columnsOf(header[1].replace(/"/g, '').toUpperCase()).map(entry => entry.toUpperCase());
+  const at = listed.indexOf(column.toUpperCase());
+  if (at < 0) return null;
+  if (/^values/i.test(header[4])) {
+    const item = listItems(sql, header.index + header[0].length, /^$/)[at];
+    return item === undefined ? null : expressionRoot(sql, item);
+  }
+  const select = firstSelectItem(sql.slice(header.index + header[0].length));
+  if (select === null) return null;
+  const item = listItems(sql, header.index + header[0].length + select, /^\s+from\b/i)[at];
+  return item === undefined ? null : expressionRoot(sql, item);
+}
+
+export function errorOffset(sql: string, message: string, exists: RelationExists, columnsOf: (table: string) => readonly string[], subject?: string): number | null {
   const code = /^ORA-(\d{5})/.exec(message)?.[1];
   switch (code) {
     case '00904': {
@@ -379,9 +461,14 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     case '02210': return sql.trimEnd().length;
     case '00937': case '00979': return firstSelectItem(sql);
     case '01476': { const slash = sql.indexOf('/'); return slash < 0 ? null : slash; }
+    case '01438': return subject === undefined ? null : assignedValueOffset(sql, subject, columnsOf);
     case '01400': case '12899': {
       const column = /\."([^"]+)"\)\s*$/.exec(message)?.[1] ?? /\."([^"]+)" \(actual/.exec(message)?.[1];
       if (column === undefined) return null;
+      if (code === '12899') {
+        const rooted = assignedValueOffset(sql, column, columnsOf);
+        if (rooted !== null) return rooted;
+      }
       if (code === '12899' && /^\s*(?:update|merge)\b/i.test(sql)) {
         const assigned = new RegExp(`(?:\\bset|,)\\s*(?:"?[\\w$#]+"?\\.)?"?${column.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"?\\s*=\\s*`, 'i').exec(sql);
         return assigned === null ? null : assigned.index + assigned[0].length;
