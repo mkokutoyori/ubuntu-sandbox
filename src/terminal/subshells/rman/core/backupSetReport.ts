@@ -85,16 +85,6 @@ interface ArchivedLogRow {
   readonly unavailable?: boolean;
 }
 
-const ARCHIVED_LOG_COLUMNS: ReadonlyArray<TableColumn<ArchivedLogRow>> = [
-  { header: 'Key',      width: 7,  value: row => String(row.recid ?? row.sequence) },
-  { header: 'Thrd',     width: 4,  value: row => String(row.thread) },
-  { header: 'Seq',      width: 7,  value: row => String(row.sequence) },
-  { header: 'S',        width: 1,  value: () => 'A' },
-  { header: 'Low SCN',  width: 10, value: row => String(row.firstScn) },
-  { header: 'Next SCN', width: 10, value: row => String(row.nextScn) },
-  { header: 'Name',                value: row => row.path },
-];
-
 const PIECE_STATUS_CODES = { AVAILABLE: 'A', UNAVAILABLE: 'U', EXPIRED: 'X', DELETED: 'D' } as const;
 
 export function setStatusCode(set: BackupSet): string {
@@ -167,23 +157,20 @@ export function restorePreviewLines(
   logs: ReadonlyArray<ArchivedLogRow>,
   untilScn?: number,
   ctx?: { hostZoneName?(): string },
+  dbName = '',
 ): string[] {
   const checkpoints = sets.flatMap(set => set.datafiles.length > 0
     ? set.datafiles.map(df => df.ckpScn.value)
     : set.pieces.map(piece => piece.checkpointScn.value));
-  const recoveryScn = untilScn ?? (checkpoints.length > 0 ? Math.min(...checkpoints) : 0);
-  const fuzziness = Math.max(recoveryScn, ...checkpoints, 0);
+  const startScn = checkpoints.length > 0 ? Math.min(...checkpoints) : 0;
+  const fuzziness = Math.max(startScn, ...checkpoints, 0);
   const lines = backupSetLines(sets, ctx);
-  if (logs.length > 0) {
-    lines.push('List of Archived Log Copies for database', '=======================================');
-    lines.push(...renderTable(logs, ARCHIVED_LOG_COLUMNS, RMAN_TABLE));
-    lines.push('');
-  }
-  const beyond = logs.reduce((high, log) => Math.max(high, log.nextScn), fuzziness);
+  if (logs.length > 0) lines.push(...archivedLogLines(logs, dbName, ctx).slice(0, -1));
+  const recoveryScn = untilScn ?? logs.reduce((high, log) => Math.max(high, log.nextScn), fuzziness);
   lines.push(
     `recovery will be done up to SCN ${recoveryScn}`,
-    `Media recovery start SCN is ${recoveryScn}`,
-    `Recovery must be done beyond SCN ${beyond} to clear datafile fuzziness`,
+    `Media recovery start SCN is ${startScn}`,
+    `Recovery must be done beyond SCN ${fuzziness} to clear datafile fuzziness`,
   );
   return lines;
 }

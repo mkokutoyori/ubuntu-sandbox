@@ -1098,8 +1098,8 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (params.preview === 'true') {
       this._bus.emit({
         type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'preview', pct: 60,
-        message: restorePreviewLines(sets, this._archivedLogs(),
-          params.untilScn !== undefined ? Number(params.untilScn) : undefined, this._ctx).join('\n'),
+        message: restorePreviewLines(sets.map(set => ({ ...set, datafiles: set.datafiles.filter(entry => restoreTargets.some(df => df.fileNo === entry.fileNo)) })), this._archivedLogs(),
+          params.untilScn !== undefined ? Number(params.untilScn) : undefined, this._ctx, this._ctx.dbName).join('\n'),
       });
       return ok(undefined);
     }
