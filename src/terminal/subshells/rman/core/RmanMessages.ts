@@ -105,6 +105,7 @@ export const RMAN_ERRORS = {
   RMAN_20260: 'RMAN-20260: backup piece not found in the repository',
   RMAN_06042: 'RMAN-06042: PLUS ARCHIVELOG option is not supported with non-datafile backups',
   RMAN_07553: 'RMAN-07553: warning: RECOVERY WINDOW is more than CONTROL_FILE_RECORD_KEEP_TIME',
+  RMAN_06749: 'RMAN-06749: restore point %s does not exist.',
   RMAN_06142: 'RMAN-06142: DEVICE TYPE cannot be specified with this command',
   RMAN_05037: 'RMAN-05037: FOR DB_UNIQUE_NAME option cannot be used in nocatalog mode',
   RMAN_20240: 'RMAN-20240: archived log not found in the repository',

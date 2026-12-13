@@ -126,7 +126,7 @@ export class RmanSession implements IRmanSession {
   private readonly _setAutobackupFormat: { value?: string } = {};
   private readonly _setEcho: { value: boolean } = { value: true };
   /** UNTIL TIME / UNTIL SCN binding set inside a RUN block — cleared on block close. */
-  private readonly _setUntil: { untilTime?: string; untilScn?: number } = {};
+  private readonly _setUntil: { untilTime?: string; untilScn?: number; untilRestorePoint?: string } = {};
   private _state: RmanSessionState = 'IDLE';
   private readonly _unsubs: Array<() => void> = [];
   private _disposed = false;
@@ -542,6 +542,7 @@ export class RmanSession implements IRmanSession {
         this._setMaxCorrupt.clear();
         this._setUntil.untilTime = undefined;
         this._setUntil.untilScn  = undefined;
+        this._setUntil.untilRestorePoint = undefined;
       }
     }
   }
