@@ -147,7 +147,7 @@ export class RmanCommandDispatcher {
     if (listBackup?.kind === 'syntax') return err(listBackup.error);
     if (listBackup?.kind === 'request') {
       const { request } = listBackup;
-      const args = [request.scope, request.completed, request.recoverable ? 'RECOVERABLE' : undefined, request.tag].filter((x): x is string => x !== undefined);
+      const args = [request.scope, request.completed, request.recoverable ? 'RECOVERABLE' : undefined, request.device === undefined ? undefined : `DEVICE TYPE ${request.device}`, request.tag].filter((x): x is string => x !== undefined);
       return new ListBackupFilteredCommand(request.view).execute(args, cmdCtx);
     }
     for (const { pattern, command } of this._entries) {
@@ -294,8 +294,7 @@ export class RmanCommandDispatcher {
       { pattern: /^LIST BACKUP OF PLUGGABLE DATABASE (\S+)$/i, command: new ListBackupCommand('PLUGGABLE') },
       { pattern: new RegExp(`^LIST BACKUP (OF (?:${LIST_BACKUP_SCOPE})) (COMPLETED (?:BEFORE|AFTER|BETWEEN) .+)$`, 'i'), command: new ListBackupFilteredCommand('DETAIL') },
       { pattern: /^LIST BACKUP LIKE '[^']*'$/i, command: new ListBackupCommand('LIKE_REFUSED') },
-      { pattern: new RegExp(`^LIST BACKUP(?:\\s+(OF (?:${LIST_BACKUP_SCOPE})))?\\s+(DEVICE TYPE (?:DISK|SBT|SBT_TAPE|'[^']*'|"[^"]*"|[A-Za-z_][\\w$#]*))$`, 'i'), command: new ListBackupFilteredCommand('DETAIL') },
-      { pattern: /^LIST COPY (?:(TAG\s+(?:'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*))|(LIKE\s+'[^']*'))$/i, command: new ListBackupCommand('COPY_FILTERED') },
+      { pattern: new RegExp(`^LIST COPY(?: (OF (?:DATABASE|DATAFILE \\d+|TABLESPACE [A-Za-z_][\\w$#]*|CONTROLFILE)))?((?: (?:TAG (?:'[^']*'|"[^"]*"|[A-Za-z_][\\w$#]*)|LIKE '[^']*'|COMPLETED (?:(?:BEFORE|AFTER) (?:'[^']*'|"[^"]*")|BETWEEN (?:'[^']*'|"[^"]*") AND (?:'[^']*'|"[^"]*"))))+)$`, 'i'), command: new ListBackupCommand('COPY_FILTERED') },
       { pattern: /^LIST BACKUP SUMMARY$/i,       command: new ListBackupCommand('SUMMARY') },
       { pattern: new RegExp(`^LIST BACKUP (OF (?:${LIST_BACKUP_SCOPE})) SUMMARY$`, 'i'),        command: new ListBackupFilteredCommand('SUMMARY') },
       { pattern: new RegExp(`^LIST BACKUP (OF (?:${LIST_BACKUP_SCOPE})) TAG '([^']+)'$`, 'i'),    command: new ListBackupFilteredCommand('DETAIL') },

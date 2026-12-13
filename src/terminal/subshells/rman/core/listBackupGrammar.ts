@@ -1,6 +1,6 @@
 import type { RmanError } from './RmanError';
 import {
-  LIST_BACKUP_FILTER_KEYWORDS, LIST_BACKUP_RECOVERABLE_KEYWORDS, LIST_RECOVERABLE_BACKUP_KEYWORDS, listBackupSyntaxError,
+  LIST_BACKUP_DEVICE_KEYWORDS, LIST_BACKUP_FILTER_KEYWORDS, LIST_BACKUP_RECOVERABLE_KEYWORDS, LIST_RECOVERABLE_BACKUP_KEYWORDS, listBackupSyntaxError,
 } from './storedScriptSyntax';
 
 export type ListBackupView = 'SUMMARY' | 'DETAIL' | 'BY_FILE';
@@ -10,6 +10,7 @@ export interface ListBackupRequest {
   readonly scope?: string;
   readonly completed?: string;
   readonly tag?: string;
+  readonly device?: string;
   readonly recoverable: boolean;
 }
 
@@ -42,14 +43,15 @@ export function parseListBackup(statement: string): ListBackupParse | null {
   let byBackup = false;
   let completed: string | undefined;
   let tag: string | undefined;
+  let device: string | undefined;
   let recoverable = leadingRecoverable;
-  let last: 'recoverable' | 'tag' | 'completed' | undefined = leadingRecoverable ? 'recoverable' : undefined;
+  let last: 'recoverable' | 'tag' | 'completed' | 'device' | undefined = leadingRecoverable ? 'recoverable' : undefined;
   let filters = 0;
   const failure = (): ListBackupParse | null => {
     const word = words[at];
     const bare = leadingRecoverable && filters === 0;
     if (word === undefined || !(bare ? AFTER_LEADING_RECOVERABLE : FOLLOWERS).has(word.text.toLowerCase())) return null;
-    const list = bare ? LIST_RECOVERABLE_BACKUP_KEYWORDS : last === 'recoverable' ? LIST_BACKUP_RECOVERABLE_KEYWORDS : LIST_BACKUP_FILTER_KEYWORDS;
+    const list = bare ? LIST_RECOVERABLE_BACKUP_KEYWORDS : last === 'recoverable' ? LIST_BACKUP_RECOVERABLE_KEYWORDS : last === 'device' ? LIST_BACKUP_DEVICE_KEYWORDS : LIST_BACKUP_FILTER_KEYWORDS;
     return { kind: 'syntax', error: listBackupSyntaxError(word.text.toLowerCase(), list, word.index + 1) };
   };
   if (upper[at] === 'OF') {
@@ -73,6 +75,7 @@ export function parseListBackup(statement: string): ListBackupParse | null {
   for (;;) {
     const word = upper[at];
     if (word === 'RECOVERABLE') { recoverable = true; last = 'recoverable'; at += 1; }
+    else if (word === 'DEVICE' && upper[at + 1] === 'TYPE' && words[at + 2] !== undefined) { device = words[at + 2].text.replace(/^'|'$/g, '').toUpperCase(); last = 'device'; at += 3; }
     else if (word === 'TAG' && words[at + 1] !== undefined) { tag = words[at + 1].text.replace(/^'|'$/g, '').toUpperCase(); last = 'tag'; at += 2; }
     else if (word === 'COMPLETED' && (upper[at + 1] === 'BEFORE' || upper[at + 1] === 'AFTER') && words[at + 2] !== undefined) {
       completed = `COMPLETED ${upper[at + 1]} ${words[at + 2].text}`; last = 'completed'; at += 3;
@@ -82,7 +85,7 @@ export function parseListBackup(statement: string): ListBackupParse | null {
     filters += 1;
   }
   if (at < words.length) return filters > 0 || view === 'BY_FILE' ? failure() : null;
-  if (!recoverable && view === undefined && !verbose) return null;
+  if (!recoverable && view === undefined && !verbose && device === undefined && filters < 2) return null;
   if (filters === 0 && !leadingRecoverable && !verbose && !byBackup) return null;
-  return { kind: 'request', request: { view: view ?? 'DETAIL', ...(scope === undefined ? {} : { scope }), ...(completed === undefined ? {} : { completed }), ...(tag === undefined ? {} : { tag }), recoverable } };
+  return { kind: 'request', request: { view: view ?? 'DETAIL', ...(scope === undefined ? {} : { scope }), ...(completed === undefined ? {} : { completed }), ...(tag === undefined ? {} : { tag }), ...(device === undefined ? {} : { device }), recoverable } };
 }

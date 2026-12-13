@@ -66,18 +66,23 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
     if (this.variant === 'COPY_FILTERED') {
       const snapshot = catalog.listAll();
       if (snapshot.ok === false) return snapshot;
-      const tag = args.find(arg => /^TAG\s/i.test(arg ?? ''))?.replace(/^TAG\s+/i, '').replace(/^['"]|['"]$/g, '').toUpperCase();
-      const like = /^LIKE\s+'([^']*)'$/i.exec(args.find(arg => /^LIKE\s/i.test(arg ?? '')) ?? '')?.[1];
+      const scope = args.find(arg => /^OF\s/i.test(arg ?? ''))?.replace(/^OF\s+/i, '').toUpperCase() ?? '';
+      const filters = args.filter(arg => !/^OF\s/i.test(arg ?? '')).join(' ');
+      const tag = /\bTAG\s+(?:'([^']*)'|"([^"]*)"|([A-Za-z_][\w$#]*))/i.exec(filters)?.slice(1).find(value => value !== undefined)?.toUpperCase();
+      const like = /\bLIKE\s+'([^']*)'/i.exec(filters)?.[1];
+      const completed = /\bCOMPLETED\s+.+$/i.exec(filters)?.[0];
+      const window = completed === undefined ? null : parseCompletedClause(completed, rmanNowMs(ctx));
+      if (completed !== undefined && window === null) return err(unreadableTime(ctx));
       const matches = like === undefined ? null : likeToRegExp(like);
-      const named = (set: BackupSet): boolean => matches === null || set.pieces.some(piece => matches.test(piece.path));
+      const kept = (set: BackupSet): boolean => (matches === null || set.pieces.some(piece => matches.test(piece.path))) && (window === null || completedWithin(window, set.completionTime));
       const expired = new Set(snapshot.value.pieces.filter(piece => piece.status === 'EXPIRED').map(piece => piece.bsKey));
-      const datafileCopies = selectDatafileCopies(snapshot.value.sets, ctx, { tag }).filter(named);
-      const controlCopies = selectControlfileCopies(snapshot.value.sets, { tag }).filter(named);
-      return ok([
-        ...(datafileCopies.length === 0 ? [NO_DATAFILE_COPY] : datafileCopyLines(datafileCopies, ctx, expired)),
-        ...(controlCopies.length === 0 ? [NO_CONTROLFILE_COPY] : ['', ...controlfileCopyLines(controlCopies, ctx, expired)]),
-        '',
-      ]);
+      const fileNo = /^DATAFILE\s+(\d+)$/.exec(scope)?.[1];
+      const tablespace = /^TABLESPACE\s+(\S+)$/.exec(scope)?.[1];
+      const datafileCopies = selectDatafileCopies(snapshot.value.sets, ctx, { tag, fileNo, tablespace }).filter(kept);
+      const controlCopies = selectControlfileCopies(snapshot.value.sets, { tag }).filter(kept);
+      const datafileLines = datafileCopies.length === 0 ? [NO_DATAFILE_COPY] : datafileCopyLines(datafileCopies, ctx, expired);
+      const controlLines = controlCopies.length === 0 ? [NO_CONTROLFILE_COPY] : ['', ...controlfileCopyLines(controlCopies, ctx, expired)];
+      return ok([...(scope === 'CONTROLFILE' ? [] : datafileLines), ...(scope === '' || scope === 'CONTROLFILE' ? controlLines : []), '']);
     }
     if (this.variant === 'RESTORE_POINT') {
       const spec = args[0] ?? 'ALL';
