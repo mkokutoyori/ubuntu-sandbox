@@ -1395,6 +1395,16 @@ export class OracleCatalog extends BaseCatalog {
       this.columnComments.set(`${OracleCatalog.tabCommentKey(schema, to)}.${key.slice(prefix.length)}`, value);
     }
   }
+  renameColumnComment(schema: string, table: string, from: string, to: string): void {
+    const fromKey = OracleCatalog.colCommentKey(schema, table, from);
+    const text = this.columnComments.get(fromKey);
+    if (text === undefined) return;
+    this.columnComments.delete(fromKey);
+    this.columnComments.set(OracleCatalog.colCommentKey(schema, table, to), text);
+  }
+  dropColumnComment(schema: string, table: string, column: string): void {
+    this.columnComments.delete(OracleCatalog.colCommentKey(schema, table, column));
+  }
   getAllTableComments(): ReadonlyMap<string, string> { return this.tableComments; }
   getAllColumnComments(): ReadonlyMap<string, string> { return this.columnComments; }
 
