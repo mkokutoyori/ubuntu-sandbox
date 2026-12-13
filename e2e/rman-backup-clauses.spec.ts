@@ -35,7 +35,7 @@ test.describe('RMAN : clauses de BACKUP (mesures sur RMAN 23.26)', () => {
     await waitForStore(page);
   });
 
-  test('compresse, DELETE INPUT refuse, clause non construite', async ({ page }) => {
+  test('compresse, DELETE INPUT refuse, FILESPERSET construit', async ({ page }) => {
     test.slow();
     const server = await addDevice(page, 'linux-server', 340, 260);
     await openTerminal(page, server);
@@ -50,6 +50,7 @@ test.describe('RMAN : clauses de BACKUP (mesures sur RMAN 23.26)', () => {
     const unbuilt = await modalText(page);
     const tail = unbuilt.slice(unbuilt.lastIndexOf('filesperset 1 tag a;'));
     expect(tail).not.toContain('Tablespace not found');
-    expect(tail).toContain('unknown command');
+    expect(tail).not.toContain('unknown command');
+    expect(tail).toContain('starting full datafile backup set');
   });
 });
