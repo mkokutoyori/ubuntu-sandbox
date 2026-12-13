@@ -461,6 +461,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
         sid:         oracle.instance.config.sid,
         setId:       piece.setId,
         pieceId:     piece.pieceId,
+        copyNo:      piece.copyNo,
         type:        piece.type,
         handle:      piece.handle,
         bytes:       piece.bytes,

@@ -151,6 +151,7 @@ export interface RuntimeLatchRecord {
 export interface RuntimeBackupRecord {
   setId: number;
   pieceId: number;
+  copyNo?: number;
   type: string;
   handle: string;
   bytes: number;

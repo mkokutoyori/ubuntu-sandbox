@@ -367,6 +367,11 @@ export class ReactiveRmanSubShell implements ISubShell {
           break;
         }
         this._push(`channel ${e.channelId}: starting piece ${e.pieceNo ?? 1} at ${formatOracleDate(this._session.wallNow?.())}`);
+        if (e.duplicates !== undefined && e.duplicates.length > 0) {
+          this._push(`channel ${e.channelId}: finished piece ${e.pieceNo ?? 1} at ${formatOracleDate(this._session.wallNow?.())} with ${e.duplicates.length + 1} copies and tag ${e.piece.tag.label}`);
+          for (const handle of [e.piece.path, ...e.duplicates]) this._push(`piece handle=${handle} comment=NONE`);
+          break;
+        }
         this._push(`channel ${e.channelId}: finished piece ${e.pieceNo ?? 1} at ${formatOracleDate(this._session.wallNow?.())}`);
         this._push(`piece handle=${e.piece.path} tag=${e.piece.tag.label} comment=NONE`);
         break;

@@ -74,7 +74,7 @@ export type RmanEvent =
   | { type: 'CHANNEL_ERROR';     channelId: string; error: RmanError }
   // Backup
   | { type: 'BACKUP_PIECE_STARTED'; jobId: string; channelId: string; what: string }
-  | { type: 'BACKUP_PIECE_CREATED'; jobId: string; channelId: string; piece: BackupPieceInfo; copy?: { recid: number; stamp: number }; pieceNo?: number }
+  | { type: 'BACKUP_PIECE_CREATED'; jobId: string; channelId: string; piece: BackupPieceInfo; copy?: { recid: number; stamp: number }; pieceNo?: number; duplicates?: ReadonlyArray<string> }
   | { type: 'BACKUP_SET_COMPLETE';  jobId: string; bsKey: number; tag: RmanTag; sizeBytes: number; elapsedMs: number }
   | { type: 'BACKUP_VALIDATED';     jobId: string; what: string }
   | { type: 'BLOCK_RESTORED';       jobId: string; fileNo: number; blocks: number; from: string }
@@ -82,7 +82,7 @@ export type RmanEvent =
   | { type: 'VALIDATION_REPORT';    jobId: string; files: ReadonlyArray<ValidatedFile>; elapsedMs: number; completion?: 'validation' | 'backup set' | 'none'; listing?: 'datafiles' | 'copies' | 'archived logs' }
   | { type: 'ARCHIVELOG_DELETED';   jobId: string; path: string }
   | { type: 'BACKUP_PIECE_DELETED'; jobId: string; path: string; bpKey: number; stamp: number; uncataloged?: boolean }
-  | { type: 'DELETE_LISTING';       pieces: ReadonlyArray<{ bpKey: number; bsKey: number; pieceNo: number; status: string; path: string }> }
+  | { type: 'DELETE_LISTING';       pieces: ReadonlyArray<{ bpKey: number; bsKey: number; pieceNo: number; copyNo?: number; status: string; path: string }> }
   | { type: 'DELETE_DONE';          deleted: number; emptyMessage?: string; kind?: 'EXPIRED' | 'UNCATALOG' }
   // Restore / Recover
   | { type: 'RESTORE_DATAFILE_STARTED';   jobId: string; channelId: string; fileNo: number; to: string }
