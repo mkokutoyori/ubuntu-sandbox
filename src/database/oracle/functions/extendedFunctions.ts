@@ -228,6 +228,21 @@ export const extendedFunctions: SqlFunctionBundle = {
     const slice = length == null ? bytes.slice(from - 1) : bytes.slice(from - 1, from - 1 + num(length));
     return decoder.decode(slice);
   },
+  INSTRB: ([source, search, start, occurrence]) => {
+    if (source == null || search == null) return null;
+    const haystack = encoder.encode(String(source));
+    const needle = encoder.encode(String(search));
+    const backwards = start != null && num(start) < 0;
+    const wanted = num(occurrence ?? 1);
+    const matchesAt = (at: number): boolean => needle.every((byte, i) => haystack[at + i] === byte);
+    let position = start == null ? 0 : backwards ? haystack.length + num(start) : num(start) - 1;
+    let seen = 0;
+    for (; position >= 0 && position + needle.length <= haystack.length; position += backwards ? -1 : 1) {
+      if (matchesAt(position) && ++seen === wanted) return position + 1;
+    }
+    return 0;
+  },
+  ASCIISTR: ([v]) => (v == null ? null : [...String(v)].map(ch => (ch.charCodeAt(0) < 128 && ch !== '\\' ? ch : Array.from({ length: ch.length }, (_, i) => `\\${ch.charCodeAt(i).toString(16).toUpperCase().padStart(4, '0')}`).join(''))).join('')),
   SOUNDEX: ([v]) => (v == null ? null : soundex(String(v))),
   VSIZE: ([v]) => (v == null ? null : typeof v === 'number' ? Math.ceil(String(Math.abs(v)).replace(/\D/g, '').replace(/^0+/, '').length / 2) + 1 : encoder.encode(String(v)).length),
   DUMP: ([v]) => {

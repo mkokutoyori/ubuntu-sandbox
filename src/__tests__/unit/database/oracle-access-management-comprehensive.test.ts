@@ -629,7 +629,7 @@ describe('10. Object lifecycle in HR schema', () => {
     { sql: 'CREATE PUBLIC SYNONYM audit_view FOR hr.v_recent_audits;',                                                      want: /Synonym created\./i },
     // ALTER TABLE
     { sql: 'ALTER TABLE hr.test_audit ADD (severity NUMBER(3));',                                                           want: /Table altered\./i },
-    { sql: 'ALTER TABLE hr.test_audit MODIFY (payload VARCHAR2(8000));',                                                    want: /Table altered\./i },
+    { sql: 'ALTER TABLE hr.test_audit MODIFY (payload VARCHAR2(8000));',                                                    want: /ORA-30556/i },
     { sql: 'ALTER TABLE hr.test_audit ADD CONSTRAINT chk_severity CHECK (severity BETWEEN 0 AND 10);',                      want: /Table altered\./i },
     { sql: 'ALTER TABLE hr.test_audit RENAME COLUMN payload TO event_body;',                                                want: /Table altered\./i },
     // FK to a real table.

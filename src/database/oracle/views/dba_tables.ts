@@ -13,10 +13,9 @@ const LAYOUT: readonly (readonly [name: string, kind: 'str' | 'num' | 'date', wi
   ['BUFFER_POOL', 'str', 7], ['FLASH_CACHE', 'str', 7], ['CELL_FLASH_CACHE', 'str', 7], ['ROW_MOVEMENT', 'str', 8], ['GLOBAL_STATS', 'str', 3], ['USER_STATS', 'str', 3], ['DURATION', 'str', 15], ['SKIP_CORRUPT', 'str', 8], ['MONITORING', 'str', 3],
   ['CLUSTER_OWNER', 'str', 128], ['DEPENDENCIES', 'str', 8], ['COMPRESSION', 'str', 8], ['COMPRESS_FOR', 'str', 30], ['DROPPED', 'str', 3], ['READ_ONLY', 'str', 3], ['SEGMENT_CREATED', 'str', 3], ['RESULT_CACHE', 'str', 7], ['CLUSTERING', 'str', 3],
   ['ACTIVITY_TRACKING', 'str', 23], ['DML_TIMESTAMP', 'str', 25], ['HAS_IDENTITY', 'str', 3], ['CONTAINER_DATA', 'str', 3], ['INMEMORY', 'str', 8], ['INMEMORY_PRIORITY', 'str', 8], ['INMEMORY_DISTRIBUTE', 'str', 15], ['INMEMORY_COMPRESSION', 'str', 17],
-  ['INMEMORY_DUPLICATE', 'str', 13], ['DEFAULT_COLLATION', 'str', 100], ['DUPLICATED', 'str', 1], ['SYNCHRONOUS_DUPLICATED', 'str', 1], ['SHARDED', 'str', 1], ['EXTERNALLY_SHARDED', 'str', 1], ['EXTERNALLY_DUPLICATED', 'str', 1], ['EXTERNAL', 'str', 3],
+  ['INMEMORY_DUPLICATE', 'str', 13], ['DEFAULT_COLLATION', 'str', 100], ['DUPLICATED', 'str', 1], ['SHARDED', 'str', 1], ['EXTERNAL', 'str', 3],
   ['HYBRID', 'str', 3], ['CELLMEMORY', 'str', 24], ['CONTAINERS_DEFAULT', 'str', 3], ['CONTAINER_MAP', 'str', 3], ['EXTENDED_DATA_LINK', 'str', 3], ['EXTENDED_DATA_LINK_MAP', 'str', 3], ['INMEMORY_SERVICE', 'str', 12], ['INMEMORY_SERVICE_NAME', 'str', 1000],
   ['CONTAINER_MAP_OBJECT', 'str', 3], ['MEMOPTIMIZE_READ', 'str', 8], ['MEMOPTIMIZE_WRITE', 'str', 8], ['HAS_SENSITIVE_COLUMN', 'str', 3], ['ADMIT_NULL', 'str', 3], ['DATA_LINK_DML_ENABLED', 'str', 3], ['LOGICAL_REPLICATION', 'str', 8],
-  ['STAGING', 'str', 3], ['ROW_CHANGE_TRACKING', 'str', 3], ['HAS_RESERVABLE_COLUMN', 'str', 3], ['VECTOR_INDEX_TYPE', 'str', 28], ['POSTCOMMIT_DUPLICATED', 'str', 3],
 ];
 
 function rowOf(t: TableMeta, stats: { numRows: number; blocks: number; emptyBlocks: number; avgSpace: number; avgRowLen: number; chainCount: number; lastAnalyzed: Date; sampleSize: number } | undefined): Record<string, Cell> {
@@ -37,10 +36,9 @@ function rowOf(t: TableMeta, stats: { numRows: number; blocks: number; emptyBloc
     ROW_MOVEMENT: t.rowMovement === true ? 'ENABLED' : 'DISABLED', GLOBAL_STATS: stats ? 'YES' : 'NO', USER_STATS: 'NO', DURATION: temporary ? (t.onCommit === 'PRESERVE_ROWS' ? 'SYS$SESSION' : 'SYS$TRANSACTION') : null,
     SKIP_CORRUPT: 'DISABLED', MONITORING: temporary ? 'NO' : 'YES', DEPENDENCIES: 'DISABLED', COMPRESSION: partitioned ? null : comp.enabled ? 'ENABLED' : 'DISABLED', COMPRESS_FOR: comp.for ?? null, DROPPED: 'NO',
     READ_ONLY: partitioned ? 'N/A' : t.readOnly === true ? 'YES' : 'NO', SEGMENT_CREATED: partitioned ? 'N/A' : temporary || segmentCreated ? 'YES' : 'NO', RESULT_CACHE: 'DEFAULT', CLUSTERING: 'NO',
-    HAS_IDENTITY: t.columns.some(c => c.identity !== undefined) ? 'YES' : 'NO', CONTAINER_DATA: 'NO', INMEMORY: partitioned ? null : 'DISABLED', DEFAULT_COLLATION: 'USING_NLS_COMP', DUPLICATED: 'N', SYNCHRONOUS_DUPLICATED: 'N',
-    SHARDED: 'N', EXTERNALLY_SHARDED: 'N', EXTERNALLY_DUPLICATED: 'N', EXTERNAL: 'NO', HYBRID: 'NO', CONTAINERS_DEFAULT: 'NO', CONTAINER_MAP: 'NO', EXTENDED_DATA_LINK: 'NO', EXTENDED_DATA_LINK_MAP: 'NO', CONTAINER_MAP_OBJECT: 'NO',
+    HAS_IDENTITY: t.columns.some(c => c.identity !== undefined) ? 'YES' : 'NO', CONTAINER_DATA: 'NO', INMEMORY: partitioned ? null : 'DISABLED', DEFAULT_COLLATION: 'USING_NLS_COMP', DUPLICATED: 'N',
+    SHARDED: 'N', EXTERNAL: 'NO', HYBRID: 'NO', CONTAINERS_DEFAULT: 'NO', CONTAINER_MAP: 'NO', EXTENDED_DATA_LINK: 'NO', EXTENDED_DATA_LINK_MAP: 'NO', CONTAINER_MAP_OBJECT: 'NO',
     MEMOPTIMIZE_READ: partitioned ? 'N/A' : 'DISABLED', MEMOPTIMIZE_WRITE: partitioned ? 'N/A' : 'DISABLED', HAS_SENSITIVE_COLUMN: 'NO', ADMIT_NULL: 'NO', DATA_LINK_DML_ENABLED: 'NO', LOGICAL_REPLICATION: 'ENABLED',
-    STAGING: 'NO', ROW_CHANGE_TRACKING: 'NO', HAS_RESERVABLE_COLUMN: 'NO', POSTCOMMIT_DUPLICATED: 'NO',
   };
 }
 

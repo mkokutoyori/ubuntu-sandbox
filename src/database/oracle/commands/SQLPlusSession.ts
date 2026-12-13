@@ -266,7 +266,7 @@ export interface SqlPlusFileIO {
  * to the SQL path: its spec form (AS OBJECT/TABLE OF/VARRAY) carries
  * no PL/SQL body and executes as a single statement here.
  */
-const STORED_UNIT_START = /^CREATE\s+(OR\s+REPLACE\s+)?(EDITIONABLE\s+|NONEDITIONABLE\s+)?(PROCEDURE|FUNCTION|PACKAGE(\s+BODY)?|TRIGGER)\b/i;
+const STORED_UNIT_START = /^CREATE\s+(OR\s+REPLACE\s+)?(EDITIONABLE\s+|NONEDITIONABLE\s+)?(PROCEDURE|FUNCTION|PACKAGE(\s+BODY)?|TRIGGER|TYPE(\s+BODY)?)\b/i;
 const ANONYMOUS_BLOCK_START = /^(BEGIN|DECLARE)\b/i;
 
 function bufferLineRange(selector: string, lineCount: number, currentLine: number): { first: number; last: number } | { refusal: string } {
@@ -2782,8 +2782,11 @@ export class SQLPlusSession {
       } else if (col.type === 'NUMBER' && col.scale !== undefined && col.scale !== 0) {
         typeStr += `(38,${col.scale})`;
       }
+      if (col.type === 'UROWID' && (col.precision === undefined || col.precision === 4000)) typeStr = 'ROWID';
       const prefix = numbered ? `${String(lineNumber).padStart(5)}      ` : ' ';
-      output.push(`${prefix}${padToWidth(col.name, shownNameWidth + 1)}${padToWidth(nullable, 9)}${typeStr}`);
+      const typeLines = Array.from({ length: Math.max(1, Math.ceil(typeStr.length / typeWidth)) }, (_, i) => typeStr.slice(i * typeWidth, (i + 1) * typeWidth));
+      output.push(`${prefix}${padToWidth(col.name, shownNameWidth + 1)}${padToWidth(nullable, 9)}${typeLines[0]}`);
+      for (const continuation of typeLines.slice(1)) output.push(`${prefix.replace(/\S/g, ' ')}${' '.repeat(shownNameWidth + 1 + 9)}${continuation}`);
     }
     return { output: [...this.tabbed(output), ''], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
   }

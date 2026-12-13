@@ -51,7 +51,7 @@ import { hiddenColumnNamesFor } from './indexes/IndexColumns';
 import { assertColumnListAvailable, assertCanBecomeVisible, resolveCompressPrefix, refuseIndex } from './indexes/IndexRules';
 import { columnsReferencedBy } from './security/SelectColumnUsage';
 import { SequenceExhausted } from '../engine/storage/BaseStorage';
-import { createSequenceMeta, alterSequenceMeta } from './sequences/SequenceRules';
+import { createSequenceMeta, alterSequenceMeta, discardSequenceCache } from './sequences/SequenceRules';
 import { lobViolationOf } from './executor/LobRestrictions';
 import { type CellValue, type StorageRow, type ColumnMeta as StorageColMeta, type ConstraintMeta, type IndexMeta, type PartitionMeta, type TableMeta, type TriggerMeta } from '../engine/storage/BaseStorage';
 import type { ColumnDataType } from '../engine/catalog/DataType';
@@ -1347,6 +1347,19 @@ export class OracleExecutor extends BaseExecutor {
       case 'TruncateTableStatement': return this.executeTruncate(statement);
       case 'AlterTableStatement': return this.executeAlterTable(statement);
       case 'RenameStatement': {
+        const renamedSchema = this.resolveSchema(statement.schema);
+        const renamedName = statement.name.toUpperCase();
+        if (!this.storage.getTableMeta(renamedSchema, renamedName) && this.storage.sequenceExists(renamedSchema, renamedName)) {
+          if (this.schemaObjectNameUsed(renamedSchema, statement.newName.toUpperCase())) this.refuse(ORACLE_ERRORS.ORA_00955);
+          this.storage.renameSequence(renamedSchema, renamedName, statement.newName);
+          discardSequenceCache(this.storage.getSequence(renamedSchema, statement.newName)!);
+          const issued = this._sessionCurrval.get(`${renamedSchema}.${renamedName}`);
+          if (issued !== undefined) {
+            this._sessionCurrval.delete(`${renamedSchema}.${renamedName}`);
+            this._sessionCurrval.set(`${renamedSchema}.${statement.newName.toUpperCase()}`, issued);
+          }
+          return emptyResult('Table renamed.');
+        }
         if (!this.storage.getTableMeta(this.resolveSchema(statement.schema), statement.name.toUpperCase())) throw oracleFailure(ORACLE_ERRORS.ORA_04043, statement.name.toUpperCase());
         this.executeAlterTable({
           type: 'AlterTableStatement', position: statement.position, schema: statement.schema, name: statement.name,
@@ -4464,10 +4477,8 @@ export class OracleExecutor extends BaseExecutor {
         if (this.evaluateCondition(stmt.on, combinedRow, combinedCols)) {
           matched = true;
           if (stmt.whenMatched && (!stmt.whenMatched.where || this.evaluateCondition(stmt.whenMatched.where, combinedRow, combinedCols))) {
-            if (touchedTargets.has(targetRows[tIdx]) || current[tIdx] === null) {
-              const dataObjectId = (this.catalog as OracleCatalog).objectIdOf(targetSchema, targetName) ?? 0;
-              throw oracleFailure(ORACLE_ERRORS.ORA_30926, encodeRowid(dataObjectId, serialOf(`${targetSchema}.${targetName}`, targetRows[tIdx])));
-            }
+            if (current[tIdx] === null) throw oracleFailure(ORACLE_ERRORS.ORA_08006);
+            if (touchedTargets.has(targetRows[tIdx])) throw oracleFailure(ORACLE_ERRORS.ORA_30926);
             touchedTargets.add(targetRows[tIdx]);
             const newRow = [...current[tIdx]!];
             for (const assign of stmt.whenMatched.assignments) {
@@ -4499,7 +4510,6 @@ export class OracleExecutor extends BaseExecutor {
               current[tIdx] = null;
             }
           }
-          break;
         }
       }
 
@@ -6138,6 +6148,7 @@ export class OracleExecutor extends BaseExecutor {
           throw new OracleError(957, 'duplicate column name');
         }
         target.name = newUpper;
+        this.catalog.renameColumnComment(schema, tableName, oldUpper, newUpper);
         const renamed = (columns: readonly string[]): string[] => columns.map(name => (name === oldUpper ? newUpper : name));
         const renamedInText = (text: string): string => text.split(/('(?:[^']|'')*')/).map((part, index) => (index % 2 === 1 ? part : part.replace(new RegExp(`(?<![\\w$#"])"?${oldUpper}"?(?![\\w$#"])`, 'gi'), `"${newUpper}"`))).join('');
         for (const constraint of meta.constraints) {
@@ -6228,6 +6239,8 @@ export class OracleExecutor extends BaseExecutor {
         if (!action.updateIndexes) this.invalidateGlobalIndexes(schema, tableName);
       } else if (action.action === 'RENAME_PARTITION') {
         this.partitions.renamePartition(this.requireTableMeta(schema, tableName), action.oldName, action.forExprs, action.newName);
+      } else if (action.action === 'MODIFY_PARTITION') {
+        this.partitions.targetMatcher(this.requireTableMeta(schema, tableName), action.name, action.forExprs);
       } else if (action.action === 'MOVE_PARTITION') {
         this.partitions.movePartition(this.requireTableMeta(schema, tableName), action.name, action.forExprs, action.tablespace);
         if (!action.updateIndexes) this.invalidateGlobalIndexes(schema, tableName);
@@ -6362,6 +6375,7 @@ export class OracleExecutor extends BaseExecutor {
       if (affected.some(c => c.columns.length > 1)) this.refuse(ORACLE_ERRORS.ORA_12991);
     }
     for (const constraint of affected) this.dropConstraintChecked(schema, tableName, constraint, true);
+    this.catalog.dropColumnComment(schema, tableName, columnName);
     for (const index of this.storage.getIndexes(schema)) {
       if (index.tableName === tableName && index.columns.some(column => column.toUpperCase() === columnName)) this.storage.dropIndex(schema, index.name);
     }
@@ -6416,6 +6430,14 @@ export class OracleExecutor extends BaseExecutor {
     const fail = (template: string): never => { throw this.positionedFailure(offset, template); };
     const before = existing.dataType;
     const familyChanged = this.columnTypeFamily(before) !== this.columnTypeFamily(changed);
+    const columnName = existing.name.toUpperCase();
+    const functionalIndexOnColumn = this.storage.getIndexes(schema, tableName).some(index =>
+      index.columns.some((column, position) => {
+        const expression = index.expressions?.[position];
+        if (expression != null) return new RegExp(`(?<![A-Z0-9_$#])${columnName.replace(/[$#]/g, '\\$&')}(?![A-Z0-9_$#])`).test(expression);
+        return column.toUpperCase() === columnName && index.descending?.[position] === true;
+      }));
+    if (functionalIndexOnColumn) fail(ORACLE_ERRORS.ORA_30556);
     if (familyChanged && meta.constraints.some(c => c.type === 'CHECK' && c.columns.includes(existing.name))) fail(ORACLE_ERRORS.ORA_01463);
     const index = meta.columns.indexOf(existing);
     const values = this.storage.getRows(schema, tableName).map(row => row[index]).filter(value => value !== null && value !== undefined);

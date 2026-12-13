@@ -5683,6 +5683,8 @@ ORA-00942, ORA-01722, ORA-00001, ORA-00979 and ORA-30562 now speak 19c (measured
 
 Measured in battery b87 against Oracle 19.9: a boolean operand of `||` (`a.exists(2) || ''`) is `PLS-00306: wrong number or types of arguments in call to '||'`; a field a cursor FOR loop record does not have (`r.nope`) is `PLS-00302: component 'NOPE' must be declared`; a FORALL whose DML uses the index outside a subscript is `PLS-00430` + `PLS-00435`; `OPEN` of an already open declared cursor adds `ORA-06512: at line <declaration line>` before the line of the OPEN. The simulator runs all four. Not closed: the compile pass has no expression typing for PL/SQL blocks.
 
+Measured again in battery b143 (19.9): in an ANONYMOUS block, every reference to an undeclared name — `n := foo;`, `n := foo.bar;`, `foo.count`, `foo(1)`, `foo.bar(1)`, an argument of `put_line`, an `IF` condition, a `FOR ... IN 1..foo.count` bound, a `SELECT foo.count INTO` — is refused before the block runs with `ORA-06550: line L, column C: PLS-00201: identifier 'FOO[.BAR]' must be declared` and `ORA-06550: line L, column S: PL/SQL: Statement ignored` (the caret under the name, the dotted name reported whole); the simulator runs the block and fails at the first use with `ORA-00904: "FOO": invalid identifier` + `ORA-06512: at line 1`. Stored units have a regex-based check (`unitSource.ts` `semanticErrors`) that covers assignments, calls, IF/WHILE conditions only. Not closed: the right fix is one scope-resolving pass over the PlsqlAst shared by anonymous blocks and stored units, replacing the regexes.
+
 ## [oracle-scheduler] DBMS_SCHEDULER corners measured on 19.9 and not reproduced
 
 Measured in batteries b89-b92: a PLSQL_BLOCK action `begin insert into t values (4); end` (no final semicolon) is refused by 19.9 with PLS-00103 at run time and the simulator runs it; the wrapper Oracle builds around the action puts the column of its ORA-06550 errors near 780, the simulator reports columns of the action itself; `run_job` with `use_current_session => FALSE` starts the job in a slave and its run-details row may appear after the next query, where the simulator is synchronous; the `BYMONTH`, `BYMONTHDAY`, `BYMINUTE`, `BYSECOND` and `INTERVAL` value errors of `repeat_interval` were not measured, so they still fail only at the first run (ORA-27419).
@@ -5741,3 +5743,14 @@ Measured on 19.9 (8 KB blocks, ASSM, PCTFREE 10, one NUMBER and one VARCHAR2(w) 
 ## [oracle-hash-functions] ORA_HASH, DBMS_UTILITY.GET_HASH_VALUE, DBMS_CRYPTO.HASH in SQL, UTL_I18N.RAW_TO_CHAR
 
 Measured on 19c 19.9 (b132): `ora_hash('abc')` = 1194017796, `ora_hash('abc',10,5)` = 8, `dbms_utility.get_hash_value('abc',1,1000)` = 797 are ORA-00904 here; the algorithms are undocumented, so none is guessed (rule 8). `dbms_crypto.hash(raw,2)` answers in SQL on the real server while the simulator only serves it from PL/SQL through the package registry; `utl_i18n.raw_to_char` is missing. Not closed: the SQL evaluator does not consult `builtinPackageRegistry`.
+
+## [oracle-rename-objects] RENAME of views and private synonyms; ORA-08004 caret
+
+Measured on 19c 19.9 (b135/b137): `RENAME old TO new` answers `Table renamed.` for a table, a view, a sequence and a private synonym; the simulator renames tables and sequences only, a view or a synonym is ORA-04043. The caret of ORA-08004 in a plain SELECT moves with the cursor's history on the real server (column 1, the expression, or the table), so it is not modelled.
+
+## [oracle-profile-rollover-release] PASSWORD_ROLLOVER_TIME is listed by DBA_PROFILES
+
+Measured on 19c 19.9 (b138): `DBA_PROFILES` has no `PASSWORD_ROLLOVER_TIME` row (the limit came with release update 19.12) and the simulator lists it, with the rollover itself implemented (`PasswordManager`, `SecurityEngine`). Everything else of the user, profile, role, quota and grant battery matched. Not closed: hiding the row would leave an enforced limit invisible, removing the feature is a decision for the release the simulator announces.
+
+## [oracle-modify-partition-attributes] ALTER TABLE MODIFY PARTITION clauses are validated, not applied
+Measured against 19.9 (b151): `MODIFY PARTITION px …` now refuses a missing partition (ORA-02149) but the attributes after the name (READ ONLY, INDEXING, COMPRESS, DEFAULT ATTRIBUTES, ADD/DROP VALUES, REBUILD UNUSABLE LOCAL INDEXES) are consumed without effect. `MODIFY SUBPARTITION` and `MODIFY LOB` are still swallowed whole. Not closed: needs a per-partition read-only flag read by DML and the partition views.
