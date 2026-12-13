@@ -250,6 +250,7 @@ export const ORACLE_ERRORS = {
   ORA_01439: 'ORA-01439: column to be modified must be empty to change datatype',
   ORA_01440: 'ORA-01440: column to be modified must be empty to decrease precision or scale',
   ORA_01441: 'ORA-01441: cannot decrease column length because some value is too big',
+  ORA_30556: 'ORA-30556: either functional or bitmap join index is defined on the column to be modified',
   ORA_01463: 'ORA-01463: cannot modify column datatype with current constraint(s)',
   ORA_02270: 'ORA-02270: no matching unique or primary key for this column-list',
   ORA_02275: 'ORA-02275: such a referential constraint already exists in the table',

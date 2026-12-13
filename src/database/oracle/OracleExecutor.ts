@@ -6428,6 +6428,14 @@ export class OracleExecutor extends BaseExecutor {
     const fail = (template: string): never => { throw this.positionedFailure(offset, template); };
     const before = existing.dataType;
     const familyChanged = this.columnTypeFamily(before) !== this.columnTypeFamily(changed);
+    const columnName = existing.name.toUpperCase();
+    const functionalIndexOnColumn = this.storage.getIndexes(schema, tableName).some(index =>
+      index.columns.some((column, position) => {
+        const expression = index.expressions?.[position];
+        if (expression != null) return new RegExp(`(?<![A-Z0-9_$#])${columnName.replace(/[$#]/g, '\\$&')}(?![A-Z0-9_$#])`).test(expression);
+        return column.toUpperCase() === columnName && index.descending?.[position] === true;
+      }));
+    if (functionalIndexOnColumn) fail(ORACLE_ERRORS.ORA_30556);
     if (familyChanged && meta.constraints.some(c => c.type === 'CHECK' && c.columns.includes(existing.name))) fail(ORACLE_ERRORS.ORA_01463);
     const index = meta.columns.indexOf(existing);
     const values = this.storage.getRows(schema, tableName).map(row => row[index]).filter(value => value !== null && value !== undefined);
