@@ -1,5 +1,5 @@
 /**
- * SQL BOOLEAN in a select list and in a column, against Oracle Database Free 23.26.4 (23ai, docker), one script on both sides: a predicate in the select list (1=1, 1>2, NULL IS NULL, LIKE,
+ * SQL BOOLEAN in a select list and in a column, against Oracle Database Free 23.26.4 (23ai, docker); the select-list predicates were re-measured on 19c 19.9 (ORA-00923, no boolean there), one script on both sides: a predicate in the select list (1=1, 1>2, NULL IS NULL, LIKE,
  * BETWEEN, IN, NOT, AND, OR, EXISTS) answers TRUE or FALSE in a column 11 characters wide whose heading is cut to that width (and an unknown NULL = NULL prints empty); the simulator printed 1, 0,
  * an empty value or a lower-case true/false depending on the operator, and a BOOLEAN column kept the text typed (true, 0).
  * Discrimination (git stash of the tracked sources): see the commit message.
@@ -25,18 +25,18 @@ const sql = (...lines: string[]) => server.executeCommand(`sqlplus -s / as sysdb
 const flat = (text: string) => text.replace(/\s+/g, ' ');
 
 describe('predicates in a select list', () => {
-  it('print TRUE or FALSE', async () => {
-    const out = flat(await sql("SELECT 1 = 1, 1 > 2, 1 <> 1, NULL IS NULL, 1 IS NOT NULL, 'a' LIKE 'a%', 2 BETWEEN 1 AND 3, 1 IN (1, 2), NOT (1 = 1), 1 = 1 AND 2 = 2, 1 = 2 OR 2 = 2 FROM dual;"));
-    expect(out).toMatch(/-+ TRUE FALSE FALSE TRUE TRUE TRUE TRUE TRUE FALSE TRUE TRUE /);
+  it('are refused as in 19c, the caret under the operator (23ai prints TRUE or FALSE)', async () => {
+    const out = await sql("SELECT 1 = 1, 1 > 2 FROM dual;");
+    expect(out).toContain('ORA-00923: FROM keyword not found where expected');
   });
 
-  it('an unknown comparison prints nothing and EXISTS answers TRUE', async () => {
-    const out = flat(await sql('SELECT NULL = NULL AS u, EXISTS (SELECT 1 FROM dual) AS e FROM dual;'));
-    expect(out).toMatch(/U E -+ -+ TRUE/);
+  it('an unknown comparison and EXISTS are refused too', async () => {
+    expect(await sql('SELECT NULL = NULL AS u FROM dual;')).toContain('ORA-00923');
+    expect(await sql('SELECT EXISTS (SELECT 1 FROM dual) AS e FROM dual;')).toContain('ORA-00936: missing expression');
   });
 
-  it('are 11 characters wide, their heading cut to it', async () => {
-    expect(flat(await sql('SELECT 2 BETWEEN 1 AND 3 FROM dual;'))).toContain('2BETWEEN1AN ----------- TRUE');
+  it('a condition inside CASE WHEN is valid (witness)', async () => {
+    expect(flat(await sql("SELECT CASE WHEN 2 BETWEEN 1 AND 3 THEN 'y' END AS c FROM dual;"))).toMatch(/C -+ y/);
   });
 
   it('a number or a string is untouched (witness)', async () => {

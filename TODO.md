@@ -5722,3 +5722,14 @@ Measured on 19.9, not closed:
 - `storedValueLength` counts the Oracle NUMBER mantissa as ceil(digits/2) without aligning pairs on the decimal point (120 is 1|20, two bytes, not one), 81 bytes in 114851 on the 5000-row capture;
 - `BR_ROWS_LEN` is 13 bytes per branch row, real values are 17.8 and 10.9 (prefix truncation);
 - `ROWS_PER_KEY` and `BLKS_GETS_PER_ACCESS` are IEEE doubles, the real server prints 40 digits.
+
+## [sqlplus-accept-in-script] ACCEPT reads the next input line
+
+Measured on 19.9: in a script piped to SQL*Plus, `ACCEPT y PROMPT 'x'` reads its value from the input stream, i.e. the NEXT line of the script, which is therefore not executed as a command (the rest of the script after it ran with the shifted input in the real capture). The simulator's ACCEPT does not consume a following script line. Not closed because the script runner would need an input-line source shared with the prompt.
+
+## [oracle-table-blocks-model] Table block counts of DBMS_STATS / ANALYZE and the rowid block number
+
+Measured on 19.9 (8 KB blocks, ASSM, PCTFREE 10, one NUMBER and one VARCHAR2(w) column filled by one INSERT … SELECT):
+- rows per block is floor(7273 / (AVG_ROW_LEN + 5)): 100000 rows of AVG_ROW_LEN 56 fill 839 blocks (119 rows each), 10000 rows of 15 fill 28, 10000 rows of 205 fill 295. `BlockModel.tableDataBlocks` uses 7372 and the simulator's ROWID encoder (`RowId.encodeRowid`) puts 100 rows in every block starting at block 128, so `DBMS_ROWID.ROWID_BLOCK_NUMBER` counts 10 distinct blocks for 1000 rows of 58 bytes where the real server has 9;
+- `USER_TABLES.BLOCKS` is the data blocks plus 0 to 3 ASSM bitmap blocks that no capture lets us predict (1000 rows of 55: 9 used, 12 reported; 10000 rows of 205: 295 and 295), the simulator reports the data blocks alone; `EMPTY_BLOCKS` and `AVG_SPACE` after ANALYZE (3 and 3088 for the 1000 rows of 58) are not modelled either (the simulator answers 6 and 1449);
+- `USER_SEGMENTS.BLOCKS` follows the extent ladder (8, 16, 32, 48, 384, 896 blocks measured) which `allocateExtents` already reproduces.

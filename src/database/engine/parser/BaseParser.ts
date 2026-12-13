@@ -14,6 +14,8 @@
 import { RESERVED_WORDS, SEMI_RESERVED_WORDS, WORDS_THAT_FOLLOW_A_SELECT_ITEM } from './ReservedWords';
 import { Token, TokenType } from '../lexer/Token';
 import { ParserError } from './ParserError';
+
+const COMPARISON_OPERATORS = new Set(['=', '<', '>', '<=', '>=', '<>', '!=', '^=']);
 import type {
   Statement, Expression, SelectStatement, SelectItem, OrderByItem,
   TableRef, JoinClause, TableReference, Assignment,
@@ -252,6 +254,7 @@ export abstract class BaseParser {
 
     const textStart = this.pos;
     const expr = this.parseExpression();
+    this.rejectConditionInSelectList(expr, this.tokens[textStart].type === TokenType.LPAREN && this.tokens[this.pos - 1].type === TokenType.RPAREN && this.wrapsWholeItem(textStart));
     const writtenText = this.tokens.slice(textStart, this.pos)
       .map(t => (t.type === TokenType.STRING_LITERAL && !t.value.startsWith("'") ? `'${t.value.replace(/'/g, "''")}'` : t.value))
       .join('').replace(/\s+/g, '').toUpperCase();
@@ -269,6 +272,30 @@ export abstract class BaseParser {
       alias = this.advance().value.slice(1, -1); // Remove quotes
     }
     return { type: 'SelectItem', position: pos, expr, alias, sourceText };
+  }
+
+  private wrapsWholeItem(start: number): boolean {
+    let depth = 0;
+    for (let i = start; i < this.pos; i++) {
+      if (this.tokens[i].type === TokenType.LPAREN) depth++;
+      else if (this.tokens[i].type === TokenType.RPAREN) depth--;
+      if (depth === 0 && i < this.pos - 1) return false;
+    }
+    return depth === 0;
+  }
+
+  private rejectConditionInSelectList(expr: Expression, parenthesized: boolean): void {
+    if (expr.type === 'UnaryExpr' && (expr.operator === 'NOT' || expr.operator === 'EXISTS')) {
+      throw new ParserError('Unexpected token in expression', expr.position);
+    }
+    let target: Expression = expr.type === 'ParenExpr' ? expr.expr : expr;
+    while (target.type === 'BinaryExpr' && (target.operator === 'AND' || target.operator === 'OR')) target = target.left;
+    const isCondition = (target.type === 'BinaryExpr' && COMPARISON_OPERATORS.has(target.operator))
+      || target.type === 'IsNullExpr' || target.type === 'BetweenExpr' || target.type === 'InExpr' || target.type === 'LikeExpr' || target.type === 'QuantifiedExpr';
+    if (!isCondition) return;
+    if (parenthesized) throw new ParserError('Expected RPAREN', target.position);
+    const token = this.tokens.find(t => t.position === target.position) ?? this.current();
+    throw new ParserError(`Unexpected token: ${token.value}`, target.position);
   }
 
   protected foldUnquotedAlias(alias: string): string { return alias; }
