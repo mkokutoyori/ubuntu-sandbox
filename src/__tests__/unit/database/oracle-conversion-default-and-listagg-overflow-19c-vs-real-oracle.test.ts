@@ -1,6 +1,6 @@
 // Measured against Oracle 19.9: TO_NUMBER/TO_DATE ... DEFAULT x ON CONVERSION ERROR and
 // LISTAGG ... ON OVERFLOW TRUNCATE|ERROR were ORA-00907 in the simulator.
-// 7 of 8 cases fail before the fix; the witness (plain listagg under 4000 bytes) passes either way.
+// 10 of 11 cases fail before the two fixes (the CAST ones are 3 of them); the witness (plain listagg under 4000 bytes) passes either way.
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
 import { resetCounters, MACAddress } from '@/network/core/types';
@@ -54,5 +54,16 @@ describe('conversion defaults and LISTAGG overflow (19c)', () => {
   });
   it('TRUNCATE without count and empty indicator', async () => {
     expect(await sql(long.replace('%s', " on overflow truncate '' without count"))).toContain('3939');
+  });
+  it('CAST default on conversion error', async () => {
+    const out = await sql("select cast('x' as number default 3 on conversion error) from dual;", "select cast('12' as number default 3 on conversion error) from dual;");
+    expect(out).toMatch(/\n\s+3\n/);
+    expect(out).toMatch(/\n\s+12\n/);
+  });
+  it('CAST default is converted with the session date format', async () => {
+    expect(await sql("select cast('x' as date default '2020-02-02' on conversion error) from dual;")).toContain('ORA-01861');
+  });
+  it('CAST default that cannot convert still fails', async () => {
+    expect(await sql("select cast('x' as number default 'q' on conversion error) from dual;")).toContain('ORA-01722');
   });
 });

@@ -11,6 +11,7 @@ import { invalidNumber, missingRelation, oracleFailure } from './OracleFailure';
 import { builtinPackageRegistry } from './packages/PackageRegistry';
 import { SYS_PACKAGE_NAMES } from './naming/SysPackages';
 import { ORACLE_ERRORS, oracleError, oracleErrorCode } from './OracleConfig';
+import { CONVERSION_ERROR_CODES } from './functions/ScalarFunctionEvaluator';
 import type { AuditEntry } from './OracleCatalog';
 import { OracleLexer } from './OracleLexer';
 import { OracleParser } from './OracleParser';
@@ -37,7 +38,7 @@ import type { Statement, SelectStatement, InsertStatement, UpdateStatement, Dele
   CreateViewStatement, DropViewStatement,
   CommitStatement, RollbackStatement,
   MergeStatement, WithClause, ConnectByClause, ExplainPlanStatement, CreateTriggerStatement, DropTriggerStatement,
-  Expression, IdentifierExpr, LiteralExpr, BinaryExpr, UnaryExpr, FunctionCallExpr, SequenceExpr,
+  Expression, TypeSpec, IdentifierExpr, LiteralExpr, BinaryExpr, UnaryExpr, FunctionCallExpr, SequenceExpr,
   StarExpr, IsNullExpr, BetweenExpr, InExpr, TupleExpr, TableReference, LikeExpr, CaseExpr, SelectItem, SubqueryExpr,
   OrderByItem,
   CreateSynonymStatement, DropSynonymStatement, AlterSequenceStatement, AlterIndexStatement,
@@ -3704,6 +3705,14 @@ export class OracleExecutor extends BaseExecutor {
       }
       default: return null;
     }
+  }
+
+  private castOperand(operand: CellValue, source: Expression, targetType: TypeSpec, columns: StorageColMeta[]): CellValue {
+    if (targetType.name.toUpperCase() === 'DATE' && typeof operand === 'string' && isCharacterType(this.typeOfExpression(source, columns))) {
+      const session = this.context.session as { nlsDateFormat?: string } | undefined;
+      return parseDateText(operand, tokenizeDateInputFormat(session?.nlsDateFormat ?? 'DD-MON-RR'));
+    }
+    return this.castValue(operand, targetType.name.toUpperCase(), targetType);
   }
 
   private evaluateStatisticalAggregate(name: string, expr: FunctionCallExpr, groupRows: StorageRow[], columns: StorageColMeta[]): CellValue {
@@ -7411,13 +7420,17 @@ export class OracleExecutor extends BaseExecutor {
       case 'CastExpr': {
         const operand = this.evaluateExpression(expr.expr, row, columns);
         try {
-          if (expr.targetType.name.toUpperCase() === 'DATE' && typeof operand === 'string' && isCharacterType(this.typeOfExpression(expr.expr, columns))) {
-            const session = this.context.session as { nlsDateFormat?: string } | undefined;
-            return parseDateText(operand, tokenizeDateInputFormat(session?.nlsDateFormat ?? 'DD-MON-RR'));
-          }
-          return this.castValue(operand, expr.targetType.name.toUpperCase(), expr.targetType);
+          return this.castOperand(operand, expr.expr, expr.targetType, columns);
         } catch (error) {
           if (!(error instanceof OracleError) || error.position !== undefined) throw error;
+          if (expr.conversionDefault !== undefined && CONVERSION_ERROR_CODES.has(oracleErrorCode(error.message))) {
+            try {
+              return this.castOperand(this.evaluateExpression(expr.conversionDefault, row, columns), expr.conversionDefault, expr.targetType, columns);
+            } catch (failure) {
+              if (failure instanceof OracleError && failure.position === undefined) throw new OracleError(oracleErrorCode(failure.message), failure.message, expr.conversionDefault.position.offset);
+              throw failure;
+            }
+          }
           throw new OracleError(oracleErrorCode(error.message), error.message, expr.expr.position.offset);
         }
       }
