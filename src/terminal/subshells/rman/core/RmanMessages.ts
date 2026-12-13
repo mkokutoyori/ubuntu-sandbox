@@ -149,6 +149,8 @@ export const RMAN_ERRORS = {
   RMAN_06556: 'RMAN-06556: datafile 1 must be restored from backup older than SCN %s',
   RMAN_06054: 'RMAN-06054: media recovery requesting unknown archived log for thread 1 with sequence 1 and starting SCN of %s',
   RMAN_06149: 'RMAN-06149: cannot BACKUP DATABASE in NOARCHIVELOG mode',
+  RMAN_06018: 'RMAN-06018: duplicate operand specified in backup specification: %s',
+  RMAN_06580: 'RMAN-06580: the FPERSET option cannot be used with AS COPY',
   RMAN_06171: 'RMAN-06171: not connected to recovery catalog',
   RMAN_06171_TARGET: 'RMAN-06171: not connected to target database',
   RMAN_06172: 'RMAN-06172: no AUTOBACKUP found or specified handle is not a valid copy or piece',

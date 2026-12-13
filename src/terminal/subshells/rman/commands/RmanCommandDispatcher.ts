@@ -85,9 +85,15 @@ const STATEMENT_SYNONYMS: ReadonlyArray<readonly [RegExp, string]> = [
   [/^(BACKUP)\s+DEVICE\s+TYPE\s+DISK\s+/i, '$1 '],
 ];
 
+function filesPerSetClausesLast(text: string): string {
+  if (!/^BACKUP\b/i.test(text)) return text;
+  const clauses = [...text.matchAll(/\s+FILESPERSET\s+\d+\b/gi)].map(match => match[0]);
+  return clauses.length === 0 ? text : text.replace(/\s+FILESPERSET\s+\d+\b/gi, '') + clauses.join('');
+}
+
 function normalizedBackupLine(line: string): string {
-  return STATEMENT_SYNONYMS.reduce((text, [pattern, replacement]) => text.replace(pattern, replacement), logSequenceAliasRemoved(quotedBareTags(line.trim()))).replace(/^(BACKUP)\s+AS\s+(COMPRESSED\s+)?BACKUPSET\s+(.*)$/i,
-    (_, verb: string, compressed: string | undefined, rest: string) => `${verb} ${rest}${compressed ? ' COMPRESSED' : ''}`);
+  return filesPerSetClausesLast(STATEMENT_SYNONYMS.reduce((text, [pattern, replacement]) => text.replace(pattern, replacement), logSequenceAliasRemoved(quotedBareTags(line.trim()))).replace(/^(BACKUP)\s+AS\s+(COMPRESSED\s+)?BACKUPSET\s+(.*)$/i,
+    (_, verb: string, compressed: string | undefined, rest: string) => `${verb} ${rest}${compressed ? ' COMPRESSED' : ''}`));
 }
 
 interface DispatchEntry {
@@ -302,16 +308,16 @@ export class RmanCommandDispatcher {
       { pattern: /^BACKUP COMPRESSED BACKUPSET DATABASE(.*)$/i,    command: new BackupCommand('database', true) },
       { pattern: /^BACKUP NOT BACKED UP (\d+) TIMES DATABASE(.*)$/i, command: new BackupCommand('database', false, true) },
       { pattern: /^BACKUP AS COPY DATABASE(.*)$/i,                 command: new BackupCommand('database',   false, false, true) },
-      { pattern: /^BACKUP AS COPY TABLESPACE ([\w$#]+(?:\s*,\s*[\w$#]+)*)(\s+TAG\b.*|\s+FORMAT\b.*|)$/i,
+      { pattern: /^BACKUP AS COPY TABLESPACE ([\w$#]+(?:\s*,\s*[\w$#]+)*)(\s+TAG\b.*|\s+FORMAT\b.*|\s+FILESPERSET\b.*|)$/i,
                                                                    command: new BackupCommand('tablespace', false, false, true) },
-      { pattern: /^BACKUP AS COPY DATAFILE (\d+(?:\s*,\s*\d+)*)(\s+TAG\b.*|\s+FORMAT\b.*|)$/i,
+      { pattern: /^BACKUP AS COPY DATAFILE (\d+(?:\s*,\s*\d+)*)(\s+TAG\b.*|\s+FORMAT\b.*|\s+FILESPERSET\b.*|)$/i,
                                                                    command: new BackupCommand('datafile',   false, false, true) },
       { pattern: /^BACKUP DATABASE(.*)$/i,                         command: new BackupCommand('database') },
       { pattern: /^BACKUP ARCHIVELOG ALL(.*)$/i,                   command: new BackupCommand('archivelog') },
       { pattern: /^BACKUP ARCHIVELOG ((?:FROM SCN|FROM SEQUENCE|UNTIL SEQUENCE|SEQUENCE) \d+.*)$/i, command: new BackupCommand('archivelog') },
-      { pattern: /^BACKUP TABLESPACE ([\w$#]+(?:\s*,\s*[\w$#]+)*)(\s+PLUS\s+ARCHIVELOG\b.*|\s+TAG\b.*|\s+FORMAT\b.*|\s+MAXSETSIZE\b.*|\s+SECTION\s+SIZE\b.*|\s+COMPRESSED\b.*|\s+KEEP\b.*|\s+DELETE\b.*|\s+INCLUDE\b.*|(?:\s+SKIP\s+(?:READONLY|OFFLINE))+\b.*|\s+NOT\s+BACKED\s+UP\s+SINCE\s+TIME\b.*|\s+NOT\s+BACKED\s+UP\s+\d+\s+TIMES\b.*|)$/i,
+      { pattern: /^BACKUP TABLESPACE ([\w$#]+(?:\s*,\s*[\w$#]+)*)(\s+PLUS\s+ARCHIVELOG\b.*|\s+TAG\b.*|\s+FORMAT\b.*|\s+FILESPERSET\b.*|\s+MAXSETSIZE\b.*|\s+SECTION\s+SIZE\b.*|\s+COMPRESSED\b.*|\s+KEEP\b.*|\s+DELETE\b.*|\s+INCLUDE\b.*|(?:\s+SKIP\s+(?:READONLY|OFFLINE))+\b.*|\s+NOT\s+BACKED\s+UP\s+SINCE\s+TIME\b.*|\s+NOT\s+BACKED\s+UP\s+\d+\s+TIMES\b.*|)$/i,
                                                                    command: new BackupCommand('tablespace') },
-      { pattern: /^BACKUP DATAFILE (\d+(?:\s*,\s*\d+)*)(\s+PLUS\s+ARCHIVELOG\b.*|\s+TAG\b.*|\s+FORMAT\b.*|\s+MAXSETSIZE\b.*|\s+SECTION\s+SIZE\b.*|\s+COMPRESSED\b.*|\s+KEEP\b.*|\s+DELETE\b.*|\s+INCLUDE\b.*|(?:\s+SKIP\s+(?:READONLY|OFFLINE))+\b.*|\s+NOT\s+BACKED\s+UP\s+SINCE\s+TIME\b.*|\s+NOT\s+BACKED\s+UP\s+\d+\s+TIMES\b.*|)$/i,
+      { pattern: /^BACKUP DATAFILE (\d+(?:\s*,\s*\d+)*)(\s+PLUS\s+ARCHIVELOG\b.*|\s+TAG\b.*|\s+FORMAT\b.*|\s+FILESPERSET\b.*|\s+MAXSETSIZE\b.*|\s+SECTION\s+SIZE\b.*|\s+COMPRESSED\b.*|\s+KEEP\b.*|\s+DELETE\b.*|\s+INCLUDE\b.*|(?:\s+SKIP\s+(?:READONLY|OFFLINE))+\b.*|\s+NOT\s+BACKED\s+UP\s+SINCE\s+TIME\b.*|\s+NOT\s+BACKED\s+UP\s+\d+\s+TIMES\b.*|)$/i,
                                                                    command: new BackupCommand('datafile')   },
       { pattern: /^BACKUP SPFILE(.*)$/i,                           command: new BackupCommand('spfile')     },
       { pattern: /^(BACKUP (?:RECOVERY AREA|DB_RECOVERY_FILE_DEST)(?:\s.*)?)$/i,   command: new BackupCommand('recoveryArea') },

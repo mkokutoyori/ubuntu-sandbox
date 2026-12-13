@@ -42,6 +42,7 @@ import { formatElapsed, formatFailureTime, formatOracleDate, generatePieceName, 
 import type { OmfBackupKind } from '@/database/oracle/storage/OracleManagedFiles';
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError } from '@/database/oracle/OracleConfig';
 import { NO_ARCHIVED_LOG, NO_BACKUP_SET, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY } from '../core/datafileCopyListing';
+import { groupDatafilesPerSet } from '../core/datafileSetGrouping';
 import { snapshotControlfilePath } from '../core/snapshotControlfile';
 import { resolveFormatSpec } from '../core/formatSpec';
 import { renderBackupPieceImage, parseBackupPieceImage } from '../core/BackupPieceImage';
@@ -294,7 +295,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       return err(rmanStack(RMAN_ERRORS.RMAN_06149));
     }
 
-    let datafiles = this._selectedDatafiles(params);
+    let datafiles = params.asCopy === 'true' ? this._selectedDatafiles(params) : [...this._selectedDatafiles(params)].sort((a, b) => b.sizeBytes - a.sizeBytes || a.fileNo - b.fileNo);
     if (!isArchivelog && (params.skipReadOnly === 'true' || params.skipOffline === 'true' || params.notBackedUpSince !== undefined || params.notBackedUpNTimes !== undefined)) {
       const offline = params.skipOffline === 'true' ? datafiles.filter(df => df.offline === true) : [];
       const readOnly = params.skipReadOnly === 'true' ? datafiles.filter(df => df.readOnly === true && !offline.includes(df)) : [];
@@ -331,6 +332,22 @@ export class RmanJobEngine implements IRmanJobEngine {
       if (compromised.length > 0) this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'skip_warning', pct: 6, message: compromised.map(name => rmanMessage(RMAN_ERRORS.RMAN_06060, name)).join('\n') });
       this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'start_backup', pct: 10, message: `channel ORA_DISK_1: starting${compressed ? ' compressed' : ''} full datafile backup set` });
       this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'specify_files', pct: 20, message: 'channel ORA_DISK_1: specifying datafile(s) in backup set' });
+    }
+    const filesPerSet = params.filesPerSet === undefined ? 0 : Number(params.filesPerSet);
+    if (filesPerSet > 0 && !isControlfile && !isSpfile && !isArchivelog && params.asCopy !== 'true') {
+      const groups = groupDatafilesPerSet(datafiles, filesPerSet);
+      if (groups.length > 1) {
+        const opening = job.steps.length > 0
+          ? job.steps.map(step => step.message).filter(message => /^channel ORA_DISK_1: (starting|specifying)\b/.test(message))
+          : [`channel ORA_DISK_1: starting${compressed ? ' compressed' : ''} full datafile backup set`, 'channel ORA_DISK_1: specifying datafile(s) in backup set'];
+        const { filesPerSet: _grouping, skipReadOnly: _readOnly, skipOffline: _offline, notBackedUpSince: _since, notBackedUpNTimes: _times, ...rest } = params;
+        for (const [index, group] of groups.entries()) {
+          if (index > 0) this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'next_set', pct: 20, message: opening.join('\n') });
+          const done = this._doBackup({ ...job, params: { ...rest, tag: tag.label, fileNo: group.map(file => file.fileNo).join(',') } }, channelId, what);
+          if (!done.ok) return done;
+        }
+        return ok(undefined);
+      }
     }
     // `%f` et `%N` ne valent que pour une COPIE IMAGE, qui porte un seul
     // fichier : un jeu de sauvegarde en couvre plusieurs, et il n'y
