@@ -150,6 +150,23 @@ export function switchDatafileOutsideBlockError(statement: string): RmanError | 
   return all === null ? null : wordError(all[1], 'double-quoted-string, integer, single-quoted-string', text.length - all[1].length + 1);
 }
 
+const BLOCKRECOVER_WORDS = 'allow, archivelog, auxiliary, check, clear, corruption, datafile, datapump, delete, drop, dump, exclude, file_name_convert, from, frompreplugin, from service, nonlogged, noparallel, noredo, notableimport, parallel, pfile, plugin dblink, plugin file, preview, remap, restore, section, skip offline, skip readonly, tablespace, test, to, undo, using, validate, comma, ;';
+const BLOCKRECOVER_FROM_WORDS = 'allow, archivelog, auxiliary, check, clear, datapump, delete, drop, dump, exclude, file_name_convert, from, frompreplugin, from service, nonlogged, noparallel, noredo, notableimport, parallel, pfile, plugin dblink, plugin file, preview, remap, restore, section, skip offline, skip readonly, test, undo, using, validate, comma, ;';
+
+export function blockrecoverTailError(statement: string): RmanError | null {
+  const text = statement.trim().replace(/;$/, '');
+  const end = text.length + 1;
+  if (/^BLOCKRECOVER\s+DATAFILE\s+\d+\s+BLOCK$/i.test(text)) return identifierError(';', 'integer', end);
+  if (/^BLOCKRECOVER\s+DATAFILE\s+\d+\s+BLOCK\s+\d+\s+FROM\s+TAG$/i.test(text)) return identifierError(';', 'like, double-quoted-string, identifier, single-quoted-string, ', end);
+  const plain = /^BLOCKRECOVER\s+DATAFILE\s+\d+\s+BLOCK\s+\d+\s+([A-Za-z_]\w*)$/i.exec(text);
+  const fromSet = /^BLOCKRECOVER\s+DATAFILE\s+\d+\s+BLOCK\s+\d+\s+FROM\s+BACKUPSET\s+([A-Za-z_]\w*)$/i.exec(text);
+  const found = fromSet ?? plain;
+  if (found === null) return null;
+  const list = fromSet === null ? BLOCKRECOVER_WORDS : BLOCKRECOVER_FROM_WORDS;
+  if (list.split(',').map(item => item.trim().split(/\s+/)[0]).includes(found[1].toLowerCase())) return null;
+  return wordError(found[1], list, end - found[1].length);
+}
+
 export function recoverableArchivelogTailError(statement: string): RmanError | null {
   const head = /^LIST\s+RECOVERABLE\s+ARCHIVELOG\s+ALL\s+([^\s;]+)/i.exec(statement.trim());
   return head === null ? null : wordError(head[1], ';', head[0].length - head[1].length + 1);
@@ -312,7 +329,7 @@ function wordError(word: string, list: string, column: number): RmanError {
 }
 
 export function statementGateError(statement: string): RmanError | null {
-  return controlfileCopyKeywordError(statement) ?? showTrailingError(statement) ?? configureSyntaxError(statement) ?? untilClauseError(statement) ?? backupStrayWordError(statement) ?? strayWordAfterPrefixError(statement);
+  return controlfileCopyKeywordError(statement) ?? blockrecoverTailError(statement) ?? showTrailingError(statement) ?? configureSyntaxError(statement) ?? untilClauseError(statement) ?? backupStrayWordError(statement) ?? strayWordAfterPrefixError(statement);
 }
 
 function withoutWords(error: RmanError, words: readonly string[]): RmanError {
