@@ -3,8 +3,8 @@
  * the one of LIST COPY without the `no datafile copy` notice: `specification does not match any control file copy in the repository`, the `List of Datafile Copies` table and the
  * `List of Archived Log Copies` section; `of datafile n` / `of tablespace t` / `of database` print the copy table alone, with no copy they print nothing at all; `of controlfile` prints the
  * control file notice; `recoverable tag 't'` prints the control file notice then the copies of that tag and no archived log section. The simulator answered `unknown command` as soon as one
- * copy existed. Not measured: `of controlfile` with a control file copy present, `list expired copy recoverable` (the real tool lists an AVAILABLE copy there, cause unknown).
- * Discriminated with git stash on src/terminal: 5 of the 6 cases fall (`unknown command`); the case with no copy passes either way (witness).
+ * copy existed. `of controlfile` with a control file copy present answers like the plain form (measured on a BACKUP AS COPY CURRENT CONTROLFILE). Not measured: `list expired copy recoverable` (the real tool lists an AVAILABLE copy there, cause unknown).
+ * Discriminated with git stash on src/terminal: 6 of the 7 cases fall (`unknown command`); the case with no copy passes either way (witness).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab } from '../../support/rmanLab';
@@ -54,6 +54,14 @@ describe('LIST COPY RECOVERABLE with a datafile copy', () => {
   it('of controlfile prints the control file notice', () => {
     run("BACKUP AS COPY DATAFILE 4 TAG LR1;");
     expect(run('LIST COPY OF CONTROLFILE RECOVERABLE;')).toContain(NOTICE);
+  });
+
+  it('of controlfile with a control file copy lists it like the plain form', () => {
+    run('BACKUP AS COPY CURRENT CONTROLFILE TAG CC;');
+    const body = (out: string): string => out.slice(out.indexOf('List of Control File Copies'));
+    const recoverable = body(run('LIST COPY OF CONTROLFILE RECOVERABLE;'));
+    expect(recoverable).toContain('Tag: CC');
+    expect(recoverable).toBe(body(run('LIST COPY OF CONTROLFILE;')));
   });
 
   it('with a tag it prints the notice, the copies of the tag and no archived log section', () => {
