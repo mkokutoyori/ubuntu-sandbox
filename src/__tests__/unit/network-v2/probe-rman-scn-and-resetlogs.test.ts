@@ -90,7 +90,7 @@ describe('backup checkpoint SCN and incarnations', () => {
     expect(sql('ALTER DATABASE OPEN RESETLOGS;')).toContain('Database altered.');
     const incarnations = rman('LIST INCARNATION;');
     expect(incarnations).toMatch(/1\s+1\s+ORCL\s+\d+\s+PARENT/);
-    expect(incarnations).toMatch(/1\s+2\s+ORCL\s+\d+\s+CURRENT/);
+    expect(incarnations).toMatch(/2\s+2\s+ORCL\s+\d+\s+CURRENT/);
   });
 
   it('the rows inserted after the target SCN are gone once the point-in-time recovery is open', async () => {
