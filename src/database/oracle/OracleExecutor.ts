@@ -3687,7 +3687,20 @@ export class OracleExecutor extends BaseExecutor {
         const delimiter = expr.args.length > 1
           ? String(this.evaluateExpression(expr.args[1], groupRows[0], columns) ?? ',')
           : '';
-        return strVals.join(delimiter);
+        const joined = strVals.join(delimiter);
+        if (joined.length <= 4000) return joined;
+        const overflow = expr.listaggOverflow;
+        if (overflow === undefined || !overflow.truncate) throw oracleFailure(ORACLE_ERRORS.ORA_01489);
+        let kept = 0;
+        let text = '';
+        while (kept < strVals.length) {
+          const candidate = text + strVals[kept] + delimiter;
+          const suffix = overflow.indicator + (overflow.withCount ? `(${strVals.length - kept - 1})` : '');
+          if (candidate.length + suffix.length > 4000) break;
+          text = candidate;
+          kept++;
+        }
+        return text + overflow.indicator + (overflow.withCount ? `(${strVals.length - kept})` : '');
       }
       default: return null;
     }

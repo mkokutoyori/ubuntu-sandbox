@@ -202,6 +202,7 @@ export const ORACLE_ERRORS = {
   /** Unable to extend table/segment — tablespace full and not (further) autoextensible */
   ORA_01653: 'ORA-01653: unable to extend table %s.%s by %s in tablespace %s',
   /** Invalid number */
+  ORA_01489: 'ORA-01489: result of string concatenation is too long',
   ORA_01722: 'ORA-01722: invalid number',
   /** Not a valid month */
   ORA_01843: 'ORA-01843: not a valid month',

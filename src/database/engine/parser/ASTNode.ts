@@ -112,6 +112,8 @@ export interface FunctionCallExpr extends ASTNode {
   over?: WindowSpec;
   withinGroup?: OrderByItem[];
   keep?: { rank: 'FIRST' | 'LAST'; orderBy: OrderByItem[] };
+  conversionDefault?: Expression;
+  listaggOverflow?: { truncate: boolean; indicator: string; withCount: boolean };
 }
 
 export interface CaseExpr extends ASTNode {
