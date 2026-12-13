@@ -51,7 +51,7 @@ import { hiddenColumnNamesFor } from './indexes/IndexColumns';
 import { assertColumnListAvailable, assertCanBecomeVisible, resolveCompressPrefix, refuseIndex } from './indexes/IndexRules';
 import { columnsReferencedBy } from './security/SelectColumnUsage';
 import { SequenceExhausted } from '../engine/storage/BaseStorage';
-import { createSequenceMeta, alterSequenceMeta } from './sequences/SequenceRules';
+import { createSequenceMeta, alterSequenceMeta, discardSequenceCache } from './sequences/SequenceRules';
 import { lobViolationOf } from './executor/LobRestrictions';
 import { type CellValue, type StorageRow, type ColumnMeta as StorageColMeta, type ConstraintMeta, type IndexMeta, type PartitionMeta, type TableMeta, type TriggerMeta } from '../engine/storage/BaseStorage';
 import type { ColumnDataType } from '../engine/catalog/DataType';
@@ -1347,6 +1347,19 @@ export class OracleExecutor extends BaseExecutor {
       case 'TruncateTableStatement': return this.executeTruncate(statement);
       case 'AlterTableStatement': return this.executeAlterTable(statement);
       case 'RenameStatement': {
+        const renamedSchema = this.resolveSchema(statement.schema);
+        const renamedName = statement.name.toUpperCase();
+        if (!this.storage.getTableMeta(renamedSchema, renamedName) && this.storage.sequenceExists(renamedSchema, renamedName)) {
+          if (this.schemaObjectNameUsed(renamedSchema, statement.newName.toUpperCase())) this.refuse(ORACLE_ERRORS.ORA_00955);
+          this.storage.renameSequence(renamedSchema, renamedName, statement.newName);
+          discardSequenceCache(this.storage.getSequence(renamedSchema, statement.newName)!);
+          const issued = this._sessionCurrval.get(`${renamedSchema}.${renamedName}`);
+          if (issued !== undefined) {
+            this._sessionCurrval.delete(`${renamedSchema}.${renamedName}`);
+            this._sessionCurrval.set(`${renamedSchema}.${statement.newName.toUpperCase()}`, issued);
+          }
+          return emptyResult('Table renamed.');
+        }
         if (!this.storage.getTableMeta(this.resolveSchema(statement.schema), statement.name.toUpperCase())) throw oracleFailure(ORACLE_ERRORS.ORA_04043, statement.name.toUpperCase());
         this.executeAlterTable({
           type: 'AlterTableStatement', position: statement.position, schema: statement.schema, name: statement.name,
