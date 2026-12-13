@@ -5695,3 +5695,7 @@ Measured on 19c 19.9 (battery b112): `create or replace trigger t before insert 
 ## [oracle-dml-error-logging] DML error logging (LOG ERRORS INTO, DBMS_ERRLOG) is not implemented
 
 Measured on 19c 19.9 (battery b113): `insert ... select ... log errors into err_table reject limit 5` is accepted (ORA-00942 when the error table is absent, caret under its name); the simulator answers `ORA-00900: invalid SQL statement: Unexpected token: errors`. The feature needs the clause parsed on INSERT/UPDATE/MERGE/DELETE, `DBMS_ERRLOG.CREATE_ERROR_LOG` creating the ORA_ERR_* columns, and the executor logging a failing row instead of aborting until REJECT LIMIT. Not closed in the b113 change, which was about ORA-01779. Also seen: SP2-0552 names the last undeclared bind of `returning ... into :a, :b` (B) where the simulator names the first (A).
+
+## [sqlplus-show-and-column-listing] SQL*Plus gaps measured on 19c (battery b114)
+
+`COLUMN` (or `col`) with no argument lists every column format, the SQL*Plus built-in ones included (`COLUMN NAME_COL_PLUS_SHOW_PARAM ON ...`); the simulator answers `SP2-0042: unknown command "col"`. `SHOW PNO` and `SHOW LNO` answer `pno N` / `lno N` (current page and line, which needs a paging model); the simulator answers SP2-0158. `SHOW TAB` reads `tab ON` by default on 19c, `tab OFF` here, and switching the default would put tabs in every report the tests read.
