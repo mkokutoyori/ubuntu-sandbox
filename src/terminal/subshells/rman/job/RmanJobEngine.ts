@@ -542,6 +542,9 @@ export class RmanJobEngine implements IRmanJobEngine {
         ? { datafiles: {}, archivedLogs: this._readArchivedLogImages(backedUpLogs), scn: this._ctx.getCurrentScn?.() }
         : { datafiles: this._readDatafileImages(datafiles), scn: this._ctx.getCurrentScn?.() };
     const usedPaths = new Set<string>();
+    const oneSet = pieceCount > 1 && duplex === 1 && !isControlfile;
+    const heldPieces: Array<{ path: string; sizeBytes: number }> = [];
+    const heldKey = oneSet ? BackupKey.peekBsKey() : 0;
     for (let i = 1; i <= pieceCount; i++) {
       const candidate = i === 1
         ? basePath
@@ -580,6 +583,12 @@ export class RmanJobEngine implements IRmanJobEngine {
         if (!snapshot.ok) return snapshot;
       }
 
+      if (oneSet) {
+        heldPieces.push({ path, sizeBytes: size });
+        this._ctx.spendHostTime?.(simulateBackupElapsedMs(size));
+        this._bus.emit({ type: 'BACKUP_PIECE_CREATED', jobId: job.id, channelId, pieceNo: i, piece: { key: { _tag: 'BackupKey', bsKey: heldKey, bpKey: i, copy: 1 }, tag, path, sizeBytes: size, checkpointScn: Scn.ZERO } });
+        continue;
+      }
       const elapsedMs = simulateBackupElapsedMs(size);
       this._ctx.spendHostTime?.(elapsedMs);
       const set = BackupSetFactory.createBackupSet({
@@ -629,6 +638,39 @@ export class RmanJobEngine implements IRmanJobEngine {
       }
 
       this._bus.emit({ type: 'BACKUP_SET_COMPLETE', jobId: job.id, bsKey: set.bsKey, tag, sizeBytes: size, elapsedMs });
+    }
+
+    if (oneSet) {
+      const totalMs = simulateBackupElapsedMs(totalSize);
+      const set = BackupSetFactory.createBackupSet({
+        scn: jobScn,
+        type, level, path: heldPieces[0].path, sizeBytes: heldPieces[0].sizeBytes, tag, nowMs: rmanNowMs(this._ctx), elapsedMs: totalMs,
+        extraPieces: heldPieces.slice(1),
+        datafiles: dfEntries,
+        compressed, encrypted, autobackup: isAutobackup, spfileIncluded: isAutobackup,
+        archivedLogs: isArchivelog ? backedUpLogs.map(log => ({
+          thread: log.thread, sequence: log.sequence, lowScn: log.firstScn, lowTime: log.firstTime ?? rmanNowMs(this._ctx),
+          nextScn: log.nextScn, nextTime: log.nextTime ?? rmanNowMs(this._ctx),
+        })) : undefined,
+        keepUntilMs,
+        keepLogs: keepUntilMs === undefined ? undefined : params.keepLogs !== 'none',
+      });
+      const recorded = this._catalog.recordBackupSet(set);
+      if (!recorded.ok) return recorded;
+      for (const piece of set.pieces) {
+        this._ctx.recordBackupPiece?.({
+          setId: set.bsKey, pieceId: piece.key.bpKey,
+          type: isSpfile ? 'SPFILE' : isArchivelog ? 'ARCHIVELOG' : incLevel === undefined ? 'FULL' : 'INCREMENTAL',
+          handle: piece.path, bytes: piece.sizeBytes,
+          startedAt: set.startTime, completedAt: set.completionTime,
+          tag: tag.label, incrementalLevel: incLevel ?? null, controlfileIncluded: false,
+          datafiles: piece.key.bpKey === 1 ? dfEntries.map(entry => ({ fileNo: entry.fileNo, checkpointScn: entry.ckpScn.value })) : [],
+          archivedLogs: piece.key.bpKey === 1 && isArchivelog
+            ? backedUpLogs.map(log => ({ thread: log.thread, sequence: log.sequence, firstScn: log.firstScn, nextScn: log.nextScn }))
+            : [],
+        });
+      }
+      this._bus.emit({ type: 'BACKUP_SET_COMPLETE', jobId: job.id, bsKey: set.bsKey, tag, sizeBytes: totalSize, elapsedMs: totalMs });
     }
 
     // Une sauvegarde rend a nouveau recuperables les fichiers qu'une

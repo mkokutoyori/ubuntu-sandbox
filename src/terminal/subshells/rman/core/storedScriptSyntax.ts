@@ -343,8 +343,28 @@ function wordError(word: string, list: string, column: number): RmanError {
   return identifierError(known ? word.toLowerCase() : 'identifier', list, column, known ? undefined : word);
 }
 
+const ALLOCATE_CHANNEL_OPTIONS = 'auxiliary, connect, format, input, maxopenfiles, maxpiecesize, parms, rate, send, to, ;';
+const ALLOCATE_CHANNEL_VALUED = new Set(['connect', 'format', 'input', 'maxopenfiles', 'maxpiecesize', 'parms', 'rate', 'send', 'to']);
+
+export function allocateChannelOptionError(statement: string): RmanError | null {
+  const text = statement.trim().replace(/;$/, '');
+  const head = /^ALLOCATE\s+(?:AUXILIARY\s+)?CHANNEL\s+\S+\s+DEVICE\s+TYPE\s+(?:DISK|SBT)\b/i.exec(text);
+  if (head === null) return null;
+  const tail = text.slice(head[0].length);
+  const tokens = [...tail.matchAll(/'[^']*'|"[^"]*"|\S+/g)];
+  for (let index = 0; index < tokens.length; index++) {
+    const word = tokens[index][0];
+    const column = head[0].length + tokens[index].index! + 1;
+    if (!ALLOCATE_CHANNEL_VALUED.has(word.toLowerCase())) return wordError(word, ALLOCATE_CHANNEL_OPTIONS, column);
+    const value = tokens[index + 1];
+    if (value === undefined) return word.toLowerCase() === 'maxpiecesize' ? identifierError(';', 'integer, ', text.length + 1) : null;
+    index++;
+  }
+  return null;
+}
+
 export function statementGateError(statement: string): RmanError | null {
-  return controlfileCopyKeywordError(statement) ?? blockrecoverTailError(statement) ?? validateSectionTailError(statement) ?? showTrailingError(statement) ?? configureSyntaxError(statement) ?? untilClauseError(statement) ?? backupStrayWordError(statement) ?? strayWordAfterPrefixError(statement);
+  return allocateChannelOptionError(statement) ?? controlfileCopyKeywordError(statement) ?? blockrecoverTailError(statement) ?? validateSectionTailError(statement) ?? showTrailingError(statement) ?? configureSyntaxError(statement) ?? untilClauseError(statement) ?? backupStrayWordError(statement) ?? strayWordAfterPrefixError(statement);
 }
 
 function withoutWords(error: RmanError, words: readonly string[]): RmanError {

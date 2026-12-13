@@ -23,6 +23,7 @@ import type { RmanJob } from '../job/types';
 import { parseArchivedLogRange } from '../core/archivedLogRange';
 import { RmanTag } from '../values/RmanTag';
 import { rmanWall } from '../core/pureUtils';
+import { allocatedChannelFormat, allocatedChannelOptions } from '../core/channelAllocation';
 
 export type BackupMode =
   | 'database' | 'archivelog' | 'tablespace' | 'incremental'
@@ -88,8 +89,9 @@ export class BackupCommand implements IRmanCommand<void> {
 
     const plusArchivelog = /\bPLUS\s+ARCHIVELOG\b/i.test(all);
     const configured = cmdCtx.config?.snapshot();
-    if (opts.maxPieceSize === undefined) opts.maxPieceSize = maxPieceSizeBytes(configured?.channelOptions.get('') ?? configured?.channelOptions.get('1'));
-    const channelFormat = configured?.channelFormat;
+    const allocatedOptions = allocatedChannelOptions(cmdCtx.userChannels?.values() ?? []);
+    if (opts.maxPieceSize === undefined) opts.maxPieceSize = maxPieceSizeBytes(allocatedOptions) ?? maxPieceSizeBytes(configured?.channelOptions.get('') ?? configured?.channelOptions.get('1'));
+    const channelFormat = allocatedChannelFormat(allocatedOptions) ?? configured?.channelFormat;
     if (opts.format === undefined && channelFormat !== undefined && this.mode !== 'controlfile' && this.mode !== 'spfile') opts.format = channelFormat;
 
     // Tablespaces exclus via CONFIGURE EXCLUDE FOR TABLESPACE — appliqués

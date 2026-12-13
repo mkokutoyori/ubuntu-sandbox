@@ -456,8 +456,8 @@ export class RmanCommandDispatcher {
       // CONFIGURE — capture the everything after the keyword in args[0]
       { pattern: /^CONFIGURE (.+)$/i,            command: new ConfigureCommand() },
       // Explicit channels (inside RUN blocks)
-      { pattern: /^ALLOCATE CHANNEL (\S+) DEVICE TYPE (DISK|SBT)(?:\s+.*)?$/i,          command: new AllocateChannelCommand() },
-      { pattern: /^ALLOCATE AUXILIARY CHANNEL (\S+) DEVICE TYPE (DISK|SBT)(?:\s+.*)?$/i, command: new AllocateChannelCommand() },
+      { pattern: /^ALLOCATE CHANNEL (\S+) DEVICE TYPE (DISK|SBT)(?:\s+(.*))?$/i,          command: new AllocateChannelCommand() },
+      { pattern: /^ALLOCATE AUXILIARY CHANNEL (\S+) DEVICE TYPE (DISK|SBT)(?:\s+(.*))?$/i, command: new AllocateChannelCommand() },
       { pattern: /^RELEASE CHANNEL (\S+)$/i,                                              command: new ReleaseChannelCommand() },
       // Manual catalog registration (DEF-RMAN-16)
       { pattern: /^@@?\s*(\S+)$/i, command: new ScriptFileCommand() },
