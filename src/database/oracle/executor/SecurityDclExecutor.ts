@@ -738,7 +738,7 @@ export class SecurityDclExecutor {
     });
     const schema = resolved.schema;
     // Commenting on a foreign schema requires COMMENT ANY TABLE.
-    this.privileges.requireTableOperation(schema, resolved.name, 'COMMENT ANY TABLE', [], 'COMMENT');
+    this.privileges.requireTableOperation(schema, resolved.name, 'COMMENT ANY TABLE', []);
     const tableName = resolved.name;
     const meta = this.storage.getTableMeta(schema, tableName);
     if (meta == null && !this.grantableObjectExists(schema, tableName)) throw missingRelation();

@@ -236,14 +236,11 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
         const match = pattern.exec(sql);
         if (match !== null) return match[0].length - match[2].length;
       }
+      if (/^\s*(?:select|insert|update|delete|merge|with)\b/i.test(sql)) {
+        const foreign = /\b(?:from|update|into|join|using)\s+"?[A-Za-z][\w$#]*"?\s*\.\s*("?[A-Za-z][\w$#]*"?)/i.exec(sql);
+        if (foreign !== null) return foreign.index + foreign[0].length - foreign[1].length;
+      }
       return null;
-    }
-    case '41900': {
-      const named = /"([^"]+)"\."([^"]+)"$/.exec(message);
-      if (named === null) return null;
-      const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const found = new RegExp(`(?<![\\w$#])("?${escape(named[1])}"?\\s*\\.\\s*)?"?${escape(named[2])}"?(?![\\w$#])`, 'i').exec(sql);
-      return found === null ? null : found.index + (found[1]?.length ?? 0);
     }
     case '00956': case '00969': case '00933': return auditOptionFaultOffset(sql);
     case '04063': return afterKeyword(sql, /\bfrom\s+((?:"?[A-Za-z][\w$#]*"?\.)?"?[A-Za-z][\w$#]*"?)/i);
@@ -438,6 +435,7 @@ export function syntaxErrorMessage(parserMessage: string, statement: string, off
     const word = modifyConstraintWord.toUpperCase();
     return oracleError(word === 'NOT' ? ORACLE_ERRORS.ORA_03048 : ORACLE_ERRORS.ORA_03049, word, truncatedFollowing(before + ' '));
   }
+  if (/^Expected keyword 'ON'/.test(parserMessage) && /^\s*(?:grant|revoke)\b/i.test(statement)) return ORACLE_ERRORS.ORA_00969;
   if (/^Expected keyword 'INTO'/.test(parserMessage)) return ORACLE_ERRORS.ORA_00925;
   if (/^Expected RPAREN/.test(parserMessage)) return /^\s*insert\s+into\s+\S+\s*\(\s*[\w$#",\s]*$/i.test(before) ? ORACLE_ERRORS.ORA_00917 : ORACLE_ERRORS.ORA_00907;
   if (/^Expected keyword 'VALUES'/.test(parserMessage) && /^\s*insert\b/i.test(statement)) return ORACLE_ERRORS.ORA_00926;

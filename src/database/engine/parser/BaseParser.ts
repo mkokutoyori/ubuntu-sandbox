@@ -2808,6 +2808,7 @@ export abstract class BaseParser {
         if (['ON', 'TO', 'FROM', 'WITH'].includes(next)) break;
         priv += ' ' + this.advance().value;
       }
+      if (this.check(TokenType.LPAREN) && !['INSERT', 'UPDATE', 'REFERENCES'].includes(priv.toUpperCase())) throw this.error("Expected keyword 'ON'");
       if (this.match(TokenType.LPAREN)) {
         const list: string[] = [this.expectIdentifier()];
         while (this.match(TokenType.COMMA)) list.push(this.expectIdentifier());
