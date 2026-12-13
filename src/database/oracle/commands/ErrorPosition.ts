@@ -288,6 +288,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     }
     case '01788': return afterKeyword(sql, /\bfrom\s+((?:"?[A-Za-z][\w$#]*"?\.)?"?[A-Za-z][\w$#]*"?)/i);
     case '12991': case '12992': return afterKeyword(sql, /^\s*alter\s+table\s+\S+\s+drop\s+column\s+(\S+)/i);
+    case '02030': return afterKeyword(sql, /^\s*(?:update|delete(?:\s+from)?|insert\s+into|merge\s+into)\s+(?:\/\*.*?\*\/\s*)?(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/is);
     case '02261': return afterKeyword(sql, /\b(primary\s+key|unique)\b/i);
     case '02251': return afterKeyword(sql, /\bcheck\s*\(.*?\(\s*(select)\b/is);
     case '02268': return afterKeyword(sql, /\breferences\s+((?:"?[A-Za-z][\w$#]*"?\.)?"?[A-Za-z][\w$#]*"?)/i);
@@ -373,8 +374,8 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     case '01400': case '12899': {
       const column = /\."([^"]+)"\)\s*$/.exec(message)?.[1] ?? /\."([^"]+)" \(actual/.exec(message)?.[1];
       if (column === undefined) return null;
-      if (code === '12899' && /^\s*update\b/i.test(sql)) {
-        const assigned = new RegExp(`(?:\\bset|,)\\s*"?${column.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"?\\s*=\\s*`, 'i').exec(sql);
+      if (code === '12899' && /^\s*(?:update|merge)\b/i.test(sql)) {
+        const assigned = new RegExp(`(?:\\bset|,)\\s*(?:"?[\\w$#]+"?\\.)?"?${column.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"?\\s*=\\s*`, 'i').exec(sql);
         return assigned === null ? null : assigned.index + assigned[0].length;
       }
       const index = insertColumnIndex(sql, column, columnsOf);

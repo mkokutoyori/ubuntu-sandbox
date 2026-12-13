@@ -391,6 +391,7 @@ export class OracleParser extends BaseParser {
   private parseMerge(): MergeStatement {
     const pos = this.current().position;
     this.expectKeyword('MERGE');
+    if (this.check(TokenType.HINT)) this.advance();
     this.expectKeyword('INTO');
 
     // Target table
@@ -428,6 +429,7 @@ export class OracleParser extends BaseParser {
     for (let i = 0; i < 2; i++) {
       if (!this.checkKeyword('WHEN')) break;
       this.advance(); // WHEN
+      if ((this.checkKeyword('MATCHED') && whenMatched !== undefined) || (this.checkKeyword('NOT') && whenNotMatched !== undefined)) throw this.error("Expected keyword 'WHEN'");
 
       if (this.matchKeyword('MATCHED')) {
         this.expectKeyword('THEN');
