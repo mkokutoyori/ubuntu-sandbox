@@ -2,7 +2,7 @@
  * The word after the value of an UNTIL clause, measured on RMAN 23.26.4 (container ora, FREE; syntax errors only): `restore|recover database|tablespace|datafile ... until scn|sequence|time <value> bar` is refused
  * with the continuation list of the verb (`thread` is offered only right after `until sequence n`, and not once `thread t` was typed), at the column of the word. The simulator ran the command (a stray word after
  * the clause was never read). The clause's own continuations (`recover database until scn 5 noredo|skip offline`, `restore ... from tag`, `preview`) stay accepted: witnesses built in the same lab.
- * Discriminated with git stash on src/terminal: 10 of the 14 cases fall; the four witnesses pass either way (valid continuations).
+ * Discriminated with git stash on src/terminal: 12 of the 16 cases fall (the last two cases belong to SET UNTIL SEQUENCE ... THREAD); the four witnesses pass either way (valid continuations).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -45,5 +45,19 @@ describe('a stray word after the value of UNTIL', () => {
     'restore database until scn 5 preview',
   ])('witness: %s is not a syntax error', (statement) => {
     expect(batch(`${statement};`)).not.toContain('RMAN-00558');
+  });
+});
+
+describe('SET UNTIL SEQUENCE n THREAD (measured on RMAN 23.26.4 with the same container)', () => {
+  it('thread without a number expects an integer', () => {
+    const out = batch('set until sequence 5 thread;');
+    expect(out).toContain('RMAN-01009: syntax error: found ";": expecting one of: "integer, "');
+    expect(out).toContain('RMAN-01007: at line 1 column 28 file: standard input');
+  });
+  it('a word after the thread number expects newline or ;', () => {
+    const out = batch('set until sequence 5 thread 1 bar;');
+    expect(out).toContain('RMAN-01009: syntax error: found "identifier": expecting one of: "newline, ;"');
+    expect(out).toContain('RMAN-01008: the bad identifier was: bar');
+    expect(out).toContain('RMAN-01007: at line 1 column 31 file: standard input');
   });
 });
