@@ -79,7 +79,19 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
         '',
       ]);
     }
-    if (this.variant === 'RESTORE_POINT') return ok(['SCN              RSP Time  Type       Time      Name', '---------------- --------- ---------- --------- ----', '']);
+    if (this.variant === 'RESTORE_POINT') {
+      const spec = args[0] ?? 'ALL';
+      const wanted = /^ALL$/i.test(spec) ? undefined : /^['"]/.test(spec) ? spec.slice(1, -1) : spec.toUpperCase();
+      const shown = (ctx.getRestorePoints?.() ?? []).filter(point => wanted === undefined || point.name === wanted);
+      const columns: ReadonlyArray<TableColumn<typeof shown[number]>> = [
+        { header: 'SCN',      width: 16, value: point => String(point.scn) },
+        { header: 'RSP Time', width: 9,  value: () => '' },
+        { header: 'Type',     width: 10, value: point => point.guarantee ? 'GUARANTEED' : '' },
+        { header: 'Time',     width: 9,  value: point => formatOracleDate(rmanWall(ctx, point.time.getTime())) },
+        { header: 'Name',                value: point => point.name },
+      ];
+      return ok([...renderTable(shown, columns, { gap: 1, rule: true }), '']);
+    }
     if (this.variant === 'EXPIRED_COPY') return ok([NO_DATAFILE_COPY, NO_CONTROLFILE_COPY, NO_ARCHIVED_LOG, '']);
     if (this.variant === 'PLUGGABLE') {
       return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(ctx))), rmanMessage(RMAN_ERRORS.RMAN_06813, (args[0] ?? '').toUpperCase())));

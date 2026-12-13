@@ -280,8 +280,8 @@ export class RmanCommandDispatcher {
       { pattern: /^BACKUP CONTROLFILECOPY ALL(.*)$/i,              command: new BackupCommand('controlfilecopyAll') },
       // RESTORE CONTROLFILE / SPFILE — précédent les autres RESTORE pour ne pas
       // matcher la pattern DATABASE accidentellement
-      { pattern: /^RESTORE CONTROLFILE((?: TO '[^']+')?(?: FROM (?:AUTOBACKUP|'[^']+'))?(?: VALIDATE)?)$/i, command: new RestoreSystemCommand('controlfile') },
-      { pattern: /^RESTORE SPFILE((?: TO (?:PFILE )?'[^']+')?(?: FROM (?:AUTOBACKUP|'[^']+'))?(?: VALIDATE)?)$/i,       command: new RestoreSystemCommand('spfile') },
+      { pattern: /^RESTORE CONTROLFILE((?: TO '[^']+')?(?: FROM (?:AUTOBACKUP|'[^']+'))?(?: VALIDATE| PREVIEW)?)$/i, command: new RestoreSystemCommand('controlfile') },
+      { pattern: /^RESTORE SPFILE((?: TO (?:PFILE )?'[^']+')?(?: FROM (?:AUTOBACKUP|'[^']+'))?(?: VALIDATE| PREVIEW)?)$/i,       command: new RestoreSystemCommand('spfile') },
       { pattern: /^RESTORE ARCHIVELOG ((?:ALL|FROM SEQUENCE \d+(?: UNTIL SEQUENCE \d+)?|UNTIL SEQUENCE \d+|SEQUENCE \d+|FROM SCN \d+(?: UNTIL SCN \d+)?|UNTIL SCN \d+|FROM TIME '[^']+'(?: UNTIL TIME '[^']+')?|UNTIL TIME '[^']+'|LIKE '[^']*')(?: THREAD \d+)?)((?: (?:VALIDATE|PREVIEW))*)$/i, command: new RestoreArchivelogCommand() },
       { pattern: /^RESTORE (DATABASE)(?:\s+(.*))?$/i,     command: new RestoreCommand() },
       { pattern: /^RESTORE (TABLESPACE) (\S+)(?:\s+(.*))?$/i, command: new RestoreCommand() },
@@ -289,7 +289,7 @@ export class RmanCommandDispatcher {
       { pattern: /^RECOVER (DATABASE)(?:\s+(.*))?$/i,        command: new RecoverCommand() },
       { pattern: /^RECOVER (TABLESPACE) (\S+)(?:\s+(.*))?$/i, command: new RecoverCommand() },
       { pattern: /^RECOVER (DATAFILE) (\d+)(?:\s+(.*))?$/i,   command: new RecoverCommand() },
-      { pattern: /^LIST RESTORE POINT ALL$/i,    command: new ListBackupCommand('RESTORE_POINT') },
+      { pattern: /^LIST RESTORE POINT (ALL|'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*)$/i,    command: new ListBackupCommand('RESTORE_POINT') },
       { pattern: /^LIST EXPIRED COPY$/i,         command: new ListBackupCommand('EXPIRED_COPY') },
       { pattern: /^LIST BACKUP OF PLUGGABLE DATABASE (\S+)$/i, command: new ListBackupCommand('PLUGGABLE') },
       { pattern: new RegExp(`^LIST BACKUP (OF (?:${LIST_BACKUP_SCOPE})) (COMPLETED (?:BEFORE|AFTER|BETWEEN) .+)$`, 'i'), command: new ListBackupFilteredCommand('DETAIL') },

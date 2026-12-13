@@ -233,6 +233,10 @@ export class LinuxRmanContext implements IRmanOracleContext {
     return read.ok ? new TextDecoder().decode(read.value) : null;
   }
 
+  getRestorePoints() {
+    return this._oracle?.instance.getRestorePoints() ?? [];
+  }
+
   getIncarnations() {
     return this._oracle?.instance.getIncarnations() ?? [];
   }

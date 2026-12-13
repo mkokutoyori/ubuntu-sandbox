@@ -49,6 +49,7 @@ export class RetargetableRmanContext implements IRmanOracleContext {
   getCheckpointTime(): Date | undefined { return this._current.getCheckpointTime?.(); }
   markIncompleteRecovery(): void { this._current.markIncompleteRecovery(); }
   readSpfile(): string | null { return this._current.readSpfile?.() ?? null; }
+  getRestorePoints() { return this._current.getRestorePoints?.() ?? []; }
   getIncarnations() { return this._current.getIncarnations(); }
   runSqlStatement(statement: string): SqlStatementOutcome {
     return this._current.runSqlStatement(statement);

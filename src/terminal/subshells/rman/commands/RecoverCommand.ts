@@ -25,6 +25,7 @@ interface RecoverOpts {
   tablespace?: string;
   fileNo?: number;
   noRedo?: boolean;
+  preview?: boolean;
 }
 
 export class RecoverCommand implements IRmanCommand<void> {
@@ -52,7 +53,8 @@ export class RecoverCommand implements IRmanCommand<void> {
       return err(rmanFailure(RMAN_ERRORS.RMAN_01009_RECOVER_SCOPE, scope));
     }
 
-    if (scope === 'DATABASE' && /^NOREDO$/i.test(trailing.trim()) && ctx.getInstanceState?.() === 'OPEN') opts.noRedo = true;
+    if (/^PREVIEW$/i.test(trailing.trim())) opts.preview = true;
+    else if (scope === 'DATABASE' && /^NOREDO$/i.test(trailing.trim()) && ctx.getInstanceState?.() === 'OPEN') opts.noRedo = true;
     else if (trailing.trim()) {
       const until = parseUntilClause(trailing, ctx);
       if (until.ok === false) return until;
