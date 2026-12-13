@@ -4477,10 +4477,8 @@ export class OracleExecutor extends BaseExecutor {
         if (this.evaluateCondition(stmt.on, combinedRow, combinedCols)) {
           matched = true;
           if (stmt.whenMatched && (!stmt.whenMatched.where || this.evaluateCondition(stmt.whenMatched.where, combinedRow, combinedCols))) {
-            if (touchedTargets.has(targetRows[tIdx]) || current[tIdx] === null) {
-              const dataObjectId = (this.catalog as OracleCatalog).objectIdOf(targetSchema, targetName) ?? 0;
-              throw oracleFailure(ORACLE_ERRORS.ORA_30926, encodeRowid(dataObjectId, serialOf(`${targetSchema}.${targetName}`, targetRows[tIdx])));
-            }
+            if (current[tIdx] === null) throw oracleFailure(ORACLE_ERRORS.ORA_08006);
+            if (touchedTargets.has(targetRows[tIdx])) throw oracleFailure(ORACLE_ERRORS.ORA_30926);
             touchedTargets.add(targetRows[tIdx]);
             const newRow = [...current[tIdx]!];
             for (const assign of stmt.whenMatched.assignments) {
@@ -4512,7 +4510,6 @@ export class OracleExecutor extends BaseExecutor {
               current[tIdx] = null;
             }
           }
-          break;
         }
       }
 

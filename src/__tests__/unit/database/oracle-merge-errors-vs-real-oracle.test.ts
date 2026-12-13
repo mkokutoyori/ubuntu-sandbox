@@ -41,9 +41,9 @@ describe('MERGE errors and atomicity', () => {
     expect(out).toContain('ORA-00904: "T"."NOCOL": invalid identifier');
     expect(caretLine(out, 'MERGE INTO z_m1 t USING z_m2 s ON (t.id = s.id) WHEN MATCHED THEN UPDATE SET t.nocol = 1')).toBe(`${' '.repeat(77)}*`);
   });
-  it('ORA-30926 names the row, points at the target', async () => {
+  it('ORA-30926 is the 19c stable-set message, points at the target', async () => {
     const out = await sql(...SETUP, "MERGE INTO z_m1 t USING (SELECT 3 id, 'x' v FROM dual UNION ALL SELECT 3, 'y' FROM dual) s ON (t.id = s.id) WHEN MATCHED THEN UPDATE SET t.v = s.v;");
-    expect(out).toMatch(/ORA-30926: The operation attempted to update the same row \(rowid:\s+'[A-Za-z0-9+\/]{18}'\) twice\./);
+    expect(out).toContain('ORA-30926: unable to get a stable set of rows in the source tables');
     expect(caretLine(out, "MERGE INTO z_m1 t USING (SELECT 3 id, 'x' v FROM dual UNION ALL SELECT 3, 'y' FROM dual) s ON (t.id = s.id) WHEN MATCHED THEN UPDATE SET t.v = s.v")).toBe(`${' '.repeat(11)}*`);
   });
   it('a failed MERGE leaves the rows as they were', async () => {

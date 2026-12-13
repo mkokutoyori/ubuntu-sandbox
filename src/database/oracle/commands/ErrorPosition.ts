@@ -275,7 +275,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const on = /\bon\s*\(/i.exec(sql);
       return name === undefined || on === null ? null : firstWord(sql, name, on.index);
     }
-    case '30926': return afterKeyword(sql, /^\s*merge\s+into\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
+    case '30926': case '08006': return afterKeyword(sql, /^\s*merge\s+into\s+\S+(?:\s+(?!using\b)\S+)?\s+using\s+("?[A-Za-z][\w$#]*"?)/i) ?? afterKeyword(sql, /^\s*merge\s+into\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '02011': return afterKeyword(sql, /^\s*create\s+(?:shared\s+)?(?:public\s+)?database\s+link\s+(\S+)/i);
     case '02024': return afterKeyword(sql, /^\s*drop\s+(?:public\s+)?database\s+link\s+(\S+)/i);
     case '12154': { const link = sql.indexOf('@'); return link < 0 ? null : link + 1; }
