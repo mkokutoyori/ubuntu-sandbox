@@ -335,6 +335,7 @@ export function untilClauseError(statement: string): RmanError | null {
   const rules: ReadonlyArray<readonly [RegExp, (match: RegExpExecArray) => RmanError]> = [
     [/^(?:RECOVER|RESTORE)\s+DATABASE\s+UNTIL\s+TIME$/i, () => identifierError(';', quotedTimes, end)],
     [/^(?:RECOVER|RESTORE)\s+DATABASE\s+UNTIL\s+(?:SCN|SEQUENCE)$/i, () => identifierError(';', 'integer, ', end)],
+    [/^RESTORE\s+ARCHIVELOG\s+UNTIL\s+RESTORE\s+POINT\b/i, match => identifierError('until restore point', 'all, from, high, like, low, scn, sequence, time, until', match[0].length - 'until restore point'.length + 1)],
     [/^(?:RECOVER|RESTORE)\s+(?:DATABASE|CONTROLFILE|SPFILE)\s+UNTIL\s+RESTORE\s+POINT$/i, () => identifierError(';', restorePointNames, end)],
     [/^(?:RECOVER|RESTORE)\s+DATABASE\s+UNTIL\s+RESTORE\s+POINT\s+(\d+)$/i, match => identifierError('integer', restorePointNames, end - match[1].length)],
     [/^SET\s+UNTIL\s+SEQUENCE\s+\d+\s+THREAD$/i, () => identifierError(';', 'integer, ', end)],

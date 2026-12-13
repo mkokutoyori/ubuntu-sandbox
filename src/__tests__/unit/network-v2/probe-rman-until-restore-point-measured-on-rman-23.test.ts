@@ -5,7 +5,7 @@
  * expects `scn, sequence, time`; `run { set until restore point foo; }` answers `executing command: SET until clause (point)` (the point is looked up by the next RESTORE or RECOVER of the block) and, outside a block,
  * RMAN-03031. The simulator read `restore` as the offending word of every form (RMAN-01009 found "restore" expecting "scn, sequence, time"). A restore point created with CREATE RESTORE POINT is resolved to its SCN
  * (witness built in the same lab: the same statement no longer says RMAN-06749).
- * Discriminated with git stash on src/terminal: 19 of the 25 cases fall (6 of them against the state before the restore controlfile|spfile support); the four that pass either way are `restore database until restore point;` (the missing-name error was already right), `until restore` alone
+ * Discriminated with git stash on src/terminal: 20 of the 26 cases fall (6 of them against the state before the restore controlfile|spfile support); the four that pass either way are `restore database until restore point;` (the missing-name error was already right), `until restore` alone
  * (witness of the unchanged syntax error), the outside-a-block RMAN-03031 (non-regression) and the existing-point check (the old parser failed earlier with another error, so the absence of RMAN-06749 holds trivially; it guards the resolution once the clause parses).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -68,6 +68,12 @@ describe('syntax', () => {
   });
   it('restore controlfile from autobackup keeps its TO-clause refusal first', () => {
     expect(batch('restore controlfile from autobackup until restore point foo;')).toContain('RMAN-06496: must use the TO clause when the database is mounted or open');
+  });
+  it('restore archivelog until restore point is a syntax error naming the three-word keyword', () => {
+    const out = batch('restore archivelog until restore point foo;');
+    expect(out).toContain('RMAN> restore archivelog until restore point ');
+    expect(out).toContain('RMAN-01009: syntax error: found "until restore point": expecting one of: "all, from, high, like, low, scn, sequence, time, until"');
+    expect(out).toContain('RMAN-01007: at line 1 column 20 file: standard input');
   });
   it('until restore alone keeps expecting scn, sequence, time', () => {
     expect(batch('restore database until restore;')).toContain('found "restore": expecting one of: "scn, sequence, time"');
