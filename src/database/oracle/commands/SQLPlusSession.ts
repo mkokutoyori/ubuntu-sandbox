@@ -1917,7 +1917,7 @@ export class SQLPlusSession {
     }
     if (!(err instanceof ParserError) && !(err instanceof DatabaseError && typeof err.position === 'number')) {
       const statement = srcLines.join('\n');
-      const offset = errorOffset(statement, message, name => this.relationKnown(name), table => this.columnNamesOf(this.getCurrentSchema(), table));
+      const offset = errorOffset(statement, message, name => this.relationKnown(name), table => this.columnNamesOf(this.getCurrentSchema(), table), err instanceof OracleError ? err.subject : undefined);
       if (offset !== null) {
         let remaining = offset;
         for (let i = 0; i < srcLines.length; i++) {

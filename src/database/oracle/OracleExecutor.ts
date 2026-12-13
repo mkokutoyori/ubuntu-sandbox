@@ -1242,6 +1242,14 @@ export class OracleExecutor extends BaseExecutor {
     return map[stmt.type] ?? null;
   }
 
+  private stampDdlTimes(statement: Statement): void {
+    const action = this.getActionName(statement);
+    if (action === null) return;
+    const { name, owner } = this.getObjInfo(statement);
+    if (name === null || owner === null) return;
+    (this.catalog as OracleCatalog).stampObjectDdl(action, owner, name, (statement as { orReplace?: boolean }).orReplace === true);
+  }
+
   private getObjInfo(stmt: Statement): { name: string | null; owner: string | null } {
     const s = stmt as unknown as Record<string, unknown>;
     let name = (s['tableName'] ?? s['indexName'] ?? s['viewName'] ?? s['sequenceName']
@@ -1306,6 +1314,7 @@ export class OracleExecutor extends BaseExecutor {
       () => this.dispatchStatement(statement),
       (out) => {
         if (statementScope !== null) this.txn.releaseSavepoint(statementScope);
+        if (isDdl) this.stampDdlTimes(statement);
         if (isDdl && this.txn.isActive) this.commitActiveTransaction();
         // SQL*Plus SET AUTOCOMMIT ON: every successful DML commits at once.
         const isDml = statement.type === 'InsertStatement' || statement.type === 'UpdateStatement'
@@ -1786,6 +1795,7 @@ export class OracleExecutor extends BaseExecutor {
     if (ms === null || ms > hostNowMs()) {
       throw this.flashbackFailure(ORACLE_ERRORS.ORA_08186, offset);
     }
+    if (ms < (this.catalog as OracleCatalog).objectTimesOf('TABLE', schema, table).lastDdl.getTime()) throw this.flashbackFailure(ORACLE_ERRORS.ORA_01466, offset);
     return history.stateAtTime(schema, table, ms);
   }
 

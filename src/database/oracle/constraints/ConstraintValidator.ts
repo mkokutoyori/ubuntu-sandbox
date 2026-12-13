@@ -264,7 +264,7 @@ export class ConstraintValidator {
           const intPart = Math.floor(absVal);
           const intDigits = intPart === 0 ? 0 : String(intPart).length;
           if (intDigits > maxIntDigits) {
-            throw new OracleError(1438, `value larger than specified precision allowed for this column`);
+            throw new OracleError(1438, `value larger than specified precision allowed for this column`).about(col.name);
           }
         }
       }

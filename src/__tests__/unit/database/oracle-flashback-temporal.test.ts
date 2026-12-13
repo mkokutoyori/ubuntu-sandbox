@@ -90,9 +90,9 @@ describe('SELECT ... AS OF TIMESTAMP', () => {
     expect(run('SELECT val FROM hr.t AS OF TIMESTAMP SYSDATE + 1;')).toContain('ORA-08186');
   });
 
-  it('a timestamp before every change returns the oldest known image', () => {
+  it('a timestamp before the creation of the table is ORA-01466', () => {
     run("UPDATE hr.t SET val = 'now';");
     run('COMMIT;');
-    expect(run('SELECT COUNT(*) FROM hr.t AS OF TIMESTAMP SYSDATE - 1;')).toMatch(/\b0\b/);
+    expect(run('SELECT COUNT(*) FROM hr.t AS OF TIMESTAMP SYSDATE - 1;')).toContain('ORA-01466');
   });
 });

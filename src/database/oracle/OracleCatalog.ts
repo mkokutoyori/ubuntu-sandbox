@@ -1955,6 +1955,31 @@ export class OracleCatalog extends BaseCatalog {
     return this.tableIdCache!.ids.get(`${owner}.${name}`) ?? null;
   }
 
+  private readonly objectTimes = new Map<string, { created: Date; lastDdl: Date }>();
+
+  objectTimesOf(type: string, owner: string, name: string): { created: Date; lastDdl: Date } {
+    const key = `${type}:${owner}.${name}`.toUpperCase();
+    let times = this.objectTimes.get(key);
+    if (times === undefined) {
+      const now = hostNowDate();
+      times = { created: now, lastDdl: now };
+      this.objectTimes.set(key, times);
+    }
+    return times;
+  }
+
+  stampObjectDdl(action: string, owner: string, name: string, replacing = false): void {
+    const [verb, ...rest] = action.split(' ');
+    const type = rest.join(' ');
+    if (type === '') return;
+    const key = `${type}:${owner}.${name}`.toUpperCase();
+    const now = hostNowDate();
+    if (verb === 'CREATE' && replacing && this.objectTimes.has(key)) this.objectTimes.get(key)!.lastDdl = now;
+    else if (verb === 'CREATE') this.objectTimes.set(key, { created: now, lastDdl: now });
+    else if (verb === 'DROP') this.objectTimes.delete(key);
+    else if (verb === 'ALTER' || verb === 'TRUNCATE') this.objectTimesOf(type, owner, name).lastDdl = now;
+  }
+
   enumerateObjects(): EnumeratedObject[] {
     const SYS_SCHEMAS = new Set(['SYS', 'SYSTEM', 'XDB', 'OUTLN', 'WMSYS', 'CTXSYS', 'MDSYS', 'ORDSYS', 'DBSNMP']);
     const ts = (d: Date) => d.toISOString().replace('T', ':').slice(0, 19);
@@ -1982,12 +2007,12 @@ export class OracleCatalog extends BaseCatalog {
 
     // Tables.
     for (const t of this.storage.getAllTables()) {
-      const created = hostNowDate();
+      const { created, lastDdl } = this.objectTimesOf('TABLE', t.schema, t.name);
       const id = allocId(nextId++);
       out.push({
         owner: t.schema, name: t.name, subobject: null,
         objectId: id, dataObjectId: id,
-        type: 'TABLE', created, lastDdl: created,
+        type: 'TABLE', created, lastDdl,
         timestamp: ts(created), status: 'VALID',
         temporary: t.temporary ? 'Y' : 'N', generated: 'N', secondary: 'N',
         namespace: 1, oracleMaintained: SYS_SCHEMAS.has(t.schema) ? 'Y' : 'N',
@@ -1996,7 +2021,7 @@ export class OracleCatalog extends BaseCatalog {
         out.push({
           owner: t.schema, name: t.name, subobject: partition.name,
           objectId: allocId(nextId++), dataObjectId: allocId(nextId++),
-          type: 'TABLE PARTITION', created, lastDdl: created,
+          type: 'TABLE PARTITION', created, lastDdl,
           timestamp: ts(created), status: 'VALID',
           temporary: 'N', generated: 'N', secondary: 'N',
           namespace: 1, oracleMaintained: SYS_SCHEMAS.has(t.schema) ? 'Y' : 'N',
@@ -2005,7 +2030,7 @@ export class OracleCatalog extends BaseCatalog {
           out.push({
             owner: t.schema, name: t.name, subobject: subpartition.name,
             objectId: allocId(nextId++), dataObjectId: allocId(nextId++),
-            type: 'TABLE SUBPARTITION', created, lastDdl: created,
+            type: 'TABLE SUBPARTITION', created, lastDdl,
             timestamp: ts(created), status: 'VALID',
             temporary: 'N', generated: 'N', secondary: 'N',
             namespace: 1, oracleMaintained: SYS_SCHEMAS.has(t.schema) ? 'Y' : 'N',
@@ -2018,7 +2043,7 @@ export class OracleCatalog extends BaseCatalog {
         out.push({
           owner: t.schema, name: `SYS_LOB${stem}`, subobject: null,
           objectId: allocId(nextId++), dataObjectId: null,
-          type: 'LOB', created, lastDdl: created,
+          type: 'LOB', created, lastDdl,
           timestamp: ts(created), status: 'VALID',
           temporary: 'N', generated: 'Y', secondary: 'N',
           namespace: 8, oracleMaintained: SYS_SCHEMAS.has(t.schema) ? 'Y' : 'N',
@@ -2027,7 +2052,7 @@ export class OracleCatalog extends BaseCatalog {
         out.push({
           owner: t.schema, name: `SYS_IL${stem}`, subobject: null,
           objectId: indexId, dataObjectId: indexId,
-          type: 'INDEX', created, lastDdl: created,
+          type: 'INDEX', created, lastDdl,
           timestamp: ts(created), status: 'VALID',
           temporary: 'N', generated: 'Y', secondary: 'N',
           namespace: 4, oracleMaintained: SYS_SCHEMAS.has(t.schema) ? 'Y' : 'N',
@@ -2037,11 +2062,11 @@ export class OracleCatalog extends BaseCatalog {
 
     // User-defined views.
     for (const v of this.storage.getAllViews()) {
-      const created = hostNowDate();
+      const { created, lastDdl } = this.objectTimesOf('VIEW', v.schema, v.name);
       out.push({
         owner: v.schema, name: v.name, subobject: null,
         objectId: allocId(nextId++), dataObjectId: null,
-        type: 'VIEW', created, lastDdl: created,
+        type: 'VIEW', created, lastDdl,
         timestamp: ts(created), status: this.getCompilationErrors(v.schema, v.name, 'VIEW') === undefined && !this.isStale('VIEW', v.schema, v.name) && this.viewReferencesAreResolvable(v) ? 'VALID' : 'INVALID',
         temporary: 'N', generated: 'N', secondary: 'N',
         namespace: 1, oracleMaintained: SYS_SCHEMAS.has(v.schema) ? 'Y' : 'N',
@@ -2051,12 +2076,12 @@ export class OracleCatalog extends BaseCatalog {
     // Indexes.
     for (const schema of this.storage.getSchemas()) {
       for (const idx of this.storage.getIndexes(schema)) {
-        const created = hostNowDate();
+        const { created, lastDdl } = this.objectTimesOf('INDEX', schema, idx.name);
         const id = allocId(nextId++);
         out.push({
           owner: schema, name: idx.name, subobject: null,
           objectId: id, dataObjectId: id,
-          type: 'INDEX', created, lastDdl: created,
+          type: 'INDEX', created, lastDdl,
           timestamp: ts(created), status: 'VALID',
           temporary: 'N', generated: /^SYS_C\d+$/.test(idx.name) ? 'Y' : 'N', secondary: 'N',
           namespace: 4, oracleMaintained: SYS_SCHEMAS.has(schema) ? 'Y' : 'N',
@@ -2073,11 +2098,11 @@ export class OracleCatalog extends BaseCatalog {
       const map = seqs?.get(schema);
       if (!map) continue;
       for (const seqName of map.keys()) {
-        const created = hostNowDate();
+        const { created, lastDdl } = this.objectTimesOf('SEQUENCE', schema, seqName);
         out.push({
           owner: schema, name: seqName, subobject: null,
           objectId: allocId(nextId++), dataObjectId: null,
-          type: 'SEQUENCE', created, lastDdl: created,
+          type: 'SEQUENCE', created, lastDdl,
           timestamp: ts(created), status: 'VALID',
           temporary: 'N', generated: 'N', secondary: 'N',
           namespace: 1, oracleMaintained: SYS_SCHEMAS.has(schema) ? 'Y' : 'N',
@@ -2090,12 +2115,12 @@ export class OracleCatalog extends BaseCatalog {
     const listed = new Set(out.map(o => `${o.owner}.${o.name}`));
     for (const s of synonyms) listed.add(`${s.owner}.${s.name}`);
     for (const s of synonyms) {
-      const created = hostNowDate();
+      const { created, lastDdl } = this.objectTimesOf('SYNONYM', s.owner, s.name);
       const resolvable = !this.isStale('SYNONYM', s.owner, s.name);
       out.push({
         owner: s.owner, name: s.name, subobject: null,
         objectId: allocId(nextId++), dataObjectId: null,
-        type: 'SYNONYM', created, lastDdl: created,
+        type: 'SYNONYM', created, lastDdl,
         timestamp: ts(created), status: resolvable ? 'VALID' : 'INVALID',
         temporary: 'N', generated: 'N', secondary: 'N',
         namespace: 1, oracleMaintained: s.owner === 'PUBLIC' || SYS_SCHEMAS.has(s.owner) ? 'Y' : 'N',
@@ -2103,11 +2128,11 @@ export class OracleCatalog extends BaseCatalog {
     }
 
     for (const mv of this.getMaterializedViews()) {
-      const created = hostNowDate();
+      const { created, lastDdl } = this.objectTimesOf('MATERIALIZED VIEW', mv.owner, mv.name);
       out.push({
         owner: mv.owner, name: mv.name, subobject: null,
         objectId: allocId(nextId++), dataObjectId: null,
-        type: 'MATERIALIZED VIEW', created, lastDdl: created,
+        type: 'MATERIALIZED VIEW', created, lastDdl,
         timestamp: ts(created), status: 'VALID',
         temporary: 'N', generated: 'N', secondary: 'N',
         namespace: 1, oracleMaintained: SYS_SCHEMAS.has(mv.owner) ? 'Y' : 'N',
@@ -2138,11 +2163,11 @@ export class OracleCatalog extends BaseCatalog {
 
     for (const type of this.instance.types.getObjectTypes()) {
       if (type.predefined || type.owner === 'SYS') continue;
-      const created = hostNowDate();
+      const { created, lastDdl } = this.objectTimesOf('TYPE', type.owner, type.typeName);
       out.push({
         owner: type.owner, name: type.typeName, subobject: null,
         objectId: allocId(nextId++), dataObjectId: null,
-        type: 'TYPE', created, lastDdl: created,
+        type: 'TYPE', created, lastDdl,
         timestamp: ts(created), status: 'VALID',
         temporary: 'N', generated: 'N', secondary: 'N',
         namespace: 1, oracleMaintained: SYS_SCHEMAS.has(type.owner) ? 'Y' : 'N',
@@ -2151,11 +2176,11 @@ export class OracleCatalog extends BaseCatalog {
 
     // Triggers.
     for (const t of this.storage.getAllTriggers()) {
-      const created = hostNowDate();
+      const { created, lastDdl } = this.objectTimesOf('TRIGGER', t.schema, t.name);
       out.push({
         owner: t.schema, name: t.name, subobject: null,
         objectId: allocId(nextId++), dataObjectId: null,
-        type: 'TRIGGER', created, lastDdl: created,
+        type: 'TRIGGER', created, lastDdl,
         timestamp: ts(created), status: t.valid === false ? 'INVALID' : 'VALID',
         temporary: 'N', generated: 'N', secondary: 'N',
         namespace: 3, oracleMaintained: SYS_SCHEMAS.has(t.schema) ? 'Y' : 'N',
