@@ -3111,8 +3111,16 @@ export abstract class BaseParser {
       const expr = this.parseExpression();
       this.expectKeyword('AS');
       const targetType = this.parseTypeSpec();
+      let conversionDefault: Expression | undefined;
+      if (this.checkIdentifierOrKeyword('DEFAULT')) {
+        this.advance();
+        conversionDefault = this.parseExpression();
+        this.expectKeyword('ON');
+        this.expectKeyword('CONVERSION');
+        this.expectKeyword('ERROR');
+      }
       this.expect(TokenType.RPAREN);
-      return { type: 'CastExpr', position: pos, expr, targetType };
+      return { type: 'CastExpr', position: pos, expr, targetType, ...(conversionDefault ? { conversionDefault } : {}) };
     }
 
     // EXTRACT(field FROM expr) — special SQL syntax
