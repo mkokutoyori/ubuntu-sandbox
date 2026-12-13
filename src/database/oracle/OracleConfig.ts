@@ -424,6 +424,7 @@ export const ORACLE_ERRORS = {
 
   // ── DDL Errors ──
   /** Cannot truncate table with FK references */
+  ORA_01418: 'ORA-01418: specified index does not exist',
   ORA_55608: 'ORA-55608: Default Flashback Archive does not exist',
   ORA_02266: 'ORA-02266: unique/primary keys in table referenced by enabled foreign keys',
   /** Tablespace does not exist */

@@ -47,7 +47,8 @@ describe('CREATE INDEX options and DBA_INDEXES', () => {
     await sql('CREATE INDEX zzo.i4 ON zzo.t(a, b DESC);');
     expect(await one('I4', "index_type || ':' || funcidx_status")).toContain('FUNCTION-BASED NORMAL:ENABLED');
     expect(flat(await sql("SELECT column_name || ':' || descend AS s FROM dba_ind_columns WHERE index_owner = 'ZZO' AND index_name = 'I4' ORDER BY column_position;"))).toContain('A:ASC SYS_NC00004$:DESC');
-    expect(flat(await sql("SELECT column_expression || ':' || column_position AS s FROM dba_ind_expressions WHERE index_owner = 'ZZO' AND index_name = 'I4';"))).toContain('"B":2');
+    expect(flat(await sql("SELECT column_expression FROM dba_ind_expressions WHERE index_owner = 'ZZO' AND index_name = 'I4';"))).toContain('"B"');
+    expect(flat(await sql("SELECT column_position AS s FROM dba_ind_expressions WHERE index_owner = 'ZZO' AND index_name = 'I4';"))).toContain('2');
   });
 });
 

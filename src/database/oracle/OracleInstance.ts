@@ -221,6 +221,7 @@ export class OracleInstance {
   readonly inMemory = new InMemoryManager();
   readonly lockManager = new LockManager();
   private _lockActor: LockActor | null = null;
+  readonly indexValidations = new Map<number, import('./statistics/IndexValidation').IndexValidation>();
   statistics: StatisticsManager | null = null;
   scheduler: import('./scheduler/SchedulerManager').SchedulerManager | null = null;
   private _schedulerSweepActor: SchedulerSweepActor | null = null;

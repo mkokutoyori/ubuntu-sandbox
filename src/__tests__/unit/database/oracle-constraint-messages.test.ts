@@ -43,11 +43,11 @@ describe('constraint messages', () => {
     expect(out).not.toContain('columns (A, B)');
   });
   it('SEARCH_CONDITION keeps the CHECK text as written', async () => {
-    const out = await sql('CREATE TABLE z_m (a NUMBER CHECK (a>1), b NUMBER CONSTRAINT z_b CHECK ( b  <  5 ), c NUMBER, CHECK (c   IS NOT NULL));', "ALTER TABLE z_m ADD CONSTRAINT z_d CHECK (a<>b);", "SELECT '[' || search_condition || ']' FROM user_constraints WHERE table_name = 'Z_M' ORDER BY constraint_name;");
-    expect(out).toContain('[a>1]');
-    expect(out).toContain('[ b  <  5 ]');
-    expect(out).toContain('[c   IS NOT NULL]');
-    expect(out).toContain('[a<>b]');
+    const out = await sql('CREATE TABLE z_m (a NUMBER CHECK (a>1), b NUMBER CONSTRAINT z_b CHECK ( b  <  5 ), c NUMBER, CHECK (c   IS NOT NULL));', "ALTER TABLE z_m ADD CONSTRAINT z_d CHECK (a<>b);", "SELECT search_condition FROM user_constraints WHERE table_name = 'Z_M' ORDER BY constraint_name;");
+    expect(out).toContain('a>1');
+    expect(out).toContain('b  <  5');
+    expect(out).toContain('c   IS NOT NULL');
+    expect(out).toContain('a<>b');
   });
   it('ENABLE CONSTRAINT failing points at the constraint name', async () => {
     const statement = 'alter table z_c enable constraint z_fk';

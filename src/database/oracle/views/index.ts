@@ -66,6 +66,7 @@ import './unified_audit_trail';
 import './dba_2pc_pending';
 import './dba_2pc_neighbors';
 import './dba_ind_statistics';
+import './index_stats';
 import './dba_tab_col_statistics';
 import './dba_tab_histograms';
 import './dba_optstat_operations';
