@@ -294,7 +294,7 @@ export class RmanCommandDispatcher {
       { pattern: /^LIST BACKUP OF PLUGGABLE DATABASE (\S+)$/i, command: new ListBackupCommand('PLUGGABLE') },
       { pattern: new RegExp(`^LIST BACKUP (OF (?:${LIST_BACKUP_SCOPE})) (COMPLETED (?:BEFORE|AFTER|BETWEEN) .+)$`, 'i'), command: new ListBackupFilteredCommand('DETAIL') },
       { pattern: /^LIST BACKUP LIKE '[^']*'$/i, command: new ListBackupCommand('LIKE_REFUSED') },
-      { pattern: /^LIST COPY (?:(TAG\s+(?:'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*))|(LIKE\s+'[^']*'))$/i, command: new ListBackupCommand('COPY_FILTERED') },
+      { pattern: new RegExp(`^LIST COPY(?: (OF (?:DATABASE|DATAFILE \\d+|TABLESPACE [A-Za-z_][\\w$#]*|CONTROLFILE)))?((?: (?:TAG (?:'[^']*'|"[^"]*"|[A-Za-z_][\\w$#]*)|LIKE '[^']*'|COMPLETED (?:(?:BEFORE|AFTER) (?:'[^']*'|"[^"]*")|BETWEEN (?:'[^']*'|"[^"]*") AND (?:'[^']*'|"[^"]*"))))+)$`, 'i'), command: new ListBackupCommand('COPY_FILTERED') },
       { pattern: /^LIST BACKUP SUMMARY$/i,       command: new ListBackupCommand('SUMMARY') },
       { pattern: new RegExp(`^LIST BACKUP (OF (?:${LIST_BACKUP_SCOPE})) SUMMARY$`, 'i'),        command: new ListBackupFilteredCommand('SUMMARY') },
       { pattern: new RegExp(`^LIST BACKUP (OF (?:${LIST_BACKUP_SCOPE})) TAG '([^']+)'$`, 'i'),    command: new ListBackupFilteredCommand('DETAIL') },

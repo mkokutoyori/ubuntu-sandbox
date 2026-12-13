@@ -3,7 +3,7 @@
  * that device (an unknown device matches nothing); `of datafile 1,2` and `of tablespace a, b` take comma lists (an unknown member is refused like a single one); `list copy tag <t>` / `list copy like '<p>'` print the datafile-copy and control-file-copy sections
  * only (no archived-log section), filtered on the tag or on the piece name; `list archivelog like '<p>'` without ALL prints `specification does not match any archived log in the repository`, with ALL it prints nothing (`list archivelog from sequence 1 like` too).
  * The filters of LIST BACKUP (tag, completed, device type, recoverable) combine in any order after the scope and SUMMARY (core/listBackupGrammar.ts); `summary` after a filter is refused with the list that follows it. Combinations of LIST COPY are recorded in TODO.md [rman-list-filter-combinations].
- * Discriminated with git stash on src/terminal: 9 of the first 11 cases fall (8 of the 9 combination cases added with the grammar fall alone against the parent commit); the two witnesses (list archivelog all like, and the already measured `list backup device;` error) pass either way.
+ * Discriminated with git stash on src/terminal: 9 of the first 11 cases fall (8 of the 9 combination cases added with the grammar and the 6 `list copy` combinations added after fall alone against their parent commits); the two witnesses (list archivelog all like, and the already measured `list backup device;` error) pass either way.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -76,6 +76,21 @@ describe('list copy tag and like', () => {
     const out = batch(statement);
     expect(out).toContain('specification does not match any datafile copy in the repository\nspecification does not match any control file copy in the repository');
     expect(out).not.toContain('archived log');
+  });
+});
+
+describe('list copy: scope and filters in any order', () => {
+  it.each([
+    ["list copy of datafile 1 like '%x%';", ['datafile']],
+    ["list copy of database like '%x%' tag foo;", ['datafile']],
+    ["list copy of tablespace users tag foo;", ['datafile']],
+    ["list copy of controlfile like '%x%';", ['control file']],
+    ["list copy like '%x%' tag foo;", ['datafile', 'control file']],
+    ["list copy tag foo completed after 'sysdate-1';", ['datafile', 'control file']],
+  ])('%s', (statement, sections) => {
+    const out = batch(statement);
+    const answered = [...out.matchAll(/specification does not match any (datafile|control file) copy in the repository/g)].map(match => match[1]);
+    expect(answered).toEqual(sections);
   });
 });
 
