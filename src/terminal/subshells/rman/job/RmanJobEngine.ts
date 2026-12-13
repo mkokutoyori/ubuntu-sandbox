@@ -1055,11 +1055,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     // l'etat MOUNT ne porte que sur la forme qui en REECRIT.
     const lectureSeule = params.preview === 'true' || params.validate === 'true';
     const inst = this._ctx.getInstanceState?.();
-    const scopedFiles = params.fileNo !== undefined || params.tablespace !== undefined
-      ? this._ctx.getDatafiles().filter(df => params.fileNo !== undefined
-        ? df.fileNo === Number(params.fileNo)
-        : df.tablespace.toUpperCase() === params.tablespace!.toUpperCase())
-      : null;
+    const scopedFiles = params.fileNo !== undefined || params.tablespace !== undefined ? this._selectedDatafiles(params) : null;
     if (!lectureSeule && inst === 'OPEN') {
       const inScope = (scopedFiles ?? this._ctx.getDatafiles())
         .filter(df => this._ctx.isDatafileOffline?.(df.fileNo) !== true);
@@ -1100,8 +1096,11 @@ export class RmanJobEngine implements IRmanJobEngine {
     let sets = snap.value.sets.filter(set => set.datafiles.length > 0);
     if (params.tag) sets = sets.filter(s => s.tag.label.toUpperCase() === params.tag);
     const restoreTablespace = params.tablespace ? params.tablespace.toUpperCase() : undefined;
-    const restoreFileNo = params.fileNo ? Number(params.fileNo) : undefined;
-    const restoreTargets = this._ctx.getDatafiles().filter(df => restoreFileNo !== undefined ? df.fileNo === restoreFileNo : restoreTablespace !== undefined ? df.tablespace.toUpperCase() === restoreTablespace : true);
+    const restoreFileNo = params.fileNo ? params.fileNo : undefined;
+    const requestedFiles = params.fileNo?.split(',').map(part => Number(part.trim())) ?? [];
+    const requestedSpaces = params.tablespace?.toUpperCase().split(',').map(part => part.trim()) ?? [];
+    const requestRank = (df: DatafileInfo): number => requestedFiles.length > 0 ? requestedFiles.indexOf(df.fileNo) : requestedSpaces.indexOf(df.tablespace.toUpperCase());
+    const restoreTargets = [...this._selectedDatafiles(params)].sort((a, b) => requestRank(a) - requestRank(b));
     const hadSets = sets.length > 0;
 
     // SET UNTIL SCN/TIME (PITR) — only backup sets checkpointed at or
@@ -1187,7 +1186,19 @@ export class RmanJobEngine implements IRmanJobEngine {
     const newestFirst = [...usableSets].sort((x, y) => y.completionTime - x.completionTime || y.bsKey - x.bsKey);
     const supplierOf = (df: DatafileInfo): BackupSet | undefined =>
       newestFirst.find(set => set.datafiles.some(entry => entry.fileNo === df.fileNo)) ?? newestFirst[0];
-    const alreadyRestored = datafiles.filter(df => this._freshlyRestored.has(df.fileNo) && this._freshlyRestored.get(df.fileNo) === supplierOf(df)?.bsKey);
+    const catalogued = this._catalog.listAll();
+    const untilScnBound = params.untilScn !== undefined ? Number(params.untilScn) : undefined;
+    const checkpointOf = (set: BackupSet, fileNo: number): number => set.datafiles.find(entry => entry.fileNo === fileNo)?.ckpScn.value ?? set.pieces[0]?.checkpointScn.value ?? 0;
+    const newestCopy = (df: DatafileInfo): BackupSet | undefined => (catalogued.ok ? catalogued.value.sets : [])
+      .filter(set => set.type === 'DATAFILECOPY' && set.pieces[0]?.status === 'AVAILABLE' && set.datafiles.some(entry => entry.fileNo === df.fileNo)
+        && this._ctx.vfs.fileExists(set.pieces[0].path) && (untilScnBound === undefined || checkpointOf(set, df.fileNo) <= untilScnBound))
+      .sort((a, b) => checkpointOf(b, df.fileNo) - checkpointOf(a, df.fileNo) || b.bsKey - a.bsKey)[0];
+    const copyWins = (df: DatafileInfo): boolean => {
+      const copy = newestCopy(df);
+      const set = supplierOf(df);
+      return copy !== undefined && (set === undefined || !set.datafiles.some(entry => entry.fileNo === df.fileNo) || checkpointOf(copy, df.fileNo) >= checkpointOf(set, df.fileNo));
+    };
+    const alreadyRestored = datafiles.filter(df => this._freshlyRestored.has(df.fileNo) && this._freshlyRestored.get(df.fileNo) === (copyWins(df) ? newestCopy(df)?.bsKey : supplierOf(df)?.bsKey));
     if (alreadyRestored.length > 0) {
       this._bus.emit({
         type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'restore_skipped', pct: 10,
@@ -1202,18 +1213,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       });
       return ok(undefined);
     }
-    const catalogued = this._catalog.listAll();
-    const untilScnBound = params.untilScn !== undefined ? Number(params.untilScn) : undefined;
-    const checkpointOf = (set: BackupSet, fileNo: number): number => set.datafiles.find(entry => entry.fileNo === fileNo)?.ckpScn.value ?? set.pieces[0]?.checkpointScn.value ?? 0;
-    const newestCopy = (df: DatafileInfo): BackupSet | undefined => (catalogued.ok ? catalogued.value.sets : [])
-      .filter(set => set.type === 'DATAFILECOPY' && set.pieces[0]?.status === 'AVAILABLE' && set.datafiles.some(entry => entry.fileNo === df.fileNo)
-        && this._ctx.vfs.fileExists(set.pieces[0].path) && (untilScnBound === undefined || checkpointOf(set, df.fileNo) <= untilScnBound))
-      .sort((a, b) => checkpointOf(b, df.fileNo) - checkpointOf(a, df.fileNo) || b.bsKey - a.bsKey)[0];
-    const copyFiles = pending.filter(df => {
-      const copy = newestCopy(df);
-      const set = supplierOf(df);
-      return copy !== undefined && (set === undefined || !set.datafiles.some(entry => entry.fileNo === df.fileNo) || checkpointOf(copy, df.fileNo) >= checkpointOf(set, df.fileNo));
-    });
+    const copyFiles = pending.filter(df => copyWins(df));
     for (const df of copyFiles) {
       const copy = newestCopy(df) as BackupSet;
       const destination = newnames[df.fileNo] ?? df.path;
