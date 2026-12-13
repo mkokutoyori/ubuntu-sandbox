@@ -51,7 +51,7 @@ import { hiddenColumnNamesFor } from './indexes/IndexColumns';
 import { assertColumnListAvailable, assertCanBecomeVisible, resolveCompressPrefix, refuseIndex } from './indexes/IndexRules';
 import { columnsReferencedBy } from './security/SelectColumnUsage';
 import { SequenceExhausted } from '../engine/storage/BaseStorage';
-import { createSequenceMeta, alterSequenceMeta, discardSequenceCache } from './sequences/SequenceRules';
+import { createSequenceMeta, alterSequenceMeta, discardSequenceCache, restartSequence } from './sequences/SequenceRules';
 import { lobViolationOf } from './executor/LobRestrictions';
 import { type CellValue, type StorageRow, type ColumnMeta as StorageColMeta, type ConstraintMeta, type IndexMeta, type PartitionMeta, type TableMeta, type TriggerMeta } from '../engine/storage/BaseStorage';
 import type { ColumnDataType } from '../engine/catalog/DataType';
@@ -7217,7 +7217,8 @@ export class OracleExecutor extends BaseExecutor {
     const seq = this.storage.getSequence(schema, stmt.name.toUpperCase());
     if (!seq) throw new OracleError(2289, 'sequence does not exist');
     if (stmt.conflictingOrderAt !== undefined) throw this.positionedFailure(stmt.conflictingOrderAt, ORACLE_ERRORS.ORA_02282);
-    alterSequenceMeta(seq, stmt);
+    if (stmt.restart !== undefined) restartSequence(seq, stmt.restart.startWith);
+    else alterSequenceMeta(seq, stmt);
     return emptyResult('Sequence altered.');
   }
 
@@ -7619,7 +7620,7 @@ export class OracleExecutor extends BaseExecutor {
       val = this.storage.nextVal(s, n);
     } catch (failure) {
       if (!(failure instanceof SequenceExhausted)) throw failure;
-      const message = oracleError(ORACLE_ERRORS.ORA_08004, n);
+      const message = oracleError(failure.descending ? ORACLE_ERRORS.ORA_08004_BELOW_MINVALUE : ORACLE_ERRORS.ORA_08004, n);
       throw new OracleError(oracleErrorCode(message), message.replace(/^ORA-\d+: /, ''));
     }
     this._sessionCurrval.set(key, val);

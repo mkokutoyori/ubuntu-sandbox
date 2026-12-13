@@ -356,6 +356,7 @@ export const ORACLE_ERRORS = {
   ORA_02287: 'ORA-02287: sequence number not allowed here',
   ORA_08002: 'ORA-08002: sequence %s.CURRVAL is not yet defined in this session',
   ORA_08004: 'ORA-08004: sequence %s.NEXTVAL exceeds MAXVALUE and cannot be instantiated',
+  ORA_08004_BELOW_MINVALUE: 'ORA-08004: sequence %s.NEXTVAL goes below MINVALUE and cannot be instantiated',
   ORA_02273: 'ORA-02273: this unique/primary key is referenced by some foreign keys',
   ORA_02441: 'ORA-02441: Cannot drop nonexistent primary key',
   ORA_02442: 'ORA-02442: Cannot drop nonexistent unique key',
