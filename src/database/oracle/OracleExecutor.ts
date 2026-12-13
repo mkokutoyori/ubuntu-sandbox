@@ -60,6 +60,7 @@ import { OracleError } from '../engine/types/DatabaseError';
 import { formatPlan, parsePlanFormat } from './plan/PlanFormatter';
 import { STATISTICAL_AGGREGATES, isPairAggregate, singleValueAggregate, pairAggregate, percentile } from './functions/statisticalAggregates';
 import { isAggregateFunction } from './functions/aggregateFunctions';
+import { validateIndex } from './statistics/IndexValidation';
 import { jsonArrayText, jsonObjectText, jsonAggregateNullHandling } from './functions/extendedFunctions';
 import { followSynonyms, isRelation, type ObjectName } from './naming/SynonymResolution';
 import { makeSqlId } from './views/sqlId';
@@ -1402,6 +1403,7 @@ export class OracleExecutor extends BaseExecutor {
             this.instance.attachStatistics(this.storage).deleteTableStats(schema, name);
           }
         }
+        if (s.target === 'INDEX') this.analyzeIndex(schema, name, s.action);
         return emptyResult(`${s.target === 'TABLE' ? 'Table' : s.target === 'INDEX' ? 'Index' : 'Cluster'} analyzed.`);
       }
       case 'FlashbackStatement': {
@@ -5929,6 +5931,21 @@ export class OracleExecutor extends BaseExecutor {
     if (referencesVirtual) this.refuse(ORACLE_ERRORS.ORA_54012);
   }
 
+  private analyzeIndex(schema: string, name: string, action: import('../engine/parser/ASTNode').AnalyzeStatement['action']): void {
+    const index = this.storage.getIndexes(schema).find(candidate => candidate.name.toUpperCase() === name);
+    const meta = index === undefined ? undefined : this.storage.getTableMeta(schema, index.tableName.toUpperCase());
+    if (index === undefined || meta === undefined) throw oracleFailure(ORACLE_ERRORS.ORA_01418);
+    this.privileges.requireTableOperation(schema, meta.name, 'ANALYZE ANY', []);
+    if (action === 'VALIDATE_STRUCTURE') {
+      const session = this.context.session as { sid?: number } | undefined;
+      this.instance.indexValidations.set(session?.sid ?? 0, validateIndex(index, meta, this.storage.getRows(schema, meta.name)));
+    } else if (action === 'DELETE_STATISTICS') {
+      this.instance.statistics?.deleteIndexStats(schema, name);
+    } else {
+      this.instance.attachStatistics(this.storage).gatherIndexStats(schema, name);
+    }
+  }
+
   private truncationOrder(schema: string, tableName: string, cascade: boolean, offset: number | undefined, seen: Set<string> = new Set()): string[] {
     if (seen.has(tableName)) return [];
     seen.add(tableName);
@@ -7401,6 +7418,13 @@ export class OracleExecutor extends BaseExecutor {
       case 'BinaryExpr': {
         const left = this.evaluateExpression(expr.left, row, columns);
         const right = this.evaluateExpression(expr.right, row, columns);
+        if (expr.operator === '||') {
+          for (const operand of [expr.left, expr.right]) {
+            if (operand.type === 'Identifier' && this.typeOfExpression(operand, columns)?.name === 'LONG') {
+              throw this.positionedFailure(operand.position.offset, ORACLE_ERRORS.ORA_00932_EXPRESSION, 'CHAR', 'LONG');
+            }
+          }
+        }
         if (expr.operator === '||' && (typeof left === 'number' || typeof right === 'number')) {
           return this.applyBinaryOp('||', this.binaryFloatingAsText(expr.left, left, columns), this.binaryFloatingAsText(expr.right, right, columns));
         }

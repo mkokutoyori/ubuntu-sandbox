@@ -70,7 +70,8 @@ describe('DML through a view', () => {
 
 describe('view dictionary', () => {
   it('keeps the text as written and flags READ_ONLY', async () => {
-    expect(flat(await sql("SELECT text || ':' || text_length || ':' || read_only AS s FROM dba_views WHERE owner = 'ZZU' AND view_name = 'VR';"))).toContain('SELECT id, s FROM zzu.t WITH READ ONLY:38:Y');
+    expect(flat(await sql("SELECT text FROM dba_views WHERE owner = 'ZZU' AND view_name = 'VR';"))).toContain('SELECT id, s FROM zzu.t WITH READ ONLY');
+    expect(flat(await sql("SELECT text_length || ':' || read_only AS s FROM dba_views WHERE owner = 'ZZU' AND view_name = 'VR';"))).toContain('38:Y');
   });
   it('creates a V constraint named by the user and an O constraint for READ ONLY', async () => {
     expect(flat(await sql("SELECT constraint_name || ':' || constraint_type || ':' || table_name AS s FROM dba_constraints WHERE owner = 'ZZU' AND constraint_type IN ('V','O') ORDER BY 1;"))).toMatch(/SYS_C\d+:O:VR V1_CK:V:V1/);

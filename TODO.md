@@ -5712,3 +5712,11 @@ Measured on 19.9, not closed:
 - `VERSIONS BETWEEN SCN MINVALUE AND MAXVALUE` is ORA-03049 here.
 - The `MODEL` clause (`DIMENSION BY … MEASURES … RULES`) is ORA-03049 here.
 - A numeric column built from `DECODE(…, NULL, …)` or an analytic function over it wraps onto its own line on the real SQL*Plus (wider derived column) where the simulator pads it on one line; the values are identical.
+
+## [oracle-index-stats-model] INDEX_STATS beyond a single sequentially filled index
+
+`ANALYZE INDEX … VALIDATE STRUCTURE` fills `INDEX_STATS` from a model calibrated on three real 19.9 captures (100 sequential rows; 5000 rows on a VARCHAR2 key; 5000 rows on a (NUMBER, DATE) key): entry length = key bytes + 11, 7996 bytes per leaf block, 8028 per branch block, `BTREE_SPACE`, `PCT_USED` and `BLKS_GETS_PER_ACCESS` follow from those. Measured differences left:
+- an index filled in non-ascending key order splits its leaf blocks (real: 16 leaf blocks for 80000 bytes, model: 11), so `LF_BLKS`, `BR_ROWS`, `BTREE_SPACE`, `PCT_USED` and `BLOCKS` differ for it;
+- `storedValueLength` counts the Oracle NUMBER mantissa as ceil(digits/2) without aligning pairs on the decimal point (120 is 1|20, two bytes, not one), 81 bytes in 114851 on the 5000-row capture;
+- `BR_ROWS_LEN` is 13 bytes per branch row, real values are 17.8 and 10.9 (prefix truncation);
+- `ROWS_PER_KEY` and `BLKS_GETS_PER_ACCESS` are IEEE doubles, the real server prints 40 digits.
