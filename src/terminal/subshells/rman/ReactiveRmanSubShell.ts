@@ -444,10 +444,14 @@ export class ReactiveRmanSubShell implements ISubShell {
         }
         break;
       case 'BLOCK_RESTORED':
+        if (e.fromCopy === true) {
+          this._push(`channel ORA_DISK_1: restoring block(s) from datafile copy ${e.from}`);
+          break;
+        }
         this._push(`restoring blocks of datafile ${String(e.fileNo).padStart(5, '0')}`);
         this._push(`channel ORA_DISK_1: reading from backup piece ${e.from}`);
+        if (e.tag !== undefined) this._push(`channel ORA_DISK_1: piece handle=${e.from} tag=${e.tag}`);
         this._push(`channel ORA_DISK_1: restored block(s) from backup piece 1`);
-        this._push('channel ORA_DISK_1: block restore complete, elapsed time: 00:00:03');
         break;
       case 'BACKUP_PIECE_DELETED':
         this._push(e.uncataloged === true ? 'uncataloged backup piece' : 'deleted backup piece');

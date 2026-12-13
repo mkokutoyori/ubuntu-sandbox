@@ -195,4 +195,24 @@ test.describe('RMAN : SET, LIST et REPORT mesures sur RMAN 23.26 (terminal du na
     expect(backup.match(/starting piece \d+ at/g)?.length).toBe(4);
     expect(backup.match(/backup set complete/g)?.length).toBe(1);
   });
+  test('LIST COPY TAG RECOVERABLE, mots en trop apres un perimetre, BLOCKRECOVER FROM TAG sur un bloc sain', async ({ page }) => {
+    test.slow();
+    const server = await addDevice(page, 'linux-server', 340, 260);
+    await openTerminal(page, server);
+    await typeCmd(page, 'rman target /');
+    await typeCmd(page, 'list copy tag foo recoverable;');
+    const copies = await modalText(page);
+    const listed = copies.slice(copies.lastIndexOf('list copy tag foo recoverable;'));
+    expect(listed).toContain('specification does not match any control file copy in the repository');
+    expect(listed).not.toContain('specification does not match any datafile copy in the repository');
+    await typeCmd(page, 'list backup of datafile 1 2;');
+    const stray = await modalText(page);
+    expect(stray.slice(stray.lastIndexOf('list backup of datafile 1 2;'))).toContain('found "integer": expecting one of: "application, archivelog, backed, by, completed');
+    await typeCmd(page, "blockrecover datafile 4 block 5 datafile 4 block 6 from tag 'x';");
+    const blocks = await modalText(page);
+    const recovered = blocks.slice(blocks.lastIndexOf("from tag 'x';"));
+    expect(recovered).toContain('starting media recovery');
+    expect(recovered).toContain('media recovery complete');
+    expect(recovered).not.toContain('restoring block');
+  });
 });

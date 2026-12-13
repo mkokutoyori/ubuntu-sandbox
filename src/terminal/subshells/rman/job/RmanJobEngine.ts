@@ -2121,52 +2121,61 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (etat === 'SHUTDOWN') return err(rmanInstanceDown(false));
     if (etat === 'NOMOUNT') return err(rmanDatabaseNotMounted());
     const params = job.params ?? {};
+    const requested = params.fileNos !== undefined ? params.fileNos.split(',').map(Number) : params.fileNo !== undefined ? [Number(params.fileNo)] : [];
     if (params.blockScope === 'DATAFILE') {
-      const unknown = unknownTargetFailure(this._ctx.getDatafiles(), { fileNo: params.fileNo }, [], this._usesCatalog());
-      if (unknown !== null) return err(unknown);
+      for (const fileNo of requested) {
+        const unknown = unknownTargetFailure(this._ctx.getDatafiles(), { fileNo: String(fileNo) }, [], this._usesCatalog());
+        if (unknown !== null) return err(unknown);
+      }
       if (params.block === undefined) return err(rmanStack(RMAN_ERRORS.RMAN_05060));
     }
     const registre = this._ctx.getBlockCorruptions?.() ?? [];
-    if (params.blockScope === 'CORRUPTION_LIST' && registre.length === 0) {
+    const cibles = params.blockScope === 'CORRUPTION_LIST'
+      ? registre
+      : requested.filter(fileNo => registre.some(corruption => corruption.fileNo === fileNo)).map(fileNo => ({ fileNo, blocks: 1 }));
+    if (cibles.length === 0) {
       this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'media_recovery', pct: 50, message: 'starting media recovery\nmedia recovery complete, elapsed time: 00:00:00' });
       return ok(undefined);
     }
-    this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'restoring_blocks', pct: 20, message: 'channel ORA_DISK_1: restoring block(s)' });
-    this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'specifying_blocks', pct: 30, message: 'channel ORA_DISK_1: specifying block(s) to restore from backup set' });
-    const cibles = params.blockScope === 'CORRUPTION_LIST'
-      ? registre
-      : [{ fileNo: Number(params.fileNo), blocks: 1 }];
     const snap = this._catalog.listAll();
     if (snap.ok === false) return snap;
-    const utilisables = snap.value.sets.filter(set =>
-      set.pieces.every(p => validateBackupPiece(this._ctx.vfs, p.path).fault === null));
-    if (utilisables.length === 0) {
-      const premier = cibles[0]?.fileNo ?? 1;
-      return err(rmanStack(
-        RMAN_ERRORS.RMAN_06026_ABORT,
-        rmanMessage(RMAN_ERRORS.RMAN_06023_DATAFILE, premier)));
+    const fromCopy = params.blockSource === 'DATAFILECOPY';
+    const wantedTag = params.fromTag?.toUpperCase();
+    const sources = snap.value.sets.filter(set => (fromCopy ? set.type === 'DATAFILECOPY' : set.type !== 'DATAFILECOPY')
+      && (wantedTag === undefined || set.tag.label.toUpperCase() === wantedTag)
+      && set.pieces.every(p => (fromCopy ? this._ctx.vfs.fileExists(p.path) : validateBackupPiece(this._ctx.vfs, p.path).fault === null)));
+    const covered = (fileNo: number): BackupSet | undefined => [...sources].reverse().find(set => set.datafiles.some(entry => entry.fileNo === fileNo));
+    const missing = cibles.find(cible => covered(cible.fileNo) === undefined);
+    if (missing !== undefined) {
+      return err(rmanStack(RMAN_ERRORS.RMAN_06026_ABORT, rmanMessage(RMAN_ERRORS.RMAN_06023_DATAFILE, missing.fileNo)));
     }
-    const images = this._readPieceImages(utilisables);
+    if (!fromCopy) {
+      this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'restoring_blocks', pct: 20, message: 'channel ORA_DISK_1: restoring block(s)' });
+      this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'specifying_blocks', pct: 30, message: 'channel ORA_DISK_1: specifying block(s) to restore from backup set' });
+    }
     const parNumero = new Map(this._ctx.getDatafiles().map(df => [df.fileNo, df]));
-    const source = utilisables[utilisables.length - 1].pieces[0].path;
     for (const cible of cibles) {
       const df = parNumero.get(cible.fileNo);
-      if (df === undefined) {
+      const source = covered(cible.fileNo);
+      if (df === undefined || source === undefined) {
         return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_06023_DATAFILE, cible.fileNo)));
       }
-      const image = images[df.path];
-      if (image === undefined) {
+      const content = fromCopy ? this._ctx.vfs.readFile(source.pieces[0].path) : undefined;
+      const image = fromCopy ? undefined : this._readPieceImages([source])[df.path];
+      if (content?.ok === false || (!fromCopy && image === undefined)) {
         return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_06023_DATAFILE, cible.fileNo)));
       }
-      const written = this._ctx.vfs.writeFile(df.path, new TextEncoder().encode(image));
+      const written = this._ctx.vfs.writeFile(df.path, content?.ok === true ? content.value : new TextEncoder().encode(image ?? ''));
       if (written.ok === false) return written;
       this._bus.emit({
         type: 'BLOCK_RESTORED', jobId: job.id,
-        fileNo: cible.fileNo, blocks: cible.blocks, from: source,
+        fileNo: cible.fileNo, blocks: cible.blocks, from: source.pieces[0].path, tag: source.tag.label, fromCopy,
       });
       this._ctx.clearBlockCorruption?.(cible.fileNo);
     }
+    if (!fromCopy) this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'block_restore_done', pct: 60, message: 'channel ORA_DISK_1: block restore complete, elapsed time: 00:00:01' });
     this._applyArchivedLogs(this._archivedLogs().map(l => l.path));
+    this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'media_recovery', pct: 80, message: 'starting media recovery\nmedia recovery complete, elapsed time: 00:00:01' });
     return ok(undefined);
   }
 
