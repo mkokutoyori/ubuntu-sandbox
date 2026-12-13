@@ -84,6 +84,11 @@ describe('bare ALTER', () => {
   it('alter foo; is ORA-00940', () => {
     expect(batch('alter foo;')).toContain('ORA-00940: invalid ALTER command');
   });
+  it('WITNESS — the same answers inside a RUN block', () => {
+    expect(batch('run { alter; }')).toContain('RMAN-03002: failure of sql statement command');
+    expect(batch('run { alter; }')).toContain('ORA-00921: unexpected end of SQL command');
+    expect(batch('run { alter foo; }')).toContain('ORA-00940: invalid ALTER command');
+  });
   it('WITNESS — alter database; stays ORA-02231', () => {
     expect(batch('alter database;')).toContain('ORA-02231');
   });
