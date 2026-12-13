@@ -103,7 +103,7 @@ export class BackupCommand implements IRmanCommand<void> {
     const sectionSize = sectionSizeBytes(all);
     const filesPerSet = filesPerSetOf(all);
     const perFile = this.mode === 'datafile' || this.mode === 'tablespace';
-    const sectioned = (job: RmanJob): RmanJob => (sectionSize !== undefined && perFile ? JobBuilder.withSectionSize(job, sectionSize) : opts.maxPieceSize !== undefined && perFile && !opts.asCopy ? JobBuilder.splitIntoPieces(job) : job);
+    const sectioned = (job: RmanJob): RmanJob => (sectionSize !== undefined && (perFile || this.mode === 'database') ? JobBuilder.withSectionSize(job, sectionSize) : opts.maxPieceSize !== undefined && perFile && !opts.asCopy ? JobBuilder.splitIntoPieces(job) : job);
     const sized = (job: RmanJob): RmanJob => (maxSetSize !== undefined && ['database', 'tablespace', 'datafile', 'incremental', 'incrementalTablespace', 'incrementalDatafile'].includes(this.mode) ? JobBuilder.withMaxSetSize(job, maxSetSize) : job);
     const explicitCopies = copiesOf(all) ?? cmdCtx.setBackupCopies?.value;
     const duplex = opts.asCopy === true || !DUPLEX_MODES.has(this.mode) ? 1 : explicitCopies ?? (this.mode === 'archivelog' ? configured?.archivelogBackupCopies : configured?.datafileBackupCopies) ?? 1;
