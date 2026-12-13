@@ -58,16 +58,16 @@ export class RestoreCommand implements IRmanCommand<void> {
       return engine.run(JobBuilder.restoreDatabase(opts));
     }
     if (scope === 'TABLESPACE') {
-      const ts = (args[1] ?? '').toUpperCase();
+      const ts = (args[1] ?? '').toUpperCase().replace(/\s+/g, '');
       if (!ts) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_RESTORE_TABLESPACE));
       return engine.run(JobBuilder.restoreTablespace(ts, opts));
     }
     if (scope === 'DATAFILE') {
-      const n = Number(args[1]);
-      if (!Number.isFinite(n)) {
+      const numbers = (args[1] ?? '').split(',').map(part => Number(part.trim()));
+      if (numbers.length === 0 || !numbers.every(Number.isFinite)) {
         return err(rmanFailure(RMAN_ERRORS.RMAN_01009_RESTORE_DATAFILE));
       }
-      return engine.run(JobBuilder.restoreDatafile(n, opts));
+      return engine.run(JobBuilder.restoreDatafile(numbers, opts));
     }
     return err(rmanFailure(RMAN_ERRORS.RMAN_01009_RESTORE_SCOPE, scope));
   }

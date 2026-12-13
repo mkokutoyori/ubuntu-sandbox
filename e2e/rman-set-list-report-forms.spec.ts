@@ -167,6 +167,9 @@ test.describe('RMAN : SET, LIST et REPORT mesures sur RMAN 23.26 (terminal du na
     await typeCmd(page, 'validate datafile 4 section size;');
     const syntax = await modalText(page);
     expect(syntax.slice(syntax.lastIndexOf('validate datafile 4 section size;'))).toContain('found ";": expecting one of: "integer, "');
+    await typeCmd(page, 'restore datafile 1, 99;');
+    const list = await modalText(page);
+    expect(list.slice(list.lastIndexOf('restore datafile 1, 99;'))).toContain('RMAN-06010: error while looking up datafile: 99');
     await typeCmd(page, 'backup copy of database;');
     const nocopy = await modalText(page);
     expect(nocopy.slice(nocopy.lastIndexOf('backup copy of database;'))).toContain('RMAN-06587: one or more datafile copies were not found');

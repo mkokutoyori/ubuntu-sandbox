@@ -310,8 +310,8 @@ export const JobBuilder = {
     return _make('RESTORE_DATABASE', [], params);
   },
 
-  restoreDatafile(fileNo: number, opts: RestoreOpts = {}): RmanJob {
-    const params: Record<string, string> = { fileNo: String(fileNo) };
+  restoreDatafile(fileNos: number | ReadonlyArray<number>, opts: RestoreOpts = {}): RmanJob {
+    const params: Record<string, string> = { fileNo: (Array.isArray(fileNos) ? fileNos : [fileNos as number]).join(',') };
     if (opts.tag)      params.tag      = opts.tag;
     if (opts.preview)  params.preview  = 'true';
     if (opts.summary)  params.summary  = 'true';
