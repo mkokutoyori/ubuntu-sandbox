@@ -1,7 +1,7 @@
 import type { BackupSet } from '../catalog/types';
 import { formatOracleDate, formatSize, formatElapsed, rmanWall } from './pureUtils';
 import { renderTable, type TableColumn, type TableStyle } from '@/network/devices/shells/cli/TextTable';
-import { copyCountOf, pieceCountOf, piecesOfCopy } from './backupSetCopies';
+import { copyCountOf, copyNumbersOf, pieceCountOf, piecesOfCopy } from './backupSetCopies';
 
 const RMAN_TABLE: TableStyle = { gap: 1, rule: true };
 const RMAN_NESTED_TABLE: TableStyle = { gap: 1, rule: true, indent: '  ' };
@@ -202,7 +202,7 @@ function duplexedSetLines(set: BackupSet, wall: WallOf): string[] {
       set.datafiles.map(df => ({ fileNo: df.fileNo, level: levelOf(set), ckpScn: df.ckpScn.value, ckpTime: df.ckpTime, path: df.path })),
       datafileColumns(wall), RMAN_NESTED_TABLE));
   }
-  for (let copy = 1; copy <= copyCountOf(set); copy++) {
+  for (const copy of copyNumbersOf(set)) {
     lines.push('', `  Backup Set Copy #${copy} of backup set ${set.bsKey}`,
       ...renderTable([set], duplexedCopyColumns(wall), RMAN_NESTED_TABLE),
       '', `    List of Backup Pieces for backup set ${set.bsKey} Copy #${copy}`,

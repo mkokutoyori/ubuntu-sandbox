@@ -341,6 +341,7 @@ export class RmanCommandDispatcher {
       { pattern: /^RECOVER (DATAFILE) (\d+(?:\s*,\s*\d+)*)(?:\s+(.*))?$/i,   command: new RecoverCommand() },
       { pattern: /^LIST RESTORE POINT (ALL|'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*)$/i,    command: new ListBackupCommand('RESTORE_POINT') },
       { pattern: /^LIST EXPIRED COPY$/i,         command: new ListBackupCommand('EXPIRED_COPY') },
+      { pattern: /^LIST EXPIRED COPY(?: OF (DATABASE|DATAFILE \d+|TABLESPACE \S+|CONTROLFILE))? RECOVERABLE$/i, command: new ListBackupCommand('EXPIRED_COPY_RECOVERABLE') },
       { pattern: /^LIST DATAFILECOPY (\d+)$/i, command: new ListBackupCommand('DATAFILECOPY_KEY') },
       { pattern: /^LIST DATAFILECOPY ('[^']*')$/i, command: new ListBackupCommand('DATAFILECOPY_NAME') },
       { pattern: /^LIST DATAFILECOPY LIKE ('[^']*')$/i, command: new ListBackupCommand('DATAFILECOPY_LIKE') },
@@ -357,6 +358,7 @@ export class RmanCommandDispatcher {
       { pattern: /^LIST BACKUP SUMMARY$/i,       command: new ListBackupCommand('SUMMARY') },
       { pattern: new RegExp(`^LIST BACKUP (OF (?:${LIST_BACKUP_SCOPE})) SUMMARY$`, 'i'),        command: new ListBackupFilteredCommand('SUMMARY') },
       { pattern: new RegExp(`^LIST BACKUP (OF (?:${LIST_BACKUP_SCOPE})) TAG '([^']+)'$`, 'i'),    command: new ListBackupFilteredCommand('DETAIL') },
+      { pattern: new RegExp(`^LIST BACKUP (OF ARCHIVELOG ${ARCHIVED_LOG_RANGE_PATTERN}) TAG '([^']+)'$`, 'i'), command: new ListBackupFilteredCommand('DETAIL') },
       { pattern: /^LIST BACKUP$/i,               command: new ListBackupCommand('DETAIL') },
       { pattern: /^LIST BACKUP (COMPLETED\s+.+)$/i, command: new ListBackupCommand('DETAIL') },
       { pattern: /^LIST BACKUP BY FILE$/i,                                   command: new ListBackupCommand('BY_FILE') },
@@ -486,6 +488,7 @@ export class RmanCommandDispatcher {
       { pattern: /^CHANGE BACKUPSET (\d+(?:\s*,\s*\d+)*) UNCATALOG$/i, command: new DeleteCommand('BY_BSKEY', true) },
       { pattern: /^CHANGE BACKUP TAG '([^']+)' DELETE$/i,                command: new DeleteCommand('BY_TAG') },
       { pattern: /^CHANGE BACKUP TAG '([^']+)' UNCATALOG$/i,             command: new DeleteCommand('BY_TAG', true) },
+      { pattern: /^CHANGE (BACKUPPIECE \d+(?:\s*,\s*\d+)*)\s+(UNAVAILABLE|AVAILABLE)$/i, command: new ChangeCommand() },
       { pattern: /^CHANGE (BACKUPSET \d+(?:\s*,\s*\d+)*|BACKUP(?:\s+(?:TAG '[^']+'|OF (?:DATABASE|TABLESPACE \S+|DATAFILE \d+)|COMPLETED (?:BEFORE|AFTER) '[^']+'))*)\s+(UNAVAILABLE|AVAILABLE|NOKEEP|KEEP FOREVER|KEEP UNTIL TIME '[^']+')$/i, command: new ChangeCommand() },
       // SET NEWNAME (RUN-block binding consumed by RESTORE / DUPLICATE)
       { pattern: /^SET NEWNAME FOR DATAFILE (\d+) TO ('[^']+')$/i,  command: new SetCommand('NEWNAME') },

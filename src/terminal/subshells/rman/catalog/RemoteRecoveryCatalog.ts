@@ -140,8 +140,8 @@ export class RemoteRecoveryCatalog implements IRmanCatalogRepository {
     return this.local.deleteBackupSet(bsKey);
   }
 
-  setSetStatus(bsKey: number, status: 'AVAILABLE' | 'UNAVAILABLE'): Result<void, RmanError> {
-    return this.local.setSetStatus(bsKey, status);
+  setSetStatus(bsKey: number, status: 'AVAILABLE' | 'UNAVAILABLE', bpKeys?: ReadonlyArray<number>): Result<void, RmanError> {
+    return this.local.setSetStatus(bsKey, status, bpKeys);
   }
 
   setSetKeep(bsKey: number, keepUntilMs: number | undefined): Result<void, RmanError> {
