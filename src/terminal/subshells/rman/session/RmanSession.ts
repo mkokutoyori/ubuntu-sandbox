@@ -40,7 +40,7 @@ import { RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanFailure, rmanMessage, rmanSta
 import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import { MaintenanceChannels, isMaintenanceAllocation, type ParallelismWarning } from '../core/maintenanceChannels';
 import { notConnectedToTargetError } from '../core/notConnected';
-import { allocateChannelOutsideRunError, emptyBlockError, firstRefusedStatement, incompleteStatementError, maintenanceChannelIncompleteError, releaseChannelNameError, runBodySyntaxError, scriptBodySyntaxError, statementGateError, strayWordStatementError, topLevelSyntaxError } from '../core/storedScriptSyntax';
+import { allocateChannelOutsideRunError, switchDatafileOutsideBlockError, emptyBlockError, firstRefusedStatement, incompleteStatementError, maintenanceChannelIncompleteError, releaseChannelNameError, runBodySyntaxError, scriptBodySyntaxError, statementGateError, strayWordStatementError, topLevelSyntaxError } from '../core/storedScriptSyntax';
 
 const NO_IDENTIFIER = ORACLE_ERRORS.ORA_12154;
 
@@ -99,6 +99,8 @@ function withoutComment(line: string): string {
 }
 
 const SESSION_HANDLED_STATEMENT = /^(?:EXIT|QUIT|CONNECT\s+(?:TARGET|CATALOG|AUXILIARY)\b|RELEASE\s+CHANNEL\b|SET\s+(?:UNTIL|NEWNAME|MAXCORRUPT|BACKUP\s+COPIES|ARCHIVELOG\s+DESTINATION)\b)/;
+
+const JOB_STATEMENT = /^(?:RESTORE|RECOVER|BACKUP|VALIDATE|DUPLICATE|BLOCKRECOVER)\b/i;
 
 export class RmanSession implements IRmanSession {
   private readonly _bus:        RmanEventBus;
@@ -236,7 +238,7 @@ export class RmanSession implements IRmanSession {
   }
 
   private _statementSyntaxError(cleaned: string): RmanError | null {
-    return incompleteStatementError(cleaned) ?? statementGateError(cleaned);
+    return incompleteStatementError(cleaned) ?? switchDatafileOutsideBlockError(cleaned) ?? statementGateError(cleaned);
   }
 
   processLine(line: string): Result<string[], RmanError> {
@@ -494,12 +496,19 @@ export class RmanSession implements IRmanSession {
     return dispatched;
   }
 
+  private _emitBlockOutput(lines: ReadonlyArray<string>): void {
+    if (lines.length > 0) this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: 'run-block', stepName: 'block_output', pct: 0, message: lines.join('\n') });
+  }
+
   /** Execute every accumulated line of a RUN { ... } block in order. */
   private _runBlock(lines: string[], scriptName?: string): Result<string[], RmanError> {
     if (this._state !== 'CONNECTED' && this._state !== 'RUNNING_JOB') {
       return err(rmanFailure(RMAN_ERRORS.RMAN_03002_NO_TARGET));
     }
     const output: string[] = [];
+    let printed = false;
+    const firstJob = lines.findIndex(command => JOB_STATEMENT.test(command));
+    const interleaved = firstJob >= 0 && lines.slice(firstJob + 1).some(command => !JOB_STATEMENT.test(command));
     this._engine.scriptName = scriptName ?? null;
     try {
       for (const [index, cmd] of lines.entries()) {
@@ -524,10 +533,16 @@ export class RmanSession implements IRmanSession {
             this._pool.release(handle);
             this._userChannels.delete(alias);
           }
-          const shown = [...output, ...(released.length > 0 && output.length > 0 ? ['', `released channel: ${released[0]}`] : [])];
-          return shown.length === 0 ? r : err({ ...r.error, preamble: [...shown, ...(r.error.preamble ?? [])] });
+          if (!interleaved) {
+            const shown = [...output, ...(released.length > 0 && output.length > 0 ? ['', `released channel: ${released[0]}`] : [])];
+            return shown.length === 0 ? r : err({ ...r.error, preamble: [...shown, ...(r.error.preamble ?? [])] });
+          }
+          if (released.length > 0 && printed) this._emitBlockOutput(['', `released channel: ${released[0]}`]);
+          return r;
         }
-        output.push(...r.value);
+        if (r.value.length > 0) printed = true;
+        if (interleaved) this._emitBlockOutput(r.value);
+        else output.push(...r.value);
       }
       for (const [index, [alias, handle]] of [...this._userChannels].entries()) {
         this._pool.release(handle);
