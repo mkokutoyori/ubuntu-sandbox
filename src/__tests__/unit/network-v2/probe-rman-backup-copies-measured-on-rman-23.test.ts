@@ -2,13 +2,14 @@
  * BACKUP COPIES n, SET BACKUP COPIES n and CONFIGURE DATAFILE|ARCHIVELOG BACKUP COPIES measured on RMAN 23.26.4 (container ora_scratch, 14 forms): a duplexed backup set writes n pieces of the same
  * number, the copy number last in the default name (`..._1_1`, `..._1_2`) and `%c` in a FORMAT; the output is `finished piece 1 at DATE with 2 copies and tag T` followed by one
  * `piece handle=... comment=NONE` per copy (no tag on the handle lines); FORMAT 'a','b' gives each copy its own template (the last one repeats when the list is short, the extras are ignored);
- * LIST BACKUP SUMMARY shows #Copies 2; LIST BACKUP uses another layout, a `BS Key  Type LV Size` table, the files, then one `Backup Set Copy #n of backup set K` block per copy with its own
+ * LIST BACKUP SUMMARY shows #Copies 2; CHANGE BACKUPPIECE n[,m] UNAVAILABLE|AVAILABLE changes single pieces (`changed backup piece unavailable`, handle, `Changed n objects to ... status`, an unknown key is RMAN-20260 + RMAN-06092 under `failure of unavailable command`), a RESTORE with one copy unavailable lists and reads only the other in the layout of a single copy, with both it lists both, with none it is RMAN-06026/06023; LIST BACKUP uses another layout, a `BS Key  Type LV Size` table, the files, then one `Backup Set Copy #n of backup set K` block per copy with its own
  * piece table (the archived log sets use `BS Key  Size`); DELETE BACKUP lists every copy with its Cp# column; a count outside 1-4 is RMAN-06411 `backup copies setting out of range (1-4): 5`
  * after `using channel`; `SET BACKUP COPIES 3` inside a RUN block applies to the next backup, an explicit COPIES wins, and the CONFIGURE value is the default of a backup with no clause.
  * The simulator stored the CONFIGURE and the SET value and ignored them, and answered `unknown command` for the clause.
  * The layout of the two list forms is compared with the real transcripts after masking numbers, paths and dates, blank lines kept.
- * Not built: control file and SPFILE backups (never duplexed), duplexed AS COPY (refused by the real tool), V$BACKUP_PIECE.PIECE# (always 1), restoring from the second copy when the first is missing, LIST BACKUP OF ARCHIVELOG ... TAG.
- * Discriminated with git stash on src/terminal and src/database: all 9 cases fall; nothing passes either way.
+ * Not built: control file and SPFILE backups (never duplexed), duplexed AS COPY (refused by the real tool), V$BACKUP_PIECE.PIECE# (always 1), LIST BACKUP OF ARCHIVELOG ... TAG.
+ * Discriminated with git stash on src/terminal and src/database in two steps: against the commit before the duplexing the first 9 cases fall; against the duplexing commit alone the 2 cases of the
+ * restore from the available copy and of CHANGE BACKUPPIECE fall and the other 9 pass; no case passes against both.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -108,6 +109,39 @@ describe('BACKUP COPIES', () => {
     rman('BACKUP COPIES 2 DATAFILE 4 TAG CP;');
     const rows = lab.sql(lab.prod, "SELECT copy#, tag FROM v$backup_piece WHERE tag = 'CP' ORDER BY copy#;");
     expect(rows).toMatch(/1\s+CP\s*\n\s*2\s+CP/);
+  });
+
+  it('restores from the copy that is still available, in the layout of a single copy', () => {
+    rman('BACKUP COPIES 2 DATAFILE 4 TAG CP;');
+    const keys = [...rman("LIST BACKUP TAG 'CP';").matchAll(/^ {4}(\d+) +1 +AVAILABLE +(\S+)$/gm)].map(match => ({ key: match[1], path: match[2] }));
+    expect(keys.length).toBe(2);
+    rman(`CHANGE BACKUPPIECE ${keys[1].key} UNAVAILABLE;`);
+    const preview = rman('RESTORE DATAFILE 4 FROM TAG CP PREVIEW;');
+    expect(preview).toContain(`BP Key: ${keys[0].key}   Status: AVAILABLE`);
+    expect(preview).not.toContain('Backup Set Copy');
+    expect(preview).not.toContain(keys[1].path);
+    rman(`CHANGE BACKUPPIECE ${keys[1].key} AVAILABLE;`);
+    expect(rman('RESTORE DATAFILE 4 FROM TAG CP PREVIEW;')).toContain('Backup Set Copy #2 of backup set');
+    rman(`CHANGE BACKUPPIECE ${keys[1].key} UNAVAILABLE;`);
+    rman(`CHANGE BACKUPPIECE ${keys[1].key} AVAILABLE;`);
+    rman(`CHANGE BACKUPPIECE ${keys[0].key} UNAVAILABLE;`);
+    const validate = rman('RESTORE DATAFILE 4 FROM TAG CP VALIDATE;');
+    expect(validate).toContain(`reading from backup piece ${keys[1].path}`);
+    rman(`CHANGE BACKUPPIECE ${keys[1].key} UNAVAILABLE;`);
+    const none = rman('RESTORE DATAFILE 4 FROM TAG CP VALIDATE;');
+    expect(none).toContain('RMAN-06026: some targets not found - aborting restore');
+    expect(none).toContain('RMAN-06023: no backup or copy of datafile 4 found to restore');
+  });
+
+  it('CHANGE BACKUPPIECE changes one piece, lists it, and refuses an unknown key', () => {
+    rman('BACKUP COPIES 2 DATAFILE 4 TAG CP;');
+    const keys = [...rman("LIST BACKUP TAG 'CP';").matchAll(/^ {4}(\d+) +1 +AVAILABLE +(\S+)$/gm)].map(match => match[1]);
+    const out = rman(`CHANGE BACKUPPIECE ${keys[0]},${keys[1]} UNAVAILABLE;`);
+    expect(out.match(/changed backup piece unavailable\nbackup piece handle=\S+ RECID=\d+ STAMP=\d+/g)?.length).toBe(2);
+    expect(out).toContain('Changed 2 objects to UNAVAILABLE status');
+    expect(rman("LIST BACKUP TAG 'CP';").match(/UNAVAILABLE/g)?.length).toBe(2);
+    const missing = rman('CHANGE BACKUPPIECE 99999 UNAVAILABLE;');
+    expect(missing).toMatch(/RMAN-03002: failure of unavailable command at [^\n]+\nRMAN-20260: backup piece not found in the repository\nRMAN-06092: error while looking up backup piece/);
   });
 
   it('the CONFIGURE value is the default of a backup with no clause, per kind of backup', () => {

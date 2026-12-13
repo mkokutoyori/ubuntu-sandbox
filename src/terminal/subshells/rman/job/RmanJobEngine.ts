@@ -43,7 +43,7 @@ import type { OmfBackupKind } from '@/database/oracle/storage/OracleManagedFiles
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError } from '@/database/oracle/OracleConfig';
 import { NO_ARCHIVED_LOG, NO_BACKUP_SET, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY } from '../core/datafileCopyListing';
 import { groupDatafilesPerSet } from '../core/datafileSetGrouping';
-import { pieceNumberOf } from '../core/backupSetCopies';
+import { availableCopiesOf, pieceNumberOf, readableCopyOf } from '../core/backupSetCopies';
 import { snapshotControlfilePath } from '../core/snapshotControlfile';
 import { resolveFormatSpec } from '../core/formatSpec';
 import { renderBackupPieceImage, parseBackupPieceImage } from '../core/BackupPieceImage';
@@ -1141,6 +1141,7 @@ export class RmanJobEngine implements IRmanJobEngine {
         return err(rmanFailure(RMAN_ERRORS.RMAN_06026));
       }
     }
+    sets = sets.flatMap(set => availableCopiesOf(set) ?? []);
     const copiesOf = (fileNo: number): BackupSet[] => { const all = this._catalog.listAll(); return all.ok ? all.value.sets.filter(set => set.type === 'DATAFILECOPY' && set.pieces[0]?.status === 'AVAILABLE' && set.datafiles.some(entry => entry.fileNo === fileNo) && this._ctx.vfs.fileExists(set.pieces[0].path)) : []; };
     const uncovered = restoreTargets.filter(df => !sets.some(set => set.datafiles.some(entry => entry.fileNo === df.fileNo)) && copiesOf(df.fileNo).length === 0);
     if (uncovered.length > 0) {
@@ -1171,7 +1172,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       this._bus.emit({ type: 'VALIDATION_REPORT', jobId: job.id, files: [], elapsedMs: 1_000, completion: 'none' });
       return ok(undefined);
     }
-    if (params.validate === 'true') return this._validateSets(job, sets.filter(set => set.datafiles.length > 0));
+    if (params.validate === 'true') return this._validateSets(job, sets.filter(set => set.datafiles.length > 0).map(set => readableCopyOf(set, piece => validateBackupPiece(this._ctx.vfs, piece.path).fault === null) ?? set));
 
     // A catalog entry is only restorable while its piece files are still
     // physically on disk. RMAN used to restore from a backup set whose
@@ -1179,11 +1180,11 @@ export class RmanJobEngine implements IRmanJobEngine {
     // the bytes were gone. Real RMAN fails over past the missing piece
     // and, with nothing left, aborts (RMAN-06026/06023).
     const refusees: PieceVerdict[] = [];
-    const usableSets = sets.filter(s => {
-      const verdicts = s.pieces.map(p => validateBackupPiece(this._ctx.vfs, p.path));
-      const casses = verdicts.filter(v => v.fault !== null);
-      refusees.push(...casses);
-      return casses.length === 0;
+    const usableSets = sets.flatMap(s => {
+      const readable = readableCopyOf(s, piece => validateBackupPiece(this._ctx.vfs, piece.path).fault === null);
+      if (readable !== null) return [readable];
+      refusees.push(...s.pieces.map(p => validateBackupPiece(this._ctx.vfs, p.path)).filter(v => v.fault !== null));
+      return [];
     });
     if (usableSets.length === 0 && !restoreTargets.some(df => copiesOf(df.fileNo).length > 0)) {
       const premier = refusees[0];
