@@ -623,6 +623,11 @@ export function oracleError(template: string, ...values: readonly (string | numb
   return template.replace(/%s/g, () => String(values[index++] ?? ''));
 }
 
+export function oracleMessageOfCode(code: number): string | undefined {
+  const prefix = `ORA-${String(Math.abs(code)).padStart(5, '0')}: `;
+  return Object.values(ORACLE_ERRORS).find(template => template.startsWith(prefix) && !template.includes('%s'));
+}
+
 export function oracleErrorCode(message: string): number {
   return Number(/ORA-(\d+)/.exec(message)?.[1] ?? 0);
 }

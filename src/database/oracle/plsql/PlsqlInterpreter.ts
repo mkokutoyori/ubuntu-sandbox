@@ -8,6 +8,7 @@ import {
 } from './PlsqlValue';
 import { PlsqlException, findPredefinedException, matchPredefinedException } from './PlsqlException';
 import { parsePlsql, PlsqlParser } from './PlsqlParser';
+import { oracleMessageOfCode } from '../OracleConfig';
 import { buildSubprogramSource } from './unitSource';
 import type { PackageRuntimeHandle } from './PackageUnit';
 import { createDefaultSqlFunctionRegistry, EXTENDED_SQL_FUNCTION_NAMES, type SqlFunctionContext } from '../functions';
@@ -427,7 +428,7 @@ export class PlsqlInterpreter {
     const userEx = scope.findException(up);
     if (userEx) {
       const unbound = userEx.named === false;
-      throw new PlsqlException(up, userEx.code, unbound ? 'ORA-06510: PL/SQL: unhandled user-defined exception' : `ORA-${String(Math.abs(userEx.code)).padStart(5, '0')}: exception ${up}`, userEx.code <= -20000);
+      throw new PlsqlException(up, userEx.code, unbound ? 'ORA-06510: PL/SQL: unhandled user-defined exception' : userEx.code > -20000 ? oracleMessageOfCode(userEx.code) ?? `ORA-${String(Math.abs(userEx.code)).padStart(5, '0')}: exception ${up}` : `ORA-${String(Math.abs(userEx.code)).padStart(5, '0')}: exception ${up}`, userEx.code <= -20000);
     }
     const pre = findPredefinedException(up);
     if (pre) throw new PlsqlException(pre.name, pre.errorCode, pre.defaultMessage);
