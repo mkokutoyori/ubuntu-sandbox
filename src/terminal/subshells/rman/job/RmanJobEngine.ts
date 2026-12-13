@@ -45,7 +45,7 @@ import { NO_ARCHIVED_LOG, NO_BACKUP_SET, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY }
 import { snapshotControlfilePath } from '../core/snapshotControlfile';
 import { resolveFormatSpec } from '../core/formatSpec';
 import { renderBackupPieceImage, parseBackupPieceImage } from '../core/BackupPieceImage';
-import { archivedLogLines, restorePreviewLines } from '../core/backupSetReport';
+import { archivedLogLines, backupSetLines, restorePreviewLines } from '../core/backupSetReport';
 import { renderControlFileImage, controlFileBody, type ControlFileImage } from '@/database/oracle/storage/ControlFileImage';
 import { parseRedoStream, applyRedoToTablespace, type RedoRecord } from '@/database/oracle/storage/RedoStream';
 import { parseDatafileImage, renderDatafileImage, datafileBannerOf } from '@/database/oracle/storage/DatafileImage';
@@ -1106,6 +1106,17 @@ export class RmanJobEngine implements IRmanJobEngine {
     // RESTORE ... VALIDATE repond a la meme question que VALIDATE
     // BACKUPSET — « ce jeu est-il restaurable ? » — et doit donc lire
     // les pieces par le meme predicat, sans rien ecrire sur le disque.
+    if (params.validate === 'true' && params.header === 'true') {
+      const withFiles = sets.filter(set => set.datafiles.length > 0);
+      for (const set of withFiles) {
+        const block = setValidationLines(this._ctx.vfs, set);
+        if ('fault' in block) return err({ code: 'ERROR_STACK', message: block.fault });
+      }
+      const shown = withFiles.map(set => ({ ...set, datafiles: set.datafiles.filter(entry => restoreTargets.some(df => df.fileNo === entry.fileNo)) }));
+      this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'validate_header', pct: 30, message: [...backupSetLines(shown, this._ctx), 'validation succeeded for backup piece'].join('\n') });
+      this._bus.emit({ type: 'VALIDATION_REPORT', jobId: job.id, files: [], elapsedMs: 1_000, completion: 'none' });
+      return ok(undefined);
+    }
     if (params.validate === 'true') return this._validateSets(job, sets.filter(set => set.datafiles.length > 0));
 
     // A catalog entry is only restorable while its piece files are still

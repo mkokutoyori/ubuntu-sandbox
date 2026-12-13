@@ -30,13 +30,14 @@ export class RestoreCommand implements IRmanCommand<void> {
     const preview  = /\bPREVIEW\b/i.test(trailing);
     const summary  = preview && /\bPREVIEW\s+SUMMARY\b/i.test(trailing);
     const validate = /\bVALIDATE\b/i.test(trailing);
-    const opts: { tag?: string; preview: boolean; summary: boolean; validate: boolean; untilScn?: number; untilTime?: string } = {
+    const header   = validate && /\bVALIDATE\s+HEADER\b/i.test(trailing);
+    const opts: { tag?: string; preview: boolean; summary: boolean; validate: boolean; header: boolean; untilScn?: number; untilTime?: string } = {
       tag: tagMatch?.[1].toUpperCase(),
-      preview, summary, validate,
+      preview, summary, validate, header,
     };
     if (setUntil?.untilScn !== undefined) opts.untilScn = setUntil.untilScn;
     if (setUntil?.untilTime) opts.untilTime = setUntil.untilTime;
-    const until = parseUntilClause(trailing.replace(/\b(?:FROM\s+TAG\s+'[^']*'|PREVIEW(?:\s+(?:SUMMARY|RECALL))?|VALIDATE)\b/gi, '').trim(), ctx);
+    const until = parseUntilClause(trailing.replace(/\b(?:FROM\s+TAG\s+'[^']*'|PREVIEW(?:\s+(?:SUMMARY|RECALL))?|VALIDATE(?:\s+HEADER)?)\b/gi, '').trim(), ctx);
     if (until.ok === false) return until;
     if (until.value !== null) {
       if (until.value.untilScn !== undefined) opts.untilScn = until.value.untilScn;

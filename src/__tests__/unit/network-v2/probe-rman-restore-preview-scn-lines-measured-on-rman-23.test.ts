@@ -67,6 +67,17 @@ describe('RESTORE PREVIEW closing lines', () => {
     expect(out).not.toContain('List of Backup Sets');
     expect(out).toContain('recovery will be done up to SCN');
   });
+  it('validate header lists the sets then one validation line', () => {
+    batch('backup database;');
+    const out = batch('restore database validate header;');
+    expect(out).toContain('List of Backup Sets');
+    expect(out).toMatch(/validation succeeded for backup piece\nFinished restore at/);
+    expect(out).not.toContain('starting validation of datafile backup set');
+  });
+  it('plain validate keeps the per-piece validation lines', () => {
+    batch('backup database;');
+    expect(batch('restore database validate;')).toContain('starting validation of datafile backup set');
+  });
   it('preview recall is read as preview', () => {
     expect(previewAfterBackup('restore database preview recall;')).toContain('List of Backup Sets');
   });
