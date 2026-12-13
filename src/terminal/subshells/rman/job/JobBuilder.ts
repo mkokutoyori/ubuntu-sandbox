@@ -13,7 +13,7 @@ let _jobCounter = 1;
 
 interface RestoreOpts {
   tag?: string; preview?: boolean; summary?: boolean; validate?: boolean; header?: boolean;
-  untilScn?: number; untilTime?: string; untilRestorePoint?: string;
+  untilScn?: number; untilTime?: string; untilRestorePoint?: string; oddConvertPatterns?: number;
 }
 
 export const JobBuilder = {
@@ -284,6 +284,7 @@ export const JobBuilder = {
     if (opts.untilScn !== undefined)  params.untilScn  = String(opts.untilScn);
     if (opts.untilTime !== undefined) params.untilTime = opts.untilTime;
     if (opts.untilRestorePoint !== undefined) params.untilRestorePoint = opts.untilRestorePoint;
+    if (opts.oddConvertPatterns !== undefined) params.oddConvertPatterns = String(opts.oddConvertPatterns);
     return _make('RESTORE_DATABASE', [], Object.keys(params).length ? params : undefined);
   },
 
@@ -297,6 +298,7 @@ export const JobBuilder = {
     if (opts.untilScn !== undefined)  params.untilScn  = String(opts.untilScn);
     if (opts.untilTime !== undefined) params.untilTime = opts.untilTime;
     if (opts.untilRestorePoint !== undefined) params.untilRestorePoint = opts.untilRestorePoint;
+    if (opts.oddConvertPatterns !== undefined) params.oddConvertPatterns = String(opts.oddConvertPatterns);
     return _make('RESTORE_DATABASE', [], params);
   },
 
@@ -310,6 +312,7 @@ export const JobBuilder = {
     if (opts.untilScn !== undefined)  params.untilScn  = String(opts.untilScn);
     if (opts.untilTime !== undefined) params.untilTime = opts.untilTime;
     if (opts.untilRestorePoint !== undefined) params.untilRestorePoint = opts.untilRestorePoint;
+    if (opts.oddConvertPatterns !== undefined) params.oddConvertPatterns = String(opts.oddConvertPatterns);
     return _make('RESTORE_DATABASE', [], params);
   },
 
