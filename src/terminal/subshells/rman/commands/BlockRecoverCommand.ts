@@ -26,8 +26,12 @@ export class BlockRecoverCommand implements IRmanCommand<void> {
       return engine.run(JobBuilder.blockRecover({ scope: 'DATAFILE', fileNo: Number(args[0]) }));
     }
     if (this.mode === 'BY_BLOCK') {
+      const groups = [...(args[0] ?? '').matchAll(/DATAFILE\s+(\d+)\s+BLOCK\s+(\d+)/gi)];
+      const source = args[1] === undefined ? undefined : /^TAG\s/i.test(args[1]) ? 'TAG' : args[1].toUpperCase();
+      const tag = source === 'TAG' ? args[1].replace(/^TAG\s+/i, '').replace(/^['"]|['"]$/g, '').toUpperCase() : undefined;
       return engine.run(JobBuilder.blockRecover({
-        scope: 'DATAFILE', fileNo: Number(args[0]), block: Number(args[1]),
+        scope: 'DATAFILE', fileNo: Number(groups[0][1]), fileNos: [...new Set(groups.map(group => Number(group[1])))], block: Number(groups[0][2]),
+        tag, source: source === 'BACKUPSET' || source === 'DATAFILECOPY' ? source : undefined,
       }));
     }
     if (this.mode === 'COPY_OF_DATABASE') {

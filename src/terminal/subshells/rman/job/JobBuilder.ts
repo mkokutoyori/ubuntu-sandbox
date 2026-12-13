@@ -407,9 +407,12 @@ export const JobBuilder = {
     return _make('CROSSCHECK', [], params);
   },
 
-  blockRecover(opts: { scope: 'CORRUPTION_LIST' | 'DATAFILE'; fileNo?: number; block?: number }): RmanJob {
+  blockRecover(opts: { scope: 'CORRUPTION_LIST' | 'DATAFILE'; fileNo?: number; fileNos?: ReadonlyArray<number>; block?: number; tag?: string; source?: 'BACKUPSET' | 'DATAFILECOPY' }): RmanJob {
     const params: Record<string, string> = { blockScope: opts.scope };
     if (opts.fileNo !== undefined) params.fileNo = String(opts.fileNo);
+    if (opts.fileNos !== undefined) params.fileNos = opts.fileNos.join(',');
+    if (opts.tag !== undefined) params.fromTag = opts.tag;
+    if (opts.source !== undefined) params.blockSource = opts.source;
     if (opts.block  !== undefined) params.block  = String(opts.block);
     return _make('BLOCK_RECOVER', [], params);
   },
