@@ -1633,9 +1633,10 @@ export class RmanJobEngine implements IRmanJobEngine {
     const fileFilter = params.fileNo === undefined ? undefined : Number(params.fileNo);
     const datafiles = this._ctx.getDatafiles().filter(df => {
       if (fileFilter !== undefined) return df.fileNo === fileFilter;
-      if (tsFilter !== undefined)   return df.tablespace.toUpperCase() === tsFilter;
       if (params.skipReadOnly === 'true' && df.readOnly === true) return false;
+      if (params.skipOffline === 'true' && df.offline === true) return false;
       if (params.skipInaccessible === 'true' && (df.offline === true || !this._ctx.vfs.fileExists(df.path))) return false;
+      if (tsFilter !== undefined)   return df.tablespace.toUpperCase() === tsFilter;
       return true;
     });
     if (datafiles.length === 0) {

@@ -5,7 +5,8 @@
  * single-quoted-string` (already right). The simulator answered `unknown command` to the first three forms. The skip criteria are EVALUATED, not stored (rule 6): a read-only tablespace is left out by SKIP READONLY and
  * a datafile that is gone from disk is left out by SKIP INACCESSIBLE, while plain VALIDATE DATABASE still fails on it (ORA-19505), a witness built in the same lab; the container has no read-only or missing file, so
  * these two evaluations follow the documented meaning of the clauses and are not a transcript.
- * Discriminated with git stash on src/terminal: 6 of the 8 cases fall; the two that pass either way are the lab witness (plain VALIDATE DATABASE lists file 4) and `validate pluggable database;` (already right).
+ * `backup validate [check logical] database skip ...|tablespace x skip offline` are accepted (measured: Finished backup), `validate pluggable database root` is the two-word keyword error `found "database root" expecting "database"` at column 20 with the whole statement echoed.
+ * Discriminated with git stash on src/terminal: 12 of the 14 cases fall against the state before the first VALIDATE SKIP commit (6 of them against the state just before this one); the two that pass either way are the lab witness (plain VALIDATE DATABASE lists file 4) and `validate pluggable database;` (already right).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -45,7 +46,31 @@ describe('VALIDATE DATABASE SKIP', () => {
   });
 });
 
+describe('BACKUP VALIDATE with a SKIP clause and SKIP OFFLINE', () => {
+  it.each([
+    'backup validate skip inaccessible database',
+    'backup validate database skip readonly',
+    'backup validate check logical database skip inaccessible',
+    'backup validate tablespace users skip offline',
+  ])('%s', (typed) => {
+    const out = batch(`${typed};`);
+    expect(out).toContain('Finished backup at');
+    expect(out).not.toContain('unknown command');
+  });
+  it('skip offline leaves out the datafile of an offline tablespace', () => {
+    lab.sql(lab.prod, 'ALTER TABLESPACE USERS OFFLINE;');
+    expect(inputFiles(batch('validate database skip offline;'))).toEqual([1, 2, 3]);
+    expect(inputFiles(batch('validate database skip inaccessible;'))).toEqual([1, 2, 3]);
+  });
+});
+
 describe('VALIDATE PLUGGABLE DATABASE', () => {
+  it('ROOT after PLUGGABLE DATABASE is the two-word keyword "database root"', () => {
+    const out = batch('validate pluggable database root;');
+    expect(out).toContain('RMAN> validate pluggable database root;');
+    expect(out).toContain('RMAN-01009: syntax error: found "database root": expecting one of: "database"');
+    expect(out).toContain('RMAN-01007: at line 1 column 20 file: standard input');
+  });
   it('an unknown name is RMAN-06813 after the channel lines', () => {
     const out = batch('validate pluggable database nosuch;');
     expect(out).toContain('Starting validate at');

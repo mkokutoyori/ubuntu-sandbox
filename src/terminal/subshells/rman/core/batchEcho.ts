@@ -13,7 +13,9 @@ export function echoedCommand(line: string, output: readonly string[]): string {
   const column = parsing ? COLUMN.exec(output.find(entry => rmanErrorCode(entry) === 1007) ?? '') : null;
   if (column === null) return text;
   const start = Number(column[1]) - 1;
-  const token = TOKEN.exec(text.slice(start));
+  const found = /found "([^"]+ [^"]+)"/.exec(output.find(entry => rmanErrorCode(entry) === 1009) ?? '')?.[1];
+  const phrase = found === undefined ? null : new RegExp(`^${found.split(' ').join('\\s+')}`, 'i').exec(text.slice(start));
+  const token = phrase ?? TOKEN.exec(text.slice(start));
   const afterToken = start + (token?.[0].length ?? 0);
   const following = READS_ONE_TOKEN_AHEAD.test(text.slice(0, start)) ? /^\s+/.exec(text.slice(afterToken)) : null;
   const ahead = following === null ? null : TOKEN.exec(text.slice(afterToken + following[0].length));
