@@ -4100,7 +4100,7 @@ export class OracleExecutor extends BaseExecutor {
 
   private executeMerge(stmt: MergeStatement): ResultSet {
     this.requireWritableTransaction();
-    const { schema: targetSchema, name: targetName } = this.resolveTableTarget(stmt.target.schema, stmt.target.name);
+    const { schema: targetSchema, name: targetName } = this.resolveDmlTarget(stmt.target.schema, stmt.target.name);
 
     const targetMeta = this.requireTableMeta(targetSchema, targetName);
     this.requireTableWritable(targetMeta);
@@ -4458,6 +4458,9 @@ export class OracleExecutor extends BaseExecutor {
         throw oracleFailure(ORACLE_ERRORS.ORA_38104, ref.table !== undefined ? `"${ref.table.toUpperCase()}"."${name}"` : `"${name}"`);
       }
     }
+    for (const column of stmt.whenNotMatched?.columns ?? []) {
+      if (!targetNames.has(column.toUpperCase())) throw oracleFailure(ORACLE_ERRORS.ORA_00904, column.toUpperCase());
+    }
     for (const assign of assignments) {
       if (!targetNames.has(assign.column.toUpperCase())) {
         throw oracleFailure(ORACLE_ERRORS.ORA_00904, assign.qualifier !== undefined ? `${assign.qualifier.toUpperCase()}"."${assign.column.toUpperCase()}` : assign.column.toUpperCase());
@@ -4660,6 +4663,11 @@ export class OracleExecutor extends BaseExecutor {
    * session schema (or the qualifier) holds one, else the target of a
    * private synonym there, else — for an unqualified name — of a public one.
    */
+  private resolveDmlTarget(qualifier: string | null | undefined, name: string): ObjectName {
+    if (/^(?:G?V|X)\$/i.test(name) && !this.storage.getTableMeta(this.resolveSchema(qualifier), name.toUpperCase())) throw oracleFailure(ORACLE_ERRORS.ORA_02030);
+    return this.resolveTableTarget(qualifier, name);
+  }
+
   private resolveTableTarget(qualifier: string | null | undefined, name: string): ObjectName {
     const start = { schema: this.resolveSchema(qualifier), name: name.toUpperCase() };
     const target = followSynonyms(this.storage, start, {
@@ -4975,7 +4983,7 @@ export class OracleExecutor extends BaseExecutor {
     if (stmt.columns !== undefined) this.lastUnresolvedColumn(stmt.table, [], stmt.columns.flatMap(column => { const listStart = this._lastSqlText.indexOf('('); const offset = listStart < 0 ? null : this.offsetOfWord(column, listStart); return offset === null ? [] : [{ name: column, offset }]; }));
     this.requireWritableTransaction();
     this.txn.begin();
-    const { schema, name: tableName } = this.resolveTableTarget(stmt.table.schema, stmt.table.name);
+    const { schema, name: tableName } = this.resolveDmlTarget(stmt.table.schema, stmt.table.name);
     const viewSource = this.insteadOfView(schema, tableName, 'INSERT');
     if (viewSource !== null && stmt.values) {
       const viewMeta = { columns: viewSource.columns } as unknown as TableMeta;
@@ -5209,7 +5217,7 @@ export class OracleExecutor extends BaseExecutor {
     }
     this.requireWritableTransaction();
     this.txn.begin();
-    const { schema, name: tableName } = this.resolveTableTarget(stmt.table.schema, stmt.table.name);
+    const { schema, name: tableName } = this.resolveDmlTarget(stmt.table.schema, stmt.table.name);
     const viewSource = this.insteadOfView(schema, tableName, 'UPDATE');
     if (viewSource !== null) {
       const viewMeta = { columns: viewSource.columns } as unknown as TableMeta;
@@ -5317,7 +5325,7 @@ export class OracleExecutor extends BaseExecutor {
     this.rejectAggregateIn(stmt.where);
     this.requireWritableTransaction();
     this.txn.begin();
-    const { schema, name: tableName } = this.resolveTableTarget(stmt.table.schema, stmt.table.name);
+    const { schema, name: tableName } = this.resolveDmlTarget(stmt.table.schema, stmt.table.name);
     const viewSource = this.insteadOfView(schema, tableName, 'DELETE');
     if (viewSource !== null) {
       const viewMeta = { columns: viewSource.columns } as unknown as TableMeta;

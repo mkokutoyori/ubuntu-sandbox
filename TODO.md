@@ -5760,3 +5760,7 @@ Measured against 19.9 (b151): `MODIFY PARTITION px …` now refuses a missing pa
 ## [oracle-quoted-identifiers] A quoted identifier loses its case
 
 Measured on 19c 19.9 (b167/b168): `create table "mixedT"`, `create view "mixedV"` and `create sequence "mixed"` are stored and listed in upper case (`MIXEDT`, `MIXEDV`, `MIXED`) where the real dictionary keeps `mixedT`, `mixedV`, `mixed`, and `select "mixed".nextval` must match the case exactly. The lexer folds every identifier and every storage key is upper-cased, so the fix crosses the lexer, the parser, the storage keys and every view; not closed because it touches all of them.
+
+## [oracle-dictionary-view-dml] DML on a data dictionary view
+
+Measured on 19c 19.9 (b172): `delete from dba_users` is ORA-01752, `update dba_users` and `insert into dba_users` ORA-01779 (the view joins several tables), `delete from dba_tables` and `update user_tables` ORA-02030 (built on fixed tables), `delete from dba_objects` ORA-01732. The simulator answers ORA-00942 for all of them: each dictionary view's answer follows its real definition, which the simulator does not carry. Only the V$, GV$ and X$ fixed views are closed (ORA-02030).
