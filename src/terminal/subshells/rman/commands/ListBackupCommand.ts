@@ -70,6 +70,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       const filters = args.filter(arg => !/^OF\s/i.test(arg ?? '')).join(' ');
       const tag = /\bTAG\s+(?:'([^']*)'|"([^"]*)"|([A-Za-z_][\w$#]*))/i.exec(filters)?.slice(1).find(value => value !== undefined)?.toUpperCase();
       const like = /\bLIKE\s+'([^']*)'/i.exec(filters)?.[1];
+      const recoverable = /\bRECOVERABLE\b/i.test(filters);
       const completed = /\bCOMPLETED\s+.+$/i.exec(filters)?.[0];
       const window = completed === undefined ? null : parseCompletedClause(completed, rmanNowMs(ctx));
       if (completed !== undefined && window === null) return err(unreadableTime(ctx));
@@ -82,7 +83,9 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       const controlCopies = selectControlfileCopies(snapshot.value.sets, { tag }).filter(kept);
       const datafileLines = datafileCopies.length === 0 ? [NO_DATAFILE_COPY] : datafileCopyLines(datafileCopies, ctx, expired);
       const controlLines = controlCopies.length === 0 ? [NO_CONTROLFILE_COPY] : ['', ...controlfileCopyLines(controlCopies, ctx, expired)];
-      return ok([...(scope === 'CONTROLFILE' ? [] : datafileLines), ...(scope === '' || scope === 'CONTROLFILE' ? controlLines : []), '']);
+      const controlSection = scope === '' || scope === 'CONTROLFILE' ? (recoverable && controlCopies.length === 0 ? [NO_CONTROLFILE_COPY] : controlLines) : [];
+      const datafileSection = scope === 'CONTROLFILE' ? [] : datafileLines;
+      return ok(recoverable ? [...controlSection, ...datafileSection, ''] : [...datafileSection, ...controlSection, '']);
     }
     if (this.variant === 'RESTORE_POINT') {
       const spec = args[0] ?? 'ALL';
@@ -234,7 +237,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
     const wanted = specification?.toUpperCase();
     const controlCopies = selectControlfileCopies(sets, {});
     const unmeasured = (): Result<string[], RmanError> => err(rmanFailure(RMAN_ERRORS.RMAN_01009_UNKNOWN_COMMAND, `list copy ${specification === undefined ? '' : `of ${specification.toLowerCase()} `}recoverable`));
-    if (recoverable && wanted === 'CONTROLFILE') return unmeasured();
+    if (recoverable && wanted === 'CONTROLFILE' && controlCopies.length > 0) return unmeasured();
     if (wanted === 'CONTROLFILE') return ok(controlCopies.length === 0 ? [NO_CONTROLFILE_COPY, ''] : [...controlfileCopyLines(controlCopies, ctx, expired), '']);
     if (wanted?.startsWith('ARCHIVELOG') && ctx.getArchivedLogs) return ok(this._archivedLogCopies(parseArchivedLogRange(specification ?? ''), sets, ctx));
     if (wanted === 'ARCHIVELOG ALL') return ok([NO_ARCHIVED_LOG, '']);
@@ -244,8 +247,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       [rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(ctx)))], viaCatalog);
     if (unknown !== null) return err(unknown);
     const copies = selectDatafileCopies(sets, ctx, { fileNo, tablespace });
-    if (recoverable && copies.length > 0) return unmeasured();
-    if (recoverable && specification !== undefined) return ok([]);
+    if (recoverable && specification !== undefined && copies.length === 0) return ok([]);
     const lines: string[] = [];
     const archivedCopies = specification === undefined && ctx.getArchivedLogs ? this._archivedLogCopies({}, sets, ctx) : [];
     const hasArchivedCopies = archivedCopies[0] === '';
