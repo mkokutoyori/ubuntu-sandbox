@@ -45,7 +45,7 @@ import { NO_ARCHIVED_LOG, NO_BACKUP_SET, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY }
 import { snapshotControlfilePath } from '../core/snapshotControlfile';
 import { resolveFormatSpec } from '../core/formatSpec';
 import { renderBackupPieceImage, parseBackupPieceImage } from '../core/BackupPieceImage';
-import { archivedLogLines, backupSetLines, restorePreviewLines } from '../core/backupSetReport';
+import { archivedLogLines, backupSetLines, backupSummaryLines, restorePreviewLines } from '../core/backupSetReport';
 import { renderControlFileImage, controlFileBody, type ControlFileImage } from '@/database/oracle/storage/ControlFileImage';
 import { parseRedoStream, applyRedoToTablespace, type RedoRecord } from '@/database/oracle/storage/RedoStream';
 import { parseDatafileImage, renderDatafileImage, datafileBannerOf } from '@/database/oracle/storage/DatafileImage';
@@ -1259,11 +1259,16 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (params.preview === 'true') {
       const snapshot = this._catalog.listAll();
       const held = snapshot.ok ? snapshot.value.sets : [];
-      if (absent.some(log => timesBackedUp(held, log) > 0) || (validating && absent.length > 0)) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_UNKNOWN_COMMAND, params.statement ?? 'restore archivelog preview'));
-      const unbacked = absent.map(log => rmanBareMessage(RMAN_ERRORS.RMAN_06025, log.thread, log.sequence, log.firstScn));
+      if (validating && absent.length > 0) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_UNKNOWN_COMMAND, params.statement ?? 'restore archivelog preview'));
+      const backedUp = absent.filter(log => timesBackedUp(held, log) > 0);
+      const holders = held.filter(set => set.type === 'ARCHIVELOG' && backedUp.some(log => timesBackedUp([set], log) > 0));
+      const needed = (set: BackupSet): NonNullable<BackupSet['archivedLogs']> => (set.archivedLogs ?? []).filter(row => backedUp.some(log => log.thread === row.thread && log.sequence === row.sequence));
+      const reported = holders.map(set => ({ ...set, archivedLogs: needed(set) }));
+      const unbacked = absent.filter(log => !backedUp.includes(log)).map(log => rmanBareMessage(RMAN_ERRORS.RMAN_06025, log.thread, log.sequence, log.firstScn));
       if (unbacked.length > 0) say('preview_no_backup', unbacked.join('\n'));
+      if (reported.length > 0) say('preview_backup_sets', ['', ...(params.summary === 'true' ? backupSummaryLines(reported, this._ctx) : backupSetLines(reported, this._ctx)).slice(0, -1)].join('\n'));
       const onDisk = wanted.filter(log => this._ctx.vfs.fileExists(log.path));
-      if (onDisk.length > 0) say('preview_archivelogs', archivedLogLines(onDisk, this._ctx.dbName, this._ctx).join('\n'));
+      if (onDisk.length > 0) say('preview_archivelogs', archivedLogLines(onDisk, this._ctx.dbName, this._ctx).slice(reported.length > 0 ? 1 : 0, validating ? undefined : -1).join('\n'));
       if (!validating) return ok(undefined);
     }
     if (validating) {
