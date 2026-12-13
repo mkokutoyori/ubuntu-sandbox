@@ -78,6 +78,23 @@ describe('RESTORE PREVIEW closing lines', () => {
     batch('backup database;');
     expect(batch('restore database validate;')).toContain('starting validation of datafile backup set');
   });
+  it('controlfile preview lists the autobackup set and the three SCN lines of its checkpoint', () => {
+    batch('configure controlfile autobackup on;', 'backup database;');
+    const out = batch('restore controlfile preview;');
+    expect(out).toContain('List of Backup Sets');
+    expect(out).toMatch(/Control File Included: Ckp SCN: \d+/);
+    const { upTo, start, beyond } = closing(out);
+    expect(start).toBe(upTo);
+    expect(beyond).toBe(upTo);
+    expect(out).toMatch(/Finished restore at/);
+  });
+  it('spfile preview lists the set with the spfile lines and nothing else', () => {
+    batch('configure controlfile autobackup on;', 'backup database;');
+    const out = batch('restore spfile preview;');
+    expect(out).toContain('SPFILE Included: Modification time:');
+    expect(out).not.toContain('recovery will be done up to SCN');
+    expect(out).toMatch(/Finished restore at/);
+  });
   it('preview recall is read as preview', () => {
     expect(previewAfterBackup('restore database preview recall;')).toContain('List of Backup Sets');
   });
