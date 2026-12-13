@@ -5746,9 +5746,9 @@ Measured on 19.9 (8 KB blocks, ASSM, PCTFREE 10, one NUMBER and one VARCHAR2(w) 
 
 Measured on 19c 19.9 (b132): `ora_hash('abc')` = 1194017796, `ora_hash('abc',10,5)` = 8, `dbms_utility.get_hash_value('abc',1,1000)` = 797 are ORA-00904 here; the algorithms are undocumented, so none is guessed (rule 8). `dbms_crypto.hash(raw,2)` answers in SQL on the real server while the simulator only serves it from PL/SQL through the package registry; `utl_i18n.raw_to_char` is missing. Not closed: the SQL evaluator does not consult `builtinPackageRegistry`.
 
-## [oracle-rename-objects] RENAME of views and private synonyms; ORA-08004 caret
+## [oracle-rename-objects] ORA-08004 caret
 
-Measured on 19c 19.9 (b135/b137): `RENAME old TO new` answers `Table renamed.` for a table, a view, a sequence and a private synonym; the simulator renames tables and sequences only, a view or a synonym is ORA-04043. The caret of ORA-08004 in a plain SELECT moves with the cursor's history on the real server (column 1, the expression, or the table), so it is not modelled.
+Measured on 19c 19.9 (b135/b137): the caret of ORA-08004 in a plain SELECT moves with the cursor's history on the real server (column 1, the expression, or the table), so it is not modelled.
 
 ## [oracle-profile-rollover-release] PASSWORD_ROLLOVER_TIME is listed by DBA_PROFILES
 

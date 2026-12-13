@@ -1360,7 +1360,24 @@ export class OracleExecutor extends BaseExecutor {
           }
           return emptyResult('Table renamed.');
         }
-        if (!this.storage.getTableMeta(this.resolveSchema(statement.schema), statement.name.toUpperCase())) throw oracleFailure(ORACLE_ERRORS.ORA_04043, statement.name.toUpperCase());
+        if (!this.storage.getTableMeta(renamedSchema, renamedName)) {
+          const newUpper = statement.newName.toUpperCase();
+          const view = this.storage.getViewMeta(renamedSchema, renamedName);
+          const synonym = this.storage.getSynonym(renamedSchema, renamedName);
+          if (view === undefined && synonym === undefined) throw oracleFailure(ORACLE_ERRORS.ORA_04043, renamedName);
+          if (this.schemaObjectNameUsed(renamedSchema, newUpper)) this.refuse(ORACLE_ERRORS.ORA_00955);
+          if (view !== undefined) {
+            this.storage.dropView(renamedSchema, renamedName);
+            this.storage.createView({ ...view, name: newUpper });
+            (this.catalog as OracleCatalog).renameComments(renamedSchema, renamedName, newUpper);
+            (this.catalog as OracleCatalog).invalidateDependentsOf(renamedSchema, renamedName);
+            (this.catalog as OracleCatalog).markStale('VIEW', renamedSchema, newUpper);
+          } else if (synonym !== undefined) {
+            this.storage.dropSynonym(renamedSchema, renamedName);
+            this.storage.createSynonym({ ...synonym, name: newUpper });
+          }
+          return emptyResult('Table renamed.');
+        }
         this.executeAlterTable({
           type: 'AlterTableStatement', position: statement.position, schema: statement.schema, name: statement.name,
           actions: [{ action: 'RENAME_TABLE', newName: statement.newName }],
@@ -6182,7 +6199,7 @@ export class OracleExecutor extends BaseExecutor {
         if (action.qualified) this.refuse(ORACLE_ERRORS.ORA_14047);
         this.requireTableMeta(schema, tableName);
         const newUpper = action.newName.toUpperCase();
-        if (this.storage.getTableMeta(schema, newUpper)) {
+        if (this.schemaObjectNameUsed(schema, newUpper)) {
           throw new OracleError(955, 'name is already used by an existing object');
         }
         (this.catalog as OracleCatalog).invalidateDependentsOf(schema, tableName);
