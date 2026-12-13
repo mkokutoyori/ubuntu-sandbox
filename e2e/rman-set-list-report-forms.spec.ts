@@ -75,4 +75,22 @@ test.describe('RMAN : SET, LIST et REPORT mesures sur RMAN 23.26 (terminal du na
     const alter = await modalText(page);
     expect(alter.slice(alter.lastIndexOf('alter foo;'))).toContain('ORA-00940: invalid ALTER command');
   });
+  test('le mot qui suit un nom, une chaine ou un entier est refuse avec la liste mesuree', async ({ page }) => {
+    test.slow();
+    const server = await addDevice(page, 'linux-server', 340, 260);
+    await openTerminal(page, server);
+    await typeCmd(page, 'rman target /');
+    await typeCmd(page, 'delete obsolete device foo bar baz;');
+    const device = await modalText(page);
+    expect(device.slice(device.lastIndexOf('delete obsolete device'))).toContain('found "identifier": expecting one of: "type"');
+    await typeCmd(page, "configure retention policy to 'x' bar baz;");
+    const literal = await modalText(page);
+    expect(literal.slice(literal.lastIndexOf('configure retention policy to'))).toContain('found "single-quoted-string": expecting one of: "none, recovery, redundancy"');
+    await typeCmd(page, 'configure retention policy to redundancy 5 bar baz;');
+    const number = await modalText(page);
+    expect(number.slice(number.lastIndexOf('configure retention policy to redundancy'))).toContain('RMAN-01008: the bad identifier was: bar');
+    await typeCmd(page, 'show retention policy;');
+    const alive = await modalText(page);
+    expect(alive.slice(alive.lastIndexOf('show retention policy;'))).toContain('CONFIGURE RETENTION POLICY');
+  });
 });
