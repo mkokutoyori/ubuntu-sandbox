@@ -502,7 +502,7 @@ export class OracleDatabase implements SqlCommandHost {
     if (!shared) {
       this.catalog.setStoredUnitsProvider(() => this.getStoredUnits());
       this.catalog.setStoredUnitsDropper(schema => this.dropUnitsOfSchema(schema));
-      this.catalog.setDependentsInvalidator((schema, name, column) => this.invalidateDependents(schema, name, column));
+      this.catalog.setDependentsInvalidator((schema, name, column, viewsOnly) => this.invalidateDependents(schema, name, column, viewsOnly));
       this.catalog.setPackageMembersProvider(() => this.getPackageMembers());
       this.catalog.setSecurityEngine(this.securityEngine);
     }
@@ -1801,6 +1801,11 @@ export class OracleDatabase implements SqlCommandHost {
     }
   }
 
+  hasStoredFunction(executor: import('../engine/executor/BaseExecutor').BaseExecutor, name: string): boolean {
+    const schema = ((executor as OracleExecutor).getContext().currentSchema ?? 'SYS').toUpperCase();
+    return this.resolveStoredUnit(schema, name)?.type === 'FUNCTION';
+  }
+
   execScalarFunctionCall(
     executor: import('../engine/executor/BaseExecutor').BaseExecutor,
     qualifiedName: string,
@@ -2233,7 +2238,14 @@ export class OracleDatabase implements SqlCommandHost {
     return errors;
   }
 
-  private invalidateDependents(schema: string, name: string, column?: string): void {
+  private viewUsesColumn(owner: string, name: string, column: string): boolean {
+    const view = this.storage.getAllViews().find(candidate => candidate.schema.toUpperCase() === owner && candidate.name.toUpperCase() === name);
+    if (view === undefined) return true;
+    const word = new RegExp(`(?<![\\w$#])${column.replace(/[$#]/g, '\\$&')}(?![\\w$#])`, 'i');
+    return (view.columns ?? []).some(candidate => candidate.toUpperCase() === column) || word.test(view.queryText ?? '');
+  }
+
+  private invalidateDependents(schema: string, name: string, column?: string, viewsOnly = false): void {
     const rows = dependencyRows({ catalog: this.catalog, storage: this.storage });
     const frontier = [{ owner: schema, name }];
     const reached = new Set<string>();
@@ -2242,6 +2254,7 @@ export class OracleDatabase implements SqlCommandHost {
       for (const row of rows) {
         if (row[3] !== target.owner || row[4] !== target.name) continue;
         if (row[2] === 'SYNONYM' && column !== undefined) continue;
+        if (row[2] === 'VIEW' && column !== undefined && target.owner === schema && target.name === name && !this.viewUsesColumn(row[0]!, row[1]!, column)) continue;
         if (row[2] === 'VIEW' || row[2] === 'SYNONYM') {
           const marker = `${row[2]}.${row[0]}.${row[1]}`;
           if (reached.has(marker)) continue;
@@ -2250,6 +2263,7 @@ export class OracleDatabase implements SqlCommandHost {
           frontier.push({ owner: row[0]!, name: row[1]! });
           continue;
         }
+        if (viewsOnly) continue;
         const dependent = [...this.storedUnits.values()].find(u => u.schema === row[0] && u.name === row[1] && u.type === row[2]);
         if (dependent === undefined) continue;
         if (column !== undefined && target.owner === schema && target.name === name && !new RegExp(`(?<![\\w$#])${column.replace(/[$#]/g, '\\$&')}(?![\\w$#])`, 'i').test(dependent.body)) continue;

@@ -33,6 +33,7 @@ export interface SqlCommandHost {
   execAlterSession(stmt: AlterSessionStatement, ctx: ExecutionContext): ResultSet;
   runFgaHandler(executor: BaseExecutor, handlerSchema: string, handlerModule: string, objectSchema: string, objectName: string, policyName: string): void;
   /** SQL→PL/SQL bridge: evaluate a stored FUNCTION used in a SQL expression. */
+  hasStoredFunction(executor: BaseExecutor, name: string): boolean;
   execScalarFunctionCall(executor: BaseExecutor, qualifiedName: string, args: CellValue[]): { handled: boolean; value: CellValue };
   /**
    * Cross-link row source: materialise `schema.table@dbLink` by opening
