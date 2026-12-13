@@ -23,7 +23,7 @@ interface RecoverOpts {
   untilTime?: string;
   untilCancel?: boolean;
   tablespace?: string;
-  fileNo?: number;
+  fileNo?: ReadonlyArray<number>;
   noRedo?: boolean;
   preview?: boolean;
 }
@@ -40,15 +40,15 @@ export class RecoverCommand implements IRmanCommand<void> {
     if (setUntil?.untilScn !== undefined) opts.untilScn = setUntil.untilScn;
 
     if (scope === 'TABLESPACE') {
-      const ts = (args[1] ?? '').toUpperCase();
+      const ts = (args[1] ?? '').toUpperCase().replace(/\s+/g, '');
       if (!ts) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_RECOVER_TABLESPACE));
       opts.tablespace = ts;
     } else if (scope === 'DATAFILE') {
-      const n = Number(args[1]);
-      if (!Number.isFinite(n)) {
+      const numbers = (args[1] ?? '').split(',').map(part => Number(part.trim()));
+      if (numbers.length === 0 || !numbers.every(Number.isFinite)) {
         return err(rmanFailure(RMAN_ERRORS.RMAN_01009_RECOVER_DATAFILE));
       }
-      opts.fileNo = n;
+      opts.fileNo = numbers;
     } else if (scope !== 'DATABASE') {
       return err(rmanFailure(RMAN_ERRORS.RMAN_01009_RECOVER_SCOPE, scope));
     }

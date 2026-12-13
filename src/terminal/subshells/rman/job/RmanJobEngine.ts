@@ -1597,7 +1597,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const openRecovery = inst === 'OPEN' && params.tablespace === undefined && params.fileNo === undefined ? this._openDatabaseRecoveryFailure(job, params) : null;
     if (openRecovery !== null) return err(openRecovery);
     if (inst === 'OPEN' && (params.tablespace !== undefined || params.fileNo !== undefined) && this._ctx.isDatafileOffline !== undefined) {
-      const inScope = this._ctx.getDatafiles().filter(df => params.fileNo !== undefined ? df.fileNo === Number(params.fileNo) : df.tablespace.toUpperCase() === params.tablespace?.toUpperCase());
+      const inScope = this._selectedDatafiles(params);
       const online = inScope.find(df => this._ctx.isDatafileOffline?.(df.fileNo) === false);
       if (online !== undefined) {
         this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'media_recovery_failed', pct: 40, message: 'media recovery failed' });
@@ -1628,12 +1628,6 @@ export class RmanJobEngine implements IRmanJobEngine {
       this._bus.emit({
         type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'until_cancel',
         pct: 30, message: 'recovery cancelled by operator',
-      });
-    }
-    if (params.fileNo !== undefined) {
-      this._bus.emit({
-        type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'recover_datafile',
-        pct: 40, message: `recovering datafile ${params.fileNo}`,
       });
     }
     if (params.untilScn !== undefined || params.untilTime !== undefined || params.untilCancel === 'true') {
@@ -1683,10 +1677,9 @@ export class RmanJobEngine implements IRmanJobEngine {
       });
     }
     this._applyArchivedLogs(arcPaths, params.untilScn !== undefined ? Number(params.untilScn) : undefined);
+    const selected = new Set(this._selectedDatafiles(params).map(file => file.fileNo));
     for (const df of this._ctx.getDatafiles()) {
-      const targeted = params.fileNo !== undefined ? df.fileNo === Number(params.fileNo)
-        : params.tablespace !== undefined ? df.tablespace.toUpperCase() === params.tablespace.toUpperCase()
-          : true;
+      const targeted = (params.fileNo === undefined && params.tablespace === undefined) || selected.has(df.fileNo);
       if (targeted) { this._ctx.setDatafileNeedsRecovery?.(df.fileNo, false); this._freshlyRestored.delete(df.fileNo); }
     }
     const recoverMs = simulateBackupElapsedMs(this._bytesOf(arcPaths));

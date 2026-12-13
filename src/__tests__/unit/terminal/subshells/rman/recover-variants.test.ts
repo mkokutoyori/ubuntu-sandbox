@@ -36,7 +36,7 @@ describe('RECOVER TABLESPACE / DATAFILE — §7.4', () => {
     expect(types).toContain('RECOVER_COMPLETED');
   });
 
-  it('RECOVER DATAFILE 4 succeeds and the scope is reflected in progress', () => {
+  it('RECOVER DATAFILE 4 succeeds and prints no scope line, as measured on RMAN 23.26.4', () => {
     const s = new RmanSession(new RmanSessionOptionsBuilder().build(), ctxOpen());
     s.connect();
     const messages: string[] = [];
@@ -45,7 +45,7 @@ describe('RECOVER TABLESPACE / DATAFILE — §7.4', () => {
     });
     const r = s.processLine('RECOVER DATAFILE 4');
     expect(r.ok).toBe(true);
-    expect(messages.some(m => m.includes('datafile 4'))).toBe(true);
+    expect(messages.some(m => m.includes('recovering datafile'))).toBe(false);
   });
 
   it("RECOVER DATABASE UNTIL CANCEL is a syntax error, as measured on RMAN 23.26.4", () => {
