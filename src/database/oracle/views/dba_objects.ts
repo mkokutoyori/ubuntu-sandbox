@@ -45,8 +45,6 @@ registerView({
         { name: 'DEFAULT_COLLATION', dataType: oracleVarchar2(100) },
         { name: 'DUPLICATED', dataType: oracleVarchar2(1) },
         { name: 'SHARDED', dataType: oracleVarchar2(1) },
-        { name: 'IMPORTED_OBJECT', dataType: oracleVarchar2(1) },
-        { name: 'SYNCHRONOUS_DUPLICATED', dataType: oracleVarchar2(1) },
         { name: 'CREATED_APPID', dataType: oracleNumber(10) },
         { name: 'CREATED_VSNID', dataType: oracleNumber(10) },
         { name: 'MODIFIED_APPID', dataType: oracleNumber(10) },
