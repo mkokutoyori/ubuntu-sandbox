@@ -1,3 +1,4 @@
+import { getSqlPlusColumnWidthMode } from './SqlPlusColumnWidthMode';
 import { formatNumberModel } from '../functions/numberFormatModel';
 import { binaryFloatingDisplay, binaryFloatingTypeOf, type BinaryFloatingType } from '../functions/binaryFloating';
 import type { ResultSet } from '../../engine/executor/ResultSet';
@@ -409,6 +410,7 @@ export class QueryResultRenderer {
           width = dateWidth;
         }
         if ((timestamp !== undefined || interval !== undefined) && !columnFormat) width = DATETIME_DISPLAY_WIDTH;
+        if (getSqlPlusColumnWidthMode() === 'compact' && !columnFormat && !isLong && col.dataType?.baseType !== 'BLOB') width = headerWidth;
         for (const row of result.rows) {
           if (row[i] === null || row[i] === undefined) continue;
           const len = isLong ? 0 : this.renderValue(row[i], columnFormat, numeric, isDate, timestamp, isLong, fmt?.nullText, interval, floating).length;
