@@ -65,7 +65,7 @@ const REPORT_NEED_BACKUP_AFTER_SCOPE = 'device, of, tag, using, with, comma, ;';
 const VERBS_BEYOND_THE_LISTED_ONES = 'replace, report, reset, restore, resync, revoke, rollback, run, select, send, set, setlimit, show, shutdown, spool, sql, startup, switch, transport, truncate, unregister, update, upgrade, validate, with, summary, verbose, by, file, of';
 
 const KNOWN_KEYWORDS: ReadonlySet<string> = new Set(
-  [VERBS_BEYOND_THE_LISTED_ONES, REPORT_NEED_BACKUP_KEYWORDS, REPORT_NEED_BACKUP_AFTER_SCOPE, 'need, backup, window, using, with, type, disk, sbt, append, cancel, available, skip', RMAN_TOP_LEVEL_KEYWORDS, RMAN_LIST_KEYWORDS, ...Object.values(RMAN_VERB_KEYWORDS)]
+  [VERBS_BEYOND_THE_LISTED_ONES, REPORT_NEED_BACKUP_KEYWORDS, REPORT_NEED_BACKUP_AFTER_SCOPE, 'need, backup, window, using, with, type, disk, sbt, append, cancel, available, skip, blockrecover', RMAN_TOP_LEVEL_KEYWORDS, RMAN_LIST_KEYWORDS, ...Object.values(RMAN_VERB_KEYWORDS)]
     .flatMap(list => list.split(',').map(word => word.trim().toLowerCase()))
     .filter(word => word !== ''));
 
@@ -403,7 +403,7 @@ export function releaseChannelNameError(statement: string): RmanError | null {
   return named === null ? null : identifierError('identifier', ';', statement.trimEnd().length - named[1].length + 1, named[1]);
 }
 
-const KEYWORDS_ABSENT_FROM_THE_MEASURED_LISTS: ReadonlySet<string> = new Set(['service', 'plugin', 'xml', 'rman', 'blockrecover', 'transport', 'logseq']);
+const KEYWORDS_ABSENT_FROM_THE_MEASURED_LISTS: ReadonlySet<string> = new Set(['service', 'plugin', 'xml', 'rman', 'blockrecover', 'transport', 'logseq', 'autolocate', 'orphan']);
 
 function strayWordAfterValue(statement: string, kind: 'identifier' | 'quoted' | 'integer' = 'identifier'): RmanError | null {
   const stray = keywordExpectationAfterValue(statement, kind);
@@ -533,6 +533,6 @@ function runStatementError(statement: string, line: number, column: number, endL
   if (inBlockList !== undefined) return bodyStack(';', inBlockList, endLine, endColumn);
   const expected = incompleteCommandExpectation(text);
   if (expected !== undefined) return bodyStack(';', expected, endLine, endColumn);
-  const gate = statementGateError(text) ?? trailingStrayWordError(text);
+  const gate = statementGateError(text) ?? (/^(?:ALLOCATE|RELEASE)\b/i.test(text) ? trailingStrayWordError(text) : strayWordStatementError(text));
   return gate === null ? null : shiftedToStatement(/^DELETE\b/i.test(text) ? withoutWords(gate, ['global', 'script']) : gate, line, column);
 }
