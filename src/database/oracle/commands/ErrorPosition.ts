@@ -354,7 +354,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     }
     case '02283': return afterKeyword(sql, /^\s*alter\s+sequence\s+\S+\s+(start)\b/i);
     case '01430': return afterKeyword(sql, /\badd\s*\(?\s*("?[A-Za-z][\w$#]*"?)/i);
-    case '00955': if (/^\s*alter\s+index\b/i.test(sql)) return afterKeyword(sql, /\brename\s+to\s+(\S+)/i);
+    case '00955': if (/^\s*(?:alter\s+index|rename)\b/i.test(sql)) return afterKeyword(sql, /\bto\s+(\S+)/i);
       return afterKeyword(sql, /^\s*create\s+(?:or\s+replace\s+)?(?:public\s+)?(?:table|synonym|sequence|view|index)\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '12006': return afterKeyword(sql, /\bfrom\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '04067': {
