@@ -4837,8 +4837,8 @@ export class OracleExecutor extends BaseExecutor {
     const targets = this.joinViewColumns(join, stmt.assignments.map(assignment => assignment.column));
     const alias = targets[0].alias;
     const foreign = targets.findIndex(target => target.alias !== alias);
-    if (foreign >= 0) throw this.positionedFailure(this.offsetOfWord(stmt.assignments[foreign].column, Math.max(0, this._lastSqlText.search(/\bset\b/i))) ?? 0, ORACLE_ERRORS.ORA_01776);
     if (!this.keyPreservedAliases(join, schema).has(alias)) throw this.positionedFailure(this.offsetOfWord(stmt.assignments[0].column, Math.max(0, this._lastSqlText.search(/\bset\b/i))) ?? 0, ORACLE_ERRORS.ORA_01779);
+    if (foreign >= 0) throw this.positionedFailure(this.offsetOfWord(stmt.assignments[foreign].column, Math.max(0, this._lastSqlText.search(/\bset\b/i))) ?? 0, ORACLE_ERRORS.ORA_01776);
     const assignments = stmt.assignments.map((assignment, index) => ({ ...assignment, column: targets[index].column, value: this.joinViewSubstituted(join, assignment.value, alias) }));
     this.rowidWanted = true;
     return this.executeUpdate({ ...stmt, table: this.joinViewBase(join, alias, schema, stmt.table), assignments, where: this.joinViewRowidFilter(join, alias, stmt.where, stmt.position) });
@@ -4856,8 +4856,8 @@ export class OracleExecutor extends BaseExecutor {
     const targets = this.joinViewColumns(join, written);
     const alias = targets[0]?.alias;
     const foreign = targets.findIndex(target => target.alias !== alias);
+    if (!this.keyPreservedAliases(join, schema).has(alias)) throw this.positionedFailure(stmt.columns === undefined ? 0 : this.offsetOfWord(written[0], this._lastSqlText.indexOf('(')) ?? 0, ORACLE_ERRORS.ORA_01779);
     if (foreign >= 0) throw this.positionedFailure(stmt.columns === undefined ? 0 : this.offsetOfWord(written[foreign], this._lastSqlText.indexOf('(')) ?? 0, ORACLE_ERRORS.ORA_01776);
-    if (!this.keyPreservedAliases(join, schema).has(alias)) throw this.positionedFailure(this.offsetOfWord(written[0], this._lastSqlText.indexOf('(')) ?? 0, ORACLE_ERRORS.ORA_01779);
     return this.executeInsert({ ...stmt, table: this.joinViewBase(join, alias, schema, stmt.table), columns: targets.map(target => target.column) });
   }
 
