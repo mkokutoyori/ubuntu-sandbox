@@ -1,6 +1,6 @@
 import { ORACLE_ERRORS, oracleErrorCode } from '../OracleConfig';
 import { oracleFailure } from '../OracleFailure';
-import { decodeRowid } from '../executor/RowId';
+import { rowidFormat } from '../executor/RowId';
 import { RawValue, rawCell } from './RawValue';
 import { OracleError } from '../../engine/types/DatabaseError';
 import type { CellValue } from '../../engine/storage/BaseStorage';
@@ -231,7 +231,7 @@ export const extendedFunctions: SqlFunctionBundle = {
   ROWIDTOCHAR: ([value]) => (value == null ? null : String(value)),
   CHARTOROWID: ([value]) => {
     if (value == null) return null;
-    if (decodeRowid(String(value)) === null) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_01410), ORACLE_ERRORS.ORA_01410.replace(/^ORA-\d+: /, ''));
+    if (rowidFormat(String(value)) === null) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_01410), ORACLE_ERRORS.ORA_01410.replace(/^ORA-\d+: /, ''));
     return String(value);
   },
   HEXTORAW: ([v]) => (v == null ? null : rawCell(String(v))),

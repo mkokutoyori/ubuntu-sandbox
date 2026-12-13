@@ -164,7 +164,7 @@ export class ScalarFunctionEvaluator {
     if (registered !== undefined) return registered(args, this.functionContext());
     if (qualifier && !BUILTIN_PACKAGES.has(qualifier)) {
       const packaged = this.registry.resolve(name, qualifier);
-      if (packaged !== undefined) return packaged(args, this.functionContext());
+      if (packaged !== undefined) return this.atFunction(expr, () => packaged(args, this.functionContext()));
       return this.resolveNonBuiltin(`${qualifier}.${name}`, args);
     }
 
