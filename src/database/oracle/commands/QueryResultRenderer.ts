@@ -394,6 +394,7 @@ export class QueryResultRenderer {
       const headerWidth = Math.max(...header.map(line => line.length));
 
       let width = fmt?.width ?? 0;
+      if (numeric && fmt?.format !== undefined && width > 0) width = Math.max(width, headerWidth);
       if (!width) {
         const declared = (col.dataType?.baseType === 'VARCHAR' || col.dataType?.baseType === 'CHAR') && col.dataType.precision !== undefined ? col.dataType.precision
           : col.dataType?.baseType === 'RAW' && col.dataType.precision !== undefined ? 2 * col.dataType.precision : undefined;
