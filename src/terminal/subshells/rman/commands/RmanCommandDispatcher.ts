@@ -341,6 +341,7 @@ export class RmanCommandDispatcher {
       { pattern: /^RECOVER (DATAFILE) (\d+(?:\s*,\s*\d+)*)(?:\s+(.*))?$/i,   command: new RecoverCommand() },
       { pattern: /^LIST RESTORE POINT (ALL|'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*)$/i,    command: new ListBackupCommand('RESTORE_POINT') },
       { pattern: /^LIST EXPIRED COPY$/i,         command: new ListBackupCommand('EXPIRED_COPY') },
+      { pattern: /^LIST EXPIRED COPY(?: OF (DATABASE|DATAFILE \d+|TABLESPACE \S+|CONTROLFILE))? RECOVERABLE$/i, command: new ListBackupCommand('EXPIRED_COPY_RECOVERABLE') },
       { pattern: /^LIST DATAFILECOPY (\d+)$/i, command: new ListBackupCommand('DATAFILECOPY_KEY') },
       { pattern: /^LIST DATAFILECOPY ('[^']*')$/i, command: new ListBackupCommand('DATAFILECOPY_NAME') },
       { pattern: /^LIST DATAFILECOPY LIKE ('[^']*')$/i, command: new ListBackupCommand('DATAFILECOPY_LIKE') },

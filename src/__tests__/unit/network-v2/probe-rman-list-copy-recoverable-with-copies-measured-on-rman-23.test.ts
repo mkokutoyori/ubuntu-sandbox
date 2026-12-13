@@ -3,8 +3,8 @@
  * the one of LIST COPY without the `no datafile copy` notice: `specification does not match any control file copy in the repository`, the `List of Datafile Copies` table and the
  * `List of Archived Log Copies` section; `of datafile n` / `of tablespace t` / `of database` print the copy table alone, with no copy they print nothing at all; `of controlfile` prints the
  * control file notice; `recoverable tag 't'` prints the control file notice then the copies of that tag and no archived log section. The simulator answered `unknown command` as soon as one
- * copy existed. `of controlfile` with a control file copy present answers like the plain form (measured on a BACKUP AS COPY CURRENT CONTROLFILE). Not measured: `list expired copy recoverable` (the real tool lists an AVAILABLE copy there, cause unknown).
- * Discriminated with git stash on src/terminal: 6 of the 7 cases fall (`unknown command`); the case with no copy passes either way (witness).
+ * copy existed. `of controlfile` with a control file copy present answers like the plain form (measured on a BACKUP AS COPY CURRENT CONTROLFILE). `list expired copy recoverable` lists the AVAILABLE copy too (RECOVERABLE overrides EXPIRED in the real tool, measured with a datafile copy of datafile 7): the control file notice, the archived log notice, then the datafile copy table; `of datafile n` prints the table alone.
+ * Discriminated with git stash on src/terminal: 7 of the 8 cases fall (`unknown command`); the case with no copy passes either way (witness).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab } from '../../support/rmanLab';
@@ -62,6 +62,16 @@ describe('LIST COPY RECOVERABLE with a datafile copy', () => {
     const recoverable = body(run('LIST COPY OF CONTROLFILE RECOVERABLE;'));
     expect(recoverable).toContain('Tag: CC');
     expect(recoverable).toBe(body(run('LIST COPY OF CONTROLFILE;')));
+  });
+
+  it('EXPIRED together with RECOVERABLE lists the available copy, after the two notices', () => {
+    run('BACKUP AS COPY DATAFILE 4 TAG LR1;');
+    const out = run('LIST EXPIRED COPY RECOVERABLE;');
+    const at = [NOTICE, 'specification does not match any archived log in the repository', 'List of Datafile Copies', 'Tag: LR1'].map(text => out.indexOf(text));
+    expect(at.every(position => position >= 0)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    expect(run('LIST EXPIRED COPY OF DATAFILE 4 RECOVERABLE;')).toContain('Tag: LR1');
+    expect(run('LIST EXPIRED COPY;')).not.toContain('Tag: LR1');
   });
 
   it('with a tag it prints the notice, the copies of the tag and no archived log section', () => {
