@@ -25,7 +25,7 @@ const RMAN_TABLE: TableStyle = { gap: 1, rule: true };
 
 export const LIST_BACKUP_SCOPE = 'DATABASE|DATAFILE\\s+\\d+(?:\\s*,\\s*\\d+)*|TABLESPACE\\s+\\w[\\w$#]*(?:\\s*,\\s*\\w[\\w$#]*)*|ARCHIVELOG ALL|CONTROLFILE|SPFILE';
 
-export type ListVariant = 'LIKE_REFUSED' | 'COPY_FILTERED' | 'SUMMARY' | 'DETAIL' | 'OF' | 'BY_FILE' | 'ARCHIVELOG' | 'EXPIRED' | 'EXPIRED_COPY' | 'COPY' | 'COPY_RECOVERABLE' | 'INCARNATION' | 'TAG' | 'BACKUPSET' | 'RESTORE_POINT' | 'PLUGGABLE' | 'FOREIGN_ARCHIVELOG';
+export type ListVariant = 'LIKE_REFUSED' | 'COPY_FILTERED' | 'SUMMARY' | 'DETAIL' | 'OF' | 'BY_FILE' | 'ARCHIVELOG' | 'EXPIRED' | 'EXPIRED_COPY' | 'COPY' | 'COPY_RECOVERABLE' | 'INCARNATION' | 'TAG' | 'BACKUPSET' | 'RESTORE_POINT' | 'PLUGGABLE' | 'FOREIGN_ARCHIVELOG' | 'EXPIRED_DATAFILECOPY';
 
 export function backsUp(set: BackupSet, specification: string, tablespaceFiles: ReadonlySet<number>): boolean {
   if (/^TABLESPACE\s+\S+/i.test(specification)) return set.datafiles.some(entry => tablespaceFiles.has(entry.fileNo));
@@ -97,6 +97,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       ];
       return ok([...renderTable(shown, columns, { gap: 1, rule: true }), '']);
     }
+    if (this.variant === 'EXPIRED_DATAFILECOPY') return ok([NO_DATAFILE_COPY, '']);
     if (this.variant === 'FOREIGN_ARCHIVELOG') return ok([NO_FOREIGN_ARCHIVED_LOG, '']);
     if (this.variant === 'EXPIRED_COPY') return ok([NO_DATAFILE_COPY, NO_CONTROLFILE_COPY, NO_ARCHIVED_LOG, '']);
     if (this.variant === 'PLUGGABLE') {

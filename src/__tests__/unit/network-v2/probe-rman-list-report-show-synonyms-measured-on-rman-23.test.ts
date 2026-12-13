@@ -2,9 +2,9 @@
  * Valid LIST / REPORT / SHOW forms the simulator answered `unknown command`, measured on RMAN 23.26.4 (container ora, FREE). `list|report device type disk <form>` answers like the form without the clause
  * (`list device type disk backup|backupset [of ...]`, `report device type disk obsolete|need backup`, `report schema|unrecoverable device type disk`); after `list device type disk|sbt backup[set]` only `of` is accepted
  * (RMAN-01009 found "summary" expecting "of, ;" at the word's column, and after `of <scope>` the scope list of the real parser). `list recoverable archivelog all|backup|backupset` answers like the plain form,
- * `list foreign archivelog all` prints the foreign-log notice, `list datafilecopy all` answers like `list copy of database`, `show auxiliary channel [for device type disk]` and `show encryption for tablespace` print
+ * `list foreign archivelog all` prints the foreign-log notice, `list datafilecopy all` answers like `list copy of database`, `list expired datafilecopy all` prints the datafile-copy notice, `list device type x archivelog|copy` is RMAN-06142, `show auxiliary channel [for device type disk]` and `show encryption for tablespace` print
  * the header and `no stored or default parameters`, `show compression using` / `show encryption using` print the algorithm lines of `show compression|encryption algorithm`.
- * Discriminated with git stash on src/terminal: 22 of the 24 cases fall; the two that pass either way are the lab witness (the plain forms answer) and `list recoverable backup` (already a synonym of `list backup recoverable`).
+ * Discriminated with git stash on src/terminal: 26 of the 28 cases fall; the two that pass either way are the lab witness (the plain forms answer) and `list recoverable backup` (already a synonym of `list backup recoverable`).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -64,6 +64,12 @@ describe('recoverable, foreign, datafilecopy', () => {
   });
   it('list foreign archivelog all', () => {
     expect(batch('list foreign archivelog all;')).toContain('specification does not match any foreign archived log in the repository');
+  });
+  it.each(['list device type disk archivelog all', 'list device type disk copy', 'list device type sbt copy of database'])('%s refuses the device type', (typed) => {
+    expect(batch(`${typed};`)).toContain('RMAN-06142: DEVICE TYPE cannot be specified with this command');
+  });
+  it('list expired datafilecopy all', () => {
+    expect(batch('list expired datafilecopy all;')).toContain('specification does not match any datafile copy in the repository');
   });
   it('list datafilecopy all answers like list copy of database', () => {
     expect(body(batch('list datafilecopy all;'))).toBe(body(batch('list copy of database;')));
