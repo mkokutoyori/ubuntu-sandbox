@@ -5789,6 +5789,7 @@ export class OracleExecutor extends BaseExecutor {
     }
 
     for (const constraint of constraints) {
+      if (constraint.type === 'FOREIGN_KEY' && stmt.temporary) throw this.positionedFailure(0, ORACLE_ERRORS.ORA_14455);
       if (constraint.type === 'FOREIGN_KEY') this.resolveForeignKey(schema, tableName, columns, constraints, constraint);
     }
 
@@ -6013,6 +6014,8 @@ export class OracleExecutor extends BaseExecutor {
     }
 
     if (stmt.actions.length === 0) throw new OracleError(2210, ORACLE_ERRORS.ORA_02210.replace(/^ORA-\d+: /, ''));
+    const altered = this.requireTableMeta(schema, tableName);
+    if (altered.temporary === true && this.storage.getRows(schema, tableName).length > 0) throw this.positionedFailure(0, ORACLE_ERRORS.ORA_14450);
     for (const action of stmt.actions) {
       if (action.action === 'ADD_COLUMN') {
         const col = action.column;
@@ -6124,7 +6127,7 @@ export class OracleExecutor extends BaseExecutor {
       } else if (action.action === 'DECRYPT_COLUMN') {
         (this.catalog as OracleCatalog).clearColumnEncryption(schema, tableName, action.columnName);
       } else if (action.action === 'DROP_COLUMN') {
-        if (schema === 'SYS') this.refuse(ORACLE_ERRORS.ORA_12988);
+        if (schema === 'SYS' && this.requireTableMeta(schema, tableName).columns.some(column => column.name.toUpperCase() === action.columnName.toUpperCase())) this.refuse(ORACLE_ERRORS.ORA_12988);
         (this.catalog as OracleCatalog).invalidateDependentsOf(schema, tableName, action.columnName);
         this.dropColumnChecked(schema, tableName, action.columnName.toUpperCase(), action.cascadeConstraints === true);
       } else if (action.action === 'SET_UNUSED') {
@@ -6391,6 +6394,7 @@ export class OracleExecutor extends BaseExecutor {
       ? { columns: ownColumns, constraints: ownConstraints }
       : this.storage.getTableMeta(schema, parentName);
     if (!parent) throw missingRelation();
+    if ('temporary' in parent && parent.temporary === true) throw this.positionedFailure(this.offsetOfWord(parentName, Math.max(0, this._lastSqlText.search(/\breferences\b/i))) ?? 0, ORACLE_ERRORS.ORA_14454);
     for (const column of fk.columns) {
       if (!ownColumns.some(own => own.name.toUpperCase() === column)) throw new OracleError(904, `"${column}": invalid identifier`);
     }
@@ -6473,6 +6477,7 @@ export class OracleExecutor extends BaseExecutor {
     }
     const newC = this.constraintFromDefinition(tc, cname);
     if (newC.type === 'CHECK' && tc.checkExpr) this.requireCheckColumns(meta.columns, tc.checkExpr);
+    if (newC.type === 'FOREIGN_KEY' && meta.temporary === true) throw this.positionedFailure(0, ORACLE_ERRORS.ORA_14455);
     if (newC.type === 'FOREIGN_KEY') {
       this.resolveForeignKey(schema, tableName, meta.columns, meta.constraints, newC);
       const sameKey = (c: ConstraintMeta): boolean => c.type === 'FOREIGN_KEY' && c.refTable === newC.refTable
@@ -6557,6 +6562,7 @@ export class OracleExecutor extends BaseExecutor {
       tablespace: clause?.tablespace?.toUpperCase() ?? defaultTablespace,
       ...(organised ? { iotTop: true } : {}),
     });
+    if (organised && /^SYS_C\d+$/.test(constraint.name)) constraint.name = indexName;
     constraint.indexName = indexName;
   }
 
