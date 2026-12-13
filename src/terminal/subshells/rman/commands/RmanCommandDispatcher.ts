@@ -256,7 +256,7 @@ export class RmanCommandDispatcher {
       { pattern: /^SQL ([^;]+)$/i,                                               command: new SqlMacroCommand() },
       // Block-level recovery
       { pattern: /^BLOCKRECOVER DATAFILE (\d+)$/i,                                    command: new BlockRecoverCommand('NO_BLOCK') },
-      { pattern: /^(?:BLOCKRECOVER|RECOVER) DATAFILE (\d+) BLOCK (\d+)(?: FROM BACKUPSET)?$/i,        command: new BlockRecoverCommand('BY_BLOCK') },
+      { pattern: /^(?:BLOCKRECOVER|RECOVER) DATAFILE (\d+) BLOCK (\d+)(?:\s*,\s*\d+)*(?: FROM (?:BACKUPSET|DATAFILECOPY))?$/i,        command: new BlockRecoverCommand('BY_BLOCK') },
       { pattern: /^(?:BLOCKRECOVER|RECOVER) CORRUPTION LIST$/i,                   command: new BlockRecoverCommand('CORRUPTION_LIST') },
       { pattern: /^RECOVER COPY OF DATABASE(?:\s+WITH TAG\s+'([^']+)')?(?:\s+UNTIL TIME\s+'[^']+')?$/i, command: new BlockRecoverCommand('COPY_OF_DATABASE') },
       { pattern: /^RECOVER COPY OF DATAFILE (\d+)(?:\s+WITH TAG\s+'([^']+)')?$/i, command: new BlockRecoverCommand('COPY_OF_DATAFILE') },
