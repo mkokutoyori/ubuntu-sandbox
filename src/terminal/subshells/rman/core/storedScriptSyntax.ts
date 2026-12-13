@@ -142,6 +142,14 @@ export function listCopyTailError(statement: string): RmanError | null {
   return controlfileCopies === null ? null : wordError(controlfileCopies[1], 'tag, double-quoted-string, integer, single-quoted-string', controlfileCopies[0].length - controlfileCopies[1].length + 1);
 }
 
+export function switchDatafileOutsideBlockError(statement: string): RmanError | null {
+  const text = statement.trim().replace(/;$/, '');
+  const bare = /^SWITCH\s+DATAFILE\s+\d+(?:\s*,\s*\d+)*$/i.exec(text);
+  if (bare !== null) return identifierError(';', 'to, comma', text.length + 1);
+  const all = /^SWITCH\s+DATAFILE\s+(ALL)$/i.exec(text);
+  return all === null ? null : wordError(all[1], 'double-quoted-string, integer, single-quoted-string', text.length - all[1].length + 1);
+}
+
 export function recoverableArchivelogTailError(statement: string): RmanError | null {
   const head = /^LIST\s+RECOVERABLE\s+ARCHIVELOG\s+ALL\s+([^\s;]+)/i.exec(statement.trim());
   return head === null ? null : wordError(head[1], ';', head[0].length - head[1].length + 1);

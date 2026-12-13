@@ -480,6 +480,8 @@ export class RmanCommandDispatcher {
       { pattern: /^CHANGE (BACKUPSET \d+(?:\s*,\s*\d+)*|BACKUP(?:\s+(?:TAG '[^']+'|OF (?:DATABASE|TABLESPACE \S+|DATAFILE \d+)|COMPLETED (?:BEFORE|AFTER) '[^']+'))*)\s+(UNAVAILABLE|AVAILABLE|NOKEEP|KEEP FOREVER|KEEP UNTIL TIME '[^']+')$/i, command: new ChangeCommand() },
       // SET NEWNAME (RUN-block binding consumed by RESTORE / DUPLICATE)
       { pattern: /^SET NEWNAME FOR DATAFILE (\d+) TO ('[^']+')$/i,  command: new SetCommand('NEWNAME') },
+      { pattern: /^SET NEWNAME FOR TABLESPACE (\S+) TO ('[^']+')$/i,  command: new SetCommand('NEWNAME_TABLESPACE') },
+      { pattern: /^SET NEWNAME FOR DATABASE TO ('[^']+')$/i,  command: new SetCommand('NEWNAME_DATABASE') },
       // SET UNTIL — PITR precursor inherited by later RESTORE/RECOVER in
       // the same RUN block
       { pattern: /^HOST(?:\s+'([^']*)')?$/i,                                command: new HostCommand() },

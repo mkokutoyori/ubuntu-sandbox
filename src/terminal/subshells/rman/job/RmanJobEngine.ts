@@ -1154,6 +1154,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     }
 
     const restoredImages = this._readPieceImages(usableSets);
+    const newnames: Readonly<Record<number, string>> = params.newnames === undefined ? {} : JSON.parse(params.newnames) as Record<number, string>;
     const tsFilter   = restoreTablespace;
     const fileFilter = restoreFileNo;
     const datafiles  = restoreTargets;
@@ -1193,16 +1194,26 @@ export class RmanJobEngine implements IRmanJobEngine {
       });
       let groupMs = 0;
       for (const df of group.files) {
+        const destination = newnames[df.fileNo] ?? df.path;
         this._bus.emit({
           type: 'RESTORE_DATAFILE_STARTED', jobId: job.id, channelId,
-          fileNo: df.fileNo, to: df.path,
+          fileNo: df.fileNo, to: destination,
         });
         const sizeMb = Math.max(1, Math.round(df.sizeBytes / 1048576));
         const saved = restoredImages[df.path];
-        this._ctx.vfs.writeFile(df.path, new TextEncoder().encode(
+        this._ctx.vfs.writeFile(destination, new TextEncoder().encode(
           saved ?? `[ORACLE DATAFILE - ${df.tablespace} tablespace - ${sizeMb}M]`));
-        this._ctx.setDatafileNeedsRecovery?.(df.fileNo, true);
-        this._freshlyRestored.set(df.fileNo, group.set?.bsKey ?? -1);
+        if (destination === df.path) {
+          this._ctx.setDatafileNeedsRecovery?.(df.fileNo, true);
+          this._freshlyRestored.set(df.fileNo, group.set?.bsKey ?? -1);
+        } else {
+          const copy = BackupSetFactory.createBackupSet({
+            scn: group.set?.datafiles.find(entry => entry.fileNo === df.fileNo)?.ckpScn.value ?? this._ctx.getCurrentScn?.() ?? 0,
+            type: 'DATAFILECOPY', level: 0, path: destination, sizeBytes: df.sizeBytes, tag: RmanTag.of(''), nowMs: rmanNowMs(this._ctx), elapsedMs: 0,
+            datafiles: [Object.freeze({ fileNo: df.fileNo, level: 0 as 0 | 1, ckpScn: group.set?.datafiles.find(entry => entry.fileNo === df.fileNo)?.ckpScn ?? Scn.ZERO, ckpTime: rmanNowMs(this._ctx), path: destination })],
+          });
+          this._catalog.recordBackupSet(copy);
+        }
         const restoreMs = simulateBackupElapsedMs(df.sizeBytes);
         this._ctx.spendHostTime?.(restoreMs);
         groupMs += restoreMs;
