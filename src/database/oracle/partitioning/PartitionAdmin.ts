@@ -214,6 +214,7 @@ export class PartitionAdmin {
       parts.splice(at, 0, created);
       return;
     }
+    if (isIntervalPartitioned(meta)) fail(ORACLE_ERRORS.ORA_14300);
     const keys = partitioning.subpartitioning ? [...keyOf(meta, row), ...subpartitionKeyOf(meta, row)] : keyOf(meta, row).slice(0, 1);
     const rendered = keys.map(k => renderKey(k ?? null));
     fail(ORACLE_ERRORS.ORA_14400, `${schema}.${table}`, rendered.length > 1 ? `[${rendered.join(', ')}]` : rendered[0]);

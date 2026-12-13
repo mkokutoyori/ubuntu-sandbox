@@ -51,7 +51,7 @@ describe('sequence references', () => {
   it('an exhausted sequence names no owner and points at the sequence in INSERT SELECT', async () => {
     const statement = "insert into z_t(id,v) select z_e.nextval, 'x' from dual";
     const out = await sql(...SETUP, 'CREATE SEQUENCE z_e START WITH 1 MAXVALUE 3 NOCYCLE;', 'SELECT z_e.nextval FROM dual;', 'SELECT z_e.nextval FROM dual;', 'SELECT z_e.nextval FROM dual;', `${statement};`);
-    expect(out).toContain(refusal(statement, 29, 'ORA-08004: Sequence Z_E.NEXTVAL exceeds MAXVALUE and cannot be instantiated.'));
+    expect(out).toContain(refusal(statement, 29, 'ORA-08004: sequence Z_E.NEXTVAL exceeds MAXVALUE and cannot be instantiated'));
   });
   it('ORA-01402 points at the view name for INSERT and UPDATE', async () => {
     const out = await sql(...SETUP, 'update z_v set n=1 where id=1;', 'insert into z_v(id,v,n) values (5,\'c\',1);');

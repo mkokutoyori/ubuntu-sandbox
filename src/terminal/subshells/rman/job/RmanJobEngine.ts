@@ -1027,6 +1027,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const resolved = this._withRestorePointScn(job.params ?? {});
     if (resolved.ok === false) return resolved;
     const params = resolved.value;
+    if (params.oddConvertPatterns !== undefined) return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_06588, params.oddConvertPatterns)));
     const beforeResetlogs = this._untilBeforeResetlogs(params);
     if (beforeResetlogs !== null) return err(beforeResetlogs);
     // PREVIEW et VALIDATE n'ecrivent aucun datafile : l'exigence de
@@ -1932,6 +1933,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (params.blockScope === 'DATAFILE') {
       const unknown = unknownTargetFailure(this._ctx.getDatafiles(), { fileNo: params.fileNo }, [], this._usesCatalog());
       if (unknown !== null) return err(unknown);
+      if (params.block === undefined) return err(rmanStack(RMAN_ERRORS.RMAN_05060));
     }
     const registre = this._ctx.getBlockCorruptions?.() ?? [];
     if (params.blockScope === 'CORRUPTION_LIST' && registre.length === 0) {

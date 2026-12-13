@@ -1853,8 +1853,12 @@ export abstract class BaseParser {
         if (this.checkKeyword('DEFERRABLE') || this.checkKeyword('NOT')) throw this.error(`Unexpected token: ${this.current().value}`);
         const state = this.parseDeferrableClause();
         actions.push({ action: 'SET_CONSTRAINT_STATE', constraintName, enabled: state.enabled, validate: state.validated, initiallyDeferred: state.initiallyDeferred });
-      } else if (this.checkIdentifierOrKeyword('PARTITION')
-          || this.checkIdentifierOrKeyword('SUBPARTITION')
+      } else if (this.checkIdentifierOrKeyword('PARTITION')) {
+        this.advance();
+        const target = this.parsePartitionTarget();
+        this.consumeRestOfStatement();
+        actions.push({ action: 'MODIFY_PARTITION', name: target.name, forExprs: target.forExprs });
+      } else if (this.checkIdentifierOrKeyword('SUBPARTITION')
           || this.checkIdentifierOrKeyword('LOB')) {
         this.consumeRestOfStatement();
         actions.push({ action: 'SHRINK_SPACE' });

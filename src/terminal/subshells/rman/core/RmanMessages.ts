@@ -112,6 +112,8 @@ export const RMAN_ERRORS = {
   RMAN_05037: 'RMAN-05037: FOR DB_UNIQUE_NAME option cannot be used in nocatalog mode',
   RMAN_20240: 'RMAN-20240: archived log not found in the repository',
   RMAN_06046: 'RMAN-06046: archived log name: %s',
+  RMAN_05060: 'RMAN-05060: block specifier must be specified to recover block',
+  RMAN_06588: 'RMAN-06588: number of patterns (%s) to DB_FILE_NAME_CONVERT should be even',
   RMAN_06143: 'RMAN-06143: LIKE may only be specified with COPY',
   RMAN_03032: 'RMAN-03032: this option of set command needs to be used outside of a run block',
   RMAN_06188: 'RMAN-06188: cannot use command when connected to a mounted target database',

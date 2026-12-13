@@ -189,6 +189,8 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     }
     case '00942': {
       if (/^\s*alter\s+table\b/i.test(sql)) {
+        const exchanged = afterKeyword(sql, /\bexchange\s+(?:sub)?partition\s+.*?\bwith\s+table\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
+        if (exchanged !== null) return exchanged;
         const parent = /\breferences\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i.exec(sql);
         if (parent !== null && !exists(parent[1].replace(/"/g, ''))) return parent.index + parent[0].length - parent[1].length;
       }
@@ -275,7 +277,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const on = /\bon\s*\(/i.exec(sql);
       return name === undefined || on === null ? null : firstWord(sql, name, on.index);
     }
-    case '30926': return afterKeyword(sql, /^\s*merge\s+into\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
+    case '30926': case '08006': return afterKeyword(sql, /^\s*merge\s+into\s+\S+(?:\s+(?!using\b)\S+)?\s+using\s+("?[A-Za-z][\w$#]*"?)/i) ?? afterKeyword(sql, /^\s*merge\s+into\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '02011': return afterKeyword(sql, /^\s*create\s+(?:shared\s+)?(?:public\s+)?database\s+link\s+(\S+)/i);
     case '02024': return afterKeyword(sql, /^\s*drop\s+(?:public\s+)?database\s+link\s+(\S+)/i);
     case '12154': { const link = sql.indexOf('@'); return link < 0 ? null : link + 1; }
@@ -332,7 +334,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       return resource === undefined ? null : afterKeyword(sql, new RegExp(`\\b${resource}\\s+(-|[A-Za-z_]\\w*)`, 'i'));
     }
     case '02096': return afterKeyword(sql, /^\s*alter\s+session\s+set\s+([^\s=]+)(?=\s*=)/i);
-    case '02149': return afterKeyword(sql, /\b(?:drop\s+partition|from\s+\S+\s+partition\s*\()\s*(\w+)/i);
+    case '02149': return afterKeyword(sql, /(?:\b(?:drop|exchange|truncate|rename|split|move|modify)\s+partition|\bmerge\s+partitions|\bpartition\s*\()\s*(\w+)/i);
     case '14074': return afterKeyword(sql, /\badd\s+partition\s+(\S+)/i);
     case '14400': return afterKeyword(sql, /^\s*insert\s+into\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '02264': return afterKeyword(sql, /\badd\s+constraint\s+(\S+)/i);

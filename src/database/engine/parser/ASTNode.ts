@@ -553,6 +553,7 @@ export type AlterTableAction =
   | { action: 'DROP_SUBPARTITION'; names: string[] }
   | { action: 'RENAME_SUBPARTITION'; oldName: string; newName: string }
   | { action: 'RENAME_PARTITION'; oldName?: string; forExprs?: Expression[]; newName: string }
+  | { action: 'MODIFY_PARTITION'; name?: string; forExprs?: Expression[] }
   | { action: 'MOVE_PARTITION'; name?: string; forExprs?: Expression[]; tablespace?: string; updateIndexes?: boolean }
   | { action: 'EXCHANGE_PARTITION'; name?: string; forExprs?: Expression[]; schema?: string; table: string; validation: boolean; updateIndexes: boolean }
   | { action: 'SPLIT_PARTITION'; name?: string; forExprs?: Expression[]; boundExprs: Expression[]; into: { name?: string; tablespace?: string }[]; updateIndexes?: boolean }

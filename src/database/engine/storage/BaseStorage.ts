@@ -507,6 +507,15 @@ export abstract class BaseStorage {
     return seq.currentValue;
   }
 
+  renameSequence(schema: string, oldName: string, newName: string): void {
+    const map = this.sequences.get(schema.toUpperCase());
+    const sequence = map?.get(oldName.toUpperCase());
+    if (!map || !sequence) return;
+    map.delete(oldName.toUpperCase());
+    sequence.name = newName.toUpperCase();
+    map.set(sequence.name, sequence);
+  }
+
   dropSequence(schema: string, seqName: string): void {
     this.sequences.get(schema.toUpperCase())?.delete(seqName.toUpperCase());
   }

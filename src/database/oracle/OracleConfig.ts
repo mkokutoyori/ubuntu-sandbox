@@ -250,6 +250,7 @@ export const ORACLE_ERRORS = {
   ORA_01439: 'ORA-01439: column to be modified must be empty to change datatype',
   ORA_01440: 'ORA-01440: column to be modified must be empty to decrease precision or scale',
   ORA_01441: 'ORA-01441: cannot decrease column length because some value is too big',
+  ORA_30556: 'ORA-30556: either functional or bitmap join index is defined on the column to be modified',
   ORA_01463: 'ORA-01463: cannot modify column datatype with current constraint(s)',
   ORA_02270: 'ORA-02270: no matching unique or primary key for this column-list',
   ORA_02275: 'ORA-02275: such a referential constraint already exists in the table',
@@ -345,6 +346,7 @@ export const ORACLE_ERRORS = {
   ORA_54012: 'ORA-54012: virtual column is referenced in a column expression',
   ORA_14705: 'ORA-14705: unique or primary keys referenced by enabled foreign keys in table "%s"."%s"',
   ORA_54031: 'ORA-54031: column to be dropped or modified is used in a virtual column expression',
+  ORA_04013: 'ORA-04013: number to CACHE must be less than one cycle',
   ORA_04015: 'ORA-04015: ascending sequences that CYCLE must specify MAXVALUE',
   ORA_01737: 'ORA-01737: valid modes: [ROW] SHARE, [[SHARE] ROW] EXCLUSIVE, SHARE UPDATE',
   ORA_01738: 'ORA-01738: missing IN keyword',
@@ -353,7 +355,7 @@ export const ORACLE_ERRORS = {
   ORA_02283: 'ORA-02283: cannot alter starting sequence number',
   ORA_02287: 'ORA-02287: sequence number not allowed here',
   ORA_08002: 'ORA-08002: sequence %s.CURRVAL is not yet defined in this session',
-  ORA_08004: 'ORA-08004: Sequence %s.NEXTVAL exceeds MAXVALUE and cannot be instantiated.',
+  ORA_08004: 'ORA-08004: sequence %s.NEXTVAL exceeds MAXVALUE and cannot be instantiated',
   ORA_02273: 'ORA-02273: this unique/primary key is referenced by some foreign keys',
   ORA_02441: 'ORA-02441: Cannot drop nonexistent primary key',
   ORA_02442: 'ORA-02442: Cannot drop nonexistent unique key',
@@ -376,7 +378,8 @@ export const ORACLE_ERRORS = {
   ORA_02303: 'ORA-02303: cannot drop or replace a type with type or table dependents',
   ORA_02289: 'ORA-02289: sequence does not exist',
   ORA_30562: 'ORA-30562: SAMPLE percentage must be in the range [0.000001,100)',
-  ORA_30926: "ORA-30926: The operation attempted to update the same row (rowid: '%s') twice.",
+  ORA_30926: 'ORA-30926: unable to get a stable set of rows in the source tables',
+  ORA_08006: 'ORA-08006: specified row no longer exists',
   ORA_38104: 'ORA-38104: Columns referenced in the ON Clause cannot be updated: %s',
   /** Column already exists in table */
   ORA_01430: 'ORA-01430: column being added already exists in table',
@@ -389,6 +392,7 @@ export const ORACLE_ERRORS = {
 
   // ── PL/SQL Errors ──
   /** PL/SQL numeric or value error */
+  ORA_44003: 'ORA-44003: invalid SQL name',
   ORA_06502: 'ORA-06502: PL/SQL: numeric or value error%s',
   /** PL/SQL backtrace */
   ORA_06512: 'ORA-06512: at "%s", line %s',
@@ -586,6 +590,7 @@ export const ORACLE_ERRORS = {
   ORA_16524: 'ORA-16524: unsupported command, option, or argument',
   ORA_16661: 'ORA-16661: the standby database needs to be reinstated',
   ORA_16653: 'ORA-16653: failed to reinstate database',
+  ORA_14300: 'ORA-14300: partitioning key maps to a partition outside maximum permitted number of partitions',
   ORA_14400: 'ORA-14400: no partition found in table %s for inserted partition key %s',
   ORA_14402: 'ORA-14402: updating partition key column would cause a partition change',
   ORA_14074: 'ORA-14074: partition bound must collate higher than that of the last partition',

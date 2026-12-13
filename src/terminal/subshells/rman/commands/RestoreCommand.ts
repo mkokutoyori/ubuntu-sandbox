@@ -31,7 +31,7 @@ export class RestoreCommand implements IRmanCommand<void> {
     const summary  = preview && /\bPREVIEW\s+SUMMARY\b/i.test(trailing);
     const validate = /\bVALIDATE\b/i.test(trailing);
     const header   = validate && /\bVALIDATE\s+HEADER\b/i.test(trailing);
-    const opts: { tag?: string; preview: boolean; summary: boolean; validate: boolean; header: boolean; untilScn?: number; untilTime?: string; untilRestorePoint?: string } = {
+    const opts: { tag?: string; preview: boolean; summary: boolean; validate: boolean; header: boolean; untilScn?: number; untilTime?: string; untilRestorePoint?: string; oddConvertPatterns?: number } = {
       tag: tagMatch?.[1].toUpperCase(),
       preview, summary, validate, header,
     };
@@ -44,6 +44,12 @@ export class RestoreCommand implements IRmanCommand<void> {
       if (until.value.untilScn !== undefined) opts.untilScn = until.value.untilScn;
       if (until.value.untilTime !== undefined) opts.untilTime = until.value.untilTime;
       if (until.value.untilRestorePoint !== undefined) opts.untilRestorePoint = until.value.untilRestorePoint;
+    }
+
+    const convert = /\bFILE_NAME_CONVERT\s+((?:(?:'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*)\s*,?\s*)+)$/i.exec(trailing);
+    if (convert !== null) {
+      const patterns = [...convert[1].matchAll(/'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*/g)].length;
+      if (patterns % 2 === 1) opts.oddConvertPatterns = patterns;
     }
 
     if (scope === 'DATABASE') {

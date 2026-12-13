@@ -66,6 +66,14 @@ function parseBfileLocator(v: CellValue): { dir: string; file: string } | null {
   return { dir: rest.slice(0, slash), file: rest.slice(slash + 1) };
 }
 
+function dumpDate(value: Date, stored: boolean): string {
+  const fields = [value.getUTCFullYear(), value.getUTCMonth() + 1, value.getUTCDate(), value.getUTCHours(), value.getUTCMinutes(), value.getUTCSeconds()];
+  const bytes = stored
+    ? [Math.floor(fields[0] / 100) + 100, (fields[0] % 100) + 100, fields[1], fields[2], fields[3] + 1, fields[4] + 1, fields[5] + 1]
+    : [fields[0] & 0xff, fields[0] >> 8, fields[1], fields[2], fields[3], fields[4], fields[5], 0];
+  return `Typ=${stored ? 12 : 13} Len=${bytes.length}: ${bytes.join(',')}`;
+}
+
 const BINARY_FLOATING_ARGUMENT_FUNCTIONS: ReadonlySet<string> = new Set(['DUMP', 'ROUND', 'TO_CHAR', 'TO_NUMBER']);
 
 /** Built-in packages whose members this evaluator implements inline. */
@@ -160,7 +168,7 @@ export class ScalarFunctionEvaluator {
     // A qualified name (PKG.FN) only matches built-in package members; plain
     // scalar builtins must not shadow it (SELECT NO_PKG.UPPER(...) is 904).
     const qualifier = expr.schema?.toUpperCase();
-    const registered = qualifier === 'DBMS_LOB' && ['SUBSTR', 'INSTR'].includes(name) ? this.registry.resolve(name, qualifier) : undefined;
+    const registered = qualifier === 'DBMS_LOB' && ['SUBSTR', 'INSTR', 'COMPARE'].includes(name) ? this.registry.resolve(name, qualifier) : undefined;
     if (registered !== undefined) return registered(args, this.functionContext());
     if (qualifier && !BUILTIN_PACKAGES.has(qualifier)) {
       const packaged = this.registry.resolve(name, qualifier);
@@ -179,6 +187,11 @@ export class ScalarFunctionEvaluator {
       if (name === 'DUMP') return binaryFloatingDump(value, floating);
       if (name === 'ROUND' && args[1] === undefined) return roundBinaryFloating(value, floating);
       if (name === 'TO_CHAR' && args[1] == null) return binaryFloatingText(value, floating);
+    }
+
+    if (name === 'DUMP' && args[0] != null && this.host.expressionType(expr.args[0], columns)?.baseType === 'DATE') {
+      const instant = this.wallDate(args[0]);
+      if (instant !== null) return dumpDate(instant, expr.args[0].type === 'Identifier');
     }
 
     switch (name) {
