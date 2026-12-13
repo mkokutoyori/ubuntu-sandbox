@@ -4346,7 +4346,7 @@ export class OracleExecutor extends BaseExecutor {
         if (typeof candidate.table === 'string') {
           if (!owners.has(candidate.table.toUpperCase())) { complex = true; return; }
           if (!known.has(upper) && !PSEUDO.test(upper)) consider(upper, candidate.position.offset, `${candidate.table.toUpperCase()}"."${upper}`);
-        } else if (!known.has(upper) && !PSEUDO.test(upper) && !aliases.has(upper)) consider(upper, candidate.position.offset, upper);
+        } else if (!known.has(upper) && !PSEUDO.test(upper) && !aliases.has(upper) && !this.isStoredFunctionName(upper)) consider(upper, candidate.position.offset, upper);
         return;
       }
       Object.entries(node).forEach(([key, value]) => { if (key !== 'position') visit(value); });
@@ -6079,6 +6079,7 @@ export class OracleExecutor extends BaseExecutor {
         if (col.dataType.name) {
           const changed = parseOracleType(col.dataType.name, col.dataType.precision, col.dataType.scale, col.dataType.lengthUnit);
           this.assertColumnTypeChange(schema, tableName, meta, existing, changed, col.position.offset);
+          (this.catalog as OracleCatalog).invalidateDependentsOf(schema, tableName, existing.name);
           existing.dataType = { ...changed, nullable: existing.dataType.nullable };
         }
         const colNameU = col.name.toUpperCase();
@@ -6180,6 +6181,7 @@ export class OracleExecutor extends BaseExecutor {
         if (this.storage.getTableMeta(schema, newUpper)) {
           throw new OracleError(955, 'name is already used by an existing object');
         }
+        (this.catalog as OracleCatalog).invalidateDependentsOf(schema, tableName);
         this.storage.renameTable(schema, tableName, newUpper);
         (this.catalog as OracleCatalog).renameComments(schema, tableName, newUpper);
         for (const trigger of this.storage.getAllTriggers()) {
@@ -6278,6 +6280,7 @@ export class OracleExecutor extends BaseExecutor {
         }
       } else if (action.action === 'ADD_CONSTRAINT') {
         this.addTableConstraint(schema, tableName, action.constraint);
+        if (action.constraint.constraintType === 'PRIMARY_KEY') (this.catalog as OracleCatalog).invalidateDependentViewsOf(schema, tableName);
       } else if (action.action === 'DROP_CONSTRAINT') {
         const meta = this.requireTableMeta(schema, tableName);
         const target = meta.constraints.find(c => c.name === action.constraintName.toUpperCase());
@@ -6308,6 +6311,7 @@ export class OracleExecutor extends BaseExecutor {
           if (action.key?.kind === 'UNIQUE') this.refuse(action.enabled === false ? ORACLE_ERRORS.ORA_02435 : ORACLE_ERRORS.ORA_02434, action.key.columns.join(','));
           throw oracleFailure(action.enabled === false ? ORACLE_ERRORS.ORA_02431 : ORACLE_ERRORS.ORA_02430, (action.constraintName ?? '').toUpperCase());
         }
+        if (target.type === 'PRIMARY_KEY') (this.catalog as OracleCatalog).invalidateDependentViewsOf(schema, tableName);
         const enabled = action.enabled ?? target.enabled !== false;
         const validate = action.validate ?? (action.enabled === undefined ? target.validated !== false : action.enabled);
         if (enabled && validate && (target.enabled === false || target.validated === false)) {
@@ -7433,6 +7437,10 @@ export class OracleExecutor extends BaseExecutor {
           const targeted = this.rowidOfTarget(row);
           if (targeted !== null) return targeted;
         }
+        if (idTable === undefined && idSchema === undefined && this.isStoredFunctionName(idName)) {
+          const called = this.commandHost!.execScalarFunctionCall(this, idName, []);
+          if (called.handled) return called.value as CellValue;
+        }
         // ORA-00904: invalid identifier — mirrors real Oracle behavior
         if (columns.length > 0) {
           const displayName = pkgName ? `${pkgName}.${idName}` : idName;
@@ -7932,6 +7940,10 @@ export class OracleExecutor extends BaseExecutor {
         if (clockValue !== undefined) return clockValue;
         if (name === 'USER' || name === 'UID') return this.sessionPseudoColumn(name);
         if (name === 'ROWNUM') return this._currentRowNum || 1;
+        if ((expr as IdentifierExpr).table === undefined && (expr as IdentifierExpr).schema === undefined && this.isStoredFunctionName(name)) {
+          const called = this.commandHost!.execScalarFunctionCall(this, name, []);
+          if (called.handled) return called.value as CellValue;
+        }
         // ORA-00904: invalid identifier — mirrors real Oracle behavior
         if (columns.length > 0 || outerColumns.length > 0) {
           const tbl = (expr as IdentifierExpr).table?.toUpperCase();
@@ -8295,7 +8307,7 @@ export class OracleExecutor extends BaseExecutor {
           const knownPseudo = !table && PSEUDO_COLUMN_NAMES.includes(name);
           const knownPackage = !!table && ['DBMS_RANDOM', 'DBMS_UTILITY', 'DBMS_LOB'].includes(table);
           const correlated = this.outerColumnScopes.some(scope => this.resolveColumnIndex(item.expr, scope) >= 0);
-          if (!knownPseudo && !knownPackage && !correlated && columns.length > 0) {
+          if (!knownPseudo && !knownPackage && !correlated && columns.length > 0 && !(table === undefined && this.isStoredFunctionName(name))) {
             const displayName = table ? `${table}.${name}` : name;
             throw this.unresolvedColumn(displayName);
           }
@@ -8307,6 +8319,10 @@ export class OracleExecutor extends BaseExecutor {
       }
     }
     return result;
+  }
+
+  private isStoredFunctionName(name: string): boolean {
+    return this.commandHost?.hasStoredFunction(this, name) === true;
   }
 
   private exprToString(expr: Expression): string {
