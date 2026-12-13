@@ -76,9 +76,9 @@ describe('chaque specificateur documente rend ce qu Oracle nomme', () => {
     expect(resolveFormatSpec(token, CTX)).toBe(attendu);
   });
 
-  it('%U est %u_%p_%c, la valeur par defaut d une piece', () => {
+  it('%U est %u_%s_%p_%c, la valeur par defaut d une piece (mesure sur RMAN 23.26.4)', () => {
     const u = resolveFormatSpec('%u', CTX);
-    expect(resolveFormatSpec('%U', CTX)).toBe(`${u}_2_1`);
+    expect(resolveFormatSpec('%U', CTX)).toBe(`${u}_7_2_1`);
   });
 
   it('%F est c-IIIIIIIIII-YYYYMMDD-QQ', () => {
