@@ -3218,6 +3218,11 @@ export abstract class BaseParser {
     throw this.error(`Unexpected token in expression: ${token.value} (${token.type})`);
   }
 
+  private asJsonOperand(operand: Expression): Expression {
+    if (operand.type !== 'FunctionCall' || !/^JSON_(OBJECT|ARRAY|OBJECTAGG|ARRAYAGG|QUERY|MERGEPATCH)$/i.test(operand.name)) return operand;
+    return { type: 'FunctionCall', position: operand.position, name: 'JSON_RAW', args: [operand] };
+  }
+
   protected parseIdentifierOrFunctionCall(): Expression {
     const pos = this.current().position;
     const name = this.advance().value;
@@ -3240,8 +3245,9 @@ export abstract class BaseParser {
       const distinct = this.matchKeyword('DISTINCT') || this.matchKeyword('UNIQUE');
       if (!distinct) this.matchKeyword('ALL');
       let args: Expression[] = [];
-      let conversionDefault: Expression | undefined;
       let listaggOverflow: { truncate: boolean; indicator: string; withCount: boolean } | undefined;
+      let conversionDefault: Expression | undefined;
+      let inlineOrder: OrderByItem[] | undefined;
       if (!this.check(TokenType.RPAREN)) {
         // Special case: COUNT(*)
         if (this.check(TokenType.STAR) && this.peekNext()?.type === TokenType.RPAREN) {
@@ -3250,15 +3256,16 @@ export abstract class BaseParser {
         } else if (this.check(TokenType.STAR) && this.peekNext()?.type === TokenType.COMMA) {
           this.advance();
           this.expect(TokenType.RPAREN);
-        } else if (cleanName.toUpperCase() === 'JSON_OBJECT') {
+        } else if (cleanName.toUpperCase() === 'JSON_OBJECT' || cleanName.toUpperCase() === 'JSON_OBJECTAGG') {
           do {
             this.matchKeyword('KEY');
             args.push(this.parseExpression());
             if (!this.matchKeyword('VALUE')) this.expect(TokenType.COLON);
-            args.push(this.parseExpression());
+            args.push(this.asJsonOperand(this.parseExpression()));
           } while (this.match(TokenType.COMMA));
         } else {
           args = this.parseExpressionList();
+          if (/^JSON_(ARRAY|ARRAYAGG)$/i.test(cleanName)) args = args.map(argument => this.asJsonOperand(argument));
         }
         if (/^TO_(NUMBER|DATE|TIMESTAMP|TIMESTAMP_TZ|BINARY_FLOAT|BINARY_DOUBLE|DSINTERVAL|YMINTERVAL)$/i.test(cleanName) && this.checkIdentifierOrKeyword('DEFAULT')) {
           this.advance();
@@ -3281,7 +3288,12 @@ export abstract class BaseParser {
             listaggOverflow = { truncate: true, indicator, withCount };
           }
         }
-        if (/^JSON_(OBJECT|ARRAY|VALUE|QUERY)$/i.test(cleanName)) {
+        if (cleanName.toUpperCase() === 'JSON_ARRAYAGG' && this.checkKeyword('ORDER')) {
+          this.advance();
+          this.expectKeyword('BY');
+          inlineOrder = this.parseOrderByList();
+        }
+        if (/^JSON_(OBJECT|ARRAY|VALUE|QUERY|ARRAYAGG|OBJECTAGG)$/i.test(cleanName)) {
           let depth = 0;
           const clause: Array<{ text: string; quoted: boolean }> = [];
           while (!this.check(TokenType.EOF) && !(depth === 0 && this.check(TokenType.RPAREN))) {
@@ -3296,7 +3308,7 @@ export abstract class BaseParser {
       }
       this.expect(TokenType.RPAREN);
 
-      let withinGroup: OrderByItem[] | undefined;
+      let withinGroup: OrderByItem[] | undefined = inlineOrder;
       if (this.checkIdentifierOrKeyword('WITHIN') && this.peekNext()?.value?.toUpperCase() === 'GROUP') {
         this.advance(); this.advance();
         this.expect(TokenType.LPAREN);

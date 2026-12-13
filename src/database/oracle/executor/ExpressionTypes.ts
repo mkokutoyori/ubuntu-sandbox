@@ -428,6 +428,8 @@ class ExpressionTyper {
         return characterType(MAX_VARCHAR2_BYTES, false, inCharacters(argType(0)));
       case 'DUMP':
       case 'LISTAGG':
+      case 'JSON_ARRAYAGG':
+      case 'JSON_OBJECTAGG':
         return varchar2(MAX_VARCHAR2_BYTES);
       case 'SOUNDEX':
         return varchar2(SOUNDEX_BYTES);

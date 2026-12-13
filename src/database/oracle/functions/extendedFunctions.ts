@@ -56,7 +56,13 @@ function jsonPath(document: CellValue, path: CellValue): JsonValue | undefined {
   return jsonPathMatches(parsed, String(path))[0];
 }
 
-const jsonScalar = (value: CellValue): JsonValue => (value instanceof Date ? value.toISOString() : value);
+const JSON_RAW_MARK = '\u0002';
+
+const jsonScalar = (value: CellValue): JsonValue => {
+  if (value instanceof Date) return value.toISOString();
+  if (typeof value === 'string' && value.startsWith(JSON_RAW_MARK)) return parseJson(value.slice(1)) ?? null;
+  return value;
+};
 
 interface ClauseToken { readonly text: string; readonly quoted: boolean }
 
@@ -97,6 +103,23 @@ function onClauses(clause: readonly ClauseToken[]): { empty: OnClause; error: On
     }
   }
   return result;
+}
+
+export function jsonArrayText(values: readonly CellValue[], keepNulls: boolean): string {
+  return JSON.stringify(values.filter(value => keepNulls || value !== null).map(jsonScalar));
+}
+
+export function jsonObjectText(pairs: ReadonlyArray<readonly [CellValue, CellValue]>, absentNulls: boolean): string {
+  const out: { [key: string]: JsonValue } = {};
+  for (const [key, value] of pairs) {
+    if (absentNulls && value === null) continue;
+    out[String(key)] = jsonScalar(value);
+  }
+  return JSON.stringify(out);
+}
+
+export function jsonAggregateNullHandling(clauseTokens: ReadonlyArray<{ text: string; quoted: boolean }>, fallback: 'NULL' | 'ABSENT'): 'NULL' | 'ABSENT' {
+  return nullHandling(clauseWords(clauseTokens), fallback);
 }
 
 function jsonDocument(document: CellValue): JsonValue | undefined {
@@ -162,21 +185,17 @@ export const extendedFunctions: SqlFunctionBundle = {
     if (left === undefined || right === undefined) throw oracleFailure(ORACLE_ERRORS.ORA_40441);
     return JSON.stringify(jsonMergePatch(left, right));
   },
+  JSON_RAW: ([value]) => (value == null ? null : `${JSON_RAW_MARK}${String(value)}`),
   JSON_EXISTS: ([document, path]) => (document == null || path == null ? null : jsonPath(document, path) !== undefined),
   JSON_ARRAY: rawArgs => {
     const { values, clause } = splitClause(rawArgs);
-    const keepNulls = nullHandling(clauseWords(clause), 'ABSENT') === 'NULL';
-    return JSON.stringify(values.filter(value => keepNulls || value !== null).map(jsonScalar));
+    return jsonArrayText(values, nullHandling(clauseWords(clause), 'ABSENT') === 'NULL');
   },
   JSON_OBJECT: rawArgs => {
     const { values, clause } = splitClause(rawArgs);
-    const absent = nullHandling(clauseWords(clause), 'NULL') === 'ABSENT';
-    const out: { [key: string]: JsonValue } = {};
-    for (let at = 0; at + 1 < values.length; at += 2) {
-      if (absent && values[at + 1] === null) continue;
-      out[String(values[at])] = jsonScalar(values[at + 1]);
-    }
-    return JSON.stringify(out);
+    const pairs: Array<[CellValue, CellValue]> = [];
+    for (let at = 0; at + 1 < values.length; at += 2) pairs.push([values[at], values[at + 1]]);
+    return jsonObjectText(pairs, nullHandling(clauseWords(clause), 'NULL') === 'ABSENT');
   },
 
   TRANSLATE: ([source, from, to]) => {

@@ -332,6 +332,7 @@ export const ORACLE_ERRORS = {
   ORA_04005: 'ORA-04005: INCREMENT must be less than MAXVALUE minus MINVALUE',
   ORA_04006: 'ORA-04006: START WITH cannot be less than MINVALUE',
   ORA_40441: 'ORA-40441: JSON syntax error',
+  ORA_40458: 'ORA-40458: JSON_EXISTS used outside predicate',
   ORA_40456: 'ORA-40456: JSON_VALUE evaluated to non-scalar value',
   ORA_40462: 'ORA-40462: JSON_VALUE evaluated to no value',
   ORA_04007: 'ORA-04007: MINVALUE cannot be made to exceed the current value',

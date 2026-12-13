@@ -60,6 +60,7 @@ import { OracleError } from '../engine/types/DatabaseError';
 import { formatPlan, parsePlanFormat } from './plan/PlanFormatter';
 import { STATISTICAL_AGGREGATES, isPairAggregate, singleValueAggregate, pairAggregate, percentile } from './functions/statisticalAggregates';
 import { isAggregateFunction } from './functions/aggregateFunctions';
+import { jsonArrayText, jsonObjectText, jsonAggregateNullHandling } from './functions/extendedFunctions';
 import { followSynonyms, isRelation, type ObjectName } from './naming/SynonymResolution';
 import { makeSqlId } from './views/sqlId';
 import { TransactionManager } from './transaction/TransactionManager';
@@ -1812,6 +1813,12 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private *selectBlockSteps(stmt: SelectStatement): Generator<void, ResultSet, void> {
+    for (const column of stmt.columns) {
+      if (column.expr.type === 'FunctionCall' && column.expr.name.toUpperCase() === 'JSON_EXISTS') {
+        const failure = oracleFailure(ORACLE_ERRORS.ORA_40458);
+        throw new OracleError(oracleErrorCode(failure.message), failure.message, column.expr.position.offset);
+      }
+    }
     // Handle WITH (CTE) clause — materialize CTEs as temporary tables, execute inner SELECT, then clean up
     if (stmt.withClause) {
       return this.executeWithCTE(stmt);
@@ -1826,7 +1833,7 @@ export class OracleExecutor extends BaseExecutor {
     // the row-generator idiom `SELECT … FROM DUAL CONNECT BY LEVEL <= N`
     // needs the full hierarchical pipeline.
     if (stmt.from && stmt.from.length === 1 && stmt.from[0].type === 'TableRef'
-        && stmt.from[0].dbLink === undefined && !stmt.connectBy && !stmt.groupBy && !stmt.where) {
+        && stmt.from[0].dbLink === undefined && !stmt.connectBy && !stmt.groupBy && !stmt.where && !this.selectHasAggregates(stmt.columns)) {
       const firstName = stmt.from[0].name.toUpperCase();
       if (firstName === 'DUAL') {
         return this.executeSelectFromDual(stmt);
@@ -3618,6 +3625,7 @@ export class OracleExecutor extends BaseExecutor {
     }
 
     if (STATISTICAL_AGGREGATES.has(name)) return this.evaluateStatisticalAggregate(name, expr, groupRows, columns);
+    if (name === 'JSON_ARRAYAGG' || name === 'JSON_OBJECTAGG') return this.evaluateJsonAggregate(name, expr, groupRows, columns);
 
     // Collect non-null values
     if (expr.distinct && name === 'MEDIAN') throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_30482), ORACLE_ERRORS.ORA_30482.replace(/^ORA-\d+: /, ''), expr.position.offset);
@@ -3672,15 +3680,7 @@ export class OracleExecutor extends BaseExecutor {
       case 'LISTAGG': {
         // LISTAGG(expr, delimiter) — collect string values
         const strVals: string[] = [];
-        const ordered = expr.withinGroup
-          ? [...groupRows].sort((a, b) => {
-            for (const item of expr.withinGroup!) {
-              const order = this.compareWithOrderSpec(this.evaluateExpression(item.expr, a, columns), this.evaluateExpression(item.expr, b, columns), item);
-              if (order !== 0) return order;
-            }
-            return 0;
-          })
-          : groupRows;
+        const ordered = this.orderedByWithinGroup(expr, groupRows, columns);
         for (const row of ordered) {
           const val = this.evaluateExpression(expr.args[0], row, columns);
           if (val != null) strVals.push(String(val));
@@ -3713,6 +3713,32 @@ export class OracleExecutor extends BaseExecutor {
       return parseDateText(operand, tokenizeDateInputFormat(session?.nlsDateFormat ?? 'DD-MON-RR'));
     }
     return this.castValue(operand, targetType.name.toUpperCase(), targetType);
+  }
+
+  private orderedByWithinGroup(expr: FunctionCallExpr, groupRows: StorageRow[], columns: StorageColMeta[]): StorageRow[] {
+    const items = expr.withinGroup;
+    if (items === undefined) return groupRows;
+    return [...groupRows].sort((a, b) => {
+      for (const item of items) {
+        const order = this.compareWithOrderSpec(this.evaluateExpression(item.expr, a, columns), this.evaluateExpression(item.expr, b, columns), item);
+        if (order !== 0) return order;
+      }
+      return 0;
+    });
+  }
+
+  private evaluateJsonAggregate(name: string, expr: FunctionCallExpr, groupRows: StorageRow[], columns: StorageColMeta[]): CellValue {
+    if (groupRows.length === 0) return null;
+    const clause = expr.args[expr.args.length - 1];
+    const marker = clause?.type === 'Literal' && typeof clause.value === 'string' && clause.value.startsWith('\u0001') ? JSON.parse(clause.value.slice(1)) as Array<{ text: string; quoted: boolean }> : [];
+    const operands = marker.length > 0 ? expr.args.slice(0, -1) : expr.args;
+    const ordered = this.orderedByWithinGroup(expr, groupRows, columns);
+    if (name === 'JSON_ARRAYAGG') {
+      const values = ordered.map(row => this.evaluateExpression(operands[0], row, columns));
+      return jsonArrayText(values, jsonAggregateNullHandling(marker, 'ABSENT') === 'NULL');
+    }
+    const pairs = ordered.map((row): [CellValue, CellValue] => [this.evaluateExpression(operands[0], row, columns), this.evaluateExpression(operands[1], row, columns)]);
+    return jsonObjectText(pairs, jsonAggregateNullHandling(marker, 'NULL') === 'ABSENT');
   }
 
   private evaluateStatisticalAggregate(name: string, expr: FunctionCallExpr, groupRows: StorageRow[], columns: StorageColMeta[]): CellValue {
