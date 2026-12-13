@@ -1335,6 +1335,16 @@ export class OracleParser extends BaseParser {
   private parseAlterSequence(pos: SourcePosition): import('../engine/parser/ASTNode').AlterSequenceStatement {
     const schema = this.parseSchemaPrefix();
     const name = this.expectIdentifier();
+    if (this.matchWord('RESTART')) {
+      let startWith: number | undefined;
+      if (this.matchKeyword('START')) {
+        this.expectKeyword('WITH');
+        const negative = this.check(TokenType.ARITHMETIC_OP) && this.current().value === '-' && (this.advance(), true);
+        const value = Number(this.expect(TokenType.NUMBER_LITERAL).value);
+        startWith = negative ? -value : value;
+      }
+      return { type: 'AlterSequenceStatement', position: pos, schema, name, restart: { startWith } };
+    }
     return { type: 'AlterSequenceStatement', position: pos, schema, name, ...this.parseSequenceOptions() };
   }
 

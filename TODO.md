@@ -5756,3 +5756,7 @@ Measured on 19c 19.9 (b138): `DBA_PROFILES` has no `PASSWORD_ROLLOVER_TIME` row 
 
 ## [oracle-modify-partition-attributes] ALTER TABLE MODIFY PARTITION clauses are validated, not applied
 Measured against 19.9 (b151): `MODIFY PARTITION px …` now refuses a missing partition (ORA-02149) but the attributes after the name (READ ONLY, INDEXING, COMPRESS, DEFAULT ATTRIBUTES, ADD/DROP VALUES, REBUILD UNUSABLE LOCAL INDEXES) are consumed without effect. `MODIFY SUBPARTITION` and `MODIFY LOB` are still swallowed whole. Not closed: needs a per-partition read-only flag read by DML and the partition views.
+
+## [oracle-quoted-identifiers] A quoted identifier loses its case
+
+Measured on 19c 19.9 (b167/b168): `create table "mixedT"`, `create view "mixedV"` and `create sequence "mixed"` are stored and listed in upper case (`MIXEDT`, `MIXEDV`, `MIXED`) where the real dictionary keeps `mixedT`, `mixedV`, `mixed`, and `select "mixed".nextval` must match the case exactly. The lexer folds every identifier and every storage key is upper-cased, so the fix crosses the lexer, the parser, the storage keys and every view; not closed because it touches all of them.

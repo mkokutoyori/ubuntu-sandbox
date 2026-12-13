@@ -27,7 +27,6 @@ function validateBounds(spec: { incrementBy: number; minValue: number; maxValue:
   if (Math.abs(spec.incrementBy) > spec.maxValue - spec.minValue) refuse(ORACLE_ERRORS.ORA_04005);
   if (current !== undefined && spec.minValue > current) refuse(ORACLE_ERRORS.ORA_04007);
   if (current !== undefined && spec.maxValue < current) refuse(ORACLE_ERRORS.ORA_04009);
-  if (Math.abs(spec.incrementBy) >= spec.maxValue - spec.minValue) refuse(ORACLE_ERRORS.ORA_04005);
   if (spec.cache === 1) refuse(ORACLE_ERRORS.ORA_04010);
   if (spec.cycle && spec.cache > Math.ceil((spec.maxValue - spec.minValue) / Math.abs(spec.incrementBy))) refuse(ORACLE_ERRORS.ORA_04013);
 }
@@ -60,6 +59,15 @@ export function alterSequenceMeta(sequence: SequenceMeta, options: SequenceOptio
   sequence.cache = cache;
   if (options.cycle !== undefined) sequence.cycle = options.cycle;
   if (options.order !== undefined) sequence.order = options.order;
+}
+
+export function restartSequence(sequence: SequenceMeta, startWith?: number): void {
+  const target = startWith ?? sequence.startWith ?? (sequence.incrementBy < 0 ? sequence.maxValue : sequence.minValue);
+  if (target < sequence.minValue) refuse(ORACLE_ERRORS.ORA_04006);
+  if (target > sequence.maxValue) refuse(ORACLE_ERRORS.ORA_04008);
+  sequence.startWith = target;
+  sequence.currentValue = target - sequence.incrementBy;
+  sequence.cacheFlushedAt = { lastNumber: target, issued: sequence.issued ?? 0 };
 }
 
 export function sequenceLastNumber(s: SequenceMeta): number {

@@ -1104,6 +1104,7 @@ export interface AlterSequenceStatement extends ASTNode {
   cycle?: boolean;
   order?: boolean;
   conflictingOrderAt?: number;
+  restart?: { startWith?: number };
 }
 
 // ── ALTER INDEX ─────────────────────────────────────────────────────
