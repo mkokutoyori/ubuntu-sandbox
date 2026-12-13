@@ -1138,7 +1138,8 @@ export abstract class BaseParser {
       || this.checkKeyword('PRIMARY') || this.checkKeyword('CHECK')
       || this.checkKeyword('REFERENCES') || this.checkKeyword('DEFAULT')
       || this.checkIdentifierOrKeyword('INVISIBLE') || this.checkIdentifierOrKeyword('VISIBLE')
-      || (this.checkIdentifierOrKeyword('GENERATED') && this.peekAfterGenerated() === 'IDENTITY') || this.checkKeyword('DROP');
+      || (this.checkIdentifierOrKeyword('GENERATED') && this.peekAfterGenerated() === 'IDENTITY') || this.checkKeyword('DROP')
+      || (this.checkKeyword('AS') && this.peekNext()?.type === TokenType.LPAREN);
     const dataType: TypeSpec = typeless
       ? { type: 'TypeSpec', position: pos, name: '' }
       : this.parseTypeSpec();
@@ -2643,9 +2644,17 @@ export abstract class BaseParser {
     this.expectKeyword('TRUNCATE');
     this.expectKeyword('TABLE');
     let schema: string | undefined;
+    const nameOffset = this.current().position.offset;
     let name = this.expectIdentifier();
     if (this.match(TokenType.DOT)) { schema = name; name = this.expectIdentifier(); }
-    return { type: 'TruncateTableStatement', position: pos, schema, name };
+    let cascade = false;
+    while (!this.isStatementBoundary()) {
+      if (this.matchWord('PRESERVE') || this.matchWord('PURGE')) { this.expectKeyword('MATERIALIZED'); this.expectKeyword('VIEW'); this.expectKeyword('LOG'); }
+      else if (this.matchWord('DROP') || this.matchWord('REUSE')) this.expectKeyword('STORAGE');
+      else if (this.matchWord('CASCADE')) cascade = true;
+      else break;
+    }
+    return { type: 'TruncateTableStatement', position: pos, schema, name, nameOffset, ...(cascade ? { cascade } : {}) };
   }
 
   // ── GRANT / REVOKE ────────────────────────────────────────────────

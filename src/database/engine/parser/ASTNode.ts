@@ -581,6 +581,8 @@ export interface TruncateTableStatement extends ASTNode {
   type: 'TruncateTableStatement';
   schema?: string;
   name: string;
+  nameOffset?: number;
+  cascade?: boolean;
 }
 
 export interface CreateIndexStatement extends ASTNode {

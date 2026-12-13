@@ -342,6 +342,8 @@ export const ORACLE_ERRORS = {
   ORA_04063: 'ORA-04063: %s "%s" has errors',
   ORA_06508: 'ORA-06508: PL/SQL: could not find program unit being called: "%s"',
   ORA_30669: 'ORA-30669: table can have only one identity column',
+  ORA_54012: 'ORA-54012: virtual column is referenced in a column expression',
+  ORA_14705: 'ORA-14705: unique or primary keys referenced by enabled foreign keys in table "%s"."%s"',
   ORA_54031: 'ORA-54031: column to be dropped or modified is used in a virtual column expression',
   ORA_04015: 'ORA-04015: ascending sequences that CYCLE must specify MAXVALUE',
   ORA_01737: 'ORA-01737: valid modes: [ROW] SHARE, [[SHARE] ROW] EXCLUSIVE, SHARE UPDATE',
@@ -422,6 +424,7 @@ export const ORACLE_ERRORS = {
 
   // ── DDL Errors ──
   /** Cannot truncate table with FK references */
+  ORA_55608: 'ORA-55608: Default Flashback Archive does not exist',
   ORA_02266: 'ORA-02266: unique/primary keys in table referenced by enabled foreign keys',
   /** Tablespace does not exist */
   ORA_00959: 'ORA-00959: tablespace \'%s\' does not exist',
