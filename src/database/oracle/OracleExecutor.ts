@@ -5764,7 +5764,7 @@ export class OracleExecutor extends BaseExecutor {
     // name (a SYS_C…-prefixed identifier when the DBA didn't name it).
     // The index sits in the same tablespace as the table.
     for (const c of constraints) {
-      if (c.type === 'PRIMARY_KEY' || c.type === 'UNIQUE') this.createConstraintIndex(schema, tableName, c, pendingIndexes.get(c), stmt.tablespace?.toUpperCase() || 'USERS');
+      if (c.type === 'PRIMARY_KEY' || c.type === 'UNIQUE') this.createConstraintIndex(schema, tableName, c, pendingIndexes.get(c), stmt.tablespace?.toUpperCase() || this.defaultTablespaceOf(schema));
     }
 
     (this.catalog as OracleCatalog).invalidateDependentsOf(schema, tableName);
@@ -6189,8 +6189,14 @@ export class OracleExecutor extends BaseExecutor {
         target.lastChange = hostNowDate();
       } else if (action.action === 'SET_CONSTRAINT_STATE') {
         const meta = this.requireTableMeta(schema, tableName);
-        const target = meta.constraints.find(c => c.name === action.constraintName.toUpperCase());
-        if (!target) throw oracleFailure(action.enabled === false ? ORACLE_ERRORS.ORA_02431 : ORACLE_ERRORS.ORA_02430, action.constraintName.toUpperCase());
+        const target = action.key === undefined
+          ? meta.constraints.find(c => c.name === (action.constraintName ?? '').toUpperCase())
+          : meta.constraints.find(c => action.key?.kind === 'PRIMARY_KEY' ? c.type === 'PRIMARY_KEY' : c.type === 'UNIQUE' && c.columns.join(',') === (action.key as { columns: string[] }).columns.join(','));
+        if (!target) {
+          if (action.key?.kind === 'PRIMARY_KEY') this.refuse(action.enabled === false ? ORACLE_ERRORS.ORA_02433 : ORACLE_ERRORS.ORA_02432);
+          if (action.key?.kind === 'UNIQUE') this.refuse(action.enabled === false ? ORACLE_ERRORS.ORA_02435 : ORACLE_ERRORS.ORA_02434, action.key.columns.join(','));
+          throw oracleFailure(action.enabled === false ? ORACLE_ERRORS.ORA_02431 : ORACLE_ERRORS.ORA_02430, (action.constraintName ?? '').toUpperCase());
+        }
         const enabled = action.enabled ?? target.enabled !== false;
         const validate = action.validate ?? (action.enabled === undefined ? target.validated !== false : action.enabled);
         if (enabled && validate && (target.enabled === false || target.validated === false)) {
@@ -6210,6 +6216,16 @@ export class OracleExecutor extends BaseExecutor {
           }
         }
         const wasEnabled = target.enabled !== false;
+        if (!enabled && wasEnabled && (target.type === 'PRIMARY_KEY' || target.type === 'UNIQUE')) {
+          const dependants = this.foreignKeysReferencing(schema, tableName, target).filter(({ constraint }) => constraint.enabled !== false);
+          if (dependants.length > 0 && action.cascade !== true) throw oracleFailure(ORACLE_ERRORS.ORA_02297, schema, target.name);
+          for (const { constraint } of dependants) { constraint.enabled = false; constraint.validated = false; }
+        }
+        if (enabled && !wasEnabled && target.type === 'FOREIGN_KEY') {
+          const parent = this.storage.getTableMeta(schema, (target.refTable ?? '').toUpperCase().split('.').pop() ?? '');
+          const key = parent?.constraints.find(c => (c.type === 'PRIMARY_KEY' || c.type === 'UNIQUE') && c.columns.join(',') === (target.refColumns && target.refColumns.length > 0 ? target.refColumns : parent.constraints.find(k => k.type === 'PRIMARY_KEY')?.columns ?? []).join(','));
+          if (key !== undefined && key.enabled === false) this.refuse(ORACLE_ERRORS.ORA_02270);
+        }
         target.enabled = enabled;
         target.validated = enabled && validate;
         if (target.type === 'PRIMARY_KEY' || target.type === 'UNIQUE') {

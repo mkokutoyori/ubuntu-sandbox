@@ -531,7 +531,7 @@ export type AlterTableAction =
   | { action: 'DROP_CONSTRAINT'; constraintName: string; cascade?: boolean; indexAction?: 'KEEP' | 'DROP' }
   | { action: 'DROP_KEY'; key: 'PRIMARY' | 'UNIQUE'; columns?: string[]; cascade?: boolean; indexAction?: 'KEEP' | 'DROP' }
   | { action: 'RENAME_CONSTRAINT'; oldName: string; newName: string }
-  | { action: 'SET_CONSTRAINT_STATE'; constraintName: string; enabled?: boolean; validate?: boolean; initiallyDeferred?: boolean }
+  | { action: 'SET_CONSTRAINT_STATE'; constraintName?: string; key?: { kind: 'PRIMARY_KEY' } | { kind: 'UNIQUE'; columns: string[] }; cascade?: boolean; enabled?: boolean; validate?: boolean; initiallyDeferred?: boolean }
   | { action: 'RENAME_COLUMN'; oldName: string; newName: string }
   | { action: 'RENAME_TABLE'; newName: string; qualified?: boolean }
   | { action: 'MOVE_TABLESPACE'; tablespace: string; online?: boolean }
