@@ -31,17 +31,19 @@ export class RestoreCommand implements IRmanCommand<void> {
     const summary  = preview && /\bPREVIEW\s+SUMMARY\b/i.test(trailing);
     const validate = /\bVALIDATE\b/i.test(trailing);
     const header   = validate && /\bVALIDATE\s+HEADER\b/i.test(trailing);
-    const opts: { tag?: string; preview: boolean; summary: boolean; validate: boolean; header: boolean; untilScn?: number; untilTime?: string } = {
+    const opts: { tag?: string; preview: boolean; summary: boolean; validate: boolean; header: boolean; untilScn?: number; untilTime?: string; untilRestorePoint?: string } = {
       tag: tagMatch?.[1].toUpperCase(),
       preview, summary, validate, header,
     };
     if (setUntil?.untilScn !== undefined) opts.untilScn = setUntil.untilScn;
     if (setUntil?.untilTime) opts.untilTime = setUntil.untilTime;
+    if (setUntil?.untilRestorePoint !== undefined) opts.untilRestorePoint = setUntil.untilRestorePoint;
     const until = parseUntilClause(trailing.replace(/\b(?:FROM\s+TAG\s+'[^']*'|PREVIEW(?:\s+(?:SUMMARY|RECALL))?|VALIDATE(?:\s+HEADER)?)\b/gi, '').trim(), ctx);
     if (until.ok === false) return until;
     if (until.value !== null) {
       if (until.value.untilScn !== undefined) opts.untilScn = until.value.untilScn;
       if (until.value.untilTime !== undefined) opts.untilTime = until.value.untilTime;
+      if (until.value.untilRestorePoint !== undefined) opts.untilRestorePoint = until.value.untilRestorePoint;
     }
 
     if (scope === 'DATABASE') {

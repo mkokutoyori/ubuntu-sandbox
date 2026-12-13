@@ -312,12 +312,16 @@ export function untilClauseError(statement: string): RmanError | null {
   const verb = head?.[1].toUpperCase();
   const kinds = verb === 'RECOVER' ? 'available, scn, sequence, time' : 'scn, sequence, time';
   const quotedTimes = 'double-quoted-string, single-quoted-string, ';
-  if (head !== null && !kinds.split(', ').includes(head[2].toLowerCase())) {
+  const restorePointNames = 'double-quoted-string, identifier, single-quoted-string';
+  const restorePoint = /^(?:RECOVER|RESTORE)\s+DATABASE\s+UNTIL\s+RESTORE\s+POINT\b/i.test(text);
+  if (head !== null && !restorePoint && !kinds.split(', ').includes(head[2].toLowerCase())) {
     return wordError(head[2], kinds, head[0].length - head[2].length + 1);
   }
   const rules: ReadonlyArray<readonly [RegExp, (match: RegExpExecArray) => RmanError]> = [
     [/^(?:RECOVER|RESTORE)\s+DATABASE\s+UNTIL\s+TIME$/i, () => identifierError(';', quotedTimes, end)],
     [/^(?:RECOVER|RESTORE)\s+DATABASE\s+UNTIL\s+(?:SCN|SEQUENCE)$/i, () => identifierError(';', 'integer, ', end)],
+    [/^(?:RECOVER|RESTORE)\s+DATABASE\s+UNTIL\s+RESTORE\s+POINT$/i, () => identifierError(';', restorePointNames, end)],
+    [/^(?:RECOVER|RESTORE)\s+DATABASE\s+UNTIL\s+RESTORE\s+POINT\s+(\d+)$/i, match => identifierError('integer', restorePointNames, end - match[1].length)],
     [/^RECOVER\s+DATABASE\s+UNTIL\s+AVAILABLE$/i, () => identifierError(';', 'redo', end)],
     [/^(?:RECOVER|RESTORE)\s+DATABASE\s+UNTIL\s+SEQUENCE\s+\d+\s+THREAD$/i, () => identifierError(';', 'integer, ', end)],
     [/^(?:RECOVER|RESTORE)\s+DATABASE\s+UNTIL\s+(?:SCN|SEQUENCE)\s+(?!\d)(\S+)$/i, match => wordError(match[1], 'integer, ', end - match[1].length)],
@@ -452,6 +456,12 @@ function phraseWordsAfter(prefix: string, word: string, followingWords: Readonly
   return 0;
 }
 
+const RESTORE_POINT_UNTIL = /\buntil\s+restore\s+point\s+(?:'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*)/gi;
+
+function restorePointAsScn(text: string): string {
+  return text.replace(RESTORE_POINT_UNTIL, matched => `until scn ${'5'.repeat(matched.length - 10)}`);
+}
+
 export function strayWordStatementError(statement: string): RmanError | null {
   if (FAILURE_ADVISOR_COMMANDS.test(statement.trim())) return null;
   const tokens = [...statement.matchAll(/'[^']*'|"[^"]*"|\S+/g)];
@@ -460,15 +470,19 @@ export function strayWordStatementError(statement: string): RmanError | null {
     if (position === 0) continue;
     if (token[0].includes(',')) return null;
     if (exempt > 0) { exempt--; continue; }
-    const truncated = statement.slice(0, (token.index ?? 0) + token[0].length);
-    const isWord = /^[A-Za-z_][\w$#]*$/.test(token[0]);
-    const error = LITERAL_TOKEN_KINDS.some(([pattern]) => pattern.test(token[0]))
-      ? literalStrayError(truncated, token[0])
-      : isWord ? trailingStrayWordError(truncated) ?? strayWordAfterValue(truncated, valueKindBefore(truncated.slice(0, truncated.length - token[0].length).trimEnd())) : null;
+    const typed = statement.slice(0, (token.index ?? 0) + token[0].length);
+    const error = strayWordAt(typed, token[0]) ?? (restorePointAsScn(typed) === typed ? null : strayWordAt(restorePointAsScn(typed), token[0]));
     if (error !== null) return error;
-    if (isWord) exempt = phraseWordsAfter(truncated.slice(0, truncated.length - token[0].length).trim().replace(/\s+/g, ' ').toLowerCase(), token[0], tokens.slice(position + 1).map(next => next[0]));
+    if (/^[A-Za-z_][\w$#]*$/.test(token[0])) exempt = phraseWordsAfter(typed.slice(0, typed.length - token[0].length).trim().replace(/\s+/g, ' ').toLowerCase(), token[0], tokens.slice(position + 1).map(next => next[0]));
+    if (token[0].toLowerCase() === 'until' && tokens[position + 1]?.[0].toLowerCase() === 'restore' && tokens[position + 2]?.[0].toLowerCase() === 'point') exempt = 3;
   }
   return null;
+}
+
+function strayWordAt(truncated: string, token: string): RmanError | null {
+  const isWord = /^[A-Za-z_][\w$#]*$/.test(token);
+  if (LITERAL_TOKEN_KINDS.some(([pattern]) => pattern.test(token))) return literalStrayError(truncated, token);
+  return isWord ? trailingStrayWordError(truncated) ?? strayWordAfterValue(truncated, valueKindBefore(truncated.slice(0, truncated.length - token.length).trimEnd())) : null;
 }
 
 const BODY_KEYWORDS: ReadonlySet<string> = new Set(RMAN_SCRIPT_BODY_KEYWORDS.split(',').map(word => word.trim().toLowerCase()).filter(word => word !== ''));

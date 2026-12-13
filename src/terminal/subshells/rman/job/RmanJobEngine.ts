@@ -1016,8 +1016,17 @@ export class RmanJobEngine implements IRmanJobEngine {
     return current !== undefined && Number(params.untilScn) <= current.resetScn ? rmanStack(RMAN_ERRORS.RMAN_20208) : null;
   }
 
+  private _withRestorePointScn(params: Readonly<Record<string, string>>): Result<Readonly<Record<string, string>>, RmanError> {
+    if (params.untilRestorePoint === undefined) return ok(params);
+    const point = (this._ctx.getRestorePoints?.() ?? []).find(candidate => candidate.name === params.untilRestorePoint);
+    if (point === undefined) return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_06749, params.untilRestorePoint)));
+    return ok({ ...params, untilScn: String(point.scn) });
+  }
+
   private _doRestore(job: RmanJob, channelId: string): Result<void, RmanError> {
-    const params = job.params ?? {};
+    const resolved = this._withRestorePointScn(job.params ?? {});
+    if (resolved.ok === false) return resolved;
+    const params = resolved.value;
     const beforeResetlogs = this._untilBeforeResetlogs(params);
     if (beforeResetlogs !== null) return err(beforeResetlogs);
     // PREVIEW et VALIDATE n'ecrivent aucun datafile : l'exigence de
@@ -1454,7 +1463,9 @@ export class RmanJobEngine implements IRmanJobEngine {
 
   private _doRecover(job: RmanJob): Result<void, RmanError> {
     const inst = this._ctx.getInstanceState?.();
-    const params = job.params ?? {};
+    const resolved = this._withRestorePointScn(job.params ?? {});
+    if (resolved.ok === false) return resolved;
+    const params = resolved.value;
     const beforeResetlogs = this._untilBeforeResetlogs(params);
     if (beforeResetlogs !== null) return err(beforeResetlogs);
     const beforeCheckpoint = inst === 'OPEN' && params.tablespace === undefined && params.fileNo === undefined ? this._untilBeforeCheckpoint(params) : null;

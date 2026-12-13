@@ -20,7 +20,7 @@ import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStackAfter } from '../core/R
 import { formatFailureTime, rmanWall } from '../core/pureUtils';
 import { parseUntilClause } from './untilClause';
 
-export type SetMode = 'NEWNAME' | 'UNTIL' | 'MAXCORRUPT' | 'DBID' | 'AUTOBACKUP_FORMAT' | 'COMMAND_ID' | 'ECHO' | 'BACKUP_COPIES' | 'ARCHIVELOG_DESTINATION' | 'AUTOLOCATE' | 'NOCFAU' | 'ENCRYPTION' | 'DECRYPTION';
+export type SetMode = 'NEWNAME' | 'UNTIL' | 'UNTIL_RESTORE_POINT' | 'MAXCORRUPT' | 'DBID' | 'AUTOBACKUP_FORMAT' | 'COMMAND_ID' | 'ECHO' | 'BACKUP_COPIES' | 'ARCHIVELOG_DESTINATION' | 'AUTOLOCATE' | 'NOCFAU' | 'ENCRYPTION' | 'DECRYPTION';
 
 export class SetCommand implements IRmanCommand<string[]> {
   readonly name = 'SET';
@@ -39,6 +39,13 @@ export class SetCommand implements IRmanCommand<string[]> {
     if (this.mode === 'ENCRYPTION') return ok(['executing command: SET encryption']);
     if (this.mode === 'DECRYPTION') return ok(['executing command: SET decryption']);
     if (this.mode === 'NOCFAU') return ok(['executing command: SET NOCFAU']);
+    if (this.mode === 'UNTIL_RESTORE_POINT') {
+      const bound = parseUntilClause(`UNTIL RESTORE POINT ${args[0] ?? ''}`, cmdCtx.ctx);
+      if (bound.ok === false || bound.value === null) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_SET_UNTIL_SCN));
+      const u = cmdCtx.setUntil;
+      if (u) { u.untilTime = undefined; u.untilScn = undefined; u.untilRestorePoint = bound.value.untilRestorePoint; }
+      return ok(['executing command: SET until clause (point)']);
+    }
     if (this.mode === 'UNTIL') {
       const kind = (args[0] ?? '').toUpperCase();
       const bound = parseUntilClause(`UNTIL ${kind} ${args[1] ?? ''}`, cmdCtx.ctx);
@@ -46,7 +53,7 @@ export class SetCommand implements IRmanCommand<string[]> {
         return err(rmanFailure(kind === 'TIME' ? RMAN_ERRORS.RMAN_01009_SET_UNTIL_TIME : RMAN_ERRORS.RMAN_01009_SET_UNTIL_SCN));
       }
       const u = cmdCtx.setUntil;
-      if (u) { u.untilTime = bound.value.untilTime; u.untilScn = bound.value.untilScn; }
+      if (u) { u.untilTime = bound.value.untilTime; u.untilScn = bound.value.untilScn; u.untilRestorePoint = undefined; }
       return ok([`executing command: SET until clause (${kind})`]);
     }
     if (this.mode === 'DBID') {

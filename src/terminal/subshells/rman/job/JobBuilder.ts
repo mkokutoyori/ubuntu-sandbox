@@ -13,7 +13,7 @@ let _jobCounter = 1;
 
 interface RestoreOpts {
   tag?: string; preview?: boolean; summary?: boolean; validate?: boolean; header?: boolean;
-  untilScn?: number; untilTime?: string;
+  untilScn?: number; untilTime?: string; untilRestorePoint?: string;
 }
 
 export const JobBuilder = {
@@ -275,6 +275,7 @@ export const JobBuilder = {
     if (opts.header)   params.header   = 'true';
     if (opts.untilScn !== undefined)  params.untilScn  = String(opts.untilScn);
     if (opts.untilTime !== undefined) params.untilTime = opts.untilTime;
+    if (opts.untilRestorePoint !== undefined) params.untilRestorePoint = opts.untilRestorePoint;
     return _make('RESTORE_DATABASE', [], Object.keys(params).length ? params : undefined);
   },
 
@@ -287,6 +288,7 @@ export const JobBuilder = {
     if (opts.header)   params.header   = 'true';
     if (opts.untilScn !== undefined)  params.untilScn  = String(opts.untilScn);
     if (opts.untilTime !== undefined) params.untilTime = opts.untilTime;
+    if (opts.untilRestorePoint !== undefined) params.untilRestorePoint = opts.untilRestorePoint;
     return _make('RESTORE_DATABASE', [], params);
   },
 
@@ -299,6 +301,7 @@ export const JobBuilder = {
     if (opts.header)   params.header   = 'true';
     if (opts.untilScn !== undefined)  params.untilScn  = String(opts.untilScn);
     if (opts.untilTime !== undefined) params.untilTime = opts.untilTime;
+    if (opts.untilRestorePoint !== undefined) params.untilRestorePoint = opts.untilRestorePoint;
     return _make('RESTORE_DATABASE', [], params);
   },
 
@@ -341,7 +344,7 @@ export const JobBuilder = {
   },
 
   recoverDatabase(opts: {
-    untilScn?: number; untilTime?: string; untilCancel?: boolean;
+    untilScn?: number; untilTime?: string; untilCancel?: boolean; untilRestorePoint?: string;
     tablespace?: string; fileNo?: number; noRedo?: boolean; preview?: boolean;
   } = {}): RmanJob {
     const params: Record<string, string> = {};
@@ -349,6 +352,7 @@ export const JobBuilder = {
     if (opts.untilScn !== undefined)  params.untilScn   = String(opts.untilScn);
     if (opts.untilTime !== undefined) params.untilTime  = opts.untilTime;
     if (opts.untilCancel)             params.untilCancel = 'true';
+    if (opts.untilRestorePoint !== undefined) params.untilRestorePoint = opts.untilRestorePoint;
     if (opts.tablespace !== undefined) params.tablespace = opts.tablespace.toUpperCase();
     if (opts.fileNo     !== undefined) params.fileNo     = String(opts.fileNo);
     if (opts.preview) params.preview = 'true';

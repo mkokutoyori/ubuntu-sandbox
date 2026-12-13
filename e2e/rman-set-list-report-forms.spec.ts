@@ -111,4 +111,22 @@ test.describe('RMAN : SET, LIST et REPORT mesures sur RMAN 23.26 (terminal du na
     const compression = await modalText(page);
     expect(compression.slice(compression.lastIndexOf('show compression using;'))).toContain("CONFIGURE COMPRESSION ALGORITHM 'BASIC'");
   });
+  test('UNTIL RESTORE POINT : point inconnu, nom entre guillemets et SET UNTIL RESTORE POINT dans un bloc', async ({ page }) => {
+    test.slow();
+    const server = await addDevice(page, 'linux-server', 340, 260);
+    await openTerminal(page, server);
+    await typeCmd(page, 'rman target /');
+    await typeCmd(page, 'restore database until restore point foo preview;');
+    const unknown = await modalText(page);
+    expect(unknown.slice(unknown.lastIndexOf('restore database until restore point foo preview;'))).toContain('RMAN-06749: restore point FOO does not exist.');
+    await typeCmd(page, "recover database until restore point 'Foo';");
+    const quoted = await modalText(page);
+    expect(quoted.slice(quoted.lastIndexOf("recover database until restore point 'Foo';"))).toContain('RMAN-06749: restore point Foo does not exist.');
+    await typeCmd(page, 'run { set until restore point foo; }');
+    const block = await modalText(page);
+    expect(block.slice(block.lastIndexOf('run { set until restore point foo; }'))).toContain('executing command: SET until clause (point)');
+    await typeCmd(page, 'restore database until restore point;');
+    const missing = await modalText(page);
+    expect(missing.slice(missing.lastIndexOf('restore database until restore point;'))).toContain('expecting one of: "double-quoted-string, identifier, single-quoted-string"');
+  });
 });
