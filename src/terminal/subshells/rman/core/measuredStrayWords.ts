@@ -223,7 +223,7 @@ export function strayWordAfterPrefix(statement: string): { readonly word: string
     const match = entry.pattern.exec(text);
     if (match === null) continue;
     const word = match[1];
-    if (entry.list.split(', ').includes(word.toLowerCase()) || (ACCEPTED_BUT_UNLISTED[entry.prefix] ?? []).includes(word.toLowerCase())) return null;
+    if (entry.list.split(', ').some(item => item.split(' ')[0] === word.toLowerCase()) || (ACCEPTED_BUT_UNLISTED[entry.prefix] ?? []).includes(word.toLowerCase())) return null;
     return { word, list: entry.list, column: match[0].length - word.length + 1 };
   }
   return null;
