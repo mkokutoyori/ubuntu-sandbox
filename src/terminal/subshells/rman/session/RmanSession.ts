@@ -229,7 +229,7 @@ export class RmanSession implements IRmanSession {
     if (/^EXECUTE\b/.test(cleanedUpper)) return topLevelSyntaxError('execute');
     const verdict = allocateChannelOutsideRunError(cleaned) ?? maintenanceChannelIncompleteError(cleaned) ?? this._statementSyntaxError(cleaned);
     if (verdict !== null) return verdict;
-    const stray = releaseChannelNameError(cleaned) ?? (this._dispatcher.recognizes(cleaned) ? null : strayWordStatementError(cleaned));
+    const stray = releaseChannelNameError(cleaned) ?? strayWordStatementError(cleaned);
     if (stray !== null) return stray;
     if (SESSION_HANDLED_STATEMENT.test(cleanedUpper)) return null;
     return this._dispatcher.recognizes(cleaned) ? null : this._dispatcher.unrecognizedError(cleaned);
@@ -327,9 +327,9 @@ export class RmanSession implements IRmanSession {
     }
     const incomplete = this._statementSyntaxError(cleaned);
     if (incomplete !== null) return err(incomplete);
-    if (/^SET\s+(?:UNTIL|NEWNAME|MAXCORRUPT|BACKUP\s+COPIES|ARCHIVELOG\s+DESTINATION)\b/.test(cleanedUpper)) return err(rmanStack(RMAN_ERRORS.RMAN_03031));
-    const stray = releaseChannelNameError(cleaned) ?? (this._dispatcher.recognizes(cleaned) ? null : strayWordStatementError(cleaned));
+    const stray = releaseChannelNameError(cleaned) ?? strayWordStatementError(cleaned);
     if (stray !== null) return err(stray);
+    if (/^SET\s+(?:UNTIL|NEWNAME|MAXCORRUPT|BACKUP\s+COPIES|ARCHIVELOG\s+DESTINATION)\b/.test(cleanedUpper)) return err(rmanStack(RMAN_ERRORS.RMAN_03031));
 
     const oneLineScript = /^(?:CREATE|REPLACE)\s+(?:GLOBAL\s+)?SCRIPT\b[^{]*\{/i.exec(cleaned);
     if (oneLineScript !== null && cleaned.endsWith('}')) {
@@ -386,6 +386,7 @@ export class RmanSession implements IRmanSession {
   deletionPreview(line: string): Result<DeletionPreview | null, RmanError> {
     const cleaned = withoutComment(line).trim().replace(/;$/, '').trim();
     if (this._inBlock || this._scriptCapture !== null || (this._state !== 'CONNECTED' && this._state !== 'RUNNING_JOB')) return ok(null);
+    if (this.parseError(line) !== null) return ok(null);
     return this._dispatcher.preview(cleaned, this._cmdCtx());
   }
 
