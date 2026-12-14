@@ -137,6 +137,7 @@ export interface CastExpr extends ASTNode {
   expr: Expression;
   targetType: TypeSpec;
   conversionDefault?: Expression;
+  validate?: { format?: Expression; nlsParams?: Expression };
 }
 
 export interface SequenceExpr extends ASTNode {

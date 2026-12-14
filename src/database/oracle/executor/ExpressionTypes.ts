@@ -232,6 +232,7 @@ class ExpressionTyper {
       case 'CaseExpr':
         return this.caseType(expr);
       case 'CastExpr':
+        if (expr.validate !== undefined) return oracleNumber();
         return parseOracleType(expr.targetType.name, expr.targetType.precision, expr.targetType.scale, expr.targetType.lengthUnit);
       case 'SubqueryExpr':
         return this.scope.subqueryType(expr.query) ?? varchar2(MAX_VARCHAR2_BYTES);

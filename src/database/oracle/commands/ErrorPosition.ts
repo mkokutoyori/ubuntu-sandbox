@@ -486,6 +486,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     }
     case '14030': return afterKeyword(sql, /\bpartition\s+by\s+(?:range|list)\s*\(\s*("?[\w$#]+"?)/i);
     case '14152': return afterKeyword(sql, /\bpartitions\s+(\d+)/i);
+    case '01481': return afterKeyword(sql, /\bto_(?:char|number)\s*\((?:[^,()']|'[^']*'|\([^()]*\))*,\s*('[^']*')/i);
     case '30930': return afterKeyword(sql, /\bconnect\s+by\s+(?:nocycle\s+)?(prior)\b/i);
     case '14083': return afterKeyword(sql, /\bdrop\s+(?:sub)?partition\s+("?[\w$#]+"?)/i);
     case '25022': return afterKeyword(sql, /^\s*create\s+(?:or\s+replace\s+)?trigger\s+(?:"?[\w$#]+"?\.)?(\S+)/i);

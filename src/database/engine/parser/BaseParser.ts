@@ -24,7 +24,7 @@ import type {
   LiteralExpr, IdentifierExpr, StarExpr, BinaryExpr, UnaryExpr,
   FunctionCallExpr, CaseExpr, SubqueryExpr, IsNullExpr,
   BetweenExpr, InExpr, LikeExpr, ParenExpr, WithClause,
-  CTEDefinition, CommitStatement, RollbackStatement, SavepointStatement,
+  CTEDefinition, CastExpr, CommitStatement, RollbackStatement, SavepointStatement,
 } from './ASTNode';
 
 export abstract class BaseParser {
@@ -3218,6 +3218,21 @@ export abstract class BaseParser {
     // CASE expression
     if (this.matchKeyword('CASE')) {
       return this.parseCaseExpression(pos);
+    }
+
+    if (this.checkIdentifierOrKeyword('VALIDATE_CONVERSION') && this.peekNext()?.type === TokenType.LPAREN) {
+      this.advance();
+      this.expect(TokenType.LPAREN);
+      const expr = this.parseExpression();
+      this.expectKeyword('AS');
+      const targetType = this.parseTypeSpec();
+      const validate: NonNullable<CastExpr['validate']> = {};
+      if (this.match(TokenType.COMMA)) {
+        validate.format = this.parseExpression();
+        if (this.match(TokenType.COMMA)) validate.nlsParams = this.parseExpression();
+      }
+      this.expect(TokenType.RPAREN);
+      return { type: 'CastExpr', position: pos, expr, targetType, validate };
     }
 
     // CAST(expr AS type)

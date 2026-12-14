@@ -37,7 +37,7 @@ import type { Statement, SelectStatement, InsertStatement, UpdateStatement, Dele
   CreateIndexStatement, DropIndexStatement, CreateSequenceStatement, DropSequenceStatement,
   CreateViewStatement, DropViewStatement,
   CommitStatement, RollbackStatement,
-  MergeStatement, WithClause, CTEDefinition, ConnectByClause, ExplainPlanStatement, CreateTriggerStatement, DropTriggerStatement,
+  MergeStatement, WithClause, CTEDefinition, CastExpr, ConnectByClause, ExplainPlanStatement, CreateTriggerStatement, DropTriggerStatement,
   Expression, TypeSpec, IdentifierExpr, LiteralExpr, BinaryExpr, UnaryExpr, FunctionCallExpr, SequenceExpr,
   StarExpr, IsNullExpr, BetweenExpr, InExpr, TupleExpr, TableReference, LikeExpr, CaseExpr, SelectItem, SubqueryExpr,
   OrderByItem,
@@ -279,6 +279,16 @@ interface GroupBucket { key: CellValue[]; rows: StorageRow[]; nulled?: ReadonlyS
 const ORDER_REQUIRED_WINDOW_FUNCTIONS = new Set(['ROW_NUMBER', 'RANK', 'DENSE_RANK', 'NTILE', 'LAG', 'LEAD', 'CUME_DIST', 'PERCENT_RANK']);
 
 const CONSTANT_PSEUDO_COLUMNS: ReadonlySet<string> = new Set(['SYSDATE', 'SYSTIMESTAMP', 'CURRENT_DATE', 'CURRENT_TIMESTAMP', 'LOCALTIMESTAMP', 'USER', 'UID', 'SESSIONTIMEZONE', 'DBTIMEZONE']);
+
+const REGEXP_SYNTAX_CODES: ReadonlySet<number> = new Set([12725, 12726, 12727, 12728, 12729, 12732]);
+
+const VALIDATE_CONVERSION_TARGETS = new Set(['NUMBER', 'INTEGER', 'INT', 'DATE', 'TIMESTAMP', 'BINARY_FLOAT', 'BINARY_DOUBLE', 'INTERVAL', 'INTERVAL DAY TO SECOND', 'INTERVAL YEAR TO MONTH']);
+const NUMBER_UPPER_BOUND = 1e126;
+const NUMBER_LOWER_BOUND = 1e-130;
+
+function numberOutsideRange(value: number): boolean {
+  return !Number.isFinite(value) || Math.abs(value) >= NUMBER_UPPER_BOUND || (value !== 0 && Math.abs(value) < NUMBER_LOWER_BOUND);
+}
 
 function isCharacterType(type: ColumnDataType): boolean {
   return type.baseType === 'VARCHAR' || type.baseType === 'CHAR';
@@ -7620,7 +7630,11 @@ export class OracleExecutor extends BaseExecutor {
       case 'Literal':
         if (expr.dataType === 'null') return null;
         if (expr.binaryFloating !== undefined && !Number.isFinite(Number(expr.value))) throw this.positionedFailure(expr.position.offset, ORACLE_ERRORS.ORA_01426);
-        if (expr.dataType === 'number') return Number(expr.value);
+        if (expr.dataType === 'number') {
+          const literal = Number(expr.value);
+          if (expr.binaryFloating === undefined && Math.abs(literal) >= NUMBER_UPPER_BOUND) throw this.positionedFailure(expr.position.offset, ORACLE_ERRORS.ORA_01426);
+          return literal;
+        }
         if (expr.dataType === 'timestamp' && /\.\d|\s[+-]\d\d:\d\d$/.test(String(expr.value))) return wallLiteralText(String(expr.value));
         if (expr.dataType === 'date' || expr.dataType === 'timestamp') return coerceDateValue(wallLiteralText(String(expr.value))) ?? new Date(String(expr.value));
         return String(expr.value ?? '');
@@ -7710,7 +7724,11 @@ export class OracleExecutor extends BaseExecutor {
           if (leftType.baseType === 'TIMESTAMP' && rightType.baseType === 'TIMESTAMP' && difference !== null) return this.timestampDifference(left, right, difference);
         }
         try {
-          return this.applyBinaryOp(expr.operator, left, right);
+          const result = this.applyBinaryOp(expr.operator, left, right);
+          if (typeof result === 'number' && ['+', '-', '*', '/'].includes(expr.operator) && numberOutsideRange(result) && binaryFloatingTypeOf(this.typeOfExpression(expr, columns)) === null) {
+            throw this.positionedFailure(expr.position.offset, ORACLE_ERRORS.ORA_01426);
+          }
+          return result;
         } catch (error) {
           if (error instanceof OracleError && error.position === undefined && error.message === oracleError(ORACLE_ERRORS.ORA_01839)) throw new OracleError(oracleErrorCode(error.message), error.message, expr.position.offset);
           if (!(error instanceof OracleError) || error.position !== undefined || error.message !== oracleError(ORACLE_ERRORS.ORA_01722)) throw error;
@@ -7776,8 +7794,11 @@ export class OracleExecutor extends BaseExecutor {
 
       case 'CastExpr': {
         const operand = this.evaluateExpression(expr.expr, row, columns);
+        if (expr.validate !== undefined) return this.validateConversion(expr, operand, row, columns);
         try {
-          return this.castOperand(operand, expr.expr, expr.targetType, columns);
+          const casted = this.castOperand(operand, expr.expr, expr.targetType, columns);
+          if (typeof casted === 'number' && numberOutsideRange(casted) && binaryFloatingTypeOf(this.typeOfExpression(expr, columns)) === null) throw this.positionedFailure(expr.expr.position.offset, ORACLE_ERRORS.ORA_01426);
+          return casted;
         } catch (error) {
           if (!(error instanceof OracleError) || error.position !== undefined) throw error;
           if (expr.conversionDefault !== undefined && CONVERSION_ERROR_CODES.has(oracleErrorCode(error.message))) {
@@ -8228,12 +8249,51 @@ export class OracleExecutor extends BaseExecutor {
   private evaluateFunction(expr: FunctionCallExpr, row: StorageRow, columns: StorageColMeta[]): CellValue {
     const name = expr.name.toUpperCase();
     if (name === 'COALESCE') this.assertCompatibleBranches(expr, expr.args, columns);
+    if (name === 'TO_CHAR' && expr.args.length === 1 && this.typeOfExpression(expr.args[0], columns).baseType === 'RAW') {
+      throw this.positionedFailure(expr.args[0].position.offset, ORACLE_ERRORS.ORA_00932_EXPRESSION, 'NUMBER', 'BINARY');
+    }
     if (name === 'NVL' && expr.args.length === 2 && this.checkedBranchSets.has(expr) === false) {
       this.checkedBranchSets.add(expr);
       const [first, second] = expr.args;
       if (typeFamily(this.typeOfExpression(first, columns)) === 'NUMBER' && second.type === 'Literal' && second.dataType === 'string' && !Number.isFinite(Number(String(second.value).trim() === '' ? NaN : second.value))) throw this.positionedFailure(second.position.offset, ORACLE_ERRORS.ORA_01722);
     }
-    return this.scalarFunctions.evaluate(expr, row, columns);
+    if (name.startsWith('REGEXP_') && expr.args.length > 1 && expr.args[1].type === 'Literal') {
+      try {
+        return this.scalarFunctions.evaluate(expr, row, columns);
+      } catch (error) {
+        if (error instanceof OracleError && error.position === undefined && REGEXP_SYNTAX_CODES.has(oracleErrorCode(error.message))) {
+          throw new OracleError(oracleErrorCode(error.message), error.message, expr.args[1].position.offset);
+        }
+        throw error;
+      }
+    }
+    const evaluated = this.scalarFunctions.evaluate(expr, row, columns);
+    if (typeof evaluated === 'number' && numberOutsideRange(evaluated) && binaryFloatingTypeOf(this.typeOfExpression(expr, columns)) === null) {
+      throw this.positionedFailure(expr.position.offset, ORACLE_ERRORS.ORA_01426);
+    }
+    return evaluated;
+  }
+
+  private validateConversion(expr: CastExpr, operand: CellValue, row: StorageRow, columns: StorageColMeta[]): CellValue {
+    const targetName = expr.targetType.name.toUpperCase();
+    if (expr.targetType.precision !== undefined && (targetName === 'NUMBER' || targetName === 'FLOAT')) throw oracleFailure(ORACLE_ERRORS.ORA_43910);
+    if (targetName === 'FLOAT') throw oracleFailure(ORACLE_ERRORS.ORA_43910);
+    if (!VALIDATE_CONVERSION_TARGETS.has(targetName)) throw this.positionedFailure(expr.expr.position.offset, ORACLE_ERRORS.ORA_43908);
+    if (operand === null) return 1;
+    try {
+      const format = expr.validate?.format;
+      const target = expr.targetType.name.toUpperCase();
+      if (format !== undefined && (target === 'NUMBER' || target === 'DATE')) {
+        const arguments_: Expression[] = [expr.expr, format, ...(expr.validate?.nlsParams !== undefined ? [expr.validate.nlsParams] : [])];
+        this.evaluateExpression({ type: 'FunctionCall', position: expr.position, name: target === 'NUMBER' ? 'TO_NUMBER' : 'TO_DATE', args: arguments_ } as FunctionCallExpr, row, columns);
+      } else {
+        this.castOperand(operand, expr.expr, expr.targetType, columns);
+      }
+      return 1;
+    } catch (error) {
+      if (error instanceof OracleError) return 0;
+      throw error;
+    }
   }
 
   private getMetadataDDL(args: CellValue[]): CellValue {
