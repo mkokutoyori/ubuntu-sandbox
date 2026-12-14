@@ -121,8 +121,8 @@ describe('le cycle complet se joue sans quitter RMAN', () => {
     expect(out).toContain('ORA-27101: shared memory realm does not exist');
   });
 
-  it('TEMOIN — SWITCH DATAFILE et RESET DATABASE impriment encore sans agir', () => {
-    expect(rman('SWITCH DATAFILE ALL;')).toContain('datafile names switched');
+  it('SWITCH DATAFILE ALL hors bloc est refuse comme sur RMAN 23.26 ; TEMOIN — RESET DATABASE imprime encore sans agir', () => {
+    expect(rman('SWITCH DATAFILE ALL;')).toContain('found "all": expecting one of: "double-quoted-string, integer, single-quoted-string"');
     expect(rman('RESET DATABASE;')).toContain('database reset to current incarnation');
   });
 });

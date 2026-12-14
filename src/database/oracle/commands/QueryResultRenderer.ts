@@ -66,6 +66,8 @@ export interface RenderSettings {
   wrap: boolean;
   /** NLS_DATE_FORMAT — applied to DATE columns with no explicit TO_CHAR/COLUMN format. */
   dateFormat: string;
+  timestampFormat?: string;
+  timestampTzFormat?: string;
   decimalCharacter?: string;
   dateLanguage?: string;
   serverZone?: TimeZone;
@@ -430,7 +432,7 @@ export class QueryResultRenderer {
     plan.forEach((col, index) => {
       const need = col.width + (groups.length > 0 && used > 0 ? this.settings.colsep.length : 0);
       const folded = index > 0 && (col.foldBefore === true || plan[index - 1].foldAfter === true);
-      if (groups.length === 0 || folded || used + need > this.settings.linesize) {
+      if (groups.length === 0 || folded || (used + need > this.settings.linesize && getSqlPlusColumnWidthMode() !== 'compact')) {
         groups.push([col]);
         used = col.width;
       } else {
@@ -522,11 +524,12 @@ export class QueryResultRenderer {
     if (match === null) return null;
     const wall = coerceDateValue(match[1].replace('T', ' '));
     if (wall === null) return null;
-    const hours = wall.getUTCHours();
-    const clock = `${String(hours % 12 || 12).padStart(2, '0')}.${String(wall.getUTCMinutes()).padStart(2, '0')}.${String(wall.getUTCSeconds()).padStart(2, '0')}`;
-    const fraction = display.precision > 0 ? `.${(match[2] ?? '').padEnd(display.precision, '0').slice(0, display.precision)}` : '';
-    const zone = display.zone ? ` ${match[3] === undefined || match[3] === 'Z' ? '+00:00' : match[3]}` : '';
-    return `${renderDateFormat(wall, 'DD-MON-RR', 'date')} ${clock}${fraction} ${hours < 12 ? 'AM' : 'PM'}${zone}`;
+    const digits = display.precision;
+    const model = (display.zone ? this.settings.timestampTzFormat : this.settings.timestampFormat)
+      ?? (display.zone ? 'DD-MON-RR HH.MI.SSXFF AM TZR' : 'DD-MON-RR HH.MI.SSXFF AM');
+    const sized = model.replace(/(X?)FF(?![1-9])/gi, (_, radix: string) => (digits > 0 ? `${radix}FF${digits}` : ''));
+    const zone = match[3] === undefined || match[3] === 'Z' ? '+00:00' : match[3];
+    return renderDateFormat(wall, sized, 'timestamp', { language: this.settings.dateLanguage, fraction: (match[2] ?? '').padEnd(digits, '0').slice(0, digits), zone });
   }
 
   private renderValue(value: unknown, format: string | undefined, numeric: boolean, isDate: boolean, timestamp?: TimestampDisplay, longText = false, nullText?: string, interval?: IntervalPrecision, floating?: BinaryFloatingType): string {
@@ -564,22 +567,40 @@ export class QueryResultRenderer {
     if (!Number.isFinite(value) || value === 0) return String(value);
     const sign = value < 0 ? '-' : '';
     const room = width - sign.length;
-    const scientific = (): string => value.toExponential(Math.max(0, Math.min(4, room - 6))).toUpperCase().replace(/E([+-])(\d)$/, 'E$10$2');
     const abs = Math.abs(value);
+    const fixed = this.fixedNumberText(abs, room);
+    const scientific = this.scientificNumberText(abs, room);
+    const significant = (text: string): number => text.replace(/E.*$/, '').replace(/\./, '').replace(/^0+/, '').replace(/0+$/, '').length;
+    if (scientific !== null && (fixed === null || significant(scientific) > significant(fixed))) return `${sign}${scientific}`;
+    if (fixed !== null) return `${sign}${fixed}`;
+    return abs >= 1 ? '#'.repeat(width) : '0';
+  }
+
+  private fixedNumberText(abs: number, room: number): string | null {
     const integerDigits = abs >= 1 ? Math.floor(Math.log10(abs)) + 1 : 0;
-    if (integerDigits > room) return scientific();
+    if (integerDigits > room) return null;
     const decimals = Math.max(0, abs >= 1 ? room - integerDigits - 1 : room - 1);
     const rounded = Number((Math.round(Number((abs * 10 ** decimals).toPrecision(15))) / 10 ** decimals).toPrecision(15));
-    const fixed = /e/i.test(String(rounded)) ? rounded.toLocaleString('en-US', { useGrouping: false, minimumFractionDigits: 0, maximumFractionDigits: 20 }) : String(rounded);
-    const [whole, fraction = ''] = fixed.split('.');
-    if (whole.replace(/^0+/, '').length > room) return scientific();
-    if (abs < 1 && whole === '0') {
-      const significant = fraction.replace(/^0+/, '').length;
-      if (significant === 0 || (significant < 5 && Number(fixed) !== Number(abs.toPrecision(15)))) return scientific();
-    }
+    const text = /e/i.test(String(rounded)) ? rounded.toLocaleString('en-US', { useGrouping: false, minimumFractionDigits: 0, maximumFractionDigits: 20 }) : String(rounded);
+    const [whole, fraction = ''] = text.split('.');
+    if (whole.replace(/^0+/, '').length > room) return null;
     const trimmed = fraction.replace(/0+$/, '');
-    const text = `${whole === '0' ? '' : whole}${trimmed ? `.${trimmed}` : ''}`;
-    return `${sign}${text === '' ? '0' : text}`;
+    const shown = `${whole === '0' ? '' : whole}${trimmed ? `.${trimmed}` : ''}`;
+    return shown === '' ? null : shown;
+  }
+
+  private scientificNumberText(abs: number, room: number): string | null {
+    const decimals = Math.min(4, room - 6);
+    if (decimals < 1) return null;
+    const [mantissa, exponent] = abs.toExponential(14).split('e');
+    const digits = mantissa.replace('.', '');
+    let kept = BigInt(digits.slice(0, decimals + 1));
+    if (Number(digits[decimals + 1]) >= 5) kept += 1n;
+    let power = Number(exponent);
+    let text = kept.toString();
+    if (text.length > decimals + 1) { text = text.slice(0, decimals + 1); power += 1; }
+    const magnitude = Math.abs(power);
+    return `${text[0]}.${text.slice(1)}E${power < 0 ? '-' : '+'}${magnitude < 10 ? `0${magnitude}` : magnitude}`;
   }
 
   private isNumericColumn(result: ResultSet, index: number): boolean {

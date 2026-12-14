@@ -58,8 +58,10 @@ describe('LIST COPY RECOVERABLE', () => {
     expect(run('LIST COPY OF ARCHIVELOG ALL RECOVERABLE;')).toBe(plain.replace(/^using target database[^\n]*\n/, ''));
   });
 
-  it('with datafile copies present the unmeasured RECOVERABLE answers unknown command', () => {
+  it('with datafile copies present RECOVERABLE lists them (measured since, probe-rman-list-copy-recoverable-with-copies-measured-on-rman-23)', () => {
     run('BACKUP AS COPY DATAFILE 1;');
-    expect(run('LIST COPY RECOVERABLE;')).toContain('unknown command');
+    const out = run('LIST COPY RECOVERABLE;');
+    expect(out).toContain('List of Datafile Copies');
+    expect(out).not.toContain('unknown command');
   });
 });

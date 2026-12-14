@@ -2,7 +2,7 @@
  * Commands that name an object the database does not have, measured on RMAN 23.26.4 (container ora, `rman target /` fed through stdin; 51 commands, 25 already matched). REPORT NEED BACKUP DATAFILE 999 and TABLESPACE nope
  * are RMAN-03002 + RMAN-20201/06010 or RMAN-20202/06019 after the two retention policy lines; CROSSCHECK, DELETE and CHANGE COPY OF DATAFILE 999 open a fresh channel and fail the same way (the CHANGE verb is `available`);
  * REPORT OBSOLETE REDUNDANCY 0 is RMAN-06148, RECOVERY WINDOW OF 0 DAYS is `no obsolete backups found`, REPORT NEED BACKUP REDUNDANCY 0 is a valid report `with less than 0 redundant backups`; BACKUP ARCHIVELOG SEQUENCE 99999
- * and BLOCKRECOVER DATAFILE 999 print no step line before the stack; CATALOG DATAFILECOPY of a missing file is RMAN-03009 on the channel + ORA-19625 + ORA-27037 + the Linux error, CATALOG BACKUPPIECE puts ORA-19870, ORA-19505
+ * and BLOCKRECOVER DATAFILE 999 print no step line before the stack; CATALOG DATAFILECOPY of a missing file is RMAN-03009 on the default channel (ORA_DISK_1 once a command of the session opened a channel) + ORA-19625 + ORA-27037 + the Linux error, CATALOG BACKUPPIECE puts ORA-19870, ORA-19505
  * and ORA-27037 BEFORE the stack and lists the piece as a failed object (RMAN-06209 ... RMAN-06214); SET NEWNAME, SET UNTIL and SET MAXCORRUPT outside a RUN block are RMAN-03031; RELEASE CHANNEL with a name outside a block is a
  * syntax error (`found "identifier": expecting one of: ";"`) and a bare RELEASE CHANNEL is RMAN-03002 + RMAN-06474.
  * Discriminated with git stash on src/terminal and src/database: 9 of the 11 cases fall; the two that pass either way are witnesses: a known datafile is still backed up, and SET UNTIL inside a RUN block is still accepted.
@@ -72,7 +72,7 @@ describe('objects that do not exist', () => {
 
   it('CATALOG DATAFILECOPY of a missing file', () => {
     const out = session()("CATALOG DATAFILECOPY '/nonexistent/x.dbf';");
-    expect(out).toMatch(/RMAN-03009: failure of catalog command on ORA_DISK_1 channel at \S+ \S+\nORA-19625: error identifying file \/nonexistent\/x\.dbf\nORA-27037: unable to obtain file status\nLinux-x86_64 Error: 2: No such file or directory\nAdditional information: 7$/);
+    expect(out).toMatch(/RMAN-03009: failure of catalog command on default channel at \S+ \S+\nORA-19625: error identifying file \/nonexistent\/x\.dbf\nORA-27037: unable to obtain file status\nLinux-x86_64 Error: 2: No such file or directory\nAdditional information: 7$/);
   });
 
   it('CATALOG BACKUPPIECE of a missing file prints the ORA lines first and lists the failed object', () => {

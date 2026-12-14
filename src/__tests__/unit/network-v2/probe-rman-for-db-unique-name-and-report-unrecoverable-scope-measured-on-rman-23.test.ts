@@ -4,7 +4,7 @@
  * name is a syntax error (`found ";": expecting one of: "all, double-quoted-string, identifier, single-quoted-string, "`); `report obsolete|need backup for ...` is a syntax error on the real tool.
  * `report unrecoverable tablespace a[, b] | datafile n[, m]` prints the same header as the unscoped form and RMAN-20202/06019 or RMAN-20201/06010 for an unknown name (`report` is the failing verb);
  * `report unrecoverable pluggable database x` is accepted on the real tool and left out here (unmeasured output with files). The simulator answered `unknown command` to the first two families.
- * Left out: `list db_unique_name of database` works in nocatalog mode on the real tool (DB Key 3, a number whose rule is unknown) and `list archivelog all summary` is a syntax error there (TODO.md).
+ * Left out: `list archivelog all summary` is a syntax error there (TODO.md).
  * Discriminated with git stash on src/terminal: 10 of the 12 cases fall; the two that pass either way are witnesses: the missing name (existing syntax error) and the garbage list line (no 05037 for a line that does not parse).
  */
 import { describe, it, expect, beforeEach } from 'vitest';

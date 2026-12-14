@@ -164,7 +164,30 @@ export class StatisticsManager {
   private partitionIndexStats = new Map<string, { partitionName: string; position: number; stats: IndexStatistics }[]>();
   private partitionColumnStats = new Map<string, { partitionName: string; position: number; stats: ColumnStatistics }[]>();
 
+  private lockedStatistics = new Map<string, Set<'DATA' | 'CACHE'>>();
+
   constructor(private readonly storage: OracleStorage) {}
+
+  lockedStattype(owner: string, tableName: string): 'ALL' | 'DATA' | 'CACHE' | null {
+    const locked = this.lockedStatistics.get(`${owner.toUpperCase()}.${tableName.toUpperCase()}`);
+    if (locked === undefined || locked.size === 0) return null;
+    return locked.size === 2 ? 'ALL' : [...locked][0];
+  }
+
+  lockStatistics(owner: string, tableName: string, stattype: 'ALL' | 'DATA' | 'CACHE'): void {
+    const key = `${owner.toUpperCase()}.${tableName.toUpperCase()}`;
+    const locked = this.lockedStatistics.get(key) ?? new Set<'DATA' | 'CACHE'>();
+    for (const kind of stattype === 'ALL' ? (['DATA', 'CACHE'] as const) : [stattype]) locked.add(kind);
+    this.lockedStatistics.set(key, locked);
+  }
+
+  unlockStatistics(owner: string, tableName: string, stattype: 'ALL' | 'DATA' | 'CACHE'): void {
+    const key = `${owner.toUpperCase()}.${tableName.toUpperCase()}`;
+    const locked = this.lockedStatistics.get(key);
+    if (locked === undefined) return;
+    for (const kind of stattype === 'ALL' ? (['DATA', 'CACHE'] as const) : [stattype]) locked.delete(kind);
+    if (locked.size === 0) this.lockedStatistics.delete(key);
+  }
 
   // ── DBMS_STATS surface ─────────────────────────────────────────
 

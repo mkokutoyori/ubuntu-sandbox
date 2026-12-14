@@ -8,7 +8,7 @@ import {
 } from './PlsqlValue';
 import { PlsqlException, findPredefinedException, matchPredefinedException } from './PlsqlException';
 import { parsePlsql, PlsqlParser } from './PlsqlParser';
-import { oracleMessageOfCode } from '../OracleConfig';
+import { oracleMessageOfCode, sqlerrmOfCode } from '../OracleConfig';
 import { buildSubprogramSource } from './unitSource';
 import type { PackageRuntimeHandle } from './PackageUnit';
 import { createDefaultSqlFunctionRegistry, EXTENDED_SQL_FUNCTION_NAMES, type SqlFunctionContext } from '../functions';
@@ -47,6 +47,7 @@ export class PlsqlInterpreter {
   private sqlcode = 0;
   private sqlerrm = 'ORA-0000: normal, successful completion';
   private sqlRowCount = 0;
+  private sqlStatementExecuted = false;
   private bulkRowTotal: number | null = null;
   private sqlFound: boolean | null = null;
 
@@ -662,6 +663,7 @@ export class PlsqlInterpreter {
 
   private execSql(sql: string): void {
     const r = this.host.runSql(sql);
+    this.sqlStatementExecuted = true;
     this.sqlRowCount = r.affectedRows ?? (r.isQuery ? r.rows.length : 0);
     if (this.bulkRowTotal !== null) {
       this.bulkRowTotal += this.sqlRowCount;
@@ -672,6 +674,7 @@ export class PlsqlInterpreter {
 
   private runQuery(sql: string) {
     const r = this.host.runSql(sql);
+    this.sqlStatementExecuted = true;
     this.sqlRowCount = r.isQuery ? r.rows.length : (r.affectedRows ?? 0);
     this.sqlFound = this.sqlRowCount > 0;
     return r;
@@ -705,7 +708,8 @@ export class PlsqlInterpreter {
       return;
     }
     if (up === 'DBMS_OUTPUT.NEW_LINE') { this.host.putLine(''); return; }
-    if (up === 'DBMS_OUTPUT.ENABLE' || up === 'DBMS_OUTPUT.DISABLE') return;
+    if (up === 'DBMS_OUTPUT.DISABLE') { this.host.setOutputBuffer?.(false); return; }
+    if (up === 'DBMS_OUTPUT.ENABLE') { this.host.setOutputBuffer?.(true, args.length ? Math.max(2000, Number(this.evalExpr(args[0].value, scope))) : undefined); return; }
     if (up === 'DBMS_OUTPUT.GET_LINE' && this.host.takeOutputLines !== undefined) {
       const [line] = this.host.takeOutputLines(1);
       const lineTarget = this.exprToTarget(args[0].value);
@@ -1073,6 +1077,10 @@ export class PlsqlInterpreter {
     }
   }
 
+  private errorStack(): string | null {
+    return this.sqlcode === 0 ? null : `${this.sqlerrm}\n`;
+  }
+
   private evalIdent(name: string, scope: Scope): PlsqlValue {
     const up = name.toUpperCase();
     const slot = scope.findSlot(up);
@@ -1096,7 +1104,7 @@ export class PlsqlInterpreter {
     const attr = attribute.toUpperCase();
     if (up === 'SQL') {
       switch (attr) {
-        case 'ROWCOUNT': return this.sqlRowCount;
+        case 'ROWCOUNT': return this.sqlStatementExecuted ? this.sqlRowCount : null;
         case 'FOUND': return this.sqlFound;
         case 'NOTFOUND': return this.sqlFound === null ? null : !this.sqlFound;
         case 'ISOPEN': return false;
@@ -1134,6 +1142,7 @@ export class PlsqlInterpreter {
     if (prefix && !scope.findSlot(prefix.split('.')[0]) && !scope.findCursor(prefix.split('.')[0])) {
       const pkgMember = this.resolvePackageMember(`${prefix}.${name}`);
       if (pkgMember) return this.readPackageMember(pkgMember.handle, pkgMember.member);
+      if (prefix.toUpperCase().endsWith('DBMS_UTILITY') && name.toUpperCase() === 'FORMAT_ERROR_STACK') return this.errorStack();
       const builtin = this.readBuiltinPackageMember(`${prefix}.${name}`);
       if (builtin.found) return builtin.value;
     }
@@ -1315,6 +1324,7 @@ export class PlsqlInterpreter {
     const num = (i: number) => Number(ev(i));
     const str = (i: number) => { const v = ev(i); return v === null ? null : this.toText(v); };
     const h = (value: PlsqlValue) => ({ handled: true, value });
+    if (/(^|\.)FORMAT_ERROR_STACK$/.test(up)) return h(this.errorStack());
     const delegated = this.tryDelegateToSqlRegistry(up, args, scope);
     if (delegated) return delegated;
     switch (up) {
@@ -1336,7 +1346,7 @@ export class PlsqlInterpreter {
       }
       case 'TO_NUMBER': { const v = ev(0); if (v === null) return h(null); const model = args.length > 1 ? ev(1) : null; const n = model !== null && model !== undefined ? parseNumberModel(String(v), String(model)) : Number(v); if (isNaN(n)) throw new PlsqlException('VALUE_ERROR', 6502, 'ORA-06502: PL/SQL: numeric or value error: character to number conversion error'); return h(n); }
       case 'SQLCODE': return h(this.sqlcode);
-      case 'SQLERRM': { if (args.length) { const c = num(0); const pre = matchPredefinedException(`ORA-${String(Math.abs(c)).padStart(5, '0')}`); return h(pre ? pre.defaultMessage : `ORA-${String(Math.abs(c)).padStart(5, '0')}: Message ${Math.abs(c)} not found`); } return h(this.sqlerrm); }
+      case 'SQLERRM': { if (args.length) return h(sqlerrmOfCode(num(0))); return h(this.sqlerrm); }
       case 'SYSDATE': case 'CURRENT_DATE': return h(this.clockDate(up));
       case 'USER': return h(this.host.currentSchema());
       case 'MOD2': return { handled: false, value: null };

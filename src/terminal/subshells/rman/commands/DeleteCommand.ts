@@ -41,6 +41,8 @@ export interface DeletionPreview {
   readonly declined?: () => Result<string[] | void, RmanError>;
 }
 
+const isBackupSet = (set: { readonly type: string }): boolean => set.type !== 'DATAFILECOPY' && set.type !== 'CONTROLFILECOPY';
+
 export class DeleteCommand implements IRmanCommand<string[] | void> {
   readonly name = 'DELETE';
   constructor(private readonly mode: DeleteMode, private readonly uncatalog = false, private readonly datafilesOnly = false) {}
@@ -76,7 +78,7 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
         if (!tag) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_DELETE_TAG));
         const snap = catalog.listAll();
         if (snap.ok === false) return snap;
-        const matching = snap.value.sets.filter(s => s.tag.label.toUpperCase() === tag).map(s => s.bsKey);
+        const matching = snap.value.sets.filter(s => isBackupSet(s) && s.tag.label.toUpperCase() === tag).map(s => s.bsKey);
         return engine.run(JobBuilder.deleteObsolete(matching, NO_MATCHING_BACKUP, { uncatalog: this.uncatalog }));
       }
 
@@ -91,7 +93,7 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
       case 'ALL': {
         const snap = catalog.listAll();
         if (snap.ok === false) return snap;
-        return engine.run(JobBuilder.deleteObsolete(snap.value.sets.map(s => s.bsKey), NO_MATCHING_BACKUP));
+        return engine.run(JobBuilder.deleteObsolete(snap.value.sets.filter(isBackupSet).map(s => s.bsKey), NO_MATCHING_BACKUP));
       }
 
       case 'COMPLETED': {
@@ -101,7 +103,7 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
         }
         const snap = catalog.listAll();
         if (snap.ok === false) return snap;
-        const matching = snap.value.sets.filter(s => completedWithin(window, s.completionTime)).map(s => s.bsKey);
+        const matching = snap.value.sets.filter(s => isBackupSet(s) && completedWithin(window, s.completionTime)).map(s => s.bsKey);
         return engine.run(JobBuilder.deleteObsolete(matching, NO_MATCHING_BACKUP));
       }
 

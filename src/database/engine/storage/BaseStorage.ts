@@ -117,7 +117,7 @@ export interface IndexMeta {
 }
 
 export class SequenceExhausted extends Error {
-  constructor(readonly sequenceName: string) { super(`Sequence ${sequenceName} exceeded MAXVALUE`); }
+  constructor(readonly sequenceName: string, readonly descending = false) { super(`Sequence ${sequenceName} exceeded MAXVALUE`); }
 }
 
 export interface SequenceMeta {
@@ -492,7 +492,7 @@ export abstract class BaseStorage {
     const candidate = seq.currentValue + seq.incrementBy;
     const exceeded = seq.incrementBy > 0 ? candidate > seq.maxValue : candidate < seq.minValue;
     if (exceeded) {
-      if (!seq.cycle) throw new SequenceExhausted(seq.name);
+      if (!seq.cycle) throw new SequenceExhausted(seq.name, seq.incrementBy < 0);
       seq.currentValue = seq.incrementBy > 0 ? seq.minValue : seq.maxValue;
     } else {
       seq.currentValue = candidate;

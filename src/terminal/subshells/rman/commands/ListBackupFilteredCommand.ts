@@ -18,6 +18,7 @@ export class ListBackupFilteredCommand implements IRmanCommand<string[]> {
     const tag = args.find(arg => !/^OF\s/i.test(arg) && !/^COMPLETED\s/i.test(arg) && !/^DEVICE\s+TYPE\s/i.test(arg) && arg.toUpperCase() !== 'RECOVERABLE')?.toUpperCase();
     const { ctx } = cmdCtx;
     const window = completed === undefined ? null : parseCompletedClause(completed, rmanNowMs(ctx));
+    const ranged = scope !== undefined && /^ARCHIVELOG\s+(?!ALL$)/i.test(scope);
     const tablespaces = tablespaceNamesOf(scope ?? '');
     const tablespaceFiles = new Set(ctx.getDatafiles().filter(file => tablespaces.includes(file.tablespace.toUpperCase())).map(file => file.fileNo));
     const base = cmdCtx.catalog;
@@ -31,13 +32,13 @@ export class ListBackupFilteredCommand implements IRmanCommand<string[]> {
             && (!recoverable || available.has(set.bsKey))
             && (tag === undefined || set.tag.label.toUpperCase() === tag)
             && (device === undefined || all.value.pieces.some(piece => piece.bsKey === set.bsKey && piece.deviceType === device))
-            && (scope === undefined || backsUp(set, scope, tablespaceFiles))
+            && (scope === undefined || ranged || backsUp(set, scope, tablespaceFiles))
             && (window === null || completedWithin(window, set.completionTime)));
           const keys = new Set(sets.map(set => set.bsKey));
           return { ok: true, value: { ...all.value, sets, pieces: all.value.pieces.filter(piece => keys.has(piece.bsKey)) } };
         },
       },
     }) as RmanCommandContext['catalog'];
-    return new ListBackupCommand(this.view).execute([], { ...cmdCtx, catalog: filtered });
+    return ranged ? new ListBackupCommand('OF').execute([scope], { ...cmdCtx, catalog: filtered }) : new ListBackupCommand(this.view).execute([], { ...cmdCtx, catalog: filtered });
   }
 }

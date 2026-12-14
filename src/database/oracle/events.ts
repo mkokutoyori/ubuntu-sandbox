@@ -210,6 +210,7 @@ export interface OracleBackupRecordedPayload extends OracleDeviceRef {
   /** RMAN-style identifiers carried for V$BACKUP_SET / V$BACKUP_PIECE. */
   setId: number;
   pieceId: number;
+  copyNo?: number;
   type: 'FULL' | 'INCREMENTAL' | 'ARCHIVELOG' | 'CONTROLFILE' | 'SPFILE';
   handle: string;
   bytes: number;

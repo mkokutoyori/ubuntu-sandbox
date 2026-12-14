@@ -98,8 +98,8 @@ describe('Result Cache', () => {
     expect(out).toMatch(/Result/);
     expect(out).toMatch(/PUBLISHED/);
     expect(out).toMatch(/EMPLOYEES/);
-    const dep = run(sh, "SELECT OBJECT_OWNER, OBJECT_NAME FROM V$RESULT_CACHE_DEPENDENCY WHERE OBJECT_NAME='EMPLOYEES';");
-    expect(dep).toMatch(/HR\s+EMPLOYEES/);
+    const dep = run(sh, "SELECT RESULT_ID, DEPEND_ID, OBJECT_NO FROM V$RESULT_CACHE_DEPENDENCY;");
+    expect(dep).toMatch(/\n\s*\d+\s+\d+\s+\d+/);
     sh.dispose();
   });
 

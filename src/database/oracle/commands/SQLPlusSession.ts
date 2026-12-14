@@ -17,6 +17,7 @@
  */
 
 
+import { getSqlPlusColumnWidthMode } from './SqlPlusColumnWidthMode';
 import { PARAMETER_TYPE_NAMES, paramType, effectiveParameterValues, parameterBytes, parameterDisplay } from '../views/_params';
 import { hostBannerTime, hostNowDate, hostNowMs, withHostClock, type OracleHostClock } from '../time/OracleHostClock';
 
@@ -78,6 +79,7 @@ export interface SQLPlusSettings {
   feedbackRows: number;
   feedbackOnly: boolean;
   timing: boolean;
+  time: boolean;
   heading: boolean;
   echo: boolean;
   verify: boolean;
@@ -147,6 +149,9 @@ const DEFAULT_MARKUP_LINES: readonly string[] = [
 const SEPARATOR_CHARACTER_REFUSED = /^[A-Za-z0-9\s]$/;
 
 const MAXIMUM_NEWPAGE = 999;
+const MAXIMUM_LINESIZE = 32767;
+const MAXIMUM_PAGESIZE = 50000;
+const MAXIMUM_NUMWIDTH = 128;
 
 const ERROR_BLOCK_END: readonly string[] = ['', ''];
 const ORACLE_ERROR_LINE = /^ORA-\d{5}:/;
@@ -324,6 +329,11 @@ function wrapWords(line: string, width: number): string[] {
   return out;
 }
 
+
+function endsWithContinuationMark(line: string): boolean {
+  return line.length > 1 && line.endsWith('-') && !line.trimStart().startsWith('--');
+}
+
 export class SQLPlusSession {
   private db: OracleDatabase;
   private executor: OracleExecutor | null = null;
@@ -436,10 +446,11 @@ export class SQLPlusSession {
 
   private firstUndeclaredBind(statement: string): string | null {
     const withoutLiterals = statement.replace(/'(?:[^']|'')*'/g, "''");
+    let last: string | null = null;
     for (const match of withoutLiterals.matchAll(/(?<![:\w]):([A-Za-z_]\w*)/g)) {
-      if (!this.bindVariables.has(match[1].toUpperCase()) && !this.bindVariables.has(match[1])) return match[1].toUpperCase();
+      if (!this.bindVariables.has(match[1].toUpperCase()) && !this.bindVariables.has(match[1])) last = match[1].toUpperCase();
     }
-    return null;
+    return last;
   }
   /** Column formatting rules (COLUMN ... FORMAT) */
   private columnFormats: Map<string, ColumnFormat> = new Map();
@@ -490,6 +501,7 @@ export class SQLPlusSession {
       feedbackRows: 6,
       feedbackOnly: false,
       timing: false,
+      time: false,
       heading: true,
       echo: false,
       verify: true,
@@ -1115,12 +1127,17 @@ export class SQLPlusSession {
     this.separatedCommandPending = false;
     if (this.blockCommentOpen) return this.afterBlockComment(line.trim());
     if (this.settings.sqlprefix !== '' && line.startsWith(this.settings.sqlprefix)) return this.prefixedCommand(line.slice(this.settings.sqlprefix.length));
-    if (this.commandContinuation !== null && !this.plsqlMode && this.sqlBuffer.length === 0) {
+    if (this.commandContinuation !== null && !this.plsqlMode) {
       line = `${this.commandContinuation} ${line.trimEnd()}`;
       this.commandContinuation = null;
     }
     const trimmed = line.trim();
     const typedLine = line.trimEnd();
+
+    if (!this.plsqlMode && this.sqlBuffer.length > 0 && endsWithContinuationMark(typedLine)) {
+      this.commandContinuation = typedLine.slice(0, -1);
+      return { output: [], exit: false, needsMoreInput: true, prompt: SQL_CONTINUE_PROMPT };
+    }
 
     if (this.plsqlMode) {
       return this.handlePLSQLLine(trimmed, typedLine);
@@ -1161,7 +1178,7 @@ export class SQLPlusSession {
     const restricted = commandLineStart ? null : restrictedCommandLabel(trimmed, this.restrictLevel);
     if (restricted !== null) return this.ok([oracleError(ORACLE_ERRORS.SP2_0738, restricted)]);
 
-    if (trimmed.endsWith('-') && this.commands.some(command => command.matches(upper, trimmed))) {
+    if (endsWithContinuationMark(trimmed) && (this.commands.some(command => command.matches(upper, trimmed)) || this.isSqlStart(upper))) {
       this.commandContinuation = trimmed.slice(0, -1);
       return { output: [], exit: false, needsMoreInput: true, prompt: SQL_CONTINUE_PROMPT };
     }
@@ -1685,7 +1702,7 @@ export class SQLPlusSession {
 
   private runStatement(text: string): SQLPlusResult {
     if (!opensPlsqlBlock(text)) return this.executeSql(text);
-    const executed = text.replace(/;\s*$/, '');
+    const executed = /^\s*CREATE\s+(?:OR\s+REPLACE\s+)?(?:EDITIONABLE\s+|NONEDITIONABLE\s+)?TRIGGER\b/i.test(text) ? text : text.replace(/;\s*$/, '');
     this.blockSource = { executed, written: text };
     return this.executeSql(executed);
   }
@@ -1747,6 +1764,7 @@ export class SQLPlusSession {
   }
 
   private executeSql(sql: string): SQLPlusResult {
+    this.noteCreatedUnitName(sql);
     const writtenBlock = this.blockSource !== null && this.blockSource.executed === sql ? this.blockSource.written : null;
     if (!this.connected || (!this.executor && !this.netSession)) {
       const verb = /^\s*(EXEC(?:UTE)?)\b/i.exec(sql);
@@ -1909,14 +1927,14 @@ export class SQLPlusSession {
       let offset = column - 1;
       for (let i = 0; i < line - 1; i++) offset += srcLines[i].length + 1;
       message = syntaxErrorMessage(msg, statement, offset) ?? message;
-      if (message === ORACLE_ERRORS.ORA_02263) {
+      if (message === ORACLE_ERRORS.ORA_02263 || (message === ORACLE_ERRORS.ORA_01735 && !/^Unexpected token: /.test(msg))) {
         const named = /([A-Za-z_][\w$#]*)\s*$/.exec(statement.slice(0, offset));
         if (named !== null) column = named.index - (statement.slice(0, offset).lastIndexOf('\n') + 1) + 1;
       }
     }
     if (!(err instanceof ParserError) && !(err instanceof DatabaseError && typeof err.position === 'number')) {
       const statement = srcLines.join('\n');
-      const offset = errorOffset(statement, message, name => this.relationKnown(name), table => this.columnNamesOf(this.getCurrentSchema(), table));
+      const offset = errorOffset(statement, message, name => this.relationKnown(name), table => { const [owner, name] = table.includes('.') ? table.split('.') : [this.getCurrentSchema(), table]; return this.columnNamesOf(owner, name); }, err instanceof OracleError ? err.subject : undefined);
       if (offset !== null) {
         let remaining = offset;
         for (let i = 0; i < srcLines.length; i++) {
@@ -1938,6 +1956,7 @@ export class SQLPlusSession {
   }
 
   private wrapErrorMessage(message: string): string {
+    if (getSqlPlusColumnWidthMode() === 'compact') return message;
     const width = this.settings.linesize - 1;
     return message.split('\n').map(line => {
       if (line.length <= width) return line;
@@ -1953,7 +1972,7 @@ export class SQLPlusSession {
   }
 
   private formatQueryResult(result: ResultSet): string[] {
-    const session = this.executor?.getContext().session as { nlsDateFormat?: string; nls?: { numberLocale(): { decimal: string }; get(name: 'NLS_DATE_LANGUAGE'): string } } | undefined;
+    const session = this.executor?.getContext().session as { nlsDateFormat?: string; nlsTimestampFormat?: string; nlsTimestampTzFormat?: string; nls?: { numberLocale(): { decimal: string }; get(name: 'NLS_DATE_LANGUAGE'): string } } | undefined;
     const dateLanguage = session?.nls?.get('NLS_DATE_LANGUAGE');
     const renderer = new QueryResultRenderer(
       {
@@ -1973,6 +1992,8 @@ export class SQLPlusSession {
         nullDisplay: this.settings.null_display,
         wrap: this.settings.wrap,
         dateFormat: session?.nlsDateFormat ?? 'DD-MON-RR',
+        timestampFormat: session?.nlsTimestampFormat,
+        timestampTzFormat: session?.nlsTimestampTzFormat,
         decimalCharacter: session?.nls?.numberLocale().decimal,
         dateLanguage,
         serverZone: this.executor?.serverZone(),
@@ -2017,13 +2038,23 @@ export class SQLPlusSession {
   }
 
 
+  private lastCreatedUnitName: { bareName: string; typed: string } | null = null;
+
+  private noteCreatedUnitName(sql: string): void {
+    const created = /^\s*create\s+(?:or\s+replace\s+)?(?:(?:non)?editionable\s+)?(?:procedure|function|package(?:\s+body)?|trigger|type(?:\s+body)?|view)\s+((?:"[^"]+"|[\w$#]+)(?:\s*\.\s*(?:"[^"]+"|[\w$#]+))?)/i.exec(sql);
+    if (created === null) return;
+    const typed = objectNameAsTyped(created[1].replace(/\s+/g, ''));
+    this.lastCreatedUnitName = { bareName: objectNameParts(typed).slice(-1)[0], typed };
+  }
+
   private showErrors(target: string, before: readonly string[]): SQLPlusResult {
     if (!this.connected || !this.executor) return this.ok([...before, ORACLE_ERRORS.SP2_0640, oracleError(ORACLE_ERRORS.SP2_0641, 'SHOW ERRORS')]);
     const words = target.split(/\s+/).filter(word => word !== '');
     if (words.length === 0) {
       const last = this.db.catalog.getLastCompiled();
       if (last === null) return this.ok([...before, 'No errors.']);
-      return this.ok([...before, ...this.compilationErrorLines(last.type, last.name, this.db.catalog.getCompilationErrors(last.owner, last.name, last.type))]);
+      const typedName = this.lastCreatedUnitName !== null && identifierNamed(this.lastCreatedUnitName.bareName) === last.name ? this.lastCreatedUnitName.typed : last.name;
+      return this.ok([...before, ...this.compilationErrorLines(last.type, typedName, this.db.catalog.getCompilationErrors(last.owner, last.name, last.type))]);
     }
     const typed = words.map(word => word.toUpperCase());
     const type = SHOW_ERRORS_OBJECT_TYPES.filter(candidate => candidate.split(' ').every((word, index) => typed[index] === word))
@@ -2149,11 +2180,12 @@ export class SQLPlusSession {
         break;
       case 'LINESIZE': {
         const parsed = parseInt(value);
+        if (!isNaN(parsed) && (parsed < 1 || parsed > MAXIMUM_LINESIZE)) return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0267, 'linesize', value, 1, MAXIMUM_LINESIZE));
         this.settings.linesize = isNaN(parsed) ? 80 : parsed;
         break;
       }
       case 'PAGESIZE': {
-        const refusal = this.setInteger('pagesize', value, (setting) => { this.settings.pagesize = setting; });
+        const refusal = this.setInteger('pagesize', value, (setting) => { this.settings.pagesize = setting; }, 0, MAXIMUM_PAGESIZE);
         if (refusal) return refusal;
         break;
       }
@@ -2179,7 +2211,7 @@ export class SQLPlusSession {
         break;
       }
       case 'NUMWIDTH': {
-        const refusal = this.setInteger('numwidth', value, (setting) => { this.settings.numwidth = setting; });
+        const refusal = this.setInteger('numwidth', value, (setting) => { this.settings.numwidth = setting; }, 2, MAXIMUM_NUMWIDTH);
         if (refusal) return refusal;
         break;
       }
@@ -2205,6 +2237,11 @@ export class SQLPlusSession {
         this.settings.feedback = this.settings.feedbackRows > 0;
         if (this.executor) this.executor.updateContext({ feedback: this.settings.feedback });
         break;
+      case 'TIME': {
+        const refusal = this.setOnOff('time', value, (setting) => { this.settings.time = setting; });
+        if (refusal) return refusal;
+        break;
+      }
       case 'TIMING': {
         const refusal = this.setOnOff('timing', value, (setting) => {
           this.settings.timing = setting;
@@ -2406,8 +2443,9 @@ export class SQLPlusSession {
     return undefined;
   }
 
-  private setInteger(option: string, value: string, apply: (setting: number) => void): SQLPlusResult | undefined {
+  private setInteger(option: string, value: string, apply: (setting: number) => void, minimum?: number, maximum?: number): SQLPlusResult | undefined {
     if (!INTEGER_TEXT.test(value)) return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0268, option));
+    if (minimum !== undefined && maximum !== undefined && (Number(value) < minimum || Number(value) > maximum)) return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0267, option, value, minimum, maximum));
     apply(Number(value));
     return undefined;
   }
@@ -2529,6 +2567,7 @@ export class SQLPlusSession {
       case 'TAB': return [`tab ${onOff(this.settings.tab)}`];
       case 'TERMOUT': return [`termout ${onOff(this.settings.termout)}`];
       case 'TIME': return ['time OFF'];
+      case 'TIME': return [`time ${onOff(this.settings.time)}`];
       case 'TIMING': return [`timing ${onOff(this.settings.timing)}`];
       case 'TRIMOUT': return [`trimout ${onOff(this.settings.trimout)}`];
       case 'TRIMSPOOL': return [`trimspool ${onOff(this.settings.trimspool)}`];
@@ -2701,8 +2740,8 @@ export class SQLPlusSession {
   }
 
   private relationKnown(name: string): boolean {
-    const upper = name.toUpperCase();
-    return this.relationColumns(this.getCurrentSchema(), upper) !== null || this.dictionaryColumns('SYS', upper) !== null;
+    const [owner, bare] = name.includes('.') ? name.toUpperCase().split('.') : [this.getCurrentSchema(), name.toUpperCase()];
+    return this.relationColumns(owner, bare) !== null || this.dictionaryColumns(name.includes('.') ? owner : 'SYS', bare) !== null;
   }
 
   columnNamesOf(schema: string, name: string): string[] {
@@ -3448,8 +3487,13 @@ export class SQLPlusSession {
 
   // ── Prompt ───────────────────────────────────────────────────────
 
+  private clockOfDay(): string {
+    const now = hostNowDate();
+    return [now.getHours(), now.getMinutes(), now.getSeconds()].map(part => String(part).padStart(2, '0')).join(':');
+  }
+
   getPrompt(): string {
-    return this.pendingReadPrompt() ?? (this.silent ? '' : this.settings.sqlprompt);
+    return this.pendingReadPrompt() ?? (this.silent ? '' : `${this.settings.time ? `${this.clockOfDay()} ` : ''}${this.settings.sqlprompt}`);
   }
 
   isConnected(): boolean {

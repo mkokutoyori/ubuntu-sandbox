@@ -27,7 +27,7 @@ export function datafileCopyLines(unordered: ReadonlyArray<BackupSet>, ctx: IRma
   const rows = copies.flatMap(set => [
     ...renderTable([set], columns, { gap: 1, rule: false, header: false, padTrailing: true }),
     `        Name: ${set.pieces[0].path}`,
-    `        Tag: ${set.tag.label}`,
+    ...(set.tag.label === '' ? [] : [`        Tag: ${set.tag.label}`]),
   ]);
   const [header, rule] = renderTable([], columns, { gap: 1, rule: true, padTrailing: false });
   return ['List of Datafile Copies', '=======================', '', header, rule, ...rows];

@@ -169,7 +169,7 @@ export class MetadataExtractor {
     const when = t.whenCondition ? `\n  WHEN (${t.whenCondition})` : '';
     const enab = t.enabled ? '' : '\n  DISABLE';
     const body = t.body.replace(/^\s*WHEN\s*\([\s\S]*?\)\s*(?=BEGIN\b|DECLARE\b|CALL\b)/i, '');
-    return `  CREATE OR REPLACE TRIGGER "${owner}"."${t.name}"\n  ${t.timing} ${evs} ON "${t.tableSchema}"."${t.tableName}"${each}${when}${enab}\n  ${body};`;
+    return `  CREATE OR REPLACE TRIGGER "${owner}"."${t.name}"\n  ${t.timing} ${evs} ON "${t.tableSchema}"."${t.tableName}"${each}${when}${enab}\n  ${/;\s*$/.test(body) ? body : `${body};`}`;
   }
 
   private userDdl(name: string): string | null {

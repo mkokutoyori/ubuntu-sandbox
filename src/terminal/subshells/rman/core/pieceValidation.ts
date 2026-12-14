@@ -1,5 +1,6 @@
 import type { VfsAdapter, BlockCorruptionType } from '../integration/IRmanOracleContext';
 import { readBackupPieceImage } from './BackupPieceImage';
+import { pieceReadLines } from './backupSetCopies';
 import { parseDatafileImage } from '@/database/oracle/storage/DatafileImage';
 import { ORACLE_ERRORS, oracleError } from '@/database/oracle/OracleConfig';
 
@@ -79,10 +80,7 @@ export function setValidationLines(vfs: VfsAdapter, set: ValidatableSet): { read
   for (const [index, piece] of set.pieces.entries()) {
     const verdict = validateBackupPiece(vfs, piece.path);
     if (verdict.fault !== null) return { fault: pieceFaultMessage(verdict) };
-    lines.push(
-      `channel ORA_DISK_1: reading from backup piece ${piece.path}`,
-      `channel ORA_DISK_1: piece handle=${piece.path} tag=${piece.tag.label}`,
-      `channel ORA_DISK_1: restored backup piece ${index + 1}`);
+    lines.push(...pieceReadLines('ORA_DISK_1', set, piece, index + 1));
   }
   lines.push('channel ORA_DISK_1: validation complete, elapsed time: 00:00:01');
   return { lines };

@@ -21,7 +21,10 @@ import { ok, err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import { JobBuilder } from '../job/JobBuilder';
+import type { RmanJob } from '../job/types';
 import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
+import { channelRateBytes, sectionSizeBytes } from './BackupCommand';
+import { allocatedChannelOptions } from '../core/channelAllocation';
 
 export type ValidateScope = 'DATABASE' | 'TABLESPACE' | 'DATAFILE' | 'BACKUPSET' | 'CONTROLFILE' | 'SPFILE' | 'COPY_OF_DATAFILE' | 'COPY_OF_TABLESPACE' | 'DATAFILECOPY' | 'COPY_OF_DATABASE' | 'PLUGGABLE' | 'CONTROLFILECOPY' | 'ARCHIVELOG' | 'RECOVERY_AREA' | 'RECOVERY_FILES';
 
@@ -36,7 +39,8 @@ export class ValidateCommand implements IRmanCommand<void> {
   ) {}
 
   execute(args: string[], cmdCtx: RmanCommandContext): Result<void, RmanError> {
-    const { engine } = cmdCtx;
+    const rate = channelRateBytes(allocatedChannelOptions(cmdCtx.userChannels?.values() ?? [])) ?? channelRateBytes(cmdCtx.config?.snapshot().channelOptions.get('') ?? cmdCtx.config?.snapshot().channelOptions.get('1'));
+    const engine = { run: (job: RmanJob): Result<void, RmanError> => cmdCtx.engine.run(rate === undefined ? job : JobBuilder.withRate(job, rate)), lastRunFailed: (): boolean => cmdCtx.engine.lastRunFailed() };
     if (this.scope === 'ARCHIVELOG' && this.flavor === 'BACKUP') return engine.run(JobBuilder.validateArchivedLogsAsBackup());
     if (this.plusArchivelog) {
       const before = engine.run(JobBuilder.validateArchivedLogsAsBackup());
@@ -71,6 +75,7 @@ export class ValidateCommand implements IRmanCommand<void> {
         return engine.run(JobBuilder.validate({
           scope: 'DATAFILE', fileNo: n,
           checkLogical: this.checkLogical, flavor: this.flavor,
+          sectionSize: args[1] === undefined ? undefined : sectionSizeBytes(`SECTION SIZE ${args[1]}`),
         }));
       }
       case 'CONTROLFILE':

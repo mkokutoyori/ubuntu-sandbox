@@ -40,14 +40,14 @@ describe('redo log / archived log column sets', () => {
     sh.dispose();
   });
 
-  it('V$LOG_HISTORY exposes SEQUENCE# / FIRST_CHANGE# / NEXT_CHANGE# / FIRST_TIME / ARCHIVED', () => {
+  it('V$LOG_HISTORY exposes SEQUENCE# / FIRST_CHANGE# / NEXT_CHANGE# / FIRST_TIME', () => {
     const sh = s('vlh').subShell;
-    const out = run(sh, 'SELECT sequence#, first_change#, next_change#, first_time, archived FROM v$log_history;');
+    const out = run(sh, 'SELECT sequence#, first_change#, next_change#, first_time FROM v$log_history;');
     expect(out).not.toMatch(/ORA-/);
     sh.dispose();
   });
 
-  it('V$ARCHIVED_LOG exposes THREAD# / SEQUENCE# / FIRST_CHANGE# / NEXT_CHANGE# / FIRST_TIME / ARCHIVED', () => {
+  it('V$ARCHIVED_LOG exposes THREAD# / SEQUENCE# / FIRST_CHANGE# / NEXT_CHANGE# / FIRST_TIME', () => {
     const sh = s('val').subShell;
     const out = run(sh, 'SELECT thread#, sequence#, first_change#, next_change#, first_time, archived FROM v$archived_log;');
     expect(out).not.toMatch(/ORA-/);
@@ -96,10 +96,10 @@ describe('alert-log views', () => {
   });
 });
 
-describe('V$DIAG_PROBLEM uses real Oracle column name (INCIDENT_COUNT)', () => {
-  it('exposes INCIDENT_COUNT (Oracle 19c naming)', () => {
+describe('V$DIAG_PROBLEM uses the 19c column names (FIRST_INCIDENT, LAST_INCIDENT)', () => {
+  it('exposes FIRST_INCIDENT and LAST_INCIDENT (Oracle 19c naming)', () => {
     const sh = s('vdp').subShell;
-    expect(run(sh, 'SELECT problem_id, problem_key, incident_count FROM v$diag_problem;')).not.toMatch(/ORA-/);
+    expect(run(sh, 'SELECT problem_id, problem_key, first_incident, last_incident FROM v$diag_problem;')).not.toMatch(/ORA-/);
     sh.dispose();
   });
 });

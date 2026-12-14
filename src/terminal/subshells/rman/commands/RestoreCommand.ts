@@ -23,7 +23,7 @@ import { rmanNowMs } from '../core/pureUtils';
 export class RestoreCommand implements IRmanCommand<void> {
   readonly name = 'RESTORE';
 
-  execute(args: string[], { engine, setUntil, ctx }: RmanCommandContext): Result<void, RmanError> {
+  execute(args: string[], { engine, setUntil, ctx, setNewname }: RmanCommandContext): Result<void, RmanError> {
     const scope = (args[0] ?? 'DATABASE').toUpperCase();
     const trailing = (scope === 'DATABASE' ? args[1] : args[2]) ?? '';
     const tagMatch = trailing.match(/\bFROM\s+TAG\s+'([^']+)'/i);
@@ -31,13 +31,15 @@ export class RestoreCommand implements IRmanCommand<void> {
     const summary  = preview && /\bPREVIEW\s+SUMMARY\b/i.test(trailing);
     const validate = /\bVALIDATE\b/i.test(trailing);
     const header   = validate && /\bVALIDATE\s+HEADER\b/i.test(trailing);
-    const opts: { tag?: string; preview: boolean; summary: boolean; validate: boolean; header: boolean; untilScn?: number; untilTime?: string; untilRestorePoint?: string; oddConvertPatterns?: number } = {
+    const opts: { tag?: string; preview: boolean; summary: boolean; validate: boolean; header: boolean; untilScn?: number; untilTime?: string; untilRestorePoint?: string; oddConvertPatterns?: number; newnames?: Record<number, string> } = {
       tag: tagMatch?.[1].toUpperCase(),
       preview, summary, validate, header,
     };
     if (setUntil?.untilScn !== undefined) opts.untilScn = setUntil.untilScn;
     if (setUntil?.untilTime) opts.untilTime = setUntil.untilTime;
     if (setUntil?.untilRestorePoint !== undefined) opts.untilRestorePoint = setUntil.untilRestorePoint;
+    const newnames = setNewname === undefined || setNewname.size === 0 ? undefined : Object.fromEntries(setNewname.entries());
+    if (newnames !== undefined) opts.newnames = newnames;
     const until = parseUntilClause(trailing.replace(/\b(?:FROM\s+TAG\s+'[^']*'|PREVIEW(?:\s+(?:SUMMARY|RECALL))?|VALIDATE(?:\s+HEADER)?)\b/gi, '').trim(), ctx);
     if (until.ok === false) return until;
     if (until.value !== null) {
@@ -56,16 +58,16 @@ export class RestoreCommand implements IRmanCommand<void> {
       return engine.run(JobBuilder.restoreDatabase(opts));
     }
     if (scope === 'TABLESPACE') {
-      const ts = (args[1] ?? '').toUpperCase();
+      const ts = (args[1] ?? '').toUpperCase().replace(/\s+/g, '');
       if (!ts) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_RESTORE_TABLESPACE));
       return engine.run(JobBuilder.restoreTablespace(ts, opts));
     }
     if (scope === 'DATAFILE') {
-      const n = Number(args[1]);
-      if (!Number.isFinite(n)) {
+      const numbers = (args[1] ?? '').split(',').map(part => Number(part.trim()));
+      if (numbers.length === 0 || !numbers.every(Number.isFinite)) {
         return err(rmanFailure(RMAN_ERRORS.RMAN_01009_RESTORE_DATAFILE));
       }
-      return engine.run(JobBuilder.restoreDatafile(n, opts));
+      return engine.run(JobBuilder.restoreDatafile(numbers, opts));
     }
     return err(rmanFailure(RMAN_ERRORS.RMAN_01009_RESTORE_SCOPE, scope));
   }
@@ -79,6 +81,7 @@ export class RestoreArchivelogCommand implements IRmanCommand<void> {
     const validate = /\bVALIDATE\b/i.test(flags);
     const preview = /\bPREVIEW\b/i.test(flags);
     const range = parseArchivedLogRange(args[0] ?? 'ALL', rmanNowMs(ctx));
-    return engine.run(JobBuilder.restoreArchivelog({ ...range, validate, preview, statement: `restore archivelog ${args.join(' ').trim()}` }));
+    const summary = /\bPREVIEW\s+SUMMARY\b/i.test(flags);
+    return engine.run(JobBuilder.restoreArchivelog({ ...range, validate, preview, summary, statement: `restore archivelog ${args.join(' ').trim()}` }));
   }
 }

@@ -29,6 +29,21 @@ export class ChangeCommand implements IRmanCommand<string[]> {
     const withChannel = action !== 'UNAVAILABLE';
     const channel = withChannel ? CHANNEL : [];
 
+    const pieceKeys = /^BACKUPPIECE\s+(\d+(?:\s*,\s*\d+)*)$/i.exec(scope)?.[1];
+    if (pieceKeys !== undefined) {
+      const wanted = pieceKeys.split(',').map(key => Number(key.trim()));
+      const found = wanted.map(key => ({ key, piece: catalogued.flatMap(set => set.pieces).find(piece => piece.key.bpKey === key) }));
+      const missing = found.find(entry => entry.piece === undefined);
+      if (missing !== undefined) return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, action.toLowerCase(), formatFailureTime(rmanWall(ctx))), RMAN_ERRORS.RMAN_20260, RMAN_ERRORS.RMAN_06092));
+      const status = action === 'AVAILABLE' ? 'AVAILABLE' : 'UNAVAILABLE';
+      for (const set of catalogued) {
+        const own = set.pieces.filter(piece => wanted.includes(piece.key.bpKey)).map(piece => piece.key.bpKey);
+        if (own.length > 0) catalog.setSetStatus(set.bsKey, status, own);
+      }
+      const pieces = found.flatMap(entry => entry.piece ?? []);
+      return ok([...channel, ...pieces.flatMap(piece => [`changed backup piece ${verb}`, `backup piece handle=${piece.path} RECID=${piece.key.bpKey} STAMP=${oracleStamp(piece.completionTime)}`]), `Changed ${pieces.length} objects to ${status} status`, '']);
+    }
+
     const keys = /^BACKUPSET\s+(\d+(?:\s*,\s*\d+)*)$/i.exec(scope)?.[1];
     let selected: BackupSet[];
     if (keys !== undefined) {

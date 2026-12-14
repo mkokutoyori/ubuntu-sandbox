@@ -13,7 +13,7 @@ let _jobCounter = 1;
 
 interface RestoreOpts {
   tag?: string; preview?: boolean; summary?: boolean; validate?: boolean; header?: boolean;
-  untilScn?: number; untilTime?: string; untilRestorePoint?: string; oddConvertPatterns?: number;
+  untilScn?: number; untilTime?: string; untilRestorePoint?: string; oddConvertPatterns?: number; newnames?: Record<number, string>;
 }
 
 export const JobBuilder = {
@@ -27,6 +27,18 @@ export const JobBuilder = {
 
   withSectionSize(job: RmanJob, bytes: number): RmanJob {
     return Object.freeze({ ...job, steps: Object.freeze([]), params: { ...job.params, sectionSize: String(bytes) } });
+  },
+
+  withDuplex(job: RmanJob, copies: number, formats: ReadonlyArray<string> = []): RmanJob {
+    return Object.freeze({ ...job, params: { ...job.params, duplex: String(copies), ...(formats.length > 1 ? { formats: JSON.stringify(formats) } : {}) } });
+  },
+
+  withRate(job: RmanJob, bytesPerSecond: number): RmanJob {
+    return Object.freeze({ ...job, params: { ...job.params, rate: String(bytesPerSecond) } });
+  },
+
+  withFilesPerSet(job: RmanJob, filesPerSet: number): RmanJob {
+    return Object.freeze({ ...job, params: { ...job.params, filesPerSet: String(filesPerSet) } });
   },
 
   withMaxSetSize(job: RmanJob, bytes: number): RmanJob {
@@ -162,6 +174,7 @@ export const JobBuilder = {
     tablespace?: string;
     copyPath?: string;
     fileNo?: number;
+    sectionSize?: number;
     bsKey?: number;
     checkLogical?: boolean;
     /** `BACKUP VALIDATE` lit les memes fichiers et n'ecrit aucune piece :
@@ -177,6 +190,7 @@ export const JobBuilder = {
     if (opts.allFiles) params.allFiles = 'true';
     if (opts.tablespace) params.tablespace = opts.tablespace.toUpperCase();
     if (opts.fileNo !== undefined) params.fileNo = String(opts.fileNo);
+    if (opts.sectionSize !== undefined && opts.sectionSize > 0) params.sectionSize = String(opts.sectionSize);
     if (opts.bsKey !== undefined)  params.bsKey  = String(opts.bsKey);
     if (opts.copyPath !== undefined) params.copyPath = opts.copyPath;
     if (opts.flavor === 'BACKUP') {
@@ -285,6 +299,7 @@ export const JobBuilder = {
     if (opts.untilTime !== undefined) params.untilTime = opts.untilTime;
     if (opts.untilRestorePoint !== undefined) params.untilRestorePoint = opts.untilRestorePoint;
     if (opts.oddConvertPatterns !== undefined) params.oddConvertPatterns = String(opts.oddConvertPatterns);
+    if (opts.newnames !== undefined) params.newnames = JSON.stringify(opts.newnames);
     return _make('RESTORE_DATABASE', [], Object.keys(params).length ? params : undefined);
   },
 
@@ -299,11 +314,12 @@ export const JobBuilder = {
     if (opts.untilTime !== undefined) params.untilTime = opts.untilTime;
     if (opts.untilRestorePoint !== undefined) params.untilRestorePoint = opts.untilRestorePoint;
     if (opts.oddConvertPatterns !== undefined) params.oddConvertPatterns = String(opts.oddConvertPatterns);
+    if (opts.newnames !== undefined) params.newnames = JSON.stringify(opts.newnames);
     return _make('RESTORE_DATABASE', [], params);
   },
 
-  restoreDatafile(fileNo: number, opts: RestoreOpts = {}): RmanJob {
-    const params: Record<string, string> = { fileNo: String(fileNo) };
+  restoreDatafile(fileNos: number | ReadonlyArray<number>, opts: RestoreOpts = {}): RmanJob {
+    const params: Record<string, string> = { fileNo: (Array.isArray(fileNos) ? fileNos : [fileNos as number]).join(',') };
     if (opts.tag)      params.tag      = opts.tag;
     if (opts.preview)  params.preview  = 'true';
     if (opts.summary)  params.summary  = 'true';
@@ -313,12 +329,14 @@ export const JobBuilder = {
     if (opts.untilTime !== undefined) params.untilTime = opts.untilTime;
     if (opts.untilRestorePoint !== undefined) params.untilRestorePoint = opts.untilRestorePoint;
     if (opts.oddConvertPatterns !== undefined) params.oddConvertPatterns = String(opts.oddConvertPatterns);
+    if (opts.newnames !== undefined) params.newnames = JSON.stringify(opts.newnames);
     return _make('RESTORE_DATABASE', [], params);
   },
 
-  restoreArchivelog(range: { fromSequence?: number; untilSequence?: number; sequence?: number; thread?: number; fromScn?: number; untilScn?: number; fromTime?: number; untilTime?: number; like?: string; validate?: boolean; preview?: boolean; statement?: string } = {}): RmanJob {
+  restoreArchivelog(range: { fromSequence?: number; untilSequence?: number; sequence?: number; thread?: number; fromScn?: number; untilScn?: number; fromTime?: number; untilTime?: number; like?: string; validate?: boolean; preview?: boolean; summary?: boolean; statement?: string } = {}): RmanJob {
     const params: Record<string, string> = {};
     if (range.validate) params.validate = 'true';
+    if (range.summary) params.summary = 'true';
     if (range.preview) params.preview = 'true';
     if (range.like !== undefined) params.like = range.like;
     if (range.statement !== undefined) params.statement = range.statement;
@@ -354,9 +372,17 @@ export const JobBuilder = {
     return _make('DUPLICATE_DATABASE', steps, params);
   },
 
+  flashbackDatabase(opts: { kind: 'SCN' | 'TIME' | 'SEQUENCE' | 'RESTORE_POINT'; value?: string; thread?: number; before: boolean; preview?: boolean }): RmanJob {
+    const params: Record<string, string> = { flashbackKind: opts.kind, before: String(opts.before) };
+    if (opts.value !== undefined) params.flashbackValue = opts.value;
+    if (opts.thread !== undefined) params.thread = String(opts.thread);
+    if (opts.preview) params.preview = 'true';
+    return _make('FLASHBACK_DATABASE', [], params);
+  },
+
   recoverDatabase(opts: {
     untilScn?: number; untilTime?: string; untilCancel?: boolean; untilRestorePoint?: string;
-    tablespace?: string; fileNo?: number; noRedo?: boolean; preview?: boolean;
+    tablespace?: string; fileNo?: number | ReadonlyArray<number>; noRedo?: boolean; preview?: boolean;
   } = {}): RmanJob {
     const params: Record<string, string> = {};
     if (opts.noRedo) return _make('RECOVER_DATABASE', [], { noRedo: 'true' });
@@ -365,7 +391,7 @@ export const JobBuilder = {
     if (opts.untilCancel)             params.untilCancel = 'true';
     if (opts.untilRestorePoint !== undefined) params.untilRestorePoint = opts.untilRestorePoint;
     if (opts.tablespace !== undefined) params.tablespace = opts.tablespace.toUpperCase();
-    if (opts.fileNo     !== undefined) params.fileNo     = String(opts.fileNo);
+    if (opts.fileNo     !== undefined) params.fileNo     = (Array.isArray(opts.fileNo) ? opts.fileNo : [opts.fileNo as number]).join(',');
     if (opts.preview) params.preview = 'true';
     return _make('RECOVER_DATABASE', [], params);
   },
@@ -385,9 +411,15 @@ export const JobBuilder = {
     return _make('CROSSCHECK', [], params);
   },
 
-  blockRecover(opts: { scope: 'CORRUPTION_LIST' | 'DATAFILE'; fileNo?: number; block?: number }): RmanJob {
+  blockRecover(opts: { scope: 'CORRUPTION_LIST' | 'DATAFILE'; fileNo?: number; fileNos?: ReadonlyArray<number>; block?: number; tag?: string; source?: 'BACKUPSET' | 'DATAFILECOPY'; until?: { scn?: number; time?: string; sequence?: number } }): RmanJob {
     const params: Record<string, string> = { blockScope: opts.scope };
     if (opts.fileNo !== undefined) params.fileNo = String(opts.fileNo);
+    if (opts.fileNos !== undefined) params.fileNos = opts.fileNos.join(',');
+    if (opts.tag !== undefined) params.fromTag = opts.tag;
+    if (opts.source !== undefined) params.blockSource = opts.source;
+    if (opts.until?.scn !== undefined) params.untilScn = String(opts.until.scn);
+    if (opts.until?.time !== undefined) params.untilTime = opts.until.time;
+    if (opts.until?.sequence !== undefined) params.untilSequence = String(opts.until.sequence);
     if (opts.block  !== undefined) params.block  = String(opts.block);
     return _make('BLOCK_RECOVER', [], params);
   },

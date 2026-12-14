@@ -1876,7 +1876,7 @@ describe('Oracle — USING and NATURAL join column deduplication', () => {
 
   // 246. NATURAL JOIN deduplicates all common columns
   it('NATURAL JOIN allows unqualified reference to common col', () => {
-    const result = exec('SELECT DEPARTMENT_ID FROM HR.EMPLOYEES NATURAL JOIN HR.DEPARTMENTS WHERE EMPLOYEE_ID = 100');
+    const result = exec('SELECT DEPARTMENT_ID FROM HR.EMPLOYEES NATURAL LEFT JOIN HR.DEPARTMENTS WHERE EMPLOYEE_ID = 100');
     expect(result.rows[0][0]).toBe(90);
   });
 

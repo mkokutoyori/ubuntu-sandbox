@@ -251,7 +251,7 @@ export class LinuxServer extends LinuxMachine {
     });
     subShell.dispose();
     const output = out.join('\n');
-    const exitCode = /RMAN-\d|ORA-\d/.test(output) ? 1 : 0;
+    const exitCode = /RMAN-00571|ORA-\d/.test(output) ? 1 : 0;
     if (invocation.logFile === null) return { output, exitCode };
     const user = this.executor.ctx();
     vfs.writeFile(vfs.normalizePath(invocation.logFile, cwd), `${output}\n`, user.uid, user.gid, user.umask, invocation.appendToLog);

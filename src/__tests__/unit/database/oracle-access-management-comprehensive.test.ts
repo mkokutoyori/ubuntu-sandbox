@@ -629,7 +629,7 @@ describe('10. Object lifecycle in HR schema', () => {
     { sql: 'CREATE PUBLIC SYNONYM audit_view FOR hr.v_recent_audits;',                                                      want: /Synonym created\./i },
     // ALTER TABLE
     { sql: 'ALTER TABLE hr.test_audit ADD (severity NUMBER(3));',                                                           want: /Table altered\./i },
-    { sql: 'ALTER TABLE hr.test_audit MODIFY (payload VARCHAR2(8000));',                                                    want: /ORA-30556/i },
+    { sql: 'ALTER TABLE hr.test_audit MODIFY (payload VARCHAR2(8000));',                                                    want: /ORA-14691/i },
     { sql: 'ALTER TABLE hr.test_audit ADD CONSTRAINT chk_severity CHECK (severity BETWEEN 0 AND 10);',                      want: /Table altered\./i },
     { sql: 'ALTER TABLE hr.test_audit RENAME COLUMN payload TO event_body;',                                                want: /Table altered\./i },
     // FK to a real table.
@@ -747,7 +747,7 @@ describe('12. Object-access enforcement under non-SYS sessions', () => {
     { sql: 'CONNECT alice/ReturnPwd1#@orcl',                                                            want: /\bConnected\b/i },
     { sql: 'SELECT COUNT(*) FROM hr.employees;',                                                        want: /^\s*[1-9]\d*\s*$/m },
     { sql: 'SELECT first_name FROM hr.employees WHERE ROWNUM <= 1;',                                    want: /\bFIRST_NAME\b/i },
-    { sql: "INSERT INTO hr.employees (employee_id, first_name) VALUES (999, 'Z');",                     want: /ORA-41900/ },
+    { sql: "INSERT INTO hr.employees (employee_id, first_name) VALUES (999, 'Z');",                     want: /ORA-01031/ },
     // Bob has SELECT ANY TABLE + targeted DML on HR.EMPLOYEES.
     { sql: 'CONNECT bob/Welcome1#@orcl',                                                                want: /\bConnected\b/i },
     { sql: 'SELECT COUNT(*) FROM hr.employees;',                                                        want: /^\s*[1-9]\d*\s*$/m },
@@ -768,14 +768,14 @@ describe('12. Object-access enforcement under non-SYS sessions', () => {
     // Carol — SELECT only, no UPDATE.
     { sql: 'CONNECT carol/Welcome1#@orcl',                                                              want: /\bConnected\b/i },
     { sql: 'SELECT COUNT(*) FROM hr.employees;',                                                        want: /^\s*[1-9]\d*\s*$/m },
-    { sql: 'UPDATE hr.employees SET salary = 1 WHERE ROWNUM = 1;',                                     want: /ORA-41900/ },
+    { sql: 'UPDATE hr.employees SET salary = 1 WHERE ROWNUM = 1;',                                     want: /ORA-01031/ },
     // dev_team has column-level SELECT on employee_id + first_name only.
     { sql: 'CONNECT dev_team/DevTeam1#@orcl',                                                           want: /\bConnected\b/i },
     { sql: 'SELECT employee_id, first_name FROM hr.employees FETCH FIRST 3 ROWS ONLY;',                 want: /\bFIRST_NAME\b/i },
     // dev_team has only column-level SELECT on (employee_id, first_name),
     // plus the PUBLIC grant on four others. SALARY is in neither, so the
     // projection is refused.
-    { sql: 'SELECT salary FROM hr.employees FETCH FIRST 1 ROW ONLY;',                                   want: /ORA-41900/ },
+    { sql: 'SELECT salary FROM hr.employees FETCH FIRST 1 ROW ONLY;',                                   want: /ORA-01031/ },
     // app_user — UNLIMITED TABLESPACE + write_role.
     { sql: 'CONNECT app_user/App1#@orcl',                                                               want: /\bConnected\b/i },
     { sql: 'CREATE TABLE app_user.demo (x NUMBER);',                                                    want: /Table created\./i },
@@ -784,7 +784,7 @@ describe('12. Object-access enforcement under non-SYS sessions', () => {
     // column grant on (employee_id, first_name, last_name, email).
     // `SELECT *` reaches past it, so it is refused as a whole rather
     // than quietly pruned to the four granted columns.
-    { sql: 'SELECT * FROM hr.employees FETCH FIRST 1 ROW ONLY;',                                        want: /ORA-41900/ },
+    { sql: 'SELECT * FROM hr.employees FETCH FIRST 1 ROW ONLY;',                                        want: /ORA-01031/ },
     // PUBLIC SELECT on HR.REGIONS — readonly user can see it.
     { sql: 'CONNECT readonly/ReadOnly1#@orcl',                                                          want: /\bConnected\b/i },
     { sql: 'SELECT region_name FROM hr.regions ORDER BY region_id;',                                    want: /\bEurope\b/i },
@@ -1389,7 +1389,7 @@ describe('24. SYSDATE / TIMESTAMP arithmetic across views', () => {
 describe('25. SYS_CONTEXT and USERENV', () => {
   it.each<Case>([
     // Authentication-related attributes — concrete expected token sets.
-    { sql: "SELECT SYS_CONTEXT('USERENV','AUTHENTICATION_TYPE') FROM dual;",          want: /\b(DATABASE|EXTERNAL|GLOBAL|OS|SYSDBA)\b/i },
+    { sql: "SELECT SYS_CONTEXT('USERENV','AUTHENTICATION_METHOD') FROM dual;",          want: /\b(DATABASE|EXTERNAL|GLOBAL|OS|SYSDBA)\b/i },
     { sql: "SELECT SYS_CONTEXT('USERENV','AUTHENTICATED_IDENTITY') FROM dual;",       want: /\S/ },
     { sql: "SELECT SYS_CONTEXT('USERENV','BG_JOB_ID') FROM dual;",                    want: /\b(\d+|)\b/ },
     { sql: "SELECT SYS_CONTEXT('USERENV','CLIENT_IDENTIFIER') FROM dual;",            want: /\b\S*\b/ },

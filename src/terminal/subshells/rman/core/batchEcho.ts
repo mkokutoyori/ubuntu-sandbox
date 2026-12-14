@@ -2,13 +2,14 @@ import { rmanErrorCode } from './RmanMessages';
 
 const COLUMN = /column (\d+)/;
 
-const READS_ONE_TOKEN_AHEAD = /^(?:(?:restore|recover|validate|switch|backup)\s+database|(?:print|replace)\s+script|report\s+need\s+backup|configure\s+device\s+type|crosscheck\s+(?:backupset|backuppiece|copy)|delete\s+(?:backuppiece|controlfilecopy))\s+$/i;
+const READS_ONE_TOKEN_AHEAD = /^(?:(?:restore|recover|validate|switch|backup)\s+database|(?:print|replace)\s+script|report\s+need\s+backup|configure\s+device\s+type|show\s+default\s+device\s+type|crosscheck\s+(?:backupset|backuppiece|copy)|delete\s+(?:backuppiece|controlfilecopy))\s+$/i;
 const TOKEN = /^(?:;|'[^']*'?|"[^"]*"?|[^\s;]+)/;
 
 export function echoedCommand(line: string, output: readonly string[]): string {
   const text = line.trim();
   const connect = /^(CONNECT\s+(?:TARGET|CATALOG|AUXILIARY))\s+\S/i.exec(text);
   if (connect !== null) return `${connect[1]} *`;
+  if (/^ALLOCATE\b/i.test(text)) return text.replace(/\b(CONNECT)\s+(?:'[^']*'|"[^"]*")/i, '$1 *');
   const parsing = output.some(entry => rmanErrorCode(entry) === 558);
   const column = parsing ? COLUMN.exec(output.find(entry => rmanErrorCode(entry) === 1007) ?? '') : null;
   if (column === null) return text;

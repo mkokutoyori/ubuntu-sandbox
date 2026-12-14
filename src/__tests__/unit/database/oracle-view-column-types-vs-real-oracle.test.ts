@@ -62,7 +62,7 @@ describe('declared column types of the V$, GV$ and SYS. views', () => {
     expect(out.slice(1, 3)).toEqual(['INSTANCE_NAME    STATUS', '---------------- ------------']);
   });
   it('V$DATAFILE and V$LOG declare NUMBER without precision and STATUS VARCHAR2(16)', async () => {
-    expect(flat(await sql('DESC v$datafile'))).toMatch(/ FILE# NUMBER NAME VARCHAR2\(513\) TS# NUMBER /);
+    expect(flat(await sql('DESC v$datafile'))).toMatch(/ FILE# NUMBER CREATION_CHANGE# NUMBER CREATION_TIME DATE TS# NUMBER /);
     expect(flat(await sql('DESC v$log'))).toMatch(/ STATUS VARCHAR2\(16\) /);
   });
   it('GV$INSTANCE starts with INST_ID NUMBER and keeps the V$ lengths', async () => {

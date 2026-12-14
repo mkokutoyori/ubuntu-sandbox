@@ -413,6 +413,7 @@ export class InstanceAdminExecutor {
     if (stmt.size === '' && stmt.datafile !== '') {
       throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_01119), [oracleError(ORACLE_ERRORS.ORA_01119, stmt.datafile), oracleError(ORACLE_ERRORS.ORA_17610, stmt.datafile), ORACLE_ERRORS.ORA_27037, 'Linux-x86_64 Error: 2: No such file or directory', 'Additional information: 7'].join('\n').replace(/^ORA-\d+: /, ''));
     }
+    const blockSize = this.tablespaceBlockSize(stmt.blockSize);
     const bigfile = stmt.bigfile ?? false;
     if (type === 'PERMANENT' && parseSize(stmt.size) < (bigfile ? BIGFILE_MINIMUM_BLOCKS : SMALLFILE_MINIMUM_BLOCKS) * TABLESPACE_BLOCK_SIZE) throw oracleFailure(ORACLE_ERRORS.ORA_03214);
     const datafiles = [{
@@ -425,7 +426,7 @@ export class InstanceAdminExecutor {
       type,
       status: 'ONLINE',
       datafiles,
-      blockSize: 8192,
+      blockSize,
       bigfile,
       logging: stmt.logging,
       extentManagement: stmt.extentManagement,
@@ -446,10 +447,25 @@ export class InstanceAdminExecutor {
     return emptyResult('Tablespace created.');
   }
 
+  private tablespaceBlockSize(text: string | undefined): number {
+    const configured = Number(this.instance.getParameter('db_block_size') ?? TABLESPACE_BLOCK_SIZE);
+    if (text === undefined) return configured;
+    const match = /^(\d+)([kK]?)$/.exec(text);
+    if (match === null) throw oracleFailure(ORACLE_ERRORS.ORA_27035);
+    const size = Number(match[1]) * (match[2] === '' ? 1 : 1024);
+    if (size < 2048 || size > 32768) throw oracleFailure(ORACLE_ERRORS.ORA_00382, String(size));
+    if ((size & (size - 1)) !== 0) throw oracleFailure(ORACLE_ERRORS.ORA_25157, String(size));
+    const cacheSet = Number(this.instance.getParameter(`db_${size / 1024}k_cache_size`) ?? 0) > 0;
+    if (size !== configured && !cacheSet) throw oracleFailure(ORACLE_ERRORS.ORA_29339, String(size));
+    return size;
+  }
+
   executeDropTablespace(stmt: DropTablespaceStatement): ResultSet {
     const ts = this.storage.getTablespace(stmt.name);
     if (!ts) throw new OracleError(959, `tablespace '${stmt.name.toUpperCase()}' does not exist`);
     if (ts.name === 'SYSTEM') throw oracleFailure(ORACLE_ERRORS.ORA_01550);
+    if (ts.name === this.instance.getDefaultTablespace('PERMANENT')) throw oracleFailure(ORACLE_ERRORS.ORA_12919);
+    if (ts.name === this.instance.getDefaultTablespace('TEMPORARY')) throw oracleFailure(ORACLE_ERRORS.ORA_12906);
     const datafiles = ts.datafiles.map(d => d.path);
     const type: 'PERMANENT' | 'TEMPORARY' | 'UNDO' = ts.type ?? 'PERMANENT';
     const contents = this.storage.getAllTables().filter(t => this.storage.tablespaceOf(t) === ts.name);

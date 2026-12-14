@@ -70,6 +70,7 @@ const REPLAYS: readonly Replay[] = [
     known: {
       21: 'COMMON and INHERITED are YES in a pluggable database',
       27: 'INACTIVE_ACCOUNT_TIME default is 365 in 23ai, UNLIMITED in 19c',
+      26: 'PASSWORD_ROLLOVER_TIME is listed by 23ai and absent from 19.9',
       30: 'SESSION_ROLES of SYS after ALTER SESSION SET CONTAINER',
     },
   },
@@ -120,7 +121,10 @@ const REPLAYS: readonly Replay[] = [
   },
   {
     name: 'DBMS_NETWORK_ACL_ADMIN', fixture: networkAclAdmin as unknown as Fixture,
-    known: { 19: 'the harness drops the blank line of a NULL result on the reference, the simulator keeps the row' },
+    known: {
+      15: 'the reference is 23ai: PRIVATE_TARGET is a column of its DBA_HOST_ACES, the 19c view has none',
+      19: 'the harness drops the blank line of a NULL result on the reference, the simulator keeps the row',
+    },
   },
   {
     name: 'application roles and roles granted to code', fixture: applicationRoles as unknown as Fixture,
@@ -128,7 +132,7 @@ const REPLAYS: readonly Replay[] = [
   },
   {
     name: 'security feature dictionary views', fixture: securityFeatureViews as unknown as Fixture,
-    known: {},
+    known: { 12: 'the reference is 23ai: its DBA_XS_USERS carries columns the 19c view does not have' },
   },
   {
     name: 'schema privileges', fixture: schemaPrivileges as unknown as Fixture,

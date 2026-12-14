@@ -7,7 +7,7 @@ import { oracleVarchar2, oracleNumber } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
 
 const UNIT_START = /^\s*create\s+(?:or\s+replace\s+)?(?:(?:non)?editionable\s+)?/i;
-const OWNER_PREFIX = /^((?:procedure|function|package(?:\s+body)?)\s+)(\w+\s*\.\s*)/i;
+const OWNER_PREFIX = /^((?:procedure|function|package(?:\s+body)?)\s+)("?[\w$#]+"?\s*\.\s*)/i;
 
 export function dictionarySourceLines(sourceLines: readonly string[]): string[] {
   const lines = sourceLines.map(line => line.replace(/\s+$/, ''));
@@ -23,7 +23,7 @@ const ORIGIN_CON_ID = 1;
 registerView({
   name: 'DBA_SOURCE',
   comment: 'PL/SQL source code',
-  query({ catalog, storage }) {
+  query({ catalog, storage, instance }) {
     const rows: (string | number)[][] = [];
     for (const u of catalog.getStoredUnits()) {
       const lines = dictionarySourceLines(u.sourceLines);
@@ -35,6 +35,12 @@ registerView({
       if (!trigger.sourceText) continue;
       const lines = dictionarySourceLines(trigger.sourceText.replace(/;\s*$/, '').split('\n'));
       for (let i = 0; i < lines.length; i++) rows.push([trigger.schema, trigger.name, 'TRIGGER', i + 1, lines[i], ORIGIN_CON_ID]);
+    }
+    for (const type of [...instance.types.getObjectTypes(), ...instance.types.getCollectionTypes()]) {
+      const written = instance.types.getSource(type.owner, type.typeName);
+      if (written === undefined) continue;
+      const lines = dictionarySourceLines(written.split('\n'));
+      for (let i = 0; i < lines.length; i++) rows.push([type.owner, type.typeName, 'TYPE', i + 1, lines[i], ORIGIN_CON_ID]);
     }
     return queryResult(
       [

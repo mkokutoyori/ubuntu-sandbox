@@ -137,6 +137,7 @@ export interface CastExpr extends ASTNode {
   expr: Expression;
   targetType: TypeSpec;
   conversionDefault?: Expression;
+  validate?: { format?: Expression; nlsParams?: Expression };
 }
 
 export interface SequenceExpr extends ASTNode {
@@ -244,6 +245,7 @@ export interface SubqueryTableRef extends ASTNode {
 export interface JoinClause extends ASTNode {
   type: 'JoinClause';
   joinType: 'INNER' | 'LEFT' | 'RIGHT' | 'FULL' | 'CROSS' | 'NATURAL';
+  natural?: boolean;
   table: TableReference;
   on?: Expression;
   using?: string[];
@@ -288,6 +290,8 @@ export interface CTEDefinition extends ASTNode {
   name: string;
   columns?: string[];
   query: SelectStatement;
+  search?: { breadthFirst: boolean; keys: OrderByItem[]; setName: string; setOffset: number };
+  cycle?: { columns: string[]; columnOffsets: number[]; setName: string; markValue: Expression; defaultValue: Expression };
 }
 
 // ── Hierarchical Query (Oracle) ─────────────────────────────────────
@@ -419,6 +423,14 @@ export interface InsertStatement extends ASTNode {
   values?: Expression[][];
   query?: SelectStatement;
   returning?: ReturningClause;
+  errorLogging?: ErrorLoggingClause;
+}
+
+export interface ErrorLoggingClause {
+  table?: { schema?: string; name: string; offset: number };
+  tag?: Expression;
+  rejectLimit: number | 'UNLIMITED';
+  rejectLimitOffset: number;
 }
 
 export interface UpdateStatement extends ASTNode {
@@ -883,6 +895,7 @@ export interface CreateTablespaceStatement extends ASTNode {
   allocationType?: 'SYSTEM' | 'UNIFORM' | 'USER';
   encrypted?: boolean;
   bigfile?: boolean;
+  blockSize?: string;
 }
 
 export interface DropTablespaceStatement extends ASTNode {
@@ -1104,6 +1117,7 @@ export interface AlterSequenceStatement extends ASTNode {
   cycle?: boolean;
   order?: boolean;
   conflictingOrderAt?: number;
+  restart?: { startWith?: number };
 }
 
 // ── ALTER INDEX ─────────────────────────────────────────────────────

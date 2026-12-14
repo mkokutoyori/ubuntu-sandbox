@@ -4,6 +4,8 @@ export const STATISTICAL_AGGREGATES: ReadonlySet<string> = new Set([
   'PERCENTILE_CONT', 'PERCENTILE_DISC',
 ]);
 
+export const HYPOTHETICAL_AGGREGATES: ReadonlySet<string> = new Set(['RANK', 'DENSE_RANK', 'PERCENT_RANK', 'CUME_DIST']);
+
 const PAIR_AGGREGATES: ReadonlySet<string> = new Set(['CORR', 'COVAR_POP', 'COVAR_SAMP', 'REGR_SLOPE', 'REGR_INTERCEPT', 'REGR_COUNT', 'REGR_R2', 'REGR_AVGX', 'REGR_AVGY', 'REGR_SXX', 'REGR_SYY', 'REGR_SXY']);
 
 export function isPairAggregate(name: string): boolean {

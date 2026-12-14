@@ -30,10 +30,11 @@ export function findObsolescence(
   const decidedData = decided.filter(set => !holdsLogs(set));
   const doomed = new Set(decidedData.map(set => set.bsKey));
   const floor = recoveryFloorScn(sets.filter(set => !doomed.has(set.bsKey) && !holdsLogs(set) && set.datafiles.length > 0));
-  const unneeded = (set: BackupSet): boolean => floor > 0 && !isKept(set, nowMs) && (set.archivedLogs ?? []).every(entry => entry.nextScn <= floor);
+  const windowEdge = policy.kind === 'recovery_window' ? nowMs - (policy.value ?? 0) * 86_400_000 : Infinity;
+  const unneeded = (set: BackupSet): boolean => floor > 0 && !isKept(set, nowMs) && set.completionTime < windowEdge && (set.archivedLogs ?? []).every(entry => entry.nextScn <= floor);
   const obsoleteLogSets = sets.filter(set => holdsLogs(set) && unneeded(set));
   return {
     sets: [...decidedData, ...obsoleteLogSets].sort(byTime),
-    logs: floor > 0 ? logs.filter(log => log.expired !== true && log.nextScn <= floor) : [],
+    logs: floor > 0 ? logs.filter(log => log.expired !== true && log.nextScn <= floor && (log.nextTime ?? 0) < windowEdge) : [],
   };
 }

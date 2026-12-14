@@ -263,6 +263,7 @@ export class SecurityDclExecutor {
     if (stmt.codeGrantee) return this.grantRolesToCode(stmt);
     const grantees = this.granteesOf(stmt);
     // Oracle refuses the entire statement with ORA-01917 if any name is wrong.
+    if (!stmt.objectName && stmt.objectType !== 'DIRECTORY') this.assertKnownPrivilegeNames(this.expandSystemPrivileges(stmt.privileges).map(e => e.name));
     this.privileges.assertGranteesExist(grantees);
     if (stmt.objectType === 'DIRECTORY') {
       const dirName = stmt.objectName!.toUpperCase();
@@ -396,7 +397,7 @@ export class SecurityDclExecutor {
     if (stmt.codeGrantee) return this.revokeRolesFromCode(stmt);
     if (stmt.onSchema) return this.revokeOnSchema(stmt);
     const grantees = this.granteesOf(stmt);
-    // ORA-01917 stops the whole statement before any mutation, matching Oracle.
+    if (!stmt.objectName && stmt.objectType !== 'DIRECTORY') this.assertKnownPrivilegeNames(this.expandSystemPrivileges(stmt.privileges).map(e => e.name));
     this.privileges.assertGranteesExist(grantees);
     if (stmt.objectType === 'DIRECTORY') {
       const dirName = stmt.objectName!.toUpperCase();
@@ -456,6 +457,7 @@ export class SecurityDclExecutor {
           }
         }
       }
+      catalog.invalidateDependentUnitsOwnedBy(schema, objectName, grantees);
     } else {
       const expanded = this.expandSystemPrivileges(stmt.privileges);
       this.assertKnownPrivilegeNames(expanded.map(e => e.name));
@@ -737,7 +739,7 @@ export class SecurityDclExecutor {
     });
     const schema = resolved.schema;
     // Commenting on a foreign schema requires COMMENT ANY TABLE.
-    this.privileges.requireTableOperation(schema, resolved.name, 'COMMENT ANY TABLE', [], 'COMMENT');
+    this.privileges.requireTableOperation(schema, resolved.name, 'COMMENT ANY TABLE', []);
     const tableName = resolved.name;
     const meta = this.storage.getTableMeta(schema, tableName);
     if (meta == null && !this.grantableObjectExists(schema, tableName)) throw missingRelation();

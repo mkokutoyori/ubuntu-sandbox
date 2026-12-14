@@ -90,7 +90,7 @@ export function resolveFormatSpec(format: string, ctx: FormatSpecContext): strin
         case '%t': return backupSetTimestamp(at);
         case '%T': return compactDate(at);
         case '%u': return u;
-        case '%U': return `${u}_${ctx.pieceNumber}_${ctx.copyNumber}`;
+        case '%U': return `${u}_${ctx.setNumber}_${ctx.pieceNumber}_${ctx.copyNumber}`;
         case '%Y': return String(at.getFullYear());
         default:   return token;
       }

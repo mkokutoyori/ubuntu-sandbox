@@ -48,15 +48,18 @@ export class InMemoryRmanCatalog implements IRmanCatalogRepository {
     const str = pieceKeyStr(key);
     const p = this._pieces.get(str);
     if (!p) return err({ code: 'BACKUP_KEY_NOT_FOUND', message: `Piece ${str} not found`, key: str });
-    this._pieces.set(str, { ...p, status: 'EXPIRED' });
+    const expired = { ...p, status: 'EXPIRED' as const };
+    this._pieces.set(str, expired);
+    const owner = this._sets.get(key.bsKey);
+    if (owner !== undefined) this._sets.set(key.bsKey, Object.freeze({ ...owner, pieces: Object.freeze(owner.pieces.map(piece => (pieceKeyStr(piece.key) === str ? Object.freeze(expired) : piece))) }));
     this._changes$.next({ type: 'CATALOG_UPDATED', operation: 'EXPIRE', key });
     return ok(undefined);
   }
 
-  setSetStatus(bsKey: number, status: 'AVAILABLE' | 'UNAVAILABLE'): Result<void, RmanError> {
+  setSetStatus(bsKey: number, status: 'AVAILABLE' | 'UNAVAILABLE', bpKeys?: ReadonlyArray<number>): Result<void, RmanError> {
     const set = this._sets.get(bsKey);
     if (!set) return err({ code: 'BACKUP_KEY_NOT_FOUND', message: `BS ${bsKey} not found`, key: String(bsKey) });
-    const newPieces = set.pieces.map(p => Object.freeze({ ...p, status }));
+    const newPieces = set.pieces.map(p => (bpKeys === undefined || bpKeys.includes(p.key.bpKey) ? Object.freeze({ ...p, status }) : p));
     for (const p of newPieces) this._pieces.set(pieceKeyStr(p.key), p);
     this._sets.set(bsKey, Object.freeze({ ...set, pieces: Object.freeze(newPieces) }));
     for (const p of newPieces) {

@@ -142,6 +142,46 @@ export function listCopyTailError(statement: string): RmanError | null {
   return controlfileCopies === null ? null : wordError(controlfileCopies[1], 'tag, double-quoted-string, integer, single-quoted-string', controlfileCopies[0].length - controlfileCopies[1].length + 1);
 }
 
+export function switchDatafileOutsideBlockError(statement: string): RmanError | null {
+  const text = statement.trim().replace(/;$/, '');
+  const bare = /^SWITCH\s+DATAFILE\s+\d+(?:\s*,\s*\d+)*$/i.exec(text);
+  if (bare !== null) return identifierError(';', 'to, comma', text.length + 1);
+  const all = /^SWITCH\s+DATAFILE\s+(ALL)$/i.exec(text);
+  return all === null ? null : wordError(all[1], 'double-quoted-string, integer, single-quoted-string', text.length - all[1].length + 1);
+}
+
+const BLOCKRECOVER_WORDS = 'allow, archivelog, auxiliary, check, clear, corruption, datafile, datapump, delete, drop, dump, exclude, file_name_convert, from, frompreplugin, from service, nonlogged, noparallel, noredo, notableimport, parallel, pfile, plugin dblink, plugin file, preview, remap, restore, section, skip offline, skip readonly, tablespace, test, to, undo, using, validate, comma, ;';
+const BLOCKRECOVER_FROM_WORDS = 'allow, archivelog, auxiliary, check, clear, datapump, delete, drop, dump, exclude, file_name_convert, from, frompreplugin, from service, nonlogged, noparallel, noredo, notableimport, parallel, pfile, plugin dblink, plugin file, preview, remap, restore, section, skip offline, skip readonly, test, undo, using, validate, comma, ;';
+
+export function blockrecoverTailError(statement: string): RmanError | null {
+  const text = statement.trim().replace(/;$/, '');
+  const end = text.length + 1;
+  if (/^BLOCKRECOVER\s+DATAFILE\s+\d+\s+BLOCK$/i.test(text)) return identifierError(';', 'integer', end);
+  if (/^BLOCKRECOVER\s+DATAFILE\s+\d+\s+BLOCK\s+\d+\s+FROM\s+TAG$/i.test(text)) return identifierError(';', 'like, double-quoted-string, identifier, single-quoted-string, ', end);
+  const plain = /^BLOCKRECOVER\s+DATAFILE\s+\d+\s+BLOCK\s+\d+\s+([A-Za-z_]\w*)$/i.exec(text);
+  const fromSet = /^BLOCKRECOVER\s+DATAFILE\s+\d+\s+BLOCK\s+\d+\s+FROM\s+BACKUPSET\s+([A-Za-z_]\w*)$/i.exec(text);
+  const found = fromSet ?? plain;
+  if (found === null) return null;
+  const list = fromSet === null ? BLOCKRECOVER_WORDS : BLOCKRECOVER_FROM_WORDS;
+  if (list.split(',').map(item => item.trim().split(/\s+/)[0]).includes(found[1].toLowerCase())) return null;
+  return wordError(found[1], list, end - found[1].length);
+}
+
+const VALIDATE_AFTER_SECTION_SIZE_WORDS = 'check, device, from, g, k, mirror, m, noexclude, nonlogged, section, skip offline, skip readonly, skipinaccessible, ;';
+
+export function validateSectionTailError(statement: string): RmanError | null {
+  const text = statement.trim().replace(/;$/, '');
+  const end = text.length + 1;
+  if (/^VALIDATE\s+DATAFILE\s+\d+\s+SECTION\s+SIZE$/i.test(text)) return identifierError(';', 'integer, ', end);
+  const glued = /^VALIDATE\s+DATAFILE\s+\d+\s+SECTION\s+(\d+)\S*$/i.exec(text);
+  if (glued !== null) return identifierError('integer', 'size', text.length - glued[0].split(/\s+/).pop()!.length + 1);
+  const bad = /^VALIDATE\s+DATAFILE\s+\d+\s+SECTION\s+SIZE\s+\d+([A-Za-z_]\w*)$/i.exec(text);
+  if (bad !== null && !['g', 'k', 'm'].includes(bad[1].toLowerCase())) return wordError(bad[1], VALIDATE_AFTER_SECTION_SIZE_WORDS, end - bad[1].length);
+  const checked = /^VALIDATE\s+CHECK\s+LOGICAL\s+DATAFILE\s+\d+\s+(SECTION)\b/i.exec(text);
+  if (checked !== null) return identifierError('section', 'block, include, plus, comma, ;', checked[0].length - checked[1].length + 1);
+  return null;
+}
+
 export function recoverableArchivelogTailError(statement: string): RmanError | null {
   const head = /^LIST\s+RECOVERABLE\s+ARCHIVELOG\s+ALL\s+([^\s;]+)/i.exec(statement.trim());
   return head === null ? null : wordError(head[1], ';', head[0].length - head[1].length + 1);
@@ -303,8 +343,65 @@ function wordError(word: string, list: string, column: number): RmanError {
   return identifierError(known ? word.toLowerCase() : 'identifier', list, column, known ? undefined : word);
 }
 
+const ALLOCATE_CHANNEL_OPTIONS = 'auxiliary, connect, format, input, maxopenfiles, maxpiecesize, parms, rate, send, to, ;';
+const ALLOCATE_CHANNEL_VALUED = new Set(['connect', 'format', 'input', 'maxopenfiles', 'maxpiecesize', 'parms', 'rate', 'send', 'to']);
+
+export function allocateChannelOptionError(statement: string): RmanError | null {
+  const text = statement.trim().replace(/;$/, '');
+  const head = /^ALLOCATE\s+(?:AUXILIARY\s+)?CHANNEL\s+\S+\s+DEVICE\s+TYPE\s+(?:DISK|SBT)\b/i.exec(text);
+  if (head === null) return null;
+  const tail = text.slice(head[0].length);
+  const tokens = [...tail.matchAll(/'[^']*'|"[^"]*"|\S+/g)];
+  for (let index = 0; index < tokens.length; index++) {
+    const word = tokens[index][0];
+    const column = head[0].length + tokens[index].index! + 1;
+    if (!ALLOCATE_CHANNEL_VALUED.has(word.toLowerCase())) return wordError(word, ALLOCATE_CHANNEL_OPTIONS, column);
+    const value = tokens[index + 1];
+    if (value === undefined) return word.toLowerCase() === 'maxpiecesize' ? identifierError(';', 'integer, ', text.length + 1) : null;
+    index++;
+  }
+  return null;
+}
+
+const LIST_AFTER_DATABASE_SCOPE = 'application, archivelog, backed, by, completed, controlfile, database, database root, datafile, device, foreign, for, guid, like, plugin file, pluggable, raftlog, recoverable, root, skip, spfile, summary, tablespace, tag, double-quoted-string, identifier, single-quoted-string, ;';
+const LIST_BACKUP_AFTER_DATAFILE_NUMBER = 'application, archivelog, backed, by, completed, controlfile, database, database root, datafile, device, foreign, for, guid, like, plugin file, pluggable, raftlog, recoverable, spfile, summary, tablespace, tag, comma, ;';
+const LIST_BACKUP_AFTER_TABLESPACE_NAME = 'application, archivelog, backed, by, completed, controlfile, database, database root, datafile, device, foreign, for, guid, like, plugin file, pluggable, raftlog, recoverable, spfile, summary, tablespace, tag, colon, comma, ;';
+const LIST_COPY_AFTER_DATAFILE_NUMBER = 'application, archivelog, backed, completed, controlfile, database, database root, datafile, device, foreign, for, guid, like, plugin file, pluggable, raftlog, recoverable, spfile, tablespace, tag, comma, ;';
+
+export function listScopeStrayError(statement: string): RmanError | null {
+  const text = statement.trim().replace(/;$/, '');
+  const notBackedUp = /^LIST\s+BACKUP\s+OF\s+DATABASE\s+(NOT)\b/i.exec(text);
+  if (notBackedUp !== null) return identifierError('not', LIST_AFTER_DATABASE_SCOPE, notBackedUp[0].length - notBackedUp[1].length + 1);
+  const datafile = /^LIST\s+(BACKUP|COPY)\s+OF\s+DATAFILE\s+\d+\s+(\d+)\b/i.exec(text);
+  if (datafile !== null) return identifierError('integer', datafile[1].toUpperCase() === 'BACKUP' ? LIST_BACKUP_AFTER_DATAFILE_NUMBER : LIST_COPY_AFTER_DATAFILE_NUMBER, datafile[0].length - datafile[2].length + 1);
+  const tablespace = /^LIST\s+BACKUP\s+OF\s+TABLESPACE\s+\S+\s+(\d+)\b/i.exec(text);
+  return tablespace === null ? null : identifierError('integer', LIST_BACKUP_AFTER_TABLESPACE_NAME, tablespace[0].length - tablespace[1].length + 1);
+}
+
+const AFTER_DATABASE_NAME_WORDS: Readonly<Record<string, string>> = {
+  'RESTORE': 'allforeign, application, archivelog, asdecrypted, asencrypted, backupset, channel, check, controlfile, database, database root, datafile, device, dump, exclude, farsync, file_name_convert, file, force, foreign, from, frompreplugin, from service, high, plugin dblink, plugin file, pluggable, preview, primary, raftlog, section, skip preplugin, skip readonly, skip, spfile, standby, tablespace, to restore point, transport file, transport list, until restore point, until, using, validate, xml file, comma, (, ;',
+  'RECOVER': 'allow, application, archivelog, auxiliary, check, clear, database, database root, datapump, delete, drop, dump, exclude, file_name_convert, from, fromforeign, frompreplugin, from service, high, nonlogged, noparallel, noredo, notableimport, parallel, pfile, plugin dblink, plugin file, pluggable, preview, remap, restore, section, skip offline, skip readonly, skip, snapshot, tablespace, test, to restore point, undo, until restore point, until, using, validate, comma, ;',
+  'VALIDATE': 'check, device, from, include, mirror, noexclude, nonlogged, plus, section, skip offline, skip readonly, skipinaccessible, comma, ;'
+};
+
+export function databaseNameStrayError(statement: string): RmanError | null {
+  const text = statement.trim().replace(/;$/, '');
+  const head = /^(RESTORE|RECOVER|VALIDATE)\s+DATABASE\s+([A-Za-z_][\w$#]*)\s+([^\s;]+)/i.exec(text);
+  if (head === null) return null;
+  const verb = head[1].toUpperCase();
+  const list = AFTER_DATABASE_NAME_WORDS[verb];
+  if (KNOWN_KEYWORDS.has(head[2].toLowerCase()) || list.split(', ').includes(head[3].toLowerCase())) return null;
+  return wordError(head[3], list, head[0].length - head[3].length + 1);
+}
+
+export function catalogTagError(statement: string): RmanError | null {
+  const text = statement.trim().replace(/;$/, '');
+  const head = /^CATALOG\s+(?:BACKUPPIECE|CONTROLFILECOPY)\s+'[^']+'(?:\s*,\s*'[^']+')*\s+(TAG)\b/i.exec(text);
+  return head === null ? null : wordError(head[1], 'comma, ;', head[0].length - head[1].length + 1);
+}
+
 export function statementGateError(statement: string): RmanError | null {
-  return controlfileCopyKeywordError(statement) ?? showTrailingError(statement) ?? configureSyntaxError(statement) ?? untilClauseError(statement) ?? backupStrayWordError(statement) ?? strayWordAfterPrefixError(statement);
+  return catalogTagError(statement) ?? allocateChannelOptionError(statement) ?? databaseNameStrayError(statement) ?? listScopeStrayError(statement) ?? controlfileCopyKeywordError(statement) ?? blockrecoverTailError(statement) ?? validateSectionTailError(statement) ?? showTrailingError(statement) ?? configureSyntaxError(statement) ?? untilClauseError(statement) ?? backupStrayWordError(statement) ?? strayWordAfterPrefixError(statement);
 }
 
 function withoutWords(error: RmanError, words: readonly string[]): RmanError {
@@ -395,6 +492,7 @@ export function configureSyntaxError(statement: string): RmanError | null {
   const text = statement.trim();
   const end = text.length + 1;
   const rules: ReadonlyArray<readonly [RegExp, (match: RegExpExecArray) => RmanError]> = [
+    [/^CONFIGURE\s+DEVICE\s+TYPE\s+(?!DISK\b|SBT\b|SBT_TAPE\b)[A-Za-z_]\w*$/i, () => identifierError(';', 'backup, clear, parallelism, sparse', end)],
     [/^CONFIGURE\s+DEVICE\s+TYPE\s+DISK$/i, () => identifierError(';', 'backup, clear, parallelism, sparse', end)],
     [/^CONFIGURE\s+DEVICE\s+TYPE\s+DISK\s+PARALLELISM$/i, () => identifierError(';', 'integer', end)],
     [/^CONFIGURE\s+DEVICE\s+TYPE\s+DISK\s+SPARSE$/i, () => identifierError(';', 'off, on', end)],

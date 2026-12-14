@@ -15,6 +15,8 @@ export class AutomaticChannelSession {
   private maintenance = false;
   private detail = 'channel ORA_DISK_1: SID=100 device type=DISK';
 
+  get isOpen(): boolean { return this.open; }
+
   usesMaintenanceChannel(command: string): boolean { return this.maintenance && MAINTENANCE_CHANNEL_COMMANDS.test(command); }
 
   reset(): void { this.open = false; this.maintenance = false; }

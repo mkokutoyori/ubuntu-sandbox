@@ -233,6 +233,16 @@ export class LinuxRmanContext implements IRmanOracleContext {
     return read.ok ? new TextDecoder().decode(read.value) : null;
   }
 
+  getFlashbackState() {
+    const instance = this._oracle?.instance;
+    const first = instance?.getFlashbackLogs()[0];
+    return { on: instance?.flashbackOn === true, oldestScn: first?.scn, oldestTimeMs: first?.timeMs };
+  }
+
+  flashbackDatabase(target: { readonly kind: 'SCN' | 'TIME'; readonly value: number; readonly before: boolean }): string {
+    return this._oracle?.instance.flashbackDatabase({ kind: target.kind === 'TIME' ? 'TIMESTAMP' : 'SCN', value: target.value, before: target.before }) ?? ORACLE_ERRORS.ORA_01034;
+  }
+
   getRestorePoints() {
     return this._oracle?.instance.getRestorePoints() ?? [];
   }
@@ -451,6 +461,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
         sid:         oracle.instance.config.sid,
         setId:       piece.setId,
         pieceId:     piece.pieceId,
+        copyNo:      piece.copyNo,
         type:        piece.type,
         handle:      piece.handle,
         bytes:       piece.bytes,

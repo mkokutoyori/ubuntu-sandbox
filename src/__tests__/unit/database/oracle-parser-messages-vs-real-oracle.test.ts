@@ -49,7 +49,7 @@ describe('syntax errors', () => {
   it('EXISTS without a parenthesis, UPDATE SET without =, ALTER TABLE ADD alone, MERGE USING alone', async () => {
     expect(await answer('select 1 from dual where exists;')).toBe('ORA-00906: missing left parenthesis');
     expect(await answer('update dual set dummy;')).toBe('ORA-00927: missing equal sign');
-    expect(await answer('alter table dual add;')).toBe('ORA-00931: missing identifier');
+    expect(await answer('alter table dual add;')).toBe('ORA-00904: : invalid identifier');
     expect(await answer('merge into t using;')).toBe('ORA-00903: invalid table name');
   });
 });

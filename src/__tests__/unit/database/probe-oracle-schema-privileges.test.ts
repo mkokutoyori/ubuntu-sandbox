@@ -2,7 +2,7 @@
  * Schema privileges (GRANT <system privilege> ON SCHEMA <schema> TO <grantee>) are enforced, not only listed.
  * Reference: Oracle Database Free 23.26.4 (PDB FREEPDB1), same statements typed in SQL*Plus:
  * a grantee of SELECT ANY TABLE ON SCHEMA zzo reads zzo.t1, gets ORA-00942 on another schema's table, cannot insert
- * (ORA-41900 in 23ai) and gets ORA-00942 again after the REVOKE.
+ * (ORA-01031 in 19c) and gets ORA-00942 again after the REVOKE.
  * Before the change the statement did not parse ("Expected keyword 'TO'"): 1 of the 5 cases falls, the positive read by the grantee.
  * The other four pass either way: the owner reading its own table (witness), and three refusals (another schema, a write, a read after
  * the revoke), which are what a user without the privilege gets. The dictionary side (DBA_SCHEMA_PRIVS, ORA-25705, ORA-25709,

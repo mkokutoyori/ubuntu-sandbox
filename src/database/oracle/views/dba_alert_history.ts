@@ -18,9 +18,8 @@ registerView({
     runtime.alertEntries.forEach((e, idx) => {
       rows.push([
         idx + 1, /ORA-/.test(e.line) ? 'Error' : 'Info',
-        /ORA-/.test(e.line) ? 'CRITICAL' : 'NORMAL',
+        /ORA-/.test(e.line) ? 1 : 5,
         new Date(e.ts).toISOString(),
-        new Date(e.ts + 1000).toISOString(),
         e.line,
       ]);
     });
@@ -28,9 +27,8 @@ registerView({
     for (const a of instance.getAuditJournal().getAnomalies()) {
       const ack = (a as { acknowledged?: boolean; acknowledgedAt?: Date | null });
       rows.push([
-        seq++, a.kind, a.severity,
+        seq++, a.kind, /^(CRITICAL|HIGH)$/i.test(a.severity) ? 1 : 5,
         a.timestamp.toISOString(),
-        ack.acknowledged && ack.acknowledgedAt ? ack.acknowledgedAt.toISOString() : null,
         a.description,
       ]);
     }
@@ -38,10 +36,9 @@ registerView({
       [
         col.num('SEQUENCE_ID'),
         col.str('REASON_ID', 32),
-        col.str('SEVERITY', 11),
+        col.num('MESSAGE_LEVEL'),
         col.date('CREATION_TIME'),
-        col.date('RESOLUTION_TIME'),
-        col.str('MESSAGE', 4000),
+        col.str('REASON', 4000),
       ],
       rows,
     );

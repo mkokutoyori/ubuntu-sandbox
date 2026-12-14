@@ -84,6 +84,12 @@ export class ConstraintValidator {
           }
         }
       }
+    }
+    const evaluationRank = (type: string): number => (type === 'CHECK' ? 0 : type === 'FOREIGN_KEY' ? 2 : 1);
+    const ordered = tableMeta.constraints.map((constraint, position) => ({ constraint, position }))
+      .sort((a, b) => evaluationRank(a.constraint.type) - evaluationRank(b.constraint.type) || a.position - b.position);
+    for (const { constraint } of ordered) {
+      if (constraint.enabled === false) continue;
       if ((constraint.type === 'PRIMARY_KEY' || constraint.type === 'UNIQUE') && !isDeferred?.(constraint)) {
         this.assertUniqueKey(schema, tableName, tableMeta, constraint.columns, constraint.name, row, excludeRow);
       }
@@ -102,9 +108,7 @@ export class ConstraintValidator {
             throw new OracleError(2290, `check constraint (${schema}.${constraint.name}) violated`);
           }
         } catch (e) {
-          if (e instanceof OracleError && e.code === 'ORA-02290') throw e;
-          // Evaluation errors (unknown identifiers, …) skip validation,
-          // matching the legacy lenient behaviour.
+          if (e instanceof OracleError && e.code !== 'ORA-00904') throw e;
         }
       }
     }
@@ -258,7 +262,7 @@ export class ConstraintValidator {
           const intPart = Math.floor(absVal);
           const intDigits = intPart === 0 ? 0 : String(intPart).length;
           if (intDigits > maxIntDigits) {
-            throw new OracleError(1438, `value larger than specified precision allowed for this column`);
+            throw new OracleError(1438, `value larger than specified precision allowed for this column`).about(col.name);
           }
         }
       }

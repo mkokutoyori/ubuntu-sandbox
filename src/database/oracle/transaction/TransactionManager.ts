@@ -279,6 +279,10 @@ export class TransactionManager implements UndoSink {
     this.savepoints.set(key, this.undoLog.length);
   }
 
+  releaseSavepoint(name: string): void {
+    this.savepoints.delete(name.toUpperCase());
+  }
+
   private autonomousStack: {
     undoLog: UndoRecord[];
     savepoints: Map<string, number>;

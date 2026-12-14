@@ -1023,7 +1023,7 @@ export class LinuxCommandExecutor {
       isDbaGroup: (users.currentUid === 0 && superuserAdmittedAsOsdba()) || users.getUserGroups(users.currentUser).some((group) => group.name === 'dba'),
       hostname: host,
       terminal: 'pts/0',
-      program: `${program}@${host}`,
+      program: program === 'sqlplus' ? `${program}@${host} (TNS V1-V3)` : `${program}@${host}`,
     };
   }
 

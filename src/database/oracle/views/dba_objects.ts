@@ -19,7 +19,7 @@ registerView({
       o.type, o.created.toISOString(), o.lastDdl.toISOString(),
       o.timestamp, o.status, o.temporary, o.generated, o.secondary,
       o.namespace, null, o.oracleMaintained === 'Y' ? 'METADATA LINK' : 'NONE', EDITIONABLE_TYPES.has(o.type) ? 'Y' : null, o.oracleMaintained,
-      'N', COLLATED_TYPES.has(o.type) ? 'USING_NLS_COMP' : null, 'N', 'N', 'N', 'N', null, null, null, null,
+      'N', COLLATED_TYPES.has(o.type) ? 'USING_NLS_COMP' : null, 'N', 'N', null, null, null, null,
     ]);
     return queryResult(
       [

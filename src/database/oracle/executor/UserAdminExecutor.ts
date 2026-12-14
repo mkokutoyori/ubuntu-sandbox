@@ -135,6 +135,8 @@ export class UserAdminExecutor {
       throw new OracleError(1918, `user '${username}' does not exist`);
     }
 
+    if (stmt.password === '') throw oracleFailure(ORACLE_ERRORS.ORA_01741);
+
     // Users may always alter their own password; any other ALTER USER needs ALTER USER priv.
     const isSelfPasswordChange =
       username === this.context.currentUser &&

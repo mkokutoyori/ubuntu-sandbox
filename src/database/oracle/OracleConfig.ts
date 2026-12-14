@@ -65,6 +65,19 @@ export const ORACLE_ERRORS = {
   ORA_00911: 'ORA-00911: invalid character',
   /** Column ambiguously defined */
   ORA_01788: 'ORA-01788: CONNECT BY clause required in this query block',
+  ORA_12725: 'ORA-12725: unmatched parentheses in regular expression',
+  ORA_12726: 'ORA-12726: unmatched bracket in regular expression',
+  ORA_12727: 'ORA-12727: invalid back reference in regular expression',
+  ORA_12728: 'ORA-12728: invalid range in regular expression',
+  ORA_12729: 'ORA-12729: invalid character class in regular expression',
+  ORA_12732: 'ORA-12732: invalid interval value in regular expression',
+  ORA_43908: 'ORA-43908: invalid output data type',
+  ORA_43910: 'ORA-43910: precision is not supported by Validate_Conversion operator',
+  ORA_32489: 'ORA-32489: element in sort specification list of SEARCH clause did not appear in the column alias list of the WITH clause element',
+  ORA_32046: 'ORA-32046: sequence column name for SEARCH clause must not be part of the column alias list',
+  ORA_32485: 'ORA-32485: element in cycle column list of CYCLE clause must appear in the column alias list of the WITH clause element',
+  ORA_30930: 'ORA-30930: NOCYCLE keyword is required with CONNECT_BY_ISCYCLE pseudocolumn',
+  ORA_01785: 'ORA-01785: ORDER BY item must be the number of a SELECT-list expression',
   ORA_01790: 'ORA-01790: expression must have same datatype as corresponding expression',
   ORA_25154: 'ORA-25154: column part of USING clause cannot have qualifier',
   ORA_00918: 'ORA-00918: column ambiguously defined',
@@ -138,7 +151,7 @@ export const ORACLE_ERRORS = {
   ORA_02096: 'ORA-02096: specified initialization parameter is not modifiable with this option',
   ORA_00096: 'ORA-00096: invalid value %s for parameter %s, must be from among %s',
   ORA_02210: 'ORA-02210: no options specified for ALTER TABLE',
-  ORA_02263: 'ORA-02263: need to specify the data type for this column',
+  ORA_02263: 'ORA-02263: need to specify the datatype for this column',
   ORA_03048: "ORA-03048: SQL reserved word '%s' is not syntactically valid following '%s'",
   ORA_03049: "ORA-03049: SQL keyword '%s' is not syntactically valid following '%s'",
   ORA_00938: 'ORA-00938: not enough arguments for function',
@@ -147,6 +160,11 @@ export const ORACLE_ERRORS = {
   ORA_00937: 'ORA-00937: not a single-group group function',
   /** Not a GROUP BY expression */
   ORA_00978: 'ORA-00978: nested group function without GROUP BY',
+  ORA_30929: 'ORA-30929: ORDER SIBLINGS BY clause not allowed here',
+  ORA_01428: "ORA-01428: argument '%s' is out of range",
+  ORA_01416: 'ORA-01416: two tables cannot be outer-joined to each other',
+  ORA_25156: 'ORA-25156: old style outer join (+) cannot be used with ANSI joins',
+  ORA_00976: 'ORA-00976: Specified pseudocolumn or operator not allowed here.',
   ORA_00934: 'ORA-00934: group function is not allowed here',
   ORA_30485: 'ORA-30485: missing ORDER BY expression in the window specification',
   ORA_30486: 'ORA-30486: invalid window aggregation group in the window specification',
@@ -250,8 +268,23 @@ export const ORACLE_ERRORS = {
   ORA_01439: 'ORA-01439: column to be modified must be empty to change datatype',
   ORA_01440: 'ORA-01440: column to be modified must be empty to decrease precision or scale',
   ORA_01441: 'ORA-01441: cannot decrease column length because some value is too big',
+  ORA_01735: 'ORA-01735: invalid ALTER TABLE option',
+  ORA_01466: 'ORA-01466: unable to read data - table definition has changed',
+  ORA_30645: 'ORA-30645: reject limit out of range',
+  ORA_20000_TABLE_MISSING: 'ORA-20000: TABLE "%s"."%s" does not exist or insufficient privileges',
+  ORA_20000_ANALYZE: 'ORA-20000: Unable to analyze TABLE "%s"."%s", insufficient privileges or does not exist',
+  ORA_20001: 'ORA-20001: Invalid or inconsistent input values',
+  ORA_20005: 'ORA-20005: object statistics are locked (stattype = %s)',
+  ORA_01867: 'ORA-01867: the interval is invalid',
+  ORA_20069: 'ORA-20069: Unsupported column type(s) found: %s',
   ORA_30556: 'ORA-30556: either functional or bitmap join index is defined on the column to be modified',
   ORA_01463: 'ORA-01463: cannot modify column datatype with current constraint(s)',
+  ORA_01456: 'ORA-01456: may not perform insert/delete/update operation inside a READ ONLY transaction',
+  ORA_02003: 'ORA-02003: invalid USERENV parameter',
+  ORA_02030: 'ORA-02030: can only select from fixed tables/views',
+  ORA_02251: 'ORA-02251: subquery not allowed here',
+  ORA_02268: 'ORA-02268: referenced table does not have a primary key',
+  ORA_02261: 'ORA-02261: such unique or primary key already exists in the table',
   ORA_02270: 'ORA-02270: no matching unique or primary key for this column-list',
   ORA_02275: 'ORA-02275: such a referential constraint already exists in the table',
   ORA_02264: 'ORA-02264: name already used by an existing constraint',
@@ -286,7 +319,7 @@ export const ORACLE_ERRORS = {
   ORA_47937: 'ORA-47937: Input roles does not match the given privilege capture type.',
   ORA_47951: 'ORA-47951: invalid input value or length for parameter %s',
   ORA_28201: 'ORA-28201: An invalid command was used to enable secure application role "%s".',
-  ORA_01924: 'ORA-01924: Role "%s" not granted or does not exist.',
+  ORA_01924: "ORA-01924: role '%s' not granted or does not exist",
   ORA_04042: 'ORA-04042: procedure, function, package, or package body does not exist',
   ORA_01927: 'ORA-01927: cannot REVOKE privileges you did not grant',
   ORA_24244: 'ORA-24244: invalid host or port for access control list (ACL) assignment',
@@ -356,6 +389,7 @@ export const ORACLE_ERRORS = {
   ORA_02287: 'ORA-02287: sequence number not allowed here',
   ORA_08002: 'ORA-08002: sequence %s.CURRVAL is not yet defined in this session',
   ORA_08004: 'ORA-08004: sequence %s.NEXTVAL exceeds MAXVALUE and cannot be instantiated',
+  ORA_08004_BELOW_MINVALUE: 'ORA-08004: sequence %s.NEXTVAL goes below MINVALUE and cannot be instantiated',
   ORA_02273: 'ORA-02273: this unique/primary key is referenced by some foreign keys',
   ORA_02441: 'ORA-02441: Cannot drop nonexistent primary key',
   ORA_02442: 'ORA-02442: Cannot drop nonexistent unique key',
@@ -370,7 +404,6 @@ export const ORACLE_ERRORS = {
   ORA_01733: 'ORA-01733: virtual column not allowed here',
   ORA_02203: 'ORA-02203: INITIAL storage options not allowed',
   ORA_65011: 'ORA-65011: Pluggable database %s does not exist.',
-  ORA_41900: 'ORA-41900: missing %s privilege on "%s"."%s"',
   ORA_10636: 'ORA-10636: ROW MOVEMENT is not enabled',
   ORA_01402: 'ORA-01402: view WITH CHECK OPTION where-clause violation',
   ORA_25022: 'ORA-25022: cannot reference a trigger of a different type',
@@ -383,6 +416,16 @@ export const ORACLE_ERRORS = {
   ORA_38104: 'ORA-38104: Columns referenced in the ON Clause cannot be updated: %s',
   /** Column already exists in table */
   ORA_01430: 'ORA-01430: column being added already exists in table',
+  ORA_00904_EMPTY: 'ORA-00904: : invalid identifier',
+  ORA_14691: 'ORA-14691: Extended character types are not allowed in this table.',
+  ORA_00902: 'ORA-00902: invalid datatype',
+  ORA_00910: 'ORA-00910: specified length too long for its datatype',
+  ORA_01723: 'ORA-01723: zero-length columns are not allowed',
+  ORA_01724: 'ORA-01724: floating point precision is out of range (1 to 126)',
+  ORA_01727: 'ORA-01727: numeric precision specifier is out of range (1 to 38)',
+  ORA_01728: 'ORA-01728: numeric scale specifier is out of range (-84 to 127)',
+  ORA_01442: 'ORA-01442: column to be modified to NOT NULL is already NOT NULL',
+  ORA_01451: 'ORA-01451: column to be modified to NULL cannot be modified to NULL',
   /** Cannot drop column — table has only one column */
   ORA_12983: 'ORA-12983: cannot drop all columns in a table',
 
@@ -412,6 +455,7 @@ export const ORACLE_ERRORS = {
   /** TNS: could not resolve the connect identifier */
   ORA_12538: 'ORA-12538: TNS:no such protocol adapter',
   ORA_12154: 'ORA-12154: TNS:could not resolve the connect identifier specified',
+  ORA_12154_ALIAS: 'ORA-12154: Cannot connect to database. Cannot find alias %s in %s.\nHelp: https://docs.oracle.com/error-help/db/ora-12154/',
   /** TNS: connect timeout */
   ORA_12170: 'ORA-12170: TNS:Connect timeout occurred',
   ORA_28759: 'ORA-28759: failure to open file',
@@ -429,12 +473,19 @@ export const ORACLE_ERRORS = {
   // ── DDL Errors ──
   /** Cannot truncate table with FK references */
   ORA_01418: 'ORA-01418: specified index does not exist',
+  ORA_02429: 'ORA-02429: cannot drop index used for enforcement of unique/primary key',
   ORA_55608: 'ORA-55608: Default Flashback Archive does not exist',
   ORA_02266: 'ORA-02266: unique/primary keys in table referenced by enabled foreign keys',
   /** Tablespace does not exist */
   ORA_00959: 'ORA-00959: tablespace \'%s\' does not exist',
   /** Tablespace already exists */
   ORA_01543: 'ORA-01543: tablespace \'%s\' already exists',
+  ORA_00382: 'ORA-00382: %s not a valid block size, valid range [2048..32768]',
+  ORA_25157: 'ORA-25157: Specified block size %s is not valid',
+  ORA_27035: 'ORA-27035: logical block size is invalid',
+  ORA_29339: 'ORA-29339: tablespace block size %s does not match configured block sizes',
+  ORA_12919: 'ORA-12919: Can not drop the default permanent tablespace',
+  ORA_12906: 'ORA-12906: cannot drop default temporary tablespace',
   /** User does not exist */
   ORA_01435: 'ORA-01435: user does not exist',
   ORA_01918: 'ORA-01918: user \'%s\' does not exist',
@@ -449,7 +500,7 @@ export const ORACLE_ERRORS = {
   ORA_01741: 'ORA-01741: illegal zero-length identifier',
   ORA_01951: 'ORA-01951: ROLE \'%s\' not granted to \'%s\'',
   ORA_01952: 'ORA-01952: system privileges not granted to \'%s\'',
-  ORA_01955: 'ORA-01955: Role "%s" not granted to the user.',
+  ORA_01955: "ORA-01955: DEFAULT ROLE '%s' not granted to user",
   ORA_02224: 'ORA-02224: invalid privilege on a table',
   ORA_02225: 'ORA-02225: You can only grant or revoke EXECUTE and DEBUG object privileges for this object.',
   ORA_02205: 'ORA-02205: Only SELECT and ALTER object privileges are valid for sequences.',
@@ -591,6 +642,9 @@ export const ORACLE_ERRORS = {
   ORA_16661: 'ORA-16661: the standby database needs to be reinstated',
   ORA_16653: 'ORA-16653: failed to reinstate database',
   ORA_14300: 'ORA-14300: partitioning key maps to a partition outside maximum permitted number of partitions',
+  ORA_14450: 'ORA-14450: attempt to access a transactional temp table already in use',
+  ORA_14455: 'ORA-14455: attempt to create referential integrity constraint on temporary table',
+  ORA_14454: 'ORA-14454: attempt to reference temporary table in a referential integrity constraint',
   ORA_14400: 'ORA-14400: no partition found in table %s for inserted partition key %s',
   ORA_14402: 'ORA-14402: updating partition key column would cause a partition change',
   ORA_14074: 'ORA-14074: partition bound must collate higher than that of the last partition',
@@ -607,6 +661,8 @@ export const ORACLE_ERRORS = {
   ORA_14083: 'ORA-14083: cannot drop the only partition of a partitioned table',
   ORA_14501: 'ORA-14501: object is not partitioned',
   ORA_14037: 'ORA-14037: partition bound of partition "%s" is too high',
+  ORA_14030: 'ORA-14030: non-existent partitioning column in CREATE TABLE statement',
+  ORA_14152: 'ORA-14152: invalid number of partitions specified in PARTITIONS clause',
   ORA_14760: 'ORA-14760: ADD PARTITION is not permitted on Interval partitioned objects',
   ORA_61800: 'ORA-61800: invalid boolean literal: %s',
   ORA_14251: 'ORA-14251: Specified subpartition does not exist',
@@ -631,6 +687,18 @@ export function oracleError(template: string, ...values: readonly (string | numb
 export function oracleMessageOfCode(code: number): string | undefined {
   const prefix = `ORA-${String(Math.abs(code)).padStart(5, '0')}: `;
   return Object.values(ORACLE_ERRORS).find(template => template.startsWith(prefix) && !template.includes('%s'));
+}
+
+export function sqlerrmOfCode(code: number): string {
+  if (code === 0) return 'ORA-0000: normal, successful completion';
+  if (code === 100) return 'ORA-01403: no data found';
+  if (code === 1) return 'User-Defined Exception';
+  if (code > 0) return ` -${code}: non-ORACLE exception`;
+  const magnitude = -code;
+  if (magnitude >= 20000 && magnitude <= 20999) return `ORA-${magnitude}: `;
+  const template = (ORACLE_ERRORS as Record<string, string>)[`ORA_${String(magnitude).padStart(5, '0')}`];
+  if (template === undefined) return ` ${magnitude}: non-ORACLE exception`;
+  return template.replace(/constraint \(%s\)/g, 'constraint (.)').replace(/%[sd]/g, '').replace(/""/g, '').trimEnd();
 }
 
 export function oracleErrorCode(message: string): number {

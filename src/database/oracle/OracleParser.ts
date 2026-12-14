@@ -391,6 +391,7 @@ export class OracleParser extends BaseParser {
   private parseMerge(): MergeStatement {
     const pos = this.current().position;
     this.expectKeyword('MERGE');
+    if (this.check(TokenType.HINT)) this.advance();
     this.expectKeyword('INTO');
 
     // Target table
@@ -428,6 +429,7 @@ export class OracleParser extends BaseParser {
     for (let i = 0; i < 2; i++) {
       if (!this.checkKeyword('WHEN')) break;
       this.advance(); // WHEN
+      if ((this.checkKeyword('MATCHED') && whenMatched !== undefined) || (this.checkKeyword('NOT') && whenNotMatched !== undefined)) throw this.error("Expected keyword 'WHEN'");
 
       if (this.matchKeyword('MATCHED')) {
         this.expectKeyword('THEN');
@@ -1130,10 +1132,16 @@ export class OracleParser extends BaseParser {
     let segmentSpaceManagement: 'AUTO' | 'MANUAL' | undefined;
     let allocationType: 'SYSTEM' | 'UNIFORM' | 'USER' | undefined;
     let encrypted: boolean | undefined;
+    let blockSize: string | undefined;
     let safety = 200;
     while (--safety > 0 && !this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) {
       if (this.matchKeyword('LOGGING')) { logging = true; continue; }
       if (this.matchKeyword('NOLOGGING')) { logging = false; continue; }
+      if (this.matchKeyword('BLOCKSIZE')) {
+        blockSize = this.advance().value;
+        if (this.check(TokenType.IDENTIFIER)) blockSize += this.advance().value;
+        continue;
+      }
       if (this.matchKeyword('EXTENT')) {
         this.expectKeyword('MANAGEMENT');
         extentManagement = this.matchKeyword('DICTIONARY') ? 'DICTIONARY' : (this.matchKeyword('LOCAL'), 'LOCAL');
@@ -1166,7 +1174,7 @@ export class OracleParser extends BaseParser {
       type: 'CreateTablespaceStatement', position: pos,
       name, temporary: temporary || undefined, undo: undo || undefined,
       datafile, size, autoextend,
-      logging, extentManagement, segmentSpaceManagement, allocationType, encrypted, bigfile,
+      logging, extentManagement, segmentSpaceManagement, allocationType, encrypted, bigfile, blockSize,
     };
   }
 
@@ -1335,6 +1343,16 @@ export class OracleParser extends BaseParser {
   private parseAlterSequence(pos: SourcePosition): import('../engine/parser/ASTNode').AlterSequenceStatement {
     const schema = this.parseSchemaPrefix();
     const name = this.expectIdentifier();
+    if (this.matchWord('RESTART')) {
+      let startWith: number | undefined;
+      if (this.matchKeyword('START')) {
+        this.expectKeyword('WITH');
+        const negative = this.check(TokenType.ARITHMETIC_OP) && this.current().value === '-' && (this.advance(), true);
+        const value = Number(this.expect(TokenType.NUMBER_LITERAL).value);
+        startWith = negative ? -value : value;
+      }
+      return { type: 'AlterSequenceStatement', position: pos, schema, name, restart: { startWith } };
+    }
     return { type: 'AlterSequenceStatement', position: pos, schema, name, ...this.parseSequenceOptions() };
   }
 

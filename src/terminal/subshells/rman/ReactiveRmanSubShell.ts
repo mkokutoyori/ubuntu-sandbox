@@ -1,5 +1,6 @@
 import { scriptLines, scriptTranscript } from './core/scriptTranscript';
-import { rmanUsesNoCatalog } from './RmanCommandLine';
+import { rmanNumbersMessages, rmanUsesNoCatalog } from './RmanCommandLine';
+import { withMessageNumbers } from './core/messageNumbers';
 import { AutomaticChannelSession } from './core/automaticChannelSession';
 import { MAINTENANCE_ALLOCATION_COMMAND } from './core/maintenanceChannels';
 import { beforeCaret, wordEndAt } from '@/terminal/completion/caret';
@@ -55,6 +56,8 @@ const TARGET_LOOKUP_FAILURE = /^RMAN-(?:20201|20202|20215|20242|20230|06587)\b/;
 
 const SILENT_OPERATIONS: ReadonlySet<string> = new Set(['CROSSCHECK', 'DELETE_EXPIRED', 'DELETE_OBSOLETE']);
 const REPOSITORY_READING_LINES: ReadonlySet<string> = new Set(['executing command: SET MAX CORRUPT', 'executing command: SET encryption']);
+const CATALOG_DEFAULT_CHANNEL = rmanMessage(RMAN_ERRORS.RMAN_03009_CATALOG, '');
+const CATALOG_OPEN_CHANNEL = rmanMessage(RMAN_ERRORS.RMAN_03009_CATALOG_OPEN_CHANNEL, '');
 const REPOSITORY_COMMAND = /^(SHOW|CONFIGURE|LIST|REPORT|SWITCH|SQL|DELETE|SHUTDOWN|CHANGE|CATALOG|CONVERT|SEND|ALLOCATE\s+CHANNEL\s+FOR\s+MAINTENANCE)\b/i;
 
 export class ReactiveRmanSubShell implements ISubShell {
@@ -164,6 +167,10 @@ export class ReactiveRmanSubShell implements ISubShell {
       banner.splice(Math.max(0, banner.length - 1), 0, REPOSITORY_NOTICE);
       subShell.announceRepository();
     }
+    if (rmanNumbersMessages(args)) {
+      subShell._numbersMessages = true;
+      return { subShell, banner: withMessageNumbers(banner) };
+    }
     return { subShell, banner };
   }
 
@@ -211,6 +218,11 @@ export class ReactiveRmanSubShell implements ISubShell {
   }
 
   processLine(line: string): SubShellResult {
+    const result = this._processLine(line);
+    return this._numbersMessages ? { ...result, output: withMessageNumbers(result.output) } : result;
+  }
+
+  private _processLine(line: string): SubShellResult {
     if (this._pendingDeletion !== null) return this._answerDeletion(line);
     const trimmed = line.trim();
     if (!trimmed) return { output: [], exit: false, prompt: this.getPrompt() };
@@ -256,7 +268,8 @@ export class ReactiveRmanSubShell implements ISubShell {
       const failureNotice = !parseFailure && !this._repositoryNoticePrinted && !this._session.usesRecoveryCatalog && REPOSITORY_COMMAND.test(trimmed);
       if (failureNotice) this._repositoryNoticePrinted = true;
       const preamble = result.error.preamble !== undefined ? this._channels.apply(trimmed.toUpperCase(), result.error.preamble) : [];
-      const failed = [...(failureNotice ? [REPOSITORY_NOTICE] : []), ...preamble, ...this._formatRmanError(result.error)];
+      const named = (line: string): string => (this._channels.isOpen && line.startsWith(CATALOG_DEFAULT_CHANNEL) ? CATALOG_OPEN_CHANNEL + line.slice(CATALOG_DEFAULT_CHANNEL.length) : line);
+      const failed = [...(failureNotice ? [REPOSITORY_NOTICE] : []), ...preamble, ...this._formatRmanError(result.error)].map(named);
       this._spool.record(failed);
       return {
         output: failed,
@@ -367,12 +380,18 @@ export class ReactiveRmanSubShell implements ISubShell {
           break;
         }
         this._push(`channel ${e.channelId}: starting piece ${e.pieceNo ?? 1} at ${formatOracleDate(this._session.wallNow?.())}`);
+        if (e.duplicates !== undefined && e.duplicates.length > 0) {
+          this._push(`channel ${e.channelId}: finished piece ${e.pieceNo ?? 1} at ${formatOracleDate(this._session.wallNow?.())} with ${e.duplicates.length + 1} copies and tag ${e.piece.tag.label}`);
+          for (const handle of [e.piece.path, ...e.duplicates]) this._push(`piece handle=${handle} comment=NONE`);
+          break;
+        }
         this._push(`channel ${e.channelId}: finished piece ${e.pieceNo ?? 1} at ${formatOracleDate(this._session.wallNow?.())}`);
         this._push(`piece handle=${e.piece.path} tag=${e.piece.tag.label} comment=NONE`);
         break;
       case 'BACKUP_SET_COMPLETE':
         if (this._autobackupRunning) break;
         this._push(`channel ORA_DISK_1: ${this._lastPieceWasCopy ? 'datafile copy' : 'backup set'} complete, elapsed time: ${formatElapsed(e.elapsedMs)}`);
+        if (e.throttleMs !== undefined) this._push(`channel ORA_DISK_1: throttle time: ${formatElapsed(e.throttleMs).replace(/^0/, '')}`);
         break;
       case 'RESTORE_DATAFILE_STARTED':
         this._push(`channel ${e.channelId}: restoring datafile ${String(e.fileNo).padStart(5, '0')} to ${e.to}`);
@@ -406,6 +425,7 @@ export class ReactiveRmanSubShell implements ISubShell {
         break;
       case 'VALIDATION_REPORT':
         if (e.completion !== 'none') this._push(`channel ORA_DISK_1: ${e.completion ?? 'validation'} complete, elapsed time: ${formatElapsed(e.elapsedMs)}`);
+        if (e.completion !== 'none' && e.throttleMs !== undefined) this._push(`channel ORA_DISK_1: throttle time: ${formatElapsed(e.throttleMs).replace(/^0/, '')}`);
         if (e.files.length > 0 && e.listing === 'archived logs') {
           this._push('List of Archived Logs');
           this._push('=====================');
@@ -439,10 +459,14 @@ export class ReactiveRmanSubShell implements ISubShell {
         }
         break;
       case 'BLOCK_RESTORED':
+        if (e.fromCopy === true) {
+          this._push(`channel ORA_DISK_1: restoring block(s) from datafile copy ${e.from}`);
+          break;
+        }
         this._push(`restoring blocks of datafile ${String(e.fileNo).padStart(5, '0')}`);
         this._push(`channel ORA_DISK_1: reading from backup piece ${e.from}`);
+        if (e.tag !== undefined) this._push(`channel ORA_DISK_1: piece handle=${e.from} tag=${e.tag}`);
         this._push(`channel ORA_DISK_1: restored block(s) from backup piece 1`);
-        this._push('channel ORA_DISK_1: block restore complete, elapsed time: 00:00:03');
         break;
       case 'BACKUP_PIECE_DELETED':
         this._push(e.uncataloged === true ? 'uncataloged backup piece' : 'deleted backup piece');
@@ -505,6 +529,7 @@ export class ReactiveRmanSubShell implements ISubShell {
       case 'BLOCK_RECOVER':        return 'recover';
       case 'RECOVER_COPY':         return 'recover';
       case 'RECOVER_DATABASE':     return 'recover';
+      case 'FLASHBACK_DATABASE':   return 'flashback';
       case 'DUPLICATE_DATABASE':   return 'Duplicate Db';
       case 'CROSSCHECK':           return 'crosscheck';
       case 'DELETE_EXPIRED':
@@ -513,6 +538,7 @@ export class ReactiveRmanSubShell implements ISubShell {
     }
   }
   private _repositoryNoticePrinted = false;
+  private _numbersMessages = false;
   private _lastPieceWasCopy = false;
   private _blankAfterChannel = false;
   private _channelsAnnounced = true;

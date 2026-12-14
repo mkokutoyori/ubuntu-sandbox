@@ -41,7 +41,7 @@ registerView({
       ],
       runtime.backups.map((b, index) => [
         index + 1, Math.floor(b.completedAt / 1000), Math.floor(b.startedAt / 1000), b.setId,
-        1, 1, 'DISK', b.handle, 'NONE', null, 0, 'NO', b.tag,
+        1, b.copyNo ?? 1, 'DISK', b.handle, 'NONE', null, 0, 'NO', b.tag,
         b.status === 'COMPLETED' ? 'A' : b.status === 'DELETED' ? 'D' : 'X',
         new Date(b.startedAt).toISOString(),
         new Date(b.completedAt).toISOString(),

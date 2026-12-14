@@ -20,7 +20,11 @@ import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStackAfter } from '../core/R
 import { formatFailureTime, rmanWall } from '../core/pureUtils';
 import { parseUntilClause } from './untilClause';
 
-export type SetMode = 'NEWNAME' | 'UNTIL' | 'UNTIL_RESTORE_POINT' | 'MAXCORRUPT' | 'DBID' | 'AUTOBACKUP_FORMAT' | 'COMMAND_ID' | 'ECHO' | 'BACKUP_COPIES' | 'ARCHIVELOG_DESTINATION' | 'AUTOLOCATE' | 'NOCFAU' | 'ENCRYPTION' | 'DECRYPTION';
+export type SetMode = 'NEWNAME' | 'NEWNAME_TABLESPACE' | 'NEWNAME_DATABASE' | 'UNTIL' | 'UNTIL_RESTORE_POINT' | 'MAXCORRUPT' | 'DBID' | 'AUTOBACKUP_FORMAT' | 'COMMAND_ID' | 'ECHO' | 'BACKUP_COPIES' | 'ARCHIVELOG_DESTINATION' | 'AUTOLOCATE' | 'NOCFAU' | 'ENCRYPTION' | 'DECRYPTION';
+
+function newnameFromFormat(format: string, file: { fileNo: number; path: string }): string {
+  return format.replace(/%b/g, file.path.slice(file.path.lastIndexOf('/') + 1)).replace(/%f/g, String(file.fileNo));
+}
 
 export class SetCommand implements IRmanCommand<string[]> {
   readonly name = 'SET';
@@ -33,7 +37,10 @@ export class SetCommand implements IRmanCommand<string[]> {
       if (cmdCtx.setEcho) cmdCtx.setEcho.value = on;
       return ok([`echo set ${on ? 'on' : 'off'}`]);
     }
-    if (this.mode === 'BACKUP_COPIES') return ok(['executing command: SET BACKUP COPIES']);
+    if (this.mode === 'BACKUP_COPIES') {
+      if (cmdCtx.setBackupCopies) cmdCtx.setBackupCopies.value = Number(args[0]);
+      return ok(['executing command: SET BACKUP COPIES']);
+    }
     if (this.mode === 'ARCHIVELOG_DESTINATION') return ok(['executing command: SET ARCHIVELOG DESTINATION']);
     if (this.mode === 'AUTOLOCATE') return ok(['executing command: SET autolocate']);
     if (this.mode === 'ENCRYPTION') return ok(['executing command: SET encryption']);
@@ -84,6 +91,13 @@ export class SetCommand implements IRmanCommand<string[]> {
       }
       cmdCtx.setMaxCorrupt?.set(fichier, limite);
       return ok(['executing command: SET MAX CORRUPT']);
+    }
+    if (this.mode === 'NEWNAME_TABLESPACE' || this.mode === 'NEWNAME_DATABASE') {
+      const tablespace = this.mode === 'NEWNAME_TABLESPACE' ? (args[0] ?? '').toUpperCase() : undefined;
+      const format = ((this.mode === 'NEWNAME_TABLESPACE' ? args[1] : args[0]) ?? '').replace(/^'|'$/g, '');
+      const files = cmdCtx.ctx.getDatafiles().filter(file => tablespace === undefined || file.tablespace.toUpperCase() === tablespace);
+      for (const file of files) cmdCtx.setNewname?.set(file.fileNo, newnameFromFormat(format, file));
+      return ok(['executing command: SET NEWNAME']);
     }
     // 'NEWNAME'
     const n = Number(args[0]);

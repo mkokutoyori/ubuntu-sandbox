@@ -24,7 +24,7 @@ import type {
   LiteralExpr, IdentifierExpr, StarExpr, BinaryExpr, UnaryExpr,
   FunctionCallExpr, CaseExpr, SubqueryExpr, IsNullExpr,
   BetweenExpr, InExpr, LikeExpr, ParenExpr, WithClause,
-  CTEDefinition, CommitStatement, RollbackStatement, SavepointStatement,
+  CTEDefinition, CastExpr, CommitStatement, RollbackStatement, SavepointStatement,
 } from './ASTNode';
 
 export abstract class BaseParser {
@@ -220,9 +220,42 @@ export abstract class BaseParser {
       this.expect(TokenType.LPAREN);
       const query = this.parseSelect();
       this.expect(TokenType.RPAREN);
-      ctes.push({ type: 'CTEDefinition', position: pos, name: cteName, columns, query });
+      const search = this.parseCteSearchClause();
+      const cycle = this.parseCteCycleClause();
+      ctes.push({ type: 'CTEDefinition', position: pos, name: cteName, columns, query, ...(search ? { search } : {}), ...(cycle ? { cycle } : {}) });
     } while (this.match(TokenType.COMMA));
     return { type: 'WithClause', position: pos, recursive, ctes };
+  }
+
+  private parseCteSearchClause(): CTEDefinition['search'] {
+    if (!this.checkIdentifierOrKeyword('SEARCH')) return undefined;
+    this.advance();
+    const breadthFirst = this.matchWord('BREADTH');
+    if (!breadthFirst) this.expectWord('DEPTH');
+    this.expectWord('FIRST');
+    this.expectKeyword('BY');
+    const keys = this.parseOrderByList();
+    this.expectKeyword('SET');
+    const setOffset = this.current().position.offset;
+    return { breadthFirst, keys, setName: this.expectIdentifier(), setOffset };
+  }
+
+  private parseCteCycleClause(): CTEDefinition['cycle'] {
+    if (!this.checkIdentifierOrKeyword('CYCLE')) return undefined;
+    this.advance();
+    const columns: string[] = [];
+    const columnOffsets: number[] = [];
+    do {
+      columnOffsets.push(this.current().position.offset);
+      columns.push(this.expectIdentifier());
+    } while (this.match(TokenType.COMMA));
+    this.expectKeyword('SET');
+    const setName = this.expectIdentifier();
+    this.expectWord('TO');
+    const markValue = this.parseExpression();
+    this.expectKeyword('DEFAULT');
+    const defaultValue = this.parseExpression();
+    return { columns, columnOffsets, setName, markValue, defaultValue };
   }
 
   protected parseSelectList(): SelectItem[] {
@@ -561,11 +594,14 @@ export abstract class BaseParser {
     const pos = this.current().position;
     let joinType: JoinClause['joinType'] = 'INNER';
     let hasJoinKeyword = false;
+    let natural = false;
 
     if (this.matchKeyword('NATURAL')) {
-      joinType = 'NATURAL';
-      // Consume the optional join-direction keyword, if present.
-      if (!this.matchKeyword('INNER') && !this.matchKeyword('LEFT') && !this.matchKeyword('RIGHT')) this.matchKeyword('FULL');
+      natural = true;
+      if (this.matchKeyword('LEFT')) joinType = 'LEFT';
+      else if (this.matchKeyword('RIGHT')) joinType = 'RIGHT';
+      else if (this.matchKeyword('FULL')) joinType = 'FULL';
+      else this.matchKeyword('INNER');
       this.matchKeyword('OUTER');
       hasJoinKeyword = true;
     } else if (this.matchKeyword('INNER')) {
@@ -606,7 +642,7 @@ export abstract class BaseParser {
       this.expect(TokenType.RPAREN);
     }
 
-    return { type: 'JoinClause', position: pos, joinType, table, on, using };
+    return { type: 'JoinClause', position: pos, joinType, natural: natural || undefined, table, on, using };
   }
 
   protected parseOrderByList(): OrderByItem[] {
@@ -653,7 +689,11 @@ export abstract class BaseParser {
     let columns: string[] | undefined;
     if (this.matchKeyword('OF')) {
       columns = [];
-      do { columns.push(this.expectIdentifier()); } while (this.match(TokenType.COMMA));
+      do {
+        let column = this.expectIdentifier();
+        while (this.match(TokenType.DOT)) column = this.expectIdentifier();
+        columns.push(column);
+      } while (this.match(TokenType.COMMA));
     }
     let wait: number | 'NOWAIT' | 'SKIP_LOCKED' | undefined;
     if (this.matchKeyword('NOWAIT')) wait = 'NOWAIT';
@@ -731,7 +771,8 @@ export abstract class BaseParser {
     }
 
     const returning = this.parseReturningClause();
-    return { type: 'InsertStatement', position: pos, table, columns, values, query, returning: returning || undefined };
+    const errorLogging = this.parseErrorLoggingClause();
+    return { type: 'InsertStatement', position: pos, table, columns, values, query, returning: returning || undefined, ...(errorLogging === null ? {} : { errorLogging }) };
   }
 
   protected parseMultiTableInsert(pos: import('../lexer/Token').SourcePosition): InsertStatement {
@@ -1912,6 +1953,10 @@ export abstract class BaseParser {
         if (this.checkIdentifierOrKeyword('COLUMNS')) this.advance(); else this.expectKeyword('COLUMN');
         this.consumeRestOfStatement();
         actions.push({ action: 'DROP_UNUSED_COLUMNS' });
+      } else if (this.match(TokenType.LPAREN)) {
+        do { actions.push({ action: 'DROP_COLUMN', columnName: this.expectIdentifier() }); } while (this.match(TokenType.COMMA));
+        this.expect(TokenType.RPAREN);
+        this.matchWord('INVALIDATE');
       } else if (this.matchKeyword('COLUMN')) {
         const columnName = this.expectIdentifier();
         const cascadeConstraints = this.matchKeyword('CASCADE') && this.matchWord('CONSTRAINTS');
@@ -2031,7 +2076,7 @@ export abstract class BaseParser {
         actions.push({ action: 'SET_CONSTRAINT_STATE', key: { kind: 'UNIQUE', columns }, cascade: this.matchKeyword('CASCADE') || undefined, enabled, validate });
       } else {
         this.expectKeyword('CONSTRAINT');
-        actions.push({ action: 'SET_CONSTRAINT_STATE', constraintName: this.expectIdentifier(), enabled, validate });
+        actions.push({ action: 'SET_CONSTRAINT_STATE', constraintName: this.expectIdentifier(), cascade: this.matchKeyword('CASCADE') || undefined, enabled, validate });
       }
       while (this.matchKeyword('KEEP') || this.matchKeyword('DROP')) this.expectKeyword('INDEX');
 
@@ -2527,6 +2572,7 @@ export abstract class BaseParser {
       }
       let name: string | undefined;
       if (this.matchWord('NAME')) name = this.expectStringLiteralText();
+      if (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) throw this.error(`Unexpected token: ${this.current().value}`);
       this.consumeRestOfStatement();
       return { type: 'SetTransactionStatement', position: pos, readOnly, isolationLevel, name };
     }
@@ -2808,6 +2854,7 @@ export abstract class BaseParser {
         if (['ON', 'TO', 'FROM', 'WITH'].includes(next)) break;
         priv += ' ' + this.advance().value;
       }
+      if (this.check(TokenType.LPAREN) && !['INSERT', 'UPDATE', 'REFERENCES'].includes(priv.toUpperCase())) throw this.error("Expected keyword 'ON'");
       if (this.match(TokenType.LPAREN)) {
         const list: string[] = [this.expectIdentifier()];
         while (this.match(TokenType.COMMA)) list.push(this.expectIdentifier());
@@ -2872,6 +2919,38 @@ export abstract class BaseParser {
     this.expectKeyword('SAVEPOINT');
     const name = this.expectIdentifier();
     return { type: 'SavepointStatement', position: pos, name };
+  }
+
+  protected parseErrorLoggingClause(): import('./ASTNode').ErrorLoggingClause | null {
+    if (!this.checkIdentifierOrKeyword('LOG')) return null;
+    this.advance();
+    this.expectWord('ERRORS');
+    let table: { schema?: string; name: string; offset: number } | undefined;
+    let tag: Expression | undefined;
+    if (this.matchKeyword('INTO')) {
+      const offset = this.current().position.offset;
+      const first = this.expectIdentifier();
+      if (this.match(TokenType.DOT)) table = { schema: first, name: this.expectIdentifier(), offset };
+      else table = { name: first, offset };
+    }
+    if (this.match(TokenType.LPAREN)) {
+      tag = this.parseExpression();
+      this.expect(TokenType.RPAREN);
+    }
+    let rejectLimit: number | 'UNLIMITED' = 0;
+    let rejectLimitOffset = this.current().position.offset;
+    if (this.matchWord('REJECT')) {
+      this.expectWord('LIMIT');
+      rejectLimitOffset = this.current().position.offset;
+      if (this.matchWord('UNLIMITED')) rejectLimit = 'UNLIMITED';
+      else {
+        const negative = this.current().type === TokenType.ARITHMETIC_OP && this.current().value === '-';
+        if (negative) this.advance();
+        const value = Number(this.expect(TokenType.NUMBER_LITERAL).value);
+        rejectLimit = negative ? -value : value;
+      }
+    }
+    return { table, tag, rejectLimit, rejectLimitOffset };
   }
 
   // ── RETURNING clause ──────────────────────────────────────────────
@@ -3031,6 +3110,7 @@ export abstract class BaseParser {
     while (this.check(TokenType.STAR) || (this.check(TokenType.SLASH))) {
       const pos = this.current().position;
       const op = this.advance().value;
+      if (this.check(TokenType.STAR)) throw this.error(`Unexpected token in expression: ${this.current().value} (${this.current().type})`);
       const right = this.parseUnary();
       left = { type: 'BinaryExpr', position: pos, operator: op, left, right };
     }
@@ -3144,6 +3224,21 @@ export abstract class BaseParser {
       return this.parseCaseExpression(pos);
     }
 
+    if (this.checkIdentifierOrKeyword('VALIDATE_CONVERSION') && this.peekNext()?.type === TokenType.LPAREN) {
+      this.advance();
+      this.expect(TokenType.LPAREN);
+      const expr = this.parseExpression();
+      this.expectKeyword('AS');
+      const targetType = this.parseTypeSpec();
+      const validate: NonNullable<CastExpr['validate']> = {};
+      if (this.match(TokenType.COMMA)) {
+        validate.format = this.parseExpression();
+        if (this.match(TokenType.COMMA)) validate.nlsParams = this.parseExpression();
+      }
+      this.expect(TokenType.RPAREN);
+      return { type: 'CastExpr', position: pos, expr, targetType, validate };
+    }
+
     // CAST(expr AS type)
     if (this.checkKeyword('CAST') && this.peekNext()?.type === TokenType.LPAREN) {
       this.advance();
@@ -3241,7 +3336,7 @@ export abstract class BaseParser {
     }
 
     // Identifier, function call, or sequence.NEXTVAL/CURRVAL
-    const reservedClauseWords = ['FROM', 'WHERE', 'GROUP', 'HAVING', 'ORDER', 'UNION', 'INTERSECT', 'MINUS'];
+    const reservedClauseWords = ['FROM', 'WHERE', 'GROUP', 'HAVING', 'ORDER', 'UNION', 'INTERSECT', 'MINUS', 'FOR', 'UPDATE'];
     if (token.type === TokenType.KEYWORD && reservedClauseWords.includes(token.value.toUpperCase())) {
       throw this.error(`Unexpected token in expression: ${token.value} (${token.type})`);
     }

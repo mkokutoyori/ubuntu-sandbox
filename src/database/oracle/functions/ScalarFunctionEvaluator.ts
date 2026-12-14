@@ -9,6 +9,7 @@
  */
 
 
+import { extractIntervalField } from './intervalValue';
 import { transactionXid } from '../views/v_transaction';
 import { checkFunctionArity, firstExtraArgument } from './functionArity';
 import type { TimeZone } from '@/network/core/time/TimeZone';
@@ -88,6 +89,8 @@ const NUMERIC_ARGUMENTS: Readonly<Record<string, readonly number[]>> = {
 };
 
 export const CONVERSION_ERROR_CODES: ReadonlySet<number> = new Set([1722, 1830, 1839, 1840, 1841, 1843, 1847, 1848, 1858, 1861, 1873, 1876, 1877, 1878, 1880, 1881, 1882, 1883, 1884]);
+
+const USERENV_ACCOUNT_IDS: Record<string, string> = { SESSION_USERID: 'SESSION_USER', CURRENT_USERID: 'CURRENT_USER', CURRENT_SCHEMAID: 'CURRENT_SCHEMA' };
 
 export class ScalarFunctionEvaluator {
   constructor(private readonly host: ScalarFunctionHost) {}
@@ -284,6 +287,8 @@ export class ScalarFunctionEvaluator {
       // EXTRACT(field FROM date) — parsed as EXTRACT(fieldLiteral, sourceExpr)
       case 'EXTRACT': {
         if (args.length < 2 || args[1] == null) return null;
+        const fromInterval = typeof args[1] === 'string' ? extractIntervalField(args[1], String(args[0])) : null;
+        if (fromInterval !== null) return fromInterval;
         const d = this.wallDate(args[1]);
         if (d === null) return null;
         const field = String(args[0]);
@@ -307,6 +312,15 @@ export class ScalarFunctionEvaluator {
           const language = (args[2] != null ? dateLanguageWith(String(args[2])) : undefined) ?? session?.nls?.get('NLS_DATE_LANGUAGE');
           if (args[1] != null) {
             return this.atArgument(expr, 1, () => renderDateFormat(d, String(args[1]), 'timestamp', { fraction: fractionTextOf(args[0]), zone: zoneTextOf(args[0]), language }));
+          }
+          const type = this.host.expressionType(expr.args[0], columns);
+          if (type?.baseType === 'TIMESTAMP') {
+            const zoned = type.name.toUpperCase() === 'TIMESTAMP WITH TIME ZONE';
+            const nls = session as { nlsTimestampFormat?: string; nlsTimestampTzFormat?: string } | undefined;
+            const model = (zoned ? nls?.nlsTimestampTzFormat : nls?.nlsTimestampFormat) ?? (zoned ? 'DD-MON-RR HH.MI.SSXFF AM TZR' : 'DD-MON-RR HH.MI.SSXFF AM');
+            const digits = type.precision ?? 6;
+            const sized = model.replace(/(X?)FF(?![1-9])/gi, (_, radix: string) => (digits > 0 ? `${radix}FF${digits}` : ''));
+            return renderDateFormat(d, sized, 'timestamp', { fraction: (fractionTextOf(args[0]) ?? '').padEnd(digits, '0').slice(0, digits), zone: zoneTextOf(args[0]) ?? (zoned ? '+00:00' : undefined), language });
           }
           return renderDateFormat(d, session?.nlsDateFormat ?? 'DD-MON-RR', 'date', { language });
         }
@@ -360,6 +374,8 @@ export class ScalarFunctionEvaluator {
         if (namespace === 'USERENV') {
           const session = this.host.getContext().session as { userenv?: (p: string) => unknown } | undefined;
           if (session?.userenv) {
+            const owner = USERENV_ACCOUNT_IDS[param];
+            if (owner !== undefined) return this.host.userId?.(String(session.userenv(owner))) ?? null;
             const value = session.userenv(param);
             return value === undefined ? null : value as string | number | null;
           }
