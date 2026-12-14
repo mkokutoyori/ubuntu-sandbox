@@ -1,0 +1,183 @@
+
+Session altered.
+
+
+User created.
+
+
+User created.
+
+
+User created.
+
+
+Grant succeeded.
+
+
+Grant succeeded.
+
+
+Table created.
+
+
+1 row created.
+
+
+Commit complete.
+
+
+View created.
+
+
+View created.
+
+
+Grant succeeded.
+
+
+Grant succeeded.
+
+
+Grant succeeded.
+
+select a from u75a.t75
+                   *
+ERROR at line 1:
+ORA-41900: missing READ privilege on "U75A"."T75"
+Help: https://docs.oracle.com/error-help/db/ora-41900/
+
+
+insert into u75a.w75 values (2)
+                 *
+ERROR at line 1:
+ORA-00942: table or view "U75A"."W75" does not exist
+Help: https://docs.oracle.com/error-help/db/ora-00942/
+
+
+update u75a.w75 set a = 3
+            *
+ERROR at line 1:
+ORA-00942: table or view "U75A"."W75" does not exist
+Help: https://docs.oracle.com/error-help/db/ora-00942/
+
+
+delete from u75a.w75
+                 *
+ERROR at line 1:
+ORA-00942: table or view "U75A"."W75" does not exist
+Help: https://docs.oracle.com/error-help/db/ora-00942/
+
+
+select count(*) from u75a.w75 where a > 0
+                          *
+ERROR at line 1:
+ORA-00942: table or view "U75A"."W75" does not exist
+Help: https://docs.oracle.com/error-help/db/ora-00942/
+
+
+
+	 A
+----------
+	 1
+
+1 row selected.
+
+insert into u75a.v75 values (5)
+                 *
+ERROR at line 1:
+ORA-41900: missing INSERT privilege on "U75A"."V75"
+Help: https://docs.oracle.com/error-help/db/ora-41900/
+
+
+explain plan for select a from u75a.w75
+                                    *
+ERROR at line 1:
+ORA-41900: missing READ privilege on "U75A"."T75"
+Help: https://docs.oracle.com/error-help/db/ora-41900/
+
+
+explain plan for insert into u75a.w75 values (2)
+                                  *
+ERROR at line 1:
+ORA-00942: table or view "U75A"."W75" does not exist
+Help: https://docs.oracle.com/error-help/db/ora-00942/
+
+
+explain plan for update u75a.t75 set a = 1
+                             *
+ERROR at line 1:
+ORA-41900: missing UPDATE privilege on "U75A"."T75"
+Help: https://docs.oracle.com/error-help/db/ora-41900/
+
+
+
+1 row created.
+
+update u75a.v75 set a = 3 where a = 2
+            *
+ERROR at line 1:
+ORA-41900: missing SELECT privilege on "U75A"."V75"
+Help: https://docs.oracle.com/error-help/db/ora-41900/
+
+
+
+2 rows updated.
+
+
+2 rows deleted.
+
+select a from u75a.v75
+                   *
+ERROR at line 1:
+ORA-41900: missing READ privilege on "U75A"."V75"
+Help: https://docs.oracle.com/error-help/db/ora-41900/
+
+
+explain plan for insert into u75a.v75 values (2)
+                                  *
+ERROR at line 1:
+ORA-01039: insufficient privileges on underlying objects of the view
+Help: https://docs.oracle.com/error-help/db/ora-01039/
+
+
+explain plan for delete from u75a.v75
+                                  *
+ERROR at line 1:
+ORA-01039: insufficient privileges on underlying objects of the view
+Help: https://docs.oracle.com/error-help/db/ora-01039/
+
+
+
+Rollback complete.
+
+
+Session altered.
+
+
+Grant succeeded.
+
+
+1 row updated.
+
+
+	 A
+----------
+	 3
+
+1 row selected.
+
+
+Rollback complete.
+
+
+Session altered.
+
+
+User dropped.
+
+
+User dropped.
+
+
+User dropped.
+

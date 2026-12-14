@@ -1835,7 +1835,7 @@ export class OracleCatalog extends BaseCatalog {
 
     // Special tables
     if (upper === 'DICTIONARY' || upper === 'DICT') return this.queryDictionary();
-    if (upper === 'DUAL') return this.queryDual();
+    if (upper === 'DUAL' || upper === 'SYS.DUAL') return this.queryDual();
     if (upper === 'TAB' || upper === 'CAT') return this.queryTabCat(currentUser, upper === 'CAT');
 
     // SYS internal tables (SYS.OBJ$, SYS.TAB$, etc.)
@@ -1919,6 +1919,13 @@ export class OracleCatalog extends BaseCatalog {
     if (engine.privileges.isDba(user)) return true;
     if (engine.privileges.hasSystemPrivilege(user, 'SELECT ANY DICTIONARY')) return true;
     return engine.privileges.getGrantedRoles(user).includes('SELECT_CATALOG_ROLE');
+  }
+
+  isDictionaryView(name: string): boolean {
+    const upper = name.toUpperCase();
+    const owned = upper.startsWith('SYS.') ? upper.substring(4) : upper;
+    if (FIXED_VIEW.test(owned) || /^G?V_\$/.test(owned) || owned === 'DUAL') return false;
+    return owned === upper || SYS_OWNED_DICTIONARY_VIEW.test(owned);
   }
 
   canQueryDictionaryView(user: string, name: string): boolean {
