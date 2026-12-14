@@ -84,7 +84,7 @@ import { runAnonymousBlockSteps, runBlockWithVariables, PlsqlInterpreter, type P
 import type { PlsqlHost, StoredUnitLike, Scalar, PackageSection, PackageRuntimeHandle, PackageSessionState } from './plsql';
 import { compilePackageSection, declarationNames } from './plsql';
 import { renderDateFormat } from './functions/dateFormatModel';
-import { compileStoredUnit, type RelationCheck } from './plsql/unitSource';
+import { compileStoredUnit, absoluteLineOf, type RelationCheck } from './plsql/unitSource';
 import { relationVisible, tableColumnNames } from './naming/SynonymResolution';
 import { parsePlsql } from './plsql/PlsqlParser';
 import type { PlsqlCompilationError } from './plsql/unitSource';
@@ -1310,7 +1310,8 @@ export class OracleDatabase implements SqlCommandHost {
     if (!run.outcome.ok && run.outcome.error) {
       const message = run.outcome.error.message;
       const code = /^ORA-(\d{5}):\s*([\s\S]*)$/.exec(message);
-      const detail = `\nORA-06512: at "${label}", line 1\nORA-04088: error during execution of trigger '${label}'`;
+      const inner = run.outcome.error.frames.map(f => `\nORA-06512: at "${f.unit}", line ${f.line}`).join('');
+      const detail = `${inner}\nORA-06512: at "${label}", line ${run.outcome.error.line ?? 1}\nORA-04088: error during execution of trigger '${label}'`;
       if (code === null) throw new Error(`${message}${detail}`);
       throw new OracleError(Number(code[1]), `${code[2]}${detail}`);
     }
@@ -1578,7 +1579,7 @@ export class OracleDatabase implements SqlCommandHost {
           return emptyResult(`${oracleError(ORACLE_ERRORS.ORA_06550, ...at(compileFailure[1] === '00306' ? statement : named), compileFailure[1], detail)}\n${oracleError(ORACLE_ERRORS.ORA_06550, ...at(statement), '', '').split('\n')[0]}\nPL/SQL: Statement ignored`);
         }
         executor.abandonCallScope(callScope);
-        const failed = emptyResult(`${outcome.error.message}\nORA-06512: at line ${outcome.error.line ?? 1}`);
+        const failed = emptyResult(outcome.error.anonymousText());
         if (ctx.serverOutput && output.length > 0) failed.printedBefore = [...output];
         return failed;
       }
@@ -2764,6 +2765,7 @@ export class OracleDatabase implements SqlCommandHost {
       initHandlers: pkg.body?.initHandlers ?? [],
       publicNames: pkg.publicNames,
       hasBody: pkg.body !== null,
+      lineOf: relative => { const unit = this.storedUnits.get(`${key}.__BODY__`); return unit === undefined ? relative : absoluteLineOf(unit, relative); },
       state,
     };
   }

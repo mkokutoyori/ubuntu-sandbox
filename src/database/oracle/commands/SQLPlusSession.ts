@@ -17,6 +17,7 @@
  */
 
 
+import { PlsqlException } from '../plsql/PlsqlException';
 import { getSqlPlusColumnWidthMode } from './SqlPlusColumnWidthMode';
 import { PARAMETER_TYPE_NAMES, paramType, effectiveParameterValues, parameterBytes, parameterDisplay } from '../views/_params';
 import { hostBannerTime, hostNowDate, hostNowMs, withHostClock, type OracleHostClock } from '../time/OracleHostClock';
@@ -1922,6 +1923,7 @@ export class SQLPlusSession {
     let message = msg.startsWith('ORA-') || msg.startsWith('PLS-')
       ? msg
       : `${ORACLE_ERRORS.ORA_00900}: ${msg}`;
+    if (err instanceof PlsqlException) message += err.framesText();
     if (err instanceof ParserError) {
       const statement = srcLines.join('\n');
       let offset = column - 1;
