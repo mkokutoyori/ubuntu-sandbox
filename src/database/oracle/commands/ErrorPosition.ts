@@ -69,9 +69,10 @@ function valueOffset(sql: string, index: number): number | null {
 }
 
 function insertColumnIndex(sql: string, column: string, columnsOf: (table: string) => readonly string[]): number | null {
-  const header = /^\s*insert\s+into\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)\s*(\(([^)]*)\))?\s*values/i.exec(sql);
+  const header = /^\s*insert\s+into\s+(?:("?[A-Za-z][\w$#]*"?)\.)?("?[A-Za-z][\w$#]*"?)\s*(\(([^)]*)\))?\s*values/i.exec(sql);
   if (header === null) return null;
-  const listed = header[3] !== undefined ? header[3].split(',').map(name => name.trim().replace(/"/g, '').toUpperCase()) : columnsOf(header[1].replace(/"/g, '').toUpperCase()).map(name => name.toUpperCase());
+  const qualified = `${header[1] === undefined ? '' : `${header[1].replace(/"/g, '').toUpperCase()}.`}${header[2].replace(/"/g, '').toUpperCase()}`;
+  const listed = header[4] !== undefined ? header[4].split(',').map(name => name.trim().replace(/"/g, '').toUpperCase()) : columnsOf(qualified).map(name => name.toUpperCase());
   const index = listed.indexOf(column.toUpperCase());
   return index < 0 ? null : index;
 }
@@ -287,7 +288,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       if (commented !== null) return commented;
       const commentedColumn = afterKeyword(sql, /^\s*comment\s+on\s+column\s+(\S+)/i);
       if (commentedColumn !== null) return commentedColumn;
-      const dropped = afterKeyword(sql, /^\s*drop\s+table\s+(\S+)/i);
+      const dropped = afterKeyword(sql, /^\s*drop\s+table\s+(?:"?[\w$#]+"?\.)?(\S+)/i);
       return dropped ?? missingRelation(sql, exists);
     }
     case '02183': {

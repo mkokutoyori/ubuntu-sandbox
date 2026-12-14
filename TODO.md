@@ -5779,3 +5779,7 @@ Measured on 19c 19.9 (b177): `select xmlelement("a", xmlattributes(id as "i"), v
 ## [oracle-dependencies-after-drop-table] DBA_DEPENDENCIES after DROP TABLE
 
 Measured on Oracle 19c (b191): after `DROP TABLE t` (recycle bin on), a view and a synonym over `t` stay listed in DBA_DEPENDENCIES with REFERENCED_NAME the recycled `BIN$...==$0` name. The simulator keeps the synonym row with the original name and loses the view row. Not closed: the recycle-bin object is not named in the dependency graph.
+
+## [oracle-rownum-with-index-ordered-scan] ROWNUM next to an ORDER BY that an index satisfies
+
+Measured on Oracle 19c (b200): `select * from (select id, rownum rn from t order by id desc) where rownum <= 3` on a table with a primary key on `id` answers rn 1, 2, 3 (the optimizer reads the index in descending order and ROWNUM is assigned in that order, no sort); the simulator assigns ROWNUM in heap order before the sort (rn 9, 8, 7). The same query on a table with no usable index is the heap-order answer on both. Not closed: the simulator has no access-path choice that decides the order rows are produced in.
