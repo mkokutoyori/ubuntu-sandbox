@@ -157,6 +157,7 @@ export interface TableMeta {
   compression?: { enabled: boolean; for?: string };
   /** Columns marked unused (ALTER TABLE ... SET UNUSED) and not yet dropped. */
   unusedColumns?: number;
+  unusedColumnDefinitions?: import('../../oracle/UnusedColumns').UnusedColumnDefinition[];
 }
 
 export interface PartitioningMeta {
