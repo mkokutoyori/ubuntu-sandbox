@@ -55,9 +55,10 @@ interface DeltaSection {
 
 const key = (ref: SchemaObjectRef): string => `${ref.kind}:${ref.owner}.${ref.name}`;
 
-function accountSignature(record: CatalogUser, password: string | undefined): string {
-  const { created: _created, ...rest } = record;
-  return JSON.stringify({ record: rest, password });
+function accountSignature(record: CatalogUser, password: string | undefined, provisionedAt: Date): string {
+  const { created: _created, lockDate, ...rest } = record;
+  const locked = lockDate === null ? null : lockDate.getTime() === provisionedAt.getTime() ? 'PROVISIONED' : lockDate.toISOString();
+  return JSON.stringify({ record: rest, locked, password });
 }
 
 function reviveUser(record: CatalogUser): CatalogUser {
@@ -73,12 +74,12 @@ function reviveUser(record: CatalogUser): CatalogUser {
 const accounts: DeltaSection = {
   capture(live, factory) {
     const factoryAccounts = new Map(factory.catalog.getAllUsers().map((record) =>
-      [record.username, accountSignature(record, factory.catalog.getStoredPassword(record.username))]));
+      [record.username, accountSignature(record, factory.catalog.getStoredPassword(record.username), factory.catalog.provisionedAt)]));
     const all = live.catalog.getAllUsers().map((record) => ({
       record,
       password: live.catalog.getStoredPassword(record.username),
     }));
-    const users = all.filter((u) => factoryAccounts.get(u.record.username) !== accountSignature(u.record, u.password));
+    const users = all.filter((u) => factoryAccounts.get(u.record.username) !== accountSignature(u.record, u.password, live.catalog.provisionedAt));
     const liveNames = new Set(all.map((u) => u.record.username));
     const droppedUsers = [...factoryAccounts.keys()].filter((name) => !liveNames.has(name));
     return {

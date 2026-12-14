@@ -342,6 +342,7 @@ const SECURITY_SENSITIVE_SYS_TABLES: ReadonlySet<string> = new Set(['USER$', 'US
 export class OracleCatalog extends BaseCatalog {
   private storage: OracleStorage;
   private instance: OracleInstance;
+  readonly provisionedAt: Date;
   /** Schema → password (for authentication) */
   private passwords: Map<string, string> = new Map();
   /**
@@ -576,12 +577,13 @@ export class OracleCatalog extends BaseCatalog {
     super();
     this.storage = storage;
     this.instance = instance;
+    this.provisionedAt = hostNowDate();
     this.initDefaultUsersAndRoles();
     this.seedPredefinedUnifiedPolicies();
   }
 
   private initDefaultUsersAndRoles(): void {
-    const now = hostNowDate();
+    const now = this.provisionedAt;
     this.nextUserId = FIRST_CREATED_USER_ID_19C;
     const defaultUsers: (CatalogUser & { password: string })[] = [
       { username: 'SYS', userId: MAINTAINED_USER_IDS_19C.SYS, defaultTablespace: 'SYSTEM', temporaryTablespace: 'TEMP', accountStatus: 'OPEN', lockDate: null, expiryDate: null, created: MAINTAINED_ACCOUNTS_CREATED_19C, profile: 'DEFAULT', authenticationType: 'PASSWORD', password: 'oracle' },
