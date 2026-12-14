@@ -1917,6 +1917,10 @@ export abstract class BaseParser {
         if (this.checkIdentifierOrKeyword('COLUMNS')) this.advance(); else this.expectKeyword('COLUMN');
         this.consumeRestOfStatement();
         actions.push({ action: 'DROP_UNUSED_COLUMNS' });
+      } else if (this.match(TokenType.LPAREN)) {
+        do { actions.push({ action: 'DROP_COLUMN', columnName: this.expectIdentifier() }); } while (this.match(TokenType.COMMA));
+        this.expect(TokenType.RPAREN);
+        this.matchWord('INVALIDATE');
       } else if (this.matchKeyword('COLUMN')) {
         const columnName = this.expectIdentifier();
         const cascadeConstraints = this.matchKeyword('CASCADE') && this.matchWord('CONSTRAINTS');

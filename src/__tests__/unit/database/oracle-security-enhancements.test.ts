@@ -154,11 +154,10 @@ describe('Data Redaction (DBMS_REDACT)', () => {
 
   it('REDACTION_VALUES_FOR_TYPE_FULL returns built-in constants', () => {
     const sh = newSession('rdc-3');
-    const out = run(sh, 'SELECT OBJECT_TYPE FROM REDACTION_VALUES_FOR_TYPE_FULL;');
-    expect(out).toMatch(/NUMBER/);
-    expect(out).toMatch(/VARCHAR2/);
-    expect(out).toMatch(/DATE/);
-    sh.dispose();
+    const out = run(sh, 'SELECT number_value, clob_value, blob_value FROM REDACTION_VALUES_FOR_TYPE_FULL;');
+    expect(out).toMatch(/\[redacted\]/);
+    expect(out).toMatch(/5B72656461637465645D/);
+        sh.dispose();
   });
 
   it('actually masks HR.EMPLOYEES.SALARY for non-HR users (FULL → 0)', () => {

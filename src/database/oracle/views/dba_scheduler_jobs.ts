@@ -1,5 +1,6 @@
 import { col } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
+import { hostTimestampTzText } from '../time/OracleHostClock';
 import { registerView } from './registry';
 
 function isoDurationFromMs(ms: number): string {
@@ -24,6 +25,7 @@ registerView({
   comment: 'DBMS_SCHEDULER jobs',
   query({ instance }) {
     const jobs = instance.scheduler?.getAllJobs() ?? [];
+    const zoned = (at: Date | null | undefined): string | null => at ? hostTimestampTzText(instance.hostClock(), at.getTime()) : null;
     return queryResult(
       [
         col.str('OWNER', 128), col.str('JOB_NAME', 128), col.str('JOB_SUBNAME', 128), col.str('JOB_STYLE', 17), col.str('JOB_CREATOR', 128),
@@ -45,17 +47,17 @@ registerView({
         j.owner, j.jobName, null, 'REGULAR', j.creator, null, null,
         j.programOwner, j.programName, j.programName === null ? j.jobType : null, j.programName === null ? j.jobAction : null, 0,
         j.scheduleOwner, j.scheduleName, jobScheduleType(j),
-        j.scheduleName === null && j.startDate ? j.startDate.toISOString() : null,
+        j.scheduleName === null ? zoned(j.startDate) : null,
         j.scheduleName === null ? j.repeatInterval : null,
         null, null, null, null, null, null, null,
-        j.scheduleName === null && j.endDate ? j.endDate.toISOString() : null,
+        j.scheduleName === null ? zoned(j.endDate) : null,
         j.jobClass,
         j.enabled ? 'TRUE' : 'FALSE',
         j.autoDrop ? 'TRUE' : 'FALSE', 'FALSE', 'FALSE',
         j.state, 3, j.runCount, null, j.maxRuns, j.failureCount, null, j.maxFailures, 0,
-        j.lastStartDate ? j.lastStartDate.toISOString() : null,
+        zoned(j.lastStartDate),
         j.lastRunDurationMs > 0 || j.runCount > 0 ? isoDurationFromMs(j.lastRunDurationMs) : null,
-        j.nextRunDate ? j.nextRunDate.toISOString() : null,
+        zoned(j.nextRunDate),
         null, j.maxRunDuration === null ? null : isoDurationFromMs(j.maxRunDuration * 1000), 'OFF',
         'TRUE', 'FALSE', 'TRUE', null, 'TRUE',
         1, null, null, 1, null,

@@ -42,11 +42,11 @@ describe('ALTER DATABASE DATAFILE … RESIZE', () => {
     const { subShell } = SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']);
     subShell.processLine("CREATE TABLESPACE app_data DATAFILE '/u01/oradata/ORCL/app_data01.dbf' SIZE 100M AUTOEXTEND OFF;");
 
-    const before = subShell.processLine('SELECT name, autoextensible FROM v$datafile;').output.join('\n');
+    const before = subShell.processLine('SELECT file_name, autoextensible FROM dba_data_files;').output.join('\n');
     expect(before).toMatch(/app_data01\.dbf\s+NO/);
 
     subShell.processLine("ALTER DATABASE DATAFILE '/u01/oradata/ORCL/app_data01.dbf' AUTOEXTEND ON;");
-    const after = subShell.processLine('SELECT name, autoextensible FROM v$datafile;').output.join('\n');
+    const after = subShell.processLine('SELECT file_name, autoextensible FROM dba_data_files;').output.join('\n');
     expect(after).toMatch(/app_data01\.dbf\s+YES/);
     subShell.dispose();
   });

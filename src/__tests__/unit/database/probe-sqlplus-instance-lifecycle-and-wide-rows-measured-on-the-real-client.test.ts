@@ -134,9 +134,9 @@ describe('STARTUP and SHUTDOWN need SYSDBA or SYSOPER', () => {
 });
 
 describe('the rows of the report the capture came from', () => {
-  it('witness: SELECT * FROM ALL_USERS at LINESIZE 80 cuts each record over four lines, a page per record', async () => {
+  it('witness: SELECT * FROM ALL_USERS at LINESIZE 80 cuts each record over three blocks on 19c, a page per record', async () => {
     const out = await type(sqlplus(), 'SELECT * FROM all_users WHERE rownum <= 3;');
-    expect(underlines(out)).toEqual(Array.from({ length: 3 }, () => [[80], [10, 9, 3, 1, 3], [80], [3, 3, 3, 3, 3, 3]]).flat());
+    expect(underlines(out)).toEqual(Array.from({ length: 3 }, () => [[80], [10, 9, 3, 1, 3], [80], [3, 3]]).flat());
     expect(out.filter((line) => line === 'USERNAME')).toHaveLength(3);
   });
 

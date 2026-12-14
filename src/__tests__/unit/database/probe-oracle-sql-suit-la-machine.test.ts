@@ -48,7 +48,7 @@ const job = (name: string, interval: string, extra = '') =>
   `BEGIN DBMS_SCHEDULER.CREATE_JOB(job_name=>'${name}', job_type=>'PLSQL_BLOCK', job_action=>'BEGIN NULL; END;', `
   + `repeat_interval=>'${interval}', enabled=>TRUE${extra}); END;`;
 const nextRun = (sql: (q: string) => string, name: string): string =>
-  sql(`SELECT next_run_date FROM dba_scheduler_jobs WHERE job_name='${name}';`);
+  sql(`SELECT TO_CHAR(next_run_date, 'YYYY-MM-DD HH24:MI:SS') FROM dba_scheduler_jobs WHERE job_name='${name}';`);
 
 afterEach(() => __resetSimulationClock());
 

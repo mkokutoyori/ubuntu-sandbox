@@ -36,7 +36,7 @@ describe('CREATE FUNCTION attributes', () => {
     expect(out).toContain('PK:VALID');
   });
   it('accepts DETERMINISTIC and reports it', async () => {
-    expect(flat(await sql("SELECT object_name || ':' || deterministic || ':' || is_function AS s FROM dba_procedures WHERE owner = 'ZZS' AND object_name = 'F1';"))).toContain('F1:YES:YES');
+    expect(flat(await sql("SELECT object_name || ':' || deterministic || ':' || object_type AS s FROM dba_procedures WHERE owner = 'ZZS' AND object_name = 'F1';"))).toContain('F1:YES:FUNCTION');
   });
 });
 

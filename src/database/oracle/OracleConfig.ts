@@ -250,6 +250,7 @@ export const ORACLE_ERRORS = {
   ORA_01439: 'ORA-01439: column to be modified must be empty to change datatype',
   ORA_01440: 'ORA-01440: column to be modified must be empty to decrease precision or scale',
   ORA_01441: 'ORA-01441: cannot decrease column length because some value is too big',
+  ORA_01735: 'ORA-01735: invalid ALTER TABLE option',
   ORA_01466: 'ORA-01466: unable to read data - table definition has changed',
   ORA_30645: 'ORA-30645: reject limit out of range',
   ORA_20069: 'ORA-20069: Unsupported column type(s) found: %s',

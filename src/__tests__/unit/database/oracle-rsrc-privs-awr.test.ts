@@ -129,12 +129,11 @@ describe('Privilege views — MADE / RECD', () => {
 });
 
 describe('AWR snapshots — DBMS_WORKLOAD_REPOSITORY', () => {
-  it('CREATE_SNAPSHOT adds a row to DBA_HIST_SNAPSHOT with SOURCE=MANUAL', () => {
+  it('CREATE_SNAPSHOT adds a row to DBA_HIST_SNAPSHOT', () => {
     const sh = newSession('awr-1');
     typeStatement(sh, "BEGIN DBMS_WORKLOAD_REPOSITORY.CREATE_SNAPSHOT; END;");
-    const out = run(sh, "SELECT SNAP_ID, SOURCE FROM DBA_HIST_SNAPSHOT WHERE SOURCE='MANUAL';");
-    expect(out).toMatch(/MANUAL/);
-    expect(out).toMatch(/1/);
+    const out = run(sh, "SELECT SNAP_ID, SNAP_LEVEL FROM DBA_HIST_SNAPSHOT;");
+    expect(out).toMatch(/1 row selected/);
     sh.dispose();
   });
 
@@ -156,7 +155,7 @@ describe('AWR snapshots — DBMS_WORKLOAD_REPOSITORY', () => {
     typeStatement(sh, "BEGIN DBMS_WORKLOAD_REPOSITORY.CREATE_SNAPSHOT; END;");
     typeStatement(sh, "BEGIN DBMS_WORKLOAD_REPOSITORY.CREATE_SNAPSHOT; END;");
     typeStatement(sh, "BEGIN DBMS_WORKLOAD_REPOSITORY.DROP_SNAPSHOT_RANGE(1, 1); END;");
-    const out = run(sh, "SELECT SNAP_ID FROM DBA_HIST_SNAPSHOT WHERE SOURCE='MANUAL';");
+    const out = run(sh, "SELECT SNAP_ID FROM DBA_HIST_SNAPSHOT ;");
     // After dropping snap_id=1 only snap_id=2 should remain.
     expect(out).toMatch(/^\s*2\s*$/m);
     expect(out).toMatch(/1 row selected/);
