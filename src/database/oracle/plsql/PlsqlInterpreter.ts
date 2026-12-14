@@ -495,7 +495,7 @@ export class PlsqlInterpreter {
       const obj = this.resolveTarget(target.object, scope);
       if (obj instanceof PlsqlRecord) {
         const f = obj.fields.get(target.name) ?? { type: { name: 'ANY', args: [] }, value: null, constant: false };
-        f.value = value;
+        f.value = f.type.name === 'ANY' ? value : this.coerceToType(value, f.type, scope);
         obj.fields.set(target.name, f);
         return;
       }

@@ -1,5 +1,5 @@
 import { tokenizePlsql, PlsqlToken, PlsqlLexParseError } from './PlsqlLexer';
-import { AFTER_END_OF_FILE, AFTER_EXPRESSION_OPERAND, EXPRESSION_AFTER_ASSIGNMENT, EXPRESSION_AFTER_OPERATOR, encounteredMessage } from './ExpectedSymbols';
+import { AFTER_CALL_STATEMENT, AFTER_END_OF_FILE, AFTER_EXPRESSION_OPERAND, EXPRESSION_AFTER_ASSIGNMENT, EXPRESSION_AFTER_OPERATOR, encounteredMessage } from './ExpectedSymbols';
 import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
 import type {
   Block, Stmt, Expr, Declaration, TypeRef, CallArg, ExceptionHandler,
@@ -774,6 +774,7 @@ export class PlsqlParser {
       rawArgs = this.source.substring(argStart, argEnd).trim();
       this.eatOp(')');
     }
+    if (!this.isOp(';') && !this.atEof()) this.encounteredExpecting(AFTER_CALL_STATEMENT, ';');
     this.eatOp(';');
     return { kind: 'call', name, args, rawArgs };
   }
