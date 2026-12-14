@@ -397,7 +397,7 @@ export class SecurityDclExecutor {
     if (stmt.codeGrantee) return this.revokeRolesFromCode(stmt);
     if (stmt.onSchema) return this.revokeOnSchema(stmt);
     const grantees = this.granteesOf(stmt);
-    // ORA-01917 stops the whole statement before any mutation, matching Oracle.
+    if (!stmt.objectName && stmt.objectType !== 'DIRECTORY') this.assertKnownPrivilegeNames(this.expandSystemPrivileges(stmt.privileges).map(e => e.name));
     this.privileges.assertGranteesExist(grantees);
     if (stmt.objectType === 'DIRECTORY') {
       const dirName = stmt.objectName!.toUpperCase();

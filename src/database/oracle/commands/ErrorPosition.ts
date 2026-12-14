@@ -1,6 +1,7 @@
 import { auditOptionFault } from '../security/audit/classic/AuditOptionCatalog';
 import { RESERVED_WORDS } from '../../engine/parser/ReservedWords';
 import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
+import { isAdministrativePrivilege, isSystemPrivilege } from '../security/systemPrivileges';
 
 export type RelationExists = (name: string) => boolean;
 
@@ -321,7 +322,17 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     }
     case '00990': {
       const match = /^\s*(?:grant|revoke)\s+/i.exec(sql);
-      return match === null ? null : match[0].length;
+      if (match === null) return null;
+      const list = /^([^]*?)\s+(?:to|from|on)\s/i.exec(sql.slice(match[0].length))?.[1];
+      if (list === undefined) return match[0].length;
+      let offset = match[0].length;
+      for (const item of list.split(',')) {
+        const leading = item.length - item.trimStart().length;
+        const name = item.trim();
+        if (/\s/.test(name) && !isSystemPrivilege(name) && !isAdministrativePrivilege(name)) return offset + leading;
+        offset += item.length + 1;
+      }
+      return match[0].length;
     }
     case '01924': {
       const name = /'([^']+)'/.exec(message)?.[1];
