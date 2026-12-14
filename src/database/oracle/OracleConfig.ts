@@ -471,6 +471,8 @@ export const ORACLE_ERRORS = {
   ORA_44002: 'ORA-44002: invalid object name',
   ORA_44003: 'ORA-44003: invalid SQL name',
   ORA_38307: 'ORA-38307: object not in RECYCLE BIN',
+  ORA_02315: 'ORA-02315: incorrect number of arguments for default constructor',
+  ORA_22909: 'ORA-22909: exceeded maximum VARRAY limit',
   ORA_30500: 'ORA-30500: database open triggers and server error triggers cannot have BEFORE type',
   ORA_30501: 'ORA-30501: instance shutdown triggers cannot have AFTER type',
   ORA_30508: 'ORA-30508: client logon triggers cannot have BEFORE type',
