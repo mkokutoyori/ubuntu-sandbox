@@ -550,6 +550,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     case '12083': return afterKeyword(sql, /^\s*drop\s+table\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '30374': { const alter = /^\s*alter\s+materialized/i.exec(sql); return alter === null ? null : alter[0].length - 'materialized'.length + 3; }
     case '23413': return afterKeyword(sql, /\bfrom\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
+    case '14452': return afterKeyword(sql, /\bon\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '02283': return afterKeyword(sql, /^\s*alter\s+sequence\s+\S+\s+(start)\b/i);
     case '01430': return afterKeyword(sql, /\badd\s*\(?\s*("?[A-Za-z][\w$#]*"?)/i);
     case '00955': if (/^\s*(?:alter\s+index|alter\s+table\b[\s\S]*\brename\s+to|rename)\b/i.test(sql)) return afterKeyword(sql, /\bto\s+(\S+)/i);
@@ -685,6 +686,7 @@ export function syntaxErrorMessage(parserMessage: string, statement: string, off
   if (stray !== undefined && /^\s*set\s+transaction\b/i.test(statement)) return ORACLE_ERRORS.ORA_00900;
   if (stray !== undefined && /^\s*alter\s+table\s+(?:"?[A-Za-z][\w$#]*"?\.)?"?[A-Za-z][\w$#]*"?\s*$/i.test(before)) return ORACLE_ERRORS.ORA_01735;
   if (stray?.toUpperCase() === 'ON' && /^\s*select\b[\s\S]*\bcross\s+join\b/i.test(statement)) return ORACLE_ERRORS.ORA_00933;
+  if (stray !== undefined && /^(?:UN)?PIVOT$/i.test(stray) && /^\s*select\b/i.test(statement)) return ORACLE_ERRORS.ORA_00933;
   if (stray !== undefined && /^\s*select\b/i.test(statement)) {
     const word = stray.toUpperCase();
     return oracleError(RESERVED_WORDS.has(word) ? ORACLE_ERRORS.ORA_03048 : ORACLE_ERRORS.ORA_03049, word, statement.slice(0, Math.max(0, offset)));

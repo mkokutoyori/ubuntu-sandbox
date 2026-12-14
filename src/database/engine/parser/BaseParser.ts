@@ -1692,6 +1692,7 @@ export abstract class BaseParser {
     let cycle: boolean | undefined;
     let order: boolean | undefined;
     let conflictingOrderAt: number | undefined;
+    let keep: boolean | undefined;
     const signedNumber = (): number => {
       const negative = this.check(TokenType.ARITHMETIC_OP) && this.current().value === '-' && (this.advance(), true);
       const value = Number(this.expect(TokenType.NUMBER_LITERAL).value);
@@ -1712,11 +1713,13 @@ export abstract class BaseParser {
       else if (this.matchWord('SHARING')) { this.expect(TokenType.COMPARISON_OP, '='); this.expectKeyword('NONE'); }
       else if (this.matchKeyword('CACHE')) { cache = Number(this.expect(TokenType.NUMBER_LITERAL).value); }
       else if (this.matchKeyword('NOCACHE')) { cache = 'NOCACHE'; }
+      else if (this.matchWord('KEEP')) { keep = true; }
+      else if (this.matchWord('NOKEEP')) { keep = false; }
       else if (this.matchKeyword('CYCLE')) { cycle = true; }
       else if (this.matchKeyword('NOCYCLE')) { cycle = false; }
       else break;
     }
-    return { startWith, incrementBy, minValue, maxValue, cache, cycle, order, conflictingOrderAt };
+    return { startWith, incrementBy, minValue, maxValue, cache, cycle, order, keep, conflictingOrderAt };
   }
 
   protected parseCreateUser(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').CreateUserStatement {
@@ -3686,6 +3689,8 @@ export abstract class BaseParser {
         this.expect(TokenType.RPAREN);
         cross(listed);
         composite = true;
+      } else if (this.check(TokenType.LPAREN) && this.peekNext()?.type === TokenType.RPAREN) {
+        parenthesised();
       } else {
         const expr = this.parseExpression();
         remember(expr);

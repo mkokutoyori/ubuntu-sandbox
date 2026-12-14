@@ -14,6 +14,7 @@ export interface SequenceOptions {
   cache?: number | 'NOCACHE';
   cycle?: boolean;
   order?: boolean;
+  keep?: boolean;
 }
 
 function refuse(template: string): never {
@@ -42,7 +43,7 @@ export function createSequenceMeta(name: string, options: SequenceOptions): Sequ
   validateBounds({ incrementBy, minValue, maxValue, cache, cycle: options.cycle ?? false });
   if (startWith < minValue) refuse(ORACLE_ERRORS.ORA_04006);
   if (startWith > maxValue) refuse(ORACLE_ERRORS.ORA_04008);
-  return { name: name.toUpperCase(), currentValue: startWith - incrementBy, startWith, incrementBy, minValue, maxValue, cache, cycle: options.cycle ?? false, order: options.order ?? false };
+  return { name: name.toUpperCase(), currentValue: startWith - incrementBy, startWith, incrementBy, minValue, maxValue, cache, cycle: options.cycle ?? false, order: options.order ?? false, keep: options.keep ?? false };
 }
 
 export function alterSequenceMeta(sequence: SequenceMeta, options: SequenceOptions): void {
@@ -59,6 +60,7 @@ export function alterSequenceMeta(sequence: SequenceMeta, options: SequenceOptio
   sequence.cache = cache;
   if (options.cycle !== undefined) sequence.cycle = options.cycle;
   if (options.order !== undefined) sequence.order = options.order;
+  if (options.keep !== undefined) sequence.keep = options.keep;
 }
 
 export function restartSequence(sequence: SequenceMeta, startWith?: number): void {

@@ -3513,7 +3513,7 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private performGroupBy(rows: StorageRow[], columns: StorageColMeta[], stmt: SelectStatement): GroupBucket[] {
-    if (!stmt.groupBy || stmt.groupBy.length === 0) {
+    if (!stmt.groupingSets && (!stmt.groupBy || stmt.groupBy.length === 0)) {
       // No GROUP BY but has aggregates — treat all rows as one group
       return [{ key: [], rows }];
     }
@@ -3530,7 +3530,6 @@ export class OracleExecutor extends BaseExecutor {
           if (!perSet.has(keyStr)) perSet.set(keyStr, { key: keyValues, rows: [], nulled });
           perSet.get(keyStr)!.rows.push(row);
         }
-        if (set.length === 0 && perSet.size === 0) perSet.set('[]', { key: [], rows: [], nulled });
         buckets.push(...perSet.values());
       }
       return buckets;
@@ -7249,6 +7248,7 @@ export class OracleExecutor extends BaseExecutor {
       throw new OracleError(955, 'name is already used by an existing object');
     }
     const meta = this.storage.getTableMeta(schema, tableName)!;
+    if (meta.temporary === true && this.storage.getRows(schema, tableName).length > 0) this.refuse(ORACLE_ERRORS.ORA_14452);
     const tableCols = new Set(meta.columns.map(c => c.name.toUpperCase()));
     for (const c of stmt.columns) {
       if (!c.expression && !tableCols.has(c.name.toUpperCase())) {

@@ -461,6 +461,7 @@ export const ORACLE_ERRORS = {
 
   // ── PL/SQL Errors ──
   /** PL/SQL numeric or value error */
+  ORA_44004: 'ORA-44004: invalid qualified SQL name',
   ORA_44003: 'ORA-44003: invalid SQL name',
   ORA_06502: 'ORA-06502: PL/SQL: numeric or value error%s',
   /** PL/SQL backtrace */
@@ -678,6 +679,7 @@ export const ORACLE_ERRORS = {
   ORA_16661: 'ORA-16661: the standby database needs to be reinstated',
   ORA_16653: 'ORA-16653: failed to reinstate database',
   ORA_14300: 'ORA-14300: partitioning key maps to a partition outside maximum permitted number of partitions',
+  ORA_14452: 'ORA-14452: attempt to create, alter or drop an index on temporary table already in use',
   ORA_14450: 'ORA-14450: attempt to access a transactional temp table already in use',
   ORA_14455: 'ORA-14455: attempt to create referential integrity constraint on temporary table',
   ORA_14454: 'ORA-14454: attempt to reference temporary table in a referential integrity constraint',

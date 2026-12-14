@@ -489,6 +489,12 @@ export const extendedFunctions: SqlFunctionBundle = {
     if (!/^[A-Za-z][\w$#]*$/.test(String(v)) && !/^"[^"]+"$/.test(String(v))) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_44003), `${ORACLE_ERRORS.ORA_44003.replace(/^ORA-\d+: /, '')}\nORA-06512: at "SYS.DBMS_ASSERT", line 215`);
     return String(v);
   },
+  'DBMS_ASSERT.QUALIFIED_SQL_NAME': ([v]) => {
+    const part = '(?:[A-Za-z][\\w$#]*|"[^"]+")';
+    const dotted = `${part}(?:\\.${part})*`;
+    if (v == null || !new RegExp(`^${dotted}(?:@${dotted})?$`).test(String(v))) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_44004), `${ORACLE_ERRORS.ORA_44004.replace(/^ORA-\d+: /, '')}\nORA-06512: at "SYS.DBMS_ASSERT", line 375\nORA-06512: at "SYS.DBMS_ASSERT", line 315`);
+    return String(v);
+  },
   'DBMS_ASSERT.ENQUOTE_LITERAL': ([v]) => {
     if (v == null) return null;
     if (/(^|[^'])'('')*([^']|$)/.test(String(v))) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_06502), `${oracleError(ORACLE_ERRORS.ORA_06502, '').replace(/^ORA-\d+: /, '')}\nORA-06512: at "SYS.DBMS_ASSERT", line 493\nORA-06512: at "SYS.DBMS_ASSERT", line 583`);
