@@ -332,11 +332,11 @@ describe('Oracle writes the schema objects that differ from a fresh database, an
     const server = new LinuxServer('linux-server', 'S1');
     const db = getOracleDatabase(server.getId());
     const sys = db.connectAsSysdba().executor;
-    const factoryIndex = db.storage.getIndexes('SCOTT')[0].name;
-    db.executeSql(sys, `DROP INDEX scott.${factoryIndex}`);
+    expect(db.storage.getAllTables().some((t) => t.schema === 'SCOTT' && t.name === 'BONUS')).toBe(true);
+    db.executeSql(sys, 'DROP TABLE scott.bonus');
     const { byName } = await roundTrip([server]);
     const back = getOracleDatabase(byName('S1').getId());
-    expect(back.storage.getIndexes('SCOTT').map((i) => i.name)).not.toContain(factoryIndex);
+    expect(back.storage.getAllTables().some((t) => t.schema === 'SCOTT' && t.name === 'BONUS')).toBe(false);
   });
 });
 

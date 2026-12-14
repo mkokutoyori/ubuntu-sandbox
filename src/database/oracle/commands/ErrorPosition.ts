@@ -294,6 +294,10 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const match = /^\s*alter\s+session\s+set\s+isolation_level\s*=\s*/i.exec(sql);
       return match === null ? null : match[0].length;
     }
+    case '27035': {
+      const match = /\bblocksize\s+/i.exec(sql);
+      return match === null ? null : match.index + match[0].length;
+    }
     case '01750': {
       const at = sql.indexOf('(');
       return at < 0 ? null : at;

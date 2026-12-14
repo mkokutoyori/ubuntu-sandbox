@@ -446,6 +446,12 @@ export const ORACLE_ERRORS = {
   ORA_00959: 'ORA-00959: tablespace \'%s\' does not exist',
   /** Tablespace already exists */
   ORA_01543: 'ORA-01543: tablespace \'%s\' already exists',
+  ORA_00382: 'ORA-00382: %s not a valid block size, valid range [2048..32768]',
+  ORA_25157: 'ORA-25157: Specified block size %s is not valid',
+  ORA_27035: 'ORA-27035: logical block size is invalid',
+  ORA_29339: 'ORA-29339: tablespace block size %s does not match configured block sizes',
+  ORA_12919: 'ORA-12919: Can not drop the default permanent tablespace',
+  ORA_12906: 'ORA-12906: cannot drop default temporary tablespace',
   /** User does not exist */
   ORA_01435: 'ORA-01435: user does not exist',
   ORA_01918: 'ORA-01918: user \'%s\' does not exist',

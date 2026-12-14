@@ -891,6 +891,7 @@ export interface CreateTablespaceStatement extends ASTNode {
   allocationType?: 'SYSTEM' | 'UNIFORM' | 'USER';
   encrypted?: boolean;
   bigfile?: boolean;
+  blockSize?: string;
 }
 
 export interface DropTablespaceStatement extends ASTNode {
