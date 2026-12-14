@@ -513,8 +513,11 @@ export class SQLPlusSession {
 
   private readonly commands: SqlPlusCommand[];
 
-  constructor(db: OracleDatabase) {
+  private readonly localDb: OracleDatabase;
+
+  constructor(db: OracleDatabase, localDb: OracleDatabase = db) {
     this.db = db;
+    this.localDb = localDb;
     this.settings = this.defaultSettings();
     this.commands = this.buildCommands();
   }
@@ -1035,7 +1038,9 @@ export class SQLPlusSession {
 
   disconnect(): void {
     this.closeStatisticsSession();
-    if (this.connected && this.sid) {
+    if (this.netSession) {
+      this.leaveOracleNetSession();
+    } else if (this.connected && this.sid) {
       this.db.disconnect(this.sid);
       // Phase 7: announce the disconnect on the bus.
       this.db.instance.getBus().publish({
@@ -1053,6 +1058,17 @@ export class SQLPlusSession {
     this.currentUser = '';
     this.serverCurrentSchema = null;
     this.asSysdba = false;
+  }
+
+  private leaveOracleNetSession(): void {
+    if (this.connected) this.callOverOracleNet({ call: OracleNetCallId.Logoff, body: {} });
+    this.netSession?.close();
+    this.netSession = null;
+    this.db = this.localDb;
+  }
+
+  private leaveCurrentConnection(): void {
+    if (this.connected || this.netSession) this.disconnect();
   }
 
   /**
@@ -3024,6 +3040,7 @@ export class SQLPlusSession {
     if (upper.includes('AS SYSDBA')) {
       sysdba = true;
     }
+    const wasConnected = this.connected;
 
     const connStr = args.replace(/\s+AS\s+SYSDBA/i, '').trim();
     if (connStr === '' && !sysdba) return this.openConnectDialog('');
@@ -3035,6 +3052,7 @@ export class SQLPlusSession {
       this.transport = 'beq';
       this.connectIdentifier = null;
       if (sysdba) {
+        this.leaveCurrentConnection();
         const loginOutput = this.login('SYS', '', true);
         return { output: loginOutput, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
       }
@@ -3054,12 +3072,13 @@ export class SQLPlusSession {
     if (quoted !== null) password = `${quoted[1].replace(/@/g, '\u0001')}${quoted[2]}`;
     const atIdx = password.indexOf('@');
     if (quoted !== null && atIdx < 0) password = password.replace(/\u0001/g, '@');
+    this.leaveCurrentConnection();
     if (atIdx >= 0) {
       const alias = password.slice(atIdx + 1).trim();
       password = password.slice(0, atIdx).replace(/\u0001/g, '@');
       if (this.tnsResolver) {
         const res = this.tnsResolver(alias);
-        if (res.ok === false) return this.connectFailed([res.error]);
+        if (res.ok === false) return this.connectFailed([res.error], wasConnected);
         // Re-bind the session to the resolved database (possibly remote).
         this.db = res.db;
         this.transport = 'tcp';
@@ -3067,7 +3086,7 @@ export class SQLPlusSession {
         this.netSession = res.session ?? null;
       } else {
         const outcome = this.db.instance.listener.attemptConnect(alias);
-        if (outcome.ok === false) return this.connectFailed([outcome.error]);
+        if (outcome.ok === false) return this.connectFailed([outcome.error], wasConnected);
         this.transport = 'tcp';
         this.connectIdentifier = alias;
       }
@@ -3087,7 +3106,6 @@ export class SQLPlusSession {
       username = proxyMatch[2].trim();
     }
 
-    const wasConnected = this.connected;
     this.loginFromConnect = true;
     const loginOutput = this.login(username, password, sysdba, proxyUser);
     this.loginFromConnect = false;
@@ -3101,9 +3119,7 @@ export class SQLPlusSession {
     return { output: loginOutput, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
   }
 
-  private connectFailed(messages: readonly string[]): SQLPlusResult {
-    const wasConnected = this.connected;
-    if (wasConnected) this.disconnect();
+  private connectFailed(messages: readonly string[], wasConnected: boolean): SQLPlusResult {
     this.lastSqlCode = oracleErrorCode(messages.join('\n'));
     return this.afterSqlError(this.errorReport(messages), wasConnected ? [NO_LONGER_CONNECTED] : []);
   }

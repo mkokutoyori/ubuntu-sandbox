@@ -341,7 +341,8 @@ export function createSQLPlusSession(
   options: SqlPlusSessionOptions = {},
 ): { session: SQLPlusSession; banner: string[]; loginOutput: string[] } {
   const clientOnly = options.clientOnly === true;
-  let db = clientOnly ? new OracleDatabase() : getOracleDatabase(deviceId);
+  const localDb = clientOnly ? new OracleDatabase() : getOracleDatabase(deviceId);
+  let db = localDb;
   const localDevice = EquipmentRegistry.getInstance().getById(deviceId) as
     import('@/network').HostCapableDevice | null;
 
@@ -377,7 +378,7 @@ export function createSQLPlusSession(
     }
   }
 
-  const session = new SQLPlusSession(db);
+  const session = new SQLPlusSession(db, localDb);
   session.setClientOnly(clientOnly);
   // A connect identifier means the session came in through the listener:
   // its dedicated server process is forked LOCAL=NO, not bequeath.
