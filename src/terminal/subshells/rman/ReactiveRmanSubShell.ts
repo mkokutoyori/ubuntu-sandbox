@@ -378,6 +378,7 @@ export class ReactiveRmanSubShell implements ISubShell {
       case 'BACKUP_SET_COMPLETE':
         if (this._autobackupRunning) break;
         this._push(`channel ORA_DISK_1: ${this._lastPieceWasCopy ? 'datafile copy' : 'backup set'} complete, elapsed time: ${formatElapsed(e.elapsedMs)}`);
+        if (e.throttleMs !== undefined) this._push(`channel ORA_DISK_1: throttle time: ${formatElapsed(e.throttleMs).replace(/^0/, '')}`);
         break;
       case 'RESTORE_DATAFILE_STARTED':
         this._push(`channel ${e.channelId}: restoring datafile ${String(e.fileNo).padStart(5, '0')} to ${e.to}`);

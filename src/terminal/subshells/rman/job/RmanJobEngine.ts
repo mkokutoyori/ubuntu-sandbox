@@ -637,7 +637,7 @@ export class RmanJobEngine implements IRmanJobEngine {
         });
       }
 
-      this._bus.emit({ type: 'BACKUP_SET_COMPLETE', jobId: job.id, bsKey: set.bsKey, tag, sizeBytes: size, elapsedMs });
+      this._bus.emit({ type: 'BACKUP_SET_COMPLETE', jobId: job.id, bsKey: set.bsKey, tag, sizeBytes: size, ...this._withThrottle(job, size, elapsedMs) });
     }
 
     if (oneSet) {
@@ -670,7 +670,7 @@ export class RmanJobEngine implements IRmanJobEngine {
             : [],
         });
       }
-      this._bus.emit({ type: 'BACKUP_SET_COMPLETE', jobId: job.id, bsKey: set.bsKey, tag, sizeBytes: totalSize, elapsedMs: totalMs });
+      this._bus.emit({ type: 'BACKUP_SET_COMPLETE', jobId: job.id, bsKey: set.bsKey, tag, sizeBytes: totalSize, ...this._withThrottle(job, totalSize, totalMs) });
     }
 
     // Une sauvegarde rend a nouveau recuperables les fichiers qu'une
@@ -740,12 +740,12 @@ export class RmanJobEngine implements IRmanJobEngine {
       const elapsedMs = simulateBackupElapsedMs(size);
       this._ctx.spendHostTime?.(elapsedMs);
       this._bus.emit({ type: 'BACKUP_PIECE_CREATED', jobId: job.id, channelId, pieceNo: index + 1, piece: { key: { _tag: 'BackupKey', bsKey: keys.get(plan)!, bpKey: index + 1, copy: 1 }, tag, path, sizeBytes: size, checkpointScn: Scn.ZERO } });
-      if (bySection) this._bus.emit({ type: 'BACKUP_SET_COMPLETE', jobId: job.id, bsKey: keys.get(plan)!, tag, sizeBytes: size, elapsedMs });
+      if (bySection) this._bus.emit({ type: 'BACKUP_SET_COMPLETE', jobId: job.id, bsKey: keys.get(plan)!, tag, sizeBytes: size, ...this._withThrottle(job, size, elapsedMs) });
       return ok(undefined);
     };
     const catalogue = (plan: Plan): Result<void, RmanError> => {
       const totalMs = simulateBackupElapsedMs(plan.file.sizeBytes);
-      if (!bySection) this._bus.emit({ type: 'BACKUP_SET_COMPLETE', jobId: job.id, bsKey: keys.get(plan)!, tag, sizeBytes: plan.file.sizeBytes, elapsedMs: totalMs });
+      if (!bySection) this._bus.emit({ type: 'BACKUP_SET_COMPLETE', jobId: job.id, bsKey: keys.get(plan)!, tag, sizeBytes: plan.file.sizeBytes, ...this._withThrottle(job, plan.file.sizeBytes, totalMs) });
       const held = pieces.get(plan)!;
       const set = BackupSetFactory.createBackupSet({
         scn: jobScn, type: 'FULL', level: 0, path: held[0].path, sizeBytes: held[0].sizeBytes, tag, nowMs: rmanNowMs(this._ctx),
@@ -807,6 +807,13 @@ export class RmanJobEngine implements IRmanJobEngine {
     }
     this._refreshControlFiles();
     return ok(undefined);
+  }
+
+  private _withThrottle(job: RmanJob, bytes: number, elapsedMs: number): { elapsedMs: number; throttleMs?: number } {
+    const rate = job.params?.rate === undefined ? 0 : Number(job.params.rate);
+    if (!(rate > 0)) return { elapsedMs };
+    const throttleMs = Math.ceil(bytes / rate) * 1000;
+    return { elapsedMs: elapsedMs + throttleMs, throttleMs };
   }
 
   private _doBackupRecoveryArea(job: RmanJob): Result<void, RmanError> {

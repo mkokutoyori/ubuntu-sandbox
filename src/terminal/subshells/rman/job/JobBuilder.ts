@@ -33,6 +33,10 @@ export const JobBuilder = {
     return Object.freeze({ ...job, params: { ...job.params, duplex: String(copies), ...(formats.length > 1 ? { formats: JSON.stringify(formats) } : {}) } });
   },
 
+  withRate(job: RmanJob, bytesPerSecond: number): RmanJob {
+    return Object.freeze({ ...job, params: { ...job.params, rate: String(bytesPerSecond) } });
+  },
+
   withFilesPerSet(job: RmanJob, filesPerSet: number): RmanJob {
     return Object.freeze({ ...job, params: { ...job.params, filesPerSet: String(filesPerSet) } });
   },

@@ -75,7 +75,7 @@ export type RmanEvent =
   // Backup
   | { type: 'BACKUP_PIECE_STARTED'; jobId: string; channelId: string; what: string }
   | { type: 'BACKUP_PIECE_CREATED'; jobId: string; channelId: string; piece: BackupPieceInfo; copy?: { recid: number; stamp: number }; pieceNo?: number; duplicates?: ReadonlyArray<string> }
-  | { type: 'BACKUP_SET_COMPLETE';  jobId: string; bsKey: number; tag: RmanTag; sizeBytes: number; elapsedMs: number }
+  | { type: 'BACKUP_SET_COMPLETE';  jobId: string; bsKey: number; tag: RmanTag; sizeBytes: number; elapsedMs: number; throttleMs?: number }
   | { type: 'BACKUP_VALIDATED';     jobId: string; what: string }
   | { type: 'BLOCK_RESTORED';       jobId: string; fileNo: number; blocks: number; from: string; tag?: string; fromCopy?: boolean }
   | { type: 'CROSSCHECK_PIECE';     jobId: string; kind: 'backup piece' | 'archived log' | 'datafile copy' | 'control file copy'; status: 'AVAILABLE' | 'EXPIRED'; path?: string; recid?: number; stamp?: number; thread?: number; sequence?: number }

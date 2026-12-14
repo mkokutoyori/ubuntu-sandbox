@@ -92,6 +92,7 @@ export class BackupCommand implements IRmanCommand<void> {
     const allocatedOptions = allocatedChannelOptions(cmdCtx.userChannels?.values() ?? []);
     if (opts.maxPieceSize === undefined) opts.maxPieceSize = maxPieceSizeBytes(allocatedOptions) ?? maxPieceSizeBytes(configured?.channelOptions.get('') ?? configured?.channelOptions.get('1'));
     const channelFormat = allocatedChannelFormat(allocatedOptions) ?? configured?.channelFormat;
+    const rate = channelRateBytes(allocatedOptions) ?? channelRateBytes(configured?.channelOptions.get('') ?? configured?.channelOptions.get('1'));
     if (opts.format === undefined && channelFormat !== undefined && this.mode !== 'controlfile' && this.mode !== 'spfile') opts.format = channelFormat;
 
     // Tablespaces exclus via CONFIGURE EXCLUDE FOR TABLESPACE — appliqués
@@ -109,7 +110,8 @@ export class BackupCommand implements IRmanCommand<void> {
     const duplex = opts.asCopy === true || !DUPLEX_MODES.has(this.mode) ? 1 : explicitCopies ?? (this.mode === 'archivelog' ? configured?.archivelogBackupCopies : configured?.datafileBackupCopies) ?? 1;
     const duplexed = (job: RmanJob): RmanJob => (duplex > 1 ? JobBuilder.withDuplex(job, duplex, opts.formats ?? []) : job);
     const grouped = (job: RmanJob): RmanJob => (filesPerSet !== undefined && filesPerSet > 0 && SET_GROUPING_MODES.has(this.mode) ? JobBuilder.withFilesPerSet(job, filesPerSet) : job);
-    const run = (job: RmanJob): Result<void, RmanError> => engine.run(duplexed(grouped(sectioned(sized(keepsLogs || systemSet ? JobBuilder.withBanner(job, { start: true, finish: false }) : leadingControlfile ? JobBuilder.withBanner(JobBuilder.continuingSet(job), { start: false, finish: true }) : job)))));
+    const throttled = (job: RmanJob): RmanJob => (rate !== undefined && !opts.asCopy ? JobBuilder.withRate(job, rate) : job);
+    const run = (job: RmanJob): Result<void, RmanError> => engine.run(throttled(duplexed(grouped(sectioned(sized(keepsLogs || systemSet ? JobBuilder.withBanner(job, { start: true, finish: false }) : leadingControlfile ? JobBuilder.withBanner(JobBuilder.continuingSet(job), { start: false, finish: true }) : job))))));
     if (leadingControlfile) {
       opts.tag ??= RmanTag.generate(rmanWall(cmdCtx.ctx)).label;
       const first = engine.run(JobBuilder.withBanner(JobBuilder.backupControlfile({ tag: opts.tag, format: opts.format }), { start: true, finish: false }));
@@ -300,6 +302,10 @@ export interface BackupOptions {
   cumulative?: boolean; maxPieceSize?: number;
   encrypted?: boolean; notBackedUpNTimes?: number;
   formats?: ReadonlyArray<string>; asCopy?: boolean; maxCorrupt?: string; forRecoverOfCopy?: boolean; includeControlfile?: boolean; skipReadOnly?: boolean; skipOffline?: boolean; notBackedUpSince?: string;
+}
+
+export function channelRateBytes(text: string | undefined): number | undefined {
+  return sizeBytes(/\bRATE\s+(\d+)\s*([KMG])?/i.exec(text ?? ''));
 }
 
 export function maxPieceSizeBytes(text: string | undefined): number | undefined {
