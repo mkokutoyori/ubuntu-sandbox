@@ -4,7 +4,7 @@
  * secroots, validation [on|off|status]. Additive to RndcChannel — the
  * existing status/reload/flush/... branches are untouched (verified by
  * bind9-rndc.test.ts still passing unmodified). `rndc notify` and `rndc refresh` are ported from
- * bin/named/server.c (BIND 9.18.12); `rndc tsig-list` too. Discriminated with git stash on src/network: the 5 notify/refresh/tsig-list cases fall.
+ * bin/named/server.c (BIND 9.18.12); `rndc tsig-list`, `trace` and `notrace` too. Discriminated with git stash on src/network: the 7 notify/refresh/tsig-list/trace cases fall.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { IPAddress, SubnetMask, resetCounters } from '@/network/core/types';
@@ -215,5 +215,27 @@ describe('rndc tsig-list (bin/named/server.c 9.18.12: named_server_tsiglist, lis
     ].join('\n'));
     await srv.executeCommand('rndc reconfig');
     expect(await srv.executeCommand('rndc tsig-list')).toBe('view "_default"; type "static"; key "alpha-key";\nview "_default"; type "static"; key "zeta-key";');
+  });
+});
+
+describe('rndc trace and notrace (bin/named/server.c 9.18.12: named_server_setdebuglevel; control.c notrace)', () => {
+  it('trace raises the level by one, trace N sets it, notrace clears it, and status shows it', async () => {
+    const { srv } = await buildLab();
+    expect(await srv.executeCommand('rndc status')).toContain('debug level: 0');
+    expect(await srv.executeCommand('rndc trace')).toBe('');
+    expect(await srv.executeCommand('rndc status')).toContain('debug level: 1');
+    expect(await srv.executeCommand('rndc trace 5')).toBe('');
+    expect(await srv.executeCommand('rndc status')).toContain('debug level: 5');
+    expect(await srv.executeCommand('rndc notrace')).toBe('');
+    expect(await srv.executeCommand('rndc status')).toContain('debug level: 0');
+  });
+
+  it('a level outside 0-99 is refused and writes nothing, an accepted one is logged', async () => {
+    const { srv } = await buildLab();
+    expect(await srv.executeCommand('rndc trace 100')).toBe("rndc: 'trace' failed: out of range");
+    expect(await srv.executeCommand('rndc trace abc')).toBe("rndc: 'trace' failed: out of range");
+    expect(await srv.executeCommand('rndc status')).toContain('debug level: 0');
+    await srv.executeCommand('rndc trace 3');
+    expect(await srv.executeCommand('sudo grep named /var/log/syslog')).toContain('debug level is now 3');
   });
 });

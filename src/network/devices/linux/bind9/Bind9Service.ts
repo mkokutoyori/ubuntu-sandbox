@@ -88,6 +88,7 @@ export class Bind9Service {
   private readonly cache = new DnsCache(() => this.host.getSystemClockMs(), () => this.cacheLimits());
   private readonly loadedZones = new Map<string, number>();
   private readonly loadedFiles = new Map<string, string>();
+  private debugLevel = 0;
   private readonly loadedAt = new Map<string, number>();
   private readonly secondaryTimers = new Map<string, { readonly nextRefreshAt: number; readonly expiresAt: number | null; readonly retryMs: number }>();
   private readonly failedZones = new Set<string>();
@@ -1061,6 +1062,22 @@ export class Bind9Service {
     for (const zone of this.config?.zones ?? []) {
       if (zone.type === 'secondary') void this.refreshSecondaryZone(zone);
     }
+  }
+
+  getDebugLevel(): number {
+    return this.debugLevel;
+  }
+
+  setDebugLevel(level: number | null): OperationResult {
+    if (level === null) this.debugLevel = Math.min(this.debugLevel + 1, 99);
+    else if (!Number.isInteger(level) || level < 0 || level > 99) return { ok: false, error: 'out of range' };
+    else this.debugLevel = level;
+    this.files.log?.(`debug level is now ${this.debugLevel}`);
+    return { ok: true };
+  }
+
+  clearDebugLevel(): void {
+    this.debugLevel = 0;
   }
 
   tsigList(): string {

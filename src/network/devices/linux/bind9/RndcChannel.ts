@@ -66,6 +66,13 @@ export class RndcChannel {
         const result = this.bind9.secureRootsReport();
         return result.ok ? '' : `rndc: 'secroots' failed: ${result.error}`;
       }
+      case 'trace': {
+        const result = this.bind9.setDebugLevel(rest[0] === undefined ? null : /^\d+$/.test(rest[0]) ? Number(rest[0]) : Number.NaN);
+        return result.ok ? '' : `rndc: 'trace' failed: ${result.error}`;
+      }
+      case 'notrace':
+        this.bind9.clearDebugLevel();
+        return '';
       case 'tsig-list':
         return this.bind9.tsigList();
       case 'notify':
@@ -92,7 +99,7 @@ export class RndcChannel {
     return [
       `version: ${bindStatusVersion()}`,
       `number of zones: ${this.bind9.zoneCount()} (0 automatic)`,
-      'debug level: 0',
+      `debug level: ${this.bind9.getDebugLevel()}`,
       'xfers running: 0',
       'xfers deferred: 0',
       'soa queries in progress: 0',
