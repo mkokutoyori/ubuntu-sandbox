@@ -2491,10 +2491,13 @@ export abstract class BaseParser {
     const pos = this.current().position;
     this.expectKeyword('COMMENT');
     this.expectKeyword('ON');
-    let target: 'TABLE' | 'COLUMN' | 'MATERIALIZED_VIEW' = 'TABLE';
+    let target: import('./ASTNode').CommentStatement['target'] = 'TABLE';
     if (this.matchKeyword('TABLE')) target = 'TABLE';
     else if (this.matchKeyword('COLUMN')) target = 'COLUMN';
     else if (this.matchKeyword('MATERIALIZED')) { this.expectKeyword('VIEW'); target = 'MATERIALIZED_VIEW'; }
+    else if (this.matchKeyword('OPERATOR')) target = 'OPERATOR';
+    else if (this.matchKeyword('INDEXTYPE')) target = 'INDEXTYPE';
+    else if (this.matchKeyword('MINING')) { this.expectKeyword('MODEL'); target = 'MINING_MODEL'; }
     else this.expectKeyword('TABLE'); // raise standard mismatch error.
 
     const parts = [this.expectIdentifier()];

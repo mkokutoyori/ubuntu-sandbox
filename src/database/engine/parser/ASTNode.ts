@@ -1213,7 +1213,7 @@ export interface NoauditStatement extends ASTNode {
  */
 export interface CommentStatement extends ASTNode {
   type: 'CommentStatement';
-  target: 'TABLE' | 'COLUMN' | 'MATERIALIZED_VIEW';
+  target: 'TABLE' | 'COLUMN' | 'MATERIALIZED_VIEW' | 'OPERATOR' | 'INDEXTYPE' | 'MINING_MODEL';
   schema?: string;
   tableName: string;
   /** Set only when target === 'COLUMN'. */
