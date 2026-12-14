@@ -307,11 +307,28 @@ export class UserAdminExecutor {
     return emptyResult('Role created.');
   }
 
+  private requireRoleAdministration(role: string, anyPrivilege: string): void {
+    if (this.catalog.getRoleGrants().some(g => g.grantee === this.context.currentUser.toUpperCase() && g.role === role && g.adminOption)) return;
+    try {
+      this.privileges.requireSystemPrivilege(anyPrivilege);
+    } catch {
+      const message = oracleError(ORACLE_ERRORS.ORA_01924, role);
+      throw new OracleError(oracleErrorCode(message), message.replace(/^ORA-\d+: /, ''), 0);
+    }
+  }
+
   executeAlterRole(stmt: AlterRoleStatement): ResultSet {
-    this.privileges.requireSystemPrivilege('ALTER ANY ROLE');
     const catalog = this.catalog;
     const upper = stmt.name.toUpperCase();
-    if (!catalog.roleExists(upper)) throw new OracleError(1919, oracleError(ORACLE_ERRORS.ORA_01919, upper).replace(/^ORA-\d+: /, ''));
+    if (!catalog.roleExists(upper)) {
+      try {
+        this.privileges.requireSystemPrivilege('ALTER ANY ROLE');
+      } catch {
+        throw oracleFailure(ORACLE_ERRORS.ORA_01924, upper);
+      }
+      throw new OracleError(1919, oracleError(ORACLE_ERRORS.ORA_01919, upper).replace(/^ORA-\d+: /, ''));
+    }
+    this.requireRoleAdministration(upper, 'ALTER ANY ROLE');
     catalog.createRole(upper, stmt.authenticationKind, stmt.applicationPackage ? { schema: stmt.applicationSchema ?? this.context.currentSchema ?? this.context.currentUser, package: stmt.applicationPackage } : undefined);
     if (stmt.authenticationKind === 'PASSWORD' && stmt.password) catalog.setRolePassword(upper, stmt.password);
     else catalog.clearRolePassword(upper);
@@ -328,7 +345,7 @@ export class UserAdminExecutor {
         throw oracleFailure(ORACLE_ERRORS.ORA_01924, upperName);
       }
     }
-    this.privileges.requireSystemPrivilege('DROP ANY ROLE');
+    this.requireRoleAdministration(upperName, 'DROP ANY ROLE');
     if (upperName === 'PUBLIC') throw new OracleError(1937, 'missing or invalid role name');
     if (!catalog.roleExists(stmt.name)) {
       throw oracleFailure(ORACLE_ERRORS.ORA_01919, upperName);

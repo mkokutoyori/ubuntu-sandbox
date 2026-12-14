@@ -798,9 +798,13 @@ export class OracleCatalog extends BaseCatalog {
   }
 
   /** Whether `role` is enabled by default for `username`. ALL is the implicit fallback. */
+  roleNeedsAuthentication(role: string): boolean {
+    if (this.getAllRoles().some(r => r.name === role.toUpperCase() && (r.authenticationType === 'APPLICATION' || r.authenticationType === 'EXTERNAL' || r.authenticationType === 'GLOBAL'))) return true;
+    return this.getRolePassword(role) !== undefined;
+  }
+
   isDefaultRole(username: string, role: string): boolean {
-    if (this.getAllRoles().some(r => r.name === role.toUpperCase() && r.authenticationType === 'APPLICATION')) return false;
-    if (this.getRolePassword(role) !== undefined) return false;
+    if (this.roleNeedsAuthentication(role)) return false;
     const spec = this.defaultRoleSpecs.get(username.toUpperCase());
     if (!spec) return true;                            // implicit ALL
     const r = role.toUpperCase();

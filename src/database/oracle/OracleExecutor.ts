@@ -1773,7 +1773,7 @@ export class OracleExecutor extends BaseExecutor {
       // over exactly what the password was put there to withhold.
       const excluded = new Set(stmt.roles.map(r => r.name));
       session?.setEnabledRoles?.([...granted].filter(
-        r => !excluded.has(r) && catalog.getRolePassword(r) === undefined));
+        r => !excluded.has(r) && !catalog.roleNeedsAuthentication(r)));
     } else {
       session?.setEnabledRoles?.(stmt.roles.map(r => r.name));
     }
