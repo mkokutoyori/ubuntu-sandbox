@@ -84,8 +84,8 @@ describe('staleness and DBMS_MVIEW.REFRESH', () => {
     expect(run("SELECT staleness FROM dba_mviews WHERE mview_name = 'R_MV';")).toMatch(/FRESH/);
   });
 
-  it('REFRESH of an unknown MV raises ORA-12003', () => {
-    expect(run("EXEC DBMS_MVIEW.REFRESH('HR.NO_SUCH_MV')")).toMatch(/ORA-12003/);
+  it('REFRESH of an unknown MV raises ORA-20000 wrapping ORA-01031', () => {
+    expect(run("EXEC DBMS_MVIEW.REFRESH('HR.NO_SUCH_MV')")).toMatch(/ORA-20000: ORA-01031: insufficient privileges/);
   });
 });
 

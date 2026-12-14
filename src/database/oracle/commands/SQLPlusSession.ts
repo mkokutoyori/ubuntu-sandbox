@@ -98,6 +98,7 @@ export interface SQLPlusSettings {
   trimspool: boolean;
   trimout: boolean;
   tab: boolean;
+  pause: string | null;
   termout: boolean;
   define: string;
   concat: string;
@@ -544,6 +545,7 @@ export class SQLPlusSession {
       trimspool: false,
       trimout: true,
       tab: false,
+      pause: null,
       termout: true,
       define: '&',
       concat: DEFAULT_CONCAT,
@@ -2368,6 +2370,13 @@ export class SQLPlusSession {
       case 'NULL':
         this.settings.null_display = value.replace(/^"(.*)"$/, '$1').replace(/^'(.*)'$/, '$1');
         break;
+      case 'PAUSE': {
+        const typed = value.toUpperCase();
+        if (typed === 'OFF') this.settings.pause = null;
+        else if (typed === 'ON') this.settings.pause = this.settings.pause ?? '';
+        else this.settings.pause = unquoted(value);
+        break;
+      }
       case 'WRAP': {
         const refusal = this.setOnOff('wrap', value, (setting) => { this.settings.wrap = setting; });
         if (refusal) return refusal;
@@ -2383,6 +2392,7 @@ export class SQLPlusSession {
         break;
       }
       case 'HEADSEP': {
+        if (value.toUpperCase() === 'ON') { this.settings.headsep = '|'; break; }
         const refusal = this.singleCharacterOption(value, 'headsep');
         if (refusal) return refusal;
         this.settings.headsep = value.toUpperCase() === 'OFF' ? '' : unquoted(value);
@@ -2657,6 +2667,7 @@ export class SQLPlusSession {
   private singleCharacterOption(value: string, separatorOption?: string, shown: string = value): SQLPlusResult | undefined {
     if (value === '') return this.setRefusal(ORACLE_ERRORS.SP2_0311);
     if (value.toUpperCase() === 'OFF') return undefined;
+    if (separatorOption !== undefined && (separatorOption === 'underline' || separatorOption === 'headsep') && unquoted(value) === '') return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0272, separatorOption));
     if (unquoted(value).length > 1) return this.setRefusal(shown.length > 10 ? oracleError(ORACLE_ERRORS.SQLPLUS_STRING_BEGINNING_TOO_LONG, shown.slice(0, 10)) : oracleError(ORACLE_ERRORS.SQLPLUS_STRING_TOO_LONG, shown));
     if (separatorOption !== undefined && SEPARATOR_CHARACTER_REFUSED.test(unquoted(value))) return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0272, separatorOption));
     return undefined;
@@ -2729,7 +2740,7 @@ export class SQLPlusSession {
       case 'NUMFORMAT': return [`numformat "${this.settings.numformat}"`];
       case 'NUMWIDTH': return [`numwidth ${this.settings.numwidth}`];
       case 'PAGESIZE': return [`pagesize ${this.settings.pagesize}`];
-      case 'PAUSE': return ['PAUSE is OFF'];
+      case 'PAUSE': return [this.settings.pause === null ? 'PAUSE is OFF' : `PAUSE is ON and set to "${this.settings.pause}"`];
       case 'RECSEP': return [`recsep ${this.settings.recsep}`];
       case 'RECSEPCHAR': return [`recsepchar ${hex(this.settings.recsepchar)}`];
       case 'RECYCLEBIN': return this.showRecyclebin();
@@ -2780,7 +2791,7 @@ export class SQLPlusSession {
 
   // ── DESCRIBE ─────────────────────────────────────────────────────
 
-  private handleDescribe(objectName: string): SQLPlusResult {
+  private handleDescribe(objectName: string, followed: ReadonlySet<string> = new Set(), typedName = objectName): SQLPlusResult {
     if (!this.connected || (!this.executor && !this.netSession)) return this.notConnected('DESCRIBE');
 
     const parts = objectNameParts(objectName);
@@ -2822,7 +2833,9 @@ export class SQLPlusSession {
     }
     const synonym = this.db.storage.getAllSynonyms().find(s => s.name.toUpperCase() === name && (s.isPublic || s.owner.toUpperCase() === schema));
     if (synonym && synonym.dbLink === undefined) {
-      return this.handleDescribe(`${synonym.tableOwner}.${synonym.tableName}`);
+      const key = `${schema}.${name}`;
+      if (followed.has(key)) return this.ok([`SP2-0749: Cannot resolve circular path of synonym "${typedName.trim()}"`]);
+      return this.handleDescribe(`${synonym.tableOwner}.${synonym.tableName}`, new Set([...followed, key]), typedName);
     }
 
     const missing = this.db.storage.getViewMeta(schema, name) !== undefined ? ORACLE_ERRORS.ORA_24372 : oracleError(ORACLE_ERRORS.ORA_04043, objectName.trim());

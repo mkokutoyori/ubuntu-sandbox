@@ -318,7 +318,7 @@
    "rows": []
   },
   "20": {
-   "error": "ORA-46357: Unified Audit policy NOPOLICY was not found.",
+   "error": "ORA-46357: Audit policy NOPOLICY not found.",
    "message": null,
    "header": null,
    "rows": []
@@ -477,7 +477,7 @@
    "rows": []
   },
   "27": {
-   "error": "ORA-46357: Unified Audit policy ZZPOL was not found.",
+   "error": "ORA-46357: Audit policy ZZPOL not found.",
    "message": null,
    "header": null,
    "rows": []

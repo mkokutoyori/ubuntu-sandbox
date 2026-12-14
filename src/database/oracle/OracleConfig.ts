@@ -99,7 +99,7 @@ export const ORACLE_ERRORS = {
   ORA_01752: 'ORA-01752: cannot delete from view without exactly one key-preserved table',
   ORA_01776: 'ORA-01776: cannot modify more than one base table through a join view',
   ORA_01779: 'ORA-01779: cannot modify a column which maps to a non key-preserved table',
-  ORA_01775: 'ORA-01775: synonym %s resolves to itself due to circular translation',
+  ORA_01775: 'ORA-01775: looping chain of synonyms',
   ORA_00980: 'ORA-00980: synonym translation is no longer valid',
   ORA_00942: 'ORA-00942: table or view does not exist',
   /** Invalid number of arguments */
@@ -217,6 +217,8 @@ export const ORACLE_ERRORS = {
   ORA_12702: 'ORA-12702: invalid NLS parameter string used in SQL function',
   ORA_12705: 'ORA-12705: Cannot access NLS data files or invalid environment specified',
   ORA_00922: 'ORA-00922: missing or invalid option',
+  ORA_08180: 'ORA-08180: no snapshot found based on specified time',
+  ORA_08189: 'ORA-08189: cannot flashback the table because row movement is not enabled',
   ORA_08181: 'ORA-08181: specified number is not a valid system change number',
   ORA_08186: 'ORA-08186: invalid timestamp specified',
   /** Snapshot too old */
@@ -370,7 +372,7 @@ export const ORACLE_ERRORS = {
   ORA_46354: 'ORA-46354: The audit context or attribute name is either missing or invalid.',
   ORA_46355: 'ORA-46355: The system privilege audit option mentioned is invalid.',
   ORA_46356: 'ORA-46356: missing or invalid action audit option',
-  ORA_46357: 'ORA-46357: Unified Audit policy %s was not found.',
+  ORA_46357: 'ORA-46357: Audit policy %s not found.',
   ORA_46358: 'ORA-46358: Audit policy %s already exists.',
   ORA_46359: 'ORA-46359: invalid auditing option for %s type.',
   ORA_46360: 'ORA-46360: The same auditing option cannot be both added and dropped while altering the unified audit policy.',
@@ -465,7 +467,14 @@ export const ORACLE_ERRORS = {
   // ── PL/SQL Errors ──
   /** PL/SQL numeric or value error */
   ORA_44004: 'ORA-44004: invalid qualified SQL name',
+  ORA_44001: 'ORA-44001: invalid schema',
+  ORA_44002: 'ORA-44002: invalid object name',
   ORA_44003: 'ORA-44003: invalid SQL name',
+  ORA_38307: 'ORA-38307: object not in RECYCLE BIN',
+  ORA_30500: 'ORA-30500: database open triggers and server error triggers cannot have BEFORE type',
+  ORA_30501: 'ORA-30501: instance shutdown triggers cannot have AFTER type',
+  ORA_30508: 'ORA-30508: client logon triggers cannot have BEFORE type',
+  ORA_30509: 'ORA-30509: client logoff triggers cannot have AFTER type',
   ORA_31600: 'ORA-31600: invalid input value %s for parameter %s in function %s',
   ORA_31603: 'ORA-31603: object "%s" of type %s not found in schema "%s"',
   ORA_03001: 'ORA-03001: unimplemented feature',

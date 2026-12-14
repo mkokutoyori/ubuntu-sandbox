@@ -157,7 +157,7 @@ describe('Unified Audit Policies', () => {
     expect(run(sh, 'AUDIT POLICY hr_audit BY alice, bob;')).not.toMatch(/ORA-/);
     expect(run(sh, "SELECT policy_name FROM audit_unified_policies;")).toContain('LOGIN_AUDIT');
     run(sh, 'NOAUDIT POLICY hr_audit;');
-    expect(run(sh, 'DROP AUDIT POLICY hr_audit;')).toMatch(/Audit policy dropped/i);
+    expect(run(sh, 'DROP AUDIT POLICY hr_audit;')).toMatch(/Audit Policy dropped/i);
     sh.dispose();
   });
 });

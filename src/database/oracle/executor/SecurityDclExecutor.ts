@@ -655,7 +655,7 @@ export class SecurityDclExecutor {
   executeDropAuditPolicy(stmt: DropAuditPolicyStatement): ResultSet {
     this.privileges.requireSystemPrivilege('AUDIT SYSTEM');
     this.unifiedPolicies.drop(stmt.name);
-    return emptyResult('Audit policy dropped.');
+    return emptyResult('Audit Policy dropped.');
   }
 
   executeAuditPolicy(stmt: AuditPolicyStatement): ResultSet {

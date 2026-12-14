@@ -51,6 +51,7 @@ describe('SELECT ... AS OF SCN', () => {
 
 describe('FLASHBACK TABLE ... TO SCN', () => {
   it('restores the past content of the table', () => {
+    run('ALTER TABLE hr.t ENABLE ROW MOVEMENT;');
     const scnBefore = currentScn();
     run("UPDATE hr.t SET val = 'changed';");
     run("INSERT INTO hr.t VALUES (9, 'nine');");
@@ -65,6 +66,7 @@ describe('FLASHBACK TABLE ... TO SCN', () => {
   });
 
   it('a flashback is itself flashback-able (the pre-image is captured)', () => {
+    run('ALTER TABLE hr.t ENABLE ROW MOVEMENT;');
     const scnBefore = currentScn();
     run('DELETE FROM hr.t;');
     run('COMMIT;');
