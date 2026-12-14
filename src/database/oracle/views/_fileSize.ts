@@ -33,3 +33,6 @@ export function bytesToBlocks(bytes: number, blockSize: number = DEFAULT_BLOCK_S
 
 export const UNLIMITED_DATAFILE_BYTES = 34359721984;
 export const ROW_FOOTPRINT_BYTES = 200;
+
+export const TABLESPACE_FILE_HEADER_BYTES = 1048576;
+export const SMALL_FILE_HEADER_BYTES = 65536;

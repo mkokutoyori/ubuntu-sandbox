@@ -24,6 +24,11 @@ function averageStoredLength(rows: readonly (readonly unknown[])[], indices: rea
   return Math.round(total / sample.length);
 }
 
+function uniformBlocksOf(storage: OracleStorage, tablespace: string): number | undefined {
+  const meta = storage.getTablespace(tablespace);
+  return meta === undefined || meta.allocationType !== 'UNIFORM' || meta.type === 'TEMPORARY' ? undefined : Math.max(1, Math.round(meta.initialExtent / meta.blockSize));
+}
+
 export function estimateTablespaceUsedBytes(storage: OracleStorage, tablespace: string): number {
   const target = tablespace.toUpperCase();
   let blocks = 0;
@@ -36,11 +41,11 @@ export function estimateTablespaceUsedBytes(storage: OracleStorage, tablespace: 
       const populated = meta.partitioning.partitions.filter(p => p.segmentCreated === true).length;
       blocks += populated * allocatePartitionExtents(tableHighWaterBlocks(peak, rowLength)).reduce((sum, b) => sum + b, 0);
     } else {
-      blocks += allocateExtents(tableHighWaterBlocks(peak, rowLength)).reduce((sum, b) => sum + b, 0);
+      blocks += allocateExtents(tableHighWaterBlocks(peak, rowLength), uniformBlocksOf(storage, meta.tablespace ?? 'USERS')).reduce((sum, b) => sum + b, 0);
     }
     for (const index of storage.getIndexes(meta.schema)) {
       if (index.tableName.toUpperCase() !== meta.name.toUpperCase()) continue;
-      blocks += allocateExtents(indexSegmentBlocks(peak, DEFAULT_KEY_LENGTH)).reduce((sum, b) => sum + b, 0);
+      blocks += allocateExtents(indexSegmentBlocks(peak, DEFAULT_KEY_LENGTH), uniformBlocksOf(storage, meta.tablespace ?? 'USERS')).reduce((sum, b) => sum + b, 0);
     }
   }
   return blocks * 8192;
@@ -93,7 +98,7 @@ export function describeSegments(storage: OracleStorage): SegmentDescription[] {
       });
     } else {
       const tableBlocks = tableHighWaterBlocks(peak, rowLength);
-      segments.push({ owner: meta.schema, name: meta.name, type: 'TABLE', tablespace, usedBlocks: tableBlocks, extentBlocks: allocateExtents(tableBlocks) });
+      segments.push({ owner: meta.schema, name: meta.name, type: 'TABLE', tablespace, usedBlocks: tableBlocks, extentBlocks: allocateExtents(tableBlocks, uniformBlocksOf(storage, tablespace)) });
     }
     for (const index of storage.getIndexes(meta.schema)) {
       if (index.tableName.toUpperCase() !== meta.name.toUpperCase()) continue;
@@ -112,7 +117,7 @@ export function describeSegments(storage: OracleStorage): SegmentDescription[] {
         continue;
       }
       const used = indexSegmentBlocks(peak, keyLength);
-      segments.push({ owner: meta.schema, name: index.name, type: 'INDEX', tablespace, usedBlocks: used, extentBlocks: allocateExtents(used) });
+      segments.push({ owner: meta.schema, name: index.name, type: 'INDEX', tablespace, usedBlocks: used, extentBlocks: allocateExtents(used, uniformBlocksOf(storage, tablespace)) });
     }
   }
   return segments;

@@ -1086,6 +1086,39 @@ export class OracleParser extends BaseParser {
 
   // ── CREATE TABLESPACE ─────────────────────────────────────────────
 
+  private parseDatafileSpec(): { path: string; size: string; autoextend?: CreateTablespaceStatement['autoextend'] } {
+    let path = '';
+    let size = '';
+    let autoextend: CreateTablespaceStatement['autoextend'];
+    if (this.check(TokenType.STRING_LITERAL)) path = this.advance().value.slice(1, -1);
+    if (this.matchKeyword('SIZE')) {
+      size = this.advance().value;
+      if (this.check(TokenType.IDENTIFIER)) size += this.advance().value;
+    }
+    if (this.matchKeyword('AUTOEXTEND')) {
+      if (this.matchKeyword('ON')) {
+        let next: string | undefined;
+        let maxSize: string | undefined;
+        if (this.matchKeyword('NEXT')) {
+          next = this.advance().value;
+          if (this.check(TokenType.IDENTIFIER)) next += this.advance().value;
+        }
+        if (this.matchKeyword('MAXSIZE')) {
+          if (this.matchKeyword('UNLIMITED')) maxSize = 'UNLIMITED';
+          else {
+            maxSize = this.advance().value;
+            if (this.check(TokenType.IDENTIFIER)) maxSize += this.advance().value;
+          }
+        }
+        autoextend = { on: true, next, maxSize };
+      } else {
+        this.matchKeyword('OFF');
+        autoextend = { on: false };
+      }
+    }
+    return { path, size, autoextend };
+  }
+
   private parseCreateTablespace(pos: SourcePosition, temporary: boolean = false, undo: boolean = false, bigfile?: boolean): CreateTablespaceStatement {
     const name = this.expectIdentifier();
     const fileKeyword = temporary ? 'TEMPFILE' : 'DATAFILE';
@@ -1093,36 +1126,15 @@ export class OracleParser extends BaseParser {
     let size = '';
     let autoextend: CreateTablespaceStatement['autoextend'];
 
+    const moreDatafiles: NonNullable<CreateTablespaceStatement['moreDatafiles']> = [];
     if (this.matchKeyword(fileKeyword)) {
-      if (this.check(TokenType.STRING_LITERAL)) {
-        const raw = this.advance().value;
-        datafile = raw.slice(1, -1);
-      }
-      if (this.matchKeyword('SIZE')) {
-        size = this.advance().value;
-        // Allow size suffixes: 100M, 2G, etc.
-        if (this.check(TokenType.IDENTIFIER)) size += this.advance().value;
-      }
-      if (this.matchKeyword('AUTOEXTEND')) {
-        if (this.matchKeyword('ON')) {
-          let next: string | undefined;
-          let maxSize: string | undefined;
-          if (this.matchKeyword('NEXT')) {
-            next = this.advance().value;
-            if (this.check(TokenType.IDENTIFIER)) next += this.advance().value;
-          }
-          if (this.matchKeyword('MAXSIZE')) {
-            if (this.matchKeyword('UNLIMITED')) maxSize = 'UNLIMITED';
-            else {
-              maxSize = this.advance().value;
-              if (this.check(TokenType.IDENTIFIER)) maxSize += this.advance().value;
-            }
-          }
-          autoextend = { on: true, next, maxSize };
-        } else {
-          this.matchKeyword('OFF');
-          autoextend = { on: false };
-        }
+      const first = this.parseDatafileSpec();
+      datafile = first.path;
+      size = first.size;
+      autoextend = first.autoextend;
+      while (this.check(TokenType.COMMA)) {
+        this.advance();
+        moreDatafiles.push(this.parseDatafileSpec());
       }
     }
 
@@ -1133,6 +1145,7 @@ export class OracleParser extends BaseParser {
     let allocationType: 'SYSTEM' | 'UNIFORM' | 'USER' | undefined;
     let encrypted: boolean | undefined;
     let blockSize: string | undefined;
+    let uniformSize: string | undefined;
     let safety = 200;
     while (--safety > 0 && !this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) {
       if (this.matchKeyword('LOGGING')) { logging = true; continue; }
@@ -1147,7 +1160,7 @@ export class OracleParser extends BaseParser {
         extentManagement = this.matchKeyword('DICTIONARY') ? 'DICTIONARY' : (this.matchKeyword('LOCAL'), 'LOCAL');
         if (this.matchKeyword('UNIFORM')) {
           allocationType = 'UNIFORM';
-          if (this.matchKeyword('SIZE')) { this.advance(); if (this.check(TokenType.IDENTIFIER)) this.advance(); }
+          if (this.matchKeyword('SIZE')) { uniformSize = this.advance().value; if (this.check(TokenType.IDENTIFIER)) uniformSize += this.advance().value; }
         } else if (this.matchKeyword('AUTOALLOCATE')) {
           allocationType = 'SYSTEM';
         }
@@ -1173,7 +1186,7 @@ export class OracleParser extends BaseParser {
     return {
       type: 'CreateTablespaceStatement', position: pos,
       name, temporary: temporary || undefined, undo: undo || undefined,
-      datafile, size, autoextend,
+      datafile, size, autoextend, ...(moreDatafiles.length > 0 ? { moreDatafiles } : {}), ...(uniformSize === undefined ? {} : { uniformSize }),
       logging, extentManagement, segmentSpaceManagement, allocationType, encrypted, bigfile, blockSize,
     };
   }

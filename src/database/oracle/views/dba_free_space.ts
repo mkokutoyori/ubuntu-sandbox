@@ -5,22 +5,27 @@
 import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
-import { parseSize } from './_fileSize';
+import { DEFAULT_BLOCK_SIZE, SMALL_FILE_HEADER_BYTES, TABLESPACE_FILE_HEADER_BYTES } from './_fileSize';
 
 registerView({
   name: 'DBA_FREE_SPACE',
   comment: 'Free extents',
   query({ storage }) {
     const rows: (string | number)[][] = [];
-    let fileId = 1;
+    const files = storage.listDatafiles();
     for (const ts of storage.getAllTablespaces()) {
-      const tsFree = storage.getTablespaceFreeBytes(ts.name);
-      const tsAllocated = storage.getTablespaceAllocatedBytes(ts.name) || 1;
-      for (const df of ts.datafiles) {
-        const share = parseSize(df.size) / tsAllocated;
-        const freeBytes = Math.max(Math.floor(tsFree * share), 0);
-        rows.push([ts.name, fileId, 128, freeBytes, 1, fileId]);
-        fileId++;
+      if (ts.type === 'TEMPORARY') continue;
+      const blockSize = ts.blockSize || DEFAULT_BLOCK_SIZE;
+      let remainingUsed = storage.getTablespaceUsedBytes(ts.name);
+      for (const file of files.filter(f => f.tablespace === ts.name)) {
+        const header = file.sizeBytes > TABLESPACE_FILE_HEADER_BYTES ? TABLESPACE_FILE_HEADER_BYTES : SMALL_FILE_HEADER_BYTES;
+        const unit = ts.allocationType === 'UNIFORM' ? ts.initialExtent : SMALL_FILE_HEADER_BYTES;
+        const capacity = Math.floor(Math.max(file.sizeBytes - header, 0) / unit) * unit;
+        const usedHere = Math.min(remainingUsed, capacity);
+        remainingUsed -= usedHere;
+        const freeBytes = capacity - usedHere;
+        if (freeBytes <= 0) continue;
+        rows.push([ts.name, file.fileNo, (header + usedHere) / blockSize, freeBytes, freeBytes / blockSize, file.fileNo]);
       }
     }
     return queryResult(

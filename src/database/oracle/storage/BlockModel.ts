@@ -49,7 +49,8 @@ export function allocatePartitionExtents(usedBlocks: number): number[] {
   return new Array<number>(Math.max(1, Math.ceil(usedBlocks / LARGE_EXTENT_BLOCKS))).fill(LARGE_EXTENT_BLOCKS);
 }
 
-export function allocateExtents(usedBlocks: number): number[] {
+export function allocateExtents(usedBlocks: number, uniformBlocks?: number): number[] {
+  if (uniformBlocks !== undefined) return new Array<number>(Math.max(1, Math.ceil(usedBlocks / uniformBlocks))).fill(uniformBlocks);
   const extents: number[] = [];
   let capacity = 0;
   while (capacity < Math.max(1, usedBlocks)) {
