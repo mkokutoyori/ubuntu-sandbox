@@ -545,6 +545,7 @@ export const ORACLE_ERRORS = {
 
   // ── Miscellaneous ──
   /** Deadlock detected */
+  ORA_00054: 'ORA-00054: resource busy and acquire with NOWAIT specified or timeout expired',
   ORA_00060: 'ORA-00060: deadlock detected while waiting for resource',
   /** Maximum number of processes exceeded */
   ORA_00020: 'ORA-00020: maximum number of processes (%s) exceeded',
