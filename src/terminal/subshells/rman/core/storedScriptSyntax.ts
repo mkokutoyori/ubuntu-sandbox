@@ -486,6 +486,7 @@ export function configureSyntaxError(statement: string): RmanError | null {
   const text = statement.trim();
   const end = text.length + 1;
   const rules: ReadonlyArray<readonly [RegExp, (match: RegExpExecArray) => RmanError]> = [
+    [/^CONFIGURE\s+DEVICE\s+TYPE\s+(?!DISK\b|SBT\b|SBT_TAPE\b)[A-Za-z_]\w*$/i, () => identifierError(';', 'backup, clear, parallelism, sparse', end)],
     [/^CONFIGURE\s+DEVICE\s+TYPE\s+DISK$/i, () => identifierError(';', 'backup, clear, parallelism, sparse', end)],
     [/^CONFIGURE\s+DEVICE\s+TYPE\s+DISK\s+PARALLELISM$/i, () => identifierError(';', 'integer', end)],
     [/^CONFIGURE\s+DEVICE\s+TYPE\s+DISK\s+SPARSE$/i, () => identifierError(';', 'off, on', end)],
