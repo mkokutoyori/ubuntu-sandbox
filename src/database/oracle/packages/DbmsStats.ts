@@ -16,6 +16,35 @@
 
 import { builtinPackageRegistry, type IPackageRoutine, type PackageCallContext } from './PackageRegistry';
 import type { StatisticsManager } from '../statistics/StatisticsManager';
+import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
+import { packageFailure, withinPackage } from './packageFailure';
+
+const inDbmsStats = (line: number): string => withinPackage('DBMS_STATS', line);
+
+function tableOf(args: string[], ctx: PackageCallContext): { owner: string; table: string; exists: boolean } {
+  const owner = (args[0] ?? '').toUpperCase() || ctx.session.currentSchema;
+  const table = (args[1] ?? '').toUpperCase();
+  return { owner, table, exists: ctx.services.storage?.getTableMeta(owner, table) != null };
+}
+
+function requireTable(args: string[], ctx: PackageCallContext, stack: string[]): { owner: string; table: string } {
+  const found = tableOf(args, ctx);
+  if (!found.exists) throw packageFailure(oracleError(ORACLE_ERRORS.ORA_20000_TABLE_MISSING, found.owner, found.table), ...stack);
+  return found;
+}
+
+function requireUnlocked(m: StatisticsManager, owner: string, table: string, stack: string[]): void {
+  const locked = m.lockedStattype(owner, table);
+  if (locked !== null) throw packageFailure(oracleError(ORACLE_ERRORS.ORA_20005, locked), ...stack);
+}
+
+type Stattype = 'ALL' | 'DATA' | 'CACHE';
+
+function stattypeOf(arg: string | undefined, stack: string[]): Stattype {
+  const upper = (arg ?? '').toUpperCase() || 'ALL';
+  if (upper !== 'ALL' && upper !== 'DATA' && upper !== 'CACHE') throw packageFailure(ORACLE_ERRORS.ORA_20001, ...stack);
+  return upper;
+}
 
 function stats(ctx: PackageCallContext): StatisticsManager | null {
   return ctx.services.statistics ?? null;
@@ -52,6 +81,9 @@ class GatherTableStats implements IPackageRoutine {
   readonly parameters = ['OWNNAME', 'TABNAME', 'PARTNAME', 'ESTIMATE_PERCENT', 'BLOCK_SAMPLE', 'METHOD_OPT', 'DEGREE', 'GRANULARITY', 'CASCADE', 'STATTAB', 'STATID', 'STATOWN', 'NO_INVALIDATE', 'STATTYPE', 'FORCE'];
   invoke(args: string[], ctx: PackageCallContext): string | null {
     const m = stats(ctx); if (!m) return null;
+    const { owner, table, exists } = tableOf(args, ctx);
+    if (!exists) throw packageFailure(oracleError(ORACLE_ERRORS.ORA_20000_ANALYZE, owner, table), inDbmsStats(40753), inDbmsStats(40026), inDbmsStats(40185), inDbmsStats(40734));
+    if ((args[14] ?? '').toUpperCase() !== 'TRUE') requireUnlocked(m, owner, table, [inDbmsStats(40753), inDbmsStats(40037), inDbmsStats(9393), inDbmsStats(10317), inDbmsStats(39326), inDbmsStats(40185), inDbmsStats(40734)]);
     const ok = m.gatherTableStats(args[0] ?? '', args[1] ?? '', 1.0, args[5]);
     return ok ? 'PL/SQL procedure successfully completed.' : null;
   }
@@ -83,7 +115,31 @@ class DeleteTableStats implements IPackageRoutine {
   readonly fullName = 'DBMS_STATS.DELETE_TABLE_STATS';
   invoke(args: string[], ctx: PackageCallContext): string | null {
     const m = stats(ctx); if (!m) return null;
+    const { owner, table } = requireTable(args, ctx, [inDbmsStats(20148), inDbmsStats(10321), inDbmsStats(20113)]);
+    requireUnlocked(m, owner, table, [inDbmsStats(20148), inDbmsStats(9393), inDbmsStats(10317), inDbmsStats(20113)]);
     m.deleteTableStats(args[0] ?? '', args[1] ?? '');
+    return null;
+  }
+}
+
+class LockTableStats implements IPackageRoutine {
+  readonly fullName = 'DBMS_STATS.LOCK_TABLE_STATS';
+  readonly parameters = ['OWNNAME', 'TABNAME', 'STATTYPE'];
+  invoke(args: string[], ctx: PackageCallContext): string | null {
+    const m = stats(ctx); if (!m) return null;
+    const { owner, table } = requireTable(args, ctx, [inDbmsStats(47118), inDbmsStats(46992), inDbmsStats(47024), inDbmsStats(47109)]);
+    m.lockStatistics(owner, table, stattypeOf(args[2], [inDbmsStats(47118), inDbmsStats(46972), inDbmsStats(47020), inDbmsStats(47109)]));
+    return null;
+  }
+}
+
+class UnlockTableStats implements IPackageRoutine {
+  readonly fullName = 'DBMS_STATS.UNLOCK_TABLE_STATS';
+  readonly parameters = ['OWNNAME', 'TABNAME', 'STATTYPE'];
+  invoke(args: string[], ctx: PackageCallContext): string | null {
+    const m = stats(ctx); if (!m) return null;
+    const { owner, table } = requireTable(args, ctx, [inDbmsStats(47280), inDbmsStats(46992), inDbmsStats(47024), inDbmsStats(47272)]);
+    m.unlockStatistics(owner, table, stattypeOf(args[2], [inDbmsStats(47280), inDbmsStats(46972), inDbmsStats(47020), inDbmsStats(47272)]));
     return null;
   }
 }
@@ -92,7 +148,8 @@ class SetTableStats implements IPackageRoutine {
   readonly fullName = 'DBMS_STATS.SET_TABLE_STATS';
   invoke(args: string[], ctx: PackageCallContext): string | null {
     const m = stats(ctx); if (!m) return null;
-    const owner = args[0] ?? '', table = args[1] ?? '';
+    const { owner, table } = requireTable(args, ctx, [inDbmsStats(18064), inDbmsStats(10321), inDbmsStats(17935)]);
+    requireUnlocked(m, owner, table, [inDbmsStats(18064), inDbmsStats(9393), inDbmsStats(10317), inDbmsStats(17935)]);
     const numrows = args[2] ? parseInt(args[2], 10) : 0;
     // Easiest path — gather, then overwrite NUM_ROWS via a fresh stats row.
     m.gatherTableStats(owner, table);
@@ -108,6 +165,8 @@ export class DbmsStats {
     builtinPackageRegistry.register(new GatherSchemaStats());
     builtinPackageRegistry.register(new GatherDatabaseStats());
     builtinPackageRegistry.register(new DeleteTableStats());
+    builtinPackageRegistry.register(new LockTableStats());
+    builtinPackageRegistry.register(new UnlockTableStats());
     builtinPackageRegistry.register(new SetTableStats());
     builtinPackageRegistry.register(new GatherIndexStats());
     builtinPackageRegistry.register(new DeleteIndexStats());
