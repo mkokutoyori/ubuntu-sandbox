@@ -7,7 +7,7 @@
  * - `change archivelog all uncatalog` lists `uncataloged archived log` + `archived log file name=<p> RECID=n STAMP=s` per log, then `Uncataloged N objects`; with none in the repository it answers
  *   `specification does not match any archived log in the repository`; `catalog archivelog '<p>'` prints the RECID and STAMP too.
  * The simulator appended `.df<n>` to every datafile copy name, never failed on an existing name, printed RMAN-03002 for a channel-level backup failure and answered `unknown command` to the uncatalog
- * forms. Discriminated with git stash on src/terminal and src/database: all 8 cases fall (the `%f` case too: the old names carried the `.df<n>` suffix).
+ * forms. Discriminated with git stash on src/terminal and src/database: all 8 first cases fall (the `%f` case too: the old names carried the `.df<n>` suffix); cataloging a path that is already cataloged replaces its record under a new RECID (measured: a later `change datafilecopy all uncatalog` removes one object and `change archivelog all uncatalog` lists the log once).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -67,6 +67,14 @@ describe('datafile copy by name', () => {
     expect(run('LIST COPY OF DATAFILE 4;')).toContain('Tag: DF4B');
   });
 
+  it('replaces the record when an already cataloged copy is cataloged again', () => {
+    const first = recid(run("CATALOG DATAFILECOPY '/tmp/one.cpy';"));
+    const second = recid(run("CATALOG DATAFILECOPY '/tmp/one.cpy';"));
+    expect(second).toBeGreaterThan(first);
+    expect(run('LIST COPY OF DATAFILE 4;').match(/Name: \/tmp\/one\.cpy/g)?.length).toBe(1);
+    expect(run("CHANGE DATAFILECOPY ALL UNCATALOG;")).toContain('Uncataloged 1 objects');
+  });
+
   it('refuses an unknown name', () => {
     const out = run("CHANGE DATAFILECOPY '/nonexistent' UNCATALOG;");
     expect(out).toContain('RMAN-20230: datafile copy not found in the repository');
@@ -83,6 +91,14 @@ describe('archived logs by name', () => {
     expect(out).toMatch(/^archived log file name=\S+ RECID=\d+ STAMP=\d+$/m);
     expect(out).toContain(`Uncataloged ${logs} objects`);
     expect(run('CHANGE ARCHIVELOG ALL UNCATALOG;')).toContain('specification does not match any archived log in the repository');
+  });
+
+  it('replaces the record when an archived log is cataloged again under its own name', () => {
+    const path = /Name: (\S+)/.exec(run('LIST ARCHIVELOG ALL;'))![1];
+    const before = (run('LIST ARCHIVELOG ALL;').match(/Name: /g) ?? []).length;
+    const first = recid(run(`CATALOG ARCHIVELOG '${path}';`));
+    expect(recid(run(`CATALOG ARCHIVELOG '${path}';`))).toBeGreaterThan(first);
+    expect((run('LIST ARCHIVELOG ALL;').match(/Name: /g) ?? []).length).toBe(before);
   });
 
   it('prints the RECID and STAMP when an archived log is cataloged back', () => {
