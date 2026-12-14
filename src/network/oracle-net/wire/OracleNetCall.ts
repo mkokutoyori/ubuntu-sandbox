@@ -1,4 +1,5 @@
 import { encodeData } from './NsPacket';
+import type { DescribedObject } from '@/database/oracle/commands/DescribeObject';
 
 const CORPS = { encode: new TextEncoder(), decode: new TextDecoder() };
 
@@ -11,6 +12,7 @@ export enum OracleNetCallId {
   ShipRedo = 5,
   ShipDatafile = 6,
   Identify = 7,
+  Describe = 8,
 }
 
 export enum OracleNetCallStatus {
@@ -37,6 +39,10 @@ export interface OracleNetLogonRequest {
 
 export interface OracleNetExecuteRequest {
   readonly sql: string;
+}
+
+export interface OracleNetDescribeRequest {
+  readonly objectName: string;
 }
 
 export interface OracleNetStatementRequest {
@@ -99,6 +105,7 @@ export interface OracleNetResult {
   readonly report?: readonly string[];
   readonly currentSchema?: string;
   readonly logon?: OracleNetLogonGreeting;
+  readonly described?: DescribedObject;
 }
 
 export type OracleNetRequest =
@@ -108,6 +115,7 @@ export type OracleNetRequest =
   | { readonly call: OracleNetCallId.ShipRedo; readonly body: OracleNetShipRedoRequest }
   | { readonly call: OracleNetCallId.ShipDatafile; readonly body: OracleNetShipDatafileRequest }
   | { readonly call: OracleNetCallId.Identify; readonly body: Record<string, never> }
+  | { readonly call: OracleNetCallId.Describe; readonly body: OracleNetDescribeRequest }
   | { readonly call: OracleNetCallId.Logoff; readonly body: Record<string, never> };
 
 export type OracleNetResponse =
@@ -148,6 +156,9 @@ export function decodeRequest(payload: Uint8Array): OracleNetRequest | null {
   }
   if (call === OracleNetCallId.Identify) {
     return { call, body: {} };
+  }
+  if (call === OracleNetCallId.Describe) {
+    return { call, body: body as OracleNetDescribeRequest };
   }
   if (call === OracleNetCallId.Logoff) {
     return { call, body: {} };

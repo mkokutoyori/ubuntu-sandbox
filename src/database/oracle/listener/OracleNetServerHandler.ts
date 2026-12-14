@@ -12,6 +12,7 @@ import { oracleNetResultOf } from './OracleNetResultSet';
 import { ORACLE_ERRORS } from '../OracleConfig';
 import { locateStatementError } from '../commands/ErrorPosition';
 import { relationCatalogOf } from '../commands/RelationColumns';
+import { describeObject } from '../commands/DescribeObject';
 
 interface ServerSession {
   readonly sid: number;
@@ -74,6 +75,9 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
     }
     if (decoded.call === OracleNetCallId.ShipDatafile) {
       return this.receiveDatafile(database, decoded.body);
+    }
+    if (decoded.call === OracleNetCallId.Describe) {
+      return this.describe(database, request, key, decoded.body.objectName);
     }
     if (decoded.call === OracleNetCallId.ExecuteStatement) {
       return this.execute(request, key, (session) =>
@@ -212,6 +216,20 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
       });
     }
     const response = this.executeIn(session, run, failure);
+    session.executor.noteClientRoundtrip(oracleNetTraffic(request, response));
+    return response;
+  }
+
+  private describe(database: OracleDatabase, request: Uint8Array, key: string, objectName: string): Uint8Array {
+    const session = this.sessions.get(key);
+    if (!session) {
+      return encodeResponse({ status: OracleNetCallStatus.Error, error: ORACLE_ERRORS.ORA_01012 });
+    }
+    const currentSchema = session.executor.getContext().currentSchema;
+    const response = encodeResponse({
+      status: OracleNetCallStatus.Ok,
+      result: { columns: [], rows: [], isQuery: false, currentSchema, described: describeObject(database, session.executor, currentSchema, objectName) },
+    });
     session.executor.noteClientRoundtrip(oracleNetTraffic(request, response));
     return response;
   }
