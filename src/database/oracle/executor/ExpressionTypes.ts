@@ -509,6 +509,7 @@ class ExpressionTyper {
       case 'TO_CLOB':
         return { ...oracleClob(), precision: COMPUTED_CLOB_BYTES };
       case 'GET_DDL':
+      case 'GET_DEPENDENT_DDL':
         return oracleClob();
       case 'TO_CHAR':
         return this.toCharType(argType(0), args[1]);

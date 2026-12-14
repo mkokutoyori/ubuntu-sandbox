@@ -47,6 +47,7 @@ export interface ScalarFunctionHost {
   expressionType(expr: Expression, columns: StorageColMeta[]): ColumnDataType;
   compareValues(a: CellValue, b: CellValue): number;
   getMetadataDDL(args: CellValue[]): CellValue;
+  getMetadataDependentDDL(args: CellValue[]): CellValue;
   getContext(): ExecutionContext;
   serverZone(): TimeZone | null;
   clockText(): { sysdate: string; systimestamp: string };
@@ -480,6 +481,11 @@ export class ScalarFunctionEvaluator {
         if (expr.schema?.toUpperCase() === 'DBMS_METADATA') {
           return this.host.getMetadataDDL(args);
         }
+        return null;
+      }
+
+      case 'GET_DEPENDENT_DDL': {
+        if (expr.schema?.toUpperCase() === 'DBMS_METADATA') return this.host.getMetadataDependentDDL(args);
         return null;
       }
 
