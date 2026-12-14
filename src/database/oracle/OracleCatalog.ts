@@ -105,7 +105,7 @@ export interface MaterializedViewMeta {
   /** Base tables the query reads — drives staleness on DML. */
   baseTables: { schema: string; table: string }[];
   lastRefresh: Date | null;
-  staleness: 'FRESH' | 'STALE' | 'UNUSABLE';
+  staleness: 'FRESH' | 'NEEDS_COMPILE' | 'UNUSABLE';
 }
 
 /** One database link — PUBLIC links are owned by 'PUBLIC'. */
@@ -1023,6 +1023,7 @@ export class OracleCatalog extends BaseCatalog {
   // base table flips dependent MVs to STALE (executor choke point).
 
   private materializedViews: Map<string, MaterializedViewMeta> = new Map();
+  private pendingStaleViews: Set<MaterializedViewMeta> = new Set();
   private static mvKey(owner: string, name: string): string {
     return `${owner.toUpperCase()}.${name.toUpperCase()}`;
   }
@@ -1119,9 +1120,18 @@ export class OracleCatalog extends BaseCatalog {
     if (log) log.pendingChanges++;
     for (const mv of this.materializedViews.values()) {
       if (mv.baseTables.some(b => b.schema === s && b.table === t)) {
-        mv.staleness = 'STALE';
+        this.pendingStaleViews.add(mv);
       }
     }
+  }
+
+  commitMaterializedViewStaleness(): void {
+    for (const mv of this.pendingStaleViews) mv.staleness = 'NEEDS_COMPILE';
+    this.pendingStaleViews.clear();
+  }
+
+  discardMaterializedViewStaleness(): void {
+    this.pendingStaleViews.clear();
   }
 
   /** Read-only snapshot of statement audit options. */

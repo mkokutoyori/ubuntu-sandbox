@@ -1850,6 +1850,7 @@ export class OracleExecutor extends BaseExecutor {
   rollbackOnDeadConnection(): boolean {
     if (!this.txn.isActive) return false;
     this.txn.rollback();
+    this.catalog.discardMaterializedViewStaleness();
     return true;
   }
 
@@ -1954,8 +1955,9 @@ export class OracleExecutor extends BaseExecutor {
     this.commandHost?.settleDbLinkTransactions('COMMIT');
     this.txn.commit();
     this.emptyTransactionTemporaryTables();
+    this.catalog.commitMaterializedViewStaleness();
     for (const mv of this.catalog.getMaterializedViews()) {
-      if (mv.refreshMode !== 'COMMIT' || mv.staleness !== 'STALE') continue;
+      if (mv.refreshMode !== 'COMMIT' || mv.staleness !== 'NEEDS_COMPILE') continue;
       this.refreshMaterializedView(mv.owner, mv.name);
     }
   }
@@ -1976,6 +1978,7 @@ export class OracleExecutor extends BaseExecutor {
     const rollbackSlice = (): ResultSet => {
       if (!job.advance(() => this.sliceSpent())) return this.suspended(rollbackSlice);
       job.finish();
+      this.catalog.discardMaterializedViewStaleness();
       return emptyResult('Rollback complete.');
     };
     return rollbackSlice();
@@ -6527,6 +6530,10 @@ export class OracleExecutor extends BaseExecutor {
     if (altered.temporary === true && this.storage.getRows(schema, tableName).length > 0) throw this.positionedFailure(0, ORACLE_ERRORS.ORA_14450);
     this.assertAlterColumnListsValid(stmt.actions, altered);
     for (const action of stmt.actions) {
+      if (['ADD_COLUMN', 'MODIFY_COLUMN', 'DROP_COLUMN', 'SET_UNUSED', 'RENAME_COLUMN', 'RENAME_TABLE'].includes(action.action)) {
+        this.catalog.markMaterializedViewsStale(schema, tableName);
+        this.catalog.commitMaterializedViewStaleness();
+      }
       if (['ADD_COLUMN', 'MODIFY_COLUMN', 'DROP_COLUMN', 'SET_UNUSED', 'RENAME_COLUMN', 'RENAME_TABLE'].includes(action.action)) this.invalidateTriggersOf(schema, tableName);
       if (action.action === 'ADD_COLUMN') {
         const col = action.column;

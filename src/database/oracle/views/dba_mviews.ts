@@ -1,7 +1,7 @@
 /**
  * DBA_MVIEWS — materialised views, read from the live catalog registry
  * (CREATE MATERIALIZED VIEW registers there; DML on a base table flips
- * STALENESS to STALE; DBMS_MVIEW.REFRESH restores FRESH).
+ * STALENESS to NEEDS_COMPILE at COMMIT; DBMS_MVIEW.REFRESH restores FRESH).
  */
 
 import { columnsOf } from './_columns';
@@ -31,9 +31,9 @@ registerView({
         'N', null, null, null,
         'N', 'GENERAL', mv.refreshMode, mv.refreshMethod,
         mv.buildMode, 'DIRLOAD_DML', mv.buildMode === 'DEFERRED' ? 'NA' : mv.refreshMethod === 'FAST' ? 'FAST' : 'COMPLETE', mv.lastRefresh,
-        mv.lastRefresh, mv.staleness, mv.staleness === 'STALE' ? 'STALE' : 'NA',
+        mv.lastRefresh, mv.staleness, mv.refreshMethod === 'COMPLETE' || mv.staleness === 'UNUSABLE' ? 'NA' : mv.staleness,
         'N', 'N', 'N', 'N', 'N', 'N',
-        'VALID', 'N', null, 0,
+        mv.staleness === 'NEEDS_COMPILE' ? 'NEEDS_COMPILE' : 'VALID', 'N', null, 0,
         null, null, 'YES',
         null, null, null, 'USING_NLS_COMP',
         'N', 'NO', 'N',
