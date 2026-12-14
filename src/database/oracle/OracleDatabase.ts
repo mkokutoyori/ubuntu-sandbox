@@ -1098,20 +1098,30 @@ export class OracleDatabase implements SqlCommandHost {
   }
 
   executeSqlSliced(executor: OracleExecutor, sql: string, sliceMs: number): ResultSet {
-    executor.beginTopLevelCall();
+    const topLevel = executor.beginTopLevelCall();
     const scope = executor.beginCallScope();
+    let activeMs = 0;
+    const endCall = (): void => {
+      scope.end();
+      if (topLevel) executor.endTopLevelCall(activeMs);
+    };
     return through<ResultSet>(
       (run) => {
+        const startedAt = performance.now();
+        let slice: ResultSet;
         try {
-          return this.atHostTime(() => scope.run(run));
+          slice = this.atHostTime(() => scope.run(run));
         } catch (e: unknown) {
-          scope.end();
+          activeMs += performance.now() - startedAt;
+          endCall();
           throw e;
         }
+        activeMs += performance.now() - startedAt;
+        return slice;
       },
       () => this.parseAndRun(executor, sql, sliceMs),
       (result) => {
-        scope.end();
+        endCall();
         return result;
       },
     );

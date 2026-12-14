@@ -93,9 +93,14 @@ import { CallResourceBudget, SessionResourceMeter, type ResourceLimits } from '.
 import { liveInternalIds, unusedColumnName } from './UnusedColumns';
 import { commonType, expressionType, maximumBytesPerCharacter } from './executor/ExpressionTypes';
 import { blocksOfRows } from './storage/BlockModel';
+import { centiseconds, type StatisticName } from './statistics/SystemStatistics';
+import type { UndoRecord } from './transaction/TransactionManager';
+import { renderRedoStream } from './storage/RedoStream';
 import { describeSegments } from './storage/SegmentCatalog';
 import { PartitionAdmin } from './partitioning/PartitionAdmin';
 import { locatePartition } from './partitioning/PartitionRouter';
+
+type StatementWork = Map<StatisticName, number>;
 
 const quotedIdentifier = (name: string): string => name.split('.').map(part => `"${part}"`).join('.');
 
@@ -488,6 +493,7 @@ export class OracleExecutor extends BaseExecutor {
     this.txn = new TransactionManager(storage, {
       onBegin: txId => this.emitTxnStarted(txId),
       onCommit: (txId, durationMs, changes) => {
+        this.attributeChanges(changes);
         // Every commit advances the database SCN (V$DATABASE.CURRENT_SCN).
         const scn = instance.advanceScn();
         const journalises: typeof changes[number][] = [];
@@ -508,6 +514,7 @@ export class OracleExecutor extends BaseExecutor {
           nonJournalises.set(where.ts!, (nonJournalises.get(where.ts!) ?? 0) + 1);
         }
         instance.appendRedo(journalises, scn);
+        this.noteCommittedRedo(changes.length, journalises, scn);
         if (instance.commitRedoSynchronously(journalises.map((change) => ({ ...change, scn })), scn) === 'ABORTED') {
           throw new OracleError(3113, 'end-of-file on communication channel');
         }
@@ -702,11 +709,13 @@ export class OracleExecutor extends BaseExecutor {
   executeSliced(statement: Statement, sliceMs: number): ResultSet {
     this.uncorrelatedSubqueries.clear();
     this.rowidWanted = this.mentionsRowid(statement);
-    this.emitSqlParsed(statement);
+    const sqlId = this.emitSqlParsed(statement);
     this.privileges.takeUsedPrivileges();
     this.statementCounter += 1;
+    const recursive = this.recursiveDepth > 0 || this.executionDepth > 0;
     this.executionDepth += 1;
     const fgaHits = this.prepareFga(statement);
+    const work = this.openStatementWork(recursive);
     let activeMs = 0;
     return through<ResultSet>(
       (run) => {
@@ -718,6 +727,7 @@ export class OracleExecutor extends BaseExecutor {
           const message = e instanceof Error ? e.message : String(e);
           this.recordAuditForStatement(statement, code, fgaHits);
           this.executionDepth -= 1;
+          this.closeStatementWork(work);
           this.emitError(code, message);
           throw e;
         } finally {
@@ -726,7 +736,8 @@ export class OracleExecutor extends BaseExecutor {
       },
       () => this.executeStatement(statement),
       (result) => {
-        this.emitSqlExecuted(statement, result, activeMs);
+        this.closeStatementWork(work);
+        this.emitSqlExecuted(sqlId, result, activeMs, work);
         this.recordAuditForStatement(statement, 0, fgaHits);
         this.executionDepth -= 1;
         this.emitForStatement(statement, result);
@@ -758,10 +769,11 @@ export class OracleExecutor extends BaseExecutor {
   private _lastSqlText = '';
   private _lastSqlId = '';
 
-  private emitSqlParsed(statement: Statement): void {
+  private emitSqlParsed(statement: Statement): string {
     const text = this.statementText(statement);
-    if (!text) return;
+    if (!text) return '';
     const sqlId = makeSqlId(text);
+    const hardParse = !this.instance.getRuntimeState().sqlCache.has(sqlId);
     this._lastSqlText = text;
     this._lastSqlId = sqlId;
     // Generate an ExecutionPlan now so V$SQL_PLAN / DBMS_XPLAN see it
@@ -786,9 +798,10 @@ export class OracleExecutor extends BaseExecutor {
         sqlId,
         text,
         parsingSchema: this.context.currentSchema,
-        hardParse: true,
+        hardParse,
       },
     });
+    return sqlId;
   }
 
   /** OracleDatabase injects itself so the executor can reach the
@@ -798,20 +811,98 @@ export class OracleExecutor extends BaseExecutor {
     (this as unknown as { _db: typeof db })._db = db;
   }
 
-  private emitSqlExecuted(statement: Statement, result: ResultSet, elapsedMs: number): void {
-    if (!this._lastSqlId) return;
+  private emitSqlExecuted(sqlId: string, result: ResultSet, elapsedMs: number, work: StatementWork): void {
+    if (!sqlId) return;
+    const elapsedMicros = Math.max(1, Math.round(elapsedMs * 1000));
     this.bus.publish({
       topic: 'oracle.sql.executed',
       payload: {
         ...this.ref(),
-        sqlId: this._lastSqlId,
-        elapsedMicros: Math.max(1, Math.round(elapsedMs * 1000)),
-        cpuMicros: Math.max(1, Math.round(elapsedMs * 800)),
-        bufferGets: result.rows.length + 1,
-        diskReads: 0,
+        sqlId,
+        elapsedMicros,
+        cpuMicros: elapsedMicros,
+        bufferGets: work.get('session logical reads') ?? 0,
+        diskReads: work.get('physical reads') ?? 0,
         rowsProcessed: result.affectedRows ?? result.rows.length,
       },
     });
+  }
+
+  private readonly statementWork: StatementWork[] = [];
+  private lastAttributedChange = 0;
+
+  private openStatementWork(recursive: boolean): StatementWork {
+    const work: StatementWork = new Map([['execute count', 1]]);
+    if (recursive) work.set('recursive calls', 1);
+    this.statementWork.push(work);
+    return work;
+  }
+
+  private closeStatementWork(work: StatementWork): void {
+    this.attributeChanges(this.txn.uncommittedChanges());
+    const at = this.statementWork.lastIndexOf(work);
+    if (at >= 0) this.statementWork.splice(at, 1);
+    this.publishStatistics([...work]);
+  }
+
+  private publishStatistics(increments: ReadonlyArray<readonly [StatisticName, number]>): void {
+    this.bus.publish({ topic: 'oracle.statistics.noted', payload: { ...this.ref(), increments } });
+  }
+
+  private noteStatistic(name: StatisticName, amount: number): void {
+    if (amount === 0) return;
+    const work = this.statementWork[this.statementWork.length - 1];
+    if (work === undefined) {
+      this.publishStatistics([[name, amount]]);
+      return;
+    }
+    work.set(name, (work.get(name) ?? 0) + amount);
+  }
+
+  private attributeChanges(changes: readonly UndoRecord[]): void {
+    let newest = this.lastAttributedChange;
+    for (let at = changes.length - 1; at >= 0 && changes[at].seq > this.lastAttributedChange; at--) {
+      this.noteStatistic('db block gets', 1);
+      this.noteStatistic('session logical reads', 1);
+      newest = Math.max(newest, changes[at].seq);
+    }
+    this.lastAttributedChange = newest;
+  }
+
+  private noteCommittedRedo(changedBlocks: number, journalised: readonly UndoRecord[], scn: number): void {
+    this.noteStatistic('db block changes', changedBlocks);
+    this.noteStatistic('redo entries', journalised.length);
+    this.noteStatistic('redo size', renderRedoStream(journalised.map(change => ({ ...change, scn }))).length);
+  }
+
+  private noteSegmentRead(schema: string, tableName: string, rowCount: number, fullScan: boolean): void {
+    if (fullScan) {
+      this.noteStatistic('table scans (short tables)', 1);
+      this.noteStatistic('table scan rows gotten', rowCount);
+    }
+    this.noteStatistic('physical reads', this.instance.bufferCache.read(`${schema}.${tableName}`, blocksOfRows(rowCount)));
+  }
+
+  private noteTableAccesses(stmt: SelectStatement, indexedRows: number | null): void {
+    const references = [...(stmt.from ?? []), ...(stmt.joins ?? []).map(join => join.table)];
+    for (const reference of references) {
+      if (reference.type !== 'TableRef' || reference.dbLink) continue;
+      const { schema, name } = this.resolveTableTarget(reference.schema, reference.name);
+      if (!this.storage.tableExists(schema, name) || this.storage.getViewMeta(schema, name)) continue;
+      const rowCount = indexedRows ?? this.storage.getRows(schema, name).length;
+      this.noteLogicalReads(rowCount);
+      this.noteSegmentRead(schema, name, rowCount, indexedRows === null);
+    }
+  }
+
+  private noteSort(rowCount: number): void {
+    this.noteStatistic('sorts (memory)', 1);
+    this.noteStatistic('sorts (rows)', rowCount);
+  }
+
+  endTopLevelCall(activeMs: number): void {
+    const time = centiseconds(activeMs);
+    this.publishStatistics([['user calls', 1], ['DB time', time], ['CPU used by this session', time]]);
   }
 
   private statementText(stmt: Statement): string {
@@ -2287,11 +2378,15 @@ export class OracleExecutor extends BaseExecutor {
     let rows = fromResult.rows;
     const columns = fromResult.columns;
 
+    let indexed = false;
     if (stmt.where && stmt.from!.length === 1 && (!stmt.joins || stmt.joins.length === 0)) {
       const narrowed = this.tryIndexAccessPath(stmt.from![0], stmt.where, rows);
-      if (narrowed) rows = narrowed;
+      if (narrowed) {
+        rows = narrowed;
+        indexed = true;
+      }
     }
-    this.noteLogicalReads(rows.length);
+    this.noteTableAccesses(stmt, indexed ? rows.length : null);
     if (rows.length === 0 && columns.length > 0) {
       const probed: Expression[] = [];
       if (stmt.where) probed.push(stmt.where);
@@ -2422,6 +2517,7 @@ export class OracleExecutor extends BaseExecutor {
         ? null
         : rows.map(source => this.evaluateExpression(ob.expr, source, columns))));
       const order = resultRows.map((_, position) => position);
+      this.noteSort(order.length);
       order.sort((left, right) => {
         for (let position = 0; position < stmt.orderBy!.length; position++) {
           const ob = stmt.orderBy![position];
@@ -3518,6 +3614,7 @@ export class OracleExecutor extends BaseExecutor {
           return value;
         })));
       const order = resultRows.map((_, position) => position);
+      this.noteSort(order.length);
       order.sort((left, right) => {
         for (let position = 0; position < stmt.orderBy!.length; position++) {
           const ob = stmt.orderBy![position];
@@ -3559,10 +3656,19 @@ export class OracleExecutor extends BaseExecutor {
     selectItems: SelectItem[],
     windowColIndices: number[]
   ): void {
+    const sortedSpecs = new Set<string>();
     for (const colIdx of windowColIndices) {
       const funcExpr = selectItems[colIdx].expr as FunctionCallExpr;
       const windowSpec = funcExpr.over!;
       const funcName = funcExpr.name.toUpperCase();
+      const sortKey = [
+        ...(windowSpec.partitionBy ?? []).map(expr => this.exprToString(expr)),
+        ...(windowSpec.orderBy ?? []).map(order => `${this.exprToString(order.expr)} ${order.direction ?? ''}`),
+      ].join(',');
+      if (sortKey !== '' && !sortedSpecs.has(sortKey)) {
+        sortedSpecs.add(sortKey);
+        this.noteSort(sourceRows.length);
+      }
 
       // Build array of { sourceRowIdx, partitionKey }
       const rowInfos: { srcIdx: number; partKey: string }[] = sourceRows.map((row, i) => {
@@ -4828,6 +4934,7 @@ export class OracleExecutor extends BaseExecutor {
     }));
     if (stmt.orderBy && stmt.orderBy.length > 0) {
       rows = [...rows];
+      this.noteSort(rows.length);
       rows.sort((a, b) => {
         for (const ob of stmt.orderBy!) {
           const colIdx = this.resolveColumnIndex(ob.expr, colMetas);
@@ -5541,7 +5648,9 @@ export class OracleExecutor extends BaseExecutor {
     const checkOption = this.rlsRowGuard(schema, tableName, 'UPDATE', tableMeta.columns, true);
 
     const indexed = this.indexedRowSet(stmt.table, schema, tableName, stmt.where);
-    this.noteLogicalReads(indexed === null ? this.storage.getRows(schema, tableName).length : indexed.size);
+    const candidates = indexed === null ? this.storage.getRows(schema, tableName).length : indexed.size;
+    this.noteLogicalReads(candidates);
+    this.noteSegmentRead(schema, tableName, candidates, indexed === null);
     const updatedColumns = stmt.assignments.map((a) => a.column.toUpperCase());
     const returned: StorageRow[] = [];
     this.fireStatementTriggers(schema, tableName, tableMeta, 'UPDATE', 'BEFORE', updatedColumns);
@@ -5634,7 +5743,9 @@ export class OracleExecutor extends BaseExecutor {
 
     const visible = this.rlsRowGuard(schema, tableName, 'DELETE', tableMeta.columns);
     const indexed = this.indexedRowSet(stmt.table, schema, tableName, stmt.where);
-    this.noteLogicalReads(indexed === null ? this.storage.getRows(schema, tableName).length : indexed.size);
+    const candidates = indexed === null ? this.storage.getRows(schema, tableName).length : indexed.size;
+    this.noteLogicalReads(candidates);
+    this.noteSegmentRead(schema, tableName, candidates, indexed === null);
     const targetPartition = this.partitions.targetMatcher(tableMeta, stmt.table.partition, stmt.table.partitionFor, stmt.table.subpartition);
     const rowidInWhere = this.rowidWanted;
     const evaluated = this.qualifiedForAlias(tableMeta.columns, stmt.table.alias ?? stmt.table.name);
@@ -7704,10 +7815,11 @@ export class OracleExecutor extends BaseExecutor {
   returningCollector: import('../engine/storage/BaseStorage').CellValue[][] | null = null;
   sqlplusBinds: Map<string, { type: string; value: import('./plsql').Scalar }> | null = null;
 
-  beginTopLevelCall(): void {
-    if (this.recursiveDepth > 0) return;
+  beginTopLevelCall(): boolean {
+    if (this.recursiveDepth > 0) return false;
     this.callCounter += 1;
     this.objectActionsSeen.clear();
+    return true;
   }
 
   beginCallScope(): CallScope {
@@ -7772,8 +7884,11 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private noteLogicalReads(rowCount: number): void {
+    const blocks = blocksOfRows(rowCount);
+    this.noteStatistic('consistent gets', blocks);
+    this.noteStatistic('session logical reads', blocks);
     if (this.callBudget === null) return;
-    this.callBudget.noteLogicalReads(blocksOfRows(rowCount));
+    this.callBudget.noteLogicalReads(blocks);
     this.enforceCallBudget();
   }
 

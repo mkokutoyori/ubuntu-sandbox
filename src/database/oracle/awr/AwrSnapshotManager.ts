@@ -17,6 +17,7 @@
 import type { OracleInstance } from '../OracleInstance';
 import { AwrSnapshot, type SqlStatSnapshot, type SysStatSnapshot } from './AwrSnapshot';
 import { hostNowDate, hostNowMs } from '../time/OracleHostClock';
+import { STATISTICS } from '../statistics/SystemStatistics';
 
 export interface SnapshotSettings {
   /** Interval in minutes between automatic snapshots. Default 60. */
@@ -49,26 +50,10 @@ export class AwrSnapshotManager {
     const runtime = this.instance.getRuntimeState();
     const startup = this.instance.startupTime ?? now;
 
-    // Convert runtime counters into a flat list — matches what
-    // DBA_HIST_SYSSTAT consumes downstream.
     const c = runtime.counters;
-    const sysStats: SysStatSnapshot[] = [
-      { statName: 'user commits',           value: c.commits },
-      { statName: 'user rollbacks',         value: c.rollbacks },
-      { statName: 'execute count',          value: c.executions },
-      { statName: 'parse count (total)',    value: c.parseTotal },
-      { statName: 'parse count (hard)',     value: c.parseHard },
-      { statName: 'redo log space requests',value: c.redoSwitches },
-      { statName: 'archive log writes',     value: c.archiveLogs },
-      { statName: 'logons cumulative',      value: c.logonsCumulative },
-      { statName: 'session logical reads',  value: c.dml * 4 + c.executions * 2 },
-      { statName: 'db block changes',       value: c.dml * 3 },
-      { statName: 'physical reads',         value: c.executions },
-      { statName: 'opened cursors current', value: runtime.sessions.size },
-      { statName: 'opened cursors cumulative', value: c.executions },
-      { statName: 'sorts (memory)',         value: c.executions },
-      { statName: 'sorts (disk)',           value: 0 },
-    ];
+    const sysStats: SysStatSnapshot[] = STATISTICS
+      .filter(statistic => statistic.name !== 'logons current')
+      .map(statistic => ({ statId: statistic.id, statName: statistic.name, value: runtime.statistics.systemValue(statistic.name) }));
 
     // Snapshot the top SQL cache rows.
     const sqlStats: SqlStatSnapshot[] = [];

@@ -309,6 +309,18 @@ les cles restantes demandent chacune un evaluateur de plus dans `CalendarExpress
 **Pourquoi ce n'est pas ferme** : le moteur n'a pas de type intervalle (une chaine `n UNIT`) ni de TIMESTAMP
 WITH TIME ZONE autrement que comme chaine `... +hh:mm`.
 
+### [oracle] statistiques : un ROLLBACK n'ecrit pas de redo, et V$STATNAME n'a que les statistiques evaluees
+**Mesure** (Oracle Free 23.26) : `redo size` passe de 14032 a 14820 sur le ROLLBACK d'un INSERT d'une ligne (le
+redo des enregistrements de compensation) ; le simulateur n'ecrit le redo qu'au COMMIT (`noteCommittedRedo`), un
+ROLLBACK laisse `redo size`, `redo entries` et `db block changes` ou ils etaient. V$STATNAME compte 3052 lignes sur
+23.26 ; le simulateur liste les 25 statistiques qu'il evalue (`STATISTICS` et `CLUSTER_STATISTICS` de
+`statistics/SystemStatistics.ts`), si bien que `opened cursors current`, `physical writes`, `bytes sent via SQL*Net
+to client` ou `SQL*Net roundtrips to/from client` n'ont pas de ligne.
+**Pourquoi ce n'est pas ferme** : la taille du redo de compensation n'est pas derivable des enregistrements que
+l'executeur garde (il faudrait le rendu des vecteurs d'annulation appliques, que `renderRedoStream` ne produit pas) ;
+chaque statistique ajoutee demande l'evenement qui la fait bouger, et celles du fil (SQL*Net) relevent d'AUTOTRACE
+(#70), qui les lit en delta.
+
 ### [horloge] le temps de vol des trames s'ajoute a l'horloge de simulation
 **Mesure** : `PathClock.horizon()` est le maximum des arrivees et ne redescend
 jamais ; `schedulerWallClock` et `simulationNowMs` l'ajoutent a l'heure de

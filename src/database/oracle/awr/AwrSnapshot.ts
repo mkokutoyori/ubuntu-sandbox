@@ -28,6 +28,7 @@ export interface SqlStatSnapshot {
 }
 
 export interface SysStatSnapshot {
+  statId: number;
   statName: string;
   value: number;
 }

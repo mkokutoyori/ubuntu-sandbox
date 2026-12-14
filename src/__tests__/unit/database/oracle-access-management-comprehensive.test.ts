@@ -822,7 +822,7 @@ describe('13. Session, process, and resource inspection', () => {
     { sql: 'SELECT spid FROM v$process FETCH FIRST 5 ROWS ONLY;',                                       want: /\bSPID\b/i },
     { sql: 'SELECT spid, pname FROM v$process WHERE pname IS NOT NULL FETCH FIRST 10 ROWS ONLY;',       want: /\b(PMON|SMON|DBW0|LGWR|CKPT)\b/i },
     { sql: 'SELECT statistic#, name FROM v$mystat WHERE ROWNUM <= 5;',                                  want: /\bNAME\b/i },
-    { sql: 'SELECT sid, statistic#, value FROM v$sesstat WHERE statistic# = 0 FETCH FIRST 5 ROWS ONLY;', want: /\bVALUE\b/i },
+    { sql: 'SELECT sid, statistic#, value FROM v$sesstat WHERE statistic# = 6 FETCH FIRST 5 ROWS ONLY;', want: /\bVALUE\b/i },
     { sql: "SELECT name FROM v$sysstat WHERE name LIKE 'logons%';",                                     want: /\blogons\b/i },
     // V$LOCK / V$TRANSACTION
     { sql: 'SELECT sid, type, lmode, request FROM v$lock FETCH FIRST 5 ROWS ONLY;',                     want: /(?:\bLMODE\b)|no rows selected/i },
