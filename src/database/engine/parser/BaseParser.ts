@@ -148,6 +148,8 @@ export abstract class BaseParser {
       const result = this.parseFromClause();
       from = result.tables;
       joins = result.joins.length > 0 ? result.joins : undefined;
+    } else {
+      throw this.error("Expected keyword 'FROM'");
     }
 
     if (this.matchKeyword('WHERE')) {
@@ -849,6 +851,7 @@ export abstract class BaseParser {
     const pos = this.current().position;
     this.expectKeyword('CREATE');
     const orReplace = this.matchKeyword('OR') ? (this.expectKeyword('REPLACE'), true) : false;
+    if (orReplace && this.checkKeyword('TABLE')) throw this.error('Invalid option after OR REPLACE');
     const force = this.parseCreateViewModifiers();
 
     if (this.matchKeyword('TABLE')) return this.parseCreateTable(pos, orReplace);
@@ -2358,13 +2361,12 @@ export abstract class BaseParser {
   protected parseDialectDrop(_pos: import('../lexer/Token').SourcePosition): Statement | null { return null; }
 
   protected parseDropTable(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').DropTableStatement {
-    const ifExists = this.matchKeyword('IF') ? (this.expectKeyword('EXISTS'), true) : false;
     let schema: string | undefined;
     let name = this.expectIdentifier();
     if (this.match(TokenType.DOT)) { schema = name; name = this.expectIdentifier(); }
     const cascade = this.matchKeyword('CASCADE') ? (this.matchKeyword('CONSTRAINTS'), true) : false;
     const purge = this.matchKeyword('PURGE');
-    return { type: 'DropTableStatement', position: pos, schema, name, cascade: cascade || undefined, purge: purge || undefined, ifExists: ifExists || undefined };
+    return { type: 'DropTableStatement', position: pos, schema, name, cascade: cascade || undefined, purge: purge || undefined };
   }
 
   protected parseDropView(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').DropViewStatement {
@@ -3446,7 +3448,7 @@ export abstract class BaseParser {
           this.expectKeyword('BY');
           inlineOrder = this.parseOrderByList();
         }
-        if (/^JSON_(OBJECT|ARRAY|VALUE|QUERY|ARRAYAGG|OBJECTAGG)$/i.test(cleanName)) {
+        if (/^JSON_(OBJECT|ARRAY|VALUE|QUERY|ARRAYAGG|OBJECTAGG|SERIALIZE)$/i.test(cleanName)) {
           let depth = 0;
           const clause: Array<{ text: string; quoted: boolean }> = [];
           while (!this.check(TokenType.EOF) && !(depth === 0 && this.check(TokenType.RPAREN))) {

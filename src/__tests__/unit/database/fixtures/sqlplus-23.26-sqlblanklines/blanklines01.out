@@ -11,19 +11,17 @@ sqlblanklines ON
   2
   3*
 
-	 B
-----------
-	 2
+*
+ERROR at line 3:
+ORA-00923: FROM keyword not found where expected
+
+
 sqlblanklines OFF
 SP2-0042: unknown command "from dual" - rest of line ignored.
-Help: https://docs.oracle.com/error-help/db/sp2-0042/
   1* select 3 c
 SP2-0158: unknown SET option "sqlb"
-Help: https://docs.oracle.com/error-help/db/sp2-0158/
 SP2-0265: sqlblanklines must be set ON or OFF
-Help: https://docs.oracle.com/error-help/db/sp2-0265/
 SP2-0265: sqlblanklines must be set ON or OFF
-Help: https://docs.oracle.com/error-help/db/sp2-0265/
 sqlblanklines OFF
   1  begin
   2

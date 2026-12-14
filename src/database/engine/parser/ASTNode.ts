@@ -587,7 +587,6 @@ export interface DropTableStatement extends ASTNode {
   name: string;
   cascade?: boolean;
   purge?: boolean;
-  ifExists?: boolean;
 }
 
 export interface TruncateTableStatement extends ASTNode {

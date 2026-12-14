@@ -152,7 +152,93 @@ function jsonMergePatch(target: JsonValue, patch: JsonValue): JsonValue {
   return base;
 }
 
+type JsonText = { kind: 'object'; members: Array<[string, JsonText]> } | { kind: 'array'; items: JsonText[] } | { kind: 'scalar'; text: string };
+
+function jsonTextTree(text: string): JsonText {
+  let at = 0;
+  const skip = (): void => { while (at < text.length && /\s/.test(text[at])) at++; };
+  const stringToken = (): string => {
+    const start = at;
+    at++;
+    while (text[at] !== '"') at += text[at] === '\\' ? 2 : 1;
+    at++;
+    return text.slice(start, at);
+  };
+  const value = (): JsonText => {
+    skip();
+    if (text[at] === '{') {
+      at++;
+      const members: Array<[string, JsonText]> = [];
+      skip();
+      if (text[at] === '}') { at++; return { kind: 'object', members }; }
+      for (;;) {
+        skip();
+        const key = stringToken();
+        skip();
+        at++;
+        members.push([key, value()]);
+        skip();
+        if (text[at++] === '}') return { kind: 'object', members };
+      }
+    }
+    if (text[at] === '[') {
+      at++;
+      const items: JsonText[] = [];
+      skip();
+      if (text[at] === ']') { at++; return { kind: 'array', items }; }
+      for (;;) {
+        items.push(value());
+        skip();
+        if (text[at++] === ']') return { kind: 'array', items };
+      }
+    }
+    if (text[at] === '"') return { kind: 'scalar', text: stringToken() };
+    const start = at;
+    while (at < text.length && !/[\s,\]}]/.test(text[at])) at++;
+    return { kind: 'scalar', text: /^-?\d/.test(text.slice(start, at)) ? text.slice(start, at).replace('e', 'E') : text.slice(start, at) };
+  };
+  return value();
+}
+
+function compactJson(node: JsonText): string {
+  if (node.kind === 'scalar') return node.text;
+  if (node.kind === 'array') return `[${node.items.map(compactJson).join(',')}]`;
+  return `{${node.members.map(([key, item]) => `${key}:${compactJson(item)}`).join(',')}}`;
+}
+
+function prettyJson(node: JsonText, depth: number): string {
+  if (node.kind === 'scalar') return node.text;
+  const indent = '  '.repeat(depth);
+  const inner = '  '.repeat(depth + 1);
+  const open = node.kind === 'array' ? '[' : '{';
+  const close = node.kind === 'array' ? ']' : '}';
+  const members = node.kind === 'array'
+    ? node.items.map(item => `${inner}${prettyJson(item, depth + 1)}`)
+    : node.members.map(([key, item]) => (item.kind === 'scalar' ? `${inner}${key} : ${item.text}` : `${inner}${key} :\n${inner}${prettyJson(item, depth + 1)}`));
+  return members.length === 0 ? `${open}\n${indent}${close}` : `${open}\n${members.join(',\n')}\n${indent}${close}`;
+}
+
+function jsonReturningLength(words: readonly string[]): number | undefined {
+  const at = words.indexOf('RETURNING');
+  if (at < 0 || words[at + 1] !== 'VARCHAR2' || words[at + 2] !== '(') return undefined;
+  return Number(words[at + 3]);
+}
+
 export const extendedFunctions: SqlFunctionBundle = {
+  JSON_SERIALIZE: rawArgs => {
+    const { values: [document], clause } = splitClause(rawArgs);
+    if (document == null) return null;
+    const words = clauseWords(clause);
+    const parsed = jsonDocument(document);
+    if (parsed === undefined || parsed === null || typeof parsed !== 'object') {
+      if (words.includes('ERROR')) throw oracleFailure(ORACLE_ERRORS.ORA_40441);
+      return null;
+    }
+    const tree = jsonTextTree(String(document));
+    const text = words.includes('PRETTY') ? prettyJson(tree, 0) : compactJson(tree);
+    const limit = jsonReturningLength(words);
+    return limit === undefined ? text : text.slice(0, limit);
+  },
   JSON_VALUE: rawArgs => {
     const { values: [document, path], clause } = splitClause(rawArgs);
     if (document == null || path == null) return null;

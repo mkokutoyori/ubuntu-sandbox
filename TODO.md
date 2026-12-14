@@ -5843,3 +5843,5 @@ Measured on 19.9 (q115, q116): `user commits` of V$MYSTAT rises by one after CRE
 ## [oracle-xml-and-match-recognize] XMLType, XMLELEMENT/XMLAGG/XMLQUERY/XMLTABLE, MATCH_RECOGNIZE and CAST(MULTISET ...) measured on 19.9 and absent
 
 Measured in battery q122 (19.9): `xmlelement`, `xmlagg`, `extractvalue(xmltype(...))`, `xmltype(...).extract(...).getstringval()`, `xmlquery`, `xmltable`, `match_recognize` and `cast(multiset(select ...) as sys.odcinumberlist)` all run on 19c and are refused here (ORA-00907, ORA-00904, ORA-00900). The documents need an XML parser and an XPath subset the project does not carry; MATCH_RECOGNIZE needs a row-pattern engine. Not started.
+
+- [oracle-json-serialize-scalars] JSON_SERIALIZE: a numeric argument is ORA-00932 on 19c (sim returns NULL) and the ERROR ON ERROR caret sits under the clause on 19c (sim: column 1). Measured q138.
