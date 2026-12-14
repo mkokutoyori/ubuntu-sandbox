@@ -30,7 +30,7 @@ export function lobTypeOfExpression(expression: Expression | undefined, typeOf: 
 
 function comparisonKey(expression: Expression, typeOf: LobTypeOf): LobViolation | null {
   const lob = lobTypeOfExpression(expression, typeOf);
-  return lob === null ? null : { offset: expression.position.offset, template: ORACLE_ERRORS.ORA_22848, values: [lob] };
+  return lob === null ? null : { offset: expression.position.offset, template: ORACLE_ERRORS.ORA_00932, values: ['-', lob] };
 }
 
 function firstViolation(node: unknown, visit: (candidate: { type?: string }) => LobViolation | null): LobViolation | null {
@@ -71,7 +71,7 @@ function aggregateViolation(node: unknown, typeOf: LobTypeOf): LobViolation | nu
     if (!UNSUPPORTED_AGGREGATES.has(call.name.toUpperCase()) || call.over !== undefined || call.schema !== undefined) return null;
     for (const argument of call.args) {
       const lob = lobTypeOfExpression(argument, typeOf);
-      if (lob !== null) return { offset: argument.position.offset, template: ORACLE_ERRORS.ORA_22849, values: [lob] };
+      if (lob !== null) return { offset: argument.position.offset, template: ORACLE_ERRORS.ORA_00932, values: ['-', lob] };
     }
     return null;
   });
@@ -89,7 +89,7 @@ function windowViolation(node: unknown, typeOf: LobTypeOf): LobViolation | null 
 function selectItemKey(item: SelectItem, typeOf: LobTypeOf, starType: LobStarCheck): LobViolation | null {
   if (item.expr.type === 'Star') {
     const lob = starType(item.expr.table);
-    return lob === null ? null : { offset: item.expr.position.offset, template: ORACLE_ERRORS.ORA_22848, values: [lob] };
+    return lob === null ? null : { offset: item.expr.position.offset, template: ORACLE_ERRORS.ORA_00932, values: ['-', lob] };
   }
   return comparisonKey(item.expr, typeOf);
 }
