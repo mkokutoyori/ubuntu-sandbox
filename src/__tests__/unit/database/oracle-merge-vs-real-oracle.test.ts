@@ -42,8 +42,8 @@ describe('MERGE', () => {
     expect(out).toContain('ORA-01400: cannot insert NULL into ("SYS"."C##M"."V")');
     expect(tagged(out, 'r')).toEqual(['1']);
   });
-  it('WHEN MATCHED THEN DELETE alone is ORA-02000, UPDATE ... DELETE WHERE deletes the row', async () => {
-    expect(await sql("merge into c##m t using (select 1 id from dual) s on (t.id = s.id) when matched then delete;")).toContain('ORA-02000: missing UPDATE keyword');
+  it('WHEN MATCHED THEN DELETE alone is ORA-00905 on 19c, UPDATE ... DELETE WHERE deletes the row', async () => {
+    expect(await sql("merge into c##m t using (select 1 id from dual) s on (t.id = s.id) when matched then delete;")).toContain('ORA-00905: missing keyword');
     const out = await sql("merge into c##m t using (select 1 id from dual) s on (t.id = s.id) when matched then update set n = 'q' delete where t.id = 1;", "select 'r:' || count(*) from c##m;");
     expect(tagged(out, 'r')).toEqual(['0']);
   });
