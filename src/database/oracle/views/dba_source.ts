@@ -7,7 +7,7 @@ import { oracleVarchar2, oracleNumber } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
 
 const UNIT_START = /^\s*create\s+(?:or\s+replace\s+)?(?:(?:non)?editionable\s+)?/i;
-const OWNER_PREFIX = /^((?:procedure|function|package(?:\s+body)?)\s+)(\w+\s*\.\s*)/i;
+const OWNER_PREFIX = /^((?:procedure|function|package(?:\s+body)?)\s+)("?[\w$#]+"?\s*\.\s*)/i;
 
 export function dictionarySourceLines(sourceLines: readonly string[]): string[] {
   const lines = sourceLines.map(line => line.replace(/\s+$/, ''));
