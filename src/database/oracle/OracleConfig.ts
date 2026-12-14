@@ -633,6 +633,8 @@ export const ORACLE_ERRORS = {
   ORA_14083: 'ORA-14083: cannot drop the only partition of a partitioned table',
   ORA_14501: 'ORA-14501: object is not partitioned',
   ORA_14037: 'ORA-14037: partition bound of partition "%s" is too high',
+  ORA_14030: 'ORA-14030: non-existent partitioning column in CREATE TABLE statement',
+  ORA_14152: 'ORA-14152: invalid number of partitions specified in PARTITIONS clause',
   ORA_14760: 'ORA-14760: ADD PARTITION is not permitted on Interval partitioned objects',
   ORA_61800: 'ORA-61800: invalid boolean literal: %s',
   ORA_14251: 'ORA-14251: Specified subpartition does not exist',

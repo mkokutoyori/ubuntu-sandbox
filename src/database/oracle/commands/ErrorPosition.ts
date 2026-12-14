@@ -480,6 +480,13 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       return call === null ? null : call.index;
     }
     case '01434': case '01432': return afterKeyword(sql, /^\s*drop\s+(?:public\s+)?synonym\s+(?:"?[\w$#]+"?\.)?(\S+)/i);
+    case '14037': {
+      const name = /"([^"]+)"/.exec(message)?.[1];
+      return name === undefined ? null : afterKeyword(sql, new RegExp(String.raw`\bpartition\s+("?${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"?)(?=\s+values\b)`, 'i'));
+    }
+    case '14030': return afterKeyword(sql, /\bpartition\s+by\s+(?:range|list)\s*\(\s*("?[\w$#]+"?)/i);
+    case '14152': return afterKeyword(sql, /\bpartitions\s+(\d+)/i);
+    case '14083': return afterKeyword(sql, /\bdrop\s+(?:sub)?partition\s+("?[\w$#]+"?)/i);
     case '25022': return afterKeyword(sql, /^\s*create\s+(?:or\s+replace\s+)?trigger\s+(?:"?[\w$#]+"?\.)?(\S+)/i);
     case '02210': return sql.trimEnd().length;
     case '00937': case '00979': return firstSelectItem(sql);
