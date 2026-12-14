@@ -94,7 +94,7 @@ registerView({
           u.defaultTablespace, u.temporaryTablespace, u.temporaryTablespace,
           u.created.toISOString(), u.profile, initialGroup,
           u.externalName ?? null,
-          u.authenticationType === 'PASSWORD' ? '11G 12C' : null,
+          u.authenticationType === 'PASSWORD' && !(oracleMaintained === 'Y' && u.accountStatus === 'EXPIRED & LOCKED') ? '11G 12C' : null,
           'N', u.authenticationType, catalog.isProxyOnlyConnect(u.username) ? 'Y' : 'N',
           oracleMaintained === 'Y' || u.username.startsWith('C##') ? 'YES' : 'NO',
           lastLogin(u.username),
