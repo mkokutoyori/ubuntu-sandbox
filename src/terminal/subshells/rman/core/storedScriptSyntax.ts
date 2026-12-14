@@ -400,8 +400,22 @@ export function catalogTagError(statement: string): RmanError | null {
   return head === null ? null : wordError(head[1], 'comma, ;', head[0].length - head[1].length + 1);
 }
 
+const DEBUG_TYPES = 'all, duplicate, off, on, recover, restore, resync, sql';
+
+export function debugSyntaxError(statement: string): RmanError | null {
+  const parts = /^DEBUG(\s*)([^;]*);?\s*$/is.exec(statement.trim());
+  if (parts === null || (parts[1] === '' && parts[2] !== '')) return null;
+  const column = 5 + parts[1].length + 1;
+  const tail = parts[2];
+  if (tail === '') return identifierError(';', DEBUG_TYPES, column);
+  const word = /^\S+/.exec(tail)?.[0] ?? '';
+  if (!DEBUG_TYPES.split(', ').includes(word.toLowerCase())) return wordError(word, DEBUG_TYPES, column);
+  const stray = /^OFF(\s+)(\S+)/i.exec(tail);
+  return stray === null ? null : wordError(stray[2], 'newline, ;', column + 3 + stray[1].length);
+}
+
 export function statementGateError(statement: string): RmanError | null {
-  return catalogTagError(statement) ?? allocateChannelOptionError(statement) ?? databaseNameStrayError(statement) ?? listScopeStrayError(statement) ?? controlfileCopyKeywordError(statement) ?? blockrecoverTailError(statement) ?? validateSectionTailError(statement) ?? showTrailingError(statement) ?? configureSyntaxError(statement) ?? untilClauseError(statement) ?? backupStrayWordError(statement) ?? strayWordAfterPrefixError(statement);
+  return debugSyntaxError(statement) ?? catalogTagError(statement) ?? allocateChannelOptionError(statement) ?? databaseNameStrayError(statement) ?? listScopeStrayError(statement) ?? controlfileCopyKeywordError(statement) ?? blockrecoverTailError(statement) ?? validateSectionTailError(statement) ?? showTrailingError(statement) ?? configureSyntaxError(statement) ?? untilClauseError(statement) ?? backupStrayWordError(statement) ?? strayWordAfterPrefixError(statement);
 }
 
 function withoutWords(error: RmanError, words: readonly string[]): RmanError {
