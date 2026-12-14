@@ -27,7 +27,7 @@ import { RedundancyPolicy } from '../policy/RedundancyPolicy';
 import { RecoveryWindowPolicy } from '../policy/RecoveryWindowPolicy';
 import { NonePolicy } from '../policy/NonePolicy';
 import { COMPRESSION_ALGORITHMS, type ConfigDelta, type RmanConfig } from '../session/RmanConfig';
-import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import { unknownTargetFailure } from '../core/unknownTarget';
 import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { configurationLines, DEFAULT_MARK, type ConfigurationLine, type ConfiguredScope } from '../core/configurationLines';
@@ -200,10 +200,15 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
       delta = cfg.removeExcludedTablespace(mExcRem[1]);
       notes = [`Tablespace ${mExcRem[1]} will be included in future whole database backups`, 'old RMAN configuration parameters are successfully deleted'];
     }
-    const mAux = text.match(/^AUXNAME FOR DATAFILE (\d+) (?:TO '([^']*)'|(CLEAR)|TO (NULL))$/i);
+    const mAux = text.match(/^AUXNAME FOR DATAFILE (\d+|'[^']+') (?:TO '([^']*)'|(CLEAR)|TO (NULL))$/i);
     if (mAux) {
-      const fileNo = Number(mAux[1]);
-      const unknown = unknownTargetFailure(cmdCtx.ctx.getDatafiles(), { fileNo: mAux[1] }, [rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'configure', formatFailureTime(rmanWall(cmdCtx.ctx)))]);
+      const failedAt = rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'configure', formatFailureTime(rmanWall(cmdCtx.ctx)));
+      const byName = mAux[1].startsWith("'") ? mAux[1].slice(1, -1) : undefined;
+      const resolvedName = byName === undefined ? undefined : byName.startsWith('/') ? byName : `${ORACLE_CONFIG.DBS_DIR}/${byName}`;
+      const named = resolvedName === undefined ? undefined : cmdCtx.ctx.getDatafiles().find(file => file.path === resolvedName);
+      if (resolvedName !== undefined && named === undefined) return err(rmanStack(failedAt, rmanMessage(RMAN_ERRORS.RMAN_06010, resolvedName)));
+      const fileNo = named?.fileNo ?? Number(mAux[1]);
+      const unknown = unknownTargetFailure(cmdCtx.ctx.getDatafiles(), { fileNo: String(fileNo) }, [failedAt]);
       if (unknown !== null) return err(unknown);
       const name = mAux[2];
       delta = cfg.setAuxname(fileNo, name);
