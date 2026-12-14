@@ -56,6 +56,8 @@ const TARGET_LOOKUP_FAILURE = /^RMAN-(?:20201|20202|20215|20242|20230|06587)\b/;
 
 const SILENT_OPERATIONS: ReadonlySet<string> = new Set(['CROSSCHECK', 'DELETE_EXPIRED', 'DELETE_OBSOLETE']);
 const REPOSITORY_READING_LINES: ReadonlySet<string> = new Set(['executing command: SET MAX CORRUPT', 'executing command: SET encryption']);
+const CATALOG_DEFAULT_CHANNEL = rmanMessage(RMAN_ERRORS.RMAN_03009_CATALOG, '');
+const CATALOG_OPEN_CHANNEL = rmanMessage(RMAN_ERRORS.RMAN_03009_CATALOG_OPEN_CHANNEL, '');
 const REPOSITORY_COMMAND = /^(SHOW|CONFIGURE|LIST|REPORT|SWITCH|SQL|DELETE|SHUTDOWN|CHANGE|CATALOG|CONVERT|SEND|ALLOCATE\s+CHANNEL\s+FOR\s+MAINTENANCE)\b/i;
 
 export class ReactiveRmanSubShell implements ISubShell {
@@ -266,7 +268,8 @@ export class ReactiveRmanSubShell implements ISubShell {
       const failureNotice = !parseFailure && !this._repositoryNoticePrinted && !this._session.usesRecoveryCatalog && REPOSITORY_COMMAND.test(trimmed);
       if (failureNotice) this._repositoryNoticePrinted = true;
       const preamble = result.error.preamble !== undefined ? this._channels.apply(trimmed.toUpperCase(), result.error.preamble) : [];
-      const failed = [...(failureNotice ? [REPOSITORY_NOTICE] : []), ...preamble, ...this._formatRmanError(result.error)];
+      const named = (line: string): string => (this._channels.isOpen && line.startsWith(CATALOG_DEFAULT_CHANNEL) ? CATALOG_OPEN_CHANNEL + line.slice(CATALOG_DEFAULT_CHANNEL.length) : line);
+      const failed = [...(failureNotice ? [REPOSITORY_NOTICE] : []), ...preamble, ...this._formatRmanError(result.error)].map(named);
       this._spool.record(failed);
       return {
         output: failed,
