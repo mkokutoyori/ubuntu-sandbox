@@ -1,0 +1,91 @@
+select from dual
+       *
+ERROR at line 1:
+ORA-00936: missing expression
+Help: https://docs.oracle.com/error-help/db/ora-00936/
+
+
+select 1 frm dual
+             *
+ERROR at line 1:
+ORA-00923: FROM keyword not found where expected
+Help: https://docs.oracle.com/error-help/db/ora-00923/
+
+
+select * from nosuch_t80
+              *
+ERROR at line 1:
+ORA-00942: table or view "SYSTEM"."NOSUCH_T80" does not exist
+Help: https://docs.oracle.com/error-help/db/ora-00942/
+
+
+select nosuch_c from dual
+       *
+ERROR at line 1:
+ORA-00904: "NOSUCH_C": invalid identifier
+Help: https://docs.oracle.com/error-help/db/ora-00904/
+
+
+select 1 from dual where
+                       *
+ERROR at line 1:
+ORA-00936: missing expression
+Help: https://docs.oracle.com/error-help/db/ora-00936/
+
+
+select (1 from dual
+          *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+Help: https://docs.oracle.com/error-help/db/ora-00907/
+
+
+insert into nosuch_t80 values (1)
+            *
+ERROR at line 1:
+ORA-00942: table or view "SYSTEM"."NOSUCH_T80" does not exist
+Help: https://docs.oracle.com/error-help/db/ora-00942/
+
+
+select 1, from dual
+          *
+ERROR at line 1:
+ORA-00936: missing expression
+Help: https://docs.oracle.com/error-help/db/ora-00936/
+
+
+update dual set dummy =
+                       *
+ERROR at line 1:
+ORA-00936: missing expression
+Help: https://docs.oracle.com/error-help/db/ora-00936/
+
+
+
+Table created.
+
+insert into t80 values ('x')
+                        *
+ERROR at line 1:
+ORA-01722: unable to convert string value containing 'x' to a number:
+ORA-03302: (ORA-01722 details) invalid string value: x
+Help: https://docs.oracle.com/error-help/db/ora-01722/
+
+
+select n from t80 group by
+                         *
+ERROR at line 1:
+ORA-00936: missing expression
+Help: https://docs.oracle.com/error-help/db/ora-00936/
+
+
+select count(*) from t80 where n = 'a' and
+                                         *
+ERROR at line 1:
+ORA-00936: missing expression
+Help: https://docs.oracle.com/error-help/db/ora-00936/
+
+
+
+Table dropped.
+

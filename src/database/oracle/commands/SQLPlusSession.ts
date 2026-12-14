@@ -17,7 +17,6 @@
  */
 
 
-import { PlsqlException } from '../plsql/PlsqlException';
 import { getSqlPlusColumnWidthMode } from './SqlPlusColumnWidthMode';
 import { PARAMETER_TYPE_NAMES, paramType, effectiveParameterValues, parameterBytes, parameterDisplay } from '../views/_params';
 import { hostBannerTime, hostNowDate, hostNowMs, withHostClock, type OracleHostClock } from '../time/OracleHostClock';
@@ -37,8 +36,7 @@ import { identifierNamed, objectNameAsTyped, objectNameParts } from './SqlPlusOb
 import { defineListing, type SqlPlusDefineValue } from './SqlPlusDefine';
 import { DEFAULT_PAGE_LABEL, UNDEFINED_TITLE, runTitleCommand, titleListing, type SqlPlusTitle } from './SqlPlusTitle';
 import { readsUserProfile, restrictedCommandLabel, type SqlPlusRestrictLevel } from './SqlPlusRestriction';
-import { ParserError } from '../../engine/parser/ParserError';
-import { DatabaseError, OracleError } from '../../engine/types/DatabaseError';
+import { OracleError } from '../../engine/types/DatabaseError';
 import type { RecoveryRunner } from './RecoveryRunner';
 import type { HostCommandRunner } from './HostCommandRunner';
 
@@ -73,7 +71,8 @@ import {
 import { callOverOracleNet } from '@/network/oracle-net/OracleNetSqlClient';
 import { renderDateFormat } from '../functions/dateFormatModel';
 import { binaryFloatingLiteral, binaryFloatingTypeNamed } from '../functions/binaryFloating';
-import { errorOffset, syntaxErrorMessage } from './ErrorPosition';
+import { LocatedStatementFailure, locateStatementError } from './ErrorPosition';
+import { dictionaryColumns, relationCatalogOf, relationColumns, type DescribedColumn } from './RelationColumns';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { blanksToTabs } from './TerminalTabs';
 import { scanSubstitutions, verifyListing, type ScannedText } from './SqlPlusSubstitution';
@@ -343,7 +342,6 @@ function lastLogonText(timestampTz: string): string {
   return `${renderDateFormat(new Date(`${match[1].replace(' ', 'T')}Z`), 'Dy Mon DD YYYY HH24:MI:SS')} ${match[2]}`;
 }
 
-export interface DescribedColumn { name: string; nullable: boolean; type: string; precision?: number; scale?: number; charSemantics?: boolean }
 
 const ERROR_TEXT_WIDTH = 65;
 
@@ -736,7 +734,7 @@ export class SQLPlusSession {
       });
     }
     if (answer.status === OracleNetCallStatus.Error) {
-      throw new Error(answer.error);
+      throw new LocatedStatementFailure({ message: answer.error, offset: answer.position ?? null, parse: answer.parse ?? false });
     }
     const result = answer.result;
     if (!result) {
@@ -2010,53 +2008,24 @@ export class SQLPlusSession {
     if (err instanceof Error && [1436, 31600, 31603].includes(oracleErrorCode(err.message))) return ['ERROR:', this.wrapErrorMessage(err.message.startsWith('ORA-') ? err.message : `ORA-01436: ${err.message}`), '', 'no rows selected'];
     const written = this.blockSource !== null && this.blockSource.executed === sql ? this.blockSource.written : null;
     const srcLines = (written ?? sql.replace(/;\s*$/, '')).split('\n');
+    const statement = srcLines.join('\n');
+    const catalog = relationCatalogOf(this.db, this.executor, this.getCurrentSchema());
+    const located = locateStatementError(sql, statement, err, this.connected ? catalog : { relationKnown: name => catalog.relationKnown(name), columnsOf: () => [] });
+    const message = located.message;
     let line = 1;
     let column = 1;
-    if (err instanceof ParserError) {
-      line = Math.min(Math.max(err.position.line, 1), srcLines.length);
-      column = Math.max(err.position.column, 1);
-    } else if (err instanceof DatabaseError && typeof err.position === 'number') {
-      // DatabaseError.position is a character offset into the statement.
-      let remaining = err.position + (sql.length - sql.trimStart().length);
-      for (let i = 0; i < srcLines.length; i++) {
-        if (remaining <= srcLines[i].length) { line = i + 1; column = remaining + 1; break; }
-        remaining -= srcLines[i].length + 1;
+    if (located.offset !== null) {
+      let start = 0;
+      while (line < srcLines.length && located.offset > start + srcLines[line - 1].length) {
+        start += srcLines[line - 1].length + 1;
+        line++;
       }
-    }
-    const msg = err instanceof Error ? err.message : String(err);
-    let message = msg.startsWith('ORA-') || msg.startsWith('PLS-')
-      ? msg
-      : `${ORACLE_ERRORS.ORA_00900}: ${msg}`;
-    if (err instanceof PlsqlException) message += err.framesText();
-    if (err instanceof ParserError) {
-      const statement = srcLines.join('\n');
-      let offset = column - 1;
-      for (let i = 0; i < line - 1; i++) offset += srcLines[i].length + 1;
-      message = syntaxErrorMessage(msg, statement, offset) ?? message;
-      if (msg === "Expected keyword 'FROM'" && statement.slice(offset).trim() === '') {
-        line = srcLines.length;
-        column = srcLines[line - 1].length + 1;
-      }
-      if (message === ORACLE_ERRORS.ORA_02263 || (message === ORACLE_ERRORS.ORA_01735 && !/^Unexpected token: /.test(msg))) {
-        const named = /([A-Za-z_][\w$#]*)\s*$/.exec(statement.slice(0, offset));
-        if (named !== null) column = named.index - (statement.slice(0, offset).lastIndexOf('\n') + 1) + 1;
-      }
-    }
-    if (!(err instanceof ParserError) && !(err instanceof DatabaseError && typeof err.position === 'number')) {
-      const statement = srcLines.join('\n');
-      const offset = errorOffset(statement, message, name => this.relationKnown(name), table => { const [owner, name] = table.includes('.') ? table.split('.') : [this.getCurrentSchema(), table]; return this.columnNamesOf(owner, name); }, err instanceof OracleError ? err.subject : undefined);
-      if (offset !== null) {
-        let remaining = offset;
-        for (let i = 0; i < srcLines.length; i++) {
-          if (remaining <= srcLines[i].length) { line = i + 1; column = remaining + 1; break; }
-          remaining -= srcLines[i].length + 1;
-        }
-      }
+      column = located.offset - start + 1;
     }
     const echoed = srcLines[line - 1] ?? '';
     const wrapped = this.wrapErrorMessage(message);
-    if (INSTANCE_LIFECYCLE_STATEMENT.test(sql) && !(err instanceof ParserError)) return message === ORACLE_ERRORS.ORA_01034 ? ['ERROR:', wrapped] : [wrapped];
-    if (SESSION_PARAMETER_STATEMENT.test(sql) && !(err instanceof ParserError) && message !== ORACLE_ERRORS.ORA_02248 && message !== ORACLE_ERRORS.ORA_02183 && message !== ORACLE_ERRORS.ORA_02096 && message !== ORACLE_ERRORS.ORA_00922) return ['ERROR:', wrapped];
+    if (INSTANCE_LIFECYCLE_STATEMENT.test(sql) && !located.parse) return message === ORACLE_ERRORS.ORA_01034 ? ['ERROR:', wrapped] : [wrapped];
+    if (SESSION_PARAMETER_STATEMENT.test(sql) && !located.parse && message !== ORACLE_ERRORS.ORA_02248 && message !== ORACLE_ERRORS.ORA_02183 && message !== ORACLE_ERRORS.ORA_02096 && message !== ORACLE_ERRORS.ORA_00922) return ['ERROR:', wrapped];
     return [
       ...this.tabbed([echoed]),
       errorMarker(echoed, Math.min(column - 1, Math.max(0, echoed.length - 1))),
@@ -2862,41 +2831,11 @@ export class SQLPlusSession {
   }
 
   private relationColumns(schema: string, name: string): DescribedColumn[] | null {
-    const tableMeta = this.db.storage.getTableMeta(schema, name);
-    if (tableMeta) {
-      return tableMeta.columns.filter(c => !c.invisible).map(c => ({
-        name: c.name,
-        nullable: c.dataType.nullable !== false,
-        type: c.dataType.name,
-        precision: c.dataType.precision,
-        scale: c.dataType.scale,
-        charSemantics: c.dataType.charSemantics,
-      }));
-    }
-    if (!this.db.storage.getViewMeta(schema, name) || this.executor === null) return null;
-    try {
-      const rs = this.db.executeSql(this.executor, `SELECT * FROM ${schema}.${name} WHERE 1=0`);
-      if (rs.isQuery && rs.columns.length) {
-        return rs.columns.map(c => ({
-          name: c.name,
-          nullable: c.dataType?.nullable !== false,
-          type: c.dataType?.name ?? 'VARCHAR2',
-          precision: c.dataType?.precision,
-          scale: c.dataType?.scale,
-          charSemantics: c.dataType?.charSemantics,
-        }));
-      }
-    } catch { /* not describable: the caller falls through to ORA-04043 */ }
-    return null;
+    return relationColumns(this.db, this.executor, schema, name);
   }
 
   private dictionaryColumns(schema: string, name: string): DescribedColumn[] | null {
-    const currentSchema = this.getCurrentSchema();
-    const columns = (schema === 'SYS'
-      ? this.db.catalog.describeCatalogView(`SYS.${name}`, currentSchema)
-      : null)
-      ?? this.db.catalog.describeCatalogView(name, currentSchema);
-    return columns && columns.length ? columns : null;
+    return dictionaryColumns(this.db, this.getCurrentSchema(), schema, name);
   }
 
   pendingStatement(): string {
@@ -2962,15 +2901,9 @@ export class SQLPlusSession {
     return session?.getEnabledRoles?.() ?? null;
   }
 
-  private relationKnown(name: string): boolean {
-    const [owner, bare] = name.includes('.') ? name.toUpperCase().split('.') : [this.getCurrentSchema(), name.toUpperCase()];
-    return this.relationColumns(owner, bare) !== null || this.dictionaryColumns(name.includes('.') ? owner : 'SYS', bare) !== null;
-  }
-
   columnNamesOf(schema: string, name: string): string[] {
     if (!this.connected) return [];
-    const columns = this.relationColumns(schema.toUpperCase(), name.toUpperCase()) ?? this.dictionaryColumns(schema.toUpperCase(), name.toUpperCase());
-    return columns?.map((column) => column.name) ?? [];
+    return [...relationCatalogOf(this.db, this.executor, this.getCurrentSchema()).columnsOf(`${schema}.${name}`)];
   }
 
   /**
