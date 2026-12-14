@@ -5191,20 +5191,20 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private viewDmlTarget(schema: string, name: string, written?: string[]): UpdatableView {
-    const classification = classifyViewForDml(this.storage.getViewMeta(schema, name)!, query => this.selectHasAggregates(query.columns));
+    const classification = classifyViewForDml(this.storage.getViewMeta(schema, name)!, query => this.selectHasAggregates(query.columns), written !== undefined);
     if (classification.kind === 'READ_ONLY') refuseIndex(ORACLE_ERRORS.ORA_42399);
-    if (classification.kind === 'NOT_UPDATABLE') {
-      if (written !== undefined) {
-        const view = this.storage.getViewMeta(schema, name)!;
-        const sources = selectItemSources(view);
-        const virtual = written.some(column => {
-          const index = (view.columns ?? []).findIndex(c => c.toUpperCase() === column.toUpperCase());
-          return index >= 0 && sources[index] !== null && sources[index]?.type !== 'Identifier';
-        });
-        if (virtual) refuseIndex(ORACLE_ERRORS.ORA_01733);
+    if (written !== undefined) {
+      const view = this.storage.getViewMeta(schema, name)!;
+      const sources = selectItemSources(view);
+      const virtual = written.find(column => {
+        const index = (view.columns ?? []).findIndex(c => c.toUpperCase() === column.toUpperCase());
+        return index >= 0 && sources[index] !== null && sources[index]?.type !== 'Identifier';
+      });
+      if (virtual !== undefined && (classification.kind === 'NOT_UPDATABLE' || (classifyViewForDml(view, query => this.selectHasAggregates(query.columns)).kind === 'NOT_UPDATABLE'))) {
+        throw this.positionedFailure(this.insertListOffset(virtual) ?? 0, ORACLE_ERRORS.ORA_01733);
       }
-      refuseIndex(ORACLE_ERRORS.ORA_01732);
     }
+    if (classification.kind === 'NOT_UPDATABLE') refuseIndex(ORACLE_ERRORS.ORA_01732);
     return classification.view;
   }
 
@@ -7399,7 +7399,7 @@ export class OracleExecutor extends BaseExecutor {
       return;
     }
     const items = stmt.query.columns.filter(item => item.expr.type !== 'Star');
-    const unnamed = items.find(item => item.alias === undefined && item.expr.type !== 'Identifier' && item.expr.type !== 'SequenceExpr');
+    const unnamed = items.find(item => item.alias === undefined && (item.expr.type !== 'Identifier' || (item.expr.table === undefined && PSEUDO_COLUMN_NAMES.includes(item.expr.name.toUpperCase()))) && item.expr.type !== 'SequenceExpr');
     if (unnamed !== undefined && items.length === described.columns.length) throw this.positionedFailure(unnamed.expr.position.offset, ORACLE_ERRORS.ORA_00998);
     const seen = new Set<string>();
     for (const [index, column] of described.columns.entries()) {
