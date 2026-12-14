@@ -111,7 +111,7 @@ export class UserAdminExecutor {
     });
     if (authType === 'PASSWORD' && stmt.password) {
       catalog.setPassword(username, stmt.password);
-      if (stmt.passwordByHash !== true) catalog.getSecurityEngine()?.passwords.setPassword(username, stmt.password);
+      if (stmt.passwordByHash !== true) catalog.getSecurityEngine()?.recordPassword(username, stmt.password, profileName);
     }
     if ((authType === 'GLOBAL' || authType === 'EXTERNAL') && stmt.externalName) {
       catalog.setExternalName(username, stmt.externalName);

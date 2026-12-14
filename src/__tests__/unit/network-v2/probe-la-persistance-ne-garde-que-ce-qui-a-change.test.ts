@@ -40,6 +40,14 @@
  * « une machine neuve exportee puis rouverte garde son image » (il prouve que ne pas ecrire l'image ne la
  * perd pas) et « un fichier au format complet d'avant s'ouvre encore » (non-regression : l'importation
  * applique un fichier complet comme un fichier delta).
+ *
+ * Oracle, quatrieme temps. Les comptes verrouilles livres (DBSNMP et les comptes maintenus LOCKED) recoivent une
+ * LOCK_DATE egale a l'instant ou la base est provisionnee ; la base d'usine de comparaison est provisionnee a un autre
+ * instant, donc tous ces comptes paraissaient modifies et etaient ecrits (une base intacte ecrivait 30 comptes). Le
+ * delta lit desormais une LOCK_DATE egale a l'instant de provisionnement du catalogue comme « posee au provisionnement ».
+ * Discrimine en remisant OracleStateDelta et OracleCatalog : les 3 cas Oracle des comptes et le cas « un compte livre
+ * reverrouille plus tard est ecrit avec la date de son nouveau verrou » tombent ; ce dernier passe apres, ce qui prouve
+ * que la normalisation n'efface pas un vrai changement de LOCK_DATE.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { createDevice, Logger, MACAddress, IPAddress, SubnetMask, type Equipment } from '@/network';
@@ -52,6 +60,7 @@ import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
 import { getOracleDatabase, resetAllOracleInstances } from '@/terminal/commands/database';
 import { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import { EventBus } from '@/events/EventBus';
+import { VirtualTimeScheduler, __setDefaultScheduler } from '@/events/Scheduler';
 import { installAllDemoSchemas } from '@/database/oracle/demo/DemoSchemas';
 import { captureOracleDelta, restoreOracleDelta } from '@/database/oracle/persistence/OracleStateDelta';
 import { MetadataExtractor } from '@/database/oracle/metadata/MetadataExtractor';
@@ -422,6 +431,20 @@ describe('Oracle writes the security, tablespace and parameter changes, and they
     expect(back.catalog.getRoleGrants().some((g) => g.grantee === 'SCOTT' && g.role === 'LABROLE')).toBe(true);
     expect(back.catalog.hasTablePrivilege('SCOTT', 'SELECT', 'HR', 'EMPLOYEES')).toBe(true);
     expect(back.catalog.hasSystemPrivilege('SCOTT', 'CREATE TABLE')).toBe(true);
+  });
+
+  it('a shipped locked account locked again later is written with the date of its new lock', async () => {
+    const clock = new VirtualTimeScheduler();
+    __setDefaultScheduler(clock);
+    const server = new LinuxServer('linux-server', 'S1');
+    const db = getOracleDatabase(server.getId());
+    const provisioned = db.catalog.getUser('DBSNMP')!.lockDate!.getTime();
+    clock.advance(3_600_000);
+    db.executeSql(db.connectAsSysdba().executor, 'ALTER USER dbsnmp ACCOUNT LOCK');
+    const { json, byName } = await roundTrip([server]);
+    const state = json.devices[0].oracle as { users: { record: { username: string } }[] };
+    expect(state.users.map((u) => u.record.username)).toEqual(['DBSNMP']);
+    expect(getOracleDatabase(byName('S1').getId()).catalog.getUser('DBSNMP')?.lockDate?.getTime()).toBe(provisioned + 3_600_000);
   });
 
   it('a revoked factory grant stays revoked, and a dropped role stays dropped', async () => {

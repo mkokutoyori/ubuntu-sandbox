@@ -323,15 +323,24 @@ describe('PasswordManager', () => {
   let mgr: PasswordManager;
   beforeEach(() => { mgr = new PasswordManager(); });
 
-  test('setPassword records history', () => {
-    mgr.setPassword('alice', 'pass1');
+  const UNLIMITED = { days: Infinity, changes: Infinity };
+  const REUSE_MAX_3 = { days: Infinity, changes: 3 };
+
+  test('setPassword records history under a profile that limits reuse', () => {
+    mgr.setPassword('alice', 'pass1', REUSE_MAX_3);
     expect(mgr.getHistory('alice')).toHaveLength(1);
     expect(mgr.getHistory('alice')[0].password).toBe('pass1');
   });
 
+  test('setPassword records no history when reuse is unlimited', () => {
+    mgr.setPassword('alice', 'pass1', UNLIMITED);
+    mgr.setPassword('alice', 'pass2', UNLIMITED);
+    expect(mgr.getHistory('alice')).toHaveLength(0);
+  });
+
   test('multiple password changes accumulate history', () => {
-    mgr.setPassword('alice', 'pass1');
-    mgr.setPassword('alice', 'pass2');
+    mgr.setPassword('alice', 'pass1', REUSE_MAX_3);
+    mgr.setPassword('alice', 'pass2', REUSE_MAX_3);
     expect(mgr.getHistory('alice')).toHaveLength(2);
   });
 
@@ -340,56 +349,56 @@ describe('PasswordManager', () => {
   });
 
   test('getPasswordStatus OPEN when within lifetime', () => {
-    mgr.setPassword('alice', 'pass1');
+    mgr.setPassword('alice', 'pass1', UNLIMITED);
     expect(mgr.getPasswordStatus('alice', 180, 7)).toBe('OPEN');
   });
 
   test('expirePassword triggers EXPIRED', () => {
-    mgr.setPassword('alice', 'pass1');
+    mgr.setPassword('alice', 'pass1', UNLIMITED);
     mgr.expirePassword('alice');
     expect(mgr.getPasswordStatus('alice', 180, 7)).toBe('EXPIRED');
   });
 
   test('clearExpired removes force-expired flag', () => {
-    mgr.setPassword('alice', 'pass1');
+    mgr.setPassword('alice', 'pass1', UNLIMITED);
     mgr.expirePassword('alice');
     mgr.clearExpired('alice');
     expect(mgr.getPasswordStatus('alice', 180, 7)).toBe('OPEN');
   });
 
-  test('violatesReuseTime blocks reuse within time window', () => {
-    mgr.setPassword('alice', 'secret');
-    expect(mgr.violatesReuseTime('alice', 'secret', 365)).toBe(true);
+  test('violatesReuse blocks a password set within PASSWORD_REUSE_TIME', () => {
+    const limits = { days: 365, changes: 0 };
+    mgr.setPassword('alice', 'secret', limits);
+    expect(mgr.violatesReuse('alice', 'secret', limits)).toBe(true);
   });
 
-  test('violatesReuseTime allows reuse outside time window', () => {
-    mgr.setPassword('alice', 'secret');
-    expect(mgr.violatesReuseTime('alice', 'secret', 0)).toBe(false);
+  test('violatesReuse blocks a password within PASSWORD_REUSE_MAX changes', () => {
+    const limits = { days: 0, changes: 3 };
+    mgr.setPassword('alice', 'p1', limits);
+    mgr.setPassword('alice', 'p2', limits);
+    expect(mgr.violatesReuse('alice', 'p1', limits)).toBe(true);
   });
 
-  test('violatesReuseTime UNLIMITED always blocks', () => {
-    mgr.setPassword('alice', 'secret');
-    // Infinity = UNLIMITED means never blocks (per Oracle semantics)
-    expect(mgr.violatesReuseTime('alice', 'secret', Infinity)).toBe(false);
+  test('violatesReuse lets a password back once both limits are met', () => {
+    const limits = { days: 0, changes: 1 };
+    mgr.setPassword('alice', 'p1', limits);
+    mgr.setPassword('alice', 'p2', limits);
+    expect(mgr.violatesReuse('alice', 'p1', limits)).toBe(false);
   });
 
-  test('violatesReuseMax blocks within max count', () => {
-    mgr.setPassword('alice', 'p1');
-    mgr.setPassword('alice', 'p2');
-    expect(mgr.violatesReuseMax('alice', 'p1', 3)).toBe(true);
+  test('violatesReuse never lets a password back when one limit is UNLIMITED', () => {
+    const limits = { days: Infinity, changes: 2 };
+    for (const password of ['p1', 'p2', 'p3', 'p4']) mgr.setPassword('alice', password, limits);
+    expect(mgr.violatesReuse('alice', 'p1', limits)).toBe(true);
   });
 
-  test('violatesReuseMax allows after max count exceeded', () => {
-    mgr.setPassword('alice', 'p1');
-    mgr.setPassword('alice', 'p2');
-    mgr.setPassword('alice', 'p3');
-    mgr.setPassword('alice', 'p4');
-    // reuseMax=2: only last 2 in history are blocked
-    expect(mgr.violatesReuseMax('alice', 'p1', 2)).toBe(false);
+  test('violatesReuse lets every password back when both limits are UNLIMITED', () => {
+    mgr.setPassword('alice', 'secret', REUSE_MAX_3);
+    expect(mgr.violatesReuse('alice', 'secret', UNLIMITED)).toBe(false);
   });
 
   test('dropUser removes all data', () => {
-    mgr.setPassword('alice', 'pass');
+    mgr.setPassword('alice', 'pass', REUSE_MAX_3);
     mgr.expirePassword('alice');
     mgr.dropUser('alice');
     expect(mgr.getHistory('alice')).toHaveLength(0);

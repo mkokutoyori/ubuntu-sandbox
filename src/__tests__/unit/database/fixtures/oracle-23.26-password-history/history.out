@@ -1,0 +1,116 @@
+
+Session altered.
+
+
+  COUNT(*)
+----------
+	 0
+
+1 row selected.
+
+
+Profile created.
+
+
+Profile created.
+
+
+User created.
+
+
+User created.
+
+
+User created.
+
+
+NAME
+--------------------------------------------------------------------------------
+COUNT(H.USER#)
+--------------
+U77H1
+	     0
+
+U77H2
+	     1
+
+U77H3
+	     1
+
+
+3 rows selected.
+
+
+User altered.
+
+
+User altered.
+
+
+User altered.
+
+
+NAME
+--------------------------------------------------------------------------------
+COUNT(H.USER#)
+--------------
+U77H1
+	     0
+
+U77H2
+	     2
+
+U77H3
+	     2
+
+
+3 rows selected.
+
+
+User altered.
+
+alter user u77h2 identified by "Abc_12345"
+*
+ERROR at line 1:
+ORA-28007: The password cannot be reused.
+Help: https://docs.oracle.com/error-help/db/ora-28007/
+
+
+
+User altered.
+
+
+User altered.
+
+
+NAME
+--------------------------------------------------------------------------------
+COUNT(H.USER#)
+--------------
+U77H1
+	     1
+
+U77H2
+	     3
+
+U77H3
+	     2
+
+
+3 rows selected.
+
+
+User dropped.
+
+
+User dropped.
+
+
+User dropped.
+
+
+Profile dropped.
+
+
+Profile dropped.
+

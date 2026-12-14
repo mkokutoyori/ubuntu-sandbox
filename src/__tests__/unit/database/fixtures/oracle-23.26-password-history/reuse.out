@@ -1,0 +1,122 @@
+
+Session altered.
+
+
+Profile created.
+
+
+Profile created.
+
+
+User created.
+
+
+User altered.
+
+
+User altered.
+
+alter user u79a identified by "Abc_11111"
+*
+ERROR at line 1:
+ORA-28007: The password cannot be reused.
+Help: https://docs.oracle.com/error-help/db/ora-28007/
+
+
+alter user u79a identified by "Abc_33333"
+*
+ERROR at line 1:
+ORA-28007: The password cannot be reused.
+Help: https://docs.oracle.com/error-help/db/ora-28007/
+
+
+
+User created.
+
+
+User altered.
+
+
+User altered.
+
+
+User altered.
+
+alter user u79c identified by "Abc_11111"
+*
+ERROR at line 1:
+ORA-28007: The password cannot be reused.
+Help: https://docs.oracle.com/error-help/db/ora-28007/
+
+
+
+User created.
+
+
+User altered.
+
+
+User created.
+
+
+User altered.
+
+alter user u79e identified by "Abc_11111"
+*
+ERROR at line 1:
+ORA-28007: The password cannot be reused.
+Help: https://docs.oracle.com/error-help/db/ora-28007/
+
+
+
+User altered.
+
+
+User altered.
+
+
+User altered.
+
+
+NAME
+--------------------------------------------------------------------------------
+COUNT(H.USER#)
+--------------
+U79A
+	     3
+
+U79C
+	     2
+
+U79D
+	     0
+
+
+NAME
+--------------------------------------------------------------------------------
+COUNT(H.USER#)
+--------------
+U79E
+	     2
+
+
+4 rows selected.
+
+
+User dropped.
+
+
+User dropped.
+
+
+User dropped.
+
+
+User dropped.
+
+
+Profile dropped.
+
+
+Profile dropped.
+

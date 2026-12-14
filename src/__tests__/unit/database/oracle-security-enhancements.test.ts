@@ -101,8 +101,10 @@ describe('default-password detection', () => {
 });
 
 describe('SYS.USER_HISTORY$ password history', () => {
-  it('records a row after ALTER USER ... IDENTIFIED BY', () => {
+  it('records a row after ALTER USER ... IDENTIFIED BY under a profile that limits reuse', () => {
     const sh = newSession('hist-1');
+    sh.processLine('CREATE PROFILE hist_p LIMIT PASSWORD_REUSE_MAX 3;');
+    sh.processLine('ALTER USER SCOTT PROFILE hist_p;');
     sh.processLine("ALTER USER SCOTT IDENTIFIED BY tiger2;");
     sh.processLine("ALTER USER SCOTT IDENTIFIED BY tiger3;");
     const out = run(sh, 'SELECT USER#, PASSWORD_DATE FROM SYS.USER_HISTORY$;');

@@ -505,6 +505,7 @@ export const ORACLE_ERRORS = {
   ORA_00988: 'ORA-00988: missing or invalid password(s)',
   /** Password has expired */
   ORA_28001: 'ORA-28001: the password has expired',
+  ORA_28007: 'ORA-28007: the password cannot be reused',
 
   // ── DDL Errors ──
   /** Cannot truncate table with FK references */
