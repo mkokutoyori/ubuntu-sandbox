@@ -27,7 +27,7 @@ import { allocatedChannelFormat, allocatedChannelOptions } from '../core/channel
 
 export type BackupMode =
   | 'database' | 'archivelog' | 'tablespace' | 'incremental'
-  | 'controlfile' | 'datafile' | 'spfile' | 'recoveryArea'
+  | 'controlfile' | 'datafile' | 'spfile' | 'recoveryArea' | 'backupsets'
   | 'incrementalForRecoverOfCopy' | 'incrementalForRecoverOfCopyNoTag'
   | 'incrementalTablespace' | 'incrementalDatafile'
   | 'copyOfDatabase' | 'copyOfDatafile' | 'copyOfTablespace' | 'datafilecopyAll' | 'datafilecopyName' | 'controlfilecopyAll';
@@ -203,6 +203,17 @@ export class BackupCommand implements IRmanCommand<void> {
           .map(s => Number(s.trim()))
           .filter(n => Number.isFinite(n));
         result = withArchivedLogs(() => run(JobBuilder.backupDatafile(list.length > 0 ? list : [1], opts)));
+        break;
+      }
+      case 'backupsets': {
+        const selection = args[0] ?? 'ALL';
+        const fromTag = /^FROM TAG\s+(?:'([^']+)'|"([^"]+)"|([\w$#]+))/i.exec(selection);
+        result = run(JobBuilder.backupBackupsets({
+          keys: /^\d/.test(selection) ? selection.split(',').map(key => Number(key.trim())) : undefined,
+          fromTag: fromTag === null ? undefined : fromTag[1] ?? fromTag[2] ?? fromTag[3],
+          completed: /^COMPLETED\b/i.test(selection) ? selection : undefined,
+          notBackedUpNTimes: opts.notBackedUpNTimes, deleteInput: opts.deleteInput, format: opts.format, destination: opts.destination,
+        }));
         break;
       }
       case 'recoveryArea': {

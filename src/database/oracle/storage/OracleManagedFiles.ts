@@ -11,6 +11,7 @@ export type OmfBackupKind =
   | 'controlfile'
   | 'spfile'
   | 'datafile-copy'
+  | 'backupset-copy'
   | 'autobackup';
 
 const OMF_TYPE_CODE: Readonly<Record<OmfBackupKind, string>> = Object.freeze({
@@ -22,6 +23,7 @@ const OMF_TYPE_CODE: Readonly<Record<OmfBackupKind, string>> = Object.freeze({
   'controlfile':            'ncnnf',
   'spfile':                 'nnsnf',
   'datafile-copy':          'df',
+  'backupset-copy':         'nnnnf',
   'autobackup':             's',
 });
 
@@ -34,6 +36,7 @@ const OMF_CATEGORY: Readonly<Record<OmfBackupKind, string>> = Object.freeze({
   'controlfile':            'backupset',
   'spfile':                 'backupset',
   'datafile-copy':          'datafile',
+  'backupset-copy':         'backupset',
   'autobackup':             'autobackup',
 });
 

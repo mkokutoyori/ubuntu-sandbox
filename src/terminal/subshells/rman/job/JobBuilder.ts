@@ -284,6 +284,18 @@ export const JobBuilder = {
     return _make('BACKUP_DATABASE', [], params);
   },
 
+  backupBackupsets(opts: { keys?: ReadonlyArray<number>; fromTag?: string; completed?: string; notBackedUpNTimes?: number; deleteInput?: boolean; format?: string; destination?: string }): RmanJob {
+    const params: Record<string, string> = { what: 'backupsets' };
+    if (opts.keys !== undefined) params.keys = opts.keys.join(',');
+    if (opts.fromTag !== undefined) params.fromTag = opts.fromTag;
+    if (opts.completed !== undefined) params.completed = opts.completed;
+    if (opts.notBackedUpNTimes !== undefined) params.notBackedUpNTimes = String(opts.notBackedUpNTimes);
+    if (opts.deleteInput) params.deleteInput = 'true';
+    if (opts.format) params.format = opts.format;
+    if (opts.destination !== undefined) params.destination = opts.destination;
+    return _make('BACKUP_DATABASE', [], params);
+  },
+
   /** BACKUP RECOVERY AREA — sauve toute la FRA (FULL+archives+CF). */
   backupRecoveryArea(opts: { tag?: string; format?: string } = {}): RmanJob {
     const params: Record<string, string> = { what: 'recoveryArea' };

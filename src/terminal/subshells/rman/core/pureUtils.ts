@@ -81,7 +81,7 @@ export function generatePieceName(
   kind: OmfBackupKind = 'datafile-full',
   at: Date = rmanWall(undefined),
 ): string {
-  return omfBackupPiecePath(recoveryFileDest, dbName, kind, tag.label, at);
+  return omfBackupPiecePath(recoveryFileDest, dbName, kind, kind === 'backupset-copy' ? '' : tag.label, at);
 }
 
 /** MM/DD/YYYY HH:MM:SS — the time of an RMAN-03002 or RMAN-03009 failure line. */

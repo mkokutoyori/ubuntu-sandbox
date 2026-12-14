@@ -414,8 +414,17 @@ export function debugSyntaxError(statement: string): RmanError | null {
   return stray === null ? null : wordError(stray[2], 'newline, ;', column + 3 + stray[1].length);
 }
 
+export function backupBackupsetSyntaxError(statement: string): RmanError | null {
+  const parts = /^BACKUP\s+BACKUPSET(\s*)([^;]*);?\s*$/i.exec(statement.trim());
+  if (parts === null || (parts[1] === '' && parts[2] !== '')) return null;
+  const column = 'BACKUP BACKUPSET'.length + parts[1].length + 1;
+  const word = /^\S+/.exec(parts[2])?.[0];
+  if (word === undefined) return identifierError(';', 'all, completed, from, integer', column);
+  return /^(?:all|completed|from|\d+)/i.test(word) ? null : wordError(word, 'all, completed, from, integer', column);
+}
+
 export function statementGateError(statement: string): RmanError | null {
-  return debugSyntaxError(statement) ?? catalogTagError(statement) ?? allocateChannelOptionError(statement) ?? databaseNameStrayError(statement) ?? listScopeStrayError(statement) ?? controlfileCopyKeywordError(statement) ?? blockrecoverTailError(statement) ?? validateSectionTailError(statement) ?? showTrailingError(statement) ?? configureSyntaxError(statement) ?? untilClauseError(statement) ?? backupStrayWordError(statement) ?? strayWordAfterPrefixError(statement);
+  return debugSyntaxError(statement) ?? backupBackupsetSyntaxError(statement) ?? catalogTagError(statement) ?? allocateChannelOptionError(statement) ?? databaseNameStrayError(statement) ?? listScopeStrayError(statement) ?? controlfileCopyKeywordError(statement) ?? blockrecoverTailError(statement) ?? validateSectionTailError(statement) ?? showTrailingError(statement) ?? configureSyntaxError(statement) ?? untilClauseError(statement) ?? backupStrayWordError(statement) ?? strayWordAfterPrefixError(statement);
 }
 
 function withoutWords(error: RmanError, words: readonly string[]): RmanError {
