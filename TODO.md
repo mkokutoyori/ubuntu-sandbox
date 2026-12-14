@@ -152,9 +152,10 @@ donne par nom, les codes de sortie 1, 2 et 3. Restent, mesures :
 - La taille d'un transfert de zone (`Received N bytes`) differe de celle du vrai named (511 octets contre 550 pour la zone de la banque) : le codec ne place pas les memes pointeurs de compression.
 - `-C` envoie ses questions SOA l'une apres l'autre dans l'ordre de la reponse NS ; le vrai host les envoie en parallele et le bloc `Using domain server:` porte le nom du premier serveur qui repond.
 
-### [rndc] `rndc zonestatus` est inconnu
-Le vrai `rndc zonestatus ZONE` d'une zone primaire ecrit `name`, `type`, `files`, `serial`, `nodes` (les noms du fichier, noeuds vides compris : 13 pour la zone de la banque), `last loaded` (une date en GMT), `secure`,
-`dynamic` et `reconfigurable via modzone` : la sortie est enregistree dans `bind-rndc-9.18.json`. Celle d'un secondaire (`next refresh`, `expires`...) n'est pas mesuree. Le simulateur repond `rndc: unknown command 'zonestatus'`.
+### [rndc] `rndc zonestatus` : secondaires, zones signees, fichiers inclus
+`rndc zonestatus` d'une zone PRIMAIRE est porte depuis `named_server_zonestatus` (bin/named/server.c, tag v9.18.12) et compare a l'enregistrement du vrai named (sonde `bind-rndc-oracle`). Restent : les secondaires
+(`next refresh`, `expires`, mesures absentes), les zones signees (`secure: yes`, `inline signing`, `key maintenance`, `next resign node/time`), `files:` avec les fichiers `$INCLUDE`, et `files:` relatif
+au `directory` (le simulateur ecrit le chemin tel qu'il est declare dans `file`).
 
 ### [bind9] sans stanza `logging`, `rndc querylog on` ecrit un fichier, le vrai named ecrit dans syslog
 Le vrai named range la categorie `queries` dans le canal par defaut `default_syslog` (facility daemon : le journal, `journalctl -u named`, `/var/log/syslog`) tant qu'aucune stanza `logging` ne la deplace ; le simulateur

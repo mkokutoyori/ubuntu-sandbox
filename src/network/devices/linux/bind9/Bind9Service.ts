@@ -88,6 +88,7 @@ export class Bind9Service {
   private readonly cache = new DnsCache(() => this.host.getSystemClockMs(), () => this.cacheLimits());
   private readonly loadedZones = new Map<string, number>();
   private readonly loadedFiles = new Map<string, string>();
+  private readonly loadedAt = new Map<string, number>();
   private readonly failedZones = new Set<string>();
   private readonly reloadPending = new Set<string>();
   private readonly secondaries: SecondaryZoneRefresher;
@@ -245,6 +246,7 @@ export class Bind9Service {
       this.store.addZone(parsed);
       this.loadedZones.set(zone.name, parsed.soa.data.serial);
       this.loadedFiles.set(zone.name, content);
+      this.loadedAt.set(zone.name, this.host.getSystemClockMs());
       this.failedZones.delete(zone.name);
       this.reloadPending.delete(zone.name);
       this.notifySecondaries(zone.name);
@@ -411,6 +413,7 @@ export class Bind9Service {
         store.addZone(parsed);
         this.loadedZones.set(zone.name, parsed.soa.data.serial);
         this.loadedFiles.set(zone.name, content);
+        this.loadedAt.set(zone.name, this.host.getSystemClockMs());
       } catch (error) {
         if (error instanceof ZoneFileError || error instanceof ZoneError) {
           this.failedZones.add(zone.name);
@@ -426,6 +429,7 @@ export class Bind9Service {
     const store = new ZoneStore();
     this.loadedZones.clear();
     this.loadedFiles.clear();
+    this.loadedAt.clear();
     this.failedZones.clear();
     this.reloadPending.clear();
 
@@ -928,6 +932,35 @@ export class Bind9Service {
       }
     }
     return true;
+  }
+
+  zoneStatus(name: string): { readonly ok: true; readonly lines: readonly string[] } | { readonly ok: false; readonly error: string } {
+    const named = this.primaryZone(name);
+    const zone = named === null ? null : this.store?.getZone(named.name) ?? null;
+    if (named === null || zone === null) return { ok: false, error: 'not found' };
+    const owners = new Set<string>([zone.origin.toLowerCase()]);
+    for (const record of zone.allRecords()) {
+      for (let owner = record.name.toLowerCase(); owner.length > 0 && !owners.has(owner); owner = owner.slice(owner.indexOf('.') + 1)) {
+        owners.add(owner);
+        if (!owner.includes('.')) break;
+      }
+    }
+    const loadedAt = this.loadedAt.get(named.name);
+    return {
+      ok: true,
+      lines: [
+        `name: ${named.name}`,
+        'type: primary',
+        ...(named.file === null ? [] : [`files: ${named.file}`]),
+        `serial: ${zone.soa.data.serial}`,
+        `nodes: ${owners.size}`,
+        ...(loadedAt === undefined ? [] : [`last loaded: ${new Date(loadedAt).toUTCString()}`]),
+        'secure: no',
+        `dynamic: ${this.isDynamic(named) ? 'yes' : 'no'}`,
+        ...(this.isDynamic(named) ? [`frozen: ${this.frozenZones.has(named.name) ? 'yes' : 'no'}`] : []),
+        'reconfigurable via modzone: no',
+      ],
+    };
   }
 
   private isDynamic(zone: NamedZone): boolean {

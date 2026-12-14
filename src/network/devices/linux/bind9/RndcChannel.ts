@@ -66,6 +66,11 @@ export class RndcChannel {
         const result = this.bind9.secureRootsReport();
         return result.ok ? '' : `rndc: 'secroots' failed: ${result.error}`;
       }
+      case 'zonestatus': {
+        if (rest[0] === undefined) return "rndc: 'zonestatus' failed: unexpected end of input";
+        const status = this.bind9.zoneStatus(rest[0]);
+        return status.ok === false ? `rndc: 'zonestatus' failed: ${status.error}\nno matching zone '${rest[0]}' in any view` : status.lines.join('\n');
+      }
       case 'validation':
         return this.validation(rest[0]);
       default:
