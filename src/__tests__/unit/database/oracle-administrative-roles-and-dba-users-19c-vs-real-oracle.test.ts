@@ -44,4 +44,14 @@ describe('administrative privileges and DBA_USERS vs real Oracle 19c', () => {
     expect(out).toContain('U1|180');
     expect(out).toMatch(/^\s*0$/m);
   });
+  it('dates the lock of the shipped accounts', async () => {
+    const out = await sql("select username||'|'||to_char(lock_date,'YYYY-MM-DD') from dba_users where username in ('ANONYMOUS','XS$NULL') order by 1;");
+    expect(out).toContain('ANONYMOUS|2019-04-17');
+    expect(out).toContain('XS$NULL|2019-04-17');
+  });
+  it('leaves PASSWORD_VERSIONS empty for the expired and locked shipped accounts, not for SYSTEM (witness)', async () => {
+    const out = await sql("select username||'|'||password_versions from dba_users where username in ('ANONYMOUS','SYSTEM') order by 1;");
+    expect(out).toMatch(/^ANONYMOUS\|$/m);
+    expect(out).toContain('SYSTEM|11G 12C');
+  });
 });
