@@ -329,7 +329,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       return null;
     }
     case '00956': case '00969': case '00933': return auditOptionFaultOffset(sql);
-    case '04063': return afterKeyword(sql, /\bfrom\s+((?:"?[A-Za-z][\w$#]*"?\.)?"?[A-Za-z][\w$#]*"?)/i);
+    case '04063': return afterKeyword(sql, /\bfrom\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '12702': return afterKeyword(sql, /\bfrom\s+((?:"?[A-Za-z][\w$#]*"?\.)?"?[A-Za-z][\w$#]*"?)/i);
     case '00913': return /^\s*select\b/i.test(sql) ? afterKeyword(sql, /(?:\b(?:in|all|any|some)|[=<>])\s*\(\s*(select\b)/i) : /^\s*update\b/i.test(sql) ? afterKeyword(sql, /=\s*\(\s*(select\b)/i) : afterKeyword(sql, /\binto\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '02065': case '02095': {

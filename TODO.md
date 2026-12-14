@@ -5775,3 +5775,7 @@ Measured on 19c 19.9 (b177/b178): `INSERT … LOG ERRORS INTO … REJECT LIMIT` 
 ## [oracle-xml-sql-functions] XMLELEMENT, XMLATTRIBUTES, XMLFOREST and XMLAGG ORDER BY are missing
 
 Measured on 19c 19.9 (b177): `select xmlelement("a", xmlattributes(id as "i"), v) from t` answers `<a i="1">a</a>`, `xmlforest(id as "i", v as "v")` answers `<i>2</i><v>b</v>` and `xmlagg(xmlelement("r", id) order by id).getstringval()` answers `<r>1</r><r>2</r><r>3</r>`; the simulator stops at the `AS` inside the call with ORA-00907. The grammar needs the `value_expr [AS alias]` item form, the XMLTYPE result with `GETSTRINGVAL()` and the SQL*Plus column header for an unaliased XML expression. Also seen, not worth an entry of its own: `GROUP BY CUBE(d)` on one column lists the grand total first on 19c and last in the simulator (no ORDER BY, so not a contract), and `NUM_BLOCKS` after `DBMS_STATS.GATHER_TABLE_STATS` is 5 for a three-row table where the simulator says 1.
+
+## [oracle-dependencies-after-drop-table] DBA_DEPENDENCIES after DROP TABLE
+
+Measured on Oracle 19c (b191): after `DROP TABLE t` (recycle bin on), a view and a synonym over `t` stay listed in DBA_DEPENDENCIES with REFERENCED_NAME the recycled `BIN$...==$0` name. The simulator keeps the synonym row with the original name and loses the view row. Not closed: the recycle-bin object is not named in the dependency graph.
