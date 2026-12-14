@@ -5784,15 +5784,9 @@ Measured on Oracle 19c (b191): after `DROP TABLE t` (recycle bin on), a view and
 
 Measured on Oracle 19c (b200): `select * from (select id, rownum rn from t order by id desc) where rownum <= 3` on a table with a primary key on `id` answers rn 1, 2, 3 (the optimizer reads the index in descending order and ROWNUM is assigned in that order, no sort); the simulator assigns ROWNUM in heap order before the sort (rn 9, 8, 7). The same query on a table with no usable index is the heap-order answer on both. Not closed: the simulator has no access-path choice that decides the order rows are produced in.
 
-## [oracle-stored-function-error-in-sql] A stored function that raises inside a SQL statement
+## [oracle-stored-function-error-in-sql] Two leftovers next to the stored-code error frames
 
-Measured on Oracle 19c 19.9 (ora19): `insert into t values (f)` where `f` raises `raise_application_error(-20002,'x')` answers
-`ORA-20002: x` then `ORA-06512: at "SYS.F", line 1`, with the caret under the function name (`update … set id = f`,
-`delete … where id = f` and `select f from dual` too). The simulator answers only `ORA-20002: x`, no ORA-06512 line, caret at column 1.
-Also `create or replace package body` with an undefined identifier prints no `Errors for PACKAGE BODY` on `show errors`
-(see `[oracle-plsql-compile-checks]`). And two parsers read the trigger `FOLLOWS` clause (`OracleParser` and the regex in
-`OracleDatabase.createTrigger`); the second should be closed into the first. Not closed: the function-call evaluation has no frame
-stack to report.
+The ORA-06512 frames of stored procedures and functions, in a block and in a SQL statement, are closed. Still open: `create or replace package body` with an undefined identifier prints no `Errors for PACKAGE BODY` on `show errors` (see `[oracle-plsql-compile-checks]`), and two parsers read the trigger `FOLLOWS` clause (`OracleParser` and the regex in `OracleDatabase.createTrigger`); the second should be closed into the first. Package members and triggers carry no frame yet.
 
 ## [oracle-hierarchical-quirks] Three hierarchical-query answers of 19c not reproduced
 
