@@ -7648,7 +7648,7 @@ export class OracleExecutor extends BaseExecutor {
         const idSchema = (expr as IdentifierExpr).schema?.toUpperCase();
         if ((idName === 'NEXTVAL' || idName === 'CURRVAL') && idTable) {
           const seqSchema = idSchema || this.context.currentSchema;
-          return idName === 'NEXTVAL'
+          return idName === 'NEXTVAL' || this.statementNextvals.has(idTable)
             ? this.sequenceNextVal(seqSchema, idTable, idSchema !== undefined, row)
             : this.sequenceCurrVal(seqSchema, idTable, idSchema !== undefined);
         }
@@ -7833,6 +7833,7 @@ export class OracleExecutor extends BaseExecutor {
     if (node === null || typeof node !== 'object') return found;
     const candidate = node as Expression;
     if (candidate.type === 'SequenceExpr' && candidate.operation === 'NEXTVAL') found.add(candidate.sequenceName.toUpperCase());
+    else if (candidate.type === 'Identifier' && candidate.table !== undefined && candidate.name.toUpperCase() === 'NEXTVAL') found.add(candidate.table.toUpperCase());
     else if (candidate.type !== 'SubqueryExpr') for (const [key, value] of Object.entries(node)) if (key !== 'position') this.nextvalSequencesOf(value, found);
     return found;
   }
