@@ -4,7 +4,7 @@ import { rowidFormat } from '../executor/RowId';
 import { RawValue, rawCell } from './RawValue';
 import { OracleError } from '../../engine/types/DatabaseError';
 import type { CellValue } from '../../engine/storage/BaseStorage';
-import { fileDigestHex, fileDigestName } from '@/crypto/hash';
+import { fileDigestHex, fileDigestName, md4, md5, sha1, sha256, sha384, sha512 } from '@/crypto/hash';
 import type { SqlFunctionBundle } from './types';
 import { formatDayToSecond, formatYearToMonth, parseIntervalOfKind, secondsToNanoseconds } from './intervalValue';
 import { jsonPathMatches, parseJson, type JsonValue } from './jsonPath';
@@ -411,6 +411,15 @@ export const extendedFunctions: SqlFunctionBundle = {
   'DBMS_ASSERT.ENQUOTE_NAME': ([v, capitalize]) => (v == null ? null : `"${capitalize === false ? String(v) : String(v).toUpperCase()}"`),
 
   LNNVL: ([condition]) => condition !== true && condition !== 1,
+  'DBMS_CRYPTO.HASH': ([value, type]) => {
+    const digests: Record<number, (bytes: Uint8Array) => Uint8Array> = { 1: md4, 2: md5, 3: sha1, 4: sha256, 5: sha384, 6: sha512 };
+    const digest = digests[Number(type)];
+    if (digest === undefined) throw new OracleError(28827, 'invalid cipher type passed\nORA-06512: at "SYS.DBMS_CRYPTO_FFI", line 131\nORA-06512: at "SYS.DBMS_CRYPTO", line 72');
+    if (value == null) return null;
+    const text = String(value);
+    const bytes = value instanceof RawValue ? Uint8Array.from(text.match(/../g) ?? [], pair => parseInt(pair, 16)) : new TextEncoder().encode(text);
+    return rawCell(Array.from(digest(bytes), byte => byte.toString(16).padStart(2, '0')).join(''));
+  },
   STANDARD_HASH: ([value, algorithm]) => {
     if (value == null) return null;
     const name = fileDigestName(String(algorithm ?? 'SHA1'));
