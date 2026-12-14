@@ -920,6 +920,12 @@ export class SQLPlusSession {
     return output.flatMap((line) => (line === CONNECTED || line === CONNECTED_TO_IDLE_INSTANCE ? greeting : [line]));
   }
 
+  private resetServerOutput(): void {
+    this.settings.serveroutput = false;
+    this.settings.serveroutputSize = null;
+    this.settings.serveroutputFormat = 'WORD_WRAPPED';
+  }
+
   login(username: string, password: string, asSysdba: boolean = false, proxyUser?: string, newPassword?: string): string[] {
     this.serverTerminated = false;
     const output: string[] = [];
@@ -959,6 +965,7 @@ export class SQLPlusSession {
       this.asSysdba = asSysdba;
       this.connected = true;
       this.applyAutotrace(AUTOTRACE_OFF);
+      this.resetServerOutput();
       this.successfulLogons++;
       this.currentUser = asSysdba ? 'SYS' : username.toUpperCase();
       this.logonGreeting = answer.result?.logon ?? null;
@@ -983,6 +990,7 @@ export class SQLPlusSession {
       this.sid = result.sid;
       this.connected = true;
       this.applyAutotrace(AUTOTRACE_OFF);
+      this.resetServerOutput();
       this.successfulLogons++;
       this.currentUser = asSysdba ? 'SYS' : username.toUpperCase();
       const idle = this.db.instance.state === 'SHUTDOWN';

@@ -23,7 +23,7 @@ beforeEach(() => {
 });
 
 
-const sql = (...lines: string[]) => server.executeCommand(`sqlplus -s / as sysdba <<'EOF'\nset linesize 150\nset pagesize 0\nset serveroutput on\n${lines.join('\n')}\nEXIT\nEOF`);
+const sql = (...lines: string[]) => server.executeCommand(`sqlplus -s / as sysdba <<'EOF'\nset linesize 150\nset pagesize 0\nset serveroutput on\n${lines.join('\n').replace(/^(connect .*)$/gim, '$1\nset serveroutput on')}\nEXIT\nEOF`);
 const owner = [
   'create user c##z_t identified by x quota unlimited on users;',
   'create user c##z_w identified by x;',
