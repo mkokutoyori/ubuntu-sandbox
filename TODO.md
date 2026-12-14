@@ -5815,3 +5815,7 @@ Measured on SQL*Plus 19.9: `set autotrace off` and `show autotrace` ("autotrace 
 
 ### [oracle-unused-columns-and-boolean-column]
 Measured on 19c: after `alter table t set unused column d`, DBA_TAB_COLS still lists the column as a hidden `SYS_C00002_<timestamp>$` (HIDDEN_COLUMN YES) and DBA_UNUSED_COL_TABS counts it; the simulator lists neither. And a BOOLEAN table column is ORA-00902 invalid datatype in 19c (a 23ai feature); the simulator still accepts it (kept in NATIVE_COLUMN_TYPES so that existing labs keep working). Not closed.
+
+## [oracle-timestamp-regions-and-at-time-zone]
+
+Measured on 19c: a timestamp keeps a region name (`timestamp '2024-05-17 13:45:56 Europe/Paris'` displays `EUROPE/PARIS`, `from_tz(ts, 'Europe/Paris')` too) and `ts AT TIME ZONE 'UTC'` / `'+05:00'` converts the instant. The simulator stores a zoned timestamp as wall text plus numeric offset, so the region is lost, the literal with a region is refused (ORA-00900) and `AT TIME ZONE` is not parsed (ORA-00923). `ts || ''` renders the stored text instead of NLS_TIMESTAMP_FORMAT. Not closed: needs a region designator in the stored text and a parser production for AT TIME ZONE.

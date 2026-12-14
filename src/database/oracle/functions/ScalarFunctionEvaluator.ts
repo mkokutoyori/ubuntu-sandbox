@@ -313,6 +313,15 @@ export class ScalarFunctionEvaluator {
           if (args[1] != null) {
             return this.atArgument(expr, 1, () => renderDateFormat(d, String(args[1]), 'timestamp', { fraction: fractionTextOf(args[0]), zone: zoneTextOf(args[0]), language }));
           }
+          const type = this.host.expressionType(expr.args[0], columns);
+          if (type?.baseType === 'TIMESTAMP') {
+            const zoned = type.name.toUpperCase() === 'TIMESTAMP WITH TIME ZONE';
+            const nls = session as { nlsTimestampFormat?: string; nlsTimestampTzFormat?: string } | undefined;
+            const model = (zoned ? nls?.nlsTimestampTzFormat : nls?.nlsTimestampFormat) ?? (zoned ? 'DD-MON-RR HH.MI.SSXFF AM TZR' : 'DD-MON-RR HH.MI.SSXFF AM');
+            const digits = type.precision ?? 6;
+            const sized = model.replace(/(X?)FF(?![1-9])/gi, (_, radix: string) => (digits > 0 ? `${radix}FF${digits}` : ''));
+            return renderDateFormat(d, sized, 'timestamp', { fraction: (fractionTextOf(args[0]) ?? '').padEnd(digits, '0').slice(0, digits), zone: zoneTextOf(args[0]) ?? (zoned ? '+00:00' : undefined), language });
+          }
           return renderDateFormat(d, session?.nlsDateFormat ?? 'DD-MON-RR', 'date', { language });
         }
         return String(args[0]);

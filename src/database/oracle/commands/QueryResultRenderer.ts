@@ -66,6 +66,8 @@ export interface RenderSettings {
   wrap: boolean;
   /** NLS_DATE_FORMAT — applied to DATE columns with no explicit TO_CHAR/COLUMN format. */
   dateFormat: string;
+  timestampFormat?: string;
+  timestampTzFormat?: string;
   decimalCharacter?: string;
   dateLanguage?: string;
   serverZone?: TimeZone;
@@ -522,11 +524,12 @@ export class QueryResultRenderer {
     if (match === null) return null;
     const wall = coerceDateValue(match[1].replace('T', ' '));
     if (wall === null) return null;
-    const hours = wall.getUTCHours();
-    const clock = `${String(hours % 12 || 12).padStart(2, '0')}.${String(wall.getUTCMinutes()).padStart(2, '0')}.${String(wall.getUTCSeconds()).padStart(2, '0')}`;
-    const fraction = display.precision > 0 ? `.${(match[2] ?? '').padEnd(display.precision, '0').slice(0, display.precision)}` : '';
-    const zone = display.zone ? ` ${match[3] === undefined || match[3] === 'Z' ? '+00:00' : match[3]}` : '';
-    return `${renderDateFormat(wall, 'DD-MON-RR', 'date')} ${clock}${fraction} ${hours < 12 ? 'AM' : 'PM'}${zone}`;
+    const digits = display.precision;
+    const model = (display.zone ? this.settings.timestampTzFormat : this.settings.timestampFormat)
+      ?? (display.zone ? 'DD-MON-RR HH.MI.SSXFF AM TZR' : 'DD-MON-RR HH.MI.SSXFF AM');
+    const sized = model.replace(/(X?)FF(?![1-9])/gi, (_, radix: string) => (digits > 0 ? `${radix}FF${digits}` : ''));
+    const zone = match[3] === undefined || match[3] === 'Z' ? '+00:00' : match[3];
+    return renderDateFormat(wall, sized, 'timestamp', { language: this.settings.dateLanguage, fraction: (match[2] ?? '').padEnd(digits, '0').slice(0, digits), zone });
   }
 
   private renderValue(value: unknown, format: string | undefined, numeric: boolean, isDate: boolean, timestamp?: TimestampDisplay, longText = false, nullText?: string, interval?: IntervalPrecision, floating?: BinaryFloatingType): string {

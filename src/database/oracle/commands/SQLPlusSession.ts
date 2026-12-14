@@ -1972,7 +1972,7 @@ export class SQLPlusSession {
   }
 
   private formatQueryResult(result: ResultSet): string[] {
-    const session = this.executor?.getContext().session as { nlsDateFormat?: string; nls?: { numberLocale(): { decimal: string }; get(name: 'NLS_DATE_LANGUAGE'): string } } | undefined;
+    const session = this.executor?.getContext().session as { nlsDateFormat?: string; nlsTimestampFormat?: string; nlsTimestampTzFormat?: string; nls?: { numberLocale(): { decimal: string }; get(name: 'NLS_DATE_LANGUAGE'): string } } | undefined;
     const dateLanguage = session?.nls?.get('NLS_DATE_LANGUAGE');
     const renderer = new QueryResultRenderer(
       {
@@ -1992,6 +1992,8 @@ export class SQLPlusSession {
         nullDisplay: this.settings.null_display,
         wrap: this.settings.wrap,
         dateFormat: session?.nlsDateFormat ?? 'DD-MON-RR',
+        timestampFormat: session?.nlsTimestampFormat,
+        timestampTzFormat: session?.nlsTimestampTzFormat,
         decimalCharacter: session?.nls?.numberLocale().decimal,
         dateLanguage,
         serverZone: this.executor?.serverZone(),
