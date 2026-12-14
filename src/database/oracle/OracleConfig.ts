@@ -151,7 +151,7 @@ export const ORACLE_ERRORS = {
   ORA_02096: 'ORA-02096: specified initialization parameter is not modifiable with this option',
   ORA_00096: 'ORA-00096: invalid value %s for parameter %s, must be from among %s',
   ORA_02210: 'ORA-02210: no options specified for ALTER TABLE',
-  ORA_02263: 'ORA-02263: need to specify the data type for this column',
+  ORA_02263: 'ORA-02263: need to specify the datatype for this column',
   ORA_03048: "ORA-03048: SQL reserved word '%s' is not syntactically valid following '%s'",
   ORA_03049: "ORA-03049: SQL keyword '%s' is not syntactically valid following '%s'",
   ORA_00938: 'ORA-00938: not enough arguments for function',
@@ -412,6 +412,16 @@ export const ORACLE_ERRORS = {
   ORA_38104: 'ORA-38104: Columns referenced in the ON Clause cannot be updated: %s',
   /** Column already exists in table */
   ORA_01430: 'ORA-01430: column being added already exists in table',
+  ORA_00904_EMPTY: 'ORA-00904: : invalid identifier',
+  ORA_14691: 'ORA-14691: Extended character types are not allowed in this table.',
+  ORA_00902: 'ORA-00902: invalid datatype',
+  ORA_00910: 'ORA-00910: specified length too long for its datatype',
+  ORA_01723: 'ORA-01723: zero-length columns are not allowed',
+  ORA_01724: 'ORA-01724: floating point precision is out of range (1 to 126)',
+  ORA_01727: 'ORA-01727: numeric precision specifier is out of range (1 to 38)',
+  ORA_01728: 'ORA-01728: numeric scale specifier is out of range (-84 to 127)',
+  ORA_01442: 'ORA-01442: column to be modified to NOT NULL is already NOT NULL',
+  ORA_01451: 'ORA-01451: column to be modified to NULL cannot be modified to NULL',
   /** Cannot drop column — table has only one column */
   ORA_12983: 'ORA-12983: cannot drop all columns in a table',
 

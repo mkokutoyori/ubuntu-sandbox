@@ -5812,3 +5812,6 @@ Measured on 19c: inside an exception handler DBMS_UTILITY.FORMAT_ERROR_BACKTRACE
 
 ### [oracle-sqlplus-autotrace]
 Measured on SQL*Plus 19.9: `set autotrace off` and `show autotrace` ("autotrace OFF") are accepted; the simulator answers SP2-0158 unknown SET option "autotrace". `set autotrace on|traceonly [explain|statistics]` needs the PLUSTRACE role (SP2-0618/SP2-0611 without it) and the statistics block. Not closed.
+
+### [oracle-unused-columns-and-boolean-column]
+Measured on 19c: after `alter table t set unused column d`, DBA_TAB_COLS still lists the column as a hidden `SYS_C00002_<timestamp>$` (HIDDEN_COLUMN YES) and DBA_UNUSED_COL_TABS counts it; the simulator lists neither. And a BOOLEAN table column is ORA-00902 invalid datatype in 19c (a 23ai feature); the simulator still accepts it (kept in NATIVE_COLUMN_TYPES so that existing labs keep working). Not closed.

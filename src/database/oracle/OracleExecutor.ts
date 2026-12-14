@@ -282,6 +282,12 @@ const CONSTANT_PSEUDO_COLUMNS: ReadonlySet<string> = new Set(['SYSDATE', 'SYSTIM
 
 const REGEXP_SYNTAX_CODES: ReadonlySet<number> = new Set([12725, 12726, 12727, 12728, 12729, 12732]);
 
+const CONSTRAINT_VIOLATION_CODES: ReadonlySet<string> = new Set(['ORA-00001', 'ORA-02290', 'ORA-02291', 'ORA-02292', 'ORA-02298', 'ORA-02437', 'ORA-02296']);
+const NATIVE_COLUMN_TYPES: ReadonlySet<string> = new Set([
+  'NUMBER', 'NUMERIC', 'DECIMAL', 'DEC', 'INTEGER', 'INT', 'SMALLINT', 'FLOAT', 'REAL', 'DOUBLE PRECISION', 'BINARY_FLOAT', 'BINARY_DOUBLE',
+  'VARCHAR2', 'VARCHAR', 'NVARCHAR2', 'CHAR', 'CHARACTER', 'NCHAR', 'NATIONAL CHARACTER', 'DATE', 'TIMESTAMP', 'TIMESTAMP WITH TIME ZONE', 'TIMESTAMP WITH LOCAL TIME ZONE',
+  'INTERVAL YEAR TO MONTH', 'INTERVAL DAY TO SECOND', 'CLOB', 'NCLOB', 'BLOB', 'BFILE', 'RAW', 'LONG', 'LONG RAW', 'ROWID', 'UROWID', 'XMLTYPE', 'ANYDATA', 'JSON', 'BOOLEAN',
+]);
 const VALIDATE_CONVERSION_TARGETS = new Set(['NUMBER', 'INTEGER', 'INT', 'DATE', 'TIMESTAMP', 'BINARY_FLOAT', 'BINARY_DOUBLE', 'INTERVAL', 'INTERVAL DAY TO SECOND', 'INTERVAL YEAR TO MONTH']);
 const NUMBER_UPPER_BOUND = 1e126;
 const NUMBER_LOWER_BOUND = 1e-130;
@@ -5906,10 +5912,7 @@ export class OracleExecutor extends BaseExecutor {
       if (seenColumns.has(key)) throw new OracleError(957, 'duplicate column name');
       seenColumns.add(key);
       const typeName = col.dataType.name.toUpperCase();
-      if (typeName === 'NUMBER' && col.dataType.precision !== undefined && (col.dataType.precision < 1 || col.dataType.precision > 38)) {
-        throw new OracleError(1727, 'numeric precision specifier is out of range (1 to 38)');
-      }
-      if (/^(VARCHAR2|NVARCHAR2|CHAR|NCHAR)$/.test(typeName) && col.dataType.precision === 0) throw new OracleError(1723, 'zero-length columns are not allowed');
+      this.assertTypeSpecInRange(col.dataType);
       this.validateColumnDefinition(col, typeName);
       if (/^(?:CLOB|NCLOB|BLOB)$/.test(typeName) && col.constraints.some(constraint => constraint.constraintType === 'PRIMARY_KEY' || constraint.constraintType === 'UNIQUE')) {
         throw this.positionedFailure(col.position.offset, ORACLE_ERRORS.ORA_02329);
@@ -6242,6 +6245,58 @@ export class OracleExecutor extends BaseExecutor {
     meta.constraints = meta.constraints.filter(c => c !== target);
   }
 
+  private userDefinedTypeNamed(name: string): boolean {
+    const bare = name.includes('.') ? name.slice(name.lastIndexOf('.') + 1) : name;
+    const types = this.instance.types;
+    return types.getObjectTypes().some(type => type.typeName.toUpperCase() === bare) || types.getCollectionTypes().some(type => type.typeName.toUpperCase() === bare);
+  }
+
+  private assertTypeSpecInRange(spec: TypeSpec, modifying = false): void {
+    const name = spec.name.toUpperCase();
+    if (name !== '' && !NATIVE_COLUMN_TYPES.has(name) && !this.userDefinedTypeNamed(name)) throw oracleFailure(ORACLE_ERRORS.ORA_00902);
+    const precision = spec.precision;
+    if (precision === undefined) return;
+    if (/^(?:NUMBER|NUMERIC|DECIMAL|DEC)$/.test(name)) {
+      if (precision < 1 || precision > 38) throw oracleFailure(ORACLE_ERRORS.ORA_01727);
+      if (spec.scale !== undefined && (spec.scale < -84 || spec.scale > 127)) throw oracleFailure(ORACLE_ERRORS.ORA_01728);
+    } else if (name === 'FLOAT') {
+      if (precision < 1 || precision > 126) throw oracleFailure(ORACLE_ERRORS.ORA_01724);
+    } else if (/^(?:VARCHAR2|VARCHAR|NVARCHAR2|CHAR|NCHAR|RAW)$/.test(name)) {
+      if (precision === 0) throw oracleFailure(ORACLE_ERRORS.ORA_01723);
+      const limit = name === 'RAW' || name === 'CHAR' || name === 'NVARCHAR2' ? 2000 : name === 'NCHAR' ? 1000 : 4000;
+      if (modifying && /^(?:VARCHAR2|VARCHAR|NVARCHAR2|RAW)$/.test(name) && precision > limit) throw oracleFailure(ORACLE_ERRORS.ORA_14691);
+      if (precision > limit && spec.lengthUnit === undefined) throw oracleFailure(ORACLE_ERRORS.ORA_00910);
+    }
+  }
+
+  private assertAlterColumnListsValid(actions: AlterTableStatement['actions'], meta: TableMeta): void {
+    const present = new Set(meta.columns.map(column => column.name.toUpperCase()));
+    const added = new Set<string>();
+    for (const action of actions) {
+      if (action.action !== 'ADD_COLUMN') continue;
+      const name = action.column.name.toUpperCase();
+      if (present.has(name)) throw this.positionedFailure(action.column.position.offset, ORACLE_ERRORS.ORA_01430);
+      if (added.has(name)) throw this.positionedFailure(action.column.position.offset, ORACLE_ERRORS.ORA_00957);
+      added.add(name);
+    }
+    const dropped = new Set<string>();
+    let missing: string | null = null;
+    for (const action of actions) {
+      const names = action.action === 'DROP_COLUMN' ? [action.columnName] : action.action === 'SET_UNUSED' ? action.columnNames : [];
+      for (const raw of names) {
+        const name = raw.toUpperCase();
+        if (dropped.has(name)) throw oracleFailure(ORACLE_ERRORS.ORA_00957);
+        dropped.add(name);
+        if (!present.has(name)) missing = name;
+      }
+    }
+    if (missing !== null) throw new OracleError(904, `"${missing}": invalid identifier`);
+    if (dropped.size > 0 && meta.columns.every(column => dropped.has(column.name.toUpperCase()))) throw this.positionedFailure(0, ORACLE_ERRORS.ORA_12983);
+    for (const action of actions) {
+      if (action.action === 'RENAME_COLUMN' && present.has(action.newName.toUpperCase()) && present.has(action.oldName.toUpperCase())) throw this.positionedFailure(0, ORACLE_ERRORS.ORA_00957);
+    }
+  }
+
   private executeAlterTable(stmt: AlterTableStatement): ResultSet {
     const schema = this.resolveSchema(stmt.schema);
     const tableName = stmt.name.toUpperCase();
@@ -6253,12 +6308,14 @@ export class OracleExecutor extends BaseExecutor {
     if (stmt.actions.length === 0) throw new OracleError(2210, ORACLE_ERRORS.ORA_02210.replace(/^ORA-\d+: /, ''));
     const altered = this.requireTableMeta(schema, tableName);
     if (altered.temporary === true && this.storage.getRows(schema, tableName).length > 0) throw this.positionedFailure(0, ORACLE_ERRORS.ORA_14450);
+    this.assertAlterColumnListsValid(stmt.actions, altered);
     for (const action of stmt.actions) {
       if (['ADD_COLUMN', 'MODIFY_COLUMN', 'DROP_COLUMN', 'SET_UNUSED', 'RENAME_COLUMN', 'RENAME_TABLE'].includes(action.action)) this.invalidateTriggersOf(schema, tableName);
       if (action.action === 'ADD_COLUMN') {
         const col = action.column;
         const colNameU = col.name.toUpperCase();
         const meta = this.requireTableMeta(schema, tableName);
+        this.assertTypeSpecInRange(col.dataType);
         if (meta.columns.some(existing => existing.name.toUpperCase() === colNameU)) throw new OracleError(1430, ORACLE_ERRORS.ORA_01430.replace(/^ORA-\d+: /, ''));
         if (col.identity !== undefined && meta.columns.some(existing => existing.identity !== undefined)) throw this.positionedFailure(col.position.offset, ORACLE_ERRORS.ORA_30669);
         const notNull = col.constraints.some(c => c.constraintType === 'NOT_NULL');
@@ -6302,6 +6359,8 @@ export class OracleExecutor extends BaseExecutor {
         const col = action.column;
         const meta = this.requireTableMeta(schema, tableName);
         const existing = meta.columns.find(c => c.name === col.name.toUpperCase());
+        if (col.dataType.name && !NATIVE_COLUMN_TYPES.has(col.dataType.name.toUpperCase()) && !this.userDefinedTypeNamed(col.dataType.name.toUpperCase())) throw this.positionedFailure(col.position.offset, ORACLE_ERRORS.ORA_22858);
+        if (col.dataType.name) this.assertTypeSpecInRange(col.dataType, true);
         if (!existing) throw new OracleError(904, `"${col.name.toUpperCase()}": invalid identifier`);
         // Update data type (a typeless MODIFY — `(col NOT NULL)` — leaves it).
         if (col.dataType.name && meta.columns.some(other => other.virtual !== undefined && new RegExp(`(?<![\\w$#])${existing.name.replace(/[$#]/g, '\\$&')}(?![\\w$#])`, 'i').test(other.virtual.text))) throw this.positionedFailure(col.position.offset, ORACLE_ERRORS.ORA_54031);
@@ -6334,6 +6393,8 @@ export class OracleExecutor extends BaseExecutor {
         // enforced). Add/remove a real NOT_NULL constraint so INSERT
         // actually checks it.
         for (const cc of col.constraints) {
+          if (cc.constraintType === 'NOT_NULL' && existing.dataType.nullable === false) throw this.positionedFailure(col.position.offset, ORACLE_ERRORS.ORA_01442);
+          if (cc.constraintType === 'NULL' && existing.dataType.nullable !== false) throw this.positionedFailure(col.position.offset, ORACLE_ERRORS.ORA_01451);
           if (cc.constraintType === 'NOT_NULL') {
             if (this.storage.getRows(schema, tableName).some(r => r[colIdx] === null)) {
               throw new OracleError(2296, `cannot enable (${schema}.${colNameU}) - null values found`);
@@ -6734,7 +6795,14 @@ export class OracleExecutor extends BaseExecutor {
     // (ORA-02437 / ORA-00001 / ORA-02298 / ORA-02293).
     const probeMeta: TableMeta = { ...meta, constraints: [newC] };
     for (const row of this.storage.getRows(schema, tableName)) {
-      this.constraints.validateConstraints(schema, tableName, probeMeta, row, row);
+      try {
+        this.constraints.validateConstraints(schema, tableName, probeMeta, row, row);
+      } catch (error) {
+        if (error instanceof OracleError && !CONSTRAINT_VIOLATION_CODES.has(error.code)) {
+          throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_00604), `${oracleError(ORACLE_ERRORS.ORA_00604, '1').replace(/^ORA-\d+: /, '')}\n${error.message.startsWith('ORA-') ? error.message : `${error.code}: ${error.message}`}`);
+        }
+        throw error;
+      }
     }
     meta.constraints.push(newC);
     if (newC.type === 'PRIMARY_KEY' || newC.type === 'UNIQUE') {

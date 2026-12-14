@@ -1926,7 +1926,7 @@ export class SQLPlusSession {
       let offset = column - 1;
       for (let i = 0; i < line - 1; i++) offset += srcLines[i].length + 1;
       message = syntaxErrorMessage(msg, statement, offset) ?? message;
-      if (message === ORACLE_ERRORS.ORA_02263 || message === ORACLE_ERRORS.ORA_01735) {
+      if (message === ORACLE_ERRORS.ORA_02263 || (message === ORACLE_ERRORS.ORA_01735 && !/^Unexpected token: /.test(msg))) {
         const named = /([A-Za-z_][\w$#]*)\s*$/.exec(statement.slice(0, offset));
         if (named !== null) column = named.index - (statement.slice(0, offset).lastIndexOf('\n') + 1) + 1;
       }
