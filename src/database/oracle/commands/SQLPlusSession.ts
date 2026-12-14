@@ -84,7 +84,7 @@ export interface SQLPlusSettings {
   heading: boolean;
   echo: boolean;
   verify: boolean;
-  autocommit: boolean;
+  autocommit: number;
   numformat: string;
   colsep: string;
   trimspool: boolean;
@@ -192,6 +192,22 @@ function elapsedLine(milliseconds: number): string {
 const MAXIMUM_SPACE = 10;
 
 const NEWPAGE_USAGE = 'Usage: SET NEWP[AGE] { 1 | n | NONE }';
+
+const AUTOCOMMIT_USAGE = 'Usage: SET AUTO[COMMIT] { OFF | ON | IMM[EDIATE] | n }';
+const MAXIMUM_AUTOCOMMIT = 2000000000;
+const AUTOCOMMIT_IMMEDIATE = 1;
+const AUTOCOMMIT_COUNTED = /^\s*(?:INSERT|UPDATE|DELETE|MERGE|BEGIN|DECLARE|EXEC(?:UTE)?)\b/i;
+const TRANSACTION_END = /^\s*(?:COMMIT|ROLLBACK)\b/i;
+const COMMIT_COMPLETE = 'Commit complete.';
+
+type AutocommitOutcome = { committed: false } | { committed: true; failure: unknown };
+
+function autocommitSetting(typed: string): number | null {
+  const word = typed.toUpperCase();
+  if (word === 'OFF') return 0;
+  if (word === 'ON' || (word.length >= 3 && 'IMMEDIATE'.startsWith(word))) return AUTOCOMMIT_IMMEDIATE;
+  return INTEGER_TEXT.test(word) ? Number(word) : null;
+}
 
 const DESCRIBE_USAGE = 'Usage: DESCRIBE [schema.]object[@db_link]';
 const SET_DESCRIBE_USAGE = 'Usage: SET DESCRIBE [DEPTH {1|n|ALL}] [LINENUM {ON|OFF}] [INDENT {ON|OFF}]';
@@ -356,6 +372,7 @@ export class SQLPlusSession {
   /** Active SPOOL capture (absolute path + everything shown so far). */
   private spool: { path: string; lines: string[] } | null = null;
   private lastSqlCode = 0;
+  private statementsSinceCommit = 0;
   private lastOsCode = 0;
   private sqlErrorAction: ErrorAction = CONTINUE_WITHOUT_TRANSACTION;
   private osErrorAction: ErrorAction = CONTINUE_WITHOUT_TRANSACTION;
@@ -506,7 +523,7 @@ export class SQLPlusSession {
       heading: true,
       echo: false,
       verify: true,
-      autocommit: false,
+      autocommit: 0,
       numformat: '',
       colsep: ' ',
       trimspool: false,
@@ -677,6 +694,23 @@ export class SQLPlusSession {
     }
     this.serverCurrentSchema = null;
     return true;
+  }
+
+  private executeOnServer(sql: string): ResultSet {
+    return this.netSession ? this.executeOverOracleNet(sql) : this.db.executeSql(this.executor, sql);
+  }
+
+  private autocommitAfter(statement: string): AutocommitOutcome {
+    if (TRANSACTION_END.test(statement)) this.statementsSinceCommit = 0;
+    if (this.settings.autocommit === 0 || !AUTOCOMMIT_COUNTED.test(statement)) return { committed: false };
+    if (++this.statementsSinceCommit < this.settings.autocommit) return { committed: false };
+    this.statementsSinceCommit = 0;
+    try {
+      this.executeOnServer('COMMIT');
+      return { committed: true, failure: null };
+    } catch (err: unknown) {
+      return { committed: true, failure: err };
+    }
   }
 
   private executeOverOracleNet(sql: string): ResultSet {
@@ -952,7 +986,6 @@ export class SQLPlusSession {
           serverOutputLimit: this.settings.serveroutputSize,
           feedback: this.settings.feedback,
           timing: this.settings.timing,
-          autoCommit: this.settings.autocommit,
         });
         // Phase 7: bind sessionId for oracle.session.*/transaction.*/dml.*/ddl.* events.
         this.executor.setSessionId(String(this.sid));
@@ -1809,6 +1842,7 @@ export class SQLPlusSession {
 
     const finish = (result: ResultSet): SQLPlusResult => {
       this.lastSqlCode = 0;
+      const renderedFrom = output.length;
 
       const feedbackLines: string[] = [];
       let blockFailed = false;
@@ -1840,6 +1874,19 @@ export class SQLPlusSession {
         for (const w of result.warnings) output.push(`WARNING: ${w}`);
       }
       output.push(...feedbackLines);
+      const autocommit = blockFailed ? { committed: false as const } : this.autocommitAfter(sentToServer);
+      if (autocommit.committed && autocommit.failure !== null) {
+        if (this.settings.autocommit === AUTOCOMMIT_IMMEDIATE) {
+          output.length = renderedFrom;
+          return fail(autocommit.failure);
+        }
+        const message = autocommit.failure instanceof Error ? autocommit.failure.message : String(autocommit.failure);
+        output.push(...this.errorReport([message]));
+        this.lastSqlCode = oracleErrorCode(message) ?? 0;
+        blockFailed = true;
+      } else if (autocommit.committed && this.settings.feedback) {
+        output.push(COMMIT_COMPLETE);
+      }
       if (this.settings.timing) output.push(elapsedLine(hostNowMs() - startTime));
       if (blockFailed) return this.afterSqlError(output);
       return { output, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
@@ -2073,7 +2120,7 @@ export class SQLPlusSession {
     if (type.startsWith('JAVA ')) {
       try {
         const shortName = `SELECT DBMS_JAVA.SHORTNAME('${name.replace(/'/g, "''")}') FROM DUAL`;
-        name = String((this.netSession ? this.executeOverOracleNet(shortName) : this.db.executeSql(this.executor, shortName)).rows[0]?.[0] ?? name);
+        name = String(this.executeOnServer(shortName).rows[0]?.[0] ?? name);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         this.lastSqlCode = oracleErrorCode(message) ?? 0;
@@ -2271,10 +2318,17 @@ export class SQLPlusSession {
         if (refusal) return refusal;
         break;
       }
-      case 'AUTOCOMMIT':
-        this.settings.autocommit = value.toUpperCase() === 'ON';
-        if (this.executor) this.executor.updateContext({ autoCommit: this.settings.autocommit });
+      case 'AUTOCOMMIT': {
+        const [typed = '', ...rest] = value.split(/\s+/).filter(word => word.length > 0);
+        if (typed === '') return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0281, 'autocommit'), AUTOCOMMIT_USAGE);
+        const setting = autocommitSetting(typed);
+        if (setting === null) return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0158, 'SET autocommit', typed), AUTOCOMMIT_USAGE);
+        if (setting < 0 || setting > MAXIMUM_AUTOCOMMIT) return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0267, 'autocommit', typed, 0, MAXIMUM_AUTOCOMMIT));
+        this.settings.autocommit = setting;
+        this.statementsSinceCommit = 0;
+        if (rest.length > 0) return this.handleSet(rest.join(' '));
         break;
+      }
       case 'COLSEP':
         this.settings.colsep = value.replace(/^"(.*)"$/, '$1').replace(/^'(.*)'$/, '$1');
         break;
@@ -2491,7 +2545,7 @@ export class SQLPlusSession {
       case 'ALL': return SQLPLUS_OPTIONS.filter(([, , listedByShowAll]) => listedByShowAll).flatMap(([name]) => this.showOptionLines(name) ?? []);
       case 'APPINFO': return ['appinfo is OFF and set to "SQL*Plus"'];
       case 'ARRAYSIZE': return [`arraysize ${this.settings.arraysize}`];
-      case 'AUTOCOMMIT': return [`autocommit ${this.settings.autocommit ? 'IMMEDIATE' : 'OFF'}`];
+      case 'AUTOCOMMIT': return [this.settings.autocommit === 0 ? 'autocommit OFF' : this.settings.autocommit === AUTOCOMMIT_IMMEDIATE ? 'autocommit IMMEDIATE' : `AUTOCOMMIT ON for every ${this.settings.autocommit} DML statements`];
       case 'AUTOPRINT': return ['autoprint OFF'];
       case 'AUTORECOVERY': return ['autorecovery OFF'];
       case 'AUTOTRACE': return ['autotrace OFF'];
@@ -2570,7 +2624,6 @@ export class SQLPlusSession {
       case 'SUFFIX': return [`suffix "${this.settings.suffix}"`];
       case 'TAB': return [`tab ${onOff(this.settings.tab)}`];
       case 'TERMOUT': return [`termout ${onOff(this.settings.termout)}`];
-      case 'TIME': return ['time OFF'];
       case 'TIME': return [`time ${onOff(this.settings.time)}`];
       case 'TIMING': return [`timing ${onOff(this.settings.timing)}`];
       case 'TRIMOUT': return [`trimout ${onOff(this.settings.trimout)}`];

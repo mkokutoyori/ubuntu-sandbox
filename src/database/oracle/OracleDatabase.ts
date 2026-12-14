@@ -332,7 +332,6 @@ export class OracleDatabase implements SqlCommandHost {
     const context: ExecutionContext = {
       currentUser: o,
       currentSchema: o,
-      autoCommit: false,
       serverOutput: false,
       feedback: false,
       timing: false,
@@ -351,7 +350,7 @@ export class OracleDatabase implements SqlCommandHost {
 
   private auditEvaluator(user: string): OracleExecutor {
     const context: ExecutionContext = {
-      currentUser: user, currentSchema: user, autoCommit: false, serverOutput: false, feedback: false, timing: false,
+      currentUser: user, currentSchema: user, serverOutput: false, feedback: false, timing: false,
     };
     const evaluator = new OracleExecutor(this.storage, this.catalog, this.instance, context);
     evaluator.setCommandHost(this);
@@ -753,7 +752,6 @@ export class OracleDatabase implements SqlCommandHost {
       const context: ExecutionContext = {
         currentUser: upperUser,
         currentSchema: upperUser,
-        autoCommit: false,
         serverOutput: false,
         feedback: true,
         timing: false,
@@ -872,7 +870,6 @@ export class OracleDatabase implements SqlCommandHost {
       const context: ExecutionContext = {
         currentUser: 'SYS',
         currentSchema: 'SYS',
-        autoCommit: false,
         serverOutput: false,
         feedback: true,
         timing: false,
@@ -930,7 +927,6 @@ export class OracleDatabase implements SqlCommandHost {
       const context: ExecutionContext = {
         currentUser: 'PUBLIC',
         currentSchema: 'PUBLIC',
-        autoCommit: false,
         serverOutput: false,
         feedback: true,
         timing: false,

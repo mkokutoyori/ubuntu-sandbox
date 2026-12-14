@@ -46,6 +46,8 @@ export interface NamedRemoteServer {
   readonly tls: string | null;
 }
 
+export type ServerIdOption = { readonly kind: 'none' } | { readonly kind: 'hostname' } | { readonly kind: 'text'; readonly text: string };
+
 export interface NamedPlainListen {
   readonly port: number;
   readonly addresses: AddressMatchList;
@@ -64,6 +66,7 @@ export interface NamedOptions {
   readonly maxNcacheTtl: number;
   readonly minimalResponses: MinimalResponsesMode;
   readonly ednsUdpSize: number;
+  readonly serverId: ServerIdOption;
   readonly version: VersionOption;
   readonly emptyZonesEnable: boolean;
   readonly listeners: readonly NamedListener[];
@@ -236,6 +239,7 @@ interface MutableOptions {
   maxNcacheTtl: number;
   minimalResponses: MinimalResponsesMode;
   ednsUdpSize: number;
+  serverId: ServerIdOption;
   version: VersionOption;
   emptyZonesEnable: boolean;
   listeners: NamedListener[];
@@ -263,6 +267,7 @@ function defaultOptions(): MutableOptions {
     maxNcacheTtl: DEFAULT_MAX_NCACHE_TTL,
     minimalResponses: 'no',
     ednsUdpSize: DEFAULT_EDNS_UDP_SIZE,
+    serverId: { kind: 'none' },
     version: { kind: 'real' },
     emptyZonesEnable: true,
     listeners: [],
@@ -345,6 +350,10 @@ function parseOptions(
         options.version = !value.quoted && value.text === 'none' ? { kind: 'none' } : { kind: 'text', text: value.text };
         break;
       }
+      case 'server-id':
+        rejectExtraWords(entry, 1);
+        options.serverId = args[0] === 'none' ? { kind: 'none' } : args[0] === 'hostname' ? { kind: 'hostname' } : { kind: 'text', text: args[0] ?? '' };
+        break;
       case 'edns-udp-size': {
         const size = Number(args[0]);
         if (!Number.isInteger(size) || size < 0) fail(entry, `expected a number near '${args[0] ?? ';'}'`);

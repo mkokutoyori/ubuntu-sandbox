@@ -25,7 +25,7 @@ import {
 import { TsigKeyring, tsigKeyFromBase64, tsigFailureText, canonicalKeyName, type TsigKey } from '@/network/dns/tsig/Tsig';
 import { serialAdd } from '@/network/dns/zone/SerialNumber';
 import { RRType } from '@/network/dns/wire/RRType';
-import { echoedOpt, findOpt } from '@/network/dns/wire/EdnsOptRecord';
+import { echoedOpt, findOpt, nsidOf, nsidOption, withEdnsOption } from '@/network/dns/wire/EdnsOptRecord';
 import { applyDns64, dns64ReverseTarget } from '@/network/dns/dns64/Dns64';
 import type { ResolutionResult } from '@/network/dns/resolver/RecursiveResolver';
 import { buildRecursiveResponse, recursiveResolveOptions, type RecursiveEnvelope } from '@/network/dns/resolver/RecursiveResponse';
@@ -88,6 +88,9 @@ export class Bind9Service {
   private readonly cache = new DnsCache(() => this.host.getSystemClockMs(), () => this.cacheLimits());
   private readonly loadedZones = new Map<string, number>();
   private readonly loadedFiles = new Map<string, string>();
+  private debugLevel = 0;
+  private readonly loadedAt = new Map<string, number>();
+  private readonly secondaryTimers = new Map<string, { readonly nextRefreshAt: number; readonly expiresAt: number | null; readonly retryMs: number }>();
   private readonly failedZones = new Set<string>();
   private readonly reloadPending = new Set<string>();
   private readonly secondaries: SecondaryZoneRefresher;
@@ -245,6 +248,7 @@ export class Bind9Service {
       this.store.addZone(parsed);
       this.loadedZones.set(zone.name, parsed.soa.data.serial);
       this.loadedFiles.set(zone.name, content);
+      this.loadedAt.set(zone.name, this.host.getSystemClockMs());
       this.failedZones.delete(zone.name);
       this.reloadPending.delete(zone.name);
       this.notifySecondaries(zone.name);
@@ -411,6 +415,7 @@ export class Bind9Service {
         store.addZone(parsed);
         this.loadedZones.set(zone.name, parsed.soa.data.serial);
         this.loadedFiles.set(zone.name, content);
+        this.loadedAt.set(zone.name, this.host.getSystemClockMs());
       } catch (error) {
         if (error instanceof ZoneFileError || error instanceof ZoneError) {
           this.failedZones.add(zone.name);
@@ -426,6 +431,8 @@ export class Bind9Service {
     const store = new ZoneStore();
     this.loadedZones.clear();
     this.loadedFiles.clear();
+    this.loadedAt.clear();
+    this.secondaryTimers.clear();
     this.failedZones.clear();
     this.reloadPending.clear();
 
@@ -671,6 +678,36 @@ export class Bind9Service {
   ): DnsMessage | DnsMessage[] | Promise<DnsMessage> =>
     this.answerQuery(query, 'tcp', sourceIP, sourcePort, raw);
 
+  private settleSecondaryTimers(): void {
+    if (this.store === null) return;
+    const now = this.host.getSystemClockMs();
+    for (const [name, timers] of [...this.secondaryTimers]) {
+      const zone = this.config?.zones.find((z) => z.name === name && z.type === 'secondary');
+      if (zone === undefined) continue;
+      if (timers.expiresAt !== null && now >= timers.expiresAt) {
+        this.store.removeZone(name);
+        this.failedZones.add(name);
+        this.secondaryTimers.set(name, { ...timers, nextRefreshAt: now + timers.retryMs, expiresAt: null });
+        this.files.log?.(`zone ${name}/IN: expired`);
+      } else if (now >= timers.nextRefreshAt) {
+        this.secondaryTimers.set(name, { ...timers, nextRefreshAt: now + timers.retryMs });
+        void this.refreshSecondaryZone(zone);
+      }
+    }
+  }
+
+  private serverIdText(): string | null {
+    const option = this.config?.options.serverId;
+    if (option === undefined || option.kind === 'none') return null;
+    return option.kind === 'hostname' ? this.host.getHostname() : option.text;
+  }
+
+  private withServerId(query: DnsMessage, response: DnsMessage): DnsMessage {
+    const identifier = this.serverIdText();
+    if (identifier === null || nsidOf(query) === null || findOpt(response) === null) return response;
+    return withEdnsOption(response, nsidOption(identifier));
+  }
+
   private answerQuery(
     query: DnsMessage,
     transport: 'udp' | 'tcp',
@@ -678,6 +715,19 @@ export class Bind9Service {
     sourcePort?: number,
     raw?: Uint8Array,
   ): DnsMessage | DnsMessage[] | Promise<DnsMessage> {
+    const answer = this.answerQueryWithoutServerId(query, transport, sourceIP, sourcePort, raw);
+    if (Array.isArray(answer)) return answer;
+    return answer instanceof Promise ? answer.then((response) => this.withServerId(query, response)) : this.withServerId(query, answer);
+  }
+
+  private answerQueryWithoutServerId(
+    query: DnsMessage,
+    transport: 'udp' | 'tcp',
+    sourceIP?: IPAddress | IPv6Address,
+    sourcePort?: number,
+    raw?: Uint8Array,
+  ): DnsMessage | DnsMessage[] | Promise<DnsMessage> {
+    this.settleSecondaryTimers();
     const answer = this.answerQueryBeforeDns64(query, transport, sourceIP, sourcePort, raw);
     const question = query.questions[0];
     if (!this.config?.options.dns64.length || Array.isArray(answer)
@@ -930,6 +980,41 @@ export class Bind9Service {
     return true;
   }
 
+  zoneStatus(name: string): { readonly ok: true; readonly lines: readonly string[] } | { readonly ok: false; readonly error: string } {
+    this.settleSecondaryTimers();
+    const normalized = normalizeDnsName(name);
+    const named = this.config?.zones.find((z) => z.name === normalized && (z.type === 'primary' || z.type === 'secondary')) ?? null;
+    const zone = named === null ? null : this.store?.getZone(named.name) ?? null;
+    if (named === null || zone === null) return { ok: false, error: 'not found' };
+    const timers = this.secondaryTimers.get(named.name);
+    const httpDate = (ms: number): string => new Date(ms).toUTCString();
+    const owners = new Set<string>([zone.origin.toLowerCase()]);
+    for (const record of zone.allRecords()) {
+      for (let owner = record.name.toLowerCase(); owner.length > 0 && !owners.has(owner); owner = owner.slice(owner.indexOf('.') + 1)) {
+        owners.add(owner);
+        if (!owner.includes('.')) break;
+      }
+    }
+    const loadedAt = this.loadedAt.get(named.name);
+    return {
+      ok: true,
+      lines: [
+        `name: ${named.name}`,
+        `type: ${named.type}`,
+        ...(named.file === null ? [] : [`files: ${named.file}`]),
+        `serial: ${zone.soa.data.serial}`,
+        `nodes: ${owners.size}`,
+        ...(loadedAt === undefined ? [] : [`last loaded: ${httpDate(loadedAt)}`]),
+        ...(named.type === 'secondary' && timers !== undefined ? [`next refresh: ${httpDate(timers.nextRefreshAt)}`] : []),
+        ...(named.type === 'secondary' && timers?.expiresAt != null ? [`expires: ${httpDate(timers.expiresAt)}`] : []),
+        'secure: no',
+        `dynamic: ${named.type === 'primary' && this.isDynamic(named) ? 'yes' : 'no'}`,
+        ...(named.type === 'primary' && this.isDynamic(named) ? [`frozen: ${this.frozenZones.has(named.name) ? 'yes' : 'no'}`] : []),
+        'reconfigurable via modzone: no',
+      ],
+    };
+  }
+
   private isDynamic(zone: NamedZone): boolean {
     return zone.updatePolicy !== null || !zone.allowUpdate.grantsNothing();
   }
@@ -979,6 +1064,46 @@ export class Bind9Service {
     }
   }
 
+  getDebugLevel(): number {
+    return this.debugLevel;
+  }
+
+  setDebugLevel(level: number | null): OperationResult {
+    if (level === null) this.debugLevel = Math.min(this.debugLevel + 1, 99);
+    else if (!Number.isInteger(level) || level < 0 || level > 99) return { ok: false, error: 'out of range' };
+    else this.debugLevel = level;
+    this.files.log?.(`debug level is now ${this.debugLevel}`);
+    return { ok: true };
+  }
+
+  clearDebugLevel(): void {
+    this.debugLevel = 0;
+  }
+
+  tsigList(): string {
+    const names = this.keyring.list().map((key) => key.name.replace(/\.$/, '').toLowerCase()).sort();
+    const views = this.config === null || this.config.views.length === 0 ? ['_default'] : this.config.views.map((view) => view.name);
+    const lines = views.flatMap((view) => names.map((name) => `view "${view}"; type "static"; key "${name}";`));
+    return lines.length === 0 ? 'no tsig keys found.' : lines.join('\n');
+  }
+
+  notifyZone(name: string): OperationResult {
+    const normalized = normalizeDnsName(name);
+    const zone = this.config?.zones.find((z) => z.name === normalized);
+    if (!zone) return { ok: false, error: 'not found' };
+    if (zone.type === 'primary') this.notifySecondaries(zone.name);
+    return { ok: true };
+  }
+
+  refreshZone(name: string): OperationResult {
+    const normalized = normalizeDnsName(name);
+    const zone = this.config?.zones.find((z) => z.name === normalized);
+    if (!zone) return { ok: false, error: 'not found' };
+    if (zone.type !== 'secondary') return { ok: false, error: 'failure' };
+    void this.refreshSecondaryZone(zone, false);
+    return { ok: true };
+  }
+
   retransferZone(name: string): OperationResult {
     const normalized = normalizeDnsName(name);
     const zone = this.config?.zones.find((z) => z.name === normalized && z.type === 'secondary');
@@ -992,9 +1117,16 @@ export class Bind9Service {
     const primaries = zone.primaries
       .map((primary) => IPAddress.tryParse(primary.address))
       .filter((ip): ip is IPAddress => ip !== null);
-    const { zone: fetched } = await this.secondaries.refresh(
+    const { zone: fetched, deferred } = await this.secondaries.refresh(
       this.store, zone.name, primaries, force, this.primaryKeysOf(zone), this.transferEndpointsOf(zone));
-    if (!fetched) return false;
+    const now = this.host.getSystemClockMs();
+    if (!fetched) {
+      const kept = this.secondaryTimers.get(zone.name);
+      if (!deferred && kept !== undefined) this.secondaryTimers.set(zone.name, { ...kept, nextRefreshAt: now + kept.retryMs });
+      return false;
+    }
+    this.secondaryTimers.set(zone.name, { nextRefreshAt: now + fetched.soa.data.refresh * 1000, expiresAt: now + fetched.soa.data.expire * 1000, retryMs: fetched.soa.data.retry * 1000 });
+    this.loadedAt.set(zone.name, now);
     this.loadedZones.set(zone.name, fetched.soa.data.serial);
     this.failedZones.delete(zone.name);
     return true;

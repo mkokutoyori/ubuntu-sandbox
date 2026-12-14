@@ -15,8 +15,6 @@ export interface ExecutionContext {
   currentUser: string;
   /** Current schema (defaults to current user's schema in Oracle) */
   currentSchema: string;
-  /** Auto-commit mode */
-  autoCommit: boolean;
   /** Server output enabled (DBMS_OUTPUT) */
   serverOutput: boolean;
   /** DBMS_OUTPUT buffer limit in characters (SET SERVEROUTPUT ... SIZE n); null is UNLIMITED */

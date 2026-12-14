@@ -1344,10 +1344,6 @@ export class OracleExecutor extends BaseExecutor {
         if (statementScope !== null) this.txn.releaseSavepoint(statementScope);
         if (isDdl) this.stampDdlTimes(statement);
         if (isDdl && this.txn.isActive) this.commitActiveTransaction();
-        // SQL*Plus SET AUTOCOMMIT ON: every successful DML commits at once.
-        const isDml = statement.type === 'InsertStatement' || statement.type === 'UpdateStatement'
-          || statement.type === 'DeleteStatement' || statement.type === 'MergeStatement';
-        if (isDml && this.context.autoCommit && this.txn.isActive) this.commitActiveTransaction();
         this.invalidateResultCacheForStatement(statement);
         return out;
       },

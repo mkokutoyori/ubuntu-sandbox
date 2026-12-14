@@ -1,0 +1,23 @@
+
+Table created.
+
+autocommit OFF
+
+1 row created.
+
+
+Rollback complete.
+
+
+  COUNT(*)
+----------
+         0
+
+autocommit IMMEDIATE
+
+  COUNT(*)
+----------
+         1
+
+Table dropped.
+

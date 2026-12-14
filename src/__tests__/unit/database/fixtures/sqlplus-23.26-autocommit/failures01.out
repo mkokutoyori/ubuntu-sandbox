@@ -1,0 +1,104 @@
+
+Table created.
+
+## deferred violation at autocommit
+insert into ac67d values (-1)
+*
+ERROR at line 1:
+ORA-02091: transaction rolled back
+ORA-02290: check constraint (SYS.AC67D_C) violated
+Help: https://docs.oracle.com/error-help/db/ora-02091/
+
+
+
+  COUNT(*)
+----------
+         0
+
+## timing
+
+1 row created.
+
+Commit complete.
+Elapsed: 00:00:00.00
+## autocommit 2 with deferred violation
+
+1 row created.
+
+
+1 row created.
+
+ERROR:
+ORA-02091: transaction rolled back
+ORA-02290: check constraint (SYS.AC67D_C) violated
+Help: https://docs.oracle.com/error-help/db/ora-02091/
+
+
+
+  COUNT(*)
+----------
+         1
+
+## rollback to unknown savepoint resets?
+
+1 row created.
+
+rollback to savepoint nope
+*
+ERROR at line 1:
+ORA-01086: savepoint 'NOPE' never established in this session or is invalid
+Help: https://docs.oracle.com/error-help/db/ora-01086/
+
+
+
+1 row created.
+
+Commit complete.
+
+Rollback complete.
+
+
+  COUNT(*)
+----------
+         3
+
+## out of range keeps counter?
+
+1 row created.
+
+SP2-0267: autocommit option -1 out of range (0 through 2000000000)
+Help: https://docs.oracle.com/error-help/db/sp2-0267/
+
+1 row created.
+
+Commit complete.
+
+Rollback complete.
+
+
+  COUNT(*)
+----------
+         5
+
+## commit inside a block resets?
+
+1 row created.
+
+
+PL/SQL procedure successfully completed.
+
+Commit complete.
+
+1 row created.
+
+
+Rollback complete.
+
+
+  COUNT(*)
+----------
+         6
+
+
+Table dropped.
+

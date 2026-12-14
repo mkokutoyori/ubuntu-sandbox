@@ -436,7 +436,6 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     case '02449': return afterKeyword(sql, /^\s*drop\s+table\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '04089': return afterKeyword(sql, /\btrigger\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '02275': return afterKeyword(sql, /\b(foreign\s+key)\b/i);
-    case '02183': return 1;
     case '02443': return afterKeyword(sql, /\bdrop\s+constraint\s+(\S+)/i) ?? 1;
     case '38104': {
       const name = /: ("[^"]+"(?:\."[^"]+")?)$/.exec(message)?.[1]?.replace(/"/g, '');
@@ -503,6 +502,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     case '00978': return nthMatch(sql, /\b[A-Za-z_]\w*\s*\(/g, 2);
     case '01785': return afterKeyword(sql, /\border\s+by\s+(?:[^,;]*,\s*)*?(\d+)\s*(?:asc|desc|nulls|,|;|$)/i);
     case '01791': return afterKeyword(sql, /\border\s+by\s+(\S+)/i);
+    case '01786': return nthMatch(sql, /\bfor\s+update\b/gi, 1);
     case '01427': return afterKeyword(sql, /\(\s*(select\b)/i);
     case '12081': return afterKeyword(sql, /^\s*(?:insert\s+into|update|delete(?:\s+from)?|merge\s+into)\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '02293': return afterKeyword(sql, /\bconstraint\s+("?[A-Za-z][\w$#]*"?)/i);
