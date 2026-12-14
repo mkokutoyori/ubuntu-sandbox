@@ -121,7 +121,7 @@ const DDL_STATEMENT_TYPES: ReadonlySet<string> = new Set([
   'CreateIndexStatement', 'DropIndexStatement', 'AlterIndexStatement',
   'CreateSequenceStatement', 'DropSequenceStatement', 'AlterSequenceStatement', 'AlterViewStatement',
   'CreateViewStatement', 'DropViewStatement',
-  'CreateMaterializedViewStatement', 'DropMaterializedViewStatement',
+  'CreateMaterializedViewStatement', 'DropMaterializedViewStatement', 'AlterMaterializedViewStatement',
   'CreateMviewLogStatement', 'DropMviewLogStatement',
   'GrantStatement', 'RevokeStatement',
   'CreateUserStatement', 'AlterUserStatement', 'DropUserStatement',
@@ -148,7 +148,7 @@ const REQUIRES_OPEN_DATABASE: ReadonlySet<string> = new Set([
   'CreateIndexStatement', 'DropIndexStatement', 'AlterIndexStatement',
   'CreateSequenceStatement', 'DropSequenceStatement', 'AlterSequenceStatement', 'AlterViewStatement',
   'CreateViewStatement', 'DropViewStatement',
-  'CreateMaterializedViewStatement', 'DropMaterializedViewStatement',
+  'CreateMaterializedViewStatement', 'DropMaterializedViewStatement', 'AlterMaterializedViewStatement',
   'CreateMviewLogStatement', 'DropMviewLogStatement',
   'CreateTriggerStatement', 'DropTriggerStatement', 'AlterTriggerStatement',
   'CreateSynonymStatement', 'DropSynonymStatement',
@@ -1367,6 +1367,7 @@ export class OracleExecutor extends BaseExecutor {
       DropDirectoryStatement: 'DROP DIRECTORY',
       CreateMaterializedViewStatement: 'CREATE MATERIALIZED VIEW',
       DropMaterializedViewStatement: 'DROP MATERIALIZED VIEW',
+      AlterMaterializedViewStatement: 'ALTER MATERIALIZED VIEW',
     };
     return map[stmt.type] ?? null;
   }
@@ -1682,6 +1683,7 @@ export class OracleExecutor extends BaseExecutor {
       case 'DropDirectoryStatement': return this.executeDropDirectory(statement);
       case 'CreateMaterializedViewStatement': return this.executeCreateMaterializedView(statement);
       case 'DropMaterializedViewStatement': return this.executeDropMaterializedView(statement);
+      case 'AlterMaterializedViewStatement': return this.executeAlterMaterializedView(statement);
       case 'CreateMviewLogStatement': return this.executeCreateMviewLog(statement);
       case 'DropMviewLogStatement': return this.executeDropMviewLog(statement);
       case 'CreateProfileStatement': return this.userAdmin.executeCreateProfile(statement);
@@ -5053,7 +5055,9 @@ export class OracleExecutor extends BaseExecutor {
    */
   private resolveDmlTarget(qualifier: string | null | undefined, name: string): ObjectName {
     if (/^(?:G?V|X)\$/i.test(name) && !this.storage.getTableMeta(this.resolveSchema(qualifier), name.toUpperCase())) throw oracleFailure(ORACLE_ERRORS.ORA_02030);
-    return this.resolveTableTarget(qualifier, name);
+    const target = this.resolveTableTarget(qualifier, name);
+    if (this.catalog.getMaterializedView(target.schema, target.name)) this.refuse(ORACLE_ERRORS.ORA_01732);
+    return target;
   }
 
   private resolveTableTarget(qualifier: string | null | undefined, name: string): ObjectName {
@@ -5944,9 +5948,31 @@ export class OracleExecutor extends BaseExecutor {
       baseTables: this.collectBaseTables(stmt.query),
       lastRefresh: deferred ? null : hostNowDate(),
       staleness: deferred ? 'UNUSABLE' : 'FRESH',
+      rewriteEnabled: false,
     });
     this.emitDdl('CREATE MATERIALIZED VIEW', `${owner}.${name}`);
     return emptyResult('Materialized view created.');
+  }
+
+  private executeAlterMaterializedView(
+    stmt: import('../engine/parser/ASTNode').AlterMaterializedViewStatement,
+  ): ResultSet {
+    const owner = this.resolveSchema(stmt.schema);
+    const name = stmt.name.toUpperCase();
+    const meta = this.catalog.getMaterializedView(owner, name);
+    if (!meta) this.refuse(ORACLE_ERRORS.ORA_12003, owner, name);
+    if (stmt.action === 'RENAME') this.refuse(ORACLE_ERRORS.ORA_32318);
+    if (stmt.action === 'CONSIDER_FRESH') {
+      if (meta.staleness === 'FRESH') this.refuse(ORACLE_ERRORS.ORA_30374);
+      meta.staleness = 'FRESH';
+    }
+    if (stmt.action === 'REFRESH') {
+      meta.refreshMethod = stmt.refreshMethod ?? meta.refreshMethod;
+      meta.refreshMode = stmt.refreshMode ?? meta.refreshMode;
+    }
+    if (stmt.action === 'QUERY_REWRITE') meta.rewriteEnabled = stmt.rewriteEnabled === true;
+    this.emitDdl('ALTER MATERIALIZED VIEW', `${owner}.${name}`);
+    return emptyResult('Materialized view altered.');
   }
 
   private executeDropMaterializedView(
@@ -6316,6 +6342,7 @@ export class OracleExecutor extends BaseExecutor {
     if (!this.storage.tableExists(schema, tableName)) {
       throw missingRelation();
     }
+    if (this.catalog.getMaterializedView(schema, tableName)) this.refuse(ORACLE_ERRORS.ORA_12083, schema, tableName);
 
     // A parent referenced by enabled foreign keys needs CASCADE
     // CONSTRAINTS (ORA-02449); with it, the referencing FKs are dropped.

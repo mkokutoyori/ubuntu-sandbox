@@ -12,7 +12,9 @@ registerView({
   query({ storage, catalog }) {
     const c = catalog as unknown as { getTableComment?: (s: string, t: string) => string | null };
     const rows: (string | number | null)[][] = [];
+    const containers = new Set(catalog.getMaterializedViews().map(mv => `${mv.owner}.${mv.name}`));
     for (const t of storage.getAllTables()) {
+      if (containers.has(`${t.schema}.${t.name}`)) continue;
       rows.push([t.schema, t.name, 'TABLE', c.getTableComment?.(t.schema, t.name) ?? null, 1]);
     }
     const recycling = catalog as unknown as { recycledTables(): Array<{ owner: string; name: string; meta: { name: string } }> };

@@ -106,6 +106,7 @@ export interface MaterializedViewMeta {
   baseTables: { schema: string; table: string }[];
   lastRefresh: Date | null;
   staleness: 'FRESH' | 'NEEDS_COMPILE' | 'UNUSABLE';
+  rewriteEnabled: boolean;
 }
 
 /** One database link — PUBLIC links are owned by 'PUBLIC'. */

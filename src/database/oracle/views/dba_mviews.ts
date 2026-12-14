@@ -29,7 +29,7 @@ registerView({
       catalog.getMaterializedViews().map(mv => [
         mv.owner, mv.name, mv.name, mv.queryText, mv.queryText.length,
         'N', null, null, null,
-        'N', 'GENERAL', mv.refreshMode, mv.refreshMethod,
+        mv.rewriteEnabled ? 'Y' : 'N', 'GENERAL', mv.refreshMode, mv.refreshMethod,
         mv.buildMode, 'DIRLOAD_DML', mv.buildMode === 'DEFERRED' ? 'NA' : mv.refreshMethod === 'FAST' ? 'FAST' : 'COMPLETE', mv.lastRefresh,
         mv.lastRefresh, mv.staleness, mv.refreshMethod === 'COMPLETE' || mv.staleness === 'UNUSABLE' ? 'NA' : mv.staleness,
         'N', 'N', 'N', 'N', 'N', 'N',

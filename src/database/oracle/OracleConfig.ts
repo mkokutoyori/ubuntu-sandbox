@@ -315,6 +315,9 @@ export const ORACLE_ERRORS = {
   // ── Object Errors ──
   /** Table already exists */
   ORA_00955: 'ORA-00955: name is already used by an existing object',
+  ORA_12083: 'ORA-12083: must use DROP MATERIALIZED VIEW to drop "%s"."%s"',
+  ORA_30374: 'ORA-30374: materialized view is already fresh',
+  ORA_32318: 'ORA-32318: cannot rename a materialized view',
   ORA_12003: 'ORA-12003: materialized view or zonemap "%s"."%s" does not exist',
   ORA_12006: 'ORA-12006: materialized view or zonemap "%s"."%s" already exists',
   /** Object does not exist */
