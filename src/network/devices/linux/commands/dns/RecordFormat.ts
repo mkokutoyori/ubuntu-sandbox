@@ -1,4 +1,5 @@
 import { RRType } from '@/network/dns/wire/RRType';
+import { dnssecRdataToPresentation } from '@/network/dns/wire/DnssecPresentation';
 import { rrClassText, rrTypeName } from '@/network/dns/compat/DnsWireCompat';
 import type { DnsMessage } from '@/network/dns/wire/DnsMessage';
 import type { ResourceRecord, ResourceRecordData } from '@/network/dns/wire/ResourceRecord';
@@ -43,7 +44,7 @@ export function formatRdata(rr: ResourceRecord<ResourceRecordData>): string {
     case RRType.SRV:
       return `${data.priority} ${data.weight} ${data.port} ${absolute(data.target)}`;
     default:
-      return '';
+      return dnssecRdataToPresentation(data) ?? '';
   }
 }
 

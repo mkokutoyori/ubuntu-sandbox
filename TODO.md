@@ -148,7 +148,7 @@ donne par nom, les codes de sortie 1, 2 et 3. Restent, mesures :
   coupee au point et le simulateur resout `web.banquehorizon.com`, le vrai resolveur repond NXDOMAIN.
 - Le resolveur du simulateur rend le nom propriete d'une reponse avec la casse de la question (`host WEB.BanqueHorizon.COM` ecrit `WEB.BanqueHorizon.COM has address ...`), le vrai named repond depuis son cache,
   en minuscules.
-- `formatRdata` ne presente que A, AAAA, NS, CNAME, PTR, MX, TXT, SOA et SRV (partage avec `dig`) : HINFO, LOC, NAPTR, CAA, DNSKEY, DS, RRSIG, NSEC ecrivent une donnee vide.
+- `formatRdata` presente A, AAAA, NS, CNAME, PTR, MX, TXT, SOA, SRV (partage avec `dig`) et, depuis `DnssecPresentation` (totext de BIND 9.18.12), DNSKEY, DS, RRSIG et NSEC ; HINFO, LOC, NAPTR et CAA n'ont pas de type de donnee dans le codec et ecrivent une donnee vide. Le rendu du fichier de zone (`renderZoneFile`) ne sait toujours pas ecrire ces quatre types DNSSEC faute d'analyseur correspondant : une zone signee et synchronisee perd ses signatures (sonde `probe-dns-dnssec-rdata-presentation-bind-9-18`).
 - La taille d'un transfert de zone (`Received N bytes`) differe de celle du vrai named (511 octets contre 550 pour la zone de la banque) : le codec ne place pas les memes pointeurs de compression.
 - `-C` envoie ses questions SOA l'une apres l'autre dans l'ordre de la reponse NS ; le vrai host les envoie en parallele et le bloc `Using domain server:` porte le nom du premier serveur qui repond.
 
