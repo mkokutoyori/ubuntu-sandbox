@@ -495,7 +495,7 @@ export const ORACLE_ERRORS = {
 
   // ── Account Errors ──
   /** Account is locked */
-  ORA_28000: 'ORA-28000: the account is locked',
+  ORA_28000: 'ORA-28000: The account is locked.',
   ORA_00988: 'ORA-00988: missing or invalid password(s)',
   /** Password has expired */
   ORA_28001: 'ORA-28001: the password has expired',

@@ -881,7 +881,7 @@ export class SQLPlusSession {
     return result;
   }
 
-  private passwordChange: { readonly username: string; readonly password: string; readonly proxyUser?: string; readonly viaCommandLine: boolean; first: string | null } | null = null;
+  private passwordChange: { readonly username: string; readonly password: string; readonly proxyUser?: string; readonly viaCommandLine: boolean; first: string | null; wasConnected: boolean } | null = null;
 
   pendingPasswordPrompt(): { readonly kind: 'password'; readonly promptText: string } | null {
     if (this.passwordChange === null) return null;
@@ -891,8 +891,9 @@ export class SQLPlusSession {
   private answerPasswordChange(line: string): SQLPlusResult {
     const change = this.passwordChange!;
     const done = (output: string[], logonFailed: boolean): SQLPlusResult => {
+      const leftSession = change.wasConnected && !this.connected && output.includes('Password unchanged');
       this.passwordChange = null;
-      return { output, exit: false, needsMoreInput: false, prompt: this.getPrompt(), logonFailed };
+      return { output: leftSession ? [...output, NO_LONGER_CONNECTED] : output, exit: false, needsMoreInput: false, prompt: this.getPrompt(), logonFailed };
     };
     if (change.first === null) {
       change.first = line;
@@ -1032,7 +1033,7 @@ export class SQLPlusSession {
 
   private offerPasswordChange(message: string, username: string, password: string, asSysdba: boolean, proxyUser: string | undefined, newPassword: string | undefined): void {
     if (asSysdba || newPassword !== undefined || oracleErrorCode(message) !== 28001) return;
-    this.passwordChange = { username, password, proxyUser, viaCommandLine: !this.loginFromConnect, first: null };
+    this.passwordChange = { username, password, proxyUser, viaCommandLine: !this.loginFromConnect, first: null, wasConnected: false };
   }
 
   get passwordChangeOffered(): boolean {
@@ -3128,6 +3129,7 @@ export class SQLPlusSession {
     const loginOutput = this.login(username, password, sysdba, proxyUser);
     this.loginFromConnect = false;
     if (this.passwordChange !== null) {
+      this.passwordChange.wasConnected = wasConnected;
       return { output: [...loginOutput, ...this.passwordChangeHeader()], exit: false, needsMoreInput: false, prompt: this.getPrompt(), pendingInput: this.pendingPasswordPrompt()! };
     }
     if (!this.connected && loginOutput[0] === 'ERROR:') {
