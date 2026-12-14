@@ -155,6 +155,10 @@ function numericResult(types: readonly ColumnDataType[]): ColumnDataType {
   return oracleNumber();
 }
 
+function isNullLiteral(expr: Expression): boolean {
+  return expr.type === 'Literal' && expr.dataType === 'null';
+}
+
 function literalText(expr: Expression | undefined): string | undefined {
   return expr?.type === 'Literal' && expr.dataType === 'string' && typeof expr.value === 'string' ? expr.value : undefined;
 }
@@ -308,18 +312,26 @@ class ExpressionTyper {
 
   private caseType(expr: CaseExpr): ColumnDataType {
     const folded = this.foldedCase(expr);
-    if (folded === null) return oracleVarchar2(0);
+    if (folded === null) return this.unmatchedResultType(expr.whenClauses[0]?.then);
     if (folded !== undefined) return this.typeOf(folded);
     return this.commonResultType([...expr.whenClauses.map(clause => clause.then), ...(expr.elseClause ? [expr.elseClause] : [])], 'case');
   }
 
+  private unmatchedResultType(first: Expression | undefined): ColumnDataType {
+    if (first === undefined) return oracleVarchar2(0);
+    const type = this.typeOf(first);
+    return type.baseType === 'VARCHAR' || type.baseType === 'CHAR' ? oracleVarchar2(0) : type;
+  }
+
   private foldedCase(expr: CaseExpr): Expression | null | undefined {
+    if (expr.operand !== undefined && isNullLiteral(expr.operand)) return undefined;
     for (const clause of expr.whenClauses) {
       const matched = expr.operand === undefined ? this.constantCondition(clause.when) : this.constantEquality(expr.operand, clause.when, false);
       if (matched === undefined) return undefined;
       if (matched) return clause.then;
     }
-    return expr.elseClause ?? null;
+    if (expr.elseClause === undefined) return null;
+    return isNullLiteral(expr.elseClause) ? undefined : expr.elseClause;
   }
 
   private foldedDecode(args: readonly Expression[]): Expression | null | undefined {
@@ -506,7 +518,7 @@ class ExpressionTyper {
         return this.commonResultType(args.slice(1, 3), 'nvl');
       case 'DECODE': {
         const folded = this.foldedDecode(args);
-        if (folded === null) return oracleVarchar2(0);
+        if (folded === null) return this.unmatchedResultType(args[2]);
         return this.commonResultType(folded !== undefined ? [folded] : args.slice(1).filter((_arg, index, rest) => index % 2 === 1 || index === rest.length - 1), 'decode');
       }
       case 'GREATEST':

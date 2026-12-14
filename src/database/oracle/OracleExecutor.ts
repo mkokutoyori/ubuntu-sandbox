@@ -8477,7 +8477,7 @@ export class OracleExecutor extends BaseExecutor {
       const val = this.evaluateExpression(expr.operand, row, columns);
       for (const wc of expr.whenClauses) {
         const whenVal = this.evaluateExpression(wc.when, row, columns);
-        if (this.compareValues(val, whenVal) === 0) return this.evaluateExpression(wc.then, row, columns);
+        if (val !== null && whenVal !== null && this.compareValues(val, whenVal) === 0) return this.evaluateExpression(wc.then, row, columns);
       }
     } else {
       for (const wc of expr.whenClauses) {
