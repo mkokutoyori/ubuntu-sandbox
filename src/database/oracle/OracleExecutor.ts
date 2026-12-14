@@ -6265,12 +6265,19 @@ export class OracleExecutor extends BaseExecutor {
     if (primaryKeys > 1) this.refuse(ORACLE_ERRORS.ORA_02260);
     if (stmt.columns.filter(col => col.identity !== undefined).length > 1) {
       const sqlText = this._lastSqlText;
-      const open = sqlText.indexOf('(', sqlText.search(/\btable\b/i));
-      let depth = 0;
+      const identityClauses = [...sqlText.matchAll(/\bas\s+identity\b/gi)];
+      const second = identityClauses[1];
       let close = sqlText.length - 1;
-      for (let at = open; at < sqlText.length; at++) {
-        if (sqlText[at] === '(') depth++;
-        if (sqlText[at] === ')' && --depth === 0) { close = at; break; }
+      if (second !== undefined) {
+        close = second.index + second[0].length;
+        const options = /^\s*\(/.exec(sqlText.slice(close));
+        if (options !== null) {
+          let depth = 0;
+          for (let at = close + options[0].length - 1; at < sqlText.length; at++) {
+            if (sqlText[at] === '(') depth++;
+            if (sqlText[at] === ')' && --depth === 0) { close = at + 1; break; }
+          }
+        }
       }
       throw this.positionedFailure(close, ORACLE_ERRORS.ORA_30669);
     }
