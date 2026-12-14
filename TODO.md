@@ -5806,3 +5806,6 @@ Not closed: each needs the exact rule of the 19c name-resolution pass, which the
 
 ### [oracle-number-display-and-raw-function-results]
 Measured on 19c: `to_char(123456789012345678)` loses digits (JS double, 19c keeps 38); a NUMBER near 1E-130 prints `1.0000E-130` where 19c prints `1.000E-130`; `to_char(utl_raw.cast_to_raw('a'))` returns `61` where 19c answers ORA-00932 (the type of a function result is not RAW in `typeOfExpression`); `validate_conversion('abc' as varchar2)` without a size should be ORA-00906. Not closed: they need a decimal NUMBER representation and function return types.
+
+### [oracle-format-error-backtrace]
+Measured on 19c: inside an exception handler DBMS_UTILITY.FORMAT_ERROR_BACKTRACE returns "ORA-06512: at line N" lines (and "at "OWNER.UNIT", line N" for stored units); the simulator returns an empty string. FORMAT_ERROR_STACK is now real (the error text and a newline) but is still declared three times: PlsqlInterpreter, ScalarFunctionEvaluator and packageFunctions return '' for the SQL-side callers. Not closed: needs the PL/SQL call stack with line numbers.
