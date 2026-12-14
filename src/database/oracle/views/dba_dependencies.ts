@@ -21,7 +21,7 @@ const scrubbed = (source: string): string => source
   .replace(/--[^\n]*/g, ' ')
   .replace(/'(?:[^']|'')*'/g, "''");
 
-export function dependencyRows({ catalog, storage }: Pick<ViewContext, 'catalog' | 'storage'>): DependencyRow[] {
+export function dependencyRows({ catalog, storage, types }: Pick<ViewContext, 'catalog' | 'storage'> & { types?: ViewContext['instance']['types'] }): DependencyRow[] {
     const rows: DependencyRow[] = [];
     const seen = new Set<string>();
     const add = (owner: string, name: string, type: string, refOwner: string, refName: string, refType: string, link: string | null = null, dependency = 'HARD'): void => {
@@ -73,6 +73,13 @@ export function dependencyRows({ catalog, storage }: Pick<ViewContext, 'catalog'
       add(trigger.schema, trigger.name, 'TRIGGER', trigger.tableSchema, trigger.tableName, 'TABLE');
       sqlReferences(trigger.schema, trigger.name, 'TRIGGER', trigger.body);
     }
+    for (const type of types?.getObjectTypes() ?? []) {
+      if (type.predefined) continue;
+      for (const attribute of type.attributes) {
+        if (attribute.typeOwner !== null) add(type.owner, type.typeName, 'TYPE', attribute.typeOwner, attribute.typeName, 'TYPE');
+        else add(type.owner, type.typeName, 'TYPE', 'SYS', 'STANDARD', 'PACKAGE');
+      }
+    }
     for (const unit of units) {
       const subprogram = unit.type === 'PROCEDURE' || unit.type === 'FUNCTION';
       if (unit.type === 'PACKAGE') { if (STANDARD_TYPES.test(unit.body)) add(unit.schema, unit.name, unit.type, 'SYS', 'STANDARD', 'PACKAGE'); continue; }
@@ -92,10 +99,10 @@ export function dependencyRows({ catalog, storage }: Pick<ViewContext, 'catalog'
 registerView({
   name: 'DBA_DEPENDENCIES',
   comment: 'Object dependencies',
-  query({ catalog, storage }) {
+  query({ catalog, storage, instance }) {
     return queryResult(
       columnsOf([['OWNER', 'str'], ['NAME', 'str'], ['TYPE', 'str', 18], ['REFERENCED_OWNER', 'str'], ['REFERENCED_NAME', 'str'], ['REFERENCED_TYPE', 'str', 18], ['REFERENCED_LINK_NAME', 'str'], ['DEPENDENCY_TYPE', 'str', 4]]),
-      dependencyRows({ catalog, storage }),
+      dependencyRows({ catalog, storage, types: instance.types }),
     );
   },
 });

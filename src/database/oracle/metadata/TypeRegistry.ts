@@ -60,6 +60,7 @@ export class TypeRegistry {
   private objectTypes: ObjectType[] = [];
   private collectionTypes: CollectionType[] = [];
   private oidCounter = 1;
+  private sources = new Map<string, string>();
 
   constructor(seedDefaults: boolean = true) {
     if (seedDefaults) this.seedSystemTypes();
@@ -161,8 +162,17 @@ export class TypeRegistry {
     return ct;
   }
 
+  setSource(owner: string, typeName: string, text: string): void {
+    this.sources.set(`${owner.toUpperCase()}.${typeName.toUpperCase()}`, text);
+  }
+
+  getSource(owner: string, typeName: string): string | undefined {
+    return this.sources.get(`${owner.toUpperCase()}.${typeName.toUpperCase()}`);
+  }
+
   dropType(owner: string, typeName: string): boolean {
     const o = owner.toUpperCase(), t = typeName.toUpperCase();
+    this.sources.delete(`${o}.${t}`);
     const before = this.objectTypes.length + this.collectionTypes.length;
     this.objectTypes = this.objectTypes.filter(x => !(x.owner === o && x.typeName === t));
     this.collectionTypes = this.collectionTypes.filter(x => !(x.owner === o && x.typeName === t));

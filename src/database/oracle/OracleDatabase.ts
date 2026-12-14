@@ -2057,6 +2057,8 @@ export class OracleDatabase implements SqlCommandHost {
   execCreateType(stmt: CreateTypeStatement, ctx: ExecutionContext): ResultSet {
     const owner = (stmt.schema ?? ctx.currentSchema).toUpperCase();
     const name = stmt.name.toUpperCase();
+    const written = (stmt as unknown as { sourceText?: string }).sourceText;
+    if (written !== undefined) this.instance.types.setSource(owner, name, written.replace(/\s*\/\s*$/, ''));
     if (stmt.form === 'collection') {
       this.instance.types.addCollectionType(owner, name, {
         collType: stmt.collKind === 'TABLE' ? 'TABLE' : 'VARRAY',
@@ -2280,7 +2282,7 @@ export class OracleDatabase implements SqlCommandHost {
 
   private invalidateDependents(schema: string, name: string, scope: DependentsScope = {}): void {
     const { column, viewsOnly = false, unitOwners } = scope;
-    const rows = dependencyRows({ catalog: this.catalog, storage: this.storage });
+    const rows = dependencyRows({ catalog: this.catalog, storage: this.storage, types: this.instance.types });
     const frontier = [{ owner: schema, name }];
     const reached = new Set<string>();
     while (frontier.length > 0) {
