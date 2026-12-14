@@ -5825,3 +5825,7 @@ Measured on 19c: `create type body` adds a `TYPE BODY` row set to USER_SOURCE an
 ## [oracle-get-ddl-table-storage]
 
 Measured on 19c: `dbms_metadata.get_ddl` of a table with an identity column (GENERATED ... AS IDENTITY with the sequence options), a partitioned table, an index-organised table, a reverse or local index, and a synonym for a remote object (`for t@lnk`, refused by the parser here) keeps the old simplified rendering. An error raised inside DBMS_METADATA from a SELECT is printed by the real SQL*Plus as `ERROR:` + ORA-31603 + the ORA-06512 stack lines (no statement echo, no caret) followed by `no rows selected`; the simulator prints the caret form. The same shape applies to any stored-code error inside a SELECT, see [oracle-stored-function-error-in-sql].
+
+## [oracle-execute-immediate-select-without-into] EXECUTE IMMEDIATE of a SELECT with no INTO evaluates the rows
+
+Measured on Oracle 19c 19.9 (ora19, q90): `execute immediate 'select 1/0 from dual';` completes without error because nothing is fetched, while the simulator runs the query and raises ORA-01476. Parse and name-resolution errors (ORA-00942, ORA-00904) must still be raised at execution, so the fix is a parse-and-bind-only execution of the statement, not skipping it. Not closed: the executor has no prepare-without-fetch entry point.

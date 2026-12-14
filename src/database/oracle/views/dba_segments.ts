@@ -64,7 +64,7 @@ registerView({
         const file = firstFileOf.get(s.tablespace) ?? 1;
         return [
           s.owner, s.name, s.partition ?? null, s.type, 'ASSM', s.tablespace, file, 128, blocks * DEFAULT_BLOCK_SIZE, blocks, s.extentBlocks.length,
-          65536, 1048576, 1, 2147483645, 2147483645, null, null, null, null, null, file, 'DEFAULT', 'DEFAULT', 'DEFAULT',
+          storage.getTablespace(s.tablespace)?.allocationType === 'UNIFORM' ? storage.getTablespace(s.tablespace)!.initialExtent : 65536, 1048576, 1, 2147483645, 2147483645, null, null, null, null, null, file, 'DEFAULT', 'DEFAULT', 'DEFAULT',
           'DISABLED', null, null, null, null, null,
         ];
       })

@@ -27,7 +27,7 @@ function boot(name: string) {
 const sql = (s: ReturnType<typeof boot>['subShell'], q: string) => s.processLine(q).output.join('\n');
 
 describe('DBA_TABLESPACES / DBA_DATA_FILES / DBA_FREE_SPACE agree with the tablespace definition', () => {
-  it('a freshly created tablespace reports its declared size as fully free', () => {
+  it('a freshly created tablespace reports its declared size less the file header as free', () => {
     const { subShell: s } = boot('ts1');
     sql(s, "CREATE SMALLFILE TABLESPACE reporting DATAFILE '/u01/app/oracle/oradata/ORCL/reporting01.dbf' SIZE 1M;");
 
@@ -40,7 +40,7 @@ describe('DBA_TABLESPACES / DBA_DATA_FILES / DBA_FREE_SPACE agree with the table
     expect(df).toMatch(/\bNO\b/);
 
     const free = sql(s, "SELECT bytes FROM dba_free_space WHERE tablespace_name='REPORTING';");
-    expect(free).toMatch(/1048576/);
+    expect(free).toMatch(/983040/);
     s.dispose();
   });
 

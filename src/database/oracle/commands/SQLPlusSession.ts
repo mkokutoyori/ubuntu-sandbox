@@ -3465,6 +3465,12 @@ export class SQLPlusSession {
 
   private printBind(name: string, info: { type: string; value: unknown }): string[] {
     this.bindHeadings = [];
+    const cursor = info.value as { rows: ResultSet['rows']; position: number; columnMeta?: ResultSet['columns'] } | null;
+    if (/^REFCURSOR$/i.test(info.type) && cursor !== null && typeof cursor === 'object' && cursor.columnMeta !== undefined) {
+      const remaining = cursor.rows.slice(cursor.position + 1);
+      cursor.position = cursor.rows.length;
+      return [...this.formatQueryResult({ columns: cursor.columnMeta, rows: remaining, isQuery: true }), ''];
+    }
     const value = (info.value ?? null) as ResultSet['rows'][number][number];
     return [...this.formatQueryResult({ columns: [{ name, dataType: bindDisplayType(info.type) }], rows: [[value]], isQuery: true }), ''];
   }
