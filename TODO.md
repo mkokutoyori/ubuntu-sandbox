@@ -156,6 +156,9 @@ donne par nom, les codes de sortie 1, 2 et 3. Restent, mesures :
 n'ayant pas de boucle d'evenements propre a named. Restent : les zones signees (`secure: yes`, `inline signing`, `key maintenance`, `next resign node/time`), `files:` avec les fichiers `$INCLUDE`, `files:` relatif au
 `directory` (le simulateur ecrit le chemin tel qu'il est declare dans `file`), l'etat d'une zone expiree dans `zonestatus` (`not found` ici), le premier transfert qui echoue (aucune minuterie de reprise).
 
+### [rndc] `rndc trace N` : le niveau est stocke et rendu par `rndc status`, aucun message de debug n'existe
+Le vrai named emet des messages `debug N` (categories queries, resolver, update...) des que le niveau les atteint ; le simulateur n'en emet aucun, donc le niveau change `rndc status` et le journal (`debug level is now N`) et rien d'autre. Meme chose pour `named -d N`.
+
 ### [bind9] sans stanza `logging`, `rndc querylog on` ecrit un fichier, le vrai named ecrit dans syslog
 Le vrai named range la categorie `queries` dans le canal par defaut `default_syslog` (facility daemon : le journal, `journalctl -u named`, `/var/log/syslog`) tant qu'aucune stanza `logging` ne la deplace ; le simulateur
 ecrit `/var/log/named/query.log` (`DEFAULT_QUERY_LOG_PATH`, lu par `bind9-rndc` et `probe-a-parent-zone-refers-ns-queries-at-a-delegation`). Une ligne du journal de requetes ne porte pas non plus l'adresse du client
