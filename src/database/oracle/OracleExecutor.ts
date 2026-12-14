@@ -7203,6 +7203,7 @@ export class OracleExecutor extends BaseExecutor {
       throw new OracleError(955, 'name is already used by an existing object');
     }
     const meta = this.storage.getTableMeta(schema, tableName)!;
+    if (meta.temporary === true && this.storage.getRows(schema, tableName).length > 0) this.refuse(ORACLE_ERRORS.ORA_14452);
     const tableCols = new Set(meta.columns.map(c => c.name.toUpperCase()));
     for (const c of stmt.columns) {
       if (!c.expression && !tableCols.has(c.name.toUpperCase())) {
