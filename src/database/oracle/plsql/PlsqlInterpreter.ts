@@ -158,6 +158,7 @@ export class PlsqlInterpreter {
 
   private missingElement(collection: PlsqlCollection, key: unknown): PlsqlException {
     const deletedInside = typeof key === 'number' && key >= 1 && [...collection.entries.keys()].some(k => typeof k === 'number' && k > key);
+    if (collection.form !== 'assoc' && typeof key === 'number' && key < 1) return new PlsqlException('SUBSCRIPT_OUTSIDE_LIMIT', 6532, 'ORA-06532: Subscript outside of limit');
     return collection.form === 'assoc' || deletedInside
       ? new PlsqlException('NO_DATA_FOUND', 1403, 'ORA-01403: no data found')
       : new PlsqlException('SUBSCRIPT_BEYOND_COUNT', 6533, 'ORA-06533: Subscript beyond count');

@@ -31,7 +31,9 @@ export class PlsqlCollection {
   count(): number { return this.entries.size; }
 
   key(value: PlsqlValue): CollectionKey {
-    return this.stringKeys ? String(value) : Number(value);
+    if (this.stringKeys) return String(value);
+    const subscript = Number(value);
+    return Math.sign(subscript) * Math.round(Math.abs(subscript));
   }
 
   sortedKeys(): CollectionKey[] {
