@@ -5883,3 +5883,5 @@ Measured in battery q122 (19.9): `xmlelement`, `xmlagg`, `extractvalue(xmltype(.
 - **[oracle-quoted-role-names]** Measured on 19c (q177): `CREATE ROLE "lower"` keeps the case (the role is listed as `lower` in SESSION_ROLES, DBA_ROLES and USER_ROLE_PRIVS); the simulator upper-cases every role name in the catalogue and in GRANT / SET ROLE. Quoted identifiers need to survive the role path end to end, like they do for tables.
 
 - **[oracle-stats-flush-privilege]** Measured on 19c (q178): `DBMS_STATS.FLUSH_DATABASE_MONITORING_INFO` by a user without ANALYZE ANY DICTIONARY / ANALYZE ANY is `ORA-20000: Insufficient privileges` with the DBMS_STATS line traces; the simulator has no such routine and answers success. Package routines have no access to the caller's privileges yet (`PackageCallContext` carries session and services only).
+
+- **[oracle-package-procedure-in-select]** Measured on 19c (q183): `select pk.q from dual`, where `q` is a public PROCEDURE of a package, is `ORA-00904: "PK"."Q": invalid identifier`; the simulator answers `ORA-06553: PLS-221: 'Q' is not a procedure or is undefined`, which is what the 19c gives only for the call form `pk.q()`.

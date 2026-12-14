@@ -1910,6 +1910,15 @@ export class OracleDatabase implements SqlCommandHost {
 
     const unit = this.resolveStoredUnit(schema, qualifiedName);
     if (!unit || unit.type !== 'FUNCTION') return { handled: false, value: null };
+    if (unit.status === 'INVALID') {
+      try {
+        this.lookupUnitForPlsql(oraExecutor, qualifiedName);
+      } catch (failure) {
+        if (!(failure instanceof PlsqlException) || !/PLS-00905/.test(failure.message)) throw failure;
+        const invalid = oracleError(ORACLE_ERRORS.ORA_06575, qualifiedName.split('.').pop());
+        throw new OracleError(oracleErrorCode(invalid), invalid.replace(/^ORA-\d+: /, ''));
+      }
+    }
 
     const { host } = this.buildPlsqlHost(oraExecutor, output);
     const interp = new PlsqlInterpreter(host);
