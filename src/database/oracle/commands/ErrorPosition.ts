@@ -69,9 +69,10 @@ function valueOffset(sql: string, index: number): number | null {
 }
 
 function insertColumnIndex(sql: string, column: string, columnsOf: (table: string) => readonly string[]): number | null {
-  const header = /^\s*insert\s+into\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)\s*(\(([^)]*)\))?\s*values/i.exec(sql);
+  const header = /^\s*insert\s+into\s+(?:("?[A-Za-z][\w$#]*"?)\.)?("?[A-Za-z][\w$#]*"?)\s*(\(([^)]*)\))?\s*values/i.exec(sql);
   if (header === null) return null;
-  const listed = header[3] !== undefined ? header[3].split(',').map(name => name.trim().replace(/"/g, '').toUpperCase()) : columnsOf(header[1].replace(/"/g, '').toUpperCase()).map(name => name.toUpperCase());
+  const qualified = `${header[1] === undefined ? '' : `${header[1].replace(/"/g, '').toUpperCase()}.`}${header[2].replace(/"/g, '').toUpperCase()}`;
+  const listed = header[4] !== undefined ? header[4].split(',').map(name => name.trim().replace(/"/g, '').toUpperCase()) : columnsOf(qualified).map(name => name.toUpperCase());
   const index = listed.indexOf(column.toUpperCase());
   return index < 0 ? null : index;
 }
@@ -287,7 +288,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       if (commented !== null) return commented;
       const commentedColumn = afterKeyword(sql, /^\s*comment\s+on\s+column\s+(\S+)/i);
       if (commentedColumn !== null) return commentedColumn;
-      const dropped = afterKeyword(sql, /^\s*drop\s+table\s+(\S+)/i);
+      const dropped = afterKeyword(sql, /^\s*drop\s+table\s+(?:"?[\w$#]+"?\.)?(\S+)/i);
       return dropped ?? missingRelation(sql, exists);
     }
     case '02183': {
@@ -311,7 +312,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       return match === null ? null : match[0].length;
     }
     case '01924': {
-      const name = /"([^"]+)"/.exec(message)?.[1];
+      const name = /'([^']+)'/.exec(message)?.[1];
       return name === undefined ? null : firstWord(sql, name);
     }
     case '01031': {
@@ -415,7 +416,8 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       return first === null ? null : first[0].length;
     }
     case '01727': case '01723': { const size = /\b(?:number|varchar2|nvarchar2|char|nchar)\s*\(\s*\d+/i.exec(sql); return size === null ? null : size.index + size[0].length; }
-    case '01741': return /^\s*create\s+user\s+""/i.test(sql) ? sql.indexOf('"') : null;
+    case '01741': return /^\s*create\s+user\s+""/i.test(sql) ? sql.indexOf('"') : /^\s*alter\s+user\s+\S+\s+identified\s+by\s+""/i.test(sql) ? sql.search(/identified\s+by\s+"/i) + sql.slice(sql.search(/identified\s+by\s+"/i)).indexOf('"') : null;
+    case '00931': return afterKeyword(sql, /^\s*drop\s+profile\s+(default\b)/i);
     case '00957': return /^\s*create\s+(?:unique\s+|bitmap\s+)?index\b/i.test(sql) ? duplicateIndexColumnOffset(sql) : /^\s*update\b/i.test(sql) ? duplicateAssignmentOffset(sql) : duplicateColumnOffset(sql);
     case '00947': return /^\s*select\b/i.test(sql) ? afterKeyword(sql, /(?:\b(?:in|all|any|some)|[=<>])\s*\(\s*(select\b)/i) : /^\s*update\b/i.test(sql) ? afterKeyword(sql, /=\s*\(\s*(select\b)/i) : /^\s*insert\s+into\s+\S+\s*\(/i.test(sql) && /\bvalues\b/i.test(sql) ? sql.search(/\bvalues\b/i) : afterKeyword(sql, /\binto\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '01408': return afterKeyword(sql, /\bon\s+\S+?\s*\(\s*("?[A-Za-z][\w$#]*"?)/i);
@@ -465,7 +467,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const call = /\b([A-Za-z_][\w$#]*\s*\.\s*[A-Za-z_][\w$#]*)\s*\(/.exec(sql);
       return call === null ? null : call.index;
     }
-    case '01434': case '01432': return afterKeyword(sql, /^\s*drop\s+(?:public\s+)?synonym\s+(\S+)/i);
+    case '01434': case '01432': return afterKeyword(sql, /^\s*drop\s+(?:public\s+)?synonym\s+(?:"?[\w$#]+"?\.)?(\S+)/i);
     case '02210': return sql.trimEnd().length;
     case '00937': case '00979': return firstSelectItem(sql);
     case '01476': { const slash = sql.indexOf('/'); return slash < 0 ? null : slash; }

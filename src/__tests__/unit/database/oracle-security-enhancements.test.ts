@@ -1,7 +1,7 @@
 /**
  * SQL-driven tests for the second wave of security/admin enhancements:
  *   - Password verifier strategies (ORA12C_VERIFY_FUNCTION etc.)
- *   - INACTIVE_ACCOUNT_TIME / PASSWORD_ROLLOVER_TIME profile parameters
+ *   - INACTIVE_ACCOUNT_TIME profile parameters
  *   - DBA_USERS_WITH_DEFPWD native view
  *   - SYS.USER_HISTORY$ password history
  *   - Network ACLs: DBA_NETWORK_ACLS / DBA_NETWORK_ACL_PRIVILEGES / DBA_HOST_ACES
@@ -80,11 +80,11 @@ describe('ALTER USER password change surfaces the correct ORA code', () => {
 });
 
 describe('profile parameter coverage', () => {
-  it('DBA_PROFILES lists INACTIVE_ACCOUNT_TIME and PASSWORD_ROLLOVER_TIME', () => {
+  it('DBA_PROFILES lists INACTIVE_ACCOUNT_TIME and not PASSWORD_ROLLOVER_TIME (21c, absent from 19.9)', () => {
     const sh = newSession('pp-1');
     const out = run(sh, "SELECT RESOURCE_NAME, LIMIT FROM DBA_PROFILES WHERE PROFILE='DEFAULT';");
     expect(out).toMatch(/INACTIVE_ACCOUNT_TIME/);
-    expect(out).toMatch(/PASSWORD_ROLLOVER_TIME/);
+    expect(out).not.toMatch(/PASSWORD_ROLLOVER_TIME/);
     sh.dispose();
   });
 });
