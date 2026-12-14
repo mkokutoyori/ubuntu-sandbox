@@ -3073,6 +3073,7 @@ export abstract class BaseParser {
     while (this.check(TokenType.STAR) || (this.check(TokenType.SLASH))) {
       const pos = this.current().position;
       const op = this.advance().value;
+      if (this.check(TokenType.STAR)) throw this.error(`Unexpected token in expression: ${this.current().value} (${this.current().type})`);
       const right = this.parseUnary();
       left = { type: 'BinaryExpr', position: pos, operator: op, left, right };
     }

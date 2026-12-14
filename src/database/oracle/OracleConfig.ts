@@ -257,6 +257,7 @@ export const ORACLE_ERRORS = {
   ORA_20000_ANALYZE: 'ORA-20000: Unable to analyze TABLE "%s"."%s", insufficient privileges or does not exist',
   ORA_20001: 'ORA-20001: Invalid or inconsistent input values',
   ORA_20005: 'ORA-20005: object statistics are locked (stattype = %s)',
+  ORA_01867: 'ORA-01867: the interval is invalid',
   ORA_20069: 'ORA-20069: Unsupported column type(s) found: %s',
   ORA_30556: 'ORA-30556: either functional or bitmap join index is defined on the column to be modified',
   ORA_01463: 'ORA-01463: cannot modify column datatype with current constraint(s)',

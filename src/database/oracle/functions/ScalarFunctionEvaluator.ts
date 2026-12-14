@@ -9,6 +9,7 @@
  */
 
 
+import { extractIntervalField } from './intervalValue';
 import { transactionXid } from '../views/v_transaction';
 import { checkFunctionArity, firstExtraArgument } from './functionArity';
 import type { TimeZone } from '@/network/core/time/TimeZone';
@@ -284,6 +285,8 @@ export class ScalarFunctionEvaluator {
       // EXTRACT(field FROM date) — parsed as EXTRACT(fieldLiteral, sourceExpr)
       case 'EXTRACT': {
         if (args.length < 2 || args[1] == null) return null;
+        const fromInterval = typeof args[1] === 'string' ? extractIntervalField(args[1], String(args[0])) : null;
+        if (fromInterval !== null) return fromInterval;
         const d = this.wallDate(args[1]);
         if (d === null) return null;
         const field = String(args[0]);

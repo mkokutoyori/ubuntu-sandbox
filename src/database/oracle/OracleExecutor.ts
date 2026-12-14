@@ -72,7 +72,7 @@ import { resolveRlsPredicate, type RlsHost, type RlsOperation, type RlsPolicyRec
 import { compareValues as compareOracleValues } from './functions/valueUtils';
 import { BINARY_FLOATING_CONSTANTS, binaryFloatingAsNumber, binaryFloatingText, binaryFloatingTypeOf, parseBinaryFloating, strongerBinaryFloatingType, toBinaryFloating } from './functions/binaryFloating';
 import { addMonths, attachTimeZone } from './functions/dateArithmetic';
-import { formatDayToSecond, intervalDays, intervalPrecisionOf, parseIntervalText, type IntervalPrecision } from './functions/intervalValue';
+import { formatDayToSecond, formatInterval, intervalArithmetic, intervalDays, parseIntervalOfKind, intervalPrecisionOf, parseIntervalText, type IntervalPrecision } from './functions/intervalValue';
 import { resolveWindowFunction, type FrameRange, type WindowPartition } from './functions/windowFunctions';
 import {
   formatDateValue, coerceDateValue, parseDateText, instantMsOf, isInstantText, wallLiteralText, WallDate,
@@ -375,6 +375,12 @@ export class OracleExecutor extends BaseExecutor {
         return rounded;
       }
       return number;
+    }
+    if (target === 'INTERVAL DAY TO SECOND' || target === 'INTERVAL YEAR TO MONTH') {
+      const kind = target === 'INTERVAL YEAR TO MONTH' ? 'YEAR TO MONTH' : 'DAY TO SECOND';
+      const interval = parseIntervalOfKind(String(value), kind);
+      if (interval === null) throw oracleFailure(ORACLE_ERRORS.ORA_01867);
+      return formatInterval(interval, { leading: spec?.precision ?? 2, fraction: kind === 'YEAR TO MONTH' ? 0 : spec?.scale ?? 6 });
     }
     const wall = (): WallDate => {
       const converted = coerceDateValue(value, this.serverZone());
@@ -7589,6 +7595,7 @@ export class OracleExecutor extends BaseExecutor {
         try {
           return this.applyBinaryOp(expr.operator, left, right);
         } catch (error) {
+          if (error instanceof OracleError && error.position === undefined && error.message === oracleError(ORACLE_ERRORS.ORA_01839)) throw new OracleError(oracleErrorCode(error.message), error.message, expr.position.offset);
           if (!(error instanceof OracleError) || error.position !== undefined || error.message !== oracleError(ORACLE_ERRORS.ORA_01722)) throw error;
           const offending = [expr.right, expr.left].find(operand => operand.type === 'Literal' && operand.dataType === 'string');
           if (offending === undefined) throw error;
@@ -8217,6 +8224,10 @@ export class OracleExecutor extends BaseExecutor {
       return (left != null ? text(left) : '') + (right != null ? text(right) : '');
     }
     if (left == null || right == null) return null;
+    if (typeof left !== 'object' && typeof right !== 'object') {
+      const interval = intervalArithmetic(op, left as string | number, right as string | number);
+      if (interval !== null) return interval;
+    }
     // Date arithmetic: DATE ± NUMBER → DATE, DATE − DATE → NUMBER (days),
     // DATE ± INTERVAL → DATE.
     if (op === '+' || op === '-') {
