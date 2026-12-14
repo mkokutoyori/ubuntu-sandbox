@@ -74,7 +74,7 @@ function resolveUserenv(
     case 'OS_USER':                return s.osUser;
     case 'HOST':                   return s.machine;
     case 'TERMINAL':               return s.terminal;
-    case 'NETWORK_PROTOCOL':       return /@localhost$/i.test(s.program) ? 'beq' : 'tcp';
+    case 'NETWORK_PROTOCOL':       return /@localhost( \(TNS V1-V3\))?$/i.test(s.program) ? 'beq' : 'tcp';
     case 'IP_ADDRESS':             return s.machine === 'localhost' ? '127.0.0.1' : '';
     case 'AUTHENTICATION_TYPE':    return 'DATABASE';
     case 'AUTHENTICATION_METHOD':  return 'PASSWORD';

@@ -1,6 +1,7 @@
 import { auditOptionFault } from '../security/audit/classic/AuditOptionCatalog';
 import { RESERVED_WORDS } from '../../engine/parser/ReservedWords';
 import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
+import { isAdministrativePrivilege, isSystemPrivilege } from '../security/systemPrivileges';
 
 export type RelationExists = (name: string) => boolean;
 
@@ -321,7 +322,17 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     }
     case '00990': {
       const match = /^\s*(?:grant|revoke)\s+/i.exec(sql);
-      return match === null ? null : match[0].length;
+      if (match === null) return null;
+      const list = /^([^]*?)\s+(?:to|from|on)\s/i.exec(sql.slice(match[0].length))?.[1];
+      if (list === undefined) return match[0].length;
+      let offset = match[0].length;
+      for (const item of list.split(',')) {
+        const leading = item.length - item.trimStart().length;
+        const name = item.trim();
+        if (/\s/.test(name) && !isSystemPrivilege(name) && !isAdministrativePrivilege(name)) return offset + leading;
+        offset += item.length + 1;
+      }
+      return match[0].length;
     }
     case '01924': {
       const name = /'([^']+)'/.exec(message)?.[1];
@@ -465,7 +476,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       return used === null ? null : used.index;
     }
     case '02289': {
-      const dropped = /^\s*drop\s+sequence\s+/i.exec(sql);
+      const dropped = /^\s*drop\s+sequence\s+(?:"?[A-Za-z][\w$#]*"?\s*\.\s*)?/i.exec(sql);
       if (dropped !== null) return dropped[0].length;
       const used = /\b([A-Za-z_][\w$#]*)\s*\.\s*(?:nextval|currval)\b/i.exec(sql);
       return used === null ? null : used.index;
@@ -486,6 +497,8 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     }
     case '14030': return afterKeyword(sql, /\bpartition\s+by\s+(?:range|list)\s*\(\s*("?[\w$#]+"?)/i);
     case '14152': return afterKeyword(sql, /\bpartitions\s+(\d+)/i);
+    case '01481': return afterKeyword(sql, /\bto_(?:char|number)\s*\((?:[^,()']|'[^']*'|\([^()]*\))*,\s*('[^']*')/i);
+    case '30930': return afterKeyword(sql, /\bconnect\s+by\s+(?:nocycle\s+)?(prior)\b/i);
     case '14083': return afterKeyword(sql, /\bdrop\s+(?:sub)?partition\s+("?[\w$#]+"?)/i);
     case '25022': return afterKeyword(sql, /^\s*create\s+(?:or\s+replace\s+)?trigger\s+(?:"?[\w$#]+"?\.)?(\S+)/i);
     case '02210': return sql.trimEnd().length;

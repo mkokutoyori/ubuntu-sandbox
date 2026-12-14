@@ -1077,6 +1077,10 @@ export class PlsqlInterpreter {
     }
   }
 
+  private errorStack(): string | null {
+    return this.sqlcode === 0 ? null : `${this.sqlerrm}\n`;
+  }
+
   private evalIdent(name: string, scope: Scope): PlsqlValue {
     const up = name.toUpperCase();
     const slot = scope.findSlot(up);
@@ -1138,6 +1142,7 @@ export class PlsqlInterpreter {
     if (prefix && !scope.findSlot(prefix.split('.')[0]) && !scope.findCursor(prefix.split('.')[0])) {
       const pkgMember = this.resolvePackageMember(`${prefix}.${name}`);
       if (pkgMember) return this.readPackageMember(pkgMember.handle, pkgMember.member);
+      if (prefix.toUpperCase().endsWith('DBMS_UTILITY') && name.toUpperCase() === 'FORMAT_ERROR_STACK') return this.errorStack();
       const builtin = this.readBuiltinPackageMember(`${prefix}.${name}`);
       if (builtin.found) return builtin.value;
     }
@@ -1319,6 +1324,7 @@ export class PlsqlInterpreter {
     const num = (i: number) => Number(ev(i));
     const str = (i: number) => { const v = ev(i); return v === null ? null : this.toText(v); };
     const h = (value: PlsqlValue) => ({ handled: true, value });
+    if (/(^|\.)FORMAT_ERROR_STACK$/.test(up)) return h(this.errorStack());
     const delegated = this.tryDelegateToSqlRegistry(up, args, scope);
     if (delegated) return delegated;
     switch (up) {

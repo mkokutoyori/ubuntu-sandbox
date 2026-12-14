@@ -564,22 +564,40 @@ export class QueryResultRenderer {
     if (!Number.isFinite(value) || value === 0) return String(value);
     const sign = value < 0 ? '-' : '';
     const room = width - sign.length;
-    const scientific = (): string => value.toExponential(Math.max(0, Math.min(4, room - 6))).toUpperCase().replace(/E([+-])(\d)$/, 'E$10$2');
     const abs = Math.abs(value);
+    const fixed = this.fixedNumberText(abs, room);
+    const scientific = this.scientificNumberText(abs, room);
+    const significant = (text: string): number => text.replace(/E.*$/, '').replace(/\./, '').replace(/^0+/, '').replace(/0+$/, '').length;
+    if (scientific !== null && (fixed === null || significant(scientific) > significant(fixed))) return `${sign}${scientific}`;
+    if (fixed !== null) return `${sign}${fixed}`;
+    return abs >= 1 ? '#'.repeat(width) : '0';
+  }
+
+  private fixedNumberText(abs: number, room: number): string | null {
     const integerDigits = abs >= 1 ? Math.floor(Math.log10(abs)) + 1 : 0;
-    if (integerDigits > room) return scientific();
+    if (integerDigits > room) return null;
     const decimals = Math.max(0, abs >= 1 ? room - integerDigits - 1 : room - 1);
     const rounded = Number((Math.round(Number((abs * 10 ** decimals).toPrecision(15))) / 10 ** decimals).toPrecision(15));
-    const fixed = /e/i.test(String(rounded)) ? rounded.toLocaleString('en-US', { useGrouping: false, minimumFractionDigits: 0, maximumFractionDigits: 20 }) : String(rounded);
-    const [whole, fraction = ''] = fixed.split('.');
-    if (whole.replace(/^0+/, '').length > room) return scientific();
-    if (abs < 1 && whole === '0') {
-      const significant = fraction.replace(/^0+/, '').length;
-      if (significant === 0 || (significant < 5 && Number(fixed) !== Number(abs.toPrecision(15)))) return scientific();
-    }
+    const text = /e/i.test(String(rounded)) ? rounded.toLocaleString('en-US', { useGrouping: false, minimumFractionDigits: 0, maximumFractionDigits: 20 }) : String(rounded);
+    const [whole, fraction = ''] = text.split('.');
+    if (whole.replace(/^0+/, '').length > room) return null;
     const trimmed = fraction.replace(/0+$/, '');
-    const text = `${whole === '0' ? '' : whole}${trimmed ? `.${trimmed}` : ''}`;
-    return `${sign}${text === '' ? '0' : text}`;
+    const shown = `${whole === '0' ? '' : whole}${trimmed ? `.${trimmed}` : ''}`;
+    return shown === '' ? null : shown;
+  }
+
+  private scientificNumberText(abs: number, room: number): string | null {
+    const decimals = Math.min(4, room - 6);
+    if (decimals < 1) return null;
+    const [mantissa, exponent] = abs.toExponential(14).split('e');
+    const digits = mantissa.replace('.', '');
+    let kept = BigInt(digits.slice(0, decimals + 1));
+    if (Number(digits[decimals + 1]) >= 5) kept += 1n;
+    let power = Number(exponent);
+    let text = kept.toString();
+    if (text.length > decimals + 1) { text = text.slice(0, decimals + 1); power += 1; }
+    const magnitude = Math.abs(power);
+    return `${text[0]}.${text.slice(1)}E${power < 0 ? '-' : '+'}${magnitude < 10 ? `0${magnitude}` : magnitude}`;
   }
 
   private isNumericColumn(result: ResultSet, index: number): boolean {

@@ -984,7 +984,7 @@ export class OracleDatabase implements SqlCommandHost {
   }): void {
     const ip = args.osCtx.hostname === 'localhost' || args.osCtx.hostname === '127.0.0.1'
       ? '127.0.0.1' : '';
-    const proto = /@localhost$/i.test(args.osCtx.program) ? 'beq' : 'tcp';
+    const proto = /@localhost( \(TNS V1-V3\))?$/i.test(args.osCtx.program) ? 'beq' : 'tcp';
     const authType = args.role === 'SYSDBA' || args.role === 'SYSOPER' ? 'DATABASE'
       : args.authMethod === 'EXTERNAL' ? 'OS'
       : args.authMethod === 'GLOBAL' ? 'NETWORK' : 'DATABASE';

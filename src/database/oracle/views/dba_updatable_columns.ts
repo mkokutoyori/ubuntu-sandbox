@@ -24,9 +24,12 @@ function hasAggregate(query: SelectStatement): boolean {
 
 registerView({
   name: 'DBA_UPDATABLE_COLUMNS',
-  comment: 'Updatable columns of views',
+  comment: 'Updatable columns of tables and views',
   query({ storage }) {
     const rows: string[][] = [];
+    for (const table of storage.getAllTables()) {
+      for (const column of table.columns) rows.push([table.schema, table.name, column.name, 'YES', 'YES', 'YES']);
+    }
     for (const view of storage.getAllViews()) {
       const classification = classifyViewForDml(view, hasAggregate);
       const join = classifyJoinView(view, hasAggregate);

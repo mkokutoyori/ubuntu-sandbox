@@ -225,12 +225,14 @@ class ExpressionTyper {
       case 'Identifier':
         return this.identifierType(expr);
       case 'UnaryExpr':
+        if (expr.operator === 'PRIOR') return this.typeOf(expr.operand);
         return expr.operator === '-' || expr.operator === '+' ? numericResult([this.typeOf(expr.operand)]) : parseOracleType('BOOLEAN');
       case 'BinaryExpr':
         return expr.operator === '||' ? this.concatenationType([expr.left, expr.right], true) : this.binaryType(expr.operator, this.typeOf(expr.left), this.typeOf(expr.right));
       case 'CaseExpr':
         return this.caseType(expr);
       case 'CastExpr':
+        if (expr.validate !== undefined) return oracleNumber();
         return parseOracleType(expr.targetType.name, expr.targetType.precision, expr.targetType.scale, expr.targetType.lengthUnit);
       case 'SubqueryExpr':
         return this.scope.subqueryType(expr.query) ?? varchar2(MAX_VARCHAR2_BYTES);

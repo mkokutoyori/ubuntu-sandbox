@@ -90,6 +90,8 @@ const NUMERIC_ARGUMENTS: Readonly<Record<string, readonly number[]>> = {
 
 export const CONVERSION_ERROR_CODES: ReadonlySet<number> = new Set([1722, 1830, 1839, 1840, 1841, 1843, 1847, 1848, 1858, 1861, 1873, 1876, 1877, 1878, 1880, 1881, 1882, 1883, 1884]);
 
+const USERENV_ACCOUNT_IDS: Record<string, string> = { SESSION_USERID: 'SESSION_USER', CURRENT_USERID: 'CURRENT_USER', CURRENT_SCHEMAID: 'CURRENT_SCHEMA' };
+
 export class ScalarFunctionEvaluator {
   constructor(private readonly host: ScalarFunctionHost) {}
 
@@ -363,6 +365,8 @@ export class ScalarFunctionEvaluator {
         if (namespace === 'USERENV') {
           const session = this.host.getContext().session as { userenv?: (p: string) => unknown } | undefined;
           if (session?.userenv) {
+            const owner = USERENV_ACCOUNT_IDS[param];
+            if (owner !== undefined) return this.host.userId?.(String(session.userenv(owner))) ?? null;
             const value = session.userenv(param);
             return value === undefined ? null : value as string | number | null;
           }

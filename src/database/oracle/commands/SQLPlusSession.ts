@@ -79,6 +79,7 @@ export interface SQLPlusSettings {
   feedbackRows: number;
   feedbackOnly: boolean;
   timing: boolean;
+  time: boolean;
   heading: boolean;
   echo: boolean;
   verify: boolean;
@@ -148,6 +149,9 @@ const DEFAULT_MARKUP_LINES: readonly string[] = [
 const SEPARATOR_CHARACTER_REFUSED = /^[A-Za-z0-9\s]$/;
 
 const MAXIMUM_NEWPAGE = 999;
+const MAXIMUM_LINESIZE = 32767;
+const MAXIMUM_PAGESIZE = 50000;
+const MAXIMUM_NUMWIDTH = 128;
 
 const ERROR_BLOCK_END: readonly string[] = ['', ''];
 const ORACLE_ERROR_LINE = /^ORA-\d{5}:/;
@@ -325,6 +329,11 @@ function wrapWords(line: string, width: number): string[] {
   return out;
 }
 
+
+function endsWithContinuationMark(line: string): boolean {
+  return line.length > 1 && line.endsWith('-') && !line.trimStart().startsWith('--');
+}
+
 export class SQLPlusSession {
   private db: OracleDatabase;
   private executor: OracleExecutor | null = null;
@@ -491,6 +500,7 @@ export class SQLPlusSession {
       feedbackRows: 6,
       feedbackOnly: false,
       timing: false,
+      time: false,
       heading: true,
       echo: false,
       verify: true,
@@ -1116,12 +1126,17 @@ export class SQLPlusSession {
     this.separatedCommandPending = false;
     if (this.blockCommentOpen) return this.afterBlockComment(line.trim());
     if (this.settings.sqlprefix !== '' && line.startsWith(this.settings.sqlprefix)) return this.prefixedCommand(line.slice(this.settings.sqlprefix.length));
-    if (this.commandContinuation !== null && !this.plsqlMode && this.sqlBuffer.length === 0) {
+    if (this.commandContinuation !== null && !this.plsqlMode) {
       line = `${this.commandContinuation} ${line.trimEnd()}`;
       this.commandContinuation = null;
     }
     const trimmed = line.trim();
     const typedLine = line.trimEnd();
+
+    if (!this.plsqlMode && this.sqlBuffer.length > 0 && endsWithContinuationMark(typedLine)) {
+      this.commandContinuation = typedLine.slice(0, -1);
+      return { output: [], exit: false, needsMoreInput: true, prompt: SQL_CONTINUE_PROMPT };
+    }
 
     if (this.plsqlMode) {
       return this.handlePLSQLLine(trimmed, typedLine);
@@ -1162,7 +1177,7 @@ export class SQLPlusSession {
     const restricted = commandLineStart ? null : restrictedCommandLabel(trimmed, this.restrictLevel);
     if (restricted !== null) return this.ok([oracleError(ORACLE_ERRORS.SP2_0738, restricted)]);
 
-    if (trimmed.endsWith('-') && this.commands.some(command => command.matches(upper, trimmed))) {
+    if (endsWithContinuationMark(trimmed) && (this.commands.some(command => command.matches(upper, trimmed)) || this.isSqlStart(upper))) {
       this.commandContinuation = trimmed.slice(0, -1);
       return { output: [], exit: false, needsMoreInput: true, prompt: SQL_CONTINUE_PROMPT };
     }
@@ -2162,11 +2177,12 @@ export class SQLPlusSession {
         break;
       case 'LINESIZE': {
         const parsed = parseInt(value);
+        if (!isNaN(parsed) && (parsed < 1 || parsed > MAXIMUM_LINESIZE)) return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0267, 'linesize', value, 1, MAXIMUM_LINESIZE));
         this.settings.linesize = isNaN(parsed) ? 80 : parsed;
         break;
       }
       case 'PAGESIZE': {
-        const refusal = this.setInteger('pagesize', value, (setting) => { this.settings.pagesize = setting; });
+        const refusal = this.setInteger('pagesize', value, (setting) => { this.settings.pagesize = setting; }, 0, MAXIMUM_PAGESIZE);
         if (refusal) return refusal;
         break;
       }
@@ -2192,7 +2208,7 @@ export class SQLPlusSession {
         break;
       }
       case 'NUMWIDTH': {
-        const refusal = this.setInteger('numwidth', value, (setting) => { this.settings.numwidth = setting; });
+        const refusal = this.setInteger('numwidth', value, (setting) => { this.settings.numwidth = setting; }, 2, MAXIMUM_NUMWIDTH);
         if (refusal) return refusal;
         break;
       }
@@ -2218,6 +2234,11 @@ export class SQLPlusSession {
         this.settings.feedback = this.settings.feedbackRows > 0;
         if (this.executor) this.executor.updateContext({ feedback: this.settings.feedback });
         break;
+      case 'TIME': {
+        const refusal = this.setOnOff('time', value, (setting) => { this.settings.time = setting; });
+        if (refusal) return refusal;
+        break;
+      }
       case 'TIMING': {
         const refusal = this.setOnOff('timing', value, (setting) => {
           this.settings.timing = setting;
@@ -2419,8 +2440,9 @@ export class SQLPlusSession {
     return undefined;
   }
 
-  private setInteger(option: string, value: string, apply: (setting: number) => void): SQLPlusResult | undefined {
+  private setInteger(option: string, value: string, apply: (setting: number) => void, minimum?: number, maximum?: number): SQLPlusResult | undefined {
     if (!INTEGER_TEXT.test(value)) return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0268, option));
+    if (minimum !== undefined && maximum !== undefined && (Number(value) < minimum || Number(value) > maximum)) return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0267, option, value, minimum, maximum));
     apply(Number(value));
     return undefined;
   }
@@ -2542,6 +2564,7 @@ export class SQLPlusSession {
       case 'TAB': return [`tab ${onOff(this.settings.tab)}`];
       case 'TERMOUT': return [`termout ${onOff(this.settings.termout)}`];
       case 'TIME': return ['time OFF'];
+      case 'TIME': return [`time ${onOff(this.settings.time)}`];
       case 'TIMING': return [`timing ${onOff(this.settings.timing)}`];
       case 'TRIMOUT': return [`trimout ${onOff(this.settings.trimout)}`];
       case 'TRIMSPOOL': return [`trimspool ${onOff(this.settings.trimspool)}`];
@@ -3461,8 +3484,13 @@ export class SQLPlusSession {
 
   // ── Prompt ───────────────────────────────────────────────────────
 
+  private clockOfDay(): string {
+    const now = hostNowDate();
+    return [now.getHours(), now.getMinutes(), now.getSeconds()].map(part => String(part).padStart(2, '0')).join(':');
+  }
+
   getPrompt(): string {
-    return this.pendingReadPrompt() ?? (this.silent ? '' : this.settings.sqlprompt);
+    return this.pendingReadPrompt() ?? (this.silent ? '' : `${this.settings.time ? `${this.clockOfDay()} ` : ''}${this.settings.sqlprompt}`);
   }
 
   isConnected(): boolean {

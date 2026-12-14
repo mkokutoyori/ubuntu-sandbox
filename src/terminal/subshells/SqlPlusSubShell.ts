@@ -46,7 +46,7 @@ function captureOsContext(device: Equipment, host: SyncShellHost | null, launchi
     isDbaGroup: groups.includes('dba'),
     hostname,
     terminal: 'pts/0',
-    program: `sqlplus@${hostname}`,
+    program: `sqlplus@${hostname} (TNS V1-V3)`,
   };
 }
 

@@ -5793,3 +5793,22 @@ Also `create or replace package body` with an undefined identifier prints no `Er
 (see `[oracle-plsql-compile-checks]`). And two parsers read the trigger `FOLLOWS` clause (`OracleParser` and the regex in
 `OracleDatabase.createTrigger`); the second should be closed into the first. Not closed: the function-call evaluation has no frame
 stack to report.
+
+## [oracle-hierarchical-quirks] Three hierarchical-query answers of 19c not reproduced
+
+Measured on Oracle 19c 19.9 (ora19, battery b209):
+- `select lpad(' ', 2*(level-1)) || nm nm … connect by … order siblings by nm` answers ORA-00976: `nm` in ORDER SIBLINGS BY is
+  the select alias of an expression containing LEVEL. The simulator answers the tree.
+- `select * from dual, lateral (select 1 z from dual)` answers ORA-00918 (column ambiguously defined); the simulator answers a row.
+- `with t(n) as (select 1 from dual) search depth first by n set o select * from t` (SEARCH on a non-recursive element) answers
+  a result whose column is named `1` and has no `O`; the simulator names it `N`.
+Not closed: each needs the exact rule of the 19c name-resolution pass, which the three samples do not reveal.
+
+### [oracle-number-display-and-raw-function-results]
+Measured on 19c: `to_char(123456789012345678)` loses digits (JS double, 19c keeps 38); a NUMBER near 1E-130 prints `1.0000E-130` where 19c prints `1.000E-130`; `to_char(utl_raw.cast_to_raw('a'))` returns `61` where 19c answers ORA-00932 (the type of a function result is not RAW in `typeOfExpression`); `validate_conversion('abc' as varchar2)` without a size should be ORA-00906. Not closed: they need a decimal NUMBER representation and function return types.
+
+### [oracle-format-error-backtrace]
+Measured on 19c: inside an exception handler DBMS_UTILITY.FORMAT_ERROR_BACKTRACE returns "ORA-06512: at line N" lines (and "at "OWNER.UNIT", line N" for stored units); the simulator returns an empty string. FORMAT_ERROR_STACK is now real (the error text and a newline) but is still declared three times: PlsqlInterpreter, ScalarFunctionEvaluator and packageFunctions return '' for the SQL-side callers. Not closed: needs the PL/SQL call stack with line numbers.
+
+### [oracle-sqlplus-autotrace]
+Measured on SQL*Plus 19.9: `set autotrace off` and `show autotrace` ("autotrace OFF") are accepted; the simulator answers SP2-0158 unknown SET option "autotrace". `set autotrace on|traceonly [explain|statistics]` needs the PLUSTRACE role (SP2-0618/SP2-0611 without it) and the statistics block. Not closed.

@@ -137,6 +137,7 @@ export interface CastExpr extends ASTNode {
   expr: Expression;
   targetType: TypeSpec;
   conversionDefault?: Expression;
+  validate?: { format?: Expression; nlsParams?: Expression };
 }
 
 export interface SequenceExpr extends ASTNode {
@@ -288,6 +289,8 @@ export interface CTEDefinition extends ASTNode {
   name: string;
   columns?: string[];
   query: SelectStatement;
+  search?: { breadthFirst: boolean; keys: OrderByItem[]; setName: string; setOffset: number };
+  cycle?: { columns: string[]; columnOffsets: number[]; setName: string; markValue: Expression; defaultValue: Expression };
 }
 
 // ── Hierarchical Query (Oracle) ─────────────────────────────────────

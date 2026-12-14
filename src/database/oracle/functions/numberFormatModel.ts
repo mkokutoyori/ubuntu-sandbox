@@ -110,6 +110,7 @@ function analyse(rawModel: string): NumberModel {
       else result.integerSlots.push(ch);
     } else throw new OracleError(1481, 'invalid number format model');
   }
+  if (result.scientific && result.integerSlots.length + result.fractionSlots.length === 0) throw new OracleError(1481, 'invalid number format model');
   return result;
 }
 
