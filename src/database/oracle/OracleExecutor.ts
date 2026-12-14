@@ -4556,15 +4556,23 @@ export class OracleExecutor extends BaseExecutor {
     };
   }
 
-  private rejectSequenceIn(parts: unknown): void {
-    const find = (node: unknown): SequenceExpr | null => {
+  private findNodeOfType<T extends { type: string }>(parts: unknown, type: T['type']): T | null {
+    const find = (node: unknown): T | null => {
       if (node === null || typeof node !== 'object') return null;
       if (Array.isArray(node)) { for (const child of node) { const hit = find(child); if (hit !== null) return hit; } return null; }
-      if ((node as { type?: string }).type === 'SequenceExpr') return node as SequenceExpr;
+      if ((node as { type?: string }).type === type) return node as T;
       for (const [key, value] of Object.entries(node)) { if (key === 'position') continue; const hit = find(value); if (hit !== null) return hit; }
       return null;
     };
-    const sequence = find(parts);
+    return find(parts);
+  }
+
+  private rejectBindIn(parts: unknown): void {
+    if (this.findNodeOfType(parts, 'BindVariable') !== null) this.refuse(ORACLE_ERRORS.ORA_01027);
+  }
+
+  private rejectSequenceIn(parts: unknown): void {
+    const sequence = this.findNodeOfType<SequenceExpr>(parts, 'SequenceExpr');
     if (sequence === null) return;
     const qualifier = sequence.schema === undefined ? 0 : sequence.schema.length + 1;
     throw this.positionedFailure(sequence.position.offset + qualifier + sequence.sequenceName.length + 1, ORACLE_ERRORS.ORA_02287);
@@ -7301,6 +7309,7 @@ export class OracleExecutor extends BaseExecutor {
     const replacing = stmt.orReplace === true && this.storage.viewExists(schema, name);
     if (!replacing && this.schemaObjectNameUsed(schema, name)) throw new OracleError(955, 'name is already used by an existing object');
     this.rejectSequenceIn(stmt.query);
+    this.rejectBindIn(stmt.query);
     let queryText = this.serializeSelect(stmt.query);
     let compilationFailed = false;
     let compilationMessage = '';
