@@ -72,6 +72,7 @@ function logSequenceAliasRemoved(line: string): string {
   return /\bARCHIVELOG\b/i.test(line) ? line.replace(/\bLOGSEQ\b/gi, 'SEQUENCE') : line;
 }
 
+const QUOTED_TEXT = `(?:'[^']*'|"[^"]*")`;
 const STATEMENT_SYNONYMS: ReadonlyArray<readonly [RegExp, string]> = [
   [/^(LIST)\s+DEVICE\s+TYPE\s+DISK\s+(?=BACKUP)/i, '$1 '],
   [/^(REPORT)\s+DEVICE\s+TYPE\s+DISK\s+(?=\S)/i, '$1 '],
@@ -321,6 +322,7 @@ export class RmanCommandDispatcher {
                                                                    command: new BackupCommand('datafile')   },
       { pattern: /^BACKUP SPFILE(.*)$/i,                           command: new BackupCommand('spfile')     },
       { pattern: /^(BACKUP (?:RECOVERY AREA|DB_RECOVERY_FILE_DEST)(?:\s.*)?)$/i,   command: new BackupCommand('recoveryArea') },
+      { pattern: new RegExp(`^BACKUP BACKUPSET (ALL|\\d+(?:\\s*,\\s*\\d+)*|FROM TAG (?:'[^']+'|"[^"]+"|[\\w$#]+)|COMPLETED\\s+(?:(?:AFTER|BEFORE)\\s+${QUOTED_TEXT}|BETWEEN\\s+${QUOTED_TEXT}\\s+AND\\s+${QUOTED_TEXT}))((?:\\s+(?:NOT BACKED UP \\d+ TIMES|DELETE INPUT|FORMAT\\s+${QUOTED_TEXT}|TO DESTINATION\\s+${QUOTED_TEXT}))*)$`, 'i'), command: new BackupCommand('backupsets') },
       { pattern: /^BACKUP COPY OF DATABASE(.*)$/i,                 command: new BackupCommand('copyOfDatabase') },
       { pattern: /^BACKUP COPY OF DATAFILE (\d+(?:\s*,\s*\d+)*)(.*)$/i, command: new BackupCommand('copyOfDatafile') },
       { pattern: /^BACKUP COPY OF TABLESPACE ([\w$#]+(?:\s*,\s*[\w$#]+)*)(.*)$/i, command: new BackupCommand('copyOfTablespace') },

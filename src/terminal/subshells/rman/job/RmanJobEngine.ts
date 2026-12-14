@@ -61,6 +61,7 @@ import { parseSize } from '@/database/oracle/views/_fileSize';
 import { obsoleteSetsInRecoveryArea } from '../policy/ReclaimableBackups';
 import type { IRetentionPolicy } from '../policy/IRetentionPolicy';
 import { BackupKey } from '../values/BackupKey';
+import { completedWithin, parseCompletedClause } from '../core/completedTime';
 import { parseRmanTime } from '../core/completedTime';
 import { archivedLogTimeFailure, selectArchivedLogs, timesBackedUp, type ArchivedLogTimeError } from '../core/archivedLogRange';
 import { RMAN_ERRORS, rmanDatabaseNotMounted, OS_ERROR_NO_SUCH_FILE, rmanFailure, rmanBareMessage, rmanInstanceDown, rmanMessage, rmanStack } from '../core/RmanMessages';
@@ -258,6 +259,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (params.sectionSize !== undefined || params.splitPieces !== undefined) return this._doBackupSections(job, channelId, what);
     if (params.copies !== undefined) return this._doBackupCopies(job, channelId, what);
     if (params.what === 'recoveryArea') return this._doBackupRecoveryArea(job);
+    if (params.what === 'backupsets') return this._doBackupBackupsets(job, channelId);
     const deleteInput = params.deleteInput === 'true';
     const compressed = params.compressed === 'true';
     const encrypted  = params.encrypted  === 'true';
@@ -825,6 +827,65 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (!(rate > 0)) return { elapsedMs };
     const throttleMs = Math.ceil(bytes / rate) * 1000;
     return { elapsedMs: elapsedMs + throttleMs, throttleMs };
+  }
+
+  private _doBackupBackupsets(job: RmanJob, channelId: string): Result<void, RmanError> {
+    const params = job.params ?? {};
+    const snapshot = this._catalog.listAll();
+    if (snapshot.ok === false) return snapshot;
+    const say = (message: string): void => { this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'backup_backupsets', pct: 30, message }); };
+    const imageTypes: ReadonlySet<string> = new Set(['DATAFILECOPY', 'CONTROLFILECOPY']);
+    const backupSets = snapshot.value.sets.filter(set => !imageTypes.has(set.type));
+    const wantedKeys = params.keys === undefined ? undefined : params.keys.split(',').map(Number);
+    if (wantedKeys?.some(key => !backupSets.some(set => set.bsKey === key)) === true) return err(rmanStack(RMAN_ERRORS.RMAN_20215, RMAN_ERRORS.RMAN_06159));
+    const window = params.completed === undefined ? null : parseCompletedClause(params.completed, rmanNowMs(this._ctx));
+    const selected = backupSets.filter(set => (wantedKeys === undefined || wantedKeys.includes(set.bsKey))
+      && (params.fromTag === undefined || set.tag.label === params.fromTag.toUpperCase())
+      && (window === null || completedWithin(window, set.completionTime)));
+    if (selected.length === 0) {
+      say([NO_BACKUP_SET, 'backup cancelled because there are no files to backup'].join('\n'));
+      return ok(undefined);
+    }
+    const copyNumbers = (set: BackupSet): number[] => [...new Set(set.pieces.filter(piece => piece.status === 'AVAILABLE').map(piece => piece.key.copy))].sort((a, b) => a - b);
+    const threshold = params.notBackedUpNTimes === undefined ? undefined : Number(params.notBackedUpNTimes);
+    const skipped = threshold === undefined ? [] : selected.filter(set => copyNumbers(set).length >= threshold);
+    if (skipped.length > 0) say(skipped.map(set => `skipping backup set key ${set.bsKey}; already backed up ${copyNumbers(set).length} time(s)`).join('\n'));
+    for (const set of selected.filter(candidate => !skipped.includes(candidate))) {
+      const copies = copyNumbers(set);
+      const sources = set.pieces.filter(piece => piece.status === 'AVAILABLE' && piece.key.copy === copies[0]).sort((a, b) => a.key.bpKey - b.key.bpKey);
+      const added: BackupSet['pieces'][number][] = [];
+      for (const [index, source] of sources.entries()) {
+        const target = this._resolvePath(params.format, set.tag, 'backupset-copy', index + 1, undefined, copies.length + 1, params.destination);
+        const missing = this._missingDestination(params.destination, 'backup piece');
+        if (missing !== null) return missing;
+        say([
+          `channel ${channelId}: input backup set: count=${set.bsKey}, stamp=${oracleStamp(set.completionTime)}, piece=${index + 1}`,
+          `channel ${channelId}: starting piece ${index + 1} at ${formatOracleDate(rmanWall(this._ctx))}`,
+          `channel ${channelId}: backup piece ${source.path}`,
+        ].join('\n'));
+        const body = this._ctx.vfs.readFile(source.path);
+        const written = this._ctx.vfs.writeFile(target, body.ok ? body.value : new Uint8Array(0), source.sizeBytes);
+        if (!written.ok) return written;
+        const elapsedMs = simulateBackupElapsedMs(source.sizeBytes);
+        this._ctx.spendHostTime?.(elapsedMs);
+        added.push(Object.freeze({ ...source, key: BackupKey.nextCopy(set.bsKey, copies.length + 1), path: target, completionTime: rmanNowMs(this._ctx) }));
+        say([
+          `piece handle=${target} comment=NONE`,
+          `channel ${channelId}: finished piece ${index + 1} at ${formatOracleDate(rmanWall(this._ctx))}`,
+          `channel ${channelId}: backup piece complete, elapsed time: ${formatElapsed(elapsedMs)}`,
+        ].join('\n'));
+      }
+      if (params.deleteInput === 'true') {
+        for (const piece of set.pieces) {
+          this._ctx.vfs.deleteFile(piece.path);
+          this._bus.emit({ type: 'BACKUP_PIECE_DELETED', jobId: job.id, path: piece.path, bpKey: piece.key.bpKey, stamp: oracleStamp(piece.completionTime) });
+        }
+        this._catalog.recordBackupSet(Object.freeze({ ...set, pieces: Object.freeze(added) }));
+      } else {
+        this._catalog.recordBackupSet(Object.freeze({ ...set, pieces: Object.freeze([...set.pieces, ...added]) }));
+      }
+    }
+    return ok(undefined);
   }
 
   private _doBackupRecoveryArea(job: RmanJob): Result<void, RmanError> {
