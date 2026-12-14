@@ -100,3 +100,7 @@ export function rmanChecksSyntaxOnly(args: readonly string[]): boolean {
 export function rmanUsesNoCatalog(args: readonly string[]): boolean {
   return args.some(argument => argument.toLowerCase() === 'nocatalog');
 }
+
+export function rmanNumbersMessages(args: readonly string[]): boolean {
+  return args.some(argument => argument.toLowerCase() === 'msgno');
+}
