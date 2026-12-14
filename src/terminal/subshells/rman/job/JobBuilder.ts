@@ -274,8 +274,9 @@ export const JobBuilder = {
     ], params);
   },
 
-  backupCopies(opts: { scope: 'database' | 'datafile' | 'tablespace' | 'all' | 'name' | 'controlfile'; fileNos?: ReadonlyArray<number>; tablespaces?: ReadonlyArray<string>; copyPath?: string; tag?: string; format?: string }): RmanJob {
+  backupCopies(opts: { scope: 'database' | 'datafile' | 'tablespace' | 'all' | 'name' | 'controlfile'; fileNos?: ReadonlyArray<number>; tablespaces?: ReadonlyArray<string>; copyPath?: string; copyPaths?: ReadonlyArray<string>; tag?: string; format?: string }): RmanJob {
     const params: Record<string, string> = { copies: opts.scope };
+    if (opts.copyPaths !== undefined) params.copyPaths = opts.copyPaths.join('\n');
     if (opts.fileNos) params.fileNo = opts.fileNos.join(',');
     if (opts.tablespaces) params.tablespace = opts.tablespaces.join(',');
     if (opts.copyPath !== undefined) params.copyPath = opts.copyPath;
@@ -284,8 +285,9 @@ export const JobBuilder = {
     return _make('BACKUP_DATABASE', [], params);
   },
 
-  backupBackupsets(opts: { keys?: ReadonlyArray<number>; fromTag?: string; completed?: string; notBackedUpNTimes?: number; deleteInput?: boolean; format?: string; destination?: string }): RmanJob {
+  backupBackupsets(opts: { keys?: ReadonlyArray<number>; fromTag?: string; completed?: string; notBackedUpNTimes?: number; deleteInput?: boolean; format?: string; destination?: string; fraOnly?: boolean }): RmanJob {
     const params: Record<string, string> = { what: 'backupsets' };
+    if (opts.fraOnly) params.fraOnly = 'true';
     if (opts.keys !== undefined) params.keys = opts.keys.join(',');
     if (opts.fromTag !== undefined) params.fromTag = opts.fromTag;
     if (opts.completed !== undefined) params.completed = opts.completed;
@@ -297,8 +299,9 @@ export const JobBuilder = {
   },
 
   /** BACKUP RECOVERY AREA — sauve toute la FRA (FULL+archives+CF). */
-  backupRecoveryArea(opts: { tag?: string; format?: string } = {}): RmanJob {
+  backupRecoveryArea(opts: { tag?: string; format?: string; destination?: string } = {}): RmanJob {
     const params: Record<string, string> = { what: 'recoveryArea' };
+    if (opts.destination !== undefined) params.destination = opts.destination;
     if (opts.tag)    params.tag    = opts.tag;
     if (opts.format) params.format = opts.format;
     return _make('BACKUP_DATABASE', [], params);

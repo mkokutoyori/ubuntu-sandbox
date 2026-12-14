@@ -217,11 +217,6 @@ export class BackupCommand implements IRmanCommand<void> {
         break;
       }
       case 'recoveryArea': {
-        const snapshot = cmdCtx.catalog.listAll();
-        if (snapshot.ok === false) return snapshot;
-        if ((cmdCtx.ctx.getArchivedLogs?.() ?? []).length > 0 || snapshot.value.sets.some(set => set.type !== 'CONTROLFILECOPY')) {
-          return err(rmanFailure(RMAN_ERRORS.RMAN_01009_UNKNOWN_COMMAND, all.trim()));
-        }
         result = run(JobBuilder.backupRecoveryArea(opts));
         break;
       }

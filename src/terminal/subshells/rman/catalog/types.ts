@@ -61,6 +61,7 @@ export interface BackupSet {
   readonly keepForever?:   boolean;
   readonly keepUntilMs?:   number;
   readonly keepLogs?:      boolean;
+  readonly sourceCopies?:  readonly string[];
 }
 
 export interface CatalogSnapshot {
