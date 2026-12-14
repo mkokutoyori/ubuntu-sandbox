@@ -259,7 +259,6 @@ export class OracleDatabase implements SqlCommandHost {
    */
   private resolveDefaultRoles(username: string): string[] {
     return this.securityEngine.privileges.getGrantedRoles(username)
-      .filter(r => this.catalog.getRolePassword(r) === undefined)
       .filter(r => this.catalog.isDefaultRole(username, r));
   }
 

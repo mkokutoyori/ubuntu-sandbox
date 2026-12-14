@@ -42,6 +42,8 @@ export interface UserAdminDeps {
   getSessionId: () => number;
 }
 
+const PASSWORD_VERIFIER = /^(?:[0-9A-F]{16}|S:[0-9A-F]{60}|T:[0-9A-F]{160})(?:;(?:[0-9A-F]{16}|S:[0-9A-F]{60}|T:[0-9A-F]{160}))*$/;
+
 export class UserAdminExecutor {
   constructor(private readonly deps: UserAdminDeps) {}
 
@@ -75,6 +77,7 @@ export class UserAdminExecutor {
     this.privileges.requireSystemPrivilege('CREATE USER');
     const catalog = this.catalog;
     if (stmt.username.toUpperCase() === 'PUBLIC') throw new OracleError(1935, 'missing or invalid user name');
+    if (stmt.passwordByHash === true && !PASSWORD_VERIFIER.test(stmt.password ?? '')) throw oracleFailure(ORACLE_ERRORS.ORA_02153);
     if (stmt.username === '' || stmt.password === '') throw oracleFailure(ORACLE_ERRORS.ORA_01741);
     const profileName = (stmt.profile || 'DEFAULT').toUpperCase();
     if (stmt.profile && !catalog.profileExists(profileName)) {
@@ -89,7 +92,7 @@ export class UserAdminExecutor {
     // Reject weak passwords up-front when the chosen profile carries a
     // PASSWORD_VERIFY_FUNCTION. Real Oracle calls the verifier before
     // creating the row, so the user is never persisted.
-    if (authType === 'PASSWORD' && stmt.password) {
+    if (authType === 'PASSWORD' && stmt.password && stmt.passwordByHash !== true) {
       const verifierError = catalog.getSecurityEngine()?.verifyPasswordForProfile(username, stmt.password, profileName);
       if (verifierError) throw new OracleError(28003, verifierError.replace(/^ORA-28003:\s*/, ''));
     }
@@ -108,7 +111,7 @@ export class UserAdminExecutor {
     });
     if (authType === 'PASSWORD' && stmt.password) {
       catalog.setPassword(username, stmt.password);
-      catalog.getSecurityEngine()?.passwords.setPassword(username, stmt.password);
+      if (stmt.passwordByHash !== true) catalog.getSecurityEngine()?.passwords.setPassword(username, stmt.password);
     }
     if ((authType === 'GLOBAL' || authType === 'EXTERNAL') && stmt.externalName) {
       catalog.setExternalName(username, stmt.externalName);
@@ -135,6 +138,7 @@ export class UserAdminExecutor {
       throw new OracleError(1918, `user '${username}' does not exist`);
     }
 
+    if (stmt.passwordByHash === true && !PASSWORD_VERIFIER.test(stmt.password ?? '')) throw oracleFailure(ORACLE_ERRORS.ORA_02153);
     if (stmt.password === '') throw oracleFailure(ORACLE_ERRORS.ORA_01741);
 
     // Users may always alter their own password; any other ALTER USER needs ALTER USER priv.
@@ -199,6 +203,7 @@ export class UserAdminExecutor {
       this.emitUserActivity(username, 'UNLOCKED', { by: 'ALTER USER' });
     }
     if (stmt.passwordExpire) {
+      if (user !== undefined && user.authenticationType !== 'PASSWORD') throw oracleFailure(ORACLE_ERRORS.ORA_28010);
       engine?.passwords.expirePassword(username);
       this.emitUserActivity(username, 'PASSWORD_EXPIRED', {});
       // Do NOT set accountStatus here — dbaUsers() derives the combined status
@@ -231,6 +236,7 @@ export class UserAdminExecutor {
     }
     if (stmt.proxy) {
       const proxyName = stmt.proxy.proxy.toUpperCase();
+      if (username === 'SYS' || proxyName === 'SYS') throw oracleFailure(ORACLE_ERRORS.ORA_28154, 'SYS');
       if (!catalog.userExists(proxyName)) {
         throw new OracleError(1918, `user '${proxyName}' does not exist`);
       }

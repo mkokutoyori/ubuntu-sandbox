@@ -553,7 +553,7 @@ describe('9. ALTER USER — every realistic alteration', () => {
     // Identification mutations.
     { sql: 'ALTER USER alice IDENTIFIED BY "NewPass1#";',                                                       want: /User altered\./i },
     { sql: 'ALTER USER alice IDENTIFIED BY "Replace1#" REPLACE "NewPass1#";',                                   want: /User altered\./i },
-    { sql: "ALTER USER frank IDENTIFIED BY VALUES 'S:F1A0B2C3D4E5F60718293A4B5C6D7E8F9A0B1C2D3E4F50617283:HASH';", want: /User altered\./i },
+    { sql: "ALTER USER frank IDENTIFIED BY VALUES 'S:F1A0B2C3D4E5F6071829F1A0B2C3D4E5F6071829F1A0B2C3D4E5F6071829';", want: /User altered\./i },
     // Account state mutations.
     { sql: 'ALTER USER bob ACCOUNT LOCK;',                                                                      want: /User altered\./i },
     { sql: 'ALTER USER bob ACCOUNT UNLOCK;',                                                                    want: /User altered\./i },

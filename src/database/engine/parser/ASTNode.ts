@@ -709,6 +709,7 @@ export interface CreateUserStatement extends ASTNode {
   type: 'CreateUserStatement';
   username: string;
   password?: string;
+  passwordByHash?: boolean;
   /** EXTERNAL: OS-authenticated; GLOBAL: directory-authenticated. */
   authenticationKind?: 'NONE' | 'PASSWORD' | 'EXTERNAL' | 'GLOBAL';
   /** Distinguished name for GLOBAL auth (IDENTIFIED GLOBALLY AS '...'). */

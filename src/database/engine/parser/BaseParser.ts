@@ -1716,12 +1716,14 @@ export abstract class BaseParser {
     let password: string | undefined;
     let authenticationKind: 'NONE' | 'PASSWORD' | 'EXTERNAL' | 'GLOBAL' | undefined;
     let externalName: string | undefined;
+    let createPasswordByHash: boolean | undefined;
     if (this.matchKeyword('NO')) {
       this.expectKeyword('AUTHENTICATION');
       authenticationKind = 'NONE';
     } else if (this.matchKeyword('IDENTIFIED')) {
       if (this.matchKeyword('BY')) {
         authenticationKind = 'PASSWORD';
+        if (this.matchKeyword('VALUES')) createPasswordByHash = true;
         password = this.expectIdentifierOrString();
       } else if (this.matchKeyword('EXTERNALLY')) {
         authenticationKind = 'EXTERNAL';
@@ -1761,7 +1763,7 @@ export abstract class BaseParser {
       }
       else break;
     }
-    return { type: 'CreateUserStatement', position: pos, username, password, authenticationKind, externalName, defaultTablespace, temporaryTablespace, profile, accountLocked, passwordExpired, quota: quota.length > 0 ? quota : undefined };
+    return { type: 'CreateUserStatement', position: pos, username, password, passwordByHash: createPasswordByHash, authenticationKind, externalName, defaultTablespace, temporaryTablespace, profile, accountLocked, passwordExpired, quota: quota.length > 0 ? quota : undefined };
   }
 
   private parseQuotaSize(): string {

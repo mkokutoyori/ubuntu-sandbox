@@ -508,6 +508,9 @@ export const ORACLE_ERRORS = {
   /** Role does not exist */
   ORA_01700: 'ORA-01700: duplicate username in list',
   ORA_01741: 'ORA-01741: illegal zero-length identifier',
+  ORA_02153: 'ORA-02153: invalid VALUES password string',
+  ORA_28010: 'ORA-28010: cannot expire external users, global users, or users with no authentication method',
+  ORA_28154: "ORA-28154: Proxy user may not act as client '%s'",
   ORA_01951: 'ORA-01951: ROLE \'%s\' not granted to \'%s\'',
   ORA_01952: 'ORA-01952: system privileges not granted to \'%s\'',
   ORA_01955: "ORA-01955: DEFAULT ROLE '%s' not granted to user",
