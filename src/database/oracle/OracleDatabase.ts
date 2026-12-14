@@ -2854,7 +2854,7 @@ export class OracleDatabase implements SqlCommandHost {
     let enabled = true;
     const follows: Array<{ schema?: string; name: string }> = [];
     for (;;) {
-      const followsClause = /^FOLLOWS\s+((?:"?\w+"?\.)?"?\w+"?(?:\s*,\s*(?:"?\w+"?\.)?"?\w+"?)*)\s*/i.exec(body);
+      const followsClause = /^FOLLOWS\s+((?:"?[\w$#]+"?\.)?"?[\w$#]+"?(?:\s*,\s*(?:"?[\w$#]+"?\.)?"?[\w$#]+"?)*)\s*/i.exec(body);
       const stateClause = /^(ENABLE|DISABLE)\b\s*/i.exec(body);
       if (followsClause) {
         for (const item of followsClause[1].split(',')) {
