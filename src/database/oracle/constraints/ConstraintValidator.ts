@@ -77,7 +77,7 @@ export class ConstraintValidator {
       if (constraint.type === 'NOT_NULL' || constraint.type === 'PRIMARY_KEY') {
         for (const colName of constraint.columns) {
           const colIdx = tableMeta.columns.findIndex(c => c.name === colName);
-          if (colIdx >= 0 && row[colIdx] === null) {
+          if (colIdx >= 0 && row[colIdx] === null && !(constraint.validated === false && excludeRow !== undefined && excludeRow[colIdx] === null)) {
             throw excludeRow !== undefined
               ? new OracleError(1407, `cannot update ("${schema}"."${tableName}"."${colName}") to NULL`)
               : new OracleError(1400, `cannot insert NULL into ("${schema}"."${tableName}"."${colName}")`);

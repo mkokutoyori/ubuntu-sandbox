@@ -90,7 +90,7 @@ export function tableColumnRecords(storage: import('../OracleStorage').OracleSto
       const invisible = c.invisible === true;
       const virtual = c.virtual !== undefined;
       const notNull = !c.dataType.nullable || t.constraints.some(k =>
-        (k.type === 'NOT_NULL' && k.columns.length === 1 && k.columns[0] === c.name)
+        (k.type === 'NOT_NULL' && k.validated !== false && k.columns.length === 1 && k.columns[0] === c.name)
         || (k.type === 'PRIMARY_KEY' && k.columns.includes(c.name)));
       const name = c.dataType.name.toUpperCase();
       const isNumber = name === 'NUMBER' || name === 'FLOAT';
