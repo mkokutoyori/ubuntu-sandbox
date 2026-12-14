@@ -62,6 +62,7 @@ export class BackupCommand implements IRmanCommand<void> {
     }
     const clauseCopies = copiesOf(all) ?? cmdCtx.setBackupCopies?.value;
     if (clauseCopies !== undefined && DUPLEX_MODES.has(this.mode) && (clauseCopies < 1 || clauseCopies > 4)) return engine.run(JobBuilder.refused(JobBuilder.backupDatabase({}), rmanMessage(RMAN_ERRORS.RMAN_06411, String(clauseCopies))));
+    if (opts.destination !== undefined && opts.format !== undefined) return engine.run(JobBuilder.refused(JobBuilder.backupDatabase({}), rmanMessage(RMAN_ERRORS.RMAN_06018, 'DFORMAT2')));
     if (filesPerSetClauses > 1) return engine.run(JobBuilder.refused(JobBuilder.backupDatabase({}), rmanMessage(RMAN_ERRORS.RMAN_06018, 'FPERSET')));
     if (filesPerSetClauses > 0 && opts.asCopy) return engine.run(JobBuilder.refused(JobBuilder.backupDatabase({}), RMAN_ERRORS.RMAN_06580));
     if (this.notBackedUpFromArg0) {
@@ -114,10 +115,11 @@ export class BackupCommand implements IRmanCommand<void> {
     const duplexed = (job: RmanJob): RmanJob => (duplex > 1 ? JobBuilder.withDuplex(job, duplex, opts.formats ?? []) : job);
     const grouped = (job: RmanJob): RmanJob => (filesPerSet !== undefined && filesPerSet > 0 && SET_GROUPING_MODES.has(this.mode) ? JobBuilder.withFilesPerSet(job, filesPerSet) : job);
     const throttled = (job: RmanJob): RmanJob => (rate !== undefined && !opts.asCopy ? JobBuilder.withRate(job, rate) : job);
-    const run = (job: RmanJob): Result<void, RmanError> => engine.run(throttled(duplexed(grouped(sectioned(sized(keepsLogs || systemSet ? JobBuilder.withBanner(job, { start: true, finish: false }) : leadingControlfile ? JobBuilder.withBanner(JobBuilder.continuingSet(job), { start: false, finish: true }) : job))))));
+    const placed = (job: RmanJob): RmanJob => (opts.destination === undefined ? job : JobBuilder.withDestination(job, opts.destination));
+    const run = (job: RmanJob): Result<void, RmanError> => engine.run(placed(throttled(duplexed(grouped(sectioned(sized(keepsLogs || systemSet ? JobBuilder.withBanner(job, { start: true, finish: false }) : leadingControlfile ? JobBuilder.withBanner(JobBuilder.continuingSet(job), { start: false, finish: true }) : job)))))));
     if (leadingControlfile) {
       opts.tag ??= RmanTag.generate(rmanWall(cmdCtx.ctx)).label;
-      const first = engine.run(JobBuilder.withBanner(JobBuilder.backupControlfile({ tag: opts.tag, format: opts.format }), { start: true, finish: false }));
+      const first = engine.run(placed(JobBuilder.withBanner(JobBuilder.backupControlfile({ tag: opts.tag, format: opts.format }), { start: true, finish: false })));
       if (!first.ok || engine.lastRunFailed()) return first;
     }
     let result: Result<void, RmanError>;
@@ -244,7 +246,7 @@ export class BackupCommand implements IRmanCommand<void> {
       if (!succeeded || this._newestDatafileSetKey(cmdCtx) === datafileSetsBefore) return result;
       const snapshot = cmdCtx.catalog.listAll();
       const main = snapshot.ok ? [...snapshot.value.sets].reverse().find(set => set.datafiles.length > 0) : undefined;
-      const companion = engine.run(JobBuilder.withBanner(JobBuilder.backupControlfile({ tag: opts.tag ?? main?.tag.label, format: opts.format, withSpfile: true, continuesSet: true }), { start: false, finish: true }));
+      const companion = engine.run(placed(JobBuilder.withBanner(JobBuilder.backupControlfile({ tag: opts.tag ?? main?.tag.label, format: opts.format, withSpfile: true, continuesSet: true }), { start: false, finish: true })));
       if (!companion.ok) return companion;
     }
 
@@ -282,14 +284,15 @@ export class BackupCommand implements IRmanCommand<void> {
     if (snapshot.ok === false) return err(snapshot.error);
     const main = [...snapshot.value.sets].reverse().find(set => set.datafiles.length > 0);
     const common = { tag: opts.tag ?? main?.tag.label, keepUntilTime: opts.keepUntilTime, keepLogs: opts.keepLogs };
+    const placed = (job: RmanJob): RmanJob => (opts.destination === undefined ? job : JobBuilder.withDestination(job, opts.destination));
     if (opts.keepLogs === 'required') {
       const fromScn = main === undefined ? undefined : Math.min(...main.datafiles.map(file => file.ckpScn.value));
-      const logs = cmdCtx.engine.run(JobBuilder.withBanner(JobBuilder.backupArchivelog({ ...common, archiveCurrent: true, fromScn }), { start: false, finish: false }));
+      const logs = cmdCtx.engine.run(placed(JobBuilder.withBanner(JobBuilder.backupArchivelog({ ...common, archiveCurrent: true, fromScn }), { start: false, finish: false })));
       if (!logs.ok) return logs;
     }
-    const spfile = cmdCtx.engine.run(JobBuilder.withBanner(JobBuilder.backupSpfile(common), { start: false, finish: false }));
+    const spfile = cmdCtx.engine.run(placed(JobBuilder.withBanner(JobBuilder.backupSpfile(common), { start: false, finish: false })));
     if (!spfile.ok) return spfile;
-    return cmdCtx.engine.run(JobBuilder.withBanner(JobBuilder.backupControlfile(common), { start: false, finish: true }));
+    return cmdCtx.engine.run(placed(JobBuilder.withBanner(JobBuilder.backupControlfile(common), { start: false, finish: true })));
   }
 }
 
@@ -299,7 +302,7 @@ const KEEP_COMPANION_MODES: ReadonlySet<BackupMode> = new Set<BackupMode>([
 
 /** Parse optional clauses from the trailing text of a BACKUP command. */
 export interface BackupOptions {
-  tag?: string; format?: string; deleteInput?: boolean;
+  tag?: string; format?: string; destination?: string; deleteInput?: boolean;
   compressed?: boolean; fromScn?: number;
   keepForever?: boolean; keepUntilTime?: string; keepLogs?: 'required' | 'none';
   cumulative?: boolean; maxPieceSize?: number;
@@ -353,6 +356,8 @@ export function parseBackupOptions(text: string): BackupOptions {
     out.format = formats[0];
     out.formats = formats;
   }
+  const destinationMatch = text.match(/\bTO\s+DESTINATION\s+(?:'([^']*)'|"([^"]*)")/i);
+  if (destinationMatch) out.destination = destinationMatch[1] ?? destinationMatch[2];
   if (/\bDELETE\s+INPUT\b/i.test(text)) out.deleteInput = true;
   if (/\bCOMPRESSED\b/i.test(text))     out.compressed = true;
   const scnMatch = text.match(/\bFROM\s+SCN\s+(\d+)/i);

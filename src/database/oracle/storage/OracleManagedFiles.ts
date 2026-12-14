@@ -8,6 +8,9 @@ export type OmfBackupKind =
   | 'datafile-incremental-1'
   | 'archivelog'
   | 'controlfile-spfile'
+  | 'controlfile'
+  | 'spfile'
+  | 'datafile-copy'
   | 'autobackup';
 
 const OMF_TYPE_CODE: Readonly<Record<OmfBackupKind, string>> = Object.freeze({
@@ -16,6 +19,9 @@ const OMF_TYPE_CODE: Readonly<Record<OmfBackupKind, string>> = Object.freeze({
   'datafile-incremental-1': 'nnnd1',
   'archivelog':             'annnn',
   'controlfile-spfile':     'ncsnf',
+  'controlfile':            'ncnnf',
+  'spfile':                 'nnsnf',
+  'datafile-copy':          'df',
   'autobackup':             's',
 });
 
@@ -25,6 +31,9 @@ const OMF_CATEGORY: Readonly<Record<OmfBackupKind, string>> = Object.freeze({
   'datafile-incremental-1': 'backupset',
   'archivelog':             'backupset',
   'controlfile-spfile':     'backupset',
+  'controlfile':            'backupset',
+  'spfile':                 'backupset',
+  'datafile-copy':          'datafile',
   'autobackup':             'autobackup',
 });
 
@@ -60,4 +69,14 @@ export function omfBackupPiecePath(
 ): string {
   const directory = omfDatedDirectory(recoveryFileDest, dbUniqueName, kind, at);
   return `${directory}/o1_mf_${OMF_TYPE_CODE[kind]}_${label}_${unique}_.bkp`;
+}
+
+export function omfDatafileCopyPath(
+  recoveryFileDest: string,
+  dbUniqueName: string,
+  tablespace: string,
+  unique: string = omfUniqueString(),
+): string {
+  const root = recoveryFileDest.replace(/\/+$/, '');
+  return `${root}/${dbUniqueName.toUpperCase()}/${OMF_CATEGORY['datafile-copy']}/o1_mf_${tablespace.toLowerCase()}_${unique}_.dbf`;
 }

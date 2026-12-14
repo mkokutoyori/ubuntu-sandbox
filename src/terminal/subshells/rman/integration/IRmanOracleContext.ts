@@ -65,6 +65,7 @@ export interface VfsAdapter {
   deleteFile(path: string):                  Result<void, RmanError>;
   availableBytes():                          number;
   ensureDirectory?(path: string):            Result<void, RmanError>;
+  directoryExists?(path: string):            boolean;
   listFilesRecursively?(dir: string):        ReadonlyArray<string>;
 }
 

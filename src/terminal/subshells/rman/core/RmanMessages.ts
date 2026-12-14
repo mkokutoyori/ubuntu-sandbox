@@ -249,3 +249,5 @@ export function rmanInstanceDown(withChannelFailure: boolean): RmanError {
 export function rmanDatabaseNotMounted(): RmanError {
   return rmanStack(ORACLE_ERRORS.ORA_01507);
 }
+
+export const OS_ERROR_NO_SUCH_FILE = 'Linux-x86_64 Error: 2: No such file or directory';

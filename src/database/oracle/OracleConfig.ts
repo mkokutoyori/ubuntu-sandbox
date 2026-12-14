@@ -631,6 +631,8 @@ export const ORACLE_ERRORS = {
   ORA_19566: 'ORA-19566: exceeded limit of %s corrupt blocks for file %s',
   ORA_19804: 'ORA-19804: cannot reclaim %s bytes disk space from %s limit',
   ORA_19809: 'ORA-19809: limit exceeded for recovery files',
+  ORA_01262: 'ORA-01262: Stat failed on a file destination directory',
+  ORA_01264: 'ORA-01264: Unable to create %s file name',
   ORA_27037: 'ORA-27037: unable to obtain file status',
   ORA_27038: 'ORA-27038: created file already exists',
   ORA_27101: 'ORA-27101: shared memory realm does not exist',
