@@ -394,8 +394,14 @@ export function databaseNameStrayError(statement: string): RmanError | null {
   return wordError(head[3], list, head[0].length - head[3].length + 1);
 }
 
+export function catalogTagError(statement: string): RmanError | null {
+  const text = statement.trim().replace(/;$/, '');
+  const head = /^CATALOG\s+(?:BACKUPPIECE|CONTROLFILECOPY)\s+'[^']+'(?:\s*,\s*'[^']+')*\s+(TAG)\b/i.exec(text);
+  return head === null ? null : wordError(head[1], 'comma, ;', head[0].length - head[1].length + 1);
+}
+
 export function statementGateError(statement: string): RmanError | null {
-  return allocateChannelOptionError(statement) ?? databaseNameStrayError(statement) ?? listScopeStrayError(statement) ?? controlfileCopyKeywordError(statement) ?? blockrecoverTailError(statement) ?? validateSectionTailError(statement) ?? showTrailingError(statement) ?? configureSyntaxError(statement) ?? untilClauseError(statement) ?? backupStrayWordError(statement) ?? strayWordAfterPrefixError(statement);
+  return catalogTagError(statement) ?? allocateChannelOptionError(statement) ?? databaseNameStrayError(statement) ?? listScopeStrayError(statement) ?? controlfileCopyKeywordError(statement) ?? blockrecoverTailError(statement) ?? validateSectionTailError(statement) ?? showTrailingError(statement) ?? configureSyntaxError(statement) ?? untilClauseError(statement) ?? backupStrayWordError(statement) ?? strayWordAfterPrefixError(statement);
 }
 
 function withoutWords(error: RmanError, words: readonly string[]): RmanError {
