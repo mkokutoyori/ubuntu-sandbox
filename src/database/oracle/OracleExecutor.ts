@@ -7391,6 +7391,7 @@ export class OracleExecutor extends BaseExecutor {
 
   defineTrigger(draft: TriggerMeta, follows?: Array<{ schema?: string; name: string }>): ResultSet {
     const { schema, name } = draft;
+    if (draft.tableSchema === 'SYS') this.refuse(ORACLE_ERRORS.ORA_04089);
     if (!this.storage.tableExists(draft.tableSchema, draft.tableName) && !this.storage.viewExists(draft.tableSchema, draft.tableName)) this.refuse(ORACLE_ERRORS.ORA_00942);
     const written = draft.sourceText;
     const header = written === undefined ? undefined

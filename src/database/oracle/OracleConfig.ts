@@ -290,6 +290,7 @@ export const ORACLE_ERRORS = {
   ORA_02275: 'ORA-02275: such a referential constraint already exists in the table',
   ORA_02264: 'ORA-02264: name already used by an existing constraint',
   ORA_02297: 'ORA-02297: cannot disable constraint (%s.%s) - dependencies exist',
+  ORA_04089: 'ORA-04089: cannot create triggers on objects owned by SYS',
   ORA_02293: 'ORA-02293: cannot validate (%s) - check constraint violated',
   ORA_02296: 'ORA-02296: cannot enable (%s) - null values found',
   ORA_02298: 'ORA-02298: cannot validate (%s) - parent keys not found',

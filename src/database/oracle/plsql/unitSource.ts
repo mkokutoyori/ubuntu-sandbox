@@ -77,32 +77,52 @@ function positionOf(offset: number, lineStarts: readonly number[]): { line: numb
   return { line: line + 1, position: offset - lineStarts[line] + 1 };
 }
 
-function unknownColumn(sql: string, table: string[]): { name: string; offset: number } | null {
+const WHERE_WORDS = new Set(['AND', 'OR', 'NOT', 'IN', 'IS', 'NULL', 'LIKE', 'BETWEEN', 'EXISTS', 'ANY', 'ALL', 'TRUE', 'FALSE', 'DATE', 'TIMESTAMP', 'INTERVAL', 'CASE', 'WHEN', 'THEN', 'ELSE', 'END', 'ESCAPE', 'FOR', 'UPDATE', 'NOWAIT', 'SKIP', 'LOCKED', 'DAY', 'MONTH', 'YEAR', 'HOUR', 'MINUTE', 'SECOND', 'TO', 'DUAL']);
+const COMPLEX_WHERE = /\b(?:SELECT|ORDER|GROUP|HAVING|CONNECT|START|UNION|MINUS|INTERSECT|FETCH|OFFSET)\b/i;
+
+function unknownWhereName(sql: string, known: ReadonlySet<string>, declared: ReadonlySet<string>): { name: string; offset: number } | null {
+  const where = /\bWHERE\b/i.exec(sql);
+  if (where === null) return null;
+  const start = where.index + where[0].length;
+  const masked = sql.slice(start).replace(/'(?:[^']|'')*'/g, quoted => ' '.repeat(quoted.length)).replace(/"[^"]*"/g, quoted => ' '.repeat(quoted.length));
+  if (COMPLEX_WHERE.test(masked)) return null;
+  for (const token of masked.matchAll(/(?<![\w$#.:"@])([A-Za-z_][\w$#]*)(?![\w$#]*\s*[.(@])/g)) {
+    const upper = token[1].toUpperCase();
+    if (WHERE_WORDS.has(upper) || PSEUDO_COLUMNS.has(upper) || PLSQL_PSEUDO_NAMES.has(upper) || known.has(upper) || declared.has(upper)) continue;
+    return { name: token[1], offset: start + token.index };
+  }
+  return null;
+}
+
+function unknownColumn(sql: string, table: string[], declared: ReadonlySet<string>): { name: string; offset: number } | null {
   const known = new Set(table);
-  const update = /^\s*UPDATE\s+(?:\w+\s*\.\s*)?\w+(?:\s+\w+)?\s+SET\s+([\s\S]*?)(?:\bWHERE\b|$)/i.exec(sql);
+  const update = /^\s*UPDATE\s+(?:[\w$#]+\s*\.\s*)?[\w$#]+(?:\s+[\w$#]+)?\s+SET\s+([\s\S]*?)(?:\bWHERE\b|$)/i.exec(sql);
   if (update !== null) {
-    for (const assignment of update[1].matchAll(/(?:^|,)\s*(\w+)\s*=/g)) {
+    for (const assignment of update[1].matchAll(/(?:^|,)\s*([\w$#]+)\s*=/g)) {
       if (!known.has(assignment[1].toUpperCase())) return { name: assignment[1], offset: update.index + update[0].indexOf(update[1]) + assignment.index + assignment[0].indexOf(assignment[1]) };
     }
-    return null;
+    return unknownWhereName(sql, known, declared);
   }
-  const select = /^\s*SELECT\s+([\w\s,]+?)\s+(?:INTO\s+[\w\s,.]+?\s+)?FROM\s+(?:\w+\s*\.\s*)?\w+(?:\s+\w+)?\s*(?:WHERE\b[\s\S]*)?$/i.exec(sql);
+  const select = /^\s*SELECT\s+([\w$#\s,]+?)\s+(?:INTO\s+[\w$#\s,.]+?\s+)?FROM\s+(?:[\w$#]+\s*\.\s*)?[\w$#]+(?:\s+[\w$#]+)?\s*(?:WHERE\b[\s\S]*)?$/i.exec(sql);
   if (select !== null && !/\b(?:JOIN|UNION|GROUP|ORDER|CONNECT)\b/i.test(sql)) {
-    for (const item of select[1].matchAll(/\w+/g)) {
+    for (const item of select[1].matchAll(/[\w$#]+/g)) {
       const upper = item[0].toUpperCase();
       if (upper === 'DISTINCT' || upper === 'ALL' || upper === 'AS' || PSEUDO_COLUMNS.has(upper) || /^\d/.test(upper) || known.has(upper)) continue;
       if (select[1].slice(0, item.index).trimEnd().match(/\w$/) !== null && !select[1].slice(0, item.index).trimEnd().endsWith(',')) continue;
       return { name: item[0], offset: select.index + select[0].indexOf(select[1]) + item.index };
     }
+    return unknownWhereName(sql, known, declared);
   }
   return null;
 }
 
-function staticSqlErrors(program: Block, sourceLines: readonly string[], relationExists: RelationCheck): PlsqlCompilationError[] {
+export function staticSqlErrors(program: Block, sourceLines: readonly string[], relationExists: RelationCheck): PlsqlCompilationError[] {
   const statements: string[] = [];
   staticSqlOfBlock(program, statements);
   const { text, lineStarts } = flatSource(sourceLines);
   const errors: PlsqlCompilationError[] = [];
+  const declared = new Set<string>();
+  declaredNames(program, declared);
   let cursor = 0;
   for (let sql of statements) {
     const needle = new RegExp(sql.trim().replace(/;+$/, '').split(/\s+/).map(word => (word === '\u0000FROM' ? '(?:INTO\\s+[\\w.,\\s]+?\\s+)?FROM' : word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))).join('\\s+'), 'i');
@@ -122,9 +142,9 @@ function staticSqlErrors(program: Block, sourceLines: readonly string[], relatio
       continue;
     }
     const first = references[0];
-    const columns = first === undefined ? null : relationExists.columns(first.qualifier, first.name);
+    const columns = first === undefined ? (/\bFROM\s+DUAL\b/i.test(found[0]) ? ['DUMMY'] : null) : relationExists.columns(first.qualifier, first.name);
     if (columns === null || /^\s*(?:INSERT|MERGE|DELETE)\b/i.test(sql)) continue;
-    const unknown = unknownColumn(found[0], columns);
+    const unknown = unknownColumn(found[0], columns, declared);
     if (unknown !== null) {
       const statement = positionOf(statementStart, lineStarts);
       errors.push(

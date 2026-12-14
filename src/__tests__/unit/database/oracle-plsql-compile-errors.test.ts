@@ -77,7 +77,7 @@ describe('PLS-00103 in anonymous blocks and triggers', () => {
     expect(out).toContain("ORA-06550: line 1, column 7:\nPLS-00201: identifier 'X' must be declared\nORA-06550: line 1, column 7:\nPL/SQL: Statement ignored");
   });
   it('a trigger reports the position inside its body', async () => {
-    const out = await sql('create table z_t (id number);', 'create or replace trigger z_trg3 before insert on z_t for each row declare x number; begin x := ; end;', '/', 'show errors trigger z_trg3');
+    const out = await sql('create table hr.z_t (id number);', 'create or replace trigger z_trg3 before insert on hr.z_t for each row declare x number; begin x := ; end;', '/', 'show errors trigger z_trg3');
     expect(out).toContain('1/30     PLS-00103: Encountered the symbol ";" when expecting one of the');
   });
 });
