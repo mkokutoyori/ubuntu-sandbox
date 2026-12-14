@@ -1579,8 +1579,7 @@ export class OracleDatabase implements SqlCommandHost {
           return emptyResult(`${oracleError(ORACLE_ERRORS.ORA_06550, ...at(compileFailure[1] === '00306' ? statement : named), compileFailure[1], detail)}\n${oracleError(ORACLE_ERRORS.ORA_06550, ...at(statement), '', '').split('\n')[0]}\nPL/SQL: Statement ignored`);
         }
         executor.abandonCallScope(callScope);
-        const frames = outcome.error.frames.map(f => `\nORA-06512: at "${f.unit}", line ${f.line}`).join('');
-        const failed = emptyResult(`${outcome.error.message}${frames}\nORA-06512: at line ${outcome.error.line ?? 1}`);
+        const failed = emptyResult(outcome.error.anonymousText());
         if (ctx.serverOutput && output.length > 0) failed.printedBefore = [...output];
         return failed;
       }

@@ -19,6 +19,26 @@ export class PlsqlException extends Error {
   /** Source line of the innermost statement that raised it (ORA-06512 frame). */
   line?: number;
   readonly frames: { unit: string; line: number }[] = [];
+  trail: number[] = [];
+  previous?: PlsqlException;
+
+  private ownFramesText(): string {
+    return this.frames.map(f => `\nORA-06512: at "${f.unit}", line ${f.line}`).join('');
+  }
+
+  framesText(): string {
+    return this.ownFramesText() + (this.previous === undefined ? '' : `\n${this.previous.message}${this.previous.framesText()}`);
+  }
+
+  private ownAnonymousText(): string {
+    const lines = this.frames.length > 0 ? '' : [this.line ?? 1, ...this.trail].map(l => `\nORA-06512: at line ${l}`).join('');
+    return `${this.message}${this.ownFramesText()}${lines}${this.previous === undefined ? '' : `\n${this.previous.ownAnonymousText()}`}`;
+  }
+
+  anonymousText(): string {
+    const caller = this.frames.length > 0 ? `\nORA-06512: at line ${this.line ?? 1}` : '';
+    return `${this.ownAnonymousText()}${caller}`;
+  }
 
   constructor(name: string, code: number, message: string, userDefined: boolean = false) {
     super(message);

@@ -41,10 +41,15 @@ const SQL_KEYWORDS = new Set([
 
 const PLS_INTEGER_LIMIT = 2147483647;
 
+const UNHANDLED_USER_EXCEPTION = 'ORA-06510: PL/SQL: unhandled user-defined exception';
+const USER_DEFINED_SQLCODE = 1;
+const USER_DEFINED_SQLERRM = 'User-Defined Exception';
+
 export class PlsqlInterpreter {
   private host: PlsqlHost;
   private readonly sqlFunctions = createDefaultSqlFunctionRegistry();
   private sqlcode = 0;
+  private handled: PlsqlException | null = null;
   private sqlerrm = 'ORA-0000: normal, successful completion';
   private sqlRowCount = 0;
   private sqlStatementExecuted = false;
@@ -115,13 +120,17 @@ export class PlsqlInterpreter {
       if (!handler) throw ex;
       const prevCode = this.sqlcode;
       const prevErr = this.sqlerrm;
-      this.sqlcode = this.computeSqlcode(ex);
-      this.sqlerrm = ex.message;
+      const unboundUser = ex.errorCode === 6510 || (ex.message === UNHANDLED_USER_EXCEPTION && ex.exceptionName !== 'USER_DEFINED');
+      this.sqlcode = unboundUser ? USER_DEFINED_SQLCODE : this.computeSqlcode(ex);
+      this.sqlerrm = unboundUser ? USER_DEFINED_SQLERRM : ex.message;
+      const prevHandled = this.handled;
+      this.handled = ex;
       try {
         yield* this.execStmtsSteps(handler.body, scope);
       } finally {
         this.sqlcode = prevCode;
         this.sqlerrm = prevErr;
+        this.handled = prevHandled;
       }
     } finally {
       if (autonomous) this.host.endAutonomousScope?.();
@@ -423,7 +432,12 @@ export class PlsqlInterpreter {
 
   private execRaise(name: string | null, scope: Scope): void {
     if (name === null) {
-      throw new PlsqlException('USER_DEFINED', this.sqlcode || 6510, this.sqlerrm);
+      const again = this.sqlcode === USER_DEFINED_SQLCODE ? new PlsqlException('USER_DEFINED', 6510, UNHANDLED_USER_EXCEPTION) : new PlsqlException('USER_DEFINED', this.sqlcode || 6510, this.sqlerrm);
+      if (this.handled !== null) {
+        again.frames.push(...this.handled.frames);
+        again.trail = [...this.handled.line === undefined ? [] : [this.handled.line], ...this.handled.trail];
+      }
+      throw again;
     }
     const up = name.toUpperCase();
     const userEx = scope.findException(up);
@@ -690,7 +704,9 @@ export class PlsqlInterpreter {
       if (code > -20000 || code < -20999) throw new PlsqlException('USER_DEFINED', 21000, `ORA-21000: error number argument to raise_application_error of ${code} is out of range`);
       const message = String(this.evalExpr(args[1].value, scope) ?? '');
       const codeStr = code < 0 ? `ORA-${String(Math.abs(code)).padStart(5, '0')}` : `ORA-${String(code).padStart(5, '0')}`;
-      throw new PlsqlException('USER_DEFINED', code, `${codeStr}: ${message}`, true);
+      const raised = new PlsqlException('USER_DEFINED', code, `${codeStr}: ${message}`, true);
+      if (args.length > 2 && this.handled !== null && this.evalExpr(args[2].value, scope) === true) raised.previous = this.handled;
+      throw raised;
     }
 
     if (up.startsWith('DBMS_OUTPUT.')) {
@@ -974,8 +990,10 @@ export class PlsqlInterpreter {
   private recordFrame(failure: unknown): void {
     const context = this.unitContexts[this.unitContexts.length - 1];
     if (!(failure instanceof PlsqlException) || context === null || context === undefined) return;
-    failure.frames.push({ unit: context.unit, line: context.lineOf(failure.line ?? 1) });
+    for (const line of [failure.line ?? 1, ...failure.trail]) failure.frames.push({ unit: context.unit, line: context.lineOf(line) });
     failure.line = undefined;
+    failure.trail = [];
+    this.recordFrame(failure.previous);
   }
 
   private unitCache = new WeakMap<object, SubprogramDecl | null>();

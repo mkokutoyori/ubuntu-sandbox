@@ -1923,7 +1923,7 @@ export class SQLPlusSession {
     let message = msg.startsWith('ORA-') || msg.startsWith('PLS-')
       ? msg
       : `${ORACLE_ERRORS.ORA_00900}: ${msg}`;
-    if (err instanceof PlsqlException) message += err.frames.map(f => `\nORA-06512: at "${f.unit}", line ${f.line}`).join('');
+    if (err instanceof PlsqlException) message += err.framesText();
     if (err instanceof ParserError) {
       const statement = srcLines.join('\n');
       let offset = column - 1;
