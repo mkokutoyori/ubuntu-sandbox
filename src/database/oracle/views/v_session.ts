@@ -109,7 +109,7 @@ registerView({
       saddr(sid), sid, 1, 0, bgPaddr(name, sid),
       0, 'SYS', 0, 2147483644, null, null, 'ACTIVE',
       'DEDICATED', 0, 'SYS', 'oracle', String(sid),
-      'localhost', 0, 'pts/0', `oracle@localhost (${name})`, 'BACKGROUND',
+      instance.hostName(), 0, 'UNKNOWN', `oracle@${instance.hostName()} (${name})`, 'BACKGROUND',
       null, 0, null, null, null, null, null,
       null, null, null, null, 0, 0, 0, 0, 0,
       now, 0, 'NO', 'NONE', 'NONE', 'NO',
