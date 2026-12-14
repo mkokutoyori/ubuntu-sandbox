@@ -19,7 +19,7 @@ registerView({
   query({ runtime }) {
     const rows: (string | number | null)[][] = [];
     for (const t of runtime.transactions.values()) {
-      if (t.status !== 'ACTIVE' || t.readOnly) continue;
+      if (t.status !== 'ACTIVE' || t.readOnly || t.usedUrec === 0) continue;
       // Synthesise plausible XID parts from txId so DBA queries that
       // filter on XIDUSN / XIDSLOT / XIDSQN still find rows.
       const { usn: xidusn, slot: xidslot, sqn: xidsqn } = transactionXid(t.txId);

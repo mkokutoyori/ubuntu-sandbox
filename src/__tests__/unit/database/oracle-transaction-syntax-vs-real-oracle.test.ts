@@ -47,8 +47,9 @@ describe('COMMIT and ROLLBACK forms', () => {
 });
 
 describe('SET TRANSACTION and isolation level', () => {
-  it('SET TRANSACTION NAME is read back by V$TRANSACTION', async () => {
-    expect(flat(await sql('COLUMN name FORMAT a10', "SET TRANSACTION NAME 'tx1';", 'SELECT name FROM v$transaction;'))).toContain('NAME ---------- tx1');
+  it('SET TRANSACTION NAME is read back by V$TRANSACTION once the transaction holds undo, and not before (19c)', async () => {
+    expect(flat(await sql('COLUMN name FORMAT a10', ...LAB, 'COMMIT;', "SET TRANSACTION NAME 'tx1';", 'SELECT name FROM v$transaction;'))).toContain('no rows selected');
+    expect(flat(await sql('COLUMN name FORMAT a10', ...LAB, 'COMMIT;', "SET TRANSACTION NAME 'tx1';", 'INSERT INTO t VALUES (9);', 'SELECT name FROM v$transaction;'))).toContain('NAME ---------- tx1');
   });
   it('ORA-01456 names its three verbs with slashes', async () => {
     const asOrdinaryUser = await sql('CREATE USER z_ro IDENTIFIED BY z_ro QUOTA UNLIMITED ON users;', 'GRANT CREATE SESSION, CREATE TABLE TO z_ro;', 'CONNECT z_ro/z_ro', ...LAB, 'COMMIT;', 'SET TRANSACTION READ ONLY;', 'INSERT INTO t VALUES (2);');
