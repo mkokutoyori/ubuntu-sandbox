@@ -12,6 +12,7 @@ import { oracleMessageOfCode, sqlerrmOfCode } from '../OracleConfig';
 import { buildSubprogramSource, absoluteLineOf } from './unitSource';
 import type { PackageRuntimeHandle } from './PackageUnit';
 import { createDefaultSqlFunctionRegistry, EXTENDED_SQL_FUNCTION_NAMES, type SqlFunctionContext } from '../functions';
+import { RawValue, rawCell } from '../functions/RawValue';
 import { parseNumberModel } from '../functions/numberFormatModel';
 import { roundNumber, truncateNumber } from '../functions/numericFunctions';
 import { coerceDateValue, formatDateValue } from '../functions/dateSupport';
@@ -827,6 +828,8 @@ export class PlsqlInterpreter {
       return;
     }
 
+    if (up.startsWith('DBMS_LOB.') && this.execLobProc(up.slice('DBMS_LOB.'.length), args, scope)) return;
+
     if (this.tryCollectionMethodStmt(name, args, scope)) return;
 
     const local = scope.findSubprogram(up);
@@ -1360,6 +1363,45 @@ export class PlsqlInterpreter {
    * parameter). Returns false for members that are functions (FOPEN /
    * IS_OPEN) or unknown, so the caller can fall through.
    */
+  private execLobProc(member: string, args: CallArg[], scope: Scope): boolean {
+    const arg = (i: number) => this.evalExpr(args[i].value, scope);
+    const target = (): AssignTarget | null => this.exprToTarget(args[0].value);
+    const store = (value: PlsqlValue): boolean => {
+      const slot = target();
+      if (slot === null) return false;
+      this.execAssign(slot, value, scope);
+      return true;
+    };
+    const current = arg(0);
+    const binary = current instanceof RawValue;
+    const unit = binary ? 2 : 1;
+    const text = current == null ? '' : String(current);
+    const wrap = (value: string): PlsqlValue => (binary ? rawCell(value) : value);
+    switch (member) {
+      case 'CREATETEMPORARY': return store('');
+      case 'FREETEMPORARY': return store(null);
+      case 'WRITEAPPEND': {
+        const buffer = arg(2);
+        const piece = String(buffer ?? '');
+        return store(wrap(text + piece.slice(0, Number(arg(1)) * (buffer instanceof RawValue ? 2 : unit))));
+      }
+      case 'APPEND': {
+        const source = args.length > 1 ? arg(1) : null;
+        return store(source instanceof RawValue ? rawCell(text + String(source)) : text + String(source ?? ''));
+      }
+      case 'WRITE': {
+        const amount = Number(arg(1));
+        const offset = Number(arg(2));
+        const buffer = String(arg(3) ?? '');
+        const start = (offset - 1) * unit;
+        const padded = text.length < start ? text + (binary ? '00' : ' ').repeat((start - text.length) / (binary ? 2 : 1)) : text;
+        return store(wrap(padded.slice(0, start) + buffer.slice(0, amount * unit) + padded.slice(start + Math.min(amount * unit, buffer.length))));
+      }
+      case 'TRIM': return store(wrap(text.slice(0, Number(arg(1)) * unit)));
+      default: return false;
+    }
+  }
+
   private execUtlFileProc(member: string, args: CallArg[], scope: Scope): boolean {
     const api = this.host.utlFile!;
     const arg = (i: number) => this.evalExpr(args[i].value, scope);
