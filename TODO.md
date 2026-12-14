@@ -5809,3 +5809,6 @@ Measured on 19c: `to_char(123456789012345678)` loses digits (JS double, 19c keep
 
 ### [oracle-format-error-backtrace]
 Measured on 19c: inside an exception handler DBMS_UTILITY.FORMAT_ERROR_BACKTRACE returns "ORA-06512: at line N" lines (and "at "OWNER.UNIT", line N" for stored units); the simulator returns an empty string. FORMAT_ERROR_STACK is now real (the error text and a newline) but is still declared three times: PlsqlInterpreter, ScalarFunctionEvaluator and packageFunctions return '' for the SQL-side callers. Not closed: needs the PL/SQL call stack with line numbers.
+
+### [oracle-sqlplus-autotrace]
+Measured on SQL*Plus 19.9: `set autotrace off` and `show autotrace` ("autotrace OFF") are accepted; the simulator answers SP2-0158 unknown SET option "autotrace". `set autotrace on|traceonly [explain|statistics]` needs the PLUSTRACE role (SP2-0618/SP2-0611 without it) and the statistics block. Not closed.
