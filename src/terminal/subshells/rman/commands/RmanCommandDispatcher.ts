@@ -321,7 +321,7 @@ export class RmanCommandDispatcher {
       { pattern: /^BACKUP DATAFILE (\d+(?:\s*,\s*\d+)*)(\s+PLUS\s+ARCHIVELOG\b.*|\s+TAG\b.*|\s+TO\s+DESTINATION\b.*|\s+FORMAT\b.*|\s+FILESPERSET\b.*|\s+COPIES\b.*|\s+MAXSETSIZE\b.*|\s+SECTION\s+SIZE\b.*|\s+COMPRESSED\b.*|\s+KEEP\b.*|\s+DELETE\b.*|\s+INCLUDE\b.*|(?:\s+SKIP\s+(?:READONLY|OFFLINE))+\b.*|\s+NOT\s+BACKED\s+UP\s+SINCE\s+TIME\b.*|\s+NOT\s+BACKED\s+UP\s+\d+\s+TIMES\b.*|)$/i,
                                                                    command: new BackupCommand('datafile')   },
       { pattern: /^BACKUP SPFILE(.*)$/i,                           command: new BackupCommand('spfile')     },
-      { pattern: /^(BACKUP (?:RECOVERY AREA|DB_RECOVERY_FILE_DEST)(?:\s.*)?)$/i,   command: new BackupCommand('recoveryArea') },
+      { pattern: /^(BACKUP (?:RECOVERY (?:AREA|FILES)|DB_RECOVERY_FILE_DEST)(?:\s.*)?)$/i,   command: new BackupCommand('recoveryArea') },
       { pattern: new RegExp(`^BACKUP BACKUPSET (ALL|\\d+(?:\\s*,\\s*\\d+)*|FROM TAG (?:'[^']+'|"[^"]+"|[\\w$#]+)|COMPLETED\\s+(?:(?:AFTER|BEFORE)\\s+${QUOTED_TEXT}|BETWEEN\\s+${QUOTED_TEXT}\\s+AND\\s+${QUOTED_TEXT}))((?:\\s+(?:NOT BACKED UP \\d+ TIMES|DELETE INPUT|FORMAT\\s+${QUOTED_TEXT}|TO DESTINATION\\s+${QUOTED_TEXT}))*)$`, 'i'), command: new BackupCommand('backupsets') },
       { pattern: /^BACKUP COPY OF DATABASE(.*)$/i,                 command: new BackupCommand('copyOfDatabase') },
       { pattern: /^BACKUP COPY OF DATAFILE (\d+(?:\s*,\s*\d+)*)(.*)$/i, command: new BackupCommand('copyOfDatafile') },

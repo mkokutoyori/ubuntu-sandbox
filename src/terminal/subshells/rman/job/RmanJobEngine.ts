@@ -61,6 +61,7 @@ import { parseSize } from '@/database/oracle/views/_fileSize';
 import { obsoleteSetsInRecoveryArea } from '../policy/ReclaimableBackups';
 import type { IRetentionPolicy } from '../policy/IRetentionPolicy';
 import { BackupKey } from '../values/BackupKey';
+import { JobBuilder } from './JobBuilder';
 import { completedWithin, parseCompletedClause } from '../core/completedTime';
 import { parseRmanTime } from '../core/completedTime';
 import { archivedLogTimeFailure, selectArchivedLogs, timesBackedUp, type ArchivedLogTimeError } from '../core/archivedLogRange';
@@ -258,7 +259,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const params = job.params ?? {};
     if (params.sectionSize !== undefined || params.splitPieces !== undefined) return this._doBackupSections(job, channelId, what);
     if (params.copies !== undefined) return this._doBackupCopies(job, channelId, what);
-    if (params.what === 'recoveryArea') return this._doBackupRecoveryArea(job);
+    if (params.what === 'recoveryArea') return this._doBackupRecoveryArea(job, channelId);
     if (params.what === 'backupsets') return this._doBackupBackupsets(job, channelId);
     const deleteInput = params.deleteInput === 'true';
     const compressed = params.compressed === 'true';
@@ -835,7 +836,8 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (snapshot.ok === false) return snapshot;
     const say = (message: string): void => { this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'backup_backupsets', pct: 30, message }); };
     const imageTypes: ReadonlySet<string> = new Set(['DATAFILECOPY', 'CONTROLFILECOPY']);
-    const backupSets = snapshot.value.sets.filter(set => !imageTypes.has(set.type));
+    const root = this._recoveryAreaRoot();
+    const backupSets = snapshot.value.sets.filter(set => !imageTypes.has(set.type) && (params.fraOnly !== 'true' || set.pieces.some(piece => piece.path.startsWith(root))));
     const wantedKeys = params.keys === undefined ? undefined : params.keys.split(',').map(Number);
     if (wantedKeys?.some(key => !backupSets.some(set => set.bsKey === key)) === true) return err(rmanStack(RMAN_ERRORS.RMAN_20215, RMAN_ERRORS.RMAN_06159));
     const window = params.completed === undefined ? null : parseCompletedClause(params.completed, rmanNowMs(this._ctx));
@@ -848,8 +850,9 @@ export class RmanJobEngine implements IRmanJobEngine {
     }
     const copyNumbers = (set: BackupSet): number[] => [...new Set(set.pieces.filter(piece => piece.status === 'AVAILABLE').map(piece => piece.key.copy))].sort((a, b) => a - b);
     const threshold = params.notBackedUpNTimes === undefined ? undefined : Number(params.notBackedUpNTimes);
-    const skipped = threshold === undefined ? [] : selected.filter(set => copyNumbers(set).length >= threshold);
-    if (skipped.length > 0) say(skipped.map(set => `skipping backup set key ${set.bsKey}; already backed up ${copyNumbers(set).length} time(s)`).join('\n'));
+    const timesBackedUp = (set: BackupSet): number => copyNumbers(set).length - (params.fraOnly === 'true' ? 1 : 0);
+    const skipped = threshold === undefined ? [] : selected.filter(set => timesBackedUp(set) >= threshold);
+    if (skipped.length > 0) say(skipped.map(set => `skipping backup set key ${set.bsKey}; already backed up ${timesBackedUp(set)} time(s)`).join('\n'));
     for (const set of selected.filter(candidate => !skipped.includes(candidate))) {
       const copies = copyNumbers(set);
       const sources = set.pieces.filter(piece => piece.status === 'AVAILABLE' && piece.key.copy === copies[0]).sort((a, b) => a.key.bpKey - b.key.bpKey);
@@ -888,9 +891,57 @@ export class RmanJobEngine implements IRmanJobEngine {
     return ok(undefined);
   }
 
-  private _doBackupRecoveryArea(job: RmanJob): Result<void, RmanError> {
+  private _recoveryAreaRoot(): string {
+    return `${(this._ctx.getSpfileParam('db_recovery_file_dest') ?? ORACLE_CONFIG.FRA).replace(/\/+$/, '')}/`;
+  }
+
+  private _doBackupRecoveryArea(job: RmanJob, channelId: string): Result<void, RmanError> {
+    const params = job.params ?? {};
+    const snapshot = this._catalog.listAll();
+    if (snapshot.ok === false) return snapshot;
     const say = (message: string): void => { this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'backup_recovery_area', pct: 30, message }); };
-    say([NO_ARCHIVED_LOG, NO_DATAFILE_COPY, NO_BACKUP_SET, 'backup cancelled because there are no files to backup'].join('\n'));
+    const root = this._recoveryAreaRoot();
+    const logs = this._archivedLogs().filter(log => log.path.startsWith(root));
+    const copies = snapshot.value.sets.filter(set => set.type === 'DATAFILECOPY' && set.pieces.some(piece => piece.path.startsWith(root)));
+    const sets = snapshot.value.sets.filter(set => set.type !== 'DATAFILECOPY' && set.type !== 'CONTROLFILECOPY' && set.pieces.some(piece => piece.path.startsWith(root)));
+    const notices = [logs.length === 0 ? NO_ARCHIVED_LOG : '', copies.length === 0 ? NO_DATAFILE_COPY : '', sets.length === 0 ? NO_BACKUP_SET : ''].filter(line => line !== '');
+    if (notices.length > 0) say(notices.join('\n'));
+    if (notices.length === 3) {
+      say('backup cancelled because there are no files to backup');
+      return ok(undefined);
+    }
+    if (params.destination === undefined) return err(rmanStack(RMAN_ERRORS.RMAN_06603));
+    const sub = (built: RmanJob): RmanJob => Object.freeze({ ...built, id: job.id, params: { ...built.params, destination: params.destination as string } });
+    if (logs.length > 0) {
+      const pending = logs.filter(log => timesBackedUp(snapshot.value.sets, log) < 1);
+      const covered = logs.filter(log => !pending.includes(log));
+      const ranges: string[] = [];
+      for (const log of covered) {
+        const last = ranges.length === 0 ? undefined : /^skipping archived logs of thread (\d+) from sequence (\d+) to (\d+);/.exec(ranges[ranges.length - 1]);
+        if (last !== null && last !== undefined && Number(last[1]) === log.thread && Number(last[3]) + 1 === log.sequence) ranges[ranges.length - 1] = `skipping archived logs of thread ${log.thread} from sequence ${last[2]} to ${log.sequence}; already backed up`;
+        else ranges.push(`skipping archived logs of thread ${log.thread} from sequence ${log.sequence} to ${log.sequence}; already backed up`);
+      }
+      if (ranges.length > 0) say(ranges.join('\n'));
+      if (pending.length > 0) {
+        const done = this._doBackup(sub(JobBuilder.backupArchivelog({ fromScn: undefined, notBackedUpNTimes: 1, range: { fromSequence: Math.min(...pending.map(log => log.sequence)), untilSequence: Math.max(...pending.map(log => log.sequence)) } })), channelId, 'archivelog');
+        if (!done.ok) return done;
+      }
+    }
+    if (copies.length > 0) {
+      const sourcesOf = (set: BackupSet): string[] => set.pieces.map(piece => piece.path);
+      const backedUp = (set: BackupSet): number => snapshot.value.sets.filter(candidate => candidate.sourceCopies?.some(path => sourcesOf(set).includes(path)) === true).length;
+      const covered = copies.filter(set => backedUp(set) >= 1);
+      if (covered.length > 0) say(covered.map(set => `skipping datafile copy ${set.pieces[0].path}; already backed up ${backedUp(set)} time(s)`).join('\n'));
+      const pending = copies.filter(set => !covered.includes(set));
+      if (pending.length > 0) {
+        const done = this._doBackupCopies(sub(JobBuilder.backupCopies({ scope: 'all', copyPaths: pending.map(set => set.pieces[0].path) })), channelId, 'datafile copies');
+        if (!done.ok) return done;
+      }
+    }
+    if (sets.length > 0) {
+      const done = this._doBackupBackupsets(sub(JobBuilder.backupBackupsets({ notBackedUpNTimes: 1, fraOnly: true })), channelId);
+      if (!done.ok) return done;
+    }
     return ok(undefined);
   }
 
@@ -906,7 +957,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       const copy = [...snapshot.value.sets].reverse().find(set => set.type === 'CONTROLFILECOPY');
       if (copy === undefined) return err(rmanStack(RMAN_ERRORS.RMAN_20220));
       say(['channel ORA_DISK_1: starting full datafile backup set', 'channel ORA_DISK_1: specifying datafile(s) in backup set', `input control file copy name=${copy.pieces[0].path}`].join('\n'));
-      return this._writeCopyBackupSet(job, channelId, what, tag, jobScn, [], this._controlFileImage(false), 'CONTROLFILE', params.format);
+      return this._writeCopyBackupSet(job, channelId, what, tag, jobScn, [], this._controlFileImage(false), 'CONTROLFILE', params.format, params.destination);
     }
     const copies = snapshot.value.sets.filter(set => set.type === 'DATAFILECOPY');
     if (params.copies === 'all') {
@@ -928,12 +979,14 @@ export class RmanJobEngine implements IRmanJobEngine {
       if (unknown !== null) return err(unknown);
     }
     const newestFirst = [...copies].reverse();
+    const restrictedTo = params.copyPaths === undefined ? undefined : params.copyPaths.split('\n');
     const chosen = new Map<number, BackupSet>();
     for (const set of newestFirst) {
       const fileNo = set.datafiles[0]?.fileNo;
       if (fileNo === undefined || chosen.has(fileNo)) continue;
       if (wantedFiles !== undefined && !wantedFiles.includes(fileNo)) continue;
       if (absolute !== undefined && !set.pieces.some(piece => piece.path === absolute)) continue;
+      if (restrictedTo !== undefined && !set.pieces.some(piece => restrictedTo.includes(piece.path))) continue;
       chosen.set(fileNo, set);
     }
     if (wantedFiles !== undefined) {
@@ -956,22 +1009,25 @@ export class RmanJobEngine implements IRmanJobEngine {
       if (read.ok) datafiles[path] = new TextDecoder().decode(read.value);
       entries.push(Object.freeze({ ...set.datafiles[0], path }));
     }
-    return this._writeCopyBackupSet(job, channelId, what, tag, jobScn, entries, { datafiles, scn: this._ctx.getCurrentScn?.() }, 'FULL', params.format);
+    return this._writeCopyBackupSet(job, channelId, what, tag, jobScn, entries, { datafiles, scn: this._ctx.getCurrentScn?.() }, 'FULL', params.format, params.destination, ordered.map(([, set]) => set.pieces[0].path));
   }
 
   private _writeCopyBackupSet(
     job: RmanJob, channelId: string, what: string, tag: RmanTag, jobScn: number, entries: ReadonlyArray<DatafileEntry>,
     image: ControlFileImage | { datafiles: Record<string, string>; scn?: number }, type: 'FULL' | 'CONTROLFILE', format: string | undefined,
+    destination?: string, sourceCopies?: ReadonlyArray<string>,
   ): Result<void, RmanError> {
     const isControlfile = type === 'CONTROLFILE';
-    const path = this._resolvePath(format, tag, isControlfile ? 'controlfile-spfile' : 'datafile-full', 1, undefined);
+    const path = this._resolvePath(format, tag, isControlfile ? 'controlfile-spfile' : 'datafile-full', 1, undefined, 1, destination);
     const size = Math.max(1, entries.reduce((total, entry) => total + (this._ctx.getDatafiles().find(file => file.fileNo === entry.fileNo)?.sizeBytes ?? 0), 0)) || 9_650_176;
-    if (format === undefined) {
+    if (format === undefined && destination === undefined) {
       let overflow = this._recoveryAreaOverflow(size);
       if (overflow) { this._reclaimObsolete(size); overflow = this._recoveryAreaOverflow(size); }
       if (overflow) return err(overflow);
     }
     this._bus.emit({ type: 'BACKUP_PIECE_STARTED', jobId: job.id, channelId, what });
+    const missingDestination = this._missingDestination(destination, 'backup piece');
+    if (missingDestination !== null) return missingDestination;
     const body = isControlfile
       ? renderControlFileImage(`[ORACLE RMAN BACKUP PIECE - ${size} bytes]`, image as ControlFileImage)
       : renderBackupPieceImage(`[ORACLE RMAN BACKUP PIECE - ${size} bytes]`, image as { datafiles: Record<string, string>; scn?: number });
@@ -979,7 +1035,8 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (!written.ok) return written;
     const elapsedMs = simulateBackupElapsedMs(size);
     this._ctx.spendHostTime?.(elapsedMs);
-    const set = BackupSetFactory.createBackupSet({ scn: jobScn, type, level: 0, path, sizeBytes: size, tag, nowMs: rmanNowMs(this._ctx), elapsedMs, datafiles: entries });
+    const created = BackupSetFactory.createBackupSet({ scn: jobScn, type, level: 0, path, sizeBytes: size, tag, nowMs: rmanNowMs(this._ctx), elapsedMs, datafiles: entries });
+    const set = sourceCopies === undefined ? created : Object.freeze({ ...created, sourceCopies });
     this._bus.emit({ type: 'BACKUP_PIECE_CREATED', jobId: job.id, channelId, piece: { key: set.pieces[0].key, tag, path, sizeBytes: size, checkpointScn: set.pieces[0].checkpointScn } });
     const recorded = this._catalog.recordBackupSet(set);
     if (!recorded.ok) return recorded;
