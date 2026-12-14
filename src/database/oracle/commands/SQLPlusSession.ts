@@ -2811,7 +2811,7 @@ export class SQLPlusSession {
 
   // ── DESCRIBE ─────────────────────────────────────────────────────
 
-  private handleDescribe(objectName: string): SQLPlusResult {
+  private handleDescribe(objectName: string, followed: ReadonlySet<string> = new Set(), typedName = objectName): SQLPlusResult {
     if (!this.connected || (!this.executor && !this.netSession)) return this.notConnected('DESCRIBE');
 
     const parts = objectNameParts(objectName);
@@ -2853,7 +2853,9 @@ export class SQLPlusSession {
     }
     const synonym = this.db.storage.getAllSynonyms().find(s => s.name.toUpperCase() === name && (s.isPublic || s.owner.toUpperCase() === schema));
     if (synonym && synonym.dbLink === undefined) {
-      return this.handleDescribe(`${synonym.tableOwner}.${synonym.tableName}`);
+      const key = `${schema}.${name}`;
+      if (followed.has(key)) return this.ok([`SP2-0749: Cannot resolve circular path of synonym "${typedName.trim()}"`]);
+      return this.handleDescribe(`${synonym.tableOwner}.${synonym.tableName}`, new Set([...followed, key]), typedName);
     }
 
     const missing = this.db.storage.getViewMeta(schema, name) !== undefined ? ORACLE_ERRORS.ORA_24372 : oracleError(ORACLE_ERRORS.ORA_04043, objectName.trim());

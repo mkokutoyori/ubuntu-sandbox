@@ -44,7 +44,7 @@ describe('synonyms', () => {
   });
   it('a circular chain is ORA-01775 and a dangling synonym ORA-00980, caret under the table', async () => {
     const out = await sql('CREATE SYNONYM z_loop2 FOR z_loop3;', 'CREATE SYNONYM z_loop3 FOR z_loop2;', 'select * from z_loop2;', ...SETUP, 'CREATE SYNONYM z_bad FOR z_nothing;', 'select * from z_bad;');
-    expect(out).toContain(refusal('select * from z_loop2', 14, 'ORA-01775: synonym Z_LOOP2 resolves to itself due to circular translation'));
+    expect(out).toContain(refusal('select * from z_loop2', 14, 'ORA-01775: looping chain of synonyms'));
     expect(out).toContain(refusal('select * from z_bad', 14, 'ORA-00980: synonym translation is no longer valid'));
   });
   it('ALTER SYNONYM COMPILE', async () => {
