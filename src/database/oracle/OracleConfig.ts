@@ -637,6 +637,8 @@ export const ORACLE_ERRORS = {
   PLS_00103: 'PLS-00103: Encountered the symbol "%s"',
   SP2_0552: 'SP2-0552: Bind variable "%s" not declared.',
   SP2_0553: 'SP2-0553: Illegal variable name "%s".',
+  SP2_0381: 'SP2-0381: DESCRIBE sequence is not available',
+  SP2_0749: 'SP2-0749: Cannot resolve circular path of synonym "%s"',
   SP2_0564: 'SP2-0564: Object "%s" is INVALID, it may not be described.',
   SP2_0568: 'SP2-0568: No bind variables declared.',
   SP2_0676: 'SP2-0676: Bind variable length cannot exceed %s',

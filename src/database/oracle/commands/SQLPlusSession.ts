@@ -73,6 +73,7 @@ import { renderDateFormat } from '../functions/dateFormatModel';
 import { binaryFloatingLiteral, binaryFloatingTypeNamed } from '../functions/binaryFloating';
 import { LocatedStatementFailure, locateStatementError } from './ErrorPosition';
 import { dictionaryColumns, relationCatalogOf, relationColumns, type DescribedColumn } from './RelationColumns';
+import { describeObject, type DescribedObject, type DescribedSubprogram } from './DescribeObject';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { blanksToTabs } from './TerminalTabs';
 import { scanSubstitutions, verifyListing, type ScannedText } from './SqlPlusSubstitution';
@@ -2791,7 +2792,7 @@ export class SQLPlusSession {
 
   // ── DESCRIBE ─────────────────────────────────────────────────────
 
-  private handleDescribe(objectName: string, followed: ReadonlySet<string> = new Set(), typedName = objectName): SQLPlusResult {
+  private handleDescribe(objectName: string): SQLPlusResult {
     if (!this.connected || (!this.executor && !this.netSession)) return this.notConnected('DESCRIBE');
 
     const parts = objectNameParts(objectName);
@@ -2800,47 +2801,32 @@ export class SQLPlusSession {
       this.lastSqlCode = oracleErrorCode(ORACLE_ERRORS.ORA_00931) ?? 0;
       return this.afterSqlError(this.errorReport([ORACLE_ERRORS.ORA_00931]));
     }
-    const schema = parts.length === 2 ? identifierNamed(parts[0]) : this.executor.getContext().currentSchema;
-    const name = identifierNamed(parts[parts.length - 1]);
-
-    const relationColumns = this.relationColumns(schema, name);
-    if (relationColumns !== null) return this.formatDescribe(relationColumns);
-
-    // 3. Stored PL/SQL unit — procedure, function, or package spec.
-    const unit = this.db.getStoredUnit(schema, name) ?? this.db.getStoredUnit('SYS', name);
-    if (unit) {
-      if (unit.type === 'PACKAGE') {
-        const members = this.db.describePackage(unit.schema, unit.name);
-        if (members) return this.formatPackageDescribe(members);
-      }
-      return this.formatStoredUnitDescribe(unit, objectName.trim());
+    let described: DescribedObject;
+    try {
+      described = this.netSession ? this.describeOverOracleNet(objectName) : describeObject(this.db, this.executor, this.getCurrentSchema(), objectName);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.lastSqlCode = oracleErrorCode(message);
+      return this.afterSqlError(this.errorReport([message]));
     }
-
-    const dictCols = this.dictionaryColumns(schema, name);
-    if (dictCols !== null) return this.formatDescribe(dictCols);
-
-    const objectType = this.db.instance.types.getObjectTypes().find(candidate => candidate.owner === schema && candidate.typeName === name && candidate.typeCode === 'OBJECT');
-    if (objectType !== undefined) {
-      return this.formatDescribe(objectType.attributes.map((attribute): DescribedColumn => ({
-        name: attribute.name, nullable: true, type: attribute.typeName,
-        ...(attribute.precision !== null ? { precision: attribute.precision } : attribute.length !== null ? { precision: attribute.length } : {}),
-        ...(attribute.scale !== null ? { scale: attribute.scale } : {}),
-      })));
+    switch (described.kind) {
+      case 'columns': return this.formatDescribe(described.columns);
+      case 'package': return this.formatPackageDescribe(described.members);
+      case 'unit': return this.formatStoredUnitDescribe(described);
+      case 'sequence': return this.ok([ORACLE_ERRORS.SP2_0381, '']);
+      case 'circular-synonym': return this.ok([oracleError(ORACLE_ERRORS.SP2_0749, objectName.trim())]);
+      case 'missing':
+        this.lastSqlCode = oracleErrorCode(described.error);
+        return this.afterSqlError(this.errorReport([described.error]));
     }
+  }
 
-    if (this.db.storage.getSequence(schema, name)) {
-      return { output: ['SP2-0381: DESCRIBE sequence is not available'], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
-    }
-    const synonym = this.db.storage.getAllSynonyms().find(s => s.name.toUpperCase() === name && (s.isPublic || s.owner.toUpperCase() === schema));
-    if (synonym && synonym.dbLink === undefined) {
-      const key = `${schema}.${name}`;
-      if (followed.has(key)) return this.ok([`SP2-0749: Cannot resolve circular path of synonym "${typedName.trim()}"`]);
-      return this.handleDescribe(`${synonym.tableOwner}.${synonym.tableName}`, new Set([...followed, key]), typedName);
-    }
-
-    const missing = this.db.storage.getViewMeta(schema, name) !== undefined ? ORACLE_ERRORS.ORA_24372 : oracleError(ORACLE_ERRORS.ORA_04043, objectName.trim());
-    this.lastSqlCode = oracleErrorCode(missing);
-    return this.afterSqlError(this.errorReport([missing]));
+  private describeOverOracleNet(objectName: string): DescribedObject {
+    const answer = this.callOverOracleNet({ call: OracleNetCallId.Describe, body: { objectName } });
+    if (answer.status === OracleNetCallStatus.Error) throw new Error(answer.error);
+    if (answer.result?.described === undefined) throw new Error(ORACLE_ERRORS.ORA_03113);
+    if (answer.result.currentSchema !== undefined) this.serverCurrentSchema = answer.result.currentSchema;
+    return answer.result.described;
   }
 
   private relationColumns(schema: string, name: string): DescribedColumn[] | null {
@@ -2924,7 +2910,7 @@ export class SQLPlusSession {
    * header per member followed by its argument table, like real Oracle.
    */
   private formatPackageDescribe(
-    members: NonNullable<ReturnType<import('../OracleDatabase').OracleDatabase['describePackage']>>,
+    members: readonly DescribedSubprogram[],
   ): SQLPlusResult {
     const output: string[] = [];
     for (const m of [...members].sort((a, b) => a.name.localeCompare(b.name))) {
@@ -2943,12 +2929,12 @@ export class SQLPlusSession {
   }
 
   /** Render the procedure/function/package spec in SQL*Plus DESC format. */
-  private formatStoredUnitDescribe(unit: import('../OracleDatabase').StoredPLSQLUnit, typed: string): SQLPlusResult {
+  private formatStoredUnitDescribe(unit: Extract<DescribedObject, { kind: 'unit' }>): SQLPlusResult {
     const output: string[] = [];
     if (unit.type === 'FUNCTION') {
-      output.push(`FUNCTION ${typed} RETURNS ${unit.returnType ?? 'VARCHAR2'}`);
+      output.push(`FUNCTION ${unit.typed} RETURNS ${unit.returnType ?? 'VARCHAR2'}`);
     } else if (unit.type === 'PROCEDURE') {
-      output.push(`PROCEDURE ${typed}`);
+      output.push(`PROCEDURE ${unit.typed}`);
     } else if (unit.type === 'PACKAGE') {
       output.push(`PACKAGE ${unit.name}`);
     } else {
@@ -2958,7 +2944,7 @@ export class SQLPlusSession {
       output.push(` Argument Name                  Type                    In/Out Default?`);
       output.push(` ------------------------------ ----------------------- ------ --------`);
       for (const p of unit.parameters) {
-        const dflt = p.defaultValue ? 'DEFAULT' : '';
+        const dflt = p.hasDefault ? 'DEFAULT' : '';
         output.push(` ${padToWidth(p.name, 31)}${padToWidth(p.dataType, 24)}${padToWidth(p.mode === 'IN OUT' ? 'IN/OUT' : p.mode, 7)}${dflt}`);
       }
     }
