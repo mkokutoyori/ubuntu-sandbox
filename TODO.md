@@ -5819,3 +5819,7 @@ Measured on 19c: after `alter table t set unused column d`, DBA_TAB_COLS still l
 ## [oracle-timestamp-regions-and-at-time-zone]
 
 Measured on 19c: a timestamp keeps a region name (`timestamp '2024-05-17 13:45:56 Europe/Paris'` displays `EUROPE/PARIS`, `from_tz(ts, 'Europe/Paris')` too) and `ts AT TIME ZONE 'UTC'` / `'+05:00'` converts the instant. The simulator stores a zoned timestamp as wall text plus numeric offset, so the region is lost, the literal with a region is refused (ORA-00900) and `AT TIME ZONE` is not parsed (ORA-00923). `ts || ''` renders the stored text instead of NLS_TIMESTAMP_FORMAT. Not closed: needs a region designator in the stored text and a parser production for AT TIME ZONE.
+
+## [oracle-full-join-row-order]
+
+Measured on 19c: `natural full join` / ANSI FULL OUTER JOIN emits the right-only rows before the left-only ones (1 x, 3 y, 2); the simulator emits left-only first. The real order is the plan's (hash join full outer), so only the order differs.

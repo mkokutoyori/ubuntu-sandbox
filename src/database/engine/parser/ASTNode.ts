@@ -245,6 +245,7 @@ export interface SubqueryTableRef extends ASTNode {
 export interface JoinClause extends ASTNode {
   type: 'JoinClause';
   joinType: 'INNER' | 'LEFT' | 'RIGHT' | 'FULL' | 'CROSS' | 'NATURAL';
+  natural?: boolean;
   table: TableReference;
   on?: Expression;
   using?: string[];

@@ -1939,6 +1939,8 @@ export class OracleExecutor extends BaseExecutor {
       return this.executeSetOperation(stmt);
     }
 
+    if (stmt.orderSiblings && !stmt.connectBy) throw this.positionedFailure(this.offsetOfWord('SIBLINGS', 0) ?? 0, ORACLE_ERRORS.ORA_30929);
+
     // DUAL has its own minimal pipeline (no JOIN/GROUP BY etc.), but
     // the row-generator idiom `SELECT … FROM DUAL CONNECT BY LEVEL <= N`
     // needs the full hierarchical pipeline.
@@ -2271,7 +2273,7 @@ export class OracleExecutor extends BaseExecutor {
       row.push(value);
     }
 
-    return queryResult(columns, [row]);
+    return queryResult(columns, stmt.fetch ? this.applyFetchClause([row], stmt.fetch) : [row]);
   }
 
   private *selectFromTableSteps(source: SelectStatement): Generator<void, ResultSet, void> {
@@ -2325,6 +2327,7 @@ export class OracleExecutor extends BaseExecutor {
         const cycleReference = this.findIdentifierNamed([stmt.columns.map(item => item.expr), stmt.where, stmt.orderBy?.map(item => item.expr)], 'CONNECT_BY_ISCYCLE');
         if (cycleReference !== null) throw oracleFailure(ORACLE_ERRORS.ORA_30930);
       }
+      if (stmt.orderSiblings) this.rejectPseudocolumnsInSiblingsOrder(stmt);
       rows = yield* this.connectBySteps(rows.map(row => [...row]), columns, stmt.connectBy, stmt.orderSiblings ? stmt.orderBy : undefined);
       if (stmt.where) rows = rows.filter(row => this.evaluateCondition(stmt.where!, row, columns));
     }
@@ -3080,7 +3083,7 @@ export class OracleExecutor extends BaseExecutor {
   ): { rows: StorageRow[]; columns: StorageColMeta[] } {
     // Determine common columns for USING or NATURAL join
     let usingCols: string[] | undefined = join.using;
-    if (join.joinType === 'NATURAL') {
+    if (join.natural === true) {
       // NATURAL: find all columns with the same name in both sides
       const leftNames = new Set(leftCols.map(c => c.name.toUpperCase()));
       usingCols = rightCols.map(c => c.name.toUpperCase()).filter(n => leftNames.has(n));
@@ -3135,7 +3138,7 @@ export class OracleExecutor extends BaseExecutor {
 
       // Execute join with custom condition
       return this.executeJoinLoop(leftRows, leftCols, rightRows, rightColIndices, combinedCols, nullRight, nullLeft, join.joinType, evalUsing,
-        { leftIndices: conditions.map(c => c.leftIdx), rightIndices: conditions.map(c => c.rightIdx) });
+        { leftIndices: conditions.map(c => c.leftIdx), rightIndices: conditions.map(c => c.rightIdx) }, conditions);
     }
 
     if (join.joinType === 'CROSS') {
@@ -3194,6 +3197,7 @@ export class OracleExecutor extends BaseExecutor {
     joinType: string,
     evalCondition: (leftRow: StorageRow, rightRow: StorageRow) => boolean,
     equiKeys?: EquiJoinKeys,
+    shared: ReadonlyArray<{ leftIdx: number; rightIdx: number }> = [],
   ): { rows: StorageRow[]; columns: StorageColMeta[] } {
     const resultRows: StorageRow[] = [];
     const rightMatched = new Set<number>();
@@ -3211,7 +3215,7 @@ export class OracleExecutor extends BaseExecutor {
           matched = true;
         }
       }
-      if (!matched && (joinType === 'LEFT' || joinType === 'FULL' || joinType === 'NATURAL')) {
+      if (!matched && (joinType === 'LEFT' || joinType === 'FULL')) {
         resultRows.push([...leftRows[li], ...nullRight]);
       }
     }
@@ -3220,7 +3224,9 @@ export class OracleExecutor extends BaseExecutor {
       for (let ri = 0; ri < rightRows.length; ri++) {
         if (!rightMatched.has(ri)) {
           const rightVals = rightColIndices.map(i => rightRows[ri][i]);
-          resultRows.push([...nullLeft, ...rightVals]);
+          const leftSide: StorageRow = [...nullLeft];
+          for (const { leftIdx, rightIdx } of shared) leftSide[leftIdx] = rightRows[ri][rightIdx];
+          resultRows.push([...leftSide, ...rightVals]);
         }
       }
     }
@@ -4316,6 +4322,20 @@ export class OracleExecutor extends BaseExecutor {
     if (aggregate !== null) throw this.positionedFailure(aggregate.position.offset, ORACLE_ERRORS.ORA_00934);
   }
 
+  private rejectPseudocolumnsInSiblingsOrder(stmt: SelectStatement): void {
+    const pseudocolumns = ['LEVEL', 'ROWNUM', 'CONNECT_BY_ISLEAF', 'CONNECT_BY_ISCYCLE'];
+    for (const item of stmt.orderBy ?? []) {
+      for (const name of pseudocolumns) {
+        const direct = this.findIdentifierNamed(item.expr, name);
+        if (direct !== null) throw this.positionedFailure(direct.position.offset, ORACLE_ERRORS.ORA_00976);
+      }
+      if (item.expr.type !== 'Identifier' || item.expr.table !== undefined) continue;
+      const written = item.expr.name.toUpperCase();
+      const aliased = stmt.columns.find(column => column.alias?.toUpperCase() === written);
+      if (aliased !== undefined && pseudocolumns.some(name => this.findIdentifierNamed(aliased.expr, name) !== null)) throw this.positionedFailure(item.expr.position.offset, ORACLE_ERRORS.ORA_00976);
+    }
+  }
+
   private findIdentifierNamed(node: unknown, name: string): IdentifierExpr | null {
     if (node === null || typeof node !== 'object') return null;
     if (Array.isArray(node)) { for (const child of node) { const hit = this.findIdentifierNamed(child, name); if (hit !== null) return hit; } return null; }
@@ -4342,12 +4362,20 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private withOuterJoins(stmt: SelectStatement): SelectStatement {
-    if (stmt.where === undefined || stmt.from === undefined || stmt.from.length !== 2 || (stmt.joins?.length ?? 0) > 0) return stmt;
+    if (stmt.where === undefined || stmt.from === undefined) return stmt;
     const conjuncts: Expression[] = [];
     const split = (node: Expression): void => {
       if (node.type === 'BinaryExpr' && node.operator.toUpperCase() === 'AND') { split(node.left); split(node.right); } else conjuncts.push(node);
     };
     split(stmt.where);
+    const markers = (node: unknown): IdentifierExpr[] => {
+      if (node === null || typeof node !== 'object') return [];
+      if (Array.isArray(node)) return node.flatMap(markers);
+      const candidate = node as { type?: string; outerJoin?: boolean };
+      if (candidate.type === 'SelectStatement' || candidate.type === 'SubqueryExpr') return [];
+      const own = candidate.type === 'Identifier' && candidate.outerJoin === true ? [node as IdentifierExpr] : [];
+      return [...own, ...Object.entries(node).filter(([key]) => key !== 'position').flatMap(([, value]) => markers(value))];
+    };
     const marked = (node: unknown): string[] => {
       if (node === null || typeof node !== 'object') return [];
       if (Array.isArray(node)) return node.flatMap(marked);
@@ -4356,7 +4384,11 @@ export class OracleExecutor extends BaseExecutor {
       const own = candidate.type === 'Identifier' && candidate.outerJoin === true && candidate.table !== undefined ? [candidate.table.toUpperCase()] : [];
       return [...own, ...Object.entries(node).filter(([key]) => key !== 'position').flatMap(([, value]) => marked(value))];
     };
+    const written = markers(stmt.where);
+    if ((stmt.joins?.length ?? 0) > 0 && written.length > 0) throw this.positionedFailure(written[0].position.offset, ORACLE_ERRORS.ORA_25156);
+    if (stmt.from.length !== 2 || (stmt.joins?.length ?? 0) > 0) return stmt;
     const tables = new Set(conjuncts.flatMap(marked));
+    if (tables.size > 1) throw this.positionedFailure(conjuncts.find(node => marked(node).length > 0)!.position.offset, ORACLE_ERRORS.ORA_01416);
     if (tables.size !== 1) return stmt;
     const [optional] = [...tables];
     const [first, second] = stmt.from;
@@ -4589,14 +4621,14 @@ export class OracleExecutor extends BaseExecutor {
     const visit = (node: unknown): void => {
       if (node === null || typeof node !== 'object') return;
       if (Array.isArray(node)) { node.forEach(visit); return; }
-      const candidate = node as { type?: string; alias?: string; name?: unknown; table?: unknown; schema?: string; joinType?: string; on?: unknown; using?: unknown; ctes?: unknown };
+      const candidate = node as { type?: string; alias?: string; name?: unknown; table?: unknown; schema?: string; joinType?: string; on?: unknown; using?: unknown; natural?: boolean; ctes?: unknown };
       if (candidate.type === 'TableRef' || candidate.type === 'SubqueryTableRef' || candidate.type === 'JsonTableRef' || candidate.type === 'TableFunctionRef') {
         if (typeof candidate.alias === 'string') defined.add(candidate.alias.toUpperCase());
         if (typeof candidate.name === 'string') defined.add(candidate.name.toUpperCase());
         if (Array.isArray(candidate.name)) defined.add(String(candidate.name[candidate.name.length - 1]).toUpperCase());
       } else if (candidate.type === 'JoinClause') {
         for (const column of Array.isArray(candidate.using) ? candidate.using : []) usingColumns.add(String(column).toUpperCase());
-        if (candidate.on === undefined && candidate.using === undefined && (candidate.table as { lateral?: boolean } | undefined)?.lateral !== true && /^(INNER|LEFT|RIGHT|FULL)$/.test(candidate.joinType ?? '')) incompleteJoin = true;
+        if (candidate.natural !== true && candidate.on === undefined && candidate.using === undefined && (candidate.table as { lateral?: boolean } | undefined)?.lateral !== true && /^(INNER|LEFT|RIGHT|FULL)$/.test(candidate.joinType ?? '')) incompleteJoin = true;
       } else if (candidate.type === 'Identifier' && typeof candidate.table === 'string' && typeof candidate.name === 'string' && candidate.schema === undefined && !/^(NEXTVAL|CURRVAL)$/i.test(candidate.name)) {
         qualified.push({ qualifier: candidate.table.toUpperCase(), name: candidate.name.toUpperCase() });
       } else if (candidate.type === 'Star' && typeof candidate.table === 'string') {

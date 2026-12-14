@@ -594,11 +594,14 @@ export abstract class BaseParser {
     const pos = this.current().position;
     let joinType: JoinClause['joinType'] = 'INNER';
     let hasJoinKeyword = false;
+    let natural = false;
 
     if (this.matchKeyword('NATURAL')) {
-      joinType = 'NATURAL';
-      // Consume the optional join-direction keyword, if present.
-      if (!this.matchKeyword('INNER') && !this.matchKeyword('LEFT') && !this.matchKeyword('RIGHT')) this.matchKeyword('FULL');
+      natural = true;
+      if (this.matchKeyword('LEFT')) joinType = 'LEFT';
+      else if (this.matchKeyword('RIGHT')) joinType = 'RIGHT';
+      else if (this.matchKeyword('FULL')) joinType = 'FULL';
+      else this.matchKeyword('INNER');
       this.matchKeyword('OUTER');
       hasJoinKeyword = true;
     } else if (this.matchKeyword('INNER')) {
@@ -639,7 +642,7 @@ export abstract class BaseParser {
       this.expect(TokenType.RPAREN);
     }
 
-    return { type: 'JoinClause', position: pos, joinType, table, on, using };
+    return { type: 'JoinClause', position: pos, joinType, natural: natural || undefined, table, on, using };
   }
 
   protected parseOrderByList(): OrderByItem[] {

@@ -160,6 +160,9 @@ export const ORACLE_ERRORS = {
   ORA_00937: 'ORA-00937: not a single-group group function',
   /** Not a GROUP BY expression */
   ORA_00978: 'ORA-00978: nested group function without GROUP BY',
+  ORA_30929: 'ORA-30929: ORDER SIBLINGS BY clause not allowed here',
+  ORA_01416: 'ORA-01416: two tables cannot be outer-joined to each other',
+  ORA_25156: 'ORA-25156: old style outer join (+) cannot be used with ANSI joins',
   ORA_00976: 'ORA-00976: Specified pseudocolumn or operator not allowed here.',
   ORA_00934: 'ORA-00934: group function is not allowed here',
   ORA_30485: 'ORA-30485: missing ORDER BY expression in the window specification',
