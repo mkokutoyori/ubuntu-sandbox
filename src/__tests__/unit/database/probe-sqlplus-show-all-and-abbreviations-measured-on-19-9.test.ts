@@ -1,6 +1,6 @@
 /**
- * Probe - SHOW ALL, the abbreviations SHOW accepts and the words of one SHOW line, measured on Oracle Free 23.26 (gvenzl/oracle-free,
- * SQL*Plus 23.26): each fixture of fixtures/sqlplus-23.26-show-all was run with `sqlplus -s / as sysdba @script < /dev/null` and kept as
+ * Probe - SHOW ALL, the abbreviations SHOW accepts and the words of one SHOW line, measured on Oracle 19c EE 19.9 (doctorkirk/oracle-19c,
+ * SQL*Plus 19.9; the fixtures were first captured on 23.26, which has the JSONPRINT, NETTIMEOUT and DESCRIBE ANNOTATION options 19c lacks, and were recaptured on 19.9; CON_ID is 0 on the non-CDB 19c and 1 here, the simulator being a CDB): each fixture of fixtures/sqlplus-19.9-show-all was run with `sqlplus -s / as sysdba @script < /dev/null` and kept as
  * captured. 23.26 follows every SP2 message with a `Help: https://docs.oracle.com/error-help/...` line that 19.3 does not print, and the
  * simulator announces 19c, so the probe drops those lines. Two lines carry the client's identity and are read in the 19.3 terms the
  * simulator announces, as a 19.3 client printed them in its own SHOW ALL (December 2026 capture): `release 1903000000` for
@@ -34,11 +34,11 @@ import { Logger } from '@/network/core/Logger';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { resetAllOracleInstances } from '@/terminal/commands/database';
 
-const FIXTURES = join(__dirname, 'fixtures', 'sqlplus-23.26-show-all');
+const FIXTURES = join(__dirname, 'fixtures', 'sqlplus-19.9-show-all');
 
 const IDENTITY_AS_19_3: ReadonlyMap<string, string> = new Map([
-  ['release 2326040000', 'release 1903000000'],
-  ['sqlpluscompatibility 23.26.4', 'sqlpluscompatibility 19.0.0'],
+  ['release 1909010000', 'release 1903000000'],
+  
 ]);
 
 const COUNTERS_NOT_SETTLED = /^(?:lno|pno) \d+$/;
@@ -62,7 +62,8 @@ const expected = (name: string, dropped: RegExp | null = null): string[] =>
   screen(readFileSync(join(FIXTURES, `${name}.out`), 'utf8').split('\n')
     .filter(line => !line.startsWith('Help: https://docs.oracle.com/error-help/') && !(dropped?.test(line) ?? false))
     .map(line => IDENTITY_AS_19_3.get(line) ?? line)
-    .join('\n'));
+    .join('\n')
+    .replace('CON_ID\n------------------------------\n0', 'CON_ID\n------------------------------\n1'));
 
 const runScript = async (name: string): Promise<string[]> => {
   server.writeTextFile(`/tmp/${name}.sql`, readFileSync(join(FIXTURES, `${name}.sql`), 'utf8'));
