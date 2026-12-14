@@ -225,6 +225,7 @@ class ExpressionTyper {
       case 'Identifier':
         return this.identifierType(expr);
       case 'UnaryExpr':
+        if (expr.operator === 'PRIOR') return this.typeOf(expr.operand);
         return expr.operator === '-' || expr.operator === '+' ? numericResult([this.typeOf(expr.operand)]) : parseOracleType('BOOLEAN');
       case 'BinaryExpr':
         return expr.operator === '||' ? this.concatenationType([expr.left, expr.right], true) : this.binaryType(expr.operator, this.typeOf(expr.left), this.typeOf(expr.right));

@@ -220,9 +220,42 @@ export abstract class BaseParser {
       this.expect(TokenType.LPAREN);
       const query = this.parseSelect();
       this.expect(TokenType.RPAREN);
-      ctes.push({ type: 'CTEDefinition', position: pos, name: cteName, columns, query });
+      const search = this.parseCteSearchClause();
+      const cycle = this.parseCteCycleClause();
+      ctes.push({ type: 'CTEDefinition', position: pos, name: cteName, columns, query, ...(search ? { search } : {}), ...(cycle ? { cycle } : {}) });
     } while (this.match(TokenType.COMMA));
     return { type: 'WithClause', position: pos, recursive, ctes };
+  }
+
+  private parseCteSearchClause(): CTEDefinition['search'] {
+    if (!this.checkIdentifierOrKeyword('SEARCH')) return undefined;
+    this.advance();
+    const breadthFirst = this.matchWord('BREADTH');
+    if (!breadthFirst) this.expectWord('DEPTH');
+    this.expectWord('FIRST');
+    this.expectKeyword('BY');
+    const keys = this.parseOrderByList();
+    this.expectKeyword('SET');
+    const setOffset = this.current().position.offset;
+    return { breadthFirst, keys, setName: this.expectIdentifier(), setOffset };
+  }
+
+  private parseCteCycleClause(): CTEDefinition['cycle'] {
+    if (!this.checkIdentifierOrKeyword('CYCLE')) return undefined;
+    this.advance();
+    const columns: string[] = [];
+    const columnOffsets: number[] = [];
+    do {
+      columnOffsets.push(this.current().position.offset);
+      columns.push(this.expectIdentifier());
+    } while (this.match(TokenType.COMMA));
+    this.expectKeyword('SET');
+    const setName = this.expectIdentifier();
+    this.expectWord('TO');
+    const markValue = this.parseExpression();
+    this.expectKeyword('DEFAULT');
+    const defaultValue = this.parseExpression();
+    return { columns, columnOffsets, setName, markValue, defaultValue };
   }
 
   protected parseSelectList(): SelectItem[] {

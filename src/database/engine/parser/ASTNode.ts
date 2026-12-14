@@ -288,6 +288,8 @@ export interface CTEDefinition extends ASTNode {
   name: string;
   columns?: string[];
   query: SelectStatement;
+  search?: { breadthFirst: boolean; keys: OrderByItem[]; setName: string; setOffset: number };
+  cycle?: { columns: string[]; columnOffsets: number[]; setName: string; markValue: Expression; defaultValue: Expression };
 }
 
 // ── Hierarchical Query (Oracle) ─────────────────────────────────────
