@@ -5812,3 +5812,22 @@ Measured on 19c: inside an exception handler DBMS_UTILITY.FORMAT_ERROR_BACKTRACE
 
 ### [oracle-sqlplus-autotrace]
 Measured on SQL*Plus 19.9: `set autotrace off` and `show autotrace` ("autotrace OFF") are accepted; the simulator answers SP2-0158 unknown SET option "autotrace". `set autotrace on|traceonly [explain|statistics]` needs the PLUSTRACE role (SP2-0618/SP2-0611 without it) and the statistics block. Not closed.
+
+### [oracle-unused-columns-and-boolean-column]
+Measured on 19c: after `alter table t set unused column d`, DBA_TAB_COLS still lists the column as a hidden `SYS_C00002_<timestamp>$` (HIDDEN_COLUMN YES) and DBA_UNUSED_COL_TABS counts it; the simulator lists neither. And a BOOLEAN table column is ORA-00902 invalid datatype in 19c (a 23ai feature); the simulator still accepts it (kept in NATIVE_COLUMN_TYPES so that existing labs keep working). Not closed.
+
+## [oracle-timestamp-regions-and-at-time-zone]
+
+Measured on 19c: a timestamp keeps a region name (`timestamp '2024-05-17 13:45:56 Europe/Paris'` displays `EUROPE/PARIS`, `from_tz(ts, 'Europe/Paris')` too) and `ts AT TIME ZONE 'UTC'` / `'+05:00'` converts the instant. The simulator stores a zoned timestamp as wall text plus numeric offset, so the region is lost, the literal with a region is refused (ORA-00900) and `AT TIME ZONE` is not parsed (ORA-00923). `ts || ''` renders the stored text instead of NLS_TIMESTAMP_FORMAT. Not closed: needs a region designator in the stored text and a parser production for AT TIME ZONE.
+
+## [oracle-full-join-row-order]
+
+Measured on 19c: `natural full join` / ANSI FULL OUTER JOIN emits the right-only rows before the left-only ones (1 x, 3 y, 2); the simulator emits left-only first. The real order is the plan's (hash join full outer), so only the order differs.
+
+## [oracle-type-body-source]
+
+Measured on 19c: `create type body` adds a `TYPE BODY` row set to USER_SOURCE and a dependency row in USER_DEPENDENCIES. The simulator records the source of the type specification only (TypeRegistry.setSource), not the body. Not closed: the body is executed from its own store and has no dictionary row.
+
+## [oracle-get-ddl-table-storage]
+
+Measured on 19c: `dbms_metadata.get_ddl('TABLE', …)` of a one-column table is 324 characters (SEGMENT CREATION, PCTFREE/PCTUSED/INITRANS/MAXTRANS, COMPRESS, LOGGING, STORAGE(...) and TABLESPACE clauses); the simulator renders 68. Also an error raised by GET_DDL in a SELECT is reported as `ERROR:` + ORA-31603 + `ORA-06512: at "SYS.DBMS_METADATA", line 6731`; the simulator prints the SQL*Plus caret form.

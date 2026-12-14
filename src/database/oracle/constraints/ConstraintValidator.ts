@@ -108,9 +108,7 @@ export class ConstraintValidator {
             throw new OracleError(2290, `check constraint (${schema}.${constraint.name}) violated`);
           }
         } catch (e) {
-          if (e instanceof OracleError && e.code === 'ORA-02290') throw e;
-          // Evaluation errors (unknown identifiers, …) skip validation,
-          // matching the legacy lenient behaviour.
+          if (e instanceof OracleError && e.code !== 'ORA-00904') throw e;
         }
       }
     }

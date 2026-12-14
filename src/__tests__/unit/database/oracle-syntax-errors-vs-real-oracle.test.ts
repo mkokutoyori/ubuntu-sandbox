@@ -1,7 +1,7 @@
 /**
  * Syntax errors against Oracle Database Free 23.26.4 (docker), 21 malformed statements (the offsets below are the simulator's, Oracle's plus the length difference of the table name): the simulator answered ORA-00900 with its parser's wording ("Unexpected token in expression", "Expected keyword 'BY'")
  * where Oracle names the mistake: ORA-00936 missing expression, ORA-00903 invalid table name, ORA-00921 unexpected end of SQL command, ORA-00923 FROM keyword not found, ORA-00924 missing BY keyword,
- * ORA-00925 missing INTO keyword, ORA-00931 missing identifier, ORA-00907 missing right parenthesis, ORA-00950 invalid DROP option, ORA-02263 need to specify the data type, ORA-03048 reserved word not valid here.
+ * ORA-00925 missing INTO keyword, ORA-00931 missing identifier, ORA-00907 missing right parenthesis, ORA-00950 invalid DROP option, ORA-02263 need to specify the datatype, ORA-03048 reserved word not valid here.
  * The marker of an error at the end of the statement sits on its last character (it was one past). `select from t` and `select id, from t` took FROM for a column (ORA-00904) and now fail like Oracle,
  * and ALTER TABLE t with no option printed "Table altered." (ORA-02210 now).
  * Discrimination (git stash -- src/database): 20 of 21 cases fail before; the witness passes either way.
@@ -50,7 +50,7 @@ describe('syntax errors', () => {
     ['CREATE TABLE zz2 (a NUMBER,);', 27, 'ORA-00931: missing identifier'],
     ['SELECT (1 FROM dual;', 10, 'ORA-00907: missing right parenthesis'],
     ['DROP zsy;', 5, 'ORA-00950: invalid DROP option'],
-    ['CREATE TABLE zz3 (a);', 18, 'ORA-02263: need to specify the data type for this column'],
+    ['CREATE TABLE zz3 (a);', 18, 'ORA-02263: need to specify the datatype for this column'],
     ['SELECT 1) FROM dual;', 8, "ORA-03048: SQL reserved word ')' is not syntactically valid following 'SELECT"],
     ['ALTER TABLE zsy;', 14, 'ORA-02210: no options specified for ALTER TABLE'],
   ])('%s points at %i with %s', async (statement, marker, message) => {

@@ -16,19 +16,77 @@
 
 import type { OracleStorage } from '../OracleStorage';
 import type { OracleCatalog } from '../OracleCatalog';
+import { dictionarySourceLines } from '../views/dba_source';
+import type { TypeRegistry } from './TypeRegistry';
 import type { ColumnDataType } from '../../engine/catalog/DataType';
 import type { ColumnMeta, ConstraintMeta, TableMeta, ViewMeta, IndexMeta,
               SequenceMeta, SynonymMeta, TriggerMeta } from '../../engine/storage/BaseStorage';
 
 export type MetadataObjectType =
   | 'TABLE' | 'VIEW' | 'INDEX' | 'SEQUENCE' | 'SYNONYM'
-  | 'TRIGGER' | 'USER' | 'ROLE' | 'PROCEDURE' | 'FUNCTION' | 'PACKAGE' | 'PACKAGE_BODY';
+  | 'TRIGGER' | 'USER' | 'ROLE' | 'PROCEDURE' | 'FUNCTION' | 'PACKAGE' | 'PACKAGE_BODY' | 'PACKAGE_SPEC' | 'TYPE';
+
+const NON_EDITIONED_OWNERS: ReadonlySet<string> = new Set(['SYS', 'SYSTEM']);
+
+function editionOf(owner: string): string {
+  return NON_EDITIONED_OWNERS.has(owner) ? 'NONEDITIONABLE' : 'EDITIONABLE';
+}
 
 export class MetadataExtractor {
   constructor(
     private readonly storage: OracleStorage,
     private readonly catalog: OracleCatalog,
+    private readonly types?: TypeRegistry,
   ) {}
+
+  getDictionaryDdl(objectType: MetadataObjectType, name: string, owner: string): string | null {
+    const ddl = this.dictionaryDdl(objectType, name, owner);
+    return ddl === null ? null : `\n${ddl}`;
+  }
+
+  private dictionaryDdl(objectType: MetadataObjectType, name: string, owner: string): string | null {
+    const o = owner.toUpperCase();
+    const n = name.toUpperCase();
+    switch (objectType) {
+      case 'PROCEDURE':
+      case 'FUNCTION':
+      case 'PACKAGE_BODY': return this.unitDictionaryDdl(objectType === 'PACKAGE_BODY' ? 'PACKAGE BODY' : objectType, o, n);
+      case 'PACKAGE_SPEC': return this.unitDictionaryDdl('PACKAGE', o, n);
+      case 'PACKAGE': {
+        const spec = this.unitDictionaryDdl('PACKAGE', o, n);
+        if (spec === null) return null;
+        const body = this.unitDictionaryDdl('PACKAGE BODY', o, n);
+        return body === null ? spec : `${spec}\n${body.replace(/^ {2}/, '')}`;
+      }
+      case 'TRIGGER': return this.triggerDictionaryDdl(o, n) ?? this.getDdl(objectType, n, o);
+      case 'TYPE': {
+        const written = this.types?.getSource(o, n);
+        if (written === undefined) return null;
+        return `  ${this.headerOf('TYPE', o, n, dictionarySourceLines(written.split('\n')))}`;
+      }
+      default: return this.getDdl(objectType, n, o);
+    }
+  }
+
+  private headerOf(keyword: string, owner: string, name: string, lines: readonly string[]): string {
+    const first = lines[0].replace(new RegExp(`^${keyword.replace(' ', '\\s+')}\\s+(?:"?[\\w$#]+"?\\s*\\.\\s*)?"?${name}"?`, 'i'), `CREATE OR REPLACE ${editionOf(owner)} ${keyword} "${owner}"."${name}"`);
+    return [first, ...lines.slice(1)].join('\n');
+  }
+
+  private unitDictionaryDdl(unitType: string, owner: string, name: string): string | null {
+    const unit = this.catalog.getStoredUnits().find(x => x.schema.toUpperCase() === owner && x.name.toUpperCase() === name && x.type.toUpperCase() === unitType);
+    if (!unit) return null;
+    if (unit.sourceLines.length === 0) return this.storedUnitDdl(unitType === 'PACKAGE BODY' ? 'PACKAGE_BODY' : unitType as 'PROCEDURE', owner, name);
+    return `  ${this.headerOf(unitType, owner, name, dictionarySourceLines(unit.sourceLines))}`;
+  }
+
+  private triggerDictionaryDdl(owner: string, name: string): string | null {
+    const trigger = this.storage.getAllTriggers().find(x => x.schema.toUpperCase() === owner && x.name.toUpperCase() === name);
+    if (!trigger?.sourceText) return null;
+    const lines = dictionarySourceLines(trigger.sourceText.replace(/;\s*$/, '').split('\n'));
+    const head = lines[0].replace(/^trigger\s+(?:"?[\w$#]+"?\s*\.\s*)?"?[\w$#]+"?/i, `CREATE OR REPLACE ${editionOf(owner)} TRIGGER "${owner}"."${trigger.name}"`);
+    return `  ${[head, ...lines.slice(1)].join('\n')}\nALTER TRIGGER "${owner}"."${trigger.name}" ${trigger.enabled ? 'ENABLE' : 'DISABLE'}`;
+  }
 
   /**
    * Reproduce the CREATE statement for `owner.name`. The `objectType`
