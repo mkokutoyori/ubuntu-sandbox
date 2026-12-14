@@ -42,7 +42,7 @@ describe('ALTER TABLE ADD/DROP CONSTRAINT actually enforces (was a silent no-op)
     run('CREATE TABLE hr.t (id NUMBER, code VARCHAR2(10));');
     run("INSERT INTO hr.t VALUES (1, 'A');");
     run("INSERT INTO hr.t VALUES (2, 'A');");
-    expect(run('ALTER TABLE hr.t ADD CONSTRAINT t_uk UNIQUE (code);')).toMatch(/ORA-00001/);
+    expect(run('ALTER TABLE hr.t ADD CONSTRAINT t_uk UNIQUE (code);')).toMatch(/ORA-02299: cannot validate \(HR\.T_UK\) - duplicate keys found/);
   });
 
   it('DROP CONSTRAINT stops the enforcement', () => {

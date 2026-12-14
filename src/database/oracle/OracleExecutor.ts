@@ -6468,16 +6468,17 @@ export class OracleExecutor extends BaseExecutor {
         // actually checks it.
         for (const cc of col.constraints) {
           if (cc.constraintType === 'NOT_NULL' && existing.dataType.nullable === false) throw this.positionedFailure(col.position.offset, ORACLE_ERRORS.ORA_01442);
-          if (cc.constraintType === 'NULL' && existing.dataType.nullable !== false) throw this.positionedFailure(col.position.offset, ORACLE_ERRORS.ORA_01451);
+          if (cc.constraintType === 'NULL' && existing.dataType.nullable !== false && !meta.constraints.some(c => c.type === 'NOT_NULL' && c.columns.includes(colNameU))) throw this.positionedFailure(col.position.offset, ORACLE_ERRORS.ORA_01451);
           if (cc.constraintType === 'NOT_NULL') {
-            if (this.storage.getRows(schema, tableName).some(r => r[colIdx] === null)) {
-              throw new OracleError(2296, `cannot enable (${schema}.${colNameU}) - null values found`);
+            const novalidate = cc.validated === false;
+            if (!novalidate && this.storage.getRows(schema, tableName).some(r => r[colIdx] === null)) {
+              throw oracleFailure(ORACLE_ERRORS.ORA_02296, `${schema}.`);
             }
-            existing.dataType = { ...existing.dataType, nullable: false };
+            if (!novalidate) existing.dataType = { ...existing.dataType, nullable: false };
             if (!meta.constraints.some(c => c.type === 'NOT_NULL' && c.columns.includes(colNameU))) {
               meta.constraints.push({
                 name: `SYS_C${String(10000 + this.instance.nextSysConstraintId()).padStart(6, '0')}`,
-                type: 'NOT_NULL', columns: [colNameU], generated: true,
+                type: 'NOT_NULL', columns: [colNameU], generated: true, validated: !novalidate,
               });
             }
           } else if (cc.constraintType === 'NULL') {
@@ -6683,6 +6684,7 @@ export class OracleExecutor extends BaseExecutor {
         if (!target) {
           if (action.key?.kind === 'PRIMARY_KEY') this.refuse(action.enabled === false ? ORACLE_ERRORS.ORA_02433 : ORACLE_ERRORS.ORA_02432);
           if (action.key?.kind === 'UNIQUE') this.refuse(action.enabled === false ? ORACLE_ERRORS.ORA_02435 : ORACLE_ERRORS.ORA_02434, action.key.columns.join(','));
+          if (action.enabled === undefined) throw oracleFailure(ORACLE_ERRORS.ORA_25129, (action.constraintName ?? '').toUpperCase());
           throw oracleFailure(action.enabled === false ? ORACLE_ERRORS.ORA_02431 : ORACLE_ERRORS.ORA_02430, (action.constraintName ?? '').toUpperCase());
         }
         if (target.type === 'PRIMARY_KEY') (this.catalog as OracleCatalog).invalidateDependentViewsOf(schema, tableName);
@@ -6696,11 +6698,7 @@ export class OracleExecutor extends BaseExecutor {
               this.constraints.validateConstraints(schema, tableName, probeMeta, row, row);
             } catch (e) {
               if (!(e instanceof OracleError)) throw e;
-              if (e.code === 'ORA-02290') throw new OracleError(2293, `cannot validate (${label}) - check constraint violated`);
-              if (e.code === 'ORA-00001') throw new OracleError(2299, `cannot validate (${label}) - duplicate keys found`);
-              if (e.code === 'ORA-02291') throw new OracleError(2298, `cannot validate (${label}) - parent keys not found`);
-              if (e.code === 'ORA-01400') throw new OracleError(2296, `cannot enable (${label}) - null values found`);
-              throw e;
+              throw this.validationFailure(target, label, e);
             }
           }
         }
@@ -6722,6 +6720,7 @@ export class OracleExecutor extends BaseExecutor {
           if (wasEnabled && !enabled) { if (target.indexReused !== true) this.storage.dropIndex(schema, backing); }
           else if (!wasEnabled && enabled && !this.storage.getIndexes(schema).some(i => i.name === backing)) {
             this.storage.createIndex(schema, { name: backing, tableName, columns: target.columns, unique: true });
+            this.instance.statistics?.gatherIndexStats(schema, backing);
           }
         }
         if (action.initiallyDeferred !== undefined && target.deferrable === true) target.initiallyDeferred = action.initiallyDeferred;
@@ -6868,10 +6867,12 @@ export class OracleExecutor extends BaseExecutor {
     // Real Oracle validates current data before enabling the constraint
     // (ORA-02437 / ORA-00001 / ORA-02298 / ORA-02293).
     const probeMeta: TableMeta = { ...meta, constraints: [newC] };
-    for (const row of this.storage.getRows(schema, tableName)) {
+    const mustValidate = newC.type === 'PRIMARY_KEY' || newC.type === 'UNIQUE' || (newC.enabled !== false && newC.validated !== false);
+    for (const row of mustValidate ? this.storage.getRows(schema, tableName) : []) {
       try {
         this.constraints.validateConstraints(schema, tableName, probeMeta, row, row);
       } catch (error) {
+        if (error instanceof OracleError && (CONSTRAINT_VIOLATION_CODES.has(error.code) || error.code === 'ORA-01407')) throw this.validationFailure(newC, `${schema}.${newC.name}`, error);
         if (error instanceof OracleError && !CONSTRAINT_VIOLATION_CODES.has(error.code)) {
           throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_00604), `${oracleError(ORACLE_ERRORS.ORA_00604, '1').replace(/^ORA-\d+: /, '')}\n${error.message.startsWith('ORA-') ? error.message : `${error.code}: ${error.message}`}`);
         }
@@ -6887,9 +6888,19 @@ export class OracleExecutor extends BaseExecutor {
         newC.indexName = reusable.name;
         newC.indexReused = true;
       } else {
-        this.createConstraintIndex(schema, tableName, newC, tc.usingIndex, meta.tablespace);
+        this.createConstraintIndex(schema, tableName, newC, tc.usingIndex, meta.tablespace, true);
       }
     }
+  }
+
+  private validationFailure(constraint: ConstraintMeta, label: string, error: OracleError): OracleError {
+    if (error.code === 'ORA-02290') return oracleFailure(ORACLE_ERRORS.ORA_02293, label);
+    if (error.code === 'ORA-00001' && constraint.type === 'PRIMARY_KEY') return oracleFailure(ORACLE_ERRORS.ORA_02437, label);
+    if (error.code === 'ORA-00001') return oracleFailure(ORACLE_ERRORS.ORA_02299, label);
+    if (error.code === 'ORA-02291') return oracleFailure(ORACLE_ERRORS.ORA_02298, label);
+    if ((error.code === 'ORA-01400' || error.code === 'ORA-01407') && constraint.type === 'PRIMARY_KEY') return oracleFailure(ORACLE_ERRORS.ORA_01449);
+    if (error.code === 'ORA-01400' || error.code === 'ORA-01407') return oracleFailure(ORACLE_ERRORS.ORA_02296, label);
+    return error;
   }
 
   private requireCheckColumns(columns: StorageColMeta[], condition: Expression): void {
@@ -6930,7 +6941,7 @@ export class OracleExecutor extends BaseExecutor {
 
   private createConstraintIndex(
     schema: string, tableName: string, constraint: ConstraintMeta,
-    clause: import('../engine/parser/ASTNode').ConstraintIndexClause | undefined, defaultTablespace: string | undefined,
+    clause: import('../engine/parser/ASTNode').ConstraintIndexClause | undefined, defaultTablespace: string | undefined, gatherStatistics = false,
   ): void {
     if (clause?.create) {
       this.executeCreateIndex({ ...clause.create, schema: clause.create.schema ?? schema, table: clause.create.table || tableName });
@@ -6949,6 +6960,7 @@ export class OracleExecutor extends BaseExecutor {
       tablespace: clause?.tablespace?.toUpperCase() ?? defaultTablespace,
       ...(organised ? { iotTop: true } : {}),
     });
+    if (gatherStatistics) this.instance.statistics?.gatherIndexStats(schema, indexName);
     if (organised && /^SYS_C\d+$/.test(constraint.name)) constraint.name = indexName;
     constraint.indexName = indexName;
   }

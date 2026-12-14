@@ -429,7 +429,12 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     }
     case '01402': return afterKeyword(sql, /^\s*(?:insert\s+into|update)\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '08004': return /^\s*insert\b/i.test(sql) ? afterKeyword(sql, /\b(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)(?=\.nextval\b)/i) : null;
-    case '02298': return afterKeyword(sql, /\benable\s+(?:novalidate\s+|validate\s+)?constraint\s+("?[A-Za-z][\w$#]*"?)/i) ?? 1;
+    case '02298':
+    case '02299':
+    case '02437': return afterKeyword(sql, /\bconstraint\s+("?[A-Za-z][\w$#]*"?)/i) ?? 1;
+    case '01449': return afterKeyword(sql, /\bprimary\s+key\s*\(\s*("?[A-Za-z][\w$#]*"?)/i);
+    case '02449': return afterKeyword(sql, /^\s*drop\s+table\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
+    case '02275': return afterKeyword(sql, /\b(foreign\s+key)\b/i);
     case '02183': return 1;
     case '02443': return afterKeyword(sql, /\bdrop\s+constraint\s+(\S+)/i) ?? 1;
     case '38104': {
