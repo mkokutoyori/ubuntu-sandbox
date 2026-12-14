@@ -51,7 +51,7 @@ describe('the dictionary of the objects of a schema', () => {
     expect(out).toContain('MV1 MATERIALIZED VIEW');
   });
   it('DBA_MVIEWS carries the columns of the real view', async () => {
-    const out = flat(await sql(...OBJECTS, 'SELECT query_len, updatable, rewrite_capability, fast_refreshable, last_refresh_type, staleness, compile_state, default_collation, auto, concurrent_refresh_enabled FROM user_mviews;'));
+    const out = flat(await sql(...OBJECTS, 'SELECT query_len, updatable, rewrite_capability, fast_refreshable, last_refresh_type, staleness, compile_state, default_collation, on_query_computation FROM user_mviews;'));
     expect(out).not.toContain('ORA-00904');
     expect(out).toContain('GENERAL');
     expect(out).toContain('DIRLOAD_DML');

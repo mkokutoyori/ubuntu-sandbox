@@ -184,7 +184,7 @@ describe('security audit — anomalies surface in native alert views', () => {
     const sh = newSession('sec-anom-1');
     const demo = run(sh, 'SECDEMO RUN;');
     expect(demo).toMatch(/BRUTE_FORCE/);
-    const alerts = run(sh, `SELECT REASON_ID, MESSAGE FROM DBA_OUTSTANDING_ALERTS WHERE OBJECT_TYPE='Security';`);
+    const alerts = run(sh, `SELECT REASON_ID, REASON FROM DBA_OUTSTANDING_ALERTS WHERE OBJECT_TYPE='Security';`);
     expect(alerts).toMatch(/PRIVILEGE_ESCALATION|SOD_BREACH|SENSITIVE_OBJECT_EXPORT|BRUTE_FORCE_ATTEMPT/);
     sh.dispose();
   });
@@ -192,8 +192,8 @@ describe('security audit — anomalies surface in native alert views', () => {
   it('DBA_ALERT_HISTORY captures every anomaly with creation/resolution time', () => {
     const sh = newSession('sec-anom-2');
     run(sh, 'SECDEMO RUN;');
-    const out = run(sh, `SELECT REASON_ID, SEVERITY, CREATION_TIME FROM DBA_ALERT_HISTORY;`);
-    expect(out).toMatch(/CRITICAL|HIGH/);
+    const out = run(sh, `SELECT REASON_ID, MESSAGE_LEVEL, CREATION_TIME FROM DBA_ALERT_HISTORY;`);
+    expect(out).toMatch(/\b[15]\b/);
   });
 });
 

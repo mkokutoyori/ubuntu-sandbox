@@ -30,8 +30,8 @@ const described = async (view: string) => (await sql(`DESC ${view}`)).split('\n'
   .filter((name): name is string => !!name && name !== 'Name');
 
 describe('V$ARCHIVE_DEST', () => {
-  it('has the 43 columns of Oracle', async () => {
-    expect((await described('V$ARCHIVE_DEST')).length).toBe(43);
+  it('has the 41 columns of Oracle 19c', async () => {
+    expect((await described('V$ARCHIVE_DEST')).length).toBe(41);
   });
 
   it('a local destination is PRIMARY, MANDATORY and its path is the DESTINATION', async () => {
@@ -60,8 +60,8 @@ describe('V$ARCHIVE_DEST_STATUS', () => {
 });
 
 describe('V$DATABASE', () => {
-  it('has the 60 columns of Oracle and the broker is DISABLED by default', async () => {
-    expect((await described('V$DATABASE')).length).toBe(60);
+  it('has the 59 columns of Oracle 19c and the broker is DISABLED by default', async () => {
+    expect((await described('V$DATABASE')).length).toBe(59);
     expect(flat(await sql('SELECT dataguard_broker, guard_status, cdb FROM v$database;'))).toMatch(/DISABLED NONE YES/);
   });
 

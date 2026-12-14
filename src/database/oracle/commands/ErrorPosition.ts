@@ -536,6 +536,7 @@ export function syntaxErrorMessage(parserMessage: string, statement: string, off
     const word = modifyConstraintWord.toUpperCase();
     return oracleError(word === 'NOT' ? ORACLE_ERRORS.ORA_03048 : ORACLE_ERRORS.ORA_03049, word, truncatedFollowing(before + ' '));
   }
+  if (/^Expected keyword 'ON'/.test(parserMessage) && /^\s*alter\s+table\s+\S+\s+comment\b/i.test(statement)) return ORACLE_ERRORS.ORA_01735;
   if (/^Expected keyword 'ON'/.test(parserMessage) && /^\s*(?:grant|revoke)\b/i.test(statement)) return ORACLE_ERRORS.ORA_00969;
   if (/^Expected keyword 'INTO'/.test(parserMessage)) return ORACLE_ERRORS.ORA_00925;
   if (/^Expected RPAREN/.test(parserMessage)) return /^\s*insert\s+into\s+\S+\s*\(\s*[\w$#",\s]*$/i.test(before) ? ORACLE_ERRORS.ORA_00917 : ORACLE_ERRORS.ORA_00907;

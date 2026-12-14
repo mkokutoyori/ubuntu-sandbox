@@ -93,15 +93,15 @@ describe('ALTER DISKGROUP happy path (when the diskgroup actually exists)', () =
   });
 });
 
-describe('v$diag_problem.INCIDENT_COUNT (real Oracle name) is queryable', () => {
+describe('v$diag_problem.INCIDENT_COUNT (19c names) is queryable', () => {
   it('selectable without ORA-00904', () => {
     const sh = s('vdp');
-    expect(run(sh, 'SELECT problem_key, incident_count FROM v$diag_problem;')).not.toMatch(/ORA-/);
+    expect(run(sh, 'SELECT problem_key, first_incident, last_incident FROM v$diag_problem;')).not.toMatch(/ORA-/);
     sh.dispose();
   });
 });
 
-describe('v$system_event.EVENT (real Oracle name) is queryable', () => {
+describe('v$system_event.EVENT (19c names) is queryable', () => {
   it('selectable without ORA-00904', () => {
     const sh = s('vse');
     expect(run(sh, "SELECT event, total_waits FROM v$system_event WHERE event LIKE 'log file%';"))

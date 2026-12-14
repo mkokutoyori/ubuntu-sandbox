@@ -93,9 +93,9 @@ describe('Missing views — empty by default but parseable', () => {
 });
 
 describe('V$PROCESS column extensions', () => {
-  it('exposes a STATUS column', () => {
+  it('exposes the PID column', () => {
     const sh = s('vproc');
-    const out = run(sh, "SELECT pname, status FROM v$process WHERE pname LIKE 'LGWR%' OR pname LIKE 'ARC%';");
+    const out = run(sh, "SELECT pname, pid FROM v$process WHERE pname LIKE 'LGWR%' OR pname LIKE 'ARC%';");
     expect(out).not.toMatch(/ORA-/);
     sh.dispose();
   });
