@@ -74,10 +74,12 @@ describe('DBA_DEPENDENCIES', () => {
       'PK1|PACKAGE BODY|SYS|PK1|PACKAGE|HARD', 'PK1|PACKAGE BODY|SYS|P1|PROCEDURE|HARD',
     ]));
     expect(rows).not.toContain('P2|PROCEDURE|SYS|STANDARD|PACKAGE|HARD');
+    expect(rows).not.toContain('P2|PROCEDURE|SYS|SYS_STUB_FOR_PURITY_ANALYSIS|PACKAGE|HARD');
+    expect(rows).not.toContain('F1|FUNCTION|SYS|SYS_STUB_FOR_PURITY_ANALYSIS|PACKAGE|HARD');
     expect(rows.filter(row => row.startsWith('PK1|') && row.includes('STANDARD'))).toEqual([]);
   });
-  it('the real battery has 20 rows', async () => {
+  it('the 19c battery has 18 rows', async () => {
     const out = await sql(...LAB, "SELECT COUNT(*) FROM dba_dependencies WHERE owner = 'SYS';");
-    expect(out.replace(/\s+/g, ' ')).toContain('COUNT(*) ---------- 20');
+    expect(out.replace(/\s+/g, ' ')).toContain('COUNT(*) ---------- 18');
   });
 });
