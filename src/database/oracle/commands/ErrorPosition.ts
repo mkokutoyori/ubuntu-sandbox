@@ -312,7 +312,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       return match === null ? null : match[0].length;
     }
     case '01924': {
-      const name = /"([^"]+)"/.exec(message)?.[1];
+      const name = /'([^']+)'/.exec(message)?.[1];
       return name === undefined ? null : firstWord(sql, name);
     }
     case '01031': {

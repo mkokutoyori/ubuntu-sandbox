@@ -59,10 +59,10 @@ describe('privilege errors and INHERIT PRIVILEGES grants', () => {
     expect(await sql(...lab, `${statement};`)).toContain(`${statement}\n${' '.repeat(statement.indexOf('.t') + 1)}*\nERROR at line 1:\nORA-01031: insufficient privileges`);
   });
   it('SET ROLE with an unknown role is ORA-01924 with a caret under the role', async () => {
-    expect(await sql(...lab, 'set role nope;')).toContain('set role nope\n         *\nERROR at line 1:\nORA-01924: Role "NOPE" not granted or does not exist.');
+    expect(await sql(...lab, 'set role nope;')).toContain("set role nope\n         *\nERROR at line 1:\nORA-01924: role 'NOPE' not granted or does not exist");
   });
   it('GRANT of an unknown role by a user without GRANT ANY ROLE is ORA-01924', async () => {
-    expect(await sql(...lab, 'grant nope to c##z_a;')).toContain('ORA-01924: Role "NOPE" not granted or does not exist.');
+    expect(await sql(...lab, 'grant nope to c##z_a;')).toContain("ORA-01924: role 'NOPE' not granted or does not exist");
   });
   it('REVOKE of a column privilege is ORA-01750 with a caret under the parenthesis', async () => {
     const statement = 'revoke update (v) on c##z_a.t from c##z_b';
