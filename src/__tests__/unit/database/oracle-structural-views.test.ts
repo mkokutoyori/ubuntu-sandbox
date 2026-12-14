@@ -117,7 +117,7 @@ describe('Object types (DBA_TYPES / DBA_TYPE_ATTRS / DBA_COLL_TYPES)', () => {
     sh.processLine('/');
     const out = run(sh, "SELECT TYPE_NAME, COLL_TYPE, UPPER_BOUND, ELEM_TYPE_NAME FROM DBA_COLL_TYPES WHERE TYPE_NAME='NUM_ARR';");
     expect(out).toMatch(/NUM_ARR/);
-    expect(out).toMatch(/VARRAY/);
+    expect(out).toMatch(/VARYING ARRAY/);
     expect(out).toMatch(/10/);
     expect(out).toMatch(/NUMBER/);
     sh.dispose();
