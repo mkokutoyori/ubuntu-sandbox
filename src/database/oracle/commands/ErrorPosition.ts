@@ -467,7 +467,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const call = /\b([A-Za-z_][\w$#]*\s*\.\s*[A-Za-z_][\w$#]*)\s*\(/.exec(sql);
       return call === null ? null : call.index;
     }
-    case '01434': case '01432': return afterKeyword(sql, /^\s*drop\s+(?:public\s+)?synonym\s+(\S+)/i);
+    case '01434': case '01432': return afterKeyword(sql, /^\s*drop\s+(?:public\s+)?synonym\s+(?:"?[\w$#]+"?\.)?(\S+)/i);
     case '02210': return sql.trimEnd().length;
     case '00937': case '00979': return firstSelectItem(sql);
     case '01476': { const slash = sql.indexOf('/'); return slash < 0 ? null : slash; }
