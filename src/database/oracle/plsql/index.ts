@@ -1,5 +1,6 @@
 import { parsePlsql } from './PlsqlParser';
 import { PlsqlInterpreter } from './PlsqlInterpreter';
+import { booleanMisuse } from './BooleanMisuse';
 import { PlsqlException } from './PlsqlException';
 import { PlsqlLexParseError } from './PlsqlLexer';
 import { GotoSignal, type PlsqlHost, type Scalar } from './PlsqlValue';
@@ -62,6 +63,8 @@ export function* runAnonymousBlockSteps(source: string, host: PlsqlHost, binds?:
     const position = e instanceof PlsqlLexParseError && e.column > 0 ? { parseErrorLine: e.line, parseErrorColumn: e.column } : {};
     return { ok: false, parseError: true, parseErrorMessage: msg, ...position, error: null };
   }
+  const misuse = booleanMisuse(block);
+  if (misuse !== null) return { ok: false, parseError: false, error: misuse };
   const interp = new PlsqlInterpreter(host);
   try {
     yield* (binds && binds.size > 0 ? interp.runStepsWithBinds(block, binds) : interp.runSteps(block));

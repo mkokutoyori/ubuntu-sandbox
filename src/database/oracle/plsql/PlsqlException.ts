@@ -18,6 +18,7 @@ export class PlsqlException extends Error {
   readonly userDefined: boolean;
   /** Source line of the innermost statement that raised it (ORA-06512 frame). */
   line?: number;
+  culprit?: string;
   readonly frames: { unit: string; line: number }[] = [];
   trail: number[] = [];
   previous?: PlsqlException;
