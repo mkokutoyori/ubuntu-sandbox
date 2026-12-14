@@ -27,6 +27,7 @@ import type { StoredUnitErrors } from '../OracleCatalog';
 import { OracleExecutor } from '../OracleExecutor';
 import { through, settle } from '../../engine/executor/Continuation';
 import { DEFAULT_OS_CONTEXT, type OsSecurityContext } from '../security/types';
+import type { AdministrativeRole } from '../security/OracleSession';
 import type { ResultSet, ColumnMeta } from '../../engine/executor/ResultSet';
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, oracleErrorCode } from '../OracleConfig';
 import { INVALID_LOGON, logonIsMalformed, SqlPlusLoginDialog } from './SqlPlusLoginDialog';
@@ -910,8 +911,8 @@ export class SQLPlusSession {
     return done([...outcome, '', 'Password unchanged'], change.viaCommandLine);
   }
 
-  logOn(username: string, password: string, asSysdba: boolean = false): string[] {
-    const output = this.login(username, password, asSysdba);
+  logOn(username: string, password: string, asSysdba: boolean = false, administrativeRole?: Exclude<AdministrativeRole, 'SYSDBA'>): string[] {
+    const output = this.login(username, password, asSysdba, undefined, undefined, administrativeRole);
     if (!this.connected || this.logonGreeting === null) return output;
     const { previousLogon, versionBanner } = this.logonGreeting;
     const greeting = this.silent ? [] : versionBanner === null ? [CONNECTED_TO_IDLE_INSTANCE, ''] : [
@@ -927,11 +928,11 @@ export class SQLPlusSession {
     this.settings.serveroutputFormat = 'WORD_WRAPPED';
   }
 
-  login(username: string, password: string, asSysdba: boolean = false, proxyUser?: string, newPassword?: string): string[] {
+  login(username: string, password: string, asSysdba: boolean = false, proxyUser?: string, newPassword?: string, administrativeRole?: Exclude<AdministrativeRole, 'SYSDBA'>): string[] {
     this.serverTerminated = false;
     const output: string[] = [];
     if (this.clientOnly && this.transport !== 'tcp') return ['ERROR:', ORACLE_ERRORS.ORA_12560];
-    if (!asSysdba && username !== '' && password === '' && newPassword === undefined) return ['ERROR:', ORACLE_ERRORS.ORA_01005];
+    if (!asSysdba && administrativeRole === undefined && username !== '' && password === '' && newPassword === undefined) return ['ERROR:', ORACLE_ERRORS.ORA_01005];
 
     if (this.connected) {
       this.disconnect();
@@ -983,6 +984,9 @@ export class SQLPlusSession {
           username: username || 'SYS', password, transport: this.transport,
         });
         this.asSysdba = true;
+      } else if (administrativeRole !== undefined) {
+        result = this.db.connectAsRole(administrativeRole, this.osCtx, { username: username || administrativeRole, password, transport: this.transport });
+        this.asSysdba = false;
       } else {
         result = this.db.connect(username, password, this.osCtx, this.transport, proxyUser, newPassword);
         this.asSysdba = false;
@@ -994,7 +998,7 @@ export class SQLPlusSession {
       this.applyAutotrace(AUTOTRACE_OFF);
       this.resetServerOutput();
       this.successfulLogons++;
-      this.currentUser = asSysdba ? 'SYS' : username.toUpperCase();
+      this.currentUser = asSysdba ? 'SYS' : administrativeRole === undefined ? username.toUpperCase() : administrativeRole === 'SYSOPER' ? 'PUBLIC' : administrativeRole;
       const idle = this.db.instance.state === 'SHUTDOWN';
       this.logonGreeting = { previousLogon: result.previousLogon ?? null, versionBanner: idle ? null : this.db.instance.getVersionBanner() };
 
@@ -3051,14 +3055,17 @@ export class SQLPlusSession {
     let sysdba = false;
     if (logonIsMalformed(args)) return this.ok([...INVALID_LOGON]);
 
-    const upper = args.toUpperCase();
-    if (upper.includes('AS SYSDBA')) {
-      sysdba = true;
-    }
+    const privilege = /\s+AS\s+(SYSDBA|SYSOPER|SYSASM|SYSBACKUP|SYSDG|SYSKM|SYSRAC)\s*$/i.exec(args)?.[1].toUpperCase();
+    sysdba = privilege === 'SYSDBA';
+    const administrativeRole = privilege === undefined || privilege === 'SYSDBA' || privilege === 'SYSASM' ? undefined : privilege as Exclude<AdministrativeRole, 'SYSDBA'>;
     const wasConnected = this.connected;
 
-    const connStr = args.replace(/\s+AS\s+SYSDBA/i, '').trim();
-    if (connStr === '' && !sysdba) return this.openConnectDialog('');
+    const connStr = args.replace(/\s+AS\s+(?:SYSDBA|SYSOPER|SYSASM|SYSBACKUP|SYSDG|SYSKM|SYSRAC)\s*$/i, '').trim();
+    if (privilege === 'SYSASM') {
+      this.leaveCurrentConnection();
+      return this.connectFailed([ORACLE_ERRORS.ORA_01031], wasConnected);
+    }
+    if (connStr === '' && privilege === undefined) return this.openConnectDialog('');
     if (connStr === '/' || connStr === '') {
       // A bare `/` is always a LOCAL bequeath connection; reset any 'tcp'
       // transport left over from a prior `user/pass@identifier` CONNECT so
@@ -3070,6 +3077,11 @@ export class SQLPlusSession {
       if (sysdba) {
         this.leaveCurrentConnection();
         const loginOutput = this.login('SYS', '', true);
+        return { output: loginOutput, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+      }
+      if (administrativeRole !== undefined) {
+        this.leaveCurrentConnection();
+        const loginOutput = this.login('', '', false, undefined, undefined, administrativeRole);
         return { output: loginOutput, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
       }
       return { output: ['ERROR:', ORACLE_ERRORS.SP2_0306], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
@@ -3126,7 +3138,7 @@ export class SQLPlusSession {
     }
 
     this.loginFromConnect = true;
-    const loginOutput = this.login(username, password, sysdba, proxyUser);
+    const loginOutput = this.login(username, password, sysdba, proxyUser, undefined, administrativeRole);
     this.loginFromConnect = false;
     if (this.passwordChange !== null) {
       this.passwordChange.wasConnected = wasConnected;

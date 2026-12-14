@@ -1,3 +1,4 @@
+import type { AdministrativeRole } from '../OracleSession';
 /**
  * ConnectionTrace — concrete implementation of `IConnectionTrace`.
  *
@@ -26,7 +27,7 @@ export interface ConnectionTraceInit {
   networkProtocol: string;
   authenticationMethod: string;
   authenticationType: string;
-  role: 'NORMAL' | 'SYSDBA' | 'SYSOPER';
+  role: 'NORMAL' | AdministrativeRole;
   outcome: ConnectionOutcome;
   returncode: number;
   offHours: boolean;
@@ -47,7 +48,7 @@ export class ConnectionTrace implements IConnectionTrace {
   readonly networkProtocol: string;
   readonly authenticationMethod: string;
   readonly authenticationType: string;
-  readonly role: 'NORMAL' | 'SYSDBA' | 'SYSOPER';
+  readonly role: 'NORMAL' | AdministrativeRole;
   readonly outcome: ConnectionOutcome;
   readonly returncode: number;
   readonly offHours: boolean;

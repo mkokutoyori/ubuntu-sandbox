@@ -35,3 +35,24 @@ export const MAINTAINED_ACCOUNTS_19C: readonly MaintainedAccount[] = [
   { username: 'SYSRAC', accountStatus: 'LOCKED', defaultTablespace: 'USERS', profile: 'DEFAULT', authenticationType: 'NONE' },
   { username: 'XS$NULL', accountStatus: 'EXPIRED & LOCKED', defaultTablespace: 'SYSTEM', profile: 'DEFAULT', authenticationType: 'PASSWORD' },
 ];
+
+export const MAINTAINED_ACCOUNTS_CREATED_19C = new Date('2019-04-17T13:00:00.000Z');
+
+export const MAINTAINED_USER_IDS_19C: Readonly<Record<string, number>> = {
+  SYS: 0, AUDSYS: 8, SYSTEM: 9, OUTLN: 13, GSMADMIN_INTERNAL: 22, GSMUSER: 23, GSMROOTUSER: 24, DIP: 25, REMOTE_SCHEDULER_AGENT: 36,
+  DBSFWUSER: 37, ORACLE_OCM: 41, SYS$UMF: 50, DBSNMP: 58, APPQOSSYS: 59, GSMCATUSER: 63, GGSYS: 64, XDB: 66, ANONYMOUS: 67, WMSYS: 76,
+  OJVMSYS: 85, CTXSYS: 87, ORDSYS: 89, ORDDATA: 90, ORDPLUGINS: 91, SI_INFORMTN_SCHEMA: 92, MDSYS: 93, OLAPSYS: 96, MDDATA: 99,
+  LBACSYS: 101, DVF: 103, DVSYS: 1279990, SYSBACKUP: 2147483617, SYSDG: 2147483618, SYSKM: 2147483619, SYSRAC: 2147483620, XS$NULL: 2147483638,
+};
+
+export const FIRST_CREATED_USER_ID_19C = 104;
+
+export const ADMINISTRATIVE_ACCOUNT_GRANTS_19C: Readonly<Record<string, { readonly privileges: readonly (readonly [string, boolean])[]; readonly roles: readonly string[] }>> = {
+  SYSBACKUP: {
+    privileges: [['ALTER DATABASE', false], ['ALTER SESSION', false], ['ALTER SYSTEM', false], ['ALTER TABLESPACE', false], ['AUDIT ANY', false], ['CREATE ANY CLUSTER', false], ['CREATE ANY DIRECTORY', false], ['CREATE ANY TABLE', false], ['DROP TABLESPACE', false], ['RESUMABLE', false], ['SELECT ANY DICTIONARY', false], ['SELECT ANY TRANSACTION', false], ['UNLIMITED TABLESPACE', false]],
+    roles: ['SELECT_CATALOG_ROLE'],
+  },
+  SYSDG: { privileges: [['ALTER DATABASE', false], ['ALTER SESSION', false], ['ALTER SYSTEM', false], ['SELECT ANY DICTIONARY', false]], roles: [] },
+  SYSKM: { privileges: [['ADMINISTER KEY MANAGEMENT', true]], roles: [] },
+  SYSRAC: { privileges: [['ALTER DATABASE', false], ['ALTER SESSION', false], ['ALTER SYSTEM', false]], roles: ['AQ_ADMINISTRATOR_ROLE'] },
+};

@@ -1,3 +1,4 @@
+import type { AdministrativeRole } from '../OracleSession';
 /**
  * Security-audit domain — interfaces.
  *
@@ -35,7 +36,7 @@ export interface IConnectionTrace {
   readonly networkProtocol: string;
   readonly authenticationMethod: string;
   readonly authenticationType: string;
-  readonly role: 'NORMAL' | 'SYSDBA' | 'SYSOPER';
+  readonly role: 'NORMAL' | AdministrativeRole;
   readonly outcome: ConnectionOutcome;
   readonly returncode: number;
   readonly offHours: boolean;

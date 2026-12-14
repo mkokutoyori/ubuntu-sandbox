@@ -78,6 +78,14 @@ export class PasswordManager {
     return 'OPEN';
   }
 
+  recordChangeDate(username: string, at: Date): void {
+    this.lastChanged.set(username.toUpperCase(), at);
+  }
+
+  getChangeDate(username: string): Date | null {
+    return this.lastChanged.get(username.toUpperCase()) ?? null;
+  }
+
   /** Compute the expiry date given lifetime. Returns null if UNLIMITED. */
   computeExpiryDate(username: string, lifetimeDays: number): Date | null {
     if (this.forceExpired.has(username.toUpperCase())) return this.expiredAt.get(username.toUpperCase()) ?? null;
