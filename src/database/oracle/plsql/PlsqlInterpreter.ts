@@ -469,7 +469,7 @@ export class PlsqlInterpreter {
     const userEx = scope.findException(up);
     if (userEx) {
       const unbound = userEx.named === false;
-      throw new PlsqlException(up, userEx.code, unbound ? 'ORA-06510: PL/SQL: unhandled user-defined exception' : userEx.code > -20000 ? oracleMessageOfCode(userEx.code) ?? `ORA-${String(Math.abs(userEx.code)).padStart(5, '0')}: exception ${up}` : `ORA-${String(Math.abs(userEx.code)).padStart(5, '0')}: exception ${up}`, userEx.code <= -20000);
+      throw new PlsqlException(up, userEx.code, unbound ? 'ORA-06510: PL/SQL: unhandled user-defined exception' : userEx.code > -20000 ? oracleMessageOfCode(userEx.code) ?? `ORA-${String(Math.abs(userEx.code)).padStart(5, '0')}: exception ${up}` : userEx.code <= -20000 ? `ORA-${String(Math.abs(userEx.code)).padStart(5, '0')}: ` : `ORA-${String(Math.abs(userEx.code)).padStart(5, '0')}: exception ${up}`, userEx.code <= -20000);
     }
     const pre = findPredefinedException(up);
     if (pre) throw new PlsqlException(pre.name, pre.errorCode, pre.defaultMessage);
