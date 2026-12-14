@@ -1500,6 +1500,8 @@ export class OracleDatabase implements SqlCommandHost {
         sess?.setCurrentSchema?.(stmt.value);
       } else if (stmt.param === 'CONTAINER') {
         return this.switchSessionContainer(ctx, stmt.value);
+      } else if (stmt.param === 'SQL_TRACE' || stmt.param === 'EVENTS') {
+        if (!this.securityEngine.privileges.hasSystemPrivilege(ctx.currentUser.toUpperCase(), 'ALTER SESSION')) throw oracleFailure(ORACLE_ERRORS.ORA_01031);
       } else if (stmt.param === 'TIME_ZONE') {
         const spec = parseOracleTimeZone(stmt.value);
         if (spec === null) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_01882), ORACLE_ERRORS.ORA_01882);
