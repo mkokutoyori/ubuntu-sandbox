@@ -25,8 +25,7 @@ import { runDgmgrl } from '@/terminal/commands/DgmgrlCommands';
 import { ReactiveRmanSubShell } from '@/terminal/subshells/rman';
 import { fileLines, scriptLines, scriptTranscript } from '@/terminal/subshells/rman/core/scriptTranscript';
 import { parseRmanInvocation } from '@/terminal/subshells/rman/RmanInvocation';
-import { rmanChecksSyntaxOnly, rmanCommandLineFailure, rmanMissingCmdfileFailure, rmanNumbersMessages } from '@/terminal/subshells/rman/RmanCommandLine';
-import { withMessageNumbers } from '@/terminal/subshells/rman/core/messageNumbers';
+import { rmanChecksSyntaxOnly, rmanCommandLineFailure, rmanMissingCmdfileFailure } from '@/terminal/subshells/rman/RmanCommandLine';
 import type { RmanRun } from './linux/LinuxCommandExecutor';
 import type { HostCapableDevice } from '@/network';
 import { RadiusServerAgent } from '../radius/RadiusServerAgent';
@@ -251,9 +250,8 @@ export class LinuxServer extends LinuxMachine {
       readScript: path => vfs.readFile(vfs.normalizePath(path, cwd)),
     });
     subShell.dispose();
-    const plain = out.join('\n');
-    const output = rmanNumbersMessages(args) ? withMessageNumbers(plain.split('\n')).join('\n') : plain;
-    const exitCode = /RMAN-\d|ORA-\d/.test(plain) ? 1 : 0;
+    const output = out.join('\n');
+    const exitCode = /RMAN-00571|ORA-\d/.test(output) ? 1 : 0;
     if (invocation.logFile === null) return { output, exitCode };
     const user = this.executor.ctx();
     vfs.writeFile(vfs.normalizePath(invocation.logFile, cwd), `${output}\n`, user.uid, user.gid, user.umask, invocation.appendToLog);
