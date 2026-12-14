@@ -14,7 +14,7 @@ import type { BackupSet } from '../catalog/types';
 import type { IRmanOracleContext } from '../integration/IRmanOracleContext';
 import { formatFailureTime, formatOracleDate, rmanNowMs, rmanWall } from '../core/pureUtils';
 import { archivedLogLines, backupSetLines, backupSummaryLines, lvCode, setStatusCode } from '../core/backupSetReport';
-import { likeToRegExp, parseArchivedLogRange, selectArchivedLogs, timesBackedUp, type ArchivedLogRange } from '../core/archivedLogRange';
+import { archivedLogTimeFailure, likeToRegExp, parseArchivedLogRange, selectArchivedLogs, timesBackedUp, type ArchivedLogRange } from '../core/archivedLogRange';
 import { renderTable, type TableColumn, type TableStyle } from '@/network/devices/shells/cli/TextTable';
 import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { unknownTargetFailure } from '../core/unknownTarget';
@@ -133,6 +133,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
     if (this.variant === 'ARCHIVELOG' && ctx.getArchivedLogs) {
       const range = parseArchivedLogRange(args[0] ?? 'ALL', rmanNowMs(ctx));
       if (/\bTAG\s+\S/i.test(args[0] ?? '')) return ok(['']);
+      if (range.timeError !== undefined) return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(ctx))), ...archivedLogTimeFailure(range.timeError)));
       if (/\bCOMPLETED\b/i.test(args[0] ?? '') && range.completed === undefined) return err(unreadableTime(ctx));
       return ok(this._archivedLogCopies(range, snap.value.sets, ctx, false, /^ALL\b/i.test(args[0] ?? 'ALL')));
     }

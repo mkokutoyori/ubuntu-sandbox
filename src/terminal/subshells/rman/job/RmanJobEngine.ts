@@ -62,7 +62,7 @@ import { obsoleteSetsInRecoveryArea } from '../policy/ReclaimableBackups';
 import type { IRetentionPolicy } from '../policy/IRetentionPolicy';
 import { BackupKey } from '../values/BackupKey';
 import { parseRmanTime } from '../core/completedTime';
-import { selectArchivedLogs, timesBackedUp } from '../core/archivedLogRange';
+import { archivedLogTimeFailure, selectArchivedLogs, timesBackedUp, type ArchivedLogTimeError } from '../core/archivedLogRange';
 import { RMAN_ERRORS, rmanDatabaseNotMounted, rmanFailure, rmanBareMessage, rmanInstanceDown, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { unknownTargetFailure } from '../core/unknownTarget';
 
@@ -1423,6 +1423,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (inst === 'SHUTDOWN') return err(rmanInstanceDown(true));
     const number = (key: string): number | undefined => (params[key] === undefined ? undefined : Number(params[key]));
     if (params.like !== undefined) return err(rmanStack(RMAN_ERRORS.RMAN_06141));
+    if (params.timeError !== undefined) return err(rmanStack(...archivedLogTimeFailure(params.timeError as ArchivedLogTimeError)));
     const wanted = selectArchivedLogs(this._archivedLogs(), {
       fromSequence: number('fromSequence'), untilSequence: number('untilSequence'), sequence: number('sequence'), thread: number('thread'), fromScn: number('fromScn'),
       untilScn: number('untilScn'), fromTime: number('fromTime'), untilTime: number('untilTime'),
