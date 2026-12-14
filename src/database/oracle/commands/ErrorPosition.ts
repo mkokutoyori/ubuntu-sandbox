@@ -650,6 +650,11 @@ export function syntaxErrorMessage(parserMessage: string, statement: string, off
   if (/^Expected keyword 'WHEN'/.test(parserMessage) && /^\s*merge\b/i.test(statement)) return ORACLE_ERRORS.ORA_00905;
   if (/^Expected keyword 'SELECT'/.test(parserMessage)) return ORACLE_ERRORS.ORA_00928;
   if (/^Expected keyword 'THEN'/.test(parserMessage) && (previousWord === 'WHEN' || previousWord === 'THEN')) return ORACLE_ERRORS.ORA_00936;
+  if (/^Unexpected token: /.test(parserMessage) && /^\s*drop\s+table\b/i.test(statement)) return ORACLE_ERRORS.ORA_00933;
+  if (parserMessage === 'Invalid option after OR REPLACE') return ORACLE_ERRORS.ORA_00922;
+  if (parserMessage === "Expected keyword 'FROM'" && statement[offset] === ')' && statement.slice(0, offset).split('(').length < statement.slice(0, offset + 1).split(')').length) return oracleError(ORACLE_ERRORS.ORA_03048, ')', statement.slice(0, Math.max(0, offset)).trim());
+  if (parserMessage === "Expected keyword 'FROM'" && /^\s*(?:with\b[\s\S]*)?select\b/i.test(statement)) return ORACLE_ERRORS.ORA_00923;
+  if (/^Expected LPAREN/.test(parserMessage) && /^\s*create\s+table\s+(?:"?[\w$#]+"?\.)?"?[\w$#]+"?\s+(?!(?:tablespace|pctfree|pctused|initrans|maxtrans|storage|logging|nologging|compress|nocompress|parallel|noparallel|organization|partition|segment)\b)[A-Za-z]/i.test(statement) && !/^\s*create\s+table\s+(?:"?[\w$#]+"?\.)?"?[\w$#]+"?\s*\(/i.test(statement)) return ORACLE_ERRORS.ORA_00922;
   if (/^Expected LPAREN/.test(parserMessage)) return previousWord === 'VALUES' ? ORACLE_ERRORS.ORA_00936 : ORACLE_ERRORS.ORA_00906;
   if (/^Expected '='/.test(parserMessage)) return ORACLE_ERRORS.ORA_00927;
   if (/^Unsupported DROP target/.test(parserMessage)) return ORACLE_ERRORS.ORA_00950;

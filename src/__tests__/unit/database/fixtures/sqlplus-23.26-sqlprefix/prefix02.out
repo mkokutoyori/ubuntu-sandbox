@@ -5,7 +5,6 @@ sqlprefix OFF
 sqlprefix "#" (hex 23)
 sqlprefix "#" (hex 23)
 SP2-0042: unknown command "zork" - rest of line ignored.
-Help: https://docs.oracle.com/error-help/db/sp2-0042/
 
 	 B
 ----------
@@ -14,10 +13,10 @@ spaced
   1  select 9 g
   2* from dual
 SP2-0272: sqlprefix character cannot be alphanumeric or whitespace
-Help: https://docs.oracle.com/error-help/db/sp2-0272/
+select 3 c
+         *
+ERROR at line 1:
+ORA-00923: FROM keyword not found where expected
 
-	 C
-----------
-	 3
+
 SP2-0042: unknown command "from dual" - rest of line ignored.
-Help: https://docs.oracle.com/error-help/db/sp2-0042/

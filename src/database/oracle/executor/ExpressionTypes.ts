@@ -448,6 +448,15 @@ class ExpressionTyper {
       case 'JSON_QUERY':
       case 'JSON_OBJECT':
       case 'JSON_ARRAY':
+      case 'JSON_SERIALIZE': {
+        const last = args[args.length - 1];
+        const clause = last?.type === 'Literal' && typeof last.value === 'string' && last.value.startsWith('\u0001') ? last.value.slice(1) : '';
+        const words = (JSON.parse(clause === '' ? '[]' : clause) as Array<{ text: string }>).map(token => token.text.toUpperCase());
+        const returning = words.indexOf('RETURNING');
+        if (returning >= 0 && words[returning + 1] === 'CLOB') return parseOracleType('CLOB');
+        if (returning >= 0 && words[returning + 1] === 'VARCHAR2' && words[returning + 2] === '(') return varchar2(Number(words[returning + 3]));
+        return varchar2(MAX_VARCHAR2_BYTES);
+      }
       case 'JSON_MERGEPATCH':
         return varchar2(MAX_VARCHAR2_BYTES);
       case 'SOUNDEX':
