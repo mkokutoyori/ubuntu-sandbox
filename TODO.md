@@ -5863,3 +5863,6 @@ Measured in battery q122 (19.9): `xmlelement`, `xmlagg`, `extractvalue(xmltype(.
 
 - [oracle-json-serialize-scalars] JSON_SERIALIZE: a numeric argument is ORA-00932 on 19c (sim returns NULL) and the ERROR ON ERROR caret sits under the clause on 19c (sim: column 1). Measured q138.
 - [oracle-dump-expression-types] DUMP(SYSDATE|CURRENT_DATE|DATE literal) is Typ=13 Len=8 and DUMP(SYSTIMESTAMP) Typ=188 Len=20 on 19c; the simulator prints the column forms (Typ=12/96). LNNVL in a select list prints an empty value on 19c, FALSE here. Measured q141.
+
+- [oracle-alter-tablespace-options] ALTER TABLESPACE forms measured on 19c that the simulator refuses with ORA-02142 where the real server answers its own error: DEFAULT STORAGE and MINIMUM EXTENT (ORA-25143 on a locally managed tablespace), RETENTION GUARANTEE (ORA-30044 outside undo), FLASHBACK ON (ORA-01126 while open), DATAFILE OFFLINE (ORA-01145 without archivelog), TABLESPACE GROUP (ORA-10915), SHRINK SPACE KEEP (ORA-12916). DEFAULT COMPRESS is accepted by 19c and stored nowhere here. Measured q154.
+- [oracle-undo-free-space] DBA_FREE_SPACE of a 5M undo tablespace is 2883584 on 19c (undo segments hold space), 4194304 here. Measured q151.

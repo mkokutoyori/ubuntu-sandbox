@@ -910,6 +910,8 @@ export interface DropTablespaceStatement extends ASTNode {
 
 export type AlterTablespaceAction =
   | { kind: 'ADD_DATAFILE'; path: string; size: string; autoextend?: boolean; maxSize?: string; nextSize?: string }
+  | { kind: 'RESIZE'; size: string }
+  | { kind: 'AUTOEXTEND'; on: boolean; nextSize?: string; maxSize?: string }
   | { kind: 'ONLINE' }
   | { kind: 'OFFLINE'; mode?: 'NORMAL' | 'TEMPORARY' | 'IMMEDIATE' }
   | { kind: 'READ_ONLY' }

@@ -795,6 +795,21 @@ export class OracleParser extends BaseParser {
       }
       return { kind: 'ADD_DATAFILE', path, size, autoextend, maxSize, nextSize } as A;
     }
+    if (this.matchWord('RESIZE')) return { kind: 'RESIZE', size: readSize() };
+    if (this.matchKeyword('AUTOEXTEND')) {
+      let on: boolean;
+      if (this.matchKeyword('ON')) on = true;
+      else if (this.matchKeyword('OFF')) on = false;
+      else throw this.error('Missing ON or OFF in AUTOEXTEND clause');
+      let nextSize: string | undefined;
+      let maxSize: string | undefined;
+      for (;;) {
+        if (this.matchKeyword('NEXT')) { nextSize = readSize(); continue; }
+        if (this.matchKeyword('MAXSIZE')) { maxSize = this.matchKeyword('UNLIMITED') ? 'UNLIMITED' : readSize(); continue; }
+        break;
+      }
+      return { kind: 'AUTOEXTEND', on, nextSize, maxSize };
+    }
     if (this.matchKeyword('ONLINE')) return { kind: 'ONLINE' };
     if (this.matchKeyword('OFFLINE')) {
       let mode: 'NORMAL' | 'TEMPORARY' | 'IMMEDIATE' | undefined;
@@ -837,9 +852,11 @@ export class OracleParser extends BaseParser {
       this.matchKeyword('ENCRYPT');
       return { kind: 'ENCRYPT' };
     }
-    // Fallback: swallow the rest so we don't choke on unknown clauses.
-    while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) this.advance();
-    return { kind: 'LOGGING' };
+    if (this.checkKeyword('DEFAULT')) {
+      while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) this.advance();
+      return { kind: 'LOGGING' };
+    }
+    throw this.error('Invalid ALTER TABLESPACE option');
   }
 
   protected override parseDialectDrop(pos: SourcePosition): Statement | null {

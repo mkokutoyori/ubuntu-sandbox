@@ -370,6 +370,7 @@ import './dba_procedures';
 import './dba_triggers';
 import './dba_temp_files';
 import './dba_temp_free_space';
+import './v_temp_space_header';
 import './dba_free_space';
 import './dba_segments';
 import './dba_extents';

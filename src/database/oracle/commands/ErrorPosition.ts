@@ -652,6 +652,9 @@ export function syntaxErrorMessage(parserMessage: string, statement: string, off
   if (/^Expected keyword 'SELECT'/.test(parserMessage)) return ORACLE_ERRORS.ORA_00928;
   if (/^Expected keyword 'THEN'/.test(parserMessage) && (previousWord === 'WHEN' || previousWord === 'THEN')) return ORACLE_ERRORS.ORA_00936;
   if (/^Unexpected token: /.test(parserMessage) && /^\s*drop\s+table\b/i.test(statement)) return ORACLE_ERRORS.ORA_00933;
+  if (/^Unexpected token: /.test(parserMessage) && /^\s*alter\s+tablespace\b/i.test(statement)) return /\bautoextend\b/i.test(statement) ? ORACLE_ERRORS.ORA_00900 : ORACLE_ERRORS.ORA_00933;
+  if (parserMessage === 'Invalid ALTER TABLESPACE option') return ORACLE_ERRORS.ORA_02142;
+  if (parserMessage === 'Missing ON or OFF in AUTOEXTEND clause') return ORACLE_ERRORS.ORA_02491;
   if (parserMessage === 'Invalid option after OR REPLACE') return ORACLE_ERRORS.ORA_00922;
   if (parserMessage === "Expected keyword 'FROM'" && statement[offset] === ')' && statement.slice(0, offset).split('(').length < statement.slice(0, offset + 1).split(')').length) return oracleError(ORACLE_ERRORS.ORA_03048, ')', statement.slice(0, Math.max(0, offset)).trim());
   if (parserMessage === "Expected keyword 'FROM'" && /^\s*(?:with\b[\s\S]*)?select\b/i.test(statement)) return ORACLE_ERRORS.ORA_00923;

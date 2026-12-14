@@ -36,3 +36,7 @@ export const ROW_FOOTPRINT_BYTES = 200;
 
 export const TABLESPACE_FILE_HEADER_BYTES = 1048576;
 export const SMALL_FILE_HEADER_BYTES = 65536;
+
+export function fileHeaderBytes(fileBytes: number): number {
+  return fileBytes > TABLESPACE_FILE_HEADER_BYTES ? TABLESPACE_FILE_HEADER_BYTES : SMALL_FILE_HEADER_BYTES;
+}
