@@ -27,7 +27,7 @@ class MviewRefresh implements IPackageRoutine {
     const [first, second] = target.split('.');
     const owner = second ? first : ctx.session.currentSchema;
     const name = second ?? first;
-    svc.refresh(owner, name); // throws ORA-12003 on unknown MV
+    svc.refresh(owner, name, /^'?C/i.test((args[1] ?? '').trim()));
     return 'PL/SQL procedure successfully completed.';
   }
 }

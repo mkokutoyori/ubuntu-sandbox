@@ -6022,12 +6022,13 @@ export class OracleExecutor extends BaseExecutor {
     this.catalog.registerMaterializedView({
       owner, name,
       queryAst: stmt.query,
-      queryText: stmt.queryText ?? '',
+      queryText: (/\bAS\s+(\(?\s*(?:SELECT|WITH)\b[\s\S]*?)\s*;?\s*$/i.exec((stmt as unknown as { sourceText?: string }).sourceText ?? '')?.[1]) ?? stmt.queryText ?? '',
       buildMode: stmt.buildMode ?? 'IMMEDIATE',
       refreshMethod: stmt.refreshMethod ?? 'FORCE',
       refreshMode: stmt.refreshMode ?? 'DEMAND',
       baseTables: this.collectBaseTables(stmt.query),
       lastRefresh: deferred ? null : hostNowDate(),
+      lastRefreshType: 'COMPLETE',
       staleness: deferred ? 'UNUSABLE' : 'FRESH',
       rewriteEnabled: false,
     });
@@ -6075,7 +6076,7 @@ export class OracleExecutor extends BaseExecutor {
    * Complete refresh: re-run the defining query and replace the container
    * rows. Exposed for DBMS_MVIEW.REFRESH. ORA-12003 when unknown.
    */
-  refreshMaterializedView(owner: string, name: string): void {
+  refreshMaterializedView(owner: string, name: string, complete = false): void {
     const o = owner.toUpperCase(); const n = name.toUpperCase();
     const meta = this.catalog.getMaterializedView(o, n);
     if (!meta) {
@@ -6094,6 +6095,7 @@ export class OracleExecutor extends BaseExecutor {
     this.storage.deleteRows(o, n, () => true);
     for (const row of result.rows) this.storage.insertRow(o, n, row as StorageRow);
     meta.lastRefresh = hostNowDate();
+    meta.lastRefreshType = complete || meta.refreshMethod === 'COMPLETE' ? 'COMPLETE' : 'FAST';
     meta.staleness = 'FRESH';
   }
 

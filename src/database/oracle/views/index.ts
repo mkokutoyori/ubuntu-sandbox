@@ -29,6 +29,7 @@ import './dba_ind_subpartitions';
 import './dba_subpart_key_columns';
 import './dba_part_key_columns';
 import './dba_mviews';
+import './dba_snapshots';
 import './dba_mview_logs';
 import './dba_mview_comments';
 import './global_name';

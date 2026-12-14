@@ -106,6 +106,7 @@ export interface MaterializedViewMeta {
   /** Base tables the query reads — drives staleness on DML. */
   baseTables: { schema: string; table: string }[];
   lastRefresh: Date | null;
+  lastRefreshType: 'COMPLETE' | 'FAST';
   staleness: 'FRESH' | 'NEEDS_COMPILE' | 'UNUSABLE';
   rewriteEnabled: boolean;
 }

@@ -170,6 +170,9 @@ const SESSION_ONLY_PARAMETERS: ReadonlySet<string> = new Set(['SERVEROUTPUT', 'C
 
 const ENUMERATED_SESSION_PARAMETERS: ReadonlySet<string> = new Set(['OPTIMIZER_MODE', 'CURSOR_SHARING', 'STATISTICS_LEVEL']);
 
+const MVIEW_REFRESH_UNKNOWN_TRACE = [['DBMS_SNAPSHOT_KKXRCA', 3020], ['DBMS_IREFRESH', 186], ['DBMS_ISNAPSHOT', 189], ['DBMS_SNAPSHOT_KKXRCA', 2852], ['DBMS_SNAPSHOT_KKXRCA', 3263], ['DBMS_SNAPSHOT_KKXRCA', 3295], ['DBMS_SNAPSHOT', 16]]
+  .map(([unit, line]) => `ORA-06512: at "SYS.${unit}", line ${line}`).join('\n');
+
 export class OracleDatabase implements SqlCommandHost {
   readonly instance: OracleInstance;
   readonly storage: OracleStorage;
@@ -274,7 +277,7 @@ export class OracleDatabase implements SqlCommandHost {
       scheduler: this.scheduler,
       storage: this.storage,
       materializedViews: {
-        refresh: (owner, name) => this.refreshMaterializedView(owner, name),
+        refresh: (owner, name, complete) => this.refreshMaterializedView(owner, name, complete),
       },
       audit: this.auditManagement,
       fga: new FgaManager(this.catalog, this.storage),
@@ -326,8 +329,11 @@ export class OracleDatabase implements SqlCommandHost {
    * query with the MV owner's name resolution (definer semantics, like
    * the real DBMS_MVIEW.REFRESH). Throws ORA-12003 when unknown.
    */
-  refreshMaterializedView(owner: string, name: string): void {
+  refreshMaterializedView(owner: string, name: string, complete = false): void {
     const o = owner.toUpperCase();
+    if (!this.catalog.getMaterializedView(o, name.toUpperCase())) {
+      throw new OracleError(20000, `ORA-20000: ${ORACLE_ERRORS.ORA_01031}\n${MVIEW_REFRESH_UNKNOWN_TRACE}`);
+    }
     const context: ExecutionContext = {
       currentUser: o,
       currentSchema: o,
@@ -338,7 +344,7 @@ export class OracleDatabase implements SqlCommandHost {
     const executor = new OracleExecutor(this.storage, this.catalog, this.instance, context);
     executor.setCommandHost(this);
     executor.setDatabaseRef(this);
-    executor.refreshMaterializedView(o, name);
+    executor.refreshMaterializedView(o, name, complete);
   }
 
   runFgaHandler(executor: BaseExecutor, handlerSchema: string, handlerModule: string, objectSchema: string, objectName: string, policyName: string): void {

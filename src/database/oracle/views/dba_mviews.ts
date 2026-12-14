@@ -30,7 +30,7 @@ registerView({
         mv.owner, mv.name, mv.name, mv.queryText, mv.queryText.length,
         'N', null, null, null,
         mv.rewriteEnabled ? 'Y' : 'N', 'GENERAL', mv.refreshMode, mv.refreshMethod,
-        mv.buildMode, 'DIRLOAD_DML', mv.buildMode === 'DEFERRED' ? 'NA' : mv.refreshMethod === 'FAST' ? 'FAST' : 'COMPLETE', mv.lastRefresh,
+        mv.buildMode, 'DIRLOAD_DML', mv.buildMode === 'DEFERRED' ? 'NA' : mv.lastRefreshType, mv.lastRefresh,
         mv.lastRefresh, mv.staleness, mv.refreshMethod === 'COMPLETE' || mv.staleness === 'UNUSABLE' ? 'NA' : mv.staleness,
         'N', 'N', 'N', 'N', 'N', 'N',
         mv.staleness === 'NEEDS_COMPILE' ? 'NEEDS_COMPILE' : 'VALID', 'N', null, 0,
