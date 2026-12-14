@@ -1,4 +1,5 @@
 import { RRType } from '@/network/dns/wire/RRType';
+import { keyTagOf } from '@/network/dns/dnssec/DnsKey';
 import { dnssecRdataToPresentation } from '@/network/dns/wire/DnssecPresentation';
 import { rrClassText, rrTypeName } from '@/network/dns/compat/DnsWireCompat';
 import type { DnsMessage } from '@/network/dns/wire/DnsMessage';
@@ -167,4 +168,75 @@ export function formatAnswerLines(
   }
   if (lines.length === 0) lines.push(`*** Can't find ${domain}: No answer`);
   return lines;
+}
+
+const MULTILINE_COLUMNS = { ttl: 24, className: 24, type: 24, rdata: 32, lineLength: 80 } as const;
+const MULTILINE_WORD_WIDTH = MULTILINE_COLUMNS.lineLength - MULTILINE_COLUMNS.rdata - 2;
+const BASE64_GROUP = (Math.ceil(MULTILINE_WORD_WIDTH / 4) - 1) * 4;
+const HEX_GROUP = (Math.ceil(MULTILINE_WORD_WIDTH / 2) - 1) * 2;
+const MULTILINE_BREAK = `\n${masterIndent(0, MULTILINE_COLUMNS.rdata).text}`;
+const SOA_FIELD_NAMES = ['serial', 'refresh', 'retry', 'expire', 'minimum'] as const;
+const KEY_ALGORITHM_NAMES: Readonly<Record<number, string>> = {
+  1: 'RSAMD5', 2: 'DH', 3: 'DSA', 5: 'RSASHA1', 6: 'NSEC3DSA', 7: 'NSEC3RSASHA1', 8: 'RSASHA256', 10: 'RSASHA512',
+  12: 'ECCGOST', 13: 'ECDSAP256SHA256', 14: 'ECDSAP384SHA384', 15: 'ED25519', 16: 'ED448',
+};
+
+function verboseDuration(seconds: number): string {
+  const units: ReadonlyArray<readonly [number, string]> = [[604800, 'week'], [86400, 'day'], [3600, 'hour'], [60, 'minute']];
+  let remaining = seconds;
+  const parts: string[] = [];
+  for (const [size, name] of units) {
+    const count = Math.floor(remaining / size);
+    remaining %= size;
+    if (count !== 0) parts.push(`${count} ${name}${count === 1 ? '' : 's'}`);
+  }
+  if (remaining !== 0 || parts.length === 0) parts.push(`${remaining} second${remaining === 1 ? '' : 's'}`);
+  return parts.join(' ');
+}
+
+function wrappedBy(text: string, characters: number): string {
+  const groups: string[] = [];
+  for (let index = 0; index < text.length; index += characters) groups.push(text.slice(index, index + characters));
+  return groups.join(MULTILINE_BREAK);
+}
+
+function multilineRdata(rr: ResourceRecord<ResourceRecordData>): string {
+  const data = rr.data;
+  switch (data.type) {
+    case RRType.SOA: {
+      const fields = [data.serial, data.refresh, data.retry, data.expire, data.minimum];
+      const lines = fields.map((value, index) => `${String(value).padEnd(10)} ; ${SOA_FIELD_NAMES[index]}${index >= 1 ? ` (${verboseDuration(value)})` : ''}`);
+      return `${absolute(data.mname)} ${absolute(data.rname)} (${MULTILINE_BREAK}${lines.join(MULTILINE_BREAK)}${MULTILINE_BREAK})`;
+    }
+    case RRType.DNSKEY: {
+      const keyInfo = (data.flags & 0x0001) !== 0 ? ((data.flags & 0x0080) !== 0 ? 'revoked KSK' : 'KSK') : 'ZSK';
+      const algorithm = KEY_ALGORITHM_NAMES[data.algorithm] ?? `ALG${data.algorithm}`;
+      return `${data.flags} ${data.protocol} ${data.algorithm} (${MULTILINE_BREAK}${wrappedBy(data.publicKey, BASE64_GROUP)}${MULTILINE_BREAK}) ; ${keyInfo}; alg = ${algorithm} ; key id = ${keyTagOf(data)}`;
+    }
+    case RRType.DS:
+      return `${data.keyTag} ${data.algorithm} ${data.digestType} (${MULTILINE_BREAK}${wrappedBy(data.digest.toUpperCase(), HEX_GROUP)} )`;
+    case RRType.RRSIG:
+      return `${rrTypeName(data.typeCovered)} ${data.algorithm} ${data.labels} ${data.originalTtl} (${MULTILINE_BREAK}${rrsigTimestamp(data.expiration)} ${rrsigTimestamp(data.inception)} ${data.keyTag} ${absolute(data.signerName)}${MULTILINE_BREAK}${wrappedBy(data.signature, BASE64_GROUP)} )`;
+    default:
+      return formatRdata(rr);
+  }
+}
+
+function rrsigTimestamp(epochSeconds: number): string {
+  const date = new Date(epochSeconds * 1000);
+  const pad = (value: number, width = 2): string => String(value).padStart(width, '0');
+  return `${pad(date.getUTCFullYear(), 4)}${pad(date.getUTCMonth() + 1)}${pad(date.getUTCDate())}${pad(date.getUTCHours())}${pad(date.getUTCMinutes())}${pad(date.getUTCSeconds())}`;
+}
+
+export function formatRecordLinesMultiline(records: readonly ResourceRecord<ResourceRecordData>[]): string[] {
+  return records.map((rr, index) => {
+    const previous = records[index - 1];
+    const continuesRrset = previous !== undefined && previous.name === rr.name && previous.data.type === rr.data.type && previous.rrClass === rr.rrClass;
+    return masterFields(continuesRrset ? '' : absolute(rr.name), [
+      [MULTILINE_COLUMNS.ttl, String(rr.ttl)],
+      [MULTILINE_COLUMNS.className, rrClassName(rr.rrClass)],
+      [MULTILINE_COLUMNS.type, rrTypeName(rr.data.type)],
+      [MULTILINE_COLUMNS.rdata, multilineRdata(rr)],
+    ]);
+  });
 }

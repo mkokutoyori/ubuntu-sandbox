@@ -14,7 +14,7 @@ import type { X509Certificate } from '@/network/pki/X509Certificate';
 import type {
   ARecordData, NsRecordData, ResourceRecord, ResourceRecordData,
 } from '@/network/dns/wire/ResourceRecord';
-import { formatQuestionLine, formatRdata, formatRecordLine, headerFlags, isDisplayableRecord } from './RecordFormat';
+import { formatQuestionLine, formatRdata, formatRecordLine, formatRecordLinesMultiline, headerFlags, isDisplayableRecord } from './RecordFormat';
 import { bindVersion } from './BindVersion';
 import { parseResolvConf, searchCandidates } from '../../nss/ResolvConf';
 import type { ResolvConfOptions } from '../../nss/ResolvConf';
@@ -27,6 +27,7 @@ interface DigDisplay {
   authority: boolean;
   additional: boolean;
   stats: boolean;
+  multiline: boolean;
 }
 
 const DISPLAY_FLAGS = ['cmd', 'comments', 'question', 'answer', 'authority', 'additional', 'stats'] as const;
@@ -84,7 +85,7 @@ function newInvocation(): DigInvocation {
     qclass: DnsClass.IN,
     reverse: false,
     short: false,
-    display: { cmd: true, comments: true, question: true, answer: true, authority: true, additional: true, stats: true },
+    display: { cmd: true, comments: true, question: true, answer: true, authority: true, additional: true, stats: true, multiline: false },
     serverGiven: false,
     noEdns: false,
     tcp: false,
@@ -159,6 +160,7 @@ function parseDigInvocations(args: string[], resolverIP: string | undefined): Di
     else if (arg === '+noshort') short = false;
     else if (arg === '+all' || arg === '+noall') setDisplay(arg === '+all', DISPLAY_FLAGS);
     else if (displayOption) display[displayOption[2] as keyof DigDisplay] = displayOption[1] === undefined;
+    else if (arg === '+multiline' || arg === '+nomultiline') display.multiline = arg === '+multiline';
     else if (arg === '+keepalive') keepalive = true;
     else if (arg === '+nokeepalive') keepalive = false;
     else if (arg === '+noedns') noEdns = true;
@@ -305,7 +307,7 @@ function transferOutput(invocation: DigInvocation, message: DnsMessage, elapsedM
     lines.push('; Transfer failed.');
     return lines.join('\n');
   }
-  for (const rr of records) lines.push(formatRecordLine(rr));
+  lines.push(...(invocation.display.multiline ? formatRecordLinesMultiline(records) : records.map(formatRecordLine)));
   lines.push(`;; Query time: ${Math.round(elapsedMs)} msec`);
   lines.push(serverLine(invocation));
   lines.push(`;; WHEN: ${digDate(simulationDate())}`);
@@ -323,7 +325,7 @@ function pushSection(
   const displayable = records.filter(isDisplayableRecord);
   if (!shown || displayable.length === 0) return;
   if (display.comments) lines.push(`;; ${title} SECTION:`);
-  for (const rr of displayable) lines.push(formatRecordLine(rr));
+  lines.push(...(display.multiline ? formatRecordLinesMultiline(displayable) : displayable.map(formatRecordLine)));
   if (display.comments) lines.push('');
 }
 
