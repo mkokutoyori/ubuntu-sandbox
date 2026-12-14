@@ -528,7 +528,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     case '02429': return afterKeyword(sql, /^\s*drop\s+index\s+(?:"?[\w$#]+"?\.)?(\S+)/i);
     case '42399': return afterKeyword(sql, /^\s*delete\s+(?:from\s+)?(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i) ?? afterKeyword(sql, /^\s*update\s+\S+\s+(?:\w+\s+)?set\s+(\S+)/i);
     case '00959': {
-      if (/^\s*(?:(?:drop|alter)\s+tablespace|alter\s+database\s+default\s+(?:temporary\s+)?tablespace|(?:create|alter)\s+user)\b/i.test(sql)) return 0;
+      if (/^\s*(?:(?:drop|alter|purge)\s+tablespace|alter\s+database\s+default\s+(?:temporary\s+)?tablespace|(?:create|alter)\s+user)\b/i.test(sql)) return 0;
       const match = /\btablespace\s+/i.exec(sql);
       return match === null ? null : match.index + match[0].length;
     }

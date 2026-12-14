@@ -217,6 +217,8 @@ export const ORACLE_ERRORS = {
   ORA_12702: 'ORA-12702: invalid NLS parameter string used in SQL function',
   ORA_12705: 'ORA-12705: Cannot access NLS data files or invalid environment specified',
   ORA_00922: 'ORA-00922: missing or invalid option',
+  ORA_08180: 'ORA-08180: no snapshot found based on specified time',
+  ORA_08189: 'ORA-08189: cannot flashback the table because row movement is not enabled',
   ORA_08181: 'ORA-08181: specified number is not a valid system change number',
   ORA_08186: 'ORA-08186: invalid timestamp specified',
   /** Snapshot too old */
@@ -468,6 +470,7 @@ export const ORACLE_ERRORS = {
   ORA_44001: 'ORA-44001: invalid schema',
   ORA_44002: 'ORA-44002: invalid object name',
   ORA_44003: 'ORA-44003: invalid SQL name',
+  ORA_38307: 'ORA-38307: object not in RECYCLE BIN',
   ORA_30500: 'ORA-30500: database open triggers and server error triggers cannot have BEFORE type',
   ORA_30501: 'ORA-30501: instance shutdown triggers cannot have AFTER type',
   ORA_30508: 'ORA-30508: client logon triggers cannot have BEFORE type',

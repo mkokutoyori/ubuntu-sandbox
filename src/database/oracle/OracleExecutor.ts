@@ -12,6 +12,7 @@ import { invalidNumber, missingRelation, oracleFailure } from './OracleFailure';
 import { ORACLE_MAINTAINED_USERS } from './security/OracleMaintainedAccounts';
 import { builtinPackageRegistry } from './packages/PackageRegistry';
 import { SYS_PACKAGE_NAMES } from './naming/SysPackages';
+import { MAINTAINED_ACCOUNTS_CREATED_19C } from './security/maintainedAccounts19c';
 import { ORACLE_ERRORS, oracleError, oracleErrorCode } from './OracleConfig';
 import { CONVERSION_ERROR_CODES } from './functions/ScalarFunctionEvaluator';
 import type { AuditEntry } from './OracleCatalog';
@@ -1612,8 +1613,10 @@ export class OracleExecutor extends BaseExecutor {
         if (s.target === 'TABLE' && (s.toKind === 'SCN' || s.toKind === 'TIMESTAMP') && s.toExpr) {
           const owner = this.resolveSchema(s.schema);
           const name = s.name!.toUpperCase();
-          this.requireTableMeta(owner, name);
-          const past = this.flashbackRowsAt(owner, name, { kind: s.toKind, expr: s.toExpr });
+          const flashbackMeta = this.requireTableMeta(owner, name);
+          const nameOffset = /^\s*flashback\s+table\s+(?:[\w$#"]+\s*\.\s*)?/i.exec((statement as unknown as { sourceText?: string }).sourceText ?? '')?.[0].length;
+          if (flashbackMeta.rowMovement !== true) throw this.flashbackFailure(ORACLE_ERRORS.ORA_08189, nameOffset);
+          const past = this.flashbackRowsAt(owner, name, { kind: s.toKind, expr: s.toExpr }, nameOffset);
           if (past) {
             this.captureFlashbackImage(owner, name);
             this.storage.deleteRows(owner, name, () => true);
@@ -1657,12 +1660,16 @@ export class OracleExecutor extends BaseExecutor {
           catalog.recyclebinPurgeAll(this.context.currentSchema);
         } else if (s.target === 'DBA_RECYCLEBIN') {
           catalog.recyclebinPurgeAll();
-        } else if (s.target === 'TABLE' && s.name) {
-          // PURGE TABLE name → remove the (most recent) recyclebin
-          // entry with that original name.
+        } else if ((s.target === 'TABLE' || s.target === 'INDEX') && s.name) {
           const owner = this.resolveSchema(s.schema);
-          const entry = catalog.recyclebinFindLatest(owner, s.name.toUpperCase());
-          if (entry) catalog.recyclebinRemove(entry.objectName);
+          const wanted = s.name.toUpperCase();
+          const entry = catalog.getRecyclebin().filter(e => e.owner === owner && e.type === s.target && (e.objectName.toUpperCase() === wanted || e.originalName === wanted)).pop();
+          if (!entry) this.refuse(ORACLE_ERRORS.ORA_38307);
+          catalog.recyclebinRemove(entry.objectName);
+          return emptyResult(s.target === 'TABLE' ? 'Table purged.' : 'Index purged.');
+        } else if (s.target === 'TABLESPACE' && s.name) {
+          if (!(this.storage as OracleStorage).tablespaceExists(s.name.toUpperCase())) this.refuse(ORACLE_ERRORS.ORA_00959, s.name.toUpperCase());
+          return emptyResult('Tablespace purged.');
         }
         return emptyResult('Recyclebin purged.');
       }
@@ -1930,6 +1937,7 @@ export class OracleExecutor extends BaseExecutor {
     if (ms === null || ms > hostNowMs()) {
       throw this.flashbackFailure(ORACLE_ERRORS.ORA_08186, offset);
     }
+    if (ms < MAINTAINED_ACCOUNTS_CREATED_19C.getTime()) throw this.flashbackFailure(ORACLE_ERRORS.ORA_08180, offset);
     if (ms < (this.catalog as OracleCatalog).objectTimesOf('TABLE', schema, table).lastDdl.getTime()) throw this.flashbackFailure(ORACLE_ERRORS.ORA_01466, offset);
     return history.stateAtTime(schema, table, ms);
   }
@@ -3086,7 +3094,7 @@ export class OracleExecutor extends BaseExecutor {
     this.requireTablespaceOnline(schema, tableName);
     let storageRows = this.txn.visibleRows(schema, tableName) ?? this.storage.getRows(schema, tableName);
     if (ref.asOf) {
-      storageRows = this.flashbackRowsAt(schema, tableName, ref.asOf, ref.position?.offset) ?? storageRows;
+      storageRows = this.flashbackRowsAt(schema, tableName, ref.asOf, ref.position === undefined ? undefined : ref.position.offset + (ref.schema ? ref.schema.length + 1 : 0)) ?? storageRows;
     }
     const partitionMatcher = this.partitions.targetMatcher(meta, ref.partition, ref.partitionFor, ref.subpartition);
     if (partitionMatcher !== null) storageRows = storageRows.filter(partitionMatcher);
