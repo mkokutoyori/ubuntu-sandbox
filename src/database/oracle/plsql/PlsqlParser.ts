@@ -613,6 +613,19 @@ export class PlsqlParser {
     const name = this.parseDottedName();
     if (this.isKw('FOR')) {
       this.advance();
+      if (!this.isKw('SELECT') && !this.isKw('WITH') && !this.isOp('(')) {
+        const dynamic = this.parseExpr();
+        const using: Expr[] = [];
+        if (this.isKw('USING')) {
+          this.advance();
+          do {
+            if (this.isKw('IN')) this.advance();
+            using.push(this.parseExpr());
+          } while (this.isOp(',') && (this.advance(), true));
+        }
+        this.eatOp(';');
+        return { kind: 'openFor', varName: name, query: '', dynamic, using };
+      }
       const query = this.captureSqlText();
       this.eatOp(';');
       return { kind: 'openFor', varName: name, query };
@@ -719,8 +732,10 @@ export class PlsqlParser {
     let bulkInto = false;
     const using: { mode: string; expr: Expr }[] = [];
 
-    while (this.isKw('INTO') || this.isKw('BULK') || this.isKw('USING')) {
-      if (this.isKw('BULK')) { this.advance(); this.eatKw('COLLECT'); this.eatKw('INTO'); bulkInto = true; intoTargets.push(this.parseAssignTarget()); while (this.isOp(',')) { this.advance(); intoTargets.push(this.parseAssignTarget()); } }
+    const returnInto: AssignTarget[] = [];
+    while (this.isKw('INTO') || this.isKw('BULK') || this.isKw('USING') || this.isKw('RETURNING') || this.isKw('RETURN')) {
+      if (this.isKw('RETURNING') || this.isKw('RETURN')) { this.advance(); this.eatKw('INTO'); returnInto.push(this.parseAssignTarget()); while (this.isOp(',')) { this.advance(); returnInto.push(this.parseAssignTarget()); } }
+      else if (this.isKw('BULK')) { this.advance(); this.eatKw('COLLECT'); this.eatKw('INTO'); bulkInto = true; intoTargets.push(this.parseAssignTarget()); while (this.isOp(',')) { this.advance(); intoTargets.push(this.parseAssignTarget()); } }
       else if (this.isKw('INTO')) { this.advance(); intoTargets.push(this.parseAssignTarget()); while (this.isOp(',')) { this.advance(); intoTargets.push(this.parseAssignTarget()); } }
       else if (this.isKw('USING')) {
         this.advance();
@@ -734,7 +749,7 @@ export class PlsqlParser {
       }
     }
     this.eatOp(';');
-    return { kind: 'executeImmediate', sqlExpr, intoTargets, bulkInto, using };
+    return { kind: 'executeImmediate', sqlExpr, intoTargets, bulkInto, using, ...(returnInto.length > 0 ? { returnInto } : {}) };
   }
 
   private parseAssignOrCall(): Stmt {

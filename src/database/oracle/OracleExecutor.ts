@@ -1632,6 +1632,7 @@ export class OracleExecutor extends BaseExecutor {
   private executeSetTransaction(
     stmt: import('../engine/parser/ASTNode').SetTransactionStatement,
   ): ResultSet {
+    if (stmt.rollbackSegment !== undefined) return emptyResult('Transaction set.');
     if (this.txn.isActive) {
       throw new OracleError(1453, 'SET TRANSACTION must be first statement of transaction');
     }
@@ -5365,6 +5366,10 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private applyReturning(returning: import('../engine/parser/ASTNode').ReturningClause | undefined, tableMeta: TableMeta, rows: readonly StorageRow[]): void {
+    if (returning !== undefined && this.returningCollector !== null) {
+      for (const row of rows) this.returningCollector.push(returning.columns.map(expression => this.evaluateExpression(expression, row, tableMeta.columns)));
+      return;
+    }
     if (returning === undefined || this.sqlplusBinds === null || rows.length === 0) return;
     if (rows.length > 1) throw new OracleError(1422, 'exact fetch returns more than requested number of rows');
     returning.columns.forEach((expression, index) => {
@@ -7675,6 +7680,7 @@ export class OracleExecutor extends BaseExecutor {
   private callCounter = 0;
 
   /** SQL*Plus bind variables exposed to the anonymous block being run (VARIABLE / :name). */
+  returningCollector: import('../engine/storage/BaseStorage').CellValue[][] | null = null;
   sqlplusBinds: Map<string, { type: string; value: import('./plsql').Scalar }> | null = null;
 
   beginTopLevelCall(): void {

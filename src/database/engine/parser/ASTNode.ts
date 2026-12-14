@@ -826,6 +826,7 @@ export interface SetTransactionStatement extends ASTNode {
   isolationLevel?: 'READ_COMMITTED' | 'SERIALIZABLE';
   readOnly?: boolean;
   name?: string;
+  rollbackSegment?: string;
 }
 
 /**

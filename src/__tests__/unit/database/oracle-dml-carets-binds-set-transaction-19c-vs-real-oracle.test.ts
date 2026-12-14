@@ -48,4 +48,9 @@ describe('DML carets, bind names and SET TRANSACTION against 19c', () => {
     expect(lines[at + 1].indexOf('*')).toBe('set transaction '.length);
     expect(out).toContain('ORA-00900: invalid SQL statement\n');
   });
+  it('USE ROLLBACK SEGMENT is accepted and starts no transaction (19c, automatic undo)', async () => {
+    const out = await sql('set transaction use rollback segment rbs;', 'set transaction read write;');
+    expect(out).not.toContain('ORA-');
+    expect(out.match(/Transaction set\./g)?.length).toBe(2);
+  });
 });

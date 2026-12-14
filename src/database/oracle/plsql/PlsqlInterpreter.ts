@@ -45,6 +45,23 @@ const UNHANDLED_USER_EXCEPTION = 'ORA-06510: PL/SQL: unhandled user-defined exce
 const USER_DEFINED_SQLCODE = 1;
 const USER_DEFINED_SQLERRM = 'User-Defined Exception';
 
+function splitTopLevel(text: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let quoted = false;
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === "'") quoted = !quoted;
+    else if (quoted) continue;
+    else if (ch === '(') depth++;
+    else if (ch === ')') depth--;
+    else if (ch === ',' && depth === 0) { parts.push(text.slice(start, i).trim()); start = i + 1; }
+  }
+  parts.push(text.slice(start).trim());
+  return parts.filter(part => part.length > 0);
+}
+
 export class PlsqlInterpreter {
   private host: PlsqlHost;
   private readonly sqlFunctions = createDefaultSqlFunctionRegistry();
@@ -328,11 +345,11 @@ export class PlsqlInterpreter {
       case 'return': throw new ReturnSignal(s.value ? this.evalExpr(s.value, scope) : null);
       case 'raise': this.execRaise(s.name, scope); return;
       case 'open': this.execOpen(s.cursorName, s.args, scope); return;
-      case 'openFor': this.execOpenFor(s.varName, s.query, scope); return;
+      case 'openFor': this.execOpenFor(s.varName, s.query, scope, s.dynamic, s.using); return;
       case 'fetch': this.execFetch(s, scope); return;
       case 'close': this.execClose(s.cursorName, scope); return;
       case 'selectInto': this.execSelectInto(s, scope); return;
-      case 'sql': this.execSql(this.interpolateBinds(s.sql, scope)); return;
+      case 'sql': this.execDml(s.sql, scope, true); return;
       case 'executeImmediate': this.execExecuteImmediate(s, scope); return;
       case 'call': this.execCall(s.name, s.args, s.rawArgs, scope); return;
       case 'pipeRow': return;
@@ -542,17 +559,33 @@ export class PlsqlInterpreter {
     this.setCursor(name, scope, { decl, query: sql, rows: rs.rows, columns: rs.columns, position: -1, isOpen: true, rowCount: 0 });
   }
 
-  private execOpenFor(varName: string, query: string, scope: Scope): void {
-    const sql = this.interpolateBinds(query, scope);
-    const rs = this.runQuery(sql);
-    this.setCursor(varName, scope, { decl: null, query: sql, rows: rs.rows, columns: rs.columns, position: -1, isOpen: true, rowCount: 0 });
+  private execOpenFor(varName: string, query: string, scope: Scope, dynamic?: Expr, using: Expr[] = []): void {
+    let sql: string;
+    if (dynamic === undefined) sql = this.interpolateBinds(query, scope);
+    else {
+      let next = 0;
+      sql = String(this.evalExpr(dynamic, scope) ?? '').replace(/:\w+|\?/g, () => (next < using.length ? this.toSqlLiteral(this.evalExpr(using[next++], scope)) : 'NULL'));
+    }
+    let rs: ReturnType<PlsqlInterpreter['runQuery']>;
+    try {
+      rs = this.runQuery(sql);
+    } catch (failure) {
+      this.setCursor(varName, scope, { decl: null, query: sql, rows: null, columns: [], position: -1, isOpen: true, rowCount: 0, failure });
+      throw failure;
+    }
+    this.setCursor(varName, scope, { decl: null, query: sql, rows: rs.rows, columns: rs.columns, position: -1, isOpen: true, rowCount: 0, columnMeta: rs.columnMeta });
   }
 
   private setCursor(name: string, scope: Scope, rt: CursorRuntime): void {
     const up = name.toUpperCase();
     let s: Scope | null = scope;
     while (s) {
-      if (s.cursors.has(up) || s.cursorDecls.has(up)) { s.cursors.set(up, rt); return; }
+      if (s.cursors.has(up) || s.cursorDecls.has(up) || s.vars.has(up)) {
+        s.cursors.set(up, rt);
+        const slot = s.vars.get(up);
+        if (slot !== undefined) slot.value = rt as unknown as PlsqlValue;
+        return;
+      }
       s = s.parent;
     }
     scope.cursors.set(up, rt);
@@ -561,6 +594,7 @@ export class PlsqlInterpreter {
   private execFetch(s: Extract<Stmt, { kind: 'fetch' }>, scope: Scope): void {
     const cur = scope.findCursor(s.cursorName);
     if (!cur || !cur.isOpen) throw new PlsqlException('INVALID_CURSOR', 1001, 'ORA-01001: invalid cursor');
+    if (cur.failure !== undefined) throw cur.failure;
     const rows = cur.rows ?? [];
     if (s.bulk) {
       const limit = s.limit ? Number(this.evalExpr(s.limit, scope)) : Infinity;
@@ -649,6 +683,10 @@ export class PlsqlInterpreter {
 
   private execExecuteImmediate(s: Extract<Stmt, { kind: 'executeImmediate' }>, scope: Scope): void {
     let sql = String(this.evalExpr(s.sqlExpr, scope) ?? '');
+    if (/^\s*(?:BEGIN|DECLARE)\b/i.test(sql) && s.using.length > 0) { this.execDynamicBlock(sql, s.using, scope); return; }
+    const placeholders = [...(s.returnInto === undefined ? sql : sql.replace(/\bRETURN(?:ING)?\b[\s\S]*$/i, '')).replace(/'(?:[^']|'')*'/g, "''").matchAll(/:\w+|\?/g)].length;
+    if (s.using.length > placeholders) throw new PlsqlException('USER_DEFINED', 1006, 'ORA-01006: bind variable does not exist');
+    if (s.using.length < placeholders && s.using.length > 0) throw new PlsqlException('USER_DEFINED', 1008, 'ORA-01008: not all variables bound');
     if (s.using.length > 0) {
       let bi = 0;
       sql = sql.replace(/:\w+|\?/g, () => {
@@ -667,7 +705,49 @@ export class PlsqlInterpreter {
       s.intoTargets.forEach((t, i) => this.execAssign(t, rs.rows[0][i] ?? null, scope));
       return;
     }
-    this.execSql(sql);
+    this.execDml(sql, scope, false, s.returnInto);
+  }
+
+  private execDynamicBlock(source: string, using: { mode: string; expr: Expr }[], scope: Scope): void {
+    const names: string[] = [];
+    const text = source.replace(/('(?:[^']|'')*')|:(\w+)/g, (whole, literal: string | undefined, name: string | undefined) => {
+      if (literal !== undefined || name === undefined) return whole;
+      const key = name.toUpperCase();
+      if (!names.includes(key)) names.push(key);
+      return `PLSQL_BIND_${key}`;
+    });
+    const inner = new Scope(null);
+    names.forEach((name, i) => {
+      const supplied = using[i];
+      inner.declareVar(`PLSQL_BIND_${name}`, { type: { name: 'ANY', args: [] }, value: supplied === undefined ? null : this.evalExpr(supplied.expr, scope), constant: false });
+    });
+    this.execBlock(parsePlsql(text), inner);
+    names.forEach((name, i) => {
+      const supplied = using[i];
+      if (supplied === undefined || supplied.mode === 'IN') return;
+      const target = this.exprToTarget(supplied.expr);
+      if (target !== null) this.execAssign(target, inner.findSlot(`PLSQL_BIND_${name}`)?.value ?? null, scope);
+    });
+  }
+
+  private execDml(rawSql: string, scope: Scope, interpolate: boolean, explicit?: AssignTarget[]): void {
+    const sql = rawSql;
+    const tail = this.host.runSqlReturning === undefined || !/^\s*(?:INSERT|UPDATE|DELETE)\b/i.test(sql) ? null : /^([\s\S]*?)\bRETURN(?:ING)?\b([\s\S]+?)\bINTO\b([\s\S]*)$/i.exec(sql);
+    if (tail === null) { this.execSql(interpolate ? this.interpolateBinds(sql, scope) : sql); return; }
+    const bulk = /\bBULK\s+COLLECT\s*$/i.test(tail[2]);
+    const expressions = splitTopLevel(tail[2].replace(/\bBULK\s+COLLECT\s*$/i, ''));
+    const targets = explicit ?? splitTopLevel(tail[3].replace(/;\s*$/, '')).map(text => this.exprToTarget(PlsqlParser.parseExpression(text)));
+    if (targets.some(t => t === null)) throw new PlsqlException('USER_DEFINED', 6550, 'PLS-00382: expression is of wrong type');
+    const placeholders = expressions.map((_, i) => `:PLSQL_RETURN${i}`).join(', ');
+    const returningSql = `${tail[1]}RETURNING ${expressions.join(', ')} INTO ${placeholders}`;
+    const outcome = this.host.runSqlReturning!(interpolate ? this.interpolateBinds(returningSql, scope) : returningSql);
+    this.sqlStatementExecuted = true;
+    this.sqlRowCount = outcome.affectedRows;
+    this.sqlFound = this.sqlRowCount > 0;
+    const columns = expressions.map((_, i) => `COLUMN${i}`);
+    if (bulk) { this.fillBulkTargets(targets as AssignTarget[], columns, outcome.returned, scope); return; }
+    if (outcome.returned.length > 1) throw new PlsqlException('TOO_MANY_ROWS', 1422, 'ORA-01422: exact fetch returns more than requested number of rows');
+    if (outcome.returned.length === 1) targets.forEach((t, i) => this.execAssign(t as AssignTarget, outcome.returned[0][i] ?? null, scope));
   }
 
   private execSql(sql: string): void {

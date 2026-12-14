@@ -86,6 +86,8 @@ export interface CursorRuntime {
   position: number;
   isOpen: boolean;
   rowCount: number;
+  failure?: unknown;
+  columnMeta?: unknown[];
 }
 
 export interface RecordTypeDef {
@@ -135,7 +137,13 @@ export class Scope {
   }
 
   findCursor(name: string): CursorRuntime | undefined {
-    return walkScopes(this, s => s.cursors.get(name.toUpperCase()));
+    return walkScopes(this, s => {
+      const key = name.toUpperCase();
+      const held = s.cursors.get(key);
+      if (held !== undefined) return held;
+      const value = s.vars.get(key)?.value as unknown;
+      return typeof value === 'object' && value !== null && 'isOpen' in value && 'rowCount' in value ? value as CursorRuntime : undefined;
+    });
   }
 
   findCursorDecl(name: string): CursorDecl | undefined {
@@ -196,7 +204,9 @@ export interface PlsqlHost {
     isQuery: boolean;
     affectedRows?: number;
     message?: string;
+    columnMeta?: unknown[];
   };
+  runSqlReturning?(sql: string): { affectedRows: number; returned: Scalar[][] };
   putLine(text: string): void;
   takeOutputLines?(count: number): string[];
   setOutputBuffer?(enabled: boolean, limit?: number): void;

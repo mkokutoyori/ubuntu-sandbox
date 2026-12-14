@@ -1632,7 +1632,17 @@ export class OracleDatabase implements SqlCommandHost {
           isQuery: r.isQuery,
           affectedRows: r.affectedRows,
           message: r.message,
+          columnMeta: r.columns,
         };
+      },
+      runSqlReturning: (s: string) => {
+        executor.returningCollector = [];
+        try {
+          const r = host.runSql(s);
+          return { affectedRows: r.affectedRows ?? 0, returned: executor.returningCollector as Scalar[][] };
+        } finally {
+          executor.returningCollector = null;
+        }
       },
       putLine: (t: string) => { if (ctx.dbmsOutputDisabled) return; reserve(t.length); output.push(buf.pending + t); buf.pending = ''; },
       put: (t: string) => { if (ctx.dbmsOutputDisabled) return; reserve(t.length); buf.pending += t; },
