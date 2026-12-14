@@ -37,7 +37,15 @@ export class PrivilegeEnforcer {
     private readonly context: ExecutionContext,
   ) {}
 
-  private get currentUser(): string { return this.context.currentUser; }
+  private definer: string | null = null;
+
+  private get currentUser(): string { return this.definer ?? this.context.currentUser; }
+
+  actingAs<T>(owner: string, run: () => T): T {
+    const previous = this.definer;
+    this.definer = owner.toUpperCase();
+    try { return run(); } finally { this.definer = previous; }
+  }
 
   private usedPrivileges: string[] = [];
 
@@ -87,10 +95,14 @@ export class PrivilegeEnforcer {
     return session?.getEnabledRoles?.() ?? null;
   }
 
-  mayGrantAnyRole(): boolean {
+  holdsSystemPrivilege(privilege: string): boolean {
     if (this.currentUser === 'SYS') return true;
     const engine = this.catalog.getSecurityEngine();
-    return engine === undefined || engine === null || engine.privileges.hasSystemPrivilege(this.currentUser, 'GRANT ANY ROLE', this.enabledRoles);
+    return engine === undefined || engine === null || engine.privileges.hasSystemPrivilege(this.currentUser, privilege, this.enabledRoles);
+  }
+
+  mayGrantAnyRole(): boolean {
+    return this.holdsSystemPrivilege('GRANT ANY ROLE');
   }
 
   requireAdministrativeConnection(): void {

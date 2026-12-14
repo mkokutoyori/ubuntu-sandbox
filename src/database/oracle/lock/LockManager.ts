@@ -1,3 +1,4 @@
+import { ORACLE_ERRORS } from '../OracleConfig';
 import { hostNowMs } from '../time/OracleHostClock';
 
 
@@ -39,14 +40,14 @@ export interface HeldLock {
 
 export class DeadlockError extends Error {
   constructor(public readonly cycle: string[]) {
-    super('ORA-00060: deadlock detected while waiting for resource');
+    super(ORACLE_ERRORS.ORA_00060);
     this.name = 'DeadlockError';
   }
 }
 
 export class ResourceBusyError extends Error {
   constructor() {
-    super('ORA-00054: resource busy and acquire with NOWAIT specified or timeout expired');
+    super(ORACLE_ERRORS.ORA_00054);
     this.name = 'ResourceBusyError';
   }
 }

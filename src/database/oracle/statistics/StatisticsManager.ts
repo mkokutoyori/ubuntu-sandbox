@@ -216,7 +216,7 @@ export class StatisticsManager {
     }
     return new IndexStatistics(
       owner, idx.name, meta.name.toUpperCase(), bLevel, leafBlocks, distinctKeys, avgLeafBlocksPerKey, avgDataBlocksPerKey,
-      clusterFactor, rows.length, Math.max(1, Math.floor(rows.length * sampleRatio)), now,
+      idx.bitmap === true ? distinctKeys : clusterFactor, idx.bitmap === true ? distinctKeys : rows.length, Math.max(1, Math.floor((idx.bitmap === true ? distinctKeys : rows.length) * sampleRatio)), now,
     );
   }
 

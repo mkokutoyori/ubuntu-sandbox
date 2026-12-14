@@ -47,6 +47,7 @@ export const digCommand: LinuxCommand = {
       readResolverIP(ctx.executor),
       (path) => ctx.executor.readFile(path),
       () => ctx.tlsTrustAnchors,
+      async (name) => (await ctx.net.resolveHostname(name))?.toString() ?? null,
     );
   },
 

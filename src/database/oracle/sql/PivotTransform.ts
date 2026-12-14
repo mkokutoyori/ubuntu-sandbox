@@ -53,6 +53,7 @@ function pivotRows(source: LoadedRelation, pivot: Extract<PivotClause, { kind: '
     const bucket = groups.get(key);
     if (bucket) bucket.push(row); else groups.set(key, [row]);
   }
+  if (groupIndexes.length === 0 && groups.size === 0) groups.set('[]', []);
   const columns: ColumnMeta[] = groupIndexes.map((index, position) => withNames(source.columns[index].name, source.columns[index].dataType, position, alias));
   const multiple = pivot.aggregates.length > 1;
   for (const group of pivot.values) {

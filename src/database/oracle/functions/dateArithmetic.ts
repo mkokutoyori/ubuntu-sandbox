@@ -98,6 +98,10 @@ export function roundDate(d: Date, unitArg: string | null): Date {
       const dow = d.getUTCDay();
       return wall(y, m, day - dow + (dow >= 4 ? 7 : 0));
     }
+    case 'IW': case 'WW': case 'W': {
+      const start = truncateDate(d, unit);
+      return d.getTime() - start.getTime() >= 3.5 * MS_PER_DAY ? new Date(start.getTime() + 7 * MS_PER_DAY) : start;
+    }
     case 'HH': case 'HH12': case 'HH24':
       return wall(y, m, day, d.getUTCHours() + (d.getUTCMinutes() >= 30 ? 1 : 0));
     case 'MI':

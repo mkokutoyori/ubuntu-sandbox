@@ -1,4 +1,5 @@
 import { MAINTAINED_ACCOUNTS_19C } from './security/maintainedAccounts19c';
+import { PUBLIC_FIXED_VIEWS } from './security/publicFixedViews';
 import { USER_VIEWS_KEEPING_OWNER } from './views/userViewsKeepingOwner';
 import { withRealColumnTypes } from './views/realColumnTypes';
 import { relationReferences } from './plsql/SqlRelationReferences';
@@ -27,8 +28,9 @@ import { oracleVarchar2, oracleNumber, oracleDate } from '../engine/catalog/Data
 import type { OracleStorage } from './OracleStorage';
 import { quotaBytesUsed } from './storage/SegmentCatalog';
 import type { OracleInstance } from './OracleInstance';
-import { ORACLE_CONFIG } from './OracleConfig';
-import { queryView, listCatalogViewEntries, registeredViewCount, type CatalogViewEntry } from './views/registry';
+import { ORACLE_CONFIG, ORACLE_ERRORS } from './OracleConfig';
+import { oracleFailure } from './OracleFailure';
+import { queryView, findView, listCatalogViewEntries, registeredViewCount, type CatalogViewEntry } from './views/registry';
 import { VIEW_COLUMNS } from './views/_viewColumns';
 import { BUILTIN_VIEWS } from './views/builtinCatalog';
 import type { SecurityEngine } from './security/SecurityEngine';
@@ -104,7 +106,8 @@ export interface MaterializedViewMeta {
   /** Base tables the query reads — drives staleness on DML. */
   baseTables: { schema: string; table: string }[];
   lastRefresh: Date | null;
-  staleness: 'FRESH' | 'STALE' | 'UNUSABLE';
+  staleness: 'FRESH' | 'NEEDS_COMPILE' | 'UNUSABLE';
+  rewriteEnabled: boolean;
 }
 
 /** One database link — PUBLIC links are owned by 'PUBLIC'. */
@@ -331,6 +334,10 @@ export interface DependentsScope {
   viewsOnly?: boolean;
   unitOwners?: readonly string[];
 }
+
+const SYS_OWNED_DICTIONARY_VIEW = /^(?:(?:DBA|ALL|USER)_[A-Z0-9_#]+|G?V_\$[A-Z0-9_#]+)$/;
+const FIXED_VIEW = /^G?V\$/;
+const SECURITY_SENSITIVE_SYS_TABLES: ReadonlySet<string> = new Set(['USER$', 'USER_HISTORY$']);
 
 export class OracleCatalog extends BaseCatalog {
   private storage: OracleStorage;
@@ -798,8 +805,13 @@ export class OracleCatalog extends BaseCatalog {
   }
 
   /** Whether `role` is enabled by default for `username`. ALL is the implicit fallback. */
+  roleNeedsAuthentication(role: string): boolean {
+    if (this.getAllRoles().some(r => r.name === role.toUpperCase() && (r.authenticationType === 'APPLICATION' || r.authenticationType === 'EXTERNAL' || r.authenticationType === 'GLOBAL'))) return true;
+    return this.getRolePassword(role) !== undefined;
+  }
+
   isDefaultRole(username: string, role: string): boolean {
-    if (this.getAllRoles().some(r => r.name === role.toUpperCase() && r.authenticationType === 'APPLICATION')) return false;
+    if (this.roleNeedsAuthentication(role)) return false;
     const spec = this.defaultRoleSpecs.get(username.toUpperCase());
     if (!spec) return true;                            // implicit ALL
     const r = role.toUpperCase();
@@ -1014,6 +1026,7 @@ export class OracleCatalog extends BaseCatalog {
   // base table flips dependent MVs to STALE (executor choke point).
 
   private materializedViews: Map<string, MaterializedViewMeta> = new Map();
+  private pendingStaleViews: Set<MaterializedViewMeta> = new Set();
   private static mvKey(owner: string, name: string): string {
     return `${owner.toUpperCase()}.${name.toUpperCase()}`;
   }
@@ -1110,9 +1123,18 @@ export class OracleCatalog extends BaseCatalog {
     if (log) log.pendingChanges++;
     for (const mv of this.materializedViews.values()) {
       if (mv.baseTables.some(b => b.schema === s && b.table === t)) {
-        mv.staleness = 'STALE';
+        this.pendingStaleViews.add(mv);
       }
     }
+  }
+
+  commitMaterializedViewStaleness(): void {
+    for (const mv of this.pendingStaleViews) mv.staleness = 'NEEDS_COMPILE';
+    this.pendingStaleViews.clear();
+  }
+
+  discardMaterializedViewStaleness(): void {
+    this.pendingStaleViews.clear();
   }
 
   /** Read-only snapshot of statement audit options. */
@@ -1826,11 +1848,21 @@ export class OracleCatalog extends BaseCatalog {
 
     // Special tables
     if (upper === 'DICTIONARY' || upper === 'DICT') return this.queryDictionary();
-    if (upper === 'DUAL') return this.queryDual();
+    if (upper === 'DUAL' || upper === 'SYS.DUAL') return this.queryDual();
     if (upper === 'TAB' || upper === 'CAT') return this.queryTabCat(currentUser, upper === 'CAT');
 
     // SYS internal tables (SYS.OBJ$, SYS.TAB$, etc.)
-    if (upper.startsWith('SYS.')) return withRealColumnTypes(upper, this.querySysInternal(upper.substring(4)));
+    if (upper.startsWith('SYS.')) {
+      const owned = upper.substring(4);
+      if (SYS_OWNED_DICTIONARY_VIEW.test(owned) || (currentUser.toUpperCase() === 'SYS' && FIXED_VIEW.test(owned))) {
+        return this.queryCatalogView(owned, currentUser, enabledRoles, instanceOverride);
+      }
+      const internal = this.querySysInternal(owned);
+      if (internal === null) return owned.includes('$') ? null : this.queryCatalogView(owned, currentUser, enabledRoles, instanceOverride);
+      const reach = this.sysBaseTableReach(currentUser, owned, enabledRoles);
+      if (reach === 'sensitive') throw oracleFailure(ORACLE_ERRORS.ORA_01031);
+      return reach === 'granted' ? withRealColumnTypes(upper, internal) : null;
+    }
 
     // Generic catalog views registered by `views/*.ts` (PRODUCT_COMPONENT_VERSION,
     // NLS_DATABASE_PARAMETERS, UNIFIED_AUDIT_TRAIL, …).
@@ -1906,6 +1938,27 @@ export class OracleCatalog extends BaseCatalog {
     return engine.privileges.getGrantedRoles(user).includes('SELECT_CATALOG_ROLE');
   }
 
+  isSysBaseTable(schema: string, table: string): boolean {
+    return schema.toUpperCase() === 'SYS' && findView(`SYS.${table.toUpperCase()}`) !== undefined;
+  }
+
+  sysBaseTableReach(currentUser: string, table: string, enabledRoles: ReadonlySet<string> | null): 'granted' | 'sensitive' | 'denied' {
+    const engine = this.getSecurityEngine();
+    const user = currentUser.toUpperCase();
+    const name = table.toUpperCase();
+    if (user === 'SYS' || !engine) return 'granted';
+    if (['SELECT', 'READ'].some(privilege => engine.privileges.objectPrivilegeSource(user, privilege, 'SYS', name, enabledRoles) !== null)) return 'granted';
+    if (!engine.privileges.hasSystemPrivilege(user, 'SELECT ANY DICTIONARY', enabledRoles)) return 'denied';
+    return SECURITY_SENSITIVE_SYS_TABLES.has(name) ? 'sensitive' : 'granted';
+  }
+
+  isDictionaryView(name: string): boolean {
+    const upper = name.toUpperCase();
+    const owned = upper.startsWith('SYS.') ? upper.substring(4) : upper;
+    if (FIXED_VIEW.test(owned) || /^G?V_\$/.test(owned) || owned === 'DUAL') return false;
+    return owned === upper || SYS_OWNED_DICTIONARY_VIEW.test(owned);
+  }
+
   canQueryDictionaryView(user: string, name: string): boolean {
     const upper = name.toUpperCase();
     if (/^DBA_/.test(upper)) return this.canAccessDictionaryViews(user.toUpperCase());
@@ -1915,6 +1968,7 @@ export class OracleCatalog extends BaseCatalog {
 
   private canAccessFixedView(user: string, name: string): boolean {
     if (this.canAccessDictionaryViews(user)) return true;
+    if (PUBLIC_FIXED_VIEWS.has(name.replace(/^GV\$/, 'V$'))) return true;
     if (user.toUpperCase() === 'PUBLIC') return true;
     const engine = this.getSecurityEngine();
     if (!engine) return true;
@@ -2238,6 +2292,8 @@ export class OracleCatalog extends BaseCatalog {
 
   // ── ALL_ views (user-accessible objects) ─────────────────────────
 
+  private static readonly DBA_VIEWS_WITHOUT_ALL_TWIN: ReadonlySet<string> = new Set(['ALL_OBJECT_USAGE']);
+
   private queryALL(viewName: string, currentUser: string): ResultSet | null {
     // Registry overrides — when an ALL_* view has its own dedicated
     // definition (e.g. ALL_USERS has a smaller column shape than the
@@ -2273,6 +2329,7 @@ export class OracleCatalog extends BaseCatalog {
       return dba;
     }
 
+    if (OracleCatalog.DBA_VIEWS_WITHOUT_ALL_TWIN.has(viewName)) return null;
     const dbaName = viewName.replace('ALL_', 'DBA_');
     const rows = this.dictionaryRows(dbaName, currentUser);
     if (!rows || !rows.isQuery) return rows;

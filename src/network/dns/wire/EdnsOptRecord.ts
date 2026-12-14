@@ -6,6 +6,7 @@ export const CLASSIC_UDP_PAYLOAD_SIZE = 512;
 export const DEFAULT_EDNS_PAYLOAD_SIZE = 4096;
 export const EDNS_VERSION = 0;
 export const EDNS_BADVERS_EXTENDED_RCODE_HIGH = 1;
+export const EDNS_OPTION_NSID = 3;
 export const EDNS_OPTION_TCP_KEEPALIVE = 11;
 
 const MAX_UINT16 = 0xffff;
@@ -64,6 +65,14 @@ export function echoedOpt(query: DnsMessage, udpPayloadSize: number): ResourceRe
 
 export function hasEdnsOption(message: DnsMessage, code: number): boolean {
   return findOpt(message)?.data.options?.some((option) => option.code === code) === true;
+}
+
+export function nsidOption(identifier: string = ''): EdnsOption {
+  return { code: EDNS_OPTION_NSID, data: new TextEncoder().encode(identifier) };
+}
+
+export function nsidOf(message: DnsMessage): Uint8Array | null {
+  return findOpt(message)?.data.options?.find((candidate) => candidate.code === EDNS_OPTION_NSID)?.data ?? null;
 }
 
 export function tcpKeepaliveOption(units?: number): EdnsOption {

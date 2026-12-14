@@ -65,11 +65,11 @@ describe('bequeath connections appear in ps as oracleSID (LOCAL=YES)', () => {
 });
 
 describe('V$PROCESS and V$SESSION tell the same story as ps', () => {
-  it('V$PROCESS has a dedicated server row (PNAME null, oracle@SID)', () => {
+  it('V$PROCESS has a dedicated server row (PNAME null, oracle@host (TNS V1-V3) for a bequeath session)', () => {
     const srv = bootOracleServer('sp4');
     const { subShell } = SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']);
     const out = subShell.processLine(
-      "SELECT COUNT(*) FROM v$process WHERE pname IS NULL AND program = 'oracle@ORCL';"
+      "SELECT COUNT(*) FROM v$process WHERE pname IS NULL AND program = 'oracle@sp4 (TNS V1-V3)';"
     ).output.join('\n');
     expect(out).toMatch(/\b1\b/);
     subShell.dispose();

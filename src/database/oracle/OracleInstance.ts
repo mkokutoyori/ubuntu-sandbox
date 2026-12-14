@@ -41,6 +41,7 @@ import { ExternalTableRegistry } from './metadata/ExternalTableRegistry';
 import { UserActivityTracker } from './security/audit/UserActivityTracker';
 import { SystemTriggerRegistry } from './triggers/SystemTriggerRegistry';
 import { SystemTriggerExecutor } from './triggers/SystemTriggerExecutor';
+import type { IPAddress } from '@/network/core/types';
 import { WaitEventEngine } from './wait/WaitEventEngine';
 import { ResourceManager } from './resource/ResourceManager';
 import { AwrSnapshotManager } from './awr/AwrSnapshotManager';
@@ -57,6 +58,7 @@ import { InMemoryManager } from './resultcache/InMemoryManager';
 import { LockManager } from './lock/LockManager';
 import { LockActor } from './lock/LockActor';
 import type { OracleStorage } from './OracleStorage';
+import { BufferCache } from './storage/BufferCache';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
 export interface DatabaseIncarnation {
@@ -67,6 +69,13 @@ export interface DatabaseIncarnation {
 }
 
 export type InstanceState = 'SHUTDOWN' | 'NOMOUNT' | 'MOUNT' | 'OPEN';
+
+export interface OracleHostIdentity {
+  readonly hostName: string;
+  readonly address: IPAddress | null;
+}
+
+const LOOPBACK_HOST: OracleHostIdentity = { hostName: 'localhost', address: null };
 
 export interface BackgroundProcess {
   name: string;
@@ -218,6 +227,7 @@ export class OracleInstance {
   readonly replication = new ReplicationManager();
   readonly flashbackArchive = new FlashbackArchiveManager();
   readonly resultCache = new ResultCacheManager();
+  readonly bufferCache = new BufferCache();
   readonly inMemory = new InMemoryManager();
   readonly lockManager = new LockManager();
   private _lockActor: LockActor | null = null;
@@ -378,6 +388,20 @@ export class OracleInstance {
 
   setHostClock(clock: OracleHostClock): void {
     this._hostClock = clock;
+  }
+
+  private _hostIdentity: () => OracleHostIdentity = () => LOOPBACK_HOST;
+
+  setHostIdentity(identity: () => OracleHostIdentity): void {
+    this._hostIdentity = identity;
+  }
+
+  hostName(): string {
+    return this._hostIdentity().hostName;
+  }
+
+  hostAddress(): string {
+    return this._hostIdentity().address?.toString() ?? '127.0.0.1';
   }
 
   private atHostTime<T>(run: () => T): T {
@@ -969,6 +993,11 @@ export class OracleInstance {
   getDeviceId(): string { return this._deviceId; }
   private ref() { return { deviceId: this._deviceId, sid: this.config.sid }; }
 
+  flushSharedPool(): void {
+    this.planCache.clear();
+    this.getBus().publish({ topic: 'oracle.instance.shared-pool-flushed', payload: this.ref() });
+  }
+
   /** Centralised state transition — emits oracle.instance.state-changed. */
   private transitionTo(newState: InstanceState): void {
     const oldState = this._state;
@@ -1207,6 +1236,7 @@ export class OracleInstance {
         this.releaseServerProcess(sp);
       }
       this.transitionTo('SHUTDOWN');
+      this.bufferCache.flush();
       this._startupTime = null;
       this._restrictedSession = false;
       this._backgroundProcesses = [];

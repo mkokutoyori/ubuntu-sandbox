@@ -14,6 +14,7 @@ export interface SequenceOptions {
   cache?: number | 'NOCACHE';
   cycle?: boolean;
   order?: boolean;
+  keep?: boolean;
 }
 
 function refuse(template: string): never {
@@ -42,7 +43,7 @@ export function createSequenceMeta(name: string, options: SequenceOptions): Sequ
   validateBounds({ incrementBy, minValue, maxValue, cache, cycle: options.cycle ?? false });
   if (startWith < minValue) refuse(ORACLE_ERRORS.ORA_04006);
   if (startWith > maxValue) refuse(ORACLE_ERRORS.ORA_04008);
-  return { name: name.toUpperCase(), currentValue: startWith - incrementBy, startWith, incrementBy, minValue, maxValue, cache, cycle: options.cycle ?? false, order: options.order ?? false };
+  return { name: name.toUpperCase(), currentValue: startWith - incrementBy, startWith, incrementBy, minValue, maxValue, cache, cycle: options.cycle ?? false, order: options.order ?? false, keep: options.keep ?? false };
 }
 
 export function alterSequenceMeta(sequence: SequenceMeta, options: SequenceOptions): void {
@@ -59,13 +60,13 @@ export function alterSequenceMeta(sequence: SequenceMeta, options: SequenceOptio
   sequence.cache = cache;
   if (options.cycle !== undefined) sequence.cycle = options.cycle;
   if (options.order !== undefined) sequence.order = options.order;
+  if (options.keep !== undefined) sequence.keep = options.keep;
 }
 
 export function restartSequence(sequence: SequenceMeta, startWith?: number): void {
-  const target = startWith ?? sequence.startWith ?? (sequence.incrementBy < 0 ? sequence.maxValue : sequence.minValue);
+  const target = startWith ?? (sequence.incrementBy < 0 ? sequence.maxValue : sequence.minValue);
   if (target < sequence.minValue) refuse(ORACLE_ERRORS.ORA_04006);
   if (target > sequence.maxValue) refuse(ORACLE_ERRORS.ORA_04008);
-  sequence.startWith = target;
   sequence.currentValue = target - sequence.incrementBy;
   sequence.cacheFlushedAt = { lastNumber: target, issued: sequence.issued ?? 0 };
 }
@@ -75,10 +76,10 @@ export function sequenceLastNumber(s: SequenceMeta): number {
   const issued = (s.issued ?? 0) - (s.cacheFlushedAt?.issued ?? 0);
   if (issued === 0) return start;
   const cache = s.cache > 1 ? s.cache : 1;
-  if (!s.cycle) return start + Math.ceil(issued / cache) * cache * s.incrementBy;
   const step = Math.abs(s.incrementBy);
   const room = s.incrementBy > 0 ? s.maxValue - start : start - s.minValue;
   const firstSegment = Math.floor(room / step) + 1;
+  if (!s.cycle) return start + Math.min(Math.ceil(issued / cache) * cache, firstSegment) * s.incrementBy;
   const wrapValue = s.incrementBy > 0 ? s.minValue : s.maxValue;
   const perCycle = Math.floor((s.maxValue - s.minValue) / step) + 1;
   const nextAfter = (segmentStart: number, segmentLength: number, position: number): number => {

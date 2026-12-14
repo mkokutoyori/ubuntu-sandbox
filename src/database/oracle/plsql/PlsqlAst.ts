@@ -10,13 +10,13 @@ export type Expr =
   | { kind: 'bool'; value: boolean }
   | { kind: 'null' }
   | { kind: 'ident'; name: string }
-  | { kind: 'attr'; target: string; attribute: string }
+  | { kind: 'attr'; target: string; attribute: string; index?: Expr }
   | { kind: 'member'; object: Expr; name: string }
   | { kind: 'index'; collection: Expr; index: Expr }
   | { kind: 'call'; name: string; args: CallArg[] }
   | { kind: 'unary'; op: string; operand: Expr }
   | { kind: 'binary'; op: string; left: Expr; right: Expr }
-  | { kind: 'isnull'; operand: Expr; negated: boolean }
+  | { kind: 'isnull'; operand: Expr; negated: boolean; empty?: boolean }
   | { kind: 'between'; operand: Expr; low: Expr; high: Expr; negated: boolean }
   | { kind: 'in'; operand: Expr; list: Expr[]; negated: boolean }
   | { kind: 'like'; operand: Expr; pattern: Expr; negated: boolean }
@@ -128,11 +128,11 @@ export type Stmt =
   | { kind: 'return'; value: Expr | null }
   | { kind: 'raise'; name: string | null }
   | { kind: 'open'; cursorName: string; args: CallArg[] }
-  | { kind: 'openFor'; varName: string; query: string }
+  | { kind: 'openFor'; varName: string; query: string; dynamic?: Expr; using?: Expr[] }
   | { kind: 'fetch'; cursorName: string; intoTargets: AssignTarget[]; bulk: boolean; limit: Expr | null }
   | { kind: 'close'; cursorName: string }
   | { kind: 'selectInto'; sql: string; intoTargets: AssignTarget[]; bulk: boolean }
   | { kind: 'sql'; sql: string }
-  | { kind: 'executeImmediate'; sqlExpr: Expr; intoTargets: AssignTarget[]; bulkInto: boolean; using: { mode: string; expr: Expr }[] }
+  | { kind: 'executeImmediate'; sqlExpr: Expr; intoTargets: AssignTarget[]; bulkInto: boolean; using: { mode: string; expr: Expr }[]; returnInto?: AssignTarget[] }
   | { kind: 'call'; name: string; args: CallArg[]; rawArgs: string }
   | { kind: 'pipeRow'; value: Expr };

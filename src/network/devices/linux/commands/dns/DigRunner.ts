@@ -4,7 +4,7 @@ import { DnsRcode } from '@/network/dns/wire/DnsHeaderFlags';
 import { PathClock } from '@/network/core/time/PathClock';
 import { DnsClass, RRType } from '@/network/dns/wire/RRType';
 import { encodeDnsMessage } from '@/network/dns/wire/DnsMessageCodec';
-import { findOpt, tcpKeepaliveOption, tcpKeepaliveUnits } from '@/network/dns/wire/EdnsOptRecord';
+import { findOpt, nsidOf, nsidOption, tcpKeepaliveOption, tcpKeepaliveUnits } from '@/network/dns/wire/EdnsOptRecord';
 import { rrTypeFromName, rcodeFromWire, isIpLiteral } from '@/network/dns/compat/DnsWireCompat';
 import type { DnsQueryFn, DnsQueryOptions } from '@/network/dns/compat/DnsWireCompat';
 import type { DnsMessage } from '@/network/dns/wire/DnsMessage';
@@ -14,7 +14,7 @@ import type { X509Certificate } from '@/network/pki/X509Certificate';
 import type {
   ARecordData, NsRecordData, ResourceRecord, ResourceRecordData,
 } from '@/network/dns/wire/ResourceRecord';
-import { formatQuestionLine, formatRdata, formatRecordLine, headerFlags, isDisplayableRecord } from './RecordFormat';
+import { formatQuestionLine, formatRdata, formatRecordLine, formatRecordLinesMultiline, headerFlags, isDisplayableRecord } from './RecordFormat';
 import { bindVersion } from './BindVersion';
 import { parseResolvConf, searchCandidates } from '../../nss/ResolvConf';
 import type { ResolvConfOptions } from '../../nss/ResolvConf';
@@ -27,6 +27,7 @@ interface DigDisplay {
   authority: boolean;
   additional: boolean;
   stats: boolean;
+  multiline: boolean;
 }
 
 const DISPLAY_FLAGS = ['cmd', 'comments', 'question', 'answer', 'authority', 'additional', 'stats'] as const;
@@ -35,6 +36,7 @@ const DEFAULT_EDNS_BUFFER = 1232;
 
 interface DigInvocation {
   server: string;
+  serverName?: string;
   domain: string;
   qtype: string;
   qclass: number;
@@ -59,6 +61,7 @@ interface DigInvocation {
   recurse: boolean;
   dnssec: boolean;
   keepalive: boolean;
+  nsid: boolean;
   bufsize: number | null;
   port: number | null;
   tries: number;
@@ -83,7 +86,7 @@ function newInvocation(): DigInvocation {
     qclass: DnsClass.IN,
     reverse: false,
     short: false,
-    display: { cmd: true, comments: true, question: true, answer: true, authority: true, additional: true, stats: true },
+    display: { cmd: true, comments: true, question: true, answer: true, authority: true, additional: true, stats: true, multiline: false },
     serverGiven: false,
     noEdns: false,
     tcp: false,
@@ -98,6 +101,7 @@ function newInvocation(): DigInvocation {
     recurse: true,
     dnssec: false,
     keepalive: false,
+    nsid: false,
     bufsize: null,
     port: null,
     tries: DEFAULT_TRIES,
@@ -134,6 +138,7 @@ function parseDigInvocations(args: string[], resolverIP: string | undefined): Di
   let recurse = true;
   let dnssec = false;
   let keepalive = false;
+  let nsid = false;
   let bufsize: number | null = null;
   let port: number | null = null;
   let tries = DEFAULT_TRIES;
@@ -158,8 +163,11 @@ function parseDigInvocations(args: string[], resolverIP: string | undefined): Di
     else if (arg === '+noshort') short = false;
     else if (arg === '+all' || arg === '+noall') setDisplay(arg === '+all', DISPLAY_FLAGS);
     else if (displayOption) display[displayOption[2] as keyof DigDisplay] = displayOption[1] === undefined;
+    else if (arg === '+multiline' || arg === '+nomultiline') display.multiline = arg === '+multiline';
     else if (arg === '+keepalive') keepalive = true;
     else if (arg === '+nokeepalive') keepalive = false;
+    else if (arg === '+nsid') nsid = true;
+    else if (arg === '+nonsid') nsid = false;
     else if (arg === '+noedns') noEdns = true;
     else if (arg === '+edns' || arg.startsWith('+edns=')) noEdns = false;
     else if (arg === '+tcp' || arg === '+vc') tcp = true;
@@ -238,6 +246,7 @@ function parseDigInvocations(args: string[], resolverIP: string | undefined): Di
     g.recurse = recurse;
     g.dnssec = dnssec;
     g.keepalive = keepalive;
+    g.nsid = nsid;
     g.bufsize = bufsize;
     g.port = port;
     g.tries = tries;
@@ -304,7 +313,7 @@ function transferOutput(invocation: DigInvocation, message: DnsMessage, elapsedM
     lines.push('; Transfer failed.');
     return lines.join('\n');
   }
-  for (const rr of records) lines.push(formatRecordLine(rr));
+  lines.push(...(invocation.display.multiline ? formatRecordLinesMultiline(records) : records.map(formatRecordLine)));
   lines.push(`;; Query time: ${Math.round(elapsedMs)} msec`);
   lines.push(serverLine(invocation));
   lines.push(`;; WHEN: ${digDate(simulationDate())}`);
@@ -322,7 +331,7 @@ function pushSection(
   const displayable = records.filter(isDisplayableRecord);
   if (!shown || displayable.length === 0) return;
   if (display.comments) lines.push(`;; ${title} SECTION:`);
-  for (const rr of displayable) lines.push(formatRecordLine(rr));
+  lines.push(...(display.multiline ? formatRecordLinesMultiline(displayable) : displayable.map(formatRecordLine)));
   if (display.comments) lines.push('');
 }
 
@@ -335,7 +344,7 @@ function transportName(invocation: DigInvocation): string {
 }
 
 function serverLine(invocation: DigInvocation): string {
-  return `;; SERVER: ${invocation.server}#${digPort(invocation)}(${invocation.server}) (${transportName(invocation)})`;
+  return `;; SERVER: ${invocation.server}#${digPort(invocation)}(${invocation.serverName ?? invocation.server}) (${transportName(invocation)})`;
 }
 
 function fullOutput(invocation: DigInvocation, message: DnsMessage, elapsedMs: number): string {
@@ -359,6 +368,8 @@ function fullOutput(invocation: DigInvocation, message: DnsMessage, elapsedMs: n
       lines.push(';; OPT PSEUDOSECTION:', `; EDNS: version: ${opt.data.version}, ${doFlag} udp: ${opt.data.udpPayloadSize}`);
       const keepaliveUnits = tcpKeepaliveUnits(message);
       if (keepaliveUnits !== null) lines.push(`; TCP KEEPALIVE: ${Math.floor(keepaliveUnits / 10)}.${keepaliveUnits % 10} secs`);
+      const nsid = nsidOf(message);
+      if (nsid !== null && nsid.length > 0) lines.push(`; NSID: ${[...nsid].map(byte => `${byte.toString(16).padStart(2, '0')} `).join('')}("${[...nsid].map(byte => (byte >= 0x20 && byte < 0x7f ? String.fromCharCode(byte) : '.')).join('')}")`);
     }
   }
   if (display.question) {
@@ -585,7 +596,7 @@ async function executeSingleQuery(
     ...(authentication === null ? { tlsVerify: false } : { tlsVerify: true, tlsAnchors: authentication.anchors, serverName: authentication.serverName }),
     ...(identity === null ? {} : { tlsClientIdentity: identity }),
     dnssecOk: invocation.dnssec,
-    ...(invocation.keepalive ? { ednsOptions: [tcpKeepaliveOption()] } : {}),
+    ...(invocation.keepalive || invocation.nsid ? { ednsOptions: [...(invocation.keepalive ? [tcpKeepaliveOption()] : []), ...(invocation.nsid ? [nsidOption()] : [])] } : {}),
     udpPayloadSize: invocation.bufsize ?? (invocation.dnssec ? 4096 : invocation.noEdns ? undefined : DEFAULT_EDNS_BUFFER),
     port: invocation.port ?? undefined,
     qclass: invocation.qclass,
@@ -643,7 +654,7 @@ function tlsAuthentication(
     anchors = text === null ? [] : pemToCertChain(text);
     if (anchors.length === 0) return 'context';
   }
-  return { anchors, serverName: invocation.tlsHostname ?? invocation.server };
+  return { anchors, serverName: invocation.tlsHostname ?? invocation.serverName ?? invocation.server };
 }
 
 /** Reads a `dig -f <file>` batch file: one query per non-empty, non-comment line. */
@@ -659,6 +670,7 @@ export async function executeDig(
   resolverIP?: string,
   readFile?: (path: string) => string | null,
   systemAnchors?: () => readonly X509Certificate[],
+  resolveServer?: (name: string) => Promise<string | null>,
 ): Promise<string> {
   const fIndex = args.findIndex((a) => a === '-f');
   if (fIndex !== -1 && args[fIndex + 1] !== undefined) {
@@ -670,7 +682,7 @@ export async function executeDig(
     const globalArgs = [...args.slice(0, fIndex), ...args.slice(fIndex + 2)];
     const outputs: string[] = [];
     for (const line of batchLines(content)) {
-      outputs.push(await executeDig([...globalArgs, ...line.split(/\s+/)], query, resolverIP, readFile, systemAnchors));
+      outputs.push(await executeDig([...globalArgs, ...line.split(/\s+/)], query, resolverIP, readFile, systemAnchors, resolveServer));
     }
     return outputs.join('\n');
   }
@@ -678,7 +690,16 @@ export async function executeDig(
   const invocations = parseDigInvocations(args, resolverIP);
   const searchList = parseResolvConf(readFile?.('/etc/resolv.conf') ?? '');
   const outputs: string[] = [];
-  for (const invocation of invocations) {
+  for (const original of invocations) {
+    let invocation = original;
+    if (original.serverGiven && original.server !== '' && !isIpLiteral(original.server) && resolveServer !== undefined) {
+      const address = await resolveServer(original.server);
+      if (address === null) {
+        outputs.push(`dig: couldn't get address for '${original.server}': not found`);
+        break;
+      }
+      invocation = { ...original, server: address, serverName: original.server };
+    }
     outputs.push(await executeSingleQuery(invocation, query, searchList, { readFile, systemAnchors }));
   }
   return outputs.join('\n');

@@ -2,11 +2,13 @@ import type { OracleDatabase } from '../OracleDatabase';
 import type { OracleExecutor } from '../OracleExecutor';
 import type { OracleNetCallContext, OracleNetCallHandler } from '@/network/oracle-net/OracleNetService';
 import {
-  OracleNetCallId, OracleNetCallStatus, decodeRequest, encodeResponse,
-  type OracleNetLogonRequest, type OracleNetResult, type OracleNetShipRedoRequest,
+  OracleNetCallId, OracleNetCallStatus, decodeRequest, encodeResponse, oracleNetTraffic,
+  type OracleNetLogonRequest, type OracleNetShipRedoRequest,
   type OracleNetShipDatafileRequest,
 } from '@/network/oracle-net/wire/OracleNetCall';
 import type { OsSecurityContext } from '../security/types';
+import type { ResultSet } from '../../engine/executor/ResultSet';
+import { oracleNetResultOf } from './OracleNetResultSet';
 
 interface ServerSession {
   readonly sid: number;
@@ -60,7 +62,7 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
       return this.logon(database, key, decoded.body, context);
     }
     if (decoded.call === OracleNetCallId.Execute) {
-      return this.execute(database, key, (session) =>
+      return this.execute(request, key, (session) =>
         database.executeSql(session.executor, decoded.body.sql));
     }
     if (decoded.call === OracleNetCallId.ShipRedo) {
@@ -70,7 +72,7 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
       return this.receiveDatafile(database, decoded.body);
     }
     if (decoded.call === OracleNetCallId.ExecuteStatement) {
-      return this.execute(database, key, (session) =>
+      return this.execute(request, key, (session) =>
         session.executor.execute(
           decoded.body.statement as import('../../engine/parser/ASTNode').Statement));
     }
@@ -180,6 +182,7 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
             username: body.username || 'SYS', password: body.password, transport: 'tcp',
           })
         : database.connect(body.username, body.password, osContext, 'tcp', body.proxyUser, body.newPassword);
+      database.enterServiceContainer(session.sid, context.service);
       this.sessions.set(key, session);
       return encodeResponse({
         status: OracleNetCallStatus.Ok,
@@ -191,9 +194,9 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
   }
 
   private execute(
-    database: OracleDatabase,
+    request: Uint8Array,
     key: string,
-    run: (session: ServerSession) => import('../../engine/executor/ResultSet').ResultSet,
+    run: (session: ServerSession) => ResultSet,
   ): Uint8Array {
     const session = this.sessions.get(key);
     if (!session) {
@@ -202,23 +205,18 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
         error: 'ORA-01012: not logged on',
       });
     }
+    const response = this.executeIn(session, run);
+    session.executor.noteClientRoundtrip(oracleNetTraffic(request, response));
+    return response;
+  }
+
+  private executeIn(session: ServerSession, run: (session: ServerSession) => ResultSet): Uint8Array {
     try {
       const result = run(session);
-      const payload: OracleNetResult = {
-        columns: result.columns.map((column) => ({
-          name: column.name,
-          dataType: typeof column.dataType === 'string'
-            ? column.dataType
-            : (column.dataType as { name?: string } | undefined)?.name ?? 'VARCHAR2',
-        })),
-        rows: result.rows.map((row) => [...row] as unknown[]),
-        affectedRows: result.affectedRows,
-        isQuery: result.isQuery,
-        message: result.message,
-        report: result.report,
-        currentSchema: session.executor.getContext().currentSchema,
-      };
-      return encodeResponse({ status: OracleNetCallStatus.Ok, result: payload });
+      return encodeResponse({
+        status: OracleNetCallStatus.Ok,
+        result: oracleNetResultOf(result, session.executor.getContext().currentSchema),
+      });
     } catch (error) {
       return encodeResponse({ status: OracleNetCallStatus.Error, error: errorText(error) });
     }

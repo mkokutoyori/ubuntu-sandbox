@@ -39,7 +39,7 @@ registerView({
         s.order ? 'Y' : 'N',
         s.cache,
         sequenceLastNumber(s),
-        'N', 'N', 'N', 'N', 'N',
+        'N', 'N', 'N', 'N', s.keep ? 'Y' : 'N',
       ]),
     );
   },

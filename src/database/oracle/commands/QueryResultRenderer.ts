@@ -136,12 +136,18 @@ export class QueryResultRenderer {
 
   render(result: ResultSet): string[] {
     const plan = this.planColumns(result);
-    if (plan.length === 0) return [];
+    if (plan.length === 0) return this.renderWithoutPrintedColumns(result);
 
     const cells = result.rows.map(row => plan.map(col => this.renderCell(row[col.sourceIndex], col)));
     const body = this.bodyEntries(result, plan, cells);
     if (this.settings.pagesize === 0) return body.flatMap(entry => (entry.kind === 'row' ? entry.lines : entry.kind === 'line' ? [entry.text] : entry.kind === 'skip' ? [''] : []));
     return this.paginate(body, this.headerLines(plan), result);
+  }
+
+  private renderWithoutPrintedColumns(result: ResultSet): string[] {
+    const rows = result.rows.map(() => '');
+    if (this.settings.pagesize === 0 || rows.length === 0) return rows;
+    return ['', ...(this.settings.heading ? [''] : []), ...rows];
   }
 
   numberText(value: number, model?: string): string {

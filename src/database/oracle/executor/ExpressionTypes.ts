@@ -155,6 +155,10 @@ function numericResult(types: readonly ColumnDataType[]): ColumnDataType {
   return oracleNumber();
 }
 
+function isNullLiteral(expr: Expression): boolean {
+  return expr.type === 'Literal' && expr.dataType === 'null';
+}
+
 function literalText(expr: Expression | undefined): string | undefined {
   return expr?.type === 'Literal' && expr.dataType === 'string' && typeof expr.value === 'string' ? expr.value : undefined;
 }
@@ -205,7 +209,7 @@ class ExpressionTyper {
 
   typeOf(expr: Expression): ColumnDataType {
     const type = this.ruleType(expr);
-    if (!isCharacter(type) || expr.type === 'Literal' || expr.type === 'CastExpr' || !isConstant(expr) || this.formatsNumber(expr)) return type;
+    if (!isCharacter(type) || expr.type === 'Literal' || expr.type === 'CastExpr' || !isConstant(expr) || this.formatsNumber(expr) || (expr.type === 'FunctionCall' && expr.name.toUpperCase().startsWith('JSON_'))) return type;
     const folded = this.scope.constantValue(expr);
     if (folded === undefined) return type;
     const bytes = folded.value === null || folded.value === undefined ? 0 : encoder.encode(String(folded.value)).length;
@@ -308,18 +312,26 @@ class ExpressionTyper {
 
   private caseType(expr: CaseExpr): ColumnDataType {
     const folded = this.foldedCase(expr);
-    if (folded === null) return oracleVarchar2(0);
+    if (folded === null) return this.unmatchedResultType(expr.whenClauses[0]?.then);
     if (folded !== undefined) return this.typeOf(folded);
     return this.commonResultType([...expr.whenClauses.map(clause => clause.then), ...(expr.elseClause ? [expr.elseClause] : [])], 'case');
   }
 
+  private unmatchedResultType(first: Expression | undefined): ColumnDataType {
+    if (first === undefined) return oracleVarchar2(0);
+    const type = this.typeOf(first);
+    return type.baseType === 'VARCHAR' || type.baseType === 'CHAR' ? oracleVarchar2(0) : type;
+  }
+
   private foldedCase(expr: CaseExpr): Expression | null | undefined {
+    if (expr.operand !== undefined && isNullLiteral(expr.operand)) return undefined;
     for (const clause of expr.whenClauses) {
       const matched = expr.operand === undefined ? this.constantCondition(clause.when) : this.constantEquality(expr.operand, clause.when, false);
       if (matched === undefined) return undefined;
       if (matched) return clause.then;
     }
-    return expr.elseClause ?? null;
+    if (expr.elseClause === undefined) return null;
+    return isNullLiteral(expr.elseClause) ? undefined : expr.elseClause;
   }
 
   private foldedDecode(args: readonly Expression[]): Expression | null | undefined {
@@ -334,9 +346,8 @@ class ExpressionTyper {
   }
 
   private constantCondition(condition: Expression): boolean | undefined {
-    if (!isConstant(condition)) return undefined;
-    const folded = this.scope.constantValue(condition);
-    return folded === undefined ? undefined : folded.value === true || folded.value === 1;
+    if (condition.type !== 'BinaryExpr' || condition.operator !== '=') return undefined;
+    return this.constantEquality(condition.left, condition.right, false);
   }
 
   private constantEquality(left: Expression, right: Expression, nullsMatch: boolean): boolean | undefined {
@@ -444,6 +455,20 @@ class ExpressionTyper {
       case 'LISTAGG':
       case 'JSON_ARRAYAGG':
       case 'JSON_OBJECTAGG':
+      case 'JSON_VALUE':
+      case 'JSON_QUERY':
+      case 'JSON_OBJECT':
+      case 'JSON_ARRAY':
+      case 'JSON_SERIALIZE': {
+        const last = args[args.length - 1];
+        const clause = last?.type === 'Literal' && typeof last.value === 'string' && last.value.startsWith('\u0001') ? last.value.slice(1) : '';
+        const words = (JSON.parse(clause === '' ? '[]' : clause) as Array<{ text: string }>).map(token => token.text.toUpperCase());
+        const returning = words.indexOf('RETURNING');
+        if (returning >= 0 && words[returning + 1] === 'CLOB') return parseOracleType('CLOB');
+        if (returning >= 0 && words[returning + 1] === 'VARCHAR2' && words[returning + 2] === '(') return varchar2(Number(words[returning + 3]));
+        return varchar2(MAX_VARCHAR2_BYTES);
+      }
+      case 'JSON_MERGEPATCH':
         return varchar2(MAX_VARCHAR2_BYTES);
       case 'SOUNDEX':
         return varchar2(SOUNDEX_BYTES);
@@ -492,7 +517,7 @@ class ExpressionTyper {
         return this.commonResultType(args.slice(1, 3), 'nvl');
       case 'DECODE': {
         const folded = this.foldedDecode(args);
-        if (folded === null) return oracleVarchar2(0);
+        if (folded === null) return this.unmatchedResultType(args[2]);
         return this.commonResultType(folded !== undefined ? [folded] : args.slice(1).filter((_arg, index, rest) => index % 2 === 1 || index === rest.length - 1), 'decode');
       }
       case 'GREATEST':

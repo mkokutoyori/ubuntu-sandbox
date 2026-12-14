@@ -8,6 +8,13 @@ import { col } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { registerView } from './registry';
 
+const two = (value: number): string => String(value).padStart(2, '0');
+
+function monitoringStamp(date: Date | undefined | null): string {
+  if (!date) return '';
+  return `${two(date.getMonth() + 1)}/${two(date.getDate())}/${date.getFullYear()} ${two(date.getHours())}:${two(date.getMinutes())}:${two(date.getSeconds())}`;
+}
+
 registerView({
   name: 'DBA_OBJECT_USAGE',
   comment: 'Index usage monitoring',
@@ -21,15 +28,15 @@ registerView({
         col.str('TABLE_NAME', 128),
         col.str('MONITORING', 3),
         col.str('USED', 3),
-        col.str('START_MONITORING', 30),
-        col.str('END_MONITORING', 30),
+        col.str('START_MONITORING', 19),
+        col.str('END_MONITORING', 19),
       ],
       records.map(r => [
         r.owner, r.indexName, r.tableName,
         r.monitoring ? 'YES' : 'NO',
         r.used ? 'YES' : 'NO',
-        r.startMonitoring ? r.startMonitoring.toISOString() : '',
-        r.endMonitoring ? r.endMonitoring.toISOString() : '',
+        monitoringStamp(r.startMonitoring),
+        monitoringStamp(r.endMonitoring),
       ]),
     );
   },
@@ -39,24 +46,24 @@ registerView({
 registerView({
   name: 'V$OBJECT_USAGE',
   comment: 'Index usage monitoring (per-session view)',
-  query({ instance }) {
+  query({ instance, currentUser }) {
     const mon = instance.getIndexUsageMonitor();
-    const records = mon ? mon.getRecords() : [];
+    const records = (mon ? mon.getRecords() : []).filter(r => r.owner.toUpperCase() === currentUser.toUpperCase());
     return queryResult(
       [
         col.str('INDEX_NAME', 128),
         col.str('TABLE_NAME', 128),
         col.str('MONITORING', 3),
         col.str('USED', 3),
-        col.str('START_MONITORING', 30),
-        col.str('END_MONITORING', 30),
+        col.str('START_MONITORING', 19),
+        col.str('END_MONITORING', 19),
       ],
       records.map(r => [
         r.indexName, r.tableName,
         r.monitoring ? 'YES' : 'NO',
         r.used ? 'YES' : 'NO',
-        r.startMonitoring ? r.startMonitoring.toISOString() : '',
-        r.endMonitoring ? r.endMonitoring.toISOString() : '',
+        monitoringStamp(r.startMonitoring),
+        monitoringStamp(r.endMonitoring),
       ]),
     );
   },

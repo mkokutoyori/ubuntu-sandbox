@@ -16,6 +16,7 @@ describe('déclencheurs DML', () => {
     db = new OracleDatabase();
     db.instance.startup();
     executor = db.connectAsSysdba().executor;
+    exec('ALTER SESSION SET CURRENT_SCHEMA = HR');
     exec('CREATE TABLE t1 (a NUMBER, b VARCHAR2(20))');
     exec('CREATE TABLE audit_t (msg VARCHAR2(80))');
   });
@@ -82,6 +83,7 @@ describe('ALTER TRIGGER et ALTER TABLE ... ALL TRIGGERS', () => {
     db = new OracleDatabase();
     db.instance.startup();
     executor = db.connectAsSysdba().executor;
+    exec('ALTER SESSION SET CURRENT_SCHEMA = HR');
     exec('CREATE TABLE t1 (a NUMBER)');
     exec('CREATE TABLE audit_t (msg VARCHAR2(80))');
     exec("CREATE TRIGGER trg_x AFTER INSERT ON t1 FOR EACH ROW BEGIN INSERT INTO audit_t VALUES ('fired'); END;");
@@ -122,6 +124,7 @@ describe('UPDATE OF et UPDATING(\'col\')', () => {
     db = new OracleDatabase();
     db.instance.startup();
     executor = db.connectAsSysdba().executor;
+    exec('ALTER SESSION SET CURRENT_SCHEMA = HR');
     exec('CREATE TABLE emp_t (id NUMBER, salary NUMBER, dept VARCHAR2(10))');
     exec('CREATE TABLE audit_t (msg VARCHAR2(80))');
     exec("INSERT INTO emp_t VALUES (1, 100, 'a')");
@@ -156,6 +159,7 @@ describe('MERGE et déclencheurs', () => {
     db = new OracleDatabase();
     db.instance.startup();
     executor = db.connectAsSysdba().executor;
+    exec('ALTER SESSION SET CURRENT_SCHEMA = HR');
     exec('CREATE TABLE tgt (id NUMBER, v NUMBER)');
     exec('CREATE TABLE src (id NUMBER, v NUMBER)');
     exec('CREATE TABLE audit_t (msg VARCHAR2(80))');
@@ -182,6 +186,7 @@ describe('INSTEAD OF sur une vue', () => {
     db = new OracleDatabase();
     db.instance.startup();
     executor = db.connectAsSysdba().executor;
+    exec('ALTER SESSION SET CURRENT_SCHEMA = HR');
     exec('CREATE TABLE base_t (id NUMBER, v NUMBER)');
     exec('CREATE VIEW v_base AS SELECT id, v FROM base_t');
     exec('CREATE TRIGGER trg_i INSTEAD OF INSERT ON v_base FOR EACH ROW BEGIN INSERT INTO base_t VALUES (:NEW.id, :NEW.v * 2); END;');

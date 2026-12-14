@@ -1,0 +1,165 @@
+
+Table created.
+
+
+1 row created.
+
+Elapsed: 00:00:00.00
+
+Execution Plan
+----------------------------------------------------------
+
+----------------------------------------------------------------------------------
+| Id  | Operation                | Name  | Rows  | Bytes | Cost (%CPU)| Time     |
+----------------------------------------------------------------------------------
+|   0 | INSERT STATEMENT         |       |     1 |   100 |     1   (0)| 00:00:01 |
+|   1 |  LOAD TABLE CONVENTIONAL | AT70O |       |       |            |          |
+----------------------------------------------------------------------------------
+
+
+Statistics
+----------------------------------------------------------
+          5  recursive calls
+          7  db block gets
+          2  consistent gets
+          0  physical reads
+        736  redo size
+        204  bytes sent via SQL*Net to client
+         83  bytes received via SQL*Net from client
+          1  SQL*Net roundtrips to/from client
+          0  sorts (memory)
+          0  sorts (disk)
+          1  rows processed
+
+
+         A
+----------
+         1
+
+Elapsed: 00:00:00.00
+
+Execution Plan
+----------------------------------------------------------
+Plan hash value: 1592139111
+
+---------------------------------------------------------------------------
+| Id  | Operation         | Name  | Rows  | Bytes | Cost (%CPU)| Time     |
+---------------------------------------------------------------------------
+|   0 | SELECT STATEMENT  |       |     1 |    13 |     2   (0)| 00:00:01 |
+|   1 |  TABLE ACCESS FULL| AT70O |     1 |    13 |     2   (0)| 00:00:01 |
+---------------------------------------------------------------------------
+
+Note
+-----
+   - dynamic statistics used: dynamic sampling (level=2)
+
+
+Statistics
+----------------------------------------------------------
+          9  recursive calls
+          0  db block gets
+          9  consistent gets
+          0  physical reads
+          0  redo size
+        583  bytes sent via SQL*Net to client
+        108  bytes received via SQL*Net from client
+          2  SQL*Net roundtrips to/from client
+          0  sorts (memory)
+          0  sorts (disk)
+          1  rows processed
+
+Elapsed: 00:00:00.00
+
+Execution Plan
+----------------------------------------------------------
+Plan hash value: 1592139111
+
+---------------------------------------------------------------------------
+| Id  | Operation         | Name  | Rows  | Bytes | Cost (%CPU)| Time     |
+---------------------------------------------------------------------------
+|   0 | SELECT STATEMENT  |       |     1 |    13 |     2   (0)| 00:00:01 |
+|   1 |  TABLE ACCESS FULL| AT70O |     1 |    13 |     2   (0)| 00:00:01 |
+---------------------------------------------------------------------------
+
+Note
+-----
+   - dynamic statistics used: dynamic sampling (level=2)
+
+
+1 row created.
+
+Commit complete.
+
+Statistics
+----------------------------------------------------------
+          3  recursive calls
+          2  db block gets
+          1  consistent gets
+          0  physical reads
+        364  redo size
+        204  bytes sent via SQL*Net to client
+         83  bytes received via SQL*Net from client
+          1  SQL*Net roundtrips to/from client
+          0  sorts (memory)
+          0  sorts (disk)
+          1  rows processed
+
+
+         A
+----------
+         1
+
+
+Execution Plan
+----------------------------------------------------------
+Plan hash value: 1592139111
+
+---------------------------------------------------------------------------
+| Id  | Operation         | Name  | Rows  | Bytes | Cost (%CPU)| Time     |
+---------------------------------------------------------------------------
+|   0 | SELECT STATEMENT  |       |     1 |    13 |     2   (0)| 00:00:01 |
+|*  1 |  TABLE ACCESS FULL| AT70O |     1 |    13 |     2   (0)| 00:00:01 |
+---------------------------------------------------------------------------
+
+Predicate Information (identified by operation id):
+---------------------------------------------------
+
+   1 - filter("A"=1)
+
+Note
+-----
+   - dynamic statistics used: dynamic sampling (level=2)
+
+select a from nosuch70
+              *
+ERROR at line 1:
+ORA-00942: table or view "SYS"."NOSUCH70" does not exist
+Help: https://docs.oracle.com/error-help/db/ora-00942/
+
+
+select a from nosuch70
+              *
+ERROR at line 1:
+ORA-00942: table or view "SYS"."NOSUCH70" does not exist
+Help: https://docs.oracle.com/error-help/db/ora-00942/
+
+
+
+
+Statistics
+----------------------------------------------------------
+          0  recursive calls
+          0  db block gets
+          4  consistent gets
+          0  physical reads
+          0  redo size
+        641  bytes sent via SQL*Net to client
+        108  bytes received via SQL*Net from client
+          2  SQL*Net roundtrips to/from client
+          0  sorts (memory)
+          0  sorts (disk)
+          2  rows processed
+
+
+Table dropped.
+

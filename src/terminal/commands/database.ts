@@ -28,12 +28,14 @@ import { EventBus, type IEventBus } from '@/events/EventBus';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { DeviceCatalogRegistry } from '@/terminal/subshells/rman/catalog/DeviceCatalogRegistry';
 import { reclaimableBytesInRecoveryArea } from '@/terminal/subshells/rman/policy/ReclaimableBackups';
-import { resolveOracleConnectTarget, parseConnectIdentifier, primaryIpv4 } from './oracleNet';
+import { resolveOracleConnectTarget, primaryIpv4 } from './oracleNet';
 import { DeviceConfigRegistry } from '@/terminal/subshells/rman/session/DeviceConfigRegistry';
 import { resolveRacMembership, joinOrCreateCluster, resetRacClusterRegistry } from '@/database/oracle/rac/RacClusterRegistry';
 import { attachRacCssAgent, _resetRacCssAgentAttachments } from '@/database/oracle/rac/RacCssAgent';
 import { attachRacCacheFusionAgent, _resetRacCacheFusionAgentAttachments } from '@/database/oracle/rac/RacCacheFusionAgent';
 import { DEFAULT_HOST_CLOCK, type OracleHostClock } from '@/database/oracle/time/OracleHostClock';
+import type { OracleHostIdentity } from '@/database/oracle/OracleInstance';
+import { IPAddress } from '@/network/core/types';
 
 const detachedOracleBuses: Map<string, IEventBus> = new Map();
 
@@ -91,6 +93,7 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
     db.instance.setDeviceId(deviceId);
     const clock = hostClockOf(dev);
     if (clock !== null) db.instance.setHostClock(clock);
+    if (dev) db.instance.setHostIdentity(() => hostIdentityOf(deviceId));
     db.instance.setRecoveryAreaReclaimProbe(() => {
       const snapshot = DeviceCatalogRegistry.get(deviceId).listAll();
       if (snapshot.ok === false) return 0;
@@ -329,6 +332,15 @@ export interface SqlPlusSessionOptions {
   readonly environment?: (name: string) => string | undefined;
 }
 
+function hostIdentityOf(deviceId: string): OracleHostIdentity {
+  const device = EquipmentRegistry.getInstance().getById(deviceId) as unknown as { getHostname?: () => string } | null;
+  const address = primaryIpv4(device);
+  return {
+    hostName: device?.getHostname?.() ?? 'localhost',
+    address: address === undefined ? null : new IPAddress(address),
+  };
+}
+
 function hostClockOf(device: unknown): OracleHostClock | null {
   const host = device as { hostWallClock?: () => OracleHostClock } | null;
   return typeof host?.hostWallClock === 'function' ? host.hostWallClock() : null;
@@ -341,7 +353,8 @@ export function createSQLPlusSession(
   options: SqlPlusSessionOptions = {},
 ): { session: SQLPlusSession; banner: string[]; loginOutput: string[] } {
   const clientOnly = options.clientOnly === true;
-  let db = clientOnly ? new OracleDatabase() : getOracleDatabase(deviceId);
+  const localDb = clientOnly ? new OracleDatabase() : getOracleDatabase(deviceId);
+  let db = localDb;
   const localDevice = EquipmentRegistry.getInstance().getById(deviceId) as
     import('@/network').HostCapableDevice | null;
 
@@ -368,22 +381,24 @@ export function createSQLPlusSession(
   let viaOracleNet = false;
   let netSession: import('@/network/oracle-net/OracleNetClient').OracleNetSession | null = null;
   let failoverEnabled = false;
+  let connectService: string | null = null;
   if (connectIdentifier && localDevice) {
     const res = resolveOracleConnectTarget(localDevice, connectIdentifier, getOracleDatabase);
     if (res.ok === false) { netError = res.error; }
     else {
       db = res.db; viaOracleNet = true; netSession = res.session ?? null;
       failoverEnabled = res.descriptor.failoverEnabled === true;
+      connectService = res.descriptor.service;
     }
   }
 
-  const session = new SQLPlusSession(db);
+  const session = new SQLPlusSession(db, localDb);
   session.setClientOnly(clientOnly);
   // A connect identifier means the session came in through the listener:
   // its dedicated server process is forked LOCAL=NO, not bequeath.
   if (viaOracleNet) {
     session.setTransport('tcp');
-    session.setConnectIdentifier(connectIdentifier);
+    session.setConnectIdentifier(connectIdentifier, connectService);
     session.setNetSession(netSession);
     session.setFailoverEnabled(failoverEnabled);
   }
@@ -446,12 +461,6 @@ export function createSQLPlusSession(
   }
 
   if (loginOutput[0] === 'ERROR:' && loginOutput[loginOutput.length - 1] !== '' && !session.passwordChangeOffered) loginOutput = session.errorReport(loginOutput.slice(1));
-
-  // Connecting through a PDB service lands the session in that container.
-  if (connectIdentifier && localDevice && session.isConnected()) {
-    const service = parseConnectIdentifier(localDevice, connectIdentifier)?.service;
-    if (service) session.enterContainerIfPdb(service);
-  }
 
   return { session, banner, loginOutput };
 }

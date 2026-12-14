@@ -1,5 +1,6 @@
 import { scriptLines, scriptTranscript } from './core/scriptTranscript';
 import { rmanNumbersMessages, rmanUsesNoCatalog } from './RmanCommandLine';
+import { ORACLE_ERRORS, oracleErrorCode } from '@/database/oracle/OracleConfig';
 import { withMessageNumbers } from './core/messageNumbers';
 import { AutomaticChannelSession } from './core/automaticChannelSession';
 import { MAINTENANCE_ALLOCATION_COMMAND } from './core/maintenanceChannels';
@@ -56,6 +57,7 @@ const TARGET_LOOKUP_FAILURE = /^RMAN-(?:20201|20202|20215|20242|20230|06587)\b/;
 
 const SILENT_OPERATIONS: ReadonlySet<string> = new Set(['CROSSCHECK', 'DELETE_EXPIRED', 'DELETE_OBSOLETE']);
 const REPOSITORY_READING_LINES: ReadonlySet<string> = new Set(['executing command: SET MAX CORRUPT', 'executing command: SET encryption']);
+const DEVICE_ALLOCATION_ERROR = oracleErrorCode(ORACLE_ERRORS.ORA_19554);
 const CATALOG_DEFAULT_CHANNEL = rmanMessage(RMAN_ERRORS.RMAN_03009_CATALOG, '');
 const CATALOG_OPEN_CHANNEL = rmanMessage(RMAN_ERRORS.RMAN_03009_CATALOG_OPEN_CHANNEL, '');
 const REPOSITORY_COMMAND = /^(SHOW|CONFIGURE|LIST|REPORT|SWITCH|SQL|DELETE|SHUTDOWN|CHANGE|CATALOG|CONVERT|SEND|ALLOCATE\s+CHANNEL\s+FOR\s+MAINTENANCE)\b/i;
@@ -507,7 +509,11 @@ export class ReactiveRmanSubShell implements ISubShell {
         } else if (this._outputBuffer[this._outputBuffer.length - 1] !== '' && !e.operation.startsWith('BACKUP_')) this._push('');
         for (const header of RMAN_ERROR_STACK_HEADER) this._push(header);
         if (e.scriptName !== undefined) this._push(rmanMessage(RMAN_ERRORS.RMAN_03015, e.scriptName));
-        this._push(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, this._opLabel(e.operation), formatFailureTime(this._session.wallNow?.())));
+        const firstLine = rmanErrorMessage(e.error).split('\n')[0];
+        const channelLevel = e.operation.startsWith('BACKUP_') && firstLine.startsWith('ORA-') && oracleErrorCode(firstLine) !== DEVICE_ALLOCATION_ERROR;
+        this._push(channelLevel
+          ? rmanMessage(RMAN_ERRORS.RMAN_03009_BACKUP_CHANNEL, formatFailureTime(this._session.wallNow?.()))
+          : rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, this._opLabel(e.operation), formatFailureTime(this._session.wallNow?.())));
         for (const ligne of rmanErrorMessage(e.error).split('\n')) this._push(ligne);
         break;
       // CONNECTED, SESSION_STATE_CHANGED, CATALOG_UPDATED, etc.

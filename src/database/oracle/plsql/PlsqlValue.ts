@@ -31,7 +31,9 @@ export class PlsqlCollection {
   count(): number { return this.entries.size; }
 
   key(value: PlsqlValue): CollectionKey {
-    return this.stringKeys ? String(value) : Number(value);
+    if (this.stringKeys) return String(value);
+    const subscript = Number(value);
+    return Math.sign(subscript) * Math.round(Math.abs(subscript));
   }
 
   sortedKeys(): CollectionKey[] {
@@ -86,6 +88,8 @@ export interface CursorRuntime {
   position: number;
   isOpen: boolean;
   rowCount: number;
+  failure?: unknown;
+  columnMeta?: unknown[];
 }
 
 export interface RecordTypeDef {
@@ -135,7 +139,13 @@ export class Scope {
   }
 
   findCursor(name: string): CursorRuntime | undefined {
-    return walkScopes(this, s => s.cursors.get(name.toUpperCase()));
+    return walkScopes(this, s => {
+      const key = name.toUpperCase();
+      const held = s.cursors.get(key);
+      if (held !== undefined) return held;
+      const value = s.vars.get(key)?.value as unknown;
+      return typeof value === 'object' && value !== null && 'isOpen' in value && 'rowCount' in value ? value as CursorRuntime : undefined;
+    });
   }
 
   findCursorDecl(name: string): CursorDecl | undefined {
@@ -185,6 +195,7 @@ export interface StoredUnitLike {
   parameters: { name: string; mode: 'IN' | 'OUT' | 'IN OUT'; dataType: string; defaultValue?: string }[];
   returnType?: string;
   body: string;
+  sourceLines?: string[];
 }
 
 export interface PlsqlHost {
@@ -195,7 +206,9 @@ export interface PlsqlHost {
     isQuery: boolean;
     affectedRows?: number;
     message?: string;
+    columnMeta?: unknown[];
   };
+  runSqlReturning?(sql: string): { affectedRows: number; returned: Scalar[][] };
   putLine(text: string): void;
   takeOutputLines?(count: number): string[];
   setOutputBuffer?(enabled: boolean, limit?: number): void;
@@ -203,6 +216,7 @@ export interface PlsqlHost {
   put(text: string): void;
   isServerOutput(): boolean;
   currentSchema(): string;
+  collectionType?(name: string): CollectionTypeDef | undefined;
   oracleClock(): OracleClockReading;
   lookupUnit(name: string): StoredUnitLike | undefined;
   /**

@@ -42,6 +42,8 @@ export interface UserAdminDeps {
   getSessionId: () => number;
 }
 
+const PASSWORD_VERIFIER = /^(?:[0-9A-F]{16}|S:[0-9A-F]{60}|T:[0-9A-F]{160})(?:;(?:[0-9A-F]{16}|S:[0-9A-F]{60}|T:[0-9A-F]{160}))*$/;
+
 export class UserAdminExecutor {
   constructor(private readonly deps: UserAdminDeps) {}
 
@@ -75,6 +77,7 @@ export class UserAdminExecutor {
     this.privileges.requireSystemPrivilege('CREATE USER');
     const catalog = this.catalog;
     if (stmt.username.toUpperCase() === 'PUBLIC') throw new OracleError(1935, 'missing or invalid user name');
+    if (stmt.passwordByHash === true && !PASSWORD_VERIFIER.test(stmt.password ?? '')) throw oracleFailure(ORACLE_ERRORS.ORA_02153);
     if (stmt.username === '' || stmt.password === '') throw oracleFailure(ORACLE_ERRORS.ORA_01741);
     const profileName = (stmt.profile || 'DEFAULT').toUpperCase();
     if (stmt.profile && !catalog.profileExists(profileName)) {
@@ -89,7 +92,7 @@ export class UserAdminExecutor {
     // Reject weak passwords up-front when the chosen profile carries a
     // PASSWORD_VERIFY_FUNCTION. Real Oracle calls the verifier before
     // creating the row, so the user is never persisted.
-    if (authType === 'PASSWORD' && stmt.password) {
+    if (authType === 'PASSWORD' && stmt.password && stmt.passwordByHash !== true) {
       const verifierError = catalog.getSecurityEngine()?.verifyPasswordForProfile(username, stmt.password, profileName);
       if (verifierError) throw new OracleError(28003, verifierError.replace(/^ORA-28003:\s*/, ''));
     }
@@ -108,7 +111,7 @@ export class UserAdminExecutor {
     });
     if (authType === 'PASSWORD' && stmt.password) {
       catalog.setPassword(username, stmt.password);
-      catalog.getSecurityEngine()?.passwords.setPassword(username, stmt.password);
+      if (stmt.passwordByHash !== true) catalog.getSecurityEngine()?.passwords.setPassword(username, stmt.password);
     }
     if ((authType === 'GLOBAL' || authType === 'EXTERNAL') && stmt.externalName) {
       catalog.setExternalName(username, stmt.externalName);
@@ -135,6 +138,7 @@ export class UserAdminExecutor {
       throw new OracleError(1918, `user '${username}' does not exist`);
     }
 
+    if (stmt.passwordByHash === true && !PASSWORD_VERIFIER.test(stmt.password ?? '')) throw oracleFailure(ORACLE_ERRORS.ORA_02153);
     if (stmt.password === '') throw oracleFailure(ORACLE_ERRORS.ORA_01741);
 
     // Users may always alter their own password; any other ALTER USER needs ALTER USER priv.
@@ -199,6 +203,7 @@ export class UserAdminExecutor {
       this.emitUserActivity(username, 'UNLOCKED', { by: 'ALTER USER' });
     }
     if (stmt.passwordExpire) {
+      if (user !== undefined && user.authenticationType !== 'PASSWORD') throw oracleFailure(ORACLE_ERRORS.ORA_28010);
       engine?.passwords.expirePassword(username);
       this.emitUserActivity(username, 'PASSWORD_EXPIRED', {});
       // Do NOT set accountStatus here — dbaUsers() derives the combined status
@@ -231,6 +236,7 @@ export class UserAdminExecutor {
     }
     if (stmt.proxy) {
       const proxyName = stmt.proxy.proxy.toUpperCase();
+      if (username === 'SYS' || proxyName === 'SYS') throw oracleFailure(ORACLE_ERRORS.ORA_28154, 'SYS');
       if (!catalog.userExists(proxyName)) {
         throw new OracleError(1918, `user '${proxyName}' does not exist`);
       }
@@ -301,11 +307,28 @@ export class UserAdminExecutor {
     return emptyResult('Role created.');
   }
 
+  private requireRoleAdministration(role: string, anyPrivilege: string): void {
+    if (this.catalog.getRoleGrants().some(g => g.grantee === this.context.currentUser.toUpperCase() && g.role === role && g.adminOption)) return;
+    try {
+      this.privileges.requireSystemPrivilege(anyPrivilege);
+    } catch {
+      const message = oracleError(ORACLE_ERRORS.ORA_01924, role);
+      throw new OracleError(oracleErrorCode(message), message.replace(/^ORA-\d+: /, ''), 0);
+    }
+  }
+
   executeAlterRole(stmt: AlterRoleStatement): ResultSet {
-    this.privileges.requireSystemPrivilege('ALTER ANY ROLE');
     const catalog = this.catalog;
     const upper = stmt.name.toUpperCase();
-    if (!catalog.roleExists(upper)) throw new OracleError(1919, oracleError(ORACLE_ERRORS.ORA_01919, upper).replace(/^ORA-\d+: /, ''));
+    if (!catalog.roleExists(upper)) {
+      try {
+        this.privileges.requireSystemPrivilege('ALTER ANY ROLE');
+      } catch {
+        throw oracleFailure(ORACLE_ERRORS.ORA_01924, upper);
+      }
+      throw new OracleError(1919, oracleError(ORACLE_ERRORS.ORA_01919, upper).replace(/^ORA-\d+: /, ''));
+    }
+    this.requireRoleAdministration(upper, 'ALTER ANY ROLE');
     catalog.createRole(upper, stmt.authenticationKind, stmt.applicationPackage ? { schema: stmt.applicationSchema ?? this.context.currentSchema ?? this.context.currentUser, package: stmt.applicationPackage } : undefined);
     if (stmt.authenticationKind === 'PASSWORD' && stmt.password) catalog.setRolePassword(upper, stmt.password);
     else catalog.clearRolePassword(upper);
@@ -313,9 +336,16 @@ export class UserAdminExecutor {
   }
 
   executeDropRole(stmt: DropRoleStatement): ResultSet {
-    this.privileges.requireSystemPrivilege('DROP ANY ROLE');
     const catalog = this.catalog;
     const upperName = stmt.name.toUpperCase();
+    if (!catalog.roleExists(stmt.name) && upperName !== 'PUBLIC') {
+      try {
+        this.privileges.requireSystemPrivilege('DROP ANY ROLE');
+      } catch {
+        throw oracleFailure(ORACLE_ERRORS.ORA_01924, upperName);
+      }
+    }
+    this.requireRoleAdministration(upperName, 'DROP ANY ROLE');
     if (upperName === 'PUBLIC') throw new OracleError(1937, 'missing or invalid role name');
     if (!catalog.roleExists(stmt.name)) {
       throw oracleFailure(ORACLE_ERRORS.ORA_01919, upperName);

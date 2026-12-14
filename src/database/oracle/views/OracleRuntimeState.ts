@@ -1,4 +1,6 @@
 import { hostNowMs } from '../time/OracleHostClock';
+import { StatisticsLedger } from '../statistics/SystemStatistics';
+import { BACKGROUND_SESSIONS } from './_sessionCounts';
 /**
  * OracleRuntimeState — event-fed collections that back the dynamic
  * V$/GV$/DBA_HIST_ views.
@@ -207,6 +209,22 @@ export interface RuntimeDbLinkRecord {
   openedAt: number;
 }
 
+function countersOver(statistics: StatisticsLedger) {
+  return {
+    dml: 0,
+    ddl: 0,
+    errors: 0,
+    redoSwitches: 0,
+    archiveLogs: 0,
+    get commits(): number { return statistics.systemValue('user commits'); },
+    get rollbacks(): number { return statistics.systemValue('user rollbacks'); },
+    get logonsCumulative(): number { return statistics.systemValue('logons cumulative'); },
+    get parseTotal(): number { return statistics.systemValue('parse count (total)'); },
+    get parseHard(): number { return statistics.systemValue('parse count (hard)'); },
+    get executions(): number { return statistics.systemValue('execute count'); },
+  };
+}
+
 export class OracleRuntimeState {
   readonly sessions = new Map<string, RuntimeSessionRecord>();
   readonly openDbLinks = new Map<string, RuntimeDbLinkRecord>();
@@ -232,19 +250,9 @@ export class OracleRuntimeState {
   listenerEndpoint = '';
 
   /** Aggregated counters maintained by the actor. */
-  readonly counters = {
-    commits: 0,
-    rollbacks: 0,
-    dml: 0,
-    ddl: 0,
-    errors: 0,
-    redoSwitches: 0,
-    archiveLogs: 0,
-    logonsCumulative: 0,
-    parseTotal: 0,
-    parseHard: 0,
-    executions: 0,
-  };
+  readonly statistics = new StatisticsLedger(BACKGROUND_SESSIONS.length);
+
+  readonly counters = countersOver(this.statistics);
 
   /** Time the actor first subscribed — used as a baseline for histories. */
   startedAt: number = hostNowMs();

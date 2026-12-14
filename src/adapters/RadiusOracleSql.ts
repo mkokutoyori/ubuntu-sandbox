@@ -2,7 +2,7 @@ import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import type { HostCapableDevice } from '@/network';
 import { getOracleDatabase } from '@/terminal/commands/database';
 import { resolveOracleConnectTarget } from '@/terminal/commands/oracleNet';
-import { LocalDbLinkSession, WireDbLinkSession, type DbLinkSession } from '@/database/oracle/DbLinkSession';
+import { openDbLinkSession, type DbLinkSession } from '@/database/oracle/DbLinkSession';
 import { DEFAULT_OS_CONTEXT } from '@/database/oracle/security/types';
 import type { SqlConnector, SqlSession } from '@/network/devices/linux/freeradius/sql/SqlPort';
 
@@ -38,9 +38,7 @@ export function oracleSqlConnector(deviceId: string): SqlConnector {
     const resolved = resolveOracleConnectTarget(local as HostCapableDevice, connectString, getOracleDatabase);
     if (resolved.ok === false) return { error: resolved.error };
     try {
-      const link = resolved.session
-        ? WireDbLinkSession.open(resolved.session, login, password, DEFAULT_OS_CONTEXT)
-        : new LocalDbLinkSession(resolved.db, login, password, DEFAULT_OS_CONTEXT);
+      const link = openDbLinkSession(resolved, login, password, DEFAULT_OS_CONTEXT);
       return new OracleSqlSession(link);
     } catch (error) {
       return { error: error instanceof Error ? error.message : String(error) };

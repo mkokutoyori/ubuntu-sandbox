@@ -1,0 +1,64 @@
+
+Session altered.
+
+
+User created.
+
+
+User created.
+
+
+Grant succeeded.
+
+
+Grant succeeded.
+
+
+Table created.
+
+
+1 row created.
+
+
+Commit complete.
+
+
+View created.
+
+
+Grant succeeded.
+
+
+         A
+----------
+         1
+
+
+Execution Plan
+----------------------------------------------------------
+ERROR:
+ORA-01039: insufficient privileges on underlying objects of the view
+Help: https://docs.oracle.com/error-help/db/ora-01039/
+
+
+SP2-0612: Error generating AUTOTRACE EXPLAIN report
+Help: https://docs.oracle.com/error-help/db/sp2-0612/
+
+Execution Plan
+----------------------------------------------------------
+ERROR:
+ORA-01039: insufficient privileges on underlying objects of the view
+Help: https://docs.oracle.com/error-help/db/ora-01039/
+
+
+SP2-0612: Error generating AUTOTRACE EXPLAIN report
+Help: https://docs.oracle.com/error-help/db/sp2-0612/
+
+Session altered.
+
+
+User dropped.
+
+
+User dropped.
+

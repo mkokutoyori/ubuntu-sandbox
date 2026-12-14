@@ -587,7 +587,6 @@ export interface DropTableStatement extends ASTNode {
   name: string;
   cascade?: boolean;
   purge?: boolean;
-  ifExists?: boolean;
 }
 
 export interface TruncateTableStatement extends ASTNode {
@@ -632,6 +631,7 @@ export interface CreateSequenceStatement extends ASTNode {
   cache?: number | 'NOCACHE';
   cycle?: boolean;
   order?: boolean;
+  keep?: boolean;
   conflictingOrderAt?: number;
 }
 
@@ -710,6 +710,7 @@ export interface CreateUserStatement extends ASTNode {
   type: 'CreateUserStatement';
   username: string;
   password?: string;
+  passwordByHash?: boolean;
   /** EXTERNAL: OS-authenticated; GLOBAL: directory-authenticated. */
   authenticationKind?: 'NONE' | 'PASSWORD' | 'EXTERNAL' | 'GLOBAL';
   /** Distinguished name for GLOBAL auth (IDENTIFIED GLOBALLY AS '...'). */
@@ -826,6 +827,7 @@ export interface SetTransactionStatement extends ASTNode {
   isolationLevel?: 'READ_COMMITTED' | 'SERIALIZABLE';
   readOnly?: boolean;
   name?: string;
+  rollbackSegment?: string;
 }
 
 /**
@@ -888,6 +890,8 @@ export interface CreateTablespaceStatement extends ASTNode {
   datafile: string;
   size: string;
   autoextend?: { on: boolean; next?: string; maxSize?: string };
+  moreDatafiles?: { path: string; size: string; autoextend?: { on: boolean; next?: string; maxSize?: string } }[];
+  uniformSize?: string;
   /** Optional storage-attribute clauses — propagated to TablespaceMeta. */
   logging?: boolean;
   extentManagement?: 'LOCAL' | 'DICTIONARY';
@@ -907,6 +911,8 @@ export interface DropTablespaceStatement extends ASTNode {
 
 export type AlterTablespaceAction =
   | { kind: 'ADD_DATAFILE'; path: string; size: string; autoextend?: boolean; maxSize?: string; nextSize?: string }
+  | { kind: 'RESIZE'; size: string }
+  | { kind: 'AUTOEXTEND'; on: boolean; nextSize?: string; maxSize?: string }
   | { kind: 'ONLINE' }
   | { kind: 'OFFLINE'; mode?: 'NORMAL' | 'TEMPORARY' | 'IMMEDIATE' }
   | { kind: 'READ_ONLY' }
@@ -965,7 +971,8 @@ export interface AnalyzeStatement extends ASTNode {
   schema?: string;
   name: string;
   /** COMPUTE STATISTICS | ESTIMATE STATISTICS | VALIDATE STRUCTURE | DELETE STATISTICS. */
-  action: 'COMPUTE_STATISTICS' | 'ESTIMATE_STATISTICS' | 'VALIDATE_STRUCTURE' | 'DELETE_STATISTICS';
+  action: 'COMPUTE_STATISTICS' | 'ESTIMATE_STATISTICS' | 'VALIDATE_STRUCTURE' | 'DELETE_STATISTICS' | 'LIST_CHAINED_ROWS';
+  chainedRowsTable?: string;
 }
 
 export interface FlashbackStatement extends ASTNode {
@@ -1116,6 +1123,7 @@ export interface AlterSequenceStatement extends ASTNode {
   cache?: number | 'NOCACHE';
   cycle?: boolean;
   order?: boolean;
+  keep?: boolean;
   conflictingOrderAt?: number;
   restart?: { startWith?: number };
 }
@@ -1208,7 +1216,7 @@ export interface NoauditStatement extends ASTNode {
  */
 export interface CommentStatement extends ASTNode {
   type: 'CommentStatement';
-  target: 'TABLE' | 'COLUMN' | 'MATERIALIZED_VIEW';
+  target: 'TABLE' | 'COLUMN' | 'MATERIALIZED_VIEW' | 'OPERATOR' | 'INDEXTYPE' | 'MINING_MODEL';
   schema?: string;
   tableName: string;
   /** Set only when target === 'COLUMN'. */
@@ -1459,6 +1467,16 @@ export interface DropMviewLogStatement extends ASTNode {
   table: string;
 }
 
+export interface AlterMaterializedViewStatement extends ASTNode {
+  type: 'AlterMaterializedViewStatement';
+  schema?: string;
+  name: string;
+  action: 'REFRESH' | 'QUERY_REWRITE' | 'COMPILE' | 'CONSIDER_FRESH' | 'RENAME';
+  refreshMethod?: 'COMPLETE' | 'FORCE' | 'FAST';
+  refreshMode?: 'DEMAND' | 'COMMIT';
+  rewriteEnabled?: boolean;
+}
+
 export interface DropMaterializedViewStatement extends ASTNode {
   type: 'DropMaterializedViewStatement';
   schema?: string;
@@ -1512,7 +1530,7 @@ export type Statement =
   | CreateDirectoryStatement | DropDirectoryStatement
   // Database links / materialized views (stubs)
   | CreateDbLinkStatement | DropDbLinkStatement
-  | CreateMaterializedViewStatement | DropMaterializedViewStatement
+  | CreateMaterializedViewStatement | DropMaterializedViewStatement | AlterMaterializedViewStatement
   | CreateMviewLogStatement | DropMviewLogStatement
   // PL/SQL
   | PLSQLBlock;

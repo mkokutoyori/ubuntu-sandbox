@@ -7,7 +7,7 @@
 import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
-import { parseSize, bytesToBlocks, DEFAULT_BLOCK_SIZE, UNLIMITED_DATAFILE_BYTES } from './_fileSize';
+import { parseSize, bytesToBlocks, DEFAULT_BLOCK_SIZE, UNLIMITED_DATAFILE_BYTES, fileHeaderBytes } from './_fileSize';
 
 registerView({
   name: 'DBA_DATA_FILES',
@@ -24,7 +24,7 @@ registerView({
           ? (df.maxSize && df.maxSize.toUpperCase() !== 'UNLIMITED' ? parseSize(df.maxSize) : UNLIMITED_DATAFILE_BYTES)
           : 0;
         const maxBlocks = bytesToBlocks(maxBytes, ts.blockSize || DEFAULT_BLOCK_SIZE);
-        const userBytes = Math.max(bytes - 65536, 0); // 8 reserved blocks header
+        const userBytes = Math.max(bytes - fileHeaderBytes(bytes), 0);
         const userBlocks = bytesToBlocks(userBytes, ts.blockSize || DEFAULT_BLOCK_SIZE);
         rows.push([
           fileId++,

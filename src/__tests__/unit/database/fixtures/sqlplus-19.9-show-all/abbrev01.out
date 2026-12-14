@@ -1,0 +1,728 @@
+SP2-0158: unknown SHOW option "a"
+SP2-0158: unknown SHOW option "ap"
+SP2-0158: unknown SHOW option "app"
+appinfo is OFF and set to "SQL*Plus"
+appinfo is OFF and set to "SQL*Plus"
+appinfo is OFF and set to "SQL*Plus"
+appinfo is OFF and set to "SQL*Plus"
+SP2-0158: unknown SHOW option "a"
+SP2-0158: unknown SHOW option "ar"
+SP2-0158: unknown SHOW option "arr"
+SP2-0158: unknown SHOW option "arra"
+arraysize 15
+arraysize 15
+arraysize 15
+arraysize 15
+arraysize 15
+SP2-0158: unknown SHOW option "a"
+SP2-0158: unknown SHOW option "au"
+SP2-0158: unknown SHOW option "aut"
+autocommit OFF
+autocommit OFF
+autocommit OFF
+autocommit OFF
+autocommit OFF
+autocommit OFF
+autocommit OFF
+SP2-0158: unknown SHOW option "a"
+SP2-0158: unknown SHOW option "au"
+SP2-0158: unknown SHOW option "aut"
+autocommit OFF
+autoprint OFF
+autoprint OFF
+autoprint OFF
+autoprint OFF
+autoprint OFF
+SP2-0158: unknown SHOW option "a"
+SP2-0158: unknown SHOW option "au"
+SP2-0158: unknown SHOW option "aut"
+autocommit OFF
+SP2-0158: unknown SHOW option "autor"
+SP2-0158: unknown SHOW option "autore"
+SP2-0158: unknown SHOW option "autorec"
+SP2-0158: unknown SHOW option "autoreco"
+SP2-0158: unknown SHOW option "autorecov"
+SP2-0158: unknown SHOW option "autorecove"
+SP2-0735: unknown SHOW option beginning "autorecove..."
+autorecovery OFF
+SP2-0158: unknown SHOW option "a"
+SP2-0158: unknown SHOW option "au"
+SP2-0158: unknown SHOW option "aut"
+autocommit OFF
+autotrace OFF
+autotrace OFF
+autotrace OFF
+autotrace OFF
+autotrace OFF
+SP2-0158: unknown SHOW option "b"
+SP2-0158: unknown SHOW option "bl"
+blockterminator "." (hex 2e)
+blockterminator "." (hex 2e)
+blockterminator "." (hex 2e)
+blockterminator "." (hex 2e)
+blockterminator "." (hex 2e)
+blockterminator "." (hex 2e)
+blockterminator "." (hex 2e)
+blockterminator "." (hex 2e)
+blockterminator "." (hex 2e)
+blockterminator "." (hex 2e)
+blockterminator "." (hex 2e)
+blockterminator "." (hex 2e)
+blockterminator "." (hex 2e)
+SP2-0158: unknown SHOW option "b"
+SP2-0158: unknown SHOW option "bt"
+btitle OFF and is the first few characters of the next SELECT statement
+btitle OFF and is the first few characters of the next SELECT statement
+btitle OFF and is the first few characters of the next SELECT statement
+btitle OFF and is the first few characters of the next SELECT statement
+SP2-0158: unknown SHOW option "b"
+SP2-0158: unknown SHOW option "bu"
+buffer SQL
+buffer SQL
+buffer SQL
+buffer SQL
+SP2-0158: unknown SHOW option "c"
+SP2-0158: unknown SHOW option "cm"
+SP2-0158: unknown SHOW option "cmd"
+cmdsep OFF
+cmdsep OFF
+cmdsep OFF
+SP2-0158: unknown SHOW option "c"
+SP2-0158: unknown SHOW option "co"
+SP2-0158: unknown SHOW option "col"
+SP2-0158: unknown SHOW option "coli"
+SP2-0158: unknown SHOW option "colin"
+colinvisible OFF
+colinvisible OFF
+colinvisible OFF
+colinvisible OFF
+colinvisible OFF
+colinvisible OFF
+colinvisible OFF
+SP2-0158: unknown SHOW option "c"
+SP2-0158: unknown SHOW option "co"
+SP2-0158: unknown SHOW option "col"
+SP2-0158: unknown SHOW option "colj"
+SP2-0158: unknown SHOW option "coljs"
+SP2-0158: unknown SHOW option "coljso"
+coljson OFF
+SP2-0158: unknown SHOW option "c"
+SP2-0158: unknown SHOW option "co"
+SP2-0158: unknown SHOW option "col"
+SP2-0158: unknown SHOW option "cols"
+SP2-0158: unknown SHOW option "colse"
+colsep " "
+SP2-0158: unknown SHOW option "c"
+SP2-0158: unknown SHOW option "co"
+compatibility version NATIVE
+compatibility version NATIVE
+compatibility version NATIVE
+compatibility version NATIVE
+compatibility version NATIVE
+compatibility version NATIVE
+compatibility version NATIVE
+compatibility version NATIVE
+compatibility version NATIVE
+compatibility version NATIVE
+compatibility version NATIVE
+SP2-0158: unknown SHOW option "c"
+SP2-0158: unknown SHOW option "co"
+concat "." (hex 2e)
+concat "." (hex 2e)
+concat "." (hex 2e)
+concat "." (hex 2e)
+SP2-0158: unknown SHOW option "c"
+SP2-0158: unknown SHOW option "co"
+SP2-0158: unknown SHOW option "cop"
+SP2-0158: unknown SHOW option "copy"
+copycommit 0
+copycommit 0
+copycommit 0
+copycommit 0
+copycommit 0
+copycommit 0
+SP2-0158: unknown SHOW option "c"
+SP2-0158: unknown SHOW option "co"
+SP2-0158: unknown SHOW option "cop"
+SP2-0158: unknown SHOW option "copy"
+SP2-0158: unknown SHOW option "copyt"
+SP2-0158: unknown SHOW option "copyty"
+SP2-0158: unknown SHOW option "copytyp"
+SP2-0158: unknown SHOW option "copytype"
+SP2-0158: unknown SHOW option "copytypec"
+SP2-0158: unknown SHOW option "copytypech"
+SP2-0735: unknown SHOW option beginning "copytypech..."
+SP2-0735: unknown SHOW option beginning "copytypech..."
+COPYTYPECHECK is ON
+SP2-0158: unknown SHOW option "d"
+SP2-0158: unknown SHOW option "de"
+define "&" (hex 26)
+define "&" (hex 26)
+define "&" (hex 26)
+define "&" (hex 26)
+SP2-0158: unknown SHOW option "d"
+SP2-0158: unknown SHOW option "de"
+SP2-0158: unknown SHOW option "des"
+describe DEPTH 1 LINENUM OFF INDENT ON
+describe DEPTH 1 LINENUM OFF INDENT ON
+describe DEPTH 1 LINENUM OFF INDENT ON
+describe DEPTH 1 LINENUM OFF INDENT ON
+describe DEPTH 1 LINENUM OFF INDENT ON
+SP2-0158: unknown SHOW option "e"
+SP2-0158: unknown SHOW option "ec"
+SP2-0158: unknown SHOW option "ech"
+echo OFF
+SP2-0158: unknown SHOW option "e"
+SP2-0158: unknown SHOW option "ed"
+SP2-0158: unknown SHOW option "edi"
+SP2-0158: unknown SHOW option "edit"
+editfile "afiedt.buf"
+editfile "afiedt.buf"
+editfile "afiedt.buf"
+editfile "afiedt.buf"
+SP2-0158: unknown SHOW option "e"
+SP2-0158: unknown SHOW option "em"
+embedded OFF
+embedded OFF
+embedded OFF
+embedded OFF
+embedded OFF
+embedded OFF
+SP2-0158: unknown SHOW option "e"
+SP2-0158: unknown SHOW option "er"
+No errors.
+No errors.
+No errors.
+errorlogging is OFF
+errorlogging is OFF
+errorlogging is OFF
+errorlogging is OFF
+errorlogging is OFF
+errorlogging is OFF
+errorlogging is OFF
+SP2-0158: unknown SHOW option "e"
+SP2-0158: unknown SHOW option "es"
+escape OFF
+escape OFF
+escape OFF
+escape OFF
+SP2-0158: unknown SHOW option "e"
+SP2-0158: unknown SHOW option "es"
+escape OFF
+SP2-0158: unknown SHOW option "escc"
+escchar OFF
+escchar OFF
+escchar OFF
+SP2-0158: unknown SHOW option "e"
+SP2-0158: unknown SHOW option "ex"
+SP2-0158: unknown SHOW option "exi"
+SP2-0158: unknown SHOW option "exit"
+exitcommit ON
+exitcommit ON
+exitcommit ON
+exitcommit ON
+exitcommit ON
+exitcommit ON
+SP2-0158: unknown SHOW option "f"
+SP2-0158: unknown SHOW option "fe"
+SP2-0158: unknown SHOW option "fee"
+FEEDBACK ON for 6 or more rows SQL_ID OFF
+FEEDBACK ON for 6 or more rows SQL_ID OFF
+FEEDBACK ON for 6 or more rows SQL_ID OFF
+FEEDBACK ON for 6 or more rows SQL_ID OFF
+FEEDBACK ON for 6 or more rows SQL_ID OFF
+SP2-0158: unknown SHOW option "f"
+SP2-0158: unknown SHOW option "fl"
+SP2-0158: unknown SHOW option "fla"
+SP2-0158: unknown SHOW option "flag"
+SP2-0158: unknown SHOW option "flagg"
+SP2-0158: unknown SHOW option "flagge"
+flagger OFF
+SP2-0158: unknown SHOW option "f"
+SP2-0158: unknown SHOW option "fl"
+flush ON
+flush ON
+flush ON
+SP2-0158: unknown SHOW option "f"
+SP2-0158: unknown SHOW option "fu"
+SP2-0158: unknown SHOW option "ful"
+SP2-0158: unknown SHOW option "full"
+fullcolname OFF
+fullcolname OFF
+fullcolname OFF
+fullcolname OFF
+fullcolname OFF
+fullcolname OFF
+fullcolname OFF
+SP2-0158: unknown SHOW option "h"
+SP2-0158: unknown SHOW option "he"
+heading ON
+heading ON
+heading ON
+heading ON
+heading ON
+SP2-0158: unknown SHOW option "h"
+SP2-0158: unknown SHOW option "he"
+heading ON
+heading ON
+headsep "|" (hex 7c)
+headsep "|" (hex 7c)
+headsep "|" (hex 7c)
+SP2-0158: unknown SHOW option "h"
+SP2-0158: unknown SHOW option "hi"
+SP2-0158: unknown SHOW option "his"
+history is OFF
+history is OFF
+history is OFF
+history is OFF
+SP2-0158: unknown SHOW option "i"
+SP2-0158: unknown SHOW option "in"
+SP2-0158: unknown SHOW option "ins"
+SP2-0158: unknown SHOW option "inst"
+SP2-0158: unknown SHOW option "insta"
+SP2-0158: unknown SHOW option "instan"
+SP2-0158: unknown SHOW option "instanc"
+instance "local"
+SP2-0158: unknown SHOW option "j"
+SP2-0158: unknown SHOW option "js"
+SP2-0158: unknown SHOW option "jso"
+SP2-0158: unknown SHOW option "json"
+SP2-0158: unknown SHOW option "jsonp"
+SP2-0158: unknown SHOW option "jsonpr"
+SP2-0158: unknown SHOW option "jsonpri"
+SP2-0158: unknown SHOW option "jsonprin"
+SP2-0158: unknown SHOW option "jsonprint"
+SP2-0158: unknown SHOW option "l"
+SP2-0158: unknown SHOW option "li"
+linesize 80
+linesize 80
+linesize 80
+linesize 80
+linesize 80
+linesize 80
+SP2-0158: unknown SHOW option "l"
+SP2-0158: unknown SHOW option "lo"
+SP2-0158: unknown SHOW option "lob"
+SP2-0158: unknown SHOW option "lobo"
+loboffset 1
+loboffset 1
+loboffset 1
+loboffset 1
+loboffset 1
+SP2-0158: unknown SHOW option "l"
+SP2-0158: unknown SHOW option "lo"
+SP2-0158: unknown SHOW option "lob"
+SP2-0158: unknown SHOW option "lobp"
+SP2-0158: unknown SHOW option "lobpr"
+SP2-0158: unknown SHOW option "lobpre"
+lobprefetch 0
+lobprefetch 0
+lobprefetch 0
+lobprefetch 0
+lobprefetch 0
+SP2-0158: unknown SHOW option "l"
+SP2-0158: unknown SHOW option "lo"
+SP2-0158: unknown SHOW option "log"
+SP2-0158: unknown SHOW option "logs"
+SP2-0158: unknown SHOW option "logso"
+SP2-0158: unknown SHOW option "logsou"
+SP2-0158: unknown SHOW option "logsour"
+SP2-0158: unknown SHOW option "logsourc"
+logsource ""
+SP2-0158: unknown SHOW option "l"
+SP2-0158: unknown SHOW option "lo"
+SP2-0158: unknown SHOW option "lon"
+long 80
+SP2-0158: unknown SHOW option "l"
+SP2-0158: unknown SHOW option "lo"
+SP2-0158: unknown SHOW option "lon"
+long 80
+longchunksize 80
+longchunksize 80
+longchunksize 80
+longchunksize 80
+longchunksize 80
+longchunksize 80
+longchunksize 80
+longchunksize 80
+longchunksize 80
+SP2-0158: unknown SHOW option "m"
+SP2-0158: unknown SHOW option "ma"
+SP2-0158: unknown SHOW option "mar"
+markup HTML OFF HEAD "<style type='text/css'> body {font:10pt Arial,Helvetica,sans-serif; color:black; background:White;} p {font:10pt Arial,Helvetica,sans-serif; color:black; background:White;} table,tr,td {font:10pt Arial,Helvetica,sans-serif; color:Black; background:#f7f7e7; padding:0px 0px 0px 0px; margin:0px 0px 0px 0px;} th {font:bold 10pt Arial,Helvetica,sans-serif; color:#336699; background:#cccc99; padding:0px 0px 0px 0px;} h1 {font:16pt Arial,Helvetica,Geneva,sans-serif; color:#336699; background-color:White; border-bottom:1px solid #cccc99; margin-top:0pt; margin-bottom:0pt; padding:0px 0px 0px 0px;-
+} h2 {font:bold 10pt Arial,Helvetica,Geneva,sans-serif; color:#336699; background-color:White; margin-top:4pt; margin-bottom:0pt;} a {font:9pt Arial,Helvetica,sans-serif; color:#663300; background:#ffffff; margin-top:0pt; margin-bottom:0pt; vertical-align:top;}</style><title>SQL*Plus Report</title>" BODY "" TABLE "border='1' width='90%' align='center' summary='Script output'" SPOOL OFF ENTMAP ON PREFORMAT OFF
+markup CSV OFF DELIMITER , QUOTE ON
+markup HTML OFF HEAD "<style type='text/css'> body {font:10pt Arial,Helvetica,sans-serif; color:black; background:White;} p {font:10pt Arial,Helvetica,sans-serif; color:black; background:White;} table,tr,td {font:10pt Arial,Helvetica,sans-serif; color:Black; background:#f7f7e7; padding:0px 0px 0px 0px; margin:0px 0px 0px 0px;} th {font:bold 10pt Arial,Helvetica,sans-serif; color:#336699; background:#cccc99; padding:0px 0px 0px 0px;} h1 {font:16pt Arial,Helvetica,Geneva,sans-serif; color:#336699; background-color:White; border-bottom:1px solid #cccc99; margin-top:0pt; margin-bottom:0pt; padding:0px 0px 0px 0px;-
+} h2 {font:bold 10pt Arial,Helvetica,Geneva,sans-serif; color:#336699; background-color:White; margin-top:4pt; margin-bottom:0pt;} a {font:9pt Arial,Helvetica,sans-serif; color:#663300; background:#ffffff; margin-top:0pt; margin-bottom:0pt; vertical-align:top;}</style><title>SQL*Plus Report</title>" BODY "" TABLE "border='1' width='90%' align='center' summary='Script output'" SPOOL OFF ENTMAP ON PREFORMAT OFF
+markup CSV OFF DELIMITER , QUOTE ON
+markup HTML OFF HEAD "<style type='text/css'> body {font:10pt Arial,Helvetica,sans-serif; color:black; background:White;} p {font:10pt Arial,Helvetica,sans-serif; color:black; background:White;} table,tr,td {font:10pt Arial,Helvetica,sans-serif; color:Black; background:#f7f7e7; padding:0px 0px 0px 0px; margin:0px 0px 0px 0px;} th {font:bold 10pt Arial,Helvetica,sans-serif; color:#336699; background:#cccc99; padding:0px 0px 0px 0px;} h1 {font:16pt Arial,Helvetica,Geneva,sans-serif; color:#336699; background-color:White; border-bottom:1px solid #cccc99; margin-top:0pt; margin-bottom:0pt; padding:0px 0px 0px 0px;-
+} h2 {font:bold 10pt Arial,Helvetica,Geneva,sans-serif; color:#336699; background-color:White; margin-top:4pt; margin-bottom:0pt;} a {font:9pt Arial,Helvetica,sans-serif; color:#663300; background:#ffffff; margin-top:0pt; margin-bottom:0pt; vertical-align:top;}</style><title>SQL*Plus Report</title>" BODY "" TABLE "border='1' width='90%' align='center' summary='Script output'" SPOOL OFF ENTMAP ON PREFORMAT OFF
+markup CSV OFF DELIMITER , QUOTE ON
+SP2-0158: unknown SHOW option "n"
+SP2-0158: unknown SHOW option "ne"
+SP2-0158: unknown SHOW option "net"
+SP2-0158: unknown SHOW option "nett"
+SP2-0158: unknown SHOW option "netti"
+SP2-0158: unknown SHOW option "nettim"
+SP2-0158: unknown SHOW option "nettime"
+SP2-0158: unknown SHOW option "nettimeo"
+SP2-0158: unknown SHOW option "nettimeou"
+SP2-0158: unknown SHOW option "nettimeout"
+SP2-0158: unknown SHOW option "n"
+SP2-0158: unknown SHOW option "ne"
+SP2-0158: unknown SHOW option "new"
+newpage 1
+newpage 1
+newpage 1
+newpage 1
+SP2-0158: unknown SHOW option "n"
+SP2-0158: unknown SHOW option "nu"
+SP2-0158: unknown SHOW option "nul"
+null ""
+SP2-0158: unknown SHOW option "n"
+SP2-0158: unknown SHOW option "nu"
+numwidth 10
+numformat ""
+numformat ""
+numformat ""
+numformat ""
+numformat ""
+numformat ""
+SP2-0158: unknown SHOW option "n"
+SP2-0158: unknown SHOW option "nu"
+numwidth 10
+numwidth 10
+numwidth 10
+numwidth 10
+numwidth 10
+numwidth 10
+SP2-0158: unknown SHOW option "p"
+SP2-0158: unknown SHOW option "pa"
+SP2-0158: unknown SHOW option "pag"
+SP2-0158: unknown SHOW option "page"
+pagesize 14
+pagesize 14
+pagesize 14
+pagesize 14
+SP2-0158: unknown SHOW option "p"
+SP2-0158: unknown SHOW option "pa"
+PAUSE is OFF
+PAUSE is OFF
+PAUSE is OFF
+SP2-0158: unknown SHOW option "r"
+SP2-0158: unknown SHOW option "re"
+SP2-0158: unknown SHOW option "rec"
+SP2-0158: unknown SHOW option "recs"
+SP2-0158: unknown SHOW option "recse"
+recsep WRAP
+SP2-0158: unknown SHOW option "r"
+SP2-0158: unknown SHOW option "re"
+SP2-0158: unknown SHOW option "rec"
+SP2-0158: unknown SHOW option "recs"
+SP2-0158: unknown SHOW option "recse"
+recsep WRAP
+SP2-0158: unknown SHOW option "recsepc"
+SP2-0158: unknown SHOW option "recsepch"
+SP2-0158: unknown SHOW option "recsepcha"
+recsepchar " " (hex 20)
+SP2-0158: unknown SHOW option "r"
+SP2-0158: unknown SHOW option "re"
+release 1909010000
+release 1909010000
+release 1909010000
+release 1909010000
+release 1909010000
+SP2-0158: unknown SHOW option "r"
+SP2-0158: unknown SHOW option "re"
+SP2-0158: unknown SHOW option "rep"
+repfooter OFF and is NULL
+repfooter OFF and is NULL
+repfooter OFF and is NULL
+repfooter OFF and is NULL
+repfooter OFF and is NULL
+repfooter OFF and is NULL
+SP2-0158: unknown SHOW option "r"
+SP2-0158: unknown SHOW option "re"
+SP2-0158: unknown SHOW option "rep"
+repheader OFF and is NULL
+repheader OFF and is NULL
+repheader OFF and is NULL
+repheader OFF and is NULL
+repheader OFF and is NULL
+repheader OFF and is NULL
+SP2-0158: unknown SHOW option "r"
+SP2-0158: unknown SHOW option "ro"
+SP2-0158: unknown SHOW option "row"
+SP2-0158: unknown SHOW option "rowl"
+rowlimit OFF
+rowlimit OFF
+rowlimit OFF
+rowlimit OFF
+SP2-0158: unknown SHOW option "r"
+SP2-0158: unknown SHOW option "ro"
+SP2-0158: unknown SHOW option "row"
+SP2-0158: unknown SHOW option "rowp"
+SP2-0158: unknown SHOW option "rowpr"
+SP2-0158: unknown SHOW option "rowpre"
+rowprefetch 1
+rowprefetch 1
+rowprefetch 1
+rowprefetch 1
+rowprefetch 1
+SP2-0158: unknown SHOW option "s"
+SP2-0158: unknown SHOW option "sc"
+SP2-0158: unknown SHOW option "sca"
+scan ON
+SP2-0158: unknown SHOW option "s"
+SP2-0158: unknown SHOW option "se"
+SP2-0158: unknown SHOW option "sec"
+SP2-0158: unknown SHOW option "secu"
+SP2-0158: unknown SHOW option "secur"
+SP2-0158: unknown SHOW option "secure"
+SP2-0158: unknown SHOW option "secured"
+SP2-0158: unknown SHOW option "securedc"
+SP2-0158: unknown SHOW option "securedco"
+securedcol is OFF
+SP2-0158: unknown SHOW option "s"
+SP2-0158: unknown SHOW option "se"
+SP2-0158: unknown SHOW option "ser"
+SP2-0158: unknown SHOW option "serv"
+SP2-0158: unknown SHOW option "serve"
+SP2-0158: unknown SHOW option "server"
+SP2-0158: unknown SHOW option "servero"
+SP2-0158: unknown SHOW option "serverou"
+serveroutput OFF
+serveroutput OFF
+serveroutput OFF
+serveroutput OFF
+SP2-0158: unknown SHOW option "s"
+SP2-0158: unknown SHOW option "sh"
+SP2-0158: unknown SHOW option "shi"
+SP2-0158: unknown SHOW option "shif"
+shiftinout INVISIBLE
+shiftinout INVISIBLE
+shiftinout INVISIBLE
+shiftinout INVISIBLE
+shiftinout INVISIBLE
+shiftinout INVISIBLE
+SP2-0158: unknown SHOW option "s"
+SP2-0158: unknown SHOW option "sh"
+SP2-0158: unknown SHOW option "sho"
+showmode OFF
+showmode OFF
+showmode OFF
+showmode OFF
+showmode OFF
+SP2-0158: unknown SHOW option "s"
+SP2-0158: unknown SHOW option "sp"
+space 1
+space 1
+space 1
+SP2-0158: unknown SHOW option "s"
+SP2-0158: unknown SHOW option "sp"
+SP2-0158: unknown SHOW option "spo"
+spool OFF
+spool OFF
+SP2-0158: unknown SHOW option "s"
+SP2-0158: unknown SHOW option "sq"
+SP2-0158: unknown SHOW option "sql"
+SP2-0158: unknown SHOW option "sqlb"
+sqlblanklines OFF
+sqlblanklines OFF
+sqlblanklines OFF
+sqlblanklines OFF
+sqlblanklines OFF
+sqlblanklines OFF
+sqlblanklines OFF
+sqlblanklines OFF
+sqlblanklines OFF
+SP2-0158: unknown SHOW option "s"
+SP2-0158: unknown SHOW option "sq"
+SP2-0158: unknown SHOW option "sql"
+sqlcase MIXED
+sqlcase MIXED
+sqlcase MIXED
+sqlcase MIXED
+SP2-0158: unknown SHOW option "s"
+SP2-0158: unknown SHOW option "sq"
+SP2-0158: unknown SHOW option "sql"
+sqlcase MIXED
+sqlcontinue "> "
+SP2-0158: unknown SHOW option "sqlcod"
+sqlcode 0
+SP2-0158: unknown SHOW option "s"
+SP2-0158: unknown SHOW option "sq"
+SP2-0158: unknown SHOW option "sql"
+sqlcase MIXED
+sqlcontinue "> "
+sqlcontinue "> "
+sqlcontinue "> "
+sqlcontinue "> "
+sqlcontinue "> "
+sqlcontinue "> "
+sqlcontinue "> "
+SP2-0158: unknown SHOW option "s"
+SP2-0158: unknown SHOW option "sq"
+SP2-0158: unknown SHOW option "sql"
+sqlnumber ON
+sqlnumber ON
+sqlnumber ON
+sqlnumber ON
+sqlnumber ON
+sqlnumber ON
+SP2-0158: unknown SHOW option "s"
+SP2-0158: unknown SHOW option "sq"
+SP2-0158: unknown SHOW option "sql"
+sqlprompt "SQL> "
+SP2-0158: unknown SHOW option "sqlpl"
+SP2-0158: unknown SHOW option "sqlplu"
+SP2-0158: unknown SHOW option "sqlplus"
+SP2-0158: unknown SHOW option "sqlplusc"
+SP2-0158: unknown SHOW option "sqlplusco"
+SP2-0158: unknown SHOW option "sqlpluscom"
+SP2-0735: unknown SHOW option beginning "sqlpluscom..."
+SP2-0735: unknown SHOW option beginning "sqlpluscom..."
+sqlpluscompatibility 19.0.0
+sqlpluscompatibility 19.0.0
+sqlpluscompatibility 19.0.0
+sqlpluscompatibility 19.0.0
+sqlpluscompatibility 19.0.0
+sqlpluscompatibility 19.0.0
+sqlpluscompatibility 19.0.0
+sqlpluscompatibility 19.0.0
+SP2-0158: unknown SHOW option "s"
+SP2-0158: unknown SHOW option "sq"
+SP2-0158: unknown SHOW option "sql"
+sqlprompt "SQL> "
+sqlprompt "SQL> "
+sqlprefix "#" (hex 23)
+sqlprefix "#" (hex 23)
+sqlprefix "#" (hex 23)
+sqlprefix "#" (hex 23)
+SP2-0158: unknown SHOW option "s"
+SP2-0158: unknown SHOW option "sq"
+SP2-0158: unknown SHOW option "sql"
+sqlprompt "SQL> "
+sqlprompt "SQL> "
+sqlprompt "SQL> "
+sqlprompt "SQL> "
+sqlprompt "SQL> "
+sqlprompt "SQL> "
+SP2-0158: unknown SHOW option "s"
+SP2-0158: unknown SHOW option "sq"
+SP2-0158: unknown SHOW option "sql"
+sqlterminator ";" (hex 3b)
+sqlterminator ";" (hex 3b)
+sqlterminator ";" (hex 3b)
+sqlterminator ";" (hex 3b)
+sqlterminator ";" (hex 3b)
+sqlterminator ";" (hex 3b)
+sqlterminator ";" (hex 3b)
+sqlterminator ";" (hex 3b)
+sqlterminator ";" (hex 3b)
+sqlterminator ";" (hex 3b)
+SP2-0158: unknown SHOW option "s"
+SP2-0158: unknown SHOW option "st"
+SP2-0158: unknown SHOW option "sta"
+SP2-0158: unknown SHOW option "stat"
+SP2-0158: unknown SHOW option "state"
+SP2-0158: unknown SHOW option "statem"
+SP2-0158: unknown SHOW option "stateme"
+SP2-0158: unknown SHOW option "statemen"
+SP2-0158: unknown SHOW option "statement"
+statementcache is 0
+statementcache is 0
+statementcache is 0
+statementcache is 0
+statementcache is 0
+SP2-0158: unknown SHOW option "s"
+SP2-0158: unknown SHOW option "su"
+suffix "sql"
+suffix "sql"
+suffix "sql"
+suffix "sql"
+SP2-0158: unknown SHOW option "t"
+SP2-0158: unknown SHOW option "ta"
+tab OFF
+SP2-0158: unknown SHOW option "t"
+SP2-0158: unknown SHOW option "te"
+SP2-0158: unknown SHOW option "ter"
+termout ON
+termout ON
+termout ON
+termout ON
+SP2-0158: unknown SHOW option "t"
+time OFF
+time OFF
+time OFF
+SP2-0158: unknown SHOW option "t"
+time OFF
+time OFF
+timing OFF
+timing OFF
+timing OFF
+SP2-0158: unknown SHOW option "t"
+SP2-0158: unknown SHOW option "tr"
+SP2-0158: unknown SHOW option "tri"
+trimout ON
+trimout ON
+trimout ON
+trimout ON
+SP2-0158: unknown SHOW option "t"
+SP2-0158: unknown SHOW option "tr"
+SP2-0158: unknown SHOW option "tri"
+trimout ON
+trimspool OFF
+trimspool OFF
+trimspool OFF
+trimspool OFF
+trimspool OFF
+SP2-0158: unknown SHOW option "t"
+SP2-0158: unknown SHOW option "tt"
+ttitle OFF and is the first few characters of the next SELECT statement
+ttitle OFF and is the first few characters of the next SELECT statement
+ttitle OFF and is the first few characters of the next SELECT statement
+ttitle OFF and is the first few characters of the next SELECT statement
+SP2-0158: unknown SHOW option "u"
+SP2-0158: unknown SHOW option "un"
+underline "-" (hex 2d)
+underline "-" (hex 2d)
+underline "-" (hex 2d)
+underline "-" (hex 2d)
+underline "-" (hex 2d)
+underline "-" (hex 2d)
+underline "-" (hex 2d)
+SP2-0158: unknown SHOW option "u"
+SP2-0158: unknown SHOW option "us"
+SP2-0158: unknown SHOW option "use"
+USER is "SYS"
+SP2-0158: unknown SHOW option "v"
+SP2-0158: unknown SHOW option "ve"
+verify ON
+verify ON
+verify ON
+verify ON
+SP2-0158: unknown SHOW option "w"
+SP2-0158: unknown SHOW option "wr"
+wrap : lines will be wrapped
+wrap : lines will be wrapped
+SP2-0158: unknown SHOW option "x"
+SP2-0158: unknown SHOW option "xm"
+SP2-0158: unknown SHOW option "xml"
+SP2-0158: unknown SHOW option "xmlo"
+SP2-0158: unknown SHOW option "xmlop"
+xmloptimizationcheck OFF
+xmloptimizationcheck OFF
+xmloptimizationcheck OFF
+xmloptimizationcheck OFF
+xmloptimizationcheck OFF
+xmloptimizationcheck OFF
+xmloptimizationcheck OFF
+xmloptimizationcheck OFF
+xmloptimizationcheck OFF
+xmloptimizationcheck OFF
+xmloptimizationcheck OFF
+xmloptimizationcheck OFF
+xmloptimizationcheck OFF
+xmloptimizationcheck OFF
+xmloptimizationcheck OFF

@@ -599,6 +599,7 @@ export class OracleParser extends BaseParser {
       return { type: 'AlterTriggerStatement', position: pos, schema, name, action };
     }
     if (this.matchKeyword('SEQUENCE')) return this.parseAlterSequence(pos);
+    if (this.matchKeyword('MATERIALIZED')) return this.parseAlterMaterializedView(pos);
     if (this.matchKeyword('VIEW')) {
       const schema = this.parseSchemaPrefix();
       const name = this.expectIdentifier();
@@ -795,6 +796,21 @@ export class OracleParser extends BaseParser {
       }
       return { kind: 'ADD_DATAFILE', path, size, autoextend, maxSize, nextSize } as A;
     }
+    if (this.matchWord('RESIZE')) return { kind: 'RESIZE', size: readSize() };
+    if (this.matchKeyword('AUTOEXTEND')) {
+      let on: boolean;
+      if (this.matchKeyword('ON')) on = true;
+      else if (this.matchKeyword('OFF')) on = false;
+      else throw this.error('Missing ON or OFF in AUTOEXTEND clause');
+      let nextSize: string | undefined;
+      let maxSize: string | undefined;
+      for (;;) {
+        if (this.matchKeyword('NEXT')) { nextSize = readSize(); continue; }
+        if (this.matchKeyword('MAXSIZE')) { maxSize = this.matchKeyword('UNLIMITED') ? 'UNLIMITED' : readSize(); continue; }
+        break;
+      }
+      return { kind: 'AUTOEXTEND', on, nextSize, maxSize };
+    }
     if (this.matchKeyword('ONLINE')) return { kind: 'ONLINE' };
     if (this.matchKeyword('OFFLINE')) {
       let mode: 'NORMAL' | 'TEMPORARY' | 'IMMEDIATE' | undefined;
@@ -837,9 +853,11 @@ export class OracleParser extends BaseParser {
       this.matchKeyword('ENCRYPT');
       return { kind: 'ENCRYPT' };
     }
-    // Fallback: swallow the rest so we don't choke on unknown clauses.
-    while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) this.advance();
-    return { kind: 'LOGGING' };
+    if (this.checkKeyword('DEFAULT')) {
+      while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) this.advance();
+      return { kind: 'LOGGING' };
+    }
+    throw this.error('Invalid ALTER TABLESPACE option');
   }
 
   protected override parseDialectDrop(pos: SourcePosition): Statement | null {
@@ -1086,6 +1104,39 @@ export class OracleParser extends BaseParser {
 
   // ── CREATE TABLESPACE ─────────────────────────────────────────────
 
+  private parseDatafileSpec(): { path: string; size: string; autoextend?: CreateTablespaceStatement['autoextend'] } {
+    let path = '';
+    let size = '';
+    let autoextend: CreateTablespaceStatement['autoextend'];
+    if (this.check(TokenType.STRING_LITERAL)) path = this.advance().value.slice(1, -1);
+    if (this.matchKeyword('SIZE')) {
+      size = this.advance().value;
+      if (this.check(TokenType.IDENTIFIER)) size += this.advance().value;
+    }
+    if (this.matchKeyword('AUTOEXTEND')) {
+      if (this.matchKeyword('ON')) {
+        let next: string | undefined;
+        let maxSize: string | undefined;
+        if (this.matchKeyword('NEXT')) {
+          next = this.advance().value;
+          if (this.check(TokenType.IDENTIFIER)) next += this.advance().value;
+        }
+        if (this.matchKeyword('MAXSIZE')) {
+          if (this.matchKeyword('UNLIMITED')) maxSize = 'UNLIMITED';
+          else {
+            maxSize = this.advance().value;
+            if (this.check(TokenType.IDENTIFIER)) maxSize += this.advance().value;
+          }
+        }
+        autoextend = { on: true, next, maxSize };
+      } else {
+        this.matchKeyword('OFF');
+        autoextend = { on: false };
+      }
+    }
+    return { path, size, autoextend };
+  }
+
   private parseCreateTablespace(pos: SourcePosition, temporary: boolean = false, undo: boolean = false, bigfile?: boolean): CreateTablespaceStatement {
     const name = this.expectIdentifier();
     const fileKeyword = temporary ? 'TEMPFILE' : 'DATAFILE';
@@ -1093,36 +1144,15 @@ export class OracleParser extends BaseParser {
     let size = '';
     let autoextend: CreateTablespaceStatement['autoextend'];
 
+    const moreDatafiles: NonNullable<CreateTablespaceStatement['moreDatafiles']> = [];
     if (this.matchKeyword(fileKeyword)) {
-      if (this.check(TokenType.STRING_LITERAL)) {
-        const raw = this.advance().value;
-        datafile = raw.slice(1, -1);
-      }
-      if (this.matchKeyword('SIZE')) {
-        size = this.advance().value;
-        // Allow size suffixes: 100M, 2G, etc.
-        if (this.check(TokenType.IDENTIFIER)) size += this.advance().value;
-      }
-      if (this.matchKeyword('AUTOEXTEND')) {
-        if (this.matchKeyword('ON')) {
-          let next: string | undefined;
-          let maxSize: string | undefined;
-          if (this.matchKeyword('NEXT')) {
-            next = this.advance().value;
-            if (this.check(TokenType.IDENTIFIER)) next += this.advance().value;
-          }
-          if (this.matchKeyword('MAXSIZE')) {
-            if (this.matchKeyword('UNLIMITED')) maxSize = 'UNLIMITED';
-            else {
-              maxSize = this.advance().value;
-              if (this.check(TokenType.IDENTIFIER)) maxSize += this.advance().value;
-            }
-          }
-          autoextend = { on: true, next, maxSize };
-        } else {
-          this.matchKeyword('OFF');
-          autoextend = { on: false };
-        }
+      const first = this.parseDatafileSpec();
+      datafile = first.path;
+      size = first.size;
+      autoextend = first.autoextend;
+      while (this.check(TokenType.COMMA)) {
+        this.advance();
+        moreDatafiles.push(this.parseDatafileSpec());
       }
     }
 
@@ -1133,6 +1163,7 @@ export class OracleParser extends BaseParser {
     let allocationType: 'SYSTEM' | 'UNIFORM' | 'USER' | undefined;
     let encrypted: boolean | undefined;
     let blockSize: string | undefined;
+    let uniformSize: string | undefined;
     let safety = 200;
     while (--safety > 0 && !this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) {
       if (this.matchKeyword('LOGGING')) { logging = true; continue; }
@@ -1147,7 +1178,7 @@ export class OracleParser extends BaseParser {
         extentManagement = this.matchKeyword('DICTIONARY') ? 'DICTIONARY' : (this.matchKeyword('LOCAL'), 'LOCAL');
         if (this.matchKeyword('UNIFORM')) {
           allocationType = 'UNIFORM';
-          if (this.matchKeyword('SIZE')) { this.advance(); if (this.check(TokenType.IDENTIFIER)) this.advance(); }
+          if (this.matchKeyword('SIZE')) { uniformSize = this.advance().value; if (this.check(TokenType.IDENTIFIER)) uniformSize += this.advance().value; }
         } else if (this.matchKeyword('AUTOALLOCATE')) {
           allocationType = 'SYSTEM';
         }
@@ -1173,7 +1204,7 @@ export class OracleParser extends BaseParser {
     return {
       type: 'CreateTablespaceStatement', position: pos,
       name, temporary: temporary || undefined, undo: undo || undefined,
-      datafile, size, autoextend,
+      datafile, size, autoextend, ...(moreDatafiles.length > 0 ? { moreDatafiles } : {}), ...(uniformSize === undefined ? {} : { uniformSize }),
       logging, extentManagement, segmentSpaceManagement, allocationType, encrypted, bigfile, blockSize,
     };
   }
@@ -1494,6 +1525,34 @@ export class OracleParser extends BaseParser {
       type: 'CreateMaterializedViewStatement', position: pos, schema, name,
       query, queryText, buildMode, refreshMethod, refreshMode,
     };
+  }
+
+  private parseAlterMaterializedView(pos: SourcePosition): import('../engine/parser/ASTNode').AlterMaterializedViewStatement {
+    this.expectKeyword('VIEW');
+    const schema = this.parseSchemaPrefix();
+    const name = this.expectIdentifier();
+    const base = { type: 'AlterMaterializedViewStatement' as const, position: pos, schema, name };
+    if (this.matchWord('COMPILE')) return { ...base, action: 'COMPILE' };
+    if (this.matchWord('CONSIDER')) { this.expectWord('FRESH'); return { ...base, action: 'CONSIDER_FRESH' }; }
+    if (this.matchWord('RENAME')) { this.expectKeyword('TO'); this.expectIdentifier(); return { ...base, action: 'RENAME' }; }
+    const rewrite = this.matchWord('ENABLE') ? true : this.matchWord('DISABLE') ? false : null;
+    if (rewrite !== null) {
+      this.expectWord('QUERY');
+      this.expectWord('REWRITE');
+      return { ...base, action: 'QUERY_REWRITE', rewriteEnabled: rewrite };
+    }
+    if (!this.matchKeyword('REFRESH')) throw this.error('Expected REFRESH, ENABLE, DISABLE, COMPILE, CONSIDER or RENAME after ALTER MATERIALIZED VIEW');
+    let refreshMethod: 'COMPLETE' | 'FORCE' | 'FAST' | undefined;
+    let refreshMode: 'DEMAND' | 'COMMIT' | undefined;
+    if (this.matchKeyword('COMPLETE')) refreshMethod = 'COMPLETE';
+    else if (this.matchKeyword('FORCE')) refreshMethod = 'FORCE';
+    else if (this.matchKeyword('FAST')) refreshMethod = 'FAST';
+    if (this.matchKeyword('ON')) {
+      if (this.matchKeyword('DEMAND')) refreshMode = 'DEMAND';
+      else if (this.matchKeyword('COMMIT')) refreshMode = 'COMMIT';
+      else throw this.error('Expected DEMAND or COMMIT after ON');
+    }
+    return { ...base, action: 'REFRESH', refreshMethod, refreshMode };
   }
 
   private parseCreateMviewLog(pos: SourcePosition): import('../engine/parser/ASTNode').CreateMviewLogStatement {

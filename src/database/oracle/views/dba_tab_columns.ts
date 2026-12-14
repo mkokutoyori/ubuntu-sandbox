@@ -3,6 +3,7 @@ import type { ColumnDataType } from '../../engine/catalog/DataType';
 import { col } from './_columns';
 import { registerView } from './registry';
 import { MAXIMUM_TEXT_BYTES } from '../executor/ExpressionTypes';
+import { liveInternalIds } from '../UnusedColumns';
 
 const FIXED_LENGTHS: Record<string, number> = {
   NUMBER: 22, FLOAT: 22, BINARY_INTEGER: 22, DATE: 7, TIMESTAMP: 11, 'TIMESTAMP WITH TIME ZONE': 13, 'TIMESTAMP WITH LOCAL TIME ZONE': 11, BINARY_DOUBLE: 8, BINARY_FLOAT: 4, CLOB: 4000, NCLOB: 4000, BLOB: 4000, LONG: 0, ROWID: 10, UROWID: 4000,
@@ -86,11 +87,12 @@ export function tableColumnRecords(storage: import('../OracleStorage').OracleSto
   for (const t of storage.getAllTables()) {
     let visibleId = 0;
     let segmentId = 0;
+    const internalIds = liveInternalIds(t.columns.length, t.unusedColumnDefinitions ?? []);
     t.columns.forEach((c, position) => {
       const invisible = c.invisible === true;
       const virtual = c.virtual !== undefined;
       const notNull = !c.dataType.nullable || t.constraints.some(k =>
-        (k.type === 'NOT_NULL' && k.columns.length === 1 && k.columns[0] === c.name)
+        (k.type === 'NOT_NULL' && k.validated !== false && k.columns.length === 1 && k.columns[0] === c.name)
         || (k.type === 'PRIMARY_KEY' && k.columns.includes(c.name)));
       const name = c.dataType.name.toUpperCase();
       const isNumber = name === 'NUMBER' || name === 'FLOAT';
@@ -103,8 +105,8 @@ export function tableColumnRecords(storage: import('../OracleStorage').OracleSto
       records.push({
         invisible,
         virtual,
-        segmentColumnId: virtual ? null : segmentId,
-        internalColumnId: position + 1,
+        segmentColumnId: virtual ? null : segmentId + (t.unusedColumnDefinitions ?? []).filter(unused => unused.internalId < internalIds[position]).length,
+        internalColumnId: internalIds[position],
         cells: withStatistics([
           t.schema, t.name, c.name, dataTypeTextOf(c.dataType), null, null,
           dataLengthOf(c.dataType), isNumber ? c.dataType.precision ?? null : null, dataScaleOf(c.dataType),
@@ -115,6 +117,25 @@ export function tableColumnRecords(storage: import('../OracleStorage').OracleSto
         ], columnStats.get(`${t.schema}.${t.name}.${c.name.toUpperCase()}`)),
       });
     });
+    for (const unused of t.unusedColumnDefinitions ?? []) {
+      const isChar = ['VARCHAR2', 'CHAR', 'NVARCHAR2', 'NCHAR'].includes(unused.dataType.name.toUpperCase());
+      const isNumber = ['NUMBER', 'FLOAT'].includes(unused.dataType.name.toUpperCase());
+      const segmentOfUnused = unused.internalId;
+      records.push({
+        invisible: true,
+        virtual: false,
+        segmentColumnId: segmentOfUnused,
+        internalColumnId: unused.internalId,
+        cells: [
+          t.schema, t.name, unused.name, dataTypeTextOf(unused.dataType), null, null,
+          dataLengthOf(unused.dataType), isNumber ? unused.dataType.precision ?? null : null, dataScaleOf(unused.dataType),
+          unused.nullable ? 'Y' : 'N', null, null, null, null,
+          null, null, null, null, null, null, null, null,
+          isChar ? 'CHAR_CS' : null, isChar ? dataLengthOf(unused.dataType) : null, 'NO', 'NO', null, isChar ? unused.dataType.precision ?? null : 0, isChar ? (unused.dataType.charSemantics ? 'C' : 'B') : null,
+          'YES', 'NO', 'NONE', 'NO', 'NO', 'NO', 'NO', 'NO', null, null, null, isChar ? 'USING_NLS_COMP' : null, null, null, null, null, null, null,
+        ],
+      });
+    }
   }
   return records;
 }

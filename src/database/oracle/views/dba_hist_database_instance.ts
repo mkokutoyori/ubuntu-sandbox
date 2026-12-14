@@ -26,7 +26,7 @@ registerView({
         instance.getDbId(), 1,
         instance.startupTime ? instance.startupTime.toISOString() : null as unknown as string,
         0, '19.3.0.0.0', instance.config.sid, instance.config.sid,
-        'localhost', 'Linux x86 64-bit',
+        instance.hostName(), 'Linux x86 64-bit',
       ]]
     );
   },

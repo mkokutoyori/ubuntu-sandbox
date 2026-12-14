@@ -78,7 +78,7 @@ export class SecurityEngine {
       const profileName = user.profile;
       const lockTimeDays = this.profiles.resolveLockTimeDays(profileName);
       if (!this.loginTracker.shouldAutoUnlock(upper, lockTimeDays)) {
-        return { success: false, errorCode: 28000, message: 'ORA-28000: the account is locked', requiresPasswordChange: false, isGracePeriod: false };
+        return { success: false, errorCode: 28000, message: 'ORA-28000: The account is locked.', requiresPasswordChange: false, isGracePeriod: false };
       }
       // Auto-unlock
       catalog.unlockUser(upper);
@@ -99,7 +99,7 @@ export class SecurityEngine {
       if (idleDays >= inactiveDays) {
         catalog.lockUser(upper);
         this.loginTracker.lockAccount(upper, 'INACTIVITY');
-        return { success: false, errorCode: 28000, message: 'ORA-28000: the account is locked', requiresPasswordChange: false, isGracePeriod: false };
+        return { success: false, errorCode: 28000, message: 'ORA-28000: The account is locked.', requiresPasswordChange: false, isGracePeriod: false };
       }
     }
 

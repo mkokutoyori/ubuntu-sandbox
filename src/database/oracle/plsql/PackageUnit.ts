@@ -78,5 +78,6 @@ export interface PackageRuntimeHandle {
   /** Members declared in the spec — the only ones visible from outside. */
   publicNames: Set<string>;
   hasBody: boolean;
+  lineOf: (relative: number) => number;
   state: PackageSessionState;
 }

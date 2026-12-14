@@ -1,3 +1,5 @@
+import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
+import { RMAN_ERRORS } from './RmanMessages';
 import { completedWithin, parseCompletedClause, parseRmanTime, type CompletedWindow } from './completedTime';
 
 export interface ArchivedLogRange {
@@ -12,7 +14,10 @@ export interface ArchivedLogRange {
   readonly untilTime?: number;
   readonly like?: string;
   readonly completed?: CompletedWindow;
+  readonly timeError?: ArchivedLogTimeError;
 }
+
+export type ArchivedLogTimeError = 'EMPTY' | 'UNREADABLE' | 'FORMAT';
 
 export interface RangedArchivedLog {
   readonly thread: number;
@@ -28,7 +33,29 @@ export const ARCHIVED_LOG_RANGE_PATTERN = '(?:ALL|FROM SEQUENCE \\d+(?: UNTIL SE
 
 export const ARCHIVED_LOG_FILTER_PATTERN = "(?: LIKE '[^']*')?(?: COMPLETED (?:AFTER|BEFORE|BETWEEN) .+| TAG (?:'[^']*'|\"[^\"]*\"|[A-Za-z_][\\w$#]*))?";
 
-export const ARCHIVED_LOG_TIME_OR_LIKE_PATTERN = "(?:FROM TIME '[^']+'(?: UNTIL TIME '[^']+')?|UNTIL TIME '[^']+'|LIKE '[^']*')";
+const QUOTED_TIME = `(?:'[^']*'|"[^"]*")`;
+
+export const ARCHIVED_LOG_TIME_PATTERN = `(?:FROM TIME ${QUOTED_TIME}(?: UNTIL TIME ${QUOTED_TIME})?|UNTIL TIME ${QUOTED_TIME})`;
+
+export const ARCHIVED_LOG_TIME_OR_LIKE_PATTERN = `(?:${ARCHIVED_LOG_TIME_PATTERN}|LIKE '[^']*')`;
+
+const TIME_DIFFERENCE_HELP: Record<Exclude<ArchivedLogTimeError, 'EMPTY'>, string> = {
+  UNREADABLE: 'Help: https://docs.oracle.com/error-help/db/ora-01858/',
+  FORMAT: 'Help: https://docs.oracle.com/error-help/db/ora-01861/',
+};
+
+export function archivedLogTimeFailure(error: ArchivedLogTimeError): string[] {
+  if (error === 'EMPTY') return [RMAN_ERRORS.RMAN_06539];
+  return [error === 'UNREADABLE' ? ORACLE_ERRORS.ORA_01858 : ORACLE_ERRORS.ORA_01861, TIME_DIFFERENCE_HELP[error]];
+}
+
+function timeLiteralError(raw: string | undefined, nowMs: number): ArchivedLogTimeError | undefined {
+  if (raw === undefined) return undefined;
+  const text = raw.slice(1, -1).trim();
+  if (text === '') return 'EMPTY';
+  if (/^\d{4}-\d\d-\d\d/.test(text)) return 'FORMAT';
+  return parseRmanTime(raw, nowMs) === null ? 'UNREADABLE' : undefined;
+}
 
 export function likeToRegExp(pattern: string): RegExp {
   const escaped = pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*').replace(/_/g, '.');
@@ -36,10 +63,14 @@ export function likeToRegExp(pattern: string): RegExp {
 }
 
 export function parseArchivedLogRange(specification: string, nowMs?: number): ArchivedLogRange {
+  const rawTime = (keyword: RegExp): string | undefined => keyword.exec(specification)?.[1];
   const timeOf = (keyword: RegExp): number | undefined => {
-    const raw = keyword.exec(specification)?.[1];
+    const raw = rawTime(keyword);
     return raw === undefined || nowMs === undefined ? undefined : parseRmanTime(raw, nowMs) ?? undefined;
   };
+  const fromRaw = rawTime(new RegExp(`\\bFROM TIME (${QUOTED_TIME})`, 'i'));
+  const untilRaw = rawTime(new RegExp(`\\bUNTIL TIME (${QUOTED_TIME})`, 'i'));
+  const timeError = nowMs === undefined ? undefined : timeLiteralError(fromRaw, nowMs) ?? timeLiteralError(untilRaw, nowMs);
   const read = (keyword: RegExp): number | undefined => {
     const match = keyword.exec(specification);
     return match === null ? undefined : Number(match[1]);
@@ -52,8 +83,9 @@ export function parseArchivedLogRange(specification: string, nowMs?: number): Ar
     fromScn: read(/\bFROM SCN (\d+)/i),
     untilScn: read(/\bUNTIL SCN (\d+)/i),
     backedUpTimes: read(/(?<!NOT\s)\bBACKED UP (\d+) TIMES/i),
-    fromTime: timeOf(/\bFROM TIME '([^']+)'/i),
-    untilTime: timeOf(/\bUNTIL TIME '([^']+)'/i),
+    fromTime: timeOf(new RegExp(`\\bFROM TIME (${QUOTED_TIME})`, 'i')),
+    untilTime: timeOf(new RegExp(`\\bUNTIL TIME (${QUOTED_TIME})`, 'i')),
+    ...(timeError === undefined ? {} : { timeError }),
     like: /\bLIKE '([^']*)'/i.exec(specification)?.[1],
     completed: nowMs === undefined ? undefined : parseCompletedClause(/\bCOMPLETED\s+(?:AFTER|BEFORE|BETWEEN)\s+.+$/i.exec(specification)?.[0] ?? '', nowMs) ?? undefined,
   };

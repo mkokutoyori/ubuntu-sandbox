@@ -458,18 +458,18 @@ describe('CREATE/DROP VIEW', () => {
 
 describe('CREATE/DROP TRIGGER', () => {
   beforeEach(() => {
-    exec('CREATE TABLE trig_table (id NUMBER, val VARCHAR2(20))');
+    exec('CREATE TABLE hr.trig_table (id NUMBER, val VARCHAR2(20))');
   });
 
   test('create trigger stores metadata', () => {
     exec(`CREATE OR REPLACE TRIGGER trg_test
-      BEFORE INSERT ON trig_table
+      BEFORE INSERT ON hr.trig_table
       FOR EACH ROW
     BEGIN
       NULL;
     END;
     /`);
-    const triggers = db.storage.getTriggersForTable('SYS', 'TRIG_TABLE');
+    const triggers = db.storage.getTriggersForTable('HR', 'TRIG_TABLE');
     expect(triggers.length).toBeGreaterThan(0);
     const trg = triggers.find(t => t.name === 'TRG_TEST');
     expect(trg).toBeDefined();
@@ -480,36 +480,36 @@ describe('CREATE/DROP TRIGGER', () => {
 
   test('drop trigger removes metadata', () => {
     exec(`CREATE OR REPLACE TRIGGER trg_drop
-      AFTER DELETE ON trig_table
+      AFTER DELETE ON hr.trig_table
       FOR EACH ROW
     BEGIN
       NULL;
     END;
     /`);
-    let triggers = db.storage.getTriggersForTable('SYS', 'TRIG_TABLE');
+    let triggers = db.storage.getTriggersForTable('HR', 'TRIG_TABLE');
     expect(triggers.some(t => t.name === 'TRG_DROP')).toBe(true);
 
     exec('DROP TRIGGER trg_drop');
-    triggers = db.storage.getTriggersForTable('SYS', 'TRIG_TABLE');
+    triggers = db.storage.getTriggersForTable('HR', 'TRIG_TABLE');
     expect(triggers.some(t => t.name === 'TRG_DROP')).toBe(false);
   });
 
   test('OR REPLACE trigger replaces existing', () => {
     exec(`CREATE OR REPLACE TRIGGER trg_rep
-      BEFORE INSERT ON trig_table
+      BEFORE INSERT ON hr.trig_table
       FOR EACH ROW
     BEGIN
       NULL;
     END;
     /`);
     exec(`CREATE OR REPLACE TRIGGER trg_rep
-      AFTER UPDATE ON trig_table
+      AFTER UPDATE ON hr.trig_table
       FOR EACH ROW
     BEGIN
       NULL;
     END;
     /`);
-    const triggers = db.storage.getTriggersForTable('SYS', 'TRIG_TABLE');
+    const triggers = db.storage.getTriggersForTable('HR', 'TRIG_TABLE');
     const trg = triggers.find(t => t.name === 'TRG_REP');
     expect(trg!.timing).toBe('AFTER');
     expect(trg!.events).toContain('UPDATE');

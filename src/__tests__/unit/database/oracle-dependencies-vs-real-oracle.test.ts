@@ -44,7 +44,8 @@ const LAB = [
   '/',
   'CREATE OR REPLACE PACKAGE BODY pk1 IS PROCEDURE pr IS BEGIN p1; END; END pk1;',
   '/',
-  'CREATE OR REPLACE TRIGGER tr1 BEFORE INSERT ON t2 FOR EACH ROW BEGIN NULL; END;',
+  'CREATE TABLE hr.t3 (a NUMBER);',
+  'CREATE OR REPLACE TRIGGER tr1 BEFORE INSERT ON hr.t3 FOR EACH ROW BEGIN NULL; END;',
   '/',
 ];
 
@@ -63,7 +64,7 @@ describe('DBA_DEPENDENCIES', () => {
   });
   it('synonyms, triggers and materialized views', async () => {
     const rows = await dependencies();
-    expect(rows).toEqual(expect.arrayContaining(['SYN1|SYNONYM|SYS|T1|TABLE|HARD', 'TR1|TRIGGER|SYS|T2|TABLE|HARD', 'MV1|MATERIALIZED VIEW|SYS|MV1|TABLE|REF', 'MV1|MATERIALIZED VIEW|SYS|T1|TABLE|REF']));
+    expect(rows).toEqual(expect.arrayContaining(['SYN1|SYNONYM|SYS|T1|TABLE|HARD', 'TR1|TRIGGER|HR|T3|TABLE|HARD', 'MV1|MATERIALIZED VIEW|SYS|MV1|TABLE|REF', 'MV1|MATERIALIZED VIEW|SYS|T1|TABLE|REF']));
   });
   it('procedures, functions and package bodies: tables, sequences, called units, package, STANDARD and the purity stub', async () => {
     const rows = await dependencies();
@@ -73,10 +74,12 @@ describe('DBA_DEPENDENCIES', () => {
       'PK1|PACKAGE BODY|SYS|PK1|PACKAGE|HARD', 'PK1|PACKAGE BODY|SYS|P1|PROCEDURE|HARD',
     ]));
     expect(rows).not.toContain('P2|PROCEDURE|SYS|STANDARD|PACKAGE|HARD');
+    expect(rows).not.toContain('P2|PROCEDURE|SYS|SYS_STUB_FOR_PURITY_ANALYSIS|PACKAGE|HARD');
+    expect(rows).not.toContain('F1|FUNCTION|SYS|SYS_STUB_FOR_PURITY_ANALYSIS|PACKAGE|HARD');
     expect(rows.filter(row => row.startsWith('PK1|') && row.includes('STANDARD'))).toEqual([]);
   });
-  it('the real battery has 20 rows', async () => {
+  it('the 19c battery has 18 rows', async () => {
     const out = await sql(...LAB, "SELECT COUNT(*) FROM dba_dependencies WHERE owner = 'SYS';");
-    expect(out.replace(/\s+/g, ' ')).toContain('COUNT(*) ---------- 20');
+    expect(out.replace(/\s+/g, ' ')).toContain('COUNT(*) ---------- 18');
   });
 });

@@ -33,6 +33,10 @@ export const JobBuilder = {
     return Object.freeze({ ...job, params: { ...job.params, duplex: String(copies), ...(formats.length > 1 ? { formats: JSON.stringify(formats) } : {}) } });
   },
 
+  withDestination(job: RmanJob, destination: string): RmanJob {
+    return Object.freeze({ ...job, params: { ...job.params, destination } });
+  },
+
   withRate(job: RmanJob, bytesPerSecond: number): RmanJob {
     return Object.freeze({ ...job, params: { ...job.params, rate: String(bytesPerSecond) } });
   },
@@ -270,8 +274,9 @@ export const JobBuilder = {
     ], params);
   },
 
-  backupCopies(opts: { scope: 'database' | 'datafile' | 'tablespace' | 'all' | 'name' | 'controlfile'; fileNos?: ReadonlyArray<number>; tablespaces?: ReadonlyArray<string>; copyPath?: string; tag?: string; format?: string }): RmanJob {
+  backupCopies(opts: { scope: 'database' | 'datafile' | 'tablespace' | 'all' | 'name' | 'controlfile'; fileNos?: ReadonlyArray<number>; tablespaces?: ReadonlyArray<string>; copyPath?: string; copyPaths?: ReadonlyArray<string>; tag?: string; format?: string }): RmanJob {
     const params: Record<string, string> = { copies: opts.scope };
+    if (opts.copyPaths !== undefined) params.copyPaths = opts.copyPaths.join('\n');
     if (opts.fileNos) params.fileNo = opts.fileNos.join(',');
     if (opts.tablespaces) params.tablespace = opts.tablespaces.join(',');
     if (opts.copyPath !== undefined) params.copyPath = opts.copyPath;
@@ -280,9 +285,23 @@ export const JobBuilder = {
     return _make('BACKUP_DATABASE', [], params);
   },
 
+  backupBackupsets(opts: { keys?: ReadonlyArray<number>; fromTag?: string; completed?: string; notBackedUpNTimes?: number; deleteInput?: boolean; format?: string; destination?: string; fraOnly?: boolean }): RmanJob {
+    const params: Record<string, string> = { what: 'backupsets' };
+    if (opts.fraOnly) params.fraOnly = 'true';
+    if (opts.keys !== undefined) params.keys = opts.keys.join(',');
+    if (opts.fromTag !== undefined) params.fromTag = opts.fromTag;
+    if (opts.completed !== undefined) params.completed = opts.completed;
+    if (opts.notBackedUpNTimes !== undefined) params.notBackedUpNTimes = String(opts.notBackedUpNTimes);
+    if (opts.deleteInput) params.deleteInput = 'true';
+    if (opts.format) params.format = opts.format;
+    if (opts.destination !== undefined) params.destination = opts.destination;
+    return _make('BACKUP_DATABASE', [], params);
+  },
+
   /** BACKUP RECOVERY AREA — sauve toute la FRA (FULL+archives+CF). */
-  backupRecoveryArea(opts: { tag?: string; format?: string } = {}): RmanJob {
+  backupRecoveryArea(opts: { tag?: string; format?: string; destination?: string } = {}): RmanJob {
     const params: Record<string, string> = { what: 'recoveryArea' };
+    if (opts.destination !== undefined) params.destination = opts.destination;
     if (opts.tag)    params.tag    = opts.tag;
     if (opts.format) params.format = opts.format;
     return _make('BACKUP_DATABASE', [], params);
@@ -333,8 +352,9 @@ export const JobBuilder = {
     return _make('RESTORE_DATABASE', [], params);
   },
 
-  restoreArchivelog(range: { fromSequence?: number; untilSequence?: number; sequence?: number; thread?: number; fromScn?: number; untilScn?: number; fromTime?: number; untilTime?: number; like?: string; validate?: boolean; preview?: boolean; summary?: boolean; statement?: string } = {}): RmanJob {
+  restoreArchivelog(range: { fromSequence?: number; untilSequence?: number; sequence?: number; thread?: number; fromScn?: number; untilScn?: number; fromTime?: number; untilTime?: number; like?: string; timeError?: string; validate?: boolean; preview?: boolean; summary?: boolean; statement?: string } = {}): RmanJob {
     const params: Record<string, string> = {};
+    if (range.timeError !== undefined) params.timeError = range.timeError;
     if (range.validate) params.validate = 'true';
     if (range.summary) params.summary = 'true';
     if (range.preview) params.preview = 'true';

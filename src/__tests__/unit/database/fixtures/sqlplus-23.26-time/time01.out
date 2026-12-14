@@ -1,0 +1,14 @@
+time ON
+time OFF
+SP2-0265: time must be set ON or OFF
+Help: https://docs.oracle.com/error-help/db/sp2-0265/
+time OFF
+SP2-0265: time must be set ON or OFF
+Help: https://docs.oracle.com/error-help/db/sp2-0265/
+time ON
+
+         A
+----------
+         1
+
+time ON
