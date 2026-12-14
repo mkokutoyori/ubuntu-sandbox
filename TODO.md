@@ -5827,3 +5827,7 @@ Measured on 19c: `natural full join` / ANSI FULL OUTER JOIN emits the right-only
 ## [oracle-type-body-source]
 
 Measured on 19c: `create type body` adds a `TYPE BODY` row set to USER_SOURCE and a dependency row in USER_DEPENDENCIES. The simulator records the source of the type specification only (TypeRegistry.setSource), not the body. Not closed: the body is executed from its own store and has no dictionary row.
+
+## [oracle-get-ddl-table-storage]
+
+Measured on 19c: `dbms_metadata.get_ddl('TABLE', …)` of a one-column table is 324 characters (SEGMENT CREATION, PCTFREE/PCTUSED/INITRANS/MAXTRANS, COMPRESS, LOGGING, STORAGE(...) and TABLESPACE clauses); the simulator renders 68. Also an error raised by GET_DDL in a SELECT is reported as `ERROR:` + ORA-31603 + `ORA-06512: at "SYS.DBMS_METADATA", line 6731`; the simulator prints the SQL*Plus caret form.
