@@ -263,6 +263,7 @@ export class SecurityDclExecutor {
     if (stmt.codeGrantee) return this.grantRolesToCode(stmt);
     const grantees = this.granteesOf(stmt);
     // Oracle refuses the entire statement with ORA-01917 if any name is wrong.
+    if (!stmt.objectName && stmt.objectType !== 'DIRECTORY') this.assertKnownPrivilegeNames(this.expandSystemPrivileges(stmt.privileges).map(e => e.name));
     this.privileges.assertGranteesExist(grantees);
     if (stmt.objectType === 'DIRECTORY') {
       const dirName = stmt.objectName!.toUpperCase();
