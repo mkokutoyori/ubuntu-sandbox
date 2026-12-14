@@ -1,4 +1,5 @@
 import { MAINTAINED_ACCOUNTS_19C } from './security/maintainedAccounts19c';
+import { PUBLIC_FIXED_VIEWS } from './security/publicFixedViews';
 import { USER_VIEWS_KEEPING_OWNER } from './views/userViewsKeepingOwner';
 import { withRealColumnTypes } from './views/realColumnTypes';
 import { relationReferences } from './plsql/SqlRelationReferences';
@@ -1929,7 +1930,7 @@ export class OracleCatalog extends BaseCatalog {
 
   private canAccessFixedView(user: string, name: string): boolean {
     if (this.canAccessDictionaryViews(user)) return true;
-    if (name === 'V$OBJECT_USAGE') return true;
+    if (PUBLIC_FIXED_VIEWS.has(name.replace(/^GV\$/, 'V$'))) return true;
     if (user.toUpperCase() === 'PUBLIC') return true;
     const engine = this.getSecurityEngine();
     if (!engine) return true;
