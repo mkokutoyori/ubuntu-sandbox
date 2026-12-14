@@ -79,9 +79,9 @@ export interface OracleSessionInit {
 }
 
 const USERENV_PARAMETERS_WITHOUT_VALUE: ReadonlySet<string> = new Set([
-  'AUDITED_CURSORID', 'AUTHENTICATION_DATA', 'CDB_NAME', 'CURRENT_BIND', 'CURRENT_EDITION_ID', 'CURRENT_EDITION_NAME', 'CURRENT_SQL', 'CURRENT_SQL_LENGTH', 'CURRENT_USERID',
-  'DATABASE_ROLE', 'DB_SUPPLEMENTAL_LOG_LEVEL', 'DBLINK_INFO', 'ENTRYID', 'GLOBAL_CONTEXT_MEMORY', 'GLOBAL_UID', 'IS_APPLY_SERVER', 'IS_DG_ROLLING_UPGRADE', 'ORACLE_HOME',
-  'PLATFORM_SLASH', 'POLICY_INVOKER', 'PROXY_ENTERPRISE_IDENTITY', 'SCHEDULER_JOB', 'SESSION_EDITION_ID', 'SESSION_EDITION_NAME', 'STATEMENTID', 'UNIFIED_AUDIT_SESSIONID', 'CLIENT_PROGRAM_NAME',
+  'AUDITED_CURSORID', 'AUTHENTICATION_DATA', 'CDB_NAME', 'CURRENT_BIND', 'CURRENT_SQL', 'CURRENT_SQL_LENGTH', 
+  'DB_SUPPLEMENTAL_LOG_LEVEL', 'DBLINK_INFO', 'ENTRYID', 'GLOBAL_CONTEXT_MEMORY', 'GLOBAL_UID', 'IS_APPLY_SERVER', 'ORACLE_HOME',
+  'POLICY_INVOKER', 'PROXY_ENTERPRISE_IDENTITY', 'STATEMENTID', 'UNIFIED_AUDIT_SESSIONID',
 ]);
 
 export class OracleSession {
@@ -237,7 +237,7 @@ export class OracleSession {
     this.serverHost = init.instance.serverHost;
     this.service = init.service ?? init.instance.dbName.toLowerCase();
 
-    this.module = null;
+    this.module = /^sqlplus@/i.test(init.osContext.program) ? init.osContext.program : null;
     this.action = null;
     this.clientInfo = null;
     this.clientIdentifier = null;
@@ -282,10 +282,10 @@ export class OracleSession {
       case 'OS_USER':                        return this.osUser;
 
       // Authentication
-      case 'AUTHENTICATION_METHOD':          return this.authenticationMethod;
-      case 'AUTHENTICATED_IDENTITY':         return this.authenticatedIdentity;
+      case 'AUTHENTICATION_METHOD':          return this.administratorBequeath() ? 'OS' : this.authenticationMethod;
+      case 'AUTHENTICATED_IDENTITY':         return this.administratorBequeath() ? this.osUser : this.authenticatedIdentity;
       case 'IDENTIFICATION_TYPE':            return this.identificationType;
-      case 'ENTERPRISE_IDENTITY':            return this.enterpriseIdentity;
+      case 'ENTERPRISE_IDENTITY':            return this.enterpriseIdentity === '' ? null : this.enterpriseIdentity;
       case 'PROXY_USER':                     return this.proxyUser;
       case 'PROXY_USERID':                   return this.proxyUser ? this.sid : null;
       case 'ISDBA':                          return this.isDba ? 'TRUE' : 'FALSE';
@@ -294,14 +294,22 @@ export class OracleSession {
       case 'SID':
       case 'SESSIONID':                      return this.sid;
       case 'BG_JOB_ID':                      return this.bgJobId;
-      case 'FG_JOB_ID':                      return this.fgJobId;
+      case 'FG_JOB_ID':                      return this.fgJobId ?? 0;
+      case 'SCHEDULER_JOB':                  return 'N';
+      case 'PLATFORM_SLASH':                 return '/';
+      case 'DATABASE_ROLE':                  return 'PRIMARY';
+      case 'IS_DG_ROLLING_UPGRADE':          return 'FALSE';
+      case 'CURRENT_EDITION_NAME':
+      case 'SESSION_EDITION_NAME':           return 'ORA$BASE';
+      case 'CURRENT_EDITION_ID':
+      case 'SESSION_EDITION_ID':             return 134;
       case 'SERVER_HOST':                    return this.serverHost;
       case 'SERVICE_NAME':                   return this.service;
 
       // Network / host
       case 'HOST':                           return this.hostName;
       case 'TERMINAL':                       return this.terminal;
-      case 'IP_ADDRESS':                     return this.ipAddress;
+      case 'IP_ADDRESS':                     return this.ipAddress === '' ? null : this.ipAddress;
       case 'NETWORK_PROTOCOL':               return this.networkProtocol;
 
       // Database
@@ -314,6 +322,7 @@ export class OracleSession {
       case 'CON_ID':                         return this.containerId;
 
       // Application info
+      case 'CLIENT_PROGRAM_NAME':            return this.program;
       case 'MODULE':                         return this.module;
       case 'ACTION':                         return this.action;
       case 'CLIENT_INFO':                    return this.clientInfo;
@@ -333,6 +342,10 @@ export class OracleSession {
         if (USERENV_PARAMETERS_WITHOUT_VALUE.has(parameter.toUpperCase())) return null;
         throw oracleFailure(ORACLE_ERRORS.ORA_02003);
     }
+  }
+
+  private administratorBequeath(): boolean {
+    return this.authenticationMethod === 'SYSDBA' || this.authenticationMethod === 'SYSOPER';
   }
 
   // ── Application-info mutators ──────────────────────────────────
@@ -418,7 +431,7 @@ export class OracleSession {
 
   private static inferNetworkProtocol(program: string): string {
     // OS-side BEQ for "sqlplus@localhost", TCP otherwise.
-    return /@localhost$/i.test(program) ? 'beq' : 'tcp';
+    return /@localhost( \(TNS V1-V3\))?$/i.test(program) ? 'beq' : 'tcp';
   }
 
   private static languageAbbreviation(language: string): string {
