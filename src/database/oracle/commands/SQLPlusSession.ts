@@ -117,6 +117,7 @@ export interface SQLPlusSettings {
   describeLinenum: boolean;
   describeIndent: boolean;
   long: number;
+  longchunksize: number;
   arraysize: number;
   sqlterminator: string;
   sqlcase: SqlCase;
@@ -562,6 +563,7 @@ export class SQLPlusSession {
       describeLinenum: false,
       describeIndent: true,
       long: 80,
+      longchunksize: 80,
       null_display: '',
       arraysize: 15,
       sqlterminator: DEFAULT_SQL_TERMINATOR,
@@ -2005,7 +2007,7 @@ export class SQLPlusSession {
   }
 
   private renderSqlError(sql: string, err: unknown): string[] {
-    if (err instanceof Error && oracleErrorCode(err.message) === 1436) return ['ERROR:', this.wrapErrorMessage(err.message.startsWith('ORA-') ? err.message : `ORA-01436: ${err.message}`), '', 'no rows selected'];
+    if (err instanceof Error && [1436, 31600, 31603].includes(oracleErrorCode(err.message))) return ['ERROR:', this.wrapErrorMessage(err.message.startsWith('ORA-') ? err.message : `ORA-01436: ${err.message}`), '', 'no rows selected'];
     const written = this.blockSource !== null && this.blockSource.executed === sql ? this.blockSource.written : null;
     const srcLines = (written ?? sql.replace(/;\s*$/, '')).split('\n');
     let line = 1;
@@ -2097,6 +2099,7 @@ export class SQLPlusSession {
         numWidth: this.settings.numwidth,
         numFormat: this.settings.numformat === '' ? undefined : this.settings.numformat,
         longLength: this.settings.long,
+        longChunkSize: this.settings.longchunksize,
         nullDisplay: this.settings.null_display,
         wrap: this.settings.wrap,
         dateFormat: session?.nlsDateFormat ?? 'DD-MON-RR',
@@ -2326,6 +2329,11 @@ export class SQLPlusSession {
       }
       case 'LONG': {
         const refusal = this.setInteger('long', value, (setting) => { this.settings.long = setting; });
+        if (refusal) return refusal;
+        break;
+      }
+      case 'LONGCHUNKSIZE': {
+        const refusal = this.setInteger('longchunksize', value, (setting) => { this.settings.longchunksize = setting; });
         if (refusal) return refusal;
         break;
       }
@@ -2744,7 +2752,7 @@ export class SQLPlusSession {
       case 'LOBPREFETCH': return ['lobprefetch 0'];
       case 'LOGSOURCE': return ['logsource ""'];
       case 'LONG': return [`long ${this.settings.long}`];
-      case 'LONGCHUNKSIZE': return ['longchunksize 80'];
+      case 'LONGCHUNKSIZE': return [`longchunksize ${this.settings.longchunksize}`];
       case 'MARKUP': return [...DEFAULT_MARKUP_LINES];
       case 'MAXDATA': return ['maxdata 0'];
       case 'NEWPAGE': return [`newpage ${this.settings.newpage}`];

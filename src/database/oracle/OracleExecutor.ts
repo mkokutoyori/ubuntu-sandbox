@@ -31,7 +31,7 @@ import {
 import { ScalarFunctionEvaluator } from './functions/ScalarFunctionEvaluator';
 import { roundNumber } from './functions/numericFunctions';
 import { applyPivot } from './sql/PivotTransform';
-import { MetadataExtractor, type MetadataObjectType } from './metadata/MetadataExtractor';
+import { MetadataExtractor, METADATA_OBJECT_TYPES, GET_DDL_NOT_FOUND_TRACE, GET_DDL_INVALID_TYPE_TRACE, type MetadataObjectType } from './metadata/MetadataExtractor';
 import { type ResultSet, emptyResult, queryResult, type ColumnMeta, type Row } from '../engine/executor/ResultSet';
 import { through, settle, andThen } from '../engine/executor/Continuation';
 import type { Statement, SelectStatement, InsertStatement, UpdateStatement, DeleteStatement,
@@ -335,6 +335,7 @@ export class OracleExecutor extends BaseExecutor {
     expressionType: (e, c) => this.typeOfExpression(e, c),
     compareValues: (a, b) => this.compareValues(a, b),
     getMetadataDDL: (a) => this.getMetadataDDL(a),
+    getMetadataDependentDDL: (a) => this.getMetadataDependentDDL(a),
     getContext: () => this.context,
     serverZone: () => this.serverZone(),
     clockText: () => this.oracleClock(),
@@ -8816,13 +8817,28 @@ export class OracleExecutor extends BaseExecutor {
     }
   }
 
+  private getMetadataDependentDDL(args: CellValue[]): CellValue {
+    if (args.length < 2) return null;
+    const objectType = String(args[0]).toUpperCase().replace(/\s+/g, '_') as MetadataObjectType;
+    const baseName = String(args[1]).toUpperCase();
+    const schema = args.length >= 3 && args[2] ? String(args[2]).toUpperCase() : this.context.currentSchema;
+    if (objectType !== 'INDEX' && objectType !== 'TRIGGER') throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_31600), `${oracleError(ORACLE_ERRORS.ORA_31600, String(args[0]).toUpperCase(), 'OBJECT_TYPE', 'GET_DEPENDENT_DDL').replace(/^ORA-\d+: /, '')}\n${GET_DDL_INVALID_TYPE_TRACE}`);
+    const names = objectType === 'INDEX'
+      ? this.storage.getIndexes(schema).filter(i => i.tableName.toUpperCase() === baseName).map(i => i.name)
+      : this.storage.getAllTriggers().filter(t => t.schema.toUpperCase() === schema && t.tableName?.toUpperCase() === baseName).map(t => t.name);
+    const extractor = new MetadataExtractor(this.storage, this.catalog as OracleCatalog, this.instance.types);
+    const ddls = names.map(n => extractor.getDictionaryDdl(objectType, n.toUpperCase(), schema)).filter((d): d is string => d !== null);
+    return ddls.length === 0 ? null : ddls.join('\n');
+  }
+
   private getMetadataDDL(args: CellValue[]): CellValue {
     if (args.length < 2) return null;
     const objectType = String(args[0]).toUpperCase().replace(/\s+/g, '_') as MetadataObjectType;
     const objectName = String(args[1]).toUpperCase();
     const schema = args.length >= 3 && args[2] ? String(args[2]).toUpperCase() : this.context.currentSchema;
+    if (!METADATA_OBJECT_TYPES.has(objectType)) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_31600), `${oracleError(ORACLE_ERRORS.ORA_31600, String(args[0]).toUpperCase(), 'OBJECT_TYPE', 'GET_DDL').replace(/^ORA-\d+: /, '')}\n${GET_DDL_INVALID_TYPE_TRACE}`);
     const ddl = new MetadataExtractor(this.storage, this.catalog as OracleCatalog, this.instance.types).getDictionaryDdl(objectType, objectName, schema);
-    if (ddl === null) throw new OracleError(31603, `object "${objectName}" of type ${String(args[0]).toUpperCase()} not found in schema "${schema}"`);
+    if (ddl === null) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_31603), `${oracleError(ORACLE_ERRORS.ORA_31603, objectName, String(args[0]).toUpperCase(), schema).replace(/^ORA-\d+: /, '')}\n${GET_DDL_NOT_FOUND_TRACE}`);
     return ddl;
   }
 

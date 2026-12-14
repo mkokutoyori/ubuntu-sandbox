@@ -62,6 +62,7 @@ export interface RenderSettings {
   numWidth?: number;
   numFormat?: string;
   longLength?: number;
+  longChunkSize?: number;
   nullDisplay: string;
   wrap: boolean;
   /** NLS_DATE_FORMAT — applied to DATE columns with no explicit TO_CHAR/COLUMN format. */
@@ -409,7 +410,7 @@ export class QueryResultRenderer {
           : col.dataType?.baseType === 'RAW' && col.dataType.precision !== undefined ? 2 * col.dataType.precision : undefined;
         width = declared ?? headerWidth;
         if (col.dataType?.baseType === 'BOOLEAN') width = BOOLEAN_DISPLAY_WIDTH;
-        if (isLong) width = 80;
+        if (isLong) width = this.settings.longChunkSize ?? 80;
         if (col.dataType?.baseType === 'BLOB') width = BLOB_DISPLAY_WIDTH;
         if (numeric && !columnFormat) width = Math.max(headerWidth, this.settings.numWidth ?? NUMBER_DISPLAY_WIDTH);
         if (numeric && columnFormat) width = Math.max(headerWidth, this.formatWithModel(0, columnFormat)?.length ?? 0);

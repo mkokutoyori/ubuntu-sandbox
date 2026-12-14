@@ -1592,17 +1592,21 @@ export class OracleDatabase implements SqlCommandHost {
 
       flush();
       if (!outcome.ok && outcome.error) {
-        const compileFailure = /^PLS-(00221|00201|00302|00306|00363|00905): (?:(?:identifier |component |expression |wrong number or types of arguments in call to )?'([^']+)'|object (?:[\w$#]+\.)?([\w$#]+) is invalid)/.exec(outcome.error.message);
+        const compileFailure = /^PLS-(00221|00201|00302|00306|00363|00905): (?:(?:identifier |component |expression |wrong number or types of arguments in call to )?'([^']+)'|object (?:[\w$#]+\.)?([\w$#]+) is invalid)/.exec(outcome.error.message)
+          ?? (/^PLS-(00382): expression is of wrong type$/.exec(outcome.error.message) as RegExpExecArray | null);
         if (compileFailure !== null) {
           const line = outcome.error.line ?? 1;
           const text = (sql.split('\n')[line - 1] ?? '').toUpperCase();
-          const found = text.indexOf((compileFailure[2] ?? compileFailure[3]).toUpperCase());
+          const culprit = outcome.error.culprit?.toUpperCase();
+          const bodyStart = Math.max(0, [...text.matchAll(/\bBEGIN\b/g)].pop()?.index ?? 0);
+          const culpritAt = culprit === undefined ? -1 : text.slice(bodyStart).search(new RegExp(`(?<![\\w$#'])${culprit.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w$#])`));
+          const found = culpritAt >= 0 ? bodyStart + culpritAt : text.indexOf((compileFailure[2] ?? compileFailure[3] ?? '').toUpperCase());
           const named = compileFailure[1] === '00363' && found > 0 && text[found - 1] === "'" ? found - 1 : found;
           const boundary = [...text.slice(0, Math.max(0, named)).matchAll(/(?:;|\b(?:BEGIN|THEN|ELSE|LOOP|DECLARE)\b)\s*/g)].pop();
           const statement = compileFailure[1] !== '00221' ? (text.lastIndexOf('GOTO', named) >= 0 ? text.lastIndexOf('GOTO', named) : boundary === undefined ? Math.max(0, named) : boundary.index! + boundary[0].length) : named;
           const at = (offset: number): readonly [string, string] => [String(line), String(offset < 0 ? 1 : offset + 1)];
           const detail = outcome.error.message.replace(/^PLS-\d+: /, '');
-          return emptyResult(`${oracleError(ORACLE_ERRORS.ORA_06550, ...at(compileFailure[1] === '00306' ? statement : named), compileFailure[1], detail)}\n${oracleError(ORACLE_ERRORS.ORA_06550, ...at(statement), '', '').split('\n')[0]}\nPL/SQL: Statement ignored`);
+          return emptyResult(`${oracleError(ORACLE_ERRORS.ORA_06550, ...at(compileFailure[1] === '00306' && culprit === undefined ? statement : named), compileFailure[1], detail)}\n${oracleError(ORACLE_ERRORS.ORA_06550, ...at(statement), '', '').split('\n')[0]}\nPL/SQL: Statement ignored`);
         }
         executor.abandonCallScope(callScope);
         const failed = emptyResult(outcome.error.anonymousText());
