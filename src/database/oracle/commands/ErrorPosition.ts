@@ -344,6 +344,10 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const at = firstWord(sql, name);
       return at !== null && new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\.\\*`, 'i').test(sql.slice(at)) ? at + name.length + 1 : at;
     }
+    case '00964': {
+      const star = /[\w$#"]+(?:\.[\w$#"]+)*\.\*/.exec(sql);
+      return star === null ? null : star.index + star[0].length - 1;
+    }
     case '00942': {
       if (/^\s*alter\s+table\b/i.test(sql)) {
         const exchanged = afterKeyword(sql, /\bexchange\s+(?:sub)?partition\s+.*?\bwith\s+table\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
