@@ -637,7 +637,7 @@ export class RmanJobEngine implements IRmanJobEngine {
         });
       }
 
-      this._bus.emit({ type: 'BACKUP_SET_COMPLETE', jobId: job.id, bsKey: set.bsKey, tag, sizeBytes: size, elapsedMs });
+      this._bus.emit({ type: 'BACKUP_SET_COMPLETE', jobId: job.id, bsKey: set.bsKey, tag, sizeBytes: size, ...this._withThrottle(job, size, elapsedMs) });
     }
 
     if (oneSet) {
@@ -670,7 +670,7 @@ export class RmanJobEngine implements IRmanJobEngine {
             : [],
         });
       }
-      this._bus.emit({ type: 'BACKUP_SET_COMPLETE', jobId: job.id, bsKey: set.bsKey, tag, sizeBytes: totalSize, elapsedMs: totalMs });
+      this._bus.emit({ type: 'BACKUP_SET_COMPLETE', jobId: job.id, bsKey: set.bsKey, tag, sizeBytes: totalSize, ...this._withThrottle(job, totalSize, totalMs) });
     }
 
     // Une sauvegarde rend a nouveau recuperables les fichiers qu'une
@@ -706,6 +706,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const bySection = params.sectionSize !== undefined;
     const sectionBlocks = bySection ? Math.max(4, Math.ceil(Number(params.sectionSize) / blockSize)) : 0;
     const maxPiece = Number(params.maxPieceSize ?? 0);
+    const wholeDatabase = bySection && params.fileNo === undefined && params.tablespace === undefined;
     const files = [...this._selectedDatafiles(params)].sort((a, b) => b.sizeBytes - a.sizeBytes || a.fileNo - b.fileNo);
     const tag = params.tag ? RmanTag.of(params.tag) : RmanTag.generate(rmanWall(this._ctx));
     const jobScn = rmanCurrentScn(this._ctx);
@@ -713,50 +714,106 @@ export class RmanJobEngine implements IRmanJobEngine {
     const checkpoint = scnResult.ok ? scnResult.value : Scn.ZERO;
     this._ctx.checkpointDatafiles?.();
     const header = ['channel ORA_DISK_1: starting full datafile backup set', 'channel ORA_DISK_1: specifying datafile(s) in backup set'].join('\n');
-    for (const file of files) {
+    const plans = files.map(file => {
       const blocks = Math.max(1, Math.ceil(file.sizeBytes / blockSize));
-      const pieceCount = bySection ? Math.ceil(blocks / sectionBlocks) : Math.max(1, Math.ceil(file.sizeBytes / maxPiece));
+      return { file, blocks, pieceCount: bySection ? Math.ceil(blocks / sectionBlocks) : Math.max(1, Math.ceil(file.sizeBytes / maxPiece)) };
+    });
+    type Plan = typeof plans[number];
+    const pieces = new Map<Plan, Array<{ path: string; sizeBytes: number }>>();
+    const keys = new Map<Plan, number>();
+    const images = new Map<Plan, { datafiles: Record<string, string>; scn: number | undefined }>();
+    const writeSection = (plan: Plan, index: number): Result<void, RmanError> => {
+      const { file, blocks, pieceCount } = plan;
+      const first = bySection ? index * sectionBlocks + 1 : Math.floor(index * blocks / pieceCount) + 1;
+      const last = bySection ? Math.min(blocks, (index + 1) * sectionBlocks) : Math.floor((index + 1) * blocks / pieceCount);
+      const path = this._resolvePath(params.format, tag, 'datafile-full', index + 1, undefined);
+      const size = Math.max(1, (last - first + 1) * blockSize);
+      const named = `input datafile file number=${String(file.fileNo).padStart(5, '0')} name=${file.path}`;
+      if (wholeDatabase) say(header + '\n' + named);
+      else if (index === 0) say(named);
+      else if (bySection) say(header + '\n' + named);
+      if (bySection) say(`backing up blocks ${first} through ${last} for section ${index}`);
+      this._bus.emit({ type: 'BACKUP_PIECE_STARTED', jobId: job.id, channelId, what });
+      const written = this._ctx.vfs.writeFile(path, new TextEncoder().encode(renderBackupPieceImage(`[ORACLE RMAN BACKUP PIECE - ${size} bytes]`, index === 0 ? images.get(plan)! : null)), size);
+      if (!written.ok) return written;
+      pieces.get(plan)!.push({ path, sizeBytes: size });
+      const elapsedMs = simulateBackupElapsedMs(size);
+      this._ctx.spendHostTime?.(elapsedMs);
+      this._bus.emit({ type: 'BACKUP_PIECE_CREATED', jobId: job.id, channelId, pieceNo: index + 1, piece: { key: { _tag: 'BackupKey', bsKey: keys.get(plan)!, bpKey: index + 1, copy: 1 }, tag, path, sizeBytes: size, checkpointScn: Scn.ZERO } });
+      if (bySection) this._bus.emit({ type: 'BACKUP_SET_COMPLETE', jobId: job.id, bsKey: keys.get(plan)!, tag, sizeBytes: size, ...this._withThrottle(job, size, elapsedMs) });
+      return ok(undefined);
+    };
+    const catalogue = (plan: Plan): Result<void, RmanError> => {
+      const totalMs = simulateBackupElapsedMs(plan.file.sizeBytes);
+      if (!bySection) this._bus.emit({ type: 'BACKUP_SET_COMPLETE', jobId: job.id, bsKey: keys.get(plan)!, tag, sizeBytes: plan.file.sizeBytes, ...this._withThrottle(job, plan.file.sizeBytes, totalMs) });
+      const held = pieces.get(plan)!;
+      const set = BackupSetFactory.createBackupSet({
+        scn: jobScn, type: 'FULL', level: 0, path: held[0].path, sizeBytes: held[0].sizeBytes, tag, nowMs: rmanNowMs(this._ctx),
+        elapsedMs: totalMs, extraPieces: held.slice(1),
+        datafiles: [Object.freeze({ fileNo: plan.file.fileNo, level: 0 as 0 | 1, ckpScn: checkpoint, ckpTime: rmanNowMs(this._ctx), path: plan.file.path })],
+      });
+      return this._catalog.recordBackupSet(set);
+    };
+    const delegateSingle = (selected: ReadonlyArray<DatafileInfo>): Result<void, RmanError> => {
+      const { sectionSize: _section, maxPieceSize: _piece, splitPieces: _split, tablespace: _tablespaces, ...rest } = params;
+      return this._doBackup({ ...job, params: { ...rest, fileNo: selected.map(file => file.fileNo).join(',') } }, channelId, what);
+    };
+    const prepare = (plan: Plan): void => {
+      pieces.set(plan, []);
+      images.set(plan, { datafiles: this._readDatafileImages([plan.file]), scn: this._ctx.getCurrentScn?.() });
+    };
+
+    if (wholeDatabase) {
+      const sectioned = plans.filter(plan => plan.pieceCount > 1);
+      const small = plans.filter(plan => plan.pieceCount === 1).map(plan => plan.file);
+      const firstKey = BackupKey.peekBsKey();
+      sectioned.forEach((plan, position) => { keys.set(plan, firstKey + position); prepare(plan); });
+      const rounds = Math.max(0, ...sectioned.map(plan => plan.pieceCount));
+      for (let round = 0; round < rounds; round++) {
+        const row = sectioned.filter(plan => plan.pieceCount > round);
+        for (const plan of round % 2 === 1 ? row.reverse() : row) {
+          const written = writeSection(plan, round);
+          if (!written.ok) return written;
+        }
+      }
+      for (const plan of sectioned) {
+        const recorded = catalogue(plan);
+        if (!recorded.ok) return recorded;
+      }
+      if (small.length > 0) {
+        say(header);
+        const grouped = delegateSingle(small);
+        if (!grouped.ok) return grouped;
+      }
+      this._refreshControlFiles();
+      return ok(undefined);
+    }
+
+    for (const plan of plans) {
       say(header);
-      if (pieceCount === 1) {
-        const { sectionSize: _section, maxPieceSize: _piece, splitPieces: _split, tablespace: _tablespaces, ...rest } = params;
-        const single = this._doBackup({ ...job, params: { ...rest, fileNo: String(file.fileNo) } }, channelId, what);
+      if (plan.pieceCount === 1) {
+        const single = delegateSingle([plan.file]);
         if (!single.ok) return single;
         continue;
       }
-      const image = { datafiles: this._readDatafileImages([file]), scn: this._ctx.getCurrentScn?.() };
-      const pieces: Array<{ path: string; sizeBytes: number }> = [];
-      const key = BackupKey.peekBsKey();
-      say(`input datafile file number=${String(file.fileNo).padStart(5, '0')} name=${file.path}`);
-      for (let index = 0; index < pieceCount; index++) {
-        const first = bySection ? index * sectionBlocks + 1 : Math.floor(index * blocks / pieceCount) + 1;
-        const last = bySection ? Math.min(blocks, (index + 1) * sectionBlocks) : Math.floor((index + 1) * blocks / pieceCount);
-        const path = this._resolvePath(params.format, tag, 'datafile-full', index + 1, undefined);
-        const size = Math.max(1, (last - first + 1) * blockSize);
-        if (bySection) {
-          if (index > 0) say(header + `\ninput datafile file number=${String(file.fileNo).padStart(5, '0')} name=${file.path}`);
-          say(`backing up blocks ${first} through ${last} for section ${index}`);
-        }
-        this._bus.emit({ type: 'BACKUP_PIECE_STARTED', jobId: job.id, channelId, what });
-        const written = this._ctx.vfs.writeFile(path, new TextEncoder().encode(renderBackupPieceImage(`[ORACLE RMAN BACKUP PIECE - ${size} bytes]`, index === 0 ? image : null)), size);
+      keys.set(plan, BackupKey.peekBsKey());
+      prepare(plan);
+      for (let index = 0; index < plan.pieceCount; index++) {
+        const written = writeSection(plan, index);
         if (!written.ok) return written;
-        pieces.push({ path, sizeBytes: size });
-        const elapsedMs = simulateBackupElapsedMs(size);
-        this._ctx.spendHostTime?.(elapsedMs);
-        this._bus.emit({ type: 'BACKUP_PIECE_CREATED', jobId: job.id, channelId, pieceNo: index + 1, piece: { key: { _tag: 'BackupKey', bsKey: key, bpKey: index + 1, copy: 1 }, tag, path, sizeBytes: size, checkpointScn: Scn.ZERO } });
-        if (bySection) this._bus.emit({ type: 'BACKUP_SET_COMPLETE', jobId: job.id, bsKey: key, tag, sizeBytes: size, elapsedMs });
       }
-      const totalMs = simulateBackupElapsedMs(file.sizeBytes);
-      if (!bySection) this._bus.emit({ type: 'BACKUP_SET_COMPLETE', jobId: job.id, bsKey: key, tag, sizeBytes: file.sizeBytes, elapsedMs: totalMs });
-      const set = BackupSetFactory.createBackupSet({
-        scn: jobScn, type: 'FULL', level: 0, path: pieces[0].path, sizeBytes: pieces[0].sizeBytes, tag, nowMs: rmanNowMs(this._ctx),
-        elapsedMs: totalMs, extraPieces: pieces.slice(1),
-        datafiles: [Object.freeze({ fileNo: file.fileNo, level: 0 as 0 | 1, ckpScn: checkpoint, ckpTime: rmanNowMs(this._ctx), path: file.path })],
-      });
-      const recorded = this._catalog.recordBackupSet(set);
+      const recorded = catalogue(plan);
       if (!recorded.ok) return recorded;
     }
     this._refreshControlFiles();
     return ok(undefined);
+  }
+
+  private _withThrottle(job: RmanJob, bytes: number, elapsedMs: number): { elapsedMs: number; throttleMs?: number } {
+    const rate = job.params?.rate === undefined ? 0 : Number(job.params.rate);
+    if (!(rate > 0)) return { elapsedMs };
+    const throttleMs = Math.ceil(bytes / rate) * 1000;
+    return { elapsedMs: elapsedMs + throttleMs, throttleMs };
   }
 
   private _doBackupRecoveryArea(job: RmanJob): Result<void, RmanError> {
@@ -2137,12 +2194,19 @@ export class RmanJobEngine implements IRmanJobEngine {
       this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'media_recovery', pct: 50, message: 'starting media recovery\nmedia recovery complete, elapsed time: 00:00:00' });
       return ok(undefined);
     }
+    const beforeResetlogs = this._untilBeforeResetlogs(params);
+    if (beforeResetlogs !== null) return err(beforeResetlogs);
     const snap = this._catalog.listAll();
     if (snap.ok === false) return snap;
+    const sequenceLog = params.untilSequence === undefined ? undefined : this._archivedLogs().find(log => log.sequence === Number(params.untilSequence));
+    const boundScn = params.untilScn !== undefined ? Number(params.untilScn) : sequenceLog?.firstScn;
+    const boundMs = params.untilTime === undefined ? null : parseRmanTime(params.untilTime, rmanNowMs(this._ctx));
     const fromCopy = params.blockSource === 'DATAFILECOPY';
     const wantedTag = params.fromTag?.toUpperCase();
     const sources = snap.value.sets.filter(set => (fromCopy ? set.type === 'DATAFILECOPY' : set.type !== 'DATAFILECOPY')
       && (wantedTag === undefined || set.tag.label.toUpperCase() === wantedTag)
+      && (boundScn === undefined || set.pieces[0].checkpointScn.value <= boundScn)
+      && (boundMs === null || set.completionTime <= boundMs)
       && set.pieces.every(p => (fromCopy ? this._ctx.vfs.fileExists(p.path) : validateBackupPiece(this._ctx.vfs, p.path).fault === null)));
     const covered = (fileNo: number): BackupSet | undefined => [...sources].reverse().find(set => set.datafiles.some(entry => entry.fileNo === fileNo));
     const missing = cibles.find(cible => covered(cible.fileNo) === undefined);

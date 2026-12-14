@@ -33,6 +33,10 @@ export const JobBuilder = {
     return Object.freeze({ ...job, params: { ...job.params, duplex: String(copies), ...(formats.length > 1 ? { formats: JSON.stringify(formats) } : {}) } });
   },
 
+  withRate(job: RmanJob, bytesPerSecond: number): RmanJob {
+    return Object.freeze({ ...job, params: { ...job.params, rate: String(bytesPerSecond) } });
+  },
+
   withFilesPerSet(job: RmanJob, filesPerSet: number): RmanJob {
     return Object.freeze({ ...job, params: { ...job.params, filesPerSet: String(filesPerSet) } });
   },
@@ -407,12 +411,15 @@ export const JobBuilder = {
     return _make('CROSSCHECK', [], params);
   },
 
-  blockRecover(opts: { scope: 'CORRUPTION_LIST' | 'DATAFILE'; fileNo?: number; fileNos?: ReadonlyArray<number>; block?: number; tag?: string; source?: 'BACKUPSET' | 'DATAFILECOPY' }): RmanJob {
+  blockRecover(opts: { scope: 'CORRUPTION_LIST' | 'DATAFILE'; fileNo?: number; fileNos?: ReadonlyArray<number>; block?: number; tag?: string; source?: 'BACKUPSET' | 'DATAFILECOPY'; until?: { scn?: number; time?: string; sequence?: number } }): RmanJob {
     const params: Record<string, string> = { blockScope: opts.scope };
     if (opts.fileNo !== undefined) params.fileNo = String(opts.fileNo);
     if (opts.fileNos !== undefined) params.fileNos = opts.fileNos.join(',');
     if (opts.tag !== undefined) params.fromTag = opts.tag;
     if (opts.source !== undefined) params.blockSource = opts.source;
+    if (opts.until?.scn !== undefined) params.untilScn = String(opts.until.scn);
+    if (opts.until?.time !== undefined) params.untilTime = opts.until.time;
+    if (opts.until?.sequence !== undefined) params.untilSequence = String(opts.until.sequence);
     if (opts.block  !== undefined) params.block  = String(opts.block);
     return _make('BLOCK_RECOVER', [], params);
   },
