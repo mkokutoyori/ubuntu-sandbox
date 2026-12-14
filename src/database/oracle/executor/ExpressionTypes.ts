@@ -205,7 +205,7 @@ class ExpressionTyper {
 
   typeOf(expr: Expression): ColumnDataType {
     const type = this.ruleType(expr);
-    if (!isCharacter(type) || expr.type === 'Literal' || expr.type === 'CastExpr' || !isConstant(expr) || this.formatsNumber(expr)) return type;
+    if (!isCharacter(type) || expr.type === 'Literal' || expr.type === 'CastExpr' || !isConstant(expr) || this.formatsNumber(expr) || (expr.type === 'FunctionCall' && expr.name.toUpperCase().startsWith('JSON_'))) return type;
     const folded = this.scope.constantValue(expr);
     if (folded === undefined) return type;
     const bytes = folded.value === null || folded.value === undefined ? 0 : encoder.encode(String(folded.value)).length;
@@ -444,6 +444,11 @@ class ExpressionTyper {
       case 'LISTAGG':
       case 'JSON_ARRAYAGG':
       case 'JSON_OBJECTAGG':
+      case 'JSON_VALUE':
+      case 'JSON_QUERY':
+      case 'JSON_OBJECT':
+      case 'JSON_ARRAY':
+      case 'JSON_MERGEPATCH':
         return varchar2(MAX_VARCHAR2_BYTES);
       case 'SOUNDEX':
         return varchar2(SOUNDEX_BYTES);

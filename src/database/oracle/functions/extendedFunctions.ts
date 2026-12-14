@@ -167,7 +167,7 @@ export const extendedFunctions: SqlFunctionBundle = {
     if (found === undefined) return settle(on.empty, () => { throw oracleFailure(ORACLE_ERRORS.ORA_40462); });
     if (found !== null && typeof found === 'object') return settle(on.error, () => { throw oracleFailure(ORACLE_ERRORS.ORA_40456); });
     if (found === null) return null;
-    return typeof found === 'boolean' ? String(found) : (found as string | number);
+    return clauseWords(clause).includes('RETURNING') && typeof found === 'number' ? found : String(found);
   },
   JSON_QUERY: rawArgs => {
     const { values: [document, path], clause } = splitClause(rawArgs);
