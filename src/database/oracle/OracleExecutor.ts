@@ -7684,6 +7684,7 @@ export class OracleExecutor extends BaseExecutor {
   private executeDropSynonym(stmt: DropSynonymStatement): ResultSet {
     const owner = stmt.isPublic ? 'PUBLIC' : this.resolveSchema(stmt.schema);
     const name = stmt.name.toUpperCase();
+    if (stmt.isPublic) this.privileges.requireSystemPrivilege('DROP PUBLIC SYNONYM');
     if (!this.storage.getSynonym(owner, name)) {
       throw stmt.isPublic
         ? new OracleError(1432, 'public synonym to be dropped does not exist')

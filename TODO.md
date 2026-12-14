@@ -5877,3 +5877,5 @@ Measured in battery q122 (19.9): `xmlelement`, `xmlagg`, `extractvalue(xmltype(.
 - **[oracle-trigger-cols-usage]** Measured on 19c (q171): `USER_TRIGGER_COLS` lists one row per column a trigger names or references (`UPDATE OF b`, `:new.b`, `:old.b`) with `COLUMN_LIST` YES for the `OF` list and a `COLUMN_USAGE` such as `NEW IN OLD IN` (`NONE` for an invalid body); the simulator lists a single `YES NONE` row. Needs the bind-variable references of the compiled trigger body.
 
 - **[oracle-view-constraints]** Measured on 19c (q174): `ALTER VIEW v ADD CONSTRAINT c PRIMARY KEY (a) DISABLE NOVALIDATE` is accepted and the constraint is listed in USER_CONSTRAINTS with `VIEW_RELATED` = `DEPEND ON VIEW`; the simulator refuses the syntax (ORA-00900, only COMPILE is parsed). Constraints on views (PK/UK/FK, always DISABLED NOVALIDATE) have no store yet.
+
+- **[oracle-synonym-db-link]** Measured on 19c (q175): `CREATE SYNONYM sd FOR t@lnk` is accepted without the link existing and USER_SYNONYMS.DB_LINK shows `LNK`; the simulator refuses the `@` (ORA-00900). Synonyms carry no DB_LINK yet; using one must resolve over the link as a real Oracle Net session.

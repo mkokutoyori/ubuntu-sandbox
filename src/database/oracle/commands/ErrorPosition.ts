@@ -387,6 +387,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
         new RegExp(String.raw`^\s*grant\b[^;]*?\bon\s+${relation}(?=\s+to\b)`, 'i'),
         new RegExp(String.raw`^\s*create\s+(?:or\s+replace\s+)?trigger\b[^;]*?\bon\s+${relation}`, 'i'),
         new RegExp(String.raw`^\s*create\s+(?:or\s+replace\s+)?(?:force\s+)?view\s+${relation}`, 'i'),
+        new RegExp(String.raw`^\s*drop\s+public\s+synonym\s+${relation}`, 'i'),
       ];
       for (const pattern of patterns) {
         const match = pattern.exec(sql);

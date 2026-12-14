@@ -746,7 +746,10 @@ export class SecurityDclExecutor {
     const tableName = resolved.name;
     const meta = this.storage.getTableMeta(schema, tableName);
     if (meta == null && this.storage.sequenceExists(schema, tableName)) throw this.failure(ORACLE_ERRORS.ORA_02201);
-    if (meta == null && !this.grantableObjectExists(schema, tableName)) throw missingRelation();
+    if (meta == null && !this.grantableObjectExists(schema, tableName)) {
+      const viaSynonym = resolved.schema !== written.schema || resolved.name !== written.name;
+      throw viaSynonym ? this.failure(ORACLE_ERRORS.ORA_00980) : missingRelation();
+    }
     if (stmt.target === 'COLUMN' && stmt.columnName && meta != null && !meta.columns.some(column => column.name.toUpperCase() === stmt.columnName!.toUpperCase())) {
       throw this.failure(ORACLE_ERRORS.ORA_00904, stmt.columnName.toUpperCase());
     }
