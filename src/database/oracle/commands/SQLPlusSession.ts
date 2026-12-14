@@ -1748,6 +1748,7 @@ export class SQLPlusSession {
   }
 
   private executeSql(sql: string): SQLPlusResult {
+    this.noteCreatedUnitName(sql);
     const writtenBlock = this.blockSource !== null && this.blockSource.executed === sql ? this.blockSource.written : null;
     if (!this.connected || (!this.executor && !this.netSession)) {
       const verb = /^\s*(EXEC(?:UTE)?)\b/i.exec(sql);
@@ -2019,13 +2020,23 @@ export class SQLPlusSession {
   }
 
 
+  private lastCreatedUnitName: { bareName: string; typed: string } | null = null;
+
+  private noteCreatedUnitName(sql: string): void {
+    const created = /^\s*create\s+(?:or\s+replace\s+)?(?:(?:non)?editionable\s+)?(?:procedure|function|package(?:\s+body)?|trigger|type(?:\s+body)?|view)\s+((?:"[^"]+"|[\w$#]+)(?:\s*\.\s*(?:"[^"]+"|[\w$#]+))?)/i.exec(sql);
+    if (created === null) return;
+    const typed = objectNameAsTyped(created[1].replace(/\s+/g, ''));
+    this.lastCreatedUnitName = { bareName: objectNameParts(typed).slice(-1)[0], typed };
+  }
+
   private showErrors(target: string, before: readonly string[]): SQLPlusResult {
     if (!this.connected || !this.executor) return this.ok([...before, ORACLE_ERRORS.SP2_0640, oracleError(ORACLE_ERRORS.SP2_0641, 'SHOW ERRORS')]);
     const words = target.split(/\s+/).filter(word => word !== '');
     if (words.length === 0) {
       const last = this.db.catalog.getLastCompiled();
       if (last === null) return this.ok([...before, 'No errors.']);
-      return this.ok([...before, ...this.compilationErrorLines(last.type, last.name, this.db.catalog.getCompilationErrors(last.owner, last.name, last.type))]);
+      const typedName = this.lastCreatedUnitName !== null && identifierNamed(this.lastCreatedUnitName.bareName) === last.name ? this.lastCreatedUnitName.typed : last.name;
+      return this.ok([...before, ...this.compilationErrorLines(last.type, typedName, this.db.catalog.getCompilationErrors(last.owner, last.name, last.type))]);
     }
     const typed = words.map(word => word.toUpperCase());
     const type = SHOW_ERRORS_OBJECT_TYPES.filter(candidate => candidate.split(' ').every((word, index) => typed[index] === word))
@@ -2703,8 +2714,8 @@ export class SQLPlusSession {
   }
 
   private relationKnown(name: string): boolean {
-    const upper = name.toUpperCase();
-    return this.relationColumns(this.getCurrentSchema(), upper) !== null || this.dictionaryColumns('SYS', upper) !== null;
+    const [owner, bare] = name.includes('.') ? name.toUpperCase().split('.') : [this.getCurrentSchema(), name.toUpperCase()];
+    return this.relationColumns(owner, bare) !== null || this.dictionaryColumns(name.includes('.') ? owner : 'SYS', bare) !== null;
   }
 
   columnNamesOf(schema: string, name: string): string[] {

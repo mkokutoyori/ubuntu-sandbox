@@ -4508,6 +4508,12 @@ export class OracleExecutor extends BaseExecutor {
     for (const column of stmt.whenNotMatched?.columns ?? []) {
       if (!targetNames.has(column.toUpperCase())) throw oracleFailure(ORACLE_ERRORS.ORA_00904, column.toUpperCase());
     }
+    if (stmt.whenNotMatched !== undefined) {
+      const wanted = stmt.whenNotMatched.columns.length > 0 ? stmt.whenNotMatched.columns.length : targetMeta.columns.length;
+      const supplied = stmt.whenNotMatched.values.length;
+      if (supplied > wanted) throw oracleFailure(ORACLE_ERRORS.ORA_00913);
+      if (supplied < wanted) throw oracleFailure(ORACLE_ERRORS.ORA_00947);
+    }
     for (const assign of assignments) {
       if (!targetNames.has(assign.column.toUpperCase())) {
         throw oracleFailure(ORACLE_ERRORS.ORA_00904, assign.qualifier !== undefined ? `${assign.qualifier.toUpperCase()}"."${assign.column.toUpperCase()}` : assign.column.toUpperCase());

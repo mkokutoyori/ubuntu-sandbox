@@ -168,7 +168,11 @@ export class PartitionAdmin {
   initialise(meta: TableMeta): void {
     const partitioning = meta.partitioning;
     if (!partitioning) return;
+    for (const column of partitioning.columns) {
+      if (!meta.columns.some(candidate => candidate.name.toUpperCase() === column.toUpperCase())) fail(ORACLE_ERRORS.ORA_14030);
+    }
     if (partitioning.type === 'HASH') {
+      if (partitioning.partitions.length === 0 && partitioning.hashPartitionCount !== undefined && partitioning.hashPartitionCount < 1) fail(ORACLE_ERRORS.ORA_14152);
       const wanted = partitioning.partitions.length > 0 ? partitioning.partitions.length : (partitioning.hashPartitionCount ?? 1);
       const named = partitioning.partitions;
       partitioning.partitions = [];
@@ -179,11 +183,13 @@ export class PartitionAdmin {
       return;
     }
     let previous: PartitionBound[] | null = null;
+    let previousName = '';
     for (const partition of partitioning.partitions) {
       if (partitioning.type === 'RANGE' && previous && partition.bounds && compareBounds(partition.bounds, previous) <= 0) {
-        fail(ORACLE_ERRORS.ORA_14037, partition.name);
+        fail(ORACLE_ERRORS.ORA_14037, previousName);
       }
       previous = partition.bounds ?? null;
+      previousName = partition.name;
       this.describe(meta, partition);
     }
   }
