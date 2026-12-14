@@ -503,6 +503,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     case '00978': return nthMatch(sql, /\b[A-Za-z_]\w*\s*\(/g, 2);
     case '01785': return afterKeyword(sql, /\border\s+by\s+(?:[^,;]*,\s*)*?(\d+)\s*(?:asc|desc|nulls|,|;|$)/i);
     case '01791': return afterKeyword(sql, /\border\s+by\s+(\S+)/i);
+    case '01786': return nthMatch(sql, /\bfor\s+update\b/gi, 1);
     case '01427': return afterKeyword(sql, /\(\s*(select\b)/i);
     case '12081': return afterKeyword(sql, /^\s*(?:insert\s+into|update|delete(?:\s+from)?|merge\s+into)\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '02293': return afterKeyword(sql, /\bconstraint\s+("?[A-Za-z][\w$#]*"?)/i);

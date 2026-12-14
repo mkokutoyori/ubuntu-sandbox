@@ -1,0 +1,163 @@
+
+Table created.
+
+## block
+
+PL/SQL procedure successfully completed.
+
+Commit complete.
+## exec
+
+PL/SQL procedure successfully completed.
+
+Commit complete.
+## call
+
+Procedure created.
+
+
+Call completed.
+
+## feedback 6
+
+1 row created.
+
+Commit complete.
+## feedback 1
+
+1 row created.
+
+Commit complete.
+## failed block
+begin insert into ac67c values ('x'); end;
+*
+ERROR at line 1:
+ORA-01722: unable to convert string value containing 'x' to a number:
+ORA-03302: (ORA-01722 details) invalid string value: x
+ORA-06512: at line 1
+Help: https://docs.oracle.com/error-help/db/ora-01722/
+
+
+## pending then set autocommit on
+
+1 row created.
+
+
+Rollback complete.
+
+
+  COUNT(*)
+----------
+         4
+
+1 row selected.
+
+## savepoint
+
+1 row created.
+
+
+Savepoint created.
+
+
+1 row created.
+
+
+Rollback complete.
+
+
+1 row created.
+
+
+1 row created.
+
+
+Rollback complete.
+
+
+  COUNT(*)
+----------
+         4
+
+1 row selected.
+
+## call counts?
+
+1 row created.
+
+
+Call completed.
+
+
+Rollback complete.
+
+
+  COUNT(*)
+----------
+         4
+
+1 row selected.
+
+## select for update counts?
+
+1 row created.
+
+
+         A
+----------
+         1
+
+1 row selected.
+
+
+Rollback complete.
+
+
+  COUNT(*)
+----------
+         4
+
+1 row selected.
+
+## lock table counts?
+
+1 row created.
+
+
+Table(s) Locked.
+
+
+Rollback complete.
+
+
+  COUNT(*)
+----------
+         4
+
+1 row selected.
+
+## connect resets?
+
+1 row created.
+
+AUTOCOMMIT ON for every 2 DML statements
+
+1 row created.
+
+Commit complete.
+
+Rollback complete.
+
+
+  COUNT(*)
+----------
+         6
+
+1 row selected.
+
+
+Table dropped.
+
+
+Procedure dropped.
+

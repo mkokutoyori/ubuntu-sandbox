@@ -1,0 +1,26 @@
+autocommit IMMEDIATE
+autocommit IMMEDIATE
+autocommit IMMEDIATE
+autocommit OFF
+AUTOCOMMIT ON for every 10 DML statements
+SP2-0267: autocommit option -1 out of range (0 through 2000000000)
+Help: https://docs.oracle.com/error-help/db/sp2-0267/
+AUTOCOMMIT ON for every 10 DML statements
+AUTOCOMMIT ON for every 2000000000 DML statements
+SP2-0267: autocommit option 2000000001 out of range (0 through 2000000000)
+Help: https://docs.oracle.com/error-help/db/sp2-0267/
+AUTOCOMMIT ON for every 2000000000 DML statements
+SP2-0158: unknown SET autocommit option "abc"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+Usage: SET AUTO[COMMIT] { OFF | ON | IMM[EDIATE] | n }
+AUTOCOMMIT ON for every 2000000000 DML statements
+autocommit OFF
+SP2-0281: autocommit missing set option
+Help: https://docs.oracle.com/error-help/db/sp2-0281/
+Usage: SET AUTO[COMMIT] { OFF | ON | IMM[EDIATE] | n }
+autocommit OFF
+SP2-0158: unknown SET option "extra"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+AUTOCOMMIT ON for every 5 DML statements
+autocommit IMMEDIATE
+autocommit IMMEDIATE
