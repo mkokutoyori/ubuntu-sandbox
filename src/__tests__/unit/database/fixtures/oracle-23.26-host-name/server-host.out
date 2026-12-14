@@ -1,0 +1,63 @@
+
+HOST_NAME
+--------------------
+053d65bd3d7c
+
+1 row selected.
+
+
+SERVER_HOST
+--------------------
+053d65bd3d7c
+
+1 row selected.
+
+
+MACHINE 	     PROGRAM				TERMINAL   TYPE
+-------------------- ---------------------------------- ---------- ----------
+053d65bd3d7c	     oracle@053d65bd3d7c (PMON) 	UNKNOWN    BACKGROUND
+
+1 row selected.
+
+
+PROGRAM 			   TERMINAL   PNAME
+---------------------------------- ---------- -----
+oracle@053d65bd3d7c (PMON)	   UNKNOWN    PMON
+
+1 row selected.
+
+
+PROGRAM 			   TERMINAL
+---------------------------------- ----------
+oracle@053d65bd3d7c (TNS V1-V3)    UNKNOWN
+
+1 row selected.
+
+
+HOST_NAME	     PLATFORM_NAME
+-------------------- -----------------------------------------------------------------------------------------------------
+053d65bd3d7c	     Linux x86 64-bit
+
+1 row selected.
+
+
+HOST_ID 	     HOST_ADDRESS
+-------------------- --------------------
+053d65bd3d7c	     172.17.0.2
+
+1 row selected.
+
+
+PROGRAM 			   TERMINAL
+---------------------------------- ----------
+oracle@053d65bd3d7c		   UNKNOWN
+
+1 row selected.
+
+
+SERVER_HOST
+--------------------
+053d65bd3d7c
+
+1 row selected.
+

@@ -42,7 +42,7 @@ registerView({
         { name: 'DATABASE_TYPE', dataType: oracleVarchar2(15) },
       ],
       [[
-        1, instance.getParameter('instance_name') ?? instance.config.sid, 'localhost', '19.0.0.0.0', '19.0.0.0.0', instance.getVersionBanner()[1].replace('Version ', ''),
+        1, instance.getParameter('instance_name') ?? instance.config.sid, instance.hostName(), '19.0.0.0.0', '19.0.0.0.0', instance.getVersionBanner()[1].replace('Version ', ''),
         instance.startupTime?.toISOString() ?? null,
         // Real V$INSTANCE.STATUS values: STARTED (nomount) / MOUNTED / OPEN.
         instance.state === 'NOMOUNT' ? 'STARTED'

@@ -49,7 +49,7 @@ function buildAlertView(name: string) {
           const level = /ORA-|error|ERROR/.test(line) ? 1 : /WARN|warning/.test(line) ? 16 : 32;
           return [
             ts, ts,
-            'oracle.com', 'rdbms', 'localhost', '127.0.0.1',
+            'oracle.com', 'rdbms', instance.hostName(), instance.hostAddress(),
             1, level, '', 'Default', '', '',
             '1000', '1', 'SYS', instance.config.sid, '', '', '', '', '', 0,
             line, '',

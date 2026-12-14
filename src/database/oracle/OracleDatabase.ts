@@ -211,7 +211,7 @@ export class OracleDatabase implements SqlCommandHost {
       dbName,
       dbUniqueName: this.instance.getParameter('db_unique_name') ?? dbName,
       dbDomain: this.instance.getParameter('db_domain') ?? 'localdomain',
-      serverHost: this.instance.getParameter('server_host') ?? 'localhost',
+      serverHost: this.instance.hostName(),
     };
   }
 

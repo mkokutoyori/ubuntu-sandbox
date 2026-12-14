@@ -34,6 +34,8 @@ import { resolveRacMembership, joinOrCreateCluster, resetRacClusterRegistry } fr
 import { attachRacCssAgent, _resetRacCssAgentAttachments } from '@/database/oracle/rac/RacCssAgent';
 import { attachRacCacheFusionAgent, _resetRacCacheFusionAgentAttachments } from '@/database/oracle/rac/RacCacheFusionAgent';
 import { DEFAULT_HOST_CLOCK, type OracleHostClock } from '@/database/oracle/time/OracleHostClock';
+import type { OracleHostIdentity } from '@/database/oracle/OracleInstance';
+import { IPAddress } from '@/network/core/types';
 
 const detachedOracleBuses: Map<string, IEventBus> = new Map();
 
@@ -91,6 +93,7 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
     db.instance.setDeviceId(deviceId);
     const clock = hostClockOf(dev);
     if (clock !== null) db.instance.setHostClock(clock);
+    if (dev) db.instance.setHostIdentity(() => hostIdentityOf(deviceId));
     db.instance.setRecoveryAreaReclaimProbe(() => {
       const snapshot = DeviceCatalogRegistry.get(deviceId).listAll();
       if (snapshot.ok === false) return 0;
@@ -327,6 +330,15 @@ export interface SqlPlusSessionOptions {
   readonly silent?: boolean;
   readonly restrictLevel?: SqlPlusRestrictLevel;
   readonly environment?: (name: string) => string | undefined;
+}
+
+function hostIdentityOf(deviceId: string): OracleHostIdentity {
+  const device = EquipmentRegistry.getInstance().getById(deviceId) as unknown as { getHostname?: () => string } | null;
+  const address = primaryIpv4(device);
+  return {
+    hostName: device?.getHostname?.() ?? 'localhost',
+    address: address === undefined ? null : new IPAddress(address),
+  };
 }
 
 function hostClockOf(device: unknown): OracleHostClock | null {

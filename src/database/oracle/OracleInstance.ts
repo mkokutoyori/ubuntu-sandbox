@@ -41,6 +41,7 @@ import { ExternalTableRegistry } from './metadata/ExternalTableRegistry';
 import { UserActivityTracker } from './security/audit/UserActivityTracker';
 import { SystemTriggerRegistry } from './triggers/SystemTriggerRegistry';
 import { SystemTriggerExecutor } from './triggers/SystemTriggerExecutor';
+import type { IPAddress } from '@/network/core/types';
 import { WaitEventEngine } from './wait/WaitEventEngine';
 import { ResourceManager } from './resource/ResourceManager';
 import { AwrSnapshotManager } from './awr/AwrSnapshotManager';
@@ -68,6 +69,13 @@ export interface DatabaseIncarnation {
 }
 
 export type InstanceState = 'SHUTDOWN' | 'NOMOUNT' | 'MOUNT' | 'OPEN';
+
+export interface OracleHostIdentity {
+  readonly hostName: string;
+  readonly address: IPAddress | null;
+}
+
+const LOOPBACK_HOST: OracleHostIdentity = { hostName: 'localhost', address: null };
 
 export interface BackgroundProcess {
   name: string;
@@ -380,6 +388,20 @@ export class OracleInstance {
 
   setHostClock(clock: OracleHostClock): void {
     this._hostClock = clock;
+  }
+
+  private _hostIdentity: () => OracleHostIdentity = () => LOOPBACK_HOST;
+
+  setHostIdentity(identity: () => OracleHostIdentity): void {
+    this._hostIdentity = identity;
+  }
+
+  hostName(): string {
+    return this._hostIdentity().hostName;
+  }
+
+  hostAddress(): string {
+    return this._hostIdentity().address?.toString() ?? '127.0.0.1';
   }
 
   private atHostTime<T>(run: () => T): T {
