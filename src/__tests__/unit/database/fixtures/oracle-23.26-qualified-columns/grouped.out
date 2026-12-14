@@ -1,0 +1,62 @@
+
+Session altered.
+
+
+Table created.
+
+
+1 row created.
+
+
+NAME	     COUNT(*)
+---------- ----------
+a		    1
+
+1 row selected.
+
+
+NAME	   COUNT(U.N)
+---------- ----------
+a		    1
+
+1 row selected.
+
+
+NAME		    N
+---------- ----------
+a		    1
+
+1 row selected.
+
+
+NAME		TOTAL
+---------- ----------
+a		    1
+
+1 row selected.
+
+
+  COUNT(*)	    N
+---------- ----------
+	 1	    1
+
+1 row selected.
+
+
+NAME
+----------
+a
+
+
+2 rows selected.
+
+
+NAME		    N
+---------- ----------
+a		    1
+
+1 row selected.
+
+
+Table dropped.
+

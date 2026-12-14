@@ -3612,6 +3612,11 @@ export class OracleExecutor extends BaseExecutor {
     return queryResult(resultColumns, [row]);
   }
 
+  private identifierHeading(expr: IdentifierExpr, columns: StorageColMeta[]): string {
+    const index = this.resolveColumnIndex(expr, columns);
+    return index >= 0 && !columns[index].name.startsWith('__CONNECT_BY') ? columns[index].name : expr.name.toUpperCase();
+  }
+
   private projectGroupedRows(
     groups: GroupBucket[],
     columns: StorageColMeta[],
@@ -3623,7 +3628,7 @@ export class OracleExecutor extends BaseExecutor {
     // Build column metadata from first call
     for (const item of stmt.columns) {
       const text = this.exprToString(item.expr);
-      const name = item.alias || (item.expr.type === 'Identifier' ? text.toUpperCase() : (item.sourceText ?? text).toUpperCase());
+      const name = item.alias || (item.expr.type === 'Identifier' ? this.identifierHeading(item.expr, columns) : (item.sourceText ?? text).toUpperCase());
       resultColumns.push({ name, dataType: this.selectItemType(item.expr, columns) });
     }
 
@@ -4732,7 +4737,7 @@ export class OracleExecutor extends BaseExecutor {
     }
   }
 
-  private lastUnresolvedColumn(table: import('../engine/parser/ASTNode').TableRef | undefined, expressions: readonly unknown[], extraNames: ReadonlyArray<{ name: string; offset: number }> = [], aliases: ReadonlySet<string> = new Set()): void {
+  private lastUnresolvedColumn(table: import('../engine/parser/ASTNode').TableRef | undefined, expressions: readonly unknown[], extraNames: ReadonlyArray<{ name: string; offset: number; display?: string }> = [], aliases: ReadonlySet<string> = new Set()): void {
     if (table === undefined || table.inlineQuery !== undefined || table.dbLink !== undefined || table.pivot !== undefined) return;
     const known = this.relationColumnNames(table);
     if (known === null) return;
@@ -4761,9 +4766,24 @@ export class OracleExecutor extends BaseExecutor {
     };
     visit(expressions);
     if (complex) return;
-    for (const extra of extraNames) if (!known.has(extra.name.toUpperCase())) consider(extra.name.toUpperCase(), extra.offset, extra.name.toUpperCase());
+    for (const extra of extraNames) if (!known.has(extra.name.toUpperCase())) consider(extra.name.toUpperCase(), extra.offset, extra.display ?? extra.name.toUpperCase());
     const found = last as { name: string; offset: number; display: string } | undefined;
     if (found !== undefined) throw this.positionedFailure(found.offset, ORACLE_ERRORS.ORA_00904, found.display);
+  }
+
+  private assignmentTargetName(assignment: import('../engine/parser/ASTNode').Assignment): string {
+    return [...(assignment.qualifier === undefined ? [] : assignment.qualifier.split('.')), assignment.column].map(part => part.toUpperCase()).join('"."');
+  }
+
+  private requireAssignmentTargets(assignments: readonly import('../engine/parser/ASTNode').Assignment[], table: import('../engine/parser/ASTNode').TableRef): void {
+    const owner = (table.alias ?? table.name).toUpperCase();
+    const schema = (table.schema ?? this.context.currentSchema).toUpperCase();
+    for (const assignment of assignments) {
+      if (assignment.qualifier === undefined) continue;
+      const parts = assignment.qualifier.toUpperCase().split('.');
+      if (parts.length === 1 ? parts[0] === owner : parts[0] === schema && parts[1] === owner) continue;
+      throw this.positionedFailure(assignment.position.offset, ORACLE_ERRORS.ORA_00904, this.assignmentTargetName(assignment));
+    }
   }
 
   private requireDmlColumnNames(stmt: InsertStatement | UpdateStatement | DeleteStatement): void {
@@ -4773,8 +4793,8 @@ export class OracleExecutor extends BaseExecutor {
       return;
     }
     if (stmt.type === 'UpdateStatement') {
-      const setStart = Math.max(0, this._lastSqlText.search(/\bset\b/i));
-      this.lastUnresolvedColumn(stmt.table, [stmt.assignments.map(assignment => assignment.value), stmt.where], stmt.assignments.flatMap(assignment => { const offset = this.offsetOfWord(assignment.column, setStart); return offset === null ? [] : [{ name: assignment.column, offset }]; }));
+      this.requireAssignmentTargets(stmt.assignments, stmt.table);
+      this.lastUnresolvedColumn(stmt.table, [stmt.assignments.map(assignment => assignment.value), stmt.where], stmt.assignments.map(assignment => ({ name: assignment.column, offset: assignment.position.offset, display: this.assignmentTargetName(assignment) })));
       return;
     }
     this.lastUnresolvedColumn(stmt.table, [stmt.where]);
@@ -4844,6 +4864,7 @@ export class OracleExecutor extends BaseExecutor {
 
   private validateMergeAssignments(stmt: MergeStatement, targetMeta: TableMeta, targetAlias: string, sourceCols: StorageColMeta[]): void {
     const assignments = stmt.whenMatched?.assignments ?? [];
+    this.requireAssignmentTargets(assignments, stmt.target);
     const sourceNames = new Set(sourceCols.map(c => c.name.toUpperCase()));
     const targetNames = new Set(targetMeta.columns.map(c => c.name.toUpperCase()));
     const updated = new Set(assignments.map(a => a.column.toUpperCase()));
@@ -4873,9 +4894,7 @@ export class OracleExecutor extends BaseExecutor {
       if (supplied < wanted) throw oracleFailure(ORACLE_ERRORS.ORA_00947);
     }
     for (const assign of assignments) {
-      if (!targetNames.has(assign.column.toUpperCase())) {
-        throw oracleFailure(ORACLE_ERRORS.ORA_00904, assign.qualifier !== undefined ? `${assign.qualifier.toUpperCase()}"."${assign.column.toUpperCase()}` : assign.column.toUpperCase());
-      }
+      if (!targetNames.has(assign.column.toUpperCase())) throw this.positionedFailure(assign.position.offset, ORACLE_ERRORS.ORA_00904, this.assignmentTargetName(assign));
     }
   }
 
@@ -9090,7 +9109,7 @@ export class OracleExecutor extends BaseExecutor {
       } else if (item.expr.type === 'Identifier') {
         const colIdx = this.resolveColumnIndex(item.expr, columns);
         if (colIdx >= 0) {
-          result.push({ name: columns[colIdx].name.startsWith('__CONNECT_BY') ? item.expr.name.toUpperCase() : columns[colIdx].name, alias: item.alias, colIndex: colIdx, dataType: columns[colIdx].dataType });
+          result.push({ name: this.identifierHeading(item.expr, columns), alias: item.alias, colIndex: colIdx, dataType: columns[colIdx].dataType });
         } else {
           const name = item.expr.name.toUpperCase();
           const table = (item.expr as IdentifierExpr).table?.toUpperCase();

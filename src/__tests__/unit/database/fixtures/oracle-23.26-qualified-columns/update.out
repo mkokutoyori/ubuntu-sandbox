@@ -1,0 +1,79 @@
+
+Session altered.
+
+
+Table created.
+
+
+1 row created.
+
+
+1 row updated.
+
+
+1 row updated.
+
+
+1 row updated.
+
+
+1 row updated.
+
+
+1 row updated.
+
+update t78 u set t78.n = 8
+                 *
+ERROR at line 1:
+ORA-00904: "T78"."N": invalid identifier
+Help: https://docs.oracle.com/error-help/db/ora-00904/
+
+
+update t78 u set x.n = 9
+                 *
+ERROR at line 1:
+ORA-00904: "X"."N": invalid identifier
+Help: https://docs.oracle.com/error-help/db/ora-00904/
+
+
+update t78 set system.t78.n = 10
+               *
+ERROR at line 1:
+ORA-00904: "SYSTEM"."T78"."N": invalid identifier
+Help: https://docs.oracle.com/error-help/db/ora-00904/
+
+
+
+1 row updated.
+
+update t78 u set u.nosuch = 12
+                 *
+ERROR at line 1:
+ORA-00904: "U"."NOSUCH": invalid identifier
+Help: https://docs.oracle.com/error-help/db/ora-00904/
+
+
+update t78 u set (u.n, x.name) = (select 13, 'c' from dual)
+                       *
+ERROR at line 1:
+ORA-00904: "X"."NAME": invalid identifier
+Help: https://docs.oracle.com/error-help/db/ora-00904/
+
+
+update t78 u set u.n = 14, t78.name = 'd'
+                           *
+ERROR at line 1:
+ORA-00904: "T78"."NAME": invalid identifier
+Help: https://docs.oracle.com/error-help/db/ora-00904/
+
+
+
+NAME		    N	      QN
+---------- ---------- ----------
+b		   11	       7
+
+1 row selected.
+
+
+Table dropped.
+
