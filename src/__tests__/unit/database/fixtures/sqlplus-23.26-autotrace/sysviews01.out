@@ -1,0 +1,59 @@
+
+NAME
+----------------------------------------------------------------
+redo size
+
+
+USERNAME
+--------------------------------------------------------------------------------
+SYS
+
+
+  COUNT(*)
+----------
+         0
+
+
+  COUNT(*)
+----------
+         1
+
+
+Session altered.
+
+
+User created.
+
+
+Grant succeeded.
+
+
+  COUNT(*)
+----------
+         0
+
+
+USERNAME
+--------------------------------------------------------------------------------
+U70
+
+select name from sys.v_$statname where name = 'redo size'
+                     *
+ERROR at line 1:
+ORA-00942: table or view "SYS"."V_$STATNAME" does not exist
+Help: https://docs.oracle.com/error-help/db/ora-00942/
+
+
+select username from sys.dba_users where username = 'SYS'
+                         *
+ERROR at line 1:
+ORA-00942: table or view "SYS"."DBA_USERS" does not exist
+Help: https://docs.oracle.com/error-help/db/ora-00942/
+
+
+
+Session altered.
+
+
+User dropped.
+

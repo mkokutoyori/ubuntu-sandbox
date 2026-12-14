@@ -332,6 +332,9 @@ export interface DependentsScope {
   unitOwners?: readonly string[];
 }
 
+const SYS_OWNED_DICTIONARY_VIEW = /^(?:(?:DBA|ALL|USER)_[A-Z0-9_#]+|G?V_\$[A-Z0-9_#]+)$/;
+const FIXED_VIEW = /^G?V\$/;
+
 export class OracleCatalog extends BaseCatalog {
   private storage: OracleStorage;
   private instance: OracleInstance;
@@ -1830,7 +1833,13 @@ export class OracleCatalog extends BaseCatalog {
     if (upper === 'TAB' || upper === 'CAT') return this.queryTabCat(currentUser, upper === 'CAT');
 
     // SYS internal tables (SYS.OBJ$, SYS.TAB$, etc.)
-    if (upper.startsWith('SYS.')) return withRealColumnTypes(upper, this.querySysInternal(upper.substring(4)));
+    if (upper.startsWith('SYS.')) {
+      const owned = upper.substring(4);
+      if (SYS_OWNED_DICTIONARY_VIEW.test(owned) || (currentUser.toUpperCase() === 'SYS' && FIXED_VIEW.test(owned))) {
+        return this.queryCatalogView(owned, currentUser, enabledRoles, instanceOverride);
+      }
+      return withRealColumnTypes(upper, this.querySysInternal(owned));
+    }
 
     // Generic catalog views registered by `views/*.ts` (PRODUCT_COMPONENT_VERSION,
     // NLS_DATABASE_PARAMETERS, UNIFIED_AUDIT_TRAIL, …).

@@ -1,3 +1,5 @@
+import { encodeData } from './NsPacket';
+
 const CORPS = { encode: new TextEncoder(), decode: new TextDecoder() };
 
 export enum OracleNetCallId {
@@ -157,6 +159,15 @@ export function encodeResponse(response: OracleNetResponse): Uint8Array {
   out[0] = response.status;
   out.set(body, 1);
   return out;
+}
+
+export interface OracleNetTraffic {
+  readonly received: number;
+  readonly sent: number;
+}
+
+export function oracleNetTraffic(request: Uint8Array, response: Uint8Array): OracleNetTraffic {
+  return { received: encodeData(request).length, sent: encodeData(response).length };
 }
 
 export function decodeResponse(payload: Uint8Array): OracleNetResponse | null {

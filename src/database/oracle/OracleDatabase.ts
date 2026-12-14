@@ -34,7 +34,7 @@ import { FgaManager } from './security/audit/fga/FgaManager';
 import { AuditManagement } from './security/audit/management/AuditManagement';
 import { OracleExecutor } from './OracleExecutor';
 import {
-  LocalDbLinkSession, WireDbLinkSession, type DbLinkSession,
+  openDbLinkSession, type DbLinkSession,
 } from './DbLinkSession';
 import type { OracleNetSession } from '@/network/oracle-net/OracleNetClient';
 import { SecurityEngine } from './security/SecurityEngine';
@@ -1782,9 +1782,7 @@ export class OracleDatabase implements SqlCommandHost {
     if (res.ok === false) throw new Error(res.error);
     const username = link.username ?? currentUser;
     const password = link.password ?? '';
-    return res.session
-      ? WireDbLinkSession.open(res.session, username, password, DEFAULT_OS_CONTEXT)
-      : new LocalDbLinkSession(res.db, username, password, DEFAULT_OS_CONTEXT);
+    return openDbLinkSession(res, username, password, DEFAULT_OS_CONTEXT);
   }
 
   fetchDbLinkRows(
