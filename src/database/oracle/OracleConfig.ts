@@ -427,6 +427,7 @@ export const ORACLE_ERRORS = {
   /** TNS: could not resolve the connect identifier */
   ORA_12538: 'ORA-12538: TNS:no such protocol adapter',
   ORA_12154: 'ORA-12154: TNS:could not resolve the connect identifier specified',
+  ORA_12154_ALIAS: 'ORA-12154: Cannot connect to database. Cannot find alias %s in %s.\nHelp: https://docs.oracle.com/error-help/db/ora-12154/',
   /** TNS: connect timeout */
   ORA_12170: 'ORA-12170: TNS:Connect timeout occurred',
   ORA_28759: 'ORA-28759: failure to open file',
