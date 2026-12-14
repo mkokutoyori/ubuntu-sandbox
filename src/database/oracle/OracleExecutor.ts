@@ -7725,6 +7725,10 @@ export class OracleExecutor extends BaseExecutor {
     const onView = this.storage.viewExists(draft.tableSchema, draft.tableName);
     if (draft.timing === 'INSTEAD OF' && !onView) this.refuse(ORACLE_ERRORS.ORA_25002);
     if (draft.timing !== 'INSTEAD OF' && onView) this.refuse(ORACLE_ERRORS.ORA_25001);
+    const bodyWithoutStrings = draft.body.replace(/'(?:[^']|'')*'/g, "''");
+    if (!draft.forEachRow && draft.timing !== 'INSTEAD OF' && /:\s*(?:new|old)\s*\./i.test(bodyWithoutStrings)) this.refuse(ORACLE_ERRORS.ORA_04082);
+    if (draft.forEachRow && /:\s*old\s*\.\s*\w+\s*:=/i.test(bodyWithoutStrings)) this.refuse(ORACLE_ERRORS.ORA_04085);
+    if (draft.forEachRow && draft.timing === 'AFTER' && /:\s*new\s*\.\s*\w+\s*:=/i.test(bodyWithoutStrings)) this.refuse(ORACLE_ERRORS.ORA_04084);
     const written = draft.sourceText;
     const header = written === undefined ? undefined
       : /\bTRIGGER\s+([\s\S]*?)(?=\s+(?:REFERENCING|FOLLOWS|ENABLE|DISABLE|WHEN|DECLARE|BEGIN|CALL)\b|$)/i.exec(written)?.[1].replace(/\s+/g, ' ').trim();

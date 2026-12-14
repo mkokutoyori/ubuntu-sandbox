@@ -2870,6 +2870,7 @@ export class OracleDatabase implements SqlCommandHost {
       const timing = sys[3].toUpperCase() as 'BEFORE' | 'AFTER';
       const event = sys[4].toUpperCase() as import('./triggers/SystemTrigger').TriggerEvent;
       const scope = sys[5].toUpperCase() === 'DATABASE' ? 'DATABASE' : 'SCHEMA';
+      if (scope === 'DATABASE' && !this.securityEngine.privileges.hasSystemPrivilege((executor.getContext().currentUser ?? 'SYS').toUpperCase(), 'ADMINISTER DATABASE TRIGGER')) throw oracleFailure(ORACLE_ERRORS.ORA_01031);
       const scopeSchema = scope === 'SCHEMA' ? (sys[6] ?? owner).toUpperCase() : null;
       const body = (sys[7] || '').trim();
       this.instance.systemTriggers.register(new SystemTrigger({

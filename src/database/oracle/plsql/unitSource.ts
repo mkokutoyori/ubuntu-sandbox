@@ -131,6 +131,15 @@ export function staticSqlErrors(program: Block, sourceLines: readonly string[], 
     const statementStart = cursor + found.index;
     cursor = statementStart + found[0].length;
     sql = sql.replace(/\u0000FROM/, 'FROM');
+    const cursorAttribute = /\bSQL\s*(%)\s*(?:ROWCOUNT|FOUND|NOTFOUND|ISOPEN|BULK_ROWCOUNT)\b/i.exec(found[0]);
+    if (cursorAttribute !== null) {
+      const statement = positionOf(statementStart, lineStarts);
+      errors.push(
+        { ...positionOf(statementStart + cursorAttribute.index + cursorAttribute[0].indexOf('%'), lineStarts), text: 'PL/SQL: ORA-00911: invalid character', statement },
+        { ...statement, text: 'PL/SQL: SQL Statement ignored', statement },
+      );
+      continue;
+    }
     const references = relationReferences(found[0]);
     const missing = references.find(reference => !relationExists.exists(reference.qualifier, reference.name));
     if (missing !== undefined) {

@@ -12,7 +12,7 @@ Errors for TRIGGER T66:
 
 LINE/COL ERROR
 -------- -----------------------------------------------------------------
-1/7      PLS-00049: bad bind variable 'NEW.A'
+1/7      PLS-00049: bad bind variable 'NEW.ZZ'
 Errors for PROCEDURE T66:
 
 LINE/COL ERROR
@@ -48,7 +48,7 @@ T66        PROCEDURE             1         24
 PL/SQL: Statement ignored
 
 T66        TRIGGER               1          7
-PLS-00049: bad bind variable 'NEW.A'
+PLS-00049: bad bind variable 'NEW.ZZ'
 
 ## dropping an object drops its errors
 
