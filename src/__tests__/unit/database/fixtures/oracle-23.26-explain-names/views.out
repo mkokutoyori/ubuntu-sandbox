@@ -1,0 +1,146 @@
+
+Session altered.
+
+
+User created.
+
+
+User created.
+
+
+User created.
+
+
+User created.
+
+
+Grant succeeded.
+
+
+Grant succeeded.
+
+
+Table created.
+
+
+1 row created.
+
+
+Commit complete.
+
+
+View created.
+
+
+View created.
+
+
+Grant succeeded.
+
+
+Grant succeeded.
+
+
+Grant succeeded.
+
+
+Grant succeeded.
+
+
+Grant succeeded.
+
+explain plan for select a from u75a.v75
+                                    *
+ERROR at line 1:
+ORA-01039: insufficient privileges on underlying objects of the view
+Help: https://docs.oracle.com/error-help/db/ora-01039/
+
+
+select a from u75a.v75
+                   *
+ERROR at line 1:
+ORA-00942: table or view "U75A"."V75" does not exist
+Help: https://docs.oracle.com/error-help/db/ora-00942/
+
+
+
+Explained.
+
+explain plan for insert into u75a.v75 values (1)
+                                  *
+ERROR at line 1:
+ORA-41900: missing INSERT privilege on "U75A"."T75"
+Help: https://docs.oracle.com/error-help/db/ora-41900/
+
+
+explain plan for select a from u75a.v2
+                                    *
+ERROR at line 1:
+ORA-00942: table or view "U75A"."V2" does not exist
+Help: https://docs.oracle.com/error-help/db/ora-00942/
+
+
+explain plan for select a from u75a.v2
+                                    *
+ERROR at line 1:
+ORA-41900: missing READ privilege on "U75A"."T75"
+Help: https://docs.oracle.com/error-help/db/ora-41900/
+
+
+explain plan for select a from u75a.v75
+                                    *
+ERROR at line 1:
+ORA-41900: missing READ privilege on "U75A"."T75"
+Help: https://docs.oracle.com/error-help/db/ora-41900/
+
+
+explain plan for select a from u75a.v75 where a in (select a from u75a.v2)
+                                    *
+ERROR at line 1:
+ORA-41900: missing READ privilege on "U75A"."T75"
+Help: https://docs.oracle.com/error-help/db/ora-41900/
+
+
+
+	 A
+----------
+	 1
+
+1 row selected.
+
+explain plan for select a from (select a from u75a.v75)
+                                                   *
+ERROR at line 1:
+ORA-41900: missing READ privilege on "U75A"."T75"
+Help: https://docs.oracle.com/error-help/db/ora-41900/
+
+
+explain plan for with q as (select a from u75a.v75) select a from q
+                                               *
+ERROR at line 1:
+ORA-41900: missing READ privilege on "U75A"."T75"
+Help: https://docs.oracle.com/error-help/db/ora-41900/
+
+
+explain plan for select a from u75a.t75
+                                    *
+ERROR at line 1:
+ORA-41900: missing READ privilege on "U75A"."T75"
+Help: https://docs.oracle.com/error-help/db/ora-41900/
+
+
+
+Session altered.
+
+
+User dropped.
+
+
+User dropped.
+
+
+User dropped.
+
+
+User dropped.
+

@@ -67,7 +67,7 @@ import { jsonArrayText, jsonObjectText, jsonAggregateNullHandling } from './func
 import { followSynonyms, isRelation, type ObjectName } from './naming/SynonymResolution';
 import { makeSqlId } from './views/sqlId';
 import { TransactionManager } from './transaction/TransactionManager';
-import { PrivilegeEnforcer } from './security/PrivilegeEnforcer';
+import { PrivilegeEnforcer, type DmlOperation } from './security/PrivilegeEnforcer';
 import { collectSelectColumnUsage, collectExpressionColumns, BARE_STAR, type SelectColumnUsage } from './security/SelectColumnUsage';
 import type { FgaPolicy } from './OracleCatalog';
 import { resolveRlsPredicate, type RlsHost, type RlsOperation, type RlsPolicyRecord, type ReferencedColumns } from './security/RlsPredicateApplier';
@@ -3064,23 +3064,10 @@ export class OracleExecutor extends BaseExecutor {
     // content (read-on-query). No-op for ordinary tables.
     this.commandHost?.reloadExternalTable(schema, tableName, this.context.currentUser);
 
-    // Check if it's a view first
-    const viewMeta = this.storage.getViewMeta(schema, tableName);
-    if (viewMeta) {
-      return this.loadView(viewMeta, alias || tableName);
-    }
-
-    // Catalog dictionary views (DBA_*, ALL_*, USER_*, V$*, GV$*,
-    // UNIFIED_AUDIT_TRAIL, SYS.OBJ$, …). They are materialised as
-    // virtual row sources here so the rest of the SELECT pipeline
-    // (JOIN, GROUP BY, aggregates, HAVING, ORDER BY) can operate on
-    // them exactly like a real table.
-    const catalogName = ref.schema?.toUpperCase() === 'SYS' ? `SYS.${tableName}` : tableName;
-    const session = this.context.session as
-      { getEnabledRoles?: () => ReadonlySet<string> | null; nls?: import('./nls/NlsSettings').NlsSettings } | undefined;
-    const catalogResult = (this.catalog as OracleCatalog).withQuerySession({ nls: session?.nls, sid: this.boundSid || undefined }, () => (this.catalog as OracleCatalog).queryCatalogView(
-      catalogName, this.context.currentUser, session?.getEnabledRoles?.() ?? null, this.instance));
-    if (catalogResult && catalogResult.isQuery) {
+    const relation = this.requireRelationAccess(ref, schema, tableName, 'SELECT');
+    if (relation.kind === 'view') return this.loadView(relation.view, alias || tableName);
+    if (relation.kind === 'catalog') {
+      const catalogResult = relation.result;
       const prefix = alias || tableName;
       const columns: StorageColMeta[] = catalogResult.columns.map((c, i) => ({
         name: c.name,
@@ -3092,10 +3079,8 @@ export class OracleExecutor extends BaseExecutor {
       return { rows, columns };
     }
 
-    const meta = this.requireTableMeta(schema, tableName);
+    const meta = relation.meta;
     this.requireTablespaceOnline(schema, tableName);
-    // Cross-schema read requires SELECT privilege (or SELECT ANY TABLE)
-    this.privileges.requireObjectAccess(schema, tableName, 'SELECT');
     let storageRows = this.txn.visibleRows(schema, tableName) ?? this.storage.getRows(schema, tableName);
     if (ref.asOf) {
       storageRows = this.flashbackRowsAt(schema, tableName, ref.asOf, ref.position?.offset) ?? storageRows;
@@ -3126,6 +3111,30 @@ export class OracleExecutor extends BaseExecutor {
       return { rows: rows.map((row, index) => [...row, encodeRowid(dataObjectId, serialOf(tableKey, storageRows[index]))] as StorageRow), columns };
     }
     return { rows, columns };
+  }
+
+  private catalogNameOf(ref: import('../engine/parser/ASTNode').TableRef, name: string): string {
+    return ref.schema?.toUpperCase() === 'SYS' ? `SYS.${name}` : name;
+  }
+
+  private requireRelationAccess(ref: import('../engine/parser/ASTNode').TableRef, schema: string, name: string, operation: DmlOperation):
+    { kind: 'view'; view: import('../engine/storage/BaseStorage').ViewMeta } | { kind: 'catalog'; result: ResultSet & { isQuery?: boolean } } | { kind: 'table'; meta: TableMeta } {
+    const view = this.storage.getViewMeta(schema, name);
+    if (view) {
+      this.privileges.requireObjectAccess(schema, name, operation);
+      return { kind: 'view', view };
+    }
+    if (operation === 'SELECT') {
+      const catalogName = this.catalogNameOf(ref, name);
+      const session = this.context.session as
+        { getEnabledRoles?: () => ReadonlySet<string> | null; nls?: import('./nls/NlsSettings').NlsSettings } | undefined;
+      const result = (this.catalog as OracleCatalog).withQuerySession({ nls: session?.nls, sid: this.boundSid || undefined }, () => (this.catalog as OracleCatalog).queryCatalogView(
+        catalogName, this.context.currentUser, session?.getEnabledRoles?.() ?? null, this.instance));
+      if (result && result.isQuery) return { kind: 'catalog', result };
+    }
+    const meta = this.requireTableMeta(schema, name);
+    this.privileges.requireObjectAccess(schema, name, operation);
+    return { kind: 'table', meta };
   }
 
   private rowidWanted = false;
@@ -4758,6 +4767,20 @@ export class OracleExecutor extends BaseExecutor {
     if (found !== undefined) throw this.positionedFailure(found.offset, ORACLE_ERRORS.ORA_00904, found.display);
   }
 
+  private requireDmlColumnNames(stmt: InsertStatement | UpdateStatement | DeleteStatement): void {
+    if (stmt.type === 'InsertStatement') {
+      const listStart = this._lastSqlText.indexOf('(');
+      if (stmt.columns !== undefined) this.lastUnresolvedColumn(stmt.table, [], stmt.columns.flatMap(column => { const offset = listStart < 0 ? null : this.offsetOfWord(column, listStart); return offset === null ? [] : [{ name: column, offset }]; }));
+      return;
+    }
+    if (stmt.type === 'UpdateStatement') {
+      const setStart = Math.max(0, this._lastSqlText.search(/\bset\b/i));
+      this.lastUnresolvedColumn(stmt.table, [stmt.assignments.map(assignment => assignment.value), stmt.where], stmt.assignments.flatMap(assignment => { const offset = this.offsetOfWord(assignment.column, setStart); return offset === null ? [] : [{ name: assignment.column, offset }]; }));
+      return;
+    }
+    this.lastUnresolvedColumn(stmt.table, [stmt.where]);
+  }
+
   private resolveSelectColumns(statement: SelectStatement): void {
     if (statement.setOp !== undefined || statement.withClause !== undefined || statement.connectBy !== undefined || (statement.joins?.length ?? 0) > 0 || statement.from?.length !== 1 || statement.from[0].type !== 'TableRef') return;
     const aliases = new Set(statement.columns.map(item => (item.alias ?? '').toUpperCase()).filter(alias => alias !== ''));
@@ -5139,7 +5162,27 @@ export class OracleExecutor extends BaseExecutor {
   private insteadOfView(schema: string, name: string, event: 'INSERT' | 'UPDATE' | 'DELETE') {
     const view = this.storage.getViewMeta(schema, name);
     if (!view || this.triggersFor(schema, name, event, 'INSTEAD OF', true).length === 0) return null;
+    this.targetPrivileges(() => this.privileges.requireObjectAccess(schema, name, event));
     return this.loadView(view, name);
+  }
+
+  private viewDmlOwner: string | null = null;
+
+  private targetPrivileges(check: () => void): void {
+    const owner = this.viewDmlOwner;
+    this.viewDmlOwner = null;
+    if (owner === null) check();
+    else this.privileges.actingAs(owner, check);
+  }
+
+  private throughViewAsOwner(schema: string, view: string, operation: 'INSERT' | 'UPDATE' | 'DELETE', filtered: boolean, run: () => ResultSet): ResultSet {
+    this.targetPrivileges(() => {
+      this.privileges.requireObjectAccess(schema, view, operation);
+      if (filtered) this.privileges.requireObjectAccess(schema, view, 'SELECT');
+    });
+    const previous = this.viewDmlOwner;
+    this.viewDmlOwner = schema;
+    try { return run(); } finally { this.viewDmlOwner = previous; }
   }
 
   private requireTablespaceOnline(schema: string, tableName: string): void {
@@ -5372,7 +5415,7 @@ export class OracleExecutor extends BaseExecutor {
       const separator = /\bvalues\s*\((?:[^()']|'(?:[^']|'')*'|\([^()]*\))*\)\s*(,)/i.exec(this._lastSqlText);
       throw separator === null ? oracleFailure(ORACLE_ERRORS.ORA_00933) : this.positionedFailure(separator.index + separator[0].length - 1, ORACLE_ERRORS.ORA_00933);
     }
-    if (stmt.columns !== undefined) this.lastUnresolvedColumn(stmt.table, [], stmt.columns.flatMap(column => { const listStart = this._lastSqlText.indexOf('('); const offset = listStart < 0 ? null : this.offsetOfWord(column, listStart); return offset === null ? [] : [{ name: column, offset }]; }));
+    this.requireDmlColumnNames(stmt);
     this.requireWritableTransaction();
     this.txn.begin();
     const { schema, name: tableName } = this.resolveDmlTarget(stmt.table.schema, stmt.table.name);
@@ -5385,15 +5428,16 @@ export class OracleExecutor extends BaseExecutor {
       }
       return rowsCreated(stmt.values.length);
     }
-    if (this.storage.viewExists(schema, tableName)) return this.executeViewInsert(stmt, schema, tableName);
+    if (this.storage.viewExists(schema, tableName)) return this.throughViewAsOwner(schema, tableName, 'INSERT', false, () => this.executeViewInsert(stmt, schema, tableName));
     const tableMeta = this.requireTableMeta(schema, tableName);
     this.requireTablespaceOnline(schema, tableName);
     this.requireTableWritable(tableMeta);
     this.rejectRepeated(stmt.columns);
     this.captureFlashbackImage(schema, tableName);
-    this.privileges.requireObjectAccess(schema, tableName, 'INSERT');
-    this.privileges.requireColumnAccess(schema, tableName, 'INSERT',
-      stmt.columns ?? tableMeta.columns.map(c => c.name));
+    this.targetPrivileges(() => {
+      this.privileges.requireObjectAccess(schema, tableName, 'INSERT');
+      this.privileges.requireColumnAccess(schema, tableName, 'INSERT', stmt.columns ?? tableMeta.columns.map(c => c.name));
+    });
     const checkOption = this.rlsRowGuard(schema, tableName, 'INSERT', tableMeta.columns, true);
     const requireWritable = (row: StorageRow): void => {
       if (checkOption && !checkOption(row)) {
@@ -5630,8 +5674,7 @@ export class OracleExecutor extends BaseExecutor {
 
   private executeUpdate(stmt: UpdateStatement): ResultSet {
     if (stmt.table.inlineQuery !== undefined) return this.throughInlineView(stmt, rewritten => this.executeUpdate(rewritten));
-    const setStart = Math.max(0, this._lastSqlText.search(/\bset\b/i));
-    this.lastUnresolvedColumn(stmt.table, [stmt.assignments.map(assignment => assignment.value), stmt.where], stmt.assignments.flatMap(assignment => { const offset = this.offsetOfWord(assignment.column, setStart); return offset === null ? [] : [{ name: assignment.column, offset }]; }));
+    this.requireDmlColumnNames(stmt);
     this.rejectTextAgainstNumberColumn(stmt.table, stmt.where);
     this.rejectAggregateIn(stmt.where);
     for (const assignment of stmt.assignments) {
@@ -5666,15 +5709,16 @@ export class OracleExecutor extends BaseExecutor {
       }
       return emptyResult(`${count} row${count !== 1 ? 's' : ''} updated.`, count);
     }
-    if (this.storage.viewExists(schema, tableName)) return this.executeViewUpdate(stmt, schema, tableName);
+    if (this.storage.viewExists(schema, tableName)) return this.throughViewAsOwner(schema, tableName, 'UPDATE', stmt.where !== undefined, () => this.executeViewUpdate(stmt, schema, tableName));
     const tableMeta = this.requireTableMeta(schema, tableName);
     this.requireTablespaceOnline(schema, tableName);
     this.requireTableWritable(tableMeta);
     this.captureFlashbackImage(schema, tableName);
-    this.privileges.requireObjectAccess(schema, tableName, 'UPDATE');
-    if (stmt.where !== undefined) this.privileges.requireObjectAccess(schema, tableName, 'SELECT');
-    this.privileges.requireColumnAccess(schema, tableName, 'UPDATE',
-      stmt.assignments.map(a => a.column));
+    this.targetPrivileges(() => {
+      this.privileges.requireObjectAccess(schema, tableName, 'UPDATE');
+      if (stmt.where !== undefined) this.privileges.requireObjectAccess(schema, tableName, 'SELECT');
+      this.privileges.requireColumnAccess(schema, tableName, 'UPDATE', stmt.assignments.map(a => a.column));
+    });
 
     for (const assign of stmt.assignments) {
       const at = this.requireColumnIndex(tableMeta, assign.column);
@@ -5753,7 +5797,7 @@ export class OracleExecutor extends BaseExecutor {
 
   private executeDelete(stmt: DeleteStatement): ResultSet {
     if (stmt.table.inlineQuery !== undefined) return this.throughInlineView(stmt, rewritten => this.executeDelete(rewritten));
-    this.lastUnresolvedColumn(stmt.table, [stmt.where]);
+    this.requireDmlColumnNames(stmt);
     this.rejectTextAgainstNumberColumn(stmt.table, stmt.where);
     this.rejectAggregateIn(stmt.where);
     this.requireWritableTransaction();
@@ -5770,14 +5814,16 @@ export class OracleExecutor extends BaseExecutor {
       }
       return emptyResult(`${count} row${count !== 1 ? 's' : ''} deleted.`, count);
     }
-    if (this.storage.viewExists(schema, tableName)) return this.executeViewDelete(stmt, schema, tableName);
+    if (this.storage.viewExists(schema, tableName)) return this.throughViewAsOwner(schema, tableName, 'DELETE', stmt.where !== undefined, () => this.executeViewDelete(stmt, schema, tableName));
     const tableMeta = this.requireTableMeta(schema, tableName);
     this.requireTablespaceOnline(schema, tableName);
     this.requireTableWritable(tableMeta);
     this.requireUsableUniqueIndexes(schema, tableName);
     this.captureFlashbackImage(schema, tableName);
-    this.privileges.requireObjectAccess(schema, tableName, 'DELETE');
-    if (stmt.where !== undefined) this.privileges.requireObjectAccess(schema, tableName, 'SELECT');
+    this.targetPrivileges(() => {
+      this.privileges.requireObjectAccess(schema, tableName, 'DELETE');
+      if (stmt.where !== undefined) this.privileges.requireObjectAccess(schema, tableName, 'SELECT');
+    });
 
     const visible = this.rlsRowGuard(schema, tableName, 'DELETE', tableMeta.columns);
     const indexed = this.indexedRowSet(stmt.table, schema, tableName, stmt.where);
@@ -7477,8 +7523,83 @@ export class OracleExecutor extends BaseExecutor {
 
   // ── EXPLAIN PLAN ─────────────────────────────────────────────────
 
+  private relationReferences(statement: unknown): import('../engine/parser/ASTNode').TableRef[] {
+    const found: import('../engine/parser/ASTNode').TableRef[] = [];
+    const named = new Set<string>();
+    const visit = (node: unknown): void => {
+      if (node === null || typeof node !== 'object') return;
+      if (Array.isArray(node)) { node.forEach(visit); return; }
+      const candidate = node as { type?: string; name?: unknown };
+      if (candidate.type === 'CTEDefinition' && typeof candidate.name === 'string') named.add(candidate.name.toUpperCase());
+      if (candidate.type === 'TableRef') {
+        const ref = node as import('../engine/parser/ASTNode').TableRef;
+        if (ref.inlineQuery !== undefined) { visit(ref.inlineQuery); return; }
+        if (ref.dbLink === undefined) found.push(ref);
+      }
+      Object.entries(node).forEach(([key, value]) => { if (key !== 'position') visit(value); });
+    };
+    visit(statement);
+    return found
+      .filter(ref => ref.schema !== undefined || !named.has(ref.name.toUpperCase()))
+      .sort((left, right) => (left.position?.offset ?? 0) - (right.position?.offset ?? 0));
+  }
+
+  private requireUnderlyingAccess(view: import('../engine/storage/BaseStorage').ViewMeta, operation: DmlOperation, visiting: Set<string>): void {
+    const key = `${view.schema}.${view.name}`;
+    const query = view.queryAST as SelectStatement | undefined;
+    if (query === undefined || visiting.has(key)) return;
+    visiting.add(key);
+    const direct = new Set<unknown>([...(query.from ?? []), ...(query.joins ?? []).map(join => join.table)]);
+    for (const ref of this.relationReferences(query)) {
+      const invokerSchema = this.context.currentSchema;
+      this.context.currentSchema = view.schema;
+      let target: ObjectName;
+      try { target = this.resolveTableTarget(ref.schema, ref.name); } catch { continue; } finally { this.context.currentSchema = invokerSchema; }
+      const needed: DmlOperation = direct.has(ref) ? operation : 'SELECT';
+      const nested = this.storage.getViewMeta(target.schema, target.name);
+      if (nested) this.requireUnderlyingAccess(nested, needed, visiting);
+      else if (!this.storage.getTableMeta(target.schema, target.name)) continue;
+      try {
+        this.privileges.requireObjectAccess(target.schema, target.name, needed);
+      } catch (error) {
+        if (error instanceof OracleError && error.code === 'ORA-00942') throw oracleFailure(ORACLE_ERRORS.ORA_01039);
+        throw error;
+      }
+    }
+  }
+
+  private requireDictionaryUnderlyingAccess(catalogName: string): void {
+    const catalog = this.catalog as OracleCatalog;
+    if (!catalog.isDictionaryView(catalogName) || this.privileges.holdsSystemPrivilege('SELECT ANY DICTIONARY')) return;
+    if (catalog.catalogViewExists(catalogName, 'SYS')) throw oracleFailure(ORACLE_ERRORS.ORA_01039);
+  }
+
+  private resolveExplainedRelation(ref: import('../engine/parser/ASTNode').TableRef, operation: DmlOperation): void {
+    const offset = ref.position === undefined ? undefined : this.offsetOfWord(ref.name, ref.position.offset) ?? ref.position.offset;
+    try {
+      const { schema, name } = operation === 'SELECT' ? this.resolveTableTarget(ref.schema, ref.name) : this.resolveDmlTarget(ref.schema, ref.name);
+      const view = this.storage.getViewMeta(schema, name);
+      if (view) this.requireUnderlyingAccess(view, operation, new Set());
+      else if (!this.storage.getTableMeta(schema, name)) this.requireDictionaryUnderlyingAccess(this.catalogNameOf(ref, name));
+      this.requireRelationAccess(ref, schema, name, operation);
+    } catch (error) {
+      if (error instanceof OracleError && error.position === undefined && offset !== undefined) throw new OracleError(oracleErrorCode(error.message), error.message, offset);
+      throw error;
+    }
+  }
+
+  private resolveExplainedStatement(statement: import('../engine/parser/ASTNode').Statement): void {
+    const target = statement.type === 'InsertStatement' || statement.type === 'UpdateStatement' || statement.type === 'DeleteStatement' ? statement : null;
+    if (target === null && statement.type !== 'SelectStatement') return;
+    const operation: DmlOperation = target === null ? 'SELECT' : target.type === 'InsertStatement' ? 'INSERT' : target.type === 'UpdateStatement' ? 'UPDATE' : 'DELETE';
+    for (const ref of this.relationReferences(statement)) this.resolveExplainedRelation(ref, ref === target?.table ? operation : 'SELECT');
+    if (target === null) this.validateSelectNames(statement as SelectStatement);
+    else this.requireDmlColumnNames(target);
+  }
+
   private executeExplainPlan(stmt: ExplainPlanStatement): ResultSet {
     const innerStmt = stmt.statement;
+    this.resolveExplainedStatement(innerStmt);
     const columns = [
       { name: 'ID', dataType: 'NUMBER' },
       { name: 'OPERATION', dataType: 'VARCHAR2' },

@@ -1,0 +1,131 @@
+
+Session altered.
+
+
+User created.
+
+
+Grant succeeded.
+
+
+User created.
+
+
+Grant succeeded.
+
+
+User created.
+
+
+Grant succeeded.
+
+
+Explained.
+
+
+Explained.
+
+explain plan for select table_name from user_tables
+                                        *
+ERROR at line 1:
+ORA-01039: insufficient privileges on underlying objects of the view
+Help: https://docs.oracle.com/error-help/db/ora-01039/
+
+
+explain plan for select username from all_users
+                                      *
+ERROR at line 1:
+ORA-01039: insufficient privileges on underlying objects of the view
+Help: https://docs.oracle.com/error-help/db/ora-01039/
+
+
+explain plan for select * from user_users
+                               *
+ERROR at line 1:
+ORA-01039: insufficient privileges on underlying objects of the view
+Help: https://docs.oracle.com/error-help/db/ora-01039/
+
+
+explain plan for select * from nls_session_parameters
+                               *
+ERROR at line 1:
+ORA-01039: insufficient privileges on underlying objects of the view
+Help: https://docs.oracle.com/error-help/db/ora-01039/
+
+
+explain plan for select * from session_privs
+                               *
+ERROR at line 1:
+ORA-01039: insufficient privileges on underlying objects of the view
+Help: https://docs.oracle.com/error-help/db/ora-01039/
+
+
+explain plan for select * from dict
+                               *
+ERROR at line 1:
+ORA-01039: insufficient privileges on underlying objects of the view
+Help: https://docs.oracle.com/error-help/db/ora-01039/
+
+
+explain plan for select * from tab
+                               *
+ERROR at line 1:
+ORA-01039: insufficient privileges on underlying objects of the view
+Help: https://docs.oracle.com/error-help/db/ora-01039/
+
+
+explain plan for select * from dba_users
+                               *
+ERROR at line 1:
+ORA-01039: insufficient privileges on underlying objects of the view
+Help: https://docs.oracle.com/error-help/db/ora-01039/
+
+
+explain plan for select * from user_nosuch
+                               *
+ERROR at line 1:
+ORA-00942: table or view "U75H"."USER_NOSUCH" does not exist
+Help: https://docs.oracle.com/error-help/db/ora-00942/
+
+
+explain plan for select 1 from dual where exists (select 1 from all_objects)
+                                                                *
+ERROR at line 1:
+ORA-01039: insufficient privileges on underlying objects of the view
+Help: https://docs.oracle.com/error-help/db/ora-01039/
+
+
+
+Explained.
+
+
+Explained.
+
+
+Explained.
+
+
+Explained.
+
+explain plan for select username from dba_users
+                                      *
+ERROR at line 1:
+ORA-01039: insufficient privileges on underlying objects of the view
+Help: https://docs.oracle.com/error-help/db/ora-01039/
+
+
+
+Explained.
+
+
+Session altered.
+
+
+User dropped.
+
+
+User dropped.
+
+
+User dropped.
+

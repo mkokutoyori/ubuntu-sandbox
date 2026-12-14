@@ -187,6 +187,7 @@ export const ORACLE_ERRORS = {
   ORA_01034: 'ORA-01034: ORACLE not available',
   /** ORACLE only available to users with RESTRICTED SESSION privilege */
   ORA_01035: 'ORA-01035: ORACLE only available to users with RESTRICTED SESSION privilege',
+  ORA_01039: 'ORA-01039: insufficient privileges on underlying objects of the view',
   /** Cannot start already-running instance */
   ORA_01081: 'ORA-01081: cannot start already-running ORACLE - shut it down first',
   /** Database must be mounted */
