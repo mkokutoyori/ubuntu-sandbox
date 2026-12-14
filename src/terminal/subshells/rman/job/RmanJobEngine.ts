@@ -39,7 +39,7 @@ import { RmanTag } from '../values/RmanTag';
 import { Scn } from '../values/Scn';
 import { dropBackupSet } from '../core/dropBackupSet';
 import { formatElapsed, formatFailureTime, formatOracleDate, generatePieceName, oracleStamp, rmanCurrentScn, rmanNowMs, rmanWall, rmanWallDay, simulateBackupElapsedMs } from '../core/pureUtils';
-import type { OmfBackupKind } from '@/database/oracle/storage/OracleManagedFiles';
+import { omfDatafileCopyPath, type OmfBackupKind } from '@/database/oracle/storage/OracleManagedFiles';
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError } from '@/database/oracle/OracleConfig';
 import { NO_ARCHIVED_LOG, NO_BACKUP_SET, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY } from '../core/datafileCopyListing';
 import { groupDatafilesPerSet } from '../core/datafileSetGrouping';
@@ -63,7 +63,7 @@ import type { IRetentionPolicy } from '../policy/IRetentionPolicy';
 import { BackupKey } from '../values/BackupKey';
 import { parseRmanTime } from '../core/completedTime';
 import { archivedLogTimeFailure, selectArchivedLogs, timesBackedUp, type ArchivedLogTimeError } from '../core/archivedLogRange';
-import { RMAN_ERRORS, rmanDatabaseNotMounted, rmanFailure, rmanBareMessage, rmanInstanceDown, rmanMessage, rmanStack } from '../core/RmanMessages';
+import { RMAN_ERRORS, rmanDatabaseNotMounted, OS_ERROR_NO_SUCH_FILE, rmanFailure, rmanBareMessage, rmanInstanceDown, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { unknownTargetFailure } from '../core/unknownTarget';
 
 export class RmanJobEngine implements IRmanJobEngine {
@@ -283,7 +283,8 @@ export class RmanJobEngine implements IRmanJobEngine {
     const isAutobackup = isControlfile && params.autobackup === 'true';
     const omfKind: OmfBackupKind =
       isAutobackup             ? 'autobackup'
-        : isControlfile || isSpfile ? 'controlfile-spfile'
+        : isControlfile ? (params.withSpfile === 'true' ? 'controlfile-spfile' : 'controlfile')
+        : isSpfile ? 'spfile'
         : isArchivelog          ? 'archivelog'
           : incLevel === 0      ? 'datafile-incremental-0'
             : incLevel === 1    ? 'datafile-incremental-1'
@@ -364,7 +365,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       const refus = this._refuseCorruptDatafiles(job, datafiles);
       if (refus !== null) return refus;
     }
-    const basePath = this._resolvePath(params.format, tag, omfKind, 1, fichierUnique);
+    const basePath = this._resolvePath(params.format, tag, omfKind, 1, fichierUnique, 1, params.destination);
 
     const cumulative = params.cumulative === 'true';
     const rawSize = isControlfile
@@ -481,7 +482,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       this._ctx.checkpointDatafiles?.();
       const imagesCopiees = this._readDatafileImages(datafiles);
       for (const df of datafiles) {
-        const copyPath = this._resolvePath(params.format, tag, 'datafile-full', 1, { fileNumber: df.fileNo, tablespace: df.tablespace });
+        const copyPath = this._resolvePath(params.format, tag, 'datafile-copy', 1, { fileNumber: df.fileNo, tablespace: df.tablespace }, 1, params.destination);
         if (this._ctx.vfs.fileExists(copyPath)) {
           return err(rmanStack(oracleError(ORACLE_ERRORS.ORA_19504, copyPath), ORACLE_ERRORS.ORA_27038, 'Additional information: 1'));
         }
@@ -489,6 +490,8 @@ export class RmanJobEngine implements IRmanJobEngine {
           type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'copy_datafile', pct: 30,
           message: `channel ${channelId}: starting datafile copy\ninput datafile file number=${String(df.fileNo).padStart(5, '0')} name=${df.path}`,
         });
+        const missingCopyDestination = this._missingDestination(params.destination, 'datafile copy');
+        if (missingCopyDestination !== null) return missingCopyDestination;
         // Une copie image EST le datafile : elle porte son image, sans
         // quoi elle ne serait restaurable ni applicable a rien.
         const corps = renderBackupPieceImage(
@@ -551,13 +554,13 @@ export class RmanJobEngine implements IRmanJobEngine {
     for (let i = 1; i <= pieceCount; i++) {
       const candidate = i === 1
         ? basePath
-        : this._resolvePath(params.format, tag, omfKind, i, fichierUnique);
+        : this._resolvePath(params.format, tag, omfKind, i, fichierUnique, 1, params.destination);
       const path = usedPaths.has(candidate) ? `${candidate}.p${i}` : candidate;
       usedPaths.add(path);
       const size = i === pieceCount
         ? (totalSize - pieceSize * (pieceCount - 1))
         : pieceSize;
-      if (!params.format) {
+      if (!params.format && params.destination === undefined) {
         let overflow = this._recoveryAreaOverflow(size);
         if (overflow) {
           this._reclaimObsolete(size);
@@ -569,13 +572,18 @@ export class RmanJobEngine implements IRmanJobEngine {
         ? renderControlFileImage(`[ORACLE RMAN BACKUP PIECE - ${size} bytes]`, this._controlFileImage(isAutobackup || isSpfile || params.withSpfile === 'true'))
         : renderBackupPieceImage(
           `[ORACLE RMAN BACKUP PIECE - ${size} bytes]`, i === 1 ? image : null);
+      const missingDestination = this._missingDestination(params.destination, 'backup piece');
+      if (missingDestination !== null) {
+        this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'write_piece', pct: 60, message: `channel ${channelId}: starting piece ${i} at ${formatOracleDate(rmanWall(this._ctx))}` });
+        return missingDestination;
+      }
       const writeResult = this._ctx.vfs.writeFile(path, new TextEncoder().encode(body), size);
       if (!writeResult.ok) return writeResult;
       const duplicatePaths: string[] = [];
       for (let copy = 2; copy <= duplex; copy++) {
         const formats = params.formats === undefined ? [] : JSON.parse(params.formats) as string[];
         const wanted = formats.length === 0 ? params.format : formats[Math.min(copy - 1, formats.length - 1)];
-        const candidateCopy = this._resolvePath(wanted, tag, omfKind, i, fichierUnique, copy);
+        const candidateCopy = this._resolvePath(wanted, tag, omfKind, i, fichierUnique, copy, params.destination);
         const copyPath = usedPaths.has(candidateCopy) || duplicatePaths.includes(candidateCopy) ? `${candidateCopy}.c${copy}` : candidateCopy;
         const copyWritten = this._ctx.vfs.writeFile(copyPath, new TextEncoder().encode(body), size);
         if (!copyWritten.ok) return copyWritten;
@@ -1133,12 +1141,14 @@ export class RmanJobEngine implements IRmanJobEngine {
   /** Resolve a piece file path from an optional FORMAT template + tag. */
   private _resolvePath(
     format: string | undefined, tag: RmanTag, kind: OmfBackupKind, pieceNumber = 1,
-    seul?: { fileNumber?: number; tablespace?: string }, copyNumber = 1,
+    seul?: { fileNumber?: number; tablespace?: string }, copyNumber = 1, destination?: string,
   ): string {
     if (!format) {
-      const dest = this._ctx.getSpfileParam('db_recovery_file_dest') ?? ORACLE_CONFIG.FRA;
-      const path = generatePieceName(this._ctx.dbName, tag, dest, kind, rmanWall(this._ctx));
-      this._ctx.vfs.ensureDirectory?.(path.slice(0, path.lastIndexOf('/')));
+      const dest = destination ?? this._ctx.getSpfileParam('db_recovery_file_dest') ?? ORACLE_CONFIG.FRA;
+      const path = kind === 'datafile-copy' && seul?.tablespace !== undefined
+        ? omfDatafileCopyPath(dest, this._ctx.dbName, seul.tablespace)
+        : generatePieceName(this._ctx.dbName, tag, dest, kind, rmanWall(this._ctx));
+      if (destination === undefined || this._ctx.vfs.directoryExists?.(destination) !== false) this._ctx.vfs.ensureDirectory?.(path.slice(0, path.lastIndexOf('/')));
       return path;
     }
     return resolveFormatSpec(format, {
@@ -1154,6 +1164,11 @@ export class RmanJobEngine implements IRmanJobEngine {
       fileNumber:   seul?.fileNumber,
       tablespace:   seul?.tablespace,
     });
+  }
+
+  private _missingDestination(destination: string | undefined, object: string): Result<never, RmanError> | null {
+    if (destination === undefined || this._ctx.vfs.directoryExists?.(destination) !== false) return null;
+    return err(rmanStack(oracleError(ORACLE_ERRORS.ORA_01264, object), ORACLE_ERRORS.ORA_01262, OS_ERROR_NO_SUCH_FILE));
   }
 
   private _untilBeforeResetlogs(params: Readonly<Record<string, string>>): RmanError | null {

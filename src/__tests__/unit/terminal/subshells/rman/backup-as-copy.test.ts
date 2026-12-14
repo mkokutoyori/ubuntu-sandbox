@@ -22,7 +22,7 @@ function ctx(): IRmanOracleContext {
     dbId: DbId.DEFAULT, dbName: 'ORCL',
     vfs: {
       writeFile: path => { written.add(path); return ok(undefined); }, readFile: () => ok(new Uint8Array(0)),
-      fileExists: path => path.endsWith('.dbf') || written.has(path), deleteFile: () => ok(undefined), availableBytes: () => 1e10,
+      fileExists: path => path.startsWith('/u01/oradata/') || written.has(path), deleteFile: () => ok(undefined), availableBytes: () => 1e10,
     },
     getDatafiles: () => [
       { fileNo: 1, path: '/u01/oradata/ORCL/system01.dbf', sizeBytes: 1_000, tablespace: 'SYSTEM' },
@@ -68,7 +68,7 @@ describe('BACKUP AS COPY', () => {
     });
     s.processLine('BACKUP AS COPY TABLESPACE USERS');
     expect(pieces.length).toBe(1);
-    expect(pieces[0]).toMatch(/\.bkp$/);
+    expect(pieces[0]).toMatch(/\/datafile\/o1_mf_users_[a-z0-9]{8}_\.dbf$/);
   });
 
   it('AS COPY DATAFILE 1, 4 copie les deux datafiles désignés', () => {

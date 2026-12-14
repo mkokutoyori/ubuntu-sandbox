@@ -699,6 +699,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
         const out = lister.executeShellCommandSync(`find ${dir} -type f`);
         return out.split('\n').map(l => l.trim()).filter(l => l.startsWith('/'));
       },
+      directoryExists: (path): boolean => (dev as unknown as { executeShellCommandSync?: (cmd: string) => string }).executeShellCommandSync?.(`test -d '${path.replace(/'/g, "'\\''")}' && echo yes`)?.trim() === 'yes',
       ensureDirectory: (path): Result<void, RmanError> => {
         if (!dev.makeDirectoryAsOracle) return ok(undefined);
         if (dev.makeDirectoryAsOracle(path)) return ok(undefined);
