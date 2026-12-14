@@ -31,7 +31,7 @@ registerView({
         col.str('CHAR_USED', 1),
       ],
       instance.types.getCollectionTypes().map(c => [
-        c.owner, c.typeName, c.collType, c.upperBound,
+        c.owner, c.typeName, c.collType === 'VARRAY' ? 'VARYING ARRAY' : c.collType, c.upperBound,
         c.elemTypeMod, c.elemTypeOwner, c.elemTypeName,
         c.length, c.precision, c.scale,
         CHARACTER_TYPES.has(c.elemTypeName) ? 'CHAR_CS' : null, null, 'YES', c.charUsed,

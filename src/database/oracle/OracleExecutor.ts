@@ -5210,20 +5210,20 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private viewDmlTarget(schema: string, name: string, written?: string[]): UpdatableView {
-    const classification = classifyViewForDml(this.storage.getViewMeta(schema, name)!, query => this.selectHasAggregates(query.columns));
+    const classification = classifyViewForDml(this.storage.getViewMeta(schema, name)!, query => this.selectHasAggregates(query.columns), written !== undefined);
     if (classification.kind === 'READ_ONLY') refuseIndex(ORACLE_ERRORS.ORA_42399);
-    if (classification.kind === 'NOT_UPDATABLE') {
-      if (written !== undefined) {
-        const view = this.storage.getViewMeta(schema, name)!;
-        const sources = selectItemSources(view);
-        const virtual = written.some(column => {
-          const index = (view.columns ?? []).findIndex(c => c.toUpperCase() === column.toUpperCase());
-          return index >= 0 && sources[index] !== null && sources[index]?.type !== 'Identifier';
-        });
-        if (virtual) refuseIndex(ORACLE_ERRORS.ORA_01733);
+    if (written !== undefined) {
+      const view = this.storage.getViewMeta(schema, name)!;
+      const sources = selectItemSources(view);
+      const virtual = written.find(column => {
+        const index = (view.columns ?? []).findIndex(c => c.toUpperCase() === column.toUpperCase());
+        return index >= 0 && sources[index] !== null && sources[index]?.type !== 'Identifier';
+      });
+      if (virtual !== undefined && (classification.kind === 'NOT_UPDATABLE' || (classifyViewForDml(view, query => this.selectHasAggregates(query.columns)).kind === 'NOT_UPDATABLE'))) {
+        throw this.positionedFailure(this.insertListOffset(virtual) ?? 0, ORACLE_ERRORS.ORA_01733);
       }
-      refuseIndex(ORACLE_ERRORS.ORA_01732);
     }
+    if (classification.kind === 'NOT_UPDATABLE') refuseIndex(ORACLE_ERRORS.ORA_01732);
     return classification.view;
   }
 
@@ -5758,10 +5758,17 @@ export class OracleExecutor extends BaseExecutor {
     const targetPartition = this.partitions.targetMatcher(tableMeta, stmt.table.partition, stmt.table.partitionFor, stmt.table.subpartition);
     const rowidInWhere = this.rowidWanted;
     const evaluated = this.qualifiedForAlias(tableMeta.columns, stmt.table.alias ?? stmt.table.name);
+    let rowNumber = 0;
+    const whereHolds = (row: StorageRow): boolean => {
+      this._currentRowNum = rowNumber + 1;
+      const holds = rowidInWhere ? this.withRowidTarget(schema, tableName, () => this.evaluateCondition(stmt.where!, row, evaluated)) : this.evaluateCondition(stmt.where!, row, evaluated);
+      if (holds) rowNumber++;
+      return holds;
+    };
     const predicate = (row: StorageRow): boolean =>
       (indexed === null || indexed.has(row)) && (!visible || visible(row))
       && (targetPartition === null || targetPartition(row))
-      && (!stmt.where || (rowidInWhere ? this.withRowidTarget(schema, tableName, () => this.evaluateCondition(stmt.where!, row, evaluated)) : this.evaluateCondition(stmt.where!, row, evaluated)));
+      && (!stmt.where || whereHolds(row));
     const updater = (row: StorageRow): StorageRow => {
       const newRow = [...row];
       for (const assign of stmt.assignments) {
@@ -5851,10 +5858,17 @@ export class OracleExecutor extends BaseExecutor {
     const targetPartition = this.partitions.targetMatcher(tableMeta, stmt.table.partition, stmt.table.partitionFor, stmt.table.subpartition);
     const rowidInWhere = this.rowidWanted;
     const evaluated = this.qualifiedForAlias(tableMeta.columns, stmt.table.alias ?? stmt.table.name);
+    let rowNumber = 0;
+    const whereHolds = (row: StorageRow): boolean => {
+      this._currentRowNum = rowNumber + 1;
+      const holds = rowidInWhere ? this.withRowidTarget(schema, tableName, () => this.evaluateCondition(stmt.where!, row, evaluated)) : this.evaluateCondition(stmt.where!, row, evaluated);
+      if (holds) rowNumber++;
+      return holds;
+    };
     const deletable = (row: StorageRow): boolean =>
       (indexed === null || indexed.has(row)) && (!visible || visible(row))
       && (targetPartition === null || targetPartition(row))
-      && (!stmt.where || (rowidInWhere ? this.withRowidTarget(schema, tableName, () => this.evaluateCondition(stmt.where!, row, evaluated)) : this.evaluateCondition(stmt.where!, row, evaluated)));
+      && (!stmt.where || whereHolds(row));
 
     this.fireStatementTriggers(schema, tableName, tableMeta, 'DELETE', 'BEFORE');
     const scan = this.storage.beginDeleteScan(schema, tableName);
@@ -7404,7 +7418,7 @@ export class OracleExecutor extends BaseExecutor {
       return;
     }
     const items = stmt.query.columns.filter(item => item.expr.type !== 'Star');
-    const unnamed = items.find(item => item.alias === undefined && item.expr.type !== 'Identifier' && item.expr.type !== 'SequenceExpr');
+    const unnamed = items.find(item => item.alias === undefined && (item.expr.type !== 'Identifier' || (item.expr.table === undefined && PSEUDO_COLUMN_NAMES.includes(item.expr.name.toUpperCase()))) && item.expr.type !== 'SequenceExpr');
     if (unnamed !== undefined && items.length === described.columns.length) throw this.positionedFailure(unnamed.expr.position.offset, ORACLE_ERRORS.ORA_00998);
     const seen = new Set<string>();
     for (const [index, column] of described.columns.entries()) {
@@ -7730,6 +7744,10 @@ export class OracleExecutor extends BaseExecutor {
     const onView = this.storage.viewExists(draft.tableSchema, draft.tableName);
     if (draft.timing === 'INSTEAD OF' && !onView) this.refuse(ORACLE_ERRORS.ORA_25002);
     if (draft.timing !== 'INSTEAD OF' && onView) this.refuse(ORACLE_ERRORS.ORA_25001);
+    const bodyWithoutStrings = draft.body.replace(/'(?:[^']|'')*'/g, "''");
+    if (!draft.forEachRow && draft.timing !== 'INSTEAD OF' && /:\s*(?:new|old)\s*\./i.test(bodyWithoutStrings)) this.refuse(ORACLE_ERRORS.ORA_04082);
+    if (draft.forEachRow && /:\s*old\s*\.\s*\w+\s*:=/i.test(bodyWithoutStrings)) this.refuse(ORACLE_ERRORS.ORA_04085);
+    if (draft.forEachRow && draft.timing === 'AFTER' && /:\s*new\s*\.\s*\w+\s*:=/i.test(bodyWithoutStrings)) this.refuse(ORACLE_ERRORS.ORA_04084);
     const written = draft.sourceText;
     const header = written === undefined ? undefined
       : /\bTRIGGER\s+([\s\S]*?)(?=\s+(?:REFERENCING|FOLLOWS|ENABLE|DISABLE|WHEN|DECLARE|BEGIN|CALL)\b|$)/i.exec(written)?.[1].replace(/\s+/g, ' ').trim();

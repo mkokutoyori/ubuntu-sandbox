@@ -31,7 +31,9 @@ export class PlsqlCollection {
   count(): number { return this.entries.size; }
 
   key(value: PlsqlValue): CollectionKey {
-    return this.stringKeys ? String(value) : Number(value);
+    if (this.stringKeys) return String(value);
+    const subscript = Number(value);
+    return Math.sign(subscript) * Math.round(Math.abs(subscript));
   }
 
   sortedKeys(): CollectionKey[] {
@@ -215,6 +217,7 @@ export interface PlsqlHost {
   isServerOutput(): boolean;
   currentSchema(): string;
   collectionType?(name: string): CollectionTypeDef | undefined;
+  statementColumns?(sql: string): ReadonlySet<string>;
   oracleClock(): OracleClockReading;
   lookupUnit(name: string): StoredUnitLike | undefined;
   /**

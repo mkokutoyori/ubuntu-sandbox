@@ -1,4 +1,4 @@
-import { MAINTAINED_ACCOUNTS_19C } from './security/maintainedAccounts19c';
+import { FIRST_CREATED_USER_ID_19C, ADMINISTRATIVE_ACCOUNT_GRANTS_19C, MAINTAINED_ACCOUNTS_19C, MAINTAINED_ACCOUNTS_CREATED_19C, MAINTAINED_USER_IDS_19C } from './security/maintainedAccounts19c';
 import { PUBLIC_FIXED_VIEWS } from './security/publicFixedViews';
 import { USER_VIEWS_KEEPING_OWNER } from './views/userViewsKeepingOwner';
 import { withRealColumnTypes } from './views/realColumnTypes';
@@ -582,10 +582,11 @@ export class OracleCatalog extends BaseCatalog {
 
   private initDefaultUsersAndRoles(): void {
     const now = hostNowDate();
+    this.nextUserId = FIRST_CREATED_USER_ID_19C;
     const defaultUsers: (CatalogUser & { password: string })[] = [
-      { username: 'SYS', userId: this.nextUserId++, defaultTablespace: 'SYSTEM', temporaryTablespace: 'TEMP', accountStatus: 'OPEN', lockDate: null, expiryDate: null, created: now, profile: 'DEFAULT', authenticationType: 'PASSWORD', password: 'oracle' },
-      { username: 'SYSTEM', userId: this.nextUserId++, defaultTablespace: 'SYSTEM', temporaryTablespace: 'TEMP', accountStatus: 'OPEN', lockDate: null, expiryDate: null, created: now, profile: 'DEFAULT', authenticationType: 'PASSWORD', password: 'oracle' },
-      { username: 'DBSNMP', userId: this.nextUserId++, defaultTablespace: 'SYSAUX', temporaryTablespace: 'TEMP', accountStatus: 'LOCKED', lockDate: null, expiryDate: null, created: now, profile: 'DEFAULT', authenticationType: 'PASSWORD', password: 'dbsnmp' },
+      { username: 'SYS', userId: MAINTAINED_USER_IDS_19C.SYS, defaultTablespace: 'SYSTEM', temporaryTablespace: 'TEMP', accountStatus: 'OPEN', lockDate: null, expiryDate: null, created: MAINTAINED_ACCOUNTS_CREATED_19C, profile: 'DEFAULT', authenticationType: 'PASSWORD', password: 'oracle' },
+      { username: 'SYSTEM', userId: MAINTAINED_USER_IDS_19C.SYSTEM, defaultTablespace: 'SYSTEM', temporaryTablespace: 'TEMP', accountStatus: 'OPEN', lockDate: null, expiryDate: null, created: MAINTAINED_ACCOUNTS_CREATED_19C, profile: 'DEFAULT', authenticationType: 'PASSWORD', password: 'oracle' },
+      { username: 'DBSNMP', userId: MAINTAINED_USER_IDS_19C.DBSNMP, defaultTablespace: 'SYSAUX', temporaryTablespace: 'TEMP', accountStatus: 'LOCKED', lockDate: null, expiryDate: null, created: MAINTAINED_ACCOUNTS_CREATED_19C, profile: 'DEFAULT', authenticationType: 'PASSWORD', password: 'dbsnmp' },
       { username: 'HR', userId: this.nextUserId++, defaultTablespace: 'USERS', temporaryTablespace: 'TEMP', accountStatus: 'OPEN', lockDate: null, expiryDate: null, created: now, profile: 'DEFAULT', authenticationType: 'PASSWORD', password: 'hr' },
       { username: 'SCOTT', userId: this.nextUserId++, defaultTablespace: 'USERS', temporaryTablespace: 'TEMP', accountStatus: 'OPEN', lockDate: null, expiryDate: null, created: now, profile: 'DEFAULT', authenticationType: 'PASSWORD', password: 'tiger' },
       { username: 'FCUBSLIVE', userId: this.nextUserId++, defaultTablespace: 'USERS', temporaryTablespace: 'TEMP', accountStatus: 'OPEN', lockDate: null, expiryDate: null, created: now, profile: 'DEFAULT', authenticationType: 'PASSWORD', password: 'fcubs' },
@@ -596,7 +597,7 @@ export class OracleCatalog extends BaseCatalog {
       this.setPassword(u.username, password);
     }
     for (const account of MAINTAINED_ACCOUNTS_19C) {
-      this.createUser({ username: account.username, userId: this.nextUserId++, defaultTablespace: account.defaultTablespace, temporaryTablespace: 'TEMP', accountStatus: account.accountStatus, lockDate: null, expiryDate: null, created: now, profile: account.profile, authenticationType: account.authenticationType });
+      this.createUser({ username: account.username, userId: MAINTAINED_USER_IDS_19C[account.username], defaultTablespace: account.defaultTablespace, temporaryTablespace: 'TEMP', accountStatus: account.accountStatus, lockDate: null, expiryDate: null, created: MAINTAINED_ACCOUNTS_CREATED_19C, profile: account.profile, authenticationType: account.authenticationType });
     }
 
     // Classic Oracle 19c roles + their canonical privileges
@@ -614,6 +615,11 @@ export class OracleCatalog extends BaseCatalog {
     this.grantAdminPrivilege('SYS', 'SYSOPER');
     for (const account of ['SYS', 'SYSTEM'] as const) {
       for (const [role, adminOption] of BUILTIN_ACCOUNT_ROLES[account]) this.grantRole(account, role, adminOption);
+    }
+
+    for (const [account, grants] of Object.entries(ADMINISTRATIVE_ACCOUNT_GRANTS_19C)) {
+      for (const [privilege, adminOption] of grants.privileges) this.grantSystemPrivilege(account, privilege, adminOption);
+      for (const role of grants.roles) this.grantRole(account, role, false);
     }
 
     // HR, SCOTT, and FCUBSLIVE get basic privileges

@@ -23,11 +23,22 @@ function mentionsRownum(node: unknown): boolean {
   return Object.entries(node).some(([key, value]) => key !== 'position' && mentionsRownum(value));
 }
 
-export function classifyViewForDml(view: ViewMeta, selectHasAggregate: (query: SelectStatement) => boolean): ViewDmlClass {
+function mentionsWindow(node: unknown): boolean {
+  if (node === null || typeof node !== 'object') return false;
+  if (Array.isArray(node)) return node.some(mentionsWindow);
+  const candidate = node as { type?: string; over?: unknown };
+  if (candidate.type === 'SelectStatement' || candidate.type === 'SubqueryExpr') return false;
+  if (candidate.over !== undefined && candidate.over !== null) return true;
+  return Object.entries(node).some(([key, value]) => key !== 'position' && mentionsWindow(value));
+}
+
+export function classifyViewForDml(view: ViewMeta, selectHasAggregate: (query: SelectStatement) => boolean, forInsert = false): ViewDmlClass {
   if (view.withReadOnly) return { kind: 'READ_ONLY' };
   const query = view.queryAST as SelectStatement | undefined;
-  if (!query || query.distinct || query.setOp || query.groupBy?.length || query.having || query.connectBy || (query.joins?.length ?? 0) > 0) return { kind: 'NOT_UPDATABLE' };
-  if (!query.from || query.from.length !== 1 || query.from[0].type !== 'TableRef' || selectHasAggregate(query)) return { kind: 'NOT_UPDATABLE' };
+  const groupedInsert = forInsert && query !== undefined && !query.distinct && !query.setOp;
+  if (!query || query.distinct || query.setOp || ((query.groupBy?.length || query.having) && !groupedInsert) || query.connectBy || (query.joins?.length ?? 0) > 0) return { kind: 'NOT_UPDATABLE' };
+  if (!query.from || query.from.length !== 1 || query.from[0].type !== 'TableRef' || (selectHasAggregate(query) && !groupedInsert)) return { kind: 'NOT_UPDATABLE' };
+  if (mentionsWindow(query.columns)) return { kind: 'NOT_UPDATABLE' };
   if (mentionsRownum(query.columns) || mentionsRownum(query.where)) return { kind: 'NOT_UPDATABLE' };
   const base = query.from[0] as TableRef;
   const viewColumns = view.columns ?? [];

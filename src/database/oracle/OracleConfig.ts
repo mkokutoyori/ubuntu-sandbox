@@ -427,6 +427,9 @@ export const ORACLE_ERRORS = {
   ORA_02382: 'ORA-02382: profile %s has users assigned, cannot drop without CASCADE',
   ORA_02303: 'ORA-02303: cannot drop or replace a type with type or table dependents',
   ORA_02289: 'ORA-02289: sequence does not exist',
+  ORA_04082: "ORA-04082: NEW or OLD references not allowed in table level triggers",
+  ORA_04084: 'ORA-04084: cannot change NEW values for this trigger type',
+  ORA_04085: 'ORA-04085: cannot change the value of an OLD reference variable',
   ORA_25002: 'ORA-25002: cannot create INSTEAD OF triggers on tables',
   ORA_25001: 'ORA-25001: cannot create this trigger type on this type of view',
   ORA_01027: 'ORA-01027: bind variables not allowed for data definition operations',
@@ -463,6 +466,8 @@ export const ORACLE_ERRORS = {
   /** PL/SQL numeric or value error */
   ORA_44004: 'ORA-44004: invalid qualified SQL name',
   ORA_44003: 'ORA-44003: invalid SQL name',
+  ORA_03001: 'ORA-03001: unimplemented feature',
+  ORA_21560: 'ORA-21560: argument %s is null, invalid, or out of range',
   ORA_06502: 'ORA-06502: PL/SQL: numeric or value error%s',
   /** PL/SQL backtrace */
   ORA_06512: 'ORA-06512: at "%s", line %s',
@@ -492,7 +497,7 @@ export const ORACLE_ERRORS = {
 
   // ── Account Errors ──
   /** Account is locked */
-  ORA_28000: 'ORA-28000: the account is locked',
+  ORA_28000: 'ORA-28000: The account is locked.',
   ORA_00988: 'ORA-00988: missing or invalid password(s)',
   /** Password has expired */
   ORA_28001: 'ORA-28001: the password has expired',
@@ -542,6 +547,7 @@ export const ORACLE_ERRORS = {
 
   // ── Miscellaneous ──
   /** Deadlock detected */
+  ORA_00054: 'ORA-00054: resource busy and acquire with NOWAIT specified or timeout expired',
   ORA_00060: 'ORA-00060: deadlock detected while waiting for resource',
   /** Maximum number of processes exceeded */
   ORA_00020: 'ORA-00020: maximum number of processes (%s) exceeded',

@@ -13,7 +13,7 @@ import type { SqlPlusRestrictLevel } from '@/database/oracle/commands/SqlPlusRes
 import type { OsSecurityContext } from '@/database/oracle/security/types';
 import { installAllDemoSchemas } from '@/database/oracle/demo/DemoSchemas';
 import { captureOracleDelta, restoreOracleDelta, type OracleDelta } from '@/database/oracle/persistence/OracleStateDelta';
-import { ORACLE_CONFIG } from '@/database/oracle/OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import { controlFileBody, mergeControlFileImage, parseControlFileImage, controlFileStructureOf } from '@/database/oracle/storage/ControlFileImage';
 import { OracleFilesystemSync } from '@/adapters/OracleFilesystemSync';
 import { OracleRedoTransport } from '@/adapters/OracleRedoTransport';
@@ -368,9 +368,11 @@ export function createSQLPlusSession(
 
   const filtered = args.filter(a => !a.startsWith('-'));
   const asSysdbaIdx = filtered.findIndex(a => a.toUpperCase() === 'AS');
-  if (asSysdbaIdx !== -1 && filtered[asSysdbaIdx + 1]?.toUpperCase() === 'SYSDBA') {
+  const requestedPrivilege = asSysdbaIdx === -1 ? undefined : filtered[asSysdbaIdx + 1]?.toUpperCase();
+  if (requestedPrivilege === 'SYSDBA') {
     asSysdba = true;
   }
+  const administrativeRole = requestedPrivilege === 'SYSOPER' || requestedPrivilege === 'SYSBACKUP' || requestedPrivilege === 'SYSDG' || requestedPrivilege === 'SYSKM' || requestedPrivilege === 'SYSRAC' ? requestedPrivilege : undefined;
 
   const connArg = filtered[0];
   let connectIdentifier: string | null = null;
@@ -432,7 +434,7 @@ export function createSQLPlusSession(
   //   sqlplus (no args — interactive login prompt, not supported yet)
 
   if (connArg) {
-    if (connArg === '/' && asSysdba) {
+    if (connArg === '/' && (asSysdba || administrativeRole !== undefined || requestedPrivilege === 'SYSASM')) {
       // sqlplus / as sysdba
     } else if (connArg.includes('/')) {
       // First slash only — EZConnect identifiers carry slashes
@@ -451,6 +453,10 @@ export function createSQLPlusSession(
     // The Oracle Net layer refused before any credential was checked —
     // exactly what a real client prints (ERROR: ORA-12541: …).
     loginOutput = session.errorReport([netError]);
+  } else if (requestedPrivilege === 'SYSASM') {
+    loginOutput = session.errorReport([ORACLE_ERRORS.ORA_01031]);
+  } else if (administrativeRole !== undefined) {
+    loginOutput = session.logOn(username, password, false, administrativeRole);
   } else if (asSysdba || (connArg === '/' && asSysdba)) {
     // For `sqlplus sys/pw@host as sysdba` the credentials drive
     // password-file authentication; `sqlplus / as sysdba` is a local

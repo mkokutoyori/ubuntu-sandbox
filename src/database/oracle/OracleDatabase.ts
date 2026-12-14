@@ -40,7 +40,7 @@ import type { OracleNetSession } from '@/network/oracle-net/OracleNetClient';
 import { SecurityEngine } from './security/SecurityEngine';
 import { provisionPredefinedProfiles } from './security/classicProfiles';
 import { DEFAULT_OS_CONTEXT, type OsSecurityContext } from './security/types';
-import { OracleSession, type AuthenticationMethod } from './security/OracleSession';
+import { OracleSession, type AdministrativeRole, type AuthenticationMethod } from './security/OracleSession';
 
 export type ConnectTransport = 'beq' | 'tcp';
 
@@ -117,7 +117,7 @@ export interface ConnectionInfo {
   sid: number;
   serial: number;
   /** Administrative role of the session — drives the LOGOFF audit record. */
-  role?: 'NORMAL' | 'SYSDBA' | 'SYSOPER';
+  role?: 'NORMAL' | AdministrativeRole;
   /** Authentication method recorded at logon (PASSWORD/EXTERNAL/SYSDBA/…). */
   authMethod?: string;
   /** OS identity captured at logon, replayed in the LOGOFF trace. */
@@ -503,6 +503,7 @@ export class OracleDatabase implements SqlCommandHost {
       this.catalog.setDependentsInvalidator((schema, name, scope) => this.invalidateDependents(schema, name, scope));
       this.catalog.setPackageMembersProvider(() => this.getPackageMembers());
       this.catalog.setSecurityEngine(this.securityEngine);
+      this.securityEngine.passwords.recordChangeDate('SYSTEM', hostNowDate());
     }
     // Provision the predefined non-DEFAULT profiles (MONITORING_PROFILE,
     // ORA_STIG_PROFILE) so a fresh instance matches a real 19c install.
@@ -772,7 +773,7 @@ export class OracleDatabase implements SqlCommandHost {
    * privileged logon (OS audit file + audit trail, SESSIONID 0) before
    * returning ORA-01031 — failures must be as observable as successes.
    */
-  private rejectOsAuthentication(role: 'SYSDBA' | 'SYSOPER', osCtx: OsSecurityContext): never {
+  private rejectOsAuthentication(role: AdministrativeRole, osCtx: OsSecurityContext): never {
     this.logon('SYS', 0, 1031, osCtx, role, true);
     this.instance.logAlertEvent(
       `Failed ${role} logon: os_user=${osCtx.osUser} not in dba group (ORA-01031)`);
@@ -789,7 +790,7 @@ export class OracleDatabase implements SqlCommandHost {
    * password). Real Oracle returns ORA-01017 and records the failed
    * privileged logon (SESSIONID 0).
    */
-  private rejectPasswordFileAuth(role: 'SYSDBA' | 'SYSOPER', osCtx: OsSecurityContext, user: string): never {
+  private rejectPasswordFileAuth(role: AdministrativeRole, osCtx: OsSecurityContext, user: string): never {
     this.logon(user, 0, 1017, osCtx, role, true);
     this.instance.logAlertEvent(
       `Failed ${role} logon: user=${user} password-file authentication failed (ORA-01017)`);
@@ -808,7 +809,7 @@ export class OracleDatabase implements SqlCommandHost {
    * client is irrelevant there, exactly as on a real instance.
    */
   private authorizeAdminConnect(
-    role: 'SYSDBA' | 'SYSOPER',
+    role: AdministrativeRole,
     osCtx: OsSecurityContext,
     auth?: AdminConnectAuth,
   ): void {
@@ -884,52 +885,63 @@ export class OracleDatabase implements SqlCommandHost {
     });
   }
 
-  /**
-   * Connect as SYSOPER — limited admin role (PUBLIC schema, no user-data access).
-   * Like SYSDBA, requires OS dba group membership.
-   */
   connectAsSysoper(
     osCtx: OsSecurityContext = DEFAULT_OS_CONTEXT,
     auth?: AdminConnectAuth,
   ): { sid: number; executor: OracleExecutor } {
+    return this.connectAsRole('SYSOPER', osCtx, auth);
+  }
+
+  /**
+   * Connect with an administrative privilege other than SYSDBA. SYSOPER
+   * lands in the PUBLIC schema; SYSBACKUP, SYSDG, SYSKM and SYSRAC land in the
+   * schema of the account of the same name, whose grants decide what the
+   * session may do. Like SYSDBA, local bequeath connections need the OS dba group.
+   */
+  connectAsRole(
+    role: Exclude<AdministrativeRole, 'SYSDBA'>,
+    osCtx: OsSecurityContext = DEFAULT_OS_CONTEXT,
+    auth?: AdminConnectAuth,
+  ): { sid: number; executor: OracleExecutor } {
     return this.atHostTime(() => {
-      this.authorizeAdminConnect('SYSOPER', osCtx, auth);
+      this.authorizeAdminConnect(role, osCtx, auth);
+      const account = role === 'SYSOPER' ? 'PUBLIC' : role;
       const sid = this.sidCounter++;
       const serial = Math.floor(Math.random() * 50000) + 1;
 
       const connInfo: ConnectionInfo = {
-        username: 'PUBLIC',
-        schema: 'PUBLIC',
+        username: account,
+        schema: account,
         connectedAt: hostNowDate(),
         sid,
         serial,
-        role: 'SYSOPER',
-        authMethod: 'SYSOPER',
+        role,
+        authMethod: role,
         osCtx,
       };
       this.connections.set(sid, connInfo);
 
       const sessionId = String(sid);
-      this.securityEngine.openSession(sessionId, 'PUBLIC', 'PUBLIC',
+      this.securityEngine.openSession(sessionId, account, account,
         { ...osCtx, program: osCtx.program ?? 'sqlplus@localhost' },
         this.catalog, sid, serial);
 
-      const sysoperSession = this.openSession({
-        sid, serial, username: 'PUBLIC', osCtx: { ...osCtx, program: osCtx.program ?? 'sqlplus@localhost' },
-        authenticationMethod: 'SYSOPER',
+      const administratorSession = this.openSession({
+        sid, serial, username: account, osCtx: { ...osCtx, program: osCtx.program ?? 'sqlplus@localhost' },
+        authenticationMethod: role,
       });
       this.publishConnectionTrace({
-        username: 'PUBLIC', sessionId: sid, serial, osCtx,
-        authMethod: 'SYSOPER', role: 'SYSOPER', outcome: 'SUCCESS', returncode: 0,
+        username: account, sessionId: sid, serial, osCtx,
+        authMethod: role, role, outcome: 'SUCCESS', returncode: 0,
       });
 
       const context: ExecutionContext = {
-        currentUser: 'PUBLIC',
-        currentSchema: 'PUBLIC',
+        currentUser: account,
+        currentSchema: account,
         serverOutput: false,
         feedback: true,
         timing: false,
-        session: sysoperSession,
+        session: administratorSession,
       };
 
       const executor = new OracleExecutor(this.storage, this.catalog, this.instance, context);
@@ -949,7 +961,7 @@ export class OracleDatabase implements SqlCommandHost {
       const conn = this.connections.get(sid);
       if (conn) {
         conn.executor?.commitOnLogoff();
-        const privileged = conn.role === 'SYSDBA' || conn.role === 'SYSOPER';
+        const privileged = conn.role !== undefined && conn.role !== 'NORMAL';
         const evaluator = this.auditEvaluator(conn.username);
         this.catalog.recordLogoff(conn.username, sid, conn.osCtx?.osUser, conn.osCtx?.hostname, conn.osCtx?.terminal,
           privileged ? conn.role : 'CREATE SESSION', {
@@ -974,7 +986,7 @@ export class OracleDatabase implements SqlCommandHost {
   /** Build and publish the rich oracle.security.connection-traced event. */
   private publishConnectionTrace(args: {
     username: string; sessionId: number; serial: number; osCtx: OsSecurityContext;
-    authMethod: string; role: 'NORMAL' | 'SYSDBA' | 'SYSOPER';
+    authMethod: string; role: 'NORMAL' | AdministrativeRole;
     outcome: 'SUCCESS' | 'FAILURE' | 'LOGOFF'; returncode: number;
   }): void {
     const ip = args.osCtx.hostname === 'localhost' || args.osCtx.hostname === '127.0.0.1'
@@ -1584,7 +1596,8 @@ export class OracleDatabase implements SqlCommandHost {
         if (compileFailure !== null) {
           const line = outcome.error.line ?? 1;
           const text = (sql.split('\n')[line - 1] ?? '').toUpperCase();
-          const named = text.indexOf((compileFailure[2] ?? compileFailure[3]).toUpperCase());
+          const found = text.indexOf((compileFailure[2] ?? compileFailure[3]).toUpperCase());
+          const named = compileFailure[1] === '00363' && found > 0 && text[found - 1] === "'" ? found - 1 : found;
           const boundary = [...text.slice(0, Math.max(0, named)).matchAll(/(?:;|\b(?:BEGIN|THEN|ELSE|LOOP|DECLARE)\b)\s*/g)].pop();
           const statement = compileFailure[1] !== '00221' ? (text.lastIndexOf('GOTO', named) >= 0 ? text.lastIndexOf('GOTO', named) : boundary === undefined ? Math.max(0, named) : boundary.index! + boundary[0].length) : named;
           const at = (offset: number): readonly [string, string] => [String(line), String(offset < 0 ? 1 : offset + 1)];
@@ -1628,6 +1641,17 @@ export class OracleDatabase implements SqlCommandHost {
       }
     };
     const host: PlsqlHost = {
+      statementColumns: (statement: string) => {
+        const names = new Set<string>();
+        if (/^\s*insert\b(?![\s\S]*\bselect\b)/i.test(statement)) return names;
+        for (const match of statement.matchAll(/\b(?:from|join|update)\s+(?:([A-Za-z][\w$#]*)\.)?([A-Za-z][\w$#]*)/gi)) {
+          const owner = (match[1] ?? ctx.currentSchema ?? 'SYS').toUpperCase();
+          const table = match[2].toUpperCase();
+          const columns = this.storage.getTableMeta(owner, table)?.columns ?? this.storage.getViewMeta(owner, table)?.columns?.map(name => ({ name }));
+          for (const column of columns ?? []) names.add(column.name.toUpperCase());
+        }
+        return names;
+      },
       collectionType: (name: string) => {
         const [first, second] = name.toUpperCase().split('.');
         const owner = second === undefined ? ctx.currentSchema : first;
@@ -2870,6 +2894,7 @@ export class OracleDatabase implements SqlCommandHost {
       const timing = sys[3].toUpperCase() as 'BEFORE' | 'AFTER';
       const event = sys[4].toUpperCase() as import('./triggers/SystemTrigger').TriggerEvent;
       const scope = sys[5].toUpperCase() === 'DATABASE' ? 'DATABASE' : 'SCHEMA';
+      if (scope === 'DATABASE' && !this.securityEngine.privileges.hasSystemPrivilege((executor.getContext().currentUser ?? 'SYS').toUpperCase(), 'ADMINISTER DATABASE TRIGGER')) throw oracleFailure(ORACLE_ERRORS.ORA_01031);
       const scopeSchema = scope === 'SCHEMA' ? (sys[6] ?? owner).toUpperCase() : null;
       const body = (sys[7] || '').trim();
       this.instance.systemTriggers.register(new SystemTrigger({
