@@ -686,6 +686,7 @@ export function syntaxErrorMessage(parserMessage: string, statement: string, off
   if (stray !== undefined && /^\s*set\s+transaction\b/i.test(statement)) return ORACLE_ERRORS.ORA_00900;
   if (stray !== undefined && /^\s*alter\s+table\s+(?:"?[A-Za-z][\w$#]*"?\.)?"?[A-Za-z][\w$#]*"?\s*$/i.test(before)) return ORACLE_ERRORS.ORA_01735;
   if (stray?.toUpperCase() === 'ON' && /^\s*select\b[\s\S]*\bcross\s+join\b/i.test(statement)) return ORACLE_ERRORS.ORA_00933;
+  if (stray !== undefined && /^(?:UN)?PIVOT$/i.test(stray) && /^\s*select\b/i.test(statement)) return ORACLE_ERRORS.ORA_00933;
   if (stray !== undefined && /^\s*select\b/i.test(statement)) {
     const word = stray.toUpperCase();
     return oracleError(RESERVED_WORDS.has(word) ? ORACLE_ERRORS.ORA_03048 : ORACLE_ERRORS.ORA_03049, word, statement.slice(0, Math.max(0, offset)));

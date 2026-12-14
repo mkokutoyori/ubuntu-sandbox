@@ -3686,6 +3686,8 @@ export abstract class BaseParser {
         this.expect(TokenType.RPAREN);
         cross(listed);
         composite = true;
+      } else if (this.check(TokenType.LPAREN) && this.peekNext()?.type === TokenType.RPAREN) {
+        parenthesised();
       } else {
         const expr = this.parseExpression();
         remember(expr);
