@@ -1,3 +1,4 @@
+import { intervalPrecisionOf } from '../functions/intervalValue';
 import { oracleChar, oracleClob, oracleDate, oracleNumber, oracleVarchar2, parseOracleType, type ColumnDataType } from '../../engine/catalog/DataType';
 import type { CaseExpr, Expression, FunctionCallExpr, IdentifierExpr, LiteralExpr, SelectStatement } from '../../engine/parser/ASTNode';
 import { dateFormatLength } from '../functions/dateFormatModel';
@@ -103,6 +104,13 @@ function fractionalPrecision(type: ColumnDataType): number {
 
 function isTemporal(type: ColumnDataType): boolean {
   return type.baseType === 'DATE' || type.baseType === 'TIMESTAMP';
+}
+
+function widerInterval(left: ColumnDataType, right: ColumnDataType): ColumnDataType {
+  const first = intervalPrecisionOf(left.name);
+  const second = intervalPrecisionOf(right.name);
+  if (first === null || second === null || !left.name.toUpperCase().includes('DAY') || !right.name.toUpperCase().includes('DAY')) return left;
+  return parseOracleType('INTERVAL DAY TO SECOND', Math.max(first.leading, second.leading), Math.max(first.fraction, second.fraction));
 }
 
 function isInterval(type: ColumnDataType): boolean {
@@ -352,7 +360,11 @@ class ExpressionTyper {
       }
       if (isTemporal(left)) return isInterval(right) ? left : oracleDate();
       if (isTemporal(right) && operator === '+') return isInterval(left) ? right : oracleDate();
-      if (isInterval(left) && isInterval(right)) return left;
+      if (isInterval(left) && isInterval(right)) return widerInterval(left, right);
+    }
+    if (operator === '*' || operator === '/') {
+      if (isInterval(left) && isNumeric(right)) return left;
+      if (isInterval(right) && isNumeric(left) && operator === '*') return right;
     }
     if (['+', '-', '*', '/'].includes(operator)) return numericResult([left, right]);
     return parseOracleType('BOOLEAN');
@@ -446,8 +458,10 @@ class ExpressionTyper {
       case 'CHARTOROWID':
         return parseOracleType('ROWID');
       case 'NUMTODSINTERVAL':
+      case 'TO_DSINTERVAL':
         return parseOracleType('INTERVAL DAY TO SECOND', NUMTO_INTERVAL_PRECISION, NUMTO_INTERVAL_PRECISION);
       case 'NUMTOYMINTERVAL':
+      case 'TO_YMINTERVAL':
         return parseOracleType('INTERVAL YEAR TO MONTH', NUMTO_INTERVAL_PRECISION);
       case 'STANDARD_HASH':
         return parseOracleType('RAW', DIGEST_BYTES[(literalText(args[1]) ?? 'SHA1').toUpperCase()] ?? SHA1_DIGEST_BYTES);

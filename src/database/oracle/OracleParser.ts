@@ -1132,10 +1132,16 @@ export class OracleParser extends BaseParser {
     let segmentSpaceManagement: 'AUTO' | 'MANUAL' | undefined;
     let allocationType: 'SYSTEM' | 'UNIFORM' | 'USER' | undefined;
     let encrypted: boolean | undefined;
+    let blockSize: string | undefined;
     let safety = 200;
     while (--safety > 0 && !this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) {
       if (this.matchKeyword('LOGGING')) { logging = true; continue; }
       if (this.matchKeyword('NOLOGGING')) { logging = false; continue; }
+      if (this.matchKeyword('BLOCKSIZE')) {
+        blockSize = this.advance().value;
+        if (this.check(TokenType.IDENTIFIER)) blockSize += this.advance().value;
+        continue;
+      }
       if (this.matchKeyword('EXTENT')) {
         this.expectKeyword('MANAGEMENT');
         extentManagement = this.matchKeyword('DICTIONARY') ? 'DICTIONARY' : (this.matchKeyword('LOCAL'), 'LOCAL');
@@ -1168,7 +1174,7 @@ export class OracleParser extends BaseParser {
       type: 'CreateTablespaceStatement', position: pos,
       name, temporary: temporary || undefined, undo: undo || undefined,
       datafile, size, autoextend,
-      logging, extentManagement, segmentSpaceManagement, allocationType, encrypted, bigfile,
+      logging, extentManagement, segmentSpaceManagement, allocationType, encrypted, bigfile, blockSize,
     };
   }
 

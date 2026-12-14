@@ -22,7 +22,7 @@ registerView({
         s?.numRows ?? null, s?.blocks ?? null, s?.emptyBlocks ?? null, s?.avgSpace ?? null, s?.chainCount ?? null, s?.avgRowLen ?? null,
         null, null, null, null, null, null, null, null,
         s?.sampleSize ?? null, s ? s.lastAnalyzed.toISOString() : null,
-        s ? 'YES' : 'NO', 'NO', null, stale, '', 'SHARED',
+        s ? 'YES' : 'NO', 'NO', stats?.lockedStattype(t.schema, t.name) ?? null, stale, '', 'SHARED',
       ]);
       for (const p of partitions) {
         rows.push([
@@ -30,7 +30,7 @@ registerView({
           p.numRows, p.blocks, 0, 0, 0, p.avgRowLen,
           null, null, null, null, null, null, null, null,
           p.sampleSize, p.lastAnalyzed.toISOString(),
-          'YES', 'NO', null, stale, '', 'SHARED',
+          'YES', 'NO', stats?.lockedStattype(t.schema, t.name) ?? null, stale, '', 'SHARED',
         ]);
       }
     }

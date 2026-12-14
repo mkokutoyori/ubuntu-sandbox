@@ -6,7 +6,7 @@ import { OracleError } from '../../engine/types/DatabaseError';
 import type { CellValue } from '../../engine/storage/BaseStorage';
 import { fileDigestHex, fileDigestName } from '@/crypto/hash';
 import type { SqlFunctionBundle } from './types';
-import { formatDayToSecond, formatYearToMonth, secondsToNanoseconds } from './intervalValue';
+import { formatDayToSecond, formatYearToMonth, parseIntervalOfKind, secondsToNanoseconds } from './intervalValue';
 import { jsonPathMatches, parseJson, type JsonValue } from './jsonPath';
 
 const num = (value: CellValue): number => Number(value);
@@ -296,6 +296,18 @@ export const extendedFunctions: SqlFunctionBundle = {
     const months = Math.round(num(value) * (String(unit).toUpperCase() === 'YEAR' ? 12 : String(unit).toUpperCase() === 'MONTH' ? 1 : Number.NaN));
     if (Number.isNaN(months)) throw new OracleError(1760, 'illegal argument for function');
     return formatYearToMonth(months, NUMTO_INTERVAL_PRECISION);
+  },
+  TO_DSINTERVAL: ([text]) => {
+    if (text == null) return null;
+    const value = parseIntervalOfKind(String(text), 'DAY TO SECOND');
+    if (value === null || value.kind !== 'DAY TO SECOND') throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_01867), oracleError(ORACLE_ERRORS.ORA_01867).replace(/^ORA-\d+: /, ''));
+    return formatDayToSecond(value.nanoseconds, NUMTO_INTERVAL_PRECISION, NUMTO_INTERVAL_PRECISION);
+  },
+  TO_YMINTERVAL: ([text]) => {
+    if (text == null) return null;
+    const value = parseIntervalOfKind(String(text), 'YEAR TO MONTH');
+    if (value === null || value.kind !== 'YEAR TO MONTH') throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_01867), oracleError(ORACLE_ERRORS.ORA_01867).replace(/^ORA-\d+: /, ''));
+    return formatYearToMonth(value.months, NUMTO_INTERVAL_PRECISION);
   },
   TZ_OFFSET: ([zone]) => {
     if (zone == null) return null;

@@ -294,6 +294,14 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const match = /^\s*alter\s+session\s+set\s+isolation_level\s*=\s*/i.exec(sql);
       return match === null ? null : match[0].length;
     }
+    case '01867': {
+      const match = /\bto_(?:ds|ym)interval\s*\(\s*/i.exec(sql);
+      return match === null ? null : match.index + match[0].length;
+    }
+    case '27035': {
+      const match = /\bblocksize\s+/i.exec(sql);
+      return match === null ? null : match.index + match[0].length;
+    }
     case '01750': {
       const at = sql.indexOf('(');
       return at < 0 ? null : at;
@@ -325,7 +333,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       return null;
     }
     case '00956': case '00969': case '00933': return auditOptionFaultOffset(sql);
-    case '04063': return afterKeyword(sql, /\bfrom\s+((?:"?[A-Za-z][\w$#]*"?\.)?"?[A-Za-z][\w$#]*"?)/i);
+    case '04063': return afterKeyword(sql, /\bfrom\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '12702': return afterKeyword(sql, /\bfrom\s+((?:"?[A-Za-z][\w$#]*"?\.)?"?[A-Za-z][\w$#]*"?)/i);
     case '00913': return /^\s*select\b/i.test(sql) ? afterKeyword(sql, /(?:\b(?:in|all|any|some)|[=<>])\s*\(\s*(select\b)/i) : /^\s*update\b/i.test(sql) ? afterKeyword(sql, /=\s*\(\s*(select\b)/i) : afterKeyword(sql, /\binto\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '02065': case '02095': {

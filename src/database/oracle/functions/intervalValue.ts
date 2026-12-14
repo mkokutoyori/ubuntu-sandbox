@@ -66,6 +66,26 @@ export function parseIntervalText(text: string): IntervalValue | null {
   return dayToSecond(sign, total);
 }
 
+const ISO_INTERVAL = /^([+-])?P(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?$/i;
+
+export function parseIntervalOfKind(text: string, kind: IntervalValue['kind']): IntervalValue | null {
+  const trimmed = text.trim();
+  const iso = ISO_INTERVAL.exec(trimmed);
+  if (iso !== null && trimmed.length > 1 && !/[PT]$/i.test(trimmed)) {
+    const [, sign, years, months, days, hours, minutes, seconds] = iso;
+    const hasDay = [days, hours, minutes, seconds].some(part => part !== undefined);
+    const hasMonth = years !== undefined || months !== undefined;
+    if (hasDay && hasMonth) return null;
+    if (kind === 'YEAR TO MONTH' && !hasDay) return yearToMonth(sign, Number(years ?? 0) * 12 + Number(months ?? 0));
+    if (kind === 'DAY TO SECOND' && !hasMonth) {
+      return dayToSecond(sign, BigInt(days ?? 0) * NANOSECONDS_PER.DAY + BigInt(hours ?? 0) * NANOSECONDS_PER.HOUR + BigInt(minutes ?? 0) * NANOSECONDS_PER.MINUTE + decimalNanoseconds(seconds ?? '0', NANOSECONDS_PER.SECOND));
+    }
+    return null;
+  }
+  const plain = parseIntervalText(trimmed);
+  return plain !== null && plain.kind === kind && !/[A-Za-z]/.test(trimmed) ? plain : null;
+}
+
 export function intervalPrecisionOf(typeName: string): IntervalPrecision | null {
   const years = /^INTERVAL YEAR(?:\((\d+)\))? TO MONTH$/i.exec(typeName.trim());
   if (years) return { leading: years[1] === undefined ? DEFAULT_LEADING_PRECISION : Number(years[1]), fraction: 0 };
@@ -109,4 +129,64 @@ export function intervalDays(value: IntervalValue): number | null {
 export function secondsToNanoseconds(seconds: number): bigint {
   const whole = Math.trunc(seconds);
   return BigInt(whole) * NANOSECONDS_PER.SECOND + BigInt(Math.round((seconds - whole) * 1e9));
+}
+
+const INTERVAL_TEXT_SHAPE = /^[+-]\d+(?:-\d+| \d+:\d+:\d+(?:\.\d+)?)$/;
+
+export function isCanonicalIntervalText(text: string): boolean {
+  return INTERVAL_TEXT_SHAPE.test(text);
+}
+
+function precisionOfText(text: string): IntervalPrecision {
+  const leading = /^[+-](\d+)/.exec(text)?.[1].length ?? DEFAULT_LEADING_PRECISION;
+  return { leading, fraction: /\.(\d+)$/.exec(text)?.[1].length ?? 0 };
+}
+
+export function intervalArithmetic(operator: string, left: string | number, right: string | number): string | null {
+  const leftText = typeof left === 'string' && isCanonicalIntervalText(left) ? left : null;
+  const rightText = typeof right === 'string' && isCanonicalIntervalText(right) ? right : null;
+  if (leftText === null && rightText === null) return null;
+  const a = leftText === null ? null : parseIntervalText(leftText);
+  const b = rightText === null ? null : parseIntervalText(rightText);
+  const scale = (value: IntervalValue, factor: number): IntervalValue => (value.kind === 'YEAR TO MONTH'
+    ? { kind: value.kind, months: Math.round(value.months * factor) }
+    : { kind: value.kind, nanoseconds: BigInt(Math.round(Number(value.nanoseconds) * factor)) });
+  const precision = precisionOfText(leftText ?? rightText ?? '');
+  const widest = leftText !== null && rightText !== null
+    ? { leading: Math.max(precision.leading, precisionOfText(rightText).leading), fraction: Math.max(precision.fraction, precisionOfText(rightText).fraction) }
+    : precision;
+  if (a !== null && b !== null) {
+    if (a.kind !== b.kind || (operator !== '+' && operator !== '-')) return null;
+    const sign = operator === '+' ? 1 : -1;
+    const sum: IntervalValue = a.kind === 'YEAR TO MONTH'
+      ? { kind: a.kind, months: a.months + sign * (b as { months: number }).months }
+      : { kind: a.kind, nanoseconds: a.nanoseconds + BigInt(sign) * (b as { nanoseconds: bigint }).nanoseconds };
+    return formatInterval(sum, widest);
+  }
+  const interval = a ?? b;
+  const factor = a !== null ? right : left;
+  if (interval === null || typeof factor !== 'number') return null;
+  if (operator === '*') return formatInterval(scale(interval, factor), widest);
+  if (operator === '/' && a !== null && factor !== 0) return formatInterval(scale(interval, 1 / factor), widest);
+  return null;
+}
+
+export function extractIntervalField(text: string, field: string): number | null {
+  const parsed = parseIntervalText(text);
+  if (parsed === null) return null;
+  const upper = field.toUpperCase();
+  if (parsed.kind === 'YEAR TO MONTH') {
+    const sign = parsed.months < 0 ? -1 : 1;
+    const total = Math.abs(parsed.months);
+    if (upper === 'YEAR') return sign * Math.floor(total / 12);
+    if (upper === 'MONTH') return sign * (total % 12);
+    return null;
+  }
+  const sign = parsed.nanoseconds < 0n ? -1 : 1;
+  const total = parsed.nanoseconds < 0n ? -parsed.nanoseconds : parsed.nanoseconds;
+  if (upper === 'DAY') return sign * Number(total / NANOSECONDS_PER.DAY);
+  if (upper === 'HOUR') return sign * Number((total % NANOSECONDS_PER.DAY) / NANOSECONDS_PER.HOUR);
+  if (upper === 'MINUTE') return sign * Number((total % NANOSECONDS_PER.HOUR) / NANOSECONDS_PER.MINUTE);
+  if (upper === 'SECOND') return sign * Number(total % NANOSECONDS_PER.MINUTE) / 1e9;
+  return null;
 }

@@ -1,13 +1,13 @@
 import { builtinPackageRegistry, type IPackageRoutine, type PackageCallContext } from './PackageRegistry';
 import { OracleError } from '../../engine/types/DatabaseError';
+import { packageFailure } from './packageFailure';
 import { ORACLE_ERRORS, oracleError, oracleErrorCode } from '../OracleConfig';
 import { defaultErrorLogTableName, errorLogColumns } from '../executor/ErrorLogging';
 
 const WITHIN_DBMS_ERRLOG = (line: number): string => `ORA-06512: at "SYS.DBMS_ERRLOG", line ${line}`;
 
 function failure(template: string, ...stack: string[]): OracleError {
-  const message = oracleError(template);
-  return new OracleError(oracleErrorCode(message), [message.replace(/^ORA-\d+: /, ''), ...stack].join('\n'));
+  return packageFailure(oracleError(template), ...stack);
 }
 
 class CreateErrorLog implements IPackageRoutine {
