@@ -4,7 +4,7 @@ import type {
 } from './PlsqlAst';
 import {
   Scope, Slot, PlsqlValue, PlsqlRecord, PlsqlCollection, Scalar, cloneValue,
-  CursorRuntime, ExitSignal, ContinueSignal, ReturnSignal, GotoSignal, PlsqlHost,
+  CursorRuntime, ExitSignal, ContinueSignal, ReturnSignal, GotoSignal, PlsqlHost, type CollectionTypeDef,
 } from './PlsqlValue';
 import { PlsqlException, findPredefinedException, matchPredefinedException } from './PlsqlException';
 import { parsePlsql, PlsqlParser } from './PlsqlParser';
@@ -233,6 +233,10 @@ export class PlsqlInterpreter {
     }
   }
 
+  private findCollectionType(scope: Scope, name: string): CollectionTypeDef | undefined {
+    return scope.findCollectionType(name) ?? this.host.collectionType?.(name);
+  }
+
   private defaultForType(type: TypeRef, scope: Scope): PlsqlValue {
     const rt = scope.findRecordType(type.name);
     if (rt) {
@@ -242,7 +246,7 @@ export class PlsqlInterpreter {
       }
       return rec;
     }
-    const ct = scope.findCollectionType(type.name);
+    const ct = this.findCollectionType(scope, type.name);
     if (ct) {
       const declared = new PlsqlCollection(type.name, ct.form === 'varray' ? 'varray' : (ct.indexed ? 'assoc' : 'table'), ct.limit, ct.stringKeys === true);
       declared.initialized = declared.form === 'assoc';
@@ -674,7 +678,7 @@ export class PlsqlInterpreter {
   }
 
   private bulkElement(coll: PlsqlCollection, columns: readonly string[], row: Scalar[], scope: Scope): PlsqlValue {
-    const element = scope.findCollectionType(coll.typeName.toUpperCase())?.element;
+    const element = this.findCollectionType(scope, coll.typeName.toUpperCase())?.element;
     const recordElement = columns.length > 1 || (element !== undefined && (element.anchored?.kind === 'ROWTYPE' || !!scope.findRecordType(element.name)));
     if (!recordElement) return row[0] ?? null;
     const record = new PlsqlRecord('ROW');
@@ -1298,7 +1302,7 @@ export class PlsqlInterpreter {
     const colMethod = this.tryCollectionMethodExpr(name, args, scope);
     if (colMethod.handled) return colMethod.value;
 
-    const ct = scope.findCollectionType(up);
+    const ct = this.findCollectionType(scope, up);
     if (ct) {
       const coll = new PlsqlCollection(up, ct.form === 'varray' ? 'varray' : 'table', ct.limit);
       args.forEach((a, idx) => coll.entries.set(idx + 1, this.evalExpr(a.value, scope) as PlsqlValue));

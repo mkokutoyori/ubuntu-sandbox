@@ -439,13 +439,21 @@ export abstract class BaseParser {
   private parseTableFunction(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').TableFunctionRef {
     this.advance();
     this.expect(TokenType.LPAREN);
-    const name = [this.expectIdentifier()];
+    const casting = this.checkKeyword('CAST') && this.peekNext()?.type === TokenType.LPAREN;
+    if (casting) { this.advance(); this.advance(); }
+    let name = [this.expectIdentifier()];
     while (this.match(TokenType.DOT)) name.push(this.expectIdentifier());
     const args: import('./ASTNode').Expression[] = [];
     if (this.match(TokenType.LPAREN)) {
       if (!this.check(TokenType.RPAREN)) {
         do { args.push(this.parseExpression()); } while (this.match(TokenType.COMMA));
       }
+      this.expect(TokenType.RPAREN);
+    }
+    if (casting) {
+      this.expectKeyword('AS');
+      name = [this.expectIdentifier()];
+      while (this.match(TokenType.DOT)) name.push(this.expectIdentifier());
       this.expect(TokenType.RPAREN);
     }
     this.expect(TokenType.RPAREN);

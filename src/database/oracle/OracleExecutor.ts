@@ -2873,15 +2873,25 @@ export class OracleExecutor extends BaseExecutor {
     return ref.pivot ? applyPivot({ rows, columns }, ref.pivot, alias, name => this.offsetOfWord(name, Math.max(0, this._lastSqlText.search(/\bunpivot\b/i)))) as { rows: StorageRow[]; columns: StorageColMeta[] } : { rows, columns };
   }
 
+  private userCollectionElement(qualified: readonly string[]): { name: string; precision?: number } | undefined {
+    const bare = qualified[qualified.length - 1];
+    const owner = qualified.length === 2 ? qualified[0] : this.context.currentSchema.toUpperCase();
+    const found = this.instance.types.getCollectionTypes().find(type => type.typeName === bare && type.owner === owner);
+    if (found === undefined) return undefined;
+    const precision = found.length ?? found.precision ?? undefined;
+    return { name: found.elemTypeName, ...(precision === undefined ? {} : { precision }) };
+  }
+
   private tableFunctionFor(ref: import('../engine/parser/ASTNode').TableFunctionRef): { rows: StorageRow[]; columns: StorageColMeta[] } {
     const qualified = ref.name.map(part => part.toUpperCase());
-    const collectionType = ODCI_COLLECTION_TYPES[qualified[qualified.length - 1]];
-    if (collectionType !== undefined && (qualified.length === 1 || (qualified.length === 2 && qualified[0] === 'SYS'))) {
-      const columns = [{ name: 'COLUMN_VALUE', dataType: parseOracleType(collectionType.name, collectionType.precision), ordinalPosition: 0 }] as unknown as StorageColMeta[];
+    const collectionType = (qualified.length === 1 || (qualified.length === 2 && qualified[0] === 'SYS') ? ODCI_COLLECTION_TYPES[qualified[qualified.length - 1]] : undefined) ?? this.userCollectionElement(qualified);
+    if (collectionType !== undefined) {
+      const qualifiedNames = ['COLUMN_VALUE', ...(ref.alias === undefined ? [] : [`${ref.alias.toUpperCase()}.COLUMN_VALUE`])];
+      const columns = [{ name: 'COLUMN_VALUE', dataType: parseOracleType(collectionType.name, collectionType.precision), ordinalPosition: 0, _qualifiedNames: qualifiedNames }] as unknown as StorageColMeta[];
       return { rows: ref.args.map(arg => [this.evaluateExpression(arg, [], [])]) as StorageRow[], columns };
     }
     if (qualified.join('.') !== 'DBMS_XPLAN.DISPLAY') {
-      throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_00904), oracleError(ORACLE_ERRORS.ORA_00904, qualified.map(part => `"${part}"`).join('.')).replace(/^ORA-\d+: /, ''));
+      throw this.positionedFailure(this.offsetOfWord(qualified[0], Math.max(0, this._lastSqlText.search(/\btable\s*\(/i))) ?? 0, ORACLE_ERRORS.ORA_00904, qualified.join('"."'));
     }
     const [tableName, statementId, format] = ref.args.map(arg => {
       const value = this.evaluateExpression(arg, [], []);

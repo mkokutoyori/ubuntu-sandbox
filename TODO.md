@@ -5866,3 +5866,6 @@ Measured in battery q122 (19.9): `xmlelement`, `xmlagg`, `extractvalue(xmltype(.
 
 - [oracle-alter-tablespace-options] ALTER TABLESPACE forms measured on 19c that the simulator refuses with ORA-02142 where the real server answers its own error: DEFAULT STORAGE and MINIMUM EXTENT (ORA-25143 on a locally managed tablespace), RETENTION GUARANTEE (ORA-30044 outside undo), FLASHBACK ON (ORA-01126 while open), DATAFILE OFFLINE (ORA-01145 without archivelog), TABLESPACE GROUP (ORA-10915), SHRINK SPACE KEEP (ORA-12916). DEFAULT COMPRESS is accepted by 19c and stored nowhere here. Measured q154.
 - [oracle-undo-free-space] DBA_FREE_SPACE of a 5M undo tablespace is 2883584 on 19c (undo segments hold space), 4194304 here. Measured q151.
+
+- [oracle-object-types-runtime] A type created with CREATE TYPE is catalogued (DBA_TYPES, DBA_COLL_TYPES) but object types have no runtime: `ot(1,'x')` in SQL or PL/SQL, an object column (`create table t (o ot)`), `t.o.a`, and a collection value in a SELECT list (`select nt(1,2) from dual`, 19c prints `NT(1, 2)`) are ORA-00904. Collection types of a scalar now work in PL/SQL and in TABLE(). Measured q160.
+- [oracle-number-precision-in-to-char] to_char(1/3) and PL/SQL concatenation of 1/3 print 16 digits here and 40 on 19c (`.3333333333333333333333333333333333333333`): NUMBER is a double. Measured q157.

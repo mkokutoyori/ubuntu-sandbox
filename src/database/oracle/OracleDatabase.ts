@@ -1620,6 +1620,15 @@ export class OracleDatabase implements SqlCommandHost {
       }
     };
     const host: PlsqlHost = {
+      collectionType: (name: string) => {
+        const [first, second] = name.toUpperCase().split('.');
+        const owner = second === undefined ? ctx.currentSchema : first;
+        const bare = second ?? first;
+        const found = this.instance.types.getCollectionTypes().find(type => type.typeName === bare && (type.owner === owner || type.owner === 'PUBLIC' || type.owner === 'SYS'));
+        if (found === undefined) return undefined;
+        const args = found.length !== null ? [found.length] : found.precision !== null ? [found.precision, ...(found.scale !== null ? [found.scale] : [])] : [];
+        return { form: found.collType === 'VARRAY' ? 'varray' : 'table', element: { name: found.elemTypeName, args }, indexed: false, limit: found.upperBound };
+      },
       runSql: (s: string) => {
         let r: ReturnType<typeof this.executeSql>;
         try {
