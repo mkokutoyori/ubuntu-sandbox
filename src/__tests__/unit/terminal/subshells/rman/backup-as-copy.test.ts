@@ -17,11 +17,12 @@ import {
 } from '@/terminal/subshells/rman';
 
 function ctx(): IRmanOracleContext {
+  const written = new Set<string>();
   return {
     dbId: DbId.DEFAULT, dbName: 'ORCL',
     vfs: {
-      writeFile: () => ok(undefined), readFile: () => ok(new Uint8Array(0)),
-      fileExists: () => true, deleteFile: () => ok(undefined), availableBytes: () => 1e10,
+      writeFile: path => { written.add(path); return ok(undefined); }, readFile: () => ok(new Uint8Array(0)),
+      fileExists: path => path.endsWith('.dbf') || written.has(path), deleteFile: () => ok(undefined), availableBytes: () => 1e10,
     },
     getDatafiles: () => [
       { fileNo: 1, path: '/u01/oradata/ORCL/system01.dbf', sizeBytes: 1_000, tablespace: 'SYSTEM' },
@@ -67,7 +68,7 @@ describe('BACKUP AS COPY', () => {
     });
     s.processLine('BACKUP AS COPY TABLESPACE USERS');
     expect(pieces.length).toBe(1);
-    expect(pieces[0]).toMatch(/\.df4$/);
+    expect(pieces[0]).toMatch(/\.bkp$/);
   });
 
   it('AS COPY DATAFILE 1, 4 copie les deux datafiles désignés', () => {
@@ -79,8 +80,7 @@ describe('BACKUP AS COPY', () => {
     });
     s.processLine('BACKUP AS COPY DATAFILE 1, 4');
     expect(pieces.length).toBe(2);
-    expect(pieces.some(p => p.endsWith('.df1'))).toBe(true);
-    expect(pieces.some(p => p.endsWith('.df4'))).toBe(true);
+    expect(new Set(pieces).size).toBe(2);
   });
 
   it('LIST COPY voit bien les image copies (et seulement elles)', () => {

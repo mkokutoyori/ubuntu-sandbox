@@ -481,7 +481,10 @@ export class RmanJobEngine implements IRmanJobEngine {
       this._ctx.checkpointDatafiles?.();
       const imagesCopiees = this._readDatafileImages(datafiles);
       for (const df of datafiles) {
-        const copyPath = `${basePath}.df${df.fileNo}`;
+        const copyPath = this._resolvePath(params.format, tag, 'datafile-full', 1, { fileNumber: df.fileNo, tablespace: df.tablespace });
+        if (this._ctx.vfs.fileExists(copyPath)) {
+          return err(rmanStack(oracleError(ORACLE_ERRORS.ORA_19504, copyPath), ORACLE_ERRORS.ORA_27038, 'Additional information: 1'));
+        }
         this._bus.emit({
           type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'copy_datafile', pct: 30,
           message: `channel ${channelId}: starting datafile copy\ninput datafile file number=${String(df.fileNo).padStart(5, '0')} name=${df.path}`,

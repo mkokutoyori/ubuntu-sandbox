@@ -617,6 +617,7 @@ export const ORACLE_ERRORS = {
   ORA_19804: 'ORA-19804: cannot reclaim %s bytes disk space from %s limit',
   ORA_19809: 'ORA-19809: limit exceeded for recovery files',
   ORA_27037: 'ORA-27037: unable to obtain file status',
+  ORA_27038: 'ORA-27038: created file already exists',
   ORA_27101: 'ORA-27101: shared memory realm does not exist',
   ORA_27040: 'ORA-27040: file create error, unable to create file',
   ORA_17628: 'ORA-17628: Oracle error returned by remote Oracle server',
