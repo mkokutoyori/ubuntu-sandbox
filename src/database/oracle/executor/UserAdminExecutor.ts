@@ -313,9 +313,16 @@ export class UserAdminExecutor {
   }
 
   executeDropRole(stmt: DropRoleStatement): ResultSet {
-    this.privileges.requireSystemPrivilege('DROP ANY ROLE');
     const catalog = this.catalog;
     const upperName = stmt.name.toUpperCase();
+    if (!catalog.roleExists(stmt.name) && upperName !== 'PUBLIC') {
+      try {
+        this.privileges.requireSystemPrivilege('DROP ANY ROLE');
+      } catch {
+        throw oracleFailure(ORACLE_ERRORS.ORA_01924, upperName);
+      }
+    }
+    this.privileges.requireSystemPrivilege('DROP ANY ROLE');
     if (upperName === 'PUBLIC') throw new OracleError(1937, 'missing or invalid role name');
     if (!catalog.roleExists(stmt.name)) {
       throw oracleFailure(ORACLE_ERRORS.ORA_01919, upperName);
