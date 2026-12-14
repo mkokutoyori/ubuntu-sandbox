@@ -1039,6 +1039,13 @@ export class Bind9Service {
     }
   }
 
+  tsigList(): string {
+    const names = this.keyring.list().map((key) => key.name.replace(/\.$/, '').toLowerCase()).sort();
+    const views = this.config === null || this.config.views.length === 0 ? ['_default'] : this.config.views.map((view) => view.name);
+    const lines = views.flatMap((view) => names.map((name) => `view "${view}"; type "static"; key "${name}";`));
+    return lines.length === 0 ? 'no tsig keys found.' : lines.join('\n');
+  }
+
   notifyZone(name: string): OperationResult {
     const normalized = normalizeDnsName(name);
     const zone = this.config?.zones.find((z) => z.name === normalized);

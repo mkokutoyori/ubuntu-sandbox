@@ -4,7 +4,7 @@
  * secroots, validation [on|off|status]. Additive to RndcChannel — the
  * existing status/reload/flush/... branches are untouched (verified by
  * bind9-rndc.test.ts still passing unmodified). `rndc notify` and `rndc refresh` are ported from
- * bin/named/server.c (BIND 9.18.12); discriminated with git stash on src/network: the 3 notify/refresh cases fall.
+ * bin/named/server.c (BIND 9.18.12); `rndc tsig-list` too. Discriminated with git stash on src/network: the 5 notify/refresh/tsig-list cases fall.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { IPAddress, SubnetMask, resetCounters } from '@/network/core/types';
@@ -195,5 +195,25 @@ describe('rndc notify and refresh (bin/named/server.c 9.18.12: named_server_noti
   it('rndc refresh of a primary zone says it is not a secondary, mirror or stub zone', async () => {
     const { srv } = await buildLab();
     expect(await srv.executeCommand('rndc refresh example.com')).toBe("rndc: 'refresh' failed: failure\nnot a secondary, mirror, or stub zone");
+  });
+});
+
+describe('rndc tsig-list (bin/named/server.c 9.18.12: named_server_tsiglist, list_keynames)', () => {
+  it('says so when the configuration has no key', async () => {
+    const { srv } = await buildLab();
+    expect(await srv.executeCommand('rndc tsig-list')).toBe('no tsig keys found.');
+  });
+
+  it('lists each static key of the default view, in name order', async () => {
+    const { srv } = await buildLab();
+    writeRoot(srv, '/etc/bind/named.conf', [
+      'key "zeta-key" { algorithm hmac-sha256; secret "c2VjcmV0c2VjcmV0c2VjcmV0c2VjcmV0MTIzNDU2Nzg="; };',
+      'key "alpha-key" { algorithm hmac-sha256; secret "c2VjcmV0c2VjcmV0c2VjcmV0c2VjcmV0MTIzNDU2Nzg="; };',
+      'options { directory "/var/cache/bind"; recursion no; };',
+      'zone "example.com" { type primary; file "/etc/bind/db.example.com"; };',
+      '',
+    ].join('\n'));
+    await srv.executeCommand('rndc reconfig');
+    expect(await srv.executeCommand('rndc tsig-list')).toBe('view "_default"; type "static"; key "alpha-key";\nview "_default"; type "static"; key "zeta-key";');
   });
 });

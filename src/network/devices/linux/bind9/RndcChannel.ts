@@ -66,6 +66,8 @@ export class RndcChannel {
         const result = this.bind9.secureRootsReport();
         return result.ok ? '' : `rndc: 'secroots' failed: ${result.error}`;
       }
+      case 'tsig-list':
+        return this.bind9.tsigList();
       case 'notify':
       case 'refresh': {
         if (rest[0] === undefined) return `rndc: '${command}' failed: unexpected end of input`;
