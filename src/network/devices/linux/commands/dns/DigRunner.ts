@@ -35,6 +35,7 @@ const DEFAULT_EDNS_BUFFER = 1232;
 
 interface DigInvocation {
   server: string;
+  serverName?: string;
   domain: string;
   qtype: string;
   qclass: number;
@@ -335,7 +336,7 @@ function transportName(invocation: DigInvocation): string {
 }
 
 function serverLine(invocation: DigInvocation): string {
-  return `;; SERVER: ${invocation.server}#${digPort(invocation)}(${invocation.server}) (${transportName(invocation)})`;
+  return `;; SERVER: ${invocation.server}#${digPort(invocation)}(${invocation.serverName ?? invocation.server}) (${transportName(invocation)})`;
 }
 
 function fullOutput(invocation: DigInvocation, message: DnsMessage, elapsedMs: number): string {
@@ -643,7 +644,7 @@ function tlsAuthentication(
     anchors = text === null ? [] : pemToCertChain(text);
     if (anchors.length === 0) return 'context';
   }
-  return { anchors, serverName: invocation.tlsHostname ?? invocation.server };
+  return { anchors, serverName: invocation.tlsHostname ?? invocation.serverName ?? invocation.server };
 }
 
 /** Reads a `dig -f <file>` batch file: one query per non-empty, non-comment line. */
@@ -659,6 +660,7 @@ export async function executeDig(
   resolverIP?: string,
   readFile?: (path: string) => string | null,
   systemAnchors?: () => readonly X509Certificate[],
+  resolveServer?: (name: string) => Promise<string | null>,
 ): Promise<string> {
   const fIndex = args.findIndex((a) => a === '-f');
   if (fIndex !== -1 && args[fIndex + 1] !== undefined) {
@@ -670,7 +672,7 @@ export async function executeDig(
     const globalArgs = [...args.slice(0, fIndex), ...args.slice(fIndex + 2)];
     const outputs: string[] = [];
     for (const line of batchLines(content)) {
-      outputs.push(await executeDig([...globalArgs, ...line.split(/\s+/)], query, resolverIP, readFile, systemAnchors));
+      outputs.push(await executeDig([...globalArgs, ...line.split(/\s+/)], query, resolverIP, readFile, systemAnchors, resolveServer));
     }
     return outputs.join('\n');
   }
@@ -678,7 +680,16 @@ export async function executeDig(
   const invocations = parseDigInvocations(args, resolverIP);
   const searchList = parseResolvConf(readFile?.('/etc/resolv.conf') ?? '');
   const outputs: string[] = [];
-  for (const invocation of invocations) {
+  for (const original of invocations) {
+    let invocation = original;
+    if (original.serverGiven && original.server !== '' && !isIpLiteral(original.server) && resolveServer !== undefined) {
+      const address = await resolveServer(original.server);
+      if (address === null) {
+        outputs.push(`dig: couldn't get address for '${original.server}': not found`);
+        break;
+      }
+      invocation = { ...original, server: address, serverName: original.server };
+    }
     outputs.push(await executeSingleQuery(invocation, query, searchList, { readFile, systemAnchors }));
   }
   return outputs.join('\n');
