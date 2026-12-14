@@ -423,6 +423,8 @@ export const ORACLE_ERRORS = {
   ORA_02382: 'ORA-02382: profile %s has users assigned, cannot drop without CASCADE',
   ORA_02303: 'ORA-02303: cannot drop or replace a type with type or table dependents',
   ORA_02289: 'ORA-02289: sequence does not exist',
+  ORA_25002: 'ORA-25002: cannot create INSTEAD OF triggers on tables',
+  ORA_25001: 'ORA-25001: cannot create this trigger type on this type of view',
   ORA_02201: 'ORA-02201: sequence not allowed here',
   ORA_29807: 'ORA-29807: specified operator does not exist',
   ORA_29833: 'ORA-29833: indextype does not exist',

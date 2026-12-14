@@ -7523,22 +7523,28 @@ export class OracleExecutor extends BaseExecutor {
     const { schema, name } = draft;
     if (draft.tableSchema === 'SYS') this.refuse(ORACLE_ERRORS.ORA_04089);
     if (!this.storage.tableExists(draft.tableSchema, draft.tableName) && !this.storage.viewExists(draft.tableSchema, draft.tableName)) this.refuse(ORACLE_ERRORS.ORA_00942);
+    const onView = this.storage.viewExists(draft.tableSchema, draft.tableName);
+    if (draft.timing === 'INSTEAD OF' && !onView) this.refuse(ORACLE_ERRORS.ORA_25002);
+    if (draft.timing !== 'INSTEAD OF' && onView) this.refuse(ORACLE_ERRORS.ORA_25001);
     const written = draft.sourceText;
     const header = written === undefined ? undefined
       : /\bTRIGGER\s+([\s\S]*?)(?=\s+(?:REFERENCING|FOLLOWS|ENABLE|DISABLE|WHEN|DECLARE|BEGIN|CALL)\b|$)/i.exec(written)?.[1].replace(/\s+/g, ' ').trim();
-    const trigger: TriggerMeta = { ...draft, description: header };
+    const trigger: TriggerMeta = { ...draft, forEachRow: draft.forEachRow || draft.timing === 'INSTEAD OF', description: header };
     const missingLeaders: string[] = [];
+    const invalidLeaders: string[] = [];
     if (follows) {
       trigger.follows = follows.flatMap(followed => {
         const followedSchema = this.resolveSchema(followed.schema);
         const target = this.storage.getAllTriggers().find(t => t.schema === followedSchema && t.name === followed.name.toUpperCase());
         if (!target) { missingLeaders.push(`"${followedSchema}"."${followed.name.toUpperCase()}"`); return []; }
+        if (target.valid === false) invalidLeaders.push(`"${followedSchema}"."${target.name}"`);
         if (target.timing !== trigger.timing || target.forEachRow !== trigger.forEachRow) refuseIndex(ORACLE_ERRORS.ORA_25022);
         return [`${followedSchema}.${target.name}`];
       });
     }
     const errors = [
       ...missingLeaders.map(leader => ({ line: 0, position: 0, text: `Trigger ${leader} referenced in FOLLOWS or PRECEDES clause may not exist` })),
+      ...invalidLeaders.map(leader => ({ line: 0, position: 0, text: `Trigger ${leader} referenced in FOLLOWS or PRECEDES clause is invalid` })),
       ...(this.commandHost?.compileTrigger(trigger) ?? []),
     ];
     trigger.valid = errors.length === 0;

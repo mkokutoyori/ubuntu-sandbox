@@ -535,6 +535,8 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const used = /\b([A-Za-z_][\w$#]*)\s*\.\s*(?:nextval|currval)\b/i.exec(sql);
       return used === null ? null : used.index;
     }
+    case '25001': return afterKeyword(sql, /^\s*create\s+(?:or\s+replace\s+)?trigger\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
+    case '25002': return afterKeyword(sql, /\bon\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '02201': return afterKeyword(sql, /^\s*comment\s+on\s+table\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '02283': return afterKeyword(sql, /^\s*alter\s+sequence\s+\S+\s+(start)\b/i);
     case '01430': return afterKeyword(sql, /\badd\s*\(?\s*("?[A-Za-z][\w$#]*"?)/i);
