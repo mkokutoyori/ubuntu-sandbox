@@ -49,6 +49,9 @@ export class BackupCommand implements IRmanCommand<void> {
     // where the dispatcher pattern slotted them.
     const all = args.join(' ');
     const opts = parseBackupOptions(all);
+    const plusAt = all.search(/\bPLUS\s+ARCHIVELOG\b/i);
+    const logTag = plusAt < 0 ? undefined : parseBackupOptions(all.slice(plusAt)).tag;
+    if (plusAt >= 0) opts.tag = parseBackupOptions(all.slice(0, plusAt)).tag;
     if (this.forceCompressed) opts.compressed = true;
     if (this.forceAsCopy)     opts.asCopy     = true;
     const filesPerSetClauses = all.match(/\bFILESPERSET\s+\d+/gi)?.length ?? 0;
@@ -120,11 +123,11 @@ export class BackupCommand implements IRmanCommand<void> {
     let result: Result<void, RmanError>;
     const withArchivedLogs = (middle: () => Result<void, RmanError>): Result<void, RmanError> => {
       if (!plusArchivelog) return middle();
-      const before = run(JobBuilder.backupArchivelog({ deleteInput: opts.deleteInput, format: opts.format, archiveCurrent: true }));
+      const before = run(JobBuilder.backupArchivelog({ deleteInput: opts.deleteInput, format: opts.format, tag: logTag, archiveCurrent: true }));
       if (!before.ok) return before;
       const main = middle();
       if (!main.ok) return main;
-      const after = run(JobBuilder.backupArchivelog({ deleteInput: opts.deleteInput, format: opts.format, archiveCurrent: true, notBackedUpNTimes: 1 }));
+      const after = run(JobBuilder.backupArchivelog({ deleteInput: opts.deleteInput, format: opts.format, tag: logTag, archiveCurrent: true, notBackedUpNTimes: 1 }));
       return after.ok ? main : after;
     };
     switch (this.mode) {
