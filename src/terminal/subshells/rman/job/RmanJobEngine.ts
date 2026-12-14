@@ -1917,7 +1917,7 @@ export class RmanJobEngine implements IRmanJobEngine {
         this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'validate_input', pct: 40, message: `input datafile file number=${String(file.fileNo).padStart(5, '0')} name=${file.path}` });
       }
     }
-    this._bus.emit({ type: 'VALIDATION_REPORT', jobId: job.id, files: [...files].sort((a, b) => a.fileNo - b.fileNo), elapsedMs: 1_000, ...(job.operation === 'BACKUP_DATABASE' ? { completion: 'backup set' as const } : {}) });
+    this._bus.emit({ type: 'VALIDATION_REPORT', jobId: job.id, files: [...files].sort((a, b) => a.fileNo - b.fileNo), ...this._withThrottle(job, files.reduce((total, file) => total + file.blocksExamined * blockSize, 0), 1_000), ...(job.operation === 'BACKUP_DATABASE' ? { completion: 'backup set' as const } : {}) });
     if (fileFilter === undefined && tsFilter === undefined) this._emitControlFileSpfileValidation(job);
     let corrompus = 0;
     for (const f of files) {

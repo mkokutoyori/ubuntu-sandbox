@@ -412,6 +412,7 @@ export class ReactiveRmanSubShell implements ISubShell {
         break;
       case 'VALIDATION_REPORT':
         if (e.completion !== 'none') this._push(`channel ORA_DISK_1: ${e.completion ?? 'validation'} complete, elapsed time: ${formatElapsed(e.elapsedMs)}`);
+        if (e.completion !== 'none' && e.throttleMs !== undefined) this._push(`channel ORA_DISK_1: throttle time: ${formatElapsed(e.throttleMs).replace(/^0/, '')}`);
         if (e.files.length > 0 && e.listing === 'archived logs') {
           this._push('List of Archived Logs');
           this._push('=====================');
