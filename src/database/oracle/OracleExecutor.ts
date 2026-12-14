@@ -58,8 +58,8 @@ import type { ColumnDataType } from '../engine/catalog/DataType';
 import { parseOracleType } from '../engine/catalog/DataType';
 import { OracleError } from '../engine/types/DatabaseError';
 import { formatPlan, parsePlanFormat } from './plan/PlanFormatter';
-import { STATISTICAL_AGGREGATES, isPairAggregate, singleValueAggregate, pairAggregate, percentile } from './functions/statisticalAggregates';
-import { isAggregateFunction } from './functions/aggregateFunctions';
+import { STATISTICAL_AGGREGATES, HYPOTHETICAL_AGGREGATES, isPairAggregate, singleValueAggregate, pairAggregate, percentile } from './functions/statisticalAggregates';
+import { isAggregateFunction, isHypotheticalAggregate } from './functions/aggregateFunctions';
 import { validateIndex } from './statistics/IndexValidation';
 import { jsonArrayText, jsonObjectText, jsonAggregateNullHandling } from './functions/extendedFunctions';
 import { followSynonyms, isRelation, type ObjectName } from './naming/SynonymResolution';
@@ -1945,7 +1945,7 @@ export class OracleExecutor extends BaseExecutor {
     // the row-generator idiom `SELECT … FROM DUAL CONNECT BY LEVEL <= N`
     // needs the full hierarchical pipeline.
     if (stmt.from && stmt.from.length === 1 && stmt.from[0].type === 'TableRef'
-        && stmt.from[0].dbLink === undefined && !stmt.connectBy && !stmt.groupBy && !stmt.where && !this.selectHasAggregates(stmt.columns)) {
+        && stmt.from[0].dbLink === undefined && !stmt.connectBy && !stmt.groupBy && !stmt.where && !this.selectHasAggregates(stmt.columns) && !this.selectHasWindow(stmt.columns)) {
       const firstName = stmt.from[0].name.toUpperCase();
       if (firstName === 'DUAL') {
         return this.executeSelectFromDual(stmt);
@@ -3247,6 +3247,18 @@ export class OracleExecutor extends BaseExecutor {
     }
   }
 
+  private selectHasWindow(items: SelectItem[]): boolean {
+    const visit = (node: unknown): boolean => {
+      if (Array.isArray(node)) return node.some(visit);
+      if (node === null || typeof node !== 'object') return false;
+      const candidate = node as Expression;
+      if (candidate.type === 'SubqueryExpr') return false;
+      if (candidate.type === 'FunctionCall' && candidate.over !== undefined) return true;
+      return Object.entries(node).some(([key, value]) => key !== 'position' && visit(value));
+    };
+    return items.some(item => item.expr.type !== 'Star' && visit(item.expr));
+  }
+
   private selectHasAggregates(items: SelectItem[]): boolean {
     return items.some(item => this.exprHasAggregate(item.expr));
   }
@@ -3255,7 +3267,7 @@ export class OracleExecutor extends BaseExecutor {
     if (expr.type === 'SubqueryExpr' || expr.type === 'Literal' || expr.type === 'Identifier') return false;
     if (expr.type === 'FunctionCall') {
       if ((expr as FunctionCallExpr).over) return false;
-      if (isAggregateFunction(expr.name.toUpperCase())) return true;
+      if (isAggregateFunction(expr.name.toUpperCase()) || isHypotheticalAggregate(expr)) return true;
     }
     const children = (node: unknown): boolean => {
       if (Array.isArray(node)) return node.some(children);
@@ -3283,10 +3295,14 @@ export class OracleExecutor extends BaseExecutor {
     const ordered = (over.orderBy?.length ?? 0) > 0;
     const frame = over.frame;
     const frameRank: Record<string, number> = { UNBOUNDED_PRECEDING: 0, PRECEDING: 1, CURRENT_ROW: 2, FOLLOWING: 3, UNBOUNDED_FOLLOWING: 4 };
-    if (frame?.end !== undefined && frameRank[frame.start.type] > frameRank[frame.end.type]) throw this.positionedFailure(call.position.offset, ORACLE_ERRORS.ORA_30486);
     const needsOrder = ORDER_REQUIRED_WINDOW_FUNCTIONS.has(call.name.toUpperCase())
-      || (frame !== undefined && frame.type === 'ROWS' && (frame.start.value !== undefined || frame.end?.value !== undefined));
+      || (frame !== undefined && (frame.start.value !== undefined || frame.end?.value !== undefined));
     if (needsOrder && !ordered) throw this.positionedFailure(call.position.offset, ORACLE_ERRORS.ORA_30485);
+    if (frame?.end !== undefined && frameRank[frame.start.type] > frameRank[frame.end.type]) throw this.positionedFailure(call.position.offset, ORACLE_ERRORS.ORA_30486);
+    if (frame?.type === 'RANGE' && (frame.start.value !== undefined || frame.end?.value !== undefined) && (over.orderBy?.length ?? 0) > 1) throw this.positionedFailure(call.position.offset, ORACLE_ERRORS.ORA_30486);
+    const name = call.name.toUpperCase();
+    const bucketArgument = name === 'NTILE' ? call.args[0] : name === 'NTH_VALUE' ? call.args[1] : undefined;
+    if (bucketArgument?.type === 'Literal' && bucketArgument.dataType === 'number' && Number(bucketArgument.value) < 1) throw this.positionedFailure(bucketArgument.position.offset, ORACLE_ERRORS.ORA_01428, String(bucketArgument.value));
   }
 
   private validateGroupByExpressions(stmt: SelectStatement, columns: StorageColMeta[]): void {
@@ -3310,7 +3326,7 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private validateExprInGroupBy(expr: Expression, groupByKeys: Set<string>, withoutGroupBy = false): void {
-    if (expr.type === 'FunctionCall' && expr.over === undefined && isAggregateFunction(expr.name.toUpperCase())) return;
+    if (expr.type === 'FunctionCall' && expr.over === undefined && (isAggregateFunction(expr.name.toUpperCase()) || isHypotheticalAggregate(expr))) return;
     if (expr.type === 'FunctionCall' && expr.over !== undefined) {
       for (const arg of expr.args) this.validateExprInGroupBy(arg, groupByKeys, withoutGroupBy);
       return;
@@ -3445,7 +3461,7 @@ export class OracleExecutor extends BaseExecutor {
   private nestedAggregateResult(rows: StorageRow[], columns: StorageColMeta[], stmt: SelectStatement): ResultSet | null {
     const calls = stmt.columns.map(item => {
       const expr = item.expr;
-      return expr.type === 'FunctionCall' && expr.over === undefined && isAggregateFunction(expr.name.toUpperCase()) && expr.args.some(arg => this.exprHasAggregate(arg)) ? expr : null;
+      return expr.type === 'FunctionCall' && expr.over === undefined && (isAggregateFunction(expr.name.toUpperCase()) || isHypotheticalAggregate(expr)) && expr.args.some(arg => this.exprHasAggregate(arg)) ? expr : null;
     });
     if (calls.length === 0 || calls.every(call => call === null)) return null;
     const plain = stmt.columns.find((_, index) => calls[index] === null);
@@ -3746,7 +3762,7 @@ export class OracleExecutor extends BaseExecutor {
         if (this.nulledGroupingKeys?.has(this.normalizeExprKey(candidate))) return literalOf(null, candidate.position);
         if (candidate.type === 'FunctionCall' && candidate.over === undefined) {
           const name = candidate.name.toUpperCase();
-          if (name === 'GROUPING' || name === 'GROUPING_ID' || isAggregateFunction(name)) {
+          if (name === 'GROUPING' || name === 'GROUPING_ID' || isAggregateFunction(name) || isHypotheticalAggregate(candidate)) {
             return literalOf(this.evaluateExpressionGrouped(candidate, groupRows, columns), candidate.position) ?? node;
           }
         }
@@ -3762,7 +3778,7 @@ export class OracleExecutor extends BaseExecutor {
       const name = expr.name.toUpperCase();
       if (name === 'GROUPING' && expr.args.length === 1) return this.nulledGroupingKeys?.has(this.normalizeExprKey(expr.args[0])) ? 1 : 0;
       if (name === 'GROUPING_ID') return expr.args.reduce((bits: number, arg) => bits * 2 + (this.nulledGroupingKeys?.has(this.normalizeExprKey(arg)) ? 1 : 0), 0);
-      if (isAggregateFunction(name)) {
+      if (isAggregateFunction(name) || isHypotheticalAggregate(expr)) {
         return this.evaluateAggregate(name, expr, groupRows, columns);
       }
       return this.evaluateExpression(this.groundGrouped(expr, groupRows, columns), groupRows[0] || [], columns);
@@ -3801,7 +3817,8 @@ export class OracleExecutor extends BaseExecutor {
     throw new OracleError(oracleErrorCode(failure.message), failure.message, argument.position.offset);
   }
 
-  private evaluateAggregate(name: string, expr: FunctionCallExpr, allRows: StorageRow[], columns: StorageColMeta[]): CellValue {
+  private evaluateAggregate(requested: string, expr: FunctionCallExpr, allRows: StorageRow[], columns: StorageColMeta[]): CellValue {
+    const name = requested === 'APPROX_MEDIAN' ? 'MEDIAN' : requested;
     const groupRows = this.keptRows(expr, allRows, columns);
     if (name === 'COUNT') {
       if (expr.args.length === 0 || (expr.args[0] && expr.args[0].type === 'Star')) {
@@ -3822,6 +3839,7 @@ export class OracleExecutor extends BaseExecutor {
       return count;
     }
 
+    if (HYPOTHETICAL_AGGREGATES.has(name) && expr.withinGroup !== undefined) return this.hypotheticalRank(name, expr, groupRows, columns);
     if (STATISTICAL_AGGREGATES.has(name)) return this.evaluateStatisticalAggregate(name, expr, groupRows, columns);
     if (name === 'JSON_ARRAYAGG' || name === 'JSON_OBJECTAGG') return this.evaluateJsonAggregate(name, expr, groupRows, columns);
 
@@ -3937,6 +3955,25 @@ export class OracleExecutor extends BaseExecutor {
     }
     const pairs = ordered.map((row): [CellValue, CellValue] => [this.evaluateExpression(operands[0], row, columns), this.evaluateExpression(operands[1], row, columns)]);
     return jsonObjectText(pairs, jsonAggregateNullHandling(marker, 'NULL') === 'ABSENT');
+  }
+
+  private hypotheticalRank(name: string, expr: FunctionCallExpr, groupRows: StorageRow[], columns: StorageColMeta[]): CellValue {
+    const order = expr.withinGroup!;
+    const hypothetical = expr.args.map(arg => this.evaluateExpression(arg, [], []));
+    const keyOf = (row: StorageRow): CellValue[] => order.map(item => this.evaluateExpression(item.expr, row, columns));
+    const compare = (left: CellValue[], right: CellValue[]): number => {
+      for (let position = 0; position < order.length; position++) {
+        const outcome = this.compareWithOrderSpec(left[position], right[position], order[position]);
+        if (outcome !== 0) return outcome;
+      }
+      return 0;
+    };
+    const keys = groupRows.map(keyOf);
+    const before = keys.filter(key => compare(key, hypothetical) < 0);
+    if (name === 'RANK') return before.length + 1;
+    if (name === 'DENSE_RANK') return new Set(before.map(key => JSON.stringify(key))).size + 1;
+    if (name === 'PERCENT_RANK') return keys.length === 0 ? 0 : before.length / keys.length;
+    return (keys.filter(key => compare(key, hypothetical) <= 0).length + 1) / (keys.length + 1);
   }
 
   private evaluateStatisticalAggregate(name: string, expr: FunctionCallExpr, groupRows: StorageRow[], columns: StorageColMeta[]): CellValue {
@@ -4314,7 +4351,7 @@ export class OracleExecutor extends BaseExecutor {
       if (Array.isArray(node)) { for (const child of node) { const hit = find(child); if (hit !== null) return hit; } return null; }
       const candidate = node as { type?: string; name?: string; over?: unknown };
       if (candidate.type === 'SubqueryExpr' || candidate.type === 'SelectStatement') return null;
-      if (candidate.type === 'FunctionCall' && candidate.over === undefined && isAggregateFunction(String(candidate.name).toUpperCase())) return node as FunctionCallExpr;
+      if (candidate.type === 'FunctionCall' && candidate.over === undefined && (isAggregateFunction(String(candidate.name).toUpperCase()) || isHypotheticalAggregate(candidate))) return node as FunctionCallExpr;
       for (const [key, value] of Object.entries(node)) { if (key === 'position') continue; const hit = find(value); if (hit !== null) return hit; }
       return null;
     };
