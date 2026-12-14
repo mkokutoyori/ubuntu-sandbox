@@ -668,16 +668,7 @@ export abstract class BaseStorage {
   getTriggersForTable(schema: string, tableName: string): TriggerMeta[] {
     const s = schema.toUpperCase();
     const t = tableName.toUpperCase();
-    const result: TriggerMeta[] = [];
-    const schemaTriggers = this.triggers.get(s);
-    if (schemaTriggers) {
-      for (const trigger of schemaTriggers.values()) {
-        if (trigger.tableSchema.toUpperCase() === s && trigger.tableName.toUpperCase() === t && trigger.enabled) {
-          result.push(trigger);
-        }
-      }
-    }
-    return result;
+    return this.getAllTriggers().filter(trigger => trigger.tableSchema.toUpperCase() === s && trigger.tableName.toUpperCase() === t && trigger.enabled);
   }
 
   getAllTriggers(): TriggerMeta[] {

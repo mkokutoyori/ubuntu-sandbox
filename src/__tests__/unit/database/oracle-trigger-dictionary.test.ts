@@ -27,17 +27,17 @@ const CAPTION = 'ERROR at line 1:';
 
 describe('triggers', () => {
   it('WITNESS: a BEFORE EACH ROW trigger fires', async () => {
-    const out = await sql('CREATE TABLE z_t (id NUMBER, v VARCHAR2(10));', 'CREATE OR REPLACE TRIGGER z_trg BEFORE INSERT ON z_t FOR EACH ROW BEGIN :new.v := UPPER(:new.v); END;', '/', "INSERT INTO z_t VALUES (1, 'abc');", 'SELECT v FROM z_t;');
+    const out = await sql('CREATE TABLE hr.z_t (id NUMBER, v VARCHAR2(10));', 'CREATE OR REPLACE TRIGGER z_trg BEFORE INSERT ON hr.z_t FOR EACH ROW BEGIN :new.v := UPPER(:new.v); END;', '/', "INSERT INTO hr.z_t VALUES (1, 'abc');", 'SELECT v FROM hr.z_t;');
     expect(flat(out)).toContain('V ---------- ABC');
   });
   it('the four timing flags and INSTEAD_OF_ROW are NO', async () => {
-    const out = await sql('SET LINESIZE 200', 'CREATE TABLE z_t (id NUMBER);', 'CREATE VIEW z_v AS SELECT id FROM z_t;', 'CREATE OR REPLACE TRIGGER z_io INSTEAD OF INSERT ON z_v FOR EACH ROW BEGIN NULL; END;', '/', 'CREATE OR REPLACE TRIGGER z_bs BEFORE INSERT ON z_t BEGIN NULL; END;', '/', "SELECT trigger_name, before_statement, before_row, after_row, after_statement, instead_of_row, trigger_type FROM user_triggers WHERE trigger_name LIKE 'Z\\_%' ESCAPE '\\' ORDER BY 1;");
+    const out = await sql('SET LINESIZE 200', 'CREATE TABLE hr.z_t (id NUMBER);', 'CREATE VIEW hr.z_v AS SELECT id FROM hr.z_t;', 'CREATE OR REPLACE TRIGGER z_io INSTEAD OF INSERT ON hr.z_v FOR EACH ROW BEGIN NULL; END;', '/', 'CREATE OR REPLACE TRIGGER z_bs BEFORE INSERT ON hr.z_t BEGIN NULL; END;', '/', "SELECT trigger_name, before_statement, before_row, after_row, after_statement, instead_of_row, trigger_type FROM user_triggers WHERE trigger_name LIKE 'Z\\_%' ESCAPE '\\' ORDER BY 1;");
     expect(flat(out)).toMatch(/Z_BS\s+NO\s+NO\s+NO\s+NO\s+NO\s+BEFORE STATEMENT/);
     expect(flat(out)).toMatch(/Z_IO\s+NO\s+NO\s+NO\s+NO\s+NO\s+INSTEAD OF/);
   });
   it('an invalid trigger blocks the DML with the caret under the table', async () => {
-    const statement = "insert into z_t values (1,'abc')";
-    const out = await sql('CREATE TABLE z_t (id NUMBER, v VARCHAR2(10));', 'CREATE OR REPLACE TRIGGER z_bad BEFORE INSERT ON z_t FOR EACH ROW DECLARE x NUMBER; BEGIN x := ; END;', '/', `${statement};`);
-    expect(out).toContain(`${statement}\n${' '.repeat(12)}*\n${CAPTION}\nORA-04098: trigger 'SYS.Z_BAD' is invalid and failed re-validation`);
+    const statement = "insert into hr.z_t values (1,'abc')";
+    const out = await sql('CREATE TABLE hr.z_t (id NUMBER, v VARCHAR2(10));', 'CREATE OR REPLACE TRIGGER z_bad BEFORE INSERT ON hr.z_t FOR EACH ROW DECLARE x NUMBER; BEGIN x := ; END;', '/', `${statement};`);
+    expect(out).toContain(`${statement}\n${' '.repeat(15)}*\n${CAPTION}\nORA-04098: trigger 'SYS.Z_BAD' is invalid and failed re-validation`);
   });
 });

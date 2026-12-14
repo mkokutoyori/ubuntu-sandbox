@@ -86,7 +86,7 @@ describe('compilation', () => {
     expect(out).toContain('Package altered.');
   });
   it('USER_PROCEDURES lists triggers and leaves out a unit that failed to compile', async () => {
-    const out = flat(await sql(...UNITS, ...BAD, 'CREATE TABLE t (a NUMBER);', 'CREATE OR REPLACE TRIGGER trg1 BEFORE INSERT ON t BEGIN NULL; END;', '/', 'COLUMN object_name FORMAT a10', "SELECT object_name FROM user_procedures WHERE object_name IN ('PC', 'BAD', 'TRG1') ORDER BY 1;"));
+    const out = flat(await sql(...UNITS, ...BAD, 'CREATE TABLE hr.t (a NUMBER);', 'CREATE OR REPLACE TRIGGER trg1 BEFORE INSERT ON hr.t BEGIN NULL; END;', '/', 'COLUMN object_name FORMAT a10', "SELECT object_name FROM user_procedures WHERE object_name IN ('PC', 'BAD', 'TRG1') ORDER BY 1;"));
     expect(out).toContain('PC TRG1');
     expect(out).not.toMatch(/OBJECT_NAME[\s-]+BAD/);
   });

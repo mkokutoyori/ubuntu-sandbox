@@ -84,7 +84,7 @@ import { runAnonymousBlockSteps, runBlockWithVariables, PlsqlInterpreter, type P
 import type { PlsqlHost, StoredUnitLike, Scalar, PackageSection, PackageRuntimeHandle, PackageSessionState } from './plsql';
 import { compilePackageSection, declarationNames } from './plsql';
 import { renderDateFormat } from './functions/dateFormatModel';
-import { compileStoredUnit, absoluteLineOf, type RelationCheck } from './plsql/unitSource';
+import { compileStoredUnit, absoluteLineOf, staticSqlErrors, type RelationCheck } from './plsql/unitSource';
 import { relationVisible, tableColumnNames } from './naming/SynonymResolution';
 import { parsePlsql } from './plsql/PlsqlParser';
 import type { PlsqlCompilationError } from './plsql/unitSource';
@@ -1223,8 +1223,8 @@ export class OracleDatabase implements SqlCommandHost {
     }
     const rewritten = body.replace(/:NEW\.(\w+)/gi, (_whole, column: string) => `TRG_NEW_${column}`).replace(/:OLD\.(\w+)/gi, (_whole, column: string) => `TRG_OLD_${column}`);
     try {
-      parsePlsql(rewritten);
-      return [];
+      const program = parsePlsql(rewritten);
+      return staticSqlErrors(program, body.split('\n'), this.relationCheckFor(trigger.schema));
     } catch (e) {
       const text = e instanceof Error ? e.message : String(e);
       if (e instanceof PlsqlLexParseError && e.offset >= 0) {
