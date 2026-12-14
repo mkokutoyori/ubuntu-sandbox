@@ -286,6 +286,8 @@ interface GroupBucket { key: CellValue[]; rows: StorageRow[]; nulled?: ReadonlyS
 
 
 
+const ANALYTIC_ONLY_FUNCTIONS = new Set(['LAG', 'LEAD', 'ROW_NUMBER', 'NTILE', 'FIRST_VALUE', 'LAST_VALUE', 'RATIO_TO_REPORT']);
+const ANALYTIC_ONLY_WITHOUT_ARGUMENTS = new Set(['RANK', 'DENSE_RANK', 'CUME_DIST', 'PERCENT_RANK']);
 const ORDER_REQUIRED_WINDOW_FUNCTIONS = new Set(['ROW_NUMBER', 'RANK', 'DENSE_RANK', 'NTILE', 'LAG', 'LEAD', 'CUME_DIST', 'PERCENT_RANK']);
 
 const CONSTANT_PSEUDO_COLUMNS: ReadonlySet<string> = new Set(['SYSDATE', 'SYSTIMESTAMP', 'CURRENT_DATE', 'CURRENT_TIMESTAMP', 'LOCALTIMESTAMP', 'USER', 'UID', 'SESSIONTIMEZONE', 'DBTIMEZONE']);
@@ -2368,6 +2370,7 @@ export class OracleExecutor extends BaseExecutor {
         throw oracleFailure(ORACLE_ERRORS.ORA_01785);
       }
     }
+    this.validateWindowSpecifications(stmt);
     const sample = stmt.from?.[0]?.type === 'TableRef' ? stmt.from[0].sample : undefined;
     if (sample !== undefined) this.sampleRows([], sample);
     const columns: ColumnMeta[] = [];
@@ -3429,6 +3432,7 @@ export class OracleExecutor extends BaseExecutor {
       const candidate = node as Expression;
       if (candidate.type === 'SubqueryExpr') return;
       if (candidate.type === 'FunctionCall' && candidate.over !== undefined) this.validateWindowOf(candidate);
+      if (candidate.type === 'FunctionCall' && candidate.over === undefined && candidate.schema === undefined && (ANALYTIC_ONLY_FUNCTIONS.has(candidate.name.toUpperCase()) || (ANALYTIC_ONLY_WITHOUT_ARGUMENTS.has(candidate.name.toUpperCase()) && candidate.args.length === 0))) throw this.positionedFailure(candidate.position.offset, ORACLE_ERRORS.ORA_30484);
       for (const [key, value] of Object.entries(node)) if (key !== 'position') visit(value);
     };
     for (const item of stmt.columns) if (item.expr.type !== 'Star') visit(item.expr);
@@ -3763,11 +3767,12 @@ export class OracleExecutor extends BaseExecutor {
         }
 
         const peers = this.windowPeers(windowSpec, indices, sourceRows, sourceColumns);
+        const keptRows = funcExpr.keep !== undefined && (windowSpec.orderBy?.length ?? 0) === 0 ? new Set(this.keptRows(funcExpr, indices.map(index => sourceRows[index]), sourceColumns)) : null;
         const partition: WindowPartition = {
           size: indices.length,
           argCount: funcExpr.args.length,
           star: funcExpr.args.length === 0 || funcExpr.args[0]?.type === 'Star',
-          arg: (i, pos) => this.evaluateExpression(funcExpr.args[i], sourceRows[indices[pos]], sourceColumns),
+          arg: (i, pos) => (keptRows !== null && !keptRows.has(sourceRows[indices[pos]]) ? null : this.evaluateExpression(funcExpr.args[i], sourceRows[indices[pos]], sourceColumns)),
           frame: (pos) => this.resolveFrameRange(windowSpec, indices.length, pos, peers),
           rowsEqual: (a, b) => this.windowRowsEqual(windowSpec, sourceRows[indices[a]], sourceRows[indices[b]], sourceColumns),
           compare: (a, b) => this.compareValues(a, b),
@@ -3839,6 +3844,7 @@ export class OracleExecutor extends BaseExecutor {
         case 'PRECEDING': case 'FOLLOWING': {
           const n = offsetOf(bound);
           const key = range ? peers.key(posInPartition) : null;
+          if (range && (key === null || key === undefined)) return isEnd ? peers.end[posInPartition] : peers.start[posInPartition];
           if (!range || typeof key !== 'number') return bound.type === 'PRECEDING' ? posInPartition - n : posInPartition + n;
           const sign = (bound.type === 'PRECEDING' ? -1 : 1) * (descending ? -1 : 1);
           const target = key + sign * n;

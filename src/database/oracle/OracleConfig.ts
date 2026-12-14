@@ -173,6 +173,7 @@ export const ORACLE_ERRORS = {
   ORA_25156: 'ORA-25156: old style outer join (+) cannot be used with ANSI joins',
   ORA_00976: 'ORA-00976: Specified pseudocolumn or operator not allowed here.',
   ORA_00934: 'ORA-00934: group function is not allowed here',
+  ORA_30484: 'ORA-30484: missing window specification for this function',
   ORA_30485: 'ORA-30485: missing ORDER BY expression in the window specification',
   ORA_30486: 'ORA-30486: invalid window aggregation group in the window specification',
   ORA_00979: 'ORA-00979: not a GROUP BY expression',
