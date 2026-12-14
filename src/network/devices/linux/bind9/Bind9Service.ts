@@ -89,6 +89,7 @@ export class Bind9Service {
   private readonly loadedZones = new Map<string, number>();
   private readonly loadedFiles = new Map<string, string>();
   private readonly loadedAt = new Map<string, number>();
+  private readonly secondaryTimers = new Map<string, { readonly nextRefreshAt: number; readonly expiresAt: number | null; readonly retryMs: number }>();
   private readonly failedZones = new Set<string>();
   private readonly reloadPending = new Set<string>();
   private readonly secondaries: SecondaryZoneRefresher;
@@ -430,6 +431,7 @@ export class Bind9Service {
     this.loadedZones.clear();
     this.loadedFiles.clear();
     this.loadedAt.clear();
+    this.secondaryTimers.clear();
     this.failedZones.clear();
     this.reloadPending.clear();
 
@@ -675,6 +677,24 @@ export class Bind9Service {
   ): DnsMessage | DnsMessage[] | Promise<DnsMessage> =>
     this.answerQuery(query, 'tcp', sourceIP, sourcePort, raw);
 
+  private settleSecondaryTimers(): void {
+    if (this.store === null) return;
+    const now = this.host.getSystemClockMs();
+    for (const [name, timers] of [...this.secondaryTimers]) {
+      const zone = this.config?.zones.find((z) => z.name === name && z.type === 'secondary');
+      if (zone === undefined) continue;
+      if (timers.expiresAt !== null && now >= timers.expiresAt) {
+        this.store.removeZone(name);
+        this.failedZones.add(name);
+        this.secondaryTimers.set(name, { ...timers, nextRefreshAt: now + timers.retryMs, expiresAt: null });
+        this.files.log?.(`zone ${name}/IN: expired`);
+      } else if (now >= timers.nextRefreshAt) {
+        this.secondaryTimers.set(name, { ...timers, nextRefreshAt: now + timers.retryMs });
+        void this.refreshSecondaryZone(zone);
+      }
+    }
+  }
+
   private answerQuery(
     query: DnsMessage,
     transport: 'udp' | 'tcp',
@@ -682,6 +702,7 @@ export class Bind9Service {
     sourcePort?: number,
     raw?: Uint8Array,
   ): DnsMessage | DnsMessage[] | Promise<DnsMessage> {
+    this.settleSecondaryTimers();
     const answer = this.answerQueryBeforeDns64(query, transport, sourceIP, sourcePort, raw);
     const question = query.questions[0];
     if (!this.config?.options.dns64.length || Array.isArray(answer)
@@ -935,9 +956,13 @@ export class Bind9Service {
   }
 
   zoneStatus(name: string): { readonly ok: true; readonly lines: readonly string[] } | { readonly ok: false; readonly error: string } {
-    const named = this.primaryZone(name);
+    this.settleSecondaryTimers();
+    const normalized = normalizeDnsName(name);
+    const named = this.config?.zones.find((z) => z.name === normalized && (z.type === 'primary' || z.type === 'secondary')) ?? null;
     const zone = named === null ? null : this.store?.getZone(named.name) ?? null;
     if (named === null || zone === null) return { ok: false, error: 'not found' };
+    const timers = this.secondaryTimers.get(named.name);
+    const httpDate = (ms: number): string => new Date(ms).toUTCString();
     const owners = new Set<string>([zone.origin.toLowerCase()]);
     for (const record of zone.allRecords()) {
       for (let owner = record.name.toLowerCase(); owner.length > 0 && !owners.has(owner); owner = owner.slice(owner.indexOf('.') + 1)) {
@@ -950,14 +975,16 @@ export class Bind9Service {
       ok: true,
       lines: [
         `name: ${named.name}`,
-        'type: primary',
+        `type: ${named.type}`,
         ...(named.file === null ? [] : [`files: ${named.file}`]),
         `serial: ${zone.soa.data.serial}`,
         `nodes: ${owners.size}`,
-        ...(loadedAt === undefined ? [] : [`last loaded: ${new Date(loadedAt).toUTCString()}`]),
+        ...(loadedAt === undefined ? [] : [`last loaded: ${httpDate(loadedAt)}`]),
+        ...(named.type === 'secondary' && timers !== undefined ? [`next refresh: ${httpDate(timers.nextRefreshAt)}`] : []),
+        ...(named.type === 'secondary' && timers?.expiresAt != null ? [`expires: ${httpDate(timers.expiresAt)}`] : []),
         'secure: no',
-        `dynamic: ${this.isDynamic(named) ? 'yes' : 'no'}`,
-        ...(this.isDynamic(named) ? [`frozen: ${this.frozenZones.has(named.name) ? 'yes' : 'no'}`] : []),
+        `dynamic: ${named.type === 'primary' && this.isDynamic(named) ? 'yes' : 'no'}`,
+        ...(named.type === 'primary' && this.isDynamic(named) ? [`frozen: ${this.frozenZones.has(named.name) ? 'yes' : 'no'}`] : []),
         'reconfigurable via modzone: no',
       ],
     };
@@ -1042,9 +1069,16 @@ export class Bind9Service {
     const primaries = zone.primaries
       .map((primary) => IPAddress.tryParse(primary.address))
       .filter((ip): ip is IPAddress => ip !== null);
-    const { zone: fetched } = await this.secondaries.refresh(
+    const { zone: fetched, deferred } = await this.secondaries.refresh(
       this.store, zone.name, primaries, force, this.primaryKeysOf(zone), this.transferEndpointsOf(zone));
-    if (!fetched) return false;
+    const now = this.host.getSystemClockMs();
+    if (!fetched) {
+      const kept = this.secondaryTimers.get(zone.name);
+      if (!deferred && kept !== undefined) this.secondaryTimers.set(zone.name, { ...kept, nextRefreshAt: now + kept.retryMs });
+      return false;
+    }
+    this.secondaryTimers.set(zone.name, { nextRefreshAt: now + fetched.soa.data.refresh * 1000, expiresAt: now + fetched.soa.data.expire * 1000, retryMs: fetched.soa.data.retry * 1000 });
+    this.loadedAt.set(zone.name, now);
     this.loadedZones.set(zone.name, fetched.soa.data.serial);
     this.failedZones.delete(zone.name);
     return true;
