@@ -38,6 +38,14 @@ export function buildSubprogramSource(unit: StoredUnitLike): string {
   return header + 'BEGIN ' + body + '; END;';
 }
 
+export function absoluteLineOf(unit: StoredUnitLike, relativeLine: number): number {
+  const body = unit.body.trim().replace(/;+\s*$/, '');
+  const flat = (unit.sourceLines ?? []).join('\n');
+  const at = flat.indexOf(body);
+  if (at < 0) return relativeLine;
+  return flat.slice(0, at).split('\n').length + relativeLine - 1;
+}
+
 function staticSqlOf(statement: Stmt, out: string[]): void {
   if (statement.kind === 'selectInto') out.push(statement.sql.replace(/\s+FROM\s+/i, ' \u0000FROM '));
   else if (statement.kind === 'sql') out.push(statement.sql);

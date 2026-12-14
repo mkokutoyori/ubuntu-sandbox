@@ -9,7 +9,7 @@ import {
 import { PlsqlException, findPredefinedException, matchPredefinedException } from './PlsqlException';
 import { parsePlsql, PlsqlParser } from './PlsqlParser';
 import { oracleMessageOfCode, sqlerrmOfCode } from '../OracleConfig';
-import { buildSubprogramSource } from './unitSource';
+import { buildSubprogramSource, absoluteLineOf } from './unitSource';
 import type { PackageRuntimeHandle } from './PackageUnit';
 import { createDefaultSqlFunctionRegistry, EXTENDED_SQL_FUNCTION_NAMES, type SqlFunctionContext } from '../functions';
 import { parseNumberModel } from '../functions/numberFormatModel';
@@ -960,7 +960,15 @@ export class PlsqlInterpreter {
     const callerScope = scope;
     const callScope = new Scope(null);
     callScope.subprograms.set(unit.name.toUpperCase().split('.').pop()!, sub);
-    return this.callLocalSubprogram(sub, callScope, args, callerScope);
+    try {
+      return this.callLocalSubprogram(sub, callScope, args, callerScope);
+    } catch (e) {
+      if (e instanceof PlsqlException && (unit.type === 'PROCEDURE' || unit.type === 'FUNCTION')) {
+        e.frames.push({ unit: `${unit.schema}.${unit.name}`, line: absoluteLineOf(unit, e.line ?? 1) });
+        e.line = undefined;
+      }
+      throw e;
+    }
   }
 
   private unitCache = new WeakMap<object, SubprogramDecl | null>();

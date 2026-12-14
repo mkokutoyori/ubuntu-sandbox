@@ -185,6 +185,7 @@ export interface StoredUnitLike {
   parameters: { name: string; mode: 'IN' | 'OUT' | 'IN OUT'; dataType: string; defaultValue?: string }[];
   returnType?: string;
   body: string;
+  sourceLines?: string[];
 }
 
 export interface PlsqlHost {
