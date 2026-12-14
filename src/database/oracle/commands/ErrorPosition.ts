@@ -436,7 +436,6 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     case '02449': return afterKeyword(sql, /^\s*drop\s+table\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '04089': return afterKeyword(sql, /\btrigger\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '02275': return afterKeyword(sql, /\b(foreign\s+key)\b/i);
-    case '02183': return 1;
     case '02443': return afterKeyword(sql, /\bdrop\s+constraint\s+(\S+)/i) ?? 1;
     case '38104': {
       const name = /: ("[^"]+"(?:\."[^"]+")?)$/.exec(message)?.[1]?.replace(/"/g, '');

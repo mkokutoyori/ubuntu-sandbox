@@ -2620,7 +2620,6 @@ export class SQLPlusSession {
       case 'SUFFIX': return [`suffix "${this.settings.suffix}"`];
       case 'TAB': return [`tab ${onOff(this.settings.tab)}`];
       case 'TERMOUT': return [`termout ${onOff(this.settings.termout)}`];
-      case 'TIME': return ['time OFF'];
       case 'TIME': return [`time ${onOff(this.settings.time)}`];
       case 'TIMING': return [`timing ${onOff(this.settings.timing)}`];
       case 'TRIMOUT': return [`trimout ${onOff(this.settings.trimout)}`];
