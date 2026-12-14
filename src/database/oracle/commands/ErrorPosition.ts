@@ -547,6 +547,9 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     case '25002': return afterKeyword(sql, /\bon\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '02201': return afterKeyword(sql, /^\s*comment\s+on\s+table\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '14095': return afterKeyword(sql, /\bwith\s+table\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
+    case '12083': return afterKeyword(sql, /^\s*drop\s+table\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
+    case '30374': { const alter = /^\s*alter\s+materialized/i.exec(sql); return alter === null ? null : alter[0].length - 'materialized'.length + 3; }
+    case '23413': return afterKeyword(sql, /\bfrom\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '02283': return afterKeyword(sql, /^\s*alter\s+sequence\s+\S+\s+(start)\b/i);
     case '01430': return afterKeyword(sql, /\badd\s*\(?\s*("?[A-Za-z][\w$#]*"?)/i);
     case '00955': if (/^\s*(?:alter\s+index|alter\s+table\b[\s\S]*\brename\s+to|rename)\b/i.test(sql)) return afterKeyword(sql, /\bto\s+(\S+)/i);

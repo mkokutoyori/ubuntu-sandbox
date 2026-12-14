@@ -599,6 +599,7 @@ export class OracleParser extends BaseParser {
       return { type: 'AlterTriggerStatement', position: pos, schema, name, action };
     }
     if (this.matchKeyword('SEQUENCE')) return this.parseAlterSequence(pos);
+    if (this.matchKeyword('MATERIALIZED')) return this.parseAlterMaterializedView(pos);
     if (this.matchKeyword('VIEW')) {
       const schema = this.parseSchemaPrefix();
       const name = this.expectIdentifier();
@@ -1524,6 +1525,34 @@ export class OracleParser extends BaseParser {
       type: 'CreateMaterializedViewStatement', position: pos, schema, name,
       query, queryText, buildMode, refreshMethod, refreshMode,
     };
+  }
+
+  private parseAlterMaterializedView(pos: SourcePosition): import('../engine/parser/ASTNode').AlterMaterializedViewStatement {
+    this.expectKeyword('VIEW');
+    const schema = this.parseSchemaPrefix();
+    const name = this.expectIdentifier();
+    const base = { type: 'AlterMaterializedViewStatement' as const, position: pos, schema, name };
+    if (this.matchWord('COMPILE')) return { ...base, action: 'COMPILE' };
+    if (this.matchWord('CONSIDER')) { this.expectWord('FRESH'); return { ...base, action: 'CONSIDER_FRESH' }; }
+    if (this.matchWord('RENAME')) { this.expectKeyword('TO'); this.expectIdentifier(); return { ...base, action: 'RENAME' }; }
+    const rewrite = this.matchWord('ENABLE') ? true : this.matchWord('DISABLE') ? false : null;
+    if (rewrite !== null) {
+      this.expectWord('QUERY');
+      this.expectWord('REWRITE');
+      return { ...base, action: 'QUERY_REWRITE', rewriteEnabled: rewrite };
+    }
+    if (!this.matchKeyword('REFRESH')) throw this.error('Expected REFRESH, ENABLE, DISABLE, COMPILE, CONSIDER or RENAME after ALTER MATERIALIZED VIEW');
+    let refreshMethod: 'COMPLETE' | 'FORCE' | 'FAST' | undefined;
+    let refreshMode: 'DEMAND' | 'COMMIT' | undefined;
+    if (this.matchKeyword('COMPLETE')) refreshMethod = 'COMPLETE';
+    else if (this.matchKeyword('FORCE')) refreshMethod = 'FORCE';
+    else if (this.matchKeyword('FAST')) refreshMethod = 'FAST';
+    if (this.matchKeyword('ON')) {
+      if (this.matchKeyword('DEMAND')) refreshMode = 'DEMAND';
+      else if (this.matchKeyword('COMMIT')) refreshMode = 'COMMIT';
+      else throw this.error('Expected DEMAND or COMMIT after ON');
+    }
+    return { ...base, action: 'REFRESH', refreshMethod, refreshMode };
   }
 
   private parseCreateMviewLog(pos: SourcePosition): import('../engine/parser/ASTNode').CreateMviewLogStatement {

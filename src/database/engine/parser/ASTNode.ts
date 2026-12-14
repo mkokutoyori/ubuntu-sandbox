@@ -1465,6 +1465,16 @@ export interface DropMviewLogStatement extends ASTNode {
   table: string;
 }
 
+export interface AlterMaterializedViewStatement extends ASTNode {
+  type: 'AlterMaterializedViewStatement';
+  schema?: string;
+  name: string;
+  action: 'REFRESH' | 'QUERY_REWRITE' | 'COMPILE' | 'CONSIDER_FRESH' | 'RENAME';
+  refreshMethod?: 'COMPLETE' | 'FORCE' | 'FAST';
+  refreshMode?: 'DEMAND' | 'COMMIT';
+  rewriteEnabled?: boolean;
+}
+
 export interface DropMaterializedViewStatement extends ASTNode {
   type: 'DropMaterializedViewStatement';
   schema?: string;
@@ -1518,7 +1528,7 @@ export type Statement =
   | CreateDirectoryStatement | DropDirectoryStatement
   // Database links / materialized views (stubs)
   | CreateDbLinkStatement | DropDbLinkStatement
-  | CreateMaterializedViewStatement | DropMaterializedViewStatement
+  | CreateMaterializedViewStatement | DropMaterializedViewStatement | AlterMaterializedViewStatement
   | CreateMviewLogStatement | DropMviewLogStatement
   // PL/SQL
   | PLSQLBlock;
