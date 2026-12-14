@@ -631,6 +631,7 @@ export interface CreateSequenceStatement extends ASTNode {
   cache?: number | 'NOCACHE';
   cycle?: boolean;
   order?: boolean;
+  keep?: boolean;
   conflictingOrderAt?: number;
 }
 
@@ -1122,6 +1123,7 @@ export interface AlterSequenceStatement extends ASTNode {
   cache?: number | 'NOCACHE';
   cycle?: boolean;
   order?: boolean;
+  keep?: boolean;
   conflictingOrderAt?: number;
   restart?: { startWith?: number };
 }

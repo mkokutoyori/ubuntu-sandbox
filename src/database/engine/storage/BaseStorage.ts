@@ -132,6 +132,7 @@ export interface SequenceMeta {
   cache: number;
   cycle: boolean;
   order?: boolean;
+  keep?: boolean;
 }
 
 export interface TableMeta {
