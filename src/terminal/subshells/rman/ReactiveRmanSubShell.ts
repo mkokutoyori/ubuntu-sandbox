@@ -1,5 +1,6 @@
 import { scriptLines, scriptTranscript } from './core/scriptTranscript';
-import { rmanUsesNoCatalog } from './RmanCommandLine';
+import { rmanNumbersMessages, rmanUsesNoCatalog } from './RmanCommandLine';
+import { withMessageNumbers } from './core/messageNumbers';
 import { AutomaticChannelSession } from './core/automaticChannelSession';
 import { MAINTENANCE_ALLOCATION_COMMAND } from './core/maintenanceChannels';
 import { beforeCaret, wordEndAt } from '@/terminal/completion/caret';
@@ -164,6 +165,10 @@ export class ReactiveRmanSubShell implements ISubShell {
       banner.splice(Math.max(0, banner.length - 1), 0, REPOSITORY_NOTICE);
       subShell.announceRepository();
     }
+    if (rmanNumbersMessages(args)) {
+      subShell._numbersMessages = true;
+      return { subShell, banner: withMessageNumbers(banner) };
+    }
     return { subShell, banner };
   }
 
@@ -211,6 +216,11 @@ export class ReactiveRmanSubShell implements ISubShell {
   }
 
   processLine(line: string): SubShellResult {
+    const result = this._processLine(line);
+    return this._numbersMessages ? { ...result, output: withMessageNumbers(result.output) } : result;
+  }
+
+  private _processLine(line: string): SubShellResult {
     if (this._pendingDeletion !== null) return this._answerDeletion(line);
     const trimmed = line.trim();
     if (!trimmed) return { output: [], exit: false, prompt: this.getPrompt() };
@@ -525,6 +535,7 @@ export class ReactiveRmanSubShell implements ISubShell {
     }
   }
   private _repositoryNoticePrinted = false;
+  private _numbersMessages = false;
   private _lastPieceWasCopy = false;
   private _blankAfterChannel = false;
   private _channelsAnnounced = true;
