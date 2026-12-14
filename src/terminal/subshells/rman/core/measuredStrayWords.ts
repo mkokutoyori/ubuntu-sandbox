@@ -74,6 +74,8 @@ export const STRAY_WORD_LISTS: ReadonlyArray<string> = [
   "algorithm, identified, newline, off, only, on, using, ;",
   "algorithm, identified, newline, off, on, using, ;",
   "integer, ",
+  "allforeign, all, application, archivelog, asdecrypted, asencrypted, backupset, channel, check, controlfile, database, database root, datafile, device, dump, exclude, farsync, file_name_convert, file, force, foreign, from, frompreplugin, from service, high, incarnation, like, plugin dblink, plugin file, pluggable, preview, primary, raftlog, section, skip preplugin, skip readonly, spfile, standby, tablespace, thread, to restore point, transport file, transport list, until restore point, until, using, validate, xml file, (, ;",
+  "allforeign, all, application, archivelog, asdecrypted, asencrypted, backupset, channel, check, controlfile, database, database root, datafile, device, dump, exclude, farsync, file_name_convert, file, force, foreign, from, frompreplugin, from service, high, incarnation, like, plugin dblink, plugin file, pluggable, preview, primary, raftlog, section, skip preplugin, skip readonly, spfile, standby, tablespace, to restore point, transport file, transport list, until restore point, until, using, validate, xml file, (, ;",
 ];
 
 export const STRAY_WORD_PREFIXES: Readonly<Record<string, number>> = {
@@ -166,6 +168,28 @@ export const STRAY_WORD_PREFIXES: Readonly<Record<string, number>> = {
   "restore controlfile": 39,
   "restore spfile": 40,
   "restore archivelog all": 41,
+  "restore archivelog sequence 3": 75,
+  "restore archivelog from sequence 3": 75,
+  "restore archivelog until sequence 3": 75,
+  "restore archivelog from sequence 3 until sequence 3": 75,
+  "restore archivelog sequence 3 thread 1": 76,
+  "restore archivelog from sequence 3 thread 1": 76,
+  "restore archivelog until sequence 3 thread 1": 76,
+  "restore archivelog from scn 3": 76,
+  "restore archivelog until scn 3": 76,
+  "restore archivelog from scn 3 until scn 3": 76,
+  "restore archivelog from time 'x'": 76,
+  "restore archivelog until time 'x'": 76,
+  "restore archivelog from time 'x' until time 'x'": 76,
+  "restore archivelog from time \"x\"": 76,
+  "restore archivelog until time \"x\"": 76,
+  "restore archivelog from time \"x\" until time \"x\"": 76,
+  "restore archivelog all preview": 35,
+  "restore archivelog all preview summary": 35,
+  "restore archivelog all preview recall": 35,
+  "restore archivelog from scn 3 preview": 35,
+  "restore archivelog sequence 3 thread 1 preview": 35,
+  "restore archivelog until sequence 3 thread 1 preview": 35,
   "recover tablespace users": 42,
   "recover datafile 1": 43,
   "recover corruption list": 44,
@@ -210,7 +234,7 @@ const ACCEPTED_BUT_UNLISTED: Readonly<Record<string, readonly string[]>> = { set
 
 const PREFIX_PATTERNS: ReadonlyArray<{ readonly pattern: RegExp; readonly list: string; readonly words: number; readonly prefix: string }> = Object.entries(STRAY_WORD_PREFIXES)
   .map(([prefix, index]) => ({
-    pattern: new RegExp(`^${prefix.split(' ').map(token => token === "'x'" ? "'[^']*'" : /^\d+$/.test(token) ? '\\d+' : token === 'users' ? '[A-Za-z_][\\w$#]*' : token).join('\\s+')}\\s+([A-Za-z_][\\w$#]*)`, 'i'),
+    pattern: new RegExp(`^${prefix.split(' ').map(token => token === "'x'" ? "'[^']*'" : token === '"x"' ? '"[^"]*"' : /^\d+$/.test(token) ? '\\d+' : token === 'users' ? '[A-Za-z_][\\w$#]*' : token).join('\\s+')}\\s+([A-Za-z_][\\w$#]*)`, 'i'),
     list: STRAY_WORD_LISTS[index],
     words: prefix.split(' ').length,
     prefix,

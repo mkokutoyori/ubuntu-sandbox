@@ -167,6 +167,7 @@ export const RMAN_ERRORS = {
   RMAN_20230: 'RMAN-20230: datafile copy not found in the repository',
   RMAN_20220: 'RMAN-20220: control file copy not found in the repository',
   RMAN_06090: 'RMAN-06090: error while looking up control file copy: %s',
+  RMAN_06539: 'RMAN-06539: invalid time specified in KEEP UNTIL clause',
   RMAN_06141: 'RMAN-06141: cannot specify ARCHIVELOG LIKE option with RESTORE',
   RMAN_06027: 'RMAN-06027: no archived logs found that match specification',
   RMAN_06763: 'RMAN-06763: specified encryption algorithm not supported',

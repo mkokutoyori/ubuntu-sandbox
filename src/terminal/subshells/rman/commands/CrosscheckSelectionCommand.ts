@@ -6,7 +6,7 @@ import { RMAN_ERRORS, rmanMessage, rmanStackAfter } from '../core/RmanMessages';
 import { formatFailureTime, rmanWall } from '../core/pureUtils';
 import { unknownCopyTargetFailure } from '../core/unknownTarget';
 import { selectBackupSetsByFilter } from '../core/backupSelection';
-import { parseArchivedLogRange, selectArchivedLogs, timesBackedUp } from '../core/archivedLogRange';
+import { archivedLogTimeFailure, parseArchivedLogRange, selectArchivedLogs, timesBackedUp } from '../core/archivedLogRange';
 import { rmanNowMs } from '../core/pureUtils';
 import { completedWithin, parseCompletedClause } from '../core/completedTime';
 import { NO_ARCHIVED_LOG, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY, selectDatafileCopies } from '../core/datafileCopyListing';
@@ -46,7 +46,9 @@ export class CrosscheckSelectionCommand implements IRmanCommand<void> {
         return engine.run(JobBuilder.crosscheck('BACKUP', { pieceKeys: String(piece.key.bpKey) }));
       }
       case 'ARCHIVELOG': {
-        const selected = selectArchivedLogs(ctx.getArchivedLogs?.() ?? [], parseArchivedLogRange(specification, rmanNowMs(ctx)), log => timesBackedUp(snapshot.value.sets, log));
+        const range = parseArchivedLogRange(specification, rmanNowMs(ctx));
+        if (range.timeError !== undefined) return failure(...archivedLogTimeFailure(range.timeError));
+        const selected = selectArchivedLogs(ctx.getArchivedLogs?.() ?? [], range, log => timesBackedUp(snapshot.value.sets, log));
         return engine.run(JobBuilder.crosscheck('ARCHIVELOG', selected.length === 0 ? { emptyMessage: NO_ARCHIVED_LOG } : { logs: selected.map(log => `${log.thread}:${log.sequence}`).join(',') }));
       }
       case 'COPY_SPFILE':
