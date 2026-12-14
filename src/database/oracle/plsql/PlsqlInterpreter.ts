@@ -856,7 +856,7 @@ export class PlsqlInterpreter {
     // Forward declaration without an implementation: the spec promises
     // the member but no body delivers it.
     if (!sub.decl.block) throw this.missingBodyError(handle);
-    return this.callLocalSubprogram(sub.decl, sub.scope, args, callerScope);
+    return this.inUnitContext({ unit: handle.qualifiedName, lineOf: handle.lineOf }, () => this.callLocalSubprogram(sub.decl, sub.scope, args, callerScope));
   }
 
   /** Non-call reference `pkg.x`: public variable, constant, or no-arg function. */
@@ -868,7 +868,7 @@ export class PlsqlInterpreter {
     const sub = scope.findSubprogram(member);
     if (sub && sub.decl.isFunction) {
       if (!sub.decl.block) throw this.missingBodyError(handle);
-      return this.callLocalSubprogram(sub.decl, sub.scope, [], scope);
+      return this.inUnitContext({ unit: handle.qualifiedName, lineOf: handle.lineOf }, () => this.callLocalSubprogram(sub.decl, sub.scope, [], scope));
     }
     throw new PlsqlException('USER_DEFINED', 6550, `PLS-00302: component '${member}' must be declared`);
   }
@@ -928,7 +928,7 @@ export class PlsqlInterpreter {
         this.execBlock(decl.block, callScope);
       } catch (sig) {
         if (sig instanceof ReturnSignal) returnVal = sig.value;
-        else throw sig;
+        else { this.recordFrame(sig); throw sig; }
       }
     }
     for (const ob of outBindings) {
@@ -960,15 +960,22 @@ export class PlsqlInterpreter {
     const callerScope = scope;
     const callScope = new Scope(null);
     callScope.subprograms.set(unit.name.toUpperCase().split('.').pop()!, sub);
-    try {
-      return this.callLocalSubprogram(sub, callScope, args, callerScope);
-    } catch (e) {
-      if (e instanceof PlsqlException && (unit.type === 'PROCEDURE' || unit.type === 'FUNCTION')) {
-        e.frames.push({ unit: `${unit.schema}.${unit.name}`, line: absoluteLineOf(unit, e.line ?? 1) });
-        e.line = undefined;
-      }
-      throw e;
-    }
+    const lineOf = (relative: number) => absoluteLineOf(unit, relative);
+    return this.inUnitContext(unit.type === 'PROCEDURE' || unit.type === 'FUNCTION' ? { unit: `${unit.schema}.${unit.name}`, lineOf } : null, () => this.callLocalSubprogram(sub, callScope, args, callerScope));
+  }
+
+  private readonly unitContexts: ({ unit: string; lineOf: (relative: number) => number } | null)[] = [];
+
+  private inUnitContext<T>(context: { unit: string; lineOf: (relative: number) => number } | null, run: () => T): T {
+    this.unitContexts.push(context);
+    try { return run(); } finally { this.unitContexts.pop(); }
+  }
+
+  private recordFrame(failure: unknown): void {
+    const context = this.unitContexts[this.unitContexts.length - 1];
+    if (!(failure instanceof PlsqlException) || context === null || context === undefined) return;
+    failure.frames.push({ unit: context.unit, line: context.lineOf(failure.line ?? 1) });
+    failure.line = undefined;
   }
 
   private unitCache = new WeakMap<object, SubprogramDecl | null>();
@@ -1102,6 +1109,8 @@ export class PlsqlInterpreter {
     if (up === 'NULL') return null;
     const cur = scope.findCursor(up);
     if (cur) return null;
+    const local = scope.findSubprogram(up);
+    if (local !== undefined && local.decl.isFunction && local.decl.block) return this.callLocalSubprogram(local.decl, local.scope, [], scope);
     const r = this.host.runSql(`SELECT ${up} FROM DUAL`);
     if (r.isQuery && r.rows.length) return r.rows[0][0];
     throw new PlsqlException('USER_DEFINED', 6550, `PLS-00201: identifier '${up}' must be declared`);

@@ -5786,7 +5786,7 @@ Measured on Oracle 19c (b200): `select * from (select id, rownum rn from t order
 
 ## [oracle-stored-function-error-in-sql] Two leftovers next to the stored-code error frames
 
-The ORA-06512 frames of stored procedures and functions, in a block and in a SQL statement, are closed. Still open: `create or replace package body` with an undefined identifier prints no `Errors for PACKAGE BODY` on `show errors` (see `[oracle-plsql-compile-checks]`), and two parsers read the trigger `FOLLOWS` clause (`OracleParser` and the regex in `OracleDatabase.createTrigger`); the second should be closed into the first. Package members and triggers carry no frame yet.
+The ORA-06512 frames of stored procedures and functions, in a block and in a SQL statement, are closed. Still open: `create or replace package body` with an undefined identifier prints no `Errors for PACKAGE BODY` on `show errors` (see `[oracle-plsql-compile-checks]`), and two parsers read the trigger `FOLLOWS` clause (`OracleParser` and the regex in `OracleDatabase.createTrigger`); the second should be closed into the first.
 
 ## [oracle-hierarchical-quirks] Three hierarchical-query answers of 19c not reproduced
 
