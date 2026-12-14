@@ -6722,6 +6722,7 @@ export class OracleExecutor extends BaseExecutor {
           if (wasEnabled && !enabled) { if (target.indexReused !== true) this.storage.dropIndex(schema, backing); }
           else if (!wasEnabled && enabled && !this.storage.getIndexes(schema).some(i => i.name === backing)) {
             this.storage.createIndex(schema, { name: backing, tableName, columns: target.columns, unique: true });
+            this.instance.statistics?.gatherIndexStats(schema, backing);
           }
         }
         if (action.initiallyDeferred !== undefined && target.deferrable === true) target.initiallyDeferred = action.initiallyDeferred;
@@ -6887,7 +6888,7 @@ export class OracleExecutor extends BaseExecutor {
         newC.indexName = reusable.name;
         newC.indexReused = true;
       } else {
-        this.createConstraintIndex(schema, tableName, newC, tc.usingIndex, meta.tablespace);
+        this.createConstraintIndex(schema, tableName, newC, tc.usingIndex, meta.tablespace, true);
       }
     }
   }
@@ -6930,7 +6931,7 @@ export class OracleExecutor extends BaseExecutor {
 
   private createConstraintIndex(
     schema: string, tableName: string, constraint: ConstraintMeta,
-    clause: import('../engine/parser/ASTNode').ConstraintIndexClause | undefined, defaultTablespace: string | undefined,
+    clause: import('../engine/parser/ASTNode').ConstraintIndexClause | undefined, defaultTablespace: string | undefined, gatherStatistics = false,
   ): void {
     if (clause?.create) {
       this.executeCreateIndex({ ...clause.create, schema: clause.create.schema ?? schema, table: clause.create.table || tableName });
@@ -6949,6 +6950,7 @@ export class OracleExecutor extends BaseExecutor {
       tablespace: clause?.tablespace?.toUpperCase() ?? defaultTablespace,
       ...(organised ? { iotTop: true } : {}),
     });
+    if (gatherStatistics) this.instance.statistics?.gatherIndexStats(schema, indexName);
     if (organised && /^SYS_C\d+$/.test(constraint.name)) constraint.name = indexName;
     constraint.indexName = indexName;
   }
