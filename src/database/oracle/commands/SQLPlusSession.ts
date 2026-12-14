@@ -446,10 +446,11 @@ export class SQLPlusSession {
 
   private firstUndeclaredBind(statement: string): string | null {
     const withoutLiterals = statement.replace(/'(?:[^']|'')*'/g, "''");
+    let last: string | null = null;
     for (const match of withoutLiterals.matchAll(/(?<![:\w]):([A-Za-z_]\w*)/g)) {
-      if (!this.bindVariables.has(match[1].toUpperCase()) && !this.bindVariables.has(match[1])) return match[1].toUpperCase();
+      if (!this.bindVariables.has(match[1].toUpperCase()) && !this.bindVariables.has(match[1])) last = match[1].toUpperCase();
     }
-    return null;
+    return last;
   }
   /** Column formatting rules (COLUMN ... FORMAT) */
   private columnFormats: Map<string, ColumnFormat> = new Map();

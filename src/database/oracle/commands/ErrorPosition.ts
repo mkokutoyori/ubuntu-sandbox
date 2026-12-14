@@ -287,7 +287,7 @@ function assignedValueOffset(sql: string, column: string, columnsOf: (table: str
     const item = at < 0 ? undefined : listItems(sql, mergeInsert.index + mergeInsert[0].length, /^$/)[at];
     return item === undefined ? null : expressionRoot(sql, item);
   }
-  const header = /^\s*insert\s+into\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)\s*(\(([^)]*)\))?\s*(values\s*\(|(?=select\b|with\b))/i.exec(sql);
+  const header = /^\s*insert\s+into\s+((?:"?[A-Za-z][\w$#]*"?\.)?"?[A-Za-z][\w$#]*"?)\s*(\(([^)]*)\))?\s*(values\s*\(|(?=select\b|with\b))/i.exec(sql);
   if (header === null) return null;
   const listed = header[3] !== undefined ? header[3].split(',').map(entry => entry.trim().replace(/"/g, '').toUpperCase()) : columnsOf(header[1].replace(/"/g, '').toUpperCase()).map(entry => entry.toUpperCase());
   const at = listed.indexOf(column.toUpperCase());
@@ -649,6 +649,7 @@ export function syntaxErrorMessage(parserMessage: string, statement: string, off
   if (/^Expected identifier or key/.test(parserMessage) && /^\s*(?:create|alter)\s+table\b/i.test(statement)) return ORACLE_ERRORS.ORA_02263;
   if (/^Unexpected token: /.test(parserMessage) && /^\s*select\b/i.test(statement) && !/\bfrom\b/i.test(statement.slice(0, offset + 1))) return ORACLE_ERRORS.ORA_00923;
   const stray = /^Unexpected token: (\w+)$/.exec(parserMessage)?.[1];
+  if (stray !== undefined && /^\s*set\s+transaction\b/i.test(statement)) return ORACLE_ERRORS.ORA_00900;
   if (stray !== undefined && /^\s*alter\s+table\s+(?:"?[A-Za-z][\w$#]*"?\.)?"?[A-Za-z][\w$#]*"?\s*$/i.test(before)) return ORACLE_ERRORS.ORA_01735;
   if (stray?.toUpperCase() === 'ON' && /^\s*select\b[\s\S]*\bcross\s+join\b/i.test(statement)) return ORACLE_ERRORS.ORA_00933;
   if (stray !== undefined && /^\s*select\b/i.test(statement)) {
