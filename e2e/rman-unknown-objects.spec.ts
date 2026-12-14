@@ -54,6 +54,6 @@ test.describe('RMAN : objets inexistants et SET hors bloc (mesures sur RMAN 23.2
     expect(sql.slice(sql.lastIndexOf("sql 'foo bar';"))).toMatch(/RMAN-11003: failure during parse\/execution of SQL statement: foo bar\nORA-00900: invalid SQL statement\nHelp: https:\/\/docs\.oracle\.com\/error-help\/db\/ora-00900\//);
     await typeCmd(page, "catalog datafilecopy '/nonexistent/x.dbf';");
     const catalog = await modalText(page);
-    expect(catalog.slice(catalog.lastIndexOf("catalog datafilecopy"))).toMatch(/RMAN-03009: failure of catalog command on ORA_DISK_1 channel at[^\n]*\nORA-19625: error identifying file \/nonexistent\/x\.dbf\nORA-27037: unable to obtain file status/);
+    expect(catalog.slice(catalog.lastIndexOf("catalog datafilecopy"))).toMatch(/RMAN-03009: failure of catalog command on default channel at[^\n]*\nORA-19625: error identifying file \/nonexistent\/x\.dbf\nORA-27037: unable to obtain file status/);
   });
 });
