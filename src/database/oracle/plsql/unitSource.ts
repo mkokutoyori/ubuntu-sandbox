@@ -175,14 +175,14 @@ function expressionNames(expression: Expr | null, out: string[]): void {
   }
 }
 
-function undeclaredInExpressions(statement: Stmt, declared: ReadonlySet<string>, out: string[]): void {
+function undeclaredInExpressions(statement: Stmt, declared: ReadonlySet<string>, known: ReadonlySet<string>, out: string[]): void {
   const names: string[] = [];
   if (statement.kind === 'assign') expressionNames(statement.value, names);
   else if (statement.kind === 'return') expressionNames(statement.value, names);
   else if (statement.kind === 'if') for (const branch of statement.branches) expressionNames(branch.cond, names);
   else if (statement.kind === 'while') expressionNames(statement.cond, names);
-  for (const name of names) if (!declared.has(name) && !PLSQL_PSEUDO_NAMES.has(name)) out.push(name);
-  for (const child of childStatements(statement)) undeclaredInExpressions(child, declared, out);
+  for (const name of names) if (!declared.has(name) && !known.has(name) && !PLSQL_PSEUDO_NAMES.has(name)) out.push(name);
+  for (const child of childStatements(statement)) undeclaredInExpressions(child, declared, known, out);
 }
 
 function undeclaredReferences(statement: Stmt, declared: ReadonlySet<string>, known: ReadonlySet<string>, out: string[]): void {
@@ -210,8 +210,8 @@ function semanticErrors(unit: StoredUnitLike, program: Block, sourceLines: reado
   const inExpressions: string[] = [];
   if (!unit.name.includes('.')) {
     const walkExpressions = (block: Block): void => {
-      for (const statement of block.body) undeclaredInExpressions(statement, declared, inExpressions);
-      for (const handler of block.handlers) for (const statement of handler.body) undeclaredInExpressions(statement, declared, inExpressions);
+      for (const statement of block.body) undeclaredInExpressions(statement, declared, known, inExpressions);
+      for (const handler of block.handlers) for (const statement of handler.body) undeclaredInExpressions(statement, declared, known, inExpressions);
       for (const declaration of block.declarations) if (declaration.kind === 'subprogram' && declaration.block) walkExpressions(declaration.block);
     };
     walkExpressions(program);
