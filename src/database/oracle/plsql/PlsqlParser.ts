@@ -821,12 +821,27 @@ export class PlsqlParser {
       this.advance();
       let negated = false;
       if (this.isKw('NOT')) { this.advance(); negated = true; }
+      if (this.isKw('EMPTY')) { this.advance(); return { kind: 'isnull', operand: left, negated, empty: true }; }
       this.eatKw('NULL');
       return { kind: 'isnull', operand: left, negated };
     }
+    while (this.isKw('MULTISET')) {
+      this.advance();
+      const operator = this.advance().upper;
+      let quantifier = 'ALL';
+      if (this.isKw('ALL') || this.isKw('DISTINCT')) quantifier = this.advance().upper;
+      left = { kind: 'binary', op: `MULTISET ${operator} ${quantifier}`, left, right: this.parseConcat() };
+    }
     let negated = false;
-    if (this.isKw('NOT') && (this.isKw('BETWEEN', 1) || this.isKw('IN', 1) || this.isKw('LIKE', 1))) {
+    if (this.isKw('NOT') && (this.isKw('BETWEEN', 1) || this.isKw('IN', 1) || this.isKw('LIKE', 1) || this.isKw('MEMBER', 1) || this.isKw('SUBMULTISET', 1))) {
       this.advance(); negated = true;
+    }
+    if (this.isKw('MEMBER') || this.isKw('SUBMULTISET')) {
+      const operator = this.advance().upper;
+      if (this.isKw('OF')) this.advance();
+      const collection = this.parseConcat();
+      const test: Expr = { kind: 'binary', op: `${operator} OF`, left, right: collection };
+      return negated ? { kind: 'unary', op: 'NOT', operand: test } : test;
     }
     if (this.isKw('BETWEEN')) {
       this.advance();
@@ -894,6 +909,7 @@ export class PlsqlParser {
         const attr = this.advance().upper;
         const target = e.kind === 'ident' ? e.name : e.kind === 'member' ? exprToName(e) : '';
         e = { kind: 'attr', target, attribute: attr };
+        if (attr === 'BULK_ROWCOUNT' && this.isOp('(')) { this.advance(); e.index = this.parseExpr(); this.eatOp(')'); }
       } else if (this.isOp('.')) {
         this.advance();
         if (this.isOp('(')) break;
