@@ -49,6 +49,7 @@ export const ORACLE_ERRORS = {
   ORA_00900: 'ORA-00900: invalid SQL statement',
   /** Invalid identifier */
   ORA_00964: 'ORA-00964: table name not in FROM list',
+  ORA_28404: 'ORA-28404: role cannot be altered',
   ORA_00904: 'ORA-00904: "%s": invalid identifier',
   /** Missing right parenthesis */
   ORA_00906: 'ORA-00906: missing left parenthesis',
