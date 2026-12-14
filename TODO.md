@@ -5823,3 +5823,7 @@ Measured on 19c: a timestamp keeps a region name (`timestamp '2024-05-17 13:45:5
 ## [oracle-full-join-row-order]
 
 Measured on 19c: `natural full join` / ANSI FULL OUTER JOIN emits the right-only rows before the left-only ones (1 x, 3 y, 2); the simulator emits left-only first. The real order is the plan's (hash join full outer), so only the order differs.
+
+## [oracle-type-body-source]
+
+Measured on 19c: `create type body` adds a `TYPE BODY` row set to USER_SOURCE and a dependency row in USER_DEPENDENCIES. The simulator records the source of the type specification only (TypeRegistry.setSource), not the body. Not closed: the body is executed from its own store and has no dictionary row.

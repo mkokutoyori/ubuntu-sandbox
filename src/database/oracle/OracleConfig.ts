@@ -162,6 +162,7 @@ export const ORACLE_ERRORS = {
   ORA_00978: 'ORA-00978: nested group function without GROUP BY',
   ORA_30929: 'ORA-30929: ORDER SIBLINGS BY clause not allowed here',
   ORA_01428: "ORA-01428: argument '%s' is out of range",
+  ORA_06575: 'ORA-06575: Package or function %s is in an invalid state',
   ORA_01416: 'ORA-01416: two tables cannot be outer-joined to each other',
   ORA_25156: 'ORA-25156: old style outer join (+) cannot be used with ANSI joins',
   ORA_00976: 'ORA-00976: Specified pseudocolumn or operator not allowed here.',

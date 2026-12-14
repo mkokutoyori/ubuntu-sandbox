@@ -8439,7 +8439,7 @@ export class OracleExecutor extends BaseExecutor {
     const objectType = String(args[0]).toUpperCase().replace(/\s+/g, '_') as MetadataObjectType;
     const objectName = String(args[1]).toUpperCase();
     const schema = args.length >= 3 && args[2] ? String(args[2]).toUpperCase() : this.context.currentSchema;
-    const ddl = new MetadataExtractor(this.storage, this.catalog as OracleCatalog).getDdl(objectType, objectName, schema);
+    const ddl = new MetadataExtractor(this.storage, this.catalog as OracleCatalog, this.instance.types).getDictionaryDdl(objectType, objectName, schema);
     if (ddl === null) throw new OracleError(31603, `object "${objectName}" of type ${String(args[0]).toUpperCase()} not found in schema "${schema}"`);
     return ddl;
   }

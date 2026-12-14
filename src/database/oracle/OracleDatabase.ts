@@ -1447,9 +1447,11 @@ export class OracleDatabase implements SqlCommandHost {
       if (bodyErrors.length > 0) return emptyResult('Warning: Package Body altered with compilation errors.');
       if (bodyOnly) return emptyResult('Package body altered.');
     }
+    if (packageBody !== undefined && packageBody.status === 'INVALID' && packageBody.pendingReferences === undefined && stmt.part !== 'SPECIFICATION') packageBody.status = 'VALID';
     if (wanted === 'PACKAGE') {
       const compilation = compilePackageSection(unit.body);
       unit.status = compilation.ok ? 'VALID' : 'INVALID';
+      if (compilation.ok && packageBody !== undefined && stmt.part === 'SPECIFICATION') packageBody.status = 'INVALID';
       if (compilation.ok === false) {
         this.catalog.setCompilationErrors(schema, stmt.name, 'PACKAGE', compilation.errors);
         return emptyResult(`Warning: ${label} altered with compilation errors.`);
@@ -2429,6 +2431,10 @@ export class OracleDatabase implements SqlCommandHost {
     const outcome = this.executePLSQL(executor, block);
     const text = outcome.message ?? '';
     if (/PLS-00306/.test(text)) throw new OracleError(6553, `PLS-306: wrong number or types of arguments in call to '${name.split('.').pop()}'`);
+    if (/PLS-00905/.test(text)) {
+      const invalid = oracleError(ORACLE_ERRORS.ORA_06575, name.split('.').pop());
+      throw new OracleError(oracleErrorCode(invalid), invalid.replace(/^ORA-\d+: /, ''), sql.search(/\S/) + sql.trimStart().slice(4).search(/\S/) + 4);
+    }
     if (/PLS-00(?:201|221|302)/.test(text)) return notRoutine();
     if (/^(?:ORA|PLS)-\d+/.test(text) && !text.endsWith('PL/SQL procedure successfully completed.')) {
       const code = /^ORA-(\d+): ?([\s\S]*?)(?:\nORA-06512[\s\S]*)?$/.exec(text);
