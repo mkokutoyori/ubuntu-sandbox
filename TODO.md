@@ -5829,3 +5829,11 @@ Measured on 19c: `dbms_metadata.get_ddl` of a table with an identity column (GEN
 ## [oracle-execute-immediate-select-without-into] EXECUTE IMMEDIATE of a SELECT with no INTO evaluates the rows
 
 Measured on Oracle 19c 19.9 (ora19, q90): `execute immediate 'select 1/0 from dual';` completes without error because nothing is fetched, while the simulator runs the query and raises ORA-01476. Parse and name-resolution errors (ORA-00942, ORA-00904) must still be raised at execution, so the fix is a parse-and-bind-only execution of the statement, not skipping it. Not closed: the executor has no prepare-without-fetch entry point.
+
+## [oracle-user-commits-statistic] V$SYSSTAT 'user commits' after DDL and the missing DBMS packages measured on 19.9
+
+Measured on 19.9 (q115, q116): `user commits` of V$MYSTAT rises by one after CREATE TABLE, CREATE INDEX, ALTER TABLE ADD, COMMENT, GRANT, CREATE VIEW, TRUNCATE, DROP TABLE (the first), CREATE TABLE and CREATE USER/DROP USER, and not after CREATE SEQUENCE, CREATE SYNONYM, DROP INDEX, ALTER TABLE DROP COLUMN, DROP VIEW/SYNONYM/SEQUENCE, ANALYZE, DROP TABLE PURGE of a freshly created table; no rule that explains the pattern was found, so the simulator counts only explicit COMMITs. Also not reproduced (q117): `ORA_HASH`, `DBMS_UTILITY.GET_HASH_VALUE` (algorithms not published), `UTL_RAW.CAST_FROM_NUMBER`/`CAST_TO_NUMBER`, `UTL_INADDR.GET_HOST_NAME`, `DBMS_XPLAN.FORMAT_NUMBER`, the ORA-06512 stack of `DBMS_METADATA.GET_DDL` of a missing object, `DBMS_LOB.ISTEMPORARY`, and the length 0 of an empty temporary LOB (the PL/SQL layer reads '' as NULL).
+
+## [oracle-xml-and-match-recognize] XMLType, XMLELEMENT/XMLAGG/XMLQUERY/XMLTABLE, MATCH_RECOGNIZE and CAST(MULTISET ...) measured on 19.9 and absent
+
+Measured in battery q122 (19.9): `xmlelement`, `xmlagg`, `extractvalue(xmltype(...))`, `xmltype(...).extract(...).getstringval()`, `xmlquery`, `xmltable`, `match_recognize` and `cast(multiset(select ...) as sys.odcinumberlist)` all run on 19c and are refused here (ORA-00907, ORA-00904, ORA-00900). The documents need an XML parser and an XPath subset the project does not carry; MATCH_RECOGNIZE needs a row-pattern engine. Not started.
