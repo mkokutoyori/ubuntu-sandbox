@@ -263,6 +263,14 @@ function assignedValueOffset(sql: string, column: string, columnsOf: (table: str
 
 export function errorOffset(sql: string, message: string, exists: RelationExists, columnsOf: (table: string) => readonly string[], subject?: string): number | null {
   const code = /^ORA-(\d{5})/.exec(message)?.[1];
+  if (code === '00942' && /^\s*merge\s+into\b/i.test(sql)) {
+    const target = /^\s*merge\s+into\s+((?:"?[\w$#]+"?\.)?"?[\w$#]+"?)/i.exec(sql);
+    if (target !== null && exists(target[1].replace(/"/g, ''))) return afterKeyword(sql, /\busing\s+(?:"?[\w$#]+"?\.)?("?[\w$#]+"?)/i);
+  }
+  if ((code === '00913' || code === '00947') && /^\s*merge\s+into\b/i.test(sql)) {
+    const listed = /\bwhen\s+not\s+matched\s+then\s+insert\s*\(/i.test(sql);
+    return code === '00947' && listed ? sql.search(/\bvalues\b/i) : afterKeyword(sql, /^\s*merge\s+into\s+(?:"?[\w$#]+"?\.)?("?[\w$#]+"?)/i);
+  }
   if (/\nORA-04088: /.test(message)) {
     const target = afterKeyword(sql, /^\s*(?:insert\s+(?:\/\*.*?\*\/\s*)?into|update|delete\s+(?:from\s+)?)\s+(?:"?[\w$#]+"?\.)?("?[\w$#]+"?)/i);
     if (target !== null) return target;

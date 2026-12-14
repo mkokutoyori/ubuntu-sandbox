@@ -2714,8 +2714,8 @@ export class SQLPlusSession {
   }
 
   private relationKnown(name: string): boolean {
-    const upper = name.toUpperCase();
-    return this.relationColumns(this.getCurrentSchema(), upper) !== null || this.dictionaryColumns('SYS', upper) !== null;
+    const [owner, bare] = name.includes('.') ? name.toUpperCase().split('.') : [this.getCurrentSchema(), name.toUpperCase()];
+    return this.relationColumns(owner, bare) !== null || this.dictionaryColumns(name.includes('.') ? owner : 'SYS', bare) !== null;
   }
 
   columnNamesOf(schema: string, name: string): string[] {
