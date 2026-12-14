@@ -2377,10 +2377,15 @@ export class SQLPlusSession {
         if (refusal) return refusal;
         break;
       }
-      case 'UNDERLINE':
-        if (value.toUpperCase() === 'OFF') this.settings.underline = '';
-        else this.settings.underline = unquoted(value).charAt(0) || '-';
+      case 'UNDERLINE': {
+        const typed = value.toUpperCase();
+        if (typed === 'ON' || typed === 'OFF') { this.settings.underline = typed === 'OFF' ? '' : '-'; break; }
+        const token = /^["']/.test(value) ? value : value.split(/\s+/)[0];
+        const refusal = this.singleCharacterOption(token, 'underline', value);
+        if (refusal) return refusal;
+        this.settings.underline = unquoted(token);
         break;
+      }
       case 'HEADSEP': {
         const refusal = this.singleCharacterOption(value, 'headsep');
         if (refusal) return refusal;
@@ -2653,10 +2658,10 @@ export class SQLPlusSession {
     return undefined;
   }
 
-  private singleCharacterOption(value: string, separatorOption?: string): SQLPlusResult | undefined {
+  private singleCharacterOption(value: string, separatorOption?: string, shown: string = value): SQLPlusResult | undefined {
     if (value === '') return this.setRefusal(ORACLE_ERRORS.SP2_0311);
     if (value.toUpperCase() === 'OFF') return undefined;
-    if (unquoted(value).length > 1) return this.setRefusal(oracleError(ORACLE_ERRORS.SQLPLUS_STRING_TOO_LONG, value));
+    if (unquoted(value).length > 1) return this.setRefusal(shown.length > 10 ? oracleError(ORACLE_ERRORS.SQLPLUS_STRING_BEGINNING_TOO_LONG, shown.slice(0, 10)) : oracleError(ORACLE_ERRORS.SQLPLUS_STRING_TOO_LONG, shown));
     if (separatorOption !== undefined && SEPARATOR_CHARACTER_REFUSED.test(unquoted(value))) return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0272, separatorOption));
     return undefined;
   }

@@ -21,6 +21,7 @@ import { ORACLE_ERRORS } from '../OracleConfig';
 import { OracleLexer } from '../OracleLexer';
 import { OracleParser } from '../OracleParser';
 import { compareValues } from '../functions/valueUtils';
+import { roundNumber } from '../functions/numericFunctions';
 import { binaryFloatingAsNumber, parseBinaryFloating, toBinaryFloating } from '../functions/binaryFloating';
 
 /** Condition evaluator supplied by the executor (full expression machinery). */
@@ -251,19 +252,15 @@ export class ConstraintValidator {
         }
       }
 
-      // NUMBER precision/scale enforcement (ORA-01438)
       if (typeName === 'NUMBER' && typeof dt !== 'string' && typeof val === 'number') {
         const precision = dt.precision;
         const scale = dt.scale ?? 0;
-        if (precision != null && precision > 0) {
-          // Oracle NUMBER(p,s): max integer digits = p - s, max decimal digits = s
-          const maxIntDigits = precision - scale;
-          const absVal = Math.abs(val);
-          const intPart = Math.floor(absVal);
-          const intDigits = intPart === 0 ? 0 : String(intPart).length;
-          if (intDigits > maxIntDigits) {
-            throw new OracleError(1438, `value larger than specified precision allowed for this column`).about(col.name);
+        if (precision != null && precision > 0 || dt.scale != null) {
+          const rounded = roundNumber(val, scale);
+          if (precision != null && precision > 0 && Math.abs(rounded) >= 10 ** (precision - scale)) {
+            throw oracleFailure(ORACLE_ERRORS.ORA_01438).about(col.name);
           }
+          row[i] = rounded;
         }
       }
     }
