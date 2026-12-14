@@ -1,0 +1,62 @@
+
+Table created.
+
+select * from t80, nosuch_t80
+                   *
+ERROR at line 1:
+ORA-00942: table or view "SYSTEM"."NOSUCH_T80" does not exist
+Help: https://docs.oracle.com/error-help/db/ora-00942/
+
+
+select * from nosuch_t80 a, t80 b
+              *
+ERROR at line 1:
+ORA-00942: table or view "SYSTEM"."NOSUCH_T80" does not exist
+Help: https://docs.oracle.com/error-help/db/ora-00942/
+
+
+select * from t80 a , nosuch_t80 b, t80 c
+                      *
+ERROR at line 1:
+ORA-00942: table or view "SYSTEM"."NOSUCH_T80" does not exist
+Help: https://docs.oracle.com/error-help/db/ora-00942/
+
+
+select n, m from t80
+          *
+ERROR at line 1:
+ORA-00904: "M": invalid identifier
+Help: https://docs.oracle.com/error-help/db/ora-00904/
+
+
+select n from t80 x, t80 y
+       *
+ERROR at line 1:
+ORA-00918: N: column ambiguously specified - appears in T80 and T80
+Help: https://docs.oracle.com/error-help/db/ora-00918/
+
+
+select x.m from t80 x, t80 y
+       *
+ERROR at line 1:
+ORA-00904: "X"."M": invalid identifier
+Help: https://docs.oracle.com/error-help/db/ora-00904/
+
+
+where
+       *
+ERROR at line 3:
+ORA-00936: missing expression
+Help: https://docs.oracle.com/error-help/db/ora-00936/
+
+
+update t80 set n =
+                  *
+ERROR at line 1:
+ORA-00936: missing expression
+Help: https://docs.oracle.com/error-help/db/ora-00936/
+
+
+
+Table dropped.
+

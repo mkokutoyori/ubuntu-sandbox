@@ -2,6 +2,9 @@ import { auditOptionFault } from '../security/audit/classic/AuditOptionCatalog';
 import { RESERVED_WORDS } from '../../engine/parser/ReservedWords';
 import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
 import { isAdministrativePrivilege, isSystemPrivilege } from '../security/systemPrivileges';
+import { ParserError } from '../../engine/parser/ParserError';
+import { DatabaseError, OracleError } from '../../engine/types/DatabaseError';
+import { PlsqlException } from '../plsql/PlsqlException';
 
 export type RelationExists = (name: string) => boolean;
 
@@ -33,14 +36,30 @@ function firstSelectItem(sql: string): number | null {
   return match === null ? null : match[0].length;
 }
 
+const CLAUSE_AFTER_RELATION = 'where|group|order|connect|start|having|union|minus|intersect|join|inner|left|right|full|cross|natural|outer|on|using|for|fetch|offset|partition|model|pivot|unpivot|sample|as';
+
+function listedRelations(sql: string, from: number): Array<{ name: string; at: number }> {
+  const next = new RegExp(`(?:\\s+(?:as\\s+)?(?!(?:${CLAUSE_AFTER_RELATION})\\b)"?[A-Za-z][\\w$#]*"?)?\\s*,\\s*(?:"?[A-Za-z][\\w$#]*"?\\.)?("?[A-Za-z][\\w$#]*"?)`, 'iy');
+  const found: Array<{ name: string; at: number }> = [];
+  next.lastIndex = from;
+  for (let match = next.exec(sql); match !== null; match = next.exec(sql)) {
+    found.push({ name: match[1], at: match.index + match[0].length - match[1].length });
+  }
+  return found;
+}
+
 function missingRelation(sql: string, exists: RelationExists): number | null {
-  const pattern = /\b(?:from|join|into|update|using|table|truncate\s+table|on)\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/gi;
+  const pattern = /\b(from|join|into|update|using|table|truncate\s+table|on)\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/gi;
   const spans = stringSpans(sql);
   for (let match = pattern.exec(sql); match !== null; match = pattern.exec(sql)) {
     if (insideString(spans, match.index)) continue;
-    const name = match[1].replace(/"/g, '');
-    if (/^(?:select|dual|table)$/i.test(name)) continue;
-    if (!exists(name)) return match.index + match[0].length - match[1].length;
+    const end = match.index + match[0].length;
+    const relations = [{ name: match[2], at: end - match[2].length }, ...(/^from$/i.test(match[1]) ? listedRelations(sql, end) : [])];
+    for (const relation of relations) {
+      const name = relation.name.replace(/"/g, '');
+      if (/^(?:select|dual|table)$/i.test(name)) continue;
+      if (!exists(name)) return relation.at;
+    }
   }
   return null;
 }
@@ -701,4 +720,43 @@ export function syntaxErrorMessage(parserMessage: string, statement: string, off
     if (previousWord === 'ADD') return ORACLE_ERRORS.ORA_00931;
   }
   return null;
+}
+
+export interface RelationCatalog {
+  relationKnown(name: string): boolean;
+  columnsOf(table: string): readonly string[];
+}
+
+export interface LocatedStatementError {
+  readonly message: string;
+  readonly offset: number | null;
+  readonly parse: boolean;
+}
+
+export class LocatedStatementFailure extends Error {
+  constructor(readonly located: LocatedStatementError) {
+    super(located.message);
+  }
+}
+
+export function locateStatementError(sql: string, statement: string, err: unknown, catalog: RelationCatalog): LocatedStatementError {
+  if (err instanceof LocatedStatementFailure) return err.located;
+  const text = err instanceof Error ? err.message : String(err);
+  let message = /^(?:ORA|PLS)-/.test(text) ? text : `${ORACLE_ERRORS.ORA_00900}: ${text}`;
+  if (err instanceof PlsqlException) message += err.framesText();
+  if (err instanceof ParserError) {
+    const lines = statement.split('\n');
+    const line = Math.min(Math.max(err.position.line, 1), lines.length);
+    let offset = lines.slice(0, line - 1).reduce((sum, entry) => sum + entry.length + 1, 0) + Math.max(err.position.column, 1) - 1;
+    message = syntaxErrorMessage(text, statement, offset) ?? message;
+    if (statement.slice(offset).trim() === '') offset = statement.length;
+    if (message === ORACLE_ERRORS.ORA_02263 || (message === ORACLE_ERRORS.ORA_01735 && !/^Unexpected token: /.test(text))) {
+      const named = /([A-Za-z_][\w$#]*)\s*$/.exec(statement.slice(0, offset));
+      if (named !== null) offset = named.index;
+    }
+    return { message, offset, parse: true };
+  }
+  if (err instanceof DatabaseError && typeof err.position === 'number') return { message, offset: err.position + (sql.length - sql.trimStart().length), parse: false };
+  const subject = err instanceof OracleError ? err.subject : undefined;
+  return { message, offset: errorOffset(statement, message, name => catalog.relationKnown(name), table => catalog.columnsOf(table), subject), parse: false };
 }
