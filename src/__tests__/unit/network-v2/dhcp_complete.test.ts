@@ -369,8 +369,8 @@ describe('Group 2: Functional — DORA Process', () => {
     it('should timeout when no DHCP server responds', async () => {
       const pc = new LinuxPC('linux-pc', 'PC1');
       
-      // Set timeout to 10 seconds for test
-      const output = await pc.executeCommand('sudo dhclient -v -t 5 eth0');
+      await pc.executeCommand("echo 'timeout 5;' > /tmp/dhclient.conf");
+      const output = await pc.executeCommand('sudo dhclient -v -cf /tmp/dhclient.conf eth0');
       
       expect(output).toContain('No DHCPOFFERS received');
       expect(output).toContain('No working leases in persistent database - sleeping.');
