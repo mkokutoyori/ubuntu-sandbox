@@ -150,16 +150,15 @@ describe('LinuxCommand — help & usage', () => {
       expect(out).toContain('eth99');
     });
 
-    it('dhclient without interface should show usage', async () => {
-      const out = await pc.executeCommand('dhclient');
-      expect(out).toContain('Usage:');
-      expect(out).toContain('dhclient');
+    it('dhclient with an unknown option should show the usage block', async () => {
+      const out = await pc.executeCommand('dhclient --bogus');
+      expect(out).toContain('Unknown command: --bogus');
+      expect(out).toContain('Usage: dhclient');
     });
 
     it('dhclient on non-existent interface should show error', async () => {
       const out = await pc.executeCommand('dhclient eth99');
-      expect(out).toContain('No such device');
-      expect(out).toContain('eth99');
+      expect(out).toContain('eth99: not found');
     });
   });
 });

@@ -577,21 +577,13 @@ contrat, `curl -d @fichier` (l'arobase n'est pas lue), et `wget` : `wget -O /tmp
 **Pourquoi ce n'est pas ferme** : fusionner les deux adaptateurs change les messages que les suites SFTP/SCP
 affirment ; `wget` et FortiOS demandent leur propre sonde.
 
-### [dhcp] `dhclient -t N` est accepte, et aucun delai ne le lit
-La duree passee a `-t` (et le `-w` qui la porte a 60) traverse
-`Dhclient.ts` jusqu'a `DHCPClient.requestLease` et n'est lue par personne.
-Elle ne l'a jamais ete comme un DELAI : son seul lecteur, jusqu'au
-correctif de l'auto-attribution de lien-local, etait la condition qui
-DESACTIVAIT l'APIPA — une valeur qui servait a autre chose que ce
-qu'elle nomme. **Mesure** : `dhclient -t 1 eth0` sans serveur rend le
-meme texte et le meme etat que `dhclient eth0`, immediatement.
-**Pourquoi ce n'est pas ferme ici** : la livraison des trames est
-SYNCHRONE dans ce simulateur — un DISCOVER est repondu dans le meme tour
-ou jamais — donc un delai n'a rien a mesurer et l'implementer poserait
-une valeur decorative, exactement ce que ce depot refuse. L'option reste
-acceptee parce qu'un vrai `dhclient` l'accepte, et la refuser ferait
-diverger la CLI. Elle redeviendra implementable le jour ou `Cable`
-portera une latence.
+### [dhcp] `dhclient` : options acceptees qu'aucun moteur ne lit
+Mesure sur le source d'isc-dhcp 4.4.1 (`client/dhclient.c`, boucle d'arguments ; la version annoncee par le paquet `isc-dhcp-server` du simulateur) : la ligne de commande est portee telle quelle
+(banniere + `Unknown command: -t` + bloc `Usage:` + avis de log_fatal pour une option inconnue, `--version`, `--help`, arguments manquants, valeurs invalides de `-p`, `-D`,
+`--dad-wait-time` et consorts, `-4`/`-6` incompatibles, `-n` avec une interface, `-P` avec autre chose qu'une interface, `<iface>: not found`). `-t N` n'existe pas chez ISC :
+le delai vient de `timeout N;` dans `dhclient.conf` (`-cf` ou `/etc/dhcp/dhclient.conf`) et c'est ce que la commande lit. **Restent acceptees et sans effet**, parce qu'un vrai
+`dhclient` les accepte et que le moteur n'a pas la brique : `-1` (une seule tentative), `-nw`, `-w`, `-d`, `-q`, `-i`, `-I`, `-p`, `-pf`, `--no-pid`, `-lf`, `-df`, `-sf`,
+`-e`, `-g`, `-D`, `--prefix-len-hint`, `--address-prefix-len`, `--decline-wait-time`, `--dad-wait-time` et, dans `dhclient.conf`, tout enonce autre que `timeout`.
 
 ### [sysctl] `/etc/sysctl.conf` n'est pas livre, et les projections de `/proc/sys` sont en lecture seule
 Depuis le lot « `sysctl` lit `/proc/sys` », un reste MESURE (le fichier `/etc/sysctl.conf` est livre, copie de celui d'une Ubuntu 24.04 reelle).
