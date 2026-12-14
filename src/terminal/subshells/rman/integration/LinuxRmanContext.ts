@@ -626,8 +626,9 @@ export class LinuxRmanContext implements IRmanOracleContext {
         }));
       }
     }
-    const enregistres = (this._oracle?.instance.getRuntimeState().archivedLogs ?? []).filter(l => !l.deleted);
-    if (enregistres.length > 0) {
+    const tousEnregistres = this._oracle?.instance.getRuntimeState().archivedLogs ?? [];
+    const enregistres = tousEnregistres.filter(l => !l.deleted);
+    if (tousEnregistres.length > 0) {
       return enregistres.map(l => ({
         thread: l.thread, sequence: l.sequence, path: l.name,
         firstScn: l.firstScn, nextScn: l.nextScn, firstTime: l.firstTime, nextTime: l.nextTime, recid: l.recid, expired: l.expired, unavailable: l.unavailable,

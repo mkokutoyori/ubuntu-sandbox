@@ -124,6 +124,7 @@ export const RMAN_ERRORS = {
   RMAN_03031: 'RMAN-03031: this option of set command needs to be used inside a run block',
   RMAN_06148: 'RMAN-06148: redundancy count must be greater than zero',
   RMAN_06474: 'RMAN-06474: maintenance channels are not allocated',
+  RMAN_03009_BACKUP_CHANNEL: 'RMAN-03009: failure of backup command on ORA_DISK_1 channel at %s',
   RMAN_03009_ALLOCATE: 'RMAN-03009: failure of allocate command on %s channel at %s',
   RMAN_12001: 'RMAN-12001: could not open channel %s',
   RMAN_10008: 'RMAN-10008: could not create channel context',
