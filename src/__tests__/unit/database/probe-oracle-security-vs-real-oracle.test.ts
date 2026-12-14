@@ -70,6 +70,7 @@ const REPLAYS: readonly Replay[] = [
     known: {
       21: 'COMMON and INHERITED are YES in a pluggable database',
       27: 'INACTIVE_ACCOUNT_TIME default is 365 in 23ai, UNLIMITED in 19c',
+      26: 'PASSWORD_ROLLOVER_TIME is listed by 23ai and absent from 19.9',
       30: 'SESSION_ROLES of SYS after ALTER SESSION SET CONTAINER',
     },
   },
