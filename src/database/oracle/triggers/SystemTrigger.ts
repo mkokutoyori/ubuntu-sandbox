@@ -24,7 +24,7 @@ export type TriggerEvent =
   | 'STARTUP' | 'SHUTDOWN'
   | 'LOGON'   | 'LOGOFF'
   | 'SERVERERROR'
-  | 'CREATE'  | 'ALTER' | 'DROP';
+  | 'CREATE'  | 'ALTER' | 'DROP' | 'DDL';
 export type TriggerScope = 'DATABASE' | 'SCHEMA';
 
 export class SystemTrigger {
@@ -62,7 +62,7 @@ export class SystemTrigger {
   /** Does this trigger apply for the given event + (schema, ifScope)? */
   matches(event: TriggerEvent, username?: string): boolean {
     if (!this.enabled) return false;
-    if (this.event !== event) return false;
+    if (this.event !== event && !(this.event === 'DDL' && (event === 'CREATE' || event === 'ALTER' || event === 'DROP'))) return false;
     if (this.scope === 'SCHEMA') {
       return !!username && this.scopeSchema === username.toUpperCase();
     }

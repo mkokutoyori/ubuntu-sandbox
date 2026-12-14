@@ -2898,7 +2898,7 @@ export class OracleDatabase implements SqlCommandHost {
     // System-level event triggers come first so the DML-trigger regex
     // does not steal them.
     const sys = sql.match(
-      /^CREATE\s+(?:OR\s+REPLACE\s+)?TRIGGER\s+(?:([\w$#]+)\.)?([\w$#]+)\s+(BEFORE|AFTER)\s+(STARTUP|SHUTDOWN|LOGON|LOGOFF|SERVERERROR|CREATE|ALTER|DROP)\s+ON\s+(DATABASE|SCHEMA|([\w$#]+)\.SCHEMA)\s+([\s\S]*)$/i,
+      /^CREATE\s+(?:OR\s+REPLACE\s+)?TRIGGER\s+(?:([\w$#]+)\.)?([\w$#]+)\s+(BEFORE|AFTER)\s+(STARTUP|SHUTDOWN|LOGON|LOGOFF|SERVERERROR|CREATE|ALTER|DROP|DDL)\s+ON\s+(DATABASE|SCHEMA|([\w$#]+)\.SCHEMA)\s+([\s\S]*)$/i,
     );
     if (sys) {
       const owner = (sys[1] || executor.getContext().currentSchema || 'SYS').toUpperCase();
@@ -2906,6 +2906,11 @@ export class OracleDatabase implements SqlCommandHost {
       const timing = sys[3].toUpperCase() as 'BEFORE' | 'AFTER';
       const event = sys[4].toUpperCase() as import('./triggers/SystemTrigger').TriggerEvent;
       const scope = sys[5].toUpperCase() === 'DATABASE' ? 'DATABASE' : 'SCHEMA';
+      const timingRefusal = event === 'LOGON' && timing === 'BEFORE' ? ORACLE_ERRORS.ORA_30508
+        : event === 'LOGOFF' && timing === 'AFTER' ? ORACLE_ERRORS.ORA_30509
+        : (event === 'STARTUP' || event === 'SERVERERROR') && timing === 'BEFORE' ? ORACLE_ERRORS.ORA_30500
+        : event === 'SHUTDOWN' && timing === 'AFTER' ? ORACLE_ERRORS.ORA_30501 : null;
+      if (timingRefusal !== null) throw oracleFailure(timingRefusal);
       if (scope === 'DATABASE' && !this.securityEngine.privileges.hasSystemPrivilege((executor.getContext().currentUser ?? 'SYS').toUpperCase(), 'ADMINISTER DATABASE TRIGGER')) throw oracleFailure(ORACLE_ERRORS.ORA_01031);
       const scopeSchema = scope === 'SCHEMA' ? (sys[6] ?? owner).toUpperCase() : null;
       const body = (sys[7] || '').trim();
