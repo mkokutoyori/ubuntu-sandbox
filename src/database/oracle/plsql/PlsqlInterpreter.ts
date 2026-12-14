@@ -54,6 +54,7 @@ export class PlsqlInterpreter {
   private sqlRowCount = 0;
   private sqlStatementExecuted = false;
   private bulkRowTotal: number | null = null;
+  private bulkRowCounts: number[] = [];
   private sqlFound: boolean | null = null;
 
   constructor(host: PlsqlHost) {
@@ -368,7 +369,7 @@ export class PlsqlInterpreter {
     if (s.reverse) { for (let v = hi; v >= lo; v--) values.push(v); }
     else { for (let v = lo; v <= hi; v++) values.push(v); }
     let idx = 0;
-    if (s.bulk) { this.bulkRowTotal = 0; this.sqlRowCount = 0; }
+    if (s.bulk) { this.bulkRowTotal = 0; this.sqlRowCount = 0; this.bulkRowCounts = []; }
     try {
       yield* this.runLoopIndexedSteps(s.label, () => idx < values.length, s.body, scope, () => {
         const sc = scope.child();
@@ -569,13 +570,7 @@ export class PlsqlInterpreter {
         collected.push(rows[cur.position]);
         cur.rowCount++;
       }
-      const target = s.intoTargets[0];
-      const coll = this.resolveTarget(target, scope);
-      if (coll instanceof PlsqlCollection) {
-        coll.entries.clear();
-        coll.initialized = true;
-        collected.forEach((r, idx) => coll.entries.set(idx + 1, this.bulkElement(coll, cur.columns ?? [], r, scope)));
-      }
+      this.fillBulkTargets(s.intoTargets, cur.columns ?? [], collected, scope);
       return;
     }
     if (cur.position + 1 >= rows.length) {
@@ -617,13 +612,7 @@ export class PlsqlInterpreter {
     const sql = this.interpolateBinds(s.sql, scope);
     const rs = this.runQuery(sql);
     if (s.bulk) {
-      const target = s.intoTargets[0];
-      const coll = this.resolveTarget(target, scope);
-      if (coll instanceof PlsqlCollection) {
-        coll.entries.clear();
-        coll.initialized = true;
-        rs.rows.forEach((r, idx) => coll.entries.set(idx + 1, this.bulkElement(coll, rs.columns, r, scope)));
-      }
+      this.fillBulkTargets(s.intoTargets, rs.columns, rs.rows, scope);
       return;
     }
     if (rs.rows.length === 0) throw new PlsqlException('NO_DATA_FOUND', 1403, 'ORA-01403: no data found');
@@ -636,6 +625,17 @@ export class PlsqlInterpreter {
       return;
     }
     s.intoTargets.forEach((t, i) => this.execAssign(t, row[i] ?? null, scope));
+  }
+
+  private fillBulkTargets(targets: readonly AssignTarget[], columns: readonly string[], rows: Scalar[][], scope: Scope): void {
+    targets.forEach((target, column) => {
+      const coll = this.resolveTarget(target, scope);
+      if (!(coll instanceof PlsqlCollection)) return;
+      coll.entries.clear();
+      coll.initialized = true;
+      const [names, projected] = targets.length > 1 ? [[columns[column]], rows.map(r => [r[column]])] : [columns, rows];
+      projected.forEach((r, idx) => coll.entries.set(idx + 1, this.bulkElement(coll, names, r, scope)));
+    });
   }
 
   private bulkElement(coll: PlsqlCollection, columns: readonly string[], row: Scalar[], scope: Scope): PlsqlValue {
@@ -659,12 +659,7 @@ export class PlsqlInterpreter {
     if (s.intoTargets.length > 0) {
       const rs = this.runQuery(sql);
       if (s.bulkInto) {
-        const coll = this.resolveTarget(s.intoTargets[0], scope);
-        if (coll instanceof PlsqlCollection) {
-          coll.entries.clear();
-          coll.initialized = true;
-          rs.rows.forEach((r, idx) => coll.entries.set(idx + 1, this.bulkElement(coll, rs.columns, r, scope)));
-        }
+        this.fillBulkTargets(s.intoTargets, rs.columns, rs.rows, scope);
         return;
       }
       if (rs.rows.length === 0) throw new PlsqlException('NO_DATA_FOUND', 1403, 'ORA-01403: no data found');
@@ -680,6 +675,7 @@ export class PlsqlInterpreter {
     this.sqlStatementExecuted = true;
     this.sqlRowCount = r.affectedRows ?? (r.isQuery ? r.rows.length : 0);
     if (this.bulkRowTotal !== null) {
+      this.bulkRowCounts.push(this.sqlRowCount);
       this.bulkRowTotal += this.sqlRowCount;
       this.sqlRowCount = this.bulkRowTotal;
     }
@@ -1043,6 +1039,7 @@ export class PlsqlInterpreter {
       }
       case 'TRIM': {
         const n = args.length ? Number(this.evalExpr(args[0].value, scope)) : 1;
+        if (n > coll.count()) throw new PlsqlException('SUBSCRIPT_BEYOND_COUNT', 6533, 'ORA-06533: Subscript beyond count');
         for (let k = 0; k < n; k++) { const last = coll.last(); if (last !== null) coll.entries.delete(last); }
         return true;
       }
@@ -1057,7 +1054,7 @@ export class PlsqlInterpreter {
       case 'bool': return e.value;
       case 'null': return null;
       case 'ident': return this.evalIdent(e.name, scope);
-      case 'attr': return this.evalAttr(e.target, e.attribute, scope);
+      case 'attr': return e.index !== undefined ? (this.bulkRowCounts[Number(this.evalExpr(e.index, scope)) - 1] ?? 0) : this.evalAttr(e.target, e.attribute, scope);
       case 'member': return this.evalMember(e.object, e.name, scope);
       case 'index': {
         const c = this.evalExpr(e.collection, scope);
@@ -1074,7 +1071,7 @@ export class PlsqlInterpreter {
         return -n;
       }
       case 'binary': return this.evalBinary(e.op, e.left, e.right, scope);
-      case 'isnull': { const v = this.evalExpr(e.operand, scope); const isn = v === null; return e.negated ? !isn : isn; }
+      case 'isnull': { const v = this.evalExpr(e.operand, scope); if (e.empty === true) return v instanceof PlsqlCollection && v.initialized ? (v.entries.size === 0) !== e.negated : null; const isn = v === null; return e.negated ? !isn : isn; }
       case 'between': {
         const v = this.evalExpr(e.operand, scope);
         const lo = this.evalExpr(e.low, scope);
@@ -1363,6 +1360,8 @@ export class PlsqlInterpreter {
     const delegated = this.tryDelegateToSqlRegistry(up, args, scope);
     if (delegated) return delegated;
     switch (up) {
+      case 'CARDINALITY': { const c = ev(0); return h(c instanceof PlsqlCollection && c.initialized ? c.count() : null); }
+      case 'SET': { const c = ev(0); return h(c instanceof PlsqlCollection && c.initialized ? this.collectionLike(c, this.distinctValues(this.collectionValues(c))) : null); }
       case 'ROUND': {
         if (ev(0) instanceof Date) return { handled: false, value: null };
         return h(roundNumber(num(0), args.length > 1 ? num(1) : 0));
@@ -1445,6 +1444,11 @@ export class PlsqlInterpreter {
       const rs = r === null ? '' : this.toText(r);
       return ls + rs;
     }
+    if (op.startsWith('MULTISET ') || op === 'MEMBER OF' || op === 'SUBMULTISET OF') return this.collectionOperation(op, l, r);
+    if (l instanceof PlsqlCollection && r instanceof PlsqlCollection && (op === '=' || op === '<>' || op === '!=')) {
+      const same = this.multisetDifference(l, r).length === 0 && this.multisetDifference(r, l).length === 0;
+      return op === '=' ? same : !same;
+    }
     if (['=', '<>', '!=', '<', '>', '<=', '>='].includes(op)) {
       if (l === null || r === null) return null;
       const c = this.cmp(l, r);
@@ -1468,6 +1472,57 @@ export class PlsqlInterpreter {
       case '**': return Math.pow(ln, rn);
     }
     return null;
+  }
+
+  private collectionValues(c: PlsqlCollection): PlsqlValue[] {
+    return c.sortedKeys().map(k => c.entries.get(k) ?? null);
+  }
+
+  private sameElement(a: PlsqlValue, b: PlsqlValue): boolean {
+    return a === null || b === null ? a === b : this.cmp(a, b) === 0;
+  }
+
+  private multisetDifference(left: PlsqlCollection, right: PlsqlCollection): PlsqlValue[] {
+    const remaining = this.collectionValues(right);
+    const out: PlsqlValue[] = [];
+    for (const value of this.collectionValues(left)) {
+      const at = remaining.findIndex(other => this.sameElement(value, other));
+      if (at >= 0) remaining.splice(at, 1);
+      else out.push(value);
+    }
+    return out;
+  }
+
+  private distinctValues(values: PlsqlValue[]): PlsqlValue[] {
+    const out: PlsqlValue[] = [];
+    for (const value of values) if (!out.some(other => this.sameElement(value, other))) out.push(value);
+    return out;
+  }
+
+  private collectionLike(model: PlsqlCollection, values: PlsqlValue[]): PlsqlCollection {
+    const out = new PlsqlCollection(model.typeName, model.form, model.limit, model.stringKeys);
+    values.forEach((value, index) => out.entries.set(out.key(index + 1), value));
+    return out;
+  }
+
+  private collectionOperation(op: string, l: PlsqlValue, r: PlsqlValue): PlsqlValue {
+    if (op === 'MEMBER OF') {
+      if (l === null || !(r instanceof PlsqlCollection) || !r.initialized) return null;
+      return this.collectionValues(r).some(value => this.sameElement(l, value));
+    }
+    if (!(l instanceof PlsqlCollection) || !(r instanceof PlsqlCollection) || !l.initialized || !r.initialized) return null;
+    if (op === 'SUBMULTISET OF') return this.multisetDifference(l, r).length === 0;
+    const [, kind, quantifier] = op.split(' ');
+    const left = this.collectionValues(l);
+    let result: PlsqlValue[];
+    if (kind === 'UNION') result = [...left, ...this.collectionValues(r)];
+    else if (kind === 'EXCEPT') result = this.multisetDifference(l, r);
+    else result = left.filter(value => !this.multisetDifference(this.collectionLike(l, [value]), r).length);
+    if (kind === 'INTERSECT' && quantifier !== 'DISTINCT') {
+      const available = this.collectionValues(r);
+      result = left.filter(value => { const at = available.findIndex(other => this.sameElement(value, other)); if (at < 0) return false; available.splice(at, 1); return true; });
+    }
+    return this.collectionLike(l, quantifier === 'DISTINCT' ? this.distinctValues(result) : result);
   }
 
   private cmp(a: PlsqlValue, b: PlsqlValue): number {
