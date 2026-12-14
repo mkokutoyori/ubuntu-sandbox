@@ -600,6 +600,7 @@ export const ORACLE_ERRORS = {
   SP2_0277: 'SP2-0277: column value not valid',
   SP2_0311: 'SP2-0311: string expected but not found',
   SP2_0317: 'SP2-0317: expected symbol name is missing',
+  SQLPLUS_STRING_BEGINNING_TOO_LONG: 'string beginning "%s..." is too long. maximum size is 1 character.',
   SQLPLUS_STRING_TOO_LONG: 'string "%s" is too long. maximum size is 1 character.',
   SQLPLUS_UNTERMINATED_STRING: 'string "%s" missing terminating quote (%s).',
   SP2_0046: "SP2-0046: COLUMN '%s' not defined",

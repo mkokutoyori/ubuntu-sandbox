@@ -273,8 +273,9 @@ export class PlsqlInterpreter {
       if (isNaN(n)) return null;
       if (/^(?:PLS_INTEGER|BINARY_INTEGER|SIMPLE_INTEGER)$/.test(base) && Math.abs(n) > PLS_INTEGER_LIMIT) throw new PlsqlException('NUMERIC_OVERFLOW', 1426, 'ORA-01426: numeric overflow');
       const precision = base === 'NUMBER' ? type.args[0] : undefined;
-      if (precision !== undefined && Math.abs(Math.round(n * 10 ** (type.args[1] ?? 0)) / 10 ** (type.args[1] ?? 0)) >= 10 ** (precision - (type.args[1] ?? 0))) throw new PlsqlException('VALUE_ERROR', 6502, 'ORA-06502: PL/SQL: numeric or value error: number precision too large');
-      return n;
+      const rounded = precision !== undefined || (base === 'NUMBER' && type.args[1] !== undefined) ? roundNumber(n, type.args[1] ?? 0) : n;
+      if (precision !== undefined && Math.abs(rounded) >= 10 ** (precision - (type.args[1] ?? 0))) throw new PlsqlException('VALUE_ERROR', 6502, 'ORA-06502: PL/SQL: numeric or value error: number precision too large');
+      return rounded;
     }
     if (base === 'BOOLEAN') return typeof value === 'boolean' ? value : null;
     if (base.startsWith('VARCHAR') || base.startsWith('CHAR') || base.startsWith('NVARCHAR')
