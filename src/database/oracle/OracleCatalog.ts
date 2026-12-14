@@ -1916,6 +1916,7 @@ export class OracleCatalog extends BaseCatalog {
 
   private canAccessFixedView(user: string, name: string): boolean {
     if (this.canAccessDictionaryViews(user)) return true;
+    if (name === 'V$OBJECT_USAGE') return true;
     if (user.toUpperCase() === 'PUBLIC') return true;
     const engine = this.getSecurityEngine();
     if (!engine) return true;
@@ -2239,6 +2240,8 @@ export class OracleCatalog extends BaseCatalog {
 
   // ── ALL_ views (user-accessible objects) ─────────────────────────
 
+  private static readonly DBA_VIEWS_WITHOUT_ALL_TWIN: ReadonlySet<string> = new Set(['ALL_OBJECT_USAGE']);
+
   private queryALL(viewName: string, currentUser: string): ResultSet | null {
     // Registry overrides — when an ALL_* view has its own dedicated
     // definition (e.g. ALL_USERS has a smaller column shape than the
@@ -2274,6 +2277,7 @@ export class OracleCatalog extends BaseCatalog {
       return dba;
     }
 
+    if (OracleCatalog.DBA_VIEWS_WITHOUT_ALL_TWIN.has(viewName)) return null;
     const dbaName = viewName.replace('ALL_', 'DBA_');
     const rows = this.dictionaryRows(dbaName, currentUser);
     if (!rows || !rows.isQuery) return rows;
