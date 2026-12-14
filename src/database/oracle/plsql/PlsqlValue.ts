@@ -217,6 +217,7 @@ export interface PlsqlHost {
   isServerOutput(): boolean;
   currentSchema(): string;
   collectionType?(name: string): CollectionTypeDef | undefined;
+  statementColumns?(sql: string): ReadonlySet<string>;
   oracleClock(): OracleClockReading;
   lookupUnit(name: string): StoredUnitLike | undefined;
   /**

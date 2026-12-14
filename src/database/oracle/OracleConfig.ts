@@ -466,6 +466,8 @@ export const ORACLE_ERRORS = {
   /** PL/SQL numeric or value error */
   ORA_44004: 'ORA-44004: invalid qualified SQL name',
   ORA_44003: 'ORA-44003: invalid SQL name',
+  ORA_03001: 'ORA-03001: unimplemented feature',
+  ORA_21560: 'ORA-21560: argument %s is null, invalid, or out of range',
   ORA_06502: 'ORA-06502: PL/SQL: numeric or value error%s',
   /** PL/SQL backtrace */
   ORA_06512: 'ORA-06512: at "%s", line %s',

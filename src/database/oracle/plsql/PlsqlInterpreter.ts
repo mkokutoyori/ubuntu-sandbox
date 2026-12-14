@@ -8,7 +8,7 @@ import {
 } from './PlsqlValue';
 import { PlsqlException, findPredefinedException, matchPredefinedException } from './PlsqlException';
 import { parsePlsql, PlsqlParser } from './PlsqlParser';
-import { oracleMessageOfCode, sqlerrmOfCode } from '../OracleConfig';
+import { ORACLE_ERRORS, oracleError, oracleMessageOfCode, sqlerrmOfCode } from '../OracleConfig';
 import { buildSubprogramSource, absoluteLineOf } from './unitSource';
 import type { PackageRuntimeHandle } from './PackageUnit';
 import { createDefaultSqlFunctionRegistry, EXTENDED_SQL_FUNCTION_NAMES, type SqlFunctionContext } from '../functions';
@@ -64,6 +64,7 @@ function splitTopLevel(text: string): string[] {
 }
 
 export class PlsqlInterpreter {
+  private readonly openLobs = new Set<string>();
   private host: PlsqlHost;
   private readonly sqlFunctions = createDefaultSqlFunctionRegistry();
   private sqlcode = 0;
@@ -1301,6 +1302,7 @@ export class PlsqlInterpreter {
       return coll.entries.get(k) ?? null;
     }
 
+    if (up === 'DBMS_LOB.ISOPEN' && args.length === 1 && args[0].value.kind === 'ident') return this.openLobs.has(args[0].value.name.toUpperCase()) ? 1 : 0;
     const colMethod = this.tryCollectionMethodExpr(name, args, scope);
     if (colMethod.handled) return colMethod.value;
 
@@ -1378,6 +1380,82 @@ export class PlsqlInterpreter {
       this.execAssign(slot, value, scope);
       return true;
     };
+    const lobFailure = (line: number, argument: number | null): PlsqlException => {
+      const head = argument === null ? oracleError(ORACLE_ERRORS.ORA_06502, '') : oracleError(ORACLE_ERRORS.ORA_21560, argument);
+      return new PlsqlException('USER_DEFINED', argument === null ? 6502 : 21560, `${head}\nORA-06512: at "SYS.DBMS_LOB", line ${line}`);
+    };
+    const positive = (value: PlsqlValue): boolean => value != null && Number(value) >= 1;
+    if (member === 'WRITEAPPEND') {
+      if (!positive(arg(1))) throw lobFailure(1163, 2);
+      if (arg(2) == null) throw lobFailure(1163, null);
+    }
+    if (member === 'WRITE') {
+      if (!positive(arg(1))) throw lobFailure(1149, 2);
+      if (!positive(arg(2))) throw lobFailure(1149, 3);
+      if (arg(3) == null) throw lobFailure(1149, null);
+    }
+    if (member === 'TRIM' && (arg(1) == null || Number(arg(1)) < 0)) throw lobFailure(1133, 2);
+    const lobName = (index: number): string | null => { const expression = args[index]?.value; return expression?.kind === 'ident' ? expression.name.toUpperCase() : null; };
+    if (member === 'TRIM' && Number(arg(1)) > (arg(0) == null ? 0 : String(arg(0)).length / (arg(0) instanceof RawValue ? 2 : 1))) throw new PlsqlException('USER_DEFINED', 3001, `${ORACLE_ERRORS.ORA_03001}\nORA-06512: at "SYS.DBMS_LOB", line 1133`);
+    if (member === 'OPEN' || member === 'CLOSE') {
+      const name = lobName(0);
+      if (name !== null) { if (member === 'OPEN') this.openLobs.add(name); else this.openLobs.delete(name); }
+      return true;
+    }
+    if (member === 'READ') {
+      const requested = arg(1);
+      const offset = arg(2);
+      if (requested == null || offset == null) throw lobFailure(1081, null);
+      if (Number(requested) < 1) throw lobFailure(1081, 2);
+      if (Number(offset) < 1) throw lobFailure(1081, 3);
+      const whole = arg(0) == null ? '' : String(arg(0));
+      const width = arg(0) instanceof RawValue ? 2 : 1;
+      if (whole.length / width < Number(offset)) throw new PlsqlException('NO_DATA_FOUND', 1403, `${ORACLE_ERRORS.ORA_01403}\nORA-06512: at "SYS.DBMS_LOB", line 1081`);
+      const piece = whole.slice((Number(offset) - 1) * width, (Number(offset) - 1 + Number(requested)) * width);
+      const amountTarget = this.exprToTarget(args[1].value);
+      const bufferTarget = this.exprToTarget(args[3].value);
+      if (amountTarget !== null) this.execAssign(amountTarget, piece.length / width, scope);
+      if (bufferTarget !== null) this.execAssign(bufferTarget, arg(0) instanceof RawValue ? rawCell(piece) : piece, scope);
+      return true;
+    }
+    if (member === 'ERASE') {
+      const requested = arg(1);
+      const offset = args.length > 2 ? Number(arg(2)) : 1;
+      if (requested == null) throw lobFailure(786, null);
+      if (Number(requested) < 1) throw lobFailure(786, 2);
+      if (offset < 1) throw lobFailure(786, 3);
+      const whole = arg(0) == null ? '' : String(arg(0));
+      const binary = arg(0) instanceof RawValue;
+      const width = binary ? 2 : 1;
+      const length = whole.length / width;
+      const erased = Math.max(0, Math.min(Number(requested), length - offset + 1));
+      const amountTarget = this.exprToTarget(args[1].value);
+      if (amountTarget !== null) this.execAssign(amountTarget, erased, scope);
+      const filler = (binary ? '00' : ' ').repeat(erased);
+      const rewritten = whole.slice(0, (offset - 1) * width) + filler + whole.slice((offset - 1 + erased) * width);
+      const slot = this.exprToTarget(args[0].value);
+      if (slot !== null) this.execAssign(slot, binary ? rawCell(rewritten) : rewritten, scope);
+      return true;
+    }
+    if (member === 'COPY') {
+      const amount = Number(arg(2));
+      const destinationOffset = args.length > 3 ? Number(arg(3)) : 1;
+      const sourceOffset = args.length > 4 ? Number(arg(4)) : 1;
+      if (arg(2) == null || (args.length > 3 && arg(3) == null) || (args.length > 4 && arg(4) == null)) throw lobFailure(727, null);
+      if (amount < 1) throw lobFailure(727, 3);
+      if (destinationOffset < 1) throw lobFailure(727, 4);
+      if (sourceOffset < 1) throw lobFailure(727, 5);
+      const destination = arg(0) == null ? '' : String(arg(0));
+      const source = arg(1) == null ? '' : String(arg(1));
+      const binary = arg(0) instanceof RawValue;
+      const width = binary ? 2 : 1;
+      const piece = source.slice((sourceOffset - 1) * width, (sourceOffset - 1 + amount) * width);
+      const padded = destination.length < (destinationOffset - 1) * width ? destination + (binary ? '00' : ' ').repeat(((destinationOffset - 1) * width - destination.length) / width) : destination;
+      const rewritten = padded.slice(0, (destinationOffset - 1) * width) + piece + padded.slice((destinationOffset - 1) * width + piece.length);
+      const slot = this.exprToTarget(args[0].value);
+      if (slot !== null) this.execAssign(slot, binary ? rawCell(rewritten) : rewritten, scope);
+      return true;
+    }
     const current = arg(0);
     const binary = current instanceof RawValue;
     const unit = binary ? 2 : 1;
@@ -1719,6 +1797,7 @@ export class PlsqlInterpreter {
   }
 
   private interpolateBinds(sql: string, scope: Scope): string {
+    const columns = this.host.statementColumns?.(sql);
     let out = '';
     let i = 0;
     const n = sql.length;
@@ -1754,7 +1833,7 @@ export class PlsqlInterpreter {
         const isQualifier = sql[k] === '.';
         const isCall = sql[k] === '(';
         const slot = scope.findSlot(name);
-        if (slot && !isQualifier && !isCall && !this.isSqlKeyword(name)) {
+        if (slot && !isQualifier && !isCall && !this.isSqlKeyword(name) && columns?.has(name.toUpperCase()) !== true) {
           out += this.toSqlLiteral(slot.value);
           i = j;
           continue;

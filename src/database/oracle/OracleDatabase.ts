@@ -1629,6 +1629,17 @@ export class OracleDatabase implements SqlCommandHost {
       }
     };
     const host: PlsqlHost = {
+      statementColumns: (statement: string) => {
+        const names = new Set<string>();
+        if (/^\s*insert\b(?![\s\S]*\bselect\b)/i.test(statement)) return names;
+        for (const match of statement.matchAll(/\b(?:from|join|update)\s+(?:([A-Za-z][\w$#]*)\.)?([A-Za-z][\w$#]*)/gi)) {
+          const owner = (match[1] ?? ctx.currentSchema ?? 'SYS').toUpperCase();
+          const table = match[2].toUpperCase();
+          const columns = this.storage.getTableMeta(owner, table)?.columns ?? this.storage.getViewMeta(owner, table)?.columns?.map(name => ({ name }));
+          for (const column of columns ?? []) names.add(column.name.toUpperCase());
+        }
+        return names;
+      },
       collectionType: (name: string) => {
         const [first, second] = name.toUpperCase().split('.');
         const owner = second === undefined ? ctx.currentSchema : first;

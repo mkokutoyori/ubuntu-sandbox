@@ -508,6 +508,11 @@ export class ScalarFunctionEvaluator {
         return null;
       }
 
+      case 'ISOPEN': {
+        if (expr.schema?.toUpperCase() === 'DBMS_LOB') return args[0] == null ? null : 0;
+        return this.resolveNonBuiltin(name, args);
+      }
+
       case 'FILEEXISTS': {
         if (expr.schema?.toUpperCase() === 'DBMS_LOB') {
           const loc = parseBfileLocator(args[0]);
