@@ -321,6 +321,23 @@ l'executeur garde (il faudrait le rendu des vecteurs d'annulation appliques, que
 chaque statistique ajoutee demande l'evenement qui la fait bouger, et celles du fil (SQL*Net) relevent d'AUTOTRACE
 (#70), qui les lit en delta.
 
+### [oracle] `ALTER SYSTEM FLUSH` : toute cible est acceptee, et les refus montrent le message interne du parseur
+**Mesure** : `alter system flush zorglub` repond `System altered.` ; `alter system flush` repond `ORA-00900: invalid
+SQL statement: Expected identifier` ; `flush buffer_cache local|global` et `flush global context` sont refuses
+(`ORA-00900 ... Unexpected token`). Seuls BUFFER_CACHE et SHARED_POOL agissent. Sur 23.26 : la liste des cibles est
+celle d'ORA-02000 (`SHARED_POOL/BUFFER_POOL/FLASH_CACHE/SQL_MONITOR/QUERY_HISTORY/BUFFER_CACHE/GLOBAL
+CONTEXT/PASSWORDFILE_METADATA_CACHE`, etoile en colonne 1, un identifiant entre guillemets ne compte pas),
+`BUFFER_POOL` demande `DEFAULT/KEEP/RECYCLE/POOL_2K/.../POOL_32K/ALL`, `LOCAL|GLOBAL` suit BUFFER_CACHE et
+FLASH_CACHE, `flush global` seul est ORA-00921 et `flush global zz` est accepte, un mot de trop est ORA-03049 (ORA-03048
+pour un mot reserve) ; `FLUSH SQL_MONITOR` vide V$SQL_MONITOR, qui ne liste que les instructions surveillees (indice
+`MONITOR`) ; `FLUSH REDO TO x` repond ORA-16445 base ouverte, ORA-00258 montee en NOARCHIVELOG, ORA-00946 sans TO,
+ORA-00921 sans cible, ORA-00922 apres la cible. Le simulateur liste toutes les instructions du cache dans V$SQL_MONITOR.
+Captures dans le carnet de la session (grammar01, monitor03).
+**Pourquoi ce n'est pas ferme** : ORA-03048/03049 et une partie de la liste des cibles sont de la redaction 23ai ;
+la reference est 19.9, injoignable d'ici. Rejouer les captures sur 19.9, puis fermer d'un seul tenant la grammaire,
+les effets (BUFFER_POOL DEFAULT/ALL videraient le cache, toute table etant dans DEFAULT ; SQL_MONITOR une generation
+du moniteur) et FLUSH REDO en ARCHIVELOG.
+
 ### [horloge] le temps de vol des trames s'ajoute a l'horloge de simulation
 **Mesure** : `PathClock.horizon()` est le maximum des arrivees et ne redescend
 jamais ; `schedulerWallClock` et `simulationNowMs` l'ajoutent a l'heure de
