@@ -387,6 +387,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
         new RegExp(String.raw`^\s*grant\b[^;]*?\bon\s+${relation}(?=\s+to\b)`, 'i'),
         new RegExp(String.raw`^\s*create\s+(?:or\s+replace\s+)?trigger\b[^;]*?\bon\s+${relation}`, 'i'),
         new RegExp(String.raw`^\s*create\s+(?:or\s+replace\s+)?(?:force\s+)?view\s+${relation}`, 'i'),
+        new RegExp(String.raw`^\s*drop\s+public\s+synonym\s+${relation}`, 'i'),
       ];
       for (const pattern of patterns) {
         const match = pattern.exec(sql);
@@ -414,6 +415,12 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const name = /'([^']+)'/.exec(message)?.[1];
       return name === undefined ? null : firstWord(sql, name);
     }
+    case '06575': {
+      const name = /\b([A-Za-z_][\w$#]*)\b(?=\s+is in an invalid state)/i.exec(message)?.[1] ?? /ORA-06575: Package or function (\S+)/i.exec(message)?.[1];
+      if (name === undefined) return null;
+      const call = new RegExp(`\\b${name}\\s*\\(`, 'i').exec(sql);
+      return call === null ? null : call.index;
+    }
     case '06553': case '06576': case '06577': {
       const match = /^\s*call\s+/i.exec(sql);
       if (match !== null) return match[0].length;
@@ -435,6 +442,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     case '01449': return afterKeyword(sql, /\bprimary\s+key\s*\(\s*("?[A-Za-z][\w$#]*"?)/i);
     case '02449': return afterKeyword(sql, /^\s*drop\s+table\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '04089': return afterKeyword(sql, /\btrigger\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
+    case '28154': return firstWord(sql, 'SYS');
     case '02275': return afterKeyword(sql, /\b(foreign\s+key)\b/i);
     case '02443': return afterKeyword(sql, /\bdrop\s+constraint\s+(\S+)/i) ?? 1;
     case '38104': {
@@ -534,6 +542,10 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const used = /\b([A-Za-z_][\w$#]*)\s*\.\s*(?:nextval|currval)\b/i.exec(sql);
       return used === null ? null : used.index;
     }
+    case '01027': return afterKeyword(sql, /\bfrom\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
+    case '25001': return afterKeyword(sql, /^\s*create\s+(?:or\s+replace\s+)?trigger\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
+    case '25002': return afterKeyword(sql, /\bon\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
+    case '02201': return afterKeyword(sql, /^\s*comment\s+on\s+table\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '02283': return afterKeyword(sql, /^\s*alter\s+sequence\s+\S+\s+(start)\b/i);
     case '01430': return afterKeyword(sql, /\badd\s*\(?\s*("?[A-Za-z][\w$#]*"?)/i);
     case '00955': if (/^\s*(?:alter\s+index|alter\s+table\b[\s\S]*\brename\s+to|rename)\b/i.test(sql)) return afterKeyword(sql, /\bto\s+(\S+)/i);
@@ -651,6 +663,9 @@ export function syntaxErrorMessage(parserMessage: string, statement: string, off
   if (/^Expected keyword 'SELECT'/.test(parserMessage)) return ORACLE_ERRORS.ORA_00928;
   if (/^Expected keyword 'THEN'/.test(parserMessage) && (previousWord === 'WHEN' || previousWord === 'THEN')) return ORACLE_ERRORS.ORA_00936;
   if (/^Unexpected token: /.test(parserMessage) && /^\s*drop\s+table\b/i.test(statement)) return ORACLE_ERRORS.ORA_00933;
+  if (/^Unexpected token: /.test(parserMessage) && /^\s*alter\s+tablespace\b/i.test(statement)) return /\bautoextend\b/i.test(statement) ? ORACLE_ERRORS.ORA_00900 : ORACLE_ERRORS.ORA_00933;
+  if (parserMessage === 'Invalid ALTER TABLESPACE option') return ORACLE_ERRORS.ORA_02142;
+  if (parserMessage === 'Missing ON or OFF in AUTOEXTEND clause') return ORACLE_ERRORS.ORA_02491;
   if (parserMessage === 'Invalid option after OR REPLACE') return ORACLE_ERRORS.ORA_00922;
   if (parserMessage === "Expected keyword 'FROM'" && statement[offset] === ')' && statement.slice(0, offset).split('(').length < statement.slice(0, offset + 1).split(')').length) return oracleError(ORACLE_ERRORS.ORA_03048, ')', statement.slice(0, Math.max(0, offset)).trim());
   if (parserMessage === "Expected keyword 'FROM'" && /^\s*(?:with\b[\s\S]*)?select\b/i.test(statement)) return ORACLE_ERRORS.ORA_00923;

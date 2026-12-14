@@ -144,17 +144,26 @@ class UnlockTableStats implements IPackageRoutine {
   }
 }
 
+const UNSET_TABLE_STATS = { numRows: 2000, blocks: 100, avgRowLen: 100, sampleSize: 2000 };
+
 class SetTableStats implements IPackageRoutine {
   readonly fullName = 'DBMS_STATS.SET_TABLE_STATS';
+  readonly parameters = ['OWNNAME', 'TABNAME', 'PARTNAME', 'STATTAB', 'STATID', 'NUMROWS', 'NUMBLKS', 'AVGRLEN', 'FLAGS', 'STATOWN', 'NO_INVALIDATE', 'CACHEDBLK', 'CACHEHIT', 'FORCE'];
   invoke(args: string[], ctx: PackageCallContext): string | null {
     const m = stats(ctx); if (!m) return null;
     const { owner, table } = requireTable(args, ctx, [inDbmsStats(18064), inDbmsStats(10321), inDbmsStats(17935)]);
     requireUnlocked(m, owner, table, [inDbmsStats(18064), inDbmsStats(9393), inDbmsStats(10317), inDbmsStats(17935)]);
-    const numrows = args[2] ? parseInt(args[2], 10) : 0;
-    // Easiest path — gather, then overwrite NUM_ROWS via a fresh stats row.
-    m.gatherTableStats(owner, table);
-    const tab = m.getTableStats(owner, table);
-    if (tab) (tab as { numRows: number }).numRows = numrows;
+    const given = (index: number): number | undefined => (args[index] ? parseInt(args[index], 10) : undefined);
+    const supplied = [given(5), given(6), given(7)];
+    if (supplied.some(value => value !== undefined && value < 0)) throw packageFailure(ORACLE_ERRORS.ORA_20001, inDbmsStats(18060));
+    const hadStats = m.getTableStats(owner, table) !== undefined;
+    if (!hadStats) m.gatherTableStats(owner, table);
+    const tab = m.getTableStats(owner, table) as { numRows: number; blocks: number; avgRowLen: number; sampleSize: number } | undefined;
+    if (!tab) return null;
+    if (!hadStats) Object.assign(tab, { numRows: UNSET_TABLE_STATS.numRows, blocks: UNSET_TABLE_STATS.blocks, avgRowLen: UNSET_TABLE_STATS.avgRowLen, sampleSize: UNSET_TABLE_STATS.sampleSize });
+    tab.numRows = supplied[0] ?? tab.numRows;
+    tab.blocks = supplied[1] ?? tab.blocks;
+    tab.avgRowLen = supplied[2] ?? tab.avgRowLen;
     return null;
   }
 }

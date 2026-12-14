@@ -574,6 +574,13 @@ export class InstanceAdminExecutor {
       case 'FLASHBACK_ON':    ts.flashbackOn = true; return;
       case 'FLASHBACK_OFF':   ts.flashbackOn = false; return;
       // Operational verbs with no persisted metadata.
+      case 'RESIZE': case 'AUTOEXTEND': {
+        if (!ts.bigfile) throw oracleFailure(ORACLE_ERRORS.ORA_32773, ts.name);
+        const file = ts.datafiles[0];
+        if (action.kind === 'RESIZE') this.applyDatafileResize(file.path, action.size);
+        else this.applyDatafileAutoextend(file.path, action.on, action.nextSize, action.maxSize);
+        return;
+      }
       case 'BEGIN_BACKUP': case 'END_BACKUP':
       case 'SHRINK_SPACE': case 'COALESCE':
         return;

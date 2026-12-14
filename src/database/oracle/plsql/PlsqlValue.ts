@@ -214,6 +214,7 @@ export interface PlsqlHost {
   put(text: string): void;
   isServerOutput(): boolean;
   currentSchema(): string;
+  collectionType?(name: string): CollectionTypeDef | undefined;
   oracleClock(): OracleClockReading;
   lookupUnit(name: string): StoredUnitLike | undefined;
   /**

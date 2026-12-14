@@ -45,10 +45,10 @@ describe('19c sequence rules', () => {
     const out = await lab('create sequence s1 increment by -1 start with 2 maxvalue 2 minvalue 1 nocycle;', 'select s1.nextval from dual;', 'select s1.nextval from dual;', 'select s1.nextval from dual;');
     expect(out).toContain('ORA-08004: sequence S1.NEXTVAL goes below MINVALUE and cannot be instantiated');
   });
-  it('RESTART puts the sequence back to its start value', async () => {
+  it('RESTART puts the sequence back to its MINVALUE on 19c, not to its start value', async () => {
     const out = await lab('create sequence s1 start with 5;', 'select s1.nextval from dual;', 'select s1.nextval from dual;', 'alter sequence s1 restart;', "select 'N' || s1.nextval from dual;");
     expect(out).toContain('Sequence altered.');
-    expect(out).toContain('N5');
+    expect(out).toContain('N1');
   });
   it('RESTART START WITH n starts at n', async () => {
     const out = await lab('create sequence s1;', 'alter sequence s1 restart start with 40;', "select 'N' || s1.nextval from dual;");

@@ -732,6 +732,9 @@ export class SecurityDclExecutor {
   // ── COMMENT ON … IS … ────────────────────────────────────────────
 
   executeComment(stmt: CommentStatement): ResultSet {
+    if (stmt.target === 'OPERATOR') throw this.failure(ORACLE_ERRORS.ORA_29807);
+    if (stmt.target === 'INDEXTYPE') throw this.failure(ORACLE_ERRORS.ORA_29833);
+    if (stmt.target === 'MINING_MODEL') throw this.failure(ORACLE_ERRORS.ORA_40284);
     const written = { schema: this.resolveSchema(stmt.schema), name: stmt.tableName.toUpperCase() };
     const resolved = followSynonyms(this.storage, written, {
       exists: ({ schema: owner, name: object }) => this.storage.tableExists(owner, object) || this.storage.viewExists(owner, object),
@@ -742,7 +745,11 @@ export class SecurityDclExecutor {
     this.privileges.requireTableOperation(schema, resolved.name, 'COMMENT ANY TABLE', []);
     const tableName = resolved.name;
     const meta = this.storage.getTableMeta(schema, tableName);
-    if (meta == null && !this.grantableObjectExists(schema, tableName)) throw missingRelation();
+    if (meta == null && this.storage.sequenceExists(schema, tableName)) throw this.failure(ORACLE_ERRORS.ORA_02201);
+    if (meta == null && !this.grantableObjectExists(schema, tableName)) {
+      const viaSynonym = resolved.schema !== written.schema || resolved.name !== written.name;
+      throw viaSynonym ? this.failure(ORACLE_ERRORS.ORA_00980) : missingRelation();
+    }
     if (stmt.target === 'COLUMN' && stmt.columnName && meta != null && !meta.columns.some(column => column.name.toUpperCase() === stmt.columnName!.toUpperCase())) {
       throw this.failure(ORACLE_ERRORS.ORA_00904, stmt.columnName.toUpperCase());
     }

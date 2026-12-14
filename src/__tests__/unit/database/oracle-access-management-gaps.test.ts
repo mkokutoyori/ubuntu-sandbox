@@ -90,7 +90,7 @@ describe('IDENTIFIED EXTERNALLY / GLOBALLY / VALUES', () => {
   it("ALTER USER … IDENTIFIED BY VALUES 'hash…' (hash login)", () => {
     const sh = s('idv');
     run(sh, 'CREATE USER frank IDENTIFIED BY "Aa1234";');
-    expect(run(sh, "ALTER USER frank IDENTIFIED BY VALUES 'S:abcd1234...';"))
+    expect(run(sh, "ALTER USER frank IDENTIFIED BY VALUES 'S:F1A0B2C3D4E5F6071829F1A0B2C3D4E5F6071829F1A0B2C3D4E5F6071829';"))
       .toMatch(/User altered/i);
     sh.dispose();
   });

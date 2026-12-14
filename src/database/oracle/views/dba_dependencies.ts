@@ -91,7 +91,7 @@ export function dependencyRows({ catalog, storage, types }: Pick<ViewContext, 'c
         add(unit.schema, unit.name, unit.type, 'SYS', supplied[1].toUpperCase(), 'PACKAGE');
         add(unit.schema, unit.name, unit.type, 'SYS', 'STANDARD', 'PACKAGE');
       }
-      if (subprogram && rows.some(row => row[0] === unit.schema && row[1] === unit.name && row[2] === unit.type && row[4] !== 'STANDARD')) add(unit.schema, unit.name, unit.type, 'SYS', 'SYS_STUB_FOR_PURITY_ANALYSIS', 'PACKAGE');
+      if (unit.type === 'PROCEDURE' && rows.some(row => row[0] === unit.schema && row[1] === unit.name && row[2] === unit.type && row[4] !== 'STANDARD' && row[5] !== 'PROCEDURE' && row[5] !== 'FUNCTION')) add(unit.schema, unit.name, unit.type, 'SYS', 'SYS_STUB_FOR_PURITY_ANALYSIS', 'PACKAGE');
     }
     return rows;
 }

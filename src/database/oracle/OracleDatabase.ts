@@ -259,7 +259,6 @@ export class OracleDatabase implements SqlCommandHost {
    */
   private resolveDefaultRoles(username: string): string[] {
     return this.securityEngine.privileges.getGrantedRoles(username)
-      .filter(r => this.catalog.getRolePassword(r) === undefined)
       .filter(r => this.catalog.isDefaultRole(username, r));
   }
 
@@ -1621,6 +1620,15 @@ export class OracleDatabase implements SqlCommandHost {
       }
     };
     const host: PlsqlHost = {
+      collectionType: (name: string) => {
+        const [first, second] = name.toUpperCase().split('.');
+        const owner = second === undefined ? ctx.currentSchema : first;
+        const bare = second ?? first;
+        const found = this.instance.types.getCollectionTypes().find(type => type.typeName === bare && (type.owner === owner || type.owner === 'PUBLIC' || type.owner === 'SYS'));
+        if (found === undefined) return undefined;
+        const args = found.length !== null ? [found.length] : found.precision !== null ? [found.precision, ...(found.scale !== null ? [found.scale] : [])] : [];
+        return { form: found.collType === 'VARRAY' ? 'varray' : 'table', element: { name: found.elemTypeName, args }, indexed: false, limit: found.upperBound };
+      },
       runSql: (s: string) => {
         let r: ReturnType<typeof this.executeSql>;
         try {
@@ -1900,6 +1908,15 @@ export class OracleDatabase implements SqlCommandHost {
 
     const unit = this.resolveStoredUnit(schema, qualifiedName);
     if (!unit || unit.type !== 'FUNCTION') return { handled: false, value: null };
+    if (unit.status === 'INVALID') {
+      try {
+        this.lookupUnitForPlsql(oraExecutor, qualifiedName);
+      } catch (failure) {
+        if (!(failure instanceof PlsqlException) || !/PLS-00905/.test(failure.message)) throw failure;
+        const invalid = oracleError(ORACLE_ERRORS.ORA_06575, qualifiedName.split('.').pop());
+        throw new OracleError(oracleErrorCode(invalid), invalid.replace(/^ORA-\d+: /, ''));
+      }
+    }
 
     const { host } = this.buildPlsqlHost(oraExecutor, output);
     const interp = new PlsqlInterpreter(host);

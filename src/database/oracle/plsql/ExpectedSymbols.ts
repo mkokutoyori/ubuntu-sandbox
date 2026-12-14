@@ -26,6 +26,8 @@ export const AFTER_EXPRESSION_OPERAND: readonly string[] = [
   'like4 likec between || multiset member submultiset',
 ];
 
+export const AFTER_CALL_STATEMENT: readonly string[] = [':= . ( % ;'];
+
 export const AFTER_END_OF_FILE: readonly string[] = ['; <an identifier> <a double-quoted delimited-identifier>'];
 
 export function encounteredMessage(symbol: string, expected: readonly string[], substitute?: string): string {

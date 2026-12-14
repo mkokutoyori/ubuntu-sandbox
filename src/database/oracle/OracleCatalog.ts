@@ -801,8 +801,13 @@ export class OracleCatalog extends BaseCatalog {
   }
 
   /** Whether `role` is enabled by default for `username`. ALL is the implicit fallback. */
+  roleNeedsAuthentication(role: string): boolean {
+    if (this.getAllRoles().some(r => r.name === role.toUpperCase() && (r.authenticationType === 'APPLICATION' || r.authenticationType === 'EXTERNAL' || r.authenticationType === 'GLOBAL'))) return true;
+    return this.getRolePassword(role) !== undefined;
+  }
+
   isDefaultRole(username: string, role: string): boolean {
-    if (this.getAllRoles().some(r => r.name === role.toUpperCase() && r.authenticationType === 'APPLICATION')) return false;
+    if (this.roleNeedsAuthentication(role)) return false;
     const spec = this.defaultRoleSpecs.get(username.toUpperCase());
     if (!spec) return true;                            // implicit ALL
     const r = role.toUpperCase();
@@ -1924,6 +1929,7 @@ export class OracleCatalog extends BaseCatalog {
 
   private canAccessFixedView(user: string, name: string): boolean {
     if (this.canAccessDictionaryViews(user)) return true;
+    if (name === 'V$OBJECT_USAGE') return true;
     if (user.toUpperCase() === 'PUBLIC') return true;
     const engine = this.getSecurityEngine();
     if (!engine) return true;
@@ -2247,6 +2253,8 @@ export class OracleCatalog extends BaseCatalog {
 
   // ── ALL_ views (user-accessible objects) ─────────────────────────
 
+  private static readonly DBA_VIEWS_WITHOUT_ALL_TWIN: ReadonlySet<string> = new Set(['ALL_OBJECT_USAGE']);
+
   private queryALL(viewName: string, currentUser: string): ResultSet | null {
     // Registry overrides — when an ALL_* view has its own dedicated
     // definition (e.g. ALL_USERS has a smaller column shape than the
@@ -2282,6 +2290,7 @@ export class OracleCatalog extends BaseCatalog {
       return dba;
     }
 
+    if (OracleCatalog.DBA_VIEWS_WITHOUT_ALL_TWIN.has(viewName)) return null;
     const dbaName = viewName.replace('ALL_', 'DBA_');
     const rows = this.dictionaryRows(dbaName, currentUser);
     if (!rows || !rows.isQuery) return rows;
