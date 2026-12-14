@@ -3,7 +3,8 @@
  * missing subcommands relative to real `rndc(8)`: stop/halt, dumpdb -all,
  * secroots, validation [on|off|status]. Additive to RndcChannel — the
  * existing status/reload/flush/... branches are untouched (verified by
- * bind9-rndc.test.ts still passing unmodified).
+ * bind9-rndc.test.ts still passing unmodified). `rndc notify` and `rndc refresh` are ported from
+ * bin/named/server.c (BIND 9.18.12); discriminated with git stash on src/network: the 3 notify/refresh cases fall.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { IPAddress, SubnetMask, resetCounters } from '@/network/core/types';
@@ -174,5 +175,25 @@ describe('rndc validation [on|off|status] (PRD P10)', () => {
     const out = await srv.executeCommand('rndc validation bogus');
 
     expect(out).toBe("rndc: syntax error, unexpected 'bogus'");
+  });
+});
+
+describe('rndc notify and refresh (bin/named/server.c 9.18.12: named_server_notifycommand, named_server_refreshcommand)', () => {
+  it('rndc notify queues the notification of a zone', async () => {
+    const { srv } = await buildLab();
+    expect(await srv.executeCommand('rndc notify example.com')).toBe('zone notify queued');
+  });
+
+  it('rndc notify and refresh without a zone, and with an unknown zone', async () => {
+    const { srv } = await buildLab();
+    expect(await srv.executeCommand('rndc notify')).toBe("rndc: 'notify' failed: unexpected end of input");
+    expect(await srv.executeCommand('rndc refresh')).toBe("rndc: 'refresh' failed: unexpected end of input");
+    expect(await srv.executeCommand('rndc notify nozone.example')).toBe("rndc: 'notify' failed: not found\nno matching zone 'nozone.example' in any view");
+    expect(await srv.executeCommand('rndc refresh nozone.example')).toBe("rndc: 'refresh' failed: not found\nno matching zone 'nozone.example' in any view");
+  });
+
+  it('rndc refresh of a primary zone says it is not a secondary, mirror or stub zone', async () => {
+    const { srv } = await buildLab();
+    expect(await srv.executeCommand('rndc refresh example.com')).toBe("rndc: 'refresh' failed: failure\nnot a secondary, mirror, or stub zone");
   });
 });

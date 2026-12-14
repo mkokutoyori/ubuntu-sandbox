@@ -66,6 +66,14 @@ export class RndcChannel {
         const result = this.bind9.secureRootsReport();
         return result.ok ? '' : `rndc: 'secroots' failed: ${result.error}`;
       }
+      case 'notify':
+      case 'refresh': {
+        if (rest[0] === undefined) return `rndc: '${command}' failed: unexpected end of input`;
+        const done = command === 'notify' ? this.bind9.notifyZone(rest[0]) : this.bind9.refreshZone(rest[0]);
+        if (done.ok) return `zone ${command} queued`;
+        if (done.error === 'failure') return `rndc: 'refresh' failed: failure\nnot a secondary, mirror, or stub zone`;
+        return `rndc: '${command}' failed: ${done.error}\nno matching zone '${rest[0]}' in any view`;
+      }
       case 'zonestatus': {
         if (rest[0] === undefined) return "rndc: 'zonestatus' failed: unexpected end of input";
         const status = this.bind9.zoneStatus(rest[0]);

@@ -1012,6 +1012,23 @@ export class Bind9Service {
     }
   }
 
+  notifyZone(name: string): OperationResult {
+    const normalized = normalizeDnsName(name);
+    const zone = this.config?.zones.find((z) => z.name === normalized);
+    if (!zone) return { ok: false, error: 'not found' };
+    if (zone.type === 'primary') this.notifySecondaries(zone.name);
+    return { ok: true };
+  }
+
+  refreshZone(name: string): OperationResult {
+    const normalized = normalizeDnsName(name);
+    const zone = this.config?.zones.find((z) => z.name === normalized);
+    if (!zone) return { ok: false, error: 'not found' };
+    if (zone.type !== 'secondary') return { ok: false, error: 'failure' };
+    void this.refreshSecondaryZone(zone, false);
+    return { ok: true };
+  }
+
   retransferZone(name: string): OperationResult {
     const normalized = normalizeDnsName(name);
     const zone = this.config?.zones.find((z) => z.name === normalized && z.type === 'secondary');
