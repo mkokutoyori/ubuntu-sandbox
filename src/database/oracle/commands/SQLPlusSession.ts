@@ -104,7 +104,6 @@ export interface SQLPlusSettings {
   newpage: number | 'NONE';
   null_display: string;
   numwidth: number;
-  describeAnnotation: boolean;
   describeDepth: number;
   describeLinenum: boolean;
   describeIndent: boolean;
@@ -195,6 +194,7 @@ const MAXIMUM_SPACE = 10;
 const NEWPAGE_USAGE = 'Usage: SET NEWP[AGE] { 1 | n | NONE }';
 
 const DESCRIBE_USAGE = 'Usage: DESCRIBE [schema.]object[@db_link]';
+const SET_DESCRIBE_USAGE = 'Usage: SET DESCRIBE [DEPTH {1|n|ALL}] [LINENUM {ON|OFF}] [INDENT {ON|OFF}]';
 
 const COMPILATION_WARNING = /^Warning: .+ with compilation errors\.$/;
 const BLOCK_TERMINATOR = '.';
@@ -525,7 +525,6 @@ export class SQLPlusSession {
       recsepchar: ' ',
       newpage: 1,
       numwidth: 10,
-      describeAnnotation: false,
       describeDepth: 1,
       describeLinenum: false,
       describeIndent: true,
@@ -2196,18 +2195,19 @@ export class SQLPlusSession {
         break;
       case 'DESCRIBE': {
         const words = value.split(/\s+/).filter(word => word !== '');
+        if (words.length === 0) return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0281, 'describe'), SET_DESCRIBE_USAGE);
         for (let i = 0; i < words.length; i += 2) {
           const name = words[i].toUpperCase();
           const given = words[i + 1] ?? '';
           const flag = given.toUpperCase() === 'ON' ? true : given.toUpperCase() === 'OFF' ? false : null;
           if (name === 'DEPTH') {
             const depth = given.toUpperCase() === 'ALL' ? 50 : Number(given);
+            if (given === '' || Number.isNaN(depth)) return this.setRefusal(SET_DESCRIBE_USAGE);
             if (!Number.isInteger(depth) || depth < 1 || depth > 50) return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0547, 'depth', given, 1, 50));
             this.settings.describeDepth = depth;
-          } else if (flag === null || !['ANNOTATION', 'LINENUM', 'INDENT'].includes(name)) {
-            return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0158, 'SET DESCRIBE', words[i]));
-          } else if (name === 'ANNOTATION') this.settings.describeAnnotation = flag;
-          else if (name === 'LINENUM') this.settings.describeLinenum = flag;
+          } else if (flag === null || !['LINENUM', 'INDENT'].includes(name)) {
+            return this.setRefusal(SET_DESCRIBE_USAGE);
+          } else if (name === 'LINENUM') this.settings.describeLinenum = flag;
           else this.settings.describeIndent = flag;
         }
         break;
@@ -2506,7 +2506,7 @@ export class SQLPlusSession {
       case 'COPYCOMMIT': return ['copycommit 0'];
       case 'COPYTYPECHECK': return ['COPYTYPECHECK is ON'];
       case 'DEFINE': return [character('define', this.settings.define)];
-      case 'DESCRIBE': return [`describe ANNOTATION ${onOff(this.settings.describeAnnotation)} DEPTH ${this.settings.describeDepth} LINENUM ${onOff(this.settings.describeLinenum)} INDENT ${onOff(this.settings.describeIndent)}`];
+      case 'DESCRIBE': return [`describe DEPTH ${this.settings.describeDepth} LINENUM ${onOff(this.settings.describeLinenum)} INDENT ${onOff(this.settings.describeIndent)}`];
       case 'DOCUMENT': return ['document ON'];
       case 'ECHO': return [`echo ${onOff(this.settings.echo && !this.silent)}`];
       case 'EDITFILE': return ['editfile "afiedt.buf"'];
@@ -2523,7 +2523,6 @@ export class SQLPlusSession {
       case 'HEADSEP': return [character('headsep', this.settings.headsep)];
       case 'HISTORY': return ['history is OFF'];
       case 'INSTANCE': return ['instance "local"'];
-      case 'JSONPRINT': return ['jsonprint NORMAL'];
       case 'LINESIZE': return [`linesize ${this.settings.linesize}`];
       case 'LOBOFFSET': return ['loboffset 1'];
       case 'LOBPREFETCH': return ['lobprefetch 0'];
@@ -2532,7 +2531,6 @@ export class SQLPlusSession {
       case 'LONGCHUNKSIZE': return ['longchunksize 80'];
       case 'MARKUP': return [...DEFAULT_MARKUP_LINES];
       case 'MAXDATA': return ['maxdata 0'];
-      case 'NETTIMEOUT': return ['nettimeout ON'];
       case 'NEWPAGE': return [`newpage ${this.settings.newpage}`];
       case 'NULL': return [`null "${this.settings.null_display}"`];
       case 'NUMFORMAT': return [`numformat "${this.settings.numformat}"`];

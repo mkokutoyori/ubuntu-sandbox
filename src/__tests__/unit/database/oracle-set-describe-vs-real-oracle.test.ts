@@ -30,7 +30,7 @@ describe('SET DESCRIBE', () => {
     expect(rows(await sql(TABLE, 'DESC z_d'))).toContain(' ID                                                    NOT NULL NUMBER');
   });
   it('SHOW DESCRIBE starts at the defaults', async () => {
-    expect(await sql('SHOW DESCRIBE')).toContain('describe ANNOTATION OFF DEPTH 1 LINENUM OFF INDENT ON');
+    expect(await sql('SHOW DESCRIBE')).toContain('describe DEPTH 1 LINENUM OFF INDENT ON');
   });
   it('LINENUM ON numbers the columns', async () => {
     const out = rows(await sql(TABLE, 'SET DESCRIBE LINENUM ON', 'DESC z_d'));
@@ -39,7 +39,7 @@ describe('SET DESCRIBE', () => {
     expect(out).toContain('           Name                                        Null?    Type');
   });
   it('several options in one command, DEPTH ALL is 50', async () => {
-    expect(await sql('SET DESCRIBE DEPTH ALL INDENT OFF ANNOTATION ON', 'SHOW DESCRIBE')).toContain('describe ANNOTATION ON DEPTH 50 LINENUM OFF INDENT OFF');
+    expect(await sql('SET DESCRIBE DEPTH ALL INDENT OFF', 'SHOW DESCRIBE')).toContain('describe DEPTH 50 LINENUM OFF INDENT OFF');
   });
   it('DEPTH 0 is SP2-0547', async () => {
     expect(await sql('SET DESCRIBE DEPTH 0')).toContain('SP2-0547: depth option 0 out of range (1 through 50)');
