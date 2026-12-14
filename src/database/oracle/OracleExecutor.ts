@@ -1563,6 +1563,9 @@ export class OracleExecutor extends BaseExecutor {
           if (!this.storage.tableExists(schema, name)) {
             throw missingRelation();
           }
+          if (s.action === 'LIST_CHAINED_ROWS' && !this.storage.tableExists(schema, (s.chainedRowsTable ?? 'CHAINED_ROWS').toUpperCase())) {
+            this.refuse(ORACLE_ERRORS.ORA_01495);
+          }
           if (s.action === 'COMPUTE_STATISTICS' || s.action === 'ESTIMATE_STATISTICS') {
             this.instance.attachStatistics(this.storage).gatherTableStats(schema, name, 1.0, undefined, true);
           } else if (s.action === 'DELETE_STATISTICS') {

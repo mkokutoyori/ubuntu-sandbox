@@ -426,6 +426,7 @@ export const ORACLE_ERRORS = {
   ORA_25002: 'ORA-25002: cannot create INSTEAD OF triggers on tables',
   ORA_25001: 'ORA-25001: cannot create this trigger type on this type of view',
   ORA_01027: 'ORA-01027: bind variables not allowed for data definition operations',
+  ORA_01495: 'ORA-01495: specified chain row table not found',
   ORA_02201: 'ORA-02201: sequence not allowed here',
   ORA_29807: 'ORA-29807: specified operator does not exist',
   ORA_29833: 'ORA-29833: indextype does not exist',

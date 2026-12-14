@@ -970,7 +970,8 @@ export interface AnalyzeStatement extends ASTNode {
   schema?: string;
   name: string;
   /** COMPUTE STATISTICS | ESTIMATE STATISTICS | VALIDATE STRUCTURE | DELETE STATISTICS. */
-  action: 'COMPUTE_STATISTICS' | 'ESTIMATE_STATISTICS' | 'VALIDATE_STRUCTURE' | 'DELETE_STATISTICS';
+  action: 'COMPUTE_STATISTICS' | 'ESTIMATE_STATISTICS' | 'VALIDATE_STRUCTURE' | 'DELETE_STATISTICS' | 'LIST_CHAINED_ROWS';
+  chainedRowsTable?: string;
 }
 
 export interface FlashbackStatement extends ASTNode {

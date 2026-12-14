@@ -5881,3 +5881,5 @@ Measured in battery q122 (19.9): `xmlelement`, `xmlagg`, `extractvalue(xmltype(.
 - **[oracle-synonym-db-link]** Measured on 19c (q175): `CREATE SYNONYM sd FOR t@lnk` is accepted without the link existing and USER_SYNONYMS.DB_LINK shows `LNK`; the simulator refuses the `@` (ORA-00900). Synonyms carry no DB_LINK yet; using one must resolve over the link as a real Oracle Net session.
 
 - **[oracle-quoted-role-names]** Measured on 19c (q177): `CREATE ROLE "lower"` keeps the case (the role is listed as `lower` in SESSION_ROLES, DBA_ROLES and USER_ROLE_PRIVS); the simulator upper-cases every role name in the catalogue and in GRANT / SET ROLE. Quoted identifiers need to survive the role path end to end, like they do for tables.
+
+- **[oracle-stats-flush-privilege]** Measured on 19c (q178): `DBMS_STATS.FLUSH_DATABASE_MONITORING_INFO` by a user without ANALYZE ANY DICTIONARY / ANALYZE ANY is `ORA-20000: Insufficient privileges` with the DBMS_STATS line traces; the simulator has no such routine and answers success. Package routines have no access to the caller's privileges yet (`PackageCallContext` carries session and services only).
