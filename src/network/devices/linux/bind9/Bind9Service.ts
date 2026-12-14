@@ -25,7 +25,7 @@ import {
 import { TsigKeyring, tsigKeyFromBase64, tsigFailureText, canonicalKeyName, type TsigKey } from '@/network/dns/tsig/Tsig';
 import { serialAdd } from '@/network/dns/zone/SerialNumber';
 import { RRType } from '@/network/dns/wire/RRType';
-import { echoedOpt, findOpt } from '@/network/dns/wire/EdnsOptRecord';
+import { echoedOpt, findOpt, nsidOf, nsidOption, withEdnsOption } from '@/network/dns/wire/EdnsOptRecord';
 import { applyDns64, dns64ReverseTarget } from '@/network/dns/dns64/Dns64';
 import type { ResolutionResult } from '@/network/dns/resolver/RecursiveResolver';
 import { buildRecursiveResponse, recursiveResolveOptions, type RecursiveEnvelope } from '@/network/dns/resolver/RecursiveResponse';
@@ -695,7 +695,31 @@ export class Bind9Service {
     }
   }
 
+  private serverIdText(): string | null {
+    const option = this.config?.options.serverId;
+    if (option === undefined || option.kind === 'none') return null;
+    return option.kind === 'hostname' ? this.host.getHostname() : option.text;
+  }
+
+  private withServerId(query: DnsMessage, response: DnsMessage): DnsMessage {
+    const identifier = this.serverIdText();
+    if (identifier === null || nsidOf(query) === null || findOpt(response) === null) return response;
+    return withEdnsOption(response, nsidOption(identifier));
+  }
+
   private answerQuery(
+    query: DnsMessage,
+    transport: 'udp' | 'tcp',
+    sourceIP?: IPAddress | IPv6Address,
+    sourcePort?: number,
+    raw?: Uint8Array,
+  ): DnsMessage | DnsMessage[] | Promise<DnsMessage> {
+    const answer = this.answerQueryWithoutServerId(query, transport, sourceIP, sourcePort, raw);
+    if (Array.isArray(answer)) return answer;
+    return answer instanceof Promise ? answer.then((response) => this.withServerId(query, response)) : this.withServerId(query, answer);
+  }
+
+  private answerQueryWithoutServerId(
     query: DnsMessage,
     transport: 'udp' | 'tcp',
     sourceIP?: IPAddress | IPv6Address,

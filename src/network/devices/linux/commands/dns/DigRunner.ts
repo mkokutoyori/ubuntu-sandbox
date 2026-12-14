@@ -4,7 +4,7 @@ import { DnsRcode } from '@/network/dns/wire/DnsHeaderFlags';
 import { PathClock } from '@/network/core/time/PathClock';
 import { DnsClass, RRType } from '@/network/dns/wire/RRType';
 import { encodeDnsMessage } from '@/network/dns/wire/DnsMessageCodec';
-import { findOpt, tcpKeepaliveOption, tcpKeepaliveUnits } from '@/network/dns/wire/EdnsOptRecord';
+import { findOpt, nsidOf, nsidOption, tcpKeepaliveOption, tcpKeepaliveUnits } from '@/network/dns/wire/EdnsOptRecord';
 import { rrTypeFromName, rcodeFromWire, isIpLiteral } from '@/network/dns/compat/DnsWireCompat';
 import type { DnsQueryFn, DnsQueryOptions } from '@/network/dns/compat/DnsWireCompat';
 import type { DnsMessage } from '@/network/dns/wire/DnsMessage';
@@ -61,6 +61,7 @@ interface DigInvocation {
   recurse: boolean;
   dnssec: boolean;
   keepalive: boolean;
+  nsid: boolean;
   bufsize: number | null;
   port: number | null;
   tries: number;
@@ -100,6 +101,7 @@ function newInvocation(): DigInvocation {
     recurse: true,
     dnssec: false,
     keepalive: false,
+    nsid: false,
     bufsize: null,
     port: null,
     tries: DEFAULT_TRIES,
@@ -136,6 +138,7 @@ function parseDigInvocations(args: string[], resolverIP: string | undefined): Di
   let recurse = true;
   let dnssec = false;
   let keepalive = false;
+  let nsid = false;
   let bufsize: number | null = null;
   let port: number | null = null;
   let tries = DEFAULT_TRIES;
@@ -163,6 +166,8 @@ function parseDigInvocations(args: string[], resolverIP: string | undefined): Di
     else if (arg === '+multiline' || arg === '+nomultiline') display.multiline = arg === '+multiline';
     else if (arg === '+keepalive') keepalive = true;
     else if (arg === '+nokeepalive') keepalive = false;
+    else if (arg === '+nsid') nsid = true;
+    else if (arg === '+nonsid') nsid = false;
     else if (arg === '+noedns') noEdns = true;
     else if (arg === '+edns' || arg.startsWith('+edns=')) noEdns = false;
     else if (arg === '+tcp' || arg === '+vc') tcp = true;
@@ -241,6 +246,7 @@ function parseDigInvocations(args: string[], resolverIP: string | undefined): Di
     g.recurse = recurse;
     g.dnssec = dnssec;
     g.keepalive = keepalive;
+    g.nsid = nsid;
     g.bufsize = bufsize;
     g.port = port;
     g.tries = tries;
@@ -362,6 +368,8 @@ function fullOutput(invocation: DigInvocation, message: DnsMessage, elapsedMs: n
       lines.push(';; OPT PSEUDOSECTION:', `; EDNS: version: ${opt.data.version}, ${doFlag} udp: ${opt.data.udpPayloadSize}`);
       const keepaliveUnits = tcpKeepaliveUnits(message);
       if (keepaliveUnits !== null) lines.push(`; TCP KEEPALIVE: ${Math.floor(keepaliveUnits / 10)}.${keepaliveUnits % 10} secs`);
+      const nsid = nsidOf(message);
+      if (nsid !== null && nsid.length > 0) lines.push(`; NSID: ${[...nsid].map(byte => `${byte.toString(16).padStart(2, '0')} `).join('')}("${[...nsid].map(byte => (byte >= 0x20 && byte < 0x7f ? String.fromCharCode(byte) : '.')).join('')}")`);
     }
   }
   if (display.question) {
@@ -588,7 +596,7 @@ async function executeSingleQuery(
     ...(authentication === null ? { tlsVerify: false } : { tlsVerify: true, tlsAnchors: authentication.anchors, serverName: authentication.serverName }),
     ...(identity === null ? {} : { tlsClientIdentity: identity }),
     dnssecOk: invocation.dnssec,
-    ...(invocation.keepalive ? { ednsOptions: [tcpKeepaliveOption()] } : {}),
+    ...(invocation.keepalive || invocation.nsid ? { ednsOptions: [...(invocation.keepalive ? [tcpKeepaliveOption()] : []), ...(invocation.nsid ? [nsidOption()] : [])] } : {}),
     udpPayloadSize: invocation.bufsize ?? (invocation.dnssec ? 4096 : invocation.noEdns ? undefined : DEFAULT_EDNS_BUFFER),
     port: invocation.port ?? undefined,
     qclass: invocation.qclass,
