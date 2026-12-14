@@ -58,9 +58,17 @@ function connectionWasLost(answer: OracleNetResponse): boolean {
     && CONNECTION_LOST_ERRORS.some((code) => answer.error.startsWith(code));
 }
 import {
-  OracleNetCallId, OracleNetCallStatus,
+  OracleNetCallId, OracleNetCallStatus, encodeRequest, encodeResponse, oracleNetTraffic,
   type OracleNetRequest, type OracleNetResponse,
 } from '@/network/oracle-net/wire/OracleNetCall';
+import { oracleNetResultOf, resultSetOf } from '../listener/OracleNetResultSet';
+import { openDbLinkSession, type DbLinkSession, type DbLinkTarget } from '../DbLinkSession';
+import {
+  AUTOTRACE_OFF, AUTOTRACE_USAGE, PLAN_DISPLAY_QUERY, SESSION_IDENTIFIER_QUERY, STATISTIC_NUMBERS_QUERY,
+  describeAutotrace, describesOnly, explainPlanStatement, explainReport, failedExplainReport, parseAutotrace,
+  statisticValuesOf, statisticValuesQuery, statisticsReport, tracedStatement, tracedStatisticsOf, withoutStatistics,
+  type AutotraceSetting, type TracedStatement, type TracedStatistics,
+} from './Autotrace';
 import { callOverOracleNet } from '@/network/oracle-net/OracleNetSqlClient';
 import { renderDateFormat } from '../functions/dateFormatModel';
 import { binaryFloatingLiteral, binaryFloatingTypeNamed } from '../functions/binaryFloating';
@@ -115,6 +123,7 @@ export interface SQLPlusSettings {
   cmdsep: string;
   sqlprefix: string;
   sqlblanklines: boolean;
+  autotrace: AutotraceSetting;
 }
 
 type SqlCase = 'MIXED' | 'LOWER' | 'UPPER';
@@ -154,6 +163,7 @@ const MAXIMUM_PAGESIZE = 50000;
 const MAXIMUM_NUMWIDTH = 128;
 
 const ERROR_BLOCK_END: readonly string[] = ['', ''];
+const NO_LONGER_CONNECTED = 'Warning: You are no longer connected to ORACLE.';
 const ORACLE_ERROR_LINE = /^ORA-\d{5}:/;
 
 function instanceReportLines(report: readonly string[]): string[] {
@@ -496,6 +506,7 @@ export class SQLPlusSession {
   private osCtx: OsSecurityContext = DEFAULT_OS_CONTEXT;
   private transport: import('../OracleDatabase').ConnectTransport = 'beq';
   private netSession: OracleNetSession | null = null;
+  private statisticsSession: { readonly link: DbLinkSession; readonly sid: number; readonly statistics: TracedStatistics } | null = null;
   private serverCurrentSchema: string | null = null;
   private clientOnly = false;
   private failoverEnabled = false;
@@ -554,6 +565,7 @@ export class SQLPlusSession {
       cmdsep: '',
       sqlprefix: DEFAULT_SQL_PREFIX,
       sqlblanklines: false,
+      autotrace: AUTOTRACE_OFF,
     };
   }
 
@@ -732,16 +744,7 @@ export class SQLPlusSession {
       throw new Error('ORA-03113: end-of-file on communication channel');
     }
     if (result.currentSchema !== undefined) this.serverCurrentSchema = result.currentSchema;
-    return {
-      columns: result.columns.map((column) => ({
-        name: column.name, dataType: column.dataType,
-      })) as unknown as ResultSet['columns'],
-      rows: result.rows as unknown as ResultSet['rows'],
-      affectedRows: result.affectedRows,
-      isQuery: result.isQuery,
-      message: result.message,
-      report: result.report,
-    };
+    return resultSetOf(result);
   }
 
   private callOverOracleNet(request: OracleNetRequest): OracleNetResponse {
@@ -952,6 +955,7 @@ export class SQLPlusSession {
       }
       this.asSysdba = asSysdba;
       this.connected = true;
+      this.applyAutotrace(AUTOTRACE_OFF);
       this.successfulLogons++;
       this.currentUser = asSysdba ? 'SYS' : username.toUpperCase();
       this.logonGreeting = answer.result?.logon ?? null;
@@ -975,6 +979,7 @@ export class SQLPlusSession {
       this.executor = result.executor;
       this.sid = result.sid;
       this.connected = true;
+      this.applyAutotrace(AUTOTRACE_OFF);
       this.successfulLogons++;
       this.currentUser = asSysdba ? 'SYS' : username.toUpperCase();
       const idle = this.db.instance.state === 'SHUTDOWN';
@@ -1029,6 +1034,7 @@ export class SQLPlusSession {
   private loginFromConnect = false;
 
   disconnect(): void {
+    this.closeStatisticsSession();
     if (this.connected && this.sid) {
       this.db.disconnect(this.sid);
       // Phase 7: announce the disconnect on the bus.
@@ -1839,9 +1845,18 @@ export class SQLPlusSession {
     const output: string[] = [...scanned.warnings, ...(this.settings.verify ? verifyListing(cased) : [])];
     const sliceMs = this.lineDepth === 1 ? this.lineSliceMs : Infinity;
     const startTime = hostNowMs();
+    const traced = this.tracedKind(sentToServer);
+    const describedOnly = traced !== null && describesOnly(this.settings.autotrace, traced);
+    const statisticsBefore = traced !== null && !describedOnly ? this.statisticValues() : null;
 
     const finish = (result: ResultSet): SQLPlusResult => {
       this.lastSqlCode = 0;
+      this.noteBequeathCall(sql, { status: OracleNetCallStatus.Ok, result: oracleNetResultOf(result, this.executor?.getContext().currentSchema ?? '') });
+      if (describedOnly) {
+        if (this.settings.timing) output.push(elapsedLine(hostNowMs() - startTime));
+        output.push(...this.autotraceReport(sql, result, null));
+        return { output, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+      }
       const renderedFrom = output.length;
 
       const feedbackLines: string[] = [];
@@ -1850,7 +1865,7 @@ export class SQLPlusSession {
         if (result.rows.length === 0) {
           if (this.settings.feedback) output.push('', 'no rows selected', '');
         } else {
-          if (!this.settings.feedbackOnly) for (const line of this.formatQueryResult(result)) output.push(line);
+          if (!this.settings.feedbackOnly && (traced === null || this.settings.autotrace.mode !== 'TRACEONLY')) for (const line of this.formatQueryResult(result)) output.push(line);
           if (this.settings.feedback) feedbackLines.push('', ...(result.rows.length >= this.settings.feedbackRows ? [result.rows.length === 1 ? '1 row selected.' : `${result.rows.length} rows selected.`, ''] : []));
         }
       } else if (result.report !== undefined) {
@@ -1889,6 +1904,7 @@ export class SQLPlusSession {
       }
       if (this.settings.timing) output.push(elapsedLine(hostNowMs() - startTime));
       if (blockFailed) return this.afterSqlError(output);
+      if (traced !== null) output.push(...this.autotraceReport(sql, result, statisticsBefore));
       return { output, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
     };
 
@@ -1903,8 +1919,13 @@ export class SQLPlusSession {
       return this.afterSqlError(output);
     };
 
+    const failedOnServer = (err: unknown): SQLPlusResult => {
+      this.noteBequeathCall(sql, { status: OracleNetCallStatus.Error, error: err instanceof Error ? err.message : String(err) });
+      return fail(err);
+    };
+
     const stray = strayTerminatorOffset(sentToServer);
-    if (stray !== null) return fail(new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_00933), ORACLE_ERRORS.ORA_00933.replace(/^ORA-\d+: /, ''), stray));
+    if (stray !== null) return failedOnServer(new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_00933), ORACLE_ERRORS.ORA_00933.replace(/^ORA-\d+: /, ''), stray));
 
     const follow = (result: ResultSet): SQLPlusResult => {
       const next = result.continuation;
@@ -1915,7 +1936,7 @@ export class SQLPlusSession {
           try {
             return follow(next());
           } catch (err: unknown) {
-            return fail(err);
+            return failedOnServer(err);
           }
         },
       };
@@ -1926,7 +1947,7 @@ export class SQLPlusSession {
         ? this.executeOverOracleNet(sql)
         : this.db.executeSqlSliced(this.executor, sql, sliceMs));
     } catch (err: unknown) {
-      return fail(err);
+      return failedOnServer(err);
     }
   }
 
@@ -2421,6 +2442,8 @@ export class SQLPlusSession {
         if (refusal) return refusal;
         break;
       }
+      case 'AUTOTRACE':
+        return this.setAutotrace(parts.slice(1).filter(word => word !== ''));
       default:
         return this.setRefusal(unknownOption('SET', parts[0]));
     }
@@ -2497,6 +2520,101 @@ export class SQLPlusSession {
     return describeServerOutput({ enabled: this.settings.serveroutput, size: this.settings.serveroutputSize, format: this.settings.serveroutputFormat });
   }
 
+  private setAutotrace(words: readonly string[]): SQLPlusResult {
+    const parsed = parseAutotrace(words);
+    if (parsed === null) return this.setRefusal(AUTOTRACE_USAGE);
+    if (parsed.setting.statistics && this.connected && !this.openStatisticsSession()) {
+      this.applyAutotrace(withoutStatistics(parsed.setting));
+      return this.setRefusal(ORACLE_ERRORS.SP2_0618, ORACLE_ERRORS.SP2_0611);
+    }
+    this.applyAutotrace(parsed.setting);
+    return parsed.rest.length === 0 ? this.ok() : this.handleSet(parsed.rest.join(' '));
+  }
+
+  private applyAutotrace(setting: AutotraceSetting): void {
+    this.settings.autotrace = setting;
+    if (!setting.statistics) this.closeStatisticsSession();
+  }
+
+  private openStatisticsSession(): boolean {
+    if (this.statisticsSession !== null) return true;
+    let sid: number;
+    try {
+      sid = Number(this.executeOnServer(SESSION_IDENTIFIER_QUERY).rows[0]?.[0]);
+    } catch {
+      return false;
+    }
+    const target = this.statisticsSessionTarget();
+    if (!Number.isInteger(sid) || target === null) return false;
+    let link: DbLinkSession;
+    try {
+      link = openDbLinkSession(target, this.asSysdba ? (this.currentUser || 'SYS') : this.currentUser, this.lastPassword, this.osCtx, {
+        asSysdba: this.asSysdba, transport: this.transport,
+      });
+    } catch {
+      return false;
+    }
+    try {
+      this.statisticsSession = { link, sid, statistics: tracedStatisticsOf(link.executeSql(STATISTIC_NUMBERS_QUERY).rows) };
+      return true;
+    } catch {
+      link.close();
+      return false;
+    }
+  }
+
+  private statisticsSessionTarget(): DbLinkTarget | null {
+    if (!this.netSession) return { db: this.db };
+    if (!this.tnsResolver || !this.connectIdentifier) return null;
+    const resolved = this.tnsResolver(this.connectIdentifier);
+    return resolved.ok ? resolved : null;
+  }
+
+  private closeStatisticsSession(): void {
+    const session = this.statisticsSession;
+    this.statisticsSession = null;
+    session?.link.close();
+  }
+
+  private statisticValues(): number[] | null {
+    const session = this.statisticsSession;
+    if (session === null) return null;
+    try {
+      return statisticValuesOf(session.link.executeSql(statisticValuesQuery(session.sid, session.statistics)).rows);
+    } catch {
+      return null;
+    }
+  }
+
+  private tracedKind(sql: string): TracedStatement | null {
+    return this.settings.autotrace.mode === 'OFF' ? null : tracedStatement(sql);
+  }
+
+  private autotraceReport(sql: string, result: ResultSet, before: readonly number[] | null): string[] {
+    const session = this.statisticsSession;
+    const after = before === null ? null : this.statisticValues();
+    const lines = this.settings.autotrace.explain ? this.explainSection(sql) : [];
+    if (session !== null && before !== null && after !== null) {
+      lines.push(...statisticsReport(session.statistics, before, after, result.isQuery ? result.rows.length : (result.affectedRows ?? 0)));
+    }
+    return lines;
+  }
+
+  private explainSection(sql: string): string[] {
+    try {
+      this.executeOnServer(explainPlanStatement(sql));
+      return explainReport(this.executeOnServer(PLAN_DISPLAY_QUERY).rows.map(([line]) => String(line ?? '')));
+    } catch (err: unknown) {
+      return failedExplainReport(this.errorReport([err instanceof Error ? err.message : String(err)]));
+    }
+  }
+
+  private noteBequeathCall(sql: string, response: Parameters<typeof encodeResponse>[0]): void {
+    if (this.netSession || !this.executor) return;
+    const request = encodeRequest({ call: OracleNetCallId.Execute, body: { sql } });
+    this.executor.noteClientRoundtrip(oracleNetTraffic(request, encodeResponse(response)));
+  }
+
   private setRefusal(...lines: string[]): SQLPlusResult {
     return { output: lines, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
   }
@@ -2553,7 +2671,7 @@ export class SQLPlusSession {
       case 'AUTOCOMMIT': return [this.settings.autocommit === 0 ? 'autocommit OFF' : this.settings.autocommit === AUTOCOMMIT_IMMEDIATE ? 'autocommit IMMEDIATE' : `AUTOCOMMIT ON for every ${this.settings.autocommit} DML statements`];
       case 'AUTOPRINT': return ['autoprint OFF'];
       case 'AUTORECOVERY': return ['autorecovery OFF'];
-      case 'AUTOTRACE': return ['autotrace OFF'];
+      case 'AUTOTRACE': return [describeAutotrace(this.settings.autotrace)];
       case 'BLOCKTERMINATOR': return [`blockterminator ${hex(BLOCK_TERMINATOR)}`];
       case 'BTITLE': return titleListing('btitle', this.bottomTitle);
       case 'BUFFER': return ['buffer SQL'];
@@ -2941,10 +3059,7 @@ export class SQLPlusSession {
       password = password.slice(0, atIdx).replace(/\u0001/g, '@');
       if (this.tnsResolver) {
         const res = this.tnsResolver(alias);
-        if (res.ok === false) {
-          this.lastSqlCode = oracleErrorCode(res.error);
-          return this.afterSqlError(this.errorReport([res.error]));
-        }
+        if (res.ok === false) return this.connectFailed([res.error]);
         // Re-bind the session to the resolved database (possibly remote).
         this.db = res.db;
         this.transport = 'tcp';
@@ -2952,10 +3067,7 @@ export class SQLPlusSession {
         this.netSession = res.session ?? null;
       } else {
         const outcome = this.db.instance.listener.attemptConnect(alias);
-        if (outcome.ok === false) {
-          this.lastSqlCode = oracleErrorCode(outcome.error);
-          return this.afterSqlError(this.errorReport([outcome.error]));
-        }
+        if (outcome.ok === false) return this.connectFailed([outcome.error]);
         this.transport = 'tcp';
         this.connectIdentifier = alias;
       }
@@ -2984,9 +3096,16 @@ export class SQLPlusSession {
     }
     if (!this.connected && loginOutput[0] === 'ERROR:') {
       this.lastSqlCode = oracleErrorCode(loginOutput.slice(1).join('\n'));
-      return this.afterSqlError(this.errorReport(loginOutput.slice(1)), wasConnected ? ['Warning: You are no longer connected to ORACLE.'] : []);
+      return this.afterSqlError(this.errorReport(loginOutput.slice(1)), wasConnected ? [NO_LONGER_CONNECTED] : []);
     }
     return { output: loginOutput, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+  }
+
+  private connectFailed(messages: readonly string[]): SQLPlusResult {
+    const wasConnected = this.connected;
+    if (wasConnected) this.disconnect();
+    this.lastSqlCode = oracleErrorCode(messages.join('\n'));
+    return this.afterSqlError(this.errorReport(messages), wasConnected ? [NO_LONGER_CONNECTED] : []);
   }
 
   // ── HELP ─────────────────────────────────────────────────────────

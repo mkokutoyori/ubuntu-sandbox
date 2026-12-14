@@ -5,6 +5,7 @@
  */
 
 
+import type { OracleNetTraffic } from '@/network/oracle-net/wire/OracleNetCall';
 import { transactionXid } from './views/v_transaction';
 import { jsonPathMatches, parseJson, type JsonValue } from './functions/jsonPath';
 import { invalidNumber, missingRelation, oracleFailure } from './OracleFailure';
@@ -904,6 +905,14 @@ export class OracleExecutor extends BaseExecutor {
   endTopLevelCall(activeMs: number): void {
     const time = centiseconds(activeMs);
     this.publishStatistics([['user calls', 1], ['DB time', time], ['CPU used by this session', time]]);
+  }
+
+  noteClientRoundtrip(traffic: OracleNetTraffic): void {
+    this.publishStatistics([
+      ['bytes received via SQL*Net from client', traffic.received],
+      ['bytes sent via SQL*Net to client', traffic.sent],
+      ['SQL*Net roundtrips to/from client', 1],
+    ]);
   }
 
   private statementText(stmt: Statement): string {

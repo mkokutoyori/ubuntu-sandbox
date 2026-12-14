@@ -1,18 +1,42 @@
 import type { ResultSet } from '../engine/executor/ResultSet';
 import type { Statement } from '../engine/parser/ASTNode';
-import type { OracleDatabase } from './OracleDatabase';
+import type { ConnectTransport, OracleDatabase } from './OracleDatabase';
 import type { OracleExecutor } from './OracleExecutor';
 import type { OracleNetSession } from '@/network/oracle-net/OracleNetClient';
 import type { OsSecurityContext } from './security/types';
 import {
-  OracleNetCallId, OracleNetCallStatus, decodeResponse, encodeRequest,
+  OracleNetCallId, OracleNetCallStatus,
   type OracleNetRequest, type OracleNetResponse,
 } from '@/network/oracle-net/wire/OracleNetCall';
+import { callOverOracleNet } from '@/network/oracle-net/OracleNetSqlClient';
+import { resultSetOf } from './listener/OracleNetResultSet';
 
 export interface DbLinkSession {
   executeSql(sql: string): ResultSet;
   executeStatement(statement: Statement): ResultSet;
   close(): void;
+}
+
+export interface DbLinkLogon {
+  readonly asSysdba?: boolean;
+  readonly transport?: ConnectTransport;
+}
+
+export interface DbLinkTarget {
+  readonly db: OracleDatabase;
+  readonly session?: OracleNetSession;
+}
+
+export function openDbLinkSession(
+  target: DbLinkTarget,
+  username: string,
+  password: string,
+  osContext: OsSecurityContext,
+  logon: DbLinkLogon = {},
+): DbLinkSession {
+  return target.session
+    ? WireDbLinkSession.open(target.session, username, password, osContext, logon)
+    : new LocalDbLinkSession(target.db, username, password, osContext, logon);
 }
 
 export class LocalDbLinkSession implements DbLinkSession {
@@ -24,8 +48,12 @@ export class LocalDbLinkSession implements DbLinkSession {
     username: string,
     password: string,
     osContext: OsSecurityContext,
+    logon: DbLinkLogon = {},
   ) {
-    const opened = this.remote.connect(username, password, osContext, 'tcp');
+    const transport = logon.transport ?? 'tcp';
+    const opened = logon.asSysdba
+      ? this.remote.connectAsSysdba(osContext, { username, password, transport })
+      : this.remote.connect(username, password, osContext, transport);
     this.sid = opened.sid;
     this.executor = opened.executor;
   }
@@ -51,6 +79,7 @@ export class WireDbLinkSession implements DbLinkSession {
     username: string,
     password: string,
     osContext: OsSecurityContext,
+    logon: DbLinkLogon = {},
   ): WireDbLinkSession {
     const link = new WireDbLinkSession(session);
     const answer = link.call({
@@ -58,7 +87,7 @@ export class WireDbLinkSession implements DbLinkSession {
       body: {
         username,
         password,
-        asSysdba: false,
+        asSysdba: logon.asSysdba ?? false,
         identity: {
           osUser: osContext.osUser,
           osGroup: osContext.osGroup,
@@ -92,36 +121,16 @@ export class WireDbLinkSession implements DbLinkSession {
   }
 
   private call(request: OracleNetRequest): OracleNetResponse {
-    if (!this.session.isOpen()) {
-      return {
-        status: OracleNetCallStatus.Error,
-        error: 'ORA-03113: end-of-file on communication channel',
-      };
-    }
-    const answer = this.session.call(encodeRequest(request));
-    const decoded = answer ? decodeResponse(answer) : null;
-    return decoded ?? {
-      status: OracleNetCallStatus.Error,
-      error: 'ORA-03113: end-of-file on communication channel',
-    };
+    return callOverOracleNet(this.session, request);
   }
 
   private resultOf(answer: OracleNetResponse): ResultSet {
     if (answer.status === OracleNetCallStatus.Error) {
       throw new Error(answer.error);
     }
-    const result = answer.result;
-    if (!result) {
+    if (!answer.result) {
       throw new Error('ORA-03113: end-of-file on communication channel');
     }
-    return {
-      columns: result.columns.map((column) => ({
-        name: column.name, dataType: column.dataType,
-      })) as unknown as ResultSet['columns'],
-      rows: result.rows as unknown as ResultSet['rows'],
-      affectedRows: result.affectedRows,
-      isQuery: result.isQuery,
-      message: result.message,
-    };
+    return resultSetOf(answer.result);
   }
 }

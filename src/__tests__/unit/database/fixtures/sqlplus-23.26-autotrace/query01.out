@@ -1,0 +1,162 @@
+
+Table created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+Commit complete.
+
+autotrace OFF
+autotrace ON EXPLAIN
+
+         A
+----------
+         1
+
+
+Execution Plan
+----------------------------------------------------------
+Plan hash value: 1850380062
+
+--------------------------------------------------------------------------
+| Id  | Operation         | Name | Rows  | Bytes | Cost (%CPU)| Time     |
+--------------------------------------------------------------------------
+|   0 | SELECT STATEMENT  |      |     1 |    13 |     2   (0)| 00:00:01 |
+|*  1 |  TABLE ACCESS FULL| AT69 |     1 |    13 |     2   (0)| 00:00:01 |
+--------------------------------------------------------------------------
+
+Predicate Information (identified by operation id):
+---------------------------------------------------
+
+   1 - filter("A"=1)
+
+Note
+-----
+   - dynamic statistics used: dynamic sampling (level=2)
+
+autotrace TRACEONLY EXPLAIN
+
+Execution Plan
+----------------------------------------------------------
+Plan hash value: 1850380062
+
+--------------------------------------------------------------------------
+| Id  | Operation         | Name | Rows  | Bytes | Cost (%CPU)| Time     |
+--------------------------------------------------------------------------
+|   0 | SELECT STATEMENT  |      |     1 |    13 |     2   (0)| 00:00:01 |
+|*  1 |  TABLE ACCESS FULL| AT69 |     1 |    13 |     2   (0)| 00:00:01 |
+--------------------------------------------------------------------------
+
+Predicate Information (identified by operation id):
+---------------------------------------------------
+
+   1 - filter("A"=1)
+
+Note
+-----
+   - dynamic statistics used: dynamic sampling (level=2)
+
+autotrace ON STATISTICS
+
+         A
+----------
+         1
+
+
+Statistics
+----------------------------------------------------------
+          0  recursive calls
+          0  db block gets
+          4  consistent gets
+          0  physical reads
+          0  redo size
+        579  bytes sent via SQL*Net to client
+        108  bytes received via SQL*Net from client
+          2  SQL*Net roundtrips to/from client
+          0  sorts (memory)
+          0  sorts (disk)
+          1  rows processed
+
+autotrace ON EXPLAIN STATISTICS
+
+         A
+----------
+         1
+
+
+Execution Plan
+----------------------------------------------------------
+Plan hash value: 1850380062
+
+--------------------------------------------------------------------------
+| Id  | Operation         | Name | Rows  | Bytes | Cost (%CPU)| Time     |
+--------------------------------------------------------------------------
+|   0 | SELECT STATEMENT  |      |     1 |    13 |     2   (0)| 00:00:01 |
+|*  1 |  TABLE ACCESS FULL| AT69 |     1 |    13 |     2   (0)| 00:00:01 |
+--------------------------------------------------------------------------
+
+Predicate Information (identified by operation id):
+---------------------------------------------------
+
+   1 - filter("A"=1)
+
+Note
+-----
+   - dynamic statistics used: dynamic sampling (level=2)
+
+
+Statistics
+----------------------------------------------------------
+          0  recursive calls
+          0  db block gets
+          4  consistent gets
+          0  physical reads
+          0  redo size
+        579  bytes sent via SQL*Net to client
+        108  bytes received via SQL*Net from client
+          2  SQL*Net roundtrips to/from client
+          0  sorts (memory)
+          0  sorts (disk)
+          1  rows processed
+
+autotrace TRACEONLY EXPLAIN STATISTICS
+
+
+Execution Plan
+----------------------------------------------------------
+Plan hash value: 1850380062
+
+--------------------------------------------------------------------------
+| Id  | Operation         | Name | Rows  | Bytes | Cost (%CPU)| Time     |
+--------------------------------------------------------------------------
+|   0 | SELECT STATEMENT  |      |     2 |    26 |     2   (0)| 00:00:01 |
+|   1 |  TABLE ACCESS FULL| AT69 |     2 |    26 |     2   (0)| 00:00:01 |
+--------------------------------------------------------------------------
+
+Note
+-----
+   - dynamic statistics used: dynamic sampling (level=2)
+
+
+Statistics
+----------------------------------------------------------
+          5  recursive calls
+          0  db block gets
+          8  consistent gets
+          0  physical reads
+          0  redo size
+        633  bytes sent via SQL*Net to client
+        108  bytes received via SQL*Net from client
+          2  SQL*Net roundtrips to/from client
+          0  sorts (memory)
+          0  sorts (disk)
+          2  rows processed
+
+autotrace OFF
+
+Table dropped.
+
