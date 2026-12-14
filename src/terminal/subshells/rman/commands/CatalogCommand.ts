@@ -75,6 +75,11 @@ export class CatalogCommand implements IRmanCommand<string[]> {
       return err(this._missingFile(path, cmdCtx));
     }
     const wantedTag = /\bTAG\s+'?([^'\s]+)'?/i.exec(m[2])?.[1];
+    if (this._kind === 'DATAFILECOPY') {
+      const snapshot = cmdCtx.catalog.listAll();
+      const present = snapshot.ok ? snapshot.value.sets.find(set => set.type === 'DATAFILECOPY' && set.pieces.some(piece => piece.path === path)) : undefined;
+      if (present !== undefined && cmdCtx.catalog.deleteBackupSet(present.bsKey).ok) rememberUncataloged(cmdCtx.catalog, present);
+    }
     const returning = this._kind === 'CONTROLFILECOPY' || this._kind === 'BACKUPPIECE' || this._kind === 'DATAFILECOPY' ? recatalogued(cmdCtx.catalog, path, wantedTag) : null;
     if (returning !== null) {
       if (returning.ok === false) return returning;
@@ -119,6 +124,7 @@ export class CatalogCommand implements IRmanCommand<string[]> {
     path: string, nature: 'DATAFILECOPY' | 'BACKUPPIECE' | 'ARCHIVELOG', cmdCtx: RmanCommandContext, tag?: string,
   ): Result<string, RmanError> {
     if (nature === 'ARCHIVELOG') {
+      if ((cmdCtx.ctx.getArchivedLogs?.() ?? []).some(log => log.path === path)) cmdCtx.ctx.recordArchivedLogDeleted?.(path);
       cmdCtx.ctx.catalogArchivedLog?.(path);
       const cataloged = (cmdCtx.ctx.getArchivedLogs?.() ?? []).find(log => log.path === path);
       const identity = cataloged?.recid === undefined ? '' : ` RECID=${cataloged.recid} STAMP=${Math.floor(rmanNowMs(cmdCtx.ctx) / 1000)}`;
