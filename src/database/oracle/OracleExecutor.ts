@@ -12,6 +12,7 @@ import { invalidNumber, missingRelation, oracleFailure } from './OracleFailure';
 import { ORACLE_MAINTAINED_USERS } from './security/OracleMaintainedAccounts';
 import { builtinPackageRegistry } from './packages/PackageRegistry';
 import { SYS_PACKAGE_NAMES } from './naming/SysPackages';
+import { TypeInstance, typeInstanceCell } from './functions/TypeInstance';
 import { MAINTAINED_ACCOUNTS_CREATED_19C } from './security/maintainedAccounts19c';
 import { ORACLE_ERRORS, oracleError, oracleErrorCode } from './OracleConfig';
 import { CONVERSION_ERROR_CODES } from './functions/ScalarFunctionEvaluator';
@@ -344,6 +345,7 @@ export class OracleExecutor extends BaseExecutor {
     clockText: () => this.oracleClock(),
     callStoredFunction: (n, a) =>
       this.commandHost ? this.commandHost.execScalarFunctionCall(this, n, a) : { handled: false, value: null },
+    constructType: (n, a) => this.constructUserType(n, a),
     readBfile: (dir, file) => this.readBfileContent(dir, file),
     currentScn: () => this.instance.getCurrentScn(),
     activeTransactionId: () => (this.txn.isActive ? this.txn.activeTxId : null),
@@ -6263,12 +6265,19 @@ export class OracleExecutor extends BaseExecutor {
     if (primaryKeys > 1) this.refuse(ORACLE_ERRORS.ORA_02260);
     if (stmt.columns.filter(col => col.identity !== undefined).length > 1) {
       const sqlText = this._lastSqlText;
-      const open = sqlText.indexOf('(', sqlText.search(/\btable\b/i));
-      let depth = 0;
+      const identityClauses = [...sqlText.matchAll(/\bas\s+identity\b/gi)];
+      const second = identityClauses[1];
       let close = sqlText.length - 1;
-      for (let at = open; at < sqlText.length; at++) {
-        if (sqlText[at] === '(') depth++;
-        if (sqlText[at] === ')' && --depth === 0) { close = at; break; }
+      if (second !== undefined) {
+        close = second.index + second[0].length;
+        const options = /^\s*\(/.exec(sqlText.slice(close));
+        if (options !== null) {
+          let depth = 0;
+          for (let at = close + options[0].length - 1; at < sqlText.length; at++) {
+            if (sqlText[at] === '(') depth++;
+            if (sqlText[at] === ')' && --depth === 0) { close = at + 1; break; }
+          }
+        }
       }
       throw this.positionedFailure(close, ORACLE_ERRORS.ORA_30669);
     }
@@ -8827,6 +8836,33 @@ export class OracleExecutor extends BaseExecutor {
       if (error instanceof OracleError) return 0;
       throw error;
     }
+  }
+
+  private constructUserType(qualifiedName: string, args: CellValue[]): CellValue | undefined {
+    const parts = qualifiedName.toUpperCase().split('.');
+    const bare = parts[parts.length - 1];
+    const owner = parts.length === 2 ? parts[0] : this.context.currentSchema.toUpperCase();
+    const registry = this.instance.types;
+    const object = registry.getObjectTypes().find(type => type.typeName === bare && type.owner === owner && !type.predefined && type.typeCode === 'OBJECT');
+    const toAttribute = (value: CellValue, typeName: string): CellValue => {
+      if (value === null || value === undefined) return null;
+      if (/^(NUMBER|INTEGER|INT|FLOAT|SMALLINT|DECIMAL|BINARY_DOUBLE|BINARY_FLOAT)$/.test(typeName)) {
+        const numeric = Number(String(value));
+        if (String(value).trim() === '' || Number.isNaN(numeric)) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_01722), ORACLE_ERRORS.ORA_01722.replace(/^ORA-\d+: /, ''));
+        return numeric;
+      }
+      return value;
+    };
+    if (object !== undefined) {
+      if (args.length !== object.attributes.length) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_02315), ORACLE_ERRORS.ORA_02315.replace(/^ORA-\d+: /, ''));
+      const values = args.map((value, index) => toAttribute(value, object.attributes[index].typeName.toUpperCase()));
+      return typeInstanceCell(new TypeInstance(object.owner, object.typeName, 'OBJECT', object.attributes.map(attribute => attribute.name), values));
+    }
+    const collection = registry.getCollectionTypes().find(type => type.typeName === bare && type.owner === owner);
+    if (collection === undefined) return undefined;
+    if (collection.collType === 'VARRAY' && collection.upperBound !== null && args.length > collection.upperBound) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_22909), ORACLE_ERRORS.ORA_22909.replace(/^ORA-\d+: /, ''));
+    const values = args.map(value => toAttribute(value, collection.elemTypeName.toUpperCase()));
+    return typeInstanceCell(new TypeInstance(collection.owner, collection.typeName, collection.collType === 'VARRAY' ? 'VARRAY' : 'NESTED TABLE', [], values));
   }
 
   objectVisibleToAssert(qualifier: string | null, name: string): boolean {

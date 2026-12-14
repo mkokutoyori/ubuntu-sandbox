@@ -83,6 +83,7 @@ import { PlsqlException, findPredefinedException } from './plsql/PlsqlException'
 import { runAnonymousBlockSteps, runBlockWithVariables, PlsqlInterpreter, type PlsqlRunOutcome } from './plsql';
 import type { PlsqlHost, StoredUnitLike, Scalar, PackageSection, PackageRuntimeHandle, PackageSessionState } from './plsql';
 import { compilePackageSection, declarationNames } from './plsql';
+import type { Declaration } from './plsql/PlsqlAst';
 import { renderDateFormat } from './functions/dateFormatModel';
 import { compileStoredUnit, absoluteLineOf, staticSqlErrors, type RelationCheck } from './plsql/unitSource';
 import { relationVisible, tableColumnNames } from './naming/SynonymResolution';
@@ -1970,6 +1971,7 @@ export class OracleDatabase implements SqlCommandHost {
     } catch (e) {
       const arity = e instanceof Error ? /^PLS-00306: wrong number or types of arguments in call to '([^']+)'/.exec(e.message) : null;
       if (arity) throw new OracleError(6553, `PLS-306: wrong number or types of arguments in call to '${arity[1]}'`);
+      if (e instanceof Error && /^ORA-06502: PL\/SQL: numeric or value error: character to number conversion error/.test(e.message)) throw new OracleError(1722, 'invalid number');
       throw e;
     }
     if (value === null || value === undefined) return { handled: true, value: null };
@@ -2708,6 +2710,23 @@ export class OracleDatabase implements SqlCommandHost {
     return emptyResult('Package created.');
   }
 
+  private specSubprogramsMissingFromBody(schema: string, pkgName: string, specDeclarations: Declaration[], bodyDeclarations: Declaration[]): { line: number; position: number; text: string }[] {
+    const defined = new Set(bodyDeclarations.flatMap(d => (d.kind === 'subprogram' && d.block !== null ? [d.name.toUpperCase()] : [])));
+    const specLines = this.storedUnits.get(`${schema}.${pkgName}`)?.sourceLines ?? [];
+    const errors: { line: number; position: number; text: string }[] = [];
+    for (const declaration of specDeclarations) {
+      if (declaration.kind !== 'subprogram' || defined.has(declaration.name.toUpperCase())) continue;
+      const pattern = new RegExp(`\\b(?:procedure|function)\\s+(${declaration.name})\\b`, 'i');
+      for (let line = 0; line < specLines.length; line++) {
+        const found = pattern.exec(specLines[line]);
+        if (found === null) continue;
+        errors.push({ line: line + 1, position: found.index + found[0].length - found[1].length + 1 - (line === 0 ? Math.max(0, specLines[0].search(/\bpackage\b/i)) : 0), text: `PLS-00323: subprogram or cursor '${declaration.name.toUpperCase()}' is declared in a package specification and must be defined in the package body` });
+        break;
+      }
+    }
+    return errors;
+  }
+
   /** Compile and store a CREATE [OR REPLACE] PACKAGE BODY */
   private createPackageBody(executor: OracleExecutor, sql: string): ResultSet {
     const match = sql.match(/^CREATE\s+(OR\s+REPLACE\s+)?PACKAGE\s+BODY\s+(?:([\w$#]+)\s*\.\s*)?([\w$#]+)\s+(?:IS|AS)\s+([\s\S]+)$/i);
@@ -2744,6 +2763,9 @@ export class OracleDatabase implements SqlCommandHost {
 
     const compilation = compilePackageSection(source);
     if (compilation.ok === false) return fail(compilation.errors);
+
+    const undefinedSubprograms = this.specSubprogramsMissingFromBody(schema, pkgName, pkg.spec.declarations, compilation.section.declarations);
+    if (undefinedSubprograms.length > 0) return fail(undefinedSubprograms);
 
     this.storedUnits.set(bodyUnitKey, {
       schema, name: pkgName, type: 'PACKAGE BODY', parameters: [],

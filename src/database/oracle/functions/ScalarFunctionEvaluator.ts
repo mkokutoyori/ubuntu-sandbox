@@ -55,6 +55,7 @@ export interface ScalarFunctionHost {
   clockText(): { sysdate: string; systimestamp: string };
   /** Optional SQL→PL/SQL bridge for stored functions (SELECT pkg.fn(…)). */
   callStoredFunction?(qualifiedName: string, args: CellValue[]): { handled: boolean; value: CellValue };
+  constructType?(qualifiedName: string, args: CellValue[]): CellValue | undefined;
   /** Read a BFILE's host content (directory + filename); null when the file is absent. */
   readBfile?(directory: string, filename: string): string | null;
   currentScn(): number;
@@ -572,6 +573,8 @@ export class ScalarFunctionEvaluator {
    * members) before concluding ORA-00904 like real Oracle.
    */
   private resolveNonBuiltin(fullName: string, args: CellValue[]): CellValue {
+    const constructed = this.host.constructType?.(fullName, args);
+    if (constructed !== undefined) return constructed;
     const bridged = this.host.callStoredFunction?.(fullName, args);
     if (bridged?.handled) return bridged.value;
     throw new OracleError(904, `${fullName.split(".").map(part => `"${part}"`).join(".")}: invalid identifier`);
