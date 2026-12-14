@@ -424,6 +424,7 @@ export const ORACLE_ERRORS = {
   ORA_08006: 'ORA-08006: specified row no longer exists',
   ORA_38104: 'ORA-38104: Columns referenced in the ON Clause cannot be updated: %s',
   /** Column already exists in table */
+  ORA_01754: 'ORA-01754: a table may contain only one column of type LONG',
   ORA_01430: 'ORA-01430: column being added already exists in table',
   ORA_00904_EMPTY: 'ORA-00904: : invalid identifier',
   ORA_14691: 'ORA-14691: Extended character types are not allowed in this table.',

@@ -90,6 +90,7 @@ import { SecurityDclExecutor } from './executor/SecurityDclExecutor';
 import { InstanceAdminExecutor } from './executor/InstanceAdminExecutor';
 import { ROW_FOOTPRINT_BYTES } from './views/_fileSize';
 import { CallResourceBudget, SessionResourceMeter, type ResourceLimits } from './executor/CallResourceBudget';
+import { liveInternalIds, unusedColumnName } from './UnusedColumns';
 import { commonType, expressionType, maximumBytesPerCharacter } from './executor/ExpressionTypes';
 import { blocksOfRows } from './storage/BlockModel';
 import { describeSegments } from './storage/SegmentCatalog';
@@ -5981,10 +5982,12 @@ export class OracleExecutor extends BaseExecutor {
     // que d'ajouter un second compteur : `NEXTVAL`, le cache, le cycle
     // et la vue `USER_SEQUENCES` marchent alors sans rien de nouveau.
     const seenColumns = new Set<string>();
+    let longColumns = 0;
     for (const col of stmt.columns) {
       const key = col.name.toUpperCase();
       if (seenColumns.has(key)) throw new OracleError(957, 'duplicate column name');
       seenColumns.add(key);
+      if (col.dataType.name.toUpperCase() === 'LONG' && ++longColumns > 1) throw this.positionedFailure(col.position.offset, ORACLE_ERRORS.ORA_01754);
       const typeName = col.dataType.name.toUpperCase();
       this.assertTypeSpecInRange(col.dataType);
       this.validateColumnDefinition(col, typeName);
@@ -6346,9 +6349,11 @@ export class OracleExecutor extends BaseExecutor {
   private assertAlterColumnListsValid(actions: AlterTableStatement['actions'], meta: TableMeta): void {
     const present = new Set(meta.columns.map(column => column.name.toUpperCase()));
     const added = new Set<string>();
+    let longColumns = meta.columns.filter(column => column.dataType.name.toUpperCase() === 'LONG').length;
     for (const action of actions) {
       if (action.action !== 'ADD_COLUMN') continue;
       const name = action.column.name.toUpperCase();
+      if (action.column.dataType.name.toUpperCase() === 'LONG' && ++longColumns > 1) throw this.positionedFailure(action.column.position.offset, ORACLE_ERRORS.ORA_01754);
       if (present.has(name)) throw this.positionedFailure(action.column.position.offset, ORACLE_ERRORS.ORA_01430);
       if (added.has(name)) throw this.positionedFailure(action.column.position.offset, ORACLE_ERRORS.ORA_00957);
       added.add(name);
@@ -6445,7 +6450,7 @@ export class OracleExecutor extends BaseExecutor {
         }
         if (col.dataType.name) {
           if (this.lobTypeName(existing) !== null) throw this.positionedFailure(col.position.offset, ORACLE_ERRORS.ORA_22859);
-          if (this.lobTypeName({ dataType: { name: col.dataType.name } }) !== null) throw this.positionedFailure(col.position.offset, ORACLE_ERRORS.ORA_22858);
+          if (this.lobTypeName({ dataType: { name: col.dataType.name } }) !== null && !(existing.dataType.name.toUpperCase() === 'LONG' && col.dataType.name.toUpperCase() === 'CLOB')) throw this.positionedFailure(col.position.offset, ORACLE_ERRORS.ORA_22858);
         }
         if (col.dataType.name) {
           const changed = parseOracleType(col.dataType.name, col.dataType.precision, col.dataType.scale, col.dataType.lengthUnit);
@@ -6510,12 +6515,19 @@ export class OracleExecutor extends BaseExecutor {
         const meta = this.requireTableMeta(schema, tableName);
         for (const columnName of action.columnNames) {
           (this.catalog as OracleCatalog).invalidateDependentsOf(schema, tableName, columnName);
+          const unusedDefinitions = meta.unusedColumnDefinitions ?? [];
+          const liveIndex = meta.columns.findIndex(column => column.name.toUpperCase() === columnName.toUpperCase());
+          const leaving = liveIndex < 0 ? undefined : meta.columns[liveIndex];
+          const internalId = liveInternalIds(meta.columns.length, unusedDefinitions)[liveIndex];
           this.dropColumnChecked(schema, tableName, columnName);
+          if (leaving !== undefined) meta.unusedColumnDefinitions = [...unusedDefinitions, { internalId, name: unusedColumnName(internalId, new Date()), dataType: leaving.dataType, nullable: leaving.dataType.nullable !== false }];
         }
         meta.unusedColumns = (meta.unusedColumns ?? 0) + action.columnNames.length;
       } else if (action.action === 'DROP_UNUSED_COLUMNS') {
         if (schema === 'SYS') this.refuse(ORACLE_ERRORS.ORA_12988);
-        this.requireTableMeta(schema, tableName).unusedColumns = 0;
+        const unusedMeta = this.requireTableMeta(schema, tableName);
+        unusedMeta.unusedColumns = 0;
+        unusedMeta.unusedColumnDefinitions = [];
       } else if (action.action === 'RENAME_COLUMN') {
         const meta = this.requireTableMeta(schema, tableName);
         const oldUpper = action.oldName.toUpperCase();
