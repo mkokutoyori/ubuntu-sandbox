@@ -31,6 +31,7 @@ import './dba_part_key_columns';
 import './dba_mviews';
 import './dba_mview_logs';
 import './dba_mview_comments';
+import './global_name';
 import './dba_mview_refresh_times';
 import './dba_mview_keys';
 import './dba_jobs_running';

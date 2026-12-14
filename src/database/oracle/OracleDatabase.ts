@@ -1410,6 +1410,12 @@ export class OracleDatabase implements SqlCommandHost {
     }
   }
 
+  enterServiceContainer(sid: number, service: string): void {
+    const pdb = this.instance.multitenant.findByName(service.split('.')[0]);
+    if (pdb === undefined || pdb.name === 'PDB$SEED' || pdb.openMode === 'MOUNTED') return;
+    this.sessions.get(sid)?.setContainer(pdb.name, pdb.conId);
+  }
+
   /**
    * ALTER SESSION SET CONTAINER = <name> — move the session into a PDB (or
    * back to CDB$ROOT). Validates existence (ORA-65011) and that the PDB is

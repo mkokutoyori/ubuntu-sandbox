@@ -1,0 +1,68 @@
+
+Session altered.
+
+
+User created.
+
+
+Grant succeeded.
+
+
+  COUNT(*)
+----------
+	 1
+
+1 row selected.
+
+
+  COUNT(*)
+----------
+	 1
+
+1 row selected.
+
+
+  COUNT(*)
+----------
+	 1
+
+1 row selected.
+
+
+  COUNT(*)
+----------
+	 1
+
+1 row selected.
+
+
+  COUNT(*)
+----------
+	 1
+
+1 row selected.
+
+
+  COUNT(*)
+----------
+	 0
+
+1 row selected.
+
+
+  COUNT(*)
+----------
+	 1
+
+1 row selected.
+
+
+Session altered.
+
+
+CON_NAME
+------------------------------
+FREEPDB1
+
+User dropped.
+

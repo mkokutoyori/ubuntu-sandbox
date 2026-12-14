@@ -78,6 +78,11 @@ export interface OracleNetShipDatafileRequest {
 export interface OracleNetColumn {
   readonly name: string;
   readonly dataType: string;
+  readonly baseType?: string;
+  readonly precision?: number;
+  readonly scale?: number;
+  readonly charSemantics?: boolean;
+  readonly nullable?: boolean;
 }
 
 export interface OracleNetLogonGreeting {

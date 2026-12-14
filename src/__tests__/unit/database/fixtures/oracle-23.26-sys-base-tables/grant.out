@@ -1,0 +1,62 @@
+
+Session altered.
+
+
+User created.
+
+
+Grant succeeded.
+
+
+Grant succeeded.
+
+
+Grant succeeded.
+
+
+  COUNT(*)
+----------
+	 1
+
+1 row selected.
+
+
+  COUNT(*)
+----------
+	 1
+
+1 row selected.
+
+select count(*) from sys.tab$ where rownum <= 1
+                         *
+ERROR at line 1:
+ORA-00942: table or view "SYS"."TAB$" does not exist
+Help: https://docs.oracle.com/error-help/db/ora-00942/
+
+
+
+Session altered.
+
+
+Revoke succeeded.
+
+select count(*) from sys.obj$ where rownum <= 1
+                         *
+ERROR at line 1:
+ORA-00942: table or view "SYS"."OBJ$" does not exist
+Help: https://docs.oracle.com/error-help/db/ora-00942/
+
+
+
+  COUNT(*)
+----------
+	 1
+
+1 row selected.
+
+
+Session altered.
+
+
+User dropped.
+

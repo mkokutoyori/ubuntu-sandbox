@@ -141,7 +141,7 @@ export class SecurityDclExecutor {
     const tableExists = this.storage.getTableMeta(schema, objName) != null;
     const viewExists = this.storage.getViewMeta?.(schema, objName) != null;
     const sequenceExists = this.storage.getSequence?.(schema, objName) != null;
-    if (tableExists || viewExists || sequenceExists) return true;
+    if (tableExists || viewExists || sequenceExists || this.catalog.isSysBaseTable(schema, objName)) return true;
     if (schema === 'SYS' && findView(objName) !== undefined) return true;
     if (schema === 'SYS' && (SYS_PACKAGE_NAMES.has(objName) || builtinPackageRegistry.list().some(r => r.fullName.toUpperCase().startsWith(`${objName}.`)))) return true;
     if (this.catalog.getStoredUnits().some(u => u.schema === schema && u.name === objName)) return true;
@@ -155,7 +155,7 @@ export class SecurityDclExecutor {
   }
 
   private objectKind(schema: string, objName: string): GrantableObjectKind | null {
-    if (this.storage.getTableMeta(schema, objName) != null) return 'TABLE';
+    if (this.storage.getTableMeta(schema, objName) != null || this.catalog.isSysBaseTable(schema, objName)) return 'TABLE';
     if (this.storage.getViewMeta?.(schema, objName) != null) return 'VIEW';
     if (this.storage.getSequence?.(schema, objName) != null) return 'SEQUENCE';
     if (schema === 'SYS' && findView(objName) !== undefined) return 'VIEW';
