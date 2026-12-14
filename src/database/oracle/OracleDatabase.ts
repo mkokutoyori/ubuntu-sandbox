@@ -1584,7 +1584,8 @@ export class OracleDatabase implements SqlCommandHost {
         if (compileFailure !== null) {
           const line = outcome.error.line ?? 1;
           const text = (sql.split('\n')[line - 1] ?? '').toUpperCase();
-          const named = text.indexOf((compileFailure[2] ?? compileFailure[3]).toUpperCase());
+          const found = text.indexOf((compileFailure[2] ?? compileFailure[3]).toUpperCase());
+          const named = compileFailure[1] === '00363' && found > 0 && text[found - 1] === "'" ? found - 1 : found;
           const boundary = [...text.slice(0, Math.max(0, named)).matchAll(/(?:;|\b(?:BEGIN|THEN|ELSE|LOOP|DECLARE)\b)\s*/g)].pop();
           const statement = compileFailure[1] !== '00221' ? (text.lastIndexOf('GOTO', named) >= 0 ? text.lastIndexOf('GOTO', named) : boundary === undefined ? Math.max(0, named) : boundary.index! + boundary[0].length) : named;
           const at = (offset: number): readonly [string, string] => [String(line), String(offset < 0 ? 1 : offset + 1)];
