@@ -31,7 +31,7 @@ import {
 import { ScalarFunctionEvaluator } from './functions/ScalarFunctionEvaluator';
 import { roundNumber } from './functions/numericFunctions';
 import { applyPivot } from './sql/PivotTransform';
-import { MetadataExtractor, METADATA_OBJECT_TYPES, GET_DDL_NOT_FOUND_TRACE, GET_DDL_INVALID_TYPE_TRACE, type MetadataObjectType } from './metadata/MetadataExtractor';
+import { MetadataExtractor, METADATA_OBJECT_TYPES, GET_DDL_NOT_FOUND_TRACE, GET_DDL_NOT_FOUND_SHORT_TRACE, GET_DDL_INVALID_TYPE_TRACE, type MetadataObjectType } from './metadata/MetadataExtractor';
 import { type ResultSet, emptyResult, queryResult, type ColumnMeta, type Row } from '../engine/executor/ResultSet';
 import { through, settle, andThen } from '../engine/executor/Continuation';
 import type { Statement, SelectStatement, InsertStatement, UpdateStatement, DeleteStatement,
@@ -64,7 +64,7 @@ import { STATISTICAL_AGGREGATES, HYPOTHETICAL_AGGREGATES, isPairAggregate, singl
 import { isAggregateFunction, isHypotheticalAggregate } from './functions/aggregateFunctions';
 import { validateIndex } from './statistics/IndexValidation';
 import { jsonArrayText, jsonObjectText, jsonAggregateNullHandling } from './functions/extendedFunctions';
-import { followSynonyms, isRelation, type ObjectName } from './naming/SynonymResolution';
+import { followSynonyms, isRelation, relationVisible, type ObjectName } from './naming/SynonymResolution';
 import { makeSqlId } from './views/sqlId';
 import { TransactionManager } from './transaction/TransactionManager';
 import { PrivilegeEnforcer, type DmlOperation } from './security/PrivilegeEnforcer';
@@ -335,6 +335,8 @@ export class OracleExecutor extends BaseExecutor {
     expressionType: (e, c) => this.typeOfExpression(e, c),
     compareValues: (a, b) => this.compareValues(a, b),
     getMetadataDDL: (a) => this.getMetadataDDL(a),
+    schemaExists: name => this.catalog.userExists(name),
+    objectVisible: (qualifier, name) => this.objectVisibleToAssert(qualifier, name),
     getMetadataDependentDDL: (a) => this.getMetadataDependentDDL(a),
     getContext: () => this.context,
     serverZone: () => this.serverZone(),
@@ -8817,6 +8819,14 @@ export class OracleExecutor extends BaseExecutor {
     }
   }
 
+  objectVisibleToAssert(qualifier: string | null, name: string): boolean {
+    const schema = (qualifier ?? this.context.currentSchema).toUpperCase();
+    const upper = name.toUpperCase();
+    if (relationVisible(this.storage, this.catalog as OracleCatalog, this.context.currentSchema, qualifier, name)) return true;
+    if (this.storage.getSequence(schema, upper)) return true;
+    return this.catalog.getStoredUnits().some(unit => unit.schema.toUpperCase() === schema && unit.name.toUpperCase() === upper);
+  }
+
   private getMetadataDependentDDL(args: CellValue[]): CellValue {
     if (args.length < 2) return null;
     const objectType = String(args[0]).toUpperCase().replace(/\s+/g, '_') as MetadataObjectType;
@@ -8838,7 +8848,7 @@ export class OracleExecutor extends BaseExecutor {
     const schema = args.length >= 3 && args[2] ? String(args[2]).toUpperCase() : this.context.currentSchema;
     if (!METADATA_OBJECT_TYPES.has(objectType)) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_31600), `${oracleError(ORACLE_ERRORS.ORA_31600, String(args[0]).toUpperCase(), 'OBJECT_TYPE', 'GET_DDL').replace(/^ORA-\d+: /, '')}\n${GET_DDL_INVALID_TYPE_TRACE}`);
     const ddl = new MetadataExtractor(this.storage, this.catalog as OracleCatalog, this.instance.types).getDictionaryDdl(objectType, objectName, schema);
-    if (ddl === null) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_31603), `${oracleError(ORACLE_ERRORS.ORA_31603, objectName, String(args[0]).toUpperCase(), schema).replace(/^ORA-\d+: /, '')}\n${GET_DDL_NOT_FOUND_TRACE}`);
+    if (ddl === null) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_31603), `${oracleError(ORACLE_ERRORS.ORA_31603, objectName, String(args[0]).toUpperCase(), schema).replace(/^ORA-\d+: /, '')}\n${objectType === 'TABLE' ? GET_DDL_NOT_FOUND_TRACE : GET_DDL_NOT_FOUND_SHORT_TRACE}`);
     return ddl;
   }
 

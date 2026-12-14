@@ -489,6 +489,20 @@ export const extendedFunctions: SqlFunctionBundle = {
     if (!/^[A-Za-z][\w$#]*$/.test(String(v)) && !/^"[^"]+"$/.test(String(v))) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_44003), `${ORACLE_ERRORS.ORA_44003.replace(/^ORA-\d+: /, '')}\nORA-06512: at "SYS.DBMS_ASSERT", line 215`);
     return String(v);
   },
+  'DBMS_ASSERT.SCHEMA_NAME': ([v], ctx) => {
+    if (v == null || !ctx.schemaExists(String(v)) || String(v) !== String(v).toUpperCase()) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_44001), `${ORACLE_ERRORS.ORA_44001.replace(/^ORA-\d+: /, '')}\nORA-06512: at "SYS.DBMS_ASSERT", line 410`);
+    return String(v);
+  },
+  'DBMS_ASSERT.SQL_OBJECT_NAME': ([v], ctx) => {
+    const failure = (): never => { throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_44002), `${ORACLE_ERRORS.ORA_44002.replace(/^ORA-\d+: /, '')}\nORA-06512: at "SYS.DBMS_ASSERT", line 472\nORA-06512: at "SYS.DBMS_ASSERT", line 467`); };
+    if (v == null) return failure();
+    const part = '(?:[A-Za-z][\\w$#]*|"[^"]+")';
+    const match = new RegExp(`^(?:(${part})\\.)?(${part})$`).exec(String(v));
+    if (match === null) return failure();
+    const normalise = (word: string | undefined): string | null => (word === undefined ? null : word.startsWith('"') ? word.slice(1, -1) : word.toUpperCase());
+    if (!ctx.objectVisible(normalise(match[1]), normalise(match[2])!)) return failure();
+    return String(v);
+  },
   'DBMS_ASSERT.QUALIFIED_SQL_NAME': ([v]) => {
     const part = '(?:[A-Za-z][\\w$#]*|"[^"]+")';
     const dotted = `${part}(?:\\.${part})*`;

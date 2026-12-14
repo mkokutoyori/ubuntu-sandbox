@@ -1645,6 +1645,8 @@ export class OracleDatabase implements SqlCommandHost {
       }
     };
     const host: PlsqlHost = {
+      schemaExists: name => this.catalog.userExists(name),
+      objectVisible: (qualifier, name) => executor.objectVisibleToAssert(qualifier, name),
       statementColumns: (statement: string) => {
         const names = new Set<string>();
         if (/^\s*insert\b(?![\s\S]*\bselect\b)/i.test(statement)) return names;

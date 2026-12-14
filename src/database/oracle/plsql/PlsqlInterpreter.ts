@@ -1621,6 +1621,8 @@ export class PlsqlInterpreter {
       userenv: () => undefined,
       metadataDdl: () => null,
       userId: () => null,
+      schemaExists: name => this.host.schemaExists?.(name) ?? false,
+      objectVisible: (qualifier, name) => this.host.objectVisible?.(qualifier, name) ?? false,
     };
   }
 

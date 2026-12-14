@@ -465,6 +465,8 @@ export const ORACLE_ERRORS = {
   // ── PL/SQL Errors ──
   /** PL/SQL numeric or value error */
   ORA_44004: 'ORA-44004: invalid qualified SQL name',
+  ORA_44001: 'ORA-44001: invalid schema',
+  ORA_44002: 'ORA-44002: invalid object name',
   ORA_44003: 'ORA-44003: invalid SQL name',
   ORA_31600: 'ORA-31600: invalid input value %s for parameter %s in function %s',
   ORA_31603: 'ORA-31603: object "%s" of type %s not found in schema "%s"',

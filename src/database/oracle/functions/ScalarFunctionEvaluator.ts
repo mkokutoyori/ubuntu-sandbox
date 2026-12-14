@@ -47,6 +47,8 @@ export interface ScalarFunctionHost {
   expressionType(expr: Expression, columns: StorageColMeta[]): ColumnDataType;
   compareValues(a: CellValue, b: CellValue): number;
   getMetadataDDL(args: CellValue[]): CellValue;
+  schemaExists(name: string): boolean;
+  objectVisible(qualifier: string | null, name: string): boolean;
   getMetadataDependentDDL(args: CellValue[]): CellValue;
   getContext(): ExecutionContext;
   serverZone(): TimeZone | null;
@@ -560,6 +562,8 @@ export class ScalarFunctionEvaluator {
       userenv: () => undefined,
       userId: () => this.host.userId?.(context.currentUser) ?? null,
       metadataDdl: args => this.host.getMetadataDDL(args),
+      schemaExists: name => this.host.schemaExists(name),
+      objectVisible: (qualifier, name) => this.host.objectVisible(qualifier, name),
     };
   }
 
