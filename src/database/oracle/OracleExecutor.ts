@@ -7580,11 +7580,20 @@ export class OracleExecutor extends BaseExecutor {
       const view = this.storage.getViewMeta(schema, name);
       if (view) this.requireUnderlyingAccess(view, operation, new Set());
       else if (!this.storage.getTableMeta(schema, name)) this.requireDictionaryUnderlyingAccess(this.catalogNameOf(ref, name));
+      if (operation === 'SELECT' && this.explainsSysBaseTable(schema, name)) return;
       this.requireRelationAccess(ref, schema, name, operation);
     } catch (error) {
       if (error instanceof OracleError && error.position === undefined && offset !== undefined) throw new OracleError(oracleErrorCode(error.message), error.message, offset);
       throw error;
     }
+  }
+
+  private explainsSysBaseTable(schema: string, name: string): boolean {
+    const catalog = this.catalog as OracleCatalog;
+    if (this.storage.getTableMeta(schema, name) || !catalog.isSysBaseTable(schema, name)) return false;
+    const session = this.context.session as { getEnabledRoles?: () => ReadonlySet<string> | null } | undefined;
+    if (catalog.sysBaseTableReach(this.context.currentUser, name, session?.getEnabledRoles?.() ?? null) === 'denied') throw missingRelation();
+    return true;
   }
 
   private resolveExplainedStatement(statement: import('../engine/parser/ASTNode').Statement): void {

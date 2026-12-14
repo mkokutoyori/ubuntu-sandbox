@@ -488,9 +488,10 @@ export class SQLPlusSession {
   private recoveryRunner: RecoveryRunner | null = null;
   /** Oracle Net client for CONNECT @identifier — injected by the terminal layer. */
   private tnsResolver: ((identifier: string) =>
-    { ok: true; db: OracleDatabase; session?: OracleNetSession }
+    { ok: true; db: OracleDatabase; session?: OracleNetSession; descriptor: { service: string } }
     | { ok: false; error: string }) | null = null;
   private connectIdentifier: string | null = null;
+  private connectService: string | null = null;
   /** Password from the last successful login/CONNECT — kept only so a
    *  transparent TAF reconnect (see executeSql) can re-authenticate
    *  against a newly-resolved address without prompting the user again,
@@ -646,14 +647,6 @@ export class SQLPlusSession {
 
   /** Enter the named container after connecting if it is an open PDB of
    *  the bound database (a PDB-service connection lands there). */
-  enterContainerIfPdb(service: string): void {
-    if (!this.connected || !this.executor) return;
-    const pdb = this.db.instance.multitenant.findByName(service);
-    if (pdb && pdb.name !== 'PDB$SEED' && pdb.openMode !== 'MOUNTED') {
-      this.processLine(`ALTER SESSION SET CONTAINER = ${pdb.name};`);
-    }
-  }
-
   setTransport(transport: import('../OracleDatabase').ConnectTransport): void {
     this.transport = transport;
   }
@@ -667,7 +660,7 @@ export class SQLPlusSession {
    * SQL*Plus CONNECT hops servers.
    */
   setTnsResolver(resolver: (identifier: string) =>
-    { ok: true; db: OracleDatabase; session?: OracleNetSession }
+    { ok: true; db: OracleDatabase; session?: OracleNetSession; descriptor: { service: string } }
     | { ok: false; error: string }): void {
     this.tnsResolver = resolver;
   }
@@ -750,12 +743,19 @@ export class SQLPlusSession {
     return resultSetOf(result);
   }
 
+  private currentContainer(): { name: string; id: number } {
+    if (this.netSession === null) return this.executor ? this.executor.getCurrentContainer() : { name: 'CDB$ROOT', id: 1 };
+    const [name, id] = this.executeOverOracleNet("SELECT SYS_CONTEXT('USERENV', 'CON_NAME'), SYS_CONTEXT('USERENV', 'CON_ID') FROM DUAL").rows[0] ?? [];
+    return { name: String(name ?? 'CDB$ROOT'), id: Number(id ?? 1) };
+  }
+
   private callOverOracleNet(request: OracleNetRequest): OracleNetResponse {
     return callOverOracleNet(this.netSession, request);
   }
 
-  setConnectIdentifier(identifier: string | null): void {
+  setConnectIdentifier(identifier: string | null, service: string | null = null): void {
     this.connectIdentifier = identifier;
+    this.connectService = service;
   }
 
   /**
@@ -981,6 +981,7 @@ export class SQLPlusSession {
       }
       this.executor = result.executor;
       this.sid = result.sid;
+      this.enterConnectService();
       this.connected = true;
       this.applyAutotrace(AUTOTRACE_OFF);
       this.successfulLogons++;
@@ -1080,6 +1081,10 @@ export class SQLPlusSession {
    * prompting. On failure the stale executor is left in place; the next
    * statement's recheck will surface the failure via `!recheck.ok`.
    */
+  private enterConnectService(): void {
+    if (this.transport === 'tcp' && this.connectService !== null) this.db.enterServiceContainer(this.sid, this.connectService);
+  }
+
   private failoverReconnect(newDb: OracleDatabase): void {
     this.db = newDb;
     try {
@@ -1090,6 +1095,7 @@ export class SQLPlusSession {
         : this.db.connect(this.currentUser, this.lastPassword, this.osCtx, this.transport);
       this.executor = result.executor;
       this.sid = result.sid;
+      this.enterConnectService();
     } catch {
       /* Reconnect to the newly-resolved address failed too; leave the
          stale executor bound so the caller's statement still errors out
@@ -2698,8 +2704,8 @@ export class SQLPlusSession {
       case 'COLSEP': return [`colsep "${this.settings.colsep}"`];
       case 'COMPATIBILITY': return ['compatibility version NATIVE'];
       case 'CONCAT': return [character('concat', this.settings.concat)];
-      case 'CON_ID': return ['', 'CON_ID', '------------------------------', String(this.executor ? this.executor.getCurrentContainer().id : 1)];
-      case 'CON_NAME': return ['', 'CON_NAME', '------------------------------', this.executor ? this.executor.getCurrentContainer().name : 'CDB$ROOT'];
+      case 'CON_ID': return ['', 'CON_ID', '------------------------------', String(this.currentContainer().id)];
+      case 'CON_NAME': return ['', 'CON_NAME', '------------------------------', this.currentContainer().name];
       case 'COPYCOMMIT': return ['copycommit 0'];
       case 'COPYTYPECHECK': return ['COPYTYPECHECK is ON'];
       case 'DEFINE': return [character('define', this.settings.define)];
@@ -3051,6 +3057,7 @@ export class SQLPlusSession {
       // file.
       this.transport = 'beq';
       this.connectIdentifier = null;
+      this.connectService = null;
       if (sysdba) {
         this.leaveCurrentConnection();
         const loginOutput = this.login('SYS', '', true);
@@ -3083,17 +3090,20 @@ export class SQLPlusSession {
         this.db = res.db;
         this.transport = 'tcp';
         this.connectIdentifier = alias;
+        this.connectService = res.descriptor.service;
         this.netSession = res.session ?? null;
       } else {
         const outcome = this.db.instance.listener.attemptConnect(alias);
         if (outcome.ok === false) return this.connectFailed([outcome.error], wasConnected);
         this.transport = 'tcp';
         this.connectIdentifier = alias;
+        this.connectService = alias;
       }
     } else {
       // No connect identifier → local bequeath; clear any stale 'tcp'.
       this.transport = 'beq';
       this.connectIdentifier = null;
+      this.connectService = null;
     }
 
     // `proxy[client]` — the proxy authenticates, the client owns the

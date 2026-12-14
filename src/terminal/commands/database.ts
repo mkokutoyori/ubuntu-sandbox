@@ -28,7 +28,7 @@ import { EventBus, type IEventBus } from '@/events/EventBus';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { DeviceCatalogRegistry } from '@/terminal/subshells/rman/catalog/DeviceCatalogRegistry';
 import { reclaimableBytesInRecoveryArea } from '@/terminal/subshells/rman/policy/ReclaimableBackups';
-import { resolveOracleConnectTarget, parseConnectIdentifier, primaryIpv4 } from './oracleNet';
+import { resolveOracleConnectTarget, primaryIpv4 } from './oracleNet';
 import { DeviceConfigRegistry } from '@/terminal/subshells/rman/session/DeviceConfigRegistry';
 import { resolveRacMembership, joinOrCreateCluster, resetRacClusterRegistry } from '@/database/oracle/rac/RacClusterRegistry';
 import { attachRacCssAgent, _resetRacCssAgentAttachments } from '@/database/oracle/rac/RacCssAgent';
@@ -381,12 +381,14 @@ export function createSQLPlusSession(
   let viaOracleNet = false;
   let netSession: import('@/network/oracle-net/OracleNetClient').OracleNetSession | null = null;
   let failoverEnabled = false;
+  let connectService: string | null = null;
   if (connectIdentifier && localDevice) {
     const res = resolveOracleConnectTarget(localDevice, connectIdentifier, getOracleDatabase);
     if (res.ok === false) { netError = res.error; }
     else {
       db = res.db; viaOracleNet = true; netSession = res.session ?? null;
       failoverEnabled = res.descriptor.failoverEnabled === true;
+      connectService = res.descriptor.service;
     }
   }
 
@@ -396,7 +398,7 @@ export function createSQLPlusSession(
   // its dedicated server process is forked LOCAL=NO, not bequeath.
   if (viaOracleNet) {
     session.setTransport('tcp');
-    session.setConnectIdentifier(connectIdentifier);
+    session.setConnectIdentifier(connectIdentifier, connectService);
     session.setNetSession(netSession);
     session.setFailoverEnabled(failoverEnabled);
   }
@@ -459,12 +461,6 @@ export function createSQLPlusSession(
   }
 
   if (loginOutput[0] === 'ERROR:' && loginOutput[loginOutput.length - 1] !== '' && !session.passwordChangeOffered) loginOutput = session.errorReport(loginOutput.slice(1));
-
-  // Connecting through a PDB service lands the session in that container.
-  if (connectIdentifier && localDevice && session.isConnected()) {
-    const service = parseConnectIdentifier(localDevice, connectIdentifier)?.service;
-    if (service) session.enterContainerIfPdb(service);
-  }
 
   return { session, banner, loginOutput };
 }

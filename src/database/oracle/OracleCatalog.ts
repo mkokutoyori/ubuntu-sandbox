@@ -28,8 +28,9 @@ import { oracleVarchar2, oracleNumber, oracleDate } from '../engine/catalog/Data
 import type { OracleStorage } from './OracleStorage';
 import { quotaBytesUsed } from './storage/SegmentCatalog';
 import type { OracleInstance } from './OracleInstance';
-import { ORACLE_CONFIG } from './OracleConfig';
-import { queryView, listCatalogViewEntries, registeredViewCount, type CatalogViewEntry } from './views/registry';
+import { ORACLE_CONFIG, ORACLE_ERRORS } from './OracleConfig';
+import { oracleFailure } from './OracleFailure';
+import { queryView, findView, listCatalogViewEntries, registeredViewCount, type CatalogViewEntry } from './views/registry';
 import { VIEW_COLUMNS } from './views/_viewColumns';
 import { BUILTIN_VIEWS } from './views/builtinCatalog';
 import type { SecurityEngine } from './security/SecurityEngine';
@@ -336,6 +337,7 @@ export interface DependentsScope {
 
 const SYS_OWNED_DICTIONARY_VIEW = /^(?:(?:DBA|ALL|USER)_[A-Z0-9_#]+|G?V_\$[A-Z0-9_#]+)$/;
 const FIXED_VIEW = /^G?V\$/;
+const SECURITY_SENSITIVE_SYS_TABLES: ReadonlySet<string> = new Set(['USER$', 'USER_HISTORY$']);
 
 export class OracleCatalog extends BaseCatalog {
   private storage: OracleStorage;
@@ -1855,7 +1857,11 @@ export class OracleCatalog extends BaseCatalog {
       if (SYS_OWNED_DICTIONARY_VIEW.test(owned) || (currentUser.toUpperCase() === 'SYS' && FIXED_VIEW.test(owned))) {
         return this.queryCatalogView(owned, currentUser, enabledRoles, instanceOverride);
       }
-      return withRealColumnTypes(upper, this.querySysInternal(owned));
+      const internal = this.querySysInternal(owned);
+      if (internal === null) return owned.includes('$') ? null : this.queryCatalogView(owned, currentUser, enabledRoles, instanceOverride);
+      const reach = this.sysBaseTableReach(currentUser, owned, enabledRoles);
+      if (reach === 'sensitive') throw oracleFailure(ORACLE_ERRORS.ORA_01031);
+      return reach === 'granted' ? withRealColumnTypes(upper, internal) : null;
     }
 
     // Generic catalog views registered by `views/*.ts` (PRODUCT_COMPONENT_VERSION,
@@ -1930,6 +1936,20 @@ export class OracleCatalog extends BaseCatalog {
     if (engine.privileges.isDba(user)) return true;
     if (engine.privileges.hasSystemPrivilege(user, 'SELECT ANY DICTIONARY')) return true;
     return engine.privileges.getGrantedRoles(user).includes('SELECT_CATALOG_ROLE');
+  }
+
+  isSysBaseTable(schema: string, table: string): boolean {
+    return schema.toUpperCase() === 'SYS' && findView(`SYS.${table.toUpperCase()}`) !== undefined;
+  }
+
+  sysBaseTableReach(currentUser: string, table: string, enabledRoles: ReadonlySet<string> | null): 'granted' | 'sensitive' | 'denied' {
+    const engine = this.getSecurityEngine();
+    const user = currentUser.toUpperCase();
+    const name = table.toUpperCase();
+    if (user === 'SYS' || !engine) return 'granted';
+    if (['SELECT', 'READ'].some(privilege => engine.privileges.objectPrivilegeSource(user, privilege, 'SYS', name, enabledRoles) !== null)) return 'granted';
+    if (!engine.privileges.hasSystemPrivilege(user, 'SELECT ANY DICTIONARY', enabledRoles)) return 'denied';
+    return SECURITY_SENSITIVE_SYS_TABLES.has(name) ? 'sensitive' : 'granted';
   }
 
   isDictionaryView(name: string): boolean {

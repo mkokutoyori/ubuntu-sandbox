@@ -1,0 +1,160 @@
+
+Session altered.
+
+
+User created.
+
+
+Grant succeeded.
+
+
+User created.
+
+
+Grant succeeded.
+
+
+User created.
+
+
+Grant succeeded.
+
+
+User created.
+
+
+Grant succeeded.
+
+select count(*) from sys.obj$ where rownum <= 1
+                         *
+ERROR at line 1:
+ORA-00942: table or view "SYS"."OBJ$" does not exist
+Help: https://docs.oracle.com/error-help/db/ora-00942/
+
+
+select count(*) from sys.tab$ where rownum <= 1
+                         *
+ERROR at line 1:
+ORA-00942: table or view "SYS"."TAB$" does not exist
+Help: https://docs.oracle.com/error-help/db/ora-00942/
+
+
+select count(*) from sys.user$ where rownum <= 1
+                         *
+ERROR at line 1:
+ORA-00942: table or view "SYS"."USER$" does not exist
+Help: https://docs.oracle.com/error-help/db/ora-00942/
+
+
+select count(*) from sys.aud$ where rownum <= 1
+                         *
+ERROR at line 1:
+ORA-00942: table or view "SYS"."AUD$" does not exist
+Help: https://docs.oracle.com/error-help/db/ora-00942/
+
+
+explain plan for select * from sys.obj$
+                                   *
+ERROR at line 1:
+ORA-00942: table or view "SYS"."OBJ$" does not exist
+Help: https://docs.oracle.com/error-help/db/ora-00942/
+
+
+select count(*) from sys.user$ where rownum <= 1
+                         *
+ERROR at line 1:
+ORA-41900: missing READ privilege on "SYS"."USER$"
+Help: https://docs.oracle.com/error-help/db/ora-41900/
+
+
+select count(*) from sys.user_history$ where rownum <= 1
+                         *
+ERROR at line 1:
+ORA-41900: missing READ privilege on "SYS"."USER_HISTORY$"
+Help: https://docs.oracle.com/error-help/db/ora-41900/
+
+
+
+Explained.
+
+
+Explained.
+
+select count(*) from sys.obj$ where rownum <= 1
+                         *
+ERROR at line 1:
+ORA-00942: table or view "SYS"."OBJ$" does not exist
+Help: https://docs.oracle.com/error-help/db/ora-00942/
+
+
+select count(*) from sys.col$ where rownum <= 1
+                         *
+ERROR at line 1:
+ORA-00942: table or view "SYS"."COL$" does not exist
+Help: https://docs.oracle.com/error-help/db/ora-00942/
+
+
+select count(*) from sys.user$ where rownum <= 1
+                         *
+ERROR at line 1:
+ORA-00942: table or view "SYS"."USER$" does not exist
+Help: https://docs.oracle.com/error-help/db/ora-00942/
+
+
+select count(*) from sys.obj$ where rownum <= 1
+                         *
+ERROR at line 1:
+ORA-00942: table or view "SYS"."OBJ$" does not exist
+Help: https://docs.oracle.com/error-help/db/ora-00942/
+
+
+select count(*) from sys.ind$ where rownum <= 1
+                         *
+ERROR at line 1:
+ORA-00942: table or view "SYS"."IND$" does not exist
+Help: https://docs.oracle.com/error-help/db/ora-00942/
+
+
+select count(*) from sys.user$ where rownum <= 1
+                         *
+ERROR at line 1:
+ORA-00942: table or view "SYS"."USER$" does not exist
+Help: https://docs.oracle.com/error-help/db/ora-00942/
+
+
+
+  COUNT(*)
+----------
+	 1
+
+1 row selected.
+
+select count(*) from sys.user$ where rownum <= 1
+                         *
+ERROR at line 1:
+ORA-41900: missing READ privilege on "SYS"."USER$"
+Help: https://docs.oracle.com/error-help/db/ora-41900/
+
+
+select count(*) from sys.user_history$ where rownum <= 1
+                         *
+ERROR at line 1:
+ORA-41900: missing READ privilege on "SYS"."USER_HISTORY$"
+Help: https://docs.oracle.com/error-help/db/ora-41900/
+
+
+
+Session altered.
+
+
+User dropped.
+
+
+User dropped.
+
+
+User dropped.
+
+
+User dropped.
+
