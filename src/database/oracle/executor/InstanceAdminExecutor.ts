@@ -149,6 +149,9 @@ export class InstanceAdminExecutor {
       return emptyResult('System altered.');
     }
     if (stmt.action === 'FLUSH') {
+      const target = stmt.parameter?.toUpperCase();
+      if (target === 'BUFFER_CACHE') this.instance.bufferCache.flush();
+      if (target === 'SHARED_POOL') this.instance.flushSharedPool();
       return emptyResult('System altered.');
     }
     if (stmt.action === 'KILL SESSION' || stmt.action === 'DISCONNECT SESSION') {

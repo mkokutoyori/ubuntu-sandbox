@@ -57,6 +57,7 @@ import { InMemoryManager } from './resultcache/InMemoryManager';
 import { LockManager } from './lock/LockManager';
 import { LockActor } from './lock/LockActor';
 import type { OracleStorage } from './OracleStorage';
+import { BufferCache } from './storage/BufferCache';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
 export interface DatabaseIncarnation {
@@ -218,6 +219,7 @@ export class OracleInstance {
   readonly replication = new ReplicationManager();
   readonly flashbackArchive = new FlashbackArchiveManager();
   readonly resultCache = new ResultCacheManager();
+  readonly bufferCache = new BufferCache();
   readonly inMemory = new InMemoryManager();
   readonly lockManager = new LockManager();
   private _lockActor: LockActor | null = null;
@@ -969,6 +971,11 @@ export class OracleInstance {
   getDeviceId(): string { return this._deviceId; }
   private ref() { return { deviceId: this._deviceId, sid: this.config.sid }; }
 
+  flushSharedPool(): void {
+    this.planCache.clear();
+    this.getBus().publish({ topic: 'oracle.instance.shared-pool-flushed', payload: this.ref() });
+  }
+
   /** Centralised state transition — emits oracle.instance.state-changed. */
   private transitionTo(newState: InstanceState): void {
     const oldState = this._state;
@@ -1207,6 +1214,7 @@ export class OracleInstance {
         this.releaseServerProcess(sp);
       }
       this.transitionTo('SHUTDOWN');
+      this.bufferCache.flush();
       this._startupTime = null;
       this._restrictedSession = false;
       this._backgroundProcesses = [];

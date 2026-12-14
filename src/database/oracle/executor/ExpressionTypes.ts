@@ -346,9 +346,8 @@ class ExpressionTyper {
   }
 
   private constantCondition(condition: Expression): boolean | undefined {
-    if (!isConstant(condition)) return undefined;
-    const folded = this.scope.constantValue(condition);
-    return folded === undefined ? undefined : folded.value === true || folded.value === 1;
+    if (condition.type !== 'BinaryExpr' || condition.operator !== '=') return undefined;
+    return this.constantEquality(condition.left, condition.right, false);
   }
 
   private constantEquality(left: Expression, right: Expression, nullsMatch: boolean): boolean | undefined {

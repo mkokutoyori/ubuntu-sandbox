@@ -309,6 +309,35 @@ les cles restantes demandent chacune un evaluateur de plus dans `CalendarExpress
 **Pourquoi ce n'est pas ferme** : le moteur n'a pas de type intervalle (une chaine `n UNIT`) ni de TIMESTAMP
 WITH TIME ZONE autrement que comme chaine `... +hh:mm`.
 
+### [oracle] statistiques : un ROLLBACK n'ecrit pas de redo, et V$STATNAME n'a que les statistiques evaluees
+**Mesure** (Oracle Free 23.26) : `redo size` passe de 14032 a 14820 sur le ROLLBACK d'un INSERT d'une ligne (le
+redo des enregistrements de compensation) ; le simulateur n'ecrit le redo qu'au COMMIT (`noteCommittedRedo`), un
+ROLLBACK laisse `redo size`, `redo entries` et `db block changes` ou ils etaient. V$STATNAME compte 3052 lignes sur
+23.26 ; le simulateur liste les 25 statistiques qu'il evalue (`STATISTICS` et `CLUSTER_STATISTICS` de
+`statistics/SystemStatistics.ts`), si bien que `opened cursors current`, `physical writes`, `bytes sent via SQL*Net
+to client` ou `SQL*Net roundtrips to/from client` n'ont pas de ligne.
+**Pourquoi ce n'est pas ferme** : la taille du redo de compensation n'est pas derivable des enregistrements que
+l'executeur garde (il faudrait le rendu des vecteurs d'annulation appliques, que `renderRedoStream` ne produit pas) ;
+chaque statistique ajoutee demande l'evenement qui la fait bouger, et celles du fil (SQL*Net) relevent d'AUTOTRACE
+(#70), qui les lit en delta.
+
+### [oracle] `ALTER SYSTEM FLUSH` : toute cible est acceptee, et les refus montrent le message interne du parseur
+**Mesure** : `alter system flush zorglub` repond `System altered.` ; `alter system flush` repond `ORA-00900: invalid
+SQL statement: Expected identifier` ; `flush buffer_cache local|global` et `flush global context` sont refuses
+(`ORA-00900 ... Unexpected token`). Seuls BUFFER_CACHE et SHARED_POOL agissent. Sur 23.26 : la liste des cibles est
+celle d'ORA-02000 (`SHARED_POOL/BUFFER_POOL/FLASH_CACHE/SQL_MONITOR/QUERY_HISTORY/BUFFER_CACHE/GLOBAL
+CONTEXT/PASSWORDFILE_METADATA_CACHE`, etoile en colonne 1, un identifiant entre guillemets ne compte pas),
+`BUFFER_POOL` demande `DEFAULT/KEEP/RECYCLE/POOL_2K/.../POOL_32K/ALL`, `LOCAL|GLOBAL` suit BUFFER_CACHE et
+FLASH_CACHE, `flush global` seul est ORA-00921 et `flush global zz` est accepte, un mot de trop est ORA-03049 (ORA-03048
+pour un mot reserve) ; `FLUSH SQL_MONITOR` vide V$SQL_MONITOR, qui ne liste que les instructions surveillees (indice
+`MONITOR`) ; `FLUSH REDO TO x` repond ORA-16445 base ouverte, ORA-00258 montee en NOARCHIVELOG, ORA-00946 sans TO,
+ORA-00921 sans cible, ORA-00922 apres la cible. Le simulateur liste toutes les instructions du cache dans V$SQL_MONITOR.
+Captures dans le carnet de la session (grammar01, monitor03).
+**Pourquoi ce n'est pas ferme** : ORA-03048/03049 et une partie de la liste des cibles sont de la redaction 23ai ;
+la reference est 19.9, injoignable d'ici. Rejouer les captures sur 19.9, puis fermer d'un seul tenant la grammaire,
+les effets (BUFFER_POOL DEFAULT/ALL videraient le cache, toute table etant dans DEFAULT ; SQL_MONITOR une generation
+du moniteur) et FLUSH REDO en ARCHIVELOG.
+
 ### [horloge] le temps de vol des trames s'ajoute a l'horloge de simulation
 **Mesure** : `PathClock.horizon()` est le maximum des arrivees et ne redescend
 jamais ; `schedulerWallClock` et `simulationNowMs` l'ajoutent a l'heure de
@@ -5627,7 +5656,7 @@ Measured on a real 19.0.0.0.0 Enterprise container (image doctorkirk/oracle-19c,
 - [rman-nocatalog] Measured on RMAN 23.26.4, not closed: `report unrecoverable pluggable database <pdb>` is accepted. Done: `list db_unique_name of database|all` works without a catalog and prints the DB Key of the CURRENT incarnation (3 on `ora`, 2 on a container with two incarnations), and the DB Key column of `list incarnation` is the incarnation key without a catalog (probe `probe-rman-db-key-without-catalog-measured-on-rman-23`; the layout with a recovery catalog is unmeasured and keeps the old constant `1`). `list backup ... by backup [summary]` is done (probe `probe-rman-list-backup-by-backup-measured-on-rman-23`). Probe `probe-rman-for-db-unique-name-and-report-unrecoverable-scope-measured-on-rman-23` covers the rest of that batch.
 ## [oracle-19c-wording] Other 23ai texts still present where the target is 19c
 
-ORA-00942, ORA-01722, ORA-00001, ORA-00979 and ORA-30562 now speak 19c (measured on 19.9, probe `oracle-19c-wording-vs-real-oracle`). The rest of the messages measured on Oracle Free 23.26.4 earlier in this campaign have not been re-measured on 19c: the `Help:` line (23ai only) is still printed by some paths, ORA-00932/ORA-01722 typing of CASE/COALESCE/NVL/GREATEST, `AS OF` (ORA-01466) and the SAMPLE caret are listed under `[oracle-expression-typing]`. Replay every older battery with `ORA=ora19 cmp.sh bN` and fix the differences one family at a time.
+ORA-00942, ORA-01722, ORA-00001, ORA-00979 and ORA-30562 now speak 19c (measured on 19.9, probe `oracle-19c-wording-vs-real-oracle`). The rest of the messages measured on Oracle Free 23.26.4 earlier in this campaign have not been re-measured on 19c: the `Help:` line (23ai only) is still printed by some paths, ORA-00932/ORA-01722 typing of CASE/COALESCE/NVL/GREATEST, `AS OF` (ORA-01466) and the SAMPLE caret are listed under `[oracle-expression-typing]`. The statistic catalogue (`statistics/SystemStatistics.ts`: STATISTIC#, CLASS, STAT_ID, DISPLAY_NAME), the one-statement deltas, the redo written at COMMIT, the NOPRINT-only output and the CASE typing that folds only a constant equality were measured on 23.26 (probe `probe-oracle-session-statistics-measured-on-23-26`); the statistic numbers in particular change between releases, so they are the first to replay. Replay every older battery with `ORA=ora19 cmp.sh bN` and fix the differences one family at a time.
 
 - [rman-recover] Measured on RMAN 23.26.4 (container ora, database OPEN, no usable backup; read-only forms), not closed after probes `probe-rman-recover-forms-measured-on-rman-23` and `probe-rman-recover-until-bounds-measured-on-rman-23` (RMAN-20208, RMAN-06555/06556, ORA-01124 of a whole-database recover on an open database): `recover database until sequence <absent>` is `until cancel` in the real SQL text (the simulator maps an absent sequence to the current SCN), the checkpoint of a MOUNTED database after a restore is not modelled (the bound check only runs on an OPEN database), NOREDO on a mounted database is still refused, a tablespace of several online files names which file (only the first is assumed). Also: `restore controlfile|spfile validate` read the autobackup (`starting validation of datafile backup set` ... `piece handle=... tag=...`), and the container prints `datafile N will be created automatically during restore operation` for files created after the last backup.
 

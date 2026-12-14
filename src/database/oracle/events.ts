@@ -11,6 +11,7 @@
  */
 
 import type { InstanceState } from './OracleInstance';
+import type { StatisticIncrements } from './statistics/SystemStatistics';
 
 // ── Identity ───────────────────────────────────────────────────────────
 
@@ -195,6 +196,10 @@ export interface OracleSqlParsedPayload extends OracleSessionRef {
   text: string;
   parsingSchema: string;
   hardParse: boolean;
+}
+
+export interface OracleStatisticsNotedPayload extends OracleSessionRef {
+  increments: StatisticIncrements;
 }
 
 export interface OracleSqlExecutedPayload extends OracleSessionRef {
@@ -665,6 +670,7 @@ export type OracleDomainEvent =
   | { topic: 'oracle.listener.connection-logged';        payload: OracleListenerConnectionLoggedPayload }
   | { topic: 'oracle.instance.parameter-changed';        payload: OracleParameterChangedPayload }
   | { topic: 'oracle.instance.redo-log-switched';        payload: OracleRedoLogSwitchedPayload }
+  | { topic: 'oracle.instance.shared-pool-flushed';      payload: OracleDeviceRef }
   | { topic: 'oracle.archive-log.created';               payload: OracleArchiveLogCreatedPayload }
   | { topic: 'oracle.session.connected';                 payload: OracleSessionConnectedPayload }
   | { topic: 'oracle.session.disconnected';              payload: OracleSessionDisconnectedPayload }
@@ -681,6 +687,7 @@ export type OracleDomainEvent =
   | { topic: 'oracle.lock.event';                        payload: OracleLockEventPayload }
   | { topic: 'oracle.sql.parsed';                        payload: OracleSqlParsedPayload }
   | { topic: 'oracle.sql.executed';                      payload: OracleSqlExecutedPayload }
+  | { topic: 'oracle.statistics.noted';                  payload: OracleStatisticsNotedPayload }
   | { topic: 'oracle.backup.recorded';                   payload: OracleBackupRecordedPayload }
   | { topic: 'oracle.backup.deleted';                    payload: OracleBackupDeletedPayload }
   | { topic: 'oracle.archive-log.deleted';               payload: OracleArchiveLogDeletedPayload }
