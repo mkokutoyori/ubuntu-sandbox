@@ -73,7 +73,7 @@ import { renderDateFormat } from '../functions/dateFormatModel';
 import { binaryFloatingLiteral, binaryFloatingTypeNamed } from '../functions/binaryFloating';
 import { LocatedStatementFailure, locateStatementError } from './ErrorPosition';
 import { dictionaryColumns, relationCatalogOf, relationColumns, type DescribedColumn } from './RelationColumns';
-import { describeObject, type DescribedObject, type DescribedSubprogram } from './DescribeObject';
+import { describeObject, type DescribedArgument, type DescribedObject, type DescribedSubprogram } from './DescribeObject';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { blanksToTabs } from './TerminalTabs';
 import { scanSubstitutions, verifyListing, type ScannedText } from './SqlPlusSubstitution';
@@ -346,6 +346,15 @@ function lastLogonText(timestampTz: string): string {
 
 
 const ERROR_TEXT_WIDTH = 65;
+
+function argumentTable(parameters: readonly DescribedArgument[]): string[] {
+  if (parameters.length === 0) return [];
+  return [
+    ' Argument Name                  Type                    In/Out Default?',
+    ' ------------------------------ ----------------------- ------ --------',
+    ...parameters.map(p => ` ${padToWidth(p.name, 31)}${padToWidth(p.dataType, 24)}${padToWidth(p.mode === 'IN OUT' ? 'IN/OUT' : p.mode, 6)}${p.hasDefault ? ' DEFAULT' : ''}`),
+  ];
+}
 
 function wrapWords(line: string, width: number): string[] {
   const out: string[] = [];
@@ -2004,7 +2013,7 @@ export class SQLPlusSession {
     const line = position ? Math.min(Math.max(Number(position[1]), 1), lines.length) : 1;
     const column = position ? Math.max(Number(position[2]), 1) : 1;
     const echoed = lines[line - 1] ?? '';
-    return [...this.tabbed([echoed]), errorMarker(echoed, Math.min(column - 1, echoed.length)), `ERROR at line ${line}:`, this.wrapErrorMessage(message)];
+    return [...this.displayed([echoed], 'tabbed'), errorMarker(echoed, Math.min(column - 1, echoed.length)), `ERROR at line ${line}:`, this.wrapErrorMessage(message)];
   }
 
   private renderSqlError(sql: string, err: unknown): string[] {
@@ -2030,7 +2039,7 @@ export class SQLPlusSession {
     if (INSTANCE_LIFECYCLE_STATEMENT.test(sql) && !located.parse) return message === ORACLE_ERRORS.ORA_01034 ? ['ERROR:', wrapped] : [wrapped];
     if (SESSION_PARAMETER_STATEMENT.test(sql) && !located.parse && message !== ORACLE_ERRORS.ORA_02248 && message !== ORACLE_ERRORS.ORA_02183 && message !== ORACLE_ERRORS.ORA_02096 && message !== ORACLE_ERRORS.ORA_00922) return ['ERROR:', wrapped];
     return [
-      ...this.tabbed([echoed]),
+      ...this.displayed([echoed], 'tabbed'),
       errorMarker(echoed, Math.min(column - 1, Math.max(0, echoed.length - 1))),
       `ERROR at line ${line}:`,
       wrapped,
@@ -2100,13 +2109,7 @@ export class SQLPlusSession {
     this.storeNewValues(result, renderer);
     const lines = renderer.render(this.relabelBindColumns(result));
     const padded = lines.map(line => (line === '' ? line : line.padEnd(this.settings.linesize)));
-    const screen = this.tabbed(this.settings.trimout ? lines.map(line => line.replace(TRAILING_BLANKS, '')) : padded);
-    if (this.spool !== null) {
-      screen.forEach((line, index) => {
-        if (line !== padded[index]) this.spoolRenderings.push({ screen: line, spooled: padded[index] });
-      });
-    }
-    return screen;
+    return this.displayed(padded, 'tabbed');
   }
 
   private storeNewValues(result: ResultSet, renderer: QueryResultRenderer): void {
@@ -2680,6 +2683,17 @@ export class SQLPlusSession {
     return this.singleCharacterOption(value, option) ?? unquoted(value);
   }
 
+  private displayed(lines: readonly string[], layout: 'tabbed' | 'blanks'): string[] {
+    const trimmed = this.settings.trimout ? lines.map(line => line.replace(TRAILING_BLANKS, '')) : [...lines];
+    const screen = layout === 'tabbed' ? this.tabbed(trimmed) : trimmed;
+    if (this.spool !== null) {
+      screen.forEach((line, index) => {
+        if (line !== lines[index]) this.spoolRenderings.push({ screen: line, spooled: lines[index] });
+      });
+    }
+    return screen;
+  }
+
   private tabbed(lines: readonly string[]): string[] {
     return this.settings.tab ? lines.map(blanksToTabs) : [...lines];
   }
@@ -2917,15 +2931,9 @@ export class SQLPlusSession {
       output.push(m.kind === 'FUNCTION'
         ? `FUNCTION ${m.name} RETURNS ${m.returnType ?? 'VARCHAR2'}`
         : `PROCEDURE ${m.name}`);
-      if (m.parameters.length > 0) {
-        output.push(' Argument Name                  Type                    In/Out Default?');
-        output.push(' ------------------------------ ----------------------- ------ --------');
-        for (const p of m.parameters) {
-          output.push(` ${padToWidth(p.name, 31)}${padToWidth(p.dataType, 24)}${padToWidth(p.mode === 'IN OUT' ? 'IN/OUT' : p.mode, 7)}${p.hasDefault ? 'DEFAULT' : ''}`);
-        }
-      }
+      output.push(...argumentTable(m.parameters));
     }
-    return { output: [...this.tabbed(output), ''], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+    return { output: [...this.displayed(output, 'tabbed'), ''], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
   }
 
   /** Render the procedure/function/package spec in SQL*Plus DESC format. */
@@ -2940,15 +2948,8 @@ export class SQLPlusSession {
     } else {
       output.push(`${unit.type} ${unit.name}`);
     }
-    if (unit.parameters.length > 0) {
-      output.push(` Argument Name                  Type                    In/Out Default?`);
-      output.push(` ------------------------------ ----------------------- ------ --------`);
-      for (const p of unit.parameters) {
-        const dflt = p.hasDefault ? 'DEFAULT' : '';
-        output.push(` ${padToWidth(p.name, 31)}${padToWidth(p.dataType, 24)}${padToWidth(p.mode === 'IN OUT' ? 'IN/OUT' : p.mode, 7)}${dflt}`);
-      }
-    }
-    return { output: [...this.tabbed(output), ''], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+    output.push(...argumentTable(unit.parameters));
+    return { output: [...this.displayed(output, 'tabbed'), ''], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
   }
 
   /** Render a column list in classic SQL*Plus DESCRIBE format. */
@@ -2982,7 +2983,7 @@ export class SQLPlusSession {
       output.push(`${prefix}${padToWidth(col.name, shownNameWidth + 1)}${padToWidth(nullable, 9)}${typeLines[0]}`);
       for (const continuation of typeLines.slice(1)) output.push(`${prefix.replace(/\S/g, ' ')}${' '.repeat(shownNameWidth + 1 + 9)}${continuation}`);
     }
-    return { output: [...this.tabbed(output), ''], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+    return { output: [...this.displayed(output, 'tabbed'), ''], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
   }
 
   // ── CONNECT ──────────────────────────────────────────────────────
@@ -3524,7 +3525,7 @@ export class SQLPlusSession {
     const range = selector === '' ? { first: 0, last: lines.length - 1 } : bufferLineRange(selector, lines.length, this.editLine);
     if ('refusal' in range) return reply([range.refusal]);
     this.editLine = range.last;
-    return reply(lines.slice(range.first, range.last + 1).map((_, offset) => this.showBufferLine(lines, range.first + offset)));
+    return reply(this.displayed(lines.slice(range.first, range.last + 1).map((_, offset) => this.showBufferLine(lines, range.first + offset)), 'blanks'));
   }
 
   private changeBufferLine(spec: string): SQLPlusResult {
@@ -3539,7 +3540,7 @@ export class SQLPlusSession {
     if (from === '' || at < 0) return reply(['SP2-0023: String not found.']);
     lines[this.editLine] = lines[this.editLine].slice(0, at) + to + lines[this.editLine].slice(at + from.length);
     this.lastStatement = lines.join('\n');
-    return reply([this.showBufferLine(lines, this.editLine)]);
+    return reply(this.displayed([this.showBufferLine(lines, this.editLine)], 'blanks'));
   }
 
   private appendToBufferLine(text: string): SQLPlusResult {
@@ -3548,7 +3549,7 @@ export class SQLPlusSession {
     if (lines.length === 0) return reply([ORACLE_ERRORS.SP2_0223]);
     lines[this.editLine] += text;
     this.lastStatement = lines.join('\n');
-    return reply([this.showBufferLine(lines, this.editLine)]);
+    return reply(this.displayed([this.showBufferLine(lines, this.editLine)], 'blanks'));
   }
 
   private inputBufferLine(text: string): SQLPlusResult {

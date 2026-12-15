@@ -1,0 +1,66 @@
+
+Procedure created.
+
+
+Package created.
+
+update dual set dummy =
+                       *
+ERROR at line 1:
+ORA-00936: missing expression
+Help: https://docs.oracle.com/error-help/db/ora-00936/
+
+
+  1* update dual set dummy =
+where
+       *
+ERROR at line 3:
+ORA-00936: missing expression
+Help: https://docs.oracle.com/error-help/db/ora-00936/
+
+
+  1  select 1
+  2  from dual
+  3* where
+PROCEDURE p81
+ Argument Name			Type			In/Out Default?
+ ------------------------------ ----------------------- ------ --------
+ A				NUMBER			IN
+ B				VARCHAR2		OUT
+ C				DATE			IN/OUT
+ D				NUMBER			IN     DEFAULT
+
+PROCEDURE PP
+ Argument Name			Type			In/Out Default?
+ ------------------------------ ----------------------- ------ --------
+ X				NUMBER			IN     DEFAULT
+ Y				NUMBER			OUT
+
+update dual set dummy = 
+                       *
+ERROR at line 1:
+ORA-00936: missing expression
+Help: https://docs.oracle.com/error-help/db/ora-00936/ 
+
+
+  1* update dual set dummy = 
+PROCEDURE p81
+ Argument Name			Type			In/Out Default?
+ ------------------------------ ----------------------- ------ --------
+ A				NUMBER			IN    
+ B				VARCHAR2		OUT   
+ C				DATE			IN/OUT
+ D				NUMBER			IN     DEFAULT
+
+PROCEDURE PP
+ Argument Name			Type			In/Out Default?
+ ------------------------------ ----------------------- ------ --------
+ X				NUMBER			IN     DEFAULT
+ Y				NUMBER			OUT   
+
+
+Package dropped.
+
+
+Procedure dropped.
+
