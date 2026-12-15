@@ -13,8 +13,6 @@ const ANSI = /\x1b\[[0-9;]*m/g;
 function promptOf(record: TutorialRecord): string {
   const { step } = record;
   const host = step.device.toLowerCase();
-  if (step.kind === 'sql') return 'SQL> ';
-  if (step.kind === 'rman') return 'RMAN> ';
   if (step.kind === 'powershell') return `PS C:\\Users\\${step.user ?? 'Administrator'}> `;
   return step.user === 'oracle' ? `[oracle@${host} ~]$ ` : `[root@${host} ~]# `;
 }
@@ -57,8 +55,8 @@ export function renderStep(record: TutorialRecord, variables: Readonly<Record<st
   if (record.step.kind === 'shell' || record.step.kind === 'powershell') {
     return [opening, ...record.parts.flatMap((part) => shellLines(record, part, prompt, variables)), '```'].join('\n');
   }
-  const shownInput = record.step.input.split('\n').map((line) => `${prompt}${substitute(line, variables)}`);
-  return [opening, ...shownInput, ...cut(squeeze(record.output), record.step.head, record.step.tail), '```'].join('\n');
+  const transcript = record.parts.flatMap((part) => [`${part.prompt ?? prompt}${substitute(part.command, variables)}`, ...cut(part.output === '' ? [] : part.output.split('\n'), record.step.head, record.step.tail)]);
+  return [opening, ...squeeze(transcript.join('\n')), '```'].join('\n');
 }
 
 export function renderTutorial(template: string, run: TutorialRun, options: RenderOptions = {}): string {

@@ -7,6 +7,9 @@ const ORA = HOSTS.oracle.device;
 const { root, oracle, sql } = oracleStepBuilders(ORA);
 const WIDE_PAGE = 'SET LINESIZE 100 PAGESIZE 50';
 
+const ARCHIVE_DIR = `${ORACLE_CONFIG.BASE}/archivelog`;
+const LOG_GROUPS = 'SELECT group#, sequence#, members, bytes/1024/1024 AS mo, status, archived FROM v$log ORDER BY group#;';
+
 const ANIMALS_WITH_SPECIES = 'SELECT a.nom, e.nom AS espece, a.statut FROM refuge.animaux a JOIN refuge.especes e ON e.espece_id = a.espece_id ORDER BY a.animal_id;';
 
 export const PART_ONE_STEPS: readonly TutorialStep[] = [
@@ -28,4 +31,13 @@ export const PART_ONE_STEPS: readonly TutorialStep[] = [
   oracle('ch3-dbs', ORA, 'ls $ORACLE_HOME/dbs', [/initORCL\.ora/, /orapwORCL/, /spfileORCL\.ora/]),
   sql('ch3-spfile', 'SHOW PARAMETER spfile', [/^spfile\s+string\s+\/u01\/app\/oracle\/product\/19c\/db$/m, /^\s{49}home_1\/dbs\/spfileORCL\.ora$/m]),
   sql('ch3-demarrage-trois-temps', 'SHUTDOWN IMMEDIATE\nSTARTUP NOMOUNT\nSELECT status FROM v$instance;\nALTER DATABASE MOUNT;\nSELECT status FROM v$instance;\nALTER DATABASE OPEN;\nSELECT status FROM v$instance;', [/Database closed\.\nDatabase dismounted\.\nORACLE instance shut down\./, /^STARTED$/m, /^MOUNTED$/m, /^OPEN$/m]),
+
+  sql('ch4-v-log', LOG_GROUPS, [/^\s+\d\s+\d+\s+1\s+\d+ CURRENT\s+NO$/m]),
+  sql('ch4-switch', 'ALTER SYSTEM SWITCH LOGFILE;\nSELECT group#, sequence#, status FROM v$log ORDER BY group#;', [/^System altered\.$/m, /^\s+\d\s+\d+ ACTIVE$/m, /^\s+\d\s+\d+ CURRENT$/m]),
+  sql('ch4-archive-log-list-avant', 'ARCHIVE LOG LIST', [/^Database log mode\s+No Archive Mode$/m, /^Automatic archival\s+Disabled$/m], { forbids: [/^Next log sequence/m] }),
+  sql('ch4-passage-archivelog', 'SHUTDOWN IMMEDIATE\nSTARTUP MOUNT\nALTER DATABASE ARCHIVELOG;\nALTER DATABASE OPEN;', [/^Database mounted\.$/m, /^Database altered\.\n(?:.*\n)+Database altered\.$/m]),
+  sql('ch4-archive-log-list-apres', 'ARCHIVE LOG LIST', [/^Database log mode\s+Archive Mode$/m, /^Automatic archival\s+Enabled$/m, new RegExp(`^Archive destination\\s+${ARCHIVE_DIR}$`, 'm'), /^Next log sequence to archive\s+\d+$/m]),
+  sql('ch4-premiere-archive', 'ALTER SYSTEM SWITCH LOGFILE;\nCOLUMN name FORMAT a50\nSELECT sequence#, name FROM v$archived_log;\nSELECT group#, sequence#, status, archived FROM v$log ORDER BY group#;', [new RegExp(`^\\s+\\d+ ${ARCHIVE_DIR}/1_\\d+_\\d+\\.dbf$`, 'm'), /^\s+\d\s+\d+ ACTIVE\s+YES$/m, /^\s+\d\s+\d+ CURRENT\s+NO$/m]),
+  sql('ch4-format', 'SHOW PARAMETER log_archive_format', [/^log_archive_format\s+string\s+%t_%s_%r\.dbf$/m]),
+  oracle('ch4-ls-archives', ORA, `ls -l ${ARCHIVE_DIR}`, [/^-rw-r----- 1 oracle oinstall\s+\d+ .+ 1_\d+_\d+\.dbf$/m]),
 ];

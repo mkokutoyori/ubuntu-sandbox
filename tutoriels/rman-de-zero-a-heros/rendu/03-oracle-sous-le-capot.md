@@ -25,11 +25,11 @@ Les processus de l'instance sont visibles comme n'importe quel programme Linux. 
 
 ```console
 [oracle@srv-ora ~]$ ps -ef | grep -E "ora_(pmon|smon|dbw0|lgwr|ckpt)" | grep -v grep
-oracle        44       1  0 13:10 ?        00:00:00 ora_pmon_ORCL
-oracle        45       1  0 13:10 ?        00:00:00 ora_smon_ORCL
-oracle        46       1  0 13:10 ?        00:00:00 ora_dbw0_ORCL
-oracle        47       1  0 13:10 ?        00:00:00 ora_lgwr_ORCL
-oracle        48       1  0 13:10 ?        00:00:00 ora_ckpt_ORCL
+oracle        44       1  0 14:35 ?        00:00:00 ora_pmon_ORCL
+oracle        45       1  0 14:35 ?        00:00:00 ora_smon_ORCL
+oracle        46       1  0 14:35 ?        00:00:00 ora_dbw0_ORCL
+oracle        47       1  0 14:35 ?        00:00:00 ora_lgwr_ORCL
+oracle        48       1  0 14:35 ?        00:00:00 ora_ckpt_ORCL
 ```
 
 Leur nom suit toujours la même règle : `ora_`, puis le nom du processus, puis le nom de l'instance (`ORCL`, notre fameux `ORACLE_SID`). Voici le rôle de chacun :
@@ -51,10 +51,12 @@ La zone de mémoire partagée de l'instance s'appelle la **SGA** (*System Global
 ```sqlplus
 SQL> COLUMN host_name FORMAT a20
 SQL> SELECT instance_name, status, host_name FROM v$instance;
-SQL> SHOW SGA
+
 INSTANCE_NAME    STATUS       HOST_NAME
 ---------------- ------------ --------------------
 ORCL             OPEN         srv-ora
+
+SQL> SHOW SGA
 
 Total System Global Area  446693376 bytes
 Fixed Size                  2097152 bytes
@@ -86,6 +88,7 @@ SQL> SET LINESIZE 100 PAGESIZE 50
 SQL> COLUMN tablespace_name FORMAT a15
 SQL> COLUMN file_name FORMAT a45
 SQL> SELECT file_id, tablespace_name, file_name, bytes/1024/1024 AS mo FROM dba_data_files ORDER BY file_id;
+
    FILE_ID TABLESPACE_NAME FILE_NAME                                             MO
 ---------- --------------- --------------------------------------------- ----------
          1 SYSTEM          /u01/app/oracle/oradata/ORCL/system01.dbf            800
@@ -107,8 +110,7 @@ Et un sixième tablespace se cache dans la liste complète :
 
 ```sqlplus
 SQL> SELECT tablespace_name, contents FROM dba_tablespaces;
-SQL> COLUMN name FORMAT a45
-SQL> SELECT name FROM v$tempfile;
+
 TABLESPACE_NAME                CONTENTS
 ------------------------------ ---------------------
 SYSTEM                         PERMANENT
@@ -119,6 +121,9 @@ TEMP                           TEMPORARY
 REFUGE_DATA                    PERMANENT
 
 6 rows selected.
+
+SQL> COLUMN name FORMAT a45
+SQL> SELECT name FROM v$tempfile;
 
 NAME
 ---------------------------------------------
@@ -141,6 +146,7 @@ Sans fichier de contrôle, Oracle ne sait même plus quels fichiers composent la
 ```sqlplus
 SQL> COLUMN name FORMAT a45
 SQL> SELECT name FROM v$controlfile;
+
 NAME
 ---------------------------------------------
 /u01/app/oracle/oradata/ORCL/control01.ctl
@@ -156,6 +162,7 @@ Les **fichiers de journalisation** (*redo log files*) gardent la trace de toutes
 ```sqlplus
 SQL> COLUMN member FORMAT a45
 SQL> SELECT group#, member FROM v$logfile ORDER BY group#;
+
     GROUP# MEMBER
 ---------- ---------------------------------------------
          1 /u01/app/oracle/oradata/ORCL/redo01.log
@@ -178,6 +185,7 @@ initORCL.ora  orapwORCL  spfileORCL.ora
 
 ```sqlplus
 SQL> SHOW PARAMETER spfile
+
 NAME                                 TYPE        VALUE
 ------------------------------------ ----------- ------------------------------
 spfile                               string      /u01/app/oracle/product/19c/db
@@ -223,15 +231,10 @@ Essayons ! Nous allons arrêter la base, puis la redémarrer étape par étape e
 
 ```sqlplus
 SQL> SHUTDOWN IMMEDIATE
-SQL> STARTUP NOMOUNT
-SQL> SELECT status FROM v$instance;
-SQL> ALTER DATABASE MOUNT;
-SQL> SELECT status FROM v$instance;
-SQL> ALTER DATABASE OPEN;
-SQL> SELECT status FROM v$instance;
 Database closed.
 Database dismounted.
 ORACLE instance shut down.
+SQL> STARTUP NOMOUNT
 ORACLE instance started.
 
 Total System Global Area  446693376 bytes
@@ -239,18 +242,27 @@ Fixed Size                  2097152 bytes
 Variable Size             167772160 bytes
 Database Buffers          268435456 bytes
 Redo Buffers                8388608 bytes
+SQL> SELECT status FROM v$instance;
 
 STATUS
 ------------
 STARTED
 
+SQL> ALTER DATABASE MOUNT;
+
 Database altered.
+
+SQL> SELECT status FROM v$instance;
 
 STATUS
 ------------
 MOUNTED
 
+SQL> ALTER DATABASE OPEN;
+
 Database altered.
+
+SQL> SELECT status FROM v$instance;
 
 STATUS
 ------------
