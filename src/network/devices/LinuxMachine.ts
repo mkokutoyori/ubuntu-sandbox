@@ -63,6 +63,7 @@ import { findHostByAddress } from './linux/network/HostLookup';
 import { GAI_CONF_PATH, parseGaiConf } from './linux/network/GaiConf';
 import { GLIBC_POLICY, type DestinationPolicy } from '../layers/internet/DestinationSelection';
 import { LinuxNginxService } from './linux/http/nginx/LinuxNginxService';
+import { LinuxTftpdService } from './linux/tftp/LinuxTftpdService';
 import { LinuxVsftpdService } from './linux/ftp/LinuxVsftpdService';
 import { LinuxRadvdService, type RadvdPortView, RADVD_CONFIG_PATH } from './linux/radvd/LinuxRadvdService';
 import { LinuxNfsService, EXPORTS_PATH, DEBIAN_EXPORTS_FILE } from './linux/nfs/LinuxNfsService';
@@ -916,6 +917,7 @@ export abstract class LinuxMachine extends EndHost
     this.initRadvd();
     this.initSnmptrapd();
     this.initSnmpd();
+    this.initTftpd();
     seedMacchangerLists(this.executor.vfs);
     seedWireGuardTools(this.executor.vfs);
     this.initApache();
@@ -2397,6 +2399,32 @@ export abstract class LinuxMachine extends EndHost
     const bus = this.getBus();
     bus.subscribeWhere('host.link.state-changed', (p) => p.deviceId === this.id, (event) => service.linkChanged(event.payload.iface));
     bus.subscribeWhere('host.address.changed', (p) => p.deviceId === this.id, (event) => service.linkChanged(event.payload.iface));
+  }
+
+  tftpdService: LinuxTftpdService | null = null;
+
+  private initTftpd(): void {
+    const executor = this.executor;
+    const service = new LinuxTftpdService({
+      vfs: executor.vfs,
+      endpoint: this,
+      readFile: (path) => executor.readFile(path),
+      account: (username) => {
+        const entry = executor.userMgr.getUser(username);
+        return entry ? { uid: entry.uid, gid: entry.gid, home: entry.home } : null;
+      },
+      groupsOf: (username) => executor.userMgr.getUserGroups(username).map((g) => g.gid),
+    });
+    this.tftpdService = service;
+    executor.serviceMgr.registerConfigCheck('tftpd-hpa', () => ({ ok: true }), { checksOnReload: false });
+    executor.serviceMgr.onLifecycle((event, name) => {
+      if (name !== 'tftpd-hpa') return;
+      if (event === 'start' || event === 'restart') {
+        service.stop();
+        const started = service.start();
+        if (!started.ok) executor.serviceMgr.markFailed('tftpd-hpa', started.error ?? 'in.tftpd failed to start');
+      } else if (event === 'stop') service.stop();
+    });
   }
 
   snmpdService: LinuxSnmpdService | null = null;

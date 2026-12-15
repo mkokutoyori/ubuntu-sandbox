@@ -34,6 +34,7 @@ export interface TftpServerConfig {
   readonly eventBus?: IEventBus;
   readonly timeoutMs?: number;
   readonly maxRetries?: number;
+  readonly createFiles?: boolean;
 }
 
 /** One in-flight transfer's send/retry/close plumbing — shared shape for both RRQ and WRQ service loops. */
@@ -188,6 +189,12 @@ export class TftpServer {
     const transferId = randomTftpTransferId();
     const path = joinRoot(this.rootPath, req.filename);
     const localPort = this.host.allocateEphemeralPort();
+    if (this.config.createFiles === false && !this.config.fs.readFile(path).ok) {
+      const err = encodeTftpPacket({ opcode: 'ERROR', code: 1, message: TFTP_ERROR_MESSAGES[1] });
+      this.host.sendUdpDatagramTo(clientIP, clientPort, localPort, err, err.length);
+      this.emitFailed(transferId, req.filename, 'wrq', 1, TFTP_ERROR_MESSAGES[1]);
+      return;
+    }
     this.emitStarted(transferId, req.filename, 'wrq');
 
     const negotiated = negotiateOptions(req.options);
