@@ -1,0 +1,42 @@
+
+'Q83
+----
+q83a
+
+'Q83
+----
+q83b
+
+'Q83
+----
+q83c
+
+'Q83
+----
+q83d
+
+'Q83
+----
+q83e
+
+'Q83
+----
+q83i
+
+SQL_ID        HASH_VALUE SQL_TEXT                                        LEN         NL        FNL       FTAB
+------------- ---------- ---------------------------------------- ---------- ---------- ---------- ----------
+f0tr10s4bbnb0  146133344 [   select 'q83e' from dual]                     26          0          0          0
+5pg0zc5b3y2cs 1446971800 [SELECT 'q83d' FROM DUAL]                        23          0          0          0
+5n074ds8vyub9  297757033 [select 'q83a' from dual]                        23          0          0          0
+gy0hsg4rruyjh  796752432 [select 'q83b' from dual ]                       24          0          0          0
+323s2mn0ttthf   27059726 [select 'q83c'   from dual]                      25          0         14          0
+c92n7rzzbk8p5 4273545893 [select 'q83i' from dual]                        23          0          0          7
+
+SQL_ID        HASH_VALUE EXECUTIONS VERSION_COUNT
+------------- ---------- ---------- -------------
+f0tr10s4bbnb0  146133344          1             1
+5pg0zc5b3y2cs 1446971800          1             1
+5n074ds8vyub9  297757033          1             1
+gy0hsg4rruyjh  796752432          1             1
+323s2mn0ttthf   27059726          1             1
+c92n7rzzbk8p5 4273545893          1             1

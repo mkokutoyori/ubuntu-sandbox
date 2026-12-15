@@ -11,7 +11,7 @@ import { registerView } from './registry';
 registerView({
   name: 'V$TEMPSEG_USAGE',
   comment: 'Temp segment usage per session',
-  query({ runtime }) {
+  query({ runtime, catalog }) {
     const active = [...runtime.sessions.values()].filter(s => s.status === 'ACTIVE');
     return queryResult(
       [
@@ -30,7 +30,7 @@ registerView({
       ],
       active.map(s => [
         s.username, s.username, 0, s.sid, '00', 0,
-        s.lastSqlId ?? null as unknown as string,
+        catalog.getSecurityEngine()?.sessions.latestSqlId(s.sid) ?? null as unknown as string,
         'TEMP', 'TEMPORARY', 'SORT', 1, 128,
       ])
     );

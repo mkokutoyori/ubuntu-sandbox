@@ -8,8 +8,9 @@
  */
 
 import { queryResult } from '../../engine/executor/ResultSet';
-import { oracleVarchar2, oracleNumber } from '../../engine/catalog/DataType';
+import { oracleVarchar2, oracleNumber, oracleClob } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
+import { firstThousandSqlText } from './sqlId';
 
 registerView({
   name: 'V$SQL',
@@ -18,7 +19,11 @@ registerView({
     return queryResult(
       [
         { name: 'SQL_ID', dataType: oracleVarchar2(13) },
+        { name: 'HASH_VALUE', dataType: oracleNumber() },
+        { name: 'COMMAND_TYPE', dataType: oracleNumber() },
         { name: 'SQL_TEXT', dataType: oracleVarchar2(1000) },
+        { name: 'SQL_FULLTEXT', dataType: oracleClob() },
+        { name: 'PARSE_CALLS', dataType: oracleNumber(20) },
         { name: 'EXECUTIONS', dataType: oracleNumber(20) },
         { name: 'ELAPSED_TIME', dataType: oracleNumber(20) },
         { name: 'CPU_TIME', dataType: oracleNumber(20) },
@@ -29,7 +34,7 @@ registerView({
         { name: 'FIRST_LOAD_TIME', dataType: oracleVarchar2(19) },
       ],
       [...runtime.sqlCache.values()].map(s => [
-        s.sqlId, s.text, s.executions, s.elapsedMicros, s.cpuMicros,
+        s.sqlId, s.hashValue, s.commandType, firstThousandSqlText(s.text), s.text, s.parseCalls, s.executions, s.elapsedMicros, s.cpuMicros,
         s.bufferGets, s.diskReads, s.rowsProcessed,
         s.parsingSchema, new Date(s.firstLoadTime).toISOString().slice(0, 19),
       ])

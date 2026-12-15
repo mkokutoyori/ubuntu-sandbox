@@ -438,19 +438,10 @@ export class OracleParser extends BaseParser {
 
         const assignments: import('../engine/parser/ASTNode').Assignment[] = [];
         do {
-          // Parse qualified column: t.col = s.col or col = value
-          let colName: string;
-          let qualifier: string | undefined;
-          const id1 = this.expectIdentifier();
-          if (this.match(TokenType.DOT)) {
-            qualifier = id1;
-            colName = this.expectIdentifier();
-          } else {
-            colName = id1;
-          }
+          const target = this.parseAssignmentTarget();
           this.expect(TokenType.COMPARISON_OP, '=');
           const value = this.parseExpression();
-          assignments.push({ type: 'Assignment', position: pos, column: colName, qualifier, value });
+          assignments.push({ type: 'Assignment', ...target, value });
         } while (this.match(TokenType.COMMA));
 
         let matchedWhere: Expression | undefined;
@@ -466,11 +457,8 @@ export class OracleParser extends BaseParser {
         this.expectKeyword('THEN');
         this.expectKeyword('INSERT');
 
-        const columns: string[] = [];
-        if (this.match(TokenType.LPAREN)) {
-          do { columns.push(this.expectIdentifier()); } while (this.match(TokenType.COMMA));
-          this.expect(TokenType.RPAREN);
-        }
+        const columnTargets = this.match(TokenType.LPAREN) ? this.parseColumnTargets() : [];
+        const columns = columnTargets.map(target => target.column);
 
         this.expectKeyword('VALUES');
         this.expect(TokenType.LPAREN);
@@ -480,7 +468,7 @@ export class OracleParser extends BaseParser {
 
         let insertWhere: Expression | undefined;
         if (this.matchKeyword('WHERE')) insertWhere = this.parseExpression();
-        whenNotMatched = { columns, values, where: insertWhere };
+        whenNotMatched = { columns, columnTargets, values, where: insertWhere };
       }
     }
 

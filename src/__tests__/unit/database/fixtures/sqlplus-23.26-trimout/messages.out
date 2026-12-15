@@ -1,0 +1,17 @@
+Usage: WHENEVER SQLERROR
+     { CONTINUE  [ COMMIT | ROLLBACK | NONE ]
+     | EXIT  [ SUCCESS | FAILURE | WARNING | n | <variable> | :<bindvariable> ] 
+             [ COMMIT | ROLLBACK ] }
+update dual set dummy =
+                       *
+ERROR at line 1:
+ORA-00936: missing expression
+Help: https://docs.oracle.com/error-help/db/ora-00936/
+
+
+  1* update dual set dummy =
+Usage: WHENEVER SQLERROR
+     { CONTINUE  [ COMMIT | ROLLBACK | NONE ]
+     | EXIT  [ SUCCESS | FAILURE | WARNING | n | <variable> | :<bindvariable> ] 
+             [ COMMIT | ROLLBACK ] }
+  1* update dual set dummy = 

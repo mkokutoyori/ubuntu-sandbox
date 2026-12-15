@@ -16,6 +16,7 @@ import type { TimeZone } from '@/network/core/time/TimeZone';
 
 import type { FunctionCallExpr, Expression } from '../../engine/parser/ASTNode';
 import { OracleError } from '../../engine/types/DatabaseError';
+import { PlsqlException } from '../plsql/PlsqlException';
 import { invalidNumber, oracleFailure } from '../OracleFailure';
 import type { CellValue, StorageRow, ColumnMeta as StorageColMeta } from '../../engine/storage/BaseStorage';
 import type { ExecutionContext } from '../../engine/executor/BaseExecutor';
@@ -45,13 +46,18 @@ export { coerceDate, formatDate };
 export interface ScalarFunctionHost {
   evaluateExpression(expr: Expression, row: StorageRow, columns: StorageColMeta[]): CellValue;
   expressionType(expr: Expression, columns: StorageColMeta[]): ColumnDataType;
+  dateText(value: string | Date): string;
   compareValues(a: CellValue, b: CellValue): number;
   getMetadataDDL(args: CellValue[]): CellValue;
+  schemaExists(name: string): boolean;
+  objectVisible(qualifier: string | null, name: string): boolean;
+  getMetadataDependentDDL(args: CellValue[]): CellValue;
   getContext(): ExecutionContext;
   serverZone(): TimeZone | null;
   clockText(): { sysdate: string; systimestamp: string };
   /** Optional SQL→PL/SQL bridge for stored functions (SELECT pkg.fn(…)). */
-  callStoredFunction?(qualifiedName: string, args: CellValue[]): { handled: boolean; value: CellValue };
+  callStoredFunction?(qualifiedName: string, args: CellValue[], argNames?: (string | null)[]): { handled: boolean; value: CellValue };
+  constructType?(qualifiedName: string, args: CellValue[]): CellValue | undefined;
   /** Read a BFILE's host content (directory + filename); null when the file is absent. */
   readBfile?(directory: string, filename: string): string | null;
   currentScn(): number;
@@ -91,6 +97,8 @@ const NUMERIC_ARGUMENTS: Readonly<Record<string, readonly number[]>> = {
 export const CONVERSION_ERROR_CODES: ReadonlySet<number> = new Set([1722, 1830, 1839, 1840, 1841, 1843, 1847, 1848, 1858, 1861, 1873, 1876, 1877, 1878, 1880, 1881, 1882, 1883, 1884]);
 
 const USERENV_ACCOUNT_IDS: Record<string, string> = { SESSION_USERID: 'SESSION_USER', CURRENT_USERID: 'CURRENT_USER', CURRENT_SCHEMAID: 'CURRENT_SCHEMA' };
+
+const DATE_AS_TEXT_FUNCTIONS: ReadonlySet<string> = new Set(['LENGTH', 'LENGTHB', 'SUBSTR', 'UPPER', 'LOWER', 'INITCAP', 'LPAD', 'RPAD', 'CONCAT', 'INSTR', 'LTRIM', 'RTRIM', 'TRIM', 'REPLACE', 'TRANSLATE', 'ASCII']);
 
 export class ScalarFunctionEvaluator {
   constructor(private readonly host: ScalarFunctionHost) {}
@@ -139,7 +147,7 @@ export class ScalarFunctionEvaluator {
     for (const index of NUMERIC_ARGUMENTS[name] ?? []) {
       const value = args[index];
       if (typeof value !== 'string') continue;
-      if ((name === 'ROUND' || name === 'TRUNC') && (args[0] instanceof Date || (typeof args[0] === 'string' && this.wallDate(args[0]) != null))) continue;
+      if ((name === 'ROUND' || name === 'TRUNC') && (args[0] == null || args[0] instanceof Date || (typeof args[0] === 'string' && this.wallDate(args[0]) != null))) continue;
       const trimmed = value.trim();
       if (trimmed === '' || !Number.isFinite(Number(trimmed))) this.atArgument(expr, index, () => { throw invalidNumber(); });
     }
@@ -166,7 +174,10 @@ export class ScalarFunctionEvaluator {
 
   private evaluateCall(expr: FunctionCallExpr, row: StorageRow, columns: StorageColMeta[]): CellValue {
     const name = expr.name.toUpperCase();
-    const args = expr.args.map(a => this.host.evaluateExpression(a, row, columns));
+    const evaluated = expr.args.map(a => this.host.evaluateExpression(a, row, columns));
+    const args = expr.schema === undefined && DATE_AS_TEXT_FUNCTIONS.has(name)
+      ? evaluated.map((value, index) => ((typeof value === 'string' || value instanceof Date) && this.host.expressionType(expr.args[index], columns).baseType === 'DATE' ? this.host.dateText(value) : value))
+      : evaluated;
 
     // A qualified name (PKG.FN) only matches built-in package members; plain
     // scalar builtins must not shadow it (SELECT NO_PKG.UPPER(...) is 904).
@@ -176,7 +187,7 @@ export class ScalarFunctionEvaluator {
     if (qualifier && !BUILTIN_PACKAGES.has(qualifier)) {
       const packaged = this.registry.resolve(name, qualifier);
       if (packaged !== undefined) return this.atFunction(expr, () => packaged(args, this.functionContext()));
-      return this.resolveNonBuiltin(`${qualifier}.${name}`, args);
+      return this.resolveNonBuiltin(`${qualifier}.${name}`, args, expr);
     }
 
     const extraArgument = firstExtraArgument(name, args.length);
@@ -194,8 +205,9 @@ export class ScalarFunctionEvaluator {
 
     if (name === 'DUMP' && args[0] != null && this.host.expressionType(expr.args[0], columns)?.baseType === 'DATE') {
       const instant = this.wallDate(args[0]);
-      if (instant !== null) return dumpDate(instant, expr.args[0].type === 'Identifier');
+      if (instant !== null) return dumpDate(instant, expr.args[0].type === 'Identifier' && !/^(?:SYSDATE|CURRENT_DATE)$/i.test(expr.args[0].name));
     }
+    if (name === 'VSIZE' && args[0] != null && this.host.expressionType(expr.args[0], columns)?.baseType === 'DATE') return 7;
 
     switch (name) {
       // Numeric functions
@@ -483,6 +495,11 @@ export class ScalarFunctionEvaluator {
         return null;
       }
 
+      case 'GET_DEPENDENT_DDL': {
+        if (expr.schema?.toUpperCase() === 'DBMS_METADATA') return this.host.getMetadataDependentDDL(args);
+        return null;
+      }
+
       // DBMS_STATS procedures (as stubs)
       case 'GATHER_TABLE_STATS':
       case 'GATHER_SCHEMA_STATS': {
@@ -508,6 +525,11 @@ export class ScalarFunctionEvaluator {
         return null;
       }
 
+      case 'ISOPEN': {
+        if (expr.schema?.toUpperCase() === 'DBMS_LOB') return args[0] == null ? null : 0;
+        return this.resolveNonBuiltin(name, args);
+      }
+
       case 'FILEEXISTS': {
         if (expr.schema?.toUpperCase() === 'DBMS_LOB') {
           const loc = parseBfileLocator(args[0]);
@@ -530,7 +552,7 @@ export class ScalarFunctionEvaluator {
       default: {
         const shared = qualifier ? undefined : this.registry.resolve(name);
         if (shared !== undefined) return shared(args, this.functionContext());
-        return this.resolveNonBuiltin(qualifier ? `${qualifier}.${name}` : name, args);
+        return this.resolveNonBuiltin(qualifier ? `${qualifier}.${name}` : name, args, expr);
       }
     }
   }
@@ -549,6 +571,8 @@ export class ScalarFunctionEvaluator {
       userenv: () => undefined,
       userId: () => this.host.userId?.(context.currentUser) ?? null,
       metadataDdl: args => this.host.getMetadataDDL(args),
+      schemaExists: name => this.host.schemaExists(name),
+      objectVisible: (qualifier, name) => this.host.objectVisible(qualifier, name),
     };
   }
 
@@ -556,8 +580,18 @@ export class ScalarFunctionEvaluator {
    * Not a builtin: try user-defined stored functions (incl. package
    * members) before concluding ORA-00904 like real Oracle.
    */
-  private resolveNonBuiltin(fullName: string, args: CellValue[]): CellValue {
-    const bridged = this.host.callStoredFunction?.(fullName, args);
+  private resolveNonBuiltin(fullName: string, args: CellValue[], call?: FunctionCallExpr): CellValue {
+    const constructed = this.host.constructType?.(fullName, args);
+    if (constructed !== undefined) return constructed;
+    let bridged: ReturnType<NonNullable<typeof this.host.callStoredFunction>> | undefined;
+    try {
+      bridged = this.host.callStoredFunction?.(fullName, args, call?.argNames);
+    } catch (failure) {
+      if (failure instanceof PlsqlException && call !== undefined) failure.callPosition = call.position.offset;
+      const textual = call === undefined ? -1 : args.findIndex(value => typeof value === 'string');
+      if (failure instanceof OracleError && failure.position === undefined && oracleErrorCode(failure.message) === 1722 && textual >= 0) throw new OracleError(1722, failure.message.replace(/^ORA-\d+: /, ''), call!.args[textual].position.offset);
+      throw failure;
+    }
     if (bridged?.handled) return bridged.value;
     throw new OracleError(904, `${fullName.split(".").map(part => `"${part}"`).join(".")}: invalid identifier`);
   }

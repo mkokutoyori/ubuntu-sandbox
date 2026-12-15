@@ -30,9 +30,6 @@ export interface RuntimeSessionRecord {
   status: 'ACTIVE' | 'INACTIVE';
   logonTime: number;
   inTransaction: boolean;
-  /** Last SQL run by this session. */
-  lastSqlId?: string;
-  lastSqlText?: string;
 }
 
 export interface RuntimeWaitRecord {
@@ -57,8 +54,11 @@ export interface RuntimePlanLine {
 
 export interface RuntimeSqlRecord {
   sqlId: string;
+  hashValue: number;
+  commandType: number;
   text: string;
   parsingSchema: string;
+  parseCalls: number;
   executions: number;
   elapsedMicros: number;
   cpuMicros: number;

@@ -100,7 +100,6 @@ export interface IndexMeta {
   bitmap?: boolean;
   expressions?: (string | null)[];
   descending?: boolean[];
-  hiddenColumns?: (string | null)[];
   visible?: boolean;
   reverse?: boolean;
   compressPrefix?: number;

@@ -1,4 +1,5 @@
 import { getSqlPlusColumnWidthMode } from './SqlPlusColumnWidthMode';
+import { asTypeInstance } from '../functions/TypeInstance';
 import { formatNumberModel } from '../functions/numberFormatModel';
 import { binaryFloatingDisplay, binaryFloatingTypeOf, type BinaryFloatingType } from '../functions/binaryFloating';
 import type { ResultSet } from '../../engine/executor/ResultSet';
@@ -62,6 +63,7 @@ export interface RenderSettings {
   numWidth?: number;
   numFormat?: string;
   longLength?: number;
+  longChunkSize?: number;
   nullDisplay: string;
   wrap: boolean;
   /** NLS_DATE_FORMAT — applied to DATE columns with no explicit TO_CHAR/COLUMN format. */
@@ -409,7 +411,7 @@ export class QueryResultRenderer {
           : col.dataType?.baseType === 'RAW' && col.dataType.precision !== undefined ? 2 * col.dataType.precision : undefined;
         width = declared ?? headerWidth;
         if (col.dataType?.baseType === 'BOOLEAN') width = BOOLEAN_DISPLAY_WIDTH;
-        if (isLong) width = 80;
+        if (isLong) width = this.settings.longChunkSize ?? 80;
         if (col.dataType?.baseType === 'BLOB') width = BLOB_DISPLAY_WIDTH;
         if (numeric && !columnFormat) width = Math.max(headerWidth, this.settings.numWidth ?? NUMBER_DISPLAY_WIDTH);
         if (numeric && columnFormat) width = Math.max(headerWidth, this.formatWithModel(0, columnFormat)?.length ?? 0);
@@ -419,6 +421,7 @@ export class QueryResultRenderer {
         }
         if ((timestamp !== undefined || interval !== undefined) && !columnFormat) width = DATETIME_DISPLAY_WIDTH;
         if (getSqlPlusColumnWidthMode() === 'compact' && !columnFormat && !isLong && col.dataType?.baseType !== 'BLOB') width = headerWidth;
+        if (result.rows.some(row => asTypeInstance(row[i])?.kind !== undefined && asTypeInstance(row[i])!.kind !== 'OBJECT')) width = this.settings.linesize;
         for (const row of result.rows) {
           if (row[i] === null || row[i] === undefined) continue;
           const len = isLong ? 0 : this.renderValue(row[i], columnFormat, numeric, isDate, timestamp, isLong, fmt?.nullText, interval, floating).length;
@@ -596,9 +599,9 @@ export class QueryResultRenderer {
   }
 
   private scientificNumberText(abs: number, room: number): string | null {
-    const decimals = Math.min(4, room - 6);
-    if (decimals < 1) return null;
     const [mantissa, exponent] = abs.toExponential(14).split('e');
+    const decimals = Math.min(4, room - (Math.abs(Number(exponent)) >= 100 ? 7 : 6));
+    if (decimals < 1) return null;
     const digits = mantissa.replace('.', '');
     let kept = BigInt(digits.slice(0, decimals + 1));
     if (Number(digits[decimals + 1]) >= 5) kept += 1n;

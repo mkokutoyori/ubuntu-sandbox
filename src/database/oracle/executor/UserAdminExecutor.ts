@@ -111,7 +111,7 @@ export class UserAdminExecutor {
     });
     if (authType === 'PASSWORD' && stmt.password) {
       catalog.setPassword(username, stmt.password);
-      if (stmt.passwordByHash !== true) catalog.getSecurityEngine()?.passwords.setPassword(username, stmt.password);
+      if (stmt.passwordByHash !== true) catalog.getSecurityEngine()?.recordPassword(username, stmt.password, profileName);
     }
     if ((authType === 'GLOBAL' || authType === 'EXTERNAL') && stmt.externalName) {
       catalog.setExternalName(username, stmt.externalName);
@@ -329,6 +329,8 @@ export class UserAdminExecutor {
       throw new OracleError(1919, oracleError(ORACLE_ERRORS.ORA_01919, upper).replace(/^ORA-\d+: /, ''));
     }
     this.requireRoleAdministration(upper, 'ALTER ANY ROLE');
+    const grantedToARole = catalog.getAllRoles().some(role => catalog.getSecurityEngine()?.privileges.getGrantedRoles(role.name).includes(upper) === true);
+    if (stmt.authenticationKind !== undefined && stmt.authenticationKind !== 'NONE' && grantedToARole) throw oracleFailure(ORACLE_ERRORS.ORA_28404);
     catalog.createRole(upper, stmt.authenticationKind, stmt.applicationPackage ? { schema: stmt.applicationSchema ?? this.context.currentSchema ?? this.context.currentUser, package: stmt.applicationPackage } : undefined);
     if (stmt.authenticationKind === 'PASSWORD' && stmt.password) catalog.setRolePassword(upper, stmt.password);
     else catalog.clearRolePassword(upper);

@@ -26,6 +26,17 @@ export type MetadataObjectType =
   | 'TABLE' | 'VIEW' | 'INDEX' | 'SEQUENCE' | 'SYNONYM'
   | 'TRIGGER' | 'USER' | 'ROLE' | 'PROCEDURE' | 'FUNCTION' | 'PACKAGE' | 'PACKAGE_BODY' | 'PACKAGE_SPEC' | 'TYPE';
 
+export const METADATA_OBJECT_TYPES: ReadonlySet<string> = new Set<MetadataObjectType>(['TABLE', 'VIEW', 'INDEX', 'SEQUENCE', 'SYNONYM', 'TRIGGER', 'USER', 'ROLE', 'PROCEDURE', 'FUNCTION', 'PACKAGE', 'PACKAGE_BODY', 'PACKAGE_SPEC', 'TYPE']);
+
+const traceLines = (lines: ReadonlyArray<readonly [string, number]>): string =>
+  [...lines.map(([unit, line]) => `ORA-06512: at "SYS.${unit}", line ${line}`), 'ORA-06512: at line 1'].join('\n');
+
+export const GET_DDL_NOT_FOUND_TRACE = traceLines([['DBMS_METADATA', 6731], ['DBMS_SYS_ERROR', 105], ['DBMS_METADATA', 2588], ['DBMS_METADATA', 2827], ['DBMS_METADATA', 3608], ['DBMS_METADATA', 5008], ['DBMS_METADATA', 5336], ['DBMS_METADATA', 6702], ['DBMS_METADATA', 9734]]);
+
+export const GET_DDL_NOT_FOUND_SHORT_TRACE = traceLines([['DBMS_METADATA', 6731], ['DBMS_SYS_ERROR', 105], ['DBMS_METADATA', 6718], ['DBMS_METADATA', 9734]]);
+
+export const GET_DDL_INVALID_TYPE_TRACE = traceLines([['DBMS_METADATA', 6731], ['DBMS_METADATA', 6516], ['DBMS_SYS_ERROR', 105], ['DBMS_METADATA_INT', 4166], ['DBMS_METADATA_INT', 4643], ['DBMS_METADATA_INT', 9660], ['DBMS_METADATA', 6459], ['DBMS_METADATA', 6572], ['DBMS_METADATA', 9734]]);
+
 const NON_EDITIONED_OWNERS: ReadonlySet<string> = new Set(['SYS', 'SYSTEM']);
 
 function editionOf(owner: string): string {
@@ -137,8 +148,19 @@ export class MetadataExtractor {
   private indexDictionaryDdl(owner: string, name: string): string | null {
     const idx = this.storage.getIndexes(owner).find(candidate => candidate.name.toUpperCase() === name);
     if (!idx || idx.local || idx.reverse || idx.iotTop || (idx.compressPrefix ?? 0) > 0) return null;
-    const columns = idx.columns.map((c, i) => `${idx.expressions?.[i] ?? `"${c}"`}${idx.descending?.[i] ? ' DESC' : ''}`).join(', ');
-    return `  CREATE ${idx.bitmap ? 'BITMAP ' : ''}${idx.unique ? 'UNIQUE ' : ''}INDEX "${owner}"."${idx.name}" ON "${owner}"."${idx.tableName}" (${columns})\n  PCTFREE ${idx.pctFree ?? 10} INITRANS ${idx.initTrans ?? 2} MAXTRANS ${idx.maxTrans ?? 255}${idx.logging === false ? ' NOLOGGING' : ''} COMPUTE STATISTICS\n  TABLESPACE "${idx.tablespace ?? 'USERS'}"`;
+    const columns = idx.columns.map((c, i) => `${this.quoteIndexExpression(owner, idx.tableName, idx.expressions?.[i], c)}${idx.descending?.[i] ? ' DESC' : ''}`).join(', ');
+    return `  CREATE ${idx.bitmap ? 'BITMAP ' : ''}${idx.unique ? 'UNIQUE ' : ''}INDEX "${owner}"."${idx.name}" ON "${owner}"."${idx.tableName}" (${columns})\n  PCTFREE ${idx.pctFree ?? 10} INITRANS ${idx.initTrans ?? 2} MAXTRANS ${idx.maxTrans ?? 255}${idx.logging === false ? ' NOLOGGING' : ''}${this.backsConstraint(owner, idx.tableName, idx.name) ? '' : ' COMPUTE STATISTICS'}\n  TABLESPACE "${idx.tablespace ?? 'USERS'}"`;
+  }
+
+  private backsConstraint(owner: string, table: string, indexName: string): boolean {
+    return (this.storage.getTableMeta(owner, table)?.constraints ?? []).some(k => k.name?.toUpperCase() === indexName.toUpperCase() && (k.type === 'PRIMARY_KEY' || k.type === 'UNIQUE'));
+  }
+
+  private quoteIndexExpression(owner: string, table: string, expression: string | undefined, column: string): string {
+    if (expression === undefined) return `"${column}"`;
+    const names = new Set((this.storage.getTableMeta(owner, table)?.columns ?? []).map(c => c.name.toUpperCase()));
+    return expression.replace(/"[^"]*"|'[^']*'|[A-Za-z_][\w$#]*(?!\s*\()\b/g, token =>
+      names.has(token.toUpperCase()) && !token.startsWith('"') && !token.startsWith("'") ? `"${token.toUpperCase()}"` : token);
   }
 
   private viewDictionaryDdl(owner: string, name: string): string | null {
@@ -146,7 +168,7 @@ export class MetadataExtractor {
     if (!v?.sourceText) return null;
     if (!v.columns || v.columns.length === 0) return null;
     const names = v.columns.map(c => `"${c.replace(/"/g, '').toUpperCase()}"`);
-    const text = v.sourceText.trim() + (v.withCheckOption && v.constraintName ? ` CONSTRAINT "${v.constraintName}"` : '');
+    const text = v.sourceText.trim();
     return `  CREATE OR REPLACE FORCE ${editionOf(owner)} VIEW "${owner}"."${v.name}" (${names.join(', ')}) AS\n  ${text}`;
   }
 
@@ -165,7 +187,7 @@ export class MetadataExtractor {
 
   private headerOf(keyword: string, owner: string, name: string, lines: readonly string[]): string {
     const first = lines[0].replace(new RegExp(`^${keyword.replace(' ', '\\s+')}\\s+(?:"?[\\w$#]+"?\\s*\\.\\s*)?"?${name}"?`, 'i'), `CREATE OR REPLACE ${editionOf(owner)} ${keyword} "${owner}"."${name}"`);
-    return [first, ...lines.slice(1)].join('\n');
+    return [first.replace(/^(.*?"\."[^"]*")\(/, '$1 ('), ...lines.slice(1)].join('\n');
   }
 
   private unitDictionaryDdl(unitType: string, owner: string, name: string): string | null {

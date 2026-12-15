@@ -1,4 +1,5 @@
 import { encodeData } from './NsPacket';
+import type { DescribedObject } from '@/database/oracle/commands/DescribeObject';
 
 const CORPS = { encode: new TextEncoder(), decode: new TextDecoder() };
 
@@ -11,6 +12,7 @@ export enum OracleNetCallId {
   ShipRedo = 5,
   ShipDatafile = 6,
   Identify = 7,
+  Describe = 8,
 }
 
 export enum OracleNetCallStatus {
@@ -37,6 +39,10 @@ export interface OracleNetLogonRequest {
 
 export interface OracleNetExecuteRequest {
   readonly sql: string;
+}
+
+export interface OracleNetDescribeRequest {
+  readonly objectName: string;
 }
 
 export interface OracleNetStatementRequest {
@@ -99,6 +105,7 @@ export interface OracleNetResult {
   readonly report?: readonly string[];
   readonly currentSchema?: string;
   readonly logon?: OracleNetLogonGreeting;
+  readonly described?: DescribedObject;
 }
 
 export type OracleNetRequest =
@@ -108,11 +115,12 @@ export type OracleNetRequest =
   | { readonly call: OracleNetCallId.ShipRedo; readonly body: OracleNetShipRedoRequest }
   | { readonly call: OracleNetCallId.ShipDatafile; readonly body: OracleNetShipDatafileRequest }
   | { readonly call: OracleNetCallId.Identify; readonly body: Record<string, never> }
+  | { readonly call: OracleNetCallId.Describe; readonly body: OracleNetDescribeRequest }
   | { readonly call: OracleNetCallId.Logoff; readonly body: Record<string, never> };
 
 export type OracleNetResponse =
   | { readonly status: OracleNetCallStatus.Ok; readonly result: OracleNetResult | null }
-  | { readonly status: OracleNetCallStatus.Error; readonly error: string };
+  | { readonly status: OracleNetCallStatus.Error; readonly error: string; readonly position?: number; readonly parse?: boolean };
 
 export function encodeRequest(request: OracleNetRequest): Uint8Array {
   const body = CORPS.encode.encode(JSON.stringify(request.body));
@@ -149,6 +157,9 @@ export function decodeRequest(payload: Uint8Array): OracleNetRequest | null {
   if (call === OracleNetCallId.Identify) {
     return { call, body: {} };
   }
+  if (call === OracleNetCallId.Describe) {
+    return { call, body: body as OracleNetDescribeRequest };
+  }
   if (call === OracleNetCallId.Logoff) {
     return { call, body: {} };
   }
@@ -158,7 +169,7 @@ export function decodeRequest(payload: Uint8Array): OracleNetRequest | null {
 export function encodeResponse(response: OracleNetResponse): Uint8Array {
   const payload = response.status === OracleNetCallStatus.Ok
     ? JSON.stringify(response.result)
-    : JSON.stringify({ error: response.error });
+    : JSON.stringify({ error: response.error, position: response.position, parse: response.parse });
   const body = CORPS.encode.encode(payload);
   const out = new Uint8Array(1 + body.length);
   out[0] = response.status;
@@ -188,8 +199,13 @@ export function decodeResponse(payload: Uint8Array): OracleNetResponse | null {
     return { status, result: parsed as OracleNetResult | null };
   }
   if (status === OracleNetCallStatus.Error) {
-    const error = (parsed as { error?: string } | null)?.error;
-    return { status, error: error ?? 'ORA-03113: end-of-file on communication channel' };
+    const failure = parsed as { error?: string; position?: unknown; parse?: unknown } | null;
+    return {
+      status,
+      error: failure?.error ?? 'ORA-03113: end-of-file on communication channel',
+      ...(typeof failure?.position === 'number' ? { position: failure.position } : {}),
+      ...(failure?.parse === true ? { parse: true } : {}),
+    };
   }
   return null;
 }

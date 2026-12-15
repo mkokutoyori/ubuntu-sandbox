@@ -41,7 +41,7 @@ export interface PackageServices {
   readonly scheduler?: SchedulerManager;
   readonly storage?: OracleStorage;
   /** Materialized-view maintenance (DBMS_MVIEW) — owner-resolved refresh. */
-  readonly materializedViews?: { refresh(owner: string, name: string): void };
+  readonly materializedViews?: { refresh(owner: string, name: string, complete?: boolean): void };
   readonly audit?: import('../security/audit/management/AuditManagement').AuditManagement;
   readonly fga?: import('../security/audit/fga/FgaManager').FgaManager;
   readonly catalog?: import('../OracleCatalog').OracleCatalog;

@@ -17,9 +17,8 @@ import {
   type RuntimeStateBudget,
   DEFAULT_RUNTIME_BUDGET,
 } from '../views/OracleRuntimeState';
-import { makeSqlId } from '../views/sqlId';
 import { hostNowMs } from '../time/OracleHostClock';
-import type { OracleConnectionTracedPayload, OracleStatisticsNotedPayload } from '../events';
+import type { OracleConnectionTracedPayload, OracleSqlParsedPayload, OracleSqlParseFailedPayload, OracleStatisticsNotedPayload } from '../events';
 
 /** Trim an array in place to its budget (FIFO eviction). */
 function capArray<T>(arr: T[], max: number): void {
@@ -223,10 +222,6 @@ export class OracleRuntimeStateActor {
           timestamp: hostNowMs(),
         });
         capArray(this.state.waitHistory, this.budget.waitHistory);
-        if (p.sessionId) {
-          const s = this.state.sessions.get(p.sessionId);
-          if (s && p.sqlId) s.lastSqlId = p.sqlId;
-        }
       })),
 
       this.bus.subscribe('oracle.latch.event', scoped<{
@@ -269,19 +264,20 @@ export class OracleRuntimeStateActor {
         });
       })),
 
-      this.bus.subscribe('oracle.sql.parsed', scoped<{
-        deviceId: string; sessionId: string; sqlId: string; text: string;
-        parsingSchema: string; hardParse: boolean;
-      }>((p) => {
+      this.bus.subscribe('oracle.sql.parsed', scoped<OracleSqlParsedPayload>((p) => {
         const now = hostNowMs();
         const existing = this.state.sqlCache.get(p.sqlId);
         if (existing) {
           existing.lastLoadTime = now;
-        } else {
+          existing.parseCalls++;
+        } else if (p.commandType !== null) {
           this.state.sqlCache.set(p.sqlId, {
             sqlId: p.sqlId,
+            hashValue: p.hashValue,
+            commandType: p.commandType,
             text: p.text,
             parsingSchema: p.parsingSchema,
+            parseCalls: 1,
             executions: 0,
             elapsedMicros: 0,
             cpuMicros: 0,
@@ -295,11 +291,10 @@ export class OracleRuntimeStateActor {
         const sid = sessionNumber(p.sessionId);
         this.state.statistics.add(sid, 'parse count (total)', 1);
         if (p.hardParse) this.state.statistics.add(sid, 'parse count (hard)', 1);
-        const sess = this.state.sessions.get(p.sessionId);
-        if (sess) {
-          sess.lastSqlId = p.sqlId;
-          sess.lastSqlText = p.text;
-        }
+      })),
+
+      this.bus.subscribe('oracle.sql.parse-failed', scoped<OracleSqlParseFailedPayload>((p) => {
+        if (p.hardParse) this.state.sqlCache.delete(p.sqlId);
       })),
 
       this.bus.subscribe('oracle.sql.executed', scoped<{

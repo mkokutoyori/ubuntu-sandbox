@@ -1,0 +1,116 @@
+select case when 'ab' like 'a\b' escape '\' then 1 else 0 end x from dual
+                           *
+ERROR at line 1:
+ORA-01424: missing or illegal character following the escape character
+Help: https://docs.oracle.com/error-help/db/ora-01424/
+
+
+select case when 'a' like 'a\' escape '\' then 1 else 0 end x from dual
+                          *
+ERROR at line 1:
+ORA-01424: missing or illegal character following the escape character
+Help: https://docs.oracle.com/error-help/db/ora-01424/
+
+
+select case when 'ab' like 'a\' || 'b' escape '\' then 1 else 0 end x from dual
+                                 *
+ERROR at line 1:
+ORA-01424: missing or illegal character following the escape character
+Help: https://docs.oracle.com/error-help/db/ora-01424/
+
+
+select case when 'ab' not like 'a\b' escape '\' then 1 else 0 end x from dual
+                               *
+ERROR at line 1:
+ORA-01424: missing or illegal character following the escape character
+Help: https://docs.oracle.com/error-help/db/ora-01424/
+
+
+select case when 'ab' like 'a' || 'b' || '\' escape '\' then 1 else 0 end x from dual
+                                       *
+ERROR at line 1:
+ORA-01424: missing or illegal character following the escape character
+Help: https://docs.oracle.com/error-help/db/ora-01424/
+
+
+select case when 'ab' like ('a\b') escape '\' then 1 else 0 end x from dual
+                            *
+ERROR at line 1:
+ORA-01424: missing or illegal character following the escape character
+Help: https://docs.oracle.com/error-help/db/ora-01424/
+
+
+select case when 'a' like 'a' escape '\\' then 1 else 0 end x from dual
+                                     *
+ERROR at line 1:
+ORA-01425: escape character must be character string of length 1
+Help: https://docs.oracle.com/error-help/db/ora-01425/
+
+
+select case when 'a' like 'a' escape '' then 1 else 0 end x from dual
+                                     *
+ERROR at line 1:
+ORA-01425: escape character must be character string of length 1
+Help: https://docs.oracle.com/error-help/db/ora-01425/
+
+
+select case when 'a' like 'a' escape null then 1 else 0 end x from dual
+                                     *
+ERROR at line 1:
+ORA-01425: escape character must be character string of length 1
+Help: https://docs.oracle.com/error-help/db/ora-01425/
+
+
+select case when 'ab' like 'a' escape '\' || 'x' then 1 else 0 end x from dual
+                                           *
+ERROR at line 1:
+ORA-01425: escape character must be character string of length 1
+Help: https://docs.oracle.com/error-help/db/ora-01425/
+
+
+select case when null like 'a' escape '\\' then 1 else 0 end x from dual
+                                      *
+ERROR at line 1:
+ORA-01425: escape character must be character string of length 1
+Help: https://docs.oracle.com/error-help/db/ora-01425/
+
+
+select case when 'ab' like null escape '\\' then 1 else 0 end x from dual
+                                       *
+ERROR at line 1:
+ORA-01425: escape character must be character string of length 1
+Help: https://docs.oracle.com/error-help/db/ora-01425/
+
+
+select case when 'ab' like 'a\b' escape '\\' then 1 else 0 end x from dual
+                                        *
+ERROR at line 1:
+ORA-01425: escape character must be character string of length 1
+Help: https://docs.oracle.com/error-help/db/ora-01425/
+
+
+select s from t84 where s like p escape e
+                               *
+ERROR at line 1:
+ORA-01424: missing or illegal character following the escape character
+Help: https://docs.oracle.com/error-help/db/ora-01424/
+
+
+
+S
+----------
+a_b
+ p escape e
+ *
+ERROR at line 4:
+ORA-01424: missing or illegal character following the escape character
+Help: https://docs.oracle.com/error-help/db/ora-01424/
+
+
+select count(*) from t84 where s not like 'a\' escape '\'
+                                          *
+ERROR at line 1:
+ORA-01424: missing or illegal character following the escape character
+Help: https://docs.oracle.com/error-help/db/ora-01424/
+
+

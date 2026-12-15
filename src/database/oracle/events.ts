@@ -1,3 +1,4 @@
+import type { AdministrativeRole } from './security/OracleSession';
 /**
  * Oracle — reactive event taxonomy (Phase 7 of the reactive refactor).
  *
@@ -193,13 +194,20 @@ export interface OracleLockEventPayload {
 
 export interface OracleSqlParsedPayload extends OracleSessionRef {
   sqlId: string;
+  hashValue: number;
   text: string;
+  commandType: number | null;
   parsingSchema: string;
   hardParse: boolean;
 }
 
 export interface OracleStatisticsNotedPayload extends OracleSessionRef {
   increments: StatisticIncrements;
+}
+
+export interface OracleSqlParseFailedPayload extends OracleSessionRef {
+  sqlId: string;
+  hardParse: boolean;
 }
 
 export interface OracleSqlExecutedPayload extends OracleSessionRef {
@@ -499,7 +507,7 @@ export interface OracleConnectionTracedPayload extends OracleDeviceRef {
   /** 0 on success; an ORA error code (1017, 28000, 1045, 2391, …) on failure. */
   returncode: number;
   outcome: 'SUCCESS' | 'FAILURE' | 'LOGOFF';
-  role: 'NORMAL' | 'SYSDBA' | 'SYSOPER';
+  role: 'NORMAL' | AdministrativeRole;
   timestamp: Date;
   /** True when the connection occurs outside normal business hours
    *  (configurable via SecurityPolicyConfig.businessHours). */
@@ -687,6 +695,7 @@ export type OracleDomainEvent =
   | { topic: 'oracle.lock.event';                        payload: OracleLockEventPayload }
   | { topic: 'oracle.sql.parsed';                        payload: OracleSqlParsedPayload }
   | { topic: 'oracle.sql.executed';                      payload: OracleSqlExecutedPayload }
+  | { topic: 'oracle.sql.parse-failed';                  payload: OracleSqlParseFailedPayload }
   | { topic: 'oracle.statistics.noted';                  payload: OracleStatisticsNotedPayload }
   | { topic: 'oracle.backup.recorded';                   payload: OracleBackupRecordedPayload }
   | { topic: 'oracle.backup.deleted';                    payload: OracleBackupDeletedPayload }

@@ -159,6 +159,7 @@ export class ConstraintValidator {
     if (!this.storage.tableExists(refSchema, refTable)) return true;
     const refMeta = this.storage.getTableMeta(refSchema, refTable)!;
     const refColIndexes = constraint.refColumns.map(cn => refMeta.columns.findIndex(c => c.name === cn));
+    if (refMeta === tableMeta && refColIndexes.every((ri, i) => ri >= 0 && compareValues(row[ri], fkValues[i]) === 0)) return true;
     const parentRows = this.storage.findRowsByKey(refSchema, refTable, refColIndexes, fkValues)
       ?? this.storage.getRows(refSchema, refTable);
     return parentRows.some(pRow =>
@@ -242,6 +243,7 @@ export class ConstraintValidator {
           if (strVal.length > maxLen) {
             throw new OracleError(12899, `value too large for column "${schema}"."${tableName}"."${col.name}" (actual: ${strVal.length}, maximum: ${maxLen})`);
           }
+          if (typeName === 'CHAR' || typeName === 'NCHAR') row[i] = strVal.padEnd(maxLen);
         }
       }
 

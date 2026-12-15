@@ -10,6 +10,8 @@ export interface SqlFunctionContext {
   userenv(parameter: string): CellValue | undefined;
   metadataDdl(args: CellValue[]): CellValue;
   userId(): number | null;
+  schemaExists(name: string): boolean;
+  objectVisible(qualifier: string | null, name: string): boolean;
 }
 
 export type SqlFunctionImpl = (args: CellValue[], ctx: SqlFunctionContext) => CellValue;

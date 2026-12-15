@@ -48,12 +48,16 @@ export const ORACLE_ERRORS = {
   /** Invalid SQL statement */
   ORA_00900: 'ORA-00900: invalid SQL statement',
   /** Invalid identifier */
+  ORA_00964: 'ORA-00964: table name not in FROM list',
+  ORA_28404: 'ORA-28404: role cannot be altered',
+  ORA_00904_UNNAMED: 'ORA-00904: : invalid identifier',
   ORA_00904: 'ORA-00904: "%s": invalid identifier',
   /** Missing right parenthesis */
   ORA_00906: 'ORA-00906: missing left parenthesis',
   ORA_02258: 'ORA-02258: duplicate or conflicting NULL and/or NOT NULL specifications',
   ORA_08178: 'ORA-08178: illegal SERIALIZABLE clause specified for user INTERNAL',
   ORA_02058: 'ORA-02058: no prepared transaction found with ID %s',
+  ORA_02259: 'ORA-02259: duplicate UNIQUE/PRIMARY KEY specifications',
   ORA_02260: 'ORA-02260: table can have only one primary key',
   ORA_32796: 'ORA-32796: cannot update a generated always identity column',
   ORA_00907: 'ORA-00907: missing right parenthesis',
@@ -99,7 +103,7 @@ export const ORACLE_ERRORS = {
   ORA_01752: 'ORA-01752: cannot delete from view without exactly one key-preserved table',
   ORA_01776: 'ORA-01776: cannot modify more than one base table through a join view',
   ORA_01779: 'ORA-01779: cannot modify a column which maps to a non key-preserved table',
-  ORA_01775: 'ORA-01775: synonym %s resolves to itself due to circular translation',
+  ORA_01775: 'ORA-01775: looping chain of synonyms',
   ORA_00980: 'ORA-00980: synonym translation is no longer valid',
   ORA_00942: 'ORA-00942: table or view does not exist',
   /** Invalid number of arguments */
@@ -167,10 +171,13 @@ export const ORACLE_ERRORS = {
   ORA_30929: 'ORA-30929: ORDER SIBLINGS BY clause not allowed here',
   ORA_01428: "ORA-01428: argument '%s' is out of range",
   ORA_06575: 'ORA-06575: Package or function %s is in an invalid state',
+  ORA_01468: 'ORA-01468: a predicate may reference only one outer-joined table',
+  ORA_32039: 'ORA-32039: recursive WITH clause must have column alias list',
   ORA_01416: 'ORA-01416: two tables cannot be outer-joined to each other',
   ORA_25156: 'ORA-25156: old style outer join (+) cannot be used with ANSI joins',
   ORA_00976: 'ORA-00976: Specified pseudocolumn or operator not allowed here.',
   ORA_00934: 'ORA-00934: group function is not allowed here',
+  ORA_30484: 'ORA-30484: missing window specification for this function',
   ORA_30485: 'ORA-30485: missing ORDER BY expression in the window specification',
   ORA_30486: 'ORA-30486: invalid window aggregation group in the window specification',
   ORA_00979: 'ORA-00979: not a GROUP BY expression',
@@ -204,6 +211,8 @@ export const ORACLE_ERRORS = {
   ORA_01407: 'ORA-01407: cannot update ("%s"."%s"."%s") to NULL',
   /** TOO_MANY_ROWS */
   ORA_01422: 'ORA-01422: exact fetch returns more than requested number of rows',
+  ORA_01424: 'ORA-01424: missing or illegal character following the escape character',
+  ORA_01425: 'ORA-01425: escape character must be character string of length 1',
   ORA_01426: 'ORA-01426: numeric overflow',
   ORA_03087: 'ORA-03087: unable to convert BINARY_FLOAT or BINARY_DOUBLE NaN (Not a Number) value to NUMBER',
   /** Value larger than specified precision */
@@ -217,6 +226,8 @@ export const ORACLE_ERRORS = {
   ORA_12702: 'ORA-12702: invalid NLS parameter string used in SQL function',
   ORA_12705: 'ORA-12705: Cannot access NLS data files or invalid environment specified',
   ORA_00922: 'ORA-00922: missing or invalid option',
+  ORA_08180: 'ORA-08180: no snapshot found based on specified time',
+  ORA_08189: 'ORA-08189: cannot flashback the table because row movement is not enabled',
   ORA_08181: 'ORA-08181: specified number is not a valid system change number',
   ORA_08186: 'ORA-08186: invalid timestamp specified',
   /** Snapshot too old */
@@ -370,7 +381,7 @@ export const ORACLE_ERRORS = {
   ORA_46354: 'ORA-46354: The audit context or attribute name is either missing or invalid.',
   ORA_46355: 'ORA-46355: The system privilege audit option mentioned is invalid.',
   ORA_46356: 'ORA-46356: missing or invalid action audit option',
-  ORA_46357: 'ORA-46357: Unified Audit policy %s was not found.',
+  ORA_46357: 'ORA-46357: Audit policy %s not found.',
   ORA_46358: 'ORA-46358: Audit policy %s already exists.',
   ORA_46359: 'ORA-46359: invalid auditing option for %s type.',
   ORA_46360: 'ORA-46360: The same auditing option cannot be both added and dropped while altering the unified audit policy.',
@@ -429,6 +440,9 @@ export const ORACLE_ERRORS = {
   ORA_02289: 'ORA-02289: sequence does not exist',
   ORA_04082: "ORA-04082: NEW or OLD references not allowed in table level triggers",
   ORA_04084: 'ORA-04084: cannot change NEW values for this trigger type',
+  ORA_04081: "ORA-04081: trigger '%s' already exists",
+  ORA_04077: 'ORA-04077: WHEN clause cannot be used with table level triggers',
+  ORA_04076: 'ORA-04076: invalid NEW or OLD specification',
   ORA_04085: 'ORA-04085: cannot change the value of an OLD reference variable',
   ORA_25002: 'ORA-25002: cannot create INSTEAD OF triggers on tables',
   ORA_25001: 'ORA-25001: cannot create this trigger type on this type of view',
@@ -465,7 +479,20 @@ export const ORACLE_ERRORS = {
   // ── PL/SQL Errors ──
   /** PL/SQL numeric or value error */
   ORA_44004: 'ORA-44004: invalid qualified SQL name',
+  ORA_44001: 'ORA-44001: invalid schema',
+  ORA_44002: 'ORA-44002: invalid object name',
   ORA_44003: 'ORA-44003: invalid SQL name',
+  ORA_38307: 'ORA-38307: object not in RECYCLE BIN',
+  ORA_02315: 'ORA-02315: incorrect number of arguments for default constructor',
+  ORA_22909: 'ORA-22909: exceeded maximum VARRAY limit',
+  ORA_30500: 'ORA-30500: database open triggers and server error triggers cannot have BEFORE type',
+  ORA_30501: 'ORA-30501: instance shutdown triggers cannot have AFTER type',
+  ORA_30508: 'ORA-30508: client logon triggers cannot have BEFORE type',
+  ORA_30509: 'ORA-30509: client logoff triggers cannot have AFTER type',
+  ORA_31600: 'ORA-31600: invalid input value %s for parameter %s in function %s',
+  ORA_31603: 'ORA-31603: object "%s" of type %s not found in schema "%s"',
+  ORA_03001: 'ORA-03001: unimplemented feature',
+  ORA_21560: 'ORA-21560: argument %s is null, invalid, or out of range',
   ORA_06502: 'ORA-06502: PL/SQL: numeric or value error%s',
   /** PL/SQL backtrace */
   ORA_06512: 'ORA-06512: at "%s", line %s',
@@ -499,6 +526,7 @@ export const ORACLE_ERRORS = {
   ORA_00988: 'ORA-00988: missing or invalid password(s)',
   /** Password has expired */
   ORA_28001: 'ORA-28001: the password has expired',
+  ORA_28007: 'ORA-28007: the password cannot be reused',
 
   // ── DDL Errors ──
   /** Cannot truncate table with FK references */
@@ -621,8 +649,14 @@ export const ORACLE_ERRORS = {
   SP2_0584: 'SP2-0584: EXIT variable "%s" was non-numeric',
   SP2_0670: 'SP2-0670: Internal number conversion failed',
   PLS_00103: 'PLS-00103: Encountered the symbol "%s"',
+  PLS_00430: 'PLS-00430: FORALL iteration variable %s is not allowed in this context',
+  PLS_00435: 'PLS-00435: DML statement without BULK In-BIND cannot be used inside FORALL',
+  PLS_00218: 'PLS-00218: a variable declared NOT NULL must have an initialization assignment',
+  PLS_00201: "PLS-00201: identifier '%s' must be declared",
   SP2_0552: 'SP2-0552: Bind variable "%s" not declared.',
   SP2_0553: 'SP2-0553: Illegal variable name "%s".',
+  SP2_0381: 'SP2-0381: DESCRIBE sequence is not available',
+  SP2_0749: 'SP2-0749: Cannot resolve circular path of synonym "%s"',
   SP2_0564: 'SP2-0564: Object "%s" is INVALID, it may not be described.',
   SP2_0568: 'SP2-0568: No bind variables declared.',
   SP2_0676: 'SP2-0676: Bind variable length cannot exceed %s',
@@ -630,6 +664,7 @@ export const ORACLE_ERRORS = {
   SP2_0611: 'SP2-0611: Error enabling STATISTICS report',
   SP2_0612: 'SP2-0612: Error generating AUTOTRACE %s report',
   SP2_0618: 'SP2-0618: Cannot find the Session Identifier.  Check PLUSTRACE role is enabled',
+  SP2_0004: 'SP2-0004: Nothing to append.',
   SP2_0026: 'SP2-0026: No lines to delete.',
   SP2_0103: 'SP2-0103: Nothing in SQL buffer to run.',
   SP2_0223: 'SP2-0223: No lines in SQL buffer.',

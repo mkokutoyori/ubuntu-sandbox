@@ -1,0 +1,110 @@
+
+Table created.
+
+
+View created.
+
+
+Synonym created.
+
+
+Synonym created.
+
+
+Synonym created.
+
+
+Type created.
+
+
+Procedure created.
+
+
+Function created.
+
+
+Package created.
+
+ Name					   Null?    Type
+ ----------------------------------------- -------- ----------------------------
+ N						    NUMBER(5)
+ S					   NOT NULL VARCHAR2(10)
+ D						    DATE
+
+ Name					   Null?    Type
+ ----------------------------------------- -------- ----------------------------
+ N						    NUMBER(5)
+ S					   NOT NULL VARCHAR2(10)
+
+ Name					   Null?    Type
+ ----------------------------------------- -------- ----------------------------
+ N						    NUMBER(5)
+ S					   NOT NULL VARCHAR2(10)
+ D						    DATE
+
+SP2-0749: Cannot resolve circular path of synonym "c82a"
+Help: https://docs.oracle.com/error-help/db/sp2-0749/
+ Name					   Null?    Type
+ ----------------------------------------- -------- ----------------------------
+ A						    NUMBER(4)
+ B						    VARCHAR2(6)
+
+PROCEDURE p82
+ Argument Name			Type			In/Out Default?
+ ------------------------------ ----------------------- ------ --------
+ A				NUMBER			IN
+ B				VARCHAR2		OUT
+
+FUNCTION f82 RETURNS NUMBER
+ Argument Name			Type			In/Out Default?
+ ------------------------------ ----------------------- ------ --------
+ A				NUMBER			IN     DEFAULT
+
+FUNCTION FF RETURNS DATE
+PROCEDURE PP
+ Argument Name			Type			In/Out Default?
+ ------------------------------ ----------------------- ------ --------
+ X				NUMBER			IN
+
+ Name					   Null?    Type
+ ----------------------------------------- -------- ----------------------------
+ N						    NUMBER(5)
+ S					   NOT NULL VARCHAR2(10)
+ D						    DATE
+
+ERROR:
+ORA-04043: Object nosuch_t82 does not exist.
+Help: https://docs.oracle.com/error-help/db/ora-04043/
+
+
+ Name					   Null?    Type
+ ----------------------------------------- -------- ----------------------------
+ GLOBAL_NAME					    VARCHAR2(4000)
+
+
+Package dropped.
+
+
+Function dropped.
+
+
+Procedure dropped.
+
+
+Type dropped.
+
+
+Synonym dropped.
+
+
+Synonym dropped.
+
+
+Synonym dropped.
+
+
+View dropped.
+
+
+Table dropped.
+

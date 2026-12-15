@@ -8,6 +8,7 @@
 
 import type { OsSecurityContext } from './types';
 import { hostNowDate } from '../time/OracleHostClock';
+import type { IdleCursor } from '../cursor/cursorLifecycle';
 
 export type SessionStatus = 'ACTIVE' | 'INACTIVE' | 'KILLED' | 'SNIPED' | 'CACHED';
 
@@ -18,6 +19,14 @@ export const SESSION_IDLE_SNIPED = {
 export const SESSION_CONNECT_TIME_EXCEEDED = {
   code: 2399, message: 'exceeded maximum connect time, you are being logged off',
 };
+
+export interface SessionCursor {
+  readonly sqlId: string;
+  readonly hashValue: number;
+  readonly childNumber: number | null;
+  readonly execStart: Date | null;
+  readonly execId: number | null;
+}
 
 export interface ActiveSessionInfo {
   sessionId: string;
@@ -37,9 +46,8 @@ export interface ActiveSessionInfo {
   terminationError: { code: number; message: string } | null;
   type: 'USER' | 'BACKGROUND';
   lastCallEt: number; // seconds since last call
-  sqlId: string | null;
-  sqlExecStart: Date | null;
-  sqlChildNumber: number | null;
+  currentCursor: SessionCursor | null;
+  previousCursor: SessionCursor | null;
   blockingSession: number | null;
   event: string;
   waitClass: string;
@@ -83,14 +91,13 @@ export class SessionLimitTracker {
       terminal: osCtx.terminal,
       program: osCtx.program,
       logonTime: hostNowDate(),
-      status: 'ACTIVE',
+      status: 'INACTIVE',
       type,
       lastCallEt: 0,
       lastCallAt: hostNowDate(),
       terminationError: null,
-      sqlId: null,
-      sqlExecStart: null,
-      sqlChildNumber: null,
+      currentCursor: null,
+      previousCursor: null,
       blockingSession: null,
       event: 'SQL*Net message from client',
       waitClass: 'Idle',
@@ -114,13 +121,41 @@ export class SessionLimitTracker {
     return this.sessions.get(sessionId);
   }
 
-  updateSqlContext(sessionId: string, sqlId: string | null, sqlText: string | null): void {
+  beginCall(sessionId: string): void {
     const info = this.sessions.get(sessionId);
     if (!info) return;
-    info.sqlId = sqlId;
-    info.sqlExecStart = sqlId ? hostNowDate() : null;
-    info.sqlChildNumber = sqlId ? 0 : null;
-    info.lastCallEt = 0;
+    info.currentCursor = null;
+    if (info.status === 'INACTIVE') info.status = 'ACTIVE';
+  }
+
+  openCursor(sessionId: string, sqlId: string, hashValue: number, execId: number): void {
+    const info = this.sessions.get(sessionId);
+    if (!info) return;
+    info.currentCursor = { sqlId, hashValue, childNumber: 0, execStart: hostNowDate(), execId };
+  }
+
+  closeCursor(sessionId: string, idle: IdleCursor): void {
+    const info = this.sessions.get(sessionId);
+    const cursor = info?.currentCursor;
+    if (!info || !cursor) return;
+    info.previousCursor = cursor;
+    info.currentCursor = idle === 'released' ? null
+      : { ...cursor, childNumber: idle === 'kept' ? cursor.childNumber : null, execStart: null, execId: null };
+  }
+
+  abandonCursor(sessionId: string): void {
+    const info = this.sessions.get(sessionId);
+    if (info) info.currentCursor = null;
+  }
+
+  latestSqlId(sid: number): string | null {
+    const info = this.getSessionBySid(sid);
+    return info?.currentCursor?.sqlId ?? info?.previousCursor?.sqlId ?? null;
+  }
+
+  endCall(sessionId: string): void {
+    const info = this.sessions.get(sessionId);
+    if (info?.status === 'ACTIVE') info.status = 'INACTIVE';
   }
 
   setStatus(sessionId: string, status: SessionStatus): void {

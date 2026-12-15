@@ -1,0 +1,54 @@
+
+Session altered.
+
+
+Table created.
+
+
+1 row created.
+
+
+NAME
+----------
+a
+
+1 row selected.
+
+
+NAME	     COUNT(*)
+---------- ----------
+a		    1
+
+1 row selected.
+
+
+U.NAME||'X'	 U.N+1
+----------- ----------
+ax		     2
+
+1 row selected.
+
+
+MAX(SUM(U.N))
+-------------
+	    1
+
+1 row selected.
+
+
+NM	     MIN(U.N)
+---------- ----------
+a		    1
+
+1 row selected.
+
+
+	QN     MAX(N)
+---------- ----------
+	 2	    1
+
+1 row selected.
+
+
+Table dropped.
+

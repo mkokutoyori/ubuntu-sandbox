@@ -79,6 +79,13 @@ registerView({
           else accountStatus = 'OPEN';
         }
         const oracleMaintained = ORACLE_MAINTAINED_USERS.has(u.username) ? 'Y' : 'N';
+        const hasPassword = u.authenticationType === 'PASSWORD';
+        const changeDate = hasPassword ? (engine?.passwords.getChangeDate(u.username) ?? u.created) : null;
+        if (engine && hasPassword && expiryDate === null && u.accountStatus !== 'EXPIRED & LOCKED') {
+          const lifetimeDays = engine.profiles.resolvePasswordLifetimeDays(u.profile);
+          if (lifetimeDays !== Infinity && changeDate !== null) expiryDate = new Date(changeDate.getTime() + lifetimeDays * 24 * 60 * 60 * 1000);
+        }
+        if (hasPassword && u.accountStatus === 'EXPIRED & LOCKED') expiryDate = changeDate;
         const initialGroup = u.username === 'SYS' || u.username === 'SYSTEM' ? 'SYS_GROUP' : 'DEFAULT_CONSUMER_GROUP';
         return [
           u.username, u.userId, null, accountStatus,
@@ -87,13 +94,13 @@ registerView({
           u.defaultTablespace, u.temporaryTablespace, u.temporaryTablespace,
           u.created.toISOString(), u.profile, initialGroup,
           u.externalName ?? null,
-          u.authenticationType === 'PASSWORD' ? '11G 12C' : null,
+          u.authenticationType === 'PASSWORD' && !(oracleMaintained === 'Y' && u.accountStatus === 'EXPIRED & LOCKED') ? '11G 12C' : null,
           'N', u.authenticationType, catalog.isProxyOnlyConnect(u.username) ? 'Y' : 'N',
           oracleMaintained === 'Y' || u.username.startsWith('C##') ? 'YES' : 'NO',
           lastLogin(u.username),
           oracleMaintained,
-          'NO', 'USING_NLS_COMP', 'NO', 'NO', 'NO',
-          oracleMaintained === 'Y' ? null : u.created.toISOString(),
+          oracleMaintained === 'Y' ? 'YES' : 'NO', 'USING_NLS_COMP', 'NO', 'NO', 'NO',
+          changeDate === null ? null : changeDate.toISOString(),
           'NO', 'NO', 'NO', 'NO', 'NO', 'NO', 'NO', null, null,
         ];
       })
