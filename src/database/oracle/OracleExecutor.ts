@@ -490,6 +490,7 @@ export class OracleExecutor extends BaseExecutor {
   private _sessionId: string = '0';
   private readOnlyTransaction = false;
   private declaredReadOnly = false;
+  private transactionDeclared = false;
   private constraintMode: 'DEFAULT' | 'IMMEDIATE' | 'DEFERRED' = 'DEFAULT';
   private autonomousReadOnlyStack: boolean[] = [];
   /** Delegate for SQL commands whose effect lives in OracleDatabase
@@ -1820,10 +1821,11 @@ export class OracleExecutor extends BaseExecutor {
   private executeSetTransaction(
     stmt: import('../engine/parser/ASTNode').SetTransactionStatement,
   ): ResultSet {
-    if (stmt.rollbackSegment !== undefined) return emptyResult('Transaction set.');
-    if (this.txn.isActive) {
+    if (this.txn.isActive && (this.transactionDeclared || this.txn.uncommittedChanges().length > 0)) {
       throw new OracleError(1453, 'SET TRANSACTION must be first statement of transaction');
     }
+    this.transactionDeclared = true;
+    if (stmt.rollbackSegment !== undefined) return emptyResult('Transaction set.');
     const administrator = this.context.currentUser.toUpperCase() === 'SYS';
     if (administrator && stmt.isolationLevel === 'SERIALIZABLE') this.refuse(ORACLE_ERRORS.ORA_08178);
     this.pendingTransactionName = stmt.name ?? null;
@@ -2031,6 +2033,7 @@ export class OracleExecutor extends BaseExecutor {
       this.flashbackCaptured.clear();
       this.readOnlyTransaction = false;
       this.declaredReadOnly = false;
+      this.transactionDeclared = false;
       this.constraintMode = 'DEFAULT';
       this.txn.rollback();
       throw new OracleError(2091,
@@ -2039,6 +2042,7 @@ export class OracleExecutor extends BaseExecutor {
     this.flashbackCaptured.clear();
     this.readOnlyTransaction = false;
     this.declaredReadOnly = false;
+    this.transactionDeclared = false;
     this.constraintMode = 'DEFAULT';
     this.commandHost?.settleDbLinkTransactions('COMMIT');
     this.txn.commit();
@@ -2060,6 +2064,7 @@ export class OracleExecutor extends BaseExecutor {
     this.flashbackCaptured.clear();
     this.readOnlyTransaction = false;
     this.declaredReadOnly = false;
+    this.transactionDeclared = false;
     this.constraintMode = 'DEFAULT';
     this.commandHost?.settleDbLinkTransactions('ROLLBACK');
     const job = this.txn.beginRollback();
