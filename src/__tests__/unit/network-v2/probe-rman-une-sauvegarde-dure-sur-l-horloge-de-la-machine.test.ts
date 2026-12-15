@@ -4,7 +4,7 @@
  * (l'horloge de la machine n'avancait pas), et la colonne « Elapsed Time » de LIST BACKUP valant 00:00:15 quelle que soit la
  * taille (`startTime = completionTime - 15000` en dur dans BackupSetFactory). Meme defaut pour SYSDATE apres la sauvegarde.
  * Corrige : le moteur calcule UNE duree par jeu de sauvegarde (`simulateBackupElapsedMs`), la depense sur l'horloge de la machine
- * cible (`IRmanOracleContext.spendHostTime` -> `_stepSystemClock`), la fait porter par l'evenement et par le catalogue
+ * cible (`IRmanOracleContext.spendHostTime` -> `PathClock.wait`, le temps de tout le reseau, comme `sleep`), la fait porter par l'evenement et par le catalogue
  * (startTime = completionTime - duree). « Finished at » = « Starting at » + duree, SYSDATE l'a franchie, LIST BACKUP la relit.
  *
  * Discrimine par `git stash` sur src/terminal : 2 des 4 cas tombent (Finished = Starting + duree, colonne Elapsed Time).

@@ -452,7 +452,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       const written = this._ctx.vfs.writeFile(
         basePath,
         new TextEncoder().encode(renderBackupPieceImage(`[ORACLE RMAN CONTROLFILE COPY - ${copySize} bytes]`, { datafiles: {}, scn: this._ctx.getCurrentScn?.() })),
-        copySize);
+        copySize, 'create-new');
       if (!written.ok) return written;
       const elapsedMs = simulateBackupElapsedMs(copySize);
       this._ctx.spendHostTime?.(elapsedMs);
@@ -482,9 +482,6 @@ export class RmanJobEngine implements IRmanJobEngine {
       const imagesCopiees = this._readDatafileImages(datafiles);
       for (const df of datafiles) {
         const copyPath = this._resolvePath(params.format, tag, 'datafile-copy', 1, { fileNumber: df.fileNo, tablespace: df.tablespace }, 1, params.destination);
-        if (this._ctx.vfs.fileExists(copyPath)) {
-          return err(rmanStack(oracleError(ORACLE_ERRORS.ORA_19504, copyPath), ORACLE_ERRORS.ORA_27038, 'Additional information: 1'));
-        }
         this._bus.emit({
           type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'copy_datafile', pct: 30,
           message: `channel ${channelId}: starting datafile copy\ninput datafile file number=${String(df.fileNo).padStart(5, '0')} name=${df.path}`,
@@ -499,7 +496,7 @@ export class RmanJobEngine implements IRmanJobEngine {
             scn: this._ctx.getCurrentScn?.() },
         );
         const writeR = this._ctx.vfs.writeFile(
-          copyPath, new TextEncoder().encode(corps), df.sizeBytes);
+          copyPath, new TextEncoder().encode(corps), df.sizeBytes, 'create-new');
         if (!writeR.ok) return writeR;
         const elapsedMs = simulateBackupElapsedMs(df.sizeBytes);
         this._ctx.spendHostTime?.(elapsedMs);
@@ -571,20 +568,19 @@ export class RmanJobEngine implements IRmanJobEngine {
         ? renderControlFileImage(`[ORACLE RMAN BACKUP PIECE - ${size} bytes]`, this._controlFileImage(isAutobackup || isSpfile || params.withSpfile === 'true'))
         : renderBackupPieceImage(
           `[ORACLE RMAN BACKUP PIECE - ${size} bytes]`, i === 1 ? image : null);
-      const missingDestination = this._missingDestination(params.destination, 'backup piece');
-      if (missingDestination !== null) {
+      const writeResult = this._missingDestination(params.destination, 'backup piece')
+        ?? this._ctx.vfs.writeFile(path, new TextEncoder().encode(body), size, 'create-new');
+      if (!writeResult.ok) {
         this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'write_piece', pct: 60, message: `channel ${channelId}: starting piece ${i} at ${formatOracleDate(rmanWall(this._ctx))}` });
-        return missingDestination;
+        return writeResult;
       }
-      const writeResult = this._ctx.vfs.writeFile(path, new TextEncoder().encode(body), size);
-      if (!writeResult.ok) return writeResult;
       const duplicatePaths: string[] = [];
       for (let copy = 2; copy <= duplex; copy++) {
         const formats = params.formats === undefined ? [] : JSON.parse(params.formats) as string[];
         const wanted = formats.length === 0 ? params.format : formats[Math.min(copy - 1, formats.length - 1)];
         const candidateCopy = this._resolvePath(wanted, tag, omfKind, i, fichierUnique, copy, params.destination);
         const copyPath = usedPaths.has(candidateCopy) || duplicatePaths.includes(candidateCopy) ? `${candidateCopy}.c${copy}` : candidateCopy;
-        const copyWritten = this._ctx.vfs.writeFile(copyPath, new TextEncoder().encode(body), size);
+        const copyWritten = this._ctx.vfs.writeFile(copyPath, new TextEncoder().encode(body), size, 'create-new');
         if (!copyWritten.ok) return copyWritten;
         duplicatePaths.push(copyPath);
       }
@@ -744,7 +740,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       else if (bySection) say(header + '\n' + named);
       if (bySection) say(`backing up blocks ${first} through ${last} for section ${index}`);
       this._bus.emit({ type: 'BACKUP_PIECE_STARTED', jobId: job.id, channelId, what });
-      const written = this._ctx.vfs.writeFile(path, new TextEncoder().encode(renderBackupPieceImage(`[ORACLE RMAN BACKUP PIECE - ${size} bytes]`, index === 0 ? images.get(plan)! : null)), size);
+      const written = this._ctx.vfs.writeFile(path, new TextEncoder().encode(renderBackupPieceImage(`[ORACLE RMAN BACKUP PIECE - ${size} bytes]`, index === 0 ? images.get(plan)! : null)), size, 'create-new');
       if (!written.ok) return written;
       pieces.get(plan)!.push({ path, sizeBytes: size });
       const elapsedMs = simulateBackupElapsedMs(size);
@@ -863,7 +859,7 @@ export class RmanJobEngine implements IRmanJobEngine {
           `channel ${channelId}: backup piece ${source.path}`,
         ].join('\n'));
         const body = this._ctx.vfs.readFile(source.path);
-        const written = this._ctx.vfs.writeFile(target, body.ok ? body.value : new Uint8Array(0), source.sizeBytes);
+        const written = this._ctx.vfs.writeFile(target, body.ok ? body.value : new Uint8Array(0), source.sizeBytes, 'create-new');
         if (!written.ok) return written;
         const elapsedMs = simulateBackupElapsedMs(source.sizeBytes);
         this._ctx.spendHostTime?.(elapsedMs);
@@ -1027,7 +1023,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const body = isControlfile
       ? renderControlFileImage(`[ORACLE RMAN BACKUP PIECE - ${size} bytes]`, image as ControlFileImage)
       : renderBackupPieceImage(`[ORACLE RMAN BACKUP PIECE - ${size} bytes]`, image as { datafiles: Record<string, string>; scn?: number });
-    const written = this._ctx.vfs.writeFile(path, new TextEncoder().encode(body), size);
+    const written = this._ctx.vfs.writeFile(path, new TextEncoder().encode(body), size, 'create-new');
     if (!written.ok) return written;
     const elapsedMs = simulateBackupElapsedMs(size);
     this._ctx.spendHostTime?.(elapsedMs);

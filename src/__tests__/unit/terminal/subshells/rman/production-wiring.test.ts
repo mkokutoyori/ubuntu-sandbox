@@ -24,12 +24,13 @@ function busOf(id: string): IEventBus {
 }
 
 function fakeDevice(id: string) {
+  const files = new Map<string, string>();
   return {
     id,
     getBus: () => busOf(id),
-    writeFileFromEditor: () => true,
-    readFile: () => '',
-    deleteFile: () => true,
+    writeFileFromEditor: (path: string, content: string) => { files.set(path, content); return true; },
+    readFile: (path: string) => files.get(path) ?? null,
+    deleteFile: (path: string) => files.delete(path),
   } as unknown as import('@/network').Equipment;
 }
 

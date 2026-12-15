@@ -253,3 +253,7 @@ export function rmanDatabaseNotMounted(): RmanError {
 }
 
 export const OS_ERROR_NO_SUCH_FILE = 'Linux-x86_64 Error: 2: No such file or directory';
+
+export function rmanCreatedFileExists(path: string): RmanError {
+  return rmanStack(oracleError(ORACLE_ERRORS.ORA_19504, path), ORACLE_ERRORS.ORA_27038, 'Additional information: 1');
+}
