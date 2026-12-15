@@ -1961,6 +1961,17 @@ export abstract class EndHost extends Equipment {
     return true;
   }
 
+  addSecondaryInterfaceIP(ifName: string, ip: IPAddress, mask: SubnetMask): boolean {
+    const port = this.ports.get(ifName);
+    if (!port) return false;
+    port.addSecondaryIP(ip, mask);
+    this.getBus().publish({
+      topic: 'host.address.changed',
+      payload: { ...this.hostRef(), iface: ifName, ip: ip.toString(), cidr: mask.toCIDR(), added: true },
+    });
+    return true;
+  }
+
   /**
    * Broadcast an unsolicited ARP announcement for `ip` on `ifName` — RFC 5227
    * gratuitous ARP. `mode` picks the wire opcode: 'request' is the common

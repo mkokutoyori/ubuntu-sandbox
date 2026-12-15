@@ -103,6 +103,18 @@ Research means, at least: grep the changed symbol, method, CLI string, event nam
 
 An Oracle error is `ORACLE_ERRORS.ORA_nnnnn` (`src/database/oracle/OracleConfig.ts`), formatted with `oracleError(template, ...values)` when its text carries `%s`, and its number is read back with `oracleErrorCode(message)`; a TNS error is `TNS_ERRORS`. Never write `'ORA-01234: …'` or `new OracleError(1234, '…')` with a literal code or text in new code: add the entry to the catalogue (text taken from the official error page, rule 8) and use it, so that a code is spelled once and a probe can pin it by name. The same applies to every platform that has a catalogue (the `RMAN-` codes, the Windows/Cisco/Huawei message tables): look for it before writing a message. Old literals are legacy — migrate the ones you touch, do not add to them.
 
+### 13. Every lab a tutorial ships imports and works — crucial, no exception
+
+**Chaque lab livré avec un tutoriel doit s'importer et fonctionner sans la moindre erreur.** A learner opens the JSON with the Import button and follows the book; a lab that throws, warns, loses a device or a cable, or no longer does what the chapter says at that checkpoint, breaks the book at the exact moment the reader trusts it. This is the rule the user called crucial.
+
+What it requires, for every file of a tutorial's `labs/` folder (checkpoints included, not only the starting lab):
+
+- **Opened like the Import button**: the file text through `JSON.parse`, `importTopology`, `replaceTopology`, in a blank canvas — the path of `NetworkDesigner.runImport`, nothing more privileged.
+- **Without error**: `importTopology` neither throws nor returns a warning (the UI shows each one to the reader), nothing is written to `console.error`, every device and every cable of the file comes back.
+- **And it works**: a check list per file proves the lab does at that checkpoint what the book says it does — the pings that must pass and the ones that must fail, the tunnels, the routing adjacencies, the cluster, the services. Dynamic state is not exported (OSPF adjacencies, IKE SAs, SD-WAN probes, HA heartbeats): the checks let the clock run, or perform the action the book tells the reader to perform, before reading it.
+- **Proven by a test**: one test file per tutorial reopens every JSON of the folder and runs its checks; a file of the folder without checks fails it, so a new checkpoint cannot ship unchecked. For the FortiGate book it is `src/__tests__/unit/labs/fortigate-zero-to-hero-labs.test.ts` with its checks in `src/labs/tutorielFortigate/labHealth.ts`.
+- **Re-run before every push that touches a tutorial, its labs, its lab builders or the simulator code its labs use** (exporter, importer, a device the labs contain). A red lab is fixed in the simulator or in the lab, never by loosening its checks; if a lab cannot be made to work, the chapter that relies on it is not published.
+
 ## Architecture
 
 **Path alias:** `@/` maps to `src/`.

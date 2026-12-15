@@ -5258,10 +5258,7 @@ export abstract class LinuxMachine extends EndHost
         if (ip) this.getBus().publish({ topic: 'host.address.changed', payload: { ...this.hostRef(), iface: name, ip: ip.toString(), cidr, added: false } });
       },
       addSecondaryInterfaceIP: (name: string, ip: IPAddress, mask: SubnetMask): void => {
-        const port = this.ports.get(name);
-        if (!port) return;
-        port.addSecondaryIP(ip, mask);
-        this.getBus().publish({ topic: 'host.address.changed', payload: { ...this.hostRef(), iface: name, ip: ip.toString(), cidr: mask.toCIDR(), added: true } });
+        this.addSecondaryInterfaceIP(name, ip, mask);
       },
       removeSecondaryInterfaceIP: (name: string, ip: IPAddress): void => {
         const port = this.ports.get(name);
