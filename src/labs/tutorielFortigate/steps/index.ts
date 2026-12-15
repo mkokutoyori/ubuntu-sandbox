@@ -5,7 +5,9 @@ import { PART_THREE_STEPS } from './partThree';
 import { PART_FOUR_STEPS, TELEWORK_STEPS } from './partFour';
 import { OSPF_STEPS } from './partFive';
 import { SDWAN_STEPS } from './partSdwan';
+import { HA_STEPS } from './partHa';
 import { SDWAN_DEVICES, buildSdwanLab } from '../sdwanLab';
+import { HA_DEVICES, buildHaLab } from '../haLab';
 import type { CampusLab } from '../campus';
 
 export interface StartingLab {
@@ -29,6 +31,7 @@ export const BOOK_PARTS: readonly BookPart[] = [
   { name: 'partie-4', steps: [...PART_FOUR_STEPS, ...TELEWORK_STEPS], snapshot: '04-vpn-ipsec.json' },
   { name: 'partie-5a', steps: OSPF_STEPS, snapshot: '05-routage-dynamique.json' },
   { name: 'partie-5b', lab: { file: '06-sdwan-depart.json', devices: SDWAN_DEVICES, links: 6, build: buildSdwanLab }, steps: SDWAN_STEPS, snapshot: '06-sdwan.json' },
+  { name: 'partie-5c', lab: { file: '07-ha-depart.json', devices: HA_DEVICES, links: 8, build: buildHaLab }, steps: HA_STEPS, snapshot: '07-ha.json' },
 ];
 
 export const BOOK_STEPS: readonly TutorialStep[] = BOOK_PARTS.flatMap((part) => part.steps);

@@ -25,6 +25,7 @@
     "rendu/15-tp-depanner-le-tunnel.md",
     "rendu/16-acces-teletravailleur.md",
     "rendu/17-le-routage-dynamique.md",
-    "rendu/18-sd-wan.md"
+    "rendu/18-sd-wan.md",
+    "rendu/19-haute-disponibilite.md"
   ]
 }
