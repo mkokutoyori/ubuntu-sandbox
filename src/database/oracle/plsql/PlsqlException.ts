@@ -19,6 +19,7 @@ export class PlsqlException extends Error {
   /** Source line of the innermost statement that raised it (ORA-06512 frame). */
   line?: number;
   culprit?: string;
+  offset?: number;
   ignoredStatementKind?: string;
   readonly frames: { unit: string; line: number }[] = [];
   trail: number[] = [];

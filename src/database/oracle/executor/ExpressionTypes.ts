@@ -11,6 +11,7 @@ export interface ExpressionTypeScope {
   columnType(identifier: IdentifierExpr): ColumnDataType | undefined;
   subqueryType(query: SelectStatement): ColumnDataType | undefined;
   constantValue(expr: Expression): { readonly value: unknown } | undefined;
+  storedFunctionReturnType?(name: string): string | undefined;
   readonly dateFormat: string;
   readonly timestampFormat: string;
   readonly timestampTzFormat: string;
@@ -539,8 +540,12 @@ class ExpressionTyper {
         return parseOracleType('BINARY_DOUBLE');
       case 'TO_BINARY_FLOAT':
         return parseOracleType('BINARY_FLOAT');
-      default:
+      default: {
+        const declared = expr.schema === undefined ? this.scope.storedFunctionReturnType?.(name)?.toUpperCase() : undefined;
+        if (declared !== undefined && /^(?:NUMBER|INTEGER|INT|PLS_INTEGER|BINARY_INTEGER|NATURAL|POSITIVE|SIMPLE_INTEGER)$/.test(declared)) return parseOracleType('NUMBER');
+        if (declared === 'DATE') return oracleDate();
         return varchar2(MAX_VARCHAR2_BYTES);
+      }
     }
   }
 

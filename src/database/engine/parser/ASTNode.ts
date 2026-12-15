@@ -107,6 +107,7 @@ export interface FunctionCallExpr extends ASTNode {
   schema?: string;
   name: string;
   args: Expression[];
+  argNames?: (string | null)[];
   distinct?: boolean;
   /** Analytic window specification */
   over?: WindowSpec;

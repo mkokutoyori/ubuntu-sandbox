@@ -58,8 +58,9 @@ function checkStatement(statement: Stmt, variables: Variables): PlsqlException |
       const name = statement.name.toUpperCase();
       if (!OUTPUT_PROCEDURES.has(name) || statement.args.length !== 1) return null;
       const argument = statement.args[0].value;
-      if (isBoolean(argument, variables)) return wrongType(`PLS-00306: wrong number or types of arguments in call to '${name.split('.')[1]}'`);
-      return textualMisuse(argument, variables);
+      const misuse = isBoolean(argument, variables) ? wrongType(`PLS-00306: wrong number or types of arguments in call to '${name.split('.')[1]}'`) : textualMisuse(argument, variables);
+      if (misuse !== null) misuse.offset = statement.offset;
+      return misuse;
     }
     case 'assign': {
       if (statement.target.kind !== 'ident') return null;

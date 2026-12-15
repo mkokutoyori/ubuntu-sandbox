@@ -547,7 +547,7 @@ export class PlsqlParser {
       else if (token.type === 'ident' && token.upper === indexName && !subscriptDepths.some(Boolean) && this.toks[k - 1]?.value !== '.') {
         const statement = this.toks[from];
         throw new PlsqlLexParseError(
-          `${ORACLE_ERRORS.PLS_00430.replace('%s', indexName)}\n${oracleError(ORACLE_ERRORS.ORA_06550, statement.line, this.columnOf(statement), '00435', ORACLE_ERRORS.PLS_00435)}`,
+          `${ORACLE_ERRORS.PLS_00430.replace('%s', indexName)}\n${oracleError(ORACLE_ERRORS.ORA_06550, statement.line, this.columnOf(statement), '00435', ORACLE_ERRORS.PLS_00435.replace(/^PLS-\d+: /, ''))}`,
           token.line, this.columnOf(token), token.pos);
       }
     }
@@ -786,6 +786,7 @@ export class PlsqlParser {
       return { kind: 'assign', target, value };
     }
     this.i = start;
+    const offset = this.cur().pos;
     const name = this.parseDottedName();
     const args: CallArg[] = [];
     let rawArgs = '';
@@ -800,7 +801,7 @@ export class PlsqlParser {
     }
     if (!this.isOp(';') && !this.atEof()) this.encounteredExpecting(hadArguments ? AFTER_CALL_STATEMENT : AFTER_CALL_NAME, ':=');
     this.eatOp(';');
-    return { kind: 'call', name, args, rawArgs };
+    return { kind: 'call', name, args, rawArgs, offset };
   }
 
   private parseAssignTarget(): AssignTarget {

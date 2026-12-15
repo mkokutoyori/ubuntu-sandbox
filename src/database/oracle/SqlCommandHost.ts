@@ -34,7 +34,8 @@ export interface SqlCommandHost {
   runFgaHandler(executor: BaseExecutor, handlerSchema: string, handlerModule: string, objectSchema: string, objectName: string, policyName: string): void;
   /** SQL→PL/SQL bridge: evaluate a stored FUNCTION used in a SQL expression. */
   hasStoredFunction(executor: BaseExecutor, name: string): boolean;
-  execScalarFunctionCall(executor: BaseExecutor, qualifiedName: string, args: CellValue[]): { handled: boolean; value: CellValue };
+  storedFunctionReturnType(executor: BaseExecutor, name: string): string | undefined;
+  execScalarFunctionCall(executor: BaseExecutor, qualifiedName: string, args: CellValue[], argNames?: (string | null)[]): { handled: boolean; value: CellValue };
   /**
    * Cross-link row source: materialise `schema.table@dbLink` by opening
    * a session on the remote database as the link's CONNECT TO user and

@@ -54,7 +54,7 @@ export interface ScalarFunctionHost {
   serverZone(): TimeZone | null;
   clockText(): { sysdate: string; systimestamp: string };
   /** Optional SQL→PL/SQL bridge for stored functions (SELECT pkg.fn(…)). */
-  callStoredFunction?(qualifiedName: string, args: CellValue[]): { handled: boolean; value: CellValue };
+  callStoredFunction?(qualifiedName: string, args: CellValue[], argNames?: (string | null)[]): { handled: boolean; value: CellValue };
   constructType?(qualifiedName: string, args: CellValue[]): CellValue | undefined;
   /** Read a BFILE's host content (directory + filename); null when the file is absent. */
   readBfile?(directory: string, filename: string): string | null;
@@ -180,7 +180,7 @@ export class ScalarFunctionEvaluator {
     if (qualifier && !BUILTIN_PACKAGES.has(qualifier)) {
       const packaged = this.registry.resolve(name, qualifier);
       if (packaged !== undefined) return this.atFunction(expr, () => packaged(args, this.functionContext()));
-      return this.resolveNonBuiltin(`${qualifier}.${name}`, args);
+      return this.resolveNonBuiltin(`${qualifier}.${name}`, args, expr);
     }
 
     const extraArgument = firstExtraArgument(name, args.length);
@@ -545,7 +545,7 @@ export class ScalarFunctionEvaluator {
       default: {
         const shared = qualifier ? undefined : this.registry.resolve(name);
         if (shared !== undefined) return shared(args, this.functionContext());
-        return this.resolveNonBuiltin(qualifier ? `${qualifier}.${name}` : name, args);
+        return this.resolveNonBuiltin(qualifier ? `${qualifier}.${name}` : name, args, expr);
       }
     }
   }
@@ -573,10 +573,17 @@ export class ScalarFunctionEvaluator {
    * Not a builtin: try user-defined stored functions (incl. package
    * members) before concluding ORA-00904 like real Oracle.
    */
-  private resolveNonBuiltin(fullName: string, args: CellValue[]): CellValue {
+  private resolveNonBuiltin(fullName: string, args: CellValue[], call?: FunctionCallExpr): CellValue {
     const constructed = this.host.constructType?.(fullName, args);
     if (constructed !== undefined) return constructed;
-    const bridged = this.host.callStoredFunction?.(fullName, args);
+    let bridged: ReturnType<NonNullable<typeof this.host.callStoredFunction>> | undefined;
+    try {
+      bridged = this.host.callStoredFunction?.(fullName, args, call?.argNames);
+    } catch (failure) {
+      const textual = call === undefined ? -1 : args.findIndex(value => typeof value === 'string');
+      if (failure instanceof OracleError && failure.position === undefined && oracleErrorCode(failure.message) === 1722 && textual >= 0) throw new OracleError(1722, failure.message.replace(/^ORA-\d+: /, ''), call!.args[textual].position.offset);
+      throw failure;
+    }
     if (bridged?.handled) return bridged.value;
     throw new OracleError(904, `${fullName.split(".").map(part => `"${part}"`).join(".")}: invalid identifier`);
   }

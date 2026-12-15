@@ -367,7 +367,12 @@ export class PlsqlInterpreter {
       case 'selectInto': this.execSelectInto(s, scope); return;
       case 'sql': this.execDml(s.sql, scope, true); return;
       case 'executeImmediate': this.execExecuteImmediate(s, scope); return;
-      case 'call': this.execCall(s.name, s.args, s.rawArgs, scope); return;
+      case 'call':
+        try { this.execCall(s.name, s.args, s.rawArgs, scope); } catch (failure) {
+          if (failure instanceof PlsqlException && failure.errorCode === 6550 && failure.offset === undefined) failure.offset = s.offset;
+          throw failure;
+        }
+        return;
       case 'pipeRow': return;
     }
   }
@@ -1072,11 +1077,14 @@ export class PlsqlInterpreter {
     let returnVal: PlsqlValue = null;
     if (decl.block) {
       try {
-        this.execBlock(decl.block, callScope);
-      } catch (sig) {
-        if (sig instanceof ReturnSignal) returnVal = sig.value;
-        else { this.recordFrame(sig); throw sig; }
-      }
+        try {
+          this.execBlock(decl.block, callScope);
+          if (decl.returnType !== null) throw new PlsqlException('USER_DEFINED', 6503, 'ORA-06503: PL/SQL: Function returned without value', false);
+        } catch (sig) {
+          if (!(sig instanceof ReturnSignal)) throw sig;
+          returnVal = decl.returnType !== null ? this.coerceToType(sig.value, decl.returnType, callScope) : sig.value;
+        }
+      } catch (sig) { this.recordFrame(sig); throw sig; }
     }
     for (const ob of outBindings) {
       const slot = callScope.findSlot(ob.param.name);
@@ -1096,8 +1104,8 @@ export class PlsqlInterpreter {
    * Bridge for SQL-level scalar calls (SELECT pkg.fn(…) FROM dual):
    * evaluate a stored FUNCTION with pre-evaluated argument values.
    */
-  callStoredFunction(unit: import('./PlsqlValue').StoredUnitLike, argValues: Scalar[]): PlsqlValue {
-    const args: CallArg[] = argValues.map(v => ({ name: null, value: scalarToExpr(v) }));
+  callStoredFunction(unit: import('./PlsqlValue').StoredUnitLike, argValues: Scalar[], argNames: (string | null)[] = []): PlsqlValue {
+    const args: CallArg[] = argValues.map((v, i) => ({ name: argNames[i] ?? null, value: scalarToExpr(v) }));
     return this.callStoredUnit(unit, args, new Scope(null));
   }
 
