@@ -4,6 +4,7 @@ import { flowKeyToString, reverseFlowKey, type FlowKey } from './FlowKey';
 import type { FlowDirection, ObservedTcpState, TcpStateMachine } from './TcpStateMachine';
 import { sessionFamily, type SessionFamily } from './SessionFamily';
 import type { IScheduler } from '@/events/Scheduler';
+import type { VerdictReason } from '../pipeline/PacketContext';
 import { TimerSet } from '@/events/TimerSet';
 
 export type SessionState = 'init' | 'opening' | 'active' | 'closing' | 'closed' | 'discard';
@@ -59,6 +60,7 @@ export interface FirewallSession {
   algName?: string;
   isPinhole: boolean;
   closeReason?: SessionCloseReason;
+  utmBlockedReason?: VerdictReason;
 }
 
 export interface SessionInstallOptions {

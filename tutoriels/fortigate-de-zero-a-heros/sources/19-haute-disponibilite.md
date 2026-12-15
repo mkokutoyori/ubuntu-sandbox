@@ -1,0 +1,118 @@
+## La haute disponibilité : un second pare-feu en réserve
+
+Deux liens Internet protègent d'une panne d'opérateur. Mais que se passe-t-il si c'est **le pare-feu lui-même** qui tombe ? Une alimentation qui grille, un disque qui lâche, une mise à jour qui tourne mal : le pare-feu est un **point unique de défaillance**. Tout le trafic de l'agence passe par lui ; s'il s'arrête, tout s'arrête.
+
+La solution classique : en acheter **deux**, identiques, et les faire fonctionner en **cluster**. Si l'un tombe, l'autre prend le relais, en quelques secondes, sans que les utilisateurs touchent à quoi que ce soit. Chez Fortinet, ce mécanisme s'appelle **FGCP** (*FortiGate Clustering Protocol*), ou simplement **HA** (*High Availability*).
+
+### Le principe
+
+Les deux FortiGate sont reliés entre eux par un câble dédié, le **lien de battement de cœur** (*heartbeat*), sur lequel ils s'échangent en permanence : « je suis vivant », « voici ma configuration », « voici mes sessions en cours ».
+
+Dans le mode que nous utilisons, **actif-passif** (`a-p`) :
+
+- un membre est **primaire** (*primary*) : il traite **tout** le trafic ;
+- l'autre est **secondaire** : il surveille, reçoit la configuration et la table des sessions, et ne fait rien d'autre ;
+- si le primaire disparaît, le secondaire devient primaire : c'est la **bascule** (*failover*).
+
+Vu de l'extérieur, les deux ne font qu'un : ils partagent les mêmes adresses. Les postes continuent de viser `192.168.10.1`, qui répond désormais depuis l'autre boîtier.
+
+::: info
+Il existe aussi un mode **actif-actif**, où les deux membres se répartissent la charge, mais il est plus délicat à comprendre et à dépanner. Pour une agence, actif-passif est presque toujours le bon choix.
+:::
+
+### Notre cluster
+
+Troisième et dernier laboratoire : `07-ha-depart.json`. Deux FortiGate, `FGT-A` et `FGT-B`, reliés entre eux **deux fois** (`port5` et `port6`, pour que le battement de cœur survive à la panne d'un câble) et reliés chacun au commutateur du LAN et à celui de la DMZ. Un poste `PC-HA` côté LAN, un serveur `SRV-HA` côté DMZ.
+
+Pour qu'une bascule ait un sens, **les deux membres doivent avoir exactement la même configuration**. On commence donc par préparer les deux de la même façon : mêmes adresses, même politique.
+
+{{step:ch19-config-a}}
+
+{{step:ch19-config-b}}
+
+::: warning
+En production, vous ne configurez pas deux fois : une fois le cluster formé, tout ce que vous tapez sur le primaire est **copié automatiquement** sur le secondaire. Ici, nous préparons les deux à la main pour avoir un point de départ simple ; on parle de configuration « avant cluster ».
+:::
+
+### Former le cluster
+
+La configuration HA est la même des deux côtés, **à une exception près** : la **priorité**. Le membre qui a la priorité la plus élevée sera le primaire. Voici le primaire désigné, `FGT-A` :
+
+{{step:ch19-ha-a}}
+
+Reprenons les paramètres :
+
+- `group-name` et `password` : le nom du cluster et un secret, **identiques** des deux côtés. Deux FortiGate ne forment un cluster que s'ils partagent les deux ;
+- `mode a-p` : actif-passif ;
+- `hbdev "port5" 50 "port6" 100` : les interfaces de battement de cœur, avec leur priorité (celle qui a la plus forte priorité est utilisée en premier) ;
+- `session-pickup enable` : le secondaire reçoit la **table des sessions** ; après une bascule, les connexions en cours **continuent** au lieu de repartir de zéro ;
+- `priority 200` : plus la valeur est haute, plus le membre est susceptible d'être primaire ;
+- `override disable` : voir plus bas ;
+- `monitor "port1" "port2"` : les interfaces **surveillées**. Si l'une d'elles tombe sur le primaire, il cède sa place, même s'il fonctionne encore par ailleurs : un pare-feu dont l'interface LAN est morte est inutile.
+
+Le secondaire, `FGT-B`, reçoit la même chose avec une priorité plus basse :
+
+{{step:ch19-ha-b}}
+
+### Vérifier l'état du cluster
+
+Après quelques battements de cœur, le cluster est formé. La commande à connaître par cœur :
+
+{{step:ch19-statut}}
+
+Lisez-la comme un bulletin de santé :
+
+- `HA Health Status: OK` : tout va bien ;
+- `Primary selected using` : la **raison** pour laquelle ce membre est primaire. Ici, sa priorité est supérieure à celle du pair ;
+- `Configuration Status` : `in-sync` pour les deux membres : leurs configurations sont identiques. Un membre `out-of-sync` ne reprendrait pas correctement le trafic : c'est la première chose à vérifier ;
+- `HBDEV stats` : l'état et les compteurs des liens de battement de cœur ;
+- les deux membres sont identifiés par leur **numéro de série**.
+
+::: remember
+Le premier réflexe en cas de doute sur un cluster : `get system ha status`, et vérifier que les deux membres sont présents et **in-sync**.
+:::
+
+Une autre vérification : la somme de contrôle de la configuration de chaque membre doit être la même.
+
+{{step:ch19-somme}}
+
+Et le trafic passe, bien sûr, par le primaire :
+
+{{step:ch19-ping-cluster}}
+
+### La bascule
+
+Provoquons maintenant un changement de primaire. En production, on le fait lors d'une intervention planifiée (par exemple pour mettre à jour le premier membre), ou subitement en cas de panne. La commande suivante force le primaire à céder sa place :
+
+{{step:ch19-bascule}}
+
+Interrogeons l'état, cette fois depuis l'autre membre :
+
+{{step:ch19-statut-apres}}
+
+`FGT-B` est désormais primaire. Et surtout, pour l'utilisateur, **rien n'a changé** :
+
+{{step:ch19-ping-apres}}
+
+### `override` : qui reprend la main au retour ?
+
+Une question reste : quand le premier membre revient après une panne, doit-il **reprendre** son rôle de primaire parce que sa priorité est supérieure ?
+
+- avec `override disable` (le défaut, et notre choix), le membre qui revient **reste secondaire** : l'ordre des critères d'élection fait passer l'ancienneté de fonctionnement avant la priorité. On évite ainsi une seconde coupure pour rien ;
+- avec `override enable`, la **priorité** l'emporte : le membre de priorité maximale redevient primaire dès qu'il revient, au prix d'une seconde bascule.
+
+::: warning
+Une bascule n'est jamais complètement invisible : certaines connexions sensibles (VPN, sessions qui ne sont pas reprises) peuvent être coupées. On teste donc régulièrement la bascule, hors heures ouvrées, pour savoir à l'avance ce qui se passe réellement.
+:::
+
+### Ce que l'auditeur veut voir
+
+Un cluster HA est un **contrôle de continuité d'activité**. L'auditeur vérifie que le cluster est sain (`in-sync`, deux membres), que les liens de battement de cœur sont redondants, que les interfaces critiques sont **surveillées**, que la bascule a été **testée** et la date du dernier test documentée, et que les deux membres ont la même version de FortiOS.
+
+::: summary
+- Un **cluster HA** (FGCP) fait fonctionner deux FortiGate comme un seul ; en **actif-passif**, le primaire traite le trafic et le secondaire est en réserve.
+- Les membres partagent un **nom de groupe** et un **mot de passe**, échangent un **battement de cœur** sur des liens dédiés, et synchronisent configuration et sessions.
+- La **priorité** désigne le primaire ; `monitor` déclenche une bascule quand une interface critique tombe ; `override` décide qui reprend la main au retour.
+- `get system ha status` donne la santé du cluster : membres, raison de l'élection, `in-sync`, liens de battement de cœur.
+- Une bascule se teste, et se documente.
+:::

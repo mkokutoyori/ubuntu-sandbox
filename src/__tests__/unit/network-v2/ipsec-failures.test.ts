@@ -289,7 +289,7 @@ describe('IPSec – Scénarios d\'échec et de récupération', () => {
     // Tunnel établi et fonctionnel
     const pingAvant = await clock.advanceUntilSettled(pc1.executeCommand('ping -c 3 192.168.2.10'));
     expect(pingAvant).toContain('3 received');
-    expect(pingAvant).toContain('0% packet loss');
+    expect(pingAvant).toMatch(/(?<![0-9])0% packet loss/);
 
     // Vérification que les SAs existent avant la déconnexion
     const saAvant = await r1.executeCommand('show crypto ipsec sa');
@@ -334,7 +334,7 @@ describe('IPSec – Scénarios d\'échec et de récupération', () => {
     // Le premier ping re-déclenche IKE + IPSec
     const pingRetabli = await clock.advanceUntilSettled(pc1.executeCommand('ping -c 3 192.168.2.10'));
     expect(pingRetabli).toContain('3 received');
-    expect(pingRetabli).toContain('0% packet loss');
+    expect(pingRetabli).toMatch(/(?<![0-9])0% packet loss/);
 
     // Nouvelle SA présente (SPIs différents de la SA initiale)
     const saNouvelle = await r1.executeCommand('show crypto isakmp sa');

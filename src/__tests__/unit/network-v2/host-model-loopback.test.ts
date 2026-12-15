@@ -67,7 +67,7 @@ describe('Weak host model on Linux (RFC 1122 §3.3.4.2)', () => {
     // Reply must be sourced from the address the request was sent to
     // (RFC 1122 §3.2.2.6), not from the ingress interface address.
     expect(out).toContain('from 10.0.0.1');
-    expect(out).toContain('0% packet loss');
+    expect(out).toMatch(/(?<![0-9])0% packet loss/);
   }, 15000);
 
   it('still answers a ping to the ingress interface address', async () => {
@@ -75,7 +75,7 @@ describe('Weak host model on Linux (RFC 1122 §3.3.4.2)', () => {
 
     const out = await pingOnSimulatedClock(pc1, 'ping -c 1 192.168.1.1');
 
-    expect(out).toContain('0% packet loss');
+    expect(out).toMatch(/(?<![0-9])0% packet loss/);
   }, 15000);
 });
 
@@ -93,7 +93,7 @@ describe('Strong host model on Windows (Vista+ default)', () => {
 
     const out = await pingOnSimulatedClock(pc1, 'ping -c 1 192.168.1.1');
 
-    expect(out).toContain('0% packet loss');
+    expect(out).toMatch(/(?<![0-9])0% packet loss/);
   }, 15000);
 });
 
@@ -104,14 +104,14 @@ describe('Loopback delivery (RFC 1122 §3.2.1.3)', () => {
     const out = await pingOnSimulatedClock(pc, 'ping -c 2 127.0.0.1');
 
     expect(out).toContain('from 127.0.0.1');
-    expect(out).toContain('0% packet loss');
+    expect(out).toMatch(/(?<![0-9])0% packet loss/);
   }, 15000);
 
   it('Linux: any 127/8 address answers (e.g. 127.0.0.53)', async () => {
     const pc = new LinuxPC('linux-pc', 'Solo');
     const out = await pingOnSimulatedClock(pc, 'ping -c 1 127.0.0.53');
 
-    expect(out).toContain('0% packet loss');
+    expect(out).toMatch(/(?<![0-9])0% packet loss/);
   }, 15000);
 
   it('Windows: ping 127.0.0.1 succeeds', async () => {
@@ -125,6 +125,6 @@ describe('Loopback delivery (RFC 1122 §3.2.1.3)', () => {
     const { pc1 } = buildMultiHomedTopology('linux');
     const out = await pingOnSimulatedClock(pc1, 'ping -c 1 192.168.1.10');
 
-    expect(out).toContain('0% packet loss');
+    expect(out).toMatch(/(?<![0-9])0% packet loss/);
   }, 15000);
 });

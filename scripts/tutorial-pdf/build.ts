@@ -39,6 +39,7 @@ execFileSync('pandoc', [
   '-V', `subtitle=${book.subtitle}`,
   '-V', `byline=${book.byline}`,
   '-V', `footer=${book.footer}`,
+  '-V', `base=${pathToFileURL(bookDirectory).href}/`,
   '-V', `covernote=${book.coverNote}`,
   '-V', `emblem=${emblem}`,
   '-V', `css=${readFileSync(join(layout, 'style.css'), 'utf8')}`,

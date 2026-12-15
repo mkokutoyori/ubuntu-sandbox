@@ -1056,7 +1056,7 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
 
       const result = await pc1.executeCommand('ping -c 1 10.0.0.2');
       expect(result).toContain('1 received');
-      expect(result).toContain('0% packet loss');
+      expect(result).toMatch(/(?<![0-9])0% packet loss/);
     });
 
     it('should block incoming ping when ufw enabled with default deny incoming', async () => {
@@ -1084,7 +1084,7 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
 
       const result = await pc.executeCommand('ping -c 1 10.0.0.2');
       expect(result).toContain('1 received');
-      expect(result).toContain('0% packet loss');
+      expect(result).toMatch(/(?<![0-9])0% packet loss/);
     });
 
     it('should block ping from non-whitelisted IP', async () => {
@@ -1115,7 +1115,7 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
       await srv.executeCommand('ufw disable');
       const allowed = await pc.executeCommand('ping -c 1 10.0.0.2');
       expect(allowed).toContain('1 received');
-      expect(allowed).toContain('0% packet loss');
+      expect(allowed).toMatch(/(?<![0-9])0% packet loss/);
     });
 
     it('should block ping on LinuxPC with ufw deny incoming', async () => {
@@ -1142,7 +1142,7 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
 
       const result = await pc.executeCommand('ping -c 1 10.0.0.2');
       expect(result).toContain('1 received');
-      expect(result).toContain('0% packet loss');
+      expect(result).toMatch(/(?<![0-9])0% packet loss/);
     });
 
     it('should block when source IP is outside allowed CIDR', async () => {
@@ -1220,7 +1220,7 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
 
       const result = await pc.executeCommand('ping -c 1 10.0.0.2');
       expect(result).toContain('1 received');
-      expect(result).toContain('0% packet loss');
+      expect(result).toMatch(/(?<![0-9])0% packet loss/);
     });
 
     it('should send ICMP destination-unreachable on reject (not silent drop)', async () => {

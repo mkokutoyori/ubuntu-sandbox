@@ -316,6 +316,8 @@ const HA_HEARTBEAT_UNIT_MS = 100;
 
 const SINGLE_VDOM_LEGACY_BLOCKS: readonly string[] = ['config vdom', 'config system vdom-property'];
 
+const MAX_SDWAN_CATCH_UP_ROUNDS = 12;
+
 export class Firewall extends Equipment {
   private readonly logDisk = new LogDisk();
   private readonly logRoller = new LogRoller({
@@ -1318,7 +1320,7 @@ export class Firewall extends Equipment {
   }
 
   private announceTakeover(transition: HaTransition): void {
-    if (transition.kind !== 'takeover') return;
+    if (transition.kind !== 'takeover' && transition.kind !== 'elected') return;
 
     const { gratuitousArps, gratuitousArpIntervalSec, heartbeatDevices } = this.haConfiguration;
     const heartbeat = new Set(heartbeatDevices.map(device => device.iface));
@@ -1338,6 +1340,7 @@ export class Firewall extends Equipment {
   private raiseHaTrap(transition: HaTransition): void {
     const snmp = this.snmpService;
     if (!snmp) return;
+    if (transition.kind === 'elected') return;
     if (transition.kind === 'takeover') {
       snmp.raise({ kind: 'ha-switch' });
       return;
@@ -1603,6 +1606,7 @@ export class Firewall extends Equipment {
     for (const member of c.members) this.sdwanRates.baseline(member.iface);
     this.publishSdwanZones();
     this.refreshSdwanRoutes();
+    this.sdwanProbedAt = this.sdwan.probingPeriod() === undefined ? undefined : this.now();
     return undefined;
   }
 
@@ -1635,6 +1639,22 @@ export class Firewall extends Equipment {
 
   getSdwanTable(): SdwanTable { return this.sdwan.getTable(); }
   runSdwanHealthChecks(): Promise<void> { return this.sdwan.runHealthChecks(); }
+
+  private sdwanProbedAt: number | undefined;
+
+  sdwanProbingDue(): boolean {
+    const period = this.sdwan.probingPeriod();
+    return period !== undefined && this.sdwanProbedAt !== undefined && this.now() - this.sdwanProbedAt >= period;
+  }
+
+  async catchUpSdwanProbing(): Promise<void> {
+    const period = this.sdwan.probingPeriod();
+    if (period === undefined || this.sdwanProbedAt === undefined) return;
+    const now = this.now();
+    const rounds = Math.min(MAX_SDWAN_CATCH_UP_ROUNDS, Math.floor((now - this.sdwanProbedAt) / period));
+    this.sdwanProbedAt = now;
+    for (let round = 0; round < rounds; round++) await this.sdwan.runHealthChecks();
+  }
 
   private readonly bfdStaticRoutes = new Map<string, DeclaredStaticRoute>();
   private readonly bfdDownGateways = new Set<string>();
@@ -1801,6 +1821,20 @@ export class Firewall extends Equipment {
     const assignment = this.modeCfg.assign(tunnel, peer, request.identity);
     if (assignment === undefined) return 'IPv4 pool is not configured';
     if (assignment === 'exhausted') return 'IPv4 address pool is exhausted';
+
+    const clientRoutes = this.getVdom(vdom).routes;
+    clientRoutes.removeStatic(assignment.address, '255.255.255.255');
+    clientRoutes.addStatic(assignment.address, '255.255.255.255', undefined, {
+      iface: tunnel.name, id: `modecfg-client:${tunnel.name}:${assignment.address}`,
+    });
+    if (tunnel.authUserGroup !== undefined && request.identity !== undefined) {
+      const directory = this.getUserDirectory(vdom);
+      const groups = directory.groupsOf(request.identity);
+      this.getVdom(vdom).identities.bind({
+        address: assignment.address, user: request.identity, source: 'local', groups,
+        groupIds: directory.groupIdsOf(groups), timeoutSec: tunnel.keyLifeSeconds,
+      });
+    }
 
     return {
       address: assignment.address,
@@ -4019,7 +4053,7 @@ export class Firewall extends Equipment {
 
   private forwardThroughTunnel(tunnelName: string, packet: IPv4Packet): void {
     const vdom = this.vdoms.contextOfInterface(tunnelName);
-    const legs = sealedLegs(this.ipsec, vdom.tunnels, vdom.routes, tunnelName, packet);
+    const legs = sealedLegs(this.ipsec, vdom.tunnels, vdom.routes, tunnelName, packet, (tunnel, address) => this.modeCfg.peerHolding(tunnel, address));
     const tooBig = this.ipsec.lastEncapICMP;
     if (legs.length === 0 && tooBig !== null) {
       this.ipsec.lastEncapICMP = null;

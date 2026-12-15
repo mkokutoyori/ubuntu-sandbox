@@ -123,7 +123,7 @@ describe('TP 5 — router, casser, observer', () => {
     const { fgt } = await laboratoire();
     await routePrincipale(fgt);
     expect(await fgt.executeCommand('execute ping 192.168.100.1'))
-      .toMatch(/0% packet loss/);
+      .toMatch(/(?<![0-9])0% packet loss/);
   });
 
   it('etape 6 : la flottante est dans la BASE et pas dans la TABLE', async () => {

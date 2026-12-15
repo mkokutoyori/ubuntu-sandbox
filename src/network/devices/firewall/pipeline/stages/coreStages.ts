@@ -351,6 +351,7 @@ function inspectUtm(
   context.utmVerdict = verdict;
   services.onUtmVerdict?.(verdict, context);
   if (!verdict.blocked) return proceed(context, stage, `monitor:${verdict.detail}`);
+  if (context.session !== undefined) context.session.utmBlockedReason = UTM_REASON[verdict.kind];
   return deny(context, stage, UTM_REASON[verdict.kind], rule.id);
 }
 
@@ -697,6 +698,9 @@ function sessionLookupStage(services: FirewallServices): PipelineStage {
       vdom(services, context).sessions.recordTraffic(found.session, found.direction, packet.totalLength);
       trackTcpSequence(vdom(services, context).sessions, found.session, found.direction, packet);
 
+      if (found.session.utmBlockedReason !== undefined) {
+        return deny(context, 'session-lookup', found.session.utmBlockedReason, found.session.policyId);
+      }
       const carried = sessionPolicy(services, context, found.session);
       if (carried !== undefined) context.matchedPolicy = carried;
       if (carried?.utmEnabled === true) {

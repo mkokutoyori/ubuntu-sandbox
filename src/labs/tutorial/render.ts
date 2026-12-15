@@ -1,10 +1,11 @@
 import type { StepKind, TutorialPart, TutorialRecord, TutorialRun } from './engine';
+import { ConsolePrompts } from './consolePrompts';
 
 export interface RenderOptions {
   readonly fenceLanguages?: boolean;
 }
 
-const FENCE_LANGUAGE: Readonly<Record<StepKind, string>> = { shell: 'console', sql: 'sqlplus', rman: 'rman', powershell: 'powershell' };
+const FENCE_LANGUAGE: Readonly<Record<StepKind, string>> = { shell: 'console', sql: 'sqlplus', rman: 'rman', powershell: 'powershell', fortios: 'fortios', ios: 'ios' };
 
 const NOISE = [/^Recovery Manager: Release/, /^Copyright \(c\)/];
 const ANSI = /\x1b\[[0-9;]*m/g;
@@ -12,8 +13,6 @@ const ANSI = /\x1b\[[0-9;]*m/g;
 function promptOf(record: TutorialRecord): string {
   const { step } = record;
   const host = step.device.toLowerCase();
-  if (step.kind === 'sql') return 'SQL> ';
-  if (step.kind === 'rman') return 'RMAN> ';
   if (step.kind === 'powershell') return `PS C:\\Users\\${step.user ?? 'Administrator'}> `;
   return step.user === 'oracle' ? `[oracle@${host} ~]$ ` : `[root@${host} ~]# `;
 }
@@ -43,22 +42,36 @@ function shellLines(record: TutorialRecord, part: TutorialPart, prompt: string, 
   return [...input, ...cut(squeeze(part.output), record.step.head, record.step.tail)];
 }
 
-export function renderStep(record: TutorialRecord, variables: Readonly<Record<string, string>>, options: RenderOptions = {}): string {
+function networkConsoleLines(record: TutorialRecord, prompts: readonly string[]): string[] {
+  return record.parts.flatMap((part, index) => [`${prompts[index]}${part.command}`, ...squeeze(part.output)]);
+}
+
+export function renderStep(record: TutorialRecord, variables: Readonly<Record<string, string>>, options: RenderOptions = {}, networkPrompts: readonly string[] = []): string {
   const prompt = promptOf(record);
   const opening = options.fenceLanguages === true ? `\`\`\`${FENCE_LANGUAGE[record.step.kind]}` : '```';
+  if (record.step.kind === 'fortios' || record.step.kind === 'ios') {
+    return [opening, ...cut(networkConsoleLines(record, networkPrompts), record.step.head, record.step.tail), '```'].join('\n');
+  }
   if (record.step.kind === 'shell' || record.step.kind === 'powershell') {
     return [opening, ...record.parts.flatMap((part) => shellLines(record, part, prompt, variables)), '```'].join('\n');
   }
-  const shownInput = record.step.input.split('\n').map((line) => `${prompt}${substitute(line, variables)}`);
-  return [opening, ...shownInput, ...cut(squeeze(record.output), record.step.head, record.step.tail), '```'].join('\n');
+  const transcript = record.parts.flatMap((part) => [`${part.prompt ?? prompt}${substitute(part.command, variables)}`, ...cut(part.output === '' ? [] : part.output.split('\n'), record.step.head, record.step.tail)]);
+  return [opening, ...squeeze(transcript.join('\n')), '```'].join('\n');
 }
 
 export function renderTutorial(template: string, run: TutorialRun, options: RenderOptions = {}): string {
   const byId = new Map(run.records.map((record) => [record.step.id, record]));
+  const consoles = new ConsolePrompts();
+  const promptsById = new Map<string, readonly string[]>();
+  for (const record of run.records) {
+    if (record.step.kind === 'fortios' || record.step.kind === 'ios') {
+      promptsById.set(record.step.id, consoles.promptsFor(record.step.kind, record.step.device, record.parts.map((part) => part.command)));
+    }
+  }
   const withSteps = template.replace(/\{\{step:([a-z0-9-]+)\}\}/g, (_whole, id: string) => {
     const record = byId.get(id);
     if (record === undefined) throw new Error(`template names the step ${id}, which does not exist`);
-    return renderStep(record, run.variables, options);
+    return renderStep(record, run.variables, options, promptsById.get(id));
   });
   return withSteps.replace(/\{\{var:([A-Z]+)\}\}/g, (_whole, name: string) => {
     const value = run.variables[name];

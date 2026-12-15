@@ -140,7 +140,7 @@ describe('Group 2: Router ping to directly connected host', () => {
 
     const out = await pc1.executeCommand('ping -c 1 192.168.1.1');
     expect(out).toContain('1 received');
-    expect(out).toContain('0% packet loss');
+    expect(out).toMatch(/(?<![0-9])0% packet loss/);
   });
 });
 

@@ -216,7 +216,7 @@ describe('IPSec – IKEv2 Site-to-Site avec Pre-shared Keys', () => {
     const pingOut = await clock.advanceUntilSettled(pc1.executeCommand('ping -c 4 192.168.2.10'));
     expect(pingOut).toContain('4 packets transmitted');
     expect(pingOut).toContain('4 received');
-    expect(pingOut).toContain('0% packet loss');
+    expect(pingOut).toMatch(/(?<![0-9])0% packet loss/);
 
     // ── IKEv2 SA sur R1 ──────────────────────────────────────────────────
     const ikev2SA = await r1.executeCommand('show crypto ikev2 sa');
@@ -306,7 +306,7 @@ describe('IPSec – IKEv2 Site-to-Site avec Pre-shared Keys', () => {
     // PC2 initie → R2 devient initiateur IKEv2
     const pingOut = await clock.advanceUntilSettled(pc2.executeCommand('ping -c 3 192.168.1.10'));
     expect(pingOut).toContain('3 received');
-    expect(pingOut).toContain('0% packet loss');
+    expect(pingOut).toMatch(/(?<![0-9])0% packet loss/);
 
     const ikev2SA_R2 = await r2.executeCommand('show crypto ikev2 sa');
     expect(ikev2SA_R2).toContain('READY');
