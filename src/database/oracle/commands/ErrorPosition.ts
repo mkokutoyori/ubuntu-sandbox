@@ -505,7 +505,9 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     }
     case '02019': {
       const link = /@\s*/.exec(sql);
-      return link === null ? null : link.index + link[0].length;
+      if (link !== null) return link.index + link[0].length;
+      const from = /\bfrom\s+/i.exec(sql);
+      return from === null ? null : from.index + from[0].length;
     }
     case '30562': {
       const percentage = /\bsample\s*(?:block\s*)?\(\s*/i.exec(sql);

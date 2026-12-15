@@ -1354,7 +1354,12 @@ export class OracleParser extends BaseParser {
     this.expectKeyword('FOR');
     const targetSchema = this.parseSchemaPrefix();
     const targetName = this.expectIdentifier();
-    return { type: 'CreateSynonymStatement', position: pos, orReplace: orReplace || undefined, isPublic: isPublic || undefined, schema, name, targetSchema, targetName };
+    let dbLink: string | undefined;
+    if (this.match(TokenType.AT)) {
+      dbLink = this.expectIdentifier();
+      while (this.match(TokenType.DOT)) dbLink += `.${this.expectIdentifier()}`;
+    }
+    return { type: 'CreateSynonymStatement', position: pos, orReplace: orReplace || undefined, isPublic: isPublic || undefined, schema, name, targetSchema, targetName, dbLink };
   }
 
   // ── ALTER SEQUENCE ─────────────────────────────────────────────────

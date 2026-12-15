@@ -3137,7 +3137,17 @@ export class OracleExecutor extends BaseExecutor {
     return { rows, columns };
   }
 
-  private loadTable(ref: import('../engine/parser/ASTNode').TableRef): { rows: StorageRow[]; columns: StorageColMeta[] } {
+  private throughRemoteSynonym(ref: import('../engine/parser/ASTNode').TableRef): import('../engine/parser/ASTNode').TableRef {
+    if (ref.dbLink !== undefined || ref.schema !== undefined) return ref;
+    const name = ref.name.toUpperCase();
+    if (this.storage.tableExists(this.resolveSchema(undefined), name) || this.storage.viewExists(this.resolveSchema(undefined), name)) return ref;
+    const synonym = this.storage.getSynonym(this.resolveSchema(undefined), name) ?? this.storage.getSynonym('PUBLIC', name);
+    if (synonym?.dbLink === undefined) return ref;
+    return { ...ref, schema: synonym.tableOwner ?? undefined, name: synonym.tableName, dbLink: synonym.dbLink, alias: ref.alias ?? ref.name };
+  }
+
+  private loadTable(written: import('../engine/parser/ASTNode').TableRef): { rows: StorageRow[]; columns: StorageColMeta[] } {
+    const ref = this.throughRemoteSynonym(written);
     const { schema, name: tableName } = this.resolveTableTarget(ref.schema, ref.name);
     const alias = ref.alias?.toUpperCase();
 
@@ -8194,10 +8204,11 @@ export class OracleExecutor extends BaseExecutor {
     this.storage.createSynonym({
       owner,
       name: stmt.name.toUpperCase(),
-      tableOwner: targetSchema,
+      tableOwner: stmt.dbLink !== undefined && stmt.targetSchema === undefined ? null : targetSchema,
       tableName: stmt.targetName.toUpperCase(),
       isPublic: !!stmt.isPublic,
-      ...(this.targetIsDroppable(targetSchema, stmt.targetName.toUpperCase()) ? { invalidWhenTargetGone: true } : {}),
+      ...(stmt.dbLink !== undefined ? { dbLink: stmt.dbLink.toUpperCase() } : {}),
+      ...(stmt.dbLink === undefined && this.targetIsDroppable(targetSchema, stmt.targetName.toUpperCase()) ? { invalidWhenTargetGone: true } : {}),
     });
     return emptyResult('Synonym created.');
   }

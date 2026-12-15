@@ -1104,6 +1104,7 @@ export interface CreateSynonymStatement extends ASTNode {
   name: string;
   targetSchema?: string;
   targetName: string;
+  dbLink?: string;
 }
 
 export interface DropSynonymStatement extends ASTNode {

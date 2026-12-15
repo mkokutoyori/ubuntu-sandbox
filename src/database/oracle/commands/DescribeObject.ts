@@ -89,6 +89,6 @@ export function describeObject(
 
   return {
     kind: 'missing',
-    error: db.storage.getViewMeta(schema, name) !== undefined ? ORACLE_ERRORS.ORA_24372 : oracleError(ORACLE_ERRORS.ORA_04043, objectName.trim()),
+    error: db.storage.getViewMeta(schema, name) !== undefined ? ORACLE_ERRORS.ORA_24372 : oracleError(ORACLE_ERRORS.ORA_04043, followed.size > 0 ? `"${schema}"."${name}"` : objectName.trim()),
   };
 }
