@@ -1,6 +1,6 @@
 /**
  * Synonyms against Oracle Database Free 23.26.4 (docker), b147 battery: CREATE SYNONYM x FOR x is ORA-01471 (caret col 1); a circular chain is ORA-01775 "synonym Z_LOOP2 resolves to itself due to circular
- * translation" and ORA-00980 for a dangling one, both with the caret under the table in FROM; ALTER [PUBLIC] SYNONYM ... COMPILE exists (ORA-00942, caret col 7, when missing); COMMENT ON TABLE through a synonym
+ * translation" and ORA-00980 for a dangling one, both with the caret under the table in FROM; ALTER [PUBLIC] SYNONYM ... COMPILE exists (ORA-00942, caret col 1 on 19c (col 7 on Free 23ai), when missing); COMMENT ON TABLE through a synonym
  * comments the base table; TRUNCATE TABLE does not follow a synonym (ORA-00942, the base table keeps its row); USER_OBJECTS.STATUS of a synonym is VALID for a table that never existed or went to the recycle bin
  * and INVALID once a sequence target is dropped.
  * Discrimination (git stash -- src/database): 6 of 7 cases fail before; the witness (a synonym of a dropped sequence is INVALID) passes either way.
@@ -50,7 +50,7 @@ describe('synonyms', () => {
   it('ALTER SYNONYM COMPILE', async () => {
     const out = await sql(...SETUP, 'alter synonym z_syn compile;', 'alter synonym z_gone compile;');
     expect(out).toContain('Synonym altered.');
-    expect(out).toContain(refusal('alter synonym z_gone compile', 6, 'ORA-00942: table or view does not exist'));
+    expect(out).toContain(refusal('alter synonym z_gone compile', 0, 'ORA-00942: table or view does not exist'));
   });
   it('COMMENT ON TABLE through a synonym comments the base table', async () => {
     const out = await sql(...SETUP, "comment on table z_syn is 'x';", "SELECT comments FROM user_tab_comments WHERE table_name = 'Z_T';");

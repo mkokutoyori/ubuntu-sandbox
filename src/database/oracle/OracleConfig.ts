@@ -48,6 +48,8 @@ export const ORACLE_ERRORS = {
   /** Invalid SQL statement */
   ORA_00900: 'ORA-00900: invalid SQL statement',
   /** Invalid identifier */
+  ORA_00964: 'ORA-00964: table name not in FROM list',
+  ORA_28404: 'ORA-28404: role cannot be altered',
   ORA_00904: 'ORA-00904: "%s": invalid identifier',
   /** Missing right parenthesis */
   ORA_00906: 'ORA-00906: missing left parenthesis',
@@ -167,10 +169,13 @@ export const ORACLE_ERRORS = {
   ORA_30929: 'ORA-30929: ORDER SIBLINGS BY clause not allowed here',
   ORA_01428: "ORA-01428: argument '%s' is out of range",
   ORA_06575: 'ORA-06575: Package or function %s is in an invalid state',
+  ORA_01468: 'ORA-01468: a predicate may reference only one outer-joined table',
+  ORA_32039: 'ORA-32039: recursive WITH clause must have column alias list',
   ORA_01416: 'ORA-01416: two tables cannot be outer-joined to each other',
   ORA_25156: 'ORA-25156: old style outer join (+) cannot be used with ANSI joins',
   ORA_00976: 'ORA-00976: Specified pseudocolumn or operator not allowed here.',
   ORA_00934: 'ORA-00934: group function is not allowed here',
+  ORA_30484: 'ORA-30484: missing window specification for this function',
   ORA_30485: 'ORA-30485: missing ORDER BY expression in the window specification',
   ORA_30486: 'ORA-30486: invalid window aggregation group in the window specification',
   ORA_00979: 'ORA-00979: not a GROUP BY expression',
@@ -431,6 +436,9 @@ export const ORACLE_ERRORS = {
   ORA_02289: 'ORA-02289: sequence does not exist',
   ORA_04082: "ORA-04082: NEW or OLD references not allowed in table level triggers",
   ORA_04084: 'ORA-04084: cannot change NEW values for this trigger type',
+  ORA_04081: "ORA-04081: trigger '%s' already exists",
+  ORA_04077: 'ORA-04077: WHEN clause cannot be used with table level triggers',
+  ORA_04076: 'ORA-04076: invalid NEW or OLD specification',
   ORA_04085: 'ORA-04085: cannot change the value of an OLD reference variable',
   ORA_25002: 'ORA-25002: cannot create INSTEAD OF triggers on tables',
   ORA_25001: 'ORA-25001: cannot create this trigger type on this type of view',

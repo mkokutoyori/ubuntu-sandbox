@@ -344,6 +344,10 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const at = firstWord(sql, name);
       return at !== null && new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\.\\*`, 'i').test(sql.slice(at)) ? at + name.length + 1 : at;
     }
+    case '00964': {
+      const star = /[\w$#"]+(?:\.[\w$#"]+)*\.\*/.exec(sql);
+      return star === null ? null : star.index + star[0].length - 1;
+    }
     case '00942': {
       if (/^\s*alter\s+table\b/i.test(sql)) {
         const exchanged = afterKeyword(sql, /\bexchange\s+(?:sub)?partition\s+.*?\bwith\s+table\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
@@ -354,8 +358,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       if (/^\s*(?:drop\s+view|alter\s+table)\b/i.test(sql)) return 0;
       const viewed = afterKeyword(sql, /^\s*alter\s+view\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
       if (viewed !== null) return viewed;
-      const synonym = /^\s*alter\s+(?:public\s+)?synonym\b/i.exec(sql);
-      if (synonym !== null) return synonym[0].search(/synonym/i);
+      if (/^\s*alter\s+(?:public\s+)?synonym\b/i.test(sql)) return 0;
       const referenced = afterKeyword(sql, /\breferences\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
       if (referenced !== null && /^\s*create\s+table\b/i.test(sql)) return referenced;
       const commented = afterKeyword(sql, /^\s*comment\s+on\s+table\s+(\S+)/i);
@@ -593,7 +596,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     case '25022': return afterKeyword(sql, /^\s*create\s+(?:or\s+replace\s+)?trigger\s+(?:"?[\w$#]+"?\.)?(\S+)/i);
     case '02210': return sql.trimEnd().length;
     case '00937': case '00979': return firstSelectItem(sql);
-    case '01476': { const slash = sql.indexOf('/'); return slash < 0 ? null : slash; }
+    case '01476': { const zero = /\/\s*0+(?:\.0*)?(?![\d.])/.exec(sql); const slash = zero !== null ? zero.index : sql.indexOf('/'); return slash < 0 ? null : slash; }
     case '01438': return subject === undefined ? null : assignedValueOffset(sql, subject, columnsOf);
     case '01400': case '12899': {
       const column = /\."([^"]+)"\)\s*$/.exec(message)?.[1] ?? /\."([^"]+)" \(actual/.exec(message)?.[1];
@@ -615,7 +618,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     }
     case '00975': return nthMatch(sql, /\+/g, 1);
     case '01846': case '01821': {
-      const call = /\b(?:next_day|trunc|round)\s*\(/i.exec(sql);
+      const call = /\b(?:next_day|trunc|round|to_char|to_date|to_timestamp)\s*\(/i.exec(sql);
       if (call === null) return null;
       const literal = /,\s*('(?:[^']|'')*')/.exec(sql.slice(call.index));
       return literal === null ? null : call.index + literal.index + literal[0].length - literal[1].length;

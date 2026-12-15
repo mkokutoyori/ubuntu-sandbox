@@ -1,6 +1,6 @@
 /**
- * LOB and RAW restrictions against Oracle Database Free 23.26.4 (docker), b143/b144/b146 batteries: a CLOB/BLOB column used as a comparison key (=, <, IN, BETWEEN, NVL(...) = , DISTINCT, GROUP BY, ORDER BY,
- * UNION, PARTITION BY) is ORA-22848 and in MAX/MIN/COUNT ORA-22849, with the caret on the operand or on the select item; a LOB column in an index is ORA-02327, as a primary or unique key ORA-02329,
+ * LOB and RAW restrictions (Oracle 19c, q286-q288: ORA-00932 expected - got CLOB/BLOB where Free 23ai says ORA-22848/22849): a CLOB/BLOB column used as a comparison key (=, <, IN, BETWEEN, NVL(...) = , DISTINCT, GROUP BY, ORDER BY,
+ * UNION, PARTITION BY) and in MAX/MIN/COUNT is ORA-00932, with the caret on the operand or on the select item; a LOB column in an index is ORA-02327, as a primary or unique key ORA-02329,
  * MODIFY of a LOB column ORA-22859 and of another column to a LOB ORA-22858; a non-hex string inserted into a RAW column is ORA-01465 and a RAW too long ORA-12899 (bytes); EMPTY_BLOB/EMPTY_CLOB,
  * UTL_RAW.LENGTH, DBMS_LOB.SUBSTR/INSTR exist, DBMS_LOB.GETLENGTH of a BLOB counts bytes, a BLOB column prints 160 wide, USER_LOBS.SECUREFILE is NO in SYSTEM.
  * Discrimination (git stash -- src/database): 28 of 30 cases fail before; the two that pass either way are the witness (LIKE and IS NULL on a CLOB, ORDER BY a plain column) and the UPPER(C) width (already CLOB-wide).
@@ -28,7 +28,7 @@ const flat = (text: string) => text.replace(/\s+/g, ' ');
 const SETUP = ['CREATE TABLE z_l (id NUMBER, c CLOB, b BLOB, r RAW(10));', "INSERT INTO z_l VALUES (1, 'hello world', utl_raw.cast_to_raw('abc'), hextoraw('FF01'));"];
 const CAPTION = 'ERROR at line 1:';
 const refusal = (statement: string, caret: number, message: string) => `${statement}\n${' '.repeat(caret)}*\n${CAPTION}\n${message}`;
-const CLOB_KEY = 'ORA-22848: cannot use CLOB type as comparison key';
+const CLOB_KEY = 'ORA-00932: inconsistent datatypes: expected - got CLOB';
 
 describe('LOB comparison keys', () => {
   it('WITNESS: LIKE and IS NULL on a CLOB, ORDER BY a plain column', async () => {
@@ -48,15 +48,15 @@ describe('LOB comparison keys', () => {
     ['select count(*) from z_l group by c', 34],
     ['select id, c from z_l union select id, c from z_l', 11],
     ['select id, count(*) over (partition by c) from z_l', 39],
-  ])('%s is ORA-22848', async (statement, caret) => {
+  ])('%s is ORA-00932', async (statement, caret) => {
     expect(await sql(...SETUP, `${statement};`)).toContain(refusal(statement, caret, CLOB_KEY));
   });
   it('a BLOB key names BLOB', async () => {
     const statement = "select id, b from z_l where b = utl_raw.cast_to_raw('abc')";
-    expect(await sql(...SETUP, `${statement};`)).toContain(refusal(statement, 28, 'ORA-22848: cannot use BLOB type as comparison key'));
+    expect(await sql(...SETUP, `${statement};`)).toContain(refusal(statement, 28, 'ORA-00932: inconsistent datatypes: expected - got BLOB'));
   });
-  it.each([['select max(c) from z_l', 11, 'CLOB'], ['select min(b) from z_l', 11, 'BLOB'], ['select count(c) from z_l', 13, 'CLOB']])('%s is ORA-22849', async (statement, caret, type) => {
-    expect(await sql(...SETUP, `${statement};`)).toContain(refusal(statement, caret, `ORA-22849: Type ${type} is not supported for this function or operator.`));
+  it.each([['select max(c) from z_l', 11, 'CLOB'], ['select min(b) from z_l', 11, 'BLOB'], ['select count(c) from z_l', 13, 'CLOB']])('%s is ORA-00932', async (statement, caret, type) => {
+    expect(await sql(...SETUP, `${statement};`)).toContain(refusal(statement, caret, `ORA-00932: inconsistent datatypes: expected - got ${type}`));
   });
 });
 
