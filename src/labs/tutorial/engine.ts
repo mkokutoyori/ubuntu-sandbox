@@ -1,6 +1,7 @@
 import type { Equipment } from '@/network';
 import { getDefaultScheduler } from '@/events/Scheduler';
 import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
+import { LinuxMachine } from '@/network/devices/LinuxMachine';
 
 export type StepKind = 'shell' | 'sql' | 'rman' | 'powershell';
 
@@ -93,7 +94,8 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
   for (const step of steps) {
     const device = devices.get(step.device) as unknown as SessionCapableDevice | undefined;
     if (device === undefined) throw new Error(`tutorial step ${step.id}: no device named ${step.device}`);
-    const scheduler = getDefaultScheduler() as { advance?: (ms: number) => void };
+    const scheduler = getDefaultScheduler() as { advance?: (ms: number) => void; advanceUntilSettled?: <T>(work: Promise<T>) => Promise<T> };
+    const settle = <T>(work: Promise<T>): Promise<T> => (scheduler.advanceUntilSettled === undefined ? work : scheduler.advanceUntilSettled(work));
     if (step.advanceMs !== undefined && scheduler.advance !== undefined) scheduler.advance(step.advanceMs);
     const user = step.user ?? (step.kind === 'powershell' ? 'Administrator' : 'root');
     const key = `${step.device}/${user}`;
@@ -102,15 +104,20 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
     if (step.kind === 'powershell') {
       (device as unknown as { setCurrentUser?(name: string): void }).setCurrentUser?.(user);
       const run = powershellOf(powershells, step.device, devices.get(step.device) as Equipment);
-      for (const single of commands) parts.push({ command: single, output: await run(single) });
+      for (const single of commands) parts.push({ command: single, output: await settle(run(single)) });
     } else {
-      if (device.openShellSession !== undefined && !sessions.has(key)) sessions.set(key, device.openShellSession({ user }));
+      if (device.openShellSession !== undefined && !sessions.has(key)) {
+        const loginThroughSu = devices.get(step.device) instanceof LinuxMachine && user !== 'root' && device.executeCommandInSession !== undefined;
+        const session = device.openShellSession({ user: loginThroughSu ? 'root' : user });
+        if (loginThroughSu) await settle(device.executeCommandInSession!(`su - ${user}`, session));
+        sessions.set(key, session);
+      }
       for (const single of commands) {
         parts.push({
           command: single,
-          output: device.executeCommandInSession !== undefined
-            ? await device.executeCommandInSession(single, sessions.get(key))
-            : await device.executeCommand(single),
+          output: await settle(device.executeCommandInSession !== undefined
+            ? device.executeCommandInSession(single, sessions.get(key))
+            : device.executeCommand(single)),
         });
       }
     }

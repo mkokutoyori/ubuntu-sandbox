@@ -87,7 +87,7 @@ describe('le journal archive porte un etat, pas une phrase', () => {
     lab.sql(lab.prod, 'COMMIT;');
     lab.sql(lab.prod, 'ALTER SYSTEM SWITCH LOGFILE;');
 
-    const arc = lab.sh(lab.prod, `cat $(find ${ARC_DIR} -name "*.arc" | head -1)`);
+    const arc = lab.sh(lab.prod, `cat $(find ${ARC_DIR} -name "*.dbf" | head -1)`);
     expect(arc).toContain('ORACLE ARCHIVED REDO LOG');
     expect(arc).toContain('ORACLE-BACKUP-PIECE-IMAGE');
     expect(arc).toContain('CLIENTS');
@@ -97,8 +97,8 @@ describe('le journal archive porte un etat, pas une phrase', () => {
     intoArchivelogMode();
     lab.sql(lab.prod, 'ALTER SYSTEM SWITCH LOGFILE;');
     const view = lab.sql(lab.prod, 'SELECT name FROM v$archived_log;');
-    const onDisk = lab.sh(lab.prod, `find ${ARC_DIR} -name "*.arc"`).trim();
-    const first = view.split('\n').find(l => l.includes('.arc'))?.trim() ?? '';
+    const onDisk = lab.sh(lab.prod, `find ${ARC_DIR} -name "*.dbf"`).trim();
+    const first = view.split('\n').find(l => l.includes('.dbf'))?.trim() ?? '';
     expect(first).not.toBe('');
     expect(onDisk).toContain(first);
   });

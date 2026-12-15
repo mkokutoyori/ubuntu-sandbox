@@ -336,15 +336,40 @@ la reference est 19.9, injoignable d'ici. Rejouer les captures sur 19.9, puis fe
 les effets (BUFFER_POOL DEFAULT/ALL videraient le cache, toute table etant dans DEFAULT ; SQL_MONITOR une generation
 du moniteur) et FLUSH REDO en ARCHIVELOG.
 
-### [oracle] le SQL statique d'un bloc PL/SQL : texte normalise et curseur de session pendant le bloc
-**Mesure** (23.26, capture `inblock.sql` du carnet de la session #86) : dans un bloc, `select sql_id, prev_sql_id into s, p
-from v$session where sid = sys_context('userenv','sid') /* z86b */` lit en SQL_ID l'instruction interne elle-meme
-(`2r941sb9vmyxm`), et la requete interne suivante lit en PREV_SQL_ID la precedente ; V$SQL ne retrouve pas ces instructions
-par `like '%z86%'` : PL/SQL les envoie normalisees (majuscules, commentaires et INTO retires, variables en `:B1`). Le simulateur
-laisse le bloc en SQL_ID pendant toute son execution, PREV vide, et range les instructions internes sous leur texte brut
-(`select sql_id, prev_sql_id  from v$session ... /* z86b */`).
-**Pourquoi ce n'est pas ferme** : il faut distinguer le SQL qu'un bloc emet (profondeur 1, curseur de session) du SQL recursif
-interne (vues, dictionnaire), et porter la normalisation du texte que PL/SQL envoie, qui change les SQL_ID ; tache suivante (#88).
+### [sqlplus] SET SERVEROUTPUT ON : les appels caches de DBMS_OUTPUT ne sont pas des curseurs
+**Mesure** (23.26, captures `hidden.sql` du carnet de la session #88) : sous `SET SERVEROUTPUT ON`, SQL*Plus envoie
+`BEGIN DBMS_OUTPUT.ENABLE(NULL); END;` (`5t10uu7v11s5t`) au SET, `BEGIN DBMS_OUTPUT.GET_LINES(:LINES, :NUMLINES); END;`
+(`9babjv8yq8ru3`) apres chaque appel, et `BEGIN DBMS_OUTPUT.DISABLE; END;` (`5qgz1p0cut7mx`) au SET OFF ; apres un bloc,
+V$SESSION.PREV_SQL_ID est donc l'appel GET_LINES et non le bloc, et V$SQL liste ces trois textes. Le simulateur n'en emet
+aucun : la sortie DBMS_OUTPUT voyage dans le resultat du bloc.
+**Pourquoi ce n'est pas ferme** : il faut que le client SQL*Plus lise le tampon par un appel distinct (un aller-retour de
+plus sur Oracle Net) au lieu de le recevoir avec le resultat ; la sonde `probe-oracle-plsql-static-sql-measured-on-23-26`
+travaille sans SERVEROUTPUT pour cette raison.
+
+### [sqlplus] un bind SQL*Plus dans un bloc : le client envoie le bloc sans les deux-points
+**Mesure** (23.26, capture `blk.sql` du carnet de la session #88) : `variable x88h varchar2(10)` puis
+`begin :x88h := 'z'; end;` est range dans V$SQL sous `begin :x88h := 'z'; end;` (`bm08pqvhq4ssp`) ; le simulateur le range
+sous `begin x88h := 'z'; end;` (`fhjjx4mkxdsvw`) parce que `SQLPlusSession.withBinds` retire les deux-points d'un bloc (et
+d'un CALL) avant de l'envoyer, le bind etant ensuite lu comme une variable de la portee racine.
+**Pourquoi ce n'est pas ferme** : le lexeur et le parseur PL/SQL ne connaissent pas `:nom` ; envoyer le texte intact demande
+qu'ils acceptent un bind hote partout ou une variable est permise (affectation, expression, cible INTO) et que le serveur le
+lie. Le SQL statique d'un tel bloc, lui, numerote deja ces binds comme Oracle (#88b).
+
+### [oracle] curseurs fils : un meme texte statique execute avec des binds de longueurs differentes
+**Mesure** (23.26, capture `text.sql` du carnet de la session #88, premiere version) : le SELECT INTO
+`... where s = v` (v VARCHAR2(10)) et le curseur `cursor k(p varchar2) is select count(*) ... where s = p`, ouvert avec `v`
+puis parcouru avec `'b'`, partagent le texte `SELECT COUNT(*) FROM T88 WHERE S = :B1 ` mais V$SQL en montre deux lignes
+(`3wncrh5u77q5r`, EXECUTIONS 2 et 1). Le simulateur garde une ligne par SQL_ID.
+**Pourquoi ce n'est pas ferme** : la classe de longueur des binds (V$SQL_SHARED_CURSOR.BIND_LENGTH_UPGRADEABLE) n'est pas
+modelisee et la capture ne dit pas quelle execution est allee a quel fils ; la sonde #88b lit V$SQL par `distinct`.
+
+### [oracle] un mot-cle non reserve comme alias de table dans FROM
+**Mesure** (23.26, capture `ret.sql` du carnet de la session #88) : `select n return from t88r return` rend la colonne RETURN
+(`return` alias de colonne puis alias de table) ; le simulateur accepte l'alias de colonne mais refuse l'alias de table par
+`ORA-03049: SQL keyword 'RETURN' is not syntactically valid following ...`. Avant #88b il refusait deja ainsi.
+**Pourquoi ce n'est pas ferme** : l'alias d'une table de FROM n'accepte qu'un jeton IDENTIFIER ; l'ouvrir aux mots-cles non
+reserves demande la meme liste d'exclusion que l'alias d'un element du SELECT (`WORDS_THAT_FOLLOW_A_SELECT_ITEM`), a mesurer
+mot par mot (WHERE, JOIN, PIVOT, MODEL... suivent une table).
 
 ### [oracle] MERGE dans un bloc PL/SQL : une variable homonyme d'une colonne de la cible
 **Mesure** (23.26, capture `mscope.sql` du carnet de la session #88) : avec `n number := 7; s varchar2(10) := 'b'`,
@@ -776,7 +801,7 @@ mesure.
 
 The interactive logon banner follows the 19c captures (probe-sqlplus-login-banner-measured-on-the-19c-reference). What the same captures, or a reading of the code, show is still not aligned:
 
-1. **An idle instance answers ORA-01034 alone.** Measured on the Oracle Free reference (SQL*Plus 23.26.4.0.0): a non-SYSDBA logon or a statement on a stopped instance prints `ORA-01034`, then `ORA-27101: shared memory realm does not exist`, `Linux-x86_64 Error: 2: No such file or directory`, two `Additional information:` lines, `Process ID: 0` and `Session ID: 0 Serial number: 0` (a SELECT adds the `*` marker and `ERROR at line 1:`); the simulator prints the ORA-01034 line alone. The two `Additional information` values are not reproducible from anything the simulator models, and no 19c capture gives their 19c wording. A remote `sqlplus sys/pw@host/service as sysdba` to a stopped instance gets ORA-01034 from the server handler; the real answer depends on how the service is registered with the listener (static: idle instance; dynamic: ORA-12514), not measured.
+1. **An idle instance answers ORA-01034 alone.** Measured on the Oracle Free reference (SQL*Plus 23.26.4.0.0): a non-SYSDBA logon or a statement on a stopped instance prints `ORA-01034`, then `ORA-27101: shared memory realm does not exist`, `Linux-x86_64 Error: 2: No such file or directory`, two `Additional information:` lines, `Process ID: 0` and `Session ID: 0 Serial number: 0` (a SELECT adds the `*` marker and `ERROR at line 1:`); the simulator prints the ORA-01034 line alone. The two `Additional information` values are not reproducible from anything the simulator models, and no 19c capture gives their 19c wording. A remote `sqlplus sys/pw@host/service as sysdba` to a stopped instance gets ORA-01034 from the server handler; the real answer depends on how the service is registered with the listener (static: idle instance; dynamic: ORA-12514), not measured. A session that stayed connected across `SHUTDOWN IMMEDIATE`, or across a `STARTUP` refused with `ORA-19905`, still runs statements: `SELECT status FROM v$instance` answers a `SHUTDOWN` row where the reference answers `ORA-01034` (measured on Oracle Free 23.26 while writing chapter 4 of the RMAN tutorial).
 2. **`sqlplus /` and `CONNECT /` without AS SYSDBA do not authenticate an OPS$ account.** `createSQLPlusSession` reads `/` as an empty user name and logs nobody on (now silently, formerly `Not connected.`); `CONNECT /` answers `SP2-0306: Invalid option.`. `OracleDatabase.connect` already checks an EXTERNAL account against `OPS$<os user>`; nothing reaches it from SQL*Plus.
 3. **After a password change forced by ORA-28001 at logon**, the simulator prints `Password changed`, a blank line and `Connected.`; the 19c greeting there (`Connected to:` block, and whether a last logon time is printed) is not captured.
 4. **The other utilities' banners carry no time of day.** `lsnrctl`, `tnsping`, `exp`, `imp` and `sqlldr` print their header date through `hostBannerDate` (`Dy Mon DD YYYY`); the real 19c headers carry the time (`lsnrctl`/`tnsping` in the form `10-DEC-2026 11:50:29`, the others like SQL*Plus). No 19c capture of these headers was taken, so they are left as they are.
@@ -5130,7 +5155,7 @@ A real Oracle Database Free 23.26.4 lists 24 jobs of SYS (PURGE_LOG, FILE_WATCHE
 
 ## [tests-red-on-base-dec-2026]
 
-Measured red on the base (git stash) while running the Oracle constraint/index/sequence set: `other-commands.test.ts` case 154 (Cisco L2 switch `router bgp 65000` expects a `%` refusal and gets an empty answer) and `tuto-dns-zero-a-heros.test.ts` groups H and J (Get-DnsServerResourceRecord and Get-DhcpServerv4Lease transcripts differ from the tutorial). Not touched by the Oracle work; not diagnosed yet.
+Measured red on the base (git stash) while running the Oracle constraint/index/sequence set, and again on 2f8494665 in a clean worktree: `probe-linux-find-arbre-d-expression.test.ts` case "an unknown user" (expects `find: 'zorglub' is not the name of a known user`, the command answers with the typographic quotes `‘zorglub’` that gnulib's `quote()` uses in a UTF-8 locale; which one is right depends on the locale the machine announces, not diagnosed further), `other-commands.test.ts` case 154 (Cisco L2 switch `router bgp 65000` expects a `%` refusal and gets an empty answer) and `tuto-dns-zero-a-heros.test.ts` groups H and J (Get-DnsServerResourceRecord and Get-DhcpServerv4Lease transcripts differ from the tutorial). Diagnosed since: the transcripts carry dates read from the host clock, and the masks of the comparison only cover the day the tutorial was rendered (the render says `12/15/2026 T`, the replay `D`), so the two groups turn red or green with the calendar. `probe-oracle-boucle-plsql.test.ts` (the 6000-INSERT loop is timed and exceeds its budget on a loaded machine) and `netcmds-oracle.test.ts` (26 cases) were red on the base too during the SQL*Plus campaign. None of them is touched by the Oracle or tutorial work; not closed.
 
 ## [oracle-ddl-coherence-gaps]
 
@@ -5768,9 +5793,25 @@ Measured on 19c 19.9 (battery b112): `create or replace trigger t before insert 
 
 Measured on 19c 19.9 (battery b113): `insert ... select ... log errors into err_table reject limit 5` is accepted (ORA-00942 when the error table is absent, caret under its name); the simulator answers `ORA-00900: invalid SQL statement: Unexpected token: errors`. The feature needs the clause parsed on INSERT/UPDATE/MERGE/DELETE, `DBMS_ERRLOG.CREATE_ERROR_LOG` creating the ORA_ERR_* columns, and the executor logging a failing row instead of aborting until REJECT LIMIT. Not closed in the b113 change, which was about ORA-01779. Also seen: SP2-0552 names the last undeclared bind of `returning ... into :a, :b` (B) where the simulator names the first (A).
 
-## [sqlplus-show-and-column-listing] SQL*Plus gaps measured on 19c (battery b114)
+## [sqlplus-show-and-column-listing] SQL*Plus gaps measured on 19c (battery b114) and Free 23.26
 
-`COLUMN` (or `col`) with no argument lists every column format, the SQL*Plus built-in ones included (`COLUMN NAME_COL_PLUS_SHOW_PARAM ON ...`); the simulator answers `SP2-0042: unknown command "col"`. `SHOW PNO` and `SHOW LNO` answer `pno N` / `lno N` (current page and line, which needs a paging model); the simulator answers SP2-0158. `SHOW TAB` reads `tab ON` by default on 19c, `tab OFF` here, and switching the default would put tabs in every report the tests read.
+`COLUMN` with no argument lists the column formats; the SHOW PARAMETER and SHOW SPPARAMETER built-ins (`name_col_plus_show_param` a36, `value_col_plus_show_param` a30, `NAME_COL_PLUS_SHOW_SPPARAM` a29, `VALUE_COL_PLUS_SHOW_SPPARAM` a28, `SID_COL_PLUS_SHOW_SPPARAM` a8) are seeded and drive the layout. Still open:
+- the other 33 built-ins that 23.26 lists under /nolog are not seeded (the PDB columns, `recyc`, `units`/`name_col_plus_show_sga`, `ERROR` A65, `LINE/COL` A8, `ROWLABEL` A15, `SHOW_EDITION`, `xquery`, `plan_plus_exp`), so `SHOW SGA`, `SHOW ERRORS`, `SHOW PDBS` and `SHOW RECYCLEBIN` keep hand-written layouts that a `COLUMN … FORMAT` cannot change;
+- `columnListing` writes a literal tab (`COLUMN\t name`, `FORMAT\t a36`) whatever SET TAB says; 23.26 writes `COLUMN   name` under SET TAB OFF and the tab only under SET TAB ON. Many tests pin the tab under the simulator's TAB OFF default, so the listing has to move together with the default below;
+- `SHOW PNO` and `SHOW LNO` answer `pno N` / `lno N` (current page and line, which needs a paging model); the simulator answers SP2-0158;
+- `SHOW TAB` reads `tab ON` by default on 19c, `tab OFF` here, and switching the default would put tabs in every report the tests read.
+
+## [oracle-spfile-file-store] The spfile on disk is rewritten from the changed parameters only
+
+Measured (simulator, Dec 2026): `initOracleFilesystem` writes a 24-line `spfileORCL.ora`; after `ALTER SYSTEM SET open_cursors=400 SCOPE=SPFILE` the file holds one line, `*.open_cursors=400`. `OracleFilesystemSync` subscribes to `oracle.instance.parameter-changed` and renders a per-device map that starts empty, so every parameter the seed wrote is lost. Three writers render the same file with two quoting rules: the static seed text in `database.ts` (`initOracleFilesystem`), `OracleFilesystemSync.writeSpfile` (`/[a-zA-Z]/`) and `renderParameterFile` (`/[^0-9.+-]/`, sorted, used by CREATE SPFILE/PFILE). The instance's `_spfileParams` is the model the file should render, but it carries entries that are not parameters (`oracle_home`, `oracle_sid`, `oracle_base`, `archive_log_mode`) and every NLS setting as an empty string, which CREATE PFILE FROM MEMORY also writes (real Free writes 132 lines, defaults commented `# … default value`, and no `spfile=`, `*_dump_dest` or `dg_broker_config_file*` line; the last three are now excluded). Not closed in the SHOW PARAMETER change because the RESTORE SPFILE chapters of the RMAN tutorial are where it bites, and they will close it. `syncAlertLogToDevice` in `database.ts` is the same kind of legacy twin of the adapter (whole-file rewrite against the adapter's append), still used by three test files.
+
+## [oracle-home-tnslsnr] the listener program is announced but absent
+
+`lsnrctl start` prints `Starting /u01/app/oracle/product/19c/dbhome_1/bin/tnslsnr: please wait...` and the process table shows `tnslsnr`, but `$ORACLE_HOME/bin/tnslsnr` is not on disk (measured on Free 23.26: `751 oracle:oinstall`). Not added with the other programs of `ORACLE_HOME_PROGRAMS`: a stub there is dispatched to a built-in of the same name, and there is no `tnslsnr` command to run when a user types its path.
+
+## [oracle-oradebug] oradebug beyond setmypid / tracefile_name
+
+`oradebug setmypid` attaches the session's own server process and `tracefile_name` names its trace file (`ORA-00074` before, as on 23.26). `SETOSPID` and `SETORAPID` answer a fixed `Oracle pid: 1, Unix process pid: 1000, image: oracle@localhost` whatever pid is given and attach nothing, and `DUMP`, `EVENT`, `SHORT_STACK`, `SUSPEND`/`RESUME` answer `Statement processed.` without writing anything to the trace file, which itself is never created on disk.
 
 ## [oracle-json-xml-functions] JSON aggregates, JSON_EXISTS placement and the SQL/XML functions (battery b118)
 
@@ -5973,3 +6014,28 @@ Measured in battery q122 (19.9): `xmlelement`, `xmlagg`, `extractvalue(xmltype(.
 - **[oracle-hidden-index-column-numbering]** Measured on 19c (q333): a column added AFTER a function-based index takes the internal id following the hidden SYS_NCnnnnn$ columns (E is 8 after hidden 6 and 7), and the hidden names keep their numbers until a drop renumbers them; the simulator derives hidden ids from the column count at read time, so E is 6 and the hidden columns 7 and 8. Not closed: needs the creation order of ordinary and hidden columns stored per table.
 - **[oracle-dependencies-by-object]** Measured on 19c (q337/q338): USER_DEPENDENCIES is kept by object, not by text. After ALTER TABLE t RENAME TO t2 the views, the %ROWTYPE function, the procedure and the trigger still depend on the table (now T2) and the procedure keeps its SYS_STUB_FOR_PURITY_ANALYSIS row; after DROP PROCEDURE p1 the package body keeps its row to P1. The simulator derives the rows from the SQL text of each unit (dba_dependencies.ts), so a renamed or dropped target loses them. Not closed: needs dependency edges stored when a unit is compiled.
 - **[oracle-timestamp-region-and-at-time-zone]** Measured on 19c (q342-q345): TIMESTAMP WITH TIME ZONE keeps the zone as written (`FROM_TZ(ts,'Europe/Paris')` prints `EUROPE/PARIS`, `'UTC'` prints `UTC`, `TZR TZD TZH:TZM` print `EUROPE/PARIS CET +01:00`), a literal `timestamp '2024-07-05 10:00:00 Europe/Paris'` is accepted, and `expr AT TIME ZONE zone` converts (`timestamp '2024-01-05 10:00:00 +02:00' at time zone 'UTC'` is `05-JAN-24 08.00.00.000000000 AM UTC`). The simulator stores an offset only (prints `+01:00`), refuses the region literal (ORA-00900) and has no AT TIME ZONE (ORA-00923). Not closed: needs the zone name carried by the value and a postfix operator in the expression parser.
+- **[oracle-sys-package-hash-and-seed]** Measured on 19c (q346/q347): `dbms_utility.get_hash_value('abc',1,1000)` is 797, `ora_hash('abc')` 1194017796 and `ora_hash('abc',10,5)` 8, `dbms_random.seed(42)` is accepted, and `owa_util.get_cgi_env('x')` raises ORA-06502 from SYS.OWA_UTIL; the simulator has no GET_HASH_VALUE (ORA-00904), no DBMS_RANDOM.SEED (PLS-00201) and no OWA_UTIL. Not closed: the hash algorithms are proprietary and no source is reachable; a seeded generator could not reproduce Oracle's sequence.
+
+## [su-login] what `su -` still does not do like util-linux 2.39
+
+`su -`/`su -l`/`su --login` now clears the environment, keeps `TERM`, sets `HOME`, `SHELL`, `USER`, `LOGNAME`, takes `PATH` from `ENV_PATH`/`ENV_SUPATH` of `/etc/login.defs` (util-linux `logindefs.c`; the stock lines are those of ubuntu:24.04), changes to the home directory and reads `/etc/profile`, `/etc/profile.d/*.sh` and `~/.profile`; a non-login `su` keeps what the caller exported (probe `probe-su-login-reads-the-profiles-like-util-linux`). Measured and not closed: (1) the login shell's `$0` is `bash`, util-linux execs it as `-bash`, so `echo $0` and `shopt login_shell` differ; (2) a non-login `su` sets `USER`/`LOGNAME` for every target, util-linux leaves them alone for a target of uid 0, and `-m`/`-p`/`--preserve-environment` are not parsed; (3) `pam_env` (`/etc/environment`, `/etc/security/pam_env.conf`) is applied through the shell startup files rather than by the PAM session; (4) `LinuxMachine.openShellSession(user)` opens a session as the user without reading any login profile, so a terminal opened directly as `oracle` has no `ORACLE_SID` while `su - oracle` has it; (5) in the tutorial engine, `exit` typed inside an interactive `su -` does not pop the su frame of the replay session. (6) an error raised by the command of `su -c` is printed bare (`/u01/…/dbca: Permission denied`), where bash, run by su as `bash -c`, prefixes it with the shell name and `line 1:`; the interpreter has no notion of a `-c` script name and line yet.
+
+## [tutorial-render] the rendered prompt is not the simulator's prompt
+
+The tutorial renderer prints `[oracle@srv-ora ~]$` / `[root@srv-ora ~]#` before each shell command; the terminal of the simulator prints `oracle@srv-ora:~$` / `root@srv-ora:~#` (`formatBashPrompt`). A learner who compares the two sees two different machines. Not closed: changing the renderer regenerates every rendered tutorial (Lumière, DNS, RMAN) and their tests compare the rendered text; it is planned with the RMAN tutorial's next section.
+
+## [oracle-audit-file-sid-case] audit file names lower-case the SID
+
+`OracleFilesystemSync` writes the audit files of `adump` under a lower-cased SID (lines building `<sid>_ora_<pid>_<n>.aud`), where the process names and the trace files now keep the SID as written (`ora_pmon_ORCL`, `ORCL_ora_1234.trc`, measured on Oracle Free: `db_pmon_FREE`, `FREE_aqpc_190.trc`). Not measured for audit files: the reference container writes its audit trail to the unified audit table and `adump` stays empty, so the real name cannot be read there.
+
+## [rman-banner] RMAN prints a 23ai banner where the simulator announces 19c
+
+`RmanSession.getBanner` prints `Copyright (c) 1982, 2024` and no `Version 19.3.0.0.0` line, where SQL*Plus prints the 19.3 banner. The 19c RMAN banner was not available to measure (the reference container is Oracle Free 23.26 and has no `rman`), so it is not changed (CLAUDE.md rule 8).
+
+## [oracle-topology-export] what the export of an Oracle database does not carry
+
+The topology export (`OracleDelta`) carries users, objects, data (Data Pump dump), roles, grants, profiles, tablespaces and parameters. It does not carry the log mode (ARCHIVELOG), the RMAN configuration (`CONFIGURE`), the backup pieces and archived logs known to the control file, nor the redo sequence and SCN. A lab saved after `ALTER DATABASE ARCHIVELOG` and a few backups reopens in NOARCHIVELOG with an empty RMAN repository. The RMAN tutorial works around it with "Si vous reprenez ici" boxes that replay the missing steps; closing it needs the control-file records in the delta.
+
+## [rman-tutorial] gaps measured while preparing the RMAN tutorial, to close chapter by chapter
+
+Measured on the "Refuge" lab (`src/labs/rmanZeroToHero`), not closed yet, each to be fixed with its probe in the chapter that shows it: (1) RMAN `SHOW ALL` prints `CONTROLFILE AUTOBACKUP OFF` where 19c defaults to ON. (2) image copies are listed as backup sets, `REPORT OBSOLETE` under `REDUNDANCY 1` keeps the wrong set, `RESTORE ... VALIDATE` reads a level-1 piece where a level-0 is needed. (3) datafiles show a few kilobytes in `ls -l`, and the stamps of a backup set differ between `LIST` and `V$BACKUP_SET`. (4) `V$LOG.FIRST_CHANGE#`/`NEXT_CHANGE#` are `100 + SEQUENCE#` and `FIRST_TIME`/`NEXT_TIME` the constant 2026-01-01 (`views/v_log.ts`): the SCN and the time of each switch are not kept per group. (5) of several enabled local `LOCATION=` destinations only the first receives the archived log (`localArchiveDestination`), where ARCn writes one copy per destination and `V$ARCHIVED_LOG` lists one row per copy (`DEST_ID`). (6) `OPEN RESETLOGS` does not restart the log sequence at 1 under the new incarnation. (7) `CATALOG ARCHIVELOG` takes the thread and sequence from the file name (`1_<seq>_…`), where RMAN reads them from the file header, so a log renamed by the operator is catalogued under the wrong sequence. (8) an archived log written by the simulator carries the datafile images of the switch, so its size grows with the database rather than with the redo generated (a real idle switch writes 4096 bytes). (9) with no Oracle instance behind it, `LinuxRmanContext` still answers a fixed list of sequences `[1, 2, 3]`.

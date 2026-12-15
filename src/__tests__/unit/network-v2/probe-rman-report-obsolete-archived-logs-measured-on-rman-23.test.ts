@@ -44,7 +44,7 @@ describe('REPORT OBSOLETE and DELETE OBSOLETE with archived logs', () => {
     s.history(2);
     const report = s.text('REPORT OBSOLETE REDUNDANCY 1;');
     expect(report).toMatch(/Report of obsolete backups and copies\nType {17}Key {4}Completion Time {4}Filename\/Handle\n-{20} -{6} -{18} -{20}\n/);
-    expect(report).toMatch(/\nArchive Log +\d+ +\d\d-[A-Z]{3}-\d\d +\S+\.arc\n/);
+    expect(report).toMatch(/\nArchive Log +\d+ +\d\d-[A-Z]{3}-\d\d +\S+\.dbf\n/);
     expect(report).toMatch(/o1_mf_annnn_AL1_/);
     expect(report).not.toMatch(/o1_mf_annnn_AL2_/);
     expect(report).toMatch(/o1_mf_nnndf_DB1_/);

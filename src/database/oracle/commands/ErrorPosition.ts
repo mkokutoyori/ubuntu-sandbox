@@ -505,7 +505,9 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     }
     case '02019': {
       const link = /@\s*/.exec(sql);
-      return link === null ? null : link.index + link[0].length;
+      if (link !== null) return link.index + link[0].length;
+      const from = /\bfrom\s+/i.exec(sql);
+      return from === null ? null : from.index + from[0].length;
     }
     case '30562': {
       const percentage = /\bsample\s*(?:block\s*)?\(\s*/i.exec(sql);
@@ -602,6 +604,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     case '25022': return afterKeyword(sql, /^\s*create\s+(?:or\s+replace\s+)?trigger\s+(?:"?[\w$#]+"?\.)?(\S+)/i);
     case '02210': return sql.trimEnd().length;
     case '00937': case '00979': return firstSelectItem(sql);
+    case '02003': { const from = /\bfrom\s+/i.exec(sql); return from === null ? null : from.index + from[0].length; }
     case '01476': { const zero = /\/\s*0+(?:\.0*)?(?![\d.])/.exec(sql); const slash = zero !== null ? zero.index : sql.indexOf('/'); return slash < 0 ? null : slash; }
     case '01438': return subject === undefined ? null : assignedValueOffset(sql, subject, columnsOf);
     case '01400': case '12899': {

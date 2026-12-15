@@ -1688,10 +1688,10 @@ export class OracleDatabase implements SqlCommandHost {
         const args = found.length !== null ? [found.length] : found.precision !== null ? [found.precision, ...(found.scale !== null ? [found.scale] : [])] : [];
         return { form: found.collType === 'VARRAY' ? 'varray' : 'table', element: { name: found.elemTypeName, args }, indexed: false, limit: found.upperBound };
       },
-      runSql: (s: string) => {
+      runSql: (s: string, cursorText?: string) => {
         let r: ReturnType<typeof this.executeSql>;
         try {
-          r = executor.runRecursive(() => this.executeSql(executor, s));
+          r = executor.runRecursive(() => executor.withStaticCursorText(cursorText, () => this.executeSql(executor, s)));
         } catch (error) {
           if (error instanceof ParserError) throw new Error(ORACLE_ERRORS.ORA_00900);
           throw error;
@@ -1708,10 +1708,10 @@ export class OracleDatabase implements SqlCommandHost {
           columnMeta: r.columns,
         };
       },
-      runSqlReturning: (s: string) => {
+      runSqlReturning: (s: string, cursorText?: string) => {
         executor.returningCollector = [];
         try {
-          const r = host.runSql(s);
+          const r = host.runSql(s, cursorText);
           return { affectedRows: r.affectedRows ?? 0, returned: executor.returningCollector as Scalar[][] };
         } finally {
           executor.returningCollector = null;

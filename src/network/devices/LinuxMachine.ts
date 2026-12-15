@@ -6026,9 +6026,11 @@ export abstract class LinuxMachine extends EndHost
 
   freeDiskBytes(): number { return this.executor.vfs.freeBytes(); }
 
-  installSystemFile(path: string, content: string, uid = 0, gid = 0): boolean {
+  installSystemFile(path: string, content: string, uid = 0, gid = 0, mode?: number): boolean {
     const absPath = this.executor.vfs.normalizePath(path, this.executor.getCwd());
-    return this.executor.vfs.writeFile(absPath, content, uid, gid, 0o022);
+    const written = this.executor.vfs.writeFile(absPath, content, uid, gid, 0o022);
+    if (written && mode !== undefined) this.executor.vfs.chmod(absPath, mode);
+    return written;
   }
 
   appendSystemFile(path: string, content: string, uid = 0, gid = 0): boolean {

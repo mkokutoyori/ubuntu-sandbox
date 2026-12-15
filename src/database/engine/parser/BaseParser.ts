@@ -3001,7 +3001,7 @@ export abstract class BaseParser {
   // ── RETURNING clause ──────────────────────────────────────────────
 
   protected parseReturningClause(): import('./ASTNode').ReturningClause | null {
-    if (!this.matchKeyword('RETURNING')) return null;
+    if (!this.matchKeyword('RETURNING') && !this.matchKeyword('RETURN')) return null;
     const pos = this.tokens[this.pos - 1].position;
     const columns = this.parseExpressionList();
     this.expectKeyword('INTO');

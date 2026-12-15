@@ -27,7 +27,7 @@ export function followSynonyms(
     if (options.exists(current)) return current;
     const synonym = synonyms.getSynonym(current.schema, current.name)
       ?? (hop === 0 && options.publicFallback ? synonyms.getSynonym(PUBLIC_OWNER, current.name) : undefined);
-    if (!synonym) return current;
+    if (!synonym || synonym.dbLink !== undefined) return current;
     current = { schema: synonym.tableOwner, name: synonym.tableName };
   }
   const message = oracleError(ORACLE_ERRORS.ORA_01775, start.name);

@@ -99,7 +99,7 @@ describe('la recuperation geree de la standby', () => {
 
   it('TEMOIN DE SEPARATION — sans MRP, la standby recoit mais n applique pas', () => {
     const { prod, dr } = paire(false);
-    expect(sh(dr, 'ls /u01/app/oracle/archivelog')).toContain('1_1_arc.arc');
+    expect(sh(dr, 'ls /u01/app/oracle/archivelog')).toMatch(/\b1_1_\d+\.dbf\b/);
     expect(compte(prod)).toBe(1);
     expect(compte(dr)).toBe(-1);
   });
@@ -148,6 +148,6 @@ describe('la recuperation geree de la standby', () => {
   it('TEMOIN — le primaire n est pas touche par l application', () => {
     const { prod } = paire(true);
     expect(compte(prod)).toBe(1);
-    expect(sh(prod, 'ls /u01/app/oracle/archivelog')).toContain('1_1_arc.arc');
+    expect(sh(prod, 'ls /u01/app/oracle/archivelog')).toMatch(/\b1_1_\d+\.dbf\b/);
   });
 });

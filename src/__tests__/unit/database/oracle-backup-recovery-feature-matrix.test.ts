@@ -73,7 +73,7 @@ describe('ARCHIVELOG and NOARCHIVELOG', () => {
     expect(number(await sql('SELECT COUNT(*) FROM v$archived_log;'))).toBeGreaterThan(before);
     const name = (await sql('SELECT name FROM v$archived_log WHERE rownum = 1;')).split('\n').map((line) => line.trim()).find((line) => line.startsWith('/'));
     expect(name).toBeDefined();
-    expect(await sh(`ls ${name}`)).toContain('.arc');
+    expect(await sh(`ls ${name}`)).toContain('.dbf');
   });
 
   it('a log switch in NOARCHIVELOG mode archives nothing', async () => {

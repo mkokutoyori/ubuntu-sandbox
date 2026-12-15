@@ -121,13 +121,13 @@ describe('Group 2: Oracle background processes in ps', () => {
     }
   });
 
-  it('T10 — Oracle process names include SID', async () => {
+  it('T10 — Oracle process names end with the SID as written', async () => {
     syncOracleProcessesToDevice(server, db);
     const output = await server.executeCommand('ps auxww');
-    const sidLower = SID.toLowerCase();
     const oraLines = output.split('\n').filter(l => l.includes('ora_'));
+    expect(oraLines.length).toBeGreaterThan(0);
     for (const line of oraLines) {
-      expect(line).toContain(sidLower);
+      expect(line).toMatch(new RegExp(`ora_[a-z0-9]+_${SID}$`));
     }
   });
 

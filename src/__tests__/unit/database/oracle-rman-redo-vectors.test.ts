@@ -117,7 +117,7 @@ describe('le journal archive porte des vecteurs de changement', () => {
     commit('INSERT INTO clients VALUES (7);');
     sql('ALTER SYSTEM SWITCH LOGFILE;');
 
-    const arc = lab.sh(lab.prod, `cat $(find ${ARC_DIR} -name "*.arc" | head -1)`);
+    const arc = lab.sh(lab.prod, `cat $(find ${ARC_DIR} -name "*.dbf" | head -1)`);
     expect(arc).toContain('ORACLE-BACKUP-PIECE-IMAGE');
     expect(arc).toContain('ORACLE-REDO-STREAM');
     expect(arc).toMatch(/"kind":"insert"/);
@@ -131,7 +131,7 @@ describe('le journal archive porte des vecteurs de changement', () => {
     commit('INSERT INTO clients VALUES (2);');
     sql('ALTER SYSTEM SWITCH LOGFILE;');
 
-    const arc = lab.sh(lab.prod, `cat $(find ${ARC_DIR} -name "*.arc" | head -1)`);
+    const arc = lab.sh(lab.prod, `cat $(find ${ARC_DIR} -name "*.dbf" | head -1)`);
     const stamps = [...arc.matchAll(/"scn":(\d+)/g)].map(m => Number(m[1]));
     expect(stamps.length).toBeGreaterThanOrEqual(2);
     expect(new Set(stamps).size).toBeGreaterThanOrEqual(2);

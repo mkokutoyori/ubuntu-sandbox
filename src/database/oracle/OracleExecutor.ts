@@ -364,6 +364,7 @@ export class OracleExecutor extends BaseExecutor {
     constructType: (n, a) => this.constructUserType(n, a),
     readBfile: (dir, file) => this.readBfileContent(dir, file),
     currentScn: () => this.instance.getCurrentScn(),
+    packageExecutable: packageName => this.privileges.canExecuteSysPackage(packageName),
     activeTransactionId: () => (this.txn.isActive ? this.txn.activeTxId : null),
     userId: (name) => (this.catalog as OracleCatalog).getUser(name.toUpperCase())?.userId ?? null,
   });
@@ -489,6 +490,7 @@ export class OracleExecutor extends BaseExecutor {
   private _sessionId: string = '0';
   private readOnlyTransaction = false;
   private declaredReadOnly = false;
+  private transactionDeclared = false;
   private constraintMode: 'DEFAULT' | 'IMMEDIATE' | 'DEFERRED' = 'DEFAULT';
   private autonomousReadOnlyStack: boolean[] = [];
   /** Delegate for SQL commands whose effect lives in OracleDatabase
@@ -734,11 +736,13 @@ export class OracleExecutor extends BaseExecutor {
   executeSliced(statement: Statement, sliceMs: number): ResultSet {
     this.uncorrelatedSubqueries.clear();
     this.rowidWanted = this.mentionsRowid(statement);
-    const parsed = this.emitSqlParsed(statement);
+    const staticText = this.staticCursorText;
+    this.staticCursorText = undefined;
+    const parsed = this.emitSqlParsed(statement, staticText);
     this.privileges.takeUsedPrivileges();
     this.statementCounter += 1;
     const recursive = this.recursiveDepth > 0 || this.executionDepth > 0;
-    const sessionCursor = !recursive && parsed !== null && opensSessionCursor(statement);
+    const sessionCursor = (staticText !== undefined || !recursive) && parsed !== null && opensSessionCursor(statement);
     if (sessionCursor) this.openSessionCursor(parsed);
     this.executionDepth += 1;
     const fgaHits = this.prepareFga(statement);
@@ -796,8 +800,17 @@ export class OracleExecutor extends BaseExecutor {
 
   private _lastSqlText = '';
 
-  private emitSqlParsed(statement: Statement): ParsedCursor | null {
-    const text = this.statementText(statement);
+  private staticCursorText: string | undefined = undefined;
+
+  withStaticCursorText<T>(text: string | undefined, run: () => T): T {
+    const previous = this.staticCursorText;
+    this.staticCursorText = text;
+    try { return run(); } finally { this.staticCursorText = previous; }
+  }
+
+  private emitSqlParsed(statement: Statement, cursorText: string | undefined): ParsedCursor | null {
+    const executed = this.statementText(statement);
+    const text = cursorText ?? executed;
     if (!text) return null;
     const identity = sqlIdentity(text);
     // Generate an ExecutionPlan now so V$SQL_PLAN / DBMS_XPLAN see it
@@ -815,13 +828,13 @@ export class OracleExecutor extends BaseExecutor {
         // PlanGenerator is best-effort. Don't break the actual statement.
       }
     }
-    return this.publishParsedCursor(text, identity, sharedCursorCommandType(statement));
+    return this.publishParsedCursor(text, identity, sharedCursorCommandType(statement), executed);
   }
 
-  private publishParsedCursor(text: string, identity: SqlIdentity, commandType: number | null): ParsedCursor {
+  private publishParsedCursor(text: string, identity: SqlIdentity, commandType: number | null, executed = text): ParsedCursor {
     const { sqlId, hashValue } = identity;
     const hardParse = !this.instance.getRuntimeState().sqlCache.has(sqlId);
-    this._lastSqlText = text;
+    this._lastSqlText = executed;
     this.bus.publish({
       topic: 'oracle.sql.parsed',
       payload: {
@@ -1819,10 +1832,11 @@ export class OracleExecutor extends BaseExecutor {
   private executeSetTransaction(
     stmt: import('../engine/parser/ASTNode').SetTransactionStatement,
   ): ResultSet {
-    if (stmt.rollbackSegment !== undefined) return emptyResult('Transaction set.');
-    if (this.txn.isActive) {
+    if (this.txn.isActive && (this.transactionDeclared || this.txn.uncommittedChanges().length > 0)) {
       throw new OracleError(1453, 'SET TRANSACTION must be first statement of transaction');
     }
+    this.transactionDeclared = true;
+    if (stmt.rollbackSegment !== undefined) return emptyResult('Transaction set.');
     const administrator = this.context.currentUser.toUpperCase() === 'SYS';
     if (administrator && stmt.isolationLevel === 'SERIALIZABLE') this.refuse(ORACLE_ERRORS.ORA_08178);
     this.pendingTransactionName = stmt.name ?? null;
@@ -2030,6 +2044,7 @@ export class OracleExecutor extends BaseExecutor {
       this.flashbackCaptured.clear();
       this.readOnlyTransaction = false;
       this.declaredReadOnly = false;
+      this.transactionDeclared = false;
       this.constraintMode = 'DEFAULT';
       this.txn.rollback();
       throw new OracleError(2091,
@@ -2038,6 +2053,7 @@ export class OracleExecutor extends BaseExecutor {
     this.flashbackCaptured.clear();
     this.readOnlyTransaction = false;
     this.declaredReadOnly = false;
+    this.transactionDeclared = false;
     this.constraintMode = 'DEFAULT';
     this.commandHost?.settleDbLinkTransactions('COMMIT');
     this.txn.commit();
@@ -2059,6 +2075,7 @@ export class OracleExecutor extends BaseExecutor {
     this.flashbackCaptured.clear();
     this.readOnlyTransaction = false;
     this.declaredReadOnly = false;
+    this.transactionDeclared = false;
     this.constraintMode = 'DEFAULT';
     this.commandHost?.settleDbLinkTransactions('ROLLBACK');
     const job = this.txn.beginRollback();
@@ -3131,7 +3148,17 @@ export class OracleExecutor extends BaseExecutor {
     return { rows, columns };
   }
 
-  private loadTable(ref: import('../engine/parser/ASTNode').TableRef): { rows: StorageRow[]; columns: StorageColMeta[] } {
+  private throughRemoteSynonym(ref: import('../engine/parser/ASTNode').TableRef): import('../engine/parser/ASTNode').TableRef {
+    if (ref.dbLink !== undefined || ref.schema !== undefined) return ref;
+    const name = ref.name.toUpperCase();
+    if (this.storage.tableExists(this.resolveSchema(undefined), name) || this.storage.viewExists(this.resolveSchema(undefined), name)) return ref;
+    const synonym = this.storage.getSynonym(this.resolveSchema(undefined), name) ?? this.storage.getSynonym('PUBLIC', name);
+    if (synonym?.dbLink === undefined) return ref;
+    return { ...ref, schema: synonym.tableOwner ?? undefined, name: synonym.tableName, dbLink: synonym.dbLink, alias: ref.alias ?? ref.name };
+  }
+
+  private loadTable(written: import('../engine/parser/ASTNode').TableRef): { rows: StorageRow[]; columns: StorageColMeta[] } {
+    const ref = this.throughRemoteSynonym(written);
     const { schema, name: tableName } = this.resolveTableTarget(ref.schema, ref.name);
     const alias = ref.alias?.toUpperCase();
 
@@ -8188,10 +8215,11 @@ export class OracleExecutor extends BaseExecutor {
     this.storage.createSynonym({
       owner,
       name: stmt.name.toUpperCase(),
-      tableOwner: targetSchema,
+      tableOwner: stmt.dbLink !== undefined && stmt.targetSchema === undefined ? null : targetSchema,
       tableName: stmt.targetName.toUpperCase(),
       isPublic: !!stmt.isPublic,
-      ...(this.targetIsDroppable(targetSchema, stmt.targetName.toUpperCase()) ? { invalidWhenTargetGone: true } : {}),
+      ...(stmt.dbLink !== undefined ? { dbLink: stmt.dbLink.toUpperCase() } : {}),
+      ...(stmt.dbLink === undefined && this.targetIsDroppable(targetSchema, stmt.targetName.toUpperCase()) ? { invalidWhenTargetGone: true } : {}),
     });
     return emptyResult('Synonym created.');
   }
@@ -8499,7 +8527,7 @@ export class OracleExecutor extends BaseExecutor {
           if (fn === 'GET_TIME') return hostNowMs() % 2147483647;
           if (fn === 'FORMAT_ERROR_BACKTRACE' || fn === 'FORMAT_ERROR_STACK') return '';
         }
-        if (pkgName === 'DBMS_FLASHBACK' && idName === 'GET_SYSTEM_CHANGE_NUMBER') return this.instance.getCurrentScn();
+        if (pkgName === 'DBMS_FLASHBACK' && idName === 'GET_SYSTEM_CHANGE_NUMBER' && this.privileges.canExecuteSysPackage(pkgName)) return this.instance.getCurrentScn();
         if (pkgName === 'DBMS_TRANSACTION' && idName === 'LOCAL_TRANSACTION_ID') return this.localTransactionId();
         // DBMS_LOB (no-parens access)
         if (pkgName === 'DBMS_LOB') {

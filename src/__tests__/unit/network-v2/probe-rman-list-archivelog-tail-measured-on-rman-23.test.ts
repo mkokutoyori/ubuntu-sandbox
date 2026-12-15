@@ -52,7 +52,7 @@ describe('a word after the archived log range', () => {
   });
 
   it('ALL LIKE keeps the logs whose name matches', () => {
-    const out = run("LIST ARCHIVELOG ALL LIKE '%_2_%';");
+    const out = run("LIST ARCHIVELOG ALL LIKE '%/1_2_1%';");
     expect(out).toMatch(/\n\d+ +1 +2 +A /);
     expect(out).not.toMatch(/\n\d+ +1 +1 +A /);
   });

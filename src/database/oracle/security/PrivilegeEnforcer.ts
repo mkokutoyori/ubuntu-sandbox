@@ -149,6 +149,14 @@ export class PrivilegeEnforcer {
     else this.requireSystemPrivilege(anyPrivilege);
   }
 
+  canExecuteSysPackage(packageName: string): boolean {
+    const user = this.currentUser;
+    if (user === 'SYS') return true;
+    const engine = this.catalog.getSecurityEngine();
+    if (!engine) return true;
+    return engine.privileges.hasObjectPrivilege(user, 'EXECUTE', 'SYS', packageName.toUpperCase(), this.enabledRoles);
+  }
+
   requireTableOperation(targetSchema: string, tableName: string, anyPrivilege: string, objectPrivileges: readonly string[]): void {
     const user = this.currentUser;
     if (user === 'SYS') return;

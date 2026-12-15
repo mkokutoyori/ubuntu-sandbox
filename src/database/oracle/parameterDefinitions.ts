@@ -477,3 +477,11 @@ export const PARAMETER_DEFINITIONS: readonly ParameterDefinition[] = ROWS.map(ro
   instanceModifiable: flag(row[7]), deprecated: flag(row[8]), basic: flag(row[9]), value: text(row[10]),
   displayValue: text(row[11]), defaultValue: text(row[12]), description: row[13], hash: row[14],
 }));
+
+const DEFINITIONS_BY_NAME: ReadonlyMap<string, ParameterDefinition> = new Map(
+  PARAMETER_DEFINITIONS.map(definition => [definition.name, definition]),
+);
+
+export function parameterDefinition(name: string): ParameterDefinition | undefined {
+  return DEFINITIONS_BY_NAME.get(name);
+}

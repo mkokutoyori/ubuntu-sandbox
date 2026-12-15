@@ -1,0 +1,16 @@
+
+SQL_ID        PREV_SQL_ID
+------------- -------------
+8h1t3uysbjjmr bp7nwrndvdya2
+
+K          A             B
+---------- ------------- -------------
+in1        311fb2mpwndsg 8x7d4fddvthw8
+in2        f8xhw4ukd3g75 g9gaz3uxxxwvv
+
+SQL_ID        SQL_TEXT
+------------- ------------------------------------------------------------------------------------------------------------------------
+311fb2mpwndsg INSERT INTO O88S SELECT 'in1', SQL_ID, PREV_SQL_ID FROM V$SESSION WHERE SID = SYS_CONTEXT('userenv','sid')
+f8xhw4ukd3g75 INSERT INTO O88S SELECT 'in2', SQL_ID, PREV_SQL_ID FROM V$SESSION WHERE SID = SYS_CONTEXT('userenv','sid')
+g9gaz3uxxxwvv UPDATE T88S SET N = N + 1 WHERE S = :B1
+8x7d4fddvthw8 insert into t88s values (1, 'a')

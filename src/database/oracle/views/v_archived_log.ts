@@ -22,7 +22,7 @@ registerView({
         l.name,
         l.thread,
         l.sequence,
-        1,                   // RESETLOGS_ID
+        l.resetlogsId,
         new Date(l.firstTime),
         l.firstScn,
         l.nextScn,

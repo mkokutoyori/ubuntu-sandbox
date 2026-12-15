@@ -7,13 +7,14 @@
 
 
 import { superuserAdmittedAsOsdba } from '@/network/devices/linux/OracleOsAuthentication';
+import { binaryStubContent, SHIPPED_STUB_CONTENT } from '@/network/devices/linux/service/CriticalFiles';
 import { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import { SQLPlusSession } from '@/database/oracle/commands/SQLPlusSession';
 import type { SqlPlusRestrictLevel } from '@/database/oracle/commands/SqlPlusRestriction';
 import type { OsSecurityContext } from '@/database/oracle/security/types';
 import { installAllDemoSchemas } from '@/database/oracle/demo/DemoSchemas';
 import { captureOracleDelta, restoreOracleDelta, type OracleDelta } from '@/database/oracle/persistence/OracleStateDelta';
-import { ORACLE_CONFIG, ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS, backgroundProcessCommand, parameterFilePath } from '@/database/oracle/OracleConfig';
 import { controlFileBody, mergeControlFileImage, parseControlFileImage, controlFileStructureOf } from '@/database/oracle/storage/ControlFileImage';
 import { OracleFilesystemSync } from '@/adapters/OracleFilesystemSync';
 import { OracleRedoTransport } from '@/adapters/OracleRedoTransport';
@@ -614,6 +615,24 @@ export function resetAllOracleInstances(): void {
  */
 const oracleFilesystemInitialized = new Set<string>();
 
+const ORACLE_HOME_PROGRAMS: Readonly<Record<string, number>> = {
+  sqlplus: 0o755,
+  rman: 0o751,
+  lsnrctl: 0o751,
+  tnsping: 0o751,
+  expdp: 0o751,
+  impdp: 0o751,
+  sqlldr: 0o751,
+  orapwd: 0o751,
+  adrci: 0o751,
+  dbca: 0o750,
+};
+
+const ORACLE_HOME_SCRIPTS: Readonly<Record<string, number>> = {
+  dbstart: 0o750,
+  dbshut: 0o750,
+};
+
 export function initOracleFilesystem(device: import('@/network').HostCapableDevice): void {
   const deviceId = device.id || 'default';
   if (oracleFilesystemInitialized.has(deviceId)) return;
@@ -675,7 +694,7 @@ SQLNET.AUTHENTICATION_SERVICES = (NTS)
 SQLNET.EXPIRE_TIME = 10
 `,
     // init.ora — full parameter set matching BRD 4.1
-    [`${oracleHome}/dbs/init${sid}.ora`]:
+    [parameterFilePath('init', sid)]:
 `db_name                  = ${sid}
 db_domain                = localdomain
 db_block_size            = 8192
@@ -691,7 +710,6 @@ undo_management          = AUTO
 undo_tablespace          = UNDOTBS1
 undo_retention           = 900
 log_archive_dest_1       = 'LOCATION=${oracleBase}/archivelog'
-log_archive_format       = 'arch_%t_%s_%r.arc'
 db_recovery_file_dest    = '${ORACLE_CONFIG.FRA}'
 db_recovery_file_dest_size = 4G
 audit_file_dest          = '${oracleBase}/admin/${sid}/adump'
@@ -703,7 +721,7 @@ compatible               = 19.0.0
 remote_login_passwordfile = EXCLUSIVE
 `,
     // spfile — binary-format server parameter file (simulated text representation)
-    [`${oracleHome}/dbs/spfile${sid}.ora`]:
+    [parameterFilePath('spfile', sid)]:
 `*.db_name='${sid}'
 *.db_domain='localdomain'
 *.db_block_size=8192
@@ -719,7 +737,6 @@ remote_login_passwordfile = EXCLUSIVE
 *.undo_tablespace='UNDOTBS1'
 *.undo_retention=900
 *.log_archive_dest_1='LOCATION=${oracleBase}/archivelog'
-*.log_archive_format='arch_%t_%s_%r.arc'
 *.db_recovery_file_dest='${ORACLE_CONFIG.FRA}'
 *.db_recovery_file_dest_size=4G
 *.audit_file_dest='${oracleBase}/admin/${sid}/adump'
@@ -747,20 +764,6 @@ export PATH=$ORACLE_HOME/bin:$PATH
 export LD_LIBRARY_PATH=$ORACLE_HOME/lib
 export TNS_ADMIN=$ORACLE_HOME/network/admin
 `,
-
-    // ── Stub binaries ($ORACLE_HOME/bin/) ─────────────────────
-    [`${oracleHome}/bin/sqlplus`]: '#!/bin/bash\nexec $ORACLE_HOME/bin/.sqlplus "$@"\n',
-    [`${oracleHome}/bin/lsnrctl`]: '#!/bin/bash\nexec $ORACLE_HOME/bin/.lsnrctl "$@"\n',
-    [`${oracleHome}/bin/tnsping`]: '#!/bin/bash\nexec $ORACLE_HOME/bin/.tnsping "$@"\n',
-    [`${oracleHome}/bin/dbca`]: '#!/bin/bash\nexec $ORACLE_HOME/bin/.dbca "$@"\n',
-    [`${oracleHome}/bin/orapwd`]: '#!/bin/bash\nexec $ORACLE_HOME/bin/.orapwd "$@"\n',
-    [`${oracleHome}/bin/rman`]: '#!/bin/bash\nexec $ORACLE_HOME/bin/.rman "$@"\n',
-    [`${oracleHome}/bin/expdp`]: '#!/bin/bash\nexec $ORACLE_HOME/bin/.expdp "$@"\n',
-    [`${oracleHome}/bin/sqlldr`]: '#!/bin/bash\nexec $ORACLE_HOME/bin/.sqlldr "$@"\n',
-    [`${oracleHome}/bin/impdp`]: '#!/bin/bash\nexec $ORACLE_HOME/bin/.impdp "$@"\n',
-    [`${oracleHome}/bin/adrci`]: '#!/bin/bash\nexec $ORACLE_HOME/bin/.adrci "$@"\n',
-    [`${oracleHome}/bin/srvctl`]: '#!/bin/bash\nexec $ORACLE_HOME/bin/.srvctl "$@"\n',
-    [`${oracleHome}/bin/emctl`]: '#!/bin/bash\nexec $ORACLE_HOME/bin/.emctl "$@"\n',
 
     // ── Libraries ($ORACLE_HOME/lib/) ─────────────────────────
     [`${oracleHome}/lib/libclntsh.so`]: '# Oracle Client Shared Library (stub)\n',
@@ -895,7 +898,7 @@ Completed: ALTER DATABASE OPEN
   };
 
   const install = (device as unknown as {
-    installSystemFile?(path: string, content: string, uid?: number, gid?: number): boolean;
+    installSystemFile?(path: string, content: string, uid?: number, gid?: number, mode?: number): boolean;
   }).installSystemFile?.bind(device);
   for (const [path, content] of Object.entries(files)) {
     if (install) {
@@ -904,6 +907,15 @@ Completed: ALTER DATABASE OPEN
     } else {
       device.writeFileFromEditor?.(path, content);
     }
+  }
+  const homeFiles: Array<[string, string, number]> = [
+    ...Object.entries(ORACLE_HOME_PROGRAMS).map(([program, mode]): [string, string, number] => [program, binaryStubContent(program), mode]),
+    ...Object.entries(ORACLE_HOME_SCRIPTS).map(([script, mode]): [string, string, number] => [script, SHIPPED_STUB_CONTENT, mode]),
+  ];
+  for (const [name, content, mode] of homeFiles) {
+    const path = `${ORACLE_CONFIG.BIN_DIR}/${name}`;
+    if (install) install(path, content, ORACLE_OS_UID, ORACLE_OS_GID, mode);
+    else device.writeFileFromEditor?.(path, content);
   }
 
   provisionOracleOsIdentity(device);
@@ -942,20 +954,6 @@ function provisionOracleOsIdentity(device: import('@/network').HostCapableDevice
   for (const u of ['root', 'alice', 'bob', 'carl', 'dave']) {
     run(`usermod -aG dba ${u}`);
   }
-}
-
-/**
- * Write updated spfile content to the VFS after ALTER SYSTEM SET ... SCOPE=SPFILE|BOTH.
- */
-export function updateSpfileOnDevice(device: import('@/network').HostCapableDevice, parameters: Map<string, string>): void {
-  const oracleHome = ORACLE_CONFIG.HOME;
-  const sid = ORACLE_CONFIG.SID;
-  const lines: string[] = [];
-  for (const [name, value] of parameters) {
-    const needsQuote = /[a-zA-Z]/.test(value) && !value.startsWith("'");
-    lines.push(`*.${name}=${needsQuote ? `'${value}'` : value}`);
-  }
-  device.writeFileFromEditor?.(`${oracleHome}/dbs/spfile${sid}.ora`, lines.join('\n') + '\n');
 }
 
 /**
@@ -1019,8 +1017,7 @@ export function syncOracleProcessesToDevice(device: import('@/network').HostCapa
     const sid = ORACLE_CONFIG.SID;
     const procs = db.instance.getBackgroundProcesses();
     for (const proc of procs) {
-      // Oracle background processes appear as ora_<name>_<SID> in ps output
-      dev.registerProcess(proc.pid, 'oracle', `ora_${proc.name.toLowerCase()}_${sid.toLowerCase()}`);
+      dev.registerProcess(proc.pid, 'oracle', backgroundProcessCommand(proc.name, sid));
     }
     // Also register the listener if running
     if (db.instance.listenerStatus === 'running') {

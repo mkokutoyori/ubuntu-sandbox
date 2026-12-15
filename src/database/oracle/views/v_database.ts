@@ -17,6 +17,7 @@ registerView({
     const yesNo = (flag: boolean) => (flag ? 'YES' : 'NO');
     const created = new Date(instance.getRuntimeState().startedAt).toISOString();
     const dbid = instance.getDbId();
+    const incarnation = instance.getCurrentIncarnation();
     const brokerStarted = instance.getAllParameters().get('dg_broker_start')?.toUpperCase() === 'TRUE';
     const openMode = instance.state !== 'OPEN' ? 'MOUNTED'
       : instance.databaseRole === 'PHYSICAL STANDBY'
@@ -86,7 +87,7 @@ registerView({
         { name: 'GOLDENGATE_BLOCKING_MODE', dataType: oracleVarchar2(8) },
       ],
       [[
-        dbid, instance.config.sid, created, 1, created, 1, created,
+        dbid, instance.config.sid, created, incarnation.resetScn, incarnation.resetTime, 1, created,
         instance.archiveLogMode ? 'ARCHIVELOG' : 'NOARCHIVELOG',
         instance.getCheckpointScn(), instance.archiveLogMode ? instance.getCheckpointScn() : 0,
         'CURRENT', created, 1, instance.getCheckpointScn(), instance.getCheckpointTime(),

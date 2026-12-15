@@ -1,4 +1,10 @@
-import type { TutorialPart, TutorialRecord, TutorialRun } from './engine';
+import type { StepKind, TutorialPart, TutorialRecord, TutorialRun } from './engine';
+
+export interface RenderOptions {
+  readonly fenceLanguages?: boolean;
+}
+
+const FENCE_LANGUAGE: Readonly<Record<StepKind, string>> = { shell: 'console', sql: 'sqlplus', rman: 'rman', powershell: 'powershell' };
 
 const NOISE = [/^Recovery Manager: Release/, /^Copyright \(c\)/];
 const ANSI = /\x1b\[[0-9;]*m/g;
@@ -37,21 +43,22 @@ function shellLines(record: TutorialRecord, part: TutorialPart, prompt: string, 
   return [...input, ...cut(squeeze(part.output), record.step.head, record.step.tail)];
 }
 
-export function renderStep(record: TutorialRecord, variables: Readonly<Record<string, string>>): string {
+export function renderStep(record: TutorialRecord, variables: Readonly<Record<string, string>>, options: RenderOptions = {}): string {
   const prompt = promptOf(record);
+  const opening = options.fenceLanguages === true ? `\`\`\`${FENCE_LANGUAGE[record.step.kind]}` : '```';
   if (record.step.kind === 'shell' || record.step.kind === 'powershell') {
-    return ['```', ...record.parts.flatMap((part) => shellLines(record, part, prompt, variables)), '```'].join('\n');
+    return [opening, ...record.parts.flatMap((part) => shellLines(record, part, prompt, variables)), '```'].join('\n');
   }
   const shownInput = record.step.input.split('\n').map((line) => `${prompt}${substitute(line, variables)}`);
-  return ['```', ...shownInput, ...cut(squeeze(record.output), record.step.head, record.step.tail), '```'].join('\n');
+  return [opening, ...shownInput, ...cut(squeeze(record.output), record.step.head, record.step.tail), '```'].join('\n');
 }
 
-export function renderTutorial(template: string, run: TutorialRun): string {
+export function renderTutorial(template: string, run: TutorialRun, options: RenderOptions = {}): string {
   const byId = new Map(run.records.map((record) => [record.step.id, record]));
   const withSteps = template.replace(/\{\{step:([a-z0-9-]+)\}\}/g, (_whole, id: string) => {
     const record = byId.get(id);
     if (record === undefined) throw new Error(`template names the step ${id}, which does not exist`);
-    return renderStep(record, run.variables);
+    return renderStep(record, run.variables, options);
   });
   return withSteps.replace(/\{\{var:([A-Z]+)\}\}/g, (_whole, name: string) => {
     const value = run.variables[name];

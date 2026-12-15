@@ -48,6 +48,7 @@ export interface ActiveSessionInfo {
   lastCallEt: number; // seconds since last call
   currentCursor: SessionCursor | null;
   previousCursor: SessionCursor | null;
+  suspendedCursors: SessionCursor[];
   blockingSession: number | null;
   event: string;
   waitClass: string;
@@ -98,6 +99,7 @@ export class SessionLimitTracker {
       terminationError: null,
       currentCursor: null,
       previousCursor: null,
+      suspendedCursors: [],
       blockingSession: null,
       event: 'SQL*Net message from client',
       waitClass: 'Idle',
@@ -125,12 +127,14 @@ export class SessionLimitTracker {
     const info = this.sessions.get(sessionId);
     if (!info) return;
     info.currentCursor = null;
+    info.suspendedCursors.length = 0;
     if (info.status === 'INACTIVE') info.status = 'ACTIVE';
   }
 
   openCursor(sessionId: string, sqlId: string, hashValue: number, execId: number): void {
     const info = this.sessions.get(sessionId);
     if (!info) return;
+    if (info.currentCursor !== null && info.currentCursor.execId !== null) info.suspendedCursors.push(info.currentCursor);
     info.currentCursor = { sqlId, hashValue, childNumber: 0, execStart: hostNowDate(), execId };
   }
 
@@ -139,13 +143,14 @@ export class SessionLimitTracker {
     const cursor = info?.currentCursor;
     if (!info || !cursor) return;
     info.previousCursor = cursor;
-    info.currentCursor = idle === 'released' ? null
+    const enclosing = info.suspendedCursors.pop();
+    info.currentCursor = enclosing !== undefined ? enclosing : idle === 'released' ? null
       : { ...cursor, childNumber: idle === 'kept' ? cursor.childNumber : null, execStart: null, execId: null };
   }
 
   abandonCursor(sessionId: string): void {
     const info = this.sessions.get(sessionId);
-    if (info) info.currentCursor = null;
+    if (info) info.currentCursor = info.suspendedCursors.pop() ?? null;
   }
 
   latestSqlId(sid: number): string | null {

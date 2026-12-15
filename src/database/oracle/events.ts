@@ -5,7 +5,7 @@ import type { AdministrativeRole } from './security/OracleSession';
  * Topics are scoped by `deviceId` so multiple Oracle-bearing servers
  * coexist on the shared bus without cross-talk.
  *
- * Currently emitted alongside the legacy `updateSpfileOnDevice` /
+ * Currently emitted alongside the legacy
  * `syncAlertLogToDevice` / `syncDatafilesToDevice` /
  * `syncOracleProcessesToDevice` calls. Phase 7's `OracleFilesystemSync`
  * adapter subscribes to these and centralises the FS materialisation.
@@ -77,6 +77,7 @@ export interface OracleArchiveLogCreatedPayload extends OracleDeviceRef {
   path: string;
   scn: number;
   redo: readonly unknown[];
+  resetlogsId: number;
   /** SWITCH : l'instance l'a genere. CATALOG / RFS : elle l'a seulement enregistre. */
   origin?: 'SWITCH' | 'CATALOG' | 'RFS';
 }

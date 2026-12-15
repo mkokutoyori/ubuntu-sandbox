@@ -28,7 +28,7 @@ export const ORACLE_CONFIG = {
   /** Oracle data directory */
   get ORADATA(): string { return `${this.BASE}/oradata/${this.SID}`; },
   /** ADR home (Automatic Diagnostic Repository) — DB name lowercase, SID as-is. */
-  get DIAG_HOME(): string { return `${this.BASE}/diag/rdbms/${this.SID.toLowerCase()}/${this.SID}`; },
+  get DIAG_HOME(): string { return diagnosticHome(this.SID); },
   /** Diagnostic trace directory */
   get DIAG_TRACE(): string { return `${this.DIAG_HOME}/trace`; },
   /** Audit directory (audit_file_dest) */
@@ -38,6 +38,22 @@ export const ORACLE_CONFIG = {
   /** Fast recovery area */
   get FRA(): string { return `${this.BASE}/fast_recovery_area`; },
 } as const;
+
+export function diagnosticHome(sid: string): string {
+  return `${ORACLE_CONFIG.BASE}/diag/rdbms/${sid.toLowerCase()}/${sid}`;
+}
+
+export function parameterFilePath(kind: 'spfile' | 'init', sid: string): string {
+  return `${ORACLE_CONFIG.DBS_DIR}/${kind}${sid}.ora`;
+}
+
+export function backgroundProcessCommand(processName: string, sid: string): string {
+  return `ora_${processName.toLowerCase()}_${sid}`;
+}
+
+export function sessionTraceFileName(sid: string, pid: number): string {
+  return `${sid}_ora_${pid}.trc`;
+}
 
 // ─── Oracle Error Codes (ORA-XXXXX) ─────────────────────────────────
 
@@ -575,6 +591,7 @@ export const ORACLE_ERRORS = {
   /** Deadlock detected */
   ORA_00054: 'ORA-00054: resource busy and acquire with NOWAIT specified or timeout expired',
   ORA_00060: 'ORA-00060: deadlock detected while waiting for resource',
+  ORA_00074: 'ORA-00074: No process specified for debugging.',
   /** Maximum number of processes exceeded */
   ORA_00020: 'ORA-00020: maximum number of processes (%s) exceeded',
   /** Internal error */
@@ -640,6 +657,7 @@ export const ORACLE_ERRORS = {
   SQLPLUS_STRING_BEGINNING_TOO_LONG: 'string beginning "%s..." is too long. maximum size is 1 character.',
   SQLPLUS_STRING_TOO_LONG: 'string "%s" is too long. maximum size is 1 character.',
   SQLPLUS_UNTERMINATED_STRING: 'string "%s" missing terminating quote (%s).',
+  SP2_0045: 'SP2-0045: * no COLUMN defined',
   SP2_0046: "SP2-0046: COLUMN '%s' not defined",
   SP2_0052: "SP2-0052: like COLUMN '%s' not defined",
   SP2_0734: 'SP2-0734: unknown command beginning "%s..." - rest of line ignored.',
@@ -697,6 +715,7 @@ export const ORACLE_ERRORS = {
   ORA_19801: 'ORA-19801: initialization parameter DB_RECOVERY_FILE_DEST is not set',
   ORA_19870: 'ORA-19870: error %s',
   ORA_19890: 'ORA-19890: data file already in use',
+  ORA_19905: 'ORA-19905: LOG_ARCHIVE_FORMAT must contain sequence %s, thread %t, and resetlogs ID %r for files to be unique.',
   ORA_45909: 'ORA-45909: Restore, recover or block media recovery may be in progress.',
   ORA_19501: 'ORA-19501: read error on file "%s"',
   ORA_19505: 'ORA-19505: failed to identify file "%s"',

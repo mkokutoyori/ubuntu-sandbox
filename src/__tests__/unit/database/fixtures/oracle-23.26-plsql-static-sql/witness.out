@@ -1,0 +1,9 @@
+
+  COUNT(*)
+----------
+         1
+
+SQL_ID        EXECUTIONS SQL_TEXT
+------------- ---------- ------------------------------------------------------------------------------------------------------------------------
+6f8nm4a6d06nb          1 insert into t88v values (1, 'a') /* top-level */
+8cqh5dhaw48ry          1 select   count(*)   from t88v  -- kept  where s = 'a'

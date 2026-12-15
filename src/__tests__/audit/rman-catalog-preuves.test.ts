@@ -76,26 +76,29 @@ function enArchivelog(): LinuxServer {
   return srv;
 }
 
+const firstArchivedLog = (srv: LinuxServer): string => sh(srv, `ls ${ARC_DIR}/1_1_*.dbf`).trim();
+
 const pieceDe = (srv: LinuxServer): string =>
   /(\/\S+\.bkp)/.exec(rman(srv, ['LIST BACKUP;', 'EXIT;']))?.[1] ?? '';
 
 describe('CATALOG enregistre ce que le fichier EST', () => {
   it('un journal archive ne se catalogue pas comme piece de sauvegarde', () => {
     const srv = enArchivelog();
-    const out = rman(srv, [`CATALOG BACKUPPIECE '${ARC_DIR}/1_1_arc.arc';`, 'EXIT;']);
-    expect(out).toContain(`RMAN-07517: Reason: The file ${ARC_DIR}/1_1_arc.arc is not a backup piece`);
+    const archivedLog = firstArchivedLog(srv);
+    const out = rman(srv, [`CATALOG BACKUPPIECE '${archivedLog}';`, 'EXIT;']);
+    expect(out).toContain(`RMAN-07517: Reason: The file ${archivedLog} is not a backup piece`);
     expect(out).not.toContain('cataloged backup piece');
   });
 
   it('ni comme copie de datafile', () => {
     const srv = enArchivelog();
-    expect(rman(srv, [`CATALOG DATAFILECOPY '${ARC_DIR}/1_1_arc.arc';`, 'EXIT;']))
+    expect(rman(srv, [`CATALOG DATAFILECOPY '${firstArchivedLog(srv)}';`, 'EXIT;']))
       .toContain('is not a datafile copy');
   });
 
   it('CATALOG ARCHIVELOG nomme le journal enregistre', () => {
     const srv = enArchivelog();
-    const out = rman(srv, [`CATALOG ARCHIVELOG '${ARC_DIR}/1_1_arc.arc';`, 'EXIT;']);
+    const out = rman(srv, [`CATALOG ARCHIVELOG '${firstArchivedLog(srv)}';`, 'EXIT;']);
     expect(out).not.toContain('RMAN-01009');
     expect(out).toContain('cataloged archived log');
   });

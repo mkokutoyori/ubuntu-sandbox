@@ -18,7 +18,7 @@
 
 
 import { getSqlPlusColumnWidthMode } from './SqlPlusColumnWidthMode';
-import { PARAMETER_TYPE_NAMES, paramType, effectiveParameterValues, parameterBytes, parameterDisplay } from '../views/_params';
+import { PARAMETER_NAME_LENGTH, PARAMETER_TYPE_NAME_LENGTH, PARAMETER_TYPE_NAMES, PARAMETER_VALUE_LENGTH, paramType, effectiveParameterValues, parameterBytes, parameterDisplay } from '../views/_params';
 import { hostBannerTime, hostNowDate, hostNowMs, withHostClock, type OracleHostClock } from '../time/OracleHostClock';
 
 import { OracleDatabase } from '../OracleDatabase';
@@ -28,7 +28,8 @@ import { through, settle } from '../../engine/executor/Continuation';
 import { DEFAULT_OS_CONTEXT, type OsSecurityContext } from '../security/types';
 import type { AdministrativeRole } from '../security/OracleSession';
 import type { ResultSet, ColumnMeta } from '../../engine/executor/ResultSet';
-import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, oracleErrorCode } from '../OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS, diagnosticHome, oracleError, oracleErrorCode, sessionTraceFileName } from '../OracleConfig';
+import { archiveLogListDestination, localArchiveDestination } from '../storage/ArchivedLogNaming';
 import { anonymousBlockOfExecute } from '../cursor/cursorLifecycle';
 import { INVALID_LOGON, logonIsMalformed, SqlPlusLoginDialog } from './SqlPlusLoginDialog';
 import { SQLPLUS_COMPATIBILITY, SQLPLUS_COPYRIGHT_LINE, SQLPLUS_RELEASE_LINE, SQLPLUS_RELEASE_NUMBER, SQLPLUS_VERSION_LINE } from './SqlPlusRelease';
@@ -43,7 +44,8 @@ import type { HostCommandRunner } from './HostCommandRunner';
 
 import { QueryResultRenderer, type ColumnFormat } from './QueryResultRenderer';
 import { ReportSpecs } from './ReportSpecs';
-import { columnListing, findColumnFormat, parseColumnOptions } from './ColumnCommand';
+import { builtInColumnFormats, columnListing, findColumnFormat, parseColumnOptions, SHOW_PARAMETER_COLUMNS, SHOW_SPPARAMETER_COLUMNS } from './ColumnCommand';
+import { oracleVarchar2 } from '../../engine/catalog/DataType';
 import { describeServerOutput, formatServerOutput, parseServerOutput, type ServerOutputFormat } from './ServerOutput';
 import { CONTINUE_WITHOUT_TRANSACTION, NO_SUCH_FILE, decideExit, osMessage, parseWhenever, wheneverCondition, type ContinueTransaction, type ErrorAction, type ExitStatusContext, type OsError } from './SqlPlusExitStatus';
 import { bindDeclarationLines, bindDisplayType, declareBindType } from './SqlPlusBindVariable';
@@ -493,7 +495,7 @@ export class SQLPlusSession {
     return last;
   }
   /** Column formatting rules (COLUMN ... FORMAT) */
-  private columnFormats: Map<string, ColumnFormat> = new Map();
+  private columnFormats: Map<string, ColumnFormat> = builtInColumnFormats();
   private readonly reportSpecs = new ReportSpecs();
   /** Optional host-shell executor for HOST / `!` commands. */
   private hostRunner: HostCommandRunner | null = null;
@@ -2064,7 +2066,7 @@ export class SQLPlusSession {
     }).join('\n');
   }
 
-  private formatQueryResult(result: ResultSet): string[] {
+  private formatQueryResult(result: ResultSet, recsep: SQLPlusSettings['recsep'] = this.settings.recsep): string[] {
     const session = this.executor?.getContext().session as { nlsDateFormat?: string; nlsTimestampFormat?: string; nlsTimestampTzFormat?: string; nls?: { numberLocale(): { decimal: string }; get(name: 'NLS_DATE_LANGUAGE'): string } } | undefined;
     const dateLanguage = session?.nls?.get('NLS_DATE_LANGUAGE');
     const renderer = new QueryResultRenderer(
@@ -2074,7 +2076,7 @@ export class SQLPlusSession {
         linesize: this.settings.linesize,
         colsep: this.settings.colsep,
         underline: this.settings.underline,
-        recsep: this.settings.recsep,
+        recsep,
         recsepchar: this.settings.recsepchar,
         newpage: this.settings.newpage,
         breaks: this.reportSpecs.breakSpecs(),
@@ -2501,17 +2503,23 @@ export class SQLPlusSession {
 
   private showParameters(option: 'PARAMETERS' | 'SPPARAMETERS', search: string): string[] {
     if (!this.connected) return [ORACLE_ERRORS.SP2_0640];
-    const type = (value: string, name?: string): string => padToWidth(this.getParamTypeStr(value, name), 12);
+    const text = (name: string, length: number): ColumnMeta => ({ name, dataType: oracleVarchar2(length) });
     if (option === 'SPPARAMETERS') {
       const matching = [...this.db.instance.getSpfileParameters()].filter(([name]) => name.includes(search));
       if (matching.length === 0) return [];
-      return ['', padToWidth('SID', 9) + padToWidth('NAME', 30) + padToWidth('TYPE', 12) + 'VALUE', `${'-'.repeat(8)} ${'-'.repeat(29)} ${'-'.repeat(11)} ${'-'.repeat(28)}`,
-        ...matching.map(([name, value]) => padToWidth('*', 9) + padToWidth(name, 30) + type(value) + value)];
+      return this.formatQueryResult({
+        isQuery: true,
+        columns: [text(SHOW_SPPARAMETER_COLUMNS.sid, PARAMETER_NAME_LENGTH), text(SHOW_SPPARAMETER_COLUMNS.name, PARAMETER_NAME_LENGTH), text('TYPE', PARAMETER_TYPE_NAME_LENGTH), text(SHOW_SPPARAMETER_COLUMNS.value, PARAMETER_VALUE_LENGTH)],
+        rows: matching.map(([name, value]) => ['*', name, this.getParamTypeStr(value), value]),
+      }, 'OFF');
     }
     const matching = [...this.sessionParameters()].filter(([name]) => name.includes(search)).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
     if (matching.length === 0) return [];
-    return ['', padToWidth('NAME', 37) + padToWidth('TYPE', 12) + 'VALUE', `${'-'.repeat(36)} ${'-'.repeat(11)} ${'-'.repeat(30)}`,
-      ...matching.map(([name, value]) => padToWidth(name, 37) + type(value, name) + parameterDisplay(name, parameterBytes(value)))];
+    return this.formatQueryResult({
+      isQuery: true,
+      columns: [text(SHOW_PARAMETER_COLUMNS.name, PARAMETER_NAME_LENGTH), text('TYPE', PARAMETER_TYPE_NAME_LENGTH), text(SHOW_PARAMETER_COLUMNS.value, PARAMETER_VALUE_LENGTH)],
+      rows: matching.map(([name, value]) => [name, this.getParamTypeStr(value, name), parameterDisplay(name, parameterBytes(value))]),
+    }, 'OFF');
   }
 
   private showRecyclebin(): string[] {
@@ -3136,15 +3144,20 @@ export class SQLPlusSession {
 
   // ── ORADEBUG ─────────────────────────────────────────────────────
 
+  private oradebugSession: number | null = null;
+
   private handleOradebug(line: string): SQLPlusResult {
     const rest = line.replace(/^ORADEBUG\s*/i, '').trim();
     const upper = rest.toUpperCase();
     const inst = this.db.instance;
     if (upper === 'TRACEFILE_NAME') {
-      const path = `/u01/app/oracle/diag/rdbms/${inst.config.sid.toLowerCase()}/${inst.config.sid}/trace/${inst.config.sid.toLowerCase()}_ora_${process.pid ?? 1000}.trc`;
+      const debugged = this.oradebugSession === this.sid ? inst.getServerProcess(this.sid) : undefined;
+      if (debugged === undefined) return { output: [ORACLE_ERRORS.ORA_00074], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+      const path = `${diagnosticHome(inst.config.sid)}/trace/${sessionTraceFileName(inst.config.sid, debugged.pid)}`;
       return { output: [path], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
     }
     if (upper.startsWith('SETMYPID')) {
+      this.oradebugSession = this.sid;
       return { output: ['Statement processed.'], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
     }
     if (upper.startsWith('SETOSPID') || upper.startsWith('SETORAPID')) {
@@ -3271,18 +3284,17 @@ export class SQLPlusSession {
 
   private handleArchiveLogList(): SQLPlusResult {
     const inst = this.db.instance;
-    const params = inst.getAllParameters();
-    const dest = params.get('log_archive_dest') ?? params.get('log_archive_dest_1') ?? 'USE_DB_RECOVERY_FILE_DEST';
-    const format = params.get('log_archive_format') ?? 'arch_%t_%s_%r.arc';
+    const destination = localArchiveDestination(inst.getAllParameters(), ORACLE_CONFIG.HOME);
     const groups = inst.getRedoLogGroups();
     const current = groups.find(g => g.status === 'CURRENT') ?? groups[0];
     const currentSeq = current?.sequence ?? 1;
+    const used = groups.map(g => g.sequence).filter(sequence => sequence > 0);
+    const oldest = used.length > 0 ? Math.min(...used) : currentSeq;
     const lines = [
       `Database log mode              ${inst.archiveLogMode ? 'Archive Mode' : 'No Archive Mode'}`,
       `Automatic archival             ${inst.archiveLogMode ? 'Enabled' : 'Disabled'}`,
-      `Archive destination            ${dest}`,
-      `Archive format                 ${format}`,
-      `Oldest online log sequence     ${Math.max(1, currentSeq - groups.length + 1)}`,
+      `Archive destination            ${archiveLogListDestination(destination)}`,
+      `Oldest online log sequence     ${oldest}`,
     ];
     if (inst.archiveLogMode) {
       lines.push(`Next log sequence to archive   ${currentSeq}`);
@@ -3435,6 +3447,7 @@ export class SQLPlusSession {
   private handleColumn(args: string): SQLPlusResult {
     if (!args) {
       const blocks = [...this.columnFormats.values()].reverse().map(fmt => columnListing(fmt, this.settings.headsep));
+      if (blocks.length === 0) return this.ok([ORACLE_ERRORS.SP2_0045]);
       return this.ok(blocks.flatMap((block, index) => (index === 0 ? block : ['', ...block])));
     }
 
