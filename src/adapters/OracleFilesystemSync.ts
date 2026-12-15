@@ -23,6 +23,7 @@
  * database when needed.
  */
 
+import { ORACLE_CREATED_FILE_MODE } from '@/database/oracle/storage/OracleFileModes';
 import type { IEventBus, Unsubscribe } from '@/events/EventBus';
 import type { Equipment } from '@/network/equipment/Equipment';
 import type { OracleDatabase } from '@/database/oracle/OracleDatabase';
@@ -101,7 +102,6 @@ function appendAsOracle(dev: FsEquipment, path: string, content: string): boolea
 
 const HEALTH_CHECK_INTERVAL_MS = 60000;
 
-const ARCHIVED_LOG_MODE = 0o640;
 
 function writeAsOracle(dev: FsEquipment, path: string, content: string, mode?: number): boolean {
   if (!dev.installSystemFile) {
@@ -413,7 +413,7 @@ export class OracleFilesystemSync {
             `[ORACLE ARCHIVED REDO LOG - sequence ${e.payload.sequence}]`,
             { datafiles: this.segmentImages(e.payload.deviceId), scn: e.payload.scn },
           ) + renderRedoStream(e.payload.redo as readonly RedoRecord[]),
-          ARCHIVED_LOG_MODE,
+          ORACLE_CREATED_FILE_MODE,
         );
         const instance = this.ctx.resolveDatabase(e.payload.deviceId)?.instance;
         if (instance === undefined) return;

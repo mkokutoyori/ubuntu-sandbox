@@ -214,7 +214,7 @@ describe('CONFIGURE — observable changes', () => {
   });
 
   it('subsequent BACKUP uses the live config (DELETE OBSOLETE now respects new redundancy)', () => {
-    const session = new RmanSession(new RmanSessionOptionsBuilder().build(), ctx());
+    const session = new RmanSession(new RmanSessionOptionsBuilder().withAutobackupControlfile(false).build(), ctx());
     session.connect();
     session.processLine('CONFIGURE RETENTION POLICY TO REDUNDANCY 1');
     session.processLine('BACKUP DATABASE');

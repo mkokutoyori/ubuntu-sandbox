@@ -8,6 +8,7 @@
  * `backup backupset tag x;` `found "tag"` at column 18, both expecting `all, completed, from, integer`. The simulator answered `unknown command`. The `count=` of the input line is
  * the control file RECID of the set on the real tool (157 for set 37); the simulator has no such record and prints the set key.
  * Discriminated with git stash on src/terminal and src/database: 8 of the 9 cases fall; the witness `backup datafile 3 tag t1` passes either way.
+ * The lab turns CONTROLFILE AUTOBACKUP OFF: the measured outputs carry no autobackup, and 19c turns it ON by default (measured on RMAN 19.3.0.0.0).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -27,6 +28,7 @@ beforeEach(async () => {
   lab.prod.executeShellCommandSync('mkdir -p /tmp/d1 && chmod 777 /tmp/d1');
   const shell = ReactiveRmanSubShell.create(lab.prod, ['target', '/']).subShell;
   run = line => shell.processLine(line).output.join('\n');
+  run('CONFIGURE CONTROLFILE AUTOBACKUP OFF;');
 });
 
 describe('backup backupset', () => {

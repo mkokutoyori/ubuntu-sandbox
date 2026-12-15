@@ -9,6 +9,8 @@
  *
  * Discrimine par `git stash` sur src/terminal : 5 des 6 cas tombent avant. TEMOIN : `LIST BACKUP` simple, qui liste tout
  * avant comme apres.
+ * Le cas « aucun jeu » passe CONTROLFILE AUTOBACKUP a OFF : 19c le met a ON par defaut (mesure sur RMAN 19.3.0.0.0), et
+ * l'autosauvegarde qui suit BACKUP DATAFILE 4 est justement un jeu de fichier de controle.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -62,7 +64,7 @@ describe('LIST BACKUP OF', () => {
   });
 
   it('a specification that matches no set says so', () => {
-    expect(listing(["BACKUP DATAFILE 4 TAG 'F4';"], 'LIST BACKUP OF CONTROLFILE;')).toContain(
+    expect(listing(['CONFIGURE CONTROLFILE AUTOBACKUP OFF;', "BACKUP DATAFILE 4 TAG 'F4';"], 'LIST BACKUP OF CONTROLFILE;')).toContain(
       'specification does not match any backup in the repository');
   });
 });

@@ -10,13 +10,15 @@
  *   - processLine handles a trailing `;` for one-shot lines.
  *   - When the user types `RUN {` (or `RUN`), the session enters block
  *     mode: lines accumulate but don't execute until `}`.
+ *   - A block that runs two BACKUP DATABASE takes ONE control file autobackup, at its end
+ *     (measured on RMAN 19.3.0.0.0, where the autobackup is ON by default).
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
 import { parseRmanScript } from '@/terminal/subshells/rman/commands/RmanScriptParser';
 import {
   RmanSession, RmanSessionOptionsBuilder, DbId, BackupKey, ok,
-  type IRmanOracleContext,
+  type IRmanOracleContext, type RmanEvent,
 } from '@/terminal/subshells/rman';
 
 function ctx(): IRmanOracleContext {
@@ -120,8 +122,10 @@ describe('RmanSession — multi-line + RUN blocks', () => {
     s.processLine('BACKUP DATABASE;');
     const types: string[] = [];
     s.events$.subscribe(e => types.push(e.type));
+    const operations: string[] = [];
+    s.events$.subscribe(e => { if (e.type === 'JOB_COMPLETED') operations.push((e as Extract<RmanEvent, { type: 'JOB_COMPLETED' }>).operation); });
     s.processLine('}');
-    const completed = types.filter(t => t === 'JOB_COMPLETED').length;
-    expect(completed).toBe(4);
+    expect(types.filter(t => t === 'JOB_COMPLETED')).toHaveLength(3);
+    expect(operations).toEqual(['BACKUP_DATABASE', 'BACKUP_DATABASE', 'AUTOBACKUP_CONTROLFILE']);
   });
 });

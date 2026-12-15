@@ -44,7 +44,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
   sql('passage-archivelog', '@/home/oracle/scripts/03_archivelog.sql', [/Database log mode\s+Archive Mode/], { head: 4, tail: 9 }),
   sql('verif-archivelog', 'SELECT log_mode, force_logging FROM v$database;', [/ARCHIVELOG\s+YES/]),
 
-  rman('show-all', 'SHOW ALL;', [/RETENTION POLICY TO REDUNDANCY 1/, /CONTROLFILE AUTOBACKUP OFF/], { head: 7, tail: 3 }),
+  rman('show-all', 'SHOW ALL;', [/RETENTION POLICY TO REDUNDANCY 1/, /CONTROLFILE AUTOBACKUP ON; # default/, /AUTOBACKUP FORMAT FOR DEVICE TYPE DISK TO '%F'; # default/], { head: 7, tail: 3 }),
   rman('configure', [
     'CONFIGURE RETENTION POLICY TO RECOVERY WINDOW OF 7 DAYS;',
     'CONFIGURE CONTROLFILE AUTOBACKUP ON;',

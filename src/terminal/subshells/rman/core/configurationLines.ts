@@ -1,5 +1,6 @@
 import type { RmanCommandContext } from '../commands/types';
 import { snapshotControlfilePath } from './snapshotControlfile';
+import { CONTROLFILE_AUTOBACKUP_DEFAULT } from '../session/RmanConfig';
 
 export type ConfiguredScope =
   | 'RETENTION_POLICY' | 'DEFAULT_DEVICE_TYPE'
@@ -59,7 +60,7 @@ export function configurationLines(cmdCtx: RmanCommandContext, withTouchedTapeDe
     .map(([selector, options]): ConfigurationLine => ({ scope: 'CHANNEL', text: `CONFIGURE CHANNEL ${selector} DEVICE TYPE ${defDev} ${spacedSize(options)};` }));
   const channelFormatLines: ConfigurationLine[] = [...defaultChannelLine, ...numberedChannelLines];
   const excluded = c?.excludedTablespaces;
-  const excludedLines = excluded && excluded.size > 0 ? [...excluded].sort().map(ts => `CONFIGURE EXCLUDE FOR TABLESPACE ${ts};`) : [];
+  const excludedLines = excluded && excluded.size > 0 ? [...excluded].sort().map(ts => `CONFIGURE EXCLUDE FOR TABLESPACE '${ts}';`) : [];
   const auxnameLines = [...(c?.auxnames ?? [])].sort(([a], [b]) => a - b).flatMap(([fileNo, name]) => {
     const file = cmdCtx.ctx.getDatafiles().find(entry => entry.fileNo === fileNo);
     return file === undefined ? [] : [`CONFIGURE AUXNAME FOR DATAFILE '${file.path}' TO '${name}';`];
@@ -69,7 +70,7 @@ export function configurationLines(cmdCtx: RmanCommandContext, withTouchedTapeDe
   const tapeDeviceLines: ConfigurationLine[] = tape !== null
     ? [line('DEVICE_TYPE', `CONFIGURE DEVICE TYPE 'SBT_TAPE' ${tape.backupTypeFirst ? `BACKUP TYPE TO ${tape.backupType} PARALLELISM ${tape.parallelism}` : `PARALLELISM ${tape.parallelism} BACKUP TYPE TO ${tape.backupType}`};`, false)]
     : withTouchedTapeDefault && c?.tapeDeviceTouched === true ? [line('DEVICE_TYPE', 'CONFIGURE DEVICE TYPE SBT_TAPE PARALLELISM 1 BACKUP TYPE TO BACKUPSET;', true)] : [];
-  const autobackupDefault = c?.controlfileAutobackupDefault ?? true;
+  const autobackupDefault = c?.controlfileAutobackupDefault ?? CONTROLFILE_AUTOBACKUP_DEFAULT;
 
   return [
     line('RETENTION_POLICY', `CONFIGURE RETENTION POLICY TO ${retention};`, retention === 'REDUNDANCY 1'),

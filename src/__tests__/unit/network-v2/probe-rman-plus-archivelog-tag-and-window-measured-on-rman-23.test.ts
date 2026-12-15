@@ -7,6 +7,7 @@
  * `REPORT OBSOLETE` step, red since the three-phase PLUS ARCHIVELOG commit: archived log backups were treated as unneeded inside the window).
  * Discriminated with git stash on src/terminal: 4 of the 5 cases fall; the one that passes either way is the witness of the TAG placed before PLUS ARCHIVELOG. The redundancy case also falls before the fix
  * because the log sets were then reported under both policies in a different shape (keys and order); it pins the redundancy answer that must survive.
+ * The lab turns CONTROLFILE AUTOBACKUP OFF: the measured outputs carry no autobackup, and 19c turns it ON by default (measured on RMAN 19.3.0.0.0).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -24,6 +25,7 @@ beforeEach(async () => {
   for (const statement of ['SHUTDOWN IMMEDIATE', 'STARTUP MOUNT', 'ALTER DATABASE ARCHIVELOG;', 'ALTER DATABASE OPEN;', 'ALTER SYSTEM SWITCH LOGFILE;', 'ALTER SYSTEM SWITCH LOGFILE;']) lab.sql(lab.prod, statement);
   const shell = ReactiveRmanSubShell.create(lab.prod, ['target', '/']).subShell;
   run = line => shell.processLine(line).output.join('\n');
+  run('CONFIGURE CONTROLFILE AUTOBACKUP OFF;');
 });
 
 const kinds = (): string[] => run('LIST BACKUP SUMMARY;').split('\n')

@@ -22,6 +22,7 @@
  * ──────────────────────────────────────────────────────────────────────
  */
 
+import { ORACLE_CREATED_DIRECTORY_MODE } from '@/database/oracle/storage/OracleFileModes';
 import { LinuxSambaService } from './linux/samba/LinuxSambaService';
 import { SAMBA_CONF_PATH, SAMBA_DEFAULT_CONF } from './linux/samba/SambaConfig';
 import { WireGuardDevice, WIREGUARD_DEFAULT_MTU } from '../wireguard/WireGuardDevice';
@@ -6082,7 +6083,7 @@ export abstract class LinuxMachine extends EndHost
   }
 
   /** DAC-checked write as `oracle`; the created file is owned oracle:oinstall. */
-  writeFileAsOracle(path: string, content: string, declaredSizeBytes?: number): boolean {
+  writeFileAsOracle(path: string, content: string, declaredSizeBytes?: number, mode?: number): boolean {
     const abs = this.executor.vfs.normalizePath(path, this.executor.getCwd());
     const a = this.oracleOsActor();
     const p = this.executor.vfs.path(abs, '/', a);
@@ -6098,7 +6099,7 @@ export abstract class LinuxMachine extends EndHost
       if (!parent.isDirectory() || !parent.canWrite() || !parent.canExecute()) return false;
     }
     return this.executor.vfs.writeFile(
-      abs, content, a.uid, a.gid, 0o022, false, declaredSizeBytes, false);
+      abs, content, a.uid, a.gid, mode === undefined ? 0o022 : 0o666 & ~mode, false, declaredSizeBytes, false);
   }
 
   makeDirectoryAsOracle(path: string): boolean {
@@ -6115,7 +6116,7 @@ export abstract class LinuxMachine extends EndHost
     if (missing.length === 0) return this.executor.vfs.path(abs, '/', a).isDirectory();
     if (!anchor.canWrite() || !anchor.canExecute()) return false;
     for (const dir of missing) {
-      if (!this.executor.vfs.mkdir(dir, 0o755, a.uid, a.gid)) return false;
+      if (!this.executor.vfs.mkdir(dir, ORACLE_CREATED_DIRECTORY_MODE, a.uid, a.gid)) return false;
     }
     return true;
   }

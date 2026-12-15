@@ -41,7 +41,7 @@ describe('BACKUP AS COPY', () => {
   });
 
   it('AS COPY DATABASE crée un BackupSet par datafile, tous de type DATAFILECOPY', () => {
-    const s = new RmanSession(new RmanSessionOptionsBuilder().build(), ctx());
+    const s = new RmanSession(new RmanSessionOptionsBuilder().withAutobackupControlfile(false).build(), ctx());
     s.connect();
     const pieces: string[] = [];
     s.events$.subscribe(e => {
@@ -60,7 +60,7 @@ describe('BACKUP AS COPY', () => {
   });
 
   it('AS COPY TABLESPACE USERS ne copie que les datafiles de USERS', () => {
-    const s = new RmanSession(new RmanSessionOptionsBuilder().build(), ctx());
+    const s = new RmanSession(new RmanSessionOptionsBuilder().withAutobackupControlfile(false).build(), ctx());
     s.connect();
     const pieces: string[] = [];
     s.events$.subscribe(e => {
@@ -72,7 +72,7 @@ describe('BACKUP AS COPY', () => {
   });
 
   it('AS COPY DATAFILE 1, 4 copie les deux datafiles désignés', () => {
-    const s = new RmanSession(new RmanSessionOptionsBuilder().build(), ctx());
+    const s = new RmanSession(new RmanSessionOptionsBuilder().withAutobackupControlfile(false).build(), ctx());
     s.connect();
     const pieces: string[] = [];
     s.events$.subscribe(e => {
@@ -84,7 +84,7 @@ describe('BACKUP AS COPY', () => {
   });
 
   it('LIST COPY voit bien les image copies (et seulement elles)', () => {
-    const s = new RmanSession(new RmanSessionOptionsBuilder().build(), ctx());
+    const s = new RmanSession(new RmanSessionOptionsBuilder().withAutobackupControlfile(false).build(), ctx());
     s.connect();
     s.processLine('BACKUP DATABASE');             // ce backup ne doit PAS apparaître dans LIST COPY
     s.processLine('BACKUP AS COPY DATABASE');     // ces 2 copies oui

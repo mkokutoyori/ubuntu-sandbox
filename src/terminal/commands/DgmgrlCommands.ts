@@ -1,3 +1,4 @@
+import { ORACLE_TOOLS_COPYRIGHT_LINE } from '@/database/oracle/commands/OracleRelease';
 import type { HostCapableDevice } from '@/network';
 import type { OsSecurityContext } from '@/database/oracle/security/types';
 import type { OracleInstance } from '@/database/oracle/OracleInstance';
@@ -589,7 +590,7 @@ export function runDgmgrl(device: HostCapableDevice, args: readonly string[], st
   const connection = args.find((a) => !a.startsWith('-')) ?? '/';
   const out: string[] = [];
   if (!silent) {
-    out.push('', 'DGMGRL for Linux: Release 19.0.0.0.0 - Production', '', 'Copyright (c) 1982, 2019, Oracle and/or its affiliates.  All rights reserved.', '', 'Welcome to DGMGRL, type "help" for information.');
+    out.push('', 'DGMGRL for Linux: Release 19.0.0.0.0 - Production', '', ORACLE_TOOLS_COPYRIGHT_LINE, '', 'Welcome to DGMGRL, type "help" for information.');
   }
   const bequeath = connection === '/' || connection.startsWith('/@');
   const remote = bequeath || !connection.includes('@') ? null : connection.slice(connection.indexOf('@') + 1);

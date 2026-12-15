@@ -13,7 +13,7 @@ import type { IRmanCommand, RmanCommandContext } from './types';
 import type { BackupSet } from '../catalog/types';
 import type { IRmanOracleContext } from '../integration/IRmanOracleContext';
 import { formatFailureTime, formatOracleDate, rmanNowMs, rmanWall } from '../core/pureUtils';
-import { archivedLogLines, backupSetLines, backupSummaryLines, lvCode, setStatusCode } from '../core/backupSetReport';
+import { archivedLogLines, backupSetLines, backupSummaryLines, lvCode, setStatusCode, type IncludedFileFocus } from '../core/backupSetReport';
 import { likeRegExp } from '@/database/oracle/functions/likePattern';
 import { archivedLogTimeFailure, parseArchivedLogRange, selectArchivedLogs, timesBackedUp, type ArchivedLogRange } from '../core/archivedLogRange';
 import { renderTable, type TableColumn, type TableStyle } from '@/network/devices/shells/cli/TextTable';
@@ -41,6 +41,14 @@ export function backsUp(set: BackupSet, specification: string, tablespaceFiles: 
     case 'CONTROLFILE':     return set.type === 'CONTROLFILE';
     case 'SPFILE':          return set.type === 'SPFILE' || (set.type === 'CONTROLFILE' && set.spfileIncluded === true);
     default:                return false;
+  }
+}
+
+function includedFileFocus(specification: string): IncludedFileFocus | undefined {
+  switch (specification.toUpperCase()) {
+    case 'CONTROLFILE': return 'controlfile';
+    case 'SPFILE':      return 'spfile';
+    default:            return undefined;
   }
 }
 
@@ -223,7 +231,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
         ctx.getDatafiles().filter(file => tablespaces.includes(file.tablespace.toUpperCase())).map(file => file.fileNo));
       sets = sets.filter(set => backsUp(set, specification, tablespaceFiles));
       if (sets.length === 0) return ok(['specification does not match any backup in the repository', '']);
-      return ok(this._detail(sets, ctx));
+      return ok(this._detail(sets, ctx, includedFileFocus(specification)));
     }
     if (args[0] !== undefined) {
       const window = parseCompletedClause(args[0], rmanNowMs(ctx));
@@ -349,7 +357,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
     return lines;
   }
 
-  private _detail(sets: ReadonlyArray<BackupSet>, ctx: IRmanOracleContext): string[] {
-    return backupSetLines(sets, ctx);
+  private _detail(sets: ReadonlyArray<BackupSet>, ctx: IRmanOracleContext, focus?: IncludedFileFocus): string[] {
+    return backupSetLines(sets, ctx, focus);
   }
 }

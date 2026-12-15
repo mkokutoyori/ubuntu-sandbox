@@ -7,6 +7,7 @@
  * the datafiles ("scanning recovery area"), which no real run does: that invented output is gone, and the forms with recovery files present answer `unknown command` until their output is measured.
  * Not built: `backup recovery files` (RMAN-06603 without TO DESTINATION on disk), `backup recovery area to destination`, `backup copy of ... plus archivelog`.
  * Discriminated with git stash on src/terminal: 6 of the 7 cases fall; the witness (the copies exist) passes either way.
+ * The lab turns CONTROLFILE AUTOBACKUP OFF: the measured outputs carry no autobackup, and 19c turns it ON by default (measured on RMAN 19.3.0.0.0).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -24,6 +25,7 @@ beforeEach(async () => {
   lab.sql(lab.prod, 'SELECT 1 FROM dual;');
   const shell = ReactiveRmanSubShell.create(lab.prod, ['target', '/']).subShell;
   run = line => shell.processLine(line).output.join('\n');
+  run('CONFIGURE CONTROLFILE AUTOBACKUP OFF;');
 });
 
 describe('BACKUP of copies without any copy', () => {

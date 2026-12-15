@@ -13,7 +13,7 @@
  * correspondant.
  */
 
-import { RmanConfig } from './RmanConfig';
+import { RmanConfig, CONTROLFILE_AUTOBACKUP_DEFAULT } from './RmanConfig';
 import { RedundancyPolicy } from '../policy/RedundancyPolicy';
 import type { IRetentionPolicy } from '../policy/IRetentionPolicy';
 
@@ -24,7 +24,7 @@ export const DeviceConfigRegistry = {
   get(
     deviceId: string,
     initialPolicy: IRetentionPolicy = new RedundancyPolicy(1),
-    initialAutobackup = false,
+    initialAutobackup = CONTROLFILE_AUTOBACKUP_DEFAULT,
   ): RmanConfig {
     let c = _configs.get(deviceId);
     if (!c) {

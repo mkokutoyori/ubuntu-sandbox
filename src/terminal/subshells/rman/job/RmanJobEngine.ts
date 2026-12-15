@@ -270,12 +270,8 @@ export class RmanJobEngine implements IRmanJobEngine {
     const isArchivelog  = job.operation === 'BACKUP_ARCHIVELOG';
     const keepUntilMs = params.keepUntilTime ? parseRmanTime(params.keepUntilTime, rmanNowMs(this._ctx)) ?? undefined : undefined;
     const instanceState = this._ctx.getInstanceState?.();
-    if (!isSpfile && instanceState === 'SHUTDOWN') {
-      return err(rmanInstanceDown(false));
-    }
-    if (!isSpfile && instanceState === 'NOMOUNT') {
-      return err(rmanDatabaseNotMounted());
-    }
+    if (instanceState === 'SHUTDOWN') return err(rmanInstanceDown(false));
+    if (instanceState === 'NOMOUNT') return err(isSpfile ? rmanStack(RMAN_ERRORS.RMAN_06098) : rmanDatabaseNotMounted());
     if (params.refusal !== undefined) return err(rmanStack(params.refusal));
     if (deleteInput && !isArchivelog && !isControlfile && !isSpfile) return err(rmanStack(RMAN_ERRORS.RMAN_06030));
     if (params.keepForever === 'true') return err(rmanFailure(RMAN_ERRORS.RMAN_06522));
@@ -1265,7 +1261,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       const dest = destination ?? this._ctx.getSpfileParam('db_recovery_file_dest') ?? ORACLE_CONFIG.FRA;
       const path = kind === 'datafile-copy' && seul?.tablespace !== undefined
         ? omfDatafileCopyPath(dest, this._ctx.dbName, seul.tablespace)
-        : generatePieceName(this._ctx.dbName, tag, dest, kind, rmanWall(this._ctx));
+        : generatePieceName(this._ctx.dbName, tag, dest, kind, rmanWall(this._ctx), oracleStamp(rmanNowMs(this._ctx)));
       if (destination === undefined || this._ctx.vfs.directoryExists?.(destination) !== false) this._ctx.vfs.ensureDirectory?.(path.slice(0, path.lastIndexOf('/')));
       return path;
     }

@@ -5,6 +5,7 @@ import { copyCountOf, copyNumbersOf, pieceCountOf, piecesOfCopy } from './backup
 
 const RMAN_TABLE: TableStyle = { gap: 1, rule: true };
 const RMAN_NESTED_TABLE: TableStyle = { gap: 1, rule: true, indent: '  ' };
+const RMAN_SET_TABLE: TableStyle = { gap: 1, rule: true, padTrailing: true };
 
 function typeOf(set: BackupSet): string {
   switch (set.type) {
@@ -124,7 +125,9 @@ export function backupSummaryLines(sets: ReadonlyArray<BackupSet>, ctx: { hostZo
 
 export type WallOf = (atMs: number) => Date;
 
-export function backupSetLines(sets: ReadonlyArray<BackupSet>, ctx?: { hostZoneName?(): string; dbName?: string }): string[] {
+export type IncludedFileFocus = 'controlfile' | 'spfile';
+
+export function backupSetLines(sets: ReadonlyArray<BackupSet>, ctx?: { hostZoneName?(): string; dbName?: string }, focus?: IncludedFileFocus): string[] {
   const wall: WallOf = (atMs) => rmanWall(ctx, atMs);
   const lines: string[] = ['', 'List of Backup Sets', '===================', ''];
   sets.forEach(set => {
@@ -133,7 +136,7 @@ export function backupSetLines(sets: ReadonlyArray<BackupSet>, ctx?: { hostZoneN
       return;
     }
     const columns = set.type === 'ARCHIVELOG' ? setColumns(wall).filter(column => column.header !== 'Type' && column.header !== 'LV') : setColumns(wall);
-    lines.push('', ...renderTable([set], columns, RMAN_TABLE));
+    lines.push('', ...renderTable([set], columns, RMAN_SET_TABLE));
     for (const piece of set.pieces) {
       lines.push(`        BP Key: ${piece.key.bpKey}   Status: ${piece.status}  Compressed: ${
         piece.compressed ? 'YES' : 'NO'}${piece.encrypted ? '  Encrypted: YES' : ''}  Tag: ${piece.tag.label}`);
@@ -142,14 +145,13 @@ export function backupSetLines(sets: ReadonlyArray<BackupSet>, ctx?: { hostZoneN
     if (set.keepUntilMs !== undefined && set.keepUntilMs > 0) {
       lines.push(`        Keep: ${(set.keepLogs === false ? 'NOLOGS' : 'BACKUP_LOGS').padEnd(19)}Until: ${formatOracleDate(wall(set.keepUntilMs)).padEnd(15)}`);
     }
-    if (set.type === 'CONTROLFILE') {
-      lines.push(`  Control File Included: Ckp SCN: ${set.pieces[0]?.checkpointScn.value ?? 0}      Ckp time: `
-        + formatOracleDate(wall(set.completionTime)));
-    }
-    if (set.type === 'SPFILE' || (set.type === 'CONTROLFILE' && set.spfileIncluded === true)) {
-      lines.push(`  SPFILE Included: Modification time: ${formatOracleDate(wall(set.completionTime))}`);
-      lines.push(`  SPFILE db_unique_name: ${ctx?.dbName ?? ''}`);
-    }
+    const controlfileLines = set.type === 'CONTROLFILE' && focus !== 'spfile'
+      ? [`  Control File Included: Ckp SCN: ${set.pieces[0]?.checkpointScn.value ?? 0}      Ckp time: ${formatOracleDate(wall(set.completionTime))}`]
+      : [];
+    const spfileLines = (set.type === 'SPFILE' || (set.type === 'CONTROLFILE' && set.spfileIncluded === true)) && focus !== 'controlfile'
+      ? [`  SPFILE Included: Modification time: ${formatOracleDate(wall(set.completionTime))}`, `  SPFILE db_unique_name: ${ctx?.dbName ?? ''}`]
+      : [];
+    lines.push(...(set.autobackup === true ? [...spfileLines, ...controlfileLines] : [...controlfileLines, ...spfileLines]));
     if (set.archivedLogs !== undefined && set.archivedLogs.length > 0) {
       lines.push('', `  List of Archived Logs in backup set ${set.bsKey}`, ...renderTable(set.archivedLogs, archivedLogBackupColumns(wall), RMAN_NESTED_TABLE));
     }

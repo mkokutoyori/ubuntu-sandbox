@@ -38,7 +38,7 @@ describe('BACKUP DATABASE PLUS ARCHIVELOG — DEF-RMAN-10', () => {
   beforeEach(() => BackupKey._reset());
 
   it('runs three jobs: BACKUP_ARCHIVELOG, BACKUP_DATABASE, BACKUP_ARCHIVELOG', () => {
-    const s = new RmanSession(new RmanSessionOptionsBuilder().build(), makeCtx());
+    const s = new RmanSession(new RmanSessionOptionsBuilder().withAutobackupControlfile(false).build(), makeCtx());
     s.connect();
     const ops: string[] = [];
     s.events$.subscribe(e => {

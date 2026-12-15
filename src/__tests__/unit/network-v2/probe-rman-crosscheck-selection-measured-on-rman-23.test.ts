@@ -5,6 +5,8 @@
  * `CROSSCHECK ARCHIVELOG FROM|UNTIL SEQUENCE ...|SEQUENCE n|LIKE 'pattern'` validates only the selected logs (`Crosschecked n objects`, a fresh channel `released channel` / `allocated channel`) and prints
  * `specification does not match any archived log in the repository` when none matches; `CROSSCHECK COPY OF DATAFILE n` prints `specification does not match any datafile copy in the repository` without the other two messages.
  * Discriminated with git stash on src/terminal: 6 of the 7 cases fall (the forms were unknown commands); the case that passes either way is the witness that the bare CROSSCHECK BACKUP still covers everything.
+ 
+ * The lab turns CONTROLFILE AUTOBACKUP OFF: the measured outputs carry no autobackup, and 19c turns it ON by default (measured on RMAN 19.3.0.0.0).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -26,6 +28,7 @@ beforeEach(async () => {
 function session() {
   const created = ReactiveRmanSubShell.create(lab.prod, ['target', '/']);
   const text = (line: string): string => created.subShell.processLine(line).output.join('\n');
+  text('CONFIGURE CONTROLFILE AUTOBACKUP OFF;');
   text("BACKUP TABLESPACE USERS TAG 'T1';");
   text("BACKUP DATAFILE 1 TAG 'T2';");
   return text;

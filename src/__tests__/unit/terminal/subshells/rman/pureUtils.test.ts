@@ -56,11 +56,11 @@ describe('generatePieceName', () => {
     const tag = RmanTag.of('T');
     const at = new Date(2026, 4, 6);
     const piece = (kind: Parameters<typeof generatePieceName>[3]) =>
-      generatePieceName('ORCL', tag, '/fra', kind, at);
+      generatePieceName('ORCL', tag, '/fra', kind, at, 1215602441);
     expect(piece('datafile-incremental-0')).toContain('/o1_mf_nnnd0_T_');
     expect(piece('datafile-incremental-1')).toContain('/o1_mf_nnnd1_T_');
     expect(piece('archivelog')).toContain('/o1_mf_annnn_T_');
     expect(piece('controlfile-spfile')).toContain('/o1_mf_ncsnf_T_');
-    expect(piece('autobackup')).toContain('/ORCL/autobackup/2026_05_06/o1_mf_s_T_');
+    expect(piece('autobackup')).toContain('/ORCL/autobackup/2026_05_06/o1_mf_s_1215602441_');
   });
 });

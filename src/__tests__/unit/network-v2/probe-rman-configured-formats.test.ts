@@ -8,6 +8,8 @@
  *
  * Discriminated with git stash on src: 4 of 7 fall before the fix; the witness (an explicit FORMAT), the explicit-FORMAT-wins case and the default-autobackup
  * case pass either way: the first is the lab's soundness check, the other two non-regressions the fix keeps true.
+ * 19c turns CONTROLFILE AUTOBACKUP ON by default (measured on RMAN 19.3.0.0.0): the autobackup piece keeps its own %F format in the recovery area, so the
+ * channel-format cases read the backup pieces and leave the autobackup piece aside.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { resetCounters, MACAddress } from '@/network/core/types';
@@ -32,12 +34,13 @@ beforeEach(async () => {
 
 const rman = (...lines: string[]) => lab.sh(lab.prod, `rman target / <<'EOF'\n${lines.join('\n')}\nEOF`);
 const handles = (output: string) => [...output.matchAll(/piece handle=(\S+)/g)].map((match) => match[1]);
+const backupPieces = (output: string) => handles(output).filter((handle) => !handle.includes('/autobackup/'));
 
 describe('the configured channel format and autobackup format are read by BACKUP', () => {
   it('witness: an explicit FORMAT puts the pieces where it says', () => {
     const output = rman("BACKUP DATABASE FORMAT '/vol/backup/x_%U';");
-    expect(handles(output).every((handle) => handle.startsWith('/vol/backup/x_'))).toBe(true);
-    expect(handles(output).length).toBeGreaterThan(0);
+    expect(backupPieces(output).every((handle) => handle.startsWith('/vol/backup/x_'))).toBe(true);
+    expect(backupPieces(output).length).toBeGreaterThan(0);
   });
 
   it('BACKUP DATABASE without FORMAT uses the configured channel format', () => {
@@ -49,7 +52,7 @@ describe('the configured channel format and autobackup format are read by BACKUP
   it('BACKUP DATABASE PLUS ARCHIVELOG puts both parts there', () => {
     lab.sql(lab.prod, 'ALTER SYSTEM SWITCH LOGFILE;');
     const output = rman("CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT '/vol/backup/p_%U';", 'BACKUP DATABASE PLUS ARCHIVELOG;');
-    const pieces = handles(output).filter((handle) => !handle.includes('/autobackup/'));
+    const pieces = backupPieces(output);
     expect(pieces.length).toBeGreaterThanOrEqual(2);
     expect(pieces.every((handle) => handle.startsWith('/vol/backup/p_'))).toBe(true);
   });
@@ -60,14 +63,14 @@ describe('the configured channel format and autobackup format are read by BACKUP
       "CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT '/vol/backup/k_%U';",
       'BACKUP INCREMENTAL LEVEL 0 DATABASE;', 'BACKUP TABLESPACE USERS;', 'BACKUP ARCHIVELOG ALL;',
     );
-    const pieces = handles(output);
+    const pieces = backupPieces(output);
     expect(pieces.length).toBeGreaterThanOrEqual(3);
     expect(pieces.every((handle) => handle.startsWith('/vol/backup/k_'))).toBe(true);
   });
 
   it('an explicit FORMAT in the command wins over the configured one', () => {
     const output = rman("CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT '/vol/backup/db_%U';", "BACKUP DATABASE FORMAT '/vol/backup/own_%U';");
-    expect(handles(output).every((handle) => handle.startsWith('/vol/backup/own_'))).toBe(true);
+    expect(backupPieces(output).every((handle) => handle.startsWith('/vol/backup/own_'))).toBe(true);
   });
 
   it('the autobackup format names the control file autobackup piece', () => {

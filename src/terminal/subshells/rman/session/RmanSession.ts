@@ -12,6 +12,7 @@
  *   any ──dispose()/EXIT──▶ DISCONNECTED
  */
 
+import { ORACLE_HOME_VERSION_LINE, ORACLE_TOOLS_COPYRIGHT_LINE, RMAN_RELEASE_LINE } from '@/database/oracle/commands/OracleRelease';
 import type { DeletionPreview } from '../commands/DeleteCommand';
 import { classifyRmanCommand, isRmanParseRefusal, matchedNothing } from '../audit/RmanAuditClassifier';
 import { simulationNowMs } from '@/network/core/SystemClock';
@@ -35,6 +36,7 @@ import type { RmanEvent } from '../core/types';
 import { RmanSessionOptionsBuilder } from './RmanSessionOptionsBuilder';
 import { RmanConfig } from './RmanConfig';
 import type { CatalogSnapshot } from '../catalog/types';
+import type { RmanJob } from '../job/types';
 import type { RmanCompletionSources } from '../completion/RmanCompleter';
 import { RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { ORACLE_CONFIG, ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
@@ -116,6 +118,8 @@ export class RmanSession implements IRmanSession {
   private readonly _block:      string[] = [];
   private _inBlock = false;
   private _suspendedDeletion: DeletionPreview | null = null;
+  private _blockDepth = 0;
+  private _owedAutobackup: { job?: RmanJob } | undefined = undefined;
   private _scriptCapture: { verb: 'CREATE' | 'REPLACE' | 'CREATE GLOBAL' | 'REPLACE GLOBAL'; name: string; comment: string; lines: string[]; lineNo: number } | null = null;
   /** User-aliased channels held by ALLOCATE CHANNEL. */
   private readonly _userChannels = new Map<string, import('../channel/types').ChannelHandle>();
@@ -473,6 +477,7 @@ export class RmanSession implements IRmanSession {
       setUntil:     this._setUntil,
       scripts:      this._catalog.scripts,
       runBlock:     (lines: string[], scriptName?: string) => this._runBlock(lines, scriptName),
+      owedAutobackup: this._owedAutobackup,
     };
   }
 
@@ -512,6 +517,9 @@ export class RmanSession implements IRmanSession {
     const firstJob = lines.findIndex(command => JOB_STATEMENT.test(command));
     const interleaved = firstJob >= 0 && lines.slice(firstJob + 1).some(command => !JOB_STATEMENT.test(command));
     this._engine.scriptName = scriptName ?? null;
+    const outermost = this._blockDepth === 0;
+    if (outermost) this._owedAutobackup ??= {};
+    this._blockDepth += 1;
     try {
       for (const [index, cmd] of lines.entries()) {
         const asked = /^DELETE\b/i.test(cmd) && !/\bNOPROMPT\b/i.test(cmd) ? this._dispatcher.preview(cmd, this._cmdCtx()) : null;
@@ -529,22 +537,36 @@ export class RmanSession implements IRmanSession {
           return ok(output);
         }
         const r: Result<string[], RmanError> = /^SET\s+(?:ECHO|DECRYPTION|ENCRYPTION)\b/i.test(cmd) ? err(rmanStack(RMAN_ERRORS.RMAN_03032)) : this._dispatchAudited(cmd);
-        if (r.ok === false) {
+        const jobFailed = r.ok && this._failedJob !== null;
+        if (r.ok === false || jobFailed) {
+          if (this._owedAutobackup !== undefined) this._owedAutobackup.job = undefined;
           const released = [...this._userChannels.keys()];
           for (const [alias, handle] of [...this._userChannels]) {
             this._pool.release(handle);
             this._userChannels.delete(alias);
           }
+          if (r.ok === true) {
+            if (interleaved) this._emitBlockOutput(r.value);
+            else output.push(...r.value);
+            return ok(output);
+          }
           if (!interleaved) {
-            const shown = [...output, ...(released.length > 0 && output.length > 0 ? ['', `released channel: ${released[0]}`] : [])];
+            const separator = output.at(-1) === '' ? [] : [''];
+            const shown = [...output, ...(released.length > 0 && output.length > 0 ? [...separator, `released channel: ${released[0]}`] : [])];
             return shown.length === 0 ? r : err({ ...r.error, preamble: [...shown, ...(r.error.preamble ?? [])] });
           }
           if (released.length > 0 && printed) this._emitBlockOutput(['', `released channel: ${released[0]}`]);
           return r;
         }
         if (r.value.length > 0) printed = true;
-        if (interleaved) this._emitBlockOutput(r.value);
-        else output.push(...r.value);
+        const separated = JOB_STATEMENT.test(cmd) || r.value.length === 0 || index === lines.length - 1 ? r.value : [...r.value, ''];
+        if (interleaved) this._emitBlockOutput(separated);
+        else output.push(...separated);
+      }
+      const owed = outermost ? this._owedAutobackup?.job : undefined;
+      if (owed !== undefined) {
+        this._owedAutobackup = {};
+        this._engine.run(owed);
       }
       for (const [index, [alias, handle]] of [...this._userChannels].entries()) {
         this._pool.release(handle);
@@ -554,6 +576,8 @@ export class RmanSession implements IRmanSession {
       return ok(output);
     } finally {
       this._engine.scriptName = null;
+      this._blockDepth -= 1;
+      if (this._blockDepth === 0 && this._suspendedDeletion === null) this._owedAutobackup = undefined;
       if (this._suspendedDeletion === null) {
         this._setNewname.clear();
         this._setBackupCopies.value = undefined;
@@ -568,9 +592,10 @@ export class RmanSession implements IRmanSession {
   getBanner(): string[] {
     return [
       '',
-      `Recovery Manager: Release 19.0.0.0.0 - Production on ${formatBannerTime(this.wallNow())}`,
+      `${RMAN_RELEASE_LINE} on ${formatBannerTime(this.wallNow())}`,
+      ORACLE_HOME_VERSION_LINE,
       '',
-      'Copyright (c) 1982, 2024, Oracle and/or its affiliates.  All rights reserved.',
+      ORACLE_TOOLS_COPYRIGHT_LINE,
       '',
     ];
   }
