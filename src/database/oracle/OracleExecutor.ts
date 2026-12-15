@@ -7826,9 +7826,7 @@ export class OracleExecutor extends BaseExecutor {
     const tableSchema = this.resolveSchema(stmt.tableSchema);
     this.privileges.requireCreatePrivilege(schema, 'CREATE TRIGGER', 'CREATE ANY TRIGGER');
 
-    if (stmt.orReplace) {
-      try { this.storage.dropTrigger(schema, name); } catch { /* ignore if not exists */ }
-    }
+    this.replaceOrRefuseTrigger(schema, name, stmt.orReplace === true);
 
     return this.defineTrigger({
       schema, name,
@@ -7844,6 +7842,39 @@ export class OracleExecutor extends BaseExecutor {
     }, stmt.follows);
   }
 
+  private validateTriggerWhen(draft: TriggerMeta, tableColumns: string[]): void {
+    const text = draft.sourceText ?? this._lastSqlText;
+    const when = /\bwhen\s*\(/i.exec(text);
+    if (when === null) return;
+    if (!draft.forEachRow) throw this.positionedFailure(when.index, ORACLE_ERRORS.ORA_04077);
+    const reserved = new Set(['AND', 'OR', 'NOT', 'IS', 'NULL', 'IN', 'BETWEEN', 'LIKE', 'DATE', 'TIMESTAMP', 'INTERVAL', 'SYSDATE', 'SYSTIMESTAMP', 'USER', 'UID', 'CURRENT_DATE', 'CURRENT_TIMESTAMP', 'NEW', 'OLD', 'PARENT', 'TRUE', 'FALSE', 'CASE', 'WHEN', 'THEN', 'ELSE', 'END', 'DAY', 'MONTH', 'YEAR', 'HOUR', 'MINUTE', 'SECOND', 'TO', 'ESCAPE']);
+    const start = when.index + when[0].length;
+    let depth = 1;
+    let end = start;
+    for (; end < text.length && depth > 0; end++) { if (text[end] === '(') depth++; else if (text[end] === ')') depth--; }
+    const condition = text.slice(start, end - 1).replace(/'(?:[^']|'')*'/g, match => ' '.repeat(match.length));
+    for (const token of condition.matchAll(/(?<![\w$#.:])([A-Za-z][\w$#]*)(?:\s*\.\s*([A-Za-z][\w$#]*))?(?!\s*\()/g)) {
+      const first = token[1].toUpperCase();
+      const offset = start + token.index!;
+      if ((first === 'NEW' || first === 'OLD') && token[2] !== undefined) {
+        if (tableColumns.length > 0 && !tableColumns.includes(token[2].toUpperCase())) throw this.positionedFailure(offset, ORACLE_ERRORS.ORA_00904, token[2].toUpperCase());
+        continue;
+      }
+      if (reserved.has(first) || /^\d/.test(first)) continue;
+      throw this.positionedFailure(offset, ORACLE_ERRORS.ORA_04076);
+    }
+  }
+
+  replaceOrRefuseTrigger(schema: string, name: string, orReplace: boolean, sourceText?: string): void {
+    if (!orReplace) {
+      if (!this.storage.getAllTriggers().some(existing => existing.schema === schema && existing.name === name)) return;
+      const text = sourceText ?? this._lastSqlText;
+      const at = new RegExp(`\\btrigger\\s+(?:"?[\\w$#]+"?\\.)?"?(${name})"?`, 'i').exec(text);
+      throw this.positionedFailure(at === null ? 0 : at.index + at[0].length - at[1].length - (at[0].endsWith('"') ? 1 : 0), ORACLE_ERRORS.ORA_04081, name);
+    }
+    try { this.storage.dropTrigger(schema, name); } catch { /* ignore if not exists */ }
+  }
+
   defineTrigger(draft: TriggerMeta, follows?: Array<{ schema?: string; name: string }>): ResultSet {
     const { schema, name } = draft;
     if (draft.tableSchema === 'SYS') this.refuse(ORACLE_ERRORS.ORA_04089);
@@ -7854,7 +7885,11 @@ export class OracleExecutor extends BaseExecutor {
     const bodyWithoutStrings = draft.body.replace(/'(?:[^']|'')*'/g, "''");
     if (!draft.forEachRow && draft.timing !== 'INSTEAD OF' && /:\s*(?:new|old)\s*\./i.test(bodyWithoutStrings)) this.refuse(ORACLE_ERRORS.ORA_04082);
     if (draft.forEachRow && /:\s*old\s*\.\s*\w+\s*:=/i.test(bodyWithoutStrings)) this.refuse(ORACLE_ERRORS.ORA_04085);
-    if (draft.forEachRow && draft.timing === 'AFTER' && /:\s*new\s*\.\s*\w+\s*:=/i.test(bodyWithoutStrings)) this.refuse(ORACLE_ERRORS.ORA_04084);
+    const tableColumns = (this.storage.getTableMeta(draft.tableSchema, draft.tableName)?.columns ?? []).map(column => column.name.toUpperCase());
+    const assignedNew = [...bodyWithoutStrings.matchAll(/:\s*new\s*\.\s*(\w+)\s*:=/gi)].map(assignment => assignment[1].toUpperCase());
+    const newIsReadOnly = (draft.forEachRow && draft.timing === 'AFTER') || (draft.events.length === 1 && draft.events[0] === 'DELETE');
+    if (draft.forEachRow && newIsReadOnly && assignedNew.length > 0 && assignedNew.every(column => tableColumns.length === 0 || tableColumns.includes(column))) this.refuse(ORACLE_ERRORS.ORA_04084);
+    if (draft.whenCondition !== undefined && draft.whenCondition.trim() !== '') this.validateTriggerWhen(draft, tableColumns);
     const written = draft.sourceText;
     const header = written === undefined ? undefined
       : /\bTRIGGER\s+([\s\S]*?)(?=\s+(?:REFERENCING|FOLLOWS|ENABLE|DISABLE|WHEN|DECLARE|BEGIN|CALL)\b|$)/i.exec(written)?.[1].replace(/\s+/g, ' ').trim();

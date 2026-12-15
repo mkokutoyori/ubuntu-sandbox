@@ -24,13 +24,13 @@ registerView({
   name: 'DBA_USERS_WITH_DEFPWD',
   comment: 'Accounts that still hold a well-known default password',
   query({ catalog }) {
-    const rows: string[][] = [];
+    const rows: (string | null)[][] = [];
     for (const u of catalog.getAllUsers()) {
       const def = DEFAULT_PASSWORDS[u.username];
       if (!def) continue;
       const stored = catalog.getStoredPassword(u.username);
       if (stored && stored.toLowerCase() === def.toLowerCase()) {
-        rows.push([u.username, 'YES']);
+        rows.push([u.username, null]);
       }
     }
     return queryResult(

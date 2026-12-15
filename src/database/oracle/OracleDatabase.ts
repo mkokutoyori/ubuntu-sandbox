@@ -2984,9 +2984,7 @@ export class OracleDatabase implements SqlCommandHost {
     const when = /^WHEN\s*\(([\s\S]*?)\)\s*(?=BEGIN\b|DECLARE\b|CALL\b)/i.exec(body);
     if (when) whenCondition = when[1].trim();
 
-    if (orReplace) {
-      try { this.storage.dropTrigger(schema, name); } catch { /* ignore */ }
-    }
+    executor.replaceOrRefuseTrigger(schema, name, orReplace, sourceText);
 
     return executor.defineTrigger({
       schema, name, timing, events,
