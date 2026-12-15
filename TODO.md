@@ -336,6 +336,23 @@ la reference est 19.9, injoignable d'ici. Rejouer les captures sur 19.9, puis fe
 les effets (BUFFER_POOL DEFAULT/ALL videraient le cache, toute table etant dans DEFAULT ; SQL_MONITOR une generation
 du moniteur) et FLUSH REDO en ARCHIVELOG.
 
+### [oracle] V$SQL : les blocs PL/SQL, CALL et le texte d'EXEC manquent ; V$SESSION ne porte ni SQL_ID ni PREV_SQL_ID
+**Mesure** (23.26, `probe-oracle-sql-identity-measured-on-23-26`) : un bloc anonyme est un curseur de V$SQL (COMMAND_TYPE 47)
+dont le texte est celui envoye, `;` final compris (`begin\n  null; -- q83f\nend;` → `7bmsgp2tw8w05`) ; `exec null` est envoye
+par SQL*Plus sous la forme `BEGIN null; END;\n` (`1dpdukwxc641b`), un `;` final du texte retire et les blancs qui le precedent
+gardes ; `CALL` est garde (COMMAND_TYPE 170, `CALL METHOD`). Le client simule envoie `exec ...` tel quel au serveur, retire
+le `;` final d'un bloc, et ni les blocs ni CALL n'atteignent le cache des curseurs. Dans V$SESSION, SQL_ID est l'instruction
+en cours (la requete sur V$SESSION elle-meme) et PREV_SQL_ID / PREV_HASH_VALUE la precedente ; `SessionLimitTracker.updateSqlContext`
+n'est appele par personne, SQL_ID est toujours NULL.
+**Pourquoi ce n'est pas ferme** : tache suivante (#86), separee du calcul de l'identite pour garder ce changement mesurable.
+
+### [oracle] caret d'une erreur de syntaxe apres des blancs de tete ; JOIN sans ON
+**Mesure** (23.26) : `   select dummy frm dual` place l'etoile d'ORA-00923 en colonne 20, les trois blancs de tete comptes ;
+le simulateur la place en 17 (le lexer decoupe le texte rogne). `  select dummy` / `    from dual d join dual e` repond
+`ORA-02000: missing ON or USING keyword`, etoile en fin de ligne 2 ; le simulateur repond `ORA-00905: missing keyword`.
+Les erreurs semantiques (ORA-00904) sont deja bien placees. Mesure identique avant et apres le calcul de l'identite des curseurs.
+**Pourquoi ce n'est pas ferme** : tache suivante (#87).
+
 ### [horloge] le temps de vol des trames s'ajoute a l'horloge de simulation
 **Mesure** : `PathClock.horizon()` est le maximum des arrivees et ne redescend
 jamais ; `schedulerWallClock` et `simulationNowMs` l'ajoutent a l'heure de
