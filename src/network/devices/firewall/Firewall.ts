@@ -316,6 +316,8 @@ const HA_HEARTBEAT_UNIT_MS = 100;
 
 const SINGLE_VDOM_LEGACY_BLOCKS: readonly string[] = ['config vdom', 'config system vdom-property'];
 
+const MAX_SDWAN_CATCH_UP_ROUNDS = 12;
+
 export class Firewall extends Equipment {
   private readonly logDisk = new LogDisk();
   private readonly logRoller = new LogRoller({
@@ -1603,6 +1605,7 @@ export class Firewall extends Equipment {
     for (const member of c.members) this.sdwanRates.baseline(member.iface);
     this.publishSdwanZones();
     this.refreshSdwanRoutes();
+    this.sdwanProbedAt = this.sdwan.probingPeriod() === undefined ? undefined : this.now();
     return undefined;
   }
 
@@ -1635,6 +1638,22 @@ export class Firewall extends Equipment {
 
   getSdwanTable(): SdwanTable { return this.sdwan.getTable(); }
   runSdwanHealthChecks(): Promise<void> { return this.sdwan.runHealthChecks(); }
+
+  private sdwanProbedAt: number | undefined;
+
+  sdwanProbingDue(): boolean {
+    const period = this.sdwan.probingPeriod();
+    return period !== undefined && this.sdwanProbedAt !== undefined && this.now() - this.sdwanProbedAt >= period;
+  }
+
+  async catchUpSdwanProbing(): Promise<void> {
+    const period = this.sdwan.probingPeriod();
+    if (period === undefined || this.sdwanProbedAt === undefined) return;
+    const now = this.now();
+    const rounds = Math.min(MAX_SDWAN_CATCH_UP_ROUNDS, Math.floor((now - this.sdwanProbedAt) / period));
+    this.sdwanProbedAt = now;
+    for (let round = 0; round < rounds; round++) await this.sdwan.runHealthChecks();
+  }
 
   private readonly bfdStaticRoutes = new Map<string, DeclaredStaticRoute>();
   private readonly bfdDownGateways = new Set<string>();

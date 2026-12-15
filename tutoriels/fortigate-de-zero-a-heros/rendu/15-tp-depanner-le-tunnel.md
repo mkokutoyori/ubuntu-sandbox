@@ -157,7 +157,7 @@ PING 10.50.0.10 (10.50.0.10) 56(84) bytes of data.
 64 bytes from 10.50.0.10: icmp_seq=2 ttl=62 time=0.010 ms
 
 --- 10.50.0.10 ping statistics ---
-2 packets transmitted, 2 received, 0% packet loss, time 999ms
+2 packets transmitted, 2 received, 0% packet loss, time 1000ms
 rtt min/avg/max/mdev = 0.010/0.010/0.010/0.000 ms
 ```
 

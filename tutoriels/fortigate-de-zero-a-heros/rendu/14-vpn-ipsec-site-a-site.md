@@ -359,9 +359,9 @@ FGT-01 # diagnose sniffer packet wan1 'udp port 4500 or esp' 4 4
 interfaces=[wan1]
 filters=[udp port 4500 or esp]
 0.000000 wan1 -- 203.0.113.2 -> 203.0.113.6: ip-proto-50
-0.003003 wan1 -- 203.0.113.6 -> 203.0.113.2: ip-proto-50
-0.988010 wan1 -- 203.0.113.2 -> 203.0.113.6: ip-proto-50
-0.991016 wan1 -- 203.0.113.6 -> 203.0.113.2: ip-proto-50
+0.000003 wan1 -- 203.0.113.6 -> 203.0.113.2: ip-proto-50
+1.000009 wan1 -- 203.0.113.2 -> 203.0.113.6: ip-proto-50
+1.000016 wan1 -- 203.0.113.6 -> 203.0.113.2: ip-proto-50
 
 4 packets received by filter
 0 packets dropped by kernel

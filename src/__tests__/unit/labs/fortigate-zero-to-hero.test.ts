@@ -16,6 +16,7 @@ import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { resetCounters, MACAddress } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
+import { VirtualTimeScheduler, __setDefaultScheduler } from '@/events/Scheduler';
 import type { Equipment } from '@/network';
 import { runTutorial, type TutorialRecord, type TutorialRun } from '@/labs/tutorial/engine';
 import { renderTutorial } from '@/labs/tutorial/render';
@@ -31,6 +32,7 @@ const RENDER_DIR = join(BOOK_DIR, 'rendu');
 const STEP_REFERENCE = /\{\{step:([a-z0-9-]+)\}\}/g;
 
 beforeEach(() => {
+  __setDefaultScheduler(new VirtualTimeScheduler());
   resetCounters();
   resetDeviceCounters();
   MACAddress.resetCounter();
@@ -82,11 +84,21 @@ describe('Livre FortiGate, de zero a heros', () => {
     if (process.env.UPDATE_LABS === '1') exported(DEPART_FILE);
   }, 300_000);
 
+  it.each(BOOK_PARTS.filter((part) => part.lab !== undefined))('builds the starting lab of $name and exports it', async (part) => {
+    const lab = await part.lab!.build();
+    const refused = lab.bench.transcript.filter((step) => /Command fail|not found|Unknown action|Failed to|No such file/i.test(step.output));
+    expect(refused.map((step) => `${step.device}> ${step.command}\n${step.output}`)).toEqual([]);
+    expect([...lab.devices.keys()].sort()).toEqual([...part.lab!.devices].sort());
+    expect(useNetworkStore.getState().connections).toHaveLength(part.lab!.links);
+    if (process.env.UPDATE_LABS === '1') exported(join(LAB_DIR, part.lab!.file));
+  }, 300_000);
+
   it.skipIf(!existsSync(DEPART_FILE))('replays every part from the previous checkpoint and each step prints what the book says', async () => {
     const records: TutorialRecord[] = [];
     const variables: Record<string, string> = {};
     let checkpoint = DEPART_FILE;
     for (const part of BOOK_PARTS) {
+      if (part.lab !== undefined) checkpoint = join(LAB_DIR, part.lab.file);
       const devices = await reopened(checkpoint);
       const run = await runTutorial(devices, part.steps);
       records.push(...run.records);

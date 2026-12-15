@@ -98,10 +98,10 @@ For info, please visit https://www.isc.org/software/dhcp/
 Listening on LPF/eth0/02:00:00:00:00:37
 Sending on   LPF/eth0/02:00:00:00:00:37
 Sending on   Socket/fallback
-DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0xbf5e1b5f)
+DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0x4b31d277)
 DHCPOFFER of 192.168.30.100 from 192.168.30.1
-DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0xbf5e1b5f)
-DHCPACK of 192.168.30.100 from 192.168.30.1 (xid=0xbf5e1b5f)
+DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0x4b31d277)
+DHCPACK of 192.168.30.100 from 192.168.30.1 (xid=0x4b31d277)
 bound to 192.168.30.100 -- renewal in 43200 seconds.
 [root@pc-salle ~]# ip -4 addr show eth0
 2: eth0: <BROADCAST,UP,MULTICAST,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000
@@ -158,12 +158,12 @@ For info, please visit https://www.isc.org/software/dhcp/
 Listening on LPF/eth0/02:00:00:00:00:37
 Sending on   LPF/eth0/02:00:00:00:00:37
 Sending on   Socket/fallback
-DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0x17ceedf)
+DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0x6429a25d)
 DHCPNAK from 192.168.30.1 (eth0)
-DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0x89ca186f)
+DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0x48f064cf)
 DHCPOFFER of 192.168.30.50 from 192.168.30.1
-DHCPREQUEST for 192.168.30.50 on eth0 to 255.255.255.255 port 67 (xid=0x89ca186f)
-DHCPACK of 192.168.30.50 from 192.168.30.1 (xid=0x89ca186f)
+DHCPREQUEST for 192.168.30.50 on eth0 to 255.255.255.255 port 67 (xid=0x48f064cf)
+DHCPACK of 192.168.30.50 from 192.168.30.1 (xid=0x48f064cf)
 bound to 192.168.30.50 -- renewal in 43200 seconds.
 [root@pc-salle ~]# ip -4 addr show eth0
 2: eth0: <BROADCAST,UP,MULTICAST,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000
@@ -244,7 +244,7 @@ Et pour tester, depuis le poste de la salle, nous interrogeons le FortiGate avec
 ; (1 server found)
 ;; global options: +cmd
 ;; Got answer:
-;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 121
+;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 133
 ;; flags: qr aa rd; QUERY: 1, ANSWER: 1, AUTHORITY: 0, ADDITIONAL: 1
 ;; WARNING: recursion requested but not available
 
@@ -258,7 +258,7 @@ srv-web.brumevent.local. 3600	IN	A	192.168.20.10
 
 ;; Query time: 0 msec
 ;; SERVER: 192.168.30.1#53(192.168.30.1) (UDP)
-;; WHEN: Tue Dec 15 16:16:21 UTC 2026
+;; WHEN: Tue Dec 15 16:32:32 UTC 2026
 ;; MSG SIZE  rcvd: 68
 ```
 
