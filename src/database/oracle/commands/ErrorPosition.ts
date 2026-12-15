@@ -619,7 +619,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     }
     case '00975': return nthMatch(sql, /\+/g, 1);
     case '01846': case '01821': {
-      const call = /\b(?:next_day|trunc|round)\s*\(/i.exec(sql);
+      const call = /\b(?:next_day|trunc|round|to_char|to_date|to_timestamp)\s*\(/i.exec(sql);
       if (call === null) return null;
       const literal = /,\s*('(?:[^']|'')*')/.exec(sql.slice(call.index));
       return literal === null ? null : call.index + literal.index + literal[0].length - literal[1].length;
