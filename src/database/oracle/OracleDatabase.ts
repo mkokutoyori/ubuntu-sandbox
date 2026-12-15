@@ -2370,7 +2370,7 @@ export class OracleDatabase implements SqlCommandHost {
   }
 
   private invalidateDependents(schema: string, name: string, scope: DependentsScope = {}): void {
-    const { column, viewsOnly = false, unitOwners } = scope;
+    const { column, viewsOnly = false, unitOwners, tableLevelUsers = false } = scope;
     const rows = dependencyRows({ catalog: this.catalog, storage: this.storage, types: this.instance.types });
     const frontier = [{ owner: schema, name }];
     const reached = new Set<string>();
@@ -2379,6 +2379,7 @@ export class OracleDatabase implements SqlCommandHost {
       for (const row of rows) {
         if (row[3] !== target.owner || row[4] !== target.name) continue;
         if (unitOwners !== undefined && (row[2] === 'VIEW' || row[2] === 'SYNONYM')) continue;
+        if ((row[2] === 'SYNONYM' || row[2] === 'VIEW') && tableLevelUsers) continue;
         if (row[2] === 'SYNONYM' && column !== undefined) continue;
         if (row[2] === 'VIEW' && column !== undefined && target.owner === schema && target.name === name && !this.viewUsesColumn(row[0]!, row[1]!, column)) continue;
         if (row[2] === 'VIEW' || row[2] === 'SYNONYM') {
@@ -2393,6 +2394,7 @@ export class OracleDatabase implements SqlCommandHost {
         const dependent = [...this.storedUnits.values()].find(u => u.schema === row[0] && u.name === row[1] && u.type === row[2]);
         if (dependent === undefined) continue;
         if (unitOwners !== undefined && !unitOwners.includes('PUBLIC') && !unitOwners.includes(dependent.schema)) continue;
+        if (tableLevelUsers && target.owner === schema && target.name === name && !new RegExp(`(?<![\\w$#])${name.replace(/[$#]/g, '\\$&')}\\s*%\\s*ROWTYPE|\\bSELECT\\s+\\*|\\bDELETE\\s+FROM\\s+(?:\\w+\\.)?${name.replace(/[$#]/g, '\\$&')}(?![\\w$#])`, 'i').test(dependent.body)) continue;
         if (column !== undefined && target.owner === schema && target.name === name && !new RegExp(`(?<![\\w$#])${column.replace(/[$#]/g, '\\$&')}(?![\\w$#])`, 'i').test(dependent.body)) continue;
         const marker = `${dependent.schema}.${dependent.name}.${dependent.type}`;
         if (reached.has(marker)) continue;

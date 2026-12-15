@@ -334,6 +334,7 @@ export interface DependentsScope {
   column?: string;
   viewsOnly?: boolean;
   unitOwners?: readonly string[];
+  tableLevelUsers?: boolean;
 }
 
 const SYS_OWNED_DICTIONARY_VIEW = /^(?:(?:DBA|ALL|USER)_[A-Z0-9_#]+|G?V_\$[A-Z0-9_#]+)$/;
@@ -470,6 +471,10 @@ export class OracleCatalog extends BaseCatalog {
 
   invalidateDependentsOf(schema: string, name: string, column?: string): void {
     this.dependentsInvalidator?.(schema.toUpperCase(), name.toUpperCase(), { column: column?.toUpperCase() });
+  }
+
+  invalidateTableLevelUsersOf(schema: string, name: string): void {
+    this.dependentsInvalidator?.(schema.toUpperCase(), name.toUpperCase(), { tableLevelUsers: true });
   }
 
   invalidateDependentViewsOf(schema: string, name: string): void {

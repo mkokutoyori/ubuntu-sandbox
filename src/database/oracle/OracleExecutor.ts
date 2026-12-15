@@ -6836,7 +6836,12 @@ export class OracleExecutor extends BaseExecutor {
         this.catalog.markMaterializedViewsStale(schema, tableName);
         this.catalog.commitMaterializedViewStaleness();
       }
-      if (['ADD_COLUMN', 'MODIFY_COLUMN', 'DROP_COLUMN', 'SET_UNUSED', 'RENAME_COLUMN', 'RENAME_TABLE'].includes(action.action)) this.invalidateTriggersOf(schema, tableName);
+      if (action.action === 'RENAME_TABLE') this.invalidateTriggersOf(schema, tableName);
+      else if (action.action === 'MODIFY_COLUMN' && action.column.dataType.name) { this.invalidateTriggersOf(schema, tableName, [action.column.name]); (this.catalog as OracleCatalog).invalidateTableLevelUsersOf(schema, tableName); }
+      else if (action.action === 'DROP_COLUMN') this.invalidateTriggersOf(schema, tableName, [action.columnName]);
+      else if (action.action === 'SET_UNUSED') this.invalidateTriggersOf(schema, tableName, action.columnNames);
+      else if (action.action === 'RENAME_COLUMN') this.invalidateTriggersOf(schema, tableName, [action.oldName]);
+      else if (action.action === 'ADD_COLUMN') { this.invalidateTriggersOf(schema, tableName, []); (this.catalog as OracleCatalog).invalidateTableLevelUsersOf(schema, tableName); }
       if (action.action === 'ADD_COLUMN') {
         const col = action.column;
         const colNameU = col.name.toUpperCase();
@@ -9458,9 +9463,18 @@ export class OracleExecutor extends BaseExecutor {
     return result;
   }
 
-  private invalidateTriggersOf(schema: string, tableName: string): void {
+  private invalidateTriggersOf(schema: string, tableName: string, columns?: readonly string[]): void {
+    const table = this.storage.getTableMeta(schema, tableName);
+    const word = (name: string): RegExp => new RegExp(`(?<![\\w$#])${name.replace(/[$#]/g, '\\$&')}(?![\\w$#])`, 'i');
+    const mentions = (trigger: TriggerMeta): boolean => {
+      if (columns === undefined) return true;
+      const text = `${trigger.body} ${trigger.whenCondition ?? ''}`;
+      if (columns.some(column => word(column).test(text))) return true;
+      const referencesColumns = /:\s*(?:NEW|OLD)\s*\./i.test(text) || (table?.columns ?? []).some(column => word(column.name).test(text));
+      return !referencesColumns;
+    };
     for (const trigger of this.storage.getAllTriggers()) {
-      if (trigger.tableSchema.toUpperCase() === schema && trigger.tableName.toUpperCase() === tableName) trigger.valid = false;
+      if (trigger.tableSchema.toUpperCase() === schema && trigger.tableName.toUpperCase() === tableName && mentions(trigger)) trigger.valid = false;
     }
   }
 
