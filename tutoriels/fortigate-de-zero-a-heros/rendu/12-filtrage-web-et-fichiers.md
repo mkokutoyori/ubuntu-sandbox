@@ -156,7 +156,7 @@ FGT-01 # execute log display
 1 logs found.
 [... 2 lignes omises ...]
 
-1: date=2026-12-15 time=17:39:02 eventtime=1797352742231311400 logid="0316013056" type="utm" subtype="webfilter" level="warning" vd="root" devname="FGT-01" devid="FGVMEV0084683554" srcip=192.168.10.10 srcport=32768 srcintf="port1" dstip=198.51.100.10 dstport=80 dstintf="wan1" proto=6 policyid=1 profile="WEB-Agence" action="blocked" hostname="example.com" url="example.com/" filetype="" app="" msg="example.com"
+1: date=2026-12-15 time=18:07:34 eventtime=1797354454383311400 logid="0316013056" type="utm" subtype="webfilter" level="warning" vd="root" devname="FGT-01" devid="FGVMEV0084683554" srcip=192.168.10.10 srcport=32768 srcintf="port1" dstip=198.51.100.10 dstport=80 dstintf="wan1" proto=6 policyid=1 profile="WEB-Agence" action="blocked" hostname="example.com" url="example.com/" filetype="" app="" msg="example.com"
 ```
 
 Cette fois, la catégorie est **3** : les journaux **UTM** (*Unified Threat Management*, gestion unifiée des menaces), qui enregistrent ce que les profils détectent. On y lit `subtype="webfilter"`, `action="blocked"`, le nom d'hôte (`example.com`) et le profil qui a décidé : tout ce qu'il faut pour répondre à « qui a tenté d'aller où ? ».
@@ -176,9 +176,9 @@ Plaçons deux fichiers sur notre serveur « Internet » : un faux (`photo.jpg`, 
 [root@internet ~]# printf '\xff\xd8\xff\xe0 vraie image' | sudo tee /var/www/site/vraie.jpg >/dev/null
 [root@internet ~]# ls -l /var/www/site
 total 12
--rw-r--r-- 1 root root 58 Dec 15 16:39 index.html
--rw-r--r-- 1 root root 10 Dec 15 16:39 photo.jpg
--rw-r--r-- 1 root root 16 Dec 15 16:39 vraie.jpg
+-rw-r--r-- 1 root root 58 Dec 15 17:07 index.html
+-rw-r--r-- 1 root root 10 Dec 15 17:07 photo.jpg
+-rw-r--r-- 1 root root 16 Dec 15 17:07 vraie.jpg
 ```
 
 Créons le profil de filtrage et attachons-le à la politique :

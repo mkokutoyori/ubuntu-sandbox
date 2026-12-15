@@ -99,6 +99,7 @@ describe('Livre FortiGate, de zero a heros', () => {
     let checkpoint = DEPART_FILE;
     for (const part of BOOK_PARTS) {
       if (part.lab !== undefined) checkpoint = join(LAB_DIR, part.lab.file);
+      if (part.resume !== undefined) checkpoint = join(LAB_DIR, part.resume);
       const devices = await reopened(checkpoint);
       const run = await runTutorial(devices, part.steps);
       records.push(...run.records);

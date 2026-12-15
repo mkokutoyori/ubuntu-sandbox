@@ -26,6 +26,11 @@
     "rendu/16-acces-teletravailleur.md",
     "rendu/17-le-routage-dynamique.md",
     "rendu/18-sd-wan.md",
-    "rendu/19-haute-disponibilite.md"
+    "rendu/19-haute-disponibilite.md",
+    "rendu/20-journaux-et-supervision.md",
+    "rendu/21-depanner-avec-methode.md",
+    "rendu/22-durcir-et-sauvegarder.md",
+    "rendu/23-grille-d-audit.md",
+    "rendu/24-tp-final-audit.md"
   ]
 }
