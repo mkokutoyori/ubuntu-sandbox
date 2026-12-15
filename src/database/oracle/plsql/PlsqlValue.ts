@@ -201,7 +201,7 @@ export interface StoredUnitLike {
 
 export interface PlsqlHost {
   sliceSpent?(): boolean;
-  runSql(sql: string): {
+  runSql(sql: string, cursorText?: string): {
     rows: Scalar[][];
     columns: string[];
     isQuery: boolean;
@@ -209,7 +209,7 @@ export interface PlsqlHost {
     message?: string;
     columnMeta?: unknown[];
   };
-  runSqlReturning?(sql: string): { affectedRows: number; returned: Scalar[][] };
+  runSqlReturning?(sql: string, cursorText?: string): { affectedRows: number; returned: Scalar[][] };
   putLine(text: string): void;
   takeOutputLines?(count: number): string[];
   setOutputBuffer?(enabled: boolean, limit?: number): void;

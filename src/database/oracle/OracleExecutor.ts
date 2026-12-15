@@ -736,11 +736,13 @@ export class OracleExecutor extends BaseExecutor {
   executeSliced(statement: Statement, sliceMs: number): ResultSet {
     this.uncorrelatedSubqueries.clear();
     this.rowidWanted = this.mentionsRowid(statement);
-    const parsed = this.emitSqlParsed(statement);
+    const staticText = this.staticCursorText;
+    this.staticCursorText = undefined;
+    const parsed = this.emitSqlParsed(statement, staticText);
     this.privileges.takeUsedPrivileges();
     this.statementCounter += 1;
     const recursive = this.recursiveDepth > 0 || this.executionDepth > 0;
-    const sessionCursor = !recursive && parsed !== null && opensSessionCursor(statement);
+    const sessionCursor = (staticText !== undefined || !recursive) && parsed !== null && opensSessionCursor(statement);
     if (sessionCursor) this.openSessionCursor(parsed);
     this.executionDepth += 1;
     const fgaHits = this.prepareFga(statement);
@@ -798,8 +800,17 @@ export class OracleExecutor extends BaseExecutor {
 
   private _lastSqlText = '';
 
-  private emitSqlParsed(statement: Statement): ParsedCursor | null {
-    const text = this.statementText(statement);
+  private staticCursorText: string | undefined = undefined;
+
+  withStaticCursorText<T>(text: string | undefined, run: () => T): T {
+    const previous = this.staticCursorText;
+    this.staticCursorText = text;
+    try { return run(); } finally { this.staticCursorText = previous; }
+  }
+
+  private emitSqlParsed(statement: Statement, cursorText: string | undefined): ParsedCursor | null {
+    const executed = this.statementText(statement);
+    const text = cursorText ?? executed;
     if (!text) return null;
     const identity = sqlIdentity(text);
     // Generate an ExecutionPlan now so V$SQL_PLAN / DBMS_XPLAN see it
@@ -817,13 +828,13 @@ export class OracleExecutor extends BaseExecutor {
         // PlanGenerator is best-effort. Don't break the actual statement.
       }
     }
-    return this.publishParsedCursor(text, identity, sharedCursorCommandType(statement));
+    return this.publishParsedCursor(text, identity, sharedCursorCommandType(statement), executed);
   }
 
-  private publishParsedCursor(text: string, identity: SqlIdentity, commandType: number | null): ParsedCursor {
+  private publishParsedCursor(text: string, identity: SqlIdentity, commandType: number | null, executed = text): ParsedCursor {
     const { sqlId, hashValue } = identity;
     const hardParse = !this.instance.getRuntimeState().sqlCache.has(sqlId);
-    this._lastSqlText = text;
+    this._lastSqlText = executed;
     this.bus.publish({
       topic: 'oracle.sql.parsed',
       payload: {

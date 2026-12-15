@@ -19,8 +19,18 @@ import { likeRegExp } from '../functions/likePattern';
 import { coerceDateValue, formatDateValue } from '../functions/dateSupport';
 import type { CellValue } from '../../engine/storage/BaseStorage';
 import { binaryFloatingTypeNamed, parseBinaryFloating, toBinaryFloating } from '../functions/binaryFloating';
+import { quotedEnd, standaloneSqlNames, staticCursorText, type StaticSqlPiece } from './staticSqlText';
 
 const MAX_LOOP = 1_000_000;
+
+const RETURNING_PLACEHOLDER_PREFIX = 'PLSQL_RETURN';
+
+const RETURNING_PLACEHOLDER = new RegExp(`^${RETURNING_PLACEHOLDER_PREFIX}(\\d+)$`, 'i');
+
+interface BoundStaticSql {
+  readonly sql: string;
+  readonly cursorText: string | undefined;
+}
 
 const VALUE_PRESERVING_SQL_BUILTINS = new Set([
   'NVL', 'NVL2', 'COALESCE', 'NULLIF', 'DECODE', 'GREATEST', 'LEAST',
@@ -68,6 +78,9 @@ function splitTopLevel(text: string): string[] {
 export class PlsqlInterpreter {
   private readonly openLobs = new Set<string>();
   private readonly columnListOffsets = new Map<string, ReadonlySet<number>>();
+  private readonly standaloneNames = new Map<string, ReadonlySet<string>>();
+  private readonly cursorTexts = new Map<string, string>();
+  private readonly hostBindSlots = new Set<Slot>();
   private host: PlsqlHost;
   private readonly sqlFunctions = createDefaultSqlFunctionRegistry();
   private sqlcode = 0;
@@ -95,6 +108,7 @@ export class PlsqlInterpreter {
   *runStepsWithBinds(block: Block, binds: Map<string, { type: string; value: Scalar }>): Generator<void, void, void> {
     const root = new Scope(null);
     for (const [name, bind] of binds) root.declareVar(name, { type: { name: bind.type.replace(/\(.*$/, '').trim().toUpperCase() || 'VARCHAR2', args: [] }, value: bind.value, constant: false });
+    for (const slot of root.vars.values()) this.hostBindSlots.add(slot);
     try {
       yield* this.execBlockSteps(block, root);
     } finally {
@@ -439,17 +453,17 @@ export class PlsqlInterpreter {
   }
 
   private *runForCursorSteps(s: Extract<Stmt, { kind: 'forCursor' }>, scope: Scope): Generator<void, void, void> {
-    let sql: string;
+    let bound: BoundStaticSql;
     if (s.query) {
-      sql = this.interpolateBinds(s.query, scope);
+      bound = this.bindStaticSql(s.query, scope);
     } else {
       const decl = scope.findCursorDecl(s.cursorName!);
       if (!decl) throw new PlsqlException('USER_DEFINED', 6550, `ORA-06550: cursor ${s.cursorName} not declared`);
       const childScope = scope.child();
       this.bindCursorParams(decl, s.args, childScope, scope, 'for');
-      sql = this.interpolateBinds(decl.query, childScope);
+      bound = this.bindStaticSql(decl.query, childScope);
     }
-    const rs = this.runQuery(sql);
+    const rs = this.runQuery(bound.sql, bound.cursorText);
     let idx = 0;
     yield* this.runLoopIndexedSteps(s.label, () => idx < rs.rows.length, s.body, scope, () => {
       const sc = scope.child();
@@ -594,21 +608,23 @@ export class PlsqlInterpreter {
     if (existing && existing.isOpen) throw new PlsqlException('CURSOR_ALREADY_OPEN', 6511, 'ORA-06511: PL/SQL: cursor already open');
     const childScope = scope.child();
     this.bindCursorParams(decl, args, childScope, scope, 'open');
-    const sql = this.interpolateBinds(decl.query, childScope);
-    const rs = this.runQuery(sql);
-    this.setCursor(name, scope, { decl, query: sql, rows: rs.rows, columns: rs.columns, position: -1, isOpen: true, rowCount: 0 });
+    const bound = this.bindStaticSql(decl.query, childScope);
+    const rs = this.runQuery(bound.sql, bound.cursorText);
+    this.setCursor(name, scope, { decl, query: bound.sql, rows: rs.rows, columns: rs.columns, position: -1, isOpen: true, rowCount: 0 });
   }
 
   private execOpenFor(varName: string, query: string, scope: Scope, dynamic?: Expr, using: Expr[] = []): void {
     let sql: string;
-    if (dynamic === undefined) sql = this.interpolateBinds(query, scope);
+    let cursorText: string | undefined;
+    if (dynamic === undefined) ({ sql, cursorText } = this.bindStaticSql(query, scope));
     else {
       let next = 0;
-      sql = String(this.evalExpr(dynamic, scope) ?? '').replace(/:\w+|\?/g, () => (next < using.length ? this.toSqlLiteral(this.evalExpr(using[next++], scope)) : 'NULL'));
+      cursorText = String(this.evalExpr(dynamic, scope) ?? '');
+      sql = cursorText.replace(/:\w+|\?/g, () => (next < using.length ? this.toSqlLiteral(this.evalExpr(using[next++], scope)) : 'NULL'));
     }
     let rs: ReturnType<PlsqlInterpreter['runQuery']>;
     try {
-      rs = this.runQuery(sql);
+      rs = this.runQuery(sql, cursorText);
     } catch (failure) {
       this.setCursor(varName, scope, { decl: null, query: sql, rows: null, columns: [], position: -1, isOpen: true, rowCount: 0, failure });
       throw failure;
@@ -691,8 +707,8 @@ export class PlsqlInterpreter {
   }
 
   private execSelectInto(s: Extract<Stmt, { kind: 'selectInto' }>, scope: Scope): void {
-    const sql = this.interpolateBinds(s.sql, scope);
-    const rs = this.runQuery(sql);
+    const bound = this.bindStaticSql(s.sql, scope);
+    const rs = this.runQuery(bound.sql, bound.cursorText);
     if (s.bulk) {
       this.fillBulkTargets(s.intoTargets, rs.columns, rs.rows, scope);
       return;
@@ -731,6 +747,7 @@ export class PlsqlInterpreter {
 
   private execExecuteImmediate(s: Extract<Stmt, { kind: 'executeImmediate' }>, scope: Scope): void {
     let sql = String(this.evalExpr(s.sqlExpr, scope) ?? '');
+    const written = sql;
     if (/^\s*(?:BEGIN|DECLARE)\b/i.test(sql) && s.using.length > 0) { this.execDynamicBlock(sql, s.using, scope); return; }
     const placeholders = [...(s.returnInto === undefined ? sql : sql.replace(/\bRETURN(?:ING)?\b[\s\S]*$/i, '')).replace(/'(?:[^']|'')*'/g, "''").matchAll(/:\w+|\?/g)].length;
     if (s.using.length > placeholders) throw new PlsqlException('USER_DEFINED', 1006, 'ORA-01006: bind variable does not exist');
@@ -743,7 +760,7 @@ export class PlsqlInterpreter {
       });
     }
     if (s.intoTargets.length > 0) {
-      const rs = this.runQuery(sql);
+      const rs = this.runQuery(sql, written);
       if (s.bulkInto) {
         this.fillBulkTargets(s.intoTargets, rs.columns, rs.rows, scope);
         return;
@@ -753,7 +770,7 @@ export class PlsqlInterpreter {
       s.intoTargets.forEach((t, i) => this.execAssign(t, rs.rows[0][i] ?? null, scope));
       return;
     }
-    this.execDml(sql, scope, false, s.returnInto);
+    this.execDml(sql, scope, false, s.returnInto, written);
   }
 
   private execDynamicBlock(source: string, using: { mode: string; expr: Expr }[], scope: Scope): void {
@@ -792,17 +809,24 @@ export class PlsqlInterpreter {
     return `${match[1]}${columns.map(column => `${column} = ${literal(column)}`).join(', ')}${match[4]}`;
   }
 
-  private execDml(rawSql: string, scope: Scope, interpolate: boolean, explicit?: AssignTarget[]): void {
+  private execDml(rawSql: string, scope: Scope, interpolate: boolean, explicit?: AssignTarget[], writtenText?: string): void {
     const sql = this.expandRecordDml(rawSql, scope);
-    const tail = this.host.runSqlReturning === undefined || !/^\s*(?:INSERT|UPDATE|DELETE)\b/i.test(sql) ? null : /^([\s\S]*?)\bRETURN(?:ING)?\b([\s\S]+?)\bINTO\b([\s\S]*)$/i.exec(sql);
-    if (tail === null) { this.execSql(interpolate ? this.interpolateBinds(sql, scope) : sql); return; }
-    const bulk = /\bBULK\s+COLLECT\s*$/i.test(tail[2]);
-    const expressions = splitTopLevel(tail[2].replace(/\bBULK\s+COLLECT\s*$/i, ''));
-    const targets = explicit ?? splitTopLevel(tail[3].replace(/;\s*$/, '')).map(text => this.exprToTarget(PlsqlParser.parseExpression(text)));
+    const tail = this.host.runSqlReturning === undefined || !/^\s*(?:INSERT|UPDATE|DELETE)\b/i.test(sql) ? null : /^([\s\S]*?)\b(RETURN(?:ING)?)\b([\s\S]+?)\bINTO\b([\s\S]*)$/i.exec(sql);
+    if (tail === null) {
+      if (!interpolate) { this.execSql(sql, writtenText); return; }
+      const bound = this.bindStaticSql(sql, scope);
+      this.execSql(bound.sql, bound.cursorText);
+      return;
+    }
+    const bulk = /\bBULK\s+COLLECT\s*$/i.test(tail[3]);
+    const returned = tail[3].replace(/\bBULK\s+COLLECT\s*$/i, '');
+    const expressions = splitTopLevel(returned);
+    const targets = explicit ?? splitTopLevel(tail[4].replace(/;\s*$/, '')).map(text => this.exprToTarget(PlsqlParser.parseExpression(text)));
     if (targets.some(t => t === null)) throw new PlsqlException('USER_DEFINED', 6550, 'PLS-00382: expression is of wrong type');
-    const placeholders = expressions.map((_, i) => `:PLSQL_RETURN${i}`).join(', ');
-    const returningSql = `${tail[1]}RETURNING ${expressions.join(', ')} INTO ${placeholders}`;
-    const outcome = this.host.runSqlReturning!(interpolate ? this.interpolateBinds(returningSql, scope) : returningSql);
+    const placeholders = expressions.map((_, i) => `:${RETURNING_PLACEHOLDER_PREFIX}${i}`).join(',');
+    const returningSql = `${tail[1]}${tail[2]}${returned}INTO ${placeholders}`;
+    const bound = interpolate ? this.bindStaticSql(returningSql, scope) : { sql: returningSql, cursorText: writtenText };
+    const outcome = this.host.runSqlReturning!(bound.sql, bound.cursorText);
     this.sqlStatementExecuted = true;
     this.sqlRowCount = outcome.affectedRows;
     this.sqlFound = this.sqlRowCount > 0;
@@ -812,8 +836,8 @@ export class PlsqlInterpreter {
     if (outcome.returned.length === 1) targets.forEach((t, i) => this.execAssign(t as AssignTarget, outcome.returned[0][i] ?? null, scope));
   }
 
-  private execSql(sql: string): void {
-    const r = this.host.runSql(sql);
+  private execSql(sql: string, cursorText?: string): void {
+    const r = this.host.runSql(sql, cursorText);
     this.sqlStatementExecuted = true;
     this.sqlRowCount = r.affectedRows ?? (r.isQuery ? r.rows.length : 0);
     if (this.bulkRowTotal !== null) {
@@ -824,8 +848,8 @@ export class PlsqlInterpreter {
     this.sqlFound = this.sqlRowCount > 0;
   }
 
-  private runQuery(sql: string) {
-    const r = this.host.runSql(sql);
+  private runQuery(sql: string, cursorText?: string) {
+    const r = this.host.runSql(sql, cursorText);
     this.sqlStatementExecuted = true;
     this.sqlRowCount = r.isQuery ? r.rows.length : (r.affectedRows ?? 0);
     this.sqlFound = this.sqlRowCount > 0;
@@ -1856,28 +1880,50 @@ export class PlsqlInterpreter {
     return `'${String(v).replace(/'/g, "''")}'`;
   }
 
-  private interpolateBinds(sql: string, scope: Scope): string {
+  private bindStaticSql(sql: string, scope: Scope): BoundStaticSql {
     const columns = this.host.statementColumns?.(sql);
     let listed = this.columnListOffsets.get(sql);
     if (listed === undefined) {
       listed = this.host.columnListOffsets?.(sql) ?? new Set<number>();
       this.columnListOffsets.set(sql, listed);
     }
+    let namedInSql = this.standaloneNames.get(sql);
+    if (namedInSql === undefined) {
+      namedInSql = standaloneSqlNames(sql);
+      this.standaloneNames.set(sql, namedInSql);
+    }
+    const pieces: StaticSqlPiece[] = [];
     let out = '';
+    let plain = '';
+    const keep = (text: string): void => { out += text; plain += text; };
+    const emit = (executed: string, piece: StaticSqlPiece): void => {
+      out += executed;
+      if (plain) { pieces.push({ kind: 'text', text: plain }); plain = ''; }
+      pieces.push(piece);
+    };
     let i = 0;
     const n = sql.length;
     while (i < n) {
       const c = sql[i];
-      if (c === "'") {
-        out += c; i++;
-        while (i < n) {
-          out += sql[i];
-          if (sql[i] === "'") {
-            if (sql[i + 1] === "'") { out += sql[i + 1]; i += 2; continue; }
-            i++; break;
-          }
-          i++;
-        }
+      if (c === "'" || c === '"') {
+        const end = quotedEnd(sql, i);
+        emit(sql.slice(i, end), { kind: 'verbatim', text: sql.slice(i, end) });
+        i = end;
+        continue;
+      }
+      if (c === '/' && sql[i + 1] === '*') {
+        const close = sql.indexOf('*/', i + 2);
+        const end = close < 0 ? n : close + 2;
+        const comment = sql.slice(i, end);
+        emit(comment, sql[i + 2] === '+' ? { kind: 'verbatim', text: comment } : { kind: 'gap' });
+        i = end;
+        continue;
+      }
+      if (c === '-' && sql[i + 1] === '-') {
+        const newline = sql.indexOf('\n', i);
+        const end = newline < 0 ? n : newline;
+        emit(sql.slice(i, end), { kind: 'gap' });
+        i = end;
         continue;
       }
       if (c === ':') {
@@ -1885,7 +1931,10 @@ export class PlsqlInterpreter {
         let name = '';
         while (j < n && /[A-Za-z0-9_]/.test(sql[j])) { name += sql[j]; j++; }
         const slot = scope.findSlot(name);
-        out += slot ? this.toSqlLiteral(slot.value) : sql.substring(i, j);
+        const returned = RETURNING_PLACEHOLDER.exec(name);
+        if (slot) emit(this.toSqlLiteral(slot.value), { kind: 'hostBind', key: name.toUpperCase() });
+        else if (returned !== null) emit(sql.substring(i, j), { kind: 'outBind', index: Number(returned[1]) });
+        else keep(sql.substring(i, j));
         i = j;
         continue;
       }
@@ -1899,13 +1948,19 @@ export class PlsqlInterpreter {
         const isCall = sql[k] === '(';
         const slot = scope.findSlot(name);
         if (slot && !isQualifier && !isCall && !listed.has(i) && !this.isSqlKeyword(name) && columns?.has(name.toUpperCase()) !== true) {
-          out += this.toSqlLiteral(slot.value);
+          emit(this.toSqlLiteral(slot.value), { kind: this.hostBindSlots.has(slot) ? 'hostBind' : 'variable', key: name.toUpperCase() });
           i = j;
           continue;
         }
-        // Collection element reference in embedded SQL — `v_ids(i)` inside
-        // a FORALL/FOR body. The subscript is a PL/SQL expression evaluated
-        // here; the resolved element is inlined as a SQL literal.
+        if (slot && isQualifier && slot.value instanceof PlsqlRecord && !namedInSql.has(name.toUpperCase())) {
+          const field = /^\.\s*([A-Za-z][A-Za-z0-9_$#]*)/.exec(sql.slice(k));
+          const value = field === null ? undefined : slot.value.fields.get(field[1].toUpperCase());
+          if (field !== null && value !== undefined) {
+            emit(this.toSqlLiteral(value.value), { kind: 'variable', key: `${name}.${field[1]}`.toUpperCase() });
+            i = k + field[0].length;
+            continue;
+          }
+        }
         if (slot && isCall && slot.value instanceof PlsqlCollection && !this.isSqlKeyword(name)) {
           const open = k;
           let depth = 0; let m = open;
@@ -1916,29 +1971,36 @@ export class PlsqlInterpreter {
           }
           if (m < n) {
             try {
-              const idxExpr = PlsqlParser.parseExpression(sql.substring(open + 1, m));
+              const subscript = sql.substring(open + 1, m);
+              const idxExpr = PlsqlParser.parseExpression(subscript);
               const coll = slot.value;
               const idx = coll.key(this.evalExpr(idxExpr, scope));
               if (!coll.entries.has(idx)) {
                 throw new PlsqlException('SUBSCRIPT_BEYOND_COUNT', 6533, 'ORA-06533: Subscript beyond count');
               }
-              out += this.toSqlLiteral(coll.entries.get(idx) ?? null);
+              emit(this.toSqlLiteral(coll.entries.get(idx) ?? null), { kind: 'variable', key: `${name}(${subscript.replace(/\s+/g, '')})`.toUpperCase() });
               i = m + 1;
               continue;
             } catch (e) {
               if (e instanceof PlsqlException) throw e;
-              // Unparseable subscript: leave the text for the SQL engine.
             }
           }
         }
-        out += name;
+        keep(name);
         i = j;
         continue;
       }
-      out += c;
+      keep(c);
       i++;
     }
-    return out;
+    if (plain) pieces.push({ kind: 'text', text: plain });
+    const shape = `${sql}\u0000${pieces.map(piece => ('key' in piece ? `${piece.kind}:${piece.key}` : 'index' in piece ? `${piece.kind}:${piece.index}` : piece.kind)).join('\u0001')}`;
+    let cursorText = this.cursorTexts.get(shape);
+    if (cursorText === undefined) {
+      cursorText = staticCursorText(pieces);
+      this.cursorTexts.set(shape, cursorText);
+    }
+    return { sql: out, cursorText };
   }
 
   private isSqlKeyword(w: string): boolean {

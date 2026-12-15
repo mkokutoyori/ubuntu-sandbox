@@ -336,15 +336,40 @@ la reference est 19.9, injoignable d'ici. Rejouer les captures sur 19.9, puis fe
 les effets (BUFFER_POOL DEFAULT/ALL videraient le cache, toute table etant dans DEFAULT ; SQL_MONITOR une generation
 du moniteur) et FLUSH REDO en ARCHIVELOG.
 
-### [oracle] le SQL statique d'un bloc PL/SQL : texte normalise et curseur de session pendant le bloc
-**Mesure** (23.26, capture `inblock.sql` du carnet de la session #86) : dans un bloc, `select sql_id, prev_sql_id into s, p
-from v$session where sid = sys_context('userenv','sid') /* z86b */` lit en SQL_ID l'instruction interne elle-meme
-(`2r941sb9vmyxm`), et la requete interne suivante lit en PREV_SQL_ID la precedente ; V$SQL ne retrouve pas ces instructions
-par `like '%z86%'` : PL/SQL les envoie normalisees (majuscules, commentaires et INTO retires, variables en `:B1`). Le simulateur
-laisse le bloc en SQL_ID pendant toute son execution, PREV vide, et range les instructions internes sous leur texte brut
-(`select sql_id, prev_sql_id  from v$session ... /* z86b */`).
-**Pourquoi ce n'est pas ferme** : il faut distinguer le SQL qu'un bloc emet (profondeur 1, curseur de session) du SQL recursif
-interne (vues, dictionnaire), et porter la normalisation du texte que PL/SQL envoie, qui change les SQL_ID ; tache suivante (#88).
+### [sqlplus] SET SERVEROUTPUT ON : les appels caches de DBMS_OUTPUT ne sont pas des curseurs
+**Mesure** (23.26, captures `hidden.sql` du carnet de la session #88) : sous `SET SERVEROUTPUT ON`, SQL*Plus envoie
+`BEGIN DBMS_OUTPUT.ENABLE(NULL); END;` (`5t10uu7v11s5t`) au SET, `BEGIN DBMS_OUTPUT.GET_LINES(:LINES, :NUMLINES); END;`
+(`9babjv8yq8ru3`) apres chaque appel, et `BEGIN DBMS_OUTPUT.DISABLE; END;` (`5qgz1p0cut7mx`) au SET OFF ; apres un bloc,
+V$SESSION.PREV_SQL_ID est donc l'appel GET_LINES et non le bloc, et V$SQL liste ces trois textes. Le simulateur n'en emet
+aucun : la sortie DBMS_OUTPUT voyage dans le resultat du bloc.
+**Pourquoi ce n'est pas ferme** : il faut que le client SQL*Plus lise le tampon par un appel distinct (un aller-retour de
+plus sur Oracle Net) au lieu de le recevoir avec le resultat ; la sonde `probe-oracle-plsql-static-sql-measured-on-23-26`
+travaille sans SERVEROUTPUT pour cette raison.
+
+### [sqlplus] un bind SQL*Plus dans un bloc : le client envoie le bloc sans les deux-points
+**Mesure** (23.26, capture `blk.sql` du carnet de la session #88) : `variable x88h varchar2(10)` puis
+`begin :x88h := 'z'; end;` est range dans V$SQL sous `begin :x88h := 'z'; end;` (`bm08pqvhq4ssp`) ; le simulateur le range
+sous `begin x88h := 'z'; end;` (`fhjjx4mkxdsvw`) parce que `SQLPlusSession.withBinds` retire les deux-points d'un bloc (et
+d'un CALL) avant de l'envoyer, le bind etant ensuite lu comme une variable de la portee racine.
+**Pourquoi ce n'est pas ferme** : le lexeur et le parseur PL/SQL ne connaissent pas `:nom` ; envoyer le texte intact demande
+qu'ils acceptent un bind hote partout ou une variable est permise (affectation, expression, cible INTO) et que le serveur le
+lie. Le SQL statique d'un tel bloc, lui, numerote deja ces binds comme Oracle (#88b).
+
+### [oracle] curseurs fils : un meme texte statique execute avec des binds de longueurs differentes
+**Mesure** (23.26, capture `text.sql` du carnet de la session #88, premiere version) : le SELECT INTO
+`... where s = v` (v VARCHAR2(10)) et le curseur `cursor k(p varchar2) is select count(*) ... where s = p`, ouvert avec `v`
+puis parcouru avec `'b'`, partagent le texte `SELECT COUNT(*) FROM T88 WHERE S = :B1 ` mais V$SQL en montre deux lignes
+(`3wncrh5u77q5r`, EXECUTIONS 2 et 1). Le simulateur garde une ligne par SQL_ID.
+**Pourquoi ce n'est pas ferme** : la classe de longueur des binds (V$SQL_SHARED_CURSOR.BIND_LENGTH_UPGRADEABLE) n'est pas
+modelisee et la capture ne dit pas quelle execution est allee a quel fils ; la sonde #88b lit V$SQL par `distinct`.
+
+### [oracle] un mot-cle non reserve comme alias de table dans FROM
+**Mesure** (23.26, capture `ret.sql` du carnet de la session #88) : `select n return from t88r return` rend la colonne RETURN
+(`return` alias de colonne puis alias de table) ; le simulateur accepte l'alias de colonne mais refuse l'alias de table par
+`ORA-03049: SQL keyword 'RETURN' is not syntactically valid following ...`. Avant #88b il refusait deja ainsi.
+**Pourquoi ce n'est pas ferme** : l'alias d'une table de FROM n'accepte qu'un jeton IDENTIFIER ; l'ouvrir aux mots-cles non
+reserves demande la meme liste d'exclusion que l'alias d'un element du SELECT (`WORDS_THAT_FOLLOW_A_SELECT_ITEM`), a mesurer
+mot par mot (WHERE, JOIN, PIVOT, MODEL... suivent une table).
 
 ### [oracle] MERGE dans un bloc PL/SQL : une variable homonyme d'une colonne de la cible
 **Mesure** (23.26, capture `mscope.sql` du carnet de la session #88) : avec `n number := 7; s varchar2(10) := 'b'`,
