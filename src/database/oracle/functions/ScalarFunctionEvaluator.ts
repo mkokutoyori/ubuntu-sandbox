@@ -16,6 +16,7 @@ import type { TimeZone } from '@/network/core/time/TimeZone';
 
 import type { FunctionCallExpr, Expression } from '../../engine/parser/ASTNode';
 import { OracleError } from '../../engine/types/DatabaseError';
+import { PlsqlException } from '../plsql/PlsqlException';
 import { invalidNumber, oracleFailure } from '../OracleFailure';
 import type { CellValue, StorageRow, ColumnMeta as StorageColMeta } from '../../engine/storage/BaseStorage';
 import type { ExecutionContext } from '../../engine/executor/BaseExecutor';
@@ -586,6 +587,7 @@ export class ScalarFunctionEvaluator {
     try {
       bridged = this.host.callStoredFunction?.(fullName, args, call?.argNames);
     } catch (failure) {
+      if (failure instanceof PlsqlException && call !== undefined) failure.callPosition = call.position.offset;
       const textual = call === undefined ? -1 : args.findIndex(value => typeof value === 'string');
       if (failure instanceof OracleError && failure.position === undefined && oracleErrorCode(failure.message) === 1722 && textual >= 0) throw new OracleError(1722, failure.message.replace(/^ORA-\d+: /, ''), call!.args[textual].position.offset);
       throw failure;

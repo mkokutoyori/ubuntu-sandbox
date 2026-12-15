@@ -207,7 +207,7 @@ function expressionNames(expression: Expr | null, out: string[]): void {
     case 'isnull': expressionNames(expression.operand, out); break;
     case 'between': expressionNames(expression.operand, out); expressionNames(expression.low, out); expressionNames(expression.high, out); break;
     case 'in': expressionNames(expression.operand, out); for (const item of expression.list) expressionNames(item, out); break;
-    case 'like': expressionNames(expression.operand, out); expressionNames(expression.pattern, out); break;
+    case 'like': expressionNames(expression.operand, out); expressionNames(expression.pattern, out); if (expression.escape !== undefined) expressionNames(expression.escape, out); break;
     default: break;
   }
 }

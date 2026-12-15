@@ -1,0 +1,30 @@
+select 1 + o89(0) r from dual
+           *
+ERROR at line 1:
+ORA-01476: divisor is equal to zero
+ORA-06512: at "SYS.H89", line 3
+ORA-06512: at "SYS.O89", line 4
+Help: https://docs.oracle.com/error-help/db/ora-01476/
+
+
+select h89(1) + h89(0) r from dual
+                *
+ERROR at line 1:
+ORA-01476: divisor is equal to zero
+ORA-06512: at "SYS.H89", line 3
+Help: https://docs.oracle.com/error-help/db/ora-01476/
+
+
+select h89(1) + o89(1) + o89(0) r from dual
+                         *
+ERROR at line 1:
+ORA-01476: divisor is equal to zero
+ORA-06512: at "SYS.H89", line 3
+ORA-06512: at "SYS.O89", line 4
+Help: https://docs.oracle.com/error-help/db/ora-01476/
+
+
+
+         R
+----------
+         3

@@ -1,0 +1,8 @@
+
+SQL_ID        HASH_VALUE COMMAND_TYPE PARSE_CALLS EXECUTIONS        LEN SQL_TEXT
+------------- ---------- ------------ ----------- ---------- ---------- ----------------------------------------------------------------------
+gmpbbh3cmydtk 3644798770           47           1          1         28 BEGIN null /* i86g */; END;
+fwhjwn00jsj3c   18629740           47           1          1         30 BEGIN null /* i86h */  ; END;
+0d1vu37j4u8p1 3796705953           47           1          1         26 begin   null; -- i86f end;
+5wqr63kyastcp 3165414805          170           2          2         45 call dbms_application_info.set_action('i86i')
+3xa0v4r5zd555 3421934757           47           1          1         67 declare   n number; -- i86j begin   select 1 into n from dual; end;

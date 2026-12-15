@@ -1,3 +1,5 @@
+import { likeRegExp } from '../functions/likePattern';
+
 export type NamePredicate = (name: string) => boolean;
 
 export interface TableQuery {
@@ -22,7 +24,7 @@ export function parseNameFilter(spec: string | undefined, objectType: string): N
   }
   const like = /^LIKE\s+'([^']*)'$/is.exec(expression);
   if (like !== null) {
-    const pattern = new RegExp(`^${like[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*').replace(/_/g, '.')}$`, 'i');
+    const pattern = likeRegExp(like[1], null, 'i');
     return name => pattern.test(name);
   }
   const equal = /^=\s*'([^']*)'$/is.exec(expression);

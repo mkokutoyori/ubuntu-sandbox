@@ -336,22 +336,44 @@ la reference est 19.9, injoignable d'ici. Rejouer les captures sur 19.9, puis fe
 les effets (BUFFER_POOL DEFAULT/ALL videraient le cache, toute table etant dans DEFAULT ; SQL_MONITOR une generation
 du moniteur) et FLUSH REDO en ARCHIVELOG.
 
-### [oracle] V$SQL : les blocs PL/SQL, CALL et le texte d'EXEC manquent ; V$SESSION ne porte ni SQL_ID ni PREV_SQL_ID
-**Mesure** (23.26, `probe-oracle-sql-identity-measured-on-23-26`) : un bloc anonyme est un curseur de V$SQL (COMMAND_TYPE 47)
-dont le texte est celui envoye, `;` final compris (`begin\n  null; -- q83f\nend;` → `7bmsgp2tw8w05`) ; `exec null` est envoye
-par SQL*Plus sous la forme `BEGIN null; END;\n` (`1dpdukwxc641b`), un `;` final du texte retire et les blancs qui le precedent
-gardes ; `CALL` est garde (COMMAND_TYPE 170, `CALL METHOD`). Le client simule envoie `exec ...` tel quel au serveur, retire
-le `;` final d'un bloc, et ni les blocs ni CALL n'atteignent le cache des curseurs. Dans V$SESSION, SQL_ID est l'instruction
-en cours (la requete sur V$SESSION elle-meme) et PREV_SQL_ID / PREV_HASH_VALUE la precedente ; `SessionLimitTracker.updateSqlContext`
-n'est appele par personne, SQL_ID est toujours NULL.
-**Pourquoi ce n'est pas ferme** : tache suivante (#86), separee du calcul de l'identite pour garder ce changement mesurable.
+### [oracle] le SQL statique d'un bloc PL/SQL : texte normalise et curseur de session pendant le bloc
+**Mesure** (23.26, capture `inblock.sql` du carnet de la session #86) : dans un bloc, `select sql_id, prev_sql_id into s, p
+from v$session where sid = sys_context('userenv','sid') /* z86b */` lit en SQL_ID l'instruction interne elle-meme
+(`2r941sb9vmyxm`), et la requete interne suivante lit en PREV_SQL_ID la precedente ; V$SQL ne retrouve pas ces instructions
+par `like '%z86%'` : PL/SQL les envoie normalisees (majuscules, commentaires et INTO retires, variables en `:B1`). Le simulateur
+laisse le bloc en SQL_ID pendant toute son execution, PREV vide, et range les instructions internes sous leur texte brut
+(`select sql_id, prev_sql_id  from v$session ... /* z86b */`).
+**Pourquoi ce n'est pas ferme** : il faut distinguer le SQL qu'un bloc emet (profondeur 1, curseur de session) du SQL recursif
+interne (vues, dictionnaire), et porter la normalisation du texte que PL/SQL envoie, qui change les SQL_ID ; tache suivante (#88).
 
-### [oracle] caret d'une erreur de syntaxe apres des blancs de tete ; JOIN sans ON
-**Mesure** (23.26) : `   select dummy frm dual` place l'etoile d'ORA-00923 en colonne 20, les trois blancs de tete comptes ;
-le simulateur la place en 17 (le lexer decoupe le texte rogne). `  select dummy` / `    from dual d join dual e` repond
-`ORA-02000: missing ON or USING keyword`, etoile en fin de ligne 2 ; le simulateur repond `ORA-00905: missing keyword`.
-Les erreurs semantiques (ORA-00904) sont deja bien placees. Mesure identique avant et apres le calcul de l'identite des curseurs.
-**Pourquoi ce n'est pas ferme** : tache suivante (#87).
+### [oracle] MERGE dans un bloc PL/SQL : une variable homonyme d'une colonne de la cible
+**Mesure** (23.26, capture `mscope.sql` du carnet de la session #88) : avec `n number := 7; s varchar2(10) := 'b'`,
+`merge into t88 d using dual on (n = 1) when matched then update set s = s || 'x'` lit `n` et `s` comme les colonnes de la
+cible (la ligne N=1 passe de `a` a `ax`), et `when not matched then insert (n, s) values (5, s)` refuse le bloc a la
+compilation : `PL/SQL: ORA-38101: Invalid column in the INSERT VALUES Clause: "D"."S"` sous `ORA-06550: line 4, column 3:`.
+Le simulateur remplace `n` et `s` par les valeurs des variables dans ON, SET et VALUES (ORA-00900 pour le premier bloc,
+insertion de `b` pour le second). La liste de colonnes de l'INSERT, elle, est protegee (#88a).
+**Pourquoi ce n'est pas ferme** : `statementColumns` donne une portee unique a toute l'instruction ; ajouter les colonnes de la
+cible ferait lire comme colonnes les variables de la sous-requete USING, ou la cible n'est pas visible (la capture
+`columns.sql` le mesure : `using (select n + 10 as k from dual)` lit la variable). Il faut une resolution des noms par portee,
+sur l'arbre de l'instruction plutot que sur son texte.
+
+### [oracle] INSERT multi-tables : caret d'une valeur qui ne rentre pas
+**Mesure** (23.26, capture `multi.sql` du carnet de la session #88) : `insert all into t88 (s, n) values ('xxxxxxxxxxxxxxx', 1)
+select 1 from dual` marque ORA-12899 sous la valeur (colonne 35), de meme sans liste de colonnes, dans la deuxieme clause INTO
+d'une instruction qui en a deux, et pour ORA-01400 ; le simulateur marque la colonne 0.
+**Pourquoi ce n'est pas ferme** : chaque clause INTO est rejouee comme un INSERT synthetique dont les valeurs sont des
+litteraux sans position, et `ErrorPosition` ne sait pas, a partir du texte, quelle clause a echoue quand la meme table
+revient deux fois ; il faut que l'executeur positionne lui-meme l'erreur sur l'expression de la clause en cours.
+
+### [oracle] fonction stockee qualifiee par son schema et appelee sans parentheses dans une requete
+**Mesure** (23.26, captures `names.sql` / `rights2.sql` du carnet de la session #86) : `select c##t86a.f from dual` renvoie
+la valeur de la fonction (7) pour SYS comme pour un utilisateur qui a EXECUTE ; sans EXECUTE, `ORA-00904: "C##T86A"."F":
+invalid identifier` avec l'etoile sous `f` (colonne 16, apres le qualificatif). Le simulateur repond ORA-00904 dans les
+trois cas, etoile sous le debut du qualificatif : `hasStoredFunction` ne cherche un nom pointe que comme membre de paquetage,
+et `schema.f` est lu comme une colonne. Avec des parentheses (`c##t86a.f()`) la fonction est deja trouvee.
+**Pourquoi ce n'est pas ferme** : c'est la resolution des noms dans l'evaluateur d'expressions SQL (colonne d'abord, puis
+fonction du schema), pas le chemin d'appel PL/SQL que #86 a aligne ; a reprendre avec la position de l'etoile.
 
 ### [horloge] le temps de vol des trames s'ajoute a l'horloge de simulation
 **Mesure** : `PathClock.horizon()` est le maximum des arrivees et ne redescend

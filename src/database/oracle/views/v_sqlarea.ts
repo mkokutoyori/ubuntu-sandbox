@@ -25,6 +25,7 @@ registerView({
         { name: 'HASH_VALUE', dataType: oracleNumber() },
         { name: 'COMMAND_TYPE', dataType: oracleNumber() },
         { name: 'VERSION_COUNT', dataType: oracleNumber(10) },
+        { name: 'PARSE_CALLS', dataType: oracleNumber(20) },
         { name: 'EXECUTIONS', dataType: oracleNumber(20) },
         { name: 'SORTS', dataType: oracleNumber(20) },
         { name: 'DISK_READS', dataType: oracleNumber(20) },
@@ -32,7 +33,7 @@ registerView({
         { name: 'ROWS_PROCESSED', dataType: oracleNumber(20) },
       ],
       [...runtime.sqlCache.values()].map(s => [
-        firstThousandSqlText(s.text), s.text, s.sqlId, s.hashValue, s.commandType, 1, s.executions, 0, s.diskReads, s.bufferGets, s.rowsProcessed,
+        firstThousandSqlText(s.text), s.text, s.sqlId, s.hashValue, s.commandType, 1, s.parseCalls, s.executions, 0, s.diskReads, s.bufferGets, s.rowsProcessed,
       ])
     );
   },

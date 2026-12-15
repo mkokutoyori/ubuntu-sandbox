@@ -905,7 +905,9 @@ export class PlsqlParser {
     if (this.isKw('LIKE')) {
       this.advance();
       const pattern = this.parseConcat();
-      return { kind: 'like', operand: left, pattern, negated };
+      if (!this.isKw('ESCAPE')) return { kind: 'like', operand: left, pattern, negated };
+      this.advance();
+      return { kind: 'like', operand: left, pattern, escape: this.parseConcat(), negated };
     }
     for (const op of ['=', '<>', '!=', '<=', '>=', '<', '>']) {
       if (this.isOp(op)) { this.advance(); left = { kind: 'binary', op, left, right: this.parseConcat() }; return left; }

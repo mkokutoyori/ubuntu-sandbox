@@ -211,6 +211,8 @@ export const ORACLE_ERRORS = {
   ORA_01407: 'ORA-01407: cannot update ("%s"."%s"."%s") to NULL',
   /** TOO_MANY_ROWS */
   ORA_01422: 'ORA-01422: exact fetch returns more than requested number of rows',
+  ORA_01424: 'ORA-01424: missing or illegal character following the escape character',
+  ORA_01425: 'ORA-01425: escape character must be character string of length 1',
   ORA_01426: 'ORA-01426: numeric overflow',
   ORA_03087: 'ORA-03087: unable to convert BINARY_FLOAT or BINARY_DOUBLE NaN (Not a Number) value to NUMBER',
   /** Value larger than specified precision */
@@ -650,6 +652,7 @@ export const ORACLE_ERRORS = {
   PLS_00430: 'PLS-00430: FORALL iteration variable %s is not allowed in this context',
   PLS_00435: 'PLS-00435: DML statement without BULK In-BIND cannot be used inside FORALL',
   PLS_00218: 'PLS-00218: a variable declared NOT NULL must have an initialization assignment',
+  PLS_00201: "PLS-00201: identifier '%s' must be declared",
   SP2_0552: 'SP2-0552: Bind variable "%s" not declared.',
   SP2_0553: 'SP2-0553: Illegal variable name "%s".',
   SP2_0381: 'SP2-0381: DESCRIBE sequence is not available',

@@ -1,0 +1,21 @@
+   select nosuch_c from dual
+          *
+ERROR at line 1:
+ORA-00904: "NOSUCH_C": invalid identifier
+Help: https://docs.oracle.com/error-help/db/ora-00904/
+
+
+	select nosuch_c from dual
+	       *
+ERROR at line 1:
+ORA-00904: "NOSUCH_C": invalid identifier
+Help: https://docs.oracle.com/error-help/db/ora-00904/
+
+
+   select * from nosuch_t87
+                 *
+ERROR at line 1:
+ORA-00942: table or view "SYS"."NOSUCH_T87" does not exist
+Help: https://docs.oracle.com/error-help/db/ora-00942/
+
+
