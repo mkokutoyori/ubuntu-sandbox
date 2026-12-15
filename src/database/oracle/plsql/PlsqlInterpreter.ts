@@ -15,6 +15,7 @@ import { createDefaultSqlFunctionRegistry, EXTENDED_SQL_FUNCTION_NAMES, type Sql
 import { RawValue, rawCell } from '../functions/RawValue';
 import { parseNumberModel } from '../functions/numberFormatModel';
 import { roundNumber, truncateNumber } from '../functions/numericFunctions';
+import { likeRegExp } from '../functions/likePattern';
 import { coerceDateValue, formatDateValue } from '../functions/dateSupport';
 import type { CellValue } from '../../engine/storage/BaseStorage';
 import { binaryFloatingTypeNamed, parseBinaryFloating, toBinaryFloating } from '../functions/binaryFloating';
@@ -1244,8 +1245,10 @@ export class PlsqlInterpreter {
       case 'like': {
         const v = this.evalExpr(e.operand, scope);
         const p = this.evalExpr(e.pattern, scope);
-        if (v === null || p === null) return null;
-        const r = this.likeMatch(String(v), String(p));
+        const escape = e.escape === undefined ? undefined : this.evalExpr(e.escape, scope);
+        if (v === null || p === null || escape === null) return null;
+        if (escape !== undefined && Array.from(String(escape)).length !== 1) throw new PlsqlException('VALUE_ERROR', 6502, oracleError(ORACLE_ERRORS.ORA_06502, ''));
+        const r = likeRegExp(String(p), escape === undefined ? null : String(escape))?.test(String(v)) ?? false;
         return e.negated ? !r : r;
       }
       case 'case': {
@@ -1818,16 +1821,6 @@ export class PlsqlInterpreter {
 
   private truth(v: PlsqlValue): boolean {
     return v === true;
-  }
-
-  private likeMatch(s: string, pattern: string): boolean {
-    let re = '';
-    for (const ch of pattern) {
-      if (ch === '%') re += '[\\s\\S]*';
-      else if (ch === '_') re += '[\\s\\S]';
-      else re += ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    }
-    return new RegExp(`^${re}$`).test(s);
   }
 
   private clockDate(name: string): Date {

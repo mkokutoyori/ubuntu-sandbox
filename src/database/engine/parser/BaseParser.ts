@@ -3110,7 +3110,7 @@ export abstract class BaseParser {
     if (this.matchKeyword('LIKE')) {
       const pattern = this.parseAddition();
       let escape: Expression | undefined;
-      if (this.matchKeyword('ESCAPE')) escape = this.parsePrimary();
+      if (this.matchKeyword('ESCAPE')) escape = this.parseAddition();
       return { type: 'LikeExpr', position: pos, expr: left, pattern, escape, negated: notBetween };
     }
 
@@ -3150,7 +3150,8 @@ export abstract class BaseParser {
     const isAdditive = (): boolean => this.check(TokenType.CONCAT_OP)
       || (this.check(TokenType.ARITHMETIC_OP) && (this.current().value === '+' || this.current().value === '-'));
     while (isAdditive()) {
-      const pos = this.current().position;
+      const operator = this.current().position;
+      const pos = this.check(TokenType.CONCAT_OP) ? { offset: operator.offset + 1, line: operator.line, column: operator.column + 1 } : operator;
       const op = this.check(TokenType.CONCAT_OP) ? '||' : this.current().value;
       this.advance();
       const right = this.parseMultiplication();

@@ -19,7 +19,7 @@ export type Expr =
   | { kind: 'isnull'; operand: Expr; negated: boolean; empty?: boolean }
   | { kind: 'between'; operand: Expr; low: Expr; high: Expr; negated: boolean }
   | { kind: 'in'; operand: Expr; list: Expr[]; negated: boolean }
-  | { kind: 'like'; operand: Expr; pattern: Expr; negated: boolean }
+  | { kind: 'like'; operand: Expr; pattern: Expr; escape?: Expr; negated: boolean }
   | { kind: 'case'; selector: Expr | null; whens: { when: Expr; then: Expr }[]; elseExpr: Expr | null };
 
 export interface CallArg {

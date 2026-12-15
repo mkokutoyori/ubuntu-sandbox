@@ -2,7 +2,7 @@ import type { CellValue } from '../../engine/storage/BaseStorage';
 import type { SqlFunctionBundle } from './types';
 import { implicitCharacterText } from './numberFormatModel';
 
-const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const withText = (value: CellValue, fn: (text: string) => CellValue): CellValue =>
   value == null ? null : fn(implicitCharacterText(value));

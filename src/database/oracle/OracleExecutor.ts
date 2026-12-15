@@ -32,6 +32,7 @@ import {
 } from './time/OracleTimeZone';
 import { ScalarFunctionEvaluator } from './functions/ScalarFunctionEvaluator';
 import { roundNumber } from './functions/numericFunctions';
+import { likeRegExp } from './functions/likePattern';
 import { applyPivot } from './sql/PivotTransform';
 import { MetadataExtractor, METADATA_OBJECT_TYPES, GET_DDL_NOT_FOUND_TRACE, GET_DDL_NOT_FOUND_SHORT_TRACE, GET_DDL_INVALID_TYPE_TRACE, type MetadataObjectType } from './metadata/MetadataExtractor';
 import { type ResultSet, emptyResult, queryResult, type ColumnMeta, type Row } from '../engine/executor/ResultSet';
@@ -4665,6 +4666,10 @@ export class OracleExecutor extends BaseExecutor {
     return null;
   }
 
+  private operandOffset(expr: Expression): number {
+    return expr.type === 'ParenExpr' ? this.operandOffset(expr.expr) : expr.position.offset;
+  }
+
   private positionedFailure(offset: number, template: string, ...values: string[]): OracleError {
     const message = oracleError(template, ...values);
     return new OracleError(oracleErrorCode(message), message.replace(/^ORA-\d+: /, ''), offset);
@@ -8915,32 +8920,16 @@ export class OracleExecutor extends BaseExecutor {
         return expr.negated ? not3(res) : res;
       }
       case 'LikeExpr': {
+        const escapeRaw = expr.escape ? this.evaluateExpression(expr.escape, row, columns) : undefined;
+        if (expr.escape !== undefined && (escapeRaw === null || Array.from(String(escapeRaw)).length !== 1)) throw this.positionedFailure(this.operandOffset(expr.escape), ORACLE_ERRORS.ORA_01425);
         const valRaw = this.evaluateExpression(expr.expr, row, columns);
         const patternRaw = this.evaluateExpression(expr.pattern, row, columns);
-        const escapeRaw = expr.escape ? this.evaluateExpression(expr.escape, row, columns) : undefined;
-        if (valRaw === null || patternRaw === null || escapeRaw === null) return null;
+        if (valRaw === null || patternRaw === null) return null;
         const collation = this.activeCollation(false);
         const val = collation === null ? String(valRaw) : collation.key(String(valRaw));
         const pattern = collation === null ? String(patternRaw) : collation.key(String(patternRaw));
-        const escapeChar = escapeRaw !== undefined ? String(escapeRaw) : null;
-        // Build regex: escape regex-special chars first, then replace SQL wildcards
-        let regexStr = '';
-        for (let pi = 0; pi < pattern.length; pi++) {
-          const ch = pattern[pi];
-          if (escapeChar && ch === escapeChar && pi + 1 < pattern.length) {
-            // Next char is a literal
-            regexStr += pattern[pi + 1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-            pi++;
-          } else if (ch === '%') {
-            regexStr += '.*';
-          } else if (ch === '_') {
-            regexStr += '.';
-          } else {
-            regexStr += ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-          }
-        }
-        // Oracle LIKE is case-sensitive (no 'i' flag).
-        const regex = new RegExp('^' + regexStr + '$');
+        const regex = likeRegExp(pattern, escapeRaw === undefined ? null : String(escapeRaw));
+        if (regex === null) throw this.positionedFailure(this.operandOffset(expr.pattern), ORACLE_ERRORS.ORA_01424);
         const match = regex.test(val);
         return expr.negated ? !match : match;
       }

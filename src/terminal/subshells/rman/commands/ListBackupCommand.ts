@@ -14,7 +14,8 @@ import type { BackupSet } from '../catalog/types';
 import type { IRmanOracleContext } from '../integration/IRmanOracleContext';
 import { formatFailureTime, formatOracleDate, rmanNowMs, rmanWall } from '../core/pureUtils';
 import { archivedLogLines, backupSetLines, backupSummaryLines, lvCode, setStatusCode } from '../core/backupSetReport';
-import { archivedLogTimeFailure, likeToRegExp, parseArchivedLogRange, selectArchivedLogs, timesBackedUp, type ArchivedLogRange } from '../core/archivedLogRange';
+import { likeRegExp } from '@/database/oracle/functions/likePattern';
+import { archivedLogTimeFailure, parseArchivedLogRange, selectArchivedLogs, timesBackedUp, type ArchivedLogRange } from '../core/archivedLogRange';
 import { renderTable, type TableColumn, type TableStyle } from '@/network/devices/shells/cli/TextTable';
 import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { unknownTargetFailure } from '../core/unknownTarget';
@@ -75,7 +76,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       const completed = /\bCOMPLETED\s+.+$/i.exec(filters)?.[0];
       const window = completed === undefined ? null : parseCompletedClause(completed, rmanNowMs(ctx));
       if (completed !== undefined && window === null) return err(unreadableTime(ctx));
-      const matches = like === undefined ? null : likeToRegExp(like);
+      const matches = like === undefined ? null : likeRegExp(like);
       const kept = (set: BackupSet): boolean => (matches === null || set.pieces.some(piece => matches.test(piece.path))) && (window === null || completedWithin(window, set.completionTime));
       const expired = new Set(snapshot.value.pieces.filter(piece => piece.status === 'EXPIRED').map(piece => piece.bsKey));
       const fileNo = /^DATAFILE\s+(\d+)$/.exec(scope)?.[1];
@@ -162,7 +163,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       const text = (args[0] ?? '').replace(/^'|'$/g, '');
       const all = selectDatafileCopies(snap.value.sets, ctx, {});
       const absolute = text.startsWith('/') ? text : `${ORACLE_CONFIG.HOME}/dbs/${text}`;
-      const matches = this.variant === 'DATAFILECOPY_NAME' ? (set: BackupSet): boolean => set.pieces.some(piece => piece.path === absolute) : ((): ((set: BackupSet) => boolean) => { const pattern = likeToRegExp(text); return set => set.pieces.some(piece => pattern.test(piece.path)); })();
+      const matches = this.variant === 'DATAFILECOPY_NAME' ? (set: BackupSet): boolean => set.pieces.some(piece => piece.path === absolute) : ((): ((set: BackupSet) => boolean) => { const pattern = likeRegExp(text); return set => set.pieces.some(piece => pattern.test(piece.path)); })();
       const found = all.filter(matches);
       if (found.length > 0) return ok([...datafileCopyLines(found, ctx), '']);
       if (this.variant === 'DATAFILECOPY_LIKE') return ok([NO_DATAFILE_COPY, '']);
