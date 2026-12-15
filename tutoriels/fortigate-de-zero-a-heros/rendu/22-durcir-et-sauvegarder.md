@@ -148,31 +148,67 @@ FGT-01 ("pre_admin-disclaimer-text") # end
 
 ### 6. Sauvegarder
 
-Un durcissement qu'on perd à la première panne ne sert à rien. Il faut **sauvegarder la configuration**, régulièrement, à un endroit **externe au pare-feu**, et la **chiffrer** : une configuration contient des secrets (clés pré-partagées, comptes). FortiOS sait envoyer une sauvegarde chiffrée à un serveur TFTP :
+Un durcissement qu'on perd à la première panne ne sert à rien. Il faut **sauvegarder la configuration**, régulièrement, à un endroit **externe au pare-feu**, et la **chiffrer** : une configuration contient des secrets (clés pré-partagées, comptes). FortiOS sait envoyer une sauvegarde chiffrée à un serveur **TFTP** (*Trivial File Transfer Protocol*), un protocole de transfert de fichiers minimaliste, sans authentification, sur UDP 69.
 
-```text
+Il nous faut donc un serveur TFTP. Le poste d'administration fera l'affaire : sous Ubuntu, le serveur le plus courant est `tftpd-hpa`. Installons-le et regardons sa configuration :
+
+```console
+[root@pc-admin ~]# apt install -y tftpd-hpa
+Reading package lists... Done
+Building dependency tree... Done
+Reading state information... Done
+The following NEW packages will be installed:
+  tftpd-hpa
+0 upgraded, 1 newly installed, 0 to remove and 0 not upgraded.
+Selecting previously unselected package tftpd-hpa.
+Preparing to unpack .../tftpd-hpa_5.2+20150808-1ubuntu7_amd64.deb ...
+Unpacking tftpd-hpa (5.2+20150808-1ubuntu7) ...
+Setting up tftpd-hpa (5.2+20150808-1ubuntu7) ...
+[root@pc-admin ~]# cat /etc/default/tftpd-hpa
+# /etc/default/tftpd-hpa
+
+TFTP_USERNAME="tftp"
+TFTP_DIRECTORY="/srv/tftp"
+TFTP_ADDRESS=":69"
+TFTP_OPTIONS="--secure"
+[root@pc-admin ~]# systemctl is-active tftpd-hpa
+active
+```
+
+Le serveur sert le répertoire `/srv/tftp`, sous l'identité d'un utilisateur système `tftp` créé par le paquet. L'option `--secure` l'enferme dans ce répertoire : un client ne peut pas demander `../../etc/shadow`.
+
+::: warning
+Par défaut, `tftpd-hpa` **refuse de créer** un fichier qui n'existe pas encore : un client ne peut écrire que par-dessus un fichier déjà présent. C'est une protection volontaire (TFTP n'a aucune authentification : n'importe qui sur le réseau pourrait déposer des fichiers). Pour recevoir des sauvegardes sous des noms nouveaux, il faut ajouter l'option `--create`, et réserver l'accès au serveur aux seuls équipements qui sauvegardent.
+:::
+
+Ajoutons `--create` et redémarrons le service :
+
+```console
+[root@pc-admin ~]# sed -i 's/TFTP_OPTIONS="--secure"/TFTP_OPTIONS="--secure --create"/' /etc/default/tftpd-hpa
+[root@pc-admin ~]# systemctl restart tftpd-hpa
+[root@pc-admin ~]# grep TFTP_OPTIONS /etc/default/tftpd-hpa
+TFTP_OPTIONS="--secure --create"
+```
+
+Le pare-feu peut maintenant envoyer sa sauvegarde. La dernière valeur de la commande est le **mot de passe de chiffrement** du fichier : sans lui, la restauration est impossible. On le conserve ailleurs que dans le fichier lui-même, dans un coffre.
+
+```fortios
 FGT-01 # execute backup config tftp brumevent-durci.conf 192.168.10.10 MotDePasseSauvegarde2026
 ```
 
-::: info
-Cette commande est donnée ici **à titre de syntaxe uniquement** : notre laboratoire ne dispose d'aucun serveur TFTP (c'est un manque du simulateur, noté dans notre liste des écarts connus). Sur un vrai boîtier, la dernière valeur est le **mot de passe de chiffrement** du fichier : sans lui, la restauration est impossible. On le conserve ailleurs que dans le fichier lui-même, dans un coffre.
-:::
+Vérifions sur le serveur que le fichier est bien arrivé, et qu'il est illisible sans le mot de passe :
 
-Dans le laboratoire, on peut au moins **lire** la configuration comme le ferait un export, par exemple celle des administrateurs :
-
-```fortios
-FGT-01 # show system admin
-config system admin
-    edit "admin"
-        set accprofile "super_admin"
-    next
-    edit "auditeur"
-        set password ENC BxoWHR0qJl8xGxgYCRcRCxAOQVVRRA==
-        set accprofile "lecture-seule"
-        set trusthost1 192.168.10.10 255.255.255.255
-    next
-end
+```console
+[root@pc-admin ~]# ls -l /srv/tftp
+total 84
+-rw-r--r-- 1 tftp tftp 84373 Dec 15 20:23 brumevent-durci.conf
+[root@pc-admin ~]# head -c 120 /srv/tftp/brumevent-durci.conf; echo
+#FGTCONFIG-ENCRYPTED-AES256-GCM
+sh3/SWFnzhSbmgOSUDe6sJad/J8aO64Bc7ESCxdMLPDzB8crH/InvFP/5o+L94Hq
+zZfuX7t8yUTTreqlB7/EBzL
 ```
+
+Le fichier appartient à l'utilisateur `tftp` (c'est le serveur qui l'a écrit) et commence par l'en-tête `#FGTCONFIG-ENCRYPTED-AES256-GCM`, suivi de données chiffrées : quelqu'un qui volerait ce fichier n'y lirait ni les adresses, ni les politiques, ni les secrets. La restauration se fait par la commande symétrique, `execute restore config tftp <fichier> <serveur> <mot de passe>`, qui remplace la configuration courante par celle du fichier (un vrai boîtier redémarre pour l'appliquer).
 
 Une bonne politique de sauvegarde, c'est : une sauvegarde **avant chaque changement important**, une sauvegarde **quotidienne automatique**, plusieurs **versions conservées** (on compare une version à la précédente pour retrouver « qui a changé quoi », en complément du journal d'événements), un **test de restauration** régulier, et une copie **hors site**.
 
