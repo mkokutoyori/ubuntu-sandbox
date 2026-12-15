@@ -4273,6 +4273,46 @@ export class OracleExecutor extends BaseExecutor {
   // ── Set Operations ─────────────────────────────────────────────
 
   private executeSetOperation(stmt: SelectStatement): ResultSet {
+    const tailOf = (query: SelectStatement): SelectStatement => query.setOp ? tailOf(query.setOp.right) : query;
+    const tail = tailOf(stmt);
+    if (tail.orderBy === undefined && tail.fetch === undefined) return this.combineSetOperation(stmt);
+    const withoutTail = (query: SelectStatement): SelectStatement => query.setOp
+      ? { ...query, setOp: { ...query.setOp, right: withoutTail(query.setOp.right) } }
+      : { ...query, orderBy: undefined, fetch: undefined };
+    const combined = this.combineSetOperation(withoutTail(stmt));
+    let rows = combined.rows;
+    const order = tail.orderBy ?? [];
+    const positions = order.map(item => {
+      const key = item.expr;
+      if (key.type === 'Literal' && typeof key.value === 'number') {
+        if (!Number.isInteger(key.value) || key.value < 1 || key.value > combined.columns.length) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_01785), ORACLE_ERRORS.ORA_01785.replace(/^ORA-\d+: /, ''), key.position.offset);
+        return key.value - 1;
+      }
+      const position = key.type === 'Identifier' && key.table === undefined && !stmt.columns.some(selected => selected.expr.type === 'Star')
+        ? combined.columns.findIndex(column => column.name.toUpperCase() === key.name.toUpperCase())
+        : -1;
+      if (position < 0) {
+        if (key.type === 'Identifier') throw new OracleError(904, `${quotedIdentifier(key.name.toUpperCase())}: invalid identifier`, key.position.offset);
+        throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_01785), ORACLE_ERRORS.ORA_01785.replace(/^ORA-\d+: /, ''), key.position.offset);
+      }
+      return position;
+    });
+    if (order.length > 0) {
+      rows = [...rows];
+      this.noteSort(rows.length);
+      rows.sort((left, right) => {
+        for (let index = 0; index < order.length; index++) {
+          const outcome = this.compareWithOrderSpec(left[positions[index]], right[positions[index]], order[index]);
+          if (outcome !== 0) return outcome;
+        }
+        return 0;
+      });
+    }
+    if (tail.fetch) rows = this.applyFetchClause(rows, tail.fetch);
+    return queryResult(combined.columns, rows);
+  }
+
+  private combineSetOperation(stmt: SelectStatement): ResultSet {
     // Execute left side (without the setOp)
     const leftStmt: SelectStatement = { ...stmt, setOp: undefined };
     const leftResult = this.executeSelect(leftStmt);

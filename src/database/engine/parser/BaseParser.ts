@@ -96,8 +96,10 @@ export abstract class BaseParser {
       const next = this.peekNext();
       if (next && next.type === TokenType.KEYWORD && (next.value === 'SELECT' || next.value === 'WITH')) {
         this.advance(); // consume (
+        const innerStart = this.pos;
         const inner = this.parseSelect();
         this.expect(TokenType.RPAREN);
+        if (inner.orderBy !== undefined && this.check(TokenType.KEYWORD) && ['UNION', 'INTERSECT', 'MINUS', 'EXCEPT'].includes(String(this.current().value).toUpperCase())) throw this.misplacedOrderBy(innerStart);
         // Check for set operations (UNION, INTERSECT, MINUS, EXCEPT)
         return this.parseSetOperation(inner);
       }
@@ -730,7 +732,9 @@ export abstract class BaseParser {
       let right: SelectStatement;
       if (this.check(TokenType.LPAREN)) {
         this.advance(); // consume (
+        const operandStart = this.pos;
         right = this.parseSelect();
+        if (right.orderBy !== undefined) throw this.misplacedOrderBy(operandStart);
         this.expect(TokenType.RPAREN);
       } else {
         this.expectKeyword('SELECT');
@@ -3923,6 +3927,17 @@ export abstract class BaseParser {
       return t.value.slice(1, -1).replace(/''/g, "'");
     }
     return this.expectIdentifier();
+  }
+
+  private misplacedOrderBy(from: number): ParserError {
+    let depth = 0;
+    for (let at = from; at < this.tokens.length; at++) {
+      const token = this.tokens[at];
+      if (token.type === TokenType.LPAREN) depth++;
+      else if (token.type === TokenType.RPAREN) depth--;
+      else if (depth === 0 && token.type === TokenType.KEYWORD && String(token.value).toUpperCase() === 'ORDER') return new ParserError('Expected RPAREN', token.position, 'RPAREN', 'ORDER');
+    }
+    return this.error('Expected RPAREN');
   }
 
   protected error(message: string, expected?: string, found?: string): ParserError {
