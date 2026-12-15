@@ -111,8 +111,8 @@ Au passage, le FortiGate a *appris* l'adresse matérielle (MAC) de son voisin. O
 ```fortios
 FGT-01 # get system arp
 Address           Age(min)   Hardware Addr      Interface
+192.168.10.10     0          02:00:00:00:00:2a port1
 203.0.113.1       0          02:00:00:00:00:05 wan1
-192.168.10.10     0          02:00:00:00:00:2b port1
 ```
 
 On y voit le routeur de l'opérateur sur `wan1`, et notre poste sur `port1`. Voilà le **voisinage direct** : les machines du même réseau local, que le FortiGate joint sans aucun routage.

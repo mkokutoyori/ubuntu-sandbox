@@ -8,6 +8,7 @@
  * Regenerate the chapters with: UPDATE_TUTORIAL=1 npx vitest run src/__tests__/unit/labs/fortigate-zero-to-hero.test.ts
  */
 import { describe, it, expect, beforeEach } from 'vitest';
+import { restoreProductionDefaults } from '../../support/productionDefaults';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'fs';
 import { dirname, join, resolve } from 'path';
 import { useNetworkStore } from '@/store/networkStore';
@@ -33,6 +34,7 @@ const STEP_REFERENCE = /\{\{step:([a-z0-9-]+)\}\}/g;
 
 beforeEach(() => {
   __setDefaultScheduler(new VirtualTimeScheduler());
+  restoreProductionDefaults();
   resetCounters();
   resetDeviceCounters();
   MACAddress.resetCounter();
@@ -80,7 +82,7 @@ describe('Livre FortiGate, de zero a heros', () => {
     const refused = lab.bench.transcript.filter((step) => /Command fail|not found|Unknown action|Failed to|No such file/i.test(step.output));
     expect(refused.map((step) => `${step.device}> ${step.command}\n${step.output}`)).toEqual([]);
     expect([...lab.devices.keys()].sort()).toEqual([...CAMPUS_DEVICES].sort());
-    expect(useNetworkStore.getState().connections).toHaveLength(10);
+    expect(useNetworkStore.getState().connections).toHaveLength(11);
     if (process.env.UPDATE_LABS === '1') exported(DEPART_FILE);
   }, 300_000);
 

@@ -68,7 +68,10 @@ export const HARDENING_STEPS: readonly TutorialStep[] = [
     'config system global', 'set pre-login-banner enable', 'end',
     'config system replacemsg admin "pre_admin-disclaimer-text"', 'set buffer "ACCES RESERVE AUX PERSONNES AUTORISEES. TOUTE ACTION EST JOURNALISEE."', 'next', 'end',
   ].join('\n'), [ACCEPTED]),
-  fortios('ch22-export', 'show system admin', [/edit "auditeur"/], { head: 14, tail: 0 }),
+  host('ch22-tftp-installer', 'PC-ADMIN', 'apt install -y tftpd-hpa\ncat /etc/default/tftpd-hpa\nsystemctl is-active tftpd-hpa', [/TFTP_DIRECTORY="\/srv\/tftp"/, /^active$/m], { head: 4, tail: 10 }),
+  host('ch22-tftp-create', 'PC-ADMIN', 'sed -i \'s/TFTP_OPTIONS="--secure"/TFTP_OPTIONS="--secure --create"/\' /etc/default/tftpd-hpa\nsystemctl restart tftpd-hpa\ngrep TFTP_OPTIONS /etc/default/tftpd-hpa', [/TFTP_OPTIONS="--secure --create"/]),
+  fortios('ch22-sauvegarde', 'execute backup config tftp brumevent-durci.conf 192.168.10.10 MotDePasseSauvegarde2026', [ACCEPTED]),
+  host('ch22-fichier', 'PC-ADMIN', 'ls -l /srv/tftp\nhead -c 120 /srv/tftp/brumevent-durci.conf; echo', [/tftp\s+tftp\s+\d+ .* brumevent-durci\.conf/], { forbids: [/config system interface/, /CleDeLaCaisse/] }),
 ];
 
 export const AUDIT_STEPS: readonly TutorialStep[] = [

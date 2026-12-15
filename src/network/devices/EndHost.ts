@@ -198,7 +198,7 @@ export interface GreDecapsulator {
 
 import type { ARPEntry } from '../core/types';
 import { PortBindingPolicy } from '../core/ports/PortBindingPolicy';
-import type { TaggedEthernetFrame } from './Switch';
+import { VlanSubInterfaceTable, type VlanSubInterface } from '../layers/link/vlan/VlanSubInterfaces';
 
 const CLIENT_DDNS_TTL = 1200;
 
@@ -1961,6 +1961,17 @@ export abstract class EndHost extends Equipment {
     return true;
   }
 
+  addSecondaryInterfaceIP(ifName: string, ip: IPAddress, mask: SubnetMask): boolean {
+    const port = this.ports.get(ifName);
+    if (!port) return false;
+    port.addSecondaryIP(ip, mask);
+    this.getBus().publish({
+      topic: 'host.address.changed',
+      payload: { ...this.hostRef(), iface: ifName, ip: ip.toString(), cidr: mask.toCIDR(), added: true },
+    });
+    return true;
+  }
+
   /**
    * Broadcast an unsolicited ARP announcement for `ip` on `ifName` — RFC 5227
    * gratuitous ARP. `mode` picks the wire opcode: 'request' is the common
@@ -2561,17 +2572,17 @@ export abstract class EndHost extends Equipment {
   }
 
 
-  protected readonly vlanSubInterfaces = new Map<string, { parent: string; vid: number }>();
+  protected readonly vlanSubInterfaces = new VlanSubInterfaceTable();
 
   protected registerVlanSubInterface(name: string, parent: string, vid: number): void {
-    this.vlanSubInterfaces.set(name, { parent, vid });
+    this.vlanSubInterfaces.register(name, parent, vid);
   }
 
   protected unregisterVlanSubInterface(name: string): void {
-    this.vlanSubInterfaces.delete(name);
+    this.vlanSubInterfaces.unregister(name);
   }
 
-  getVlanSubInterface(name: string): { parent: string; vid: number } | undefined {
+  getVlanSubInterface(name: string): VlanSubInterface | undefined {
     return this.vlanSubInterfaces.get(name);
   }
 
@@ -2612,29 +2623,20 @@ export abstract class EndHost extends Equipment {
   }
 
   private transmitFrame(portName: string, frame: EthernetFrame): boolean {
-    const sub = this.vlanSubInterfaces.get(portName);
-    if (!sub) return super.sendFrame(portName, frame);
-    const tagged: TaggedEthernetFrame = {
-      ...frame,
-      dot1q: { tpid: 0x8100, pcp: 0, dei: 0, vid: sub.vid },
-    };
-    const sent = super.sendFrame(sub.parent, tagged);
+    const tagged = this.vlanSubInterfaces.egress(portName, frame);
+    if (!tagged) return super.sendFrame(portName, frame);
+    const sent = super.sendFrame(tagged.parent, tagged.frame);
     this.getPort(portName)?.recordOutboundFrame(frame);
     return sent;
   }
 
   protected handleFrame(portName: string, frame: EthernetFrame): void {
-    const tagged = frame as TaggedEthernetFrame;
-    if (tagged.dot1q && !this.vlanSubInterfaces.has(portName)) {
-      const parent = this.aggregateIngressPort(portName) ?? portName;
-      for (const [subName, sub] of this.vlanSubInterfaces) {
-        if (sub.parent !== parent || sub.vid !== tagged.dot1q.vid) continue;
-        const { dot1q: _tag, ...untagged } = tagged;
-        const subPort = this.getPort(subName);
-        if (subPort) { subPort.receiveFrame(untagged); return; }
-        this.handleFrame(subName, untagged);
-        return;
-      }
+    if (frame.dot1q && !this.vlanSubInterfaces.has(portName)) {
+      const claimed = this.vlanSubInterfaces.ingress(this.aggregateIngressPort(portName) ?? portName, frame);
+      if (!claimed) return;
+      const subPort = this.getPort(claimed.iface);
+      if (subPort) subPort.receiveFrame(claimed.frame);
+      else this.handleFrame(claimed.iface, claimed.frame);
       return;
     }
     const port = this.ports.get(portName);

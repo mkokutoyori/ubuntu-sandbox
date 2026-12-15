@@ -172,10 +172,10 @@ Mode: HA A-P
 Group: 0
 Debug: 0
 Cluster Uptime: 0 days 0:0:20
-Cluster state change time: 2026-12-15 18:10:31
+Cluster state change time: 2026-12-15 23:10:10
 Primary selected using:
-    <2026/12/15 18:10:31> FGVMEV0067247872 is selected as the master because its priority is larger than peer member.
-    <2026/12/15 18:10:31> FGVMEV0067247872 is selected as the master because it's the only member in the cluster.
+    <2026/12/15 23:10:10> FGVMEV0067247872 is selected as the master because its priority is larger than peer member.
+    <2026/12/15 23:10:10> FGVMEV0067247872 is selected as the master because it's the only member in the cluster.
 ses_pickup: enable, ses_pickup_delay=disable
 override: disable
 Configuration Status:
@@ -195,11 +195,11 @@ HBDEV stats:
         port6: physical/1000auto, up, rx-bytes/packets/dropped/errors=6400/100/0/0, tx=6336/99/0/0
 MONDEV stats:
     FGVMEV0067247872(updated 0 seconds ago):
-        port1: physical/1000auto, up, rx-bytes/packets/dropped/errors=232/3/0/0, tx=0/0/0/0
-        port2: physical/1000auto, up, rx-bytes/packets/dropped/errors=234/3/0/0, tx=0/0/0/0
+        port1: physical/1000auto, up, rx-bytes/packets/dropped/errors=232/3/0/0, tx=192/3/0/0
+        port2: physical/1000auto, up, rx-bytes/packets/dropped/errors=234/3/0/0, tx=192/3/0/0
     FGVMEV0067247873(updated 0 seconds ago):
-        port1: physical/1000auto, up, rx-bytes/packets/dropped/errors=232/3/0/0, tx=0/0/0/0
-        port2: physical/1000auto, up, rx-bytes/packets/dropped/errors=234/3/0/0, tx=0/0/0/0
+        port1: physical/1000auto, up, rx-bytes/packets/dropped/errors=424/6/0/0, tx=0/0/0/0
+        port2: physical/1000auto, up, rx-bytes/packets/dropped/errors=426/6/0/0, tx=0/0/0/0
 Primary : FGT-A, FGVMEV0067247872, HA cluster index = 0
 Secondary : FGT-B, FGVMEV0067247873, HA cluster index = 1
 number of vcluster: 1

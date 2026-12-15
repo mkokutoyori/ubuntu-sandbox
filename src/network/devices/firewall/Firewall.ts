@@ -28,6 +28,8 @@ import type {
 import type { AggregateSpec } from './l2/AggregateSpec';
 import { buildUdpOverIpv4, type UdpSendRequest } from '../../layers/transport/UdpEgress';
 import { Port } from '../../hardware/Port';
+import { VlanSubInterfaceTable, type VlanSubInterface } from '../../layers/link/vlan/VlanSubInterfaces';
+import { isPriorityTagged } from '../../layers/link/vlan/VlanTag';
 import { selectBundleMember } from '@/network/lacp/loadBalance';
 import { aggregateAlgorithmToLoadBalance } from './l2/AggregateSpec';
 import {
@@ -3100,8 +3102,43 @@ export class Firewall extends Equipment {
     this.ports.delete(name);
   }
 
+  private readonly vlanInterfaces = new VlanSubInterfaceTable();
+
+  getVlanInterface(name: string): VlanSubInterface | undefined {
+    return this.vlanInterfaces.get(name);
+  }
+
+  declareVlanInterface(name: string, parent: string, vid: number): void {
+    const known = this.vlanInterfaces.get(name);
+    if (known?.parent === parent && known.vid === vid) return;
+    const parentPort = this.getPort(parent);
+    const nic = this.getPort(name) ?? this.createVlanPort(name, parentPort);
+    this.vlanInterfaces.register(name, parent, vid);
+    nic.setUp(parentPort?.isOperationallyUp() ?? false);
+    parentPort?.onLinkChange((state) => {
+      if (this.vlanInterfaces.get(name)?.parent === parent) nic.setUp(state === 'up');
+    });
+    this.interfaces.reproject(name);
+  }
+
+  private createVlanPort(name: string, parentPort: Port | undefined): Port {
+    const nic = new Port(name, 'ethernet',
+      parentPort ? new MACAddress(parentPort.getMAC().toString()) : undefined,
+      { carrierless: true });
+    this.addPort(nic);
+    return nic;
+  }
+
+  removeVlanInterface(name: string): boolean {
+    if (!this.vlanInterfaces.unregister(name)) return false;
+    this.interfaces.remove(name);
+    this.vdoms.releaseInterface(name);
+    this.ports.delete(name);
+    return true;
+  }
+
   isPhysicalPort(name: string): boolean {
-    return this.getPort(name) !== undefined && !this.aggregates.has(name);
+    return this.getPort(name) !== undefined && !this.aggregates.has(name) && !this.vlanInterfaces.has(name);
   }
 
   aggregateOwning(member: string): string | null {
@@ -3195,6 +3232,11 @@ export class Firewall extends Equipment {
   }
 
   protected handleFrame(portName: string, frame: EthernetFrame): void {
+    const claimed = this.vlanInterfaces.ingress(this.aggregateIngressPort(portName) ?? portName, frame);
+    if (claimed !== undefined) {
+      this.getPort(claimed.iface)?.receiveFrame(claimed.frame);
+      return;
+    }
     this.load.recordPacket('kernel');
     this.load.recordBytes('in', frameBytes(frame));
     this.capture.record({
@@ -3219,6 +3261,7 @@ export class Firewall extends Equipment {
       this.getLldpAgent().handleFrame(portName, frame);
       return;
     }
+    if (frame.dot1q !== undefined && !isPriorityTagged(frame.dot1q) && !this.isTransparentOn(portName)) return;
     const logical = this.aggregateIngressPort(portName);
     if (logical !== undefined
       && frame.srcMAC.equals(this.getPort(portName)?.getMAC() ?? frame.dstMAC)) return;
@@ -3240,6 +3283,12 @@ export class Firewall extends Equipment {
   }
 
   sendFrame(portName: string, frame: EthernetFrame): boolean {
+    const tagged = this.vlanInterfaces.egress(portName, frame);
+    if (tagged !== undefined) {
+      const sent = this.sendFrame(tagged.parent, tagged.frame);
+      if (sent) this.getPort(portName)?.recordOutboundFrame(frame);
+      return sent;
+    }
     if (this.subordinateIsSilentOn(portName) && !this.secondarySpeaksLacpOn(portName, frame)) {
       return false;
     }
@@ -3363,8 +3412,12 @@ export class Firewall extends Equipment {
   }
 
   private acceptsAtLinkLayer(portName: string, frame: EthernetFrame): boolean {
-    if (this.vdoms.contextOfInterface(portName).settings.opmode === 'transparent') return true;
+    if (this.isTransparentOn(portName)) return true;
     return this.getLinkLayer().deliver(portName, frame) !== null;
+  }
+
+  private isTransparentOn(portName: string): boolean {
+    return this.vdoms.contextOfInterface(portName).settings.opmode === 'transparent';
   }
 
   private lookupMac(destination: MACAddress, ingress: string): string | undefined {

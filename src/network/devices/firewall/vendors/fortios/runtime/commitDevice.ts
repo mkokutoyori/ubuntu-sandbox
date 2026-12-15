@@ -34,6 +34,7 @@ export function buildCommitDevice(
 ): FortiCommitDevice {
   return {
       applyInterface(name, patch) {
+        if (patch.type === 'vlan' && patch.parent && patch.vlanId) fw.declareVlanInterface(name, patch.parent, patch.vlanId);
         if (patch.vdom) fw.assignInterfaceToVdom(name, patch.vdom);
         if (patch.addressingMode) fw.getDhcp().setClientMode(name, patch.leasePolicy ?? null);
         if (patch.dhcpClient) fw.getDhcp().setClientOptions(name, patch.dhcpClient);
@@ -61,6 +62,9 @@ export function buildCommitDevice(
             lacpHaSecondary: patch.aggregate.lacpHaSecondary,
           });
         }
+      },
+      removeInterface(name) {
+        fw.removeVlanInterface(name);
       },
       applyZone(name, members, intrazone) {
         const zones = fw.getZoneTable();

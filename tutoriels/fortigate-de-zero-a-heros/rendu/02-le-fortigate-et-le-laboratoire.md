@@ -53,6 +53,7 @@ Voici ce que contient notre laboratoire :
 | `FGT-02` | le FortiGate de la petite agence de **Valmont**, relié à l'opérateur ; il est neuf, nous le configurerons en partie 4 | à venir |
 | `PC-VALMONT` | un poste de l'agence de Valmont | `10.50.0.10` |
 | `PORTABLE` | le poste d'un télétravailleur. Le simulateur n'a pas de logiciel client VPN : c'est un second FortiGate qui en joue le rôle, avec les mêmes paramètres de tunnel que FortiClient | `203.0.113.10` (à venir) |
+| `SW-OPERATEUR` | le commutateur de l'opérateur. Un routeur Cisco ISR 2911 n'a que trois ports : l'agence de Valmont et le télétravailleur partagent donc le port `Gi0/2` de `R-ISP`, qui porte une adresse pour chacun (`203.0.113.5` et `203.0.113.9`) | |
 
 Le FortiGate possède quatre branchements utiles :
 
@@ -93,7 +94,7 @@ Current HA mode: standalone
 Branch point: 3462
 Release Version Information: GA
 FortiOS x86-64: Yes
-System time: Tue Dec 15 18:07:17 2026
+System time: Tue Dec 15 23:06:56 2026
 Last reboot reason: power cycle
 ```
 

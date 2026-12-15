@@ -7,6 +7,7 @@
  * Regenerate the chapters with: UPDATE_TUTORIAL=1 npx vitest run src/__tests__/unit/labs/rman-zero-to-hero.test.ts
  */
 import { describe, it, expect, beforeEach } from 'vitest';
+import { restoreProductionDefaults } from '../../support/productionDefaults';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'fs';
 import { dirname, join, resolve } from 'path';
 import { useNetworkStore } from '@/store/networkStore';
@@ -15,9 +16,6 @@ import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { resetCounters, MACAddress } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
-import { __setSuperuserIsOsdba } from '@/network/devices/linux/OracleOsAuthentication';
-import { __setLegacyRouterPortCount, __setInterfacesBootShutdown } from '@/network/devices/inspection/InterfaceStatusView';
-import { __setOpenNoarchivelogBackupAllowed } from '@/terminal/subshells/rman/job/NoarchivelogBackupPolicy';
 import { resetAllOracleInstances } from '@/terminal/commands/database';
 import type { Equipment } from '@/network';
 import { VirtualTimeScheduler, __setDefaultScheduler } from '@/events/Scheduler';
@@ -35,10 +33,7 @@ const STEP_REFERENCE = /\{\{step:([a-z0-9-]+)\}\}/g;
 
 beforeEach(() => {
   __setDefaultScheduler(new VirtualTimeScheduler());
-  __setLegacyRouterPortCount(null);
-  __setSuperuserIsOsdba(false);
-  __setOpenNoarchivelogBackupAllowed(false);
-  __setInterfacesBootShutdown(true);
+  restoreProductionDefaults();
   resetAllOracleInstances();
   resetCounters();
   resetDeviceCounters();

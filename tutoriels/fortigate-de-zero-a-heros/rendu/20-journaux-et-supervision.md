@@ -89,7 +89,7 @@ Générons du trafic, puis cherchons-le **sur le collecteur**, pas sur le pare-f
 
 ```console
 [root@pc-admin ~]# sudo grep -a "type=\"traffic\"" /var/log/syslog | tail -n 1
-Dec 15 17:12:34 192.168.10.1 date=2026-12-15 time=18:12:34 eventtime=1797354754385467600 logid="0000000013" type="traffic" subtype="forward" level="notice" vd="root" devname="FGT-01" devid="FGVMEV0084683554" sessionid=1 srcip=192.168.10.10 srcport=32768 srcintf="port1" dstip=198.51.100.10 dstport=80 dstintf="wan1" proto=6 policyid=1 policyname="LAN-vers-Internet" service="tcp/80" trandisp="snat" transip=203.0.113.2 transport=32768 action="close" duration=1 sentbyte=396 rcvdbyte=501 sentpkt=6 rcvdpkt=5
+Dec 15 22:12:13 192.168.10.1 date=2026-12-15 time=23:12:13 eventtime=1797372733113521700 logid="0000000013" type="traffic" subtype="forward" level="notice" vd="root" devname="FGT-01" devid="FGVMEV0084683554" sessionid=1 srcip=192.168.10.10 srcport=32768 srcintf="port1" dstip=198.51.100.10 dstport=80 dstintf="wan1" proto=6 policyid=1 policyname="LAN-vers-Internet" service="tcp/80" trandisp="snat" transip=203.0.113.2 transport=32768 action="close" duration=1 sentbyte=396 rcvdbyte=501 sentpkt=6 rcvdpkt=5
 ```
 
 La ligne est arrivée sur le poste : l'adresse du FortiGate (`192.168.10.1`) la précède, suivie du journal complet. Même si le pare-feu était détruit demain, cette trace subsisterait.
@@ -107,8 +107,8 @@ FGT-01 # config system global
 FGT-01 (global) # set admintimeout 10
 FGT-01 (global) # end
 [... 67 lignes omises ...]
-61: date=2026-12-15 time=18:12:33 eventtime=1797354753385424100 logid="0100044547" type="event" subtype="system" level="information" vd="root" devname="FGT-01" devid="FGVMEV0084683554" logdesc="Object attribute configured" user="admin" ui="jsconsole" action="Edit" cfgtid=61 cfgpath="log.syslogd.filter" cfgattr="severity|forward-traffic" msg="Edit log.syslogd.filter"
-62: date=2026-12-15 time=18:12:48 eventtime=1797354768385478700 logid="0100044547" type="event" subtype="system" level="information" vd="root" devname="FGT-01" devid="FGVMEV0084683554" logdesc="Object attribute configured" user="admin" ui="jsconsole" action="Edit" cfgtid=62 cfgpath="system.global" cfgattr="admintimeout" msg="Edit system.global"
+61: date=2026-12-15 time=23:12:12 eventtime=1797372732113479400 logid="0100044547" type="event" subtype="system" level="information" vd="root" devname="FGT-01" devid="FGVMEV0084683554" logdesc="Object attribute configured" user="admin" ui="jsconsole" action="Edit" cfgtid=61 cfgpath="log.syslogd.filter" cfgattr="severity|forward-traffic" msg="Edit log.syslogd.filter"
+62: date=2026-12-15 time=23:12:27 eventtime=1797372747113533200 logid="0100044547" type="event" subtype="system" level="information" vd="root" devname="FGT-01" devid="FGVMEV0084683554" logdesc="Object attribute configured" user="admin" ui="jsconsole" action="Edit" cfgtid=62 cfgpath="system.global" cfgattr="admintimeout" msg="Edit system.global"
 ```
 
 Chaque modification produit une ligne qui dit : **quand** (`date`, `time`), **qui** (`user="admin"`), **par quel moyen** (`ui="jsconsole"` : la console), **quoi** (`cfgpath="system.global"`, `cfgattr="admintimeout"`) et **quelle action** (`action="Edit"`). C'est la piste d'audit de la configuration.

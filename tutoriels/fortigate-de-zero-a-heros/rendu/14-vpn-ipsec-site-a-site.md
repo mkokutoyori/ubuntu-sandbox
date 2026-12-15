@@ -316,13 +316,13 @@ Depuis le poste d'administration de Brumevent, un ping vers le poste de Valmont 
 ```console
 [root@pc-admin ~]# ping -c 3 -W 1 10.50.0.10
 PING 10.50.0.10 (10.50.0.10) 56(84) bytes of data.
-64 bytes from 10.50.0.10: icmp_seq=1 ttl=62 time=0.010 ms
-64 bytes from 10.50.0.10: icmp_seq=2 ttl=62 time=0.010 ms
-64 bytes from 10.50.0.10: icmp_seq=3 ttl=62 time=0.010 ms
+64 bytes from 10.50.0.10: icmp_seq=1 ttl=62 time=0.013 ms
+64 bytes from 10.50.0.10: icmp_seq=2 ttl=62 time=0.013 ms
+64 bytes from 10.50.0.10: icmp_seq=3 ttl=62 time=0.013 ms
 
 --- 10.50.0.10 ping statistics ---
 3 packets transmitted, 3 received, 0% packet loss, time 2000ms
-rtt min/avg/max/mdev = 0.010/0.010/0.010/0.000 ms
+rtt min/avg/max/mdev = 0.013/0.013/0.013/0.000 ms
 ```
 
 Ça passe ! Remarquez le `ttl=62` : le paquet a traversé deux FortiGate. Le tunnel s'est monté tout seul, parce que nous avons activé `auto-negotiate`, au premier paquet qui en avait besoin. Vérifions l'état :
@@ -359,9 +359,9 @@ FGT-01 # diagnose sniffer packet wan1 'udp port 4500 or esp' 4 4
 interfaces=[wan1]
 filters=[udp port 4500 or esp]
 0.000000 wan1 -- 203.0.113.2 -> 203.0.113.6: ip-proto-50
-0.000003 wan1 -- 203.0.113.6 -> 203.0.113.2: ip-proto-50
-1.000009 wan1 -- 203.0.113.2 -> 203.0.113.6: ip-proto-50
-1.000016 wan1 -- 203.0.113.6 -> 203.0.113.2: ip-proto-50
+0.000004 wan1 -- 203.0.113.6 -> 203.0.113.2: ip-proto-50
+1.000010 wan1 -- 203.0.113.2 -> 203.0.113.6: ip-proto-50
+1.000019 wan1 -- 203.0.113.6 -> 203.0.113.2: ip-proto-50
 
 4 packets received by filter
 0 packets dropped by kernel

@@ -854,6 +854,7 @@ function serviceMgrOf(device: LinuxMachine): {
   mask(n: string): unknown; unmask(n: string): unknown;
   start(n: string): unknown; stop(n: string): unknown;
   restart(n: string): unknown;
+  daemonReload(): void;
 } {
   return (device as unknown as {
     executor: { serviceMgr: ReturnType<typeof serviceMgrOf> };
@@ -936,6 +937,7 @@ function restoreLinuxServices(
   device: LinuxMachine, services: TopologyLinuxServiceExport[],
 ): void {
   const mgr = serviceMgrOf(device);
+  mgr.daemonReload();
   const live = new Map(mgr.list().map((u) => [u.name, u]));
 
   for (const saved of services) {
@@ -1621,15 +1623,13 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
         port.setDescriptionText(ifConfig.description);
       }
       if (ifConfig.alias !== undefined) port.setAlias(ifConfig.alias);
-      if (ifConfig.secondaryIPs && device instanceof Router) {
+      if (ifConfig.secondaryIPs && (device instanceof Router || device instanceof EndHost)) {
         for (const sec of ifConfig.secondaryIPs) {
           try {
-            device.configureInterface(
-              ifConfig.name,
-              new IPAddress(sec.ipAddress),
-              new SubnetMask(sec.subnetMask),
-              true,
-            );
+            const ip = new IPAddress(sec.ipAddress);
+            const mask = new SubnetMask(sec.subnetMask);
+            if (device instanceof Router) device.configureInterface(ifConfig.name, ip, mask, true);
+            else device.addSecondaryInterfaceIP(ifConfig.name, ip, mask);
           } catch { /* malformed secondary — skip */ }
         }
       }
