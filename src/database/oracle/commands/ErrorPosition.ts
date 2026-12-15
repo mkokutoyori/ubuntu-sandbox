@@ -765,6 +765,7 @@ export function locateStatementError(sql: string, statement: string, err: unknow
     return { message, offset, parse: true };
   }
   if (err instanceof DatabaseError && typeof err.position === 'number') return { message, offset: err.position + (sql.length - sql.trimStart().length), parse: false };
+  if (err instanceof PlsqlException && err.callPosition !== undefined) return { message, offset: err.callPosition + (sql.length - sql.trimStart().length), parse: false };
   const subject = err instanceof OracleError ? err.subject : undefined;
   return { message, offset: errorOffset(statement, message, name => catalog.relationKnown(name), table => catalog.columnsOf(table), subject), parse: false };
 }

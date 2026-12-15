@@ -1,0 +1,119 @@
+select h89(0) r from dual
+       *
+ERROR at line 1:
+ORA-01476: divisor is equal to zero
+ORA-06512: at "SYS.H89", line 3
+Help: https://docs.oracle.com/error-help/db/ora-01476/
+
+
+select 1 + h89(0) r from dual
+           *
+ERROR at line 1:
+ORA-01476: divisor is equal to zero
+ORA-06512: at "SYS.H89", line 3
+Help: https://docs.oracle.com/error-help/db/ora-01476/
+
+
+select nvl(h89(0), 1) r from dual
+           *
+ERROR at line 1:
+ORA-01476: divisor is equal to zero
+ORA-06512: at "SYS.H89", line 3
+Help: https://docs.oracle.com/error-help/db/ora-01476/
+
+
+select 1 r from dual where h89(0) = 1
+                           *
+ERROR at line 1:
+ORA-01476: divisor is equal to zero
+ORA-06512: at "SYS.H89", line 3
+Help: https://docs.oracle.com/error-help/db/ora-01476/
+
+
+select sys.h89(0) r from dual
+       *
+ERROR at line 1:
+ORA-01476: divisor is equal to zero
+ORA-06512: at "SYS.H89", line 3
+Help: https://docs.oracle.com/error-help/db/ora-01476/
+
+
+select p89.f(0) r from dual
+       *
+ERROR at line 1:
+ORA-01476: divisor is equal to zero
+ORA-06512: at "SYS.P89", line 4
+Help: https://docs.oracle.com/error-help/db/ora-01476/
+
+
+select sys.p89.f(0) r from dual
+       *
+ERROR at line 1:
+ORA-01476: divisor is equal to zero
+ORA-06512: at "SYS.P89", line 4
+Help: https://docs.oracle.com/error-help/db/ora-01476/
+
+
+select r89(3) r from dual
+       *
+ERROR at line 1:
+ORA-20001: boom 3
+ORA-06512: at "SYS.R89", line 3
+
+
+select h89(n) r from t89
+       *
+ERROR at line 1:
+ORA-01476: divisor is equal to zero
+ORA-06512: at "SYS.H89", line 3
+Help: https://docs.oracle.com/error-help/db/ora-01476/
+
+
+ where 1 = h89(0)
+           *
+ERROR at line 3:
+ORA-01476: divisor is equal to zero
+ORA-06512: at "SYS.H89", line 3
+Help: https://docs.oracle.com/error-help/db/ora-01476/
+
+
+insert into t89 values (h89(0))
+                        *
+ERROR at line 1:
+ORA-01476: divisor is equal to zero
+ORA-06512: at "SYS.H89", line 3
+Help: https://docs.oracle.com/error-help/db/ora-01476/
+
+
+update t89 set n = h89(0)
+                   *
+ERROR at line 1:
+ORA-01476: divisor is equal to zero
+ORA-06512: at "SYS.H89", line 3
+Help: https://docs.oracle.com/error-help/db/ora-01476/
+
+
+select h89 (0) r from dual
+       *
+ERROR at line 1:
+ORA-01476: divisor is equal to zero
+ORA-06512: at "SYS.H89", line 3
+Help: https://docs.oracle.com/error-help/db/ora-01476/
+
+
+select "H89"(0) r from dual
+       *
+ERROR at line 1:
+ORA-01476: divisor is equal to zero
+ORA-06512: at "SYS.H89", line 3
+Help: https://docs.oracle.com/error-help/db/ora-01476/
+
+
+select 1 + v89('abc') r from dual
+           *
+ERROR at line 1:
+ORA-06502: PL/SQL: value or conversion error: character string buffer too small
+ORA-06512: at "SYS.V89", line 4
+Help: https://docs.oracle.com/error-help/db/ora-06502/
+
+

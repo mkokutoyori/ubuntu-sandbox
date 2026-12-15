@@ -346,12 +346,6 @@ laisse le bloc en SQL_ID pendant toute son execution, PREV vide, et range les in
 **Pourquoi ce n'est pas ferme** : il faut distinguer le SQL qu'un bloc emet (profondeur 1, curseur de session) du SQL recursif
 interne (vues, dictionnaire), et porter la normalisation du texte que PL/SQL envoie, qui change les SQL_ID ; tache suivante (#88).
 
-### [oracle] etoile d'une erreur levee dans une fonction stockee appelee par une requete
-**Mesure** (23.26, carnet #84) : `select g84(1) r from dual`, ou G84 affecte 'abc' a un VARCHAR2(2), repond ORA-06502 + ORA-06512
-avec l'etoile sous `g84` (colonne 8) ; de meme ORA-01476 pour `1/n`, et ORA-06502 pour un LIKE dont l'ESCAPE a deux caracteres.
-Le simulateur place l'etoile en colonne 1 : l'exception PL/SQL remonte du pont `callStoredFunction` sans position.
-**Pourquoi ce n'est pas ferme** : tache suivante (#89), la position doit traverser `PlsqlException` jusqu'a `locateStatementError`.
-
 ### [oracle] fonction stockee qualifiee par son schema et appelee sans parentheses dans une requete
 **Mesure** (23.26, captures `names.sql` / `rights2.sql` du carnet de la session #86) : `select c##t86a.f from dual` renvoie
 la valeur de la fonction (7) pour SYS comme pour un utilisateur qui a EXECUTE ; sans EXECUTE, `ORA-00904: "C##T86A"."F":

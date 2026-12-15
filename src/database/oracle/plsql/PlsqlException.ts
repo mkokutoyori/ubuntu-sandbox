@@ -20,6 +20,7 @@ export class PlsqlException extends Error {
   line?: number;
   culprit?: string;
   offset?: number;
+  callPosition?: number;
   ignoredStatementKind?: string;
   readonly frames: { unit: string; line: number }[] = [];
   trail: number[] = [];
