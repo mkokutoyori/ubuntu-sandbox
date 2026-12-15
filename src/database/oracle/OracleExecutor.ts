@@ -7136,6 +7136,12 @@ export class OracleExecutor extends BaseExecutor {
     const cname = (tc.constraintName
       || `SYS_C${String(10000 + this.instance.nextSysConstraintId()).padStart(6, '0')}`).toUpperCase();
     if (tc.constraintType === 'PRIMARY_KEY' && meta.constraints.some(c => c.type === 'PRIMARY_KEY')) this.refuse(ORACLE_ERRORS.ORA_02260);
+    const duplicateForeignKey = (candidate: ConstraintMeta): boolean => meta.constraints.some(c => c.type === 'FOREIGN_KEY' && candidate.type === 'FOREIGN_KEY' && c.refTable === candidate.refTable
+      && c.columns.join(',') === candidate.columns.join(',') && (c.refColumns ?? []).join(',') === (candidate.refColumns ?? []).join(','));
+    const refuseDuplicateForeignKey = (): never => {
+      throw this.positionedFailure(Math.max(0, this._lastSqlText.search(/\bforeign\s+key\b/i)), ORACLE_ERRORS.ORA_02275);
+    };
+    if (tc.constraintType === 'FOREIGN_KEY' && duplicateForeignKey(this.constraintFromDefinition(tc, cname))) refuseDuplicateForeignKey();
     if (meta.constraints.some(c => c.name === cname)) {
       throw new OracleError(2264, 'name already used by an existing constraint');
     }
@@ -7153,11 +7159,7 @@ export class OracleExecutor extends BaseExecutor {
     if (newC.type === 'FOREIGN_KEY' && meta.temporary === true) throw this.positionedFailure(0, ORACLE_ERRORS.ORA_14455);
     if (newC.type === 'FOREIGN_KEY') {
       this.resolveForeignKey(schema, tableName, meta.columns, meta.constraints, newC);
-      const sameKey = (c: ConstraintMeta): boolean => c.type === 'FOREIGN_KEY' && c.refTable === newC.refTable
-        && c.columns.join(',') === newC.columns.join(',') && (c.refColumns ?? []).join(',') === (newC.refColumns ?? []).join(',');
-      if (meta.constraints.some(sameKey)) {
-        throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_02275), ORACLE_ERRORS.ORA_02275.replace(/^ORA-\d+: /, ''));
-      }
+      if (duplicateForeignKey(newC)) refuseDuplicateForeignKey();
     }
     // Real Oracle validates current data before enabling the constraint
     // (ORA-02437 / ORA-00001 / ORA-02298 / ORA-02293).
