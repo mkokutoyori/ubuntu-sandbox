@@ -193,7 +193,7 @@ describe('Batterie 2 : Tests 51 à 100 — Flux Réseau Traversants Avancés', (
       expect(res).toMatch(/^Fa0\/1\s+on\s+802\.1q\s+trunking\s+1$/m);
     });
 
-    it.fails('59. Sous-interface 802.1Q sur le pare-feu (port1.10) répond au ping d\'un VLAN taggé', async () => {
+    it('59. Sous-interface 802.1Q sur le pare-feu (port1.10) répond au ping d\'un VLAN taggé', async () => {
       const { sw, fw, pc } = await creerLaboAvance();
       await taper(sw as unknown as Cli, [
         'enable', 'configure terminal',

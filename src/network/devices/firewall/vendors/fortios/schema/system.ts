@@ -876,6 +876,9 @@ export const SYSTEM_INTERFACE: FortiTableSpec = {
       other: object.childSetting('ipv6', 'ip6-other-flag')[0] === 'enable',
     });
   },
+  onDelete(key, context) {
+    context.device.removeInterface(key);
+  },
 };
 
 export const SYSTEM_ZONE: FortiTableSpec = {

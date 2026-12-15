@@ -446,6 +446,7 @@ export interface FortiMemoryLogPatch {
 
 export interface FortiCommitDevice {
   applyInterface(name: string, patch: FortiInterfacePatch): void;
+  removeInterface(name: string): void;
   applyZone(name: string, members: readonly string[], intrazone: string): void;
   removeZone(name: string): void;
   applyStaticRoute(route: FortiStaticRoute): void;
