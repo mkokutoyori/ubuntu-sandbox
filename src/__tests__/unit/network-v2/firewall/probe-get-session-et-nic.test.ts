@@ -112,7 +112,7 @@ describe('get system session', () => {
   it('le laboratoire traduit vraiment', async () => {
     const { fw, a } = await laboratoire();
 
-    expect(await runOn(a, 'ping -c 1 10.2.2.10')).toContain('0% packet loss');
+    expect(await runOn(a, 'ping -c 1 10.2.2.10')).toMatch(/(?<![0-9])0% packet loss/);
     const session = fw.getSessionTable().view().all()[0];
     expect(session?.translation?.translatedSource).toBe('10.2.2.1');
   });

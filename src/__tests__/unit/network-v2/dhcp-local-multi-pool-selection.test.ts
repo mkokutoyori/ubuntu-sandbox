@@ -76,7 +76,7 @@ describe('DHCP — local (non-relayed) multi-pool selection on a directly-attach
 
     expect(dhcpState(h1, 'eth0').lease?.ipAddress).toMatch(/^10\.10\.0\./);
     expect(dhcpState(h2, 'eth0').lease?.ipAddress).toMatch(/^10\.20\.0\./);
-    expect(await h1.executeCommand('ping -c 1 10.10.0.1')).toContain('0% packet loss');
-    expect(await h2.executeCommand('ping -c 1 10.20.0.1')).toContain('0% packet loss');
+    expect(await h1.executeCommand('ping -c 1 10.10.0.1')).toMatch(/(?<![0-9])0% packet loss/);
+    expect(await h2.executeCommand('ping -c 1 10.20.0.1')).toMatch(/(?<![0-9])0% packet loss/);
   });
 });

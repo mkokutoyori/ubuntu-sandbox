@@ -94,7 +94,7 @@ describe('le TTL d\'un vrai paquet recu arrive a la regle', () => {
 
   it('TTL 64 de l\'emetteur : la regle sur 64 jette l\'echo, celle sur 63 le laisse passer', async () => {
     expect(await pingWith('-p icmp -m ttl --ttl-eq 64 -j DROP')).toContain('100% packet loss');
-    expect(await pingWith('-p icmp -m ttl --ttl-eq 63 -j DROP')).toContain('0% packet loss');
+    expect(await pingWith('-p icmp -m ttl --ttl-eq 63 -j DROP')).toMatch(/(?<![0-9])0% packet loss/);
   });
 });
 
@@ -125,7 +125,7 @@ describe('-m addrtype (xt_addrtype : le type de la route de l\'adresse, exclusif
     expect(await cli.executeCommand('ping -c 1 -W 1 10.0.0.2')).toContain('100% packet loss');
     await srv.executeCommand('iptables -F');
     await srv.executeCommand('iptables -A INPUT -p icmp -m addrtype --dst-type UNICAST -j DROP');
-    expect(await cli.executeCommand('ping -c 1 -W 1 10.0.0.2')).toContain('0% packet loss');
+    expect(await cli.executeCommand('ping -c 1 -W 1 10.0.0.2')).toMatch(/(?<![0-9])0% packet loss/);
   });
 });
 

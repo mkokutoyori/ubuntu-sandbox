@@ -482,14 +482,14 @@ describe('Ping', () => {
     const pc2 = topology.hosts.lan1[1] as LinuxPC;
     const result = await pingOnSimulatedClock(pc1, 'ping -c 2 192.168.1.2');
     expect(result).toContain('2 packets transmitted');
-    expect(result).toContain('0% packet loss');
+    expect(result).toMatch(/(?<![0-9])0% packet loss/);
   });
 
   it('devrait réussir un ping inter-LAN (LAN1 -> LAN2)', async () => {
     const pc1 = topology.hosts.lan1[0] as LinuxPC;
     const pc4 = topology.hosts.lan2[0] as LinuxPC;
     const result = await pingOnSimulatedClock(pc1, 'ping -c 2 192.168.2.1');
-    expect(result).toContain('0% packet loss');
+    expect(result).toMatch(/(?<![0-9])0% packet loss/);
   });
 
   it('devrait réussir un ping inter-LAN depuis Windows', async () => {
@@ -586,7 +586,7 @@ describe('Scénarios combinés', () => {
     const dhcpIp = (await dhcpHost.executeCommand('ifconfig eth0')).match(/192\.168\.3\.\d+/)?.[0];
     expect(dhcpIp).toBeDefined();
     const result = await pingOnSimulatedClock(staticHost, `ping -c 2 ${dhcpIp}`);
-    expect(result).toContain('0% packet loss');
+    expect(result).toMatch(/(?<![0-9])0% packet loss/);
   });
 
   it('vérification ARP après DHCP', async () => {

@@ -96,7 +96,7 @@ describe('l\'agregat est une interface a part entiere', () => {
     const { fw } = await labo();
     vi.useRealTimers();
     expect(await fw.executeCommand('execute ping 10.0.0.2'))
-      .toContain('0% packet loss');
+      .toMatch(/(?<![0-9])0% packet loss/);
   }, 30_000);
 
   it('le voisin joint le pare-feu par son agregat', async () => {
@@ -121,7 +121,7 @@ describe('l\'agregat est une interface a part entiere', () => {
     cables[0].disconnect();
     await vi.advanceTimersByTimeAsync(LACP_PERIODIC_MS * 3);
     vi.useRealTimers();
-    expect(await fw.executeCommand('execute ping 10.0.0.2')).toContain('0% packet loss');
+    expect(await fw.executeCommand('execute ping 10.0.0.2')).toMatch(/(?<![0-9])0% packet loss/);
   }, 30_000);
 
   it('`set type aggregate` reste dans la configuration rendue', async () => {

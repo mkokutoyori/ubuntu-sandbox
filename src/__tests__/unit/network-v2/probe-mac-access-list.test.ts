@@ -303,7 +303,7 @@ describe('une liste MAC posee sur un port filtre vraiment', () => {
     const out = await pingOnSimulatedClock(
       h1 as unknown as Parameters<typeof pingOnSimulatedClock>[0],
       'ping -c 2 10.0.0.2');
-    expect(out).toContain('0% packet loss');
+    expect(out).toMatch(/(?<![0-9])0% packet loss/);
   });
 
   const poser = (sw: Cli, nom: string, entrees: readonly string[]) => jouer(sw, [
@@ -379,18 +379,19 @@ describe('une liste MAC posee sur un port filtre vraiment', () => {
    * simulateur qui bloquerait le ping ici apprendrait le contraire de
    * ce que fait un vrai Catalyst.
    *
-   * Le cache ARP de H1 est CHAUD : les deux postes se sont annonces en
-   * montant leur lien, comme le fait un hote reel. C'est ce qui rend ce
-   * cas lisible — l'echo part sans resolution a faire, donc ce qu'on
+   * Le cache ARP de H1 est CHAUD : un premier ping, avant la pose de la
+   * liste, l'a rempli (une annonce gratuite ne cree pas d'entree chez le
+   * voisin, comme sur un hote reel). C'est ce qui rend ce cas lisible — l'echo part sans resolution a faire, donc ce qu'on
    * observe est bien le sort du paquet IP et rien d'autre.
    */
   it('une liste qui refuse TOUT ne filtre pas l IP : le ping passe', async () => {
     const { sw, h1 } = await laboratoire();
+    await pingOnSimulatedClock(h1 as unknown as Parameters<typeof pingOnSimulatedClock>[0], 'ping -c 1 10.0.0.2');
     await poser(sw, 'RIEN', ['deny any any']);
     const out = await pingOnSimulatedClock(
       h1 as unknown as Parameters<typeof pingOnSimulatedClock>[0],
       'ping -c 2 10.0.0.2');
-    expect(out).toContain('0% packet loss');
+    expect(out).toMatch(/(?<![0-9])0% packet loss/);
   });
 
   /*
@@ -406,7 +407,7 @@ describe('une liste MAC posee sur un port filtre vraiment', () => {
     const out = await pingOnSimulatedClock(
       h1 as unknown as Parameters<typeof pingOnSimulatedClock>[0],
       'ping -c 1 10.0.0.2');
-    expect(out).toContain('0% packet loss');
+    expect(out).toMatch(/(?<![0-9])0% packet loss/);
   });
 
   it('cache vide, la liste arrete la resolution : hote INJOIGNABLE', async () => {

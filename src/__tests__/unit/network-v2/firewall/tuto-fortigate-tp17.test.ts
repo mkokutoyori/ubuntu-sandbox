@@ -149,7 +149,7 @@ describe('TP 17 — monter un tunnel entre deux sites', () => {
     const vu = await fgt1.executeCommand('execute ping 203.0.113.50');
 
     expect(vu).toMatch(/bytes from 203\.0\.113\.50/);
-    expect(vu).toMatch(/0% packet loss/);
+    expect(vu).toMatch(/(?<![0-9])0% packet loss/);
   });
 
   it('etape 4 : la phase 1 se declare et se relit', async () => {

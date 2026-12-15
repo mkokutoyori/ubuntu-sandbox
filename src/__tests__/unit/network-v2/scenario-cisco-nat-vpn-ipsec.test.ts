@@ -147,7 +147,7 @@ describe('Scénario 7 (Cisco) — NAT et VPN IPsec : exemption NAT et interactio
     it('le tunnel IPsec est établi (QM_IDLE) et le trafic vers le LAN partenaire chiffré transite avec des compteurs non nuls', async () => {
       const { rMandeng, pcLinux1 } = await buildLab();
       const pingOut = await pingOnSimulatedClock(pcLinux1, 'ping -c 3 10.50.0.10');
-      expect(pingOut).toContain('0% packet loss');
+      expect(pingOut).toMatch(/(?<![0-9])0% packet loss/);
 
       const isakmp = await rMandeng.executeCommand('show crypto isakmp sa');
       expect(isakmp).toContain('QM_IDLE');

@@ -136,7 +136,7 @@ describe('les delais de session par protocole', () => {
   it('le laboratoire relaie vraiment', async () => {
     const { fw, a } = await laboratoire();
 
-    expect(await runOn(a, 'ping -c 1 10.2.2.10')).toContain('0% packet loss');
+    expect(await runOn(a, 'ping -c 1 10.2.2.10')).toMatch(/(?<![0-9])0% packet loss/);
     expect(fw.getSessionTable().view().count()).toBe(1);
   });
 

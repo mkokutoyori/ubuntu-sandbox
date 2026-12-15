@@ -268,7 +268,7 @@ describe('V-C-02: Cisco trunk VLAN filtering — frame level', () => {
     // Now ping should work
     const after = await pc1.executeCommand('ping -c 1 192.168.10.2');
     expect(after).toContain('1 received');
-    expect(after).toContain('0% packet loss');
+    expect(after).toMatch(/(?<![0-9])0% packet loss/);
   });
 });
 
@@ -660,7 +660,7 @@ describe('V-H-04: Huawei trunk VLAN filtering — frame level', () => {
 
     const allowed = await pc1.executeCommand('ping -c 1 192.168.10.2');
     expect(allowed).toContain('1 received');
-    expect(allowed).toContain('0% packet loss');
+    expect(allowed).toMatch(/(?<![0-9])0% packet loss/);
   });
 });
 

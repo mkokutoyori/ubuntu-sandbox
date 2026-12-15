@@ -289,7 +289,7 @@ describe('Batterie 11 : Tests 501 à 550 — Cloud Hybride, EVPN-VXLAN, K8s, API
     it('516. Tolérance aux pannes Anycast Gateway : Même adresse IP et MAC virtuelle partagées sur les Leafs', async () => {
       const { pc } = await creerLaboCloudHybride();
       const pingGw = await pc.executeCommand('ping -c 1 192.168.1.1');
-      expect(pingGw).toMatch(/0% packet loss/);
+      expect(pingGw).toMatch(/(?<![0-9])0% packet loss/);
     });
   });
 

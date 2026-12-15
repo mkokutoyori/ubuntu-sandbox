@@ -231,12 +231,12 @@ describe('IPSec – Dynamic Crypto Map (Hub accepte peers inconnus)', () => {
     // ── Spoke1 initie vers Hub ────────────────────────────────────────────
     const ping1 = await pingOnSimulatedClock(pcSpk1, 'ping -c 3 10.1.0.10');
     expect(ping1).toContain('3 received');
-    expect(ping1).toContain('0% packet loss');
+    expect(ping1).toMatch(/(?<![0-9])0% packet loss/);
 
     // ── Spoke2 initie vers Hub ────────────────────────────────────────────
     const ping2 = await pingOnSimulatedClock(pcSpk2, 'ping -c 3 10.1.0.10');
     expect(ping2).toContain('3 received');
-    expect(ping2).toContain('0% packet loss');
+    expect(ping2).toMatch(/(?<![0-9])0% packet loss/);
 
     // ── Vérification hub : deux SAs dynamiques établies ──────────────────
     const hubSA = await hub.executeCommand('show crypto ipsec sa');
@@ -574,7 +574,7 @@ describe('IPSec – GRE over IPSec (Tunnel Protection)', () => {
     // Ping à travers le tunnel GRE protégé par IPSec
     const ping = await pingOnSimulatedClock(pc1, 'ping -c 3 192.168.2.10');
     expect(ping).toContain('3 received');
-    expect(ping).toContain('0% packet loss');
+    expect(ping).toMatch(/(?<![0-9])0% packet loss/);
 
     // ── Vérifications tunnel GRE ──────────────────────────────────────────
     const tunShow = await r1.executeCommand('show interface Tunnel0');
@@ -642,7 +642,7 @@ describe('IPSec – Maintenance et Opérations', () => {
     // Re-établissement automatique via nouveau trafic intéressant
     const pingPost = await pingOnSimulatedClock(pc1, 'ping -c 3 192.168.2.10');
     expect(pingPost).toContain('3 received');
-    expect(pingPost).toContain('0% packet loss');
+    expect(pingPost).toMatch(/(?<![0-9])0% packet loss/);
 
     const ikeRenouvelle = await r1.executeCommand('show crypto isakmp sa');
     expect(ikeRenouvelle).toContain('QM_IDLE');

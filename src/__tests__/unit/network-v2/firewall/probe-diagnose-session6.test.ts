@@ -129,8 +129,8 @@ describe('diagnose sys session6', () => {
   it('le laboratoire relaie les deux familles', async () => {
     const { gauche } = await laboratoire();
 
-    expect(await runOn(gauche, `ping -c 1 ${V4_DROITE}`)).toContain('0% packet loss');
-    expect(await runOn(gauche, `ping6 -c 1 ${V6_DROITE}`)).toContain('0% packet loss');
+    expect(await runOn(gauche, `ping -c 1 ${V4_DROITE}`)).toMatch(/(?<![0-9])0% packet loss/);
+    expect(await runOn(gauche, `ping6 -c 1 ${V6_DROITE}`)).toMatch(/(?<![0-9])0% packet loss/);
   });
 
   it('la liste v4 ne montre que des sessions v4', async () => {
