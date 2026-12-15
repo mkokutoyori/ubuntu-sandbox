@@ -4,10 +4,11 @@ import { ORACLE_CONFIG } from '@/database/oracle/OracleConfig';
 import { HOSTS } from '../plan';
 
 const ORA = HOSTS.oracle.device;
-const { root, oracle, sql } = oracleStepBuilders(ORA);
+const { root, oracle, sql, rman } = oracleStepBuilders(ORA);
 const WIDE_PAGE = 'SET LINESIZE 100 PAGESIZE 50';
 
 const ARCHIVE_DIR = `${ORACLE_CONFIG.BASE}/archivelog`;
+const FRA_DATABASE_DIR = `${ORACLE_CONFIG.FRA}/ORCL`;
 const LOG_GROUPS = 'SELECT group#, sequence#, members, bytes/1024/1024 AS mo, status, archived FROM v$log ORDER BY group#;';
 
 const ANIMALS_WITH_SPECIES = 'SELECT a.nom, e.nom AS espece, a.statut FROM refuge.animaux a JOIN refuge.especes e ON e.espece_id = a.espece_id ORDER BY a.animal_id;';
@@ -40,4 +41,20 @@ export const PART_ONE_STEPS: readonly TutorialStep[] = [
   sql('ch4-premiere-archive', 'ALTER SYSTEM SWITCH LOGFILE;\nCOLUMN name FORMAT a50\nSELECT sequence#, name FROM v$archived_log;\nSELECT group#, sequence#, status, archived FROM v$log ORDER BY group#;', [new RegExp(`^\\s+\\d+ ${ARCHIVE_DIR}/1_\\d+_\\d+\\.dbf$`, 'm'), /^\s+\d\s+\d+ ACTIVE\s+YES$/m, /^\s+\d\s+\d+ CURRENT\s+NO$/m]),
   sql('ch4-format', 'SHOW PARAMETER log_archive_format', [/^log_archive_format\s+string\s+%t_%s_%r\.dbf$/m]),
   oracle('ch4-ls-archives', ORA, `ls -l ${ARCHIVE_DIR}`, [/^-rw-r----- 1 oracle oinstall\s+\d+ .+ 1_\d+_\d+\.dbf$/m]),
+
+  rman('ch5-connexion', 'EXIT;', [/^Recovery Manager: Release 19\.0\.0\.0\.0 - Production on /m, /^Version 19\.3\.0\.0\.0$/m, /^connected to target database: ORCL \(DBID=\d+\)$/m, /^Recovery Manager complete\.$/m], { keepBanner: true }),
+  rman('ch5-point-virgule', 'SHOW RETENTION POLICY\n;', [/^2> ;$/m, /^CONFIGURE RETENTION POLICY TO REDUNDANCY 1; # default$/m]),
+  rman('ch5-report-schema', 'REPORT SCHEMA;', [/^1\s+800\s+SYSTEM\s+YES\s+\S+system01\.dbf$/m, /^3\s+200\s+UNDOTBS1\s+YES\s+/m, /^5\s+50\s+REFUGE_DATA\s+NO\s+\S+refuge01\.dbf$/m, /^1\s+100\s+TEMP\s+32767\s+\S+temp01\.dbf$/m]),
+  rman('ch5-show-all', 'SHOW ALL;', [/^CONFIGURE RETENTION POLICY TO REDUNDANCY 1; # default$/m, /^CONFIGURE DEFAULT DEVICE TYPE TO DISK; # default$/m, /^CONFIGURE CONTROLFILE AUTOBACKUP ON; # default$/m, /^CONFIGURE DEVICE TYPE DISK PARALLELISM 1 BACKUP TYPE TO BACKUPSET; # default$/m]),
+  sql('ch5-fra', 'SHOW PARAMETER db_recovery_file_dest', [/^db_recovery_file_dest\s+string\s+\/u01\/app\/oracle\/fast_recovery_$/m, /^db_recovery_file_dest_size\s+big integer 4G$/m]),
+  rman('ch5-besoin-avant', 'REPORT NEED BACKUP;', [/^Report of files with less than 1 redundant backups$/m, /^1\s+0\s+\S+system01\.dbf$/m, /^5\s+0\s+\S+refuge01\.dbf$/m]),
+  rman('ch5-premiere-sauvegarde', 'BACKUP DATABASE;', [/^allocated channel: ORA_DISK_1$/m, /^input datafile file number=00005 name=\S+refuge01\.dbf$/m, /piece handle=\S+\/backupset\/\d{4}_\d\d_\d\d\/o1_mf_nnndf_TAG\d{8}T\d{6}_\w+_\.bkp/, /^Finished backup at /m, /^Finished Control File and SPFILE Autobackup at /m], { forbids: [/RMAN-\d{5}/] }),
+  rman('ch5-list-summary', 'LIST BACKUP SUMMARY;', [/^1\s+B\s+F\s+A\s+DISK\s+\S+\s+1\s+1\s+NO\s+TAG\d{8}T\d{6}$/m, /^2\s+B\s+F\s+A\s+DISK\s+/m]),
+  rman('ch5-list-database', 'LIST BACKUP OF DATABASE;', [/^1\s+Full\s+\S+\s+DISK\s+/m, /Piece Name: \S+o1_mf_nnndf_/, /^\s+5\s+Full\s+\d+\s+\S+\s+NO\s+\S+refuge01\.dbf$/m]),
+  rman('ch5-list-controlfile', 'LIST BACKUP OF CONTROLFILE;', [/^2\s+Full\s+\S+\s+DISK\s+/m, /Piece Name: \S+\/autobackup\/\S+\.bkp/, /Control File Included: Ckp SCN: \d+/]),
+  oracle('ch5-fichiers', ORA, `ls -lR ${FRA_DATABASE_DIR}`, [/^drwxr-x--- \d+ oracle oinstall\s+\d+ .+ \S*autobackup\S*$/m, /^drwxr-x--- \d+ oracle oinstall\s+\d+ .+ \S*backupset\S*$/m, /^-rw-r----- 1 oracle oinstall\s+\d+ .+ o1_mf_nnndf_TAG\d{8}T\d{6}_\w+_\.bkp$/m, /^-rw-r----- 1 oracle oinstall\s+\d+ .+ o1_mf_s_\d+_\w+_\.bkp$/m]),
+  rman('ch5-besoin-apres', 'REPORT NEED BACKUP;', [/^Report of files with less than 1 redundant backups$/m], { forbids: [/\.dbf$/m] }),
+  rman('ch5-tp-sauvegarde', "BACKUP DATABASE TAG 'portes_ouvertes';", [/^Finished backup at /m, /piece handle=\S+o1_mf_nnndf_PORTES_OUVERTES_\w+_\.bkp/], { forbids: [/RMAN-\d{5}/] }),
+  rman('ch5-tp-list-tag', "LIST BACKUP TAG 'PORTES_OUVERTES';", [/Tag: PORTES_OUVERTES$/m, /^\s+5\s+Full\s+\d+\s+\S+\s+NO\s+\S+refuge01\.dbf$/m], { forbids: [/Tag: TAG\d/] }),
+  rman('ch5-tp-redondance', 'REPORT NEED BACKUP REDUNDANCY 2;', [/^Report of files with less than 2 redundant backups$/m], { forbids: [/\.dbf$/m, /RMAN retention policy/] }),
 ];
