@@ -5865,6 +5865,7 @@ export class OracleExecutor extends BaseExecutor {
       (indexed === null || indexed.has(row)) && (!visible || visible(row))
       && (targetPartition === null || targetPartition(row))
       && (!stmt.where || whereHolds(row));
+    const keyConflicts: StorageRow[] = [];
     const updater = (row: StorageRow): StorageRow => {
       const newRow = [...row];
       for (const assign of stmt.assignments) {
@@ -5887,10 +5888,20 @@ export class OracleExecutor extends BaseExecutor {
       // from the existing-row set (otherwise an UPDATE that leaves
       // the PK column unchanged would self-conflict).
       this.constraints.validateDataTypes(schema, tableName, tableMeta, newRow);
-      this.constraints.validateConstraints(schema, tableName, tableMeta, newRow, row, this.deferredConstraintPredicate);
+      try {
+        this.constraints.validateConstraints(schema, tableName, tableMeta, newRow, row, this.deferredConstraintPredicate);
+      } catch (failure) {
+        if (!(failure instanceof OracleError) || failure.code !== 'ORA-00001') throw failure;
+        keyConflicts.push(newRow);
+      }
       this.constraints.validateParentKeyUpdate(schema, tableName, row, newRow);
       this.partitions.routeUpdate(tableMeta, schema, tableName, row, newRow);
-      this.constraints.validateUniqueIndexes(schema, tableName, tableMeta, newRow, row);
+      try {
+        this.constraints.validateUniqueIndexes(schema, tableName, tableMeta, newRow, row);
+      } catch (failure) {
+        if (!(failure instanceof OracleError) || failure.code !== 'ORA-00001') throw failure;
+        keyConflicts.push(newRow);
+      }
       this.fireRowTriggers(schema, tableName, tableMeta, 'UPDATE', 'AFTER', row, newRow, updatedColumns);
       returned.push(newRow);
       return newRow;
@@ -5898,6 +5909,10 @@ export class OracleExecutor extends BaseExecutor {
     const updateSlice = (): ResultSet => {
       if (!this.storage.advanceUpdateScan(schema, tableName, scan, predicate, updater, () => this.sliceSpent())) {
         return this.suspended(updateSlice);
+      }
+      for (const settled of keyConflicts) {
+        this.constraints.validateConstraints(schema, tableName, tableMeta, settled, settled, this.deferredConstraintPredicate);
+        this.constraints.validateUniqueIndexes(schema, tableName, tableMeta, settled, settled);
       }
       this.fireStatementTriggers(schema, tableName, tableMeta, 'UPDATE', 'AFTER', updatedColumns);
       this.applyReturning(stmt.returning, tableMeta, returned);
