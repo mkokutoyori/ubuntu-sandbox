@@ -146,7 +146,7 @@ export class ScalarFunctionEvaluator {
     for (const index of NUMERIC_ARGUMENTS[name] ?? []) {
       const value = args[index];
       if (typeof value !== 'string') continue;
-      if ((name === 'ROUND' || name === 'TRUNC') && (args[0] instanceof Date || (typeof args[0] === 'string' && this.wallDate(args[0]) != null))) continue;
+      if ((name === 'ROUND' || name === 'TRUNC') && (args[0] == null || args[0] instanceof Date || (typeof args[0] === 'string' && this.wallDate(args[0]) != null))) continue;
       const trimmed = value.trim();
       if (trimmed === '' || !Number.isFinite(Number(trimmed))) this.atArgument(expr, index, () => { throw invalidNumber(); });
     }
