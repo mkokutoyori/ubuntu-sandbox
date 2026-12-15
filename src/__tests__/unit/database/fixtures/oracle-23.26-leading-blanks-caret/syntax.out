@@ -1,0 +1,42 @@
+   select dummy frm dual
+                    *
+ERROR at line 1:
+ORA-00923: FROM keyword not found where expected
+Help: https://docs.oracle.com/error-help/db/ora-00923/
+
+
+	select dummy frm dual
+	                 *
+ERROR at line 1:
+ORA-00923: FROM keyword not found where expected
+Help: https://docs.oracle.com/error-help/db/ora-00923/
+
+
+    from dual d join dual e
+                          *
+ERROR at line 2:
+ORA-02000: missing ON or USING keyword
+Help: https://docs.oracle.com/error-help/db/ora-02000/
+
+
+dual
+*
+ERROR at line 2:
+ORA-00923: FROM keyword not found where expected
+Help: https://docs.oracle.com/error-help/db/ora-00923/
+
+
+   select (1 from dual
+             *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+Help: https://docs.oracle.com/error-help/db/ora-00907/
+
+
+  select 1 from dual where
+                         *
+ERROR at line 1:
+ORA-00936: missing expression
+Help: https://docs.oracle.com/error-help/db/ora-00936/
+
+

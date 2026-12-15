@@ -355,13 +355,6 @@ et `schema.f` est lu comme une colonne. Avec des parentheses (`c##t86a.f()`) la 
 **Pourquoi ce n'est pas ferme** : c'est la resolution des noms dans l'evaluateur d'expressions SQL (colonne d'abord, puis
 fonction du schema), pas le chemin d'appel PL/SQL que #86 a aligne ; a reprendre avec la position de l'etoile.
 
-### [oracle] caret d'une erreur de syntaxe apres des blancs de tete ; JOIN sans ON
-**Mesure** (23.26) : `   select dummy frm dual` place l'etoile d'ORA-00923 en colonne 20, les trois blancs de tete comptes ;
-le simulateur la place en 17 (le lexer decoupe le texte rogne). `  select dummy` / `    from dual d join dual e` repond
-`ORA-02000: missing ON or USING keyword`, etoile en fin de ligne 2 ; le simulateur repond `ORA-00905: missing keyword`.
-Les erreurs semantiques (ORA-00904) sont deja bien placees. Mesure identique avant et apres le calcul de l'identite des curseurs.
-**Pourquoi ce n'est pas ferme** : tache suivante (#87).
-
 ### [horloge] le temps de vol des trames s'ajoute a l'horloge de simulation
 **Mesure** : `PathClock.horizon()` est le maximum des arrivees et ne redescend
 jamais ; `schedulerWallClock` et `simulationNowMs` l'ajoutent a l'heure de

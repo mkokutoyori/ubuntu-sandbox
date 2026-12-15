@@ -752,9 +752,10 @@ export function locateStatementError(sql: string, statement: string, err: unknow
   if (err instanceof ParserError) {
     const addColumn = /^\s*alter\s+table\s+(?:"?[\w$#]+"?\.)?"?[\w$#]+"?\s+add\s+(column)\b/i.exec(statement);
     if (addColumn !== null) return { message: ORACLE_ERRORS.ORA_00904_UNNAMED, offset: addColumn[0].length - addColumn[1].length, parse: true };
-    const lines = statement.split('\n');
+    const parsed = statement.trimStart();
+    const lines = parsed.split('\n');
     const line = Math.min(Math.max(err.position.line, 1), lines.length);
-    let offset = lines.slice(0, line - 1).reduce((sum, entry) => sum + entry.length + 1, 0) + Math.max(err.position.column, 1) - 1;
+    let offset = statement.length - parsed.length + lines.slice(0, line - 1).reduce((sum, entry) => sum + entry.length + 1, 0) + Math.max(err.position.column, 1) - 1;
     message = syntaxErrorMessage(text, statement, offset) ?? message;
     if (statement.slice(offset).trim() === '') offset = statement.length;
     if (message === ORACLE_ERRORS.ORA_02263 || (message === ORACLE_ERRORS.ORA_01735 && !/^Unexpected token: /.test(text))) {
