@@ -352,7 +352,11 @@ export const extendedFunctions: SqlFunctionBundle = {
     if (rowidFormat(String(value)) === null) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_01410), ORACLE_ERRORS.ORA_01410.replace(/^ORA-\d+: /, ''));
     return String(value);
   },
-  HEXTORAW: ([v]) => (v == null ? null : rawCell(String(v))),
+  HEXTORAW: ([v]) => {
+    if (v == null) return null;
+    if (!/^(?:[0-9A-Fa-f]{2})*[0-9A-Fa-f]?$/.test(String(v))) throw oracleFailure(ORACLE_ERRORS.ORA_01465);
+    return rawCell(String(v));
+  },
 
   BITAND: ([a, b]) => (a == null || b == null ? null : Number(BigInt(Math.trunc(num(a))) & BigInt(Math.trunc(num(b))))),
   BIN_TO_NUM: args => args.reduce<number>((total, bit) => total * 2 + num(bit), 0),

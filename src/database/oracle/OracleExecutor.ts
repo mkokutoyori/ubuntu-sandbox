@@ -364,6 +364,7 @@ export class OracleExecutor extends BaseExecutor {
     constructType: (n, a) => this.constructUserType(n, a),
     readBfile: (dir, file) => this.readBfileContent(dir, file),
     currentScn: () => this.instance.getCurrentScn(),
+    packageExecutable: packageName => this.privileges.canExecuteSysPackage(packageName),
     activeTransactionId: () => (this.txn.isActive ? this.txn.activeTxId : null),
     userId: (name) => (this.catalog as OracleCatalog).getUser(name.toUpperCase())?.userId ?? null,
   });
@@ -8499,7 +8500,7 @@ export class OracleExecutor extends BaseExecutor {
           if (fn === 'GET_TIME') return hostNowMs() % 2147483647;
           if (fn === 'FORMAT_ERROR_BACKTRACE' || fn === 'FORMAT_ERROR_STACK') return '';
         }
-        if (pkgName === 'DBMS_FLASHBACK' && idName === 'GET_SYSTEM_CHANGE_NUMBER') return this.instance.getCurrentScn();
+        if (pkgName === 'DBMS_FLASHBACK' && idName === 'GET_SYSTEM_CHANGE_NUMBER' && this.privileges.canExecuteSysPackage(pkgName)) return this.instance.getCurrentScn();
         if (pkgName === 'DBMS_TRANSACTION' && idName === 'LOCAL_TRANSACTION_ID') return this.localTransactionId();
         // DBMS_LOB (no-parens access)
         if (pkgName === 'DBMS_LOB') {

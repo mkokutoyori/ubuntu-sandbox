@@ -61,9 +61,12 @@ export interface ScalarFunctionHost {
   /** Read a BFILE's host content (directory + filename); null when the file is absent. */
   readBfile?(directory: string, filename: string): string | null;
   currentScn(): number;
+  packageExecutable?(packageName: string): boolean;
   activeTransactionId?(): number | null;
   userId?(username: string): number | null;
 }
+
+const PACKAGES_WITHOUT_PUBLIC_EXECUTE: ReadonlySet<string> = new Set(['DBMS_CRYPTO', 'DBMS_LOCK', 'DBMS_FLASHBACK']);
 
 function parseBfileLocator(v: CellValue): { dir: string; file: string } | null {
   if (typeof v !== 'string' || !v.startsWith('BFILE:')) return null;
@@ -151,6 +154,7 @@ export class ScalarFunctionEvaluator {
       const trimmed = value.trim();
       if (trimmed === '' || !Number.isFinite(Number(trimmed))) this.atArgument(expr, index, () => { throw invalidNumber(); });
     }
+    if (name === 'HEXTORAW' && args[0] != null && !/^[0-9A-Fa-f]*$/.test(String(args[0]))) this.atArgument(expr, 0, () => { throw oracleFailure(ORACLE_ERRORS.ORA_01465); });
     if (name === 'CHR' && typeof args[0] === 'number' && args[0] < 0) this.atFunction(expr, () => { throw oracleFailure(ORACLE_ERRORS.ORA_01426); });
   }
 
@@ -182,6 +186,7 @@ export class ScalarFunctionEvaluator {
     // A qualified name (PKG.FN) only matches built-in package members; plain
     // scalar builtins must not shadow it (SELECT NO_PKG.UPPER(...) is 904).
     const qualifier = expr.schema?.toUpperCase();
+    if (qualifier !== undefined && PACKAGES_WITHOUT_PUBLIC_EXECUTE.has(qualifier) && this.host.packageExecutable?.(qualifier) === false) return this.resolveNonBuiltin(`${qualifier}.${name}`, args, expr);
     const registered = qualifier === 'DBMS_LOB' && ['SUBSTR', 'INSTR', 'COMPARE'].includes(name) ? this.registry.resolve(name, qualifier) : undefined;
     if (registered !== undefined) return registered(args, this.functionContext());
     if (qualifier && !BUILTIN_PACKAGES.has(qualifier)) {
