@@ -1,0 +1,31 @@
+begin raise_application_error(-20001, 'alphabetagammadeltaepsilonzetaetathetaiotakappalambdamunuxiomicronpirhosigmatauupsilon'); end;
+*
+ERROR at line 1:
+ORA-20001:
+alphabetagammadeltaepsilonzetaetathetaiotakappalambdamunuxiomicronpirhosigmatauu
+psilon
+ORA-06512: at line 1
+
+
+select 1 from dual where nosuch_column_long_enough_to_wrap = 1
+                         *
+ERROR at line 1:
+ORA-00904:
+"NOSUCH_COLUMN_LONG_ENOUGH_TO_
+WRAP": invalid identifier
+Help:
+https://docs.oracle.com/error-
+help/db/ora-00904/
+
+
+begin raise_application_error(-20001, 'ab cd abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefgh ef gh ij kl mn op'); end;
+*
+ERROR at line 1:
+ORA-20001: ab cd
+abcdefghijklmnopqrstuvwxy
+zabcdefghijklmnopqrstuvwx
+yzabcdefgh ef gh ij kl
+mn op
+ORA-06512: at line 1
+
+

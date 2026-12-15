@@ -2049,14 +2049,15 @@ export class SQLPlusSession {
 
   private wrapErrorMessage(message: string): string {
     if (getSqlPlusColumnWidthMode() === 'compact') return message;
-    const width = this.settings.linesize - 1;
+    const width = this.settings.linesize;
     return message.split('\n').map(line => {
-      if (line.length <= width) return line;
+      if (line.length < width) return line;
       const out: string[] = [];
       let current = '';
       for (const word of line.split(' ')) {
-        if (current !== '' && current.length + 1 + word.length > width) { out.push(current); current = word; }
-        else current = current === '' ? word : `${current} ${word}`;
+        if (current !== '' && current.length + 1 + word.length >= width) { out.push(current); current = ''; }
+        current = current === '' ? word : `${current} ${word}`;
+        while (current.length > width) { out.push(current.slice(0, width)); current = current.slice(width); }
       }
       out.push(current);
       return out.join('\n');
