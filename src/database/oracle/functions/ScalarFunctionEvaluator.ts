@@ -45,6 +45,7 @@ export { coerceDate, formatDate };
 export interface ScalarFunctionHost {
   evaluateExpression(expr: Expression, row: StorageRow, columns: StorageColMeta[]): CellValue;
   expressionType(expr: Expression, columns: StorageColMeta[]): ColumnDataType;
+  dateText(value: string | Date): string;
   compareValues(a: CellValue, b: CellValue): number;
   getMetadataDDL(args: CellValue[]): CellValue;
   schemaExists(name: string): boolean;
@@ -95,6 +96,8 @@ const NUMERIC_ARGUMENTS: Readonly<Record<string, readonly number[]>> = {
 export const CONVERSION_ERROR_CODES: ReadonlySet<number> = new Set([1722, 1830, 1839, 1840, 1841, 1843, 1847, 1848, 1858, 1861, 1873, 1876, 1877, 1878, 1880, 1881, 1882, 1883, 1884]);
 
 const USERENV_ACCOUNT_IDS: Record<string, string> = { SESSION_USERID: 'SESSION_USER', CURRENT_USERID: 'CURRENT_USER', CURRENT_SCHEMAID: 'CURRENT_SCHEMA' };
+
+const DATE_AS_TEXT_FUNCTIONS: ReadonlySet<string> = new Set(['LENGTH', 'LENGTHB', 'SUBSTR', 'UPPER', 'LOWER', 'INITCAP', 'LPAD', 'RPAD', 'CONCAT', 'INSTR', 'LTRIM', 'RTRIM', 'TRIM', 'REPLACE', 'TRANSLATE', 'ASCII']);
 
 export class ScalarFunctionEvaluator {
   constructor(private readonly host: ScalarFunctionHost) {}
@@ -170,7 +173,10 @@ export class ScalarFunctionEvaluator {
 
   private evaluateCall(expr: FunctionCallExpr, row: StorageRow, columns: StorageColMeta[]): CellValue {
     const name = expr.name.toUpperCase();
-    const args = expr.args.map(a => this.host.evaluateExpression(a, row, columns));
+    const evaluated = expr.args.map(a => this.host.evaluateExpression(a, row, columns));
+    const args = expr.schema === undefined && DATE_AS_TEXT_FUNCTIONS.has(name)
+      ? evaluated.map((value, index) => ((typeof value === 'string' || value instanceof Date) && this.host.expressionType(expr.args[index], columns).baseType === 'DATE' ? this.host.dateText(value) : value))
+      : evaluated;
 
     // A qualified name (PKG.FN) only matches built-in package members; plain
     // scalar builtins must not shadow it (SELECT NO_PKG.UPPER(...) is 904).

@@ -359,6 +359,7 @@ export class OracleExecutor extends BaseExecutor {
   private readonly scalarFunctions = new ScalarFunctionEvaluator({
     evaluateExpression: (e, r, c) => this.evaluateExpression(e, r, c),
     expressionType: (e, c) => this.typeOfExpression(e, c),
+    dateText: value => this.implicitDateText(value),
     compareValues: (a, b) => this.compareValues(a, b),
     getMetadataDDL: (a) => this.getMetadataDDL(a),
     schemaExists: name => this.catalog.userExists(name),
@@ -8431,6 +8432,12 @@ export class OracleExecutor extends BaseExecutor {
             }
           }
         }
+        if (expr.operator === '||' && (typeof left === 'string' || typeof right === 'string')) {
+          const dateAsText = (operand: Expression, value: CellValue): CellValue => (typeof value === 'string' && this.typeOfExpression(operand, columns).baseType === 'DATE' ? this.implicitDateText(value) : value);
+          const leftText = dateAsText(expr.left, left);
+          const rightText = dateAsText(expr.right, right);
+          if (leftText !== left || rightText !== right) return this.applyBinaryOp('||', leftText, rightText);
+        }
         if (expr.operator === '||' && (typeof left === 'number' || typeof right === 'number')) {
           return this.applyBinaryOp('||', this.binaryFloatingAsText(expr.left, left, columns), this.binaryFloatingAsText(expr.right, right, columns));
         }
@@ -9217,12 +9224,12 @@ export class OracleExecutor extends BaseExecutor {
         const days = rNum ?? Number(right);
         if (!Number.isNaN(days)) {
           const out = op === '+' ? lDate + days * DAY : lDate - days * DAY;
-          return new Date(out).toISOString().slice(0, 19).replace('T', ' ');
+          return new Date(out).toISOString().slice(0, 19).replace('T', ' ') + this.keptFraction(left, days * DAY);
         }
       } else if (rDate !== null && (lNum !== null || typeof left !== 'string') && op === '+') {
         const days = lNum ?? Number(left);
         if (!Number.isNaN(days)) {
-          return new Date(rDate + days * DAY).toISOString().slice(0, 19).replace('T', ' ');
+          return new Date(rDate + days * DAY).toISOString().slice(0, 19).replace('T', ' ') + this.keptFraction(right, days * DAY);
         }
       }
     }
@@ -9259,6 +9266,17 @@ export class OracleExecutor extends BaseExecutor {
     if (!result.rows.some(inexact)) return result;
     const rows = result.rows.map(row => (inexact(row) ? row.map((value, index) => (floats.includes(index) && typeof value === 'number' ? toBinaryFloating(value, 'BINARY_FLOAT') : value)) : row));
     return { ...result, rows };
+  }
+
+  private keptFraction(stamp: CellValue, shiftMilliseconds: number): string {
+    const digits = typeof stamp === 'string' ? /\.(\d+)$/.exec(stamp)?.[1] : undefined;
+    return digits !== undefined && Number.isInteger(shiftMilliseconds / 1000) ? `.${digits}` : '';
+  }
+
+  private implicitDateText(value: string | Date): string {
+    const session = this.context.session as { nlsDateFormat?: string; nls?: NlsSettings } | undefined;
+    const instant = coerceDateValue(value, this.serverZone());
+    return instant === null ? String(value) : renderDateFormat(instant, session?.nlsDateFormat ?? 'DD-MON-RR', 'date', { language: session?.nls?.get('NLS_DATE_LANGUAGE') });
   }
 
   private binaryFloatingAsText(expr: Expression, value: CellValue, columns: StorageColMeta[]): CellValue {

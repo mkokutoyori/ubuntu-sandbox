@@ -288,7 +288,7 @@ function longestElementAt(upper: string): { name: string; suffix?: NumberSuffix;
   return best;
 }
 
-export function tokenizeDateFormat(format: string, subject: DateFormatSubject = 'timestamp'): DateFormatToken[] {
+export function tokenizeDateFormat(format: string, subject: DateFormatSubject = 'timestamp', enforceLength = true): DateFormatToken[] {
   const tokens: DateFormatToken[] = [];
   let pipeIsSeparator = true;
   let index = 0;
@@ -328,7 +328,7 @@ export function tokenizeDateFormat(format: string, subject: DateFormatSubject = 
     if (found !== undefined) {
       if (subject === 'date' && TIMESTAMP_ONLY_ELEMENTS.has(found.name)) throw formatNotRecognized();
       const macro = MACROS.get(found.name);
-      if (macro !== undefined) tokens.push(...tokenizeDateFormat(macro, subject));
+      if (macro !== undefined) tokens.push(...tokenizeDateFormat(macro, subject, false));
       else tokens.push({ kind: 'element', name: found.name, textCase: caseOf(rest.slice(0, found.name.length)), ...(found.suffix === undefined ? {} : { suffix: found.suffix }) });
       index += found.written;
       pipeIsSeparator = true;
@@ -342,7 +342,18 @@ export function tokenizeDateFormat(format: string, subject: DateFormatSubject = 
     }
     index += 1;
   }
+  if (enforceLength) assertFormatLength(tokens);
   return tokens;
+}
+
+const MAXIMUM_FORMAT_TOKENS = 29;
+
+function assertFormatLength(tokens: readonly DateFormatToken[]): void {
+  if (formatTokenCount(tokens) > MAXIMUM_FORMAT_TOKENS) throw catalogued(ORACLE_ERRORS.ORA_01801);
+}
+
+function formatTokenCount(tokens: readonly DateFormatToken[]): number {
+  return tokens.filter((token, position) => token.kind !== 'literal' || tokens[position - 1]?.kind !== 'literal').length;
 }
 
 function renderNumeric(spec: NumericElement, d: Date, fill: boolean, textCase: TextCase, suffix: NumberSuffix | undefined): string {
@@ -419,7 +430,7 @@ const JULIAN_DAY_OF_EPOCH = 2_440_588;
 const DAY_MS = 86_400_000;
 
 export function tokenizeDateInputFormat(format: string, subject: DateFormatSubject = 'date'): DateFormatToken[] {
-  const tokens = tokenizeDateFormat(format, subject);
+  const tokens = tokenizeDateFormat(format, subject, false);
   const seen = new Set<string>();
   let dayOfWeekSeen = false;
   for (const token of tokens) {
@@ -434,6 +445,7 @@ export function tokenizeDateInputFormat(format: string, subject: DateFormatSubje
     seen.add(token.name);
   }
   if (seen.has('HH24') && MERIDIAN_ELEMENTS.some((name) => seen.has(name))) throw catalogued(ORACLE_ERRORS.ORA_01818);
+  assertFormatLength(tokens);
   return tokens;
 }
 

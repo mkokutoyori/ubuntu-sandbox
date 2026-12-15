@@ -509,6 +509,8 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     }
     case '01722': {
       const literal = /'(?:[^']|'')*'/g;
+      const filterStart = /\bwhere\b/i.exec(sql)?.index ?? 0;
+      for (const match of sql.slice(filterStart).matchAll(literal)) if (!Number.isFinite(Number(match[0].slice(1, -1).trim())) || match[0].slice(1, -1).trim() === '') return filterStart + match.index!;
       for (const match of sql.matchAll(literal)) if (!Number.isFinite(Number(match[0].slice(1, -1).trim())) || match[0].slice(1, -1).trim() === '') return match.index!;
       const filter = /\bwhere\s+/i.exec(sql);
       if (filter !== null) return filter.index + filter[0].length;
