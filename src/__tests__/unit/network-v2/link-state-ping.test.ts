@@ -39,7 +39,7 @@ describe('non-interactive ping on a severed link (docs/PRD-Link-State.md §4 #5,
   it('still reports success while the cable is plugged in', async () => {
     const { a } = topo();
     const out = await pingOnSimulatedClock(a, 'ping -c 2 10.0.9.2');
-    expect(out).toContain('0% packet loss');
+    expect(out).toMatch(/(?<![0-9])0% packet loss/);
     expect(out).not.toContain('Destination Host Unreachable');
   }, 30000);
 });

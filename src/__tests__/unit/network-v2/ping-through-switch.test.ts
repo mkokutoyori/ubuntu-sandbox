@@ -49,7 +49,7 @@ describe('Ping through Switch (equipment-driven communication)', () => {
     const result = await pingOnSimulatedClock(pc1, 'ping -c 1 192.168.1.20');
     expect(result).toContain('1 packets transmitted');
     expect(result).toContain('1 received');
-    expect(result).toContain('0% packet loss');
+    expect(result).toMatch(/(?<![0-9])0% packet loss/);
   });
 
   it('should ping with multiple packets', async () => {
@@ -61,7 +61,7 @@ describe('Ping through Switch (equipment-driven communication)', () => {
     const result = await pingOnSimulatedClock(pc1, 'ping -c 4 192.168.1.20');
     expect(result).toContain('4 packets transmitted');
     expect(result).toContain('4 received');
-    expect(result).toContain('0% packet loss');
+    expect(result).toMatch(/(?<![0-9])0% packet loss/);
   });
 
   it('should ping in reverse direction', async () => {
@@ -72,7 +72,7 @@ describe('Ping through Switch (equipment-driven communication)', () => {
 
     const result = await pingOnSimulatedClock(pc2, 'ping -c 1 192.168.1.10');
     expect(result).toContain('1 received');
-    expect(result).toContain('0% packet loss');
+    expect(result).toMatch(/(?<![0-9])0% packet loss/);
   });
 
   it('should populate ARP table after ping', async () => {
@@ -139,7 +139,7 @@ describe('Ping through Switch (equipment-driven communication)', () => {
 
     const reconnected = await pingOnSimulatedClock(pc1, 'ping -c 1 192.168.1.20');
     expect(reconnected).toContain('1 received');
-    expect(reconnected).toContain('0% packet loss');
+    expect(reconnected).toMatch(/(?<![0-9])0% packet loss/);
   });
 
   // ─── POWER OFF ─────────────────────────────────────────────────
@@ -203,7 +203,7 @@ describe('Ping through Switch (equipment-driven communication)', () => {
 
     const result = await pingOnSimulatedClock(pc1, 'ping -c 1 10.0.0.2');
     expect(result).toContain('1 received');
-    expect(result).toContain('0% packet loss');
+    expect(result).toMatch(/(?<![0-9])0% packet loss/);
   });
 
   it('should fail ping on direct connection after cable disconnect', async () => {
@@ -243,7 +243,7 @@ describe('Ping through Switch (equipment-driven communication)', () => {
 
     const result = await pingOnSimulatedClock(pc1, 'ping -c 1 172.16.0.2');
     expect(result).toContain('1 received');
-    expect(result).toContain('0% packet loss');
+    expect(result).toMatch(/(?<![0-9])0% packet loss/);
   });
 
   // ─── WINDOWS PC ────────────────────────────────────────────────
@@ -344,7 +344,7 @@ describe('Ping through Switch (equipment-driven communication)', () => {
 
     const result = await pingOnSimulatedClock(pc1, 'ping -c 1 192.168.1.10');
     expect(result).toContain('1 received');
-    expect(result).toContain('0% packet loss');
+    expect(result).toMatch(/(?<![0-9])0% packet loss/);
   });
 
   // ─── TRACEROUTE ────────────────────────────────────────────────

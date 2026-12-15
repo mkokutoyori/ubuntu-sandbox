@@ -115,7 +115,7 @@ describe('le fil porte l\'IPv6 — les TEMOINS', () => {
   it('`ping6` traverse', async () => {
     const { poste } = await laboratoire();
 
-    expect(await poste.executeCommand(`ping6 -c 1 ${SERVEUR_V6}`)).toMatch(/0% packet loss/);
+    expect(await poste.executeCommand(`ping6 -c 1 ${SERVEUR_V6}`)).toMatch(/(?<![0-9])0% packet loss/);
   });
 
   it('`nc` trouve le port 22 ouvert', async () => {

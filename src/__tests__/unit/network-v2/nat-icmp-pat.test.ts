@@ -33,7 +33,7 @@ describe('NAT PAT — ICMP query return path', () => {
     await run(isp, ['ip link set eth0 up', 'ip addr add 203.0.113.10/24 dev eth0', 'ip route add default via 203.0.113.1']);
 
     const ping = await pingOnSimulatedClock(inside, 'ping -c 2 203.0.113.10');
-    expect(ping).toContain('0% packet loss');
+    expect(ping).toMatch(/(?<![0-9])0% packet loss/);
 
     const xlate = await r.executeCommand('show ip nat translations');
     expect(xlate).toMatch(/icmp 203\.0\.113\.1:\d+\s+10\.1\.1\.10:[1-9]/);

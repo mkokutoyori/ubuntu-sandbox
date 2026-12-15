@@ -204,7 +204,7 @@ describe('IPSec – IKEv1 Site-to-Site avec Pre-shared Keys', () => {
     const pingOut = await clock.advanceUntilSettled(pc1.executeCommand('ping -c 4 192.168.2.10'));
     expect(pingOut).toContain('4 packets transmitted');
     expect(pingOut).toContain('4 received');
-    expect(pingOut).toContain('0% packet loss');
+    expect(pingOut).toMatch(/(?<![0-9])0% packet loss/);
 
     // ── Vérification Phase 1 (ISAKMP SA) sur R1 ──────────────────────────
     const ikeSA = await r1.executeCommand('show crypto isakmp sa');
@@ -349,7 +349,7 @@ describe('IPSec – IKEv1 Site-to-Site avec Pre-shared Keys', () => {
     // C'est PC2 qui initie (sens inverse)
     const pingOut = await clock.advanceUntilSettled(pc2.executeCommand('ping -c 3 192.168.1.10'));
     expect(pingOut).toContain('3 received');
-    expect(pingOut).toContain('0% packet loss');
+    expect(pingOut).toMatch(/(?<![0-9])0% packet loss/);
 
     // R2 doit être initiateur → SA présente sur R2
     const ikeSA_R2 = await r2.executeCommand('show crypto isakmp sa');

@@ -98,10 +98,10 @@ For info, please visit https://www.isc.org/software/dhcp/
 Listening on LPF/eth0/02:00:00:00:00:37
 Sending on   LPF/eth0/02:00:00:00:00:37
 Sending on   Socket/fallback
-DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0x6a82d952)
+DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0x3ba4c467)
 DHCPOFFER of 192.168.30.100 from 192.168.30.1
-DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0x6a82d952)
-DHCPACK of 192.168.30.100 from 192.168.30.1 (xid=0x6a82d952)
+DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0x3ba4c467)
+DHCPACK of 192.168.30.100 from 192.168.30.1 (xid=0x3ba4c467)
 bound to 192.168.30.100 -- renewal in 43200 seconds.
 [root@pc-salle ~]# ip -4 addr show eth0
 2: eth0: <BROADCAST,UP,MULTICAST,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000
@@ -158,12 +158,12 @@ For info, please visit https://www.isc.org/software/dhcp/
 Listening on LPF/eth0/02:00:00:00:00:37
 Sending on   LPF/eth0/02:00:00:00:00:37
 Sending on   Socket/fallback
-DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0x65143e3f)
+DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0x58362fa2)
 DHCPNAK from 192.168.30.1 (eth0)
-DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0x5e6a44a3)
+DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0xcbccfb4f)
 DHCPOFFER of 192.168.30.50 from 192.168.30.1
-DHCPREQUEST for 192.168.30.50 on eth0 to 255.255.255.255 port 67 (xid=0x5e6a44a3)
-DHCPACK of 192.168.30.50 from 192.168.30.1 (xid=0x5e6a44a3)
+DHCPREQUEST for 192.168.30.50 on eth0 to 255.255.255.255 port 67 (xid=0xcbccfb4f)
+DHCPACK of 192.168.30.50 from 192.168.30.1 (xid=0xcbccfb4f)
 bound to 192.168.30.50 -- renewal in 43200 seconds.
 [root@pc-salle ~]# ip -4 addr show eth0
 2: eth0: <BROADCAST,UP,MULTICAST,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000
@@ -258,7 +258,7 @@ srv-web.brumevent.local. 3600	IN	A	192.168.20.10
 
 ;; Query time: 0 msec
 ;; SERVER: 192.168.30.1#53(192.168.30.1) (UDP)
-;; WHEN: Tue Dec 15 16:39:02 UTC 2026
+;; WHEN: Tue Dec 15 17:07:34 UTC 2026
 ;; MSG SIZE  rcvd: 68
 ```
 

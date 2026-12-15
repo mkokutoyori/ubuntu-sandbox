@@ -90,6 +90,6 @@ describe('tc qdisc netem loss — the egress of a real interface on a real cable
 
     cable.setRng(() => 0.99); // always above → never drop
     const clean = await pc1.executeCommand('ping -c 1 10.0.0.2');
-    expect(clean).toContain('0% packet loss');
+    expect(clean).toMatch(/(?<![0-9])0% packet loss/);
   });
 });

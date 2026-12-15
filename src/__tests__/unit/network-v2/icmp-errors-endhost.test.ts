@@ -205,6 +205,6 @@ describe('Linux PC gateway emits ICMP errors (RFC 792)', () => {
     const out = await pc1.executeCommand('ping -c 1 10.0.0.2');
 
     expect(out).toContain('1 received');
-    expect(out).toContain('0% packet loss');
+    expect(out).toMatch(/(?<![0-9])0% packet loss/);
   }, 15000);
 });

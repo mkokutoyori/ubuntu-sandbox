@@ -141,7 +141,7 @@ describe('Gratuitous ARP', () => {
 
     const ping = await pingOnSimulatedClock(pc1, 'ping -c 3 192.168.2.10');
     expect(ping).toContain('3 received');
-    expect(ping).toContain('0% packet loss');
+    expect(ping).toMatch(/(?<![0-9])0% packet loss/);
   });
 });
 

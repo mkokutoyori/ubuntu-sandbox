@@ -100,11 +100,11 @@ describe('TP 1 — installer et demarrer son premier FortiGate', () => {
     await tp1(fgt);
     const transit = await fgt.executeCommand('execute ping 192.168.100.1');
     expect(transit).toMatch(/bytes from 192\.168\.100\.1/);
-    expect(transit).toMatch(/0% packet loss/);
+    expect(transit).toMatch(/(?<![0-9])0% packet loss/);
 
     const internet = await fgt.executeCommand('execute ping 8.8.8.8');
     expect(internet).toMatch(/bytes from 8\.8\.8\.8/);
-    expect(internet).toMatch(/0% packet loss/);
+    expect(internet).toMatch(/(?<![0-9])0% packet loss/);
   });
 
   it('etape 6 : `get system interface physical` montre port1 adresse', async () => {

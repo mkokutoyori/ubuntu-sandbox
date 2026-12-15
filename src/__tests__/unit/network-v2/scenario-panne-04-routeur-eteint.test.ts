@@ -105,16 +105,16 @@ chmod +x /tmp/matrice-connectivite.sh`);
 
   describe('état nominal — le routeur assure l\'inter-VLAN', () => {
     it('l\'intra-VLAN et l\'inter-VLAN fonctionnent tant que le routeur est allumé', async () => {
-      expect(await run('ping -c 2 192.168.10.102')).toContain('0% packet loss');
-      expect(await run('ping -c 2 192.168.10.254')).toContain('0% packet loss');
-      expect(await run('ping -c 2 192.168.20.101')).toContain('0% packet loss');
+      expect(await run('ping -c 2 192.168.10.102')).toMatch(/(?<![0-9])0% packet loss/);
+      expect(await run('ping -c 2 192.168.10.254')).toMatch(/(?<![0-9])0% packet loss/);
+      expect(await run('ping -c 2 192.168.20.101')).toMatch(/(?<![0-9])0% packet loss/);
     }, LONG);
   });
 
   describe('effets immédiats de l\'extinction du routeur', () => {
     it('la communication intra-VLAN reste fonctionnelle (le switch suffit)', async () => {
       rtr.powerOff();
-      expect(await run('ping -c 2 192.168.10.102')).toContain('0% packet loss');
+      expect(await run('ping -c 2 192.168.10.102')).toMatch(/(?<![0-9])0% packet loss/);
     }, LONG);
 
     it('la passerelle ne répond plus', async () => {
@@ -159,19 +159,19 @@ chmod +x /tmp/matrice-connectivite.sh`);
 
       rtr.powerOn();
 
-      expect(await run('ping -c 2 192.168.10.254')).toContain('0% packet loss');
-      expect(await run('ping -c 2 192.168.20.101')).toContain('0% packet loss');
+      expect(await run('ping -c 2 192.168.10.254')).toMatch(/(?<![0-9])0% packet loss/);
+      expect(await run('ping -c 2 192.168.20.101')).toMatch(/(?<![0-9])0% packet loss/);
     }, LONG);
   });
 
   describe('critère de réussite', () => {
     it('intra-VLAN préservé, inter-VLAN et passerelle coupés, puis reprise complète', async () => {
       rtr.powerOff();
-      expect(await run('ping -c 1 192.168.10.102')).toContain('0% packet loss');
+      expect(await run('ping -c 1 192.168.10.102')).toMatch(/(?<![0-9])0% packet loss/);
       expect(await run('ping -c 1 192.168.20.101')).toContain('100% packet loss');
 
       rtr.powerOn();
-      expect(await run('ping -c 2 192.168.20.101')).toContain('0% packet loss');
+      expect(await run('ping -c 2 192.168.20.101')).toMatch(/(?<![0-9])0% packet loss/);
     }, LONG);
   });
 });
