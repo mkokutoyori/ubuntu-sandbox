@@ -1320,7 +1320,7 @@ export class Firewall extends Equipment {
   }
 
   private announceTakeover(transition: HaTransition): void {
-    if (transition.kind !== 'takeover') return;
+    if (transition.kind !== 'takeover' && transition.kind !== 'elected') return;
 
     const { gratuitousArps, gratuitousArpIntervalSec, heartbeatDevices } = this.haConfiguration;
     const heartbeat = new Set(heartbeatDevices.map(device => device.iface));
@@ -1340,6 +1340,7 @@ export class Firewall extends Equipment {
   private raiseHaTrap(transition: HaTransition): void {
     const snmp = this.snmpService;
     if (!snmp) return;
+    if (transition.kind === 'elected') return;
     if (transition.kind === 'takeover') {
       snmp.raise({ kind: 'ha-switch' });
       return;
