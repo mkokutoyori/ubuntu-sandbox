@@ -295,6 +295,11 @@ const CONSTANT_PSEUDO_COLUMNS: ReadonlySet<string> = new Set(['SYSDATE', 'SYSTIM
 
 const REGEXP_SYNTAX_CODES: ReadonlySet<number> = new Set([12725, 12726, 12727, 12728, 12729, 12732]);
 
+function nthKeyKeywordOffset(sql: string, from: number, occurrence: number): number {
+  const keywords = [...sql.slice(Math.max(0, from)).matchAll(/\b(?:primary\s+key|unique)\b/gi)];
+  return Math.max(0, from) + (keywords[occurrence - 1]?.index ?? 0);
+}
+
 const CONSTRAINT_VIOLATION_CODES: ReadonlySet<string> = new Set(['ORA-00001', 'ORA-02290', 'ORA-02291', 'ORA-02292', 'ORA-02298', 'ORA-02437', 'ORA-02296']);
 const NATIVE_COLUMN_TYPES: ReadonlySet<string> = new Set([
   'NUMBER', 'NUMERIC', 'DECIMAL', 'DEC', 'INTEGER', 'INT', 'SMALLINT', 'FLOAT', 'REAL', 'DOUBLE PRECISION', 'BINARY_FLOAT', 'BINARY_DOUBLE',
@@ -6373,7 +6378,19 @@ export class OracleExecutor extends BaseExecutor {
         throw this.positionedFailure(col.position.offset, ORACLE_ERRORS.ORA_02329);
       }
     }
+    for (const col of stmt.columns) {
+      const keyed = col.constraints.filter(constraint => constraint.constraintType === 'PRIMARY_KEY' || constraint.constraintType === 'UNIQUE');
+      if (keyed.length > 1) throw this.positionedFailure(nthKeyKeywordOffset(this._lastSqlText, col.position.offset, 2), ORACLE_ERRORS.ORA_02259);
+    }
     for (const constraint of stmt.constraints) {
+      if (constraint.constraintType === 'PRIMARY_KEY' || constraint.constraintType === 'UNIQUE' || constraint.constraintType === 'FOREIGN_KEY') {
+        const unknown = constraint.columns.find(name => !seenColumns.has(name.toUpperCase()));
+        if (unknown !== undefined) {
+          const from = Math.max(0, constraint.position.offset);
+          const listed = new RegExp(`\\b${unknown.replace(/[$#]/g, '\\$&')}\\b`, 'i').exec(this._lastSqlText.slice(from));
+          throw this.positionedFailure(listed === null ? from : from + listed.index, ORACLE_ERRORS.ORA_00904, unknown.toUpperCase());
+        }
+      }
       if (constraint.constraintType === 'PRIMARY_KEY' || constraint.constraintType === 'UNIQUE') {
         this.rejectLobKey(stmt.columns.map(col => ({ name: col.name, dataType: { name: col.dataType.name } })), constraint.columns, Math.max(0, this._lastSqlText.search(/\b(?:primary\s+key|unique)\b/i)));
       }
@@ -7093,7 +7110,8 @@ export class OracleExecutor extends BaseExecutor {
         if (target.type === 'PRIMARY_KEY') (this.catalog as OracleCatalog).invalidateDependentViewsOf(schema, tableName);
         const enabled = action.enabled ?? target.enabled !== false;
         const validate = action.validate ?? (action.enabled === undefined ? target.validated !== false : action.enabled);
-        if (enabled && validate && (target.enabled === false || target.validated === false)) {
+        const needsUniqueIndex = (target.type === 'PRIMARY_KEY' || target.type === 'UNIQUE') && target.deferrable !== true && target.enabled === false;
+        if (enabled && (validate || needsUniqueIndex) && (target.enabled === false || target.validated === false)) {
           const probeMeta: TableMeta = { ...meta, constraints: [{ ...target, enabled: true }] };
           const label = `${schema}.${target.name}`;
           for (const row of this.storage.getRows(schema, tableName)) {
