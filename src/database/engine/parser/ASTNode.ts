@@ -381,6 +381,13 @@ export interface Assignment extends ASTNode {
   value: Expression;
 }
 
+export interface ColumnTarget {
+  position: SourcePosition;
+  column: string;
+  qualifier?: string;
+  columnOffset: number;
+}
+
 // ── Statements ──────────────────────────────────────────────────────
 
 export interface SelectStatement extends ASTNode {
@@ -406,6 +413,7 @@ export interface SelectStatement extends ASTNode {
 export interface MultiInsertTarget {
   table: TableRef;
   columns?: string[];
+  columnTargets?: ColumnTarget[];
   values?: Expression[];
 }
 
@@ -421,6 +429,7 @@ export interface InsertStatement extends ASTNode {
   multi?: MultiInsert;
   table: TableRef;
   columns?: string[];
+  columnTargets?: ColumnTarget[];
   values?: Expression[][];
   query?: SelectStatement;
   returning?: ReturningClause;
@@ -455,7 +464,7 @@ export interface MergeStatement extends ASTNode {
   source: TableReference;
   on: Expression;
   whenMatched?: { assignments: Assignment[]; where?: Expression; deleteWhere?: Expression };
-  whenNotMatched?: { columns: string[]; values: Expression[]; where?: Expression };
+  whenNotMatched?: { columns: string[]; columnTargets: ColumnTarget[]; values: Expression[]; where?: Expression };
 }
 
 // ── DDL Statements ──────────────────────────────────────────────────

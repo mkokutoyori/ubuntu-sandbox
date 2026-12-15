@@ -219,6 +219,7 @@ export interface PlsqlHost {
   currentSchema(): string;
   collectionType?(name: string): CollectionTypeDef | undefined;
   statementColumns?(sql: string): ReadonlySet<string>;
+  columnListOffsets?(sql: string): ReadonlySet<number>;
   schemaExists?(name: string): boolean;
   objectVisible?(qualifier: string | null, name: string): boolean;
   oracleClock(): OracleClockReading;

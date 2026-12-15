@@ -4905,11 +4905,11 @@ export class OracleExecutor extends BaseExecutor {
     if (found !== undefined) throw this.positionedFailure(found.offset, ORACLE_ERRORS.ORA_00904, found.display);
   }
 
-  private assignmentTargetName(assignment: import('../engine/parser/ASTNode').Assignment): string {
+  private assignmentTargetName(assignment: { readonly qualifier?: string; readonly column: string }): string {
     return [...(assignment.qualifier === undefined ? [] : assignment.qualifier.split('.')), assignment.column].map(part => part.toUpperCase()).join('"."');
   }
 
-  private requireAssignmentTargets(assignments: readonly import('../engine/parser/ASTNode').Assignment[], table: import('../engine/parser/ASTNode').TableRef): void {
+  private requireAssignmentTargets(assignments: ReadonlyArray<{ readonly qualifier?: string; readonly column: string; readonly position: import('../engine/lexer/Token').SourcePosition }>, table: import('../engine/parser/ASTNode').TableRef): void {
     const owner = (table.alias ?? table.name).toUpperCase();
     const schema = (table.schema ?? this.context.currentSchema).toUpperCase();
     for (const assignment of assignments) {
@@ -4922,6 +4922,11 @@ export class OracleExecutor extends BaseExecutor {
 
   private requireDmlColumnNames(stmt: InsertStatement | UpdateStatement | DeleteStatement): void {
     if (stmt.type === 'InsertStatement') {
+      if (stmt.columnTargets !== undefined) {
+        this.requireAssignmentTargets(stmt.columnTargets, stmt.table);
+        this.lastUnresolvedColumn(stmt.table, [], stmt.columnTargets.map(target => ({ name: target.column, offset: target.position.offset, display: this.assignmentTargetName(target) })));
+        return;
+      }
       const listStart = this._lastSqlText.indexOf('(');
       if (stmt.columns !== undefined) this.lastUnresolvedColumn(stmt.table, [], stmt.columns.flatMap(column => { const offset = listStart < 0 ? null : this.offsetOfWord(column, listStart); return offset === null ? [] : [{ name: column, offset }]; }));
       return;
@@ -5088,9 +5093,11 @@ export class OracleExecutor extends BaseExecutor {
         throw oracleFailure(ORACLE_ERRORS.ORA_38104, ref.table !== undefined ? `"${ref.table.toUpperCase()}"."${name}"` : `"${name}"`);
       }
     }
-    for (const column of stmt.whenNotMatched?.columns ?? []) {
-      if (!targetNames.has(column.toUpperCase())) throw oracleFailure(ORACLE_ERRORS.ORA_00904, column.toUpperCase());
-    }
+    const inserted = stmt.whenNotMatched?.columnTargets ?? [];
+    this.requireAssignmentTargets(inserted, stmt.target);
+    const unknownInserted = inserted.find(target => !targetNames.has(target.column.toUpperCase()));
+    if (unknownInserted !== undefined) throw this.positionedFailure(unknownInserted.position.offset, ORACLE_ERRORS.ORA_00904, this.assignmentTargetName(unknownInserted));
+    this.rejectRepeatedTargets(inserted);
     if (stmt.whenNotMatched !== undefined) {
       const wanted = stmt.whenNotMatched.columns.length > 0 ? stmt.whenNotMatched.columns.length : targetMeta.columns.length;
       const supplied = stmt.whenNotMatched.values.length;
@@ -5592,6 +5599,10 @@ export class OracleExecutor extends BaseExecutor {
 
   private executeMultiInsert(stmt: InsertStatement): ResultSet {
     const multi = stmt.multi!;
+    for (const target of [...multi.clauses.flatMap(clause => clause.targets), ...multi.otherwise]) {
+      this.requireAssignmentTargets(target.columnTargets ?? [], target.table);
+      this.rejectRepeatedTargets(target.columnTargets);
+    }
     const source = this.executeSelect(multi.query);
     const columns: StorageColMeta[] = source.columns.map((c, i) => ({ name: c.name, dataType: c.dataType, ordinalPosition: i } as StorageColMeta));
     let created = 0;
@@ -5601,7 +5612,7 @@ export class OracleExecutor extends BaseExecutor {
         : { type: 'Literal', dataType: 'string', value: value instanceof Date ? value.toISOString() : String(value), position: stmt.position }) as Expression;
     const insertInto = (target: import('../engine/parser/ASTNode').MultiInsertTarget, row: StorageRow): void => {
       const values = target.values ?? source.columns.map((_, index) => ({ type: 'Identifier', name: columns[index].name, position: stmt.position } as Expression));
-      this.executeInsert({ type: 'InsertStatement', position: stmt.position, table: target.table, columns: target.columns, values: [values.map(v => literal(this.evaluateExpression(v, row, columns)))] });
+      this.executeInsert({ type: 'InsertStatement', position: stmt.position, table: target.table, columns: target.columns, ...(target.columnTargets === undefined ? {} : { columnTargets: target.columnTargets }), values: [values.map(v => literal(this.evaluateExpression(v, row, columns)))] });
       created++;
     };
     for (const row of source.rows) {
@@ -5654,7 +5665,7 @@ export class OracleExecutor extends BaseExecutor {
     const tableMeta = this.requireTableMeta(schema, tableName);
     this.requireTablespaceOnline(schema, tableName);
     this.requireTableWritable(tableMeta);
-    this.rejectRepeated(stmt.columns);
+    this.rejectRepeatedTargets(stmt.columnTargets);
     this.captureFlashbackImage(schema, tableName);
     this.targetPrivileges(() => {
       this.privileges.requireObjectAccess(schema, tableName, 'INSERT');
@@ -6030,6 +6041,16 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   // ── DELETE ────────────────────────────────────────────────────────
+
+  private rejectRepeatedTargets(targets: readonly import('../engine/parser/ASTNode').ColumnTarget[] | undefined): void {
+    const seen = new Map<string, import('../engine/parser/ASTNode').ColumnTarget>();
+    for (const target of targets ?? []) {
+      const written = this.assignmentTargetName(target);
+      const earlier = seen.get(written);
+      if (earlier !== undefined) throw this.positionedFailure(earlier.columnOffset, ORACLE_ERRORS.ORA_00957);
+      seen.set(written, target);
+    }
+  }
 
   private rejectRepeated(columns: readonly string[] | undefined): void {
     if (columns !== undefined && new Set(columns.map(column => column.toUpperCase())).size !== columns.length) this.refuse(ORACLE_ERRORS.ORA_00957);

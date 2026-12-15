@@ -457,11 +457,8 @@ export class OracleParser extends BaseParser {
         this.expectKeyword('THEN');
         this.expectKeyword('INSERT');
 
-        const columns: string[] = [];
-        if (this.match(TokenType.LPAREN)) {
-          do { columns.push(this.expectIdentifier()); } while (this.match(TokenType.COMMA));
-          this.expect(TokenType.RPAREN);
-        }
+        const columnTargets = this.match(TokenType.LPAREN) ? this.parseColumnTargets() : [];
+        const columns = columnTargets.map(target => target.column);
 
         this.expectKeyword('VALUES');
         this.expect(TokenType.LPAREN);
@@ -471,7 +468,7 @@ export class OracleParser extends BaseParser {
 
         let insertWhere: Expression | undefined;
         if (this.matchKeyword('WHERE')) insertWhere = this.parseExpression();
-        whenNotMatched = { columns, values, where: insertWhere };
+        whenNotMatched = { columns, columnTargets, values, where: insertWhere };
       }
     }
 

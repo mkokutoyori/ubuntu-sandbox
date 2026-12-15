@@ -761,12 +761,8 @@ export abstract class BaseParser {
     this.expectKeyword('INTO');
 
     const table = this.parseDmlTarget();
-    let columns: string[] | undefined;
-    if (this.match(TokenType.LPAREN)) {
-      columns = [];
-      do { columns.push(this.expectIdentifier()); } while (this.match(TokenType.COMMA));
-      this.expect(TokenType.RPAREN);
-    }
+    const columnTargets = this.match(TokenType.LPAREN) ? this.parseColumnTargets() : undefined;
+    const columns = columnTargets?.map(target => target.column);
 
     let values: Expression[][] | undefined;
     let query: SelectStatement | undefined;
@@ -786,7 +782,7 @@ export abstract class BaseParser {
 
     const returning = this.parseReturningClause();
     const errorLogging = this.parseErrorLoggingClause();
-    return { type: 'InsertStatement', position: pos, table, columns, values, query, returning: returning || undefined, ...(errorLogging === null ? {} : { errorLogging }) };
+    return { type: 'InsertStatement', position: pos, table, columns, ...(columnTargets === undefined ? {} : { columnTargets }), values, query, returning: returning || undefined, ...(errorLogging === null ? {} : { errorLogging }) };
   }
 
   protected parseMultiTableInsert(pos: import('../lexer/Token').SourcePosition): InsertStatement {
@@ -794,20 +790,15 @@ export abstract class BaseParser {
     const targets = (): import('./ASTNode').MultiInsertTarget[] => {
       const list: import('./ASTNode').MultiInsertTarget[] = [];
       while (this.matchKeyword('INTO')) {
-        const table = this.parseTableRefSimple();
-        let columns: string[] | undefined;
-        if (this.match(TokenType.LPAREN)) {
-          columns = [];
-          do { columns.push(this.expectIdentifier()); } while (this.match(TokenType.COMMA));
-          this.expect(TokenType.RPAREN);
-        }
+        const table = this.parseTableRefSimple(false);
+        const columnTargets = this.match(TokenType.LPAREN) ? this.parseColumnTargets() : undefined;
         let values: Expression[] | undefined;
         if (this.matchKeyword('VALUES')) {
           this.expect(TokenType.LPAREN);
           values = this.parseExpressionList();
           this.expect(TokenType.RPAREN);
         }
-        list.push({ table, columns, values });
+        list.push({ table, columns: columnTargets?.map(target => target.column), ...(columnTargets === undefined ? {} : { columnTargets }), values });
       }
       return list;
     };
@@ -3756,6 +3747,16 @@ export abstract class BaseParser {
     return { position, column, qualifier: parts.length > 0 ? parts.join('.') : undefined };
   }
 
+  protected parseColumnTargets(): import('./ASTNode').ColumnTarget[] {
+    const targets: import('./ASTNode').ColumnTarget[] = [];
+    do {
+      const target = this.parseAssignmentTarget();
+      targets.push({ ...target, columnOffset: this.peekAt(-1)!.position.offset });
+    } while (this.match(TokenType.COMMA));
+    this.expect(TokenType.RPAREN);
+    return targets;
+  }
+
   protected parseAssignmentList(): Assignment[] {
     const assignments: Assignment[] = [];
     do {
@@ -3790,7 +3791,7 @@ export abstract class BaseParser {
     return { type: 'TableRef', position: pos, name: 'INLINE$VIEW', alias, inlineQuery };
   }
 
-  protected parseTableRefSimple(): TableRef {
+  protected parseTableRefSimple(acceptsAlias = true): TableRef {
     const pos = this.current().position;
     let schema: string | undefined;
     let name = this.expectIdentifier();
@@ -3798,7 +3799,7 @@ export abstract class BaseParser {
     let dbLink: string | undefined;
     if (this.match(TokenType.AT)) dbLink = this.expectIdentifier();
     const { partition, partitionFor, subpartition } = this.parsePartitionExtension();
-    const alias = this.parseOptionalAlias();
+    const alias = acceptsAlias ? this.parseOptionalAlias() : undefined;
     return { type: 'TableRef', position: pos, schema, name, alias, dbLink, partition, partitionFor, subpartition };
   }
 

@@ -88,11 +88,15 @@ function valueOffset(sql: string, index: number): number | null {
   return start;
 }
 
+function listedColumnName(entry: string): string {
+  return entry.replace(/["\s]/g, '').replace(/^.*\./, '').toUpperCase();
+}
+
 function insertColumnIndex(sql: string, column: string, columnsOf: (table: string) => readonly string[]): number | null {
   const header = /^\s*insert\s+into\s+(?:("?[A-Za-z][\w$#]*"?)\.)?("?[A-Za-z][\w$#]*"?)\s*(\(([^)]*)\))?\s*values/i.exec(sql);
   if (header === null) return null;
   const qualified = `${header[1] === undefined ? '' : `${header[1].replace(/"/g, '').toUpperCase()}.`}${header[2].replace(/"/g, '').toUpperCase()}`;
-  const listed = header[4] !== undefined ? header[4].split(',').map(name => name.trim().replace(/"/g, '').toUpperCase()) : columnsOf(qualified).map(name => name.toUpperCase());
+  const listed = header[4] !== undefined ? header[4].split(',').map(listedColumnName) : columnsOf(qualified).map(name => name.toUpperCase());
   const index = listed.indexOf(column.toUpperCase());
   return index < 0 ? null : index;
 }
@@ -302,13 +306,13 @@ function assignedValueOffset(sql: string, column: string, columnsOf: (table: str
   }
   const mergeInsert = /\binsert\s*\(([^)]*)\)\s*values\s*\(/i.exec(sql);
   if (/^\s*merge\b/i.test(sql) && mergeInsert !== null) {
-    const at = mergeInsert[1].split(',').map(entry => entry.trim().replace(/"/g, '').toUpperCase()).indexOf(column.toUpperCase());
+    const at = mergeInsert[1].split(',').map(listedColumnName).indexOf(column.toUpperCase());
     const item = at < 0 ? undefined : listItems(sql, mergeInsert.index + mergeInsert[0].length, /^$/)[at];
     return item === undefined ? null : expressionRoot(sql, item);
   }
   const header = /^\s*insert\s+into\s+((?:"?[A-Za-z][\w$#]*"?\.)?"?[A-Za-z][\w$#]*"?)\s*(\(([^)]*)\))?\s*(values\s*\(|(?=select\b|with\b))/i.exec(sql);
   if (header === null) return null;
-  const listed = header[3] !== undefined ? header[3].split(',').map(entry => entry.trim().replace(/"/g, '').toUpperCase()) : columnsOf(header[1].replace(/"/g, '').toUpperCase()).map(entry => entry.toUpperCase());
+  const listed = header[3] !== undefined ? header[3].split(',').map(listedColumnName) : columnsOf(header[1].replace(/"/g, '').toUpperCase()).map(entry => entry.toUpperCase());
   const at = listed.indexOf(column.toUpperCase());
   if (at < 0) return null;
   if (/^values/i.test(header[4])) {

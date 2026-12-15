@@ -28,7 +28,7 @@ import { OracleParser } from './OracleParser';
 import type { SqlCommandHost, TriggerFiring } from './SqlCommandHost';
 import type {
   LockTableStatement, CreateFlashbackArchiveStatement, DropFlashbackArchiveStatement,
-  PluggableDatabaseStatement, CreateTypeStatement, AlterSessionStatement,
+  PluggableDatabaseStatement, CreateTypeStatement, AlterSessionStatement, ColumnTarget,
 } from '../engine/parser/ASTNode';
 import { FgaManager } from './security/audit/fga/FgaManager';
 import { AuditManagement } from './security/audit/management/AuditManagement';
@@ -1669,6 +1669,15 @@ export class OracleDatabase implements SqlCommandHost {
           for (const column of columns ?? []) names.add(column.name.toUpperCase());
         }
         return names;
+      },
+      columnListOffsets: (statement: string) => {
+        if (!/^\s*(?:insert|merge)\b/i.test(statement)) return new Set<number>();
+        let parsed: ReturnType<OracleParser['parse']>;
+        try { parsed = new OracleParser().parse(new OracleLexer().tokenize(statement)); } catch { return new Set<number>(); }
+        const lists: Array<readonly ColumnTarget[] | undefined> = parsed.type === 'InsertStatement'
+          ? [parsed.columnTargets, ...[...(parsed.multi?.clauses.flatMap(clause => clause.targets) ?? []), ...(parsed.multi?.otherwise ?? [])].map(target => target.columnTargets)]
+          : parsed.type === 'MergeStatement' ? [parsed.whenNotMatched?.columnTargets] : [];
+        return new Set(lists.flatMap(list => list ?? []).map(target => target.columnOffset));
       },
       collectionType: (name: string) => {
         const [first, second] = name.toUpperCase().split('.');

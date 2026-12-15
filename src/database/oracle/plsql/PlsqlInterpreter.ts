@@ -67,6 +67,7 @@ function splitTopLevel(text: string): string[] {
 
 export class PlsqlInterpreter {
   private readonly openLobs = new Set<string>();
+  private readonly columnListOffsets = new Map<string, ReadonlySet<number>>();
   private host: PlsqlHost;
   private readonly sqlFunctions = createDefaultSqlFunctionRegistry();
   private sqlcode = 0;
@@ -1857,6 +1858,11 @@ export class PlsqlInterpreter {
 
   private interpolateBinds(sql: string, scope: Scope): string {
     const columns = this.host.statementColumns?.(sql);
+    let listed = this.columnListOffsets.get(sql);
+    if (listed === undefined) {
+      listed = this.host.columnListOffsets?.(sql) ?? new Set<number>();
+      this.columnListOffsets.set(sql, listed);
+    }
     let out = '';
     let i = 0;
     const n = sql.length;
@@ -1892,7 +1898,7 @@ export class PlsqlInterpreter {
         const isQualifier = sql[k] === '.';
         const isCall = sql[k] === '(';
         const slot = scope.findSlot(name);
-        if (slot && !isQualifier && !isCall && !this.isSqlKeyword(name) && columns?.has(name.toUpperCase()) !== true) {
+        if (slot && !isQualifier && !isCall && !listed.has(i) && !this.isSqlKeyword(name) && columns?.has(name.toUpperCase()) !== true) {
           out += this.toSqlLiteral(slot.value);
           i = j;
           continue;

@@ -1,0 +1,91 @@
+insert into t88 (n, s, s) values (8, 'k', 'j')
+                    *
+ERROR at line 1:
+ORA-00957: duplicate column name
+Help: https://docs.oracle.com/error-help/db/ora-00957/
+
+
+insert into t88 (t88.n, t88.n) values (8, 'k')
+                     *
+ERROR at line 1:
+ORA-00957: duplicate column name
+Help: https://docs.oracle.com/error-help/db/ora-00957/
+
+
+insert into t88 (m, t88.n, t88.n) values (1, 8, 9)
+                        *
+ERROR at line 1:
+ORA-00957: duplicate column name
+Help: https://docs.oracle.com/error-help/db/ora-00957/
+
+
+insert into t88 (sys.t88.m, n, n) values (1, 8, 9)
+                            *
+ERROR at line 1:
+ORA-00957: duplicate column name
+Help: https://docs.oracle.com/error-help/db/ora-00957/
+
+
+insert into t88 t (t.m, n, n) values (1, 8, 9)
+                        *
+ERROR at line 1:
+ORA-00957: duplicate column name
+Help: https://docs.oracle.com/error-help/db/ora-00957/
+
+
+insert into t88 (   m, s, s) values (1, 'k', 'j')
+                       *
+ERROR at line 1:
+ORA-00957: duplicate column name
+Help: https://docs.oracle.com/error-help/db/ora-00957/
+
+
+insert into t88 (n, t88.n) values (8, 'k')
+                                      *
+ERROR at line 1:
+ORA-01722: unable to convert string value containing 'k' to a number:
+ORA-03302: (ORA-01722 details) invalid string value: k
+Help: https://docs.oracle.com/error-help/db/ora-01722/
+
+
+merge into t88 d using dual on (d.n = 1) when not matched then insert (m, n, n) values (1, 2, 3)
+                                                                          *
+ERROR at line 1:
+ORA-00957: duplicate column name
+Help: https://docs.oracle.com/error-help/db/ora-00957/
+
+
+merge into t88 d using dual on (d.n = 1) when not matched then insert (d.m, n, n) values (1, 2, 3)
+                                                                            *
+ERROR at line 1:
+ORA-00957: duplicate column name
+Help: https://docs.oracle.com/error-help/db/ora-00957/
+
+
+insert all into t88 (m, n, n) values (1, 8, 9) select 1 from dual
+                        *
+ERROR at line 1:
+ORA-00957: duplicate column name
+Help: https://docs.oracle.com/error-help/db/ora-00957/
+
+
+insert all into t88 (t88.m, n, n) values (1, 8, 9) select 1 from dual
+                            *
+ERROR at line 1:
+ORA-00957: duplicate column name
+Help: https://docs.oracle.com/error-help/db/ora-00957/
+
+
+insert all into t88 (n, t88.n) values (8, 'k') select 1 from dual
+                                          *
+ERROR at line 1:
+ORA-01722: unable to convert string value containing 'k' to a number:
+ORA-03302: (ORA-01722 details) invalid string value: k
+Help: https://docs.oracle.com/error-help/db/ora-01722/
+
+
+
+         N S                   M
+---------- ---------- ----------
+         2
+         8 k

@@ -346,6 +346,26 @@ laisse le bloc en SQL_ID pendant toute son execution, PREV vide, et range les in
 **Pourquoi ce n'est pas ferme** : il faut distinguer le SQL qu'un bloc emet (profondeur 1, curseur de session) du SQL recursif
 interne (vues, dictionnaire), et porter la normalisation du texte que PL/SQL envoie, qui change les SQL_ID ; tache suivante (#88).
 
+### [oracle] MERGE dans un bloc PL/SQL : une variable homonyme d'une colonne de la cible
+**Mesure** (23.26, capture `mscope.sql` du carnet de la session #88) : avec `n number := 7; s varchar2(10) := 'b'`,
+`merge into t88 d using dual on (n = 1) when matched then update set s = s || 'x'` lit `n` et `s` comme les colonnes de la
+cible (la ligne N=1 passe de `a` a `ax`), et `when not matched then insert (n, s) values (5, s)` refuse le bloc a la
+compilation : `PL/SQL: ORA-38101: Invalid column in the INSERT VALUES Clause: "D"."S"` sous `ORA-06550: line 4, column 3:`.
+Le simulateur remplace `n` et `s` par les valeurs des variables dans ON, SET et VALUES (ORA-00900 pour le premier bloc,
+insertion de `b` pour le second). La liste de colonnes de l'INSERT, elle, est protegee (#88a).
+**Pourquoi ce n'est pas ferme** : `statementColumns` donne une portee unique a toute l'instruction ; ajouter les colonnes de la
+cible ferait lire comme colonnes les variables de la sous-requete USING, ou la cible n'est pas visible (la capture
+`columns.sql` le mesure : `using (select n + 10 as k from dual)` lit la variable). Il faut une resolution des noms par portee,
+sur l'arbre de l'instruction plutot que sur son texte.
+
+### [oracle] INSERT multi-tables : caret d'une valeur qui ne rentre pas
+**Mesure** (23.26, capture `multi.sql` du carnet de la session #88) : `insert all into t88 (s, n) values ('xxxxxxxxxxxxxxx', 1)
+select 1 from dual` marque ORA-12899 sous la valeur (colonne 35), de meme sans liste de colonnes, dans la deuxieme clause INTO
+d'une instruction qui en a deux, et pour ORA-01400 ; le simulateur marque la colonne 0.
+**Pourquoi ce n'est pas ferme** : chaque clause INTO est rejouee comme un INSERT synthetique dont les valeurs sont des
+litteraux sans position, et `ErrorPosition` ne sait pas, a partir du texte, quelle clause a echoue quand la meme table
+revient deux fois ; il faut que l'executeur positionne lui-meme l'erreur sur l'expression de la clause en cours.
+
 ### [oracle] fonction stockee qualifiee par son schema et appelee sans parentheses dans une requete
 **Mesure** (23.26, captures `names.sql` / `rights2.sql` du carnet de la session #86) : `select c##t86a.f from dual` renvoie
 la valeur de la fonction (7) pour SYS comme pour un utilisateur qui a EXECUTE ; sans EXECUTE, `ORA-00904: "C##T86A"."F":
