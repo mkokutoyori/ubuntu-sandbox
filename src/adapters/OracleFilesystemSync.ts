@@ -52,7 +52,7 @@ export interface OracleFilesystemSyncCtx {
  */
 interface FsEquipment {
   writeFileFromEditor(path: string, content: string): void;
-  installSystemFile?: (path: string, content: string, uid?: number, gid?: number) => boolean;
+  installSystemFile?: (path: string, content: string, uid?: number, gid?: number, mode?: number) => boolean;
   appendSystemFile?: (path: string, content: string, uid?: number, gid?: number) => boolean;
   deleteFileFromEditor?: (path: string) => boolean;
   registerProcess?: (pid: number, user: string, cmd: string) => void;
@@ -101,12 +101,16 @@ function appendAsOracle(dev: FsEquipment, path: string, content: string): boolea
 
 const HEALTH_CHECK_INTERVAL_MS = 60000;
 
-function writeAsOracle(dev: FsEquipment, path: string, content: string): boolean {
+const ARCHIVED_LOG_MODE = 0o640;
+
+function writeAsOracle(dev: FsEquipment, path: string, content: string, mode?: number): boolean {
   if (!dev.installSystemFile) {
     dev.writeFileFromEditor(path, content);
     return true;
   }
-  return path.startsWith('/u01') ? dev.installSystemFile(path, content, ORACLE_OS_UID, ORACLE_OS_GID) : dev.installSystemFile(path, content);
+  return path.startsWith('/u01')
+    ? dev.installSystemFile(path, content, ORACLE_OS_UID, ORACLE_OS_GID, mode)
+    : dev.installSystemFile(path, content, 0, 0, mode);
 }
 
 export class OracleFilesystemSync {
@@ -409,6 +413,7 @@ export class OracleFilesystemSync {
             `[ORACLE ARCHIVED REDO LOG - sequence ${e.payload.sequence}]`,
             { datafiles: this.segmentImages(e.payload.deviceId), scn: e.payload.scn },
           ) + renderRedoStream(e.payload.redo as readonly RedoRecord[]),
+          ARCHIVED_LOG_MODE,
         );
         const instance = this.ctx.resolveDatabase(e.payload.deviceId)?.instance;
         if (instance === undefined) return;

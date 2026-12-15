@@ -29,6 +29,7 @@ import { DEFAULT_OS_CONTEXT, type OsSecurityContext } from '../security/types';
 import type { AdministrativeRole } from '../security/OracleSession';
 import type { ResultSet, ColumnMeta } from '../../engine/executor/ResultSet';
 import { ORACLE_CONFIG, ORACLE_ERRORS, diagnosticHome, oracleError, oracleErrorCode, sessionTraceFileName } from '../OracleConfig';
+import { archiveLogListDestination, localArchiveDestination } from '../storage/ArchivedLogNaming';
 import { anonymousBlockOfExecute } from '../cursor/cursorLifecycle';
 import { INVALID_LOGON, logonIsMalformed, SqlPlusLoginDialog } from './SqlPlusLoginDialog';
 import { SQLPLUS_COMPATIBILITY, SQLPLUS_COPYRIGHT_LINE, SQLPLUS_RELEASE_LINE, SQLPLUS_RELEASE_NUMBER, SQLPLUS_VERSION_LINE } from './SqlPlusRelease';
@@ -3283,18 +3284,17 @@ export class SQLPlusSession {
 
   private handleArchiveLogList(): SQLPlusResult {
     const inst = this.db.instance;
-    const params = inst.getAllParameters();
-    const dest = params.get('log_archive_dest') ?? params.get('log_archive_dest_1') ?? 'USE_DB_RECOVERY_FILE_DEST';
-    const format = params.get('log_archive_format') ?? 'arch_%t_%s_%r.arc';
+    const destination = localArchiveDestination(inst.getAllParameters(), ORACLE_CONFIG.HOME);
     const groups = inst.getRedoLogGroups();
     const current = groups.find(g => g.status === 'CURRENT') ?? groups[0];
     const currentSeq = current?.sequence ?? 1;
+    const used = groups.map(g => g.sequence).filter(sequence => sequence > 0);
+    const oldest = used.length > 0 ? Math.min(...used) : currentSeq;
     const lines = [
       `Database log mode              ${inst.archiveLogMode ? 'Archive Mode' : 'No Archive Mode'}`,
       `Automatic archival             ${inst.archiveLogMode ? 'Enabled' : 'Disabled'}`,
-      `Archive destination            ${dest}`,
-      `Archive format                 ${format}`,
-      `Oldest online log sequence     ${Math.max(1, currentSeq - groups.length + 1)}`,
+      `Archive destination            ${archiveLogListDestination(destination)}`,
+      `Oldest online log sequence     ${oldest}`,
     ];
     if (inst.archiveLogMode) {
       lines.push(`Next log sequence to archive   ${currentSeq}`);

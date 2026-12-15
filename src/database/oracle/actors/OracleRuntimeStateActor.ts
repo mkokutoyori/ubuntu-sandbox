@@ -182,7 +182,7 @@ export class OracleRuntimeStateActor {
       })),
 
       this.bus.subscribe('oracle.archive-log.created', scoped<{
-        deviceId: string; sequence: number; path: string; scn?: number;
+        deviceId: string; sequence: number; path: string; scn?: number; resetlogsId: number;
       }>((p) => {
         const recid = this.state.archivedLogs.length + 1;
         const now = hostNowMs();
@@ -193,6 +193,7 @@ export class OracleRuntimeStateActor {
           name: p.path,
           sequence: p.sequence,
           thread: 1,
+          resetlogsId: p.resetlogsId,
           firstScn: previous ? previous.nextScn : Math.max(1, nextScn - 1),
           nextScn,
           firstTime: now - 60_000,

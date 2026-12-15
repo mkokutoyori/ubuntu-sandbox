@@ -151,7 +151,7 @@ describe('NOLOGGING rend un fichier irrecuperable', () => {
     lab.sql(srv, 'INSERT INTO t_log VALUES (1);');
     lab.sql(srv, 'COMMIT;');
     lab.sql(srv, 'ALTER SYSTEM SWITCH LOGFILE;');
-    const arc = sh(srv, 'cat $(ls /u01/app/oracle/archivelog/*.arc | head -1)');
+    const arc = sh(srv, 'cat $(ls /u01/app/oracle/archivelog/*.dbf | head -1)');
     expect(arc).toContain('ORACLE ARCHIVED REDO LOG');
     expect(arc.toUpperCase()).toContain('T_LOG');
   });

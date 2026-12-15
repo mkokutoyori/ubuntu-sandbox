@@ -710,7 +710,6 @@ undo_management          = AUTO
 undo_tablespace          = UNDOTBS1
 undo_retention           = 900
 log_archive_dest_1       = 'LOCATION=${oracleBase}/archivelog'
-log_archive_format       = 'arch_%t_%s_%r.arc'
 db_recovery_file_dest    = '${ORACLE_CONFIG.FRA}'
 db_recovery_file_dest_size = 4G
 audit_file_dest          = '${oracleBase}/admin/${sid}/adump'
@@ -738,7 +737,6 @@ remote_login_passwordfile = EXCLUSIVE
 *.undo_tablespace='UNDOTBS1'
 *.undo_retention=900
 *.log_archive_dest_1='LOCATION=${oracleBase}/archivelog'
-*.log_archive_format='arch_%t_%s_%r.arc'
 *.db_recovery_file_dest='${ORACLE_CONFIG.FRA}'
 *.db_recovery_file_dest_size=4G
 *.audit_file_dest='${oracleBase}/admin/${sid}/adump'

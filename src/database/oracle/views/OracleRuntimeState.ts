@@ -98,6 +98,7 @@ export interface RuntimeArchivedLogRecord {
   name: string;
   sequence: number;
   thread: number;
+  resetlogsId: number;
   firstScn: number;
   nextScn: number;
   firstTime: number;

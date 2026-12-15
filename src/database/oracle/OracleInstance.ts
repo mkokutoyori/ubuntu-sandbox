@@ -8,6 +8,9 @@
 
 import { flattenRowStrings } from '../engine/storage/flattenRowStrings';
 import { KNOWN_PARAMETER_NAMES } from './knownParameterNames';
+import { redoTimestamp } from './time/RedoTimestamp';
+import { archivedLogPath, defaultLogArchiveFormat, logArchiveFormatIsUnique } from './storage/ArchivedLogNaming';
+import { parameterDefinition } from './parameterDefinitions';
 import { DEFAULT_HOST_CLOCK, hostOffsetSpec, hostWallDate, type OracleHostClock, hostNowDate, withHostClock } from './time/OracleHostClock';
 import type { OracleTimeZoneSpec } from './time/OracleTimeZone';
 
@@ -549,7 +552,7 @@ export class OracleInstance {
   ): void {
     this.getBus().publish({
       topic: 'oracle.archive-log.created',
-      payload: { ...this.ref(), sequence, path, scn, redo: [], origin },
+      payload: { ...this.ref(), sequence, path, scn, redo: [], origin, resetlogsId: this.getResetlogsId() },
     });
   }
 
@@ -896,6 +899,9 @@ export class OracleInstance {
     this.atHostTime(() => {
       this._checkpointScn = this.advanceScn();
       this._checkpointTime = hostNowDate();
+      for (const group of this._redoLogGroups) {
+        if (group.status === 'ACTIVE') group.status = 'INACTIVE';
+      }
       this.logAlert(`Completed checkpoint up to RBA, SCN: ${this._checkpointScn}`);
       this.getBus().publish({
         topic: 'oracle.storage.checkpoint-completed',
@@ -1044,6 +1050,9 @@ export class OracleInstance {
         return [ORACLE_ERRORS.ORA_01081];
       }
 
+      const refused = this.readParameterFile();
+      if (refused !== null) return [refused];
+
       this._startupTime = now;
       // STARTUP RESTRICT opens with RESTRICTED SESSION enabled; any other
       // startup begins unrestricted (ALTER SYSTEM can toggle it later).
@@ -1099,8 +1108,12 @@ export class OracleInstance {
   private markOpen(readOnly = false): void {
     this._openReadOnly = readOnly;
     this.transitionTo('OPEN');
-    this._redoLogGroups[0].status = 'CURRENT';
-    if (this._redoLogGroups[0].sequence === 0) this._redoLogGroups[0].sequence = this._redoSequence;
+    if (!this._redoLogGroups.some(g => g.status === 'CURRENT')) {
+      const current = this._redoLogGroups.find(g => g.group === this._currentRedoGroup) ?? this._redoLogGroups[0];
+      this._currentRedoGroup = current.group;
+      current.status = 'CURRENT';
+      if (current.sequence === 0) current.sequence = this._redoSequence;
+    }
     this.performCheckpoint();
     this.logAlert('Database opened');
     this.ensureSchedulerSweep();
@@ -1143,7 +1156,6 @@ export class OracleInstance {
       if (asStandby) {
         this.setDatabaseRole('PHYSICAL STANDBY');
         this._archiveLogMode = true;
-        this._parameters.set('archive_log_mode', 'ENABLED');
         this.logAlert('Physical standby database mounted');
       }
     });
@@ -1185,6 +1197,27 @@ export class OracleInstance {
   get resetlogsRequired(): boolean { return this._resetlogsRequired; }
 
   getIncarnations(): ReadonlyArray<DatabaseIncarnation> { return this._incarnations; }
+
+  getCurrentIncarnation(): DatabaseIncarnation {
+    return this._incarnations[this._incarnations.length - 1];
+  }
+
+  getResetlogsId(): number {
+    return redoTimestamp(hostWallDate(this._hostClock, this.getCurrentIncarnation().resetTime.getTime()));
+  }
+
+  archivedLogPathFor(sequence: number): string {
+    const params = this.getAllParameters();
+    return archivedLogPath(params, {
+      thread: 1, sequence, resetlogsId: this.getResetlogsId(),
+      activationId: this.getActivationId(), dbId: this.getDbId(),
+    }, {
+      oracleHome: ORACLE_CONFIG.HOME,
+      dbUniqueName: params.get('db_unique_name') ?? this.config.sid,
+      at: hostWallDate(this._hostClock),
+      role: this.databaseRole === 'PRIMARY' ? 'PRIMARY_ROLE' : 'STANDBY_ROLE',
+    });
+  }
 
   private registerIncarnation(): void {
     const previous = this._incarnations[this._incarnations.length - 1];
@@ -1240,7 +1273,6 @@ export class OracleInstance {
       this._startupTime = null;
       this._restrictedSession = false;
       this._backgroundProcesses = [];
-      for (const rg of this._redoLogGroups) rg.status = 'UNUSED';
 
       if (this._schedulerSweepActor) {
         this._schedulerSweepActor.stop();
@@ -1420,12 +1452,12 @@ export class OracleInstance {
         },
       });
       if (this._archiveLogMode) {
-        const archivePath = `${ORACLE_CONFIG.BASE}/archivelog/1_${this._redoSequence - 1}_arc.arc`;
+        const archivePath = this.archivedLogPathFor(this._redoSequence - 1);
         this.getBus().publish({
           topic: 'oracle.archive-log.created',
           payload: {
             ...this.ref(), sequence: this._redoSequence - 1, path: archivePath,
-            scn: this.getCurrentScn(), redo: this.drainRedo(), origin: 'SWITCH',
+            scn: this.getCurrentScn(), redo: this.drainRedo(), origin: 'SWITCH', resetlogsId: this.getResetlogsId(),
           },
         });
       }
@@ -1568,8 +1600,7 @@ export class OracleInstance {
 
     // Redo & archiving
     p.set('log_archive_dest_1', `LOCATION=${ORACLE_CONFIG.BASE}/archivelog`);
-    p.set('log_archive_format', 'arch_%t_%s_%r.arc');
-    p.set('archive_log_mode', this._archiveLogMode ? 'ENABLED' : 'DISABLED');
+    p.set('log_archive_format', defaultLogArchiveFormat());
 
     // Recovery
     p.set('db_recovery_file_dest', ORACLE_CONFIG.FRA);
@@ -1649,6 +1680,19 @@ export class OracleInstance {
   }
 
   private _defaultParams: Map<string, string> = new Map();
+
+  private readParameterFile(): string | null {
+    const format = this._spfileParams.get('log_archive_format') || defaultLogArchiveFormat();
+    if (!logArchiveFormatIsUnique(format)) return ORACLE_ERRORS.ORA_19905;
+    const restarted = new Map<string, string>();
+    for (const [name, value] of this._defaultParams) {
+      if (parameterDefinition(name) === undefined) restarted.set(name, value);
+    }
+    for (const [name, value] of this._spfileParams) restarted.set(name, value);
+    this._parameters = restarted;
+    this._modifiedParams.clear();
+    return null;
+  }
 
   private _defaultPermanentTablespace = 'USERS';
   private _defaultTempTablespace = 'TEMP';
@@ -1910,7 +1954,6 @@ export class OracleInstance {
         return ORACLE_ERRORS.ORA_01126;
       }
       this._archiveLogMode = enabled;
-      this._parameters.set('archive_log_mode', enabled ? 'ENABLED' : 'DISABLED');
       this.logAlert(`Archive log mode ${enabled ? 'enabled' : 'disabled'}`);
       return 'Database altered.';
     });

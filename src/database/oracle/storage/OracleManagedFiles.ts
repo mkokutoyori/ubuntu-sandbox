@@ -56,10 +56,25 @@ export function omfDatedDirectory(
   kind: OmfBackupKind,
   at: Date = ZonedDate.in(hostNowMs(), 'UTC'),
 ): string {
+  return datedDirectory(recoveryFileDest, dbUniqueName, OMF_CATEGORY[kind], at);
+}
+
+function datedDirectory(recoveryFileDest: string, dbUniqueName: string, category: string, at: Date): string {
   const pad = (n: number): string => String(n).padStart(2, '0');
   const day = `${at.getFullYear()}_${pad(at.getMonth() + 1)}_${pad(at.getDate())}`;
   const root = recoveryFileDest.replace(/\/+$/, '');
-  return `${root}/${dbUniqueName.toUpperCase()}/${OMF_CATEGORY[kind]}/${day}`;
+  return `${root}/${dbUniqueName.toUpperCase()}/${category}/${day}`;
+}
+
+export function omfArchivedLogPath(
+  recoveryFileDest: string,
+  dbUniqueName: string,
+  thread: number,
+  sequence: number,
+  at: Date = ZonedDate.in(hostNowMs(), 'UTC'),
+  unique: string = omfUniqueString(),
+): string {
+  return `${datedDirectory(recoveryFileDest, dbUniqueName, 'archivelog', at)}/o1_mf_${thread}_${sequence}_${unique}_.arc`;
 }
 
 export function omfBackupPiecePath(

@@ -93,8 +93,8 @@ describe('le transport du redo', () => {
   it('le journal archive arrive sur le disque de la standby', () => {
     const { prod, dr } = primaireVersDr();
     lab.sql(prod, 'ALTER SYSTEM SWITCH LOGFILE;');
-    expect(listeArc(prod)).toContain('1_1_arc.arc');
-    expect(listeArc(dr)).toContain('1_1_arc.arc');
+    expect(listeArc(prod)).toMatch(/\b1_1_\d+\.dbf\b/);
+    expect(listeArc(dr)).toMatch(/\b1_1_\d+\.dbf\b/);
   });
 
   it('le corps recu est CELUI du primaire, octet pour octet', () => {
@@ -103,7 +103,7 @@ describe('le transport du redo', () => {
     lab.sql(prod, 'INSERT INTO marqueur_dg VALUES (1);');
     lab.sql(prod, 'COMMIT;');
     lab.sql(prod, 'ALTER SYSTEM SWITCH LOGFILE;');
-    const cote = (s: LinuxServer) => sh(s, `cat ${ARC_DIR}/1_1_arc.arc`);
+    const cote = (s: LinuxServer) => sh(s, `cat ${ARC_DIR}/1_1_*.dbf`);
     expect(cote(dr)).toBe(cote(prod));
     expect(cote(dr).toUpperCase()).toContain('MARQUEUR_DG');
   });
@@ -112,7 +112,7 @@ describe('le transport du redo', () => {
     const { prod, dr } = primaireVersDr();
     lab.sql(prod, 'ALTER SYSTEM SWITCH LOGFILE;');
     expect(lab.sql(dr, 'SELECT sequence#, name FROM v$archived_log;'))
-      .toMatch(/^\s*1\s+\/u01\S+1_1_arc\.arc/m);
+      .toMatch(/^\s*1\s+\/u01\S+1_1_\d+\.dbf/m);
     expect(sh(dr, 'grep RFS /u01/app/oracle/diag/rdbms/orcl/ORCL/trace/alert_ORCL.log'))
       .toMatch(/RFS: Archived log thread 1 sequence 1/);
   });
@@ -120,15 +120,15 @@ describe('le transport du redo', () => {
   it('TEMOIN DU FIL — pare-feu ferme, rien n arrive et la destination le dit', async () => {
     const { prod, dr } = primaireVersDr();
     lab.sql(prod, 'ALTER SYSTEM SWITCH LOGFILE;');
-    expect(listeArc(dr)).toContain('1_1_arc.arc');
+    expect(listeArc(dr)).toMatch(/\b1_1_\d+\.dbf\b/);
 
     for (const ligne of [
       'config firewall policy', 'edit 1', 'set action deny', 'next', 'end',
     ]) await lab.firewall.executeCommand(ligne);
 
     lab.sql(prod, 'ALTER SYSTEM SWITCH LOGFILE;');
-    expect(listeArc(prod)).toContain('1_2_arc.arc');
-    expect(listeArc(dr)).not.toContain('1_2_arc.arc');
+    expect(listeArc(prod)).toMatch(/\b1_2_\d+\.dbf\b/);
+    expect(listeArc(dr)).not.toMatch(/\b1_2_\d+\.dbf\b/);
     expect(lab.sql(prod, 'SELECT status FROM v$archive_dest WHERE dest_id = 2;'))
       .toContain('ERROR');
   });
@@ -154,7 +154,7 @@ describe('le transport du redo', () => {
   it('DEFER n expedie rien, et le dit', () => {
     const { prod, dr } = primaireVersDr('DEFER');
     lab.sql(prod, 'ALTER SYSTEM SWITCH LOGFILE;');
-    expect(listeArc(dr)).not.toContain('1_1_arc.arc');
+    expect(listeArc(dr)).not.toMatch(/\b1_1_\d+\.dbf\b/);
     expect(lab.sql(prod, 'SELECT status FROM v$archive_dest WHERE dest_id = 2;'))
       .toContain('DEFERRED');
   });
@@ -164,7 +164,7 @@ describe('le transport du redo', () => {
     enArchivelog(prod);
     enArchivelog(dr);
     lab.sql(prod, 'ALTER SYSTEM SWITCH LOGFILE;');
-    expect(listeArc(prod)).toContain('1_1_arc.arc');
+    expect(listeArc(prod)).toMatch(/\b1_1_\d+\.dbf\b/);
     expect(listeArc(dr)).toBe('');
   });
 
@@ -173,6 +173,6 @@ describe('le transport du redo', () => {
     lab.sql(prod, "ALTER SYSTEM SET LOG_ARCHIVE_DEST_3 = 'SERVICE=fantome ASYNC';");
     lab.sql(prod, 'ALTER SYSTEM SET LOG_ARCHIVE_DEST_STATE_3 = ENABLE;');
     lab.sql(prod, 'ALTER SYSTEM SWITCH LOGFILE;');
-    expect(listeArc(prod)).toContain('1_1_arc.arc');
+    expect(listeArc(prod)).toMatch(/\b1_1_\d+\.dbf\b/);
   });
 });

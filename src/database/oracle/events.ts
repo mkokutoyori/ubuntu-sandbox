@@ -77,6 +77,7 @@ export interface OracleArchiveLogCreatedPayload extends OracleDeviceRef {
   path: string;
   scn: number;
   redo: readonly unknown[];
+  resetlogsId: number;
   /** SWITCH : l'instance l'a genere. CATALOG / RFS : elle l'a seulement enregistre. */
   origin?: 'SWITCH' | 'CATALOG' | 'RFS';
 }

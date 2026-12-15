@@ -634,9 +634,6 @@ export class LinuxRmanContext implements IRmanOracleContext {
         firstScn: l.firstScn, nextScn: l.nextScn, firstTime: l.firstTime, nextTime: l.nextTime, recid: l.recid, expired: l.expired, unavailable: l.unavailable,
       }));
     }
-    const onDisk = this.vfs.listFilesRecursively?.(ORACLE_CONFIG.ARCHIVELOG_DIR)
-      ?.filter(p => p.endsWith('.arc')).sort() ?? [];
-    if (onDisk.length > 0) return onDisk.map((p, i) => archivedLogFromPath(p, i));
     if (this._oracle) return [];
     const sid = this.dbName;
     return [1, 2, 3].map((seq, i) => archivedLogFromPath(

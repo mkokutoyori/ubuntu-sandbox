@@ -48,7 +48,6 @@ export const PARAMETER_DESCRIPTIONS: Record<string, string> = {
   dispatchers: 'Specifications of dispatchers',
   parallel_max_servers: 'Max number of parallel execution servers',
   parallel_min_servers: 'Min number of parallel execution servers',
-  archive_log_mode: 'Archive log mode',
   java_pool_size: 'Size of Java pool in bytes',
   large_pool_size: 'Size of large pool in bytes',
   db_files: 'Max allowable number of database files',
@@ -65,7 +64,7 @@ export const PARAMETER_VALUE_LENGTH = 4000;
 const STRING_VALUED_PARAMETERS: ReadonlySet<string> = new Set(['nls_nchar_conv_excp']);
 
 export function paramType(value: string, name?: string): number {
-  const defined = name === undefined ? undefined : PARAMETER_DEFINITIONS.find(definition => definition.name === name);
+  const defined = name === undefined ? undefined : parameterDefinition(name);
   if (defined !== undefined) return defined.type;
   if (name !== undefined && STRING_VALUED_PARAMETERS.has(name)) return 2;
   if (value === 'TRUE' || value === 'FALSE') return 1;
@@ -78,7 +77,7 @@ import type { ResultSet } from '../../engine/executor/ResultSet';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber } from '../../engine/catalog/DataType';
 import type { OracleInstance } from '../OracleInstance';
-import { PARAMETER_DEFINITIONS } from '../parameterDefinitions';
+import { PARAMETER_DEFINITIONS, parameterDefinition } from '../parameterDefinitions';
 
 export const NON_PARAMETER_SETTINGS: readonly string[] = ['nls_characterset', 'nls_nchar_characterset'];
 
@@ -136,7 +135,7 @@ export function buildVParameter(instance: OracleInstance, sessionValues: Readonl
 }
 
 export function isSessionModifiable(name: string): boolean {
-  return PARAMETER_DEFINITIONS.find(definition => definition.name === name)?.sessionModifiable ?? false;
+  return parameterDefinition(name)?.sessionModifiable ?? false;
 }
 
 const SIZE_UNITS: Readonly<Record<string, number>> = { K: 1024, M: 1024 ** 2, G: 1024 ** 3, T: 1024 ** 4 };
@@ -147,7 +146,7 @@ export function parameterBytes(value: string): string {
 }
 
 export function parameterDisplay(name: string, value: string): string {
-  const defined = PARAMETER_DEFINITIONS.find(definition => definition.name === name);
+  const defined = parameterDefinition(name);
   if (defined === undefined || defined.type !== 6 || !/^\d+$/.test(value) || value === '0') return value;
   const bytes = Number(value);
   for (const unit of ['T', 'G', 'M', 'K']) if (bytes % SIZE_UNITS[unit] === 0) return `${bytes / SIZE_UNITS[unit]}${unit}`;

@@ -51,8 +51,8 @@ describe('LIST ARCHIVELOG FROM/UNTIL TIME and LIKE', () => {
   it('LIKE uses the SQL wildcards on the file name', () => {
     const text = session();
     const all = sequences(text('LIST ARCHIVELOG ALL;'));
-    expect(sequences(text("LIST ARCHIVELOG LIKE '%_2_arc%';"))).toEqual([2]);
-    expect(sequences(text("LIST ARCHIVELOG LIKE '%arc%';"))).toEqual(all);
+    expect(sequences(text("LIST ARCHIVELOG LIKE '%/1_2_1%';"))).toEqual([2]);
+    expect(sequences(text("LIST ARCHIVELOG LIKE '%.dbf';"))).toEqual(all);
   });
 });
 

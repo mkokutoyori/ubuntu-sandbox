@@ -121,7 +121,7 @@ export class InstanceAdminExecutor {
 
   executeAlterSystem(stmt: AlterSystemStatement): ResultSet {
     this.deps.privileges.requireSystemPrivilege('ALTER SYSTEM');
-    if (stmt.action === 'SET' && stmt.parameter && stmt.value) {
+    if (stmt.action === 'SET' && stmt.parameter && stmt.value !== undefined) {
       const scope = stmt.scope as 'MEMORY' | 'SPFILE' | 'BOTH' | undefined;
       if (isStaticParameter(stmt.parameter) && scope !== 'SPFILE') {
         if (stmt.parameter.toLowerCase() === 'processes') throw new OracleError(2097, `${ORACLE_ERRORS.ORA_02097.replace(/^ORA-\d+: /, '')}\n${ORACLE_ERRORS.ORA_02095}`);
