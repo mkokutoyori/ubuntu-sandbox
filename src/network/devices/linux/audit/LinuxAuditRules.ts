@@ -9,6 +9,7 @@ import {
   type AuditEvent, type DecodedRule,
 } from './AuditRuleMatcher';
 import { compileRules } from './tools/AugenrulesTool';
+import { SHIPPED_STUB_CONTENT } from '../service/CriticalFiles';
 import { K } from './tools/AuditKernelConstants';
 import { msgTypeToName, nameToMsgType, type RuleData } from './tools/AuditctlLib';
 import { x86SyscallNumber } from './tools/AuditSyscallTables';
@@ -97,7 +98,7 @@ export class LinuxAuditRules {
       this.vfs.writeFile('/etc/audit/plugins.d/af_unix.conf', SHIPPED_AUDISP_AF_UNIX_CONF, 0, 0, 0o137);
     }
     for (const program of ['audisp-syslog', 'audisp-af_unix']) {
-      if (!this.vfs.exists(`/usr/sbin/${program}`)) this.vfs.createFileAt(`/usr/sbin/${program}`, '#!/bin/sh\n', 0o755, 0, 0);
+      if (!this.vfs.exists(`/usr/sbin/${program}`)) this.vfs.createFileAt(`/usr/sbin/${program}`, SHIPPED_STUB_CONTENT, 0o755, 0, 0);
     }
     if (!this.vfs.exists(AUDIT_PATHS.config)) {
       this.vfs.writeFile(AUDIT_PATHS.config, SHIPPED_AUDITD_CONF, 0, 0, 0o137);

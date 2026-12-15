@@ -15,7 +15,7 @@ import type { RedoRecord } from './storage/RedoStream';
 import type { UndoRecord } from './transaction/TransactionManager';
 import type { OracleDatabaseConfig } from '../engine/types/DatabaseConfig';
 import { defaultOracleConfig } from '../engine/types/DatabaseConfig';
-import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, TNS_ERRORS } from './OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS, diagnosticHome, oracleError, parameterFilePath, TNS_ERRORS } from './OracleConfig';
 import { parseSize } from './views/_fileSize';
 import { OracleError } from '../engine/types/DatabaseError';
 import { ListenerControl, BOOT_LISTENER_PID } from './listener/ListenerControl';
@@ -1584,6 +1584,12 @@ export class OracleInstance {
 
     // Diagnostics
     p.set('diagnostic_dest', ORACLE_CONFIG.BASE);
+    p.set('background_dump_dest', `${ORACLE_CONFIG.HOME}/rdbms/log`);
+    p.set('user_dump_dest', `${ORACLE_CONFIG.HOME}/rdbms/log`);
+    p.set('core_dump_dest', `${diagnosticHome(this.config.sid)}/cdump`);
+    p.set('spfile', parameterFilePath('spfile', this.config.sid));
+    p.set('dg_broker_config_file1', `${ORACLE_CONFIG.DBS_DIR}/dr1${this.config.sid}.dat`);
+    p.set('dg_broker_config_file2', `${ORACLE_CONFIG.DBS_DIR}/dr2${this.config.sid}.dat`);
 
     // Compatibility
     p.set('compatible', this.config.compatibleVersion);
@@ -1619,7 +1625,7 @@ export class OracleInstance {
 
     // Networking & dispatchers
     p.set('local_listener', `(ADDRESS=(PROTOCOL=TCP)(HOST=localhost)(PORT=${ORACLE_CONFIG.PORT}))`);
-    p.set('dispatchers', '(PROTOCOL=TCP) (SERVICE=ORCLXDB)');
+    p.set('dispatchers', `(PROTOCOL=TCP) (SERVICE=${this.config.sid}XDB)`);
 
     // Misc
     p.set('db_files', '200');

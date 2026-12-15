@@ -1,0 +1,15 @@
+{
+  "title": "RMAN, de zéro à héros",
+  "subtitle": "Sauvegarder et restaurer une base Oracle pas à pas, avec le Refuge des Quatre Pattes",
+  "byline": "Un tutoriel Ubuntu Sandbox",
+  "footer": "RMAN, de zéro à héros",
+  "coverNote": "Tous les exercices se font dans le simulateur, à partir du lab labs/refuge.json",
+  "emblem": "emblem.svg",
+  "output": "rman-de-zero-a-heros.pdf",
+  "chapters": [
+    "rendu/00-avant-propos.md",
+    "rendu/01-pourquoi-sauvegarder.md",
+    "rendu/02-le-laboratoire.md",
+    "rendu/03-oracle-sous-le-capot.md"
+  ]
+}

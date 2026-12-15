@@ -57,6 +57,9 @@ export const PARAMETER_DESCRIPTIONS: Record<string, string> = {
 };
 
 export const PARAMETER_TYPE_NAMES: Readonly<Record<number, string>> = { 1: 'boolean', 2: 'string', 3: 'integer', 4: 'file', 6: 'big integer' };
+export const PARAMETER_TYPE_NAME_LENGTH = Math.max(...Object.values(PARAMETER_TYPE_NAMES).map(typeName => typeName.length));
+export const PARAMETER_NAME_LENGTH = 80;
+export const PARAMETER_VALUE_LENGTH = 4000;
 
 /** Oracle V$PARAMETER TYPE: 1=Boolean, 2=String, 3=Integer, 6=Big integer. */
 const STRING_VALUED_PARAMETERS: ReadonlySet<string> = new Set(['nls_nchar_conv_excp']);
@@ -93,10 +96,10 @@ export function buildVParameter(instance: OracleInstance, sessionValues: Readonl
   return queryResult(
     [
       { name: 'NUM', dataType: oracleNumber() },
-      { name: 'NAME', dataType: oracleVarchar2(80) },
+      { name: 'NAME', dataType: oracleVarchar2(PARAMETER_NAME_LENGTH) },
       { name: 'TYPE', dataType: oracleNumber() },
-      { name: 'VALUE', dataType: oracleVarchar2(4000) },
-      { name: 'DISPLAY_VALUE', dataType: oracleVarchar2(4000) },
+      { name: 'VALUE', dataType: oracleVarchar2(PARAMETER_VALUE_LENGTH) },
+      { name: 'DISPLAY_VALUE', dataType: oracleVarchar2(PARAMETER_VALUE_LENGTH) },
       { name: 'DEFAULT_VALUE', dataType: oracleVarchar2(255) },
       { name: 'ISDEFAULT', dataType: oracleVarchar2(9) },
       { name: 'ISSES_MODIFIABLE', dataType: oracleVarchar2(5) },
@@ -120,9 +123,10 @@ export function buildVParameter(instance: OracleInstance, sessionValues: Readonl
       const isModified = changed ? (systemScope ? 'MODIFIED' : 'SYSTEM_MOD') : sessionChanged ? 'MODIFIED' : 'FALSE';
       const overridden = changed || sessionChanged;
       const flag = (on: boolean): string => on ? 'TRUE' : 'FALSE';
+      const reported = value === '' ? null : (definition.type === 6 ? parameterBytes(value) : value);
       return [
-        definition.num, name, definition.type, value === '' ? null : (definition.type === 6 ? parameterBytes(value) : value),
-        overridden ? (value === '' ? null : parameterDisplay(name, parameterBytes(value))) : definition.displayValue, definition.defaultValue,
+        definition.num, name, definition.type, reported,
+        overridden || reported !== definition.value ? (reported === null ? null : parameterDisplay(name, reported)) : definition.displayValue, definition.defaultValue,
         flag(definition.isDefault && !changed), flag(definition.sessionModifiable), definition.systemModifiable,
         flag(definition.pdbModifiable), flag(definition.instanceModifiable), isModified, 'FALSE',
         flag(definition.deprecated), flag(definition.basic), definition.description, null, definition.hash, 0,

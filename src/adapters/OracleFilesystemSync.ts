@@ -27,7 +27,7 @@ import type { IEventBus, Unsubscribe } from '@/events/EventBus';
 import type { Equipment } from '@/network/equipment/Equipment';
 import type { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import { getDefaultScheduler, type TimerHandle } from '@/events/Scheduler';
-import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError } from '@/database/oracle/OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS, backgroundProcessCommand, oracleError, parameterFilePath } from '@/database/oracle/OracleConfig';
 import { hostNowMs } from '@/database/oracle/time/OracleHostClock';
 import { parseSize } from '@/database/oracle/views/_fileSize';
 import { renderDatafileImage, parseDatafileImage } from '@/database/oracle/storage/DatafileImage';
@@ -218,7 +218,7 @@ export class OracleFilesystemSync {
         const { deviceId, sid, name, pid } = e.payload;
         const dev = this.dev(deviceId);
         if (!dev?.registerProcess) return;
-        dev.registerProcess(pid, 'oracle', `ora_${name.toLowerCase()}_${sid.toLowerCase()}`);
+        dev.registerProcess(pid, 'oracle', backgroundProcessCommand(name, sid));
       }),
 
       this.bus.subscribe('oracle.instance.background-process-stopped', (e) => {
@@ -604,7 +604,7 @@ export class OracleFilesystemSync {
       const needsQuote = /[a-zA-Z]/.test(value) && !value.startsWith("'");
       lines.push(`*.${name}=${needsQuote ? `'${value}'` : value}`);
     }
-    writeAsOracle(dev, `${ORACLE_CONFIG.HOME}/dbs/spfile${sid}.ora`, lines.join('\n') + '\n');
+    writeAsOracle(dev, parameterFilePath('spfile', sid), lines.join('\n') + '\n');
   }
 
   materializeRestoredStorage(deviceId: string): void {

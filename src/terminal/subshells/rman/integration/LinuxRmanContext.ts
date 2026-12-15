@@ -26,7 +26,7 @@ import type { Equipment } from '@/network';
 import type { RmanError } from '../core/RmanError';
 import type { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import { getOracleDatabase } from '@/terminal/commands/database';
-import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError } from '@/database/oracle/OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, parameterFilePath } from '@/database/oracle/OracleConfig';
 import { ParserError } from '@/database/engine/parser/ParserError';
 import { syntaxErrorMessage } from '@/database/oracle/commands/ErrorPosition';
 import { simulationNowMs } from '@/network/core/SystemClock';
@@ -229,7 +229,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
   }
 
   readSpfile(): string | null {
-    const read = this.vfs.readFile(`${ORACLE_CONFIG.HOME}/dbs/spfile${this.dbName}.ora`);
+    const read = this.vfs.readFile(parameterFilePath('spfile', this.dbName));
     return read.ok ? new TextDecoder().decode(read.value) : null;
   }
 

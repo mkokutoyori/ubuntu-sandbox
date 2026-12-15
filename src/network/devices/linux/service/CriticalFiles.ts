@@ -216,7 +216,13 @@ const COMMAND_AT_PATH: ReadonlyMap<string, string> = new Map(
   Object.entries(STANDARD_BIN_PATHS).map(([name, path]) => [canonicalBinPath(path), name]),
 );
 
-const SHIPPED_STUB_CONTENTS: ReadonlySet<string> = new Set(['#!/bin/sh\n']);
+export const SHIPPED_STUB_CONTENT = '#!/bin/sh\n';
+
+const SHIPPED_STUB_CONTENTS: ReadonlySet<string> = new Set([SHIPPED_STUB_CONTENT]);
+
+export function binaryStubContent(command: string): string {
+  return `#!/bin/bash\n# ${command} binary stub\n`;
+}
 
 export function shippedCommandAt(path: string, content: string | null): string | null {
   if (content === null) return null;

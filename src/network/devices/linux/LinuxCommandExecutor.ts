@@ -161,6 +161,7 @@ import type { InterruptToken } from '@/bash/interpreter/BashInterpreter';
 import { runScript, runScriptAsync, runScriptContent, runScriptContentAsync, type ScriptResult } from '@/bash/runtime/ScriptRunner';
 import { parentShellOptions, seedWithShellOnly } from '@/bash/runtime/Environment';
 import { DEBUGGER_START_FILE, DEFAULT_PRIMARY_PROMPT, invocationVariables, isPosixInvocation, parseShellInvocation, stringDumpOf, type ShellInvocation, type ShellProgram } from '@/bash/runtime/ShellInvocation';
+import { loginDefsEnvironment } from './iam/fs/LoginDefs';
 import { dumpTranslatableStrings, type StringDump } from '@/bash/parser/TranslatableStrings';
 import { functionDefinition } from '@/bash/interpreter/Unparse';
 import type { BashInterpreter } from '@/bash/interpreter/BashInterpreter';
@@ -212,7 +213,7 @@ import { vfsAuditdConfigFs } from './audit/daemon/VfsAuditdConfigFs';
 import { Interpreter } from './audit/tools/AuditInterpret';
 import { hostClock } from './audit/tools/AuditHostClock';
 import {
-  STANDARD_BIN_PATHS, resolveExePath, checkCommandDependencies, canonicalBinPath, shippedCommandAt,
+  STANDARD_BIN_PATHS, resolveExePath, checkCommandDependencies, canonicalBinPath, shippedCommandAt, SHIPPED_STUB_CONTENT,
 } from './service/CriticalFiles';
 import { PortsFilesystem } from './ports/PortsFilesystem';
 import { STANDALONE_KERNEL_IP_FACTS, type KernelIpFacts, type KernelIpFactsSource } from './LinuxIpv4Settings';
@@ -427,6 +428,9 @@ const KNOWN_LINUX_COMMANDS: readonly string[] = [
 
 const SU_TTY_NAME = 'pts/0';
 const SU_TTY = `/dev/${SU_TTY_NAME}`;
+const SU_DEFAULT_PATH = '/usr/local/bin:/bin:/usr/bin';
+const SU_DEFAULT_ROOT_PATH = '/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin';
+const SHELL_MAINTAINED_VARIABLES: ReadonlySet<string> = new Set(['PWD', 'OLDPWD', 'SHLVL', '_', 'UID', 'EUID']);
 const SUDO_FLAG_LETTERS = /^-[nSEkbiHvPs]+$/;
 
 function parseSudoLead(args: readonly string[]): {
@@ -4415,13 +4419,17 @@ export class LinuxCommandExecutor {
     this.ttyDevice = b.ttyDevice;
   }
 
-  executeChild(input: string, stdin?: string): { output: string; status: number } {
+  private executeRaw(input: string): { output: string; status: number } {
     this.lastRawOutput = null;
+    const text = this.execute(input);
+    return { output: this.lastRawOutput ?? text, status: this.lastExitCode };
+  }
+
+  executeChild(input: string, stdin?: string): { output: string; status: number } {
     this.execInput = stdin;
     this.childShellRunning = true;
     try {
-      const text = this.execute(input);
-      return { output: this.lastRawOutput ?? text, status: this.lastExitCode };
+      return this.executeRaw(input);
     } finally {
       this.execInput = undefined;
       this.childShellRunning = false;
@@ -5175,7 +5183,7 @@ export class LinuxCommandExecutor {
     return { variables, output: warning, stderr: warning };
   }
 
-  private sourceStartupFile(program: ShellProgram, path: string, variables: Record<string, string>): { variables: Record<string, string>; output: string; stderr: string } | null {
+  private sourceStartupFile(program: ShellProgram, path: string, variables: Record<string, string>): { variables: Record<string, string>; output: string; stderr: string; exported: readonly string[] | null } | null {
     if (!this.vfs.exists(path)) return null;
     const result = runScriptContent(
       `. ${quoteShellWord(path)}`, program, [],
@@ -5184,7 +5192,7 @@ export class LinuxCommandExecutor {
       { pid: this.currentBashPid(), ppid: this.shellPpid, initialExitCode: 0 },
       this.aliases, this.functions,
     );
-    return { variables: result.env ?? variables, output: result.output, stderr: result.stderr ?? '' };
+    return { variables: result.env ?? variables, output: result.output, stderr: result.stderr ?? '', exported: result.exported ?? null };
   }
 
   private static withPreamble(preamble: { readonly output: string; readonly stderr: string }, result: ScriptResult): ScriptResult {
@@ -5271,6 +5279,13 @@ export class LinuxCommandExecutor {
       runScriptAsync(this.ctx(), cmd, args, bridge, this.aliases, this.functions, 'direct', identity, this.buildIOContext(), { ...this.commandEnvironment() }));
   }
 
+  private unexecutableShippedBinary(command: string): { output: string; exitCode: number } | null {
+    if (!command.startsWith('/') || this.userMgr.currentUid === 0) return null;
+    const path = this.vfs.normalizePath(command, this.cwd);
+    if (shippedCommandAt(path, this.vfs.readFile(path)) === null || this.path(path).canExecute()) return null;
+    return { output: `${command}: Permission denied`, exitCode: 126 };
+  }
+
   private shippedBinaryInvocation(argv: string[]): string[] {
     if (!argv[0].startsWith('/')) return argv;
     const path = this.vfs.normalizePath(argv[0], this.cwd);
@@ -5303,6 +5318,8 @@ export class LinuxCommandExecutor {
       this.cwdSetByDispatch = env['PWD'];
     }
     if (argv.length === 0) return { output: '', exitCode: 0 };
+    const unexecutable = this.unexecutableShippedBinary(argv[0]);
+    if (unexecutable !== null) return unexecutable;
     argv = this.shippedBinaryInvocation(argv);
     if (background) {
       const fed = interpreterStdin !== undefined && interpreterStdin !== '' && argv[argv.length - 1] === interpreterStdin;
@@ -5926,10 +5943,11 @@ export class LinuxCommandExecutor {
     };
   }
 
-  private runShellStartupFiles(program: ShellProgram, invocation: ShellInvocation, inherited: Record<string, string>, dump: StringDump | null): { variables: Record<string, string>; output: string; stderr: string } {
+  private runShellStartupFiles(program: ShellProgram, invocation: ShellInvocation, inherited: Record<string, string>, dump: StringDump | null): { variables: Record<string, string>; output: string; stderr: string; exported: readonly string[] | null } {
     let variables = invocation.interactive && !inherited.PS1 ? { ...inherited, PS1: DEFAULT_PRIMARY_PROMPT } : inherited;
     let output = '';
     let stderr = '';
+    let exported: readonly string[] | null = null;
     const home = variables.HOME ?? (this.userMgr.currentUid === 0 ? '/root' : `/home/${this.userMgr.currentUser}`);
     const source = (file: string): boolean => {
       const named = file.startsWith('~/') ? `${home}${file.slice(1)}` : file;
@@ -5943,6 +5961,7 @@ export class LinuxCommandExecutor {
       const result = this.sourceStartupFile(program, path, variables);
       if (result === null) return false;
       variables = result.variables;
+      exported = result.exported;
       output += result.output;
       stderr += result.stderr;
       return true;
@@ -5955,7 +5974,7 @@ export class LinuxCommandExecutor {
         source('~/.profile');
       }
       if (invocation.interactive && !privileged && variables.ENV) source(variables.ENV);
-      return { variables, output, stderr };
+      return { variables, output, stderr, exported };
     }
     if (invocation.login && !posix && !invocation.noProfile) {
       source('/etc/profile');
@@ -5963,7 +5982,7 @@ export class LinuxCommandExecutor {
     }
     if (!invocation.interactive) {
       if (!posix && !privileged && variables.BASH_ENV) source(variables.BASH_ENV);
-      return { variables, output, stderr };
+      return { variables, output, stderr, exported };
     }
     if (posix) {
       if (!privileged && variables.ENV) source(variables.ENV);
@@ -5971,7 +5990,7 @@ export class LinuxCommandExecutor {
       source('/etc/bash.bashrc');
       source(invocation.rcFile ?? '~/.bashrc');
     }
-    return { variables, output, stderr };
+    return { variables, output, stderr, exported };
   }
 
   commandEnvironment(): Readonly<Record<string, string>> {
@@ -6035,7 +6054,7 @@ export class LinuxCommandExecutor {
     for (const declared of Object.values(STANDARD_BIN_PATHS)) {
       const path = canonicalBinPath(declared);
       if (!this.vfs.exists(path)) {
-        this.vfs.writeFile(path, '#!/bin/sh\n', 0, 0, 0o022);
+        this.vfs.writeFile(path, SHIPPED_STUB_CONTENT, 0, 0, 0o022);
         this.vfs.chmod(path, 0o755);
       }
     }
@@ -8179,7 +8198,7 @@ export class LinuxCommandExecutor {
    * path (runSuNetworkCommand) so both stay consistent with real su.
    */
   private beginSuSession(
-    targetUser: string, loginShell: boolean, stdin?: string, shell: string | null = null,
+    targetUser: string, loginShell: boolean, stdin?: string, shell: string | null = null, interactive = false,
   ): { ok: true; restore: () => void; messages: string } | { ok: false; result: { output: string; exitCode: number; stderr?: string } } {
     const user = this.userMgr.getUser(targetUser);
     if (!user) return { ok: false, result: { output: `su: user ${targetUser} does not exist`, exitCode: 1 } };
@@ -8233,14 +8252,20 @@ export class LinuxCommandExecutor {
     }
 
     const identityVariables = ['HOME', 'USER', 'LOGNAME', 'SHELL'] as const;
-    const previousEnvironment = identityVariables.map((name) => [name, this.env.get(name)] as const);
+    const callerTerminal = this.environmentOfCommand().TERM;
+    const exportedByCaller = this.exportedByCaller();
+    const previousEnvironment = [...this.env];
+    const previousShellOnly = new Set(this.shellOnlyVariables);
     const targetEnvironment: Record<(typeof identityVariables)[number], string> = { HOME: user.home, USER: user.username, LOGNAME: user.username, SHELL: effectiveShell };
     this.suStack.push({
       ...previous,
       release: () => {
-        for (const [name, value] of previousEnvironment) {
-          if (value === undefined) this.env.delete(name); else this.env.set(name, value);
+        this.env.clear();
+        if (loginShell) {
+          this.shellOnlyVariables.clear();
+          for (const name of previousShellOnly) this.shellOnlyVariables.add(name);
         }
+        for (const [name, value] of previousEnvironment) this.env.set(name, value);
         session.closeSession();
         this.recordPamAccount('USER_END', 'session_close', session, user.username, true);
         this.recordPamAccount('CRED_DISP', 'setcred', session, user.username, true);
@@ -8251,14 +8276,63 @@ export class LinuxCommandExecutor {
     this.userMgr.currentUid = user.uid;
     this.userMgr.currentGid = user.gid;
     this.umask = session.sessionUmask;
-    for (const name of identityVariables) this.env.set(name, targetEnvironment[name]);
-    if (loginShell) this.cwd = user.home;
-
+    if (!loginShell) {
+      for (const [name, value] of exportedByCaller) this.env.set(name, value);
+      for (const name of identityVariables) this.env.set(name, targetEnvironment[name]);
+      return { ok: true, messages, restore: () => { this.popSuFrame(); } };
+    }
+    this.enterLoginEnvironment(user.uid, targetEnvironment, session.transaction.handle.environmentList(), callerTerminal);
+    this.cwd = user.home;
+    const startup = this.runLoginStartupFiles(effectiveShell, interactive);
     return {
       ok: true,
-      messages,
+      messages: messages + startup,
       restore: () => { this.popSuFrame(); },
     };
+  }
+
+  private exportedByCaller(): Array<[string, string]> {
+    if (this._cmdEnv === undefined) return [];
+    const own = this.buildEnvVars(false);
+    return Object.entries(this._cmdEnv).filter(([name, value]) => own[name] !== value && !SHELL_MAINTAINED_VARIABLES.has(name));
+  }
+
+  private enterLoginEnvironment(uid: number, identity: Readonly<Record<'HOME' | 'USER' | 'LOGNAME' | 'SHELL', string>>, pamEnvironment: readonly string[], terminal: string | undefined): void {
+    this.env.clear();
+    this.shellOnlyVariables.clear();
+    if (terminal !== undefined) this.env.set('TERM', terminal);
+    this.env.set('SHELL', identity.SHELL);
+    const loginDefs = this.vfs.readFile('/etc/login.defs');
+    const path = uid !== 0
+      ? loginDefsEnvironment(loginDefs, 'PATH', 'ENV_PATH', SU_DEFAULT_PATH)
+      : loginDefsEnvironment(loginDefs, 'PATH', 'ENV_SUPATH', null) ?? loginDefsEnvironment(loginDefs, 'PATH', 'ENV_ROOTPATH', SU_DEFAULT_ROOT_PATH);
+    if (path !== null) this.env.set('PATH', path);
+    this.env.set('HOME', identity.HOME);
+    this.env.set('USER', identity.USER);
+    this.env.set('LOGNAME', identity.LOGNAME);
+    for (const assignment of pamEnvironment) {
+      const equals = assignment.indexOf('=');
+      if (equals > 0) this.env.set(assignment.slice(0, equals), assignment.slice(equals + 1));
+    }
+  }
+
+  private runLoginStartupFiles(shell: string, interactive: boolean): string {
+    const program: ShellProgram = shell.slice(shell.lastIndexOf('/') + 1) === 'bash' ? 'bash' : 'dash';
+    const outcome = parseShellInvocation(program, program, interactive ? ['-l', '-i'] : ['-l', '-c', ':']);
+    if (outcome.kind === 'exit') return '';
+    const inherited = this.buildEnvVars(false);
+    const loginDirectory = this.cwd;
+    const startup = this.runShellStartupFiles(program, outcome.invocation, invocationVariables(program, inherited, outcome.invocation), null);
+    const directory = startup.variables.PWD;
+    this.cwd = directory !== undefined && this.vfs.resolveInode(directory)?.type === 'directory' ? directory : loginDirectory;
+    const exported = startup.exported === null ? null : new Set(startup.exported);
+    for (const [name, value] of Object.entries(startup.variables)) {
+      if (/^\d+$/.test(name) || ['?', '$', '!', '@', '#', '*', '0', '-', '_', 'PWD', 'OLDPWD', 'PIPESTATUS'].includes(name)) continue;
+      if (value === inherited[name]) continue;
+      if (exported !== null && !exported.has(name)) continue;
+      this.env.set(name, value);
+    }
+    return startup.output;
   }
 
   private popSuFrame(): SuFrame | null {
@@ -8275,19 +8349,19 @@ export class LinuxCommandExecutor {
 
   private handleSu(args: string[], stdin?: string): { output: string; exitCode: number; stderr?: string } {
     const { loginShell, targetUser, command, shell } = LinuxCommandExecutor.parseSuArgs(args);
-    const session = this.beginSuSession(targetUser, loginShell, stdin, shell);
+    const session = this.beginSuSession(targetUser, loginShell, stdin, shell, command === null);
     if (session.ok === false) return session.result;
 
     // `su <user> -c "<command>"` runs a single command as the target user
     // and immediately restores the caller's identity.
     if (command !== null) {
-      let output: string;
+      let ran: { output: string; status: number };
       try {
-        output = this.execute(command);
+        ran = this.executeRaw(command);
       } finally {
         session.restore();
       }
-      return { output: session.messages + output, exitCode: 0 };
+      return { output: session.messages + ran.output, exitCode: ran.status };
     }
 
     return { output: session.messages.replace(/\n+$/, ''), exitCode: 0 };

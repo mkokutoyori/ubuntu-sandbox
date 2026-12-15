@@ -1,0 +1,1729 @@
+{
+  "version": 1,
+  "projectName": "RMAN de zero a heros - Le Refuge",
+  "exportedAt": "2026-12-15T13:09:43.295Z",
+  "devices": [
+    {
+      "id": "1797340181214-1",
+      "type": "switch-generic",
+      "name": "SW-REFUGE",
+      "x": 400,
+      "y": 120,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:01"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:02"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:03"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:04"
+        },
+        {
+          "name": "eth4",
+          "mac": "02:00:00:00:00:05"
+        },
+        {
+          "name": "eth5",
+          "mac": "02:00:00:00:00:06"
+        },
+        {
+          "name": "eth6",
+          "mac": "02:00:00:00:00:07"
+        },
+        {
+          "name": "eth7",
+          "mac": "02:00:00:00:00:08"
+        },
+        {
+          "name": "eth8",
+          "mac": "02:00:00:00:00:09"
+        },
+        {
+          "name": "eth9",
+          "mac": "02:00:00:00:00:0a"
+        },
+        {
+          "name": "eth10",
+          "mac": "02:00:00:00:00:0b"
+        },
+        {
+          "name": "eth11",
+          "mac": "02:00:00:00:00:0c"
+        },
+        {
+          "name": "eth12",
+          "mac": "02:00:00:00:00:0d"
+        },
+        {
+          "name": "eth13",
+          "mac": "02:00:00:00:00:0e"
+        },
+        {
+          "name": "eth14",
+          "mac": "02:00:00:00:00:0f"
+        },
+        {
+          "name": "eth15",
+          "mac": "02:00:00:00:00:10"
+        },
+        {
+          "name": "eth16",
+          "mac": "02:00:00:00:00:11"
+        },
+        {
+          "name": "eth17",
+          "mac": "02:00:00:00:00:12"
+        },
+        {
+          "name": "eth18",
+          "mac": "02:00:00:00:00:13"
+        },
+        {
+          "name": "eth19",
+          "mac": "02:00:00:00:00:14"
+        },
+        {
+          "name": "eth20",
+          "mac": "02:00:00:00:00:15"
+        },
+        {
+          "name": "eth21",
+          "mac": "02:00:00:00:00:16"
+        },
+        {
+          "name": "eth22",
+          "mac": "02:00:00:00:00:17"
+        },
+        {
+          "name": "eth23",
+          "mac": "02:00:00:00:00:18"
+        }
+      ]
+    },
+    {
+      "id": "1797340181214-2",
+      "type": "linux-server",
+      "name": "SRV-ORA",
+      "x": 160,
+      "y": 300,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:19",
+          "ipAddress": "192.168.50.10",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:1a"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:1b"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:1c"
+        },
+        {
+          "name": "lo",
+          "mac": "00:00:00:00:00:00",
+          "mtu": 65536,
+          "ipAddress": "127.0.0.1",
+          "subnetMask": "255.0.0.0"
+        }
+      ],
+      "hostname": "srv-ora",
+      "files": [
+        {
+          "path": "/etc/hostname",
+          "content": "srv-ora\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key.pub",
+          "content": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBFp5MkzbErKiBn5o4cO7UiBmF3MC3+Ap7NNu2/quNtF1BXFFB+KLb0alUiGkE4opLQ5uhBP9U7vVwSP3TXD5Pq8= root@Server1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAaAAAABNlY2RzYS\n1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQRaeTJM2xKyogZ+aOHDu1IgZhdzAt/g\nKezTbtv6rjbRdQVxRQfii29GpVIhpBOKKS0OboQT/VO71cEj901w+T6vAAAAqG4nOpBuJz\nqQAAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBFp5MkzbErKiBn5o\n4cO7UiBmF3MC3+Ap7NNu2/quNtF1BXFFB+KLb0alUiGkE4opLQ5uhBP9U7vVwSP3TXD5Pq\n8AAAAgb8mcFna5l5Y8Mea4GSJaNQdahZPq40theH6ISunuLwcAAAAMcm9vdEBTZXJ2ZXIx\nAQIDBA==\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key.pub",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH7gTyzyiPr9xeqGsaDfkP8/RKVE39m3ooaCn3F0v9HR root@Server1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACB+4E8s8oj6/cXqhrGg35D/P0SlRN/Zt6KGgp9xdL/R0QAAAJDUeGsW1Hhr\nFgAAAAtzc2gtZWQyNTUxOQAAACB+4E8s8oj6/cXqhrGg35D/P0SlRN/Zt6KGgp9xdL/R0Q\nAAAECVbldh15R7HP4TujAZol7T+TcN2kMXPLrgYzNnxgobQn7gTyzyiPr9xeqGsaDfkP8/\nRKVE39m3ooaCn3F0v9HRAAAADHJvb3RAU2VydmVyMQE=\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/hosts",
+          "content": "127.0.0.1\tlocalhost\n127.0.1.1\tSRV-ORA\n\n# The following lines are desirable for IPv6 capable hosts\n::1\tlocalhost ip6-localhost ip6-loopback\n192.168.50.10 srv-ora\n192.168.50.20 srv-sauv\n192.168.50.30 srv-secours\n192.168.50.100 pc-admin\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/fstab",
+          "content": "# /etc/fstab: static file system information.\n#\n# Use 'blkid' to print the universally unique identifier for a\n# device; this may be used with UUID= as a more robust way to name devices\n# that works even if disks are added and removed. See fstab(5).\n#\n# <file system> <mount point>   <type>  <options>       <dump>  <pass>\nUUID=3db8bdbd-ffa1-cca5-0fee-089e920ca5b9 / ext4 relatime,errors=remount-ro 0 1\nUUID=3ab8b904-cfc0-a977-f5c8-f25174905412 /boot ext4 defaults 0 2\nUUID=35b6728e-3b64-c823-cb27-3497109c3770 /u01 ext4 defaults 0 2\nsrv-sauv:/srv/sauvegardes /sauvegardes nfs defaults 0 0\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/machine-id",
+          "content": "622e0d9c2920a59daab5b19f50ecd50c\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/netplan/01-lab.yaml",
+          "content": "network:\n  version: 2\n  ethernets:\n    eth0:\n      dhcp4: false\n      addresses: [192.168.50.10/24]\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/home/oracle/scripts/refuge_schema.sql",
+          "content": "SET ECHO OFF\nCREATE TABLESPACE refuge_data DATAFILE '/u01/app/oracle/oradata/ORCL/refuge01.dbf' SIZE 50M;\nCREATE USER refuge IDENTIFIED BY \"Refuge#2026\" DEFAULT TABLESPACE refuge_data QUOTA UNLIMITED ON refuge_data;\nGRANT CREATE SESSION, CREATE TABLE, CREATE SEQUENCE, CREATE VIEW TO refuge;\nCREATE TABLE refuge.especes (espece_id NUMBER PRIMARY KEY, nom VARCHAR2(15) NOT NULL);\nCREATE TABLE refuge.animaux (animal_id NUMBER PRIMARY KEY, nom VARCHAR2(15) NOT NULL, espece_id NUMBER NOT NULL REFERENCES refuge.especes (espece_id), arrivee DATE NOT NULL, statut VARCHAR2(10) NOT NULL);\nCREATE TABLE refuge.adoptants (adoptant_id NUMBER PRIMARY KEY, nom VARCHAR2(25) NOT NULL, ville VARCHAR2(15));\nCREATE TABLE refuge.adoptions (adoption_id NUMBER PRIMARY KEY, animal_id NUMBER NOT NULL REFERENCES refuge.animaux (animal_id), adoptant_id NUMBER NOT NULL REFERENCES refuge.adoptants (adoptant_id), jour DATE NOT NULL, frais NUMBER(6,2));\nCREATE TABLE refuge.dons (don_id NUMBER PRIMARY KEY, donateur VARCHAR2(25) NOT NULL, montant NUMBER(8,2) NOT NULL, jour DATE NOT NULL);\nEXIT\n",
+          "uid": 54321,
+          "gid": 54321,
+          "mode": 420
+        },
+        {
+          "path": "/home/oracle/scripts/refuge_donnees.sql",
+          "content": "SET ECHO OFF\nINSERT INTO refuge.especes VALUES (1, 'Chien');\nINSERT INTO refuge.especes VALUES (2, 'Chat');\nINSERT INTO refuge.especes VALUES (3, 'Lapin');\nINSERT INTO refuge.especes VALUES (4, 'Furet');\nINSERT INTO refuge.especes VALUES (5, 'Perroquet');\nINSERT INTO refuge.animaux VALUES (1, 'Rex', 1, DATE '2026-01-04', 'ADOPTE');\nINSERT INTO refuge.animaux VALUES (2, 'Minouche', 2, DATE '2026-01-09', 'ADOPTE');\nINSERT INTO refuge.animaux VALUES (3, 'Caramel', 3, DATE '2026-01-15', 'PRESENT');\nINSERT INTO refuge.animaux VALUES (4, 'Filou', 4, DATE '2026-01-21', 'PRESENT');\nINSERT INTO refuge.animaux VALUES (5, 'Coco', 5, DATE '2026-02-02', 'PRESENT');\nINSERT INTO refuge.animaux VALUES (6, 'Pirate', 2, DATE '2026-02-08', 'ADOPTE');\nINSERT INTO refuge.animaux VALUES (7, 'Bella', 1, DATE '2026-02-14', 'PRESENT');\nINSERT INTO refuge.animaux VALUES (8, 'Gribouille', 2, DATE '2026-02-20', 'SOINS');\nINSERT INTO refuge.animaux VALUES (9, 'Noisette', 3, DATE '2026-03-01', 'PRESENT');\nINSERT INTO refuge.animaux VALUES (10, 'Oscar', 1, DATE '2026-03-07', 'ADOPTE');\nINSERT INTO refuge.animaux VALUES (11, 'Plume', 2, DATE '2026-03-12', 'PRESENT');\nINSERT INTO refuge.animaux VALUES (12, 'Tornade', 1, DATE '2026-03-19', 'SOINS');\nINSERT INTO refuge.adoptants VALUES (1, 'Claire Fontaine', 'Rennes');\nINSERT INTO refuge.adoptants VALUES (2, 'Moussa Diallo', 'Nantes');\nINSERT INTO refuge.adoptants VALUES (3, 'Julie Lambert', 'Angers');\nINSERT INTO refuge.adoptants VALUES (4, 'Hugo Leroy', 'Rennes');\nINSERT INTO refuge.adoptions VALUES (1, 1, 1, DATE '2026-02-01', 150);\nINSERT INTO refuge.adoptions VALUES (2, 2, 2, DATE '2026-02-11', 90);\nINSERT INTO refuge.adoptions VALUES (3, 6, 3, DATE '2026-03-02', 90);\nINSERT INTO refuge.adoptions VALUES (4, 10, 4, DATE '2026-03-25', 150);\nINSERT INTO refuge.dons VALUES (1, 'Boulangerie Le Fournil', 200, DATE '2026-01-10');\nINSERT INTO refuge.dons VALUES (2, 'Anonyme', 50, DATE '2026-01-28');\nINSERT INTO refuge.dons VALUES (3, 'Ecole Jules Verne', 120.5, DATE '2026-02-17');\nINSERT INTO refuge.dons VALUES (4, 'Claire Fontaine', 30, DATE '2026-03-03');\nINSERT INTO refuge.dons VALUES (5, 'Mairie de Rennes', 1500, DATE '2026-03-20');\nCOMMIT;\nEXIT\n",
+          "uid": 54321,
+          "gid": 54321,
+          "mode": 420
+        }
+      ],
+      "directories": [
+        {
+          "path": "/home/oracle/scripts",
+          "uid": 54321,
+          "gid": 54321,
+          "mode": 493
+        },
+        {
+          "path": "/home/oracle/logs",
+          "uid": 54321,
+          "gid": 54321,
+          "mode": 493
+        },
+        {
+          "path": "/sauvegardes",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
+        }
+      ],
+      "oracle": {
+        "users": [
+          {
+            "record": {
+              "username": "REFUGE",
+              "userId": 107,
+              "defaultTablespace": "REFUGE_DATA",
+              "temporaryTablespace": "TEMP",
+              "accountStatus": "OPEN",
+              "lockDate": null,
+              "expiryDate": null,
+              "created": "2026-12-15T13:25:41.214Z",
+              "profile": "DEFAULT",
+              "authenticationType": "PASSWORD"
+            },
+            "password": "Refuge#2026"
+          }
+        ],
+        "tablespaces": [
+          {
+            "name": "REFUGE_DATA",
+            "type": "PERMANENT",
+            "status": "ONLINE",
+            "datafiles": [
+              {
+                "path": "/u01/app/oracle/oradata/ORCL/refuge01.dbf",
+                "size": "50M",
+                "autoextend": false
+              }
+            ],
+            "blockSize": 8192,
+            "logging": true,
+            "forceLogging": false,
+            "extentManagement": "LOCAL",
+            "segmentSpaceManagement": "AUTO",
+            "allocationType": "SYSTEM",
+            "bigfile": false,
+            "encrypted": false,
+            "flashbackOn": true,
+            "initialExtent": 65536,
+            "nextExtent": null,
+            "minExtentLength": 65536
+          }
+        ],
+        "dump": {
+          "format": "ORACLE-SIM-DATAPUMP",
+          "version": 1,
+          "mode": "FULL",
+          "exportedAt": "2026-12-15T13:25:41.214Z",
+          "tables": [
+            {
+              "schema": "REFUGE",
+              "name": "ESPECES",
+              "columns": [
+                {
+                  "name": "ESPECE_ID",
+                  "dataType": {
+                    "name": "NUMBER",
+                    "baseType": "NUMERIC",
+                    "nullable": false
+                  },
+                  "ordinalPosition": 0
+                },
+                {
+                  "name": "NOM",
+                  "dataType": {
+                    "name": "VARCHAR2",
+                    "baseType": "VARCHAR",
+                    "precision": 15,
+                    "nullable": false
+                  },
+                  "ordinalPosition": 1
+                }
+              ],
+              "constraints": [
+                {
+                  "name": "SYS_C010042",
+                  "type": "PRIMARY_KEY",
+                  "columns": [
+                    "ESPECE_ID"
+                  ],
+                  "enabled": true,
+                  "validated": true,
+                  "generated": true,
+                  "indexName": "SYS_C010042"
+                },
+                {
+                  "name": "SYS_C010041",
+                  "type": "NOT_NULL",
+                  "columns": [
+                    "NOM"
+                  ],
+                  "enabled": true,
+                  "validated": true,
+                  "generated": true
+                }
+              ],
+              "tablespace": "REFUGE_DATA",
+              "indexes": [
+                {
+                  "name": "SYS_C010042",
+                  "tableName": "ESPECES",
+                  "columns": [
+                    "ESPECE_ID"
+                  ],
+                  "unique": true,
+                  "tablespace": "REFUGE_DATA"
+                }
+              ],
+              "rows": [
+                [
+                  1,
+                  "Chien"
+                ],
+                [
+                  2,
+                  "Chat"
+                ],
+                [
+                  3,
+                  "Lapin"
+                ],
+                [
+                  4,
+                  "Furet"
+                ],
+                [
+                  5,
+                  "Perroquet"
+                ]
+              ]
+            },
+            {
+              "schema": "REFUGE",
+              "name": "ANIMAUX",
+              "columns": [
+                {
+                  "name": "ANIMAL_ID",
+                  "dataType": {
+                    "name": "NUMBER",
+                    "baseType": "NUMERIC",
+                    "nullable": false
+                  },
+                  "ordinalPosition": 0
+                },
+                {
+                  "name": "NOM",
+                  "dataType": {
+                    "name": "VARCHAR2",
+                    "baseType": "VARCHAR",
+                    "precision": 15,
+                    "nullable": false
+                  },
+                  "ordinalPosition": 1
+                },
+                {
+                  "name": "ESPECE_ID",
+                  "dataType": {
+                    "name": "NUMBER",
+                    "baseType": "NUMERIC",
+                    "nullable": false
+                  },
+                  "ordinalPosition": 2
+                },
+                {
+                  "name": "ARRIVEE",
+                  "dataType": {
+                    "name": "DATE",
+                    "baseType": "DATE",
+                    "nullable": false
+                  },
+                  "ordinalPosition": 3
+                },
+                {
+                  "name": "STATUT",
+                  "dataType": {
+                    "name": "VARCHAR2",
+                    "baseType": "VARCHAR",
+                    "precision": 10,
+                    "nullable": false
+                  },
+                  "ordinalPosition": 4
+                }
+              ],
+              "constraints": [
+                {
+                  "name": "SYS_C010047",
+                  "type": "PRIMARY_KEY",
+                  "columns": [
+                    "ANIMAL_ID"
+                  ],
+                  "enabled": true,
+                  "validated": true,
+                  "generated": true,
+                  "indexName": "SYS_C010047"
+                },
+                {
+                  "name": "SYS_C010043",
+                  "type": "NOT_NULL",
+                  "columns": [
+                    "NOM"
+                  ],
+                  "enabled": true,
+                  "validated": true,
+                  "generated": true
+                },
+                {
+                  "name": "SYS_C010044",
+                  "type": "NOT_NULL",
+                  "columns": [
+                    "ESPECE_ID"
+                  ],
+                  "enabled": true,
+                  "validated": true,
+                  "generated": true
+                },
+                {
+                  "name": "SYS_C010048",
+                  "type": "FOREIGN_KEY",
+                  "columns": [
+                    "ESPECE_ID"
+                  ],
+                  "refTable": "ESPECES",
+                  "refColumns": [
+                    "ESPECE_ID"
+                  ],
+                  "enabled": true,
+                  "validated": true,
+                  "generated": true
+                },
+                {
+                  "name": "SYS_C010045",
+                  "type": "NOT_NULL",
+                  "columns": [
+                    "ARRIVEE"
+                  ],
+                  "enabled": true,
+                  "validated": true,
+                  "generated": true
+                },
+                {
+                  "name": "SYS_C010046",
+                  "type": "NOT_NULL",
+                  "columns": [
+                    "STATUT"
+                  ],
+                  "enabled": true,
+                  "validated": true,
+                  "generated": true
+                }
+              ],
+              "tablespace": "REFUGE_DATA",
+              "indexes": [
+                {
+                  "name": "SYS_C010047",
+                  "tableName": "ANIMAUX",
+                  "columns": [
+                    "ANIMAL_ID"
+                  ],
+                  "unique": true,
+                  "tablespace": "REFUGE_DATA"
+                }
+              ],
+              "rows": [
+                [
+                  1,
+                  "Rex",
+                  1,
+                  {
+                    "$date": "2026-01-04T00:00:00.000Z"
+                  },
+                  "ADOPTE"
+                ],
+                [
+                  2,
+                  "Minouche",
+                  2,
+                  {
+                    "$date": "2026-01-09T00:00:00.000Z"
+                  },
+                  "ADOPTE"
+                ],
+                [
+                  3,
+                  "Caramel",
+                  3,
+                  {
+                    "$date": "2026-01-15T00:00:00.000Z"
+                  },
+                  "PRESENT"
+                ],
+                [
+                  4,
+                  "Filou",
+                  4,
+                  {
+                    "$date": "2026-01-21T00:00:00.000Z"
+                  },
+                  "PRESENT"
+                ],
+                [
+                  5,
+                  "Coco",
+                  5,
+                  {
+                    "$date": "2026-02-02T00:00:00.000Z"
+                  },
+                  "PRESENT"
+                ],
+                [
+                  6,
+                  "Pirate",
+                  2,
+                  {
+                    "$date": "2026-02-08T00:00:00.000Z"
+                  },
+                  "ADOPTE"
+                ],
+                [
+                  7,
+                  "Bella",
+                  1,
+                  {
+                    "$date": "2026-02-14T00:00:00.000Z"
+                  },
+                  "PRESENT"
+                ],
+                [
+                  8,
+                  "Gribouille",
+                  2,
+                  {
+                    "$date": "2026-02-20T00:00:00.000Z"
+                  },
+                  "SOINS"
+                ],
+                [
+                  9,
+                  "Noisette",
+                  3,
+                  {
+                    "$date": "2026-03-01T00:00:00.000Z"
+                  },
+                  "PRESENT"
+                ],
+                [
+                  10,
+                  "Oscar",
+                  1,
+                  {
+                    "$date": "2026-03-07T00:00:00.000Z"
+                  },
+                  "ADOPTE"
+                ],
+                [
+                  11,
+                  "Plume",
+                  2,
+                  {
+                    "$date": "2026-03-12T00:00:00.000Z"
+                  },
+                  "PRESENT"
+                ],
+                [
+                  12,
+                  "Tornade",
+                  1,
+                  {
+                    "$date": "2026-03-19T00:00:00.000Z"
+                  },
+                  "SOINS"
+                ]
+              ]
+            },
+            {
+              "schema": "REFUGE",
+              "name": "ADOPTANTS",
+              "columns": [
+                {
+                  "name": "ADOPTANT_ID",
+                  "dataType": {
+                    "name": "NUMBER",
+                    "baseType": "NUMERIC",
+                    "nullable": false
+                  },
+                  "ordinalPosition": 0
+                },
+                {
+                  "name": "NOM",
+                  "dataType": {
+                    "name": "VARCHAR2",
+                    "baseType": "VARCHAR",
+                    "precision": 25,
+                    "nullable": false
+                  },
+                  "ordinalPosition": 1
+                },
+                {
+                  "name": "VILLE",
+                  "dataType": {
+                    "name": "VARCHAR2",
+                    "baseType": "VARCHAR",
+                    "precision": 15,
+                    "nullable": true
+                  },
+                  "ordinalPosition": 2
+                }
+              ],
+              "constraints": [
+                {
+                  "name": "SYS_C010050",
+                  "type": "PRIMARY_KEY",
+                  "columns": [
+                    "ADOPTANT_ID"
+                  ],
+                  "enabled": true,
+                  "validated": true,
+                  "generated": true,
+                  "indexName": "SYS_C010050"
+                },
+                {
+                  "name": "SYS_C010049",
+                  "type": "NOT_NULL",
+                  "columns": [
+                    "NOM"
+                  ],
+                  "enabled": true,
+                  "validated": true,
+                  "generated": true
+                }
+              ],
+              "tablespace": "REFUGE_DATA",
+              "indexes": [
+                {
+                  "name": "SYS_C010050",
+                  "tableName": "ADOPTANTS",
+                  "columns": [
+                    "ADOPTANT_ID"
+                  ],
+                  "unique": true,
+                  "tablespace": "REFUGE_DATA"
+                }
+              ],
+              "rows": [
+                [
+                  1,
+                  "Claire Fontaine",
+                  "Rennes"
+                ],
+                [
+                  2,
+                  "Moussa Diallo",
+                  "Nantes"
+                ],
+                [
+                  3,
+                  "Julie Lambert",
+                  "Angers"
+                ],
+                [
+                  4,
+                  "Hugo Leroy",
+                  "Rennes"
+                ]
+              ]
+            },
+            {
+              "schema": "REFUGE",
+              "name": "ADOPTIONS",
+              "columns": [
+                {
+                  "name": "ADOPTION_ID",
+                  "dataType": {
+                    "name": "NUMBER",
+                    "baseType": "NUMERIC",
+                    "nullable": false
+                  },
+                  "ordinalPosition": 0
+                },
+                {
+                  "name": "ANIMAL_ID",
+                  "dataType": {
+                    "name": "NUMBER",
+                    "baseType": "NUMERIC",
+                    "nullable": false
+                  },
+                  "ordinalPosition": 1
+                },
+                {
+                  "name": "ADOPTANT_ID",
+                  "dataType": {
+                    "name": "NUMBER",
+                    "baseType": "NUMERIC",
+                    "nullable": false
+                  },
+                  "ordinalPosition": 2
+                },
+                {
+                  "name": "JOUR",
+                  "dataType": {
+                    "name": "DATE",
+                    "baseType": "DATE",
+                    "nullable": false
+                  },
+                  "ordinalPosition": 3
+                },
+                {
+                  "name": "FRAIS",
+                  "dataType": {
+                    "name": "NUMBER",
+                    "baseType": "NUMERIC",
+                    "precision": 6,
+                    "scale": 2,
+                    "nullable": true
+                  },
+                  "ordinalPosition": 4
+                }
+              ],
+              "constraints": [
+                {
+                  "name": "SYS_C010054",
+                  "type": "PRIMARY_KEY",
+                  "columns": [
+                    "ADOPTION_ID"
+                  ],
+                  "enabled": true,
+                  "validated": true,
+                  "generated": true,
+                  "indexName": "SYS_C010054"
+                },
+                {
+                  "name": "SYS_C010051",
+                  "type": "NOT_NULL",
+                  "columns": [
+                    "ANIMAL_ID"
+                  ],
+                  "enabled": true,
+                  "validated": true,
+                  "generated": true
+                },
+                {
+                  "name": "SYS_C010055",
+                  "type": "FOREIGN_KEY",
+                  "columns": [
+                    "ANIMAL_ID"
+                  ],
+                  "refTable": "ANIMAUX",
+                  "refColumns": [
+                    "ANIMAL_ID"
+                  ],
+                  "enabled": true,
+                  "validated": true,
+                  "generated": true
+                },
+                {
+                  "name": "SYS_C010052",
+                  "type": "NOT_NULL",
+                  "columns": [
+                    "ADOPTANT_ID"
+                  ],
+                  "enabled": true,
+                  "validated": true,
+                  "generated": true
+                },
+                {
+                  "name": "SYS_C010056",
+                  "type": "FOREIGN_KEY",
+                  "columns": [
+                    "ADOPTANT_ID"
+                  ],
+                  "refTable": "ADOPTANTS",
+                  "refColumns": [
+                    "ADOPTANT_ID"
+                  ],
+                  "enabled": true,
+                  "validated": true,
+                  "generated": true
+                },
+                {
+                  "name": "SYS_C010053",
+                  "type": "NOT_NULL",
+                  "columns": [
+                    "JOUR"
+                  ],
+                  "enabled": true,
+                  "validated": true,
+                  "generated": true
+                }
+              ],
+              "tablespace": "REFUGE_DATA",
+              "indexes": [
+                {
+                  "name": "SYS_C010054",
+                  "tableName": "ADOPTIONS",
+                  "columns": [
+                    "ADOPTION_ID"
+                  ],
+                  "unique": true,
+                  "tablespace": "REFUGE_DATA"
+                }
+              ],
+              "rows": [
+                [
+                  1,
+                  1,
+                  1,
+                  {
+                    "$date": "2026-02-01T00:00:00.000Z"
+                  },
+                  150
+                ],
+                [
+                  2,
+                  2,
+                  2,
+                  {
+                    "$date": "2026-02-11T00:00:00.000Z"
+                  },
+                  90
+                ],
+                [
+                  3,
+                  6,
+                  3,
+                  {
+                    "$date": "2026-03-02T00:00:00.000Z"
+                  },
+                  90
+                ],
+                [
+                  4,
+                  10,
+                  4,
+                  {
+                    "$date": "2026-03-25T00:00:00.000Z"
+                  },
+                  150
+                ]
+              ]
+            },
+            {
+              "schema": "REFUGE",
+              "name": "DONS",
+              "columns": [
+                {
+                  "name": "DON_ID",
+                  "dataType": {
+                    "name": "NUMBER",
+                    "baseType": "NUMERIC",
+                    "nullable": false
+                  },
+                  "ordinalPosition": 0
+                },
+                {
+                  "name": "DONATEUR",
+                  "dataType": {
+                    "name": "VARCHAR2",
+                    "baseType": "VARCHAR",
+                    "precision": 25,
+                    "nullable": false
+                  },
+                  "ordinalPosition": 1
+                },
+                {
+                  "name": "MONTANT",
+                  "dataType": {
+                    "name": "NUMBER",
+                    "baseType": "NUMERIC",
+                    "precision": 8,
+                    "scale": 2,
+                    "nullable": false
+                  },
+                  "ordinalPosition": 2
+                },
+                {
+                  "name": "JOUR",
+                  "dataType": {
+                    "name": "DATE",
+                    "baseType": "DATE",
+                    "nullable": false
+                  },
+                  "ordinalPosition": 3
+                }
+              ],
+              "constraints": [
+                {
+                  "name": "SYS_C010060",
+                  "type": "PRIMARY_KEY",
+                  "columns": [
+                    "DON_ID"
+                  ],
+                  "enabled": true,
+                  "validated": true,
+                  "generated": true,
+                  "indexName": "SYS_C010060"
+                },
+                {
+                  "name": "SYS_C010057",
+                  "type": "NOT_NULL",
+                  "columns": [
+                    "DONATEUR"
+                  ],
+                  "enabled": true,
+                  "validated": true,
+                  "generated": true
+                },
+                {
+                  "name": "SYS_C010058",
+                  "type": "NOT_NULL",
+                  "columns": [
+                    "MONTANT"
+                  ],
+                  "enabled": true,
+                  "validated": true,
+                  "generated": true
+                },
+                {
+                  "name": "SYS_C010059",
+                  "type": "NOT_NULL",
+                  "columns": [
+                    "JOUR"
+                  ],
+                  "enabled": true,
+                  "validated": true,
+                  "generated": true
+                }
+              ],
+              "tablespace": "REFUGE_DATA",
+              "indexes": [
+                {
+                  "name": "SYS_C010060",
+                  "tableName": "DONS",
+                  "columns": [
+                    "DON_ID"
+                  ],
+                  "unique": true,
+                  "tablespace": "REFUGE_DATA"
+                }
+              ],
+              "rows": [
+                [
+                  1,
+                  "Boulangerie Le Fournil",
+                  200,
+                  {
+                    "$date": "2026-01-10T00:00:00.000Z"
+                  }
+                ],
+                [
+                  2,
+                  "Anonyme",
+                  50,
+                  {
+                    "$date": "2026-01-28T00:00:00.000Z"
+                  }
+                ],
+                [
+                  3,
+                  "Ecole Jules Verne",
+                  120.5,
+                  {
+                    "$date": "2026-02-17T00:00:00.000Z"
+                  }
+                ],
+                [
+                  4,
+                  "Claire Fontaine",
+                  30,
+                  {
+                    "$date": "2026-03-03T00:00:00.000Z"
+                  }
+                ],
+                [
+                  5,
+                  "Mairie de Rennes",
+                  1500,
+                  {
+                    "$date": "2026-03-20T00:00:00.000Z"
+                  }
+                ]
+              ]
+            }
+          ],
+          "users": [
+            {
+              "name": "HR",
+              "password": "hr",
+              "defaultTablespace": "USERS",
+              "temporaryTablespace": "TEMP",
+              "profile": "DEFAULT",
+              "sysPrivileges": [
+                "CREATE SESSION",
+                "CREATE TABLE",
+                "CREATE VIEW",
+                "CREATE SEQUENCE",
+                "UNLIMITED TABLESPACE"
+              ],
+              "quotas": []
+            },
+            {
+              "name": "SCOTT",
+              "password": "tiger",
+              "defaultTablespace": "USERS",
+              "temporaryTablespace": "TEMP",
+              "profile": "DEFAULT",
+              "sysPrivileges": [
+                "CREATE SESSION",
+                "CREATE TABLE",
+                "CREATE VIEW",
+                "CREATE SEQUENCE",
+                "UNLIMITED TABLESPACE"
+              ],
+              "quotas": []
+            },
+            {
+              "name": "FCUBSLIVE",
+              "password": "fcubs",
+              "defaultTablespace": "USERS",
+              "temporaryTablespace": "TEMP",
+              "profile": "DEFAULT",
+              "sysPrivileges": [
+                "CREATE SESSION",
+                "CREATE TABLE",
+                "CREATE VIEW",
+                "CREATE SEQUENCE",
+                "UNLIMITED TABLESPACE"
+              ],
+              "quotas": []
+            },
+            {
+              "name": "REFUGE",
+              "password": "Refuge#2026",
+              "defaultTablespace": "REFUGE_DATA",
+              "temporaryTablespace": "TEMP",
+              "profile": "DEFAULT",
+              "sysPrivileges": [
+                "CREATE SESSION",
+                "CREATE TABLE",
+                "CREATE SEQUENCE",
+                "CREATE VIEW"
+              ],
+              "quotas": [
+                {
+                  "tablespace": "REFUGE_DATA",
+                  "maxBytes": -1
+                }
+              ]
+            }
+          ]
+        },
+        "objects": [
+          {
+            "kind": "INDEX",
+            "owner": "REFUGE",
+            "name": "SYS_C010042",
+            "ddl": "  CREATE UNIQUE INDEX \"REFUGE\".\"SYS_C010042\"\n  ON \"REFUGE\".\"ESPECES\" (\"ESPECE_ID\")\n  TABLESPACE \"REFUGE_DATA\";"
+          },
+          {
+            "kind": "INDEX",
+            "owner": "REFUGE",
+            "name": "SYS_C010047",
+            "ddl": "  CREATE UNIQUE INDEX \"REFUGE\".\"SYS_C010047\"\n  ON \"REFUGE\".\"ANIMAUX\" (\"ANIMAL_ID\")\n  TABLESPACE \"REFUGE_DATA\";"
+          },
+          {
+            "kind": "INDEX",
+            "owner": "REFUGE",
+            "name": "SYS_C010050",
+            "ddl": "  CREATE UNIQUE INDEX \"REFUGE\".\"SYS_C010050\"\n  ON \"REFUGE\".\"ADOPTANTS\" (\"ADOPTANT_ID\")\n  TABLESPACE \"REFUGE_DATA\";"
+          },
+          {
+            "kind": "INDEX",
+            "owner": "REFUGE",
+            "name": "SYS_C010054",
+            "ddl": "  CREATE UNIQUE INDEX \"REFUGE\".\"SYS_C010054\"\n  ON \"REFUGE\".\"ADOPTIONS\" (\"ADOPTION_ID\")\n  TABLESPACE \"REFUGE_DATA\";"
+          },
+          {
+            "kind": "INDEX",
+            "owner": "REFUGE",
+            "name": "SYS_C010060",
+            "ddl": "  CREATE UNIQUE INDEX \"REFUGE\".\"SYS_C010060\"\n  ON \"REFUGE\".\"DONS\" (\"DON_ID\")\n  TABLESPACE \"REFUGE_DATA\";"
+          }
+        ],
+        "grants": {
+          "system": {
+            "granted": [
+              {
+                "grantee": "REFUGE",
+                "privilege": "CREATE SESSION",
+                "grantable": false
+              },
+              {
+                "grantee": "REFUGE",
+                "privilege": "CREATE TABLE",
+                "grantable": false
+              },
+              {
+                "grantee": "REFUGE",
+                "privilege": "CREATE SEQUENCE",
+                "grantable": false
+              },
+              {
+                "grantee": "REFUGE",
+                "privilege": "CREATE VIEW",
+                "grantable": false
+              }
+            ],
+            "revoked": []
+          },
+          "table": {
+            "granted": [
+              {
+                "grantee": "PUBLIC",
+                "privilege": "INHERIT PRIVILEGES",
+                "grantable": false,
+                "objectSchema": "SYS",
+                "objectName": "REFUGE",
+                "grantor": "REFUGE"
+              }
+            ],
+            "revoked": []
+          },
+          "role": {
+            "granted": [],
+            "revoked": []
+          },
+          "column": {
+            "granted": [],
+            "revoked": []
+          }
+        }
+      }
+    },
+    {
+      "id": "1797340181214-3",
+      "type": "linux-server",
+      "name": "SRV-SAUV",
+      "x": 330,
+      "y": 300,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:1d",
+          "ipAddress": "192.168.50.20",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:1e"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:1f"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:20"
+        },
+        {
+          "name": "lo",
+          "mac": "00:00:00:00:00:00",
+          "mtu": 65536,
+          "ipAddress": "127.0.0.1",
+          "subnetMask": "255.0.0.0"
+        }
+      ],
+      "hostname": "srv-sauv",
+      "files": [
+        {
+          "path": "/etc/hostname",
+          "content": "srv-sauv\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key.pub",
+          "content": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBCjXHYyXX/nY6RxHJfdtaGx+UOtoMYzbXGD23KTjf5+Q8mxb6b0wAaqTV1xRgLVq7C2TVok0ky2GnRXnEdczvxQ= root@Server2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAaAAAABNlY2RzYS\n1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQQo1x2Ml1/52OkcRyX3bWhsflDraDGM\n21xg9tyk43+fkPJsW+m9MAGqk1dcUYC1auwtk1aJNJMthp0V5xHXM78UAAAAqHIWPYJyFj\n2CAAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBCjXHYyXX/nY6RxH\nJfdtaGx+UOtoMYzbXGD23KTjf5+Q8mxb6b0wAaqTV1xRgLVq7C2TVok0ky2GnRXnEdczvx\nQAAAAgVxLIPE5IIIA18M/wAO9yxNqQAy8XpDymSh460q8S4NYAAAAMcm9vdEBTZXJ2ZXIy\nAQIDBA==\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key.pub",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJHg2kw3iLl7c5YncpyDUjyitN7LFGK+7eewD8TkKgEJ root@Server2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACCR4NpMN4i5e3OWJ3Kcg1I8orTeyxRivu3nsA/E5CoBCQAAAJCbB1TImwdU\nyAAAAAtzc2gtZWQyNTUxOQAAACCR4NpMN4i5e3OWJ3Kcg1I8orTeyxRivu3nsA/E5CoBCQ\nAAAEBl7U/mDljBkzS0avph0LtvoLAnCKaKwtdYfUKrwiFh2pHg2kw3iLl7c5YncpyDUjyi\ntN7LFGK+7eewD8TkKgEJAAAADHJvb3RAU2VydmVyMgE=\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/hosts",
+          "content": "127.0.0.1\tlocalhost\n127.0.1.1\tSRV-SAUV\n\n# The following lines are desirable for IPv6 capable hosts\n::1\tlocalhost ip6-localhost ip6-loopback\n192.168.50.10 srv-ora\n192.168.50.20 srv-sauv\n192.168.50.30 srv-secours\n192.168.50.100 pc-admin\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/passwd",
+          "content": "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nnobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\nalice:x:1000:1000::/home/alice:/bin/bash\nbob:x:1001:1001::/home/bob:/bin/bash\ncarl:x:1002:1002::/home/carl:/bin/bash\ndave:x:1003:1003::/home/dave:/bin/bash\noracle:x:54321:54321::/home/oracle:/bin/bash\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/shadow",
+          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20802:0:99999:7:::\ndaemon:!*:20802:0:99999:7:::\nnobody:!*:20802:0:99999:7:::\nalice:$6$Ub2204alice00000$DwczG0Qyq9foKbpcEFcWJDuAHH0AOmfKwWwTGjqh4Ax.wPHO/sSb4YIMFP7bCAy2Avy7EDvMQ76FHR1SfWIA4.:20802:0:99999:7:::\nbob:$6$Ub2204bob0000000$uPz1b5hhvgoHmTSdWbtnZDMP7IaM5lId/jQXXwTHgjs059Yet6iSuu9.nC75DZNF.G5qqDN.Zm8GGnWmHJ0jS.:20802:0:99999:7:::\ncarl:$6$Ub2204carl000000$6IIKSsnONlXzlQUy7oMKW9w79kQjvDf45lXI/cXNc6FlDIZaQYKIZUKFg29sZ0wX6EAJtjbI7ROXFoNSb.Qri0:20802:0:99999:7:::\ndave:$6$Ub2204dave000000$BJCHPrn3ulqsPjVS8V2pQ5S3WYvwFimY5C8lipmF6Ql8HMSfWN8tcSChdTHQnn8UJHB.UUtULXhvvar.i/GHW/:20802:0:99999:7:::\noracle:!:20802:0:99999:7:::\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 416
+        },
+        {
+          "path": "/etc/group",
+          "content": "root:x:0:\ndaemon:x:1:\nadm:x:4:\nsudo:x:27:alice,bob,carl,dave\nutmp:x:43:\nvideo:x:44:\nplugdev:x:46:\nusers:x:100:\nnogroup:x:65534:\nnobody:x:65534:\nalice:x:1000:\nbob:x:1001:\ncarl:x:1002:\ndave:x:1003:\noinstall:x:54321:\ndba:x:54322:oracle\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/gshadow",
+          "content": "root:!::\ndaemon:!::\nadm:!::\nsudo:!::alice,bob,carl,dave\nutmp:!::\nvideo:!::\nplugdev:!::\nusers:!::\nnogroup:!::\nnobody:!::\nalice:!::\nbob:!::\ncarl:!::\ndave:!::\noinstall:!::\ndba:!::oracle\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 416
+        },
+        {
+          "path": "/etc/subuid",
+          "content": "alice:100000:65536\nbob:165536:65536\ncarl:231072:65536\ndave:296608:65536\noracle:362144:65536\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/subgid",
+          "content": "alice:100000:65536\nbob:165536:65536\ncarl:231072:65536\ndave:296608:65536\noracle:362144:65536\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/fstab",
+          "content": "# /etc/fstab: static file system information.\n#\n# Use 'blkid' to print the universally unique identifier for a\n# device; this may be used with UUID= as a more robust way to name devices\n# that works even if disks are added and removed. See fstab(5).\n#\n# <file system> <mount point>   <type>  <options>       <dump>  <pass>\nUUID=8f8ad5e2-0728-23db-64bc-fd6afb174273 / ext4 relatime,errors=remount-ro 0 1\nUUID=8e8ad44f-4c54-e565-4126-faebae2fa35b /boot ext4 defaults 0 2\nUUID=978d2111-5065-04e5-3383-4529c35b2854 /u01 ext4 defaults 0 2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/group-",
+          "content": "root:x:0:\ndaemon:x:1:\nadm:x:4:\nsudo:x:27:alice,bob,carl,dave\nutmp:x:43:\nvideo:x:44:\nplugdev:x:46:\nusers:x:100:\nnogroup:x:65534:\nnobody:x:65534:\nalice:x:1000:\nbob:x:1001:\ncarl:x:1002:\ndave:x:1003:\noinstall:x:54321:\ndba:x:54322:\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/gshadow-",
+          "content": "root:!::\ndaemon:!::\nadm:!::\nsudo:!::alice,bob,carl,dave\nutmp:!::\nvideo:!::\nplugdev:!::\nusers:!::\nnogroup:!::\nnobody:!::\nalice:!::\nbob:!::\ncarl:!::\ndave:!::\noinstall:!::\ndba:!::\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/machine-id",
+          "content": "652e12553b2815658e9b84f655c15e13\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/exports",
+          "content": "/srv/sauvegardes 192.168.50.0/24(rw,sync,no_root_squash)\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/netplan/01-lab.yaml",
+          "content": "network:\n  version: 2\n  ethernets:\n    eth0:\n      dhcp4: false\n      addresses: [192.168.50.20/24]\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/home/oracle/.bash_logout",
+          "content": "# ~/.bash_logout: executed by bash(1) when login shell exits.\n\n# when leaving the console clear the screen to increase privacy\n\nif [ \"$SHLVL\" = 1 ]; then\n    [ -x /usr/bin/clear_console ] && /usr/bin/clear_console -q\nfi\n",
+          "uid": 54321,
+          "gid": 54321,
+          "mode": 420
+        },
+        {
+          "path": "/home/oracle/.bashrc",
+          "content": "# ~/.bashrc: executed by bash(1) for non-login shells.\n\n# If not running interactively, don't do anything\ncase $- in\n    *i*) ;;\n      *) return;;\nesac\n\n# don't put duplicate lines or lines starting with space in the history.\nHISTCONTROL=ignoreboth\n\nHISTSIZE=1000\nHISTFILESIZE=2000\n",
+          "uid": 54321,
+          "gid": 54321,
+          "mode": 420
+        },
+        {
+          "path": "/home/oracle/.profile",
+          "content": "# ~/.profile: executed by the command interpreter for login shells.\n\n# if running bash\nif [ -n \"$BASH_VERSION\" ]; then\n    # include .bashrc if it exists\n    if [ -f \"$HOME/.bashrc\" ]; then\n\t. \"$HOME/.bashrc\"\n    fi\nfi\n\n# set PATH so it includes user's private bin if it exists\nif [ -d \"$HOME/bin\" ] ; then\n    PATH=\"$HOME/bin:$PATH\"\nfi\n",
+          "uid": 54321,
+          "gid": 54321,
+          "mode": 420
+        },
+        {
+          "path": "/var/mail/oracle",
+          "content": "",
+          "uid": 54321,
+          "gid": 54321,
+          "mode": 432
+        }
+      ],
+      "directories": [
+        {
+          "path": "/home/oracle",
+          "uid": 54321,
+          "gid": 54321,
+          "mode": 493
+        },
+        {
+          "path": "/srv/sauvegardes",
+          "uid": 54321,
+          "gid": 54321,
+          "mode": 509
+        }
+      ],
+      "symlinks": [
+        {
+          "path": "/etc/systemd/system/multi-user.target.wants/nfs-kernel-server.service",
+          "target": "/usr/lib/systemd/system/nfs-kernel-server.service",
+          "uid": 0,
+          "gid": 0
+        }
+      ],
+      "linuxServices": [
+        {
+          "name": "nfs-kernel-server",
+          "enabled": "enabled",
+          "active": true
+        },
+        {
+          "name": "rpcbind",
+          "enabled": "disabled",
+          "active": true
+        }
+      ]
+    },
+    {
+      "id": "1797340181214-4",
+      "type": "linux-server",
+      "name": "SRV-SECOURS",
+      "x": 500,
+      "y": 300,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:21",
+          "ipAddress": "192.168.50.30",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:22"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:23"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:24"
+        },
+        {
+          "name": "lo",
+          "mac": "00:00:00:00:00:00",
+          "mtu": 65536,
+          "ipAddress": "127.0.0.1",
+          "subnetMask": "255.0.0.0"
+        }
+      ],
+      "hostname": "srv-secours",
+      "files": [
+        {
+          "path": "/etc/hostname",
+          "content": "srv-secours\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key.pub",
+          "content": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBPOyqLkWlFzXxMu+JxacDWEmgjfaPKJGHUEyCQ87sP20GqjN2/gVxMAYJ+tTdYIbNBJunO4oENQmIP2+kVMV6Nc= root@Server3\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAaAAAABNlY2RzYS\n1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQTzsqi5FpRc18TLvicWnA1hJoI32jyi\nRh1BMgkPO7D9tBqozdv4FcTAGCfrU3WCGzQSbpzuKBDUJiD9vpFTFejXAAAAqGAxsIBgMb\nCAAAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBPOyqLkWlFzXxMu+\nJxacDWEmgjfaPKJGHUEyCQ87sP20GqjN2/gVxMAYJ+tTdYIbNBJunO4oENQmIP2+kVMV6N\ncAAAAgfhdi3yodxHSvCLLpgZ71odKHSx4SloCsZ6q6uWPrwZgAAAAMcm9vdEBTZXJ2ZXIz\nAQIDBA==\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key.pub",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGx5O1Uo8GuSQ1igUhhUkXTqiHEb7PIrOh9fJt+zQRA8 root@Server3\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACBseTtVKPBrkkNYoFIYVJF06ohxG+zyKzofXybfs0EQPAAAAJD2ZXyl9mV8\npQAAAAtzc2gtZWQyNTUxOQAAACBseTtVKPBrkkNYoFIYVJF06ohxG+zyKzofXybfs0EQPA\nAAAEAOzJOKtz8r0c8SlWM/mWKc7q8WyUYz0pKts3AGwvkCk2x5O1Uo8GuSQ1igUhhUkXTq\niHEb7PIrOh9fJt+zQRA8AAAADHJvb3RAU2VydmVyMwE=\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/hosts",
+          "content": "127.0.0.1\tlocalhost\n127.0.1.1\tSRV-SECOURS\n\n# The following lines are desirable for IPv6 capable hosts\n::1\tlocalhost ip6-localhost ip6-loopback\n192.168.50.10 srv-ora\n192.168.50.20 srv-sauv\n192.168.50.30 srv-secours\n192.168.50.100 pc-admin\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/passwd",
+          "content": "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nnobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\nalice:x:1000:1000::/home/alice:/bin/bash\nbob:x:1001:1001::/home/bob:/bin/bash\ncarl:x:1002:1002::/home/carl:/bin/bash\ndave:x:1003:1003::/home/dave:/bin/bash\noracle:x:54321:54321::/home/oracle:/bin/bash\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/shadow",
+          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20802:0:99999:7:::\ndaemon:!*:20802:0:99999:7:::\nnobody:!*:20802:0:99999:7:::\nalice:$6$Ub2204alice00000$DwczG0Qyq9foKbpcEFcWJDuAHH0AOmfKwWwTGjqh4Ax.wPHO/sSb4YIMFP7bCAy2Avy7EDvMQ76FHR1SfWIA4.:20802:0:99999:7:::\nbob:$6$Ub2204bob0000000$uPz1b5hhvgoHmTSdWbtnZDMP7IaM5lId/jQXXwTHgjs059Yet6iSuu9.nC75DZNF.G5qqDN.Zm8GGnWmHJ0jS.:20802:0:99999:7:::\ncarl:$6$Ub2204carl000000$6IIKSsnONlXzlQUy7oMKW9w79kQjvDf45lXI/cXNc6FlDIZaQYKIZUKFg29sZ0wX6EAJtjbI7ROXFoNSb.Qri0:20802:0:99999:7:::\ndave:$6$Ub2204dave000000$BJCHPrn3ulqsPjVS8V2pQ5S3WYvwFimY5C8lipmF6Ql8HMSfWN8tcSChdTHQnn8UJHB.UUtULXhvvar.i/GHW/:20802:0:99999:7:::\noracle:!:20802:0:99999:7:::\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 416
+        },
+        {
+          "path": "/etc/group",
+          "content": "root:x:0:\ndaemon:x:1:\nadm:x:4:\nsudo:x:27:alice,bob,carl,dave\nutmp:x:43:\nvideo:x:44:\nplugdev:x:46:\nusers:x:100:\nnogroup:x:65534:\nnobody:x:65534:\nalice:x:1000:\nbob:x:1001:\ncarl:x:1002:\ndave:x:1003:\noinstall:x:54321:\ndba:x:54322:oracle\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/gshadow",
+          "content": "root:!::\ndaemon:!::\nadm:!::\nsudo:!::alice,bob,carl,dave\nutmp:!::\nvideo:!::\nplugdev:!::\nusers:!::\nnogroup:!::\nnobody:!::\nalice:!::\nbob:!::\ncarl:!::\ndave:!::\noinstall:!::\ndba:!::oracle\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 416
+        },
+        {
+          "path": "/etc/subuid",
+          "content": "alice:100000:65536\nbob:165536:65536\ncarl:231072:65536\ndave:296608:65536\noracle:362144:65536\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/subgid",
+          "content": "alice:100000:65536\nbob:165536:65536\ncarl:231072:65536\ndave:296608:65536\noracle:362144:65536\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/fstab",
+          "content": "# /etc/fstab: static file system information.\n#\n# Use 'blkid' to print the universally unique identifier for a\n# device; this may be used with UUID= as a more robust way to name devices\n# that works even if disks are added and removed. See fstab(5).\n#\n# <file system> <mount point>   <type>  <options>       <dump>  <pass>\nUUID=caa78953-d0f4-6429-a163-c3edd3e3d948 / ext4 relatime,errors=remount-ro 0 1\nUUID=cba78ae6-7633-8923-28c3-8dba2b8e34f0 /boot ext4 defaults 0 2\nUUID=5aaf27c8-6cc1-3efb-c9d3-dc1c120667a1 /u01 ext4 defaults 0 2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/group-",
+          "content": "root:x:0:\ndaemon:x:1:\nadm:x:4:\nsudo:x:27:alice,bob,carl,dave\nutmp:x:43:\nvideo:x:44:\nplugdev:x:46:\nusers:x:100:\nnogroup:x:65534:\nnobody:x:65534:\nalice:x:1000:\nbob:x:1001:\ncarl:x:1002:\ndave:x:1003:\noinstall:x:54321:\ndba:x:54322:\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/gshadow-",
+          "content": "root:!::\ndaemon:!::\nadm:!::\nsudo:!::alice,bob,carl,dave\nutmp:!::\nvideo:!::\nplugdev:!::\nusers:!::\nnogroup:!::\nnobody:!::\nalice:!::\nbob:!::\ncarl:!::\ndave:!::\noinstall:!::\ndba:!::\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/machine-id",
+          "content": "642e10c217ceef25f5f3329440b82481\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/netplan/01-lab.yaml",
+          "content": "network:\n  version: 2\n  ethernets:\n    eth0:\n      dhcp4: false\n      addresses: [192.168.50.30/24]\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/home/oracle/.bash_logout",
+          "content": "# ~/.bash_logout: executed by bash(1) when login shell exits.\n\n# when leaving the console clear the screen to increase privacy\n\nif [ \"$SHLVL\" = 1 ]; then\n    [ -x /usr/bin/clear_console ] && /usr/bin/clear_console -q\nfi\n",
+          "uid": 54321,
+          "gid": 54321,
+          "mode": 420
+        },
+        {
+          "path": "/home/oracle/.bashrc",
+          "content": "# ~/.bashrc: executed by bash(1) for non-login shells.\n\n# If not running interactively, don't do anything\ncase $- in\n    *i*) ;;\n      *) return;;\nesac\n\n# don't put duplicate lines or lines starting with space in the history.\nHISTCONTROL=ignoreboth\n\nHISTSIZE=1000\nHISTFILESIZE=2000\n",
+          "uid": 54321,
+          "gid": 54321,
+          "mode": 420
+        },
+        {
+          "path": "/home/oracle/.profile",
+          "content": "# ~/.profile: executed by the command interpreter for login shells.\n\n# if running bash\nif [ -n \"$BASH_VERSION\" ]; then\n    # include .bashrc if it exists\n    if [ -f \"$HOME/.bashrc\" ]; then\n\t. \"$HOME/.bashrc\"\n    fi\nfi\n\n# set PATH so it includes user's private bin if it exists\nif [ -d \"$HOME/bin\" ] ; then\n    PATH=\"$HOME/bin:$PATH\"\nfi\n",
+          "uid": 54321,
+          "gid": 54321,
+          "mode": 420
+        },
+        {
+          "path": "/var/mail/oracle",
+          "content": "",
+          "uid": 54321,
+          "gid": 54321,
+          "mode": 432
+        }
+      ],
+      "directories": [
+        {
+          "path": "/home/oracle",
+          "uid": 54321,
+          "gid": 54321,
+          "mode": 493
+        }
+      ]
+    },
+    {
+      "id": "1797340181214-5",
+      "type": "linux-pc",
+      "name": "PC-ADMIN",
+      "x": 670,
+      "y": 300,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:25",
+          "ipAddress": "192.168.50.100",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:26"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:27"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:28"
+        },
+        {
+          "name": "lo",
+          "mac": "00:00:00:00:00:00",
+          "mtu": 65536,
+          "ipAddress": "127.0.0.1",
+          "subnetMask": "255.0.0.0"
+        }
+      ],
+      "hostname": "pc-admin",
+      "files": [
+        {
+          "path": "/etc/hostname",
+          "content": "pc-admin\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key.pub",
+          "content": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBKiDynrkhPVcsr+aXk6lXU/fywLCuEC5oDjcry3u3XkRYr3cmQGL5hOffvMBGC4DjJE4+eLaikV101MHKdWQn9E= root@PC1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAaAAAABNlY2RzYS\n1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQSog8p65IT1XLK/ml5OpV1P38sCwrhA\nuaA43K8t7t15EWK93JkBi+YTn37zARguA4yROPni2opFddNTBynVkJ/RAAAAqA1WCxkNVg\nsZAAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBKiDynrkhPVcsr+a\nXk6lXU/fywLCuEC5oDjcry3u3XkRYr3cmQGL5hOffvMBGC4DjJE4+eLaikV101MHKdWQn9\nEAAAAhAKhURB3StAEmyN7LXGAhYHNgeKmTUJnEYUtOCwE3RPaeAAAACHJvb3RAUEMxAQID\nBAUGBw==\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key.pub",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDzXWaGwsZYN2HpcHQitGYtgNJojwaj8mfvgcAmOaOCS root@PC1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACA811mhsLGWDdh6XB0IrRmLYDSaI8Go/Jn74HAJjmjgkgAAAJAtDNF7LQzR\newAAAAtzc2gtZWQyNTUxOQAAACA811mhsLGWDdh6XB0IrRmLYDSaI8Go/Jn74HAJjmjgkg\nAAAEBcYZg+iPPeQkH7LoN3N+2iWsP7rE61QZSCxIvbsSXz1TzXWaGwsZYN2HpcHQitGYtg\nNJojwaj8mfvgcAmOaOCSAAAACHJvb3RAUEMxAQIDBAU=\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/hosts",
+          "content": "127.0.0.1\tlocalhost\n127.0.1.1\tPC-ADMIN\n\n# The following lines are desirable for IPv6 capable hosts\n::1\tlocalhost ip6-localhost ip6-loopback\n192.168.50.10 srv-ora\n192.168.50.20 srv-sauv\n192.168.50.30 srv-secours\n192.168.50.100 pc-admin\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/fstab",
+          "content": "# /etc/fstab: static file system information.\n#\n# Use 'blkid' to print the universally unique identifier for a\n# device; this may be used with UUID= as a more robust way to name devices\n# that works even if disks are added and removed. See fstab(5).\n#\n# <file system> <mount point>   <type>  <options>       <dump>  <pass>\nUUID=361babf3-1402-6fd1-5d02-df633926e606 / ext4 relatime,errors=remount-ro 0 1\nUUID=371bad86-cd9e-ab67-74f3-d48b8d5b2993 /boot ext4 defaults 0 2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/machine-id",
+          "content": "59f6ec6a089b4249d4dc3c0281acfd73\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/netplan/01-lab.yaml",
+          "content": "network:\n  version: 2\n  ethernets:\n    eth0:\n      dhcp4: false\n      addresses: [192.168.50.100/24]\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "sourceDeviceId": "1797340181214-2",
+      "sourceInterfaceId": "eth0",
+      "targetDeviceId": "1797340181214-1",
+      "targetInterfaceId": "eth1",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1797340181214-3",
+      "sourceInterfaceId": "eth0",
+      "targetDeviceId": "1797340181214-1",
+      "targetInterfaceId": "eth2",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1797340181214-4",
+      "sourceInterfaceId": "eth0",
+      "targetDeviceId": "1797340181214-1",
+      "targetInterfaceId": "eth3",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1797340181214-5",
+      "sourceInterfaceId": "eth0",
+      "targetDeviceId": "1797340181214-1",
+      "targetInterfaceId": "eth4",
+      "type": "ethernet"
+    }
+  ]
+}

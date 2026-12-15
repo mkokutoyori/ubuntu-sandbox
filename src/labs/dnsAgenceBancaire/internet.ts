@@ -1,5 +1,7 @@
 import type { Equipment } from '@/network';
 import type { LabWorkbench } from '../LabWorkbench';
+import { configureLinuxAddressing, configureWindowsAddressing, type HostAddressing } from '../hostAddressing';
+import { IPAddress } from '@/network/core/types';
 import {
   BANK_NAMED_CONF, BANK_REVERSE_ZONE, BANK_ZONE, ROOT_NAMED_CONF, ROOT_ZONE,
 } from './dnsData';
@@ -16,29 +18,16 @@ export interface InternetDevices {
   readonly webBank: Equipment;
 }
 
+function addressingOf(plan: HostPlan, dnsServer: string): HostAddressing {
+  return { address: plan.address, mask: plan.mask, gateway: plan.gateway, dnsServers: [new IPAddress(dnsServer)] };
+}
+
 export async function configureLinuxHost(bench: LabWorkbench, device: Equipment, plan: HostPlan, dnsServer: string): Promise<void> {
-  const routes = plan.gateway === null ? [] : ['      routes:', '        - to: default', `          via: ${plan.gateway}`];
-  await bench.writeFile(device, '/etc/netplan/01-lab.yaml', [
-    'network:',
-    '  version: 2',
-    '  ethernets:',
-    '    eth0:',
-    '      dhcp4: false',
-    `      addresses: [${plan.address}/${plan.mask.toCIDR()}]`,
-    ...routes,
-    '      nameservers:',
-    `        addresses: [${dnsServer}]`,
-  ].join('\n'), '600');
-  await bench.shell(device, 'sudo netplan apply');
+  await configureLinuxAddressing(bench, device, addressingOf(plan, dnsServer));
 }
 
 export async function configureWindowsHost(bench: LabWorkbench, device: Equipment, plan: HostPlan, dnsServer: string): Promise<void> {
-  const gateway = plan.gateway === null ? '' : ` -DefaultGateway ${plan.gateway}`;
-  await bench.powershell(
-    device,
-    `New-NetIPAddress -InterfaceAlias "Ethernet 0" -IPAddress ${plan.address} -PrefixLength ${plan.mask.toCIDR()}${gateway}`,
-    `Set-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ServerAddresses ${dnsServer}`,
-  );
+  await configureWindowsAddressing(bench, device, addressingOf(plan, dnsServer));
 }
 
 export async function buildInternet(bench: LabWorkbench): Promise<InternetDevices> {

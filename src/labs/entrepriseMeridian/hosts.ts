@@ -1,34 +1,18 @@
 import type { Equipment } from '@/network';
 import type { LabWorkbench } from '../LabWorkbench';
+import { configureLinuxAddressing, configureWindowsAddressing, staticAddressing } from '../hostAddressing';
 import { DOMAIN_PASSWORD, HQ, INTERNAL_DOMAIN } from './plan';
 
 export async function configureLinux(
   bench: LabWorkbench, device: Equipment, address: string, gateway: string, dnsServer: string,
 ): Promise<void> {
-  await bench.writeFile(device, '/etc/netplan/01-lab.yaml', [
-    'network:',
-    '  version: 2',
-    '  ethernets:',
-    '    eth0:',
-    '      dhcp4: false',
-    `      addresses: [${address}/24]`,
-    '      routes:',
-    '        - to: default',
-    `          via: ${gateway}`,
-    '      nameservers:',
-    `        addresses: [${dnsServer}]`,
-  ].join('\n'), '600');
-  await bench.shell(device, 'sudo netplan apply');
+  await configureLinuxAddressing(bench, device, staticAddressing(address, 24, gateway, [dnsServer]));
 }
 
 export async function configureWindows(
   bench: LabWorkbench, device: Equipment, address: string, gateway: string, dnsServer: string,
 ): Promise<void> {
-  await bench.powershell(
-    device,
-    `New-NetIPAddress -InterfaceAlias "Ethernet 0" -IPAddress ${address} -PrefixLength 24 -DefaultGateway ${gateway}`,
-    `Set-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ServerAddresses ${dnsServer}`,
-  );
+  await configureWindowsAddressing(bench, device, staticAddressing(address, 24, gateway, [dnsServer]));
 }
 
 export async function configureSiem(bench: LabWorkbench, siem: Equipment): Promise<void> {

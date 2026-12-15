@@ -169,3 +169,23 @@ export function columnListing(fmt: ColumnFormat, headsep: string): string[] {
   if (flags.length > 0) lines.push(`${flags.join(' ')} `);
   return lines;
 }
+
+export const SHOW_PARAMETER_COLUMNS = { name: 'NAME_COL_PLUS_SHOW_PARAM', value: 'VALUE_COL_PLUS_SHOW_PARAM' } as const;
+export const SHOW_SPPARAMETER_COLUMNS = { sid: 'SID_COL_PLUS_SHOW_SPPARAM', name: 'NAME_COL_PLUS_SHOW_SPPARAM', value: 'VALUE_COL_PLUS_SHOW_SPPARAM' } as const;
+
+const BUILT_IN_COLUMNS: ReadonlyArray<readonly [string, string]> = [
+  [SHOW_PARAMETER_COLUMNS.name.toLowerCase(), "FORMAT a36 HEADING 'NAME'"],
+  [SHOW_PARAMETER_COLUMNS.value.toLowerCase(), "FORMAT a30 HEADING 'VALUE'"],
+  [SHOW_SPPARAMETER_COLUMNS.name, "FORMAT a29 HEADING 'NAME' WORD_WRAPPED"],
+  [SHOW_SPPARAMETER_COLUMNS.value, "FORMAT a28 HEADING 'VALUE' WORD_WRAPPED"],
+  [SHOW_SPPARAMETER_COLUMNS.sid, "FORMAT a8 HEADING 'SID' WORD_WRAPPED"],
+];
+
+export function builtInColumnFormats(): Map<string, ColumnFormat> {
+  const formats = new Map<string, ColumnFormat>();
+  for (const [typedName, options] of BUILT_IN_COLUMNS) {
+    const outcome = parseColumnOptions({ name: typedName.toUpperCase(), typedName }, options, '', () => undefined);
+    if (outcome.kind === 'applied') formats.set(outcome.format.name, outcome.format);
+  }
+  return formats;
+}
