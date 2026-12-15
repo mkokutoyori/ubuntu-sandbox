@@ -2207,6 +2207,11 @@ export class OracleExecutor extends BaseExecutor {
 
         const recursive = this.recursiveCteParts(cteName, cte.query);
         let cteResult: ResultSet;
+        if (recursive !== null && (cte.columns?.length ?? 0) === 0) {
+          const reference = new RegExp(`\\bunion\\s+all\\b[\\s\\S]*?\\b(?:from|join)\\s+(${cteName})\\b`, 'i').exec(this._lastSqlText);
+          const offset = reference === null ? 0 : reference.index + reference[0].length - reference[1].length;
+          throw this.positionedFailure(offset, ORACLE_ERRORS.ORA_32039);
+        }
         if (recursive !== null) {
           cteResult = this.executeRecursiveCte(cteName, cteSchema, cte.columns, recursive, cteNames, cte);
         } else {
@@ -4589,6 +4594,8 @@ export class OracleExecutor extends BaseExecutor {
     if ((stmt.joins?.length ?? 0) > 0 && written.length > 0) throw this.positionedFailure(written[0].position.offset, ORACLE_ERRORS.ORA_25156);
     if (stmt.from.length !== 2 || (stmt.joins?.length ?? 0) > 0) return stmt;
     const tables = new Set(conjuncts.flatMap(marked));
+    const mixed = conjuncts.find(node => new Set(marked(node)).size > 1);
+    if (mixed !== undefined) throw this.positionedFailure(mixed.position.offset, ORACLE_ERRORS.ORA_01468);
     if (tables.size > 1) throw this.positionedFailure(conjuncts.find(node => marked(node).length > 0)!.position.offset, ORACLE_ERRORS.ORA_01416);
     if (tables.size !== 1) return stmt;
     const [optional] = [...tables];
@@ -4845,8 +4852,73 @@ export class OracleExecutor extends BaseExecutor {
     return (statement.from ?? []).some(reference => reference.type === 'TableRef' && this.relationColumnNames(reference)?.has(name) === true);
   }
 
+  private missingJoinConditionOffset(sqlText: string): number {
+    const text = sqlText.replace(/[\s;]+$/, '');
+    const stop = /^(?:where|order|group|having|connect|union|minus|intersect|fetch|offset|for|inner|left|right|full|cross|natural|join|on|using)$/i;
+    for (const join of text.matchAll(/\bjoin\s+(?:"?[\w$#]+"?\.)?"?[\w$#]+"?/gi)) {
+      let at = join.index! + join[0].length;
+      for (let step = 0; step < 2; step++) {
+        const token = /^\s*("?[\w$#]+"?)/.exec(text.slice(at));
+        if (token === null) return text.length - 1;
+        if (/^(?:on|using)$/i.test(token[1])) break;
+        if (step === 1 || stop.test(token[1])) return at + token[0].length - token[1].length;
+        at += token[0].length;
+      }
+    }
+    return text.length - 1;
+  }
+
+  private rejectDuplicateSourceNames(statement: SelectStatement): void {
+    const sources = [...(statement.from ?? []), ...(statement.joins ?? []).map(join => join.table)];
+    const seen = new Set<string>();
+    const duplicated = new Set<string>();
+    for (const source of sources) {
+      const reference = source as { type?: string; alias?: string; name?: unknown };
+      const name = (reference.alias ?? (typeof reference.name === 'string' ? reference.name : '')).toUpperCase();
+      if (name === '' || reference.type !== 'TableRef') continue;
+      if (seen.has(name)) duplicated.add(name);
+      seen.add(name);
+    }
+    if (duplicated.size === 0) return;
+    const hit = (node: unknown): number | null => {
+      if (node === null || typeof node !== 'object') return null;
+      if (Array.isArray(node)) { for (const child of node) { const found = hit(child); if (found !== null) return found; } return null; }
+      const candidate = node as { type?: string; table?: string; position?: { offset: number } };
+      if (candidate.type === 'SelectStatement' || candidate.type === 'SubqueryExpr') return null;
+      if ((candidate.type === 'Star' || candidate.type === 'Identifier') && candidate.position !== undefined
+        && (candidate.table === undefined ? candidate.type === 'Star' : duplicated.has(candidate.table.toUpperCase()))) return candidate.position.offset;
+      for (const [key, value] of Object.entries(node)) { if (key === 'position') continue; const found = hit(value); if (found !== null) return found; }
+      return null;
+    };
+    const offset = hit([statement.columns.map(item => item.expr), statement.where, statement.groupBy, statement.having, statement.orderBy?.map(item => item.expr)]);
+    if (offset !== null) throw this.positionedFailure(offset, ORACLE_ERRORS.ORA_00918);
+  }
+
+  private rejectAmbiguousJoinCondition(statement: SelectStatement): void {
+    const joins = (statement.joins ?? []).filter(join => join.on !== undefined);
+    if (joins.length === 0) return;
+    const sources = [...(statement.from ?? []), ...(statement.joins ?? []).map(join => join.table)];
+    if (sources.some(source => source.type !== 'TableRef')) return;
+    const columnSets = sources.map(source => this.relationColumnNames(source as import('../engine/parser/ASTNode').TableRef));
+    if (columnSets.some(columns => columns === null)) return;
+    const found: IdentifierExpr[] = [];
+    const visit = (node: unknown): void => {
+      if (node === null || typeof node !== 'object') return;
+      if (Array.isArray(node)) { node.forEach(visit); return; }
+      const candidate = node as { type?: string; table?: string; schema?: string; name?: string };
+      if (candidate.type === 'SelectStatement' || candidate.type === 'SubqueryExpr') return;
+      if (candidate.type === 'Identifier' && candidate.table === undefined && candidate.schema === undefined && typeof candidate.name === 'string'
+        && columnSets.filter(columns => columns!.has(candidate.name!.toUpperCase())).length > 1) found.push(node as IdentifierExpr);
+      Object.entries(node).filter(([key]) => key !== 'position').forEach(([, value]) => visit(value));
+    };
+    joins.forEach(join => visit(join.on));
+    if (found.length > 0) throw this.positionedFailure(found[found.length - 1].position.offset, ORACLE_ERRORS.ORA_00918);
+  }
+
   private validateSelectNames(statement: SelectStatement): void {
     this.resolveSelectColumns(statement);
+    this.rejectAmbiguousJoinCondition(statement);
+    this.rejectDuplicateSourceNames(statement);
     this.requireMatchingSubqueryArity(statement.where);
     this.rejectAggregateIn(statement.where);
     this.rejectTimeFieldOfDate(statement);
@@ -4879,7 +4951,7 @@ export class OracleExecutor extends BaseExecutor {
       Object.values(node).forEach(visit);
     };
     visit(statement);
-    if (incompleteJoin) this.refuse(oracleError(ORACLE_ERRORS.ORA_02000, 'ON or USING'));
+    if (incompleteJoin) throw this.positionedFailure(this.missingJoinConditionOffset(this._lastSqlText), ORACLE_ERRORS.ORA_00905);
     if (qualified.some(reference => usingColumns.has(reference.name))) this.refuse(ORACLE_ERRORS.ORA_25154);
     const unknown = qualified.find(reference => !defined.has(reference.qualifier) && !this.namesAnObject(reference.qualifier));
     if (unknown !== undefined && unknown.name === '*' && this.namesColumnOfFrom(statement, unknown.qualifier)) throw oracleFailure(ORACLE_ERRORS.ORA_00964);

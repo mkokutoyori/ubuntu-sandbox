@@ -169,6 +169,8 @@ export const ORACLE_ERRORS = {
   ORA_30929: 'ORA-30929: ORDER SIBLINGS BY clause not allowed here',
   ORA_01428: "ORA-01428: argument '%s' is out of range",
   ORA_06575: 'ORA-06575: Package or function %s is in an invalid state',
+  ORA_01468: 'ORA-01468: a predicate may reference only one outer-joined table',
+  ORA_32039: 'ORA-32039: recursive WITH clause must have column alias list',
   ORA_01416: 'ORA-01416: two tables cannot be outer-joined to each other',
   ORA_25156: 'ORA-25156: old style outer join (+) cannot be used with ANSI joins',
   ORA_00976: 'ORA-00976: Specified pseudocolumn or operator not allowed here.',
