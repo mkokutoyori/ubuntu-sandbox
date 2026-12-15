@@ -1469,7 +1469,8 @@ export class SQLPlusSession {
       {
         name: 'APPEND',
         keepsTypedText: true,
-        matches: (_u, t) => /^A(?:PPEND)?(?:\s|$)/i.test(t) && t.length > 1,
+        readsTerminator: true,
+        matches: (_u, t) => /^A(?:PPEND)?(?:\s|$)/i.test(t),
         run: (trimmed) => this.appendToBufferLine(trimmed.replace(/^\S+\s?/, '')),
       },
       {
@@ -3543,10 +3544,17 @@ export class SQLPlusSession {
     return reply(this.displayed([this.showBufferLine(lines, this.editLine)], 'blanks'));
   }
 
-  private appendToBufferLine(text: string): SQLPlusResult {
+  private appendToBufferLine(typed: string): SQLPlusResult {
     const reply = (output: string[]): SQLPlusResult => ({ output, exit: false, needsMoreInput: false, prompt: this.getPrompt() });
+    const terminator = this.settings.sqlterminator;
+    const text = terminator !== '' && typed.endsWith(terminator) ? typed.slice(0, -terminator.length) : typed;
+    if (text === '') return reply([ORACLE_ERRORS.SP2_0004]);
     const lines = this.bufferLines();
-    if (lines.length === 0) return reply([ORACLE_ERRORS.SP2_0223]);
+    if (lines.length === 0) {
+      this.lastStatement = text;
+      this.editLine = 0;
+      return reply([]);
+    }
     lines[this.editLine] += text;
     this.lastStatement = lines.join('\n');
     return reply(this.displayed([this.showBufferLine(lines, this.editLine)], 'blanks'));

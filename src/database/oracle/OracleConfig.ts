@@ -660,6 +660,7 @@ export const ORACLE_ERRORS = {
   SP2_0611: 'SP2-0611: Error enabling STATISTICS report',
   SP2_0612: 'SP2-0612: Error generating AUTOTRACE %s report',
   SP2_0618: 'SP2-0618: Cannot find the Session Identifier.  Check PLUSTRACE role is enabled',
+  SP2_0004: 'SP2-0004: Nothing to append.',
   SP2_0026: 'SP2-0026: No lines to delete.',
   SP2_0103: 'SP2-0103: Nothing in SQL buffer to run.',
   SP2_0223: 'SP2-0223: No lines in SQL buffer.',
