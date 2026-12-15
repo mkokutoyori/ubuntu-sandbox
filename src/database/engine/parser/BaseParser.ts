@@ -3423,6 +3423,7 @@ export abstract class BaseParser {
       const distinct = this.matchKeyword('DISTINCT') || this.matchKeyword('UNIQUE');
       if (!distinct) this.matchKeyword('ALL');
       let args: Expression[] = [];
+      let argNames: (string | null)[] | undefined;
       let listaggOverflow: { truncate: boolean; indicator: string; withCount: boolean } | undefined;
       let conversionDefault: Expression | undefined;
       let inlineOrder: OrderByItem[] | undefined;
@@ -3444,7 +3445,14 @@ export abstract class BaseParser {
             args.push(this.asJsonOperand(this.parseExpression()));
           } while (this.match(TokenType.COMMA));
         } else {
-          args = this.parseExpressionList();
+          const names: (string | null)[] = [];
+          do {
+            const named = (this.check(TokenType.IDENTIFIER) || this.check(TokenType.KEYWORD)) && this.peekNext()?.type === TokenType.ASSOC_OP;
+            names.push(named ? this.advance().value.toUpperCase() : null);
+            if (named) this.advance();
+            args.push(this.parseExpression());
+          } while (this.match(TokenType.COMMA));
+          if (names.some(name => name !== null)) argNames = names;
           if (/^JSON_(ARRAY|ARRAYAGG)$/i.test(cleanName)) args = args.map(argument => this.asJsonOperand(argument));
         }
         if (/^(FIRST_VALUE|LAST_VALUE|NTH_VALUE|LAG|LEAD)$/i.test(cleanName) && this.nullsTreatmentAhead()) ignoreNulls = this.parseNullsTreatment();
@@ -3528,7 +3536,7 @@ export abstract class BaseParser {
         }
       }
 
-      return { type: 'FunctionCall', position: pos, name: cleanName.toUpperCase(), args, distinct: distinct || undefined, over, ...(withinGroup ? { withinGroup } : {}), ...(keep ? { keep } : {}), ...(ignoreNulls ? { ignoreNulls } : {}), ...(fromLast ? { fromLast } : {}), ...(conversionDefault ? { conversionDefault } : {}), ...(listaggOverflow ? { listaggOverflow } : {}) };
+      return { type: 'FunctionCall', position: pos, name: cleanName.toUpperCase(), args, ...(argNames ? { argNames } : {}), distinct: distinct || undefined, over, ...(withinGroup ? { withinGroup } : {}), ...(keep ? { keep } : {}), ...(ignoreNulls ? { ignoreNulls } : {}), ...(fromLast ? { fromLast } : {}), ...(conversionDefault ? { conversionDefault } : {}), ...(listaggOverflow ? { listaggOverflow } : {}) };
     }
 
     // Dotted reference: schema.table.column or table.column or seq.NEXTVAL

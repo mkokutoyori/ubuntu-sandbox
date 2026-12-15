@@ -367,7 +367,12 @@ export class PlsqlInterpreter {
       case 'selectInto': this.execSelectInto(s, scope); return;
       case 'sql': this.execDml(s.sql, scope, true); return;
       case 'executeImmediate': this.execExecuteImmediate(s, scope); return;
-      case 'call': this.execCall(s.name, s.args, s.rawArgs, scope); return;
+      case 'call':
+        try { this.execCall(s.name, s.args, s.rawArgs, scope); } catch (failure) {
+          if (failure instanceof PlsqlException && failure.errorCode === 6550 && failure.offset === undefined) failure.offset = s.offset;
+          throw failure;
+        }
+        return;
       case 'pipeRow': return;
     }
   }
@@ -439,7 +444,7 @@ export class PlsqlInterpreter {
       const decl = scope.findCursorDecl(s.cursorName!);
       if (!decl) throw new PlsqlException('USER_DEFINED', 6550, `ORA-06550: cursor ${s.cursorName} not declared`);
       const childScope = scope.child();
-      this.bindCursorParams(decl, s.args, childScope, scope);
+      this.bindCursorParams(decl, s.args, childScope, scope, 'for');
       sql = this.interpolateBinds(decl.query, childScope);
     }
     const rs = this.runQuery(sql);
@@ -456,10 +461,16 @@ export class PlsqlInterpreter {
     });
   }
 
-  private bindCursorParams(decl: import('./PlsqlAst').CursorDecl, args: CallArg[], target: Scope, evalScope: Scope): void {
+  private bindCursorParams(decl: import('./PlsqlAst').CursorDecl, args: CallArg[], target: Scope, evalScope: Scope, site: 'open' | 'for'): void {
     decl.params.forEach((p, i) => {
       const arg = args.find(a => a.name === p.name) ?? (args[i] && !args[i].name ? args[i] : undefined);
-      const v = arg ? this.evalExpr(arg.value, evalScope) : null;
+      if (arg === undefined && p.init === null) {
+        const wrongArguments = new PlsqlException('USER_DEFINED', 6550, `PLS-00306: wrong number or types of arguments in call to '${decl.name}'`);
+        wrongArguments.culprit = site === 'open' ? 'OPEN' : decl.name;
+        if (site === 'open') wrongArguments.ignoredStatementKind = 'SQL ';
+        throw wrongArguments;
+      }
+      const v = arg ? this.evalExpr(arg.value, evalScope) : this.evalExpr(p.init!, target);
       target.declareVar(p.name, { type: p.type, value: v, constant: false });
     });
   }
@@ -481,6 +492,11 @@ export class PlsqlInterpreter {
     }
     const pre = findPredefinedException(up);
     if (pre) throw new PlsqlException(pre.name, pre.errorCode, pre.defaultMessage);
+    if (!up.includes('.')) {
+      const undeclared = new PlsqlException('USER_DEFINED', 6550, `PLS-00201: identifier '${up}' must be declared`);
+      undeclared.culprit = up;
+      throw undeclared;
+    }
     throw new PlsqlException(up, 6510, `ORA-06510: PL/SQL: unhandled user-defined exception (${up})`, true);
   }
 
@@ -573,7 +589,7 @@ export class PlsqlInterpreter {
     const existing = scope.findCursor(name);
     if (existing && existing.isOpen) throw new PlsqlException('CURSOR_ALREADY_OPEN', 6511, 'ORA-06511: PL/SQL: cursor already open');
     const childScope = scope.child();
-    this.bindCursorParams(decl, args, childScope, scope);
+    this.bindCursorParams(decl, args, childScope, scope, 'open');
     const sql = this.interpolateBinds(decl.query, childScope);
     const rs = this.runQuery(sql);
     this.setCursor(name, scope, { decl, query: sql, rows: rs.rows, columns: rs.columns, position: -1, isOpen: true, rowCount: 0 });
@@ -612,6 +628,14 @@ export class PlsqlInterpreter {
   }
 
   private execFetch(s: Extract<Stmt, { kind: 'fetch' }>, scope: Scope): void {
+    for (const target of s.intoTargets) {
+      if (target !== null && target.kind === 'ident' && scope.findSlot(target.name) === undefined) {
+        const undeclared = new PlsqlException('USER_DEFINED', 6550, `PLS-00201: identifier '${target.name.toUpperCase()}' must be declared`);
+        undeclared.culprit = target.name;
+        undeclared.ignoredStatementKind = 'SQL ';
+        throw undeclared;
+      }
+    }
     const cur = scope.findCursor(s.cursorName);
     if (!cur || !cur.isOpen) throw new PlsqlException('INVALID_CURSOR', 1001, 'ORA-01001: invalid cursor');
     if (cur.failure !== undefined) throw cur.failure;
@@ -1053,11 +1077,14 @@ export class PlsqlInterpreter {
     let returnVal: PlsqlValue = null;
     if (decl.block) {
       try {
-        this.execBlock(decl.block, callScope);
-      } catch (sig) {
-        if (sig instanceof ReturnSignal) returnVal = sig.value;
-        else { this.recordFrame(sig); throw sig; }
-      }
+        try {
+          this.execBlock(decl.block, callScope);
+          if (decl.returnType !== null) throw new PlsqlException('USER_DEFINED', 6503, 'ORA-06503: PL/SQL: Function returned without value', false);
+        } catch (sig) {
+          if (!(sig instanceof ReturnSignal)) throw sig;
+          returnVal = decl.returnType !== null ? this.coerceToType(sig.value, decl.returnType, callScope) : sig.value;
+        }
+      } catch (sig) { this.recordFrame(sig); throw sig; }
     }
     for (const ob of outBindings) {
       const slot = callScope.findSlot(ob.param.name);
@@ -1077,8 +1104,8 @@ export class PlsqlInterpreter {
    * Bridge for SQL-level scalar calls (SELECT pkg.fn(…) FROM dual):
    * evaluate a stored FUNCTION with pre-evaluated argument values.
    */
-  callStoredFunction(unit: import('./PlsqlValue').StoredUnitLike, argValues: Scalar[]): PlsqlValue {
-    const args: CallArg[] = argValues.map(v => ({ name: null, value: scalarToExpr(v) }));
+  callStoredFunction(unit: import('./PlsqlValue').StoredUnitLike, argValues: Scalar[], argNames: (string | null)[] = []): PlsqlValue {
+    const args: CallArg[] = argValues.map((v, i) => ({ name: argNames[i] ?? null, value: scalarToExpr(v) }));
     return this.callStoredUnit(unit, args, new Scope(null));
   }
 

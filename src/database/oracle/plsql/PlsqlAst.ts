@@ -39,7 +39,7 @@ export interface VarDecl {
 export interface CursorDecl {
   kind: 'cursor';
   name: string;
-  params: { name: string; type: TypeRef }[];
+  params: { name: string; type: TypeRef; init: Expr | null }[];
   query: string;
 }
 
@@ -134,5 +134,5 @@ export type Stmt =
   | { kind: 'selectInto'; sql: string; intoTargets: AssignTarget[]; bulk: boolean }
   | { kind: 'sql'; sql: string }
   | { kind: 'executeImmediate'; sqlExpr: Expr; intoTargets: AssignTarget[]; bulkInto: boolean; using: { mode: string; expr: Expr }[]; returnInto?: AssignTarget[] }
-  | { kind: 'call'; name: string; args: CallArg[]; rawArgs: string }
+  | { kind: 'call'; name: string; args: CallArg[]; rawArgs: string; offset?: number }
   | { kind: 'pipeRow'; value: Expr };

@@ -3,6 +3,7 @@ import { PlsqlException } from './PlsqlException';
 
 const COMPARISON = new Set(['=', '<>', '!=', '<', '>', '<=', '>=', 'AND', 'OR']);
 const TEXT_AND_NUMBER_TYPES = new Set(['NUMBER', 'INTEGER', 'INT', 'PLS_INTEGER', 'BINARY_INTEGER', 'VARCHAR2', 'VARCHAR', 'CHAR', 'DATE', 'FLOAT', 'NATURAL', 'POSITIVE', 'SIMPLE_INTEGER']);
+const BOOLEAN_ATTRIBUTES = new Set(['ISOPEN', 'FOUND', 'NOTFOUND']);
 const OUTPUT_PROCEDURES = new Set(['DBMS_OUTPUT.PUT_LINE', 'DBMS_OUTPUT.PUT']);
 
 type Variables = ReadonlyMap<string, string>;
@@ -20,6 +21,7 @@ function isBoolean(expression: Expr, variables: Variables): boolean {
     case 'unary': return expression.op.toUpperCase() === 'NOT';
     case 'binary': return COMPARISON.has(expression.op.toUpperCase());
     case 'ident': return variables.get(expression.name.toUpperCase()) === 'BOOLEAN';
+    case 'attr': return BOOLEAN_ATTRIBUTES.has(expression.attribute.toUpperCase());
     default: return false;
   }
 }
@@ -56,8 +58,9 @@ function checkStatement(statement: Stmt, variables: Variables): PlsqlException |
       const name = statement.name.toUpperCase();
       if (!OUTPUT_PROCEDURES.has(name) || statement.args.length !== 1) return null;
       const argument = statement.args[0].value;
-      if (isBoolean(argument, variables)) return wrongType(`PLS-00306: wrong number or types of arguments in call to '${name.split('.')[1]}'`);
-      return textualMisuse(argument, variables);
+      const misuse = isBoolean(argument, variables) ? wrongType(`PLS-00306: wrong number or types of arguments in call to '${name.split('.')[1]}'`) : textualMisuse(argument, variables);
+      if (misuse !== null) misuse.offset = statement.offset;
+      return misuse;
     }
     case 'assign': {
       if (statement.target.kind !== 'ident') return null;

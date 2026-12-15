@@ -1601,18 +1601,19 @@ export class OracleDatabase implements SqlCommandHost {
         const compileFailure = /^PLS-(00221|00201|00302|00306|00363|00905): (?:(?:identifier |component |expression |wrong number or types of arguments in call to )?'([^']+)'|object (?:[\w$#]+\.)?([\w$#]+) is invalid)/.exec(outcome.error.message)
           ?? (/^PLS-(00382): expression is of wrong type$/.exec(outcome.error.message) as RegExpExecArray | null);
         if (compileFailure !== null) {
-          const line = outcome.error.line ?? 1;
+          const anchor = outcome.error.offset;
+          const line = anchor === undefined ? outcome.error.line ?? 1 : sql.slice(0, anchor).split('\n').length;
           const text = (sql.split('\n')[line - 1] ?? '').toUpperCase();
           const culprit = outcome.error.culprit?.toUpperCase();
-          const bodyStart = Math.max(0, [...text.matchAll(/\bBEGIN\b/g)].pop()?.index ?? 0);
+          const bodyStart = anchor === undefined ? Math.max(0, [...text.matchAll(/\bBEGIN\b/g)].pop()?.index ?? 0) : anchor - (sql.lastIndexOf('\n', anchor - 1) + 1);
           const culpritAt = culprit === undefined ? -1 : text.slice(bodyStart).search(new RegExp(`(?<![\\w$#'])${culprit.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w$#])`));
-          const found = culpritAt >= 0 ? bodyStart + culpritAt : text.indexOf((compileFailure[2] ?? compileFailure[3] ?? '').toUpperCase());
+          const found = culpritAt >= 0 ? bodyStart + culpritAt : text.indexOf((compileFailure[2] ?? compileFailure[3] ?? '').toUpperCase(), anchor === undefined ? 0 : bodyStart);
           const named = compileFailure[1] === '00363' && found > 0 && text[found - 1] === "'" ? found - 1 : found;
           const boundary = [...text.slice(0, Math.max(0, named)).matchAll(/(?:;|\b(?:BEGIN|THEN|ELSE|LOOP|DECLARE)\b)\s*/g)].pop();
-          const statement = compileFailure[1] !== '00221' ? (text.lastIndexOf('GOTO', named) >= 0 ? text.lastIndexOf('GOTO', named) : boundary === undefined ? Math.max(0, named) : boundary.index! + boundary[0].length) : named;
+          const statement = anchor !== undefined ? bodyStart : compileFailure[1] !== '00221' ? (text.lastIndexOf('GOTO', named) >= 0 ? text.lastIndexOf('GOTO', named) : boundary === undefined ? Math.max(0, named) : boundary.index! + boundary[0].length) : named;
           const at = (offset: number): readonly [string, string] => [String(line), String(offset < 0 ? 1 : offset + 1)];
           const detail = outcome.error.message.replace(/^PLS-\d+: /, '');
-          return emptyResult(`${oracleError(ORACLE_ERRORS.ORA_06550, ...at(compileFailure[1] === '00306' && culprit === undefined ? statement : named), compileFailure[1], detail)}\n${oracleError(ORACLE_ERRORS.ORA_06550, ...at(statement), '', '').split('\n')[0]}\nPL/SQL: Statement ignored`);
+          return emptyResult(`${oracleError(ORACLE_ERRORS.ORA_06550, ...at(compileFailure[1] === '00306' && culprit === undefined ? statement : named), compileFailure[1], detail)}\n${oracleError(ORACLE_ERRORS.ORA_06550, ...at(statement), '', '').split('\n')[0]}\nPL/SQL: ${outcome.error.ignoredStatementKind ?? ''}Statement ignored`);
         }
         executor.abandonCallScope(callScope);
         const failed = emptyResult(outcome.error.anonymousText());
@@ -1884,6 +1885,13 @@ export class OracleDatabase implements SqlCommandHost {
     }
   }
 
+  storedFunctionReturnType(executor: import('../engine/executor/BaseExecutor').BaseExecutor, name: string): string | undefined {
+    if (name.includes('.')) return undefined;
+    const schema = ((executor as OracleExecutor).getContext().currentSchema ?? 'SYS').toUpperCase();
+    const unit = this.resolveStoredUnit(schema, name);
+    return unit?.type === 'FUNCTION' ? unit.returnType : undefined;
+  }
+
   hasStoredFunction(executor: import('../engine/executor/BaseExecutor').BaseExecutor, name: string): boolean {
     const schema = ((executor as OracleExecutor).getContext().currentSchema ?? 'SYS').toUpperCase();
     const dot = name.lastIndexOf('.');
@@ -1901,6 +1909,7 @@ export class OracleDatabase implements SqlCommandHost {
     executor: import('../engine/executor/BaseExecutor').BaseExecutor,
     qualifiedName: string,
     args: import('../engine/storage/BaseStorage').CellValue[],
+    argNames?: (string | null)[],
   ): { handled: boolean; value: import('../engine/storage/BaseStorage').CellValue } {
     const oraExecutor = executor as OracleExecutor;
     const schema = (oraExecutor.getContext().currentSchema ?? 'SYS').toUpperCase();
@@ -1935,7 +1944,7 @@ export class OracleDatabase implements SqlCommandHost {
           if (/^PLS-00306: wrong number or types of arguments in call to '([^']+)'/.test(msg)) {
             throw new OracleError(6553, `PLS-306: wrong number or types of arguments in call to '${/'([^']+)'/.exec(msg)![1]}'`);
           }
-          if (/^ORA-06502: PL\/SQL: numeric or value error: character to number conversion error/.test(msg)) throw new OracleError(1722, 'invalid number');
+          if (/^ORA-06502: PL\/SQL: numeric or value error: character to number conversion error/.test(msg) && !(e instanceof PlsqlException && e.frames.length > 0)) throw new OracleError(1722, 'invalid number');
           if (/^ORA-04067/.test(msg)) throw new OracleError(4067, `${msg.replace(/^ORA-04067: /, '')}\nORA-06512: at line 1`);
           throw e instanceof Error ? e : new Error(msg);
         }
@@ -1966,11 +1975,11 @@ export class OracleDatabase implements SqlCommandHost {
     const interp = new PlsqlInterpreter(host);
     let value: ReturnType<typeof interp.callStoredFunction>;
     try {
-      value = interp.callStoredFunction(unit as StoredUnitLike, args as Scalar[]);
+      value = interp.callStoredFunction(unit as StoredUnitLike, args as Scalar[], argNames);
     } catch (e) {
       const arity = e instanceof Error ? /^PLS-00306: wrong number or types of arguments in call to '([^']+)'/.exec(e.message) : null;
       if (arity) throw new OracleError(6553, `PLS-306: wrong number or types of arguments in call to '${arity[1]}'`);
-      if (e instanceof Error && /^ORA-06502: PL\/SQL: numeric or value error: character to number conversion error/.test(e.message)) throw new OracleError(1722, 'invalid number');
+      if (e instanceof Error && /^ORA-06502: PL\/SQL: numeric or value error: character to number conversion error/.test(e.message) && !(e instanceof PlsqlException && e.frames.length > 0)) throw new OracleError(1722, 'invalid number');
       throw e;
     }
     if (value === null || value === undefined) return { handled: true, value: null };

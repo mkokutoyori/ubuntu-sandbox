@@ -362,8 +362,8 @@ export class OracleExecutor extends BaseExecutor {
     getContext: () => this.context,
     serverZone: () => this.serverZone(),
     clockText: () => this.oracleClock(),
-    callStoredFunction: (n, a) =>
-      this.commandHost ? this.commandHost.execScalarFunctionCall(this, n, a) : { handled: false, value: null },
+    callStoredFunction: (n, a, names) =>
+      this.commandHost ? this.commandHost.execScalarFunctionCall(this, n, a, names) : { handled: false, value: null },
     constructType: (n, a) => this.constructUserType(n, a),
     readBfile: (dir, file) => this.readBfileContent(dir, file),
     currentScn: () => this.instance.getCurrentScn(),
@@ -3618,6 +3618,7 @@ export class OracleExecutor extends BaseExecutor {
           return undefined;
         }
       },
+      storedFunctionReturnType: name => this.commandHost?.storedFunctionReturnType(this, name),
       dateFormat: session?.nlsDateFormat ?? 'DD-MON-RR',
       timestampFormat: session?.nlsTimestampFormat ?? 'DD-MON-RR HH.MI.SSXFF AM',
       timestampTzFormat: session?.nlsTimestampTzFormat ?? 'DD-MON-RR HH.MI.SSXFF AM TZR',
@@ -6969,6 +6970,7 @@ export class OracleExecutor extends BaseExecutor {
           throw new OracleError(959, `tablespace '${target}' does not exist`);
         }
         if (target) meta.tablespace = target;
+        meta.segmentCreated = true;
         if (!action.online) this.invalidateGlobalIndexes(schema, tableName);
       } else if (action.action === 'STORAGE') {
         if (action.initialAt !== undefined) throw this.positionedFailure(action.initialAt, ORACLE_ERRORS.ORA_02203);
@@ -8382,7 +8384,13 @@ export class OracleExecutor extends BaseExecutor {
           if (targeted !== null) return targeted;
         }
         if (idSchema === undefined && this.isStoredFunctionName(idTable === undefined ? idName : `${idTable}.${idName}`)) {
-          const called = this.commandHost!.execScalarFunctionCall(this, idTable === undefined ? idName : `${idTable}.${idName}`, []);
+          let called: ReturnType<NonNullable<typeof this.commandHost>['execScalarFunctionCall']>;
+          try {
+            called = this.commandHost!.execScalarFunctionCall(this, idTable === undefined ? idName : `${idTable}.${idName}`, []);
+          } catch (failure) {
+            if (failure instanceof OracleError && failure.position === undefined && oracleErrorCode(failure.message) === 6553) throw new OracleError(6553, failure.message.replace(/^ORA-\d+: /, ''), expr.position.offset);
+            throw failure;
+          }
           if (called.handled) return called.value as CellValue;
         }
         // ORA-00904: invalid identifier — mirrors real Oracle behavior
