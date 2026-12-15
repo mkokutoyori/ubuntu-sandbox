@@ -1613,7 +1613,7 @@ export class OracleDatabase implements SqlCommandHost {
           const statement = compileFailure[1] !== '00221' ? (text.lastIndexOf('GOTO', named) >= 0 ? text.lastIndexOf('GOTO', named) : boundary === undefined ? Math.max(0, named) : boundary.index! + boundary[0].length) : named;
           const at = (offset: number): readonly [string, string] => [String(line), String(offset < 0 ? 1 : offset + 1)];
           const detail = outcome.error.message.replace(/^PLS-\d+: /, '');
-          return emptyResult(`${oracleError(ORACLE_ERRORS.ORA_06550, ...at(compileFailure[1] === '00306' && culprit === undefined ? statement : named), compileFailure[1], detail)}\n${oracleError(ORACLE_ERRORS.ORA_06550, ...at(statement), '', '').split('\n')[0]}\nPL/SQL: Statement ignored`);
+          return emptyResult(`${oracleError(ORACLE_ERRORS.ORA_06550, ...at(compileFailure[1] === '00306' && culprit === undefined ? statement : named), compileFailure[1], detail)}\n${oracleError(ORACLE_ERRORS.ORA_06550, ...at(statement), '', '').split('\n')[0]}\nPL/SQL: ${outcome.error.ignoredStatementKind ?? ''}Statement ignored`);
         }
         executor.abandonCallScope(callScope);
         const failed = emptyResult(outcome.error.anonymousText());

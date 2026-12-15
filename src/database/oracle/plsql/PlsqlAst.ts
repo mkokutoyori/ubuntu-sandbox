@@ -39,7 +39,7 @@ export interface VarDecl {
 export interface CursorDecl {
   kind: 'cursor';
   name: string;
-  params: { name: string; type: TypeRef }[];
+  params: { name: string; type: TypeRef; init: Expr | null }[];
   query: string;
 }
 

@@ -211,15 +211,16 @@ export class PlsqlParser {
   private parseCursorDecl(): CursorDecl {
     this.eatKw('CURSOR');
     const name = this.advance().upper;
-    const params: { name: string; type: TypeRef }[] = [];
+    const params: { name: string; type: TypeRef; init: Expr | null }[] = [];
     if (this.isOp('(')) {
       this.advance();
       while (!this.isOp(')')) {
         const pn = this.advance().upper;
         if (this.isKw('IN')) this.advance();
         const pt = this.parseTypeRef();
-        if (this.isOp(':=') || this.isKw('DEFAULT')) { this.advance(); this.parseExpr(); }
-        params.push({ name: pn, type: pt });
+        let init: Expr | null = null;
+        if (this.isOp(':=') || this.isKw('DEFAULT')) { this.advance(); init = this.parseExpr(); }
+        params.push({ name: pn, type: pt, init });
         if (this.isOp(',')) this.advance();
       }
       this.eatOp(')');
