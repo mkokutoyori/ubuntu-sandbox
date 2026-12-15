@@ -1293,6 +1293,10 @@ export class FortiShell {
   }
 
   private diagnose(rest: readonly string[]): string {
+    if (rest[0] === 'sys' && rest[1] === 'sdwan' && this.fw.sdwanProbingDue()) {
+      this.pendingAsync = this.fw.catchUpSdwanProbing().then(() => runDiagnose(rest, this.diagDeps()));
+      return '';
+    }
     return runDiagnose(rest, this.diagDeps());
   }
 

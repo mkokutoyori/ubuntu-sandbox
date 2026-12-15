@@ -6,7 +6,7 @@ import { ReactiveRmanSubShell } from '@/terminal/subshells/rman/ReactiveRmanSubS
 import { scriptLines, scriptTranscript } from '@/terminal/subshells/rman/core/scriptTranscript';
 import { LinuxMachine } from '@/network/devices/LinuxMachine';
 
-export type StepKind = 'shell' | 'sql' | 'rman' | 'powershell';
+export type StepKind = 'shell' | 'sql' | 'rman' | 'powershell' | 'fortios' | 'ios';
 
 export interface TutorialStep {
   readonly id: string;
@@ -73,7 +73,7 @@ function shellCommands(input: string): string[] {
 
 function commandsOf(step: TutorialStep, variables: Readonly<Record<string, string>>): string[] {
   const input = step.input.replace(/\$([A-Z]+)/g, (whole, name: string) => variables[name] ?? whole);
-  if (step.kind === 'powershell') return input.split('\n').filter((line) => line.trim() !== '');
+  if (step.kind === 'powershell' || step.kind === 'fortios' || step.kind === 'ios') return input.split('\n').filter((line) => line.trim() !== '');
   if (step.kind === 'sql' || step.kind === 'rman') return input.split('\n');
   return shellCommands(input);
 }

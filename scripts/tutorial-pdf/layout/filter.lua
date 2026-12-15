@@ -9,9 +9,11 @@ local labels = {
   shell = "Console",
   text = "Texte",
   ini = "Fichier",
+  fortios = "FortiOS",
+  ios = "Cisco IOS",
 }
 
-local plain = { rman = true, console = true, sqlplus = true, powershell = true, text = true, ini = true }
+local plain = { rman = true, console = true, sqlplus = true, powershell = true, text = true, ini = true, fortios = true, ios = true }
 
 function CodeBlock(block)
   local language = block.classes[1]

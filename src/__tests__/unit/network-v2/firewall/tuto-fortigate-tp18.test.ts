@@ -203,7 +203,7 @@ describe('TP 18 — un acces teletravailleur', () => {
     await composer(portable);
 
     const vu = await portable.executeCommand('execute ping 192.168.10.10');
-    expect(vu).toMatch(/0% packet loss/);
+    expect(vu).toMatch(/, 0% packet loss/);
   });
 
   it('etape 9 : en SPLIT, la route par defaut ne change PAS', async () => {

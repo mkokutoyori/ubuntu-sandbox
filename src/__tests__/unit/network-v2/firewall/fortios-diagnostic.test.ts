@@ -232,13 +232,14 @@ describe('diagnose debug flow', () => {
   it('L5 : un refus designe la regle implicite par `policy 0`', async () => {
     const { sh, poste } = await laboratoire();
 
-    await pingOnSimulatedClock(poste, 'ping -c 1 203.0.113.10');
-    const vu = run(sh,
+    run(sh,
       'diagnose debug reset',
       'diagnose debug flow filter addr 192.168.1.10',
       'diagnose debug flow show function-name enable',
       'diagnose debug flow trace start 10',
       'diagnose debug enable');
+    await pingOnSimulatedClock(poste, 'ping -c 1 203.0.113.10');
+    const vu = run(sh, 'diagnose debug enable');
 
     expect(vu).toContain('Denied by forward policy check (policy 0)');
   });
@@ -272,13 +273,14 @@ describe('diagnose debug flow', () => {
   it('`show function-name enable` ajoute le nom de fonction et sa ligne', async () => {
     const { sh, poste } = await laboratoire();
     politique(sh);
+    run(sh, 'diagnose debug reset', 'diagnose debug flow trace start 10', 'diagnose debug enable');
     await pingOnSimulatedClock(poste, 'ping -c 1 203.0.113.10');
-
-    const sans = run(sh, 'diagnose debug reset',
-      'diagnose debug flow trace start 10', 'diagnose debug enable');
-    const avec = run(sh, 'diagnose debug reset',
+    const sans = run(sh, 'diagnose debug enable');
+    run(sh, 'diagnose debug reset',
       'diagnose debug flow show function-name enable',
       'diagnose debug flow trace start 10', 'diagnose debug enable');
+    await pingOnSimulatedClock(poste, 'ping -c 1 203.0.113.10');
+    const avec = run(sh, 'diagnose debug enable');
 
     expect(sans).not.toContain('func=');
     expect(avec).toContain('func=print_pkt_detail line=5590');
@@ -299,11 +301,10 @@ describe('diagnose debug flow', () => {
   it('`diagnose debug reset` oublie le filtre', async () => {
     const { sh, poste } = await laboratoire();
     politique(sh);
-    await pingOnSimulatedClock(poste, 'ping -c 1 203.0.113.10');
-
     run(sh, 'diagnose debug flow filter addr 10.99.99.99');
-    const vu = run(sh, 'diagnose debug reset',
-      'diagnose debug flow trace start 10', 'diagnose debug enable');
+    run(sh, 'diagnose debug reset', 'diagnose debug flow trace start 10', 'diagnose debug enable');
+    await pingOnSimulatedClock(poste, 'ping -c 1 203.0.113.10');
+    const vu = run(sh, 'diagnose debug enable');
 
     expect(vu).toContain('received a packet');
   });

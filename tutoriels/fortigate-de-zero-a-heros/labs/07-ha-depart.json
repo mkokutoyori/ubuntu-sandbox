@@ -1,0 +1,585 @@
+{
+  "version": 1,
+  "projectName": "FortiGate de zero a heros - Campus",
+  "exportedAt": "2026-12-15T16:38:45.230Z",
+  "devices": [
+    {
+      "id": "1797352724404-1",
+      "type": "firewall-fortinet",
+      "name": "FGT-A",
+      "x": 400,
+      "y": 120,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "port1",
+          "mac": "02:00:00:00:00:01",
+          "ipAddress": "192.168.1.99",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "port2",
+          "mac": "02:00:00:00:00:02"
+        },
+        {
+          "name": "port3",
+          "mac": "02:00:00:00:00:03"
+        },
+        {
+          "name": "port4",
+          "mac": "02:00:00:00:00:04"
+        },
+        {
+          "name": "port5",
+          "mac": "02:00:00:00:00:05"
+        },
+        {
+          "name": "port6",
+          "mac": "02:00:00:00:00:06"
+        },
+        {
+          "name": "port7",
+          "mac": "02:00:00:00:00:07"
+        },
+        {
+          "name": "wan1",
+          "mac": "02:00:00:00:00:08"
+        },
+        {
+          "name": "wan2",
+          "mac": "02:00:00:00:00:09"
+        },
+        {
+          "name": "dmz",
+          "mac": "02:00:00:00:00:0a"
+        }
+      ]
+    },
+    {
+      "id": "1797352724404-2",
+      "type": "firewall-fortinet",
+      "name": "FGT-B",
+      "x": 400,
+      "y": 320,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "port1",
+          "mac": "02:00:00:00:00:0b",
+          "ipAddress": "192.168.1.99",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "port2",
+          "mac": "02:00:00:00:00:0c"
+        },
+        {
+          "name": "port3",
+          "mac": "02:00:00:00:00:0d"
+        },
+        {
+          "name": "port4",
+          "mac": "02:00:00:00:00:0e"
+        },
+        {
+          "name": "port5",
+          "mac": "02:00:00:00:00:0f"
+        },
+        {
+          "name": "port6",
+          "mac": "02:00:00:00:00:10"
+        },
+        {
+          "name": "port7",
+          "mac": "02:00:00:00:00:11"
+        },
+        {
+          "name": "wan1",
+          "mac": "02:00:00:00:00:12"
+        },
+        {
+          "name": "wan2",
+          "mac": "02:00:00:00:00:13"
+        },
+        {
+          "name": "dmz",
+          "mac": "02:00:00:00:00:14"
+        }
+      ]
+    },
+    {
+      "id": "1797352724404-3",
+      "type": "switch-generic",
+      "name": "SW-HA-LAN",
+      "x": 200,
+      "y": 220,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:15"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:16"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:17"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:18"
+        },
+        {
+          "name": "eth4",
+          "mac": "02:00:00:00:00:19"
+        },
+        {
+          "name": "eth5",
+          "mac": "02:00:00:00:00:1a"
+        },
+        {
+          "name": "eth6",
+          "mac": "02:00:00:00:00:1b"
+        },
+        {
+          "name": "eth7",
+          "mac": "02:00:00:00:00:1c"
+        },
+        {
+          "name": "eth8",
+          "mac": "02:00:00:00:00:1d"
+        },
+        {
+          "name": "eth9",
+          "mac": "02:00:00:00:00:1e"
+        },
+        {
+          "name": "eth10",
+          "mac": "02:00:00:00:00:1f"
+        },
+        {
+          "name": "eth11",
+          "mac": "02:00:00:00:00:20"
+        },
+        {
+          "name": "eth12",
+          "mac": "02:00:00:00:00:21"
+        },
+        {
+          "name": "eth13",
+          "mac": "02:00:00:00:00:22"
+        },
+        {
+          "name": "eth14",
+          "mac": "02:00:00:00:00:23"
+        },
+        {
+          "name": "eth15",
+          "mac": "02:00:00:00:00:24"
+        },
+        {
+          "name": "eth16",
+          "mac": "02:00:00:00:00:25"
+        },
+        {
+          "name": "eth17",
+          "mac": "02:00:00:00:00:26"
+        },
+        {
+          "name": "eth18",
+          "mac": "02:00:00:00:00:27"
+        },
+        {
+          "name": "eth19",
+          "mac": "02:00:00:00:00:28"
+        },
+        {
+          "name": "eth20",
+          "mac": "02:00:00:00:00:29"
+        },
+        {
+          "name": "eth21",
+          "mac": "02:00:00:00:00:2a"
+        },
+        {
+          "name": "eth22",
+          "mac": "02:00:00:00:00:2b"
+        },
+        {
+          "name": "eth23",
+          "mac": "02:00:00:00:00:2c"
+        }
+      ]
+    },
+    {
+      "id": "1797352724404-4",
+      "type": "switch-generic",
+      "name": "SW-HA-DMZ",
+      "x": 600,
+      "y": 220,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:2d"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:2e"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:2f"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:30"
+        },
+        {
+          "name": "eth4",
+          "mac": "02:00:00:00:00:31"
+        },
+        {
+          "name": "eth5",
+          "mac": "02:00:00:00:00:32"
+        },
+        {
+          "name": "eth6",
+          "mac": "02:00:00:00:00:33"
+        },
+        {
+          "name": "eth7",
+          "mac": "02:00:00:00:00:34"
+        },
+        {
+          "name": "eth8",
+          "mac": "02:00:00:00:00:35"
+        },
+        {
+          "name": "eth9",
+          "mac": "02:00:00:00:00:36"
+        },
+        {
+          "name": "eth10",
+          "mac": "02:00:00:00:00:37"
+        },
+        {
+          "name": "eth11",
+          "mac": "02:00:00:00:00:38"
+        },
+        {
+          "name": "eth12",
+          "mac": "02:00:00:00:00:39"
+        },
+        {
+          "name": "eth13",
+          "mac": "02:00:00:00:00:3a"
+        },
+        {
+          "name": "eth14",
+          "mac": "02:00:00:00:00:3b"
+        },
+        {
+          "name": "eth15",
+          "mac": "02:00:00:00:00:3c"
+        },
+        {
+          "name": "eth16",
+          "mac": "02:00:00:00:00:3d"
+        },
+        {
+          "name": "eth17",
+          "mac": "02:00:00:00:00:3e"
+        },
+        {
+          "name": "eth18",
+          "mac": "02:00:00:00:00:3f"
+        },
+        {
+          "name": "eth19",
+          "mac": "02:00:00:00:00:40"
+        },
+        {
+          "name": "eth20",
+          "mac": "02:00:00:00:00:41"
+        },
+        {
+          "name": "eth21",
+          "mac": "02:00:00:00:00:42"
+        },
+        {
+          "name": "eth22",
+          "mac": "02:00:00:00:00:43"
+        },
+        {
+          "name": "eth23",
+          "mac": "02:00:00:00:00:44"
+        }
+      ]
+    },
+    {
+      "id": "1797352724404-5",
+      "type": "linux-pc",
+      "name": "PC-HA",
+      "x": 40,
+      "y": 220,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:45",
+          "ipAddress": "192.168.10.10",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:46"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:47"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:48"
+        },
+        {
+          "name": "lo",
+          "mac": "00:00:00:00:00:00",
+          "mtu": 65536,
+          "ipAddress": "127.0.0.1",
+          "subnetMask": "255.0.0.0"
+        }
+      ],
+      "hostname": "pc-ha",
+      "defaultGateway": "192.168.10.1",
+      "files": [
+        {
+          "path": "/etc/hostname",
+          "content": "pc-ha\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key.pub",
+          "content": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBKiDynrkhPVcsr+aXk6lXU/fywLCuEC5oDjcry3u3XkRYr3cmQGL5hOffvMBGC4DjJE4+eLaikV101MHKdWQn9E= root@PC1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAaAAAABNlY2RzYS\n1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQSog8p65IT1XLK/ml5OpV1P38sCwrhA\nuaA43K8t7t15EWK93JkBi+YTn37zARguA4yROPni2opFddNTBynVkJ/RAAAAqA1WCxkNVg\nsZAAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBKiDynrkhPVcsr+a\nXk6lXU/fywLCuEC5oDjcry3u3XkRYr3cmQGL5hOffvMBGC4DjJE4+eLaikV101MHKdWQn9\nEAAAAhAKhURB3StAEmyN7LXGAhYHNgeKmTUJnEYUtOCwE3RPaeAAAACHJvb3RAUEMxAQID\nBAUGBw==\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key.pub",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDzXWaGwsZYN2HpcHQitGYtgNJojwaj8mfvgcAmOaOCS root@PC1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACA811mhsLGWDdh6XB0IrRmLYDSaI8Go/Jn74HAJjmjgkgAAAJAtDNF7LQzR\newAAAAtzc2gtZWQyNTUxOQAAACA811mhsLGWDdh6XB0IrRmLYDSaI8Go/Jn74HAJjmjgkg\nAAAEBcYZg+iPPeQkH7LoN3N+2iWsP7rE61QZSCxIvbsSXz1TzXWaGwsZYN2HpcHQitGYtg\nNJojwaj8mfvgcAmOaOCSAAAACHJvb3RAUEMxAQIDBAU=\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/resolv.conf",
+          "content": "# This file is managed by systemd-networkd.\n# Do not edit.\nnameserver 192.168.10.1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/fstab",
+          "content": "# /etc/fstab: static file system information.\n#\n# Use 'blkid' to print the universally unique identifier for a\n# device; this may be used with UUID= as a more robust way to name devices\n# that works even if disks are added and removed. See fstab(5).\n#\n# <file system> <mount point>   <type>  <options>       <dump>  <pass>\nUUID=361babf3-1402-6fd1-5d02-df633926e606 / ext4 relatime,errors=remount-ro 0 1\nUUID=371bad86-cd9e-ab67-74f3-d48b8d5b2993 /boot ext4 defaults 0 2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/machine-id",
+          "content": "59f6ec6a089b4249d4dc3c0281acfd73\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/netplan/01-lab.yaml",
+          "content": "network:\n  version: 2\n  ethernets:\n    eth0:\n      dhcp4: false\n      addresses: [192.168.10.10/24]\n      routes:\n        - to: default\n          via: 192.168.10.1\n      nameservers:\n        addresses: [192.168.10.1]\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        }
+      ]
+    },
+    {
+      "id": "1797352724404-6",
+      "type": "linux-server",
+      "name": "SRV-HA",
+      "x": 780,
+      "y": 220,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:49",
+          "ipAddress": "192.168.20.10",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:4a"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:4b"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:4c"
+        },
+        {
+          "name": "lo",
+          "mac": "00:00:00:00:00:00",
+          "mtu": 65536,
+          "ipAddress": "127.0.0.1",
+          "subnetMask": "255.0.0.0"
+        }
+      ],
+      "hostname": "srv-ha",
+      "defaultGateway": "192.168.20.1",
+      "files": [
+        {
+          "path": "/etc/hostname",
+          "content": "srv-ha\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key.pub",
+          "content": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBFp5MkzbErKiBn5o4cO7UiBmF3MC3+Ap7NNu2/quNtF1BXFFB+KLb0alUiGkE4opLQ5uhBP9U7vVwSP3TXD5Pq8= root@Server1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAaAAAABNlY2RzYS\n1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQRaeTJM2xKyogZ+aOHDu1IgZhdzAt/g\nKezTbtv6rjbRdQVxRQfii29GpVIhpBOKKS0OboQT/VO71cEj901w+T6vAAAAqG4nOpBuJz\nqQAAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBFp5MkzbErKiBn5o\n4cO7UiBmF3MC3+Ap7NNu2/quNtF1BXFFB+KLb0alUiGkE4opLQ5uhBP9U7vVwSP3TXD5Pq\n8AAAAgb8mcFna5l5Y8Mea4GSJaNQdahZPq40theH6ISunuLwcAAAAMcm9vdEBTZXJ2ZXIx\nAQIDBA==\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key.pub",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH7gTyzyiPr9xeqGsaDfkP8/RKVE39m3ooaCn3F0v9HR root@Server1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACB+4E8s8oj6/cXqhrGg35D/P0SlRN/Zt6KGgp9xdL/R0QAAAJDUeGsW1Hhr\nFgAAAAtzc2gtZWQyNTUxOQAAACB+4E8s8oj6/cXqhrGg35D/P0SlRN/Zt6KGgp9xdL/R0Q\nAAAECVbldh15R7HP4TujAZol7T+TcN2kMXPLrgYzNnxgobQn7gTyzyiPr9xeqGsaDfkP8/\nRKVE39m3ooaCn3F0v9HRAAAADHJvb3RAU2VydmVyMQE=\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/resolv.conf",
+          "content": "# This file is managed by systemd-networkd.\n# Do not edit.\nnameserver 192.168.20.1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/fstab",
+          "content": "# /etc/fstab: static file system information.\n#\n# Use 'blkid' to print the universally unique identifier for a\n# device; this may be used with UUID= as a more robust way to name devices\n# that works even if disks are added and removed. See fstab(5).\n#\n# <file system> <mount point>   <type>  <options>       <dump>  <pass>\nUUID=3db8bdbd-ffa1-cca5-0fee-089e920ca5b9 / ext4 relatime,errors=remount-ro 0 1\nUUID=3ab8b904-cfc0-a977-f5c8-f25174905412 /boot ext4 defaults 0 2\nUUID=35b6728e-3b64-c823-cb27-3497109c3770 /u01 ext4 defaults 0 2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/machine-id",
+          "content": "622e0d9c2920a59daab5b19f50ecd50c\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/netplan/01-lab.yaml",
+          "content": "network:\n  version: 2\n  ethernets:\n    eth0:\n      dhcp4: false\n      addresses: [192.168.20.10/24]\n      routes:\n        - to: default\n          via: 192.168.20.1\n      nameservers:\n        addresses: [192.168.20.1]\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "sourceDeviceId": "1797352724404-1",
+      "sourceInterfaceId": "port5",
+      "targetDeviceId": "1797352724404-2",
+      "targetInterfaceId": "port5",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1797352724404-1",
+      "sourceInterfaceId": "port6",
+      "targetDeviceId": "1797352724404-2",
+      "targetInterfaceId": "port6",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1797352724404-1",
+      "sourceInterfaceId": "port1",
+      "targetDeviceId": "1797352724404-3",
+      "targetInterfaceId": "eth0",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1797352724404-2",
+      "sourceInterfaceId": "port1",
+      "targetDeviceId": "1797352724404-3",
+      "targetInterfaceId": "eth1",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1797352724404-1",
+      "sourceInterfaceId": "port2",
+      "targetDeviceId": "1797352724404-4",
+      "targetInterfaceId": "eth0",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1797352724404-2",
+      "sourceInterfaceId": "port2",
+      "targetDeviceId": "1797352724404-4",
+      "targetInterfaceId": "eth1",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1797352724404-5",
+      "sourceInterfaceId": "eth0",
+      "targetDeviceId": "1797352724404-3",
+      "targetInterfaceId": "eth2",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1797352724404-6",
+      "sourceInterfaceId": "eth0",
+      "targetDeviceId": "1797352724404-4",
+      "targetInterfaceId": "eth2",
+      "type": "ethernet"
+    }
+  ]
+}
