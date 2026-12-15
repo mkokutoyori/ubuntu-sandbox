@@ -17,9 +17,8 @@ import {
   type RuntimeStateBudget,
   DEFAULT_RUNTIME_BUDGET,
 } from '../views/OracleRuntimeState';
-import { makeSqlId } from '../views/sqlId';
 import { hostNowMs } from '../time/OracleHostClock';
-import type { OracleConnectionTracedPayload, OracleStatisticsNotedPayload } from '../events';
+import type { OracleConnectionTracedPayload, OracleSqlParsedPayload, OracleStatisticsNotedPayload } from '../events';
 
 /** Trim an array in place to its budget (FIFO eviction). */
 function capArray<T>(arr: T[], max: number): void {
@@ -269,17 +268,16 @@ export class OracleRuntimeStateActor {
         });
       })),
 
-      this.bus.subscribe('oracle.sql.parsed', scoped<{
-        deviceId: string; sessionId: string; sqlId: string; text: string;
-        parsingSchema: string; hardParse: boolean;
-      }>((p) => {
+      this.bus.subscribe('oracle.sql.parsed', scoped<OracleSqlParsedPayload>((p) => {
         const now = hostNowMs();
         const existing = this.state.sqlCache.get(p.sqlId);
         if (existing) {
           existing.lastLoadTime = now;
-        } else {
+        } else if (p.commandType !== null) {
           this.state.sqlCache.set(p.sqlId, {
             sqlId: p.sqlId,
+            hashValue: p.hashValue,
+            commandType: p.commandType,
             text: p.text,
             parsingSchema: p.parsingSchema,
             executions: 0,

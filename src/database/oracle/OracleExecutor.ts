@@ -67,7 +67,8 @@ import { isAggregateFunction, isHypotheticalAggregate } from './functions/aggreg
 import { validateIndex } from './statistics/IndexValidation';
 import { jsonArrayText, jsonObjectText, jsonAggregateNullHandling } from './functions/extendedFunctions';
 import { followSynonyms, isRelation, relationVisible, type ObjectName } from './naming/SynonymResolution';
-import { makeSqlId } from './views/sqlId';
+import { sqlIdentity } from './views/sqlId';
+import { auditActionNumber } from './security/audit/classic/AuditActionCatalog';
 import { TransactionManager } from './transaction/TransactionManager';
 import { PrivilegeEnforcer, type DmlOperation } from './security/PrivilegeEnforcer';
 import { collectSelectColumnUsage, collectExpressionColumns, BARE_STAR, type SelectColumnUsage } from './security/SelectColumnUsage';
@@ -327,6 +328,22 @@ const ODCI_COLLECTION_TYPES: Readonly<Record<string, { name: string; precision?:
   ODCIVARCHAR2LIST: { name: 'VARCHAR2', precision: 4000 },
   ODCIDATELIST: { name: 'DATE' },
 };
+
+const SHARED_CURSOR_ACTIONS: Readonly<Record<string, string>> = {
+  SelectStatement: 'SELECT',
+  InsertStatement: 'INSERT',
+  UpdateStatement: 'UPDATE',
+  DeleteStatement: 'DELETE',
+  MergeStatement: 'MERGE',
+  LockTableStatement: 'LOCK',
+  SetTransactionStatement: 'SET TRANSACTION',
+  ExplainPlanStatement: 'EXPLAIN',
+};
+
+function sharedCursorCommandType(statement: Statement): number | null {
+  const action = SHARED_CURSOR_ACTIONS[statement.type];
+  return action === undefined ? null : auditActionNumber(action);
+}
 
 export class OracleExecutor extends BaseExecutor {
   declare protected catalog: OracleCatalog;
@@ -782,7 +799,7 @@ export class OracleExecutor extends BaseExecutor {
   private emitSqlParsed(statement: Statement): string {
     const text = this.statementText(statement);
     if (!text) return '';
-    const sqlId = makeSqlId(text);
+    const { sqlId, hashValue } = sqlIdentity(text);
     const hardParse = !this.instance.getRuntimeState().sqlCache.has(sqlId);
     this._lastSqlText = text;
     this._lastSqlId = sqlId;
@@ -806,7 +823,9 @@ export class OracleExecutor extends BaseExecutor {
       payload: {
         ...this.ref(),
         sqlId,
+        hashValue,
         text,
+        commandType: sharedCursorCommandType(statement),
         parsingSchema: this.context.currentSchema,
         hardParse,
       },

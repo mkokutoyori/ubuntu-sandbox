@@ -194,7 +194,9 @@ export interface OracleLockEventPayload {
 
 export interface OracleSqlParsedPayload extends OracleSessionRef {
   sqlId: string;
+  hashValue: number;
   text: string;
+  commandType: number | null;
   parsingSchema: string;
   hardParse: boolean;
 }

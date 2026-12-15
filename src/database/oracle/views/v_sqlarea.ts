@@ -9,8 +9,9 @@
  */
 
 import { queryResult } from '../../engine/executor/ResultSet';
-import { oracleVarchar2, oracleNumber } from '../../engine/catalog/DataType';
+import { oracleVarchar2, oracleNumber, oracleClob } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
+import { firstThousandSqlText } from './sqlId';
 
 registerView({
   name: 'V$SQLAREA',
@@ -19,7 +20,10 @@ registerView({
     return queryResult(
       [
         { name: 'SQL_TEXT', dataType: oracleVarchar2(1000) },
+        { name: 'SQL_FULLTEXT', dataType: oracleClob() },
         { name: 'SQL_ID', dataType: oracleVarchar2(13) },
+        { name: 'HASH_VALUE', dataType: oracleNumber() },
+        { name: 'COMMAND_TYPE', dataType: oracleNumber() },
         { name: 'VERSION_COUNT', dataType: oracleNumber(10) },
         { name: 'EXECUTIONS', dataType: oracleNumber(20) },
         { name: 'SORTS', dataType: oracleNumber(20) },
@@ -28,7 +32,7 @@ registerView({
         { name: 'ROWS_PROCESSED', dataType: oracleNumber(20) },
       ],
       [...runtime.sqlCache.values()].map(s => [
-        s.text, s.sqlId, 1, s.executions, 0, s.diskReads, s.bufferGets, s.rowsProcessed,
+        firstThousandSqlText(s.text), s.text, s.sqlId, s.hashValue, s.commandType, 1, s.executions, 0, s.diskReads, s.bufferGets, s.rowsProcessed,
       ])
     );
   },

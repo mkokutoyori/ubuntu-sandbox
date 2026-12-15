@@ -1,14 +1,35 @@
-/**
- * Stable 13-char SQL_ID derived from the SQL text — matches Oracle's
- * SQL_ID surface form (lower-case base36).
- */
+import { md5 } from '@/crypto/hash/md5';
+import { utf8ToBytes } from '@/crypto/encoding';
 
-export function makeSqlId(text: string): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i);
-    h = (h + ((h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24))) >>> 0;
+const SQL_ID_ALPHABET = '0123456789abcdfghjkmnpqrstuvwxyz';
+const SQL_ID_LENGTH = 13;
+const SQL_ID_DIGIT_BITS = 5n;
+const SQL_ID_DIGIT_MASK = 31n;
+const SQL_TEXT_LENGTH = 1000;
+
+export interface SqlIdentity {
+  readonly sqlId: string;
+  readonly hashValue: number;
+}
+
+export function sqlIdentity(text: string): SqlIdentity {
+  const digest = md5(utf8ToBytes(`${text}\0`));
+  const words = new DataView(digest.buffer, digest.byteOffset, digest.byteLength);
+  const high = words.getUint32(8, true);
+  const low = words.getUint32(12, true);
+  let value = (BigInt(high) << 32n) | BigInt(low);
+  let sqlId = '';
+  for (let digit = 0; digit < SQL_ID_LENGTH; digit++) {
+    sqlId = SQL_ID_ALPHABET[Number(value & SQL_ID_DIGIT_MASK)] + sqlId;
+    value >>= SQL_ID_DIGIT_BITS;
   }
-  const base = h.toString(36).padStart(7, '0');
-  return (base + 'a3xqw0kz').slice(0, 13);
+  return { sqlId, hashValue: low };
+}
+
+export function singleLineSqlText(text: string): string {
+  return text.replace(/[\n\t]/g, ' ');
+}
+
+export function firstThousandSqlText(text: string): string {
+  return singleLineSqlText(text).slice(0, SQL_TEXT_LENGTH);
 }

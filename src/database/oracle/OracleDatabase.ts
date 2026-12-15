@@ -1150,6 +1150,7 @@ export class OracleDatabase implements SqlCommandHost {
     const keepsTerminator = /^CREATE\s+(?:OR\s+REPLACE\s+)?(?:EDITIONABLE\s+|NONEDITIONABLE\s+)?TRIGGER\b[\s\S]*\bEND\s*(?:\w+\s*)?;$/i.test(original);
     const trimmed = keepsTerminator ? original : original.replace(/;\s*$/, '');
     if (!trimmed) return emptyResult();
+    const sent = keepsTerminator ? original : sql.replace(/;\s*$/, '');
 
     this.idleMonitor.sweep();
     this.noticeSessionTermination(executor);
@@ -1190,9 +1191,7 @@ export class OracleDatabase implements SqlCommandHost {
 
     const runFrom = (index: number): ResultSet => {
       const stmt = statements[index];
-      // Attach the source SQL so audit/journaling records the original
-      // user text — the AST type alone is useless to a DBA.
-      (stmt as unknown as { sourceText?: string }).sourceText = trimmed;
+      (stmt as unknown as { sourceText?: string }).sourceText = sent;
       return through<ResultSet>(
         (run) => run(),
         () => executor.executeSliced(stmt, sliceMs),

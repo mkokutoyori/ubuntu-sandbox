@@ -57,6 +57,8 @@ export interface RuntimePlanLine {
 
 export interface RuntimeSqlRecord {
   sqlId: string;
+  hashValue: number;
+  commandType: number;
   text: string;
   parsingSchema: string;
   executions: number;
