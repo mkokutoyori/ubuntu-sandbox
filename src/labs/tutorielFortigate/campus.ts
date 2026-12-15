@@ -3,6 +3,7 @@ import type { Equipment } from '@/network';
 import { useNetworkStore } from '@/store/networkStore';
 import { LabWorkbench } from '../LabWorkbench';
 import { configureLinux } from '../ecommerceLumiere/hosts';
+import { publishWebSite } from '../ecommerceLumiere/services';
 import { CAMPUS } from './plan';
 
 export interface CampusLab {
@@ -47,5 +48,7 @@ export async function buildCampus(): Promise<CampusLab> {
   await configureLinux(bench, admin, CAMPUS.lan.admin, CAMPUS.lan.prefix, CAMPUS.lan.gateway, [CAMPUS.lan.gateway], 'pc-admin');
   await configureLinux(bench, compta, CAMPUS.lan.compta, CAMPUS.lan.prefix, CAMPUS.lan.gateway, [CAMPUS.lan.gateway], 'pc-compta');
   await configureLinux(bench, web, CAMPUS.dmz.web, CAMPUS.dmz.prefix, CAMPUS.dmz.gateway, [CAMPUS.dns], 'srv-web');
+  await publishWebSite(bench, web, 'Caisse locale de Brumevent - prise de rendez-vous');
+  await publishWebSite(bench, internet, 'Bienvenue sur Internet');
   return { bench, devices };
 }

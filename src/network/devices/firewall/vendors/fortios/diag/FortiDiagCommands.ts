@@ -757,7 +757,7 @@ function renderSessionFilter(filter: SessionFilter): string {
 function diagnoseDebug(rest: readonly string[], deps: FortiDiagDeps): string {
   const state = deps.state.debugFlow;
 
-  if (rest[0] === 'reset') { deps.state.resetDebug(); deps.fw.getDhcpDebug().reset(); return ''; }
+  if (rest[0] === 'reset') { deps.state.resetDebug(); deps.fw.getDhcpDebug().reset(); deps.fw.clearTraces(); return ''; }
   if (rest[0] === 'authd') return diagnoseAuthd(rest.slice(1));
   if (rest[0] === 'application') return setDebugApplication(rest.slice(1), deps);
   if (rest[0] === 'console') return setDebugConsole(rest.slice(1), deps);

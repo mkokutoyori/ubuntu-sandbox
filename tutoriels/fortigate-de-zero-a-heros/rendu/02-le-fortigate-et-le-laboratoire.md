@@ -88,7 +88,7 @@ Current HA mode: standalone
 Branch point: 3462
 Release Version Information: GA
 FortiOS x86-64: Yes
-System time: Tue Dec 15 16:22:41 2026
+System time: Tue Dec 15 16:36:10 2026
 Last reboot reason: power cycle
 ```
 
@@ -128,7 +128,7 @@ From 192.168.10.10 icmp_seq=1 Destination Host Unreachable
 From 192.168.10.10 icmp_seq=2 Destination Host Unreachable
 
 --- 192.168.10.1 ping statistics ---
-2 packets transmitted, 0 received, +2 errors, 100% packet loss, time 1000ms
+2 packets transmitted, 0 received, +2 errors, 100% packet loss, time 1001ms
 ```
 
 `Destination Host Unreachable`, cent pour cent de pertes : normal, puisque le FortiGate n'a pas encore d'adresse sur `port1`. Voilà notre point de départ : un pare-feu sorti d'usine, qui ne sait encore rien du réseau qu'il doit protéger.

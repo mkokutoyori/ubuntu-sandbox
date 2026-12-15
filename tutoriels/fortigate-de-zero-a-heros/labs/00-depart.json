@@ -1,10 +1,10 @@
 {
   "version": 1,
   "projectName": "FortiGate de zero a heros - Campus",
-  "exportedAt": "2026-12-15T15:22:41.163Z",
+  "exportedAt": "2026-12-15T15:35:20.357Z",
   "devices": [
     {
-      "id": "1797348159822-1",
+      "id": "1797348918774-1",
       "type": "linux-server",
       "name": "INTERNET",
       "x": 80,
@@ -97,16 +97,69 @@
           "mode": 420
         },
         {
+          "path": "/etc/nginx/sites-available/site.conf",
+          "content": "server {\n    listen 80 default_server;\n    server_name _;\n    root /var/www/site;\n    index index.html;\n}\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
           "path": "/etc/netplan/01-lab.yaml",
           "content": "network:\n  version: 2\n  ethernets:\n    eth0:\n      dhcp4: false\n      addresses: [198.51.100.10/24]\n      routes:\n        - to: default\n          via: 198.51.100.1\n      nameservers:\n        addresses: [8.8.8.8]\n",
           "uid": 0,
           "gid": 0,
           "mode": 384
+        },
+        {
+          "path": "/var/lib/dpkg/status",
+          "content": "Package: apache2\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.4.52-1ubuntu4\nDescription: Apache HTTP Server\n\nPackage: at\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.2.5-1ubuntu1\nDescription: Delayed job execution and batch processing\n\nPackage: auditd\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:3.0.7-1build1\nDescription: User space tools for security auditing\n\nPackage: bash\nStatus: install ok installed\nArchitecture: amd64\nVersion: 5.1-6ubuntu1\nDescription: GNU Bourne Again SHell\n\nPackage: ca-certificates\nStatus: install ok installed\nArchitecture: amd64\nVersion: 20230311ubuntu0.22.04.1\nDescription: Common CA certificates\n\nPackage: chrony\nStatus: install ok installed\nArchitecture: amd64\nVersion: 4.2-2ubuntu2\nDescription: Versatile implementation of the Network Time Protocol\n\nPackage: conntrack\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:1.4.6-2build2\nDescription: Program to modify the conntrack tables\n\nPackage: coreutils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 8.32-4.1ubuntu1\nDescription: GNU core utilities\n\nPackage: cron\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.0pl1-137ubuntu3\nDescription: process scheduling daemon\n\nPackage: curl\nStatus: install ok installed\nArchitecture: amd64\nVersion: 8.5.0-2ubuntu10.6\nDescription: command line tool for transferring data with URL syntax\n\nPackage: debianutils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 5.5-1ubuntu2\nDescription: Miscellaneous utilities specific to Debian\n\nPackage: dnsutils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 9.18.12-0ubuntu0.22.04.1\nDescription: Clients provided with BIND 9\n\nPackage: dpkg\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.21.1ubuntu2\nDescription: Debian package management system\n\nPackage: e2fsprogs\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.46.5-2ubuntu1.1\nDescription: ext2/ext3/ext4 file system utilities\n\nPackage: findutils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 4.8.0-1ubuntu3\nDescription: utilities for finding files\n\nPackage: gawk\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:5.1.0-1ubuntu0.1\nDescription: GNU awk, a pattern scanning and processing language\n\nPackage: grep\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.7-1build1\nDescription: GNU grep, egrep and fgrep\n\nPackage: gzip\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.10-4ubuntu4.1\nDescription: GNU compression utilities\n\nPackage: iproute2\nStatus: install ok installed\nArchitecture: amd64\nVersion: 6.1.0-1ubuntu6\nDescription: networking and traffic control tools\n\nPackage: iptables\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.8.7-1ubuntu5\nDescription: administration tools for packet filtering and NAT\n\nPackage: ipset\nStatus: install ok installed\nArchitecture: amd64\nVersion: 7.15-1build1\nDescription: administration tool for kernel IP sets\n\nPackage: iputils-ping\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3:20211215-1\nDescription: Tools to test the reachability of network hosts\n\nPackage: hping3\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.a2.ds2-9\nDescription: Active Network Smashing Tool\n\nPackage: isc-dhcp-server\nStatus: install ok installed\nArchitecture: amd64\nVersion: 4.4.1-2.3ubuntu2.4\nDescription: ISC DHCP server for automatic IP address assignment\n\nPackage: kmod\nStatus: install ok installed\nArchitecture: amd64\nVersion: 29-1ubuntu1\nDescription: tools for managing Linux kernel modules\n\nPackage: krb5-user\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.19.2-2ubuntu0.4\nDescription: basic programs to authenticate using MIT Kerberos\n\nPackage: ldap-utils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.5.18+dfsg-0ubuntu0.22.04.2\nDescription: OpenLDAP utilities\n\nPackage: less\nStatus: install ok installed\nArchitecture: amd64\nVersion: 590-1ubuntu0.22.04.3\nDescription: pager program similar to more\n\nPackage: libuser\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:0.62~dfsg-0.1ubuntu2\nDescription: user and group account administration library\n\nPackage: lldpd\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.0.16-1\nDescription: implementation of IEEE 802.1ab (LLDP)\n\nPackage: logrotate\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.19.0-1ubuntu1.1\nDescription: Log rotation utility\n\nPackage: lsof\nStatus: install ok installed\nArchitecture: amd64\nVersion: 4.93.2+dfsg-1.1build2\nDescription: Utility to list open files\n\nPackage: mtr-tiny\nStatus: install ok installed\nArchitecture: amd64\nVersion: 0.95-1\nDescription: Full screen ncurses traceroute tool\n\nPackage: ncal\nStatus: install ok installed\nArchitecture: amd64\nVersion: 12.1.7+nmu3\nDescription: Unix calendar and calculator utility\n\nPackage: net-tools\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.10-0.1ubuntu4\nDescription: NET-3 networking toolkit\n\nPackage: nginx\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.24.0-1~jammy\nDescription: small, powerful, scalable web/proxy server\n\nPackage: postfix\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.6.4-1ubuntu1.3\nDescription: High-performance mail transport agent\n\nPackage: ntpsec\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.2.1+dfsg1-4\nDescription: Network Time Protocol daemon and utility programs\n\nPackage: inetutils-telnet\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2:2.2-2\nDescription: telnet client\n\nPackage: openssh-client\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:8.9p1-3ubuntu0.1\nDescription: secure shell (SSH) client, for secure access to remote machines\n\nPackage: openssh-server\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:8.9p1-3ubuntu0.1\nDescription: secure shell (SSH) server, for secure access from remote machines\n\nPackage: openssl\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.0.2-0ubuntu1\nDescription: Secure Sockets Layer toolkit - cryptographic utility\n\nPackage: passwd\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:4.8.1-2ubuntu2.1\nDescription: change and administer password and group data\n\nPackage: pciutils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:3.7.0-6\nDescription: PCI utilities\n\nPackage: procps\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2:3.3.17-6ubuntu2\nDescription: /proc file system utilities\n\nPackage: psmisc\nStatus: install ok installed\nArchitecture: amd64\nVersion: 23.7-1build1\nDescription: utilities that use the proc file system\n\nPackage: rsyslog\nStatus: install ok installed\nArchitecture: amd64\nVersion: 8.2610.0-1ubuntu1\nDescription: reliable system and kernel logging daemon\n\nPackage: macchanger\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.7.0-5.4build1\nDescription: utility for manipulating the MAC address of network interfaces\n\nPackage: wireguard-tools\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.0.20210914-1ubuntu4\nDescription: fast, modern, secure kernel VPN tunnel (userspace tools)\n\nPackage: sed\nStatus: install ok installed\nArchitecture: amd64\nVersion: 4.8-1ubuntu2\nDescription: GNU stream editor for filtering/transforming text\n\nPackage: snmp\nStatus: install ok installed\nArchitecture: amd64\nVersion: 5.9.1+dfsg-1ubuntu2.8\nDescription: SNMP (Simple Network Management Protocol) applications\n\nPackage: snmpd\nStatus: install ok installed\nArchitecture: amd64\nVersion: 5.9.1+dfsg-1ubuntu2.8\nDescription: SNMP (Simple Network Management Protocol) agents\n\nPackage: snmptrapd\nStatus: install ok installed\nArchitecture: amd64\nVersion: 5.9.1+dfsg-1ubuntu2.8\nDescription: SNMP trap daemon\n\nPackage: sshpass\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.09-1\nDescription: Non-interactive ssh password authentication\n\nPackage: strongswan\nStatus: install ok installed\nArchitecture: amd64\nVersion: 5.9.5-2ubuntu2\nDescription: IPsec VPN solution\n\nPackage: sudo\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.9.9-1ubuntu2.4\nDescription: Provide limited super user privileges to specific users\n\nPackage: systemd\nStatus: install ok installed\nArchitecture: amd64\nVersion: 249.11-0ubuntu3\nDescription: system and service manager\n\nPackage: systemd-sysv\nStatus: install ok installed\nArchitecture: amd64\nVersion: 249.11-0ubuntu3\nDescription: system and service manager - SysV links\n\nPackage: tar\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.34+dfsg-1ubuntu0.1.22.04.2\nDescription: GNU version of the tar archiving utility\n\nPackage: tcpdump\nStatus: install ok installed\nArchitecture: amd64\nVersion: 4.99.1-3build2\nDescription: command-line network traffic analyzer\n\nPackage: traceroute\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:2.1.0-2\nDescription: Traces the route taken by packets over an IPv4/IPv6 network\n\nPackage: tree\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.0.2-1\nDescription: displays an indented directory tree, in color\n\nPackage: util-linux\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.37.2-4ubuntu3\nDescription: miscellaneous system utilities\n\nPackage: vim\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2:8.2.3995-1ubuntu2\nDescription: Vi IMproved - enhanced vi editor\n\nPackage: vim-tiny\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2:8.2.3995-1ubuntu2\nDescription: Vi IMproved - enhanced vi editor - compact version\n\nPackage: wget\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.21.2-2ubuntu1\nDescription: retrieves files from the web\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/var/www/site/index.html",
+          "content": "<html><body><h1>Bienvenue sur Internet</h1></body></html>\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        }
+      ],
+      "directories": [
+        {
+          "path": "/var/lib/dpkg",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
+        },
+        {
+          "path": "/var/www/site",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
+        }
+      ],
+      "symlinks": [
+        {
+          "path": "/etc/nginx/sites-enabled/site.conf",
+          "target": "/etc/nginx/sites-available/site.conf",
+          "uid": 0,
+          "gid": 0
+        }
+      ],
+      "removedPaths": [
+        "/etc/nginx/sites-enabled/default"
+      ],
+      "linuxServices": [
+        {
+          "name": "nginx",
+          "enabled": "disabled",
+          "active": true
         }
       ]
     },
     {
-      "id": "1797348160170-2",
+      "id": "1797348919168-2",
       "type": "router-cisco",
       "name": "R-ISP",
       "x": 280,
@@ -142,10 +195,10 @@
           "metric": 0
         }
       ],
-      "runningConfigText": "Building configuration...\n\nCurrent configuration : 686 bytes\n!\n! Last configuration change at 15:22:40 UTC Tue Dec 15 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-ISP\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n ip address 203.0.113.1 255.255.255.252\n!\ninterface GigabitEthernet0/1\n ip address 198.51.100.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n no ip address\n!\ninterface GigabitEthernet0/3\n no ip address\n!\nip route 192.168.0.0 255.255.0.0 203.0.113.2\n!\nend"
+      "runningConfigText": "Building configuration...\n\nCurrent configuration : 686 bytes\n!\n! Last configuration change at 15:35:19 UTC Tue Dec 15 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-ISP\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n ip address 203.0.113.1 255.255.255.252\n!\ninterface GigabitEthernet0/1\n ip address 198.51.100.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n no ip address\n!\ninterface GigabitEthernet0/3\n no ip address\n!\nip route 192.168.0.0 255.255.0.0 203.0.113.2\n!\nend"
     },
     {
-      "id": "1797348160255-3",
+      "id": "1797348919263-3",
       "type": "firewall-fortinet",
       "name": "FGT-01",
       "x": 480,
@@ -197,7 +250,7 @@
       ]
     },
     {
-      "id": "1797348160265-4",
+      "id": "1797348919273-4",
       "type": "switch-generic",
       "name": "SW-LAN",
       "x": 480,
@@ -303,7 +356,7 @@
       ]
     },
     {
-      "id": "1797348160295-5",
+      "id": "1797348919313-5",
       "type": "linux-pc",
       "name": "PC-ADMIN",
       "x": 380,
@@ -405,7 +458,7 @@
       ]
     },
     {
-      "id": "1797348160381-6",
+      "id": "1797348919401-6",
       "type": "linux-pc",
       "name": "PC-COMPTA",
       "x": 580,
@@ -507,7 +560,7 @@
       ]
     },
     {
-      "id": "1797348160419-7",
+      "id": "1797348919444-7",
       "type": "linux-server",
       "name": "SRV-WEB",
       "x": 700,
@@ -600,55 +653,108 @@
           "mode": 420
         },
         {
+          "path": "/etc/nginx/sites-available/site.conf",
+          "content": "server {\n    listen 80 default_server;\n    server_name _;\n    root /var/www/site;\n    index index.html;\n}\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
           "path": "/etc/netplan/01-lab.yaml",
           "content": "network:\n  version: 2\n  ethernets:\n    eth0:\n      dhcp4: false\n      addresses: [192.168.20.10/24]\n      routes:\n        - to: default\n          via: 192.168.20.1\n      nameservers:\n        addresses: [8.8.8.8]\n",
           "uid": 0,
           "gid": 0,
           "mode": 384
+        },
+        {
+          "path": "/var/lib/dpkg/status",
+          "content": "Package: apache2\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.4.52-1ubuntu4\nDescription: Apache HTTP Server\n\nPackage: at\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.2.5-1ubuntu1\nDescription: Delayed job execution and batch processing\n\nPackage: auditd\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:3.0.7-1build1\nDescription: User space tools for security auditing\n\nPackage: bash\nStatus: install ok installed\nArchitecture: amd64\nVersion: 5.1-6ubuntu1\nDescription: GNU Bourne Again SHell\n\nPackage: ca-certificates\nStatus: install ok installed\nArchitecture: amd64\nVersion: 20230311ubuntu0.22.04.1\nDescription: Common CA certificates\n\nPackage: chrony\nStatus: install ok installed\nArchitecture: amd64\nVersion: 4.2-2ubuntu2\nDescription: Versatile implementation of the Network Time Protocol\n\nPackage: conntrack\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:1.4.6-2build2\nDescription: Program to modify the conntrack tables\n\nPackage: coreutils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 8.32-4.1ubuntu1\nDescription: GNU core utilities\n\nPackage: cron\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.0pl1-137ubuntu3\nDescription: process scheduling daemon\n\nPackage: curl\nStatus: install ok installed\nArchitecture: amd64\nVersion: 8.5.0-2ubuntu10.6\nDescription: command line tool for transferring data with URL syntax\n\nPackage: debianutils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 5.5-1ubuntu2\nDescription: Miscellaneous utilities specific to Debian\n\nPackage: dnsutils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 9.18.12-0ubuntu0.22.04.1\nDescription: Clients provided with BIND 9\n\nPackage: dpkg\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.21.1ubuntu2\nDescription: Debian package management system\n\nPackage: e2fsprogs\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.46.5-2ubuntu1.1\nDescription: ext2/ext3/ext4 file system utilities\n\nPackage: findutils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 4.8.0-1ubuntu3\nDescription: utilities for finding files\n\nPackage: gawk\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:5.1.0-1ubuntu0.1\nDescription: GNU awk, a pattern scanning and processing language\n\nPackage: grep\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.7-1build1\nDescription: GNU grep, egrep and fgrep\n\nPackage: gzip\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.10-4ubuntu4.1\nDescription: GNU compression utilities\n\nPackage: iproute2\nStatus: install ok installed\nArchitecture: amd64\nVersion: 6.1.0-1ubuntu6\nDescription: networking and traffic control tools\n\nPackage: iptables\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.8.7-1ubuntu5\nDescription: administration tools for packet filtering and NAT\n\nPackage: ipset\nStatus: install ok installed\nArchitecture: amd64\nVersion: 7.15-1build1\nDescription: administration tool for kernel IP sets\n\nPackage: iputils-ping\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3:20211215-1\nDescription: Tools to test the reachability of network hosts\n\nPackage: hping3\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.a2.ds2-9\nDescription: Active Network Smashing Tool\n\nPackage: isc-dhcp-server\nStatus: install ok installed\nArchitecture: amd64\nVersion: 4.4.1-2.3ubuntu2.4\nDescription: ISC DHCP server for automatic IP address assignment\n\nPackage: kmod\nStatus: install ok installed\nArchitecture: amd64\nVersion: 29-1ubuntu1\nDescription: tools for managing Linux kernel modules\n\nPackage: krb5-user\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.19.2-2ubuntu0.4\nDescription: basic programs to authenticate using MIT Kerberos\n\nPackage: ldap-utils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.5.18+dfsg-0ubuntu0.22.04.2\nDescription: OpenLDAP utilities\n\nPackage: less\nStatus: install ok installed\nArchitecture: amd64\nVersion: 590-1ubuntu0.22.04.3\nDescription: pager program similar to more\n\nPackage: libuser\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:0.62~dfsg-0.1ubuntu2\nDescription: user and group account administration library\n\nPackage: lldpd\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.0.16-1\nDescription: implementation of IEEE 802.1ab (LLDP)\n\nPackage: logrotate\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.19.0-1ubuntu1.1\nDescription: Log rotation utility\n\nPackage: lsof\nStatus: install ok installed\nArchitecture: amd64\nVersion: 4.93.2+dfsg-1.1build2\nDescription: Utility to list open files\n\nPackage: mtr-tiny\nStatus: install ok installed\nArchitecture: amd64\nVersion: 0.95-1\nDescription: Full screen ncurses traceroute tool\n\nPackage: ncal\nStatus: install ok installed\nArchitecture: amd64\nVersion: 12.1.7+nmu3\nDescription: Unix calendar and calculator utility\n\nPackage: net-tools\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.10-0.1ubuntu4\nDescription: NET-3 networking toolkit\n\nPackage: nginx\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.24.0-1~jammy\nDescription: small, powerful, scalable web/proxy server\n\nPackage: postfix\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.6.4-1ubuntu1.3\nDescription: High-performance mail transport agent\n\nPackage: ntpsec\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.2.1+dfsg1-4\nDescription: Network Time Protocol daemon and utility programs\n\nPackage: inetutils-telnet\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2:2.2-2\nDescription: telnet client\n\nPackage: openssh-client\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:8.9p1-3ubuntu0.1\nDescription: secure shell (SSH) client, for secure access to remote machines\n\nPackage: openssh-server\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:8.9p1-3ubuntu0.1\nDescription: secure shell (SSH) server, for secure access from remote machines\n\nPackage: openssl\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.0.2-0ubuntu1\nDescription: Secure Sockets Layer toolkit - cryptographic utility\n\nPackage: passwd\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:4.8.1-2ubuntu2.1\nDescription: change and administer password and group data\n\nPackage: pciutils\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:3.7.0-6\nDescription: PCI utilities\n\nPackage: procps\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2:3.3.17-6ubuntu2\nDescription: /proc file system utilities\n\nPackage: psmisc\nStatus: install ok installed\nArchitecture: amd64\nVersion: 23.7-1build1\nDescription: utilities that use the proc file system\n\nPackage: rsyslog\nStatus: install ok installed\nArchitecture: amd64\nVersion: 8.2610.0-1ubuntu1\nDescription: reliable system and kernel logging daemon\n\nPackage: macchanger\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.7.0-5.4build1\nDescription: utility for manipulating the MAC address of network interfaces\n\nPackage: wireguard-tools\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.0.20210914-1ubuntu4\nDescription: fast, modern, secure kernel VPN tunnel (userspace tools)\n\nPackage: sed\nStatus: install ok installed\nArchitecture: amd64\nVersion: 4.8-1ubuntu2\nDescription: GNU stream editor for filtering/transforming text\n\nPackage: snmp\nStatus: install ok installed\nArchitecture: amd64\nVersion: 5.9.1+dfsg-1ubuntu2.8\nDescription: SNMP (Simple Network Management Protocol) applications\n\nPackage: snmpd\nStatus: install ok installed\nArchitecture: amd64\nVersion: 5.9.1+dfsg-1ubuntu2.8\nDescription: SNMP (Simple Network Management Protocol) agents\n\nPackage: snmptrapd\nStatus: install ok installed\nArchitecture: amd64\nVersion: 5.9.1+dfsg-1ubuntu2.8\nDescription: SNMP trap daemon\n\nPackage: sshpass\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.09-1\nDescription: Non-interactive ssh password authentication\n\nPackage: strongswan\nStatus: install ok installed\nArchitecture: amd64\nVersion: 5.9.5-2ubuntu2\nDescription: IPsec VPN solution\n\nPackage: sudo\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.9.9-1ubuntu2.4\nDescription: Provide limited super user privileges to specific users\n\nPackage: systemd\nStatus: install ok installed\nArchitecture: amd64\nVersion: 249.11-0ubuntu3\nDescription: system and service manager\n\nPackage: systemd-sysv\nStatus: install ok installed\nArchitecture: amd64\nVersion: 249.11-0ubuntu3\nDescription: system and service manager - SysV links\n\nPackage: tar\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.34+dfsg-1ubuntu0.1.22.04.2\nDescription: GNU version of the tar archiving utility\n\nPackage: tcpdump\nStatus: install ok installed\nArchitecture: amd64\nVersion: 4.99.1-3build2\nDescription: command-line network traffic analyzer\n\nPackage: traceroute\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1:2.1.0-2\nDescription: Traces the route taken by packets over an IPv4/IPv6 network\n\nPackage: tree\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.0.2-1\nDescription: displays an indented directory tree, in color\n\nPackage: util-linux\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2.37.2-4ubuntu3\nDescription: miscellaneous system utilities\n\nPackage: vim\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2:8.2.3995-1ubuntu2\nDescription: Vi IMproved - enhanced vi editor\n\nPackage: vim-tiny\nStatus: install ok installed\nArchitecture: amd64\nVersion: 2:8.2.3995-1ubuntu2\nDescription: Vi IMproved - enhanced vi editor - compact version\n\nPackage: wget\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.21.2-2ubuntu1\nDescription: retrieves files from the web\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/var/www/site/index.html",
+          "content": "<html><body><h1>Caisse locale de Brumevent - prise de rendez-vous</h1></body></html>\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        }
+      ],
+      "directories": [
+        {
+          "path": "/var/lib/dpkg",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
+        },
+        {
+          "path": "/var/www/site",
+          "uid": 0,
+          "gid": 0,
+          "mode": 493
+        }
+      ],
+      "symlinks": [
+        {
+          "path": "/etc/nginx/sites-enabled/site.conf",
+          "target": "/etc/nginx/sites-available/site.conf",
+          "uid": 0,
+          "gid": 0
+        }
+      ],
+      "removedPaths": [
+        "/etc/nginx/sites-enabled/default"
+      ],
+      "linuxServices": [
+        {
+          "name": "nginx",
+          "enabled": "disabled",
+          "active": true
         }
       ]
     }
   ],
   "connections": [
     {
-      "sourceDeviceId": "1797348159822-1",
+      "sourceDeviceId": "1797348918774-1",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1797348160170-2",
+      "targetDeviceId": "1797348919168-2",
       "targetInterfaceId": "GigabitEthernet0/1",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797348160170-2",
+      "sourceDeviceId": "1797348919168-2",
       "sourceInterfaceId": "GigabitEthernet0/0",
-      "targetDeviceId": "1797348160255-3",
+      "targetDeviceId": "1797348919263-3",
       "targetInterfaceId": "wan1",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797348160255-3",
+      "sourceDeviceId": "1797348919263-3",
       "sourceInterfaceId": "port1",
-      "targetDeviceId": "1797348160265-4",
+      "targetDeviceId": "1797348919273-4",
       "targetInterfaceId": "eth0",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797348160255-3",
+      "sourceDeviceId": "1797348919263-3",
       "sourceInterfaceId": "port2",
-      "targetDeviceId": "1797348160419-7",
+      "targetDeviceId": "1797348919444-7",
       "targetInterfaceId": "eth0",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797348160265-4",
+      "sourceDeviceId": "1797348919273-4",
       "sourceInterfaceId": "eth1",
-      "targetDeviceId": "1797348160295-5",
+      "targetDeviceId": "1797348919313-5",
       "targetInterfaceId": "eth0",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797348160265-4",
+      "sourceDeviceId": "1797348919273-4",
       "sourceInterfaceId": "eth2",
-      "targetDeviceId": "1797348160381-6",
+      "targetDeviceId": "1797348919401-6",
       "targetInterfaceId": "eth0",
       "type": "ethernet"
     }

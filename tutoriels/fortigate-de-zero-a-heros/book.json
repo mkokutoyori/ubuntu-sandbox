@@ -12,6 +12,11 @@
     "rendu/02-le-fortigate-et-le-laboratoire.md",
     "rendu/03-la-cli-fortios.md",
     "rendu/04-adresser-le-reseau.md",
-    "rendu/05-tp-premiere-mise-en-service.md"
+    "rendu/05-tp-premiere-mise-en-service.md",
+    "rendu/06-les-objets.md",
+    "rendu/07-les-politiques-de-securite.md",
+    "rendu/08-le-nat.md",
+    "rendu/09-observer-le-pare-feu.md",
+    "rendu/10-tp-le-reseau-en-production.md"
   ]
 }
