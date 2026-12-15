@@ -12,6 +12,7 @@
  * canonical ORCL/OPEN defaults so RMAN remains usable on a plain device.
  */
 
+import { ORACLE_CREATED_FILE_MODE } from '@/database/oracle/storage/OracleFileModes';
 import type { RmanAuditRecord } from '../audit/RmanAuditClassifier';
 import { DbId } from '../values/DbId';
 import { ok, err, type Result } from '../core/Result';
@@ -42,7 +43,7 @@ import { OracleNetCallStatus } from '@/network/oracle-net/wire/OracleNetCall';
 interface FsCapableEquipment {
   executeShellCommandSync?(command: string): string;
   writeFileFromEditor(path: string, content: string, declaredSizeBytes?: number): boolean;
-  writeFileAsOracle?(path: string, content: string, declaredSizeBytes?: number): boolean;
+  writeFileAsOracle?(path: string, content: string, declaredSizeBytes?: number, mode?: number): boolean;
   freeDiskBytes?(): number;
   readFileForEditor?(path: string): string | null;
   readFile?(path: string): string | null;
@@ -652,7 +653,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
             ? new TextDecoder().decode(data)
             : `[ORACLE RMAN BACKUP PIECE - ${size} bytes]`;
           const written = dev.writeFileAsOracle
-            ? dev.writeFileAsOracle(path, body, size)
+            ? dev.writeFileAsOracle(path, body, size, ORACLE_CREATED_FILE_MODE)
             : dev.writeFileFromEditor(path, body, size);
           if (!written) {
             return err({

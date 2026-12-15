@@ -7,6 +7,7 @@
  * set, one less than its copies; BACKUP BACKUPSET NOT BACKED UP counts the copies, measured the same day, the reason of the difference is not known). The simulator answered
  * `unknown command`. Not reproduced: one set per container (CDB), the archived-log class (the simulator archives outside the recovery area), the autobackup lines (19c personality).
  * Discriminated with git stash on src/terminal and src/database: all 6 cases fall (the empty-area witness uses `recovery files`, which was `unknown command`; the `recovery area` form of it is pinned by probe-rman-backup-of-copies-measured-on-rman-23).
+ * The lab turns CONTROLFILE AUTOBACKUP OFF: the measured outputs carry no autobackup, and 19c turns it ON by default (measured on RMAN 19.3.0.0.0).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -26,6 +27,7 @@ beforeEach(async () => {
   lab.prod.executeShellCommandSync('mkdir -p /tmp/d1 && chmod 777 /tmp/d1');
   const shell = ReactiveRmanSubShell.create(lab.prod, ['target', '/']).subShell;
   run = line => shell.processLine(line).output.join('\n');
+  run('CONFIGURE CONTROLFILE AUTOBACKUP OFF;');
 });
 
 const seed = (): void => { run('backup as copy datafile 4;'); run('backup datafile 3 tag t1;'); };

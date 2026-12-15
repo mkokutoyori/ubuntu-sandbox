@@ -443,6 +443,14 @@ const PACKAGED_UNITS: DefaultUnit[] = [
     enabledByDefault: true,
   },
   {
+    name: 'tftpd-hpa',
+    description: 'LSB: HPA\'s tftp server',
+    type: 'forking',
+    execStart: '/usr/sbin/in.tftpd --listen --user tftp --address :69 --secure /srv/tftp',
+    after: ['network.target'],
+    enabledByDefault: false,
+  },
+  {
     name: 'vsftpd',
     description: 'vsftpd FTP server',
     type: 'simple',
@@ -661,6 +669,7 @@ export const SERVICE_LISTENERS: Readonly<Record<string, ServiceListenerSpec>> = 
   radvd: { processName: 'radvd', sockets: [] },
   snmptrapd: { processName: 'snmptrapd', sockets: [] },
   snmpd: { processName: 'snmpd', sockets: [] },
+  'tftpd-hpa': { processName: 'in.tftpd', sockets: [] },
   postfix: {
     processName: 'master',
     sockets: [{ port: 25, protocol: 'tcp' }, { port: 587, protocol: 'tcp' }, { port: 465, protocol: 'tcp' }],

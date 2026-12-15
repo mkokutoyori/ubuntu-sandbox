@@ -80,8 +80,14 @@ export function generatePieceName(
   recoveryFileDest: string,
   kind: OmfBackupKind = 'datafile-full',
   at: Date = rmanWall(undefined),
+  stamp: number = oracleStamp(rmanNowMs(undefined)),
 ): string {
-  return omfBackupPiecePath(recoveryFileDest, dbName, kind, kind === 'backupset-copy' ? '' : tag.label, at);
+  return omfBackupPiecePath(recoveryFileDest, dbName, kind, omfPieceLabel(kind, tag, stamp), at);
+}
+
+function omfPieceLabel(kind: OmfBackupKind, tag: RmanTag, stamp: number): string {
+  if (kind === 'backupset-copy') return '';
+  return kind === 'autobackup' ? String(stamp) : tag.label;
 }
 
 /** MM/DD/YYYY HH:MM:SS — the time of an RMAN-03002 or RMAN-03009 failure line. */

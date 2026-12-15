@@ -1,6 +1,7 @@
 import type { VirtualFileSystem } from '../VirtualFileSystem';
 import type { UseraddOptions } from '../LinuxUserManager';
 import { VSFTPD_CONF_PATH, VSFTPD_UPSTREAM_SAMPLE_CONF } from '../ftp/LinuxVsftpdService';
+import { TFTPD_DEFAULTS_CONTENT, TFTPD_DEFAULTS_PATH, TFTPD_USER } from '../tftp/TftpdFiles';
 import { RADVD_PACKAGE_FILES } from '../radvd/RadvdPackageFiles';
 import type { PackageEntry } from './PackageDatabase';
 import { recordPackageState, type PackageStateHost } from './PackageState';
@@ -17,7 +18,7 @@ export interface PackageHost extends PackageStateHost {
     stop(name: string): unknown;
   };
   readonly userMgr: {
-    getUser(name: string): { gid: number } | undefined;
+    getUser(name: string): { gid: number; uid?: number } | undefined;
     useradd(name: string, options: UseraddOptions): unknown;
   };
 }
@@ -56,6 +57,15 @@ function provisionVsftpd(host: PackageHost): void {
   }
 }
 
+function provisionTftpd(host: PackageHost): void {
+  if (!host.userMgr.getUser(TFTPD_USER)) {
+    host.userMgr.useradd(TFTPD_USER, { r: true, M: true, d: '/srv/tftp', s: '/usr/sbin/nologin' });
+  }
+  const tftp = host.userMgr.getUser(TFTPD_USER);
+  if (!host.vfs.exists('/srv/tftp')) host.vfs.mkdirp('/srv/tftp', 0o755, tftp?.uid ?? 0, tftp?.gid ?? 0);
+  if (host.vfs.readFile(TFTPD_DEFAULTS_PATH) == null) host.vfs.writeFile(TFTPD_DEFAULTS_PATH, TFTPD_DEFAULTS_CONTENT, 0, 0, 0o022);
+}
+
 function provisionRadvd(host: PackageHost): void {
   if (!host.userMgr.getUser('radvd')) {
     host.userMgr.useradd('radvd', { r: true, M: true, d: '/run/radvd', s: '/usr/sbin/nologin' });
@@ -71,6 +81,7 @@ const PROVISIONERS: Readonly<Record<string, (host: PackageHost) => void>> = {
   bind9: provisionBind9,
   vsftpd: provisionVsftpd,
   radvd: provisionRadvd,
+  'tftpd-hpa': provisionTftpd,
 };
 
 const PROGRAM_FILE_CONTENT = '\x7fELF';

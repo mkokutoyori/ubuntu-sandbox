@@ -1,3 +1,4 @@
+import { ORACLE_TOOLS_COPYRIGHT_LINE } from '@/database/oracle/commands/OracleRelease';
 import type { OracleDatabase } from '../OracleDatabase';
 import type { ColumnMeta } from '../../engine/storage/BaseStorage';
 import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
@@ -197,7 +198,7 @@ export class SqlLoader {
 
     const silent = (params.get('SILENT') ?? '').toUpperCase();
     const silentHeader = silent.includes('HEADER') || silent.includes('ALL');
-    if (!silentHeader) lines.push('', banner, '', 'Copyright (c) 1982, 2019, Oracle and/or its affiliates.  All rights reserved.', '');
+    if (!silentHeader) lines.push('', banner, '', ORACLE_TOOLS_COPYRIGHT_LINE, '');
 
     const userid = params.get('USERID');
     const controlName = params.get('CONTROL');
@@ -252,7 +253,7 @@ export class SqlLoader {
 
     const dataText = inline ? control.inlineData : this.io.read(dataPath);
     const log: string[] = [
-      banner, '', 'Copyright (c) 1982, 2019, Oracle and/or its affiliates.  All rights reserved.', '',
+      banner, '', ORACLE_TOOLS_COPYRIGHT_LINE, '',
       `Control File:   ${controlPath}`,
       `Data File:      ${inline ? controlPath : dataPath}`,
       `  Bad File:     ${badPath}`,

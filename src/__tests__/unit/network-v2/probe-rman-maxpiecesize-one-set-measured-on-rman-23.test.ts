@@ -4,6 +4,7 @@
  * `starting piece k` / `finished piece k` / `piece handle` for each piece and one `backup set complete`; with two datafiles each is its own such set, the larger first (4 pieces, then 3).
  * The simulator made every piece a set of its own (N sets, N `backup set complete` lines). Applied here to BACKUP DATAFILE and TABLESPACE; BACKUP DATABASE keeps the old path (TODO.md).
  * Discriminated with git stash on src/terminal: 3 of the 4 cases fall; the witness (a file under the limit is one plain piece) passes either way.
+ * The lab turns CONTROLFILE AUTOBACKUP OFF: the measured outputs carry no autobackup, and 19c turns it ON by default (measured on RMAN 19.3.0.0.0).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab } from '../../support/rmanLab';
@@ -21,6 +22,7 @@ beforeEach(async () => {
   for (const statement of ['SHUTDOWN IMMEDIATE', 'STARTUP MOUNT']) lab.sql(lab.prod, statement);
   const shell = ReactiveRmanSubShell.create(lab.prod, ['target', '/']).subShell;
   run = line => shell.processLine(line).output.join('\n');
+  run('CONFIGURE CONTROLFILE AUTOBACKUP OFF;');
 });
 
 const rows = (out: string): string[] => out.split('\n').filter(line => /^\d+\s+B\s/.test(line));

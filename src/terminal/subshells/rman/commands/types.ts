@@ -14,6 +14,7 @@ import type { RmanConfig } from '../session/RmanConfig';
 import type { IChannelPool } from '../channel/IChannelPool';
 import type { ChannelHandle } from '../channel/types';
 import type { StoredScripts } from '../catalog/StoredScripts';
+import type { RmanJob } from '../job/types';
 
 export interface RmanCommandContext {
   readonly bus:     RmanEventBus;
@@ -40,6 +41,7 @@ export interface RmanCommandContext {
   readonly parallelismWarning?: { shown: boolean };
   readonly scripts?: StoredScripts;
   readonly runBlock?: (lines: string[], scriptName?: string) => Result<string[], RmanError>;
+  readonly owedAutobackup?: { job?: RmanJob };
   readonly recoveryCatalog?: RemoteRecoveryCatalog | null;
   readonly auxiliary?: IRmanOracleContext | null;
   readonly auxiliaryConnected?: boolean;

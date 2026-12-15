@@ -7,6 +7,8 @@
  * The same change lets BACKUP AS COPY DATAFILE|TABLESPACE take TAG and FORMAT clauses, which the plain BACKUP DATAFILE already accepted and the AS COPY patterns refused (`unknown command`).
  *
  * Discriminated with git stash on src: 4 of 5 fall before the fix; the witness (a plain backup still says `backup set complete`) passes either way.
+ 
+ * The lab turns CONTROLFILE AUTOBACKUP OFF: the measured outputs carry no autobackup, and 19c turns it ON by default (measured on RMAN 19.3.0.0.0).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -20,6 +22,7 @@ beforeEach(async () => {
   resetCounters(); resetDeviceCounters(); MACAddress.resetCounter(); resetAllOracleInstances();
   lab = await buildRmanLab();
   lab.sql(lab.prod, 'SELECT 1 FROM dual;');
+  lab.rman(lab.prod, 'CONNECT TARGET /;\nCONFIGURE CONTROLFILE AUTOBACKUP OFF;');
 });
 
 const rman = (...lines: string[]): string => lab.rman(lab.prod, ['CONNECT TARGET /;', ...lines].join('\n'));

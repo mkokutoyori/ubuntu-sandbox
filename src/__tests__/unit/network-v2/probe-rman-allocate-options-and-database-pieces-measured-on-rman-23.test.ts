@@ -7,6 +7,7 @@
  * - %U expands to `%u_%s_%p_%c` (set count between the name and the piece number), where the documentation says `%u_%p_%c`.
  * The simulator ignored every option after DEVICE TYPE (rule 6), made one set per piece for BACKUP DATABASE and left the set count out of %U.
  * Discriminated with git stash on src/terminal: 5 of the 7 cases fall; two pass either way: the plain channel (witness) and the MAXPIECESIZE of the second channel (nothing was applied before, nothing is applied now).
+ * The lab turns CONTROLFILE AUTOBACKUP OFF: the measured outputs carry no autobackup, and 19c turns it ON by default (measured on RMAN 19.3.0.0.0).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab } from '../../support/rmanLab';
@@ -24,6 +25,7 @@ beforeEach(async () => {
   for (const statement of ['SHUTDOWN IMMEDIATE', 'STARTUP MOUNT']) lab.sql(lab.prod, statement);
   const shell = ReactiveRmanSubShell.create(lab.prod, ['target', '/']).subShell;
   run = line => shell.processLine(line).output.join('\n');
+  run('CONFIGURE CONTROLFILE AUTOBACKUP OFF;');
 });
 
 const handles = (out: string): string[] => [...out.matchAll(/piece handle=(\S+)/g)].map(match => match[1]);

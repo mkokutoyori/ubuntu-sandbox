@@ -22,6 +22,7 @@
  * ──────────────────────────────────────────────────────────────────────
  */
 
+import { ORACLE_CREATED_DIRECTORY_MODE } from '@/database/oracle/storage/OracleFileModes';
 import { LinuxSambaService } from './linux/samba/LinuxSambaService';
 import { SAMBA_CONF_PATH, SAMBA_DEFAULT_CONF } from './linux/samba/SambaConfig';
 import { WireGuardDevice, WIREGUARD_DEFAULT_MTU } from '../wireguard/WireGuardDevice';
@@ -63,6 +64,7 @@ import { findHostByAddress } from './linux/network/HostLookup';
 import { GAI_CONF_PATH, parseGaiConf } from './linux/network/GaiConf';
 import { GLIBC_POLICY, type DestinationPolicy } from '../layers/internet/DestinationSelection';
 import { LinuxNginxService } from './linux/http/nginx/LinuxNginxService';
+import { LinuxTftpdService } from './linux/tftp/LinuxTftpdService';
 import { LinuxVsftpdService } from './linux/ftp/LinuxVsftpdService';
 import { LinuxRadvdService, type RadvdPortView, RADVD_CONFIG_PATH } from './linux/radvd/LinuxRadvdService';
 import { LinuxNfsService, EXPORTS_PATH, DEBIAN_EXPORTS_FILE } from './linux/nfs/LinuxNfsService';
@@ -916,6 +918,7 @@ export abstract class LinuxMachine extends EndHost
     this.initRadvd();
     this.initSnmptrapd();
     this.initSnmpd();
+    this.initTftpd();
     seedMacchangerLists(this.executor.vfs);
     seedWireGuardTools(this.executor.vfs);
     this.initApache();
@@ -2397,6 +2400,32 @@ export abstract class LinuxMachine extends EndHost
     const bus = this.getBus();
     bus.subscribeWhere('host.link.state-changed', (p) => p.deviceId === this.id, (event) => service.linkChanged(event.payload.iface));
     bus.subscribeWhere('host.address.changed', (p) => p.deviceId === this.id, (event) => service.linkChanged(event.payload.iface));
+  }
+
+  tftpdService: LinuxTftpdService | null = null;
+
+  private initTftpd(): void {
+    const executor = this.executor;
+    const service = new LinuxTftpdService({
+      vfs: executor.vfs,
+      endpoint: this,
+      readFile: (path) => executor.readFile(path),
+      account: (username) => {
+        const entry = executor.userMgr.getUser(username);
+        return entry ? { uid: entry.uid, gid: entry.gid, home: entry.home } : null;
+      },
+      groupsOf: (username) => executor.userMgr.getUserGroups(username).map((g) => g.gid),
+    });
+    this.tftpdService = service;
+    executor.serviceMgr.registerConfigCheck('tftpd-hpa', () => ({ ok: true }), { checksOnReload: false });
+    executor.serviceMgr.onLifecycle((event, name) => {
+      if (name !== 'tftpd-hpa') return;
+      if (event === 'start' || event === 'restart') {
+        service.stop();
+        const started = service.start();
+        if (!started.ok) executor.serviceMgr.markFailed('tftpd-hpa', started.error ?? 'in.tftpd failed to start');
+      } else if (event === 'stop') service.stop();
+    });
   }
 
   snmpdService: LinuxSnmpdService | null = null;
@@ -5229,10 +5258,7 @@ export abstract class LinuxMachine extends EndHost
         if (ip) this.getBus().publish({ topic: 'host.address.changed', payload: { ...this.hostRef(), iface: name, ip: ip.toString(), cidr, added: false } });
       },
       addSecondaryInterfaceIP: (name: string, ip: IPAddress, mask: SubnetMask): void => {
-        const port = this.ports.get(name);
-        if (!port) return;
-        port.addSecondaryIP(ip, mask);
-        this.getBus().publish({ topic: 'host.address.changed', payload: { ...this.hostRef(), iface: name, ip: ip.toString(), cidr: mask.toCIDR(), added: true } });
+        this.addSecondaryInterfaceIP(name, ip, mask);
       },
       removeSecondaryInterfaceIP: (name: string, ip: IPAddress): void => {
         const port = this.ports.get(name);
@@ -6082,7 +6108,7 @@ export abstract class LinuxMachine extends EndHost
   }
 
   /** DAC-checked write as `oracle`; the created file is owned oracle:oinstall. */
-  writeFileAsOracle(path: string, content: string, declaredSizeBytes?: number): boolean {
+  writeFileAsOracle(path: string, content: string, declaredSizeBytes?: number, mode?: number): boolean {
     const abs = this.executor.vfs.normalizePath(path, this.executor.getCwd());
     const a = this.oracleOsActor();
     const p = this.executor.vfs.path(abs, '/', a);
@@ -6098,7 +6124,7 @@ export abstract class LinuxMachine extends EndHost
       if (!parent.isDirectory() || !parent.canWrite() || !parent.canExecute()) return false;
     }
     return this.executor.vfs.writeFile(
-      abs, content, a.uid, a.gid, 0o022, false, declaredSizeBytes, false);
+      abs, content, a.uid, a.gid, mode === undefined ? 0o022 : 0o666 & ~mode, false, declaredSizeBytes, false);
   }
 
   makeDirectoryAsOracle(path: string): boolean {
@@ -6115,7 +6141,7 @@ export abstract class LinuxMachine extends EndHost
     if (missing.length === 0) return this.executor.vfs.path(abs, '/', a).isDirectory();
     if (!anchor.canWrite() || !anchor.canExecute()) return false;
     for (const dir of missing) {
-      if (!this.executor.vfs.mkdir(dir, 0o755, a.uid, a.gid)) return false;
+      if (!this.executor.vfs.mkdir(dir, ORACLE_CREATED_DIRECTORY_MODE, a.uid, a.gid)) return false;
     }
     return true;
   }

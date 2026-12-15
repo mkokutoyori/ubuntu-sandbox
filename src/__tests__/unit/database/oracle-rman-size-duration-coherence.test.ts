@@ -54,6 +54,8 @@ function catalogSets(srv: LinuxServer) {
   return snap.value.sets;
 }
 
+const newestDatafileSet = (srv: LinuxServer) => catalogSets(srv).filter(set => set.datafiles.length > 0).at(-1)!;
+
 describe('constat #9 — VFS piece size matches the RMAN catalog', () => {
   it('a FULL backup piece on disk is exactly the size RMAN\'s own catalog declares', () => {
     const srv = bootOracleServer('sz1');
@@ -100,15 +102,15 @@ describe('constat #10 — LEVEL 1 incremental is smaller than LEVEL 0/FULL', () 
     const srv = bootOracleServer('lvl1');
     const rman = ReactiveRmanSubShell.create(srv, ['target', '/']);
     rman.subShell.processLine('backup incremental level 0 database;');
-    const level0Size = catalogSets(srv).at(-1)!.pieces[0].sizeBytes;
+    const level0Size = newestDatafileSet(srv).pieces[0].sizeBytes;
 
     rman.subShell.processLine('backup incremental level 1 database;');
-    const level1Size = catalogSets(srv).at(-1)!.pieces[0].sizeBytes;
+    const level1Size = newestDatafileSet(srv).pieces[0].sizeBytes;
     rman.subShell.dispose();
 
     expect(level1Size).toBeLessThan(level0Size);
     // On disk too — not just in the catalog metadata.
-    const level1Path = catalogSets(srv).at(-1)!.pieces[0].path;
+    const level1Path = newestDatafileSet(srv).pieces[0].path;
     expect(statSize(srv, level1Path)).toBe(level1Size);
   });
 
@@ -116,13 +118,13 @@ describe('constat #10 — LEVEL 1 incremental is smaller than LEVEL 0/FULL', () 
     const srv = bootOracleServer('lvl2');
     const rman = ReactiveRmanSubShell.create(srv, ['target', '/']);
     rman.subShell.processLine('backup incremental level 0 database;');
-    const level0Size = catalogSets(srv).at(-1)!.pieces[0].sizeBytes;
+    const level0Size = newestDatafileSet(srv).pieces[0].sizeBytes;
 
     rman.subShell.processLine('backup incremental level 1 database;');
-    const diffSize = catalogSets(srv).at(-1)!.pieces[0].sizeBytes;
+    const diffSize = newestDatafileSet(srv).pieces[0].sizeBytes;
 
     rman.subShell.processLine('backup incremental level 1 cumulative database;');
-    const cumSize = catalogSets(srv).at(-1)!.pieces[0].sizeBytes;
+    const cumSize = newestDatafileSet(srv).pieces[0].sizeBytes;
     rman.subShell.dispose();
 
     expect(diffSize).toBeLessThan(level0Size);
@@ -134,10 +136,10 @@ describe('constat #10 — LEVEL 1 incremental is smaller than LEVEL 0/FULL', () 
     const srv = bootOracleServer('lvl3');
     const rman = ReactiveRmanSubShell.create(srv, ['target', '/']);
     rman.subShell.processLine('backup incremental level 0 database;');
-    const level0Size = catalogSets(srv).at(-1)!.pieces[0].sizeBytes;
+    const level0Size = newestDatafileSet(srv).pieces[0].sizeBytes;
 
     rman.subShell.processLine('backup database;');
-    const fullSize = catalogSets(srv).filter(set => set.datafiles.length > 0).at(-1)!.pieces[0].sizeBytes;
+    const fullSize = newestDatafileSet(srv).pieces[0].sizeBytes;
     rman.subShell.dispose();
 
     expect(fullSize).toBe(level0Size);

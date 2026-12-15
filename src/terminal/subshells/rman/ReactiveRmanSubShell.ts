@@ -2,7 +2,7 @@ import { scriptLines, scriptTranscript } from './core/scriptTranscript';
 import { rmanNumbersMessages, rmanUsesNoCatalog } from './RmanCommandLine';
 import { ORACLE_ERRORS, oracleErrorCode } from '@/database/oracle/OracleConfig';
 import { withMessageNumbers } from './core/messageNumbers';
-import { AutomaticChannelSession } from './core/automaticChannelSession';
+import { AutomaticChannelSession, USER_CHANNEL_ALLOCATED } from './core/automaticChannelSession';
 import { MAINTENANCE_ALLOCATION_COMMAND } from './core/maintenanceChannels';
 import { beforeCaret, wordEndAt } from '@/terminal/completion/caret';
 import type { CompletionItem } from '@/terminal/completion/sql/types';
@@ -269,7 +269,8 @@ export class ReactiveRmanSubShell implements ISubShell {
       const parseFailure = result.error.code === 'RMAN_01009' || result.error.code === 'RMAN_00558' || rmanErrorCode(result.error.message.split('\n')[0]) === 558;
       const failureNotice = !parseFailure && !this._repositoryNoticePrinted && !this._session.usesRecoveryCatalog && REPOSITORY_COMMAND.test(trimmed);
       if (failureNotice) this._repositoryNoticePrinted = true;
-      const preamble = result.error.preamble !== undefined ? this._channels.apply(trimmed.toUpperCase(), result.error.preamble) : [];
+      const announced = this._noticeAhead(result.error.preamble ?? []);
+      const preamble = announced.length > 0 ? this._channels.apply(trimmed.toUpperCase(), announced) : [];
       const named = (line: string): string => (this._channels.isOpen && line.startsWith(CATALOG_DEFAULT_CHANNEL) ? CATALOG_OPEN_CHANNEL + line.slice(CATALOG_DEFAULT_CHANNEL.length) : line);
       const failed = [...(failureNotice ? [REPOSITORY_NOTICE] : []), ...preamble, ...this._formatRmanError(result.error)].map(named);
       this._spool.record(failed);
@@ -290,7 +291,7 @@ export class ReactiveRmanSubShell implements ISubShell {
     const readingAt = this._repositoryNoticePrinted || this._session.usesRecoveryCatalog ? -1 : result.value.findIndex(line => REPOSITORY_READING_LINES.has(line));
     const reported = readingAt === -1 ? result.value : [...result.value.slice(0, readingAt + 1), REPOSITORY_NOTICE, ...result.value.slice(readingAt + 1)];
     if (readingAt !== -1) this._repositoryNoticePrinted = true;
-    const output = this._channels.apply(upper, [...(printsNotice ? [REPOSITORY_NOTICE] : []), ...reported, ...this._outputBuffer]);
+    const output = this._channels.apply(upper, this._noticeAhead([...(printsNotice ? [REPOSITORY_NOTICE] : []), ...reported, ...this._outputBuffer]));
     this._outputBuffer.length = 0;
     this._pendingDeletion = this._session.takeSuspendedDeletion?.() ?? null;
     this._spool.record(output);
@@ -346,7 +347,7 @@ export class ReactiveRmanSubShell implements ISubShell {
         this._continuesSet = e.continuesSet === true;
         this._blankAfterChannel = e.operation === 'RESTORE_DATABASE' || e.operation === 'RECOVER_DATABASE';
         if (!SILENT_OPERATIONS.has(e.operation) && e.withoutBanner !== true) {
-          if (this._outputBuffer.length > 0) this._push('');
+          if (this._outputBuffer.length > 0 && this._outputBuffer[this._outputBuffer.length - 1] !== '') this._push('');
           this._push(`Starting ${this._opLabel(e.operation)} at ${formatOracleDate(this._session.wallNow?.())}`);
         }
         if (!this._repositoryNoticePrinted && !this._session.usesRecoveryCatalog) {
@@ -355,9 +356,19 @@ export class ReactiveRmanSubShell implements ISubShell {
         }
         break;
       case 'CHANNEL_RELEASED':
-        if (e.implicit === true) this._push(`released channel: ${e.channelId}`);
+        if (e.implicit !== true) break;
+        if (this._outputBuffer[this._outputBuffer.length - 1] === '') this._outputBuffer.pop();
+        this._push(`released channel: ${e.channelId}`);
         break;
       case 'CHANNEL_ALLOCATED':
+        if (!/^ORA_/.test(e.channelId)) {
+          this._automaticChannelsAnnounced.clear();
+          if (!this._repositoryNoticePrinted && !this._session.usesRecoveryCatalog) {
+            this._repositoryNoticePrinted = true;
+            this._noticeBeforeUserChannel = true;
+          }
+          break;
+        }
         if (this._autobackupRunning || !this._channelsAnnounced || this._continuesSet || this._maintenanceCommandRunning || !/^ORA_/.test(e.channelId) || this._session.soleUserChannel?.() != null) break;
         if (this._automaticChannelsAnnounced.has(e.channelId)) {
           this._push(`using channel ${e.channelId}`);
@@ -507,6 +518,8 @@ export class ReactiveRmanSubShell implements ISubShell {
         if (TARGET_LOOKUP_FAILURE.test(rmanErrorMessage(e.error))) {
           if (this._blankAfterChannel && this._outputBuffer[this._outputBuffer.length - 1] === '') this._outputBuffer.pop();
         } else if (this._outputBuffer[this._outputBuffer.length - 1] !== '' && !e.operation.startsWith('BACKUP_')) this._push('');
+        const heldChannel = this._session.soleUserChannel?.() ?? null;
+        if (heldChannel !== null) this._push(`released channel: ${heldChannel}`);
         for (const header of RMAN_ERROR_STACK_HEADER) this._push(header);
         if (e.scriptName !== undefined) this._push(rmanMessage(RMAN_ERRORS.RMAN_03015, e.scriptName));
         const firstLine = rmanErrorMessage(e.error).split('\n')[0];
@@ -544,6 +557,7 @@ export class ReactiveRmanSubShell implements ISubShell {
     }
   }
   private _repositoryNoticePrinted = false;
+  private _noticeBeforeUserChannel = false;
   private _numbersMessages = false;
   private _lastPieceWasCopy = false;
   private _blankAfterChannel = false;
@@ -551,6 +565,12 @@ export class ReactiveRmanSubShell implements ISubShell {
   private _maintenanceCommandRunning = false;
   private readonly _automaticChannelsAnnounced = new Set<string>();
   private readonly _channels = new AutomaticChannelSession();
+  private _noticeAhead(lines: readonly string[]): string[] {
+    if (!this._noticeBeforeUserChannel) return [...lines];
+    this._noticeBeforeUserChannel = false;
+    const at = lines.findIndex(line => USER_CHANNEL_ALLOCATED.test(line));
+    return at < 0 ? [REPOSITORY_NOTICE, ...lines] : [...lines.slice(0, at), REPOSITORY_NOTICE, ...lines.slice(at)];
+  }
   private _push(line: string): void {
     const alias = this._session.soleUserChannel?.() ?? null;
     this._outputBuffer.push(alias === null ? line : line.replaceAll('ORA_DISK_1', alias));

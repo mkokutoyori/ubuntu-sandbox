@@ -100,7 +100,7 @@ describe('SHOW <parameter>', () => {
     });
 
     it('witness: SHOW EXCLUDE prints a tablespace stored by CONFIGURE EXCLUDE', () => {
-      expect(rman('CONFIGURE EXCLUDE FOR TABLESPACE users;', 'SHOW EXCLUDE;')).toMatch(/CONFIGURE EXCLUDE FOR TABLESPACE (users|USERS);/);
+      expect(rman('CONFIGURE EXCLUDE FOR TABLESPACE users;', 'SHOW EXCLUDE;')).toContain("CONFIGURE EXCLUDE FOR TABLESPACE 'USERS';");
     });
   });
 });

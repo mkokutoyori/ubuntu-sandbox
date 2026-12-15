@@ -521,7 +521,7 @@ Oracle **refuse**, et il a raison : sans journaux archivés, une copie faite pen
 | Réglage d'usine | Le problème |
 |---|---|
 | `RETENTION POLICY TO REDUNDANCY 1` | On ne garde **qu'une** sauvegarde : au premier incident, plus de marge |
-| `CONTROLFILE AUTOBACKUP OFF` | Le fichier de contrôle n'est **pas sauvegardé automatiquement** : le chapitre 11 serait impossible |
+| `CONTROLFILE AUTOBACKUP FORMAT … TO '%F'` | Le fichier de contrôle est bien sauvegardé **automatiquement** (`AUTOBACKUP ON` est le réglage d'usine en 19c), mais `%F` le range dans la zone de récupération locale : au chapitre 11, on le chercherait sur le disque perdu avec la base |
 | Pas de `FORMAT` sur le canal | Les pièces iraient dans la zone de récupération locale, **sur le même disque que la base** : une sauvegarde qui meurt avec la base ne sert à rien |
 
 ### 6.2 Notre politique
@@ -533,7 +533,7 @@ Oracle **refuse**, et il a raison : sans journaux archivés, une copie faite pen
 | Réglage | Pourquoi |
 |---|---|
 | `RETENTION POLICY TO RECOVERY WINDOW OF 7 DAYS` | On doit pouvoir revenir à **n'importe quel instant des 7 derniers jours** ; RMAN garde ce qu'il faut pour cela et déclare le reste **obsolète** |
-| `CONTROLFILE AUTOBACKUP ON` | Après chaque sauvegarde, RMAN sauvegarde **aussi** le fichier de contrôle |
+| `CONTROLFILE AUTOBACKUP ON` | Après chaque sauvegarde, RMAN sauvegarde **aussi** le fichier de contrôle ; c'est déjà le défaut, on l'écrit pour que la politique ne dépende pas d'un réglage d'usine |
 | `CONTROLFILE AUTOBACKUP FORMAT … '/backup/cf_%F'` | Le fichier de contrôle est sauvegardé **sur le volume NFS**, sous un nom qui contient le DBID (`%F`) |
 | `CHANNEL … FORMAT '/backup/%d_%T_%U.bkp'` | Toutes les pièces vont sur `/backup` ; `%d` nom de la base, `%T` date, `%U` identifiant unique |
 
