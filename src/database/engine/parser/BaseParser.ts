@@ -1611,8 +1611,28 @@ export abstract class BaseParser {
     this.expect(TokenType.LPAREN);
     const columns: import('./ASTNode').CreateIndexStatement['columns'] = [];
     do {
+      const expressionStart = this.pos;
       const colName = this.expectIdentifier();
-      if (this.match(TokenType.LPAREN)) {
+      const following = this.current();
+      const continuesAsExpression = following.type === TokenType.ARITHMETIC_OP || following.type === TokenType.CONCAT_OP;
+      if (continuesAsExpression) {
+        this.pos = expressionStart;
+        let depth = 0;
+        let text = '';
+        while (!this.check(TokenType.EOF)) {
+          if (depth === 0 && (this.check(TokenType.COMMA) || this.check(TokenType.RPAREN))) break;
+          if (depth === 0 && (this.checkKeyword('ASC') || this.checkKeyword('DESC'))) break;
+          if (this.check(TokenType.LPAREN)) depth++;
+          else if (this.check(TokenType.RPAREN)) depth--;
+          const tok = this.current();
+          text += tok.type === TokenType.STRING_LITERAL && !String(tok.value).startsWith("'") ? `'${tok.value}'` : String(tok.value);
+          this.advance();
+        }
+        let direction: 'ASC' | 'DESC' | undefined;
+        if (this.matchKeyword('ASC')) direction = 'ASC';
+        else if (this.matchKeyword('DESC')) direction = 'DESC';
+        columns.push({ name: text, direction, expression: text });
+      } else if (this.match(TokenType.LPAREN)) {
         // Function-based index: e.g. UPPER(col), NVL(col, 'X')
         const funcName = colName.toUpperCase();
         const args: string[] = [];
@@ -1630,12 +1650,12 @@ export abstract class BaseParser {
             this.advance();
           } else {
             const tok = this.current();
-            currentArg += tok.type === TokenType.STRING_LITERAL ? `'${tok.value}'` : String(tok.value);
+            currentArg += tok.type === TokenType.STRING_LITERAL && !String(tok.value).startsWith("'") ? `'${tok.value}'` : String(tok.value);
             this.advance();
           }
         }
         if (currentArg.trim()) args.push(currentArg.trim());
-        const expressionText = `${funcName}(${args.join(', ')})`;
+        const expressionText = `${funcName}(${args.join(',')})`;
         let direction: 'ASC' | 'DESC' | undefined;
         if (this.matchKeyword('ASC')) direction = 'ASC';
         else if (this.matchKeyword('DESC')) direction = 'DESC';

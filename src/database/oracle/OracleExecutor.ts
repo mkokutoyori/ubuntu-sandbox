@@ -51,7 +51,6 @@ import type { OracleStorage } from './OracleStorage';
 import type { OracleCatalog } from './OracleCatalog';
 import type { OracleInstance } from './OracleInstance';
 import { classifyViewForDml, classifyJoinView, keyPreservedAliasesOf, selectItemSources, plainBaseColumn, substituteViewColumns, conjunction, type UpdatableView, type JoinView } from './views/UpdatableView';
-import { hiddenColumnNamesFor } from './indexes/IndexColumns';
 import { assertColumnListAvailable, assertCanBecomeVisible, resolveCompressPrefix, refuseIndex } from './indexes/IndexRules';
 import { columnsReferencedBy } from './security/SelectColumnUsage';
 import { SequenceExhausted } from '../engine/storage/BaseStorage';
@@ -7219,7 +7218,9 @@ export class OracleExecutor extends BaseExecutor {
     for (const constraint of affected) this.dropConstraintChecked(schema, tableName, constraint, true);
     this.catalog.dropColumnComment(schema, tableName, columnName);
     for (const index of this.storage.getIndexes(schema)) {
-      if (index.tableName === tableName && index.columns.some(column => column.toUpperCase() === columnName)) this.storage.dropIndex(schema, index.name);
+      const named = new RegExp(`(?<![\\w$#])${columnName.replace(/[$]/g, '\\$')}(?![\\w$#])`, 'i');
+      const inExpression = (index.expressions ?? []).some(expression => expression !== null && named.test(expression.replace(/'(?:[^']|'')*'/g, "''")));
+      if (index.tableName === tableName && (inExpression || index.columns.some(column => column.toUpperCase() === columnName))) this.storage.dropIndex(schema, index.name);
     }
     this.storage.dropColumn(schema, tableName, columnName);
   }
@@ -7518,8 +7519,6 @@ export class OracleExecutor extends BaseExecutor {
     if (prefix !== undefined) created.compressPrefix = prefix;
     const siblings = this.storage.getIndexes(schema).filter(i => i.tableName === tableName);
     assertColumnListAvailable(created, siblings);
-    const hidden = hiddenColumnNamesFor(created, meta, siblings);
-    if (hidden.some(h => h !== null)) created.hiddenColumns = hidden;
     if (stmt.unique && !hasExpressions) {
       // ORA-01452: a unique index cannot be built over duplicate keys.
       // Entirely-NULL keys are not indexed by Oracle, so they never collide.

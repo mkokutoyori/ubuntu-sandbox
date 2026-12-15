@@ -15,7 +15,7 @@ registerView({
     const rows: (string | number | null)[][] = [];
     for (const schema of storage.getSchemas()) {
       for (const idx of storage.getIndexes(schema)) {
-        for (const entry of indexColumnEntries(idx, storage.getTableMeta(schema, idx.tableName))) {
+        for (const entry of indexColumnEntries(idx, storage.getTableMeta(schema, idx.tableName), storage.getIndexes(schema).filter(other => other.tableName === idx.tableName))) {
           if (entry.expression !== null) rows.push([schema, idx.name, schema, idx.tableName, entry.expression, entry.position]);
         }
       }
