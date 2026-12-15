@@ -28,11 +28,13 @@ export async function buildCampus(): Promise<CampusLab> {
   const admin = place('linux-pc', 'PC-ADMIN', 380, 460);
   const compta = place('linux-pc', 'PC-COMPTA', 580, 460);
   const web = place('linux-server', 'SRV-WEB', 700, 160);
+  const salle = place('linux-pc', 'PC-SALLE', 700, 320);
 
   bench.connect(internet, 'eth0', isp, 'GigabitEthernet0/1');
   bench.connect(isp, 'GigabitEthernet0/0', fgt, 'wan1');
   bench.connect(fgt, 'port1', swLan, 'eth0');
   bench.connect(fgt, 'port2', web, 'eth0');
+  bench.connect(fgt, 'port3', salle, 'eth0');
   bench.connect(swLan, 'eth1', admin, 'eth0');
   bench.connect(swLan, 'eth2', compta, 'eth0');
 

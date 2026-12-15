@@ -28,7 +28,7 @@ Pour le charger :
 2. dans la barre d'outils, cliquez sur le bouton **Importer** ;
 3. choisissez le fichier `00-depart.json`.
 
-Sept équipements apparaissent sur le canevas, reliés par des câbles.
+Huit équipements apparaissent sur le canevas, reliés par des câbles.
 
 ::: info
 Au fil du cours, je vous donnerai d'autres fichiers du dossier `labs` : `01-reseau-de-base.json` à la fin de la partie 1, et ainsi de suite. Chacun est un **point de contrôle** : l'état exact du laboratoire à la fin de la partie. Si vous vous perdez, vous pouvez repartir du dernier.
@@ -49,12 +49,14 @@ Voici ce que contient notre laboratoire :
 | `PC-ADMIN` | le poste de l'administrateur : le vôtre | `192.168.10.10` |
 | `PC-COMPTA` | le poste de la comptabilité | `192.168.10.11` |
 | `SRV-WEB` | le serveur web de l'agence, dans la DMZ | `192.168.20.10` |
+| `PC-SALLE` | un poste de la future salle de réunion, branché sur `port3` ; il n'a pas encore d'adresse | à venir (partie 3) |
 
-Le FortiGate possède trois branchements utiles :
+Le FortiGate possède quatre branchements utiles :
 
 - **`wan1`**, relié à l'opérateur : c'est la porte vers Internet ;
 - **`port1`**, relié au commutateur du LAN ;
-- **`port2`**, relié directement au serveur web : c'est la DMZ.
+- **`port2`**, relié directement au serveur web : c'est la DMZ ;
+- **`port3`**, relié au poste de la future salle de réunion (nous nous en servirons plus tard).
 
 ::: question
 Pourquoi des adresses en `203.0.113.x` et `198.51.100.x` ? Ce ne sont pas des adresses Internet normales !

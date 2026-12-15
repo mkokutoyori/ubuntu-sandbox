@@ -8,4 +8,4 @@ export const CAMPUS = {
   dns: '8.8.8.8',
 } as const;
 
-export const CAMPUS_DEVICES = ['FGT-01', 'R-ISP', 'INTERNET', 'SW-LAN', 'PC-ADMIN', 'PC-COMPTA', 'SRV-WEB'] as const;
+export const CAMPUS_DEVICES = ['FGT-01', 'R-ISP', 'INTERNET', 'SW-LAN', 'PC-ADMIN', 'PC-COMPTA', 'SRV-WEB', 'PC-SALLE'] as const;

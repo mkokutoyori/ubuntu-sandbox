@@ -1,10 +1,10 @@
 {
   "version": 1,
   "projectName": "FortiGate de zero a heros - Campus",
-  "exportedAt": "2026-12-15T15:35:20.357Z",
+  "exportedAt": "2026-12-15T15:52:49.317Z",
   "devices": [
     {
-      "id": "1797348918774-1",
+      "id": "1797349967631-1",
       "type": "linux-server",
       "name": "INTERNET",
       "x": 80,
@@ -159,7 +159,7 @@
       ]
     },
     {
-      "id": "1797348919168-2",
+      "id": "1797349968031-2",
       "type": "router-cisco",
       "name": "R-ISP",
       "x": 280,
@@ -195,10 +195,10 @@
           "metric": 0
         }
       ],
-      "runningConfigText": "Building configuration...\n\nCurrent configuration : 686 bytes\n!\n! Last configuration change at 15:35:19 UTC Tue Dec 15 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-ISP\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n ip address 203.0.113.1 255.255.255.252\n!\ninterface GigabitEthernet0/1\n ip address 198.51.100.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n no ip address\n!\ninterface GigabitEthernet0/3\n no ip address\n!\nip route 192.168.0.0 255.255.0.0 203.0.113.2\n!\nend"
+      "runningConfigText": "Building configuration...\n\nCurrent configuration : 686 bytes\n!\n! Last configuration change at 15:52:48 UTC Tue Dec 15 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-ISP\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n ip address 203.0.113.1 255.255.255.252\n!\ninterface GigabitEthernet0/1\n ip address 198.51.100.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n no ip address\n!\ninterface GigabitEthernet0/3\n no ip address\n!\nip route 192.168.0.0 255.255.0.0 203.0.113.2\n!\nend"
     },
     {
-      "id": "1797348919263-3",
+      "id": "1797349968132-3",
       "type": "firewall-fortinet",
       "name": "FGT-01",
       "x": 480,
@@ -250,7 +250,7 @@
       ]
     },
     {
-      "id": "1797348919273-4",
+      "id": "1797349968143-4",
       "type": "switch-generic",
       "name": "SW-LAN",
       "x": 480,
@@ -356,7 +356,7 @@
       ]
     },
     {
-      "id": "1797348919313-5",
+      "id": "1797349968183-5",
       "type": "linux-pc",
       "name": "PC-ADMIN",
       "x": 380,
@@ -458,7 +458,7 @@
       ]
     },
     {
-      "id": "1797348919401-6",
+      "id": "1797349968275-6",
       "type": "linux-pc",
       "name": "PC-COMPTA",
       "x": 580,
@@ -560,7 +560,7 @@
       ]
     },
     {
-      "id": "1797348919444-7",
+      "id": "1797349968320-7",
       "type": "linux-server",
       "name": "SRV-WEB",
       "x": 700,
@@ -713,48 +713,132 @@
           "active": true
         }
       ]
+    },
+    {
+      "id": "1797349968371-8",
+      "type": "linux-pc",
+      "name": "PC-SALLE",
+      "x": 700,
+      "y": 320,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:37"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:38"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:39"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:3a"
+        },
+        {
+          "name": "lo",
+          "mac": "00:00:00:00:00:00",
+          "mtu": 65536,
+          "ipAddress": "127.0.0.1",
+          "subnetMask": "255.0.0.0"
+        }
+      ],
+      "files": [
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key.pub",
+          "content": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBMEXMzVt3fc0ScWE4wv/ENRW/NAzazvMlqPzcSMBGYLgiu9eBaf8qBhw7FlVIwVdWEdj52QzMSwuFz51NtnhWpc= root@PC3\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAaAAAABNlY2RzYS\n1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQTBFzM1bd33NEnFhOML/xDUVvzQM2s7\nzJaj83EjARmC4IrvXgWn/KgYcOxZVSMFXVhHY+dkMzEsLhc+dTbZ4VqXAAAAoEG3sMpBt7\nDKAAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBMEXMzVt3fc0ScWE\n4wv/ENRW/NAzazvMlqPzcSMBGYLgiu9eBaf8qBhw7FlVIwVdWEdj52QzMSwuFz51NtnhWp\ncAAAAgVC/eE3tbCEL/I8cJam+7J1tRrPh7zcS+17n6EN8R6sQAAAAIcm9vdEBQQzM=\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key.pub",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFUgsDUsT/qYWWs1NNXS1tKDHECb4vEackn0AFVvPUGO root@PC3\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACBVILA1LE/6mFlrNTTV0tbSgxxAm+LxGnJJ9ABVbz1BjgAAAJCpPxRQqT8U\nUAAAAAtzc2gtZWQyNTUxOQAAACBVILA1LE/6mFlrNTTV0tbSgxxAm+LxGnJJ9ABVbz1Bjg\nAAAEDZGcN6IFKgn2xGb91rGB2FAKij6egQmvLxh2v5V+4DRlUgsDUsT/qYWWs1NNXS1tKD\nHECb4vEackn0AFVvPUGOAAAACHJvb3RAUEMzAQIDBAU=\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/fstab",
+          "content": "# /etc/fstab: static file system information.\n#\n# Use 'blkid' to print the universally unique identifier for a\n# device; this may be used with UUID= as a more robust way to name devices\n# that works even if disks are added and removed. See fstab(5).\n#\n# <file system> <mount point>   <type>  <options>       <dump>  <pass>\nUUID=01c7465d-5a37-4a65-0710-5dcb09c2cf4d / ext4 relatime,errors=remount-ro 0 1\nUUID=fec741a4-03a6-c27b-0cb0-a09165452304 /boot ext4 defaults 0 2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/machine-id",
+          "content": "57f6e944cc8ef489d8846797d9c778c8\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        }
+      ]
     }
   ],
   "connections": [
     {
-      "sourceDeviceId": "1797348918774-1",
+      "sourceDeviceId": "1797349967631-1",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1797348919168-2",
+      "targetDeviceId": "1797349968031-2",
       "targetInterfaceId": "GigabitEthernet0/1",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797348919168-2",
+      "sourceDeviceId": "1797349968031-2",
       "sourceInterfaceId": "GigabitEthernet0/0",
-      "targetDeviceId": "1797348919263-3",
+      "targetDeviceId": "1797349968132-3",
       "targetInterfaceId": "wan1",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797348919263-3",
+      "sourceDeviceId": "1797349968132-3",
       "sourceInterfaceId": "port1",
-      "targetDeviceId": "1797348919273-4",
+      "targetDeviceId": "1797349968143-4",
       "targetInterfaceId": "eth0",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797348919263-3",
+      "sourceDeviceId": "1797349968132-3",
       "sourceInterfaceId": "port2",
-      "targetDeviceId": "1797348919444-7",
+      "targetDeviceId": "1797349968320-7",
       "targetInterfaceId": "eth0",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797348919273-4",
+      "sourceDeviceId": "1797349968132-3",
+      "sourceInterfaceId": "port3",
+      "targetDeviceId": "1797349968371-8",
+      "targetInterfaceId": "eth0",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1797349968143-4",
       "sourceInterfaceId": "eth1",
-      "targetDeviceId": "1797348919313-5",
+      "targetDeviceId": "1797349968183-5",
       "targetInterfaceId": "eth0",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797348919273-4",
+      "sourceDeviceId": "1797349968143-4",
       "sourceInterfaceId": "eth2",
-      "targetDeviceId": "1797348919401-6",
+      "targetDeviceId": "1797349968275-6",
       "targetInterfaceId": "eth0",
       "type": "ethernet"
     }
