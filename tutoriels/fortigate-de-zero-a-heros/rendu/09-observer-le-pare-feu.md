@@ -131,7 +131,7 @@ PING 192.168.20.10 (192.168.20.10) 56(84) bytes of data.
 64 bytes from 192.168.20.10: icmp_seq=2 ttl=63 time=0.005 ms
 
 --- 192.168.20.10 ping statistics ---
-2 packets transmitted, 2 received, 0% packet loss, time 1000ms
+2 packets transmitted, 2 received, 0% packet loss, time 1001ms
 rtt min/avg/max/mdev = 0.005/0.005/0.005/0.000 ms
 ```
 
@@ -141,8 +141,8 @@ interfaces=[any]
 filters=[icmp and host 192.168.20.10]
 0.000000 port1 -- 192.168.10.10 -> 192.168.20.10: icmp: echo request
 0.001000 port2 -- 192.168.10.10 -> 192.168.20.10: icmp: echo request
-0.002002 port2 -- 192.168.20.10 -> 192.168.10.10: icmp: echo reply
-0.002002 port1 -- 192.168.20.10 -> 192.168.10.10: icmp: echo reply
+0.001002 port2 -- 192.168.20.10 -> 192.168.10.10: icmp: echo reply
+0.001002 port1 -- 192.168.20.10 -> 192.168.10.10: icmp: echo reply
 
 4 packets received by filter
 0 packets dropped by kernel
@@ -173,9 +173,9 @@ FGT-01 # execute log display
 100.0% of logs has been searched.
 
 [... 6 lignes omises ...]
-7: date=2026-12-15 time=16:59:57 eventtime=1797350397519191600 logid="0000000015" type="traffic" subtype="forward" level="warning" vd="root" devname="FGT-01" devid="FGVMEV0084683554" srcip=192.168.10.10 srcport=32769 srcintf="port1" dstip=192.168.20.10 dstport=80 dstintf="port2" proto=6 action="deny" policyid=0 service="tcp/80" sentbyte=0 rcvdbyte=0
-8: date=2026-12-15 time=16:59:58 eventtime=1797350398985191700 logid="0000000013" type="traffic" subtype="forward" level="notice" vd="root" devname="FGT-01" devid="FGVMEV0084683554" sessionid=3 srcip=192.168.10.11 srcport=1 srcintf="port1" dstip=198.51.100.10 dstport=8 dstintf="wan1" proto=1 policyid=2 policyname="Compta-bloquee" service="PING" trandisp="noop" action="timeout" duration=5 sentbyte=0 rcvdbyte=0 sentpkt=0 rcvdpkt=0
-9: date=2026-12-15 time=17:00:00 eventtime=1797350400539224300 logid="0000000013" type="traffic" subtype="forward" level="notice" vd="root" devname="FGT-01" devid="FGVMEV0084683554" sessionid=7 srcip=192.168.10.10 srcport=32770 srcintf="port1" dstip=192.168.20.10 dstport=80 dstintf="port2" proto=6 policyid=4 policyname="LAN-vers-DMZ" service="tcp/80" trandisp="noop" action="close" duration=1 sentbyte=396 rcvdbyte=528 sentpkt=6 rcvdpkt=5
+7: date=2026-12-15 time=17:16:13 eventtime=1797351373803195100 logid="0000000015" type="traffic" subtype="forward" level="warning" vd="root" devname="FGT-01" devid="FGVMEV0084683554" srcip=192.168.10.10 srcport=32769 srcintf="port1" dstip=192.168.20.10 dstport=80 dstintf="port2" proto=6 action="deny" policyid=0 service="tcp/80" sentbyte=0 rcvdbyte=0
+8: date=2026-12-15 time=17:16:15 eventtime=1797351375263195100 logid="0000000013" type="traffic" subtype="forward" level="notice" vd="root" devname="FGT-01" devid="FGVMEV0084683554" sessionid=3 srcip=192.168.10.11 srcport=1 srcintf="port1" dstip=198.51.100.10 dstport=8 dstintf="wan1" proto=1 policyid=2 policyname="Compta-bloquee" service="PING" trandisp="noop" action="timeout" duration=5 sentbyte=0 rcvdbyte=0 sentpkt=0 rcvdpkt=0
+9: date=2026-12-15 time=17:16:16 eventtime=1797351376820227800 logid="0000000013" type="traffic" subtype="forward" level="notice" vd="root" devname="FGT-01" devid="FGVMEV0084683554" sessionid=7 srcip=192.168.10.10 srcport=32770 srcintf="port1" dstip=192.168.20.10 dstport=80 dstintf="port2" proto=6 policyid=4 policyname="LAN-vers-DMZ" service="tcp/80" trandisp="noop" action="close" duration=1 sentbyte=396 rcvdbyte=528 sentpkt=6 rcvdpkt=5
 ```
 
 La commande `execute log filter category 0` sélectionne les journaux de **trafic** (la catégorie 0) ; `execute log display` les affiche. Chaque entrée est une suite de `clé=valeur`. Les plus utiles :

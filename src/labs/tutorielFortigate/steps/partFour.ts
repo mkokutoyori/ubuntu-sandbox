@@ -59,11 +59,11 @@ export const PART_FOUR_STEPS: readonly TutorialStep[] = [
   fortios('tp4-panne1-etat', 'get vpn ipsec tunnel summary', [/selectors\(total,up\): 1\/0/]),
   host('tp4-panne1-ping', 'PC-ADMIN', 'ping -c 2 -W 1 10.50.0.10', [/100% packet loss/]),
   fortios('tp4-panne1-reparation', 'config vpn ipsec phase1-interface\nedit "VPN-Valmont"\nset psksecret "CleDeLaCaisse2026!"\nnext\nend\ndiagnose vpn ike gateway clear name VPN-Valmont', [ACCEPTED]),
-  host('tp4-panne1-verif', 'PC-ADMIN', 'ping -c 2 -W 1 10.50.0.10', [/0% packet loss/]),
+  host('tp4-panne1-verif', 'PC-ADMIN', 'ping -c 2 -W 1 10.50.0.10', [/received, 0% packet loss/]),
   fortios('tp4-panne2-selecteur', 'config vpn ipsec phase2-interface\nedit "VPN-Valmont-P2"\nset dst-subnet 192.168.99.0 255.255.255.0\nnext\nend\ndiagnose vpn ike gateway clear name VPN-Valmont', [ACCEPTED], {}, FGT2),
   fortios('tp4-panne2-etat', 'get vpn ipsec tunnel summary', [/selectors\(total,up\): 1\/0/]),
   fortios('tp4-panne2-reparation', 'config vpn ipsec phase2-interface\nedit "VPN-Valmont-P2"\nset dst-subnet 192.168.10.0 255.255.255.0\nnext\nend\ndiagnose vpn ike gateway clear name VPN-Valmont', [ACCEPTED], {}, FGT2),
-  host('tp4-panne2-verif', 'PC-ADMIN', 'ping -c 2 -W 1 10.50.0.10', [/0% packet loss/]),
+  host('tp4-panne2-verif', 'PC-ADMIN', 'ping -c 2 -W 1 10.50.0.10', [/received, 0% packet loss/]),
   fortios('tp4-panne3-politique', 'config firewall policy\ndelete 21\nend', [ACCEPTED], {}, FGT2),
   host('tp4-panne3-ping', 'PC-ADMIN', 'ping -c 2 -W 1 10.50.0.10', [/100% packet loss/]),
   fortios('tp4-panne3-etat', 'get vpn ipsec tunnel summary', [/selectors\(total,up\): 1\/1/]),
@@ -71,5 +71,41 @@ export const PART_FOUR_STEPS: readonly TutorialStep[] = [
     'config firewall policy', 'edit 21', 'set name "Brumevent-vers-Valmont"', 'set srcintf "VPN-Valmont"', 'set dstintf "port1"', 'set srcaddr "NET-BRUMEVENT"', 'set dstaddr "NET-VALMONT"',
     'set action accept', 'set schedule "always"', 'set service "ALL"', 'set logtraffic all', 'next', 'end',
   ].join('\n'), [ACCEPTED], {}, FGT2),
-  host('tp4-panne3-verif', 'PC-ADMIN', 'ping -c 2 -W 1 10.50.0.10', [/0% packet loss/]),
+  host('tp4-panne3-verif', 'PC-ADMIN', 'ping -c 2 -W 1 10.50.0.10', [/received, 0% packet loss/]),
+];
+
+const PORTABLE = 'PORTABLE';
+const REMOTE_KEY = 'CleTeletravail2026!';
+
+export const TELEWORK_STEPS: readonly TutorialStep[] = [
+  fortios('ch16-portable-base', [
+    'config system global', 'set hostname PORTABLE', 'end',
+    'config system interface', 'edit wan1', 'set mode static', 'set ip 203.0.113.10 255.255.255.252', 'set allowaccess ping', 'next', 'end',
+    'config router static', 'edit 1', 'set gateway 203.0.113.9', 'set device "wan1"', 'next', 'end',
+  ].join('\n'), [ACCEPTED], {}, PORTABLE),
+  fortios('ch16-utilisateur', [
+    'config user local', 'edit "marie.durand"', 'set type password', 'set passwd "Direction2026!"', 'set status enable', 'next', 'end',
+    'config user group', 'edit "GRP-Teletravailleurs"', 'set member "marie.durand"', 'next', 'end',
+    'show user group "GRP-Teletravailleurs"',
+  ].join('\n'), [/set member "marie\.durand"/]),
+  fortios('ch16-phase1-dialup', [
+    'config firewall address', 'edit "NET-VPN-Clients"', 'set subnet 192.168.200.0 255.255.255.0', 'next', 'end',
+    'config vpn ipsec phase1-interface', 'edit "VPN-Teletravail"', 'set type dynamic', 'set interface "wan1"', 'set ike-version 2', 'set peertype dialup', 'set net-device disable',
+    'set mode-cfg enable', 'set proposal aes256-sha256', 'set dhgrp 14', 'set authusrgrp "GRP-Teletravailleurs"', `set psksecret "${REMOTE_KEY}"`,
+    'set ipv4-start-ip 192.168.200.10', 'set ipv4-end-ip 192.168.200.50', 'set ipv4-netmask 255.255.255.0', 'set ipv4-split-include "LAN-Postes"', 'set ipv4-dns-server1 192.168.10.1', 'set dpd on-idle', 'next', 'end',
+    'config vpn ipsec phase2-interface', 'edit "VPN-Teletravail-P2"', 'set phase1name "VPN-Teletravail"', 'set proposal aes256-sha256', 'set pfs enable', 'set dhgrp 14', 'next', 'end',
+    'config firewall policy', 'edit 30', 'set name "Teletravail-vers-LAN"', 'set srcintf "VPN-Teletravail"', 'set dstintf "port1"', 'set srcaddr "NET-VPN-Clients"', 'set dstaddr "LAN-Postes"',
+    'set groups "GRP-Teletravailleurs"', 'set action accept', 'set schedule "always"', 'set service "ALL"', 'set logtraffic all', 'next', 'end',
+    'show vpn ipsec phase1-interface VPN-Teletravail',
+  ].join('\n'), [/set type dynamic/, /set ipv4-start-ip 192\.168\.200\.10/]),
+  fortios('ch16-client', [
+    'config vpn ipsec phase1-interface', 'edit "VERS-SIEGE"', 'set interface "wan1"', 'set ike-version 2', 'set remote-gw 203.0.113.2', 'set proposal aes256-sha256', 'set dhgrp 14',
+    'set mode-cfg enable', 'set xauthtype client', 'set authusr "marie.durand"', 'set authpasswd "Direction2026!"', `set psksecret "${REMOTE_KEY}"`, 'next', 'end',
+    'config vpn ipsec phase2-interface', 'edit "VERS-SIEGE-P2"', 'set phase1name "VERS-SIEGE"', 'set proposal aes256-sha256', 'set pfs enable', 'set dhgrp 14', 'next', 'end',
+    'diagnose vpn tunnel up VERS-SIEGE',
+  ].join('\n'), [ACCEPTED], {}, PORTABLE),
+  fortios('ch16-adresse-recue', 'get system interface', [/VERS-SIEGE/, /ip: 192\.168\.200\.\d+/], { head: 2, tail: 3 }, PORTABLE),
+  fortios('ch16-clients-connectes', 'diagnose vpn ike gateway list', [/VPN-Teletravail/, /assigned/i], { head: 18, tail: 4 }),
+  fortios('ch16-ping-lan', 'execute ping 192.168.10.10', [/received, 0% packet loss/], { head: 2, tail: 3 }, PORTABLE),
+  fortios('ch16-routes-split', 'get router info routing-table all', [/192\.168\.10\.0/, /VERS-SIEGE/], { head: 12, tail: 6 }, PORTABLE),
 ];

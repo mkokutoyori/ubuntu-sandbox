@@ -1802,6 +1802,20 @@ export class Firewall extends Equipment {
     if (assignment === undefined) return 'IPv4 pool is not configured';
     if (assignment === 'exhausted') return 'IPv4 address pool is exhausted';
 
+    const clientRoutes = this.getVdom(vdom).routes;
+    clientRoutes.removeStatic(assignment.address, '255.255.255.255');
+    clientRoutes.addStatic(assignment.address, '255.255.255.255', undefined, {
+      iface: tunnel.name, id: `modecfg-client:${tunnel.name}:${assignment.address}`,
+    });
+    if (tunnel.authUserGroup !== undefined && request.identity !== undefined) {
+      const directory = this.getUserDirectory(vdom);
+      const groups = directory.groupsOf(request.identity);
+      this.getVdom(vdom).identities.bind({
+        address: assignment.address, user: request.identity, source: 'local', groups,
+        groupIds: directory.groupIdsOf(groups), timeoutSec: tunnel.keyLifeSeconds,
+      });
+    }
+
     return {
       address: assignment.address,
       netmask: assignment.netmask,
@@ -4019,7 +4033,7 @@ export class Firewall extends Equipment {
 
   private forwardThroughTunnel(tunnelName: string, packet: IPv4Packet): void {
     const vdom = this.vdoms.contextOfInterface(tunnelName);
-    const legs = sealedLegs(this.ipsec, vdom.tunnels, vdom.routes, tunnelName, packet);
+    const legs = sealedLegs(this.ipsec, vdom.tunnels, vdom.routes, tunnelName, packet, (tunnel, address) => this.modeCfg.peerHolding(tunnel, address));
     const tooBig = this.ipsec.lastEncapICMP;
     if (legs.length === 0 && tooBig !== null) {
       this.ipsec.lastEncapICMP = null;

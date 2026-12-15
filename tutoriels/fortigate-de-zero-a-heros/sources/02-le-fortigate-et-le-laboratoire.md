@@ -28,7 +28,7 @@ Pour le charger :
 2. dans la barre d'outils, cliquez sur le bouton **Importer** ;
 3. choisissez le fichier `00-depart.json`.
 
-Dix équipements apparaissent sur le canevas, reliés par des câbles.
+Onze équipements apparaissent sur le canevas, reliés par des câbles.
 
 ::: info
 Au fil du cours, je vous donnerai d'autres fichiers du dossier `labs` : `01-reseau-de-base.json` à la fin de la partie 1, et ainsi de suite. Chacun est un **point de contrôle** : l'état exact du laboratoire à la fin de la partie. Si vous vous perdez, vous pouvez repartir du dernier.
@@ -52,6 +52,7 @@ Voici ce que contient notre laboratoire :
 | `PC-SALLE` | un poste de la future salle de réunion, branché sur `port3` ; il n'a pas encore d'adresse | à venir (partie 3) |
 | `FGT-02` | le FortiGate de la petite agence de **Valmont**, relié à l'opérateur ; il est neuf, nous le configurerons en partie 4 | à venir |
 | `PC-VALMONT` | un poste de l'agence de Valmont | `10.50.0.10` |
+| `PORTABLE` | le poste d'un télétravailleur. Le simulateur n'a pas de logiciel client VPN : c'est un second FortiGate qui en joue le rôle, avec les mêmes paramètres de tunnel que FortiClient | `203.0.113.10` (à venir) |
 
 Le FortiGate possède quatre branchements utiles :
 

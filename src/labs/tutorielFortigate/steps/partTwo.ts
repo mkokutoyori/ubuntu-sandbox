@@ -33,7 +33,7 @@ export const PART_TWO_STEPS: readonly TutorialStep[] = [
     'move 2 before 1', 'end', 'show firewall policy',
   ].join('\n'), [ACCEPTED]),
   host('ch7-compta-bloque', 'PC-COMPTA', 'ping -c 2 198.51.100.10', [/100% packet loss/]),
-  host('ch7-admin-passe', 'PC-ADMIN', 'ping -c 2 198.51.100.10', [/0% packet loss/]),
+  host('ch7-admin-passe', 'PC-ADMIN', 'ping -c 2 198.51.100.10', [/received, 0% packet loss/]),
 
   fortios('ch8-vip', [
     'config firewall vip', 'edit "VIP-WEB"', 'set extintf "wan1"', 'set extip 203.0.113.2', 'set mappedip "192.168.20.10"',

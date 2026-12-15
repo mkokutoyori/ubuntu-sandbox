@@ -79,7 +79,7 @@ PING 198.51.100.10 (198.51.100.10) 56(84) bytes of data.
 64 bytes from 198.51.100.10: icmp_seq=2 ttl=62 time=0.007 ms
 
 --- 198.51.100.10 ping statistics ---
-2 packets transmitted, 2 received, 0% packet loss, time 1000ms
+2 packets transmitted, 2 received, 0% packet loss, time 1001ms
 rtt min/avg/max/mdev = 0.007/0.009/0.012/0.002 ms
 ```
 

@@ -61,7 +61,7 @@ From 203.0.113.1 icmp_seq=1 Destination Net Unreachable
 From 203.0.113.1 icmp_seq=2 Destination Net Unreachable
 
 --- 10.50.0.10 ping statistics ---
-2 packets transmitted, 0 received, +2 errors, 100% packet loss, time 1001ms
+2 packets transmitted, 0 received, +2 errors, 100% packet loss, time 1000ms
 ```
 
 `Destination Net Unreachable` vient du routeur de l'opérateur (`203.0.113.1`) : le paquet a pris la route par défaut, sorti vers Internet, et l'opérateur ne connaît pas `10.50.0.0/24`. Normal : c'est un réseau **privé**.
@@ -321,7 +321,7 @@ PING 10.50.0.10 (10.50.0.10) 56(84) bytes of data.
 64 bytes from 10.50.0.10: icmp_seq=3 ttl=62 time=0.010 ms
 
 --- 10.50.0.10 ping statistics ---
-3 packets transmitted, 3 received, 0% packet loss, time 2001ms
+3 packets transmitted, 3 received, 0% packet loss, time 2000ms
 rtt min/avg/max/mdev = 0.010/0.010/0.010/0.000 ms
 ```
 
@@ -360,7 +360,7 @@ interfaces=[wan1]
 filters=[udp port 4500 or esp]
 0.000000 wan1 -- 203.0.113.2 -> 203.0.113.6: ip-proto-50
 0.003003 wan1 -- 203.0.113.6 -> 203.0.113.2: ip-proto-50
-0.989009 wan1 -- 203.0.113.2 -> 203.0.113.6: ip-proto-50
+0.988010 wan1 -- 203.0.113.2 -> 203.0.113.6: ip-proto-50
 0.991016 wan1 -- 203.0.113.6 -> 203.0.113.2: ip-proto-50
 
 4 packets received by filter

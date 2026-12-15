@@ -1,10 +1,10 @@
 {
   "version": 1,
   "projectName": "FortiGate de zero a heros - Campus",
-  "exportedAt": "2026-12-15T15:58:37.318Z",
+  "exportedAt": "2026-12-15T16:16:00.165Z",
   "devices": [
     {
-      "id": "1797350315500-1",
+      "id": "1797351357767-1",
       "type": "linux-server",
       "name": "INTERNET",
       "x": 80,
@@ -159,7 +159,7 @@
       ]
     },
     {
-      "id": "1797350315893-2",
+      "id": "1797351358196-2",
       "type": "router-cisco",
       "name": "R-ISP",
       "x": 280,
@@ -186,7 +186,9 @@
         },
         {
           "name": "GigabitEthernet0/3",
-          "mac": "02:00:00:00:00:08"
+          "mac": "02:00:00:00:00:08",
+          "ipAddress": "203.0.113.9",
+          "subnetMask": "255.255.255.252"
         }
       ],
       "staticRoutes": [
@@ -197,10 +199,10 @@
           "metric": 0
         }
       ],
-      "runningConfigText": "Building configuration...\n\nCurrent configuration : 711 bytes\n!\n! Last configuration change at 15:58:36 UTC Tue Dec 15 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-ISP\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n ip address 203.0.113.1 255.255.255.252\n!\ninterface GigabitEthernet0/1\n ip address 198.51.100.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n ip address 203.0.113.5 255.255.255.252\n!\ninterface GigabitEthernet0/3\n no ip address\n!\nip route 192.168.0.0 255.255.0.0 203.0.113.2\n!\nend"
+      "runningConfigText": "Building configuration...\n\nCurrent configuration : 736 bytes\n!\n! Last configuration change at 16:15:58 UTC Tue Dec 15 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-ISP\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n ip address 203.0.113.1 255.255.255.252\n!\ninterface GigabitEthernet0/1\n ip address 198.51.100.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n ip address 203.0.113.5 255.255.255.252\n!\ninterface GigabitEthernet0/3\n ip address 203.0.113.9 255.255.255.252\n!\nip route 192.168.0.0 255.255.0.0 203.0.113.2\n!\nend"
     },
     {
-      "id": "1797350315983-3",
+      "id": "1797351358303-3",
       "type": "firewall-fortinet",
       "name": "FGT-01",
       "x": 480,
@@ -252,7 +254,7 @@
       ]
     },
     {
-      "id": "1797350315993-4",
+      "id": "1797351358314-4",
       "type": "switch-generic",
       "name": "SW-LAN",
       "x": 480,
@@ -358,7 +360,7 @@
       ]
     },
     {
-      "id": "1797350316028-5",
+      "id": "1797351358350-5",
       "type": "linux-pc",
       "name": "PC-ADMIN",
       "x": 380,
@@ -460,7 +462,7 @@
       ]
     },
     {
-      "id": "1797350316112-6",
+      "id": "1797351358438-6",
       "type": "linux-pc",
       "name": "PC-COMPTA",
       "x": 580,
@@ -562,7 +564,7 @@
       ]
     },
     {
-      "id": "1797350316149-7",
+      "id": "1797351358483-7",
       "type": "linux-server",
       "name": "SRV-WEB",
       "x": 700,
@@ -717,7 +719,7 @@
       ]
     },
     {
-      "id": "1797350316189-8",
+      "id": "1797351358523-8",
       "type": "linux-pc",
       "name": "PC-SALLE",
       "x": 700,
@@ -794,7 +796,7 @@
       ]
     },
     {
-      "id": "1797350316223-9",
+      "id": "1797351358559-9",
       "type": "firewall-fortinet",
       "name": "FGT-02",
       "x": 280,
@@ -846,7 +848,7 @@
       ]
     },
     {
-      "id": "1797350316226-a",
+      "id": "1797351358562-a",
       "type": "linux-pc",
       "name": "PC-VALMONT",
       "x": 280,
@@ -946,69 +948,128 @@
           "mode": 384
         }
       ]
+    },
+    {
+      "id": "1797351358597-b",
+      "type": "firewall-fortinet",
+      "name": "PORTABLE",
+      "x": 120,
+      "y": 160,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "port1",
+          "mac": "02:00:00:00:00:49",
+          "ipAddress": "192.168.1.99",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "port2",
+          "mac": "02:00:00:00:00:4a"
+        },
+        {
+          "name": "port3",
+          "mac": "02:00:00:00:00:4b"
+        },
+        {
+          "name": "port4",
+          "mac": "02:00:00:00:00:4c"
+        },
+        {
+          "name": "port5",
+          "mac": "02:00:00:00:00:4d"
+        },
+        {
+          "name": "port6",
+          "mac": "02:00:00:00:00:4e"
+        },
+        {
+          "name": "port7",
+          "mac": "02:00:00:00:00:4f"
+        },
+        {
+          "name": "wan1",
+          "mac": "02:00:00:00:00:50"
+        },
+        {
+          "name": "wan2",
+          "mac": "02:00:00:00:00:51"
+        },
+        {
+          "name": "dmz",
+          "mac": "02:00:00:00:00:52"
+        }
+      ]
     }
   ],
   "connections": [
     {
-      "sourceDeviceId": "1797350315500-1",
+      "sourceDeviceId": "1797351357767-1",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1797350315893-2",
+      "targetDeviceId": "1797351358196-2",
       "targetInterfaceId": "GigabitEthernet0/1",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797350315893-2",
+      "sourceDeviceId": "1797351358196-2",
       "sourceInterfaceId": "GigabitEthernet0/0",
-      "targetDeviceId": "1797350315983-3",
+      "targetDeviceId": "1797351358303-3",
       "targetInterfaceId": "wan1",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797350315983-3",
+      "sourceDeviceId": "1797351358303-3",
       "sourceInterfaceId": "port1",
-      "targetDeviceId": "1797350315993-4",
+      "targetDeviceId": "1797351358314-4",
       "targetInterfaceId": "eth0",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797350315983-3",
+      "sourceDeviceId": "1797351358303-3",
       "sourceInterfaceId": "port2",
-      "targetDeviceId": "1797350316149-7",
+      "targetDeviceId": "1797351358483-7",
       "targetInterfaceId": "eth0",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797350315983-3",
+      "sourceDeviceId": "1797351358303-3",
       "sourceInterfaceId": "port3",
-      "targetDeviceId": "1797350316189-8",
+      "targetDeviceId": "1797351358523-8",
       "targetInterfaceId": "eth0",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797350315893-2",
+      "sourceDeviceId": "1797351358196-2",
       "sourceInterfaceId": "GigabitEthernet0/2",
-      "targetDeviceId": "1797350316223-9",
+      "targetDeviceId": "1797351358559-9",
       "targetInterfaceId": "wan1",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797350316223-9",
+      "sourceDeviceId": "1797351358559-9",
       "sourceInterfaceId": "port1",
-      "targetDeviceId": "1797350316226-a",
+      "targetDeviceId": "1797351358562-a",
       "targetInterfaceId": "eth0",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797350315993-4",
+      "sourceDeviceId": "1797351358196-2",
+      "sourceInterfaceId": "GigabitEthernet0/3",
+      "targetDeviceId": "1797351358597-b",
+      "targetInterfaceId": "wan1",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1797351358314-4",
       "sourceInterfaceId": "eth1",
-      "targetDeviceId": "1797350316028-5",
+      "targetDeviceId": "1797351358350-5",
       "targetInterfaceId": "eth0",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797350315993-4",
+      "sourceDeviceId": "1797351358314-4",
       "sourceInterfaceId": "eth2",
-      "targetDeviceId": "1797350316112-6",
+      "targetDeviceId": "1797351358438-6",
       "targetInterfaceId": "eth0",
       "type": "ethernet"
     }
