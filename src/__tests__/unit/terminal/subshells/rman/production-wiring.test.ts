@@ -49,7 +49,7 @@ describe('ReactiveRmanSubShell — shared-bus wiring', () => {
     const { subShell, banner } = ReactiveRmanSubShell.create(fakeDevice('prod-A'), ['target', '/']);
     expect(banner.length).toBeGreaterThan(0);
 
-    subShell.processLine('BACKUP DATABASE');
+    subShell.processLine('BACKUP DATABASE;');
 
     const rmanTopics = seen.map(e => e.topic).filter(t => t.startsWith('rman.'));
     expect(rmanTopics).toContain('rman.job.started');
@@ -65,7 +65,7 @@ describe('ReactiveRmanSubShell — shared-bus wiring', () => {
     bus.subscribe('log', e => logs.push(e));
 
     const { subShell } = ReactiveRmanSubShell.create(fakeDevice('prod-A'), ['target', '/']);
-    subShell.processLine('BACKUP DATABASE');
+    subShell.processLine('BACKUP DATABASE;');
 
     const messages = logs.map(e => (e.payload as { message: string }).message);
     expect(messages.some(m => /BACKUP_DATABASE.*started/i.test(m))).toBe(true);
@@ -86,9 +86,9 @@ describe('ReactiveRmanSubShell — shared-bus wiring', () => {
     const a = ReactiveRmanSubShell.create(fakeDevice('prod-A'), ['target', '/']);
     const b = ReactiveRmanSubShell.create(fakeDevice('prod-B'), ['target', '/']);
 
-    a.subShell.processLine('BACKUP DATABASE');
-    b.subShell.processLine('BACKUP DATABASE');
-    b.subShell.processLine('BACKUP DATABASE');
+    a.subShell.processLine('BACKUP DATABASE;');
+    b.subShell.processLine('BACKUP DATABASE;');
+    b.subShell.processLine('BACKUP DATABASE;');
 
     expect(seenByA.length).toBe(2);
     a.subShell.dispose();
@@ -101,7 +101,7 @@ describe('ReactiveRmanSubShell — shared-bus wiring', () => {
     bus.subscribe('log', e => logs.push(e));
 
     const { subShell } = ReactiveRmanSubShell.create(fakeDevice('prod-A'), ['target', '/']);
-    subShell.processLine('BACKUP DATABASE');
+    subShell.processLine('BACKUP DATABASE;');
     const before = logs.length;
     subShell.dispose();
 
