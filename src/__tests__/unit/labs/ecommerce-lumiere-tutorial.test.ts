@@ -6,6 +6,7 @@
  * Regenerate the README with:  UPDATE_LABS=1 npx vitest run src/__tests__/unit/labs/ecommerce-lumiere-tutorial.test.ts
  */
 import { describe, it, expect, beforeEach } from 'vitest';
+import { restoreProductionDefaults } from '../../support/productionDefaults';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { dirname, resolve } from 'path';
 import { useNetworkStore } from '@/store/networkStore';
@@ -14,9 +15,6 @@ import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { resetCounters, MACAddress } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
-import { __setSuperuserIsOsdba } from '@/network/devices/linux/OracleOsAuthentication';
-import { __setLegacyRouterPortCount, __setInterfacesBootShutdown } from '@/network/devices/inspection/InterfaceStatusView';
-import { __setOpenNoarchivelogBackupAllowed } from '@/terminal/subshells/rman/job/NoarchivelogBackupPolicy';
 import { resetAllOracleInstances } from '@/terminal/commands/database';
 import type { Equipment } from '@/network';
 import { VirtualTimeScheduler, __setDefaultScheduler } from '@/events/Scheduler';
@@ -30,10 +28,7 @@ const README_FILE = resolve(process.cwd(), 'labs/ecommerce-lumiere/tutoriel-orac
 
 beforeEach(() => {
   __setDefaultScheduler(new VirtualTimeScheduler());
-  __setLegacyRouterPortCount(null);
-  __setSuperuserIsOsdba(false);
-  __setOpenNoarchivelogBackupAllowed(false);
-  __setInterfacesBootShutdown(true);
+  restoreProductionDefaults();
   resetAllOracleInstances();
   resetCounters();
   resetDeviceCounters();

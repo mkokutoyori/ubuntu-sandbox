@@ -58,12 +58,12 @@ FGT-01 # diagnose vpn ike gateway clear name VPN-Valmont
 ```console
 [root@pc-admin ~]# ping -c 2 -W 1 10.50.0.10
 PING 10.50.0.10 (10.50.0.10) 56(84) bytes of data.
-64 bytes from 10.50.0.10: icmp_seq=1 ttl=62 time=0.010 ms
-64 bytes from 10.50.0.10: icmp_seq=2 ttl=62 time=0.010 ms
+64 bytes from 10.50.0.10: icmp_seq=1 ttl=62 time=0.013 ms
+64 bytes from 10.50.0.10: icmp_seq=2 ttl=62 time=0.013 ms
 
 --- 10.50.0.10 ping statistics ---
 2 packets transmitted, 2 received, 0% packet loss, time 1000ms
-rtt min/avg/max/mdev = 0.010/0.010/0.010/0.000 ms
+rtt min/avg/max/mdev = 0.013/0.013/0.013/0.000 ms
 ```
 
 ### Panne n° 2 : les sélecteurs ne sont plus miroirs
@@ -98,12 +98,12 @@ FGT-02 # diagnose vpn ike gateway clear name VPN-Valmont
 ```console
 [root@pc-admin ~]# ping -c 2 -W 1 10.50.0.10
 PING 10.50.0.10 (10.50.0.10) 56(84) bytes of data.
-64 bytes from 10.50.0.10: icmp_seq=1 ttl=62 time=0.010 ms
-64 bytes from 10.50.0.10: icmp_seq=2 ttl=62 time=0.010 ms
+64 bytes from 10.50.0.10: icmp_seq=1 ttl=62 time=0.013 ms
+64 bytes from 10.50.0.10: icmp_seq=2 ttl=62 time=0.013 ms
 
 --- 10.50.0.10 ping statistics ---
 2 packets transmitted, 2 received, 0% packet loss, time 1000ms
-rtt min/avg/max/mdev = 0.010/0.010/0.010/0.000 ms
+rtt min/avg/max/mdev = 0.013/0.013/0.013/0.000 ms
 ```
 
 ### Panne n° 3 : le tunnel est monté, mais rien ne passe
@@ -153,12 +153,12 @@ FGT-02 (policy) # end
 ```console
 [root@pc-admin ~]# ping -c 2 -W 1 10.50.0.10
 PING 10.50.0.10 (10.50.0.10) 56(84) bytes of data.
-64 bytes from 10.50.0.10: icmp_seq=1 ttl=62 time=0.010 ms
-64 bytes from 10.50.0.10: icmp_seq=2 ttl=62 time=0.010 ms
+64 bytes from 10.50.0.10: icmp_seq=1 ttl=62 time=0.013 ms
+64 bytes from 10.50.0.10: icmp_seq=2 ttl=62 time=0.013 ms
 
 --- 10.50.0.10 ping statistics ---
 2 packets transmitted, 2 received, 0% packet loss, time 1000ms
-rtt min/avg/max/mdev = 0.010/0.010/0.010/0.000 ms
+rtt min/avg/max/mdev = 0.013/0.013/0.013/0.000 ms
 ```
 
 ::: remember

@@ -32,15 +32,17 @@ export async function buildCampus(): Promise<CampusLab> {
   const fgt2 = place('firewall-fortinet', 'FGT-02', 280, 240);
   const valmont = place('linux-pc', 'PC-VALMONT', 280, 380);
   const portable = place('firewall-fortinet', 'PORTABLE', 120, 160);
+  const swOperator = place('switch-generic', 'SW-OPERATEUR', 160, 300);
 
   bench.connect(internet, 'eth0', isp, 'GigabitEthernet0/1');
   bench.connect(isp, 'GigabitEthernet0/0', fgt, 'wan1');
   bench.connect(fgt, 'port1', swLan, 'eth0');
   bench.connect(fgt, 'port2', web, 'eth0');
   bench.connect(fgt, 'port3', salle, 'eth0');
-  bench.connect(isp, 'GigabitEthernet0/2', fgt2, 'wan1');
+  bench.connect(isp, 'GigabitEthernet0/2', swOperator, 'eth0');
+  bench.connect(swOperator, 'eth1', fgt2, 'wan1');
   bench.connect(fgt2, 'port1', valmont, 'eth0');
-  bench.connect(isp, 'GigabitEthernet0/3', portable, 'wan1');
+  bench.connect(swOperator, 'eth2', portable, 'wan1');
   bench.connect(swLan, 'eth1', admin, 'eth0');
   bench.connect(swLan, 'eth2', compta, 'eth0');
 
@@ -49,8 +51,8 @@ export async function buildCampus(): Promise<CampusLab> {
     'enable', 'configure terminal', 'hostname R-ISP',
     'interface GigabitEthernet0/0', `ip address ${CAMPUS.wan.gateway} ${CAMPUS.wan.mask}`, 'no shutdown', 'exit',
     'interface GigabitEthernet0/1', `ip address ${CAMPUS.internet.gateway} 255.255.255.0`, 'no shutdown', 'exit',
-    'interface GigabitEthernet0/2', `ip address ${CAMPUS.valmont.gateway} ${CAMPUS.valmont.mask}`, 'no shutdown', 'exit',
-    'interface GigabitEthernet0/3', `ip address ${CAMPUS.portable.gateway} ${CAMPUS.portable.mask}`, 'no shutdown', 'exit',
+    'interface GigabitEthernet0/2', `ip address ${CAMPUS.valmont.gateway} ${CAMPUS.valmont.mask}`,
+    `ip address ${CAMPUS.portable.gateway} ${CAMPUS.portable.mask} secondary`, 'no shutdown', 'exit',
     `ip route 192.168.0.0 255.255.0.0 ${CAMPUS.wan.fortigate}`,
     'end',
   );
