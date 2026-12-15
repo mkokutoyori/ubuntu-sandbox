@@ -28,7 +28,7 @@ Pour le charger :
 2. dans la barre d'outils, cliquez sur le bouton **Importer** ;
 3. choisissez le fichier `00-depart.json`.
 
-Huit équipements apparaissent sur le canevas, reliés par des câbles.
+Dix équipements apparaissent sur le canevas, reliés par des câbles.
 
 ::: info
 Au fil du cours, je vous donnerai d'autres fichiers du dossier `labs` : `01-reseau-de-base.json` à la fin de la partie 1, et ainsi de suite. Chacun est un **point de contrôle** : l'état exact du laboratoire à la fin de la partie. Si vous vous perdez, vous pouvez repartir du dernier.
@@ -50,6 +50,8 @@ Voici ce que contient notre laboratoire :
 | `PC-COMPTA` | le poste de la comptabilité | `192.168.10.11` |
 | `SRV-WEB` | le serveur web de l'agence, dans la DMZ | `192.168.20.10` |
 | `PC-SALLE` | un poste de la future salle de réunion, branché sur `port3` ; il n'a pas encore d'adresse | à venir (partie 3) |
+| `FGT-02` | le FortiGate de la petite agence de **Valmont**, relié à l'opérateur ; il est neuf, nous le configurerons en partie 4 | à venir |
+| `PC-VALMONT` | un poste de l'agence de Valmont | `10.50.0.10` |
 
 Le FortiGate possède quatre branchements utiles :
 

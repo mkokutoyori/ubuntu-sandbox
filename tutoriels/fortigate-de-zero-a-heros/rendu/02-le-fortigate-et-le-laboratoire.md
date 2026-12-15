@@ -28,7 +28,7 @@ Pour le charger :
 2. dans la barre d'outils, cliquez sur le bouton **Importer** ;
 3. choisissez le fichier `00-depart.json`.
 
-Huit équipements apparaissent sur le canevas, reliés par des câbles.
+Dix équipements apparaissent sur le canevas, reliés par des câbles.
 
 ::: info
 Au fil du cours, je vous donnerai d'autres fichiers du dossier `labs` : `01-reseau-de-base.json` à la fin de la partie 1, et ainsi de suite. Chacun est un **point de contrôle** : l'état exact du laboratoire à la fin de la partie. Si vous vous perdez, vous pouvez repartir du dernier.
@@ -50,6 +50,8 @@ Voici ce que contient notre laboratoire :
 | `PC-COMPTA` | le poste de la comptabilité | `192.168.10.11` |
 | `SRV-WEB` | le serveur web de l'agence, dans la DMZ | `192.168.20.10` |
 | `PC-SALLE` | un poste de la future salle de réunion, branché sur `port3` ; il n'a pas encore d'adresse | à venir (partie 3) |
+| `FGT-02` | le FortiGate de la petite agence de **Valmont**, relié à l'opérateur ; il est neuf, nous le configurerons en partie 4 | à venir |
+| `PC-VALMONT` | un poste de l'agence de Valmont | `10.50.0.10` |
 
 Le FortiGate possède quatre branchements utiles :
 
@@ -90,7 +92,7 @@ Current HA mode: standalone
 Branch point: 3462
 Release Version Information: GA
 FortiOS x86-64: Yes
-System time: Tue Dec 15 16:52:49 2026
+System time: Tue Dec 15 16:59:45 2026
 Last reboot reason: power cycle
 ```
 
@@ -130,7 +132,7 @@ From 192.168.10.10 icmp_seq=1 Destination Host Unreachable
 From 192.168.10.10 icmp_seq=2 Destination Host Unreachable
 
 --- 192.168.10.1 ping statistics ---
-2 packets transmitted, 0 received, +2 errors, 100% packet loss, time 1001ms
+2 packets transmitted, 0 received, +2 errors, 100% packet loss, time 1000ms
 ```
 
 `Destination Host Unreachable`, cent pour cent de pertes : normal, puisque le FortiGate n'a pas encore d'adresse sur `port1`. Voilà notre point de départ : un pare-feu sorti d'usine, qui ne sait encore rien du réseau qu'il doit protéger.

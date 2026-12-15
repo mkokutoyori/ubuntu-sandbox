@@ -193,7 +193,7 @@ La route est en place. Notre poste atteint-il enfin le serveur « Internet » ?
 PING 198.51.100.10 (198.51.100.10) 56(84) bytes of data.
 
 --- 198.51.100.10 ping statistics ---
-2 packets transmitted, 0 received, 100% packet loss, time 1000ms
+2 packets transmitted, 0 received, 100% packet loss, time 1001ms
 ```
 
 Non ! Cent pour cent de pertes, alors que tout semble en ordre : adresses, route, passerelle. C'est le **refus implicite** du chapitre 1 qui s'applique. Le FortiGate a bien reçu le paquet de `PC-ADMIN`, il sait où l'envoyer, mais *aucune politique de sécurité ne l'y autorise*. Il le jette sans rien dire.

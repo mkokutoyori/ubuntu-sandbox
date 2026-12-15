@@ -199,7 +199,7 @@ La commande `move 2 before 1` a placé la politique 2 devant la 1 (remarquez l'o
 PING 198.51.100.10 (198.51.100.10) 56(84) bytes of data.
 
 --- 198.51.100.10 ping statistics ---
-2 packets transmitted, 0 received, 100% packet loss, time 1000ms
+2 packets transmitted, 0 received, 100% packet loss, time 1001ms
 ```
 
 ```console
