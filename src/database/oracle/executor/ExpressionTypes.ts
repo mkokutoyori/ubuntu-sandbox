@@ -192,7 +192,8 @@ function commonOperandType(operands: readonly Operand[], rule: CommonTypeRule, b
   if (IDENTITY_RULES.has(rule) && valued.every(operand => sameType(operand.type, leading))) return leading;
   if (isCharacter(leading)) {
     const characters = resultInCharacters(valued, rule);
-    const length = Math.max(...valued.map(operand => declaredLength(operand.type, characters, bytesPerCharacter)));
+    const sized = rule === 'decode' ? valued.filter(operand => isCharacter(operand.type)) : valued;
+    const length = Math.max(...sized.map(operand => declaredLength(operand.type, characters, bytesPerCharacter)));
     const fixed = FIXED_LENGTH_RULES.has(rule) && valued.every(operand => operand.type.name === 'CHAR' && sameType(operand.type, leading));
     return characterType(length, fixed, characters);
   }
