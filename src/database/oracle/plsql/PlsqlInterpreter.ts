@@ -41,6 +41,7 @@ const SQL_KEYWORDS = new Set([
 ]);
 
 const PLS_INTEGER_LIMIT = 2147483647;
+const PLS_INTEGER_SUBTYPE_FLOOR: Readonly<Record<string, number>> = { POSITIVE: 1, POSITIVEN: 1, NATURAL: 0, NATURALN: 0 };
 
 const UNHANDLED_USER_EXCEPTION = 'ORA-06510: PL/SQL: unhandled user-defined exception';
 const USER_DEFINED_SQLCODE = 1;
@@ -268,6 +269,13 @@ export class PlsqlInterpreter {
       if (converted === undefined) throw new PlsqlException('VALUE_ERROR', 6502, 'ORA-06502: PL/SQL: numeric or value error: character to number conversion error');
       return converted;
     }
+    const subtypeFloor = PLS_INTEGER_SUBTYPE_FLOOR[base];
+    if (subtypeFloor !== undefined) {
+      const n = typeof value === 'number' ? value : Number(value);
+      if (typeof value === 'string' && isNaN(n)) throw new PlsqlException('VALUE_ERROR', 6502, 'ORA-06502: PL/SQL: numeric or value error: character to number conversion error');
+      if (n < subtypeFloor) throw new PlsqlException('VALUE_ERROR', 6502, 'ORA-06502: PL/SQL: numeric or value error');
+      return n;
+    }
     if (base.startsWith('NUMBER') || base === 'INTEGER' || base === 'INT' || base === 'PLS_INTEGER'
       || base === 'BINARY_INTEGER' || base === 'SIMPLE_INTEGER' || base === 'FLOAT' || base === 'DEC' || base === 'DECIMAL' || base === 'NUMERIC' || base === 'SMALLINT') {
       const n = typeof value === 'number' ? value : Number(value);
@@ -480,7 +488,11 @@ export class PlsqlInterpreter {
     if (target.kind === 'ident') {
       const slot = scope.findSlot(target.name);
       if (!slot) throw new PlsqlException('USER_DEFINED', 6550, `PLS-00201: identifier '${target.name}' must be declared`);
-      if (slot.constant) throw new PlsqlException('USER_DEFINED', 6550, `PLS-00363: expression '${target.name}' cannot be used as an assignment target`);
+      if (slot.constant) {
+        const refusal = new PlsqlException('USER_DEFINED', 6550, `PLS-00363: expression '${target.name}' cannot be used as an assignment target`);
+        refusal.culprit = target.name;
+        throw refusal;
+      }
       slot.value = this.coerceToType(value, slot.type, scope);
       return;
     }
@@ -738,8 +750,22 @@ export class PlsqlInterpreter {
     });
   }
 
+  private expandRecordDml(sql: string, scope: Scope): string {
+    const insert = /^(\s*INSERT\s+INTO\s+((?:[A-Za-z][\w$#]*\.)?[A-Za-z][\w$#]*)\s+VALUES\s+)([A-Za-z][\w$#]*)(\s*(?:RETURN(?:ING)?\b[\s\S]*)?;?\s*)$/i.exec(sql);
+    const update = /^(\s*UPDATE\s+((?:[A-Za-z][\w$#]*\.)?[A-Za-z][\w$#]*)(?:\s+[A-Za-z][\w$#]*)?\s+SET\s+)ROW\s*=\s*([A-Za-z][\w$#]*)(\s[\s\S]*|;?\s*)$/i.exec(sql);
+    const match = insert ?? update;
+    if (match === null) return sql;
+    const record = scope.findSlot(match[3])?.value;
+    if (!(record instanceof PlsqlRecord)) return sql;
+    const columns = [...(this.host.statementColumns?.(`update ${match[2]}`) ?? [])];
+    if (columns.length === 0) return sql;
+    const literal = (column: string): string => this.toSqlLiteral(record.fields.get(column)?.value ?? null);
+    if (insert !== null) return `${match[1]}(${columns.map(literal).join(', ')})${match[4]}`;
+    return `${match[1]}${columns.map(column => `${column} = ${literal(column)}`).join(', ')}${match[4]}`;
+  }
+
   private execDml(rawSql: string, scope: Scope, interpolate: boolean, explicit?: AssignTarget[]): void {
-    const sql = rawSql;
+    const sql = this.expandRecordDml(rawSql, scope);
     const tail = this.host.runSqlReturning === undefined || !/^\s*(?:INSERT|UPDATE|DELETE)\b/i.test(sql) ? null : /^([\s\S]*?)\bRETURN(?:ING)?\b([\s\S]+?)\bINTO\b([\s\S]*)$/i.exec(sql);
     if (tail === null) { this.execSql(interpolate ? this.interpolateBinds(sql, scope) : sql); return; }
     const bulk = /\bBULK\s+COLLECT\s*$/i.test(tail[2]);
