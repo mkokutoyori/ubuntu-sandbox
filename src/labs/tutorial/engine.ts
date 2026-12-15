@@ -20,6 +20,7 @@ export interface TutorialStep {
   readonly head?: number;
   readonly tail?: number;
   readonly advanceMs?: number;
+  readonly keepBanner?: boolean;
 }
 
 export interface TutorialPart {

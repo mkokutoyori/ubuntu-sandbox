@@ -5,6 +5,8 @@
  * sous un seul en-tete et ecrivait `Encrypted: NO` et un nom de piece indente de dix espaces, la liste des fichiers d'un jeu avait des colonnes sans `Abs Fuz SCN` ni
  * `Sparse`, REPORT OBSOLETE tenait sur une ligne par jeu, LIST COPY vide ne nommait qu'un type de copie et LIST BACKUP vide ecrivait `no backup found in the repository`.
  * Discrimine par `git stash` sur src/terminal : tous les cas tombent avant, sauf le TEMOIN (la sauvegarde reussit).
+ 
+ * The lab turns CONTROLFILE AUTOBACKUP OFF: the measured outputs carry no autobackup, and 19c turns it ON by default (measured on RMAN 19.3.0.0.0).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -18,6 +20,7 @@ beforeEach(async () => {
   resetCounters(); resetDeviceCounters(); MACAddress.resetCounter(); resetAllOracleInstances();
   lab = await buildRmanLab();
   lab.sql(lab.prod, 'SELECT 1 FROM dual;');
+  lab.rman(lab.prod, 'CONNECT TARGET /;\nCONFIGURE CONTROLFILE AUTOBACKUP OFF;');
 });
 
 const rman = (...lines: string[]): string => lab.rman(lab.prod, ['CONNECT TARGET /;', ...lines].join('\n'));

@@ -39,7 +39,7 @@ describe('BACKUP CUMULATIVE / MAXPIECESIZE / ENCRYPTED', () => {
 
   it('CUMULATIVE on incremental level 1 reaches the engine: its set is larger than a differential one', () => {
     const sizeOfLevelOne = (clause: string): number => {
-      const s = new RmanSession(new RmanSessionOptionsBuilder().build(), makeCtx());
+      const s = new RmanSession(new RmanSessionOptionsBuilder().withAutobackupControlfile(false).build(), makeCtx());
       s.connect();
       s.processLine('BACKUP INCREMENTAL LEVEL 0 DATABASE');
       let size = 0;

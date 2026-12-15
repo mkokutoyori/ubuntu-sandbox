@@ -36,7 +36,7 @@ const sql = (statement: string): string => lab.sql(lab.prod, statement);
 const ARC_DIR = '/u01/app/oracle/archivelog';
 
 function twoKindsOfBackup(): void {
-  rman('SHUTDOWN IMMEDIATE;\\nSTARTUP MOUNT;\\nSQL "ALTER DATABASE ARCHIVELOG";\\nALTER DATABASE OPEN;');
+  rman('CONFIGURE CONTROLFILE AUTOBACKUP OFF;\\nSHUTDOWN IMMEDIATE;\\nSTARTUP MOUNT;\\nSQL "ALTER DATABASE ARCHIVELOG";\\nALTER DATABASE OPEN;');
   sql('CREATE TABLE clients (id NUMBER);');
   sql('INSERT INTO clients VALUES (1);');
   sql('COMMIT;');

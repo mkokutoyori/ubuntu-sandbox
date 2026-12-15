@@ -12,6 +12,11 @@
  * Le cas RESYNC affirmait « is accepted as a no-op against the in-memory
  * catalog » : il epinglait en contrat le defaut que le lot du catalogue
  * distant a ferme. Il mesure desormais le refus.
+ *
+ * Le cas SET UNTIL TIME sauvegardait APRES l'instant vise : le RESTORE echouait faute de sauvegarde
+ * assez ancienne et le RECOVER ne s'executait que parce que le bloc continuait apres une commande en
+ * echec. RMAN 19.3 arrete le bloc a la premiere commande en echec (mesure sur 19.3.0.0.0) : la
+ * sauvegarde est maintenant prise avant l'instant vise, sur l'horloge de la machine cible.
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -20,8 +25,9 @@ import {
   type IRmanOracleContext, type RmanEvent,
 } from '@/terminal/subshells/rman';
 
-function makeCtx(): IRmanOracleContext {
+function makeCtx(clock?: { nowMs: number }): IRmanOracleContext {
   return {
+    ...(clock !== undefined ? { hostNowMs: () => clock.nowMs } : {}),
     dbId: DbId.DEFAULT, dbName: 'ORCL',
     vfs: {
       writeFile: () => ok(undefined), readFile: () => ok(new Uint8Array(0)),
@@ -40,9 +46,11 @@ describe('SET UNTIL TIME / SCN inside a RUN block', () => {
   beforeEach(() => BackupKey._reset());
 
   it("SET UNTIL TIME '...' propagates into a subsequent RECOVER", () => {
-    const s = new RmanSession(new RmanSessionOptionsBuilder().build(), makeCtx());
+    const clock = { nowMs: Date.parse('2025-06-01T08:00:00') };
+    const s = new RmanSession(new RmanSessionOptionsBuilder().build(), makeCtx(clock));
     s.connect();
     s.processLine('BACKUP DATABASE');
+    clock.nowMs = Date.parse('2026-01-15T08:00:00');
     const messages: string[] = [];
     s.events$.subscribe(e => {
       if (e.type === 'PROGRESS_UPDATED') messages.push((e as Extract<RmanEvent, { type: 'PROGRESS_UPDATED' }>).message);

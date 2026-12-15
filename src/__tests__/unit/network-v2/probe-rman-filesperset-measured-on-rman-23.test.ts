@@ -8,6 +8,7 @@
  * Not built: the grouping per container (the lab has one), FILESPERSET with SECTION SIZE (each section stays its own set), BACKUP ARCHIVELOG ... FILESPERSET.
  * Discriminated with git stash on src/terminal: 8 of the 10 cases fall (the 6 lab cases that cut sets, the two refusals and the `filesperset 0` form, all `unknown command` when the clause comes first); the 2 grouping
  * cases pass in the stash run only because the new module is untracked and survives it, on the base they fail on the missing import.
+ * The lab turns CONTROLFILE AUTOBACKUP OFF: the measured outputs carry no autobackup, and 19c turns it ON by default (measured on RMAN 19.3.0.0.0).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab } from '../../support/rmanLab';
@@ -33,6 +34,7 @@ beforeEach(async () => {
   for (const statement of ['SHUTDOWN IMMEDIATE', 'STARTUP MOUNT']) lab.sql(lab.prod, statement);
   const shell = ReactiveRmanSubShell.create(lab.prod, ['target', '/']).subShell;
   run = line => shell.processLine(line).output.join('\n');
+  run('CONFIGURE CONTROLFILE AUTOBACKUP OFF;');
 });
 
 describe('grouping on the measured container', () => {

@@ -181,6 +181,7 @@ export const RMAN_ERRORS = {
   RMAN_06729: 'RMAN-06729: no backup of the SPFILE found to restore',
   RMAN_06172_PIECE: 'RMAN-06172: piece %s is not a valid copy of the controlfile',
   RMAN_06403: 'RMAN-06403: could not obtain a fully authorized session',
+  RMAN_06098: 'RMAN-06098: the target database must be mounted when issuing a BACKUP command',
   RMAN_12010: 'RMAN-12010: automatic channel allocation initialization failed',
   RMAN_06522: 'RMAN-06522: KEEP FOREVER option is not supported without the recovery catalog',
   RMAN_06563: 'RMAN-06563: control file or SPFILE must be restored using FROM AUTOBACKUP',

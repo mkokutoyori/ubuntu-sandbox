@@ -110,6 +110,7 @@ describe('RMAN completion', () => {
   it('fills tags and backup set keys from the catalog once backups exist', () => {
     const shell = open();
     expect(at(shell, 'DELETE BACKUPSET ')).toEqual([]);
+    shell.processLine('CONFIGURE CONTROLFILE AUTOBACKUP OFF');
     shell.processLine("BACKUP DATABASE TAG 'WEEKLY'");
     shell.processLine("BACKUP TABLESPACE USERS TAG 'DAILY'");
     expect(at(shell, 'DELETE BACKUP TAG ')).toEqual(["'WEEKLY'", "'DAILY'"]);

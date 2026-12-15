@@ -4,6 +4,8 @@
  * whereas a manual BACKUP CURRENT CONTROLFILE set prints only the control file line; LIST BACKUP BY FILE lists the autobackups in "List of SPFILE Backups" (and not the manual one)
  * and lists both the control file backups and the SPFILE backups newest set first, "List of SPFILE Backups" following the control file table without a blank line.
  * Discriminated with git stash on src: 2 of the 3 cases fall; the manual-set case is the witness (it holds the control file line only before and after).
+ * RMAN 19.3 (container o19c, probe-rman-controlfile-autobackup-default-19c) prints the autobackup set's two SPFILE lines BEFORE its control file line; the simulator announces 19c, so the
+ * first case now pins the 19.3 order.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -22,13 +24,13 @@ beforeEach(async () => {
 const rman = (...lines: string[]): string => lab.rman(lab.prod, ['CONNECT TARGET /;', ...lines].join('\n'));
 
 describe('the SPFILE carried by a control file autobackup', () => {
-  it('is listed after the control file line of the autobackup set', () => {
+  it('is listed before the control file line of the autobackup set, as 19.3 prints it', () => {
     rman('CONFIGURE CONTROLFILE AUTOBACKUP ON;', "BACKUP DATAFILE 4 TAG 'DF4';");
-    expect(rman('LIST BACKUP;')).toMatch(/Control File Included: Ckp SCN: \d+ +Ckp time: \d\d-[A-Z]{3}-\d\d\n {2}SPFILE Included: Modification time: \d\d-[A-Z]{3}-\d\d\n {2}SPFILE db_unique_name: \w+/);
+    expect(rman('LIST BACKUP;')).toMatch(/SPFILE Included: Modification time: \d\d-[A-Z]{3}-\d\d\n {2}SPFILE db_unique_name: \w+\n {2}Control File Included: Ckp SCN: \d+ +Ckp time: \d\d-[A-Z]{3}-\d\d/);
   });
 
   it('is absent from a manual BACKUP CURRENT CONTROLFILE set', () => {
-    rman("BACKUP CURRENT CONTROLFILE TAG 'CF1';");
+    rman('CONFIGURE CONTROLFILE AUTOBACKUP OFF;', "BACKUP CURRENT CONTROLFILE TAG 'CF1';");
     const out = rman('LIST BACKUP;');
     expect(out).toContain('Control File Included');
     expect(out).not.toContain('SPFILE Included');

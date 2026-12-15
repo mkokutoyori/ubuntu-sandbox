@@ -4,6 +4,7 @@
  * with no set and no autobackup. A time in the future (`sysdate+1`) backs everything up. Built for DATABASE, TABLESPACE and DATAFILE (full backups). The simulator glued the clause to the tablespace name or answered
  * unknown command.
  * Discriminated with git stash on src/terminal and src/database: 4 of the 5 cases fall (the clause was unknown); the one that passes either way is the autobackup case, quiet because the command did nothing.
+ * 19c turns CONTROLFILE AUTOBACKUP ON by default (measured on RMAN 19.3.0.0.0): the summary also lists the autobackup of the first backup, so the skip case counts the sets by tag.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -32,7 +33,9 @@ describe('NOT BACKED UP SINCE TIME', () => {
     const text = run("BACKUP TABLESPACE users NOT BACKED UP SINCE TIME 'sysdate-1' TAG b;");
     expect(text).toMatch(/Starting backup at \S+\n[\s\S]*skipping datafile \d+; already backed up on \d\d-[A-Z]{3}-\d\d\nFinished backup at \S+/);
     expect(text).not.toContain('starting full datafile backup set');
-    expect(run('LIST BACKUP SUMMARY;').match(/\n\d+\s+B\s+F/g)).toHaveLength(1);
+    const summary = run('LIST BACKUP SUMMARY;');
+    expect(summary.match(/^\d+\s+B\s+F\s.*\sA$/gm)).toHaveLength(1);
+    expect(summary).not.toMatch(/\sB$/m);
   });
 
   it('a time in the future backs the file up again', () => {

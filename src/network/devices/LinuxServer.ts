@@ -9,6 +9,7 @@
  * `STARTUP` / `SHUTDOWN` reactively.
  */
 
+import { RMAN_RELEASE_LINE } from '@/database/oracle/commands/OracleRelease';
 import { parseTcpsEndpoint } from '@/database/oracle/listener/TcpsEndpoint';
 import { AUTO_LOGIN_FILE, parseWallet } from '@/network/oracle-net/OracleWallet';
 import { secureOracleNetSocket } from '@/network/oracle-net/OracleNetTls';
@@ -213,7 +214,7 @@ export class LinuxServer extends LinuxMachine {
     }
     return {
       output: [
-        'Recovery Manager: Release 19.0.0.0.0 - Production', '',
+        RMAN_RELEASE_LINE, '',
         ...RMAN_ERROR_STACK_HEADER,
         RMAN_ERRORS.RMAN_00554,
         rmanMessage(RMAN_ERRORS.RMAN_04005, ''),

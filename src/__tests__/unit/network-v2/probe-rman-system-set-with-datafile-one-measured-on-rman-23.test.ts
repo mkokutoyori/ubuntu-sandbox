@@ -25,6 +25,7 @@ beforeEach(async () => {
   lab = await buildRmanLab();
   const created = ReactiveRmanSubShell.create(lab.prod, ['target', '/']);
   run = line => created.subShell.processLine(line).output.join('\n');
+  run('CONFIGURE CONTROLFILE AUTOBACKUP OFF;');
 });
 
 describe('the control file and SPFILE set', () => {

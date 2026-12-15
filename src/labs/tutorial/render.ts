@@ -1,5 +1,6 @@
 import type { StepKind, TutorialPart, TutorialRecord, TutorialRun } from './engine';
 import { ConsolePrompts } from './consolePrompts';
+import { ORACLE_HOME_VERSION_LINE } from '@/database/oracle/commands/OracleRelease';
 
 export interface RenderOptions {
   readonly fenceLanguages?: boolean;
@@ -7,7 +8,8 @@ export interface RenderOptions {
 
 const FENCE_LANGUAGE: Readonly<Record<StepKind, string>> = { shell: 'console', sql: 'sqlplus', rman: 'rman', powershell: 'powershell', fortios: 'fortios', ios: 'ios' };
 
-const NOISE = [/^Recovery Manager: Release/, /^Copyright \(c\)/];
+const RMAN_BANNER_OPENING = /^Recovery Manager: Release/;
+const BANNER = [RMAN_BANNER_OPENING, /^Copyright \(c\)/];
 const ANSI = /\x1b\[[0-9;]*m/g;
 
 function promptOf(record: TutorialRecord): string {
@@ -17,8 +19,14 @@ function promptOf(record: TutorialRecord): string {
   return step.user === 'oracle' ? `[oracle@${host} ~]$ ` : `[root@${host} ~]# `;
 }
 
-function squeeze(text: string): string[] {
-  const kept = text.replace(ANSI, '').split('\n').filter((line) => !NOISE.some((pattern) => pattern.test(line.trim())));
+function isBannerLine(line: string, previous: string | undefined): boolean {
+  const trimmed = line.trim();
+  return BANNER.some((pattern) => pattern.test(trimmed)) || (trimmed === ORACLE_HOME_VERSION_LINE && RMAN_BANNER_OPENING.test(previous?.trim() ?? ''));
+}
+
+function squeeze(text: string, keepBanner = false): string[] {
+  const lines = text.replace(ANSI, '').split('\n');
+  const kept = keepBanner ? lines : lines.filter((line, index) => !isBannerLine(line, lines[index - 1]));
   const squeezed: string[] = [];
   for (const line of kept) {
     if (line.trim() === '' && (squeezed.length === 0 || squeezed[squeezed.length - 1].trim() === '')) continue;
@@ -39,7 +47,7 @@ function substitute(text: string, variables: Readonly<Record<string, string>>): 
 
 function shellLines(record: TutorialRecord, part: TutorialPart, prompt: string, variables: Readonly<Record<string, string>>): string[] {
   const input = substitute(part.command, variables).split('\n').map((line, index) => (index === 0 ? `${prompt}${line}` : line));
-  return [...input, ...cut(squeeze(part.output), record.step.head, record.step.tail)];
+  return [...input, ...cut(squeeze(part.output, record.step.keepBanner), record.step.head, record.step.tail)];
 }
 
 function networkConsoleLines(record: TutorialRecord, prompts: readonly string[]): string[] {
@@ -56,7 +64,7 @@ export function renderStep(record: TutorialRecord, variables: Readonly<Record<st
     return [opening, ...record.parts.flatMap((part) => shellLines(record, part, prompt, variables)), '```'].join('\n');
   }
   const transcript = record.parts.flatMap((part) => [`${part.prompt ?? prompt}${substitute(part.command, variables)}`, ...cut(part.output === '' ? [] : part.output.split('\n'), record.step.head, record.step.tail)]);
-  return [opening, ...squeeze(transcript.join('\n')), '```'].join('\n');
+  return [opening, ...squeeze(transcript.join('\n'), record.step.keepBanner), '```'].join('\n');
 }
 
 export function renderTutorial(template: string, run: TutorialRun, options: RenderOptions = {}): string {

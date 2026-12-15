@@ -5,6 +5,8 @@
  * needs it: with REDUNDANCY 2 ALB and the log archived after DB2 stay. DELETE NOPROMPT OBSOLETE prints the same table, then `deleted archived log` / `archived log file name=... RECID= STAMP=` in table
  * order, counts files and pieces in `Deleted n objects`, and removes the files.
  * Discriminated with git stash on src/terminal: 3 of the 6 cases fall (the report table, the interleaved order, the deletion of the files); the REDUNDANCY 2 case, the deletion order case and the witness pass either way (non-regression, and a weaker check that a deletion happens).
+ 
+ * The lab turns CONTROLFILE AUTOBACKUP OFF: the measured outputs carry no autobackup, and 19c turns it ON by default (measured on RMAN 19.3.0.0.0).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -25,6 +27,7 @@ beforeEach(async () => {
 function session() {
   const created = ReactiveRmanSubShell.create(lab.prod, ['target', '/']);
   const text = (line: string): string => created.subShell.processLine(line).output.join('\n');
+  text('CONFIGURE CONTROLFILE AUTOBACKUP OFF;');
   const switchLog = (): void => { lab.sql(lab.prod, 'ALTER SYSTEM SWITCH LOGFILE;'); };
   const history = (rounds: number): void => {
     switchLog(); switchLog();

@@ -2,6 +2,7 @@
  * Linux command executor - orchestrates parsing and dispatching to command modules.
  */
 
+import { RMAN_RELEASE_LINE } from '@/database/oracle/commands/OracleRelease';
 import { asksForVersion, SQLPLUS_VERSION_BANNER } from '@/database/oracle/commands/SqlPlusUsage';
 import type { SqlPlusRun } from '@/terminal/commands/database';
 import { runOrapki } from '../../oracle-net/orapki';
@@ -7403,7 +7404,7 @@ export class LinuxCommandExecutor {
           if (run !== null) return run;
         }
         return {
-          output: 'Recovery Manager: Release 19.0.0.0.0 - Production',
+          output: RMAN_RELEASE_LINE,
           exitCode: 0,
         };
       }
