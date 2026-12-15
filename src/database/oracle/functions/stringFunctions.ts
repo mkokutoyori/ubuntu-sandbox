@@ -17,12 +17,25 @@ const padTo = (str: string, targetLength: number, padText: string, left: boolean
   return left ? fill + str : str + fill;
 };
 
+function padWithPattern(args: readonly CellValue[], left: boolean): CellValue {
+  const [v, lenArg, padArg] = args;
+  if (lenArg == null || (args.length > 2 && (padArg == null || String(padArg) === ''))) return null;
+  return withText(v, str => padTo(str, Number(lenArg), args.length > 2 ? String(padArg) : ' ', left));
+}
+
 export const stringFunctions: SqlFunctionBundle = {
   UPPER: ([v]) => withText(v, t => t.toUpperCase()),
 
   LOWER: ([v]) => withText(v, t => t.toLowerCase()),
 
   INITCAP: ([v]) => withText(v, t =>
+    t.toLowerCase().replace(/[a-z0-9]+/g, w => w.charAt(0).toUpperCase() + w.slice(1))),
+
+  NLS_UPPER: ([v]) => withText(v, t => t.toUpperCase()),
+
+  NLS_LOWER: ([v]) => withText(v, t => t.toLowerCase()),
+
+  NLS_INITCAP: ([v]) => withText(v, t =>
     t.toLowerCase().replace(/[a-z0-9]+/g, w => w.charAt(0).toUpperCase() + w.slice(1))),
 
   REVERSE: ([v]) => withText(v, t => [...t].reverse().join('')),
@@ -97,11 +110,9 @@ export const stringFunctions: SqlFunctionBundle = {
     return str.replace(new RegExp(`[${escapeRegExp(chars)}]+$`), '');
   }),
 
-  LPAD: ([v, lenArg, padArg]) => withText(v, str =>
-    padTo(str, Number(lenArg), padArg != null ? String(padArg) : ' ', true)),
+  LPAD: args => padWithPattern(args, true),
 
-  RPAD: ([v, lenArg, padArg]) => withText(v, str =>
-    padTo(str, Number(lenArg), padArg != null ? String(padArg) : ' ', false)),
+  RPAD: args => padWithPattern(args, false),
 
   REPLACE: ([v, search, replacement]) => withText(v, str =>
     search == null || String(search) === '' ? str : str.replaceAll(String(search), String(replacement ?? ''))),

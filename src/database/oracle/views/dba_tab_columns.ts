@@ -1,3 +1,4 @@
+import { hiddenIndexColumns, indexColumnEntries } from '../indexes/IndexColumns';
 import { queryResult } from '../../engine/executor/ResultSet';
 import type { ColumnDataType } from '../../engine/catalog/DataType';
 import { col } from './_columns';
@@ -58,6 +59,7 @@ export interface TableColumnRecord {
   virtual: boolean;
   segmentColumnId: number | null;
   internalColumnId: number;
+  indexGenerated?: boolean;
 }
 
 export const TAB_COLUMN_NAMES: readonly string[] = COLUMNS.map(c => c.name);
@@ -117,6 +119,33 @@ export function tableColumnRecords(storage: import('../OracleStorage').OracleSto
         ], columnStats.get(`${t.schema}.${t.name}.${c.name.toUpperCase()}`)),
       });
     });
+    const siblings = storage.getIndexes(t.schema).filter(index => index.tableName === t.name);
+    for (const hidden of hiddenIndexColumns(t, siblings)) {
+      const entry = indexColumnEntries(hidden.index, t, siblings)[hidden.position];
+      const source = t.columns.find(column => entry.expression?.toUpperCase().includes(`"${column.name.toUpperCase()}"`));
+      const numeric = entry.expression !== null && /^[^']*[-+*/]/.test(entry.expression.replace(/"[^"]*"/g, 'c'));
+      const textual = source !== undefined && ['VARCHAR2', 'CHAR', 'NVARCHAR2', 'NCHAR'].includes(source.dataType.name.toUpperCase());
+      const formatted = entry.expression === null ? null : /^TO_CHAR\(.*,'([^']*)'\)$/i.exec(entry.expression);
+      const reversedText = textual && entry.expression === `"${source.name.toUpperCase()}"`;
+      const typeText = reversedText ? 'RAW' : formatted !== null ? 'VARCHAR2' : numeric ? 'NUMBER' : source === undefined ? 'VARCHAR2' : dataTypeTextOf(source.dataType);
+      const typeLength = reversedText ? dataLengthOf(source.dataType) + 6 : formatted !== null ? formatted[1].length : numeric ? 22 : source === undefined ? 4 : dataLengthOf(source.dataType);
+      const charSemantics = formatted !== null || (textual && !reversedText);
+      records.push({
+        invisible: true,
+        virtual: true,
+        indexGenerated: true,
+        segmentColumnId: null,
+        internalColumnId: hidden.internalId,
+        cells: [
+          t.schema, t.name, hidden.name, typeText, null, null,
+          typeLength, null, null,
+          'Y', null, entry.expression?.length ?? null, entry.expression, entry.expression,
+          null, null, null, null, null, null, null, null,
+          charSemantics ? 'CHAR_CS' : null, charSemantics ? typeLength : null, 'NO', 'NO', null, charSemantics ? typeLength : 0, charSemantics ? 'B' : null,
+          'YES', 'NO', 'NONE', 'NO', 'NO', 'NO', 'NO', 'NO', null, null, null, charSemantics ? 'USING_NLS_COMP' : null, null, null, null, null, null, null,
+        ],
+      });
+    }
     for (const unused of t.unusedColumnDefinitions ?? []) {
       const isChar = ['VARCHAR2', 'CHAR', 'NVARCHAR2', 'NCHAR'].includes(unused.dataType.name.toUpperCase());
       const isNumber = ['NUMBER', 'FLOAT'].includes(unused.dataType.name.toUpperCase());

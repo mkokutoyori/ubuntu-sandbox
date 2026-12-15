@@ -9,25 +9,24 @@ export interface IndexColumnEntry {
   expression: string | null;
 }
 
-const HIDDEN_NAME = /^SYS_NC(\d{5})\$$/;
-
-export function nextHiddenColumnNumber(table: TableMeta, siblings: IndexMeta[]): number {
-  let highest = table.columns.length;
-  for (const index of siblings) {
-    for (const name of index.hiddenColumns ?? []) {
-      const m = name ? HIDDEN_NAME.exec(name) : null;
-      if (m) highest = Math.max(highest, Number(m[1]));
-    }
-  }
-  return highest + 1;
+export interface HiddenIndexColumn {
+  index: IndexMeta;
+  position: number;
+  name: string;
+  internalId: number;
 }
 
-export function hiddenColumnNamesFor(index: IndexMeta, table: TableMeta, siblings: IndexMeta[]): (string | null)[] {
-  let next = nextHiddenColumnNumber(table, siblings);
-  return index.columns.map((_, i) => {
-    const needsHidden = (index.expressions?.[i] ?? null) !== null || index.descending?.[i] === true;
-    return needsHidden ? `SYS_NC${String(next++).padStart(5, '0')}$` : null;
-  });
+export function hiddenIndexColumns(table: TableMeta, siblings: IndexMeta[]): HiddenIndexColumn[] {
+  let next = table.columns.length + (table.unusedColumnDefinitions?.length ?? 0) + 1;
+  const hidden: HiddenIndexColumn[] = [];
+  for (const index of siblings) {
+    index.columns.forEach((_, position) => {
+      if ((index.expressions?.[position] ?? null) === null && index.descending?.[position] !== true) return;
+      hidden.push({ index, position, name: `SYS_NC${String(next).padStart(5, '0')}$`, internalId: next });
+      next++;
+    });
+  }
+  return hidden;
 }
 
 function quoteTableColumns(text: string, table: TableMeta): string {
@@ -35,10 +34,11 @@ function quoteTableColumns(text: string, table: TableMeta): string {
   return text.replace(/"[^"]*"|'[^']*'|[A-Za-z_][A-Za-z0-9_$#]*/g, token => (names.has(token.toUpperCase()) && !/^["']/.test(token) ? `"${token.toUpperCase()}"` : token));
 }
 
-export function indexColumnEntries(index: IndexMeta, table: TableMeta | undefined): IndexColumnEntry[] {
+export function indexColumnEntries(index: IndexMeta, table: TableMeta | undefined, siblings: IndexMeta[] = [index]): IndexColumnEntry[] {
+  const hiddenOf = table === undefined ? [] : hiddenIndexColumns(table, siblings).filter(hidden => hidden.index === index);
   return index.columns.map((column, i) => {
     const expression = index.expressions?.[i] ?? null;
-    const hidden = index.hiddenColumns?.[i] ?? null;
+    const hidden = hiddenOf.find(entry => entry.position === i)?.name ?? null;
     const source = expression === null ? table?.columns.find(c => c.name.toUpperCase() === column.toUpperCase()) : undefined;
     const base = expression === null ? source : table?.columns.find(c => expression.toUpperCase().includes(c.name.toUpperCase()));
     const type = base?.dataType;

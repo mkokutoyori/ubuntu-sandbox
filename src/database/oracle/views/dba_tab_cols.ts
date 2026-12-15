@@ -25,7 +25,7 @@ registerView({
         case 'SEGMENT_COLUMN_ID': return record.segmentColumnId;
         case 'INTERNAL_COLUMN_ID': return record.internalColumnId;
         case 'QUALIFIED_COL_NAME': return String(record.cells[2]);
-        case 'USER_GENERATED': return 'YES';
+        case 'USER_GENERATED': return record.indexGenerated ? 'NO' : 'YES';
         case 'COLLATED_COLUMN_ID': return null;
         default: return record.cells[TAB_COLUMN_NAMES.indexOf(name)] ?? null;
       }

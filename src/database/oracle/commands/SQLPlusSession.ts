@@ -1816,7 +1816,7 @@ export class SQLPlusSession {
       // 19c TDE / keystore administration commands.
       'ADMINISTER',
     ];
-    return sqlKeywords.some(kw =>
+    return upper.startsWith('(') || sqlKeywords.some(kw =>
       upper === kw || upper === kw + this.settings.sqlterminator || (upper.startsWith(kw) && /\s/.test(upper.charAt(kw.length))),
     );
   }

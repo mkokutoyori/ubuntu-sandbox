@@ -519,7 +519,7 @@ export class PlsqlInterpreter {
       if (prefix && !scope.findSlot(prefix.split('.')[0])) {
         const pkgMember = this.resolvePackageMember(`${prefix}.${target.name}`);
         if (pkgMember) {
-          this.assignPackageMember(pkgMember.handle, pkgMember.member, value, scope);
+          this.assignPackageMember(pkgMember.handle, pkgMember.member, value, scope, `${prefix}.${target.name}`);
           return;
         }
       }
@@ -554,7 +554,7 @@ export class PlsqlInterpreter {
     return null;
   }
 
-  private assignPackageMember(handle: PackageRuntimeHandle, member: string, value: PlsqlValue, scope: Scope): void {
+  private assignPackageMember(handle: PackageRuntimeHandle, member: string, value: PlsqlValue, scope: Scope, typedName: string): void {
     this.requirePublicMember(handle, member);
     const pkgScope = this.packageInstanceScope(handle);
     const slot = pkgScope.findSlot(member);
@@ -562,7 +562,9 @@ export class PlsqlInterpreter {
       throw new PlsqlException('USER_DEFINED', 6550, `PLS-00302: component '${member}' must be declared`);
     }
     if (slot.constant) {
-      throw new PlsqlException('USER_DEFINED', 6550, `PLS-00363: expression '${handle.qualifiedName}.${member}' cannot be used as an assignment target`);
+      const refusal = new PlsqlException('USER_DEFINED', 6550, `PLS-00363: expression '${typedName.toUpperCase()}' cannot be used as an assignment target`);
+      refusal.culprit = member;
+      throw refusal;
     }
     slot.value = this.coerceToType(value, slot.type, scope);
   }

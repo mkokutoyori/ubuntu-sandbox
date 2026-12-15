@@ -458,9 +458,9 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     }
     case '01402': return afterKeyword(sql, /^\s*(?:insert\s+into|update)\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '08004': return /^\s*insert\b/i.test(sql) ? afterKeyword(sql, /\b(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)(?=\.nextval\b)/i) : null;
-    case '02298':
+    case '02298': return afterKeyword(sql, /\bconstraint\s+("?[A-Za-z][\w$#]*"?)/i) ?? 1;
     case '02299':
-    case '02437': return afterKeyword(sql, /\bconstraint\s+("?[A-Za-z][\w$#]*"?)/i) ?? 1;
+    case '02437': return /^\s*alter\s+table\s+\S+\s+enable\b/i.test(sql) ? 0 : afterKeyword(sql, /\bconstraint\s+("?[A-Za-z][\w$#]*"?)/i) ?? 1;
     case '01449': return afterKeyword(sql, /\bprimary\s+key\s*\(\s*("?[A-Za-z][\w$#]*"?)/i);
     case '02449': return afterKeyword(sql, /^\s*drop\s+table\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '04089': return afterKeyword(sql, /\btrigger\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
@@ -509,6 +509,8 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     }
     case '01722': {
       const literal = /'(?:[^']|'')*'/g;
+      const filterStart = /\bwhere\b/i.exec(sql)?.index ?? 0;
+      for (const match of sql.slice(filterStart).matchAll(literal)) if (!Number.isFinite(Number(match[0].slice(1, -1).trim())) || match[0].slice(1, -1).trim() === '') return filterStart + match.index!;
       for (const match of sql.matchAll(literal)) if (!Number.isFinite(Number(match[0].slice(1, -1).trim())) || match[0].slice(1, -1).trim() === '') return match.index!;
       const filter = /\bwhere\s+/i.exec(sql);
       if (filter !== null) return filter.index + filter[0].length;

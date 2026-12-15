@@ -1934,6 +1934,7 @@ export class OracleDatabase implements SqlCommandHost {
       const handle = this.resolvePackageHandle(oraExecutor, pkgName);
       if (handle) {
         if (handle.publicNames.has(member) && !handle.declarations.some(d => d.kind === 'subprogram' && d.name === member && d.isFunction)) {
+          if (handle.declarations.some(d => d.kind === 'subprogram' && d.name === member)) throw new OracleError(904, `"${parts.slice(-2, -1)[0]}"."${member}": invalid identifier`);
           throw new OracleError(6553, `PLS-221: '${member}' is not a procedure or is undefined`);
         }
         const { host } = this.buildPlsqlHost(oraExecutor, output);
@@ -2375,7 +2376,7 @@ export class OracleDatabase implements SqlCommandHost {
   }
 
   private invalidateDependents(schema: string, name: string, scope: DependentsScope = {}): void {
-    const { column, viewsOnly = false, unitOwners } = scope;
+    const { column, viewsOnly = false, unitOwners, tableLevelUsers = false } = scope;
     const rows = dependencyRows({ catalog: this.catalog, storage: this.storage, types: this.instance.types });
     const frontier = [{ owner: schema, name }];
     const reached = new Set<string>();
@@ -2384,6 +2385,7 @@ export class OracleDatabase implements SqlCommandHost {
       for (const row of rows) {
         if (row[3] !== target.owner || row[4] !== target.name) continue;
         if (unitOwners !== undefined && (row[2] === 'VIEW' || row[2] === 'SYNONYM')) continue;
+        if ((row[2] === 'SYNONYM' || row[2] === 'VIEW') && tableLevelUsers) continue;
         if (row[2] === 'SYNONYM' && column !== undefined) continue;
         if (row[2] === 'VIEW' && column !== undefined && target.owner === schema && target.name === name && !this.viewUsesColumn(row[0]!, row[1]!, column)) continue;
         if (row[2] === 'VIEW' || row[2] === 'SYNONYM') {
@@ -2398,6 +2400,7 @@ export class OracleDatabase implements SqlCommandHost {
         const dependent = [...this.storedUnits.values()].find(u => u.schema === row[0] && u.name === row[1] && u.type === row[2]);
         if (dependent === undefined) continue;
         if (unitOwners !== undefined && !unitOwners.includes('PUBLIC') && !unitOwners.includes(dependent.schema)) continue;
+        if (tableLevelUsers && target.owner === schema && target.name === name && !new RegExp(`(?<![\\w$#])${name.replace(/[$#]/g, '\\$&')}\\s*%\\s*ROWTYPE|\\bSELECT\\s+\\*|\\bDELETE\\s+FROM\\s+(?:\\w+\\.)?${name.replace(/[$#]/g, '\\$&')}(?![\\w$#])`, 'i').test(dependent.body)) continue;
         if (column !== undefined && target.owner === schema && target.name === name && !new RegExp(`(?<![\\w$#])${column.replace(/[$#]/g, '\\$&')}(?![\\w$#])`, 'i').test(dependent.body)) continue;
         const marker = `${dependent.schema}.${dependent.name}.${dependent.type}`;
         if (reached.has(marker)) continue;
@@ -2681,13 +2684,18 @@ export class OracleDatabase implements SqlCommandHost {
     }
 
     const compilation = compilePackageSection(source);
+    const undeclared = compilation.ok ? this.undeclaredSpecInitializers(schema, sql, compilation.section.declarations) : [];
     this.catalog.noteCompiled(schema, name, 'PACKAGE');
     this.storedUnits.set(key, {
       schema, name, type: 'PACKAGE', parameters: [],
       body: source, sourceLines: sql.split('\n'),
-      created: hostNowDate(), status: compilation.ok ? 'VALID' : 'INVALID',
+      created: hostNowDate(), status: compilation.ok && undeclared.length === 0 ? 'VALID' : 'INVALID',
     });
 
+    if (compilation.ok && undeclared.length > 0) {
+      this.catalog.setCompilationErrors(schema, name, 'PACKAGE', [{ line: 0, position: 0, text: 'PL/SQL: Compilation unit analysis terminated' }, ...undeclared]);
+      return emptyResult('Warning: Package created with compilation errors.');
+    }
     if (compilation.ok === false) {
       this.catalog.setCompilationErrors(schema, name, 'PACKAGE', compilation.errors);
       return emptyResult('Warning: Package created with compilation errors.');
@@ -2708,12 +2716,59 @@ export class OracleDatabase implements SqlCommandHost {
     return emptyResult('Package created.');
   }
 
+  private undeclaredSpecInitializers(schema: string, sql: string, declarations: Declaration[]): { line: number; position: number; text: string }[] {
+    const known = new Set(declarations.flatMap(d => (d.kind === 'var' || d.kind === 'subprogram' ? [d.name.toUpperCase()] : [])));
+    const pseudoColumns = new Set(['SYSDATE', 'SYSTIMESTAMP', 'USER', 'UID', 'CURRENT_DATE', 'CURRENT_TIMESTAMP', 'LOCALTIMESTAMP', 'SESSIONTIMESTAMP', 'NULL', 'TRUE', 'FALSE']);
+    const lines = sql.split('\n');
+    const packageOffset = Math.max(0, lines[0].search(/\bpackage\b/i));
+    const errors: { line: number; position: number; text: string }[] = [];
+    for (const declaration of declarations) {
+      const initial = declaration.kind === 'var' ? declaration.init : null;
+      if (initial === null || initial.kind !== 'ident') continue;
+      const identifier = initial.name.toUpperCase();
+      if (known.has(identifier) || pseudoColumns.has(identifier) || this.resolveStoredUnit(schema, identifier)?.type === 'FUNCTION') continue;
+      const pattern = new RegExp(`:=\\s*(${initial.name})\\b`, 'i');
+      for (let line = 0; line < lines.length; line++) {
+        const found = pattern.exec(lines[line]);
+        if (found === null) continue;
+        errors.push({ line: line + 1, position: found.index + found[0].length - found[1].length + 1 - (line === 0 ? packageOffset : 0), text: `PLS-00201: identifier '${identifier}' must be declared` });
+        break;
+      }
+    }
+    return errors;
+  }
+
+  private conflictingBodySubprograms(sql: string, declarations: Declaration[]): { line: number; position: number; text: string }[] {
+    const lines = sql.split('\n');
+    const packageOffset = Math.max(0, lines[0].search(/\bpackage\b/i));
+    const seen = new Map<string, { line: number; occurrences: number }>();
+    const errors: { line: number; position: number; text: string }[] = [];
+    for (const declaration of declarations) {
+      if (declaration.kind !== 'subprogram' || declaration.block === null) continue;
+      const signature = `${declaration.name.toUpperCase()}(${declaration.params.map(p => `${p.mode}:${p.type.name.toUpperCase()}`).join(',')})`;
+      const pattern = new RegExp(`\\b(?:procedure|function)\\s+${declaration.name}\\b`, 'gi');
+      const previous = seen.get(signature);
+      const located: { line: number; position: number }[] = [];
+      lines.forEach((text, line) => { for (const found of text.matchAll(pattern)) located.push({ line: line + 1, position: found.index + 1 - (line === 0 ? packageOffset : 0) }); });
+      if (previous === undefined) { seen.set(signature, { line: located[0]?.line ?? 1, occurrences: 1 }); continue; }
+      const duplicate = located[previous.occurrences];
+      previous.occurrences += 1;
+      if (duplicate === undefined) continue;
+      errors.push({ ...duplicate, text: 'PL/SQL: Item ignored' }, { ...duplicate, text: `PLS-00305: previous use of '${declaration.name.toUpperCase()}' (at line ${previous.line}) conflicts with this use` });
+    }
+    return errors;
+  }
+
   private specSubprogramsMissingFromBody(schema: string, pkgName: string, specDeclarations: Declaration[], bodyDeclarations: Declaration[]): { line: number; position: number; text: string }[] {
-    const defined = new Set(bodyDeclarations.flatMap(d => (d.kind === 'subprogram' && d.block !== null ? [d.name.toUpperCase()] : [])));
+    const signatureOf = (d: Extract<Declaration, { kind: 'subprogram' }>): string => {
+      const typeText = (type: { name: string; args: number[] }): string => `${type.name.toUpperCase()}`;
+      return `${d.name.toUpperCase()}(${d.params.map(p => `${p.name.toUpperCase()}:${p.mode}:${typeText(p.type)}`).join(',')})${d.returnType === null ? '' : `>${typeText(d.returnType)}`}`;
+    };
+    const defined = new Set(bodyDeclarations.flatMap(d => (d.kind === 'subprogram' && d.block !== null ? [signatureOf(d)] : [])));
     const specLines = this.storedUnits.get(`${schema}.${pkgName}`)?.sourceLines ?? [];
     const errors: { line: number; position: number; text: string }[] = [];
     for (const declaration of specDeclarations) {
-      if (declaration.kind !== 'subprogram' || defined.has(declaration.name.toUpperCase())) continue;
+      if (declaration.kind !== 'subprogram' || defined.has(signatureOf(declaration))) continue;
       const pattern = new RegExp(`\\b(?:procedure|function)\\s+(${declaration.name})\\b`, 'i');
       for (let line = 0; line < specLines.length; line++) {
         const found = pattern.exec(specLines[line]);
@@ -2761,6 +2816,9 @@ export class OracleDatabase implements SqlCommandHost {
 
     const compilation = compilePackageSection(source);
     if (compilation.ok === false) return fail(compilation.errors);
+
+    const conflicting = this.conflictingBodySubprograms(sql, compilation.section.declarations);
+    if (conflicting.length > 0) return fail(conflicting);
 
     const undefinedSubprograms = this.specSubprogramsMissingFromBody(schema, pkgName, pkg.spec.declarations, compilation.section.declarations);
     if (undefinedSubprograms.length > 0) return fail(undefinedSubprograms);

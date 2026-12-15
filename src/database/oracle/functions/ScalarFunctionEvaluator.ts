@@ -45,6 +45,7 @@ export { coerceDate, formatDate };
 export interface ScalarFunctionHost {
   evaluateExpression(expr: Expression, row: StorageRow, columns: StorageColMeta[]): CellValue;
   expressionType(expr: Expression, columns: StorageColMeta[]): ColumnDataType;
+  dateText(value: string | Date): string;
   compareValues(a: CellValue, b: CellValue): number;
   getMetadataDDL(args: CellValue[]): CellValue;
   schemaExists(name: string): boolean;
@@ -96,6 +97,8 @@ export const CONVERSION_ERROR_CODES: ReadonlySet<number> = new Set([1722, 1830, 
 
 const USERENV_ACCOUNT_IDS: Record<string, string> = { SESSION_USERID: 'SESSION_USER', CURRENT_USERID: 'CURRENT_USER', CURRENT_SCHEMAID: 'CURRENT_SCHEMA' };
 
+const DATE_AS_TEXT_FUNCTIONS: ReadonlySet<string> = new Set(['LENGTH', 'LENGTHB', 'SUBSTR', 'UPPER', 'LOWER', 'INITCAP', 'LPAD', 'RPAD', 'CONCAT', 'INSTR', 'LTRIM', 'RTRIM', 'TRIM', 'REPLACE', 'TRANSLATE', 'ASCII']);
+
 export class ScalarFunctionEvaluator {
   constructor(private readonly host: ScalarFunctionHost) {}
 
@@ -143,7 +146,7 @@ export class ScalarFunctionEvaluator {
     for (const index of NUMERIC_ARGUMENTS[name] ?? []) {
       const value = args[index];
       if (typeof value !== 'string') continue;
-      if ((name === 'ROUND' || name === 'TRUNC') && (args[0] instanceof Date || (typeof args[0] === 'string' && this.wallDate(args[0]) != null))) continue;
+      if ((name === 'ROUND' || name === 'TRUNC') && (args[0] == null || args[0] instanceof Date || (typeof args[0] === 'string' && this.wallDate(args[0]) != null))) continue;
       const trimmed = value.trim();
       if (trimmed === '' || !Number.isFinite(Number(trimmed))) this.atArgument(expr, index, () => { throw invalidNumber(); });
     }
@@ -170,7 +173,10 @@ export class ScalarFunctionEvaluator {
 
   private evaluateCall(expr: FunctionCallExpr, row: StorageRow, columns: StorageColMeta[]): CellValue {
     const name = expr.name.toUpperCase();
-    const args = expr.args.map(a => this.host.evaluateExpression(a, row, columns));
+    const evaluated = expr.args.map(a => this.host.evaluateExpression(a, row, columns));
+    const args = expr.schema === undefined && DATE_AS_TEXT_FUNCTIONS.has(name)
+      ? evaluated.map((value, index) => ((typeof value === 'string' || value instanceof Date) && this.host.expressionType(expr.args[index], columns).baseType === 'DATE' ? this.host.dateText(value) : value))
+      : evaluated;
 
     // A qualified name (PKG.FN) only matches built-in package members; plain
     // scalar builtins must not shadow it (SELECT NO_PKG.UPPER(...) is 904).

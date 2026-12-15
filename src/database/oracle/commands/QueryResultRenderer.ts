@@ -599,9 +599,9 @@ export class QueryResultRenderer {
   }
 
   private scientificNumberText(abs: number, room: number): string | null {
-    const decimals = Math.min(4, room - 6);
-    if (decimals < 1) return null;
     const [mantissa, exponent] = abs.toExponential(14).split('e');
+    const decimals = Math.min(4, room - (Math.abs(Number(exponent)) >= 100 ? 7 : 6));
+    if (decimals < 1) return null;
     const digits = mantissa.replace('.', '');
     let kept = BigInt(digits.slice(0, decimals + 1));
     if (Number(digits[decimals + 1]) >= 5) kept += 1n;
