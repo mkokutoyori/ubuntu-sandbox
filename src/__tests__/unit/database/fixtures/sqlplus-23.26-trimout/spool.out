@@ -1,0 +1,92 @@
+
+Procedure created.
+
+update dual set dummy =
+                       *
+ERROR at line 1:
+ORA-00936: missing expression
+Help: https://docs.oracle.com/error-help/db/ora-00936/
+
+
+  1* update dual set dummy =
+PROCEDURE p81
+ Argument Name			Type			In/Out Default?
+ ------------------------------ ----------------------- ------ --------
+ A				NUMBER			IN
+ B				VARCHAR2		OUT
+ C				DATE			IN/OUT
+ D				NUMBER			IN     DEFAULT
+
+
+A	   N
+- ----------
+x	   1
+
+update dual set dummy =
+                       *
+ERROR at line 1:
+ORA-00936: missing expression
+Help: https://docs.oracle.com/error-help/db/ora-00936/
+
+
+  1* update dual set dummy =
+PROCEDURE p81
+ Argument Name			Type			In/Out Default?
+ ------------------------------ ----------------------- ------ --------
+ A				NUMBER			IN
+ B				VARCHAR2		OUT
+ C				DATE			IN/OUT
+ D				NUMBER			IN     DEFAULT
+
+
+A	   N
+- ----------
+x	   1
+
+
+Procedure dropped.
+
+update dual set dummy = 
+                       *
+ERROR at line 1:
+ORA-00936: missing expression
+Help: https://docs.oracle.com/error-help/db/ora-00936/ 
+
+
+  1* update dual set dummy = 
+PROCEDURE p81
+ Argument Name                  Type                    In/Out Default?
+ ------------------------------ ----------------------- ------ --------
+ A                              NUMBER                  IN    
+ B                              VARCHAR2                OUT   
+ C                              DATE                    IN/OUT
+ D                              NUMBER                  IN     DEFAULT
+
+
+A          N                  
+- ----------                  
+x          1                  
+
+
+update dual set dummy =
+                       *
+ERROR at line 1:
+ORA-00936: missing expression
+Help: https://docs.oracle.com/error-help/db/ora-00936/
+
+
+  1* update dual set dummy =
+PROCEDURE p81
+ Argument Name                  Type                    In/Out Default?
+ ------------------------------ ----------------------- ------ --------
+ A                              NUMBER                  IN
+ B                              VARCHAR2                OUT
+ C                              DATE                    IN/OUT
+ D                              NUMBER                  IN     DEFAULT
+
+
+A          N
+- ----------
+x          1
+
+
