@@ -34,7 +34,7 @@ describe('RESTORE + SET UNTIL SCN', () => {
 
   it('fails when no backup set is checkpointed at or before the requested SCN', () => {
     const { subShell } = ReactiveRmanSubShell.fromContext(['target', '/'], ctx());
-    subShell.processLine('BACKUP DATABASE');
+    subShell.processLine('BACKUP DATABASE;');
 
     // The simulator's SCN space starts at 1_800_000 — SCN 1 always
     // precedes every backup ever taken, so no set can satisfy it.
@@ -45,7 +45,7 @@ describe('RESTORE + SET UNTIL SCN', () => {
 
   it('succeeds when the target SCN is at or after an existing backup set', () => {
     const { subShell } = ReactiveRmanSubShell.fromContext(['target', '/'], ctx());
-    subShell.processLine('BACKUP DATABASE');
+    subShell.processLine('BACKUP DATABASE;');
 
     // The simulator's SCN space is 1_800_000..1_900_000 — a bound above
     // that range is guaranteed to include every backup ever taken.
@@ -57,9 +57,9 @@ describe('RESTORE + SET UNTIL SCN', () => {
 
   it('an UNTIL bound below the whole SCN space fails even though backups exist', () => {
     const { subShell } = ReactiveRmanSubShell.fromContext(['target', '/'], ctx());
-    subShell.processLine('BACKUP DATABASE');
-    subShell.processLine('BACKUP DATABASE');
-    const listing = subShell.processLine('LIST BACKUP SUMMARY').output.join('\n');
+    subShell.processLine('BACKUP DATABASE;');
+    subShell.processLine('BACKUP DATABASE;');
+    const listing = subShell.processLine('LIST BACKUP SUMMARY;').output.join('\n');
     expect(listing).toMatch(/FULL|B\s+F/i);
 
     // Proves RESTORE actually discriminates by SCN rather than restoring
@@ -75,7 +75,7 @@ describe('RESTORE + SET UNTIL TIME', () => {
 
   it('fails when no backup set completed at or before the requested time', () => {
     const { subShell } = ReactiveRmanSubShell.fromContext(['target', '/'], ctx());
-    subShell.processLine('BACKUP DATABASE');
+    subShell.processLine('BACKUP DATABASE;');
 
     const out = subShell.processLine(
       "RUN { SET UNTIL TIME '01-JAN-2000 00:00:00'; RESTORE DATABASE; }",
@@ -86,7 +86,7 @@ describe('RESTORE + SET UNTIL TIME', () => {
 
   it('succeeds when the target time is after the backup completed', () => {
     const { subShell } = ReactiveRmanSubShell.fromContext(['target', '/'], ctx());
-    subShell.processLine('BACKUP DATABASE');
+    subShell.processLine('BACKUP DATABASE;');
 
     const out = subShell.processLine(
       "RUN { SET UNTIL TIME '01-JAN-2099 00:00:00'; RESTORE DATABASE; }",

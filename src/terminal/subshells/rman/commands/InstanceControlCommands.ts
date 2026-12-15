@@ -62,6 +62,7 @@ export class StartupCommand implements IRmanCommand<string[]> {
   execute(args: string[], ctx: RmanCommandContext): Result<string[], RmanError> {
     const mode = (args[0] ?? '').toUpperCase();
     const wasDown = (ctx.ctx.getInstanceState?.() ?? 'SHUTDOWN') === 'SHUTDOWN';
+    if (!wasDown && mode !== 'FORCE') return ok(['database is already started']);
     const done = delegate(ctx, mode ? `STARTUP ${mode}` : 'STARTUP');
     if (done.ok === false) return done;
     if (done.value.some(l => l.startsWith('RMAN-'))) return done;

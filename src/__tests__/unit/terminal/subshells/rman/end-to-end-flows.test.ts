@@ -45,7 +45,7 @@ describe('§10.1 Flux 1 — BACKUP DATABASE (full)', () => {
 
   it('emits the canonical "Starting backup" / channel / piece / "Finished backup" lines', () => {
     const { subShell } = ReactiveRmanSubShell.fromContext(['target', '/'], makeOpenCtx());
-    const res = subShell.processLine('BACKUP DATABASE');
+    const res = subShell.processLine('BACKUP DATABASE;');
     expect(res.exit).toBe(false);
     const txt = joinOutput(res.output);
     expect(txt).toMatch(/Starting backup at /);
@@ -67,10 +67,10 @@ describe('§10.2 Flux 2 — RESTORE + RECOVER UNTIL SCN', () => {
   it('runs RESTORE + RECOVER UNTIL SCN against a MOUNT instance', () => {
     const { subShell } = ReactiveRmanSubShell.fromContext(['target', '/'], makeMountCtx());
     // Seed a backup first.
-    subShell.processLine('BACKUP DATABASE');
+    subShell.processLine('BACKUP DATABASE;');
 
-    const r1 = subShell.processLine('RESTORE DATABASE');
-    const r2 = subShell.processLine('RECOVER DATABASE UNTIL SCN 1891000');
+    const r1 = subShell.processLine('RESTORE DATABASE;');
+    const r2 = subShell.processLine('RECOVER DATABASE UNTIL SCN 1891000;');
     const all = joinOutput([...r1.output, ...r2.output]);
 
     expect(all).toMatch(/restoring datafile 00001 to \/u01\/oradata\/ORCL\/system01\.dbf/);
@@ -109,12 +109,12 @@ describe('§10.4 Flux 4 — CROSSCHECK + DELETE OBSOLETE', () => {
 
   it('crosschecks the catalog then deletes obsolete sets per the active policy', () => {
     const { subShell } = ReactiveRmanSubShell.fromContext(['target', '/'], makeOpenCtx());
-    subShell.processLine('BACKUP DATABASE');
-    subShell.processLine('BACKUP DATABASE');
-    subShell.processLine('CONFIGURE RETENTION POLICY TO REDUNDANCY 1');
+    subShell.processLine('BACKUP DATABASE;');
+    subShell.processLine('BACKUP DATABASE;');
+    subShell.processLine('CONFIGURE RETENTION POLICY TO REDUNDANCY 1;');
 
-    const r1 = subShell.processLine('CROSSCHECK BACKUP');
-    const r2 = subShell.processLine('DELETE NOPROMPT OBSOLETE');
+    const r1 = subShell.processLine('CROSSCHECK BACKUP;');
+    const r2 = subShell.processLine('DELETE NOPROMPT OBSOLETE;');
     const all = joinOutput([...r1.output, ...r2.output]);
 
     expect(all).toMatch(/Crosschecked\s+\d+ objects/);
@@ -125,10 +125,10 @@ describe('§10.4 Flux 4 — CROSSCHECK + DELETE OBSOLETE', () => {
 describe('§10.5 Flux 5 — CONFIGURE + SHOW ALL', () => {
   it('CONFIGURE updates persist into the subsequent SHOW ALL output', () => {
     const { subShell } = ReactiveRmanSubShell.fromContext(['target', '/'], makeOpenCtx());
-    subShell.processLine('CONFIGURE RETENTION POLICY TO RECOVERY WINDOW OF 7 DAYS');
-    subShell.processLine('CONFIGURE CONTROLFILE AUTOBACKUP ON');
+    subShell.processLine('CONFIGURE RETENTION POLICY TO RECOVERY WINDOW OF 7 DAYS;');
+    subShell.processLine('CONFIGURE CONTROLFILE AUTOBACKUP ON;');
 
-    const res = subShell.processLine('SHOW ALL');
+    const res = subShell.processLine('SHOW ALL;');
     const txt = joinOutput(res.output);
     expect(txt).toMatch(/CONFIGURE RETENTION POLICY TO RECOVERY WINDOW OF 7 DAYS/i);
     expect(txt).toMatch(/CONFIGURE CONTROLFILE AUTOBACKUP ON/i);
