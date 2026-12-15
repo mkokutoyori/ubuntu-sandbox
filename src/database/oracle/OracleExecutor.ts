@@ -462,7 +462,8 @@ export class OracleExecutor extends BaseExecutor {
         return text;
       }
       const text = implicitCharacterText(value);
-      if (spec?.precision === undefined || text.length <= spec.precision) return text;
+      if (spec?.precision === undefined) return text;
+      if (text.length <= spec.precision) return target === 'CHAR' || target === 'NCHAR' ? text.padEnd(spec.precision) : text;
       if (typeof value === 'number') throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_25137), ORACLE_ERRORS.ORA_25137.replace(/^ORA-\d+: /, ''));
       return text.slice(0, spec.precision);
     }
@@ -8776,7 +8777,8 @@ export class OracleExecutor extends BaseExecutor {
           return this.applyComparison(expr.operator, Math.fround(left), Math.fround(right));
         }
         const [leftDate, rightDate] = this.dateOperandsOfComparison(expr, left, right, columns);
-        return this.applyComparison(expr.operator, leftDate, rightDate);
+        const [leftPadded, rightPadded] = this.blankPaddedOperands(expr.left, expr.right, leftDate, rightDate, columns);
+        return this.applyComparison(expr.operator, leftPadded, rightPadded);
       }
       case 'UnaryExpr':
         if (expr.operator === 'NOT') {
@@ -8848,6 +8850,13 @@ export class OracleExecutor extends BaseExecutor {
           for (const ev of values) {
             if (val === null || ev === null) { sawUnknown = true; continue; }
             if (this.applyComparison('=', val, ev)) return true;
+            if (Array.isArray(expr.values) && typeof val === 'string' && typeof ev === 'string' && val !== ev) {
+              const peer = expr.values.find(candidate => this.evaluateExpression(candidate, row, columns) === ev);
+              if (peer !== undefined) {
+                const [paddedVal, paddedEv] = this.blankPaddedOperands(expr.expr, peer, val, ev, columns);
+                if (paddedVal === paddedEv) return true;
+              }
+            }
           }
           return sawUnknown ? null : false;
         };
@@ -9336,6 +9345,13 @@ export class OracleExecutor extends BaseExecutor {
       case '*': return left * right;
       default: return left / right;
     }
+  }
+
+  private blankPaddedOperands(leftExpr: Expression, rightExpr: Expression, left: CellValue, right: CellValue, columns: StorageColMeta[]): [CellValue, CellValue] {
+    if (typeof left !== 'string' || typeof right !== 'string' || left === right || left.trimEnd() !== right.trimEnd()) return [left, right];
+    const padded = (expr: Expression): boolean => (expr.type === 'Literal' && typeof expr.value === 'string')
+      || ['CHAR', 'NCHAR'].includes(this.typeOfExpression(expr, columns).name.toUpperCase());
+    return padded(leftExpr) && padded(rightExpr) ? [left.trimEnd(), right.trimEnd()] : [left, right];
   }
 
   private comparedAsBinaryFloat(expr: BinaryExpr, columns: StorageColMeta[]): boolean {

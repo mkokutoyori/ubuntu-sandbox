@@ -46,6 +46,7 @@ const INTERVAL_DAY_TO_SECOND_TEXT_BYTES = 20;
 const NUMTO_INTERVAL_PRECISION = 9;
 const TIMESTAMP_DIFFERENCE_LEADING_PRECISION = 9;
 const DEFAULT_TIMESTAMP_PRECISION = 6;
+const TIMESTAMP_ARITHMETIC_PRECISION = 9;
 const TZ_OFFSET_BYTES = 7;
 const DBTIMEZONE_BYTES = 6;
 const SESSIONTIMEZONE_BYTES = 75;
@@ -373,8 +374,9 @@ class ExpressionTyper {
       if (isTemporal(left) && isTemporal(right) && operator === '-') {
         return left.baseType === 'DATE' && right.baseType === 'DATE' ? oracleNumber(undefined, 0) : parseOracleType('INTERVAL DAY TO SECOND', TIMESTAMP_DIFFERENCE_LEADING_PRECISION, Math.max(fractionalPrecision(left), fractionalPrecision(right)));
       }
-      if (isTemporal(left)) return isInterval(right) ? left : oracleDate();
-      if (isTemporal(right) && operator === '+') return isInterval(left) ? right : oracleDate();
+      const widenedFraction = (type: ColumnDataType): ColumnDataType => (type.baseType === 'TIMESTAMP' ? parseOracleType(type.name.toUpperCase(), TIMESTAMP_ARITHMETIC_PRECISION) : type);
+      if (isTemporal(left)) return isInterval(right) ? widenedFraction(left) : oracleDate();
+      if (isTemporal(right) && operator === '+') return isInterval(left) ? widenedFraction(right) : oracleDate();
       if (isInterval(left) && isInterval(right)) return widerInterval(left, right);
     }
     if (operator === '*' || operator === '/') {

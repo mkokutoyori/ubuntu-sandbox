@@ -243,6 +243,7 @@ export class ConstraintValidator {
           if (strVal.length > maxLen) {
             throw new OracleError(12899, `value too large for column "${schema}"."${tableName}"."${col.name}" (actual: ${strVal.length}, maximum: ${maxLen})`);
           }
+          if (typeName === 'CHAR' || typeName === 'NCHAR') row[i] = strVal.padEnd(maxLen);
         }
       }
 
