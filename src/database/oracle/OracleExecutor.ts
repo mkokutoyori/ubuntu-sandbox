@@ -6950,6 +6950,7 @@ export class OracleExecutor extends BaseExecutor {
           throw new OracleError(959, `tablespace '${target}' does not exist`);
         }
         if (target) meta.tablespace = target;
+        meta.segmentCreated = true;
         if (!action.online) this.invalidateGlobalIndexes(schema, tableName);
       } else if (action.action === 'STORAGE') {
         if (action.initialAt !== undefined) throw this.positionedFailure(action.initialAt, ORACLE_ERRORS.ORA_02203);
