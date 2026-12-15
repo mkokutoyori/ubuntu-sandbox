@@ -156,6 +156,7 @@ SQL*Plus affiche alors une bannière qui indique sa version et celle de la base,
 
 ```sqlplus
 SQL> SELECT name, open_mode FROM v$database;
+
 NAME      OPEN_MODE
 --------- --------------------
 ORCL      READ WRITE
@@ -168,6 +169,7 @@ Et maintenant, le moment que vous attendiez tous : les pensionnaires du Refuge !
 ```sqlplus
 SQL> SET LINESIZE 100 PAGESIZE 50
 SQL> SELECT a.nom, e.nom AS espece, a.statut FROM refuge.animaux a JOIN refuge.especes e ON e.espece_id = a.espece_id ORDER BY a.animal_id;
+
 NOM             ESPECE          STATUT
 --------------- --------------- ----------
 Rex             Chien           ADOPTE

@@ -1,6 +1,9 @@
 import type { Equipment } from '@/network';
 import { getDefaultScheduler } from '@/events/Scheduler';
 import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
+import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
+import { ReactiveRmanSubShell } from '@/terminal/subshells/rman/ReactiveRmanSubShell';
+import { scriptLines, scriptTranscript } from '@/terminal/subshells/rman/core/scriptTranscript';
 import { LinuxMachine } from '@/network/devices/LinuxMachine';
 
 export type StepKind = 'shell' | 'sql' | 'rman' | 'powershell';
@@ -22,6 +25,7 @@ export interface TutorialStep {
 export interface TutorialPart {
   readonly command: string;
   readonly output: string;
+  readonly prompt?: string;
 }
 
 export interface TutorialRecord {
@@ -44,7 +48,8 @@ interface SessionCapableDevice {
   executeCommand(command: string): Promise<string>;
 }
 
-const HEREDOC = 'LAB_EOF';
+const RMAN_LAUNCH = ['rman', 'target', '/'] as const;
+const RMAN_PROMPT = 'RMAN> ';
 
 const HEREDOC_START = /<<-?\s*(['"]?)(\w+)\1/;
 
@@ -69,9 +74,17 @@ function shellCommands(input: string): string[] {
 function commandsOf(step: TutorialStep, variables: Readonly<Record<string, string>>): string[] {
   const input = step.input.replace(/\$([A-Z]+)/g, (whole, name: string) => variables[name] ?? whole);
   if (step.kind === 'powershell') return input.split('\n').filter((line) => line.trim() !== '');
-  if (step.kind === 'sql') return [`sqlplus -s / as sysdba <<'${HEREDOC}'\n${input}\n${HEREDOC}`];
-  if (step.kind === 'rman') return [`rman target / <<'${HEREDOC}'\n${input}\n${HEREDOC}`];
+  if (step.kind === 'sql' || step.kind === 'rman') return input.split('\n');
   return shellCommands(input);
+}
+
+function promptedParts(launch: string, transcript: readonly string[], prompt: string): TutorialPart[] {
+  const parts: { command: string; prompt?: string; output: string[] }[] = [{ command: launch, output: [] }];
+  for (const line of transcript) {
+    if (line.startsWith(prompt)) parts.push({ command: line.slice(prompt.length), prompt, output: [] });
+    else parts[parts.length - 1].output.push(line);
+  }
+  return parts.map(({ output, ...part }) => ({ ...part, output: output.join('\n') }));
 }
 
 type PowerShellRunner = (line: string) => Promise<string>;
@@ -101,7 +114,23 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
     const key = `${step.device}/${user}`;
     const commands = commandsOf(step, variables);
     const parts: TutorialPart[] = [];
-    if (step.kind === 'powershell') {
+    if (step.kind === 'sql') {
+      const { subShell } = SqlPlusSubShell.create(devices.get(step.device) as Equipment, ['/', 'as', 'sysdba'], user);
+      for (const line of commands) {
+        const prompt = subShell.getPrompt();
+        const result = await settle(Promise.resolve(subShell.processLineCooperative(line)));
+        parts.push({ command: line, prompt, output: result.output.join('\n') });
+        if (result.exit) break;
+      }
+      subShell.dispose();
+    } else if (step.kind === 'rman') {
+      const { subShell, banner } = ReactiveRmanSubShell.create(devices.get(step.device) as Equipment, [...RMAN_LAUNCH.slice(1)]);
+      const transcript = [...banner];
+      const session = scriptTranscript(subShell, scriptLines(commands.join('\n')), transcript, { fromFile: false, asInclude: false, closing: false, readScript: () => null });
+      for (let progress = session.next(); progress.done !== true; progress = session.next()) await settle(Promise.resolve());
+      subShell.dispose();
+      parts.push(...promptedParts(RMAN_LAUNCH.join(' '), transcript, RMAN_PROMPT));
+    } else if (step.kind === 'powershell') {
       (device as unknown as { setCurrentUser?(name: string): void }).setCurrentUser?.(user);
       const run = powershellOf(powershells, step.device, devices.get(step.device) as Equipment);
       for (const single of commands) parts.push({ command: single, output: await settle(run(single)) });
