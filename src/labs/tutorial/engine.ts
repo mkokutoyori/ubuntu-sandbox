@@ -3,7 +3,7 @@ import { getDefaultScheduler } from '@/events/Scheduler';
 import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
 import { LinuxMachine } from '@/network/devices/LinuxMachine';
 
-export type StepKind = 'shell' | 'sql' | 'rman' | 'powershell';
+export type StepKind = 'shell' | 'sql' | 'rman' | 'powershell' | 'fortios' | 'ios';
 
 export interface TutorialStep {
   readonly id: string;
@@ -68,7 +68,7 @@ function shellCommands(input: string): string[] {
 
 function commandsOf(step: TutorialStep, variables: Readonly<Record<string, string>>): string[] {
   const input = step.input.replace(/\$([A-Z]+)/g, (whole, name: string) => variables[name] ?? whole);
-  if (step.kind === 'powershell') return input.split('\n').filter((line) => line.trim() !== '');
+  if (step.kind === 'powershell' || step.kind === 'fortios' || step.kind === 'ios') return input.split('\n').filter((line) => line.trim() !== '');
   if (step.kind === 'sql') return [`sqlplus -s / as sysdba <<'${HEREDOC}'\n${input}\n${HEREDOC}`];
   if (step.kind === 'rman') return [`rman target / <<'${HEREDOC}'\n${input}\n${HEREDOC}`];
   return shellCommands(input);

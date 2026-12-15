@@ -1,0 +1,17 @@
+{
+  "title": "FortiGate, de zéro à héros",
+  "subtitle": "Configurer, sécuriser et auditer un pare-feu FortiOS pas à pas, avec la Caisse locale de Brumevent",
+  "byline": "Un tutoriel Ubuntu Sandbox",
+  "footer": "FortiGate, de zéro à héros",
+  "coverNote": "Tous les exercices se font dans le simulateur, à partir des labs du dossier labs/",
+  "emblem": "emblem.svg",
+  "output": "fortigate-de-zero-a-heros.pdf",
+  "chapters": [
+    "rendu/00-avant-propos.md",
+    "rendu/01-a-quoi-sert-un-pare-feu.md",
+    "rendu/02-le-fortigate-et-le-laboratoire.md",
+    "rendu/03-la-cli-fortios.md",
+    "rendu/04-adresser-le-reseau.md",
+    "rendu/05-tp-premiere-mise-en-service.md"
+  ]
+}

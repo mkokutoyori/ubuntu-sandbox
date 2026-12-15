@@ -1,0 +1,51 @@
+import { loadDevicePlatform } from '@/network';
+import type { Equipment } from '@/network';
+import { useNetworkStore } from '@/store/networkStore';
+import { LabWorkbench } from '../LabWorkbench';
+import { configureLinux } from '../ecommerceLumiere/hosts';
+import { CAMPUS } from './plan';
+
+export interface CampusLab {
+  readonly bench: LabWorkbench;
+  readonly devices: ReadonlyMap<string, Equipment>;
+}
+
+export async function buildCampus(): Promise<CampusLab> {
+  await loadDevicePlatform('firewall-fortinet');
+  useNetworkStore.getState().clearAll();
+  const bench = new LabWorkbench();
+  const devices = new Map<string, Equipment>();
+  const place = (type: Parameters<LabWorkbench['place']>[0], name: string, x: number, y: number): Equipment => {
+    const device = bench.place(type, name, x, y);
+    devices.set(name, device);
+    return device;
+  };
+  const internet = place('linux-server', 'INTERNET', 80, 60);
+  const isp = place('router-cisco', 'R-ISP', 280, 60);
+  const fgt = place('firewall-fortinet', 'FGT-01', 480, 160);
+  const swLan = place('switch-generic', 'SW-LAN', 480, 320);
+  const admin = place('linux-pc', 'PC-ADMIN', 380, 460);
+  const compta = place('linux-pc', 'PC-COMPTA', 580, 460);
+  const web = place('linux-server', 'SRV-WEB', 700, 160);
+
+  bench.connect(internet, 'eth0', isp, 'GigabitEthernet0/1');
+  bench.connect(isp, 'GigabitEthernet0/0', fgt, 'wan1');
+  bench.connect(fgt, 'port1', swLan, 'eth0');
+  bench.connect(fgt, 'port2', web, 'eth0');
+  bench.connect(swLan, 'eth1', admin, 'eth0');
+  bench.connect(swLan, 'eth2', compta, 'eth0');
+
+  await bench.shell(
+    isp,
+    'enable', 'configure terminal', 'hostname R-ISP',
+    'interface GigabitEthernet0/0', `ip address ${CAMPUS.wan.gateway} ${CAMPUS.wan.mask}`, 'no shutdown', 'exit',
+    'interface GigabitEthernet0/1', `ip address ${CAMPUS.internet.gateway} 255.255.255.0`, 'no shutdown', 'exit',
+    `ip route 192.168.0.0 255.255.0.0 ${CAMPUS.wan.fortigate}`,
+    'end',
+  );
+  await configureLinux(bench, internet, CAMPUS.internet.address, CAMPUS.internet.prefix, CAMPUS.internet.gateway, [CAMPUS.dns], 'internet');
+  await configureLinux(bench, admin, CAMPUS.lan.admin, CAMPUS.lan.prefix, CAMPUS.lan.gateway, [CAMPUS.lan.gateway], 'pc-admin');
+  await configureLinux(bench, compta, CAMPUS.lan.compta, CAMPUS.lan.prefix, CAMPUS.lan.gateway, [CAMPUS.lan.gateway], 'pc-compta');
+  await configureLinux(bench, web, CAMPUS.dmz.web, CAMPUS.dmz.prefix, CAMPUS.dmz.gateway, [CAMPUS.dns], 'srv-web');
+  return { bench, devices };
+}
