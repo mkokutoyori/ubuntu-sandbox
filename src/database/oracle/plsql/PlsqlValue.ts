@@ -196,6 +196,7 @@ export interface StoredUnitLike {
   returnType?: string;
   body: string;
   sourceLines?: string[];
+  authid?: 'CURRENT_USER' | 'DEFINER';
 }
 
 export interface PlsqlHost {
@@ -222,6 +223,7 @@ export interface PlsqlHost {
   objectVisible?(qualifier: string | null, name: string): boolean;
   oracleClock(): OracleClockReading;
   lookupUnit(name: string): StoredUnitLike | undefined;
+  withRightsOf?<T>(owner: string, run: () => T): T;
   /**
    * Resolve a user-defined package by name ("PKG" or "SCHEMA.PKG").
    * Returns undefined when no such package is visible to the caller —

@@ -336,15 +336,24 @@ la reference est 19.9, injoignable d'ici. Rejouer les captures sur 19.9, puis fe
 les effets (BUFFER_POOL DEFAULT/ALL videraient le cache, toute table etant dans DEFAULT ; SQL_MONITOR une generation
 du moniteur) et FLUSH REDO en ARCHIVELOG.
 
-### [oracle] V$SQL : les blocs PL/SQL, CALL et le texte d'EXEC manquent ; V$SESSION ne porte ni SQL_ID ni PREV_SQL_ID
-**Mesure** (23.26, `probe-oracle-sql-identity-measured-on-23-26`) : un bloc anonyme est un curseur de V$SQL (COMMAND_TYPE 47)
-dont le texte est celui envoye, `;` final compris (`begin\n  null; -- q83f\nend;` → `7bmsgp2tw8w05`) ; `exec null` est envoye
-par SQL*Plus sous la forme `BEGIN null; END;\n` (`1dpdukwxc641b`), un `;` final du texte retire et les blancs qui le precedent
-gardes ; `CALL` est garde (COMMAND_TYPE 170, `CALL METHOD`). Le client simule envoie `exec ...` tel quel au serveur, retire
-le `;` final d'un bloc, et ni les blocs ni CALL n'atteignent le cache des curseurs. Dans V$SESSION, SQL_ID est l'instruction
-en cours (la requete sur V$SESSION elle-meme) et PREV_SQL_ID / PREV_HASH_VALUE la precedente ; `SessionLimitTracker.updateSqlContext`
-n'est appele par personne, SQL_ID est toujours NULL.
-**Pourquoi ce n'est pas ferme** : tache suivante (#86), separee du calcul de l'identite pour garder ce changement mesurable.
+### [oracle] le SQL statique d'un bloc PL/SQL : texte normalise et curseur de session pendant le bloc
+**Mesure** (23.26, capture `inblock.sql` du carnet de la session #86) : dans un bloc, `select sql_id, prev_sql_id into s, p
+from v$session where sid = sys_context('userenv','sid') /* z86b */` lit en SQL_ID l'instruction interne elle-meme
+(`2r941sb9vmyxm`), et la requete interne suivante lit en PREV_SQL_ID la precedente ; V$SQL ne retrouve pas ces instructions
+par `like '%z86%'` : PL/SQL les envoie normalisees (majuscules, commentaires et INTO retires, variables en `:B1`). Le simulateur
+laisse le bloc en SQL_ID pendant toute son execution, PREV vide, et range les instructions internes sous leur texte brut
+(`select sql_id, prev_sql_id  from v$session ... /* z86b */`).
+**Pourquoi ce n'est pas ferme** : il faut distinguer le SQL qu'un bloc emet (profondeur 1, curseur de session) du SQL recursif
+interne (vues, dictionnaire), et porter la normalisation du texte que PL/SQL envoie, qui change les SQL_ID ; tache suivante (#88).
+
+### [oracle] fonction stockee qualifiee par son schema et appelee sans parentheses dans une requete
+**Mesure** (23.26, captures `names.sql` / `rights2.sql` du carnet de la session #86) : `select c##t86a.f from dual` renvoie
+la valeur de la fonction (7) pour SYS comme pour un utilisateur qui a EXECUTE ; sans EXECUTE, `ORA-00904: "C##T86A"."F":
+invalid identifier` avec l'etoile sous `f` (colonne 16, apres le qualificatif). Le simulateur repond ORA-00904 dans les
+trois cas, etoile sous le debut du qualificatif : `hasStoredFunction` ne cherche un nom pointe que comme membre de paquetage,
+et `schema.f` est lu comme une colonne. Avec des parentheses (`c##t86a.f()`) la fonction est deja trouvee.
+**Pourquoi ce n'est pas ferme** : c'est la resolution des noms dans l'evaluateur d'expressions SQL (colonne d'abord, puis
+fonction du schema), pas le chemin d'appel PL/SQL que #86 a aligne ; a reprendre avec la position de l'etoile.
 
 ### [oracle] caret d'une erreur de syntaxe apres des blancs de tete ; JOIN sans ON
 **Mesure** (23.26) : `   select dummy frm dual` place l'etoile d'ORA-00923 en colonne 20, les trois blancs de tete comptes ;

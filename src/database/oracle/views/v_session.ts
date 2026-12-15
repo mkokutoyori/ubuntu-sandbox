@@ -54,6 +54,10 @@ registerView({
       { name: 'SQL_EXEC_START', dataType: oracleDate() },
       { name: 'SQL_EXEC_ID', dataType: oracleNumber(20) },
       { name: 'PREV_SQL_ID', dataType: oracleVarchar2(13) },
+      { name: 'PREV_HASH_VALUE', dataType: oracleNumber(20) },
+      { name: 'PREV_CHILD_NUMBER', dataType: oracleNumber(10) },
+      { name: 'PREV_EXEC_START', dataType: oracleDate() },
+      { name: 'PREV_EXEC_ID', dataType: oracleNumber(20) },
       { name: 'MODULE', dataType: oracleVarchar2(64) },
       { name: 'ACTION', dataType: oracleVarchar2(64) },
       { name: 'CLIENT_INFO', dataType: oracleVarchar2(64) },
@@ -110,7 +114,7 @@ registerView({
       0, 'SYS', 0, 2147483644, null, null, 'ACTIVE',
       'DEDICATED', 0, 'SYS', 'oracle', String(sid),
       instance.hostName(), 0, 'UNKNOWN', `oracle@${instance.hostName()} (${name})`, 'BACKGROUND',
-      null, 0, null, null, null, null, null,
+      null, 0, null, null, null, null, null, 0, null, null, null,
       null, null, null, null, 0, 0, 0, 0, 0,
       now, 0, 'NO', 'NONE', 'NONE', 'NO',
       'SYS_GROUP', 'DISABLED', 'ENABLED', 'ENABLED',
@@ -132,16 +136,18 @@ registerView({
         const clientInfo = live?.clientInfo ?? s.clientInfo;
         const clientIdentifier = live?.clientIdentifier ?? null;
         const blocker = instance.lockManager.blockingSessionFor(String(s.sid)) ?? s.blockingSession;
+        const current = s.currentCursor;
+        const previous = s.previousCursor;
         const transaction = [...runtime.transactions.values()].find(t => t.status === 'ACTIVE' && !t.readOnly && t.sessionId === String(s.sid));
         return [
         saddr(s.sid), s.sid, s.serial, s.sid, paddr(s.sid),
         s.sid, s.username, 3, 2147483644, transaction === undefined ? null : `0x${transaction.txId.toString(16).padStart(12, '0').toUpperCase()}`, null, s.status,
         'DEDICATED', s.sid, s.schema, s.osUser, String(s.sid),
         s.machine, 0, s.terminal, s.program, s.type,
-        null, 0, s.sqlId, s.sqlChildNumber,
-        s.sqlExecStart ? s.sqlExecStart.toISOString() : null,
-        s.sqlExecStart ? 1 : null,
-        null,
+        null, current?.hashValue ?? 0, current?.sqlId ?? null, current?.childNumber ?? null,
+        current?.execStart?.toISOString() ?? null, current?.execId ?? null,
+        previous?.sqlId ?? null, previous?.hashValue ?? 0, previous?.childNumber ?? null,
+        previous?.execStart?.toISOString() ?? null, previous?.execId ?? null,
         module, action, clientInfo, clientIdentifier,
         0, 0, 0, 0, 0,
         s.logonTime.toISOString(), engine?.sessions.idleSeconds(s) ?? s.lastCallEt,
@@ -163,7 +169,7 @@ registerView({
         10, upper, 3, 2147483644, null, null, 'ACTIVE',
         'DEDICATED', 10, upper, 'oracle', '10',
         'localhost', 0, 'pts/0', 'sqlplus@localhost', 'USER',
-        null, 0, null, null, null, null, null,
+        null, 0, null, null, null, null, null, 0, null, null, null,
         null, null, null, null, 0, 0, 0, 0, 0,
         now, 0, 'NO', 'NONE', 'NONE', 'NO',
         'DEFAULT_CONSUMER_GROUP', 'DISABLED', 'ENABLED', 'ENABLED',

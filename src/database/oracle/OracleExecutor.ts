@@ -68,7 +68,8 @@ import { validateIndex } from './statistics/IndexValidation';
 import { jsonArrayText, jsonObjectText, jsonAggregateNullHandling } from './functions/extendedFunctions';
 import { followSynonyms, isRelation, relationVisible, type ObjectName } from './naming/SynonymResolution';
 import { sqlIdentity } from './views/sqlId';
-import { auditActionNumber } from './security/audit/classic/AuditActionCatalog';
+import { FIRST_SQL_EXEC_ID, failsAtParse, idleCursorAfter, opensSessionCursor, sharedCursorCommandType, type IdleCursor } from './cursor/cursorLifecycle';
+import type { SqlIdentity } from './views/sqlId';
 import { TransactionManager } from './transaction/TransactionManager';
 import { PrivilegeEnforcer, type DmlOperation } from './security/PrivilegeEnforcer';
 import { collectSelectColumnUsage, collectExpressionColumns, BARE_STAR, type SelectColumnUsage } from './security/SelectColumnUsage';
@@ -106,6 +107,12 @@ import { PartitionAdmin } from './partitioning/PartitionAdmin';
 import { locatePartition } from './partitioning/PartitionRouter';
 
 type StatementWork = Map<StatisticName, number>;
+
+interface ParsedCursor {
+  readonly sqlId: string;
+  readonly hashValue: number;
+  readonly hardParse: boolean;
+}
 
 const quotedIdentifier = (name: string): string => name.split('.').map(part => `"${part}"`).join('.');
 
@@ -328,22 +335,6 @@ const ODCI_COLLECTION_TYPES: Readonly<Record<string, { name: string; precision?:
   ODCIVARCHAR2LIST: { name: 'VARCHAR2', precision: 4000 },
   ODCIDATELIST: { name: 'DATE' },
 };
-
-const SHARED_CURSOR_ACTIONS: Readonly<Record<string, string>> = {
-  SelectStatement: 'SELECT',
-  InsertStatement: 'INSERT',
-  UpdateStatement: 'UPDATE',
-  DeleteStatement: 'DELETE',
-  MergeStatement: 'MERGE',
-  LockTableStatement: 'LOCK',
-  SetTransactionStatement: 'SET TRANSACTION',
-  ExplainPlanStatement: 'EXPLAIN',
-};
-
-function sharedCursorCommandType(statement: Statement): number | null {
-  const action = SHARED_CURSOR_ACTIONS[statement.type];
-  return action === undefined ? null : auditActionNumber(action);
-}
 
 export class OracleExecutor extends BaseExecutor {
   declare protected catalog: OracleCatalog;
@@ -736,10 +727,12 @@ export class OracleExecutor extends BaseExecutor {
   executeSliced(statement: Statement, sliceMs: number): ResultSet {
     this.uncorrelatedSubqueries.clear();
     this.rowidWanted = this.mentionsRowid(statement);
-    const sqlId = this.emitSqlParsed(statement);
+    const parsed = this.emitSqlParsed(statement);
     this.privileges.takeUsedPrivileges();
     this.statementCounter += 1;
     const recursive = this.recursiveDepth > 0 || this.executionDepth > 0;
+    const sessionCursor = !recursive && parsed !== null && opensSessionCursor(statement);
+    if (sessionCursor) this.openSessionCursor(parsed);
     this.executionDepth += 1;
     const fgaHits = this.prepareFga(statement);
     const work = this.openStatementWork(recursive);
@@ -755,6 +748,7 @@ export class OracleExecutor extends BaseExecutor {
           this.recordAuditForStatement(statement, code, fgaHits);
           this.executionDepth -= 1;
           this.closeStatementWork(work);
+          if (parsed !== null) this.concludeCursor(parsed, sessionCursor, code, emptyResult(), activeMs + performance.now() - startedAt, work, 'released');
           this.emitError(code, message);
           throw e;
         } finally {
@@ -764,7 +758,7 @@ export class OracleExecutor extends BaseExecutor {
       () => this.executeStatement(statement),
       (result) => {
         this.closeStatementWork(work);
-        this.emitSqlExecuted(sqlId, result, activeMs, work);
+        if (parsed !== null) this.concludeCursor(parsed, sessionCursor, null, result, activeMs, work, idleCursorAfter(statement, result.rows.length));
         this.recordAuditForStatement(statement, 0, fgaHits);
         this.executionDepth -= 1;
         this.emitForStatement(statement, result);
@@ -794,21 +788,17 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private _lastSqlText = '';
-  private _lastSqlId = '';
 
-  private emitSqlParsed(statement: Statement): string {
+  private emitSqlParsed(statement: Statement): ParsedCursor | null {
     const text = this.statementText(statement);
-    if (!text) return '';
-    const { sqlId, hashValue } = sqlIdentity(text);
-    const hardParse = !this.instance.getRuntimeState().sqlCache.has(sqlId);
-    this._lastSqlText = text;
-    this._lastSqlId = sqlId;
+    if (!text) return null;
+    const identity = sqlIdentity(text);
     // Generate an ExecutionPlan now so V$SQL_PLAN / DBMS_XPLAN see it
     // for every parsed statement. Cached by SQL_ID with LRU eviction.
     const db = (this as { _db?: { planGenerator: import('./plan/PlanGenerator').PlanGenerator } })._db;
     if (db) {
       try {
-        const plan = db.planGenerator.generate(statement, sqlId, text, this.context.currentSchema);
+        const plan = db.planGenerator.generate(statement, identity.sqlId, text, this.context.currentSchema);
         this.instance.planCache.put(plan);
         const monitor = (this.instance as unknown as {
           getIndexUsageMonitor?: () => { notePlanUsage: (nodes: ReadonlyArray<{ operation: string; objectName: string | null }>) => void } | null;
@@ -818,6 +808,13 @@ export class OracleExecutor extends BaseExecutor {
         // PlanGenerator is best-effort. Don't break the actual statement.
       }
     }
+    return this.publishParsedCursor(text, identity, sharedCursorCommandType(statement));
+  }
+
+  private publishParsedCursor(text: string, identity: SqlIdentity, commandType: number | null): ParsedCursor {
+    const { sqlId, hashValue } = identity;
+    const hardParse = !this.instance.getRuntimeState().sqlCache.has(sqlId);
+    this._lastSqlText = text;
     this.bus.publish({
       topic: 'oracle.sql.parsed',
       payload: {
@@ -825,12 +822,59 @@ export class OracleExecutor extends BaseExecutor {
         sqlId,
         hashValue,
         text,
-        commandType: sharedCursorCommandType(statement),
+        commandType,
         parsingSchema: this.context.currentSchema,
         hardParse,
       },
     });
-    return sqlId;
+    return { sqlId, hashValue, hardParse };
+  }
+
+  runCursor(text: string, commandType: number, run: () => ResultSet): ResultSet {
+    const parsed = this.publishParsedCursor(text, sqlIdentity(text), commandType);
+    const sessionCursor = this.recursiveDepth === 0 && this.executionDepth === 0;
+    if (sessionCursor) this.openSessionCursor(parsed);
+    const work: StatementWork = new Map();
+    let activeMs = 0;
+    return through<ResultSet>(
+      (step) => {
+        const startedAt = performance.now();
+        try {
+          return step();
+        } catch (e: unknown) {
+          const code = e instanceof OracleError ? oracleErrorCode(e.code) : 600;
+          this.concludeCursor(parsed, sessionCursor, code, emptyResult(), activeMs + performance.now() - startedAt, work, 'released');
+          throw e;
+        } finally {
+          activeMs += performance.now() - startedAt;
+        }
+      },
+      run,
+      (result) => {
+        const failure = /^ORA-\d{5}/.test(result.message ?? '') ? oracleErrorCode(result.message ?? '') : null;
+        this.concludeCursor(parsed, sessionCursor, failure, result, activeMs, work, 'released');
+        return result;
+      },
+    );
+  }
+
+  private openSessionCursor(cursor: ParsedCursor): void {
+    const executions = this.instance.getRuntimeState().sqlCache.get(cursor.sqlId)?.executions ?? 0;
+    this.catalog.getSecurityEngine()?.sessions.openCursor(String(this.boundSid), cursor.sqlId, cursor.hashValue, FIRST_SQL_EXEC_ID + executions);
+  }
+
+  private concludeCursor(
+    cursor: ParsedCursor, sessionCursor: boolean, failure: number | null,
+    result: ResultSet, elapsedMs: number, work: StatementWork, idle: IdleCursor,
+  ): void {
+    const sessions = sessionCursor ? this.catalog.getSecurityEngine()?.sessions : undefined;
+    if (failure !== null && failsAtParse(failure)) {
+      this.bus.publish({ topic: 'oracle.sql.parse-failed', payload: { ...this.ref(), sqlId: cursor.sqlId, hardParse: cursor.hardParse } });
+      sessions?.abandonCursor(String(this.boundSid));
+      return;
+    }
+    this.emitSqlExecuted(cursor.sqlId, result, elapsedMs, work);
+    sessions?.closeCursor(String(this.boundSid), failure === null ? idle : 'released');
   }
 
   /** OracleDatabase injects itself so the executor can reach the
@@ -3216,19 +3260,13 @@ export class OracleExecutor extends BaseExecutor {
     }
     let result: ResultSet;
     const wasInvalid = (this.catalog as OracleCatalog).getCompilationErrors(viewMeta.schema, viewMeta.name, 'VIEW') !== undefined;
-    const invoker = { schema: this.context.currentSchema, user: this.context.currentUser };
-    this.context.currentSchema = viewMeta.schema;
-    this.context.currentUser = viewMeta.schema;
     try {
-      result = this.executeSelect(viewMeta.queryAST as SelectStatement);
+      result = this.withRightsOf(viewMeta.schema, () => this.executeSelect(viewMeta.queryAST as SelectStatement));
     } catch (error) {
       if (error instanceof OracleError && (error.code === 'ORA-00942' || error.code === 'ORA-04063' || (wasInvalid && error.code === 'ORA-00904'))) {
         throw new OracleError(4063, `view "${viewMeta.schema}.${viewMeta.name}" has errors`);
       }
       throw error;
-    } finally {
-      this.context.currentSchema = invoker.schema;
-      this.context.currentUser = invoker.user;
     }
 
     if (wasInvalid) (this.catalog as OracleCatalog).clearCompilationErrors(viewMeta.schema, viewMeta.name, 'VIEW');
@@ -8090,21 +8128,27 @@ export class OracleExecutor extends BaseExecutor {
 
   private invalidateBrokenViews(): void {
     const catalog = this.catalog as OracleCatalog;
-    const invoker = { schema: this.context.currentSchema, user: this.context.currentUser };
     for (const view of this.storage.getAllViews()) {
       if (!view.queryAST) continue;
-      this.context.currentSchema = view.schema;
-      this.context.currentUser = view.schema;
       try {
-        this.executeSelect(view.queryAST as SelectStatement);
+        this.withRightsOf(view.schema, () => this.executeSelect(view.queryAST as SelectStatement));
       } catch (failure) {
         if (failure instanceof OracleError && failure.code === 'ORA-00904') {
           catalog.setCompilationErrors(view.schema, view.name, 'VIEW', [{ line: 0, position: 0, text: `${failure.code}: ${failure.message.replace(/^ORA-\d+: /, '')}` }]);
         }
-      } finally {
-        this.context.currentSchema = invoker.schema;
-        this.context.currentUser = invoker.user;
       }
+    }
+  }
+
+  withRightsOf<T>(owner: string, run: () => T): T {
+    const invoker = { schema: this.context.currentSchema, user: this.context.currentUser };
+    this.context.currentSchema = owner;
+    this.context.currentUser = owner;
+    try {
+      return run();
+    } finally {
+      this.context.currentSchema = invoker.schema;
+      this.context.currentUser = invoker.user;
     }
   }
 

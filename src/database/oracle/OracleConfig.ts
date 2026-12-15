@@ -649,6 +649,7 @@ export const ORACLE_ERRORS = {
   PLS_00430: 'PLS-00430: FORALL iteration variable %s is not allowed in this context',
   PLS_00435: 'PLS-00435: DML statement without BULK In-BIND cannot be used inside FORALL',
   PLS_00218: 'PLS-00218: a variable declared NOT NULL must have an initialization assignment',
+  PLS_00201: "PLS-00201: identifier '%s' must be declared",
   SP2_0552: 'SP2-0552: Bind variable "%s" not declared.',
   SP2_0553: 'SP2-0553: Illegal variable name "%s".',
   SP2_0381: 'SP2-0381: DESCRIBE sequence is not available',

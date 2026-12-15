@@ -29,6 +29,7 @@ import { DEFAULT_OS_CONTEXT, type OsSecurityContext } from '../security/types';
 import type { AdministrativeRole } from '../security/OracleSession';
 import type { ResultSet, ColumnMeta } from '../../engine/executor/ResultSet';
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, oracleErrorCode } from '../OracleConfig';
+import { anonymousBlockOfExecute } from '../cursor/cursorLifecycle';
 import { INVALID_LOGON, logonIsMalformed, SqlPlusLoginDialog } from './SqlPlusLoginDialog';
 import { SQLPLUS_COMPATIBILITY, SQLPLUS_COPYRIGHT_LINE, SQLPLUS_RELEASE_LINE, SQLPLUS_RELEASE_NUMBER, SQLPLUS_VERSION_LINE } from './SqlPlusRelease';
 import { SHOW_ERRORS_OBJECT_TYPES, SHOW_ERRORS_USAGE, SQLPLUS_OPTIONS, sqlplusOptionNamed } from './SqlPlusOptions';
@@ -422,7 +423,7 @@ export class SQLPlusSession {
   private reportFooter: SqlPlusTitle = UNDEFINED_TITLE;
   /** Bind variables (VARIABLE / PRINT) */
   private bindVariables: Map<string, { type: string; value: unknown }> = new Map();
-  private blockSource: { executed: string; written: string } | null = null;
+  private blockSource: { executed: string; written: string; entersBuffer: boolean } | null = null;
 
   private referencedBinds(statement: string): string[] {
     const withoutLiterals = statement.replace(/'(?:[^']|'')*'/g, "''");
@@ -1651,17 +1652,15 @@ export class SQLPlusSession {
       {
         name: 'EXECUTE',
         keepsTypedText: true,
+        readsTerminator: true,
         matches: wordOrPrefix('EXEC', 'EXECUTE'),
         run: (trimmed) => {
           const undeclared = this.firstUndeclaredBind(trimmed);
           if (undeclared !== null) return { output: [oracleError(ORACLE_ERRORS.SP2_0552, undeclared)], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
-          const statement = trimmed;
-          if (this.referencedBinds(statement).length > 0) {
-            const block = `BEGIN ${statement.replace(/^\S+\s+/, '')}; END;`;
-            this.blockSource = { executed: block, written: statement };
-            return this.executeSql(block);
-          }
-          return this.executeSql(statement);
+          const block = anonymousBlockOfExecute(trimmed);
+          if (block === null) return this.executeSql(trimmed);
+          this.blockSource = { executed: block, written: trimmed, entersBuffer: false };
+          return this.executeSql(block);
         },
       },
       {
@@ -1789,9 +1788,8 @@ export class SQLPlusSession {
 
   private runStatement(text: string): SQLPlusResult {
     if (!opensPlsqlBlock(text)) return this.executeSql(text);
-    const executed = /^\s*CREATE\s+(?:OR\s+REPLACE\s+)?(?:EDITIONABLE\s+|NONEDITIONABLE\s+)?TRIGGER\b/i.test(text) ? text : text.replace(/;\s*$/, '');
-    this.blockSource = { executed, written: text };
-    return this.executeSql(executed);
+    this.blockSource = { executed: text, written: text, entersBuffer: true };
+    return this.executeSql(text);
   }
 
   private executePLSQLBuffer(): SQLPlusResult {
@@ -1852,9 +1850,9 @@ export class SQLPlusSession {
 
   private executeSql(sql: string): SQLPlusResult {
     this.noteCreatedUnitName(sql);
-    const writtenBlock = this.blockSource !== null && this.blockSource.executed === sql ? this.blockSource.written : null;
+    const block = this.blockSource !== null && this.blockSource.executed === sql ? this.blockSource : null;
     if (!this.connected || (!this.executor && !this.netSession)) {
-      const verb = /^\s*(EXEC(?:UTE)?)\b/i.exec(sql);
+      const verb = /^\s*(EXEC(?:UTE)?)\b/i.exec(block?.written ?? sql);
       return this.notConnected(verb === null ? undefined : 'EXECUTE');
     }
 
@@ -1886,8 +1884,10 @@ export class SQLPlusSession {
     }
 
     if (this.executor) this.executor.sqlplusBinds = null;
-    this.lastStatement = writtenBlock ?? typed;
-    this.editLine = Math.max(0, this.lastStatement.split('\n').length - 1);
+    if (block === null || block.entersBuffer) {
+      this.lastStatement = block?.written ?? typed;
+      this.editLine = Math.max(0, this.lastStatement.split('\n').length - 1);
+    }
     const sentToServer = sql;
     sql = this.withBinds(sql, /^\s*(?:BEGIN|DECLARE|CALL)\b/i.test(sql));
     const output: string[] = [...scanned.warnings, ...(this.settings.verify ? verifyListing(cased) : [])];
@@ -2006,10 +2006,10 @@ export class SQLPlusSession {
    */
   private blockErrorLines(sql: string, message: string): string[] | null {
     const source = this.blockSource !== null && this.blockSource.executed === sql ? this.blockSource.written : sql;
-    const executed = /^\s*EXEC(?:UTE)?\s+([\s\S]*?);?\s*$/i.exec(source);
+    const executed = anonymousBlockOfExecute(source);
     if (executed === null && !/^\s*(?:DECLARE|BEGIN)\b/i.test(source)) return null;
     if (!/^(?:ORA|PLS)-\d+/.test(message) || message.endsWith('PL/SQL procedure successfully completed.')) return null;
-    const lines = executed !== null ? [`BEGIN ${executed[1]}; END;\n`] : source.replace(/\s+$/, '').split('\n');
+    const lines = executed !== null ? [executed] : source.replace(/\s+$/, '').split('\n');
     const position = /^ORA-06550: line (\d+), column (\d+)/.exec(message);
     const line = position ? Math.min(Math.max(Number(position[1]), 1), lines.length) : 1;
     const column = position ? Math.max(Number(position[2]), 1) : 1;

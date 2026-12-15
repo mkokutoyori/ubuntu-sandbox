@@ -12,8 +12,12 @@ import { registerView } from './registry';
 registerView({
   name: 'V$SQL_WORKAREA_ACTIVE',
   comment: 'Currently-active work areas',
-  query({ runtime }) {
-    const active = [...runtime.sessions.values()].filter(s => s.status === 'ACTIVE' && s.lastSqlId);
+  query({ runtime, catalog }) {
+    const sessions = catalog.getSecurityEngine()?.sessions;
+    const active = [...runtime.sessions.values()].flatMap(s => {
+      const sqlId = sessions?.latestSqlId(s.sid);
+      return s.status === 'ACTIVE' && sqlId ? [{ sid: s.sid, sqlId }] : [];
+    });
     return queryResult(
       [
         col.num('WORKAREA_ADDRESS'),
@@ -26,7 +30,7 @@ registerView({
         col.str('POLICY', 12),
       ],
       active.map((s, idx) => [
-        idx + 1, s.sid, s.lastSqlId!, 'SORT', 65536, 65536, 0, 'AUTO',
+        idx + 1, s.sid, s.sqlId, 'SORT', 65536, 65536, 0, 'AUTO',
       ])
     );
   },

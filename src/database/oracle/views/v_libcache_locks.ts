@@ -13,11 +13,12 @@ import { registerView } from './registry';
 registerView({
   name: 'V$LIBCACHE_LOCKS',
   comment: 'Library cache locks held by sessions',
-  query({ runtime }) {
+  query({ runtime, catalog }) {
     const rows: (string | number)[][] = [];
     for (const s of runtime.sessions.values()) {
-      if (s.lastSqlId) {
-        rows.push([s.sid, s.lastSqlId, 'NULL', 'NULL', 0, 'GRANTED']);
+      const sqlId = catalog.getSecurityEngine()?.sessions.latestSqlId(s.sid);
+      if (sqlId) {
+        rows.push([s.sid, sqlId, 'NULL', 'NULL', 0, 'GRANTED']);
       }
     }
     return queryResult(

@@ -33,7 +33,7 @@ registerView({
         col.date('LAST_ACTIVE_TIME'),
       ],
       [...runtime.sqlCache.values()].map(s => [
-        firstThousandSqlText(s.text), s.text, s.sqlId, 0, s.executions, s.executions, s.executions,
+        firstThousandSqlText(s.text), s.text, s.sqlId, 0, s.parseCalls, s.executions, s.executions,
         s.elapsedMicros, s.cpuMicros, s.bufferGets, s.diskReads, s.rowsProcessed,
         s.parsingSchema, new Date(s.lastLoadTime).toISOString(),
       ])

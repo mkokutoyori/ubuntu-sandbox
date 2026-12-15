@@ -205,6 +205,11 @@ export interface OracleStatisticsNotedPayload extends OracleSessionRef {
   increments: StatisticIncrements;
 }
 
+export interface OracleSqlParseFailedPayload extends OracleSessionRef {
+  sqlId: string;
+  hardParse: boolean;
+}
+
 export interface OracleSqlExecutedPayload extends OracleSessionRef {
   sqlId: string;
   elapsedMicros: number;
@@ -690,6 +695,7 @@ export type OracleDomainEvent =
   | { topic: 'oracle.lock.event';                        payload: OracleLockEventPayload }
   | { topic: 'oracle.sql.parsed';                        payload: OracleSqlParsedPayload }
   | { topic: 'oracle.sql.executed';                      payload: OracleSqlExecutedPayload }
+  | { topic: 'oracle.sql.parse-failed';                  payload: OracleSqlParseFailedPayload }
   | { topic: 'oracle.statistics.noted';                  payload: OracleStatisticsNotedPayload }
   | { topic: 'oracle.backup.recorded';                   payload: OracleBackupRecordedPayload }
   | { topic: 'oracle.backup.deleted';                    payload: OracleBackupDeletedPayload }

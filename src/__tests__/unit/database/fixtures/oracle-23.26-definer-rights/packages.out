@@ -1,0 +1,59 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+User created.
+
+
+Grant succeeded.
+
+
+Table created.
+
+
+Package created.
+
+
+Package body created.
+
+
+Grant succeeded.
+
+pkg 0
+
+PL/SQL procedure successfully completed.
+
+BEGIN c##w86a.pk.nosuch; END;
+
+                 *
+ERROR at line 1:
+ORA-06550: line 1, column 18:
+PLS-00302: component 'NOSUCH' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+Help: https://docs.oracle.com/error-help/db/ora-06550/
+
+
+
+Revoke succeeded.
+
+BEGIN c##w86a.pk.pr; END;
+
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00201: identifier 'C##W86A.PK' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+Help: https://docs.oracle.com/error-help/db/ora-06550/
+
+
+
+User dropped.
+
+
+User dropped.
+

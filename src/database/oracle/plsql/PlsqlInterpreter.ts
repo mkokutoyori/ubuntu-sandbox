@@ -913,7 +913,7 @@ export class PlsqlInterpreter {
     const evaluated = args.map(a => this.safeEval(a.value, scope));
     if (this.host.callBuiltin(up, rawArgs, evaluated)) return;
 
-    throw new PlsqlException('USER_DEFINED', 6550, `PLS-00201: identifier '${up}' must be declared`);
+    throw new PlsqlException('USER_DEFINED', 6550, oracleError(ORACLE_ERRORS.PLS_00201, up.split('.').slice(0, 2).join('.')));
   }
 
   // ── User-defined packages ─────────────────────────────────────────
@@ -1008,7 +1008,7 @@ export class PlsqlInterpreter {
     // Forward declaration without an implementation: the spec promises
     // the member but no body delivers it.
     if (!sub.decl.block) throw this.missingBodyError(handle);
-    return this.inUnitContext({ unit: handle.qualifiedName, lineOf: handle.lineOf }, () => this.callLocalSubprogram(sub.decl, sub.scope, args, callerScope));
+    return this.inUnitContext({ unit: handle.qualifiedName, lineOf: handle.lineOf }, () => this.callLocalSubprogram(sub.decl, sub.scope, args, callerScope, handle.owner));
   }
 
   /** Non-call reference `pkg.x`: public variable, constant, or no-arg function. */
@@ -1048,7 +1048,7 @@ export class PlsqlInterpreter {
     try { return this.evalExpr(e, scope); } catch { return null; }
   }
 
-  private callLocalSubprogram(decl: SubprogramDecl, defScope: Scope, args: CallArg[], callerScope: Scope): PlsqlValue {
+  private callLocalSubprogram(decl: SubprogramDecl, defScope: Scope, args: CallArg[], callerScope: Scope, definer: string | null = null): PlsqlValue {
     const callScope = defScope.child();
     const outBindings: { param: import('./PlsqlAst').ParamDecl; target: AssignTarget }[] = [];
     const positional = args.filter(a => !a.name).length;
@@ -1075,22 +1075,30 @@ export class PlsqlInterpreter {
       }
     });
     let returnVal: PlsqlValue = null;
-    if (decl.block) {
-      try {
+    const block = decl.block;
+    if (block) {
+      this.underRightsOf(definer, () => {
         try {
-          this.execBlock(decl.block, callScope);
-          if (decl.returnType !== null) throw new PlsqlException('USER_DEFINED', 6503, 'ORA-06503: PL/SQL: Function returned without value', false);
-        } catch (sig) {
-          if (!(sig instanceof ReturnSignal)) throw sig;
-          returnVal = decl.returnType !== null ? this.coerceToType(sig.value, decl.returnType, callScope) : sig.value;
-        }
-      } catch (sig) { this.recordFrame(sig); throw sig; }
+          try {
+            this.execBlock(block, callScope);
+            if (decl.returnType !== null) throw new PlsqlException('USER_DEFINED', 6503, 'ORA-06503: PL/SQL: Function returned without value', false);
+          } catch (sig) {
+            if (!(sig instanceof ReturnSignal)) throw sig;
+            returnVal = decl.returnType !== null ? this.coerceToType(sig.value, decl.returnType, callScope) : sig.value;
+          }
+        } catch (sig) { this.recordFrame(sig); throw sig; }
+      });
     }
     for (const ob of outBindings) {
       const slot = callScope.findSlot(ob.param.name);
       if (slot) this.execAssign(ob.target, slot.value, callerScope);
     }
     return returnVal;
+  }
+
+  private underRightsOf(definer: string | null, run: () => void): void {
+    if (definer === null || this.host.withRightsOf === undefined) run();
+    else this.host.withRightsOf(definer, run);
   }
 
   private exprToTarget(e: Expr): AssignTarget | null {
@@ -1116,7 +1124,8 @@ export class PlsqlInterpreter {
     const callScope = new Scope(null);
     callScope.subprograms.set(unit.name.toUpperCase().split('.').pop()!, sub);
     const lineOf = (relative: number) => absoluteLineOf(unit, relative);
-    return this.inUnitContext(unit.type === 'PROCEDURE' || unit.type === 'FUNCTION' ? { unit: `${unit.schema}.${unit.name}`, lineOf } : null, () => this.callLocalSubprogram(sub, callScope, args, callerScope));
+    const definer = unit.authid === 'CURRENT_USER' ? null : unit.schema;
+    return this.inUnitContext(unit.type === 'PROCEDURE' || unit.type === 'FUNCTION' ? { unit: `${unit.schema}.${unit.name}`, lineOf } : null, () => this.callLocalSubprogram(sub, callScope, args, callerScope, definer));
   }
 
   private readonly unitContexts: ({ unit: string; lineOf: (relative: number) => number } | null)[] = [];

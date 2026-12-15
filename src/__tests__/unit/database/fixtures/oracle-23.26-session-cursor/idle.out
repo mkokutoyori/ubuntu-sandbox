@@ -1,0 +1,73 @@
+
+SQL_ID        SQL_HASH_VALUE         SC S SQL_EXEC_ID PREV_SQL_ID   PREV_HASH_VALUE         PC P PREV_EXEC_ID STATUS
+------------- -------------- ---------- - ----------- ------------- --------------- ---------- - ------------ --------
+                           0            N             g90rsd5u3ch3r      1949712503          0 Y     16777216 INACTIVE
+
+
+'M86
+----
+m86a
+
+SQL_ID        SQL_HASH_VALUE         SC S SQL_EXEC_ID PREV_SQL_ID   PREV_HASH_VALUE         PC P PREV_EXEC_ID STATUS
+------------- -------------- ---------- - ----------- ------------- --------------- ---------- - ------------ --------
+4g916p8a8j0k9      344490569          0 N             4g916p8a8j0k9       344490569          0 Y     16777216 INACTIVE
+
+
+'M86
+----
+m86b
+m86b
+
+SQL_ID        SQL_HASH_VALUE         SC S SQL_EXEC_ID PREV_SQL_ID   PREV_HASH_VALUE         PC P PREV_EXEC_ID STATUS
+------------- -------------- ---------- - ----------- ------------- --------------- ---------- - ------------ --------
+                           0            N             d9qsfm9rhww7r      1863217399          0 Y     16777216 INACTIVE
+
+
+SQL_ID        SQL_HASH_VALUE         SC S SQL_EXEC_ID PREV_SQL_ID   PREV_HASH_VALUE         PC P PREV_EXEC_ID STATUS
+------------- -------------- ---------- - ----------- ------------- --------------- ---------- - ------------ --------
+                           0            N             74gur1rsy29xy      4058064830          0 Y     16777216 INACTIVE
+
+select * from nosuch_m86
+              *
+ERROR at line 1:
+ORA-00942: table or view "SYS"."NOSUCH_M86" does not exist
+Help: https://docs.oracle.com/error-help/db/ora-00942/
+
+
+
+SQL_ID        SQL_HASH_VALUE         SC S SQL_EXEC_ID PREV_SQL_ID   PREV_HASH_VALUE         PC P PREV_EXEC_ID STATUS
+------------- -------------- ---------- - ----------- ------------- --------------- ---------- - ------------ --------
+                           0            N             74gur1rsy29xy      4058064830          0 Y     16777216 INACTIVE
+
+
+SQL_ID        SQL_HASH_VALUE         SC S SQL_EXEC_ID PREV_SQL_ID   PREV_HASH_VALUE         PC P PREV_EXEC_ID STATUS
+------------- -------------- ---------- - ----------- ------------- --------------- ---------- - ------------ --------
+                           0            N             74gur1rsy29xy      4058064830          0 Y     16777216 INACTIVE
+
+
+SQL_ID        SQL_HASH_VALUE         SC S SQL_EXEC_ID PREV_SQL_ID   PREV_HASH_VALUE         PC P PREV_EXEC_ID STATUS
+------------- -------------- ---------- - ----------- ------------- --------------- ---------- - ------------ --------
+                           0            N             06qu0tz1gqqnf      3271252622          0 Y     16777216 INACTIVE
+
+
+SQL_ID        SQL_HASH_VALUE         SC S SQL_EXEC_ID PREV_SQL_ID   PREV_HASH_VALUE         PC P PREV_EXEC_ID STATUS
+------------- -------------- ---------- - ----------- ------------- --------------- ---------- - ------------ --------
+40wvp76qwr9np     2915804821            N             40wvp76qwr9np      2915804821          0 Y     16777216 INACTIVE
+
+select 1/0 from dual /* m86d */
+        *
+ERROR at line 1:
+ORA-01476: divisor is equal to zero
+Help: https://docs.oracle.com/error-help/db/ora-01476/
+
+
+
+SQL_ID        SQL_HASH_VALUE         SC S SQL_EXEC_ID PREV_SQL_ID   PREV_HASH_VALUE         PC P PREV_EXEC_ID STATUS
+------------- -------------- ---------- - ----------- ------------- --------------- ---------- - ------------ --------
+                           0            N             0cj8uja08ttq3      2156717763          0 Y     16777216 INACTIVE
+
+
+SQL_ID        SQL_HASH_VALUE         SC S SQL_EXEC_ID PREV_SQL_ID   PREV_HASH_VALUE         PC P PREV_EXEC_ID STATUS
+------------- -------------- ---------- - ----------- ------------- --------------- ---------- - ------------ --------
+                           0            N             5bgn01azsq5hj      3213563409          0 Y     16777216 INACTIVE
+

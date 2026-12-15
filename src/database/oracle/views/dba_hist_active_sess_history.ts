@@ -12,7 +12,7 @@ import { hostNowMs } from '../time/OracleHostClock';
 registerView({
   name: 'DBA_HIST_ACTIVE_SESS_HISTORY',
   comment: 'Historical Active Session History',
-  query({ runtime }) {
+  query({ runtime, catalog }) {
     const now = hostNowMs();
     const elapsedHours = Math.max(1, Math.floor((now - runtime.startedAt) / 3_600_000));
     return queryResult(
@@ -31,7 +31,7 @@ registerView({
         const sess = [...runtime.sessions.values()].find(s => s.sid === w.sid);
         return [
           snap, new Date(w.timestamp).toISOString(), w.sid,
-          sess?.schema ?? 'SYS', sess?.lastSqlId ?? null as unknown as string,
+          sess?.schema ?? 'SYS', catalog.getSecurityEngine()?.sessions.latestSqlId(w.sid) ?? null as unknown as string,
           w.event, w.waitClass, w.waitTimeMicros,
         ];
       })

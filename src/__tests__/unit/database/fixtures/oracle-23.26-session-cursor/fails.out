@@ -1,0 +1,44 @@
+select * from nosuch_j86
+              *
+ERROR at line 1:
+ORA-00942: table or view "SYS"."NOSUCH_J86" does not exist
+Help: https://docs.oracle.com/error-help/db/ora-00942/
+
+
+select 1/0 j86 from dual
+        *
+ERROR at line 1:
+ORA-01476: divisor is equal to zero
+Help: https://docs.oracle.com/error-help/db/ora-01476/
+
+
+select j86x from dual
+       *
+ERROR at line 1:
+ORA-00904: "J86X": invalid identifier
+Help: https://docs.oracle.com/error-help/db/ora-00904/
+
+
+  nul; -- j86
+  *
+ERROR at line 2:
+ORA-06550: line 2, column 3:
+PLS-00201: identifier 'NUL' must be declared
+ORA-06550: line 2, column 3:
+PL/SQL: Statement ignored
+Help: https://docs.oracle.com/error-help/db/ora-06550/
+
+
+BEGIN raise_application_error(-20086, 'j86'); END;
+
+*
+ERROR at line 1:
+ORA-20086: j86
+ORA-06512: at line 1
+
+
+
+SQL_ID        COMMAND_TYPE PARSE_CALLS EXECUTIONS SQL_TEXT
+------------- ------------ ----------- ---------- ------------------------------------------------------------
+3nqwarcc2vab0           47           1          1 BEGIN raise_application_error(-20086, 'j86'); END;
+c3tkxwypqud52            3           1          1 select 1/0 j86 from dual

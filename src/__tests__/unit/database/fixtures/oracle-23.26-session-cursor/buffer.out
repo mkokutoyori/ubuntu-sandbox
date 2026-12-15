@@ -1,0 +1,10 @@
+
+'P8
+---
+p86
+  1* select 'p86' from dual
+
+'P8
+---
+p86
+  1* call dbms_application_info.set_action('p86')
