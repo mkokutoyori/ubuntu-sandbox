@@ -64,6 +64,7 @@ export async function strongswanDialupLab(options: DialupLabOptions = {}) {
       'sudo apt install -y strongswan',
       `printf '${conn.replace(/%/g, '%%')}\\n' | sudo tee -a /etc/ipsec.conf`,
       `printf ': PSK "CleTeletravail2026!"\\nmarie.durand : XAUTH "Direction2026!"\\n' | sudo tee -a /etc/ipsec.secrets`,
+      'sudo ipsec reload',
     ]);
   }
   return { fgt, laptop };

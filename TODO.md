@@ -67,6 +67,22 @@ ROUTEUR comme passerelle, les deux passent — `netsh interface ip set
 address ... static <ip> <masque> <routeur>` installe bien la route. Le
 cas fautif est donc etroit : la passerelle est le PARE-FEU.
 
+### [fortios] `diagnose vpn ike gateway list` rend le modele d'un tunnel dial-up, pas son instance
+Un vrai FortiGate cree, pour chaque client d'une phase 1 `type dynamic`,
+une instance (`VPN-Teletravail_0`) dont la ligne `addr:` porte l'adresse
+locale et celle du client, et dont les compteurs `IKE SA`/`IPsec SA`
+comptent la negociation. Le rendu actuel liste le modele : `addr:
+0.0.0.0:500 -> 0.0.0.0:500`, `IKE SA: created 0/0`, meme quand un client
+strongSwan est connecte (livre FortiGate, chapitre 16) ; la ligne `addr`
+d'un tunnel statique porte aussi `0.0.0.0` au lieu de l'adresse de
+l'interface.
+**Mesure** : apres `ipsec up siege` sur PORTABLE, la vue nomme bien
+`xauth-user: marie.durand` et l'adresse attribuee, mais pas le pair.
+**Report** : le format exact d'une instance (nom suffixe, champs
+`tun_id`, `remote_location`, temps d'etablissement, SPI par selecteur) n'a
+pas ete capture sur le FortiOS 7.6.2 de reference ; il faut un client
+dial-up branche sur ce boitier pour le relever avant de l'ecrire.
+
 ### [fortios] `session-ttl default never` : le rendu d'une session sans echeance n'est pas atteste
 `set default never` est accepte et EVALUE : la session recoit une echeance
 infinie et la minuterie de vieillissement ne l'arme pas. Ce que
@@ -523,6 +539,18 @@ elles.
 ---
 
 ## Commutateur Cisco
+
+### [linux] `ip netns exec` rend `[object Promise]` par le chemin synchrone
+Quatre cas de `linux-ip-netns.test.ts` (« ip netns exec runs a real
+command… », « two namespaces have fully independent routing tables… »,
+« a namespace's state survives… », « … on a nonexistent namespace fails
+with a real error ») recoivent la chaine `[object Promise]` : la commande
+executee dans l'espace de noms est asynchrone et le chemin qui la lance ne
+l'attend pas.
+**Mesure** : rouge sur `744c03998`, avant le travail strongSwan, et
+identique apres.
+**Report** : trouve en passant ; a reprendre avec le chemin d'execution
+des commandes asynchrones dans un espace de noms.
 
 ### [cli] `cliTabCandidates('interface Fa')` rend le type ET les huit ports
 `cisco-huawei-dynamic-tab-completion.test.ts` (« cliTabCandidates complète

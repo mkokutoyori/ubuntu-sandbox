@@ -1940,16 +1940,17 @@ export abstract class EndHost extends Equipment {
       r => !(r.type === 'connected' && r.iface === ifName)
     );
 
-    // Add connected route
     const networkOctets = ip.getOctets().map((o, i) => o & mask.getOctets()[i]);
-    this.addRouteEntry({
-      network: new IPAddress(networkOctets),
-      mask,
-      nextHop: null,
-      iface: ifName,
-      type: 'connected',
-      metric: 0,
-    });
+    if (!port.isLoopback()) {
+      this.addRouteEntry({
+        network: new IPAddress(networkOctets),
+        mask,
+        nextHop: null,
+        iface: ifName,
+        type: 'connected',
+        metric: 0,
+      });
+    }
 
     Logger.info(this.id, 'host:interface-config',
       `${this.name}: ${ifName} configured ${ip}/${mask.toCIDR()}`);
@@ -5386,6 +5387,7 @@ export abstract class EndHost extends Equipment {
       // être joignable. Ce n'est pas propre à la boucle : toute adresse
       // secondaire, sur n'importe quelle interface, était dans ce cas.
       for (const sec of port.getSecondaryIPs()) {
+        if (port.isLoopback() || sec.mask.toCIDR() === 32) continue;
         const secNet = new IPAddress(
           sec.ip.getOctets().map((o, i) => o & sec.mask.getOctets()[i]));
         const deja = table.some((r) => r.type === 'connected'
@@ -5401,6 +5403,7 @@ export abstract class EndHost extends Equipment {
           type: 'connected',
           metric: 0,
           linkdown: !port.hasCarrier(),
+          preferredSource: sec.ip,
         });
       }
     }

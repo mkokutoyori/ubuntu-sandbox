@@ -8,7 +8,7 @@ import { RouterHostsTable } from '../../router/dns/RouterHostsTable';
 import type { VirtualFileSystem } from '../VirtualFileSystem';
 import {
   authRoundsOf, hostOf, ikeVersionOf, isAggressive, parseIpsecConf, parseIpsecSecrets,
-  secretFor, xauthSecretFor, type AuthRound, type IpsecConn,
+  secretFor, xauthSecretFor, type AuthRound, type IpsecConn, type IpsecSecret,
 } from './IpsecConf';
 import {
   childAlgorithmsText, combinationsOf, defaultStrongswanProposal, formatStrongswanProposal,
@@ -196,6 +196,8 @@ export class Charon {
   private nextReqid = 1;
   private readonly sas = new Map<string, IkeSa>();
   private readonly traps = new Map<string, { readonly uniqueId: number; readonly reqid: number }>();
+  private loaded: IpsecConn[] = [];
+  private secrets: IpsecSecret[] = [];
   private unsubscribe: (() => void) | null = null;
 
   constructor(private readonly host: CharonHost) {}
@@ -215,6 +217,7 @@ export class Charon {
     this.nextIkeId = 1;
     this.nextChildId = 1;
     this.nextReqid = 1;
+    this.reload();
     this.host.bindUdp(UDP_PORT_IKE, (delivery) => this.receive(delivery));
     this.host.bindUdp(UDP_PORT_IKE_NAT_T, (delivery) => this.receive(delivery));
     this.host.addRule(ROUTING_TABLE, ROUTING_TABLE);
@@ -269,10 +272,19 @@ export class Charon {
     return IPAddress.isValid(right) || right.startsWith('%') ? null : right;
   }
 
-  connections(): IpsecConn[] {
+  reload(): void {
     const text = this.host.vfs.readFile(IPSEC_CONF_PATH);
-    if (text == null) return [];
-    return parseIpsecConf(text).conns.filter(conn => (conn.settings.get('auto') ?? 'ignore').toLowerCase() !== 'ignore');
+    this.loaded = text == null ? [] : parseIpsecConf(text).conns
+      .filter(conn => (conn.settings.get('auto') ?? 'ignore').toLowerCase() !== 'ignore');
+    this.rereadSecrets();
+  }
+
+  rereadSecrets(): void {
+    this.secrets = parseIpsecSecrets(this.host.vfs.readFile(IPSEC_SECRETS_PATH) ?? '');
+  }
+
+  connections(): IpsecConn[] {
+    return [...this.loaded];
   }
 
   up(name: string, resolvedPeer?: IPAddress | null): UpOutcome {
@@ -309,7 +321,7 @@ export class Charon {
     const remoteRounds = authRoundsOf(conn, 'right');
     const localId = localRounds[0].identity ?? egress?.sourceIp.toString() ?? '%any';
     const remoteId = remoteRounds[0].identity ?? peer.toString();
-    const secrets = parseIpsecSecrets(this.host.vfs.readFile(IPSEC_SECRETS_PATH) ?? '');
+    const secrets = this.secrets;
     const psk = secretFor(secrets, localId, remoteId)
       ?? (egress === null ? null : secretFor(secrets, egress.sourceIp.toString(), peer.toString()));
     const xauthRound = localRounds.find(round => round.authClass === 'XAuth');

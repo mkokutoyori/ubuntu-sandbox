@@ -1169,6 +1169,7 @@ export abstract class LinuxMachine extends EndHost
       if (name !== 'strongswan-starter') return;
       if (event === 'stop' || event === 'restart') this.stopCharon();
       if (event === 'start' || event === 'restart') this.startCharon();
+      if (event === 'reload') this.charon.reload();
     });
   }
 

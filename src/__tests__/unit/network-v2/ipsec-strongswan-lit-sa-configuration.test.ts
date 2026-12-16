@@ -80,7 +80,7 @@ async function poste(options: { conf?: string; secrets?: string } = {}): Promise
   if (options.secrets !== undefined) {
     await pc.executeCommand(`printf '${options.secrets.replace(/%/g, '%%')}\n' | sudo tee /etc/ipsec.secrets`);
   }
-  await pc.executeCommand('sudo ipsec start');
+  await pc.executeCommand('sudo ipsec reload');
   return pc;
 }
 

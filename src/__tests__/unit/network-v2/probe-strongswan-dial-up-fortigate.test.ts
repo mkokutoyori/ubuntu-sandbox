@@ -22,7 +22,12 @@
  * - une connexion dont l'authentification locale n'est pas un PSK (`leftauth=pubkey`, le defaut d'`authby`) s'arrete sur
  *   `no private key found` (phase1.c) au lieu d'etre negociee en PSK : un critere que le moteur ne sait pas evaluer echoue ferme.
  *
- * Discrimine par `git stash` : 7 des 8 cas tombent. Le TEMOIN passe des deux cotes, et c'est son role : le laboratoire est sain
+ * - l'IP virtuelle /32 n'est pas `secondary` (elle n'est pas dans le sous-reseau de l'adresse primaire, `inet_insert_ifa`) et ne
+ *   met aucune route de prefixe dans la table principale (`fib_add_ifaddr` : pas de route pour une /32) ;
+ * - starter charge `ipsec.conf` a son demarrage et sur `ipsec reload` / `update` (signal USR1/HUP du script) : une connexion
+ *   ecrite apres coup n'existe pas pour `ipsec up` tant qu'on n'a pas recharge — « no config named ».
+ *
+ * Discrimine par `git stash` : 8 des 9 cas tombent. Le TEMOIN passe des deux cotes, et c'est son role : le laboratoire est sain
  * (le poste joint l'interface WAN du FortiGate en clair), donc l'echec des autres cas est celui du client, pas du cablage.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -71,7 +76,8 @@ describe('strongSwan joint un FortiGate dial-up (IKEv1 agressif, XAuth, mode-con
   it('l IP virtuelle, la regle 220 et sa route sont posees comme par kernel-netlink', async () => {
     const { laptop } = await laboratory();
     await laptop.executeCommand('sudo ipsec up siege');
-    expect(await laptop.executeCommand('ip addr show eth0')).toContain('inet 192.168.200.10/32 scope global secondary eth0');
+    expect(await laptop.executeCommand('ip addr show eth0')).toContain('inet 192.168.200.10/32 scope global eth0');
+    expect(await laptop.executeCommand('ip route')).not.toContain('192.168.200.10');
     expect(await laptop.executeCommand('ip rule')).toContain('220:\tfrom all lookup 220');
     expect(await laptop.executeCommand('ip route show table 220'))
       .toBe('192.168.10.0/24 via 203.0.113.1 dev eth0 proto static src 192.168.200.10');
@@ -102,9 +108,18 @@ describe('strongSwan joint un FortiGate dial-up (IKEv1 agressif, XAuth, mode-con
     expect(await laptop.executeCommand('sudo ss -ulpn')).toMatch(/0\.0\.0\.0:500 .*"charon"/);
   });
 
+  it('une connexion ecrite apres le demarrage n existe qu apres `ipsec reload`', async () => {
+    const { laptop } = await laboratory();
+    await laptop.executeCommand(`printf 'conn autre\\n    right=203.0.113.1\\n    auto=add\\n' | sudo tee -a /etc/ipsec.conf`);
+    expect(await laptop.executeCommand('sudo ipsec up autre')).toBe("no config named 'autre'");
+    expect(await laptop.executeCommand('sudo ipsec reload')).toBe('Reloading strongSwan IPsec configuration...');
+    expect(await laptop.executeCommand('sudo ipsec statusall autre')).toContain('       autre:  %any...203.0.113.1  IKEv1/2');
+  });
+
   it('une authentification par cle publique sans cle privee ne negocie pas en PSK', async () => {
     const { fgt, laptop } = await laboratory();
     await laptop.executeCommand("sudo sed -i 's/leftauth=psk/leftauth=pubkey/' /etc/ipsec.conf");
+    await laptop.executeCommand('sudo ipsec reload');
     const before = wanPackets(fgt).length;
     expect(await laptop.executeCommand('sudo ipsec up siege')).toBe([
       'initiating Aggressive Mode IKE_SA siege[1] to 203.0.113.1',

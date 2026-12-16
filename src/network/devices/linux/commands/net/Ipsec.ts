@@ -114,6 +114,7 @@ function statusVerb(ctx: LinuxCommandContext, all: boolean, args: string[]): Ips
 
 function signalStarter(ctx: LinuxCommandContext, action: 'Reloading' | 'Updating'): IpsecResult {
   if (!starterRunning(ctx)) return result('', LSB_RC_NOT_RUNNING, `${action} strongSwan IPsec failed: starter is not running`);
+  if (isRoot(ctx)) ctx.charon?.reload();
   return result('', 0, `${action} strongSwan IPsec configuration...`);
 }
 
@@ -166,7 +167,9 @@ export const ipsecCommand: LinuxCommand = {
       case 'purgeocsp': {
         const charon = ctx.charon;
         if (charon === undefined || !charon.running) return answer(result('', LSB_RC_NOT_RUNNING));
-        return answer(isRoot(ctx) ? result('', 0) : strokeRefused());
+        if (!isRoot(ctx)) return answer(strokeRefused());
+        if (verb === 'rereadsecrets' || verb === 'rereadall' || verb === 'secrets') charon.rereadSecrets();
+        return answer(result('', 0));
       }
       case 'update': return answer(signalStarter(ctx, 'Updating'));
       case 'up':
