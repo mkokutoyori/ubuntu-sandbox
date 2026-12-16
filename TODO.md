@@ -67,6 +67,33 @@ ROUTEUR comme passerelle, les deux passent — `netsh interface ip set
 address ... static <ip> <masque> <routeur>` installe bien la route. Le
 cas fautif est donc etroit : la passerelle est le PARE-FEU.
 
+### [fortios] phase1-interface : ce que FortiOS 7.6.2 n'offre que sous condition, et l'ordre de `show`
+Mesure sur le boitier de reference (fg2, FortiOS 7.6.2 build3462) :
+- `ike-version 2` : `set xauthtype` et `set mode` -> `command parse error`
+  (`set mode ?` complete alors `mode-cfg`) ; `set authusrgrp` -> parse
+  error tant que `set eap enable` n'est pas pose, puis offert ; `set
+  eap-identity ?` -> `use-id-payload`, `send-request`.
+- `ike-version 1`, `type dynamic` : `set authusrgrp` et `set eap` ->
+  parse error ; `set xauthtype ?` -> `disable`, `pap`, `chap`, `auto`
+  (pas de `client`, refuse en parse error sur une passerelle dynamique) ;
+  `authusrgrp` n'est offert qu'apres un `xauthtype` serveur.
+- `show` d'une phase 1 dial-up IKEv1 : ordre `type, interface, mode,
+  peertype, net-device, mode-cfg, ipv4-dns-server1, proposal, dpd, dhgrp,
+  xauthtype, authusrgrp, ipv4-start-ip, ipv4-end-ip, ipv4-netmask,
+  ipv4-split-include, psksecret, dpd-retryinterval` ; `ike-version 1`
+  (defaut) n'est pas rendu ; `dpd-retryinterval 60` l'est. L'ordre complet
+  de `show full-configuration` a ete releve (90 attributs).
+Le simulateur offre `xauthtype` (sans `chap`, avec `client` meme en
+dynamique), `mode` et `authusrgrp` sans ces conditions, rend `set
+ike-version 1` et un autre ordre.
+**Report** : les conditions ferment des prémisses de plusieurs sondes
+(`probe-ipsec-identite-de-pair` et `probe-fortigate-export-keeps-what-it-references`
+posent `authusrgrp` pour `peertype dialup`, ou FortiOS a `usrgrp` ;
+`tuto-fortigate-tp18` et `probe-fortigate-ipsec-dialup-carries-traffic`
+combinent IKEv2 et XAuth) : a reprendre avec le chantier des divergences
+FortiGate, en corrigeant ces sondes et en ajoutant `eap` (avec l'EAP
+d'IKEv2 que le client Windows demande).
+
 ### [fortios] `diagnose vpn ike gateway list` rend le modele d'un tunnel dial-up, pas son instance
 Un vrai FortiGate cree, pour chaque client d'une phase 1 `type dynamic`,
 une instance (`VPN-Teletravail_0`) dont la ligne `addr:` porte l'adresse
