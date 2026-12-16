@@ -183,10 +183,13 @@ describe('radclient over IPv6', () => {
   it('relays one EAP round over IPv6: the Identity response is answered by an Access-Challenge carrying the MD5 request', async () => {
     const made = await lab(V6_CLIENT);
     await made.client.executeCommand('ping -6 -c 1 fd00::2');
-    const agent = (made.client as unknown as { radtestClient: { addServer(ip: string, secret: string, opts?: { timeoutMs?: number; retransmit?: number }): void; sendEapRound(user: string, hex: string, state: string | null, nas?: object, serverIp?: string): Promise<{ kind: string; eapMessageHex?: string }> } }).radtestClient;
+    const machine = made.client as unknown as { openRadiusUtilsSockets(): () => void; radtestClient: { addServer(ip: string, secret: string, opts?: { timeoutMs?: number; retransmit?: number }): void; sendEapRound(user: string, hex: string, state: string | null, nas?: object, serverIp?: string): Promise<{ kind: string; eapMessageHex?: string }> } };
+    const agent = machine.radtestClient;
     agent.addServer('fd00::2', 'shared', { timeoutMs: 2000, retransmit: 0 });
     const identity = `020000${(5 + 'alice'.length).toString(16).padStart(2, '0')}01${Buffer.from('alice').toString('hex')}`;
+    const close = machine.openRadiusUtilsSockets();
     const outcome = await agent.sendEapRound('alice', identity, null, {}, 'fd00::2');
+    close();
     expect(outcome.kind).toBe('challenge');
     expect(outcome.eapMessageHex?.slice(0, 2)).toBe('01');
   });

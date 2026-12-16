@@ -8,6 +8,10 @@
  * the port gone; two radclient acct in a row, or an acct then a status, lost the second answer). The clients now take the destination as their
  * source when it is a loopback address, the server answers a local sender through the host's own UDP path, and the socket is the
  * radclient one that radtest wraps. The default clients.conf has `client localhost { ipaddr = 127.0.0.1 secret = testing123 }`.
+ * Corrected later: the fix of that time kept the three sockets open for the life of every Linux host, so a machine that never ran
+ * radclient listed them in `netstat -a`/`ss -lun` (netcmds-oracle, 23 cases against Ubuntu 24.04). Like the real tool, radtest and
+ * radclient now open their socket when they run and close it when they exit; the third case asserted the socket outlived the command,
+ * a premise the real tool contradicts, and now asserts it is gone.
  *
  * Discriminated with git stash on src: 5 of 6 fall before the fix; the witness (a remote server answers the first radtest) passes either way.
  */
@@ -64,12 +68,12 @@ describe('radtest on the server itself', () => {
     expect(outcome(await server.executeCommand('radtest alice nope localhost 0 testing123'))).toMatch(/^Received Access-Reject/);
   });
 
-  it('three radtest in a row all get their answer, and the receiving socket is still open afterwards', async () => {
+  it('three radtest in a row all get their answer, each on a socket of its own that is gone once it exits', async () => {
     const server = await single();
     for (let round = 0; round < 3; round++) {
       expect(outcome(await server.executeCommand('radtest alice wonderland localhost 0 testing123'))).toMatch(/^Received Access-Accept/);
     }
-    expect(await server.executeCommand('ss -lunp | grep 49999')).toContain('49999');
+    expect(await server.executeCommand('ss -lunp | grep 49999')).not.toContain('49999');
   });
 
   it('radclient commands in a row, of different kinds, are all answered: the sockets outlive the command that used them', async () => {

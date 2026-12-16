@@ -1155,21 +1155,29 @@ export abstract class LinuxMachine extends EndHost
     this.coaClient = new CoaClient(this.radiusHost, () => this.getBus());
     this.coaClient.start();
     this.coaClient.setFixedSourcePort(RADCLIENT_COA_SOURCE_PORT);
-    this.udpBind(RADCLIENT_COA_SOURCE_PORT, (dgram) => {
-      if (dgram.sourceIP instanceof IPAddress || dgram.sourceIP instanceof IPv6Address) this.coaClient.handleUdp(dgram.inPort, dgram.sourceIP, dgram.udp);
-    }, RADIUS_UTILS_SOCKET);
-    this.udpBind(RADCLIENT_ACCT_SOURCE_PORT, (dgram) => {
-      if (dgram.sourceIP instanceof IPAddress || dgram.sourceIP instanceof IPv6Address) this.radacctClient.handleUdp(dgram.inPort, dgram.sourceIP, dgram.udp);
-    }, RADIUS_UTILS_SOCKET);
     // A standalone client agent has no destination port of its own to be
     // dispatched to on this host's socket-table-based UDP model (unlike a
     // router, which inline-checks every packet regardless of port) — pin
     // it to one fixed, udpBind-registered port instead of the varying,
     // identifier-derived ephemeral port `transmit()` otherwise picks.
     this.radtestClient.setFixedSourcePort(RADTEST_SOURCE_PORT);
-    this.udpBind(RADTEST_SOURCE_PORT, (dgram) => {
-      if (dgram.sourceIP instanceof IPAddress || dgram.sourceIP instanceof IPv6Address) this.radtestClient.handleUdp(dgram.inPort, dgram.sourceIP, dgram.udp);
-    }, RADIUS_UTILS_SOCKET);
+  }
+
+  private openRadiusUtilsSockets(): () => void {
+    const bound = [
+      this.udpBind(RADCLIENT_COA_SOURCE_PORT, (dgram) => {
+        if (dgram.sourceIP instanceof IPAddress || dgram.sourceIP instanceof IPv6Address) this.coaClient.handleUdp(dgram.inPort, dgram.sourceIP, dgram.udp);
+      }, RADIUS_UTILS_SOCKET),
+      this.udpBind(RADCLIENT_ACCT_SOURCE_PORT, (dgram) => {
+        if (dgram.sourceIP instanceof IPAddress || dgram.sourceIP instanceof IPv6Address) this.radacctClient.handleUdp(dgram.inPort, dgram.sourceIP, dgram.udp);
+      }, RADIUS_UTILS_SOCKET),
+      this.udpBind(RADTEST_SOURCE_PORT, (dgram) => {
+        if (dgram.sourceIP instanceof IPAddress || dgram.sourceIP instanceof IPv6Address) this.radtestClient.handleUdp(dgram.inPort, dgram.sourceIP, dgram.udp);
+      }, RADIUS_UTILS_SOCKET),
+    ];
+    return () => {
+      for (const port of bound) if (port !== false) this.udpClose(port);
+    };
   }
 
   hostWallClock(): { nowMs(): number; zoneName(): string } {
@@ -4092,6 +4100,7 @@ export abstract class LinuxMachine extends EndHost
       radtestClient: this.radtestClient,
       radacctClient: this.radacctClient,
       coaClient: this.coaClient,
+      openRadiusSockets: () => this.openRadiusUtilsSockets(),
       net: this.net,
       netConfig: this.executor.netConfig,
       tlsTrustAnchors: this.trustedCAs,

@@ -130,6 +130,8 @@ export interface LinuxCommandContext {
 
   readonly coaClient?: CoaClient;
 
+  readonly openRadiusSockets?: () => () => void;
+
   readonly tlsTrustAnchors: readonly X509Certificate[];
 
   /**
