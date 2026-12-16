@@ -127,10 +127,6 @@
     "command": "get firewall address",
     "reason": "real: \"== [ EMS_ALL_UNKNOWN_CLIENTS ]\"; simulator: \"== [ none ]\""
   },
-  "179": {
-    "command": "get firewall proute",
-    "reason": "real: \"list route policy info(vf=root):\"; simulator: \"command parse error before 'proute'\""
-  },
   "190": {
     "command": "get user local",
     "reason": "real: \"== [ guest ]\"; simulator: \"== [ guest ]\""
