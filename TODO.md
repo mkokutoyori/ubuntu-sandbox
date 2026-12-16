@@ -2353,6 +2353,19 @@ reponse et que la table du commutateur se corrige alors. L'ARP gratuit
 change le DELAI, pas l'issue — et un delai n'est observable que sous une
 horloge que les laboratoires de grappe n'avancent pas aujourd'hui.
 
+### [ipsec] AH ne porte aucun ICV : l'integrite qu'il annonce n'est pas verifiee
+Lu dans le moteur le 2026-12-16 (`ipsec/IPSecEngine.ts`, `core/types.ts`) :
+`AHPacket` n'a que `spi`, `sequenceNumber` et `innerPacket`, et les trois
+sites qui l'emettent (AH seul, AH autour d'ESP, multicast) n'y mettent
+aucune valeur d'integrite. `deriveCryptoKeys` derive bien `ahAuthKey` et
+`show crypto ipsec sa` affiche `AH authentication: hmac-sha-256`, mais
+la cle ne sert a rien : un paquet AH altere en transit est accepte. ESP,
+lui, calcule et verifie son ICV (HMAC-MD5, SHA-1, SHA-256, SHA-384,
+SHA-512). Non ferme dans le chantier des propositions FortiOS (FortiOS ne
+propose pas AH) : il faut un champ `icv` sur `AHPacket`, l'ICV de la RFC
+4302 sur les champs immuables de l'en-tete IP exterieur, sa verification
+a la reception, et une sonde qui altere un paquet en transit.
+
 ### [strongswan] `ipsec up` n'imprime pas les lignes de paquets (`generating`, `sending packet`, `parsed`)
 Le demon charon d'un poste Linux negocie reellement (UDP 500/4500, ESP sur
 le fil, IP virtuelle, table 220), et `ipsec up` imprime les lignes d'etat

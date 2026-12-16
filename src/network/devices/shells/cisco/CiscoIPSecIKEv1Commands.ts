@@ -20,7 +20,7 @@ import type { ArgumentSpec } from '@/cli/ArgumentTypes';
 import type { AdapterKeyword } from '@/cli/commands/trieAdapter';
 import { specsFromTrieRegistrations } from '@/cli/commands/trieAdapter';
 import { MODES_INTERFACE } from './CiscoConfigCommands';
-import { isIpsecTransform } from '../../../ipsec/transforms';
+import { isIosIpsecTransform } from '../../../ipsec/transforms';
 import { CliInvalidInput } from '../cli/CliDiagnostic';
 
 const IPV4_LITERAL_RE = /^(?:(?:25[0-5]|2[0-4]\d|[01]?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|[01]?\d?\d)$/;
@@ -221,7 +221,7 @@ function declareTransformSet(
   if (args.length < 2) return '% Incomplete command.';
 
   const transforms = normalizeTransforms(args.slice(1));
-  const inconnu = transforms.find((t) => !isIpsecTransform(t));
+  const inconnu = transforms.find((t) => !isIosIpsecTransform(t));
   if (inconnu !== undefined) throw new CliInvalidInput({ token: inconnu.split(' ')[0] });
 
   eng(ctx).addTransformSet(args[0], transforms, 'tunnel');

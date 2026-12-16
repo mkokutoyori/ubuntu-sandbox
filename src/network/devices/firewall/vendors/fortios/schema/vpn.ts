@@ -1,6 +1,6 @@
 import { isValidIPv4 } from '../../../../../core/ip';
 import { implementedIkeGroups } from '../../../../../ipsec/IkeKeyExchange';
-import { parseProposal, SUPPORTED_CIPHERS } from '../../../vpn/IpsecProposals';
+import { proposalsOfPhase, type ProposalPhase } from '../../../vpn/IpsecProposals';
 import {
   address, addressMask, choice, count, enable, reference, refList, text, word,
   type FortiAttributeSpec, type FortiObjectView, type FortiRejection, type FortiTableSpec,
@@ -16,16 +16,16 @@ const POLICY_BASED_HINT = 'policy-based IPsec (`config vpn ipsec phase1`, '
   + 'Fortinet recommends the route-based mode (`phase1-interface`), which this '
   + 'build implements fully.';
 
-function proposalAttribute(help: string): FortiAttributeSpec {
+function proposalAttribute(help: string, phase: ProposalPhase): FortiAttributeSpec {
   return {
     name: 'proposal',
     help,
     quoted: false,
     multiValue: true,
     parts: [{
-      name: 'proposal', type: 'WORD',
-      description: `A cipher and an integrity algorithm, as in aes256-sha256. `
-        + `Ciphers: ${SUPPORTED_CIPHERS.join(', ')}.`,
+      name: 'proposal', type: 'ENUM',
+      description: help,
+      values: proposalsOfPhase(phase).map(keyword => ({ keyword, description: keyword })),
     }],
     defaultValue: ['aes128-sha256', 'aes256-sha256'],
   };
@@ -131,7 +131,7 @@ export const VPN_PHASE1_INTERFACE: FortiTableSpec = {
     { ...text('ppk-secret', 'IKEv2 Postquantum Preshared Key (ASCII string or hexadecimal encoded with a leading 0x).'), quoted: true, secret: true },
     reference('certificate', 'Local certificate presented for signature authentication.',
       ['vpn certificate local']),
-    proposalAttribute('Phase 1 proposals.'),
+    proposalAttribute('Phase1 proposal.', 'phase1'),
     dhGroupAttribute(),
     count('keylife', 'Phase 1 key life in seconds.', 120, 172800, 86400),
     choice('dpd', 'Dead peer detection mode.', [
@@ -303,7 +303,7 @@ export const VPN_PHASE2_INTERFACE: FortiTableSpec = {
     { ...word('name', 'IPsec tunnel name.'), readOnly: true },
     reference('phase1name', 'Phase 1 determines the options required for phase 2.',
       ['vpn ipsec phase1-interface']),
-    proposalAttribute('Phase 2 proposals.'),
+    proposalAttribute('Phase2 proposal.', 'phase2'),
     addressMask('src-subnet', 'Local IP and mask carried by the tunnel.',
       ['0.0.0.0', '0.0.0.0']),
     addressMask('dst-subnet', 'Remote IP and mask carried by the tunnel.',
@@ -358,7 +358,7 @@ export const VPN_PHASE1_POLICY: FortiTableSpec = {
       valueRefusal: (value, env) =>
         passwordPolicyRefusal(value, env, 'ipsec-preshared-key'),
     },
-    proposalAttribute('Phase 1 proposals.'),
+    proposalAttribute('Phase1 proposal.', 'phase1'),
     dhGroupAttribute(),
   ],
   onCommit(object, context) {
@@ -407,14 +407,6 @@ function numbers(object: FortiObjectView, attribute: string): number[] {
   return object.effective(attribute)
     .map(value => Number.parseInt(value, 10))
     .filter(Number.isFinite);
-}
-
-export function validateProposals(values: readonly string[]): string | null {
-  for (const value of values) {
-    const verdict = parseProposal(value);
-    if (verdict.ok === false) return verdict.reason;
-  }
-  return null;
 }
 
 export const VPN_CERTIFICATE_LOCAL: FortiTableSpec = {

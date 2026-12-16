@@ -6,6 +6,7 @@ import { VirtualTimeScheduler, __setDefaultScheduler } from '@/events/Scheduler'
 export interface BgpTunnelLabOptions {
   readonly withRemote?: boolean;
   readonly proposal?: string;
+  readonly phase2Proposal?: string;
 }
 
 export const BGP_ESTABLISHED_WITH_B = /172\.31\.0\.2\s+4\s+65002\s+\d+\s+\d+\s+\d+\s+\d+\s+\d+\s+\S+\s+\d+\s*$/m;
@@ -13,6 +14,7 @@ export const BGP_ESTABLISHED_WITH_B = /172\.31\.0\.2\s+4\s+65002\s+\d+\s+\d+\s+\
 export async function fortigateBgpTunnelLab(options: BgpTunnelLabOptions = {}) {
   const withRemote = options.withRemote ?? true;
   const proposal = options.proposal ?? 'aes256-sha256';
+  const phase2Proposal = options.phase2Proposal ?? proposal;
   await loadAllDevicePlatforms();
   useNetworkStore.getState().clearAll();
   const clock = new VirtualTimeScheduler();
@@ -25,7 +27,7 @@ export async function fortigateBgpTunnelLab(options: BgpTunnelLabOptions = {}) {
     'config system interface', 'edit wan1', 'set vdom root', 'set mode static', `set ip ${wan} 255.255.255.0`, 'next', 'end',
     'config vpn ipsec phase1-interface', 'edit "t"', 'set interface "wan1"', 'set ike-version 2', `set remote-gw ${peer}`,
     'set psksecret sekret123', `set proposal ${proposal}`, 'next', 'end',
-    'config vpn ipsec phase2-interface', 'edit "t"', 'set phase1name "t"', `set proposal ${proposal}`,
+    'config vpn ipsec phase2-interface', 'edit "t"', 'set phase1name "t"', `set proposal ${phase2Proposal}`,
     'set src-subnet 0.0.0.0 0.0.0.0', 'set dst-subnet 0.0.0.0 0.0.0.0', 'next', 'end',
     'config system interface', 'edit "t"', 'set vdom root', `set ip ${tunnelIp} 255.255.255.255`,
     ...(withRemote ? [`set remote-ip ${remote} 255.255.255.255`] : []), 'next', 'end',

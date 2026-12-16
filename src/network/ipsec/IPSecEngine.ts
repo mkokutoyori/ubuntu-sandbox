@@ -13,7 +13,7 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 import { EzvpnServer, type MapClientPolicy } from './ezvpn/EzvpnServer';
 import { EzvpnClient } from './ezvpn/EzvpnClient';
 
-import { findIpsecTransform, sameIpsecTransforms } from './transforms';
+import { findIpsecTransform, isCombinedModeAuthentication, sameIpsecTransforms } from './transforms';
 import {
   IPAddress, SubnetMask,
   IPv4Packet, ESPPacket, AHPacket, UDPPacket,
@@ -38,10 +38,9 @@ import {
 import { Logger } from '../core/Logger';
 import { tryIpToUint32 } from '../core/ip';
 import {
-  prfPlus, hmac, type HashAlgorithm, MD5, SHA1, SHA256, sha256,
+  prfPlus, hmac, type HashAlgorithm, MD5, SHA1, SHA256, SHA384, SHA512, sha256,
   utf8ToBytes, bytesToHex, hexToBytes,
-  aesCbcEncrypt, aesCbcDecrypt,
-  aesGcmEncrypt, aesGcmDecrypt,
+  aesGcmEncrypt, aesGcmDecrypt, chacha20Poly1305Encrypt, chacha20Poly1305Decrypt,
 } from '@/crypto';
 import { encodePacket, decodePacket } from './packetCodec';
 import { computeOuterTos, ecnOnDecapsulatedTos } from './DscpTunnelMarker';
@@ -62,10 +61,9 @@ import {
   Reject,
 } from '../core/FilterChain';
 import {
-  tripleDesCbcEncrypt, tripleDesCbcDecrypt, desCbcEncrypt, desCbcDecrypt, DES_BLOCK_SIZE,
-} from '../../crypto/cipher/des';
-import { AES_BLOCK_SIZE } from '../../crypto/cipher/aes';
-import { pkcs7Pad, pkcs7Unpad } from '../../crypto/cipher/blockModes';
+  AES_FAMILY, ARIA_FAMILY, DES_FAMILY, SEED_FAMILY, TRIPLE_DES_FAMILY, type BlockCipherFamily,
+} from '../../crypto/cipher/blockCiphers';
+import { createModeTransform, pkcs7Pad, pkcs7Unpad } from '../../crypto/cipher/blockModes';
 import { generateIkeKeyShare, ikeSharedSecret } from './IkeKeyExchange';
 import type { IkeKeyPair } from './IkeKeyExchange';
 import { DEFAULT_SA_LIFETIME_KILOBYTES, DEFAULT_SA_LIFETIME_SECONDS, formatSaLifetime } from './SaLifetime';
@@ -252,23 +250,27 @@ function deriveCryptoKeys(transforms: string[], keymatSeed: string): SACryptoKey
     espAuthAlgorithm,
     espAuthKey: espAuthKeyLength > 0 ? deriveKeymatHex(keymatSeed, 'esp-auth', espAuthKeyLength) : '',
     espAuthKeyLength,
-    espEncSalt: /^aes-gcm/.test(espEncAlgorithm) ? deriveKeymatHex(keymatSeed, 'esp-gcm-salt', 32) : undefined,
+    espEncSalt: espAeadFor(espEncAlgorithm) !== undefined ? deriveKeymatHex(keymatSeed, 'esp-gcm-salt', 32) : undefined,
     ahAuthAlgorithm,
     ahAuthKey: ahAuthKeyLength > 0 ? deriveKeymatHex(keymatSeed, 'ah-auth', ahAuthKeyLength) : '',
     ahAuthKeyLength,
   };
 }
 
-/**
- * Map an ESP/AH integrity transform name to the hash backing its HMAC.
- * Returns null for transforms the simulator does not model with a real hash
- * (GCM inline auth, SHA-384/512) — those simply get no ICV.
- */
+const ISAKMP_SYNONYMS: Readonly<Record<string, string>> = Object.freeze({ sha: 'sha1', 'aes 128': 'aes' });
+
+function canonicalIsakmpWord(word: string): string {
+  const lower = word.toLowerCase();
+  return ISAKMP_SYNONYMS[lower] ?? lower;
+}
+
 function espIcvHash(authAlgorithm: string): HashAlgorithm | null {
   switch (authAlgorithm) {
     case 'hmac-md5': return MD5;
     case 'hmac-sha-1': return SHA1;
     case 'hmac-sha-256': return SHA256;
+    case 'hmac-sha-384': return SHA384;
+    case 'hmac-sha-512': return SHA512;
     default: return null;
   }
 }
@@ -317,36 +319,39 @@ function ikeKeyLength(enc: string): number | null {
   return m ? Number(m[1]) : null;
 }
 
-/** True when the SA negotiated AES-GCM (combined encryption + authentication). */
-function espIsGcm(espEncAlgorithm: string): boolean {
-  return /^aes-gcm/.test(espEncAlgorithm);
+interface EspAead {
+  seal(key: Uint8Array, nonce: Uint8Array, aad: Uint8Array, plaintext: Uint8Array): { ciphertext: Uint8Array; tag: Uint8Array };
+  open(key: Uint8Array, nonce: Uint8Array, aad: Uint8Array, ciphertext: Uint8Array, tag: Uint8Array): Uint8Array | null;
 }
 
-interface EspCbcCipher {
-  readonly ivBytes: number;
-  encrypt(key: Uint8Array, iv: Uint8Array, plaintext: Uint8Array): Uint8Array;
-  decrypt(key: Uint8Array, iv: Uint8Array, ciphertext: Uint8Array): Uint8Array;
-}
-
-type CbcFunction = (key: Uint8Array, iv: Uint8Array, data: Uint8Array) => Uint8Array;
-
-function paddedEightByteCipher(encrypt: CbcFunction, decrypt: CbcFunction): EspCbcCipher {
-  return {
-    ivBytes: DES_BLOCK_SIZE,
-    encrypt: (key, iv, plaintext) => encrypt(key, iv, pkcs7Pad(plaintext, DES_BLOCK_SIZE)),
-    decrypt: (key, iv, ciphertext) => pkcs7Unpad(decrypt(key, iv, ciphertext), DES_BLOCK_SIZE),
-  };
-}
-
-const ESP_CBC_CIPHERS: ReadonlyArray<readonly [string, EspCbcCipher]> = [
-  ['aes-cbc', { ivBytes: AES_BLOCK_SIZE, encrypt: aesCbcEncrypt, decrypt: aesCbcDecrypt }],
-  ['3des-cbc', paddedEightByteCipher(tripleDesCbcEncrypt, tripleDesCbcDecrypt)],
-  ['des-cbc', paddedEightByteCipher(desCbcEncrypt, desCbcDecrypt)],
+const ESP_AEADS: ReadonlyArray<readonly [string, EspAead]> = [
+  ['aes-gcm', { seal: aesGcmEncrypt, open: aesGcmDecrypt }],
+  ['chacha20-poly1305', { seal: chacha20Poly1305Encrypt, open: chacha20Poly1305Decrypt }],
 ];
 
-function espCbcCipher(cryptoKeys: SACryptoKeys): EspCbcCipher | undefined {
+const ESP_CBC_FAMILIES: ReadonlyArray<readonly [string, BlockCipherFamily]> = [
+  ['aes-cbc', AES_FAMILY],
+  ['3des-cbc', TRIPLE_DES_FAMILY],
+  ['des-cbc', DES_FAMILY],
+  ['aria-cbc', ARIA_FAMILY],
+  ['seed-cbc', SEED_FAMILY],
+];
+
+function espAeadFor(algorithm: string): EspAead | undefined {
+  return ESP_AEADS.find(([prefix]) => algorithm.startsWith(prefix))?.[1];
+}
+
+function espCbcFamily(cryptoKeys: SACryptoKeys): BlockCipherFamily | undefined {
   if (cryptoKeys.espEncKey.length === 0) return undefined;
-  return ESP_CBC_CIPHERS.find(([prefix]) => cryptoKeys.espEncAlgorithm.startsWith(prefix))?.[1];
+  return ESP_CBC_FAMILIES.find(([prefix]) => cryptoKeys.espEncAlgorithm.startsWith(prefix))?.[1];
+}
+
+function cbcSeal(family: BlockCipherFamily, key: Uint8Array, iv: Uint8Array, plaintext: Uint8Array): Uint8Array {
+  return createModeTransform('cbc', family.create(key), 'encrypt', iv).update(pkcs7Pad(plaintext, family.blockSize));
+}
+
+function cbcOpen(family: BlockCipherFamily, key: Uint8Array, iv: Uint8Array, ciphertext: Uint8Array): Uint8Array {
+  return pkcs7Unpad(createModeTransform('cbc', family.create(key), 'decrypt', iv).update(ciphertext), family.blockSize);
 }
 
 /** Per-packet IV, derived deterministically (carried in the ciphertext). */
@@ -377,21 +382,22 @@ function sealedInner(p: IPv4Packet): IPv4Packet {
 }
 
 export function sealAndSignEsp(cryptoKeys: SACryptoKeys, esp: ESPPacket): void {
-  if (espIsGcm(cryptoKeys.espEncAlgorithm) && cryptoKeys.espEncKey.length > 0) {
+  const aead = espAeadFor(cryptoKeys.espEncAlgorithm);
+  if (aead !== undefined && cryptoKeys.espEncKey.length > 0) {
     const key = hexToBytes(cryptoKeys.espEncKey);
     const explicitIV = deterministicEspIV(esp.spi, esp.sequenceNumber, cryptoKeys.espEncKey).subarray(0, 8);
     const nonce = gcmNonce(cryptoKeys.espEncSalt, explicitIV);
     const aad = espGcmAAD(esp.spi, esp.sequenceNumber);
-    const { ciphertext, tag } = aesGcmEncrypt(key, nonce, aad, encodePacket(esp.innerPacket));
+    const { ciphertext, tag } = aead.seal(key, nonce, aad, encodePacket(esp.innerPacket));
     esp.ciphertext = bytesToHex(explicitIV) + bytesToHex(ciphertext);
     esp.innerPacket = sealedInner(esp.innerPacket);
     esp.icv = bytesToHex(tag);
     return;
   }
-  const cbc = espCbcCipher(cryptoKeys);
-  if (cbc !== undefined) {
-    const iv = deterministicEspIV(esp.spi, esp.sequenceNumber, cryptoKeys.espEncKey).subarray(0, cbc.ivBytes);
-    const ct = cbc.encrypt(hexToBytes(cryptoKeys.espEncKey), iv, encodePacket(esp.innerPacket));
+  const family = espCbcFamily(cryptoKeys);
+  if (family !== undefined) {
+    const iv = deterministicEspIV(esp.spi, esp.sequenceNumber, cryptoKeys.espEncKey).subarray(0, family.blockSize);
+    const ct = cbcSeal(family, hexToBytes(cryptoKeys.espEncKey), iv, encodePacket(esp.innerPacket));
     esp.ciphertext = bytesToHex(iv) + bytesToHex(ct);
     esp.innerPacket = sealedInner(esp.innerPacket);
   }
@@ -402,22 +408,23 @@ export function sealAndSignEsp(cryptoKeys: SACryptoKeys, esp: ESPPacket): void {
 export function openEsp(cryptoKeys: SACryptoKeys, esp: ESPPacket): IPv4Packet | null {
   if (esp.ciphertext === undefined) return esp.innerPacket;
   try {
-    if (espIsGcm(cryptoKeys.espEncAlgorithm)) {
+    const aead = espAeadFor(cryptoKeys.espEncAlgorithm);
+    if (aead !== undefined) {
       const key = hexToBytes(cryptoKeys.espEncKey);
       const explicitIV = hexToBytes(esp.ciphertext.slice(0, 16));
       const ct = hexToBytes(esp.ciphertext.slice(16));
       const nonce = gcmNonce(cryptoKeys.espEncSalt, explicitIV);
       const aad = espGcmAAD(esp.spi, esp.sequenceNumber);
       const tag = hexToBytes(esp.icv ?? '');
-      const pt = aesGcmDecrypt(key, nonce, aad, ct, tag);
+      const pt = aead.open(key, nonce, aad, ct, tag);
       return pt ? decodePacket(pt) : null;
     }
-    const cbc = espCbcCipher(cryptoKeys);
-    if (cbc === undefined) return null;
-    const ivHex = cbc.ivBytes * 2;
+    const family = espCbcFamily(cryptoKeys);
+    if (family === undefined) return null;
+    const ivHex = family.blockSize * 2;
     const iv = hexToBytes(esp.ciphertext.slice(0, ivHex));
     const ct = hexToBytes(esp.ciphertext.slice(ivHex));
-    return decodePacket(cbc.decrypt(hexToBytes(cryptoKeys.espEncKey), iv, ct));
+    return decodePacket(cbcOpen(family, hexToBytes(cryptoKeys.espEncKey), iv, ct));
   } catch {
     return null;
   }
@@ -4407,8 +4414,8 @@ export class IPSecEngine implements IProtocolEngine {
   // ── Helpers ────────────────────────────────────────────────────
 
   private policiesCompatible(a: ISAKMPPolicy, b: ISAKMPPolicy): boolean {
-    return a.encryption === b.encryption
-      && a.hash === b.hash
+    return canonicalIsakmpWord(a.encryption) === canonicalIsakmpWord(b.encryption)
+      && canonicalIsakmpWord(a.hash) === canonicalIsakmpWord(b.hash)
       && a.auth === b.auth
       && a.group === b.group;
   }
@@ -4743,7 +4750,7 @@ export class IPSecEngine implements IProtocolEngine {
         if (ck.espEncAlgorithm !== 'null') {
           extra.push(`   ESP encryption: ${ck.espEncAlgorithm} (${ck.espEncKeyLength}-bit key)`);
         }
-        if (ck.espAuthAlgorithm !== 'none' && ck.espAuthAlgorithm !== 'aes-gcm') {
+        if (ck.espAuthAlgorithm !== 'none' && !isCombinedModeAuthentication(ck.espAuthAlgorithm)) {
           extra.push(`   ESP authentication: ${ck.espAuthAlgorithm} (${ck.espAuthKeyLength}-bit key)`);
         }
         if (ck.ahAuthAlgorithm !== 'none') {
@@ -5217,7 +5224,7 @@ export class IPSecEngine implements IProtocolEngine {
       if (ck.espEncAlgorithm !== 'null') {
         lines.push(`    ESP encryption: ${ck.espEncAlgorithm} (${ck.espEncKeyLength}-bit key)`);
       }
-      if (ck.espAuthAlgorithm !== 'none' && ck.espAuthAlgorithm !== 'aes-gcm') {
+      if (ck.espAuthAlgorithm !== 'none' && !isCombinedModeAuthentication(ck.espAuthAlgorithm)) {
         lines.push(`    ESP authentication: ${ck.espAuthAlgorithm} (${ck.espAuthKeyLength}-bit key)`);
       }
       if (ck.ahAuthAlgorithm !== 'none') {
