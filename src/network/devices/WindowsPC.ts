@@ -127,7 +127,7 @@ import { runPowerShellShim, createShimState, type PsShimState } from './windows/
 import { PSInterpreter, PSRuntimeError, createClientCmdletOverlay } from '@/powershell/interpreter/PSInterpreter';
 import { NativeCommandNeedsAsync, translateNativeAnswer, nativeNotRecognized, type ReplayAwait } from '@/powershell/nativeAsync';
 import { createWindowsPSProviders } from '@/powershell/providers/WindowsPSProviders';
-import type { VpnConnectionInfo } from '@/powershell/providers/PSProviders';
+import { VpnPhonebook } from './windows/vpnPhonebook';
 import type { WinCommandContext, RouteEntry, TracerouteHop } from './windows/WinCommandExecutor';
 import type { WinFileCommandContext } from './windows/WinFileCommands';
 import { cmdCopy, cmdMove } from './windows/WinCopy';
@@ -605,8 +605,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   readonly networkProfiles: Map<number, string> = new Map();
   readonly firewallProfiles: Map<FirewallProfileName, NetFirewallProfileRow> =
     defaultFirewallProfiles();
-  /** VPN connections: lowercase name → details. */
-  readonly vpnConnections: Map<string, VpnConnectionInfo> = new Map();
+  readonly vpnPhonebook: VpnPhonebook = new VpnPhonebook(this.name);
   /** In-memory registry hive (HKLM / HKCU). */
   readonly registry: PSRegistryProvider = new PSRegistryProvider(
     this.getDeviceType() === 'windows-server' ? WINDOWS_SERVER_PRODUCT_IDENTITY : WINDOWS_CLIENT_PRODUCT_IDENTITY,

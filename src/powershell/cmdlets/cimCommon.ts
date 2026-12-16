@@ -1,4 +1,5 @@
 import type { CmdletContext } from './CmdletContext';
+import type { PSValue } from '@/powershell/runtime/PSEnvironment';
 import { psValueToString } from '@/powershell/runtime/PSExpansion';
 
 export function remoteCimRefusal(ctx: CmdletContext, cmdlet: string): string | null {
@@ -11,4 +12,43 @@ export function remoteCimRefusal(ctx: CmdletContext, cmdlet: string): string | n
 
 export function notInSet(parameter: string, given: string, values: readonly string[]): string {
   return `Cannot validate argument on parameter '${parameter}'. The argument "${given}" does not belong to the set "${values.join(',')}" specified by the ValidateSet attribute. Supply an argument that is in the set and then try the command again.`;
+}
+
+export function fail(ctx: CmdletContext, cmdlet: string, message: string): null {
+  ctx.emitError(`${cmdlet} : ${message}`);
+  return null;
+}
+
+export function missingParameter(ctx: CmdletContext, cmdlet: string, parameter: string): null {
+  return fail(ctx, cmdlet, `Cannot process command because of one or more missing mandatory parameters: ${parameter}.`);
+}
+
+export function asList(raw: PSValue | undefined): string[] | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  return (Array.isArray(raw) ? raw : [raw]).map(psValueToString);
+}
+
+export function asBoolean(raw: PSValue | undefined): boolean | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (typeof raw === 'boolean') return raw;
+  const text = psValueToString(raw).trim().toLowerCase();
+  if (text === 'true' || text === '1') return true;
+  if (text === 'false' || text === '0') return false;
+  return undefined;
+}
+
+export function isSwitch(raw: PSValue | undefined): boolean {
+  return raw === true || (raw !== undefined && raw !== null && raw !== false && asBoolean(raw) === true);
+}
+
+export function choiceOf<T extends string>(
+  ctx: CmdletContext, cmdlet: string, parameter: string, allowed: readonly T[],
+): T | undefined | null {
+  const raw = ctx.named[parameter.toLowerCase()];
+  if (raw === undefined || raw === null) return undefined;
+  const given = psValueToString(raw);
+  const found = allowed.find(value => value.toLowerCase() === given.toLowerCase());
+  if (found !== undefined) return found;
+  fail(ctx, cmdlet, notInSet(parameter, given, allowed));
+  return null;
 }
