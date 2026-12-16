@@ -1464,7 +1464,8 @@ function ipRouteShow(ctx: IpNetworkContext, args: string[], opts: IpOutputOption
       lines.push(`${reseau(route)}dev ${dev(route)}proto kernel scope link${srcStr}${metricStr}${dead}`);
     } else if (route.nextHop) {
       // static via a gateway
-      lines.push(`${reseau(route)}via ${c.inet(`${route.nextHop} `)}dev ${dev(route)}proto static${metricStr}${dead}`);
+      const srcStr = route.srcIp ? ` src ${c.inet(String(route.srcIp))}` : '';
+      lines.push(`${reseau(route)}via ${c.inet(`${route.nextHop} `)}dev ${dev(route)}proto static${srcStr}${metricStr}${dead}`);
     } else {
       // static on-link (dev route, no gateway)
       lines.push(`${reseau(route)}dev ${dev(route)}proto static scope link${metricStr}${dead}`);

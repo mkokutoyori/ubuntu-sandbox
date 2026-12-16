@@ -2292,23 +2292,47 @@ reponse et que la table du commutateur se corrige alors. L'ARP gratuit
 change le DELAI, pas l'issue — et un delai n'est observable que sous une
 horloge que les laboratoires de grappe n'avancent pas aujourd'hui.
 
-### [linux] un poste Linux n'a pas de démon IKE
-La commande `ipsec` lit désormais vraiment `/etc/ipsec.conf` et
-`/etc/ipsec.secrets` — `statusall` rend les connexions du fichier, `up`
-nomme le vrai pair et refuse une connexion inexistante dans les mots de
-strongSwan —, mais aucune SA ne peut s'établir depuis un poste : seuls
-`Router` et le pare-feu construisent un `IPSecEngine`.
-**Mesure** : `ipsec up <conn>` refuse en nommant ce qui manque ; aucune
-trame ne part.
-**Report, et la premisse précédente était FAUSSE** : il ne reste pas à
-« dégager le port étroit », il existe (`IpsecHost`) et un hôte qui n'est
-pas un routeur le remplit déjà — `FirewallAgents.buildFirewallAgents`
-construit un objet conforme et le passe au moteur. Ce qui manque
-vraiment est ailleurs, et c'est plus gros : la réception des datagrammes
-IKE sur 500/4500 côté hôte, et surtout un point d'accroche ESP sur le
-trafic que la machine ÉMET elle-même — un routeur chiffre ce qu'il
-ACHEMINE (`forwardPacket`), un poste chiffrerait ce qu'il produit, et ce
-chemin-là n'a aucun crochet aujourd'hui.
+### [strongswan] `ipsec up` n'imprime pas les lignes de paquets (`generating`, `sending packet`, `parsed`)
+Le demon charon d'un poste Linux negocie reellement (UDP 500/4500, ESP sur
+le fil, IP virtuelle, table 220), et `ipsec up` imprime les lignes d'etat
+que le bus relaie a stroke, portees de strongSwan 5.9.5. Il n'imprime pas
+les lignes DBG1 de paquets (`generating AGGRESSIVE request 0 [ SA KE No ID
+V V V V ]`, `sending packet: from ... (N bytes)`, `received packet`,
+`parsed ... response`) : le moteur IKE partage negocie en UN aller-retour
+d'objets (`offer`/`accept`, XAuth et mode-config compris), pas en
+messages RFC 2409 / RFC 7296, si bien que ces lignes contrediraient ce
+qu'une capture montre.
+**Mesure** : `sudo ipsec up siege` contre un FortiGate dial-up imprime 11
+lignes d'etat ; une capture sur le WAN voit 2 datagrammes IKE.
+**Report** : il faut d'abord decomposer l'IKEv1 du moteur en echanges
+reels (3 messages agressifs, transactions XAuth/mode-config, mode
+rapide), ce qui touche les routeurs et le pare-feu qui le partagent.
+
+### [strongswan] charon n'est qu'initiateur
+Une offre IKE recue sur 500 est ignoree : le moteur ne repond que si une
+carte de chiffrement est appliquee a une interface, et charon n'en pose
+aucune. Une passerelle strongSwan (repondeur, `rightsourceip` et ses
+reserves, `ipsec leases`, PSK agressif cote repondeur refuse par defaut
+— `Aggressive Mode PSK disabled for security reasons`) n'est pas
+construite.
+**Mesure** : un routeur IOS qui initie vers un poste strongSwan en
+`auto=add` n'obtient aucune reponse.
+**Report** : la partie repondeur de `stroke_config`/`ike_cfg` (choix de
+la connexion par adresses et identites) reste a porter.
+
+### [strongswan] verbes de `ipsec` non construits, authentification par certificat et EAP
+`listalgs`, `listpubkeys`, `listcerts` et les autres `list*`, `listplugins`,
+`listcounters`, `resetcounters`, `leases`, `down-srcip`, `stroke`,
+`scepclient` et `pki` repondent « unknown command » alors que le vrai
+script les connait. Une connexion `leftauth=pubkey` (le defaut d'`authby`)
+s'arrete sur `no private key found for '...'` : `leftcert`/`rightcert`
+et `/etc/ipsec.d/private` ne sont pas lus. `leftauth=eap-*` (IKEv2) n'est
+pas negocie. `keyingtries=%forever` est borne a trois essais, faute de
+quoi `ipsec up` ne rendrait jamais la main.
+**Mesure** : `sudo ipsec listalgs` repond `/usr/sbin/ipsec: unknown
+command`, sortie 2.
+**Report** : chacun demande sa brique (inventaire d'algorithmes du
+moteur, magasin de certificats de charon, EAP dans l'IKEv2 du moteur).
 
 ### [identite] `diagnose firewall auth list` ne rend pas la ligne `flag(...)`
 Une vraie machine ecrit `flag(10): auth` ou `flag(30): radius idle` — un

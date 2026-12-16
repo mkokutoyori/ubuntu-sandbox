@@ -104,6 +104,7 @@ describe('toutes les vues nomment le meme noyau', () => {
 
   it('strongSwan, qui annonce le noyau sous lequel il tourne', async () => {
     const pc = poste();
+    await pc.executeCommand('sudo apt install -y strongswan');
 
     expect(await pc.executeCommand('ipsec version')).toContain(`/K${await noyau(pc)}`);
   });

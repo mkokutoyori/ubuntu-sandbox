@@ -1892,11 +1892,13 @@ export class IPSecEngine implements IProtocolEngine {
 
   /** ISAKMP on UDP 500 — DPD R-U-THERE/ACK notifies (RFC 3706). */
   handleIkeUdp(_inPort: string, ipPkt: IPv4Packet, udp: UDPPacket): void {
+    this.handleIkeDatagram(ipPkt.sourceIP.toString(), ipPkt.destinationIP.toString(), udp.payload);
+  }
+
+  handleIkeDatagram(srcIp: string, destinationIp: string, payload: unknown): void {
     if (!this.ikeEnabled) return;
-    const payload = udp.payload;
-    const srcIp = ipPkt.sourceIP.toString();
     if (isIkeMessage(payload)) {
-      this.handleIkeMessage(srcIp, ipPkt.destinationIP.toString(), payload);
+      this.handleIkeMessage(srcIp, destinationIp, payload);
       return;
     }
     if (isGdoiMessage(payload)) {
@@ -5310,8 +5312,23 @@ export class IPSecEngine implements IProtocolEngine {
     this.configRequests.set(peerIP, request);
   }
 
+  forgetConfigRequestFor(peerIP: string): void {
+    this.configRequests.delete(peerIP);
+    this.configReplies.delete(peerIP);
+  }
+
   configReplyFor(peerIP: string): IkeConfigReply | undefined {
     return this.configReplies.get(peerIP);
+  }
+
+  ikeSAFor(peerIP: string): Readonly<IKE_SA> | undefined {
+    const sa = this.ikeSADB.get(peerIP);
+    return sa === undefined || sa.failureReason !== undefined ? undefined : sa;
+  }
+
+  ikev2SAFor(peerIP: string): Readonly<IKEv2_SA> | undefined {
+    const sa = this.ikev2SADB.get(peerIP);
+    return sa?.status === 'READY' ? sa : undefined;
   }
 
   hasIkeSA(peerIP: string): boolean {

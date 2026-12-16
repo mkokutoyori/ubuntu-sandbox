@@ -179,6 +179,7 @@ import {
 } from '../dhcpv6/DHCPv6Packet';
 import { verifyReconfigure } from '../dhcpv6/Dhcpv6Reconfigure';
 import { IP_PROTO_GRE } from '../gre/types';
+import { IP_PROTO_ESP } from '../core/types';
 import { IP_PROTO_IGMP } from '../igmp/types';
 import { IgmpHostAgent } from '../igmp/IgmpHostAgent';
 import { LldpAgent } from '../lldp/LldpAgent';
@@ -285,6 +286,7 @@ interface LoopbackLeg<P extends IPv4Packet | IPv6Packet> {
 interface OriginRoute {
   readonly iface: string;
   readonly nextHopIP: IPAddress;
+  readonly source?: IPAddress | null;
 }
 
 type NeighbourResolver = (route: OriginRoute) => Promise<MACAddress | null>;
@@ -523,6 +525,7 @@ export interface HostRouteEntry {
    * the flag as a trailing `linkdown`.
    */
   linkdown?: boolean;
+  preferredSource?: IPAddress;
 }
 
 /** A policy-routing rule (`ip rule`): selects which table a lookup uses. */
@@ -2365,6 +2368,7 @@ export abstract class EndHost extends Equipment {
 
   addStaticRouteToTable(
     tableId: number, network: IPAddress, mask: SubnetMask, nextHop: IPAddress, metric: number = 100,
+    preferredSource?: IPAddress,
   ): boolean {
     if (tableId === 254) return this.addStaticRoute(network, mask, nextHop, metric);
     let gwIface = '';
@@ -2376,6 +2380,7 @@ export abstract class EndHost extends Equipment {
     if (!gwIface) return false;
     this.tableArray(tableId).push({
       network, mask, nextHop, iface: gwIface, type: 'static', metric, table: tableId,
+      ...(preferredSource === undefined ? {} : { preferredSource }),
     });
     return true;
   }
@@ -2431,8 +2436,18 @@ export abstract class EndHost extends Equipment {
   resolveRouteFromTable(
     targetIP: IPAddress, fromIP: IPAddress | null,
   ): { iface: string; nextHopIP: IPAddress; table: number } | null {
+    const found = this.routeByRules(targetIP, fromIP);
+    if (found === null) return null;
+    const nextHopIP = this.redirectedNextHop(targetIP, found.route) ?? found.route.nextHop ?? targetIP;
+    return { iface: found.route.iface, nextHopIP, table: found.table };
+  }
+
+  private routeByRules(
+    targetIP: IPAddress, fromIP: IPAddress | null, iface?: string,
+  ): { route: HostRouteEntry; table: number } | null {
     const destInt = targetIP.toUint32();
     for (const rule of this.policyRules) {
+      if (rule.fwmark !== undefined) continue;
       if (rule.fromNetwork && rule.fromMask) {
         if (!fromIP || !fromIP.networkAddress(rule.fromMask).equals(rule.fromNetwork.networkAddress(rule.fromMask))) {
           continue;
@@ -2441,10 +2456,9 @@ export abstract class EndHost extends Equipment {
       if (rule.toNetwork && rule.toMask) {
         if (!targetIP.networkAddress(rule.toMask).equals(rule.toNetwork.networkAddress(rule.toMask))) continue;
       }
-      const best = pickBestRouteInTable(destInt, this.getRoutingTableFor(rule.table));
-      if (!best) continue;
-      const nextHopIP = this.redirectedNextHop(targetIP, best) ?? best.nextHop ?? targetIP;
-      return { iface: best.iface, nextHopIP, table: rule.table };
+      const table = this.getRoutingTableFor(rule.table).filter((route) => iface === undefined || route.iface === iface);
+      const best = pickBestRouteInTable(destInt, table);
+      if (best) return { route: best, table: rule.table };
     }
     return null;
   }
@@ -3078,6 +3092,8 @@ export abstract class EndHost extends Equipment {
     } else if (ipPkt.protocol === IP_PROTO_GRE && this.greAgent) {
       const inner = this.greAgent.handleIp(portName, ipPkt.sourceIP, ipPkt);
       if (inner) this.handleIPv4(portName, inner, srcMac);
+    } else if (ipPkt.protocol === IP_PROTO_ESP && this.deliverEsp(portName, ipPkt, srcMac)) {
+      return;
     } else {
       this.protocolCounters.ipInUnknownProtos++;
       if (mayGenerateICMPError(ipPkt) && !groupAddressed) {
@@ -3200,7 +3216,7 @@ export abstract class EndHost extends Equipment {
    */
   public sourceAddressFor(destination: IPAddress): IPAddress | null {
     if (requiresNamedInterface(destination)) return null;
-    return this.resolveRoute(destination)?.port.getIPAddress() ?? null;
+    return this.resolveRoute(destination)?.source ?? null;
   }
 
   public sendIpv4Packet(request: Ipv4SendRequest): boolean {
@@ -3219,7 +3235,7 @@ export abstract class EndHost extends Equipment {
       this.protocolCounters.ipOutNoRoutes++;
       return false;
     }
-    const source = request.source ?? route.port.getIPAddress();
+    const source = request.source ?? route.source;
     if (!source) return false;
 
     return this.dispatchOrigination(this.originate(
@@ -3302,11 +3318,34 @@ export abstract class EndHost extends Equipment {
     return out;
   }
 
+  protected xfrmOutput(_packet: IPv4Packet): IPv4Packet[] | null {
+    return null;
+  }
+
+  protected xfrmInput(_packet: IPv4Packet): IPv4Packet | null | undefined {
+    return undefined;
+  }
+
+  private deliverEsp(portName: string, packet: IPv4Packet, srcMac?: string): boolean {
+    const inner = this.xfrmInput(packet);
+    if (inner === undefined) return false;
+    if (inner !== null) this.handleIPv4(portName, inner, srcMac);
+    return true;
+  }
+
   public sendIpv4FrameArpAware(outPortName: string, ipPkt: IPv4Packet, nextHopIP: IPAddress): void {
     const port = this.getPort(outPortName);
     if (!port) return;
     const leaving = this.natLocalPostRouting(outPortName, ipPkt);
     if (leaving === null) return;
+    const sealed = this.xfrmOutput(leaving);
+    if (sealed !== null) {
+      for (const outer of sealed) {
+        const route = this.resolveRoute(outer.destinationIP);
+        if (route) this.sendIpv4FrameArpAware(route.iface, outer, route.nextHopIP);
+      }
+      return;
+    }
     const packets = this.fragmentsForEgress(leaving, port.getMTU());
     if (!packets) return;
     for (const packet of packets) this.sendIpv4DatagramArpAware(outPortName, port, packet, nextHopIP);
@@ -5108,7 +5147,7 @@ export abstract class EndHost extends Equipment {
   ): Promise<PingResult> {
     const port = this.ports.get(route.iface);
     if (!port) throw new Error('Port not found');
-    const myIP = opts?.socket?.sourceIp ?? port.getIPAddress();
+    const myIP = opts?.socket?.sourceIp ?? route.source ?? port.getIPAddress();
     if (!myIP) throw new Error('No IP configured');
 
     // No carrier means the kernel fails the send outright with EHOSTUNREACH
@@ -5205,8 +5244,10 @@ export abstract class EndHost extends Equipment {
     return undefined;
   }
 
-  private echoRefusal(port: Port, target: IPAddress, ttl: number | undefined, opts?: EchoOptions): LocalSocketError | null {
-    const { packet } = this.echoPacket(0, opts?.socket?.sourceIp ?? port.getIPAddress() ?? target, target, 0, ttl, opts);
+  private echoRefusal(
+    port: Port, target: IPAddress, ttl: number | undefined, opts?: EchoOptions, source?: IPAddress | null,
+  ): LocalSocketError | null {
+    const { packet } = this.echoPacket(0, opts?.socket?.sourceIp ?? source ?? port.getIPAddress() ?? target, target, 0, ttl, opts);
     return ipv4SendRefusal(packet.totalLength, this.pathMtuTo(target, port.getMTU()), (packet.flags & IPV4_FLAG_DF) !== 0);
   }
 
@@ -5403,8 +5444,8 @@ export abstract class EndHost extends Equipment {
    */
   protected resolveRoute(
     targetIP: IPAddress, iface?: string,
-  ): { port: Port; iface: string; nextHopIP: IPAddress } | null {
-    const bestRoute = this.bestHostRoute(targetIP, iface);
+  ): { port: Port; iface: string; nextHopIP: IPAddress; source: IPAddress | null } | null {
+    const bestRoute = this.routeByRules(targetIP, null, iface)?.route ?? null;
     if (!bestRoute) return null;
 
     const port = this.ports.get(bestRoute.iface);
@@ -5412,7 +5453,7 @@ export abstract class EndHost extends Equipment {
 
     const nextHopIP = this.redirectedNextHop(targetIP, bestRoute) ?? bestRoute.nextHop ?? targetIP;
 
-    return { port, iface: bestRoute.iface, nextHopIP };
+    return { port, iface: bestRoute.iface, nextHopIP, source: bestRoute.preferredSource ?? port.getIPAddress() };
   }
 
   private bestHostRoute(targetIP: IPAddress, iface?: string): HostRouteEntry | null {
@@ -5474,7 +5515,7 @@ export abstract class EndHost extends Equipment {
       return []; // Empty = unreachable, caller formats the error
     }
 
-    const refusal = this.echoRefusal(route.port, targetIP, ttl, opts);
+    const refusal = this.echoRefusal(route.port, targetIP, ttl, opts, route.source);
     if (refusal !== null) {
       return this.pingEach(count, firstSeq, opts?.pauseAfterErrorReplyMs, async () => { throw new LocalSendError(refusal); });
     }
@@ -5580,7 +5621,7 @@ export abstract class EndHost extends Equipment {
     const route = this.traceRouteFor(targetIP, socket);
     if (route === null || !route.port.getIsUp()) return null;
     return {
-      source: socket.sourceIp ?? route.port.getIPAddress() ?? null,
+      source: socket.sourceIp ?? route.source,
       iface: route.iface,
       mtu: this.pathMtuTo(targetIP, route.port.getMTU()),
       mtuLocked: this.routeException(targetIP)?.locked ?? false,
@@ -5600,7 +5641,7 @@ export abstract class EndHost extends Equipment {
   getEgressFor(targetIP: IPAddress): { sourceIp: IPAddress; interfaceName: string; nextHopIP: IPAddress } | null {
     const route = this.resolveRoute(targetIP);
     if (!route) return null;
-    const sourceIp = route.port.getIPAddress();
+    const sourceIp = route.source;
     if (!sourceIp) return null;
     return { sourceIp, interfaceName: route.port.getName(), nextHopIP: route.nextHopIP };
   }
@@ -5613,11 +5654,11 @@ export abstract class EndHost extends Equipment {
     }
     const route = this.resolveRoute(targetIP);
     if (!route) return { success: false, rttMs: 0, ttl: 0 };
-    const myIP = route.port.getIPAddress();
+    const myIP = route.source;
     if (!myIP) return { success: false, rttMs: 0, ttl: 0 };
 
     const echoOptions: EchoOptions = { dataSize: opts?.dataSize, df: opts?.df };
-    const localError = this.echoRefusal(route.port, targetIP, opts?.ttl, echoOptions);
+    const localError = this.echoRefusal(route.port, targetIP, opts?.ttl, echoOptions, route.source);
     if (localError !== null) return { success: false, rttMs: 0, ttl: 0, localError };
 
     const seq = 1;
@@ -6143,7 +6184,7 @@ export abstract class EndHost extends Equipment {
 
   private traceRouteFor(
     targetIP: IPAddress, socket: TraceSocketOptions,
-  ): { port: Port; iface: string; nextHopIP: IPAddress } | null {
+  ): { port: Port; iface: string; nextHopIP: IPAddress; source: IPAddress | null } | null {
     const route = this.resolveRoute(targetIP, socket.iface);
     if (route === null || !socket.direct) return route;
     const onLink = [...this.ports.values()].find((port) => {
@@ -6153,7 +6194,7 @@ export abstract class EndHost extends Equipment {
       return address !== null && address !== undefined && mask !== null && mask !== undefined
         && address.networkAddress(mask).equals(targetIP.networkAddress(mask));
     });
-    return onLink === undefined ? null : { port: onLink, iface: onLink.getName(), nextHopIP: targetIP };
+    return onLink === undefined ? null : { port: onLink, iface: onLink.getName(), nextHopIP: targetIP, source: onLink.getIPAddress() };
   }
 
   protected async executeTraceroute(
@@ -6181,7 +6222,7 @@ export abstract class EndHost extends Equipment {
     if (!route) return [];
 
     const portName = route.port.getName();
-    const myIP = socket.sourceIp ?? route.port.getIPAddress()!;
+    const myIP = socket.sourceIp ?? route.source!;
 
     try {
       await this.resolveARP(portName, route.nextHopIP, timeoutMs);

@@ -1,193 +1,184 @@
 import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
-import {
-  parseIpsecConf, parseIpsecSecrets, secretFor, ikeVersionOf, authClassOf,
-  type IpsecConn,
-} from '../../ipsec/IpsecConf';
 
 const UNIT = 'strongswan-starter';
-const CONF_PATH = '/etc/ipsec.conf';
-const SECRETS_PATH = '/etc/ipsec.secrets';
-const VERSION = '5.9.8';
+const VERSION = '5.9.5';
+const STARTER_PID = '/var/run/starter.charon.pid';
+const STROKE_SOCKET = 'unix:///var/run/charon.ctl';
+const LSB_RC_NOT_ALLOWED = 4;
+const LSB_RC_NOT_RUNNING = 7;
+const STROKE_FAILURE = 255;
 
-function conns(ctx: LinuxCommandContext): IpsecConn[] {
-  const text = ctx.executor.vfs.readFile(CONF_PATH);
-  if (text === undefined || text === null) return [];
-  return [...parseIpsecConf(text).conns];
+interface IpsecResult {
+  readonly output: string;
+  readonly stderr?: string;
+  readonly exitCode: number;
 }
 
-function findConn(ctx: LinuxCommandContext, name: string): IpsecConn | undefined {
-  return conns(ctx).find(c => c.name === name);
+const USAGE_BANNER = [
+  'ipsec command [arguments]',
+  '',
+  'Use --help for a list of commands, or refer to the ipsec(8) man page.',
+  'See <http://www.strongswan.org> for more general information.',
+].join('\n');
+
+const HELP = [
+  'ipsec command [arguments]',
+  '',
+  'Commands:',
+  '\tstart|restart [arguments]',
+  '\tupdate|reload|stop',
+  '\tup|down|route|unroute <connectionname>',
+  '\tdown-srcip <start> [<end>]',
+  '\tstatus|statusall [<connectionname>]',
+  '\tlistalgs|listpubkeys|listcerts [--utc]',
+  '\tlistcacerts|listaacerts|listocspcerts [--utc]',
+  '\tlistacerts|listgroups|listcainfos [--utc]',
+  '\tlistcrls|listocsp|listplugins|listall [--utc]',
+  '\tlistcounters|resetcounters [name]',
+  '\tleases [<poolname> [<address>]]',
+  '\trereadsecrets|rereadcacerts|rereadaacerts',
+  '\trereadocspcerts|rereadacerts|rereadcrls|rereadall',
+  '\tpurgecerts|purgecrls|purgeike|purgeocsp',
+  '\tscepclient|pki',
+  '\tstroke',
+  '\tversion',
+  '',
+  'Refer to the ipsec(8) man page for details.',
+  'Some commands have their own man pages, e.g. pki(1) or scepclient(8).',
+].join('\n');
+
+function result(output: string, exitCode: number, stderr?: string): IpsecResult {
+  return stderr === undefined ? { output, exitCode } : { output, stderr, exitCode };
 }
 
-function endpoint(conn: IpsecConn, side: 'left' | 'right'): string {
-  return conn.settings.get(side) ?? '%any';
+function versionCode(ctx: LinuxCommandContext): string {
+  return `U${VERSION}/K${ctx.executor.identity.kernel.release}`;
 }
 
-function selectors(conn: IpsecConn, side: 'left' | 'right'): string {
-  return conn.settings.get(`${side}subnet`) ?? `${endpoint(conn, side)}/32`;
+function starterRunning(ctx: LinuxCommandContext): boolean {
+  return ctx.executor.serviceMgr.isActive(UNIT);
 }
 
-function pad12(name: string): string {
-  return name.length >= 12 ? name : ' '.repeat(12 - name.length) + name;
+function isRoot(ctx: LinuxCommandContext): boolean {
+  return ctx.executor.userMgr.currentUid === 0;
 }
 
-function identityOf(conn: IpsecConn, side: 'left' | 'right'): string {
-  return conn.settings.get(`${side}id`) ?? endpoint(conn, side);
+function strokeRefused(): IpsecResult {
+  return result('', STROKE_FAILURE, `failed to connect to stroke socket '${STROKE_SOCKET}'`);
 }
 
-function connectionLines(conn: IpsecConn): string[] {
-  const head = `${pad12(conn.name)}:  ${endpoint(conn, 'left')}...${endpoint(conn, 'right')}`
-    + `  ${ikeVersionOf(conn)}`;
-  const mode = (conn.settings.get('type') ?? 'tunnel').toUpperCase();
-  return [
-    head,
-    `${pad12(conn.name)}:   local:  [${identityOf(conn, 'left')}] uses ${authClassOf(conn, 'left')} authentication`,
-    `${pad12(conn.name)}:   remote: [${identityOf(conn, 'right')}] uses ${authClassOf(conn, 'right')} authentication`,
-    `${pad12(conn.name)}:   child:  ${selectors(conn, 'left')} === ${selectors(conn, 'right')} ${mode}`,
-  ];
-}
-
-function listeningAddresses(ctx: LinuxCommandContext): string[] {
-  const out: string[] = [];
-  for (const [, port] of ctx.net.getPorts()) {
-    const ip = port.getIPAddress()?.toString();
-    if (ip && ip !== '127.0.0.1') out.push(ip);
+function start(ctx: LinuxCommandContext): IpsecResult {
+  if (!isRoot(ctx)) return result('', LSB_RC_NOT_ALLOWED, 'permission denied (must be superuser)');
+  const banner = `Starting strongSwan ${VERSION} IPsec [starter]...`;
+  if (starterRunning(ctx)) {
+    return result('', 0, `${banner}\nstarter is already running (${STARTER_PID} exists) -- no fork done`);
   }
-  return out;
+  const started = ctx.executor.serviceMgr.start(UNIT);
+  if (!started.ok) return result('', 1, started.error ?? banner);
+  return result('', 0, banner);
 }
 
-const NO_NEGOTIATION =
-  'ipsec: this build has no IKE daemon on a Linux host — the configuration is read '
-  + 'and checked, but no SA can be established from here';
+function stop(ctx: LinuxCommandContext): IpsecResult {
+  if (!starterRunning(ctx)) return result('', 0, 'Stopping strongSwan IPsec failed: starter is not running');
+  if (isRoot(ctx)) ctx.executor.serviceMgr.stop(UNIT);
+  return result('', 0, 'Stopping strongSwan IPsec...');
+}
+
+async function connectionVerb(ctx: LinuxCommandContext, verb: 'up' | 'down', args: string[]): Promise<IpsecResult> {
+  if (args.length !== 1) return result(`Usage: ipsec ${verb} <connection name>`, 2);
+  const charon = ctx.charon;
+  if (charon === undefined || !charon.running) return result('', LSB_RC_NOT_RUNNING);
+  if (!isRoot(ctx)) return strokeRefused();
+  if (verb === 'down') return result(charon.down(args[0]).join('\n'), 0);
+  const peerName = charon.peerNameOf(args[0]);
+  const resolvedPeer = peerName === null ? undefined : await ctx.net.resolveHostname(peerName);
+  return result(charon.up(args[0], resolvedPeer).lines.join('\n'), 0);
+}
+
+function trapVerb(ctx: LinuxCommandContext, verb: 'route' | 'unroute', args: string[]): IpsecResult {
+  if (args.length !== 1) return result(`Usage: ipsec ${verb} <connection name>`, 2);
+  const charon = ctx.charon;
+  if (charon === undefined || !charon.running) return result('', LSB_RC_NOT_RUNNING);
+  if (!isRoot(ctx)) return strokeRefused();
+  return result((verb === 'route' ? charon.route(args[0]) : charon.unroute(args[0])).join('\n'), 0);
+}
+
+function statusVerb(ctx: LinuxCommandContext, all: boolean, args: string[]): IpsecResult {
+  const charon = ctx.charon;
+  const exitCode = starterRunning(ctx) ? 0 : 3;
+  if (charon === undefined || !charon.running) return result('', exitCode);
+  if (!isRoot(ctx)) return { ...strokeRefused(), exitCode };
+  return result(charon.status(all, args[0]), exitCode);
+}
+
+function signalStarter(ctx: LinuxCommandContext, action: 'Reloading' | 'Updating'): IpsecResult {
+  if (!starterRunning(ctx)) return result('', LSB_RC_NOT_RUNNING, `${action} strongSwan IPsec failed: starter is not running`);
+  return result('', 0, `${action} strongSwan IPsec configuration...`);
+}
 
 export const ipsecCommand: LinuxCommand = {
   name: 'ipsec',
   package: 'strongswan',
   needsNetworkContext: true,
   binaryPath: '/usr/sbin/ipsec',
-  usage: 'ipsec <command> [arguments]',
+  usage: 'ipsec command [arguments]',
   run(ctx: LinuxCommandContext, argv: string[]): string {
     return ipsecCommand.runWithStatus!(ctx, argv) as unknown as string;
   },
   runWithStatus(ctx: LinuxCommandContext, argv: string[]) {
-    const mgr = ctx.executor.serviceMgr;
     const verb = argv[0] ?? '';
-
-    if (!verb) {
-      return Promise.resolve({
-        output: [
-          'Usage: ipsec <command> [arguments]',
-          '',
-          'Commands:',
-          '  start        start the IPsec subsystem',
-          '  stop         stop the IPsec subsystem',
-          '  restart      restart the IPsec subsystem',
-          '  status       show IPsec status',
-          '  statusall    show detailed IPsec status',
-          '  up <conn>    bring up a connection',
-          '  down <conn>  tear down a connection',
-          '  reload       reload configuration',
-          '  version      show strongSwan version',
-        ].join('\n'),
-        exitCode: 0,
-      });
-    }
-
-    const running = () => mgr.isActive(UNIT);
-    const notRunning = { output: 'IPsec is not running', exitCode: 1 };
-    const failed = (r: { error?: string }) =>
-      ({ output: r.error ?? 'ipsec: failed to start', exitCode: 1 });
-
+    const args = argv.slice(1);
+    const answer = (value: IpsecResult) => Promise.resolve(value);
     switch (verb) {
-      case 'start': {
-        const r = mgr.start(UNIT);
-        if (!r.ok) return Promise.resolve(failed(r));
-        return Promise.resolve({
-          output: `Starting strongSwan ${VERSION} IPsec [starter]...`, exitCode: 0,
-        });
-      }
-      case 'stop':
-        mgr.stop(UNIT);
-        return Promise.resolve({ output: 'Stopping strongSwan IPsec...', exitCode: 0 });
-      case 'restart': {
-        const r = running() ? mgr.restart(UNIT) : mgr.start(UNIT);
-        if (!r.ok) return Promise.resolve(failed(r));
-        return Promise.resolve({
-          output: `Stopping strongSwan IPsec...\nStarting strongSwan ${VERSION} IPsec [starter]...`,
-          exitCode: 0,
-        });
-      }
-      case 'reload':
-        if (!running()) return Promise.resolve(notRunning);
-        return Promise.resolve({
-          output: 'Reloading strongSwan IPsec configuration...', exitCode: 0,
-        });
+      case '': return answer(result(USAGE_BANNER, 0));
+      case '--help': return answer(result(HELP, 0));
+      case '--versioncode': return answer(result(versionCode(ctx), 0));
+      case '--directory': return answer(result('/usr/lib/ipsec', 0));
+      case '--confdir': return answer(result('/etc', 0));
+      case '--piddir': return answer(result('/var/run', 0));
       case 'version':
-        return Promise.resolve({
-          output: `Linux strongSwan U${VERSION}/K${ctx.executor.identity.kernel.release}\n`
-            + 'University of Applied Sciences Rapperswil, Switzerland',
-          exitCode: 0,
-        });
-      case 'status':
-        if (!running()) return Promise.resolve(notRunning);
-        return Promise.resolve({
-          output: 'Security Associations (0 up, 0 connecting):\n  none', exitCode: 0,
-        });
-      case 'statusall': {
-        if (!running()) return Promise.resolve(notRunning);
-        const lines = [
-          `Status of IKE charon daemon (strongSwan ${VERSION}, Linux ${ctx.executor.identity.kernel.release}, ${ctx.executor.identity.kernel.machine}):`,
-          '  uptime: 0 seconds, since now',
-          '  worker threads: 16 of 16 idle, 5/0/0/0 working, job queue: 0/0/0/0',
-          '  loaded plugins: charon aes sha2 sha1 md5 hmac pem x509 kernel-netlink',
-        ];
-        const addresses = listeningAddresses(ctx);
-        if (addresses.length > 0) {
-          lines.push('Listening IP addresses:');
-          for (const address of addresses) lines.push(`  ${address}`);
-        }
-        const loaded = conns(ctx);
-        if (loaded.length > 0) {
-          lines.push('Connections:');
-          for (const conn of loaded) lines.push(...connectionLines(conn));
-        }
-        lines.push('Security Associations (0 up, 0 connecting):', '  none');
-        return Promise.resolve({ output: lines.join('\n'), exitCode: 0 });
+      case '--version':
+        return answer(result([
+          `${ctx.executor.identity.kernel.sysname} strongSwan ${versionCode(ctx)}`,
+          'University of Applied Sciences Rapperswil, Switzerland',
+          "See 'ipsec --copyright' for copyright information.",
+        ].join('\n'), 0));
+      case 'start': return answer(start(ctx));
+      case 'stop': return answer(stop(ctx));
+      case 'restart': {
+        const stopped = stop(ctx);
+        const started = start(ctx);
+        return answer(result('', started.exitCode, [stopped.stderr, started.stderr].filter(Boolean).join('\n')));
       }
-      case 'up': {
-        if (!running()) return Promise.resolve(notRunning);
-        const name = argv[1] ?? '';
-        if (!name) return Promise.resolve({ output: 'Usage: ipsec up <connection-name>', exitCode: 1 });
-        const conn = findConn(ctx, name);
-        if (!conn) {
-          return Promise.resolve({ output: `no config named '${name}'`, exitCode: 1 });
-        }
-        const secretsText = ctx.executor.vfs.readFile(SECRETS_PATH) ?? '';
-        const psk = secretFor(
-          parseIpsecSecrets(secretsText), endpoint(conn, 'left'), endpoint(conn, 'right'));
-        const head = `initiating IKE_SA ${name}[1] to ${endpoint(conn, 'right')}`;
-        if (authClassOf(conn, 'left') === 'pre-shared key' && !psk) {
-          return Promise.resolve({
-            output: '',
-            stderr: `${head}\nno shared key found for '${endpoint(conn, 'left')}'`
-              + ` - '${endpoint(conn, 'right')}'`,
-            exitCode: 1,
-          });
-        }
-        return Promise.resolve({ output: '', stderr: `${head}\n${NO_NEGOTIATION}`, exitCode: 1 });
+      case 'reload': return answer(signalStarter(ctx, 'Reloading'));
+      case 'rereadsecrets':
+      case 'rereadcacerts':
+      case 'rereadaacerts':
+      case 'rereadocspcerts':
+      case 'rereadacerts':
+      case 'rereadcrls':
+      case 'rereadall':
+      case 'secrets':
+      case 'purgeike':
+      case 'purgecrls':
+      case 'purgecerts':
+      case 'purgeocsp': {
+        const charon = ctx.charon;
+        if (charon === undefined || !charon.running) return answer(result('', LSB_RC_NOT_RUNNING));
+        return answer(isRoot(ctx) ? result('', 0) : strokeRefused());
       }
-      case 'down': {
-        if (!running()) return Promise.resolve(notRunning);
-        const name = argv[1] ?? '';
-        if (!name) return Promise.resolve({ output: 'Usage: ipsec down <connection-name>', exitCode: 1 });
-        if (!findConn(ctx, name)) {
-          return Promise.resolve({ output: `no config named '${name}'`, exitCode: 1 });
-        }
-        return Promise.resolve({ output: '', exitCode: 0 });
-      }
+      case 'update': return answer(signalStarter(ctx, 'Updating'));
+      case 'up':
+      case 'down':
+        return connectionVerb(ctx, verb, args);
+      case 'route':
+      case 'unroute':
+        return answer(trapVerb(ctx, verb, args));
+      case 'status': return answer(statusVerb(ctx, false, args));
+      case 'statusall': return answer(statusVerb(ctx, true, args));
       default:
-        return Promise.resolve({ output: `unknown command: ${verb}`, exitCode: 1 });
+        return answer(result('', 2, `/usr/sbin/ipsec: unknown command \`${verb}' (\`ipsec --help' for list)`));
     }
   },
 };

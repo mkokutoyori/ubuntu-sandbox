@@ -18,6 +18,7 @@
 
 import { NGINX_VERSION } from '../http/nginx/NginxFiles';
 import { commandsOfPackage } from '../commands/LinuxCommandPackages';
+import { STRONGSWAN_PACKAGE_FILES } from '../ipsec/StrongswanPackageFiles';
 import { LIBSASL2_MODULES_GSSAPI_PLUGINS, pluginFilePaths } from '../../../ldap/openldap/sasl/saslFiles';
 
 export interface PackageEntry {
@@ -153,7 +154,9 @@ const CATALOGUE: readonly PackageEntry[] = [
   { name: 'sshpass', version: '1.09-1', arch: 'amd64',
     summary: 'Non-interactive ssh password authentication', },
   { name: 'strongswan', version: '5.9.5-2ubuntu2', arch: 'amd64',
-    summary: 'IPsec VPN solution', },
+    summary: 'IPsec VPN solution', units: ['strongswan-starter'],
+    files: STRONGSWAN_PACKAGE_FILES.map(([path]) => path),
+    programFiles: ['/usr/sbin/ipsec', '/usr/lib/ipsec/starter', '/usr/lib/ipsec/stroke', '/usr/lib/ipsec/charon'] },
   { name: 'sudo', version: '1.9.9-1ubuntu2.4', arch: 'amd64',
     summary: 'Provide limited super user privileges to specific users', },
   { name: 'systemd', version: '249.11-0ubuntu3', arch: 'amd64',

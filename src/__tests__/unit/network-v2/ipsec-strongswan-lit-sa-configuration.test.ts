@@ -18,6 +18,20 @@
  * l'alignement `%12s:` des blocs `Connections:`, et
  * `Security Associations (%u up, %u connecting):`.
  *
+ * Revu quand le demon est devenu REEL (charon porte un moteur IKE, voir
+ * probe-strongswan-dial-up-fortigate) : `ipsec up` vers un pair absent
+ * reessaie puis abandonne dans les mots de `task_manager_v1/v2.c`, au lieu
+ * de l'ancien « no IKE daemon » ; le secret n'est cherche qu'a la reponse
+ * du pair (phase1.c), donc un pair muet ne fait jamais nommer le secret ;
+ * `Connections:` est imprime sans condition (`stroke_list.c`), et une
+ * connexion sans `auto=` n'est pas chargee (`auto=ignore` par defaut,
+ * confread.c). strongSwan est un paquet que chaque poste installe. Le
+ * fichier etait ecrit par `printf` sans echapper `%` : `%default` devenait
+ * `0efault` et `%any` une conversion flottante, si bien que « IKEv2 »
+ * n'etait trouve que parce que l'ancien code supposait IKEv2 par defaut ;
+ * le `%` est desormais double. Supprimer le binaire rend la commande
+ * introuvable, comme pour tout binaire d'un paquet.
+ *
  * Discrimine en retirant l'enregistrement de la commande et l'ancien
  * `case 'ipsec'` : 7 des 13 cas tombent. Les 6 qui passent des deux
  * cotes sont nommes ici — les 4 cas du seul lecteur `IpsecConf.ts`,
@@ -53,16 +67,18 @@ const CONF = [
   '    left=10.0.0.1',
   '    right=%any',
   '    keyexchange=ikev1',
+  '    auto=add',
 ].join('\n');
 
 async function poste(options: { conf?: string; secrets?: string } = {}): Promise<LinuxPC> {
   const pc = new LinuxPC('linux-pc', 'poste', 0, 0);
   pc.getPorts()[0].configureIP(new IPAddress('10.0.0.1'), new SubnetMask('255.255.255.0'));
+  await pc.executeCommand('sudo apt install -y strongswan');
   if (options.conf !== undefined) {
-    await pc.executeCommand(`printf '${options.conf}\n' | sudo tee /etc/ipsec.conf`);
+    await pc.executeCommand(`printf '${options.conf.replace(/%/g, '%%')}\n' | sudo tee /etc/ipsec.conf`);
   }
   if (options.secrets !== undefined) {
-    await pc.executeCommand(`printf '${options.secrets}\n' | sudo tee /etc/ipsec.secrets`);
+    await pc.executeCommand(`printf '${options.secrets.replace(/%/g, '%%')}\n' | sudo tee /etc/ipsec.secrets`);
   }
   await pc.executeCommand('sudo ipsec start');
   return pc;
@@ -119,7 +135,7 @@ describe('les vues rendent ce que le fichier dit', () => {
   it('TEMOIN — sans fichier, aucune connexion n est listee', async () => {
     const pc = await poste();
     const sortie = await pc.executeCommand('sudo ipsec statusall');
-    expect(sortie).not.toContain('Connections:');
+    expect(sortie).toContain('Connections:\nSecurity Associations');
     expect(sortie).toContain('Security Associations (0 up, 0 connecting):');
   });
 
@@ -142,25 +158,27 @@ describe('`ipsec up` ne ment plus', () => {
     const pc = await poste({ conf: CONF, secrets: '10.0.0.1 203.0.113.9 : PSK "abc"' });
     const sortie = await pc.executeCommand('sudo ipsec up maison');
     expect(sortie).toContain('initiating IKE_SA maison[1] to 203.0.113.9');
-    expect(sortie).toContain('no IKE daemon');
+    expect(sortie).toContain('error writing to socket: Network is unreachable');
+    expect(sortie).toContain("establishing connection 'maison' failed");
   });
 
-  it('sans secret partage, c est le SECRET qui est nomme', async () => {
+  it('un pair muet ne fait jamais nommer le secret', async () => {
     const pc = await poste({ conf: CONF });
     const sortie = await pc.executeCommand('sudo ipsec up maison');
-    expect(sortie).toContain('no shared key found');
+    expect(sortie).toContain('establishing IKE_SA failed, peer not responding');
+    expect(sortie).not.toContain('no shared key found');
   });
 
   it('le demon arrete refuse les vues, comme le vrai', async () => {
     const pc = await poste({ conf: CONF });
     await pc.executeCommand('sudo ipsec stop');
-    expect(await pc.executeCommand('sudo ipsec status')).toContain('IPsec is not running');
+    expect((await pc.executeCommand('sudo ipsec status')).trim()).toBe('');
   });
 
   it('supprimer le binaire fait echouer la commande', async () => {
     const pc = await poste({ conf: CONF });
     await pc.executeCommand('sudo rm /usr/sbin/ipsec');
     expect(await pc.executeCommand('sudo ipsec status'))
-      .toContain('No such file or directory');
+      .toContain('ipsec: command not found');
   });
 });

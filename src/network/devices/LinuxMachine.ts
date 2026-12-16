@@ -322,6 +322,7 @@ import { SnmpClientSession, type SnmpClientHost } from '@/network/snmp/SnmpClien
 import type { SshKeygenTerminal } from '@/network/protocols/ssh/SshKeygenCommand';
 import { SSHD_LISTEN_BACKLOG } from './linux/ports/ListenBacklogs';
 import { CA_BUNDLE_PATH, caBundlePem } from '@/network/pki/caBundle';
+import { Charon, type CharonHost } from './linux/ipsec/Charon';
 
 /**
  * Minimal sshd-style glob matcher: `*` matches any sequence including
@@ -630,6 +631,8 @@ export abstract class LinuxMachine extends EndHost
   protected dnsResolverIP = '';
 
   protected readonly radiusHost: ReturnType<LinuxMachine['buildRadiusHost']>;
+  readonly charon: Charon;
+  private charonPid: number | null = null;
   protected readonly radtestClient: RadiusClientAgent;
   protected readonly radacctClient: RadiusAccountingClient;
   protected readonly coaClient: CoaClient;
@@ -1161,6 +1164,83 @@ export abstract class LinuxMachine extends EndHost
     // it to one fixed, udpBind-registered port instead of the varying,
     // identifier-derived ephemeral port `transmit()` otherwise picks.
     this.radtestClient.setFixedSourcePort(RADTEST_SOURCE_PORT);
+    this.charon = new Charon(this.charonHost());
+    this.executor.serviceMgr.onLifecycle((event, name) => {
+      if (name !== 'strongswan-starter') return;
+      if (event === 'stop' || event === 'restart') this.stopCharon();
+      if (event === 'start' || event === 'restart') this.startCharon();
+    });
+  }
+
+  private startCharon(): void {
+    if (this.charon.running) return;
+    const starter = this.executor.serviceMgr.status('strongswan-starter')?.mainPid;
+    const child = this.executor.processMgr.spawn({ command: '/usr/lib/ipsec/charon', user: 'root', uid: 0, gid: 0, ppid: starter });
+    this.charonPid = child.pid;
+    this.charon.start();
+  }
+
+  private stopCharon(): void {
+    this.charon.stop();
+    if (this.charonPid !== null) this.executor.processMgr.kill(this.charonPid, 'SIGTERM', { silent: true });
+    this.charonPid = null;
+  }
+
+  private charonHost(): CharonHost {
+    const upPorts = (): Port[] => [...this.ports.values()].filter(port => port.getIsUp() && !port.isLoopback());
+    return {
+      id: this.id,
+      name: this.name,
+      vfs: this.executor.vfs,
+      hostname: () => this.getHostname(),
+      bus: () => this.getBus(),
+      wallClock: () => this.executor.simulatedDate(),
+      kernel: () => this.executor.identity.kernel,
+      cpuFlags: () => this.executor.hardware.cpu.flags,
+      localAddresses: () => upPorts().flatMap(port => {
+        const primary = port.getIPAddress();
+        return [...(primary ? [primary] : []), ...port.getSecondaryIPs().map(entry => entry.ip)];
+      }),
+      egressFor: (destination) => this.getEgressFor(destination),
+      resolveHostSync: (name) => this.resolveHostnameSync(name),
+      interfaceAddress: (iface) => this.ports.get(iface)?.getIPAddress() ?? null,
+      interfaceDown: (iface) => !(this.ports.get(iface)?.getIsUp() ?? false),
+      interfaceMtu: (iface) => this.ports.get(iface)?.getMTU(),
+      bindUdp: (port, listener) => this.udpBind(port, ({ sourceIP, destinationIP, udp }) => {
+        if (sourceIP instanceof IPAddress && destinationIP instanceof IPAddress) listener({ sourceIP, destinationIP, udp });
+      }, 'charon', { pid: this.charonPid ?? undefined, uid: 0 }) !== false,
+      closeUdp: (port) => this.udpClose(port),
+      sendUdp: (destination, port, payload) => this.sendUdpDatagram({
+        destination, destinationPort: port, sourcePort: port, payload,
+        payloadBytes: payload instanceof Uint8Array ? payload.length : 64,
+      }),
+      addVirtualIp: (iface, address) => { this.addSecondaryInterfaceIP(iface, address, SubnetMask.fromCIDR(32)); },
+      removeVirtualIp: (iface, address) => { this.removeSecondaryInterfaceIP(iface, address); },
+      addRoute: (table, network, mask, nextHop, source) => {
+        this.addStaticRouteToTable(table, network, mask, nextHop, 0, source);
+      },
+      removeRoute: (table, network, mask) => { this.removeRouteFromTable(table, network, mask); },
+      addRule: (priority, table) => {
+        if (!this.getPolicyRules().some(rule => rule.priority === priority)) this.addPolicyRule({ priority, table });
+      },
+      removeRule: (priority) => { this.removePolicyRule(priority); },
+    };
+  }
+
+  private removeSecondaryInterfaceIP(name: string, ip: IPAddress): void {
+    const port = this.ports.get(name);
+    if (!port) return;
+    const cidr = port.getSecondaryIPs().find(e => e.ip.equals(ip))?.mask.toCIDR() ?? 0;
+    port.removeSecondaryIP(ip);
+    this.getBus().publish({ topic: 'host.address.changed', payload: { ...this.hostRef(), iface: name, ip: ip.toString(), cidr, added: false } });
+  }
+
+  protected override xfrmOutput(packet: IPv4Packet): IPv4Packet[] | null {
+    return this.charon.xfrmOutput(packet);
+  }
+
+  protected override xfrmInput(packet: IPv4Packet): IPv4Packet | null | undefined {
+    return this.charon.xfrmInput(packet);
   }
 
   private openRadiusUtilsSockets(): () => void {
@@ -4101,6 +4181,7 @@ export abstract class LinuxMachine extends EndHost
       radacctClient: this.radacctClient,
       coaClient: this.coaClient,
       openRadiusSockets: () => this.openRadiusUtilsSockets(),
+      charon: this.charon,
       net: this.net,
       netConfig: this.executor.netConfig,
       tlsTrustAnchors: this.trustedCAs,
@@ -5270,11 +5351,7 @@ export abstract class LinuxMachine extends EndHost
         this.addSecondaryInterfaceIP(name, ip, mask);
       },
       removeSecondaryInterfaceIP: (name: string, ip: IPAddress): void => {
-        const port = this.ports.get(name);
-        if (!port) return;
-        const cidr = port.getSecondaryIPs().find(e => e.ip.equals(ip))?.mask.toCIDR() ?? 0;
-        port.removeSecondaryIP(ip);
-        this.getBus().publish({ topic: 'host.address.changed', payload: { ...this.hostRef(), iface: name, ip: ip.toString(), cidr, added: false } });
+        this.removeSecondaryInterfaceIP(name, ip);
       },
       setInterfaceAdmin: (name: string, enabled: boolean): void => this.setAdminState(name, enabled),
       announceInterfaceAddresses: (name: string): void => this.announceInterfaceAddresses(name),

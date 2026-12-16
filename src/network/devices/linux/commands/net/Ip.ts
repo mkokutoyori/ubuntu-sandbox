@@ -324,7 +324,7 @@ export function buildIpCtx(
         isDHCP: net.isDHCPConfigured(r.iface),
         srcIp: r.type === 'connected'
           ? net.getPorts().get(r.iface)?.getIPAddress()?.toString()
-          : undefined,
+          : r.preferredSource?.toString(),
         linkdown: r.linkdown,
       }));
     },
