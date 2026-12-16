@@ -83,16 +83,22 @@ Mesure sur le boitier de reference (fg2, FortiOS 7.6.2 build3462) :
   ipv4-split-include, psksecret, dpd-retryinterval` ; `ike-version 1`
   (defaut) n'est pas rendu ; `dpd-retryinterval 60` l'est. L'ordre complet
   de `show full-configuration` a ete releve (90 attributs).
-Le simulateur offre `xauthtype` (sans `chap`, avec `client` meme en
-dynamique), `mode` et `authusrgrp` sans ces conditions, rend `set
-ike-version 1` et un autre ordre.
-**Report** : les conditions ferment des prémisses de plusieurs sondes
-(`probe-ipsec-identite-de-pair` et `probe-fortigate-export-keeps-what-it-references`
-posent `authusrgrp` pour `peertype dialup`, ou FortiOS a `usrgrp` ;
-`tuto-fortigate-tp18` et `probe-fortigate-ipsec-dialup-carries-traffic`
-combinent IKEv2 et XAuth) : a reprendre avec le chantier des divergences
-FortiGate, en corrigeant ces sondes et en ajoutant `eap` (avec l'EAP
-d'IKEv2 que le client Windows demande).
+Ferme (sonde `probe-fortigate-phase1-offers-what-fortios-7-6-2-offers`) :
+`mode` et `xauthtype` seulement en IKEv1, `authusrgrp` seulement apres un
+`xauthtype` serveur, `xauthtype client` refuse sur une passerelle
+dynamique, `chap` et `usrgrp` presents, `xauthtype` rendu avant
+`authusrgrp`. Reste, mesure sur le simulateur le 2026-12-16 :
+- `set xauthtype ?` sur une passerelle dynamique liste encore `client`, et
+  dans l'ordre alphabetique (`auto, chap, client, disable, pap`) ou le
+  boitier suit l'ordre du schema (`disable, pap, chap, auto`) : le schema
+  n'a pas de filtre de valeurs par contexte pour l'aide `?`.
+- `show` rend `interface, type, mode, peertype, psksecret, proposal,
+  dhgrp, dpd, net-device, mode-cfg, xauthtype, authusrgrp, ipv4-*,
+  ipv4-dns-server1` : `type` avant `interface`, `psksecret` en fin, `dpd`
+  avant `dhgrp` et `ipv4-dns-server1` apres `mode-cfg` restent a aligner
+  sur l'ordre releve, et `dpd-retryinterval 60` n'est pas rendu.
+- `eap` (et donc `authusrgrp` en IKEv2) n'existe pas : il viendra avec
+  l'EAP d'IKEv2 que le client Windows demande.
 
 ### [fortios] `diagnose vpn ike gateway list` rend le modele d'un tunnel dial-up, pas son instance
 Un vrai FortiGate cree, pour chaque client d'une phase 1 `type dynamic`,

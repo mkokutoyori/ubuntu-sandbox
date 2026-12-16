@@ -173,7 +173,7 @@ function acceptedIdentities(
 ): readonly string[] | undefined {
   if (tunnel.peerType === 'one') return tunnel.peerId ? [tunnel.peerId] : [];
   if (tunnel.peerType === 'dialup') {
-    const group = tunnel.authUserGroup;
+    const group = tunnel.dialupGroup;
     if (!group) return [];
     return identities?.groupMembers(group) ?? [];
   }

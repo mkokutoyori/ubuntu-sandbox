@@ -795,6 +795,7 @@ export interface FortiPhase1Patch {
   readonly policyBased: boolean;
   readonly modeCfg?: boolean;
   readonly authUserGroup?: string;
+  readonly dialupGroup?: string;
   readonly poolStart?: string;
   readonly poolEnd?: string;
   readonly poolNetmask?: string;

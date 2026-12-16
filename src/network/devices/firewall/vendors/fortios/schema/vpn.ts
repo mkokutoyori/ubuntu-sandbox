@@ -49,6 +49,11 @@ function dhGroupAttribute(): FortiAttributeSpec {
   };
 }
 
+const XAUTH_SERVER_TYPES: readonly string[] = ['pap', 'chap', 'auto'];
+
+const speaksIkev1 = (view: { effective(name: string): readonly string[] }): boolean =>
+  (view.effective('ike-version')[0] ?? '1') === '1';
+
 export const VPN_PHASE1_INTERFACE: FortiTableSpec = {
   path: ['vpn', 'ipsec', 'phase1-interface'],
   kind: 'table',
@@ -73,10 +78,13 @@ export const VPN_PHASE1_INTERFACE: FortiTableSpec = {
       { keyword: 'ddns', description: 'Remote gateway is named by dynamic DNS.' },
     ], 'static'),
     address('remote-gw', 'Remote VPN gateway address.', '0.0.0.0'),
-    choice('mode', 'ID protection mode used to establish a secure channel.', [
-      { keyword: 'aggressive', description: 'Aggressive mode.' },
-      { keyword: 'main', description: 'Main mode.' },
-    ], 'main'),
+    {
+      ...choice('mode', 'ID protection mode used to establish a secure channel.', [
+        { keyword: 'aggressive', description: 'Aggressive mode.' },
+        { keyword: 'main', description: 'Main mode.' },
+      ], 'main'),
+      availableWhen: speaksIkev1,
+    },
     {
       ...choice('peertype', 'Accept this peer type.', [
         { keyword: 'any', description: 'Accept any peer ID.' },
@@ -97,6 +105,10 @@ export const VPN_PHASE1_INTERFACE: FortiTableSpec = {
     {
       ...text('peerid', 'Accept this peer identity.'),
       availableWhen: (view) => view.effective('peertype')[0] === 'one',
+    },
+    {
+      ...reference('usrgrp', 'User group name for dialup peers.', ['user group']),
+      availableWhen: (view) => view.effective('peertype')[0] === 'dialup',
     },
     text('localid', 'Identity this gateway announces to the peer.'),
     choice('authmethod', 'Authentication method.', [
@@ -138,8 +150,32 @@ export const VPN_PHASE1_INTERFACE: FortiTableSpec = {
     enable('net-device', 'Enable/disable a per-tunnel device.'),
     enable('mode-cfg', 'Enable/disable the IKE configuration method.'),
     {
-      ...reference('authusrgrp', 'User group allowed to dial in.', ['user group']),
-      availableWhen: (view) => view.effective('type')[0] === 'dynamic',
+      ...choice('xauthtype', 'XAuth type.', [
+        { keyword: 'disable', description: 'Disable.' },
+        { keyword: 'client', description: 'Enable as client.' },
+        { keyword: 'pap', description: 'Enable as server PAP.' },
+        { keyword: 'chap', description: 'Enable as server CHAP.' },
+        { keyword: 'auto', description: 'Enable as server auto.' },
+      ], 'disable'),
+      availableWhen: speaksIkev1,
+      hiddenErrorAt: 'value',
+      rejects: (value, view) => (value === 'client' && view?.effective('type')[0] === 'dynamic'
+        ? { lines: [`command parse error before '${value}'`], code: -61, bare: true }
+        : null),
+    },
+    {
+      ...word('authusr', 'User name presented to the dial-up server.'),
+      availableWhen: (view) => view.effective('xauthtype')[0] === 'client',
+    },
+    {
+      ...text('authpasswd', 'Password presented to the dial-up server.'),
+      quoted: true, secret: true,
+      availableWhen: (view) => view.effective('xauthtype')[0] === 'client',
+    },
+    {
+      ...reference('authusrgrp', 'Authentication user group.', ['user group']),
+      availableWhen: (view) => view.effective('type')[0] === 'dynamic' && speaksIkev1(view)
+        && XAUTH_SERVER_TYPES.includes(view.effective('xauthtype')[0] ?? 'disable'),
     },
     {
       ...address('ipv4-start-ip', 'First address of the client pool.'),
@@ -165,21 +201,6 @@ export const VPN_PHASE1_INTERFACE: FortiTableSpec = {
     {
       ...address('ipv4-dns-server2', 'Second DNS server handed to the client.'),
       availableWhen: (view) => view.effective('mode-cfg')[0] === 'enable',
-    },
-    choice('xauthtype', 'Extended authentication mode.', [
-      { keyword: 'disable', description: 'No extended authentication.' },
-      { keyword: 'client', description: 'This unit authenticates as a client.' },
-      { keyword: 'auto', description: 'Server side, any supported method.' },
-      { keyword: 'pap', description: 'Server side, PAP.' },
-    ], 'disable'),
-    {
-      ...word('authusr', 'User name presented to the dial-up server.'),
-      availableWhen: (view) => view.effective('xauthtype')[0] === 'client',
-    },
-    {
-      ...text('authpasswd', 'Password presented to the dial-up server.'),
-      quoted: true, secret: true,
-      availableWhen: (view) => view.effective('xauthtype')[0] === 'client',
     },
     text('comments', 'Comment.'),
   ],
@@ -232,6 +253,7 @@ export const VPN_PHASE1_INTERFACE: FortiTableSpec = {
       policyBased: false,
       modeCfg: object.effective('mode-cfg')[0] === 'enable',
       authUserGroup: object.effective('authusrgrp')[0] || undefined,
+      dialupGroup: object.effective('usrgrp')[0] || undefined,
       poolStart: object.effective('ipv4-start-ip')[0] || undefined,
       poolEnd: object.effective('ipv4-end-ip')[0] || undefined,
       poolNetmask: object.effective('ipv4-netmask')[0] || undefined,

@@ -41,6 +41,7 @@ export function vpnCommitHandlers(fw: Firewall): VpnHandlers {
         policyBased: tunnel.policyBased,
         modeCfg: tunnel.modeCfg,
         authUserGroup: tunnel.authUserGroup,
+        dialupGroup: tunnel.dialupGroup,
         poolStart: tunnel.poolStart,
         poolEnd: tunnel.poolEnd,
         poolNetmask: tunnel.poolNetmask,

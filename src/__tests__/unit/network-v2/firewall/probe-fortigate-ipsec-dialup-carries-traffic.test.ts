@@ -7,6 +7,9 @@
  * MESURÉ avant correctif (git stash de src/network) : 1 cas sur 2 tombe — le ping du client vers le LAN perdait 100 % des paquets
  * (tuto-fortigate-tp18 `etape 8` ne le voyait pas : /0% packet loss/ reconnaît aussi « 100% packet loss ») ; le témoin (le client reçoit
  * bien une adresse de la réserve) passe dans les deux états.
+ *
+ * Revu quand le schema FortiOS a suivi FortiOS 7.6.2 (mesure sur fg2) : `authusrgrp` sous `ike-version 2` sans `eap enable`, et
+ * `xauthtype` en IKEv2, n'existent pas ; le laboratoire passe a IKEv1 agressif, `xauthtype auto` cote passerelle.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { FortiGate } from '@/network/devices/firewall/vendors/fortios/FortiGate';
@@ -44,15 +47,15 @@ async function laboratory() {
     'config user local', 'edit "marie.durand"', 'set type password', 'set passwd "Direction2026!"', 'set status enable', 'next', 'end',
     'config user group', 'edit "GRP-T"', 'set member "marie.durand"', 'next', 'end',
     'config firewall address', 'edit "NET-LAN"', 'set subnet 192.168.10.0 255.255.255.0', 'next', 'edit "NET-VPN"', 'set subnet 192.168.200.0 255.255.255.0', 'next', 'end',
-    'config vpn ipsec phase1-interface', 'edit "VPN-T"', 'set type dynamic', 'set interface "port1"', 'set ike-version 2', 'set peertype dialup', 'set net-device disable',
-    'set mode-cfg enable', 'set proposal aes256-sha256', 'set dhgrp 14', 'set authusrgrp "GRP-T"', `set psksecret "${KEY}"`,
+    'config vpn ipsec phase1-interface', 'edit "VPN-T"', 'set type dynamic', 'set interface "port1"', 'set ike-version 1', 'set mode aggressive', 'set peertype any', 'set net-device disable',
+    'set mode-cfg enable', 'set proposal aes256-sha256', 'set dhgrp 14', 'set xauthtype auto', 'set authusrgrp "GRP-T"', `set psksecret "${KEY}"`,
     'set ipv4-start-ip 192.168.200.10', 'set ipv4-end-ip 192.168.200.50', 'set ipv4-netmask 255.255.255.0', 'set ipv4-split-include "NET-LAN"', 'next', 'end',
     'config vpn ipsec phase2-interface', 'edit "VPN-T-P2"', 'set phase1name "VPN-T"', 'set proposal aes256-sha256', 'set pfs enable', 'set dhgrp 14', 'next', 'end',
     'config firewall policy', 'edit 30', 'set name "T-vers-LAN"', 'set srcintf "VPN-T"', 'set dstintf "port2"', 'set srcaddr "NET-VPN"', 'set dstaddr "NET-LAN"',
     'set groups "GRP-T"', 'set action accept', 'set schedule "always"', 'set service "ALL"', 'next', 'end',
   ]);
   await type(portable, [
-    'config vpn ipsec phase1-interface', 'edit "VERS"', 'set interface "port1"', 'set ike-version 2', 'set remote-gw 203.0.113.1', 'set proposal aes256-sha256', 'set dhgrp 14',
+    'config vpn ipsec phase1-interface', 'edit "VERS"', 'set interface "port1"', 'set ike-version 1', 'set mode aggressive', 'set remote-gw 203.0.113.1', 'set proposal aes256-sha256', 'set dhgrp 14',
     'set mode-cfg enable', 'set xauthtype client', 'set authusr "marie.durand"', 'set authpasswd "Direction2026!"', `set psksecret "${KEY}"`, 'next', 'end',
     'config vpn ipsec phase2-interface', 'edit "VERS-P2"', 'set phase1name "VERS"', 'set proposal aes256-sha256', 'set pfs enable', 'set dhgrp 14', 'next', 'end',
     'diagnose vpn tunnel up VERS',

@@ -42,6 +42,7 @@ export interface Phase1Tunnel {
   readonly policyBased: boolean;
   readonly modeCfg?: boolean;
   readonly authUserGroup?: string;
+  readonly dialupGroup?: string;
   readonly poolStart?: string;
   readonly poolEnd?: string;
   readonly poolNetmask?: string;
