@@ -3798,7 +3798,7 @@ export class IPSecEngine implements IProtocolEngine {
     const spiInitIn = randomSPI();
     const offer: IkeOfferMessage = {
       type: 'ike', step: 'offer', version,
-      exchangeMode: this.aggressiveMode || entry.managedBy === 'ezvpn' ? 'aggressive' : 'main',
+      exchangeMode: entry.exchangeMode ?? (this.aggressiveMode || entry.managedBy === 'ezvpn' ? 'aggressive' : 'main'),
       initiatorSpi: spiHex(randomSPI()), identity,
       destination: peerIP,
       pskProof: this.ikePskProof(myPSK),
@@ -3913,6 +3913,9 @@ export class IPSecEngine implements IProtocolEngine {
   private handleIkeOffer(srcIp: string, dstIp: string, offer: IkeOfferMessage): void {
     if (this.ifaceCryptoMap.size === 0 && this.tunnelProtection.size === 0) return;
     const isV2 = offer.version === 2;
+    const candidates = this.entriesForPeer(offer.identity, srcIp);
+    const compatible = candidates.filter(entry => this.acceptsExchange(entry, offer));
+    if (candidates.length > 0 && compatible.length === 0) return;
 
     let chosenPolicy: IkePolicyProposal | undefined;
     let chosenIkev2: IkeV2Chosen | undefined;
@@ -4006,7 +4009,7 @@ export class IPSecEngine implements IProtocolEngine {
         return;
       }
     }
-    const peerEntry = this.findEntryForPeer(offer.identity, null) || this.findEntryForPeer(srcIp, null);
+    const peerEntry = compatible[0] ?? null;
     if (peerEntry && !this.peerIdentityAccepted(peerEntry, offer.identity, srcIp)) {
       this.rejectIke(srcIp, 'Peer ID mismatch');
       if (!isV2) this.createFailedIKESA(srcIp, '', 'Peer ID mismatch');
@@ -4053,6 +4056,11 @@ export class IPSecEngine implements IProtocolEngine {
     if (rsaSeed === undefined && !usingCert && (!myPSK || !offer.pskProof || this.ikePskProof(myPSK) !== offer.pskProof)) {
       this.rejectIke(srcIp, 'PSK mismatch');
       if (!isV2) this.createFailedIKESA(srcIp, '', 'PSK mismatch');
+      return;
+    }
+    if (peerEntry?.requireXauth === true && offer.configRequest?.identity === undefined) {
+      this.rejectIke(srcIp, 'AUTHENTICATION_FAILED');
+      this.createFailedIKESA(srcIp, '', 'AUTHENTICATION_FAILED');
       return;
     }
 
@@ -4364,9 +4372,11 @@ export class IPSecEngine implements IProtocolEngine {
     const localIP = this.getLocalIP(egressIface) || '';
     const apparentSrcIP = this.getApparentSourceIP(localIP, peerIP);
 
-    const useIKEv2 = entry.ikev2ProfileName
-      ? this.ikev2Profiles.has(entry.ikev2ProfileName)
-      : this.ikev2Policies.size > 0 && this.ikev2Keyrings.size > 0 && this.ikev2Profiles.size > 0;
+    const useIKEv2 = entry.ikeVersion === 1
+      ? false
+      : entry.ikev2ProfileName
+        ? this.ikev2Profiles.has(entry.ikev2ProfileName)
+        : this.ikev2Policies.size > 0 && this.ikev2Keyrings.size > 0 && this.ikev2Profiles.size > 0;
 
     return this.initiateIkeWire(peerIP, entry, localIP, apparentSrcIP, egressIface, useIKEv2 ? 2 : 1);
   }
@@ -4421,6 +4431,24 @@ export class IPSecEngine implements IProtocolEngine {
 
   private getLocalIP(egressIface: string): string | null {
     return this.router._ipsecLocalIp(egressIface);
+  }
+
+  private entriesForPeer(identity: string, srcIp: string): CryptoMapEntry[] {
+    const out: CryptoMapEntry[] = [];
+    for (const wanted of [identity, srcIp]) {
+      for (const cmap of this.cryptoMaps.values()) {
+        for (const [, entry] of cmap.staticEntries) {
+          if ((entry.peers.includes(wanted) || entry.peers.includes('0.0.0.0')) && !out.includes(entry)) out.push(entry);
+        }
+      }
+    }
+    return out;
+  }
+
+  private acceptsExchange(entry: CryptoMapEntry, offer: IkeOfferMessage): boolean {
+    if (entry.ikeVersion !== undefined && entry.ikeVersion !== offer.version) return false;
+    if (offer.version === 2 || entry.exchangeMode === undefined) return true;
+    return entry.exchangeMode === offer.exchangeMode;
   }
 
   private findEntryForPeer(peerApparentIP: string, _ports: any): CryptoMapEntry | null {

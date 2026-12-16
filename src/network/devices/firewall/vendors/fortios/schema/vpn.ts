@@ -210,6 +210,7 @@ export const VPN_PHASE1_INTERFACE: FortiTableSpec = {
       name: object.key,
       boundInterface: object.effective('interface')[0] ?? '',
       ikeVersion: object.effective('ike-version')[0] === '2' ? 2 : 1,
+      exchangeMode: object.effective('mode')[0] === 'aggressive' ? 'aggressive' : 'main',
       type: object.effective('type')[0] ?? 'static',
       remoteGateway: object.effective('remote-gw')[0] ?? '0.0.0.0',
       proposals: [...object.effective('proposal')],
