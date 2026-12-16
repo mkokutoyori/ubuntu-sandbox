@@ -41,7 +41,9 @@ import type { Equipment } from '@/network';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { RmanSpool } from './RmanSpool';
 import { backupPieceListing } from './core/backupPieceListing';
-import { RMAN_DELETE_CONFIRMATION_PROMPT, RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, RMAN_INVALID_RESPONSE, rmanErrorCode, rmanMessage } from './core/RmanMessages';
+import { RMAN_DELETE_CONFIRMATION_PROMPT, RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, RMAN_INVALID_RESPONSE, RMAN_SCRIPT_BODY_KEYWORDS, rmanErrorCode, rmanMessage, rmanStack } from './core/RmanMessages';
+import { RmanStatementReader, positionInStatement, type ReadStatement } from './core/statementReader';
+import { unknownWordSyntaxError } from './core/storedScriptSyntax';
 import type { DeletionPreview } from './commands/DeleteCommand';
 
 function scriptReader(ctx: IRmanOracleContext): (path: string) => string | null {
@@ -74,6 +76,8 @@ export class ReactiveRmanSubShell implements ISubShell {
   private _hostShellRequested = false;
   private _disposed   = false;
   private readonly _completer: RmanCompleter | null;
+  private readonly _reader = new RmanStatementReader(text => unknownWordSyntaxError(text) !== null);
+  private _blockLine = 1;
 
   private constructor(
     private readonly _session: IRmanSession,
@@ -180,18 +184,47 @@ export class ReactiveRmanSubShell implements ISubShell {
 
   get echoesCommands(): boolean { return this._session.echoesCommands?.() ?? true; }
 
-  getPrompt(): string { return this._pendingDeletion === null ? 'RMAN> ' : this._pendingDeletion.prompt ?? RMAN_DELETE_CONFIRMATION_PROMPT; }
+  getPrompt(): string {
+    if (this._pendingDeletion !== null) return this._pendingDeletion.prompt ?? RMAN_DELETE_CONFIRMATION_PROMPT;
+    const line = this.continuing() ? (this._session.continuing?.() === true ? this._blockLine : this._reader.nextLine) : 1;
+    return line > 1 ? `${line}> ` : 'RMAN> ';
+  }
+
+  continuing(): boolean {
+    return this._pendingDeletion === null && (this._reader.pending || this._session.continuing?.() === true);
+  }
+
+  endOfInput(): string[] | null {
+    if (!this.continuing()) return null;
+    const list = this._session.continuing?.() === true ? RMAN_SCRIPT_BODY_KEYWORDS : this._expectedAfter(this._reader.pendingText());
+    this._reader.clear();
+    return this._formatRmanError(rmanStack(RMAN_ERRORS.RMAN_00558, rmanMessage(RMAN_ERRORS.RMAN_01009_FOUND_KEYWORD, 'exit', list), RMAN_ERRORS.RMAN_01007_END_OF_INPUT));
+  }
+
+  private _expectedAfter(statement: string): string {
+    const error = this._session.parseError?.(`${statement} foo;`) ?? null;
+    const message = error === null ? '' : rmanErrorMessage(error);
+    return /expecting one of: "(.*)"$/m.exec(message)?.[1] ?? ';';
+  }
+
+  private _completionContext(line: string): { readonly text: string; readonly shift: number } {
+    if (!this._reader.pending) return { text: line, shift: 0 };
+    const prefix = `${this._reader.pendingText()} `;
+    return { text: prefix + line, shift: prefix.length };
+  }
 
   getCompletions(line: string): string[] {
-    return this._completer?.complete(line).candidates ?? [];
+    return this._completer?.complete(this._completionContext(line).text).candidates ?? [];
   }
 
   getCompletionItems(line: string, cursor: number = line.length): readonly CompletionItem[] {
-    return this._completer?.items(beforeCaret(line, cursor)).items ?? [];
+    return this._completer?.items(this._completionContext(beforeCaret(line, cursor)).text).items ?? [];
   }
 
   completionStart(line: string, cursor: number = line.length): number | null {
-    return this._completer?.complete(beforeCaret(line, cursor)).start ?? null;
+    const context = this._completionContext(beforeCaret(line, cursor));
+    const start = this._completer?.complete(context.text).start ?? null;
+    return start === null ? null : Math.max(0, start - context.shift);
   }
 
   completionEnd(line: string, cursor: number = line.length): number {
@@ -226,6 +259,46 @@ export class ReactiveRmanSubShell implements ISubShell {
 
   private _processLine(line: string): SubShellResult {
     if (this._pendingDeletion !== null) return this._answerDeletion(line);
+    if (this._session.continuing?.() === true) {
+      const inside = this._runStatement(line);
+      this._blockLine += 1;
+      return { ...inside, prompt: this.getPrompt() };
+    }
+    const units = this._reader.read(line);
+    const output: string[] = [];
+    let hostShell: SubShellResult['hostShell'];
+    for (const unit of units) {
+      const result = unit.kind === 'line' ? this._runStatement(unit.text) : this._runReadStatement(unit.statement);
+      output.push(...result.output);
+      hostShell = result.hostShell ?? hostShell;
+      if (result.exit) {
+        this._reader.clear();
+        return { output, exit: true, prompt: this.getPrompt(), ...(hostShell ? { hostShell } : {}) };
+      }
+      if (this._pendingDeletion !== null) {
+        this._reader.clear();
+        break;
+      }
+    }
+    if (this._session.continuing?.() === true) this._blockLine = 2;
+    return { output, exit: false, prompt: this.getPrompt(), ...(hostShell ? { hostShell } : {}) };
+  }
+
+  private _runReadStatement(statement: ReadStatement): SubShellResult {
+    const result = this._runStatement(statement.text);
+    const single = statement.pieces.length === 1 && statement.pieces[0].line === 1 && statement.pieces[0].column === 1;
+    if (single) return result;
+    const [head, tail] = rmanMessage(RMAN_ERRORS.RMAN_01007_AT, 1, '\u0000').split('\u0000');
+    const output = result.output.map(entry => {
+      const column = entry.startsWith(head) && entry.endsWith(tail) ? Number(entry.slice(head.length, entry.length - tail.length)) : Number.NaN;
+      if (!Number.isInteger(column)) return entry;
+      const position = positionInStatement(statement, column);
+      return rmanMessage(RMAN_ERRORS.RMAN_01007_AT, position.line, position.column);
+    });
+    return { ...result, output };
+  }
+
+  private _runStatement(line: string): SubShellResult {
     const trimmed = line.trim();
     if (!trimmed) return { output: [], exit: false, prompt: this.getPrompt() };
 

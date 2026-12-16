@@ -67,7 +67,7 @@ export interface RemoteMountPort {
   covers(path: string): boolean;
   stat(path: string): RemoteMountStat | null;
   read(path: string): string | null;
-  write(path: string, content: string, uid: number, gid: number): boolean;
+  write(path: string, content: string, uid: number, gid: number, createMode: number, declaredSizeBytes?: number): boolean;
   remove(path: string): boolean;
   makeDirectory(path: string, permissions: number, uid: number, gid: number): boolean;
   list(path: string): readonly string[] | null;
@@ -81,6 +81,8 @@ export type FindTimeTest =
   | { readonly kind: 'newer'; readonly field: 'atime' | 'mtime' | 'ctime'; readonly thanMs: number };
 
 const RELATIME_MAX_AGE_MS = 24 * 3600 * 1000;
+
+export const MATERIALIZED_FILE_LIMIT = 1 << 20;
 
 export interface INode {
   id: number;
@@ -767,7 +769,7 @@ export class VirtualFileSystem {
     const remote = this.remoteFor(path);
     if (remote) {
       const key = this.canonicalKey(path);
-      if (!remote.write(key, content, uid, gid)) return null;
+      if (!remote.write(key, content, uid, gid, permissions)) return null;
       const stat = remote.stat(key);
       return stat ? this.remoteInodeOf(stat) : null;
     }
@@ -903,7 +905,7 @@ export class VirtualFileSystem {
     const remote = this.remoteFor(path);
     if (remote) {
       const key = this.canonicalKey(path);
-      return remote.stat(key) !== null || remote.write(key, '', uid, gid);
+      return remote.stat(key) !== null || remote.write(key, '', uid, gid, 0o666 & ~umask);
     }
     const existing = this.resolveInode(path);
     if (existing) {
@@ -1026,7 +1028,7 @@ export class VirtualFileSystem {
     if (remote) {
       const key = this.canonicalKey(path);
       const previous = append ? remote.read(key) ?? '' : '';
-      return remote.write(key, previous + content, uid, gid);
+      return remote.write(key, previous + content, uid, gid, 0o666 & ~umask, declaredSizeBytes);
     }
 
     // Handle special devices

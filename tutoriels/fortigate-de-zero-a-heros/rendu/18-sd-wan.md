@@ -149,12 +149,12 @@ Vérifions que le trafic sort bien :
 ```console
 [root@pc-sd ~]# ping -c 2 100.64.0.10
 PING 100.64.0.10 (100.64.0.10) 56(84) bytes of data.
-64 bytes from 100.64.0.10: icmp_seq=1 ttl=62 time=0.012 ms
+64 bytes from 100.64.0.10: icmp_seq=1 ttl=62 time=0.011 ms
 64 bytes from 100.64.0.10: icmp_seq=2 ttl=62 time=0.007 ms
 
 --- 100.64.0.10 ping statistics ---
 2 packets transmitted, 2 received, 0% packet loss, time 1000ms
-rtt min/avg/max/mdev = 0.007/0.009/0.012/0.002 ms
+rtt min/avg/max/mdev = 0.007/0.009/0.011/0.002 ms
 ```
 
 ### Mesurer la qualité d'un lien

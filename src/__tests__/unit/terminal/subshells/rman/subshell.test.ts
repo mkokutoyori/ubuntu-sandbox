@@ -47,7 +47,7 @@ describe('ReactiveRmanSubShell', () => {
 
   it('BACKUP DATABASE prints the canonical RMAN sequence', () => {
     const { subShell } = ReactiveRmanSubShell.fromContext(['target', '/'], ctx());
-    const res = subShell.processLine('BACKUP DATABASE');
+    const res = subShell.processLine('BACKUP DATABASE;');
     expect(res.exit).toBe(false);
     const text = res.output.join('\n');
     expect(text).toMatch(/Starting backup/);
@@ -69,8 +69,8 @@ describe('ReactiveRmanSubShell', () => {
 
   it('LIST BACKUP after BACKUP DATABASE prints the catalog', () => {
     const { subShell } = ReactiveRmanSubShell.fromContext(['target', '/'], ctx());
-    subShell.processLine('BACKUP DATABASE');
-    const res = subShell.processLine('LIST BACKUP SUMMARY');
+    subShell.processLine('BACKUP DATABASE;');
+    const res = subShell.processLine('LIST BACKUP SUMMARY;');
     expect(res.output.some(l => /List of Backups/.test(l))).toBe(true);
   });
 

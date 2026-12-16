@@ -126,7 +126,7 @@ export class NfsMountedFileSystem implements RemoteMountPort {
     return data instanceof Uint8Array ? wireToText(data) : null;
   }
 
-  write(path: string, content: string, uid: number, gid: number): boolean {
+  write(path: string, content: string, uid: number, gid: number, createMode: number, declaredSizeBytes?: number): boolean {
     const binding = this.bindingFor(path);
     if (!binding || binding.readOnly) return false;
     let target = this.handleOf(path);
@@ -134,12 +134,15 @@ export class NfsMountedFileSystem implements RemoteMountPort {
       const { parent, name } = splitTail(path);
       const parentHandle = this.handleOf(parent);
       if (!parentHandle) return false;
-      const created = this.client.actAs(uid, gid).create(binding.server, parentHandle.handle, name, 0o644 & ~0o022);
+      const created = this.client.actAs(uid, gid).create(binding.server, parentHandle.handle, name, createMode);
       if (!(created instanceof Uint8Array)) return false;
       target = { binding, handle: created };
     }
-    return this.client.actAs(uid, gid).write(binding.server, target.handle, textToWire(content))
-      === NfsStatus.NFS3_OK;
+    const data = textToWire(content);
+    const client = this.client.actAs(uid, gid);
+    if (client.write(binding.server, target.handle, data) !== NfsStatus.NFS3_OK) return false;
+    if (declaredSizeBytes === undefined || declaredSizeBytes <= data.length) return true;
+    return client.setSize(binding.server, target.handle, declaredSizeBytes) === NfsStatus.NFS3_OK;
   }
 
   remove(path: string): boolean {

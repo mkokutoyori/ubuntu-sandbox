@@ -25,12 +25,14 @@ import { resolveOracleConnectTarget } from '@/terminal/commands/oracleNet';
 import type { ConnectPeerOutcome } from './IRmanOracleContext';
 import type { Equipment } from '@/network';
 import type { RmanError } from '../core/RmanError';
+import { rmanCreatedFileExists } from '../core/RmanMessages';
 import type { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import { getOracleDatabase } from '@/terminal/commands/database';
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, parameterFilePath } from '@/database/oracle/OracleConfig';
 import { ParserError } from '@/database/engine/parser/ParserError';
 import { syntaxErrorMessage } from '@/database/oracle/commands/ErrorPosition';
 import { simulationNowMs } from '@/network/core/SystemClock';
+import { PathClock } from '@/network/core/time/PathClock';
 import { archivedLogFromPath } from '../core/archivedLogNaming';
 import { recoveryAreaUsage } from '@/database/oracle/storage/RecoveryArea';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
@@ -89,8 +91,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
   }
 
   spendHostTime(ms: number): void {
-    const device = this._device as unknown as { _stepSystemClock?: (deltaMs: number) => void };
-    device._stepSystemClock?.(ms);
+    PathClock.wait(ms);
   }
 
   connectTarget(identifier: string, credentials?: RmanCredentials): ConnectTargetOutcome {
@@ -646,7 +647,8 @@ export class LinuxRmanContext implements IRmanOracleContext {
     const read = (path: string): string | null =>
       dev.readFileForEditor?.(path) ?? dev.readFile?.(path) ?? null;
     return {
-      writeFile: (path, data, declaredSizeBytes): Result<void, RmanError> => {
+      writeFile: (path, data, declaredSizeBytes, disposition): Result<void, RmanError> => {
+        if (disposition === 'create-new' && read(path) !== null) return err(rmanCreatedFileExists(path));
         try {
           const size = declaredSizeBytes ?? data.length;
           const body = data.length > 0

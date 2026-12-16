@@ -1,10 +1,10 @@
 {
   "version": 1,
   "projectName": "FortiGate de zero a heros - Campus",
-  "exportedAt": "2026-12-15T21:01:05.100Z",
+  "exportedAt": "2026-12-15T22:06:55.238Z",
   "devices": [
     {
-      "id": "1797368464257-1",
+      "id": "1797372414415-1",
       "type": "firewall-fortinet",
       "name": "FGT-SD",
       "x": 300,
@@ -56,7 +56,7 @@
       ]
     },
     {
-      "id": "1797368464257-2",
+      "id": "1797372414415-2",
       "type": "router-cisco",
       "name": "R-OPA",
       "x": 500,
@@ -77,11 +77,8 @@
         },
         {
           "name": "GigabitEthernet0/2",
-          "mac": "02:00:00:00:00:0d"
-        },
-        {
-          "name": "GigabitEthernet0/3",
-          "mac": "02:00:00:00:00:0e"
+          "mac": "02:00:00:00:00:0d",
+          "isUp": false
         }
       ],
       "staticRoutes": [
@@ -92,10 +89,10 @@
           "metric": 0
         }
       ],
-      "runningConfigText": "Building configuration...\n\nCurrent configuration : 685 bytes\n!\n! Last configuration change at 21:01:04 UTC Tue Dec 15 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-OPA\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n ip address 198.18.1.1 255.255.255.252\n!\ninterface GigabitEthernet0/1\n ip address 100.64.0.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n no ip address\n!\ninterface GigabitEthernet0/3\n no ip address\n!\nip route 192.168.40.0 255.255.255.0 198.18.1.2\n!\nend"
+      "runningConfigText": "Building configuration...\n\nCurrent configuration : 649 bytes\n!\n! Last configuration change at 22:06:54 UTC Tue Dec 15 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-OPA\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n ip address 198.18.1.1 255.255.255.252\n!\ninterface GigabitEthernet0/1\n ip address 100.64.0.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n no ip address\n shutdown\n!\nip route 192.168.40.0 255.255.255.0 198.18.1.2\n!\nend"
     },
     {
-      "id": "1797368464257-3",
+      "id": "1797372414415-3",
       "type": "router-cisco",
       "name": "R-OPB",
       "x": 500,
@@ -104,23 +101,20 @@
       "interfaces": [
         {
           "name": "GigabitEthernet0/0",
-          "mac": "02:00:00:00:00:0f",
+          "mac": "02:00:00:00:00:0e",
           "ipAddress": "198.18.2.1",
           "subnetMask": "255.255.255.252"
         },
         {
           "name": "GigabitEthernet0/1",
-          "mac": "02:00:00:00:00:10",
+          "mac": "02:00:00:00:00:0f",
           "ipAddress": "100.64.0.2",
           "subnetMask": "255.255.255.0"
         },
         {
           "name": "GigabitEthernet0/2",
-          "mac": "02:00:00:00:00:11"
-        },
-        {
-          "name": "GigabitEthernet0/3",
-          "mac": "02:00:00:00:00:12"
+          "mac": "02:00:00:00:00:10",
+          "isUp": false
         }
       ],
       "staticRoutes": [
@@ -131,10 +125,10 @@
           "metric": 0
         }
       ],
-      "runningConfigText": "Building configuration...\n\nCurrent configuration : 685 bytes\n!\n! Last configuration change at 21:01:04 UTC Tue Dec 15 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-OPB\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n ip address 198.18.2.1 255.255.255.252\n!\ninterface GigabitEthernet0/1\n ip address 100.64.0.2 255.255.255.0\n!\ninterface GigabitEthernet0/2\n no ip address\n!\ninterface GigabitEthernet0/3\n no ip address\n!\nip route 192.168.40.0 255.255.255.0 198.18.2.2\n!\nend"
+      "runningConfigText": "Building configuration...\n\nCurrent configuration : 649 bytes\n!\n! Last configuration change at 22:06:54 UTC Tue Dec 15 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-OPB\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n ip address 198.18.2.1 255.255.255.252\n!\ninterface GigabitEthernet0/1\n ip address 100.64.0.2 255.255.255.0\n!\ninterface GigabitEthernet0/2\n no ip address\n shutdown\n!\nip route 192.168.40.0 255.255.255.0 198.18.2.2\n!\nend"
     },
     {
-      "id": "1797368464257-4",
+      "id": "1797372414415-4",
       "type": "switch-generic",
       "name": "SW-DORSALE",
       "x": 700,
@@ -143,104 +137,104 @@
       "interfaces": [
         {
           "name": "eth0",
-          "mac": "02:00:00:00:00:13"
+          "mac": "02:00:00:00:00:11"
         },
         {
           "name": "eth1",
-          "mac": "02:00:00:00:00:14"
+          "mac": "02:00:00:00:00:12"
         },
         {
           "name": "eth2",
-          "mac": "02:00:00:00:00:15"
+          "mac": "02:00:00:00:00:13"
         },
         {
           "name": "eth3",
-          "mac": "02:00:00:00:00:16"
+          "mac": "02:00:00:00:00:14"
         },
         {
           "name": "eth4",
-          "mac": "02:00:00:00:00:17"
+          "mac": "02:00:00:00:00:15"
         },
         {
           "name": "eth5",
-          "mac": "02:00:00:00:00:18"
+          "mac": "02:00:00:00:00:16"
         },
         {
           "name": "eth6",
-          "mac": "02:00:00:00:00:19"
+          "mac": "02:00:00:00:00:17"
         },
         {
           "name": "eth7",
-          "mac": "02:00:00:00:00:1a"
+          "mac": "02:00:00:00:00:18"
         },
         {
           "name": "eth8",
-          "mac": "02:00:00:00:00:1b"
+          "mac": "02:00:00:00:00:19"
         },
         {
           "name": "eth9",
-          "mac": "02:00:00:00:00:1c"
+          "mac": "02:00:00:00:00:1a"
         },
         {
           "name": "eth10",
-          "mac": "02:00:00:00:00:1d"
+          "mac": "02:00:00:00:00:1b"
         },
         {
           "name": "eth11",
-          "mac": "02:00:00:00:00:1e"
+          "mac": "02:00:00:00:00:1c"
         },
         {
           "name": "eth12",
-          "mac": "02:00:00:00:00:1f"
+          "mac": "02:00:00:00:00:1d"
         },
         {
           "name": "eth13",
-          "mac": "02:00:00:00:00:20"
+          "mac": "02:00:00:00:00:1e"
         },
         {
           "name": "eth14",
-          "mac": "02:00:00:00:00:21"
+          "mac": "02:00:00:00:00:1f"
         },
         {
           "name": "eth15",
-          "mac": "02:00:00:00:00:22"
+          "mac": "02:00:00:00:00:20"
         },
         {
           "name": "eth16",
-          "mac": "02:00:00:00:00:23"
+          "mac": "02:00:00:00:00:21"
         },
         {
           "name": "eth17",
-          "mac": "02:00:00:00:00:24"
+          "mac": "02:00:00:00:00:22"
         },
         {
           "name": "eth18",
-          "mac": "02:00:00:00:00:25"
+          "mac": "02:00:00:00:00:23"
         },
         {
           "name": "eth19",
-          "mac": "02:00:00:00:00:26"
+          "mac": "02:00:00:00:00:24"
         },
         {
           "name": "eth20",
-          "mac": "02:00:00:00:00:27"
+          "mac": "02:00:00:00:00:25"
         },
         {
           "name": "eth21",
-          "mac": "02:00:00:00:00:28"
+          "mac": "02:00:00:00:00:26"
         },
         {
           "name": "eth22",
-          "mac": "02:00:00:00:00:29"
+          "mac": "02:00:00:00:00:27"
         },
         {
           "name": "eth23",
-          "mac": "02:00:00:00:00:2a"
+          "mac": "02:00:00:00:00:28"
         }
       ]
     },
     {
-      "id": "1797368464257-5",
+      "id": "1797372414415-5",
       "type": "linux-server",
       "name": "CIBLE",
       "x": 880,
@@ -249,7 +243,7 @@
       "interfaces": [
         {
           "name": "eth0",
-          "mac": "02:00:00:00:00:2b",
+          "mac": "02:00:00:00:00:29",
           "ipAddress": "100.64.0.10",
           "subnetMask": "255.255.255.0",
           "secondaryIPs": [
@@ -261,15 +255,15 @@
         },
         {
           "name": "eth1",
-          "mac": "02:00:00:00:00:2c"
+          "mac": "02:00:00:00:00:2a"
         },
         {
           "name": "eth2",
-          "mac": "02:00:00:00:00:2d"
+          "mac": "02:00:00:00:00:2b"
         },
         {
           "name": "eth3",
-          "mac": "02:00:00:00:00:2e"
+          "mac": "02:00:00:00:00:2c"
         },
         {
           "name": "lo",
@@ -339,7 +333,7 @@
       ]
     },
     {
-      "id": "1797368464257-6",
+      "id": "1797372414415-6",
       "type": "linux-pc",
       "name": "PC-SD",
       "x": 100,
@@ -348,21 +342,21 @@
       "interfaces": [
         {
           "name": "eth0",
-          "mac": "02:00:00:00:00:2f",
+          "mac": "02:00:00:00:00:2d",
           "ipAddress": "192.168.40.10",
           "subnetMask": "255.255.255.0"
         },
         {
           "name": "eth1",
-          "mac": "02:00:00:00:00:30"
+          "mac": "02:00:00:00:00:2e"
         },
         {
           "name": "eth2",
-          "mac": "02:00:00:00:00:31"
+          "mac": "02:00:00:00:00:2f"
         },
         {
           "name": "eth3",
-          "mac": "02:00:00:00:00:32"
+          "mac": "02:00:00:00:00:30"
         },
         {
           "name": "lo",
@@ -443,44 +437,44 @@
   ],
   "connections": [
     {
-      "sourceDeviceId": "1797368464257-6",
+      "sourceDeviceId": "1797372414415-6",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1797368464257-1",
+      "targetDeviceId": "1797372414415-1",
       "targetInterfaceId": "port2",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797368464257-1",
+      "sourceDeviceId": "1797372414415-1",
       "sourceInterfaceId": "port1",
-      "targetDeviceId": "1797368464257-2",
+      "targetDeviceId": "1797372414415-2",
       "targetInterfaceId": "GigabitEthernet0/0",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797368464257-1",
+      "sourceDeviceId": "1797372414415-1",
       "sourceInterfaceId": "port4",
-      "targetDeviceId": "1797368464257-3",
+      "targetDeviceId": "1797372414415-3",
       "targetInterfaceId": "GigabitEthernet0/0",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797368464257-2",
+      "sourceDeviceId": "1797372414415-2",
       "sourceInterfaceId": "GigabitEthernet0/1",
-      "targetDeviceId": "1797368464257-4",
+      "targetDeviceId": "1797372414415-4",
       "targetInterfaceId": "eth0",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797368464257-3",
+      "sourceDeviceId": "1797372414415-3",
       "sourceInterfaceId": "GigabitEthernet0/1",
-      "targetDeviceId": "1797368464257-4",
+      "targetDeviceId": "1797372414415-4",
       "targetInterfaceId": "eth1",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797368464257-5",
+      "sourceDeviceId": "1797372414415-5",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1797368464257-4",
+      "targetDeviceId": "1797372414415-4",
       "targetInterfaceId": "eth2",
       "type": "ethernet"
     }

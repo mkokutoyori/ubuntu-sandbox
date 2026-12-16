@@ -19,7 +19,7 @@ Souvenez-vous : la salle de réunion est branchée sur `port3`, avec le poste `P
 ```console
 [root@pc-salle ~]# ip -4 addr show eth0
 2: eth0: <BROADCAST,UP,MULTICAST,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000
-    link/ether 02:00:00:00:00:37 brd ff:ff:ff:ff:ff:ff
+    link/ether 02:00:00:00:00:36 brd ff:ff:ff:ff:ff:ff
 ```
 
 La ligne `inet` manque : l'interface est en marche, sans adresse. Réglons cela.
@@ -95,17 +95,17 @@ Copyright 2004-2018 Internet Systems Consortium.
 All rights reserved.
 For info, please visit https://www.isc.org/software/dhcp/
 
-Listening on LPF/eth0/02:00:00:00:00:37
-Sending on   LPF/eth0/02:00:00:00:00:37
+Listening on LPF/eth0/02:00:00:00:00:36
+Sending on   LPF/eth0/02:00:00:00:00:36
 Sending on   Socket/fallback
-DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0xe7e89c3a)
+DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0x378f474e)
 DHCPOFFER of 192.168.30.100 from 192.168.30.1
-DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0xe7e89c3a)
-DHCPACK of 192.168.30.100 from 192.168.30.1 (xid=0xe7e89c3a)
+DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0x378f474e)
+DHCPACK of 192.168.30.100 from 192.168.30.1 (xid=0x378f474e)
 bound to 192.168.30.100 -- renewal in 43200 seconds.
 [root@pc-salle ~]# ip -4 addr show eth0
 2: eth0: <BROADCAST,UP,MULTICAST,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000
-    link/ether 02:00:00:00:00:37 brd ff:ff:ff:ff:ff:ff
+    link/ether 02:00:00:00:00:36 brd ff:ff:ff:ff:ff:ff
     inet 192.168.30.100/24 brd 192.168.30.255 dynamic scope global eth0
        valid_lft forever preferred_lft forever
 [root@pc-salle ~]# ip route show
@@ -127,7 +127,7 @@ Certaines machines doivent toujours recevoir la même adresse (une imprimante, u
 ```console
 [root@pc-salle ~]# ip link show eth0
 2: eth0: <BROADCAST,UP,MULTICAST,LOWER_UP> mtu 1500 qdisc fq_codel state UP mode DEFAULT group default qlen 1000
-    link/ether 02:00:00:00:00:37 brd ff:ff:ff:ff:ff:ff
+    link/ether 02:00:00:00:00:36 brd ff:ff:ff:ff:ff:ff
 ```
 
 Créons la réservation, et vidons les baux en cours pour que le poste redemande une adresse :
@@ -139,7 +139,7 @@ FGT-01 (1) # config reserved-address
 FGT-01 (reserved-address) # edit 1
 new entry '1' added
 FGT-01 (1) # set ip 192.168.30.50
-FGT-01 (1) # set mac 02:00:00:00:00:37
+FGT-01 (1) # set mac 02:00:00:00:00:36
 FGT-01 (1) # set description "Poste de la salle de reunion"
 FGT-01 (1) # next
 FGT-01 (reserved-address) # end
@@ -155,19 +155,19 @@ Copyright 2004-2018 Internet Systems Consortium.
 All rights reserved.
 For info, please visit https://www.isc.org/software/dhcp/
 
-Listening on LPF/eth0/02:00:00:00:00:37
-Sending on   LPF/eth0/02:00:00:00:00:37
+Listening on LPF/eth0/02:00:00:00:00:36
+Sending on   LPF/eth0/02:00:00:00:00:36
 Sending on   Socket/fallback
-DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0x1e4f5a06)
+DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0xdd7d0b25)
 DHCPNAK from 192.168.30.1 (eth0)
-DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0xb0579b4b)
+DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0xc79f845a)
 DHCPOFFER of 192.168.30.50 from 192.168.30.1
-DHCPREQUEST for 192.168.30.50 on eth0 to 255.255.255.255 port 67 (xid=0xb0579b4b)
-DHCPACK of 192.168.30.50 from 192.168.30.1 (xid=0xb0579b4b)
+DHCPREQUEST for 192.168.30.50 on eth0 to 255.255.255.255 port 67 (xid=0xc79f845a)
+DHCPACK of 192.168.30.50 from 192.168.30.1 (xid=0xc79f845a)
 bound to 192.168.30.50 -- renewal in 43200 seconds.
 [root@pc-salle ~]# ip -4 addr show eth0
 2: eth0: <BROADCAST,UP,MULTICAST,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000
-    link/ether 02:00:00:00:00:37 brd ff:ff:ff:ff:ff:ff
+    link/ether 02:00:00:00:00:36 brd ff:ff:ff:ff:ff:ff
     inet 192.168.30.50/24 brd 192.168.30.255 dynamic scope global eth0
        valid_lft forever preferred_lft forever
 ```
@@ -244,7 +244,7 @@ Et pour tester, depuis le poste de la salle, nous interrogeons le FortiGate avec
 ; (1 server found)
 ;; global options: +cmd
 ;; Got answer:
-;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 145
+;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 146
 ;; flags: qr aa rd; QUERY: 1, ANSWER: 1, AUTHORITY: 0, ADDITIONAL: 1
 ;; WARNING: recursion requested but not available
 
@@ -258,7 +258,7 @@ srv-web.brumevent.local. 3600	IN	A	192.168.20.10
 
 ;; Query time: 0 msec
 ;; SERVER: 192.168.30.1#53(192.168.30.1) (UDP)
-;; WHEN: Tue Dec 15 20:15:34 UTC 2026
+;; WHEN: Tue Dec 15 22:07:13 UTC 2026
 ;; MSG SIZE  rcvd: 68
 ```
 

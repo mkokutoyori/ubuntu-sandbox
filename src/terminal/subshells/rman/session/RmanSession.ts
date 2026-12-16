@@ -196,6 +196,8 @@ export class RmanSession implements IRmanSession {
   soleUserChannel(): string | null { return this._userChannels.size >= 1 ? [...this._userChannels.keys()][0] : null; }
   get usesRecoveryCatalog(): boolean { return this._recoveryCatalog !== null; }
 
+  continuing(): boolean { return this._inBlock || this._scriptCapture !== null; }
+
   completionSources(): RmanCompletionSources {
     const snapshot = (): CatalogSnapshot | null => {
       const listed = this._catalog.listAll();

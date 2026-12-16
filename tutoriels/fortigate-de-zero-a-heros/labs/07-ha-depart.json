@@ -1,10 +1,10 @@
 {
   "version": 1,
   "projectName": "FortiGate de zero a heros - Campus",
-  "exportedAt": "2026-12-15T21:01:06.114Z",
+  "exportedAt": "2026-12-15T22:06:56.110Z",
   "devices": [
     {
-      "id": "1797368465108-1",
+      "id": "1797372415241-1",
       "type": "firewall-fortinet",
       "name": "FGT-A",
       "x": 400,
@@ -56,7 +56,7 @@
       ]
     },
     {
-      "id": "1797368465108-2",
+      "id": "1797372415241-2",
       "type": "firewall-fortinet",
       "name": "FGT-B",
       "x": 400,
@@ -108,7 +108,7 @@
       ]
     },
     {
-      "id": "1797368465108-3",
+      "id": "1797372415241-3",
       "type": "switch-generic",
       "name": "SW-HA-LAN",
       "x": 200,
@@ -214,7 +214,7 @@
       ]
     },
     {
-      "id": "1797368465108-4",
+      "id": "1797372415241-4",
       "type": "switch-generic",
       "name": "SW-HA-DMZ",
       "x": 600,
@@ -320,7 +320,7 @@
       ]
     },
     {
-      "id": "1797368465108-5",
+      "id": "1797372415241-5",
       "type": "linux-pc",
       "name": "PC-HA",
       "x": 40,
@@ -422,7 +422,7 @@
       ]
     },
     {
-      "id": "1797368465108-6",
+      "id": "1797372415241-6",
       "type": "linux-server",
       "name": "SRV-HA",
       "x": 780,
@@ -526,58 +526,58 @@
   ],
   "connections": [
     {
-      "sourceDeviceId": "1797368465108-1",
+      "sourceDeviceId": "1797372415241-1",
       "sourceInterfaceId": "port5",
-      "targetDeviceId": "1797368465108-2",
+      "targetDeviceId": "1797372415241-2",
       "targetInterfaceId": "port5",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797368465108-1",
+      "sourceDeviceId": "1797372415241-1",
       "sourceInterfaceId": "port6",
-      "targetDeviceId": "1797368465108-2",
+      "targetDeviceId": "1797372415241-2",
       "targetInterfaceId": "port6",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797368465108-1",
+      "sourceDeviceId": "1797372415241-1",
       "sourceInterfaceId": "port1",
-      "targetDeviceId": "1797368465108-3",
+      "targetDeviceId": "1797372415241-3",
       "targetInterfaceId": "eth0",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797368465108-2",
+      "sourceDeviceId": "1797372415241-2",
       "sourceInterfaceId": "port1",
-      "targetDeviceId": "1797368465108-3",
+      "targetDeviceId": "1797372415241-3",
       "targetInterfaceId": "eth1",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797368465108-1",
+      "sourceDeviceId": "1797372415241-1",
       "sourceInterfaceId": "port2",
-      "targetDeviceId": "1797368465108-4",
+      "targetDeviceId": "1797372415241-4",
       "targetInterfaceId": "eth0",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797368465108-2",
+      "sourceDeviceId": "1797372415241-2",
       "sourceInterfaceId": "port2",
-      "targetDeviceId": "1797368465108-4",
+      "targetDeviceId": "1797372415241-4",
       "targetInterfaceId": "eth1",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797368465108-5",
+      "sourceDeviceId": "1797372415241-5",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1797368465108-3",
+      "targetDeviceId": "1797372415241-3",
       "targetInterfaceId": "eth2",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797368465108-6",
+      "sourceDeviceId": "1797372415241-6",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1797368465108-4",
+      "targetDeviceId": "1797372415241-4",
       "targetInterfaceId": "eth2",
       "type": "ethernet"
     }

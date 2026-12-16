@@ -32,6 +32,19 @@ function isIpv6Policy(object: FortiObjectView): boolean {
   return object.effective('srcaddr6').length > 0 || object.effective('dstaddr6').length > 0;
 }
 
+function hasIpv4Addresses(object: FortiObjectView): boolean {
+  return object.effective('srcaddr').length > 0 || object.effective('dstaddr').length > 0;
+}
+
+function takesPoolname(object: FortiObjectView): boolean {
+  if (!usesIpPool(object)) return false;
+  return translatesNat64(object) ? hasIpv4Addresses(object) : !isIpv6Policy(object);
+}
+
+function takesPoolname6(object: FortiObjectView): boolean {
+  return usesIpPool(object) && isIpv6Policy(object) && !translatesNat64(object);
+}
+
 function denies(object: FortiObjectView): boolean {
   return object.effective('action')[0] === 'deny';
 }
@@ -108,11 +121,11 @@ export const FIREWALL_POLICY: FortiTableSpec = {
     },
     {
       ...refList('poolname', 'IP Pool names.', ['firewall ippool']),
-      availableWhen: (object) => usesIpPool(object) && !isIpv6Policy(object) && !translatesNat64(object),
+      availableWhen: takesPoolname,
     },
     {
       ...refList('poolname6', 'IPv6 pool names.', ['firewall ippool6']),
-      availableWhen: (object) => usesIpPool(object) && isIpv6Policy(object) && !translatesNat64(object),
+      availableWhen: takesPoolname6,
     },
     {
       ...enable('fixedport',
@@ -260,8 +273,8 @@ export const FIREWALL_POLICY: FortiTableSpec = {
       enabled: object.effective('status')[0] !== 'disable',
       natEnabled: object.effective('nat')[0] === 'enable',
       nat64Enabled: object.effective('nat64')[0] === 'enable',
-      natPool: usesIpPool(object) && !isIpv6Policy(object) ? object.effective('poolname')[0] : undefined,
-      natPool6: usesIpPool(object) && isIpv6Policy(object) ? [...object.effective('poolname6')] : undefined,
+      natPool: takesPoolname(object) ? object.effective('poolname')[0] : undefined,
+      natPool6: takesPoolname6(object) ? [...object.effective('poolname6')] : undefined,
       fixedPort: object.effective('fixedport')[0] === 'enable',
       matchTranslatedDestination: action === 'deny'
         ? object.effective('match-vip')[0] !== 'disable'

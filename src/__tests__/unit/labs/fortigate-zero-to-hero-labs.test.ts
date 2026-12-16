@@ -4,8 +4,12 @@
  * the import must neither throw, nor warn, nor log an error, must bring back every device and every cable of the file, and the
  * lab must then do what the book says it does at that checkpoint (LAB_HEALTH: pings, tunnels, OSPF, cluster, SD-WAN probes,
  * syslog, TFTP backup). A file of the folder without its checks fails the suite, so a new checkpoint cannot ship unchecked.
+ * It runs under the production defaults (restoreProductionDefaults), not the legacy ones the suite's setup gives every test: under
+ * the legacy four-port Cisco router, lab 00 was green here and lost its R-ISP:GigabitEthernet0/3 - PORTABLE:wan1 cable at the
+ * Import button. With the previous labs and the production defaults, 10 of the 15 cases fall (every campus checkpoint).
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { restoreProductionDefaults } from '../../support/productionDefaults';
 import { readdirSync, readFileSync } from 'fs';
 import { join, resolve } from 'path';
 import { useNetworkStore } from '@/store/networkStore';
@@ -23,6 +27,7 @@ const LAB_FILES = readdirSync(LAB_DIR).filter((name) => name.endsWith('.json')).
 
 beforeEach(() => {
   __setDefaultScheduler(new VirtualTimeScheduler());
+  restoreProductionDefaults();
   resetCounters();
   resetDeviceCounters();
   MACAddress.resetCounter();

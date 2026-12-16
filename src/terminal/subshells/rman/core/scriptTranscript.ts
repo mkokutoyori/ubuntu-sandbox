@@ -5,6 +5,8 @@ export interface TranscriptShell {
   parseFailureOf?(line: string): string[] | null;
   getPrompt(): string;
   processLine(line: string): { readonly output: string[]; readonly exit: boolean };
+  continuing?(): boolean;
+  endOfInput?(): string[] | null;
 }
 
 export interface TranscriptOptions {
@@ -55,6 +57,7 @@ export function* scriptTranscript(shell: TranscriptShell, script: readonly strin
   let first = true;
   let echoingAfterPrevious = true;
   let rightAfterInclude = options.asInclude;
+  let previousSilent = false;
   let includeDepth = options.asInclude ? 1 : 0;
   const trimTrailingBlanks = (): void => { while (out.length > 0 && out[out.length - 1] === '') out.pop(); };
   const pushGap = (): void => { for (let gap = echoGap(previousFailed, first, echoingAfterPrevious); gap > 0; gap--) out.push(''); };
@@ -108,16 +111,20 @@ export function* scriptTranscript(shell: TranscriptShell, script: readonly strin
     if (fromFile && line.trim() === '') continue;
     const included = includeDepth > 0;
     const echoing = shell.echoesCommands || included;
+    const continuation = previousSilent && shell.continuing?.() === true;
     const prompt = shell.getPrompt();
     const res = shell.processLine(line);
     let shown = res.output;
     trimTrailingBlanks();
     if (fromFile) out.push('');
+    else if (continuation && !echoing) out[out.length - 1] += prompt;
+    else if (continuation) out.push(`${prompt}${line.trim()}`);
     else {
-      for (let gap = rightAfterInclude ? 0 : included ? 1 : echoGap(previousFailed, first, echoingAfterPrevious); gap > 0; gap--) out.push('');
+      for (let gap = rightAfterInclude || (previousSilent && !first) ? 0 : included ? 1 : echoGap(previousFailed, first, echoingAfterPrevious); gap > 0; gap--) out.push('');
       rightAfterInclude = false;
       out.push(`${prompt}${echoing ? echoedCommand(line, res.output) : ''}`);
     }
+    previousSilent = !fromFile && res.output.every(entry => entry === '');
     while (shown.length > 0 && shown[0] === '') shown = shown.slice(1);
     if (res.exit && !fromFile) out.push('');
     first = false;
@@ -127,6 +134,15 @@ export function* scriptTranscript(shell: TranscriptShell, script: readonly strin
     if (res.exit) { exited = true; break; }
     if (fromFile && previousFailed) break;
     yield;
+  }
+  const lastPrompt = shell.getPrompt();
+  const unfinished = !exited && options.closing && !fromFile ? shell.endOfInput?.() ?? null : null;
+  if (unfinished !== null) {
+    trimTrailingBlanks();
+    if (previousSilent) out[out.length - 1] += lastPrompt;
+    else out.push('', lastPrompt);
+    out.push(...unfinished, '', '', 'Recovery Manager complete.');
+    return false;
   }
   if (!exited && options.closing) {
     trimTrailingBlanks();

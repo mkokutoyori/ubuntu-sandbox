@@ -30,6 +30,7 @@ export const RMAN_ERRORS = {
   RMAN_01009_FOUND_KEYWORD: 'RMAN-01009: syntax error: found "%s": expecting one of: "%s"',
   RMAN_01008_BAD_IDENTIFIER: 'RMAN-01008: the bad identifier was: %s',
   RMAN_01007_AT: 'RMAN-01007: at line %s column %s file: standard input',
+  RMAN_01007_END_OF_INPUT: 'RMAN-01007: at line 0 column 0 file: ',
   RMAN_01009_CONNECT_CATALOG: 'RMAN-01009: CONNECT CATALOG requires a connect identifier',
   RMAN_01009_VALIDATE_TABLESPACE: 'RMAN-01009: VALIDATE TABLESPACE requires a name',
   RMAN_01009_VALIDATE_DATAFILE: 'RMAN-01009: VALIDATE DATAFILE requires a file number',
@@ -252,3 +253,7 @@ export function rmanDatabaseNotMounted(): RmanError {
 }
 
 export const OS_ERROR_NO_SUCH_FILE = 'Linux-x86_64 Error: 2: No such file or directory';
+
+export function rmanCreatedFileExists(path: string): RmanError {
+  return rmanStack(oracleError(ORACLE_ERRORS.ORA_19504, path), ORACLE_ERRORS.ORA_27038, 'Additional information: 1');
+}
