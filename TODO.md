@@ -2353,6 +2353,43 @@ reponse et que la table du commutateur se corrige alors. L'ARP gratuit
 change le DELAI, pas l'issue — et un delai n'est observable que sous une
 horloge que les laboratoires de grappe n'avancent pas aujourd'hui.
 
+### [windows] le client VPN integre est un faux : aucune trame IKE, des applets de commande inventees
+Lu le 2026-12-16 (`powershell/cmdlets/core/VpnCmdlets.ts`,
+`powershell/providers/WindowsPSProviders.ts` `WindowsVpnAdapter`,
+`network/ipsec/RemoteAccessVpnClient.ts`) : `Connect-VpnConnection` et
+`Disconnect-VpnConnection` n'existent pas dans le module `VpnClient` de
+Windows ; `connect` construit un `RemoteAccessVpnClient` qui pose des
+routes et declare `Connected` sans qu'aucun paquet IKE ni ESP ne parte
+(regle 4) ; les messages d'erreur (`Add-VpnConnection requires -Name and
+-ServerAddress`, `Cannot find VPN connection`) sont inventes ; l'objet
+rendu n'a que 7 des 14 proprietes documentees ; `rasdial` n'existe pas.
+Sources atteintes (hote `learn.microsoft.com` autorise le 2026-12-16) :
+pages `VpnClient` (Add/Get/Set/Remove-VpnConnection,
+Set-VpnConnectionIPsecConfiguration, Add-VpnConnectionRoute,
+New-EapConfiguration : jeux de parametres, valeurs admises, objet
+`VpnConnection` complet dans les exemples) ; `rasdial` (archive Windows
+Server 2012 : syntaxe, `/disconnect`) ; catalogue des erreurs RAS
+(`windows/win32/rras/routing-and-remote-access-error-codes`, 691 = Access
+denied because the user name, password, or both is not valid on the
+domain.) ; transcription reelle d'un `rasdial` reussi (Microsoft Q&A
+2431043 : `Connecting to X...`, `Verifying username and password...`,
+`Registering your computer on the network...`, `Successfully connected to
+X.`, `Command completed successfully.`) et d'un echec (Q&A 123093 :
+`...Access is denied.`). Non atteint : la forme exacte de la ligne d'echec
+`Remote Access error 691 - ...` de rasdial et sa sortie sans argument
+(`No connections`), presentes seulement sur des forums que le reseau ne
+laisse pas passer.
+Non ferme dans ce tour, faute de temps pour un chantier de cette taille,
+decoupe ainsi : (A) un seul carnet par machine lu par les applets et par
+`rasdial` (regle 3), objet et parametres conformes a la documentation,
+retrait des deux applets inventees ; (B) EAP dans IKE_AUTH du moteur
+(RFC 7296 §2.16) en reutilisant `radius/eaptls/PeapMsChapV2InnerAuth`
+(serveur et pair EAP-MSCHAPv2 deja ecrits) et cote FortiGate `set eap
+enable` / `eap-identity` (mesures sur fg2, voir l'entree phase1-interface),
+le FortiGate s'authentifiant par certificat comme Windows l'exige ; (C)
+`rasdial` qui negocie sur le fil, installe l'adresse virtuelle, les routes
+(`-SplitTunneling`) et le DNS, et une sonde qui compte les trames.
+
 ### [ipsec] AH ne porte aucun ICV : l'integrite qu'il annonce n'est pas verifiee
 Lu dans le moteur le 2026-12-16 (`ipsec/IPSecEngine.ts`, `core/types.ts`) :
 `AHPacket` n'a que `spi`, `sequenceNumber` et `innerPacket`, et les trois
