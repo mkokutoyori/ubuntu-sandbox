@@ -67,7 +67,7 @@ export async function strongswanDialupLab(options: DialupLabOptions = {}) {
       'sudo ipsec reload',
     ]);
   }
-  return { fgt, laptop };
+  return { fgt, laptop, lan };
 }
 
 export function wanPackets(fgt: FortiGate): IPv4Packet[] {

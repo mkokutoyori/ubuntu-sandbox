@@ -4,6 +4,7 @@ import type { IEventBus } from '@/events/EventBus';
 import { simulationNowMs } from '@/network/core/SystemClock';
 import { IPSecEngine } from '../../../ipsec/IPSecEngine';
 import type { CryptoMapEntry, IPSec_SA } from '../../../ipsec/IPSecTypes';
+import { sameIpsecTransforms } from '../../../ipsec/transforms';
 import { RouterHostsTable } from '../../router/dns/RouterHostsTable';
 import type { VirtualFileSystem } from '../VirtualFileSystem';
 import {
@@ -650,8 +651,8 @@ export class Charon {
   }
 
   private selectedEsp(resolved: ResolvedConn, sa: IPSec_SA): SelectedProposal {
-    const match = resolved.esp.find(proposal => sa.transforms.includes(proposal.encryption.esp)
-      && sa.transforms.includes(proposal.integrity.esp));
+    const match = resolved.esp.find(proposal =>
+      sameIpsecTransforms(sa.transforms, [proposal.encryption.esp, proposal.integrity.esp]));
     return match ?? resolved.esp[0];
   }
 

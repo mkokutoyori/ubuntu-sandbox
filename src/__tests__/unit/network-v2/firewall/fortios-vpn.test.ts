@@ -244,7 +244,7 @@ describe('les propositions decident de ce qui est accepte', () => {
 
   it('une proposition devient un jeu de transformations ESP reel', () => {
     expect(transformsOf([{ cipher: 'aes256', integrity: 'sha256' }]))
-      .toEqual(['esp-256-aes', 'esp-sha256-hmac']);
+      .toEqual(['esp-aes-256', 'esp-sha256-hmac']);
   });
 });
 

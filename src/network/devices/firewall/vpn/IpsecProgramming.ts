@@ -62,8 +62,8 @@ export function transformsOf(proposals: readonly IpsecProposal[]): string[] {
 }
 
 function espTransform(cipher: string): string {
-  if (cipher === 'aes256') return 'esp-256-aes';
-  if (cipher === 'aes192') return 'esp-192-aes';
+  if (cipher === 'aes256') return 'esp-aes-256';
+  if (cipher === 'aes192') return 'esp-aes-192';
   if (cipher === 'aes128gcm') return 'esp-gcm';
   if (cipher === 'aes256gcm') return 'esp-gcm-256';
   if (cipher === '3des') return 'esp-3des';

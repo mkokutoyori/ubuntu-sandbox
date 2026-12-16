@@ -51,6 +51,16 @@ export function findIpsecTransform(word: string): IpsecTransform | null {
   return BY_WORD.get(word.toLowerCase()) ?? null;
 }
 
+export function canonicalIpsecTransform(word: string): string {
+  return findIpsecTransform(word)?.keyword ?? word.toLowerCase();
+}
+
+export function sameIpsecTransforms(a: readonly string[], b: readonly string[]): boolean {
+  const left = new Set(a.map(canonicalIpsecTransform));
+  const right = new Set(b.map(canonicalIpsecTransform));
+  return left.size === right.size && [...left].every(transform => right.has(transform));
+}
+
 export function isIpsecTransform(word: string): boolean {
   return findIpsecTransform(word) !== null;
 }

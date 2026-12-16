@@ -1316,7 +1316,7 @@ export abstract class EndHost extends Equipment {
         if (!addr) return null;
         const r = this.resolveRoute(addr);
         if (!r) return null;
-        return { iface: r.port.getName(), nextHopIp: r.nextHopIP.toString() };
+        return { iface: r.port.getName(), nextHopIp: r.nextHopIP.toString(), sourceIp: r.source?.toString() };
       },
       resolveRoute6: (targetIp: string) => {
         const r = this.resolveIPv6Route(new IPv6Address(targetIp));

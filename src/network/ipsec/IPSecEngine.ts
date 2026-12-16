@@ -13,7 +13,7 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 import { EzvpnServer, type MapClientPolicy } from './ezvpn/EzvpnServer';
 import { EzvpnClient } from './ezvpn/EzvpnClient';
 
-import { findIpsecTransform } from './transforms';
+import { findIpsecTransform, sameIpsecTransforms } from './transforms';
 import {
   IPAddress, SubnetMask,
   IPv4Packet, ESPPacket, AHPacket, UDPPacket,
@@ -61,7 +61,11 @@ import {
   Drop,
   Reject,
 } from '../core/FilterChain';
-import { tripleDesCbcEncrypt, tripleDesCbcDecrypt } from '../../crypto/cipher/des';
+import {
+  tripleDesCbcEncrypt, tripleDesCbcDecrypt, desCbcEncrypt, desCbcDecrypt, DES_BLOCK_SIZE,
+} from '../../crypto/cipher/des';
+import { AES_BLOCK_SIZE } from '../../crypto/cipher/aes';
+import { pkcs7Pad, pkcs7Unpad } from '../../crypto/cipher/blockModes';
 import { generateIkeKeyShare, ikeSharedSecret } from './IkeKeyExchange';
 import type { IkeKeyPair } from './IkeKeyExchange';
 import { DEFAULT_SA_LIFETIME_KILOBYTES, DEFAULT_SA_LIFETIME_SECONDS, formatSaLifetime } from './SaLifetime';
@@ -318,10 +322,31 @@ function espIsGcm(espEncAlgorithm: string): boolean {
   return /^aes-gcm/.test(espEncAlgorithm);
 }
 
-/** True when the SA negotiated a real (AES-CBC or AES-GCM) confidentiality transform. */
-function espEncrypts(cryptoKeys: SACryptoKeys): boolean {
-  return (/^aes-cbc/.test(cryptoKeys.espEncAlgorithm) || espIsGcm(cryptoKeys.espEncAlgorithm))
-    && cryptoKeys.espEncKey.length > 0;
+interface EspCbcCipher {
+  readonly ivBytes: number;
+  encrypt(key: Uint8Array, iv: Uint8Array, plaintext: Uint8Array): Uint8Array;
+  decrypt(key: Uint8Array, iv: Uint8Array, ciphertext: Uint8Array): Uint8Array;
+}
+
+type CbcFunction = (key: Uint8Array, iv: Uint8Array, data: Uint8Array) => Uint8Array;
+
+function paddedEightByteCipher(encrypt: CbcFunction, decrypt: CbcFunction): EspCbcCipher {
+  return {
+    ivBytes: DES_BLOCK_SIZE,
+    encrypt: (key, iv, plaintext) => encrypt(key, iv, pkcs7Pad(plaintext, DES_BLOCK_SIZE)),
+    decrypt: (key, iv, ciphertext) => pkcs7Unpad(decrypt(key, iv, ciphertext), DES_BLOCK_SIZE),
+  };
+}
+
+const ESP_CBC_CIPHERS: ReadonlyArray<readonly [string, EspCbcCipher]> = [
+  ['aes-cbc', { ivBytes: AES_BLOCK_SIZE, encrypt: aesCbcEncrypt, decrypt: aesCbcDecrypt }],
+  ['3des-cbc', paddedEightByteCipher(tripleDesCbcEncrypt, tripleDesCbcDecrypt)],
+  ['des-cbc', paddedEightByteCipher(desCbcEncrypt, desCbcDecrypt)],
+];
+
+function espCbcCipher(cryptoKeys: SACryptoKeys): EspCbcCipher | undefined {
+  if (cryptoKeys.espEncKey.length === 0) return undefined;
+  return ESP_CBC_CIPHERS.find(([prefix]) => cryptoKeys.espEncAlgorithm.startsWith(prefix))?.[1];
 }
 
 /** Per-packet IV, derived deterministically (carried in the ciphertext). */
@@ -351,26 +376,6 @@ function sealedInner(p: IPv4Packet): IPv4Packet {
   return { ...p, sourceIP: new IPAddress('0.0.0.0'), destinationIP: new IPAddress('0.0.0.0'), payload: { type: 'esp-encrypted' } };
 }
 
-/**
- * Apply confidentiality + integrity to an outbound ESP payload. AES-GCM
- * (AEAD) encrypts and authenticates in one pass, producing its own tag —
- * no separate HMAC. AES-CBC encrypts the serialized inner packet, then a
- * separate HMAC ICV is computed over the ciphertext (RFC 4303 §3.4.4).
- * Mutates `esp` in place.
- */
-function espIsTripleDes(algorithm: string): boolean {
-  return algorithm.startsWith('3des');
-}
-
-function padToBlock(data: Uint8Array, block: number): Uint8Array {
-  const remainder = data.length % block;
-  if (remainder === 0 && data.length > 0) return data;
-
-  const padded = new Uint8Array(data.length + (block - remainder));
-  padded.set(data);
-  return padded;
-}
-
 export function sealAndSignEsp(cryptoKeys: SACryptoKeys, esp: ESPPacket): void {
   if (espIsGcm(cryptoKeys.espEncAlgorithm) && cryptoKeys.espEncKey.length > 0) {
     const key = hexToBytes(cryptoKeys.espEncKey);
@@ -383,15 +388,10 @@ export function sealAndSignEsp(cryptoKeys: SACryptoKeys, esp: ESPPacket): void {
     esp.icv = bytesToHex(tag);
     return;
   }
-  if (espEncrypts(cryptoKeys)) {
-    const key = hexToBytes(cryptoKeys.espEncKey);
-    const triple = espIsTripleDes(cryptoKeys.espEncAlgorithm);
-    const iv = deterministicEspIV(esp.spi, esp.sequenceNumber, cryptoKeys.espEncKey)
-      .subarray(0, triple ? 8 : 16);
-    const plaintext = encodePacket(esp.innerPacket);
-    const ct = triple
-      ? tripleDesCbcEncrypt(key, iv, padToBlock(plaintext, 8))
-      : aesCbcEncrypt(key, iv, plaintext);
+  const cbc = espCbcCipher(cryptoKeys);
+  if (cbc !== undefined) {
+    const iv = deterministicEspIV(esp.spi, esp.sequenceNumber, cryptoKeys.espEncKey).subarray(0, cbc.ivBytes);
+    const ct = cbc.encrypt(hexToBytes(cryptoKeys.espEncKey), iv, encodePacket(esp.innerPacket));
     esp.ciphertext = bytesToHex(iv) + bytesToHex(ct);
     esp.innerPacket = sealedInner(esp.innerPacket);
   }
@@ -412,14 +412,12 @@ export function openEsp(cryptoKeys: SACryptoKeys, esp: ESPPacket): IPv4Packet | 
       const pt = aesGcmDecrypt(key, nonce, aad, ct, tag);
       return pt ? decodePacket(pt) : null;
     }
-    const key = hexToBytes(cryptoKeys.espEncKey);
-    const triple = espIsTripleDes(cryptoKeys.espEncAlgorithm);
-    const ivHex = triple ? 16 : 32;
+    const cbc = espCbcCipher(cryptoKeys);
+    if (cbc === undefined) return null;
+    const ivHex = cbc.ivBytes * 2;
     const iv = hexToBytes(esp.ciphertext.slice(0, ivHex));
     const ct = hexToBytes(esp.ciphertext.slice(ivHex));
-    return decodePacket(triple
-      ? tripleDesCbcDecrypt(key, iv, ct)
-      : aesCbcDecrypt(key, iv, ct));
+    return decodePacket(cbc.decrypt(hexToBytes(cryptoKeys.espEncKey), iv, ct));
   } catch {
     return null;
   }
@@ -4416,13 +4414,7 @@ export class IPSecEngine implements IProtocolEngine {
   }
 
   private transformSetsCompatible(a: TransformSet, b: TransformSet): boolean {
-    if (a.mode !== b.mode) return false;
-    // transforms must be the same set (order-independent)
-    const setA = new Set(a.transforms);
-    const setB = new Set(b.transforms);
-    if (setA.size !== setB.size) return false;
-    for (const t of setA) if (!setB.has(t)) return false;
-    return true;
+    return a.mode === b.mode && sameIpsecTransforms(a.transforms, b.transforms);
   }
 
   private matchACL(aclName: string, pkt: IPv4Packet): boolean {
