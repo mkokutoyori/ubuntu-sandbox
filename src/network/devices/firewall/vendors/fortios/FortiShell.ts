@@ -65,7 +65,7 @@ import type {
 } from '../../inspection/UtmProfiles';
 import { FortiDiagnostics } from './diag/FortiDiagnostics';
 import {
-  deniedLog, runDiagnose, runExecuteLog, runFnsysctl, runSessionFilter,
+  deniedLog, listPolicyRoutes, runDiagnose, runExecuteLog, runFnsysctl, runSessionFilter,
   parseSnifferPlan, SNIFFER_SCOPE, type SnifferPlan,
 } from './diag/FortiDiagCommands';
 import { renderVpnTunnelList, renderVpnTunnelSummary } from './diag/vpnTunnelRenderer';
@@ -1015,6 +1015,8 @@ export class FortiShell {
       return ['Locale       : english', ...['Web-filter', 'Antispam', 'Virus Outbreak Prevention'].flatMap(
         (service) => ['', `Service      : ${service}`, 'Status       : Disable'])].join('\n');
     }
+    if (path === 'firewall proute') return listPolicyRoutes('policy', this.diagDeps());
+    if (path === 'firewall proute6') return listPolicyRoutes('policy6', this.diagDeps());
     if (path === 'hardware cpu') return procCpuinfoLines(this.fw.getProfile().chassis.cpuCount).join('\n');
     if (path === 'hardware memory') return procMeminfoLines(this.fw.getSystemLoad()).join('\n');
     if (path === 'hardware status') {

@@ -67,6 +67,49 @@ ROUTEUR comme passerelle, les deux passent — `netsh interface ip set
 address ... static <ip> <masque> <routeur>` installe bien la route. Le
 cas fautif est donc etroit : la passerelle est le PARE-FEU.
 
+### [fortios] phase1-interface : ce que FortiOS 7.6.2 n'offre que sous condition, et l'ordre de `show`
+Mesure sur le boitier de reference (fg2, FortiOS 7.6.2 build3462) :
+- `ike-version 2` : `set xauthtype` et `set mode` -> `command parse error`
+  (`set mode ?` complete alors `mode-cfg`) ; `set authusrgrp` -> parse
+  error tant que `set eap enable` n'est pas pose, puis offert ; `set
+  eap-identity ?` -> `use-id-payload`, `send-request`.
+- `ike-version 1`, `type dynamic` : `set authusrgrp` et `set eap` ->
+  parse error ; `set xauthtype ?` -> `disable`, `pap`, `chap`, `auto`
+  (pas de `client`, refuse en parse error sur une passerelle dynamique) ;
+  `authusrgrp` n'est offert qu'apres un `xauthtype` serveur.
+- `show` d'une phase 1 dial-up IKEv1 : ordre `type, interface, mode,
+  peertype, net-device, mode-cfg, ipv4-dns-server1, proposal, dpd, dhgrp,
+  xauthtype, authusrgrp, ipv4-start-ip, ipv4-end-ip, ipv4-netmask,
+  ipv4-split-include, psksecret, dpd-retryinterval` ; `ike-version 1`
+  (defaut) n'est pas rendu ; `dpd-retryinterval 60` l'est. L'ordre complet
+  de `show full-configuration` a ete releve (90 attributs).
+Le simulateur offre `xauthtype` (sans `chap`, avec `client` meme en
+dynamique), `mode` et `authusrgrp` sans ces conditions, rend `set
+ike-version 1` et un autre ordre.
+**Report** : les conditions ferment des prémisses de plusieurs sondes
+(`probe-ipsec-identite-de-pair` et `probe-fortigate-export-keeps-what-it-references`
+posent `authusrgrp` pour `peertype dialup`, ou FortiOS a `usrgrp` ;
+`tuto-fortigate-tp18` et `probe-fortigate-ipsec-dialup-carries-traffic`
+combinent IKEv2 et XAuth) : a reprendre avec le chantier des divergences
+FortiGate, en corrigeant ces sondes et en ajoutant `eap` (avec l'EAP
+d'IKEv2 que le client Windows demande).
+
+### [fortios] `diagnose vpn ike gateway list` rend le modele d'un tunnel dial-up, pas son instance
+Un vrai FortiGate cree, pour chaque client d'une phase 1 `type dynamic`,
+une instance (`VPN-Teletravail_0`) dont la ligne `addr:` porte l'adresse
+locale et celle du client, et dont les compteurs `IKE SA`/`IPsec SA`
+comptent la negociation. Le rendu actuel liste le modele : `addr:
+0.0.0.0:500 -> 0.0.0.0:500`, `IKE SA: created 0/0`, meme quand un client
+strongSwan est connecte (livre FortiGate, chapitre 16) ; la ligne `addr`
+d'un tunnel statique porte aussi `0.0.0.0` au lieu de l'adresse de
+l'interface.
+**Mesure** : apres `ipsec up siege` sur PORTABLE, la vue nomme bien
+`xauth-user: marie.durand` et l'adresse attribuee, mais pas le pair.
+**Report** : le format exact d'une instance (nom suffixe, champs
+`tun_id`, `remote_location`, temps d'etablissement, SPI par selecteur) n'a
+pas ete capture sur le FortiOS 7.6.2 de reference ; il faut un client
+dial-up branche sur ce boitier pour le relever avant de l'ecrire.
+
 ### [fortios] `session-ttl default never` : le rendu d'une session sans echeance n'est pas atteste
 `set default never` est accepte et EVALUE : la session recoit une echeance
 infinie et la minuterie de vieillissement ne l'arme pas. Ce que
@@ -523,6 +566,18 @@ elles.
 ---
 
 ## Commutateur Cisco
+
+### [linux] `ip netns exec` rend `[object Promise]` par le chemin synchrone
+Quatre cas de `linux-ip-netns.test.ts` (« ip netns exec runs a real
+command… », « two namespaces have fully independent routing tables… »,
+« a namespace's state survives… », « … on a nonexistent namespace fails
+with a real error ») recoivent la chaine `[object Promise]` : la commande
+executee dans l'espace de noms est asynchrone et le chemin qui la lance ne
+l'attend pas.
+**Mesure** : rouge sur `744c03998`, avant le travail strongSwan, et
+identique apres.
+**Report** : trouve en passant ; a reprendre avec le chemin d'execution
+des commandes asynchrones dans un espace de noms.
 
 ### [cli] `cliTabCandidates('interface Fa')` rend le type ET les huit ports
 `cisco-huawei-dynamic-tab-completion.test.ts` (« cliTabCandidates complète
@@ -2292,23 +2347,47 @@ reponse et que la table du commutateur se corrige alors. L'ARP gratuit
 change le DELAI, pas l'issue — et un delai n'est observable que sous une
 horloge que les laboratoires de grappe n'avancent pas aujourd'hui.
 
-### [linux] un poste Linux n'a pas de démon IKE
-La commande `ipsec` lit désormais vraiment `/etc/ipsec.conf` et
-`/etc/ipsec.secrets` — `statusall` rend les connexions du fichier, `up`
-nomme le vrai pair et refuse une connexion inexistante dans les mots de
-strongSwan —, mais aucune SA ne peut s'établir depuis un poste : seuls
-`Router` et le pare-feu construisent un `IPSecEngine`.
-**Mesure** : `ipsec up <conn>` refuse en nommant ce qui manque ; aucune
-trame ne part.
-**Report, et la premisse précédente était FAUSSE** : il ne reste pas à
-« dégager le port étroit », il existe (`IpsecHost`) et un hôte qui n'est
-pas un routeur le remplit déjà — `FirewallAgents.buildFirewallAgents`
-construit un objet conforme et le passe au moteur. Ce qui manque
-vraiment est ailleurs, et c'est plus gros : la réception des datagrammes
-IKE sur 500/4500 côté hôte, et surtout un point d'accroche ESP sur le
-trafic que la machine ÉMET elle-même — un routeur chiffre ce qu'il
-ACHEMINE (`forwardPacket`), un poste chiffrerait ce qu'il produit, et ce
-chemin-là n'a aucun crochet aujourd'hui.
+### [strongswan] `ipsec up` n'imprime pas les lignes de paquets (`generating`, `sending packet`, `parsed`)
+Le demon charon d'un poste Linux negocie reellement (UDP 500/4500, ESP sur
+le fil, IP virtuelle, table 220), et `ipsec up` imprime les lignes d'etat
+que le bus relaie a stroke, portees de strongSwan 5.9.5. Il n'imprime pas
+les lignes DBG1 de paquets (`generating AGGRESSIVE request 0 [ SA KE No ID
+V V V V ]`, `sending packet: from ... (N bytes)`, `received packet`,
+`parsed ... response`) : le moteur IKE partage negocie en UN aller-retour
+d'objets (`offer`/`accept`, XAuth et mode-config compris), pas en
+messages RFC 2409 / RFC 7296, si bien que ces lignes contrediraient ce
+qu'une capture montre.
+**Mesure** : `sudo ipsec up siege` contre un FortiGate dial-up imprime 11
+lignes d'etat ; une capture sur le WAN voit 2 datagrammes IKE.
+**Report** : il faut d'abord decomposer l'IKEv1 du moteur en echanges
+reels (3 messages agressifs, transactions XAuth/mode-config, mode
+rapide), ce qui touche les routeurs et le pare-feu qui le partagent.
+
+### [strongswan] charon n'est qu'initiateur
+Une offre IKE recue sur 500 est ignoree : le moteur ne repond que si une
+carte de chiffrement est appliquee a une interface, et charon n'en pose
+aucune. Une passerelle strongSwan (repondeur, `rightsourceip` et ses
+reserves, `ipsec leases`, PSK agressif cote repondeur refuse par defaut
+— `Aggressive Mode PSK disabled for security reasons`) n'est pas
+construite.
+**Mesure** : un routeur IOS qui initie vers un poste strongSwan en
+`auto=add` n'obtient aucune reponse.
+**Report** : la partie repondeur de `stroke_config`/`ike_cfg` (choix de
+la connexion par adresses et identites) reste a porter.
+
+### [strongswan] verbes de `ipsec` non construits, authentification par certificat et EAP
+`listalgs`, `listpubkeys`, `listcerts` et les autres `list*`, `listplugins`,
+`listcounters`, `resetcounters`, `leases`, `down-srcip`, `stroke`,
+`scepclient` et `pki` repondent « unknown command » alors que le vrai
+script les connait. Une connexion `leftauth=pubkey` (le defaut d'`authby`)
+s'arrete sur `no private key found for '...'` : `leftcert`/`rightcert`
+et `/etc/ipsec.d/private` ne sont pas lus. `leftauth=eap-*` (IKEv2) n'est
+pas negocie. `keyingtries=%forever` est borne a trois essais, faute de
+quoi `ipsec up` ne rendrait jamais la main.
+**Mesure** : `sudo ipsec listalgs` repond `/usr/sbin/ipsec: unknown
+command`, sortie 2.
+**Report** : chacun demande sa brique (inventaire d'algorithmes du
+moteur, magasin de certificats de charon, EAP dans l'IKEv2 du moteur).
 
 ### [identite] `diagnose firewall auth list` ne rend pas la ligne `flag(...)`
 Une vraie machine ecrit `flag(10): auth` ou `flag(30): radius idle` — un

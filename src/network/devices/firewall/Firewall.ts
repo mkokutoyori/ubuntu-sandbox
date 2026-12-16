@@ -1805,20 +1805,17 @@ export class Firewall extends Equipment {
   private answerConfigMethod(
     peer: string, request: IkeConfigRequest,
   ): IkeConfigReply | string | undefined {
-    if (!request.wantAddress) return undefined;
+    if (!request.wantAddress) {
+      const xauth = request.identity === undefined ? undefined : this.xauthTunnelFor(peer);
+      if (xauth === undefined) return undefined;
+      return this.xauthAdmits(xauth.tunnel, xauth.vdom, request) ? undefined : 'AUTHENTICATION_FAILED';
+    }
 
     const owned = this.modeCfgTunnelFor(peer);
     if (!owned) return 'IPv4 pool is not configured';
     const { tunnel, vdom } = owned;
 
-    if (tunnel.authUserGroup !== undefined) {
-      const directory = this.getUserDirectory(vdom);
-      const user = request.identity ?? '';
-      const admitted = user.length > 0
-        && directory.authenticateLocal(user, request.credential ?? '')
-        && directory.groupsOf(user).includes(tunnel.authUserGroup);
-      if (!admitted) return 'AUTHENTICATION_FAILED';
-    }
+    if (tunnel.authUserGroup !== undefined && !this.xauthAdmits(tunnel, vdom, request)) return 'AUTHENTICATION_FAILED';
 
     const assignment = this.modeCfg.assign(tunnel, peer, request.identity);
     if (assignment === undefined) return 'IPv4 pool is not configured';
@@ -1844,6 +1841,27 @@ export class Firewall extends Equipment {
       splitInclude: this.splitSubnetsOf(vdom, assignment.splitInclude),
       dnsServers: assignment.dnsServers,
     };
+  }
+
+  private xauthAdmits(tunnel: Phase1Tunnel, vdom: string, request: IkeConfigRequest): boolean {
+    if (tunnel.authUserGroup === undefined) return false;
+    const directory = this.getUserDirectory(vdom);
+    const user = request.identity ?? '';
+    return user.length > 0
+      && directory.authenticateLocal(user, request.credential ?? '')
+      && directory.groupsOf(user).includes(tunnel.authUserGroup);
+  }
+
+  private xauthTunnelFor(peer: string): { tunnel: Phase1Tunnel; vdom: string } | undefined {
+    let fallback: { tunnel: Phase1Tunnel; vdom: string } | undefined;
+    for (const vdom of this.vdoms.names()) {
+      for (const tunnel of this.getVdom(vdom).tunnels.all()) {
+        if (tunnel.authUserGroup === undefined) continue;
+        if (tunnel.remoteGateway === peer) return { tunnel, vdom };
+        if (tunnel.type === 'dynamic') fallback ??= { tunnel, vdom };
+      }
+    }
+    return fallback;
   }
 
   private modeCfgTunnelFor(peer: string): { tunnel: Phase1Tunnel; vdom: string } | undefined {

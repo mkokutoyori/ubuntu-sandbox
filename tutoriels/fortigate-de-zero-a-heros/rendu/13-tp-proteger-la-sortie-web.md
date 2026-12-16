@@ -53,7 +53,7 @@ FGT-01 # execute log filter field action "blocked"
 FGT-01 # execute log display
 2 logs found.
 [... 4 lignes omises ...]
-2: date=2026-12-15 time=23:07:23 eventtime=1797372443111449300 logid="0316013056" type="utm" subtype="webfilter" level="warning" vd="root" devname="FGT-01" devid="FGVMEV0084683554" srcip=192.168.10.10 srcport=32772 srcintf="port1" dstip=198.51.100.10 dstport=80 dstintf="wan1" proto=6 policyid=1 profile="WEB-Agence" action="blocked" hostname="www.jeux-en-ligne.test" url="www.jeux-en-ligne.test/" filetype="" app="" msg="*.jeux-en-ligne.test"
+2: date=2026-12-16 time=12:21:14 eventtime=1797420074474458400 logid="0316013056" type="utm" subtype="webfilter" level="warning" vd="root" devname="FGT-01" devid="FGVMEV0084683554" srcip=192.168.10.10 srcport=32772 srcintf="port1" dstip=198.51.100.10 dstport=80 dstintf="wan1" proto=6 policyid=1 profile="WEB-Agence" action="blocked" hostname="www.jeux-en-ligne.test" url="www.jeux-en-ligne.test/" filetype="" app="" msg="*.jeux-en-ligne.test"
 ```
 
 Le champ `profile="WEB-Agence"` désigne le profil qui a pris la décision, et `url=` l'adresse demandée. Voilà exactement ce que demandera l'auditeur : une preuve horodatée, nominative, qui dit **qui** a essayé d'aller **où**, et **quelle règle** l'a arrêté.

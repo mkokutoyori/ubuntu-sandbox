@@ -3,6 +3,7 @@ import type { UseraddOptions } from '../LinuxUserManager';
 import { VSFTPD_CONF_PATH, VSFTPD_UPSTREAM_SAMPLE_CONF } from '../ftp/LinuxVsftpdService';
 import { TFTPD_DEFAULTS_CONTENT, TFTPD_DEFAULTS_PATH, TFTPD_USER } from '../tftp/TftpdFiles';
 import { RADVD_PACKAGE_FILES } from '../radvd/RadvdPackageFiles';
+import { STRONGSWAN_PACKAGE_FILES, STRONGSWAN_PRIVATE_FILES, STRONGSWAN_DIRECTORIES } from '../ipsec/StrongswanPackageFiles';
 import type { PackageEntry } from './PackageDatabase';
 import { recordPackageState, type PackageStateHost } from './PackageState';
 
@@ -77,7 +78,18 @@ function provisionRadvd(host: PackageHost): void {
   }
 }
 
+function provisionStrongswan(host: PackageHost): void {
+  for (const [directory, mode] of STRONGSWAN_DIRECTORIES) {
+    if (!host.vfs.exists(directory)) host.vfs.mkdirp(directory, mode, 0, 0);
+  }
+  for (const [path, content] of STRONGSWAN_PACKAGE_FILES) {
+    if (host.vfs.readFile(path) != null) continue;
+    host.vfs.writeFile(path, content, 0, 0, STRONGSWAN_PRIVATE_FILES.includes(path) ? 0o077 : 0o022);
+  }
+}
+
 const PROVISIONERS: Readonly<Record<string, (host: PackageHost) => void>> = {
+  strongswan: provisionStrongswan,
   bind9: provisionBind9,
   vsftpd: provisionVsftpd,
   radvd: provisionRadvd,

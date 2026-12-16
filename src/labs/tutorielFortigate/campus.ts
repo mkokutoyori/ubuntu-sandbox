@@ -31,7 +31,7 @@ export async function buildCampus(): Promise<CampusLab> {
   const salle = place('linux-pc', 'PC-SALLE', 700, 320);
   const fgt2 = place('firewall-fortinet', 'FGT-02', 280, 240);
   const valmont = place('linux-pc', 'PC-VALMONT', 280, 380);
-  const portable = place('firewall-fortinet', 'PORTABLE', 120, 160);
+  const portable = place('linux-pc', 'PORTABLE', 120, 160);
   const swOperator = place('switch-generic', 'SW-OPERATEUR', 160, 300);
 
   bench.connect(internet, 'eth0', isp, 'GigabitEthernet0/1');
@@ -42,7 +42,7 @@ export async function buildCampus(): Promise<CampusLab> {
   bench.connect(isp, 'GigabitEthernet0/2', swOperator, 'eth0');
   bench.connect(swOperator, 'eth1', fgt2, 'wan1');
   bench.connect(fgt2, 'port1', valmont, 'eth0');
-  bench.connect(swOperator, 'eth2', portable, 'wan1');
+  bench.connect(swOperator, 'eth2', portable, 'eth0');
   bench.connect(swLan, 'eth1', admin, 'eth0');
   bench.connect(swLan, 'eth2', compta, 'eth0');
 
@@ -61,6 +61,7 @@ export async function buildCampus(): Promise<CampusLab> {
   await configureLinux(bench, compta, CAMPUS.lan.compta, CAMPUS.lan.prefix, CAMPUS.lan.gateway, [CAMPUS.lan.gateway], 'pc-compta');
   await configureLinux(bench, web, CAMPUS.dmz.web, CAMPUS.dmz.prefix, CAMPUS.dmz.gateway, [CAMPUS.dns], 'srv-web');
   await configureLinux(bench, valmont, CAMPUS.valmont.host, CAMPUS.valmont.prefix, CAMPUS.valmont.lanGateway, [CAMPUS.dns], 'pc-valmont');
+  await configureLinux(bench, portable, CAMPUS.portable.address, CAMPUS.portable.prefix, CAMPUS.portable.gateway, [CAMPUS.dns], 'portable');
   await publishWebSite(bench, web, 'Caisse locale de Brumevent - prise de rendez-vous');
   await publishWebSite(bench, internet, 'Bienvenue sur Internet');
   return { bench, devices };

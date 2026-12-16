@@ -41,6 +41,8 @@ const VIEWS: readonly GetView[] = Object.freeze([
   { words: ['system', 'speed-test-setting'], help: 'Speed test settings.' },
   { words: ['system', 'fortiguard-log-service', 'status'], help: 'FortiCloud log service state.' },
   { words: ['hardware', 'memory'], help: 'Memory counters.' },
+  { words: ['firewall', 'proute'], help: 'List policy routing.' },
+  { words: ['firewall', 'proute6'], help: 'List IPv6 policy routing.' },
   { words: ['vpn', 'ipsec', 'stats', 'tunnel'],
     help: 'How many tunnels and selectors, and how many are up.' },
   { words: ['vpn', 'ipsec', 'tunnel', 'summary'], help: 'One line per tunnel.' },

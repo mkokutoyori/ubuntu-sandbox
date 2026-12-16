@@ -31,6 +31,11 @@
  * l'enumeration etait deja declaree, et « la configuration rendue
  * reproduit ce qui a ete tape » parce que le rendu, lui, etait correct
  * depuis toujours — c'est justement ce qui rendait le decor credible.
+ *
+ * Revu quand `ike-version 2` a reellement negocie de l'IKEv2 sur le fil
+ * (probe-fortigate-dialup-honours-ike-version-mode-and-xauth) : l'aide
+ * qui vieillit les sondes ne touchait que les SA IKEv1, ce qui supposait
+ * le defaut ; elle vieillit desormais aussi les SA IKEv2.
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -108,8 +113,10 @@ function moteur(s: Site): DpdEngine {
 function vieillirSondes(s: Site): void {
   const engine = s.fw.getIpsecEngine() as unknown as {
     ikeSADB: Map<string, { lastDPDActivity?: number }>;
+    ikev2SADB: Map<string, { lastDPDActivity?: number }>;
   };
   for (const [, sa] of engine.ikeSADB) sa.lastDPDActivity = Date.now() - 600_000;
+  for (const [, sa] of engine.ikev2SADB) sa.lastDPDActivity = Date.now() - 600_000;
 }
 
 beforeEach(() => { Logger.reset(); });

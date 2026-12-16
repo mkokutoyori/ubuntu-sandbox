@@ -19,6 +19,7 @@ export function vpnCommitHandlers(fw: Firewall): VpnHandlers {
         name: tunnel.name,
         boundInterface: tunnel.boundInterface,
         ikeVersion: tunnel.ikeVersion,
+        exchangeMode: tunnel.exchangeMode,
         type: asPhase1Type(tunnel.type),
         remoteGateway: tunnel.remoteGateway,
         proposals: acceptedProposals(tunnel.proposals),

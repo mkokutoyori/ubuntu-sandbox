@@ -171,7 +171,7 @@ export const STANDARD_BIN_PATHS: Readonly<Record<string, string>> = {
   // part entiere plutot qu'un alias : c'est lui que l'unite lance, donc
   // c'est sa disparition qui empeche le service de demarrer.
   chronyc: '/usr/bin/chronyc',
-  ntpq: '/usr/bin/ntpq', nsupdate: '/usr/bin/nsupdate', ipsec: '/usr/sbin/ipsec',
+  ntpq: '/usr/bin/ntpq', nsupdate: '/usr/bin/nsupdate',
   chronyd: '/usr/sbin/chronyd',
   lldpd: '/usr/sbin/lldpd', lldpcli: '/usr/sbin/lldpcli',
   timedatectl: '/usr/bin/timedatectl',

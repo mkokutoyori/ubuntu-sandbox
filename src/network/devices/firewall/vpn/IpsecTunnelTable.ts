@@ -21,6 +21,7 @@ export interface Phase1Tunnel {
   readonly name: string;
   readonly boundInterface: string;
   readonly ikeVersion: IkeVersion;
+  readonly exchangeMode?: 'main' | 'aggressive';
   readonly type: Phase1Type;
   readonly remoteGateway: string;
   readonly proposals: readonly IpsecProposal[];

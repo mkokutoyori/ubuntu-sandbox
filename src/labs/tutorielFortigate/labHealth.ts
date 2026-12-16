@@ -36,7 +36,7 @@ const servicesWork = (lab: string): readonly TutorialStep[] => health(lab, [
 const vpnWork = (lab: string): readonly TutorialStep[] => health(lab, [
   host('vers-valmont', 'PC-ADMIN', 'ping -c 3 -W 1 10.50.0.10', [/received/], { forbids: [LOST] }),
   fortios('tunnel-valmont', 'get vpn ipsec tunnel summary', [/'VPN-Valmont' 203\.0\.113\.6:0\s+selectors\(total,up\): 1\/1/]),
-  fortios('teletravail', 'diagnose vpn tunnel up VERS-SIEGE\nexecute ping 192.168.10.10', [/5 packets received, 0% packet loss/], {}, 'PORTABLE'),
+  host('teletravail', 'PORTABLE', 'ipsec up siege\nping -c 3 192.168.10.10', [/^connection 'siege' established successfully$/m, /3 received, 0% packet loss/]),
 ]);
 
 const ospfWork = (lab: string): readonly TutorialStep[] => health(lab, [

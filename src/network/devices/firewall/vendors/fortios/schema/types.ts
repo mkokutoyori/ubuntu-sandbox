@@ -779,6 +779,7 @@ export interface FortiPhase1Patch {
   readonly name: string;
   readonly boundInterface: string;
   readonly ikeVersion: 1 | 2;
+  readonly exchangeMode?: 'main' | 'aggressive';
   readonly type: string;
   readonly remoteGateway: string;
   readonly proposals: readonly string[];

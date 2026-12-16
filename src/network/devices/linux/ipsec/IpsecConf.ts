@@ -98,20 +98,92 @@ export function secretFor(
   return null;
 }
 
-export function ikeVersionOf(conn: IpsecConn): 'IKEv1' | 'IKEv2' {
-  const value = (conn.settings.get('keyexchange') ?? 'ikev2').toLowerCase();
-  return value === 'ikev1' ? 'IKEv1' : 'IKEv2';
+export type IkeVersionName = 'IKEv1' | 'IKEv2' | 'IKEv1/2';
+
+export function ikeVersionOf(conn: IpsecConn): IkeVersionName {
+  const value = (conn.settings.get('keyexchange') ?? 'ike').toLowerCase();
+  if (value === 'ikev1') return 'IKEv1';
+  if (value === 'ikev2') return 'IKEv2';
+  return 'IKEv1/2';
 }
 
-export function authClassOf(conn: IpsecConn, side: 'left' | 'right'): string {
-  const explicit = conn.settings.get(`${side}auth`);
-  if (explicit) {
-    const value = explicit.toLowerCase();
-    if (value === 'psk' || value === 'secret') return 'pre-shared key';
-    if (value === 'pubkey' || value === 'rsasig') return 'public key';
-    if (value.startsWith('eap')) return 'EAP';
-    return value;
+export function isAggressive(conn: IpsecConn): boolean {
+  return (conn.settings.get('aggressive') ?? 'no').toLowerCase() === 'yes';
+}
+
+export function hostOf(conn: IpsecConn, side: 'left' | 'right'): string {
+  const value = conn.settings.get(side) ?? '%any';
+  return value === '%defaultroute' ? '%any' : value;
+}
+
+export type AuthClass = 'any' | 'public key' | 'pre-shared key' | 'EAP' | 'XAuth';
+
+export interface AuthRound {
+  readonly method: string;
+  readonly authClass: AuthClass;
+  readonly identity: string | null;
+  readonly xauthIdentity: string | null;
+  readonly xauthBackend: string | null;
+}
+
+function classOfMethod(method: string): AuthClass {
+  const value = method.toLowerCase();
+  if (value === 'psk' || value === 'secret') return 'pre-shared key';
+  if (value.startsWith('xauth')) return 'XAuth';
+  if (value.startsWith('eap')) return 'EAP';
+  if (value === 'any') return 'any';
+  return 'public key';
+}
+
+function legacyMethods(conn: IpsecConn, side: 'left' | 'right'): [string | undefined, string | undefined] {
+  const authby = conn.settings.get('authby')?.toLowerCase();
+  if (authby === undefined) return [undefined, undefined];
+  const xauthServer = (conn.settings.get('xauth') ?? 'client').toLowerCase() === 'server';
+  const secondRound = (side === 'left') !== xauthServer ? 'xauth' : undefined;
+  if (['rsa', 'rsasig', 'ecdsa', 'ecdsasig', 'pubkey'].includes(authby)) return ['pubkey', undefined];
+  if (authby === 'secret' || authby === 'psk') return ['psk', undefined];
+  if (authby === 'xauthrsasig') return ['pubkey', secondRound];
+  if (authby === 'xauthpsk') return ['psk', secondRound];
+  return [undefined, undefined];
+}
+
+export function authRoundsOf(conn: IpsecConn, side: 'left' | 'right'): AuthRound[] {
+  const explicit = conn.settings.has('leftauth') || conn.settings.has('rightauth');
+  const [legacyFirst, legacySecond] = explicit ? [undefined, undefined] : legacyMethods(conn, side);
+  const first = conn.settings.get(`${side}auth`) ?? legacyFirst ?? 'pubkey';
+  const second = conn.settings.get(`${side}auth2`) ?? legacySecond;
+  const address = hostOf(conn, side);
+  const declaredId = conn.settings.get(`${side}id`) ?? null;
+  const firstIdentity = declaredId ?? (address.startsWith('%') ? null : address);
+  const local = side === 'left';
+  const round = (method: string, identity: string | null): AuthRound => {
+    const authClass = classOfMethod(method);
+    const backend = /^xauth-(.+)$/i.exec(method)?.[1] ?? null;
+    return {
+      method, authClass, identity,
+      xauthIdentity: authClass === 'XAuth' && local ? conn.settings.get('xauth_identity') ?? null : null,
+      xauthBackend: backend,
+    };
+  };
+  const rounds = [round(first, firstIdentity)];
+  if (second !== undefined) {
+    rounds.push(round(second, conn.settings.get(`${side}id2`) ?? (local ? declaredId : null)));
   }
-  const authby = (conn.settings.get('authby') ?? 'secret').toLowerCase();
-  return authby === 'secret' || authby === 'psk' ? 'pre-shared key' : 'public key';
+  return rounds;
+}
+
+export function authClassOf(conn: IpsecConn, side: 'left' | 'right'): AuthClass {
+  return authRoundsOf(conn, side)[0].authClass;
+}
+
+export function xauthSecretFor(
+  secrets: readonly IpsecSecret[], user: string, server: string,
+): string | null {
+  for (const entry of secrets) {
+    if (entry.kind !== 'XAUTH' && entry.kind !== 'EAP') continue;
+    if (entry.selectors.length === 0) return entry.secret;
+    const covers = (wanted: string) => entry.selectors.some(s => s === '%any' || s === wanted);
+    if (covers(user) && (entry.selectors.length === 1 || covers(server))) return entry.secret;
+  }
+  return null;
 }

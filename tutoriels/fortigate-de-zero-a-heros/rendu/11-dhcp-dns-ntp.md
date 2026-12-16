@@ -98,10 +98,10 @@ For info, please visit https://www.isc.org/software/dhcp/
 Listening on LPF/eth0/02:00:00:00:00:36
 Sending on   LPF/eth0/02:00:00:00:00:36
 Sending on   Socket/fallback
-DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0x378f474e)
+DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0x2f16c0c1)
 DHCPOFFER of 192.168.30.100 from 192.168.30.1
-DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0x378f474e)
-DHCPACK of 192.168.30.100 from 192.168.30.1 (xid=0x378f474e)
+DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0x2f16c0c1)
+DHCPACK of 192.168.30.100 from 192.168.30.1 (xid=0x2f16c0c1)
 bound to 192.168.30.100 -- renewal in 43200 seconds.
 [root@pc-salle ~]# ip -4 addr show eth0
 2: eth0: <BROADCAST,UP,MULTICAST,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000
@@ -109,7 +109,6 @@ bound to 192.168.30.100 -- renewal in 43200 seconds.
     inet 192.168.30.100/24 brd 192.168.30.255 dynamic scope global eth0
        valid_lft forever preferred_lft forever
 [root@pc-salle ~]# ip route show
-127.0.0.0/8 dev lo proto kernel scope link src 127.0.0.1
 192.168.30.0/24 dev eth0 proto kernel scope link src 192.168.30.100
 default via 192.168.30.1 dev eth0 proto dhcp
 ```
@@ -158,12 +157,12 @@ For info, please visit https://www.isc.org/software/dhcp/
 Listening on LPF/eth0/02:00:00:00:00:36
 Sending on   LPF/eth0/02:00:00:00:00:36
 Sending on   Socket/fallback
-DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0xdd7d0b25)
+DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0x78666bd5)
 DHCPNAK from 192.168.30.1 (eth0)
-DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0xc79f845a)
+DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0x575d9600)
 DHCPOFFER of 192.168.30.50 from 192.168.30.1
-DHCPREQUEST for 192.168.30.50 on eth0 to 255.255.255.255 port 67 (xid=0xc79f845a)
-DHCPACK of 192.168.30.50 from 192.168.30.1 (xid=0xc79f845a)
+DHCPREQUEST for 192.168.30.50 on eth0 to 255.255.255.255 port 67 (xid=0x575d9600)
+DHCPACK of 192.168.30.50 from 192.168.30.1 (xid=0x575d9600)
 bound to 192.168.30.50 -- renewal in 43200 seconds.
 [root@pc-salle ~]# ip -4 addr show eth0
 2: eth0: <BROADCAST,UP,MULTICAST,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000
@@ -244,7 +243,7 @@ Et pour tester, depuis le poste de la salle, nous interrogeons le FortiGate avec
 ; (1 server found)
 ;; global options: +cmd
 ;; Got answer:
-;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 146
+;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 166
 ;; flags: qr aa rd; QUERY: 1, ANSWER: 1, AUTHORITY: 0, ADDITIONAL: 1
 ;; WARNING: recursion requested but not available
 
@@ -258,7 +257,7 @@ srv-web.brumevent.local. 3600	IN	A	192.168.20.10
 
 ;; Query time: 0 msec
 ;; SERVER: 192.168.30.1#53(192.168.30.1) (UDP)
-;; WHEN: Tue Dec 15 22:07:13 UTC 2026
+;; WHEN: Wed Dec 16 11:21:04 UTC 2026
 ;; MSG SIZE  rcvd: 68
 ```
 

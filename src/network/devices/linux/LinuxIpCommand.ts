@@ -15,7 +15,7 @@ import {
 } from './LinuxIpColor';
 import { IPAddress, IPv6Address, MACAddress, SubnetMask } from '../../core/types';
 import type { RouteException } from '../EndHost';
-import { broadcastAddress } from '../../core/ip';
+import { broadcastAddress, inSameSubnet } from '../../core/ip';
 import { ipv6ToBigInt, parseIpv6Prefix } from '../../core/Ipv6Arithmetic';
 import {
   buildAddrJsonEntry,
@@ -762,9 +762,16 @@ function formatAddrInterface(info: IpInterfaceInfo, idx: number, opts: IpOutputO
     // d'un bail DHCP existe dans le moteur mais n'est pas acheminée
     // jusqu'à cette vue, et le fanion `dynamic` dit déjà l'origine.
     lines.push('       valid_lft forever preferred_lft forever');
-    for (const sec of info.secondaryIPs ?? []) {
+    const primaries = [{ ip: String(info.ip), cidr: info.cidr }];
+    const flagged = (info.secondaryIPs ?? []).map((sec) => {
+      const secondary = primaries.some((primary) => primary.cidr === sec.cidr
+        && inSameSubnet(primary.ip, String(sec.ip), SubnetMask.fromCIDR(sec.cidr).toString()));
+      if (!secondary) primaries.push({ ip: String(sec.ip), cidr: sec.cidr });
+      return { sec, secondary };
+    });
+    for (const { sec, secondary } of [...flagged.filter(f => !f.secondary), ...flagged.filter(f => f.secondary)]) {
       const secBrd = isLoopback ? null : broadcastAddress(sec.ip, sec.cidr);
-      lines.push(`    inet ${c.inet(String(sec.ip))}/${sec.cidr}${secBrd ? ` brd ${c.inet(`${secBrd} `)}` : ' '}scope ${scopeIpv4(sec.ip)} secondary ${info.name}`);
+      lines.push(`    inet ${c.inet(String(sec.ip))}/${sec.cidr}${secBrd ? ` brd ${c.inet(`${secBrd} `)}` : ' '}scope ${scopeIpv4(sec.ip)} ${secondary ? 'secondary ' : ''}${info.name}`);
       lines.push('       valid_lft forever preferred_lft forever');
     }
   }
@@ -1464,7 +1471,8 @@ function ipRouteShow(ctx: IpNetworkContext, args: string[], opts: IpOutputOption
       lines.push(`${reseau(route)}dev ${dev(route)}proto kernel scope link${srcStr}${metricStr}${dead}`);
     } else if (route.nextHop) {
       // static via a gateway
-      lines.push(`${reseau(route)}via ${c.inet(`${route.nextHop} `)}dev ${dev(route)}proto static${metricStr}${dead}`);
+      const srcStr = route.srcIp ? ` src ${c.inet(String(route.srcIp))}` : '';
+      lines.push(`${reseau(route)}via ${c.inet(`${route.nextHop} `)}dev ${dev(route)}proto static${srcStr}${metricStr}${dead}`);
     } else {
       // static on-link (dev route, no gateway)
       lines.push(`${reseau(route)}dev ${dev(route)}proto static scope link${metricStr}${dead}`);

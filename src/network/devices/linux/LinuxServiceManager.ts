@@ -232,6 +232,7 @@ interface DefaultUnit {
   user?: string;
   after?: string[];
   enabledByDefault: boolean;
+  verbatim?: string;
 }
 
 /** Vendor unit set installed in /lib/systemd/system on every machine. */
@@ -339,14 +340,6 @@ const BASE_UNITS: DefaultUnit[] = [
     enabledByDefault: true,
   },
   {
-    name: 'strongswan-starter',
-    description: 'strongSwan IPsec IKEv1/IKEv2 daemon using ipsec.conf',
-    type: 'simple',
-    execStart: '/usr/sbin/ipsec start --nofork',
-    after: ['syslog.target', 'network-online.target'],
-    enabledByDefault: true,
-  },
-  {
     name: 'lldpd',
     description: 'LLDP daemon',
     type: 'notify',
@@ -433,6 +426,29 @@ const BASE_UNITS: DefaultUnit[] = [
 ];
 
 const PACKAGED_UNITS: DefaultUnit[] = [
+  {
+    name: 'strongswan-starter',
+    description: 'strongSwan IPsec IKEv1/IKEv2 daemon using ipsec.conf',
+    type: 'simple',
+    execStart: '/usr/sbin/ipsec start --nofork',
+    execReload: '/usr/sbin/ipsec reload',
+    after: ['network-online.target'],
+    enabledByDefault: true,
+    verbatim: [
+      '[Unit]',
+      'Description=strongSwan IPsec IKEv1/IKEv2 daemon using ipsec.conf',
+      'After=network-online.target',
+      '',
+      '[Service]',
+      'ExecStart=/usr/sbin/ipsec start --nofork',
+      'ExecReload=/usr/sbin/ipsec reload',
+      'Restart=on-abnormal',
+      '',
+      '[Install]',
+      'WantedBy=multi-user.target',
+      '',
+    ].join('\n'),
+  },
   {
     name: 'radvd',
     description: 'Router advertisement daemon for IPv6',
@@ -667,6 +683,7 @@ export const SERVICE_LISTENERS: Readonly<Record<string, ServiceListenerSpec>> = 
   chrony: { processName: 'chronyd', sockets: [{ port: 123, protocol: 'udp' }] },
   lldpd: { processName: 'lldpd', sockets: [] },
   radvd: { processName: 'radvd', sockets: [] },
+  'strongswan-starter': { processName: 'starter', sockets: [] },
   snmptrapd: { processName: 'snmptrapd', sockets: [] },
   snmpd: { processName: 'snmpd', sockets: [] },
   'tftpd-hpa': { processName: 'in.tftpd', sockets: [] },
@@ -1865,6 +1882,7 @@ function renderTargetFile(t: DefaultTarget): string {
 
 /** Serialize a default unit definition into ini-format unit file content. */
 function renderUnitFile(u: DefaultUnit): string {
+  if (u.verbatim !== undefined) return u.verbatim;
   const lines: string[] = [];
   lines.push('[Unit]');
   lines.push(`Description=${u.description}`);

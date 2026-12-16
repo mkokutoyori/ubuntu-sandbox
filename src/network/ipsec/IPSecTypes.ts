@@ -97,6 +97,9 @@ export interface CryptoMapEntry {
   saLifetimeSeconds?: number;
   ikev2ProfileName?: string;
   isakmpProfileName?: string;
+  ikeVersion?: 1 | 2;
+  exchangeMode?: 'main' | 'aggressive';
+  requireXauth?: boolean;
   /** `set peer <hostname> dynamic` — DDNS-tracked peer name (RFC 2136-style). */
   peerHostname?: string;
   /** Huawei `ike-peer NAME` — named peer whose remote-address feeds `peers`. */

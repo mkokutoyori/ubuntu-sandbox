@@ -115,6 +115,10 @@ export function programIpsecEngine(
     entry.requirePeerIdentity = tunnel.peerType === 'one';
     entry.trafficSelectors = selectorsOf(selectors[0]);
     if (selectors[0]?.pfs) entry.pfsGroup = `group${selectors[0].dhGroups[0] ?? 14}`;
+    entry.ikeVersion = tunnel.ikeVersion;
+    entry.exchangeMode = tunnel.ikeVersion === 1 ? tunnel.exchangeMode ?? 'main' : undefined;
+    entry.requireXauth = tunnel.ikeVersion === 1 && XAUTH_SERVER_TYPES.includes(tunnel.xauthType ?? 'disable');
+    entry.ikev2ProfileName = tunnel.ikeVersion === 2 ? programIkev2(engine, tunnel) : undefined;
 
     if (tunnel.boundInterface.length > 0) {
       engine.applyCryptoMapToInterface(tunnel.boundInterface, cryptoMapName(tunnel.name));
@@ -128,6 +132,40 @@ export function programIpsecEngine(
       });
     }
   }
+}
+
+const XAUTH_SERVER_TYPES: readonly string[] = ['auto', 'pap', 'chap'];
+
+function ikev2Encryption(cipher: string): string {
+  if (cipher === 'aes128') return 'aes-cbc-128';
+  if (cipher === 'aes192') return 'aes-cbc-192';
+  if (cipher === 'aes256') return 'aes-cbc-256';
+  if (cipher === 'aes128gcm') return 'aes-gcm-128';
+  if (cipher === 'aes256gcm') return 'aes-gcm-256';
+  return cipher;
+}
+
+function programIkev2(engine: IPSecEngine, tunnel: Phase1Tunnel): string {
+  const name = cryptoMapName(tunnel.name);
+  const proposal = engine.getOrCreateIKEv2Proposal(name);
+  proposal.encryption = [...new Set(tunnel.proposals.map(entry => ikev2Encryption(entry.cipher)))];
+  proposal.integrity = [...new Set(tunnel.proposals.map(entry => entry.integrity))];
+  proposal.dhGroup = [...tunnel.dhGroups];
+  engine.getOrCreateIKEv2Policy(name).proposalNames = [name];
+  const keyring = engine.getOrCreateIKEv2Keyring(name);
+  keyring.peers.clear();
+  if (tunnel.authMethod !== 'signature' && tunnel.presharedKey.length > 0) {
+    keyring.peers.set(name, { name, address: tunnel.remoteGateway, preSharedKey: tunnel.presharedKey });
+  }
+  const profile = engine.getOrCreateIKEv2Profile(name);
+  profile.matchIdentityRemoteAddress = tunnel.remoteGateway;
+  profile.keyringName = name;
+  profile.lifetime = tunnel.keyLifeSeconds;
+  profile.dpd = tunnel.dpd === 'disable' ? undefined : {
+    interval: tunnel.dpdRetryIntervalSeconds, retry: tunnel.dpdRetryCount,
+    mode: tunnel.dpd === 'on-idle' ? 'periodic' : 'on-demand',
+  };
+  return name;
 }
 
 function acceptedIdentities(
