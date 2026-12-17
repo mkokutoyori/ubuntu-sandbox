@@ -750,7 +750,7 @@ export const USER_KRB_KEYTAB_GEN: FortiTableSpec = {
     { ...word("name", 'Key.'), readOnly: true },
     enable("pac-data", "Enable/disable parsing PAC data in the ticket.", true),
     { ...text("principal", "Kerberos service principal. For example, HTTP/myfgt.example.com@example.com."), quoted: true },
-    { ...text("ldap-server", "LDAP server name(s)."), quoted: true, multiValue: true, defaultValue: [] },
+    { ...refList("ldap-server", "LDAP server name(s).", ['user ldap']), quoted: true, datasourceReference: true },
     { ...text("keytab", "Base64 coded keytab file containing a pre-shared key."), quoted: true },
   ],
   onCommit(object) {

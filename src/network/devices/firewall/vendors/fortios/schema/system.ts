@@ -1021,7 +1021,7 @@ export const SYSTEM_DNS_DATABASE: FortiTableSpec = {
     { ...address('ip-primary', 'IP address of the primary DNS server.'), availableWhen: (object: FortiObjectView) => object.effective('type')[0] === 'secondary' },
     { name: 'forwarder', help: 'DNS zone forwarder IP address list.', quoted: false, multiValue: true, parts: [{ name: 'forwarder', type: 'IP_ADDR', description: 'IPv4 address.' }], rejects: rejections.unassignableAddress('forwarder') },
     { name: 'forwarder6', help: 'Forwarder IPv6 address.', quoted: false, parts: [{ name: 'forwarder6', type: 'WORD', description: 'IPv6 address.' }], defaultValue: ['::'] },
-    address('source-ip', 'Source IP for forwarding to DNS server.', '0.0.0.0'),
+    { ...address('source-ip', 'Source IP for forwarding to DNS server.', '0.0.0.0'), rejects: rejections.sourceAddressOnInterface() },
     { name: 'source-ip6', help: 'IPv6 source IP address for forwarding to DNS server.', quoted: false, parts: [{ name: 'source-ip6', type: 'WORD', description: 'IPv6 address.' }], defaultValue: ['::'] },
     { ...reference('source-ip-interface', 'IP address of the specified interface as the source IP address.', ['system interface']), quoted: true },
     choice('interface-select-method', 'Specify how to select outgoing interface to reach server.', [
@@ -1059,6 +1059,10 @@ export const SYSTEM_DNS_DATABASE: FortiTableSpec = {
         address('ip', 'IPv4 address of the host.'),
         count('ttl', 'Time-to-live in seconds.', 0, 2147483647, 0),
       ],
+      onCommit(entry) {
+        if ((entry.effective('hostname')[0] ?? '') === '') return "node_check_object fail! for hostname is empty.\nAttribute 'hostname' MUST be set.";
+        return undefined;
+      },
     },
   ],
   onCommit(object, context) {

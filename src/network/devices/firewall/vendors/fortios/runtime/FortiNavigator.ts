@@ -365,7 +365,9 @@ export class FortiNavigator {
       this.assignPendingKey(frame);
       const refusal = this.commit(frame.object);
       if (refusal) {
-        this.abort();
+        this.discard(frame);
+        if (frame.existed || !frame.owner) this.reapplyImmediate(frame.object);
+        if (this.currentTable() !== undefined) this.stack.pop();
         return FortiMessages.endRefused(refusal);
       }
 

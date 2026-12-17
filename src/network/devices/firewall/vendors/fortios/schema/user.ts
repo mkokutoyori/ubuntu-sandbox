@@ -397,6 +397,7 @@ export const USER_LDAP: FortiTableSpec = {
 };
 
 const FSSO_ORDINALS = ['', '2', '3', '4', '5'] as const;
+const FSSO_SSL_PORT = 8001;
 const FSSO_AGENT_ATTRIBUTES: FortiAttributeSpec[] = [
   choice('type', 'Server type.', [{ keyword: 'default', description: 'Default.' }, { keyword: 'fortinac', description: 'FortiNAC.' }], 'default'),
   ...FSSO_ORDINALS.flatMap((suffix, index) => [
@@ -405,11 +406,15 @@ const FSSO_AGENT_ATTRIBUTES: FortiAttributeSpec[] = [
     { ...text(`password${suffix}`, `Password of the collector agent number ${index + 1}.`), quoted: true, secret: true },
   ]),
   count('logon-timeout', 'Interval in minutes to keep logons after FSSO server down.', 1, 2880, 5),
-  { ...text('ldap-server', 'LDAP server to get group information.'), quoted: true },
+  { ...reference('ldap-server', 'LDAP server to get group information.', ['user ldap']), quoted: true, datasourceReference: true },
   count('group-poll-interval', 'Interval in minutes within to fetch groups from FSSO server, or unset to disable.', 1, 2880, 0),
   { ...text('user-info-server', 'LDAP server to get user information.'), quoted: true },
-  enable('ssl', 'Enable/disable use of SSL.'),
-  address('source-ip', 'Source IP for communications to FSSO agent.', '0.0.0.0'),
+  {
+    ...enable('ssl', 'Enable/disable use of SSL.'),
+    adjustsOnSet: (values: readonly string[]) => (values[0] === 'enable'
+      ? { notice: `port is set to default ${FSSO_SSL_PORT}.`, attribute: 'port', values: [String(FSSO_SSL_PORT)] } : null),
+  },
+  { ...address('source-ip', 'Source IP for communications to FSSO agent.', '0.0.0.0'), rejects: rejections.sourceAddressOnInterface() },
   { ...text('source-ip6', 'IPv6 source for communications to FSSO agent.', '::'), quoted: false },
   choice('interface-select-method', 'Specify how to select outgoing interface to reach server.', [{ keyword: 'auto', description: 'Set outgoing interface automatically.' }, { keyword: 'sdwan', description: 'Set outgoing interface by SD-WAN or policy routing rules.' }, { keyword: 'specify', description: 'Set outgoing interface manually.' }], 'auto'),
   count('vrf-select', 'VRF ID used for connection to server.', 0, 511, 0),
