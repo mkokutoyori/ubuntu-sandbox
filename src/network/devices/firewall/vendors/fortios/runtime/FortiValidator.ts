@@ -55,7 +55,7 @@ export class FortiValidator {
       const error = this.checkOne(spec, spec.parts[index], raw[index], raw, object);
       if (error) return KO(error);
     }
-    return OK([...raw]);
+    return OK([...raw, ...(spec.completesWith ?? []).slice(raw.length - minimum)]);
   }
 
   private validateList(
@@ -106,11 +106,12 @@ export class FortiValidator {
     if (attribute.maxLength !== undefined && bare.length > attribute.maxLength) {
       return FortiMessages.tooLong(bare, attribute.maxLength);
     }
-    if (attribute.referenceTo) {
+    if (attribute.referenceTo && attribute.referenceExempts?.(bare) !== true) {
       if (attribute.referenceTo.some(target => this.resolve(target, bare))) return null;
-      if (attribute.certificateReference === true) {
-        return FortiMessages.valueDetail(
-          `Invalid certificate name ${bare}\nnode_check_object fail! for ${attribute.name} ${bare}`, bare, -651);
+      const lead = attribute.unknownReferenceLead
+        ?? (attribute.certificateReference === true ? (name: string) => `Invalid certificate name ${name}` : undefined);
+      if (lead !== undefined) {
+        return FortiMessages.valueDetail(`${lead(bare)}\nnode_check_object fail! for ${attribute.name} ${bare}`, bare, -651);
       }
       if (attribute.datasourceReference === true) return FortiMessages.valueDetail('entry not found in datasource', bare, -3);
       if (attribute.unknownAddressText === true) return FortiMessages.unknownAddress(bare);

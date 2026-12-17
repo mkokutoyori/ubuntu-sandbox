@@ -201,11 +201,11 @@ Vérifions sur le serveur que le fichier est bien arrivé, et qu'il est illisibl
 ```console
 [root@pc-admin ~]# ls -l /srv/tftp
 total 84
--rw-r--r-- 1 tftp tftp 84442 Dec 16 11:28 brumevent-durci.conf
+-rw-r--r-- 1 tftp tftp 84438 Dec 16 13:36 brumevent-durci.conf
 [root@pc-admin ~]# head -c 120 /srv/tftp/brumevent-durci.conf; echo
 #FGTCONFIG-ENCRYPTED-AES256-GCM
-ia5YenySmJ68AaKaMOOx9j51OSds/Zu9MQWM4T3XFxSdiHhMFMVplvJzNlmlDaMS
-rfwguhZTaXUaoNUd+XXiceZ
+dqhLVaItHpqZgoLISmeLg4oaW78+Tz/UzNfJX1M0mr0bxKprc7I67D6jh1p6xHMk
+SoB19R0+frGIneHWEbC8WJO
 ```
 
 Le fichier appartient à l'utilisateur `tftp` (c'est le serveur qui l'a écrit) et commence par l'en-tête `#FGTCONFIG-ENCRYPTED-AES256-GCM`, suivi de données chiffrées : quelqu'un qui volerait ce fichier n'y lirait ni les adresses, ni les politiques, ni les secrets. La restauration se fait par la commande symétrique, `execute restore config tftp <fichier> <serveur> <mot de passe>`, qui remplace la configuration courante par celle du fichier (un vrai boîtier redémarre pour l'appliquer).

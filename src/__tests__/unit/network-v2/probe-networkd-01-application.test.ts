@@ -58,6 +58,12 @@ async function lab(): Promise<Lab> {
   };
 }
 
+function dhcpTransitions(pc: LinuxPC): string[] {
+  const states: string[] = [];
+  pc.getBus().subscribe('dhcp.client.state-changed', (e) => { if (e.payload.iface === 'eth0') states.push(e.payload.newState); });
+  return states;
+}
+
 const RESEAU_STATIQUE = [
   '[Match]', 'Name=eth0', '',
   '[Network]',
@@ -121,14 +127,16 @@ describe('Scénario 1 — le démon applique le fichier natif', () => {
     expect(occurrences, 'le noyau refuse un doublon, le démon aussi').toBe(1);
   }, LONG);
 
-  it('chaque effet est tracé au journal du démon', async () => {
+  it('les effets se lisent dans le noyau, et le journal du démon n\'en invente pas la trace', async () => {
     const { pc, ecrire, redemarrer } = await lab();
     ecrire('/etc/systemd/network/10-eth0.network', RESEAU_STATIQUE);
     await redemarrer();
 
+    expect(await pc.executeCommand('ip -br addr show eth0')).toContain('192.168.50.10/24');
+    expect(await pc.executeCommand('ip link show eth0')).toContain('mtu 1400');
     const journal = await pc.executeCommand('sudo journalctl -u systemd-networkd');
-    expect(journal).toContain('192.168.50.10/24');
-    expect(journal).toContain('MTU set to 1400');
+    expect(journal).not.toContain('MTU set to');
+    expect(journal).not.toContain('applied from configuration file');
   }, LONG);
 });
 
@@ -287,24 +295,22 @@ describe('Scénario 5 — précédence entre natif et netplan', () => {
 describe('Scénario 6 — DHCP piloté par fichier', () => {
   it('`DHCP=yes` lance le client sur ce lien', async () => {
     const { pc, ecrire, redemarrer } = await lab();
+    const dhcpOnEth0 = dhcpTransitions(pc);
     ecrire('/etc/systemd/network/10-eth0.network', [
       '[Match]', 'Name=eth0', '', '[Network]', 'DHCP=yes', '',
     ].join('\n'));
     await redemarrer();
 
-    expect(
-      await pc.executeCommand('sudo journalctl -u systemd-networkd'),
-      'le démon doit avoir démarré le client, pas seulement lu le mot',
-    ).toContain('DHCPv4 client started');
+    expect(dhcpOnEth0, 'le démon doit avoir démarré le client, pas seulement lu le mot').not.toEqual([]);
   }, LONG);
 
   it('un fichier statique ne déclenche aucun bail', async () => {
     const { pc, ecrire, redemarrer } = await lab();
+    const dhcpOnEth0 = dhcpTransitions(pc);
     ecrire('/etc/systemd/network/10-eth0.network', RESEAU_STATIQUE);
     await redemarrer();
 
-    expect(await pc.executeCommand('sudo journalctl -u systemd-networkd'))
-      .not.toContain('eth0: DHCPv4 client started');
+    expect(dhcpOnEth0).toEqual([]);
   }, LONG);
 });
 

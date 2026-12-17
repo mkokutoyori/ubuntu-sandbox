@@ -7624,12 +7624,14 @@ config vpn ipsec phase1-interface
     edit "VPN-Teletravail"
         set type dynamic                       ← ⭐ dial-up
         set interface "port1"
-        set ike-version 2
-        set peertype dialup
+        set ike-version 1
+        set mode aggressive                    ← ⭐ le client se présente dès le premier message
+        set peertype any
         set net-device disable
         set mode-cfg enable                    ← ⭐ attribue une adresse au client
         set proposal aes256-sha256
         set dhgrp 14
+        set xauthtype auto                     ← ⭐ XAuth : identifiant et mot de passe par personne
         set authusrgrp "GRP-Teletravailleurs"  ← ⭐ authentification par utilisateur
         set psksecret "CleDuGroupeTeletravail2026!"
         set ipv4-start-ip 192.168.200.10
@@ -7649,7 +7651,9 @@ Les paramètres décisifs :
 | `type dynamic` | Le pare-feu accepte des pairs à adresse inconnue |
 | `mode-cfg enable` | Attribue adresse, masque et DNS au client |
 | `ipv4-start-ip` / `end-ip` | La réserve d'adresses des clients VPN |
-| `authusrgrp` | ⭐ Le groupe autorisé — **chaque utilisateur s'authentifie** |
+| `ike-version 1`, `mode aggressive` | L'échange des clients nomades IKEv1 (FortiClient IPsec, strongSwan) |
+| `xauthtype auto` | ⭐ Après le secret partagé, le pare-feu demande l'identifiant et le mot de passe (XAuth, IKEv1 seulement) |
+| `authusrgrp` | ⭐ Le groupe autorisé — **chaque utilisateur s'authentifie** ; FortiOS ne l'offre qu'avec un `xauthtype` serveur (en IKEv2, il exige `eap enable`) |
 | `ipv4-split-include` | ⭐ Le *split tunneling* — voir §19.5 |
 
 **Phase 2 :**
@@ -7806,12 +7810,14 @@ FGT-01 # config vpn ipsec phase1-interface
 FGT-01 (phase1-interface) # edit "VPN-Teletravail"
 FGT-01 (VPN-Teletravail) # set type dynamic
 FGT-01 (VPN-Teletravail) # set interface "port1"
-FGT-01 (VPN-Teletravail) # set ike-version 2
-FGT-01 (VPN-Teletravail) # set peertype dialup
+FGT-01 (VPN-Teletravail) # set ike-version 1
+FGT-01 (VPN-Teletravail) # set mode aggressive
+FGT-01 (VPN-Teletravail) # set peertype any
 FGT-01 (VPN-Teletravail) # set net-device disable
 FGT-01 (VPN-Teletravail) # set mode-cfg enable
 FGT-01 (VPN-Teletravail) # set proposal aes256-sha256
 FGT-01 (VPN-Teletravail) # set dhgrp 14
+FGT-01 (VPN-Teletravail) # set xauthtype auto
 FGT-01 (VPN-Teletravail) # set authusrgrp "GRP-Teletravailleurs"
 FGT-01 (VPN-Teletravail) # set psksecret "CleLabTeletravail2026!"
 FGT-01 (VPN-Teletravail) # set ipv4-start-ip 192.168.200.10

@@ -276,7 +276,7 @@ export const SYSTEM_SDWAN: FortiTableSpec = {
   onCommit(object, context) {
     for (const member of object.childEntries('members')) {
       const refusal = context.device.refuseBoundInterface(
-        member.effective('interface')[0] ?? '', 'system.sdwan');
+        member.effective('interface')[0] ?? '', ['system.sdwan']);
       if (refusal) return refusal;
     }
     return context.device.applySdwan({

@@ -583,7 +583,7 @@
     "dev": "NS1-BANK",
     "kind": "sh",
     "cmd": "ss -ulnp | grep named",
-    "output": "UNCONN 0      0            0.0.0.0:53         0.0.0.0:*    users:((\"named\",pid=43,fd=3))          \nUNCONN 0      0               [::]:53            [::]:*    users:((\"named\",pid=43,fd=4))          "
+    "output": "UNCONN 0      0            0.0.0.0:53         0.0.0.0:*    users:((\"named\",pid=42,fd=3))          \nUNCONN 0      0               [::]:53            [::]:*    users:((\"named\",pid=42,fd=4))          "
    },
    {
     "id": "g1.typo-type",
@@ -688,7 +688,7 @@
     "dev": "NS1-BANK",
     "kind": "sh",
     "cmd": "sudo grep named /var/log/syslog | tail -4",
-    "output": "Nov  4 20:16:01 NS1-BANK systemd: Started named.service.\nNov  4 20:27:02 NS1-BANK named[43]: dns_rdata_fromtext: /etc/bind/db.banquehorizon.com:17: near 'oops': extra input text\nNov  4 20:27:02 NS1-BANK named[43]: zone banquehorizon.com/IN: loading from master file /etc/bind/db.banquehorizon.com failed: extra input text\nNov  4 20:27:02 NS1-BANK named[43]: zone banquehorizon.com/IN: not loaded due to errors."
+    "output": "Dec 17 18:19:36 NS1-BANK systemd[1]: named.service: Deactivated successfully.\nDec 17 18:30:37 NS1-BANK named[42]: dns_rdata_fromtext: /etc/bind/db.banquehorizon.com:17: near 'oops': extra input text\nDec 17 18:30:37 NS1-BANK named[42]: zone banquehorizon.com/IN: loading from master file /etc/bind/db.banquehorizon.com failed: extra input text\nDec 17 18:30:37 NS1-BANK named[42]: zone banquehorizon.com/IN: not loaded due to errors."
    },
    {
     "id": "15.reload2",
@@ -814,7 +814,7 @@
     "dev": "DC1",
     "kind": "ps",
     "cmd": "Get-DnsServerResourceRecord -ZoneName horizon.local",
-    "output": "\nHostName    RecordType Type          Timestamp TimeToLive RecordData                                                           \n--------    ---------- ----          --------- ---------- ----------                                                           \n@           SOA           6                          3600 [8][900][600][86400][3600] ns1.horizon.local hostmaster.horizon.local\ndc1         A             1                          3600 10.20.20.10                                                          \ndns-res     A             1                          3600 10.20.20.53                                                          \nintranet    CNAME         5                          3600 dc1.horizon.local                                                    \npc-guichet1 A             1 11/4/2026 11:01 AM       1200 10.20.10.50                                                          \npc-guichet2 A             1 11/4/2026 11:01 AM       1200 10.20.10.51                                                          \n"
+    "output": "\nHostName    RecordType Type             Timestamp TimeToLive RecordData                                                           \n--------    ---------- ----             --------- ---------- ----------                                                           \n@           SOA           6                             3600 [8][900][600][86400][3600] ns1.horizon.local hostmaster.horizon.local\ndc1         A             1                             3600 10.20.20.10                                                          \ndns-res     A             1                             3600 10.20.20.53                                                          \nintranet    CNAME         5                             3600 dc1.horizon.local                                                    \npc-guichet1 A             1 12/17/2026 7:00:00 PM       1200 10.20.10.50                                                          \npc-guichet2 A             1 12/17/2026 7:00:00 PM       1200 10.20.10.51                                                          \n"
    },
    {
     "id": "16.ns2-zone",
@@ -1434,14 +1434,14 @@
     "dev": "DC1",
     "kind": "ps",
     "cmd": "Get-DhcpServerv4Lease -ScopeId 10.20.10.0",
-    "output": "\nIPAddress       : 10.20.10.50\nClientId        : 02:00:00:00:00:6F\nScopeId         : 10.20.10.0\nLeaseExpiryTime : 11/12/2026 10:26 AM\nAddressState    : Active\n\nIPAddress       : 10.20.10.51\nClientId        : 02:00:00:00:00:73\nScopeId         : 10.20.10.0\nLeaseExpiryTime : 11/12/2026 10:26 AM\nAddressState    : Active\n\nIPAddress       : 10.20.10.52\nClientId        : 02:00:00:00:00:77\nScopeId         : 10.20.10.0\nLeaseExpiryTime : 11/12/2026 10:26 AM\nAddressState    : Active\n"
+    "output": "\nIPAddress       : 10.20.10.50\nClientId        : 02:00:00:00:00:6F\nScopeId         : 10.20.10.0\nLeaseExpiryTime : 12/25/2026 6:27:38 PM\nAddressState    : Active\n\nIPAddress       : 10.20.10.51\nClientId        : 02:00:00:00:00:73\nScopeId         : 10.20.10.0\nLeaseExpiryTime : 12/25/2026 6:27:38 PM\nAddressState    : Active\n\nIPAddress       : 10.20.10.52\nClientId        : 02:00:00:00:00:77\nScopeId         : 10.20.10.0\nLeaseExpiryTime : 12/25/2026 6:27:38 PM\nAddressState    : Active\n"
    },
    {
     "id": "d3.records",
     "dev": "DC1",
     "kind": "ps",
     "cmd": "Get-DnsServerResourceRecord -ZoneName horizon.local",
-    "output": "\nHostName    RecordType Type          Timestamp TimeToLive RecordData                                                           \n--------    ---------- ----          --------- ---------- ----------                                                           \n@           SOA           6                          3600 [8][900][600][86400][3600] ns1.horizon.local hostmaster.horizon.local\ndc1         A             1                          3600 10.20.20.10                                                          \ndns-res     A             1                          3600 10.20.20.53                                                          \nintranet    CNAME         5                          3600 dc1.horizon.local                                                    \npc-guichet1 A             1 11/4/2026 10:26 AM       1200 10.20.10.50                                                          \npc-guichet2 A             1 11/4/2026 10:26 AM       1200 10.20.10.51                                                          \n"
+    "output": "\nHostName    RecordType Type             Timestamp TimeToLive RecordData                                                           \n--------    ---------- ----             --------- ---------- ----------                                                           \n@           SOA           6                             3600 [8][900][600][86400][3600] ns1.horizon.local hostmaster.horizon.local\ndc1         A             1                             3600 10.20.20.10                                                          \ndns-res     A             1                             3600 10.20.20.53                                                          \nintranet    CNAME         5                             3600 dc1.horizon.local                                                    \npc-guichet1 A             1 12/17/2026 7:00:00 PM       1200 10.20.10.50                                                          \npc-guichet2 A             1 12/17/2026 7:00:00 PM       1200 10.20.10.51                                                          \n"
    },
    {
     "id": "d3.release",
@@ -1618,7 +1618,7 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "sudo tcpdump -ni eth0 -w /tmp/dns.pcap port 53 & sleep 1; dig @203.0.113.10 many.banquehorizon.com +noedns +norecurse +noall +comments; sleep 1; sudo pkill tcpdump; sleep 1",
-    "output": "[1] 45\n;; Truncated, retrying in TCP mode.\n;; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 52\n;; flags: qr aa; QUERY: 1, ANSWER: 60, AUTHORITY: 2, ADDITIONAL: 2"
+    "output": "[1] 44\n;; Truncated, retrying in TCP mode.\n;; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 182\n;; flags: qr aa; QUERY: 1, ANSWER: 60, AUTHORITY: 2, ADDITIONAL: 2"
    },
    {
     "id": "f1.read",
@@ -1639,7 +1639,7 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "sudo tcpdump -ni eth0 -w /tmp/dns2.pcap port 53 & sleep 1; dig @10.20.20.53 mail2.banquehorizon.com +short; sleep 1; sudo pkill tcpdump; sleep 1",
-    "output": "[1]+  Done                sudo tcpdump -ni eth0 -w /tmp/dns.pcap port 53\n[2] 47\n203.0.113.26"
+    "output": "[1]+  Done                sudo tcpdump -ni eth0 -w /tmp/dns.pcap port 53\n[2] 46\n203.0.113.26"
    },
    {
     "id": "f2.read",

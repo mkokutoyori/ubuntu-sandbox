@@ -88,7 +88,7 @@ import { readResolverIP } from './linux/commands/dns/resolverIP';
 import { journalctlHost } from './linux/journal/LinuxJournalctlHost';
 import { runJournalctl } from './linux/journal/JournalctlTool';
 import { cursorOf } from './linux/journal/JournalRecord';
-import { RSYSLOG_SEEDED_FILES, RSYSLOG_ROTATE_PATH, RSYSLOG_ROTATE_DEBIAN } from './linux/syslog/RsyslogFiles';
+import { RSYSLOG_SEEDED_FILES, RSYSLOG_ROTATE_PATH, RSYSLOG_ROTATE_UBUNTU, RSYSLOG_PACKAGE_LOG_FILES, RSYSLOG_SPOOL_DIR } from './linux/syslog/RsyslogFiles';
 import { NtpAgent, type NtpHost } from '../ntp/NtpAgent';
 import { sendDynamicUpdate } from '../dns/update/DynamicUpdateClient';
 import { LinuxChronyService, CHRONY_CONF_PATH } from './linux/time/LinuxChronyService';
@@ -811,6 +811,10 @@ export abstract class LinuxMachine extends EndHost
     const logindSync = new LogindStateSync(this.executor.vfs);
     logindSync.bootstrap();
     this.logindSync = logindSync;
+    this.executor.setLinkStateSource((name) => {
+      const port = this.ports.get(name);
+      return port === undefined ? null : { adminUp: port.getIsUp(), carrier: port.hasCarrier() };
+    });
     this.executor.attachEventBus(this.getBus(), this.id);
     // Mirror TcpStack state transitions into the kernel-visible socket
     // table so `ss -tan` / `netstat -tan` show ESTABLISHED → FIN-WAIT →
@@ -2168,14 +2172,35 @@ export abstract class LinuxMachine extends EndHost
   private rsyslogTimers: ClockTimers | null = null;
   private rsyslogSignalTrap: (() => void) | null = null;
 
+  private configureRsyslogPackage(vfs: typeof this.executor.vfs): void {
+    const accounts = this.executor.userMgr;
+    this.executor.handleAdduser(['--system', '--group', '--no-create-home', '--quiet', 'syslog']);
+    if (!accounts.getUserGroups('syslog').some((group) => group.name === 'adm')) this.executor.handleAdduser(['syslog', 'adm']);
+    const syslog = accounts.getUser('syslog');
+    const syslogGroup = accounts.getGroup('syslog');
+    const adm = accounts.getGroup('adm');
+    if (syslog === undefined || syslogGroup === undefined || adm === undefined) return;
+    if (!vfs.exists(RSYSLOG_SPOOL_DIR)) vfs.mkdirp(RSYSLOG_SPOOL_DIR, 0o700, syslog.uid, adm.gid);
+    vfs.chmod(RSYSLOG_SPOOL_DIR, 0o700);
+    vfs.chown(RSYSLOG_SPOOL_DIR, syslog.uid, adm.gid);
+    vfs.chown('/var/log', 0, syslogGroup.gid);
+    vfs.chmod('/var/log', 0o775);
+    for (const path of RSYSLOG_PACKAGE_LOG_FILES) {
+      if (!vfs.exists(path)) continue;
+      vfs.chmod(path, 0o640);
+      vfs.chown(path, syslog.uid, adm.gid);
+    }
+  }
+
   private installerRsyslog(vfs: typeof this.executor.vfs): void {
     for (const [path, content] of RSYSLOG_SEEDED_FILES) {
       if (!vfs.exists(path)) vfs.writeFile(path, content, 0, 0, 0o022, true);
     }
     if (!vfs.exists(RSYSLOG_ROTATE_PATH)) {
-      vfs.writeFile(RSYSLOG_ROTATE_PATH, RSYSLOG_ROTATE_DEBIAN, 0, 0, 0o022, true);
+      vfs.writeFile(RSYSLOG_ROTATE_PATH, RSYSLOG_ROTATE_UBUNTU, 0, 0, 0o022, true);
       vfs.chmod(RSYSLOG_ROTATE_PATH, 0o755);
     }
+    this.configureRsyslogPackage(vfs);
     for (const module of RSYSLOG_BINARY_MODULES) {
       const path = `${RSYSLOG_MODULE_DIRECTORY}/${module}.so`;
       if (!vfs.exists(path)) vfs.writeFile(path, '', 0, 0, 0o022, true);
@@ -2279,6 +2304,7 @@ export abstract class LinuxMachine extends EndHost
       submitLibcSyslog: (priority, message) => { executor.logMgr.submitLibcSyslog(priority, 'rsyslogd', mainPid(), message, timers.now()); },
       setConsoleLogLevel: (level) => { executor.logMgr.consoleLogLevel = level; return null; },
       restoreConsoleLogLevel: () => { executor.logMgr.consoleLogLevel = 4; },
+      openKernelLog: (onData) => executor.logMgr.openKmsg(onData),
     });
     this.rsyslogHost = host;
     const daemon = new LinuxRsyslogDaemon(host, mainPid, (path) => vfs.exists(path));
@@ -4705,7 +4731,6 @@ export abstract class LinuxMachine extends EndHost
     const isSsh = (p: { name: string }): boolean => p.name === 'ssh' || p.name === 'sshd';
     const reload = (): void => {
       this._sshContext = this._sshContext?.reloadConfig() ?? null;
-      this.executor.logMgr.logSystemd('ssh', 'Received SIGHUP; restarting.');
     };
     const isFail2ban = (p: { name: string }): boolean => p.name === 'fail2ban';
     const rereadJail = (): void => { this._sshContext?.rereadFail2banJail(); };

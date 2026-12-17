@@ -78,17 +78,17 @@ describe('user groups render before the tunnels that name them', () => {
     await run(fgt,
       'config system interface', 'edit port1', 'set mode static', 'set ip 10.9.0.1 255.255.255.0', 'next', 'end',
       'config user group', 'edit "VPNUSERS"', 'next', 'end',
-      'config vpn ipsec phase1-interface', 'edit "dial"', 'set type dynamic', 'set interface "port1"', 'set peertype dialup', 'set authusrgrp "VPNUSERS"', 'set psksecret secret12', 'next', 'end',
+      'config vpn ipsec phase1-interface', 'edit "dial"', 'set type dynamic', 'set interface "port1"', 'set peertype dialup', 'set usrgrp "VPNUSERS"', 'set psksecret secret12', 'next', 'end',
       'config vpn ipsec phase2-interface', 'edit "dial-p2"', 'set phase1name "dial"', 'next', 'end');
     return fgt;
   };
 
   it('WITNESS the tunnel names the group before the export', async () => {
-    expect(await (await build()).executeCommand('show vpn ipsec phase1-interface')).toContain('set authusrgrp "VPNUSERS"');
+    expect(await (await build()).executeCommand('show vpn ipsec phase1-interface')).toContain('set usrgrp "VPNUSERS"');
   });
 
   it('the group reference survives a save and reopen', async () => {
-    expect(await (await reopened(await build())).executeCommand('show vpn ipsec phase1-interface')).toContain('set authusrgrp "VPNUSERS"');
+    expect(await (await reopened(await build())).executeCommand('show vpn ipsec phase1-interface')).toContain('set usrgrp "VPNUSERS"');
   });
 
   it('the phase 2 that follows the phase 1 survives too', async () => {

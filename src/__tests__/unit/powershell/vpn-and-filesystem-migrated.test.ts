@@ -2,6 +2,10 @@
  * Phase 3 batches 3-4 — VPN cmdlets + Get-Item / Set-Item / Get-Acl /
  * Set-Acl. End-to-end through PowerShellSubShell so the executor + interp
  * state-sharing is exercised.
+ *
+ * Revised: Remove-VpnConnection asks for confirmation unless -Force is given (VpnClient documentation,
+ * "Force switch is specified to suppress the connection removal confirmation dialogue"); the removal case
+ * now passes -Force, which the old store did not require.
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -48,7 +52,7 @@ describe('VPN cmdlets migrated', () => {
   it('Remove-VpnConnection removes it', async () => {
     const sh = createShell();
     await run(sh, 'Add-VpnConnection -Name OneShot -ServerAddress x.example.com');
-    await run(sh, 'Remove-VpnConnection -Name OneShot');
+    await run(sh, 'Remove-VpnConnection -Name OneShot -Force');
     const out = await run(sh, 'Get-VpnConnection');
     expect(out).not.toContain('OneShot');
   });

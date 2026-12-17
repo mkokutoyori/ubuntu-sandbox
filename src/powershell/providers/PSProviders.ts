@@ -1856,28 +1856,9 @@ export interface IDiskProvider {
   listPartitions(): PartitionInfo[];
 }
 
-export interface VpnConnectionInfo {
-  name: string;
-  serverAddress: string;
-  tunnelType: string;
-  encryptionLevel: string;
-  authMethod: string;
-  splitTunneling: boolean;
-  destinationPrefixes: string[];
-  connectionStatus: 'Disconnected' | 'Connected';
-}
-
 export interface IVpnProvider {
-  listConnections(nameFilter?: string): VpnConnectionInfo[];
-  getConnection(name: string): VpnConnectionInfo | null;
-  addConnection(conn: VpnConnectionInfo): void;
-  setConnection(name: string, opts: Partial<Omit<VpnConnectionInfo, 'name'>>): string;
-  removeConnection(name: string): string;
-  addConnectionRoute(name: string, destinationPrefix: string): string;
-  /** Actually establish the tunnel: real routes installed against the host's routing table. */
-  connect(name: string): string;
-  /** Tear down the tunnel: removes the routes installed by connect(). */
-  disconnect(name: string): string;
+  phonebook(): import('@/network/devices/windows/vpnPhonebook').VpnPhonebook;
+  currentUser(): string;
 }
 
 import type { DirectoryAuditPort } from '@/network/devices/windows/DirectoryAuditPort';

@@ -24,7 +24,7 @@ function fortiguardAttributes(): FortiAttributeSpec[] {
       { keyword: '8888', description: 'Port 8888.' }, { keyword: '53', description: 'Port 53.' },
       { keyword: '80', description: 'Port 80.' }, { keyword: '443', description: 'Port 443.' },
     ], '443'),
-    count('load-balance-servers', 'Number of servers to alternate between as first FortiGuard option.', 1, 20, 1),
+    count('load-balance-servers', 'Number of servers to alternate between as first FortiGuard option.', 1, 266, 1),
     enable('auto-join-forticloud', 'Automatically connect to and login to FortiCloud.'),
     choice('update-server-location', 'Location from which to receive FortiGuard updates.', [
       { keyword: 'automatic', description: 'Automatically select the nearest server.' },

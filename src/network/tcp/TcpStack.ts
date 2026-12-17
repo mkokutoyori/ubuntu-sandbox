@@ -298,7 +298,7 @@ export interface TcpHost {
   isLocalAddress?(ip: IPAddress): boolean;
   isLocalAddress6?(ip: IPv6Address): boolean;
   sendFrame(portName: string, frame: EthernetFrame): void;
-  resolveRoute?(targetIp: string): { iface: string; nextHopIp: string } | null;
+  resolveRoute?(targetIp: string): { iface: string; nextHopIp: string; sourceIp?: string } | null;
   virtualInterface?(name: string): { ip: string; mtu: number; up: boolean } | undefined;
   resolveRoute6?(targetIp: string): { iface: string; nextHopIp: string } | null;
   localAddress6?(iface: string, remoteIp: string): string | null;
@@ -3595,7 +3595,7 @@ export class TcpStack {
         const port = this.host.getPort(route.iface);
         const src = port?.getIPAddress();
         if (port && src && port.getIsUp()) {
-          return { name: port.getName(), port, srcIp: src.toString(), nextHopIp: route.nextHopIp };
+          return { name: port.getName(), port, srcIp: route.sourceIp ?? src.toString(), nextHopIp: route.nextHopIp };
         }
         const virtual = port === undefined ? this.host.virtualInterface?.(route.iface) : undefined;
         if (virtual?.up === true) {

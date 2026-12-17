@@ -52,6 +52,12 @@
  *     annonce comme discriminant et ne l'est pas : `from` disait deja
  *     `ssh(192.168.1.10)`, et le cas garde seulement que la DERIVER des
  *     nouveaux champs n'a pas change ce qu'elle dit.
+ *
+ * Revu sur la capture d'un vrai FortiOS 7.6.2 build3462 (corpus syntax2, 160 et 161), qui prime sur la reference 6.0.4 (CLAUDE.md
+ * regle 8) : la liste a SEPT colonnes a largeur fixe — `username local device vdom profile remote started` — le transport SSH se
+ * dit `ssh` et non `sshv2`, `get system admin status` porte `login access profile`, et la connexion a la CONSOLE est elle-meme une
+ * session d'administration (`admin console N/A root super_admin :0 <debut>`) que la machine liste a cote des sessions SSH. Les cas qui
+ * attendaient cinq colonnes et `sshv2` encodaient la reference ancienne ; ils suivent la capture, et un cas ajoute la session console.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { FortiGate } from '@/network/devices/firewall/vendors/fortios/FortiGate';
@@ -64,6 +70,7 @@ import { Logger } from '@/network/core/Logger';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { LinuxTerminalSession } from '@/terminal/sessions/LinuxTerminalSession';
 import type { TerminalSession, KeyEvent } from '@/terminal/sessions/TerminalSession';
+import { openFortiConsole, runCommand } from './fortiConsoleHarness';
 
 interface Cmd { executeCommand(cmd: string): Promise<string> }
 
@@ -136,17 +143,17 @@ describe('get system admin list', () => {
     const { sh } = await laboratoire();
 
     expect(sh.execute('get system admin list'))
-      .toBe('username local device remote started');
+      .toBe('username             local          device                         vdom     profile               remote                 started');
   });
 
-  it('rend les cinq colonnes attestees', async () => {
+  it('rend les sept colonnes de la capture 7.6.2', async () => {
     const { sh, poste } = await laboratoire();
     await connecte(poste);
 
     const lignes = sh.execute('get system admin list').split('\n');
     expect(lignes).toHaveLength(2);
     expect(lignes[0].split(/\s+/))
-      .toEqual(['username', 'local', 'device', 'remote', 'started']);
+      .toEqual(['username', 'local', 'device', 'vdom', 'profile', 'remote', 'started']);
   });
 
   it('nomme le protocole, l interface locale et les deux ports', async () => {
@@ -155,8 +162,7 @@ describe('get system admin list', () => {
 
     const ligne = sh.execute('get system admin list').split('\n')[1];
     expect(ligne).toContain('admin');
-    expect(ligne).toContain('sshv2');
-    expect(ligne).toContain('port1:192.168.1.1:22');
+    expect(ligne).toMatch(/^admin {16}ssh {12}port1:192\.168\.1\.1:22 {11}root {5}super_admin {11}192\.168\.1\.10:\d+/);
     expect(ligne).toMatch(/192\.168\.1\.10:\d+/);
   });
 
@@ -179,6 +185,17 @@ describe('get system admin list', () => {
   });
 });
 
+describe('la session console est une session d administration', () => {
+  it('la connexion a la console ouvre la ligne console de la capture, et `exit` la ferme', async () => {
+    const { fw } = await laboratoire();
+    const consoleSession = await openFortiConsole(fw, 'Secret123');
+    const ligne = fw.getShell().execute('get system admin list').split('\n')[1];
+    expect(ligne).toMatch(/^admin {16}console {8}N\/A {28}root {5}super_admin {11}:0 {21}\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+    await runCommand(consoleSession, 'exit');
+    expect(fw.getAdminSessions().list()).toHaveLength(0);
+  });
+});
+
 describe('get system admin status', () => {
   it('sans session, la commande le dit au lieu de rendre du vide', async () => {
     const { sh } = await laboratoire();
@@ -193,9 +210,10 @@ describe('get system admin status', () => {
 
     const vue = sh.execute('get system admin status');
     expect(vue).toContain('username: admin');
-    expect(vue).toContain('login local: sshv2');
+    expect(vue).toContain('login local: ssh');
     expect(vue).toContain('login device: port1:192.168.1.1:22');
     expect(vue).toContain('login vdom: root');
+    expect(vue).toContain('login access profile: super_admin');
     expect(vue).toMatch(/login started: \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/);
     expect(vue).toMatch(/current time: \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/);
   });

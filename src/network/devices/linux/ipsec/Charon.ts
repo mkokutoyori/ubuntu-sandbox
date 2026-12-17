@@ -3,8 +3,14 @@ import type { IPv4Packet, UDPPacket } from '../../../core/types';
 import type { IEventBus } from '@/events/EventBus';
 import { simulationNowMs } from '@/network/core/SystemClock';
 import { IPSecEngine } from '../../../ipsec/IPSecEngine';
-import type { CryptoMapEntry, IPSec_SA } from '../../../ipsec/IPSecTypes';
-import { RouterHostsTable } from '../../router/dns/RouterHostsTable';
+import { ipsecEngineHostFor } from '../../../ipsec/IpsecEngineHost';
+import type { CryptoMapEntry, EapClientCredentials, EapRequestSeen, IPSec_SA } from '../../../ipsec/IPSecTypes';
+import { CertificateVerifier } from '../../../pki/CertificateVerifier';
+import type { X509Certificate } from '../../../pki/X509Certificate';
+import { OP_CHALLENGE, OP_FAILURE, OP_SUCCESS, parseMschapv2Frame } from '../../../radius/eaptls/PeapMsChapV2InnerAuth';
+import { bytesToUtf8 } from '@/crypto/encoding';
+import { identityMatches, loadCaCertificates, signatureNamesOf, strongswanDn } from './StrongswanCredentials';
+import { sameIpsecTransforms } from '../../../ipsec/transforms';
 import type { VirtualFileSystem } from '../VirtualFileSystem';
 import {
   authRoundsOf, hostOf, ikeVersionOf, isAggressive, parseIpsecConf, parseIpsecSecrets,
@@ -27,6 +33,11 @@ const DEFAULT_IKE_LIFETIME = 10800;
 const DEFAULT_LIFETIME = 3600;
 const DEFAULT_MARGIN = 540;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const EAP_CLIENT_METHODS: ReadonlySet<string> = new Set(['eap', 'eap-mschapv2']);
+const MSCHAPV2_ERROR_NAMES: Readonly<Record<number, string>> = Object.freeze({
+  646: 'ERROR_RESTRICTED_LOGON_HOURS', 647: 'ERROR_ACCT_DISABLED', 648: 'ERROR_PASSWD_EXPIRED',
+  649: 'ERROR_NO_DIALIN_PERMISSION', 691: 'ERROR_AUTHENTICATION_FAILURE', 709: 'ERROR_CHANGING_PASSWORD',
+});
 
 export interface CharonEgress {
   readonly sourceIp: IPAddress;
@@ -198,6 +209,7 @@ export class Charon {
   private readonly traps = new Map<string, { readonly uniqueId: number; readonly reqid: number }>();
   private loaded: IpsecConn[] = [];
   private secrets: IpsecSecret[] = [];
+  private caCerts: X509Certificate[] = [];
   private unsubscribe: (() => void) | null = null;
 
   constructor(private readonly host: CharonHost) {}
@@ -218,6 +230,7 @@ export class Charon {
     this.nextChildId = 1;
     this.nextReqid = 1;
     this.reload();
+    this.rereadCaCerts();
     this.host.bindUdp(UDP_PORT_IKE, (delivery) => this.receive(delivery));
     this.host.bindUdp(UDP_PORT_IKE_NAT_T, (delivery) => this.receive(delivery));
     this.host.addRule(ROUTING_TABLE, ROUTING_TABLE);
@@ -283,6 +296,10 @@ export class Charon {
     this.secrets = parseIpsecSecrets(this.host.vfs.readFile(IPSEC_SECRETS_PATH) ?? '');
   }
 
+  rereadCaCerts(): void {
+    this.caCerts = loadCaCertificates(this.host.vfs);
+  }
+
   connections(): IpsecConn[] {
     return [...this.loaded];
   }
@@ -328,8 +345,10 @@ export class Charon {
     const xauthIdentity = xauthRound ? (xauthRound.xauthIdentity ?? localId) : null;
     const xauthSecret = xauthIdentity === null ? null : xauthSecretFor(secrets, xauthIdentity, remoteId);
     const wantsVirtualIp = (conn.settings.get('leftsourceip') ?? '') === '%config';
+    const eapRound = resolved.version === 2 && localRounds[0].authClass === 'EAP'
+      && EAP_CLIENT_METHODS.has(localRounds[0].method.toLowerCase()) && remoteRounds[0].authClass === 'public key';
 
-    if (localRounds[0].authClass !== 'pre-shared key') {
+    if (localRounds[0].authClass !== 'pre-shared key' && !eapRound) {
       lines.push(opening);
       if (localRounds[0].authClass === 'public key') {
         lines.push(`no private key found for '${localRounds[0].identity ?? '%any'}'`);
@@ -338,7 +357,11 @@ export class Charon {
       return fail();
     }
 
-    const entry = this.program(engine, resolved, peer, psk, localRounds[0].identity);
+    const authLines: string[] = [];
+    let serverId = remoteId;
+    const eapClient = eapRound ? this.eapClient(conn, remoteRounds[0].identity, localId, authLines, (id) => { serverId = id; })
+      : undefined;
+    const entry = this.program(engine, resolved, peer, eapRound ? null : psk, localRounds[0].identity, eapClient);
     engine.forgetConfigRequestFor(peer.toString());
     if (xauthIdentity !== null || wantsVirtualIp) {
       engine.requestConfigFor(peer.toString(), {
@@ -373,6 +396,10 @@ export class Charon {
     }
 
     if (egress === null) return fail();
+    if (!engine.hasIkeSA(peer.toString()) && authLines.length > 0) {
+      lines.push(`selected proposal: ${formatStrongswanProposal(resolved.ike[0])}`, ...authLines);
+      return fail();
+    }
     if (!engine.hasIkeSA(peer.toString())) {
       lines.push(...this.refusal(conn, engine.ikeFailureReason(peer.toString()) ?? '', psk, localId, egress, remoteId, peer,
         xauthIdentity, xauthSecret));
@@ -382,7 +409,11 @@ export class Charon {
     const ikeProposal = this.selectedIke(engine, resolved, peer);
     lines.push(`selected proposal: ${formatStrongswanProposal(ikeProposal)}`);
     if (xauthIdentity !== null) lines.push(`XAuth authentication of '${xauthIdentity}' (myself) successful`);
-    lines.push(`IKE_SA ${name}[${uniqueId}] established between ${egress.sourceIp}[${localId}]...${peer}[${remoteId}]`);
+    if (eapRound) {
+      lines.push(...authLines, 'EAP method EAP_MSCHAPV2 succeeded, MSK established',
+        `authentication of '${localId}' (myself) with EAP`, `authentication of '${serverId}' with EAP successful`);
+    }
+    lines.push(`IKE_SA ${name}[${uniqueId}] established between ${egress.sourceIp}[${localId}]...${peer}[${serverId}]`);
     const reauthIn = resolved.ikeLifetime - resolved.margin - randomBelow(resolved.margin);
     lines.push(`scheduling reauthentication in ${reauthIn}s`);
     lines.push(`maximum IKE_SA lifetime ${reauthIn + resolved.margin}s`);
@@ -407,7 +438,7 @@ export class Charon {
     const sa = engine.getIPSecSAs(peer.toString())[0];
     const children: ChildSa[] = [];
     const ikeSa: IkeSa = {
-      name, uniqueId, version: resolved.version, peer, localHost: egress.sourceIp, localId, remoteId, egress,
+      name, uniqueId, version: resolved.version, peer, localHost: egress.sourceIp, localId, remoteId: serverId, egress,
       proposal: ikeProposal, establishedAt: simulationNowMs(), reauthAt: simulationNowMs() + reauthIn * 1000,
       spiI: randomSpi64(), spiR: randomSpi64(), localRounds, virtualIp, dnsServers, children,
     };
@@ -558,6 +589,7 @@ export class Charon {
 
   private program(
     engine: IPSecEngine, resolved: ResolvedConn, peer: IPAddress, psk: string | null, localId: string | null,
+    eapClient?: EapClientCredentials,
   ): CryptoMapEntry {
     const name = resolved.conn.name;
     for (const policy of engine.getISAKMPPolicies().map(p => p.priority)) engine.removeISAKMPPolicy(policy);
@@ -600,6 +632,7 @@ export class Charon {
     entry.pfsGroup = pfs ? `group${pfs.group}` : undefined;
     entry.localIdentity = localId ?? undefined;
     entry.ikev2ProfileName = resolved.version === 2 ? name : undefined;
+    entry.eapClient = eapClient;
     const local = resolved.conn.settings.get('leftsubnet');
     const remote = resolved.conn.settings.get('rightsubnet');
     const localTs = local === undefined ? null : TrafficSelector.parse(local);
@@ -610,6 +643,89 @@ export class Charon {
       protocol: 0, srcPort: 0, dstPort: 0,
     };
     return entry;
+  }
+
+  private eapClient(
+    conn: IpsecConn, required: string | null, localId: string, lines: string[], learnedServer: (id: string) => void,
+  ): EapClientCredentials {
+    const eapIdentity = conn.settings.get('eap_identity') ?? localId;
+    let serverId = required ?? '%any';
+    const secret = (): string | null => xauthSecretFor(this.secrets, eapIdentity, serverId);
+    let methodStarted = false;
+    return {
+      identity: eapIdentity,
+      password: secret() ?? '',
+      verifyServer: (certificate) => {
+        const cert = certificate as X509Certificate;
+        serverId = strongswanDn(cert.subject);
+        learnedServer(serverId);
+        return this.serverRefusal(conn, cert, serverId, required, lines);
+      },
+      onRequest: (request) => this.eapRequestSeen(request, eapIdentity, serverId, secret() !== null, lines, () => {
+        const first = !methodStarted;
+        methodStarted = true;
+        return first;
+      }),
+    };
+  }
+
+  private serverRefusal(
+    conn: IpsecConn, cert: X509Certificate, subject: string, required: string | null, lines: string[],
+  ): string | null {
+    const names = signatureNamesOf(cert);
+    lines.push(`received end entity cert "${subject}"`, `  using certificate "${subject}"`);
+    const verdict = new CertificateVerifier({ trustAnchors: this.caCerts }).verify(cert);
+    const issuer = this.caCerts.find(ca => strongswanDn(ca.subject) === strongswanDn(cert.issuer));
+    if (verdict.ok === false && (issuer === undefined || verdict.reason === 'unknown' || verdict.reason === 'bad-signature')) {
+      lines.push(`no issuer certificate found for "${subject}"`, `  issuer is "${strongswanDn(cert.issuer)}"`,
+        `no trusted ${names.keyType} public key found for '${subject}'`);
+      return 'Certificate unknown';
+    }
+    lines.push(`  using trusted ca certificate "${strongswanDn(issuer?.subject ?? cert.issuer)}"`);
+    if (verdict.ok === false) {
+      if (verdict.reason === 'expired' || verdict.reason === 'not-yet-valid') {
+        lines.push(`subject certificate invalid (valid from ${wallTime(new Date(cert.notBefore))} to ${wallTime(new Date(cert.notAfter))})`);
+      }
+      lines.push(`no trusted ${names.keyType} public key found for '${subject}'`);
+      return 'Certificate unknown';
+    }
+    if (loadedCharonPlugins(this.host.vfs, this.host.cpuFlags()).includes('revocation')) {
+      lines.push(`checking certificate status of "${subject}"`, 'certificate status is not available');
+    }
+    lines.push('  reached self-signed root ca with a path length of 0', `authentication of '${subject}' with ${names.authMethod} successful`);
+    if (!identityMatches(subject, required)) {
+      lines.push(`constraint check failed: identity '${required === null ? '%any' : strongswanDn(required)}' required `,
+        `selected peer config '${conn.name}' unacceptable: constraint checking failed`, 'no alternative config found');
+      return 'Peer ID mismatch';
+    }
+    return null;
+  }
+
+  private eapRequestSeen(
+    request: EapRequestSeen, eapIdentity: string, serverId: string, hasSecret: boolean, lines: string[], firstOfMethod: () => boolean,
+  ): boolean {
+    const id = `0x${hex(request.identifier, 2).toUpperCase()}`;
+    if (request.eapType === 'identity') {
+      lines.push(`server requested EAP_IDENTITY (id ${id}), sending '${eapIdentity}'`);
+      return true;
+    }
+    if (request.eapType !== 'mschapv2') return false;
+    if (firstOfMethod()) lines.push(`server requested EAP_MSCHAPV2 authentication (id ${id})`);
+    const frame = parseMschapv2Frame(request.mschapv2Data ?? '');
+    const tokens = frame === null ? [] : bytesToUtf8(frame.body).split(' ');
+    const field = (prefix: string): string => tokens.filter(token => token.startsWith(prefix)).pop()?.slice(prefix.length) ?? '';
+    if (frame?.opCode === OP_CHALLENGE && !hasSecret) {
+      lines.push(`no EAP key found for hosts '${eapIdentity}' - '${serverId}'`, 'EAP_MSCHAPV2 method failed');
+      return false;
+    }
+    if (frame?.opCode === OP_SUCCESS) lines.push(`EAP-MS-CHAPv2 succeeded: '${field('M=')}'`);
+    if (frame?.opCode === OP_FAILURE) {
+      const error = Number.parseInt(field('E='), 10);
+      lines.push(`EAP-MS-CHAPv2 failed with error ${MSCHAPV2_ERROR_NAMES[error] ?? `(${error})`}: '${field('M=')}'`,
+        'EAP_MSCHAPV2 method failed');
+      return false;
+    }
+    return true;
   }
 
   private refusal(
@@ -650,8 +766,8 @@ export class Charon {
   }
 
   private selectedEsp(resolved: ResolvedConn, sa: IPSec_SA): SelectedProposal {
-    const match = resolved.esp.find(proposal => sa.transforms.includes(proposal.encryption.esp)
-      && sa.transforms.includes(proposal.integrity.esp));
+    const match = resolved.esp.find(proposal =>
+      sameIpsecTransforms(sa.transforms, [proposal.encryption.esp, proposal.integrity.esp]));
     return match ?? resolved.esp[0];
   }
 
@@ -727,6 +843,12 @@ export class Charon {
       const label = side === 'left' ? 'local: ' : 'remote:';
       const identity = round.identity === null ? '' : ` [${round.identity}]`;
       let method = `${round.authClass} authentication`;
+      if (round.authClass === 'EAP') {
+        const eapType = /^eap-(.+)$/i.exec(round.method)?.[1];
+        const eapIdentity = side === 'left' ? conn.settings.get('eap_identity') : undefined;
+        method = `${eapType === undefined ? 'EAP' : `EAP_${eapType.toUpperCase()}`} authentication`
+          + (eapIdentity === undefined ? '' : ` with EAP identity '${eapIdentity}'`);
+      }
       if (round.authClass === 'XAuth') {
         method = `XAuth authentication: ${round.xauthBackend ?? 'any'}`
           + (round.xauthIdentity === null ? '' : ` with XAuth identity '${round.xauthIdentity}'`);
@@ -777,22 +899,16 @@ export class Charon {
 
   private engineHost(): ConstructorParameters<typeof IPSecEngine>[0] {
     const host = this.host;
-    const hostsTable = new RouterHostsTable();
-    return {
+    return ipsecEngineHostFor({
       id: host.id,
       name: host.name,
-      getName: () => host.name,
-      _getHostnameInternal: () => host.hostname(),
-      _getHostsTable: () => hostsTable,
-      _sendIkeUdp: (destIp: string, payload: unknown) => host.sendUdp(new IPAddress(destIp), UDP_PORT_IKE, payload),
-      _sendNatTKeepalive: (destIp: string) => host.sendUdp(new IPAddress(destIp), UDP_PORT_IKE_NAT_T,
-        { type: 'nat-t-keepalive', bytes: new Uint8Array([0xff]) }),
-      _ipsecLocalIp: (iface: string) => host.interfaceAddress(iface)?.toString() ?? null,
-      _ipsecLocalIps: () => host.localAddresses().map(address => address.toString()),
-      _ipsecInterfaceDown: (iface: string) => host.interfaceDown(iface),
-      _ipsecEgressInterfaceFor: (peerIp: string) => host.egressFor(new IPAddress(peerIp))?.interfaceName,
-      _ipsecInterfaceMtu: (iface: string) => host.interfaceMtu(iface),
-      _ikeRsaProvider: () => null,
-    };
+      hostname: () => host.hostname(),
+      localAddresses: () => host.localAddresses(),
+      interfaceAddress: (iface) => host.interfaceAddress(iface),
+      interfaceDown: (iface) => host.interfaceDown(iface),
+      interfaceMtu: (iface) => host.interfaceMtu(iface),
+      egressInterfaceFor: (destination) => host.egressFor(destination)?.interfaceName,
+      sendUdp: (destination, port, payload) => host.sendUdp(destination, port, payload),
+    });
   }
 }

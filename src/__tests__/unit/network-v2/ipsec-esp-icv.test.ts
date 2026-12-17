@@ -65,8 +65,12 @@ describe('computeEspIcv', () => {
     expect(computeEspIcv(keys('hmac-sha-1', 'dd'.repeat(20)), espPacket())).toMatch(/^[0-9a-f]{40}$/);
   });
 
-  it('returns undefined when there is no modelled integrity transform', () => {
+  it('supports hmac-sha-384 and hmac-sha-512', () => {
+    expect(computeEspIcv(keys('hmac-sha-384', 'ee'.repeat(48)), espPacket())).toMatch(/^[0-9a-f]{96}$/);
+    expect(computeEspIcv(keys('hmac-sha-512', 'ee'.repeat(64)), espPacket())).toMatch(/^[0-9a-f]{128}$/);
+  });
+
+  it('returns undefined for a combined-mode cipher, whose tag is its integrity', () => {
     expect(computeEspIcv(keys('aes-gcm', ''), espPacket())).toBeUndefined();
-    expect(computeEspIcv(keys('hmac-sha-512', 'ee'.repeat(64)), espPacket())).toBeUndefined();
   });
 });

@@ -4,7 +4,7 @@ import { renderBfdNeighbors, renderIpsecCryptoStats, renderKernelRoutes } from '
 import { ipToUint32 } from '../../../../core/ip';
 import { generateApiKey } from '../../identity/AdminAccounts';
 import { renderTable, FIXED_TABLE } from '../../../shells/cli/TextTable';
-import type { EnumValue } from '../../../../../cli/ArgumentTypes';
+import { quotedContent, type EnumValue } from '../../../../../cli/ArgumentTypes';
 import type { Suggestion, CompletionTrigger } from '../../../../../cli/CompletionEngine';
 import type { FortiGate } from './FortiGate';
 import { FORTIOS_PROFILE } from './FortiProfile';
@@ -19,7 +19,8 @@ import { applyFilter, splitPipe } from './render/outputFilter';
 import {
   FortiSocle, FORTI_TOKENS, VALUE_LIST_VERBS, branchHelp, existingEntryHelp,
 } from './FortiSocle';
-import type { CommandInteractionPlan } from '../../../../../shell/interaction/CommandInteraction';
+import { sessionFamily } from '../../session/SessionFamily';
+import type { CommandInteractionPlan, InteractionStep } from '../../../../../shell/interaction/CommandInteraction';
 import { schemaIndex } from './schema';
 import type {
   FortiCommitContext, FortiCommitDevice, FortiTableSpec,
@@ -479,6 +480,7 @@ export class FortiShell {
   }
 
   getPrompt(): string {
+    if (this.pendingConfirmation !== null) return '';
     if (this.haPendingLogin !== null) return `${this.haPendingLogin.hostname} password: `;
     if (this.haRemote !== null) return `${this.haRemote.hostname} # `;
     const host = this.fw.getName();
@@ -605,13 +607,14 @@ export class FortiShell {
     return true;
   }
 
-  execute(rawLine: string): string {
+  execute(rawLine: string, answersQuestions = true): string {
     this.claimTree();
+    if (this.pendingConfirmation !== null) return this.answerConfirmation(rawLine);
     if (this.continuation !== null) {
       const merged = joinContinuation(this.continuation, rawLine);
       if (stillOpen(merged)) { this.continuation = merged; return ''; }
       this.continuation = null;
-      return this.execute(merged);
+      return this.execute(merged, answersQuestions);
     }
     if (stillOpen(rawLine)) {
       this.continuation = rawLine;
@@ -620,11 +623,11 @@ export class FortiShell {
 
     const piped = splitPipe(rawLine.trim());
     if (piped.error !== null) return piped.error;
-    if (piped.filter === null) return this.runLine(piped.command);
-    return applyFilter(this.runLine(piped.command), piped.filter);
+    if (piped.filter === null) return this.runLine(piped.command, answersQuestions);
+    return applyFilter(this.runLine(piped.command, answersQuestions), piped.filter);
   }
 
-  private runLine(line: string): string {
+  private runLine(line: string, answersQuestions = true): string {
     if (this.haPendingLogin !== null) return this.finishHaLogin(line);
     if (this.haRemote !== null) return this.relayToHaPeer(line);
     if (line.length === 0) return '';
@@ -644,10 +647,43 @@ export class FortiShell {
       return this.show(tokenize(line, FORTI_TOKENS).slice(2), true);
     }
 
+    const plan = answersQuestions ? this.interactionPlanFor(line) : null;
+    if (plan !== null) return this.playPlan(plan.steps, new Map());
     const outcome = this.socle.execute(line);
     const text = outcome.handled ? outcome.output : this.refusal(line);
     this.syncActiveVdom();
     return text;
+  }
+
+  private pendingConfirmation: {
+    readonly rest: readonly InteractionStep[]; readonly values: Map<string, string>; readonly storeAs: string | undefined;
+  } | null = null;
+
+  private playPlan(steps: readonly InteractionStep[], values: Map<string, string>): string {
+    const out: string[] = [];
+    for (const [index, step] of steps.entries()) {
+      if (step.kind === 'output') out.push(...step.lines);
+      if (step.kind === 'confirmation') {
+        out.push(step.prompt);
+        this.pendingConfirmation = { rest: steps.slice(index + 1), values, storeAs: step.storeAs };
+        return out.join('\n');
+      }
+      if (step.kind === 'run') {
+        void step.run({
+          exec: async () => '', output: (text) => { out.push(text); }, clearScreen: () => undefined,
+          values, metadata: new Map(),
+        });
+      }
+    }
+    return out.join('\n');
+  }
+
+  private answerConfirmation(answer: string): string {
+    const pending = this.pendingConfirmation;
+    this.pendingConfirmation = null;
+    if (pending === null) return '';
+    if (pending.storeAs !== undefined) pending.values.set(pending.storeAs, /^y/i.test(answer.trim()) ? 'yes' : 'no');
+    return this.playPlan(pending.rest, pending.values);
   }
 
   private expandVariables(value: string): string {
@@ -728,7 +764,9 @@ export class FortiShell {
       if (!object) return FortiMessages.setOutside(this.nav.currentTable());
       if (tokens[1] === undefined) return FortiMessages.incomplete('an attribute');
 
-      const attribute = object.attribute(tokens[1]);
+      const name = object.attribute(tokens[1]) ? tokens[1] : resolvePrefix(tokens[1],
+        object.availableAttributes().filter(candidate => !candidate.readOnly).map(candidate => candidate.name)).name ?? tokens[1];
+      const attribute = object.attribute(name);
       if (!attribute) {
         return FortiMessages.unknownAttribute(tokens[1], object.spec.path.join(' '));
       }
@@ -738,7 +776,7 @@ export class FortiShell {
       }
       if (!object.isAvailable(attribute)) {
         return FortiMessages.parseError(
-          attribute.hiddenErrorAt === 'value' ? tokens[2] ?? tokens[1] : tokens[1],
+          attribute.hiddenErrorAt === 'value' ? quotedContent(tokens[2] ?? tokens[1]) : tokens[1],
           `\`${tokens[1]}\` does not apply in the current configuration of this object.`);
       }
       if (tokens[0] === 'unset' && tokens.length > 2) return FortiMessages.parseError(tokens[2]);
@@ -746,7 +784,7 @@ export class FortiShell {
         return FortiMessages.notMultiValue(tokens[0], tokens[1]);
       }
       if (tokens[0] === 'unset' && tokens.length > 2) return FortiMessages.parseError(tokens[2]);
-      return this.nav.set(tokens[1], tokens.slice(2));
+      return this.nav.set(name, tokens.slice(2));
     }
 
     const canonical = this.canonicalWords(line);
@@ -776,7 +814,7 @@ export class FortiShell {
       || tokens[0] === 'rename') {
       const table = this.nav.currentTable();
       if (!table) return FortiMessages.outsideTable(tokens[0]);
-      const gated = table.spec.verbs?.[tokens[0] as 'clone' | 'rename'];
+      const gated = table.spec.verbs?.[tokens[0] as 'clone' | 'rename' | 'delete'];
       if (gated === false) return FortiMessages.outsideTable(tokens[0]);
       return this.applyTableVerb(tokens);
     }
@@ -1075,7 +1113,7 @@ export class FortiShell {
       return renderArpTable(this.fw.getArpService(), this.fw.now());
     }
     if (path === 'system session status') {
-      return renderSessionCount(this.fw.getSessionTable().view().count());
+      return renderSessionCount(this.fw.getSessionTable().view().find(session => sessionFamily(session) === 'ipv4').length);
     }
     if (path === 'vpn ipsec stats crypto') return renderIpsecCryptoStats(this.fw.getTunnelTable());
     if (path === 'router info kernel') return renderKernelRoutes(this.fw);
@@ -1085,18 +1123,18 @@ export class FortiShell {
     }
     if (path === 'system admin list') {
       return renderAdminSessionList(this.fw.getAdminSessions().list(),
-        this.adminSessionClock());
+        this.adminSessionClock(), (user) => this.fw.getAccessMatrix().getAdmin(user)?.profile ?? '');
     }
     if (path === 'system admin status') {
       return renderAdminSessionStatus(this.fw.getAdminSessions().newest(),
-        this.adminSessionClock());
+        this.adminSessionClock(), (user) => this.fw.getAccessMatrix().getAdmin(user)?.profile ?? '');
     }
     if (path === 'system session-info ttl') {
       return renderSessionTtl(this.fw.getSessionTtl());
     }
     if (path === 'system session list') {
       return renderSessionSummary(
-        this.fw.getSessionTable().view().all(), this.fw.now());
+        this.fw.getSessionTable().view().find(session => sessionFamily(session) === 'ipv4'), this.fw.now());
     }
     if (path === 'hardware nic' || path.startsWith('hardware nic ')) {
       return this.diagnose(['hardware', 'deviceinfo', 'nic',
@@ -1486,7 +1524,7 @@ export class FortiShell {
         if (!this.batch.running()) this.batch.start();
         return BATCH_ENTERED;
       case 'end':
-        this.batch.end(queued => this.runLine(queued));
+        this.batch.end(queued => this.runLine(queued, false));
         return BATCH_EXITED;
       case 'lastlog':
         return renderBatchLog(this.batch.lastLog());
@@ -1828,7 +1866,8 @@ export class FortiShell {
   interactionPlanFor(commandLine: string): CommandInteractionPlan | null {
     const words = commandLine.trim().split(/\s+/);
     if (words[0] === 'rename') return this.renameInteraction(words.slice(1));
-    if (words[0] !== 'execute') return null;
+    if (words.length === 1 && (words[0] === 'end' || words[0] === 'next')) return this.leaveInteraction(words[0]);
+    if (resolvePrefix(words[0], ['execute', 'exit']).name !== 'execute') return null;
     const resolved = resolvePrefix(words[1] ?? '', executeNames(this.cliScope()));
     const plan = this.planDestructif(resolved.name, words.slice(2));
     if (plan === null) return null;
@@ -1847,6 +1886,38 @@ export class FortiShell {
             if ((runtime.values.get('forti_power_confirm') ?? '') !== 'yes') return;
             for (const line of plan.after) runtime.output(line);
             this.accomplirAction(plan.action);
+          },
+        },
+      ],
+    };
+  }
+
+  private leaveInteraction(verb: 'next' | 'end'): CommandInteractionPlan | null {
+    const object = this.nav.currentObject();
+    if (object === undefined || (verb === 'next' && object.spec.kind !== 'table')) return null;
+    const question = object.spec.confirmsOnLeave?.(object) ?? null;
+    if (question === null) return null;
+    const otherwise = question.otherwise;
+    return {
+      steps: [
+        { kind: 'output', lines: [...question.lines] },
+        { kind: 'confirmation', prompt: FORTI_CONFIRM, storeAs: 'forti_leave_confirm' },
+        {
+          kind: 'run',
+          run: async (runtime) => {
+            const declined = (runtime.values.get('forti_leave_confirm') ?? '') !== 'yes';
+            if (declined && 'refusal' in otherwise) {
+              runtime.output(this.nav.refuseLeaving(verb, otherwise.refusal));
+              this.syncActiveVdom();
+              return;
+            }
+            if (declined && !('refusal' in otherwise)) {
+              object.set(otherwise.attribute, [...otherwise.values]);
+              runtime.output(otherwise.notice);
+            }
+            const left = this.socle.execute(verb);
+            this.syncActiveVdom();
+            if (left.output !== '') runtime.output(left.output);
           },
         },
       ],

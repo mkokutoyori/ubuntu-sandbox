@@ -50,7 +50,8 @@ describe('Scénario 4 — sshd_config: dérive fichier vs configuration en mémo
     const { server } = buildLab();
     await server.executeCommand('systemctl reload ssh');
     const journal = await server.executeCommand('journalctl -u ssh');
-    expect(journal).toMatch(/Received SIGHUP; restarting/);
+    expect(journal).toMatch(/sshd\[\d+\]: Received SIGHUP; restarting\./);
+    expect(journal).not.toMatch(/systemd\[1\]: Received SIGHUP/);
   });
 
   it('"sshd -t" valide la syntaxe du fichier avant tout rechargement', async () => {

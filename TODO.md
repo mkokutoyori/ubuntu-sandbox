@@ -83,16 +83,22 @@ Mesure sur le boitier de reference (fg2, FortiOS 7.6.2 build3462) :
   ipv4-split-include, psksecret, dpd-retryinterval` ; `ike-version 1`
   (defaut) n'est pas rendu ; `dpd-retryinterval 60` l'est. L'ordre complet
   de `show full-configuration` a ete releve (90 attributs).
-Le simulateur offre `xauthtype` (sans `chap`, avec `client` meme en
-dynamique), `mode` et `authusrgrp` sans ces conditions, rend `set
-ike-version 1` et un autre ordre.
-**Report** : les conditions ferment des prémisses de plusieurs sondes
-(`probe-ipsec-identite-de-pair` et `probe-fortigate-export-keeps-what-it-references`
-posent `authusrgrp` pour `peertype dialup`, ou FortiOS a `usrgrp` ;
-`tuto-fortigate-tp18` et `probe-fortigate-ipsec-dialup-carries-traffic`
-combinent IKEv2 et XAuth) : a reprendre avec le chantier des divergences
-FortiGate, en corrigeant ces sondes et en ajoutant `eap` (avec l'EAP
-d'IKEv2 que le client Windows demande).
+Ferme (sonde `probe-fortigate-phase1-offers-what-fortios-7-6-2-offers`) :
+`mode` et `xauthtype` seulement en IKEv1, `authusrgrp` seulement apres un
+`xauthtype` serveur, `xauthtype client` refuse sur une passerelle
+dynamique, `chap` et `usrgrp` presents, `xauthtype` rendu avant
+`authusrgrp`. Reste, mesure sur le simulateur le 2026-12-16 :
+- `set xauthtype ?` sur une passerelle dynamique liste encore `client`, et
+  dans l'ordre alphabetique (`auto, chap, client, disable, pap`) ou le
+  boitier suit l'ordre du schema (`disable, pap, chap, auto`) : le schema
+  n'a pas de filtre de valeurs par contexte pour l'aide `?`.
+- `show` rend `interface, type, mode, peertype, psksecret, proposal,
+  dhgrp, dpd, net-device, mode-cfg, xauthtype, authusrgrp, ipv4-*,
+  ipv4-dns-server1` : `type` avant `interface`, `psksecret` en fin, `dpd`
+  avant `dhgrp` et `ipv4-dns-server1` apres `mode-cfg` restent a aligner
+  sur l'ordre releve, et `dpd-retryinterval 60` n'est pas rendu.
+- `eap` (et donc `authusrgrp` en IKEv2) n'existe pas : il viendra avec
+  l'EAP d'IKEv2 que le client Windows demande.
 
 ### [fortios] `diagnose vpn ike gateway list` rend le modele d'un tunnel dial-up, pas son instance
 Un vrai FortiGate cree, pour chaque client d'une phase 1 `type dynamic`,
@@ -131,6 +137,11 @@ qu'une transcription d'un `diagnose debug flow` sur un VIP a port traduit est di
 Le collecteur emet maintenant l'enregistrement de journal lui-meme dans le `format` declare. Restent refuses, faute de brique :
 une adresse source par collecteur (l'agent syslog estampille l'adresse de l'interface de sortie ou nommee, et le transport TCP
 ne la controle pas) et le TLS (`enc-algorithm`, qui demande un ecouteur TLS cote collecteur, absent de `rsyslog` ici).
+
+### [fortios] `config log syslogd setting` : la question du port n'est mesuree qu'en `mode udp`
+En `mode udp`, quitter l'objet avec un port autre que 514 pose la question capturee sur 7.6.2 (« Port N is different from default
+port 514. », « Port set to 514 » sur refus). En `legacy-reliable` et `reliable`, aucune capture ne dit si la question existe ni
+quel port par defaut elle cite (514 ? 601 de la RFC 6587 ?) : le simulateur ne demande rien. A capturer avant d'etendre.
 
 ### [fortios] seul l'assistant de session `ftp` agit
 `config system session-helper` porte la table d'usine de FortiOS (vingt
@@ -567,6 +578,14 @@ elles.
 
 ## Commutateur Cisco
 
+### [plateforme] `router bgp` est accepte sur tout `switch-cisco`, y compris celui dont la flash est celle d'un 2960
+Depuis 46b2323fd (BGP L2VPN EVPN du Catalyst), `router bgp 65000` entre en mode BGP sur n'importe quel `CiscoSwitch`. Le cas 154 de
+`other-commands.test.ts` (« Layer 2 Switch Restrictions ») attend un refus et echoue depuis, sur la base f56eb85d9 comme apres. Un 2960
+(LAN Base, `switch-c2960` est sa flash) ne connait pas `router bgp` ; un Catalyst 9600 (IOS XE, `official_docs/cisco/ios-xe-catalyst-9600`)
+le connait. Le simulateur n'a pas de notion de modele qui decide du vocabulaire d'un `switch-cisco`.
+**Pourquoi ce n'est pas ferme** : il faut d'abord fixer quel modele est le `switch-cisco` de la palette (sa flash dit 2960, son EVPN dit 9600)
+et faire porter le vocabulaire par ce modele ; trancher l'un ou l'autre a l'aveugle casserait soit le test, soit les labs EVPN.
+
 ### [linux] `ip netns exec` rend `[object Promise]` par le chemin synchrone
 Quatre cas de `linux-ip-netns.test.ts` (« ip netns exec runs a real
 command… », « two namespaces have fully independent routing tables… »,
@@ -647,6 +666,51 @@ d'acces peut se poser sur une interface WAN. L'ajouter ici donnerait au
 commutateur une commande que son materiel n'a pas.
 
 ## Postes Linux
+
+### [journal] ce qu'un vrai Ubuntu 22.04 ecrit encore et que le journal du simulateur n'ecrit pas, ou ecrit autrement
+Les lignes inventees de `PortActivityLogProjection` et de `LinuxNetworkConfigManager` sont retirees ; restent des ecarts mesures sur deux
+`linux-server` cables (sonde `probe-linux-journal-writes-ubuntu-lines.test.ts`) et non fermes :
+- **Amorcage du noyau** : `KernelBootLog` ecrit `e1000 0000:00:03.0 eth0: (PCI:33MHz:32-bit) link up`, ligne qu'aucun e1000 n'ecrit. Le pilote
+  de la v5.15 (`e1000_main.c`) ecrit `e1000: Intel(R) PRO/1000 Network Driver`, `e1000: Copyright (c) 1999-2006 Intel Corporation.`, puis
+  par carte `e1000 0000:00:03.0 eth0: (PCI:33MHz:32-bit) <MAC>` et `e1000 0000:00:03.0 eth0: Intel(R) PRO/1000 Network Connection`. La MAC
+  doit etre celle du port, et l'accord entre les adaptateurs de `hardware` et les ports n'est pas verifie.
+- **Nom d'hote a l'amorcage** : les lignes d'amorcage portent le nom par defaut (`localhost`, `ServerN`) et non le nom restaure d'une
+  topologie importee ; un import devrait se lire comme un demarrage de la machine nommee.
+- **systemd-networkd 249** : `Gained IPv6LL` (networkd-link.c) n'est pas ecrit ; un redemarrage du service n'ecrit ni `Link UP` /
+  `Gained carrier` des liens enumeres ni `Enumeration completed` ; `netplan apply` n'ecrit pas la sequence d'arret/demarrage de networkd ;
+  les lignes de networkd portent `_TRANSPORT=syslog` la ou le vrai ecrit par le protocole natif (`journal`).
+- **ifup** (`ifupdown`) ecrit encore une ligne `... applied from configuration file` qu'aucun ifup n'ecrit ; il faut porter les messages
+  d'`ifupdown` 0.8 ou ne rien ecrire.
+- **dhclient, dhcpd, systemd-timesyncd, charon** : les formes de leurs lignes n'ont pas ete confrontees aux sources (isc-dhcp 4.4.1,
+  systemd 249 `timesyncd-manager.c`, strongSwan 5.9.5).
+- **systemd-hostnamed** : sa propre activation par D-Bus (`Starting Hostname Service...`, `Started Hostname Service.`) n'est pas ecrite.
+- **Bannieres de demarrage** : la liste des options de `systemd 249.11-0ubuntu3 running in system mode` est tronquee.
+- **Redemarrages a l'import** : ssh, rsyslog et nginx sont arretes puis redemarres quand la topologie est appliquee, ce qui ecrit des
+  lignes `Stopping`/`Stopped`/`Starting` qu'une machine qui demarre n'ecrit pas.
+**Pourquoi ce n'est pas ferme** : chaque point demande sa source (le pilote, ifupdown, isc-dhcp, strongSwan) ou un changement du chemin
+d'import ; ils sont independants du defaut ferme (des lignes inventees).
+
+### [rsyslog] `systemd-tmpfiles` n'existe pas : le `00rsyslog.conf` du paquet est applique par l'installeur
+Le `postinst` de rsyslog 8.2112.0-2ubuntu2 cree le compte `syslog`, donne `/var/log` au groupe `syslog` et lance
+`systemd-tmpfiles --create 00rsyslog.conf`, qui pose `syslog:adm 0640` sur auth.log, mail.err, mail.log, kern.log et syslog. Le simulateur
+n'a pas de moteur tmpfiles : `LinuxMachine.configureRsyslogPackage` fait ces changements lui-meme, et le fichier
+`/usr/lib/tmpfiles.d/00rsyslog.conf` n'est pas livre (le livrer sans le lire ecrirait le meme fait deux fois).
+**Pourquoi ce n'est pas ferme** : un moteur `systemd-tmpfiles` (types `d`, `z`, `L`, `f`, l'age et `--clean`) est un sous-systeme a part ;
+le service `systemd-tmpfiles-clean` existe deja sans lui.
+
+### [fs] `/var/run` est un repertoire, et non le lien vers `/run` d'une Ubuntu
+Sur une Ubuntu 22.04, `ls -ld /var/run` affiche `lrwxrwxrwx 1 root root 4 ... /var/run -> /run` : tout ce qu'un demon ecrit sous
+`/var/run` (fichier pid, socket) est sous `/run`. Le VFS cree `/var/run` comme un repertoire a part, si bien qu'un fichier pid ecrit
+par un chemin ne se lit pas par l'autre. Vu en semant `/run/systemd/system` pour le script de rotation de rsyslog.
+**Pourquoi ce n'est pas ferme** : transformer le repertoire en lien demande de relire chaque ecrivain de `/var/run` du simulateur
+(services, PAM, utmp) ; c'est un changement du VFS de base, independant du journal.
+
+### [arping] l'option `-D` (detection d'adresse dupliquee, iputils) n'existe pas
+`arping -D -I eth0 10.0.0.5` est refuse. iputils `arping.c` (s20211215, celui de jammy) l'utilise pour la detection d'adresse dupliquee
+de la RFC 5227 : source 0.0.0.0, sortie 0 si personne ne repond, 1 sinon. Vu en cherchant ce que le noyau ecrit sur un conflit d'adresse
+(rien : `arp.c` v5.15 n'a qu'un `pr_debug`) ; c'est l'outil qu'un administrateur emploie a la place.
+**Pourquoi ce n'est pas ferme** : il faut porter le mode DAD d'`arping.c` (la sonde a source nulle, `-w`, le code de sortie) avec sa sonde ;
+c'est un chantier d'outil reseau, hors du journal.
 
 ### [pcap] types de liaison que le simulateur n'imprime pas
 pcapng est lu (`PcapNgFile.ts`, port de `sf-pcapng.c` libpcap 1.10.4 : sections, interfaces, `if_tsresol` decimale et binaire, `if_tsoffset`, blocs EPB/SPB/PB, erreurs d'ouverture et de lecture avec les textes de libpcap ; les 32 fichiers pcapng de tests/TESTLIST 4.99.4 sont rejoues, 32 identiques ; le type de liaison PPP et ses variantes sont lus, `-T rtp`, `-T rtcp` et `-T vat` aussi). Les types de liaison Ethernet, Linux cooked v1 et v2, NULL, LOOP, RAW, IPV4, IPV6 et ceux portes un par un depuis (NFLOG, C_HDLC, FRELAY, MFR, ATM_RFC1483, ATM_CLIP, SUNATM, LTALK, FDDI, IEEE802 (Token Ring), ARCNET, ARCNET_LINUX, IPOIB, SLIP, DSA, symantec, ipnet, enc, pflog, ap1394, 802.15.4, bluetooth, usb, vsock) sont imprimes ; un type absent de la table de `print.c` s'imprime `UNSUPPORTED`. IEEE802_11, IEEE802_11_RADIO, IEEE802_11_RADIO_AVS et PRISM_HEADER sont imprimes (`Tcpdump80211.ts`, print-802_11.c, sonde `probe-tcpdump-ieee802-11-printer-measured-on-4.99.4.test.ts`). Restent refuses, honnetement, ceux que tcpdump imprime et que le simulateur ne porte pas : `TcpdumpPrinterTable.ts` les nomme. NETANALYZER et NETANALYZER_TRANSPARENT sont imprimes (sonde `netanalyzer-print.test.ts` contre un vrai tcpdump 4.99.4). PPP_ETHER (PPPoE) est imprime (`pppEtherFrame` : l'enregistrement est l'en-tete PPPoE sans en-tete Ethernet, sonde `ppp-ether-print.test.ts` contre un vrai tcpdump 4.99.4). NULL et LOOP portent une famille que print-null.c imprime avec d'autres imprimeurs : AF_ISO (isoclns), AF_APPLETALK (16, atalk) et AF_IPX (23, ipx) sont imprimes. **Pourquoi ce n'est pas ferme** : chaque type de liaison restant demande son imprimeur d'en-tete, et fddi, token, arcnet, atm, lane, ipfc, sunatm demandent d'abord un imprimeur LLC general (voir l'entree [tcpdump] juste au-dessus de la liste RESTE).
@@ -1475,6 +1539,18 @@ repondrait, qui n'existe pas — il repond sur le port qui a recu.
 **Limite connue de la vue** : le `mask` de la RFC 3415, que VRP accepte
 derriere le sous-arbre, n'est pas modelise ; une entree en porte un est
 refusee plutot que rangee sans etre lue.
+
+### [syslog] la creation d'une loopback IOS n'ecrit pas sa ligne `%LINEPROTO`
+Un IOS reel ecrit `%LINEPROTO-5-UPDOWN: Line protocol on Interface
+Loopback0, changed state to up` quand `interface Loopback0` cree
+l'interface. Le simulateur cree le port sans rien journaliser ; seules
+les transitions suivantes (`shutdown`, `no shutdown`) le sont.
+**Mesure** : `interface Loopback0` puis `show logging | include Loopback0`
+ne rend rien.
+**Pourquoi ce n'est pas ferme** : aucune capture accessible ne donne
+l'ordre de cette ligne par rapport a `%SYS-5-CONFIG_I` ni si `%LINK-3`
+la precede ; l'ecrire de memoire serait le guess que la regle 8
+interdit. A fermer avec une capture d'un IOS 15.
 
 ---
 
@@ -2347,6 +2423,63 @@ reponse et que la table du commutateur se corrige alors. L'ARP gratuit
 change le DELAI, pas l'issue — et un delai n'est observable que sous une
 horloge que les laboratoires de grappe n'avancent pas aujourd'hui.
 
+### [windows] client VPN integre : ce que `rasdial` ne compose pas encore, et ses textes non sources
+Etapes A, B et C fermees le 2026-12-17 : `rasdial` compose IKEv2 avec
+EAP-MSCHAPv2 sur le fil (moteur `ipsec/IPSecEngine.ts`, `windows/ras/`),
+le FortiGate repond `set eap enable` avec certificat, sonde
+`probe-windows-rasdial-ikev2-eap-fortigate`. Reste ouvert :
+- tunnels `Pptp`, `L2tp`, `Sstp` (et le repli d'`Automatic` au-dela
+  d'IKEv2) : `rasdial` refuse en nommant le type ; il manque le transport
+  (GRE + PPP, L2TP/IPsec, SSTP sur TLS) ;
+- `MachineCertificate` et un EAP autre que MSCHAPv2 (EAP-TLS, PEAP decrits
+  par `-EapConfigXmlStream`) : refuses en le nommant ;
+- `rasdial` sans argument, mot de passe `*`, `/callback`, `/phonebook`,
+  `/prefixsuffix` : refuses (« this simulator does not implement ... ») ;
+- Windows exige l'EKU Server Authentication sur le certificat du serveur :
+  non verifiee (la chaine et le nom le sont) ;
+- l'adaptateur PPP est rendu par `ipconfig` (bloc de la doc Azure P2S) mais
+  Get-NetAdapter, `route print` et `netsh` le montrent comme une carte
+  ordinaire : leur rendu d'un adaptateur PPP n'est pas source ;
+- pas de metrique d'interface dans la table de routage : la route par
+  defaut du VPN est placee devant celle de la carte, a metrique egale (0) ;
+- en tunnel partage, Windows ajoute aussi la route de classe de l'adresse
+  attribuee (sauf `DisableClassBasedDefaultRoute`) : non modelisee, seules
+  les routes du profil (`Add-VpnConnectionRoute`) passent par le tunnel.
+Textes non atteints, donc choisis et nommes ici : la sortie de `rasdial`
+sans argument ; les lignes d'aide qui suivent `Remote Access error n - ...`
+(la capture allemande montre « Weitere Hilfe zu diesem Fehler ... hh
+netcfg.chm » ; le simulateur s'arrete a la ligne d'erreur, dont la forme
+anglaise vient des forums) ; la sortie de `/disconnect` (le simulateur rend
+`Command completed successfully.`) et d'un `/disconnect` sans connexion
+(refuse) ; la passerelle de l'adaptateur PPP en tunnel complet (vide, comme
+le tunnel partage de la doc Azure) ; les propositions ESP par defaut de
+Windows (le simulateur reprend DES3/SHA1 de la phase IKE, sans PFS) ;
+l'erreur quand le serveur ne donne pas d'adresse (13868) ou quand aucune
+route ne mene au serveur (809) ; le libelle propre du fournisseur CIM pour
+un profil absent ou un doublon (texte RAS 623 et texte systeme 183) et les
+invites de confirmation sans `-Force` (refus non interactif).
+
+### [linux] le corpus coreutils fige une date : `date +%Y%m%d%q` rougit chaque jour
+Mesure le 2026-12-17 : `probe-linux-coreutils-differential` echoue sur la
+ligne 160 (`date +%Y%m%d%q`), sur la base comme avec ce changement. La
+capture `ubuntu-24.04-coreutils-capture.json` a ete prise le 2026-12-11
+(`202612114`) et le simulateur rend la date du jour (`202612174`). La
+rejouer exige soit l'horloge simulee calee sur la date de la capture, soit
+une sortie comparee sans la date ; non ferme ici (hors du client VPN).
+
+### [ipsec] AH ne porte aucun ICV : l'integrite qu'il annonce n'est pas verifiee
+Lu dans le moteur le 2026-12-16 (`ipsec/IPSecEngine.ts`, `core/types.ts`) :
+`AHPacket` n'a que `spi`, `sequenceNumber` et `innerPacket`, et les trois
+sites qui l'emettent (AH seul, AH autour d'ESP, multicast) n'y mettent
+aucune valeur d'integrite. `deriveCryptoKeys` derive bien `ahAuthKey` et
+`show crypto ipsec sa` affiche `AH authentication: hmac-sha-256`, mais
+la cle ne sert a rien : un paquet AH altere en transit est accepte. ESP,
+lui, calcule et verifie son ICV (HMAC-MD5, SHA-1, SHA-256, SHA-384,
+SHA-512). Non ferme dans le chantier des propositions FortiOS (FortiOS ne
+propose pas AH) : il faut un champ `icv` sur `AHPacket`, l'ICV de la RFC
+4302 sur les champs immuables de l'en-tete IP exterieur, sa verification
+a la reception, et une sonde qui altere un paquet en transit.
+
 ### [strongswan] `ipsec up` n'imprime pas les lignes de paquets (`generating`, `sending packet`, `parsed`)
 Le demon charon d'un poste Linux negocie reellement (UDP 500/4500, ESP sur
 le fil, IP virtuelle, table 220), et `ipsec up` imprime les lignes d'etat
@@ -2375,19 +2508,28 @@ construite.
 **Report** : la partie repondeur de `stroke_config`/`ike_cfg` (choix de
 la connexion par adresses et identites) reste a porter.
 
-### [strongswan] verbes de `ipsec` non construits, authentification par certificat et EAP
+### [strongswan] verbes de `ipsec` non construits, certificat client, EAP autre que MSCHAPv2
 `listalgs`, `listpubkeys`, `listcerts` et les autres `list*`, `listplugins`,
 `listcounters`, `resetcounters`, `leases`, `down-srcip`, `stroke`,
 `scepclient` et `pki` repondent « unknown command » alors que le vrai
 script les connait. Une connexion `leftauth=pubkey` (le defaut d'`authby`)
-s'arrete sur `no private key found for '...'` : `leftcert`/`rightcert`
-et `/etc/ipsec.d/private` ne sont pas lus. `leftauth=eap-*` (IKEv2) n'est
-pas negocie. `keyingtries=%forever` est borne a trois essais, faute de
-quoi `ipsec up` ne rendrait jamais la main.
+s'arrete sur `no private key found for '...'` : `leftcert` et
+`/etc/ipsec.d/private` ne sont pas lus. `leftauth=eap-mschapv2` (et `eap`)
+avec `rightauth=pubkey` est negocie depuis le 2026-12-17 (sonde
+`probe-strongswan-eap-mschapv2-fortigate`) ; restent hors du chemin EAP :
+les autres methodes (`eap-md5`, `eap-tls`, `eap-peap`, `eap-ttls`,
+`eap-radius`), `rightauth=psk` avec un client EAP, et l'IKEv1 (refuses par
+« configuration uses unsupported authentication »). `/etc/ipsec.d/cacerts`
+n'est lu qu'en PEM (le DER des vrais `.der`/`.crt` ne l'est pas), aucune
+CRL de `/etc/ipsec.d/crls` n'est consultee (le statut d'un certificat est
+toujours « not available »), et l'identite affichee d'une extremite
+`%defaultroute` sans `leftid` est omise dans `statusall` la ou stroke
+ecrirait sans doute `[%any]` (non mesure). `keyingtries=%forever` est
+borne a trois essais, faute de quoi `ipsec up` ne rendrait jamais la main.
 **Mesure** : `sudo ipsec listalgs` repond `/usr/sbin/ipsec: unknown
 command`, sortie 2.
 **Report** : chacun demande sa brique (inventaire d'algorithmes du
-moteur, magasin de certificats de charon, EAP dans l'IKEv2 du moteur).
+moteur, cle privee et certificat client de charon, methodes EAP du moteur).
 
 ### [identite] `diagnose firewall auth list` ne rend pas la ligne `flag(...)`
 Une vraie machine ecrit `flag(10): auth` ou `flag(30): radius idle` — un
@@ -5509,7 +5651,7 @@ storing and rendering a configuration the real box accepts so that an imported t
 
 ## FortiOS system objects (corpus `fortios-sysobj-corpus.txt`, 23 answers listed)
 
-Measured against FortiOS 7.6.2 build3462. Not closed: access profile `admintimeout` / `admintimeout-override` (the administrative session timeout is not read from the profile); the real `show` of an access profile omits a value explicitly set to its default (authgrp none, utmgrp none), which this simulator renders; The tables `config system automation-trigger|action|stitch` are stored and rendered with the real grammar but nothing runs a stitch yet (an event engine is missing: accepted by the real box, stored here by the rule-6 nuance; the event log id catalogue behind `logid` is the eleven ids the simulator emits); `set remote-auth`, `allow-remove-admin-session` and `dhcp server` `timezone-option` / `auto-configuration` / `ip-mode` (their effect belongs to the remote-authentication and DHCP engines); api-user `schedule`, `cors-allow-origin`, `peer-auth` and `api-key` shape; link-monitor `get` full attribute list; the real box seeds a `fortilink` DHCP server with id 1 and `edit 0` behaves differently there.
+Measured against FortiOS 7.6.2 build3462. Not closed: access profile `admintimeout` / `admintimeout-override` (the administrative session timeout is not read from the profile); The tables `config system automation-trigger|action|stitch` are stored and rendered with the real grammar but nothing runs a stitch yet (an event engine is missing: accepted by the real box, stored here by the rule-6 nuance; the event log id catalogue behind `logid` is the eleven ids the simulator emits); `set remote-auth`, `allow-remove-admin-session` and `dhcp server` `timezone-option` / `auto-configuration` / `ip-mode` (their effect belongs to the remote-authentication and DHCP engines); api-user `schedule`, `cors-allow-origin`, `peer-auth` and `api-key` shape; link-monitor `get` full attribute list; the real box seeds a `fortilink` DHCP server with id 1 and `edit 0` behaves differently there.
 
 ## FortiOS system settings (corpus `fortios-sysglobal-corpus.txt`, 25 answers listed)
 

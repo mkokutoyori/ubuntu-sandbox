@@ -151,6 +151,20 @@ export function cmdIpconfig(ctx: WinCommandContext, args: string[]): string {
 
 // ─── Basic output ─────────────────────────────────────────────────
 
+function isPointToPoint(ctx: WinCommandContext, portName: string): boolean {
+  return ctx.adapterIdentityOf(portName).adapterKind === 'PPP';
+}
+
+function adapterHeading(ctx: WinCommandContext, portName: string): string {
+  const kind = isPointToPoint(ctx, portName) ? 'PPP' : 'Ethernet';
+  return `${kind} adapter ${adapterDisplayName(portName, ctx.ports)}:`;
+}
+
+function pushAdapterGatewayLines(lines: string[], ctx: WinCommandContext, portName: string): void {
+  if (isPointToPoint(ctx, portName)) lines.push('   Default Gateway . . . . . . . . . :');
+  else pushDefaultGatewayLines(lines, ctx, windowsZoneOf(ctx, portName));
+}
+
 function windowsZoneOf(ctx: WinCommandContext, portName: string): number {
   return adapterIfIndex([...ctx.ports.keys()].indexOf(portName));
 }
@@ -161,13 +175,12 @@ function ipconfigBasic(ctx: WinCommandContext): string {
     const suffix = ctx.getConnectionDnsSuffix(name);
     const ip = port.getIPAddress();
     const mask = port.getSubnetMask();
-    const displayName = adapterDisplayName(port.getName(), ctx.ports);
     const global6 = port.getGlobalIPv6();
     const linkLocal6 = port.getLinkLocalIPv6();
     const hasAddress = !!ip || !!global6 || !!linkLocal6;
     const adapterUp = port.getIsUp() && !port.isAdminDown() && (port.isConnected() || hasAddress);
 
-    lines.push(`Ethernet adapter ${displayName}:`, '');
+    lines.push(adapterHeading(ctx, name), '');
     lines.push(`   Connection-specific DNS Suffix  . : ${suffix}`);
 
     if (!adapterUp) {
@@ -180,7 +193,7 @@ function ipconfigBasic(ctx: WinCommandContext): string {
         lines.push(`   IPv4 Address. . . . . . . . . . . : ${ip}`);
         lines.push(`   Subnet Mask . . . . . . . . . . . : ${mask || '255.255.255.0'}`);
       }
-      pushDefaultGatewayLines(lines, ctx, windowsZoneOf(ctx, name));
+      pushAdapterGatewayLines(lines, ctx, name);
     }
     lines.push('');
   }
@@ -220,14 +233,13 @@ function ipconfigAll(ctx: WinCommandContext): string {
     const ip = port.getIPAddress();
     const mask = port.getSubnetMask();
     const mac = port.getMAC().toWindowsString();
-    const displayName = adapterDisplayName(name, ctx.ports);
     const isDHCP = ctx.isDHCPConfigured(name);
     const global6 = port.getGlobalIPv6();
     const linkLocal6 = port.getLinkLocalIPv6();
     const hasAddress = !!ip || !!global6 || !!linkLocal6;
     const adapterUp = port.getIsUp() && !port.isAdminDown() && (port.isConnected() || hasAddress);
 
-    lines.push(`Ethernet adapter ${displayName}:`, '');
+    lines.push(adapterHeading(ctx, name), '');
 
     if (!adapterUp) {
       lines.push(`   Media State . . . . . . . . . . . : Media disconnected`);
@@ -239,7 +251,7 @@ function ipconfigAll(ctx: WinCommandContext): string {
     } else {
       lines.push(`   Connection-specific DNS Suffix  . : ${ctx.getConnectionDnsSuffix(name)}`.trimEnd());
       lines.push(`   Description . . . . . . . . . . . : ${ctx.adapterIdentityOf(name).description}`);
-      lines.push(`   Physical Address. . . . . . . . . : ${mac}`);
+      lines.push(`   Physical Address. . . . . . . . . : ${isPointToPoint(ctx, name) ? '' : mac}`.trimEnd());
       lines.push(`   DHCP Enabled. . . . . . . . . . . : ${dhcpEnabledFor(port, isDHCP) ? 'Yes' : 'No'}`);
       lines.push(`   Autoconfiguration Enabled . . . . : Yes`);
 
@@ -259,7 +271,7 @@ function ipconfigAll(ctx: WinCommandContext): string {
           }
         }
 
-        pushDefaultGatewayLines(lines, ctx, windowsZoneOf(ctx, name));
+        pushAdapterGatewayLines(lines, ctx, name);
 
         if (isDHCP) {
           const dhcpState = ctx.getDHCPState(name);
@@ -321,7 +333,7 @@ function ipconfigRelease(ctx: WinCommandContext, args: string[]): string {
   if (disconnected.length > 0) lines.push('');
 
   for (const name of shown.filter(connected)) {
-    lines.push(`Ethernet adapter ${adapterDisplayName(name, ctx.ports)}:`, '');
+    lines.push(adapterHeading(ctx, name), '');
     lines.push(`   Connection-specific DNS Suffix  . :`);
     lines.push(`   Default Gateway . . . . . . . . . :`);
     lines.push('');
@@ -393,10 +405,9 @@ function ipconfigRenew(ctx: WinCommandContext, args: string[]): string {
     const port = ctx.ports.get(name)!;
     const ip = port.getIPAddress();
     const mask = port.getSubnetMask();
-    const dn = adapterDisplayName(name, ctx.ports);
     const global6 = port.getGlobalIPv6();
     const linkLocal6 = port.getLinkLocalIPv6();
-    lines.push(`Ethernet adapter ${dn}:`);
+    lines.push(adapterHeading(ctx, name));
     lines.push(`   Connection-specific DNS Suffix  . : ${ctx.getConnectionDnsSuffix(name)}`.trimEnd());
     if (global6) lines.push(`   IPv6 Address. . . . . . . . . . . : ${global6}`);
     if (linkLocal6) lines.push(`   Link-local IPv6 Address. . . . . . : ${withWindowsZone(linkLocal6, windowsZoneOf(ctx, name))}`);
@@ -437,7 +448,7 @@ function ipconfigRelease6(ctx: WinCommandContext, args: string[]): string {
       continue;
     }
     const linkLocal6 = port.getLinkLocalIPv6();
-    lines.push(`Ethernet adapter ${adapterDisplayName(name, ctx.ports)}:`, '');
+    lines.push(adapterHeading(ctx, name), '');
     lines.push(`   Connection-specific DNS Suffix  . : ${ctx.getConnectionDnsSuffix(name)}`.trimEnd());
     if (linkLocal6) lines.push(`   Link-local IPv6 Address. . . . . . : ${withWindowsZone(linkLocal6, windowsZoneOf(ctx, name))}`);
     lines.push('');
@@ -455,11 +466,10 @@ function ipconfigRenew6(ctx: WinCommandContext, args: string[]): string {
 
   const lines: string[] = ['Windows IP Configuration', ''];
   for (const name of targets) {
-    const displayName = adapterDisplayName(name, ctx.ports);
     ctx.sendRouterSolicitation(name);
     const port = ctx.ports.get(name)!;
     const global6 = port.getGlobalIPv6();
-    lines.push(`Ethernet adapter ${displayName}:`);
+    lines.push(adapterHeading(ctx, name));
     lines.push(`   Connection-specific DNS Suffix  . : ${ctx.getConnectionDnsSuffix(name)}`.trimEnd());
     if (global6) lines.push(`   IPv6 Address. . . . . . . . . . . : ${global6}`);
     lines.push('');
@@ -480,9 +490,8 @@ function ipconfigShowClassId(ctx: WinCommandContext, args: string[], switchName:
   }
 
   for (const name of targets) {
-    const displayName = adapterDisplayName(name, ctx.ports);
     const classId = isV6 ? ctx.getClassId6(name) : ctx.getClassId(name);
-    lines.push(`Ethernet adapter ${displayName}:`, '');
+    lines.push(adapterHeading(ctx, name), '');
     lines.push(classId
       ? `   DHCP Class ID . . . . . . . . . . : ${classId}`
       : `   no class id currently set`);

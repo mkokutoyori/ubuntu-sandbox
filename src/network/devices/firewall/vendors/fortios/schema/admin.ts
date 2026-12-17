@@ -107,6 +107,7 @@ export const SYSTEM_ACCPROFILE: FortiTableSpec = {
   scope: 'global',
   accessGroup: 'sysgrp',
   renderOrder: 560,
+  omitDefaultsInShow: true,
   help: 'Configure access profiles for system administrators.',
   predefined: ['super_admin', 'prof_admin'],
   attributes: [

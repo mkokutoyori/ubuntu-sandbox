@@ -8,6 +8,7 @@ export interface IpsecTransform {
   readonly algorithm: string;
   readonly keyLength: number;
   readonly impliedEspAuth?: { algorithm: string; keyLength: number };
+  readonly iosKeyword?: false;
 }
 
 export const IPSEC_TRANSFORMS: readonly IpsecTransform[] = Object.freeze([
@@ -22,11 +23,23 @@ export const IPSEC_TRANSFORMS: readonly IpsecTransform[] = Object.freeze([
     impliedEspAuth: { algorithm: 'aes-gcm', keyLength: 0 },
   },
   {
+    keyword: 'esp-gcm-192', role: 'esp-encryption', algorithm: 'aes-gcm-192', keyLength: 192,
+    impliedEspAuth: { algorithm: 'aes-gcm', keyLength: 0 }, iosKeyword: false,
+  },
+  {
     keyword: 'esp-gcm-256', aliases: ['esp-gcm 256'],
     role: 'esp-encryption', algorithm: 'aes-gcm-256', keyLength: 256,
     impliedEspAuth: { algorithm: 'aes-gcm', keyLength: 0 },
   },
   { keyword: 'esp-null', role: 'esp-encryption', algorithm: 'null', keyLength: 0 },
+  { keyword: 'esp-aria-128', role: 'esp-encryption', algorithm: 'aria-cbc-128', keyLength: 128, iosKeyword: false },
+  { keyword: 'esp-aria-192', role: 'esp-encryption', algorithm: 'aria-cbc-192', keyLength: 192, iosKeyword: false },
+  { keyword: 'esp-aria-256', role: 'esp-encryption', algorithm: 'aria-cbc-256', keyLength: 256, iosKeyword: false },
+  { keyword: 'esp-seed', role: 'esp-encryption', algorithm: 'seed-cbc-128', keyLength: 128, iosKeyword: false },
+  {
+    keyword: 'esp-chacha20-poly1305', role: 'esp-encryption', algorithm: 'chacha20-poly1305', keyLength: 256,
+    impliedEspAuth: { algorithm: 'chacha20-poly1305', keyLength: 0 }, iosKeyword: false,
+  },
 
   { keyword: 'esp-sha-hmac', aliases: ['esp-sha1-hmac'], role: 'esp-authentication', algorithm: 'hmac-sha-1', keyLength: 160 },
   { keyword: 'esp-sha256-hmac', aliases: ['esp-sha-256-hmac'], role: 'esp-authentication', algorithm: 'hmac-sha-256', keyLength: 256 },
@@ -51,10 +64,25 @@ export function findIpsecTransform(word: string): IpsecTransform | null {
   return BY_WORD.get(word.toLowerCase()) ?? null;
 }
 
-export function isIpsecTransform(word: string): boolean {
-  return findIpsecTransform(word) !== null;
+export function canonicalIpsecTransform(word: string): string {
+  return findIpsecTransform(word)?.keyword ?? word.toLowerCase();
 }
 
-export function ipsecTransformKeywords(): string[] {
-  return IPSEC_TRANSFORMS.map((t) => t.keyword);
+export function sameIpsecTransforms(a: readonly string[], b: readonly string[]): boolean {
+  const left = new Set(a.map(canonicalIpsecTransform));
+  const right = new Set(b.map(canonicalIpsecTransform));
+  return left.size === right.size && [...left].every(transform => right.has(transform));
+}
+
+export function isIosIpsecTransform(word: string): boolean {
+  const transform = findIpsecTransform(word);
+  return transform !== null && transform.iosKeyword !== false;
+}
+
+const COMBINED_MODE_AUTHENTICATION: ReadonlySet<string> = new Set(
+  IPSEC_TRANSFORMS.flatMap(transform => (transform.impliedEspAuth ? [transform.impliedEspAuth.algorithm] : [])),
+);
+
+export function isCombinedModeAuthentication(algorithm: string): boolean {
+  return COMBINED_MODE_AUTHENTICATION.has(algorithm);
 }

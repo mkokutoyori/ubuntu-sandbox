@@ -354,7 +354,7 @@ export class VirtualFileSystem {
       '/home', '/home/scripts', '/root', '/tmp', '/var', '/var/lib', '/var/lib/dhcp', '/var/lib/logrotate', '/var/log',
       '/var/tmp', '/var/cache', '/var/spool', '/var/spool/mail', '/var/spool/cron',
       '/var/local', '/var/opt', '/var/backups', '/var/run', '/var/spool/cron/crontabs',
-      '/dev', '/proc', '/sys', '/opt', '/run', '/mnt', '/media',
+      '/dev', '/proc', '/sys', '/opt', '/run', '/run/systemd', '/run/systemd/system', '/mnt', '/media',
       '/boot', '/srv',
     ];
     for (const dir of dirs) {

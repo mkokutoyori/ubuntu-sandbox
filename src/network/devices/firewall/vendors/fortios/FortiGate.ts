@@ -147,6 +147,12 @@ export class FortiGate extends Firewall {
     return shell.takePendingAsync() ?? Promise.resolve(output);
   }
 
+  protected override replayLine(line: string): Promise<string> {
+    const shell = this.getShell();
+    const output = shell.execute(line, false);
+    return shell.takePendingAsync() ?? Promise.resolve(output);
+  }
+
   getPrompt(): string {
     return this.getShell().getPrompt();
   }

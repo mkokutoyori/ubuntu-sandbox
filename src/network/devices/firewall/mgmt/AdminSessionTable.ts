@@ -5,7 +5,7 @@ export type AdminSessionType = 'CLI' | 'WEB';
 export type AdminTransport = 'ssh' | 'telnet' | 'web' | 'console';
 
 export const ADMIN_TRANSPORT_PROTOCOL: Readonly<Record<AdminTransport, string>> = {
-  ssh: 'sshv2',
+  ssh: 'ssh',
   telnet: 'telnet',
   web: 'https',
   console: 'console',

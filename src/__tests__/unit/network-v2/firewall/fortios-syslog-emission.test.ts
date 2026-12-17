@@ -148,7 +148,7 @@ describe('config log syslogd setting', () => {
   it('le port declare est celui utilise', async () => {
     const { fw, sh } = await laboratoire();
     run(sh, 'config log syslogd setting', 'set status enable',
-      'set server "192.168.1.53"', 'set port 1514', 'end');
+      'set server "192.168.1.53"', 'set port 1514', 'end', 'y');
 
     const serveurs = fw.getSyslogAgent().listServers();
     expect(serveurs.some(s => s.ip === '192.168.1.53' && s.port === 1514)).toBe(true);

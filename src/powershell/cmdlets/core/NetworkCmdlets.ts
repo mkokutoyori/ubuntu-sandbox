@@ -746,7 +746,8 @@ export class InvokeWebRequestCmdlet implements ICmdlet {
   readonly name = 'invoke-webrequest';
   readonly displayName = 'Invoke-WebRequest';
   readonly aliases = ['iwr'] as const;
-  readonly parameters = ['Uri', 'Method', 'Headers', 'Body', 'SkipCertificateCheck', 'UseBasicParsing', 'Certificate'] as const;
+  readonly parameters = ['Uri', 'Method', 'Headers', 'Body', 'SkipCertificateCheck', 'UseBasicParsing', 'Certificate', 'OutFile', 'PassThru'] as const;
+  readonly parameterValues = { OutFile: 'path' } as const;
 
   execute(ctx: CmdletContext): PSValue {
     const net = requireNetwork(ctx);
@@ -766,10 +767,14 @@ export class InvokeWebRequestCmdlet implements ICmdlet {
       ...(ctx.named['certificate'] === undefined ? {} : { certificateThumbprint: thumbprintOf(ctx.named['certificate']) }),
     });
     if (!res.ok) { ctx.emitError(res.error ?? 'Invoke-WebRequest : request failed'); return null; }
-    return {
+    const response = {
       StatusCode: res.statusCode, StatusDescription: res.statusDescription,
       Content: res.content, Headers: res.headers,
     } as Record<string, PSValue>;
+    const outFile = ctx.named['outfile'] === undefined ? '' : psValueToString(ctx.named['outfile']);
+    if (outFile === '') return response;
+    ctx.providers.filesystem?.writeFile(outFile, res.content ?? '');
+    return ctx.named['passthru'] === true ? response : null;
   }
 }
 

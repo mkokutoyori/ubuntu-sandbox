@@ -263,7 +263,10 @@ export class FortiNavigator {
     spec.appliesImmediately?.(cleaned, {
       ...this.deps.commitContext(), position: -1,
     });
-    return EMPTY;
+    const adjustment = spec.adjustsOnSet?.(cleaned) ?? null;
+    if (adjustment === null) return EMPTY;
+    object.set(adjustment.attribute, [...adjustment.values]);
+    return adjustment.notice;
   }
 
   unset(attribute: string | undefined): string {
@@ -361,10 +364,7 @@ export class FortiNavigator {
     if (frame.kind === 'object') {
       this.assignPendingKey(frame);
       const refusal = this.commit(frame.object);
-      if (refusal) {
-        this.abort();
-        return FortiMessages.endRefused(refusal);
-      }
+      if (refusal) return this.leaveRefused(frame, refusal);
 
       this.announce(frame);
       this.stack.pop();
@@ -374,6 +374,21 @@ export class FortiNavigator {
 
     this.stack.pop();
     return EMPTY;
+  }
+
+  refuseLeaving(verb: 'next' | 'end', refusal: string): string {
+    const frame = this.top();
+    if (!frame || frame.kind !== 'object') return EMPTY;
+    if (verb === 'end') return this.leaveRefused(frame, refusal);
+    this.discard(frame);
+    return FortiMessages.commitFailed(refusal);
+  }
+
+  private leaveRefused(frame: ObjectFrame, refusal: string): string {
+    this.discard(frame);
+    if (frame.existed || !frame.owner) this.reapplyImmediate(frame.object);
+    if (this.currentTable() !== undefined) this.stack.pop();
+    return FortiMessages.endRefused(refusal);
   }
 
   abortToRoot(): void {
@@ -402,7 +417,7 @@ export class FortiNavigator {
 
   delete(key: string | undefined): string {
     const table = this.currentTable();
-    if (!table) return FortiMessages.outsideTable('delete');
+    if (!table || table.spec.verbs?.delete === false) return FortiMessages.outsideTable('delete');
     if (key === undefined) return FortiMessages.incomplete('the key to delete');
 
     const resolved = unquote(key);

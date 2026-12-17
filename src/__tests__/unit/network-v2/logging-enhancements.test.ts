@@ -30,10 +30,13 @@ describe('Logging — every LinuxLogManager write produces a device.syslog.entry
       (p) => (p as { deviceId?: string }).deviceId === srv.id,
       (e) => entries.push(e.payload as { tag: string; message: string; severity: string }));
 
-    const port = srv.getPort('eth0')!;
-    port.setUp(false);
+    const peer = new LinuxServer('linux-server', 'PEER');
+    peer.powerOn();
+    const cable = new Cable('srv-peer');
+    cable.connect(srv.getPort('eth0')!, peer.getPort('eth0')!);
+    cable.disconnect();
 
-    expect(entries.some(e => e.tag === 'kernel' && e.message.includes('Link is Down'))).toBe(true);
+    expect(entries.some(e => e.tag === 'kernel' && e.message === 'e1000: eth0 NIC Link is Down')).toBe(true);
   });
 });
 
@@ -60,20 +63,21 @@ describe('Logging — SyslogAgent forwards buffer entries to remote servers', ()
 });
 
 describe('Logging — Linux interface link events land in kern.log', () => {
-  it('toggling a port link writes Up/Down lines to /var/log/kern.log', async () => {
+  it('plugging then unplugging the cable writes the e1000 Up/Down lines to /var/log/kern.log', async () => {
     const bus = new EventBus();
     const srv = new LinuxServer('linux-server', 'SRV');
     srv.setEventBus(bus);
     srv.powerOn();
+    const peer = new LinuxServer('linux-server', 'PEER');
+    peer.powerOn();
 
-    const port = srv.getPort('eth0')!;
-    port.setUp(false);
-    port.setUp(true);
-    port.setUp(false);
+    const cable = new Cable('srv-peer');
+    cable.connect(srv.getPort('eth0')!, peer.getPort('eth0')!);
+    cable.disconnect();
 
     const kern = await srv.executeCommand('cat /var/log/kern.log');
-    expect(kern).toMatch(/kernel.+eth0: Link is Up/);
-    expect(kern).toMatch(/kernel.+eth0: Link is Down/);
+    expect(kern).toMatch(/kernel: e1000: eth0 NIC Link is Up 1000 Mbps Full Duplex, Flow Control: RX/);
+    expect(kern).toMatch(/kernel: e1000: eth0 NIC Link is Down/);
   });
 });
 

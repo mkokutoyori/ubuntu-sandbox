@@ -172,10 +172,10 @@ Mode: HA A-P
 Group: 0
 Debug: 0
 Cluster Uptime: 0 days 0:0:20
-Cluster state change time: 2026-12-16 12:24:04
+Cluster state change time: 2026-12-16 14:32:09
 Primary selected using:
-    <2026/12/16 12:24:04> FGVMEV0067247872 is selected as the master because its priority is larger than peer member.
-    <2026/12/16 12:24:04> FGVMEV0067247872 is selected as the master because it's the only member in the cluster.
+    <2026/12/16 14:32:09> FGVMEV0067247872 is selected as the master because its priority is larger than peer member.
+    <2026/12/16 14:32:09> FGVMEV0067247872 is selected as the master because it's the only member in the cluster.
 ses_pickup: enable, ses_pickup_delay=disable
 override: disable
 Configuration Status:

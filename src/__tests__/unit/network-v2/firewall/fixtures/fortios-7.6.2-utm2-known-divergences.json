@@ -53,6 +53,6 @@
   },
   "94": {
     "command": "next",
-    "reason": "real: \"The IPv6 address is set to ::/0 which means all IPv6 addresses.\"; simulator: \"\""
+    "reason": "the question is the same; it is the last line of the corpus, and the capture files the refusal that followed the end of the session (no y) under the question, where the simulator prints it as the answer to the next line"
   }
 }

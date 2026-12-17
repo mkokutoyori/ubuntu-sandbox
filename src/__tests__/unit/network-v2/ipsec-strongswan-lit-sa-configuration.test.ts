@@ -38,6 +38,10 @@
  * fichier NEUF que ce `stash` ne retire pas ; le TEMOIN sans fichier,
  * dont c'est l'objet ; et « le demon arrete refuse les vues », qui etait
  * deja juste avant.
+ *
+ * Revu quand le client EAP est venu (probe-strongswan-eap-mschapv2-fortigate) : une valeur entre guillemets doubles est rendue
+ * sans eux, comme le fait le lexer de starter (src/starter/parser/lexer.l, 5.9.5) ; ce cas attendait `"ike 1"` et encodait le
+ * defaut qui empechait `rightid="CN=..."` de correspondre.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { IPAddress, SubnetMask, resetCounters } from '@/network/core/types';
@@ -95,7 +99,7 @@ describe('le lecteur de configuration', () => {
 
   it('`config setup` n est pas une connexion', () => {
     const fichier = parseIpsecConf(CONF);
-    expect(fichier.setup.get('charondebug')).toBe('"ike 1"');
+    expect(fichier.setup.get('charondebug')).toBe('ike 1');
     expect(fichier.conns.some(c => c.name === 'setup')).toBe(false);
   });
 

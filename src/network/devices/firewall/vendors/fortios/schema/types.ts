@@ -95,6 +95,7 @@ export interface FortiAttributeSpec {
   readonly help: string;
   readonly parts: readonly ArgumentSpec[];
   readonly optionalParts?: number;
+  readonly completesWith?: readonly string[];
   readonly multiValue?: boolean;
   readonly maxLength?: number;
   readonly anyNetmask?: boolean;
@@ -123,13 +124,31 @@ export interface FortiAttributeSpec {
   readonly appliesImmediately?: (
     values: readonly string[], context: FortiCommitContext,
   ) => void;
+  readonly adjustsOnSet?: (values: readonly string[]) => FortiSetAdjustment | null;
   readonly datasourceReference?: boolean;
   readonly certificateReference?: boolean;
+  readonly unknownReferenceLead?: (value: string) => string;
+  readonly referenceExempts?: (value: string) => boolean;
   readonly acceptsValue?: (value: string) => boolean;
   readonly expectedValue?: string;
   readonly valueRefusal?: (
     value: string, environment: FortiSchemaEnvironment,
   ) => string | null;
+}
+
+export interface FortiSetAdjustment {
+  readonly notice: string;
+  readonly attribute: string;
+  readonly values: readonly string[];
+}
+
+export interface FortiLeaveRefusal {
+  readonly refusal: string;
+}
+
+export interface FortiLeaveQuestion {
+  readonly lines: readonly string[];
+  readonly otherwise: FortiSetAdjustment | FortiLeaveRefusal;
 }
 
 export type { LldpSetting, LldpVdomSetting } from '../../../l2/LldpIntent';
@@ -493,7 +512,7 @@ export interface FortiCommitDevice {
   applyFragmentMemoryThreshold(megabytes: number): void;
   refusePasswordReuse(admin: string, secret: string): string | null;
   refuseReuseLimit(limit: number): string | null;
-  refuseBoundInterface(iface: string, excludingTable: string): string | null;
+  refuseBoundInterface(iface: string, excludingTables: readonly string[]): string | null;
   applyIpv6Address(iface: string, address: string, prefixLength: number): boolean;
   applyIpv6AllowAccess(iface: string, services: readonly string[]): void;
   applyIpv6StaticRoute(route: {
@@ -795,11 +814,14 @@ export interface FortiPhase1Patch {
   readonly policyBased: boolean;
   readonly modeCfg?: boolean;
   readonly authUserGroup?: string;
+  readonly dialupGroup?: string;
   readonly poolStart?: string;
   readonly poolEnd?: string;
   readonly poolNetmask?: string;
   readonly splitInclude?: string;
   readonly xauthType?: string;
+  readonly eap?: boolean;
+  readonly eapIdentity?: 'use-id-payload' | 'send-request';
   readonly authUser?: string;
   readonly authPassword?: string;
   readonly dnsServers?: readonly string[];
@@ -992,7 +1014,7 @@ export interface FortiTableSpec {
   readonly keyName?: string;
   readonly quotedKey?: boolean;
   readonly ordered?: boolean;
-  readonly verbs?: { readonly clone: boolean; readonly rename: boolean; readonly move: boolean };
+  readonly verbs?: { readonly clone?: boolean; readonly rename?: boolean; readonly move?: boolean; readonly delete?: boolean };
   readonly scope: FortiScope;
   readonly accessGroup: FortiAccessGroup;
   readonly help: string;
@@ -1017,6 +1039,7 @@ export interface FortiTableSpec {
   readonly commitDefaults?: Readonly<Record<string, readonly string[]>>;
   readonly commitDefaultsFrom?: (object: FortiObjectView) => Readonly<Record<string, readonly string[]>>;
   readonly derivedEntries?: (object: FortiObjectView) => readonly FortiDerivedEntry[];
+  readonly confirmsOnLeave?: (object: FortiObjectView) => FortiLeaveQuestion | null;
   readonly creationDefaults?: Readonly<Record<string, readonly string[]>>;
   readonly maxEntries?: (context: FortiCommitContext) => number;
   readonly maxUserEntries?: (context: FortiCommitContext) => number | undefined;

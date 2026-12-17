@@ -123,7 +123,7 @@ export class FortiTerminalSession extends CLITerminalSession {
   }
 
   protected override endExecSession(): void {
-    this.forti().onAdminLogout(this.forti().getShell().getAdminIdentity() ?? 'admin');
+    this.forti().onAdminLogout(this.forti().getShell().getAdminIdentity() ?? 'admin', 'console');
     this.startConsoleLogin();
     this.updatePrompt();
     this.notify();
@@ -171,6 +171,7 @@ export class FortiTerminalSession extends CLITerminalSession {
           const user = (ctx.values.get('forti_user') ?? '').trim();
           this.loggedIn = true;
           this.forti().getShell().setAdminIdentity(user);
+          this.forti().onConsoleLogin(user);
           for (const line of this.forti().getLoginBanners().lines('post')) {
             this.addLine(line);
           }

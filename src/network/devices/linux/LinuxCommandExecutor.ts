@@ -151,6 +151,8 @@ import { createDefaultCommandPrivileges } from './iam/policy/defaultCommandPrivi
 import { holdsCapability, type LinuxCapability } from './iam/capabilities/LinuxCapabilities';
 import type { PortBindingPolicy } from '../../core/ports/PortBindingPolicy';
 import { parseAdduserArgs, type AdduserRequest } from './iam/adduserOptions';
+import { adduserSystemRanges } from './iam/fs/AdduserConf';
+import { IAM_PATHS } from './iam/fs/IamPaths';
 import { IamAuthLogProjection } from './iam/fs/IamAuthLogProjection';
 import { IamPolicyFilesProjection } from './iam/fs/IamPolicyFilesProjection';
 import { HardwareProfile } from '../host/hardware';
@@ -232,7 +234,7 @@ import type { ApacheControl } from './http/apache/LinuxApacheService';
 import { LinuxServiceJournalProjection } from './LinuxServiceJournalProjection';
 import { LinuxAtQueue, cmdAt, cmdAtq, cmdAtrm } from './jobs/LinuxAtQueue';
 import { atAllowed, atDenialMessage } from './jobs/AtPermissions';
-import { PortActivityLogProjection } from './ports/PortActivityLogProjection';
+import { PortActivityLogProjection, type LinuxLinkState } from './ports/PortActivityLogProjection';
 import { LinuxProcessManager, kernelComm, type ProcessInfo, type Signal, SIGNAL_NUMBERS } from './LinuxProcessManager';
 import { LinuxServiceManager } from './LinuxServiceManager';
 import { runPstree } from './PstreeCommand';
@@ -900,6 +902,11 @@ export class LinuxCommandExecutor {
   apacheService: ApacheControl | null = null;
   /** Records port bind / release activity into the system log, reactively. */
   private portActivityLog: PortActivityLogProjection | null = null;
+  private linkState: (portName: string) => LinuxLinkState | null = () => null;
+
+  setLinkStateSource(source: (portName: string) => LinuxLinkState | null): void {
+    this.linkState = source;
+  }
   private cwd = '/root';
   private umask = 0o022;
   private isServer: boolean;
@@ -1892,7 +1899,7 @@ export class LinuxCommandExecutor {
     this.supervisor = new LinuxServiceSupervisor(bus, this.serviceMgr, deviceId);
     this.logMgr.attachBus(bus, deviceId);
     this.serviceJournal?.dispose();
-    this.serviceJournal = new LinuxServiceJournalProjection(bus, this.logMgr, deviceId);
+    this.serviceJournal = new LinuxServiceJournalProjection(bus, this.logMgr, deviceId, (name) => this.serviceMgr.status(name)?.description || `${name}.service`);
     this.iamAuthLog?.dispose();
     this.iamAuthLog = new IamAuthLogProjection(bus, this.logMgr, deviceId);
     this.auditTrail?.dispose();
@@ -1973,12 +1980,15 @@ export class LinuxCommandExecutor {
     if (this.socketTable) {
       // Log port activity *before* the port projection runs its initial
       // reconcile, so boot-time binds are recorded too.
-      this.portActivityLog = new PortActivityLogProjection(
-        bus, this.logMgr, deviceId,
-        // The real daemon, from the real process table — so the pid in
-        // `sshd[<pid>]` is the one `ps aux | grep sshd` shows.
-        () => this.processMgr.list({ comm: 'sshd' })[0]?.pid,
-      );
+      this.portActivityLog = new PortActivityLogProjection(bus, this.logMgr, deviceId, {
+        sshdPid: () => this.serviceMgr.status('ssh')?.mainPid ?? this.processMgr.list({ comm: 'sshd' })[0]?.pid,
+        networkdPid: () => (this.serviceMgr.isActive('systemd-networkd') ? this.processMgr.pidof('systemd-networkd')[0] : undefined),
+        link: (portName) => this.linkState(portName),
+        nic: (portName) => {
+          const adapter = this.hardware.adapters.find((candidate) => candidate.name === portName);
+          return adapter === undefined ? null : { driver: adapter.driver, speedMbps: adapter.speedMbps };
+        },
+      });
       this.servicePortProjection = new ServicePortProjection(
         bus, deviceId, this.socketTable, this.serviceMgr,
       );
@@ -8601,6 +8611,7 @@ export class LinuxCommandExecutor {
 
   /** `adduser <user>` / `adduser --system <user>` — create an account. */
   private adduserCreateUser(req: AdduserRequest): { output: string; exitCode: number } {
+    if (req.system) return this.adduserCreateSystemUser(req);
     if (this.userMgr.getUser(req.name)) {
       return { output: `adduser: The user \`${req.name}' already exists.`, exitCode: 1 };
     }
@@ -8639,6 +8650,74 @@ export class LinuxCommandExecutor {
       lines.push(`Copying files from \`/etc/skel' ...`);
     } else {
       lines.push(`Not creating home directory \`${user.home}'.`);
+    }
+    return { output: lines.join('\n'), exitCode: 0 };
+  }
+
+  private adduserCreateSystemUser(req: AdduserRequest): { output: string; exitCode: number } {
+    const ranges = adduserSystemRanges(this.vfs.readFile(IAM_PATHS.adduserConf));
+    const verbose = !req.quiet;
+    const lines: string[] = [];
+    const existing = this.userMgr.getUser(req.name);
+    if (existing !== undefined && (req.uid === undefined || existing.uid === req.uid)) {
+      if (existing.uid >= ranges.firstSystemUid && existing.uid <= ranges.lastSystemUid) {
+        return { output: verbose ? `The system user \`${req.name}' already exists. Exiting.` : '', exitCode: 0 };
+      }
+      return { output: `adduser: The user \`${req.name}' already exists, but is not a system user. Exiting.`, exitCode: 1 };
+    }
+    if (existing !== undefined) {
+      return { output: `adduser: The user \`${req.name}' already exists with a different UID. Exiting.`, exitCode: 1 };
+    }
+    if (req.ingroup !== undefined && this.userMgr.getGroup(req.ingroup) === undefined) {
+      return { output: `adduser: The group \`${req.ingroup}' does not exist.`, exitCode: 1 };
+    }
+    let uid = req.uid;
+    let groupName: string;
+    let gid: number;
+    if (uid === undefined) {
+      const free = this.userMgr.firstFreeUid(ranges.firstSystemUid, ranges.lastSystemUid);
+      if (free === null) {
+        const pair = req.makeGroupAlso ? 'UID/GID pair' : 'UID';
+        return {
+          output: `adduser: No ${pair} is available in the range ${ranges.firstSystemUid}-${ranges.lastSystemUid} (FIRST_SYS_UID - LAST_SYS_UID).\nadduser: The user \`${req.name}' was not created.`,
+          exitCode: 1,
+        };
+      }
+      uid = free;
+    }
+    if (req.makeGroupAlso) {
+      groupName = req.name;
+      gid = req.uid === undefined ? (this.userMgr.firstFreeGid(ranges.firstSystemGid, ranges.lastSystemGid) ?? -1) : uid;
+    } else if (req.gid !== undefined) {
+      gid = req.gid;
+      groupName = this.userMgr.gidToName(gid);
+    } else if (req.ingroup !== undefined) {
+      groupName = req.ingroup;
+      gid = this.userMgr.getGroup(req.ingroup)!.gid;
+    } else {
+      groupName = 'nogroup';
+      gid = this.userMgr.getGroup('nogroup')?.gid ?? 65534;
+    }
+    if (verbose) lines.push(`Adding system user \`${req.name}' (UID ${uid}) ...`);
+    if (req.makeGroupAlso && this.userMgr.getGroup(groupName) === undefined) {
+      if (verbose) lines.push(`Adding new group \`${groupName}' (GID ${gid}) ...`);
+      const refused = this.userMgr.groupadd(groupName, { g: gid });
+      if (refused) return { output: [...lines, `adduser: ${refused}`].join('\n'), exitCode: 1 };
+    }
+    if (verbose) lines.push(`Adding new user \`${req.name}' (UID ${uid}) with group \`${groupName}' ...`);
+    const home = req.home ?? `/home/${req.name}`;
+    const refused = this.userMgr.useradd(req.name, {
+      M: true, d: home, g: groupName, s: req.shell ?? '/usr/sbin/nologin', u: uid, r: true, p: '*', c: req.gecos,
+    });
+    if (refused) return { output: [...lines, `adduser: ${refused}`].join('\n'), exitCode: 1 };
+    this.userMgr.chage(req.name, { M: 99999 });
+    if (req.noCreateHome) {
+      if (verbose) lines.push(`Not creating home directory \`${home}'.`);
+    } else if (this.vfs.exists(home)) {
+      if (verbose) lines.push(`The home directory \`${home}' already exists.  Not copying from \`/etc/skel'.`);
+    } else {
+      if (verbose) lines.push(`Creating home directory \`${home}' ...`);
+      this.vfs.mkdirp(home, 0o755, uid, gid);
     }
     return { output: lines.join('\n'), exitCode: 0 };
   }

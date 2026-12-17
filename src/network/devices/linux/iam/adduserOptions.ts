@@ -47,6 +47,8 @@ export interface AdduserRequest {
   disabledPassword: boolean;
   /** `--no-create-home` — skip home-directory creation. */
   noCreateHome: boolean;
+  makeGroupAlso: boolean;
+  quiet: boolean;
   /** Unrecognised options, surfaced for diagnostics. */
   unknownOptions: string[];
 }
@@ -64,8 +66,10 @@ const VALUE_OPTIONS: Record<string, keyof AdduserRequest> = {
 };
 
 /** Boolean options that take no argument. */
-const BOOLEAN_OPTIONS: Record<string, 'system' | 'groupMode' | 'disabledPassword' | 'noCreateHome'> = {
+const BOOLEAN_OPTIONS: Record<string, 'system' | 'groupMode' | 'disabledPassword' | 'noCreateHome' | 'quiet'> = {
   '--system': 'system',
+  '--quiet': 'quiet',
+  '-q': 'quiet',
   '--group': 'groupMode',
   '--disabled-password': 'disabledPassword',
   '--disabled-login': 'disabledPassword',
@@ -90,6 +94,8 @@ export function parseAdduserArgs(tokens: string[], addGroupAlias = false): Addus
     system: false,
     disabledPassword: false,
     noCreateHome: false,
+    makeGroupAlso: false,
+    quiet: false,
     unknownOptions: [],
   };
   const positionals: string[] = [];
@@ -132,7 +138,10 @@ export function parseAdduserArgs(tokens: string[], addGroupAlias = false): Addus
   req.group = positionals[1] ?? '';
 
   // Resolve the overloaded operation.
-  if (groupMode) {
+  if (groupMode && req.system && !addGroupAlias) {
+    req.makeGroupAlso = true;
+    req.mode = 'create-user';
+  } else if (groupMode) {
     req.mode = 'create-group';
   } else if (req.group) {
     req.mode = 'add-to-group';

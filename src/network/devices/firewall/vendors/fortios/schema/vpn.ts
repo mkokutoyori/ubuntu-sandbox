@@ -1,6 +1,6 @@
 import { isValidIPv4 } from '../../../../../core/ip';
 import { implementedIkeGroups } from '../../../../../ipsec/IkeKeyExchange';
-import { parseProposal, SUPPORTED_CIPHERS } from '../../../vpn/IpsecProposals';
+import { proposalsOfPhase, type ProposalPhase } from '../../../vpn/IpsecProposals';
 import {
   address, addressMask, choice, count, enable, reference, refList, text, word,
   type FortiAttributeSpec, type FortiObjectView, type FortiRejection, type FortiTableSpec,
@@ -16,16 +16,16 @@ const POLICY_BASED_HINT = 'policy-based IPsec (`config vpn ipsec phase1`, '
   + 'Fortinet recommends the route-based mode (`phase1-interface`), which this '
   + 'build implements fully.';
 
-function proposalAttribute(help: string): FortiAttributeSpec {
+function proposalAttribute(help: string, phase: ProposalPhase): FortiAttributeSpec {
   return {
     name: 'proposal',
     help,
     quoted: false,
     multiValue: true,
     parts: [{
-      name: 'proposal', type: 'WORD',
-      description: `A cipher and an integrity algorithm, as in aes256-sha256. `
-        + `Ciphers: ${SUPPORTED_CIPHERS.join(', ')}.`,
+      name: 'proposal', type: 'ENUM',
+      description: help,
+      values: proposalsOfPhase(phase).map(keyword => ({ keyword, description: keyword })),
     }],
     defaultValue: ['aes128-sha256', 'aes256-sha256'],
   };
@@ -48,6 +48,11 @@ function dhGroupAttribute(): FortiAttributeSpec {
     defaultValue: ['14', '5'],
   };
 }
+
+const XAUTH_SERVER_TYPES: readonly string[] = ['pap', 'chap', 'auto'];
+
+const speaksIkev1 = (view: { effective(name: string): readonly string[] }): boolean =>
+  (view.effective('ike-version')[0] ?? '1') === '1';
 
 export const VPN_PHASE1_INTERFACE: FortiTableSpec = {
   path: ['vpn', 'ipsec', 'phase1-interface'],
@@ -73,10 +78,13 @@ export const VPN_PHASE1_INTERFACE: FortiTableSpec = {
       { keyword: 'ddns', description: 'Remote gateway is named by dynamic DNS.' },
     ], 'static'),
     address('remote-gw', 'Remote VPN gateway address.', '0.0.0.0'),
-    choice('mode', 'ID protection mode used to establish a secure channel.', [
-      { keyword: 'aggressive', description: 'Aggressive mode.' },
-      { keyword: 'main', description: 'Main mode.' },
-    ], 'main'),
+    {
+      ...choice('mode', 'ID protection mode used to establish a secure channel.', [
+        { keyword: 'aggressive', description: 'Aggressive mode.' },
+        { keyword: 'main', description: 'Main mode.' },
+      ], 'main'),
+      availableWhen: speaksIkev1,
+    },
     {
       ...choice('peertype', 'Accept this peer type.', [
         { keyword: 'any', description: 'Accept any peer ID.' },
@@ -97,6 +105,10 @@ export const VPN_PHASE1_INTERFACE: FortiTableSpec = {
     {
       ...text('peerid', 'Accept this peer identity.'),
       availableWhen: (view) => view.effective('peertype')[0] === 'one',
+    },
+    {
+      ...reference('usrgrp', 'User group name for dialup peers.', ['user group']),
+      availableWhen: (view) => view.effective('peertype')[0] === 'dialup',
     },
     text('localid', 'Identity this gateway announces to the peer.'),
     choice('authmethod', 'Authentication method.', [
@@ -119,7 +131,7 @@ export const VPN_PHASE1_INTERFACE: FortiTableSpec = {
     { ...text('ppk-secret', 'IKEv2 Postquantum Preshared Key (ASCII string or hexadecimal encoded with a leading 0x).'), quoted: true, secret: true },
     reference('certificate', 'Local certificate presented for signature authentication.',
       ['vpn certificate local']),
-    proposalAttribute('Phase 1 proposals.'),
+    proposalAttribute('Phase1 proposal.', 'phase1'),
     dhGroupAttribute(),
     count('keylife', 'Phase 1 key life in seconds.', 120, 172800, 86400),
     choice('dpd', 'Dead peer detection mode.', [
@@ -138,8 +150,44 @@ export const VPN_PHASE1_INTERFACE: FortiTableSpec = {
     enable('net-device', 'Enable/disable a per-tunnel device.'),
     enable('mode-cfg', 'Enable/disable the IKE configuration method.'),
     {
-      ...reference('authusrgrp', 'User group allowed to dial in.', ['user group']),
-      availableWhen: (view) => view.effective('type')[0] === 'dynamic',
+      ...choice('xauthtype', 'XAuth type.', [
+        { keyword: 'disable', description: 'Disable.' },
+        { keyword: 'client', description: 'Enable as client.' },
+        { keyword: 'pap', description: 'Enable as server PAP.' },
+        { keyword: 'chap', description: 'Enable as server CHAP.' },
+        { keyword: 'auto', description: 'Enable as server auto.' },
+      ], 'disable'),
+      availableWhen: speaksIkev1,
+      hiddenErrorAt: 'value',
+      rejects: (value, view) => (value === 'client' && view?.effective('type')[0] === 'dynamic'
+        ? { lines: [`command parse error before '${value}'`], code: -61, bare: true }
+        : null),
+    },
+    {
+      ...word('authusr', 'User name presented to the dial-up server.'),
+      availableWhen: (view) => view.effective('xauthtype')[0] === 'client',
+    },
+    {
+      ...text('authpasswd', 'Password presented to the dial-up server.'),
+      quoted: true, secret: true,
+      availableWhen: (view) => view.effective('xauthtype')[0] === 'client',
+    },
+    {
+      ...enable('eap', 'Enable/disable IKEv2 EAP authentication.'),
+      availableWhen: (view) => !speaksIkev1(view),
+    },
+    {
+      ...choice('eap-identity', 'IKEv2 EAP peer identity type.', [
+        { keyword: 'use-id-payload', description: 'Use IKEv2 IDi payload to resolve peer identity.' },
+        { keyword: 'send-request', description: 'Use EAP identity request to resolve peer identity.' },
+      ], 'use-id-payload'),
+      availableWhen: (view) => !speaksIkev1(view) && view.effective('eap')[0] === 'enable',
+    },
+    {
+      ...reference('authusrgrp', 'Authentication user group.', ['user group']),
+      availableWhen: (view) => (view.effective('type')[0] === 'dynamic' && speaksIkev1(view)
+        && XAUTH_SERVER_TYPES.includes(view.effective('xauthtype')[0] ?? 'disable'))
+        || (!speaksIkev1(view) && view.effective('eap')[0] === 'enable'),
     },
     {
       ...address('ipv4-start-ip', 'First address of the client pool.'),
@@ -165,21 +213,6 @@ export const VPN_PHASE1_INTERFACE: FortiTableSpec = {
     {
       ...address('ipv4-dns-server2', 'Second DNS server handed to the client.'),
       availableWhen: (view) => view.effective('mode-cfg')[0] === 'enable',
-    },
-    choice('xauthtype', 'Extended authentication mode.', [
-      { keyword: 'disable', description: 'No extended authentication.' },
-      { keyword: 'client', description: 'This unit authenticates as a client.' },
-      { keyword: 'auto', description: 'Server side, any supported method.' },
-      { keyword: 'pap', description: 'Server side, PAP.' },
-    ], 'disable'),
-    {
-      ...word('authusr', 'User name presented to the dial-up server.'),
-      availableWhen: (view) => view.effective('xauthtype')[0] === 'client',
-    },
-    {
-      ...text('authpasswd', 'Password presented to the dial-up server.'),
-      quoted: true, secret: true,
-      availableWhen: (view) => view.effective('xauthtype')[0] === 'client',
     },
     text('comments', 'Comment.'),
   ],
@@ -232,11 +265,14 @@ export const VPN_PHASE1_INTERFACE: FortiTableSpec = {
       policyBased: false,
       modeCfg: object.effective('mode-cfg')[0] === 'enable',
       authUserGroup: object.effective('authusrgrp')[0] || undefined,
+      dialupGroup: object.effective('usrgrp')[0] || undefined,
       poolStart: object.effective('ipv4-start-ip')[0] || undefined,
       poolEnd: object.effective('ipv4-end-ip')[0] || undefined,
       poolNetmask: object.effective('ipv4-netmask')[0] || undefined,
       splitInclude: object.effective('ipv4-split-include')[0] || undefined,
       xauthType: object.effective('xauthtype')[0] ?? 'disable',
+      eap: object.effective('eap')[0] === 'enable',
+      eapIdentity: object.effective('eap-identity')[0] === 'send-request' ? 'send-request' : 'use-id-payload',
       authUser: object.effective('authusr')[0] || undefined,
       authPassword: object.effective('authpasswd')[0] || undefined,
       dnsServers: [
@@ -281,7 +317,7 @@ export const VPN_PHASE2_INTERFACE: FortiTableSpec = {
     { ...word('name', 'IPsec tunnel name.'), readOnly: true },
     reference('phase1name', 'Phase 1 determines the options required for phase 2.',
       ['vpn ipsec phase1-interface']),
-    proposalAttribute('Phase 2 proposals.'),
+    proposalAttribute('Phase2 proposal.', 'phase2'),
     addressMask('src-subnet', 'Local IP and mask carried by the tunnel.',
       ['0.0.0.0', '0.0.0.0']),
     addressMask('dst-subnet', 'Remote IP and mask carried by the tunnel.',
@@ -336,7 +372,7 @@ export const VPN_PHASE1_POLICY: FortiTableSpec = {
       valueRefusal: (value, env) =>
         passwordPolicyRefusal(value, env, 'ipsec-preshared-key'),
     },
-    proposalAttribute('Phase 1 proposals.'),
+    proposalAttribute('Phase1 proposal.', 'phase1'),
     dhGroupAttribute(),
   ],
   onCommit(object, context) {
@@ -385,14 +421,6 @@ function numbers(object: FortiObjectView, attribute: string): number[] {
   return object.effective(attribute)
     .map(value => Number.parseInt(value, 10))
     .filter(Number.isFinite);
-}
-
-export function validateProposals(values: readonly string[]): string | null {
-  for (const value of values) {
-    const verdict = parseProposal(value);
-    if (verdict.ok === false) return verdict.reason;
-  }
-  return null;
 }
 
 export const VPN_CERTIFICATE_LOCAL: FortiTableSpec = {

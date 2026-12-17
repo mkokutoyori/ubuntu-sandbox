@@ -191,7 +191,7 @@ import { SslDeepInspection } from './inspection/SslDeepInspection';
 import { ClearHttpProxy } from './inspection/ClearHttpProxy';
 import { SslOffload, type SslOffloadMode } from './inspection/SslOffload';
 import { ModeCfgPool } from './vpn/ModeCfgPool';
-import type { IkeConfigReply, IkeConfigRequest } from '../../ipsec/IPSecTypes';
+import type { CryptoMapEntry, IkeConfigReply, IkeConfigRequest } from '../../ipsec/IPSecTypes';
 import type { NtpAgent } from '../../ntp/NtpAgent';
 import { FirewallPing, hostAddressOf, isPingRefusal, type FirewallPingEgress } from './diag/FirewallPing';
 import type { TracedRoute } from './diag/FirewallTraceroute';
@@ -200,7 +200,7 @@ import { Logger } from '../../core/Logger';
 import { Nat64Prefix } from '@/network/nat/nat64/Nat64Prefix';
 import { FirewallNat64 } from './nat/FirewallNat64';
 import { PingOptions } from './diag/PingOptions';
-import { AdminSessionTable } from './mgmt/AdminSessionTable';
+import { AdminSessionTable, type AdminTransport } from './mgmt/AdminSessionTable';
 import { FortiGuardDatabases } from './mgmt/FortiGuardDatabases';
 import { FirewallTraceroute6 } from './diag/FirewallTraceroute6';
 import { ConsoleSettings } from './mgmt/ConsoleSettings';
@@ -228,7 +228,7 @@ import type {
 } from './sdwan/SdwanTable';
 import type { SslVpnPortal, SslVpnSettings } from './vpn/SslVpnPortal';
 import type { IPSecEngine } from '../../ipsec/IPSecEngine';
-import { bringUpTunnel, programIpsecEngine } from './vpn/IpsecProgramming';
+import { bringUpTunnel, cryptoEntryFor, programIpsecEngine } from './vpn/IpsecProgramming';
 import { RouterHostsTable } from '../router/dns/RouterHostsTable';
 import type { VdomServices } from './pipeline/stages/coreStages';
 import { ScheduleStore, type ScheduleObject } from './model/ScheduleObject';
@@ -747,6 +747,7 @@ export class Firewall extends Equipment {
         const tunnels = this.getVdom(vdom).tunnels;
         for (const tunnel of tunnels.all()) {
           if (tunnel.remoteGateway === event.payload.peerIp) tunnels.markDown(tunnel.name, null);
+          else if (tunnel.type === 'dynamic') this.releaseDialupPeer(vdom, tunnel.name, event.payload.peerIp);
         }
       }
     });
@@ -1769,10 +1770,12 @@ export class Firewall extends Equipment {
     const vdom = this.getVdom(v);
     programIpsecEngine(this.ipsec, vdom.tunnels, vdom.certificates, this.services.now, {
       groupMembers: (name) => vdom.users.getGroup(name)?.members ?? [],
+      mschapSecretOf: (user) => vdom.users.mschapSecretOf(user),
+      serverName: () => this.getHostname(),
       pkiPeers: vdom.pkiPeers,
       ocsp: { policy: vdom.ocsp, deps: { tcpStack: () => this.tcp, now: this.services.now } },
     });
-    this.ipsec.setConfigMethod((peer, request) => this.answerConfigMethod(peer, request));
+    this.ipsec.setConfigMethod((peer, request, negotiated) => this.answerConfigMethod(peer, request, negotiated));
   }
 
   getPkiPeers(v?: string): PkiPeerStore { return this.getVdom(v).pkiPeers; }
@@ -1803,15 +1806,19 @@ export class Firewall extends Equipment {
   getModeCfgPool(): ModeCfgPool { return this.modeCfg; }
 
   private answerConfigMethod(
-    peer: string, request: IkeConfigRequest,
+    peer: string, request: IkeConfigRequest, negotiated?: CryptoMapEntry | null,
   ): IkeConfigReply | string | undefined {
+    const selected = negotiated ? this.tunnelNegotiatedBy(negotiated) : undefined;
     if (!request.wantAddress) {
-      const xauth = request.identity === undefined ? undefined : this.xauthTunnelFor(peer);
+      const xauth = request.identity === undefined ? undefined
+        : selected === undefined ? this.xauthTunnelFor(peer)
+          : selected.tunnel.authUserGroup === undefined ? undefined : selected;
       if (xauth === undefined) return undefined;
       return this.xauthAdmits(xauth.tunnel, xauth.vdom, request) ? undefined : 'AUTHENTICATION_FAILED';
     }
 
-    const owned = this.modeCfgTunnelFor(peer);
+    const owned = selected === undefined ? this.modeCfgTunnelFor(peer)
+      : this.modeCfg.configuredFor(selected.tunnel) ? selected : undefined;
     if (!owned) return 'IPv4 pool is not configured';
     const { tunnel, vdom } = owned;
 
@@ -1826,6 +1833,7 @@ export class Firewall extends Equipment {
     clientRoutes.addStatic(assignment.address, '255.255.255.255', undefined, {
       iface: tunnel.name, id: `modecfg-client:${tunnel.name}:${assignment.address}`,
     });
+    this.getVdom(vdom).tunnels.markUp(tunnel.name);
     if (tunnel.authUserGroup !== undefined && request.identity !== undefined) {
       const directory = this.getUserDirectory(vdom);
       const groups = directory.groupsOf(request.identity);
@@ -1847,9 +1855,10 @@ export class Firewall extends Equipment {
     if (tunnel.authUserGroup === undefined) return false;
     const directory = this.getUserDirectory(vdom);
     const user = request.identity ?? '';
-    return user.length > 0
-      && directory.authenticateLocal(user, request.credential ?? '')
-      && directory.groupsOf(user).includes(tunnel.authUserGroup);
+    const authenticated = request.authenticatedBy === 'eap'
+      ? tunnel.eap === true
+      : directory.authenticateLocal(user, request.credential ?? '');
+    return user.length > 0 && authenticated && directory.groupsOf(user).includes(tunnel.authUserGroup);
   }
 
   private xauthTunnelFor(peer: string): { tunnel: Phase1Tunnel; vdom: string } | undefined {
@@ -1862,6 +1871,27 @@ export class Firewall extends Equipment {
       }
     }
     return fallback;
+  }
+
+  private releaseDialupPeer(vdom: string, tunnel: string, peer: string): void {
+    const held = this.modeCfg.assignmentOf(tunnel, peer);
+    if (held === undefined) return;
+    this.modeCfg.release(tunnel, peer);
+    const context = this.getVdom(vdom);
+    context.routes.removeStatic(held.address, '255.255.255.255');
+    context.identities.release(held.address);
+    if (this.modeCfg.assignmentsOf(tunnel).length > 0) return;
+    context.tunnels.markDown(tunnel, null);
+    context.tunnels.markGateway(tunnel, false);
+  }
+
+  private tunnelNegotiatedBy(entry: CryptoMapEntry): { tunnel: Phase1Tunnel; vdom: string } | undefined {
+    for (const vdom of this.vdoms.names()) {
+      for (const tunnel of this.getVdom(vdom).tunnels.all()) {
+        if (cryptoEntryFor(this.ipsec, tunnel.name) === entry) return { tunnel, vdom };
+      }
+    }
+    return undefined;
   }
 
   private modeCfgTunnelFor(peer: string): { tunnel: Phase1Tunnel; vdom: string } | undefined {
@@ -2333,6 +2363,10 @@ export class Firewall extends Equipment {
 
   getRunningConfig(): string { return this.managementRunningConfig(); }
 
+  protected replayLine(line: string): Promise<string> {
+    return this.executeCommand(line);
+  }
+
   async replayConfig(text: string): Promise<ReplayRejection[]> {
     const rejected: ReplayRejection[] = [];
     let skippedDepth = 0;
@@ -2348,7 +2382,7 @@ export class Firewall extends Equipment {
         skippedDepth = 1;
         continue;
       }
-      const reply = await this.executeCommand(trimmed);
+      const reply = await this.replayLine(trimmed);
       if (REPLAY_REFUSAL.test(reply)) rejected.push({ line: trimmed, reply: reply.split('\n')[0] });
     }
     return rejected;
@@ -3595,14 +3629,22 @@ export class Firewall extends Equipment {
     this.revisions.record({ admin, firmware: `v${this.profile.defaultVersion}`, comment, text });
   }
 
-  onAdminLogout(admin: string): void {
-    const closing = this.adminSessions.list().filter(s => s.username === admin).pop();
+  onConsoleLogin(admin: string): void {
+    this.adminSessions.open({
+      username: admin, type: 'CLI', transport: 'console', remote: { ip: '', port: 0 },
+      vdom: this.getAccessMatrix().getAdmin(admin)?.vdoms[0] ?? this.managementVdom(),
+    });
+  }
+
+  onAdminLogout(admin: string, transport?: AdminTransport): void {
+    const closing = this.adminSessions.list()
+      .filter(s => s.username === admin && (transport === undefined || s.transport === transport)).pop();
     if (closing) {
       this.logAdminAccess('logout', {
         username: admin, transport: closing.transport, local: closing.local, remote: closing.remote,
       });
+      this.adminSessions.close(closing.index);
     }
-    this.adminSessions.closeNewestOf(admin);
     if (!this.revisionOnLogout) return;
     const text = this.configSnapshot?.();
     if (text === undefined) return;

@@ -27,7 +27,6 @@ import type { WindowsServer } from '@/network/devices/WindowsServer';
 import type { DirectoryStore } from '@/network/devices/windows/server/ad/DirectoryStore';
 import { MAIL_FOLDER_NAMES, type Mailbox as MailboxRecord } from '@/network/devices/windows/server/exchange/MailboxStore';
 import { domainOf } from '@/network/smtp/relay';
-import { RemoteAccessVpnClient } from '@/network/ipsec/RemoteAccessVpnClient';
 import { PSRegistryProvider, WINDOWS_CLIENT_PRODUCT_IDENTITY, WINDOWS_SERVER_PRODUCT_IDENTITY } from '@/network/devices/windows/PSRegistryProvider';
 import { PSEventLogProvider } from '@/network/devices/windows/PSEventLogProvider';
 import {
@@ -106,7 +105,7 @@ import type {
   DirEntry, ServiceInfo, ProcessInfo, UserInfo, GroupInfo, LocalUserChanges,
   NetAdapterEntry, AdapterStatisticsInfo, IPAddressInfo, RouteInfo, EventLogEntryInfo,
   NicTeamInfo, NicTeamMemberInfo, NicTeamNicInfo, NewNicTeamRequest, SetNicTeamRequest,
-  VpnConnectionInfo, ScheduledTaskInfo, DiskInfo, VolumeInfo, PartitionInfo, IWmiProvider,
+  ScheduledTaskInfo, DiskInfo, VolumeInfo, PartitionInfo, IWmiProvider,
   NeighborInfo,
 } from '@/powershell/providers/PSProviders';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
@@ -2783,79 +2782,12 @@ function maskToPrefixLength(mask: string): number {
   return bits;
 }
 
-// ── VPN adapter (state still on the legacy executor) ─────────────────────
-
-interface VpnState {
-  readonly vpnConnections: Map<string, VpnConnectionInfo>;
-}
-
 class WindowsVpnAdapter implements IVpnProvider {
-  private readonly activeClients = new Map<string, RemoteAccessVpnClient>();
+  constructor(private readonly pc: WindowsPC) {}
 
-  constructor(private readonly pc: WindowsPC, private readonly state: VpnState) {}
+  phonebook() { return this.pc.vpnPhonebook; }
 
-  listConnections(nameFilter?: string): VpnConnectionInfo[] {
-    const all = Array.from(this.state.vpnConnections.values());
-    return nameFilter
-      ? all.filter(v => v.name.toLowerCase() === nameFilter.toLowerCase())
-      : all;
-  }
-  getConnection(name: string): VpnConnectionInfo | null {
-    return this.state.vpnConnections.get(name.toLowerCase()) ?? null;
-  }
-  addConnection(conn: VpnConnectionInfo): void {
-    this.state.vpnConnections.set(conn.name.toLowerCase(), conn);
-  }
-  setConnection(name: string, opts: Partial<Omit<VpnConnectionInfo, 'name'>>): string {
-    const cur = this.state.vpnConnections.get(name.toLowerCase());
-    if (!cur) return `Cannot find VPN connection '${name}'.`;
-    this.state.vpnConnections.set(name.toLowerCase(), { ...cur, ...opts });
-    return '';
-  }
-  removeConnection(name: string): string {
-    return this.state.vpnConnections.delete(name.toLowerCase())
-      ? ''
-      : `Cannot find VPN connection '${name}'.`;
-  }
-  addConnectionRoute(name: string, destinationPrefix: string): string {
-    const key = name.toLowerCase();
-    const cur = this.state.vpnConnections.get(key);
-    if (!cur) return `Cannot find VPN connection '${name}'.`;
-    this.state.vpnConnections.set(key, {
-      ...cur, destinationPrefixes: [...cur.destinationPrefixes, destinationPrefix],
-    });
-    return '';
-  }
-  connect(name: string): string {
-    const key = name.toLowerCase();
-    const conn = this.state.vpnConnections.get(key);
-    if (!conn) return `Cannot find VPN connection '${name}'.`;
-    if (this.activeClients.has(key)) return `VPN connection '${name}' is already connected.`;
-    const client = new RemoteAccessVpnClient({
-      gatewayPublicIp: conn.serverAddress,
-      corporateSubnets: conn.destinationPrefixes,
-      mode: conn.splitTunneling ? 'split' : 'full',
-    }, this.pc);
-    try {
-      client.connect();
-    } catch (e) {
-      return `Connect-VpnConnection : ${(e as Error).message}`;
-    }
-    this.activeClients.set(key, client);
-    this.state.vpnConnections.set(key, { ...conn, connectionStatus: 'Connected' });
-    return '';
-  }
-  disconnect(name: string): string {
-    const key = name.toLowerCase();
-    const conn = this.state.vpnConnections.get(key);
-    if (!conn) return `Cannot find VPN connection '${name}'.`;
-    const client = this.activeClients.get(key);
-    if (!client) return `VPN connection '${name}' is not connected.`;
-    client.disconnect();
-    this.activeClients.delete(key);
-    this.state.vpnConnections.set(key, { ...conn, connectionStatus: 'Disconnected' });
-    return '';
-  }
+  currentUser(): string { return this.pc.getCurrentUser(); }
 }
 
 // ── Scheduled tasks ───────────────────────────────────────────────────────
@@ -4053,7 +3985,6 @@ export function createWindowsPSProviders(
     registry?:       PSRegistryProvider;
     eventLog?:       PSEventLogProvider;
     network?:        NetworkStateRefs;
-    vpn?:            VpnState;
   },
 ): PSProviders {
   const reg = shared?.registry ?? pc.registry;
@@ -4064,7 +3995,6 @@ export function createWindowsPSProviders(
     firewallRules: pc.firewallRules,
     networkProfiles:      pc.networkProfiles,
   };
-  const vpn = shared?.vpn ?? { vpnConnections: pc.vpnConnections };
   return {
     filesystem:     new WindowsFileSystemAdapter(pc),
     services:       new WindowsServiceAdapter(pc),
@@ -4080,7 +4010,7 @@ export function createWindowsPSProviders(
     pipelineAudit:  pc.pipelineAudit(),
     transcript:     pc.transcriptPort(),
     network:        new WindowsNetworkAdapter(pc, net),
-    vpn:            new WindowsVpnAdapter(pc, vpn),
+    vpn:            new WindowsVpnAdapter(pc),
     // Le fuseau vit sur l'identite de la machine, la meme que
     // `timedatectl` lit cote Linux (`PRD-NTP-Tutoriel.md` §5).
     identity: (pc as unknown as { getTimezoneStore?: () => { timezone: string; setTimezone(n: string): void } }).getTimezoneStore?.() ?? null,

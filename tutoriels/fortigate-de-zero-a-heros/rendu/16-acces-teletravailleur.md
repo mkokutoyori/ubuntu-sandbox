@@ -141,13 +141,13 @@ config vpn ipsec phase1-interface
         set dpd on-idle
         set net-device disable
         set mode-cfg enable
+        set xauthtype auto
         set authusrgrp "GRP-Teletravailleurs"
         set ipv4-start-ip 192.168.200.10
         set ipv4-end-ip 192.168.200.50
         set ipv4-netmask 255.255.255.0
         set ipv4-split-include "LAN-Postes"
         set ipv4-dns-server1 192.168.10.1
-        set xauthtype auto
     next
 end
 ```
@@ -222,7 +222,7 @@ EOF
 Reloading strongSwan IPsec configuration...
 [root@portable ~]# ipsec statusall siege
 Status of IKE charon daemon (strongSwan 5.9.5, Linux 5.15.0-130-generic, x86_64):
-  uptime: 0 seconds, since Dec 16 11:21:30 2026
+  uptime: 0 seconds, since Dec 16 13:29:35 2026
   worker threads: 11 of 16 idle, 5/0/0/0 working, job queue: 0/0/0/0, scheduled: 0
   loaded plugins: charon aesni aes rc2 sha2 sha1 md5 mgf1 random nonce x509 revocation constraints pubkey pkcs1 pkcs7 pkcs8 pkcs12 pgp dnskey sshkey pem openssl fips-prf gmp agent xcbc hmac gcm drbg attr kernel-netlink resolve socket-default connmark stroke updown eap-mschapv2 xauth-generic counters
 Listening IP addresses:
@@ -258,12 +258,12 @@ initiating Aggressive Mode IKE_SA siege[1] to 203.0.113.2
 selected proposal: IKE:AES_CBC_256/HMAC_SHA2_256_128/PRF_HMAC_SHA2_256/MODP_2048
 XAuth authentication of 'marie.durand' (myself) successful
 IKE_SA siege[1] established between 203.0.113.10[203.0.113.10]...203.0.113.2[203.0.113.2]
-scheduling reauthentication in 10242s
-maximum IKE_SA lifetime 10782s
+scheduling reauthentication in 9870s
+maximum IKE_SA lifetime 10410s
 installing DNS server 192.168.10.1 to /etc/resolv.conf
 installing new virtual IP 192.168.200.10
 selected proposal: ESP:AES_CBC_256/HMAC_SHA2_256_128/MODP_2048/NO_EXT_SEQ
-CHILD_SA siege{1} established with SPIs 0dabc914_i 9a7eba3d_o and TS 192.168.200.10/32 === 192.168.10.0/24
+CHILD_SA siege{1} established with SPIs 9582a236_i f09381d2_o and TS 192.168.200.10/32 === 192.168.10.0/24
 connection 'siege' established successfully
 ```
 
@@ -354,8 +354,8 @@ Quand Marie a fini sa journée, elle ferme le tunnel. L'adresse virtuelle, la ro
 
 ```console
 [root@portable ~]# ipsec down siege
-closing CHILD_SA siege{1} with SPIs 0dabc914_i (252 bytes) 9a7eba3d_o (252 bytes) and TS 192.168.200.10/32 === 192.168.10.0/24
-sending DELETE for ESP CHILD_SA with SPI 0dabc914
+closing CHILD_SA siege{1} with SPIs 9582a236_i (252 bytes) f09381d2_o (252 bytes) and TS 192.168.200.10/32 === 192.168.10.0/24
+sending DELETE for ESP CHILD_SA with SPI 9582a236
 deleting IKE_SA siege[1] between 203.0.113.10[203.0.113.10]...203.0.113.2[203.0.113.2]
 sending DELETE for IKE_SA siege[1]
 IKE_SA [1] closed successfully

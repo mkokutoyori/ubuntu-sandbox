@@ -39,18 +39,6 @@
     "command": "show",
     "reason": "real: \"config user fsso\"; simulator: \"config user fsso\""
   },
-  "266": {
-    "command": "set ldap-server bogus",
-    "reason": "real: \"entry not found in datasource\"; simulator: \"\""
-  },
-  "267": {
-    "command": "set source-ip 10.9.9.9",
-    "reason": "real: \"10.9.9.9 does not match any interface ip in vdom root.\"; simulator: \"\""
-  },
-  "268": {
-    "command": "set ssl enable",
-    "reason": "real: \"port is set to default 8001.\"; simulator: \"\""
-  },
   "275": {
     "command": "show",
     "reason": "real: \"config user tacacs+\"; simulator: \"config user tacacs+\""
@@ -58,10 +46,6 @@
   "296": {
     "command": "set port 110",
     "reason": "real: \"Command fail. Return code -9999\"; simulator: \"\""
-  },
-  "311": {
-    "command": "set ldap-server bogus",
-    "reason": "real: \"entry not found in datasource\"; simulator: \"\""
   },
   "313": {
     "command": "next",
@@ -75,25 +59,13 @@
     "command": "show full",
     "reason": "real: \"config user nac-policy\"; simulator: \"config user nac-policy\""
   },
-  "352": {
-    "command": "set load-balance-servers 99",
-    "reason": "real: \"\"; simulator: \"The load-balance-servers value 99 must be in the range of 1-20.\""
-  },
   "398": {
     "command": "show full",
     "reason": "real: \"config system dns-database\"; simulator: \"config system dns-database\""
   },
-  "407": {
-    "command": "set source-ip 10.0.0.1",
-    "reason": "real: \"10.0.0.1 does not match any interface ip in vdom root.\"; simulator: \"\""
-  },
   "413": {
     "command": "show full",
     "reason": "real: \"config dns-entry\"; simulator: \"config dns-entry\""
-  },
-  "423": {
-    "command": "end",
-    "reason": "real: \"node_check_object fail! for hostname is empty.\"; simulator: \"\""
   },
   "434": {
     "command": "set doh enable",

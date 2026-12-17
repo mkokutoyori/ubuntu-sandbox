@@ -425,7 +425,7 @@ describe('partie 6 : le collecteur central recoit vraiment', () => {
     for (const c of ['enable', 'configure terminal', 'interface GigabitEthernet0/0',
       'ip address 192.168.100.1 255.255.255.0', 'no shutdown', 'exit',
       'logging host 192.168.100.50', 'logging trap informational',
-      'logging facility local7', 'hostname R1-PROD', 'end']) {
+      'logging facility local7', 'logging origin-id hostname', 'hostname R1-PROD', 'end']) {
       await r.executeCommand(c);
     }
     await new Promise((x) => setTimeout(x, 60));
@@ -440,6 +440,7 @@ describe('partie 6 : le collecteur central recoit vraiment', () => {
   it('une regle `local7` dediee ecrit un fichier par equipement', async () => {
     const { collector, senders } = await centralLab(2);
     await collector.executeCommand('mkdir -p /var/log/network');
+    await collector.executeCommand('chown syslog:adm /var/log/network');
     await collector.executeCommand(
       "printf 'template(name=\"PerHost\" type=\"string\" string=\"/var/log/network/%%FROMHOST-IP%%.log\")\\nlocal7.* ?PerHost\\n' > /etc/rsyslog.d/10-network.conf");
     await collector.executeCommand('systemctl restart rsyslog');

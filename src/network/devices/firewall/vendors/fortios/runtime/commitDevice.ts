@@ -402,10 +402,10 @@ export function buildCommitDevice(
       removeIpv6StaticRoute(id) {
         fw.removeIpv6StaticRoute(id);
       },
-      refuseBoundInterface(iface, excludingTable) {
+      refuseBoundInterface(iface, excludingTables) {
         if (iface.length === 0) return null;
         const holders = (environment.referenceHolders?.(['system', 'interface'], iface)
-          ?? []).filter(line => !line.includes(` ${excludingTable}`));
+          ?? []).filter(line => !excludingTables.some(table => line.includes(` ${table}`)));
         if (holders.length === 0) return null;
         return FortiMessages.notInDatasource(iface,
           `"${iface}" is still referenced — `

@@ -26,8 +26,8 @@ export type { EncryptionKeyword, IntegrityKeyword, GroupKeyword };
 const ENCRYPTION: Readonly<Record<string, EncryptionKeyword>> = Object.freeze({
   '3des': { name: '3DES_CBC', keySize: 0, isakmp: '3des', ikev2: '3des', esp: 'esp-3des' },
   aes128: { name: 'AES_CBC', keySize: 128, isakmp: 'aes', ikev2: 'aes-cbc-128', esp: 'esp-aes' },
-  aes192: { name: 'AES_CBC', keySize: 192, isakmp: 'aes 192', ikev2: 'aes-cbc-192', esp: 'esp-192-aes' },
-  aes256: { name: 'AES_CBC', keySize: 256, isakmp: 'aes 256', ikev2: 'aes-cbc-256', esp: 'esp-256-aes' },
+  aes192: { name: 'AES_CBC', keySize: 192, isakmp: 'aes 192', ikev2: 'aes-cbc-192', esp: 'esp-aes-192' },
+  aes256: { name: 'AES_CBC', keySize: 256, isakmp: 'aes 256', ikev2: 'aes-cbc-256', esp: 'esp-aes-256' },
 });
 
 const INTEGRITY: Readonly<Record<string, IntegrityKeyword>> = Object.freeze({

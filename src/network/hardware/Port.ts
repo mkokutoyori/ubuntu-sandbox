@@ -32,6 +32,7 @@ import { PortSecurity } from './PortSecurity';
 import { StormControl } from './StormControl';
 import type { Cable } from './Cable';
 import { type IEventBus } from '@/events/EventBus';
+import type { PortLinkState } from '@/events/types';
 import { BusHolder } from '@/events/BusHolder';
 
 export type FrameHandler = (portName: string, frame: EthernetFrame) => void;
@@ -387,7 +388,10 @@ export class Port {
       this.isUp = false;
       this.lastTransmitting = false;
     }
+    this.reportedLinkState = this.adminDown ? 'admin-down' : this.carrierless ? 'up' : 'down';
   }
+
+  private reportedLinkState: PortLinkState;
 
   /** Test-only / multi-topology bus injection. */
   setEventBus(bus: IEventBus | null): void {
@@ -1118,10 +1122,12 @@ export class Port {
     for (const handler of this.linkChangeHandlers) {
       handler(state);
     }
+    const previousState = this.reportedLinkState;
+    this.reportedLinkState = state === 'up' ? 'up' : this.adminDown ? 'admin-down' : 'down';
     this.getBus().publish(
       state === 'up'
-        ? { topic: 'port.link.up', payload: this.portRef() }
-        : { topic: 'port.link.down', payload: { ...this.portRef(), adminDown: this.adminDown } },
+        ? { topic: 'port.link.up', payload: { ...this.portRef(), previousState } }
+        : { topic: 'port.link.down', payload: { ...this.portRef(), adminDown: this.adminDown, previousState } },
     );
     this.propagateCarrierToPeer();
   }
@@ -1170,7 +1176,7 @@ export class Port {
 
   /** Fire link-up handlers. Used by Cable.connect after both ends are wired. */
   _notifyLinkUp(): void {
-    if (this.adminDown || !this.isUp) {
+    if (this.adminDown || !this.isUp || !this.hasCarrier()) {
       this.propagateCarrierToPeer();
       return;
     }
