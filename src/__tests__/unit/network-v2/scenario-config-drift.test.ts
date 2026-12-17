@@ -100,15 +100,6 @@ describe('Scénario 12 — Dérive de configuration: port déclaré vs port bind
     expect(cmd).toMatch(/-p/);
   });
 
-  it('/var/log/messages loggue la source de configuration effectivement appliquée (cli|env|config-reload)', async () => {
-    const { server } = await buildLab();
-    await writeConfig(server, 8080);
-    svcMgr(server).setPortOverride('nginx', 9090, 'env', '-p 9090');
-    svcMgr(server).start('nginx');
-    const log = await server.executeCommand('cat /var/log/messages');
-    expect(log).toMatch(/nginx\.service: bound port 9090 \(source: env\)/);
-  });
-
   it('nc -zv sur le port déclaré (8080) échoue, sur le port réel (9090) réussit', async () => {
     const { client, server } = await buildLab();
     await writeConfig(server, 8080);

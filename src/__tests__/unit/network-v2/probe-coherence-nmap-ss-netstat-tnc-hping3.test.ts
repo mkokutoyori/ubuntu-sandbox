@@ -98,12 +98,14 @@ describe('probe — ss, netstat, nmap, hping3 and Test-NetConnection agree', () 
     }
     const out = await sudo('nmap -sT -p 22,53,1521,1812,9000,9999 10.0.1.2');
     const states = nmapStates(out);
-    for (const port of ['22', '1521', '1812', '9000']) {
+    for (const port of ['22', '1521', '9000']) {
       expect(bound.has(port), `ss ${port}`).toBe(true);
       expect(states.get(`tcp/${port}`), `nmap ${port}`).toBe('open');
     }
-    expect(bound.has('53')).toBe(false);
-    expect(states.get('tcp/53')).toBe('closed');
+    for (const port of ['53', '1812']) {
+      expect(bound.has(port), `ss ${port}`).toBe(false);
+      expect(states.get(`tcp/${port}`), `nmap ${port}`).toBe('closed');
+    }
     expect(states.get('tcp/9999')).toBe('closed');
   });
 

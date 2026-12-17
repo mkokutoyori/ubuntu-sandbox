@@ -1021,22 +1021,8 @@ export class LinuxServiceManager {
     const r = this.activate(u);
     if (r.ok) {
       this.emitLifecycle('start', u.name);
-      this.logPortSource(u);
     }
     return r;
-  }
-
-  private logPortSource(u: LinuxService): void {
-    const binding = this.getPortBinding(u.name);
-    if (!binding || binding.sockets.length === 0) return;
-    const port = binding.sockets[0].port;
-    const source = u.portOverride ? u.portOverride.source : 'config';
-    const now = new Date(this.nowMs()).toISOString().replace('T', ' ').slice(0, 19);
-    const line = `${now} systemd[1]: ${u.name}.service: bound port ${port} (source: ${source})\n`;
-    const path = '/var/log/messages';
-    if (!this.vfs.exists('/var/log')) this.vfs.mkdirp('/var/log', 0o755, 0, 0);
-    const existing = this.vfs.readFile(path) ?? '';
-    this.vfs.writeFile(path, existing + line, 0, 0, 0o022);
   }
 
   setReadinessDelay(name: string, delayMs: number): OperationResult {

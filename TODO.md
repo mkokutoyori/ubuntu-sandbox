@@ -724,6 +724,11 @@ Les lignes de chronyd sont portees de chrony 4.5 (`main.c`, `sources.c`, `refere
   `chronyc-oracle.test.ts`, enregistre contre un chronyd `-x`, ne compare pas `chronyc makestep`.
 - **Erreur fatale** : `go_daemon` renvoie le message au processus de depart, qui le recopie sur sa sortie d'erreur ; le journal d'une vraie
   machine porte donc la ligne une seconde fois, au nom du script de demarrage. Elle n'est pas ecrite, faute de modeliser ce script.
+- **Port 123** : chronyd 4.5 n'ouvre sa socket serveur UDP 123 que lorsqu'un `allow` admet une adresse (`ntp_core.c`
+  NCR_AddAccessRestriction, `ntp_io.c` : `acquisitionport` vaut -1, donc pas de socket serveur permanente) et interroge ses sources
+  depuis des sockets connectees a port ephemere. Le simulateur lie 123 des le demarrage et emet depuis 123 : `ss -ulnp` montre
+  `0.0.0.0:123` sur une machine sans `allow`, ce qu'une vraie Ubuntu ne montre pas. Corriger demande de changer le port source
+  des requetes client de `NtpAgent`, partage avec ntpd, IOS et w32time.
 - **Version** : jammy livre chrony 4.2-2ubuntu2 ; le simulateur annonce 4.5, la version dont `chronyc` et `chronyd` sont portes.
 **Pourquoi ce n'est pas ferme** : les trois premiers points demandent des briques absentes (les donnees TZif, le fichier d'environnement
 d'une unite, le script de demarrage) ; aligner la version demanderait de reporter `chronyc` sur `client.c` 4.2.
