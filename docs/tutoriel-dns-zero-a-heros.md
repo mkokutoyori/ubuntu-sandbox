@@ -3256,8 +3256,8 @@ ss -ulnp | grep named
 Cette ligne combine deux commandes avec le symbole `|` (le « tube », *pipe*) : la sortie de la première est donnée à la seconde. `ss` liste les connexions réseau ; `-ulnp` signifie *UDP*, *listening* (en écoute), *numérique* (pas de noms), *processus* (qui écoute). `grep named` ne garde que les lignes qui contiennent `named`.
 
 ```
-UNCONN 0      0            0.0.0.0:53         0.0.0.0:*    users:(("named",pid=43,fd=3))          
-UNCONN 0      0               [::]:53            [::]:*    users:(("named",pid=43,fd=4))          
+UNCONN 0      0            0.0.0.0:53         0.0.0.0:*    users:(("named",pid=42,fd=3))          
+UNCONN 0      0               [::]:53            [::]:*    users:(("named",pid=42,fd=4))          
 ```
 
 `UNCONN` : en écoute (UDP n'a pas de connexion). `0.0.0.0:53` : sur **toutes** les adresses IPv4 de la machine, au port `53`, celui du DNS. `[::]:53` : la même chose pour l'IPv6 (les crochets entourent une adresse IPv6, qui contient elle-même des deux-points). `users:(("named",…))` : c'est le programme `named` qui écoute sur les deux.
@@ -3524,10 +3524,10 @@ sudo grep named /var/log/syslog | tail -4
 `/var/log/syslog` est le journal du système. `grep named` garde les lignes qui parlent de `named`, et `tail -4` ne garde que les **quatre dernières**.
 
 ```
-Nov  4 20:16:01 NS1-BANK systemd: Started named.service.
-Nov  4 20:27:02 NS1-BANK named[43]: dns_rdata_fromtext: /etc/bind/db.banquehorizon.com:17: near 'oops': extra input text
-Nov  4 20:27:02 NS1-BANK named[43]: zone banquehorizon.com/IN: loading from master file /etc/bind/db.banquehorizon.com failed: extra input text
-Nov  4 20:27:02 NS1-BANK named[43]: zone banquehorizon.com/IN: not loaded due to errors.
+Nov  4 20:16:01 NS1-BANK systemd[1]: named.service: Deactivated successfully.
+Nov  4 20:27:02 NS1-BANK named[42]: dns_rdata_fromtext: /etc/bind/db.banquehorizon.com:17: near 'oops': extra input text
+Nov  4 20:27:02 NS1-BANK named[42]: zone banquehorizon.com/IN: loading from master file /etc/bind/db.banquehorizon.com failed: extra input text
+Nov  4 20:27:02 NS1-BANK named[42]: zone banquehorizon.com/IN: not loaded due to errors.
 ```
 
 Voilà l'échec : `not loaded due to errors`. Il est dans le **journal**, pas dans la réponse de `rndc`. (Les dates à gauche sont celles de ta machine : elles seront différentes.)
@@ -3999,14 +3999,14 @@ Get-DnsServerResourceRecord -ZoneName horizon.local
 ```
 
 ```
-HostName    RecordType Type          Timestamp TimeToLive RecordData                                                           
---------    ---------- ----          --------- ---------- ----------                                                           
-@           SOA           6                          3600 [8][900][600][86400][3600] ns1.horizon.local hostmaster.horizon.local
-dc1         A             1                          3600 10.20.20.10                                                          
-dns-res     A             1                          3600 10.20.20.53                                                          
-intranet    CNAME         5                          3600 dc1.horizon.local                                                    
-pc-guichet1 A             1 11/4/2026 11:01 AM       1200 10.20.10.50                                                          
-pc-guichet2 A             1 11/4/2026 11:01 AM       1200 10.20.10.51                                                          
+HostName    RecordType Type             Timestamp TimeToLive RecordData                                                           
+--------    ---------- ----             --------- ---------- ----------                                                           
+@           SOA           6                             3600 [8][900][600][86400][3600] ns1.horizon.local hostmaster.horizon.local
+dc1         A             1                             3600 10.20.20.10                                                          
+dns-res     A             1                             3600 10.20.20.53                                                          
+intranet    CNAME         5                             3600 dc1.horizon.local                                                    
+pc-guichet1 A             1 11/4/2026 11:01:37 AM       1200 10.20.10.50                                                          
+pc-guichet2 A             1 11/4/2026 11:01:37 AM       1200 10.20.10.51                                                          
 ```
 
 Les trois premières fiches (`dc1`, `dns-res`, `intranet`) ont été saisies à la main. En revanche `pc-guichet1` et `pc-guichet2` ont un **`Timestamp`** rempli et un TTL court (`1200`, soit 20 minutes) : ces fiches ont été **inscrites toutes seules** par le serveur DHCP quand il a distribué leurs adresses (TP 29). La colonne `Timestamp` sert à distinguer, d'un coup d'œil, les fiches automatiques des fiches manuelles.
@@ -5769,19 +5769,19 @@ Get-DhcpServerv4Lease -ScopeId 10.20.10.0
 IPAddress       : 10.20.10.50
 ClientId        : 02:00:00:00:00:6F
 ScopeId         : 10.20.10.0
-LeaseExpiryTime : 11/12/2026 10:26 AM
+LeaseExpiryTime : 11/12/2026 10:26:38 AM
 AddressState    : Active
 
 IPAddress       : 10.20.10.51
 ClientId        : 02:00:00:00:00:73
 ScopeId         : 10.20.10.0
-LeaseExpiryTime : 11/12/2026 10:26 AM
+LeaseExpiryTime : 11/12/2026 10:26:38 AM
 AddressState    : Active
 
 IPAddress       : 10.20.10.52
 ClientId        : 02:00:00:00:00:77
 ScopeId         : 10.20.10.0
-LeaseExpiryTime : 11/12/2026 10:26 AM
+LeaseExpiryTime : 11/12/2026 10:26:38 AM
 AddressState    : Active
 ```
 
@@ -5795,14 +5795,14 @@ Get-DnsServerResourceRecord -ZoneName horizon.local
 ```
 
 ```
-HostName    RecordType Type          Timestamp TimeToLive RecordData                                                           
---------    ---------- ----          --------- ---------- ----------                                                           
-@           SOA           6                          3600 [8][900][600][86400][3600] ns1.horizon.local hostmaster.horizon.local
-dc1         A             1                          3600 10.20.20.10                                                          
-dns-res     A             1                          3600 10.20.20.53                                                          
-intranet    CNAME         5                          3600 dc1.horizon.local                                                    
-pc-guichet1 A             1 11/4/2026 10:26 AM       1200 10.20.10.50                                                          
-pc-guichet2 A             1 11/4/2026 10:26 AM       1200 10.20.10.51                                                          
+HostName    RecordType Type             Timestamp TimeToLive RecordData                                                           
+--------    ---------- ----             --------- ---------- ----------                                                           
+@           SOA           6                             3600 [8][900][600][86400][3600] ns1.horizon.local hostmaster.horizon.local
+dc1         A             1                             3600 10.20.20.10                                                          
+dns-res     A             1                             3600 10.20.20.53                                                          
+intranet    CNAME         5                             3600 dc1.horizon.local                                                    
+pc-guichet1 A             1 11/4/2026 10:26:38 AM       1200 10.20.10.50                                                          
+pc-guichet2 A             1 11/4/2026 10:26:38 AM       1200 10.20.10.51                                                          
 ```
 
 Tu as vu cette commande au TP 17. Les deux dernières lignes sont les postes `pc-guichet1` et `pc-guichet2`. Ce n'est pas un administrateur qui les a écrits : le serveur DHCP les a **inscrits lui-même** dans la zone dès qu'il a distribué leurs adresses. Reconnais-les à leur `Timestamp` rempli et à leur TTL court (`1200`). C'est l'**enregistrement dynamique**.
@@ -6397,14 +6397,14 @@ Lis cette commande en quatre temps :
 4. `sleep 1; sudo pkill tcpdump; sleep 1` arrête la capture.
 
 ```
-[1] 45
+[1] 44
 ;; Truncated, retrying in TCP mode.
 ;; Got answer:
 ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 52
 ;; flags: qr aa; QUERY: 1, ANSWER: 60, AUTHORITY: 2, ADDITIONAL: 2
 ```
 
-Tu retrouves la réponse de l'étape 3 (la bascule en TCP). Le `[1] 45` est le numéro de la tâche en arrière-plan. Maintenant, relis la capture :
+Tu retrouves la réponse de l'étape 3 (la bascule en TCP). Le `[1] 44` est le numéro de la tâche en arrière-plan. Maintenant, relis la capture :
 
 ```
 # sur PC-CONSEILLER
@@ -6458,7 +6458,7 @@ sudo tcpdump -ni eth0 -w /tmp/dns2.pcap port 53 & sleep 1; dig @10.20.20.53 mail
 
 ```
 [1]+  Done                sudo tcpdump -ni eth0 -w /tmp/dns.pcap port 53
-[2] 47
+[2] 46
 203.0.113.26
 ```
 

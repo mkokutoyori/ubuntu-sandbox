@@ -15,44 +15,77 @@ import { exitStatusLabel } from './systemd/ExitStatus';
 import type {
   ServiceLifecyclePayload,
   ServiceMainExitedPayload,
+  ServiceRef,
   ServiceRestartScheduledPayload,
   ServiceStartLimitedPayload,
 } from './events';
 
+export type UnitDescriber = (name: string) => string;
+
 export class LinuxServiceJournalProjection {
   private readonly subscriptions: Unsubscribe[] = [];
+  private readonly startJobs = new Set<string>();
 
   constructor(
     bus: IEventBus,
     private readonly logManager: LinuxLogManager,
     private readonly deviceId: string,
+    private readonly describe: UnitDescriber = (name) => `${name}.service`,
   ) {
     this.subscriptions.push(
-      bus.subscribe('linux.service.started', (e) => this.journal(e.payload, 'Started')),
-      bus.subscribe('linux.service.stopped', (e) => this.journal(e.payload, 'Stopped')),
-      bus.subscribe('linux.service.reloaded', (e) => this.journal(e.payload, 'Reloaded')),
+      bus.subscribe('linux.service.starting', (e) => this.journalStarting(e.payload)),
+      bus.subscribe('linux.service.stopping', (e) => this.journalJob(e.payload, 'Stopping %s...')),
+      bus.subscribe('linux.service.reloading', (e) => this.journalJob(e.payload, 'Reloading %s...')),
+      bus.subscribe('linux.service.started', (e) => this.journalStarted(e.payload)),
+      bus.subscribe('linux.service.stopped', (e) => this.journalStopped(e.payload)),
+      bus.subscribe('linux.service.reloaded', (e) => this.journalJob(e.payload, 'Reloaded %s.')),
+      bus.subscribe('linux.service.failed', (e) => this.journalFailed(e.payload)),
       bus.subscribe('linux.service.main-exited', (e) => this.journalMainExit(e.payload)),
       bus.subscribe('linux.service.restart-scheduled', (e) => this.journalRestart(e.payload)),
       bus.subscribe('linux.service.start-limited', (e) => this.journalStartLimit(e.payload)),
     );
   }
 
-  /** Detach every subscription — call before discarding the projection. */
   dispose(): void {
     for (const off of this.subscriptions) off();
     this.subscriptions.length = 0;
   }
 
-  private journal(p: ServiceLifecyclePayload, verb: 'Started' | 'Stopped' | 'Reloaded'): void {
+  private journalJob(p: ServiceRef, format: string, priority = 'info'): void {
     if (p.deviceId !== this.deviceId) return;
-    this.logManager.logSystemd(`${p.name}.service`, `${verb} ${p.name}.service.`);
+    this.logManager.logSystemd(`${p.name}.service`, format.replace('%s', this.describe(p.name)), priority);
+  }
+
+  private journalStarting(p: ServiceRef): void {
+    if (p.deviceId !== this.deviceId) return;
+    this.startJobs.add(p.name);
+    this.journalJob(p, 'Starting %s...');
+  }
+
+  private journalStarted(p: ServiceLifecyclePayload): void {
+    if (p.deviceId !== this.deviceId) return;
+    this.startJobs.delete(p.name);
+    this.journalJob(p, 'Started %s.');
+  }
+
+  private journalStopped(p: ServiceLifecyclePayload): void {
+    if (p.deviceId !== this.deviceId) return;
+    const unit = `${p.name}.service`;
+    this.logManager.logSystemd(unit, `${unit}: Deactivated successfully.`);
+    this.journalJob(p, 'Stopped %s.');
+  }
+
+  private journalFailed(p: { deviceId: string; name: string; reason?: string }): void {
+    if (p.deviceId !== this.deviceId) return;
+    const unit = `${p.name}.service`;
+    this.logManager.logSystemd(unit, `${unit}: Failed with result '${p.reason ?? 'failure'}'.`, 'warning');
+    if (!this.startJobs.delete(p.name)) return;
+    this.journalJob(p, 'Failed to start %s.', 'err');
   }
 
   private journalMainExit(p: ServiceMainExitedPayload): void {
     if (p.deviceId !== this.deviceId) return;
     const unit = `${p.name}.service`;
-    // systemd journals why the exec failed BEFORE the exit line, because
-    // the reason comes from the child and the status from the wait().
     if (p.diagnostic) this.logManager.logSystemd(unit, `${unit}: ${p.diagnostic}`);
     if (p.signal !== undefined) {
       const short = p.signal.replace(/^SIG/, '');
@@ -62,7 +95,7 @@ export class LinuxServiceJournalProjection {
     }
     const code = p.exitCode ?? 0;
     if (code === 0) {
-      this.logManager.logSystemd(unit, `${unit}: Succeeded.`);
+      this.logManager.logSystemd(unit, `${unit}: Deactivated successfully.`);
     } else {
       this.logManager.logSystemd(unit,
         `${unit}: Main process exited, code=exited, status=${code}/${exitStatusLabel(code)}`);
@@ -79,7 +112,7 @@ export class LinuxServiceJournalProjection {
   private journalStartLimit(p: ServiceStartLimitedPayload): void {
     if (p.deviceId !== this.deviceId) return;
     const unit = `${p.name}.service`;
+    this.startJobs.add(p.name);
     this.logManager.logSystemd(unit, `${unit}: Start request repeated too quickly.`);
-    this.logManager.logSystemd(unit, `${unit}: Failed with result 'start-limit-hit'.`);
   }
 }

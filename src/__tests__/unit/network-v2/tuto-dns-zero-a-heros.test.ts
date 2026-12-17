@@ -13,6 +13,9 @@
  * les groupes A et N (parties I a V, qui ne dependent d'aucune correction) et les deux tests qui lisent le tutoriel passent des deux cotes. Chaque correction a son propre decompte dans sa sonde `probe-*` ou son test `*-oracle`.
  * Reecriture pedagogique du tutoriel (aucune correction du simulateur) : 31 etapes ajoutees aux captures (groupes A, H, I et N). Le troisieme test, etendu aux parties I a XI, tombait sur l'ancien texte pour un seul
  * bloc, un listing tcpdump dont les lignes longues avaient ete abregees a la main ; il passe sur le nouveau, dont tous les extraits de sortie sont tires des captures par numero de ligne.
+ * Sept captures reprises quand le journal Linux a cesse d'inventer `systemd: Started named.service.` (systemd 249 ecrit la Description de l'unite, et `grep named` voit
+ * alors `named.service: Deactivated successfully.`), quand les PID ont glisse d'un cran, et quand PowerShell a rendu les DateTime avec leurs secondes, comme le fait PowerShell 7
+ * en en-US : le masque des dates Windows accepte desormais les secondes.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { readFileSync } from 'fs';
@@ -38,7 +41,7 @@ function masked(text: string, digits = false, spaces = false): string[] {
     .replace(/;; WHEN: .*/g, ';; WHEN: D')
     .replace(/\d{2}-[A-Z][a-z]{2}-\d{4} \d{2}:\d{2}:\d{2}\.\d+/g, 'D')
     .replace(/[A-Z][a-z]{2} +\d+ \d{2}:\d{2}:\d{2}/g, 'D')
-    .replace(/\d{1,2}\/\d{1,2}\/\d{4} \d{1,2}:\d{2} [AP]M/g, 'D')
+    .replace(/\d{1,2}\/\d{1,2}\/\d{4} \d{1,2}:\d{2}(:\d{2})? [AP]M/g, 'D')
     .replace(/^( *Lease (?:Obtained|Expires)[ .]*: ).*/, '$1D')
     .replace(/\bclient @0x[0-9a-f]+ ([0-9.]+)#\d+/g, 'client @0x $1#P')
     .replace(/\[\d+\]( |$)/g, '[J]$1')

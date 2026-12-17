@@ -130,7 +130,7 @@ describe('Scénario 6 — Corrélation croisée auth.log / syslog / journald pou
       expect(journal).toMatch(/Accepted password for bob from 10\.0\.1\.30/);
     });
 
-    it('une reconfiguration réseau appliquée par systemd-networkd est tracée dans journalctl -u systemd-networkd, indépendamment des événements SSH', async () => {
+    it('a networkd restart that applies a new address is traced by the systemd job lines, the address itself only at debug level', async () => {
       const { server } = buildLab();
       const netplanYaml = [
         'network:',
@@ -146,8 +146,10 @@ describe('Scénario 6 — Corrélation croisée auth.log / syslog / journald pou
       await server.executeCommand(`sed -i 's/10.0.1.11/10.0.1.99/' /etc/netplan/01-netcfg.yaml`);
       await server.executeCommand('systemctl restart systemd-networkd');
 
+      expect(await server.executeCommand('ip -4 addr show eth1')).toMatch(/inet 10\.0\.1\.99\/24/);
       const journal = await server.executeCommand('journalctl -u systemd-networkd');
-      expect(journal).toMatch(/eth1.*10\.0\.1\.99/);
+      expect(journal).toContain('Started Network Configuration.');
+      expect(journal).not.toMatch(/10\.0\.1\.99/);
 
       const sshJournal = await server.executeCommand('journalctl -u ssh');
       expect(sshJournal).not.toMatch(/10\.0\.1\.99/);

@@ -76,7 +76,7 @@ describe('journald and logger integrated in the host', () => {
   it('systemd start messages are matched by journalctl -u through the UNIT field of PID 1', () => {
     const exec = host();
     const out = exec.execute('journalctl -u ssh -o cat');
-    expect(out).toContain('Started ssh.service');
+    expect(out).toContain('Started OpenBSD Secure Shell server.');
     const [entry] = entries(exec, '-u ssh --lines=all').filter((candidate) => candidate.UNIT === 'ssh.service');
     expect(entry._PID).toBe('1');
     expect(entry._SYSTEMD_UNIT).toBe('init.scope');

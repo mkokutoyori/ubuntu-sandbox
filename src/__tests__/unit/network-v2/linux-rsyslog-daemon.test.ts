@@ -81,7 +81,7 @@ describe('boot, signals and rotation', () => {
   it('logrotate renames the file, the postrotate HUP reopens it, new lines go to the new file', async () => {
     const { servers: [host] } = lab();
     await host.executeCommand('logger -t probe before-rotation');
-    await host.executeCommand('logrotate -f /etc/logrotate.d/rsyslog');
+    await host.executeCommand('logrotate -f /etc/logrotate.conf');
     await host.executeCommand('logger -t probe after-rotation');
     expect(await host.executeCommand('cat /var/log/syslog')).toContain('after-rotation');
     expect(await host.executeCommand('cat /var/log/syslog')).not.toContain('before-rotation');

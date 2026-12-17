@@ -847,6 +847,10 @@ export class LinuxServiceManager {
     });
   }
 
+  private emitJob(topic: 'linux.service.starting' | 'linux.service.stopping' | 'linux.service.reloading', name: string): void {
+    this.bus?.publish({ topic, payload: { deviceId: this.deviceId, name } });
+  }
+
   private emitEnablement(
     topic: 'linux.service.enabled' | 'linux.service.disabled'
       | 'linux.service.masked' | 'linux.service.unmasked',
@@ -969,6 +973,7 @@ export class LinuxServiceManager {
     if (u.startLimitHit) {
       return { ok: false, error: `Unit ${u.name}.service has a start-limit-hit.` };
     }
+    this.emitJob('linux.service.starting', u.name);
     // systemd execs the binary; if it is gone the child dies before it
     // ever runs and the unit fails with 203/EXEC. This is what makes
     // `rm /usr/sbin/sshd` bite at the NEXT start while the already-running
@@ -1139,6 +1144,7 @@ export class LinuxServiceManager {
     if (u.state !== 'active' && u.state !== 'activating') {
       return { ok: true };
     }
+    this.emitJob('linux.service.stopping', u.name);
     const r = this.deactivate(u);
     if (r.ok) this.emitLifecycle('stop', u.name);
     return r;
@@ -1169,6 +1175,7 @@ export class LinuxServiceManager {
       const verdict = check();
       if (!verdict.ok) return verdict;
     }
+    this.emitJob('linux.service.reloading', u.name);
     this.processMgr.deliverSignal(u.mainPid, 'SIGHUP');
     this.emitLifecycle('reload', u.name);
     return { ok: true };

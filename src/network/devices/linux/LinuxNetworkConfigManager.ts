@@ -187,7 +187,6 @@ export class LinuxNetworkConfigManager {
       applied.push(...this.applyLinkPlan(net, plan));
     }
     if (plans.size > 0) this.writeResolvConf(net, [...plans.values()]);
-    for (const line of applied) this.logMgr.logSystemd('systemd-networkd', line);
     return { applied, governed: new Set(plans.keys()) };
   }
 
@@ -307,7 +306,6 @@ export class LinuxNetworkConfigManager {
         linkOps.addVlan(dev.name, parent, dev.vlanId);
       } else continue;
       applied.push(`${dev.name}: netdev of kind ${dev.kind} created from ${dev.path}`);
-      this.logMgr.logSystemd('systemd-networkd', applied[applied.length - 1]);
     }
     return applied;
   }
@@ -332,7 +330,6 @@ export class LinuxNetworkConfigManager {
     }
     for (const plan of plans) applied.push(...this.applyLinkPlan(net, plan));
     if (plans.length > 0) this.writeResolvConf(net, plans);
-    for (const line of applied) this.logMgr.logSystemd('systemd-networkd', line);
     const warnings = this.detectManagementConflicts(cfg);
     for (const w of warnings) this.logMgr.logDaemon('netplan', w);
     return { applied, warnings, failed: false };
@@ -500,16 +497,12 @@ export class LinuxNetworkConfigManager {
     // c'est celle que `networkctl reconfigure` relit sur un vrai système.
     const plan = resolveNetworkdPlans(this.vfs, [iface]).get(iface);
     if (plan) {
-      const applied = this.applyLinkPlan(net, plan);
-      for (const line of applied) this.logMgr.logSystemd('systemd-networkd', line);
-      return applied;
+      return this.applyLinkPlan(net, plan);
     }
     const config = this.readNetplan();
     const declared = [...(config?.interfaces ?? [])].find(([id, cfg]) => cfg.method === 'static' && this.netplanPorts(net, id, cfg).includes(iface));
     if (!declared) return [];
-    const applied = this.applyLinkPlan(net, this.netplanPlan(iface, declared[1], config?.sources?.get(declared[0]) ?? NETPLAN_PATH));
-    for (const line of applied) this.logMgr.logSystemd('systemd-networkd', line);
-    return applied;
+    return this.applyLinkPlan(net, this.netplanPlan(iface, declared[1], config?.sources?.get(declared[0]) ?? NETPLAN_PATH));
   }
 
   /**

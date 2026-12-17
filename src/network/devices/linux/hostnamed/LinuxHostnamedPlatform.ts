@@ -15,6 +15,8 @@ const daemons = new WeakMap<LinuxCommandExecutor, Hostnamed>();
 
 function platformOf(executor: LinuxCommandExecutor): HostnamedPlatform {
   const { vfs, userMgr, identity } = executor;
+  let daemonPid: number | null = null;
+  const hostnamedPid = (): number => (daemonPid ??= executor.logMgr.allocatePid());
   const outcomeOfWrite = (path: string): WriteOutcome => (executor.mountTable.isReadOnly(path) ? 'EROFS' : 'ok');
   return {
     readText: (path) => vfs.readFile(path),
@@ -33,7 +35,7 @@ function platformOf(executor: LinuxCommandExecutor): HostnamedPlatform {
     kernelHostname: () => kernelHostname(vfs),
     setKernelHostname: (name) => executor.setKernelHostname(name),
     privileged: () => userMgr.currentUid === 0,
-    journal: (message) => executor.logMgr.logSystemd('systemd-hostnamed', message),
+    journal: (message) => executor.logMgr.logDaemon('systemd-hostnamed', message, hostnamedPid(), 'systemd-hostnamed'),
     nowMs: () => executor.wallClockMs(),
     facts: (): HostnamedFacts => ({
       kernelName: identity.kernel.sysname,

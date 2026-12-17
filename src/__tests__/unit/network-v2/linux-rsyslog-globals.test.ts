@@ -6,9 +6,12 @@
  * limit and the umask were never applied, a dirty configuration always started, a failed input never aborted the start,
  * and a message longer than maxMessageSize was cut silently (no warning, no error file, no split/accept mode).
  * The four that pass either way are WITNESSES built in the same lab: the same rule without privdrop creates its file
- * as root, a generous maxOpenFiles lets every file open, the dirty configuration starts without abortOnUncleanConfig,
+ * (the root daemon writes where the dropped one cannot), a generous maxOpenFiles lets every file open, the dirty configuration starts without abortOnUncleanConfig,
  * and a message within the limit is neither reported nor recorded - so the failures above are the parameter and not
  * the lab.
+ * The privilege-drop cases start from what Ubuntu 22.04 ships (rsyslog 8.2112.0-2ubuntu2: `$PrivDropToUser syslog`,
+ * `$PrivDropToGroup syslog`, `$FileOwner syslog`): the daemon already runs as syslog, so the refused directory is a
+ * root-owned /srv/logs, and the witness removes the two PrivDropTo lines rather than adding a global().
  * Time is the simulated clock; none of these cases waits for real time.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -52,38 +55,39 @@ async function status(server: LinuxServer): Promise<string> {
 }
 
 describe('privilege drop', () => {
-  it('the daemon runs under the configured identity and its files obey it', async () => {
+  it('the daemon runs under the identity Ubuntu ships and its files obey it', async () => {
     const [host] = lab();
-    await host.executeCommand('useradd -r -M -s /usr/sbin/nologin syslog');
     const uid = (await host.executeCommand('id -u syslog')).trim();
-    await host.executeCommand('chown syslog:adm /var/log/syslog');
-    await prepend(host, 'global(privdrop.user.name="syslog" privdrop.group.name="adm")');
-    await host.executeCommand("printf 'local4.* /var/log/local4.log\\n' > /etc/rsyslog.d/40-local4.conf");
+    const gid = (await host.executeCommand('id -g syslog')).trim();
+    expect(await host.executeCommand('grep -c "^\\$PrivDropTo" /etc/rsyslog.conf')).toContain('2');
+    await host.executeCommand('mkdir -p /srv/logs');
+    await host.executeCommand("printf 'local4.* /srv/logs/local4.log\\n' > /etc/rsyslog.d/40-local4.conf");
     await host.executeCommand('systemctl restart rsyslog');
     expect(await status(host)).toBe('active');
     expect((await host.executeCommand('ps -o user= -p $(pidof rsyslogd)')).trim()).toBe('syslog');
-    expect(await host.executeCommand('grep -c "rsyslogd\'s userid changed to ' + uid + '" /var/log/syslog')).toContain('1');
-    expect(await host.executeCommand('grep -c "rsyslogd\'s groupid changed to 4" /var/log/syslog')).toContain('1');
-    await host.executeCommand('logger -p local4.info -t probe cannot-create-in-var-log');
-    expect(await host.executeCommand('ls /var/log/local4.log 2>&1')).toContain('No such file');
-    expect(await host.executeCommand('grep -c "open file \'/var/log/local4.log\' failed: Permission denied" /var/log/syslog')).not.toBe('0');
+    expect(await host.executeCommand('grep -c "rsyslogd\'s userid changed to ' + uid + '" /var/log/syslog')).not.toBe('0');
+    expect(await host.executeCommand('grep -c "rsyslogd\'s groupid changed to ' + gid + '" /var/log/syslog')).not.toBe('0');
+    await host.executeCommand('logger -p local4.info -t probe cannot-create-in-srv-logs');
+    expect(await host.executeCommand('ls /srv/logs/local4.log 2>&1')).toContain('No such file');
+    expect(await host.executeCommand('grep -c "open file \'/srv/logs/local4.log\' failed: Permission denied" /var/log/syslog')).not.toBe('0');
     await host.executeCommand('logger -t probe still-writes-the-owned-file');
-    expect(await host.executeCommand('cat /var/log/syslog')).toContain('probe: still-writes-the-owned-file');
+    expect(await host.executeCommand('cat /var/log/syslog')).toMatch(/probe(\[\d+\])?: still-writes-the-owned-file/);
   }, 60_000);
 
-  it('witness: without privdrop the same rule creates the file as root', async () => {
+  it('witness: without privdrop the root daemon creates the same file, then gives it to $FileOwner', async () => {
     const [host] = lab();
-    await host.executeCommand("printf 'local4.* /var/log/local4.log\\n' > /etc/rsyslog.d/40-local4.conf");
+    await host.executeCommand("sed -i '/^\\$PrivDropTo/d' /etc/rsyslog.conf");
+    await host.executeCommand('mkdir -p /srv/logs');
+    await host.executeCommand("printf 'local4.* /srv/logs/local4.log\\n' > /etc/rsyslog.d/40-local4.conf");
     await host.executeCommand('systemctl restart rsyslog');
     expect((await host.executeCommand('ps -o user= -p $(pidof rsyslogd)')).trim()).toBe('root');
     await host.executeCommand('logger -p local4.info -t probe created-as-root');
-    expect(await host.executeCommand('cat /var/log/local4.log')).toContain('probe: created-as-root');
-    expect((await host.executeCommand('stat -c %U /var/log/local4.log')).trim()).toBe('root');
+    expect(await host.executeCommand('cat /srv/logs/local4.log')).toContain('probe: created-as-root');
+    expect((await host.executeCommand('stat -c %U:%G /srv/logs/local4.log')).trim()).toBe('syslog:adm');
   }, 60_000);
 
   it('chown to another owner is refused after the drop and fails the open when failOnChownFailure is on', async () => {
     const [host] = lab();
-    await host.executeCommand('useradd -r -M -s /usr/sbin/nologin syslog');
     await host.executeCommand('chown syslog:adm /var/log /var/log/syslog');
     await prepend(host, 'global(privdrop.user.name="syslog" privdrop.group.name="adm")');
     await host.executeCommand("printf 'local4.* action(type=\"omfile\" file=\"/var/log/owned.log\" fileOwner=\"root\" failOnChownFailure=\"on\")\\n' > /etc/rsyslog.d/40-owned.conf");

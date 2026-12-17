@@ -249,6 +249,20 @@ export class LinuxUserManager {
     return null;
   }
 
+  firstFreeUid(min: number, max: number): number | null {
+    this.reloadIfChanged();
+    const used = new Set([...this.users.values()].map((u) => u.uid));
+    for (let id = min; id <= max; id++) if (!used.has(id)) return id;
+    return null;
+  }
+
+  firstFreeGid(min: number, max: number): number | null {
+    this.reloadIfChanged();
+    const used = new Set([...this.groups.values()].map((g) => g.gid));
+    for (let id = min; id <= max; id++) if (!used.has(id)) return id;
+    return null;
+  }
+
   /** Next free UID, or null when the range is exhausted. */
   private allocateUid(system: boolean): number | null {
     this.reloadIfChanged();
@@ -560,6 +574,11 @@ export class LinuxUserManager {
     if (!user) return [];
     const result: GroupEntry[] = [];
     const seenGids = new Set<number>();
+    const primary = [...this.groups.values()].find((g) => g.gid === user.gid);
+    if (primary !== undefined) {
+      seenGids.add(primary.gid);
+      result.push(primary);
+    }
     for (const g of this.groups.values()) {
       if (g.gid === user.gid || g.members.includes(username)) {
         if (seenGids.has(g.gid)) continue;

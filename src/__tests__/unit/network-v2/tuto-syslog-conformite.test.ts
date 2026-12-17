@@ -440,6 +440,7 @@ describe('partie 6 : le collecteur central recoit vraiment', () => {
   it('une regle `local7` dediee ecrit un fichier par equipement', async () => {
     const { collector, senders } = await centralLab(2);
     await collector.executeCommand('mkdir -p /var/log/network');
+    await collector.executeCommand('chown syslog:adm /var/log/network');
     await collector.executeCommand(
       "printf 'template(name=\"PerHost\" type=\"string\" string=\"/var/log/network/%%FROMHOST-IP%%.log\")\\nlocal7.* ?PerHost\\n' > /etc/rsyslog.d/10-network.conf");
     await collector.executeCommand('systemctl restart rsyslog');

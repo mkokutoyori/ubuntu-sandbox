@@ -113,10 +113,12 @@ describe('Probe — netplan reads every file of the directory', () => {
   }, 60_000);
 
   it('overrides a scalar of an earlier file with the later one (dhcp4)', async () => {
-    const { write, run } = lab();
+    const { pc, write, run } = lab();
+    const dhcpOnEth0: string[] = [];
+    pc.getBus().subscribe('dhcp.client.state-changed', (e) => { if (e.payload.iface === 'eth0') dhcpOnEth0.push(e.payload.newState); });
     write('/etc/netplan/50-lab.yaml', LAB_50);
     await run('sudo netplan apply');
-    expect(await run('sudo journalctl -u systemd-networkd')).not.toContain('eth0: DHCPv4 client started');
+    expect(dhcpOnEth0).toEqual([]);
   }, 60_000);
 
   it('appends the sequences of two files instead of replacing them', async () => {

@@ -88,6 +88,7 @@ export interface LinuxRsyslogPlatform {
   submitLibcSyslog(priority: number, message: string): void;
   setConsoleLogLevel(level: number): Errno | null;
   restoreConsoleLogLevel(): void;
+  openKernelLog(onData: (chunk: string) => void): () => void;
 }
 
 function bytesOfLatin1(text: string): Uint8Array {
@@ -522,8 +523,8 @@ export class LinuxRsyslogHost implements RsyslogHost {
   };
 
   readonly kernelLog = {
-    open: (path: string, _onData: (chunk: string) => void): { readonly close: () => void } | { readonly errno: Errno } =>
-      path === KERNEL_LOG_PATH ? { close: () => undefined } : { errno: 'ENOENT' },
+    open: (path: string, onData: (chunk: string) => void): { readonly close: () => void } | { readonly errno: Errno } =>
+      path === KERNEL_LOG_PATH ? { close: this.platform.openKernelLog(onData) } : { errno: 'ENOENT' },
     setConsoleLogLevel: (level: number): Errno | null => this.platform.setConsoleLogLevel(level),
     restoreConsoleLogLevel: (): void => this.platform.restoreConsoleLogLevel(),
   };

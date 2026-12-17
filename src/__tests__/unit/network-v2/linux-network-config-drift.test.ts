@@ -100,7 +100,7 @@ describe('Scénario 1 — Cohérence /etc/netplan vs état réel des interfaces'
     expect(addr).not.toMatch(/10\.0\.0\.77/);
   });
 
-  it('"systemctl restart systemd-networkd" applique la dérive en attente et le journalise', async () => {
+  it('"systemctl restart systemd-networkd" applies the pending drift and the journal shows the restart, not the address', async () => {
     const pc = await buildPc();
     await writeNetplan(pc, STATIC_YAML);
     await pc.executeCommand('netplan apply');
@@ -113,7 +113,9 @@ describe('Scénario 1 — Cohérence /etc/netplan vs état réel des interfaces'
     expect(addr).not.toMatch(/10\.0\.0\.50/);
 
     const journal = await pc.executeCommand('journalctl -u systemd-networkd');
-    expect(journal).toMatch(/eth0.*10\.0\.0\.77/);
+    expect(journal).toContain('Stopped Network Configuration.');
+    expect(journal).toContain('Started Network Configuration.');
+    expect(journal).not.toMatch(/10\.0\.0\.77/);
   });
 
   it('modification manuelle "ip addr add" ne touche pas le fichier netplan (dérive inverse)', async () => {

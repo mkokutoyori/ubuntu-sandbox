@@ -16,7 +16,7 @@
  * exactement ce que journalctl montre » le garde ainsi. Les doublons que
  * `journalctl -f` montrait étaient DANS le journal, et `journalctl` seul les
  * montrait aussi :
- *  - `systemctl restart ssh` écrivait « Started ssh.service. » DEUX fois :
+ *  - `systemctl restart ssh` écrivait son « Started » DEUX fois :
  *    `LinuxServiceManager.restart()` émet `stopped`, `started` puis
  *    `restarted`, et la projection journalisait « Started » pour `started`
  *    ET pour `restarted` ;
@@ -26,6 +26,13 @@
  *    inscrite (démarrage puis `reloaded`, `restarted`), et la réinscrivait
  *    dans son registre.
  * systemd, lui, n'écrit qu'un « Started » par activation.
+ *
+ * Les lignes « Listening on TCP 0.0.0.0:80 » / « Closed TCP listening
+ * socket » que ces cas comptaient étaient elles-mêmes inventées : aucun
+ * systemd n'écrit une ligne par socket qu'un démon ouvre. Elles ont
+ * disparu du journal ; l'unicité de l'écoute se lit maintenant là où elle
+ * vit, dans `ss -Htln`, et les lignes de job sont celles de systemd 249
+ * (job.c, « Starting %s... » / « Started %s. » avec la Description).
  *
  * Discrimination par `git stash` de src/network : voir le commit.
  */
@@ -112,50 +119,62 @@ describe('journalctl -f', () => {
 
 describe('le journal lui-même ne doublonne pas', () => {
   const count = (text: string, needle: string): number => text.split('\n').filter((l) => l.includes(needle)).length;
+  const NGINX = 'A high performance web server and a reverse proxy server';
+  const listeners80 = async (srv: LinuxServer): Promise<number> =>
+    (await srv.executeCommand('ss -Htln')).split('\n').filter((l) => /:80\s/.test(l)).length;
 
-  it('systemctl restart ssh : un « Stopped » et un « Started », pas deux', async () => {
+  it('systemctl restart ssh : un « Stopping », un « Stopped », un « Starting », pas deux', async () => {
     const srv = machine();
     await srv.executeCommand('systemctl restart ssh');
     const out = await srv.executeCommand('journalctl --no-pager -q -u ssh');
-    expect(count(out, 'Started ssh.service.')).toBe(1);
-    expect(count(out, 'Stopped ssh.service.')).toBe(1);
+    expect(count(out, 'Stopping OpenBSD Secure Shell server...')).toBe(1);
+    expect(count(out, 'Stopped OpenBSD Secure Shell server.')).toBe(1);
+    expect(count(out, 'Starting OpenBSD Secure Shell server...')).toBe(1);
   });
 
-  it('systemctl start nginx : une seule ligne « Listening on TCP 0.0.0.0:80 »', async () => {
+  it('systemctl start nginx : un seul « Started » et une seule écoute', async () => {
     const srv = machine();
     await srv.executeCommand('systemctl start nginx');
     const out = await srv.executeCommand('journalctl --no-pager -q');
-    expect(count(out, 'Listening on TCP 0.0.0.0:80')).toBe(1);
-    expect(count(out, 'Started nginx.service.')).toBe(1);
+    expect(count(out, `Starting ${NGINX}...`)).toBe(1);
+    expect(count(out, `Started ${NGINX}.`)).toBe(1);
+    expect(await listeners80(srv)).toBeGreaterThan(0);
+    expect(count(await srv.executeCommand('ss -Htln'), '0.0.0.0:80 ')).toBe(1);
   });
 
-  it('systemctl reload nginx n\'ajoute aucune ligne d\'écoute', async () => {
+  it('systemctl reload nginx n\'ajoute ni arrêt ni écoute', async () => {
     const srv = machine();
     await srv.executeCommand('systemctl start nginx');
+    const before = await listeners80(srv);
     await srv.executeCommand('systemctl reload nginx');
     const after = await srv.executeCommand('journalctl --no-pager -q');
-    expect(count(after, 'Listening on TCP 0.0.0.0:80')).toBe(1);
-    expect(count(after, 'Reloaded nginx.service.')).toBe(1);
-    expect(count(after, 'Closed TCP listening socket 0.0.0.0:80')).toBe(0);
+    expect(count(after, `Reloading ${NGINX}...`)).toBe(1);
+    expect(count(after, `Reloaded ${NGINX}.`)).toBe(1);
+    expect(count(after, `Stopped ${NGINX}.`)).toBe(0);
+    expect(await listeners80(srv)).toBe(before);
   });
 
-  it('systemctl restart nginx : un arrêt, un démarrage, une écoute par cycle', async () => {
+  it('systemctl restart nginx : un arrêt, deux démarrages, une écoute', async () => {
     const srv = machine();
     await srv.executeCommand('systemctl start nginx');
+    const before = await listeners80(srv);
     await srv.executeCommand('systemctl restart nginx');
     const out = await srv.executeCommand('journalctl --no-pager -q -u nginx');
-    expect(count(out, 'Stopped nginx.service.')).toBe(1);
-    expect(count(out, 'Started nginx.service.')).toBe(2);
-    expect(count(out, 'Listening on TCP 0.0.0.0:80')).toBe(2);
+    expect(count(out, `Stopped ${NGINX}.`)).toBe(1);
+    expect(count(out, 'nginx.service: Deactivated successfully.')).toBe(1);
+    expect(count(out, `Started ${NGINX}.`)).toBe(2);
+    expect(await listeners80(srv)).toBe(before);
   });
 
-  it('arrêt puis démarrage : l\'écoute est de nouveau annoncée (témoin : le registre se vide au stop)', async () => {
+  it('arrêt puis démarrage : l\'écoute revient (témoin : le registre se vide au stop)', async () => {
     const srv = machine();
     await srv.executeCommand('systemctl start nginx');
+    const started = await listeners80(srv);
     await srv.executeCommand('systemctl stop nginx');
+    expect(await listeners80(srv)).toBe(0);
     await srv.executeCommand('systemctl start nginx');
+    expect(await listeners80(srv)).toBe(started);
     const out = await srv.executeCommand('journalctl --no-pager -q -u nginx');
-    expect(count(out, 'Listening on TCP 0.0.0.0:80')).toBe(2);
+    expect(count(out, `Started ${NGINX}.`)).toBe(2);
   });
 });
-
