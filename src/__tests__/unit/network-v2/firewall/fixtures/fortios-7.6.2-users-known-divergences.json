@@ -1,8 +1,4 @@
 {
-  "15": {
-    "command": "set fortitoken \"nope\"",
-    "reason": "real: \"FortiToken nope is invalid.\"; simulator: \"\""
-  },
   "27": {
     "command": "get",
     "reason": "real: \"name                : zzu1\"; simulator: \"name                : zzu1\""
@@ -11,17 +7,9 @@
     "command": "show",
     "reason": "real: \"config user local\"; simulator: \"config user local\""
   },
-  "29": {
-    "command": "next",
-    "reason": "real: \"Invalid fortitoken id.\"; simulator: \"\""
-  },
   "33": {
     "command": "show",
     "reason": "real: \"config user local\"; simulator: \"config user local\""
-  },
-  "35": {
-    "command": "delete \"zzu1\"",
-    "reason": "real: \"delete table entry zzu1 unset oper error ret=-3\"; simulator: \"\""
   },
   "43": {
     "command": "set auth-concurrent-override bogus",
@@ -38,10 +26,6 @@
   "56": {
     "command": "next",
     "reason": "real: \"Attribute 'server-name' MUST be set.\"; simulator: \"\""
-  },
-  "84": {
-    "command": "set secure ldaps",
-    "reason": "real: \"port is set to default 636.\"; simulator: \"\""
   },
   "85": {
     "command": "set ca-cert \"nope\"",
@@ -74,10 +58,6 @@
   "149": {
     "command": "set two-factor bogus",
     "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'two-factor'\""
-  },
-  "194": {
-    "command": "show",
-    "reason": "real: \"config user setting\"; simulator: \"config user setting\""
   },
   "202": {
     "command": "get user local",

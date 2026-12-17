@@ -263,7 +263,10 @@ export class FortiNavigator {
     spec.appliesImmediately?.(cleaned, {
       ...this.deps.commitContext(), position: -1,
     });
-    return EMPTY;
+    const adjustment = spec.adjustsOnSet?.(cleaned) ?? null;
+    if (adjustment === null) return EMPTY;
+    object.set(adjustment.attribute, [...adjustment.values]);
+    return adjustment.notice;
   }
 
   unset(attribute: string | undefined): string {

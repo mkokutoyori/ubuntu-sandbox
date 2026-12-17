@@ -1,3 +1,4 @@
+import { LDAPS_PORT } from '../../../../../ldap/openldap/ldapUrl';
 import * as rejections from './rejections';
 import { namedPasswordPolicyRefusal } from './passwordPolicy';
 import {
@@ -55,10 +56,16 @@ export const USER_LOCAL: FortiTableSpec = {
       { keyword: 'email', description: 'Email authentication code.' },
       { keyword: 'sms', description: 'SMS authentication code.' },
     ], 'disable'),
-    text('fortitoken', "Two-factor recipient's FortiToken serial number."),
+    {
+      ...reference('fortitoken', "Two-factor recipient's FortiToken serial number.", ['user fortitoken']),
+      unknownReferenceLead: (serial: string) => `FortiToken ${serial} is invalid.`,
+    },
     text('sms-phone', "Two-factor recipient's mobile phone number."),
   ],
   onCommit(object, context) {
+    if (object.effective('two-factor')[0] === 'fortitoken' && (object.effective('fortitoken')[0] ?? '') === '') {
+      return 'Invalid fortitoken id.\nobject set operator error, -7522 discard the setting';
+    }
     context.device.applyLocalUser({
       name: object.key,
       type: object.effective('type')[0] ?? 'password',
@@ -356,7 +363,11 @@ export const USER_LDAP: FortiTableSpec = {
     choice('group-member-check', 'Group member checking methods.', [{ keyword: 'user-attr', description: 'user-attr.' }, { keyword: 'group-object', description: 'group-object.' }, { keyword: 'posix-group-object', description: 'posix-group-object.' }], 'user-attr'),
     word('group-search-base', 'Search base used for group searching.'),
     word('group-filter', 'Filter used for group matching.'),
-    choice('secure', 'Port to be used for authentication.', [{ keyword: 'disable', description: 'disable.' }, { keyword: 'starttls', description: 'starttls.' }, { keyword: 'ldaps', description: 'ldaps.' }], 'disable'),
+    {
+      ...choice('secure', 'Port to be used for authentication.', [{ keyword: 'disable', description: 'disable.' }, { keyword: 'starttls', description: 'starttls.' }, { keyword: 'ldaps', description: 'ldaps.' }], 'disable'),
+      adjustsOnSet: (values: readonly string[]) => (values[0] === 'ldaps'
+        ? { notice: `port is set to default ${LDAPS_PORT}.`, attribute: 'port', values: [String(LDAPS_PORT)] } : null),
+    },
     enable('password-expiry-warning', 'Enable/disable password expiry warnings.'),
     enable('password-renewal', 'Enable/disable online password renewal.'),
     word('member-attr', 'Name of attribute from which to get group membership.', 'memberOf'),
@@ -466,6 +477,7 @@ export const USER_SETTING: FortiTableSpec = {
   scope: 'vdom',
   accessGroup: 'authgrp',
   renderOrder: 550,
+  omitDefaultsInShow: true,
   help: 'Configure user authentication setting.',
   attributes: [
     {
@@ -477,7 +489,7 @@ export const USER_SETTING: FortiTableSpec = {
       }],
       defaultValue: ['http', 'https', 'ftp', 'telnet'],
     },
-    { ...reference('auth-cert', 'HTTPS server certificate for policy authentication.', ['vpn certificate local'], 'Fortinet_Factory'), certificateReference: true },
+    { ...reference('auth-cert', 'HTTPS server certificate for policy authentication.', ['vpn certificate local'], 'Fortinet_Factory'), certificateReference: true, showDefault: true },
     { ...reference('auth-ca-cert', 'HTTPS CA certificate for policy authentication.', ['vpn certificate ca']), certificateReference: true },
     enable('auth-secure-http', 'Enable/disable redirecting the login page to HTTPS.', false),
     enable('auth-http-basic', 'Enable/disable use of HTTP basic authentication for identity-based firewall policies.'),

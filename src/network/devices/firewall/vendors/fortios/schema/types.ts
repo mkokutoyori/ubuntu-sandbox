@@ -123,13 +123,21 @@ export interface FortiAttributeSpec {
   readonly appliesImmediately?: (
     values: readonly string[], context: FortiCommitContext,
   ) => void;
+  readonly adjustsOnSet?: (values: readonly string[]) => FortiSetAdjustment | null;
   readonly datasourceReference?: boolean;
   readonly certificateReference?: boolean;
+  readonly unknownReferenceLead?: (value: string) => string;
   readonly acceptsValue?: (value: string) => boolean;
   readonly expectedValue?: string;
   readonly valueRefusal?: (
     value: string, environment: FortiSchemaEnvironment,
   ) => string | null;
+}
+
+export interface FortiSetAdjustment {
+  readonly notice: string;
+  readonly attribute: string;
+  readonly values: readonly string[];
 }
 
 export type { LldpSetting, LldpVdomSetting } from '../../../l2/LldpIntent';

@@ -108,9 +108,10 @@ export class FortiValidator {
     }
     if (attribute.referenceTo) {
       if (attribute.referenceTo.some(target => this.resolve(target, bare))) return null;
-      if (attribute.certificateReference === true) {
-        return FortiMessages.valueDetail(
-          `Invalid certificate name ${bare}\nnode_check_object fail! for ${attribute.name} ${bare}`, bare, -651);
+      const lead = attribute.unknownReferenceLead
+        ?? (attribute.certificateReference === true ? (name: string) => `Invalid certificate name ${name}` : undefined);
+      if (lead !== undefined) {
+        return FortiMessages.valueDetail(`${lead(bare)}\nnode_check_object fail! for ${attribute.name} ${bare}`, bare, -651);
       }
       if (attribute.datasourceReference === true) return FortiMessages.valueDetail('entry not found in datasource', bare, -3);
       if (attribute.unknownAddressText === true) return FortiMessages.unknownAddress(bare);
