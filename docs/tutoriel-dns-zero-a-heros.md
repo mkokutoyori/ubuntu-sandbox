@@ -4005,8 +4005,8 @@ HostName    RecordType Type             Timestamp TimeToLive RecordData
 dc1         A             1                             3600 10.20.20.10                                                          
 dns-res     A             1                             3600 10.20.20.53                                                          
 intranet    CNAME         5                             3600 dc1.horizon.local                                                    
-pc-guichet1 A             1 11/4/2026 11:01:37 AM       1200 10.20.10.50                                                          
-pc-guichet2 A             1 11/4/2026 11:01:37 AM       1200 10.20.10.51                                                          
+pc-guichet1 A             1 11/4/2026 11:00:00 AM       1200 10.20.10.50                                                          
+pc-guichet2 A             1 11/4/2026 11:00:00 AM       1200 10.20.10.51                                                          
 ```
 
 Les trois premières fiches (`dc1`, `dns-res`, `intranet`) ont été saisies à la main. En revanche `pc-guichet1` et `pc-guichet2` ont un **`Timestamp`** rempli et un TTL court (`1200`, soit 20 minutes) : ces fiches ont été **inscrites toutes seules** par le serveur DHCP quand il a distribué leurs adresses (TP 29). La colonne `Timestamp` sert à distinguer, d'un coup d'œil, les fiches automatiques des fiches manuelles.
@@ -5801,11 +5801,13 @@ HostName    RecordType Type             Timestamp TimeToLive RecordData
 dc1         A             1                             3600 10.20.20.10                                                          
 dns-res     A             1                             3600 10.20.20.53                                                          
 intranet    CNAME         5                             3600 dc1.horizon.local                                                    
-pc-guichet1 A             1 11/4/2026 10:26:38 AM       1200 10.20.10.50                                                          
-pc-guichet2 A             1 11/4/2026 10:26:38 AM       1200 10.20.10.51                                                          
+pc-guichet1 A             1 11/4/2026 10:00:00 AM       1200 10.20.10.50                                                          
+pc-guichet2 A             1 11/4/2026 10:00:00 AM       1200 10.20.10.51                                                          
 ```
 
 Tu as vu cette commande au TP 17. Les deux dernières lignes sont les postes `pc-guichet1` et `pc-guichet2`. Ce n'est pas un administrateur qui les a écrits : le serveur DHCP les a **inscrits lui-même** dans la zone dès qu'il a distribué leurs adresses. Reconnais-les à leur `Timestamp` rempli et à leur TTL court (`1200`). C'est l'**enregistrement dynamique**.
+
+Remarque que l'heure de ce `Timestamp` est ronde (`10:00:00`), alors que le bail a été accordé à `10:26:38`. Ce n'est pas une erreur : le serveur DNS de Windows note cet horodatage **à l'heure près**. Il ne lui sert qu'à décider, en jours, quand une fiche est devenue trop vieille pour être gardée ; une précision à la seconde ne lui apporterait rien.
 
 **Étape 3 — Rendre l'adresse du poste.**
 

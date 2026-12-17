@@ -232,14 +232,6 @@ d'un enregistrement faute d'un libelle atteste. Recherche refaite : ni la page M
 records ») ne sont joignables depuis cet environnement (`getaddrinfo EAI_AGAIN`), et aucun autre resultat ne reproduit la sortie de `ipconfig /displaydns` pour une reponse sans enregistrement du type
 demande ; le libelle n'est donc ni implemente ni devine. A reprendre des qu'une capture d'une vraie sortie ou la page Microsoft est lisible.
 
-### [windows] DNS dynamique : le `Timestamp` d'un enregistrement porte les secondes
-`Get-DnsServerResourceRecord` rend le `Timestamp` d'un enregistrement inscrit par mise a jour dynamique avec ses secondes
-(`11/4/2026 11:01:37 AM`), et le bail DHCP qui l'a fait inscrire aussi. Le serveur DNS de Windows tient cet horodatage en HEURES
-(le `dwTimeStamp` de `DNS_RPC_RECORD`, MS-DNSP), si bien qu'un vrai serveur afficherait l'heure ronde (`11:00:00 AM`) ; le vieillissement
-et le nettoyage comptent en heures sur cette valeur. Vu en reprenant les captures du tutoriel DNS (`tuto-dns-zero-a-heros.test.ts`, groupes J et K).
-**Pourquoi ce n'est pas ferme** : MS-DNSP n'est pas dans `official_docs/microsoft` et la page n'est pas joignable d'ici ; la granularite
-n'est donc pas implementee de memoire (regle 8).
-
 ### [horloge] des piles de protocole lisent l'heure globale, pas celle de leur machine
 **Mesure** : les lecteurs bruts `Date.now()` / `new Date()` ont ete remplaces
 par `simulationNowMs()` / `simulationDate()` (une seule lecture : l'heure de
