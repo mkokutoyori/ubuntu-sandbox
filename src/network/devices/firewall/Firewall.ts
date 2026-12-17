@@ -2336,6 +2336,10 @@ export class Firewall extends Equipment {
 
   getRunningConfig(): string { return this.managementRunningConfig(); }
 
+  protected replayLine(line: string): Promise<string> {
+    return this.executeCommand(line);
+  }
+
   async replayConfig(text: string): Promise<ReplayRejection[]> {
     const rejected: ReplayRejection[] = [];
     let skippedDepth = 0;
@@ -2351,7 +2355,7 @@ export class Firewall extends Equipment {
         skippedDepth = 1;
         continue;
       }
-      const reply = await this.executeCommand(trimmed);
+      const reply = await this.replayLine(trimmed);
       if (REPLAY_REFUSAL.test(reply)) rejected.push({ line: trimmed, reply: reply.split('\n')[0] });
     }
     return rejected;

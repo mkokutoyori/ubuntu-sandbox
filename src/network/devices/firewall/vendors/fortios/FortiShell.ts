@@ -607,14 +607,14 @@ export class FortiShell {
     return true;
   }
 
-  execute(rawLine: string): string {
+  execute(rawLine: string, answersQuestions = true): string {
     this.claimTree();
     if (this.pendingConfirmation !== null) return this.answerConfirmation(rawLine);
     if (this.continuation !== null) {
       const merged = joinContinuation(this.continuation, rawLine);
       if (stillOpen(merged)) { this.continuation = merged; return ''; }
       this.continuation = null;
-      return this.execute(merged);
+      return this.execute(merged, answersQuestions);
     }
     if (stillOpen(rawLine)) {
       this.continuation = rawLine;
@@ -623,8 +623,8 @@ export class FortiShell {
 
     const piped = splitPipe(rawLine.trim());
     if (piped.error !== null) return piped.error;
-    if (piped.filter === null) return this.runLine(piped.command);
-    return applyFilter(this.runLine(piped.command), piped.filter);
+    if (piped.filter === null) return this.runLine(piped.command, answersQuestions);
+    return applyFilter(this.runLine(piped.command, answersQuestions), piped.filter);
   }
 
   private runLine(line: string, answersQuestions = true): string {
@@ -814,7 +814,7 @@ export class FortiShell {
       || tokens[0] === 'rename') {
       const table = this.nav.currentTable();
       if (!table) return FortiMessages.outsideTable(tokens[0]);
-      const gated = table.spec.verbs?.[tokens[0] as 'clone' | 'rename'];
+      const gated = table.spec.verbs?.[tokens[0] as 'clone' | 'rename' | 'delete'];
       if (gated === false) return FortiMessages.outsideTable(tokens[0]);
       return this.applyTableVerb(tokens);
     }
@@ -1866,7 +1866,7 @@ export class FortiShell {
   interactionPlanFor(commandLine: string): CommandInteractionPlan | null {
     const words = commandLine.trim().split(/\s+/);
     if (words[0] === 'rename') return this.renameInteraction(words.slice(1));
-    if (words.length === 1 && words[0] === 'end') return this.leaveInteraction();
+    if (words.length === 1 && (words[0] === 'end' || words[0] === 'next')) return this.leaveInteraction(words[0]);
     if (resolvePrefix(words[0], ['execute', 'exit']).name !== 'execute') return null;
     const resolved = resolvePrefix(words[1] ?? '', executeNames(this.cliScope()));
     const plan = this.planDestructif(resolved.name, words.slice(2));
@@ -1892,10 +1892,12 @@ export class FortiShell {
     };
   }
 
-  private leaveInteraction(): CommandInteractionPlan | null {
+  private leaveInteraction(verb: 'next' | 'end'): CommandInteractionPlan | null {
     const object = this.nav.currentObject();
-    const question = object === undefined ? null : object.spec.confirmsOnLeave?.(object) ?? null;
-    if (object === undefined || question === null) return null;
+    if (object === undefined || (verb === 'next' && object.spec.kind !== 'table')) return null;
+    const question = object.spec.confirmsOnLeave?.(object) ?? null;
+    if (question === null) return null;
+    const otherwise = question.otherwise;
     return {
       steps: [
         { kind: 'output', lines: [...question.lines] },
@@ -1903,11 +1905,17 @@ export class FortiShell {
         {
           kind: 'run',
           run: async (runtime) => {
-            if ((runtime.values.get('forti_leave_confirm') ?? '') !== 'yes') {
-              object.set(question.otherwise.attribute, [...question.otherwise.values]);
-              runtime.output(question.otherwise.notice);
+            const declined = (runtime.values.get('forti_leave_confirm') ?? '') !== 'yes';
+            if (declined && 'refusal' in otherwise) {
+              runtime.output(this.nav.refuseLeaving(verb, otherwise.refusal));
+              this.syncActiveVdom();
+              return;
             }
-            const left = this.socle.execute('end');
+            if (declined && !('refusal' in otherwise)) {
+              object.set(otherwise.attribute, [...otherwise.values]);
+              runtime.output(otherwise.notice);
+            }
+            const left = this.socle.execute(verb);
             this.syncActiveVdom();
             if (left.output !== '') runtime.output(left.output);
           },
