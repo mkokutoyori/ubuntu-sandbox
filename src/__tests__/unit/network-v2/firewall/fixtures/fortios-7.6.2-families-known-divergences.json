@@ -53,23 +53,7 @@
   },
   "140": {
     "command": "end",
-    "reason": "real: \"Port 0 is different from default port 514.\"; simulator: \"\""
-  },
-  "142": {
-    "command": "set status enable",
-    "reason": "real: \"Unknown action 0\"; simulator: \"\""
-  },
-  "143": {
-    "command": "set server 999.9.9.9",
-    "reason": "real: \"Unknown action 0\"; simulator: \"\""
-  },
-  "144": {
-    "command": "set upload-option bogus",
-    "reason": "real: \"Unknown action 0\"; simulator: \"command parse error before 'bogus'\""
-  },
-  "145": {
-    "command": "end",
-    "reason": "real: \"Unknown action 0\"; simulator: \"\""
+    "reason": "the question is the same; the capture files \"Port set to 514\", printed after the answer, under the question, where the simulator prints it as the answer to the next line (141, the line the box read as the answer)"
   },
   "170": {
     "command": "diagnose log kernel-stats",

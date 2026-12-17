@@ -1866,6 +1866,7 @@ export class FortiShell {
   interactionPlanFor(commandLine: string): CommandInteractionPlan | null {
     const words = commandLine.trim().split(/\s+/);
     if (words[0] === 'rename') return this.renameInteraction(words.slice(1));
+    if (words.length === 1 && words[0] === 'end') return this.leaveInteraction();
     if (resolvePrefix(words[0], ['execute', 'exit']).name !== 'execute') return null;
     const resolved = resolvePrefix(words[1] ?? '', executeNames(this.cliScope()));
     const plan = this.planDestructif(resolved.name, words.slice(2));
@@ -1885,6 +1886,30 @@ export class FortiShell {
             if ((runtime.values.get('forti_power_confirm') ?? '') !== 'yes') return;
             for (const line of plan.after) runtime.output(line);
             this.accomplirAction(plan.action);
+          },
+        },
+      ],
+    };
+  }
+
+  private leaveInteraction(): CommandInteractionPlan | null {
+    const object = this.nav.currentObject();
+    const question = object === undefined ? null : object.spec.confirmsOnLeave?.(object) ?? null;
+    if (object === undefined || question === null) return null;
+    return {
+      steps: [
+        { kind: 'output', lines: [...question.lines] },
+        { kind: 'confirmation', prompt: FORTI_CONFIRM, storeAs: 'forti_leave_confirm' },
+        {
+          kind: 'run',
+          run: async (runtime) => {
+            if ((runtime.values.get('forti_leave_confirm') ?? '') !== 'yes') {
+              object.set(question.otherwise.attribute, [...question.otherwise.values]);
+              runtime.output(question.otherwise.notice);
+            }
+            const left = this.socle.execute('end');
+            this.syncActiveVdom();
+            if (left.output !== '') runtime.output(left.output);
           },
         },
       ],

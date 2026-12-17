@@ -1,3 +1,4 @@
+import { UDP_PORT_SYSLOG } from '../../../../../syslog/types';
 import * as rejections from './rejections';
 import {
   address, choice, count, enable, reference, refList, word,
@@ -61,10 +62,18 @@ function syslogSetting(
     accessGroup: 'loggrp',
     renderOrder,
     help: 'Global settings for remote syslog server.',
+    confirmsOnLeave: (object) => {
+      const port = object.effective('port')[0] ?? String(UDP_PORT_SYSLOG);
+      if ((object.effective('mode')[0] ?? 'udp') !== 'udp' || port === String(UDP_PORT_SYSLOG)) return null;
+      return {
+        lines: [`Port ${port} is different from default port ${UDP_PORT_SYSLOG}.`, `Confirm to use port ${port} instead?`],
+        otherwise: { notice: `Port set to ${UDP_PORT_SYSLOG}`, attribute: 'port', values: [String(UDP_PORT_SYSLOG)] },
+      };
+    },
     attributes: [
       enable('status', 'Enable/disable remote syslog logging.'),
       word('server', 'Address of the remote syslog server.'),
-      count('port', 'Server listen port.', 0, 65535, 514),
+      count('port', 'Server listen port.', 0, 65535, UDP_PORT_SYSLOG),
       choice('mode', 'Remote syslog logging over UDP/Reliable TCP.', [
         { keyword: 'udp', description: 'Enable syslogging over UDP.' },
         { keyword: 'legacy-reliable', description: 'Enable legacy reliable syslogging.' },

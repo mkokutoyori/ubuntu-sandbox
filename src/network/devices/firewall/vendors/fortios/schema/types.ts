@@ -142,6 +142,11 @@ export interface FortiSetAdjustment {
   readonly values: readonly string[];
 }
 
+export interface FortiLeaveQuestion {
+  readonly lines: readonly string[];
+  readonly otherwise: FortiSetAdjustment;
+}
+
 export type { LldpSetting, LldpVdomSetting } from '../../../l2/LldpIntent';
 import type { LldpSetting, LldpVdomSetting } from '../../../l2/LldpIntent';
 import type { LogRollingPolicy } from '../../../logging/LogRoller';
@@ -1030,6 +1035,7 @@ export interface FortiTableSpec {
   readonly commitDefaults?: Readonly<Record<string, readonly string[]>>;
   readonly commitDefaultsFrom?: (object: FortiObjectView) => Readonly<Record<string, readonly string[]>>;
   readonly derivedEntries?: (object: FortiObjectView) => readonly FortiDerivedEntry[];
+  readonly confirmsOnLeave?: (object: FortiObjectView) => FortiLeaveQuestion | null;
   readonly creationDefaults?: Readonly<Record<string, readonly string[]>>;
   readonly maxEntries?: (context: FortiCommitContext) => number;
   readonly maxUserEntries?: (context: FortiCommitContext) => number | undefined;

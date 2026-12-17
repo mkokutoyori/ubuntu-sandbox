@@ -138,6 +138,11 @@ Le collecteur emet maintenant l'enregistrement de journal lui-meme dans le `form
 une adresse source par collecteur (l'agent syslog estampille l'adresse de l'interface de sortie ou nommee, et le transport TCP
 ne la controle pas) et le TLS (`enc-algorithm`, qui demande un ecouteur TLS cote collecteur, absent de `rsyslog` ici).
 
+### [fortios] `config log syslogd setting` : la question du port n'est mesuree qu'en `mode udp`
+En `mode udp`, quitter l'objet avec un port autre que 514 pose la question capturee sur 7.6.2 (« Port N is different from default
+port 514. », « Port set to 514 » sur refus). En `legacy-reliable` et `reliable`, aucune capture ne dit si la question existe ni
+quel port par defaut elle cite (514 ? 601 de la RFC 6587 ?) : le simulateur ne demande rien. A capturer avant d'etendre.
+
 ### [fortios] seul l'assistant de session `ftp` agit
 `config system session-helper` porte la table d'usine de FortiOS (vingt
 entrees, source : un `show full-configuration` FortiOS 5.04 publie dans
