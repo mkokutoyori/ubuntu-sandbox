@@ -5,10 +5,10 @@ import { generateNtResponse, generateAuthenticatorResponse } from '../mschapv2';
 import type { InnerAuthServer, InnerAuthPeer } from './InnerAuth';
 import type { RadiusUser } from '../types';
 
-const OP_CHALLENGE = 1;
+export const OP_CHALLENGE = 1;
 const OP_RESPONSE = 2;
-const OP_SUCCESS = 3;
-const OP_FAILURE = 4;
+export const OP_SUCCESS = 3;
+export const OP_FAILURE = 4;
 const SERVER_NAME = 'freeradius';
 
 function frame(opCode: number, mschapId: number, body: Uint8Array): string {
@@ -21,7 +21,7 @@ function frame(opCode: number, mschapId: number, body: Uint8Array): string {
   return bytesToHex(out);
 }
 
-function parts(hex: string): { opCode: number; mschapId: number; body: Uint8Array } | null {
+export function parseMschapv2Frame(hex: string): { opCode: number; mschapId: number; body: Uint8Array } | null {
   const bytes = hexToBytes(hex);
   if (bytes.length < 4) return null;
   return { opCode: bytes[0], mschapId: bytes[1], body: bytes.subarray(4, Math.max(4, Math.min(bytes.length, (bytes[2] << 8) | bytes[3]))) };
@@ -69,7 +69,7 @@ export class PeapMsChapV2InnerAuthServer implements InnerAuthServer {
     if (this.state === 'identity' && eap.eapType === 'identity') {
       return { next: this.challenge(eap.payload ?? '', eap.identifier + 1), result: null };
     }
-    const framed = eap.eapType === 'mschapv2' ? parts(eap.mschapv2Data ?? '') : null;
+    const framed = eap.eapType === 'mschapv2' ? parseMschapv2Frame(eap.mschapv2Data ?? '') : null;
     if (framed === null) return { next: null, result: 'reject' };
     if (this.state === 'challenge' && framed.opCode === OP_RESPONSE && this.username !== null && this.authChallenge !== null && framed.body.length >= 50) {
       const peerChallenge = framed.body.subarray(1, 17);
@@ -106,7 +106,7 @@ export class PeapMsChapV2InnerAuthPeer implements InnerAuthPeer {
     if (eap.eapType === 'identity') {
       return { next: encodeEapPacket({ type: 'eap', code: 'response', identifier: eap.identifier, eapType: 'identity', payload: this.identity }), result: null };
     }
-    const framed = eap.eapType === 'mschapv2' ? parts(eap.mschapv2Data ?? '') : null;
+    const framed = eap.eapType === 'mschapv2' ? parseMschapv2Frame(eap.mschapv2Data ?? '') : null;
     if (framed === null) return { next: encodeEapPacket({ type: 'eap', code: 'response', identifier: eap.identifier, eapType: 'nak' }), result: null };
     if (framed.opCode === OP_CHALLENGE && framed.body.length >= 17) {
       this.authChallenge = framed.body.slice(1, 17);

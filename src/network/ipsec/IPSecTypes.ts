@@ -316,10 +316,17 @@ export interface IkeOfferMessage {
   ppkIdentity?: string;
 }
 
+export interface EapRequestSeen {
+  readonly eapType: string;
+  readonly identifier: number;
+  readonly mschapv2Data?: string;
+}
+
 export interface EapClientCredentials {
   readonly identity: string;
   readonly password: string;
   readonly verifyServer?: (certificate: unknown) => string | null;
+  readonly onRequest?: (request: EapRequestSeen) => boolean;
 }
 
 export interface IkeConfigRequest {
@@ -409,6 +416,7 @@ export interface IkeEapMessage {
   type: 'ike';
   step: 'eap';
   eap: string;
+  certPayload?: X509CertPayload;
 }
 
 export type IkeMessage =

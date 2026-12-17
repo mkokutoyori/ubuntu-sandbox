@@ -23,12 +23,10 @@ import { FortiGate } from '@/network/devices/firewall/vendors/fortios/FortiGate'
 import { LinuxPC } from '@/network/devices/LinuxPC';
 import { WindowsPC } from '@/network/devices/WindowsPC';
 import { Cable } from '@/network/hardware/Cable';
-import { CertificateAuthority } from '@/network/pki/CertificateAuthority';
-import { certToPem } from '@/network/pki/pem';
 import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
 import { restoreProductionDefaults } from '@/__tests__/support/productionDefaults';
-import { type, wanPackets } from '@/__tests__/support/strongswanDialupLab';
-import { issue, flat, NOW } from './firewall/_fortiCertificateLab';
+import { wanPackets } from '@/__tests__/support/strongswanDialupLab';
+import { fortigateEapDialupGateway } from '@/__tests__/support/fortigateEapDialupLab';
 
 beforeEach(() => restoreProductionDefaults());
 
@@ -49,37 +47,11 @@ async function powershell(pc: WindowsPC, ...lines: string[]): Promise<string> {
 }
 
 async function laboratory(options: { trustServer?: boolean; policy?: string | null; eap?: readonly string[] } = {}): Promise<Lab> {
-  const ca = CertificateAuthority.generate('CN = Siege Root CA', { now: NOW - 86_400_000 });
-  const server = issue(ca, 'CN = 203.0.113.1');
-  const fgt = new FortiGate('firewall-fortinet', 'FGT-01', 0, 0, { now: () => NOW });
-  const lan = new LinuxPC('linux-pc', 'PC-LAN', -200, 0);
+  const { fgt, lan, ca } = await fortigateEapDialupGateway({ eap: options.eap });
   const windows = new WindowsPC('windows-pc', 'POSTE-W', 200, 0);
   windows.setCurrentUser('marie');
-  new Cable('lan').connect(lan.getPort('eth0')!, fgt.getPort('port2')!);
   new Cable('wan').connect(fgt.getPort('port1')!, windows.getPort('eth0')!);
-  await type(lan, ['ip addr add 192.168.10.10/24 dev eth0', 'ip link set eth0 up', 'ip route add default via 192.168.10.1']);
   await windows.executeCommand('netsh interface ip set address "Ethernet0" static 203.0.113.60 255.255.255.0 203.0.113.1');
-  await type(fgt, [
-    'config system interface', 'edit port1', 'set mode static', 'set ip 203.0.113.1 255.255.255.0', 'set allowaccess ping', 'next',
-    'edit port2', 'set mode static', 'set ip 192.168.10.1 255.255.255.0', 'set allowaccess ping', 'next', 'end',
-    'config vpn certificate ca', 'edit "CA_Cert_1"', `set ca "${flat(certToPem(ca.rootCertificate))}"`, 'next', 'end',
-    'config vpn certificate local', 'edit "FGT-VPN"', `set certificate "${server.certificate}"`,
-    `set private-key "${server.privateKey}"`, 'next', 'end',
-    'config user local', 'edit "marie.durand"', 'set type password', 'set passwd "Direction2026!"', 'set status enable', 'next', 'end',
-    'config user group', 'edit "GRP-W"', 'set member "marie.durand"', 'next', 'end',
-    'config firewall address', 'edit "NET-LAN"', 'set subnet 192.168.10.0 255.255.255.0', 'next',
-    'edit "NET-VPN"', 'set subnet 192.168.200.0 255.255.255.0', 'next', 'end',
-    'config vpn ipsec phase1-interface', 'edit "VPN-W"', 'set type dynamic', 'set interface "port1"', 'set ike-version 2',
-    'set peertype any', 'set net-device disable', 'set mode-cfg enable', 'set authmethod signature', 'set certificate "FGT-VPN"',
-    'set proposal aes128-sha256', 'set dhgrp 14', ...(options.eap ?? ['set eap enable', 'set eap-identity send-request']),
-    'set authusrgrp "GRP-W"', 'set ipv4-start-ip 192.168.200.10', 'set ipv4-end-ip 192.168.200.50',
-    'set ipv4-netmask 255.255.255.0', 'set ipv4-dns-server1 192.168.10.1', 'next', 'end',
-    'config vpn ipsec phase2-interface', 'edit "VPN-W-P2"', 'set phase1name "VPN-W"', 'set proposal aes128-sha256',
-    'set pfs enable', 'set dhgrp 14', 'next', 'end',
-    'config firewall policy', 'edit 40', 'set name "W-vers-LAN"', 'set srcintf "VPN-W"', 'set dstintf "port2"',
-    'set srcaddr "NET-VPN"', 'set dstaddr "NET-LAN"', 'set groups "GRP-W"', 'set action accept', 'set schedule "always"',
-    'set service "ALL"', 'next', 'end',
-  ]);
   if (options.trustServer !== false) windows.addTrustedCertificateAuthority(ca.rootCertificate);
   await powershell(windows, 'Add-VpnConnection -Name "Siege" -ServerAddress "203.0.113.1" -TunnelType Ikev2 -AuthenticationMethod Eap -Force');
   if (options.policy !== null) await powershell(windows, options.policy ?? SECURE_POLICY);
@@ -169,11 +141,15 @@ describe('rasdial compose une connexion IKEv2 EAP-MSCHAPv2 vers un FortiGate', (
     expect(await windows.executeCommand('ipconfig')).not.toContain('PPP adapter');
   });
 
-  it('un certificat serveur dont l autorite n est pas de confiance rend l erreur 13801', async () => {
-    const { windows } = await laboratory({ trustServer: false });
+  it('un certificat serveur dont l autorite n est pas de confiance rend l erreur 13801, sans qu aucune reponse EAP parte', async () => {
+    const { fgt, windows } = await laboratory({ trustServer: false });
     expect(await windows.executeCommand('rasdial Siege marie.durand Direction2026!'))
       .toContain('Remote Access error 13801 - IKE authentication credentials are unacceptable.');
     expect(await status(windows)).toBe('Disconnected');
+    const answeredByClient = wanPackets(fgt).filter(packet => packet.sourceIP.toString() === '203.0.113.60')
+      .map(packet => (packet.payload as { payload?: { type?: string; step?: string } } | undefined)?.payload)
+      .filter(message => message?.type === 'ike' && message.step === 'eap');
+    expect(answeredByClient).toEqual([]);
   });
 
   it('la politique par defaut de Windows (DES3/SHA1/DH2) ne trouve pas la proposition du FortiGate : 13868', async () => {

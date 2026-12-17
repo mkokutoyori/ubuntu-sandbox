@@ -35,6 +35,10 @@ function attributeByName(name: string): AttributeType | undefined {
   return ATTRIBUTE_TYPES.find((a) => a.short.toLowerCase() === lowered || a.oid === name);
 }
 
+export function canonicalAttributeType(type: string): string {
+  return attributeByName(type)?.short ?? type;
+}
+
 export function splitDistinguishedName(text: string): NameAttribute[] {
   const attributes: NameAttribute[] = [];
   const source = text.startsWith('/') ? text.slice(1).split('/').join('\u0000') : text;

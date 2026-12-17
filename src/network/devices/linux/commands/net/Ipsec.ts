@@ -169,6 +169,7 @@ export const ipsecCommand: LinuxCommand = {
         if (charon === undefined || !charon.running) return answer(result('', LSB_RC_NOT_RUNNING));
         if (!isRoot(ctx)) return answer(strokeRefused());
         if (verb === 'rereadsecrets' || verb === 'rereadall' || verb === 'secrets') charon.rereadSecrets();
+        if (verb === 'rereadcacerts' || verb === 'rereadall') charon.rereadCaCerts();
         return answer(result('', 0));
       }
       case 'update': return answer(signalStarter(ctx, 'Updating'));

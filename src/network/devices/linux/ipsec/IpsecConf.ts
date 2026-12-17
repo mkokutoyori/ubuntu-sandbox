@@ -45,7 +45,7 @@ export function parseIpsecConf(text: string): IpsecConfFile {
     const eq = line.indexOf('=');
     if (eq === -1) continue;
     const key = line.slice(0, eq).trim().toLowerCase();
-    const value = line.slice(eq + 1).trim();
+    const value = line.slice(eq + 1).trim().replace(/^"(.*)"$/, '$1');
     if (key.length > 0) current.set(key, value);
   }
 

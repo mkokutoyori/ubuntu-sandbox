@@ -2438,19 +2438,28 @@ construite.
 **Report** : la partie repondeur de `stroke_config`/`ike_cfg` (choix de
 la connexion par adresses et identites) reste a porter.
 
-### [strongswan] verbes de `ipsec` non construits, authentification par certificat et EAP
+### [strongswan] verbes de `ipsec` non construits, certificat client, EAP autre que MSCHAPv2
 `listalgs`, `listpubkeys`, `listcerts` et les autres `list*`, `listplugins`,
 `listcounters`, `resetcounters`, `leases`, `down-srcip`, `stroke`,
 `scepclient` et `pki` repondent « unknown command » alors que le vrai
 script les connait. Une connexion `leftauth=pubkey` (le defaut d'`authby`)
-s'arrete sur `no private key found for '...'` : `leftcert`/`rightcert`
-et `/etc/ipsec.d/private` ne sont pas lus. `leftauth=eap-*` (IKEv2) n'est
-pas negocie. `keyingtries=%forever` est borne a trois essais, faute de
-quoi `ipsec up` ne rendrait jamais la main.
+s'arrete sur `no private key found for '...'` : `leftcert` et
+`/etc/ipsec.d/private` ne sont pas lus. `leftauth=eap-mschapv2` (et `eap`)
+avec `rightauth=pubkey` est negocie depuis le 2026-12-17 (sonde
+`probe-strongswan-eap-mschapv2-fortigate`) ; restent hors du chemin EAP :
+les autres methodes (`eap-md5`, `eap-tls`, `eap-peap`, `eap-ttls`,
+`eap-radius`), `rightauth=psk` avec un client EAP, et l'IKEv1 (refuses par
+« configuration uses unsupported authentication »). `/etc/ipsec.d/cacerts`
+n'est lu qu'en PEM (le DER des vrais `.der`/`.crt` ne l'est pas), aucune
+CRL de `/etc/ipsec.d/crls` n'est consultee (le statut d'un certificat est
+toujours « not available »), et l'identite affichee d'une extremite
+`%defaultroute` sans `leftid` est omise dans `statusall` la ou stroke
+ecrirait sans doute `[%any]` (non mesure). `keyingtries=%forever` est
+borne a trois essais, faute de quoi `ipsec up` ne rendrait jamais la main.
 **Mesure** : `sudo ipsec listalgs` repond `/usr/sbin/ipsec: unknown
 command`, sortie 2.
 **Report** : chacun demande sa brique (inventaire d'algorithmes du
-moteur, magasin de certificats de charon, EAP dans l'IKEv2 du moteur).
+moteur, cle privee et certificat client de charon, methodes EAP du moteur).
 
 ### [identite] `diagnose firewall auth list` ne rend pas la ligne `flag(...)`
 Une vraie machine ecrit `flag(10): auth` ou `flag(30): radius idle` — un
