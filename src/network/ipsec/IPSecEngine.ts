@@ -623,7 +623,7 @@ function multicastSAKey(spi: number, groupAddress: string): string {
 export type IkeConfigVerdict = IkeConfigReply | string | undefined;
 
 export type IkeConfigMethod = (
-  peerIP: string, request: IkeConfigRequest,
+  peerIP: string, request: IkeConfigRequest, negotiated?: CryptoMapEntry | null,
 ) => IkeConfigVerdict | Promise<IkeConfigVerdict>;
 
 const DEFAULT_ISAKMP_POLICIES: readonly ISAKMPPolicy[] = Object.freeze([
@@ -652,6 +652,7 @@ export class IPSecEngine implements IProtocolEngine {
   readonly identityLists = new Map<string, CryptoIdentityList>();
   private readonly mapClientPolicies = new Map<string, MapClientPolicy>();
   private configMethod: IkeConfigMethod | null = null;
+  private readonly negotiatedEntries = new Map<string, CryptoMapEntry>();
   private readonly configRequests = new Map<string, IkeConfigRequest>();
   private readonly configReplies = new Map<string, IkeConfigReply>();
 
@@ -2243,6 +2244,7 @@ export class IPSecEngine implements IProtocolEngine {
       this.router._sendIkeUdp(peerIP, { type: 'isakmp-delete' } satisfies IsakmpDeleteMessage);
     }
     this.cancelNatTKeepalive(peerIP);
+    this.negotiatedEntries.delete(peerIP);
     const ikeSA = this.ikeSADB.get(peerIP);
     if (ikeSA) {
       ikeSA.status = 'MM_NO_STATE';
@@ -4217,7 +4219,7 @@ export class IPSecEngine implements IProtocolEngine {
     const pendingVerdict = configRequest === undefined
       ? undefined
       : this.configMethod
-        ? this.configMethod(srcIp, configRequest)
+        ? this.configMethod(srcIp, configRequest, peerEntry)
         : this.ezvpn.answer(srcIp, offer.identity, configRequest);
     const complete = (configVerdict: IkeConfigReply | string | undefined): void => {
       if (configVerdict !== undefined && typeof configVerdict === 'string') {
@@ -4234,6 +4236,7 @@ export class IPSecEngine implements IProtocolEngine {
         });
         this.installIpsecSALocal(srcIp, sa);
       }
+      if (peerEntry) this.negotiatedEntries.set(srcIp, peerEntry);
 
       const responderSpi = spiHex(randomSPI());
       if (isV2) {
@@ -5432,6 +5435,10 @@ export class IPSecEngine implements IProtocolEngine {
     const iface = this.findInterfaceForPeer(peer);
     const mapName = iface ? this.ifaceCryptoMap.get(iface) : undefined;
     return mapName ? this.mapClientPolicies.get(mapName) ?? null : null;
+  }
+
+  negotiatedEntryFor(peerIP: string): CryptoMapEntry | undefined {
+    return this.negotiatedEntries.get(peerIP);
   }
 
   setConfigMethod(handler: IkeConfigMethod | null): void {
