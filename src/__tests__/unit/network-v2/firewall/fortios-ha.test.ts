@@ -151,10 +151,11 @@ describe('config system ha', () => {
   it('`set hbdev` nommant une interface inconnue est refuse', () => {
     const { a } = laboratoire();
 
-    const sortie = run(a.sh, 'config system ha', 'set hbdev "port99" 50', 'end');
+    const sortie = run(a.sh, 'config system ha', 'set hbdev "port99" 50');
 
-    expect(sortie).toMatch(/entry not found|Command fail/);
-    run(a.sh, 'abort');
+    expect(sortie).toContain("'port99' is not a valid interface");
+    expect(sortie).toContain('Command fail. Return code -651');
+    run(a.sh, 'end');
   });
 
   it('`standalone` est le mode par defaut, et n`elit rien', () => {

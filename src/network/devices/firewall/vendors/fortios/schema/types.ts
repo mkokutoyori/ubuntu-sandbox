@@ -95,6 +95,7 @@ export interface FortiAttributeSpec {
   readonly help: string;
   readonly parts: readonly ArgumentSpec[];
   readonly optionalParts?: number;
+  readonly completesWith?: readonly string[];
   readonly multiValue?: boolean;
   readonly maxLength?: number;
   readonly anyNetmask?: boolean;
@@ -127,6 +128,7 @@ export interface FortiAttributeSpec {
   readonly datasourceReference?: boolean;
   readonly certificateReference?: boolean;
   readonly unknownReferenceLead?: (value: string) => string;
+  readonly referenceExempts?: (value: string) => boolean;
   readonly acceptsValue?: (value: string) => boolean;
   readonly expectedValue?: string;
   readonly valueRefusal?: (

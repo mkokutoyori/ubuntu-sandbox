@@ -35,10 +35,6 @@
     "command": "set search-type bogus",
     "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'search-type'\""
   },
-  "95": {
-    "command": "set interface \"nope\"",
-    "reason": "real: \"command parse error before 'nope'\"; simulator: \"command parse error before 'interface'\""
-  },
   "99": {
     "command": "set server-identity-check bogus",
     "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'server-identity-check'\""

@@ -87,21 +87,21 @@ export const SYSTEM_SNMP_SYSINFO: FortiTableSpec = {
   renderOrder: 80,
   help: 'SNMP system info configuration.',
   attributes: [
+    enable('status', 'Enable/disable SNMP.'),
     choice('engine-id-type', 'Local SNMP engineID type (text/hex/mac).', [
       { keyword: 'text', description: 'Use text engineID.' }, { keyword: 'hex', description: 'Use hex engineID.' },
       { keyword: 'mac', description: 'Use MAC address engineID.' },
     ], 'text'),
     { ...text('engine-id', 'Local SNMP engineID string (maximum 27 characters).'), quoted: true, maxLength: 27 },
-    text('contact-info', 'Contact information.'),
     text('description', 'System description.'),
+    text('contact-info', 'Contact information.'),
     text('location', 'System location.'),
-    enable('status', 'Enable/disable SNMP.'),
+    count('trap-high-cpu-threshold', 'CPU usage when trap is sent.', PERCENT_MIN, PERCENT_MAX, 80),
+    count('trap-low-memory-threshold', 'Memory usage when trap is sent.', PERCENT_MIN, PERCENT_MAX, 80),
+    count('trap-log-full-threshold', 'Log disk usage when trap is sent.', PERCENT_MIN, PERCENT_MAX, 90),
     count('trap-free-memory-threshold', 'Free memory usage when trap is sent.', PERCENT_MIN, PERCENT_MAX, 5),
     count('trap-freeable-memory-threshold', 'Freeable memory usage when trap is sent.',
       PERCENT_MIN, PERCENT_MAX, 60),
-    count('trap-high-cpu-threshold', 'CPU usage when trap is sent.', PERCENT_MIN, PERCENT_MAX, 80),
-    count('trap-log-full-threshold', 'Log disk usage when trap is sent.', PERCENT_MIN, PERCENT_MAX, 90),
-    count('trap-low-memory-threshold', 'Memory usage when trap is sent.', PERCENT_MIN, PERCENT_MAX, 80),
     enable('append-index', 'Enable/disable allowance of appending vdom or interface index in some RFC tables.'),
     enable('non-mgmt-vdom-query', 'Enable/disable allowance of SNMPv3 query from non-management vdoms.'),
   ],
@@ -160,8 +160,11 @@ export const SYSTEM_SNMP_MIB_VIEW: FortiTableSpec = {
   },
 };
 
+const HOST_MASK = '255.255.255.255';
+
 const SNMP_COMMUNITY_HOSTS: FortiTableSpec = {
   path: ['hosts'],
+  getAfter: 'name',
   kind: 'table',
   keyType: 'integer',
   ordered: false,
@@ -188,8 +191,14 @@ const SNMP_COMMUNITY_HOSTS: FortiTableSpec = {
     {
       ...reference('interface', 'Specify outgoing interface to reach server.', ['system interface']),
       availableWhen: (object) => object.effective('interface-select-method')[0] === 'specify',
+      hiddenErrorAt: 'value',
     },
-    addressMask('ip', 'IPv4 address of the SNMP manager (host).', ['0.0.0.0', '0.0.0.0']),
+    {
+      ...addressMask('ip', 'IPv4 address of the SNMP manager (host).', ['0.0.0.0', '0.0.0.0']),
+      optionalParts: 1,
+      completesWith: [HOST_MASK],
+      rejects: rejections.invalidAddressValue('ip'),
+    },
     { ...address('source-ip', 'Source IPv4 address for SNMP traps.', '0.0.0.0'), rejects: rejections.nodeCheckedAddress('source-ip') },
     count('vrf-select', 'VRF ID used for connection to server.', 0, 511, 0),
   ],
@@ -268,6 +277,9 @@ export const SYSTEM_SNMP_COMMUNITY: FortiTableSpec = {
   children: [SNMP_COMMUNITY_HOSTS],
   maxEntries: () => 3,
   onCommit(object, context) {
+    if ((object.effective('name')[0] ?? '') === '') {
+      return "community name can not be empty\nnode_check_object fail! for name is empty.\nAttribute 'name' MUST be set.";
+    }
     context.device.applySnmpCommunity({
       id: object.key,
       name: object.effective('name')[0] ?? '',

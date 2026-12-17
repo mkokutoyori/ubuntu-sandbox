@@ -55,7 +55,7 @@ export class FortiValidator {
       const error = this.checkOne(spec, spec.parts[index], raw[index], raw, object);
       if (error) return KO(error);
     }
-    return OK([...raw]);
+    return OK([...raw, ...(spec.completesWith ?? []).slice(raw.length - minimum)]);
   }
 
   private validateList(
@@ -106,7 +106,7 @@ export class FortiValidator {
     if (attribute.maxLength !== undefined && bare.length > attribute.maxLength) {
       return FortiMessages.tooLong(bare, attribute.maxLength);
     }
-    if (attribute.referenceTo) {
+    if (attribute.referenceTo && attribute.referenceExempts?.(bare) !== true) {
       if (attribute.referenceTo.some(target => this.resolve(target, bare))) return null;
       const lead = attribute.unknownReferenceLead
         ?? (attribute.certificateReference === true ? (name: string) => `Invalid certificate name ${name}` : undefined);

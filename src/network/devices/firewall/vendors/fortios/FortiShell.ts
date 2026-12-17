@@ -4,7 +4,7 @@ import { renderBfdNeighbors, renderIpsecCryptoStats, renderKernelRoutes } from '
 import { ipToUint32 } from '../../../../core/ip';
 import { generateApiKey } from '../../identity/AdminAccounts';
 import { renderTable, FIXED_TABLE } from '../../../shells/cli/TextTable';
-import type { EnumValue } from '../../../../../cli/ArgumentTypes';
+import { quotedContent, type EnumValue } from '../../../../../cli/ArgumentTypes';
 import type { Suggestion, CompletionTrigger } from '../../../../../cli/CompletionEngine';
 import type { FortiGate } from './FortiGate';
 import { FORTIOS_PROFILE } from './FortiProfile';
@@ -764,7 +764,9 @@ export class FortiShell {
       if (!object) return FortiMessages.setOutside(this.nav.currentTable());
       if (tokens[1] === undefined) return FortiMessages.incomplete('an attribute');
 
-      const attribute = object.attribute(tokens[1]);
+      const name = object.attribute(tokens[1]) ? tokens[1] : resolvePrefix(tokens[1],
+        object.availableAttributes().filter(candidate => !candidate.readOnly).map(candidate => candidate.name)).name ?? tokens[1];
+      const attribute = object.attribute(name);
       if (!attribute) {
         return FortiMessages.unknownAttribute(tokens[1], object.spec.path.join(' '));
       }
@@ -774,7 +776,7 @@ export class FortiShell {
       }
       if (!object.isAvailable(attribute)) {
         return FortiMessages.parseError(
-          attribute.hiddenErrorAt === 'value' ? tokens[2] ?? tokens[1] : tokens[1],
+          attribute.hiddenErrorAt === 'value' ? quotedContent(tokens[2] ?? tokens[1]) : tokens[1],
           `\`${tokens[1]}\` does not apply in the current configuration of this object.`);
       }
       if (tokens[0] === 'unset' && tokens.length > 2) return FortiMessages.parseError(tokens[2]);
@@ -782,7 +784,7 @@ export class FortiShell {
         return FortiMessages.notMultiValue(tokens[0], tokens[1]);
       }
       if (tokens[0] === 'unset' && tokens.length > 2) return FortiMessages.parseError(tokens[2]);
-      return this.nav.set(tokens[1], tokens.slice(2));
+      return this.nav.set(name, tokens.slice(2));
     }
 
     const canonical = this.canonicalWords(line);

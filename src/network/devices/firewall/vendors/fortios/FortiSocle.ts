@@ -962,7 +962,7 @@ export class FortiSocle {
           ['set', attribute.name, { name: 'value', type: 'REST', description: attribute.help, optional: true }],
           attribute.help,
           (_session, args) => FortiMessages.parseError(
-            attribute.hiddenErrorAt === 'value' ? (args.value ?? attribute.name).split(/\s+/)[0] : attribute.name,
+            attribute.hiddenErrorAt === 'value' ? unquote((args.value ?? attribute.name).split(/\s+/)[0]) : attribute.name,
             `\`${attribute.name}\` does not apply in the current configuration of this object.`)),
         hidden: true,
       });
@@ -1038,7 +1038,8 @@ export class FortiSocle {
         namesMayContainSpaces: true,
       }];
     }
-    return [...attribute.parts];
+    const completed = attribute.parts.length - (attribute.completesWith?.length ?? 0);
+    return attribute.parts.map((part, index) => (index >= completed ? { ...part, optional: true } : part));
   }
 
   private viewSpecs(): CommandSpec[] {

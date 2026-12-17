@@ -16,6 +16,9 @@ function heartbeatDevices(): FortiAttributeSpec {
       description: 'An interface name, then a priority from 0 to 512.',
     }],
     defaultValue: [],
+    referenceTo: ['system interface'],
+    referenceExempts: (value) => value === '' || /^\d+$/.test(value),
+    unknownReferenceLead: (name) => `'${name}' is not a valid interface`,
   };
 }
 
@@ -25,6 +28,7 @@ export const SYSTEM_HA: FortiTableSpec = {
   scope: 'global',
   accessGroup: 'sysgrp',
   renderOrder: 30,
+  omitDefaultsInShow: true,
   help: 'Configure HA.',
   attributes: [
     { ...text('group-name', 'Cluster group name.'), quoted: true },
@@ -36,8 +40,8 @@ export const SYSTEM_HA: FortiTableSpec = {
     ], 'standalone'),
     { ...text('password', 'Cluster password.'), quoted: true, secret: true },
     heartbeatDevices(),
+    { ...enable('override', 'Enable/disable taking the primary role back.'), showDefault: true },
     count('priority', 'Election priority — the largest wins.', 0, 255, 128),
-    enable('override', 'Enable/disable taking the primary role back.'),
     enable('session-pickup', 'Enable/disable synchronising the session table.'),
     refList('monitor', 'Interfaces whose failure triggers a failover.',
       ['system interface']),
