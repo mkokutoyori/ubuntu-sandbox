@@ -4616,6 +4616,15 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     return this.shell.getPrompt(this);
   }
 
+  beginStartup(): void {
+    this.shell.beginStartup?.(this);
+  }
+
+  async loadStartupConfig(load?: () => Promise<void>): Promise<void> {
+    if (this.shell.loadStartupConfig) return this.shell.loadStartupConfig(this, load);
+    if (load) await load();
+  }
+
   /** Get CLI help for the given input (used by terminal UI for inline ? behavior) */
   cliExecutablePaths(): string[] {
     return (this.shell as unknown as { executablePathsInCurrentMode?: () => string[] })

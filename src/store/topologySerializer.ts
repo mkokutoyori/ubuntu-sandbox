@@ -1464,48 +1464,50 @@ export async function replayVendorConfig(device: Router | Switch, text: string):
   // transition the shell already made on its own.
   const toBase = huawei ? ['return', 'system-view'] : ['end', 'configure terminal'];
 
-  for (const line of enterBase) await device.executeCommand(line);
-  let isBase = true;
+  await device.loadStartupConfig(async () => {
+    for (const line of enterBase) await device.executeCommand(line);
+    let isBase = true;
 
-  const enableInterface = huawei ? 'undo shutdown' : 'no shutdown';
-  let interfaceOpen = false;
-  let interfaceShut = false;
-  const closeInterface = async (): Promise<void> => {
-    if (interfaceOpen && !interfaceShut) await device.executeCommand(enableInterface);
-    interfaceOpen = false;
-    interfaceShut = false;
-  };
+    const enableInterface = huawei ? 'undo shutdown' : 'no shutdown';
+    let interfaceOpen = false;
+    let interfaceShut = false;
+    const closeInterface = async (): Promise<void> => {
+      if (interfaceOpen && !interfaceShut) await device.executeCommand(enableInterface);
+      interfaceOpen = false;
+      interfaceShut = false;
+    };
 
-  let wasIndented = false;
-  for (const raw of text.split('\n')) {
-    const line = raw.trim();
-    if (!line || line.startsWith('Building configuration') || line.startsWith('Current configuration')) continue;
-    if (line === '!' || line === '#') {
-      await closeInterface();
-      if (!isBase) { for (const l of toBase) await device.executeCommand(l); isBase = true; }
-      wasIndented = false;
-      continue;
+    let wasIndented = false;
+    for (const raw of text.split('\n')) {
+      const line = raw.trim();
+      if (!line || line.startsWith('Building configuration') || line.startsWith('Current configuration')) continue;
+      if (line === '!' || line === '#') {
+        await closeInterface();
+        if (!isBase) { for (const l of toBase) await device.executeCommand(l); isBase = true; }
+        wasIndented = false;
+        continue;
+      }
+      const indented = /^\s/.test(raw);
+      if (!indented && wasIndented && !isBase) {
+        await closeInterface();
+        for (const l of toBase) await device.executeCommand(l);
+        isBase = true;
+      }
+      if (!indented) await closeInterface();
+      await device.executeCommand(line);
+      if (!indented) {
+        isBase = false;
+        interfaceOpen = /^interface\s/.test(line);
+      } else if (line === 'shutdown') {
+        interfaceShut = true;
+      }
+      wasIndented = indented;
     }
-    const indented = /^\s/.test(raw);
-    if (!indented && wasIndented && !isBase) {
-      await closeInterface();
-      for (const l of toBase) await device.executeCommand(l);
-      isBase = true;
+    await closeInterface();
+    for (const line of huawei ? ['return'] : ['end']) {
+      await device.executeCommand(line);
     }
-    if (!indented) await closeInterface();
-    await device.executeCommand(line);
-    if (!indented) {
-      isBase = false;
-      interfaceOpen = /^interface\s/.test(line);
-    } else if (line === 'shutdown') {
-      interfaceShut = true;
-    }
-    wasIndented = indented;
-  }
-  await closeInterface();
-  for (const line of huawei ? ['return'] : ['end']) {
-    await device.executeCommand(line);
-  }
+  });
 
   if (wasOff) device.powerOff();
 }
@@ -1561,6 +1563,7 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
 
     idMap.set(devData.id, device);
     deviceInstances.set(device.getId(), device);
+    if (device instanceof Router || device instanceof Switch) device.beginStartup();
   }
 
   const connections: Connection[] = [];
@@ -1735,6 +1738,8 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
     if ((device instanceof Router || device instanceof Switch) && devData.runningConfigText) {
       await replayVendorConfig(device, devData.runningConfigText);
       if (devData.startupConfigText) device._captureStartupConfig(devData.startupConfigText);
+    } else if (device instanceof Router || device instanceof Switch) {
+      await device.loadStartupConfig();
     }
   }
 
