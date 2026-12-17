@@ -139,10 +139,6 @@
     "command": "get",
     "reason": "real: \"name                : zzvip\"; simulator: \"name                : zzvip\""
   },
-  "254": {
-    "command": "edit \"c1\"",
-    "reason": "real: \"new entry 'c1' added\"; simulator: \"\""
-  },
   "324": {
     "command": "exit",
     "reason": "real: \"Connection to 127.0.0.1 closed.\"; simulator: \"\""

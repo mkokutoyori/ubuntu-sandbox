@@ -88,6 +88,7 @@ describe('execute erase-disk', () => {
   it('efface les journaux, les revisions ET la configuration', () => {
     const { fw, sh } = banc();
     sh.execute('execute erase-disk Internal');
+    sh.execute('y');
 
     expect(fw.getLogStore().count()).toBe(0);
     expect(fw.getRevisions().list()).toHaveLength(0);
@@ -97,6 +98,7 @@ describe('execute erase-disk', () => {
   it('`formatlogdisk` GARDE les revisions et la configuration', () => {
     const { fw, sh } = banc();
     sh.execute('execute formatlogdisk');
+    sh.execute('y');
 
     expect(fw.getLogStore().count()).toBe(0);
     expect(fw.getRevisions().list()).toHaveLength(1);
@@ -106,6 +108,7 @@ describe('execute erase-disk', () => {
   it('`factoryreset` GARDE les revisions et les journaux', () => {
     const { fw, sh } = banc();
     sh.execute('execute factoryreset');
+    sh.execute('y');
 
     expect(fw.getRevisions().list()).toHaveLength(1);
     expect(fw.getLogStore().count()).toBeGreaterThan(0);
@@ -118,6 +121,7 @@ describe('execute erase-disk', () => {
     expect(sh.execute('execute log list event')).toContain('elog.1');
 
     sh.execute('execute erase-disk Internal');
+    sh.execute('y');
     expect(sh.execute('execute log list event'))
       .toBe('0 event log file(s) found.');
   });

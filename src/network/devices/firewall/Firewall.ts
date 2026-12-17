@@ -200,7 +200,7 @@ import { Logger } from '../../core/Logger';
 import { Nat64Prefix } from '@/network/nat/nat64/Nat64Prefix';
 import { FirewallNat64 } from './nat/FirewallNat64';
 import { PingOptions } from './diag/PingOptions';
-import { AdminSessionTable } from './mgmt/AdminSessionTable';
+import { AdminSessionTable, type AdminTransport } from './mgmt/AdminSessionTable';
 import { FortiGuardDatabases } from './mgmt/FortiGuardDatabases';
 import { FirewallTraceroute6 } from './diag/FirewallTraceroute6';
 import { ConsoleSettings } from './mgmt/ConsoleSettings';
@@ -3598,14 +3598,22 @@ export class Firewall extends Equipment {
     this.revisions.record({ admin, firmware: `v${this.profile.defaultVersion}`, comment, text });
   }
 
-  onAdminLogout(admin: string): void {
-    const closing = this.adminSessions.list().filter(s => s.username === admin).pop();
+  onConsoleLogin(admin: string): void {
+    this.adminSessions.open({
+      username: admin, type: 'CLI', transport: 'console', remote: { ip: '', port: 0 },
+      vdom: this.getAccessMatrix().getAdmin(admin)?.vdoms[0] ?? this.managementVdom(),
+    });
+  }
+
+  onAdminLogout(admin: string, transport?: AdminTransport): void {
+    const closing = this.adminSessions.list()
+      .filter(s => s.username === admin && (transport === undefined || s.transport === transport)).pop();
     if (closing) {
       this.logAdminAccess('logout', {
         username: admin, transport: closing.transport, local: closing.local, remote: closing.remote,
       });
+      this.adminSessions.close(closing.index);
     }
-    this.adminSessions.closeNewestOf(admin);
     if (!this.revisionOnLogout) return;
     const text = this.configSnapshot?.();
     if (text === undefined) return;

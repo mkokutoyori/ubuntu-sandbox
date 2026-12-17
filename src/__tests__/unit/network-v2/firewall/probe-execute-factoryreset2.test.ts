@@ -91,6 +91,7 @@ describe('execute factoryreset2', () => {
   it('garde l\'adresse de l\'interface, et remet le reste a zero', () => {
     const { sh } = banc();
     sh.execute('execute factoryreset2');
+    sh.execute('y');
     expect(sh.execute('show system interface port1'))
       .toContain('set ip 10.0.0.1 255.255.255.0');
     expect(sh.execute('show firewall address')).not.toContain('LAN');
@@ -99,6 +100,7 @@ describe('execute factoryreset2', () => {
   it('garde la route statique, et remet le reste a zero', () => {
     const { sh } = banc();
     sh.execute('execute factoryreset2');
+    sh.execute('y');
     const routes = sh.execute('show router static');
     expect(routes).toContain('set gateway 10.0.0.254');
     expect(routes).toContain('set device "port1"');
@@ -108,6 +110,7 @@ describe('execute factoryreset2', () => {
   it('TEMOIN : `factoryreset` EFFACE la meme adresse', () => {
     const { sh } = banc();
     sh.execute('execute factoryreset');
+    sh.execute('y');
     expect(sh.execute('show system interface port1'))
       .not.toContain('set ip 10.0.0.1 255.255.255.0');
   });
@@ -116,12 +119,14 @@ describe('execute factoryreset2', () => {
     const { sh } = banc();
     expect(sh.execute('get system status')).toContain('Hostname: PERSO');
     sh.execute('execute factoryreset2');
+    sh.execute('y');
     expect(sh.execute('get system status')).not.toContain('Hostname: PERSO');
   });
 
   it('efface les objets d\'adresse', () => {
     const { sh } = banc();
     sh.execute('execute factoryreset2');
+    sh.execute('y');
     expect(sh.execute('show firewall address')).not.toContain('LAN');
   });
 
@@ -129,6 +134,7 @@ describe('execute factoryreset2', () => {
     const { fw, sh } = banc();
     expect(fw.getPolicyStore().ordered().filter(r => !r.implicit)).toHaveLength(1);
     sh.execute('execute factoryreset2');
+    sh.execute('y');
     expect(fw.getPolicyStore().ordered().filter(r => !r.implicit)).toHaveLength(0);
   });
 
@@ -159,6 +165,7 @@ describe('execute factoryreset2', () => {
     expect(fw.vdomNames()).toContain('CLIENT');
 
     sh.execute('execute factoryreset2');
+    sh.execute('y');
     expect(fw.vdomNames()).toContain('CLIENT');
     expect(sh.execute('get system status')).not.toContain('Hostname: PERSO');
   });

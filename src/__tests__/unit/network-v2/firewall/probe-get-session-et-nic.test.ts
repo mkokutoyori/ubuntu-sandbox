@@ -48,6 +48,11 @@
  *   - « une branche de configuration garde son texte » passe des deux
  *     cotes et le doit : il garde que la description des vues n'a pas
  *     debordé sur ce que le repli sert correctement.
+ *
+ * Revu sur la capture d'un vrai FortiOS 7.6.2 build3462 (corpus syntax2, 158 et 159), qui prime sur la reference 6.0.4 : la phrase
+ * est « The total number of IPv4 sessions for the current VDOM: n » et ne compte que les sessions IPv4, et la liste est alignee en
+ * colonnes fixes (`%-7s %-6s %-16s %-16s %-16s %s`, une valeur plus longue deborde d'un espace). Les cas decoupent donc sur les
+ * blancs et attendent ces textes.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { FortiGate } from '@/network/devices/firewall/vendors/fortios/FortiGate';
@@ -121,10 +126,9 @@ describe('get system session', () => {
     const { sh } = await laboratoire();
 
     expect(sh.execute('get system session status'))
-      .toBe('The total number of sessions for the current VDOM: 0');
+      .toBe('The total number of IPv4 sessions for the current VDOM: 0');
     expect(sh.execute('get system session list'))
-      .toBe('PROTO     EXPIRE  SOURCE         SOURCE-NAT'
-        + '   DESTINATION    DESTINATION-NAT');
+      .toBe('PROTO   EXPIRE SOURCE           SOURCE-NAT       DESTINATION      DESTINATION-NAT');
   });
 
   it('compte les sessions reellement ouvertes', async () => {
@@ -133,7 +137,7 @@ describe('get system session', () => {
     await runOn(a, 'ping -c 1 10.2.2.10');
 
     expect(sh.execute('get system session status'))
-      .toBe('The total number of sessions for the current VDOM: 2');
+      .toBe('The total number of IPv4 sessions for the current VDOM: 2');
   });
 
   it('rend une ligne par session, en six colonnes', async () => {
@@ -142,7 +146,7 @@ describe('get system session', () => {
 
     const lignes = sh.execute('get system session list').split('\n');
     expect(lignes).toHaveLength(2);
-    expect(lignes[1].split(' ')).toHaveLength(6);
+    expect(lignes[1].split(/\s+/)).toHaveLength(6);
   });
 
   it('nomme le protocole et rend la traduction de source', async () => {
@@ -150,7 +154,7 @@ describe('get system session', () => {
     await runOn(a, 'ping -c 1 10.2.2.10');
 
     const [proto, , source, sourceNat, destination, destinationNat] =
-      sh.execute('get system session list').split('\n')[1].split(' ');
+      sh.execute('get system session list').split('\n')[1].split(/\s+/);
     expect(proto).toBe('icmp');
     expect(source).toBe('10.1.1.10:1');
     expect(sourceNat).toBe('10.2.2.1:1');
@@ -163,7 +167,7 @@ describe('get system session', () => {
     run(sh, 'config firewall policy', 'edit 1', 'set nat disable', 'next', 'end');
     await runOn(a, 'ping -c 1 10.2.2.10');
 
-    const colonnes = sh.execute('get system session list').split('\n')[1].split(' ');
+    const colonnes = sh.execute('get system session list').split('\n')[1].split(/\s+/);
     expect(colonnes[3]).toBe('-');
     expect(colonnes[5]).toBe('-');
   });
