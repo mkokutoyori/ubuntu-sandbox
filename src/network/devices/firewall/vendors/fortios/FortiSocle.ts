@@ -897,8 +897,8 @@ export class FortiSocle {
     const out: CommandSpec[] = [
       this.withArgument('edit', ['edit', { ...keyArgument, alternatives: keys }],
         'Add/edit a table value.', (_s, args) => this.deps.nav.edit(args.key)),
-      this.withArgument('delete', ['delete', { ...keyArgument, alternatives: keys }],
-        'Delete a table value.', (_s, args) => this.deps.nav.delete(args.key)),
+      ...(verbs?.delete === false ? [] : [this.withArgument('delete', ['delete', { ...keyArgument, alternatives: keys }],
+        'Delete a table value.', (_s, args) => this.deps.nav.delete(args.key))]),
       this.plain('purge', ['purge'], 'Purge all the table entries.',
         () => this.deps.nav.purge()),
       this.plain('end', ['end'], 'End and save.', () => this.deps.nav.end()),

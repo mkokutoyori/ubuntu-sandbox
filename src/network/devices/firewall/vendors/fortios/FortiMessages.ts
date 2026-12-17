@@ -300,7 +300,7 @@ export const FortiMessages = {
   },
 
   endRefused(refusal: string): string {
-    const code = /\n@end (-\d+)/.exec(refusal)?.[1] ?? '-56';
+    const code = /\n@end (-\d+)/.exec(refusal)?.[1] ?? /operator error, (-?\d+)/.exec(refusal)?.[1] ?? '-56';
     return fail(`${refusal.replace(END_CODE_MARKER, '')}\n${commandFailCode(Number(code))}`);
   },
 

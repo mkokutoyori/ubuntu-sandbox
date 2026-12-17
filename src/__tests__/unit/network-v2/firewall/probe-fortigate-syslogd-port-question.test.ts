@@ -4,6 +4,9 @@
  * "Do you want to continue? (y/n)". Any answer but y puts the port back ("Port set to 514") and the object is left; the box read
  * the next line of the capture (`config log fortianalyzer setting`) as that answer, so the four lines after it ran at the top
  * level ("Unknown action 0"). y keeps the port.
+ * Revised: the first version also asked during the replay of a saved configuration (Import button, `replayConfig`), so the line
+ * after `end` was read as the answer and the port went back to 514; a configuration restore answers no question, and the replay
+ * now plays its lines as the batch does. The reopen case fell on the first version (git stash on src/network, 1 of 1).
  * Hints are off, as in the differential harness.
  * Before the change 3 of 4 cases fell (git stash). The witness passes either way: port 514 leaves without a question.
  */
@@ -11,6 +14,8 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { FortiGate } from '@/network/devices/firewall/vendors/fortios/FortiGate';
 import { FortiShell } from '@/network/devices/firewall/vendors/fortios/FortiShell';
 import { setHintsEnabled } from '@/network/devices/firewall/vendors/fortios/FortiMessages';
+import { exportTopology, importTopology } from '@/store/topologySerializer';
+import type { Equipment } from '@/network/equipment/Equipment';
 
 beforeEach(() => { setHintsEnabled(false); });
 afterEach(() => { setHintsEnabled(true); });
@@ -49,6 +54,20 @@ describe('config log syslogd setting: a UDP port other than 514', () => {
     expect(answers[5]).toBe('');
     expect(answers[6]).toMatch(/^port\s+: 1514$/m);
     expect(fw.getSyslogAgent().listServers().some(server => server.port === 1514)).toBe(true);
+  });
+
+  it('a saved lab reopens with its port: the replay of the configuration answers no question', async () => {
+    const fw = new FortiGate('firewall-fortinet', 'FGT', 0, 0);
+    for (const line of [...collector('1514'), 'end', 'y', 'config system global', 'set hostname "FGT-LAB"', 'end']) {
+      await fw.executeCommand(line);
+    }
+    const saved = JSON.parse(JSON.stringify(exportTopology('lab', new Map<string, Equipment>([[fw.getId(), fw as Equipment]]), [])));
+    const imported = await importTopology(saved);
+    expect(imported.warnings).toEqual([]);
+    const reopened = [...imported.deviceInstances.values()][0] as FortiGate;
+    expect(reopened.getSyslogAgent().listServers().some(server => server.port === 1514)).toBe(true);
+    expect(await reopened.executeCommand('get system global')).toMatch(/^hostname\s+: FGT-LAB$/m);
+    expect(reopened.getPrompt()).toBe('FGT-LAB # ');
   });
 
   it('witness: port 514 leaves without a question', () => {

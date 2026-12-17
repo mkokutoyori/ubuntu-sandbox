@@ -142,9 +142,13 @@ export interface FortiSetAdjustment {
   readonly values: readonly string[];
 }
 
+export interface FortiLeaveRefusal {
+  readonly refusal: string;
+}
+
 export interface FortiLeaveQuestion {
   readonly lines: readonly string[];
-  readonly otherwise: FortiSetAdjustment;
+  readonly otherwise: FortiSetAdjustment | FortiLeaveRefusal;
 }
 
 export type { LldpSetting, LldpVdomSetting } from '../../../l2/LldpIntent';
@@ -1010,7 +1014,7 @@ export interface FortiTableSpec {
   readonly keyName?: string;
   readonly quotedKey?: boolean;
   readonly ordered?: boolean;
-  readonly verbs?: { readonly clone: boolean; readonly rename: boolean; readonly move: boolean };
+  readonly verbs?: { readonly clone?: boolean; readonly rename?: boolean; readonly move?: boolean; readonly delete?: boolean };
   readonly scope: FortiScope;
   readonly accessGroup: FortiAccessGroup;
   readonly help: string;
