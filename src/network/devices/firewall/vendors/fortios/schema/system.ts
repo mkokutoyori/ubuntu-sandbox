@@ -901,7 +901,7 @@ export const SYSTEM_ZONE: FortiTableSpec = {
   ],
   onCommit(object, context) {
     for (const iface of object.effective('interface')) {
-      const refusal = context.device.refuseBoundInterface(iface, 'system.zone');
+      const refusal = context.device.refuseBoundInterface(iface, ['system.zone', 'system.link-monitor']);
       if (refusal) return refusal;
     }
     context.device.applyZone(object.key, object.effective('interface'),
@@ -1334,6 +1334,7 @@ const SYSTEM_DHCP_SERVER_UNORDERED: FortiTableSpec = {
     },
   ],
   onCommit(object, context) {
+    if ((object.effective('interface')[0] ?? '') === '') return "Attribute 'interface' MUST be set.";
     if ((object.effective('netmask')[0] ?? '0.0.0.0') === '0.0.0.0') return 'Netmask cannot be 0.0.0.0.\nobject check operator error, -56, discard the setting';
     if (context.device.interfaceIsDhcpClient(object.effective('interface')[0] ?? '')) return 'Regular(Ethernet) DHCP servers cannot be created on interfaces that do not have a static IP address.\nobject set operator error, -236 discard the setting';
     return context.device.applyDhcpScope({

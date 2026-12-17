@@ -503,7 +503,7 @@ export interface FortiCommitDevice {
   applyFragmentMemoryThreshold(megabytes: number): void;
   refusePasswordReuse(admin: string, secret: string): string | null;
   refuseReuseLimit(limit: number): string | null;
-  refuseBoundInterface(iface: string, excludingTable: string): string | null;
+  refuseBoundInterface(iface: string, excludingTables: readonly string[]): string | null;
   applyIpv6Address(iface: string, address: string, prefixLength: number): boolean;
   applyIpv6AllowAccess(iface: string, services: readonly string[]): void;
   applyIpv6StaticRoute(route: {

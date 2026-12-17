@@ -7,10 +7,6 @@
     "command": "set admintimeout-override bogus",
     "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'admintimeout-override'\""
   },
-  "20": {
-    "command": "show",
-    "reason": "real: \"config system accprofile\"; simulator: \"config system accprofile\""
-  },
   "48": {
     "command": "set interface \"port2\"",
     "reason": "real: \"entry not found in datasource\"; simulator: \"\""
@@ -70,14 +66,6 @@
   "131": {
     "command": "get",
     "reason": "real: \"name                : lm1\"; simulator: \"name                : lm1\""
-  },
-  "156": {
-    "command": "next",
-    "reason": "real: \"\"; simulator: \"entry not found in datasource\""
-  },
-  "157": {
-    "command": "delete \"Z1\"",
-    "reason": "real: \"\"; simulator: \"delete table entry Z1 unset oper error ret=-3\""
   },
   "197": {
     "command": "set allow-remove-admin-session bogus",
