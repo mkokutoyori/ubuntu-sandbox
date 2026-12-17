@@ -453,6 +453,8 @@ describe('Partie 7 — les scénarios de diagnostic', () => {
 describe('Partie 8 — EEM agit sur les logs', () => {
   it('exemple 1 : un applet déclenché par un motif syslog ÉCRIT son alerte', async () => {
     const r = await routeur();
+    const pc = new LinuxPC('linux-pc', 'PC0');
+    new Cable('l0').connect(r.getPort('GigabitEthernet0/0')!, [...pc.getPorts().values()][0]);
     await config(r, 'logging buffered 64000 debugging',
       'interface GigabitEthernet0/0', 'no shutdown');
     await config(r, 'event manager applet IF_DOWN',

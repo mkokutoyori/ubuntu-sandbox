@@ -425,7 +425,7 @@ describe('partie 6 : le collecteur central recoit vraiment', () => {
     for (const c of ['enable', 'configure terminal', 'interface GigabitEthernet0/0',
       'ip address 192.168.100.1 255.255.255.0', 'no shutdown', 'exit',
       'logging host 192.168.100.50', 'logging trap informational',
-      'logging facility local7', 'hostname R1-PROD', 'end']) {
+      'logging facility local7', 'logging origin-id hostname', 'hostname R1-PROD', 'end']) {
       await r.executeCommand(c);
     }
     await new Promise((x) => setTimeout(x, 60));

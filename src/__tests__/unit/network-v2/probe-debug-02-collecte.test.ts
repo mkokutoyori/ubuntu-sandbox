@@ -177,6 +177,10 @@ describe('Scénario 14 — enregistrement dans le tampon mémoire', () => {
     const r = new CiscoRouter('R1', 0, 0);
     r.powerOn();
     const [g0, g1] = r.getPortNames();
+    for (const [index, port] of [g0, g1].entries()) {
+      const pc = new LinuxPC('linux-pc', `PC${index}`, 0, 0);
+      new Cable(`l${index}`).connect(r.getPort(port)!, [...pc.getPorts().values()][0]);
+    }
     for (const c of [
       'enable', 'configure terminal',
       'logging buffered 64000 debugging',

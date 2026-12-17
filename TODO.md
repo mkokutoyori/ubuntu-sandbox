@@ -1487,6 +1487,18 @@ repondrait, qui n'existe pas — il repond sur le port qui a recu.
 derriere le sous-arbre, n'est pas modelise ; une entree en porte un est
 refusee plutot que rangee sans etre lue.
 
+### [syslog] la creation d'une loopback IOS n'ecrit pas sa ligne `%LINEPROTO`
+Un IOS reel ecrit `%LINEPROTO-5-UPDOWN: Line protocol on Interface
+Loopback0, changed state to up` quand `interface Loopback0` cree
+l'interface. Le simulateur cree le port sans rien journaliser ; seules
+les transitions suivantes (`shutdown`, `no shutdown`) le sont.
+**Mesure** : `interface Loopback0` puis `show logging | include Loopback0`
+ne rend rien.
+**Pourquoi ce n'est pas ferme** : aucune capture accessible ne donne
+l'ordre de cette ligne par rapport a `%SYS-5-CONFIG_I` ni si `%LINK-3`
+la precede ; l'ecrire de memoire serait le guess que la regle 8
+interdit. A fermer avec une capture d'un IOS 15.
+
 ---
 
 ## Couche transport (BRD TCP/IP)

@@ -49,6 +49,10 @@ export interface SyslogHost {
  */
 const RECONNEXION_MS = 60_000;
 
+export interface IosRemoteFormat {
+  readonly originId: { readonly mode: 'hostname' | 'ip' | 'ipv6' | 'string'; readonly text?: string } | null;
+}
+
 /** Une connexion TCP vers un collecteur, et ce qui attend qu'elle s'ouvre. */
 interface TcpLien {
   socket: { send(data: unknown): void; close(): void; readonly state: string } | null;
@@ -222,6 +226,9 @@ export class SyslogAgent {
             tag: e.payload.tag,
             mnemonic: e.payload.mnemonic,
             message: e.payload.message,
+            rendered: e.payload.rendered,
+            syslogCounter: e.payload.syslogCounter,
+            discardedFor: e.payload.discardedFor,
           });
         },
       ));
@@ -232,6 +239,7 @@ export class SyslogAgent {
   private onLoggingEntry(p: {
     deviceId: string; severity: SyslogSeverityName; tag: string;
     mnemonic?: string; message: string;
+    rendered?: string; syslogCounter?: number; discardedFor?: readonly string[];
   }): void {
     if (!this.config.enabled) return;
     if (this.config.servers.size === 0) return;
@@ -243,8 +251,32 @@ export class SyslogAgent {
         this.dropped(s.ip, 'threshold');
         continue;
       }
-      this.deliver(s, p.severity, tag, p.message);
+      if (p.discardedFor?.includes(s.ip)) continue;
+      const iosLine = this.iosFormat !== null && p.rendered !== undefined
+        ? `<${SYSLOG_FACILITY[s.facility] * 8 + SYSLOG_SEVERITY[p.severity]}>`
+          + `${p.syslogCounter === undefined ? '' : `${p.syslogCounter}: `}${this.iosOrigin(s.ip)}${p.rendered}`
+        : undefined;
+      this.deliver(s, p.severity, tag, p.message, iosLine);
     }
+  }
+
+  private iosFormat: IosRemoteFormat | null = null;
+
+  setIosRemoteFormat(format: IosRemoteFormat | null): void { this.iosFormat = format; }
+
+  private iosOrigin(serverIp: string): string {
+    const origin = this.iosFormat?.originId ?? null;
+    if (origin === null) return '';
+    if (origin.mode === 'hostname') return `${this.host.getHostname()}: `;
+    if (origin.mode === 'string') return `${(origin.text ?? '').replace(/^"(.*)"$/, '$1')}: `;
+    const egress = this.resolveEgress(serverIp);
+    if (origin.mode === 'ip') {
+      const address = egress ? this.sourceIpFor(egress.port) : this.configuredSourceIp();
+      return address === null ? '' : `${address}: `;
+    }
+    const sourcePort = this.config.sourceInterface ? this.host.getPort(this.config.sourceInterface) : egress?.port;
+    const ipv6 = sourcePort?.getIPv6Addresses().find((entry) => entry.origin !== 'link-local')?.address ?? null;
+    return ipv6 === null ? '' : `${ipv6}: `;
   }
 
   /**
