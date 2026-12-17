@@ -173,9 +173,21 @@ export const VPN_PHASE1_INTERFACE: FortiTableSpec = {
       availableWhen: (view) => view.effective('xauthtype')[0] === 'client',
     },
     {
+      ...enable('eap', 'Enable/disable IKEv2 EAP authentication.'),
+      availableWhen: (view) => !speaksIkev1(view),
+    },
+    {
+      ...choice('eap-identity', 'IKEv2 EAP peer identity type.', [
+        { keyword: 'use-id-payload', description: 'Use IKEv2 IDi payload to resolve peer identity.' },
+        { keyword: 'send-request', description: 'Use EAP identity request to resolve peer identity.' },
+      ], 'use-id-payload'),
+      availableWhen: (view) => !speaksIkev1(view) && view.effective('eap')[0] === 'enable',
+    },
+    {
       ...reference('authusrgrp', 'Authentication user group.', ['user group']),
-      availableWhen: (view) => view.effective('type')[0] === 'dynamic' && speaksIkev1(view)
-        && XAUTH_SERVER_TYPES.includes(view.effective('xauthtype')[0] ?? 'disable'),
+      availableWhen: (view) => (view.effective('type')[0] === 'dynamic' && speaksIkev1(view)
+        && XAUTH_SERVER_TYPES.includes(view.effective('xauthtype')[0] ?? 'disable'))
+        || (!speaksIkev1(view) && view.effective('eap')[0] === 'enable'),
     },
     {
       ...address('ipv4-start-ip', 'First address of the client pool.'),
@@ -259,6 +271,8 @@ export const VPN_PHASE1_INTERFACE: FortiTableSpec = {
       poolNetmask: object.effective('ipv4-netmask')[0] || undefined,
       splitInclude: object.effective('ipv4-split-include')[0] || undefined,
       xauthType: object.effective('xauthtype')[0] ?? 'disable',
+      eap: object.effective('eap')[0] === 'enable',
+      eapIdentity: object.effective('eap-identity')[0] === 'send-request' ? 'send-request' : 'use-id-payload',
       authUser: object.effective('authusr')[0] || undefined,
       authPassword: object.effective('authpasswd')[0] || undefined,
       dnsServers: [

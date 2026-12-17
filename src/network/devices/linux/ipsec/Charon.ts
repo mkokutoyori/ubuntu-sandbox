@@ -3,6 +3,7 @@ import type { IPv4Packet, UDPPacket } from '../../../core/types';
 import type { IEventBus } from '@/events/EventBus';
 import { simulationNowMs } from '@/network/core/SystemClock';
 import { IPSecEngine } from '../../../ipsec/IPSecEngine';
+import { ipsecEngineHostFor } from '../../../ipsec/IpsecEngineHost';
 import type { CryptoMapEntry, IPSec_SA } from '../../../ipsec/IPSecTypes';
 import { sameIpsecTransforms } from '../../../ipsec/transforms';
 import { RouterHostsTable } from '../../router/dns/RouterHostsTable';
@@ -778,22 +779,16 @@ export class Charon {
 
   private engineHost(): ConstructorParameters<typeof IPSecEngine>[0] {
     const host = this.host;
-    const hostsTable = new RouterHostsTable();
-    return {
+    return ipsecEngineHostFor({
       id: host.id,
       name: host.name,
-      getName: () => host.name,
-      _getHostnameInternal: () => host.hostname(),
-      _getHostsTable: () => hostsTable,
-      _sendIkeUdp: (destIp: string, payload: unknown) => host.sendUdp(new IPAddress(destIp), UDP_PORT_IKE, payload),
-      _sendNatTKeepalive: (destIp: string) => host.sendUdp(new IPAddress(destIp), UDP_PORT_IKE_NAT_T,
-        { type: 'nat-t-keepalive', bytes: new Uint8Array([0xff]) }),
-      _ipsecLocalIp: (iface: string) => host.interfaceAddress(iface)?.toString() ?? null,
-      _ipsecLocalIps: () => host.localAddresses().map(address => address.toString()),
-      _ipsecInterfaceDown: (iface: string) => host.interfaceDown(iface),
-      _ipsecEgressInterfaceFor: (peerIp: string) => host.egressFor(new IPAddress(peerIp))?.interfaceName,
-      _ipsecInterfaceMtu: (iface: string) => host.interfaceMtu(iface),
-      _ikeRsaProvider: () => null,
-    };
+      hostname: () => host.hostname(),
+      localAddresses: () => host.localAddresses(),
+      interfaceAddress: (iface) => host.interfaceAddress(iface),
+      interfaceDown: (iface) => host.interfaceDown(iface),
+      interfaceMtu: (iface) => host.interfaceMtu(iface),
+      egressInterfaceFor: (destination) => host.egressFor(destination)?.interfaceName,
+      sendUdp: (destination, port, payload) => host.sendUdp(destination, port, payload),
+    });
   }
 }

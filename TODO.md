@@ -2353,34 +2353,49 @@ reponse et que la table du commutateur se corrige alors. L'ARP gratuit
 change le DELAI, pas l'issue — et un delai n'est observable que sous une
 horloge que les laboratoires de grappe n'avancent pas aujourd'hui.
 
-### [windows] le client VPN integre ne se connecte pas encore : pas d'EAP dans IKEv2, pas de `rasdial`
-Etape A fermee le 2026-12-16 (carnet unique `devices/windows/vpnPhonebook.ts`,
-applets VpnClient conformes a learn.microsoft.com, sonde
-`probe-windows-vpnclient-cmdlets-follow-the-documentation`). Reste :
-(B) EAP dans IKE_AUTH du moteur (RFC 7296 §2.16) en reutilisant
-`radius/eaptls/PeapMsChapV2InnerAuth` (serveur et pair EAP-MSCHAPv2 deja
-ecrits) et cote FortiGate `set eap enable` / `eap-identity` (mesures sur
-fg2, voir l'entree phase1-interface), le FortiGate s'authentifiant par
-certificat comme Windows l'exige ; (C) `rasdial` qui lit le meme carnet,
-negocie sur le fil, installe l'adresse virtuelle, les routes
-(`-SplitTunneling`, `Add-VpnConnectionRoute`) et le DNS, passe
-`ConnectionStatus` a `Connected`, avec une sonde qui compte les trames.
-`network/ipsec/RemoteAccessVpnClient.ts` (routes posees sans negociation)
-n'est plus branche sur Windows ; ses calculs de routes split/full serviront
-a C ou il sera supprime avec ses deux scenarios.
-Sources reunies : pages VpnClient ; `rasdial` (archive Windows Server
-2012) ; catalogue des erreurs RAS (`windows/win32/rras/routing-and-remote-
-access-error-codes`) ; transcriptions reelles de `rasdial` (Microsoft Q&A
-2431043 : `Connecting to X...`, `Verifying username and password...`,
-`Registering your computer on the network...`, `Successfully connected to
-X.`, `Command completed successfully.` ; Q&A 123093 : `...Access is
-denied.`). Non atteints, donc non reproduits mot pour mot : le libelle
-propre du fournisseur CIM pour un profil absent ou un doublon (le
-simulateur rend le texte RAS 623 et le texte systeme 183), l'invite de
-confirmation de `Remove-VpnConnection` sans `-Force` et celle
-d'`-L2tpPsk` sans `-Force` (le simulateur, non interactif, refuse comme ses
-autres applets a confirmer), la ligne d'echec `Remote Access error 691 -
-...` de `rasdial` et sa sortie sans argument.
+### [windows] client VPN integre : ce que `rasdial` ne compose pas encore, et ses textes non sources
+Etapes A, B et C fermees le 2026-12-17 : `rasdial` compose IKEv2 avec
+EAP-MSCHAPv2 sur le fil (moteur `ipsec/IPSecEngine.ts`, `windows/ras/`),
+le FortiGate repond `set eap enable` avec certificat, sonde
+`probe-windows-rasdial-ikev2-eap-fortigate`. Reste ouvert :
+- tunnels `Pptp`, `L2tp`, `Sstp` (et le repli d'`Automatic` au-dela
+  d'IKEv2) : `rasdial` refuse en nommant le type ; il manque le transport
+  (GRE + PPP, L2TP/IPsec, SSTP sur TLS) ;
+- `MachineCertificate` et un EAP autre que MSCHAPv2 (EAP-TLS, PEAP decrits
+  par `-EapConfigXmlStream`) : refuses en le nommant ;
+- `rasdial` sans argument, mot de passe `*`, `/callback`, `/phonebook`,
+  `/prefixsuffix` : refuses (« this simulator does not implement ... ») ;
+- Windows exige l'EKU Server Authentication sur le certificat du serveur :
+  non verifiee (la chaine et le nom le sont) ;
+- l'adaptateur PPP est rendu par `ipconfig` (bloc de la doc Azure P2S) mais
+  Get-NetAdapter, `route print` et `netsh` le montrent comme une carte
+  ordinaire : leur rendu d'un adaptateur PPP n'est pas source ;
+- pas de metrique d'interface dans la table de routage : la route par
+  defaut du VPN est placee devant celle de la carte, a metrique egale (0) ;
+- en tunnel partage, Windows ajoute aussi la route de classe de l'adresse
+  attribuee (sauf `DisableClassBasedDefaultRoute`) : non modelisee, seules
+  les routes du profil (`Add-VpnConnectionRoute`) passent par le tunnel.
+Textes non atteints, donc choisis et nommes ici : la sortie de `rasdial`
+sans argument ; les lignes d'aide qui suivent `Remote Access error n - ...`
+(la capture allemande montre « Weitere Hilfe zu diesem Fehler ... hh
+netcfg.chm » ; le simulateur s'arrete a la ligne d'erreur, dont la forme
+anglaise vient des forums) ; la sortie de `/disconnect` (le simulateur rend
+`Command completed successfully.`) et d'un `/disconnect` sans connexion
+(refuse) ; la passerelle de l'adaptateur PPP en tunnel complet (vide, comme
+le tunnel partage de la doc Azure) ; les propositions ESP par defaut de
+Windows (le simulateur reprend DES3/SHA1 de la phase IKE, sans PFS) ;
+l'erreur quand le serveur ne donne pas d'adresse (13868) ou quand aucune
+route ne mene au serveur (809) ; le libelle propre du fournisseur CIM pour
+un profil absent ou un doublon (texte RAS 623 et texte systeme 183) et les
+invites de confirmation sans `-Force` (refus non interactif).
+
+### [linux] le corpus coreutils fige une date : `date +%Y%m%d%q` rougit chaque jour
+Mesure le 2026-12-17 : `probe-linux-coreutils-differential` echoue sur la
+ligne 160 (`date +%Y%m%d%q`), sur la base comme avec ce changement. La
+capture `ubuntu-24.04-coreutils-capture.json` a ete prise le 2026-12-11
+(`202612114`) et le simulateur rend la date du jour (`202612174`). La
+rejouer exige soit l'horloge simulee calee sur la date de la capture, soit
+une sortie comparee sans la date ; non ferme ici (hors du client VPN).
 
 ### [ipsec] AH ne porte aucun ICV : l'integrite qu'il annonce n'est pas verifiee
 Lu dans le moteur le 2026-12-16 (`ipsec/IPSecEngine.ts`, `core/types.ts`) :

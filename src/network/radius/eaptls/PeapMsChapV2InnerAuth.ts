@@ -37,27 +37,37 @@ export class PeapMsChapV2InnerAuthServer implements InnerAuthServer {
   private authChallenge: Uint8Array | null = null;
   private state: 'identity' | 'challenge' | 'success' | 'failure' = 'identity';
 
-  constructor(private readonly lookupUser: (username: string) => RadiusUser | undefined) {}
+  constructor(
+    private readonly lookupUser: (username: string) => RadiusUser | undefined,
+    private readonly serverName: string = SERVER_NAME,
+    private readonly knownIdentity?: string,
+  ) {}
 
   authenticatedUser(): string | null { return this.state === 'success' ? this.username : null; }
 
   start(): Uint8Array {
+    if (this.knownIdentity !== undefined) return this.challenge(this.knownIdentity, this.identifier);
     return encodeEapPacket({ type: 'eap', code: 'request', identifier: this.identifier, eapType: 'identity', payload: '' });
+  }
+
+  private challenge(username: string, identifier: number): Uint8Array {
+    this.username = username;
+    this.authChallenge = hexToBytes(randomOpaqueToken(16));
+    this.identifier = identifier & 0xff;
+    this.state = 'challenge';
+    const name = utf8ToBytes(this.serverName);
+    const body = new Uint8Array(1 + 16 + name.length);
+    body[0] = 16;
+    body.set(this.authChallenge, 1);
+    body.set(name, 17);
+    return encodeEapPacket(request(this.identifier, frame(OP_CHALLENGE, this.mschapId, body)));
   }
 
   handle(incoming: Uint8Array): { next: Uint8Array | null; result: 'accept' | 'reject' | null } {
     const eap = decodeEapPacket(incoming);
     if (!eap) return { next: null, result: 'reject' };
     if (this.state === 'identity' && eap.eapType === 'identity') {
-      this.username = eap.payload ?? '';
-      this.authChallenge = hexToBytes(randomOpaqueToken(16));
-      this.identifier = (eap.identifier + 1) & 0xff;
-      this.state = 'challenge';
-      const body = new Uint8Array(1 + 16 + SERVER_NAME.length);
-      body[0] = 16;
-      body.set(this.authChallenge, 1);
-      body.set(utf8ToBytes(SERVER_NAME), 17);
-      return { next: encodeEapPacket(request(this.identifier, frame(OP_CHALLENGE, this.mschapId, body))), result: null };
+      return { next: this.challenge(eap.payload ?? '', eap.identifier + 1), result: null };
     }
     const framed = eap.eapType === 'mschapv2' ? parts(eap.mschapv2Data ?? '') : null;
     if (framed === null) return { next: null, result: 'reject' };

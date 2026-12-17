@@ -801,6 +801,8 @@ export interface FortiPhase1Patch {
   readonly poolNetmask?: string;
   readonly splitInclude?: string;
   readonly xauthType?: string;
+  readonly eap?: boolean;
+  readonly eapIdentity?: 'use-id-payload' | 'send-request';
   readonly authUser?: string;
   readonly authPassword?: string;
   readonly dnsServers?: readonly string[];

@@ -12,7 +12,8 @@
  *
  * Revised: the Windows half is removed. It drove `Connect-VpnConnection` and `Disconnect-VpnConnection`, which the VpnClient module of
  * Windows does not have (learn.microsoft.com, VpnClient module), and asserted routes installed by a "connection" that sent no IKE or ESP
- * frame. A Windows VPN connects with `rasdial`, which negotiates on the wire; its tests come with it.
+ * frame. A Windows VPN connects with `rasdial`, which negotiates on the wire (probe-windows-rasdial-ikev2-eap-fortigate);
+ * RemoteAccessVpnClient, which installed routes with no negotiation and was wired to nothing any more, is deleted.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { CiscoRouter } from '@/network/devices/CiscoRouter';

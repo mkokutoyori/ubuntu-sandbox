@@ -112,7 +112,7 @@ import { StartTranscriptCmdlet, StopTranscriptCmdlet } from './TranscriptCmdlets
 import {
   AddVpnConnectionCmdlet, GetVpnConnectionCmdlet,
   SetVpnConnectionCmdlet, RemoveVpnConnectionCmdlet,
-  AddVpnConnectionRouteCmdlet, RemoveVpnConnectionRouteCmdlet,
+  AddVpnConnectionRouteCmdlet, RemoveVpnConnectionRouteCmdlet, SetVpnConnectionIPsecConfigurationCmdlet,
 } from './VpnCmdlets';
 import {
   GetWinEventCmdlet,
@@ -564,6 +564,7 @@ export function registerCoreCmdlets(registry: CmdletRegistry, opts: { includeSer
   registry.register(new RemoveVpnConnectionCmdlet());
   registry.register(new AddVpnConnectionRouteCmdlet());
   registry.register(new RemoveVpnConnectionRouteCmdlet());
+  registry.register(new SetVpnConnectionIPsecConfigurationCmdlet());
 
   // ── Event log (provider-backed) ───────────────────────────────────────────
   registry.register(new GetWinEventCmdlet());

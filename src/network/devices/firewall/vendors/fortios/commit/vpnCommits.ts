@@ -47,6 +47,8 @@ export function vpnCommitHandlers(fw: Firewall): VpnHandlers {
         poolNetmask: tunnel.poolNetmask,
         splitInclude: tunnel.splitInclude,
         xauthType: tunnel.xauthType,
+        eap: tunnel.eap,
+        eapIdentity: tunnel.eapIdentity,
         authUser: tunnel.authUser,
         authPassword: tunnel.authPassword,
         dnsServers: tunnel.dnsServers === undefined ? undefined : [...tunnel.dnsServers],

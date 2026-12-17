@@ -6,13 +6,16 @@ import { psValueToString } from '@/powershell/runtime/PSExpansion';
 import { commandNotFoundMessage } from '@/powershell/commandNotFound';
 import type { IVpnProvider } from '@/powershell/providers/PSProviders';
 import {
-  remoteCimRefusal, fail, missingParameter, asList, asBoolean, isSwitch, choiceOf, notInSet,
+  remoteCimRefusal, fail, missingParameter, asList, asBoolean, isSwitch, choiceOf, notInSet, AMBIGUOUS_PARAMETER_SET,
 } from '../cimCommon';
 import { mayProceed } from '../confirmation';
 import {
   VPN_AUTHENTICATION_METHODS, VPN_ENCRYPTION_LEVELS, VPN_TUNNEL_TYPES, PHONEBOOK_ENTRY_NOT_FOUND,
+  VPN_AUTHENTICATION_TRANSFORMS, VPN_CIPHER_TRANSFORMS, VPN_DH_GROUPS, VPN_ENCRYPTION_METHODS,
+  VPN_INTEGRITY_CHECK_METHODS, VPN_PFS_GROUPS,
   authenticationDisplay, l2tpIPsecAuthOf, routeNextHop,
   type PhonebookScope, type VpnAuthenticationMethod, type VpnConnectionRoute, type VpnEntrySettings, type VpnPhonebookEntry,
+  type VpnIpsecPolicy,
 } from '@/network/devices/windows/vpnPhonebook';
 
 const CIM_COMMON = ['CimSession', 'ThrottleLimit', 'AsJob'] as const;
@@ -316,5 +319,78 @@ export class RemoveVpnConnectionRouteCmdlet implements ICmdlet {
     const outcome = provider.phonebook().removeRoute(scopeOf(ctx, provider), name, psValueToString(prefix));
     if (outcome.ok === false) return fail(ctx, this.displayName, outcome.error);
     return isSwitch(ctx.named['passthru']) ? routeObject(provider.phonebook().find(scopeOf(ctx, provider), name)?.name ?? name, outcome.value) : null;
+  }
+}
+
+const IPSEC_POLICY_PARAMETERS = [
+  { parameter: 'AuthenticationTransformConstants', position: 1, values: VPN_AUTHENTICATION_TRANSFORMS },
+  { parameter: 'CipherTransformConstants', position: 2, values: VPN_CIPHER_TRANSFORMS },
+  { parameter: 'DHGroup', position: 3, values: VPN_DH_GROUPS },
+  { parameter: 'EncryptionMethod', position: 4, values: VPN_ENCRYPTION_METHODS },
+  { parameter: 'IntegrityCheckMethod', position: 5, values: VPN_INTEGRITY_CHECK_METHODS },
+  { parameter: 'PfsGroup', position: 6, values: VPN_PFS_GROUPS },
+] as const;
+
+function ipsecPolicyObject(policy: VpnIpsecPolicy): Record<string, PSValue> {
+  return {
+    AuthenticationTransformConstants: policy.authenticationTransformConstants,
+    CipherTransformConstants: policy.cipherTransformConstants,
+    DHGroup: policy.dhGroup,
+    IntegrityCheckMethod: policy.integrityCheckMethod,
+    PfsGroup: policy.pfsGroup,
+    EncryptionMethod: policy.encryptionMethod,
+  };
+}
+
+export class SetVpnConnectionIPsecConfigurationCmdlet implements ICmdlet {
+  readonly name = 'set-vpnconnectionipsecconfiguration';
+  readonly displayName = 'Set-VpnConnectionIPsecConfiguration';
+  readonly aliases = [] as const;
+  readonly module = 'VpnClient';
+  readonly description = 'Sets the IPsec parameters of a VPN connection.';
+  readonly parameters = ['ConnectionName', 'Name', 'AuthenticationTransformConstants', 'CipherTransformConstants', 'EncryptionMethod',
+    'IntegrityCheckMethod', 'PfsGroup', 'DHGroup', 'PassThru', 'Force', 'AllUserConnection', 'RevertToDefault', ...CHANGE_COMMON] as const;
+  readonly closedParameterSet = true as const;
+  readonly switchParameters = ['PassThru', 'Force', 'AllUserConnection', 'RevertToDefault'] as const;
+  readonly supportsShouldProcess = true as const;
+
+  whatIfTarget(ctx: CmdletContext): string {
+    return psValueToString(ctx.named['connectionname'] ?? ctx.named['name'] ?? ctx.positional[0] ?? '');
+  }
+
+  execute(ctx: CmdletContext): PSValue {
+    const provider = vpn(ctx, this.displayName);
+    const remote = remoteCimRefusal(ctx, this.displayName);
+    if (remote !== null) { ctx.emitError(remote); return null; }
+    const connection = ctx.named['connectionname'] ?? ctx.named['name'] ?? ctx.positional[0];
+    if (connection === undefined || connection === null) return missingParameter(ctx, this.displayName, 'ConnectionName');
+    const given = IPSEC_POLICY_PARAMETERS.map(({ parameter, position }) => ctx.named[parameter.toLowerCase()] ?? ctx.positional[position]);
+    const revert = isSwitch(ctx.named['reverttodefault']);
+    const anyGiven = given.some(value => value !== undefined && value !== null);
+    if (revert === anyGiven || (revert && isSwitch(ctx.named['passthru']))) return fail(ctx, this.displayName, AMBIGUOUS_PARAMETER_SET);
+    let policy: VpnIpsecPolicy | null = null;
+    if (!revert) {
+      const missing = IPSEC_POLICY_PARAMETERS.filter((_, index) => given[index] === undefined || given[index] === null);
+      if (missing.length > 0) return missingParameter(ctx, this.displayName, missing.map(entry => entry.parameter).join(' '));
+      const chosen: string[] = [];
+      for (const [index, { parameter, values }] of IPSEC_POLICY_PARAMETERS.entries()) {
+        const text = psValueToString(given[index] ?? '');
+        const value = (values as readonly string[]).find(candidate => candidate.toLowerCase() === text.toLowerCase());
+        if (value === undefined) return fail(ctx, this.displayName, notInSet(parameter, text, values));
+        chosen.push(value);
+      }
+      policy = {
+        authenticationTransformConstants: chosen[0] as VpnIpsecPolicy['authenticationTransformConstants'],
+        cipherTransformConstants: chosen[1] as VpnIpsecPolicy['cipherTransformConstants'],
+        dhGroup: chosen[2] as VpnIpsecPolicy['dhGroup'],
+        encryptionMethod: chosen[3] as VpnIpsecPolicy['encryptionMethod'],
+        integrityCheckMethod: chosen[4] as VpnIpsecPolicy['integrityCheckMethod'],
+        pfsGroup: chosen[5] as VpnIpsecPolicy['pfsGroup'],
+      };
+    }
+    if (!isSwitch(ctx.named['force']) && !mayProceed(ctx, this.displayName, 'High')) return null;
+    const outcome = provider.phonebook().setIpsecPolicy(scopeOf(ctx, provider), psValueToString(connection), policy);
+    if (outcome.ok === false) return fail(ctx, this.displayName, outcome.error);
+    return policy !== null && isSwitch(ctx.named['passthru']) ? ipsecPolicyObject(policy) : null;
   }
 }

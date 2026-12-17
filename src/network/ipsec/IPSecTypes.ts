@@ -100,6 +100,8 @@ export interface CryptoMapEntry {
   ikeVersion?: 1 | 2;
   exchangeMode?: 'main' | 'aggressive';
   requireXauth?: boolean;
+  eapClient?: EapClientCredentials;
+  eapServer?: (peerIdentity: string) => import('../radius/eaptls/InnerAuth').InnerAuthServer;
   /** `set peer <hostname> dynamic` — DDNS-tracked peer name (RFC 2136-style). */
   peerHostname?: string;
   /** Huawei `ike-peer NAME` — named peer whose remote-address feeds `peers`. */
@@ -305,7 +307,7 @@ export interface IkeOfferMessage {
   lifetimeKB: number;
   ipsecSpiIn: number;
   natTHint: boolean;
-  authMode?: 'psk' | 'x509' | 'rsa-encr';
+  authMode?: 'psk' | 'x509' | 'rsa-encr' | 'eap';
   rsaNonce?: string;
   certPayload?: X509CertPayload;
   keyExchange?: IkeKeyExchangePayload;
@@ -314,10 +316,17 @@ export interface IkeOfferMessage {
   ppkIdentity?: string;
 }
 
+export interface EapClientCredentials {
+  readonly identity: string;
+  readonly password: string;
+  readonly verifyServer?: (certificate: unknown) => string | null;
+}
+
 export interface IkeConfigRequest {
   readonly wantAddress: boolean;
   readonly identity?: string;
   readonly credential?: string;
+  readonly authenticatedBy?: 'eap';
 }
 
 export interface IkeConfigReply {
@@ -396,8 +405,14 @@ export interface IkeProcessingMessage {
   step: 'processing';
 }
 
+export interface IkeEapMessage {
+  type: 'ike';
+  step: 'eap';
+  eap: string;
+}
+
 export type IkeMessage =
-  | IkeOfferMessage | IkeAcceptMessage | IkeRejectMessage | IkeRekeyMessage | IkeProcessingMessage;
+  | IkeOfferMessage | IkeAcceptMessage | IkeRejectMessage | IkeRekeyMessage | IkeProcessingMessage | IkeEapMessage;
 
 export interface GdoiGroupSaInstall {
   type: 'gdoi';
@@ -455,7 +470,8 @@ export function isIkeMessage(p: unknown): p is IkeMessage {
   if (!p || typeof p !== 'object') return false;
   const c = p as { type?: unknown; step?: unknown };
   return c.type === 'ike'
-    && (c.step === 'offer' || c.step === 'accept' || c.step === 'reject' || c.step === 'rekey' || c.step === 'processing');
+    && (c.step === 'offer' || c.step === 'accept' || c.step === 'reject' || c.step === 'rekey' || c.step === 'processing'
+      || c.step === 'eap');
 }
 
 export interface IKEv2_SA {

@@ -127,7 +127,9 @@ import { runPowerShellShim, createShimState, type PsShimState } from './windows/
 import { PSInterpreter, PSRuntimeError, createClientCmdletOverlay } from '@/powershell/interpreter/PSInterpreter';
 import { NativeCommandNeedsAsync, translateNativeAnswer, nativeNotRecognized, type ReplayAwait } from '@/powershell/nativeAsync';
 import { createWindowsPSProviders } from '@/powershell/providers/WindowsPSProviders';
-import { VpnPhonebook } from './windows/vpnPhonebook';
+import { VpnPhonebook, type PhonebookScope } from './windows/vpnPhonebook';
+import { RasDialer, type RasHost } from './windows/ras/RasDialer';
+import { runRasdial } from './windows/ras/rasdialCommand';
 import type { WinCommandContext, RouteEntry, TracerouteHop } from './windows/WinCommandExecutor';
 import type { WinFileCommandContext } from './windows/WinFileCommands';
 import { cmdCopy, cmdMove } from './windows/WinCopy';
@@ -369,6 +371,7 @@ const S4U_LOGON: WindowsLogonDetails = {
   processName: SSHD_EXECUTABLE, logonProcess: 'sshd', authenticationPackage: 'MICROSOFT_AUTHENTICATION_PACKAGE_V1_0',
 };
 const DNS_CLIENT_SERVICE = 'Dnscache';
+const IKE_EXTENSION_SERVICE = 'IKEEXT';
 
 /**
  * `ReferenceId` a la mode Windows : l'adresse en hexadecimal suivie de
@@ -606,6 +609,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   readonly firewallProfiles: Map<FirewallProfileName, NetFirewallProfileRow> =
     defaultFirewallProfiles();
   readonly vpnPhonebook: VpnPhonebook = new VpnPhonebook(this.name);
+  private rasDialerInstance: RasDialer | null = null;
+  private readonly rasAdapters = new Map<string, string>();
+  private nextRasAdapter = 0;
   /** In-memory registry hive (HKLM / HKCU). */
   readonly registry: PSRegistryProvider = new PSRegistryProvider(
     this.getDeviceType() === 'windows-server' ? WINDOWS_SERVER_PRODUCT_IDENTITY : WINDOWS_CLIENT_PRODUCT_IDENTITY,
@@ -3643,6 +3649,87 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return `${header}\n${transcript}${closedByPeer ? 'Connection closed by foreign host.\n' : ''}`;
   }
 
+  private phonebookScopes(): PhonebookScope[] {
+    const user = this.getCurrentUser();
+    return [{ allUserConnection: false, user }, { allUserConnection: true, user }];
+  }
+
+  rasDialer(): RasDialer {
+    if (this.rasDialerInstance === null) this.rasDialerInstance = new RasDialer(this.rasHost());
+    return this.rasDialerInstance;
+  }
+
+  private rasHost(): RasHost {
+    return {
+      id: this.id,
+      name: this.name,
+      hostname: () => this.getHostname(),
+      bus: () => this.getBus(),
+      localAddresses: () => this.getPorts().filter(port => port.getIsUp() && !port.isLoopback())
+        .flatMap(port => {
+          const primary = port.getIPAddress();
+          return primary ? [primary] : [];
+        }),
+      egressFor: (destination) => this.getEgressFor(destination),
+      interfaceAddress: (iface) => this.getPort(iface)?.getIPAddress() ?? null,
+      interfaceDown: (iface) => !(this.getPort(iface)?.getIsUp() ?? false),
+      interfaceMtu: (iface) => this.getPort(iface)?.getMTU(),
+      bindUdp: (port, listener) => {
+        const identity = this.procMgr.identityOfService(IKE_EXTENSION_SERVICE);
+        return this.udpBind(port, ({ sourceIP, destinationIP, udp }) => {
+          if (sourceIP instanceof IPAddress && destinationIP instanceof IPAddress) listener({ sourceIP, destinationIP, udp });
+        }, identity.processName, { pid: identity.pid, service: identity.service }) !== false;
+      },
+      sendUdp: (destination, port, payload) => this.sendUdpDatagram({
+        destination, destinationPort: port, sourcePort: port, payload,
+        payloadBytes: payload instanceof Uint8Array ? payload.length : 64,
+      }),
+      trustedRoots: () => this.getTrustedCertificateAuthorities(),
+      attachAdapter: (connection, address, dnsServers, transmit) => this.attachRasAdapter(connection, address, dnsServers, transmit),
+      detachAdapter: (adapter) => this.detachRasAdapter(adapter),
+      deliver: (adapter, packet) => this.receiveFromIpTunnel(adapter, packet),
+      sendOuter: (packet) => {
+        const route = this.resolveRoute(packet.destinationIP);
+        if (route) this.sendIpv4FrameArpAware(route.iface, packet, route.nextHopIP);
+      },
+      addRoute: (network, mask, iface, nextHop, metric) => this.installTunnelRoute(network, mask, nextHop, iface, metric),
+      removeRoute: (network, mask, iface) => { this.removeTunnelRoute(network, mask, iface); },
+      connectionDropped: (connection) => {
+        for (const scope of this.phonebookScopes()) {
+          if (this.vpnPhonebook.find(scope, connection)?.connectionStatus === 'Connected') {
+            this.vpnPhonebook.setConnectionStatus(scope, connection, 'Disconnected');
+          }
+        }
+      },
+    };
+  }
+
+  private attachRasAdapter(
+    connection: string, address: IPAddress, dnsServers: readonly IPAddress[], transmit: (packet: IPv4Packet) => void,
+  ): string {
+    const name = `ppp${this.nextRasAdapter++}`;
+    const port = new Port(name, 'ethernet', undefined, { carrierless: true });
+    port.setAlias(connection);
+    this.addPort(port);
+    this.rasAdapters.set(name, connection);
+    this.registerIpTunnel(name, (packet) => { transmit(packet); return true; });
+    this.configureInterface(name, address, SubnetMask.fromCIDR(32));
+    if (dnsServers.length > 0) this.setDnsServers(name, dnsServers.map(server => server.toString()));
+    return name;
+  }
+
+  private detachRasAdapter(adapter: string): void {
+    if (!this.rasAdapters.delete(adapter)) return;
+    this.unregisterIpTunnel(adapter);
+    this.unconfigureInterface(adapter);
+    this.dnsConfig.delete(adapter);
+    this.ports.delete(adapter);
+  }
+
+  protected override xfrmInput(packet: IPv4Packet): IPv4Packet | null | undefined {
+    return this.rasDialerInstance === null ? undefined : this.rasDialerInstance.xfrmInput(packet);
+  }
+
   private static async settleWire(times = 12): Promise<void> {
     for (let i = 0; i < times; i++) {
       await Promise.resolve();
@@ -3678,6 +3765,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
 
   interfaceDescriptionOf(portName: string): string {
+    const connection = this.rasAdapters.get(portName);
+    if (connection !== undefined) return connection;
     const model = this.driverModelOf(portName);
     const ordinal = this.getPorts()
       .filter(p => this.driverModelOf(p.getName()) === model)
@@ -3699,6 +3788,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       description: this.interfaceDescriptionOf(portName),
       ifIndex: this.adapterIfIndexOf(portName),
       guid: this.interfaceGuidOf(portName),
+      ...(this.rasAdapters.has(portName) ? { adapterKind: 'PPP' as const } : {}),
     };
   }
 
@@ -4687,6 +4777,12 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       case 'sftp':     return this.cmdSftp(args);
       case 'scp':      return this.cmdScp(args);
       case 'telnet':   return this.cmdTelnet(args);
+      case 'rasdial':  return runRasdial({
+        phonebook: this.vpnPhonebook,
+        phonebookScopes: () => this.phonebookScopes(),
+        resolveServer: (name) => this.resolveHostname(name),
+        dialer: () => this.rasDialer(),
+      }, args);
       case 'orapki':   return this.runOrapkiProgram(args);
       case 'sqlplus':
       case 'tnsping':  return this.runOracleClient(cmd, args, stdin ?? this._scenarioStdin);

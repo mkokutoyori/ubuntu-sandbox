@@ -2464,39 +2464,14 @@ export abstract class EndHost extends Equipment {
     return null;
   }
 
-  installTunnelRoute(
-    network: IPAddress,
-    mask: SubnetMask,
-    nextHop: IPAddress | null,
-    iface: string,
-    type: 'static' | 'default',
-    metric: number = 100,
-  ): void {
-    if (type === 'default') {
-      this.routingTable = this.routingTable.filter(r => r.type !== 'default');
-      this.defaultGateway = nextHop;
-      this.addRouteEntry({
-        network: new IPAddress('0.0.0.0'),
-        mask: new SubnetMask('0.0.0.0'),
-        nextHop,
-        iface,
-        type: 'default',
-        metric,
-      });
-    } else {
-      this.addRouteEntry({ network, mask, nextHop, iface, type: 'static', metric });
-    }
+  installTunnelRoute(network: IPAddress, mask: SubnetMask, nextHop: IPAddress | null, iface: string, metric: number): void {
+    this.routingTable = [{ network, mask, nextHop, iface, type: 'static', metric }, ...this.routingTable];
   }
 
   removeTunnelRoute(network: IPAddress, mask: SubnetMask, iface: string): boolean {
     const before = this.routingTable.length;
-    const matches = (r: HostRouteEntry): boolean =>
-      r.iface === iface
-      && r.network.equals(network)
-      && r.mask.toCIDR() === mask.toCIDR();
-    const removed = this.routingTable.find(matches);
-    this.routingTable = this.routingTable.filter(r => !matches(r));
-    if (removed?.type === 'default') this.defaultGateway = null;
+    this.routingTable = this.routingTable.filter(route => !(route.type === 'static' && route.iface === iface
+      && route.network.equals(network) && route.mask.toCIDR() === mask.toCIDR()));
     return this.routingTable.length !== before;
   }
 

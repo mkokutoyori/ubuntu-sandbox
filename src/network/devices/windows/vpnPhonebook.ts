@@ -1,5 +1,7 @@
 import { uuidFromSeed } from '../host/hardware/HardwareIdentity';
 import { parseDestinationPrefix, UNSPECIFIED_NEXT_HOP, type ParsedDestinationPrefix } from './netRoute';
+import { WIN32_MESSAGES } from './Win32Messages';
+import { ERROR_CANNOT_DELETE, ERROR_CANNOT_FIND_PHONEBOOK_ENTRY, rasErrorText } from './RasMessages';
 
 export const VPN_TUNNEL_TYPES = ['Pptp', 'L2tp', 'Sstp', 'Ikev2', 'Automatic'] as const;
 export const VPN_AUTHENTICATION_METHODS = ['Pap', 'Chap', 'MSChapv2', 'Eap', 'MachineCertificate'] as const;
@@ -10,16 +12,35 @@ export type VpnAuthenticationMethod = typeof VPN_AUTHENTICATION_METHODS[number];
 export type VpnEncryptionLevel = typeof VPN_ENCRYPTION_LEVELS[number];
 export type VpnConnectionStatus = 'Connected' | 'Disconnected';
 
-export const PHONEBOOK_ENTRY_NOT_FOUND = 'Cannot find the specified phone book entry.';
-export const CANNOT_DELETE_CONNECTED = 'Cannot delete a connection while it is connected.';
-export const ENTRY_ALREADY_EXISTS = 'Cannot create a file when that file already exists.';
-export const PARAMETER_IS_INCORRECT = 'The parameter is incorrect.';
+const ERROR_ALREADY_EXISTS = 183;
+const ERROR_INVALID_PARAMETER = 87;
+
+export const PHONEBOOK_ENTRY_NOT_FOUND = rasErrorText(ERROR_CANNOT_FIND_PHONEBOOK_ENTRY);
+export const CANNOT_DELETE_CONNECTED = rasErrorText(ERROR_CANNOT_DELETE);
+export const ENTRY_ALREADY_EXISTS = WIN32_MESSAGES.get(ERROR_ALREADY_EXISTS) ?? '';
+export const PARAMETER_IS_INCORRECT = WIN32_MESSAGES.get(ERROR_INVALID_PARAMETER) ?? '';
 export const NO_DATA_ENCRYPTION_FOR_PAP_OR_CHAP = 'The currently selected encryption level requires EAP or MS-CHAPv2 logon security methods. '
   + 'Data encryption will not occur for Pap or Chap.';
 
 const AUTHENTICATION_DISPLAY: Readonly<Record<VpnAuthenticationMethod, string>> = Object.freeze({
   Pap: 'Pap', Chap: 'Chap', MSChapv2: 'MsChapv2', Eap: 'Eap', MachineCertificate: 'MachineCertificate',
 });
+
+export const VPN_AUTHENTICATION_TRANSFORMS = ['MD596', 'SHA196', 'SHA256128', 'GCMAES128', 'GCMAES192', 'GCMAES256', 'None'] as const;
+export const VPN_CIPHER_TRANSFORMS = ['DES', 'DES3', 'AES128', 'AES192', 'AES256', 'GCMAES128', 'GCMAES192', 'GCMAES256', 'None'] as const;
+export const VPN_DH_GROUPS = ['None', 'Group1', 'Group2', 'Group14', 'ECP256', 'ECP384', 'Group24'] as const;
+export const VPN_ENCRYPTION_METHODS = ['DES', 'DES3', 'AES128', 'AES192', 'AES256', 'GCMAES128', 'GCMAES256'] as const;
+export const VPN_INTEGRITY_CHECK_METHODS = ['MD5', 'SHA1', 'SHA256', 'SHA384'] as const;
+export const VPN_PFS_GROUPS = ['None', 'PFS1', 'PFS2', 'PFS2048', 'ECP256', 'ECP384', 'PFSMM', 'PFS24'] as const;
+
+export interface VpnIpsecPolicy {
+  readonly authenticationTransformConstants: typeof VPN_AUTHENTICATION_TRANSFORMS[number];
+  readonly cipherTransformConstants: typeof VPN_CIPHER_TRANSFORMS[number];
+  readonly dhGroup: typeof VPN_DH_GROUPS[number];
+  readonly encryptionMethod: typeof VPN_ENCRYPTION_METHODS[number];
+  readonly integrityCheckMethod: typeof VPN_INTEGRITY_CHECK_METHODS[number];
+  readonly pfsGroup: typeof VPN_PFS_GROUPS[number];
+}
 
 export interface VpnConnectionRoute {
   readonly destination: ParsedDestinationPrefix;
@@ -43,6 +64,7 @@ export interface VpnPhonebookEntry {
   readonly dnsSuffix: string;
   readonly idleDisconnectSeconds: number;
   readonly routes: readonly VpnConnectionRoute[];
+  readonly ipsecPolicy: VpnIpsecPolicy | null;
 }
 
 export interface VpnEntrySettings {
@@ -121,6 +143,7 @@ export class VpnPhonebook {
       dnsSuffix: settings.dnsSuffix ?? '',
       idleDisconnectSeconds: settings.idleDisconnectSeconds ?? 0,
       routes: [],
+      ipsecPolicy: null,
     };
     book.set(name.toLowerCase(), entry);
     return { ok: true, value: entry, warning: dataEncryptionWarning(entry) };
@@ -175,6 +198,24 @@ export class VpnPhonebook {
     if (removed === undefined) return { ok: false, error: PARAMETER_IS_INCORRECT };
     this.book(scope).set(current.name.toLowerCase(), { ...current, routes: current.routes.filter(route => route !== removed) });
     return { ok: true, value: removed };
+  }
+
+  setIpsecPolicy(scope: PhonebookScope, name: string, policy: VpnIpsecPolicy | null): PhonebookOutcome<VpnPhonebookEntry> {
+    return this.replace(scope, name, current => ({ ...current, ipsecPolicy: policy }));
+  }
+
+  setConnectionStatus(scope: PhonebookScope, name: string, status: VpnConnectionStatus): PhonebookOutcome<VpnPhonebookEntry> {
+    return this.replace(scope, name, current => ({ ...current, connectionStatus: status }));
+  }
+
+  private replace(
+    scope: PhonebookScope, name: string, change: (current: VpnPhonebookEntry) => VpnPhonebookEntry,
+  ): PhonebookOutcome<VpnPhonebookEntry> {
+    const current = this.find(scope, name);
+    if (current === undefined) return { ok: false, error: PHONEBOOK_ENTRY_NOT_FOUND };
+    const next = change(current);
+    this.book(scope).set(current.name.toLowerCase(), next);
+    return { ok: true, value: next };
   }
 
   private book(scope: PhonebookScope): Map<string, VpnPhonebookEntry> {

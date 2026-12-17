@@ -1,4 +1,5 @@
 import type { PkiPeerStore } from './PkiPeers';
+import { PeapMsChapV2InnerAuthServer } from '../../../radius/eaptls/PeapMsChapV2InnerAuth';
 import type { OcspPolicyStore } from './OcspPolicy';
 import type { OcspWireDeps } from '../../../http/ocsp/OcspHttpClient';
 import type { X509Certificate } from '../../../pki/X509Certificate';
@@ -92,6 +93,8 @@ function transformSetsOf(engine: IPSecEngine, tunnel: string, proposals: readonl
 
 export interface IpsecIdentitySources {
   groupMembers(name: string): readonly string[];
+  mschapSecretOf?(user: string): string | undefined;
+  serverName?(): string;
   readonly pkiPeers?: PkiPeerStore;
   readonly ocsp?: { readonly policy: OcspPolicyStore; readonly deps: OcspWireDeps };
 }
@@ -137,6 +140,7 @@ export function programIpsecEngine(
     entry.ikeVersion = tunnel.ikeVersion;
     entry.exchangeMode = tunnel.ikeVersion === 1 ? tunnel.exchangeMode ?? 'main' : undefined;
     entry.requireXauth = tunnel.ikeVersion === 1 && XAUTH_SERVER_TYPES.includes(tunnel.xauthType ?? 'disable');
+    entry.eapServer = eapServerFor(tunnel, identities);
     entry.ikev2ProfileName = tunnel.ikeVersion === 2 ? programIkev2(engine, tunnel) : undefined;
 
     if (tunnel.boundInterface.length > 0) {
@@ -185,6 +189,20 @@ function programIkev2(engine: IPSecEngine, tunnel: Phase1Tunnel): string {
     mode: tunnel.dpd === 'on-idle' ? 'periodic' : 'on-demand',
   };
   return name;
+}
+
+function eapServerFor(
+  tunnel: Phase1Tunnel, identities: IpsecIdentitySources | undefined,
+): ((peerIdentity: string) => PeapMsChapV2InnerAuthServer) | undefined {
+  const group = tunnel.authUserGroup;
+  if (tunnel.ikeVersion !== 2 || tunnel.eap !== true || group === undefined || identities === undefined) return undefined;
+  const lookup = (username: string) => {
+    if (!identities.groupMembers(group).includes(username)) return undefined;
+    const password = identities.mschapSecretOf?.(username);
+    return password === undefined ? undefined : { username, password };
+  };
+  return (peerIdentity) => new PeapMsChapV2InnerAuthServer(lookup, identities.serverName?.() ?? '',
+    tunnel.eapIdentity === 'send-request' ? undefined : peerIdentity);
 }
 
 function acceptedIdentities(

@@ -14,6 +14,9 @@ export function notInSet(parameter: string, given: string, values: readonly stri
   return `Cannot validate argument on parameter '${parameter}'. The argument "${given}" does not belong to the set "${values.join(',')}" specified by the ValidateSet attribute. Supply an argument that is in the set and then try the command again.`;
 }
 
+export const AMBIGUOUS_PARAMETER_SET = 'Parameter set cannot be resolved using the specified named parameters. '
+  + 'One or more parameters issued cannot be used together or an insufficient number of parameters were provided.';
+
 export function fail(ctx: CmdletContext, cmdlet: string, message: string): null {
   ctx.emitError(`${cmdlet} : ${message}`);
   return null;

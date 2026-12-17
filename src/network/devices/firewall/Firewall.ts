@@ -1769,6 +1769,8 @@ export class Firewall extends Equipment {
     const vdom = this.getVdom(v);
     programIpsecEngine(this.ipsec, vdom.tunnels, vdom.certificates, this.services.now, {
       groupMembers: (name) => vdom.users.getGroup(name)?.members ?? [],
+      mschapSecretOf: (user) => vdom.users.mschapSecretOf(user),
+      serverName: () => this.getHostname(),
       pkiPeers: vdom.pkiPeers,
       ocsp: { policy: vdom.ocsp, deps: { tcpStack: () => this.tcp, now: this.services.now } },
     });
@@ -1847,9 +1849,10 @@ export class Firewall extends Equipment {
     if (tunnel.authUserGroup === undefined) return false;
     const directory = this.getUserDirectory(vdom);
     const user = request.identity ?? '';
-    return user.length > 0
-      && directory.authenticateLocal(user, request.credential ?? '')
-      && directory.groupsOf(user).includes(tunnel.authUserGroup);
+    const authenticated = request.authenticatedBy === 'eap'
+      ? tunnel.eap === true
+      : directory.authenticateLocal(user, request.credential ?? '');
+    return user.length > 0 && authenticated && directory.groupsOf(user).includes(tunnel.authUserGroup);
   }
 
   private xauthTunnelFor(peer: string): { tunnel: Phase1Tunnel; vdom: string } | undefined {

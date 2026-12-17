@@ -23,6 +23,10 @@ export const IPSEC_TRANSFORMS: readonly IpsecTransform[] = Object.freeze([
     impliedEspAuth: { algorithm: 'aes-gcm', keyLength: 0 },
   },
   {
+    keyword: 'esp-gcm-192', role: 'esp-encryption', algorithm: 'aes-gcm-192', keyLength: 192,
+    impliedEspAuth: { algorithm: 'aes-gcm', keyLength: 0 }, iosKeyword: false,
+  },
+  {
     keyword: 'esp-gcm-256', aliases: ['esp-gcm 256'],
     role: 'esp-encryption', algorithm: 'aes-gcm-256', keyLength: 256,
     impliedEspAuth: { algorithm: 'aes-gcm', keyLength: 0 },
