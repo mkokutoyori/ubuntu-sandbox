@@ -323,6 +323,8 @@ import type { SshKeygenTerminal } from '@/network/protocols/ssh/SshKeygenCommand
 import { SSHD_LISTEN_BACKLOG } from './linux/ports/ListenBacklogs';
 import { CA_BUNDLE_PATH, caBundlePem } from '@/network/pki/caBundle';
 import { Charon, type CharonHost } from './linux/ipsec/Charon';
+import { jobFailedMessage } from './linux/systemd/DependencyGraph';
+import type { DaemonLogSeverity } from '../ntp/ChronySelection';
 
 /**
  * Minimal sshd-style glob matcher: `*` matches any sequence including
@@ -2483,15 +2485,11 @@ export abstract class LinuxMachine extends EndHost
     executor.radvdService = service;
     executor.serviceMgr.registerConfigCheck('radvd', () => {
       if (executor.readFile(RADVD_CONFIG_PATH) === null && !service.isRunning()) {
-        return { ok: false, error: `Job for radvd.service failed because of unavailable resources or another system error.\nSee "systemctl status radvd.service" and "journalctl -xeu radvd.service" for details.`, verbatim: true };
+        return { ok: false, error: jobFailedMessage('radvd', 'resources'), verbatim: true };
       }
       const started = service.start();
       if (started.ok) return { ok: true };
-      return {
-        ok: false, verbatim: true,
-        error: 'Job for radvd.service failed because the control process exited with error code.\n'
-          + 'See "systemctl status radvd.service" and "journalctl -xeu radvd.service" for details.',
-      };
+      return { ok: false, verbatim: true, error: jobFailedMessage('radvd', 'exit-code') };
     }, { checksOnReload: false });
     executor.serviceMgr.onLifecycle((event, name) => {
       if (name !== 'radvd') return;
@@ -2734,8 +2732,7 @@ export abstract class LinuxMachine extends EndHost
         processName: 'chronyd', service: 'chrony',
         pid: this.executor.serviceMgr.getPortBinding('chrony')?.mainPid,
       }),
-      log: (message) => this.executor.logMgr.logDaemon(
-        'chronyd', message, this.executor.serviceMgr.getPortBinding('chrony')?.mainPid, 'chrony'),
+      log: (message, severity) => this.logChronyd(message, severity),
     });
     this.executor.chronyService = this.chronyService;
     this.executor.registerServiceSocketServer('chrony', this.chronyService);
@@ -2747,15 +2744,45 @@ export abstract class LinuxMachine extends EndHost
     // c'est la distinction que `CriticalFiles.ts` tient déjà pour sshd,
     // et elle vaut pour chronyd.
     this.executor.serviceMgr.registerConfigCheck('chrony', () => {
+      this.chronydStartupLines = [];
       const r = this.chronyService?.start();
-      if (r && r.ok === false) return { ok: false, error: r.erreur, verbatim: true };
+      if (r && r.ok === false) {
+        this.flushChronydStartupLines(undefined);
+        return { ok: false, error: jobFailedMessage('chrony', 'exit-code'), verbatim: true };
+      }
+      const mainPid = this.executor.serviceMgr.getPortBinding('chrony')?.mainPid;
+      if (mainPid !== undefined) this.flushChronydStartupLines(mainPid);
       return { ok: true };
     });
     this.executor.serviceMgr.onLifecycle((event, name) => {
       if (name !== 'chrony') return;
+      if (event === 'start') { this.flushChronydStartupLines(this.executor.serviceMgr.getPortBinding('chrony')?.mainPid); return; }
       if (event === 'stop') { this.chronyService?.stop(); return; }
       if (event === 'reload') this.chronyService?.reload();
     });
+  }
+
+  private chronydStartupLines: { message: string; severity?: DaemonLogSeverity }[] | null = null;
+  private chronydPid: number | undefined;
+
+  private logChronyd(message: string, severity?: DaemonLogSeverity): void {
+    const mainPid = this.executor.serviceMgr.getPortBinding('chrony')?.mainPid;
+    if (this.chronydStartupLines !== null) {
+      if (mainPid === undefined) {
+        this.chronydStartupLines.push({ message, severity });
+        return;
+      }
+      this.flushChronydStartupLines(mainPid);
+    }
+    if (mainPid !== undefined) this.chronydPid = mainPid;
+    this.executor.logMgr.logDaemon('chronyd', message, this.chronydPid, 'chrony', severity);
+  }
+
+  private flushChronydStartupLines(pid: number | undefined): void {
+    const lines = this.chronydStartupLines ?? [];
+    this.chronydStartupLines = null;
+    this.chronydPid = pid ?? this.executor.logMgr.allocatePid();
+    for (const line of lines) this.executor.logMgr.logDaemon('chronyd', line.message, this.chronydPid, 'chrony', line.severity);
   }
 
   /** Déclare à systemd les ports que la configuration de nginx demande. */

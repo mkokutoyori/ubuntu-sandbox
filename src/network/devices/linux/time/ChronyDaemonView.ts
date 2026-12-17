@@ -201,7 +201,7 @@ export class ChronyDaemonView {
 
   setReselectDistance(seconds: number): void { this.agent.setSelectionParameters({ reselectDistance: seconds }); }
 
-  resetSources(): void { this.agent.resetSources(); }
+  resetSources(): void { this.service.resetSources(); }
 
   clearClients(): void {
     this.agent.clearClientLog();
@@ -312,10 +312,10 @@ export class ChronyDaemonView {
       referenceName: '',
       stratum: unsynchronised ? 0 : this.agent.getStratum(),
       referenceTime: unsynchronised ? 0 : now,
-      currentCorrection: 0,
+      currentCorrection: this.agent.getOutstandingSlewMs() / 1000,
       lastOffset: reference.lastOffset(),
       rmsOffset: reference.rmsOffset(),
-      frequencyPpm: 0,
+      frequencyPpm: reference.frequency() * 1e6,
       residualFrequencyPpm: 0,
       skewPpm: 0,
       rootDelay: unsynchronised ? UNSYNCHRONISED_ROOT : 0,

@@ -34,6 +34,17 @@ export function fullUnitName(name: string): string {
   return unitSuffix(name) === 'service' ? `${unitName(name)}.service` : name;
 }
 
+const JOB_FAILURE_EXPLANATIONS = {
+  'exit-code': 'the control process exited with error code',
+  resources: 'of unavailable resources or another system error',
+} as const;
+
+export function jobFailedMessage(name: string, result: keyof typeof JOB_FAILURE_EXPLANATIONS): string {
+  const unit = fullUnitName(name);
+  return `Job for ${unit} failed because ${JOB_FAILURE_EXPLANATIONS[result]}.\n`
+    + `See "systemctl status ${unit}" and "journalctl -xeu ${unit}" for details.`;
+}
+
 export class DependencyGraph {
   private readonly nodes = new Map<string, UnitNode>();
 

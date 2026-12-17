@@ -389,9 +389,9 @@ export class LinuxLogManager {
    * socket bind / release the way systemd-journald notes a daemon opening
    * or closing its listening port.
    */
-  logDaemon(tag: string, message: string, pid?: number, unit?: string): void {
+  logDaemon(tag: string, message: string, pid?: number, unit?: string, priority = 'info'): void {
     this.addEntry({
-      priority: PRIORITY_NAMES.info,
+      priority: PRIORITY_NAMES[priority] ?? PRIORITY_NAMES.info,
       facility: FACILITY_NAMES.daemon,
       unit: unit ?? tag,
       tag,

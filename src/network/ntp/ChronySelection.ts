@@ -33,6 +33,9 @@ export const DEFAULT_SELECTION_PARAMETERS: SelectionParameters = {
   maxClockError: 1e-6,
 };
 
+export type DaemonLogSeverity = 'info' | 'warning' | 'crit';
+export type DaemonLog = (severity: DaemonLogSeverity, message: string) => void;
+
 export const SCORE_LIMIT = 10.0;
 export const DISTANT_PENALTY = 32;
 export const SOURCE_REACH_BITS = 8;
@@ -105,8 +108,24 @@ export class ChronySelector {
   private selectedKey: string | null = null;
   private lastUpdated: string | null = null;
   private onBad: ((key: string) => void) | null = null;
+  private log: DaemonLog | null = null;
+  private reportSelectionLoss = false;
+  private reportedNoMajority = false;
 
   setBadHandler(handler: ((key: string) => void) | null): void { this.onBad = handler; }
+
+  setLog(log: DaemonLog | null): void { this.log = log; }
+
+  private unselectSelected(severity: DaemonLogSeverity, message: string | null): void {
+    if (this.selectedKey !== null) {
+      this.selectedKey = null;
+      this.reportSelectionLoss = true;
+    }
+    if (this.reportSelectionLoss && message !== null) {
+      this.log?.(severity, message);
+      this.reportSelectionLoss = false;
+    }
+  }
 
   selected(): string | null { return this.selectedKey; }
 
@@ -121,7 +140,7 @@ export class ChronySelector {
 
   forget(key: string): void {
     this.memory.delete(key);
-    if (this.selectedKey === key) this.selectedKey = null;
+    if (this.selectedKey === key) this.unselectSelected('info', null);
   }
 
   clear(): void {
@@ -174,7 +193,7 @@ export class ChronySelector {
       this.slot(updatedKey).updates++;
       this.lastUpdated = updatedKey;
     }
-    if (inputs.length === 0) { this.selectedKey = null; return none(); }
+    if (inputs.length === 0) { this.unselectSelected('info', "Can't synchronise: no sources"); return none(); }
 
     let requireSource = false;
     let badStats = 0;
@@ -235,10 +254,10 @@ export class ChronySelector {
     if (badStats > 0 && selectable > 0 && this.selectedKey === null
       && maxSelReachSize < SOURCE_REACH_BITS && (maxSelReach >> 1) === maxBadReach) {
       this.markOk(inputs, 'WAITS_STATS');
-      this.selectedKey = null;
+      this.unselectSelected('info', null);
       return none();
     }
-    if (live.length === 0) { this.selectedKey = null; return none(); }
+    if (live.length === 0) { this.unselectSelected('info', "Can't synchronise: no selectable sources"); return none(); }
 
     interface Edge { input: SelectionInput; offset: number; tag: 0 | 1 }
     const edges: Edge[] = [];
@@ -271,6 +290,11 @@ export class ChronySelector {
 
     if ((bestTrustDepth === 0 && bestDepth <= Math.trunc(selectable / 2))
       || (bestTrustDepth > 0 && bestTrustDepth <= Math.trunc(trustCount / 2))) {
+      if (!this.reportedNoMajority) {
+        this.log?.('warning', "Can't synchronise: no majority");
+        this.reportedNoMajority = true;
+        this.reportSelectionLoss = false;
+      }
       this.selectedKey = null;
       this.markOk(inputs, 'FALSETICKER');
       return none(true);
@@ -289,12 +313,16 @@ export class ChronySelector {
         if (input.require) requireSource = false;
       } else {
         this.mark(input.key, 'FALSETICKER');
-        m.reportedFalseticker = true;
+        if (!m.reportedFalseticker) {
+          this.log?.('warning', `Detected falseticker ${input.key}`);
+          m.reportedFalseticker = true;
+        }
       }
     }
 
     if (admissible.length === 0 || requireSource || admissible.length < parameters.minSources) {
-      this.selectedKey = null;
+      const quantity = admissible.length === 0 ? 'no' : requireSource ? 'no required source in' : 'not enough';
+      this.unselectSelected('info', `Can't synchronise: ${quantity} selectable sources`);
       this.markOk(inputs, 'WAITS_SOURCES');
       return none();
     }
@@ -336,20 +364,23 @@ export class ChronySelector {
       }
       if (maxScore < m.score) { maxScore = m.score; maxScoreKey = input.key; }
     }
-    if (maxScoreKey === null) { this.selectedKey = null; return none(); }
+    if (maxScoreKey === null) { this.unselectSelected('info', null); return none(); }
 
     if (this.selectedKey === null || this.slot(this.selectedKey).status !== 'OK'
       || (maxScoreKey !== this.selectedKey && maxScore > SCORE_LIMIT)) {
       if (this.slot(maxScoreKey).updates === 0) {
-        this.selectedKey = null;
+        this.unselectSelected('info', null);
         this.markOk(inputs, 'WAITS_UPDATE');
         return none();
       }
       this.selectedKey = maxScoreKey;
+      this.log?.('info', `Selected source ${maxScoreKey}`);
       for (const input of inputs) {
         const m = this.slot(input.key);
         m.score = 1.0; m.distant = 0; m.reportedFalseticker = false;
       }
+      this.reportedNoMajority = false;
+      this.reportSelectionLoss = false;
     }
 
     const selectedKey = this.selectedKey!;

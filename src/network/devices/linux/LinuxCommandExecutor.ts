@@ -237,6 +237,7 @@ import { atAllowed, atDenialMessage } from './jobs/AtPermissions';
 import { PortActivityLogProjection, type LinuxLinkState } from './ports/PortActivityLogProjection';
 import { LinuxProcessManager, kernelComm, type ProcessInfo, type Signal, SIGNAL_NUMBERS } from './LinuxProcessManager';
 import { LinuxServiceManager } from './LinuxServiceManager';
+import { jobFailedMessage } from './systemd/DependencyGraph';
 import { runPstree } from './PstreeCommand';
 import { cmdTop, runTop, cmdKill, cmdPidof, cmdPgrep, cmdPkill, cmdKillall, cmdSystemctl, cmdService, parseSignalArg } from './LinuxProcessCommands';
 import { getoptDiagnostic, shortOptions, type LongOption } from './commands/Getopt';
@@ -6299,12 +6300,7 @@ export class LinuxCommandExecutor {
     const loaded = loadAuditdConfig(vfsAuditdConfigFs(this.vfs, this.userMgr, (host) => this.resolveHostAddresses(host).length > 0), { configFile: AUDITD_CONF_PATH, allowLinks: false });
     if (loaded.rc === 0) return { ok: true };
     for (const entry of loaded.messages) this.auditdSyslog(entry.priority, entry.text);
-    return {
-      ok: false,
-      verbatim: true,
-      error: 'Job for auditd.service failed because the control process exited with error code.\n'
-        + 'See "systemctl status auditd.service" and "journalctl -xeu auditd.service" for details.',
-    };
+    return { ok: false, verbatim: true, error: jobFailedMessage('auditd', 'exit-code') };
   }
 
   private auditdSyslog(priority: AuditPriority, text: string): void {

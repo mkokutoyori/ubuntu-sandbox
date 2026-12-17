@@ -49,8 +49,6 @@ export class PortActivityLogProjection {
       bus.subscribe('dhcp.lease.granted', (e) => this.onDhcpGranted(e.payload)),
       bus.subscribe('dhcp.lease.renewing', (e) => this.onDhcpRenewing(e.payload)),
       bus.subscribe('dhcp.lease.expired', (e) => this.onDhcpExpired(e.payload)),
-      bus.subscribe('ntp.synced', (e) => this.onNtpSynced(e.payload)),
-      bus.subscribe('ntp.unsynced', (e) => this.onNtpUnsynced(e.payload)),
       bus.subscribe('ipsec.ike.sa-installed', (e) => this.onIpsecIkeUp(e.payload)),
       bus.subscribe('ipsec.ike.sa-deleted', (e) => this.onIpsecIkeDown(e.payload)),
       bus.subscribe('ipsec.dpd.peer-down', (e) => this.onIpsecDpdDown(e.payload)),
@@ -110,18 +108,6 @@ export class PortActivityLogProjection {
     if (p.deviceId !== this.deviceId) return;
     this.logManager.logDaemon('dhclient',
       `DHCPNAK from ${p.serverIp ?? '?'} — restarting discovery`);
-  }
-
-  private onNtpSynced(p: { deviceId: string; server?: string; stratum?: number; offsetMs?: number }): void {
-    if (p.deviceId !== this.deviceId) return;
-    this.logManager.logDaemon('systemd-timesyncd',
-      `Synchronized to time server ${p.server ?? '?'} (stratum ${p.stratum ?? '?'}, offset ${p.offsetMs ?? 0}ms).`);
-  }
-
-  private onNtpUnsynced(p: { deviceId: string; reason?: string }): void {
-    if (p.deviceId !== this.deviceId) return;
-    this.logManager.logDaemon('systemd-timesyncd',
-      `Lost time synchronization (${p.reason ?? 'no reachable server'}).`);
   }
 
   private onIpsecIkeUp(p: { deviceId: string; peerIp?: string }): void {

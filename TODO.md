@@ -681,8 +681,7 @@ Les lignes inventees de `PortActivityLogProjection` et de `LinuxNetworkConfigMan
   les lignes de networkd portent `_TRANSPORT=syslog` la ou le vrai ecrit par le protocole natif (`journal`).
 - **ifup** (`ifupdown`) ecrit encore une ligne `... applied from configuration file` qu'aucun ifup n'ecrit ; il faut porter les messages
   d'`ifupdown` 0.8 ou ne rien ecrire.
-- **dhclient, dhcpd, systemd-timesyncd, charon** : les formes de leurs lignes n'ont pas ete confrontees aux sources (isc-dhcp 4.4.1,
-  systemd 249 `timesyncd-manager.c`, strongSwan 5.9.5).
+- **dhclient, dhcpd, charon** : les formes de leurs lignes n'ont pas ete confrontees aux sources (isc-dhcp 4.4.1, strongSwan 5.9.5).
 - **systemd-hostnamed** : sa propre activation par D-Bus (`Starting Hostname Service...`, `Started Hostname Service.`) n'est pas ecrite.
 - **Bannieres de demarrage** : la liste des options de `systemd 249.11-0ubuntu3 running in system mode` est tronquee.
 - **Redemarrages a l'import** : ssh, rsyslog et nginx sont arretes puis redemarres quand la topologie est appliquee, ce qui ecrit des
@@ -711,6 +710,23 @@ de la RFC 5227 : source 0.0.0.0, sortie 0 si personne ne repond, 1 sinon. Vu en 
 (rien : `arp.c` v5.15 n'a qu'un `pr_debug`) ; c'est l'outil qu'un administrateur emploie a la place.
 **Pourquoi ce n'est pas ferme** : il faut porter le mode DAD d'`arping.c` (la sonde a source nulle, `-w`, le code de sortie) avec sa sonde ;
 c'est un chantier d'outil reseau, hors du journal.
+
+### [chrony] ce que chronyd 4.5 ecrit encore a l'amorcage et que le simulateur n'ecrit pas
+Les lignes de chronyd sont portees de chrony 4.5 (`main.c`, `sources.c`, `reference.c`, `local.c`, sonde
+`probe-chronyd-writes-chrony-4-5-lines.test.ts`). Restent, mesures sur un `linux-pc` :
+- **`leapsectz right/UTC`** (dans le `chrony.conf` d'Ubuntu) n'ecrit ni `Using right/UTC timezone to obtain leap second data` ni,
+  une fois synchronise, `System clock TAI offset set to 37 seconds` : le VFS n'a pas les fichiers TZif de `tzdata` (`right/UTC`), et
+  `REF_Initialise` ne l'annonce qu'apres avoir verifie le saut de 2012 dans ces donnees ; l'ecrire sans les avoir serait un faux.
+- **Options de chronyd** : `Loaded seccomp filter (level 1)` n'est pas ecrit, et `-x` (pas de controle de l'horloge, pilote nul de
+  `sys_null.c` : `Disabled control of system clock`, `makestep` en `500 Failure` et `Could not step system clock`) n'existe pas. Les deux
+  viennent de `DAEMON_OPTS` de `/etc/default/chrony`, que l'unite d'Ubuntu passe a `/usr/lib/systemd/scripts/chronyd-starter.sh` ; le
+  simulateur lance `/usr/sbin/chronyd -F 1` en dur et ne lit ni le fichier d'environnement ni les options. C'est pourquoi
+  `chronyc-oracle.test.ts`, enregistre contre un chronyd `-x`, ne compare pas `chronyc makestep`.
+- **Erreur fatale** : `go_daemon` renvoie le message au processus de depart, qui le recopie sur sa sortie d'erreur ; le journal d'une vraie
+  machine porte donc la ligne une seconde fois, au nom du script de demarrage. Elle n'est pas ecrite, faute de modeliser ce script.
+- **Version** : jammy livre chrony 4.2-2ubuntu2 ; le simulateur annonce 4.5, la version dont `chronyc` et `chronyd` sont portes.
+**Pourquoi ce n'est pas ferme** : les trois premiers points demandent des briques absentes (les donnees TZif, le fichier d'environnement
+d'une unite, le script de demarrage) ; aligner la version demanderait de reporter `chronyc` sur `client.c` 4.2.
 
 ### [pcap] types de liaison que le simulateur n'imprime pas
 pcapng est lu (`PcapNgFile.ts`, port de `sf-pcapng.c` libpcap 1.10.4 : sections, interfaces, `if_tsresol` decimale et binaire, `if_tsoffset`, blocs EPB/SPB/PB, erreurs d'ouverture et de lecture avec les textes de libpcap ; les 32 fichiers pcapng de tests/TESTLIST 4.99.4 sont rejoues, 32 identiques ; le type de liaison PPP et ses variantes sont lus, `-T rtp`, `-T rtcp` et `-T vat` aussi). Les types de liaison Ethernet, Linux cooked v1 et v2, NULL, LOOP, RAW, IPV4, IPV6 et ceux portes un par un depuis (NFLOG, C_HDLC, FRELAY, MFR, ATM_RFC1483, ATM_CLIP, SUNATM, LTALK, FDDI, IEEE802 (Token Ring), ARCNET, ARCNET_LINUX, IPOIB, SLIP, DSA, symantec, ipnet, enc, pflog, ap1394, 802.15.4, bluetooth, usb, vsock) sont imprimes ; un type absent de la table de `print.c` s'imprime `UNSUPPORTED`. IEEE802_11, IEEE802_11_RADIO, IEEE802_11_RADIO_AVS et PRISM_HEADER sont imprimes (`Tcpdump80211.ts`, print-802_11.c, sonde `probe-tcpdump-ieee802-11-printer-measured-on-4.99.4.test.ts`). Restent refuses, honnetement, ceux que tcpdump imprime et que le simulateur ne porte pas : `TcpdumpPrinterTable.ts` les nomme. NETANALYZER et NETANALYZER_TRANSPARENT sont imprimes (sonde `netanalyzer-print.test.ts` contre un vrai tcpdump 4.99.4). PPP_ETHER (PPPoE) est imprime (`pppEtherFrame` : l'enregistrement est l'en-tete PPPoE sans en-tete Ethernet, sonde `ppp-ether-print.test.ts` contre un vrai tcpdump 4.99.4). NULL et LOOP portent une famille que print-null.c imprime avec d'autres imprimeurs : AF_ISO (isoclns), AF_APPLETALK (16, atalk) et AF_IPX (23, ipx) sont imprimes. **Pourquoi ce n'est pas ferme** : chaque type de liaison restant demande son imprimeur d'en-tete, et fddi, token, arcnet, atm, lane, ipfc, sunatm demandent d'abord un imprimeur LLC general (voir l'entree [tcpdump] juste au-dessus de la liste RESTE).

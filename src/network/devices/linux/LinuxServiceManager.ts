@@ -18,7 +18,7 @@ import type { VirtualFileSystem } from './VirtualFileSystem';
 import type { LinuxProcessManager } from './LinuxProcessManager';
 import type { IEventBus } from '@/events/EventBus';
 import { LinuxService } from './service/LinuxService';
-import { DependencyGraph, fullUnitName, unitSuffix, type UnitNode } from './systemd/DependencyGraph';
+import { DependencyGraph, fullUnitName, jobFailedMessage, unitSuffix, type UnitNode } from './systemd/DependencyGraph';
 import { SystemdJobEngine } from './systemd/SystemdJobEngine';
 import { TimerScheduler, type TimerEntry } from './systemd/TimerScheduler';
 import { parseTimeSpan } from './systemd/TimeSpan';
@@ -995,14 +995,7 @@ export class LinuxServiceManager {
       // The unit file itself is fine — it is the exec that failed — so
       // this is systemd's control-process wording, not the "bad unit file
       // setting" it reserves for a unit it could not even load.
-      return {
-        ok: false,
-        verbatim: true,
-        error: `Job for ${fullUnitName(u.name)} failed because the control `
-          + 'process exited with error code.\n'
-          + `See "systemctl status ${fullUnitName(u.name)}" and `
-          + `"journalctl -xeu ${fullUnitName(u.name)}" for details.`,
-      };
+      return { ok: false, verbatim: true, error: jobFailedMessage(u.name, 'exit-code') };
     }
     const check = this.configChecks.get(u.name);
     if (check) {
