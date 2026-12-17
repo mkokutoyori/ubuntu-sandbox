@@ -77,7 +77,9 @@ export function decryptFromTunnel(
 
   const peer = packet.sourceIP.toString();
   const candidates = tunnels.all().filter(entry => !entry.policyBased);
+  const negotiated = engine.negotiatedEntryFor(peer);
   const tunnel = candidates.find(entry => entry.remoteGateway === peer)
+    ?? (negotiated === undefined ? undefined : candidates.find(entry => cryptoEntryFor(engine, entry.name) === negotiated))
     ?? candidates.find(entry => entry.type === 'dynamic');
   if (!tunnel) return null;
 
