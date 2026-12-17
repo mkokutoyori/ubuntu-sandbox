@@ -683,11 +683,34 @@ Les lignes inventees de `PortActivityLogProjection` et de `LinuxNetworkConfigMan
   d'`ifupdown` 0.8 ou ne rien ecrire.
 - **dhclient, dhcpd, charon** : les formes de leurs lignes n'ont pas ete confrontees aux sources (isc-dhcp 4.4.1, strongSwan 5.9.5).
 - **systemd-hostnamed** : sa propre activation par D-Bus (`Starting Hostname Service...`, `Started Hostname Service.`) n'est pas ecrite.
-- **Bannieres de demarrage** : la liste des options de `systemd 249.11-0ubuntu3 running in system mode` est tronquee.
 - **Redemarrages a l'import** : ssh, rsyslog et nginx sont arretes puis redemarres quand la topologie est appliquee, ce qui ecrit des
   lignes `Stopping`/`Stopped`/`Starting` qu'une machine qui demarre n'ecrit pas.
 **Pourquoi ce n'est pas ferme** : chaque point demande sa source (le pilote, ifupdown, isc-dhcp, strongSwan) ou un changement du chemin
 d'import ; ils sont independants du defaut ferme (des lignes inventees).
+
+### [systemd] ce que `systemctl status` de jammy montre encore et que le simulateur ne montre pas
+`systemctl status` est porte de `print_status_info` (systemd 249.11, sonde `probe-systemctl-status-249.test.ts`) : date et age de la
+ligne `Active:`, `Docs:`, chemin de recherche de jammy, fin de journal depuis la sortie d'inactivite. Restent, mesures sur le lab de la
+Brulerie (`linux-server`) :
+- **`syslog.socket` et `Alias=`** : jammy active rsyslog par `syslog.socket` (unite du paquet systemd) a travers l'alias
+  `/etc/systemd/system/syslog.service -> /lib/systemd/system/rsyslog.service`, d'ou `TriggeredBy: ● syslog.socket` ; le simulateur n'a ni
+  la socket, ni les alias de `[Install]`, et `UNIT_ALIASES` (`LinuxProcessCommands.ts`) ecrit en dur les alias que les unites declarent.
+- **`Tasks: N (limit: M)`** : la limite est `DefaultTasksMax=15%` de `min(pid_max, threads-max)` ; `Tasks: 1`, `Memory:` et `CPU:` sont
+  derives du PID, pas mesures.
+- **`WantedBy=`** : `enable` lie toujours dans `multi-user.target.wants`, les timers compris (`timers.target.wants` sur une vraie machine).
+- **SysV** : sur jammy, `systemctl enable` d'une unite qui a un script `/etc/init.d` ecrit d'abord `Synchronizing state of X.service with
+  SysV service script with /lib/systemd/systemd-sysv-install.` et `Executing: ...` ; ni les scripts ni ces lignes n'existent.
+- **`systemctl status` sans unite** : `● localhost` est ecrit en dur, `Since:` en format JavaScript, sans l'arbre des cgroups de
+  `show_system_status`.
+- **Deux versions de systemd sur une machine** : `journalctl`, `loginctl`, `hostnamectl` et `systemd-id128` annoncent systemd 255
+  (`JOURNALCTL_VERSION` et `SYSTEMD_FEATURES` de `JournalctlTool.ts`, dont ils sont portes) et le journal porte `_RUNTIME_SCOPE` (ajoute en
+  252), quand `systemctl`, `networkctl`, `resolvectl`, dpkg et la banniere d'amorcage annoncent 249.11-0ubuntu3 (`systemd/SystemdVersion.ts`,
+  lu dans le paquet de jammy).
+- **Deux instants d'amorcage** : `HostLifecycle` (lu par `/proc/uptime`, `uptime`, `w`) et `LinuxLogManager.bootTime` (lu par le monotone
+  du journal) different : apres un import, `/proc/uptime` vaut `0.00 0.00` quand `journalctl -o short-monotonic` date les lignes a 30 s.
+**Pourquoi ce n'est pas ferme** : la socket et les alias sont l'increment suivant ; la limite de taches demande le modele `threads-max` ;
+aligner les outils 255 sur 249 demande de relire chacun contre sa source 249 ; les deux horloges d'amorcage sont un changement du chemin
+d'amorcage (voir « Redemarrages a l'import » plus haut).
 
 ### [rsyslog] `systemd-tmpfiles` n'existe pas : le `00rsyslog.conf` du paquet est applique par l'installeur
 Le `postinst` de rsyslog 8.2112.0-2ubuntu2 cree le compte `syslog`, donne `/var/log` au groupe `syslog` et lance

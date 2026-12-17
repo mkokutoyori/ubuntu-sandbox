@@ -25,6 +25,7 @@ import { decodeSealingKey, encodeSealingKey } from './journal/seal/SealingKeyFil
 import type { SealKey } from './journal/seal/SealChain';
 import type { JournalFile } from './journal/JournalFileSet';
 import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
+import { systemdBootBanner } from './systemd/SystemdVersion';
 
 // ── Priority levels (syslog) ─────────────────────────────────────
 const PRIORITY_NAMES: Record<string, number> = {
@@ -758,7 +759,7 @@ export class LinuxLogManager {
 
     // Systemd boot messages
     const systemdMsgs: Array<{ tag: string; unit: string; pid: number; msg: string; pri: number; fac: number }> = [
-      { tag: 'systemd', unit: 'systemd', pid: 1, msg: 'systemd 249.11-0ubuntu3 running in system mode (+PAM +AUDIT +SELINUX +APPARMOR)', pri: 6, fac: 3 },
+      { tag: 'systemd', unit: 'systemd', pid: 1, msg: systemdBootBanner(), pri: 6, fac: 3 },
       { tag: 'systemd', unit: 'systemd-journald.service', pid: 1, msg: 'Started Journal Service.', pri: 6, fac: 3 },
       { tag: 'systemd', unit: 'systemd-logind.service', pid: 1, msg: 'Started User Login Management.', pri: 6, fac: 3 },
       { tag: 'systemd', unit: 'cron.service', pid: 1, msg: 'Started Regular background program processing daemon.', pri: 6, fac: 3 },

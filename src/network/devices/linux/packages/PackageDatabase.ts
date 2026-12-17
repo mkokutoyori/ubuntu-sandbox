@@ -20,6 +20,7 @@ import { NGINX_VERSION } from '../http/nginx/NginxFiles';
 import { commandsOfPackage } from '../commands/LinuxCommandPackages';
 import { STRONGSWAN_PACKAGE_FILES } from '../ipsec/StrongswanPackageFiles';
 import { LIBSASL2_MODULES_GSSAPI_PLUGINS, pluginFilePaths } from '../../../ldap/openldap/sasl/saslFiles';
+import { SYSTEMD_GIT_VERSION } from '../systemd/SystemdVersion';
 
 export interface PackageEntry {
   readonly name: string;
@@ -159,9 +160,9 @@ const CATALOGUE: readonly PackageEntry[] = [
     programFiles: ['/usr/sbin/ipsec', '/usr/lib/ipsec/starter', '/usr/lib/ipsec/stroke', '/usr/lib/ipsec/charon'] },
   { name: 'sudo', version: '1.9.9-1ubuntu2.4', arch: 'amd64',
     summary: 'Provide limited super user privileges to specific users', },
-  { name: 'systemd', version: '249.11-0ubuntu3', arch: 'amd64',
+  { name: 'systemd', version: SYSTEMD_GIT_VERSION, arch: 'amd64',
     summary: 'system and service manager', },
-  { name: 'systemd-sysv', version: '249.11-0ubuntu3', arch: 'amd64',
+  { name: 'systemd-sysv', version: SYSTEMD_GIT_VERSION, arch: 'amd64',
     summary: 'system and service manager - SysV links', },
   { name: 'radvd', version: '1:2.19-1ubuntu1', arch: 'amd64',
     summary: 'IPv6 Router Advertisement Daemon', units: ['radvd'], programFiles: ['/usr/sbin/radvd'] },

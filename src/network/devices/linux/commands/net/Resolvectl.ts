@@ -9,6 +9,7 @@
 import type { LinuxCommand, LinuxCommandOption } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { Satisfy } from '../../iam/policy/CommandPrivilegePolicy';
+import { systemdVersionText } from '../../systemd/SystemdVersion';
 import {
   STUB_ADDRESS,
   type ResolvedLinkConfig,
@@ -327,7 +328,7 @@ async function execute(
 ): Promise<{ output: string; exitCode: number }> {
   const opts = parseArgs(argv);
   if (opts.help) return { output: HELP, exitCode: 0 };
-  if (opts.version) return { output: 'systemd 249 (249.11-0ubuntu3)', exitCode: 0 };
+  if (opts.version) return { output: systemdVersionText(), exitCode: 0 };
   if (opts.unknownVerb !== null) {
     return { output: `Unknown command verb '${opts.unknownVerb}'.`, exitCode: 1 };
   }

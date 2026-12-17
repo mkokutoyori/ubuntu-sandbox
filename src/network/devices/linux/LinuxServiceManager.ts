@@ -32,14 +32,11 @@ import {
 import type { DynamicUserTable } from './nss/DynamicUserTable';
 import type { PortSpec } from '../../core/ports/PortNumber';
 import { md5Hex } from '../../../crypto/hash';
+import { stampUnitTransition, type UnitTimestamps } from './systemd/UnitTimestamps';
+import { documentationUrlIsValid } from './systemd/WebUtil';
 
-/** systemd-equivalent activation state for a unit. */
-export type ServiceState =
-  | 'active'
-  | 'inactive'
-  | 'failed'
-  | 'activating'
-  | 'deactivating';
+import type { ServiceState } from '../os/OSService';
+export type { ServiceState };
 
 /** Whether the unit is enabled at boot via Wants symlinks. */
 export type EnabledState = 'enabled' | 'disabled' | 'static' | 'masked';
@@ -89,7 +86,9 @@ export interface ServiceUnit {
   state: ServiceState;
   enabled: EnabledState;
   mainPid?: number;
-  activeSince?: Date;
+  readonly activeSince?: Date;
+  timestamps?: UnitTimestamps;
+  documentation?: readonly string[];
   lastExit?: { code?: number; signal?: string };
   failedReason?: string;
   startLimitHit?: boolean;
@@ -116,19 +115,24 @@ export interface OperationResult {
    * alone. Without this flag the caller's prefix produced both at once.
    */
   verbatim?: boolean;
+  changes?: readonly UnitFileChange[];
 }
+
+export type UnitFileChange =
+  | { readonly type: 'symlink'; readonly path: string; readonly source: string }
+  | { readonly type: 'unlink'; readonly path: string };
 
 export interface ListFilter {
   state?: ServiceState;
   enabled?: EnabledState;
 }
 
-/** Directory where the system stores vendor-shipped unit files.
- *  Canonical path; /lib/systemd/system is a symlink that some VFS layers
- *  do not resolve transparently, so we always read/write through /usr/lib. */
 const SYSTEM_UNIT_DIR = '/usr/lib/systemd/system';
 /** Directory where local administrator overrides live (highest precedence). */
 const ETC_UNIT_DIR = '/etc/systemd/system';
+const UNIT_SEARCH_PATH: readonly string[] = [
+  ETC_UNIT_DIR, '/run/systemd/system', '/usr/local/lib/systemd/system', '/lib/systemd/system', SYSTEM_UNIT_DIR,
+];
 /** multi-user.target.wants — Wants symlinks for the default boot target. */
 const WANTS_DIR = '/etc/systemd/system/multi-user.target.wants';
 
@@ -745,6 +749,12 @@ export class LinuxServiceManager {
 
   setClock(now: () => number): void { this.nowMs = now; }
 
+  private journalMark: () => number | undefined = () => undefined;
+
+  setJournalMark(mark: () => number): void { this.journalMark = mark; }
+
+  private readonly unitsLeavingInactive = new Set<string>();
+
   /** Loaded units indexed by short name (without .service suffix). */
   private units = new Map<string, LinuxService>();
   /** Lifecycle listeners (BRD SSH-07-R6: sshd reloads its config on restart). */
@@ -862,6 +872,8 @@ export class LinuxServiceManager {
 
   private emitStateChanged(name: string, from: ServiceState, to: ServiceState): void {
     if (from === to) return;
+    const unit = this.units.get(name);
+    if (unit) stampUnitTransition(unit.timestamps, from, to, this.nowUsec(), this.journalMark(), this.unitsLeavingInactive.has(name));
     this.bus?.publish({
       topic: 'linux.service.state-changed',
       payload: { deviceId: this.deviceId, name, from, to },
@@ -932,6 +944,8 @@ export class LinuxServiceManager {
   setZone(zone: () => string | undefined): void { this.zoneName = zone; }
   zone(): string | undefined { return this.zoneName(); }
   clockDate(): Date { return new Date(this.nowMs()); }
+
+  nowUsec(): number { return Math.floor(this.nowMs() * 1000); }
   rearmTimers(): void {
     for (const service of this.timerScheduler.rearmCalendars(this.clockDate())) this.start(service);
   }
@@ -973,6 +987,16 @@ export class LinuxServiceManager {
     if (u.startLimitHit) {
       return { ok: false, error: `Unit ${u.name}.service has a start-limit-hit.` };
     }
+    stampUnitTransition(u.timestamps, u.state, 'activating', this.nowUsec(), this.journalMark());
+    this.unitsLeavingInactive.add(u.name);
+    try {
+      return this.runStartJob(u);
+    } finally {
+      this.unitsLeavingInactive.delete(u.name);
+    }
+  }
+
+  private runStartJob(u: LinuxService): OperationResult {
     this.emitJob('linux.service.starting', u.name);
     // systemd execs the binary; if it is gone the child dies before it
     // ever runs and the unit fails with 203/EXEC. This is what makes
@@ -1093,7 +1117,6 @@ export class LinuxServiceManager {
   private completeDelayedActivation(name: string): void {
     const u = this.units.get(name);
     if (!u || u.state !== 'activating') { this.pendingReadiness.delete(name); return; }
-    u.activeSince = new Date(this.nowMs());
     u.state = 'active';
     this.pendingReadiness.delete(name);
     this.emitStateChanged(u.name, 'activating', 'active');
@@ -1175,16 +1198,17 @@ export class LinuxServiceManager {
     const unit = this.requireUnit(name);
     if (!unit.ok) return unit;
     const u = unit.unit;
-    if (u.enabled === 'enabled') return { ok: true };
+    if (u.enabled === 'enabled') return { ok: true, changes: [] };
     this.vfs.mkdirp(WANTS_DIR, 0o755, 0, 0);
     const linkPath = `${WANTS_DIR}/${fullUnitName(u.name)}`;
+    const changes: UnitFileChange[] = [];
     if (!this.vfs.existsNoFollow(linkPath)) {
-      const target = `${u.loadedFrom}`;
-      this.vfs.createSymlink(linkPath, target, 0, 0);
+      this.vfs.createSymlink(linkPath, u.loadedFrom, 0, 0);
+      changes.push({ type: 'symlink', path: linkPath, source: u.loadedFrom });
     }
     u.enabled = 'enabled';
     this.emitEnablement('linux.service.enabled', u.name, 'enabled');
-    return { ok: true };
+    return { ok: true, changes };
   }
 
   /** Mark service as disabled and remove the Wants symlink. */
@@ -1193,12 +1217,14 @@ export class LinuxServiceManager {
     if (!unit.ok) return unit;
     const u = unit.unit;
     const linkPath = `${WANTS_DIR}/${fullUnitName(u.name)}`;
+    const changes: UnitFileChange[] = [];
     if (this.vfs.existsNoFollow(linkPath)) {
       this.vfs.deleteFile(linkPath);
+      changes.push({ type: 'unlink', path: linkPath });
     }
     u.enabled = 'disabled';
     this.emitEnablement('linux.service.disabled', u.name, 'disabled');
-    return { ok: true };
+    return { ok: true, changes };
   }
 
   /** Mask a unit (symlink to /dev/null): it cannot be started. */
@@ -1270,7 +1296,6 @@ export class LinuxServiceManager {
     if (!u) return;
     const from = u.state;
     u.state = 'inactive';
-    u.activeSince = undefined;
     // Only reached for a CLEAN exit — the daemon ran its own cleanup on the
     // way out, so its runtime files go with it. A death by signal never
     // comes here, and that is what leaves the residue behind (§F5.2).
@@ -1350,7 +1375,6 @@ export class LinuxServiceManager {
     u.state = 'failed';
     u.failedReason = reason;
     u.mainPid = undefined;
-    u.activeSince = undefined;
     this.emitStateChanged(name, from, 'failed');
     this.bus?.publish({
       topic: 'linux.service.failed',
@@ -1402,13 +1426,10 @@ export class LinuxServiceManager {
   }
 
   daemonReload(): void {
-    const etcUnits = this.scanDir(ETC_UNIT_DIR);
-    const libUnits = this.scanDir(SYSTEM_UNIT_DIR);
-
-    // /etc/systemd/system overrides /lib/systemd/system
     const merged = new Map<string, { path: string; content: string }>();
-    for (const u of libUnits) merged.set(u.name, { path: u.path, content: u.content });
-    for (const u of etcUnits) merged.set(u.name, { path: u.path, content: u.content });
+    for (const dir of UNIT_SEARCH_PATH) {
+      for (const u of this.scanDir(dir)) if (!merged.has(u.name)) merged.set(u.name, { path: u.path, content: u.content });
+    }
 
     for (const [name, src] of merged) {
       const parsed = parseUnitFile(src.content);
@@ -1416,6 +1437,7 @@ export class LinuxServiceManager {
       const unit = new LinuxService({
         name,
         description: parsed.description ?? name,
+        documentation: parsed.documentation,
         type: parsed.type ?? 'simple',
         execStart: parsed.execStart ?? '/bin/true',
         execStop: parsed.execStop,
@@ -1450,7 +1472,7 @@ export class LinuxServiceManager {
         state: previous?.state ?? 'inactive',
         enabled: this.computeEnabledState(name),
         mainPid: previous?.mainPid,
-        activeSince: previous?.activeSince,
+        timestamps: previous?.timestamps,
       });
       // Stamp the daemon's well-known listening sockets onto the unit so the
       // model carries them and the port projection can keep them coherent.
@@ -1553,7 +1575,7 @@ export class LinuxServiceManager {
   private activate(u: LinuxService): OperationResult {
     const prev = u.state;
     if (unitSuffix(u.name) !== 'service') {
-      u.activeSince = new Date(this.nowMs());
+      const activatedAt = new Date(this.nowMs());
       u.state = 'active';
       if (unitSuffix(u.name) === 'timer') {
         this.timerScheduler.arm({
@@ -1564,7 +1586,7 @@ export class LinuxServiceManager {
           onUnitActiveSec: u.onUnitActiveSec,
           onCalendar: u.onCalendar,
           persistent: u.persistent,
-        }, u.activeSince);
+        }, activatedAt);
       }
       this.emitStateChanged(u.name, prev, 'active');
       return { ok: true };
@@ -1595,7 +1617,6 @@ export class LinuxServiceManager {
       environ: serviceEnviron(u.name),
     });
     u.mainPid = proc.pid;
-    u.activeSince = new Date(this.nowMs());
     u.state = 'active';
     this.writeRuntimeArtifacts(u);
     this.emitStateChanged(u.name, prev, 'active');
@@ -1695,7 +1716,6 @@ export class LinuxServiceManager {
     if (u.dynamicUser && this.dynamicUsers) {
       this.dynamicUsers.release(u.user || u.name);
     }
-    u.activeSince = undefined;
     u.state = 'inactive';
     this.emitStateChanged(u.name, prev, 'inactive');
     return { ok: true };
@@ -1901,6 +1921,7 @@ function renderUnitFile(u: DefaultUnit): string {
 /** Parsed directives from a unit file (all fields optional). */
 interface ParsedUnit {
   description?: string;
+  documentation?: string[];
   type?: ServiceType;
   execStart?: string;
   execStop?: string;
@@ -1938,6 +1959,7 @@ export function parseUnitFile(content: string): ParsedUnit {
   for (const { section, key, value: val } of assignmentsOf(content)) {
     if (section === 'Unit') {
       if (key === 'Description') out.description = val;
+      else if (key === 'Documentation') out.documentation = val === '' ? [] : [...(out.documentation ?? []), ...val.split(/\s+/).filter(documentationUrlIsValid)];
       else if (key === 'After') out.after = val.split(/\s+/);
       else if (key === 'Before') out.before = val.split(/\s+/);
       else if (key === 'Requires') out.requires = val.split(/\s+/);

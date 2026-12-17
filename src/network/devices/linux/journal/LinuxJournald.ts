@@ -125,13 +125,17 @@ export class LinuxJournald {
       identifier: this.identifierOf(identifier, ucred) ?? '',
       pid: ucred?.pid ?? 0,
       message: new TextDecoder().decode(message),
-      monotonicUsec: Math.max(0, this.realtimeNow() - Math.floor(this.platform.bootUsec())),
+      monotonicUsec: this.monotonicAt(this.realtimeNow()),
     };
+  }
+
+  monotonicAt(realtimeUsec: number): number {
+    return Math.max(0, realtimeUsec - Math.floor(this.platform.bootUsec()));
   }
 
   private store(items: Uint8Array[], priority: number, target: WriteTarget): void {
     const realtime = this.realtimeNow();
-    const monotonic = Math.max(0, realtime - Math.floor(this.platform.bootUsec()));
+    const monotonic = this.monotonicAt(realtime);
     const stored = target.stored ? this.storage.write(items, priority, target.uid, realtime, monotonic, this.bootId) : null;
     const record = stored ?? buildRecord(distinctPayloads(items), realtime, monotonic, this.unstoredSequence++, this.storage.seqnumId, this.bootId);
     for (const listener of [...this.listeners]) listener(record);
@@ -210,6 +214,10 @@ export class LinuxJournald {
 
   records(): readonly JournalRecord[] {
     return this.storage.records();
+  }
+
+  nextSeqnum(): number {
+    return this.storage.nextSeqnum();
   }
 
   fileInfos(): JournalFileInfo[] {

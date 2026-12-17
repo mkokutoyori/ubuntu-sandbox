@@ -334,7 +334,7 @@ import { runLogger } from './syslog/LoggerTool';
 import { rscryutilHost } from './syslog/LinuxRscryutilHost';
 import { runRscryutil } from './syslog/RscryutilTool';
 import { journalctlHost } from './journal/LinuxJournalctlHost';
-import { runJournalctl } from './journal/JournalctlTool';
+import { runJournalctl, showJournalByUnit } from './journal/JournalctlTool';
 import { runLoginctlOn, type LoginctlSessionAction } from './logind/LinuxLogindPlatform';
 import { commandResultOf } from './commands/ToolOutputShape';
 import { cmdTty, cmdRunlevel, formatLocalTime } from './system/SystemInfo';
@@ -1162,6 +1162,7 @@ export class LinuxCommandExecutor {
     });
     this.serviceMgr = new LinuxServiceManager(this.vfs, this.processMgr, { isServer }, this.dynamicUsers);
     this.serviceMgr.setClock(this.wallNow);
+    this.serviceMgr.setJournalMark(() => this.logMgr.journald.nextSeqnum());
     this.serviceMgr.setZone(() => this.identity.timezone);
     this.auditRules.bindActorContextProvider(() => this.snapshotActor());
     this.isServer = isServer;
@@ -7180,7 +7181,11 @@ export class LinuxCommandExecutor {
       case 'systemctl': {
         const unit = (args[1] ?? '').replace(/\.service$/, '');
         if (unit === 'auditd' && args[0] === 'restart') this.auditRules.deleteAll();
-        const out = cmdSystemctl(args, this.serviceMgr, !c.isPiped);
+        const out = cmdSystemctl(args, this.serviceMgr, !c.isPiped, (unitId, notBefore) => showJournalByUnit(
+          journalctlHost(this, !c.isPiped), unitId,
+          notBefore === undefined ? { monotonicUsec: 0 } : { monotonicUsec: this.logMgr.journald.monotonicAt(notBefore.realtimeUsec), seqnum: notBefore.journalMark },
+          10,
+        ));
         if (unit === 'auditd' && args[0] === 'restart' && out.exitCode === 0) {
           const warn = this.auditdRulesetWarning();
           if (warn) return { output: warn, exitCode: 0 };

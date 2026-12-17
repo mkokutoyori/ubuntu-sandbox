@@ -24,6 +24,7 @@ import {
   type LinkStateDeps,
 } from '../../net/LinkState';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
+import { systemdVersionText } from '../../systemd/SystemdVersion';
 
 const ACTION_VERBS = new Set([
   'up', 'down', 'renew', 'forcerenew', 'reconfigure', 'reload', 'delete',
@@ -313,7 +314,7 @@ function execute(ctx: LinuxCommandContext, args: string[]): { output: string; ex
     const opts = parseArgs(args);
 
     if (opts.help) return { output: HELP, exitCode: 0 };
-    if (opts.version) return { output: 'systemd 249 (249.11-0ubuntu3)', exitCode: 0 };
+    if (opts.version) return { output: systemdVersionText(), exitCode: 0 };
     if (opts.unknownVerb !== null) {
       return { output: `Unknown command verb '${opts.unknownVerb}'.`, exitCode: 1 };
     }
