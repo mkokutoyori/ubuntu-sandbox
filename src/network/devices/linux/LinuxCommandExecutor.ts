@@ -1361,6 +1361,22 @@ export class LinuxCommandExecutor {
     this.kernelDomainNameValue = '(none)';
   }
 
+  bootFromRestoredDisk(keptRunning: ReadonlySet<string>): void {
+    this.serviceMgr.bootUnitsThatWereRunning(keptRunning, () => {
+      this.logMgr.recordNewBoot();
+      this.portActivityLog?.announceLinksAtBoot(this.hardware.adapters.map((adapter) => adapter.name).filter((name) => this.linkState(name)?.carrier === true));
+      this.serviceJournal?.dispose();
+      this.serviceJournal = null;
+    });
+    this.openServiceJournal();
+  }
+
+  private openServiceJournal(): void {
+    this.serviceJournal?.dispose();
+    this.serviceJournal = this.bus === null || this.attachedDeviceId === null ? null
+      : new LinuxServiceJournalProjection(this.bus, this.logMgr, this.attachedDeviceId, (name) => this.serviceMgr.status(name)?.description || `${name}.service`);
+  }
+
   /**
    * Register the kernel `/proc` entries as generated pseudo-files, so
    * `/proc/version` and `/proc/sys/kernel/*` track the identity model live.
@@ -1888,8 +1904,7 @@ export class LinuxCommandExecutor {
     this.supervisor?.dispose();
     this.supervisor = new LinuxServiceSupervisor(bus, this.serviceMgr, deviceId);
     this.logMgr.attachBus(bus, deviceId);
-    this.serviceJournal?.dispose();
-    this.serviceJournal = new LinuxServiceJournalProjection(bus, this.logMgr, deviceId, (name) => this.serviceMgr.status(name)?.description || `${name}.service`);
+    this.openServiceJournal();
     this.iamAuthLog?.dispose();
     this.iamAuthLog = new IamAuthLogProjection(bus, this.logMgr, deviceId);
     this.auditTrail?.dispose();

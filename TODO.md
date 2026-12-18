@@ -674,8 +674,14 @@ Les lignes inventees de `PortActivityLogProjection` et de `LinuxNetworkConfigMan
   de la v5.15 (`e1000_main.c`) ecrit `e1000: Intel(R) PRO/1000 Network Driver`, `e1000: Copyright (c) 1999-2006 Intel Corporation.`, puis
   par carte `e1000 0000:00:03.0 eth0: (PCI:33MHz:32-bit) <MAC>` et `e1000 0000:00:03.0 eth0: Intel(R) PRO/1000 Network Connection`. La MAC
   doit etre celle du port, et l'accord entre les adaptateurs de `hardware` et les ports n'est pas verifie.
-- **Nom d'hote a l'amorcage** : les lignes d'amorcage portent le nom par defaut (`localhost`, `ServerN`) et non le nom restaure d'une
-  topologie importee ; un import devrait se lire comme un demarrage de la machine nommee.
+- **Amorcage d'une machine posee sur le canevas** : une machine importee demarre une fois depuis son disque restaure
+  (`LinuxMachine.bootFromRestoredDisk`, sonde `probe-linux-import-boots-once-from-the-restored-disk.test.ts`) ; une machine construite dans
+  le canevas, elle, ecrit encore ses lignes d'amorcage du noyau et de systemd sous `localhost` (le journal est seme dans le constructeur de
+  `LinuxLogManager`, avant que `LinuxMachine` ne lie le nom d'hote), et la creation du compte `syslog` par le paquet rsyslog
+  (`configureRsyslogPackage` : `groupadd`, `useradd`, `chage`, `usermod`) y figure comme un evenement de cet amorcage, alors qu'elle date de
+  l'installation du paquet. Les unites demarrees dans le constructeur ne laissent ni `Starting ...` ni `Started ...` (le bus n'est pas encore
+  rattache) : seule une liste fixe de lignes `Started` est semee par `populateBootMessages`, sans rapport avec les unites reellement
+  activees.
 - **systemd-networkd 249** : `Gained IPv6LL` (networkd-link.c) n'est pas ecrit ; un redemarrage du service n'ecrit ni `Link UP` /
   `Gained carrier` des liens enumeres ni `Enumeration completed` ; `netplan apply` n'ecrit pas la sequence d'arret/demarrage de networkd ;
   les lignes de networkd portent `_TRANSPORT=syslog` la ou le vrai ecrit par le protocole natif (`journal`).
@@ -683,8 +689,11 @@ Les lignes inventees de `PortActivityLogProjection` et de `LinuxNetworkConfigMan
   d'`ifupdown` 0.8 ou ne rien ecrire.
 - **dhclient, dhcpd, charon** : les formes de leurs lignes n'ont pas ete confrontees aux sources (isc-dhcp 4.4.1, strongSwan 5.9.5).
 - **systemd-hostnamed** : sa propre activation par D-Bus (`Starting Hostname Service...`, `Started Hostname Service.`) n'est pas ecrite.
-- **Redemarrages a l'import** : ssh, rsyslog et nginx sont arretes puis redemarres quand la topologie est appliquee, ce qui ecrit des
-  lignes `Stopping`/`Stopped`/`Starting` qu'une machine qui demarre n'ecrit pas.
+- **DHCP de systemd-networkd** : `netplan apply` ou un demarrage de `systemd-networkd` lance `DHCPClient.requestLease`, synchrone, sur
+  chaque interface en `dhcp4: true` ; sur un lien cable sans serveur, l'horloge simulee avance de tout le budget DISCOVER d'isc
+  (`ISC_DISCOVER_INTERVALS_SECONDS`, 60 s par interface ; 240 s mesurees au demarrage d'un `linux-server`). Le vrai networkd ne bloque
+  rien : son client DHCP est asynchrone. C'est aussi pourquoi l'import garde `systemd-networkd` en marche pendant son amorcage (les
+  interfaces sont celles de l'export, qui enregistre l'etat vivant).
 **Pourquoi ce n'est pas ferme** : chaque point demande sa source (le pilote, ifupdown, isc-dhcp, strongSwan) ou un changement du chemin
 d'import ; ils sont independants du defaut ferme (des lignes inventees).
 
@@ -710,7 +719,7 @@ Brulerie (`linux-server`) :
   du journal) different : apres un import, `/proc/uptime` vaut `0.00 0.00` quand `journalctl -o short-monotonic` date les lignes a 30 s.
 **Pourquoi ce n'est pas ferme** : la socket et les alias sont l'increment suivant ; la limite de taches demande le modele `threads-max` ;
 aligner les outils 255 sur 249 demande de relire chacun contre sa source 249 ; les deux horloges d'amorcage sont un changement du chemin
-d'amorcage (voir « Redemarrages a l'import » plus haut).
+d'amorcage (voir « Amorcage d'une machine posee sur le canevas » plus haut).
 
 ### [rsyslog] `systemd-tmpfiles` n'existe pas : le `00rsyslog.conf` du paquet est applique par l'installeur
 Le `postinst` de rsyslog 8.2112.0-2ubuntu2 cree le compte `syslog`, donne `/var/log` au groupe `syslog` et lance

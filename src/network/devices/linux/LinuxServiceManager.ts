@@ -130,11 +130,13 @@ export interface ListFilter {
 const SYSTEM_UNIT_DIR = '/usr/lib/systemd/system';
 /** Directory where local administrator overrides live (highest precedence). */
 const ETC_UNIT_DIR = '/etc/systemd/system';
+const MASKING_DIRS: readonly string[] = [ETC_UNIT_DIR, '/run/systemd/system'];
 const UNIT_SEARCH_PATH: readonly string[] = [
   ETC_UNIT_DIR, '/run/systemd/system', '/usr/local/lib/systemd/system', '/lib/systemd/system', SYSTEM_UNIT_DIR,
 ];
 /** multi-user.target.wants — Wants symlinks for the default boot target. */
 const WANTS_DIR = '/etc/systemd/system/multi-user.target.wants';
+const MASK_TARGET = '/dev/null';
 
 interface DefaultTarget {
   name: string;
@@ -891,7 +893,11 @@ export class LinuxServiceManager {
   start(name: string): OperationResult {
     const unit = this.requireUnit(name);
     if (!unit.ok) return unit;
-    return this.jobEngine().start(unit.unit.name);
+    return this.maskRefusal(unit.unit) ?? this.jobEngine().start(unit.unit.name);
+  }
+
+  private maskRefusal(u: LinuxService): OperationResult | null {
+    return u.enabled === 'masked' ? { ok: false, error: `Unit ${fullUnitName(u.name)} is masked.` } : null;
   }
 
   private jobEngine(): SystemdJobEngine {
@@ -1154,6 +1160,10 @@ export class LinuxServiceManager {
 
   /** Stop then start a service in a single operation. */
   restart(name: string): OperationResult {
+    const unit = this.requireUnit(name);
+    if (!unit.ok) return unit;
+    const refused = this.maskRefusal(unit.unit);
+    if (refused !== null) return refused;
     const stopRes = this.stop(name);
     if (!stopRes.ok) return stopRes;
     const start = this.start(name);
@@ -1227,24 +1237,46 @@ export class LinuxServiceManager {
     return { ok: true, changes };
   }
 
-  /** Mask a unit (symlink to /dev/null): it cannot be started. */
   mask(name: string): OperationResult {
     const unit = this.requireUnit(name);
     if (!unit.ok) return unit;
     const u = unit.unit;
+    const linkPath = `${ETC_UNIT_DIR}/${fullUnitName(u.name)}`;
+    const existing = this.vfs.resolveInode(linkPath, false);
+    const changes: UnitFileChange[] = [];
+    if (existing === null) {
+      this.vfs.mkdirp(ETC_UNIT_DIR, 0o755, 0, 0);
+      this.vfs.createSymlink(linkPath, MASK_TARGET, 0, 0);
+      changes.push({ type: 'symlink', path: linkPath, source: MASK_TARGET });
+    } else if (existing.type !== 'symlink') {
+      return { ok: false, error: `Failed to mask unit, file ${linkPath} already exists.`, verbatim: true };
+    } else if (existing.target !== MASK_TARGET) {
+      return { ok: false, error: `Failed to mask unit, file ${linkPath} already exists and is a symlink to ${existing.target}.`, verbatim: true };
+    }
     u.enabled = 'masked';
     this.emitEnablement('linux.service.masked', u.name, 'masked');
-    return { ok: true };
+    return { ok: true, changes };
   }
 
-  /** Reverse `mask`, restoring the computed enable state. */
   unmask(name: string): OperationResult {
     const unit = this.requireUnit(name);
     if (!unit.ok) return unit;
     const u = unit.unit;
+    const changes: UnitFileChange[] = [];
+    for (const dir of MASKING_DIRS) {
+      const linkPath = `${dir}/${fullUnitName(u.name)}`;
+      if (!this.masksUnit(linkPath)) continue;
+      this.vfs.deleteFile(linkPath);
+      changes.push({ type: 'unlink', path: linkPath });
+    }
     u.enabled = this.computeEnabledState(name);
     this.emitEnablement('linux.service.unmasked', u.name, u.enabled);
-    return { ok: true };
+    return { ok: true, changes };
+  }
+
+  private masksUnit(path: string): boolean {
+    const inode = this.vfs.resolveInode(path, false);
+    return inode !== null && (inode.type === 'symlink' ? inode.target === MASK_TARGET : inode.type === 'file' && this.vfs.readFile(path) === '');
   }
 
   /** systemd default boot target (graphical for PC, multi-user for server). */
@@ -1338,20 +1370,39 @@ export class LinuxServiceManager {
   }
 
   rebootCycle(): void {
+    this.stopEveryUnit();
+    this.daemonReload();
+    this.startEnabledServices();
+  }
+
+  bootUnitsThatWereRunning(keptRunning: ReadonlySet<string>, whileDown: () => void): void {
+    const running = this.stopEveryUnit(keptRunning);
+    whileDown();
+    this.daemonReload();
+    for (const name of running) {
+      const u = this.units.get(name);
+      if (u && !name.endsWith('.target') && u.state !== 'active' && u.enabled !== 'masked') this.startOne(name);
+    }
+    this.activateDefaultTarget();
+  }
+
+  private stopEveryUnit(keptRunning: ReadonlySet<string> = new Set()): string[] {
+    const running: string[] = [];
     for (const u of [...this.units.values()]) {
+      if (keptRunning.has(u.name)) continue;
       u.autoRestartPending = false;
       u.startLimitHit = false;
       u.restartEpochs = [];
       u.failedReason = undefined;
       u.lastExit = undefined;
       if (u.state === 'active' || u.state === 'activating') {
+        running.push(u.name);
         this.stopOne(u.name);
       } else if (u.state === 'failed') {
         u.state = 'inactive';
       }
     }
-    this.daemonReload();
-    this.startEnabledServices();
+    return running;
   }
 
   /** Return the unit, or null if not loaded. */
@@ -1722,6 +1773,7 @@ export class LinuxServiceManager {
   }
 
   private computeEnabledState(name: string): EnabledState {
+    if (MASKING_DIRS.some((dir) => this.masksUnit(`${dir}/${fullUnitName(name)}`))) return 'masked';
     if (name.endsWith('.target')) return 'static';
     return this.vfs.existsNoFollow(`${WANTS_DIR}/${fullUnitName(name)}`) ? 'enabled' : 'disabled';
   }
@@ -1734,6 +1786,7 @@ export class LinuxServiceManager {
       if (entry.name === '.' || entry.name === '..') continue;
       if (!/\.(service|target|socket|timer)$/.test(entry.name)) continue;
       const path = `${dir}/${entry.name}`;
+      if (this.masksUnit(path)) continue;
       const content = this.vfs.readFile(path);
       if (content === null) continue;
       const name = entry.name.replace(/\.service$/, '');
@@ -1846,6 +1899,10 @@ export class LinuxServiceManager {
         this.startOne(u.name);
       }
     }
+    this.activateDefaultTarget();
+  }
+
+  private activateDefaultTarget(): void {
     for (const name of this.dependencyGraph().activationClosure(this.defaultTarget())) {
       const u = this.units.get(name);
       if (u && u.name.endsWith('.target') && u.state !== 'active') {

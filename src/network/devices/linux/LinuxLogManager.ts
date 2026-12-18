@@ -26,6 +26,10 @@ import type { SealKey } from './journal/seal/SealChain';
 import type { JournalFile } from './journal/JournalFileSet';
 import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
 import { systemdBootBanner } from './systemd/SystemdVersion';
+import { BTMP_PATH, WTMP_PATH } from './network/UtmpSync';
+import { LASTLOG_FILE } from './login/LastlogTool';
+
+const LOGIN_ACCOUNTING_FILES: ReadonlySet<string> = new Set([WTMP_PATH, BTMP_PATH, LASTLOG_FILE]);
 
 // ── Priority levels (syslog) ─────────────────────────────────────
 const PRIORITY_NAMES: Record<string, number> = {
@@ -93,7 +97,8 @@ interface KernelRingEntry {
 const PRINTK_TIME = true;
 
 export class LinuxLogManager {
-  readonly journald: LinuxJournald;
+  private currentJournald: LinuxJournald;
+  get journald(): LinuxJournald { return this.currentJournald; }
   private readonly syntheticFacts = new Map<number, ProcessFacts>();
   private processProbe: ((pid: number) => ProcessFacts | null) | null = null;
   private seeding = true;
@@ -238,7 +243,44 @@ export class LinuxLogManager {
     this.kernelRelease = this.bootFacts.kernelRelease;
     this.bootTime = new Date(simulationNowMs() - 30_000);
     this.vfs.mkdirp('/var/log/journal', 0o2755, 0, 4);
-    this.journald = new LinuxJournald({
+    this.currentJournald = this.openJournald();
+    this.seedJournaldConfiguration();
+    this.reloadJournaldConfig();
+    this.journald.onRecord((record) => this.onJournalRecord(record));
+    this.populateBootMessages();
+    this.seeding = false;
+    this.syncJournalFiles();
+    this.vfs.registerWritableGeneratedFile('/dev/kmsg', () => this.kernelRingRecords(), (content) => this.writeKernelRing(content), 0o644, 0, 0);
+  }
+
+  recordNewBoot(): void {
+    const previous = this.journald;
+    this.seeding = true;
+    for (const file of previous.files()) if (this.vfs.lstat(file.path) !== null) this.vfs.deleteFile(file.path);
+    this.kernelRing = [];
+    this.dmesgBuffer = [];
+    this.kmsgReadSerial = this.nextKernelSerial;
+    this.syslogSocket.reopen();
+    this.emptyTextLogs();
+    this.currentJournald = this.openJournald();
+    this.reloadJournaldConfig();
+    this.journald.onRecord((record) => this.onJournalRecord(record));
+    this.populateBootMessages();
+    this.seeding = false;
+    this.syncJournalFiles();
+  }
+
+  private emptyTextLogs(directory = '/var/log'): void {
+    for (const entry of this.vfs.listDirectory(directory) ?? []) {
+      if (entry.name === '.' || entry.name === '..') continue;
+      const path = `${directory}/${entry.name}`;
+      if (entry.inode.type === 'directory' && path !== '/var/log/journal') this.emptyTextLogs(path);
+      else if (entry.inode.type === 'file' && !LOGIN_ACCOUNTING_FILES.has(path)) this.vfs.writeFile(path, '', entry.inode.uid, entry.inode.gid, 0o022);
+    }
+  }
+
+  private openJournald(): LinuxJournald {
+    return new LinuxJournald({
       nowUsec: () => this.nowMs() * 1000,
       bootUsec: () => this.bootTime.getTime() * 1000,
       machineId: () => this.machineId(),
@@ -260,13 +302,6 @@ export class LinuxLogManager {
       forwardConsole: (message) => this.writeToConsole(message),
       forwardWall: (message, realtimeUsec) => this.writeToWall(message, realtimeUsec),
     });
-    this.seedJournaldConfiguration();
-    this.reloadJournaldConfig();
-    this.journald.onRecord((record) => this.onJournalRecord(record));
-    this.populateBootMessages();
-    this.seeding = false;
-    this.syncJournalFiles();
-    this.vfs.registerWritableGeneratedFile('/dev/kmsg', () => this.kernelRingRecords(), (content) => this.writeKernelRing(content), 0o644, 0, 0);
   }
 
   private journaldStorage: JournaldStorage = 'auto';

@@ -134,6 +134,12 @@ export class PortActivityLogProjection {
     this.logManager.logDaemon('systemd-networkd', message, pid, 'systemd-networkd');
   }
 
+  announceLinksAtBoot(portNames: readonly string[]): void {
+    this.ipv6Ready.clear();
+    this.adminDownPorts.clear();
+    for (const portName of portNames) this.onLinkUp({ deviceId: this.deviceId, portName, previousState: 'down' });
+  }
+
   private onLinkUp(p: PortLinkUpPayload): void {
     if (p.deviceId !== this.deviceId) return;
     const previous = p.previousState ?? 'down';

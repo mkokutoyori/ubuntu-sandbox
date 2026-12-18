@@ -924,12 +924,8 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
     case 'unmask': {
       if (!unit) return { output: 'Too few arguments.', exitCode: 1 };
       const r = sub === 'mask' ? sm.mask(unit) : sm.unmask(unit);
-      if (!r.ok) return { output: `Failed to ${sub} unit: ${r.error}`, exitCode: 1 };
-      const verb = sub === 'mask' ? 'Created' : 'Removed';
-      return {
-        output: `${verb} symlink /etc/systemd/system/${unit}.service${sub === 'mask' ? ' → /dev/null' : ''}.`,
-        exitCode: 0,
-      };
+      if (!r.ok) return { output: r.verbatim ? r.error ?? '' : `Failed to ${sub} unit: ${r.error}`, exitCode: 1 };
+      return { output: (r.changes ?? []).map(describeUnitFileChange).join('\n'), exitCode: 0 };
     }
 
     case 'reset-failed':

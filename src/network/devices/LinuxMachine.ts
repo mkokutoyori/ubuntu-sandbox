@@ -2422,16 +2422,10 @@ export abstract class LinuxMachine extends EndHost
   /** Le démon chrony — `null` avant l'amorçage. */
   chronyService: LinuxChronyService | null = null;
 
-  restartTimeDaemonFromFiles(): void {
-    const service = this.chronyService;
-    if (service === null || !service.isRunning()) return;
-    service.stop();
-    service.start();
-  }
-  restartSyslogDaemonFromFiles(): void {
-    const manager = this.executor.serviceMgr;
-    if (manager.status('rsyslog')?.state !== 'active') return;
-    manager.restart('rsyslog');
+  private static readonly INTERFACE_CONFIGURING_UNIT = 'systemd-networkd';
+
+  bootFromRestoredDisk(): void {
+    this.executor.bootFromRestoredDisk(new Set([LinuxMachine.INTERFACE_CONFIGURING_UNIT]));
   }
   private ntpPortsBound = new Set<number>();
 
@@ -2950,7 +2944,7 @@ export abstract class LinuxMachine extends EndHost
         const audit = this.executor.logMgr.journald.settings.setAudit;
         if (audit !== null) this.executor.auditRules.setEnabledFromJournald(audit);
       }
-      if (name === 'systemd-networkd' && event !== 'restart') this.applyNetworkConfiguration();
+      if (name === LinuxMachine.INTERFACE_CONFIGURING_UNIT && event !== 'restart') this.applyNetworkConfiguration();
       // `resolved.conf` n'était lu qu'à la toute première instanciation du
       // service : écrire `DNSOverTLS=` ou `DNSSEC=` puis redémarrer le
       // démon ne changeait rien, et le réglage global restait lettre morte.

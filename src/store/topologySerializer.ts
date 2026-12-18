@@ -925,16 +925,6 @@ function captureLinuxServices(device: LinuxMachine, twin: LinuxMachine): Topolog
     }));
 }
 
-function restartServicesReadingRestoredFiles(device: LinuxMachine, restoredPaths: readonly string[]): void {
-  const mgr = serviceMgrOf(device);
-  for (const unit of mgr.list()) {
-    if (unit.state !== 'active' || ORACLE_INSTANCE_UNIT.test(unit.name)) continue;
-    const ownsRestoredFile = restoredPaths.some((path) =>
-      path.startsWith(`/etc/${unit.name}/`) || path.startsWith(`/etc/${unit.name}.`));
-    if (ownsRestoredFile) mgr.restart(unit.name);
-  }
-}
-
 function restoreLinuxServices(
   device: LinuxMachine, services: TopologyLinuxServiceExport[],
 ): void {
@@ -1697,14 +1687,12 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
       if (devData.removedPaths || devData.files || devData.directories || devData.symlinks) {
         restoreLinuxFiles(device, devData.files ?? [], devData.directories ?? [], devData.removedPaths ?? [], devData.symlinks ?? []);
       }
-      restoreIptables(device, devData.iptablesRules, devData.ip6tablesRules);
       // After the files, because a unit file the lab wrote has to exist
       // before the manager can be asked to enable or start it.
       if (devData.linuxServices) restoreLinuxServices(device, devData.linuxServices);
-      restartServicesReadingRestoredFiles(device, (devData.files ?? []).map((file) => file.path));
       if (devData.linuxBonds) restoreLinuxBonds(device, devData.linuxBonds);
-      device.restartTimeDaemonFromFiles();
-      device.restartSyslogDaemonFromFiles();
+      device.bootFromRestoredDisk();
+      restoreIptables(device, devData.iptablesRules, devData.ip6tablesRules);
     }
     if (devData.oracle) restoreOracleState(device.getId(), devData.oracle);
     else if (devData.oracleInstalled) getOracleDatabase(device.getId());
