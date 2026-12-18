@@ -1,4 +1,5 @@
 import { IPAddress } from '@/network/core/types';
+import { COOKIE_SECRET_LENGTH, type CookieAlgorithm } from '@/network/dns/cookie/DnsCookie';
 import { AddressMatchList } from './NamedAcl';
 import { NamedConfigError } from './NamedConfigError';
 import { fail, keywordOf, argsOf, requireBlock } from './NamedConfStatements';
@@ -67,6 +68,10 @@ export interface NamedOptions {
   readonly minimalResponses: MinimalResponsesMode;
   readonly ednsUdpSize: number;
   readonly serverId: ServerIdOption;
+  readonly answerCookie: boolean;
+  readonly requireServerCookie: boolean;
+  readonly cookieAlgorithm: CookieAlgorithm;
+  readonly cookieSecrets: readonly string[];
   readonly version: VersionOption;
   readonly emptyZonesEnable: boolean;
   readonly listeners: readonly NamedListener[];
@@ -240,6 +245,10 @@ interface MutableOptions {
   minimalResponses: MinimalResponsesMode;
   ednsUdpSize: number;
   serverId: ServerIdOption;
+  answerCookie: boolean;
+  requireServerCookie: boolean;
+  cookieAlgorithm: CookieAlgorithm;
+  cookieSecrets: string[];
   version: VersionOption;
   emptyZonesEnable: boolean;
   listeners: NamedListener[];
@@ -268,6 +277,10 @@ function defaultOptions(): MutableOptions {
     minimalResponses: 'no',
     ednsUdpSize: DEFAULT_EDNS_UDP_SIZE,
     serverId: { kind: 'none' },
+    answerCookie: true,
+    requireServerCookie: false,
+    cookieAlgorithm: 'siphash24',
+    cookieSecrets: [],
     version: { kind: 'real' },
     emptyZonesEnable: true,
     listeners: [],
@@ -291,6 +304,7 @@ function parseOptions(
   pendingAlsoNotify: NamedConfStatement[],
   warnings: string[],
 ): void {
+  const cookieSecretEntries: NamedConfStatement[] = [];
   for (const entry of requireBlock(statement)) {
     const keyword = keywordOf(entry);
     const args = argsOf(entry);
@@ -354,6 +368,24 @@ function parseOptions(
         rejectExtraWords(entry, 1);
         options.serverId = args[0] === 'none' ? { kind: 'none' } : args[0] === 'hostname' ? { kind: 'hostname' } : { kind: 'text', text: args[0] ?? '' };
         break;
+      case 'answer-cookie':
+        options.answerCookie = parseBoolean(entry);
+        break;
+      case 'require-server-cookie':
+        options.requireServerCookie = parseBoolean(entry);
+        break;
+      case 'cookie-algorithm':
+        rejectExtraWords(entry, 1);
+        if (args[0] !== 'aes' && args[0] !== 'siphash24') fail(entry, `expected 'aes' or 'siphash24' near '${args[0] ?? ';'}'`);
+        options.cookieAlgorithm = args[0];
+        break;
+      case 'cookie-secret': {
+        const text = entry.values[1]?.text;
+        if (text === undefined) fail(entry, "expected a quoted string near ';'");
+        options.cookieSecrets.push(text);
+        cookieSecretEntries.push(entry);
+        break;
+      }
       case 'edns-udp-size': {
         const size = Number(args[0]);
         if (!Number.isInteger(size) || size < 0) fail(entry, `expected a number near '${args[0] ?? ';'}'`);
@@ -403,6 +435,13 @@ function parseOptions(
       }
       default:
         fail(entry, `unknown option '${keyword}'`);
+    }
+  }
+  for (const entry of cookieSecretEntries) {
+    const text = entry.values[1].text;
+    if (!/^([0-9a-fA-F]{2})*$/.test(text)) fail(entry, 'cookie-secret: invalid hex string');
+    if (text.length !== COOKIE_SECRET_LENGTH * 2) {
+      fail(entry, `${options.cookieAlgorithm === 'aes' ? 'AES' : 'SipHash-2-4'} cookie-secret must be 128 bits`);
     }
   }
 }

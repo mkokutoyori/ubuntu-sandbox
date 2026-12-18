@@ -7,6 +7,9 @@ export const DEFAULT_EDNS_PAYLOAD_SIZE = 4096;
 export const EDNS_VERSION = 0;
 export const EDNS_BADVERS_EXTENDED_RCODE_HIGH = 1;
 export const EDNS_OPTION_NSID = 3;
+export const EDNS_OPTION_COOKIE = 10;
+export const EDNS_BADCOOKIE_EXTENDED_RCODE_HIGH = 1;
+export const EDNS_BADCOOKIE_HEADER_RCODE = 7;
 export const EDNS_OPTION_TCP_KEEPALIVE = 11;
 
 const MAX_UINT16 = 0xffff;
@@ -75,6 +78,18 @@ export function nsidOf(message: DnsMessage): Uint8Array | null {
   return findOpt(message)?.data.options?.find((candidate) => candidate.code === EDNS_OPTION_NSID)?.data ?? null;
 }
 
+export function cookieOption(data: Uint8Array): EdnsOption {
+  return { code: EDNS_OPTION_COOKIE, data };
+}
+
+export function cookieOf(message: DnsMessage): Uint8Array | null {
+  return findOpt(message)?.data.options?.find((candidate) => candidate.code === EDNS_OPTION_COOKIE)?.data ?? null;
+}
+
+export function extendedRcodeOf(message: DnsMessage): number {
+  return ((findOpt(message)?.data.extendedRcodeHigh ?? 0) << 4) | (message.flags.rcode & 0xf);
+}
+
 export function tcpKeepaliveOption(units?: number): EdnsOption {
   const data = units === undefined ? new Uint8Array(0) : Uint8Array.of((units >> 8) & 0xff, units & 0xff);
   return { code: EDNS_OPTION_TCP_KEEPALIVE, data };
@@ -85,11 +100,20 @@ export function tcpKeepaliveUnits(message: DnsMessage): number | null {
   return option === undefined || option.data.length !== 2 ? null : (option.data[0] << 8) | option.data[1];
 }
 
+function responseOptionRank(option: EdnsOption): number {
+  if (option.code === EDNS_OPTION_NSID) return 0;
+  return option.code === EDNS_OPTION_COOKIE ? 1 : 2;
+}
+
 export function withEdnsOption(message: DnsMessage, option: EdnsOption): DnsMessage {
   const opt = findOpt(message);
   if (opt === null) return message;
+  const ordered = [...(opt.data.options ?? []), option]
+    .map((candidate, index) => ({ candidate, index }))
+    .sort((a, b) => responseOptionRank(a.candidate) - responseOptionRank(b.candidate) || a.index - b.index)
+    .map(({ candidate }) => candidate);
   const replaced: ResourceRecord<OptRecordData> = {
-    ...opt, data: { ...opt.data, options: [...(opt.data.options ?? []), option] },
+    ...opt, data: { ...opt.data, options: ordered },
   };
   return { ...message, additionals: message.additionals.map((record) => (record === opt ? replaced : record)) };
 }
