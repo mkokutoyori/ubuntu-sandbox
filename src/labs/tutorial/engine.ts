@@ -9,6 +9,7 @@ import type { LinuxShellSession } from '@/network/devices/linux/shell/LinuxShell
 import { bashPromptParts, formatBashPrompt } from '@/network/devices/linux/shell/BashPrompt';
 import { WindowsPC } from '@/network/devices/WindowsPC';
 import type { WindowsShellSession } from '@/network/devices/windows/shell/WindowsShellSession';
+import type { LoggingMonitorSource } from '@/network/devices/inspection/config/LoggingConfig';
 
 export type StepKind = 'shell' | 'sql' | 'rman' | 'powershell' | 'fortios' | 'ios';
 
@@ -128,6 +129,18 @@ function promptBefore(device: Equipment, step: TutorialStep, session: unknown): 
   return (device as unknown as SessionCapableDevice).getPrompt?.();
 }
 
+interface ConsoleTap {
+  readonly drain: () => string[];
+  readonly close: () => void;
+}
+
+function tapConsole(device: unknown): ConsoleTap {
+  const lines: string[] = [];
+  const source = (device as { getLoggingConfig?: () => LoggingMonitorSource | null }).getLoggingConfig?.();
+  const close = source?.subscribeConsole?.((line) => { lines.push(line); }) ?? (() => undefined);
+  return { drain: () => lines.splice(0), close };
+}
+
 function launchPromptOf(device: Equipment, user: string): string | undefined {
   return device instanceof LinuxMachine ? bashPromptOf(device, user, device.homeDirectoryOf(user)) : undefined;
 }
@@ -177,16 +190,16 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
         if (loginThroughSu) await settle(device.executeCommandInSession!(`su - ${user}`, session));
         sessions.set(key, session);
       }
+      const consoleTap = step.kind === 'ios' ? tapConsole(device) : null;
       for (const single of commands) {
         const prompt = promptBefore(devices.get(step.device) as Equipment, step, sessions.get(key));
-        parts.push({
-          command: single,
-          prompt,
-          output: await settle(device.executeCommandInSession !== undefined
-            ? device.executeCommandInSession(single, sessions.get(key))
-            : device.executeCommand(single)),
-        });
+        const answer = await settle(device.executeCommandInSession !== undefined
+          ? device.executeCommandInSession(single, sessions.get(key))
+          : device.executeCommand(single));
+        const output = [answer, ...(consoleTap?.drain() ?? [])].filter((text) => text !== '').join('\n');
+        parts.push({ command: single, prompt, output });
       }
+      consoleTap?.close();
     }
     const command = commands.join('\n');
     const output = parts.map((part) => part.output).filter((text) => text !== '').join('\n');

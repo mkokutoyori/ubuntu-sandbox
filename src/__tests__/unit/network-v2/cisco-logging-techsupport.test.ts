@@ -81,7 +81,7 @@ describe('Cisco router logging / tech-support — real state', () => {
     expect(out).toContain('Logging to 10.0.0.6');
     expect(out).toMatch(/Buffer logging: {2}level informational/);
     expect(out).toMatch(/Trap logging: level notifications/);
-    expect(out).toMatch(/Facility: local6/);
+    expect(await r.executeCommand('show running-config')).toMatch(/^logging facility local6$/m);
 
     await r.executeCommand('configure terminal');
     await r.executeCommand('no logging host 10.0.0.5');

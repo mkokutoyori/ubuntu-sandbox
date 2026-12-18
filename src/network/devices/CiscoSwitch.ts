@@ -22,7 +22,7 @@ import { cdpToNeighborDTO, lldpToNeighborDTO } from './inspection/neighborConver
 import { Switch, STPPortState, type SwitchportMode } from './Switch';
 import { vrfStoreOf, type VrfHost } from './shells/cisco/ciscoVrfStore';
 import type { ISwitchShell } from './shells/ISwitchShell';
-import { C3560_SOFTWARE, ciscoSoftwareDescriptor, type CiscoSoftwareIdentity } from './shells/cisco/CiscoPlatform';
+import { C3560_SOFTWARE, CISCO_COPYRIGHT, ciscoSoftwareDescriptor, type CiscoSoftwareIdentity } from './shells/cisco/CiscoPlatform';
 import { effectiveIosSshAlgorithms, iosSshClientProfile, iosSshTransportPolicy } from './router/security/CiscoSshAlgorithms';
 import type { SshClientProfile } from '../protocols/ssh/SshClientProfile';
 import type { SshHostKey, SshKeyAlgorithm } from '../protocols/ssh/SshHostKey';
@@ -861,7 +861,7 @@ export class CiscoSwitch extends Switch {
     return [
       '',
       ciscoSoftwareDescriptor(C3560_SOFTWARE),
-      `Copyright (c) 1986-2025 by Cisco Systems, Inc.`,
+      CISCO_COPYRIGHT,
       '',
       `${this.hostname} processor with 65536K bytes of memory.`,
       `${this.getPortNames().filter(n => n.startsWith('Fast')).length} FastEthernet interfaces`,

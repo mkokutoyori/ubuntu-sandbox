@@ -83,9 +83,9 @@ describe('une commande logging qui ne veut rien dire est refusée', () => {
 
   it('une facilité s\'abrège aussi, et l\'exact l\'emporte sur le plus long', async () => {
     const r = await configured(['logging facility auth']);
-    expect(await r.executeCommand('show logging')).toContain('Facility: auth');
+    expect(await r.executeCommand('show running-config')).toMatch(/^logging facility auth$/m);
     const p = await configured(['logging facility authp']);
-    expect(await p.executeCommand('show logging')).toContain('Facility: authpriv');
+    expect(await p.executeCommand('show running-config')).toMatch(/^logging facility authpriv$/m);
   });
 
   it('une valeur refusée ne modifie rien — l\'ancienne reste en place', async () => {
@@ -225,7 +225,6 @@ describe('service sequence-numbers numérote pour de vrai', () => {
     await r.executeCommand('shutdown');
     await r.executeCommand('end');
     const out = await r.executeCommand('show logging');
-    expect(out).toContain('Sequence numbers: enabled');
     expect(out).toMatch(/^\d{6}: .*%LINK-5-CHANGED/m);
   });
 
@@ -237,7 +236,7 @@ describe('service sequence-numbers numérote pour de vrai', () => {
     await r.executeCommand('shutdown');
     await r.executeCommand('end');
     const out = await r.executeCommand('show logging');
-    expect(out).toContain('Sequence numbers: disabled');
+    expect(out).toContain('%LINK-5-CHANGED');
     expect(out).not.toMatch(/^\d{6}: /m);
   });
 
@@ -516,7 +515,7 @@ describe('un discriminateur filtre pour de vrai', () => {
     l.append('errors', 'link', 'a', true, 'UPDOWN');
     l.append('errors', 'link', 'b', true, 'CHANGED');
     expect(l.render()).toContain('1 message lines dropped-by-MD');
-    expect(l.render()).toMatch(/1 message lines logged, 0 message lines rate-limited/);
+    expect(l.render()).toMatch(/ 1 message lines logged,\n {14}0 message lines rate-limited,/);
   });
 
   it('les filtres survivent à la running-config, définis avant d\'être attachés', async () => {

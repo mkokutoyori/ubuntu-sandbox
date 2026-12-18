@@ -40,7 +40,7 @@ Prenons la dernière ligne et coupons-la en morceaux :
 
 | Morceau | Exemple | Signification |
 |---------|---------|---------------|
-| date et heure | `Dec 18 14:52:31` | le moment où l'événement a eu lieu (chez vous, ce sera la date du jour) |
+| date et heure | `{{var:BOOTSTAMP}}` | le moment où l'événement a eu lieu (chez vous, ce sera la date du jour) |
 | machine | `srv-web` | le nom de la machine qui l'a écrit |
 | programme | `systemd` | le programme qui parle |
 | PID | `[1]` | le numéro du processus qui parle |

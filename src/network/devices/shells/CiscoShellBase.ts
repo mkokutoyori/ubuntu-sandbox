@@ -86,7 +86,7 @@ import { privilegeRuleSpecs, type PrivilegeRuleHost } from './cisco/privilegeRul
 import { ipSshSpecs, type IpSshHost } from './cisco/ipSshSpecs';
 import { ipSshPubkeySpecs, type PubkeyChainHost, type PubkeyChainMode } from './cisco/ipSshPubkeySpecs';
 import { decodeKeyString } from '../router/security/SshPubkeyChain';
-import { ciscoSoftwareOf } from './cisco/CiscoPlatform';
+import { ciscoSoftwareBanner, ciscoSoftwareOf } from './cisco/CiscoPlatform';
 import { effectiveIosSshAlgorithms } from '../router/security/CiscoSshAlgorithms';
 import { terminalSpecs } from './cisco/terminalSpecs';
 import { copySpecs } from './cisco/copySpecs';
@@ -678,7 +678,7 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
     this.adoptPendingConfigRegister(device);
     device.powerOff();
     device.powerOn();
-    this.logging.completeBoot(this.loadStartupConfigAtBoot(device));
+    this.completeBoot(device, this.loadStartupConfigAtBoot(device));
     this.reinitialiserSessionApresRedemarrage();
     this.terminalMonitor = false;
     this.cmdHistory = [];
@@ -8217,9 +8217,13 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
       if (load) await load();
     } finally {
       this.loadingStartupConfig = false;
-      this.logging.completeBoot(load !== undefined);
+      this.completeBoot(device, load !== undefined);
       this.reinitialiserSessionApresRedemarrage();
     }
+  }
+
+  private completeBoot(device: TDevice, configuredFromMemory: boolean): void {
+    this.logging.completeBoot(configuredFromMemory, ciscoSoftwareBanner(ciscoSoftwareOf(device)));
   }
 
   protected loadStartupConfigAtBoot(_device: TDevice): boolean {

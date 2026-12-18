@@ -554,6 +554,45 @@ atteignable.
 
 ## Routeur Cisco (IOS)
 
+### [logging] `%SYS-5-RESTART` : le bandeau n'a pas sa ligne « Compiled … by prod_rel_team »
+**Constat.** Le RESTART porte desormais le descripteur du logiciel, la ligne
+`Technical Support:` et le copyright, comme la capture 3 de ntc-templates
+(c2900 15.2(1)T1). La quatrieme ligne du bandeau reel, `Compiled Mon
+19-Sep-11 17:41 by prod_rel_team`, manque : le simulateur annonce
+15.7(3)M5 et aucune sortie de `show version` de cette version n'a ete
+trouvee (ni dans ntc-templates, ni par recherche). `show version` du
+routeur n'a pas non plus cette ligne, ni `Technical Support:`.
+**Pourquoi ce n'est pas ferme.** Une date de compilation ne s'invente pas
+(regle 8). A fermer avec une capture de 15.7(3)M5, pour le RESTART et
+`show version` ensemble, via `ciscoSoftwareBanner`.
+
+### [logging] `show logging` : la ligne sous « Logging Source-Interface:       VRF Name: »
+**Constat.** L'en-tete de colonnes est rendu (captures ntc-templates,
+exemples IOS XE 17.15), mais avec `logging source-interface Gi0/0` la
+ligne qui devrait nommer l'interface et sa VRF sous cet en-tete n'est
+pas rendue : toutes les sorties trouvees ont l'en-tete vide. L'ancienne
+ligne `Source interface: X`, inventee, a ete retiree.
+**Pourquoi ce n'est pas ferme.** Sans capture d'un routeur configure,
+l'alignement de la ligne serait devine.
+
+### [logging] `send log`, `clear logging [confirm]`, `terminal monitor` sur la console, `show users` sans la console
+**Mesure** (lab 00 du livre Syslog, routeur R-MIRABELLE, console) :
+- `send log 6 texte` : `% Invalid input detected at '^' marker.` ; la
+  commande n'est dans aucune reference de `official_docs/` et aucune
+  sortie reelle n'a pu etre lue ;
+- `clear logging` vide le tampon sans demander `Clear logging buffer
+  [confirm]` ; texte non atteste ;
+- `terminal monitor` tape sur la console ne dit rien ; ce qu'IOS 15
+  repond sur la console n'est pas atteste (IOS XE ecrit `% Console
+  already monitors`, non verifie) ;
+- `show users` tape sur la console n'a pas la ligne `*  0 con 0 … idle`
+  que montre la reference de securite IOS : la console n'est pas une
+  session du `SshSessionRegistry`, seules les vty le sont.
+**Pourquoi ce n'est pas ferme.** Les trois premiers faute de source ; le
+quatrieme demande de faire de la console une session du registre
+(ouverture a l'import et au `reload`, temps d'inactivite, marque `*`),
+chantier distinct du livre qui l'a mesure.
+
 ## Moteur L2 partagé (`Switch.ts`)
 
 ### [stp] `display stp brief` liste-t-il les ports sans câble ?
