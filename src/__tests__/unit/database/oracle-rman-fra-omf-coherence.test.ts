@@ -213,6 +213,7 @@ describe('la FRA est un QUOTA, pas seulement un répertoire', () => {
   it('une pièce écrite HORS de la FRA ne consomme pas son quota', () => {
     const srv = bootOracleServer('quota3');
     sh(srv, 'mkdir -p /u01/hors && chown oracle:oinstall /u01/hors');
+    backupDatabase(srv, 'configure controlfile autobackup off;');
     backupDatabase(srv, "backup database format '/u01/hors/%U';");
     const sql = SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']).subShell;
     const dest = sql.processLine('SELECT space_used FROM V$RECOVERY_FILE_DEST;').output.join('\n');

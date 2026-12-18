@@ -107,6 +107,7 @@ export interface FunctionCallExpr extends ASTNode {
   schema?: string;
   name: string;
   args: Expression[];
+  argNames?: (string | null)[];
   distinct?: boolean;
   /** Analytic window specification */
   over?: WindowSpec;
@@ -380,6 +381,13 @@ export interface Assignment extends ASTNode {
   value: Expression;
 }
 
+export interface ColumnTarget {
+  position: SourcePosition;
+  column: string;
+  qualifier?: string;
+  columnOffset: number;
+}
+
 // ── Statements ──────────────────────────────────────────────────────
 
 export interface SelectStatement extends ASTNode {
@@ -405,6 +413,7 @@ export interface SelectStatement extends ASTNode {
 export interface MultiInsertTarget {
   table: TableRef;
   columns?: string[];
+  columnTargets?: ColumnTarget[];
   values?: Expression[];
 }
 
@@ -420,6 +429,7 @@ export interface InsertStatement extends ASTNode {
   multi?: MultiInsert;
   table: TableRef;
   columns?: string[];
+  columnTargets?: ColumnTarget[];
   values?: Expression[][];
   query?: SelectStatement;
   returning?: ReturningClause;
@@ -454,7 +464,7 @@ export interface MergeStatement extends ASTNode {
   source: TableReference;
   on: Expression;
   whenMatched?: { assignments: Assignment[]; where?: Expression; deleteWhere?: Expression };
-  whenNotMatched?: { columns: string[]; values: Expression[]; where?: Expression };
+  whenNotMatched?: { columns: string[]; columnTargets: ColumnTarget[]; values: Expression[]; where?: Expression };
 }
 
 // ── DDL Statements ──────────────────────────────────────────────────
@@ -587,7 +597,6 @@ export interface DropTableStatement extends ASTNode {
   name: string;
   cascade?: boolean;
   purge?: boolean;
-  ifExists?: boolean;
 }
 
 export interface TruncateTableStatement extends ASTNode {
@@ -632,6 +641,7 @@ export interface CreateSequenceStatement extends ASTNode {
   cache?: number | 'NOCACHE';
   cycle?: boolean;
   order?: boolean;
+  keep?: boolean;
   conflictingOrderAt?: number;
 }
 
@@ -710,6 +720,7 @@ export interface CreateUserStatement extends ASTNode {
   type: 'CreateUserStatement';
   username: string;
   password?: string;
+  passwordByHash?: boolean;
   /** EXTERNAL: OS-authenticated; GLOBAL: directory-authenticated. */
   authenticationKind?: 'NONE' | 'PASSWORD' | 'EXTERNAL' | 'GLOBAL';
   /** Distinguished name for GLOBAL auth (IDENTIFIED GLOBALLY AS '...'). */
@@ -910,6 +921,8 @@ export interface DropTablespaceStatement extends ASTNode {
 
 export type AlterTablespaceAction =
   | { kind: 'ADD_DATAFILE'; path: string; size: string; autoextend?: boolean; maxSize?: string; nextSize?: string }
+  | { kind: 'RESIZE'; size: string }
+  | { kind: 'AUTOEXTEND'; on: boolean; nextSize?: string; maxSize?: string }
   | { kind: 'ONLINE' }
   | { kind: 'OFFLINE'; mode?: 'NORMAL' | 'TEMPORARY' | 'IMMEDIATE' }
   | { kind: 'READ_ONLY' }
@@ -968,7 +981,8 @@ export interface AnalyzeStatement extends ASTNode {
   schema?: string;
   name: string;
   /** COMPUTE STATISTICS | ESTIMATE STATISTICS | VALIDATE STRUCTURE | DELETE STATISTICS. */
-  action: 'COMPUTE_STATISTICS' | 'ESTIMATE_STATISTICS' | 'VALIDATE_STRUCTURE' | 'DELETE_STATISTICS';
+  action: 'COMPUTE_STATISTICS' | 'ESTIMATE_STATISTICS' | 'VALIDATE_STRUCTURE' | 'DELETE_STATISTICS' | 'LIST_CHAINED_ROWS';
+  chainedRowsTable?: string;
 }
 
 export interface FlashbackStatement extends ASTNode {
@@ -1090,6 +1104,7 @@ export interface CreateSynonymStatement extends ASTNode {
   name: string;
   targetSchema?: string;
   targetName: string;
+  dbLink?: string;
 }
 
 export interface DropSynonymStatement extends ASTNode {
@@ -1119,6 +1134,7 @@ export interface AlterSequenceStatement extends ASTNode {
   cache?: number | 'NOCACHE';
   cycle?: boolean;
   order?: boolean;
+  keep?: boolean;
   conflictingOrderAt?: number;
   restart?: { startWith?: number };
 }
@@ -1211,7 +1227,7 @@ export interface NoauditStatement extends ASTNode {
  */
 export interface CommentStatement extends ASTNode {
   type: 'CommentStatement';
-  target: 'TABLE' | 'COLUMN' | 'MATERIALIZED_VIEW';
+  target: 'TABLE' | 'COLUMN' | 'MATERIALIZED_VIEW' | 'OPERATOR' | 'INDEXTYPE' | 'MINING_MODEL';
   schema?: string;
   tableName: string;
   /** Set only when target === 'COLUMN'. */
@@ -1462,6 +1478,16 @@ export interface DropMviewLogStatement extends ASTNode {
   table: string;
 }
 
+export interface AlterMaterializedViewStatement extends ASTNode {
+  type: 'AlterMaterializedViewStatement';
+  schema?: string;
+  name: string;
+  action: 'REFRESH' | 'QUERY_REWRITE' | 'COMPILE' | 'CONSIDER_FRESH' | 'RENAME';
+  refreshMethod?: 'COMPLETE' | 'FORCE' | 'FAST';
+  refreshMode?: 'DEMAND' | 'COMMIT';
+  rewriteEnabled?: boolean;
+}
+
 export interface DropMaterializedViewStatement extends ASTNode {
   type: 'DropMaterializedViewStatement';
   schema?: string;
@@ -1515,7 +1541,7 @@ export type Statement =
   | CreateDirectoryStatement | DropDirectoryStatement
   // Database links / materialized views (stubs)
   | CreateDbLinkStatement | DropDbLinkStatement
-  | CreateMaterializedViewStatement | DropMaterializedViewStatement
+  | CreateMaterializedViewStatement | DropMaterializedViewStatement | AlterMaterializedViewStatement
   | CreateMviewLogStatement | DropMviewLogStatement
   // PL/SQL
   | PLSQLBlock;

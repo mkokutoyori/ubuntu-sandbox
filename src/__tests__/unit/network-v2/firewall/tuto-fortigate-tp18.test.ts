@@ -1,3 +1,11 @@
+/**
+ * TP 18 du tutoriel `docs/tutoriel-fortigate.md` : un acces teletravailleur dial-up.
+ *
+ * Revu quand le schema FortiOS a suivi le boitier de reference (FortiOS 7.6.2, mesure sur fg2) : le TP combinait `ike-version 2`
+ * et `authusrgrp`, que FortiOS refuse (`command parse error`) tant que `eap enable` n'est pas pose, et un client `xauthtype
+ * client` en IKEv2, ou `xauthtype` n'existe pas. Le TP et ce test passent a l'echange que FortiOS offre aux clients nomades XAuth :
+ * IKEv1 en mode agressif, `peertype any`, `xauthtype auto` cote passerelle, `xauthtype client` cote client.
+ */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { FortiGate } from '@/network/devices/firewall/vendors/fortios/FortiGate';
 import { LinuxPC } from '@/network/devices/LinuxPC';
@@ -71,12 +79,14 @@ async function dialup(fgt: FortiGate, splitInclude = true): Promise<string[]> {
     'config vpn ipsec phase1-interface', 'edit "VPN-Teletravail"',
     'set type dynamic',
     'set interface "port1"',
-    'set ike-version 2',
-    'set peertype dialup',
+    'set ike-version 1',
+    'set mode aggressive',
+    'set peertype any',
     'set net-device disable',
     'set mode-cfg enable',
     'set proposal aes256-sha256',
     'set dhgrp 14',
+    'set xauthtype auto',
     'set authusrgrp "GRP-Teletravailleurs"',
     `set psksecret "${CLE}"`,
     'set ipv4-start-ip 192.168.200.10',
@@ -106,7 +116,8 @@ async function composer(
   const sorties = await taper(portable, [
     'config vpn ipsec phase1-interface', 'edit "VERS-SIEGE"',
     'set interface "port1"',
-    'set ike-version 2',
+    'set ike-version 1',
+    'set mode aggressive',
     'set remote-gw 203.0.113.1',
     'set proposal aes256-sha256',
     'set dhgrp 14',
@@ -133,7 +144,8 @@ describe('TP 18 — un acces teletravailleur', () => {
 
       const conf = await fgt.executeCommand('show vpn ipsec phase1-interface');
       expect(conf).toContain('set type dynamic');
-      expect(conf).toContain('set peertype dialup');
+      expect(conf).toContain('set mode aggressive');
+      expect(conf).toContain('set xauthtype auto');
       expect(conf).toContain('set mode-cfg enable');
       expect(conf).toContain('set ipv4-start-ip 192.168.200.10');
       expect(conf).toContain('set ipv4-end-ip 192.168.200.50');
@@ -203,7 +215,7 @@ describe('TP 18 — un acces teletravailleur', () => {
     await composer(portable);
 
     const vu = await portable.executeCommand('execute ping 192.168.10.10');
-    expect(vu).toMatch(/0% packet loss/);
+    expect(vu).toMatch(/, 0% packet loss/);
   });
 
   it('etape 9 : en SPLIT, la route par defaut ne change PAS', async () => {

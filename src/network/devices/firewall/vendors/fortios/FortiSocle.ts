@@ -51,7 +51,8 @@ const LEGENDS: ReadonlyArray<readonly [readonly string[], string]> = Object.free
   [['diagnose', 'firewall', 'iprope'], 'Compiled policy table.'],
   [['diagnose', 'firewall', 'fqdn'], 'Resolved FQDN address objects.'],
   [['diagnose', 'firewall', 'vip'], 'Virtual IP table.'],
-  [['diagnose', 'firewall', 'proute'], 'Policy route table.'],
+  [['diagnose', 'firewall', 'proute'], 'Policy route.'],
+  [['diagnose', 'firewall', 'proute6'], 'IPv6 policy route.'],
   [['diagnose', 'firewall', 'vip', 'realserver'], 'Real servers of a virtual server.'],
   [['diagnose', 'sniffer'], 'Packet sniffer.'],
   [['diagnose', 'ip'], 'IP layer diagnostics.'],
@@ -641,11 +642,14 @@ export class FortiSocle {
         ['diagnose', 'firewall', 'fqdn', 'list'], 'List the resolved FQDN objects.',
         () => this.deps.diagnose(['firewall', 'fqdn', 'list'])),
       this.plain('diagnose firewall proute list',
-        ['diagnose', 'firewall', 'proute', 'list'], 'List the policy routes.',
+        ['diagnose', 'firewall', 'proute', 'list'], 'List policy routing.',
         () => this.deps.diagnose(['firewall', 'proute', 'list'])),
       this.withArgument('diagnose firewall proute clear',
-        ['diagnose', 'firewall', 'proute', 'clear', rest('rest', 'Policy route id.')],
-        'Clear the policy route hit counters.', run(['firewall', 'proute', 'clear'])),
+        ['diagnose', 'firewall', 'proute', 'clear', rest('rest', 'Policy route ID.')],
+        'Clear policy routing stats.', run(['firewall', 'proute', 'clear'])),
+      this.plain('diagnose firewall proute6 list',
+        ['diagnose', 'firewall', 'proute6', 'list'], 'List IPv6 policy routing.',
+        () => this.deps.diagnose(['firewall', 'proute6', 'list'])),
       this.withArgument('diagnose sys top',
         ['diagnose', 'sys', 'top', rest('rest', '<delay> <lines>')],
         'Show the running processes.', run(['sys', 'top'])),
@@ -893,8 +897,8 @@ export class FortiSocle {
     const out: CommandSpec[] = [
       this.withArgument('edit', ['edit', { ...keyArgument, alternatives: keys }],
         'Add/edit a table value.', (_s, args) => this.deps.nav.edit(args.key)),
-      this.withArgument('delete', ['delete', { ...keyArgument, alternatives: keys }],
-        'Delete a table value.', (_s, args) => this.deps.nav.delete(args.key)),
+      ...(verbs?.delete === false ? [] : [this.withArgument('delete', ['delete', { ...keyArgument, alternatives: keys }],
+        'Delete a table value.', (_s, args) => this.deps.nav.delete(args.key))]),
       this.plain('purge', ['purge'], 'Purge all the table entries.',
         () => this.deps.nav.purge()),
       this.plain('end', ['end'], 'End and save.', () => this.deps.nav.end()),
@@ -958,7 +962,7 @@ export class FortiSocle {
           ['set', attribute.name, { name: 'value', type: 'REST', description: attribute.help, optional: true }],
           attribute.help,
           (_session, args) => FortiMessages.parseError(
-            attribute.hiddenErrorAt === 'value' ? (args.value ?? attribute.name).split(/\s+/)[0] : attribute.name,
+            attribute.hiddenErrorAt === 'value' ? unquote((args.value ?? attribute.name).split(/\s+/)[0]) : attribute.name,
             `\`${attribute.name}\` does not apply in the current configuration of this object.`)),
         hidden: true,
       });
@@ -1034,7 +1038,8 @@ export class FortiSocle {
         namesMayContainSpaces: true,
       }];
     }
-    return [...attribute.parts];
+    const completed = attribute.parts.length - (attribute.completesWith?.length ?? 0);
+    return attribute.parts.map((part, index) => (index >= completed ? { ...part, optional: true } : part));
   }
 
   private viewSpecs(): CommandSpec[] {

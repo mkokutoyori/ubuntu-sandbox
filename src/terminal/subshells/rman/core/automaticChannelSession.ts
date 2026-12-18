@@ -9,6 +9,7 @@ const ALLOCATED = 'allocated channel: ORA_DISK_1';
 const REUSED = 'using channel ORA_DISK_1';
 const RELEASED = 'released channel: ORA_DISK_1';
 const CHANNEL_DETAIL = /^channel ORA_DISK_1: SID=\d+ device type=DISK$/;
+export const USER_CHANNEL_ALLOCATED = /^allocated channel: (?!ORA_)/;
 
 export class AutomaticChannelSession {
   private open = false;
@@ -43,6 +44,12 @@ export class AutomaticChannelSession {
       if (marker < 0) return [...lines];
       const width = lines[marker] === ALLOCATED && CHANNEL_DETAIL.test(lines[marker + 1] ?? '') ? 2 : 1;
       return [...lines.slice(0, marker), ...lines.slice(marker + width)];
+    }
+    const userAllocation = lines.findIndex(line => USER_CHANNEL_ALLOCATED.test(line));
+    if (userAllocation >= 0) {
+      const released = this.open;
+      this.open = false;
+      return released ? [...lines.slice(0, userAllocation), RELEASED, ...lines.slice(userAllocation)] : [...lines];
     }
     const fresh = FRESH_CHANNEL_COMMAND.test(command);
     const reused = !fresh && REUSED_CHANNEL_COMMAND.test(command);

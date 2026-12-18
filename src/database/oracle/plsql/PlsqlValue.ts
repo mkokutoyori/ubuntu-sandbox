@@ -31,7 +31,9 @@ export class PlsqlCollection {
   count(): number { return this.entries.size; }
 
   key(value: PlsqlValue): CollectionKey {
-    return this.stringKeys ? String(value) : Number(value);
+    if (this.stringKeys) return String(value);
+    const subscript = Number(value);
+    return Math.sign(subscript) * Math.round(Math.abs(subscript));
   }
 
   sortedKeys(): CollectionKey[] {
@@ -194,11 +196,12 @@ export interface StoredUnitLike {
   returnType?: string;
   body: string;
   sourceLines?: string[];
+  authid?: 'CURRENT_USER' | 'DEFINER';
 }
 
 export interface PlsqlHost {
   sliceSpent?(): boolean;
-  runSql(sql: string): {
+  runSql(sql: string, cursorText?: string): {
     rows: Scalar[][];
     columns: string[];
     isQuery: boolean;
@@ -206,7 +209,7 @@ export interface PlsqlHost {
     message?: string;
     columnMeta?: unknown[];
   };
-  runSqlReturning?(sql: string): { affectedRows: number; returned: Scalar[][] };
+  runSqlReturning?(sql: string, cursorText?: string): { affectedRows: number; returned: Scalar[][] };
   putLine(text: string): void;
   takeOutputLines?(count: number): string[];
   setOutputBuffer?(enabled: boolean, limit?: number): void;
@@ -214,8 +217,14 @@ export interface PlsqlHost {
   put(text: string): void;
   isServerOutput(): boolean;
   currentSchema(): string;
+  collectionType?(name: string): CollectionTypeDef | undefined;
+  statementColumns?(sql: string): ReadonlySet<string>;
+  columnListOffsets?(sql: string): ReadonlySet<number>;
+  schemaExists?(name: string): boolean;
+  objectVisible?(qualifier: string | null, name: string): boolean;
   oracleClock(): OracleClockReading;
   lookupUnit(name: string): StoredUnitLike | undefined;
+  withRightsOf?<T>(owner: string, run: () => T): T;
   /**
    * Resolve a user-defined package by name ("PKG" or "SCHEMA.PKG").
    * Returns undefined when no such package is visible to the caller —

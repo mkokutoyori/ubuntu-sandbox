@@ -26,4 +26,5 @@ export interface IRmanSession {
   completionSources?(): RmanCompletionSources;
   echoesCommands?(): boolean;
   soleUserChannel?(): string | null;
+  continuing?(): boolean;
 }

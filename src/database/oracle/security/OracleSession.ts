@@ -27,6 +27,8 @@ import {
 } from '../time/OracleTimeZone';
 import { hostNowDate } from '../time/OracleHostClock';
 
+export type AdministrativeRole = 'SYSDBA' | 'SYSOPER' | 'SYSBACKUP' | 'SYSDG' | 'SYSKM' | 'SYSRAC';
+
 /** USERENV `AUTHENTICATION_METHOD` values understood by real Oracle. */
 export type AuthenticationMethod =
   | 'PASSWORD'         // IDENTIFIED BY <pwd>
@@ -34,6 +36,10 @@ export type AuthenticationMethod =
   | 'GLOBAL'           // IDENTIFIED GLOBALLY (LDAP / Kerberos)
   | 'SYSDBA'           // CONNECT / AS SYSDBA
   | 'SYSOPER'          // CONNECT / AS SYSOPER
+  | 'SYSBACKUP'
+  | 'SYSDG'
+  | 'SYSKM'
+  | 'SYSRAC'
   | 'NONE';
 
 /** Authentication "type" exposed by `USERENV('AUTHENTICATION_TYPE')`. */
@@ -198,9 +204,6 @@ export class OracleSession {
   state: 'WAITING' | 'WAITED SHORT TIME' | 'WAITED KNOWN TIME' | 'WAITED UNKNOWN TIME';
   secondsInWait: number;
   blockingSession: number | null;
-  sqlId: string | null;
-  sqlExecStart: Date | null;
-  sqlChildNumber: number | null;
   resourceConsumerGroup: string;
 
   constructor(init: OracleSessionInit) {
@@ -258,9 +261,6 @@ export class OracleSession {
     this.state = 'WAITING';
     this.secondsInWait = 0;
     this.blockingSession = null;
-    this.sqlId = null;
-    this.sqlExecStart = null;
-    this.sqlChildNumber = null;
     this.resourceConsumerGroup = 'DEFAULT_CONSUMER_GROUP';
   }
 
@@ -345,7 +345,7 @@ export class OracleSession {
   }
 
   private administratorBequeath(): boolean {
-    return this.authenticationMethod === 'SYSDBA' || this.authenticationMethod === 'SYSOPER';
+    return this.authenticationMethod === 'SYSDBA' || this.authenticationMethod === 'SYSOPER' || this.authenticationMethod === 'SYSBACKUP' || this.authenticationMethod === 'SYSDG' || this.authenticationMethod === 'SYSKM' || this.authenticationMethod === 'SYSRAC';
   }
 
   // ── Application-info mutators ──────────────────────────────────
@@ -410,7 +410,11 @@ export class OracleSession {
       case 'EXTERNAL': return 'OS';
       case 'GLOBAL':   return 'NETWORK';
       case 'SYSDBA':
-      case 'SYSOPER':  return 'DATABASE';
+      case 'SYSOPER':
+      case 'SYSBACKUP':
+      case 'SYSDG':
+      case 'SYSKM':
+      case 'SYSRAC':   return 'DATABASE';
       case 'NONE':     return 'DATABASE';
       default:         return 'DATABASE';
     }

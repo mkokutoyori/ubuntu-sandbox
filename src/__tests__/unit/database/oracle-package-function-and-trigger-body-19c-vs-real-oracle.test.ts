@@ -2,8 +2,8 @@
  * Measured on Oracle 19c EE 19.9 (container ora19, non-CDB), battery b176.
  * 19c keeps the final ';' of a trigger body in USER_TRIGGERS.TRIGGER_BODY;
  * a package function without parentheses is callable from SQL
- * (select pk.get from dual); a package variable or procedure in SQL is
- * ORA-06553 PLS-221 with the caret under the package; a wrong-arity call of a
+ * (select pk.get from dual); a package variable in SQL is
+ * ORA-06553 PLS-221 with the caret under the package (a package procedure is ORA-00904, remeasured q320); a wrong-arity call of a
  * stored function in SQL is ORA-06553 PLS-306 with the caret under the name.
  * 5 of 6 cases fail before the fix; the WITNESS (a correct call) passes
  * either way and proves the lab is sound.
@@ -43,8 +43,8 @@ describe('19c package members in SQL and trigger body', () => {
     expect(out).toContain("ORA-06553: PLS-221: 'G_COUNT' is not a procedure or is undefined");
     expect(out).toContain('select pk.g_count from dual\n       *');
   });
-  it('a package procedure in SQL is PLS-221', async () => {
-    expect(await objects('select pk.pr from dual;')).toContain("ORA-06553: PLS-221: 'PR' is not a procedure or is undefined");
+  it('a package procedure in SQL is ORA-00904 (remeasured on 19c, q319/q320)', async () => {
+    expect(await objects('select pk.pr from dual;')).toContain('ORA-00904: "PK"."PR": invalid identifier');
   });
   it('a wrong-arity stored function in SQL is ORA-06553 PLS-306 under the name', async () => {
     const out = await objects('select f1(3, 4) from dual;');

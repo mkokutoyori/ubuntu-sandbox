@@ -39,14 +39,6 @@
     "command": "get firewall multicast-address",
     "reason": "real: \"== [ all ]\"; simulator: \"== [ all ]\""
   },
-  "219": {
-    "command": "get firewall proute",
-    "reason": "real: \"list route policy info(vf=root):\"; simulator: \"command parse error before 'proute'\""
-  },
-  "220": {
-    "command": "get firewall proute6",
-    "reason": "real: \"list route policy6 info(vf=root):\"; simulator: \"command parse error before 'proute6'\""
-  },
   "238": {
     "command": "get firewall vendor-mac-summary",
     "reason": "real: \"Version: 0000100210\"; simulator: \"command parse error before 'vendor-mac-summary'\""

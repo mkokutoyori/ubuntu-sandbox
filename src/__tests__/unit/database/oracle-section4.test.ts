@@ -99,7 +99,7 @@ describe('Init Parameters (Section 4.1)', () => {
   });
 
   test('log_archive_format parameter is set', () => {
-    expect(db.instance.getParameter('log_archive_format')).toBe('arch_%t_%s_%r.arc');
+    expect(db.instance.getParameter('log_archive_format')).toBe('%t_%s_%r.dbf');
   });
 
   test('db_recovery_file_dest points to fast_recovery_area', () => {
@@ -353,7 +353,7 @@ describe('Spfile Parameters', () => {
 
   test('spfile includes log_archive_format', () => {
     const spfile = db.instance.getSpfileParameters();
-    expect(spfile.get('log_archive_format')).toBe('arch_%t_%s_%r.arc');
+    expect(spfile.get('log_archive_format')).toBe('%t_%s_%r.dbf');
   });
 });
 

@@ -1,6 +1,7 @@
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 import { Logger } from '@/network/core/Logger';
+import { iosSviName } from '../InterfaceStatusView';
 import { formatIosElapsed } from '@/network/devices/shells/cisco/iosElapsed';
 import { DuplicateEventFilter } from '@/events/DuplicateEventFilter';
 import { isValidIPv4 } from '@/network/core/ip';
@@ -511,7 +512,7 @@ export class LoggingConfig {
   /** `logging queue-limit [esm|trap] <n>` — la file du processus de journalisation. */
   queueLimit: { scope: 'default' | 'esm' | 'trap'; size: number } | null = null;
   /** `logging message-counter {log|debug|syslog}` — les classes comptées. */
-  readonly messageCounters = new Set<'log' | 'debug' | 'syslog'>(['log']);
+  readonly messageCounters = new Set<'log' | 'debug' | 'syslog'>(['log', 'syslog']);
   /** `logging delimiter tcp` — délimiteur ajouté aux messages en TCP. */
   delimiterTcp = false;
   /** `logging reload [<severity>] [message-limit <n>]`. */
@@ -519,6 +520,7 @@ export class LoggingConfig {
   reloadMessageLimit: number | null = null;
   private enRedemarrage = false;
   private messagesDuRedemarrage = 0;
+  private heldUntilBoot: Array<Parameters<LoggingConfig['append']>> | null = null;
 
   /**
    * Le début d'un redémarrage.
@@ -548,6 +550,20 @@ export class LoggingConfig {
    * effacerait le `%SYS-5-RESTART` ne laisserait aucune trace du
    * redémarrage lui-même.
    */
+  holdUntilBoot(): void {
+    this.heldUntilBoot ??= [];
+  }
+
+  completeBoot(configuredFromMemory: boolean): void {
+    const held = this.heldUntilBoot ?? [];
+    this.heldUntilBoot = null;
+    if (configuredFromMemory) {
+      this.append('notifications', 'sys', 'Configured from memory by console', true, 'CONFIG_I');
+    }
+    this.noteRestart();
+    for (const entry of held) this.append(...entry);
+  }
+
   noteRestart(): void {
     const fenetre = this.enRedemarrage;
     this.enRedemarrage = false;
@@ -916,6 +932,10 @@ export class LoggingConfig {
     severity: Severity, tag: string, text: string,
     republish: boolean, mnemonic: string,
   ): void {
+    if (this.heldUntilBoot) {
+      this.heldUntilBoot.push([severity, tag, text, republish, mnemonic]);
+      return;
+    }
     if (!this.enabled) return;
     if (severity === 'debugging' && !this.debugAllowed(tag)) return;
     if (!this.redemarrageAccepte(severity)) return;
@@ -939,13 +959,16 @@ export class LoggingConfig {
     const borne = this.rateLimit !== null && !exempte && (tousBornes || wantsConsole);
     const passe = !borne || this.rateLimitAllows(ts);
     if (!passe) this.rateLimitedTotal++;
+    const discardedFor: string[] = [];
+    let syslogCounter: number | undefined;
     if (passe || !tousBornes) {
       this.recordHistory(severity, tag, mnem, text, ts);
       if (this.SEVERITY_ORDER[severity] <= this.SEVERITY_ORDER[this.trapSeverity]) {
         this.logged.trap++;
+        if (this.messageCounters.has('syslog')) syslogCounter = this.logged.trap;
         for (const h of this.hostConfigs) {
           const md = h.discriminator ? this.discriminators.get(h.discriminator) : undefined;
-          if (md && !this.mdAllows(md, severity, tag, mnem, text, ts)) h.droppedByMd++;
+          if (md && !this.mdAllows(md, severity, tag, mnem, text, ts)) { h.droppedByMd++; discardedFor.push(h.ip); }
           else h.logged++;
         }
       }
@@ -960,14 +983,14 @@ export class LoggingConfig {
       if (wantsConsole) { this.fanConsole(rendu); this.logged.console++; }
     }
     if (tousBornes && !passe) return;
-    if (this.SEVERITY_ORDER[severity] > this.SEVERITY_ORDER[this.bufferedSeverity]) return;
-    if (!passeMd('buffered')) return;
-    this.messages.push({ ts, severity, tag, text, mnemonic, rendu });
-    this.logged.buffer++;
-    const cap = Math.max(16, Math.floor(this.bufferedSize / 80));
-    while (this.messages.length > cap) this.messages.shift();
-    this.nextSeq++;
-    this.persistLine(rendu);
+    if (this.SEVERITY_ORDER[severity] <= this.SEVERITY_ORDER[this.bufferedSeverity] && passeMd('buffered')) {
+      this.messages.push({ ts, severity, tag, text, mnemonic, rendu });
+      this.logged.buffer++;
+      const cap = Math.max(16, Math.floor(this.bufferedSize / 80));
+      while (this.messages.length > cap) this.messages.shift();
+      this.nextSeq++;
+      this.persistLine(rendu);
+    }
     if (republish && this.attachedBus && this.attachedDeviceId) {
       this.attachedBus.publish({
         topic: 'device.syslog.entry',
@@ -975,6 +998,8 @@ export class LoggingConfig {
           deviceId: this.attachedDeviceId,
           severity, severityNum: this.SEVERITY_ORDER[severity],
           tag, mnemonic: mnem, message: text, ts,
+          rendered: rendu, discardedFor,
+          ...(syslogCounter === undefined ? {} : { syslogCounter }),
         },
       });
     }
@@ -992,25 +1017,31 @@ export class LoggingConfig {
     const unsubs = [
       bus.subscribeWhere('port.link.up', isOurs, (e) => {
         const p = e.payload;
+        if (p.previousState === 'up') return;
+        const name = iosSviName(p.portName);
         this.append('errors', 'link',
-          `Interface ${p.portName}, changed state to up`, true, 'UPDOWN');
+          `Interface ${name}, changed state to up`, true, 'UPDOWN');
         this.append('notifications', 'lineproto',
-          `Line protocol on Interface ${p.portName}, changed state to up`, true, 'UPDOWN');
+          `Line protocol on Interface ${name}, changed state to up`, true, 'UPDOWN');
       }),
       bus.subscribeWhere('port.link.down', isOurs, (e) => {
         const p = e.payload;
+        const name = iosSviName(p.portName);
         // IOS distinguishes the two ways a link goes down: an operator
         // `shutdown` is %LINK-5-CHANGED "administratively down", a carrier
         // loss is %LINK-3-UPDOWN "down".
         if (p.adminDown) {
+          if (p.previousState === 'admin-down') return;
           this.append('notifications', 'link',
-            `Interface ${p.portName}, changed state to administratively down`, true, 'CHANGED');
+            `Interface ${name}, changed state to administratively down`, true, 'CHANGED');
         } else {
+          if (p.previousState === 'down') return;
           this.append('errors', 'link',
-            `Interface ${p.portName}, changed state to down`, true, 'UPDOWN');
+            `Interface ${name}, changed state to down`, true, 'UPDOWN');
         }
+        if (p.previousState !== undefined && p.previousState !== 'up') return;
         this.append('notifications', 'lineproto',
-          `Line protocol on Interface ${p.portName}, changed state to down`, true, 'UPDOWN');
+          `Line protocol on Interface ${name}, changed state to down`, true, 'UPDOWN');
       }),
       bus.subscribeWhere('ospf.hello.mismatch', isOurs, (e) => {
         for (const ligne of ospfHelloMismatchLines(e.payload)) {
@@ -1875,25 +1906,8 @@ export class LoggingConfig {
     }
   }
 
-  /**
-   * Les classes de messages que `logging message-counter` compte.
-   *
-   * IOS en distingue trois : les messages ordinaires (`log`), ceux que
-   * `debug` produit (`debug`), et ceux qui partent vers un serveur
-   * syslog (`syslog`). Un message peut appartenir à deux d'entre elles —
-   * un message ordinaire qui atteint le seuil du relais est à la fois
-   * `log` et `syslog` — et il est compté dès qu'UNE de ses classes est
-   * active. Par défaut seule `log` l'est, ce qui est le défaut d'IOS :
-   * les lignes de debug ne gonflent pas la table.
-   */
   private compteCeMessage(severity: Severity): boolean {
-    if (severity === 'debugging') {
-      if (this.messageCounters.has('debug')) return true;
-    } else if (this.messageCounters.has('log')) {
-      return true;
-    }
-    return this.messageCounters.has('syslog')
-      && this.SEVERITY_ORDER[severity] <= this.SEVERITY_ORDER[this.trapSeverity];
+    return this.messageCounters.has(severity === 'debugging' ? 'debug' : 'log');
   }
 
   /**
@@ -2142,7 +2156,7 @@ export class LoggingConfig {
       lines.push(`logging queue-limit ${portee}${this.queueLimit.size}`);
     }
     for (const c of ['log', 'debug', 'syslog'] as const) {
-      const defaut = c === 'log';
+      const defaut = c !== 'debug';
       if (this.messageCounters.has(c) !== defaut) {
         lines.push(`${this.messageCounters.has(c) ? '' : 'no '}logging message-counter ${c}`);
       }
@@ -2279,6 +2293,7 @@ export class LoggingConfig {
     this.queueLimit = null;
     this.messageCounters.clear();
     this.messageCounters.add('log');
+    this.messageCounters.add('syslog');
     this.delimiterTcp = false;
     this.reloadSeverity = null;
     this.reloadMessageLimit = null;

@@ -28,6 +28,27 @@ import type { SelectionParameters } from '../../../ntp/ChronySelection';
 
 import { parseChronySubnet, type ChronySubnet } from './ChronyAccess';
 
+export const CHRONY_VERSION = '4.5';
+export const CHRONYD_FEATURES = '+CMDMON +NTP +REFCLOCK +RTC +PRIVDROP +SCFILTER +SIGND +ASYNCDNS +NTS +SECHASH +IPV6 -DEBUG';
+
+const DOUBLE_PREFIX = /^\s*[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?/;
+
+export function scanDoubles(text: string, count: number): number[] | null {
+  const values: number[] = [];
+  let rest = text;
+  for (let i = 0; i < count; i++) {
+    const match = DOUBLE_PREFIX.exec(rest);
+    if (match === null) return null;
+    values.push(Number(match[0]));
+    rest = rest.slice(match[0].length);
+  }
+  return values;
+}
+
+export function scanDouble(text: string): number | null {
+  return scanDoubles(text, 1)?.[0] ?? null;
+}
+
 export interface ChronySource {
   /** `server`, `pool` ou `peer` — le mot-cle qui l'a declaree. */
   readonly genre: 'server' | 'pool' | 'peer';
@@ -201,6 +222,7 @@ export interface ChronyConf {
   readonly maxUpdateSkewPpm: number | null;
   readonly maxSlewRatePpm: number | null;
   readonly maxChange: { offset: number; delay: number; ignore: number } | null;
+  readonly logChangeSec: number;
   readonly nts: ChronyNtsConf;
   readonly sourceDirs: readonly string[];
   /** Les lignes que chronyd connait mais que ce simulateur n'applique pas. */
@@ -222,7 +244,7 @@ const CONF_VIDE: ChronyConf = {
   sources: [], makestep: null, access: [], ratelimit: null,
   driftfile: '', logdir: '', logs: [], keyfile: '',
   rtcsync: false, manual: false, localStratum: null, maxdistanceSec: null,
-  ntpPort: 123, commandPort: 323, bindCommandAddresses: [], commandRateLimit: null, smooth: null, localDistance: 1.0, localOrphan: false, selection: {}, maxUpdateSkewPpm: null, maxSlewRatePpm: null, maxChange: null,
+  ntpPort: 123, commandPort: 323, bindCommandAddresses: [], commandRateLimit: null, smooth: null, localDistance: 1.0, localOrphan: false, selection: {}, maxUpdateSkewPpm: null, maxSlewRatePpm: null, maxChange: null, logChangeSec: 1.0,
   nts: { serverCerts: [], serverKeys: [], port: 4460, processes: 1, maxConnections: 100, dumpDir: '', ntpServer: null, rotateSeconds: 604800, refreshSeconds: 2419200, trustedCerts: [], systemCerts: true },
   sourceDirs: [], acceptesSansEffet: [], inconnues: [],
 };
@@ -258,6 +280,7 @@ export function parseChronyConf(texte: string): ChronyConf {
   let maxUpdateSkewPpm: number | null = null;
   let maxSlewRatePpm: number | null = null;
   let maxChange: { offset: number; delay: number; ignore: number } | null = null;
+  let logChangeSec = 1.0;
   const sourceDirs: string[] = [];
   const serverCerts: string[] = [];
   const serverKeys: string[] = [];
@@ -400,6 +423,12 @@ export function parseChronyConf(texte: string): ChronyConf {
         else maxChange = { offset, delay, ignore };
         break;
       }
+      case 'logchange': {
+        const threshold = scanDouble(args[0] ?? '');
+        if (threshold === null || args.length !== 1) inconnues.push({ ligne: i + 1, texte: nue });
+        else logChangeSec = threshold;
+        break;
+      }
       case 'ntsservercert': case 'ntsserverkey': case 'ntsdumpdir': case 'ntsntpserver': {
         if (args.length !== 1) { inconnues.push({ ligne: i + 1, texte: nue }); break; }
         if (cle === 'ntsservercert') serverCerts.push(args[0]);
@@ -439,7 +468,7 @@ export function parseChronyConf(texte: string): ChronyConf {
   return {
     ...CONF_VIDE, sources, makestep, access, ratelimit,
     driftfile, logdir, logs, keyfile, rtcsync, manual, localStratum, maxdistanceSec,
-    ntpPort, commandPort, bindCommandAddresses, commandRateLimit, smooth, localDistance, localOrphan, selection, maxUpdateSkewPpm, maxSlewRatePpm, maxChange,
+    ntpPort, commandPort, bindCommandAddresses, commandRateLimit, smooth, localDistance, localOrphan, selection, maxUpdateSkewPpm, maxSlewRatePpm, maxChange, logChangeSec,
     nts: { ...ntsSettings, serverCerts, serverKeys, trustedCerts }, sourceDirs,
     acceptesSansEffet, inconnues,
   };

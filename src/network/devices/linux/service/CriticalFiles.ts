@@ -171,7 +171,7 @@ export const STANDARD_BIN_PATHS: Readonly<Record<string, string>> = {
   // part entiere plutot qu'un alias : c'est lui que l'unite lance, donc
   // c'est sa disparition qui empeche le service de demarrer.
   chronyc: '/usr/bin/chronyc',
-  ntpq: '/usr/bin/ntpq', nsupdate: '/usr/bin/nsupdate', ipsec: '/usr/sbin/ipsec',
+  ntpq: '/usr/bin/ntpq', nsupdate: '/usr/bin/nsupdate',
   chronyd: '/usr/sbin/chronyd',
   lldpd: '/usr/sbin/lldpd', lldpcli: '/usr/sbin/lldpcli',
   timedatectl: '/usr/bin/timedatectl',
@@ -216,7 +216,13 @@ const COMMAND_AT_PATH: ReadonlyMap<string, string> = new Map(
   Object.entries(STANDARD_BIN_PATHS).map(([name, path]) => [canonicalBinPath(path), name]),
 );
 
-const SHIPPED_STUB_CONTENTS: ReadonlySet<string> = new Set(['#!/bin/sh\n']);
+export const SHIPPED_STUB_CONTENT = '#!/bin/sh\n';
+
+const SHIPPED_STUB_CONTENTS: ReadonlySet<string> = new Set([SHIPPED_STUB_CONTENT]);
+
+export function binaryStubContent(command: string): string {
+  return `#!/bin/bash\n# ${command} binary stub\n`;
+}
 
 export function shippedCommandAt(path: string, content: string | null): string | null {
   if (content === null) return null;

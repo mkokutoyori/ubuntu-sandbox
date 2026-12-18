@@ -14,7 +14,6 @@ import {
   getOracleDatabase,
   resetAllOracleInstances,
   syncAlertLogToDevice,
-  updateSpfileOnDevice,
 } from '@/terminal/commands/database';
 import { ORACLE_CONFIG } from '@/database/oracle/OracleConfig';
 import { resetCounters } from '@/network/core/types';
@@ -305,7 +304,6 @@ describe('Group 4: Dynamic state synchronization to VFS', () => {
 
     // Modify parameter
     db.instance.setParameter('open_cursors', '999', 'BOTH');
-    updateSpfileOnDevice(server, db.instance.getSpfileParameters());
 
     const content = await server.executeCommand(`cat ${spfilePath}`);
     expect(content).toContain('999');

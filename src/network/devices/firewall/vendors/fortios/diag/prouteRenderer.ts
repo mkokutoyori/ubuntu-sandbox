@@ -49,10 +49,12 @@ function headLine(route: PolicyRoute, context: ProuteContext): string {
   return parts.join(' ');
 }
 
+export type PolicyRouteFamily = 'policy' | 'policy6';
+
 export function renderPolicyRoutes(
-  routes: readonly PolicyRoute[], context: ProuteContext,
+  routes: readonly PolicyRoute[], context: ProuteContext, family: PolicyRouteFamily = 'policy',
 ): string {
-  const lines = [`list route policy info(vf=${context.vdom}):`, ''];
+  const lines = [`list route ${family} info(vf=${context.vdom}):`, ''];
   for (const route of routes) {
     lines.push(headLine(route, context));
     lines.push(ranges('source', route.sourcePrefixes));

@@ -100,7 +100,6 @@ export interface IndexMeta {
   bitmap?: boolean;
   expressions?: (string | null)[];
   descending?: boolean[];
-  hiddenColumns?: (string | null)[];
   visible?: boolean;
   reverse?: boolean;
   compressPrefix?: number;
@@ -132,6 +131,7 @@ export interface SequenceMeta {
   cache: number;
   cycle: boolean;
   order?: boolean;
+  keep?: boolean;
 }
 
 export interface TableMeta {
@@ -230,7 +230,7 @@ export interface ViewMeta {
 export interface SynonymMeta {
   owner: string;
   name: string;
-  tableOwner: string;
+  tableOwner: string | null;
   tableName: string;
   dbLink?: string;
   isPublic: boolean;
@@ -684,7 +684,7 @@ export abstract class BaseStorage {
 
   createSynonym(meta: SynonymMeta): void {
     const key = `${meta.owner.toUpperCase()}.${meta.name.toUpperCase()}`;
-    this.synonyms.set(key, { ...meta, owner: meta.owner.toUpperCase(), name: meta.name.toUpperCase(), tableOwner: meta.tableOwner.toUpperCase(), tableName: meta.tableName.toUpperCase() });
+    this.synonyms.set(key, { ...meta, owner: meta.owner.toUpperCase(), name: meta.name.toUpperCase(), tableOwner: meta.tableOwner === null ? null : meta.tableOwner.toUpperCase(), tableName: meta.tableName.toUpperCase() });
   }
 
   dropSynonym(owner: string, name: string): void {

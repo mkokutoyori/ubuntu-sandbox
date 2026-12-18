@@ -136,7 +136,7 @@ describe('la capture par politique', () => {
   it('le laboratoire relaie vraiment', async () => {
     const { a } = await laboratoire();
 
-    expect(await runOn(a, 'ping -c 1 10.2.2.10')).toContain('0% packet loss');
+    expect(await runOn(a, 'ping -c 1 10.2.2.10')).toMatch(/(?<![0-9])0% packet loss/);
   });
 
   it('sans le reglage, rien n_est capture par la politique', async () => {

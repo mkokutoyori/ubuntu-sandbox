@@ -59,6 +59,8 @@ export interface ConfigDelta {
   readonly newValue: string;
 }
 
+export const CONTROLFILE_AUTOBACKUP_DEFAULT = true;
+
 export class RmanConfig {
   private _retentionPolicy: IRetentionPolicy;
   private _controlfileAutobackup: boolean;
@@ -87,7 +89,7 @@ export class RmanConfig {
   private readonly _auxnames = new Map<number, string>();
   private readonly _controlfileAutobackupDefault: boolean;
 
-  constructor(initialPolicy: IRetentionPolicy = new RedundancyPolicy(1), initialAutobackup = true) {
+  constructor(initialPolicy: IRetentionPolicy = new RedundancyPolicy(1), initialAutobackup = CONTROLFILE_AUTOBACKUP_DEFAULT) {
     this._retentionPolicy = initialPolicy;
     this._controlfileAutobackup = initialAutobackup;
     this._controlfileAutobackupDefault = initialAutobackup;

@@ -11,6 +11,7 @@ export interface ExpressionTypeScope {
   columnType(identifier: IdentifierExpr): ColumnDataType | undefined;
   subqueryType(query: SelectStatement): ColumnDataType | undefined;
   constantValue(expr: Expression): { readonly value: unknown } | undefined;
+  storedFunctionReturnType?(name: string): string | undefined;
   readonly dateFormat: string;
   readonly timestampFormat: string;
   readonly timestampTzFormat: string;
@@ -45,6 +46,7 @@ const INTERVAL_DAY_TO_SECOND_TEXT_BYTES = 20;
 const NUMTO_INTERVAL_PRECISION = 9;
 const TIMESTAMP_DIFFERENCE_LEADING_PRECISION = 9;
 const DEFAULT_TIMESTAMP_PRECISION = 6;
+const TIMESTAMP_ARITHMETIC_PRECISION = 9;
 const TZ_OFFSET_BYTES = 7;
 const DBTIMEZONE_BYTES = 6;
 const SESSIONTIMEZONE_BYTES = 75;
@@ -155,6 +157,10 @@ function numericResult(types: readonly ColumnDataType[]): ColumnDataType {
   return oracleNumber();
 }
 
+function isNullLiteral(expr: Expression): boolean {
+  return expr.type === 'Literal' && expr.dataType === 'null';
+}
+
 function literalText(expr: Expression | undefined): string | undefined {
   return expr?.type === 'Literal' && expr.dataType === 'string' && typeof expr.value === 'string' ? expr.value : undefined;
 }
@@ -188,7 +194,8 @@ function commonOperandType(operands: readonly Operand[], rule: CommonTypeRule, b
   if (IDENTITY_RULES.has(rule) && valued.every(operand => sameType(operand.type, leading))) return leading;
   if (isCharacter(leading)) {
     const characters = resultInCharacters(valued, rule);
-    const length = Math.max(...valued.map(operand => declaredLength(operand.type, characters, bytesPerCharacter)));
+    const sized = rule === 'decode' ? valued.filter(operand => isCharacter(operand.type)) : valued;
+    const length = Math.max(...sized.map(operand => declaredLength(operand.type, characters, bytesPerCharacter)));
     const fixed = FIXED_LENGTH_RULES.has(rule) && valued.every(operand => operand.type.name === 'CHAR' && sameType(operand.type, leading));
     return characterType(length, fixed, characters);
   }
@@ -308,18 +315,26 @@ class ExpressionTyper {
 
   private caseType(expr: CaseExpr): ColumnDataType {
     const folded = this.foldedCase(expr);
-    if (folded === null) return oracleVarchar2(0);
+    if (folded === null) return this.unmatchedResultType(expr.whenClauses[0]?.then);
     if (folded !== undefined) return this.typeOf(folded);
     return this.commonResultType([...expr.whenClauses.map(clause => clause.then), ...(expr.elseClause ? [expr.elseClause] : [])], 'case');
   }
 
+  private unmatchedResultType(first: Expression | undefined): ColumnDataType {
+    if (first === undefined) return oracleVarchar2(0);
+    const type = this.typeOf(first);
+    return type.baseType === 'VARCHAR' || type.baseType === 'CHAR' ? oracleVarchar2(0) : type;
+  }
+
   private foldedCase(expr: CaseExpr): Expression | null | undefined {
+    if (expr.operand !== undefined && isNullLiteral(expr.operand)) return undefined;
     for (const clause of expr.whenClauses) {
       const matched = expr.operand === undefined ? this.constantCondition(clause.when) : this.constantEquality(expr.operand, clause.when, false);
       if (matched === undefined) return undefined;
       if (matched) return clause.then;
     }
-    return expr.elseClause ?? null;
+    if (expr.elseClause === undefined) return null;
+    return isNullLiteral(expr.elseClause) ? undefined : expr.elseClause;
   }
 
   private foldedDecode(args: readonly Expression[]): Expression | null | undefined {
@@ -334,9 +349,8 @@ class ExpressionTyper {
   }
 
   private constantCondition(condition: Expression): boolean | undefined {
-    if (!isConstant(condition)) return undefined;
-    const folded = this.scope.constantValue(condition);
-    return folded === undefined ? undefined : folded.value === true || folded.value === 1;
+    if (condition.type !== 'BinaryExpr' || condition.operator !== '=') return undefined;
+    return this.constantEquality(condition.left, condition.right, false);
   }
 
   private constantEquality(left: Expression, right: Expression, nullsMatch: boolean): boolean | undefined {
@@ -360,8 +374,9 @@ class ExpressionTyper {
       if (isTemporal(left) && isTemporal(right) && operator === '-') {
         return left.baseType === 'DATE' && right.baseType === 'DATE' ? oracleNumber(undefined, 0) : parseOracleType('INTERVAL DAY TO SECOND', TIMESTAMP_DIFFERENCE_LEADING_PRECISION, Math.max(fractionalPrecision(left), fractionalPrecision(right)));
       }
-      if (isTemporal(left)) return isInterval(right) ? left : oracleDate();
-      if (isTemporal(right) && operator === '+') return isInterval(left) ? right : oracleDate();
+      const widenedFraction = (type: ColumnDataType): ColumnDataType => (type.baseType === 'TIMESTAMP' ? parseOracleType(type.name.toUpperCase(), TIMESTAMP_ARITHMETIC_PRECISION) : type);
+      if (isTemporal(left)) return isInterval(right) ? widenedFraction(left) : oracleDate();
+      if (isTemporal(right) && operator === '+') return isInterval(left) ? widenedFraction(right) : oracleDate();
       if (isInterval(left) && isInterval(right)) return widerInterval(left, right);
     }
     if (operator === '*' || operator === '/') {
@@ -378,6 +393,7 @@ class ExpressionTyper {
     const argType = (index: number): ColumnDataType => (args[index] === undefined ? oracleVarchar2(0) : this.typeOf(args[index]));
     if (expr.schema === undefined && CLOB_PRESERVING_FUNCTIONS.has(name) && args[0] !== undefined && argType(0).baseType === 'CLOB') return argType(0);
     if (expr.schema?.toUpperCase() === 'DBMS_LOB' && name === 'SUBSTR') return oracleVarchar2(EXTENDED_VARCHAR2_BYTES);
+    if (expr.schema?.toUpperCase() === 'UTL_RAW' && (name === 'CONCAT' || name === 'REVERSE' || name === 'SUBSTR')) return parseOracleType('RAW(2000)');
     if (ARGUMENT_TYPED_FUNCTIONS.has(name)) {
       const type = argType(0);
       return isNumeric(type) ? numericResult([type]) : type;
@@ -448,6 +464,15 @@ class ExpressionTyper {
       case 'JSON_QUERY':
       case 'JSON_OBJECT':
       case 'JSON_ARRAY':
+      case 'JSON_SERIALIZE': {
+        const last = args[args.length - 1];
+        const clause = last?.type === 'Literal' && typeof last.value === 'string' && last.value.startsWith('\u0001') ? last.value.slice(1) : '';
+        const words = (JSON.parse(clause === '' ? '[]' : clause) as Array<{ text: string }>).map(token => token.text.toUpperCase());
+        const returning = words.indexOf('RETURNING');
+        if (returning >= 0 && words[returning + 1] === 'CLOB') return parseOracleType('CLOB');
+        if (returning >= 0 && words[returning + 1] === 'VARCHAR2' && words[returning + 2] === '(') return varchar2(Number(words[returning + 3]));
+        return varchar2(MAX_VARCHAR2_BYTES);
+      }
       case 'JSON_MERGEPATCH':
         return varchar2(MAX_VARCHAR2_BYTES);
       case 'SOUNDEX':
@@ -488,6 +513,7 @@ class ExpressionTyper {
       case 'TO_CLOB':
         return { ...oracleClob(), precision: COMPUTED_CLOB_BYTES };
       case 'GET_DDL':
+      case 'GET_DEPENDENT_DDL':
         return oracleClob();
       case 'TO_CHAR':
         return this.toCharType(argType(0), args[1]);
@@ -497,7 +523,7 @@ class ExpressionTyper {
         return this.commonResultType(args.slice(1, 3), 'nvl');
       case 'DECODE': {
         const folded = this.foldedDecode(args);
-        if (folded === null) return oracleVarchar2(0);
+        if (folded === null) return this.unmatchedResultType(args[2]);
         return this.commonResultType(folded !== undefined ? [folded] : args.slice(1).filter((_arg, index, rest) => index % 2 === 1 || index === rest.length - 1), 'decode');
       }
       case 'GREATEST':
@@ -516,8 +542,12 @@ class ExpressionTyper {
         return parseOracleType('BINARY_DOUBLE');
       case 'TO_BINARY_FLOAT':
         return parseOracleType('BINARY_FLOAT');
-      default:
+      default: {
+        const declared = expr.schema === undefined ? this.scope.storedFunctionReturnType?.(name)?.toUpperCase() : undefined;
+        if (declared !== undefined && /^(?:NUMBER|INTEGER|INT|PLS_INTEGER|BINARY_INTEGER|NATURAL|POSITIVE|SIMPLE_INTEGER)$/.test(declared)) return parseOracleType('NUMBER');
+        if (declared === 'DATE') return oracleDate();
         return varchar2(MAX_VARCHAR2_BYTES);
+      }
     }
   }
 

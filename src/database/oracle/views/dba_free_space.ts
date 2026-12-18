@@ -5,7 +5,7 @@
 import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
-import { DEFAULT_BLOCK_SIZE, SMALL_FILE_HEADER_BYTES, TABLESPACE_FILE_HEADER_BYTES } from './_fileSize';
+import { DEFAULT_BLOCK_SIZE, SMALL_FILE_HEADER_BYTES, fileHeaderBytes } from './_fileSize';
 
 registerView({
   name: 'DBA_FREE_SPACE',
@@ -18,7 +18,7 @@ registerView({
       const blockSize = ts.blockSize || DEFAULT_BLOCK_SIZE;
       let remainingUsed = storage.getTablespaceUsedBytes(ts.name);
       for (const file of files.filter(f => f.tablespace === ts.name)) {
-        const header = file.sizeBytes > TABLESPACE_FILE_HEADER_BYTES ? TABLESPACE_FILE_HEADER_BYTES : SMALL_FILE_HEADER_BYTES;
+        const header = fileHeaderBytes(file.sizeBytes);
         const unit = ts.allocationType === 'UNIFORM' ? ts.initialExtent : SMALL_FILE_HEADER_BYTES;
         const capacity = Math.floor(Math.max(file.sizeBytes - header, 0) / unit) * unit;
         const usedHere = Math.min(remainingUsed, capacity);

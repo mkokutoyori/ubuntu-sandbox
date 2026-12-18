@@ -1,0 +1,8 @@
+
+SQL_ID        SQL_TEXT
+------------- ------------------------------------------------------------------------------------------------------------------------
+3ah0a2futyk11 DELETE FROM T88Q WHERE S = 'f' AND N = 2 RETURN N INTO :O0
+9m5hqt34dz60b INSERT INTO T88Q (N, S) VALUES (:B1 , 'f')
+0p5rghcc8j4xg SELECT COUNT(*) FROM T88Q WHERE N = :B1 AND S = 'f'
+48qzd61qw7cnu SELECT COUNT(*) FROM T88Q WHERE N = :B1 AND S = 'g'
+5kc4285sb5t4q UPDATE T88Q SET N = N + 1 WHERE S = 'f' RETURNING N INTO :O0

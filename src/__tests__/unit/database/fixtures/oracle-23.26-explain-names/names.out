@@ -1,0 +1,98 @@
+
+Session altered.
+
+
+User created.
+
+
+Grant succeeded.
+
+
+Table created.
+
+explain plan for select * from nosuch
+                               *
+ERROR at line 1:
+ORA-00942: table or view "U75A"."NOSUCH" does not exist
+Help: https://docs.oracle.com/error-help/db/ora-00942/
+
+
+explain plan for select nosuchcol from t75
+                        *
+ERROR at line 1:
+ORA-00904: "NOSUCHCOL": invalid identifier
+Help: https://docs.oracle.com/error-help/db/ora-00904/
+
+
+explain plan for select a from t75 where a in (select b from nosuch2)
+                                                             *
+ERROR at line 1:
+ORA-00942: table or view "U75A"."NOSUCH2" does not exist
+Help: https://docs.oracle.com/error-help/db/ora-00942/
+
+
+
+Explained.
+
+explain plan for select a from t75, nosuch3
+                                    *
+ERROR at line 1:
+ORA-00942: table or view "U75A"."NOSUCH3" does not exist
+Help: https://docs.oracle.com/error-help/db/ora-00942/
+
+
+explain plan for insert into nosuch values (1)
+                             *
+ERROR at line 1:
+ORA-00942: table or view "U75A"."NOSUCH" does not exist
+Help: https://docs.oracle.com/error-help/db/ora-00942/
+
+
+explain plan for insert into t75 (nosuchcol) values (1)
+                                  *
+ERROR at line 1:
+ORA-00904: "NOSUCHCOL": invalid identifier
+Help: https://docs.oracle.com/error-help/db/ora-00904/
+
+
+explain plan for insert into t75 select a from nosuch4
+                                               *
+ERROR at line 1:
+ORA-00942: table or view "U75A"."NOSUCH4" does not exist
+Help: https://docs.oracle.com/error-help/db/ora-00942/
+
+
+explain plan for update t75 set nosuchcol = 1
+                                *
+ERROR at line 1:
+ORA-00904: "NOSUCHCOL": invalid identifier
+Help: https://docs.oracle.com/error-help/db/ora-00904/
+
+
+explain plan for update t75 set a = 1 where nosuchcol = 2
+                                            *
+ERROR at line 1:
+ORA-00904: "NOSUCHCOL": invalid identifier
+Help: https://docs.oracle.com/error-help/db/ora-00904/
+
+
+explain plan for delete from nosuch
+                             *
+ERROR at line 1:
+ORA-00942: table or view "U75A"."NOSUCH" does not exist
+Help: https://docs.oracle.com/error-help/db/ora-00942/
+
+
+explain plan for delete from t75 where nosuchcol = 1
+                                       *
+ERROR at line 1:
+ORA-00904: "NOSUCHCOL": invalid identifier
+Help: https://docs.oracle.com/error-help/db/ora-00904/
+
+
+
+Session altered.
+
+
+User dropped.
+

@@ -20,7 +20,7 @@ beforeEach(() => {
 });
 
 describe('archive log → VFS', () => {
-  it('writes an .arc file under archivelog/ on each log switch in ARCHIVELOG mode', () => {
+  it('writes an archived log under archivelog/ on each log switch in ARCHIVELOG mode', () => {
     const srv = new LinuxServer('linux-server', 'ora-arc', 100, 100);
     const { subShell } = SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']);
 
@@ -35,7 +35,7 @@ describe('archive log → VFS', () => {
     const out = subShell.processLine(
       'HOST ls /u01/app/oracle/archivelog'
     ).output.join('\n');
-    expect(out).toMatch(/\.arc/);
+    expect(out).toMatch(/\.dbf/);
     subShell.dispose();
   });
 
@@ -44,9 +44,9 @@ describe('archive log → VFS', () => {
     const { subShell } = SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']);
     subShell.processLine('ALTER SYSTEM SWITCH LOGFILE;');
     const out = subShell.processLine(
-      "HOST find /u01/app/oracle/archivelog -name '*.arc' -type f"
+      "HOST find /u01/app/oracle/archivelog -name '*.dbf' -type f"
     ).output.join('\n');
-    expect(out).not.toMatch(/\.arc/);
+    expect(out).not.toMatch(/\.dbf/);
     subShell.dispose();
   });
 });

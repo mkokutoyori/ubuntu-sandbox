@@ -1,0 +1,9 @@
+
+SQL_ID        SQL_TEXT
+------------- ------------------------------------------------------------------------------------------------------------------------
+9at54pxybqra2 SELECT COUNT(*) FROM T88M WHERE N = :B1 + 3
+fdz4srn75r495 SELECT COUNT(*) FROM T88M WHERE N = :B2 AND S = :B1 AND 1 = 1
+4khufnq7wuag6 SELECT COUNT(*) FROM T88M WHERE N=:B1+1
+2w8b52wfstcbt SELECT COUNT(*) FROM T88M WHERE S = :B1 AND N = 2 AND S = :B1
+au5mvp910mw86 SELECT COUNT(*) FROM T88M WHERE S = :B1 AND N = :B2
+60sw5rgasaf84 SELECT COUNT(*) FROM T88M WHERE S = :B2 AND N = :B1 AND S = :B3

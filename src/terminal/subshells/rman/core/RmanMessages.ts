@@ -30,6 +30,7 @@ export const RMAN_ERRORS = {
   RMAN_01009_FOUND_KEYWORD: 'RMAN-01009: syntax error: found "%s": expecting one of: "%s"',
   RMAN_01008_BAD_IDENTIFIER: 'RMAN-01008: the bad identifier was: %s',
   RMAN_01007_AT: 'RMAN-01007: at line %s column %s file: standard input',
+  RMAN_01007_END_OF_INPUT: 'RMAN-01007: at line 0 column 0 file: ',
   RMAN_01009_CONNECT_CATALOG: 'RMAN-01009: CONNECT CATALOG requires a connect identifier',
   RMAN_01009_VALIDATE_TABLESPACE: 'RMAN-01009: VALIDATE TABLESPACE requires a name',
   RMAN_01009_VALIDATE_DATAFILE: 'RMAN-01009: VALIDATE DATAFILE requires a file number',
@@ -181,6 +182,7 @@ export const RMAN_ERRORS = {
   RMAN_06729: 'RMAN-06729: no backup of the SPFILE found to restore',
   RMAN_06172_PIECE: 'RMAN-06172: piece %s is not a valid copy of the controlfile',
   RMAN_06403: 'RMAN-06403: could not obtain a fully authorized session',
+  RMAN_06098: 'RMAN-06098: the target database must be mounted when issuing a BACKUP command',
   RMAN_12010: 'RMAN-12010: automatic channel allocation initialization failed',
   RMAN_06522: 'RMAN-06522: KEEP FOREVER option is not supported without the recovery catalog',
   RMAN_06563: 'RMAN-06563: control file or SPFILE must be restored using FROM AUTOBACKUP',
@@ -251,3 +253,7 @@ export function rmanDatabaseNotMounted(): RmanError {
 }
 
 export const OS_ERROR_NO_SUCH_FILE = 'Linux-x86_64 Error: 2: No such file or directory';
+
+export function rmanCreatedFileExists(path: string): RmanError {
+  return rmanStack(oracleError(ORACLE_ERRORS.ORA_19504, path), ORACLE_ERRORS.ORA_27038, 'Additional information: 1');
+}

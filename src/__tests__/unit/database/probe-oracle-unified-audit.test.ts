@@ -288,7 +288,7 @@ describe('enabling, altering, dropping', () => {
     expect(run("SELECT entity_name FROM audit_unified_enabled_policies WHERE policy_name = 'DR';")).toMatch(/B1/);
     expect(run('DROP AUDIT POLICY dr;')).toContain('ORA-46361');
     run('NOAUDIT POLICY dr BY b1;');
-    expect(run('DROP AUDIT POLICY dr;')).toContain('Audit policy dropped.');
+    expect(run('DROP AUDIT POLICY dr;')).toContain('Audit Policy dropped.');
   });
 
   it('ALTER AUDIT POLICY adds and drops options, a condition, ONLY TOPLEVEL; the same option cannot be both', () => {

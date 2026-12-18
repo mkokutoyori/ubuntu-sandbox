@@ -154,7 +154,7 @@ describe('IPSec – Combinaisons d\'algorithmes ESP/AH', () => {
 
     const ping = await clock.advanceUntilSettled(pc1.executeCommand('ping -c 3 192.168.2.10'));
     expect(ping).toContain('3 received');
-    expect(ping).toContain('0% packet loss');
+    expect(ping).toMatch(/(?<![0-9])0% packet loss/);
 
     const sa = await r1.executeCommand('show crypto ipsec sa');
     // La SA doit afficher l'algorithme AES (128-bit par défaut)

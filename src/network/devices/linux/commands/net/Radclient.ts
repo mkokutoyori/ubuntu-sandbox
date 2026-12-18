@@ -264,6 +264,15 @@ async function runRaw(
 }
 
 export async function runRadclient(ctx: LinuxCommandContext, args: string[], stdin?: string): Promise<{ output: string; exitCode: number }> {
+  const close = ctx.openRadiusSockets?.();
+  try {
+    return await exchangeRadius(ctx, args, stdin);
+  } finally {
+    close?.();
+  }
+}
+
+async function exchangeRadius(ctx: LinuxCommandContext, args: string[], stdin?: string): Promise<{ output: string; exitCode: number }> {
   const options = parseOptions(args);
   if (options === null) return { output: RADCLIENT_USAGE, exitCode: 1 };
   if (options.flags.has('v')) return { output: `radclient version ${VERSION}`, exitCode: 0 };

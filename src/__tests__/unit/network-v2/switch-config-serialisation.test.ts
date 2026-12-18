@@ -69,6 +69,7 @@ describe('commutateur — la configuration globale reproduit ce qui a été tap�
     const texte = (await sw.executeCommand('show running-config')) ?? '';
     const sw2 = new CiscoSwitch('switch-cisco', 'SW2', 8);
     await replayVendorConfig(sw2, texte);
+    await sw2.executeCommand('enable');
     const l = await lignes(sw2);
     for (const cmd of GLOBAL) expect(l, cmd).toContain(cmd);
   });
@@ -130,6 +131,7 @@ describe('commutateur — la configuration de port reproduit ce qui a été tap�
     const texte = (await sw.executeCommand('show running-config')) ?? '';
     const sw2 = new CiscoSwitch('switch-cisco', 'SW2', 8);
     await replayVendorConfig(sw2, texte);
+    await sw2.executeCommand('enable');
     const s = await section(sw2, 'FastEthernet0/1');
     for (const cmd of PORT) expect(s, cmd).toContain(cmd);
   });

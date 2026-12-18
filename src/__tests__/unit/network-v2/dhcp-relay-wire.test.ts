@@ -63,7 +63,7 @@ describe('DHCP on the wire — direct server', () => {
     expect(state.state).toBe('BOUND');
     expect(state.lease?.ipAddress).toMatch(/^10\.0\.1\./);
     expect(state.lease?.ipAddress).not.toBe('10.0.1.1');
-    expect(await h1.executeCommand('ping -c 1 10.0.1.1')).toContain('0% packet loss');
+    expect(await h1.executeCommand('ping -c 1 10.0.1.1')).toMatch(/(?<![0-9])0% packet loss/);
   });
 });
 
@@ -77,7 +77,7 @@ describe('DHCP on the wire — relay agent (RFC 3046)', () => {
     const state = dhcpState(h1, 'eth0');
     expect(state.state).toBe('BOUND');
     expect(state.lease?.ipAddress).toMatch(/^10\.0\.1\./);
-    expect(await h1.executeCommand('ping -c 1 10.0.12.2')).toContain('0% packet loss');
+    expect(await h1.executeCommand('ping -c 1 10.0.12.2')).toMatch(/(?<![0-9])0% packet loss/);
   });
 
   it('inserts Option 82 only when ip dhcp relay information option is enabled', async () => {

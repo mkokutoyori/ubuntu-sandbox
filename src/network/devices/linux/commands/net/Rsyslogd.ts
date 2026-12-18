@@ -15,9 +15,14 @@ function daemon(ctx: LinuxCommandContext): LinuxRsyslogDaemon | null {
   return (ctx.executor as unknown as WithRsyslog).rsyslogDaemon ?? null;
 }
 
+function releaseMonth(): string {
+  const release = RSYSLOG_VERSION.split('.')[1] ?? '';
+  return `${2000 + Number(release.slice(0, 2))}.${release.slice(2, 4)}`;
+}
+
 function versionText(): string {
   return [
-    `rsyslogd  ${RSYSLOG_VERSION} (aka 2021.12) compiled with:`,
+    `rsyslogd  ${RSYSLOG_VERSION} (aka ${releaseMonth()}) compiled with:`,
     '\tPLATFORM:\t\t\t\tx86_64-pc-linux-gnu',
     '\tPLATFORM (lsb_release -d):\t\t',
     '\tFEATURE_REGEXP:\t\t\t\tYes',
@@ -29,6 +34,8 @@ function versionText(): string {
     '\tRuntime Instrumentation (slow code):\tNo',
     '\tuuid support:\t\t\t\tYes',
     '\tsystemd support:\t\t\tYes',
+    '\tFEATURE_IMPSTATS_PUSH:\t\t\tYes',
+    '\tTLS network stream driver:\t\tOpenSSL',
     '\tConfig file:\t\t\t\t/etc/rsyslog.conf',
     `\tPID file:\t\t\t\t${PID_FILE}`,
     '\tNumber of Bits in RainerScript integers: 64',

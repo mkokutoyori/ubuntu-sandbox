@@ -49,7 +49,7 @@ function lostDatafileAfterArchiveBackup(deleteInput: boolean): string {
 describe('RECOVER and the archived logs it needs', () => {
   it('TEMOIN — a log still on disk is applied as already on disk', () => {
     const out = lostDatafileAfterArchiveBackup(false);
-    expect(out).toMatch(/is already on disk as file \S+\.arc/);
+    expect(out).toMatch(/is already on disk as file \S+\.dbf/);
     expect(out).not.toContain('restoring archived log');
   });
 
@@ -61,7 +61,7 @@ describe('RECOVER and the archived logs it needs', () => {
 
   it('the restored log is then named by its file, not claimed to be on disk beforehand', () => {
     const out = lostDatafileAfterArchiveBackup(true);
-    expect(out).toMatch(/archived log file name=\S+\.arc thread=1 sequence=\d+/);
+    expect(out).toMatch(/archived log file name=\S+\.dbf thread=1 sequence=\d+/);
     expect(out).not.toContain('is already on disk');
   });
 });

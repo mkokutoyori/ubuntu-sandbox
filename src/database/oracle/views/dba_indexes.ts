@@ -18,21 +18,31 @@ function indexTypeOf(idx: IndexMeta): string {
 registerView({
   name: 'DBA_INDEXES',
   comment: 'Indexes',
-  query({ storage, instance }) {
+  query({ storage, instance, catalog }) {
+    const lobIndexNames = new Set<string>();
     const rows: (string | number | null)[][] = [];
     const analyzed = new Map((instance.statistics?.getAllIndexStats() ?? []).map(s => [`${s.owner}.${s.indexName}`, s]));
     for (const schema of storage.getSchemas()) {
       const keyIndexes = new Set(storage.getAllTables().filter(t => t.schema === schema).flatMap(t => t.constraints.filter(c => c.type === 'PRIMARY_KEY' || c.type === 'UNIQUE').map(c => c.indexName ?? c.name)));
-      for (const idx of storage.getIndexes(schema)) {
+      const lobIndexes: IndexMeta[] = [];
+      for (const table of storage.getAllTables().filter(t => t.schema === schema)) {
+        table.columns.forEach((column, position) => {
+          if (!['CLOB', 'BLOB', 'NCLOB'].includes((column.dataType.name ?? '').toUpperCase())) return;
+          const name = `SYS_IL${String(catalog.objectIdOf(schema, table.name) ?? 0).padStart(10, '0')}C${String(position + 1).padStart(5, '0')}$$`;
+          lobIndexNames.add(name);
+          lobIndexes.push({ name, tableName: table.name, columns: [column.name], unique: true });
+        });
+      }
+      for (const idx of [...storage.getIndexes(schema), ...lobIndexes]) {
         const table = storage.getTableMeta(schema, idx.tableName);
         const s = analyzed.get(`${schema}.${idx.name}`);
         const allocated = table?.segmentCreated !== false;
-        const generated = keyIndexes.has(idx.name) && /^SYS_C\d+$/.test(idx.name);
+        const generated = lobIndexNames.has(idx.name) || (keyIndexes.has(idx.name) && /^SYS_C\d+$/.test(idx.name));
         rows.push([
-          schema, idx.name, indexTypeOf(idx), null, schema, idx.tableName, 'TABLE', idx.unique ? 'UNIQUE' : 'NONUNIQUE',
+          schema, idx.name, lobIndexNames.has(idx.name) ? 'LOB' : indexTypeOf(idx), null, schema, idx.tableName, 'TABLE', idx.unique ? 'UNIQUE' : 'NONUNIQUE',
           idx.compressPrefix !== undefined ? 'ENABLED' : 'DISABLED', idx.compressPrefix ?? null, idx.tablespace ?? table?.tablespace ?? 'USERS',
           idx.initTrans ?? 2, idx.maxTrans ?? 255, allocated ? 65536 : null, allocated ? 1048576 : null, allocated ? 1 : null, allocated ? 2147483645 : null, null, null, null, null, null, idx.pctFree ?? 10,
-          idx.logging === false ? 'NO' : 'YES', s?.bLevel ?? null, s?.leafBlocks ?? null, s?.distinctKeys ?? null, s?.avgLeafBlocksPerKey ?? null, s?.avgDataBlocksPerKey ?? null,
+          idx.logging === false ? 'NO' : 'YES', s?.bLevel ?? null, s?.leafBlocks ?? (lobIndexNames.has(idx.name) ? 0 : null), s?.distinctKeys ?? null, s?.avgLeafBlocksPerKey ?? null, s?.avgDataBlocksPerKey ?? null,
           s?.clusterFactor ?? null, idx.local ? 'N/A' : idx.unusable === true ? 'UNUSABLE' : 'VALID', s?.numRows ?? null, s?.sampleSize ?? null, s ? s.lastAnalyzed.toISOString() : null,
           idx.parallel === undefined ? '1' : idx.parallel === 0 ? 'DEFAULT' : String(idx.parallel), '1', idx.local ? 'YES' : 'NO', 'N', generated ? 'Y' : 'N', 'N', 'DEFAULT', 'DEFAULT', 'DEFAULT', 'NO', null, null, null, null, null,
           s ? 'YES' : 'NO', null, null, FUNCTION_BASED(idx) ? 'ENABLED' : null, 'NO', 'NO', 'NO', idx.visible === false ? 'INVISIBLE' : 'VISIBLE', null,

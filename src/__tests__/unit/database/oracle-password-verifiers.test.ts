@@ -59,6 +59,8 @@ describe('SYS.USER$ password verifiers', () => {
 
   it('USER_HISTORY$ stores a real 10g hash, not the cleartext', () => {
     const sh = newSession('ov-4');
+    sh.processLine('CREATE PROFILE hist_p LIMIT PASSWORD_REUSE_MAX 3;');
+    sh.processLine('ALTER USER SCOTT PROFILE hist_p;');
     sh.processLine('ALTER USER SCOTT IDENTIFIED BY tiger2;');
     const out = run(sh, 'SELECT PASSWORD FROM SYS.USER_HISTORY$;');
     expect(out).toMatch(/[0-9A-F]{16}/);

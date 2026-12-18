@@ -28,7 +28,7 @@ import type { OracleStorage } from '../OracleStorage';
 import type { OracleCatalog } from '../OracleCatalog';
 import type { OracleInstance } from '../OracleInstance';
 import type { PrivilegeEnforcer } from '../security/PrivilegeEnforcer';
-import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, oracleErrorCode } from '../OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, oracleErrorCode, parameterFilePath } from '../OracleConfig';
 import { oracleFailure } from '../OracleFailure';
 import { parseSize } from '../views/_fileSize';
 
@@ -50,6 +50,10 @@ export interface InstanceAdminDeps {
 import { decodeBrokerCommand } from '../dataguard/BrokerCommandCodec';
 
 export const BROKER_COMMAND_PARAMETER = '_dg_broker_command';
+
+const PARAMETERS_NEVER_WRITTEN_TO_A_PARAMETER_FILE: ReadonlySet<string> = new Set([
+  'spfile', 'background_dump_dest', 'user_dump_dest', 'dg_broker_config_file1', 'dg_broker_config_file2',
+]);
 
 const ALTER_SYSTEM_OPTIONS: ReadonlySet<string> = new Set([
   'SET', 'RESET', 'FLUSH', 'SWITCH', 'CHECKPOINT', 'KILL', 'DISCONNECT', 'ARCHIVE', 'ENABLE', 'DISABLE', 'SUSPEND', 'RESUME', 'QUIESCE', 'UNQUIESCE',
@@ -117,7 +121,7 @@ export class InstanceAdminExecutor {
 
   executeAlterSystem(stmt: AlterSystemStatement): ResultSet {
     this.deps.privileges.requireSystemPrivilege('ALTER SYSTEM');
-    if (stmt.action === 'SET' && stmt.parameter && stmt.value) {
+    if (stmt.action === 'SET' && stmt.parameter && stmt.value !== undefined) {
       const scope = stmt.scope as 'MEMORY' | 'SPFILE' | 'BOTH' | undefined;
       if (isStaticParameter(stmt.parameter) && scope !== 'SPFILE') {
         if (stmt.parameter.toLowerCase() === 'processes') throw new OracleError(2097, `${ORACLE_ERRORS.ORA_02097.replace(/^ORA-\d+: /, '')}\n${ORACLE_ERRORS.ORA_02095}`);
@@ -149,6 +153,9 @@ export class InstanceAdminExecutor {
       return emptyResult('System altered.');
     }
     if (stmt.action === 'FLUSH') {
+      const target = stmt.parameter?.toUpperCase();
+      if (target === 'BUFFER_CACHE') this.instance.bufferCache.flush();
+      if (target === 'SHARED_POOL') this.instance.flushSharedPool();
       return emptyResult('System altered.');
     }
     if (stmt.action === 'KILL SESSION' || stmt.action === 'DISCONNECT SESSION') {
@@ -571,6 +578,13 @@ export class InstanceAdminExecutor {
       case 'FLASHBACK_ON':    ts.flashbackOn = true; return;
       case 'FLASHBACK_OFF':   ts.flashbackOn = false; return;
       // Operational verbs with no persisted metadata.
+      case 'RESIZE': case 'AUTOEXTEND': {
+        if (!ts.bigfile) throw oracleFailure(ORACLE_ERRORS.ORA_32773, ts.name);
+        const file = ts.datafiles[0];
+        if (action.kind === 'RESIZE') this.applyDatafileResize(file.path, action.size);
+        else this.applyDatafileAutoextend(file.path, action.on, action.nextSize, action.maxSize);
+        return;
+      }
       case 'BEGIN_BACKUP': case 'END_BACKUP':
       case 'SHRINK_SPACE': case 'COALESCE':
         return;
@@ -601,9 +615,7 @@ export class InstanceAdminExecutor {
     // from the device VFS and apply its parameters before we render
     // the output file. FROM MEMORY snapshots the live parameter set.
     if (stmt.source === 'PFILE' || stmt.source === 'SPFILE') {
-      const srcDefault = stmt.source === 'PFILE'
-        ? `${ORACLE_CONFIG.HOME}/dbs/init${sid}.ora`
-        : `${ORACLE_CONFIG.HOME}/dbs/spfile${sid}.ora`;
+      const srcDefault = parameterFilePath(stmt.source === 'PFILE' ? 'init' : 'spfile', sid);
       const src = stmt.sourcePath ?? srcDefault;
       const content = this.instance.readDeviceFile(src);
       // A null read means the source parameter file is not on disk. Real
@@ -623,11 +635,8 @@ export class InstanceAdminExecutor {
       }
     }
     const params: Record<string, string> = {};
-    for (const [k, v] of this.instance.getAllParameters()) params[k] = v;
-    const defaultPath =
-      stmt.target === 'SPFILE'
-        ? `${ORACLE_CONFIG.HOME}/dbs/spfile${sid}.ora`
-        : `${ORACLE_CONFIG.HOME}/dbs/init${sid}.ora`;
+    for (const [k, v] of this.instance.getAllParameters()) if (!PARAMETERS_NEVER_WRITTEN_TO_A_PARAMETER_FILE.has(k)) params[k] = v;
+    const defaultPath = parameterFilePath(stmt.target === 'SPFILE' ? 'spfile' : 'init', sid);
     const outputPath = stmt.outputPath ?? defaultPath;
     this.bus.publish({
       topic: 'oracle.instance.parameter-file-requested',

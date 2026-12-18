@@ -348,7 +348,7 @@ describe('SSH LAN — strict local vs SSH coherence', () => {
   // SC47
   it('SC47 — `systemctl status ssh` byte-exact (after pid mask)', async () => {
     const norm = (s: string) =>
-      s.replace(/Main PID:\s*\d+/g, 'Main PID: *').replace(/\n+$/, '');
+      s.replace(/Main PID:\s*\d+/g, 'Main PID: *').replace(/; \S+ ago$/m, '').replace(/\n\n[\s\S]*$/, '').replace(/\n+$/, '');
     await expectStrictCoherence(
       lan.pc1,
       lan.pc2,

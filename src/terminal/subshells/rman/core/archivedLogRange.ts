@@ -1,4 +1,5 @@
 import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
+import { likeRegExp } from '@/database/oracle/functions/likePattern';
 import { RMAN_ERRORS } from './RmanMessages';
 import { completedWithin, parseCompletedClause, parseRmanTime, type CompletedWindow } from './completedTime';
 
@@ -57,11 +58,6 @@ function timeLiteralError(raw: string | undefined, nowMs: number): ArchivedLogTi
   return parseRmanTime(raw, nowMs) === null ? 'UNREADABLE' : undefined;
 }
 
-export function likeToRegExp(pattern: string): RegExp {
-  const escaped = pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*').replace(/_/g, '.');
-  return new RegExp(`^${escaped}$`);
-}
-
 export function parseArchivedLogRange(specification: string, nowMs?: number): ArchivedLogRange {
   const rawTime = (keyword: RegExp): string | undefined => keyword.exec(specification)?.[1];
   const timeOf = (keyword: RegExp): number | undefined => {
@@ -102,7 +98,7 @@ export function selectArchivedLogs<T extends RangedArchivedLog>(
     && (range.untilScn === undefined || (log.firstScn ?? 0) <= range.untilScn)
     && (range.fromTime === undefined || (log.nextTime ?? 0) >= range.fromTime)
     && (range.untilTime === undefined || (log.firstTime ?? 0) <= range.untilTime)
-    && (range.like === undefined || likeToRegExp(range.like).test(log.path ?? ''))
+    && (range.like === undefined || likeRegExp(range.like).test(log.path ?? ''))
     && (range.completed === undefined || completedWithin(range.completed, log.nextTime ?? 0))
     && (range.sequence === undefined || range.fromSequence !== undefined || range.untilSequence !== undefined || log.sequence === range.sequence));
 }

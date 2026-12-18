@@ -146,7 +146,7 @@ describe('Batterie de 50 Tests de Trafic Réseau Traversant', () => {
       const { pc, fw } = await creerLaboTraverse();
       await autoriserTrafic(fw, 'PING');
       const res = await pc.executeCommand('ping -c 2 203.0.113.9');
-      expect(res).toMatch(/0% packet loss/);
+      expect(res).toMatch(/(?<![0-9])0% packet loss/);
     });
 
     it('9. Le TTL est décrémenté d\'une unité lors de la traversée du firewall', async () => {
@@ -168,13 +168,13 @@ describe('Batterie de 50 Tests de Trafic Réseau Traversant', () => {
       const { pc, fw } = await creerLaboTraverse();
       await autoriserTrafic(fw, 'ALL');
       const res = await pc.executeCommand('ping -c 1 -s 1400 203.0.113.9');
-      expect(res).toMatch(/0% packet loss/);
+      expect(res).toMatch(/(?<![0-9])0% packet loss/);
     });
 
     it('12. Suppression dynamique de la policy interrompt immédiatement le ping traversant', async () => {
       const { pc, fw } = await creerLaboTraverse();
       await autoriserTrafic(fw, 'ALL');
-      expect(await pc.executeCommand('ping -c 1 203.0.113.9')).toMatch(/0% packet loss/);
+      expect(await pc.executeCommand('ping -c 1 203.0.113.9')).toMatch(/(?<![0-9])0% packet loss/);
       await taper(fw, ['config firewall policy', 'delete 1', 'end']);
       expect(await pc.executeCommand('ping -c 1 -W 1 203.0.113.9')).toMatch(/100% packet loss/);
     });
@@ -600,7 +600,7 @@ describe('Batterie de 50 Tests de Trafic Réseau Traversant', () => {
         pc.executeCommand('ssh -o StrictHostKeyChecking=no 203.0.113.9 "echo CONCURRENT_OK"'),
       ]);
 
-      expect(pPing).toMatch(/0% packet loss/);
+      expect(pPing).toMatch(/(?<![0-9])0% packet loss/);
       expect(pHttp).toMatch(/Welcome to nginx|nginx/i);
       expect(pSsh).toContain('CONCURRENT_OK');
     });

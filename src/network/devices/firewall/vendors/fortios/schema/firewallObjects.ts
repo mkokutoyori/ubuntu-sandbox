@@ -171,6 +171,9 @@ export const FIREWALL_ADDRESS: FortiTableSpec = {
   },
 };
 
+const ANY_IPV6 = '::/0';
+const FACTORY_ANY_IPV6: readonly string[] = ['all', 'all6'];
+
 export const FIREWALL_ADDRESS6: FortiTableSpec = {
   path: ['firewall', 'address6'],
   kind: 'table',
@@ -181,6 +184,13 @@ export const FIREWALL_ADDRESS6: FortiTableSpec = {
   renderOrder: 95,
   help: 'Configure IPv6 firewall addresses.',
   predefined: ['all6'],
+  confirmsOnLeave: (object) => (!FACTORY_ANY_IPV6.includes(object.key) && (object.effective('type')[0] ?? 'ipprefix') === 'ipprefix'
+    && (object.effective('ip6')[0] ?? ANY_IPV6) === ANY_IPV6
+    ? {
+      lines: [`The IPv6 address is set to ${ANY_IPV6} which means all IPv6 addresses.`],
+      otherwise: { refusal: 'object set operator error, -651 discard the setting' },
+    }
+    : null),
   attributes: [
     { ...word('name', 'Address name.'), readOnly: true },
     { ...word('uuid', 'Universally Unique Identifier.'), quoted: false },
@@ -194,7 +204,7 @@ export const FIREWALL_ADDRESS6: FortiTableSpec = {
         name: 'prefix', type: 'WORD',
         description: 'IPv6 address and prefix length, <address>/<0-128>.',
       }],
-      defaultValue: ['::/0'],
+      defaultValue: [ANY_IPV6],
       availableWhen: isKind('ipprefix'),
       rejects: rejections.invalidIpv6Prefix,
       acceptsValue: (value) => parseIpv6Prefix(value) !== null,
@@ -228,7 +238,7 @@ export const FIREWALL_ADDRESS6: FortiTableSpec = {
         object.effective('end-ip')[0] ?? '::', { comment }));
       return;
     }
-    const prefix = parseIpv6Prefix(object.effective('ip6')[0] ?? '::/0');
+    const prefix = parseIpv6Prefix(object.effective('ip6')[0] ?? ANY_IPV6);
     if (!prefix) return FortiMessages.valueError(object.effective('ip6')[0] ?? '');
     context.objects.upsertAddress(prefixAddress6(
       object.key, prefix.address, prefix.prefixLength, { comment }));

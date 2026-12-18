@@ -25,6 +25,15 @@
  * l'image et rien ne tournait — la machine portait strongSwan sans
  * strongSwan.
  *
+ * Revu quand strongSwan est devenu un PAQUET (5.9.5-2ubuntu2, comme sur
+ * Ubuntu 22.04 ou il n'est pas installe d'origine) : chaque poste
+ * l'installe d'abord. L'unite est desormais celle que livre le paquet
+ * Ubuntu (`After=network-online.target`, `ExecReload=/usr/sbin/ipsec
+ * reload`, `Restart=on-abnormal`) et non le gabarit amont : la ligne
+ * `syslog.target` n'y figure pas. `ipsec status` sans demon ne dit rien
+ * et sort en 3 (script `_ipsec.in`) : « IPsec is not running » n'a
+ * jamais ete un texte de strongSwan.
+ *
  * Discrimine par `git stash` sur les quatre fichiers touches : 6 des 8
  * cas tombent. Les 2 qui passent des deux cotes sont nommes ici plutot
  * que laisses a decouvrir — « ipsec status apres ipsec start », qui etait
@@ -41,37 +50,39 @@ import { Logger } from '@/network/core/Logger';
 
 beforeEach(() => { resetCounters(); resetDeviceCounters(); Logger.reset(); });
 
-function poste(): LinuxPC {
+async function poste(): Promise<LinuxPC> {
   const pc = new LinuxPC('linux-pc', 'poste', 0, 0);
   pc.getPorts()[0].configureIP(new IPAddress('10.0.0.1'), new SubnetMask('255.255.255.0'));
+  await pc.executeCommand('sudo apt install -y strongswan');
   return pc;
 }
 
 describe('strongSwan : une machine, un seul etat de demon', () => {
   it('au demarrage les deux vues disent la meme chose', async () => {
-    const pc = poste();
+    const pc = await poste();
     expect(await pc.executeCommand('sudo ipsec status'))
       .toContain('Security Associations (0 up, 0 connecting)');
     expect(await pc.executeCommand('systemctl is-active strongswan')).toContain('active');
   });
 
   it('l unite strongswan-starter existe et porte l ExecStart amont', async () => {
-    const pc = poste();
+    const pc = await poste();
     const chat = await pc.executeCommand('cat /usr/lib/systemd/system/strongswan-starter.service');
     expect(chat).toContain('Description=strongSwan IPsec IKEv1/IKEv2 daemon using ipsec.conf');
     expect(chat).toContain('ExecStart=/usr/sbin/ipsec start --nofork');
-    expect(chat).toContain('syslog.target');
+    expect(chat).toContain('After=network-online.target');
+    expect(chat).not.toContain('syslog.target');
   });
 
   it('systemctl status strongswan repond au lieu de nier l unite', async () => {
-    const pc = poste();
+    const pc = await poste();
     const sortie = await pc.executeCommand('systemctl status strongswan');
     expect(sortie).not.toContain('could not be found');
     expect(sortie).toContain('strongswan-starter');
   });
 
   it('ipsec start rend l unite active pour systemctl', async () => {
-    const pc = poste();
+    const pc = await poste();
     await pc.executeCommand('sudo systemctl stop strongswan');
     await pc.executeCommand('sudo ipsec start');
     expect(await pc.executeCommand('systemctl is-active strongswan')).toContain('active');
@@ -79,28 +90,28 @@ describe('strongSwan : une machine, un seul etat de demon', () => {
   });
 
   it('ipsec status apres ipsec start decrit le demon', async () => {
-    const pc = poste();
+    const pc = await poste();
     await pc.executeCommand('sudo ipsec start');
     expect(await pc.executeCommand('sudo ipsec status'))
       .toContain('Security Associations (0 up, 0 connecting)');
   });
 
   it('systemctl stop coupe le demon que ipsec status observe', async () => {
-    const pc = poste();
+    const pc = await poste();
     await pc.executeCommand('sudo ipsec start');
     await pc.executeCommand('sudo systemctl stop strongswan');
-    expect(await pc.executeCommand('sudo ipsec status')).toContain('IPsec is not running');
+    expect((await pc.executeCommand('sudo ipsec status')).trim()).toBe('');
   });
 
   it('ipsec stop rend l unite inactive pour systemctl', async () => {
-    const pc = poste();
+    const pc = await poste();
     await pc.executeCommand('sudo ipsec start');
     await pc.executeCommand('sudo ipsec stop');
     expect(await pc.executeCommand('systemctl is-active strongswan')).toContain('inactive');
   });
 
   it('systemctl start strongswan suffit a ouvrir les vues de ipsec', async () => {
-    const pc = poste();
+    const pc = await poste();
     await pc.executeCommand('sudo ipsec stop');
     await pc.executeCommand('sudo systemctl start strongswan');
     expect(await pc.executeCommand('sudo ipsec statusall'))

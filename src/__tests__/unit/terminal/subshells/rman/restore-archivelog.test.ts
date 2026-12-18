@@ -25,7 +25,7 @@ function lab() {
     getArchivelogPaths: () => LOGS,
   } as unknown as IRmanOracleContext;
   const { subShell } = ReactiveRmanSubShell.fromContext(['target', '/'], ctx);
-  subShell.processLine('BACKUP ARCHIVELOG ALL');
+  subShell.processLine('BACKUP ARCHIVELOG ALL;');
   return { shell: subShell, files };
 }
 
@@ -35,7 +35,7 @@ describe('RESTORE ARCHIVELOG', () => {
   it('puts a deleted archived log back from its backup piece', () => {
     const { shell, files } = lab();
     files.delete(LOGS[0]);
-    const out = shell.processLine('RESTORE ARCHIVELOG ALL').output.join('\n');
+    const out = shell.processLine('RESTORE ARCHIVELOG ALL;').output.join('\n');
     expect(files.has(LOGS[0])).toBe(true);
     expect(out).toMatch(/sequence=42/);
     expect(out).not.toMatch(/RMAN-0[0-9]{4}/);
@@ -43,13 +43,13 @@ describe('RESTORE ARCHIVELOG', () => {
   it('FROM SEQUENCE leaves the earlier logs alone', () => {
     const { shell, files } = lab();
     LOGS.forEach((path) => files.delete(path));
-    shell.processLine('RESTORE ARCHIVELOG FROM SEQUENCE 43');
+    shell.processLine('RESTORE ARCHIVELOG FROM SEQUENCE 43;');
     expect(files.has(LOGS[1])).toBe(true);
     expect(files.has(LOGS[0])).toBe(false);
   });
   it('witness: nothing missing, nothing restored, no error', () => {
     const { shell } = lab();
-    const out = shell.processLine('RESTORE ARCHIVELOG ALL').output.join('\n');
+    const out = shell.processLine('RESTORE ARCHIVELOG ALL;').output.join('\n');
     expect(out).not.toMatch(/RMAN-0[0-9]{4}/);
     expect(out).not.toMatch(/restoring archived log\narchived log/);
   });

@@ -792,6 +792,7 @@ export const ENDPOINT_CONTROL_FCTEMS: FortiTableSpec = {
   ],
   fixedKeys: ['1', '2', '3', '4', '5', '6', '7'],
   predefined: ['1', '2', '3', '4', '5', '6', '7'],
+  verbs: { delete: false },
 };
 
 export const ABSENT_GENERATED_SPECS: readonly FortiTableSpec[] = [

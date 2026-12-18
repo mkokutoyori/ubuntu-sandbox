@@ -131,6 +131,15 @@ export function staticSqlErrors(program: Block, sourceLines: readonly string[], 
     const statementStart = cursor + found.index;
     cursor = statementStart + found[0].length;
     sql = sql.replace(/\u0000FROM/, 'FROM');
+    const cursorAttribute = /\bSQL\s*(%)\s*(?:ROWCOUNT|FOUND|NOTFOUND|ISOPEN|BULK_ROWCOUNT)\b/i.exec(found[0]);
+    if (cursorAttribute !== null) {
+      const statement = positionOf(statementStart, lineStarts);
+      errors.push(
+        { ...positionOf(statementStart + cursorAttribute.index + cursorAttribute[0].indexOf('%'), lineStarts), text: 'PL/SQL: ORA-00911: invalid character', statement },
+        { ...statement, text: 'PL/SQL: SQL Statement ignored', statement },
+      );
+      continue;
+    }
     const references = relationReferences(found[0]);
     const missing = references.find(reference => !relationExists.exists(reference.qualifier, reference.name));
     if (missing !== undefined) {
@@ -198,7 +207,7 @@ function expressionNames(expression: Expr | null, out: string[]): void {
     case 'isnull': expressionNames(expression.operand, out); break;
     case 'between': expressionNames(expression.operand, out); expressionNames(expression.low, out); expressionNames(expression.high, out); break;
     case 'in': expressionNames(expression.operand, out); for (const item of expression.list) expressionNames(item, out); break;
-    case 'like': expressionNames(expression.operand, out); expressionNames(expression.pattern, out); break;
+    case 'like': expressionNames(expression.operand, out); expressionNames(expression.pattern, out); if (expression.escape !== undefined) expressionNames(expression.escape, out); break;
     default: break;
   }
 }

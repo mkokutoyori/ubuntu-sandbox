@@ -132,8 +132,9 @@ describe('execute disk', () => {
     const sortie = sh.execute('execute disk scan 3');
     expect(sortie).toBe(
       'scan requested for: 3/Internal (device=/dev/sda3)\n'
-      + 'This action requires the unit to reboot.');
-    expect(sortie).not.toContain('Formatting disk');
+      + 'This action requires the unit to reboot.\n'
+      + 'Do you want to continue? (y/n)');
+    expect(sh.execute('y')).not.toContain('Formatting disk');
     expect(fw.getLogStore().count()).toBe(avant);
   });
 
@@ -144,8 +145,8 @@ describe('execute disk', () => {
       id: '0100032002', fields: { msg: 'perdu' },
     });
 
-    expect(sh.execute('execute disk format 3'))
-      .toContain('Formatting disk, Please wait a few seconds!');
+    expect(sh.execute('execute disk format 3')).toContain('Do you want to continue? (y/n)');
+    expect(sh.execute('y')).toContain('Formatting disk, Please wait a few seconds!');
     expect(fw.getLogStore().count()).toBe(0);
   });
 

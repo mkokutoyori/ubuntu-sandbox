@@ -7,13 +7,14 @@
 
 
 import { superuserAdmittedAsOsdba } from '@/network/devices/linux/OracleOsAuthentication';
+import { binaryStubContent, SHIPPED_STUB_CONTENT } from '@/network/devices/linux/service/CriticalFiles';
 import { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import { SQLPlusSession } from '@/database/oracle/commands/SQLPlusSession';
 import type { SqlPlusRestrictLevel } from '@/database/oracle/commands/SqlPlusRestriction';
 import type { OsSecurityContext } from '@/database/oracle/security/types';
 import { installAllDemoSchemas } from '@/database/oracle/demo/DemoSchemas';
 import { captureOracleDelta, restoreOracleDelta, type OracleDelta } from '@/database/oracle/persistence/OracleStateDelta';
-import { ORACLE_CONFIG } from '@/database/oracle/OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS, backgroundProcessCommand, parameterFilePath } from '@/database/oracle/OracleConfig';
 import { controlFileBody, mergeControlFileImage, parseControlFileImage, controlFileStructureOf } from '@/database/oracle/storage/ControlFileImage';
 import { OracleFilesystemSync } from '@/adapters/OracleFilesystemSync';
 import { OracleRedoTransport } from '@/adapters/OracleRedoTransport';
@@ -28,12 +29,14 @@ import { EventBus, type IEventBus } from '@/events/EventBus';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { DeviceCatalogRegistry } from '@/terminal/subshells/rman/catalog/DeviceCatalogRegistry';
 import { reclaimableBytesInRecoveryArea } from '@/terminal/subshells/rman/policy/ReclaimableBackups';
-import { resolveOracleConnectTarget, parseConnectIdentifier, primaryIpv4 } from './oracleNet';
+import { resolveOracleConnectTarget, primaryIpv4 } from './oracleNet';
 import { DeviceConfigRegistry } from '@/terminal/subshells/rman/session/DeviceConfigRegistry';
 import { resolveRacMembership, joinOrCreateCluster, resetRacClusterRegistry } from '@/database/oracle/rac/RacClusterRegistry';
 import { attachRacCssAgent, _resetRacCssAgentAttachments } from '@/database/oracle/rac/RacCssAgent';
 import { attachRacCacheFusionAgent, _resetRacCacheFusionAgentAttachments } from '@/database/oracle/rac/RacCacheFusionAgent';
 import { DEFAULT_HOST_CLOCK, type OracleHostClock } from '@/database/oracle/time/OracleHostClock';
+import type { DatabaseIdentity, DatabaseIncarnation, OracleHostIdentity } from '@/database/oracle/OracleInstance';
+import { IPAddress } from '@/network/core/types';
 
 const detachedOracleBuses: Map<string, IEventBus> = new Map();
 
@@ -48,6 +51,7 @@ function oracleBusFor(deviceId: string): IEventBus {
 
 /** Per-device Oracle database instances. */
 const oracleInstances: Map<string, OracleDatabase> = new Map();
+const identitiesAwaitingTheirDatabase = new Map<string, DatabaseIdentity>();
 /** Per-device FS sync adapter — Phase 7c replaces the manual *ToDevice helpers. */
 const oracleFsSyncs: Map<string, OracleFilesystemSync> = new Map();
 const oracleRedoTransports: Map<string, OracleRedoTransport> = new Map();
@@ -89,8 +93,14 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
     // by the FS sync adapter without manual *ToDevice helper calls.
     db.instance.setEventBus(oracleBusFor(deviceId));
     db.instance.setDeviceId(deviceId);
+    const identity = identitiesAwaitingTheirDatabase.get(deviceId);
+    if (identity) {
+      db.instance.adoptIdentity(identity);
+      identitiesAwaitingTheirDatabase.delete(deviceId);
+    }
     const clock = hostClockOf(dev);
     if (clock !== null) db.instance.setHostClock(clock);
+    if (dev) db.instance.setHostIdentity(() => hostIdentityOf(deviceId));
     db.instance.setRecoveryAreaReclaimProbe(() => {
       const snapshot = DeviceCatalogRegistry.get(deviceId).listAll();
       if (snapshot.ok === false) return 0;
@@ -329,6 +339,15 @@ export interface SqlPlusSessionOptions {
   readonly environment?: (name: string) => string | undefined;
 }
 
+function hostIdentityOf(deviceId: string): OracleHostIdentity {
+  const device = EquipmentRegistry.getInstance().getById(deviceId) as unknown as { getHostname?: () => string } | null;
+  const address = primaryIpv4(device);
+  return {
+    hostName: device?.getHostname?.() ?? 'localhost',
+    address: address === undefined ? null : new IPAddress(address),
+  };
+}
+
 function hostClockOf(device: unknown): OracleHostClock | null {
   const host = device as { hostWallClock?: () => OracleHostClock } | null;
   return typeof host?.hostWallClock === 'function' ? host.hostWallClock() : null;
@@ -341,7 +360,8 @@ export function createSQLPlusSession(
   options: SqlPlusSessionOptions = {},
 ): { session: SQLPlusSession; banner: string[]; loginOutput: string[] } {
   const clientOnly = options.clientOnly === true;
-  let db = clientOnly ? new OracleDatabase() : getOracleDatabase(deviceId);
+  const localDb = clientOnly ? new OracleDatabase() : getOracleDatabase(deviceId);
+  let db = localDb;
   const localDevice = EquipmentRegistry.getInstance().getById(deviceId) as
     import('@/network').HostCapableDevice | null;
 
@@ -355,9 +375,11 @@ export function createSQLPlusSession(
 
   const filtered = args.filter(a => !a.startsWith('-'));
   const asSysdbaIdx = filtered.findIndex(a => a.toUpperCase() === 'AS');
-  if (asSysdbaIdx !== -1 && filtered[asSysdbaIdx + 1]?.toUpperCase() === 'SYSDBA') {
+  const requestedPrivilege = asSysdbaIdx === -1 ? undefined : filtered[asSysdbaIdx + 1]?.toUpperCase();
+  if (requestedPrivilege === 'SYSDBA') {
     asSysdba = true;
   }
+  const administrativeRole = requestedPrivilege === 'SYSOPER' || requestedPrivilege === 'SYSBACKUP' || requestedPrivilege === 'SYSDG' || requestedPrivilege === 'SYSKM' || requestedPrivilege === 'SYSRAC' ? requestedPrivilege : undefined;
 
   const connArg = filtered[0];
   let connectIdentifier: string | null = null;
@@ -368,22 +390,24 @@ export function createSQLPlusSession(
   let viaOracleNet = false;
   let netSession: import('@/network/oracle-net/OracleNetClient').OracleNetSession | null = null;
   let failoverEnabled = false;
+  let connectService: string | null = null;
   if (connectIdentifier && localDevice) {
     const res = resolveOracleConnectTarget(localDevice, connectIdentifier, getOracleDatabase);
     if (res.ok === false) { netError = res.error; }
     else {
       db = res.db; viaOracleNet = true; netSession = res.session ?? null;
       failoverEnabled = res.descriptor.failoverEnabled === true;
+      connectService = res.descriptor.service;
     }
   }
 
-  const session = new SQLPlusSession(db);
+  const session = new SQLPlusSession(db, localDb);
   session.setClientOnly(clientOnly);
   // A connect identifier means the session came in through the listener:
   // its dedicated server process is forked LOCAL=NO, not bequeath.
   if (viaOracleNet) {
     session.setTransport('tcp');
-    session.setConnectIdentifier(connectIdentifier);
+    session.setConnectIdentifier(connectIdentifier, connectService);
     session.setNetSession(netSession);
     session.setFailoverEnabled(failoverEnabled);
   }
@@ -417,7 +441,7 @@ export function createSQLPlusSession(
   //   sqlplus (no args — interactive login prompt, not supported yet)
 
   if (connArg) {
-    if (connArg === '/' && asSysdba) {
+    if (connArg === '/' && (asSysdba || administrativeRole !== undefined || requestedPrivilege === 'SYSASM')) {
       // sqlplus / as sysdba
     } else if (connArg.includes('/')) {
       // First slash only — EZConnect identifiers carry slashes
@@ -436,6 +460,10 @@ export function createSQLPlusSession(
     // The Oracle Net layer refused before any credential was checked —
     // exactly what a real client prints (ERROR: ORA-12541: …).
     loginOutput = session.errorReport([netError]);
+  } else if (requestedPrivilege === 'SYSASM') {
+    loginOutput = session.errorReport([ORACLE_ERRORS.ORA_01031]);
+  } else if (administrativeRole !== undefined) {
+    loginOutput = session.logOn(username, password, false, administrativeRole);
   } else if (asSysdba || (connArg === '/' && asSysdba)) {
     // For `sqlplus sys/pw@host as sysdba` the credentials drive
     // password-file authentication; `sqlplus / as sysdba` is a local
@@ -446,12 +474,6 @@ export function createSQLPlusSession(
   }
 
   if (loginOutput[0] === 'ERROR:' && loginOutput[loginOutput.length - 1] !== '' && !session.passwordChangeOffered) loginOutput = session.errorReport(loginOutput.slice(1));
-
-  // Connecting through a PDB service lands the session in that container.
-  if (connectIdentifier && localDevice && session.isConnected()) {
-    const service = parseConnectIdentifier(localDevice, connectIdentifier)?.service;
-    if (service) session.enterContainerIfPdb(service);
-  }
 
   return { session, banner, loginOutput };
 }
@@ -508,6 +530,30 @@ function factoryOracleDatabase(): OracleDatabase {
 export function captureOracleState(deviceId: string): OracleTopologyState | null {
   const db = getRegisteredOracleDatabase(deviceId);
   return db ? captureOracleDelta(db, factoryOracleDatabase()) : null;
+}
+
+export interface OracleIdentityState {
+  readonly dbid: number;
+  readonly scn: number;
+  readonly incarnations: ReadonlyArray<Omit<DatabaseIncarnation, 'resetTime'> & { readonly resetTime: string }>;
+}
+
+export function captureOracleIdentity(deviceId: string): OracleIdentityState | null {
+  const identity = getRegisteredOracleDatabase(deviceId)?.instance.identity();
+  if (!identity) return null;
+  return {
+    dbid: identity.dbid,
+    scn: identity.scn,
+    incarnations: identity.incarnations.map((incarnation) => ({ ...incarnation, resetTime: incarnation.resetTime.toISOString() })),
+  };
+}
+
+export function expectOracleIdentity(deviceId: string, state: OracleIdentityState): void {
+  identitiesAwaitingTheirDatabase.set(deviceId, {
+    dbid: state.dbid,
+    scn: state.scn,
+    incarnations: state.incarnations.map((incarnation) => ({ ...incarnation, resetTime: new Date(incarnation.resetTime) })),
+  });
 }
 
 /** Rebuild the database a topology file describes, accounts first. */
@@ -584,6 +630,7 @@ export function resetAllOracleInstances(): void {
     try { db.instance.shutdown('IMMEDIATE'); } catch { /* ignore */ }
   }
   oracleInstances.clear();
+  identitiesAwaitingTheirDatabase.clear();
   oracleFilesystemInitialized.clear();
   DeviceCatalogRegistry._reset();
   DeviceConfigRegistry._reset();
@@ -598,6 +645,24 @@ export function resetAllOracleInstances(): void {
  * Safe to call multiple times — skips if already initialized.
  */
 const oracleFilesystemInitialized = new Set<string>();
+
+const ORACLE_HOME_PROGRAMS: Readonly<Record<string, number>> = {
+  sqlplus: 0o755,
+  rman: 0o751,
+  lsnrctl: 0o751,
+  tnsping: 0o751,
+  expdp: 0o751,
+  impdp: 0o751,
+  sqlldr: 0o751,
+  orapwd: 0o751,
+  adrci: 0o751,
+  dbca: 0o750,
+};
+
+const ORACLE_HOME_SCRIPTS: Readonly<Record<string, number>> = {
+  dbstart: 0o750,
+  dbshut: 0o750,
+};
 
 export function initOracleFilesystem(device: import('@/network').HostCapableDevice): void {
   const deviceId = device.id || 'default';
@@ -660,7 +725,7 @@ SQLNET.AUTHENTICATION_SERVICES = (NTS)
 SQLNET.EXPIRE_TIME = 10
 `,
     // init.ora — full parameter set matching BRD 4.1
-    [`${oracleHome}/dbs/init${sid}.ora`]:
+    [parameterFilePath('init', sid)]:
 `db_name                  = ${sid}
 db_domain                = localdomain
 db_block_size            = 8192
@@ -676,7 +741,6 @@ undo_management          = AUTO
 undo_tablespace          = UNDOTBS1
 undo_retention           = 900
 log_archive_dest_1       = 'LOCATION=${oracleBase}/archivelog'
-log_archive_format       = 'arch_%t_%s_%r.arc'
 db_recovery_file_dest    = '${ORACLE_CONFIG.FRA}'
 db_recovery_file_dest_size = 4G
 audit_file_dest          = '${oracleBase}/admin/${sid}/adump'
@@ -688,7 +752,7 @@ compatible               = 19.0.0
 remote_login_passwordfile = EXCLUSIVE
 `,
     // spfile — binary-format server parameter file (simulated text representation)
-    [`${oracleHome}/dbs/spfile${sid}.ora`]:
+    [parameterFilePath('spfile', sid)]:
 `*.db_name='${sid}'
 *.db_domain='localdomain'
 *.db_block_size=8192
@@ -704,7 +768,6 @@ remote_login_passwordfile = EXCLUSIVE
 *.undo_tablespace='UNDOTBS1'
 *.undo_retention=900
 *.log_archive_dest_1='LOCATION=${oracleBase}/archivelog'
-*.log_archive_format='arch_%t_%s_%r.arc'
 *.db_recovery_file_dest='${ORACLE_CONFIG.FRA}'
 *.db_recovery_file_dest_size=4G
 *.audit_file_dest='${oracleBase}/admin/${sid}/adump'
@@ -732,20 +795,6 @@ export PATH=$ORACLE_HOME/bin:$PATH
 export LD_LIBRARY_PATH=$ORACLE_HOME/lib
 export TNS_ADMIN=$ORACLE_HOME/network/admin
 `,
-
-    // ── Stub binaries ($ORACLE_HOME/bin/) ─────────────────────
-    [`${oracleHome}/bin/sqlplus`]: '#!/bin/bash\nexec $ORACLE_HOME/bin/.sqlplus "$@"\n',
-    [`${oracleHome}/bin/lsnrctl`]: '#!/bin/bash\nexec $ORACLE_HOME/bin/.lsnrctl "$@"\n',
-    [`${oracleHome}/bin/tnsping`]: '#!/bin/bash\nexec $ORACLE_HOME/bin/.tnsping "$@"\n',
-    [`${oracleHome}/bin/dbca`]: '#!/bin/bash\nexec $ORACLE_HOME/bin/.dbca "$@"\n',
-    [`${oracleHome}/bin/orapwd`]: '#!/bin/bash\nexec $ORACLE_HOME/bin/.orapwd "$@"\n',
-    [`${oracleHome}/bin/rman`]: '#!/bin/bash\nexec $ORACLE_HOME/bin/.rman "$@"\n',
-    [`${oracleHome}/bin/expdp`]: '#!/bin/bash\nexec $ORACLE_HOME/bin/.expdp "$@"\n',
-    [`${oracleHome}/bin/sqlldr`]: '#!/bin/bash\nexec $ORACLE_HOME/bin/.sqlldr "$@"\n',
-    [`${oracleHome}/bin/impdp`]: '#!/bin/bash\nexec $ORACLE_HOME/bin/.impdp "$@"\n',
-    [`${oracleHome}/bin/adrci`]: '#!/bin/bash\nexec $ORACLE_HOME/bin/.adrci "$@"\n',
-    [`${oracleHome}/bin/srvctl`]: '#!/bin/bash\nexec $ORACLE_HOME/bin/.srvctl "$@"\n',
-    [`${oracleHome}/bin/emctl`]: '#!/bin/bash\nexec $ORACLE_HOME/bin/.emctl "$@"\n',
 
     // ── Libraries ($ORACLE_HOME/lib/) ─────────────────────────
     [`${oracleHome}/lib/libclntsh.so`]: '# Oracle Client Shared Library (stub)\n',
@@ -880,7 +929,7 @@ Completed: ALTER DATABASE OPEN
   };
 
   const install = (device as unknown as {
-    installSystemFile?(path: string, content: string, uid?: number, gid?: number): boolean;
+    installSystemFile?(path: string, content: string, uid?: number, gid?: number, mode?: number): boolean;
   }).installSystemFile?.bind(device);
   for (const [path, content] of Object.entries(files)) {
     if (install) {
@@ -889,6 +938,15 @@ Completed: ALTER DATABASE OPEN
     } else {
       device.writeFileFromEditor?.(path, content);
     }
+  }
+  const homeFiles: Array<[string, string, number]> = [
+    ...Object.entries(ORACLE_HOME_PROGRAMS).map(([program, mode]): [string, string, number] => [program, binaryStubContent(program), mode]),
+    ...Object.entries(ORACLE_HOME_SCRIPTS).map(([script, mode]): [string, string, number] => [script, SHIPPED_STUB_CONTENT, mode]),
+  ];
+  for (const [name, content, mode] of homeFiles) {
+    const path = `${ORACLE_CONFIG.BIN_DIR}/${name}`;
+    if (install) install(path, content, ORACLE_OS_UID, ORACLE_OS_GID, mode);
+    else device.writeFileFromEditor?.(path, content);
   }
 
   provisionOracleOsIdentity(device);
@@ -927,20 +985,6 @@ function provisionOracleOsIdentity(device: import('@/network').HostCapableDevice
   for (const u of ['root', 'alice', 'bob', 'carl', 'dave']) {
     run(`usermod -aG dba ${u}`);
   }
-}
-
-/**
- * Write updated spfile content to the VFS after ALTER SYSTEM SET ... SCOPE=SPFILE|BOTH.
- */
-export function updateSpfileOnDevice(device: import('@/network').HostCapableDevice, parameters: Map<string, string>): void {
-  const oracleHome = ORACLE_CONFIG.HOME;
-  const sid = ORACLE_CONFIG.SID;
-  const lines: string[] = [];
-  for (const [name, value] of parameters) {
-    const needsQuote = /[a-zA-Z]/.test(value) && !value.startsWith("'");
-    lines.push(`*.${name}=${needsQuote ? `'${value}'` : value}`);
-  }
-  device.writeFileFromEditor?.(`${oracleHome}/dbs/spfile${sid}.ora`, lines.join('\n') + '\n');
 }
 
 /**
@@ -1004,8 +1048,7 @@ export function syncOracleProcessesToDevice(device: import('@/network').HostCapa
     const sid = ORACLE_CONFIG.SID;
     const procs = db.instance.getBackgroundProcesses();
     for (const proc of procs) {
-      // Oracle background processes appear as ora_<name>_<SID> in ps output
-      dev.registerProcess(proc.pid, 'oracle', `ora_${proc.name.toLowerCase()}_${sid.toLowerCase()}`);
+      dev.registerProcess(proc.pid, 'oracle', backgroundProcessCommand(proc.name, sid));
     }
     // Also register the listener if running
     if (db.instance.listenerStatus === 'running') {

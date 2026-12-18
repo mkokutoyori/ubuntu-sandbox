@@ -1,0 +1,61 @@
+begin raise_application_error(-20001, 'w0 w1 w2 w3 w4 w5 w6 w7 w8 w9 w10 w11 w12 w13 w14 w15 w16 w17 w18 w1'); end;
+*
+ERROR at line 1:
+ORA-20001: w0 w1 w2 w3 w4 w5 w6 w7 w8 w9 w10 w11 w12 w13 w14 w15 w16 w17 w18 w1
+ORA-06512: at line 1
+
+
+begin raise_application_error(-20001, 'w0 w1 w2 w3 w4 w5 w6 w7 w8 w9 w10 w11 w12 w13 w14 w15 w16 w17 w18 w19'); end;
+*
+ERROR at line 1:
+ORA-20001: w0 w1 w2 w3 w4 w5 w6 w7 w8 w9 w10 w11 w12 w13 w14 w15 w16 w17 w18
+w19
+ORA-06512: at line 1
+
+
+begin raise_application_error(-20001, 'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon'); end;
+*
+ERROR at line 1:
+ORA-20001: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu
+nu xi omicron pi rho sigma tau upsilon
+ORA-06512: at line 1
+
+
+begin raise_application_error(-20001, 'w0 w1 w2 w3 w4 w5 w6 w7 w8 w9 w10 w11 w12 w13 w14 w15 w16 w17 w18 w19z'); end;
+*
+ERROR at line 1:
+ORA-20001: w0 w1 w2 w3 w4 w5 w6 w7 w8 w9 w10 w11 w12 w13 w14 w15 w16 w17 w18
+w19z
+ORA-06512: at line 1
+
+
+begin raise_application_error(-20001, 'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon'); end;
+*
+ERROR at line 1:
+ORA-20001: alpha beta gamma delta
+epsilon zeta eta theta iota kappa
+lambda mu nu xi omicron pi rho sigma
+tau upsilon
+ORA-06512: at line 1
+
+
+select nosuch_column_with_a_very_long_name_x from dual
+       *
+ERROR at line 1:
+ORA-00904:
+"NOSUCH_COLUMN_WITH_A_VERY_LONG_NAME_X":
+invalid identifier
+Help:
+https://docs.oracle.com/error-help/db/or
+a-00904/
+
+
+SP2-0734: unknown command beginning "frobnicate..." - rest of line ignored.
+Help: https://docs.oracle.com/error-help/db/sp2-0734/
+begin raise_application_error(-20001, 'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon'); end;
+*
+ERROR at line 1:
+ORA-20001: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon
+ORA-06512: at line 1
+
+

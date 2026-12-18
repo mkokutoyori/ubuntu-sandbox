@@ -1,0 +1,75 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+User created.
+
+
+Grant succeeded.
+
+
+Table created.
+
+
+Procedure created.
+
+
+Procedure created.
+
+
+Grant succeeded.
+
+
+Grant succeeded.
+
+def 0
+
+PL/SQL procedure successfully completed.
+
+def 0
+
+PL/SQL procedure successfully completed.
+
+BEGIN c##v86a.p_inv; END;
+
+*
+ERROR at line 1:
+ORA-00942: table or view "C##V86A"."T" does not exist
+ORA-06512: at "C##V86A.P_INV", line 1
+ORA-06512: at line 1
+Help: https://docs.oracle.com/error-help/db/ora-00942/
+
+
+
+Revoke succeeded.
+
+BEGIN c##v86a.p_def; END;
+
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00201: identifier 'C##V86A.P_DEF' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+Help: https://docs.oracle.com/error-help/db/ora-06550/
+
+
+  c##v86a.p_def;
+  *
+ERROR at line 2:
+ORA-06550: line 2, column 3:
+PLS-00201: identifier 'C##V86A.P_DEF' must be declared
+ORA-06550: line 2, column 3:
+PL/SQL: Statement ignored
+Help: https://docs.oracle.com/error-help/db/ora-06550/
+
+
+
+User dropped.
+
+
+User dropped.
+

@@ -2,7 +2,7 @@ import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { makeArgCompleter } from '../completionHelpers';
 import { sshOptionCompletionWords } from '@/network/protocols/ssh/SshClientOptions';
-import { proxyJumpRequest, wireExecTarget } from '../../network/LinuxSshClient';
+import { proxyJumpRequest, wireExecTarget, type SshPasswordDriver } from '../../network/LinuxSshClient';
 import { runThroughProxyJump } from '../../network/SshProxyJump';
 import { dialStream, parseDialAddress } from '@/network/tcp/dial';
 import { PortNumber } from '@/network/core/ports/PortNumber';
@@ -51,10 +51,10 @@ function hostDialer(ctx: LinuxCommandContext): TcpConnector {
 }
 
 export async function runSsh(
-  ctx: LinuxCommandContext, args: string[], stdin?: string, offeredPassword?: string,
+  ctx: LinuxCommandContext, args: string[], stdin?: string, offeredPassword?: string, passwordDriver?: SshPasswordDriver,
 ): Promise<{ output: string; exitCode: number }> {
   const jump = proxyJumpRequest(args);
-  if (!jump) return ctx.executor.runSshExecAsync(args, offeredPassword);
+  if (!jump) return ctx.executor.runSshExecAsync(args, offeredPassword, passwordDriver);
   const typedLines = (ctx.executor._scenarioStdin ?? '').split('\n');
   const nextPassword = offeredPassword !== undefined
     ? () => offeredPassword

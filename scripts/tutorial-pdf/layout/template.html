@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<base href="$base$">
+<title>$title$</title>
+<style>
+$css$
+@page { @bottom-center { content: "$footer$"; font-family: "Liberation Sans", Arial, sans-serif; font-size: 8.5pt; color: #e07b00; } }
+</style>
+<script>
+window.PagedConfig = { auto: false };
+</script>
+<script src="$pagedjs$"></script>
+</head>
+<body>
+<section class="cover">
+<p class="title">$title$</p>
+<p class="subtitle">$subtitle$</p>
+<p class="byline">$byline$</p>
+<div class="emblem">$emblem$</div>
+<p class="footer">$covernote$</p>
+</section>
+<nav class="toc"><h2 class="toc-title">Sommaire</h2><ul></ul></nav>
+$body$
+<script>
+(() => {
+  const list = document.querySelector('nav.toc ul');
+  const levels = { H1: 'toc-part', H2: 'toc-chapter', H3: 'toc-section' };
+  let counter = 0;
+  for (const heading of document.querySelectorAll('body > h1, body > h2, body > h3, section h1, section h2, section h3')) {
+    if (heading.closest('nav.toc') || heading.closest('.cover')) continue;
+    if (heading.classList.contains('no-toc')) continue;
+    if (!heading.id) heading.id = 'h-' + (++counter);
+    const item = document.createElement('li');
+    item.className = levels[heading.tagName];
+    const link = document.createElement('a');
+    link.href = '#' + heading.id;
+    const text = document.createElement('span');
+    text.className = 'toc-text';
+    text.textContent = heading.textContent;
+    const dots = document.createElement('span');
+    dots.className = 'toc-dots';
+    link.append(text, dots);
+    item.append(link);
+    list.append(item);
+  }
+  window.PagedPolyfill.preview().then(() => { window.pagedDone = true; });
+})();
+</script>
+</body>
+</html>

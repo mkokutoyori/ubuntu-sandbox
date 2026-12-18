@@ -2,11 +2,17 @@ import type { OracleDatabase } from '../OracleDatabase';
 import type { OracleExecutor } from '../OracleExecutor';
 import type { OracleNetCallContext, OracleNetCallHandler } from '@/network/oracle-net/OracleNetService';
 import {
-  OracleNetCallId, OracleNetCallStatus, decodeRequest, encodeResponse,
-  type OracleNetLogonRequest, type OracleNetResult, type OracleNetShipRedoRequest,
+  OracleNetCallId, OracleNetCallStatus, decodeRequest, encodeResponse, oracleNetTraffic,
+  type OracleNetLogonRequest, type OracleNetShipRedoRequest,
   type OracleNetShipDatafileRequest,
 } from '@/network/oracle-net/wire/OracleNetCall';
 import type { OsSecurityContext } from '../security/types';
+import type { ResultSet } from '../../engine/executor/ResultSet';
+import { oracleNetResultOf } from './OracleNetResultSet';
+import { ORACLE_ERRORS } from '../OracleConfig';
+import { locateStatementError } from '../commands/ErrorPosition';
+import { relationCatalogOf } from '../commands/RelationColumns';
+import { describeObject } from '../commands/DescribeObject';
 
 interface ServerSession {
   readonly sid: number;
@@ -60,8 +66,9 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
       return this.logon(database, key, decoded.body, context);
     }
     if (decoded.call === OracleNetCallId.Execute) {
-      return this.execute(database, key, (session) =>
-        database.executeSql(session.executor, decoded.body.sql));
+      return this.execute(request, key, (session) =>
+        database.executeSql(session.executor, decoded.body.sql),
+        (session, error) => this.statementFailure(database, session, decoded.body.sql, error));
     }
     if (decoded.call === OracleNetCallId.ShipRedo) {
       return this.receiveRedo(database, decoded.body);
@@ -69,8 +76,11 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
     if (decoded.call === OracleNetCallId.ShipDatafile) {
       return this.receiveDatafile(database, decoded.body);
     }
+    if (decoded.call === OracleNetCallId.Describe) {
+      return this.describe(database, request, key, decoded.body.objectName);
+    }
     if (decoded.call === OracleNetCallId.ExecuteStatement) {
-      return this.execute(database, key, (session) =>
+      return this.execute(request, key, (session) =>
         session.executor.execute(
           decoded.body.statement as import('../../engine/parser/ASTNode').Statement));
     }
@@ -180,6 +190,7 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
             username: body.username || 'SYS', password: body.password, transport: 'tcp',
           })
         : database.connect(body.username, body.password, osContext, 'tcp', body.proxyUser, body.newPassword);
+      database.enterServiceContainer(session.sid, context.service);
       this.sessions.set(key, session);
       return encodeResponse({
         status: OracleNetCallStatus.Ok,
@@ -191,9 +202,11 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
   }
 
   private execute(
-    database: OracleDatabase,
+    request: Uint8Array,
     key: string,
-    run: (session: ServerSession) => import('../../engine/executor/ResultSet').ResultSet,
+    run: (session: ServerSession) => ResultSet,
+    failure: (session: ServerSession, error: unknown) => Uint8Array = (_, error) =>
+      encodeResponse({ status: OracleNetCallStatus.Error, error: errorText(error) }),
   ): Uint8Array {
     const session = this.sessions.get(key);
     if (!session) {
@@ -202,26 +215,51 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
         error: 'ORA-01012: not logged on',
       });
     }
+    const response = this.executeIn(session, run, failure);
+    session.executor.noteClientRoundtrip(oracleNetTraffic(request, response));
+    return response;
+  }
+
+  private describe(database: OracleDatabase, request: Uint8Array, key: string, objectName: string): Uint8Array {
+    const session = this.sessions.get(key);
+    if (!session) {
+      return encodeResponse({ status: OracleNetCallStatus.Error, error: ORACLE_ERRORS.ORA_01012 });
+    }
+    const currentSchema = session.executor.getContext().currentSchema;
+    const response = encodeResponse({
+      status: OracleNetCallStatus.Ok,
+      result: { columns: [], rows: [], isQuery: false, currentSchema, described: describeObject(database, session.executor, currentSchema, objectName) },
+    });
+    session.executor.noteClientRoundtrip(oracleNetTraffic(request, response));
+    return response;
+  }
+
+  private executeIn(
+    session: ServerSession,
+    run: (session: ServerSession) => ResultSet,
+    failure: (session: ServerSession, error: unknown) => Uint8Array,
+  ): Uint8Array {
     try {
       const result = run(session);
-      const payload: OracleNetResult = {
-        columns: result.columns.map((column) => ({
-          name: column.name,
-          dataType: typeof column.dataType === 'string'
-            ? column.dataType
-            : (column.dataType as { name?: string } | undefined)?.name ?? 'VARCHAR2',
-        })),
-        rows: result.rows.map((row) => [...row] as unknown[]),
-        affectedRows: result.affectedRows,
-        isQuery: result.isQuery,
-        message: result.message,
-        report: result.report,
-        currentSchema: session.executor.getContext().currentSchema,
-      };
-      return encodeResponse({ status: OracleNetCallStatus.Ok, result: payload });
+      return encodeResponse({
+        status: OracleNetCallStatus.Ok,
+        result: oracleNetResultOf(result, session.executor.getContext().currentSchema),
+      });
     } catch (error) {
-      return encodeResponse({ status: OracleNetCallStatus.Error, error: errorText(error) });
+      return failure(session, error);
     }
+  }
+
+  private statementFailure(database: OracleDatabase, session: ServerSession, sql: string, error: unknown): Uint8Array {
+    if (errorText(error) === ORACLE_ERRORS.ORA_03113) return encodeResponse({ status: OracleNetCallStatus.Error, error: ORACLE_ERRORS.ORA_03113 });
+    const currentSchema = session.executor.getContext().currentSchema;
+    const located = locateStatementError(sql, sql.replace(/;\s*$/, ''), error, relationCatalogOf(database, session.executor, currentSchema));
+    return encodeResponse({
+      status: OracleNetCallStatus.Error,
+      error: located.message,
+      ...(located.offset !== null ? { position: located.offset } : {}),
+      ...(located.parse ? { parse: true } : {}),
+    });
   }
 
   private logoff(database: OracleDatabase, key: string): Uint8Array {

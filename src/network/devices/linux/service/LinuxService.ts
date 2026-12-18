@@ -15,6 +15,14 @@ import { OSService } from '../../os/OSService';
 import type {
   ServiceUnit, ServiceType, ServiceState, EnabledState, RestartPolicy,
 } from '../LinuxServiceManager';
+import type { UnitTimestamps } from '../systemd/UnitTimestamps';
+import { unitSuffix } from '../systemd/DependencyGraph';
+
+const ACTIVE_SUBSTATE_OF_NON_SERVICE: Record<Exclude<ReturnType<typeof unitSuffix>, 'service'>, string> = {
+  target: 'active',
+  socket: 'listening',
+  timer: 'waiting',
+};
 
 const AUTO_RESTART: ReadonlySet<RestartPolicy> = new Set<RestartPolicy>([
   'always', 'on-failure', 'on-abnormal',
@@ -24,6 +32,7 @@ export class LinuxService extends OSService implements ServiceUnit {
   // Re-declare with the Linux-specific narrowed types from the legacy
   // ServiceUnit interface, so existing consumers stay type-safe.
   declare type: ServiceType;
+  remainAfterExit: boolean;
   declare state: ServiceState;
   declare enabled: EnabledState;
   declare restart: RestartPolicy;
@@ -41,13 +50,15 @@ export class LinuxService extends OSService implements ServiceUnit {
   onCalendar?: string;
   persistent?: boolean;
   activates?: string;
-  lastExit?: { code?: number; signal?: string };
+  lastExit?: { code?: number; signal?: string; pid?: number };
   failedReason?: string;
   startLimitHit?: boolean;
   autoRestartPending?: boolean;
   restartEpochs?: number[];
   readinessDelayMs?: number;
   portOverride?: { port: number; source: 'cli' | 'env' | 'config-reload'; cliArg?: string };
+  timestamps: UnitTimestamps;
+  documentation: string[];
 
   constructor(init: ServiceUnit) {
     super({
@@ -74,8 +85,10 @@ export class LinuxService extends OSService implements ServiceUnit {
       props: init.props,
     });
     if (init.mainPid !== undefined) this.mainPid = init.mainPid;
-    if (init.activeSince !== undefined) this.activeSince = init.activeSince;
+    this.timestamps = { ...init.timestamps };
+    this.documentation = [...(init.documentation ?? [])];
     this.dynamicUser = init.dynamicUser ?? false;
+    this.remainAfterExit = init.remainAfterExit ?? false;
     this.allowIsolate = init.allowIsolate;
     this.restartSec = init.restartSec;
     this.startLimitBurst = init.startLimitBurst;
@@ -93,6 +106,16 @@ export class LinuxService extends OSService implements ServiceUnit {
     this.onCalendar = init.onCalendar;
     this.persistent = init.persistent;
     this.activates = init.activates;
+  }
+
+  get activeSince(): Date | undefined {
+    return this.state === 'active' && this.timestamps.activeEnterUsec !== undefined ? new Date(this.timestamps.activeEnterUsec / 1000) : undefined;
+  }
+
+  override subState(): string {
+    const suffix = unitSuffix(this.name);
+    if (this.state !== 'active' || suffix === 'service') return super.subState();
+    return ACTIVE_SUBSTATE_OF_NON_SERVICE[suffix];
   }
 
   /** Linux supervisor only resurrects these three restart policies. */

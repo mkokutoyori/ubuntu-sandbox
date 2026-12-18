@@ -164,7 +164,7 @@ describe('size limit and output channels', () => {
 describe('symlinks and providers', () => {
   it('followSymlinks off refuses a final-component symlink, the default follows it', async () => {
     const host = machine();
-    await host.executeCommand('touch /var/log/real.log && ln -s /var/log/real.log /var/log/link.log');
+    await host.executeCommand('touch /var/log/real.log && chown syslog:adm /var/log/real.log && ln -s /var/log/real.log /var/log/link.log');
     await configure(host, 'local4.* action(type="omfile" file="/var/log/link.log" followSymlinks="off")');
     await log(host, 'local4', 'must-not-follow');
     expect(await host.executeCommand('cat /var/log/real.log')).not.toContain('must-not-follow');

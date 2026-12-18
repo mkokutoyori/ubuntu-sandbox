@@ -323,8 +323,8 @@ export function buildIpCtx(
         metric: r.metric,
         isDHCP: net.isDHCPConfigured(r.iface),
         srcIp: r.type === 'connected'
-          ? net.getPorts().get(r.iface)?.getIPAddress()?.toString()
-          : undefined,
+          ? (r.preferredSource ?? net.getPorts().get(r.iface)?.getIPAddress())?.toString()
+          : r.preferredSource?.toString(),
         linkdown: r.linkdown,
       }));
     },

@@ -1,3 +1,5 @@
+import { SHIPPED_STUB_CONTENT } from '../service/CriticalFiles';
+
 export const MACCHANGER_VERSION = '1.7.0';
 export const MACCHANGER_LIST_DIR = '/usr/share/macchanger';
 
@@ -22,7 +24,7 @@ export interface MacchangerFiles {
 export const MACCHANGER_BINARY = '/usr/bin/macchanger';
 
 export function seedMacchangerLists(files: MacchangerFiles): void {
-  if (!files.exists(MACCHANGER_BINARY)) files.writeFile(MACCHANGER_BINARY, '#!/bin/sh\n', 0, 0, 0o022);
+  if (!files.exists(MACCHANGER_BINARY)) files.writeFile(MACCHANGER_BINARY, SHIPPED_STUB_CONTENT, 0, 0, 0o022);
   if (!files.exists(MACCHANGER_LIST_DIR)) files.mkdirp(MACCHANGER_LIST_DIR, 0o755, 0, 0);
   if (!files.exists(`${MACCHANGER_LIST_DIR}/OUI.list`)) files.writeFile(`${MACCHANGER_LIST_DIR}/OUI.list`, MACCHANGER_OUI_LIST, 0, 0, 0o022);
   if (!files.exists(`${MACCHANGER_LIST_DIR}/wireless.list`)) files.writeFile(`${MACCHANGER_LIST_DIR}/wireless.list`, MACCHANGER_WIRELESS_LIST, 0, 0, 0o022);

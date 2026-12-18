@@ -1,18 +1,23 @@
-
 export const RSYSLOG_CONF_PATH = '/etc/rsyslog.conf';
 export const RSYSLOG_D_DIR = '/etc/rsyslog.d';
+export const RSYSLOG_50_DEFAULT_SOURCE_PATH = '/usr/share/rsyslog/50-default.conf';
+export const RSYSLOG_SPOOL_DIR = '/var/spool/rsyslog';
+export const RSYSLOG_PACKAGE_LOG_FILES = ['/var/log/auth.log', '/var/log/mail.err', '/var/log/mail.log', '/var/log/kern.log', '/var/log/syslog'] as const;
 
-export const RSYSLOG_CONF_DEBIAN = `#  /etc/rsyslog.conf	Configuration file for rsyslog.
+export const RSYSLOG_CONF_UBUNTU = `# /etc/rsyslog.conf configuration file for rsyslog
 #
-#			For more information install rsyslog-doc and see
-#			/usr/share/doc/rsyslog-doc/html/configuration/index.html
+# For more information install rsyslog-doc and see
+# /usr/share/doc/rsyslog-doc/html/configuration/index.html
+#
+# Default logging rules can be found in /etc/rsyslog.d/50-default.conf
+
 
 #################
 #### MODULES ####
 #################
 
-module(load="imuxsock")	# provides support for local system logging
-module(load="imklog")	# provides kernel logging support
+module(load="imuxsock") # provides support for local system logging
+#module(load="immark")  # provides --MARK-- message capability
 
 # provides UDP syslog reception
 #module(load="imudp")
@@ -21,6 +26,9 @@ module(load="imklog")	# provides kernel logging support
 # provides TCP syslog reception
 #module(load="imtcp")
 #input(type="imtcp" port="514")
+
+# provides kernel logging support and enable non-kernel klog messages
+module(load="imklog" permitnonkernelfacility="on")
 
 ###########################
 #### GLOBAL DIRECTIVES ####
@@ -38,11 +46,13 @@ $RepeatedMsgReduction on
 #
 # Set the default permissions for all log files.
 #
-$FileOwner root
+$FileOwner syslog
 $FileGroup adm
 $FileCreateMode 0640
 $DirCreateMode 0755
 $Umask 0022
+$PrivDropToUser syslog
+$PrivDropToGroup syslog
 
 #
 # Where to place spool and state files
@@ -69,7 +79,7 @@ auth,authpriv.*			/var/log/auth.log
 kern.*				-/var/log/kern.log
 #lpr.*				-/var/log/lpr.log
 mail.*				-/var/log/mail.log
-user.*				-/var/log/user.log
+#user.*				-/var/log/user.log
 
 #
 # Logging for the mail system.  Split it up so that
@@ -107,11 +117,19 @@ mail.err			/var/log/mail.err
 
 export const RSYSLOG_LOGROTATE_PATH = '/etc/logrotate.d/rsyslog';
 
-export const RSYSLOG_LOGROTATE_DEBIAN = `/var/log/syslog
+export const RSYSLOG_LOGROTATE_UBUNTU = `/var/log/syslog
+/var/log/mail.info
+/var/log/mail.warn
+/var/log/mail.err
 /var/log/mail.log
+/var/log/daemon.log
 /var/log/kern.log
 /var/log/auth.log
 /var/log/user.log
+/var/log/lpr.log
+/var/log/cron.log
+/var/log/debug
+/var/log/messages
 {
 	rotate 4
 	weekly
@@ -128,13 +146,17 @@ export const RSYSLOG_LOGROTATE_DEBIAN = `/var/log/syslog
 
 export const RSYSLOG_ROTATE_PATH = '/usr/lib/rsyslog/rsyslog-rotate';
 
-export const RSYSLOG_ROTATE_DEBIAN = `#!/bin/sh
+export const RSYSLOG_ROTATE_UBUNTU = `#!/bin/sh
 
-/bin/systemctl kill -s HUP rsyslog.service
+if [ -d /run/systemd/system ]; then
+    systemctl kill -s HUP rsyslog.service
+fi
 `;
 
 export const RSYSLOG_SEEDED_FILES: ReadonlyArray<readonly [string, string]> = [
-  [RSYSLOG_CONF_PATH, RSYSLOG_CONF_DEBIAN],
+  [RSYSLOG_CONF_PATH, RSYSLOG_CONF_UBUNTU],
+  [RSYSLOG_50_DEFAULT_SOURCE_PATH, RSYSLOG_50_DEFAULT],
   [`${RSYSLOG_D_DIR}/50-default.conf`, RSYSLOG_50_DEFAULT],
-  [RSYSLOG_LOGROTATE_PATH, RSYSLOG_LOGROTATE_DEBIAN],
+  [RSYSLOG_LOGROTATE_PATH, RSYSLOG_LOGROTATE_UBUNTU],
 ];
+

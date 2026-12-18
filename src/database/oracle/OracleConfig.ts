@@ -28,7 +28,7 @@ export const ORACLE_CONFIG = {
   /** Oracle data directory */
   get ORADATA(): string { return `${this.BASE}/oradata/${this.SID}`; },
   /** ADR home (Automatic Diagnostic Repository) — DB name lowercase, SID as-is. */
-  get DIAG_HOME(): string { return `${this.BASE}/diag/rdbms/${this.SID.toLowerCase()}/${this.SID}`; },
+  get DIAG_HOME(): string { return diagnosticHome(this.SID); },
   /** Diagnostic trace directory */
   get DIAG_TRACE(): string { return `${this.DIAG_HOME}/trace`; },
   /** Audit directory (audit_file_dest) */
@@ -39,6 +39,22 @@ export const ORACLE_CONFIG = {
   get FRA(): string { return `${this.BASE}/fast_recovery_area`; },
 } as const;
 
+export function diagnosticHome(sid: string): string {
+  return `${ORACLE_CONFIG.BASE}/diag/rdbms/${sid.toLowerCase()}/${sid}`;
+}
+
+export function parameterFilePath(kind: 'spfile' | 'init', sid: string): string {
+  return `${ORACLE_CONFIG.DBS_DIR}/${kind}${sid}.ora`;
+}
+
+export function backgroundProcessCommand(processName: string, sid: string): string {
+  return `ora_${processName.toLowerCase()}_${sid}`;
+}
+
+export function sessionTraceFileName(sid: string, pid: number): string {
+  return `${sid}_ora_${pid}.trc`;
+}
+
 // ─── Oracle Error Codes (ORA-XXXXX) ─────────────────────────────────
 
 export const ORACLE_ERRORS = {
@@ -48,12 +64,16 @@ export const ORACLE_ERRORS = {
   /** Invalid SQL statement */
   ORA_00900: 'ORA-00900: invalid SQL statement',
   /** Invalid identifier */
+  ORA_00964: 'ORA-00964: table name not in FROM list',
+  ORA_28404: 'ORA-28404: role cannot be altered',
+  ORA_00904_UNNAMED: 'ORA-00904: : invalid identifier',
   ORA_00904: 'ORA-00904: "%s": invalid identifier',
   /** Missing right parenthesis */
   ORA_00906: 'ORA-00906: missing left parenthesis',
   ORA_02258: 'ORA-02258: duplicate or conflicting NULL and/or NOT NULL specifications',
   ORA_08178: 'ORA-08178: illegal SERIALIZABLE clause specified for user INTERNAL',
   ORA_02058: 'ORA-02058: no prepared transaction found with ID %s',
+  ORA_02259: 'ORA-02259: duplicate UNIQUE/PRIMARY KEY specifications',
   ORA_02260: 'ORA-02260: table can have only one primary key',
   ORA_32796: 'ORA-32796: cannot update a generated always identity column',
   ORA_00907: 'ORA-00907: missing right parenthesis',
@@ -99,7 +119,7 @@ export const ORACLE_ERRORS = {
   ORA_01752: 'ORA-01752: cannot delete from view without exactly one key-preserved table',
   ORA_01776: 'ORA-01776: cannot modify more than one base table through a join view',
   ORA_01779: 'ORA-01779: cannot modify a column which maps to a non key-preserved table',
-  ORA_01775: 'ORA-01775: synonym %s resolves to itself due to circular translation',
+  ORA_01775: 'ORA-01775: looping chain of synonyms',
   ORA_00980: 'ORA-00980: synonym translation is no longer valid',
   ORA_00942: 'ORA-00942: table or view does not exist',
   /** Invalid number of arguments */
@@ -122,6 +142,9 @@ export const ORACLE_ERRORS = {
   ORA_12992: 'ORA-12992: cannot drop parent key column',
   ORA_24372: 'ORA-24372: invalid object for describe',
   ORA_12988: 'ORA-12988: cannot drop column from table owned by SYS',
+  ORA_32773: 'ORA-32773: operation not supported for smallfile tablespace %s',
+  ORA_02491: 'ORA-02491: missing required keyword ON or OFF in AUTOEXTEND clause',
+  ORA_02142: 'ORA-02142: missing or invalid ALTER TABLESPACE option',
   ORA_32771: 'ORA-32771: cannot add file to bigfile tablespace',
   ORA_01537: "ORA-01537: cannot add file '%s' - file already part of database",
   ORA_01647: "ORA-01647: tablespace '%s' is read-only, cannot allocate space in it",
@@ -135,6 +158,7 @@ export const ORACLE_ERRORS = {
   ORA_01516: 'ORA-01516: nonexistent log file, data file, or temporary file "%s" in the current container',
   ORA_02216: 'ORA-02216: tablespace name expected',
   ORA_02017: 'ORA-02017: integer value required',
+  ORA_14224: 'ORA-14224: Deferred segment creation is not supported for this schema',
   ORA_14047: 'ORA-14047: ALTER TABLE|INDEX RENAME may not be combined with other operations',
   ORA_00957: 'ORA-00957: duplicate column name',
   ORA_00998: 'ORA-00998: must name this expression with a column alias',
@@ -163,10 +187,13 @@ export const ORACLE_ERRORS = {
   ORA_30929: 'ORA-30929: ORDER SIBLINGS BY clause not allowed here',
   ORA_01428: "ORA-01428: argument '%s' is out of range",
   ORA_06575: 'ORA-06575: Package or function %s is in an invalid state',
+  ORA_01468: 'ORA-01468: a predicate may reference only one outer-joined table',
+  ORA_32039: 'ORA-32039: recursive WITH clause must have column alias list',
   ORA_01416: 'ORA-01416: two tables cannot be outer-joined to each other',
   ORA_25156: 'ORA-25156: old style outer join (+) cannot be used with ANSI joins',
   ORA_00976: 'ORA-00976: Specified pseudocolumn or operator not allowed here.',
   ORA_00934: 'ORA-00934: group function is not allowed here',
+  ORA_30484: 'ORA-30484: missing window specification for this function',
   ORA_30485: 'ORA-30485: missing ORDER BY expression in the window specification',
   ORA_30486: 'ORA-30486: invalid window aggregation group in the window specification',
   ORA_00979: 'ORA-00979: not a GROUP BY expression',
@@ -183,6 +210,7 @@ export const ORACLE_ERRORS = {
   ORA_01034: 'ORA-01034: ORACLE not available',
   /** ORACLE only available to users with RESTRICTED SESSION privilege */
   ORA_01035: 'ORA-01035: ORACLE only available to users with RESTRICTED SESSION privilege',
+  ORA_01039: 'ORA-01039: insufficient privileges on underlying objects of the view',
   /** Cannot start already-running instance */
   ORA_01081: 'ORA-01081: cannot start already-running ORACLE - shut it down first',
   /** Database must be mounted */
@@ -199,6 +227,8 @@ export const ORACLE_ERRORS = {
   ORA_01407: 'ORA-01407: cannot update ("%s"."%s"."%s") to NULL',
   /** TOO_MANY_ROWS */
   ORA_01422: 'ORA-01422: exact fetch returns more than requested number of rows',
+  ORA_01424: 'ORA-01424: missing or illegal character following the escape character',
+  ORA_01425: 'ORA-01425: escape character must be character string of length 1',
   ORA_01426: 'ORA-01426: numeric overflow',
   ORA_03087: 'ORA-03087: unable to convert BINARY_FLOAT or BINARY_DOUBLE NaN (Not a Number) value to NUMBER',
   /** Value larger than specified precision */
@@ -212,6 +242,8 @@ export const ORACLE_ERRORS = {
   ORA_12702: 'ORA-12702: invalid NLS parameter string used in SQL function',
   ORA_12705: 'ORA-12705: Cannot access NLS data files or invalid environment specified',
   ORA_00922: 'ORA-00922: missing or invalid option',
+  ORA_08180: 'ORA-08180: no snapshot found based on specified time',
+  ORA_08189: 'ORA-08189: cannot flashback the table because row movement is not enabled',
   ORA_08181: 'ORA-08181: specified number is not a valid system change number',
   ORA_08186: 'ORA-08186: invalid timestamp specified',
   /** Snapshot too old */
@@ -311,6 +343,9 @@ export const ORACLE_ERRORS = {
   // ── Object Errors ──
   /** Table already exists */
   ORA_00955: 'ORA-00955: name is already used by an existing object',
+  ORA_12083: 'ORA-12083: must use DROP MATERIALIZED VIEW to drop "%s"."%s"',
+  ORA_30374: 'ORA-30374: materialized view is already fresh',
+  ORA_32318: 'ORA-32318: cannot rename a materialized view',
   ORA_12003: 'ORA-12003: materialized view or zonemap "%s"."%s" does not exist',
   ORA_12006: 'ORA-12006: materialized view or zonemap "%s"."%s" already exists',
   /** Object does not exist */
@@ -362,7 +397,7 @@ export const ORACLE_ERRORS = {
   ORA_46354: 'ORA-46354: The audit context or attribute name is either missing or invalid.',
   ORA_46355: 'ORA-46355: The system privilege audit option mentioned is invalid.',
   ORA_46356: 'ORA-46356: missing or invalid action audit option',
-  ORA_46357: 'ORA-46357: Unified Audit policy %s was not found.',
+  ORA_46357: 'ORA-46357: Audit policy %s not found.',
   ORA_46358: 'ORA-46358: Audit policy %s already exists.',
   ORA_46359: 'ORA-46359: invalid auditing option for %s type.',
   ORA_46360: 'ORA-46360: The same auditing option cannot be both added and dropped while altering the unified audit policy.',
@@ -419,6 +454,20 @@ export const ORACLE_ERRORS = {
   ORA_02382: 'ORA-02382: profile %s has users assigned, cannot drop without CASCADE',
   ORA_02303: 'ORA-02303: cannot drop or replace a type with type or table dependents',
   ORA_02289: 'ORA-02289: sequence does not exist',
+  ORA_04082: "ORA-04082: NEW or OLD references not allowed in table level triggers",
+  ORA_04084: 'ORA-04084: cannot change NEW values for this trigger type',
+  ORA_04081: "ORA-04081: trigger '%s' already exists",
+  ORA_04077: 'ORA-04077: WHEN clause cannot be used with table level triggers',
+  ORA_04076: 'ORA-04076: invalid NEW or OLD specification',
+  ORA_04085: 'ORA-04085: cannot change the value of an OLD reference variable',
+  ORA_25002: 'ORA-25002: cannot create INSTEAD OF triggers on tables',
+  ORA_25001: 'ORA-25001: cannot create this trigger type on this type of view',
+  ORA_01027: 'ORA-01027: bind variables not allowed for data definition operations',
+  ORA_01495: 'ORA-01495: specified chain row table not found',
+  ORA_02201: 'ORA-02201: sequence not allowed here',
+  ORA_29807: 'ORA-29807: specified operator does not exist',
+  ORA_29833: 'ORA-29833: indextype does not exist',
+  ORA_40284: 'ORA-40284: model does not exist',
   ORA_30562: 'ORA-30562: SAMPLE percentage must be in the range [0.000001,100)',
   ORA_30926: 'ORA-30926: unable to get a stable set of rows in the source tables',
   ORA_08006: 'ORA-08006: specified row no longer exists',
@@ -445,7 +494,21 @@ export const ORACLE_ERRORS = {
 
   // ── PL/SQL Errors ──
   /** PL/SQL numeric or value error */
+  ORA_44004: 'ORA-44004: invalid qualified SQL name',
+  ORA_44001: 'ORA-44001: invalid schema',
+  ORA_44002: 'ORA-44002: invalid object name',
   ORA_44003: 'ORA-44003: invalid SQL name',
+  ORA_38307: 'ORA-38307: object not in RECYCLE BIN',
+  ORA_02315: 'ORA-02315: incorrect number of arguments for default constructor',
+  ORA_22909: 'ORA-22909: exceeded maximum VARRAY limit',
+  ORA_30500: 'ORA-30500: database open triggers and server error triggers cannot have BEFORE type',
+  ORA_30501: 'ORA-30501: instance shutdown triggers cannot have AFTER type',
+  ORA_30508: 'ORA-30508: client logon triggers cannot have BEFORE type',
+  ORA_30509: 'ORA-30509: client logoff triggers cannot have AFTER type',
+  ORA_31600: 'ORA-31600: invalid input value %s for parameter %s in function %s',
+  ORA_31603: 'ORA-31603: object "%s" of type %s not found in schema "%s"',
+  ORA_03001: 'ORA-03001: unimplemented feature',
+  ORA_21560: 'ORA-21560: argument %s is null, invalid, or out of range',
   ORA_06502: 'ORA-06502: PL/SQL: numeric or value error%s',
   /** PL/SQL backtrace */
   ORA_06512: 'ORA-06512: at "%s", line %s',
@@ -475,10 +538,11 @@ export const ORACLE_ERRORS = {
 
   // ── Account Errors ──
   /** Account is locked */
-  ORA_28000: 'ORA-28000: the account is locked',
+  ORA_28000: 'ORA-28000: The account is locked.',
   ORA_00988: 'ORA-00988: missing or invalid password(s)',
   /** Password has expired */
   ORA_28001: 'ORA-28001: the password has expired',
+  ORA_28007: 'ORA-28007: the password cannot be reused',
 
   // ── DDL Errors ──
   /** Cannot truncate table with FK references */
@@ -508,6 +572,9 @@ export const ORACLE_ERRORS = {
   /** Role does not exist */
   ORA_01700: 'ORA-01700: duplicate username in list',
   ORA_01741: 'ORA-01741: illegal zero-length identifier',
+  ORA_02153: 'ORA-02153: invalid VALUES password string',
+  ORA_28010: 'ORA-28010: cannot expire external users, global users, or users with no authentication method',
+  ORA_28154: "ORA-28154: Proxy user may not act as client '%s'",
   ORA_01951: 'ORA-01951: ROLE \'%s\' not granted to \'%s\'',
   ORA_01952: 'ORA-01952: system privileges not granted to \'%s\'',
   ORA_01955: "ORA-01955: DEFAULT ROLE '%s' not granted to user",
@@ -522,7 +589,9 @@ export const ORACLE_ERRORS = {
 
   // ── Miscellaneous ──
   /** Deadlock detected */
+  ORA_00054: 'ORA-00054: resource busy and acquire with NOWAIT specified or timeout expired',
   ORA_00060: 'ORA-00060: deadlock detected while waiting for resource',
+  ORA_00074: 'ORA-00074: No process specified for debugging.',
   /** Maximum number of processes exceeded */
   ORA_00020: 'ORA-00020: maximum number of processes (%s) exceeded',
   /** Internal error */
@@ -585,8 +654,10 @@ export const ORACLE_ERRORS = {
   SP2_0277: 'SP2-0277: column value not valid',
   SP2_0311: 'SP2-0311: string expected but not found',
   SP2_0317: 'SP2-0317: expected symbol name is missing',
+  SQLPLUS_STRING_BEGINNING_TOO_LONG: 'string beginning "%s..." is too long. maximum size is 1 character.',
   SQLPLUS_STRING_TOO_LONG: 'string "%s" is too long. maximum size is 1 character.',
   SQLPLUS_UNTERMINATED_STRING: 'string "%s" missing terminating quote (%s).',
+  SP2_0045: 'SP2-0045: * no COLUMN defined',
   SP2_0046: "SP2-0046: COLUMN '%s' not defined",
   SP2_0052: "SP2-0052: like COLUMN '%s' not defined",
   SP2_0734: 'SP2-0734: unknown command beginning "%s..." - rest of line ignored.',
@@ -596,12 +667,22 @@ export const ORACLE_ERRORS = {
   SP2_0584: 'SP2-0584: EXIT variable "%s" was non-numeric',
   SP2_0670: 'SP2-0670: Internal number conversion failed',
   PLS_00103: 'PLS-00103: Encountered the symbol "%s"',
+  PLS_00430: 'PLS-00430: FORALL iteration variable %s is not allowed in this context',
+  PLS_00435: 'PLS-00435: DML statement without BULK In-BIND cannot be used inside FORALL',
+  PLS_00218: 'PLS-00218: a variable declared NOT NULL must have an initialization assignment',
+  PLS_00201: "PLS-00201: identifier '%s' must be declared",
   SP2_0552: 'SP2-0552: Bind variable "%s" not declared.',
   SP2_0553: 'SP2-0553: Illegal variable name "%s".',
+  SP2_0381: 'SP2-0381: DESCRIBE sequence is not available',
+  SP2_0749: 'SP2-0749: Cannot resolve circular path of synonym "%s"',
   SP2_0564: 'SP2-0564: Object "%s" is INVALID, it may not be described.',
   SP2_0568: 'SP2-0568: No bind variables declared.',
   SP2_0676: 'SP2-0676: Bind variable length cannot exceed %s',
   SP2_0640: 'SP2-0640: Not connected',
+  SP2_0611: 'SP2-0611: Error enabling STATISTICS report',
+  SP2_0612: 'SP2-0612: Error generating AUTOTRACE %s report',
+  SP2_0618: 'SP2-0618: Cannot find the Session Identifier.  Check PLUSTRACE role is enabled',
+  SP2_0004: 'SP2-0004: Nothing to append.',
   SP2_0026: 'SP2-0026: No lines to delete.',
   SP2_0103: 'SP2-0103: Nothing in SQL buffer to run.',
   SP2_0223: 'SP2-0223: No lines in SQL buffer.',
@@ -634,6 +715,7 @@ export const ORACLE_ERRORS = {
   ORA_19801: 'ORA-19801: initialization parameter DB_RECOVERY_FILE_DEST is not set',
   ORA_19870: 'ORA-19870: error %s',
   ORA_19890: 'ORA-19890: data file already in use',
+  ORA_19905: 'ORA-19905: LOG_ARCHIVE_FORMAT must contain sequence %s, thread %t, and resetlogs ID %r for files to be unique.',
   ORA_45909: 'ORA-45909: Restore, recover or block media recovery may be in progress.',
   ORA_19501: 'ORA-19501: read error on file "%s"',
   ORA_19505: 'ORA-19505: failed to identify file "%s"',
@@ -655,6 +737,7 @@ export const ORACLE_ERRORS = {
   ORA_16661: 'ORA-16661: the standby database needs to be reinstated',
   ORA_16653: 'ORA-16653: failed to reinstate database',
   ORA_14300: 'ORA-14300: partitioning key maps to a partition outside maximum permitted number of partitions',
+  ORA_14452: 'ORA-14452: attempt to create, alter or drop an index on temporary table already in use',
   ORA_14450: 'ORA-14450: attempt to access a transactional temp table already in use',
   ORA_14455: 'ORA-14455: attempt to create referential integrity constraint on temporary table',
   ORA_14454: 'ORA-14454: attempt to reference temporary table in a referential integrity constraint',

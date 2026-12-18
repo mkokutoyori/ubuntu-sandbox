@@ -1729,7 +1729,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
   _createVirtualInterface(name: string): boolean {
     if (this.ports.has(name)) return true; // already exists
     const port = new Port(name, 'ethernet', undefined,
-      { socketless: interfaceHasNoSocket(name) });
+      { socketless: interfaceHasNoSocket(name), carrierless: /^Loopback/i.test(name) });
     port.setUp(true); // virtual interfaces are always up
     // Une loopback n'a pas de lien dont déduire sa bande passante : IOS
     // lui donne les siennes, et ce sont celles-là que `show interfaces`
@@ -4614,6 +4614,15 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
 
   getPrompt(): string {
     return this.shell.getPrompt(this);
+  }
+
+  beginStartup(): void {
+    this.shell.beginStartup?.(this);
+  }
+
+  async loadStartupConfig(load?: () => Promise<void>): Promise<void> {
+    if (this.shell.loadStartupConfig) return this.shell.loadStartupConfig(this, load);
+    if (load) await load();
   }
 
   /** Get CLI help for the given input (used by terminal UI for inline ? behavior) */

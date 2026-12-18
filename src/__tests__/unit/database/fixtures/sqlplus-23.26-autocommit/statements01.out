@@ -1,0 +1,48 @@
+## feedback off: commit message?
+## exec counts?
+
+  COUNT(*)
+----------
+         3
+## merge counts?
+
+  COUNT(*)
+----------
+         5
+## ddl resets?
+
+  COUNT(*)
+----------
+         7
+## select for update counts?
+select count(*) from ac67 for update
+                          *
+ERROR at line 1:
+ORA-01786: FOR UPDATE cannot be used with aggregate function
+Help: https://docs.oracle.com/error-help/db/ora-01786/
+
+
+
+  COUNT(*)
+----------
+         7
+## set autocommit again resets?
+
+  COUNT(*)
+----------
+         7
+## immediate
+
+1 row created.
+
+Commit complete.
+
+1 row deleted.
+
+Commit complete.
+
+Table dropped.
+
+
+Table dropped.
+

@@ -81,7 +81,7 @@ describe('boot, signals and rotation', () => {
   it('logrotate renames the file, the postrotate HUP reopens it, new lines go to the new file', async () => {
     const { servers: [host] } = lab();
     await host.executeCommand('logger -t probe before-rotation');
-    await host.executeCommand('logrotate -f /etc/logrotate.d/rsyslog');
+    await host.executeCommand('logrotate -f /etc/logrotate.conf');
     await host.executeCommand('logger -t probe after-rotation');
     expect(await host.executeCommand('cat /var/log/syslog')).toContain('after-rotation');
     expect(await host.executeCommand('cat /var/log/syslog')).not.toContain('before-rotation');
@@ -90,7 +90,7 @@ describe('boot, signals and rotation', () => {
 
   it('rsyslogd -v prints its header; WITNESS: unchanged from the previous command', async () => {
     const { servers: [host] } = lab();
-    expect(await host.executeCommand('rsyslogd -v')).toContain('rsyslogd  8.2610.0 (aka 2021.12) compiled with:');
+    expect(await host.executeCommand('rsyslogd -v')).toContain('rsyslogd  8.2610.0 (aka 2026.10) compiled with:');
   }, 30_000);
 
   it('rsyslogd -N1 reports the first error of a bad rule and exits 1', async () => {

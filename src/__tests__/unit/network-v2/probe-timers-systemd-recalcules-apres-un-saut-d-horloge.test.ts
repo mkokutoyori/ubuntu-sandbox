@@ -58,6 +58,6 @@ describe('les timers systemd suivent un saut d horloge', () => {
     const srv = machine();
     await srv.executeCommand('date -s "2027-01-05 10:00:00"');
     const status = await srv.executeCommand('systemctl status apt-daily.service --no-pager');
-    expect(status).toMatch(/since \w{3}, 05 Jan 2027/);
+    expect(status).toMatch(/since Tue 2027-01-05 10:00:00 UTC/);
   });
 });

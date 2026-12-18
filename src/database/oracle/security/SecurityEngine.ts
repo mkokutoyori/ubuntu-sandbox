@@ -13,7 +13,8 @@
 import { ProfileManager } from './ProfileManager';
 import { QuotaManager } from './QuotaManager';
 import { LoginTracker } from './LoginTracker';
-import { PasswordManager } from './PasswordManager';
+import { PasswordManager, type PasswordReuseLimits } from './PasswordManager';
+import { ORACLE_ERRORS, oracleErrorCode } from '../OracleConfig';
 import { SessionLimitTracker, type ActiveSessionInfo } from './SessionLimitTracker';
 import { PrivilegeChecker } from './PrivilegeChecker';
 import type { OsSecurityContext } from './types';
@@ -78,7 +79,7 @@ export class SecurityEngine {
       const profileName = user.profile;
       const lockTimeDays = this.profiles.resolveLockTimeDays(profileName);
       if (!this.loginTracker.shouldAutoUnlock(upper, lockTimeDays)) {
-        return { success: false, errorCode: 28000, message: 'ORA-28000: the account is locked', requiresPasswordChange: false, isGracePeriod: false };
+        return { success: false, errorCode: 28000, message: 'ORA-28000: The account is locked.', requiresPasswordChange: false, isGracePeriod: false };
       }
       // Auto-unlock
       catalog.unlockUser(upper);
@@ -99,7 +100,7 @@ export class SecurityEngine {
       if (idleDays >= inactiveDays) {
         catalog.lockUser(upper);
         this.loginTracker.lockAccount(upper, 'INACTIVITY');
-        return { success: false, errorCode: 28000, message: 'ORA-28000: the account is locked', requiresPasswordChange: false, isGracePeriod: false };
+        return { success: false, errorCode: 28000, message: 'ORA-28000: The account is locked.', requiresPasswordChange: false, isGracePeriod: false };
       }
     }
 
@@ -194,16 +195,20 @@ export class SecurityEngine {
       return { ok: false, error: verifierError, errorCode: 28003 };
     }
 
-    const reuseTime = this.profiles.resolvePasswordReuseTime(profileName);
-    const reuseMax = this.profiles.resolvePasswordReuseMax(profileName);
-
-    if (this.passwords.violatesReuseTime(upper, newPassword, reuseTime)
-        || this.passwords.violatesReuseMax(upper, newPassword, reuseMax)) {
-      return { ok: false, error: 'ORA-28007: the password cannot be reused', errorCode: 28007 };
+    if (this.passwords.violatesReuse(upper, newPassword, this.passwordReuseLimits(profileName))) {
+      return { ok: false, error: ORACLE_ERRORS.ORA_28007, errorCode: oracleErrorCode(ORACLE_ERRORS.ORA_28007) };
     }
 
-    this.passwords.setPassword(upper, newPassword);
+    this.recordPassword(upper, newPassword, profileName);
     return { ok: true };
+  }
+
+  recordPassword(username: string, password: string, profileName: string): void {
+    this.passwords.setPassword(username, password, this.passwordReuseLimits(profileName));
+  }
+
+  private passwordReuseLimits(profileName: string): PasswordReuseLimits {
+    return { days: this.profiles.resolvePasswordReuseTime(profileName), changes: this.profiles.resolvePasswordReuseMax(profileName) };
   }
 
   /** Standalone verifier check — used by CREATE USER. */

@@ -23,11 +23,12 @@
  * database when needed.
  */
 
+import { ORACLE_CREATED_FILE_MODE } from '@/database/oracle/storage/OracleFileModes';
 import type { IEventBus, Unsubscribe } from '@/events/EventBus';
 import type { Equipment } from '@/network/equipment/Equipment';
 import type { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import { getDefaultScheduler, type TimerHandle } from '@/events/Scheduler';
-import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError } from '@/database/oracle/OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS, backgroundProcessCommand, oracleError, parameterFilePath } from '@/database/oracle/OracleConfig';
 import { hostNowMs } from '@/database/oracle/time/OracleHostClock';
 import { parseSize } from '@/database/oracle/views/_fileSize';
 import { renderDatafileImage, parseDatafileImage } from '@/database/oracle/storage/DatafileImage';
@@ -52,7 +53,7 @@ export interface OracleFilesystemSyncCtx {
  */
 interface FsEquipment {
   writeFileFromEditor(path: string, content: string): void;
-  installSystemFile?: (path: string, content: string, uid?: number, gid?: number) => boolean;
+  installSystemFile?: (path: string, content: string, uid?: number, gid?: number, mode?: number) => boolean;
   appendSystemFile?: (path: string, content: string, uid?: number, gid?: number) => boolean;
   deleteFileFromEditor?: (path: string) => boolean;
   registerProcess?: (pid: number, user: string, cmd: string) => void;
@@ -101,12 +102,15 @@ function appendAsOracle(dev: FsEquipment, path: string, content: string): boolea
 
 const HEALTH_CHECK_INTERVAL_MS = 60000;
 
-function writeAsOracle(dev: FsEquipment, path: string, content: string): boolean {
+
+function writeAsOracle(dev: FsEquipment, path: string, content: string, mode?: number): boolean {
   if (!dev.installSystemFile) {
     dev.writeFileFromEditor(path, content);
     return true;
   }
-  return path.startsWith('/u01') ? dev.installSystemFile(path, content, ORACLE_OS_UID, ORACLE_OS_GID) : dev.installSystemFile(path, content);
+  return path.startsWith('/u01')
+    ? dev.installSystemFile(path, content, ORACLE_OS_UID, ORACLE_OS_GID, mode)
+    : dev.installSystemFile(path, content, 0, 0, mode);
 }
 
 export class OracleFilesystemSync {
@@ -218,7 +222,7 @@ export class OracleFilesystemSync {
         const { deviceId, sid, name, pid } = e.payload;
         const dev = this.dev(deviceId);
         if (!dev?.registerProcess) return;
-        dev.registerProcess(pid, 'oracle', `ora_${name.toLowerCase()}_${sid.toLowerCase()}`);
+        dev.registerProcess(pid, 'oracle', backgroundProcessCommand(name, sid));
       }),
 
       this.bus.subscribe('oracle.instance.background-process-stopped', (e) => {
@@ -409,6 +413,7 @@ export class OracleFilesystemSync {
             `[ORACLE ARCHIVED REDO LOG - sequence ${e.payload.sequence}]`,
             { datafiles: this.segmentImages(e.payload.deviceId), scn: e.payload.scn },
           ) + renderRedoStream(e.payload.redo as readonly RedoRecord[]),
+          ORACLE_CREATED_FILE_MODE,
         );
         const instance = this.ctx.resolveDatabase(e.payload.deviceId)?.instance;
         if (instance === undefined) return;
@@ -604,7 +609,7 @@ export class OracleFilesystemSync {
       const needsQuote = /[a-zA-Z]/.test(value) && !value.startsWith("'");
       lines.push(`*.${name}=${needsQuote ? `'${value}'` : value}`);
     }
-    writeAsOracle(dev, `${ORACLE_CONFIG.HOME}/dbs/spfile${sid}.ora`, lines.join('\n') + '\n');
+    writeAsOracle(dev, parameterFilePath('spfile', sid), lines.join('\n') + '\n');
   }
 
   materializeRestoredStorage(deviceId: string): void {

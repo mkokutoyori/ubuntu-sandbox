@@ -8,6 +8,9 @@
 
 import { flattenRowStrings } from '../engine/storage/flattenRowStrings';
 import { KNOWN_PARAMETER_NAMES } from './knownParameterNames';
+import { redoTimestamp } from './time/RedoTimestamp';
+import { archivedLogPath, defaultLogArchiveFormat, logArchiveFormatIsUnique } from './storage/ArchivedLogNaming';
+import { parameterDefinition } from './parameterDefinitions';
 import { DEFAULT_HOST_CLOCK, hostOffsetSpec, hostWallDate, type OracleHostClock, hostNowDate, withHostClock } from './time/OracleHostClock';
 import type { OracleTimeZoneSpec } from './time/OracleTimeZone';
 
@@ -15,7 +18,7 @@ import type { RedoRecord } from './storage/RedoStream';
 import type { UndoRecord } from './transaction/TransactionManager';
 import type { OracleDatabaseConfig } from '../engine/types/DatabaseConfig';
 import { defaultOracleConfig } from '../engine/types/DatabaseConfig';
-import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, TNS_ERRORS } from './OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS, diagnosticHome, oracleError, parameterFilePath, TNS_ERRORS } from './OracleConfig';
 import { parseSize } from './views/_fileSize';
 import { OracleError } from '../engine/types/DatabaseError';
 import { ListenerControl, BOOT_LISTENER_PID } from './listener/ListenerControl';
@@ -41,6 +44,7 @@ import { ExternalTableRegistry } from './metadata/ExternalTableRegistry';
 import { UserActivityTracker } from './security/audit/UserActivityTracker';
 import { SystemTriggerRegistry } from './triggers/SystemTriggerRegistry';
 import { SystemTriggerExecutor } from './triggers/SystemTriggerExecutor';
+import type { IPAddress } from '@/network/core/types';
 import { WaitEventEngine } from './wait/WaitEventEngine';
 import { ResourceManager } from './resource/ResourceManager';
 import { AwrSnapshotManager } from './awr/AwrSnapshotManager';
@@ -57,6 +61,7 @@ import { InMemoryManager } from './resultcache/InMemoryManager';
 import { LockManager } from './lock/LockManager';
 import { LockActor } from './lock/LockActor';
 import type { OracleStorage } from './OracleStorage';
+import { BufferCache } from './storage/BufferCache';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
 export interface DatabaseIncarnation {
@@ -66,7 +71,20 @@ export interface DatabaseIncarnation {
   status: 'CURRENT' | 'PARENT';
 }
 
+export interface DatabaseIdentity {
+  readonly dbid: number;
+  readonly scn: number;
+  readonly incarnations: readonly DatabaseIncarnation[];
+}
+
 export type InstanceState = 'SHUTDOWN' | 'NOMOUNT' | 'MOUNT' | 'OPEN';
+
+export interface OracleHostIdentity {
+  readonly hostName: string;
+  readonly address: IPAddress | null;
+}
+
+const LOOPBACK_HOST: OracleHostIdentity = { hostName: 'localhost', address: null };
 
 export interface BackgroundProcess {
   name: string;
@@ -218,6 +236,7 @@ export class OracleInstance {
   readonly replication = new ReplicationManager();
   readonly flashbackArchive = new FlashbackArchiveManager();
   readonly resultCache = new ResultCacheManager();
+  readonly bufferCache = new BufferCache();
   readonly inMemory = new InMemoryManager();
   readonly lockManager = new LockManager();
   private _lockActor: LockActor | null = null;
@@ -380,6 +399,20 @@ export class OracleInstance {
     this._hostClock = clock;
   }
 
+  private _hostIdentity: () => OracleHostIdentity = () => LOOPBACK_HOST;
+
+  setHostIdentity(identity: () => OracleHostIdentity): void {
+    this._hostIdentity = identity;
+  }
+
+  hostName(): string {
+    return this._hostIdentity().hostName;
+  }
+
+  hostAddress(): string {
+    return this._hostIdentity().address?.toString() ?? '127.0.0.1';
+  }
+
   private atHostTime<T>(run: () => T): T {
     return withHostClock(this._hostClock, run);
   }
@@ -525,7 +558,7 @@ export class OracleInstance {
   ): void {
     this.getBus().publish({
       topic: 'oracle.archive-log.created',
-      payload: { ...this.ref(), sequence, path, scn, redo: [], origin },
+      payload: { ...this.ref(), sequence, path, scn, redo: [], origin, resetlogsId: this.getResetlogsId() },
     });
   }
 
@@ -872,6 +905,9 @@ export class OracleInstance {
     this.atHostTime(() => {
       this._checkpointScn = this.advanceScn();
       this._checkpointTime = hostNowDate();
+      for (const group of this._redoLogGroups) {
+        if (group.status === 'ACTIVE') group.status = 'INACTIVE';
+      }
       this.logAlert(`Completed checkpoint up to RBA, SCN: ${this._checkpointScn}`);
       this.getBus().publish({
         topic: 'oracle.storage.checkpoint-completed',
@@ -969,6 +1005,11 @@ export class OracleInstance {
   getDeviceId(): string { return this._deviceId; }
   private ref() { return { deviceId: this._deviceId, sid: this.config.sid }; }
 
+  flushSharedPool(): void {
+    this.planCache.clear();
+    this.getBus().publish({ topic: 'oracle.instance.shared-pool-flushed', payload: this.ref() });
+  }
+
   /** Centralised state transition — emits oracle.instance.state-changed. */
   private transitionTo(newState: InstanceState): void {
     const oldState = this._state;
@@ -1014,6 +1055,9 @@ export class OracleInstance {
       if (this._state !== 'SHUTDOWN') {
         return [ORACLE_ERRORS.ORA_01081];
       }
+
+      const refused = this.readParameterFile();
+      if (refused !== null) return [refused];
 
       this._startupTime = now;
       // STARTUP RESTRICT opens with RESTRICTED SESSION enabled; any other
@@ -1070,8 +1114,12 @@ export class OracleInstance {
   private markOpen(readOnly = false): void {
     this._openReadOnly = readOnly;
     this.transitionTo('OPEN');
-    this._redoLogGroups[0].status = 'CURRENT';
-    if (this._redoLogGroups[0].sequence === 0) this._redoLogGroups[0].sequence = this._redoSequence;
+    if (!this._redoLogGroups.some(g => g.status === 'CURRENT')) {
+      const current = this._redoLogGroups.find(g => g.group === this._currentRedoGroup) ?? this._redoLogGroups[0];
+      this._currentRedoGroup = current.group;
+      current.status = 'CURRENT';
+      if (current.sequence === 0) current.sequence = this._redoSequence;
+    }
     this.performCheckpoint();
     this.logAlert('Database opened');
     this.ensureSchedulerSweep();
@@ -1114,7 +1162,6 @@ export class OracleInstance {
       if (asStandby) {
         this.setDatabaseRole('PHYSICAL STANDBY');
         this._archiveLogMode = true;
-        this._parameters.set('archive_log_mode', 'ENABLED');
         this.logAlert('Physical standby database mounted');
       }
     });
@@ -1156,6 +1203,41 @@ export class OracleInstance {
   get resetlogsRequired(): boolean { return this._resetlogsRequired; }
 
   getIncarnations(): ReadonlyArray<DatabaseIncarnation> { return this._incarnations; }
+
+  identity(): DatabaseIdentity {
+    return {
+      dbid: this.getDbId(),
+      scn: this._currentScn,
+      incarnations: this._incarnations.map((incarnation) => ({ ...incarnation })),
+    };
+  }
+
+  adoptIdentity(identity: DatabaseIdentity): void {
+    this._dbid = identity.dbid;
+    this._currentScn = Math.max(this._currentScn, identity.scn);
+    this._incarnations = identity.incarnations.map((incarnation) => ({ ...incarnation }));
+  }
+
+  getCurrentIncarnation(): DatabaseIncarnation {
+    return this._incarnations[this._incarnations.length - 1];
+  }
+
+  getResetlogsId(): number {
+    return redoTimestamp(hostWallDate(this._hostClock, this.getCurrentIncarnation().resetTime.getTime()));
+  }
+
+  archivedLogPathFor(sequence: number): string {
+    const params = this.getAllParameters();
+    return archivedLogPath(params, {
+      thread: 1, sequence, resetlogsId: this.getResetlogsId(),
+      activationId: this.getActivationId(), dbId: this.getDbId(),
+    }, {
+      oracleHome: ORACLE_CONFIG.HOME,
+      dbUniqueName: params.get('db_unique_name') ?? this.config.sid,
+      at: hostWallDate(this._hostClock),
+      role: this.databaseRole === 'PRIMARY' ? 'PRIMARY_ROLE' : 'STANDBY_ROLE',
+    });
+  }
 
   private registerIncarnation(): void {
     const previous = this._incarnations[this._incarnations.length - 1];
@@ -1207,10 +1289,10 @@ export class OracleInstance {
         this.releaseServerProcess(sp);
       }
       this.transitionTo('SHUTDOWN');
+      this.bufferCache.flush();
       this._startupTime = null;
       this._restrictedSession = false;
       this._backgroundProcesses = [];
-      for (const rg of this._redoLogGroups) rg.status = 'UNUSED';
 
       if (this._schedulerSweepActor) {
         this._schedulerSweepActor.stop();
@@ -1390,12 +1472,12 @@ export class OracleInstance {
         },
       });
       if (this._archiveLogMode) {
-        const archivePath = `${ORACLE_CONFIG.BASE}/archivelog/1_${this._redoSequence - 1}_arc.arc`;
+        const archivePath = this.archivedLogPathFor(this._redoSequence - 1);
         this.getBus().publish({
           topic: 'oracle.archive-log.created',
           payload: {
             ...this.ref(), sequence: this._redoSequence - 1, path: archivePath,
-            scn: this.getCurrentScn(), redo: this.drainRedo(), origin: 'SWITCH',
+            scn: this.getCurrentScn(), redo: this.drainRedo(), origin: 'SWITCH', resetlogsId: this.getResetlogsId(),
           },
         });
       }
@@ -1538,8 +1620,7 @@ export class OracleInstance {
 
     // Redo & archiving
     p.set('log_archive_dest_1', `LOCATION=${ORACLE_CONFIG.BASE}/archivelog`);
-    p.set('log_archive_format', 'arch_%t_%s_%r.arc');
-    p.set('archive_log_mode', this._archiveLogMode ? 'ENABLED' : 'DISABLED');
+    p.set('log_archive_format', defaultLogArchiveFormat());
 
     // Recovery
     p.set('db_recovery_file_dest', ORACLE_CONFIG.FRA);
@@ -1554,6 +1635,12 @@ export class OracleInstance {
 
     // Diagnostics
     p.set('diagnostic_dest', ORACLE_CONFIG.BASE);
+    p.set('background_dump_dest', `${ORACLE_CONFIG.HOME}/rdbms/log`);
+    p.set('user_dump_dest', `${ORACLE_CONFIG.HOME}/rdbms/log`);
+    p.set('core_dump_dest', `${diagnosticHome(this.config.sid)}/cdump`);
+    p.set('spfile', parameterFilePath('spfile', this.config.sid));
+    p.set('dg_broker_config_file1', `${ORACLE_CONFIG.DBS_DIR}/dr1${this.config.sid}.dat`);
+    p.set('dg_broker_config_file2', `${ORACLE_CONFIG.DBS_DIR}/dr2${this.config.sid}.dat`);
 
     // Compatibility
     p.set('compatible', this.config.compatibleVersion);
@@ -1589,7 +1676,7 @@ export class OracleInstance {
 
     // Networking & dispatchers
     p.set('local_listener', `(ADDRESS=(PROTOCOL=TCP)(HOST=localhost)(PORT=${ORACLE_CONFIG.PORT}))`);
-    p.set('dispatchers', '(PROTOCOL=TCP) (SERVICE=ORCLXDB)');
+    p.set('dispatchers', `(PROTOCOL=TCP) (SERVICE=${this.config.sid}XDB)`);
 
     // Misc
     p.set('db_files', '200');
@@ -1613,6 +1700,19 @@ export class OracleInstance {
   }
 
   private _defaultParams: Map<string, string> = new Map();
+
+  private readParameterFile(): string | null {
+    const format = this._spfileParams.get('log_archive_format') || defaultLogArchiveFormat();
+    if (!logArchiveFormatIsUnique(format)) return ORACLE_ERRORS.ORA_19905;
+    const restarted = new Map<string, string>();
+    for (const [name, value] of this._defaultParams) {
+      if (parameterDefinition(name) === undefined) restarted.set(name, value);
+    }
+    for (const [name, value] of this._spfileParams) restarted.set(name, value);
+    this._parameters = restarted;
+    this._modifiedParams.clear();
+    return null;
+  }
 
   private _defaultPermanentTablespace = 'USERS';
   private _defaultTempTablespace = 'TEMP';
@@ -1874,7 +1974,6 @@ export class OracleInstance {
         return ORACLE_ERRORS.ORA_01126;
       }
       this._archiveLogMode = enabled;
-      this._parameters.set('archive_log_mode', enabled ? 'ENABLED' : 'DISABLED');
       this.logAlert(`Archive log mode ${enabled ? 'enabled' : 'disabled'}`);
       return 'Database altered.';
     });

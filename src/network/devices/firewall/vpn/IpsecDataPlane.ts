@@ -21,11 +21,13 @@ export interface SealedLeg {
   readonly gateway?: string;
 }
 
+export type DialupPeerResolver = (tunnel: string, address: string) => string | undefined;
+
 export function sealedLegs(
   engine: IPSecEngine, tunnels: IpsecTunnelTable, routes: RouteTable,
-  tunnelName: string, packet: IPv4Packet,
+  tunnelName: string, packet: IPv4Packet, peerOf?: DialupPeerResolver,
 ): readonly SealedLeg[] {
-  const sealed = encryptForTunnel(engine, tunnels, tunnelName, packet);
+  const sealed = encryptForTunnel(engine, tunnels, tunnelName, packet, peerOf);
   if (!sealed) return [];
 
   return sealed.packets.map(outer => ({
@@ -37,7 +39,7 @@ export function sealedLegs(
 
 export function encryptForTunnel(
   engine: IPSecEngine, tunnels: IpsecTunnelTable,
-  tunnelName: string, packet: IPv4Packet,
+  tunnelName: string, packet: IPv4Packet, peerOf?: DialupPeerResolver,
 ): TunnelEncryption | null {
   const tunnel = tunnels.getPhase1(tunnelName);
   if (!tunnel || tunnel.policyBased || tunnel.boundInterface.length === 0) return null;
@@ -50,13 +52,17 @@ export function encryptForTunnel(
   const entry = cryptoEntryFor(engine, tunnelName);
   if (!entry) return null;
 
+  const dialupPeer = tunnel.type === 'dynamic' ? peerOf?.(tunnelName, packet.destinationIP.toString()) : undefined;
+  const declaredPeers = entry.peers;
+  if (dialupPeer !== undefined) entry.peers = [dialupPeer];
   const encapsulated = engine.processOutbound(packet, tunnel.boundInterface, entry);
+  entry.peers = declaredPeers;
   if (!encapsulated || encapsulated.length === 0) {
     if (engine.lastEncapICMP === null) tunnels.markDown(tunnelName, 'negotiation failed');
     return null;
   }
 
-  tunnels.markUp(tunnelName, engine.getIPSecSAs(tunnel.remoteGateway)[0]?.natT === true);
+  tunnels.markUp(tunnelName, engine.getIPSecSAs(dialupPeer ?? tunnel.remoteGateway)[0]?.natT === true);
   tunnels.recordTraffic(tunnelName, 'out', packet.totalLength);
   return { egressInterface: tunnel.boundInterface, packets: encapsulated };
 }
@@ -70,8 +76,11 @@ export function decryptFromTunnel(
   if (!inner) return null;
 
   const peer = packet.sourceIP.toString();
-  const tunnel = tunnels.all().find(
-    entry => !entry.policyBased && entry.remoteGateway === peer);
+  const candidates = tunnels.all().filter(entry => !entry.policyBased);
+  const negotiated = engine.negotiatedEntryFor(peer);
+  const tunnel = candidates.find(entry => entry.remoteGateway === peer)
+    ?? (negotiated === undefined ? undefined : candidates.find(entry => cryptoEntryFor(engine, entry.name) === negotiated))
+    ?? candidates.find(entry => entry.type === 'dynamic');
   if (!tunnel) return null;
 
   tunnels.markUp(tunnel.name, engine.getIPSecSAs(peer)[0]?.natT === true);

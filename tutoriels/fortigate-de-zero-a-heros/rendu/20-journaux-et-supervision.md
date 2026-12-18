@@ -1,0 +1,125 @@
+# Partie 6 : Exploiter, durcir, auditer {.part}
+
+::: part-intro
+Un pare-feu en production, ce n'est plus un projet : c'est un équipement qui doit être surveillé, compris quand il se comporte mal, et prouvé conforme quand on vous le demande. Dans cette dernière partie, nous allons voir comment les **journaux** racontent l'histoire du pare-feu, comment **dépanner** avec méthode, comment le **durcir**, et enfin comment un auditeur en juge la configuration.
+:::
+
+## Journaux : la mémoire du pare-feu
+
+Au chapitre 9, nous avons lu quelques journaux sur le pare-feu. C'était suffisant pour comprendre. Pour un usage en production, il faut aller plus loin : où stocker les journaux, comment les envoyer ailleurs, et comment retrouver **qui a changé quoi**.
+
+### Trois familles de journaux
+
+Un FortiGate produit trois grandes familles de journaux :
+
+| Famille | Catégorie | Contenu | Exemple |
+|---------|-----------|---------|---------|
+| **Trafic** | `0` | une ligne par session qui traverse | « 192.168.10.10 a joint 198.51.100.10:80, politique 1 » |
+| **Événements** | `1` | ce qui se passe sur le pare-feu lui-même | connexion d'un administrateur, changement de configuration, VPN monté |
+| **UTM** | `3` | ce qui est détecté par les profils de sécurité | une URL bloquée, un fichier refusé |
+
+Les journaux de **trafic** et **UTM** se règlent au niveau de la politique (`logtraffic`) ; les journaux d'**événements** sont ceux que l'auditeur lit en premier, parce qu'ils répondent à « qui a modifié la configuration, quand, et quoi ? ».
+
+### Où stocker ?
+
+Un FortiGate peut garder ses journaux en mémoire (très limité, perdus au redémarrage) ou sur son **disque**. Activons le disque, avec une rétention d'un an :
+
+```fortios
+FGT-01 # config log disk setting
+FGT-01 (setting) # set status enable
+FGT-01 (setting) # set maximum-log-age 365
+FGT-01 (setting) # end
+FGT-01 # show log disk setting
+config log disk setting
+    set status enable
+    set maximum-log-age 365
+end
+```
+
+`maximum-log-age 365` : les journaux de plus d'un an sont supprimés automatiquement. Cette valeur n'est pas anodine : elle doit **correspondre à votre obligation de conservation** (réglementaire, contractuelle).
+
+### Envoyer ailleurs : syslog
+
+Les journaux gardés *uniquement* sur le pare-feu ont un défaut majeur : qui prend le contrôle du pare-feu peut les effacer. La bonne pratique est d'en envoyer une copie en temps réel à un serveur distinct : un serveur **syslog**. C'est un protocole simple (UDP 514) pour transporter des messages de journal.
+
+Dans notre laboratoire, le poste d'administration fait office de collecteur. On active la réception sur le poste (`rsyslog`, le service standard de Linux) :
+
+```console
+[root@pc-admin ~]# sudo sed -i 's/^#module(load="imudp")/module(load="imudp")/' /etc/rsyslog.conf
+[root@pc-admin ~]# sudo sed -i 's/^#input(type="imudp" port="514")/input(type="imudp" port="514")/' /etc/rsyslog.conf
+[root@pc-admin ~]# sudo systemctl restart rsyslog
+[root@pc-admin ~]# sudo systemctl is-active rsyslog
+active
+```
+
+Puis on indique au FortiGate où envoyer :
+
+```fortios
+FGT-01 # config log syslogd setting
+FGT-01 (setting) # set status enable
+FGT-01 (setting) # set server "192.168.10.10"
+FGT-01 (setting) # set facility local7
+FGT-01 (setting) # set format default
+FGT-01 (setting) # end
+FGT-01 # config log syslogd filter
+FGT-01 (filter) # set severity information
+FGT-01 (filter) # set forward-traffic enable
+FGT-01 (filter) # end
+FGT-01 # show log syslogd setting
+config log syslogd setting
+    set status enable
+    set server "192.168.10.10"
+    set facility local7
+    set format default
+end
+```
+
+- `server` : l'adresse du collecteur ;
+- `facility local7` : une étiquette qui permet au collecteur de trier ;
+- `format default` : le format texte `clé=valeur` que nous avons déjà vu ;
+- `severity information` (dans le filtre) : on envoie tout ce qui est de niveau information ou plus grave ;
+- `forward-traffic enable` : on envoie aussi les journaux de trafic, pas seulement les événements.
+
+Générons du trafic, puis cherchons-le **sur le collecteur**, pas sur le pare-feu :
+
+```console
+[root@pc-admin ~]# curl -s -m 5 http://198.51.100.10/
+<html><body><h1>Bienvenue sur Internet</h1></body></html>
+```
+
+```console
+[root@pc-admin ~]# sudo grep -a "type=\"traffic\"" /var/log/syslog | tail -n 1
+Dec 16 13:34:12 192.168.10.1 date=2026-12-16 time=14:34:12 eventtime=1797428052445527800 logid="0000000013" type="traffic" subtype="forward" level="notice" vd="root" devname="FGT-01" devid="FGVMEV0084683554" sessionid=1 srcip=192.168.10.10 srcport=32768 srcintf="port1" dstip=198.51.100.10 dstport=80 dstintf="wan1" proto=6 policyid=1 policyname="LAN-vers-Internet" service="tcp/80" trandisp="snat" transip=203.0.113.2 transport=32768 action="close" duration=1 sentbyte=396 rcvdbyte=501 sentpkt=6 rcvdpkt=5
+```
+
+La ligne est arrivée sur le poste : l'adresse du FortiGate (`192.168.10.1`) la précède, suivie du journal complet. Même si le pare-feu était détruit demain, cette trace subsisterait.
+
+::: remember
+Un journal qui n'existe qu'à un seul endroit n'est pas une preuve. Envoyer les journaux à un serveur distinct, protégé par d'autres droits, est un des premiers contrôles d'un audit.
+:::
+
+### Qui a changé quoi ?
+
+Le journal d'événements garde la trace de **chaque modification de configuration**. Modifions un paramètre, puis lisons ce qu'il a noté :
+
+```fortios
+FGT-01 # config system global
+FGT-01 (global) # set admintimeout 10
+FGT-01 (global) # end
+[... 67 lignes omises ...]
+61: date=2026-12-16 time=14:34:11 eventtime=1797428051445485600 logid="0100044547" type="event" subtype="system" level="information" vd="root" devname="FGT-01" devid="FGVMEV0084683554" logdesc="Object attribute configured" user="admin" ui="jsconsole" action="Edit" cfgtid=61 cfgpath="log.syslogd.filter" cfgattr="severity|forward-traffic" msg="Edit log.syslogd.filter"
+62: date=2026-12-16 time=14:34:26 eventtime=1797428066445539000 logid="0100044547" type="event" subtype="system" level="information" vd="root" devname="FGT-01" devid="FGVMEV0084683554" logdesc="Object attribute configured" user="admin" ui="jsconsole" action="Edit" cfgtid=62 cfgpath="system.global" cfgattr="admintimeout" msg="Edit system.global"
+```
+
+Chaque modification produit une ligne qui dit : **quand** (`date`, `time`), **qui** (`user="admin"`), **par quel moyen** (`ui="jsconsole"` : la console), **quoi** (`cfgpath="system.global"`, `cfgattr="admintimeout"`) et **quelle action** (`action="Edit"`). C'est la piste d'audit de la configuration.
+
+::: info
+Notez que cette trace nomme le **chemin** de la configuration modifiée et l'**attribut**, mais pas son ancienne et sa nouvelle valeur. Pour reconstituer ce qui a changé, on compare des **sauvegardes** successives de la configuration, ce que nous verrons au chapitre suivant. Ce couple (journal d'événements + sauvegardes datées) permet de répondre à « qui a changé quoi, quand ».
+:::
+
+::: summary
+- Trois familles de journaux : **trafic** (catégorie 0), **événements** (1) et **UTM** (3).
+- Les journaux se stockent sur **disque** avec une rétention qui répond à l'obligation de conservation, et s'envoient en temps réel à un serveur **syslog** distinct.
+- `config log syslogd setting` et `config log syslogd filter` règlent la destination et ce qu'on envoie.
+- Le **journal d'événements** garde la piste d'audit des changements de configuration : qui, quand, par quel canal, quel chemin et quel attribut.
+:::

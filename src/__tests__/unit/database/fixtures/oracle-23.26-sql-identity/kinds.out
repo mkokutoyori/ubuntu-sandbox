@@ -1,0 +1,17 @@
+
+  COUNT(*)
+----------
+         0
+
+SQL_ID        COMMAND_TYPE T                                                            EXECUTIONS
+------------- ------------ ------------------------------------------------------------ ----------
+501njy03zaxhn            2 [insert /* q83-ins */ into q83v values (1)]                           1
+12saprgmvngqw            3 [select /* q83-sel */ count(*) from q83v]                             1
+6shtj6vnwrums            6 [update /* q83-upd */ q83v set n = 3]                                 1
+faqzm9a401zkb            7 [delete /* q83-del */ q83v]                                           1
+8nbpad5w02k0t           26 [lock table q83v /* q83-lock */ in exclusive mode]                    1
+49xk83d5ywvbf           48 [set transaction /* q83-st */ read only]                              1
+9hwufz76amap8           50 [explain plan for select /* q83-xp */ * from q83v]                    1
+688bkxvssa1yc          189 [merge /* q83-merge */ into q83v t using dual on (1=0) when           1
+                           not matched then insert values (2)]
+

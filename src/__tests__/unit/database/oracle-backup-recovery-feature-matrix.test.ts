@@ -73,7 +73,7 @@ describe('ARCHIVELOG and NOARCHIVELOG', () => {
     expect(number(await sql('SELECT COUNT(*) FROM v$archived_log;'))).toBeGreaterThan(before);
     const name = (await sql('SELECT name FROM v$archived_log WHERE rownum = 1;')).split('\n').map((line) => line.trim()).find((line) => line.startsWith('/'));
     expect(name).toBeDefined();
-    expect(await sh(`ls ${name}`)).toContain('.arc');
+    expect(await sh(`ls ${name}`)).toContain('.dbf');
   });
 
   it('a log switch in NOARCHIVELOG mode archives nothing', async () => {
@@ -178,7 +178,7 @@ describe('incremental backup', () => {
 
   it('V$BACKUP_SET types a set D (datafile), I (incremental, with its level) or L (archived log)', async () => {
     await sql('ALTER SYSTEM SWITCH LOGFILE;');
-    await rman('BACKUP DATAFILE 4;', 'BACKUP INCREMENTAL LEVEL 0 DATAFILE 4;', 'BACKUP ARCHIVELOG ALL;');
+    await rman('CONFIGURE CONTROLFILE AUTOBACKUP OFF;', 'BACKUP DATAFILE 4;', 'BACKUP INCREMENTAL LEVEL 0 DATAFILE 4;', 'BACKUP ARCHIVELOG ALL;');
     const sets = (await sql('SELECT backup_type, incremental_level FROM v$backup_set ORDER BY set_count;')).split('\n').map((line) => line.trim().split(/\s+/)).filter((cells) => /^[DIL]$/.test(cells[0]));
     expect(sets.map((cells) => cells[0])).toEqual(['D', 'I', 'L']);
     expect(sets[1][1]).toBe('0');
@@ -216,8 +216,8 @@ describe('incremental backup', () => {
 describe('control file autobackup', () => {
   beforeEach(async () => { await archiveLogMode(); await withTable(); });
 
-  it('autobackup is OFF by default and SHOW says so', async () => {
-    expect(await rman('SHOW CONTROLFILE AUTOBACKUP;')).toContain('CONFIGURE CONTROLFILE AUTOBACKUP OFF; # default');
+  it('autobackup is ON by default and SHOW says so', async () => {
+    expect(await rman('SHOW CONTROLFILE AUTOBACKUP;')).toContain('CONFIGURE CONTROLFILE AUTOBACKUP ON; # default');
   });
 
   it('CONFIGURE CONTROLFILE AUTOBACKUP ON is stored and shown', async () => {
@@ -234,6 +234,7 @@ describe('control file autobackup', () => {
   });
 
   it('with autobackup OFF no autobackup is written', async () => {
+    await rman('CONFIGURE CONTROLFILE AUTOBACKUP OFF;');
     expect(await rman('BACKUP DATABASE;')).not.toContain('Autobackup');
   });
 

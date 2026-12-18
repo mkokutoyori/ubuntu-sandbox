@@ -256,14 +256,11 @@ export class BackupCommand implements IRmanCommand<void> {
       if (!companion.ok) return companion;
     }
 
-    // Controlfile autobackup — fires automatically after a successful
-    // BACKUP DATABASE / TABLESPACE / DATAFILE / ARCHIVELOG / INCREMENTAL
-    // when CONFIGURE CONTROLFILE AUTOBACKUP ON. Mirrors real Oracle's
-    // behaviour. Self-trigger is guarded by `params.what === 'controlfile'`
-    // so the autobackup doesn't recurse.
     if (succeeded && this._newestSetKey(cmdCtx) !== setsBefore && cmdCtx.config?.snapshot().controlfileAutobackup === true) {
       const autobackupFormat = cmdCtx.config.snapshot().controlfileAutobackupFormat;
-      engine.run(JobBuilder.autobackupControlfile(autobackupFormat === '%F' ? {} : { format: autobackupFormat }));
+      const autobackup = JobBuilder.autobackupControlfile(autobackupFormat === '%F' ? {} : { format: autobackupFormat });
+      if (cmdCtx.owedAutobackup !== undefined) cmdCtx.owedAutobackup.job = autobackup;
+      else engine.run(autobackup);
     }
     return result;
   }

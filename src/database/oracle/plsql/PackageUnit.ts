@@ -70,6 +70,7 @@ export interface PackageSessionState {
 export interface PackageRuntimeHandle {
   /** "SCHEMA.PACKAGE" */
   qualifiedName: string;
+  owner: string;
   /** Bumped on every CREATE OR REPLACE / DROP — invalidates session state. */
   version: number;
   declarations: Declaration[];

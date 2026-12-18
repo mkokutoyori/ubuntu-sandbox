@@ -184,7 +184,7 @@ describe('Group 3: journalctl filtering', () => {
   it('should filter by unit with -u systemd-journald', async () => {
     const server = new LinuxServer('linux-server', 'S1');
     const result = await server.executeCommand('journalctl -u systemd-journald');
-    expect(result).toContain('Started systemd-journald.service');
+    expect(result).toContain('Started Journal Service.');
   });
 
   it('should return "No entries" for non-existent unit', async () => {

@@ -24,6 +24,8 @@ export interface ISwitchShell {
   ): import('@/shell/interaction/CommandInteraction').CommandInteractionPlan | null;
   /** Get the current CLI prompt string (e.g. "<Switch>", "Switch#") */
   getPrompt(sw: Switch): string;
+  beginStartup?(sw: Switch): void;
+  loadStartupConfig?(sw: Switch, load?: () => Promise<void>): Promise<void>;
   /** Get context-sensitive help for the given input (? behavior) */
   getHelp(inputBeforeQuestion: string, sw?: Switch): string;
   /** Get tab completion for the given partial input */

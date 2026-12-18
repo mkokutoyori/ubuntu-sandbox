@@ -21,6 +21,7 @@ export interface Phase1Tunnel {
   readonly name: string;
   readonly boundInterface: string;
   readonly ikeVersion: IkeVersion;
+  readonly exchangeMode?: 'main' | 'aggressive';
   readonly type: Phase1Type;
   readonly remoteGateway: string;
   readonly proposals: readonly IpsecProposal[];
@@ -41,11 +42,14 @@ export interface Phase1Tunnel {
   readonly policyBased: boolean;
   readonly modeCfg?: boolean;
   readonly authUserGroup?: string;
+  readonly dialupGroup?: string;
   readonly poolStart?: string;
   readonly poolEnd?: string;
   readonly poolNetmask?: string;
   readonly splitInclude?: string;
   readonly xauthType?: string;
+  readonly eap?: boolean;
+  readonly eapIdentity?: 'use-id-payload' | 'send-request';
   readonly authUser?: string;
   readonly authPassword?: string;
   readonly dnsServers?: readonly string[];

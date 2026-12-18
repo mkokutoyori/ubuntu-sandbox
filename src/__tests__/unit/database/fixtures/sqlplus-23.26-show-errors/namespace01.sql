@@ -6,7 +6,7 @@ connect c##u66/u66
 set feedback off
 set tab off
 create table t66tab (a number);
-create or replace trigger t66 before insert on t66tab begin :new.a := 1; end;
+create or replace trigger t66 before insert on t66tab for each row begin :new.zz := 1; end;
 /
 create or replace procedure p66 as begin x := 1; end;
 /

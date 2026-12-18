@@ -110,8 +110,6 @@ export class OSService {
   restart: RestartPolicy;
   mainPid?: number;
   controlPid?: number;
-  activeSince?: Date;
-  inactiveSince?: Date;
   /** systemd nRestarts counter — bumped by orchestrator on auto-restart. */
   nRestarts = 0;
   failureCount = 0;
@@ -280,7 +278,7 @@ export class OSService {
     }
   }
 
-  private subState(): string {
+  subState(): string {
     if (this.state === 'active') return this.type === 'oneshot' ? 'exited' : 'running';
     if (this.state === 'failed') return 'failed';
     return 'dead';

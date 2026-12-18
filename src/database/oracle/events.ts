@@ -1,16 +1,18 @@
+import type { AdministrativeRole } from './security/OracleSession';
 /**
  * Oracle — reactive event taxonomy (Phase 7 of the reactive refactor).
  *
  * Topics are scoped by `deviceId` so multiple Oracle-bearing servers
  * coexist on the shared bus without cross-talk.
  *
- * Currently emitted alongside the legacy `updateSpfileOnDevice` /
+ * Currently emitted alongside the legacy
  * `syncAlertLogToDevice` / `syncDatafilesToDevice` /
  * `syncOracleProcessesToDevice` calls. Phase 7's `OracleFilesystemSync`
  * adapter subscribes to these and centralises the FS materialisation.
  */
 
 import type { InstanceState } from './OracleInstance';
+import type { StatisticIncrements } from './statistics/SystemStatistics';
 
 // ── Identity ───────────────────────────────────────────────────────────
 
@@ -75,6 +77,7 @@ export interface OracleArchiveLogCreatedPayload extends OracleDeviceRef {
   path: string;
   scn: number;
   redo: readonly unknown[];
+  resetlogsId: number;
   /** SWITCH : l'instance l'a genere. CATALOG / RFS : elle l'a seulement enregistre. */
   origin?: 'SWITCH' | 'CATALOG' | 'RFS';
 }
@@ -192,8 +195,19 @@ export interface OracleLockEventPayload {
 
 export interface OracleSqlParsedPayload extends OracleSessionRef {
   sqlId: string;
+  hashValue: number;
   text: string;
+  commandType: number | null;
   parsingSchema: string;
+  hardParse: boolean;
+}
+
+export interface OracleStatisticsNotedPayload extends OracleSessionRef {
+  increments: StatisticIncrements;
+}
+
+export interface OracleSqlParseFailedPayload extends OracleSessionRef {
+  sqlId: string;
   hardParse: boolean;
 }
 
@@ -494,7 +508,7 @@ export interface OracleConnectionTracedPayload extends OracleDeviceRef {
   /** 0 on success; an ORA error code (1017, 28000, 1045, 2391, …) on failure. */
   returncode: number;
   outcome: 'SUCCESS' | 'FAILURE' | 'LOGOFF';
-  role: 'NORMAL' | 'SYSDBA' | 'SYSOPER';
+  role: 'NORMAL' | AdministrativeRole;
   timestamp: Date;
   /** True when the connection occurs outside normal business hours
    *  (configurable via SecurityPolicyConfig.businessHours). */
@@ -665,6 +679,7 @@ export type OracleDomainEvent =
   | { topic: 'oracle.listener.connection-logged';        payload: OracleListenerConnectionLoggedPayload }
   | { topic: 'oracle.instance.parameter-changed';        payload: OracleParameterChangedPayload }
   | { topic: 'oracle.instance.redo-log-switched';        payload: OracleRedoLogSwitchedPayload }
+  | { topic: 'oracle.instance.shared-pool-flushed';      payload: OracleDeviceRef }
   | { topic: 'oracle.archive-log.created';               payload: OracleArchiveLogCreatedPayload }
   | { topic: 'oracle.session.connected';                 payload: OracleSessionConnectedPayload }
   | { topic: 'oracle.session.disconnected';              payload: OracleSessionDisconnectedPayload }
@@ -681,6 +696,8 @@ export type OracleDomainEvent =
   | { topic: 'oracle.lock.event';                        payload: OracleLockEventPayload }
   | { topic: 'oracle.sql.parsed';                        payload: OracleSqlParsedPayload }
   | { topic: 'oracle.sql.executed';                      payload: OracleSqlExecutedPayload }
+  | { topic: 'oracle.sql.parse-failed';                  payload: OracleSqlParseFailedPayload }
+  | { topic: 'oracle.statistics.noted';                  payload: OracleStatisticsNotedPayload }
   | { topic: 'oracle.backup.recorded';                   payload: OracleBackupRecordedPayload }
   | { topic: 'oracle.backup.deleted';                    payload: OracleBackupDeletedPayload }
   | { topic: 'oracle.archive-log.deleted';               payload: OracleArchiveLogDeletedPayload }

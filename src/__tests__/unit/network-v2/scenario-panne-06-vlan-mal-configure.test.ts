@@ -108,7 +108,7 @@ chmod +x /tmp/diag-couche2.sh`);
 
   describe('état nominal — les deux postes sont dans le VLAN 10', () => {
     it('PC-LINUX-3 joint PC-LINUX-1 et le diagnostic conclut COUCHE=OK', async () => {
-      expect(await run('ping -c 2 192.168.10.101')).toContain('0% packet loss');
+      expect(await run('ping -c 2 192.168.10.101')).toMatch(/(?<![0-9])0% packet loss/);
 
       const out = await run('bash /tmp/diag-couche2.sh eth0 192.168.10.101');
       const code = Number((await run('echo $?')).trim());

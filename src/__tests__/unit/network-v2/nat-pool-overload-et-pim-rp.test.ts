@@ -51,6 +51,7 @@ describe('`ip nat inside source list … pool … overload`', () => {
     const texte = (await r.executeCommand('show running-config')) ?? '';
     const r2 = new CiscoRouter('R2', 0, 0);
     await replayVendorConfig(r2, texte);
+    await r2.executeCommand('enable');
     expect(await lignes(r2)).toContain('ip nat inside source list 10 pool P1 overload');
   });
 
@@ -133,6 +134,7 @@ describe('`ip pim rp-address`', () => {
     const texte = (await r.executeCommand('show running-config')) ?? '';
     const r2 = new CiscoRouter('R2', 0, 0);
     await replayVendorConfig(r2, texte);
+    await r2.executeCommand('enable');
     expect(await lignes(r2)).toContain('ip pim rp-address 10.9.0.1');
   });
 

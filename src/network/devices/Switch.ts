@@ -3645,10 +3645,8 @@ export abstract class Switch extends Equipment {
     // reverse on shutdown). The FhrpAgentBase already subscribes to
     // port.link.up/down filtered on our deviceId.
     const portName = `Vlanif${vlan}`;
-    this.getBus().publish({
-      topic: up ? 'port.link.up' : 'port.link.down',
-      payload: { deviceId: this.id, portName },
-    });
+    if (up) this.getBus().publish({ topic: 'port.link.up', payload: { deviceId: this.id, portName } });
+    else this.getBus().publish({ topic: 'port.link.down', payload: { deviceId: this.id, portName, adminDown: true } });
   }
   // ─── LoopBack configuration API (used by the vendor shell) ────────
 
@@ -4635,6 +4633,15 @@ export abstract class Switch extends Equipment {
   // ─── CLI ──────────────────────────────────────────────────────────
 
   getPrompt(): string { return this.shell.getPrompt(this); }
+
+  beginStartup(): void {
+    this.shell.beginStartup?.(this);
+  }
+
+  async loadStartupConfig(load?: () => Promise<void>): Promise<void> {
+    if (this.shell.loadStartupConfig) return this.shell.loadStartupConfig(this, load);
+    if (load) await load();
+  }
 
   resetCliMode(): void { this.shell.resetCliMode?.(); }
 

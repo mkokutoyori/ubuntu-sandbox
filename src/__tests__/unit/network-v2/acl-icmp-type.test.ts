@@ -38,7 +38,7 @@ beforeEach(() => { Logger.reset(); });
 describe('ACL ICMP message-type matching', () => {
   it('permits the matching ICMP type and drops a non-matching one', async () => {
     const { r2, h1 } = await buildLab();
-    expect(await pingOnSimulatedClock(h1, 'ping -c 1 10.0.2.10')).toContain('0% packet loss');
+    expect(await pingOnSimulatedClock(h1, 'ping -c 1 10.0.2.10')).toMatch(/(?<![0-9])0% packet loss/);
 
     await run(r2, ['configure terminal',
       'ip access-list extended ECHO-REPLY-ONLY',
@@ -58,7 +58,7 @@ describe('ACL ICMP message-type matching', () => {
       'interface GigabitEthernet0/1', 'ip access-group ALLOW-ECHO in', 'exit', 'end']);
 
     const allowed = await pingOnSimulatedClock(h1, 'ping -c 2 10.0.2.10');
-    expect(allowed).toContain('0% packet loss');
+    expect(allowed).toMatch(/(?<![0-9])0% packet loss/);
 
     const counters = await r2.executeCommand('show ip access-lists ALLOW-ECHO');
     expect(counters).toMatch(/permit icmp any any echo \([1-9]/);
@@ -74,6 +74,6 @@ describe('ACL ICMP message-type matching', () => {
       'interface GigabitEthernet0/1', 'ip access-group NO-UNREACH in', 'exit', 'end']);
 
     const allowed = await pingOnSimulatedClock(h1, 'ping -c 2 10.0.2.10');
-    expect(allowed).toContain('0% packet loss');
+    expect(allowed).toMatch(/(?<![0-9])0% packet loss/);
   });
 });

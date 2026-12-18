@@ -47,7 +47,7 @@ registerView({
           t.schema, t.name,
           t.timing === 'INSTEAD OF' ? 'INSTEAD OF' : `${t.timing} ${t.forEachRow ? 'EACH ROW' : 'STATEMENT'}`,
           t.events.join(' OR '),
-          t.tableSchema, 'TABLE', t.tableName,
+          t.tableSchema, storage.viewExists(t.tableSchema, t.tableName) ? 'VIEW' : 'TABLE', t.tableName,
           null, 'REFERENCING NEW AS NEW OLD AS OLD', t.whenCondition ?? null,
           t.enabled ? 'ENABLED' : 'DISABLED',
           t.description ?? `${t.timing} ${t.events.join(' OR ')} ON ${t.tableSchema}.${t.tableName}`,

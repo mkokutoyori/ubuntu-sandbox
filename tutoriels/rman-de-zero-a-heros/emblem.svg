@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="Empreinte de patte dans un anneau">
+  <circle cx="100" cy="100" r="92" fill="none" stroke="#1f4e79" stroke-width="8"/>
+  <circle cx="100" cy="100" r="78" fill="none" stroke="#1f4e79" stroke-width="2" stroke-dasharray="6 6"/>
+  <g fill="#c0504d">
+    <ellipse cx="62" cy="78" rx="13" ry="17" transform="rotate(-20 62 78)"/>
+    <ellipse cx="88" cy="60" rx="13" ry="18"/>
+    <ellipse cx="114" cy="60" rx="13" ry="18"/>
+    <ellipse cx="140" cy="78" rx="13" ry="17" transform="rotate(20 140 78)"/>
+    <path d="M101 92c-22 0-44 26-44 46 0 14 12 20 24 18 9-1 13-6 20-6s11 5 20 6c12 2 24-4 24-18 0-20-22-46-44-46z"/>
+  </g>
+</svg>

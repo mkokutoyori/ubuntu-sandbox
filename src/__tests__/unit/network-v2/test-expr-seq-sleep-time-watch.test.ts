@@ -163,8 +163,9 @@ describe('seq', () => {
   it('S8 floating-point increments preserve precision', () => {
     expect(run('seq 1.0 0.5 2.5').split('\n')).toEqual(['1.0','1.5','2.0','2.5']);
   });
-  it('S9 -f printf-style formatting', () => {
-    expect(run('seq -f "%03d" 1 3').split('\n')).toEqual(['001','002','003']);
+  it('S9 -f takes a floating-point conversion and refuses %d, as GNU seq does', () => {
+    expect(run('seq -f "%03g" 1 3').split('\n')).toEqual(['001','002','003']);
+    expect(run('seq -f "%03d" 1 3')).toBe('seq: format \u2018%03d\u2019 has unknown %d directive');
   });
   it('S10 empty when ascending bounds are crossed', () => {
     expect(run('seq 5 3')).toBe('');

@@ -29,6 +29,8 @@ export interface LoginDefsInit {
   umask?: string;
   usergroupsEnab?: boolean;
   encryptMethod?: string;
+  envSupath?: string;
+  envPath?: string;
 }
 
 export class LoginDefs {
@@ -58,6 +60,8 @@ export class LoginDefs {
   usergroupsEnab: boolean;
   /** `ENCRYPT_METHOD` — the shadow hashing scheme. */
   encryptMethod: string;
+  envSupath: string;
+  envPath: string;
 
   constructor(init: LoginDefsInit = {}) {
     this.mailDir = init.mailDir ?? '/var/mail';
@@ -76,6 +80,8 @@ export class LoginDefs {
     this.umask = init.umask ?? '022';
     this.usergroupsEnab = init.usergroupsEnab ?? true;
     this.encryptMethod = init.encryptMethod ?? 'YESCRYPT';
+    this.envSupath = init.envSupath ?? 'PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
+    this.envPath = init.envPath ?? 'PATH=/usr/local/bin:/usr/bin:/bin:/usr/local/games:/usr/games';
   }
 
   /** Stock Debian/Ubuntu policy. */
@@ -91,6 +97,9 @@ export class LoginDefs {
       '#',
       '',
       `MAIL_DIR        ${this.mailDir}`,
+      '',
+      `ENV_SUPATH      ${this.envSupath}`,
+      `ENV_PATH        ${this.envPath}`,
       '',
       `PASS_MAX_DAYS   ${this.passMaxDays}`,
       `PASS_MIN_DAYS   ${this.passMinDays}`,
@@ -113,4 +122,26 @@ export class LoginDefs {
       '',
     ].join('\n');
   }
+}
+
+export function loginDefsValue(text: string | null, name: string): string | null {
+  if (text === null) return null;
+  let found: string | null = null;
+  for (const raw of text.split('\n')) {
+    if (raw.startsWith('#') || raw === '') continue;
+    const line = raw.includes('#') ? raw.slice(0, raw.indexOf('#')) : raw;
+    const named = /^\s*([^\s=]+)(?:[\s=](.*))?$/.exec(line);
+    if (named === null || named[1].toLowerCase() !== name.toLowerCase()) continue;
+    found = (named[2] ?? '').replace(/^[\s="]*/, '').replace(/[\s"]+$/, '');
+  }
+  return found;
+}
+
+export function loginDefsEnvironment(text: string | null, variable: string, key: string, fallback: string | null): string | null {
+  const configured = loginDefsValue(text, key) ?? fallback;
+  if (configured === null) return null;
+  const equals = configured.indexOf('=');
+  if (equals < 0 || !configured.startsWith(variable) || equals + 1 === configured.length) return configured;
+  const value = configured.slice(equals + 1).replace(/^"/, '');
+  return value === '' ? fallback : value;
 }

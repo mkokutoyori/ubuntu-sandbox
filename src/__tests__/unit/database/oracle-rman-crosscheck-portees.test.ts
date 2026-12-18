@@ -36,7 +36,7 @@ const sql = (statement: string): string => lab.sql(lab.prod, statement);
 const ARC_DIR = '/u01/app/oracle/archivelog';
 
 function twoKindsOfBackup(): void {
-  rman('SHUTDOWN IMMEDIATE;\\nSTARTUP MOUNT;\\nSQL "ALTER DATABASE ARCHIVELOG";\\nALTER DATABASE OPEN;');
+  rman('CONFIGURE CONTROLFILE AUTOBACKUP OFF;\\nSHUTDOWN IMMEDIATE;\\nSTARTUP MOUNT;\\nSQL "ALTER DATABASE ARCHIVELOG";\\nALTER DATABASE OPEN;');
   sql('CREATE TABLE clients (id NUMBER);');
   sql('INSERT INTO clients VALUES (1);');
   sql('COMMIT;');
@@ -65,13 +65,13 @@ describe('les deux portees de CROSSCHECK', () => {
     twoKindsOfBackup();
     const out = rman('CROSSCHECK ARCHIVELOG ALL;');
     expect(out).toContain('validation succeeded for archived log');
-    expect(out).toMatch(/archived log file name=\/u01\/app\/oracle\/archivelog\/\S+\.arc RECID=\d+ STAMP=\d+/);
+    expect(out).toMatch(/archived log file name=\/u01\/app\/oracle\/archivelog\/\S+\.dbf RECID=\d+ STAMP=\d+/);
     expect(out).not.toContain('backup piece handle=');
   });
 
   it('un journal archive supprime du disque est signale : validation failed', () => {
     twoKindsOfBackup();
-    const victim = lab.sh(lab.prod, `find ${ARC_DIR} -name "*.arc" | head -1`).trim();
+    const victim = lab.sh(lab.prod, `find ${ARC_DIR} -name "*.dbf" | head -1`).trim();
     lab.sh(lab.prod, `rm ${victim}`);
     const out = rman('CROSSCHECK ARCHIVELOG ALL;');
     expect(out).toContain('validation failed for archived log');
@@ -80,7 +80,7 @@ describe('les deux portees de CROSSCHECK', () => {
 
   it('le journal absent est marque EXPIRED (STATUS = X) dans V$ARCHIVED_LOG, les autres restent disponibles', () => {
     twoKindsOfBackup();
-    const victim = lab.sh(lab.prod, `find ${ARC_DIR} -name "*.arc" | head -1`).trim();
+    const victim = lab.sh(lab.prod, `find ${ARC_DIR} -name "*.dbf" | head -1`).trim();
     lab.sh(lab.prod, `rm ${victim}`);
     rman('CROSSCHECK ARCHIVELOG ALL;');
     expect(sql(`SELECT status FROM v$archived_log WHERE name = '${victim}';`)).toMatch(/^\s*X\s*$/m);

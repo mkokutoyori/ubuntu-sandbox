@@ -195,8 +195,8 @@ describe('Cisco and Huawei NAT/PAT Command System', () => {
 
       const pingInside = await topo.inside_pc1.executeCommand('ping -c 1 198.51.100.10');
       const pingOutside = await topo.outside_pc1.executeCommand('ping -c 1 203.0.113.10');
-      expect(pingInside).toContain('0% packet loss');
-      expect(pingOutside).toContain('0% packet loss');
+      expect(pingInside).toMatch(/(?<![0-9])0% packet loss/);
+      expect(pingOutside).toMatch(/(?<![0-9])0% packet loss/);
     });
 
     it('9. should configure static NAT with network mask (static network translation)', async () => {

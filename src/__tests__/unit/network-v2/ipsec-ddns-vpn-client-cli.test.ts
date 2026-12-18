@@ -9,15 +9,18 @@
  * was no `Connect-VpnConnection` to actually establish the tunnel, so
  * RemoteAccessVpnClient's real route-installation/DPD-failover logic could
  * only ever be exercised by hand-built test harnesses, never from the shell.
+ *
+ * Revised: the Windows half is removed. It drove `Connect-VpnConnection` and `Disconnect-VpnConnection`, which the VpnClient module of
+ * Windows does not have (learn.microsoft.com, VpnClient module), and asserted routes installed by a "connection" that sent no IKE or ESP
+ * frame. A Windows VPN connects with `rasdial`, which negotiates on the wire (probe-windows-rasdial-ikev2-eap-fortigate);
+ * RemoteAccessVpnClient, which installed routes with no negotiation and was wired to nothing any more, is deleted.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { CiscoRouter } from '@/network/devices/CiscoRouter';
-import { WindowsPC } from '@/network/devices/WindowsPC';
 import { Cable } from '@/network/hardware/Cable';
 import { MACAddress, resetCounters } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
-import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
 import type { IKE_SA, CryptoMap } from '@/network/ipsec/IPSecTypes';
 
 beforeEach(() => {
@@ -120,60 +123,5 @@ describe('DDNS-tracked crypto-map peer (real hosts-table resolution + DPD re-hom
     expect(engine.ikeSADB.has('10.0.12.2')).toBe(false);
     const entry = engine.cryptoMaps.get('CMAP')!.staticEntries.get(10)!;
     expect(entry.peers).toEqual(['10.0.12.3']);
-  });
-});
-
-describe('Connect-VpnConnection wires RemoteAccessVpnClient into a real Windows routing table', () => {
-  function createShell() {
-    const pc = new WindowsPC('windows-pc', 'WIN-VPN');
-    pc.setCurrentUser('Administrator');
-    return { pc, sh: PowerShellSubShell.create(pc).subShell };
-  }
-  async function ps(sh: PowerShellSubShell, line: string): Promise<string> {
-    const r = await sh.processLine(line);
-    return r.output.join('\n');
-  }
-
-  it('Connect-VpnConnection with split tunneling installs real per-subnet routes', async () => {
-    const { pc, sh } = createShell();
-    await ps(sh, 'Add-VpnConnection -Name CorpVpn -ServerAddress 198.51.100.10 -SplitTunneling');
-    await ps(sh, 'Add-VpnConnectionRoute -ConnectionName CorpVpn -DestinationPrefix "10.10.0.0/16"');
-    await ps(sh, 'Connect-VpnConnection -Name CorpVpn');
-
-    const routes = pc.getRoutingTable();
-    expect(routes.some(r => r.network.toString() === '10.10.0.0' && r.nextHop?.toString() === '198.51.100.10')).toBe(true);
-
-    const status = await ps(sh, 'Get-VpnConnection -Name CorpVpn');
-    expect(status).toContain('Connected');
-  });
-
-  it('Connect-VpnConnection without split tunneling replaces the default route (full tunnel)', async () => {
-    const { pc, sh } = createShell();
-    await ps(sh, 'Add-VpnConnection -Name FullVpn -ServerAddress 198.51.100.20');
-    await ps(sh, 'Connect-VpnConnection -Name FullVpn');
-    const routes = pc.getRoutingTable();
-    expect(routes.some(r => r.type === 'default' && r.nextHop?.toString() === '198.51.100.20')).toBe(true);
-  });
-
-  it('Disconnect-VpnConnection removes the installed routes', async () => {
-    const { pc, sh } = createShell();
-    await ps(sh, 'Add-VpnConnection -Name CorpVpn -ServerAddress 198.51.100.10 -SplitTunneling');
-    await ps(sh, 'Add-VpnConnectionRoute -ConnectionName CorpVpn -DestinationPrefix "10.10.0.0/16"');
-    await ps(sh, 'Connect-VpnConnection -Name CorpVpn');
-    await ps(sh, 'Disconnect-VpnConnection -Name CorpVpn');
-
-    const routes = pc.getRoutingTable();
-    expect(routes.some(r => r.nextHop?.toString() === '198.51.100.10')).toBe(false);
-    const status = await ps(sh, 'Get-VpnConnection -Name CorpVpn');
-    expect(status).toContain('Disconnected');
-  });
-
-  it('connecting an already-connected VPN reports an error instead of double-installing routes', async () => {
-    const { sh } = createShell();
-    await ps(sh, 'Add-VpnConnection -Name CorpVpn -ServerAddress 198.51.100.10 -SplitTunneling');
-    await ps(sh, 'Add-VpnConnectionRoute -ConnectionName CorpVpn -DestinationPrefix "10.10.0.0/16"');
-    await ps(sh, 'Connect-VpnConnection -Name CorpVpn');
-    const out = await ps(sh, 'Connect-VpnConnection -Name CorpVpn');
-    expect(out).toMatch(/already connected/i);
   });
 });

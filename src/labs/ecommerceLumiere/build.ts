@@ -5,7 +5,8 @@ import { LabWorkbench } from '../LabWorkbench';
 import { configureCiscoSwitch, configureDrRouter, configureFortiGateAgency, configureFortiGateDr, configureFortiGateHq, configureHqRouter, configureHuaweiSwitch, configureIsp } from './network';
 import { configureLinux, configureWindows, forwardSyslog } from './hosts';
 import { configureDomainControllers, configureLogServer, configurePublicDns, publishWebSite } from './services';
-import { configureBackupServer, createOracleOsUser, declareBackupShare, giveHomeToOracle, loadShopSchema, shipScripts } from './oracle';
+import { loadShopSchema, shipScripts } from './oracle';
+import { configureBackupServer, createOracleOsUser, declareBackupShare, giveHomeToOracle } from '../oracleHost';
 import { AGENCIES, DR, HQ, INTERNET, SYSLOG_PORT } from './plan';
 
 export const BACKUP_EXPORT = '/srv/backup/rman';

@@ -169,7 +169,7 @@ const SYSTEMD_COMMON: readonly LongOption[] = [
 ];
 
 const SYSTEMCTL_OPTIONS: GnuOptionSet = {
-  optstring: 'ht:p:alqfs:n:o:riH:M:T',
+  optstring: 'ht:p:P:alqfs:n:o:riH:M:T',
   long: [
     ...SYSTEMD_COMMON, flag('system'), flag('user'), flag('global'), valued('type', 't'), valued('state'),
     valued('property', 'p'), flag('all', 'a'), flag('failed'), flag('full', 'l'), flag('show-types'), flag('value'),

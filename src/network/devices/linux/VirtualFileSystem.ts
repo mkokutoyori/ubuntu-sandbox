@@ -9,6 +9,7 @@ import { bytesToFileText } from '@/crypto/encoding';
 
 import { simulationNowMs } from '../../core/SystemClock';
 import { SAMPLE_SCRIPTS } from './SampleScripts';
+import { binaryStubContent } from './service/CriticalFiles';
 import { OS_RELEASE } from './system/SystemInfo';
 import { NANO_PACKAGE_DIRECTORIES, NANO_PACKAGE_FILES, NANO_PACKAGE_LINKS } from './editors/nano/NanoPackageFiles';
 import { VfsPath, type PathActor } from './VfsPath';
@@ -66,7 +67,7 @@ export interface RemoteMountPort {
   covers(path: string): boolean;
   stat(path: string): RemoteMountStat | null;
   read(path: string): string | null;
-  write(path: string, content: string, uid: number, gid: number): boolean;
+  write(path: string, content: string, uid: number, gid: number, createMode: number, declaredSizeBytes?: number): boolean;
   remove(path: string): boolean;
   makeDirectory(path: string, permissions: number, uid: number, gid: number): boolean;
   list(path: string): readonly string[] | null;
@@ -80,6 +81,8 @@ export type FindTimeTest =
   | { readonly kind: 'newer'; readonly field: 'atime' | 'mtime' | 'ctime'; readonly thanMs: number };
 
 const RELATIME_MAX_AGE_MS = 24 * 3600 * 1000;
+
+export const MATERIALIZED_FILE_LIMIT = 1 << 20;
 
 export interface INode {
   id: number;
@@ -351,7 +354,7 @@ export class VirtualFileSystem {
       '/home', '/home/scripts', '/root', '/tmp', '/var', '/var/lib', '/var/lib/dhcp', '/var/lib/logrotate', '/var/log',
       '/var/tmp', '/var/cache', '/var/spool', '/var/spool/mail', '/var/spool/cron',
       '/var/local', '/var/opt', '/var/backups', '/var/run', '/var/spool/cron/crontabs',
-      '/dev', '/proc', '/sys', '/opt', '/run', '/mnt', '/media',
+      '/dev', '/proc', '/sys', '/opt', '/run', '/run/systemd', '/run/systemd/system', '/mnt', '/media',
       '/boot', '/srv',
     ];
     for (const dir of dirs) {
@@ -518,16 +521,13 @@ export class VirtualFileSystem {
       '[Nginx HTTPS]\ntitle=Nginx HTTPS Server\ndescription=Small, but very powerful and efficient web server.\nports=443/tcp\n',
       0o644, 0, 0);
 
-    // UFW binary stub
-    this.createFileAt('/usr/sbin/ufw', '#!/bin/bash\n# ufw binary stub\n', 0o755, 0, 0);
+    this.createFileAt('/usr/sbin/ufw', binaryStubContent('ufw'), 0o755, 0, 0);
 
-    this.createFileAt('/usr/sbin/nologin', '#!/bin/bash\n# nologin binary stub\n', 0o755, 0, 0);
+    this.createFileAt('/usr/sbin/nologin', binaryStubContent('nologin'), 0o755, 0, 0);
 
-    // iptables binary stubs
-    this.createFileAt('/usr/sbin/iptables', '#!/bin/bash\n# iptables binary stub\n', 0o755, 0, 0);
-    this.createFileAt('/usr/sbin/ipset', '#!/bin/bash\n# ipset binary stub\n', 0o755, 0, 0);
-    this.createFileAt('/usr/sbin/iptables-save', '#!/bin/bash\n# iptables-save binary stub\n', 0o755, 0, 0);
-    this.createFileAt('/usr/sbin/iptables-restore', '#!/bin/bash\n# iptables-restore binary stub\n', 0o755, 0, 0);
+    for (const bin of ['iptables', 'ipset', 'iptables-save', 'iptables-restore']) {
+      this.createFileAt(`/usr/sbin/${bin}`, binaryStubContent(bin), 0o755, 0, 0);
+    }
 
     // Create binaries (stubs) — placed in /usr/bin since /bin -> usr/bin
     const binaries = ['ls', 'cat', 'cp', 'mv', 'rm', 'mkdir', 'rmdir', 'touch', 'chmod',
@@ -536,16 +536,16 @@ export class VirtualFileSystem {
       'id', 'whoami', 'groups', 'who', 'w', 'last', 'lastb', 'hostname', 'uname', 'tee', 'sleep',
       'kill', 'locate', 'updatedb', 'install'];
     for (const bin of binaries) {
-      this.createFileAt(`/usr/bin/${bin}`, `#!/bin/bash\n# ${bin} binary stub\n`, 0o755, 0, 0);
+      this.createFileAt(`/usr/bin/${bin}`, binaryStubContent(bin), 0o755, 0, 0);
     }
     const usrBins = ['which', 'whereis', 'sudo'];
     for (const bin of usrBins) {
-      this.createFileAt(`/usr/bin/${bin}`, `#!/bin/bash\n# ${bin} binary stub\n`, 0o755, 0, 0);
+      this.createFileAt(`/usr/bin/${bin}`, binaryStubContent(bin), 0o755, 0, 0);
     }
     const sbinBins = ['useradd', 'usermod', 'userdel', 'groupadd', 'groupmod', 'groupdel',
       'chpasswd', 'chage', 'iptables', 'iptables-save', 'iptables-restore'];
     for (const bin of sbinBins) {
-      this.createFileAt(`/usr/sbin/${bin}`, `#!/bin/bash\n# ${bin} binary stub\n`, 0o755, 0, 0);
+      this.createFileAt(`/usr/sbin/${bin}`, binaryStubContent(bin), 0o755, 0, 0);
     }
 
     // Sample bash scripts for practice
@@ -769,7 +769,7 @@ export class VirtualFileSystem {
     const remote = this.remoteFor(path);
     if (remote) {
       const key = this.canonicalKey(path);
-      if (!remote.write(key, content, uid, gid)) return null;
+      if (!remote.write(key, content, uid, gid, permissions)) return null;
       const stat = remote.stat(key);
       return stat ? this.remoteInodeOf(stat) : null;
     }
@@ -905,7 +905,7 @@ export class VirtualFileSystem {
     const remote = this.remoteFor(path);
     if (remote) {
       const key = this.canonicalKey(path);
-      return remote.stat(key) !== null || remote.write(key, '', uid, gid);
+      return remote.stat(key) !== null || remote.write(key, '', uid, gid, 0o666 & ~umask);
     }
     const existing = this.resolveInode(path);
     if (existing) {
@@ -1028,7 +1028,7 @@ export class VirtualFileSystem {
     if (remote) {
       const key = this.canonicalKey(path);
       const previous = append ? remote.read(key) ?? '' : '';
-      return remote.write(key, previous + content, uid, gid);
+      return remote.write(key, previous + content, uid, gid, 0o666 & ~umask, declaredSizeBytes);
     }
 
     // Handle special devices

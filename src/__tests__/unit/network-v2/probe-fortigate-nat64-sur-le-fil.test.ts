@@ -31,6 +31,11 @@
  * passe dans les deux etats car la commande etait deja inconnue (temoin de refus, borne par le cas qui
  * traduit).
  *
+ * Mesure sur la vraie FortiOS 7.6.2 (15/12) : une politique `nat64` ne prend `poolname` que si elle porte aussi des adresses IPv4
+ * (`srcaddr`/`dstaddr`) ; sans elles, `set poolname` est une erreur d'analyse. La politique de cette sonde n'avait que des adresses
+ * IPv6 : elle ecrivait une configuration que la boite refuse, et 6 cas sont tombes quand le simulateur s'est aligne sur ce refus
+ * sans lire `poolname` dans le cas ou la boite l'accepte. La politique porte maintenant `srcaddr all` et `dstaddr all`.
+ *
  * Avec src remis avant la correction, les 2 cas de traduction tombent ; 4 passent dans les deux etats :
  * le temoin (le serveur repond en IPv4 a un hote du segment) et les trois refus (sans nat64 dans la
  * politique, pool qui n'est pas un pool NAT64, politique qui refuse), que l'absence de traduction
@@ -65,7 +70,7 @@ const POOL = ['config firewall ippool', 'edit NAT64POOL', 'set type overload', '
 
 const policy = (extra: readonly string[]) => [
   'config firewall policy', 'edit 1', 'set name nat64', 'set srcintf port1', 'set dstintf wan1', 'set action accept',
-  'set srcaddr6 V6NET', 'set dstaddr6 NAT64NET', 'set service ALL', ...extra, 'next', 'end',
+  'set srcaddr all', 'set dstaddr all', 'set srcaddr6 V6NET', 'set dstaddr6 NAT64NET', 'set service ALL', ...extra, 'next', 'end',
 ];
 
 async function lab(config: readonly string[]) {

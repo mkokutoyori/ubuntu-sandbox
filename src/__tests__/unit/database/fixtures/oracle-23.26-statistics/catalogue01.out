@@ -1,0 +1,94 @@
+
+STATISTIC# NAME                                  CLASS    STAT_ID DISPLAY_NAME
+---------- -------------------------------- ---------- ---------- --------------------------------
+         2 logons cumulative                         1 2666645286 logons cumulative
+         3 logons current                            1 3080465522 logons current
+         6 user commits                              1  582481098 user commits
+         7 user rollbacks                            1 3671147913 user rollbacks
+         8 user calls                                1 2882015696 user calls
+         9 recursive calls                           1 2656001462 recursive calls
+        14 session logical reads                     1 3143187968 session logical reads
+        19 CPU used by this session                  1   24469293 CPU used by this session
+        22 DB time                                   1 3649082374 DB time
+       223 db block gets                             8 1480709069 db block gets
+       229 consistent gets                           8 4162191256 consistent gets
+       244 physical reads                            8 2263124246 physical blocks read
+       257 db block changes                          8  916801489 db block changes
+       347 redo entries                              2 3488821837 redo entries
+       348 redo size                                 2 1236385760 redo size
+       471 gc cr blocks received                    40 2877738702 gc cr blocks received
+       473 gc current blocks received               40  326482564 gc current blocks received
+       893 table scans (short tables)               64  345141973 table scans (short tables)
+       899 table scan rows gotten                   64 1400824662 table scan rows gotten
+      1437 parse count (total)                      64   63887964 parse count (total)
+      1438 parse count (hard)                       64  143509059 parse count (hard)
+      1442 execute count                            64 2453370665 execute count
+      1453 sorts (memory)                           64 2091983730 sorts (memory)
+      1454 sorts (disk)                             64 2533123502 sorts (disk)
+      1455 sorts (rows)                             64 3757672740 sorts (rows)
+
+25 rows selected.
+
+
+STATISTIC# NAME                                  CLASS    STAT_ID
+---------- -------------------------------- ---------- ----------
+         3 logons current                            1 3080465522
+         6 user commits                              1  582481098
+       471 gc cr blocks received                    40 2877738702
+      1455 sorts (rows)                             64 3757672740
+
+4 rows selected.
+
+
+    CON_ID   COUNT(*)
+---------- ----------
+         1          3
+
+1 row selected.
+
+
+    CON_ID   COUNT(*)
+---------- ----------
+         0          3
+
+1 row selected.
+
+
+  COUNT(*)
+----------
+         1
+
+1 row selected.
+
+ Name                                                              Null?    Type
+ ----------------------------------------------------------------- -------- --------------------------------------------
+ STATISTIC#                                                                 NUMBER
+ NAME                                                                       VARCHAR2(64)
+ CLASS                                                                      NUMBER
+ STAT_ID                                                                    NUMBER
+ DISPLAY_NAME                                                               VARCHAR2(64)
+ CON_ID                                                                     NUMBER
+
+ Name                                                              Null?    Type
+ ----------------------------------------------------------------- -------- --------------------------------------------
+ STATISTIC#                                                                 NUMBER
+ NAME                                                                       VARCHAR2(64)
+ CLASS                                                                      NUMBER
+ VALUE                                                                      NUMBER
+ STAT_ID                                                                    NUMBER
+ CON_ID                                                                     NUMBER
+
+ Name                                                              Null?    Type
+ ----------------------------------------------------------------- -------- --------------------------------------------
+ SID                                                                        NUMBER
+ STATISTIC#                                                                 NUMBER
+ VALUE                                                                      NUMBER
+ CON_ID                                                                     NUMBER
+
+ Name                                                              Null?    Type
+ ----------------------------------------------------------------- -------- --------------------------------------------
+ SID                                                                        NUMBER
+ STATISTIC#                                                                 NUMBER
+ VALUE                                                                      NUMBER
+ CON_ID                                                                     NUMBER
+

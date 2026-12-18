@@ -187,7 +187,7 @@ describe('Scenario 7 — Cisco ACL filtering of IPsec constituents', () => {
 
       const out = await clock.advanceUntilSettled(pc2.executeCommand('ping -c 4 192.168.1.10'));
       expect(out).toContain('4 received');
-      expect(out).toContain('0% packet loss');
+      expect(out).toMatch(/(?<![0-9])0% packet loss/);
 
       expect(await r1.executeCommand('show crypto isakmp sa')).toContain('QM_IDLE');
       expect(await r2.executeCommand('show crypto isakmp sa')).toContain('QM_IDLE');

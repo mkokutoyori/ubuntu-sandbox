@@ -663,33 +663,26 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
   }
 
   protected performImmediateReload(): string {
-    // Le tampon est en mémoire vive : il part avec le redémarrage, et
-    // `logging reload` décide de ce qui est journalisé pendant celui-ci.
-    this.attachLoggingToDevice(this.d());
-    this.logging.startReload();
-    this.adoptPendingConfigRegister(this.d());
-    this.d().powerOff();
-    this.d().powerOn();
-    this.logging.noteRestart();
-    this.reinitialiserSessionApresRedemarrage();
-    this.terminalMonitor = false;
-    this.cmdHistory = [];
-    this.aliases.reset();
-    this.debugConsole.length = 0;
-    (this.d() as unknown as { getDebugService?: () => { disableAll?: () => void } }).getDebugService?.().disableAll?.();
+    this.rebootDevice(this.d());
     return 'Proceed with reload? [confirm]\nReload requested.\nSystem restarting...';
   }
 
   protected performScheduledReload(device: TDevice): void {
+    this.rebootDevice(device);
+  }
+
+  private rebootDevice(device: TDevice): void {
     this.attachLoggingToDevice(device);
     this.logging.startReload();
+    this.logging.holdUntilBoot();
     this.adoptPendingConfigRegister(device);
     device.powerOff();
     device.powerOn();
-    this.logging.noteRestart();
+    this.logging.completeBoot(this.loadStartupConfigAtBoot(device));
     this.reinitialiserSessionApresRedemarrage();
     this.terminalMonitor = false;
     this.cmdHistory = [];
+    this.aliases.reset();
     this.debugConsole.length = 0;
     (device as unknown as { getDebugService?: () => { disableAll?: () => void } }).getDebugService?.().disableAll?.();
   }
@@ -8210,8 +8203,31 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
 
   protected configSessionLabel = 'console';
 
+  private loadingStartupConfig = false;
+
+  beginStartup(device: TDevice): void {
+    this.attachLoggingToDevice(device);
+    this.logging.holdUntilBoot();
+  }
+
+  async loadStartupConfig(device: TDevice, load?: () => Promise<void>): Promise<void> {
+    this.beginStartup(device);
+    this.loadingStartupConfig = true;
+    try {
+      if (load) await load();
+    } finally {
+      this.loadingStartupConfig = false;
+      this.logging.completeBoot(load !== undefined);
+      this.reinitialiserSessionApresRedemarrage();
+    }
+  }
+
+  protected loadStartupConfigAtBoot(_device: TDevice): boolean {
+    return false;
+  }
+
   protected announceConfigExit(wasConfig: boolean): void {
-    if (!wasConfig || this.isConfigMode()) return;
+    if (!wasConfig || this.isConfigMode() || this.loadingStartupConfig) return;
     const device = this.configExitLogTarget as {
       _loggingConfig?: LoggingConfig;
       getLoggingConfig?: () => LoggingConfig | undefined;

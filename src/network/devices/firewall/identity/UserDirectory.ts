@@ -172,6 +172,12 @@ export class UserDirectory {
     return secondFactorCode !== undefined && this.verifySecondFactor(user, secondFactorCode);
   }
 
+  mschapSecretOf(user: string): string | undefined {
+    const declared = this.users.get(user);
+    if (declared === undefined || !declared.enabled || declared.type !== 'password') return undefined;
+    return this.credentials.get(user)?.secret;
+  }
+
   passwordMatches(user: string, password: string): boolean {
     const declared = this.users.get(user);
     return declared !== undefined && declared.enabled && declared.type === 'password' && this.credentials.authenticate(user, password);

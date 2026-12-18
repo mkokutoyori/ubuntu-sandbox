@@ -5,6 +5,7 @@ import { type JournalFileInfo, type VacuumResult, type VacuumSpec } from './Jour
 import { type JournalRecord } from './JournalRecord';
 import { concat, formatBytes, utf8 } from './JournalText';
 import type { SealKey } from './seal/SealChain';
+import type { ForwardedMessage } from './JournalForwarders';
 
 export interface JournaldPlatform {
   nowUsec(): number;
@@ -20,6 +21,11 @@ export interface JournaldPlatform {
   filesChanged?(): void;
   sealingKey?(): SealKey | null;
   schedule?(delayMs: number, callback: () => void): () => void;
+  syslogTimestamp?(seconds: number): string;
+  forwardSyslog?(datagram: Uint8Array, ucred: Ucred | null, realtimeUsec: number): void;
+  forwardKmsg?(message: ForwardedMessage): void;
+  forwardConsole?(message: ForwardedMessage): void;
+  forwardWall?(message: ForwardedMessage, realtimeUsec: number): void;
 }
 
 export interface KernelMessage {
@@ -67,6 +73,11 @@ export class LinuxJournald {
       write: (items, priority, target) => this.store(items, priority, target),
       monotonicUsec: () => Math.max(1, platform.nowUsec() - platform.bootUsec()),
       availableBytes: () => this.storage.availableBytes(),
+      forwardSyslog: (priority, identifier, message, ucred, tvUsec) => this.forwardSyslog(priority, identifier, message, ucred, tvUsec),
+      forwardRawSyslog: (_priority, raw, ucred) => platform.forwardSyslog?.(raw, ucred, this.realtimeNow()),
+      forwardKmsg: (priority, identifier, message, ucred) => platform.forwardKmsg?.(this.forwarded(priority, identifier, message, ucred)),
+      forwardConsole: (priority, identifier, message, ucred) => platform.forwardConsole?.(this.forwarded(priority, identifier, message, ucred)),
+      forwardWall: (priority, identifier, message, ucred) => platform.forwardWall?.(this.forwarded(priority, identifier, message, ucred), this.realtimeNow()),
     };
     this.server = new JournaldServer(host, structuredClone(settings));
     this.server.selfContext = null;
@@ -89,9 +100,42 @@ export class LinuxJournald {
     this.storage.reconfigure();
   }
 
+  private realtimeNow(): number {
+    return Math.floor(this.stamp !== null ? this.stamp.realtimeUsec : this.platform.nowUsec());
+  }
+
+  private identifierOf(identifier: string | Uint8Array | null, ucred: Ucred | null): string | null {
+    if (identifier !== null) return typeof identifier === 'string' ? identifier : new TextDecoder().decode(identifier);
+    return ucred === null ? null : this.platform.probe(ucred.pid)?.comm ?? null;
+  }
+
+  private forwardSyslog(priority: number, identifier: string | Uint8Array | null, message: Uint8Array, ucred: Ucred | null, tvUsec: number | null): void {
+    if (this.platform.forwardSyslog === undefined || this.platform.syslogTimestamp === undefined) return;
+    const realtime = tvUsec !== null ? Math.floor(tvUsec) : this.realtimeNow();
+    const ident = this.identifierOf(identifier, ucred);
+    const origin = ucred !== null ? `${ident ?? ''}[${ucred.pid}]: ` : ident !== null ? `${ident}: ` : '';
+    const header = utf8(`<${priority}>${this.platform.syslogTimestamp(Math.floor(realtime / 1_000_000))} ${origin}`);
+    this.platform.forwardSyslog(concat(header, message), ucred, realtime);
+  }
+
+  private forwarded(priority: number, identifier: string | Uint8Array | null, message: Uint8Array, ucred: Ucred | null): ForwardedMessage {
+    return {
+      priority: priority & 7,
+      facility: priority >> 3,
+      identifier: this.identifierOf(identifier, ucred) ?? '',
+      pid: ucred?.pid ?? 0,
+      message: new TextDecoder().decode(message),
+      monotonicUsec: this.monotonicAt(this.realtimeNow()),
+    };
+  }
+
+  monotonicAt(realtimeUsec: number): number {
+    return Math.max(0, realtimeUsec - Math.floor(this.platform.bootUsec()));
+  }
+
   private store(items: Uint8Array[], priority: number, target: WriteTarget): void {
-    const realtime = Math.floor(this.stamp !== null ? this.stamp.realtimeUsec : this.platform.nowUsec());
-    const monotonic = Math.max(0, realtime - Math.floor(this.platform.bootUsec()));
+    const realtime = this.realtimeNow();
+    const monotonic = this.monotonicAt(realtime);
     const stored = target.stored ? this.storage.write(items, priority, target.uid, realtime, monotonic, this.bootId) : null;
     const record = stored ?? buildRecord(distinctPayloads(items), realtime, monotonic, this.unstoredSequence++, this.storage.seqnumId, this.bootId);
     for (const listener of [...this.listeners]) listener(record);
@@ -144,11 +188,11 @@ export class LinuxJournald {
   }
 
   deliverSyslog(bytes: Uint8Array, ucred: Ucred | null, label: Uint8Array | null = null, tvUsec: number | null = null): void {
-    this.server.processSyslog(bytes, ucred, tvUsec ?? this.platform.nowUsec(), label);
+    this.server.processSyslog(bytes, ucred, Math.floor(tvUsec ?? this.platform.nowUsec()), label);
   }
 
   deliverNative(bytes: Uint8Array, ucred: Ucred | null, label: Uint8Array | null = null, tvUsec: number | null = null): void {
-    this.server.processNative(bytes, ucred, tvUsec ?? this.platform.nowUsec(), label);
+    this.server.processNative(bytes, ucred, Math.floor(tvUsec ?? this.platform.nowUsec()), label);
   }
 
   openStdoutStream(ucred: Ucred, label: Uint8Array | null = null): StdoutStream {
@@ -170,6 +214,10 @@ export class LinuxJournald {
 
   records(): readonly JournalRecord[] {
     return this.storage.records();
+  }
+
+  nextSeqnum(): number {
+    return this.storage.nextSeqnum();
   }
 
   fileInfos(): JournalFileInfo[] {

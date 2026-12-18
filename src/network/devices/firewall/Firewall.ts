@@ -28,6 +28,8 @@ import type {
 import type { AggregateSpec } from './l2/AggregateSpec';
 import { buildUdpOverIpv4, type UdpSendRequest } from '../../layers/transport/UdpEgress';
 import { Port } from '../../hardware/Port';
+import { VlanSubInterfaceTable, type VlanSubInterface } from '../../layers/link/vlan/VlanSubInterfaces';
+import { isPriorityTagged } from '../../layers/link/vlan/VlanTag';
 import { selectBundleMember } from '@/network/lacp/loadBalance';
 import { aggregateAlgorithmToLoadBalance } from './l2/AggregateSpec';
 import {
@@ -189,7 +191,7 @@ import { SslDeepInspection } from './inspection/SslDeepInspection';
 import { ClearHttpProxy } from './inspection/ClearHttpProxy';
 import { SslOffload, type SslOffloadMode } from './inspection/SslOffload';
 import { ModeCfgPool } from './vpn/ModeCfgPool';
-import type { IkeConfigReply, IkeConfigRequest } from '../../ipsec/IPSecTypes';
+import type { CryptoMapEntry, IkeConfigReply, IkeConfigRequest } from '../../ipsec/IPSecTypes';
 import type { NtpAgent } from '../../ntp/NtpAgent';
 import { FirewallPing, hostAddressOf, isPingRefusal, type FirewallPingEgress } from './diag/FirewallPing';
 import type { TracedRoute } from './diag/FirewallTraceroute';
@@ -198,7 +200,7 @@ import { Logger } from '../../core/Logger';
 import { Nat64Prefix } from '@/network/nat/nat64/Nat64Prefix';
 import { FirewallNat64 } from './nat/FirewallNat64';
 import { PingOptions } from './diag/PingOptions';
-import { AdminSessionTable } from './mgmt/AdminSessionTable';
+import { AdminSessionTable, type AdminTransport } from './mgmt/AdminSessionTable';
 import { FortiGuardDatabases } from './mgmt/FortiGuardDatabases';
 import { FirewallTraceroute6 } from './diag/FirewallTraceroute6';
 import { ConsoleSettings } from './mgmt/ConsoleSettings';
@@ -226,7 +228,7 @@ import type {
 } from './sdwan/SdwanTable';
 import type { SslVpnPortal, SslVpnSettings } from './vpn/SslVpnPortal';
 import type { IPSecEngine } from '../../ipsec/IPSecEngine';
-import { bringUpTunnel, programIpsecEngine } from './vpn/IpsecProgramming';
+import { bringUpTunnel, cryptoEntryFor, programIpsecEngine } from './vpn/IpsecProgramming';
 import { RouterHostsTable } from '../router/dns/RouterHostsTable';
 import type { VdomServices } from './pipeline/stages/coreStages';
 import { ScheduleStore, type ScheduleObject } from './model/ScheduleObject';
@@ -315,6 +317,8 @@ const REPLAY_REFUSAL = /Command fail|Unknown action|parse error|^% ?Invalid|Inva
 const HA_HEARTBEAT_UNIT_MS = 100;
 
 const SINGLE_VDOM_LEGACY_BLOCKS: readonly string[] = ['config vdom', 'config system vdom-property'];
+
+const MAX_SDWAN_CATCH_UP_ROUNDS = 12;
 
 export class Firewall extends Equipment {
   private readonly logDisk = new LogDisk();
@@ -743,6 +747,7 @@ export class Firewall extends Equipment {
         const tunnels = this.getVdom(vdom).tunnels;
         for (const tunnel of tunnels.all()) {
           if (tunnel.remoteGateway === event.payload.peerIp) tunnels.markDown(tunnel.name, null);
+          else if (tunnel.type === 'dynamic') this.releaseDialupPeer(vdom, tunnel.name, event.payload.peerIp);
         }
       }
     });
@@ -1318,7 +1323,7 @@ export class Firewall extends Equipment {
   }
 
   private announceTakeover(transition: HaTransition): void {
-    if (transition.kind !== 'takeover') return;
+    if (transition.kind !== 'takeover' && transition.kind !== 'elected') return;
 
     const { gratuitousArps, gratuitousArpIntervalSec, heartbeatDevices } = this.haConfiguration;
     const heartbeat = new Set(heartbeatDevices.map(device => device.iface));
@@ -1338,6 +1343,7 @@ export class Firewall extends Equipment {
   private raiseHaTrap(transition: HaTransition): void {
     const snmp = this.snmpService;
     if (!snmp) return;
+    if (transition.kind === 'elected') return;
     if (transition.kind === 'takeover') {
       snmp.raise({ kind: 'ha-switch' });
       return;
@@ -1603,6 +1609,7 @@ export class Firewall extends Equipment {
     for (const member of c.members) this.sdwanRates.baseline(member.iface);
     this.publishSdwanZones();
     this.refreshSdwanRoutes();
+    this.sdwanProbedAt = this.sdwan.probingPeriod() === undefined ? undefined : this.now();
     return undefined;
   }
 
@@ -1635,6 +1642,22 @@ export class Firewall extends Equipment {
 
   getSdwanTable(): SdwanTable { return this.sdwan.getTable(); }
   runSdwanHealthChecks(): Promise<void> { return this.sdwan.runHealthChecks(); }
+
+  private sdwanProbedAt: number | undefined;
+
+  sdwanProbingDue(): boolean {
+    const period = this.sdwan.probingPeriod();
+    return period !== undefined && this.sdwanProbedAt !== undefined && this.now() - this.sdwanProbedAt >= period;
+  }
+
+  async catchUpSdwanProbing(): Promise<void> {
+    const period = this.sdwan.probingPeriod();
+    if (period === undefined || this.sdwanProbedAt === undefined) return;
+    const now = this.now();
+    const rounds = Math.min(MAX_SDWAN_CATCH_UP_ROUNDS, Math.floor((now - this.sdwanProbedAt) / period));
+    this.sdwanProbedAt = now;
+    for (let round = 0; round < rounds; round++) await this.sdwan.runHealthChecks();
+  }
 
   private readonly bfdStaticRoutes = new Map<string, DeclaredStaticRoute>();
   private readonly bfdDownGateways = new Set<string>();
@@ -1747,10 +1770,12 @@ export class Firewall extends Equipment {
     const vdom = this.getVdom(v);
     programIpsecEngine(this.ipsec, vdom.tunnels, vdom.certificates, this.services.now, {
       groupMembers: (name) => vdom.users.getGroup(name)?.members ?? [],
+      mschapSecretOf: (user) => vdom.users.mschapSecretOf(user),
+      serverName: () => this.getHostname(),
       pkiPeers: vdom.pkiPeers,
       ocsp: { policy: vdom.ocsp, deps: { tcpStack: () => this.tcp, now: this.services.now } },
     });
-    this.ipsec.setConfigMethod((peer, request) => this.answerConfigMethod(peer, request));
+    this.ipsec.setConfigMethod((peer, request, negotiated) => this.answerConfigMethod(peer, request, negotiated));
   }
 
   getPkiPeers(v?: string): PkiPeerStore { return this.getVdom(v).pkiPeers; }
@@ -1781,26 +1806,42 @@ export class Firewall extends Equipment {
   getModeCfgPool(): ModeCfgPool { return this.modeCfg; }
 
   private answerConfigMethod(
-    peer: string, request: IkeConfigRequest,
+    peer: string, request: IkeConfigRequest, negotiated?: CryptoMapEntry | null,
   ): IkeConfigReply | string | undefined {
-    if (!request.wantAddress) return undefined;
+    const selected = negotiated ? this.tunnelNegotiatedBy(negotiated) : undefined;
+    if (!request.wantAddress) {
+      const xauth = request.identity === undefined ? undefined
+        : selected === undefined ? this.xauthTunnelFor(peer)
+          : selected.tunnel.authUserGroup === undefined ? undefined : selected;
+      if (xauth === undefined) return undefined;
+      return this.xauthAdmits(xauth.tunnel, xauth.vdom, request) ? undefined : 'AUTHENTICATION_FAILED';
+    }
 
-    const owned = this.modeCfgTunnelFor(peer);
+    const owned = selected === undefined ? this.modeCfgTunnelFor(peer)
+      : this.modeCfg.configuredFor(selected.tunnel) ? selected : undefined;
     if (!owned) return 'IPv4 pool is not configured';
     const { tunnel, vdom } = owned;
 
-    if (tunnel.authUserGroup !== undefined) {
-      const directory = this.getUserDirectory(vdom);
-      const user = request.identity ?? '';
-      const admitted = user.length > 0
-        && directory.authenticateLocal(user, request.credential ?? '')
-        && directory.groupsOf(user).includes(tunnel.authUserGroup);
-      if (!admitted) return 'AUTHENTICATION_FAILED';
-    }
+    if (tunnel.authUserGroup !== undefined && !this.xauthAdmits(tunnel, vdom, request)) return 'AUTHENTICATION_FAILED';
 
     const assignment = this.modeCfg.assign(tunnel, peer, request.identity);
     if (assignment === undefined) return 'IPv4 pool is not configured';
     if (assignment === 'exhausted') return 'IPv4 address pool is exhausted';
+
+    const clientRoutes = this.getVdom(vdom).routes;
+    clientRoutes.removeStatic(assignment.address, '255.255.255.255');
+    clientRoutes.addStatic(assignment.address, '255.255.255.255', undefined, {
+      iface: tunnel.name, id: `modecfg-client:${tunnel.name}:${assignment.address}`,
+    });
+    this.getVdom(vdom).tunnels.markUp(tunnel.name);
+    if (tunnel.authUserGroup !== undefined && request.identity !== undefined) {
+      const directory = this.getUserDirectory(vdom);
+      const groups = directory.groupsOf(request.identity);
+      this.getVdom(vdom).identities.bind({
+        address: assignment.address, user: request.identity, source: 'local', groups,
+        groupIds: directory.groupIdsOf(groups), timeoutSec: tunnel.keyLifeSeconds,
+      });
+    }
 
     return {
       address: assignment.address,
@@ -1808,6 +1849,49 @@ export class Firewall extends Equipment {
       splitInclude: this.splitSubnetsOf(vdom, assignment.splitInclude),
       dnsServers: assignment.dnsServers,
     };
+  }
+
+  private xauthAdmits(tunnel: Phase1Tunnel, vdom: string, request: IkeConfigRequest): boolean {
+    if (tunnel.authUserGroup === undefined) return false;
+    const directory = this.getUserDirectory(vdom);
+    const user = request.identity ?? '';
+    const authenticated = request.authenticatedBy === 'eap'
+      ? tunnel.eap === true
+      : directory.authenticateLocal(user, request.credential ?? '');
+    return user.length > 0 && authenticated && directory.groupsOf(user).includes(tunnel.authUserGroup);
+  }
+
+  private xauthTunnelFor(peer: string): { tunnel: Phase1Tunnel; vdom: string } | undefined {
+    let fallback: { tunnel: Phase1Tunnel; vdom: string } | undefined;
+    for (const vdom of this.vdoms.names()) {
+      for (const tunnel of this.getVdom(vdom).tunnels.all()) {
+        if (tunnel.authUserGroup === undefined) continue;
+        if (tunnel.remoteGateway === peer) return { tunnel, vdom };
+        if (tunnel.type === 'dynamic') fallback ??= { tunnel, vdom };
+      }
+    }
+    return fallback;
+  }
+
+  private releaseDialupPeer(vdom: string, tunnel: string, peer: string): void {
+    const held = this.modeCfg.assignmentOf(tunnel, peer);
+    if (held === undefined) return;
+    this.modeCfg.release(tunnel, peer);
+    const context = this.getVdom(vdom);
+    context.routes.removeStatic(held.address, '255.255.255.255');
+    context.identities.release(held.address);
+    if (this.modeCfg.assignmentsOf(tunnel).length > 0) return;
+    context.tunnels.markDown(tunnel, null);
+    context.tunnels.markGateway(tunnel, false);
+  }
+
+  private tunnelNegotiatedBy(entry: CryptoMapEntry): { tunnel: Phase1Tunnel; vdom: string } | undefined {
+    for (const vdom of this.vdoms.names()) {
+      for (const tunnel of this.getVdom(vdom).tunnels.all()) {
+        if (cryptoEntryFor(this.ipsec, tunnel.name) === entry) return { tunnel, vdom };
+      }
+    }
+    return undefined;
   }
 
   private modeCfgTunnelFor(peer: string): { tunnel: Phase1Tunnel; vdom: string } | undefined {
@@ -2279,6 +2363,10 @@ export class Firewall extends Equipment {
 
   getRunningConfig(): string { return this.managementRunningConfig(); }
 
+  protected replayLine(line: string): Promise<string> {
+    return this.executeCommand(line);
+  }
+
   async replayConfig(text: string): Promise<ReplayRejection[]> {
     const rejected: ReplayRejection[] = [];
     let skippedDepth = 0;
@@ -2294,7 +2382,7 @@ export class Firewall extends Equipment {
         skippedDepth = 1;
         continue;
       }
-      const reply = await this.executeCommand(trimmed);
+      const reply = await this.replayLine(trimmed);
       if (REPLAY_REFUSAL.test(reply)) rejected.push({ line: trimmed, reply: reply.split('\n')[0] });
     }
     return rejected;
@@ -3066,8 +3154,43 @@ export class Firewall extends Equipment {
     this.ports.delete(name);
   }
 
+  private readonly vlanInterfaces = new VlanSubInterfaceTable();
+
+  getVlanInterface(name: string): VlanSubInterface | undefined {
+    return this.vlanInterfaces.get(name);
+  }
+
+  declareVlanInterface(name: string, parent: string, vid: number): void {
+    const known = this.vlanInterfaces.get(name);
+    if (known?.parent === parent && known.vid === vid) return;
+    const parentPort = this.getPort(parent);
+    const nic = this.getPort(name) ?? this.createVlanPort(name, parentPort);
+    this.vlanInterfaces.register(name, parent, vid);
+    nic.setUp(parentPort?.isOperationallyUp() ?? false);
+    parentPort?.onLinkChange((state) => {
+      if (this.vlanInterfaces.get(name)?.parent === parent) nic.setUp(state === 'up');
+    });
+    this.interfaces.reproject(name);
+  }
+
+  private createVlanPort(name: string, parentPort: Port | undefined): Port {
+    const nic = new Port(name, 'ethernet',
+      parentPort ? new MACAddress(parentPort.getMAC().toString()) : undefined,
+      { carrierless: true });
+    this.addPort(nic);
+    return nic;
+  }
+
+  removeVlanInterface(name: string): boolean {
+    if (!this.vlanInterfaces.unregister(name)) return false;
+    this.interfaces.remove(name);
+    this.vdoms.releaseInterface(name);
+    this.ports.delete(name);
+    return true;
+  }
+
   isPhysicalPort(name: string): boolean {
-    return this.getPort(name) !== undefined && !this.aggregates.has(name);
+    return this.getPort(name) !== undefined && !this.aggregates.has(name) && !this.vlanInterfaces.has(name);
   }
 
   aggregateOwning(member: string): string | null {
@@ -3161,6 +3284,11 @@ export class Firewall extends Equipment {
   }
 
   protected handleFrame(portName: string, frame: EthernetFrame): void {
+    const claimed = this.vlanInterfaces.ingress(this.aggregateIngressPort(portName) ?? portName, frame);
+    if (claimed !== undefined) {
+      this.getPort(claimed.iface)?.receiveFrame(claimed.frame);
+      return;
+    }
     this.load.recordPacket('kernel');
     this.load.recordBytes('in', frameBytes(frame));
     this.capture.record({
@@ -3185,6 +3313,7 @@ export class Firewall extends Equipment {
       this.getLldpAgent().handleFrame(portName, frame);
       return;
     }
+    if (frame.dot1q !== undefined && !isPriorityTagged(frame.dot1q) && !this.isTransparentOn(portName)) return;
     const logical = this.aggregateIngressPort(portName);
     if (logical !== undefined
       && frame.srcMAC.equals(this.getPort(portName)?.getMAC() ?? frame.dstMAC)) return;
@@ -3206,6 +3335,12 @@ export class Firewall extends Equipment {
   }
 
   sendFrame(portName: string, frame: EthernetFrame): boolean {
+    const tagged = this.vlanInterfaces.egress(portName, frame);
+    if (tagged !== undefined) {
+      const sent = this.sendFrame(tagged.parent, tagged.frame);
+      if (sent) this.getPort(portName)?.recordOutboundFrame(frame);
+      return sent;
+    }
     if (this.subordinateIsSilentOn(portName) && !this.secondarySpeaksLacpOn(portName, frame)) {
       return false;
     }
@@ -3329,8 +3464,12 @@ export class Firewall extends Equipment {
   }
 
   private acceptsAtLinkLayer(portName: string, frame: EthernetFrame): boolean {
-    if (this.vdoms.contextOfInterface(portName).settings.opmode === 'transparent') return true;
+    if (this.isTransparentOn(portName)) return true;
     return this.getLinkLayer().deliver(portName, frame) !== null;
+  }
+
+  private isTransparentOn(portName: string): boolean {
+    return this.vdoms.contextOfInterface(portName).settings.opmode === 'transparent';
   }
 
   private lookupMac(destination: MACAddress, ingress: string): string | undefined {
@@ -3490,14 +3629,22 @@ export class Firewall extends Equipment {
     this.revisions.record({ admin, firmware: `v${this.profile.defaultVersion}`, comment, text });
   }
 
-  onAdminLogout(admin: string): void {
-    const closing = this.adminSessions.list().filter(s => s.username === admin).pop();
+  onConsoleLogin(admin: string): void {
+    this.adminSessions.open({
+      username: admin, type: 'CLI', transport: 'console', remote: { ip: '', port: 0 },
+      vdom: this.getAccessMatrix().getAdmin(admin)?.vdoms[0] ?? this.managementVdom(),
+    });
+  }
+
+  onAdminLogout(admin: string, transport?: AdminTransport): void {
+    const closing = this.adminSessions.list()
+      .filter(s => s.username === admin && (transport === undefined || s.transport === transport)).pop();
     if (closing) {
       this.logAdminAccess('logout', {
         username: admin, transport: closing.transport, local: closing.local, remote: closing.remote,
       });
+      this.adminSessions.close(closing.index);
     }
-    this.adminSessions.closeNewestOf(admin);
     if (!this.revisionOnLogout) return;
     const text = this.configSnapshot?.();
     if (text === undefined) return;
@@ -4019,7 +4166,7 @@ export class Firewall extends Equipment {
 
   private forwardThroughTunnel(tunnelName: string, packet: IPv4Packet): void {
     const vdom = this.vdoms.contextOfInterface(tunnelName);
-    const legs = sealedLegs(this.ipsec, vdom.tunnels, vdom.routes, tunnelName, packet);
+    const legs = sealedLegs(this.ipsec, vdom.tunnels, vdom.routes, tunnelName, packet, (tunnel, address) => this.modeCfg.peerHolding(tunnel, address));
     const tooBig = this.ipsec.lastEncapICMP;
     if (legs.length === 0 && tooBig !== null) {
       this.ipsec.lastEncapICMP = null;

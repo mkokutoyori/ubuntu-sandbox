@@ -76,7 +76,7 @@ describe('lab « My Network » — expérience 3 : débrancher puis rebrancher l
       (lab.devices[name] as unknown as { executeCommand(c: string): Promise<string> }).executeCommand(cmd);
 
     expect(await exec('PC1', `ping -n 2 ${LAB.lan2.server1}`)).toMatch(/TTL=/);
-    expect(await exec('Server1', `ping -c 2 ${LAB.lan1.pc1}`)).toMatch(/0% packet loss/);
+    expect(await exec('Server1', `ping -c 2 ${LAB.lan1.pc1}`)).toMatch(/(?<![0-9])0% packet loss/);
     expect(await exec('Router1', 'show ip route')).toMatch(/O IA\s+192\.168\.40\.0/);
     expect(await exec('Router4', 'show ip route')).toMatch(/O IA\s+192\.168\.10\.0/);
     for (const r of ROUTERS) {

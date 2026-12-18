@@ -638,3 +638,108 @@ celui de la diffusion vers deux collecteurs, que j'avais annoncé comme
 neutre et qui ne l'est pas. Le sixième — « rien ne part si aucun
 collecteur n'est déclaré » — passe des deux côtés et garde le correctif
 au lieu de mesurer le défaut.
+
+## 6. Ce que le fil porte vraiment, et l'état d'où part une transition
+
+### 6.1 Le datagramme : compteur, origine, puis la ligne du tampon
+
+Mesuré en préparant le livre « Syslog, de zéro à héros » : le collecteur
+rsyslog lisait `Dec 17 13:17:57 R1-PROD %SYS-5-CONFIG_I: …`, un en-tête
+RFC 3164 complet qu'IOS n'écrit pas. Ce que le routeur envoie est le
+`<PRI>`, puis le compteur syslog, puis l'identifiant d'origine s'il est
+configuré, puis la ligne du tampon telle quelle, horodatage compris :
+
+```
+<189>12: *Dec 17 13:17:57.507: %SYS-5-CONFIG_I: Configured from console by console
+<189>13: R1-PROD: *Dec 17 13:18:02.114: %SYS-5-CONFIG_I: Configured from console by console
+```
+
+Sources : la référence de commandes de l'Embedded Syslog Manager
+(`official_docs/cisco/ios-management`) — `logging message-counter
+syslog` est « a counter of current lines of syslog messages sent. This
+counter is enabled by default », et son *usage* est « to exclude the
+syslog counter from a syslog message » ; `logging origin-id` est « added
+to the beginning of all syslog messages sent to remote hosts », jamais
+aux destinations locales —, le gabarit Cisco de syslog-ng
+(`scl/cisco/plugin.conf` : `<pri>(sequence: )?(origin: )?(timestamp?
+timezone?: )?%msg`, avec ses échantillons de captures), et une capture
+publiée sur la communauté Cisco où le collecteur affiche
+`172.22.1.1 78: 000096: Feb 16 17:01:05: %SYS-5-CONFIG_I` (78 est le
+compteur syslog, 000096 le numéro de `service sequence-numbers`).
+
+Trois défauts empilés, tous fermés :
+
+- `logging origin-id` était **stocké, rendu dans `show running-config`
+  et jamais évalué** (règle 6). `hostname`, `ip`, `ipv6` et `string`
+  préfixent désormais chaque datagramme ; `ip` prend l'adresse source du
+  datagramme (celle de `logging source-interface` quand elle est posée).
+- le relais vers les hôtes était **conditionné au tampon** : la
+  publication de `device.syslog.entry` n'avait lieu que si le message
+  entrait dans `logging buffered`. `logging buffered warnings` coupait
+  donc le collecteur des messages de sévérité 5, alors que seul
+  `logging trap` gouverne le relais (§5.4).
+- le discriminateur de `logging host … discriminator NOM` comptait ses
+  rejets (`droppedByMd`) sans **retenir** le message : le collecteur
+  recevait quand même ce que `show logging` disait filtré. La liste des
+  hôtes refusés voyage avec l'entrée (`discardedFor`) et l'agent la
+  respecte ; un serveur déclaré directement sur l'agent, hors de
+  `logging host`, n'est pas concerné.
+
+`logging message-counter syslog` est activé par défaut, comme le dit la
+référence, et `compteCeMessage` (la table de `show logging count`) ne
+regarde plus que `log` et `debug` : le compteur `syslog` numérote les
+lignes envoyées, il ne choisit pas ce que la table compte.
+
+### 6.2 Une transition part de l'état où était l'interface
+
+Mesuré dans le même laboratoire :
+
+- `no shutdown` sur `Loopback0` journalisait « changed state to down » :
+  le port d'une loopback n'était pas `carrierless`, il ne montait jamais.
+- une SVI de Catalyst était nommée `Vlanif1` (le nom VRP) et son
+  `shutdown` journalisé comme une perte de porteuse (`%LINK-3-UPDOWN`
+  down) au lieu de `%LINK-5-CHANGED … administratively down`.
+- un port sans câble écrivait un `%LINEPROTO` « down » au `no shutdown`
+  puis encore au `shutdown`, alors que son protocole de ligne n'avait
+  jamais été up.
+- un port de commutateur câblé à un port de routeur encore fermé
+  journalisait « changed state to up » : `_notifyLinkUp` propageait la
+  montée sans regarder la porteuse.
+
+`Port` retient désormais l'état qu'il a annoncé (`up`, `down`,
+`admin-down`) et le joint à `port.link.up` / `port.link.down`
+(`previousState`) ; `LoggingConfig` n'écrit une transition que depuis
+l'état d'où elle part, et `%LINEPROTO` ne suit qu'un protocole de ligne
+qui était up ou qui le devient. C'est le comportement des captures
+d'IOS : `shutdown` sur un port non câblé n'écrit que
+`%LINK-5-CHANGED`.
+
+Ce qui n'est pas fait : la ligne qu'IOS écrit à la **création** d'une
+loopback (`%LINEPROTO-5-UPDOWN … Loopback0, changed state to up`) n'est
+pas reproduite, faute d'une capture qui la date par rapport à la
+commande `interface` ; c'est noté dans `TODO.md`.
+
+### 6.3 Quatre tests encodaient l'ancien comportement
+
+- `tuto-debugging-logging-cisco` (exemple 1) et `probe-debug-02-collecte`
+  (scénario 14) faisaient battre une interface **sans câble** et
+  attendaient un `%LINEPROTO` down ou un « changed state to up » qu'IOS
+  n'écrit pas dans ce cas : l'interface est maintenant câblée à un PC,
+  comme dans un vrai labo.
+- `tuto-syslog-conformite` et `rsyslog-recepteur-reel` attendaient le
+  nom d'hôte du routeur dans la ligne du collecteur sans
+  `logging origin-id` : IOS ne l'envoie pas, rsyslog écrit alors
+  l'adresse source. Les deux tests posent maintenant
+  `logging origin-id hostname`.
+- `logging-enhancements` ajoutait un serveur directement sur l'agent :
+  il reste servi, d'où une liste d'exclusion plutôt qu'une liste
+  d'inclusion.
+
+### 6.4 Vérification
+
+`probe-ios-syslog-wire.test.ts` (9 cas, un vrai collecteur rsyslog) :
+8 tombent sans le correctif, le neuvième (la ligne du tampon reste sans
+compteur ni origine) passe des deux côtés. `probe-ios-link-messages.test.ts`
+(7 cas, en conditions de production) : 6 tombent, le septième (les deux
+bouts annoncent up une fois le port du routeur ouvert) passe des deux
+côtés.

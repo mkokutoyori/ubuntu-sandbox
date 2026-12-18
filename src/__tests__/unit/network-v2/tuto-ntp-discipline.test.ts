@@ -279,8 +279,10 @@ describe('§5.4 — `chronyc makestep` force le saut', () => {
     converge(clock);
 
     srv._stepSystemClock(600_000);
-    converge(clock, 130_000);
+    converge(clock, 330_000);
     const gap = () => Math.abs(pc.getSystemClockMs() - srv.getSystemClockMs());
+    expect(await pc.executeCommand('chronyc sources')).toContain('^* 10.0.3.1');
+    expect(await pc.executeCommand('chronyc tracking')).toMatch(/System time\s+: 5\d\d\.\d+ seconds slow of NTP time/);
     expect(gap()).toBeGreaterThan(500_000);
 
     expect(await pc.executeCommand('sudo chronyc makestep')).toBe('200 OK');

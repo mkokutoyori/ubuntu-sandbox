@@ -24,8 +24,8 @@ export interface BtmpRecord {
 }
 
 const UTMP_PATH = '/var/run/utmp';
-const WTMP_PATH = '/var/log/wtmp';
-const BTMP_PATH = '/var/log/btmp';
+export const WTMP_PATH = '/var/log/wtmp';
+export const BTMP_PATH = '/var/log/btmp';
 const BOOT_ID = '~~';
 const UTMP_GID = 43;
 const RUNLEVEL_MULTIUSER = ('N'.charCodeAt(0) << 8) | '5'.charCodeAt(0);

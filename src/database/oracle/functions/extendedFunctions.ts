@@ -152,7 +152,93 @@ function jsonMergePatch(target: JsonValue, patch: JsonValue): JsonValue {
   return base;
 }
 
+type JsonText = { kind: 'object'; members: Array<[string, JsonText]> } | { kind: 'array'; items: JsonText[] } | { kind: 'scalar'; text: string };
+
+function jsonTextTree(text: string): JsonText {
+  let at = 0;
+  const skip = (): void => { while (at < text.length && /\s/.test(text[at])) at++; };
+  const stringToken = (): string => {
+    const start = at;
+    at++;
+    while (text[at] !== '"') at += text[at] === '\\' ? 2 : 1;
+    at++;
+    return text.slice(start, at);
+  };
+  const value = (): JsonText => {
+    skip();
+    if (text[at] === '{') {
+      at++;
+      const members: Array<[string, JsonText]> = [];
+      skip();
+      if (text[at] === '}') { at++; return { kind: 'object', members }; }
+      for (;;) {
+        skip();
+        const key = stringToken();
+        skip();
+        at++;
+        members.push([key, value()]);
+        skip();
+        if (text[at++] === '}') return { kind: 'object', members };
+      }
+    }
+    if (text[at] === '[') {
+      at++;
+      const items: JsonText[] = [];
+      skip();
+      if (text[at] === ']') { at++; return { kind: 'array', items }; }
+      for (;;) {
+        items.push(value());
+        skip();
+        if (text[at++] === ']') return { kind: 'array', items };
+      }
+    }
+    if (text[at] === '"') return { kind: 'scalar', text: stringToken() };
+    const start = at;
+    while (at < text.length && !/[\s,\]}]/.test(text[at])) at++;
+    return { kind: 'scalar', text: /^-?\d/.test(text.slice(start, at)) ? text.slice(start, at).replace('e', 'E') : text.slice(start, at) };
+  };
+  return value();
+}
+
+function compactJson(node: JsonText): string {
+  if (node.kind === 'scalar') return node.text;
+  if (node.kind === 'array') return `[${node.items.map(compactJson).join(',')}]`;
+  return `{${node.members.map(([key, item]) => `${key}:${compactJson(item)}`).join(',')}}`;
+}
+
+function prettyJson(node: JsonText, depth: number): string {
+  if (node.kind === 'scalar') return node.text;
+  const indent = '  '.repeat(depth);
+  const inner = '  '.repeat(depth + 1);
+  const open = node.kind === 'array' ? '[' : '{';
+  const close = node.kind === 'array' ? ']' : '}';
+  const members = node.kind === 'array'
+    ? node.items.map(item => `${inner}${prettyJson(item, depth + 1)}`)
+    : node.members.map(([key, item]) => (item.kind === 'scalar' ? `${inner}${key} : ${item.text}` : `${inner}${key} :\n${inner}${prettyJson(item, depth + 1)}`));
+  return members.length === 0 ? `${open}\n${indent}${close}` : `${open}\n${members.join(',\n')}\n${indent}${close}`;
+}
+
+function jsonReturningLength(words: readonly string[]): number | undefined {
+  const at = words.indexOf('RETURNING');
+  if (at < 0 || words[at + 1] !== 'VARCHAR2' || words[at + 2] !== '(') return undefined;
+  return Number(words[at + 3]);
+}
+
 export const extendedFunctions: SqlFunctionBundle = {
+  JSON_SERIALIZE: rawArgs => {
+    const { values: [document], clause } = splitClause(rawArgs);
+    if (document == null) return null;
+    const words = clauseWords(clause);
+    const parsed = jsonDocument(document);
+    if (parsed === undefined || parsed === null || typeof parsed !== 'object') {
+      if (words.includes('ERROR')) throw oracleFailure(ORACLE_ERRORS.ORA_40441);
+      return null;
+    }
+    const tree = jsonTextTree(String(document));
+    const text = words.includes('PRETTY') ? prettyJson(tree, 0) : compactJson(tree);
+    const limit = jsonReturningLength(words);
+    return limit === undefined ? text : text.slice(0, limit);
+  },
   JSON_VALUE: rawArgs => {
     const { values: [document, path], clause } = splitClause(rawArgs);
     if (document == null || path == null) return null;
@@ -245,11 +331,18 @@ export const extendedFunctions: SqlFunctionBundle = {
   ASCIISTR: ([v]) => (v == null ? null : [...String(v)].map(ch => (ch.charCodeAt(0) < 128 && ch !== '\\' ? ch : Array.from({ length: ch.length }, (_, i) => `\\${ch.charCodeAt(i).toString(16).toUpperCase().padStart(4, '0')}`).join(''))).join('')),
   SOUNDEX: ([v]) => (v == null ? null : soundex(String(v))),
   VSIZE: ([v]) => (v == null ? null : typeof v === 'number' ? Math.ceil(String(Math.abs(v)).replace(/\D/g, '').replace(/^0+/, '').length / 2) + 1 : encoder.encode(String(v)).length),
-  DUMP: ([v]) => {
+  DUMP: ([v, formatArg]) => {
     if (v == null) return 'NULL';
-    if (typeof v === 'number') return numberDump(v);
-    const bytes = [...encoder.encode(String(v))];
-    return `Typ=96 Len=${bytes.length}: ${bytes.join(',')}`;
+    const format = formatArg == null ? 10 : Number(formatArg);
+    const radix = format % 1000;
+    const numeric = typeof v === 'number' ? /^Typ=(\d+) Len=(\d+): (.*)$/.exec(numberDump(v)) : null;
+    const typeCode = numeric === null ? '96' : numeric[1];
+    const bytes = numeric === null ? [...encoder.encode(String(v))] : numeric[3].split(',').map(Number);
+    const rendered = radix === 17
+      ? bytes.map(byte => (byte >= 32 && byte < 127 ? String.fromCharCode(byte) : byte.toString(16))).join(',')
+      : bytes.map(byte => byte.toString(radix === 8 ? 8 : radix === 16 ? 16 : 10)).join(',');
+    const characterSet = format >= 1000 && typeCode === '96' ? ' CharacterSet=AL32UTF8' : '';
+    return `Typ=${typeCode} Len=${bytes.length}${characterSet}: ${rendered}`;
   },
   UNISTR: ([v]) => (v == null ? null : String(v).replace(/\\([0-9A-Fa-f]{4})/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))),
   RAWTOHEX: ([v]) => (v == null ? null : v instanceof RawValue ? String(v) : [...encoder.encode(String(v))].map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase()),
@@ -259,7 +352,11 @@ export const extendedFunctions: SqlFunctionBundle = {
     if (rowidFormat(String(value)) === null) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_01410), ORACLE_ERRORS.ORA_01410.replace(/^ORA-\d+: /, ''));
     return String(value);
   },
-  HEXTORAW: ([v]) => (v == null ? null : rawCell(String(v))),
+  HEXTORAW: ([v]) => {
+    if (v == null) return null;
+    if (!/^(?:[0-9A-Fa-f]{2})*[0-9A-Fa-f]?$/.test(String(v))) throw oracleFailure(ORACLE_ERRORS.ORA_01465);
+    return rawCell(String(v));
+  },
 
   BITAND: ([a, b]) => (a == null || b == null ? null : Number(BigInt(Math.trunc(num(a))) & BigInt(Math.trunc(num(b))))),
   BIN_TO_NUM: args => args.reduce<number>((total, bit) => total * 2 + num(bit), 0),
@@ -401,6 +498,26 @@ export const extendedFunctions: SqlFunctionBundle = {
   'DBMS_ASSERT.SIMPLE_SQL_NAME': ([v]) => {
     if (v == null) return null;
     if (!/^[A-Za-z][\w$#]*$/.test(String(v)) && !/^"[^"]+"$/.test(String(v))) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_44003), `${ORACLE_ERRORS.ORA_44003.replace(/^ORA-\d+: /, '')}\nORA-06512: at "SYS.DBMS_ASSERT", line 215`);
+    return String(v);
+  },
+  'DBMS_ASSERT.SCHEMA_NAME': ([v], ctx) => {
+    if (v == null || !ctx.schemaExists(String(v)) || String(v) !== String(v).toUpperCase()) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_44001), `${ORACLE_ERRORS.ORA_44001.replace(/^ORA-\d+: /, '')}\nORA-06512: at "SYS.DBMS_ASSERT", line 410`);
+    return String(v);
+  },
+  'DBMS_ASSERT.SQL_OBJECT_NAME': ([v], ctx) => {
+    const failure = (): never => { throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_44002), `${ORACLE_ERRORS.ORA_44002.replace(/^ORA-\d+: /, '')}\nORA-06512: at "SYS.DBMS_ASSERT", line 472\nORA-06512: at "SYS.DBMS_ASSERT", line 467`); };
+    if (v == null) return failure();
+    const part = '(?:[A-Za-z][\\w$#]*|"[^"]+")';
+    const match = new RegExp(`^(?:(${part})\\.)?(${part})$`).exec(String(v));
+    if (match === null) return failure();
+    const normalise = (word: string | undefined): string | null => (word === undefined ? null : word.startsWith('"') ? word.slice(1, -1) : word.toUpperCase());
+    if (!ctx.objectVisible(normalise(match[1]), normalise(match[2])!)) return failure();
+    return String(v);
+  },
+  'DBMS_ASSERT.QUALIFIED_SQL_NAME': ([v]) => {
+    const part = '(?:[A-Za-z][\\w$#]*|"[^"]+")';
+    const dotted = `${part}(?:\\.${part})*`;
+    if (v == null || !new RegExp(`^${dotted}(?:@${dotted})?$`).test(String(v))) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_44004), `${ORACLE_ERRORS.ORA_44004.replace(/^ORA-\d+: /, '')}\nORA-06512: at "SYS.DBMS_ASSERT", line 375\nORA-06512: at "SYS.DBMS_ASSERT", line 315`);
     return String(v);
   },
   'DBMS_ASSERT.ENQUOTE_LITERAL': ([v]) => {

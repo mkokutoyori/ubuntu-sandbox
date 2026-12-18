@@ -130,6 +130,9 @@ export interface LinuxCommandContext {
 
   readonly coaClient?: CoaClient;
 
+  readonly openRadiusSockets?: () => () => void;
+  readonly charon?: import('../ipsec/Charon').Charon;
+
   readonly tlsTrustAnchors: readonly X509Certificate[];
 
   /**

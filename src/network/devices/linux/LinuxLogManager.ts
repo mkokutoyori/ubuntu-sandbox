@@ -25,6 +25,11 @@ import { decodeSealingKey, encodeSealingKey } from './journal/seal/SealingKeyFil
 import type { SealKey } from './journal/seal/SealChain';
 import type { JournalFile } from './journal/JournalFileSet';
 import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
+import { systemdBootBanner } from './systemd/SystemdVersion';
+import { BTMP_PATH, WTMP_PATH } from './network/UtmpSync';
+import { LASTLOG_FILE } from './login/LastlogTool';
+
+const LOGIN_ACCOUNTING_FILES: ReadonlySet<string> = new Set([WTMP_PATH, BTMP_PATH, LASTLOG_FILE]);
 
 // ── Priority levels (syslog) ─────────────────────────────────────
 const PRIORITY_NAMES: Record<string, number> = {
@@ -58,6 +63,13 @@ interface DmesgEntry {
   message: string;
 }
 
+function procKmsgRecord(entry: KernelRingEntry): string {
+  const seconds = Math.floor(entry.monotonicUsec / 1_000_000);
+  const micro = String(Math.floor(entry.monotonicUsec % 1_000_000)).padStart(6, '0');
+  const prefix = `<${entry.priority}>[${String(seconds).padStart(5)}.${micro}] `;
+  return entry.text.split('\n').map((line) => `${prefix}${line}\n`).join('');
+}
+
 export function fmtSyslogTimestamp(d: Date, zone?: string): string {
   return formatLocalTime('%b %e %H:%M:%S', d.getTime(), zone);
 }
@@ -85,13 +97,16 @@ interface KernelRingEntry {
 const PRINTK_TIME = true;
 
 export class LinuxLogManager {
-  readonly journald: LinuxJournald;
+  private currentJournald: LinuxJournald;
+  get journald(): LinuxJournald { return this.currentJournald; }
   private readonly syntheticFacts = new Map<number, ProcessFacts>();
   private processProbe: ((pid: number) => ProcessFacts | null) | null = null;
   private seeding = true;
   private dmesgBuffer: DmesgEntry[] = [];
   private kernelRing: KernelRingEntry[] = [];
   private nextKernelSerial = 0;
+  private kmsgReader: ((chunk: string) => void) | null = null;
+  private kmsgReadSerial = 0;
   private terminals: JournalTerminals | null = null;
   private bootTime: Date;
   private nextPid = 100;
@@ -197,6 +212,24 @@ export class LinuxLogManager {
     const settings = this.journald.settings;
     const ignoredAsOwnForward = settings.forwardToKmsg && priority >> 3 !== 0;
     if (settings.readKmsg && !ignoredAsOwnForward) this.journald.deliverKernel({ priority, message: text, monotonicUsec, realtimeUsec: atMs * 1000, serial });
+    this.drainKmsg();
+  }
+
+  openKmsg(onData: (chunk: string) => void): () => void {
+    this.kmsgReader = onData;
+    this.drainKmsg();
+    return () => {
+      if (this.kmsgReader === onData) this.kmsgReader = null;
+    };
+  }
+
+  private drainKmsg(): void {
+    const reader = this.kmsgReader;
+    if (reader === null) return;
+    const unread = this.kernelRing.filter((entry) => entry.serial >= this.kmsgReadSerial);
+    if (unread.length === 0) return;
+    this.kmsgReadSerial = unread[unread.length - 1].serial + 1;
+    reader(unread.map((entry) => procKmsgRecord(entry)).join(''));
   }
 
   kernelRingRecords(): string {
@@ -210,7 +243,44 @@ export class LinuxLogManager {
     this.kernelRelease = this.bootFacts.kernelRelease;
     this.bootTime = new Date(simulationNowMs() - 30_000);
     this.vfs.mkdirp('/var/log/journal', 0o2755, 0, 4);
-    this.journald = new LinuxJournald({
+    this.currentJournald = this.openJournald();
+    this.seedJournaldConfiguration();
+    this.reloadJournaldConfig();
+    this.journald.onRecord((record) => this.onJournalRecord(record));
+    this.populateBootMessages();
+    this.seeding = false;
+    this.syncJournalFiles();
+    this.vfs.registerWritableGeneratedFile('/dev/kmsg', () => this.kernelRingRecords(), (content) => this.writeKernelRing(content), 0o644, 0, 0);
+  }
+
+  recordNewBoot(): void {
+    const previous = this.journald;
+    this.seeding = true;
+    for (const file of previous.files()) if (this.vfs.lstat(file.path) !== null) this.vfs.deleteFile(file.path);
+    this.kernelRing = [];
+    this.dmesgBuffer = [];
+    this.kmsgReadSerial = this.nextKernelSerial;
+    this.syslogSocket.reopen();
+    this.emptyTextLogs();
+    this.currentJournald = this.openJournald();
+    this.reloadJournaldConfig();
+    this.journald.onRecord((record) => this.onJournalRecord(record));
+    this.populateBootMessages(false);
+    this.seeding = false;
+    this.syncJournalFiles();
+  }
+
+  private emptyTextLogs(directory = '/var/log'): void {
+    for (const entry of this.vfs.listDirectory(directory) ?? []) {
+      if (entry.name === '.' || entry.name === '..') continue;
+      const path = `${directory}/${entry.name}`;
+      if (entry.inode.type === 'directory' && path !== '/var/log/journal') this.emptyTextLogs(path);
+      else if (entry.inode.type === 'file' && !LOGIN_ACCOUNTING_FILES.has(path)) this.vfs.writeFile(path, '', entry.inode.uid, entry.inode.gid, 0o022);
+    }
+  }
+
+  private openJournald(): LinuxJournald {
+    return new LinuxJournald({
       nowUsec: () => this.nowMs() * 1000,
       bootUsec: () => this.bootTime.getTime() * 1000,
       machineId: () => this.machineId(),
@@ -224,14 +294,14 @@ export class LinuxLogManager {
       filesChanged: () => this.syncJournalFiles(),
       sealingKey: () => this.loadSealingKey(),
       schedule: (delayMs, callback) => (this.journalTimers === null ? () => undefined : this.journalTimers.schedule(callback, delayMs)),
+      syslogTimestamp: (seconds) => fmtSyslogTimestamp(new Date(seconds * 1000), this.zoneName()),
+      forwardSyslog: (datagram, ucred, realtimeUsec) => this.syslogSocket.deliver({
+        text: new TextDecoder().decode(datagram), pid: ucred?.pid ?? 0, uid: ucred?.uid ?? 0, gid: ucred?.gid ?? 0, receivedAtMs: Math.floor(realtimeUsec / 1000),
+      }),
+      forwardKmsg: (message) => this.writeKernelRing(kmsgLine(message)),
+      forwardConsole: (message) => this.writeToConsole(message),
+      forwardWall: (message, realtimeUsec) => this.writeToWall(message, realtimeUsec),
     });
-    this.seedJournaldConfiguration();
-    this.reloadJournaldConfig();
-    this.journald.onRecord((record) => this.onJournalRecord(record));
-    this.populateBootMessages();
-    this.seeding = false;
-    this.syncJournalFiles();
-    this.vfs.registerWritableGeneratedFile('/dev/kmsg', () => this.kernelRingRecords(), (content) => this.writeKernelRing(content), 0o644, 0, 0);
   }
 
   private journaldStorage: JournaldStorage = 'auto';
@@ -355,9 +425,9 @@ export class LinuxLogManager {
    * socket bind / release the way systemd-journald notes a daemon opening
    * or closing its listening port.
    */
-  logDaemon(tag: string, message: string, pid?: number, unit?: string): void {
+  logDaemon(tag: string, message: string, pid?: number, unit?: string, priority = 'info'): void {
     this.addEntry({
-      priority: PRIORITY_NAMES.info,
+      priority: PRIORITY_NAMES[priority] ?? PRIORITY_NAMES.info,
       facility: FACILITY_NAMES.daemon,
       unit: unit ?? tag,
       tag,
@@ -372,9 +442,9 @@ export class LinuxLogManager {
    * the service-journal projection so `journalctl -u <unit>` shows the
    * "Started / Stopped …" lines systemd writes on every state change.
    */
-  logKernel(tag: string, message: string): void {
+  logKernel(tag: string, message: string, priority = 'warning'): void {
     this.addEntry({
-      priority: PRIORITY_NAMES.warning,
+      priority: PRIORITY_NAMES[priority] ?? PRIORITY_NAMES.warning,
       facility: FACILITY_NAMES.kern,
       unit: tag,
       tag,
@@ -384,9 +454,9 @@ export class LinuxLogManager {
     });
   }
 
-  logSystemd(unit: string, message: string): void {
+  logSystemd(unit: string, message: string, priority = 'info'): void {
     this.addEntry({
-      priority: PRIORITY_NAMES.info,
+      priority: PRIORITY_NAMES[priority] ?? PRIORITY_NAMES.info,
       facility: FACILITY_NAMES.daemon,
       unit,
       tag: 'systemd',
@@ -601,19 +671,9 @@ export class LinuxLogManager {
   }
 
   private onJournalRecord(record: JournalRecord): void {
-    const entry = this.entryOf(record);
-    const pidPart = entry.pid > 0 && entry.displayPid !== false ? `[${entry.pid}]` : '';
-    const settings = this.journald.settings;
-    if (settings.forwardToSyslog && entry.priority <= settings.maxLevelSyslog) this.syslogSocket.deliver({
-      text: `<${(entry.facility << 3) | entry.priority}>${fmtSyslogTimestamp(entry.timestamp, this.zoneName())} ${entry.tag}${pidPart}: ${entry.message}`,
-      pid: entry.senderPid,
-      uid: entry.senderUid,
-      gid: entry.senderGid,
-      receivedAtMs: entry.timestamp.getTime(),
-    });
     if (this.seeding) return;
-    this.forwardToSinks(entry, record.realtimeUsec);
     if (!this.syslogSocket.isAttached) return;
+    const entry = this.entryOf(record);
     if (this.attachedBus && this.attachedDeviceId) {
       const sevName = this.SEVERITY_NAME[entry.priority] ?? 'informational';
       this.attachedBus.publish({
@@ -627,21 +687,19 @@ export class LinuxLogManager {
     }
   }
 
-  private forwardToSinks(entry: JournalEntry, realtimeUsec: number): void {
-    const settings = this.journald.settings;
-    const message: ForwardedMessage = {
-      priority: entry.priority, facility: entry.facility, identifier: entry.tag, pid: entry.senderPid, message: entry.message, monotonicUsec: entry.monotonicUsec,
-    };
-    if (settings.forwardToKmsg && entry.priority <= settings.maxLevelKmsg) this.writeKernelRing(kmsgLine(message));
+  private writeToConsole(message: ForwardedMessage): void {
     const terminals = this.terminals;
-    if (terminals === null) return;
-    const tty = settings.ttyPath ?? '/dev/console';
-    if (settings.forwardToConsole && entry.priority <= settings.maxLevelConsole && tty.startsWith('/dev/')) terminals.write(tty.slice('/dev/'.length), consoleLine(message, PRINTK_TIME));
-    if (settings.forwardToWall && entry.priority <= settings.maxLevelWall) {
-      const stamp = formatTimestamp(realtimeUsec, 'pretty', systemdClock(this.zoneName() ?? 'UTC')) ?? '';
-      const text = wallText(message, this.currentHostname(), stamp);
-      for (const session of terminals.sessions()) terminals.write(session, text);
-    }
+    if (terminals === null || this.seeding) return;
+    const tty = this.journald.settings.ttyPath ?? '/dev/console';
+    if (tty.startsWith('/dev/')) terminals.write(tty.slice('/dev/'.length), consoleLine(message, PRINTK_TIME));
+  }
+
+  private writeToWall(message: ForwardedMessage, realtimeUsec: number): void {
+    const terminals = this.terminals;
+    if (terminals === null || this.seeding) return;
+    const stamp = formatTimestamp(realtimeUsec, 'pretty', systemdClock(this.zoneName() ?? 'UTC')) ?? '';
+    const text = wallText(message, this.currentHostname(), stamp);
+    for (const session of terminals.sessions()) terminals.write(session, text);
   }
 
   private formatSyslogLine(entry: JournalEntry): string {
@@ -678,18 +736,20 @@ export class LinuxLogManager {
   }
 
   appendLine(path: string, line: string): void {
-    let descriptor = this.namedDescriptors.get(path);
-    if (descriptor !== undefined && descriptor.unlinked && this.vfs.exists(path)) {
-      this.heldFiles.delete(descriptor);
-      descriptor = undefined;
+    this.openNamedLog(path)?.append(`${line}\n`);
+  }
+
+  openNamedLog(path: string): AppendDescriptor | null {
+    const descriptor = this.namedDescriptors.get(path);
+    if (descriptor !== undefined && !(descriptor.unlinked && this.vfs.exists(path))) return descriptor;
+    if (descriptor !== undefined) this.heldFiles.delete(descriptor);
+    const held = this.holdFile(path, { mode: 0o640, uid: 0, gid: 4, directoryMode: 0o755, directoryUid: 0, directoryGid: 0, createDirectories: true });
+    if ('error' in held) {
+      this.namedDescriptors.delete(path);
+      return null;
     }
-    if (descriptor === undefined) {
-      const held = this.holdFile(path, { mode: 0o640, uid: 0, gid: 4, directoryMode: 0o755, directoryUid: 0, directoryGid: 0, createDirectories: true });
-      if ('error' in held) return;
-      descriptor = held.handle;
-      this.namedDescriptors.set(path, descriptor);
-    }
-    descriptor.append(`${line}\n`);
+    this.namedDescriptors.set(path, held.handle);
+    return held.handle;
   }
 
   deletedLogHandles(): Array<{ path: string; lostLines: number; lostBytes: number }> {
@@ -725,7 +785,7 @@ export class LinuxLogManager {
   }
 
   // ── Boot message population ────────────────────────────────────
-  private populateBootMessages(): void {
+  private populateBootMessages(seedUnitStarts = true): void {
     const bt = this.bootTime;
 
     for (const km of kernelBootMessages(this.bootFacts)) {
@@ -736,19 +796,18 @@ export class LinuxLogManager {
 
     // Systemd boot messages
     const systemdMsgs: Array<{ tag: string; unit: string; pid: number; msg: string; pri: number; fac: number }> = [
-      { tag: 'systemd', unit: 'systemd', pid: 1, msg: 'systemd 249.11-0ubuntu3 running in system mode (+PAM +AUDIT +SELINUX +APPARMOR)', pri: 6, fac: 3 },
-      { tag: 'systemd', unit: 'systemd', pid: 1, msg: 'Started systemd-journald.service - Journal Service.', pri: 6, fac: 3 },
-      { tag: 'systemd', unit: 'systemd', pid: 1, msg: 'Started systemd-logind.service - User Login Management.', pri: 6, fac: 3 },
-      { tag: 'systemd', unit: 'systemd', pid: 1, msg: 'Started cron.service - Regular background program processing daemon.', pri: 6, fac: 3 },
-      { tag: 'systemd', unit: 'systemd', pid: 1, msg: 'Started ssh.service - OpenBSD Secure Shell server.', pri: 6, fac: 3 },
-      { tag: 'systemd', unit: 'systemd', pid: 1, msg: 'Reached target multi-user.target - Multi-User System.', pri: 6, fac: 3 },
-    ];
+      { tag: 'systemd', unit: 'systemd', pid: 1, msg: systemdBootBanner(), pri: 6, fac: 3 },
+      { tag: 'systemd', unit: 'systemd-journald.service', pid: 1, msg: 'Started Journal Service.', pri: 6, fac: 3 },
+      { tag: 'systemd', unit: 'systemd-logind.service', pid: 1, msg: 'Started User Login Management.', pri: 6, fac: 3 },
+      { tag: 'systemd', unit: 'cron.service', pid: 1, msg: 'Started Regular background program processing daemon.', pri: 6, fac: 3 },
+      { tag: 'systemd', unit: 'ssh.service', pid: 1, msg: 'Started OpenBSD Secure Shell server.', pri: 6, fac: 3 },
+      { tag: 'systemd', unit: 'multi-user.target', pid: 1, msg: 'Reached target Multi-User System.', pri: 6, fac: 3 },
+    ].filter((line) => seedUnitStarts || line.unit === 'systemd');
 
     let offset = 2.0;
     for (const sm of systemdMsgs) {
       offset += 0.1;
-      const started = /^Started (\S+\.service)/.exec(sm.msg);
-      this.addEntry({ priority: sm.pri, facility: sm.fac, unit: sm.unit, tag: sm.tag, message: sm.msg, pid: sm.pid, hostname: this.currentHostname(), ...(started ? { unitField: started[1] } : {}) }, bt.getTime() + offset * 1000);
+      this.addEntry({ priority: sm.pri, facility: sm.fac, unit: sm.unit, tag: sm.tag, message: sm.msg, pid: sm.pid, hostname: this.currentHostname(), ...(sm.unit === 'systemd' ? {} : { unitField: sm.unit }) }, bt.getTime() + offset * 1000);
     }
 
     // No seeded sshd lines here, deliberately.
@@ -773,7 +832,7 @@ export class LinuxLogManager {
     const logindPid = 456;
     const authMsgs = [
       'New seat seat0.',
-      'Watching system buttons on /dev/input/event0.',
+      'Watching system buttons on /dev/input/event0 (Power Button)',
     ];
     offset = 2.5;
     for (const msg of authMsgs) {

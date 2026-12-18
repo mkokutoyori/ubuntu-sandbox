@@ -272,7 +272,7 @@ export class SshSession implements ISshSession {
     for (const line of revocation.lines) this.deps.interactionHandler.showWarning(line);
     if (revocation.fatal) {
       this.transition(disconnected('host key revoked'));
-      conn.close();
+      conn.abandon();
       this.conn = null;
       return err({ kind: 'HOST_KEY_REJECTED', host: opts.host, fingerprint: hostKey.fingerprint.toString() });
     }
@@ -281,7 +281,7 @@ export class SshSession implements ISshSession {
     const verifyResult = certificateTrusted ? ok(undefined) : await this.doHostKeyCheck(opts.host, hostKey, opts);
     if (!verifyResult.ok) {
       this.transition(disconnected('host key rejected'));
-      conn.close();
+      conn.abandon();
       this.conn = null;
       return propagateErr(verifyResult);
     }
@@ -290,7 +290,7 @@ export class SshSession implements ISshSession {
     const authResult = await this.doAuthenticate(opts.user, transport, opts);
     if (!authResult.ok) {
       this.transition(disconnected('authentication failed'));
-      conn.close();
+      conn.abandon();
       this.conn = null;
       return propagateErr(authResult);
     }
@@ -598,6 +598,7 @@ export class SshSession implements ISshSession {
     const handler = this.deps.interactionHandler;
     const suppliedOnce = opts.password !== undefined || handler.canPromptAgain?.() === false;
     let answersGiven = 0;
+    let promptsLeft = 0;
     const answer = (ask: () => Promise<string>): Promise<string> => {
       answersGiven++;
       return opts.password !== undefined ? Promise.resolve(opts.password) : ask();
@@ -610,7 +611,11 @@ export class SshSession implements ISshSession {
       interactive: this.deps.credentialless !== true,
       trace: (line) => { this.authTraceLines.push(`debug1: ${line}`); },
     }, {
-      canAnswer: () => !suppliedOnce || answersGiven === 0,
+      canAnswer: () => {
+        if (!suppliedOnce || answersGiven === 0) return true;
+        promptsLeft = opts.authentication.passwordPrompts - answersGiven;
+        return false;
+      },
       password: () => answer(() => handler.promptPassword(user, opts.host)),
       keyboardInteractive: ({ prompt, echo }) => answer(() => {
         const shown = `(${user}@${opts.host}) ${prompt}`;
@@ -625,7 +630,7 @@ export class SshSession implements ISshSession {
     }
     handler.showWarning(userauthFailureLines(outcome, user, opts.host, opts.port));
     return err({
-      kind: 'AUTH_FAILED', user, attemptsLeft: 0,
+      kind: 'AUTH_FAILED', user, attemptsLeft: promptsLeft,
       ...(outcome.kind === 'denied' ? { methods: outcome.methods } : {}),
     });
   }

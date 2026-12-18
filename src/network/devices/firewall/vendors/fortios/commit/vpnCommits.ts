@@ -1,5 +1,5 @@
 import type { Firewall } from '../../../Firewall';
-import { parseProposal } from '../../../vpn/IpsecProposals';
+import { parseProposal, type ProposalPhase } from '../../../vpn/IpsecProposals';
 import type {
   IpsecProposal, Phase1Type, DpdMode, NatTraversalMode,
 } from '../../../vpn/IpsecTunnelTable';
@@ -19,9 +19,10 @@ export function vpnCommitHandlers(fw: Firewall): VpnHandlers {
         name: tunnel.name,
         boundInterface: tunnel.boundInterface,
         ikeVersion: tunnel.ikeVersion,
+        exchangeMode: tunnel.exchangeMode,
         type: asPhase1Type(tunnel.type),
         remoteGateway: tunnel.remoteGateway,
-        proposals: acceptedProposals(tunnel.proposals),
+        proposals: acceptedProposals(tunnel.proposals, 'phase1'),
         dhGroups: [...tunnel.dhGroups],
         presharedKey: tunnel.presharedKey,
         keyLifeSeconds: tunnel.keyLifeSeconds,
@@ -40,11 +41,14 @@ export function vpnCommitHandlers(fw: Firewall): VpnHandlers {
         policyBased: tunnel.policyBased,
         modeCfg: tunnel.modeCfg,
         authUserGroup: tunnel.authUserGroup,
+        dialupGroup: tunnel.dialupGroup,
         poolStart: tunnel.poolStart,
         poolEnd: tunnel.poolEnd,
         poolNetmask: tunnel.poolNetmask,
         splitInclude: tunnel.splitInclude,
         xauthType: tunnel.xauthType,
+        eap: tunnel.eap,
+        eapIdentity: tunnel.eapIdentity,
         authUser: tunnel.authUser,
         authPassword: tunnel.authPassword,
         dnsServers: tunnel.dnsServers === undefined ? undefined : [...tunnel.dnsServers],
@@ -107,7 +111,7 @@ export function vpnCommitHandlers(fw: Firewall): VpnHandlers {
       fw.getTunnelTable().setPhase2({
         name: tunnel.name,
         phase1Name: tunnel.phase1Name,
-        proposals: acceptedProposals(tunnel.proposals),
+        proposals: acceptedProposals(tunnel.proposals, 'phase2'),
         sourceSubnet: tunnel.sourceSubnet,
         sourceMask: tunnel.sourceMask,
         destinationSubnet: tunnel.destinationSubnet,
@@ -126,10 +130,10 @@ export function vpnCommitHandlers(fw: Firewall): VpnHandlers {
   };
 }
 
-function acceptedProposals(words: readonly string[]): IpsecProposal[] {
+function acceptedProposals(words: readonly string[], phase: ProposalPhase): IpsecProposal[] {
   const out: IpsecProposal[] = [];
   for (const word of words) {
-    const verdict = parseProposal(word);
+    const verdict = parseProposal(word, phase);
     if (verdict.ok) out.push(verdict.proposal);
   }
   return out;

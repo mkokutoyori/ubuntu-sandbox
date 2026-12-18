@@ -14,6 +14,8 @@ import { relationReferences } from '../plsql/SqlRelationReferences';
 
 export type DependencyRow = (string | null)[];
 
+export const PLSQL_STANDARD_CONSTRUCTS = /:=|\bIF\b|\bLOOP\b|\bDECLARE\b/i;
+
 const STANDARD_TYPES = /\b(?:NUMBER|VARCHAR2|DATE|INTEGER|BOOLEAN|CHAR|PLS_INTEGER|BINARY_INTEGER|TIMESTAMP|CLOB|BLOB)\b|%(?:ROW)?TYPE/i;
 
 const scrubbed = (source: string): string => source
@@ -48,6 +50,10 @@ export function dependencyRows({ catalog, storage, types }: Pick<ViewContext, 'c
         const target = resolve(owner, reference.qualifier, reference.name);
         if (target !== null && !(target.owner === owner && target.name === name)) add(owner, name, type, target.owner, target.name, catalog.resolveObjectType(target.owner, target.name));
       }
+      for (const anchored of text.matchAll(/(?<![\w.])(?:"?(\w+)"?\s*\.\s*)?"?(\w+)"?\s*(?:\.\s*"?\w+"?\s*)?%\s*(?:ROW)?TYPE\b/gi)) {
+        const target = resolve(owner, anchored[1] ?? null, anchored[2]);
+        if (target !== null && !(target.owner === owner && target.name === name)) add(owner, name, type, target.owner, target.name, catalog.resolveObjectType(target.owner, target.name));
+      }
       for (const sequence of text.matchAll(/(?<![\w.])(?:"?(\w+)"?\s*\.\s*)?"?(\w+)"?\s*\.\s*(?:NEXTVAL|CURRVAL)\b/gi)) {
         const schema = (sequence[1] ?? owner).toUpperCase();
         const sequenceName = sequence[2].toUpperCase();
@@ -71,6 +77,7 @@ export function dependencyRows({ catalog, storage, types }: Pick<ViewContext, 'c
     }
     for (const trigger of storage.getAllTriggers()) {
       add(trigger.schema, trigger.name, 'TRIGGER', trigger.tableSchema, trigger.tableName, 'TABLE');
+      if (STANDARD_TYPES.test(trigger.body) || PLSQL_STANDARD_CONSTRUCTS.test(scrubbed(trigger.body)) || /(?<![\w.])(?:DBMS|UTL)_\w+\s*\./i.test(scrubbed(trigger.body))) add(trigger.schema, trigger.name, 'TRIGGER', 'SYS', 'STANDARD', 'PACKAGE');
       sqlReferences(trigger.schema, trigger.name, 'TRIGGER', trigger.body);
     }
     for (const type of types?.getObjectTypes() ?? []) {
@@ -85,13 +92,13 @@ export function dependencyRows({ catalog, storage, types }: Pick<ViewContext, 'c
       if (unit.type === 'PACKAGE') { if (STANDARD_TYPES.test(unit.body)) add(unit.schema, unit.name, unit.type, 'SYS', 'STANDARD', 'PACKAGE'); continue; }
       if (!subprogram && unit.type !== 'PACKAGE BODY') continue;
       if (unit.type === 'PACKAGE BODY') { add(unit.schema, unit.name, unit.type, unit.schema, unit.name, 'PACKAGE'); }
-      if (STANDARD_TYPES.test(`${unit.body} ${unit.returnType ?? ''} ${unit.parameters.map(p => p.dataType).join(' ')}`)) add(unit.schema, unit.name, unit.type, 'SYS', 'STANDARD', 'PACKAGE');
+      if (STANDARD_TYPES.test(`${unit.body} ${unit.returnType ?? ''} ${unit.parameters.map(p => p.dataType).join(' ')}`) || PLSQL_STANDARD_CONSTRUCTS.test(scrubbed(unit.body))) add(unit.schema, unit.name, unit.type, 'SYS', 'STANDARD', 'PACKAGE');
       sqlReferences(unit.schema, unit.name, unit.type, unit.body);
       for (const supplied of scrubbed(unit.body).matchAll(/(?<![\w.])((?:DBMS|UTL)_\w+)\s*\./gi)) {
         add(unit.schema, unit.name, unit.type, 'SYS', supplied[1].toUpperCase(), 'PACKAGE');
         add(unit.schema, unit.name, unit.type, 'SYS', 'STANDARD', 'PACKAGE');
       }
-      if (subprogram && rows.some(row => row[0] === unit.schema && row[1] === unit.name && row[2] === unit.type && row[4] !== 'STANDARD')) add(unit.schema, unit.name, unit.type, 'SYS', 'SYS_STUB_FOR_PURITY_ANALYSIS', 'PACKAGE');
+      if (unit.type === 'PROCEDURE' && rows.some(row => row[0] === unit.schema && row[1] === unit.name && row[2] === unit.type && row[4] !== 'STANDARD' && row[5] !== 'PROCEDURE' && row[5] !== 'FUNCTION')) add(unit.schema, unit.name, unit.type, 'SYS', 'SYS_STUB_FOR_PURITY_ANALYSIS', 'PACKAGE');
     }
     return rows;
 }

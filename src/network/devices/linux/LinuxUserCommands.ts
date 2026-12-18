@@ -224,15 +224,3 @@ export function cmdWho(ctx: ShellContext): string {
 export function cmdW(ctx: ShellContext, uptimeSeconds = 0): string {
   return ctx.userMgr.w(uptimeSeconds);
 }
-
-
-
-export function cmdSudoCheck(ctx: ShellContext, args: string[]): string {
-  // sudo -l -U username
-  if (args[0] === '-l' && args[1] === '-U' && args[2]) {
-    return ctx.userMgr.sudoList(args[2]);
-  }
-  // sudo -u user cmd...
-  // For our simulator, we just allow it
-  return '';
-}

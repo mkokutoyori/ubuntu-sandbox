@@ -9,6 +9,9 @@ const ps = (id: string, device: string, input: string, expects: readonly RegExp[
 const sh = (id: string, device: string, input: string, expects: readonly RegExp[], extra: Extra = {}): TutorialStep =>
   ({ id, device, kind: 'shell', input, expects, ...extra });
 
+const ios = (id: string, device: string, input: string, expects: readonly RegExp[], extra: Extra = {}): TutorialStep =>
+  ({ id, device, kind: 'ios', input, expects, ...extra });
+
 const SAFE = (text: string): string => `(ConvertTo-SecureString "${text}" -AsPlainText -Force)`;
 const CREDENTIAL = `"Administrator:${DOMAIN_PASSWORD}"`;
 const [COMPTA, RH, IT] = EMPLOYEES;
@@ -17,7 +20,7 @@ const FIRST = (sam: string): string => sam;
 export const TUTORIAL_STEPS: readonly TutorialStep[] = [
   ps('carte-dc1', 'DC1', 'hostname\nipconfig\nGet-WindowsFeature | Where-Object Installed', [/DC1/, /10\.30\.10\.10/]),
   ps('carte-routeur', 'DC1', `ping -n 2 ${PARIS.gateway}\nping -n 2 ${LYON.dc2}`, [/Reply from 10\.30\.10\.1/, /Reply from 10\.30\.20\.10/]),
-  sh('carte-r-boreal', 'R-BOREAL', 'show ip interface brief', [/GigabitEthernet0\/0\s+10\.30\.10\.1/, /GigabitEthernet0\/1\s+10\.30\.20\.1/]),
+  ios('carte-r-boreal', 'R-BOREAL', 'show ip interface brief', [/GigabitEthernet0\/0\s+10\.30\.10\.1/, /GigabitEthernet0\/1\s+10\.30\.20\.1/]),
 
   ps('role-ad', 'DC1', 'Install-WindowsFeature -Name AD-Domain-Services -IncludeManagementTools', [/Success/, /Active Directory Domain Services/]),
   ps('foret', 'DC1', `Install-ADDSForest -DomainName boreal.local -DomainNetBiosName BOREAL -SafeModeAdministratorPassword ${SAFE(DOMAIN_PASSWORD)} -Force:$true`, [/Success/]),
@@ -46,7 +49,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
   ps('replication-forcee', 'DC1', 'repadmin /syncall /AdeP', [/notified to sync now: successful/]),
 
   ps('role-dhcp', 'DC1', `Install-WindowsFeature DHCP -IncludeManagementTools\nAdd-DhcpServerInDC -DnsName dc1.boreal.local -IPAddress ${PARIS.dc1}\nAdd-DhcpServerv4Scope -Name PARIS -StartRange ${PARIS.scope.start} -EndRange ${PARIS.scope.end} -SubnetMask 255.255.255.0\nSet-DhcpServerv4OptionValue -ScopeId ${PARIS.network} -Router ${PARIS.gateway} -DnsServer ${PARIS.dc1} -DnsDomain boreal.local\nAdd-DhcpServerv4Scope -Name LYON -StartRange ${LYON.scope.start} -EndRange ${LYON.scope.end} -SubnetMask 255.255.255.0\nSet-DhcpServerv4OptionValue -ScopeId ${LYON.network} -Router ${LYON.gateway} -DnsServer ${PARIS.dc1} -DnsDomain boreal.local\nGet-DhcpServerv4Scope`, [/PARIS/, /LYON/]),
-  sh('relais-dhcp', 'R-BOREAL', `configure terminal\ninterface GigabitEthernet0/1\nip helper-address ${PARIS.dc1}\nend\nshow running-config interface GigabitEthernet0/1`, [/ip helper-address 10\.30\.10\.10/]),
+  ios('relais-dhcp', 'R-BOREAL', `enable\nconfigure terminal\ninterface GigabitEthernet0/1\nip helper-address ${PARIS.dc1}\nend\nshow running-config interface GigabitEthernet0/1`, [/ip helper-address 10\.30\.10\.10/]),
   ps('bail-ws1', 'WS1', 'ipconfig /renew', [/IPv4 Address[ .]*: 10\.30\.10\.1\d\d/]),
   ps('bail-ws2', 'WS2', 'ipconfig /renew', [/IPv4 Address[ .]*: 10\.30\.20\.1\d\d/]),
   ps('baux-sur-dc1', 'DC1', `Get-DhcpServerv4Lease -ScopeId ${PARIS.network}\nGet-DhcpServerv4Lease -ScopeId ${LYON.network}`, [/10\.30\.10\.100/, /10\.30\.20\.100/]),

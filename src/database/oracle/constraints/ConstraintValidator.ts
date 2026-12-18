@@ -21,6 +21,7 @@ import { ORACLE_ERRORS } from '../OracleConfig';
 import { OracleLexer } from '../OracleLexer';
 import { OracleParser } from '../OracleParser';
 import { compareValues } from '../functions/valueUtils';
+import { roundNumber } from '../functions/numericFunctions';
 import { binaryFloatingAsNumber, parseBinaryFloating, toBinaryFloating } from '../functions/binaryFloating';
 
 /** Condition evaluator supplied by the executor (full expression machinery). */
@@ -85,9 +86,10 @@ export class ConstraintValidator {
         }
       }
     }
-    const evaluationRank = (type: string): number => (type === 'CHECK' ? 0 : type === 'FOREIGN_KEY' ? 2 : 1);
+    const evaluationRank = (type: string): number => (type === 'CHECK' ? 0 : type === 'PRIMARY_KEY' ? 1 : type === 'FOREIGN_KEY' ? 3 : 2);
+    const newestFirst = (type: string): boolean => type === 'CHECK' || type === 'FOREIGN_KEY';
     const ordered = tableMeta.constraints.map((constraint, position) => ({ constraint, position }))
-      .sort((a, b) => evaluationRank(a.constraint.type) - evaluationRank(b.constraint.type) || a.position - b.position);
+      .sort((a, b) => evaluationRank(a.constraint.type) - evaluationRank(b.constraint.type) || (newestFirst(a.constraint.type) ? b.position - a.position : a.position - b.position));
     for (const { constraint } of ordered) {
       if (constraint.enabled === false) continue;
       if ((constraint.type === 'PRIMARY_KEY' || constraint.type === 'UNIQUE') && !isDeferred?.(constraint)) {
@@ -157,6 +159,7 @@ export class ConstraintValidator {
     if (!this.storage.tableExists(refSchema, refTable)) return true;
     const refMeta = this.storage.getTableMeta(refSchema, refTable)!;
     const refColIndexes = constraint.refColumns.map(cn => refMeta.columns.findIndex(c => c.name === cn));
+    if (refMeta === tableMeta && refColIndexes.every((ri, i) => ri >= 0 && compareValues(row[ri], fkValues[i]) === 0)) return true;
     const parentRows = this.storage.findRowsByKey(refSchema, refTable, refColIndexes, fkValues)
       ?? this.storage.getRows(refSchema, refTable);
     return parentRows.some(pRow =>
@@ -240,6 +243,7 @@ export class ConstraintValidator {
           if (strVal.length > maxLen) {
             throw new OracleError(12899, `value too large for column "${schema}"."${tableName}"."${col.name}" (actual: ${strVal.length}, maximum: ${maxLen})`);
           }
+          if (typeName === 'CHAR' || typeName === 'NCHAR') row[i] = strVal.padEnd(maxLen);
         }
       }
 
@@ -251,19 +255,15 @@ export class ConstraintValidator {
         }
       }
 
-      // NUMBER precision/scale enforcement (ORA-01438)
       if (typeName === 'NUMBER' && typeof dt !== 'string' && typeof val === 'number') {
         const precision = dt.precision;
         const scale = dt.scale ?? 0;
-        if (precision != null && precision > 0) {
-          // Oracle NUMBER(p,s): max integer digits = p - s, max decimal digits = s
-          const maxIntDigits = precision - scale;
-          const absVal = Math.abs(val);
-          const intPart = Math.floor(absVal);
-          const intDigits = intPart === 0 ? 0 : String(intPart).length;
-          if (intDigits > maxIntDigits) {
-            throw new OracleError(1438, `value larger than specified precision allowed for this column`).about(col.name);
+        if (precision != null && precision > 0 || dt.scale != null) {
+          const rounded = roundNumber(val, scale);
+          if (precision != null && precision > 0 && Math.abs(rounded) >= 10 ** (precision - scale)) {
+            throw oracleFailure(ORACLE_ERRORS.ORA_01438).about(col.name);
           }
+          row[i] = rounded;
         }
       }
     }

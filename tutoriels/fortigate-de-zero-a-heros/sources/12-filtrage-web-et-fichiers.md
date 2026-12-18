@@ -1,0 +1,103 @@
+## Regarder dans les paquets : filtrage web et filtrage de fichiers
+
+Jusqu'à présent, notre pare-feu décide d'après les enveloppes extérieures du courrier : qui parle, à qui, sur quel port. Mais souvenez-vous du chapitre 1 : le web passe par le port 443 (ou 80), et **tout** peut passer par le port 443. Pour aller plus loin, il faut ouvrir l'enveloppe et lire la lettre. C'est le travail des **profils de sécurité**.
+
+### Le principe : un profil attaché à une politique
+
+La logique est toujours la même, quel que soit le type d'inspection :
+
+1. on crée un **profil** qui décrit *ce que l'on cherche* (une liste d'URL interdites, des types de fichiers, des signatures de virus…) ;
+2. on **attache** ce profil à une politique de sécurité ;
+3. les paquets autorisés par la politique sont alors **analysés** avant d'être transmis.
+
+Autrement dit, la politique décide si la conversation a le droit d'exister ; le profil décide si ce qu'elle contient a le droit de passer. Une politique sans profil ne regarde pas le contenu.
+
+### Deux modes d'inspection : flow et proxy
+
+FortiOS sait analyser le contenu de deux manières :
+
+| Mode | Principe | Atouts | Limites |
+|------|----------|--------|---------|
+| **flow** (par flux) | analyse les paquets **au fil de l'eau**, sans les stocker | rapide, peu de mémoire | moins de fonctions, décision en cours de transfert |
+| **proxy** | le FortiGate **reçoit** toute la conversation, la reconstitue, l'analyse, puis la transmet | analyse complète, fonctions avancées | plus lent, plus gourmand |
+
+Dans ce cours, nous utilisons le mode **flow** (`set inspection-mode flow`), qui suffit pour l'essentiel.
+
+### Filtrer des sites web
+
+Le **filtrage web** (*web filter*) bloque des sites selon leur adresse (URL) ou leur catégorie. Nous commençons par l'approche la plus simple et la plus sûre : une **liste d'URL** que nous maîtrisons nous-mêmes.
+
+{{step:ch12-urlfilter}}
+
+Deux types d'entrées : `simple` (le nom exact) et `wildcard` (avec un joker, ici n'importe quel sous-domaine de `example.org`). L'`action` est `block`, mais on pourrait aussi `allow` (autoriser même si une autre règle bloque) ou `monitor` (laisser passer en journalisant).
+
+Ensuite, un **profil web** qui utilise cette liste. Notez qu'on la désigne par son **numéro** (`urlfilter-table 1`) et non par son nom :
+
+{{step:ch12-profil-web}}
+
+Enfin, on attache le profil à la politique 1, celle qui laisse sortir le LAN :
+
+{{step:ch12-politique-utm}}
+
+Trois lignes ont été ajoutées : `utm-status enable` (active l'inspection), `webfilter-profile "WEB-Agence"` (le profil) et `inspection-mode flow`. La ligne `ssl-ssh-profile "certificate-inspection"` règle la façon dont le trafic chiffré est traité ; nous y reviendrons.
+
+Testons. D'abord un site qui n'est pas sur la liste :
+
+{{step:ch12-curl-passe}}
+
+La page s'affiche. Maintenant le site interdit (on simule le nom de site avec l'en-tête `Host`, car notre « Internet » est un seul serveur) :
+
+{{step:ch12-curl-bloque}}
+
+Pas de page : le FortiGate a reconnu `example.com` dans la requête et ne transmet rien. Les journaux ont tout vu :
+
+{{step:ch12-journal-utm}}
+
+Cette fois, la catégorie est **3** : les journaux **UTM** (*Unified Threat Management*, gestion unifiée des menaces), qui enregistrent ce que les profils détectent. On y lit `subtype="webfilter"`, `action="blocked"`, le nom d'hôte (`example.com`) et le profil qui a décidé : tout ce qu'il faut pour répondre à « qui a tenté d'aller où ? ».
+
+::: info
+Une subtilité importante : en réalité, un changement de politique ne s'applique pas aux conversations déjà en cours (les sessions déjà dans la table). Si vous activez un profil et que « rien ne se passe », videz les sessions concernées avec `diagnose sys session clear`. C'est un grand classique du dépannage.
+:::
+
+### Filtrer des fichiers par leur vrai type
+
+Un fichier se reconnaît à son **extension** (`.jpg`, `.exe`), mais l'extension se change en une seconde. Un malware habile s'appelle `facture.jpg`. Le **filtre de fichiers** (*file filter*) ne se laisse pas tromper : il regarde les **premiers octets** du fichier, la « signature magique » qui identifie vraiment son format. Un exécutable Windows commence toujours par les deux lettres `MZ`.
+
+Plaçons deux fichiers sur notre serveur « Internet » : un faux (`photo.jpg`, qui est en réalité un exécutable) et un vrai (`vraie.jpg`, qui commence bien par la signature d'une image JPEG) :
+
+{{step:ch12-fichiers-pieges}}
+
+Créons le profil de filtrage et attachons-le à la politique :
+
+{{step:ch12-profil-fichiers}}
+
+La règle `Pas-d-executables` bloque les fichiers de type `exe` et `msi` pour les téléchargements (`http-get`) et les envois (`http-post`), quelle que soit la direction. Essayons de télécharger la fausse photo :
+
+{{step:ch12-test-piege}}
+
+Rien n'est livré : le déguisement n'a pas trompé le pare-feu. Et la vraie image ?
+
+{{step:ch12-test-vraie}}
+
+Elle passe sans encombre. Ce test est le **témoin** qui prouve que le blocage précédent n'est pas dû à une panne : un pare-feu qui bloque tout ne prouve pas qu'il filtre bien.
+
+### Et les antivirus, les applications, les intrusions ?
+
+FortiOS propose bien d'autres profils : **antivirus** (signatures de virus), **contrôle des applications** (reconnaître et bloquer une application quel que soit son port), **IPS** (détection d'attaques), **filtrage DNS**… Ils s'attachent à une politique exactement comme les deux précédents. Seulement, ils reposent sur des **bases de signatures** que Fortinet met à jour en permanence, et qui sont, elles, sous licence.
+
+{{step:ch12-versions}}
+
+Dans le simulateur, les bases sont à leur version d'origine (`Version: 1.00000`, `Contract Expired`) : aucun service FortiGuard n'est joignable. C'est précisément pourquoi ce chapitre s'appuie sur ce qui ne dépend d'aucune signature (listes d'URL, types de fichiers) : un contrôle que **vous** maîtrisez fonctionne sans abonnement.
+
+::: warning
+Sur un vrai boîtier, c'est un point d'audit majeur : une protection basée sur des signatures non mises à jour ne protège plus de rien. On vérifie toujours la **date de mise à jour** des bases et l'**expiration** du contrat.
+:::
+
+::: summary
+- Un **profil de sécurité** décrit ce que l'on cherche dans le contenu ; on l'**attache à une politique** (`utm-status enable` et `set <type>-profile`).
+- Deux modes d'inspection : **flow** (rapide, au fil de l'eau) et **proxy** (complet, plus coûteux).
+- Le **filtre web** bloque par URL (liste `urlfilter`, simple ou joker) ou par catégorie ; le **filtre de fichiers** reconnaît le vrai type d'un fichier à sa signature, pas à son nom.
+- Les blocages se retrouvent dans les journaux **UTM** (`execute log filter category 3`).
+- Les profils à signatures (antivirus, IPS, applications) dépendent des bases FortiGuard : leur fraîcheur est un point d'audit.
+- Un changement de politique n'affecte pas les sessions déjà établies.
+:::

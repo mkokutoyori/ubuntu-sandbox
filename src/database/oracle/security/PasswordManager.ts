@@ -16,6 +16,13 @@ import { hostNowDate, hostNowMs } from '../time/OracleHostClock';
 
 export type PasswordStatus = 'OPEN' | 'EXPIRED' | 'EXPIRED(GRACE)';
 
+export interface PasswordReuseLimits {
+  readonly days: number;
+  readonly changes: number;
+}
+
+const limitsReuse = (limits: PasswordReuseLimits): boolean => limits.days !== Infinity || limits.changes !== Infinity;
+
 export class PasswordManager {
   /** username (upper) → password history (newest first) */
   private history = new Map<string, PasswordHistoryRecord[]>();
@@ -28,11 +35,9 @@ export class PasswordManager {
 
   // ── Setting passwords ─────────────────────────────────────────────
 
-  setPassword(username: string, newPassword: string): void {
+  setPassword(username: string, newPassword: string, limits: PasswordReuseLimits): void {
     const key = username.toUpperCase();
-    const existing = this.history.get(key) ?? [];
-    existing.unshift({ password: newPassword, changedAt: hostNowDate() });
-    this.history.set(key, existing);
+    if (limitsReuse(limits)) this.history.set(key, [{ password: newPassword, changedAt: hostNowDate() }, ...(this.history.get(key) ?? [])]);
     this.lastChanged.set(key, hostNowDate());
     this.forceExpired.delete(key);
   }
@@ -78,6 +83,14 @@ export class PasswordManager {
     return 'OPEN';
   }
 
+  recordChangeDate(username: string, at: Date): void {
+    this.lastChanged.set(username.toUpperCase(), at);
+  }
+
+  getChangeDate(username: string): Date | null {
+    return this.lastChanged.get(username.toUpperCase()) ?? null;
+  }
+
   /** Compute the expiry date given lifetime. Returns null if UNLIMITED. */
   computeExpiryDate(username: string, lifetimeDays: number): Date | null {
     if (this.forceExpired.has(username.toUpperCase())) return this.expiredAt.get(username.toUpperCase()) ?? null;
@@ -89,33 +102,13 @@ export class PasswordManager {
 
   // ── Reuse checks ──────────────────────────────────────────────────
 
-  /**
-   * Check if the candidate password violates PASSWORD_REUSE_TIME.
-   * Returns true when reuse is blocked.
-   */
-  violatesReuseTime(username: string, candidate: string, reuseTimeDays: number): boolean {
-    if (reuseTimeDays === Infinity) return false;
-    const key = username.toUpperCase();
-    const records = this.history.get(key) ?? [];
-    const cutoff = hostNowMs() - reuseTimeDays * 24 * 60 * 60 * 1000;
-    return records.some(
-      r => r.password === candidate && r.changedAt.getTime() > cutoff
-    );
-  }
-
-  /**
-   * Check if the candidate password violates PASSWORD_REUSE_MAX.
-   * Returns true when reuse is blocked.
-   */
-  violatesReuseMax(username: string, candidate: string, reuseMax: number): boolean {
-    if (reuseMax === Infinity) return false;
-    const key = username.toUpperCase();
-    const records = this.history.get(key) ?? [];
-    // If there are fewer than reuseMax entries in history, always block reuse
-    // of the current password (which is records[0] if any).
-    if (records.length === 0) return false;
-    const tail = records.slice(0, reuseMax);
-    return tail.some(r => r.password === candidate);
+  violatesReuse(username: string, candidate: string, limits: PasswordReuseLimits): boolean {
+    if (!limitsReuse(limits)) return false;
+    const records = this.history.get(username.toUpperCase()) ?? [];
+    const changesSince = records.findIndex(record => record.password === candidate);
+    if (changesSince < 0) return false;
+    const daysSince = (hostNowMs() - records[changesSince].changedAt.getTime()) / (24 * 60 * 60 * 1000);
+    return changesSince < limits.changes || daysSince < limits.days;
   }
 
   getHistory(username: string): PasswordHistoryRecord[] {

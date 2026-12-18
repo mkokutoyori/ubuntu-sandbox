@@ -282,6 +282,15 @@ export class NfsClient {
     return answer ? codec.decodeSetAttrResult(answer).status : NfsStatus.NFS3ERR_IO;
   }
 
+  setSize(ip: IPAddress, handle: NfsFileHandle, size: number): NfsStatus {
+    const answer = this.nfs(ip, NfsProcedure.SETATTR, codec.encodeSetAttrArgs({
+      object: handle,
+      newAttributes: { size: BigInt(size) },
+      guardCtime: null,
+    }));
+    return answer ? codec.decodeSetAttrResult(answer).status : NfsStatus.NFS3ERR_IO;
+  }
+
   fsStat(ip: IPAddress, root: NfsFileHandle): ReturnType<typeof codec.decodeFsStatResult> | null {
     const answer = this.nfs(ip, NfsProcedure.FSSTAT, codec.encodeFsStatArgs({ fsroot: root }));
     return answer ? codec.decodeFsStatResult(answer) : null;

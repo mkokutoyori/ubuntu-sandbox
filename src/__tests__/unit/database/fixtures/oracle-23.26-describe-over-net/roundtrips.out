@@ -1,0 +1,19 @@
+
+	 7
+
+	 9
+ Name					   Null?    Type
+ ----------------------------------------- -------- ----------------------------
+ N						    NUMBER(5)
+ S					   NOT NULL VARCHAR2(10)
+ D						    DATE
+
+
+	12
+ERROR:
+ORA-04043: Object nosuch_t82 does not exist.
+Help: https://docs.oracle.com/error-help/db/ora-04043/
+
+
+
+	15

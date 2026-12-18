@@ -52,6 +52,8 @@ export interface ShippedDatafile {
   readonly kind:           'DATAFILE' | 'CONTROLFILE';
 }
 
+export type WriteDisposition = 'replace' | 'create-new';
+
 export interface VfsAdapter {
   /**
    * `declaredSizeBytes`, when given, is the logical size the backup
@@ -59,7 +61,7 @@ export interface VfsAdapter {
    * be a much smaller (or empty) physical placeholder — real backup
    * pieces can be gigabytes, too large to actually buffer in memory.
    */
-  writeFile(path: string, data: Uint8Array, declaredSizeBytes?: number): Result<void, RmanError>;
+  writeFile(path: string, data: Uint8Array, declaredSizeBytes?: number, disposition?: WriteDisposition): Result<void, RmanError>;
   readFile(path:  string):                   Result<Uint8Array, RmanError>;
   fileExists(path: string):                  boolean;
   deleteFile(path: string):                  Result<void, RmanError>;

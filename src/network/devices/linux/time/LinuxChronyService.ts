@@ -37,8 +37,8 @@
  *    noms sont acceptes par le gestionnaire de services, parce qu'un
  *    lecteur qui suit la colonne RHEL du tutoriel ne doit pas tomber sur
  *    un `Unit could not be found` qui ne lui apprendrait rien.
- * 2. **Un fichier de configuration MANQUANT empeche le demarrage**
- *    (`Cannot open configuration file`), un fichier VIDE ne l'empeche
+ * 2. **Un fichier de configuration MANQUANT empeche le demarrage**,
+ *    un fichier VIDE ne l'empeche
  *    pas : c'est la distinction que `CriticalFiles.ts` tient deja pour
  *    sshd, et elle est vraie de chronyd aussi.
  * 3. **`iburst` est la seule directive dont l'effet est visible ici** :
@@ -52,7 +52,7 @@
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 import type { LocalReference, NtpAgent, NtpPlatformProfile } from '../../../ntp/NtpAgent';
-import { DEFAULT_SELECTION_PARAMETERS } from '../../../ntp/ChronySelection';
+import { DEFAULT_SELECTION_PARAMETERS, type DaemonLogSeverity } from '../../../ntp/ChronySelection';
 import type { ReglagesDiscipline } from '../../../ntp/discipline';
 import { TimeSmoothing } from '../../../ntp/TimeSmoothing';
 import type { UdpListener } from '../../EndHost';
@@ -62,7 +62,7 @@ import { ChronyCommandServer } from './ChronyCommandServer';
 import { ChronyNts, type ChronyNtsHost } from './ChronyNts';
 import { ChronyDaemonView } from './ChronyDaemonView';
 import { UDP_PORT_NTP, type NtpVersion } from '../../../ntp/types';
-import { parseChronyConf, parseChronySource, type ChronyConf, type ChronySource, CHRONY_CONF_DEBIAN } from './ChronyConfig';
+import { parseChronyConf, parseChronySource, type ChronyConf, type ChronySource, CHRONY_CONF_DEBIAN, CHRONY_VERSION, CHRONYD_FEATURES, scanDoubles } from './ChronyConfig';
 import { ChronyAccessTable, parseChronySubnet } from './ChronyAccess';
 import { IPAddress } from '../../../core/types';
 import { parseChronyKeys, type ChronyKeysLecture } from './ChronyKeys';
@@ -104,8 +104,6 @@ export class LinuxChronyService implements ServiceSocketServer {
   private actif = false;
   private conf: ChronyConf = parseChronyConf('');
   private demarreALe = 0;
-  /** Le nombre de sauts d'horloge deja consommes sur le quota `makestep`. */
-  private sautsFaits = 0;
 
   private readonly nts: ChronyNts;
 
@@ -156,27 +154,55 @@ export class LinuxChronyService implements ServiceSocketServer {
    * ce qui est legal et sans source — donc sans synchronisation.
    */
   start(): { ok: true } | { ok: false; erreur: string } {
+    this.log('info', `chronyd version ${CHRONY_VERSION} starting (${CHRONYD_FEATURES})`);
     const chemin = this.cheminConf();
     if (chemin === null) {
-      return {
-        ok: false,
-        erreur: `Cannot open configuration file ${CHRONY_CONF_PATH}: No such file or directory`,
-      };
+      const erreur = `Could not open ${CHRONY_CONF_PATH} : No such file or directory`;
+      this.log('crit', `Fatal error : ${erreur}`);
+      return { ok: false, erreur };
     }
     this.conf = parseChronyConf(this.host.readFile(chemin) ?? '');
+    const agent = this.host.ntp();
     this.host.bindNtpPort?.(UDP_PORT_NTP);
-    this.host.ntp().setProfile(CHRONY_PROFILE);
-    this.host.ntp().setNtsSupport(this.nts);
+    agent.setProfile(CHRONY_PROFILE);
+    agent.setNtsSupport(this.nts);
+    agent.setDaemonLog((severity, message) => this.log(severity, message));
     this.appliquer();
     this.actif = true;
     this.demarreALe = simulationNowMs();
-    this.sautsFaits = 0;
     this.localOverride = null;
     this.commandPackets = 0;
     this.manualSamples = [];
-    this.host.ntp().restartDiscipline();
-    this.host.ntp().start();
+    agent.restartDiscipline();
+    agent.getReference().reset();
+    this.readDriftFile();
+    agent.start();
     return { ok: true };
+  }
+
+  private log(severity: DaemonLogSeverity, message: string): void {
+    this.host.log?.(message, severity);
+  }
+
+  private readDriftFile(): void {
+    const path = this.conf.driftfile;
+    if (path === '') return;
+    const text = this.host.readFile(path);
+    if (text === null) return;
+    const values = scanDoubles(text, 2);
+    if (values === null) {
+      this.log('warning', `Could not read valid frequency and skew from driftfile ${path}`);
+      return;
+    }
+    const [frequencyPpm, skewPpm] = values;
+    this.host.ntp().getReference().loadDrift(frequencyPpm, skewPpm);
+    this.log('info', `Frequency ${frequencyPpm.toFixed(3)} +/- ${skewPpm.toFixed(3)} ppm read from ${path}`);
+  }
+
+  private writeDriftFile(frequencyPpm: number, skewPpm: number): void {
+    const path = this.conf.driftfile;
+    if (path === '') return;
+    this.host.writeFile?.(path, `${frequencyPpm.toFixed(6).padStart(20)} ${skewPpm.toFixed(6).padStart(20)}\n`, 0o644);
   }
 
   private openCommandChannel(): void {
@@ -232,6 +258,10 @@ export class LinuxChronyService implements ServiceSocketServer {
     if (this.conf.ntpPort !== UDP_PORT_NTP && this.conf.ntpPort > 0) this.host.releaseNtpPort?.(this.conf.ntpPort);
     const agent = this.host.ntp();
     agent.stop();
+    this.log('info', 'chronyd exiting');
+    agent.writeDriftFile();
+    agent.setDriftFileWriter(null);
+    agent.setDaemonLog(null);
     // Un demon arrete ne laisse pas ses associations derriere lui : c'est
     // ce qui fait que `chronyc tracking` ne repond plus, et c'est le
     // sens de `systemctl stop chrony` dans un lab.
@@ -252,16 +282,14 @@ export class LinuxChronyService implements ServiceSocketServer {
     return { ok: true };
   }
 
-  /**
-   * `chronyc makestep` : corriger l'horloge d'un coup au lieu de la
-   * faire glisser. Le quota de `makestep <seuil> <limite>` est REEL —
-   * un lab qui en demande un quatrieme apres `makestep 1 3` doit se le
-   * voir refuser, sinon la directive ne veut rien dire.
-   */
+  resetSources(): void {
+    this.host.ntp().resetSources();
+    this.log('info', 'Reset all sources');
+  }
+
   makestep(): { ok: true } | { ok: false; erreur: string } {
     if (!this.actif) return { ok: false, erreur: '506 Cannot talk to daemon' };
-    if (!this.host.ntp().forcerSaut()) return { ok: false, erreur: '500 Failure' };
-    this.sautsFaits++;
+    this.host.ntp().makeStep();
     return { ok: true };
   }
 
@@ -480,6 +508,8 @@ export class LinuxChronyService implements ServiceSocketServer {
     });
     agent.getReference().setMaxUpdateSkewPpm(this.conf.maxUpdateSkewPpm ?? 1000);
     agent.getReference().setMaxChange(this.conf.maxChange);
+    agent.setLogChangeThreshold(this.conf.logChangeSec);
+    agent.setDriftFileWriter(this.conf.driftfile === '' ? null : (frequencyPpm, skewPpm) => this.writeDriftFile(frequencyPpm, skewPpm));
     if (this.conf.ntpPort !== UDP_PORT_NTP && this.conf.ntpPort > 0) this.host.bindNtpPort?.(this.conf.ntpPort);
     agent.setServerPort(this.conf.ntpPort);
     const smooth = this.conf.smooth;

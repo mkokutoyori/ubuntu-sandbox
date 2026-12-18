@@ -9,6 +9,7 @@
  * `STARTUP` / `SHUTDOWN` reactively.
  */
 
+import { RMAN_RELEASE_LINE } from '@/database/oracle/commands/OracleRelease';
 import { parseTcpsEndpoint } from '@/database/oracle/listener/TcpsEndpoint';
 import { AUTO_LOGIN_FILE, parseWallet } from '@/network/oracle-net/OracleWallet';
 import { secureOracleNetSocket } from '@/network/oracle-net/OracleNetTls';
@@ -23,7 +24,7 @@ import { installOracleClientHooks } from './linux/oracleClientHooks';
 import { handleLsnrctl, handleAdrci, handleExpdp, handleImpdp, handleSqlldr } from '@/terminal/commands/OracleCommands';
 import { runDgmgrl } from '@/terminal/commands/DgmgrlCommands';
 import { ReactiveRmanSubShell } from '@/terminal/subshells/rman';
-import { fileLines, scriptLines, scriptTranscript } from '@/terminal/subshells/rman/core/scriptTranscript';
+import { fileLines, scriptTranscript } from '@/terminal/subshells/rman/core/scriptTranscript';
 import { parseRmanInvocation } from '@/terminal/subshells/rman/RmanInvocation';
 import { rmanChecksSyntaxOnly, rmanCommandLineFailure, rmanMissingCmdfileFailure } from '@/terminal/subshells/rman/RmanCommandLine';
 import type { RmanRun } from './linux/LinuxCommandExecutor';
@@ -213,7 +214,7 @@ export class LinuxServer extends LinuxMachine {
     }
     return {
       output: [
-        'Recovery Manager: Release 19.0.0.0.0 - Production', '',
+        RMAN_RELEASE_LINE, '',
         ...RMAN_ERROR_STACK_HEADER,
         RMAN_ERRORS.RMAN_00554,
         rmanMessage(RMAN_ERRORS.RMAN_04005, ''),
@@ -241,7 +242,7 @@ export class LinuxServer extends LinuxMachine {
     }
     const { subShell, banner } = ReactiveRmanSubShell.create(this, args);
     const out = [...banner];
-    yield* scriptTranscript(subShell, invocation.commandFile !== null ? fileLines(source) : scriptLines(source), out, {
+    yield* scriptTranscript(subShell, fileLines(source), out, {
       fromFile: invocation.commandFile !== null,
       fileName: invocation.commandFile ?? undefined,
       checkSyntaxOnly: rmanChecksSyntaxOnly(args),

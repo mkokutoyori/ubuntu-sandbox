@@ -330,6 +330,7 @@ describe('the factory allowaccess of a FortiGate is the one it enforces', () => 
     await type(firewall, ['config system interface', 'edit port1', 'set ip 10.0.0.1 255.255.255.0',
       'set allowaccess ping snmp', 'next', 'end']);
     await firewall.executeCommand('execute factoryreset');
+    await firewall.executeCommand('y');
     const port1 = await firewall.executeCommand('show system interface port1');
     expect(port1).toContain('set ip 192.168.1.99 255.255.255.0');
     expect(port1).toContain('set allowaccess ping https ssh http fgfm');

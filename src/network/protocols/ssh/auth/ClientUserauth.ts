@@ -1,6 +1,8 @@
 import { OPENSSH_USERAUTH_METHODS, type SshClientAuthentication } from '../SshConnectOptions';
 import type { AuthMethodType } from './ISshAuthMethod';
 
+export const OPENSSH_PASSWORD_RETRY_NOTICE = 'Permission denied, please try again.';
+
 export interface UserauthPrompt {
   readonly prompt: string;
   readonly echo: boolean;

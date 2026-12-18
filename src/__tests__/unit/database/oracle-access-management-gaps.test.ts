@@ -90,7 +90,7 @@ describe('IDENTIFIED EXTERNALLY / GLOBALLY / VALUES', () => {
   it("ALTER USER … IDENTIFIED BY VALUES 'hash…' (hash login)", () => {
     const sh = s('idv');
     run(sh, 'CREATE USER frank IDENTIFIED BY "Aa1234";');
-    expect(run(sh, "ALTER USER frank IDENTIFIED BY VALUES 'S:abcd1234...';"))
+    expect(run(sh, "ALTER USER frank IDENTIFIED BY VALUES 'S:F1A0B2C3D4E5F6071829F1A0B2C3D4E5F6071829F1A0B2C3D4E5F6071829';"))
       .toMatch(/User altered/i);
     sh.dispose();
   });
@@ -157,7 +157,7 @@ describe('Unified Audit Policies', () => {
     expect(run(sh, 'AUDIT POLICY hr_audit BY alice, bob;')).not.toMatch(/ORA-/);
     expect(run(sh, "SELECT policy_name FROM audit_unified_policies;")).toContain('LOGIN_AUDIT');
     run(sh, 'NOAUDIT POLICY hr_audit;');
-    expect(run(sh, 'DROP AUDIT POLICY hr_audit;')).toMatch(/Audit policy dropped/i);
+    expect(run(sh, 'DROP AUDIT POLICY hr_audit;')).toMatch(/Audit Policy dropped/i);
     sh.dispose();
   });
 });

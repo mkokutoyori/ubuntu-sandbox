@@ -2233,22 +2233,20 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
    * manœuvre : elle est là, elle n'est simplement pas chargée, et c'est
    * pourquoi on la relit ensuite par `copy startup-config running-config`.
    */
-  private reloadFromNvram(device: Router): void {
+  protected override loadStartupConfigAtBoot(device: Router): boolean {
     device._resetConfigurableStateForReload();
-    if (this.bootIgnoresStartupConfig(device)) return;
-    device._restoreStartupConfig();
+    if (this.bootIgnoresStartupConfig(device)) return false;
+    return device._restoreStartupConfig();
   }
 
   protected override performImmediateReload(): string {
     const out = super.performImmediateReload();
-    this.reloadFromNvram(this.d());
     if (this.startupAliases) this.aliases.restore(this.startupAliases);
     return out;
   }
 
   protected override performScheduledReload(device: Router): void {
     super.performScheduledReload(device);
-    this.reloadFromNvram(device);
     if (this.startupAliases) this.aliases.restore(this.startupAliases);
   }
 

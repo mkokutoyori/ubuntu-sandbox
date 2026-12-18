@@ -364,7 +364,8 @@ describe('Linux Advanced Logging and Auditing Suite', () => {
       const pc = setupLinuxHost();
       await pc.executeCommand('logger -t systemd "ssh.service: active state"');
       const output = await pc.executeCommand('journalctl -u ssh');
-      expect(output).toContain('ssh.service');
+      expect(output).toContain('Started OpenBSD Secure Shell server.');
+      expect(output).not.toContain('active state');
     });
 
     it('43. should filter systemd logs by priority thresholds via journalctl -p', async () => {
@@ -591,7 +592,8 @@ describe('Linux Advanced Logging and Auditing Suite', () => {
       const pc = setupLinuxHost();
       await pc.executeCommand('logger -t systemd "ssh.service: bound to port 22"');
       const output = await pc.executeCommand('journalctl -u ssh');
-      expect(output).toContain('ssh.service');
+      expect(output).toContain('Started OpenBSD Secure Shell server.');
+      expect(output).not.toContain('bound to port 22');
     });
 
     it('78. should reject filtering with negative line limits (journalctl -n -10)', async () => {
@@ -1092,7 +1094,7 @@ describe('Linux Advanced Logging and Auditing Suite', () => {
 
     it('148. should support rotate bounds limitation (rotate 5 keeps only 5 backups)', async () => {
       const pc = setupLinuxHost();
-      await pc.executeCommand('printf "/var/log/app.log {\\n rotate 2\\n}\\n" > /etc/app.conf');
+      await pc.executeCommand('printf "/var/log/app.log {\\n su root adm\\n rotate 2\\n}\\n" > /etc/app.conf');
       for (let run = 0; run < 3; run++) {
         await pc.executeCommand(`echo run${run} > /var/log/app.log`);
         await pc.executeCommand('logrotate -f /etc/app.conf');
@@ -1152,7 +1154,7 @@ describe('Linux Advanced Logging and Auditing Suite', () => {
 
     it('155. should support nocreate options preventing empty log files generation', async () => {
       const pc = setupLinuxHost();
-      await pc.executeCommand('printf "/var/log/app.log {\\n rotate 1\\n nocreate\\n}\\n" > /etc/app.conf');
+      await pc.executeCommand('printf "/var/log/app.log {\\n su root adm\\n rotate 1\\n nocreate\\n}\\n" > /etc/app.conf');
       await pc.executeCommand('echo content > /var/log/app.log');
       await pc.executeCommand('logrotate -f /etc/app.conf');
       expect(await pc.executeCommand('ls /var/log/app.log.1')).toContain('app.log.1');
@@ -1169,14 +1171,14 @@ describe('Linux Advanced Logging and Auditing Suite', () => {
 
     it('157. should log errors during rotations if missingok is disabled and log is absent', async () => {
       const pc = setupLinuxHost();
-      await pc.executeCommand('printf "/var/log/gone.log {\\n rotate 2\\n}\\n" > /etc/gone.conf');
+      await pc.executeCommand('printf "/var/log/gone.log {\\n su root adm\\n rotate 2\\n}\\n" > /etc/gone.conf');
       const output = await pc.executeCommand('logrotate /etc/gone.conf');
       expect(output).toBe('error: stat of /var/log/gone.log failed: No such file or directory');
     });
 
     it('158. should respect dateext options appending exact ISO date to rotated log backups', async () => {
       const pc = setupLinuxHost();
-      await pc.executeCommand('printf "/var/log/app.log {\\n rotate 2\\n dateext\\n}\\n" > /etc/app.conf');
+      await pc.executeCommand('printf "/var/log/app.log {\\n su root adm\\n rotate 2\\n dateext\\n}\\n" > /etc/app.conf');
       await pc.executeCommand('echo content > /var/log/app.log');
       await pc.executeCommand('logrotate -f /etc/app.conf');
       const listFiles = await pc.executeCommand('ls /var/log/app.log-*');
@@ -1201,7 +1203,7 @@ describe('Linux Advanced Logging and Auditing Suite', () => {
 
     it('161. should abort rotation if prerotate script fails (returns non-zero status)', async () => {
       const pc = setupLinuxHost();
-      await pc.executeCommand('printf "/var/log/app.log {\\n rotate 2\\n prerotate\\n exit 1\\n endscript\\n}\\n" > /etc/app.conf');
+      await pc.executeCommand('printf "/var/log/app.log {\\n su root adm\\n rotate 2\\n prerotate\\n exit 1\\n endscript\\n}\\n" > /etc/app.conf');
       await pc.executeCommand('echo content > /var/log/app.log');
       const output = await pc.executeCommand('logrotate -f /etc/app.conf');
       expect(output).toBe("error: error running non-shared prerotate script for /var/log/app.log of '/var/log/app.log '");
@@ -1217,15 +1219,17 @@ describe('Linux Advanced Logging and Auditing Suite', () => {
 
     it('163. should support rotate permissions configuration using "create 0640 root adm" rules', async () => {
       const pc = setupLinuxHost();
-      await pc.executeCommand('echo "create 0640 root adm" >> /etc/logrotate.conf');
-      await pc.executeCommand('logrotate -f /etc/logrotate.conf');
-      const details = await pc.executeCommand('stat -c "%a %U %G" /var/log/syslog');
+      await pc.executeCommand('printf "/var/log/app.log {\\n su root adm\\n rotate 1\\n create 0640 root adm\\n}\\n" > /etc/app.conf');
+      await pc.executeCommand('echo content > /var/log/app.log');
+      await pc.executeCommand('chmod 0600 /var/log/app.log');
+      await pc.executeCommand('logrotate -f /etc/app.conf');
+      const details = await pc.executeCommand('stat -c "%a %U %G" /var/log/app.log');
       expect(details).toContain('640 root adm');
     });
 
     it('164. should support sharedscripts parameters resolving postrotate scripts execution once for all matching logs', async () => {
       const pc = setupLinuxHost();
-      await pc.executeCommand('printf "/var/log/app.log\\n/var/log/b.log {\\n sharedscripts\\n postrotate\\n echo run >> /tmp/shared_runs\\n endscript\\n}\\n" > /etc/app.conf');
+      await pc.executeCommand('printf "/var/log/app.log\\n/var/log/b.log {\\n su root adm\\n sharedscripts\\n postrotate\\n echo run >> /tmp/shared_runs\\n endscript\\n}\\n" > /etc/app.conf');
       await pc.executeCommand('echo x > /var/log/app.log');
       await pc.executeCommand('echo y > /var/log/b.log');
       await pc.executeCommand('logrotate -f /etc/app.conf');

@@ -71,7 +71,7 @@ import {
 } from './lldpRenderer';
 import { selectBundleMemberForFlow } from '@/network/lacp/loadBalance';
 import { renderAutoupdateVersions } from './fortiguardRenderer';
-import { renderPolicyRoutes, type ProuteContext } from './prouteRenderer';
+import { renderPolicyRoutes, type PolicyRouteFamily, type ProuteContext } from './prouteRenderer';
 import { renderRealServers, type VirtualServerView } from './realServerRenderer';
 import { renderNic, renderNicList, type NicView } from './nicRenderer';
 import {
@@ -251,6 +251,11 @@ function policyRouteContext(deps: FortiDiagDeps): ProuteContext {
     interfaceIndex: (name) => bridgePortNumber(deps, name),
     stamp: (at) => fortiLogStamp(deps.fw, at),
   };
+}
+
+export function listPolicyRoutes(family: PolicyRouteFamily, deps: FortiDiagDeps): string {
+  const routes = family === 'policy' ? deps.fw.getPolicyRoutes().ordered() : [];
+  return renderPolicyRoutes(routes, policyRouteContext(deps), family);
 }
 
 function bridgePortNumber(deps: FortiDiagDeps, port: string): number {
@@ -757,7 +762,7 @@ function renderSessionFilter(filter: SessionFilter): string {
 function diagnoseDebug(rest: readonly string[], deps: FortiDiagDeps): string {
   const state = deps.state.debugFlow;
 
-  if (rest[0] === 'reset') { deps.state.resetDebug(); deps.fw.getDhcpDebug().reset(); return ''; }
+  if (rest[0] === 'reset') { deps.state.resetDebug(); deps.fw.getDhcpDebug().reset(); deps.fw.clearTraces(); return ''; }
   if (rest[0] === 'authd') return diagnoseAuthd(rest.slice(1));
   if (rest[0] === 'application') return setDebugApplication(rest.slice(1), deps);
   if (rest[0] === 'console') return setDebugConsole(rest.slice(1), deps);
@@ -912,11 +917,9 @@ function diagnoseIprope(rest: readonly string[], deps: FortiDiagDeps): string {
     if (rest[1] !== 'list') return FortiMessages.unknownPath(`firewall ${rest.join(' ')}`);
     return diagnoseFqdnList(deps);
   }
+  if (rest[0] === 'proute6' && rest[1] === 'list') return listPolicyRoutes('policy6', deps);
   if (rest[0] === 'proute') {
-    if (rest[1] === 'list') {
-      return renderPolicyRoutes(
-        deps.fw.getPolicyRoutes().ordered(), policyRouteContext(deps));
-    }
+    if (rest[1] === 'list') return listPolicyRoutes('policy', deps);
     if (rest[1] === 'clear') {
       deps.fw.getPolicyRoutes().clearCounters(rest[2]);
       return '';

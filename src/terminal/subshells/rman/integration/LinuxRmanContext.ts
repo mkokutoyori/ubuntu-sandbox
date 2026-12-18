@@ -12,6 +12,7 @@
  * canonical ORCL/OPEN defaults so RMAN remains usable on a plain device.
  */
 
+import { ORACLE_CREATED_FILE_MODE } from '@/database/oracle/storage/OracleFileModes';
 import type { RmanAuditRecord } from '../audit/RmanAuditClassifier';
 import { DbId } from '../values/DbId';
 import { ok, err, type Result } from '../core/Result';
@@ -24,12 +25,14 @@ import { resolveOracleConnectTarget } from '@/terminal/commands/oracleNet';
 import type { ConnectPeerOutcome } from './IRmanOracleContext';
 import type { Equipment } from '@/network';
 import type { RmanError } from '../core/RmanError';
+import { rmanCreatedFileExists } from '../core/RmanMessages';
 import type { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import { getOracleDatabase } from '@/terminal/commands/database';
-import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError } from '@/database/oracle/OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, parameterFilePath } from '@/database/oracle/OracleConfig';
 import { ParserError } from '@/database/engine/parser/ParserError';
 import { syntaxErrorMessage } from '@/database/oracle/commands/ErrorPosition';
 import { simulationNowMs } from '@/network/core/SystemClock';
+import { PathClock } from '@/network/core/time/PathClock';
 import { archivedLogFromPath } from '../core/archivedLogNaming';
 import { recoveryAreaUsage } from '@/database/oracle/storage/RecoveryArea';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
@@ -42,7 +45,7 @@ import { OracleNetCallStatus } from '@/network/oracle-net/wire/OracleNetCall';
 interface FsCapableEquipment {
   executeShellCommandSync?(command: string): string;
   writeFileFromEditor(path: string, content: string, declaredSizeBytes?: number): boolean;
-  writeFileAsOracle?(path: string, content: string, declaredSizeBytes?: number): boolean;
+  writeFileAsOracle?(path: string, content: string, declaredSizeBytes?: number, mode?: number): boolean;
   freeDiskBytes?(): number;
   readFileForEditor?(path: string): string | null;
   readFile?(path: string): string | null;
@@ -88,8 +91,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
   }
 
   spendHostTime(ms: number): void {
-    const device = this._device as unknown as { _stepSystemClock?: (deltaMs: number) => void };
-    device._stepSystemClock?.(ms);
+    PathClock.wait(ms);
   }
 
   connectTarget(identifier: string, credentials?: RmanCredentials): ConnectTargetOutcome {
@@ -229,7 +231,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
   }
 
   readSpfile(): string | null {
-    const read = this.vfs.readFile(`${ORACLE_CONFIG.HOME}/dbs/spfile${this.dbName}.ora`);
+    const read = this.vfs.readFile(parameterFilePath('spfile', this.dbName));
     return read.ok ? new TextDecoder().decode(read.value) : null;
   }
 
@@ -634,9 +636,6 @@ export class LinuxRmanContext implements IRmanOracleContext {
         firstScn: l.firstScn, nextScn: l.nextScn, firstTime: l.firstTime, nextTime: l.nextTime, recid: l.recid, expired: l.expired, unavailable: l.unavailable,
       }));
     }
-    const onDisk = this.vfs.listFilesRecursively?.(ORACLE_CONFIG.ARCHIVELOG_DIR)
-      ?.filter(p => p.endsWith('.arc')).sort() ?? [];
-    if (onDisk.length > 0) return onDisk.map((p, i) => archivedLogFromPath(p, i));
     if (this._oracle) return [];
     const sid = this.dbName;
     return [1, 2, 3].map((seq, i) => archivedLogFromPath(
@@ -648,14 +647,15 @@ export class LinuxRmanContext implements IRmanOracleContext {
     const read = (path: string): string | null =>
       dev.readFileForEditor?.(path) ?? dev.readFile?.(path) ?? null;
     return {
-      writeFile: (path, data, declaredSizeBytes): Result<void, RmanError> => {
+      writeFile: (path, data, declaredSizeBytes, disposition): Result<void, RmanError> => {
+        if (disposition === 'create-new' && read(path) !== null) return err(rmanCreatedFileExists(path));
         try {
           const size = declaredSizeBytes ?? data.length;
           const body = data.length > 0
             ? new TextDecoder().decode(data)
             : `[ORACLE RMAN BACKUP PIECE - ${size} bytes]`;
           const written = dev.writeFileAsOracle
-            ? dev.writeFileAsOracle(path, body, size)
+            ? dev.writeFileAsOracle(path, body, size, ORACLE_CREATED_FILE_MODE)
             : dev.writeFileFromEditor(path, body, size);
           if (!written) {
             return err({

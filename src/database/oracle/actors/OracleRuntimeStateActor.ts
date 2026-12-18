@@ -17,8 +17,8 @@ import {
   type RuntimeStateBudget,
   DEFAULT_RUNTIME_BUDGET,
 } from '../views/OracleRuntimeState';
-import { makeSqlId } from '../views/sqlId';
 import { hostNowMs } from '../time/OracleHostClock';
+import type { OracleConnectionTracedPayload, OracleSqlParsedPayload, OracleSqlParseFailedPayload, OracleStatisticsNotedPayload } from '../events';
 
 /** Trim an array in place to its budget (FIFO eviction). */
 function capArray<T>(arr: T[], max: number): void {
@@ -34,6 +34,10 @@ function capSqlCache<T extends { lastLoadTime: number }>(
   const entries = [...cache.entries()].sort((a, b) => a[1].lastLoadTime - b[1].lastLoadTime);
   const drop = cache.size - max;
   for (let i = 0; i < drop; i++) cache.delete(entries[i][0]);
+}
+
+function sessionNumber(sessionId: string): number {
+  return parseInt(sessionId, 10) || 0;
 }
 
 export class OracleRuntimeStateActor {
@@ -91,7 +95,16 @@ export class OracleRuntimeStateActor {
           logonTime: hostNowMs(),
           inTransaction: false,
         });
-        this.state.counters.logonsCumulative++;
+      })),
+
+      this.bus.subscribe('oracle.security.connection-traced', scoped<OracleConnectionTracedPayload>((p) => {
+        if (p.outcome === 'SUCCESS') this.state.statistics.logon(p.sessionId);
+        else if (p.outcome === 'LOGOFF') this.state.statistics.logoff(p.sessionId);
+      })),
+
+      this.bus.subscribe('oracle.statistics.noted', scoped<OracleStatisticsNotedPayload>((p) => {
+        const sid = sessionNumber(p.sessionId);
+        for (const [name, amount] of p.increments) this.state.statistics.add(sid, name, amount);
       })),
 
       this.bus.subscribe('oracle.session.disconnected', scoped<{
@@ -125,7 +138,7 @@ export class OracleRuntimeStateActor {
         const tx = this.state.transactions.get(p.txId);
         if (tx) tx.status = 'COMMITTED';
         this.state.transactions.delete(p.txId);
-        this.state.counters.commits++;
+        this.state.statistics.add(sessionNumber(p.sessionId), 'user commits', 1);
       })),
 
       this.bus.subscribe('oracle.transaction.rolled-back', scoped<{
@@ -134,7 +147,7 @@ export class OracleRuntimeStateActor {
         const sess = this.state.sessions.get(p.sessionId);
         if (sess) sess.inTransaction = false;
         this.state.transactions.delete(p.txId);
-        this.state.counters.rollbacks++;
+        this.state.statistics.add(sessionNumber(p.sessionId), 'user rollbacks', 1);
       })),
 
       this.bus.subscribe('oracle.transaction.undo-measured', scoped<{
@@ -160,12 +173,16 @@ export class OracleRuntimeStateActor {
         this.state.counters.errors++;
       })),
 
+      this.bus.subscribe('oracle.instance.shared-pool-flushed', scoped(() => {
+        this.state.sqlCache.clear();
+      })),
+
       this.bus.subscribe('oracle.instance.redo-log-switched', scoped(() => {
         this.state.counters.redoSwitches++;
       })),
 
       this.bus.subscribe('oracle.archive-log.created', scoped<{
-        deviceId: string; sequence: number; path: string; scn?: number;
+        deviceId: string; sequence: number; path: string; scn?: number; resetlogsId: number;
       }>((p) => {
         const recid = this.state.archivedLogs.length + 1;
         const now = hostNowMs();
@@ -176,6 +193,7 @@ export class OracleRuntimeStateActor {
           name: p.path,
           sequence: p.sequence,
           thread: 1,
+          resetlogsId: p.resetlogsId,
           firstScn: previous ? previous.nextScn : Math.max(1, nextScn - 1),
           nextScn,
           firstTime: now - 60_000,
@@ -205,10 +223,6 @@ export class OracleRuntimeStateActor {
           timestamp: hostNowMs(),
         });
         capArray(this.state.waitHistory, this.budget.waitHistory);
-        if (p.sessionId) {
-          const s = this.state.sessions.get(p.sessionId);
-          if (s && p.sqlId) s.lastSqlId = p.sqlId;
-        }
       })),
 
       this.bus.subscribe('oracle.latch.event', scoped<{
@@ -251,19 +265,20 @@ export class OracleRuntimeStateActor {
         });
       })),
 
-      this.bus.subscribe('oracle.sql.parsed', scoped<{
-        deviceId: string; sessionId: string; sqlId: string; text: string;
-        parsingSchema: string; hardParse: boolean;
-      }>((p) => {
+      this.bus.subscribe('oracle.sql.parsed', scoped<OracleSqlParsedPayload>((p) => {
         const now = hostNowMs();
         const existing = this.state.sqlCache.get(p.sqlId);
         if (existing) {
           existing.lastLoadTime = now;
-        } else {
+          existing.parseCalls++;
+        } else if (p.commandType !== null) {
           this.state.sqlCache.set(p.sqlId, {
             sqlId: p.sqlId,
+            hashValue: p.hashValue,
+            commandType: p.commandType,
             text: p.text,
             parsingSchema: p.parsingSchema,
+            parseCalls: 1,
             executions: 0,
             elapsedMicros: 0,
             cpuMicros: 0,
@@ -274,13 +289,13 @@ export class OracleRuntimeStateActor {
             lastLoadTime: now,
           });
         }
-        this.state.counters.parseTotal++;
-        if (p.hardParse) this.state.counters.parseHard++;
-        const sess = this.state.sessions.get(p.sessionId);
-        if (sess) {
-          sess.lastSqlId = p.sqlId;
-          sess.lastSqlText = p.text;
-        }
+        const sid = sessionNumber(p.sessionId);
+        this.state.statistics.add(sid, 'parse count (total)', 1);
+        if (p.hardParse) this.state.statistics.add(sid, 'parse count (hard)', 1);
+      })),
+
+      this.bus.subscribe('oracle.sql.parse-failed', scoped<OracleSqlParseFailedPayload>((p) => {
+        if (p.hardParse) this.state.sqlCache.delete(p.sqlId);
       })),
 
       this.bus.subscribe('oracle.sql.executed', scoped<{
@@ -297,7 +312,6 @@ export class OracleRuntimeStateActor {
           e.diskReads += p.diskReads;
           e.rowsProcessed += p.rowsProcessed;
         }
-        this.state.counters.executions++;
       })),
 
       this.bus.subscribe('oracle.block-corruption.found', scoped<{
@@ -539,9 +553,9 @@ export class OracleRuntimeStateActor {
     this.state.longops.length = 0;
     this.state.sessionMetrics.length = 0;
     const c = this.state.counters;
-    c.commits = c.rollbacks = c.dml = c.ddl = c.errors = 0;
-    c.redoSwitches = c.archiveLogs = c.logonsCumulative = 0;
-    c.parseTotal = c.parseHard = c.executions = 0;
+    c.dml = c.ddl = c.errors = 0;
+    c.redoSwitches = c.archiveLogs = 0;
+    this.state.statistics.clear();
   }
 
 }

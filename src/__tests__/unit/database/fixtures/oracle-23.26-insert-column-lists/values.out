@@ -1,0 +1,48 @@
+insert into t88 (t88.s, n) values ('xxxxxxxxxxxxxxx', 1)
+                                   *
+ERROR at line 1:
+ORA-12899: value too large for column "SYS"."T88"."S" (actual: 15, maximum: 10)
+Help: https://docs.oracle.com/error-help/db/ora-12899/
+
+
+insert into t88 (t88.n, s) values ('abc', 'x')
+                                   *
+ERROR at line 1:
+ORA-01722: unable to convert string value containing 'a' to a number:
+ORA-03302: (ORA-01722 details) invalid string value: abc
+Help: https://docs.oracle.com/error-help/db/ora-01722/
+
+
+insert into t88 (sys.t88.s, t88.n) values ('y', null)
+                                                *
+ERROR at line 1:
+ORA-01400: cannot insert NULL into ("SYS"."T88"."N")
+Help: https://docs.oracle.com/error-help/db/ora-01400/
+
+
+insert into t88 (t88.s, n) select 'xxxxxxxxxxxxxxx', 1 from dual
+                                  *
+ERROR at line 1:
+ORA-12899: value too large for column "SYS"."T88"."S" (actual: 15, maximum: 10)
+Help: https://docs.oracle.com/error-help/db/ora-12899/
+
+
+merge into t88 d using dual on (d.n = 1) when not matched then insert (d.s, d.n) values ('xxxxxxxxxxxxxxx', 1)
+                                                                                         *
+ERROR at line 1:
+ORA-12899: value too large for column "SYS"."T88"."S" (actual: 15, maximum: 10)
+Help: https://docs.oracle.com/error-help/db/ora-12899/
+
+
+merge into t88 d using dual on (d.n = 1) when not matched then insert (d.n, d.s) values ('abc', 'x')
+                                                                                         *
+ERROR at line 1:
+ORA-01722: unable to convert string value containing 'a' to a number:
+ORA-03302: (ORA-01722 details) invalid string value: abc
+Help: https://docs.oracle.com/error-help/db/ora-01722/
+
+
+
+  COUNT(*)
+----------
+         0

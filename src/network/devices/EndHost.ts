@@ -179,6 +179,7 @@ import {
 } from '../dhcpv6/DHCPv6Packet';
 import { verifyReconfigure } from '../dhcpv6/Dhcpv6Reconfigure';
 import { IP_PROTO_GRE } from '../gre/types';
+import { IP_PROTO_ESP } from '../core/types';
 import { IP_PROTO_IGMP } from '../igmp/types';
 import { IgmpHostAgent } from '../igmp/IgmpHostAgent';
 import { LldpAgent } from '../lldp/LldpAgent';
@@ -198,7 +199,7 @@ export interface GreDecapsulator {
 
 import type { ARPEntry } from '../core/types';
 import { PortBindingPolicy } from '../core/ports/PortBindingPolicy';
-import type { TaggedEthernetFrame } from './Switch';
+import { VlanSubInterfaceTable, type VlanSubInterface } from '../layers/link/vlan/VlanSubInterfaces';
 
 const CLIENT_DDNS_TTL = 1200;
 
@@ -285,6 +286,7 @@ interface LoopbackLeg<P extends IPv4Packet | IPv6Packet> {
 interface OriginRoute {
   readonly iface: string;
   readonly nextHopIP: IPAddress;
+  readonly source?: IPAddress | null;
 }
 
 type NeighbourResolver = (route: OriginRoute) => Promise<MACAddress | null>;
@@ -523,6 +525,7 @@ export interface HostRouteEntry {
    * the flag as a trailing `linkdown`.
    */
   linkdown?: boolean;
+  preferredSource?: IPAddress;
 }
 
 /** A policy-routing rule (`ip rule`): selects which table a lookup uses. */
@@ -1313,7 +1316,7 @@ export abstract class EndHost extends Equipment {
         if (!addr) return null;
         const r = this.resolveRoute(addr);
         if (!r) return null;
-        return { iface: r.port.getName(), nextHopIp: r.nextHopIP.toString() };
+        return { iface: r.port.getName(), nextHopIp: r.nextHopIP.toString(), sourceIp: r.source?.toString() };
       },
       resolveRoute6: (targetIp: string) => {
         const r = this.resolveIPv6Route(new IPv6Address(targetIp));
@@ -1937,16 +1940,17 @@ export abstract class EndHost extends Equipment {
       r => !(r.type === 'connected' && r.iface === ifName)
     );
 
-    // Add connected route
     const networkOctets = ip.getOctets().map((o, i) => o & mask.getOctets()[i]);
-    this.addRouteEntry({
-      network: new IPAddress(networkOctets),
-      mask,
-      nextHop: null,
-      iface: ifName,
-      type: 'connected',
-      metric: 0,
-    });
+    if (!port.isLoopback()) {
+      this.addRouteEntry({
+        network: new IPAddress(networkOctets),
+        mask,
+        nextHop: null,
+        iface: ifName,
+        type: 'connected',
+        metric: 0,
+      });
+    }
 
     Logger.info(this.id, 'host:interface-config',
       `${this.name}: ${ifName} configured ${ip}/${mask.toCIDR()}`);
@@ -1958,6 +1962,17 @@ export abstract class EndHost extends Equipment {
 
     if (this.announcesAssignedAddress()) this.sendGratuitousArp(ifName, ip, 'request');
 
+    return true;
+  }
+
+  addSecondaryInterfaceIP(ifName: string, ip: IPAddress, mask: SubnetMask): boolean {
+    const port = this.ports.get(ifName);
+    if (!port) return false;
+    port.addSecondaryIP(ip, mask);
+    this.getBus().publish({
+      topic: 'host.address.changed',
+      payload: { ...this.hostRef(), iface: ifName, ip: ip.toString(), cidr: mask.toCIDR(), added: true },
+    });
     return true;
   }
 
@@ -2354,6 +2369,7 @@ export abstract class EndHost extends Equipment {
 
   addStaticRouteToTable(
     tableId: number, network: IPAddress, mask: SubnetMask, nextHop: IPAddress, metric: number = 100,
+    preferredSource?: IPAddress,
   ): boolean {
     if (tableId === 254) return this.addStaticRoute(network, mask, nextHop, metric);
     let gwIface = '';
@@ -2365,6 +2381,7 @@ export abstract class EndHost extends Equipment {
     if (!gwIface) return false;
     this.tableArray(tableId).push({
       network, mask, nextHop, iface: gwIface, type: 'static', metric, table: tableId,
+      ...(preferredSource === undefined ? {} : { preferredSource }),
     });
     return true;
   }
@@ -2420,8 +2437,18 @@ export abstract class EndHost extends Equipment {
   resolveRouteFromTable(
     targetIP: IPAddress, fromIP: IPAddress | null,
   ): { iface: string; nextHopIP: IPAddress; table: number } | null {
+    const found = this.routeByRules(targetIP, fromIP);
+    if (found === null) return null;
+    const nextHopIP = this.redirectedNextHop(targetIP, found.route) ?? found.route.nextHop ?? targetIP;
+    return { iface: found.route.iface, nextHopIP, table: found.table };
+  }
+
+  private routeByRules(
+    targetIP: IPAddress, fromIP: IPAddress | null, iface?: string,
+  ): { route: HostRouteEntry; table: number } | null {
     const destInt = targetIP.toUint32();
     for (const rule of this.policyRules) {
+      if (rule.fwmark !== undefined) continue;
       if (rule.fromNetwork && rule.fromMask) {
         if (!fromIP || !fromIP.networkAddress(rule.fromMask).equals(rule.fromNetwork.networkAddress(rule.fromMask))) {
           continue;
@@ -2430,47 +2457,21 @@ export abstract class EndHost extends Equipment {
       if (rule.toNetwork && rule.toMask) {
         if (!targetIP.networkAddress(rule.toMask).equals(rule.toNetwork.networkAddress(rule.toMask))) continue;
       }
-      const best = pickBestRouteInTable(destInt, this.getRoutingTableFor(rule.table));
-      if (!best) continue;
-      const nextHopIP = this.redirectedNextHop(targetIP, best) ?? best.nextHop ?? targetIP;
-      return { iface: best.iface, nextHopIP, table: rule.table };
+      const table = this.getRoutingTableFor(rule.table).filter((route) => iface === undefined || route.iface === iface);
+      const best = pickBestRouteInTable(destInt, table);
+      if (best) return { route: best, table: rule.table };
     }
     return null;
   }
 
-  installTunnelRoute(
-    network: IPAddress,
-    mask: SubnetMask,
-    nextHop: IPAddress | null,
-    iface: string,
-    type: 'static' | 'default',
-    metric: number = 100,
-  ): void {
-    if (type === 'default') {
-      this.routingTable = this.routingTable.filter(r => r.type !== 'default');
-      this.defaultGateway = nextHop;
-      this.addRouteEntry({
-        network: new IPAddress('0.0.0.0'),
-        mask: new SubnetMask('0.0.0.0'),
-        nextHop,
-        iface,
-        type: 'default',
-        metric,
-      });
-    } else {
-      this.addRouteEntry({ network, mask, nextHop, iface, type: 'static', metric });
-    }
+  installTunnelRoute(network: IPAddress, mask: SubnetMask, nextHop: IPAddress | null, iface: string, metric: number): void {
+    this.routingTable = [{ network, mask, nextHop, iface, type: 'static', metric }, ...this.routingTable];
   }
 
   removeTunnelRoute(network: IPAddress, mask: SubnetMask, iface: string): boolean {
     const before = this.routingTable.length;
-    const matches = (r: HostRouteEntry): boolean =>
-      r.iface === iface
-      && r.network.equals(network)
-      && r.mask.toCIDR() === mask.toCIDR();
-    const removed = this.routingTable.find(matches);
-    this.routingTable = this.routingTable.filter(r => !matches(r));
-    if (removed?.type === 'default') this.defaultGateway = null;
+    this.routingTable = this.routingTable.filter(route => !(route.type === 'static' && route.iface === iface
+      && route.network.equals(network) && route.mask.toCIDR() === mask.toCIDR()));
     return this.routingTable.length !== before;
   }
 
@@ -2561,17 +2562,17 @@ export abstract class EndHost extends Equipment {
   }
 
 
-  protected readonly vlanSubInterfaces = new Map<string, { parent: string; vid: number }>();
+  protected readonly vlanSubInterfaces = new VlanSubInterfaceTable();
 
   protected registerVlanSubInterface(name: string, parent: string, vid: number): void {
-    this.vlanSubInterfaces.set(name, { parent, vid });
+    this.vlanSubInterfaces.register(name, parent, vid);
   }
 
   protected unregisterVlanSubInterface(name: string): void {
-    this.vlanSubInterfaces.delete(name);
+    this.vlanSubInterfaces.unregister(name);
   }
 
-  getVlanSubInterface(name: string): { parent: string; vid: number } | undefined {
+  getVlanSubInterface(name: string): VlanSubInterface | undefined {
     return this.vlanSubInterfaces.get(name);
   }
 
@@ -2612,29 +2613,20 @@ export abstract class EndHost extends Equipment {
   }
 
   private transmitFrame(portName: string, frame: EthernetFrame): boolean {
-    const sub = this.vlanSubInterfaces.get(portName);
-    if (!sub) return super.sendFrame(portName, frame);
-    const tagged: TaggedEthernetFrame = {
-      ...frame,
-      dot1q: { tpid: 0x8100, pcp: 0, dei: 0, vid: sub.vid },
-    };
-    const sent = super.sendFrame(sub.parent, tagged);
+    const tagged = this.vlanSubInterfaces.egress(portName, frame);
+    if (!tagged) return super.sendFrame(portName, frame);
+    const sent = super.sendFrame(tagged.parent, tagged.frame);
     this.getPort(portName)?.recordOutboundFrame(frame);
     return sent;
   }
 
   protected handleFrame(portName: string, frame: EthernetFrame): void {
-    const tagged = frame as TaggedEthernetFrame;
-    if (tagged.dot1q && !this.vlanSubInterfaces.has(portName)) {
-      const parent = this.aggregateIngressPort(portName) ?? portName;
-      for (const [subName, sub] of this.vlanSubInterfaces) {
-        if (sub.parent !== parent || sub.vid !== tagged.dot1q.vid) continue;
-        const { dot1q: _tag, ...untagged } = tagged;
-        const subPort = this.getPort(subName);
-        if (subPort) { subPort.receiveFrame(untagged); return; }
-        this.handleFrame(subName, untagged);
-        return;
-      }
+    if (frame.dot1q && !this.vlanSubInterfaces.has(portName)) {
+      const claimed = this.vlanSubInterfaces.ingress(this.aggregateIngressPort(portName) ?? portName, frame);
+      if (!claimed) return;
+      const subPort = this.getPort(claimed.iface);
+      if (subPort) subPort.receiveFrame(claimed.frame);
+      else this.handleFrame(claimed.iface, claimed.frame);
       return;
     }
     const port = this.ports.get(portName);
@@ -3076,6 +3068,8 @@ export abstract class EndHost extends Equipment {
     } else if (ipPkt.protocol === IP_PROTO_GRE && this.greAgent) {
       const inner = this.greAgent.handleIp(portName, ipPkt.sourceIP, ipPkt);
       if (inner) this.handleIPv4(portName, inner, srcMac);
+    } else if (ipPkt.protocol === IP_PROTO_ESP && this.deliverEsp(portName, ipPkt, srcMac)) {
+      return;
     } else {
       this.protocolCounters.ipInUnknownProtos++;
       if (mayGenerateICMPError(ipPkt) && !groupAddressed) {
@@ -3198,7 +3192,7 @@ export abstract class EndHost extends Equipment {
    */
   public sourceAddressFor(destination: IPAddress): IPAddress | null {
     if (requiresNamedInterface(destination)) return null;
-    return this.resolveRoute(destination)?.port.getIPAddress() ?? null;
+    return this.resolveRoute(destination)?.source ?? null;
   }
 
   public sendIpv4Packet(request: Ipv4SendRequest): boolean {
@@ -3217,7 +3211,7 @@ export abstract class EndHost extends Equipment {
       this.protocolCounters.ipOutNoRoutes++;
       return false;
     }
-    const source = request.source ?? route.port.getIPAddress();
+    const source = request.source ?? route.source;
     if (!source) return false;
 
     return this.dispatchOrigination(this.originate(
@@ -3300,11 +3294,34 @@ export abstract class EndHost extends Equipment {
     return out;
   }
 
+  protected xfrmOutput(_packet: IPv4Packet): IPv4Packet[] | null {
+    return null;
+  }
+
+  protected xfrmInput(_packet: IPv4Packet): IPv4Packet | null | undefined {
+    return undefined;
+  }
+
+  private deliverEsp(portName: string, packet: IPv4Packet, srcMac?: string): boolean {
+    const inner = this.xfrmInput(packet);
+    if (inner === undefined) return false;
+    if (inner !== null) this.handleIPv4(portName, inner, srcMac);
+    return true;
+  }
+
   public sendIpv4FrameArpAware(outPortName: string, ipPkt: IPv4Packet, nextHopIP: IPAddress): void {
     const port = this.getPort(outPortName);
     if (!port) return;
     const leaving = this.natLocalPostRouting(outPortName, ipPkt);
     if (leaving === null) return;
+    const sealed = this.xfrmOutput(leaving);
+    if (sealed !== null) {
+      for (const outer of sealed) {
+        const route = this.resolveRoute(outer.destinationIP);
+        if (route) this.sendIpv4FrameArpAware(route.iface, outer, route.nextHopIP);
+      }
+      return;
+    }
     const packets = this.fragmentsForEgress(leaving, port.getMTU());
     if (!packets) return;
     for (const packet of packets) this.sendIpv4DatagramArpAware(outPortName, port, packet, nextHopIP);
@@ -5106,7 +5123,7 @@ export abstract class EndHost extends Equipment {
   ): Promise<PingResult> {
     const port = this.ports.get(route.iface);
     if (!port) throw new Error('Port not found');
-    const myIP = opts?.socket?.sourceIp ?? port.getIPAddress();
+    const myIP = opts?.socket?.sourceIp ?? route.source ?? port.getIPAddress();
     if (!myIP) throw new Error('No IP configured');
 
     // No carrier means the kernel fails the send outright with EHOSTUNREACH
@@ -5203,8 +5220,10 @@ export abstract class EndHost extends Equipment {
     return undefined;
   }
 
-  private echoRefusal(port: Port, target: IPAddress, ttl: number | undefined, opts?: EchoOptions): LocalSocketError | null {
-    const { packet } = this.echoPacket(0, opts?.socket?.sourceIp ?? port.getIPAddress() ?? target, target, 0, ttl, opts);
+  private echoRefusal(
+    port: Port, target: IPAddress, ttl: number | undefined, opts?: EchoOptions, source?: IPAddress | null,
+  ): LocalSocketError | null {
+    const { packet } = this.echoPacket(0, opts?.socket?.sourceIp ?? source ?? port.getIPAddress() ?? target, target, 0, ttl, opts);
     return ipv4SendRefusal(packet.totalLength, this.pathMtuTo(target, port.getMTU()), (packet.flags & IPV4_FLAG_DF) !== 0);
   }
 
@@ -5343,6 +5362,7 @@ export abstract class EndHost extends Equipment {
       // être joignable. Ce n'est pas propre à la boucle : toute adresse
       // secondaire, sur n'importe quelle interface, était dans ce cas.
       for (const sec of port.getSecondaryIPs()) {
+        if (port.isLoopback() || sec.mask.toCIDR() === 32) continue;
         const secNet = new IPAddress(
           sec.ip.getOctets().map((o, i) => o & sec.mask.getOctets()[i]));
         const deja = table.some((r) => r.type === 'connected'
@@ -5358,6 +5378,7 @@ export abstract class EndHost extends Equipment {
           type: 'connected',
           metric: 0,
           linkdown: !port.hasCarrier(),
+          preferredSource: sec.ip,
         });
       }
     }
@@ -5401,8 +5422,8 @@ export abstract class EndHost extends Equipment {
    */
   protected resolveRoute(
     targetIP: IPAddress, iface?: string,
-  ): { port: Port; iface: string; nextHopIP: IPAddress } | null {
-    const bestRoute = this.bestHostRoute(targetIP, iface);
+  ): { port: Port; iface: string; nextHopIP: IPAddress; source: IPAddress | null } | null {
+    const bestRoute = this.routeByRules(targetIP, null, iface)?.route ?? null;
     if (!bestRoute) return null;
 
     const port = this.ports.get(bestRoute.iface);
@@ -5410,7 +5431,7 @@ export abstract class EndHost extends Equipment {
 
     const nextHopIP = this.redirectedNextHop(targetIP, bestRoute) ?? bestRoute.nextHop ?? targetIP;
 
-    return { port, iface: bestRoute.iface, nextHopIP };
+    return { port, iface: bestRoute.iface, nextHopIP, source: bestRoute.preferredSource ?? port.getIPAddress() };
   }
 
   private bestHostRoute(targetIP: IPAddress, iface?: string): HostRouteEntry | null {
@@ -5472,7 +5493,7 @@ export abstract class EndHost extends Equipment {
       return []; // Empty = unreachable, caller formats the error
     }
 
-    const refusal = this.echoRefusal(route.port, targetIP, ttl, opts);
+    const refusal = this.echoRefusal(route.port, targetIP, ttl, opts, route.source);
     if (refusal !== null) {
       return this.pingEach(count, firstSeq, opts?.pauseAfterErrorReplyMs, async () => { throw new LocalSendError(refusal); });
     }
@@ -5578,7 +5599,7 @@ export abstract class EndHost extends Equipment {
     const route = this.traceRouteFor(targetIP, socket);
     if (route === null || !route.port.getIsUp()) return null;
     return {
-      source: socket.sourceIp ?? route.port.getIPAddress() ?? null,
+      source: socket.sourceIp ?? route.source,
       iface: route.iface,
       mtu: this.pathMtuTo(targetIP, route.port.getMTU()),
       mtuLocked: this.routeException(targetIP)?.locked ?? false,
@@ -5598,7 +5619,7 @@ export abstract class EndHost extends Equipment {
   getEgressFor(targetIP: IPAddress): { sourceIp: IPAddress; interfaceName: string; nextHopIP: IPAddress } | null {
     const route = this.resolveRoute(targetIP);
     if (!route) return null;
-    const sourceIp = route.port.getIPAddress();
+    const sourceIp = route.source;
     if (!sourceIp) return null;
     return { sourceIp, interfaceName: route.port.getName(), nextHopIP: route.nextHopIP };
   }
@@ -5611,11 +5632,11 @@ export abstract class EndHost extends Equipment {
     }
     const route = this.resolveRoute(targetIP);
     if (!route) return { success: false, rttMs: 0, ttl: 0 };
-    const myIP = route.port.getIPAddress();
+    const myIP = route.source;
     if (!myIP) return { success: false, rttMs: 0, ttl: 0 };
 
     const echoOptions: EchoOptions = { dataSize: opts?.dataSize, df: opts?.df };
-    const localError = this.echoRefusal(route.port, targetIP, opts?.ttl, echoOptions);
+    const localError = this.echoRefusal(route.port, targetIP, opts?.ttl, echoOptions, route.source);
     if (localError !== null) return { success: false, rttMs: 0, ttl: 0, localError };
 
     const seq = 1;
@@ -6141,7 +6162,7 @@ export abstract class EndHost extends Equipment {
 
   private traceRouteFor(
     targetIP: IPAddress, socket: TraceSocketOptions,
-  ): { port: Port; iface: string; nextHopIP: IPAddress } | null {
+  ): { port: Port; iface: string; nextHopIP: IPAddress; source: IPAddress | null } | null {
     const route = this.resolveRoute(targetIP, socket.iface);
     if (route === null || !socket.direct) return route;
     const onLink = [...this.ports.values()].find((port) => {
@@ -6151,7 +6172,7 @@ export abstract class EndHost extends Equipment {
       return address !== null && address !== undefined && mask !== null && mask !== undefined
         && address.networkAddress(mask).equals(targetIP.networkAddress(mask));
     });
-    return onLink === undefined ? null : { port: onLink, iface: onLink.getName(), nextHopIP: targetIP };
+    return onLink === undefined ? null : { port: onLink, iface: onLink.getName(), nextHopIP: targetIP, source: onLink.getIPAddress() };
   }
 
   protected async executeTraceroute(
@@ -6179,7 +6200,7 @@ export abstract class EndHost extends Equipment {
     if (!route) return [];
 
     const portName = route.port.getName();
-    const myIP = socket.sourceIp ?? route.port.getIPAddress()!;
+    const myIP = socket.sourceIp ?? route.source!;
 
     try {
       await this.resolveARP(portName, route.nextHopIP, timeoutMs);

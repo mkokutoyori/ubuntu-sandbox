@@ -108,7 +108,7 @@ describe('backup checkpoint SCN and incarnations', () => {
     sql('ALTER SYSTEM SWITCH LOGFILE;');
     const before = rman('LIST ARCHIVELOG ALL;');
     expect(before).toContain('List of Archived Log Copies');
-    expect(before).toMatch(/\.arc/);
+    expect(before).toMatch(/\.dbf/);
     expect(before).not.toContain('List of Datafiles in backup set');
     rman("BACKUP ARCHIVELOG ALL FORMAT '/vol/backup/arc_%U' DELETE INPUT;");
     expect(rman('LIST ARCHIVELOG ALL;')).toContain('specification does not match any archived log');

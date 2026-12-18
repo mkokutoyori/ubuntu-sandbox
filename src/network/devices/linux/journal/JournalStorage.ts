@@ -341,6 +341,10 @@ export class JournalStorage {
     return this.allFiles().reduce((sum, file) => sum + file.fileSize, 0);
   }
 
+  nextSeqnum(): number {
+    return this.seqnum.next;
+  }
+
   get seqnumId(): string {
     return (this.writers.get(0) as Writer).set.current.identity.seqnumId;
   }

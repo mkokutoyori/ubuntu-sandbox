@@ -1,0 +1,19 @@
+
+SQL_ID        SQL_TEXT
+------------- ------------------------------------------------------------------------------------------------------------------------
+95bgwxc9nkup0 DELETE FROM T88T WHERE S = 'ins' AND N = :B1
+cavs9sv57nvy8 INSERT INTO T88T (N, S) VALUES (:B1 , 'ins')
+gz41cnb83xxsz SELECT /*+ FULL(t88t) */ COUNT(*) FROM T88T WHERE S = :B1
+8h4snayxdbzj4 SELECT COUNT(*) FROM T88T WHERE N > :B2 AND S = :B1 AND S <> 'Lit'
+1tkgkx1zvhhzn SELECT COUNT(*) FROM T88T WHERE N=:B1 +1
+bft6sks9ahq80 SELECT COUNT(*) FROM T88T WHERE S = 'MixedCase' AND "N" = 1
+18nj5y3af7dd2 SELECT COUNT(*) FROM T88T WHERE S = 'it''s' AND N = :B1
+50ptang2fqgpp SELECT COUNT(*) FROM T88T WHERE S = :B1
+9s7v551g12nq3 SELECT COUNT(*) FROM T88T WHERE S = :B1 AND N < :B2 AND S = :B1
+6162ythp4snr3 SELECT COUNT(*) FROM T88T WHERE S = UPPER(:B2 ) AND N <> :B1
+64qsrg0ss48td SELECT N FROM T88T WHERE S = :B1 AND N > 0
+5h6w3d65cz18n SELECT N FROM T88T WHERE S = :B1 AND N >= 0
+3yr29y3h646gr SELECT N, S FROM T88T WHERE S = 'a'
+dud7ry5817k0c UPDATE T88T SET N = :B2 WHERE S = :B1
+4cyj476qjkcvb UPDATE T88T SET N = N + 1 WHERE S = :B1
+b322vfg3821q7 UPDATE T88T SET N = N + :B2 WHERE S = :B1 AND N < 100

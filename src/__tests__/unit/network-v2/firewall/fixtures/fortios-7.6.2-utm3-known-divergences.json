@@ -1,31 +1,7 @@
 {
-  "29": {
-    "command": "next",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "30": {
-    "command": "edit \"d1\"",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
   "31": {
     "command": "show",
     "reason": "real: \"config dlp dictionary\"; simulator: \"config system global\""
-  },
-  "32": {
-    "command": "next",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "33": {
-    "command": "delete d1",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "34": {
-    "command": "delete nope",
-    "reason": "real: \"delete table entry nope unset oper error ret=-3\"; simulator: \"Unknown action 0\""
-  },
-  "35": {
-    "command": "end",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
   },
   "59": {
     "command": "edit 1",
@@ -66,13 +42,5 @@
   "262": {
     "command": "delete sc1",
     "reason": "real: \"delete table entry sc1 unset oper error ret=-3\"; simulator: \"\""
-  },
-  "332": {
-    "command": "delete 1",
-    "reason": "real: \"Unknown action 0\"; simulator: \"Command fail. Return code -61\""
-  },
-  "333": {
-    "command": "delete 99",
-    "reason": "real: \"Unknown action 0\"; simulator: \"delete table entry 99 unset oper error ret=-3\""
   }
 }

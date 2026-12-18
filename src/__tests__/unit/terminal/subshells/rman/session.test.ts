@@ -43,8 +43,7 @@ describe('RmanSessionOptionsBuilder', () => {
     expect(Object.isFrozen(opts)).toBe(true);
     expect(opts.dbId.name).toBe('ORCL');
     expect(opts.channelConfigs.length).toBeGreaterThan(0);
-    // Oracle default is OFF (must be explicitly enabled via CONFIGURE CONTROLFILE AUTOBACKUP ON).
-    expect(opts.autobackupCf).toBe(false);
+    expect(opts.autobackupCf).toBe(true);
     expect(opts.retentionPolicy.describe()).toBe('REDUNDANCY 1');
   });
 
@@ -147,11 +146,12 @@ describe('RmanSession — lifecycle', () => {
     expect(session.state).toBe('CONNECTED');
   });
 
-  it('getBanner returns the canonical 5-line RMAN banner', () => {
+  it('getBanner returns the 6-line RMAN 19.3 banner', () => {
     const session = new RmanSession(new RmanSessionOptionsBuilder().build(), ctx());
     const banner = session.getBanner();
-    expect(banner.length).toBe(5);
-    expect(banner.some(l => /Recovery Manager: Release/.test(l))).toBe(true);
+    expect(banner.length).toBe(6);
+    expect(banner[1]).toMatch(/^Recovery Manager: Release 19\.0\.0\.0\.0 - Production on /);
+    expect(banner[2]).toBe('Version 19.3.0.0.0');
   });
 });
 

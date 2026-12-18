@@ -1,7 +1,9 @@
 import type { VirtualFileSystem } from '../VirtualFileSystem';
 import type { UseraddOptions } from '../LinuxUserManager';
 import { VSFTPD_CONF_PATH, VSFTPD_UPSTREAM_SAMPLE_CONF } from '../ftp/LinuxVsftpdService';
+import { TFTPD_DEFAULTS_CONTENT, TFTPD_DEFAULTS_PATH, TFTPD_USER } from '../tftp/TftpdFiles';
 import { RADVD_PACKAGE_FILES } from '../radvd/RadvdPackageFiles';
+import { STRONGSWAN_PACKAGE_FILES, STRONGSWAN_PRIVATE_FILES, STRONGSWAN_DIRECTORIES } from '../ipsec/StrongswanPackageFiles';
 import type { PackageEntry } from './PackageDatabase';
 import { recordPackageState, type PackageStateHost } from './PackageState';
 
@@ -17,7 +19,7 @@ export interface PackageHost extends PackageStateHost {
     stop(name: string): unknown;
   };
   readonly userMgr: {
-    getUser(name: string): { gid: number } | undefined;
+    getUser(name: string): { gid: number; uid?: number } | undefined;
     useradd(name: string, options: UseraddOptions): unknown;
   };
 }
@@ -56,6 +58,15 @@ function provisionVsftpd(host: PackageHost): void {
   }
 }
 
+function provisionTftpd(host: PackageHost): void {
+  if (!host.userMgr.getUser(TFTPD_USER)) {
+    host.userMgr.useradd(TFTPD_USER, { r: true, M: true, d: '/srv/tftp', s: '/usr/sbin/nologin' });
+  }
+  const tftp = host.userMgr.getUser(TFTPD_USER);
+  if (!host.vfs.exists('/srv/tftp')) host.vfs.mkdirp('/srv/tftp', 0o755, tftp?.uid ?? 0, tftp?.gid ?? 0);
+  if (host.vfs.readFile(TFTPD_DEFAULTS_PATH) == null) host.vfs.writeFile(TFTPD_DEFAULTS_PATH, TFTPD_DEFAULTS_CONTENT, 0, 0, 0o022);
+}
+
 function provisionRadvd(host: PackageHost): void {
   if (!host.userMgr.getUser('radvd')) {
     host.userMgr.useradd('radvd', { r: true, M: true, d: '/run/radvd', s: '/usr/sbin/nologin' });
@@ -67,10 +78,22 @@ function provisionRadvd(host: PackageHost): void {
   }
 }
 
+function provisionStrongswan(host: PackageHost): void {
+  for (const [directory, mode] of STRONGSWAN_DIRECTORIES) {
+    if (!host.vfs.exists(directory)) host.vfs.mkdirp(directory, mode, 0, 0);
+  }
+  for (const [path, content] of STRONGSWAN_PACKAGE_FILES) {
+    if (host.vfs.readFile(path) != null) continue;
+    host.vfs.writeFile(path, content, 0, 0, STRONGSWAN_PRIVATE_FILES.includes(path) ? 0o077 : 0o022);
+  }
+}
+
 const PROVISIONERS: Readonly<Record<string, (host: PackageHost) => void>> = {
+  strongswan: provisionStrongswan,
   bind9: provisionBind9,
   vsftpd: provisionVsftpd,
   radvd: provisionRadvd,
+  'tftpd-hpa': provisionTftpd,
 };
 
 const PROGRAM_FILE_CONTENT = '\x7fELF';

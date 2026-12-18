@@ -23,6 +23,13 @@ export class ModeCfgPool {
     return this.assigned.get(`${tunnel}|${peer}`);
   }
 
+  peerHolding(tunnel: string, address: string): string | undefined {
+    for (const [key, assignment] of this.assigned) {
+      if (key.startsWith(`${tunnel}|`) && assignment.address === address) return key.slice(tunnel.length + 1);
+    }
+    return undefined;
+  }
+
   assignmentsOf(tunnel: string): readonly ModeCfgAssignment[] {
     const out: ModeCfgAssignment[] = [];
     for (const [key, assignment] of this.assigned) {

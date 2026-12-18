@@ -1,8 +1,16 @@
 import type { Equipment } from '@/network';
 import { getDefaultScheduler } from '@/events/Scheduler';
 import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
+import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
+import { ReactiveRmanSubShell } from '@/terminal/subshells/rman/ReactiveRmanSubShell';
+import { scriptLines, scriptTranscript } from '@/terminal/subshells/rman/core/scriptTranscript';
+import { LinuxMachine } from '@/network/devices/LinuxMachine';
+import type { LinuxShellSession } from '@/network/devices/linux/shell/LinuxShellSession';
+import { bashPromptParts, formatBashPrompt } from '@/network/devices/linux/shell/BashPrompt';
+import { WindowsPC } from '@/network/devices/WindowsPC';
+import type { WindowsShellSession } from '@/network/devices/windows/shell/WindowsShellSession';
 
-export type StepKind = 'shell' | 'sql' | 'rman' | 'powershell';
+export type StepKind = 'shell' | 'sql' | 'rman' | 'powershell' | 'fortios' | 'ios';
 
 export interface TutorialStep {
   readonly id: string;
@@ -16,11 +24,13 @@ export interface TutorialStep {
   readonly head?: number;
   readonly tail?: number;
   readonly advanceMs?: number;
+  readonly keepBanner?: boolean;
 }
 
 export interface TutorialPart {
   readonly command: string;
   readonly output: string;
+  readonly prompt?: string;
 }
 
 export interface TutorialRecord {
@@ -41,9 +51,11 @@ interface SessionCapableDevice {
   openShellSession?(options: { user: string }): unknown;
   executeCommandInSession?(command: string, session: unknown): Promise<string>;
   executeCommand(command: string): Promise<string>;
+  getPrompt?(): string;
 }
 
-const HEREDOC = 'LAB_EOF';
+const RMAN_LAUNCH = ['rman', 'target', '/'] as const;
+const RMAN_PROMPT = 'RMAN> ';
 
 const HEREDOC_START = /<<-?\s*(['"]?)(\w+)\1/;
 
@@ -67,22 +79,57 @@ function shellCommands(input: string): string[] {
 
 function commandsOf(step: TutorialStep, variables: Readonly<Record<string, string>>): string[] {
   const input = step.input.replace(/\$([A-Z]+)/g, (whole, name: string) => variables[name] ?? whole);
-  if (step.kind === 'powershell') return input.split('\n').filter((line) => line.trim() !== '');
-  if (step.kind === 'sql') return [`sqlplus -s / as sysdba <<'${HEREDOC}'\n${input}\n${HEREDOC}`];
-  if (step.kind === 'rman') return [`rman target / <<'${HEREDOC}'\n${input}\n${HEREDOC}`];
+  if (step.kind === 'powershell' || step.kind === 'fortios' || step.kind === 'ios') return input.split('\n').filter((line) => line.trim() !== '');
+  if (step.kind === 'sql' || step.kind === 'rman') return input.split('\n');
   return shellCommands(input);
 }
 
-type PowerShellRunner = (line: string) => Promise<string>;
+function promptedParts(launch: string, launchPrompt: string | undefined, transcript: readonly string[], prompt: string): TutorialPart[] {
+  const parts: { command: string; prompt?: string; output: string[] }[] = [{ command: launch, prompt: launchPrompt, output: [] }];
+  for (const line of transcript) {
+    if (line.startsWith(prompt)) parts.push({ command: line.slice(prompt.length), prompt, output: [] });
+    else parts[parts.length - 1].output.push(line);
+  }
+  return parts.map(({ output, ...part }) => ({ ...part, output: output.join('\n') }));
+}
+
+interface PowerShellRunner {
+  readonly prompt: () => string;
+  readonly run: (line: string) => Promise<string>;
+}
 
 function powershellOf(runners: Map<string, PowerShellRunner>, name: string, device: Equipment): PowerShellRunner {
-  let run = runners.get(name);
-  if (run === undefined) {
-    const shell = PowerShellSubShell.create(device as never).subShell;
-    run = async (line) => (await shell.processLine(line)).output.join('\n');
-    runners.set(name, run);
+  let runner = runners.get(name);
+  if (runner === undefined) {
+    const profile = device instanceof WindowsPC ? device.getEnvVars().get('USERPROFILE') : undefined;
+    const shell = PowerShellSubShell.create(device as never, profile === undefined ? undefined : { initialCwd: profile }).subShell;
+    runner = { prompt: () => shell.getPrompt(), run: async (line) => (await shell.processLine(line)).output.join('\n') };
+    runners.set(name, runner);
   }
-  return run;
+  return runner;
+}
+
+function bashPromptOf(machine: LinuxMachine, user: string, cwd: string): string {
+  return formatBashPrompt(bashPromptParts({
+    user,
+    root: machine.uidOfUser(user) === 0,
+    hostname: machine.getHostname(),
+    cwd,
+    home: machine.homeDirectoryOf(user),
+  }));
+}
+
+function promptBefore(device: Equipment, step: TutorialStep, session: unknown): string | undefined {
+  if (step.kind === 'shell' && device instanceof LinuxMachine && session !== undefined) {
+    const { user, cwd } = session as LinuxShellSession;
+    return bashPromptOf(device, user, cwd);
+  }
+  if (step.kind === 'shell' && device instanceof WindowsPC && session !== undefined) return device.commandPrompt(session as WindowsShellSession);
+  return (device as unknown as SessionCapableDevice).getPrompt?.();
+}
+
+function launchPromptOf(device: Equipment, user: string): string | undefined {
+  return device instanceof LinuxMachine ? bashPromptOf(device, user, device.homeDirectoryOf(user)) : undefined;
 }
 
 export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps: readonly TutorialStep[]): Promise<TutorialRun> {
@@ -93,24 +140,51 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
   for (const step of steps) {
     const device = devices.get(step.device) as unknown as SessionCapableDevice | undefined;
     if (device === undefined) throw new Error(`tutorial step ${step.id}: no device named ${step.device}`);
-    const scheduler = getDefaultScheduler() as { advance?: (ms: number) => void };
+    const scheduler = getDefaultScheduler() as { advance?: (ms: number) => void; advanceUntilSettled?: <T>(work: Promise<T>) => Promise<T> };
+    const settle = <T>(work: Promise<T>): Promise<T> => (scheduler.advanceUntilSettled === undefined ? work : scheduler.advanceUntilSettled(work));
     if (step.advanceMs !== undefined && scheduler.advance !== undefined) scheduler.advance(step.advanceMs);
     const user = step.user ?? (step.kind === 'powershell' ? 'Administrator' : 'root');
     const key = `${step.device}/${user}`;
     const commands = commandsOf(step, variables);
     const parts: TutorialPart[] = [];
-    if (step.kind === 'powershell') {
+    if (step.kind === 'sql') {
+      const { subShell } = SqlPlusSubShell.create(devices.get(step.device) as Equipment, ['/', 'as', 'sysdba'], user);
+      for (const line of commands) {
+        const prompt = subShell.getPrompt();
+        const result = await settle(Promise.resolve(subShell.processLineCooperative(line)));
+        parts.push({ command: line, prompt, output: result.output.join('\n') });
+        if (result.exit) break;
+      }
+      subShell.dispose();
+    } else if (step.kind === 'rman') {
+      const { subShell, banner } = ReactiveRmanSubShell.create(devices.get(step.device) as Equipment, [...RMAN_LAUNCH.slice(1)]);
+      const transcript = [...banner];
+      const session = scriptTranscript(subShell, scriptLines(commands.join('\n')), transcript, { fromFile: false, asInclude: false, closing: false, readScript: () => null });
+      for (let progress = session.next(); progress.done !== true; progress = session.next()) await settle(Promise.resolve());
+      subShell.dispose();
+      parts.push(...promptedParts(RMAN_LAUNCH.join(' '), launchPromptOf(devices.get(step.device) as Equipment, user), transcript, RMAN_PROMPT));
+    } else if (step.kind === 'powershell') {
       (device as unknown as { setCurrentUser?(name: string): void }).setCurrentUser?.(user);
-      const run = powershellOf(powershells, step.device, devices.get(step.device) as Equipment);
-      for (const single of commands) parts.push({ command: single, output: await run(single) });
-    } else {
-      if (device.openShellSession !== undefined && !sessions.has(key)) sessions.set(key, device.openShellSession({ user }));
+      const runner = powershellOf(powershells, step.device, devices.get(step.device) as Equipment);
       for (const single of commands) {
+        const prompt = runner.prompt();
+        parts.push({ command: single, prompt, output: await settle(runner.run(single)) });
+      }
+    } else {
+      if (device.openShellSession !== undefined && !sessions.has(key)) {
+        const loginThroughSu = devices.get(step.device) instanceof LinuxMachine && user !== 'root' && device.executeCommandInSession !== undefined;
+        const session = device.openShellSession({ user: loginThroughSu ? 'root' : user });
+        if (loginThroughSu) await settle(device.executeCommandInSession!(`su - ${user}`, session));
+        sessions.set(key, session);
+      }
+      for (const single of commands) {
+        const prompt = promptBefore(devices.get(step.device) as Equipment, step, sessions.get(key));
         parts.push({
           command: single,
-          output: device.executeCommandInSession !== undefined
-            ? await device.executeCommandInSession(single, sessions.get(key))
-            : await device.executeCommand(single),
+          prompt,
+          output: await settle(device.executeCommandInSession !== undefined
+            ? device.executeCommandInSession(single, sessions.get(key))
+            : device.executeCommand(single)),
         });
       }
     }

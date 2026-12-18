@@ -20,6 +20,7 @@ export function projectLoggingOntoSyslogAgent(logging: LoggingConfig, agent: Sys
   agent.setDefaultFacility(facility);
   agent.setDefaultSeverityThreshold(threshold);
   agent.setSourceInterface(logging.sourceInterface);
+  agent.setIosRemoteFormat({ originId: logging.originId });
 
   const desired = new Set(logging.hosts);
   for (const server of agent.listServers()) {

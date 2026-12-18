@@ -27,7 +27,7 @@ export const AUDIT_ACTIONS: readonly (readonly [number, string])[] = [
   [115, 'REVOKE ROLE'], [116, 'EXECUTE PROCEDURE'], [117, 'USER COMMENT'], [118, 'ENABLE TRIGGER'],
   [119, 'DISABLE TRIGGER'], [120, 'ENABLE ALL TRIGGERS'], [121, 'DISABLE ALL TRIGGERS'], [122, 'NETWORK ERROR'],
   [123, 'EXECUTE TYPE'], [128, 'FLASHBACK'], [129, 'CREATE SESSION'], [157, 'CREATE DIRECTORY'],
-  [158, 'DROP DIRECTORY'], [159, 'CREATE LIBRARY'],
+  [158, 'DROP DIRECTORY'], [159, 'CREATE LIBRARY'], [170, 'CALL METHOD'], [189, 'MERGE'],
 ];
 
 const NUMBER_OF: ReadonlyMap<string, number> = new Map(AUDIT_ACTIONS.map(([number, name]) => [name, number]));

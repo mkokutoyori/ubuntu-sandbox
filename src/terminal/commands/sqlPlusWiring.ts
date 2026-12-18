@@ -22,7 +22,7 @@ export function wireSqlPlusSession(device: Equipment, session: SQLPlusSession, l
     recover(rmanStatement: string): string[] {
       const { subShell } = ReactiveRmanSubShell.create(device, ['target', '/']);
       const untilCancel = /\s+UNTIL\s+CANCEL\s*$/i.test(rmanStatement);
-      const result = subShell.processLine(rmanStatement.replace(/\s+UNTIL\s+CANCEL\s*$/i, ''));
+      const result = subShell.processLine(`${rmanStatement.replace(/\s+UNTIL\s+CANCEL\s*$/i, '').replace(/;?\s*$/, '')};`);
       subShell.dispose();
       const text = result.output.join('\n');
       if (/media recovery complete|Finished recover/i.test(text)) {

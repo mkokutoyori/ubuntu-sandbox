@@ -4,10 +4,12 @@
  * answered "connected to target database (not started)", printed a piece handle and recorded a backup set. A backup reads the control file, so it needs the
  * instance mounted. The texts are the ones the real RMAN 23.26.4 printed in a gvenzl/oracle-free container: after SHUTDOWN, `RMAN-06403: could not obtain a fully
  * authorized session` then `ORA-01034` and `ORA-27101` (RESTORE puts `RMAN-12010` first); in NOMOUNT, `ORA-01507: database not mounted` alone. The simulator keeps the
- * 19c wording of ORA-01034. BACKUP SPFILE is left alone: it needs no control file.
+ * 19c wording of ORA-01034. BACKUP SPFILE was first left alone on the belief that it needs no control file; RMAN 19.3.0.0.0 (doctorkirk/oracle-19c) refuses it as well:
+ * on a stopped instance with the RMAN-06403 / ORA-01034 / ORA-27101 stack of BACKUP DATABASE, in NOMOUNT with `RMAN-06098: the target database must be mounted when issuing
+ * a BACKUP command` where BACKUP DATABASE answers ORA-01507. The case that pinned the old belief as a witness now pins the refusals.
  *
- * Discriminated with git stash on src: 5 of 9 fall before the fix; the witnesses (a backup of the mounted ARCHIVELOG database, of the open one, BACKUP SPFILE on a stopped
- * instance, RESTORE DATABASE in MOUNT) pass either way. RESTORE DATABASE in NOMOUNT, which the tutorial's matrix refuses, went through and rewrote the datafiles.
+ * Discriminated with git stash on src: 5 of 9 fall before the fix; the witnesses (a backup of the mounted ARCHIVELOG database, of the open one, RESTORE DATABASE in MOUNT)
+ * pass either way. RESTORE DATABASE in NOMOUNT, which the tutorial's matrix refuses, went through and rewrote the datafiles. The BACKUP SPFILE case falls before its own fix.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -34,9 +36,16 @@ describe('a backup needs the control file', () => {
     await sql('SHUTDOWN IMMEDIATE', 'STARTUP MOUNT');
     expect(await rman('BACKUP DATABASE;')).toContain('piece handle=');
   });
-  it('witness: BACKUP SPFILE needs no control file and still runs on a stopped instance', async () => {
+  it('refuses BACKUP SPFILE on a stopped instance as BACKUP DATABASE, and in NOMOUNT with RMAN-06098', async () => {
     await sql('SHUTDOWN IMMEDIATE');
-    expect(await rman('BACKUP SPFILE;')).not.toContain('RMAN-06403');
+    const stopped = await rman('BACKUP SPFILE;');
+    expect(stopped).toContain('RMAN-06403: could not obtain a fully authorized session');
+    expect(stopped).toContain('ORA-01034: ORACLE not available');
+    expect(stopped).not.toContain('piece handle=');
+    await sql('STARTUP NOMOUNT');
+    const nomount = await rman('BACKUP SPFILE;');
+    expect(nomount).toContain('RMAN-06098: the target database must be mounted when issuing a BACKUP command');
+    expect(nomount).not.toContain('piece handle=');
   });
   it('refuses BACKUP DATABASE on a stopped instance and writes nothing', async () => {
     await sql('SHUTDOWN IMMEDIATE');

@@ -176,9 +176,9 @@ describe('le disque de journalisation', () => {
   });
 
   it('formatlogdisk previent avec les mots de la vraie machine', () => {
-    const sortie = banc().sh.execute('execute formatlogdisk');
-    expect(sortie).toContain('This operation will erase all data on the log disk!');
-    expect(sortie).toContain('Formatting disk, Please wait a few seconds!');
+    const { sh } = banc();
+    expect(sh.execute('execute formatlogdisk')).toContain('This operation will erase all data on the log disk!');
+    expect(sh.execute('y')).toContain('Formatting disk, Please wait a few seconds!');
   });
 
   it('formatlogdisk efface les fichiers roules ET la file courante', () => {
@@ -188,6 +188,7 @@ describe('le disque de journalisation', () => {
     journaliser(fw, 'event', 'system', MARS + 1000);
 
     sh.execute('execute formatlogdisk');
+    sh.execute('y');
     expect(sh.execute('execute log list traffic'))
       .toBe('0 traffic log file(s) found.');
     expect(sh.execute('execute log list event'))

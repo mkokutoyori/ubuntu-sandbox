@@ -553,7 +553,7 @@ describe('9. ALTER USER — every realistic alteration', () => {
     // Identification mutations.
     { sql: 'ALTER USER alice IDENTIFIED BY "NewPass1#";',                                                       want: /User altered\./i },
     { sql: 'ALTER USER alice IDENTIFIED BY "Replace1#" REPLACE "NewPass1#";',                                   want: /User altered\./i },
-    { sql: "ALTER USER frank IDENTIFIED BY VALUES 'S:F1A0B2C3D4E5F60718293A4B5C6D7E8F9A0B1C2D3E4F50617283:HASH';", want: /User altered\./i },
+    { sql: "ALTER USER frank IDENTIFIED BY VALUES 'S:F1A0B2C3D4E5F6071829F1A0B2C3D4E5F6071829F1A0B2C3D4E5F6071829';", want: /User altered\./i },
     // Account state mutations.
     { sql: 'ALTER USER bob ACCOUNT LOCK;',                                                                      want: /User altered\./i },
     { sql: 'ALTER USER bob ACCOUNT UNLOCK;',                                                                    want: /User altered\./i },
@@ -822,7 +822,7 @@ describe('13. Session, process, and resource inspection', () => {
     { sql: 'SELECT spid FROM v$process FETCH FIRST 5 ROWS ONLY;',                                       want: /\bSPID\b/i },
     { sql: 'SELECT spid, pname FROM v$process WHERE pname IS NOT NULL FETCH FIRST 10 ROWS ONLY;',       want: /\b(PMON|SMON|DBW0|LGWR|CKPT)\b/i },
     { sql: 'SELECT statistic#, name FROM v$mystat WHERE ROWNUM <= 5;',                                  want: /\bNAME\b/i },
-    { sql: 'SELECT sid, statistic#, value FROM v$sesstat WHERE statistic# = 0 FETCH FIRST 5 ROWS ONLY;', want: /\bVALUE\b/i },
+    { sql: 'SELECT sid, statistic#, value FROM v$sesstat WHERE statistic# = 6 FETCH FIRST 5 ROWS ONLY;', want: /\bVALUE\b/i },
     { sql: "SELECT name FROM v$sysstat WHERE name LIKE 'logons%';",                                     want: /\blogons\b/i },
     // V$LOCK / V$TRANSACTION
     { sql: 'SELECT sid, type, lmode, request FROM v$lock FETCH FIRST 5 ROWS ONLY;',                     want: /(?:\bLMODE\b)|no rows selected/i },
@@ -957,7 +957,7 @@ describe('15. Audit configuration', () => {
     { sql: 'AUDIT POLICY all_role_grants;',                                      want: /Audit succeeded\./i },
     { sql: 'NOAUDIT POLICY login_audit;',                                        want: /Noaudit succeeded\./i },
     { sql: 'NOAUDIT POLICY all_role_grants;',                                    want: /Noaudit succeeded\./i },
-    { sql: 'DROP AUDIT POLICY all_role_grants;',                                 want: /Audit policy dropped\./i },
+    { sql: 'DROP AUDIT POLICY all_role_grants;',                                 want: /Audit Policy dropped\./i },
     // Verification — committed rows, not "no error".
     { sql: "SELECT COUNT(*) FROM dba_stmt_audit_opts WHERE audit_option = 'CREATE SESSION';",            want: /^\s*[1-9]\d*\s*$/m },
     { sql: "SELECT COUNT(*) FROM dba_priv_audit_opts WHERE privilege = 'GRANT ANY OBJECT PRIVILEGE';",   want: /^\s*\d+\s*$/m },

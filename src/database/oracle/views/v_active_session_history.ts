@@ -14,7 +14,7 @@ import { registerView } from './registry';
 registerView({
   name: 'V$ACTIVE_SESSION_HISTORY',
   comment: 'Active Session History (last 1h, in-memory)',
-  query({ runtime }) {
+  query({ runtime, catalog }) {
     return queryResult(
       [
         col.date('SAMPLE_TIME'),
@@ -36,7 +36,7 @@ registerView({
           w.sid,
           sess?.serial ?? 1,
           sess?.schema ?? 'SYS',
-          sess?.lastSqlId ?? null,
+          catalog.getSecurityEngine()?.sessions.latestSqlId(w.sid) ?? null,
           w.event,
           w.waitClass,
           w.waitTimeMicros,

@@ -438,19 +438,10 @@ export class OracleParser extends BaseParser {
 
         const assignments: import('../engine/parser/ASTNode').Assignment[] = [];
         do {
-          // Parse qualified column: t.col = s.col or col = value
-          let colName: string;
-          let qualifier: string | undefined;
-          const id1 = this.expectIdentifier();
-          if (this.match(TokenType.DOT)) {
-            qualifier = id1;
-            colName = this.expectIdentifier();
-          } else {
-            colName = id1;
-          }
+          const target = this.parseAssignmentTarget();
           this.expect(TokenType.COMPARISON_OP, '=');
           const value = this.parseExpression();
-          assignments.push({ type: 'Assignment', position: pos, column: colName, qualifier, value });
+          assignments.push({ type: 'Assignment', ...target, value });
         } while (this.match(TokenType.COMMA));
 
         let matchedWhere: Expression | undefined;
@@ -466,11 +457,8 @@ export class OracleParser extends BaseParser {
         this.expectKeyword('THEN');
         this.expectKeyword('INSERT');
 
-        const columns: string[] = [];
-        if (this.match(TokenType.LPAREN)) {
-          do { columns.push(this.expectIdentifier()); } while (this.match(TokenType.COMMA));
-          this.expect(TokenType.RPAREN);
-        }
+        const columnTargets = this.match(TokenType.LPAREN) ? this.parseColumnTargets() : [];
+        const columns = columnTargets.map(target => target.column);
 
         this.expectKeyword('VALUES');
         this.expect(TokenType.LPAREN);
@@ -480,7 +468,7 @@ export class OracleParser extends BaseParser {
 
         let insertWhere: Expression | undefined;
         if (this.matchKeyword('WHERE')) insertWhere = this.parseExpression();
-        whenNotMatched = { columns, values, where: insertWhere };
+        whenNotMatched = { columns, columnTargets, values, where: insertWhere };
       }
     }
 
@@ -599,6 +587,7 @@ export class OracleParser extends BaseParser {
       return { type: 'AlterTriggerStatement', position: pos, schema, name, action };
     }
     if (this.matchKeyword('SEQUENCE')) return this.parseAlterSequence(pos);
+    if (this.matchKeyword('MATERIALIZED')) return this.parseAlterMaterializedView(pos);
     if (this.matchKeyword('VIEW')) {
       const schema = this.parseSchemaPrefix();
       const name = this.expectIdentifier();
@@ -795,6 +784,21 @@ export class OracleParser extends BaseParser {
       }
       return { kind: 'ADD_DATAFILE', path, size, autoextend, maxSize, nextSize } as A;
     }
+    if (this.matchWord('RESIZE')) return { kind: 'RESIZE', size: readSize() };
+    if (this.matchKeyword('AUTOEXTEND')) {
+      let on: boolean;
+      if (this.matchKeyword('ON')) on = true;
+      else if (this.matchKeyword('OFF')) on = false;
+      else throw this.error('Missing ON or OFF in AUTOEXTEND clause');
+      let nextSize: string | undefined;
+      let maxSize: string | undefined;
+      for (;;) {
+        if (this.matchKeyword('NEXT')) { nextSize = readSize(); continue; }
+        if (this.matchKeyword('MAXSIZE')) { maxSize = this.matchKeyword('UNLIMITED') ? 'UNLIMITED' : readSize(); continue; }
+        break;
+      }
+      return { kind: 'AUTOEXTEND', on, nextSize, maxSize };
+    }
     if (this.matchKeyword('ONLINE')) return { kind: 'ONLINE' };
     if (this.matchKeyword('OFFLINE')) {
       let mode: 'NORMAL' | 'TEMPORARY' | 'IMMEDIATE' | undefined;
@@ -837,9 +841,11 @@ export class OracleParser extends BaseParser {
       this.matchKeyword('ENCRYPT');
       return { kind: 'ENCRYPT' };
     }
-    // Fallback: swallow the rest so we don't choke on unknown clauses.
-    while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) this.advance();
-    return { kind: 'LOGGING' };
+    if (this.checkKeyword('DEFAULT')) {
+      while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) this.advance();
+      return { kind: 'LOGGING' };
+    }
+    throw this.error('Invalid ALTER TABLESPACE option');
   }
 
   protected override parseDialectDrop(pos: SourcePosition): Statement | null {
@@ -1348,7 +1354,12 @@ export class OracleParser extends BaseParser {
     this.expectKeyword('FOR');
     const targetSchema = this.parseSchemaPrefix();
     const targetName = this.expectIdentifier();
-    return { type: 'CreateSynonymStatement', position: pos, orReplace: orReplace || undefined, isPublic: isPublic || undefined, schema, name, targetSchema, targetName };
+    let dbLink: string | undefined;
+    if (this.match(TokenType.AT)) {
+      dbLink = this.expectIdentifier();
+      while (this.match(TokenType.DOT)) dbLink += `.${this.expectIdentifier()}`;
+    }
+    return { type: 'CreateSynonymStatement', position: pos, orReplace: orReplace || undefined, isPublic: isPublic || undefined, schema, name, targetSchema, targetName, dbLink };
   }
 
   // ── ALTER SEQUENCE ─────────────────────────────────────────────────
@@ -1507,6 +1518,34 @@ export class OracleParser extends BaseParser {
       type: 'CreateMaterializedViewStatement', position: pos, schema, name,
       query, queryText, buildMode, refreshMethod, refreshMode,
     };
+  }
+
+  private parseAlterMaterializedView(pos: SourcePosition): import('../engine/parser/ASTNode').AlterMaterializedViewStatement {
+    this.expectKeyword('VIEW');
+    const schema = this.parseSchemaPrefix();
+    const name = this.expectIdentifier();
+    const base = { type: 'AlterMaterializedViewStatement' as const, position: pos, schema, name };
+    if (this.matchWord('COMPILE')) return { ...base, action: 'COMPILE' };
+    if (this.matchWord('CONSIDER')) { this.expectWord('FRESH'); return { ...base, action: 'CONSIDER_FRESH' }; }
+    if (this.matchWord('RENAME')) { this.expectKeyword('TO'); this.expectIdentifier(); return { ...base, action: 'RENAME' }; }
+    const rewrite = this.matchWord('ENABLE') ? true : this.matchWord('DISABLE') ? false : null;
+    if (rewrite !== null) {
+      this.expectWord('QUERY');
+      this.expectWord('REWRITE');
+      return { ...base, action: 'QUERY_REWRITE', rewriteEnabled: rewrite };
+    }
+    if (!this.matchKeyword('REFRESH')) throw this.error('Expected REFRESH, ENABLE, DISABLE, COMPILE, CONSIDER or RENAME after ALTER MATERIALIZED VIEW');
+    let refreshMethod: 'COMPLETE' | 'FORCE' | 'FAST' | undefined;
+    let refreshMode: 'DEMAND' | 'COMMIT' | undefined;
+    if (this.matchKeyword('COMPLETE')) refreshMethod = 'COMPLETE';
+    else if (this.matchKeyword('FORCE')) refreshMethod = 'FORCE';
+    else if (this.matchKeyword('FAST')) refreshMethod = 'FAST';
+    if (this.matchKeyword('ON')) {
+      if (this.matchKeyword('DEMAND')) refreshMode = 'DEMAND';
+      else if (this.matchKeyword('COMMIT')) refreshMode = 'COMMIT';
+      else throw this.error('Expected DEMAND or COMMIT after ON');
+    }
+    return { ...base, action: 'REFRESH', refreshMethod, refreshMode };
   }
 
   private parseCreateMviewLog(pos: SourcePosition): import('../engine/parser/ASTNode').CreateMviewLogStatement {

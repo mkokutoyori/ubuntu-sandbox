@@ -462,7 +462,7 @@ describe('sshd on Windows: who may log in', () => {
     const bob = await login('PC2', 'bob', 'PC10');
     const alice = await login('PC2', 'alice', 'PC10');
     await restore();
-    expect(bob).toMatch(new RegExp(`bob@${lan.ip('PC10').replace(/\\./g, '\\\\.')}: Permission denied \\(publickey,password`));
+    expect(bob).toContain(lan.passwordRefusal('PC2', 'bob', 'PC10'));
     expect(lastLine(alice)).toBe('PC10');
   });
 

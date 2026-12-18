@@ -1,0 +1,100 @@
+import type { TutorialStep } from '@/labs/tutorial/engine';
+import { fortios, host, ios } from './steps/builders';
+
+const SETTLE_MS = 60_000;
+const RECEIVED = /received, 0% packet loss/;
+const LOST = /100% packet loss/;
+
+const health = (lab: string, steps: readonly TutorialStep[]): readonly TutorialStep[] =>
+  steps.map((step) => ({ ...step, id: `${lab}:${step.id}` }));
+
+const campusBase = (lab: string): readonly TutorialStep[] => health(lab, [
+  fortios('statut', 'get system status', [/^Version: FortiGate-VM64-KVM v7\.6/m], { advanceMs: SETTLE_MS }),
+  ios('fai', 'show ip interface brief', [/203\.0\.113\.1/, /198\.51\.100\.1/]),
+  host('admin-adresse', 'PC-ADMIN', 'ip -4 addr show eth0', [/192\.168\.10\.10\/24/]),
+  host('web-local', 'SRV-WEB', 'curl -s http://127.0.0.1/', [/prise de rendez-vous/]),
+  host('internet-local', 'INTERNET', 'curl -s http://127.0.0.1/', [/Bienvenue sur Internet/]),
+]);
+
+const lanReachesGateway = (lab: string): readonly TutorialStep[] => health(lab, [
+  host('passerelle', 'PC-ADMIN', 'ping -c 2 192.168.10.1', [RECEIVED]),
+]);
+
+const policiesWork = (lab: string): readonly TutorialStep[] => health(lab, [
+  host('sortie', 'PC-ADMIN', 'curl -s -m 5 http://198.51.100.10/', [/Bienvenue sur Internet/]),
+  host('vip', 'INTERNET', 'curl -s -m 5 http://203.0.113.2/', [/prise de rendez-vous/]),
+  host('compta-bloquee', 'PC-COMPTA', 'ping -c 2 198.51.100.10', [LOST]),
+  host('dmz-vers-lan-refuse', 'SRV-WEB', 'curl -s -m 3 http://192.168.10.10/; echo "[code=$?]"', [/\[code=28\]/]),
+]);
+
+const servicesWork = (lab: string): readonly TutorialStep[] => health(lab, [
+  host('dhcp-reserve', 'PC-SALLE', 'dhclient -v eth0\nip -4 addr show eth0', [/inet 192\.168\.30\.50\/24/]),
+  host('dns-local', 'PC-SALLE', 'dig @192.168.30.1 srv-web.brumevent.local', [/^srv-web\.brumevent\.local\.\s+\d+\s+IN\s+A\s+192\.168\.20\.10$/m]),
+  host('filtre-web', 'PC-ADMIN', 'curl -s -m 5 -H "Host: example.com" http://198.51.100.10/; echo "[code=$?]"', [/\[code=28\]/], { forbids: [/Bienvenue/] }),
+]);
+
+const vpnWork = (lab: string): readonly TutorialStep[] => health(lab, [
+  host('vers-valmont', 'PC-ADMIN', 'ping -c 3 -W 1 10.50.0.10', [/received/], { forbids: [LOST] }),
+  fortios('tunnel-valmont', 'get vpn ipsec tunnel summary', [/'VPN-Valmont' 203\.0\.113\.6:0\s+selectors\(total,up\): 1\/1/]),
+  host('teletravail', 'PORTABLE', 'ipsec up siege\nping -c 3 192.168.10.10', [/^connection 'siege' established successfully$/m, /3 received, 0% packet loss/]),
+]);
+
+const ospfWork = (lab: string): readonly TutorialStep[] => health(lab, [
+  fortios('voisin', 'get router info ospf neighbor', [/Full/], { advanceMs: SETTLE_MS }),
+  fortios('defaut-ospf', 'get router info routing-table ospf', [/O\*E2\s+0\.0\.0\.0\/0/]),
+  host('internet-par-ospf', 'PC-ADMIN', 'curl -s -m 5 http://198.51.100.10/', [/Bienvenue sur Internet/]),
+]);
+
+const logsWork = (lab: string): readonly TutorialStep[] => health(lab, [
+  host('collecteur', 'PC-ADMIN', 'systemctl is-active rsyslog\ngrep -c "^module(load=\\"imudp\\")" /etc/rsyslog.conf', [/^active$/m, /^1$/m]),
+  host('trafic', 'PC-ADMIN', 'curl -s -m 5 http://198.51.100.10/', [/Bienvenue sur Internet/]),
+  host('reception', 'PC-ADMIN', 'sudo grep -a "type=\\"traffic\\"" /var/log/syslog | tail -n 1', [/devname="FGT-01"/], { advanceMs: 15_000 }),
+]);
+
+const troubleshootingRepaired = (lab: string): readonly TutorialStep[] => health(lab, [
+  fortios('politique-3', 'show firewall policy 3', [/set name "Internet-vers-Web"/], { forbids: [/set status disable/] }),
+  fortios('vip-repare', 'show firewall vip VIP-WEB', [/set mappedip "192\.168\.20\.10"/]),
+]);
+
+const hardeningWorks = (lab: string): readonly TutorialStep[] => health(lab, [
+  fortios('mots-de-passe', 'show system password-policy', [/set minimum-length 12/]),
+  fortios('auditeur', 'show system admin auditeur', [/set accprofile "lecture-seule"/]),
+  host('tftpd', 'PC-ADMIN', 'systemctl is-active tftpd-hpa\ngrep TFTP_OPTIONS /etc/default/tftpd-hpa', [/^active$/m, /--create/]),
+  fortios('sauvegarde', 'execute backup config tftp controle-import.conf 192.168.10.10 MotDePasseSauvegarde2026', [/^(?![\s\S]*(?:Command fail|error))[\s\S]*$/i]),
+  host('sauvegarde-recue', 'PC-ADMIN', 'head -n 1 /srv/tftp/controle-import.conf', [/#FGTCONFIG-ENCRYPTED-AES256-GCM/]),
+]);
+
+const SDWAN_BASE = (lab: string): readonly TutorialStep[] => health(lab, [
+  ios('operateur-a', 'show ip interface brief', [/198\.18\.1\.1/], {}, 'R-OPA'),
+  ios('operateur-b', 'show ip interface brief', [/198\.18\.2\.1/], {}, 'R-OPB'),
+  host('cible', 'CIBLE', 'ip -4 addr show eth0', [/100\.64\.0\.10\/24/, /100\.64\.0\.11\/24/]),
+  host('client', 'PC-SD', 'ip -4 addr show eth0', [/192\.168\.40\.10\/24/]),
+]);
+
+const HA_BASE = (lab: string): readonly TutorialStep[] => health(lab, [
+  host('client', 'PC-HA', 'ip -4 addr show eth0', [/192\.168\.10\.10\/24/]),
+  host('serveur', 'SRV-HA', 'ip -4 addr show eth0', [/192\.168\.20\.10\/24/]),
+]);
+
+export const LAB_HEALTH: Readonly<Record<string, readonly TutorialStep[]>> = {
+  '00-depart.json': [...campusBase('00'), ...health('00', [host('sans-passerelle', 'PC-ADMIN', 'ping -c 1 192.168.10.1', [LOST])])],
+  '01-reseau-de-base.json': [...campusBase('01'), ...lanReachesGateway('01'), ...health('01', [host('internet-encore-ferme', 'PC-ADMIN', 'ping -c 2 198.51.100.10', [LOST])])],
+  '02-politiques-et-nat.json': [...campusBase('02'), ...lanReachesGateway('02'), ...policiesWork('02')],
+  '03-services-et-inspection.json': [...campusBase('03'), ...lanReachesGateway('03'), ...policiesWork('03'), ...servicesWork('03')],
+  '04-vpn-ipsec.json': [...campusBase('04'), ...policiesWork('04'), ...vpnWork('04')],
+  '05-routage-dynamique.json': [...campusBase('05'), ...ospfWork('05'), ...vpnWork('05')],
+  '06-sdwan-depart.json': [...SDWAN_BASE('06d'), ...health('06d', [fortios('usine', 'get system status', [/^Hostname: FGT-SD$/m], {}, 'FGT-SD')])],
+  '06-sdwan.json': [...SDWAN_BASE('06'), ...health('06', [
+    fortios('sondes', 'diagnose sys sdwan health-check', [/Seq\(1 port1\): state\(alive\)/, /Seq\(2 port4\): state\(alive\)/], { advanceMs: 30_000 }, 'FGT-SD'),
+    host('sortie', 'PC-SD', 'ping -c 2 100.64.0.10', [RECEIVED]),
+  ])],
+  '07-ha-depart.json': HA_BASE('07d'),
+  '07-ha.json': [...HA_BASE('07'), ...health('07', [
+    fortios('grappe', 'get system ha status', [/HA Health Status: OK/, /Mode: HA A-P/, /in-sync/], { advanceMs: 20_000 }, 'FGT-B'),
+    host('trafic', 'PC-HA', 'ping -c 2 192.168.20.10', [RECEIVED]),
+  ])],
+  '08-journaux.json': [...campusBase('08'), ...ospfWork('08'), ...logsWork('08')],
+  '09-depannage.json': [...campusBase('09'), ...ospfWork('09'), ...policiesWork('09'), ...troubleshootingRepaired('09')],
+  '10-durcissement.json': [...campusBase('10'), ...ospfWork('10'), ...hardeningWorks('10')],
+  '11-audit.json': [...campusBase('11'), ...ospfWork('11'), ...policiesWork('11'), ...vpnWork('11'), ...hardeningWorks('11')],
+};

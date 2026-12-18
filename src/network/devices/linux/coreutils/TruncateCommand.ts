@@ -1,6 +1,7 @@
 import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
 import { actorOf, type ShellContext } from '../LinuxFileCommands';
+import { MATERIALIZED_FILE_LIMIT } from '../VirtualFileSystem';
 import { Streams, docsResult, parseSizeWithSuffix, quoteLocale, quoteShell, usageFailure, type CoreutilsRun } from './CoreutilsKit';
 
 const LONG_OPTIONS: readonly LongOption[] = [
@@ -13,7 +14,6 @@ const LONG_OPTIONS: readonly LongOption[] = [
 ];
 
 const IO_BLOCK_BYTES = 4096;
-const MATERIALIZED_LIMIT = 1 << 20;
 const MAX_SIZE = BigInt(Number.MAX_SAFE_INTEGER);
 
 type Modifier = '' | '+' | '-' | '<' | '>' | '/' | '%';
@@ -127,7 +127,7 @@ export function runTruncate(ctx: ShellContext, args: readonly string[], onFile: 
     const kept = fileTextToBytes(node?.content ?? '');
     let content: string;
     let declared: number | undefined;
-    if (target <= MATERIALIZED_LIMIT) {
+    if (target <= MATERIALIZED_FILE_LIMIT) {
       const bytes = new Uint8Array(target);
       bytes.set(kept.subarray(0, target));
       content = bytesToFileText(bytes);

@@ -1,4 +1,5 @@
-import type { StepKind, TutorialStep } from '@/labs/tutorial/engine';
+import type { TutorialStep } from '@/labs/tutorial/engine';
+import { oracleStepBuilders } from '@/labs/tutorial/oracleSteps';
 
 const PRD = 'ORA-PRD';
 const STB = 'ORA-STB';
@@ -8,16 +9,7 @@ const LOGS = '/home/oracle/logs';
 const ALERT_LOG = '/u01/app/oracle/diag/rdbms/orcl/ORCL/trace/alert_ORCL.log';
 const CF_FORMAT = '/backup/cf_%F';
 
-type Extra = Pick<TutorialStep, 'forbids' | 'capture' | 'head' | 'tail' | 'advanceMs'>;
-
-function step(kind: StepKind, id: string, device: string, user: 'root' | 'oracle', input: string, expects: readonly RegExp[], extra: Extra = {}): TutorialStep {
-  return { id, device, user, kind, input, expects, ...extra };
-}
-
-const root = (id: string, device: string, input: string, expects: readonly RegExp[], extra?: Extra) => step('shell', id, device, 'root', input, expects, extra);
-const oracle = (id: string, device: string, input: string, expects: readonly RegExp[], extra?: Extra) => step('shell', id, device, 'oracle', input, expects, extra);
-const sql = (id: string, input: string, expects: readonly RegExp[], extra?: Extra, device = PRD) => step('sql', id, device, 'oracle', input, expects, extra);
-const rman = (id: string, input: string, expects: readonly RegExp[], extra?: Extra, device = PRD) => step('rman', id, device, 'oracle', input, expects, extra);
+const { root, oracle, sql, rman } = oracleStepBuilders(PRD);
 
 const RMAN_JOB = [
   '#!/bin/bash',
@@ -52,7 +44,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
   sql('passage-archivelog', '@/home/oracle/scripts/03_archivelog.sql', [/Database log mode\s+Archive Mode/], { head: 4, tail: 9 }),
   sql('verif-archivelog', 'SELECT log_mode, force_logging FROM v$database;', [/ARCHIVELOG\s+YES/]),
 
-  rman('show-all', 'SHOW ALL;', [/RETENTION POLICY TO REDUNDANCY 1/, /CONTROLFILE AUTOBACKUP OFF/], { head: 7, tail: 3 }),
+  rman('show-all', 'SHOW ALL;', [/RETENTION POLICY TO REDUNDANCY 1/, /CONTROLFILE AUTOBACKUP ON; # default/, /AUTOBACKUP FORMAT FOR DEVICE TYPE DISK TO '%F'; # default/], { head: 7, tail: 3 }),
   rman('configure', [
     'CONFIGURE RETENTION POLICY TO RECOVERY WINDOW OF 7 DAYS;',
     'CONFIGURE CONTROLFILE AUTOBACKUP ON;',

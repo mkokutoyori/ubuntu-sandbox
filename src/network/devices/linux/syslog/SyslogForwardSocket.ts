@@ -30,6 +30,12 @@ export class SyslogForwardSocket {
     };
   }
 
+  reopen(): void {
+    this.receiver = null;
+    this.pending = [];
+    this.everAttached = false;
+  }
+
   deliver(message: ForwardedSyslogMessage): void {
     if (this.receiver !== null) {
       this.receiver(message);

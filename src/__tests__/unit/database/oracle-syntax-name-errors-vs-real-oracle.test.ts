@@ -1,6 +1,6 @@
 /**
  * Syntax and name errors against Oracle Database Free 23.26.4 (docker), b111 battery of 40 statements: a column or star qualified by a name that is not in the FROM clause is ORA-00904 (`"X"."DUMMY"`, caret on the qualifier;
- * for `a.*` `"A"`, caret on the star) where the simulator ignored the qualifier; JOIN without ON or USING is ORA-02000 (caret at the end); INSERT without VALUES is ORA-00926, an unclosed column list ORA-00917,
+ * for `a.*` `"A"`, caret on the star) where the simulator ignored the qualifier; JOIN without ON or USING is ORA-00905 on 19c (caret at the end; Free 23ai says ORA-02000); INSERT without VALUES is ORA-00926, an unclosed column list ORA-00917,
  * UPDATE without SET ORA-00971, a bare CREATE ORA-00921, a bare GRANT ORA-00990.
  * Discrimination (git stash -- src/database): 7 of 8 cases fail before; the witness (a correctly qualified query) passes either way.
  */
@@ -40,9 +40,9 @@ describe('syntax and name errors', () => {
     expect(out).toContain('ORA-00904: "A": invalid identifier');
     expect(caretLine(out, 'SELECT a.* FROM dual')).toBe(`${' '.repeat(9)}*`);
   });
-  it('JOIN without ON or USING is ORA-02000, caret at the end', async () => {
+  it('JOIN without ON or USING is ORA-00905 on 19c (ORA-02000 on Free 23ai), caret at the end', async () => {
     const out = await sql('SELECT * FROM dual a JOIN dual b;');
-    expect(out).toContain('ORA-02000: missing ON or USING keyword');
+    expect(out).toContain('ORA-00905: missing keyword');
     expect(caretLine(out, 'SELECT * FROM dual a JOIN dual b')).toBe(`${' '.repeat(31)}*`);
   });
   it('INSERT without VALUES is ORA-00926', async () => {

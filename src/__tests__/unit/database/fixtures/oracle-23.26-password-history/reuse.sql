@@ -1,0 +1,30 @@
+set feedback on
+alter session set container = FREEPDB1;
+create profile p79a limit password_reuse_max 1;
+create profile p79b limit password_reuse_max 1 password_reuse_time 1;
+create user u79a identified by "Abc_11111" profile p79a;
+alter user u79a identified by "Abc_22222";
+alter user u79a identified by "Abc_33333";
+alter user u79a identified by "Abc_11111";
+alter user u79a identified by "Abc_33333";
+create user u79c identified by "Abc_11111";
+alter user u79c profile p79a;
+alter user u79c identified by "Abc_11111";
+alter user u79c identified by "Abc_22222";
+alter user u79c identified by "Abc_11111";
+create user u79d identified by "Abc_11111";
+alter user u79d identified by "Abc_11111";
+create user u79e identified by "Abc_11111" profile p79b;
+alter user u79e identified by "Abc_22222";
+alter user u79e identified by "Abc_11111";
+alter user u79e profile default;
+alter user u79e identified by "Abc_22222";
+alter user u79e identified by "Abc_22222";
+select u.name, count(h.user#) from sys.user$ u left join sys.user_history$ h on h.user# = u.user# where u.name like 'U79%' group by u.name order by 1;
+drop user u79a cascade;
+drop user u79c cascade;
+drop user u79d cascade;
+drop user u79e cascade;
+drop profile p79a;
+drop profile p79b;
+exit

@@ -287,7 +287,7 @@ describe('Group 3: Integration — Realistic Scenarios', () => {
       expect(output).toContain('icmp_seq=1');
       expect(output).toContain('icmp_seq=2');
       expect(output).toContain('2 received');
-      expect(output).toContain('0% packet loss');
+      expect(output).toMatch(/(?<![0-9])0% packet loss/);
       // TTL should be 64 (same subnet, no router hop)
       expect(output).toContain('ttl=64');
     });

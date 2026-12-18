@@ -145,6 +145,11 @@ export class LinuxApacheService implements ServiceSocketServer, ApacheControl {
     return null;
   }
 
+  private openLogFiles(): void {
+    this.host.openLog(APACHE_ERROR_LOG);
+    for (const vhost of this.config.vhosts) this.host.openLog(vhost.accessLog ?? APACHE_ACCESS_LOG);
+  }
+
   reportStartupFailure(message: string): void {
     this.host.appendLog(
       APACHE_ERROR_LOG,
@@ -157,6 +162,7 @@ export class LinuxApacheService implements ServiceSocketServer, ApacheControl {
     if (!this.loaded && this.loadConfig() !== null) return false;
     if (this.config.vhosts.length === 0) return false;
     if (this.sessions.has(spec.port)) return true;
+    this.openLogFiles();
 
     const tls = this.tlsMaterialFor(spec.port);
     if (isApacheTlsProblem(tls)) { this.reportStartupFailure(tls.error); return false; }

@@ -45,6 +45,7 @@ const NO_ANSWER: HaCommandOutcome = Object.freeze({
 
 export type HaTransition =
   | { readonly kind: 'takeover' }
+  | { readonly kind: 'elected' }
   | { readonly kind: 'member-joined'; readonly serial: string }
   | { readonly kind: 'member-lost'; readonly serial: string };
 
@@ -455,8 +456,8 @@ export class HaAgent {
     const nextRole: HaRole = winner === this.deps.serial() ? 'master' : 'slave';
     const previous = this.currentRole;
     this.currentRole = nextRole;
-    if (previous === 'slave' && nextRole === 'master' && this.knownPrimary !== null) {
-      this.announce({ kind: 'takeover' });
+    if (previous === 'slave' && nextRole === 'master') {
+      this.announce({ kind: this.knownPrimary !== null ? 'takeover' : 'elected' });
     }
     if (nextRole === 'master') this.knownPrimary = null;
     if (nextRole !== 'master') return;

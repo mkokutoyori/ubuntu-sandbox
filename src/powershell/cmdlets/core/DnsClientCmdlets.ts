@@ -8,7 +8,9 @@ import { IPAddress } from '@/network/core/types';
 import { parseDohTemplate } from '@/network/dns/transport/DnsHttpsTransport';
 import type { DnsClientInterfaceRow, IDnsClientProvider } from '@/powershell/providers/PSProviders';
 import type { DohServerAddress, NrptRule, NrptRuleDraft } from '@/network/devices/windows/dnsClientSettings';
-import { remoteCimRefusal, notInSet } from '../cimCommon';
+import {
+  remoteCimRefusal, fail, missingParameter, asList, asBoolean, isSwitch, choiceOf,
+} from '../cimCommon';
 import { mayProceed } from '../confirmation';
 import {
   type DnsClientSelection, NRPT_DA_NETWORKS, NRPT_ENCODINGS, NRPT_FALLBACKS, NRPT_IPSEC_ENCRYPTIONS,
@@ -18,45 +20,6 @@ import {
 function client(ctx: CmdletContext, cmdlet: string): IDnsClientProvider {
   if (!ctx.providers.dnsClient) throw new PSRuntimeError(commandNotFoundMessage(cmdlet));
   return ctx.providers.dnsClient;
-}
-
-function fail(ctx: CmdletContext, cmdlet: string, message: string): null {
-  ctx.emitError(`${cmdlet} : ${message}`);
-  return null;
-}
-
-function missingParameter(ctx: CmdletContext, cmdlet: string, parameter: string): null {
-  return fail(ctx, cmdlet, `Cannot process command because of one or more missing mandatory parameters: ${parameter}.`);
-}
-
-function asList(raw: PSValue | undefined): string[] | undefined {
-  if (raw === undefined || raw === null) return undefined;
-  return (Array.isArray(raw) ? raw : [raw]).map(psValueToString);
-}
-
-function asBoolean(raw: PSValue | undefined): boolean | undefined {
-  if (raw === undefined || raw === null) return undefined;
-  if (typeof raw === 'boolean') return raw;
-  const text = psValueToString(raw).trim().toLowerCase();
-  if (text === 'true' || text === '1') return true;
-  if (text === 'false' || text === '0') return false;
-  return undefined;
-}
-
-function isSwitch(raw: PSValue | undefined): boolean {
-  return raw === true || (raw !== undefined && raw !== null && raw !== false && asBoolean(raw) === true);
-}
-
-function choiceOf<T extends string>(
-  ctx: CmdletContext, cmdlet: string, parameter: string, allowed: readonly T[],
-): T | undefined | null {
-  const raw = ctx.named[parameter.toLowerCase()];
-  if (raw === undefined || raw === null) return undefined;
-  const given = psValueToString(raw);
-  const found = allowed.find(value => value.toLowerCase() === given.toLowerCase());
-  if (found !== undefined) return found;
-  fail(ctx, cmdlet, notInSet(parameter, given, allowed));
-  return null;
 }
 
 function gpoRefusal(ctx: CmdletContext, cmdlet: string): string | null {

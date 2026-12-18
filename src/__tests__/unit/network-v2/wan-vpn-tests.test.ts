@@ -36,7 +36,7 @@ describe('Section 1: Topology validation — addressing & reachability', () => {
     const t = await buildWanVpnTopology({ skipVPN: true });
     const out = await pingOnSimulatedClock(t.server, 'ping -c 3 192.168.10.1');
     expect(out).toContain('3 received');
-    expect(out).toContain('0% packet loss');
+    expect(out).toMatch(/(?<![0-9])0% packet loss/);
   });
 
   it('1.02 — HQ router should ping Branch1 router WAN interface', async () => {
@@ -60,7 +60,8 @@ describe('Section 1: Topology validation — addressing & reachability', () => {
   it('1.05 — Branch1 Huawei router should ping HQ WAN interface', async () => {
     const t = await buildWanVpnTopology({ skipVPN: true });
     const out = await pingOnSimulatedClock(t.rBR1, 'ping 10.0.12.1');
-    expect(out).toContain('0% packet loss');
+    expect(out).toMatch(/Reply from \d+\.\d+\.\d+\.\d+: bytes=56 Sequence=[2-5]/);
+    expect(out).not.toMatch(/(?<![0-9])100\.00% packet loss/);
   });
 
   it('1.06 — Server (HQ) should reach HQ router LAN gateway', async () => {
@@ -1222,13 +1223,15 @@ describe('Section 15: End-to-end connectivity through VPN topology', () => {
   it('15.04 — Huawei BR1 should still ping HQ after VPN config', async () => {
     const t = await buildWanVpnTopology();
     const out = await pingOnSimulatedClock(t.rBR1, 'ping 10.0.12.1');
-    expect(out).toContain('0% packet loss');
+    expect(out).toMatch(/Reply from \d+\.\d+\.\d+\.\d+: bytes=56 Sequence=[2-5]/);
+    expect(out).not.toMatch(/(?<![0-9])100\.00% packet loss/);
   });
 
   it('15.05 — Huawei BR3 should still ping HQ after VPN config', async () => {
     const t = await buildWanVpnTopology();
     const out = await pingOnSimulatedClock(t.rBR3, 'ping 10.0.34.1');
-    expect(out).toContain('0% packet loss');
+    expect(out).toMatch(/Reply from \d+\.\d+\.\d+\.\d+: bytes=56 Sequence=[2-5]/);
+    expect(out).not.toMatch(/(?<![0-9])100\.00% packet loss/);
   });
 
   it('15.06 — HQ server should reach gateway after VPN config', async () => {
@@ -1252,7 +1255,8 @@ describe('Section 15: End-to-end connectivity through VPN topology', () => {
   it('15.09 — Huawei BR3 routing should remain intact with VPN config', async () => {
     const t = await buildWanVpnTopology();
     const out = await pingOnSimulatedClock(t.rBR3, 'ping 10.0.34.1');
-    expect(out).toContain('0% packet loss');
+    expect(out).toMatch(/Reply from \d+\.\d+\.\d+\.\d+: bytes=56 Sequence=[2-5]/);
+    expect(out).not.toMatch(/(?<![0-9])100\.00% packet loss/);
     const proposals = await t.rBR3.executeCommand('display ipsec proposal');
     expect(proposals).toContain('PROP-BR3');
   });

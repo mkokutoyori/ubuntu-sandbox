@@ -7,7 +7,7 @@
  *      background-process lifecycle, redo log switches, archive logs).
  *   2. The OracleFilesystemSync adapter, attached to the same bus,
  *      produces the same FS side-effects as the legacy
- *      `updateSpfileOnDevice` / `syncAlertLogToDevice` /
+ *      `syncAlertLogToDevice` /
  *      `syncDatafilesToDevice` / `syncOracleProcessesToDevice` calls.
  */
 

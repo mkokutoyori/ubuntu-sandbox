@@ -22,6 +22,7 @@
  * ──────────────────────────────────────────────────────────────────────
  */
 
+import { ORACLE_CREATED_DIRECTORY_MODE } from '@/database/oracle/storage/OracleFileModes';
 import { LinuxSambaService } from './linux/samba/LinuxSambaService';
 import { SAMBA_CONF_PATH, SAMBA_DEFAULT_CONF } from './linux/samba/SambaConfig';
 import { WireGuardDevice, WIREGUARD_DEFAULT_MTU } from '../wireguard/WireGuardDevice';
@@ -63,6 +64,7 @@ import { findHostByAddress } from './linux/network/HostLookup';
 import { GAI_CONF_PATH, parseGaiConf } from './linux/network/GaiConf';
 import { GLIBC_POLICY, type DestinationPolicy } from '../layers/internet/DestinationSelection';
 import { LinuxNginxService } from './linux/http/nginx/LinuxNginxService';
+import { LinuxTftpdService } from './linux/tftp/LinuxTftpdService';
 import { LinuxVsftpdService } from './linux/ftp/LinuxVsftpdService';
 import { LinuxRadvdService, type RadvdPortView, RADVD_CONFIG_PATH } from './linux/radvd/LinuxRadvdService';
 import { LinuxNfsService, EXPORTS_PATH, DEBIAN_EXPORTS_FILE } from './linux/nfs/LinuxNfsService';
@@ -86,7 +88,7 @@ import { readResolverIP } from './linux/commands/dns/resolverIP';
 import { journalctlHost } from './linux/journal/LinuxJournalctlHost';
 import { runJournalctl } from './linux/journal/JournalctlTool';
 import { cursorOf } from './linux/journal/JournalRecord';
-import { RSYSLOG_SEEDED_FILES, RSYSLOG_ROTATE_PATH, RSYSLOG_ROTATE_DEBIAN } from './linux/syslog/RsyslogFiles';
+import { RSYSLOG_SEEDED_FILES, RSYSLOG_ROTATE_PATH, RSYSLOG_ROTATE_UBUNTU, RSYSLOG_PACKAGE_LOG_FILES, RSYSLOG_SPOOL_DIR } from './linux/syslog/RsyslogFiles';
 import { NtpAgent, type NtpHost } from '../ntp/NtpAgent';
 import { sendDynamicUpdate } from '../dns/update/DynamicUpdateClient';
 import { LinuxChronyService, CHRONY_CONF_PATH } from './linux/time/LinuxChronyService';
@@ -320,6 +322,10 @@ import { SnmpClientSession, type SnmpClientHost } from '@/network/snmp/SnmpClien
 import type { SshKeygenTerminal } from '@/network/protocols/ssh/SshKeygenCommand';
 import { SSHD_LISTEN_BACKLOG } from './linux/ports/ListenBacklogs';
 import { CA_BUNDLE_PATH, caBundlePem } from '@/network/pki/caBundle';
+import { Charon, type CharonHost } from './linux/ipsec/Charon';
+import { jobFailedMessage } from './linux/systemd/DependencyGraph';
+import type { DaemonLogSeverity } from '../ntp/ChronySelection';
+import { sudoRunCommand } from './linux/iam/SudoCommandLine';
 
 /**
  * Minimal sshd-style glob matcher: `*` matches any sequence including
@@ -628,6 +634,8 @@ export abstract class LinuxMachine extends EndHost
   protected dnsResolverIP = '';
 
   protected readonly radiusHost: ReturnType<LinuxMachine['buildRadiusHost']>;
+  readonly charon: Charon;
+  private charonPid: number | null = null;
   protected readonly radtestClient: RadiusClientAgent;
   protected readonly radacctClient: RadiusAccountingClient;
   protected readonly coaClient: CoaClient;
@@ -806,6 +814,10 @@ export abstract class LinuxMachine extends EndHost
     const logindSync = new LogindStateSync(this.executor.vfs);
     logindSync.bootstrap();
     this.logindSync = logindSync;
+    this.executor.setLinkStateSource((name) => {
+      const port = this.ports.get(name);
+      return port === undefined ? null : { adminUp: port.getIsUp(), carrier: port.hasCarrier() };
+    });
     this.executor.attachEventBus(this.getBus(), this.id);
     // Mirror TcpStack state transitions into the kernel-visible socket
     // table so `ss -tan` / `netstat -tan` show ESTABLISHED → FIN-WAIT →
@@ -916,6 +928,7 @@ export abstract class LinuxMachine extends EndHost
     this.initRadvd();
     this.initSnmptrapd();
     this.initSnmpd();
+    this.initTftpd();
     seedMacchangerLists(this.executor.vfs);
     seedWireGuardTools(this.executor.vfs);
     this.initApache();
@@ -1152,21 +1165,107 @@ export abstract class LinuxMachine extends EndHost
     this.coaClient = new CoaClient(this.radiusHost, () => this.getBus());
     this.coaClient.start();
     this.coaClient.setFixedSourcePort(RADCLIENT_COA_SOURCE_PORT);
-    this.udpBind(RADCLIENT_COA_SOURCE_PORT, (dgram) => {
-      if (dgram.sourceIP instanceof IPAddress || dgram.sourceIP instanceof IPv6Address) this.coaClient.handleUdp(dgram.inPort, dgram.sourceIP, dgram.udp);
-    }, RADIUS_UTILS_SOCKET);
-    this.udpBind(RADCLIENT_ACCT_SOURCE_PORT, (dgram) => {
-      if (dgram.sourceIP instanceof IPAddress || dgram.sourceIP instanceof IPv6Address) this.radacctClient.handleUdp(dgram.inPort, dgram.sourceIP, dgram.udp);
-    }, RADIUS_UTILS_SOCKET);
     // A standalone client agent has no destination port of its own to be
     // dispatched to on this host's socket-table-based UDP model (unlike a
     // router, which inline-checks every packet regardless of port) — pin
     // it to one fixed, udpBind-registered port instead of the varying,
     // identifier-derived ephemeral port `transmit()` otherwise picks.
     this.radtestClient.setFixedSourcePort(RADTEST_SOURCE_PORT);
-    this.udpBind(RADTEST_SOURCE_PORT, (dgram) => {
-      if (dgram.sourceIP instanceof IPAddress || dgram.sourceIP instanceof IPv6Address) this.radtestClient.handleUdp(dgram.inPort, dgram.sourceIP, dgram.udp);
-    }, RADIUS_UTILS_SOCKET);
+    this.charon = new Charon(this.charonHost());
+    this.executor.serviceMgr.onLifecycle((event, name) => {
+      if (name !== 'strongswan-starter') return;
+      if (event === 'stop' || event === 'restart') this.stopCharon();
+      if (event === 'start' || event === 'restart') this.startCharon();
+      if (event === 'reload') this.charon.reload();
+    });
+  }
+
+  private startCharon(): void {
+    if (this.charon.running) return;
+    const starter = this.executor.serviceMgr.status('strongswan-starter')?.mainPid;
+    const child = this.executor.processMgr.spawn({ command: '/usr/lib/ipsec/charon', user: 'root', uid: 0, gid: 0, ppid: starter });
+    this.charonPid = child.pid;
+    this.charon.start();
+  }
+
+  private stopCharon(): void {
+    this.charon.stop();
+    if (this.charonPid !== null) this.executor.processMgr.kill(this.charonPid, 'SIGTERM', { silent: true });
+    this.charonPid = null;
+  }
+
+  private charonHost(): CharonHost {
+    const upPorts = (): Port[] => [...this.ports.values()].filter(port => port.getIsUp() && !port.isLoopback());
+    return {
+      id: this.id,
+      name: this.name,
+      vfs: this.executor.vfs,
+      hostname: () => this.getHostname(),
+      bus: () => this.getBus(),
+      wallClock: () => this.executor.simulatedDate(),
+      kernel: () => this.executor.identity.kernel,
+      cpuFlags: () => this.executor.hardware.cpu.flags,
+      localAddresses: () => upPorts().flatMap(port => {
+        const primary = port.getIPAddress();
+        return [...(primary ? [primary] : []), ...port.getSecondaryIPs().map(entry => entry.ip)];
+      }),
+      egressFor: (destination) => this.getEgressFor(destination),
+      resolveHostSync: (name) => this.resolveHostnameSync(name),
+      interfaceAddress: (iface) => this.ports.get(iface)?.getIPAddress() ?? null,
+      interfaceDown: (iface) => !(this.ports.get(iface)?.getIsUp() ?? false),
+      interfaceMtu: (iface) => this.ports.get(iface)?.getMTU(),
+      bindUdp: (port, listener) => this.udpBind(port, ({ sourceIP, destinationIP, udp }) => {
+        if (sourceIP instanceof IPAddress && destinationIP instanceof IPAddress) listener({ sourceIP, destinationIP, udp });
+      }, 'charon', { pid: this.charonPid ?? undefined, uid: 0 }) !== false,
+      closeUdp: (port) => this.udpClose(port),
+      sendUdp: (destination, port, payload) => this.sendUdpDatagram({
+        destination, destinationPort: port, sourcePort: port, payload,
+        payloadBytes: payload instanceof Uint8Array ? payload.length : 64,
+      }),
+      addVirtualIp: (iface, address) => { this.addSecondaryInterfaceIP(iface, address, SubnetMask.fromCIDR(32)); },
+      removeVirtualIp: (iface, address) => { this.removeSecondaryInterfaceIP(iface, address); },
+      addRoute: (table, network, mask, nextHop, source) => {
+        this.addStaticRouteToTable(table, network, mask, nextHop, 0, source);
+      },
+      removeRoute: (table, network, mask) => { this.removeRouteFromTable(table, network, mask); },
+      addRule: (priority, table) => {
+        if (!this.getPolicyRules().some(rule => rule.priority === priority)) this.addPolicyRule({ priority, table });
+      },
+      removeRule: (priority) => { this.removePolicyRule(priority); },
+    };
+  }
+
+  private removeSecondaryInterfaceIP(name: string, ip: IPAddress): void {
+    const port = this.ports.get(name);
+    if (!port) return;
+    const cidr = port.getSecondaryIPs().find(e => e.ip.equals(ip))?.mask.toCIDR() ?? 0;
+    port.removeSecondaryIP(ip);
+    this.getBus().publish({ topic: 'host.address.changed', payload: { ...this.hostRef(), iface: name, ip: ip.toString(), cidr, added: false } });
+  }
+
+  protected override xfrmOutput(packet: IPv4Packet): IPv4Packet[] | null {
+    return this.charon.xfrmOutput(packet);
+  }
+
+  protected override xfrmInput(packet: IPv4Packet): IPv4Packet | null | undefined {
+    return this.charon.xfrmInput(packet);
+  }
+
+  private openRadiusUtilsSockets(): () => void {
+    const bound = [
+      this.udpBind(RADCLIENT_COA_SOURCE_PORT, (dgram) => {
+        if (dgram.sourceIP instanceof IPAddress || dgram.sourceIP instanceof IPv6Address) this.coaClient.handleUdp(dgram.inPort, dgram.sourceIP, dgram.udp);
+      }, RADIUS_UTILS_SOCKET),
+      this.udpBind(RADCLIENT_ACCT_SOURCE_PORT, (dgram) => {
+        if (dgram.sourceIP instanceof IPAddress || dgram.sourceIP instanceof IPv6Address) this.radacctClient.handleUdp(dgram.inPort, dgram.sourceIP, dgram.udp);
+      }, RADIUS_UTILS_SOCKET),
+      this.udpBind(RADTEST_SOURCE_PORT, (dgram) => {
+        if (dgram.sourceIP instanceof IPAddress || dgram.sourceIP instanceof IPv6Address) this.radtestClient.handleUdp(dgram.inPort, dgram.sourceIP, dgram.udp);
+      }, RADIUS_UTILS_SOCKET),
+    ];
+    return () => {
+      for (const port of bound) if (port !== false) this.udpClose(port);
+    };
   }
 
   hostWallClock(): { nowMs(): number; zoneName(): string } {
@@ -1971,6 +2070,7 @@ export abstract class LinuxMachine extends EndHost
       tcpStack: () => this.getTcpStack(),
       portTaken: (port) => this.getTcpStack().listListeners().some((l) => l.localPort === port),
       appendLog: (path, line) => this.executor.logMgr.appendLine(path, line),
+      openLog: (path) => { this.executor.logMgr.openNamedLog(path); },
       now: () => this.executor.simulatedDate(),
       // §P6 — le mandataire résout par la MACHINE qui l'exécute :
       // `/etc/hosts` et `/etc/resolv.conf` du serveur décident, comme
@@ -2076,14 +2176,35 @@ export abstract class LinuxMachine extends EndHost
   private rsyslogTimers: ClockTimers | null = null;
   private rsyslogSignalTrap: (() => void) | null = null;
 
+  private configureRsyslogPackage(vfs: typeof this.executor.vfs): void {
+    const accounts = this.executor.userMgr;
+    this.executor.handleAdduser(['--system', '--group', '--no-create-home', '--quiet', 'syslog']);
+    if (!accounts.getUserGroups('syslog').some((group) => group.name === 'adm')) this.executor.handleAdduser(['syslog', 'adm']);
+    const syslog = accounts.getUser('syslog');
+    const syslogGroup = accounts.getGroup('syslog');
+    const adm = accounts.getGroup('adm');
+    if (syslog === undefined || syslogGroup === undefined || adm === undefined) return;
+    if (!vfs.exists(RSYSLOG_SPOOL_DIR)) vfs.mkdirp(RSYSLOG_SPOOL_DIR, 0o700, syslog.uid, adm.gid);
+    vfs.chmod(RSYSLOG_SPOOL_DIR, 0o700);
+    vfs.chown(RSYSLOG_SPOOL_DIR, syslog.uid, adm.gid);
+    vfs.chown('/var/log', 0, syslogGroup.gid);
+    vfs.chmod('/var/log', 0o775);
+    for (const path of RSYSLOG_PACKAGE_LOG_FILES) {
+      if (!vfs.exists(path)) continue;
+      vfs.chmod(path, 0o640);
+      vfs.chown(path, syslog.uid, adm.gid);
+    }
+  }
+
   private installerRsyslog(vfs: typeof this.executor.vfs): void {
     for (const [path, content] of RSYSLOG_SEEDED_FILES) {
       if (!vfs.exists(path)) vfs.writeFile(path, content, 0, 0, 0o022, true);
     }
     if (!vfs.exists(RSYSLOG_ROTATE_PATH)) {
-      vfs.writeFile(RSYSLOG_ROTATE_PATH, RSYSLOG_ROTATE_DEBIAN, 0, 0, 0o022, true);
+      vfs.writeFile(RSYSLOG_ROTATE_PATH, RSYSLOG_ROTATE_UBUNTU, 0, 0, 0o022, true);
       vfs.chmod(RSYSLOG_ROTATE_PATH, 0o755);
     }
+    this.configureRsyslogPackage(vfs);
     for (const module of RSYSLOG_BINARY_MODULES) {
       const path = `${RSYSLOG_MODULE_DIRECTORY}/${module}.so`;
       if (!vfs.exists(path)) vfs.writeFile(path, '', 0, 0, 0o022, true);
@@ -2187,6 +2308,7 @@ export abstract class LinuxMachine extends EndHost
       submitLibcSyslog: (priority, message) => { executor.logMgr.submitLibcSyslog(priority, 'rsyslogd', mainPid(), message, timers.now()); },
       setConsoleLogLevel: (level) => { executor.logMgr.consoleLogLevel = level; return null; },
       restoreConsoleLogLevel: () => { executor.logMgr.consoleLogLevel = 4; },
+      openKernelLog: (onData) => executor.logMgr.openKmsg(onData),
     });
     this.rsyslogHost = host;
     const daemon = new LinuxRsyslogDaemon(host, mainPid, (path) => vfs.exists(path));
@@ -2301,16 +2423,10 @@ export abstract class LinuxMachine extends EndHost
   /** Le démon chrony — `null` avant l'amorçage. */
   chronyService: LinuxChronyService | null = null;
 
-  restartTimeDaemonFromFiles(): void {
-    const service = this.chronyService;
-    if (service === null || !service.isRunning()) return;
-    service.stop();
-    service.start();
-  }
-  restartSyslogDaemonFromFiles(): void {
-    const manager = this.executor.serviceMgr;
-    if (manager.status('rsyslog')?.state !== 'active') return;
-    manager.restart('rsyslog');
+  private static readonly INTERFACE_CONFIGURING_UNIT = 'systemd-networkd';
+
+  bootFromRestoredDisk(): void {
+    this.executor.bootFromRestoredDisk(new Set([LinuxMachine.INTERFACE_CONFIGURING_UNIT]));
   }
   private ntpPortsBound = new Set<number>();
 
@@ -2365,15 +2481,11 @@ export abstract class LinuxMachine extends EndHost
     executor.radvdService = service;
     executor.serviceMgr.registerConfigCheck('radvd', () => {
       if (executor.readFile(RADVD_CONFIG_PATH) === null && !service.isRunning()) {
-        return { ok: false, error: `Job for radvd.service failed because of unavailable resources or another system error.\nSee "systemctl status radvd.service" and "journalctl -xeu radvd.service" for details.`, verbatim: true };
+        return { ok: false, error: jobFailedMessage('radvd', 'resources'), verbatim: true };
       }
       const started = service.start();
       if (started.ok) return { ok: true };
-      return {
-        ok: false, verbatim: true,
-        error: 'Job for radvd.service failed because the control process exited with error code.\n'
-          + 'See "systemctl status radvd.service" and "journalctl -xeu radvd.service" for details.',
-      };
+      return { ok: false, verbatim: true, error: jobFailedMessage('radvd', 'exit-code') };
     }, { checksOnReload: false });
     executor.serviceMgr.onLifecycle((event, name) => {
       if (name !== 'radvd') return;
@@ -2397,6 +2509,32 @@ export abstract class LinuxMachine extends EndHost
     const bus = this.getBus();
     bus.subscribeWhere('host.link.state-changed', (p) => p.deviceId === this.id, (event) => service.linkChanged(event.payload.iface));
     bus.subscribeWhere('host.address.changed', (p) => p.deviceId === this.id, (event) => service.linkChanged(event.payload.iface));
+  }
+
+  tftpdService: LinuxTftpdService | null = null;
+
+  private initTftpd(): void {
+    const executor = this.executor;
+    const service = new LinuxTftpdService({
+      vfs: executor.vfs,
+      endpoint: this,
+      readFile: (path) => executor.readFile(path),
+      account: (username) => {
+        const entry = executor.userMgr.getUser(username);
+        return entry ? { uid: entry.uid, gid: entry.gid, home: entry.home } : null;
+      },
+      groupsOf: (username) => executor.userMgr.getUserGroups(username).map((g) => g.gid),
+    });
+    this.tftpdService = service;
+    executor.serviceMgr.registerConfigCheck('tftpd-hpa', () => ({ ok: true }), { checksOnReload: false });
+    executor.serviceMgr.onLifecycle((event, name) => {
+      if (name !== 'tftpd-hpa') return;
+      if (event === 'start' || event === 'restart') {
+        service.stop();
+        const started = service.start();
+        if (!started.ok) executor.serviceMgr.markFailed('tftpd-hpa', started.error ?? 'in.tftpd failed to start');
+      } else if (event === 'stop') service.stop();
+    });
   }
 
   snmpdService: LinuxSnmpdService | null = null;
@@ -2590,8 +2728,7 @@ export abstract class LinuxMachine extends EndHost
         processName: 'chronyd', service: 'chrony',
         pid: this.executor.serviceMgr.getPortBinding('chrony')?.mainPid,
       }),
-      log: (message) => this.executor.logMgr.logDaemon(
-        'chronyd', message, this.executor.serviceMgr.getPortBinding('chrony')?.mainPid, 'chrony'),
+      log: (message, severity) => this.logChronyd(message, severity),
     });
     this.executor.chronyService = this.chronyService;
     this.executor.registerServiceSocketServer('chrony', this.chronyService);
@@ -2603,15 +2740,45 @@ export abstract class LinuxMachine extends EndHost
     // c'est la distinction que `CriticalFiles.ts` tient déjà pour sshd,
     // et elle vaut pour chronyd.
     this.executor.serviceMgr.registerConfigCheck('chrony', () => {
+      this.chronydStartupLines = [];
       const r = this.chronyService?.start();
-      if (r && r.ok === false) return { ok: false, error: r.erreur, verbatim: true };
+      if (r && r.ok === false) {
+        this.flushChronydStartupLines(undefined);
+        return { ok: false, error: jobFailedMessage('chrony', 'exit-code'), verbatim: true };
+      }
+      const mainPid = this.executor.serviceMgr.getPortBinding('chrony')?.mainPid;
+      if (mainPid !== undefined) this.flushChronydStartupLines(mainPid);
       return { ok: true };
     });
     this.executor.serviceMgr.onLifecycle((event, name) => {
       if (name !== 'chrony') return;
+      if (event === 'start') { this.flushChronydStartupLines(this.executor.serviceMgr.getPortBinding('chrony')?.mainPid); return; }
       if (event === 'stop') { this.chronyService?.stop(); return; }
       if (event === 'reload') this.chronyService?.reload();
     });
+  }
+
+  private chronydStartupLines: { message: string; severity?: DaemonLogSeverity }[] | null = null;
+  private chronydPid: number | undefined;
+
+  private logChronyd(message: string, severity?: DaemonLogSeverity): void {
+    const mainPid = this.executor.serviceMgr.getPortBinding('chrony')?.mainPid;
+    if (this.chronydStartupLines !== null) {
+      if (mainPid === undefined) {
+        this.chronydStartupLines.push({ message, severity });
+        return;
+      }
+      this.flushChronydStartupLines(mainPid);
+    }
+    if (mainPid !== undefined) this.chronydPid = mainPid;
+    this.executor.logMgr.logDaemon('chronyd', message, this.chronydPid, 'chrony', severity);
+  }
+
+  private flushChronydStartupLines(pid: number | undefined): void {
+    const lines = this.chronydStartupLines ?? [];
+    this.chronydStartupLines = null;
+    this.chronydPid = pid ?? this.executor.logMgr.allocatePid();
+    for (const line of lines) this.executor.logMgr.logDaemon('chronyd', line.message, this.chronydPid, 'chrony', line.severity);
   }
 
   /** Déclare à systemd les ports que la configuration de nginx demande. */
@@ -2699,6 +2866,7 @@ export abstract class LinuxMachine extends EndHost
       tcpStack: () => this.getTcpStack(),
       portTaken: (port) => this.getTcpStack().listListeners().some((l) => l.localPort === port),
       appendLog: (path, line) => this.executor.logMgr.appendLine(path, line),
+      openLog: (path) => { this.executor.logMgr.openNamedLog(path); },
       now: () => this.executor.simulatedDate(),
     });
 
@@ -2778,7 +2946,7 @@ export abstract class LinuxMachine extends EndHost
         const audit = this.executor.logMgr.journald.settings.setAudit;
         if (audit !== null) this.executor.auditRules.setEnabledFromJournald(audit);
       }
-      if (name === 'systemd-networkd' && event !== 'restart') this.applyNetworkConfiguration();
+      if (name === LinuxMachine.INTERFACE_CONFIGURING_UNIT && event !== 'restart') this.applyNetworkConfiguration();
       // `resolved.conf` n'était lu qu'à la toute première instanciation du
       // service : écrire `DNSOverTLS=` ou `DNSSEC=` puis redémarrer le
       // démon ne changeait rien, et le réglage global restait lettre morte.
@@ -4063,6 +4231,8 @@ export abstract class LinuxMachine extends EndHost
       radtestClient: this.radtestClient,
       radacctClient: this.radacctClient,
       coaClient: this.coaClient,
+      openRadiusSockets: () => this.openRadiusUtilsSockets(),
+      charon: this.charon,
       net: this.net,
       netConfig: this.executor.netConfig,
       tlsTrustAnchors: this.trustedCAs,
@@ -4585,7 +4755,6 @@ export abstract class LinuxMachine extends EndHost
     const isSsh = (p: { name: string }): boolean => p.name === 'ssh' || p.name === 'sshd';
     const reload = (): void => {
       this._sshContext = this._sshContext?.reloadConfig() ?? null;
-      this.executor.logMgr.logSystemd('ssh', 'Received SIGHUP; restarting.');
     };
     const isFail2ban = (p: { name: string }): boolean => p.name === 'fail2ban';
     const rereadJail = (): void => { this._sshContext?.rereadFail2banJail(); };
@@ -4604,7 +4773,10 @@ export abstract class LinuxMachine extends EndHost
       this.detachSshTcpListeners();
     });
     const offStarted = bus.subscribeWhere('linux.service.started', isSsh, rebindPorts);
-    const offReloadPorts = bus.subscribeWhere('linux.service.reloaded', isSsh, rebindPorts);
+    const offReloadPorts = bus.subscribeWhere('linux.service.reloaded', isSsh, () => {
+      this.detachSshTcpListeners();
+      this.attachSshTcpListeners();
+    });
     const offRestartPorts = bus.subscribeWhere('linux.service.restarted', isSsh, rebindPorts);
     this._sshLifecycleOff = () => { offJailRestart(); offJailStart(); offRestart(); offReload(); offStopped(); offStarted(); offReloadPorts(); offRestartPorts(); };
     (this.executor as unknown as { sshContextForFail2ban?: (() => {
@@ -4726,10 +4898,7 @@ export abstract class LinuxMachine extends EndHost
     const names = new Set<string>();
     for (const segment of line.split(/\|\||&&|[|;&\n]/)) {
       let words = segment.trim().split(/\s+/).filter((word) => word !== '');
-      if (words[0] === 'sudo') {
-        words = words.slice(1);
-        while (words[0]?.startsWith('-')) words = words.slice(words[0] === '-u' || words[0] === '-g' ? 2 : 1);
-      }
+      if (words[0] === 'sudo') words = sudoRunCommand(words.slice(1));
       if (words.length === 0) continue;
       for (const name of hostOperandsOf(words[0], words.slice(1).map((word) => word.replace(/^['"]|['"]$/g, '')))) {
         if (name !== '' && IPAddress.tryParse(name) === null) names.add(name);
@@ -5229,17 +5398,10 @@ export abstract class LinuxMachine extends EndHost
         if (ip) this.getBus().publish({ topic: 'host.address.changed', payload: { ...this.hostRef(), iface: name, ip: ip.toString(), cidr, added: false } });
       },
       addSecondaryInterfaceIP: (name: string, ip: IPAddress, mask: SubnetMask): void => {
-        const port = this.ports.get(name);
-        if (!port) return;
-        port.addSecondaryIP(ip, mask);
-        this.getBus().publish({ topic: 'host.address.changed', payload: { ...this.hostRef(), iface: name, ip: ip.toString(), cidr: mask.toCIDR(), added: true } });
+        this.addSecondaryInterfaceIP(name, ip, mask);
       },
       removeSecondaryInterfaceIP: (name: string, ip: IPAddress): void => {
-        const port = this.ports.get(name);
-        if (!port) return;
-        const cidr = port.getSecondaryIPs().find(e => e.ip.equals(ip))?.mask.toCIDR() ?? 0;
-        port.removeSecondaryIP(ip);
-        this.getBus().publish({ topic: 'host.address.changed', payload: { ...this.hostRef(), iface: name, ip: ip.toString(), cidr, added: false } });
+        this.removeSecondaryInterfaceIP(name, ip);
       },
       setInterfaceAdmin: (name: string, enabled: boolean): void => this.setAdminState(name, enabled),
       announceInterfaceAddresses: (name: string): void => this.announceInterfaceAddresses(name),
@@ -6026,9 +6188,11 @@ export abstract class LinuxMachine extends EndHost
 
   freeDiskBytes(): number { return this.executor.vfs.freeBytes(); }
 
-  installSystemFile(path: string, content: string, uid = 0, gid = 0): boolean {
+  installSystemFile(path: string, content: string, uid = 0, gid = 0, mode?: number): boolean {
     const absPath = this.executor.vfs.normalizePath(path, this.executor.getCwd());
-    return this.executor.vfs.writeFile(absPath, content, uid, gid, 0o022);
+    const written = this.executor.vfs.writeFile(absPath, content, uid, gid, 0o022);
+    if (written && mode !== undefined) this.executor.vfs.chmod(absPath, mode);
+    return written;
   }
 
   appendSystemFile(path: string, content: string, uid = 0, gid = 0): boolean {
@@ -6080,7 +6244,7 @@ export abstract class LinuxMachine extends EndHost
   }
 
   /** DAC-checked write as `oracle`; the created file is owned oracle:oinstall. */
-  writeFileAsOracle(path: string, content: string, declaredSizeBytes?: number): boolean {
+  writeFileAsOracle(path: string, content: string, declaredSizeBytes?: number, mode?: number): boolean {
     const abs = this.executor.vfs.normalizePath(path, this.executor.getCwd());
     const a = this.oracleOsActor();
     const p = this.executor.vfs.path(abs, '/', a);
@@ -6096,7 +6260,7 @@ export abstract class LinuxMachine extends EndHost
       if (!parent.isDirectory() || !parent.canWrite() || !parent.canExecute()) return false;
     }
     return this.executor.vfs.writeFile(
-      abs, content, a.uid, a.gid, 0o022, false, declaredSizeBytes, false);
+      abs, content, a.uid, a.gid, mode === undefined ? 0o022 : 0o666 & ~mode, false, declaredSizeBytes, false);
   }
 
   makeDirectoryAsOracle(path: string): boolean {
@@ -6113,7 +6277,7 @@ export abstract class LinuxMachine extends EndHost
     if (missing.length === 0) return this.executor.vfs.path(abs, '/', a).isDirectory();
     if (!anchor.canWrite() || !anchor.canExecute()) return false;
     for (const dir of missing) {
-      if (!this.executor.vfs.mkdir(dir, 0o755, a.uid, a.gid)) return false;
+      if (!this.executor.vfs.mkdir(dir, ORACLE_CREATED_DIRECTORY_MODE, a.uid, a.gid)) return false;
     }
     return true;
   }
