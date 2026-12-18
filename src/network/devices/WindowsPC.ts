@@ -2126,8 +2126,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       ouPath: opts.ouPath,
     });
     if (result.ok && result.membership) {
-      this.domainMembership = result.membership;
-      this.getW32Time().setType('NT5DS');
+      this.adoptDomainMembership(result.membership);
       if (opts.newName) this.setHostname(opts.newName);
       void this.registerHostInDomainDns();
     }
@@ -2188,8 +2187,13 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return Object.keys(state).length > 0 ? state : null;
   }
 
+  private adoptDomainMembership(membership: DomainMembership): void {
+    this.domainMembership = membership;
+    this.getW32Time().setType('NT5DS');
+  }
+
   restoreDomainState(state: WindowsDomainState): void {
-    if (state.membership) this.domainMembership = { ...state.membership };
+    if (state.membership) this.adoptDomainMembership({ ...state.membership });
     for (const sam of state.serviceAccounts ?? []) this.installedServiceAccounts.add(sam);
     const gp = state.groupPolicy;
     if (!gp) return;
@@ -7471,7 +7475,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
 
   private registerW32Time(): void {
-    this.getW32Time().registry.seed({ serverEdition: this.getDeviceType() === 'windows-server', domainMember: this.domainMembership !== null });
+    this.getW32Time();
     this.svcMgr.setStartType('W32Time', 'Automatic', true);
     this.svcMgr.startService('W32Time', true);
   }

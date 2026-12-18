@@ -10,7 +10,7 @@
  * Measured on lab 00 of the Syslog book before the change: right after the import the System log of PC-COMPTA held "NDIS 4201 Network adapter eth0 has
  * been connected." (an invented provider and text, with the Linux name of the port), seven "Tcpip 5158 TCP listener opened on 0.0.0.0:135." (an invented
  * System event under the number of a Security audit), two identical Time-Service 134 at the same instant (the service reapplied its configuration twice),
- * and a Kernel-General 12 dated a week ago announcing a start at 2024-01-15T08:00:00. netsh portproxy also wrote an invented "Tcpip 5159 Port proxy added".
+ * and a Kernel-General 12 announcing a start at 2024-01-15T08:00:00, a date that was neither its own nor the boot's. netsh portproxy also wrote an invented "Tcpip 5159 Port proxy added".
  *
  * Discrimination (git stash push -- src/network): 6 of 8 cases fall on the base. Two pass either way: the WITNESS that the projection still journals a
  * service stopped and started (7036), and the WITNESS that an unresolvable manual peer is reported at least once (134).
@@ -20,7 +20,6 @@ import { WindowsPC } from '@/network/devices/WindowsPC';
 import { LinuxPC } from '@/network/devices/LinuxPC';
 import { Cable } from '@/network/hardware/Cable';
 import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
-import { simulationNowMs } from '@/network/core/SystemClock';
 
 let pc: WindowsPC;
 let ps: (line: string) => Promise<string>;
@@ -90,7 +89,7 @@ describe('the operating system start', () => {
     const text = await messages('ProviderName="Microsoft-Windows-Kernel-General"; Id=12');
     const stamp = /^The operating system started at system time (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{9}Z)\.$/.exec(text)?.[1];
     expect(stamp).toBeDefined();
-    const weekMs = 7 * 24 * 3600 * 1000;
-    expect(Math.abs(simulationNowMs() - Date.parse(stamp ?? '') - weekMs)).toBeLessThan(2 * 3600 * 1000);
+    const dated = await ps('Get-WinEvent -FilterHashtable @{LogName="System"; ProviderName="Microsoft-Windows-Kernel-General"; Id=12} | ForEach-Object { $_.TimeCreated.ToUniversalTime().ToString("o") }');
+    expect(Math.abs(Date.parse(dated) - Date.parse(stamp ?? ''))).toBeLessThan(1000);
   });
 });
