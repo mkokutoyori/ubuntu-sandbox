@@ -1038,6 +1038,16 @@ paquet puis les demarre. Restent :
 - aucune archive n'est modelisee : les lignes de telechargement (« Need to
   get », « Get: », « Fetched ») ne sont pas imprimees, et un paquet ne pose
   que ses unites, ses fichiers de configuration connus et ses comptes.
+- l'image serveur fait tourner d'office auditd, fail2ban, freeradius et
+  oracle-ohasd, qu'un Ubuntu Server 22.04 n'installe pas ; une cinquantaine
+  de tests les utilisent sans `apt install`. Depuis que `apt purge` retire
+  vraiment l'unite, les binaires et la configuration d'auditd et de fail2ban,
+  un lab peut repartir d'un serveur nu (le livre de securite Linux le fait) ;
+- une commande dont le paquet a ete retire repond `bash: /sbin/auditctl: No
+  such file or directory`, la ou Ubuntu (paquet command-not-found) repond
+  `Command 'auditctl' not found, but can be installed with:` puis `apt
+  install auditd` : le gestionnaire `command_not_found_handle` n'est pas
+  simule.
 
 ### [bind9] le jeu de configuration du paquet n'est pose qu'en partie
 `apt install bind9` pose `named.conf`, `named.conf.options` et

@@ -10,19 +10,19 @@
  * Regenerate the lab with:      UPDATE_LABS=1 npx vitest run src/__tests__/unit/labs/syslog-zero-to-hero.test.ts
  * Regenerate the chapters with: UPDATE_TUTORIAL=1 npx vitest run src/__tests__/unit/labs/syslog-zero-to-hero.test.ts
  */
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { restoreProductionDefaults } from '../../support/productionDefaults';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'fs';
 import { dirname, join, resolve } from 'path';
 import { useNetworkStore } from '@/store/networkStore';
-import { exportTopology, importTopology, type TopologyExport } from '@/store/topologySerializer';
+import { exportTopology } from '@/store/topologySerializer';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { resetCounters, MACAddress } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
-import type { Equipment } from '@/network';
 import { VirtualTimeScheduler, __setDefaultScheduler } from '@/events/Scheduler';
-import { runTutorial, type TutorialRun } from '@/labs/tutorial/engine';
+import { runTutorial } from '@/labs/tutorial/engine';
+import { bookChapters, openedLikeTheImportButton, stepFailures, STEP_REFERENCE } from '../../support/tutorialBook';
 import { renderTutorial } from '@/labs/tutorial/render';
 import { buildBrulerie } from '@/labs/syslogZeroToHero/brulerie';
 import { BRULERIE_DEVICES, PROJECT_NAME } from '@/labs/syslogZeroToHero/plan';
@@ -34,7 +34,6 @@ const LAB_DIR = join(BOOK_DIR, 'labs');
 const DEPARTURE_LAB = join(LAB_DIR, '00-brulerie.json');
 const SOURCE_DIR = join(BOOK_DIR, 'sources');
 const RENDER_DIR = join(BOOK_DIR, 'rendu');
-const STEP_REFERENCE = /\{\{step:([a-z0-9-]+)\}\}/g;
 const LAB_FILES = existsSync(LAB_DIR) ? readdirSync(LAB_DIR).filter((name) => name.endsWith('.json')).sort() : [];
 
 beforeEach(() => {
@@ -48,25 +47,7 @@ beforeEach(() => {
   useNetworkStore.getState().clearAll();
 });
 
-function chapters(): { name: string; text: string }[] {
-  return readdirSync(SOURCE_DIR).filter((name) => name.endsWith('.md')).sort().map((name) => ({ name, text: readFileSync(join(SOURCE_DIR, name), 'utf8') }));
-}
-
-async function openedLikeTheImportButton(file: string): Promise<{ devices: Map<string, Equipment>; topology: TopologyExport; warnings: string[]; errors: string[] }> {
-  const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-  const topology = JSON.parse(readFileSync(file, 'utf8')) as TopologyExport;
-  const result = await importTopology(topology);
-  useNetworkStore.getState().replaceTopology(result.deviceInstances, result.connections);
-  errors.mockRestore();
-  const devices = new Map([...useNetworkStore.getState().deviceInstances.values()].map((device) => [device.getName(), device]));
-  return { devices, topology, warnings: result.warnings, errors: errors.mock.calls.map((call) => call.map(String).join(' ')) };
-}
-
-function failuresOf(run: TutorialRun): string[] {
-  return run.records
-    .filter((record) => record.missing.length > 0 || record.forbidden.length > 0)
-    .map((record) => `${record.step.id} @${record.step.device}: missing ${record.missing.join(' ')} forbidden ${record.forbidden.join(' ')}\n${record.command}\n${record.output}`);
-}
+const chapters = (): { name: string; text: string }[] => bookChapters(SOURCE_DIR);
 
 describe('Livre Syslog, de zero a heros', () => {
   it('declares unique steps, each with an expectation, each shown exactly once in the chapters', () => {
@@ -100,7 +81,7 @@ describe('Livre Syslog, de zero a heros', () => {
     expect(errors, file).toEqual([]);
     expect([...devices.keys()].sort(), file).toEqual(topology.devices.map((device) => device.name).sort());
     expect(useNetworkStore.getState().connections, file).toHaveLength(topology.connections.length);
-    expect(failuresOf(await runTutorial(devices, LAB_HEALTH[file])), file).toEqual([]);
+    expect(stepFailures(await runTutorial(devices, LAB_HEALTH[file])), file).toEqual([]);
   }, 600_000);
 
   it.skipIf(!existsSync(DEPARTURE_LAB))('replays every step on the reopened lab and each prints what the book says', async () => {
@@ -113,6 +94,6 @@ describe('Livre Syslog, de zero a heros', () => {
       mkdirSync(RENDER_DIR, { recursive: true });
       for (const { name, text } of chapters()) writeFileSync(join(RENDER_DIR, name), renderTutorial(text, run, { fenceLanguages: true }));
     }
-    expect(failuresOf(run)).toEqual([]);
+    expect(stepFailures(run)).toEqual([]);
   }, 1_800_000);
 });
