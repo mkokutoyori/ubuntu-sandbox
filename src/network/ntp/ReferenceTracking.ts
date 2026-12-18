@@ -12,6 +12,7 @@ export interface MaxChange { readonly offset: number; readonly delay: number; re
 export interface ClockEstimate { readonly frequency: number; readonly residualFrequency: number; readonly skew: number }
 
 const INITIAL_SKEW = 1.0;
+const MIN_SKEW = 1.0e-12;
 
 export class ReferenceTracking {
   private lastOffsetValue = 0;
@@ -87,6 +88,13 @@ export class ReferenceTracking {
     this.residualFrequencyValue = 0;
     this.skewValue = INITIAL_SKEW;
     this.frequencyValue = 0;
+  }
+
+  forgetLastUpdate(): void { this.lastUpdateSeconds = 0; }
+
+  loadDrift(frequencyPpm: number, skewPpm: number): void {
+    this.frequencyValue = frequencyPpm * 1e-6;
+    this.skewValue = Math.max(MIN_SKEW, skewPpm * 1e-6);
   }
 
   lastOffset(): number { return this.lastOffsetValue; }

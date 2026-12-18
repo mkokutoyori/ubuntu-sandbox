@@ -4,56 +4,64 @@ import { PamServiceSession } from './PamServiceSession';
 import { PamReturn } from './PamReturnCode';
 
 const SUDO_SERVICE = 'sudo';
+export const SUDO_LOGIN_SERVICE = 'sudo-i';
 const SUDO_TTY = '/dev/pts/0';
 const NO_SYSLOG_PID = 0;
 
 export type SudoEntry =
-  | { readonly ok: true; readonly begin: (runAs: string) => number; readonly close: () => void }
+  | {
+    readonly ok: true;
+    readonly begin: (runAs: string) => number;
+    readonly environment: () => readonly string[];
+    readonly close: () => void;
+  }
   | { readonly ok: false; readonly stage: 'authentication' | 'account'; readonly messages: string };
 
 export class SudoPamSessions {
-  private held: PamServiceSession | null = null;
+  private held: { readonly session: PamServiceSession; readonly service: string } | null = null;
 
   constructor(
     private readonly pam: LinuxPam,
     private readonly caller: () => PamCaller,
   ) {}
 
-  private open(user: string): PamServiceSession {
+  private open(user: string, service = SUDO_SERVICE): PamServiceSession {
     return new PamServiceSession(
       this.pam,
-      SUDO_SERVICE,
+      service,
       { caller: this.caller(), identity: { tag: 'sudo', pid: NO_SYSLOG_PID } },
       { user, ruser: user, tty: SUDO_TTY },
     );
   }
 
   authenticateAttempt(user: string, password: string): boolean {
-    if (this.held === null || this.held.user !== user) {
-      this.held?.end();
-      this.held = this.open(user);
+    if (this.held === null || this.held.session.user !== user) {
+      this.held?.session.end();
+      this.held = { session: this.open(user), service: SUDO_SERVICE };
     }
-    return this.held.authenticate(() => password, true) === PamReturn.SUCCESS;
+    return this.held.session.authenticate(() => password, true) === PamReturn.SUCCESS;
   }
 
   abandonAuthentication(): void {
-    this.held?.end();
+    this.held?.session.end();
     this.held = null;
   }
 
-  enter(invoker: string, pipedPassword: string | null): SudoEntry {
-    let session = this.held !== null && this.held.user === invoker ? this.held : null;
+  enter(invoker: string, pipedPassword: string | null, service = SUDO_SERVICE): SudoEntry {
+    const held = this.held;
     this.held = null;
+    let session = held !== null && held.session.user === invoker && held.service === service ? held.session : null;
+    if (held !== null && session === null) held.session.end();
     if (pipedPassword !== null) {
       session?.end();
-      session = this.open(invoker);
+      session = this.open(invoker, service);
       if (session.authenticate(() => pipedPassword, true) !== PamReturn.SUCCESS) {
         const messages = session.takeLoginMessages().join('');
         session.end();
         return { ok: false, stage: 'authentication', messages };
       }
     }
-    const transaction = session ?? this.open(invoker);
+    const transaction = session ?? this.open(invoker, service);
     if (transaction.account() !== PamReturn.SUCCESS) {
       const messages = transaction.takeLoginMessages().join('');
       transaction.end();
@@ -67,6 +75,7 @@ export class SudoPamSessions {
         transaction.openSession();
         return transaction.sessionUmask;
       },
+      environment: () => transaction.transaction.handle.environmentList(),
       close: () => {
         transaction.closeSession();
         transaction.end();

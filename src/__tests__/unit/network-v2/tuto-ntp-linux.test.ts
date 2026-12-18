@@ -231,7 +231,9 @@ describe('§5.3 — chronyc parle au DEMON', () => {
     const pc = new LinuxPC(`P${++serie}`);
     await pc.executeCommand('sudo rm /etc/chrony/chrony.conf');
     const out = await pc.executeCommand('sudo systemctl restart chrony');
-    expect(out).toContain('Cannot open configuration file');
+    expect(out).toContain('Job for chrony.service failed because the control process exited with error code.');
+    expect(await pc.executeCommand('journalctl -u chrony --no-pager'))
+      .toContain('Fatal error : Could not open /etc/chrony/chrony.conf : No such file or directory');
   });
 
   it('un fichier VIDE demarre, et simplement sans source', async () => {

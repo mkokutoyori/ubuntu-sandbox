@@ -13,6 +13,7 @@ import type {
 } from './PamLinuxHost';
 import { UT, UTMPX_SIZE, Utmpx } from '../login/UtmpxRecord';
 import { binaryStringToBytes } from '@/crypto/encoding';
+import { BTMP_PATH } from '../network/UtmpSync';
 import { PamTransaction } from './PamTransaction';
 import type { FaillockToolHost } from './FaillockTool';
 
@@ -46,7 +47,6 @@ export interface PamTransactionOptions {
   readonly identity?: PamSyslogIdentity;
 }
 
-const BTMP_PATH = '/var/log/btmp';
 
 export class LinuxPam {
   private readonly files: LinuxPamFiles;

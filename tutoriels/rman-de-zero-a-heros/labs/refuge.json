@@ -1,10 +1,10 @@
 {
   "version": 1,
   "projectName": "RMAN de zero a heros - Le Refuge",
-  "exportedAt": "2026-12-15T14:17:05.009Z",
+  "exportedAt": "2026-12-18T00:15:44.658Z",
   "devices": [
     {
-      "id": "1797344222919-1",
+      "id": "1797552943061-1",
       "type": "switch-generic",
       "name": "SW-REFUGE",
       "x": 400,
@@ -110,7 +110,7 @@
       ]
     },
     {
-      "id": "1797344222919-2",
+      "id": "1797552943061-2",
       "type": "linux-server",
       "name": "SRV-ORA",
       "x": 160,
@@ -254,7 +254,7 @@
               "accountStatus": "OPEN",
               "lockDate": null,
               "expiryDate": null,
-              "created": "2026-12-15T14:33:02.919Z",
+              "created": "2026-12-18T00:31:43.061Z",
               "profile": "DEFAULT",
               "authenticationType": "PASSWORD"
             },
@@ -291,7 +291,7 @@
           "format": "ORACLE-SIM-DATAPUMP",
           "version": 1,
           "mode": "FULL",
-          "exportedAt": "2026-12-15T14:33:02.919Z",
+          "exportedAt": "2026-12-18T00:31:43.061Z",
           "tables": [
             {
               "schema": "REFUGE",
@@ -1173,10 +1173,22 @@
             "revoked": []
           }
         }
+      },
+      "oracleIdentity": {
+        "dbid": 1603570525,
+        "scn": 1000354,
+        "incarnations": [
+          {
+            "key": 1,
+            "resetScn": 1,
+            "resetTime": "2026-12-18T00:31:43.061Z",
+            "status": "CURRENT"
+          }
+        ]
       }
     },
     {
-      "id": "1797344222919-3",
+      "id": "1797552943061-3",
       "type": "linux-server",
       "name": "SRV-SAUV",
       "x": 330,
@@ -1255,28 +1267,28 @@
         },
         {
           "path": "/etc/passwd",
-          "content": "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nnobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\nalice:x:1000:1000::/home/alice:/bin/bash\nbob:x:1001:1001::/home/bob:/bin/bash\ncarl:x:1002:1002::/home/carl:/bin/bash\ndave:x:1003:1003::/home/dave:/bin/bash\noracle:x:54321:54321::/home/oracle:/bin/bash\n",
+          "content": "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nnobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\nalice:x:1000:1000::/home/alice:/bin/bash\nbob:x:1001:1001::/home/bob:/bin/bash\ncarl:x:1002:1002::/home/carl:/bin/bash\ndave:x:1003:1003::/home/dave:/bin/bash\nsyslog:x:100:101::/home/syslog:/usr/sbin/nologin\noracle:x:54321:54321::/home/oracle:/bin/bash\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
         },
         {
           "path": "/etc/shadow",
-          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20802:0:99999:7:::\ndaemon:!*:20802:0:99999:7:::\nnobody:!*:20802:0:99999:7:::\nalice:$6$Ub2204alice00000$DwczG0Qyq9foKbpcEFcWJDuAHH0AOmfKwWwTGjqh4Ax.wPHO/sSb4YIMFP7bCAy2Avy7EDvMQ76FHR1SfWIA4.:20802:0:99999:7:::\nbob:$6$Ub2204bob0000000$uPz1b5hhvgoHmTSdWbtnZDMP7IaM5lId/jQXXwTHgjs059Yet6iSuu9.nC75DZNF.G5qqDN.Zm8GGnWmHJ0jS.:20802:0:99999:7:::\ncarl:$6$Ub2204carl000000$6IIKSsnONlXzlQUy7oMKW9w79kQjvDf45lXI/cXNc6FlDIZaQYKIZUKFg29sZ0wX6EAJtjbI7ROXFoNSb.Qri0:20802:0:99999:7:::\ndave:$6$Ub2204dave000000$BJCHPrn3ulqsPjVS8V2pQ5S3WYvwFimY5C8lipmF6Ql8HMSfWN8tcSChdTHQnn8UJHB.UUtULXhvvar.i/GHW/:20802:0:99999:7:::\noracle:!:20802:0:99999:7:::\n",
+          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20805:0:99999:7:::\ndaemon:!*:20805:0:99999:7:::\nnobody:!*:20805:0:99999:7:::\nalice:$6$Ub2204alice00000$DwczG0Qyq9foKbpcEFcWJDuAHH0AOmfKwWwTGjqh4Ax.wPHO/sSb4YIMFP7bCAy2Avy7EDvMQ76FHR1SfWIA4.:20805:0:99999:7:::\nbob:$6$Ub2204bob0000000$uPz1b5hhvgoHmTSdWbtnZDMP7IaM5lId/jQXXwTHgjs059Yet6iSuu9.nC75DZNF.G5qqDN.Zm8GGnWmHJ0jS.:20805:0:99999:7:::\ncarl:$6$Ub2204carl000000$6IIKSsnONlXzlQUy7oMKW9w79kQjvDf45lXI/cXNc6FlDIZaQYKIZUKFg29sZ0wX6EAJtjbI7ROXFoNSb.Qri0:20805:0:99999:7:::\ndave:$6$Ub2204dave000000$BJCHPrn3ulqsPjVS8V2pQ5S3WYvwFimY5C8lipmF6Ql8HMSfWN8tcSChdTHQnn8UJHB.UUtULXhvvar.i/GHW/:20805:0:99999:7:::\nsyslog:*:20805:0:99999:7:::\noracle:!:20805:0:99999:7:::\n",
           "uid": 0,
           "gid": 0,
           "mode": 416
         },
         {
           "path": "/etc/group",
-          "content": "root:x:0:\ndaemon:x:1:\nadm:x:4:\nsudo:x:27:alice,bob,carl,dave\nutmp:x:43:\nvideo:x:44:\nplugdev:x:46:\nusers:x:100:\nnogroup:x:65534:\nnobody:x:65534:\nalice:x:1000:\nbob:x:1001:\ncarl:x:1002:\ndave:x:1003:\noinstall:x:54321:\ndba:x:54322:oracle\n",
+          "content": "root:x:0:\ndaemon:x:1:\nadm:x:4:syslog\nsudo:x:27:alice,bob,carl,dave\nutmp:x:43:\nvideo:x:44:\nplugdev:x:46:\nusers:x:100:\nnogroup:x:65534:\nnobody:x:65534:\nalice:x:1000:\nbob:x:1001:\ncarl:x:1002:\ndave:x:1003:\nsyslog:x:101:\noinstall:x:54321:\ndba:x:54322:oracle\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
         },
         {
           "path": "/etc/gshadow",
-          "content": "root:!::\ndaemon:!::\nadm:!::\nsudo:!::alice,bob,carl,dave\nutmp:!::\nvideo:!::\nplugdev:!::\nusers:!::\nnogroup:!::\nnobody:!::\nalice:!::\nbob:!::\ncarl:!::\ndave:!::\noinstall:!::\ndba:!::oracle\n",
+          "content": "root:!::\ndaemon:!::\nadm:!::syslog\nsudo:!::alice,bob,carl,dave\nutmp:!::\nvideo:!::\nplugdev:!::\nusers:!::\nnogroup:!::\nnobody:!::\nalice:!::\nbob:!::\ncarl:!::\ndave:!::\nsyslog:!::\noinstall:!::\ndba:!::oracle\n",
           "uid": 0,
           "gid": 0,
           "mode": 416
@@ -1304,14 +1316,14 @@
         },
         {
           "path": "/etc/group-",
-          "content": "root:x:0:\ndaemon:x:1:\nadm:x:4:\nsudo:x:27:alice,bob,carl,dave\nutmp:x:43:\nvideo:x:44:\nplugdev:x:46:\nusers:x:100:\nnogroup:x:65534:\nnobody:x:65534:\nalice:x:1000:\nbob:x:1001:\ncarl:x:1002:\ndave:x:1003:\noinstall:x:54321:\ndba:x:54322:\n",
+          "content": "root:x:0:\ndaemon:x:1:\nadm:x:4:syslog\nsudo:x:27:alice,bob,carl,dave\nutmp:x:43:\nvideo:x:44:\nplugdev:x:46:\nusers:x:100:\nnogroup:x:65534:\nnobody:x:65534:\nalice:x:1000:\nbob:x:1001:\ncarl:x:1002:\ndave:x:1003:\nsyslog:x:101:\noinstall:x:54321:\ndba:x:54322:\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
         },
         {
           "path": "/etc/gshadow-",
-          "content": "root:!::\ndaemon:!::\nadm:!::\nsudo:!::alice,bob,carl,dave\nutmp:!::\nvideo:!::\nplugdev:!::\nusers:!::\nnogroup:!::\nnobody:!::\nalice:!::\nbob:!::\ncarl:!::\ndave:!::\noinstall:!::\ndba:!::\n",
+          "content": "root:!::\ndaemon:!::\nadm:!::syslog\nsudo:!::alice,bob,carl,dave\nutmp:!::\nvideo:!::\nplugdev:!::\nusers:!::\nnogroup:!::\nnobody:!::\nalice:!::\nbob:!::\ncarl:!::\ndave:!::\nsyslog:!::\noinstall:!::\ndba:!::\n",
           "uid": 0,
           "gid": 0,
           "mode": 384
@@ -1383,7 +1395,7 @@
       "symlinks": [
         {
           "path": "/etc/systemd/system/multi-user.target.wants/nfs-kernel-server.service",
-          "target": "/usr/lib/systemd/system/nfs-kernel-server.service",
+          "target": "/lib/systemd/system/nfs-kernel-server.service",
           "uid": 0,
           "gid": 0
         }
@@ -1402,7 +1414,7 @@
       ]
     },
     {
-      "id": "1797344222919-4",
+      "id": "1797552943061-4",
       "type": "linux-server",
       "name": "SRV-SECOURS",
       "x": 500,
@@ -1481,28 +1493,28 @@
         },
         {
           "path": "/etc/passwd",
-          "content": "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nnobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\nalice:x:1000:1000::/home/alice:/bin/bash\nbob:x:1001:1001::/home/bob:/bin/bash\ncarl:x:1002:1002::/home/carl:/bin/bash\ndave:x:1003:1003::/home/dave:/bin/bash\noracle:x:54321:54321::/home/oracle:/bin/bash\n",
+          "content": "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nnobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\nalice:x:1000:1000::/home/alice:/bin/bash\nbob:x:1001:1001::/home/bob:/bin/bash\ncarl:x:1002:1002::/home/carl:/bin/bash\ndave:x:1003:1003::/home/dave:/bin/bash\nsyslog:x:100:101::/home/syslog:/usr/sbin/nologin\noracle:x:54321:54321::/home/oracle:/bin/bash\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
         },
         {
           "path": "/etc/shadow",
-          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20802:0:99999:7:::\ndaemon:!*:20802:0:99999:7:::\nnobody:!*:20802:0:99999:7:::\nalice:$6$Ub2204alice00000$DwczG0Qyq9foKbpcEFcWJDuAHH0AOmfKwWwTGjqh4Ax.wPHO/sSb4YIMFP7bCAy2Avy7EDvMQ76FHR1SfWIA4.:20802:0:99999:7:::\nbob:$6$Ub2204bob0000000$uPz1b5hhvgoHmTSdWbtnZDMP7IaM5lId/jQXXwTHgjs059Yet6iSuu9.nC75DZNF.G5qqDN.Zm8GGnWmHJ0jS.:20802:0:99999:7:::\ncarl:$6$Ub2204carl000000$6IIKSsnONlXzlQUy7oMKW9w79kQjvDf45lXI/cXNc6FlDIZaQYKIZUKFg29sZ0wX6EAJtjbI7ROXFoNSb.Qri0:20802:0:99999:7:::\ndave:$6$Ub2204dave000000$BJCHPrn3ulqsPjVS8V2pQ5S3WYvwFimY5C8lipmF6Ql8HMSfWN8tcSChdTHQnn8UJHB.UUtULXhvvar.i/GHW/:20802:0:99999:7:::\noracle:!:20802:0:99999:7:::\n",
+          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20805:0:99999:7:::\ndaemon:!*:20805:0:99999:7:::\nnobody:!*:20805:0:99999:7:::\nalice:$6$Ub2204alice00000$DwczG0Qyq9foKbpcEFcWJDuAHH0AOmfKwWwTGjqh4Ax.wPHO/sSb4YIMFP7bCAy2Avy7EDvMQ76FHR1SfWIA4.:20805:0:99999:7:::\nbob:$6$Ub2204bob0000000$uPz1b5hhvgoHmTSdWbtnZDMP7IaM5lId/jQXXwTHgjs059Yet6iSuu9.nC75DZNF.G5qqDN.Zm8GGnWmHJ0jS.:20805:0:99999:7:::\ncarl:$6$Ub2204carl000000$6IIKSsnONlXzlQUy7oMKW9w79kQjvDf45lXI/cXNc6FlDIZaQYKIZUKFg29sZ0wX6EAJtjbI7ROXFoNSb.Qri0:20805:0:99999:7:::\ndave:$6$Ub2204dave000000$BJCHPrn3ulqsPjVS8V2pQ5S3WYvwFimY5C8lipmF6Ql8HMSfWN8tcSChdTHQnn8UJHB.UUtULXhvvar.i/GHW/:20805:0:99999:7:::\nsyslog:*:20805:0:99999:7:::\noracle:!:20805:0:99999:7:::\n",
           "uid": 0,
           "gid": 0,
           "mode": 416
         },
         {
           "path": "/etc/group",
-          "content": "root:x:0:\ndaemon:x:1:\nadm:x:4:\nsudo:x:27:alice,bob,carl,dave\nutmp:x:43:\nvideo:x:44:\nplugdev:x:46:\nusers:x:100:\nnogroup:x:65534:\nnobody:x:65534:\nalice:x:1000:\nbob:x:1001:\ncarl:x:1002:\ndave:x:1003:\noinstall:x:54321:\ndba:x:54322:oracle\n",
+          "content": "root:x:0:\ndaemon:x:1:\nadm:x:4:syslog\nsudo:x:27:alice,bob,carl,dave\nutmp:x:43:\nvideo:x:44:\nplugdev:x:46:\nusers:x:100:\nnogroup:x:65534:\nnobody:x:65534:\nalice:x:1000:\nbob:x:1001:\ncarl:x:1002:\ndave:x:1003:\nsyslog:x:101:\noinstall:x:54321:\ndba:x:54322:oracle\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
         },
         {
           "path": "/etc/gshadow",
-          "content": "root:!::\ndaemon:!::\nadm:!::\nsudo:!::alice,bob,carl,dave\nutmp:!::\nvideo:!::\nplugdev:!::\nusers:!::\nnogroup:!::\nnobody:!::\nalice:!::\nbob:!::\ncarl:!::\ndave:!::\noinstall:!::\ndba:!::oracle\n",
+          "content": "root:!::\ndaemon:!::\nadm:!::syslog\nsudo:!::alice,bob,carl,dave\nutmp:!::\nvideo:!::\nplugdev:!::\nusers:!::\nnogroup:!::\nnobody:!::\nalice:!::\nbob:!::\ncarl:!::\ndave:!::\nsyslog:!::\noinstall:!::\ndba:!::oracle\n",
           "uid": 0,
           "gid": 0,
           "mode": 416
@@ -1530,14 +1542,14 @@
         },
         {
           "path": "/etc/group-",
-          "content": "root:x:0:\ndaemon:x:1:\nadm:x:4:\nsudo:x:27:alice,bob,carl,dave\nutmp:x:43:\nvideo:x:44:\nplugdev:x:46:\nusers:x:100:\nnogroup:x:65534:\nnobody:x:65534:\nalice:x:1000:\nbob:x:1001:\ncarl:x:1002:\ndave:x:1003:\noinstall:x:54321:\ndba:x:54322:\n",
+          "content": "root:x:0:\ndaemon:x:1:\nadm:x:4:syslog\nsudo:x:27:alice,bob,carl,dave\nutmp:x:43:\nvideo:x:44:\nplugdev:x:46:\nusers:x:100:\nnogroup:x:65534:\nnobody:x:65534:\nalice:x:1000:\nbob:x:1001:\ncarl:x:1002:\ndave:x:1003:\nsyslog:x:101:\noinstall:x:54321:\ndba:x:54322:\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
         },
         {
           "path": "/etc/gshadow-",
-          "content": "root:!::\ndaemon:!::\nadm:!::\nsudo:!::alice,bob,carl,dave\nutmp:!::\nvideo:!::\nplugdev:!::\nusers:!::\nnogroup:!::\nnobody:!::\nalice:!::\nbob:!::\ncarl:!::\ndave:!::\noinstall:!::\ndba:!::\n",
+          "content": "root:!::\ndaemon:!::\nadm:!::syslog\nsudo:!::alice,bob,carl,dave\nutmp:!::\nvideo:!::\nplugdev:!::\nusers:!::\nnogroup:!::\nnobody:!::\nalice:!::\nbob:!::\ncarl:!::\ndave:!::\nsyslog:!::\noinstall:!::\ndba:!::\n",
           "uid": 0,
           "gid": 0,
           "mode": 384
@@ -1595,7 +1607,7 @@
       ]
     },
     {
-      "id": "1797344222919-5",
+      "id": "1797552943061-5",
       "type": "linux-pc",
       "name": "PC-ADMIN",
       "x": 670,
@@ -1698,30 +1710,30 @@
   ],
   "connections": [
     {
-      "sourceDeviceId": "1797344222919-2",
+      "sourceDeviceId": "1797552943061-2",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1797344222919-1",
+      "targetDeviceId": "1797552943061-1",
       "targetInterfaceId": "eth1",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797344222919-3",
+      "sourceDeviceId": "1797552943061-3",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1797344222919-1",
+      "targetDeviceId": "1797552943061-1",
       "targetInterfaceId": "eth2",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797344222919-4",
+      "sourceDeviceId": "1797552943061-4",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1797344222919-1",
+      "targetDeviceId": "1797552943061-1",
       "targetInterfaceId": "eth3",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797344222919-5",
+      "sourceDeviceId": "1797552943061-5",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1797344222919-1",
+      "targetDeviceId": "1797552943061-1",
       "targetInterfaceId": "eth4",
       "type": "ethernet"
     }

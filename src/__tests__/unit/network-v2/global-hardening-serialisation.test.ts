@@ -55,6 +55,7 @@ describe('durcissement global — la configuration reproduit ce qui a été tap�
     const texte = (await r.executeCommand('show running-config')) ?? '';
     const r2 = new CiscoRouter('R2', 0, 0);
     await replayVendorConfig(r2, texte);
+    await r2.executeCommand('enable');
     const lignes = await config(r2);
     for (const cmd of DURCISSEMENT) expect(lignes).toContain(cmd);
   });

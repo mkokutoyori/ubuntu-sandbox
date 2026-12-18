@@ -323,6 +323,9 @@ import type { SshKeygenTerminal } from '@/network/protocols/ssh/SshKeygenCommand
 import { SSHD_LISTEN_BACKLOG } from './linux/ports/ListenBacklogs';
 import { CA_BUNDLE_PATH, caBundlePem } from '@/network/pki/caBundle';
 import { Charon, type CharonHost } from './linux/ipsec/Charon';
+import { jobFailedMessage } from './linux/systemd/DependencyGraph';
+import type { DaemonLogSeverity } from '../ntp/ChronySelection';
+import { sudoRunCommand } from './linux/iam/SudoCommandLine';
 
 /**
  * Minimal sshd-style glob matcher: `*` matches any sequence including
@@ -2067,6 +2070,7 @@ export abstract class LinuxMachine extends EndHost
       tcpStack: () => this.getTcpStack(),
       portTaken: (port) => this.getTcpStack().listListeners().some((l) => l.localPort === port),
       appendLog: (path, line) => this.executor.logMgr.appendLine(path, line),
+      openLog: (path) => { this.executor.logMgr.openNamedLog(path); },
       now: () => this.executor.simulatedDate(),
       // §P6 — le mandataire résout par la MACHINE qui l'exécute :
       // `/etc/hosts` et `/etc/resolv.conf` du serveur décident, comme
@@ -2419,16 +2423,10 @@ export abstract class LinuxMachine extends EndHost
   /** Le démon chrony — `null` avant l'amorçage. */
   chronyService: LinuxChronyService | null = null;
 
-  restartTimeDaemonFromFiles(): void {
-    const service = this.chronyService;
-    if (service === null || !service.isRunning()) return;
-    service.stop();
-    service.start();
-  }
-  restartSyslogDaemonFromFiles(): void {
-    const manager = this.executor.serviceMgr;
-    if (manager.status('rsyslog')?.state !== 'active') return;
-    manager.restart('rsyslog');
+  private static readonly INTERFACE_CONFIGURING_UNIT = 'systemd-networkd';
+
+  bootFromRestoredDisk(): void {
+    this.executor.bootFromRestoredDisk(new Set([LinuxMachine.INTERFACE_CONFIGURING_UNIT]));
   }
   private ntpPortsBound = new Set<number>();
 
@@ -2483,15 +2481,11 @@ export abstract class LinuxMachine extends EndHost
     executor.radvdService = service;
     executor.serviceMgr.registerConfigCheck('radvd', () => {
       if (executor.readFile(RADVD_CONFIG_PATH) === null && !service.isRunning()) {
-        return { ok: false, error: `Job for radvd.service failed because of unavailable resources or another system error.\nSee "systemctl status radvd.service" and "journalctl -xeu radvd.service" for details.`, verbatim: true };
+        return { ok: false, error: jobFailedMessage('radvd', 'resources'), verbatim: true };
       }
       const started = service.start();
       if (started.ok) return { ok: true };
-      return {
-        ok: false, verbatim: true,
-        error: 'Job for radvd.service failed because the control process exited with error code.\n'
-          + 'See "systemctl status radvd.service" and "journalctl -xeu radvd.service" for details.',
-      };
+      return { ok: false, verbatim: true, error: jobFailedMessage('radvd', 'exit-code') };
     }, { checksOnReload: false });
     executor.serviceMgr.onLifecycle((event, name) => {
       if (name !== 'radvd') return;
@@ -2734,8 +2728,7 @@ export abstract class LinuxMachine extends EndHost
         processName: 'chronyd', service: 'chrony',
         pid: this.executor.serviceMgr.getPortBinding('chrony')?.mainPid,
       }),
-      log: (message) => this.executor.logMgr.logDaemon(
-        'chronyd', message, this.executor.serviceMgr.getPortBinding('chrony')?.mainPid, 'chrony'),
+      log: (message, severity) => this.logChronyd(message, severity),
     });
     this.executor.chronyService = this.chronyService;
     this.executor.registerServiceSocketServer('chrony', this.chronyService);
@@ -2747,15 +2740,45 @@ export abstract class LinuxMachine extends EndHost
     // c'est la distinction que `CriticalFiles.ts` tient déjà pour sshd,
     // et elle vaut pour chronyd.
     this.executor.serviceMgr.registerConfigCheck('chrony', () => {
+      this.chronydStartupLines = [];
       const r = this.chronyService?.start();
-      if (r && r.ok === false) return { ok: false, error: r.erreur, verbatim: true };
+      if (r && r.ok === false) {
+        this.flushChronydStartupLines(undefined);
+        return { ok: false, error: jobFailedMessage('chrony', 'exit-code'), verbatim: true };
+      }
+      const mainPid = this.executor.serviceMgr.getPortBinding('chrony')?.mainPid;
+      if (mainPid !== undefined) this.flushChronydStartupLines(mainPid);
       return { ok: true };
     });
     this.executor.serviceMgr.onLifecycle((event, name) => {
       if (name !== 'chrony') return;
+      if (event === 'start') { this.flushChronydStartupLines(this.executor.serviceMgr.getPortBinding('chrony')?.mainPid); return; }
       if (event === 'stop') { this.chronyService?.stop(); return; }
       if (event === 'reload') this.chronyService?.reload();
     });
+  }
+
+  private chronydStartupLines: { message: string; severity?: DaemonLogSeverity }[] | null = null;
+  private chronydPid: number | undefined;
+
+  private logChronyd(message: string, severity?: DaemonLogSeverity): void {
+    const mainPid = this.executor.serviceMgr.getPortBinding('chrony')?.mainPid;
+    if (this.chronydStartupLines !== null) {
+      if (mainPid === undefined) {
+        this.chronydStartupLines.push({ message, severity });
+        return;
+      }
+      this.flushChronydStartupLines(mainPid);
+    }
+    if (mainPid !== undefined) this.chronydPid = mainPid;
+    this.executor.logMgr.logDaemon('chronyd', message, this.chronydPid, 'chrony', severity);
+  }
+
+  private flushChronydStartupLines(pid: number | undefined): void {
+    const lines = this.chronydStartupLines ?? [];
+    this.chronydStartupLines = null;
+    this.chronydPid = pid ?? this.executor.logMgr.allocatePid();
+    for (const line of lines) this.executor.logMgr.logDaemon('chronyd', line.message, this.chronydPid, 'chrony', line.severity);
   }
 
   /** Déclare à systemd les ports que la configuration de nginx demande. */
@@ -2843,6 +2866,7 @@ export abstract class LinuxMachine extends EndHost
       tcpStack: () => this.getTcpStack(),
       portTaken: (port) => this.getTcpStack().listListeners().some((l) => l.localPort === port),
       appendLog: (path, line) => this.executor.logMgr.appendLine(path, line),
+      openLog: (path) => { this.executor.logMgr.openNamedLog(path); },
       now: () => this.executor.simulatedDate(),
     });
 
@@ -2922,7 +2946,7 @@ export abstract class LinuxMachine extends EndHost
         const audit = this.executor.logMgr.journald.settings.setAudit;
         if (audit !== null) this.executor.auditRules.setEnabledFromJournald(audit);
       }
-      if (name === 'systemd-networkd' && event !== 'restart') this.applyNetworkConfiguration();
+      if (name === LinuxMachine.INTERFACE_CONFIGURING_UNIT && event !== 'restart') this.applyNetworkConfiguration();
       // `resolved.conf` n'était lu qu'à la toute première instanciation du
       // service : écrire `DNSOverTLS=` ou `DNSSEC=` puis redémarrer le
       // démon ne changeait rien, et le réglage global restait lettre morte.
@@ -4749,7 +4773,10 @@ export abstract class LinuxMachine extends EndHost
       this.detachSshTcpListeners();
     });
     const offStarted = bus.subscribeWhere('linux.service.started', isSsh, rebindPorts);
-    const offReloadPorts = bus.subscribeWhere('linux.service.reloaded', isSsh, rebindPorts);
+    const offReloadPorts = bus.subscribeWhere('linux.service.reloaded', isSsh, () => {
+      this.detachSshTcpListeners();
+      this.attachSshTcpListeners();
+    });
     const offRestartPorts = bus.subscribeWhere('linux.service.restarted', isSsh, rebindPorts);
     this._sshLifecycleOff = () => { offJailRestart(); offJailStart(); offRestart(); offReload(); offStopped(); offStarted(); offReloadPorts(); offRestartPorts(); };
     (this.executor as unknown as { sshContextForFail2ban?: (() => {
@@ -4871,10 +4898,7 @@ export abstract class LinuxMachine extends EndHost
     const names = new Set<string>();
     for (const segment of line.split(/\|\||&&|[|;&\n]/)) {
       let words = segment.trim().split(/\s+/).filter((word) => word !== '');
-      if (words[0] === 'sudo') {
-        words = words.slice(1);
-        while (words[0]?.startsWith('-')) words = words.slice(words[0] === '-u' || words[0] === '-g' ? 2 : 1);
-      }
+      if (words[0] === 'sudo') words = sudoRunCommand(words.slice(1));
       if (words.length === 0) continue;
       for (const name of hostOperandsOf(words[0], words.slice(1).map((word) => word.replace(/^['"]|['"]$/g, '')))) {
         if (name !== '' && IPAddress.tryParse(name) === null) names.add(name);

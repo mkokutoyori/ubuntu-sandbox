@@ -14,6 +14,7 @@ import { runNtsKe } from '../../../nts/NtsKeClient';
 import { NtsServerKeys, KEYS_DUMP_FILENAME } from '../../../nts/NtsServerKeys';
 import { dumpCookies, restoreCookies, type RestoredCookies } from '../../../nts/NtsDump';
 import type { ChronyConf, ChronySource } from './ChronyConfig';
+import type { DaemonLogSeverity } from '../../../ntp/ChronySelection';
 
 export interface ChronyNtsHost {
   readFile(path: string): string | null;
@@ -22,7 +23,7 @@ export interface ChronyNtsHost {
   tcpStack?(): TcpStack;
   trustAnchors?(): readonly X509Certificate[];
   identity?(): ListenerIdentity;
-  log?(message: string): void;
+  log?(message: string, severity?: DaemonLogSeverity): void;
 }
 
 interface TrackedSource {

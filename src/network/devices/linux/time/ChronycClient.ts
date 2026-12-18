@@ -8,13 +8,13 @@ import type { ChronyViewPort } from './ChronyDaemonView';
 import { NO_ELAPSED } from './ChronyDaemonView';
 import { ChronyCommandClient, RemoteChronyView, statusLine, type CommandTransport, type FetchOutcome } from './ChronyRemote';
 import { CMDMON_PORT, STT } from './ChronyCmdmon';
-import { parseChronySource } from './ChronyConfig';
+import { parseChronySource, scanDouble, CHRONY_VERSION } from './ChronyConfig';
 import { parseChronySubnet, formatChronySubnet } from './ChronyAccess';
 import { genererCleChrony } from './ChronyKeys';
 import type { LinuxChronyService } from './LinuxChronyService';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
-export const CHRONYC_VERSION_LINE = 'chronyc (chrony) version 4.5 (+READLINE +SECHASH +IPV6 -DEBUG)';
+export const CHRONYC_VERSION_LINE = `chronyc (chrony) version ${CHRONY_VERSION} (+READLINE +SECHASH +IPV6 -DEBUG)`;
 const SOCKET_PATH = '/run/chrony/chronyd.sock';
 const OPEN_ERROR = '506 Cannot talk to daemon';
 
@@ -64,11 +64,6 @@ function normalizeLine(line: string): string {
 
 function toTime(epochSeconds: number): ReportTime {
   return new ReportTime(epochSeconds);
-}
-
-function scanDouble(text: string): number | null {
-  const match = /^\s*[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?/.exec(text);
-  return match === null ? null : Number(match[0]);
 }
 
 function scanInteger(text: string): number | null {

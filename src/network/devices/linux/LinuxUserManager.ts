@@ -1341,21 +1341,6 @@ export class LinuxUserManager {
     return '';
   }
 
-  /** Real sudoers-rule resolution (aliases, host/runas matching, fail-
-   *  closed on a broken chain) — not a substring search over raw files. */
-  sudoList(username: string): string {
-    const user = this.users.get(username);
-    if (!user) return `User ${username} is not allowed to run sudo`;
-    const hostname = kernelHostname(this.vfs);
-    const actor = { user: username, groups: this.getUserGroups(username).map((g) => g.name) };
-    const load = loadSudoPolicy(this.vfs);
-    if (!load.ok || !load.engine || !load.engine.hasAnyAccess(actor, hostname, [])) {
-      return `User ${username} is not allowed to run sudo`;
-    }
-    const lines = load.engine.renderMatchingRules(actor, hostname, []);
-    return `User ${username} may run the following commands on ${hostname}:\n${lines.map((l) => `    ${l}`).join('\n')}`;
-  }
-
   who(): string {
     return `${this.currentUser}  pts/0  ${new Date(this.nowMs()).toISOString().slice(0, 16).replace('T', ' ')}`;
   }

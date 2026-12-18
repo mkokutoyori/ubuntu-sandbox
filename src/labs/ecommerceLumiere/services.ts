@@ -98,6 +98,7 @@ export async function publishWebSite(bench: LabWorkbench, server: Equipment, tit
     'sudo rm -f /etc/nginx/sites-enabled/default',
     'sudo ln -s /etc/nginx/sites-available/site.conf /etc/nginx/sites-enabled/site.conf',
     'sudo nginx -t',
+    'sudo systemctl enable nginx',
     'sudo systemctl restart nginx',
   );
 }

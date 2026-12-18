@@ -176,7 +176,7 @@ describe('H-02 / H-03 — `sudo` : ce que la ligne nomme, et ce qu elle rend', (
   it('une commande hors de la liste reste refusee', async () => {
     const pc = await posteSudo();
     expect(await pc.executeCommand('sudo su operateur -c "sudo -n cat /etc/shadow"'))
-      .toMatch(/is not allowed to execute 'cat \/etc\/shadow' as root/);
+      .toMatch(/is not allowed to execute '\/usr\/bin\/cat \/etc\/shadow' as root/);
   });
 
   it('TEMOIN — un compte absent de sudoers est refuse avant toute question de chemin', async () => {

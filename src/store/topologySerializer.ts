@@ -48,7 +48,8 @@ import type { WindowsUser, WindowsGroup } from '@/network/devices/windows/Window
 import { parseRegistryAddress, type PSRegistryProvider, type RegistryAddress, type RegistryValueType } from '@/network/devices/windows/PSRegistryProvider';
 import type { WindowsService } from '@/network/devices/windows/WindowsServiceManager';
 import {
-  captureOracleState, getOracleDatabase, getRegisteredOracleDatabase, restoreOracleState, type OracleTopologyState,
+  captureOracleIdentity, captureOracleState, expectOracleIdentity, getOracleDatabase, getRegisteredOracleDatabase, restoreOracleState,
+  type OracleIdentityState, type OracleTopologyState,
 } from '@/terminal/commands/database';
 import { VirtualFileSystem, type INode } from '@/network/devices/linux/VirtualFileSystem';
 import { isContentDeferred } from '@/network/core/DeferredContent';
@@ -294,6 +295,7 @@ interface TopologyDeviceExport {
    */
   oracle?: OracleTopologyState;
   oracleInstalled?: true;
+  oracleIdentity?: OracleIdentityState;
   /**
    * A Windows host's local SAM.
    *
@@ -923,16 +925,6 @@ function captureLinuxServices(device: LinuxMachine, twin: LinuxMachine): Topolog
     }));
 }
 
-function restartServicesReadingRestoredFiles(device: LinuxMachine, restoredPaths: readonly string[]): void {
-  const mgr = serviceMgrOf(device);
-  for (const unit of mgr.list()) {
-    if (unit.state !== 'active' || ORACLE_INSTANCE_UNIT.test(unit.name)) continue;
-    const ownsRestoredFile = restoredPaths.some((path) =>
-      path.startsWith(`/etc/${unit.name}/`) || path.startsWith(`/etc/${unit.name}.`));
-    if (ownsRestoredFile) mgr.restart(unit.name);
-  }
-}
-
 function restoreLinuxServices(
   device: LinuxMachine, services: TopologyLinuxServiceExport[],
 ): void {
@@ -1270,6 +1262,8 @@ function captureDevice(device: Equipment, twin: Equipment, peers: Map<string, Eq
   const oracle = captureOracleState(device.getId());
   if (oracle) entry.oracle = oracle;
   else if (getRegisteredOracleDatabase(device.getId())) entry.oracleInstalled = true;
+  const oracleIdentity = captureOracleIdentity(device.getId());
+  if (oracleIdentity) entry.oracleIdentity = oracleIdentity;
   if (device instanceof WindowsPC && twin instanceof WindowsPC) {
     if (device instanceof WindowsServer && twin instanceof WindowsServer) {
       const features = captureWindowsFeatures(device, twin);
@@ -1464,48 +1458,50 @@ export async function replayVendorConfig(device: Router | Switch, text: string):
   // transition the shell already made on its own.
   const toBase = huawei ? ['return', 'system-view'] : ['end', 'configure terminal'];
 
-  for (const line of enterBase) await device.executeCommand(line);
-  let isBase = true;
+  await device.loadStartupConfig(async () => {
+    for (const line of enterBase) await device.executeCommand(line);
+    let isBase = true;
 
-  const enableInterface = huawei ? 'undo shutdown' : 'no shutdown';
-  let interfaceOpen = false;
-  let interfaceShut = false;
-  const closeInterface = async (): Promise<void> => {
-    if (interfaceOpen && !interfaceShut) await device.executeCommand(enableInterface);
-    interfaceOpen = false;
-    interfaceShut = false;
-  };
+    const enableInterface = huawei ? 'undo shutdown' : 'no shutdown';
+    let interfaceOpen = false;
+    let interfaceShut = false;
+    const closeInterface = async (): Promise<void> => {
+      if (interfaceOpen && !interfaceShut) await device.executeCommand(enableInterface);
+      interfaceOpen = false;
+      interfaceShut = false;
+    };
 
-  let wasIndented = false;
-  for (const raw of text.split('\n')) {
-    const line = raw.trim();
-    if (!line || line.startsWith('Building configuration') || line.startsWith('Current configuration')) continue;
-    if (line === '!' || line === '#') {
-      await closeInterface();
-      if (!isBase) { for (const l of toBase) await device.executeCommand(l); isBase = true; }
-      wasIndented = false;
-      continue;
+    let wasIndented = false;
+    for (const raw of text.split('\n')) {
+      const line = raw.trim();
+      if (!line || line.startsWith('Building configuration') || line.startsWith('Current configuration')) continue;
+      if (line === '!' || line === '#') {
+        await closeInterface();
+        if (!isBase) { for (const l of toBase) await device.executeCommand(l); isBase = true; }
+        wasIndented = false;
+        continue;
+      }
+      const indented = /^\s/.test(raw);
+      if (!indented && wasIndented && !isBase) {
+        await closeInterface();
+        for (const l of toBase) await device.executeCommand(l);
+        isBase = true;
+      }
+      if (!indented) await closeInterface();
+      await device.executeCommand(line);
+      if (!indented) {
+        isBase = false;
+        interfaceOpen = /^interface\s/.test(line);
+      } else if (line === 'shutdown') {
+        interfaceShut = true;
+      }
+      wasIndented = indented;
     }
-    const indented = /^\s/.test(raw);
-    if (!indented && wasIndented && !isBase) {
-      await closeInterface();
-      for (const l of toBase) await device.executeCommand(l);
-      isBase = true;
+    await closeInterface();
+    for (const line of huawei ? ['return'] : ['end']) {
+      await device.executeCommand(line);
     }
-    if (!indented) await closeInterface();
-    await device.executeCommand(line);
-    if (!indented) {
-      isBase = false;
-      interfaceOpen = /^interface\s/.test(line);
-    } else if (line === 'shutdown') {
-      interfaceShut = true;
-    }
-    wasIndented = indented;
-  }
-  await closeInterface();
-  for (const line of huawei ? ['return'] : ['end']) {
-    await device.executeCommand(line);
-  }
+  });
 
   if (wasOff) device.powerOff();
 }
@@ -1561,6 +1557,8 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
 
     idMap.set(devData.id, device);
     deviceInstances.set(device.getId(), device);
+    if (device instanceof Router || device instanceof Switch) device.beginStartup();
+    if (devData.oracleIdentity) expectOracleIdentity(device.getId(), devData.oracleIdentity);
   }
 
   const connections: Connection[] = [];
@@ -1689,14 +1687,12 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
       if (devData.removedPaths || devData.files || devData.directories || devData.symlinks) {
         restoreLinuxFiles(device, devData.files ?? [], devData.directories ?? [], devData.removedPaths ?? [], devData.symlinks ?? []);
       }
-      restoreIptables(device, devData.iptablesRules, devData.ip6tablesRules);
       // After the files, because a unit file the lab wrote has to exist
       // before the manager can be asked to enable or start it.
       if (devData.linuxServices) restoreLinuxServices(device, devData.linuxServices);
-      restartServicesReadingRestoredFiles(device, (devData.files ?? []).map((file) => file.path));
       if (devData.linuxBonds) restoreLinuxBonds(device, devData.linuxBonds);
-      device.restartTimeDaemonFromFiles();
-      device.restartSyslogDaemonFromFiles();
+      device.bootFromRestoredDisk();
+      restoreIptables(device, devData.iptablesRules, devData.ip6tablesRules);
     }
     if (devData.oracle) restoreOracleState(device.getId(), devData.oracle);
     else if (devData.oracleInstalled) getOracleDatabase(device.getId());
@@ -1735,6 +1731,8 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
     if ((device instanceof Router || device instanceof Switch) && devData.runningConfigText) {
       await replayVendorConfig(device, devData.runningConfigText);
       if (devData.startupConfigText) device._captureStartupConfig(devData.startupConfigText);
+    } else if (device instanceof Router || device instanceof Switch) {
+      await device.loadStartupConfig();
     }
   }
 

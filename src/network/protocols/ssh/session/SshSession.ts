@@ -272,7 +272,7 @@ export class SshSession implements ISshSession {
     for (const line of revocation.lines) this.deps.interactionHandler.showWarning(line);
     if (revocation.fatal) {
       this.transition(disconnected('host key revoked'));
-      conn.close();
+      conn.abandon();
       this.conn = null;
       return err({ kind: 'HOST_KEY_REJECTED', host: opts.host, fingerprint: hostKey.fingerprint.toString() });
     }
@@ -281,7 +281,7 @@ export class SshSession implements ISshSession {
     const verifyResult = certificateTrusted ? ok(undefined) : await this.doHostKeyCheck(opts.host, hostKey, opts);
     if (!verifyResult.ok) {
       this.transition(disconnected('host key rejected'));
-      conn.close();
+      conn.abandon();
       this.conn = null;
       return propagateErr(verifyResult);
     }
@@ -290,7 +290,7 @@ export class SshSession implements ISshSession {
     const authResult = await this.doAuthenticate(opts.user, transport, opts);
     if (!authResult.ok) {
       this.transition(disconnected('authentication failed'));
-      conn.close();
+      conn.abandon();
       this.conn = null;
       return propagateErr(authResult);
     }

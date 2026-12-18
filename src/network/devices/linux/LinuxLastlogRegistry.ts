@@ -2,9 +2,9 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 
 import type { VirtualFileSystem } from './VirtualFileSystem';
 import { binaryStringToBytes, bytesToBinaryString } from '@/crypto/encoding';
-import { LASTLOG_RECORD_SIZE } from './login/LastlogTool';
+import { LASTLOG_FILE, LASTLOG_RECORD_SIZE } from './login/LastlogTool';
 
-export const LASTLOG_PATH = '/var/log/lastlog';
+export const LASTLOG_PATH = LASTLOG_FILE;
 const LOG_DIR = '/var/log';
 const UTMP_GID = 43;
 const LINE_SIZE = 32;

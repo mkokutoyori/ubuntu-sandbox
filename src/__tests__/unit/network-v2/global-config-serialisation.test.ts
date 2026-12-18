@@ -53,6 +53,7 @@ describe('configuration globale — ce qui est tapé se retrouve dans la configu
     const texte = (await r.executeCommand('show running-config')) ?? '';
     const r2 = new CiscoRouter('R2', 0, 0);
     await replayVendorConfig(r2, texte);
+    await r2.executeCommand('enable');
     const l = await lignes(r2);
     for (const cmd of REGLAGES) expect(l, cmd).toContain(cmd);
   });
@@ -120,6 +121,7 @@ describe('`ip route vrf`', () => {
     const texte = (await r.executeCommand('show running-config')) ?? '';
     const r2 = new CiscoRouter('R2', 0, 0);
     await replayVendorConfig(r2, texte);
+    await r2.executeCommand('enable');
     expect(await lignes(r2)).toContain(attendue);
   });
 });

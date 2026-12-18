@@ -674,21 +674,94 @@ Les lignes inventees de `PortActivityLogProjection` et de `LinuxNetworkConfigMan
   de la v5.15 (`e1000_main.c`) ecrit `e1000: Intel(R) PRO/1000 Network Driver`, `e1000: Copyright (c) 1999-2006 Intel Corporation.`, puis
   par carte `e1000 0000:00:03.0 eth0: (PCI:33MHz:32-bit) <MAC>` et `e1000 0000:00:03.0 eth0: Intel(R) PRO/1000 Network Connection`. La MAC
   doit etre celle du port, et l'accord entre les adaptateurs de `hardware` et les ports n'est pas verifie.
-- **Nom d'hote a l'amorcage** : les lignes d'amorcage portent le nom par defaut (`localhost`, `ServerN`) et non le nom restaure d'une
-  topologie importee ; un import devrait se lire comme un demarrage de la machine nommee.
+- **Amorcage d'une machine posee sur le canevas** : une machine importee demarre une fois depuis son disque restaure
+  (`LinuxMachine.bootFromRestoredDisk`, sonde `probe-linux-import-boots-once-from-the-restored-disk.test.ts`) ; une machine construite dans
+  le canevas, elle, ecrit encore ses lignes d'amorcage du noyau et de systemd sous `localhost` (le journal est seme dans le constructeur de
+  `LinuxLogManager`, avant que `LinuxMachine` ne lie le nom d'hote), et la creation du compte `syslog` par le paquet rsyslog
+  (`configureRsyslogPackage` : `groupadd`, `useradd`, `chage`, `usermod`) y figure comme un evenement de cet amorcage, alors qu'elle date de
+  l'installation du paquet. Sur une machine importee, les unites ecrivent leurs `Starting`/`Started` et les cibles leurs `Reached target`
+  (sonde `probe-linux-boot-journals-units-like-systemd-249.test.ts`) ; sur une machine construite dans le canevas, les unites demarrees dans
+  le constructeur ne laissent ni `Starting ...` ni `Started ...` (le bus n'est pas encore rattache) : seule une liste fixe de lignes est
+  semee par `populateBootMessages`, sans rapport avec les unites reellement activees.
 - **systemd-networkd 249** : `Gained IPv6LL` (networkd-link.c) n'est pas ecrit ; un redemarrage du service n'ecrit ni `Link UP` /
   `Gained carrier` des liens enumeres ni `Enumeration completed` ; `netplan apply` n'ecrit pas la sequence d'arret/demarrage de networkd ;
   les lignes de networkd portent `_TRANSPORT=syslog` la ou le vrai ecrit par le protocole natif (`journal`).
 - **ifup** (`ifupdown`) ecrit encore une ligne `... applied from configuration file` qu'aucun ifup n'ecrit ; il faut porter les messages
   d'`ifupdown` 0.8 ou ne rien ecrire.
-- **dhclient, dhcpd, systemd-timesyncd, charon** : les formes de leurs lignes n'ont pas ete confrontees aux sources (isc-dhcp 4.4.1,
-  systemd 249 `timesyncd-manager.c`, strongSwan 5.9.5).
+- **dhclient, dhcpd, charon** : les formes de leurs lignes n'ont pas ete confrontees aux sources (isc-dhcp 4.4.1, strongSwan 5.9.5).
 - **systemd-hostnamed** : sa propre activation par D-Bus (`Starting Hostname Service...`, `Started Hostname Service.`) n'est pas ecrite.
-- **Bannieres de demarrage** : la liste des options de `systemd 249.11-0ubuntu3 running in system mode` est tronquee.
-- **Redemarrages a l'import** : ssh, rsyslog et nginx sont arretes puis redemarres quand la topologie est appliquee, ce qui ecrit des
-  lignes `Stopping`/`Stopped`/`Starting` qu'une machine qui demarre n'ecrit pas.
+- **DHCP de systemd-networkd** : `netplan apply` ou un demarrage de `systemd-networkd` lance `DHCPClient.requestLease`, synchrone, sur
+  chaque interface en `dhcp4: true` ; sur un lien cable sans serveur, l'horloge simulee avance de tout le budget DISCOVER d'isc
+  (`ISC_DISCOVER_INTERVALS_SECONDS`, 60 s par interface ; 240 s mesurees au demarrage d'un `linux-server`). Le vrai networkd ne bloque
+  rien : son client DHCP est asynchrone. C'est aussi pourquoi l'import garde `systemd-networkd` en marche pendant son amorcage (les
+  interfaces sont celles de l'export, qui enregistre l'etat vivant).
 **Pourquoi ce n'est pas ferme** : chaque point demande sa source (le pilote, ifupdown, isc-dhcp, strongSwan) ou un changement du chemin
 d'import ; ils sont independants du defaut ferme (des lignes inventees).
+
+### [systemd] ce que `systemctl status` de jammy montre encore et que le simulateur ne montre pas
+`systemctl status` est porte de `print_status_info` (systemd 249.11, sonde `probe-systemctl-status-249.test.ts`) : date et age de la
+ligne `Active:`, `Docs:`, chemin de recherche de jammy, fin de journal depuis la sortie d'inactivite. Restent, mesures sur le lab de la
+Brulerie (`linux-server`) :
+- **`syslog.socket` et `Alias=`** : jammy active rsyslog par `syslog.socket` (unite du paquet systemd) a travers l'alias
+  `/etc/systemd/system/syslog.service -> /lib/systemd/system/rsyslog.service`, d'ou `TriggeredBy: ● syslog.socket` ; le simulateur n'a ni
+  la socket, ni les alias de `[Install]`, et `UNIT_ALIASES` (`LinuxProcessCommands.ts`) ecrit en dur les alias que les unites declarent.
+- **`Tasks: N (limit: M)`** : la limite est `DefaultTasksMax=15%` de `min(pid_max, threads-max)` ; `Tasks: 1`, `Memory:` et `CPU:` sont
+  derives du PID, pas mesures.
+- **`WantedBy=`** : `enable` lie toujours dans `multi-user.target.wants`, les timers compris (`timers.target.wants` sur une vraie machine).
+- **SysV** : sur jammy, `systemctl enable` d'une unite qui a un script `/etc/init.d` ecrit d'abord `Synchronizing state of X.service with
+  SysV service script with /lib/systemd/systemd-sysv-install.` et `Executing: ...` ; ni les scripts ni ces lignes n'existent.
+- **`systemctl status` sans unite** : `● localhost` est ecrit en dur, `Since:` en format JavaScript, sans l'arbre des cgroups de
+  `show_system_status`.
+- **Deux versions de systemd sur une machine** : `journalctl`, `loginctl`, `hostnamectl` et `systemd-id128` annoncent systemd 255
+  (`JOURNALCTL_VERSION` et `SYSTEMD_FEATURES` de `JournalctlTool.ts`, dont ils sont portes) et le journal porte `_RUNTIME_SCOPE` (ajoute en
+  252), quand `systemctl`, `networkctl`, `resolvectl`, dpkg et la banniere d'amorcage annoncent 249.11-0ubuntu3 (`systemd/SystemdVersion.ts`,
+  lu dans le paquet de jammy).
+- **Deux instants d'amorcage** : `HostLifecycle` (lu par `/proc/uptime`, `uptime`, `w`) et `LinuxLogManager.bootTime` (lu par le monotone
+  du journal) different : apres un import, `/proc/uptime` vaut `0.00 0.00` quand `journalctl -o short-monotonic` date les lignes a 30 s.
+**Pourquoi ce n'est pas ferme** : la socket et les alias sont l'increment suivant ; la limite de taches demande le modele `threads-max` ;
+aligner les outils 255 sur 249 demande de relire chacun contre sa source 249 ; les deux horloges d'amorcage sont un changement du chemin
+d'amorcage (voir « Amorcage d'une machine posee sur le canevas » plus haut).
+
+### [systemd] le catalogue des unites ne porte ni le `Type=` de jammy ni `RemainAfterExit=`
+Mesure sur un `linux-server` importe (`journalctl -b _PID=1`, `systemctl list-units --state=running`), apres que l'amorcage ecrit les lignes
+des unites qu'il demarre (sonde `probe-linux-boot-journals-units-like-systemd-249.test.ts`) :
+- **`Type=`** : `cron`, `atd` et `fail2ban` sont declares `forking` dans `LinuxServiceManager`, d'ou une ligne `Starting ...` a l'amorcage ;
+  leurs unites de jammy lancent le demon au premier plan (`cron -f`, `atd -f`, `fail2ban-server -xf start`), donc `Type=simple`, actif des le
+  fork, sans `Starting`. Les fichiers d'unite des paquets n'ont pas pu etre lus (salsa.debian.org refuse par le proxy) ; le type n'est pas
+  change de memoire.
+- **`ExecStartPre=` / `ExecStartPost=`** ne sont pas modelises (le `mkdir -p /run/fail2ban` de fail2ban, le `sshd -t` de ssh n'est qu'un
+  controle enregistre a part).
+- **`RemainAfterExit=`** n'existe pas : les unites `oneshot` (`apparmor`, `networking`, `ufw`, `netfilter-persistent`) sont listees
+  `active running` par `systemctl list-units --state=running`, la ou systemd (`service.c`, `service_enter_running`) les met en
+  `active exited` une fois leur commande terminee, et ne les liste donc pas parmi les unites `running`.
+**Pourquoi ce n'est pas ferme** : il faut les fichiers d'unite de jammy (paquets cron 3.0pl1, at 3.2.5, fail2ban 0.11.2, apparmor,
+ifupdown, ufw, netfilter-persistent) et un etat `exited` dans le modele des unites, lu par `status`, `list-units`, `is-active` et `show`.
+
+### [ssh] ce que sshd 8.9 ecrit encore et que le simulateur n'ecrit pas, ou ecrit autrement
+Les lignes de preauthentification (`Connection closed by authenticating|invalid user`), `ROOT LOGIN REFUSED FROM ... port N` et la cle de
+`Failed publickey` sont portees d'openssh-portable V_8_9_P1 (sonde `probe-sshd-preauth-lines-name-the-attempted-user.test.ts`) ; la
+relecture apres SIGHUP aussi (`probe-sshd-sighup-listens-again.test.ts`). Restent :
+- **keyboard-interactive pour root sous `PermitRootLogin no`** : le simulateur refuse avant la conversation PAM ; sshd la mene, puis
+  `auth_root_allowed()` (auth2.c) ecrit `ROOT LOGIN REFUSED FROM ... port N` apres un succes.
+- **`PermitRootLogin forced-commands-only`** : une cle a `command=` est admise, mais la ligne `Root login accepted for forced command.`
+  d'`auth_root_allowed()` (auth.c) n'est pas ecrite.
+- **`kill -HUP <pid de sshd>`** hors de `systemctl reload` : la ligne `Received SIGHUP; restarting.` est ecrite, mais sshd ne relit pas
+  `sshd_config` et ne rouvre pas ses ecoutes (seul l'evenement `linux.service.reloaded` y est abonne).
+- **`sshpass` avec un mauvais mot de passe** : le simulateur sort en 255 avec `Permission denied (publickey,password).` ; sshpass 1.09
+  rend 5 (`RETURN_INCORRECT_PASSWORD`) des que le second `password:` apparait. La source (SourceForge) n'a pas pu etre lue.
+**Pourquoi ce n'est pas ferme** : le chemin PAM de root et le signal hors systemd demandent de deplacer le controle de root et la relecture
+de la configuration dans le gestionnaire de signaux de sshd ; sshpass attend sa source.
+
+### [nginx] proprietaire des journaux et labs exportes avant le fichier netplan d'usine
+- **Proprietaire** : nginx ouvre `/var/log/nginx/access.log` et `error.log` a son demarrage (sonde
+  `probe-linux-boot-journals-units-like-systemd-249.test.ts`), crees `root:adm 0640`. Sur jammy ils sont `www-data:adm` (paquet
+  nginx-common et `create 0640 www-data adm` de `/etc/logrotate.d/nginx`) ; le postinst n'a pas pu etre lu (salsa.debian.org refuse).
+- **Labs exportes avec `01-lab.yaml`** : `configureLinuxAddressing` (`src/labs/hostAddressing.ts`) ecrivait `/etc/netplan/01-lab.yaml` a
+  cote du fichier d'usine `01-netcfg.yaml` (`dhcp4: true`) ; netplan fusionne les deux dans l'ordre lexical, si bien que l'interface etait
+  en DHCP en plus de son adresse fixe (`networkctl status` : `Network File: /etc/netplan/01-netcfg.yaml`, `routable (configuring)`, et
+  240 s d'horloge a chaque `netplan apply`). L'aide ecrit maintenant `NETPLAN_PATH` ; les labs deja exportes des livres FortiGate, RMAN,
+  DNS de l'agence bancaire, Meridian et Lumiere portent encore `01-lab.yaml` tant qu'ils ne sont pas reexportes (`UPDATE_LABS=1`), ce
+  qui demande de relancer leurs controles de sante.
 
 ### [rsyslog] `systemd-tmpfiles` n'existe pas : le `00rsyslog.conf` du paquet est applique par l'installeur
 Le `postinst` de rsyslog 8.2112.0-2ubuntu2 cree le compte `syslog`, donne `/var/log` au groupe `syslog` et lance
@@ -711,6 +784,28 @@ de la RFC 5227 : source 0.0.0.0, sortie 0 si personne ne repond, 1 sinon. Vu en 
 (rien : `arp.c` v5.15 n'a qu'un `pr_debug`) ; c'est l'outil qu'un administrateur emploie a la place.
 **Pourquoi ce n'est pas ferme** : il faut porter le mode DAD d'`arping.c` (la sonde a source nulle, `-w`, le code de sortie) avec sa sonde ;
 c'est un chantier d'outil reseau, hors du journal.
+
+### [chrony] ce que chronyd 4.5 ecrit encore a l'amorcage et que le simulateur n'ecrit pas
+Les lignes de chronyd sont portees de chrony 4.5 (`main.c`, `sources.c`, `reference.c`, `local.c`, sonde
+`probe-chronyd-writes-chrony-4-5-lines.test.ts`). Restent, mesures sur un `linux-pc` :
+- **`leapsectz right/UTC`** (dans le `chrony.conf` d'Ubuntu) n'ecrit ni `Using right/UTC timezone to obtain leap second data` ni,
+  une fois synchronise, `System clock TAI offset set to 37 seconds` : le VFS n'a pas les fichiers TZif de `tzdata` (`right/UTC`), et
+  `REF_Initialise` ne l'annonce qu'apres avoir verifie le saut de 2012 dans ces donnees ; l'ecrire sans les avoir serait un faux.
+- **Options de chronyd** : `Loaded seccomp filter (level 1)` n'est pas ecrit, et `-x` (pas de controle de l'horloge, pilote nul de
+  `sys_null.c` : `Disabled control of system clock`, `makestep` en `500 Failure` et `Could not step system clock`) n'existe pas. Les deux
+  viennent de `DAEMON_OPTS` de `/etc/default/chrony`, que l'unite d'Ubuntu passe a `/usr/lib/systemd/scripts/chronyd-starter.sh` ; le
+  simulateur lance `/usr/sbin/chronyd -F 1` en dur et ne lit ni le fichier d'environnement ni les options. C'est pourquoi
+  `chronyc-oracle.test.ts`, enregistre contre un chronyd `-x`, ne compare pas `chronyc makestep`.
+- **Erreur fatale** : `go_daemon` renvoie le message au processus de depart, qui le recopie sur sa sortie d'erreur ; le journal d'une vraie
+  machine porte donc la ligne une seconde fois, au nom du script de demarrage. Elle n'est pas ecrite, faute de modeliser ce script.
+- **Port 123** : chronyd 4.5 n'ouvre sa socket serveur UDP 123 que lorsqu'un `allow` admet une adresse (`ntp_core.c`
+  NCR_AddAccessRestriction, `ntp_io.c` : `acquisitionport` vaut -1, donc pas de socket serveur permanente) et interroge ses sources
+  depuis des sockets connectees a port ephemere. Le simulateur lie 123 des le demarrage et emet depuis 123 : `ss -ulnp` montre
+  `0.0.0.0:123` sur une machine sans `allow`, ce qu'une vraie Ubuntu ne montre pas. Corriger demande de changer le port source
+  des requetes client de `NtpAgent`, partage avec ntpd, IOS et w32time.
+- **Version** : jammy livre chrony 4.2-2ubuntu2 ; le simulateur annonce 4.5, la version dont `chronyc` et `chronyd` sont portes.
+**Pourquoi ce n'est pas ferme** : les trois premiers points demandent des briques absentes (les donnees TZif, le fichier d'environnement
+d'une unite, le script de demarrage) ; aligner la version demanderait de reporter `chronyc` sur `client.c` 4.2.
 
 ### [pcap] types de liaison que le simulateur n'imprime pas
 pcapng est lu (`PcapNgFile.ts`, port de `sf-pcapng.c` libpcap 1.10.4 : sections, interfaces, `if_tsresol` decimale et binaire, `if_tsoffset`, blocs EPB/SPB/PB, erreurs d'ouverture et de lecture avec les textes de libpcap ; les 32 fichiers pcapng de tests/TESTLIST 4.99.4 sont rejoues, 32 identiques ; le type de liaison PPP et ses variantes sont lus, `-T rtp`, `-T rtcp` et `-T vat` aussi). Les types de liaison Ethernet, Linux cooked v1 et v2, NULL, LOOP, RAW, IPV4, IPV6 et ceux portes un par un depuis (NFLOG, C_HDLC, FRELAY, MFR, ATM_RFC1483, ATM_CLIP, SUNATM, LTALK, FDDI, IEEE802 (Token Ring), ARCNET, ARCNET_LINUX, IPOIB, SLIP, DSA, symantec, ipnet, enc, pflog, ap1394, 802.15.4, bluetooth, usb, vsock) sont imprimes ; un type absent de la table de `print.c` s'imprime `UNSUPPORTED`. IEEE802_11, IEEE802_11_RADIO, IEEE802_11_RADIO_AVS et PRISM_HEADER sont imprimes (`Tcpdump80211.ts`, print-802_11.c, sonde `probe-tcpdump-ieee802-11-printer-measured-on-4.99.4.test.ts`). Restent refuses, honnetement, ceux que tcpdump imprime et que le simulateur ne porte pas : `TcpdumpPrinterTable.ts` les nomme. NETANALYZER et NETANALYZER_TRANSPARENT sont imprimes (sonde `netanalyzer-print.test.ts` contre un vrai tcpdump 4.99.4). PPP_ETHER (PPPoE) est imprime (`pppEtherFrame` : l'enregistrement est l'en-tete PPPoE sans en-tete Ethernet, sonde `ppp-ether-print.test.ts` contre un vrai tcpdump 4.99.4). NULL et LOOP portent une famille que print-null.c imprime avec d'autres imprimeurs : AF_ISO (isoclns), AF_APPLETALK (16, atalk) et AF_IPX (23, ipx) sont imprimes. **Pourquoi ce n'est pas ferme** : chaque type de liaison restant demande son imprimeur d'en-tete, et fddi, token, arcnet, atm, lane, ipfc, sunatm demandent d'abord un imprimeur LLC general (voir l'entree [tcpdump] juste au-dessus de la liste RESTE).
@@ -6264,3 +6359,16 @@ Measured on the "Refuge" lab (`src/labs/rmanZeroToHero`), not closed yet, each t
 - [windows-ipconfig-secondary-addresses] `ipconfig` and `ipconfig /all` print only the first IPv4 address of an adapter, where `netsh interface ip show addresses` lists the second one added by `netsh interface ip add address` (measured on Ethernet0 with 192.168.10.70 and 192.168.10.71: netsh shows both, ipconfig shows .70 alone). Two views of one store that disagree (rule 3). Not closed because the layout a real ipconfig uses for several addresses on one adapter has not been captured here; WinIpconfig.ts pushes one `IPv4 Address`/`Subnet Mask` pair at its three sites.
 
 - [tftpd-hpa-command-line] The tftpd-hpa unit starts `/usr/sbin/in.tftpd --listen --user tftp --address :69 --secure /srv/tftp` whatever `/etc/default/tftpd-hpa` says: `systemctl status` and `ps` keep showing `--secure` after the file is changed to `--secure --create`, while the server (LinuxTftpdService, which parses the file) does create files. The Ubuntu init script builds the command line from TFTP_USERNAME, TFTP_ADDRESS, TFTP_OPTIONS and TFTP_DIRECTORY; the service manager has no EnvironmentFile/variable substitution for a unit's ExecStart, which is the brick missing.
+
+## [sudo-1-9-9] what sudo still does not do like sudo 1.9.9 (jammy 1.9.9-1ubuntu2)
+
+The command line is now read by a port of `src/sudo/parse_args.c` (`iam/SudoCommandLine.ts`: getopt with `+` and the long options, `VAR=value` interleaved, the mode and flag checks, the usage wrapped by `lbuf.c`), and every reader of a sudo line (executor, planner, `hostOperandsInLine`) goes through it (probe `probe-sudo-reads-its-command-line-like-sudo-1-9-9`). Measured and not closed:
+
+1. **Options parsed, then refused with the usage as a build without them would**: `-A`, `-B`, `-b`, `-C`, `-D`, `-g`, `-h host`/`--host`, `-p`, `-P`, `-R`, `-r`, `-t`, `-T`, `--preserve-env=list`, `-e`/`sudoedit`, `-V`, `-ll` (`sudoCarries`, `sudoWithoutCommand`). Each needs its brick: an askpass program, a bell, a background job owned by the target, a descriptor table to close from, a chroot, a group switch for the target, a prompt escape expander (`%u %h %p`), SELinux contexts, a command timeout, sudoedit's temporary copies, the version banner of sudo and of the sudoers plugin, and the long listing format.
+2. **Accepted but not evaluated**: `-E` (the environment is never reset: no `env_reset`, no `SUDO_USER`/`SUDO_UID`/`SUDO_GID`/`SUDO_COMMAND`, `PATH` is not replaced by `secure_path`), `-H`, and a `VAR=value` operand is applied without being checked against `setenv`/`env_keep`/`env_check` (`sudoers.c` `validate_env_vars`). Rule 6: these are stored and not decided; closing it needs the environment policy of `env.c`.
+3. **No timestamp cache** (`timestamp.c`): `sudo -n` succeeds without a password on the `executeCommand` paths, where sudo answers `sudo: a password is required`, and tests pin that (`linux-lan-ssh-suite`, `ssh alice sudo -n whoami`); `-k`/`-K` have nothing to drop; the interaction planner does not ask a password for `sudo -l` (`listpw=any` does), while the SSH subshell does.
+4. **The `sudo -l` Defaults line is a constant** (`listSudoPrivileges`): it is not read from `/etc/sudoers`. The seeded `/etc/sudoers` is not jammy's either (the package ships `Defaults env_reset`, `mail_badpass`, `secure_path=…`, `use_pty`, `%admin ALL=(ALL) ALL`, `@includedir /etc/sudoers.d`; the simulator seeds no `Defaults`, no `%admin` and `#includedir`). Real output also escapes `:` in `secure_path` (`secure_path=/usr/local/sbin\:/usr/local/bin…`) and wraps the line with `lbuf`.
+5. **An unknown runas user** (`sudo -u nobodyx id`) prints `sudo: unknown user nobodyx` but, unlike `log_warningx`, writes nothing to the syslog.
+6. **Prefix strippers that still read a sudo line by hand**, ignoring its options (`sudo -u alice vi f` is not seen as an editor launch): `LinuxTerminalSession` (the five sites that strip `sudo ` before deciding an interactive launch), `editorLaunch.ts`, `lessLaunch.ts`, `LinuxStreamPlans.ts`, `LinuxCommandRegistry.ts`, the transfer and script regexes of `LinuxMachine`, the prompt regex of `SshInteractiveSubShell`, `SQLPlusSession`'s `INTERACTIVE_HOST_LAUNCHER` and the executor's `extractCommandHead`. Each must ask `sudoRunCommand` (rule 2); not closed in the parser change because each site decides a different launch and needs its own probe.
+7. **The refusals print on standard output** (`admitSudo`, `sudoListingRefusal`, `validateSudo`): sudo writes `… is not in the sudoers file.`, `Sorry, user … is not allowed to execute …` and `sudo: unknown user` on standard error, so `sudo cmd 2>/dev/null` hides them on a real machine and not here. The refusal record carries `output` only; giving it `stderr` touches every caller of `admitSudo`.
+8. **`sudo -i <network command>` on the asynchronous path** (ping, ssh, curl… through the network runner) runs the command directly as the target: no login environment, and the audit names the command rather than `/bin/bash -c …`.

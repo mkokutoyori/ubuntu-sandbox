@@ -15,6 +15,9 @@
  * predicates and the default print) and -links, which the old code ignored and
  * which happens to answer the same on this lab. GNU diagnostics wording and the -regex
  * emacs dialect are from memory of findutils, not from a fetched page.
+ *
+ * Corrected after daf44edb7: find quotes an unknown user name with the locale quotes (‘zorglub’ in en_US.UTF-8, measured
+ * with find 4.9 on ubuntu:24.04); the case still expected the ASCII pair of the C locale.
  */
 import { describe, it, expect } from 'vitest';
 import { LinuxPC } from '@/network/devices/LinuxPC';
@@ -85,5 +88,5 @@ describe('malformed expressions are refused', () => {
   });
   it('a missing argument', async () => { expect(await find('-name')).toBe("find: missing argument to `-name'"); });
   it('a path after the expression', async () => { expect(await find('-name a.txt /tmp')).toBe("find: paths must precede expression: `/tmp'\nfind: possible unquoted pattern after predicate `-name'?"); });
-  it('an unknown user', async () => { expect(await find('-user zorglub')).toBe("find: 'zorglub' is not the name of a known user"); });
+  it('an unknown user', async () => { expect(await find('-user zorglub')).toBe('find: ‘zorglub’ is not the name of a known user'); });
 });

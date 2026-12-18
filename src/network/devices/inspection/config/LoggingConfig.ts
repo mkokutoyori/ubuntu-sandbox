@@ -520,6 +520,7 @@ export class LoggingConfig {
   reloadMessageLimit: number | null = null;
   private enRedemarrage = false;
   private messagesDuRedemarrage = 0;
+  private heldUntilBoot: Array<Parameters<LoggingConfig['append']>> | null = null;
 
   /**
    * Le début d'un redémarrage.
@@ -549,6 +550,20 @@ export class LoggingConfig {
    * effacerait le `%SYS-5-RESTART` ne laisserait aucune trace du
    * redémarrage lui-même.
    */
+  holdUntilBoot(): void {
+    this.heldUntilBoot ??= [];
+  }
+
+  completeBoot(configuredFromMemory: boolean): void {
+    const held = this.heldUntilBoot ?? [];
+    this.heldUntilBoot = null;
+    if (configuredFromMemory) {
+      this.append('notifications', 'sys', 'Configured from memory by console', true, 'CONFIG_I');
+    }
+    this.noteRestart();
+    for (const entry of held) this.append(...entry);
+  }
+
   noteRestart(): void {
     const fenetre = this.enRedemarrage;
     this.enRedemarrage = false;
@@ -917,6 +932,10 @@ export class LoggingConfig {
     severity: Severity, tag: string, text: string,
     republish: boolean, mnemonic: string,
   ): void {
+    if (this.heldUntilBoot) {
+      this.heldUntilBoot.push([severity, tag, text, republish, mnemonic]);
+      return;
+    }
     if (!this.enabled) return;
     if (severity === 'debugging' && !this.debugAllowed(tag)) return;
     if (!this.redemarrageAccepte(severity)) return;

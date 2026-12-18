@@ -4634,6 +4634,15 @@ export abstract class Switch extends Equipment {
 
   getPrompt(): string { return this.shell.getPrompt(this); }
 
+  beginStartup(): void {
+    this.shell.beginStartup?.(this);
+  }
+
+  async loadStartupConfig(load?: () => Promise<void>): Promise<void> {
+    if (this.shell.loadStartupConfig) return this.shell.loadStartupConfig(this, load);
+    if (load) await load();
+  }
+
   resetCliMode(): void { this.shell.resetCliMode?.(); }
 
   /** Get CLI help for the given input (used by terminal UI for inline ? behavior) */

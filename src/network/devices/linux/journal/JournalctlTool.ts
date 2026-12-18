@@ -467,6 +467,43 @@ export function runJournalctl(host: JournalctlHost, argv: string[], program = 'j
   return finish(out, exitCode);
 }
 
+export interface JournalNotBefore {
+  readonly monotonicUsec: number;
+  readonly seqnum?: number;
+}
+
+function isBefore(record: JournalRecord, notBefore: JournalNotBefore): boolean {
+  if (notBefore.monotonicUsec <= 0) return false;
+  if (record.monotonicUsec !== notBefore.monotonicUsec) return record.monotonicUsec < notBefore.monotonicUsec;
+  return notBefore.seqnum !== undefined && record.seqnum < notBefore.seqnum;
+}
+
+export function showJournalByUnit(host: JournalctlHost, unit: string, notBefore: JournalNotBefore, howMany: number): string {
+  if (howMany <= 0 || !host.canReadJournal()) return '';
+  const matches = new JournalMatches();
+  addUnitMatches(matches, unit);
+  matches.addConjunction();
+  matches.addMatch(`_BOOT_ID=${host.currentBootId()}`);
+  const reader = new JournalReader(host.records(), matches);
+  reader.seekTail();
+  let needSeek = reader.previousSkip(howMany) <= 0;
+  const chunks: string[] = [];
+  const sink = { write: (bytes: Uint8Array): void => { chunks.push(text(bytes)); } };
+  const flags: OutputFlags = { showAll: false, fullWidth: true, utc: false, truncateNewline: false, noHostname: false, catalog: false };
+  const state: DisplayState = { previousRealtime: null, previousMonotonic: null, previousBootId: null };
+  const locale = host.locale();
+  const context = { clock: systemdClock(host.zoneName()), columns: host.columns(), utf8Locale: locale.utf8, catalogBlock: (): Uint8Array | null => null };
+  for (;;) {
+    if (needSeek && !reader.step(true)) break;
+    needSeek = true;
+    const record = reader.current() as JournalRecord;
+    if (isBefore(record, notBefore)) continue;
+    if (chunks.length === 0) chunks.push('\n');
+    showJournalEntry(sink, record, 'short', flags, null, state, context);
+  }
+  return chunks.join('');
+}
+
 function finish(out: ToolOutput, exitCode: number): ToolResult {
   return { stdout: out.stdout, stderr: out.stderr, exitCode, interleaved: out.interleaved };
 }

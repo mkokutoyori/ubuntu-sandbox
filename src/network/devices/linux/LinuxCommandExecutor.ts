@@ -67,7 +67,7 @@ import { LinuxPam } from './pam/LinuxPam';
 import { PamServiceSession } from './pam/PamServiceSession';
 import type { PamDialogue } from './pam/PamDialogue';
 import { runFaillock } from './pam/FaillockTool';
-import { SudoPamSessions } from './pam/SudoPamSessions';
+import { SUDO_LOGIN_SERVICE, SudoPamSessions } from './pam/SudoPamSessions';
 import type { SuFrame } from '@/shell/ShellContext';
 import { PamReturn, pamStrError } from './pam/PamReturnCode';
 import { KeyringTable } from './kernel/KeyringTable';
@@ -139,7 +139,7 @@ import {
 import { cmdDiff } from './coreutils/DiffCommand';
 import { formatStatTime } from './time/FileTimes';
 import { runXargs } from './coreutils/Xargs';
-import { cmdUseradd, cmdUsermod, cmdUserdel, cmdPasswd, cmdGroupadd, cmdGroupmod, cmdGroupdel, cmdGpasswd, cmdWhoami, cmdGroups, cmdWho, cmdW, cmdSudoCheck } from './LinuxUserCommands';
+import { cmdUseradd, cmdUsermod, cmdUserdel, cmdPasswd, cmdGroupadd, cmdGroupmod, cmdGroupdel, cmdGpasswd, cmdWhoami, cmdGroups, cmdWho, cmdW } from './LinuxUserCommands';
 import { parseUseraddArgs } from './iam/useraddOptions';
 import {
   CommandPrivilegePolicy,
@@ -237,9 +237,14 @@ import { atAllowed, atDenialMessage } from './jobs/AtPermissions';
 import { PortActivityLogProjection, type LinuxLinkState } from './ports/PortActivityLogProjection';
 import { LinuxProcessManager, kernelComm, type ProcessInfo, type Signal, SIGNAL_NUMBERS } from './LinuxProcessManager';
 import { LinuxServiceManager } from './LinuxServiceManager';
+import { jobFailedMessage } from './systemd/DependencyGraph';
 import { runPstree } from './PstreeCommand';
 import { cmdTop, runTop, cmdKill, cmdPidof, cmdPgrep, cmdPkill, cmdKillall, cmdSystemctl, cmdService, parseSignalArg } from './LinuxProcessCommands';
 import { getoptDiagnostic, shortOptions, type LongOption } from './commands/Getopt';
+import {
+  parseSudoCommandLine, sudoHelp, sudoLoggedArguments, sudoRunCommand, sudoRunInvocation, sudoShellCommand, sudoUsage,
+  type SudoInvocation,
+} from './iam/SudoCommandLine';
 import { getDefaultScheduler, type IScheduler, type TimerHandle } from '@/events/Scheduler';
 import { LinuxJobTable } from './jobs/LinuxJobTable';
 import { cmdJobs, cmdFg, cmdBg, cmdDisown } from './jobs/JobCommands';
@@ -333,7 +338,7 @@ import { runLogger } from './syslog/LoggerTool';
 import { rscryutilHost } from './syslog/LinuxRscryutilHost';
 import { runRscryutil } from './syslog/RscryutilTool';
 import { journalctlHost } from './journal/LinuxJournalctlHost';
-import { runJournalctl } from './journal/JournalctlTool';
+import { runJournalctl, showJournalByUnit } from './journal/JournalctlTool';
 import { runLoginctlOn, type LoginctlSessionAction } from './logind/LinuxLogindPlatform';
 import { commandResultOf } from './commands/ToolOutputShape';
 import { cmdTty, cmdRunlevel, formatLocalTime } from './system/SystemInfo';
@@ -434,26 +439,10 @@ const SU_TTY = `/dev/${SU_TTY_NAME}`;
 const SU_DEFAULT_PATH = '/usr/local/bin:/bin:/usr/bin';
 const SU_DEFAULT_ROOT_PATH = '/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin';
 const SHELL_MAINTAINED_VARIABLES: ReadonlySet<string> = new Set(['PWD', 'OLDPWD', 'SHLVL', '_', 'UID', 'EUID']);
-const SUDO_FLAG_LETTERS = /^-[nSEkbiHvPs]+$/;
+const SUDO_SECURE_PATH = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin';
 
-function parseSudoLead(args: readonly string[]): {
-  flags: Set<string>; user: string | null; environment: Record<string, string>; rest: string[];
-} {
-  const flags = new Set<string>();
-  let user: string | null = null;
-  let i = 0;
-  while (i < args.length) {
-    const arg = args[i];
-    if (SUDO_FLAG_LETTERS.test(arg)) {
-      for (const letter of arg.slice(1)) flags.add(letter);
-      i++;
-    } else if (arg === '-u' && i + 1 < args.length) {
-      user = args[i + 1];
-      i += 2;
-    } else break;
-  }
-  const { assigned, rest } = leadingAssignments(args.slice(i));
-  return { flags, user, environment: assigned, rest };
+function sudoNotInSudoers(user: string): string {
+  return `${user} is not in the sudoers file.  This incident will be reported.`;
 }
 
 const ALWAYS_READ_STDIN: ReadonlySet<string> = new Set(['tee', 'rm', 'cp', 'mv', 'sh', 'bash', 'dash', 'xargs']);
@@ -585,7 +574,7 @@ const SHELL_CANNOT_EXEC_STATUSES: ReadonlySet<number> = new Set([126, 127]);
 
 function reportsOwnFailure(argv: readonly string[], exitCode: number): boolean {
   if (SHELL_CANNOT_EXEC_STATUSES.has(exitCode)) return true;
-  const lead = argv[0] === 'sudo' ? parseSudoLead(argv.slice(1)).rest : argv;
+  const lead = argv[0] === 'sudo' ? sudoRunCommand(argv.slice(1)) : argv;
   const name = lead[0]?.split('/').pop();
   if (name === undefined) return false;
   if (exitCode === SSH_CLIENT_FAILURE_STATUS) return SSH_FAMILY_CLIENTS.has(name);
@@ -598,7 +587,7 @@ export interface RmanRun {
 }
 
 function writesLines(argv: readonly string[]): boolean {
-  const lead = argv[0] === 'sudo' ? parseSudoLead(argv.slice(1)).rest : argv;
+  const lead = argv[0] === 'sudo' ? sudoRunCommand(argv.slice(1)) : argv;
   const name = lead[0]?.split('/').pop();
   if (name === undefined) return false;
   if (COMMAND_WRAPPERS.has(name)) {
@@ -1161,6 +1150,7 @@ export class LinuxCommandExecutor {
     });
     this.serviceMgr = new LinuxServiceManager(this.vfs, this.processMgr, { isServer }, this.dynamicUsers);
     this.serviceMgr.setClock(this.wallNow);
+    this.serviceMgr.setJournalMark(() => this.logMgr.journald.nextSeqnum());
     this.serviceMgr.setZone(() => this.identity.timezone);
     this.auditRules.bindActorContextProvider(() => this.snapshotActor());
     this.isServer = isServer;
@@ -1369,6 +1359,22 @@ export class LinuxCommandExecutor {
     this.serviceMgr.rebootCycle();
     this.bootKernelHostname();
     this.kernelDomainNameValue = '(none)';
+  }
+
+  bootFromRestoredDisk(keptRunning: ReadonlySet<string>): void {
+    this.serviceJournal?.dispose();
+    this.serviceJournal = null;
+    this.serviceMgr.bootUnitsThatWereRunning(keptRunning, () => {
+      this.logMgr.recordNewBoot();
+      this.portActivityLog?.announceLinksAtBoot(this.hardware.adapters.map((adapter) => adapter.name).filter((name) => this.linkState(name)?.carrier === true));
+      this.openServiceJournal();
+    });
+  }
+
+  private openServiceJournal(): void {
+    this.serviceJournal?.dispose();
+    this.serviceJournal = this.bus === null || this.attachedDeviceId === null ? null
+      : new LinuxServiceJournalProjection(this.bus, this.logMgr, this.attachedDeviceId, (name) => this.serviceMgr.status(name)?.description || `${name}.service`);
   }
 
   /**
@@ -1707,7 +1713,7 @@ export class LinuxCommandExecutor {
 
   private holdDescriptorsOfBackgroundJob(pid: number, commandLine: string): void {
     const typed = simpleTokenize(commandLine.replace(/^nohup\s+/, ''));
-    const { argv, stdinPath, stdoutPath, stderrPath, stderrAppend } = splitRedirections(typed[0] === 'sudo' ? parseSudoLead(typed.slice(1)).rest : typed);
+    const { argv, stdinPath, stdoutPath, stderrPath, stderrAppend } = splitRedirections(typed[0] === 'sudo' ? sudoRunCommand(typed.slice(1)) : typed);
     const absolute = (path: string): string => this.vfs.normalizePath(path, this.cwd);
     if (stdinPath !== undefined) this.processMgr.redirectStandardStream(pid, 0, absolute(stdinPath), 'r');
     if (stdoutPath !== undefined) this.processMgr.redirectStandardStream(pid, 1, absolute(stdoutPath), 'w');
@@ -1898,8 +1904,7 @@ export class LinuxCommandExecutor {
     this.supervisor?.dispose();
     this.supervisor = new LinuxServiceSupervisor(bus, this.serviceMgr, deviceId);
     this.logMgr.attachBus(bus, deviceId);
-    this.serviceJournal?.dispose();
-    this.serviceJournal = new LinuxServiceJournalProjection(bus, this.logMgr, deviceId, (name) => this.serviceMgr.status(name)?.description || `${name}.service`);
+    this.openServiceJournal();
     this.iamAuthLog?.dispose();
     this.iamAuthLog = new IamAuthLogProjection(bus, this.logMgr, deviceId);
     this.auditTrail?.dispose();
@@ -3174,8 +3179,7 @@ export class LinuxCommandExecutor {
    * sudo-prefix handling and the network-command registry gate) so
    * they can never silently diverge on who's allowed to run what.
    */
-  authorizeSudo(cmdName: string, args: readonly string[], runasUser = 'root'): SudoAuthorization {
-    const invokingUser = this.userMgr.currentUser;
+  authorizeSudo(cmdName: string, args: readonly string[], runasUser = 'root', invokingUser = this.userMgr.currentUser): SudoAuthorization {
     const hostname = kernelHostname(this.vfs);
     if (!this.userMgr.getUser(runasUser)) {
       return { allowed: false, nopasswd: false, reason: 'unknown-target-user', invokingUser, runasUser, hostname };
@@ -3204,11 +3208,11 @@ export class LinuxCommandExecutor {
    *  (a no-op when rsyslog isn't running, exactly like real syslog). Real
    *  sudo additionally appends to `Defaults logfile=PATH` when set — *in
    *  addition to* syslog, not instead of it. */
-  writeSudoAuditLine(kind: 'success' | 'not-in-sudoers' | 'command-not-allowed' | number, auth: SudoAuthorization, cmdStr: string): void {
+  writeSudoAuditLine(kind: 'success' | 'not-in-sudoers' | 'command-not-allowed' | number, auth: SudoAuthorization, loggedCommand: string): void {
     const reason = typeof kind === 'number'
       ? `${kind} incorrect password attempt${kind === 1 ? '' : 's'} ; `
       : kind === 'success' ? '' : kind === 'not-in-sudoers' ? 'user NOT in sudoers ; ' : 'command not allowed ; ';
-    const text = `${padToWidth(auth.invokingUser, 8, 'right')} : ${reason}TTY=${SU_TTY_NAME} ; PWD=${this.cwd} ; USER=${auth.runasUser} ; COMMAND=/usr/bin/${cmdStr}`;
+    const text = `${padToWidth(auth.invokingUser, 8, 'right')} : ${reason}TTY=${SU_TTY_NAME} ; PWD=${this.cwd} ; USER=${auth.runasUser} ; COMMAND=${loggedCommand}`;
     this.logMgr.logAuth('sudo', text, 0);
     if (auth.logfile) {
       const existingCustom = this.vfs.readFile(auth.logfile) ?? '';
@@ -3222,31 +3226,65 @@ export class LinuxCommandExecutor {
 
   abandonSudoAuthentication(attempts: number, commandLine: string): void {
     this.sudoPam.abandonAuthentication();
-    const lead = parseSudoLead(commandLine.trim().split(/\s+/).slice(1));
-    const auth = this.authorizeSudo(lead.rest[0] ?? '', lead.rest.slice(1), lead.user ?? 'root');
-    this.writeSudoAuditLine(attempts, auth, lead.rest.join(' '));
+    const parsed = parseSudoCommandLine(commandLine.trim().split(/\s+/).slice(1), this.terminalColumns());
+    if (parsed.ok === false) return;
+    const invocation = parsed.invocation;
+    const runAs = invocation.settings.runasUser ?? 'root';
+    if (invocation.mode !== 'run') {
+      const pseudo = invocation.mode === 'validate' ? 'validate' : 'list';
+      this.writeSudoAuditLine(attempts, this.authorizeSudo(pseudo, [], runAs), pseudo);
+      return;
+    }
+    const [cmdName, ...args] = this.sudoAuditedCommand(invocation);
+    const auth = this.authorizeSudo(cmdName ?? '', args, runAs);
+    this.writeSudoAuditLine(attempts, auth, this.sudoLoggedCommand(cmdName ?? '', args));
+  }
+
+  private sudoLoggedCommand(cmdName: string, args: readonly string[]): string {
+    return [this.sudoCommandPath(cmdName), ...args].join(' ');
+  }
+
+  private sudoCommandPath(name: string): string {
+    const resolver = new CommandResolver(this.shellIntrospection(SUDO_SECURE_PATH));
+    return resolver.resolveAll(name, { forcePath: true }).find((candidate) => candidate.kind === 'file')?.path ?? resolveExePath(name);
+  }
+
+  private sudoAuditedCommand(invocation: SudoInvocation): string[] {
+    if (!invocation.flags.has('shell')) return [...invocation.command];
+    const shell = this.sudoShellPath(invocation);
+    return invocation.command.length === 0 ? [shell] : [shell, '-c', sudoLoggedArguments(sudoShellCommand(invocation.command))];
+  }
+
+  private sudoShellPath(invocation: SudoInvocation): string {
+    if (invocation.flags.has('login-shell')) {
+      return this.userMgr.getUser(invocation.settings.runasUser ?? 'root')?.shell ?? '/bin/sh';
+    }
+    const exported = this.environmentOfCommand().SHELL;
+    return exported !== undefined && exported !== '' ? exported : this.userMgr.getUser(this.userMgr.currentUser)?.shell ?? '/bin/sh';
   }
 
   admitSudo(
-    cmdName: string, args: readonly string[], runAs: string, pipedPassword: string | null,
-  ): { refusal: { output: string; exitCode: number } | null; close: () => void; sessionUmask: number } {
+    cmdName: string, args: readonly string[], runAs: string, pipedPassword: string | null, service?: string,
+  ): {
+    refusal: { output: string; exitCode: number } | null; close: () => void; sessionUmask: number; environment: () => readonly string[];
+  } {
     const none = (): void => undefined;
-    const refuse = (output: string): { refusal: { output: string; exitCode: number }; close: () => void; sessionUmask: number } => (
-      { refusal: { output, exitCode: 1 }, close: none, sessionUmask: SESSION_UMASK }
+    const refuse = (output: string): { refusal: { output: string; exitCode: number }; close: () => void; sessionUmask: number; environment: () => readonly string[] } => (
+      { refusal: { output, exitCode: 1 }, close: none, sessionUmask: SESSION_UMASK, environment: () => [] }
     );
     const auth = this.authorizeSudo(cmdName, args, runAs);
-    const command = [cmdName, ...args].join(' ');
-    if (auth.reason === 'unknown-target-user') return refuse(`sudo: unknown user: ${runAs}`);
+    const command = this.sudoLoggedCommand(cmdName, args);
+    if (auth.reason === 'unknown-target-user') return refuse(`sudo: unknown user ${runAs}`);
     if (auth.reason === 'sudoers-missing') return refuse('sudo: /etc/sudoers is required');
     if (auth.reason === 'not-in-sudoers') {
       this.writeSudoAuditLine('not-in-sudoers', auth, command);
-      return refuse(`${auth.invokingUser} is not in the sudoers file. This incident will be reported.`);
+      return refuse(sudoNotInSudoers(auth.invokingUser));
     }
     if (auth.reason === 'command-not-allowed') {
       this.writeSudoAuditLine('command-not-allowed', auth, command);
       return refuse(`Sorry, user ${auth.invokingUser} is not allowed to execute '${command}' as ${runAs} on ${auth.hostname}.`);
     }
-    const entry = this.sudoPam.enter(auth.invokingUser, auth.nopasswd ? null : pipedPassword);
+    const entry = this.sudoPam.enter(auth.invokingUser, auth.nopasswd ? null : pipedPassword, service);
     if (entry.ok === false) {
       if (entry.stage === 'authentication') {
         this.writeSudoAuditLine(1, auth, command);
@@ -3256,7 +3294,7 @@ export class LinuxCommandExecutor {
     }
     this.writeSudoAuditLine('success', auth, command);
     const sessionUmask = entry.begin(runAs);
-    return { refusal: null, close: entry.close, sessionUmask };
+    return { refusal: null, close: entry.close, sessionUmask, environment: entry.environment };
   }
 
   /** First non-loopback IPv4 address configured on this machine. */
@@ -3764,12 +3802,12 @@ export class LinuxCommandExecutor {
     const c = this.ctx();
     // real nice(1) execve()s over itself, so comm/cmdline should reflect
     // the wrapped command, not "nice" — see niceWrappedCommand().
-    const privileged = argv[0] === 'sudo' ? parseSudoLead(argv.slice(1)).rest : argv;
+    const privileged = argv[0] === 'sudo' ? sudoRunCommand(argv.slice(1)) : argv;
     const niceInner = niceWrappedCommand(privileged);
     const spawnCommand = (niceInner?.argv ?? privileged).join(' ');
     const spawnComm = basenameOf((niceInner?.argv ?? privileged)[0] ?? 'sudo');
-    const sudoLead = argv[0] === 'sudo' ? parseSudoLead(argv.slice(1)) : null;
-    const runAs = sudoLead === null ? undefined : this.userMgr.getUser(sudoLead.user ?? 'root');
+    const sudoLead = argv[0] === 'sudo' ? sudoRunInvocation(argv.slice(1)) : null;
+    const runAs = argv[0] === 'sudo' ? this.userMgr.getUser(sudoLead?.settings.runasUser ?? 'root') : undefined;
     const proc = this.processMgr.spawn({
       command: spawnCommand,
       comm: spawnComm,
@@ -3836,7 +3874,7 @@ export class LinuxCommandExecutor {
     if (exitCode === 127 && this.networkRunner) {
       const typedTokens = leadingAssignments(simpleTokenize(cmdLine)).rest;
       const { argv: netArgv, stdoutPath, stdinPath, stderrPath, stderrAppend } = splitRedirections(
-        sudoLead === null ? typedTokens : parseSudoLead(typedTokens.slice(1)).rest);
+        typedTokens[0] === 'sudo' ? sudoRunCommand(typedTokens.slice(1)) : typedTokens);
       if (stdoutPath !== undefined) this.ioContext().bindBackgroundStdout?.(proc.pid, this.vfs.normalizePath(stdoutPath, this.cwd));
       if (stderrPath !== undefined) this.bindBackgroundStderr(proc.pid, this.vfs.normalizePath(stderrPath, this.cwd), stderrAppend);
       const netStdin = stdinPath === undefined ? pipedInput
@@ -4739,9 +4777,9 @@ export class LinuxCommandExecutor {
     outputPiped?: boolean,
   ): { output: string; exitCode: number; stderr?: string } | Promise<{ output: string; exitCode: number; stderr?: string }> {
     if (!background && this.networkRunner && argv.length > 0) {
-      const sudoLead = argv[0] === 'sudo' ? parseSudoLead(argv.slice(1)) : null;
-      const viaSudo: boolean | string = sudoLead === null ? false : (sudoLead.user ?? true);
-      const effective = sudoLead === null ? argv : sudoLead.rest;
+      const sudoLead = argv[0] === 'sudo' ? sudoRunInvocation(argv.slice(1)) : null;
+      const viaSudo: boolean | string = argv[0] !== 'sudo' ? false : (sudoLead?.settings.runasUser ?? true);
+      const effective = argv[0] !== 'sudo' ? argv : [...(sudoLead?.command ?? [])];
       const previousEnv = this._cmdEnv;
       this._cmdEnv = env;
       const runner = this.networkRunner;
@@ -4777,9 +4815,8 @@ export class LinuxCommandExecutor {
       return this._oracleRmanAsync(argv.slice(1), stdin);
     }
     if (!background && argv.length > 0) {
-      const sudoLead = argv[0] === 'sudo' ? parseSudoLead(argv.slice(1)) : null;
-      const viaSudo = sudoLead !== null;
-      const effective = sudoLead === null ? argv : sudoLead.rest;
+      const sudoLead = argv[0] === 'sudo' ? sudoRunInvocation(argv.slice(1)) : null;
+      const effective = argv[0] !== 'sudo' ? argv : [...(sudoLead?.command ?? [])];
       const cmd0 = effective[0] ?? '';
       const rest = effective.slice(1);
       const scriptForm = (): Promise<{ output: string; exitCode: number; stderr?: string }> | null => {
@@ -4798,13 +4835,14 @@ export class LinuxCommandExecutor {
         }
         return null;
       };
-      const pending = scriptForm();
-      // `sudo <forme-script>` passe par le MÊME contrôle sudoers que les
-      // commandes du registre, puis rejoint le jumeau asynchrone sous le
-      // compte élevé. La Phase 2 s'arrêtait devant `sudo` pour ne pas
-      // court-circuiter la politique ; la reproduire ici l'applique au
-      // lieu de la contourner.
-      if (pending) return sudoLead !== null ? this.runScriptElevated(effective, scriptForm, sudoLead.user ?? 'root') : pending;
+      if (sudoLead !== null) {
+        const isScriptForm = ['bash', 'sh', 'dash', 'run-parts'].includes(cmd0) || cmd0.startsWith('./') || cmd0.startsWith('/')
+          || this.pathScript(cmd0) !== null;
+        if (isScriptForm) return this.runScriptElevated(effective, scriptForm, sudoLead.settings.runasUser ?? 'root');
+      } else {
+        const pending = scriptForm();
+        if (pending) return pending;
+      }
       const transfer = this.sshTransferInvocation(argv);
       if (transfer) {
         return this.runSshTransportAsync(transfer.cmd, transfer.args, transfer.password, stdin);
@@ -5322,7 +5360,7 @@ export class LinuxCommandExecutor {
     background?: boolean,
     outputPiped?: boolean,
     interpreterStdin?: string,
-  ): { output: string; exitCode: number; backgroundPid?: number } {
+  ): { output: string; exitCode: number; backgroundPid?: number; stderr?: string } {
     this._cmdEnv = env;
     if (env && env['PWD'] && env['PWD'] !== this.cwd && this.vfs.resolveInode(env['PWD'])) {
       this.cwd = env['PWD'];
@@ -5364,25 +5402,19 @@ export class LinuxCommandExecutor {
     let sudoSessionUmask = SESSION_UMASK;
     if (cmdArgs[0] === 'sudo') {
       isSudo = true;
-      cmdArgs = cmdArgs.slice(1);
-      const lead = parseSudoLead(cmdArgs);
-      const readsStdinPassword = lead.flags.has('S');
-      const sudoTargetUser = lead.user;
-      cmdArgs = lead.rest;
-      if (Object.keys(lead.environment).length > 0) this._cmdEnv = { ...this.environmentOfCommand(), ...lead.environment };
-      const shellRequested = lead.flags.has('i') || lead.flags.has('s');
-      if (cmdArgs.length === 0 && !shellRequested) {
-        return { output: 'usage: sudo [-u user] command\n       sudo -l', exitCode: 1 };
-      }
-      if (cmdArgs[0] === '-l') return this.dispatch('sudo', cmdArgs, undefined, true);
-      if (shellRequested) {
-        const last = cmdArgs[cmdArgs.length - 1];
-        const piped = last !== undefined && last.includes('\n') ? cmdArgs.pop() : undefined;
-        const asShell = ['su', ...(lead.flags.has('i') ? ['-'] : []), sudoTargetUser ?? 'root'];
-        cmdArgs = [...asShell, ...(cmdArgs.length > 0 ? ['-c', cmdArgs.join(' ')] : [])];
-        if (piped !== undefined) cmdArgs.push(piped);
-      }
-      const runasUser = sudoTargetUser ?? 'root';
+      const typed = cmdArgs.slice(1);
+      const stdinWord = interpreterStdin !== undefined && typed.length > 0 && typed[typed.length - 1] === interpreterStdin
+        ? typed.pop() : undefined;
+      const parsed = parseSudoCommandLine(typed, this.terminalColumns());
+      if (parsed.ok === false) return { output: '', stderr: parsed.diagnostic, exitCode: 1 };
+      const invocation = parsed.invocation;
+      const answered = this.sudoWithoutCommand(invocation);
+      if (answered !== null) return answered;
+      if (Object.keys(invocation.environment).length > 0) this._cmdEnv = { ...this.environmentOfCommand(), ...invocation.environment };
+      cmdArgs = [...invocation.command, ...(stdinWord === undefined ? [] : [stdinWord])];
+      if (invocation.flags.has('shell')) return this.runSudoShell(invocation, cmdArgs);
+      const readsStdinPassword = invocation.settings.stdinPassword;
+      const runasUser = invocation.settings.runasUser ?? 'root';
       let pipedPassword: string | null = null;
       const lastArg = cmdArgs[cmdArgs.length - 1];
       if (readsStdinPassword && lastArg !== undefined && lastArg.includes('\n')) {
@@ -5468,6 +5500,116 @@ export class LinuxCommandExecutor {
     }
 
     return result;
+  }
+
+  private sudoWithoutCommand(invocation: SudoInvocation): { output: string; exitCode: number; stderr?: string } | null {
+    const columns = this.terminalColumns();
+    const usage = { output: '', stderr: sudoUsage(columns), exitCode: 1 };
+    if (invocation.mode === 'help') return { output: sudoHelp(columns).replace(/\n$/, ''), exitCode: 0 };
+    if (invocation.mode === 'invalidate' || invocation.mode === 'kill') return { output: '', exitCode: 0 };
+    if (invocation.mode === 'version' || invocation.mode === 'edit' || invocation.flags.has('long-list')) return usage;
+    if (!this.sudoCarries(invocation)) return usage;
+    if (invocation.mode === 'list') return this.listSudoPrivileges(invocation.settings.listUser);
+    if (invocation.mode === 'check') return this.checkSudoCommand(invocation);
+    if (invocation.mode === 'validate') return this.validateSudo(invocation.settings.runasUser ?? 'root');
+    return invocation.flags.has('implied-shell') ? usage : null;
+  }
+
+  private sudoCarries(invocation: SudoInvocation): boolean {
+    const settings = invocation.settings;
+    const unset = [settings.closeFrom, settings.chdir, settings.chroot, settings.timeout, settings.role, settings.type,
+      settings.remoteHost, settings.runasGroup, settings.prompt].every((value) => value === null);
+    return unset && !settings.askpass && !settings.bell && settings.preservedVariables.length === 0
+      && !invocation.flags.has('background') && !invocation.flags.has('preserve-groups');
+  }
+
+  private sudoListingRefusal(): { output: string; exitCode: number } | null {
+    const auth = this.authorizeSudo('list', [], 'root');
+    if (auth.reason === 'sudoers-missing') return { output: 'sudo: /etc/sudoers is required', exitCode: 1 };
+    if (auth.reason !== 'not-in-sudoers') return null;
+    this.writeSudoAuditLine('not-in-sudoers', auth, 'list');
+    return { output: sudoNotInSudoers(auth.invokingUser), exitCode: 1 };
+  }
+
+  private listSudoPrivileges(listUser: string | null): { output: string; exitCode: number; stderr?: string } {
+    const user = listUser ?? this.userMgr.currentUser;
+    if (!this.userMgr.getUser(user)) return { output: '', stderr: `sudo: unknown user ${user}\n`, exitCode: 1 };
+    const refusal = this.sudoListingRefusal();
+    if (refusal !== null) return refusal;
+    const hostname = kernelHostname(this.vfs);
+    const hostIps = this.getHostIps();
+    const actor = this.sudoActor(user);
+    const engine = loadSudoPolicy(this.vfs).engine;
+    if (!engine || !engine.hasAnyAccess(actor, hostname, hostIps)) {
+      return { output: `User ${user} is not allowed to run sudo on ${hostname}.`, exitCode: 0 };
+    }
+    return {
+      output: [
+        `Matching Defaults entries for ${user} on ${hostname}:`,
+        `    env_reset, mail_badpass, secure_path=${SUDO_SECURE_PATH}`,
+        ``,
+        `User ${user} may run the following commands on ${hostname}:`,
+        ...engine.renderMatchingRules(actor, hostname, hostIps).map((line) => `    ${line}`),
+      ].join('\n'),
+      exitCode: 0,
+    };
+  }
+
+  private checkSudoCommand(invocation: SudoInvocation): { output: string; exitCode: number; stderr?: string } {
+    const listed = invocation.settings.listUser ?? this.userMgr.currentUser;
+    if (!this.userMgr.getUser(listed)) return { output: '', stderr: `sudo: unknown user ${listed}\n`, exitCode: 1 };
+    const refusal = this.sudoListingRefusal();
+    if (refusal !== null) return refusal;
+    const [name, ...args] = invocation.command;
+    const runAs = invocation.settings.runasUser ?? 'root';
+    const auth = this.authorizeSudo(name, args, runAs, listed);
+    if (auth.reason === 'unknown-target-user') return { output: `sudo: unknown user ${runAs}`, exitCode: 1 };
+    return auth.allowed ? { output: this.sudoLoggedCommand(name, args), exitCode: 0 } : { output: '', exitCode: 1 };
+  }
+
+  private validateSudo(runAs: string): { output: string; exitCode: number } {
+    const auth = this.authorizeSudo('validate', [], runAs);
+    if (auth.reason === 'unknown-target-user') return { output: `sudo: unknown user ${runAs}`, exitCode: 1 };
+    if (auth.reason === 'sudoers-missing') return { output: 'sudo: /etc/sudoers is required', exitCode: 1 };
+    if (auth.reason === 'not-in-sudoers') {
+      this.writeSudoAuditLine('not-in-sudoers', auth, 'validate');
+      return { output: sudoNotInSudoers(auth.invokingUser), exitCode: 1 };
+    }
+    return { output: '', exitCode: 0 };
+  }
+
+  private runSudoShell(invocation: SudoInvocation, typedWords: readonly string[]): { output: string; exitCode: number; stderr?: string } {
+    const words = [...typedWords];
+    const last = words[words.length - 1];
+    const piped = last !== undefined && last.includes('\n') ? words.pop() : undefined;
+    const stdinPassword = invocation.settings.stdinPassword && piped !== undefined
+      ? (piped.replace(/\n+$/, '').split('\n').pop() ?? '').trim() : null;
+    const commandStdin = invocation.settings.stdinPassword ? undefined : piped;
+    const runAs = invocation.settings.runasUser ?? 'root';
+    const loginShell = invocation.flags.has('login-shell');
+    const [shell, ...auditedArgs] = this.sudoAuditedCommand({ ...invocation, command: words });
+    const admission = this.admitSudo(shell, auditedArgs, runAs, stdinPassword, loginShell ? SUDO_LOGIN_SERVICE : undefined);
+    if (admission.refusal !== null) return admission.refusal;
+    this.publishFsAccess('/usr/bin/sudo', 'x', 'execve');
+    this.publishSyscall('execve', '/usr/bin/sudo');
+    if (!this.vfs.exists(shell)) {
+      admission.close();
+      return { output: '', stderr: `sudo: ${shell}: command not found\n`, exitCode: 1 };
+    }
+    const target = this.userMgr.getUser(runAs)!;
+    const startup = this.enterUserShell(target, {
+      loginShell, shell, interactive: words.length === 0, pamEnvironment: admission.environment(),
+      umask: admission.sessionUmask, close: admission.close,
+    });
+    if (words.length === 0) return { output: startup.replace(/\n+$/, ''), exitCode: 0 };
+    let ran: { output: string; status: number };
+    try {
+      const command = sudoShellCommand(words);
+      ran = commandStdin === undefined ? this.executeRaw(command) : this.executeChild(command, commandStdin);
+    } finally {
+      this.popSuFrame();
+    }
+    return { output: startup + ran.output, exitCode: ran.status };
   }
 
   handleMount(args: string[]): { output: string; exitCode: number } {
@@ -6299,12 +6441,7 @@ export class LinuxCommandExecutor {
     const loaded = loadAuditdConfig(vfsAuditdConfigFs(this.vfs, this.userMgr, (host) => this.resolveHostAddresses(host).length > 0), { configFile: AUDITD_CONF_PATH, allowLinks: false });
     if (loaded.rc === 0) return { ok: true };
     for (const entry of loaded.messages) this.auditdSyslog(entry.priority, entry.text);
-    return {
-      ok: false,
-      verbatim: true,
-      error: 'Job for auditd.service failed because the control process exited with error code.\n'
-        + 'See "systemctl status auditd.service" and "journalctl -xeu auditd.service" for details.',
-    };
+    return { ok: false, verbatim: true, error: jobFailedMessage('auditd', 'exit-code') };
   }
 
   private auditdSyslog(priority: AuditPriority, text: string): void {
@@ -6864,7 +7001,7 @@ export class LinuxCommandExecutor {
         // lives in the NSS module; we just pass the argv through.
         return this.getentSync(args);
       }
-      case 'sudo': return this.handleSudoCmd(args);
+      case 'sudo': return this.dispatchResolved(['sudo', ...args], this._cmdEnv, false, outputPiped, stdin);
 
       // su - switch user
       case 'su': return this.handleSu(args, stdin);
@@ -7184,7 +7321,11 @@ export class LinuxCommandExecutor {
       case 'systemctl': {
         const unit = (args[1] ?? '').replace(/\.service$/, '');
         if (unit === 'auditd' && args[0] === 'restart') this.auditRules.deleteAll();
-        const out = cmdSystemctl(args, this.serviceMgr, !c.isPiped);
+        const out = cmdSystemctl(args, this.serviceMgr, !c.isPiped, (unitId, notBefore) => showJournalByUnit(
+          journalctlHost(this, !c.isPiped), unitId,
+          notBefore === undefined ? { monotonicUsec: 0 } : { monotonicUsec: this.logMgr.journald.monotonicAt(notBefore.realtimeUsec), seqnum: notBefore.journalMark },
+          10,
+        ));
         if (unit === 'auditd' && args[0] === 'restart' && out.exitCode === 0) {
           const warn = this.auditdRulesetWarning();
           if (warn) return { output: warn, exitCode: 0 };
@@ -8262,44 +8403,57 @@ export class LinuxCommandExecutor {
       return { ok: false, result: { output: `${messages}${notice === null ? 'This account is currently not available.' : notice.replace(/\n+$/, '')}\n`, exitCode: 1 } };
     }
 
-    const identityVariables = ['HOME', 'USER', 'LOGNAME', 'SHELL'] as const;
-    const callerTerminal = this.environmentOfCommand().TERM;
-    const exportedByCaller = this.exportedByCaller();
-    const previousEnvironment = [...this.env];
-    const previousShellOnly = new Set(this.shellOnlyVariables);
-    const targetEnvironment: Record<(typeof identityVariables)[number], string> = { HOME: user.home, USER: user.username, LOGNAME: user.username, SHELL: effectiveShell };
-    this.suStack.push({
-      ...previous,
-      release: () => {
-        this.env.clear();
-        if (loginShell) {
-          this.shellOnlyVariables.clear();
-          for (const name of previousShellOnly) this.shellOnlyVariables.add(name);
-        }
-        for (const [name, value] of previousEnvironment) this.env.set(name, value);
+    const startup = this.enterUserShell(user, {
+      loginShell, shell: effectiveShell, interactive, pamEnvironment: session.transaction.handle.environmentList(),
+      umask: session.sessionUmask,
+      close: () => {
         session.closeSession();
         this.recordPamAccount('USER_END', 'session_close', session, user.username, true);
         this.recordPamAccount('CRED_DISP', 'setcred', session, user.username, true);
         session.end();
       },
     });
+    return { ok: true, messages: messages + startup, restore: () => { this.popSuFrame(); } };
+  }
+
+  private enterUserShell(
+    user: { readonly username: string; readonly uid: number; readonly gid: number; readonly home: string },
+    entry: {
+      readonly loginShell: boolean; readonly shell: string; readonly interactive: boolean;
+      readonly pamEnvironment: readonly string[]; readonly umask: number; readonly close: () => void;
+    },
+  ): string {
+    const previous = { user: this.userMgr.currentUser, uid: this.userMgr.currentUid, gid: this.userMgr.currentGid, cwd: this.cwd, umask: this.umask };
+    const identityVariables = ['HOME', 'USER', 'LOGNAME', 'SHELL'] as const;
+    const callerTerminal = this.environmentOfCommand().TERM;
+    const exportedByCaller = this.exportedByCaller();
+    const previousEnvironment = [...this.env];
+    const previousShellOnly = new Set(this.shellOnlyVariables);
+    const targetEnvironment: Record<(typeof identityVariables)[number], string> = { HOME: user.home, USER: user.username, LOGNAME: user.username, SHELL: entry.shell };
+    this.suStack.push({
+      ...previous,
+      release: () => {
+        this.env.clear();
+        if (entry.loginShell) {
+          this.shellOnlyVariables.clear();
+          for (const name of previousShellOnly) this.shellOnlyVariables.add(name);
+        }
+        for (const [name, value] of previousEnvironment) this.env.set(name, value);
+        entry.close();
+      },
+    });
     this.userMgr.currentUser = user.username;
     this.userMgr.currentUid = user.uid;
     this.userMgr.currentGid = user.gid;
-    this.umask = session.sessionUmask;
-    if (!loginShell) {
+    this.umask = entry.umask;
+    if (!entry.loginShell) {
       for (const [name, value] of exportedByCaller) this.env.set(name, value);
       for (const name of identityVariables) this.env.set(name, targetEnvironment[name]);
-      return { ok: true, messages, restore: () => { this.popSuFrame(); } };
+      return '';
     }
-    this.enterLoginEnvironment(user.uid, targetEnvironment, session.transaction.handle.environmentList(), callerTerminal);
+    this.enterLoginEnvironment(user.uid, targetEnvironment, entry.pamEnvironment, callerTerminal);
     this.cwd = user.home;
-    const startup = this.runLoginStartupFiles(effectiveShell, interactive);
-    return {
-      ok: true,
-      messages: messages + startup,
-      restore: () => { this.popSuFrame(); },
-    };
+    return this.runLoginStartupFiles(entry.shell, entry.interactive);
   }
 
   private exportedByCaller(): Array<[string, string]> {
@@ -8905,8 +9059,8 @@ export class LinuxCommandExecutor {
   }
 
   /** Build the shell-state view consumed by which / type / command. */
-  private shellIntrospection(): ShellIntrospection {
-    const pathDirs = (this.env.get('PATH') ?? '').split(':').filter(Boolean);
+  private shellIntrospection(searchPath = this.env.get('PATH') ?? ''): ShellIntrospection {
+    const pathDirs = searchPath.split(':').filter(Boolean);
     const vfs = this.vfs;
     const cwd = this.cwd;
     const known = this.knownCommandSet();
@@ -9134,37 +9288,6 @@ export class LinuxCommandExecutor {
       return { output: `Removing user ${args[1]} from group ${args[2]}`, exitCode: 0 };
     }
     return { output: cmdGpasswd(this.ctx(), args), exitCode: 0 };
-  }
-
-  private handleSudoCmd(args: string[]): { output: string; exitCode: number } {
-    if (args.length === 0 || args[0] === '-l') {
-      // sudo -l [-U user]: show what a user (default: current user) can do.
-      const hostname = kernelHostname(this.vfs);
-      const user = (args[0] === '-l' && args[1] === '-U' && args[2]) ? args[2] : this.userMgr.currentUser;
-      if (!this.userMgr.getUser(user)) {
-        return { output: `sudo: unknown user: ${user}`, exitCode: 1 };
-      }
-      const hostIps = this.getHostIps();
-      const actor = this.sudoActor(user);
-      const load = loadSudoPolicy(this.vfs);
-      if (!load.ok || !load.engine || !load.engine.hasAnyAccess(actor, hostname, hostIps)) {
-        return {
-          output: `${user} is not in the sudoers file. This incident will be reported.`,
-          exitCode: 1,
-        };
-      }
-      return {
-        output: [
-          `Matching Defaults entries for ${user} on ${hostname}:`,
-          `    env_reset, mail_badpass, secure_path=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin`,
-          ``,
-          `User ${user} may run the following commands on ${hostname}:`,
-          ...load.engine.renderMatchingRules(actor, hostname, hostIps).map((l) => `    ${l}`),
-        ].join('\n'),
-        exitCode: 0,
-      };
-    }
-    return { output: cmdSudoCheck(this.ctx(), args), exitCode: 0 };
   }
 
   /** Check if the current user is allowed to use sudo at all (any rule,
@@ -9758,7 +9881,7 @@ const PERSISTENT_LISTENER_DURATION_MS = 100 * 365 * 86_400_000;
 
 function backgroundArgv(cmdLine: string): string[] {
   const typed = simpleTokenize(cmdLine);
-  return typed[0] === 'sudo' ? parseSudoLead(typed.slice(1)).rest : typed;
+  return typed[0] === 'sudo' ? sudoRunCommand(typed.slice(1)) : typed;
 }
 
 function waitsForTraffic(cmdLine: string): boolean {

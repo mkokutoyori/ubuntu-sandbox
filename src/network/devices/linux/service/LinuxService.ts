@@ -15,6 +15,7 @@ import { OSService } from '../../os/OSService';
 import type {
   ServiceUnit, ServiceType, ServiceState, EnabledState, RestartPolicy,
 } from '../LinuxServiceManager';
+import type { UnitTimestamps } from '../systemd/UnitTimestamps';
 
 const AUTO_RESTART: ReadonlySet<RestartPolicy> = new Set<RestartPolicy>([
   'always', 'on-failure', 'on-abnormal',
@@ -48,6 +49,8 @@ export class LinuxService extends OSService implements ServiceUnit {
   restartEpochs?: number[];
   readinessDelayMs?: number;
   portOverride?: { port: number; source: 'cli' | 'env' | 'config-reload'; cliArg?: string };
+  timestamps: UnitTimestamps;
+  documentation: string[];
 
   constructor(init: ServiceUnit) {
     super({
@@ -74,7 +77,8 @@ export class LinuxService extends OSService implements ServiceUnit {
       props: init.props,
     });
     if (init.mainPid !== undefined) this.mainPid = init.mainPid;
-    if (init.activeSince !== undefined) this.activeSince = init.activeSince;
+    this.timestamps = { ...init.timestamps };
+    this.documentation = [...(init.documentation ?? [])];
     this.dynamicUser = init.dynamicUser ?? false;
     this.allowIsolate = init.allowIsolate;
     this.restartSec = init.restartSec;
@@ -93,6 +97,10 @@ export class LinuxService extends OSService implements ServiceUnit {
     this.onCalendar = init.onCalendar;
     this.persistent = init.persistent;
     this.activates = init.activates;
+  }
+
+  get activeSince(): Date | undefined {
+    return this.state === 'active' && this.timestamps.activeEnterUsec !== undefined ? new Date(this.timestamps.activeEnterUsec / 1000) : undefined;
   }
 
   /** Linux supervisor only resurrects these three restart policies. */

@@ -94,7 +94,7 @@ Approximate round trip times in milli-seconds:
 Le TTL passe de 255 (le routeur répond lui-même) à 127 (le paquet a traversé un routeur) : c'est la preuve que Lyon est bien **derrière** `R-BOREAL`.
 
 ```
-[root@r-boreal ~]# show ip interface brief
+R-BOREAL>show ip interface brief
 Interface                  IP-Address      OK? Method Status                Protocol
 GigabitEthernet0/0         10.30.10.1      YES manual up                    up
 GigabitEthernet0/1         10.30.20.1      YES manual up                    up
@@ -313,25 +313,25 @@ Repadmin: running command /showrepl against server DC2.boreal.local
 DC2.boreal.local
 DSA Options: (none)
 Site Options: (none)
-DSA object GUID: ff440a90-b347-ff44-b347-ff440ab347f8
-DSA invocationID: invocation-1795984955313-h
+DSA object GUID: 78bd1191-d16a-78bd-d16a-78bd11d16a8b
+DSA invocationID: invocation-1797580864290-h
 
 ==== INBOUND NEIGHBORS ======================================
 
 DC=boreal,DC=local
     Default-First-Site-Name\DC1 via RPC
         DC object GUID: 5f843df3-80ef-5f84-80ef-5f843d80ef89
-        Last attempt @ Sun, 29 Nov 2026 20:42:35 GMT was successful (inter-site).
-        USNs: 56 / current
+        Last attempt @ Fri, 18 Dec 2026 08:01:04 GMT was successful (inter-site).
+        USNs: 117 / current
 
 ==== OUTBOUND NEIGHBORS ======================================
 
 DC=boreal,DC=local
     Default-First-Site-Name\DC1 via RPC
         DC object GUID: 5f843df3-80ef-5f84-80ef-5f843d80ef89
-        Last attempt @ Sun, 29 Nov 2026 20:42:35 GMT was successful (inter-site).
+        Last attempt @ Fri, 18 Dec 2026 08:01:04 GMT was successful (inter-site).
 PS C:\Users\Administrator> repadmin /replsummary
-Replication Summary Start Time: Sun, 29 Nov 2026 20:42:35 GMT
+Replication Summary Start Time: Fri, 18 Dec 2026 08:01:04 GMT
 Beginning data collection for replication summary, this may take awhile:
     .
 
@@ -462,6 +462,7 @@ PS C:\Users\Administrator> Get-ADGroup -Filter "Name -like 'GG-*'"
 Name              : GG-Compta
 SamAccountName    : GG-Compta
 DistinguishedName : CN=GG-Compta,OU=Groupes,OU=Boreal,DC=boreal,DC=local
+SID               : S-1-5-21-3161917295-3139274308-2740240993-1000
 GroupScope        : Global
 GroupCategory     : Security
 ObjectClass       : group
@@ -469,6 +470,7 @@ ObjectClass       : group
 Name              : GG-RH
 SamAccountName    : GG-RH
 DistinguishedName : CN=GG-RH,OU=Groupes,OU=Boreal,DC=boreal,DC=local
+SID               : S-1-5-21-3161917295-3139274308-2740240993-1001
 GroupScope        : Global
 GroupCategory     : Security
 ObjectClass       : group
@@ -476,6 +478,7 @@ ObjectClass       : group
 Name              : GG-IT
 SamAccountName    : GG-IT
 DistinguishedName : CN=GG-IT,OU=Groupes,OU=Boreal,DC=boreal,DC=local
+SID               : S-1-5-21-3161917295-3139274308-2740240993-1002
 GroupScope        : Global
 GroupCategory     : Security
 ObjectClass       : group
@@ -492,7 +495,7 @@ PS C:\Users\Administrator> Get-ADUser -Filter * -SearchBase "OU=Utilisateurs,OU=
 SamAccountName    : acompta
 UserPrincipalName : acompta@boreal.local
 DistinguishedName : CN=Awa Compta,OU=Utilisateurs,OU=Boreal,DC=boreal,DC=local
-SID               : S-1-5-21-3161917295-3139274308-2740240993-1007
+SID               : S-1-5-21-3161917295-3139274308-2740240993-1003
 Enabled           : True
 Name              : Awa Compta
 ObjectClass       : user
@@ -502,7 +505,7 @@ Surname           : Compta
 SamAccountName    : rrh
 UserPrincipalName : rrh@boreal.local
 DistinguishedName : CN=Rene Ressources,OU=Utilisateurs,OU=Boreal,DC=boreal,DC=local
-SID               : S-1-5-21-3161917295-3139274308-2740240993-1008
+SID               : S-1-5-21-3161917295-3139274308-2740240993-1004
 Enabled           : True
 Name              : Rene Ressources
 ObjectClass       : user
@@ -512,7 +515,7 @@ Surname           : Ressources
 SamAccountName    : tit
 UserPrincipalName : tit@boreal.local
 DistinguishedName : CN=Tidiane Admin,OU=Utilisateurs,OU=Boreal,DC=boreal,DC=local
-SID               : S-1-5-21-3161917295-3139274308-2740240993-1009
+SID               : S-1-5-21-3161917295-3139274308-2740240993-1005
 Enabled           : True
 Name              : Tidiane Admin
 ObjectClass       : user
@@ -551,7 +554,7 @@ PS C:\Users\Administrator> Get-ADUser -Filter "Department -eq 'RH'"
 SamAccountName    : rrh
 UserPrincipalName : rrh@boreal.local
 DistinguishedName : CN=Rene Ressources,OU=Utilisateurs,OU=Boreal,DC=boreal,DC=local
-SID               : S-1-5-21-3161917295-3139274308-2740240993-1008
+SID               : S-1-5-21-3161917295-3139274308-2740240993-1004
 Enabled           : True
 Name              : Rene Ressources
 ObjectClass       : user
@@ -561,7 +564,7 @@ PS C:\Users\Administrator> Get-ADUser -Filter "SamAccountName -like 'a*' -and De
 SamAccountName    : acompta
 UserPrincipalName : acompta@boreal.local
 DistinguishedName : CN=Awa Compta,OU=Utilisateurs,OU=Boreal,DC=boreal,DC=local
-SID               : S-1-5-21-3161917295-3139274308-2740240993-1007
+SID               : S-1-5-21-3161917295-3139274308-2740240993-1003
 Enabled           : True
 Name              : Awa Compta
 ObjectClass       : user
@@ -604,7 +607,7 @@ PS C:\Users\Administrator> Get-ADUser -Filter "SamAccountName -eq 'acompta'"
 SamAccountName    : acompta
 UserPrincipalName : acompta@boreal.local
 DistinguishedName : CN=Awa Compta,OU=Utilisateurs,OU=Boreal,DC=boreal,DC=local
-SID               : S-1-5-21-3161917295-3139274308-2740240993-1007
+SID               : S-1-5-21-3161917295-3139274308-2740240993-1003
 Enabled           : True
 Name              : Awa Compta
 ObjectClass       : user
@@ -671,12 +674,13 @@ State         : Active
 Le relais sur l'interface Lyon du routeur :
 
 ```
-[root@r-boreal ~]# configure terminal
+R-BOREAL>enable
+R-BOREAL#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
-[root@r-boreal ~]# interface GigabitEthernet0/1
-[root@r-boreal ~]# ip helper-address 10.30.10.10
-[root@r-boreal ~]# end
-[root@r-boreal ~]# show running-config interface GigabitEthernet0/1
+R-BOREAL(config)#interface GigabitEthernet0/1
+R-BOREAL(config-if)#ip helper-address 10.30.10.10
+R-BOREAL(config-if)#end
+R-BOREAL#show running-config interface GigabitEthernet0/1
 Building configuration...
 
 Current configuration : 103 bytes
@@ -718,13 +722,13 @@ PS C:\Users\Administrator> Get-DhcpServerv4Lease -ScopeId 10.30.10.0
 IPAddress       : 10.30.10.100
 ClientId        : 02:00:00:00:00:3C
 ScopeId         : 10.30.10.0
-LeaseExpiryTime : 12/7/2026 8:57:51 PM
+LeaseExpiryTime : 12/26/2026 8:16:20 AM
 AddressState    : Active
 PS C:\Users\Administrator> Get-DhcpServerv4Lease -ScopeId 10.30.20.0
 IPAddress       : 10.30.20.100
 ClientId        : 02:00:00:00:00:44
 ScopeId         : 10.30.20.0
-LeaseExpiryTime : 12/7/2026 8:57:51 PM
+LeaseExpiryTime : 12/26/2026 8:16:20 AM
 AddressState    : Active
 ```
 
@@ -873,7 +877,7 @@ PS C:\Users\Administrator> New-Item -ItemType Directory -Path C:\Partages\Compta
 
 Mode        LastWriteTime Length Name
 ----        ------------- ------ ----
-d----- 11/29/2026 8:57 PM        Compta
+d----- 12/18/2026 8:16 AM        Compta
 PS C:\Users\Administrator> New-SmbShare -Name Compta -Path C:\Partages\Compta -ChangeAccess BOREAL\GG-Compta
 Name        : Compta
 Path        : C:\Partages\Compta
@@ -886,7 +890,7 @@ PS C:\Users\Administrator> New-Item -ItemType Directory -Path C:\Partages\RH
 
 Mode        LastWriteTime Length Name
 ----        ------------- ------ ----
-d----- 11/29/2026 8:57 PM        RH
+d----- 12/18/2026 8:16 AM        RH
 PS C:\Users\Administrator> New-SmbShare -Name RH -Path C:\Partages\RH -ChangeAccess BOREAL\GG-RH
 Name        : RH
 Path        : C:\Partages\RH
@@ -1012,7 +1016,7 @@ RSOP data for WS1\Administrator on WS1 : Logging Mode
 
 COMPUTER SETTINGS
 ------------------
-    Last time Group Policy was applied: Sun Nov 29 2026 20:57:51 GMT+0000 (Coordinated Universal Time)
+    Last time Group Policy was applied: Fri Dec 18 2026 08:16:20 GMT+0000 (Coordinated Universal Time)
     Group Policy was applied from:      10.30.10.10
     Domain Name:                        BOREAL
     Domain Type:                        Windows Active Directory
@@ -1049,7 +1053,7 @@ PS C:\Users\Administrator> Get-ADUser -Identity tit
 SamAccountName    : tit
 UserPrincipalName : tit@boreal.local
 DistinguishedName : CN=Tidiane Admin,OU=Utilisateurs,OU=Boreal,DC=boreal,DC=local
-SID               : S-1-5-21-3161917295-3139274308-2740240993-1009
+SID               : S-1-5-21-3161917295-3139274308-2740240993-1005
 Enabled           : False
 Name              : Tidiane Admin
 ObjectClass       : user
@@ -1060,7 +1064,7 @@ PS C:\Users\Administrator> Get-ADUser -Identity tit
 SamAccountName    : tit
 UserPrincipalName : tit@boreal.local
 DistinguishedName : CN=Tidiane Admin,OU=Utilisateurs,OU=Boreal,DC=boreal,DC=local
-SID               : S-1-5-21-3161917295-3139274308-2740240993-1009
+SID               : S-1-5-21-3161917295-3139274308-2740240993-1005
 Enabled           : True
 Name              : Tidiane Admin
 ObjectClass       : user
@@ -1094,7 +1098,7 @@ PS C:\Users\Administrator> New-ADUser -Name "Test Panne" -SamAccountName panne -
 ```
 PS C:\Users\Administrator> Get-ADUser -Filter "SamAccountName -eq 'panne'"
 PS C:\Users\Administrator> repadmin /failcache
-DC1	First failure: Sun, 29 Nov 2026 21:12:51 GMT	Failures: 1	Last error: Inbound replication is disabled
+DC1	First failure: Fri, 18 Dec 2026 08:31:20 GMT	Failures: 1	Last error: Inbound replication is disabled
 ```
 
 👀 **Lire la sortie** : le compte **n'est pas** là, et `repadmin /failcache` nomme le partenaire fautif (`DC1`), le nombre d'échecs et l'**erreur exacte** : `Inbound replication is disabled`. Le diagnostic est immédiat : ce n'est ni le réseau ni le DNS, c'est une **option** posée sur `DC2`.
@@ -1118,7 +1122,7 @@ PS C:\Users\Administrator> Get-ADUser -Filter "SamAccountName -eq 'panne'"
 SamAccountName    : panne
 UserPrincipalName : panne@boreal.local
 DistinguishedName : CN=Test Panne,CN=Users,DC=boreal,DC=local
-SID               : S-1-5-21-3161917295-3139274308-2740240993-1010
+SID               : S-1-5-21-3161917295-3139274308-2740240993-1006
 Enabled           : True
 Name              : Test Panne
 ObjectClass       : user

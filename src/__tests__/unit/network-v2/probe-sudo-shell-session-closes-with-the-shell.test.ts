@@ -12,6 +12,11 @@
  *
  * Discriminated with git stash on src/network: 5 of 6 fall before the fix; the witness (a one-shot `sudo true` opens and closes
  * once) passes either way.
+ *
+ * Corrected with the port of sudo 1.9.9's parse_args.c: `sudo -i` is not a `su -` run by sudo. Debian builds sudo with
+ * --with-pam-login, so a login shell opens the PAM service `sudo-i` (jammy ships /etc/pam.d/sudo-i) and no su session at all; the
+ * cases that pinned `sudo sudo opened` and a closing `su-l` for `sudo -i` encoded the old translation. The order "the shell's session
+ * closes first and sudo's last" is now checked on `sudo su`, where su really runs.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -39,23 +44,30 @@ describe('sudo shells and the journal', () => {
     expect(await sessions(server)).toEqual(['sudo sudo opened', 'sudo sudo closed']);
   });
 
-  for (const command of ['sudo -i', 'sudo -s', 'sudo su']) {
-    it(`${command}: the sudo session stays open while the root shell runs`, async () => {
+  for (const [command, service] of [['sudo -i', 'sudo-i'], ['sudo -s', 'sudo'], ['sudo su', 'sudo']]) {
+    it(`${command}: the ${service} session stays open while the root shell runs`, async () => {
       const server = new LinuxServer('linux-server', 'SRV', 0, 0);
       await server.executeCommand(command);
       const open = await sessions(server);
-      expect(open.some((line) => line.startsWith('sudo sudo opened'))).toBe(true);
-      expect(open.some((line) => line.startsWith('sudo sudo closed'))).toBe(false);
+      expect(open.some((line) => line.startsWith(`sudo ${service} opened`))).toBe(true);
+      expect(open.some((line) => line.startsWith(`sudo ${service} closed`))).toBe(false);
     });
   }
 
-  it('on exit the shell session closes first and sudo last', async () => {
+  it('on exit from `sudo -i` the sudo-i session closes, and no su session was ever opened', async () => {
     const server = new LinuxServer('linux-server', 'SRV', 0, 0);
     await server.executeCommand('sudo -i');
     leaveShell(server);
+    expect(await sessions(server)).toEqual(['sudo sudo-i opened', 'sudo sudo-i closed']);
+  });
+
+  it('on exit from `sudo su` the su session closes first and sudo last', async () => {
+    const server = new LinuxServer('linux-server', 'SRV', 0, 0);
+    await server.executeCommand('sudo su');
+    leaveShell(server);
     const lines = await sessions(server);
     expect(lines.at(-1)).toBe('sudo sudo closed');
-    expect(lines.at(-2)).toMatch(/^su\[\d+\] su-l closed$/);
+    expect(lines.at(-2)).toMatch(/^su\[\d+\] su closed$/);
   });
 
   it('`su -` opens and closes its session once each', async () => {

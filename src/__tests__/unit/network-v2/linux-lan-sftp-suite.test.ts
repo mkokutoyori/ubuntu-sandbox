@@ -2128,7 +2128,7 @@ describe('§35 — auth throttling under repeated sftp failures', () => {
       },
       on: l => l.pc2,
       cmd: 'cat /var/log/auth.log',
-      contains: [/Disconnected from 10\.0\.0\.1 port \d+ \[preauth\]/],
+      contains: [/Connection closed by authenticating user alice 10\.0\.0\.1 port \d+ \[preauth\]/],
     },
   ];
 

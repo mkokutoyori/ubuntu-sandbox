@@ -72,7 +72,8 @@ const NORMALISE_SYSTEMCTL = (s: string) =>
   stripTrailing(
     s
       .replace(/Main PID:\s*\d+/g, 'Main PID: *')
-      .replace(/Active:[^\n]+/g, 'Active: *'),
+      .replace(/Active:[^\n]+/g, 'Active: *')
+      .replace(/\n\n[\s\S]*$/, ''),
   );
 
 /** Replace all numeric values whose unit is seconds (ps TIME, uptime). */
