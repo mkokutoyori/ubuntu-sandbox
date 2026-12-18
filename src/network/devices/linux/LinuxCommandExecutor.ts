@@ -8744,7 +8744,7 @@ export class LinuxCommandExecutor {
     return { output, exitCode };
   }
 
-  handleUserdel(args: string[]): { output: string; exitCode: number } {
+  handleUserdel(args: string[]): { output: string; exitCode: number; stderr?: string } {
     let removeHome = false;
     let username = '';
     for (const a of args) {
@@ -8753,14 +8753,17 @@ export class LinuxCommandExecutor {
     }
     if (!username) return { output: 'userdel: missing username', exitCode: 1 };
 
+    const home = this.userMgr.getUser(username)?.home;
+    const mailbox = `${IAM_PATHS.mailSpoolDir}/${username}`;
+    const warnings: string[] = [];
+    if (removeHome && home !== undefined) {
+      if (!this.vfs.exists(mailbox)) warnings.push(`userdel: ${username} mail spool (${mailbox}) not found`);
+      if (!this.vfs.exists(home)) warnings.push(`userdel: ${username} home directory (${home}) not found`);
+    }
+
     const result = this.userMgr.userdel(username, removeHome);
     if (result) return { output: result, exitCode: 1 };
-
-    const lines: string[] = [];
-    if (removeHome) {
-      lines.push(`userdel: ${username} mail spool (/var/mail/${username}) not found`);
-    }
-    return { output: lines.join('\n'), exitCode: 0 };
+    return { output: '', exitCode: 0, ...(warnings.length === 0 ? {} : { stderr: warnings.join('\n') }) };
   }
 
   /**

@@ -132,11 +132,14 @@ describe('mail spool coherence', () => {
     expect(vfs.exists(`${IAM_PATHS.mailSpoolDir}/svc`)).toBe(false);
   });
 
-  it('removes the mailbox on userdel', () => {
+  it('removes the mailbox on userdel -r and keeps it without -r, as shadow 4.8.1 remove_mailbox does', () => {
     const { mgr, vfs } = freshManager();
     mgr.useradd('bob', {});
-    mgr.userdel('bob', false);
+    mgr.useradd('eve', {});
+    mgr.userdel('bob', true);
+    mgr.userdel('eve', false);
     expect(vfs.exists(`${IAM_PATHS.mailSpoolDir}/bob`)).toBe(false);
+    expect(vfs.exists(`${IAM_PATHS.mailSpoolDir}/eve`)).toBe(true);
   });
 });
 

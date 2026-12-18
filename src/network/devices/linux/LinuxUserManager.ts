@@ -814,9 +814,9 @@ export class LinuxUserManager {
     }
 
     if (removeHome) {
+      this.iamFs.removeMailSpool(username);
       this.vfs.rmrf(user.home);
     }
-    this.iamFs.removeMailSpool(username);
 
     this.users.delete(username);
     this.syncToFilesystem();
