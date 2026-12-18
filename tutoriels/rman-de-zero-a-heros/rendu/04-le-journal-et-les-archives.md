@@ -178,7 +178,7 @@ SQL> SELECT sequence#, name FROM v$archived_log;
 
  SEQUENCE# NAME
 ---------- --------------------------------------------------
-         2 /u01/app/oracle/archivelog/1_2_1252281560.dbf
+         2 /u01/app/oracle/archivelog/1_2_1252283503.dbf
 
 SQL> SELECT group#, sequence#, status, archived FROM v$log ORDER BY group#;
 
@@ -212,7 +212,7 @@ Dans ce modèle, `%t` est remplacé par le numéro du *thread* (toujours 1 pour 
 ```console
 oracle@srv-ora:~$ ls -l /u01/app/oracle/archivelog
 total 384
--rw-r----- 1 oracle oinstall 392168 Dec 17 23:59 1_2_1252281560.dbf
+-rw-r----- 1 oracle oinstall 392168 Dec 18 00:15 1_2_1252283503.dbf
 ```
 
 ::: question

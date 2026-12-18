@@ -35,12 +35,12 @@ Connectez-vous à `srv-ora` en tant qu'`oracle`, puis lancez RMAN en lui indiqua
 ```rman
 oracle@srv-ora:~$ rman target /
 
-Recovery Manager: Release 19.0.0.0.0 - Production on Thu Dec 17 23:59:21 2026
+Recovery Manager: Release 19.0.0.0.0 - Production on Fri Dec 18 00:15:45 2026
 Version 19.3.0.0.0
 
 Copyright (c) 1982, 2019, Oracle and/or its affiliates.  All rights reserved.
 
-connected to target database: ORCL (DBID=3673845504)
+connected to target database: ORCL (DBID=1603570525)
 
 RMAN> EXIT;
 
@@ -74,7 +74,7 @@ Avant d'aller plus loin, une petite expérience. Tapez la commande `SHOW RETENTI
 ```rman
 oracle@srv-ora:~$ rman target /
 
-connected to target database: ORCL (DBID=3673845504)
+connected to target database: ORCL (DBID=1603570525)
 
 RMAN> SHOW RETENTION POLICY
 2> ;
@@ -102,7 +102,7 @@ Reconnectez-vous et demandez à RMAN de décrire la base avec `REPORT SCHEMA` :
 ```rman
 oracle@srv-ora:~$ rman target /
 
-connected to target database: ORCL (DBID=3673845504)
+connected to target database: ORCL (DBID=1603570525)
 
 RMAN> REPORT SCHEMA;
 using target database control file instead of recovery catalog
@@ -140,7 +140,7 @@ RMAN a des **réglages persistants** : des valeurs par défaut qu'il applique à
 ```rman
 oracle@srv-ora:~$ rman target /
 
-connected to target database: ORCL (DBID=3673845504)
+connected to target database: ORCL (DBID=1603570525)
 
 RMAN> SHOW ALL;
 using target database control file instead of recovery catalog
@@ -205,7 +205,7 @@ Avant de sauvegarder, demandons à RMAN ce qui, selon lui, a besoin de l'être :
 ```rman
 oracle@srv-ora:~$ rman target /
 
-connected to target database: ORCL (DBID=3673845504)
+connected to target database: ORCL (DBID=1603570525)
 
 RMAN> REPORT NEED BACKUP;
 using target database control file instead of recovery catalog
@@ -232,10 +232,10 @@ Le moment est venu. Une seule commande suffit :
 ```rman
 oracle@srv-ora:~$ rman target /
 
-connected to target database: ORCL (DBID=3673845504)
+connected to target database: ORCL (DBID=1603570525)
 
 RMAN> BACKUP DATABASE;
-Starting backup at 17-DEC-26
+Starting backup at 18-DEC-26
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
@@ -246,15 +246,15 @@ input datafile file number=00002 name=/u01/app/oracle/oradata/ORCL/sysaux01.dbf
 input datafile file number=00003 name=/u01/app/oracle/oradata/ORCL/undotbs01.dbf
 input datafile file number=00004 name=/u01/app/oracle/oradata/ORCL/users01.dbf
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
-channel ORA_DISK_1: starting piece 1 at 17-DEC-26
-channel ORA_DISK_1: finished piece 1 at 17-DEC-26
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_17/o1_mf_nnndf_TAG20261217T235921_fzkk4ise_.bkp tag=TAG20261217T235921 comment=NONE
+channel ORA_DISK_1: starting piece 1 at 18-DEC-26
+channel ORA_DISK_1: finished piece 1 at 18-DEC-26
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_18/o1_mf_nnndf_TAG20261218T001545_uagargmf_.bkp tag=TAG20261218T001545 comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:34
-Finished backup at 17-DEC-26
+Finished backup at 18-DEC-26
 
-Starting Control File and SPFILE Autobackup at 17-DEC-26
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_17/o1_mf_s_1229558395_ga3a7n3l_.bkp comment=NONE
-Finished Control File and SPFILE Autobackup at 17-DEC-26
+Starting Control File and SPFILE Autobackup at 18-DEC-26
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_18/o1_mf_s_1229559379_xn1jmqoy_.bkp comment=NONE
+Finished Control File and SPFILE Autobackup at 18-DEC-26
 ```
 
 Et voilà ! La base du Refuge est sauvegardée. Pendant ce temps, elle est restée **ouverte** : les bénévoles auraient pu continuer à enregistrer des adoptions sans s'apercevoir de rien. C'est le mode ARCHIVELOG qui le permet : les modifications faites pendant la sauvegarde sont dans les journaux, et RMAN saura les rejouer.
@@ -290,7 +290,7 @@ Comme promis, RMAN a tout noté dans son référentiel. La commande `LIST` perme
 ```rman
 oracle@srv-ora:~$ rman target /
 
-connected to target database: ORCL (DBID=3673845504)
+connected to target database: ORCL (DBID=1603570525)
 
 RMAN> LIST BACKUP SUMMARY;
 using target database control file instead of recovery catalog
@@ -299,8 +299,8 @@ List of Backups
 ===============
 Key     TY LV S Device Type Completion Time #Pieces #Copies Compressed Tag
 ------- -- -- - ----------- --------------- ------- ------- ---------- ---
-1       B  F  A DISK        17-DEC-26       1       1       NO         TAG20261217T235921
-2       B  F  A DISK        17-DEC-26       1       1       NO         TAG20261217T235955
+1       B  F  A DISK        18-DEC-26       1       1       NO         TAG20261218T001545
+2       B  F  A DISK        18-DEC-26       1       1       NO         TAG20261218T001619
 ```
 
 Deux jeux de sauvegarde : le premier contient les fichiers de données, le second la sauvegarde automatique du fichier de contrôle, avec son propre tag. Les colonnes se lisent ainsi :
@@ -317,7 +317,7 @@ Pour le détail des fichiers de données sauvegardés, on demande `LIST BACKUP O
 ```rman
 oracle@srv-ora:~$ rman target /
 
-connected to target database: ORCL (DBID=3673845504)
+connected to target database: ORCL (DBID=1603570525)
 
 RMAN> LIST BACKUP OF DATABASE;
 using target database control file instead of recovery catalog
@@ -327,17 +327,17 @@ List of Backup Sets
 
 BS Key  Type LV Size       Device Type Elapsed Time Completion Time
 ------- ---- -- ---------- ----------- ------------ ---------------
-1       Full    1.66G      DISK        00:00:34     17-DEC-26
-        BP Key: 1   Status: AVAILABLE  Compressed: NO  Tag: TAG20261217T235921
-        Piece Name: /u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_17/o1_mf_nnndf_TAG20261217T235921_fzkk4ise_.bkp
+1       Full    1.66G      DISK        00:00:34     18-DEC-26
+        BP Key: 1   Status: AVAILABLE  Compressed: NO  Tag: TAG20261218T001545
+        Piece Name: /u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_18/o1_mf_nnndf_TAG20261218T001545_uagargmf_.bkp
   List of Datafiles in backup set 1
   File LV Type Ckp SCN    Ckp Time  Abs Fuz SCN Sparse Name
   ---- -- ---- ---------- --------- ----------- ------ ----
-  1       Full 1000322    17-DEC-26              NO    /u01/app/oracle/oradata/ORCL/system01.dbf
-  2       Full 1000322    17-DEC-26              NO    /u01/app/oracle/oradata/ORCL/sysaux01.dbf
-  3       Full 1000322    17-DEC-26              NO    /u01/app/oracle/oradata/ORCL/undotbs01.dbf
-  4       Full 1000322    17-DEC-26              NO    /u01/app/oracle/oradata/ORCL/users01.dbf
-  5       Full 1000322    17-DEC-26              NO    /u01/app/oracle/oradata/ORCL/refuge01.dbf
+  1       Full 1000676    18-DEC-26              NO    /u01/app/oracle/oradata/ORCL/system01.dbf
+  2       Full 1000676    18-DEC-26              NO    /u01/app/oracle/oradata/ORCL/sysaux01.dbf
+  3       Full 1000676    18-DEC-26              NO    /u01/app/oracle/oradata/ORCL/undotbs01.dbf
+  4       Full 1000676    18-DEC-26              NO    /u01/app/oracle/oradata/ORCL/users01.dbf
+  5       Full 1000676    18-DEC-26              NO    /u01/app/oracle/oradata/ORCL/refuge01.dbf
 ```
 
 On retrouve le jeu numéro 1, sa taille, le temps qu'il a pris, son morceau (`BP Key` est le numéro du morceau, `Piece Name` son chemin), puis la liste des cinq fichiers qu'il contient. La colonne `Ckp SCN` mérite un mot : c'est le **numéro de changement** (*System Change Number*) auquel chaque fichier a été lu. Le SCN est l'horloge interne d'Oracle, un compteur qui avance à chaque transaction validée. C'est lui qui dira à RMAN, le jour de la restauration, à partir de quel point il faut rejouer les journaux archivés.
@@ -347,7 +347,7 @@ Et le fichier de contrôle ?
 ```rman
 oracle@srv-ora:~$ rman target /
 
-connected to target database: ORCL (DBID=3673845504)
+connected to target database: ORCL (DBID=1603570525)
 
 RMAN> LIST BACKUP OF CONTROLFILE;
 using target database control file instead of recovery catalog
@@ -357,10 +357,10 @@ List of Backup Sets
 
 BS Key  Type LV Size       Device Type Elapsed Time Completion Time
 ------- ---- -- ---------- ----------- ------------ ---------------
-2       Full    9.20M      DISK        00:00:01     17-DEC-26
-        BP Key: 2   Status: AVAILABLE  Compressed: NO  Tag: TAG20261217T235955
-        Piece Name: /u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_17/o1_mf_s_1229558395_ga3a7n3l_.bkp
-  Control File Included: Ckp SCN: 1000323      Ckp time: 17-DEC-26
+2       Full    9.20M      DISK        00:00:01     18-DEC-26
+        BP Key: 2   Status: AVAILABLE  Compressed: NO  Tag: TAG20261218T001619
+        Piece Name: /u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_18/o1_mf_s_1229559379_xn1jmqoy_.bkp
+  Control File Included: Ckp SCN: 1000677      Ckp time: 18-DEC-26
 ```
 
 Il est bien dans le jeu numéro 2, avec le SCN auquel il a été copié. Ce jeu contient aussi le SPFILE ; `LIST BACKUP OF SPFILE` vous le confirmerait.
@@ -377,24 +377,24 @@ Quittez RMAN et allons voir ce qu'il a écrit dans la zone de récupération rap
 oracle@srv-ora:~$ ls -lR /u01/app/oracle/fast_recovery_area/ORCL
 /u01/app/oracle/fast_recovery_area/ORCL:
 total 8
-drwxr-x--- 3 oracle oinstall 4096 Dec 17 23:59 autobackup
-drwxr-x--- 3 oracle oinstall 4096 Dec 17 23:59 backupset
+drwxr-x--- 3 oracle oinstall 4096 Dec 18 00:16 autobackup
+drwxr-x--- 3 oracle oinstall 4096 Dec 18 00:15 backupset
 
 /u01/app/oracle/fast_recovery_area/ORCL/autobackup:
 total 4
-drwxr-x--- 2 oracle oinstall 4096 Dec 17 23:59 2026_12_17
+drwxr-x--- 2 oracle oinstall 4096 Dec 18 00:16 2026_12_18
 
-/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_17:
+/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_18:
 total 9424
--rw-r----- 1 oracle oinstall 9650176 Dec 17 23:59 o1_mf_s_1229558395_ga3a7n3l_.bkp
+-rw-r----- 1 oracle oinstall 9650176 Dec 18 00:16 o1_mf_s_1229559379_xn1jmqoy_.bkp
 
 /u01/app/oracle/fast_recovery_area/ORCL/backupset:
 total 4
-drwxr-x--- 2 oracle oinstall 4096 Dec 17 23:59 2026_12_17
+drwxr-x--- 2 oracle oinstall 4096 Dec 18 00:15 2026_12_18
 
-/u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_17:
+/u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_18:
 total 1740800
--rw-r----- 1 oracle oinstall 1782579200 Dec 17 23:59 o1_mf_nnndf_TAG20261217T235921_fzkk4ise_.bkp
+-rw-r----- 1 oracle oinstall 1782579200 Dec 18 00:15 o1_mf_nnndf_TAG20261218T001545_uagargmf_.bkp
 ```
 
 Oracle a créé deux sous-répertoires sous `ORCL` : `backupset` pour les sauvegardes, et `autobackup` pour les sauvegardes automatiques du fichier de contrôle. Dans chacun, un répertoire par jour, et dedans, nos deux morceaux.
@@ -414,7 +414,7 @@ Retournons dans RMAN et posons la question du début :
 ```rman
 oracle@srv-ora:~$ rman target /
 
-connected to target database: ORCL (DBID=3673845504)
+connected to target database: ORCL (DBID=1603570525)
 
 RMAN> REPORT NEED BACKUP;
 using target database control file instead of recovery catalog
@@ -452,10 +452,10 @@ Pour le point 1, il suffit d'ajouter le tag à la commande que vous connaissez d
 ```rman
 oracle@srv-ora:~$ rman target /
 
-connected to target database: ORCL (DBID=3673845504)
+connected to target database: ORCL (DBID=1603570525)
 
 RMAN> BACKUP DATABASE TAG 'portes_ouvertes';
-Starting backup at 17-DEC-26
+Starting backup at 18-DEC-26
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
@@ -468,12 +468,12 @@ input datafile file number=00004 name=/u01/app/oracle/oradata/ORCL/users01.dbf
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
 channel ORA_DISK_1: starting piece 1 at 18-DEC-26
 channel ORA_DISK_1: finished piece 1 at 18-DEC-26
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_17/o1_mf_nnndf_PORTES_OUVERTES_jdvxjsfs_.bkp tag=PORTES_OUVERTES comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_18/o1_mf_nnndf_PORTES_OUVERTES_dagsqn91_.bkp tag=PORTES_OUVERTES comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:34
 Finished backup at 18-DEC-26
 
 Starting Control File and SPFILE Autobackup at 18-DEC-26
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_18/o1_mf_s_1229558430_m4fds5t5_.bkp comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_18/o1_mf_s_1229559414_fkle486b_.bkp comment=NONE
 Finished Control File and SPFILE Autobackup at 18-DEC-26
 ```
 
@@ -484,7 +484,7 @@ Pour le point 2, `LIST BACKUP TAG` filtre les jeux par étiquette :
 ```rman
 oracle@srv-ora:~$ rman target /
 
-connected to target database: ORCL (DBID=3673845504)
+connected to target database: ORCL (DBID=1603570525)
 
 RMAN> LIST BACKUP TAG 'PORTES_OUVERTES';
 using target database control file instead of recovery catalog
@@ -496,15 +496,15 @@ BS Key  Type LV Size       Device Type Elapsed Time Completion Time
 ------- ---- -- ---------- ----------- ------------ ---------------
 3       Full    1.66G      DISK        00:00:34     18-DEC-26
         BP Key: 3   Status: AVAILABLE  Compressed: NO  Tag: PORTES_OUVERTES
-        Piece Name: /u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_17/o1_mf_nnndf_PORTES_OUVERTES_jdvxjsfs_.bkp
+        Piece Name: /u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_18/o1_mf_nnndf_PORTES_OUVERTES_dagsqn91_.bkp
   List of Datafiles in backup set 3
   File LV Type Ckp SCN    Ckp Time  Abs Fuz SCN Sparse Name
   ---- -- ---- ---------- --------- ----------- ------ ----
-  1       Full 1000323    17-DEC-26              NO    /u01/app/oracle/oradata/ORCL/system01.dbf
-  2       Full 1000323    17-DEC-26              NO    /u01/app/oracle/oradata/ORCL/sysaux01.dbf
-  3       Full 1000323    17-DEC-26              NO    /u01/app/oracle/oradata/ORCL/undotbs01.dbf
-  4       Full 1000323    17-DEC-26              NO    /u01/app/oracle/oradata/ORCL/users01.dbf
-  5       Full 1000323    17-DEC-26              NO    /u01/app/oracle/oradata/ORCL/refuge01.dbf
+  1       Full 1000677    18-DEC-26              NO    /u01/app/oracle/oradata/ORCL/system01.dbf
+  2       Full 1000677    18-DEC-26              NO    /u01/app/oracle/oradata/ORCL/sysaux01.dbf
+  3       Full 1000677    18-DEC-26              NO    /u01/app/oracle/oradata/ORCL/undotbs01.dbf
+  4       Full 1000677    18-DEC-26              NO    /u01/app/oracle/oradata/ORCL/users01.dbf
+  5       Full 1000677    18-DEC-26              NO    /u01/app/oracle/oradata/ORCL/refuge01.dbf
 ```
 
 Pour le point 3, on demande à RMAN la liste des fichiers qui ont moins de deux sauvegardes :
@@ -512,7 +512,7 @@ Pour le point 3, on demande à RMAN la liste des fichiers qui ont moins de deux 
 ```rman
 oracle@srv-ora:~$ rman target /
 
-connected to target database: ORCL (DBID=3673845504)
+connected to target database: ORCL (DBID=1603570525)
 
 RMAN> REPORT NEED BACKUP REDUNDANCY 2;
 using target database control file instead of recovery catalog
