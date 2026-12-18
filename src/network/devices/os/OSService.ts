@@ -278,7 +278,7 @@ export class OSService {
     }
   }
 
-  private subState(): string {
+  subState(): string {
     if (this.state === 'active') return this.type === 'oneshot' ? 'exited' : 'running';
     if (this.state === 'failed') return 'failed';
     return 'dead';

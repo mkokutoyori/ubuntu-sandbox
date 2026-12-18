@@ -199,6 +199,7 @@ describe('ufw remplace une regle au lieu d\'en empiler une seconde', () => {
     const { srv } = await lab();
     expect(String(await srv.executeCommand('sudo systemctl is-enabled ufw')).trim())
       .toBe('enabled');
-    expect(String(await srv.executeCommand('ps auxww'))).toContain('/lib/ufw/ufw-init');
+    expect(String(await srv.executeCommand('systemctl is-active ufw')).trim()).toBe('active');
+    expect(String(await srv.executeCommand('ps auxww'))).not.toContain('/lib/ufw/ufw-init');
   }, 30000);
 });

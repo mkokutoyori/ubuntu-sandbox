@@ -722,20 +722,27 @@ Brulerie (`linux-server`) :
 aligner les outils 255 sur 249 demande de relire chacun contre sa source 249 ; les deux horloges d'amorcage sont un changement du chemin
 d'amorcage (voir « Amorcage d'une machine posee sur le canevas » plus haut).
 
-### [systemd] le catalogue des unites ne porte ni le `Type=` de jammy ni `RemainAfterExit=`
-Mesure sur un `linux-server` importe (`journalctl -b _PID=1`, `systemctl list-units --state=running`), apres que l'amorcage ecrit les lignes
-des unites qu'il demarre (sonde `probe-linux-boot-journals-units-like-systemd-249.test.ts`) :
+### [systemd] le catalogue des unites ne porte pas le `Type=` de jammy, et ce que `status` d'une unite de timer omet
+Mesure sur un `linux-server` importe (`journalctl -b _PID=1`, `systemctl status`), apres que l'amorcage ecrit les lignes des unites
+qu'il demarre (sonde `probe-linux-boot-journals-units-like-systemd-249.test.ts`) et qu'une unite `oneshot` va au bout de sa commande
+(sonde `probe-systemd-oneshot-runs-to-completion.test.ts`) :
 - **`Type=`** : `cron`, `atd` et `fail2ban` sont declares `forking` dans `LinuxServiceManager`, d'ou une ligne `Starting ...` a l'amorcage ;
   leurs unites de jammy lancent le demon au premier plan (`cron -f`, `atd -f`, `fail2ban-server -xf start`), donc `Type=simple`, actif des le
   fork, sans `Starting`. Les fichiers d'unite des paquets n'ont pas pu etre lus (salsa.debian.org refuse par le proxy) ; le type n'est pas
   change de memoire.
+- **`RemainAfterExit=yes`** des six `oneshot` du catalogue (`networking`, `ufw`, `netfilter-persistent`, `apparmor`, `nfs-kernel-server`,
+  `postgresql`) : il garde l'etat que le simulateur montrait deja (actives apres leur demarrage) et n'est pas lu dans les fichiers des
+  paquets, pour la meme raison.
 - **`ExecStartPre=` / `ExecStartPost=`** ne sont pas modelises (le `mkdir -p /run/fail2ban` de fail2ban, le `sshd -t` de ssh n'est qu'un
   controle enregistre a part).
-- **`RemainAfterExit=`** n'existe pas : les unites `oneshot` (`apparmor`, `networking`, `ufw`, `netfilter-persistent`) sont listees
-  `active running` par `systemctl list-units --state=running`, la ou systemd (`service.c`, `service_enter_running`) les met en
-  `active exited` une fois leur commande terminee, et ne les liste donc pas parmi les unites `running`.
+- **Unite sans `[Install]`** : le service qu'un timer declenche (`systemd-tmpfiles-clean.service`, `apt-daily.service`...) est ecrit sans
+  section `[Install]` ; `systemctl status` le dit `disabled; vendor preset: enabled` la ou systemd dit `static`, et n'ecrit ni
+  `TriggeredBy: ● <timer>` ni ses `Docs:`.
+- **Audit** : une `oneshot` qui retourne a `inactive` n'ecrit que `SERVICE_START` ; `unit_notify` (unit.c) ecrit aussi `SERVICE_STOP`.
+- **`systemctl show`** : `ExecMainPID`, `ExecMainCode`, `ExecMainStatus` sortent vides.
 **Pourquoi ce n'est pas ferme** : il faut les fichiers d'unite de jammy (paquets cron 3.0pl1, at 3.2.5, fail2ban 0.11.2, apparmor,
-ifupdown, ufw, netfilter-persistent) et un etat `exited` dans le modele des unites, lu par `status`, `list-units`, `is-active` et `show`.
+ifupdown, ufw, netfilter-persistent, nfs-kernel-server, postgresql-common) ; `static`, `TriggeredBy:` et l'audit sont l'increment suivant
+du modele des unites.
 
 ### [ssh] ce que sshd 8.9 ecrit encore et que le simulateur n'ecrit pas, ou ecrit autrement
 Les lignes de preauthentification (`Connection closed by authenticating|invalid user`), `ROOT LOGIN REFUSED FROM ... port N` et la cle de
@@ -1379,7 +1386,8 @@ Mesure avec `netcmds-oracle.test.ts` (corpus `unix-sockets.json`, 8 labos : flux
 datagramme seul, fermeture, machine vide, session `nc -U`) : `ss -x`, `netstat -x`, `/proc/net/unix`, `/proc/<pid>/fd`,
 `fuser`, `nc -lU` / `-U` / `-luU` / `-uU` sortent identiques apres normalisation des inodes, sauf :
 - `lsof -U`, `lsof <socket>`, `lsof -p` : `lsof` est un petit gabarit sans les colonnes ni les lignes du vrai (4.95) ;
-  les sept pas lsof de chaque labo sont declares non portes dans `UNPORTED_STEPS`.
+  les pas lsof sont declares non portes dans `UNPORTED_STEPS`, sauf dans `unix-closed` et `unix-none`, ou aucune prise
+  n'est ouverte et ou `lsof -p`, `lsof -U -a -p`, `lsof <socket>` et `lsof -a -U -c nc` sortent deja comme le vrai.
 - `nc -l` AU PREMIER PLAN rend la main aussitot (TCP comme UNIX) au lieu de bloquer jusqu'a la fin de la connexion ;
   `timeout 1 nc -lU p; echo $?` rend donc 0 au lieu de 124. Le corriger ferait attendre tout test qui lance `nc -l`
   sans `&` puis se connecte depuis une autre machine.
@@ -1397,9 +1405,9 @@ datagramme seul, fermeture, machine vide, session `nc -U`) : `ss -x`, `netstat -
 Mesure avec `netcmds-oracle.test.ts` (corpus `umask-bash-5.2.json`, 5 labos, 232 pas, bash 5.2.21 sur Ubuntu 24.04) : le
 builtin (`-S`, `-p`, octal jusqu'a 07777, mode symbolique, erreurs et codes de retour), sa portee (sous-shell, etage de
 tube, `$( )`, `bash -c`, `sudo`), et son effet sur `touch`, `mkdir [-p] [-m]`, les redirections, `mkfifo`, `cp [-p]`,
-`install`, `mktemp` et la prise de `nc -lU` sortent identiques apres normalisation, sauf les onze pas du labo
-`umask-scopes` declares dans `UNPORTED_STEPS`, qui tiennent tous a la couche des builtins de bash et non a `umask` :
-- `builtin umask`, `command -V umask`, `type -a umask`, `help umask`, `enable -n umask`, `which umask`, un `alias umask=…`
+`install`, `mktemp`, la prise de `nc -lU` et `help umask | head -3` sortent identiques apres normalisation, sauf les pas du
+labo `umask-scopes` declares dans `UNPORTED_STEPS`, qui tiennent tous a la couche des builtins de bash et non a `umask` :
+- `builtin umask`, `command -V umask`, `type -a umask`, `enable -n umask`, `which umask`, un `alias umask=…`
   et `/usr/bin/umask` : le simulateur n'a pas de table des builtins (nom, etat active / desactive, aide, resolution
   alias > fonction > builtin > fichier). Chaque commande y est dispatchee sur un `switch` de l'executeur.
 - Re-mesure : un mot de commande vide apres substitution (`` `umask 077` ``, `$(true)`, `$(exit 3)`) et le prefixe `bash: line 1: ` des

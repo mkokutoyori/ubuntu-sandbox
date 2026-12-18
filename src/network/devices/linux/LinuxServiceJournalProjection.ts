@@ -67,7 +67,7 @@ export class LinuxServiceJournalProjection {
   private journalStarted(p: ServiceLifecyclePayload): void {
     if (p.deviceId !== this.deviceId) return;
     this.startJobs.delete(p.name);
-    this.journalJob(p, 'Started %s.');
+    this.journalJob(p, p.type === 'oneshot' ? 'Finished %s.' : 'Started %s.');
   }
 
   private journalTarget(p: ServiceStateChangedPayload): void {

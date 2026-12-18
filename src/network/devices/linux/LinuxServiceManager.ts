@@ -52,6 +52,7 @@ export interface ServiceUnit {
   name: string;
   description: string;
   type: ServiceType;
+  remainAfterExit?: boolean;
   execStart: string;
   execStop?: string;
   execReload?: string;
@@ -89,7 +90,7 @@ export interface ServiceUnit {
   readonly activeSince?: Date;
   timestamps?: UnitTimestamps;
   documentation?: readonly string[];
-  lastExit?: { code?: number; signal?: string };
+  lastExit?: { code?: number; signal?: string; pid?: number };
   failedReason?: string;
   startLimitHit?: boolean;
   autoRestartPending?: boolean;
@@ -234,6 +235,7 @@ interface DefaultUnit {
   name: string;
   description: string;
   type: ServiceType;
+  remainAfterExit?: boolean;
   execStart: string;
   execReload?: string;
   user?: string;
@@ -386,6 +388,7 @@ const BASE_UNITS: DefaultUnit[] = [
     name: 'networking',
     description: 'Raise network interfaces',
     type: 'oneshot',
+    remainAfterExit: true,
     execStart: '/sbin/ifup -a --read-environment',
     after: ['network-pre.target'],
     enabledByDefault: true,
@@ -411,6 +414,7 @@ const BASE_UNITS: DefaultUnit[] = [
     name: 'ufw',
     description: 'Uncomplicated firewall',
     type: 'oneshot',
+    remainAfterExit: true,
     execStart: '/lib/ufw/ufw-init start quiet',
     after: ['local-fs.target'],
     enabledByDefault: true,
@@ -419,6 +423,7 @@ const BASE_UNITS: DefaultUnit[] = [
     name: 'netfilter-persistent',
     description: 'netfilter persistent configuration',
     type: 'oneshot',
+    remainAfterExit: true,
     execStart: '/usr/share/netfilter-persistent/netfilter-persistent start',
     after: ['local-fs.target'],
     enabledByDefault: true,
@@ -427,6 +432,7 @@ const BASE_UNITS: DefaultUnit[] = [
     name: 'apparmor',
     description: 'Load AppArmor profiles',
     type: 'oneshot',
+    remainAfterExit: true,
     execStart: '/lib/apparmor/apparmor.systemd reload',
     enabledByDefault: true,
   },
@@ -536,6 +542,7 @@ const SERVER_UNITS: DefaultUnit[] = [
     name: 'nfs-kernel-server',
     description: 'NFS server and services',
     type: 'oneshot',
+    remainAfterExit: true,
     execStart: '/usr/sbin/rpc.nfsd',
     execReload: '/usr/sbin/exportfs -r',
     user: 'root',
@@ -620,6 +627,7 @@ const SERVER_UNITS: DefaultUnit[] = [
     name: 'postgresql',
     description: 'PostgreSQL RDBMS',
     type: 'oneshot',
+    remainAfterExit: true,
     execStart: '/bin/true',
     user: 'postgres',
     after: ['network.target'],
@@ -1307,7 +1315,7 @@ export class LinuxServiceManager {
   ): void {
     const u = this.units.get(name);
     if (!u) return;
-    u.lastExit = { code: exit.code, signal: exit.signal };
+    u.lastExit = { code: exit.code, signal: exit.signal, pid: u.mainPid };
     u.mainPid = undefined;
     // The single point that records "the main process is gone", whatever
     // killed it — so it is the single place systemd's own cleanup belongs.
@@ -1492,6 +1500,7 @@ export class LinuxServiceManager {
         description: parsed.description ?? name,
         documentation: parsed.documentation,
         type: parsed.type ?? 'simple',
+        remainAfterExit: parsed.remainAfterExit ?? false,
         execStart: parsed.execStart ?? '/bin/true',
         execStop: parsed.execStop,
         execReload: parsed.execReload,
@@ -1525,6 +1534,7 @@ export class LinuxServiceManager {
         state: previous?.state ?? 'inactive',
         enabled: this.computeEnabledState(name),
         mainPid: previous?.mainPid,
+        lastExit: previous?.lastExit,
         timestamps: previous?.timestamps,
       });
       // Stamp the daemon's well-known listening sockets onto the unit so the
@@ -1670,6 +1680,7 @@ export class LinuxServiceManager {
       environ: serviceEnviron(u.name),
     });
     u.mainPid = proc.pid;
+    if (u.type === 'oneshot') return this.completeOneshot(u, prev);
     u.state = 'active';
     this.writeRuntimeArtifacts(u);
     this.emitStateChanged(u.name, prev, 'active');
@@ -1677,6 +1688,22 @@ export class LinuxServiceManager {
     // plafond mémoire et le tue. L'ordre compte : sur un vrai système le
     // processus EXISTE avant d'être tué, ce n'est pas un démarrage refusé.
     this.oomKillIfOverMemoryMax(u, profile.rss);
+    return { ok: true };
+  }
+
+  private completeOneshot(u: LinuxService, prev: ServiceState): OperationResult {
+    const pid = u.mainPid;
+    if (pid !== undefined) this.processMgr.exit(pid, 0);
+    if (u.remainAfterExit) {
+      u.lastExit = { code: 0, pid };
+      u.mainPid = undefined;
+      u.state = 'active';
+      this.emitStateChanged(u.name, prev, 'active');
+      return { ok: true };
+    }
+    this.noteMainExited(u.name, { code: 0 });
+    u.state = 'inactive';
+    this.emitStateChanged(u.name, 'activating', 'inactive');
     return { ok: true };
   }
 
@@ -1964,6 +1991,7 @@ function renderUnitFile(u: DefaultUnit): string {
   lines.push('');
   lines.push('[Service]');
   lines.push(`Type=${u.type}`);
+  if (u.remainAfterExit) lines.push('RemainAfterExit=yes');
   lines.push(`ExecStart=${u.execStart}`);
   // Only the units Debian really gives the directive to. systemd is told
   // where the pid lives when it cannot follow the fork itself; a
@@ -1991,6 +2019,7 @@ interface ParsedUnit {
   description?: string;
   documentation?: string[];
   type?: ServiceType;
+  remainAfterExit?: boolean;
   execStart?: string;
   execStop?: string;
   execReload?: string;
@@ -2040,6 +2069,7 @@ export function parseUnitFile(content: string): ParsedUnit {
       else if (key === 'StartLimitIntervalSec') out.startLimitIntervalSec = parseFloat(val);
     } else if (section === 'Service') {
       if (key === 'Type') out.type = val as ServiceType;
+      else if (key === 'RemainAfterExit') out.remainAfterExit = /^(yes|true|1|on)$/i.test(val);
       else if (key === 'ExecStart') out.execStart = val;
       else if (key === 'ExecStop') out.execStop = val;
       else if (key === 'ExecReload') out.execReload = val;
