@@ -740,6 +740,7 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
   const operands = args.slice(1).filter((a) => !a.startsWith('-'));
   const withNow = args.slice(1).some((a) => a === '--now');
   const unit = resolveUnitAlias((operands[0] || '').replace(/\.service$/, ''));
+  const units = operands.map((operand) => resolveUnitAlias(operand.replace(/\.service$/, '')));
 
   if (!sub) {
     return {
@@ -768,13 +769,20 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
           exitCode: 0,
         };
       }
-      const u = sm.status(unit);
-      if (!u) return { output: `Unit ${fullUnitName(unit)} could not be found.`, exitCode: 4 };
-      const exit = u.timestamps?.inactiveExitUsec;
-      const notBefore = exit === undefined ? undefined : { realtimeUsec: exit, journalMark: u.timestamps?.inactiveExitJournalMark };
-      const journal = unitJournal?.(fullUnitName(u.name), notBefore) ?? '';
-      const status = renderUnitStatus(u, color, { zone: sm.zone(), nowUsec: sm.nowUsec() });
-      return { output: journal === '' ? status : `${status}\n${journal.replace(/\n$/, '')}`, exitCode: u.state === 'active' ? 0 : 3 };
+      const shown: string[] = [];
+      const missing: string[] = [];
+      let inactive = false;
+      for (const each of units) {
+        const u = sm.status(each);
+        if (!u) { missing.push(`Unit ${fullUnitName(each)} could not be found.`); continue; }
+        const exit = u.timestamps?.inactiveExitUsec;
+        const notBefore = exit === undefined ? undefined : { realtimeUsec: exit, journalMark: u.timestamps?.inactiveExitJournalMark };
+        const journal = unitJournal?.(fullUnitName(u.name), notBefore) ?? '';
+        const status = renderUnitStatus(u, color, { zone: sm.zone(), nowUsec: sm.nowUsec() });
+        shown.push(journal === '' ? status : `${status}\n${journal.replace(/\n$/, '')}`);
+        if (u.state !== 'active') inactive = true;
+      }
+      return { output: [shown.join('\n\n'), ...missing].filter((part) => part !== '').join('\n'), exitCode: missing.length > 0 ? 4 : inactive ? 3 : 0 };
     }
 
     case 'start':
@@ -783,16 +791,16 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
     case 'reload': {
       if (!unit) return { output: 'Too few arguments.', exitCode: 1 };
       const fn = sub === 'start' ? sm.start : sub === 'stop' ? sm.stop : sub === 'restart' ? sm.restart : sm.reload;
-      const result = fn.call(sm, unit);
-      if (!result.ok) {
-        return {
-          output: result.verbatim && result.error
+      const failures: string[] = [];
+      for (const each of units) {
+        const result = fn.call(sm, each);
+        if (!result.ok) {
+          failures.push(result.verbatim && result.error
             ? result.error
-            : `Failed to ${sub} ${fullUnitName(unit)}: ${result.error ?? 'unknown error'}`,
-          exitCode: 1,
-        };
+            : `Failed to ${sub} ${fullUnitName(each)}: ${result.error ?? 'unknown error'}`);
+        }
       }
-      return { output: '', exitCode: 0 };
+      return failures.length === 0 ? { output: '', exitCode: 0 } : { output: failures.join('\n'), exitCode: 1 };
     }
 
     case 'kill': {
@@ -831,19 +839,27 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
     case 'disable': {
       if (!unit) return { output: 'Too few arguments.', exitCode: 1 };
       const fn = sub === 'enable' ? sm.enable : sm.disable;
-      const result = fn.call(sm, unit);
-      if (!result.ok) {
-        return { output: `Failed to ${sub} unit: ${result.error ?? 'unknown error'}`, exitCode: 1 };
+      const unknown = units.find((each) => sm.status(each) === undefined);
+      const ordered = unknown === undefined ? units : [unknown, ...units.filter((each) => each !== unknown)];
+      const changes: string[] = [];
+      for (const each of ordered) {
+        const result = fn.call(sm, each);
+        if (!result.ok) {
+          return { output: `Failed to ${sub} unit: ${result.error ?? 'unknown error'}`, exitCode: 1 };
+        }
+        changes.push(...(result.changes ?? []).map(describeUnitFileChange));
       }
       // `--now` enchaîne l'action correspondante — c'est la forme la plus
       // courante pour poser un timer (`enable --now mon.timer`).
       if (withNow) {
-        const act = sub === 'enable' ? sm.start(unit) : sm.stop(unit);
-        if (!act.ok) {
-          return { output: `Failed to ${sub === 'enable' ? 'start' : 'stop'} ${unit}: ${act.error ?? 'unknown error'}`, exitCode: 1 };
+        for (const each of units) {
+          const act = sub === 'enable' ? sm.start(each) : sm.stop(each);
+          if (!act.ok) {
+            return { output: [...changes, `Failed to ${sub === 'enable' ? 'start' : 'stop'} ${each}: ${act.error ?? 'unknown error'}`].join('\n'), exitCode: 1 };
+          }
         }
       }
-      return { output: (result.changes ?? []).map(describeUnitFileChange).join('\n'), exitCode: 0 };
+      return { output: changes.join('\n'), exitCode: 0 };
     }
 
     case 'is-active':

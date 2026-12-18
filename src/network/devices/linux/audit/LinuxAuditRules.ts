@@ -76,6 +76,35 @@ const DEFAULT_ACTOR: AuditActorContext = {
 
 const AUDIT_DEVICE = 0xfd00;
 
+export const AUDIT_PACKAGE_FILES: readonly string[] = [
+  '/etc/audit/plugins.d/syslog.conf', '/etc/audit/plugins.d/af_unix.conf',
+  AUDIT_PATHS.config, '/etc/audit/rules.d/audit.rules', AUDIT_PATHS.rules,
+];
+
+export function provisionAuditPackageFiles(vfs: VirtualFileSystem): void {
+  vfs.mkdirp('/etc/audit', 0o750, 0, 0);
+  vfs.mkdirp('/etc/audit/rules.d', 0o750, 0, 0);
+  vfs.mkdirp('/etc/audit/plugins.d', 0o750, 0, 0);
+  if (!vfs.exists('/etc/audit/plugins.d/syslog.conf')) {
+    vfs.writeFile('/etc/audit/plugins.d/syslog.conf', SHIPPED_AUDISP_SYSLOG_CONF, 0, 0, 0o137);
+  }
+  if (!vfs.exists('/etc/audit/plugins.d/af_unix.conf')) {
+    vfs.writeFile('/etc/audit/plugins.d/af_unix.conf', SHIPPED_AUDISP_AF_UNIX_CONF, 0, 0, 0o137);
+  }
+  for (const program of ['audisp-syslog', 'audisp-af_unix']) {
+    if (!vfs.exists(`/usr/sbin/${program}`)) vfs.createFileAt(`/usr/sbin/${program}`, SHIPPED_STUB_CONTENT, 0o755, 0, 0);
+  }
+  if (!vfs.exists(AUDIT_PATHS.config)) {
+    vfs.writeFile(AUDIT_PATHS.config, SHIPPED_AUDITD_CONF, 0, 0, 0o137);
+  }
+  if (!vfs.exists('/etc/audit/rules.d/audit.rules')) {
+    vfs.writeFile('/etc/audit/rules.d/audit.rules', DEFAULT_RULES_D, 0, 0, 0o037);
+  }
+  if (!vfs.exists(AUDIT_PATHS.rules)) {
+    vfs.writeFile(AUDIT_PATHS.rules, compileRules([DEFAULT_RULES_D]), 0, 0, 0o037);
+  }
+}
+
 export class LinuxAuditRules {
   readonly kernel: AuditKernelState;
   private readonly watchedInodes = new Map<RuleData, number>();
@@ -88,27 +117,7 @@ export class LinuxAuditRules {
     private readonly auditLog: LinuxAuditLog,
     private readonly vfs: VirtualFileSystem,
   ) {
-    this.vfs.mkdirp('/etc/audit', 0o750, 0, 0);
-    this.vfs.mkdirp('/etc/audit/rules.d', 0o750, 0, 0);
-    this.vfs.mkdirp('/etc/audit/plugins.d', 0o750, 0, 0);
-    if (!this.vfs.exists('/etc/audit/plugins.d/syslog.conf')) {
-      this.vfs.writeFile('/etc/audit/plugins.d/syslog.conf', SHIPPED_AUDISP_SYSLOG_CONF, 0, 0, 0o137);
-    }
-    if (!this.vfs.exists('/etc/audit/plugins.d/af_unix.conf')) {
-      this.vfs.writeFile('/etc/audit/plugins.d/af_unix.conf', SHIPPED_AUDISP_AF_UNIX_CONF, 0, 0, 0o137);
-    }
-    for (const program of ['audisp-syslog', 'audisp-af_unix']) {
-      if (!this.vfs.exists(`/usr/sbin/${program}`)) this.vfs.createFileAt(`/usr/sbin/${program}`, SHIPPED_STUB_CONTENT, 0o755, 0, 0);
-    }
-    if (!this.vfs.exists(AUDIT_PATHS.config)) {
-      this.vfs.writeFile(AUDIT_PATHS.config, SHIPPED_AUDITD_CONF, 0, 0, 0o137);
-    }
-    if (!this.vfs.exists('/etc/audit/rules.d/audit.rules')) {
-      this.vfs.writeFile('/etc/audit/rules.d/audit.rules', DEFAULT_RULES_D, 0, 0, 0o037);
-    }
-    if (!this.vfs.exists(AUDIT_PATHS.rules)) {
-      this.vfs.writeFile(AUDIT_PATHS.rules, compileRules([DEFAULT_RULES_D]), 0, 0, 0o037);
-    }
+    provisionAuditPackageFiles(this.vfs);
     this.kernel = new AuditKernelState({ pathExists: (path) => this.vfs.exists(path) });
     this.kernel.observer = {
       ruleChanged: (op, rule, ok) => this.onRuleChanged(op, rule, ok),
