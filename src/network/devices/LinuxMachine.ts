@@ -325,6 +325,7 @@ import { CA_BUNDLE_PATH, caBundlePem } from '@/network/pki/caBundle';
 import { Charon, type CharonHost } from './linux/ipsec/Charon';
 import { jobFailedMessage } from './linux/systemd/DependencyGraph';
 import type { DaemonLogSeverity } from '../ntp/ChronySelection';
+import { sudoRunCommand } from './linux/iam/SudoCommandLine';
 
 /**
  * Minimal sshd-style glob matcher: `*` matches any sequence including
@@ -4898,10 +4899,7 @@ export abstract class LinuxMachine extends EndHost
     const names = new Set<string>();
     for (const segment of line.split(/\|\||&&|[|;&\n]/)) {
       let words = segment.trim().split(/\s+/).filter((word) => word !== '');
-      if (words[0] === 'sudo') {
-        words = words.slice(1);
-        while (words[0]?.startsWith('-')) words = words.slice(words[0] === '-u' || words[0] === '-g' ? 2 : 1);
-      }
+      if (words[0] === 'sudo') words = sudoRunCommand(words.slice(1));
       if (words.length === 0) continue;
       for (const name of hostOperandsOf(words[0], words.slice(1).map((word) => word.replace(/^['"]|['"]$/g, '')))) {
         if (name !== '' && IPAddress.tryParse(name) === null) names.add(name);

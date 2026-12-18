@@ -21,6 +21,7 @@ import type {
   InteractionStep,
 } from '@/shell/interaction/CommandInteraction';
 import { tokenize } from '../LinuxShellParser';
+import { parseSudoCommandLine, type SudoInvocation } from '../iam/SudoCommandLine';
 import { parseAdduserArgs } from '../iam/adduserOptions';
 import { buildOpensslInteractionPlan } from './OpensslInteraction';
 import type { PamDialogue } from '../pam/PamDialogue';
@@ -217,19 +218,37 @@ function userCreationTail(
 
 // ─── Per-command planners ───────────────────────────────────────────
 
+const PLANNER_COLUMNS = 80;
+
+function sudoInvocationOf(words: readonly string[]): SudoInvocation | null {
+  const parsed = parseSudoCommandLine(words, PLANNER_COLUMNS);
+  return parsed.ok ? parsed.invocation : null;
+}
+
+function sudoAsksForPassword(invocation: SudoInvocation | null): boolean {
+  if (invocation === null) return false;
+  if (invocation.mode !== 'run' && invocation.mode !== 'validate') return false;
+  return !invocation.flags.has('implied-shell') && !invocation.flags.has('non-interactive') && !invocation.settings.stdinPassword;
+}
+
 function sudoPlan(
   device: LinuxPlannerDevice,
-  parts: string[],
   fullCommand: string,
   currentUser: string,
 ): CommandInteractionPlan | null {
   if (!device.canSudo()) return null;
 
-  const subParts = parts.slice(1);
-  const subCmd = subParts[0];
-  if (!subCmd || subCmd === '-l') return null;
+  const words = tokenize(fullCommand).slice(1);
+  const invocation = sudoInvocationOf(words);
+  if (invocation === null || (invocation.mode !== 'run' && invocation.mode !== 'validate')) return null;
+  if (invocation.flags.has('implied-shell')) return null;
 
   const sudoStep = sudoPasswordStep(device, currentUser, fullCommand);
+  if (invocation.mode !== 'run' || invocation.settings.runasUser !== null || invocation.flags.has('shell')) {
+    return { steps: [sudoStep, executeCommandStep(fullCommand)] };
+  }
+  const subParts = invocation.command;
+  const subCmd = subParts[0];
 
   // sudo passwd with flags (e.g. -l, -u, -S) → authenticate, run as-is.
   if (subCmd === 'passwd' && subParts.length >= 2 && subParts[1].startsWith('-')) {
@@ -253,7 +272,7 @@ function sudoPlan(
 
   // sudo adduser <user>
   if (subCmd === 'adduser') {
-    const req = parseAdduserArgs(tokenize(fullCommand).slice(2));
+    const req = parseAdduserArgs(subParts.slice(1));
     const interactive = req.mode === 'create-user'
       && !!req.name
       && !req.system
@@ -324,8 +343,6 @@ function rootAdduserPlan(
   };
 }
 
-const SUDO_NEVER_PROMPTS = /^-[a-zA-Z]*[nSkKVh]|^--(non-interactive|stdin|reset-timestamp|remove-timestamp|version|help)$/;
-
 function pipelinedSudoPlan(
   device: LinuxPlannerDevice,
   fullCommand: string,
@@ -336,7 +353,7 @@ function pipelinedSudoPlan(
   const segments = unquoted.split(/\|\||&&|[|;&]/).map((segment) => segment.trim());
   const asksForPassword = segments.some((segment) => {
     const words = segment.split(/\s+/);
-    return words[0] === 'sudo' && !words.slice(1).some((word) => SUDO_NEVER_PROMPTS.test(word));
+    return words[0] === 'sudo' && sudoAsksForPassword(sudoInvocationOf(words.slice(1)));
   });
   if (!asksForPassword) return null;
   return { steps: [sudoPasswordStep(device, currentUser, fullCommand), executeCommandStep(fullCommand)] };
@@ -357,16 +374,15 @@ export function buildLinuxInteractionPlan(
   // challenge; strip the prefix and recurse so the bare command's flow
   // fires. Skipped for `sudo -u <user>` (identity swap handled elsewhere).
   if (parts[0] === 'sudo' && isRoot) {
-    let i = 1;
-    while (i < parts.length && /^-[nSEkbiHvP]+$/.test(parts[i])) i++;
-    if (i < parts.length && parts[i] === '-u') return null;
-    const rest = parts.slice(i).join(' ');
+    const invocation = sudoInvocationOf(parts.slice(1));
+    if (invocation === null || invocation.mode !== 'run' || invocation.settings.runasUser !== null) return null;
+    const rest = invocation.command.join(' ');
     if (!rest) return null;
     return buildLinuxInteractionPlan(rest, ctx, device);
   }
 
   if (parts[0] === 'sudo' && !isRoot) {
-    return sudoPlan(device, parts, trimmed, ctx.currentUser);
+    return sudoPlan(device, trimmed, ctx.currentUser);
   }
 
   if (parts[0] !== 'sudo' && !isRoot) {
