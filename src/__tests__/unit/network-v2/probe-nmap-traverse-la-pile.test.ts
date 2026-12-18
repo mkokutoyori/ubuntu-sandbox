@@ -185,9 +185,9 @@ describe('la detection de version LIT la banniere sur une vraie connexion', () =
     // Ce que le serveur a REELLEMENT annonce, lu dans la capture, doit se
     // retrouver dans ce que `nmap` rapporte : sans ce lien, une table de
     // services indexee par numero de port donnerait la meme sortie.
-    const annonce = /SSH-[\d.]+-(\S+)/.exec(capture);
+    const annonce = /SSH-[\d.]+-OpenSSH_(\S+) Ubuntu-(\S+)/.exec(capture);
     expect(annonce).not.toBeNull();
-    expect(sortie).toContain(annonce![1]);
+    expect(sortie).toContain(`OpenSSH ${annonce![1]} Ubuntu ${annonce![2]}`);
   });
 
   it('un port ouvert par AUCUN service ne recoit pas de version inventee', async () => {
