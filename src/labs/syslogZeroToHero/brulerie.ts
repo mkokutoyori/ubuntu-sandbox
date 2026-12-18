@@ -5,7 +5,7 @@ import { useNetworkStore } from '@/store/networkStore';
 import { LabWorkbench } from '../LabWorkbench';
 import { configureLinuxAddressing, configureWindowsAddressing, staticAddressing } from '../hostAddressing';
 import { publishWebSite } from '../ecommerceLumiere/services';
-import { BRULERIE, DOMAIN } from './plan';
+import { BRULERIE, DOMAIN, WEBMASTER } from './plan';
 
 export interface BrulerieLab {
   readonly bench: LabWorkbench;
@@ -66,5 +66,8 @@ export async function buildBrulerie(): Promise<BrulerieLab> {
   await configureWindowsAddressing(bench, compta, host(o.compta, o.prefix, r.offices, 'PC-COMPTA'));
   await configureWindowsAddressing(bench, files, host(s.files, s.prefix, r.servers, 'SRV-FICHIERS'));
   await publishWebSite(bench, web, 'Brulerie Mirabelle - la boutique en ligne');
+  await bench.shell(web,
+    `sudo useradd -m -s /bin/bash -c '${WEBMASTER.fullName}' ${WEBMASTER.login}`,
+    `echo '${WEBMASTER.login}:${WEBMASTER.password}' | sudo chpasswd`);
   return { bench, devices };
 }

@@ -9,6 +9,7 @@
   "chapters": [
     "rendu/00-avant-propos.md",
     "rendu/01-a-quoi-servent-les-journaux.md",
-    "rendu/02-le-laboratoire.md"
+    "rendu/02-le-laboratoire.md",
+    "rendu/03-les-journaux-de-linux.md"
   ]
 }

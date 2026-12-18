@@ -1,5 +1,5 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
-import { BRULERIE } from './plan';
+import { BRULERIE, WEBMASTER } from './plan';
 import { ios, linux, powershell } from './steps/builders';
 
 const RECEIVED = /2 packets transmitted, 2 received, 0% packet loss/;
@@ -17,6 +17,7 @@ const departure = (lab: string): readonly TutorialStep[] => health(lab, [
   powershell('serveur-fichiers', 'SRV-FICHIERS', 'Test-Connection srv-web -Count 2', [/Success/], { forbids: [/TimedOut|DestinationHostUnreachable/] }),
   linux('boutique', 'PC-ADMIN', 'curl -s -m 5 http://srv-web', [/Brulerie Mirabelle - la boutique en ligne/]),
   linux('journalisation-locale', 'SRV-LOGS', 'systemctl is-active rsyslog systemd-journald', [/^active\nactive$/m]),
+  linux('compte-de-la-boutique', 'SRV-WEB', `getent passwd ${WEBMASTER.login}`, [new RegExp(`^${WEBMASTER.login}:x:\\d+:\\d+:${WEBMASTER.fullName}:/home/${WEBMASTER.login}:/bin/bash$`, 'm')]),
   linux('demarrage-propre', 'SRV-WEB', 'grep -c "" /var/log/syslog\ngrep -c " SRV-WEB \\|Stopping\\|Stopped" /var/log/syslog', [/^[1-9]\d*\n0$/m]),
 ]);
 

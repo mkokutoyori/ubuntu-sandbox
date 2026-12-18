@@ -8,6 +8,8 @@ export const BRULERIE = {
   servers: { prefix: 24, switch: '192.168.50.2', logs: '192.168.50.10', web: '192.168.50.20', files: '192.168.50.30' },
 } as const;
 
+export const WEBMASTER = { login: 'margot', fullName: 'Margot Lefort', password: 'Arabica-Moka-1904' } as const;
+
 export const BRULERIE_DEVICES = [
   'R-MIRABELLE', 'SW-BUREAU', 'SW-SERVEURS', 'PC-ADMIN', 'PC-COMPTA', 'SRV-LOGS', 'SRV-WEB', 'SRV-FICHIERS',
 ] as const;
