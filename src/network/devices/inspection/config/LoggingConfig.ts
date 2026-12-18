@@ -554,20 +554,20 @@ export class LoggingConfig {
     this.heldUntilBoot ??= [];
   }
 
-  completeBoot(configuredFromMemory: boolean): void {
+  completeBoot(configuredFromMemory: boolean, softwareBanner: readonly string[]): void {
     const held = this.heldUntilBoot ?? [];
     this.heldUntilBoot = null;
     if (configuredFromMemory) {
       this.append('notifications', 'sys', 'Configured from memory by console', true, 'CONFIG_I');
     }
-    this.noteRestart();
+    this.noteRestart(softwareBanner);
     for (const entry of held) this.append(...entry);
   }
 
-  noteRestart(): void {
+  private noteRestart(softwareBanner: readonly string[]): void {
     const fenetre = this.enRedemarrage;
     this.enRedemarrage = false;
-    this.append('notifications', 'sys', 'System restarted --', true, 'RESTART');
+    this.append('notifications', 'sys', ['System restarted --', ...softwareBanner].join('\n'), true, 'RESTART');
     this.enRedemarrage = fenetre;
   }
 
@@ -948,6 +948,7 @@ export class LoggingConfig {
     const passeMd = (d: LoggingDestination): boolean =>
       this.destinationAllows(d, severity, tag, mnem, text, ts);
     const wantsMonitor = this.monitorEnabled
+      && this.monitorListeners.size > 0
       && this.SEVERITY_ORDER[severity] <= this.SEVERITY_ORDER[this.monitorSeverity]
       && passeMd('monitor');
     const wantsConsole = this.consoleEnabled
@@ -1977,7 +1978,7 @@ export class LoggingConfig {
       if (!actif) return [`    ${etiquette} disabled`];
       return [
         `    ${etiquette} level ${sev}, ${compte} messages logged, xml disabled,`,
-        '                     filtering disabled',
+        `${' '.repeat(`    ${nom} logging: `.length)}filtering disabled`,
       ];
     };
     const lines = [
@@ -1995,29 +1996,23 @@ export class LoggingConfig {
         ? `    Persistent logging: enabled, url ${this.persistent.url}, `
           + `size ${this.persistent.size}, filesize ${this.persistent.filesize}`
         : '    Persistent logging: disabled',
-      `    Timestamp logging: ${this.horodatageResume()}`,
-      `    Sequence numbers: ${this.sequenceNumbers ? 'enabled' : 'disabled'}`,
-      `    Facility: ${this.facility}`,
+      '',
+      'No active filter modules.',
+      '',
+      `    Trap logging: level ${this.trapSeverity}, ${this.logged.trap} message lines logged`,
     ];
-    if (this.originId) {
-      lines.push(`    Origin ID: ${this.originId.mode}${this.originId.text ? ` ${this.originId.text}` : ''}`);
+    for (const h of this.hostConfigs) {
+      lines.push(
+        `        Logging to ${h.ip}  (${h.transport} port ${h.port}, audit disabled,`,
+        '              link up),',
+        `              ${h.logged} message lines logged,`,
+        '              0 message lines rate-limited,',
+        `              ${h.droppedByMd} message lines dropped-by-MD,`,
+        '              xml disabled, sequence number disabled',
+        '              filtering disabled',
+      );
     }
-    if (this.sourceInterface) {
-      lines.push(`    Source interface: ${this.sourceInterface}`);
-    }
-    lines.push('');
-    lines.push(`    Trap logging: level ${this.trapSeverity}, ${this.logged.trap} message lines logged`);
-    if (this.hostConfigs.length) {
-      for (const h of this.hostConfigs) {
-        lines.push(`        Logging to ${h.ip}  (${h.transport} port ${h.port}, audit disabled,`);
-        lines.push('              link up),');
-        lines.push(`              ${h.logged} message lines logged, 0 message lines rate-limited,`);
-        lines.push(`              ${h.droppedByMd} message lines dropped-by-MD, xml disabled,`);
-        lines.push(`              sequence number ${this.sequenceNumbers ? 'enabled' : 'disabled'}`);
-      }
-    } else {
-      lines.push('        No active syslog hosts');
-    }
+    lines.push('        Logging Source-Interface:       VRF Name:');
     if (this.buffered) {
       // La taille du tampon ne figure QUE sur cette ligne — c'est là
       // qu'IOS la met, et la taire quand le tampon est vide reviendrait
@@ -2056,13 +2051,14 @@ export class LoggingConfig {
     const actifs = [...this.discriminators.values()].filter(m => attaches.has(m.name));
     const inactifs = [...this.discriminators.values()].filter(m => !attaches.has(m.name));
     const lignes: string[] = [];
-    if (actifs.length === 0) lignes.push('No Active Message Discriminator.', '');
+    if (actifs.length === 0) lignes.push('No Active Message Discriminator.', '', '', '');
     else {
       lignes.push('Active Message Discriminator:');
       for (const m of actifs) lignes.push(...decrire(m));
       lignes.push('');
     }
-    if (inactifs.length > 0) {
+    if (inactifs.length === 0) lignes.push('No Inactive Message Discriminator.', '', '');
+    else {
       lignes.push('Inactive Message Discriminator:');
       for (const m of inactifs) lignes.push(...decrire(m));
       lignes.push('');
@@ -2204,22 +2200,6 @@ export class LoggingConfig {
       mots.push('msec');
     }
     return mots.join(' ');
-  }
-
-  private horodatageResume(): string {
-    const actifs = (['debug', 'log'] as const).filter(c => this.horodatage[c].enabled);
-    if (actifs.length === 0) return 'disabled';
-    return actifs.map(c => {
-      const s = this.horodatage[c];
-      const options = [
-        s.format,
-        ...(s.msec ? ['msec'] : []),
-        ...(s.localtime ? ['localtime'] : []),
-        ...(s.showTimezone ? ['show-timezone'] : []),
-        ...(s.year ? ['year'] : []),
-      ];
-      return `${c} ${options.join(' ')}`;
-    }).join(', ');
   }
 
   /**

@@ -8,7 +8,7 @@
  */
 
 import { ciscoSshIdentification } from '@/network/protocols/ssh/serverIdentification';
-import { C2900_SOFTWARE, ciscoSoftwareDescriptor, type CiscoSoftwareIdentity } from './shells/cisco/CiscoPlatform';
+import { C2900_SOFTWARE, ciscoSoftwareBanner, type CiscoSoftwareIdentity } from './shells/cisco/CiscoPlatform';
 import { effectiveIosSshAlgorithms, iosSshClientProfile, iosSshTransportPolicy } from './router/security/CiscoSshAlgorithms';
 import type { SshClientProfile } from '../protocols/ssh/SshClientProfile';
 import type { SshHostKey, SshKeyAlgorithm } from '../protocols/ssh/SshHostKey';
@@ -682,9 +682,7 @@ export class CiscoRouter extends Router {
       'System Bootstrap, Version 15.0(1r)M15, RELEASE SOFTWARE (fc1)',
       'Copyright (c) 2003-2025 by cisco Systems, Inc.',
       '',
-      ciscoSoftwareDescriptor(C2900_SOFTWARE, 'RELEASE SOFTWARE (fc1)'),
-      'Technical Support: http://www.cisco.com/techsupport',
-      `Copyright (c) 1986-2025 by Cisco Systems, Inc.`,
+      ...ciscoSoftwareBanner(C2900_SOFTWARE),
       '',
       `${this.hostname} uptime is ${formatIosUptime(this.getUptimeMs())}`,
       'System returned to ROM by power-on',

@@ -86,7 +86,7 @@ describe('Partie 2 — les trois lignes indispensables', () => {
     const out = String(await r.executeCommand('show logging'));
     expect(out).toContain('Trap logging: level informational');
     expect(out).toContain('Logging to 192.168.1.100');
-    expect(out).toContain('Facility: local7');
+    expect(String(await r.executeCommand('show running-config'))).not.toContain('logging facility');
   });
 
   /**

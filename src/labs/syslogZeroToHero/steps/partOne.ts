@@ -6,6 +6,8 @@ const { router: r, offices: o, servers: s } = BRULERIE;
 const dotted = (address: string): string => address.replace(/\./g, '\\.');
 const SYSLOG_STAMP = '\\w{3} [ \\d]\\d \\d\\d:\\d\\d:\\d\\d';
 const syslogLine = (rest: string): RegExp => new RegExp(`^${SYSLOG_STAMP} srv-web ${rest}$`, 'm');
+const IOS_STAMP = '\\*\\w{3} [ \\d]\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3}';
+const iosLine = (rest: string): RegExp => new RegExp(`^${IOS_STAMP}: ${rest.replace(/[.()]/g, '\\$&')}$`, 'm');
 
 export const PART_ONE_STEPS: readonly TutorialStep[] = [
   linux('avant-propos-invite', 'SRV-LOGS', 'hostname', [/^srv-logs$/m]),
@@ -25,7 +27,9 @@ export const PART_ONE_STEPS: readonly TutorialStep[] = [
   linux('ch02-boutique', 'PC-ADMIN', 'curl -s http://srv-web', [/<h1>Brulerie Mirabelle - la boutique en ligne<\/h1>/]),
 
   linux('ch03-var-log', 'SRV-WEB', 'ls /var/log', [/\bauth\.log\b/, /\bkern\.log\b/, /\bsyslog\b/, /journal/, /nginx/]),
-  linux('ch03-anatomie', 'SRV-WEB', 'tail -n 3 /var/log/syslog', [syslogLine('systemd\\[1\\]: Reached target Multi-User System\\.')]),
+  linux('ch03-anatomie', 'SRV-WEB', 'tail -n 3 /var/log/syslog', [syslogLine('systemd\\[1\\]: Reached target Multi-User System\\.')], {
+    capture: { BOOTSTAMP: new RegExp(`^(${SYSLOG_STAMP}) srv-web systemd\\[1\\]: Reached target Multi-User System\\.$`, 'm') },
+  }),
   linux('ch03-logger', 'SRV-WEB', 'logger "Livraison de cafe vert prevue jeudi"\ntail -n 1 /var/log/syslog', [syslogLine('root: Livraison de cafe vert prevue jeudi')]),
   linux('ch03-logger-tag', 'SRV-WEB', 'logger -t brulerie "Torrefaction du lot 42 terminee"\ntail -n 1 /var/log/syslog', [syslogLine('brulerie: Torrefaction du lot 42 terminee')]),
   linux('ch03-rsyslog', 'SRV-WEB', 'systemctl status rsyslog', [/Active: \S*active \(running\)/, /\/usr\/sbin\/rsyslogd -n -iNONE/, /imuxsock: Acquired UNIX socket/]),
@@ -53,4 +57,45 @@ export const PART_ONE_STEPS: readonly TutorialStep[] = [
   ]),
   linux('ch03-disk-usage', 'SRV-WEB', 'journalctl --disk-usage', [/^Archived and active journals take up [\d.]+[BKMG] in the file system\.$/m]),
   linux('ch03-nginx', 'SRV-WEB', 'cat /var/log/nginx/access.log', [new RegExp(`^${dotted(o.admin)} - - \\[[^\\]]+\\] "GET / HTTP/1\\.1" 200 \\d+ "-" "curl/[\\d.]+"$`, 'm')]),
+
+  ios('ch04-show-logging', 'R-MIRABELLE', 'enable\nshow logging', [
+    /^Syslog logging: enabled /m, /^ {4}Console logging: level debugging, \d+ messages logged/m, /^ {4}Buffer logging: {2}level debugging, \d+ messages logged/m,
+    /^ {4}Trap logging: level informational, \d+ message lines logged$/m, /^Log Buffer \(4096 bytes\):$/m,
+    new RegExp(`^${IOS_STAMP}: %SYS-5-RESTART: System restarted --\\nCisco IOS Software, C2900 Software \\(C2900-UNIVERSALK9-M\\), Version 15\\.7\\(3\\)M5, RELEASE SOFTWARE \\(fc1\\)$`, 'm'),
+    new RegExp(`^${IOS_STAMP}: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up$`, 'm'),
+    /^Copyright \(c\) 1986-2025 by Cisco Systems, Inc\.$/m,
+  ], { advanceMs: 60_000, keepBanner: true }),
+  ios('ch04-coupure', 'SW-SERVEURS', 'enable\nconfigure terminal\ninterface FastEthernet0/4\nshutdown\nno shutdown\nend', [
+    iosLine('%LINK-5-CHANGED: Interface FastEthernet0/4, changed state to administratively down'),
+    iosLine('%LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/4, changed state to down'),
+    iosLine('%LINK-3-UPDOWN: Interface FastEthernet0/4, changed state to up'),
+    iosLine('%SYS-5-CONFIG_I: Configured from console by console'),
+  ], { advanceMs: 60_000, capture: { CHANGEDAT: /^\*(\w{3} [ \d]\d \d\d:\d\d:\d\d\.\d{3}): %LINK-5-CHANGED/m } }),
+  ios('ch04-relire', 'SW-SERVEURS', 'show logging | include FastEthernet0/4', [
+    iosLine('%LINK-5-CHANGED: Interface FastEthernet0/4, changed state to administratively down'),
+  ], { advanceMs: 20_000 }),
+  ios('ch04-niveaux', 'R-MIRABELLE', 'show logging | include level', [
+    /^ {4}Console logging: level debugging,/m, /^ {4}Monitor logging: level debugging, 0 messages logged,/m,
+    /^ {4}Buffer logging: {2}level debugging,/m, /^ {4}Trap logging: level informational,/m,
+  ], { advanceMs: 20_000 }),
+  ios('ch04-console-calme', 'R-MIRABELLE', 'configure terminal\nlogging console warnings\ninterface GigabitEthernet0/2\nno shutdown\nshutdown\nend', [
+    iosLine('%LINK-3-UPDOWN: Interface GigabitEthernet0/2, changed state to down'),
+  ], { advanceMs: 40_000, forbids: [/%LINK-5-CHANGED/, /%SYS-5-CONFIG_I/] }),
+  ios('ch04-tampon', 'R-MIRABELLE', 'show logging | include GigabitEthernet0/2|CONFIG_I', [
+    iosLine('%LINK-3-UPDOWN: Interface GigabitEthernet0/2, changed state to down'),
+    iosLine('%LINK-5-CHANGED: Interface GigabitEthernet0/2, changed state to administratively down'),
+    iosLine('%SYS-5-CONFIG_I: Configured from console by console'),
+  ], { advanceMs: 15_000 }),
+  ios('ch04-tampon-taille', 'R-MIRABELLE', 'configure terminal\nlogging buffered 16384 informational\nend\nshow logging | include Buffer logging|Log Buffer', [
+    /^ {4}Buffer logging: {2}level informational, \d+ messages logged/m, /^Log Buffer \(16384 bytes\):$/m,
+  ], { advanceMs: 15_000 }),
+  ios('ch04-horloge', 'R-MIRABELLE', 'show clock', [/^\*\d\d:\d\d:\d\d\.\d{3} UTC \w{3} \w{3} \d{1,2} \d{4}$/m], { advanceMs: 10_000 }),
+  ios('ch04-horodatage', 'R-MIRABELLE', 'configure terminal\nservice timestamps log datetime msec localtime show-timezone year\nservice sequence-numbers\nend\nshow logging | include CONFIG_I', [
+    /^000001: \*\w{3} [ \d]\d \d{4} \d\d:\d\d:\d\d\.\d{3} UTC: %SYS-5-CONFIG_I: Configured from console by console$/m,
+  ], { advanceMs: 30_000 }),
+  ios('ch04-bilan', 'R-MIRABELLE', 'show running-config | include ^logging|^service', [
+    /^service timestamps log datetime msec localtime show-timezone year$/m, /^service sequence-numbers$/m,
+    /^logging buffered 16384 informational$/m, /^logging console warnings$/m,
+  ], { advanceMs: 10_000 }),
+  ios('ch04-sauvegarde', 'R-MIRABELLE', 'write memory', [/^\[OK\]$/m]),
 ];

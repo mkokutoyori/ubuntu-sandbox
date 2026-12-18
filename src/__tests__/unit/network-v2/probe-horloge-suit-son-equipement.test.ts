@@ -142,14 +142,14 @@ describe('l_horloge suit son equipement — Cisco', () => {
     const r = await cisco();
     await jouer(r, ['clock set 12:00:00 15 Jul 2026']);
 
-    expect(await r.executeCommand('show clock')).toContain('14:00:00.000 CEST');
+    expect(await r.executeCommand('show clock')).toMatch(/14:00:0\d\.\d{3} CEST /);
   }, 30000);
 
   it('en janvier, il reste a l_heure standard', async () => {
     const r = await cisco();
     await jouer(r, ['clock set 12:00:00 15 Jan 2026']);
 
-    expect(await r.executeCommand('show clock')).toContain('13:00:00.000 CET');
+    expect(await r.executeCommand('show clock')).toMatch(/13:00:0\d\.\d{3} CET /);
   }, 30000);
 
   it('show calendar dit la MEME heure que show clock', async () => {
@@ -163,7 +163,7 @@ describe('l_horloge suit son equipement — Cisco', () => {
     const r = await cisco(`${REGLE} 120`);
     await jouer(r, ['clock set 12:00:00 15 Jul 2026']);
 
-    expect(await r.executeCommand('show clock')).toContain('15:00:00.000 CEST');
+    expect(await r.executeCommand('show clock')).toMatch(/15:00:0\d\.\d{3} CEST /);
   }, 30000);
 
   it('et il est RENDU, donc un import ne le perd pas', async () => {
@@ -178,7 +178,7 @@ describe('l_horloge suit son equipement — Cisco', () => {
     await jouer(r, ['enable', 'configure terminal', 'clock timezone CET 1', 'end',
       'clock set 12:00:00 15 Jul 2026']);
 
-    expect(await r.executeCommand('show clock')).toContain('13:00:00.000 CET');
+    expect(await r.executeCommand('show clock')).toMatch(/13:00:0\d\.\d{3} CET /);
   }, 30000);
 });
 
