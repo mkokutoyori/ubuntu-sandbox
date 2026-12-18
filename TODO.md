@@ -718,6 +718,21 @@ commutateur une commande que son materiel n'a pas.
 
 ## Postes Linux
 
+### [sudo] `sudo -S` n'ecrit pas son invite, et refuse un non-membre avant de l'authentifier
+Mesure (livre de securite Linux, chapitre 8) : `echo Camille2024 | sudo -S grep root /etc/shadow` rend la ligne seule, et `echo chaton |
+sudo -S cat /etc/shadow` lance par un compte hors de sudoers rend aussitot `julien is not in the sudoers file.  This incident will be
+reported.`. sudo 1.9.9 (`plugins/sudoers/sudoers.c`, `check_user` puis `log_failure`) authentifie d'abord l'utilisateur, invite
+`[sudo] password for <user>: ` comprise (ecrite sur la sortie d'erreur, sans retour a la ligne quand `-S` lit un tube), avant de dire
+qu'il n'est pas dans sudoers ; l'invite reapparait apres chaque refus de mot de passe. Le simulateur n'imprime l'invite que dans le
+message d'echec d'authentification. **Pourquoi ce n'est pas ferme** : la sortie exacte (ordre des ecritures sur stdout et stderr, retours
+a la ligne selon que le mot de passe vient d'un tube ou d'un terminal, cache d'horodatage de 15 minutes) demande de lire tgetpass.c et
+sudo_auth.c de sudo 1.9.9 ; le livre n'affirme rien sur l'invite en attendant.
+
+### [linux] les comptes de demonstration alice, bob, carl et dave existent sur chaque machine
+Chaque poste et serveur Linux nait avec quatre comptes (UID 1000 a 1003, membres de `sudo`) qu'aucune installation d'Ubuntu ne cree. Une
+grande partie des tests s'en sert ; les labs des livres les suppriment (`userdel -r`). Les retirer de l'image demande de faire creer
+ces comptes par les tests qui en ont besoin.
+
 ### [journal] ce qu'un vrai Ubuntu 22.04 ecrit encore et que le journal du simulateur n'ecrit pas, ou ecrit autrement
 Les lignes inventees de `PortActivityLogProjection` et de `LinuxNetworkConfigManager` sont retirees ; restent des ecarts mesures sur deux
 `linux-server` cables (sonde `probe-linux-journal-writes-ubuntu-lines.test.ts`) et non fermes :

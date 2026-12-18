@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="Un bouclier frappé d'un cadenas dans un anneau">
+  <circle cx="100" cy="100" r="92" fill="none" stroke="#1f4e79" stroke-width="8"/>
+  <circle cx="100" cy="100" r="78" fill="none" stroke="#1f4e79" stroke-width="2" stroke-dasharray="6 6"/>
+  <path d="M100 40 L146 56 L146 98 C146 128 126 148 100 160 C74 148 54 128 54 98 L54 56 Z" fill="#ffffff" stroke="#1f4e79" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M84 98 L84 86 C84 76 91 70 100 70 C109 70 116 76 116 86 L116 98" fill="none" stroke="#c0504d" stroke-width="7" stroke-linecap="round"/>
+  <rect x="76" y="96" width="48" height="38" rx="6" fill="#c0504d"/>
+  <circle cx="100" cy="112" r="5" fill="#ffffff"/>
+  <rect x="98" y="114" width="4" height="11" rx="2" fill="#ffffff"/>
+</svg>
