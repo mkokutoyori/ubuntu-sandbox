@@ -23,3 +23,15 @@ test('refuge.json (RMAN book) opens through the Import button, every device and 
   expect(await runOnLabDevice(page, 'SRV-ORA', 'ping -c 2 srv-sauv')).toMatch(/(?<![0-9])0% packet loss/);
   expect(opened.pageErrors).toEqual([]);
 });
+
+const SYSLOG_LAB = join(process.cwd(), 'tutoriels/syslog-de-zero-a-heros/labs/00-brulerie.json');
+
+test('00-brulerie.json (Syslog book) opens through the Import button, every device and cable, its offices reach the collector and the web server writes its own journal', async ({ page }) => {
+  const opened = await openLabThroughImportButton(page, SYSLOG_LAB);
+  expect(opened.missingCables).toEqual([]);
+  expect(opened.cables).toBe(opened.expectedCables);
+  expect(await runOnLabDevice(page, 'PC-ADMIN', 'ping -c 2 srv-logs')).toMatch(/(?<![0-9])0% packet loss/);
+  expect(await runOnLabDevice(page, 'SRV-LOGS', 'systemctl is-active rsyslog systemd-journald')).toMatch(/^active\nactive$/m);
+  expect(await runOnLabDevice(page, 'SRV-WEB', 'logger -t brulerie "e2e"; tail -n 1 /var/log/syslog')).toMatch(/ srv-web brulerie: e2e$/m);
+  expect(opened.pageErrors).toEqual([]);
+});
