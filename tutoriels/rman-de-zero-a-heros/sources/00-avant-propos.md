@@ -88,8 +88,8 @@ L'invite vous dit **où** taper la commande :
 
 | Invite | Où êtes-vous ? |
 |--------|----------------|
-| `[root@srv-ora ~]#` | dans le terminal de la machine `srv-ora`, en tant qu'administrateur (`root`) |
-| `[oracle@srv-ora ~]$` | dans le terminal de la machine `srv-ora`, en tant qu'utilisateur `oracle` |
+| `root@srv-ora:~#` | dans le terminal de la machine `srv-ora`, en tant qu'administrateur (`root`) |
+| `oracle@srv-ora:~$` | dans le terminal de la machine `srv-ora`, en tant qu'utilisateur `oracle` |
 | `SQL>` | dans SQL*Plus, l'outil en ligne de commande pour parler SQL à la base |
 | `RMAN>` | dans RMAN, l'outil de sauvegarde et de restauration |
 

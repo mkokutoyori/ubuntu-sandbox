@@ -83,7 +83,7 @@ Une chose à retenir absolument. Si vous ne deviez garder qu'une phrase du chapi
 Les commandes sont présentées dans des cadres comme celui-ci, avec l'**invite** (le début de ligne que le terminal affiche avant ce que vous tapez) :
 
 ```console
-[oracle@srv-ora ~]$ hostname
+oracle@srv-ora:~$ hostname
 srv-ora
 ```
 
@@ -91,8 +91,8 @@ L'invite vous dit **où** taper la commande :
 
 | Invite | Où êtes-vous ? |
 |--------|----------------|
-| `[root@srv-ora ~]#` | dans le terminal de la machine `srv-ora`, en tant qu'administrateur (`root`) |
-| `[oracle@srv-ora ~]$` | dans le terminal de la machine `srv-ora`, en tant qu'utilisateur `oracle` |
+| `root@srv-ora:~#` | dans le terminal de la machine `srv-ora`, en tant qu'administrateur (`root`) |
+| `oracle@srv-ora:~$` | dans le terminal de la machine `srv-ora`, en tant qu'utilisateur `oracle` |
 | `SQL>` | dans SQL*Plus, l'outil en ligne de commande pour parler SQL à la base |
 | `RMAN>` | dans RMAN, l'outil de sauvegarde et de restauration |
 

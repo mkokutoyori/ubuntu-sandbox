@@ -51,9 +51,9 @@ On pourrait, mais souvenez-vous de la règle du 3-2-1 du chapitre précédent : 
 Double-cliquez sur `SRV-ORA` : son terminal s'ouvre. Vous êtes connecté en tant que `root`, l'administrateur de la machine, ce que confirme le `#` à la fin de l'invite. Faisons connaissance :
 
 ```console
-[root@srv-ora ~]# whoami
+root@srv-ora:~# whoami
 root
-[root@srv-ora ~]# hostname
+root@srv-ora:~# hostname
 srv-ora
 ```
 
@@ -75,9 +75,9 @@ su - oracle
 L'invite change : elle se termine maintenant par un `$`, signe que vous n'êtes plus `root`. Vérifions :
 
 ```console
-[oracle@srv-ora ~]$ hostname
+oracle@srv-ora:~$ hostname
 srv-ora
-[oracle@srv-ora ~]$ id
+oracle@srv-ora:~$ id
 uid=54321(oracle) gid=54321(oinstall) groups=54321(oinstall),54322(dba)
 ```
 
@@ -97,11 +97,11 @@ N'oubliez pas le tiret dans `su - oracle` ! Sans lui, vous devenez bien `oracle`
 Justement, parlons de cet environnement. Quand `oracle` se connecte, le fichier `/etc/profile.d/oracle.sh` est lu et définit quelques **variables d'environnement**. Affichons les deux plus importantes :
 
 ```console
-[oracle@srv-ora ~]$ echo $ORACLE_SID
+oracle@srv-ora:~$ echo $ORACLE_SID
 ORCL
-[oracle@srv-ora ~]$ echo $ORACLE_HOME
+oracle@srv-ora:~$ echo $ORACLE_HOME
 /u01/app/oracle/product/19c/dbhome_1
-[oracle@srv-ora ~]$ which sqlplus rman
+oracle@srv-ora:~$ which sqlplus rman
 /u01/app/oracle/product/19c/dbhome_1/bin/sqlplus
 /u01/app/oracle/product/19c/dbhome_1/bin/rman
 ```
@@ -120,7 +120,7 @@ Avant toute manipulation sur un serveur Oracle, vérifiez **où** vous êtes (`h
 Vérifions enfin que `srv-ora` voit bien le serveur de sauvegarde :
 
 ```console
-[oracle@srv-ora ~]$ ping -c 2 srv-sauv
+oracle@srv-ora:~$ ping -c 2 srv-sauv
 PING srv-sauv (192.168.50.20) 56(84) bytes of data.
 64 bytes from srv-sauv (192.168.50.20): icmp_seq=1 ttl=64 time=0.006 ms
 64 bytes from srv-sauv (192.168.50.20): icmp_seq=2 ttl=64 time=0.004 ms

@@ -24,12 +24,12 @@ C'est exactement ce qui se passe avec Oracle : quand on **arrête** la base, l'i
 Les processus de l'instance sont visibles comme n'importe quel programme Linux. Demandons à `ps` de nous montrer les plus importants :
 
 ```console
-[oracle@srv-ora ~]$ ps -ef | grep -E "ora_(pmon|smon|dbw0|lgwr|ckpt)" | grep -v grep
-oracle        44       1  0 14:35 ?        00:00:00 ora_pmon_ORCL
-oracle        45       1  0 14:35 ?        00:00:00 ora_smon_ORCL
-oracle        46       1  0 14:35 ?        00:00:00 ora_dbw0_ORCL
-oracle        47       1  0 14:35 ?        00:00:00 ora_lgwr_ORCL
-oracle        48       1  0 14:35 ?        00:00:00 ora_ckpt_ORCL
+oracle@srv-ora:~$ ps -ef | grep -E "ora_(pmon|smon|dbw0|lgwr|ckpt)" | grep -v grep
+oracle        43       1  0 23:59 ?        00:00:00 ora_pmon_ORCL
+oracle        44       1  0 23:59 ?        00:00:00 ora_smon_ORCL
+oracle        45       1  0 23:59 ?        00:00:00 ora_dbw0_ORCL
+oracle        46       1  0 23:59 ?        00:00:00 ora_lgwr_ORCL
+oracle        47       1  0 23:59 ?        00:00:00 ora_ckpt_ORCL
 ```
 
 Leur nom suit toujours la même règle : `ora_`, puis le nom du processus, puis le nom de l'instance (`ORCL`, notre fameux `ORACLE_SID`). Voici le rôle de chacun :
@@ -177,7 +177,7 @@ Ces fichiers sont si importants pour la sauvegarde que je leur consacre tout le 
 Il reste deux fichiers annexes, que l'on trouve dans le dossier `dbs` de l'Oracle Home :
 
 ```console
-[oracle@srv-ora ~]$ ls $ORACLE_HOME/dbs
+oracle@srv-ora:~$ ls $ORACLE_HOME/dbs
 initORCL.ora  orapwORCL  spfileORCL.ora
 ```
 

@@ -178,7 +178,7 @@ SQL> SELECT sequence#, name FROM v$archived_log;
 
  SEQUENCE# NAME
 ---------- --------------------------------------------------
-         2 /u01/app/oracle/archivelog/1_2_1252074900.dbf
+         2 /u01/app/oracle/archivelog/1_2_1252281560.dbf
 
 SQL> SELECT group#, sequence#, status, archived FROM v$log ORDER BY group#;
 
@@ -210,9 +210,9 @@ log_archive_format                   string      %t_%s_%r.dbf
 Dans ce modèle, `%t` est remplacé par le numéro du *thread* (toujours 1 pour une base à une seule instance), `%s` par le numéro de séquence et `%r` par l'**identifiant de *resetlogs***, un grand nombre tiré de la date à laquelle la base a été créée. Il change chaque fois que l'on « remet les compteurs à zéro » au terme de certaines restaurations ; nous y reviendrons dans la partie 3. Grâce à ces trois valeurs, deux journaux archivés ne peuvent jamais porter le même nom. Le fichier existe bien sur le disque, et il appartient à `oracle`, qui seul peut l'écrire :
 
 ```console
-[oracle@srv-ora ~]$ ls -l /u01/app/oracle/archivelog
+oracle@srv-ora:~$ ls -l /u01/app/oracle/archivelog
 total 384
--rw-r----- 1 oracle oinstall 392168 Dec 15 14:35 1_2_1252074900.dbf
+-rw-r----- 1 oracle oinstall 392168 Dec 17 23:59 1_2_1252281560.dbf
 ```
 
 ::: question
