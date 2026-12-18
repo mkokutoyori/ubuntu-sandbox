@@ -35,7 +35,7 @@ import { resolveRacMembership, joinOrCreateCluster, resetRacClusterRegistry } fr
 import { attachRacCssAgent, _resetRacCssAgentAttachments } from '@/database/oracle/rac/RacCssAgent';
 import { attachRacCacheFusionAgent, _resetRacCacheFusionAgentAttachments } from '@/database/oracle/rac/RacCacheFusionAgent';
 import { DEFAULT_HOST_CLOCK, type OracleHostClock } from '@/database/oracle/time/OracleHostClock';
-import type { OracleHostIdentity } from '@/database/oracle/OracleInstance';
+import type { DatabaseIdentity, DatabaseIncarnation, OracleHostIdentity } from '@/database/oracle/OracleInstance';
 import { IPAddress } from '@/network/core/types';
 
 const detachedOracleBuses: Map<string, IEventBus> = new Map();
@@ -51,6 +51,7 @@ function oracleBusFor(deviceId: string): IEventBus {
 
 /** Per-device Oracle database instances. */
 const oracleInstances: Map<string, OracleDatabase> = new Map();
+const identitiesAwaitingTheirDatabase = new Map<string, DatabaseIdentity>();
 /** Per-device FS sync adapter — Phase 7c replaces the manual *ToDevice helpers. */
 const oracleFsSyncs: Map<string, OracleFilesystemSync> = new Map();
 const oracleRedoTransports: Map<string, OracleRedoTransport> = new Map();
@@ -92,6 +93,11 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
     // by the FS sync adapter without manual *ToDevice helper calls.
     db.instance.setEventBus(oracleBusFor(deviceId));
     db.instance.setDeviceId(deviceId);
+    const identity = identitiesAwaitingTheirDatabase.get(deviceId);
+    if (identity) {
+      db.instance.adoptIdentity(identity);
+      identitiesAwaitingTheirDatabase.delete(deviceId);
+    }
     const clock = hostClockOf(dev);
     if (clock !== null) db.instance.setHostClock(clock);
     if (dev) db.instance.setHostIdentity(() => hostIdentityOf(deviceId));
@@ -526,6 +532,30 @@ export function captureOracleState(deviceId: string): OracleTopologyState | null
   return db ? captureOracleDelta(db, factoryOracleDatabase()) : null;
 }
 
+export interface OracleIdentityState {
+  readonly dbid: number;
+  readonly scn: number;
+  readonly incarnations: ReadonlyArray<Omit<DatabaseIncarnation, 'resetTime'> & { readonly resetTime: string }>;
+}
+
+export function captureOracleIdentity(deviceId: string): OracleIdentityState | null {
+  const identity = getRegisteredOracleDatabase(deviceId)?.instance.identity();
+  if (!identity) return null;
+  return {
+    dbid: identity.dbid,
+    scn: identity.scn,
+    incarnations: identity.incarnations.map((incarnation) => ({ ...incarnation, resetTime: incarnation.resetTime.toISOString() })),
+  };
+}
+
+export function expectOracleIdentity(deviceId: string, state: OracleIdentityState): void {
+  identitiesAwaitingTheirDatabase.set(deviceId, {
+    dbid: state.dbid,
+    scn: state.scn,
+    incarnations: state.incarnations.map((incarnation) => ({ ...incarnation, resetTime: new Date(incarnation.resetTime) })),
+  });
+}
+
 /** Rebuild the database a topology file describes, accounts first. */
 export function restoreOracleState(deviceId: string, state: OracleTopologyState): void {
   restoreOracleDelta(getOracleDatabase(deviceId), state);
@@ -600,6 +630,7 @@ export function resetAllOracleInstances(): void {
     try { db.instance.shutdown('IMMEDIATE'); } catch { /* ignore */ }
   }
   oracleInstances.clear();
+  identitiesAwaitingTheirDatabase.clear();
   oracleFilesystemInitialized.clear();
   DeviceCatalogRegistry._reset();
   DeviceConfigRegistry._reset();

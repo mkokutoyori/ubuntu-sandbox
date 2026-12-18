@@ -48,7 +48,8 @@ import type { WindowsUser, WindowsGroup } from '@/network/devices/windows/Window
 import { parseRegistryAddress, type PSRegistryProvider, type RegistryAddress, type RegistryValueType } from '@/network/devices/windows/PSRegistryProvider';
 import type { WindowsService } from '@/network/devices/windows/WindowsServiceManager';
 import {
-  captureOracleState, getOracleDatabase, getRegisteredOracleDatabase, restoreOracleState, type OracleTopologyState,
+  captureOracleIdentity, captureOracleState, expectOracleIdentity, getOracleDatabase, getRegisteredOracleDatabase, restoreOracleState,
+  type OracleIdentityState, type OracleTopologyState,
 } from '@/terminal/commands/database';
 import { VirtualFileSystem, type INode } from '@/network/devices/linux/VirtualFileSystem';
 import { isContentDeferred } from '@/network/core/DeferredContent';
@@ -294,6 +295,7 @@ interface TopologyDeviceExport {
    */
   oracle?: OracleTopologyState;
   oracleInstalled?: true;
+  oracleIdentity?: OracleIdentityState;
   /**
    * A Windows host's local SAM.
    *
@@ -1270,6 +1272,8 @@ function captureDevice(device: Equipment, twin: Equipment, peers: Map<string, Eq
   const oracle = captureOracleState(device.getId());
   if (oracle) entry.oracle = oracle;
   else if (getRegisteredOracleDatabase(device.getId())) entry.oracleInstalled = true;
+  const oracleIdentity = captureOracleIdentity(device.getId());
+  if (oracleIdentity) entry.oracleIdentity = oracleIdentity;
   if (device instanceof WindowsPC && twin instanceof WindowsPC) {
     if (device instanceof WindowsServer && twin instanceof WindowsServer) {
       const features = captureWindowsFeatures(device, twin);
@@ -1564,6 +1568,7 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
     idMap.set(devData.id, device);
     deviceInstances.set(device.getId(), device);
     if (device instanceof Router || device instanceof Switch) device.beginStartup();
+    if (devData.oracleIdentity) expectOracleIdentity(device.getId(), devData.oracleIdentity);
   }
 
   const connections: Connection[] = [];

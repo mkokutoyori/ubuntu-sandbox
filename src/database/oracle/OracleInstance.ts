@@ -71,6 +71,12 @@ export interface DatabaseIncarnation {
   status: 'CURRENT' | 'PARENT';
 }
 
+export interface DatabaseIdentity {
+  readonly dbid: number;
+  readonly scn: number;
+  readonly incarnations: readonly DatabaseIncarnation[];
+}
+
 export type InstanceState = 'SHUTDOWN' | 'NOMOUNT' | 'MOUNT' | 'OPEN';
 
 export interface OracleHostIdentity {
@@ -1197,6 +1203,20 @@ export class OracleInstance {
   get resetlogsRequired(): boolean { return this._resetlogsRequired; }
 
   getIncarnations(): ReadonlyArray<DatabaseIncarnation> { return this._incarnations; }
+
+  identity(): DatabaseIdentity {
+    return {
+      dbid: this.getDbId(),
+      scn: this._currentScn,
+      incarnations: this._incarnations.map((incarnation) => ({ ...incarnation })),
+    };
+  }
+
+  adoptIdentity(identity: DatabaseIdentity): void {
+    this._dbid = identity.dbid;
+    this._currentScn = Math.max(this._currentScn, identity.scn);
+    this._incarnations = identity.incarnations.map((incarnation) => ({ ...incarnation }));
+  }
 
   getCurrentIncarnation(): DatabaseIncarnation {
     return this._incarnations[this._incarnations.length - 1];
