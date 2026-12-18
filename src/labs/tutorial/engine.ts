@@ -193,8 +193,16 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
       const consoleTap = step.kind === 'ios' ? tapConsole(device) : null;
       for (const single of commands) {
         const prompt = promptBefore(devices.get(step.device) as Equipment, step, sessions.get(key));
+        const machine = devices.get(step.device);
+        const shellSession = sessions.get(key);
+        if (machine instanceof LinuxMachine && shellSession !== undefined && /^(exit|logout)$/.test(single.trim())) {
+          const left = machine.handleExitInSession(shellSession as LinuxShellSession);
+          if (!left.inSu) sessions.delete(key);
+          parts.push({ command: single, prompt, output: left.output });
+          continue;
+        }
         const answer = await settle(device.executeCommandInSession !== undefined
-          ? device.executeCommandInSession(single, sessions.get(key))
+          ? device.executeCommandInSession(single, shellSession)
           : device.executeCommand(single));
         const output = [answer, ...(consoleTap?.drain() ?? [])].filter((text) => text !== '').join('\n');
         parts.push({ command: single, prompt, output });
