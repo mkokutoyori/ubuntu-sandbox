@@ -43,15 +43,13 @@ export function applyPwqualityOption(init: PasswordQualityPolicyInit, option: st
     return true;
   }
   if (name in BOOLEAN_OPTIONS) {
-    if (value === null) {
-      if (!BARE_FLAGS.has(name)) return false;
+    if (BARE_FLAGS.has(name)) {
       target[BOOLEAN_OPTIONS[name]] = true;
       return true;
     }
-    const parsed = parseInteger(value);
-    if (parsed !== null) target[BOOLEAN_OPTIONS[name]] = parsed !== 0;
-    else if (value === 'true' || value === 'false') target[BOOLEAN_OPTIONS[name]] = value === 'true';
-    else return false;
+    const parsed = value === null ? null : parseInteger(value);
+    if (parsed === null) return false;
+    target[BOOLEAN_OPTIONS[name]] = parsed !== 0;
     return true;
   }
   if (name === 'dictpath' && value !== null) {

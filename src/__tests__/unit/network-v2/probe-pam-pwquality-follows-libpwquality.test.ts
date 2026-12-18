@@ -98,10 +98,10 @@ describe('libpwquality check order and messages', () => {
   });
 
   it('gecoscheck splits the GECOS field on spaces only, and needs a user', () => {
-    expect(message(check({}, 'xxCarpenterx', { user: 'jc', gecos: 'John Carpenter' }))).toBe('The password contains words from the real name of the user in some form');
-    expect(message(check({}, 'xxCarpenterx', { user: 'jc', gecos: 'John Carpenter,Room 4' }))).toBeNull();
-    expect(message(check({}, 'xxCarpenterx', { gecos: 'John Carpenter' }))).toBeNull();
-    expect(message(check({ gecosCheck: false }, 'xxCarpenterx', { user: 'jc', gecos: 'John Carpenter' }))).toBeNull();
+    expect(message(check({ gecosCheck: true }, 'xxCarpenterx', { user: 'jc', gecos: 'John Carpenter' }))).toBe('The password contains words from the real name of the user in some form');
+    expect(message(check({ gecosCheck: true }, 'xxCarpenterx', { user: 'jc', gecos: 'John Carpenter,Room 4' }))).toBeNull();
+    expect(message(check({ gecosCheck: true }, 'xxCarpenterx', { gecos: 'John Carpenter' }))).toBeNull();
+    expect(message(check({}, 'xxCarpenterx', { user: 'jc', gecos: 'John Carpenter' }))).toBeNull();
   });
 
   it('badwords are checked like the user name; the dictionary stand-in comes after', () => {
