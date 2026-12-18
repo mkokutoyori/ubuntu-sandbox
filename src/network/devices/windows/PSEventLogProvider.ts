@@ -10,6 +10,8 @@
 
 import { simulationDate, simulationNowMs } from '@/network/core/SystemClock';
 import { bootSecurityEvents } from './eventlog/BootEvents';
+import { nanosecondStamp } from './eventlog/NanosecondStamp';
+import { channelGrants, type ChannelRight } from './eventlog/ChannelAccess';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
 export type EntryType = 'Information' | 'Warning' | 'Error' | 'SuccessAudit' | 'FailureAudit';
@@ -102,9 +104,14 @@ function entry(
   };
 }
 
+function operatingSystemStarted(next: () => number, daysAgo: number): EventLogEntry {
+  const started = entry(next, 'Information', 'Microsoft-Windows-Kernel-General', 12, '', daysAgo);
+  return { ...started, message: `The operating system started at system time ${nanosecondStamp(started.timeGenerated.getTime())}.` };
+}
+
 function buildSystemLog(next: () => number): EventLogEntry[] {
   return [
-    entry(next, 'Information', 'Microsoft-Windows-Kernel-General', 12, 'The operating system started at system time 2024-01-15T08:00:00.', 7),
+    operatingSystemStarted(next, 7),
     entry(next, 'Information', 'Microsoft-Windows-Kernel-Boot', 20, 'The last shutdown\'s success status was true. The last boot\'s success status was true.', 7),
     entry(next, 'Information', 'Service Control Manager', 7036, 'The Windows Update service entered the running state.', 4),
     entry(next, 'Information', 'Service Control Manager', 7036, 'The DHCP Client service entered the running state.', 3),
@@ -606,6 +613,17 @@ export class PSEventLogProvider {
 
   attachSourceRegisteredHook(hook: (logName: string, source: string) => void): void {
     this.sourceRegisteredHook = hook;
+  }
+
+  private callerToken: (() => ReadonlySet<string>) | null = null;
+
+  attachCallerToken(token: () => ReadonlySet<string>): void {
+    this.callerToken = token;
+  }
+
+  callerMay(logName: string, right: ChannelRight): boolean {
+    const status = this.callerToken === null ? null : this.getLogStatus(logName);
+    return status === null || this.callerToken === null || channelGrants(status.channelAccess, this.callerToken(), right);
   }
 
   private announceSource(logName: string, source: string): void {

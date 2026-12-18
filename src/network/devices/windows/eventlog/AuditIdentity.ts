@@ -10,7 +10,7 @@ export const MACHINE_SID_PREFIX = 'S-1-5-21-3623811015-3361044348-30300820';
 export const SYSTEM_SID = 'S-1-5-18';
 export const SYSTEM_LOGON_ID = '0x3E7';
 
-const WELL_KNOWN_SIDS: Record<string, string> = {
+export const WELL_KNOWN_ACCOUNT_SIDS: Readonly<Record<string, string>> = {
   administrator: `${MACHINE_SID_PREFIX}-500`,
   guest: `${MACHINE_SID_PREFIX}-501`,
   defaultaccount: `${MACHINE_SID_PREFIX}-503`,
@@ -74,7 +74,7 @@ export function createAuditIdentity(
 
   const sidOf = (account: string): string => {
     const leaf = leafOf(account).toLowerCase();
-    return domainView()?.accountSid(leafOf(account)) ?? WELL_KNOWN_SIDS[leaf] ?? lookupSid(leafOf(account)) ?? synthetic(leaf);
+    return domainView()?.accountSid(leafOf(account)) ?? WELL_KNOWN_ACCOUNT_SIDS[leaf] ?? lookupSid(leafOf(account)) ?? synthetic(leaf);
   };
   const domainOf = (account: string): string => {
     if (account.includes('\\')) return account.slice(0, account.indexOf('\\'));

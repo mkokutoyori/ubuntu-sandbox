@@ -38,6 +38,7 @@ describe('Scénario 2 (Windows) — audit des connexions et sessions : 4624/4625
 
     it('auditpol /get /subcategory:"Logon" reflète "Success and Failure" après activation', async () => {
       const pc = new WindowsPC('windows-pc', 'PC1', 0, 0);
+      pc.setCurrentUser('Administrator');
       await pc.executeCmdCommand('auditpol /set /subcategory:"Logon" /success:enable /failure:enable');
       const out = await pc.executeCmdCommand('auditpol /get /subcategory:"Logon"');
       expect(out).toContain('Logon');
@@ -48,6 +49,7 @@ describe('Scénario 2 (Windows) — audit des connexions et sessions : 4624/4625
   describe('analyse des types de connexion (LogonType)', () => {
     it('une vérification de mot de passe locale réussie journalise 4624 avec Logon Type 2 (Interactif)', async () => {
       const pc = new WindowsPC('windows-pc', 'PC1', 0, 0);
+      pc.setCurrentUser('Administrator');
       pc.getUserManager().checkPassword('user', 'user');
 
       const entries = (pc.eventLog.getEntriesStructured('Security', { newest: 50 }) ?? [])
@@ -58,6 +60,7 @@ describe('Scénario 2 (Windows) — audit des connexions et sessions : 4624/4625
 
     it('une connexion SSH par mot de passe journalise 4624 avec Logon Type 8 (NetworkCleartext, LogonUserExExW de Win32-OpenSSH)', async () => {
       const pc = new WindowsPC('windows-pc', 'PC1', 0, 0);
+      pc.setCurrentUser('Administrator');
       const ctx = pc.getSshServerContext();
       ctx.auth.checkPassword('user', 'user');
 
@@ -69,6 +72,7 @@ describe('Scénario 2 (Windows) — audit des connexions et sessions : 4624/4625
 
     it('gap confirmé : le champ structuré LogonType est absent de l\'EventData XML — seul le texte libre du message le mentionne', async () => {
       const pc = new WindowsPC('windows-pc', 'PC1', 0, 0);
+      pc.setCurrentUser('Administrator');
       pc.getUserManager().checkPassword('user', 'user');
 
       const out = await run(ps(pc), [
@@ -85,6 +89,7 @@ describe('Scénario 2 (Windows) — audit des connexions et sessions : 4624/4625
   describe('analyse des échecs d\'authentification (EventID 4625)', () => {
     it('un échec de connexion journalise 4625 avec TargetUserName correctement renseigné', async () => {
       const pc = new WindowsPC('windows-pc', 'PC1', 0, 0);
+      pc.setCurrentUser('Administrator');
       pc.getUserManager().checkPassword('user', 'WRONG');
 
       const out = await run(ps(pc), [
@@ -99,6 +104,7 @@ describe('Scénario 2 (Windows) — audit des connexions et sessions : 4624/4625
 
     it('gap confirmé : le champ SubStatus (cause précise de l\'échec, ex. 0xC000006A) est absent de l\'EventData de 4625', async () => {
       const pc = new WindowsPC('windows-pc', 'PC1', 0, 0);
+      pc.setCurrentUser('Administrator');
       pc.getUserManager().checkPassword('user', 'WRONG');
 
       const out = await run(ps(pc), [
@@ -113,6 +119,7 @@ describe('Scénario 2 (Windows) — audit des connexions et sessions : 4624/4625
 
     it('détecte un compte ciblé par force brute (>10 échecs) via Group-Object sur TargetUserName', async () => {
       const pc = new WindowsPC('windows-pc', 'PC1', 0, 0);
+      pc.setCurrentUser('Administrator');
       for (let i = 0; i < 11; i++) pc.getUserManager().checkPassword('user', 'WRONG');
 
       const out = await run(ps(pc), [
@@ -129,6 +136,7 @@ describe('Scénario 2 (Windows) — audit des connexions et sessions : 4624/4625
   describe('corrélation connexion/déconnexion pour mesurer les durées de session', () => {
     it('gap confirmé : TargetLogonId est absent de l\'EventData de 4624 (impossible d\'obtenir l\'identifiant de session à corréler)', async () => {
       const pc = new WindowsPC('windows-pc', 'PC1', 0, 0);
+      pc.setCurrentUser('Administrator');
       pc.getUserManager().checkPassword('user', 'user');
 
       const out = await run(ps(pc), [
@@ -143,6 +151,7 @@ describe('Scénario 2 (Windows) — audit des connexions et sessions : 4624/4625
 
     it('gap confirmé : TargetLogonId est également absent de l\'EventData de 4634, la corrélation par LogonId est donc impossible de bout en bout', async () => {
       const pc = new WindowsPC('windows-pc', 'PC1', 0, 0);
+      pc.setCurrentUser('Administrator');
       const ctx = pc.getSshServerContext();
       ctx.auth.checkPassword('user', 'user');
       ctx.recordLogout?.('user', '10.0.0.5');
@@ -159,6 +168,7 @@ describe('Scénario 2 (Windows) — audit des connexions et sessions : 4624/4625
 
     it('une session SSH complète (connexion puis déconnexion) produit un 4624 et un 4634 pairés dans le temps, mais aucun 4647', async () => {
       const pc = new WindowsPC('windows-pc', 'PC1', 0, 0);
+      pc.setCurrentUser('Administrator');
       const ctx = pc.getSshServerContext();
       ctx.auth.checkPassword('user', 'user');
       ctx.recordLogout?.('user', '10.0.0.5');

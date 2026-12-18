@@ -20,6 +20,7 @@ async function buildLab(): Promise<Lab> {
   const client = new LinuxPC('linux-pc', 'analyst', 0, 0);
   const lxsrv = new LinuxServer('linux-server', 'srv-lin', 0, 0);
   const winsrv = new WindowsPC('windows-server', 'srv-win', 0, 0);
+  winsrv.setCurrentUser('Administrator');
   new Cable('cA').connect(client.getPorts()[0], sw.getPorts()[0]);
   new Cable('cB').connect(lxsrv.getPorts()[0], sw.getPorts()[1]);
   new Cable('cC').connect(winsrv.getPorts()[0], sw.getPorts()[2]);

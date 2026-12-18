@@ -90,6 +90,7 @@ export class W32TimeService {
   private peers: W32Peer[] = [];
   private unsubscribe: (() => void) | null = null;
   private lastAnnouncedPeer: string | null = null;
+  private readonly reportedFailures = new Set<string>();
 
   constructor(private readonly host: W32TimeHost) {
     this.registry = new W32TimeRegistry(host.registry);
@@ -154,17 +155,24 @@ export class W32TimeService {
     return { ok: true };
   }
 
+  private firstFailure(peer: string): boolean {
+    if (this.reportedFailures.has(peer)) return false;
+    this.reportedFailures.add(peer);
+    return true;
+  }
+
   private desiredPeers(): W32Peer[] {
     const type = this.getType();
     const out: W32Peer[] = [];
     if (type === 'NT5DS' || type === 'AllSync') {
       const source = this.host.domainSource();
       if (source !== null) {
+        this.reportedFailures.delete('domain');
         out.push({
           text: source.name, host: source.name, flags: FLAG_SPECIAL_INTERVAL | FLAG_CLIENT,
           mode: 'client', origin: 'domain', address: source.address,
         });
-      } else if (this.host.isDomainMember()) {
+      } else if (this.host.isDomainMember() && this.firstFailure('domain')) {
         this.host.writeEvent(129, 'Warning',
           'NtpClient was unable to set a domain peer to use as a time source because of discovery error. '
           + 'NtpClient will try again in 15 minutes and double the reattempt interval thereafter. '
@@ -175,7 +183,8 @@ export class W32TimeService {
       for (const entry of parseNtpServerText(this.getNtpServerText())) {
         if ('invalid' in entry) continue;
         const address = isValidIPv4(entry.host) ? entry.host : this.host.resolve(entry.host);
-        if (address === null) {
+        if (address !== null) this.reportedFailures.delete(`manual:${entry.host}`);
+        else if (this.firstFailure(`manual:${entry.host}`)) {
           this.host.writeEvent(134, 'Warning',
             `NtpClient was unable to set a manual peer to use as a time source because of DNS resolution error on '${entry.host}'. `
             + 'NtpClient will try again in 15 minutes and double the reattempt interval thereafter. '
@@ -236,6 +245,7 @@ export class W32TimeService {
     this.unsubscribe?.();
     this.unsubscribe = null;
     this.lastAnnouncedPeer = null;
+    this.reportedFailures.clear();
     this.peers = [];
     const agent = this.host.ntp();
     for (const ip of [...agent.getConfig().associations.keys()]) agent.removeServer(ip);

@@ -94,6 +94,7 @@ export interface WinCommandContext {
     writeTextFile?: (path: string, content: string) => string | null;
     /** L'horloge de l'hôte, pour les filtres `timediff`. */
     now?: () => number;
+    callerMay?: (logName: string, right: 'read' | 'write' | 'clear') => boolean;
   };
   /** Device hostname */
   hostname: string;

@@ -28,6 +28,7 @@ describe('Scénario 1 (Windows) — observateur d\'événements : structure, Eve
   describe('structure des journaux Windows (poste et serveur)', () => {
     it('Get-WinEvent -ListLog * liste les quatre canaux principaux (Security, System, Application, Setup)', async () => {
       const pc = new WindowsPC('windows-pc', 'PC1', 0, 0);
+      pc.setCurrentUser('Administrator');
       const out = await run(ps(pc), 'Get-WinEvent -ListLog * | Select-Object LogName, RecordCount | Format-Table -AutoSize');
       expect(out).toContain('Security');
       expect(out).toContain('System');
@@ -43,6 +44,7 @@ describe('Scénario 1 (Windows) — observateur d\'événements : structure, Eve
 
     it('les objets retournés par -ListLog exposent LogType et IsEnabled : le filtre Where-Object {$_.IsEnabled} retient les journaux actifs et non vides', async () => {
       const pc = new WindowsPC('windows-pc', 'PC1', 0, 0);
+      pc.setCurrentUser('Administrator');
       const sh = ps(pc);
       await run(sh, '$AllLogs = Get-WinEvent -ListLog *');
       const total = await run(sh, '($AllLogs | Measure-Object).Count');
@@ -55,6 +57,7 @@ describe('Scénario 1 (Windows) — observateur d\'événements : structure, Eve
 
     it('Get-WinEvent -ListLog "Microsoft-Windows-*" filtre par motif : seuls les journaux dont le nom correspond sont rendus', async () => {
       const pc = new WindowsPC('windows-pc', 'PC1', 0, 0);
+      pc.setCurrentUser('Administrator');
       const sh = ps(pc);
       const allOut = await run(sh, '(Get-WinEvent -ListLog *).Count');
       const patternOut = await run(sh, '(Get-WinEvent -ListLog "Microsoft-Windows-*").Count');
@@ -69,6 +72,7 @@ describe('Scénario 1 (Windows) — observateur d\'événements : structure, Eve
 
     it('Get-WinEvent -ListLog <journal précis inexistant> nomme le journal que la machine n\'a pas', async () => {
       const pc = new WindowsPC('windows-pc', 'PC1', 0, 0);
+      pc.setCurrentUser('Administrator');
       const out = await run(ps(pc), 'Get-WinEvent -ListLog "Microsoft-Windows-Sysmon/Operational"');
       expect(out).toContain('There is not an event log on the localhost computer that matches "Microsoft-Windows-Sysmon/Operational".');
     });
@@ -77,6 +81,7 @@ describe('Scénario 1 (Windows) — observateur d\'événements : structure, Eve
   describe('filtrage avancé via XPath (-FilterXml)', () => {
     it('-FilterXml applique la requête XPath de l\'énoncé', async () => {
       const pc = new WindowsPC('windows-pc', 'PC1', 0, 0);
+      pc.setCurrentUser('Administrator');
       const sh = ps(pc);
       await run(sh, "$XPath_Connexions = '<QueryList><Query Id=\"0\" Path=\"Security\"><Select Path=\"Security\">*[System[(EventID=4624 or EventID=4625)]]</Select></Query></QueryList>'");
       const out = await run(sh, 'Get-WinEvent -FilterXml $XPath_Connexions | Select-Object -ExpandProperty Id');
@@ -90,6 +95,7 @@ describe('Scénario 1 (Windows) — observateur d\'événements : structure, Eve
 
     it('à défaut de XPath, le filtre HashTable équivalent (LogName + Id, sans bornes temporelles) fonctionne réellement', async () => {
       const pc = new WindowsPC('windows-pc', 'PC1', 0, 0);
+      pc.setCurrentUser('Administrator');
       pc.getUserManager().checkPassword('user', 'user');
       pc.getUserManager().checkPassword('user', 'WRONG');
 
@@ -107,6 +113,7 @@ describe('Scénario 1 (Windows) — observateur d\'événements : structure, Eve
 
     it('le filtre HashTable respecte la plage horaire : StartTime dans le futur ne retourne aucun événement passé', async () => {
       const pc = new WindowsPC('windows-pc', 'PC1', 0, 0);
+      pc.setCurrentUser('Administrator');
       pc.getUserManager().checkPassword('user', 'user');
 
       const out = await run(ps(pc), "Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 4624; StartTime = (Get-Date).AddHours(1) }");
@@ -115,6 +122,7 @@ describe('Scénario 1 (Windows) — observateur d\'événements : structure, Eve
 
     it('le filtre HashTable de l\'énoncé (StartTime + EndTime encadrant les dernières 24h) retrouve bien les événements récents', async () => {
       const pc = new WindowsPC('windows-pc', 'PC1', 0, 0);
+      pc.setCurrentUser('Administrator');
       pc.getUserManager().checkPassword('user', 'user');
 
       const out = await run(ps(pc), [
@@ -133,6 +141,7 @@ describe('Scénario 1 (Windows) — observateur d\'événements : structure, Eve
   describe('tableau des EventIDs clés par catégorie', () => {
     it('EventID 4647 (déconnexion initiée par l\'utilisateur) n\'est jamais généré : seul 4634 existe dans ce simulateur', async () => {
       const pc = new WindowsPC('windows-pc', 'PC1', 0, 0);
+      pc.setCurrentUser('Administrator');
       const ctx = pc.getSshServerContext();
       ctx.auth.checkPassword('user', 'user');
       ctx.recordLogout?.('user', '10.0.0.5');
