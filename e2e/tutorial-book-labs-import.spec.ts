@@ -35,3 +35,16 @@ test('00-brulerie.json (Syslog book) opens through the Import button, every devi
   expect(await runOnLabDevice(page, 'SRV-WEB', 'logger -t brulerie "e2e"; tail -n 1 /var/log/syslog')).toMatch(/ srv-web brulerie: e2e$/m);
   expect(opened.pageErrors).toEqual([]);
 });
+
+const LINUX_SECURITY_LAB = join(process.cwd(), 'tutoriels/securiser-linux-de-zero-a-heros/labs/00-clinique.json');
+
+test('00-clinique.json (Linux security book) opens through the Import button, every device and cable, the clinic server answers and its weak points are the ones the book audits', async ({ page }) => {
+  const opened = await openLabThroughImportButton(page, LINUX_SECURITY_LAB);
+  expect(opened.missingCables).toEqual([]);
+  expect(opened.cables).toBe(opened.expectedCables);
+  expect(await runOnLabDevice(page, 'PC-ADMIN', 'ping -c 2 srv-tilleuls')).toMatch(/(?<![0-9])0% packet loss/);
+  expect(await runOnLabDevice(page, 'PC-ADMIN', 'curl -s http://srv-tilleuls')).toMatch(/Clinique veterinaire des Tilleuls/);
+  expect(await runOnLabDevice(page, 'SRV-TILLEULS', "sudo sshd -T | grep -E '^permitrootlogin'")).toMatch(/^permitrootlogin yes$/m);
+  expect(await runOnLabDevice(page, 'SRV-TILLEULS', 'stat -c %a /srv/dossiers/patients.csv')).toMatch(/^666$/m);
+  expect(opened.pageErrors).toEqual([]);
+});

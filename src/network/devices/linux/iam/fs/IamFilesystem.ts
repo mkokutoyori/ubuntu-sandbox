@@ -121,7 +121,6 @@ export class IamFilesystem {
     this.vfs.mkdirp(IAM_PATHS.pamDir, 0o755, 0, 0);
     this.vfs.mkdirp(IAM_PATHS.faillockTallyDir, 0o755, 0, 0);
 
-    this.writeIfAbsent(IAM_PATHS.pwqualityConf, policy.quality.render(), 0o644);
     this.writeIfAbsent(
       IAM_PATHS.pamCommonPassword,
       renderUbuntuCommonPassword(policy.quality.retry),

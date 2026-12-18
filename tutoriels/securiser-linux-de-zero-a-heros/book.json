@@ -1,0 +1,16 @@
+{
+  "title": "Sécuriser un serveur Linux, de zéro à héros",
+  "subtitle": "Comptes, SSH, pare-feu, chiffrement et surveillance pas à pas, avec la Clinique vétérinaire des Tilleuls",
+  "byline": "Un tutoriel Ubuntu Sandbox",
+  "footer": "Sécuriser un serveur Linux, de zéro à héros",
+  "coverNote": "Tous les exercices se font dans le simulateur, à partir des labs du dossier labs/",
+  "emblem": "emblem.svg",
+  "output": "securiser-linux-de-zero-a-heros.pdf",
+  "chapters": [
+    "rendu/00-avant-propos.md",
+    "rendu/01-pourquoi-securiser.md",
+    "rendu/02-le-laboratoire.md",
+    "rendu/03-survivre-dans-le-terminal.md",
+    "rendu/04-le-premier-etat-des-lieux.md"
+  ]
+}
