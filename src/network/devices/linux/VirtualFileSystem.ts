@@ -293,6 +293,16 @@ export class VirtualFileSystem {
     this.remoteMountPort = port;
   }
 
+  onLocalDisk<T>(read: () => T): T {
+    const port = this.remoteMountPort;
+    this.remoteMountPort = null;
+    try {
+      return read();
+    } finally {
+      this.remoteMountPort = port;
+    }
+  }
+
   private remoteFor(path: string): RemoteMountPort | null {
     const port = this.remoteMountPort;
     if (!port || port.mountCount === 0) return null;

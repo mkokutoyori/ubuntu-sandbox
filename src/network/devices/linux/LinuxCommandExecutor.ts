@@ -193,6 +193,8 @@ import {
   renderShowmountExports, renderShowmountHosts, renderShowmountMounts,
 } from './nfs/NfsCommands';
 import { FSTAB_PATH, renderFstab } from './fs/FstabFile';
+import { mountIsNetwork } from './fs/NetworkMount';
+import { unitNameFromPath } from './systemd/UnitName';
 import { SysfsTree } from './Sysfs';
 import { renderNetstatInterfaces, renderNetstatRoutes } from './LinuxNetCommands';
 import { PacketCaptureLog } from './network/PacketCaptureLog';
@@ -5753,6 +5755,23 @@ export class LinuxCommandExecutor {
       entries.push({ source: parts[0], target: parts[1], fstype: parts[2], options });
     }
     return entries;
+  }
+
+  mountRemoteFileSystems(): void {
+    for (const entry of this.fstabEntries([])) {
+      if (!mountIsNetwork(entry.fstype, entry.options) || entry.options.includes('noauto') || this.mountTable.find(entry.target)) continue;
+      const unit = unitNameFromPath(entry.target, '.mount');
+      this.logMgr.logSystemd(unit, `Mounting ${entry.target}...`);
+      if (!this.vfs.exists(entry.target)) this.vfs.mkdirp(entry.target, 0o755, 0, 0);
+      const outcome = this.mountFstabEntry(entry, false);
+      if (outcome.exitCode === 0) {
+        this.logMgr.logSystemd(unit, `Mounted ${entry.target}.`);
+        continue;
+      }
+      this.logMgr.logSystemd(unit, `${unit}: Mount process exited, code=exited, status=${outcome.exitCode}/n/a`, 'notice');
+      this.logMgr.logSystemd(unit, `${unit}: Failed with result 'exit-code'.`, 'warning');
+      this.logMgr.logSystemd(unit, `Failed to mount ${entry.target}.`, 'err');
+    }
   }
 
   private mountFstabEntry(entry: { source: string; target: string; fstype: string; options: string[] }, fake: boolean): { output: string; exitCode: number } {

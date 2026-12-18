@@ -320,6 +320,19 @@ par bloc de mode. (2) Chaque famille d'objets Oracle demande une section dans `O
 un enumerateur sur le catalogue et sa restitution). (3) Chaque role Windows demande un `RolePersister`
 (`src/store/windowsServerRoles.ts`).
 
+### [persistance] RMAN : la configuration (`CONFIGURE`) et le referentiel des sauvegardes ne survivent pas a la reouverture
+**Mesure** (lab refuge.json du livre RMAN, SRV-ORA) : apres `CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT '/sauvegardes/%d_%U.bkp';`
+et un `BACKUP DATAFILE 4;` dont la piece est bien ecrite sur le partage NFS, un export puis un import donnent
+`SHOW CHANNEL;` → `RMAN configuration has no stored or default parameters` et `LIST BACKUP SUMMARY;` →
+`specification does not match any backup in the repository` ; le `BACKUP DATAFILE 4;` suivant ecrit sa piece dans la zone de
+recuperation rapide. Sur une vraie base, les deux vivent dans le fichier de controle (V$RMAN_CONFIGURATION, V$BACKUP_SET,
+V$BACKUP_PIECE) et survivent a l'arret de l'instance.
+**Pourquoi ce n'est pas ferme** : `RmanConfig` (DeviceConfigRegistry) et le catalogue (DeviceCatalogRegistry) sont des registres de
+processus par equipement que l'export ne lit pas. Rejouer la configuration par `ConfigureCommand` demande un `RmanCommandContext`
+(contexte de session, bus, horloge) qu'aucun chemin hors terminal ne construit ; l'ecrire comme un instantane demande un codec pour
+chaque champ de `RmanConfigSnapshot` (politique de retention comprise) et pour les jeux de sauvegarde du catalogue. Releve en
+re-implantant les correctifs du lab Oracle de reference, dont il ne faisait pas partie.
+
 ### [persistance] PkiCaRegistry : un singleton de processus que ni la sauvegarde ni l'import ne touchent
 **Mesure** : lecture du code, effet non mesure. `getOrCreateCA(cle)` (trustpoints Cisco, DNS sur TLS, EAP-TLS) range
 les autorites par cle dans une table de module : une reouverture dans un meme processus reutilise l'autorite
@@ -720,6 +733,16 @@ Brulerie (`linux-server`) :
 **Pourquoi ce n'est pas ferme** : la socket et les alias sont l'increment suivant ; la limite de taches demande le modele `threads-max` ;
 aligner les outils 255 sur 249 demande de relire chacun contre sa source 249 ; les deux horloges d'amorcage sont un changement du chemin
 d'amorcage (voir « Amorcage d'une machine posee sur le canevas » plus haut).
+
+### [systemd] montages reseau a l'amorcage : seules les lignes de l'unite `.mount` sont ecrites
+Mesure (sonde `probe-a-reopened-machine-mounts-its-network-filesystems.test.ts`) : une machine rouverte monte les lignes reseau de
+/etc/fstab et l'unite ecrit `Mounting %s...` / `Mounted %s.`, ou, en cas d'echec, `Mount process exited, code=exited, status=N/n/a`,
+`Failed with result 'exit-code'.` et `Failed to mount %s.`. Manquent : la ligne que le programme `mount` ecrit lui-meme dans le journal
+(`mount[PID]: mount.nfs: ...`, sa sortie d'erreur), et, pour une ligne sans `nofail`, `Dependency failed for Remote File Systems.` sur
+remote-fs.target, que fstab-generator rend dependante du montage. Les lignes locales de /etc/fstab ne sont pas montees par un
+amorcage (local-fs.target), et `reboot` ne demonte ni ne remonte rien. Non ferme : l'amorcage du simulateur ne modelise ni le
+processus `mount` ni les dependances entre cibles ; le correctif s'en est tenu a remote-fs.target, que le lab Oracle de reference
+utilise.
 
 ### [systemd] le catalogue des unites ne porte pas le `Type=` de jammy, et ce que `status` d'une unite de timer omet
 Mesure sur un `linux-server` importe (`journalctl -b _PID=1`, `systemctl status`), apres que l'amorcage ecrit les lignes des unites
