@@ -55,21 +55,24 @@ export interface SshEventPeer {
   readonly port?: number;
 }
 
+export interface SshAuthKeyEvidence {
+  readonly keyType?: string;
+  readonly keyFingerprint?: string;
+  readonly certificate?: { keyId: string; serial: string; caType: string; caFingerprint: string };
+}
+
 export type SshServerEvent =
   | { kind: 'client_connected'; ip: string; port?: number; timestamp: number }
-  | {
+  | (SshAuthKeyEvidence & {
       kind: 'auth_success';
       user: string;
       method: string;
       ip: string;
       port?: number;
-      keyType?: string;
-      keyFingerprint?: string;
-      certificate?: { keyId: string; serial: string; caType: string; caFingerprint: string };
       fromHost?: string;
       timestamp?: number;
-    }
-  | {
+    })
+  | (SshAuthKeyEvidence & {
       kind: 'auth_failure';
       user: string;
       reason: string;
@@ -80,7 +83,7 @@ export type SshServerEvent =
       validUser?: boolean;
       detail?: string;
       timestamp?: number;
-    }
+    })
   | {
       kind: 'auth_invalid_user';
       user: string;

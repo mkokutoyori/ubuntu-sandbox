@@ -2070,6 +2070,7 @@ export abstract class LinuxMachine extends EndHost
       tcpStack: () => this.getTcpStack(),
       portTaken: (port) => this.getTcpStack().listListeners().some((l) => l.localPort === port),
       appendLog: (path, line) => this.executor.logMgr.appendLine(path, line),
+      openLog: (path) => { this.executor.logMgr.openNamedLog(path); },
       now: () => this.executor.simulatedDate(),
       // §P6 — le mandataire résout par la MACHINE qui l'exécute :
       // `/etc/hosts` et `/etc/resolv.conf` du serveur décident, comme
@@ -2865,6 +2866,7 @@ export abstract class LinuxMachine extends EndHost
       tcpStack: () => this.getTcpStack(),
       portTaken: (port) => this.getTcpStack().listListeners().some((l) => l.localPort === port),
       appendLog: (path, line) => this.executor.logMgr.appendLine(path, line),
+      openLog: (path) => { this.executor.logMgr.openNamedLog(path); },
       now: () => this.executor.simulatedDate(),
     });
 
@@ -4771,7 +4773,10 @@ export abstract class LinuxMachine extends EndHost
       this.detachSshTcpListeners();
     });
     const offStarted = bus.subscribeWhere('linux.service.started', isSsh, rebindPorts);
-    const offReloadPorts = bus.subscribeWhere('linux.service.reloaded', isSsh, rebindPorts);
+    const offReloadPorts = bus.subscribeWhere('linux.service.reloaded', isSsh, () => {
+      this.detachSshTcpListeners();
+      this.attachSshTcpListeners();
+    });
     const offRestartPorts = bus.subscribeWhere('linux.service.restarted', isSsh, rebindPorts);
     this._sshLifecycleOff = () => { offJailRestart(); offJailStart(); offRestart(); offReload(); offStopped(); offStarted(); offReloadPorts(); offRestartPorts(); };
     (this.executor as unknown as { sshContextForFail2ban?: (() => {

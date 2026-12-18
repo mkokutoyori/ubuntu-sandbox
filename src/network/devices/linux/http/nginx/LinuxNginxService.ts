@@ -68,6 +68,7 @@ export interface NginxHost {
   /** Un autre processus tient-il déjà ce port ? */
   portTaken(port: number): boolean;
   appendLog(path: string, line: string): void;
+  openLog(path: string): void;
   now(): Date;
 }
 
@@ -277,6 +278,13 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
     this.host.appendLog(NGINX_ERROR_LOG, `${formatErrorTime(this.host.now())} [emerg] 0#0: ${message.replace(/^nginx: \[emerg\] /, '')}`);
   }
 
+  private openLogFiles(): void {
+    for (const server of this.servers) {
+      this.host.openLog(server.errorLog ?? NGINX_ERROR_LOG);
+      if (server.accessLog !== null) this.host.openLog(server.accessLog);
+    }
+  }
+
   /** Les ports que la configuration déclare — ce que le service doit ouvrir. */
   configuredPorts(): number[] {
     const ports = new Set<number>();
@@ -293,6 +301,7 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
     // ferait de `-p 9090` une option acceptée sans effet.
     if (this.servers.length === 0) return false;
     if (this.sessions.has(spec.port)) return true;
+    this.openLogFiles();
 
     const tls = this.tlsMaterialFor(spec.port);
     if (isTlsProblem(tls)) { this.reportStartupFailure(tls.error); return false; }

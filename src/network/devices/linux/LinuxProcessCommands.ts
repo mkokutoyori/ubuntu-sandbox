@@ -935,10 +935,14 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
     case 'show': {
       const props: string[] = [];
       let target = '';
+      let valueOnly = false;
       for (let i = 1; i < args.length; i++) {
         const a = args[i];
-        if (a === '-p' || a === '--property') {
+        if (a === '-p' || a === '--property' || a === '-P') {
+          valueOnly ||= a === '-P';
           props.push(...(args[++i] ?? '').split(',').filter(Boolean));
+        } else if (a === '--value') {
+          valueOnly = true;
         } else if (a.startsWith('--property=')) {
           props.push(...a.slice('--property='.length).split(',').filter(Boolean));
         } else if (a === '-a' || a === '--all') {
@@ -961,11 +965,11 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
       const u = sm.status(target);
       if (!u) {
         // systemd prints empty values for unknown units, exit 0.
-        return { output: props.map(p => `${p}=`).join('\n'), exitCode: 0 };
+        return { output: props.map(p => (valueOnly ? '' : `${p}=`)).join('\n'), exitCode: 0 };
       }
       const keys = props.length > 0 ? props : LinuxService.DEFAULT_SHOW_KEYS;
       return {
-        output: keys.map(k => `${k}=${u.effectiveProp(k)}`).join('\n'),
+        output: keys.map(k => (valueOnly ? u.effectiveProp(k) : `${k}=${u.effectiveProp(k)}`)).join('\n'),
         exitCode: 0,
       };
     }

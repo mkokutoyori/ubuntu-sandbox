@@ -1362,13 +1362,13 @@ export class LinuxCommandExecutor {
   }
 
   bootFromRestoredDisk(keptRunning: ReadonlySet<string>): void {
+    this.serviceJournal?.dispose();
+    this.serviceJournal = null;
     this.serviceMgr.bootUnitsThatWereRunning(keptRunning, () => {
       this.logMgr.recordNewBoot();
       this.portActivityLog?.announceLinksAtBoot(this.hardware.adapters.map((adapter) => adapter.name).filter((name) => this.linkState(name)?.carrier === true));
-      this.serviceJournal?.dispose();
-      this.serviceJournal = null;
+      this.openServiceJournal();
     });
-    this.openServiceJournal();
   }
 
   private openServiceJournal(): void {

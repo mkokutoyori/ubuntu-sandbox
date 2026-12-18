@@ -351,7 +351,8 @@ export class SshServerHandler {
       remoteForwards.clear();
       this.eventBus.emit({
         kind: 'client_disconnected',
-        user: userCtx?.username ?? '',
+        user: userCtx?.username ?? authIdentity?.user ?? '',
+        ...(userCtx === null && authIdentity !== null ? { validUser: authIdentity.valid } : {}),
         ip: clientIp,
         port: this.ctx.clientPort?.(clientIp),
         authenticated: userCtx !== null,
@@ -615,7 +616,7 @@ export class SshServerHandler {
       });
     };
 
-    let authIdentity: { readonly user: string; readonly service: string } | null = null;
+    let authIdentity: { readonly user: string; readonly service: string; readonly valid: boolean } | null = null;
     const disconnect = this.ctx.maxAuthTriesDisconnect;
     const endAuthentication = (): void => {
       if (disconnect) transport.disconnect(SSH_DISCONNECT_PROTOCOL_ERROR, disconnect);
@@ -645,7 +646,7 @@ export class SshServerHandler {
         return;
       }
       if (authIdentity === null) {
-        authIdentity = { user: request.user, service: request.service };
+        authIdentity = { user: request.user, service: request.service, valid: this.ctx.buildUserContext(request.user) !== null };
         const banner = this.ctx.bannerFor?.(request.user, clientIp) ?? this.ctx.getBanner?.() ?? null;
         if (banner) transport.send(encodeUserauthBanner(banner));
       } else if (authIdentity.user !== request.user || authIdentity.service !== request.service) {
@@ -697,8 +698,7 @@ export class SshServerHandler {
   }
 
   private announcePolicyRefusal(user: string, clientIp: string): void {
-    const rootRefused = user === 'root' && !(this.ctx.rootMayLogIn?.('password') ?? this.ctx.config.permitRootLogin);
-    const reason = rootRefused ? 'PermitRootLogin' : this.ctx.userPolicyRefusal?.(user, clientIp) ?? null;
+    const reason = this.ctx.userPolicyRefusal?.(user, clientIp) ?? null;
     if (reason === null) return;
     this.eventBus.emit({
       kind: 'auth_policy_refused', user, ip: clientIp, reason, port: this.ctx.clientPort?.(clientIp),
@@ -750,9 +750,8 @@ export class SshServerHandler {
     }
 
     // Root-login policy is a separate reason from a generic auth failure.
-    const rootMethod = method === 'publickey' ? 'publickey' : 'password';
-    const rootAllowed = this.ctx.rootMayLogIn?.(rootMethod) ?? this.ctx.config.permitRootLogin;
-    if (user === 'root' && !rootAllowed) {
+    const rootAllowed = this.ctx.rootMayLogIn?.('password') ?? this.ctx.config.permitRootLogin;
+    if (user === 'root' && method !== 'publickey' && !rootAllowed) {
       this.eventBus.emit({
         kind: 'auth_failure',
         port: this.ctx.clientPort?.(clientIp),
@@ -838,6 +837,7 @@ export class SshServerHandler {
     let success = false;
     let keyOptions: AuthorizedKeyOptions | null = null;
     let authenticatedKey: string | null = null;
+    let rootRefusedAfterKey = false;
     if (credentialless) {
       success = this.ctx.auth.acceptsWithoutCredential?.(user) ?? false;
     } else if (challenge && responses) {
@@ -853,9 +853,9 @@ export class SshServerHandler {
       let keyAdmitted: boolean;
       if (this.ctx.admittedKey) {
         const admitted = this.ctx.admittedKey(user, offered, { ip: clientIp });
-        const rootForced = user !== 'root'
-          || (this.ctx.rootMayLogIn?.('publickey', admitted?.options?.command !== undefined) ?? true);
-        keyAdmitted = this.methodEnabled(user, clientIp, 'publickey') && admitted !== null && rootForced;
+        rootRefusedAfterKey = user === 'root'
+          && !(this.ctx.rootMayLogIn?.('publickey', admitted?.options?.command !== undefined) ?? true);
+        keyAdmitted = this.methodEnabled(user, clientIp, 'publickey') && admitted !== null;
         keyOptions = admitted?.options ?? null;
       } else {
         keyAdmitted = this.methodEnabled(user, clientIp, 'publickey') && this.ctx.auth.checkPublicKey(user, offered);
@@ -865,6 +865,10 @@ export class SshServerHandler {
       success = keyAdmitted && signature !== undefined
         && signatureProvesKey(sessionId, user, String(payload.algorithm ?? ''), offered, signature);
       authenticatedKey = offered;
+      if (success && rootRefusedAfterKey) {
+        this.eventBus.emit({ kind: 'auth_policy_refused', user, ip: clientIp, reason: 'PermitRootLogin', port: this.ctx.clientPort?.(clientIp) });
+        success = false;
+      }
     }
     if (!success) {
       if (method === 'publickey' && payload.signature === undefined) {
@@ -881,6 +885,7 @@ export class SshServerHandler {
         reason: passwordBacked ? 'wrong_password' : 'wrong_key',
         ip: clientIp,
         method,
+        ...(method === 'publickey' && authenticatedKey !== null ? keyEvidence(authenticatedKey) : {}),
       });
       this.ctx.recordAuthFailure?.(user, clientIp, method ?? 'unknown');
       return { ok: false };

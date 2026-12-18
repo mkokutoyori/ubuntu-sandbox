@@ -79,7 +79,8 @@ describe('Scénario 5 — restriction d\'accès via sshd_config', () => {
     expect(out).toMatch(/Permission denied/i);
 
     const log = srvVfs(srv).readFile('/var/log/auth.log') ?? '';
-    expect(log).toMatch(/ROOT LOGIN REFUSED FROM 10\.0\.0\.1/);
+    expect(log).toMatch(/Failed password for root from 10\.0\.0\.1 port \d+ ssh2/);
+    expect(log).not.toContain('ROOT LOGIN REFUSED');
   });
 
   it('AllowUsers admin1 admin2 : un compte non listé (bob) est refusé', async () => {

@@ -1,5 +1,6 @@
 import type { Equipment } from '@/network';
 import { IPAddress, SubnetMask } from '@/network/core/types';
+import { NETPLAN_PATH } from '@/network/devices/linux/LinuxNetworkConfigManager';
 import type { LabWorkbench } from './LabWorkbench';
 
 export interface HostAddressing {
@@ -8,10 +9,11 @@ export interface HostAddressing {
   readonly gateway: IPAddress | null;
   readonly dnsServers: readonly IPAddress[];
   readonly hostname?: string;
+  readonly searchDomains?: readonly string[];
 }
 
 export function staticAddressing(
-  address: string, prefix: number, gateway: string | null, dnsServers: readonly string[], hostname?: string,
+  address: string, prefix: number, gateway: string | null, dnsServers: readonly string[], hostname?: string, searchDomains?: readonly string[],
 ): HostAddressing {
   return {
     address: new IPAddress(address),
@@ -19,13 +21,14 @@ export function staticAddressing(
     gateway: gateway === null ? null : new IPAddress(gateway),
     dnsServers: dnsServers.map(server => new IPAddress(server)),
     hostname,
+    searchDomains,
   };
 }
 
 export async function configureLinuxAddressing(bench: LabWorkbench, device: Equipment, addressing: HostAddressing): Promise<void> {
   if (addressing.hostname !== undefined) await bench.shell(device, `sudo hostnamectl set-hostname ${addressing.hostname}`);
   const routes = addressing.gateway === null ? [] : ['      routes:', '        - to: default', `          via: ${addressing.gateway}`];
-  await bench.writeFile(device, '/etc/netplan/01-lab.yaml', [
+  await bench.writeFile(device, NETPLAN_PATH, [
     'network:',
     '  version: 2',
     '  ethernets:',
@@ -34,6 +37,7 @@ export async function configureLinuxAddressing(bench: LabWorkbench, device: Equi
     `      addresses: [${addressing.address}/${addressing.mask.toCIDR()}]`,
     ...routes,
     ...(addressing.dnsServers.length === 0 ? [] : ['      nameservers:', `        addresses: [${addressing.dnsServers.join(', ')}]`]),
+    ...(addressing.dnsServers.length === 0 || !addressing.searchDomains?.length ? [] : [`        search: [${addressing.searchDomains.join(', ')}]`]),
   ].join('\n'), '600');
   await bench.shell(device, 'sudo netplan apply');
 }
@@ -46,5 +50,6 @@ export async function configureWindowsAddressing(bench: LabWorkbench, device: Eq
     ...rename,
     `New-NetIPAddress -InterfaceAlias "Ethernet 0" -IPAddress ${addressing.address} -PrefixLength ${addressing.mask.toCIDR()}${gateway}`,
     `Set-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ServerAddresses ${addressing.dnsServers.join(',')}`,
+    ...(addressing.searchDomains?.length ? [`Set-DnsClientGlobalSetting -SuffixSearchList ${addressing.searchDomains.map((domain) => `"${domain}"`).join(',')}`] : []),
   );
 }

@@ -265,7 +265,7 @@ export class LinuxLogManager {
     this.currentJournald = this.openJournald();
     this.reloadJournaldConfig();
     this.journald.onRecord((record) => this.onJournalRecord(record));
-    this.populateBootMessages();
+    this.populateBootMessages(false);
     this.seeding = false;
     this.syncJournalFiles();
   }
@@ -736,18 +736,20 @@ export class LinuxLogManager {
   }
 
   appendLine(path: string, line: string): void {
-    let descriptor = this.namedDescriptors.get(path);
-    if (descriptor !== undefined && descriptor.unlinked && this.vfs.exists(path)) {
-      this.heldFiles.delete(descriptor);
-      descriptor = undefined;
+    this.openNamedLog(path)?.append(`${line}\n`);
+  }
+
+  openNamedLog(path: string): AppendDescriptor | null {
+    const descriptor = this.namedDescriptors.get(path);
+    if (descriptor !== undefined && !(descriptor.unlinked && this.vfs.exists(path))) return descriptor;
+    if (descriptor !== undefined) this.heldFiles.delete(descriptor);
+    const held = this.holdFile(path, { mode: 0o640, uid: 0, gid: 4, directoryMode: 0o755, directoryUid: 0, directoryGid: 0, createDirectories: true });
+    if ('error' in held) {
+      this.namedDescriptors.delete(path);
+      return null;
     }
-    if (descriptor === undefined) {
-      const held = this.holdFile(path, { mode: 0o640, uid: 0, gid: 4, directoryMode: 0o755, directoryUid: 0, directoryGid: 0, createDirectories: true });
-      if ('error' in held) return;
-      descriptor = held.handle;
-      this.namedDescriptors.set(path, descriptor);
-    }
-    descriptor.append(`${line}\n`);
+    this.namedDescriptors.set(path, held.handle);
+    return held.handle;
   }
 
   deletedLogHandles(): Array<{ path: string; lostLines: number; lostBytes: number }> {
@@ -783,7 +785,7 @@ export class LinuxLogManager {
   }
 
   // ── Boot message population ────────────────────────────────────
-  private populateBootMessages(): void {
+  private populateBootMessages(seedUnitStarts = true): void {
     const bt = this.bootTime;
 
     for (const km of kernelBootMessages(this.bootFacts)) {
@@ -800,7 +802,7 @@ export class LinuxLogManager {
       { tag: 'systemd', unit: 'cron.service', pid: 1, msg: 'Started Regular background program processing daemon.', pri: 6, fac: 3 },
       { tag: 'systemd', unit: 'ssh.service', pid: 1, msg: 'Started OpenBSD Secure Shell server.', pri: 6, fac: 3 },
       { tag: 'systemd', unit: 'multi-user.target', pid: 1, msg: 'Reached target Multi-User System.', pri: 6, fac: 3 },
-    ];
+    ].filter((line) => seedUnitStarts || line.unit === 'systemd');
 
     let offset = 2.0;
     for (const sm of systemdMsgs) {

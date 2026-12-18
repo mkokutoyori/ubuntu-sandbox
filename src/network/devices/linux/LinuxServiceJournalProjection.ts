@@ -18,6 +18,7 @@ import type {
   ServiceRef,
   ServiceRestartScheduledPayload,
   ServiceStartLimitedPayload,
+  ServiceStateChangedPayload,
 } from './events';
 
 export type UnitDescriber = (name: string) => string;
@@ -43,6 +44,7 @@ export class LinuxServiceJournalProjection {
       bus.subscribe('linux.service.main-exited', (e) => this.journalMainExit(e.payload)),
       bus.subscribe('linux.service.restart-scheduled', (e) => this.journalRestart(e.payload)),
       bus.subscribe('linux.service.start-limited', (e) => this.journalStartLimit(e.payload)),
+      bus.subscribe('linux.service.state-changed', (e) => this.journalTarget(e.payload)),
     );
   }
 
@@ -66,6 +68,12 @@ export class LinuxServiceJournalProjection {
     if (p.deviceId !== this.deviceId) return;
     this.startJobs.delete(p.name);
     this.journalJob(p, 'Started %s.');
+  }
+
+  private journalTarget(p: ServiceStateChangedPayload): void {
+    if (p.deviceId !== this.deviceId || !p.name.endsWith('.target')) return;
+    if (p.to === 'active') this.logManager.logSystemd(p.name, `Reached target ${this.describe(p.name)}.`);
+    else if (p.from === 'active') this.logManager.logSystemd(p.name, `Stopped target ${this.describe(p.name)}.`);
   }
 
   private journalStopped(p: ServiceLifecyclePayload): void {

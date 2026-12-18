@@ -342,7 +342,7 @@ export class LinuxSshServerContext implements ISshServerContext {
   }
 
   admittedKey(user: string, publicKey: string, source: KeySource): AuthorizedKey | null {
-    if (!this.userAllowed(user, 'publickey', source.ip)) return null;
+    if (this.accessPolicy().refusal(user, source.ip) !== null) return null;
     if (!this.config.pubkeyAuthentication) return null;
     const userEntry = this.userManager.getUser(user);
     if (!userEntry) return null;
@@ -988,7 +988,7 @@ export class LinuxSshServerContext implements ISshServerContext {
     let attemptsLeft = this.config.maxAuthTries;
     const passwordAttempt = (user: string, password: string, peer: SshPeer | undefined): boolean => {
       attemptsLeft = Math.max(0, attemptsLeft - 1);
-      if (!this.userAllowed(user, 'password', peer?.ip)) return false;
+      if (!this.userAllowed(user, peer?.ip)) return false;
       if (!this.config.passwordAuthentication || !this.authMethodEnabled(user, peer?.ip ?? '', 'password')) return false;
       const pam = this.sshdPam();
       if (pam === null) return this.userManager.passwordMatches(user, password);
@@ -1017,13 +1017,13 @@ export class LinuxSshServerContext implements ISshServerContext {
       keyboardInteractive: (peer) => {
         if (!this.config.kbdInteractiveAuthentication || !this.effectiveSshdServerConfig().usePam) return null;
         const pam = this.sshdPam();
-        if (pam !== null) return pam.challenge(peer, (user) => this.userAllowed(user, 'password', peer.ip));
+        if (pam !== null) return pam.challenge(peer, (user) => this.userAllowed(user, peer.ip));
         return {
           device: 'pam',
           name: '',
           instruction: '',
           prompts: [{ prompt: 'Password: ', echo: false }],
-          verify: (user, responses) => this.userAllowed(user, 'password')
+          verify: (user, responses) => this.userAllowed(user)
             && this.userManager.passwordMatches(user, responses[0] ?? ''),
         };
       },
@@ -1039,8 +1039,8 @@ export class LinuxSshServerContext implements ISshServerContext {
    *   4. AllowGroups — when set, at least one group must match.
    *   5. PermitRootLogin — root is gated last.
    */
-  private userAllowed(user: string, method: 'password' | 'publickey', address?: string): boolean {
-    if (user === 'root' && !this.rootMayLogIn(method)) return false;
+  private userAllowed(user: string, address?: string): boolean {
+    if (user === 'root' && !this.rootMayLogIn('password')) return false;
     return this.accessPolicy().refusal(user, address) === null;
   }
 

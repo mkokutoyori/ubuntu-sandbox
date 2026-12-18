@@ -130,6 +130,7 @@ export interface ListFilter {
 const SYSTEM_UNIT_DIR = '/usr/lib/systemd/system';
 /** Directory where local administrator overrides live (highest precedence). */
 const ETC_UNIT_DIR = '/etc/systemd/system';
+const SERVICE_TYPES_ACTIVE_ONCE_FORKED: ReadonlySet<string> = new Set(['simple', 'idle']);
 const MASKING_DIRS: readonly string[] = [ETC_UNIT_DIR, '/run/systemd/system'];
 const UNIT_SEARCH_PATH: readonly string[] = [
   ETC_UNIT_DIR, '/run/systemd/system', '/usr/local/lib/systemd/system', '/lib/systemd/system', SYSTEM_UNIT_DIR,
@@ -1003,7 +1004,7 @@ export class LinuxServiceManager {
   }
 
   private runStartJob(u: LinuxService): OperationResult {
-    this.emitJob('linux.service.starting', u.name);
+    if (unitSuffix(u.name) === 'service' && !SERVICE_TYPES_ACTIVE_ONCE_FORKED.has(u.type)) this.emitJob('linux.service.starting', u.name);
     // systemd execs the binary; if it is gone the child dies before it
     // ever runs and the unit fails with 203/EXEC. This is what makes
     // `rm /usr/sbin/sshd` bite at the NEXT start while the already-running
@@ -1379,6 +1380,7 @@ export class LinuxServiceManager {
     const running = this.stopEveryUnit(keptRunning);
     whileDown();
     this.daemonReload();
+    this.reachTargetsBelowDefault();
     for (const name of running) {
       const u = this.units.get(name);
       if (u && !name.endsWith('.target') && u.state !== 'active' && u.enabled !== 'masked') this.startOne(name);
@@ -1894,6 +1896,7 @@ export class LinuxServiceManager {
 
   /** Start every enabled unit — the boot-time multi-user.target job. */
   private startEnabledServices(): void {
+    this.reachTargetsBelowDefault();
     for (const u of [...this.units.values()]) {
       if (u.enabled === 'enabled' && u.state !== 'active') {
         this.startOne(u.name);
@@ -1908,6 +1911,14 @@ export class LinuxServiceManager {
       if (u && u.name.endsWith('.target') && u.state !== 'active') {
         this.activate(u);
       }
+    }
+  }
+
+  private reachTargetsBelowDefault(): void {
+    const defaultTarget = this.defaultTarget();
+    for (const name of [...this.dependencyGraph().activationClosure(defaultTarget)].reverse()) {
+      const u = this.units.get(name);
+      if (u && name !== defaultTarget && name.endsWith('.target') && u.state !== 'active') this.activate(u);
     }
   }
 }

@@ -679,9 +679,10 @@ Les lignes inventees de `PortActivityLogProjection` et de `LinuxNetworkConfigMan
   le canevas, elle, ecrit encore ses lignes d'amorcage du noyau et de systemd sous `localhost` (le journal est seme dans le constructeur de
   `LinuxLogManager`, avant que `LinuxMachine` ne lie le nom d'hote), et la creation du compte `syslog` par le paquet rsyslog
   (`configureRsyslogPackage` : `groupadd`, `useradd`, `chage`, `usermod`) y figure comme un evenement de cet amorcage, alors qu'elle date de
-  l'installation du paquet. Les unites demarrees dans le constructeur ne laissent ni `Starting ...` ni `Started ...` (le bus n'est pas encore
-  rattache) : seule une liste fixe de lignes `Started` est semee par `populateBootMessages`, sans rapport avec les unites reellement
-  activees.
+  l'installation du paquet. Sur une machine importee, les unites ecrivent leurs `Starting`/`Started` et les cibles leurs `Reached target`
+  (sonde `probe-linux-boot-journals-units-like-systemd-249.test.ts`) ; sur une machine construite dans le canevas, les unites demarrees dans
+  le constructeur ne laissent ni `Starting ...` ni `Started ...` (le bus n'est pas encore rattache) : seule une liste fixe de lignes est
+  semee par `populateBootMessages`, sans rapport avec les unites reellement activees.
 - **systemd-networkd 249** : `Gained IPv6LL` (networkd-link.c) n'est pas ecrit ; un redemarrage du service n'ecrit ni `Link UP` /
   `Gained carrier` des liens enumeres ni `Enumeration completed` ; `netplan apply` n'ecrit pas la sequence d'arret/demarrage de networkd ;
   les lignes de networkd portent `_TRANSPORT=syslog` la ou le vrai ecrit par le protocole natif (`journal`).
@@ -720,6 +721,47 @@ Brulerie (`linux-server`) :
 **Pourquoi ce n'est pas ferme** : la socket et les alias sont l'increment suivant ; la limite de taches demande le modele `threads-max` ;
 aligner les outils 255 sur 249 demande de relire chacun contre sa source 249 ; les deux horloges d'amorcage sont un changement du chemin
 d'amorcage (voir « Amorcage d'une machine posee sur le canevas » plus haut).
+
+### [systemd] le catalogue des unites ne porte ni le `Type=` de jammy ni `RemainAfterExit=`
+Mesure sur un `linux-server` importe (`journalctl -b _PID=1`, `systemctl list-units --state=running`), apres que l'amorcage ecrit les lignes
+des unites qu'il demarre (sonde `probe-linux-boot-journals-units-like-systemd-249.test.ts`) :
+- **`Type=`** : `cron`, `atd` et `fail2ban` sont declares `forking` dans `LinuxServiceManager`, d'ou une ligne `Starting ...` a l'amorcage ;
+  leurs unites de jammy lancent le demon au premier plan (`cron -f`, `atd -f`, `fail2ban-server -xf start`), donc `Type=simple`, actif des le
+  fork, sans `Starting`. Les fichiers d'unite des paquets n'ont pas pu etre lus (salsa.debian.org refuse par le proxy) ; le type n'est pas
+  change de memoire.
+- **`ExecStartPre=` / `ExecStartPost=`** ne sont pas modelises (le `mkdir -p /run/fail2ban` de fail2ban, le `sshd -t` de ssh n'est qu'un
+  controle enregistre a part).
+- **`RemainAfterExit=`** n'existe pas : les unites `oneshot` (`apparmor`, `networking`, `ufw`, `netfilter-persistent`) sont listees
+  `active running` par `systemctl list-units --state=running`, la ou systemd (`service.c`, `service_enter_running`) les met en
+  `active exited` une fois leur commande terminee, et ne les liste donc pas parmi les unites `running`.
+**Pourquoi ce n'est pas ferme** : il faut les fichiers d'unite de jammy (paquets cron 3.0pl1, at 3.2.5, fail2ban 0.11.2, apparmor,
+ifupdown, ufw, netfilter-persistent) et un etat `exited` dans le modele des unites, lu par `status`, `list-units`, `is-active` et `show`.
+
+### [ssh] ce que sshd 8.9 ecrit encore et que le simulateur n'ecrit pas, ou ecrit autrement
+Les lignes de preauthentification (`Connection closed by authenticating|invalid user`), `ROOT LOGIN REFUSED FROM ... port N` et la cle de
+`Failed publickey` sont portees d'openssh-portable V_8_9_P1 (sonde `probe-sshd-preauth-lines-name-the-attempted-user.test.ts`) ; la
+relecture apres SIGHUP aussi (`probe-sshd-sighup-listens-again.test.ts`). Restent :
+- **keyboard-interactive pour root sous `PermitRootLogin no`** : le simulateur refuse avant la conversation PAM ; sshd la mene, puis
+  `auth_root_allowed()` (auth2.c) ecrit `ROOT LOGIN REFUSED FROM ... port N` apres un succes.
+- **`PermitRootLogin forced-commands-only`** : une cle a `command=` est admise, mais la ligne `Root login accepted for forced command.`
+  d'`auth_root_allowed()` (auth.c) n'est pas ecrite.
+- **`kill -HUP <pid de sshd>`** hors de `systemctl reload` : la ligne `Received SIGHUP; restarting.` est ecrite, mais sshd ne relit pas
+  `sshd_config` et ne rouvre pas ses ecoutes (seul l'evenement `linux.service.reloaded` y est abonne).
+- **`sshpass` avec un mauvais mot de passe** : le simulateur sort en 255 avec `Permission denied (publickey,password).` ; sshpass 1.09
+  rend 5 (`RETURN_INCORRECT_PASSWORD`) des que le second `password:` apparait. La source (SourceForge) n'a pas pu etre lue.
+**Pourquoi ce n'est pas ferme** : le chemin PAM de root et le signal hors systemd demandent de deplacer le controle de root et la relecture
+de la configuration dans le gestionnaire de signaux de sshd ; sshpass attend sa source.
+
+### [nginx] proprietaire des journaux et labs exportes avant le fichier netplan d'usine
+- **Proprietaire** : nginx ouvre `/var/log/nginx/access.log` et `error.log` a son demarrage (sonde
+  `probe-linux-boot-journals-units-like-systemd-249.test.ts`), crees `root:adm 0640`. Sur jammy ils sont `www-data:adm` (paquet
+  nginx-common et `create 0640 www-data adm` de `/etc/logrotate.d/nginx`) ; le postinst n'a pas pu etre lu (salsa.debian.org refuse).
+- **Labs exportes avec `01-lab.yaml`** : `configureLinuxAddressing` (`src/labs/hostAddressing.ts`) ecrivait `/etc/netplan/01-lab.yaml` a
+  cote du fichier d'usine `01-netcfg.yaml` (`dhcp4: true`) ; netplan fusionne les deux dans l'ordre lexical, si bien que l'interface etait
+  en DHCP en plus de son adresse fixe (`networkctl status` : `Network File: /etc/netplan/01-netcfg.yaml`, `routable (configuring)`, et
+  240 s d'horloge a chaque `netplan apply`). L'aide ecrit maintenant `NETPLAN_PATH` ; les labs deja exportes des livres FortiGate, RMAN,
+  DNS de l'agence bancaire, Meridian et Lumiere portent encore `01-lab.yaml` tant qu'ils ne sont pas reexportes (`UPDATE_LABS=1`), ce
+  qui demande de relancer leurs controles de sante.
 
 ### [rsyslog] `systemd-tmpfiles` n'existe pas : le `00rsyslog.conf` du paquet est applique par l'installeur
 Le `postinst` de rsyslog 8.2112.0-2ubuntu2 cree le compte `syslog`, donne `/var/log` au groupe `syslog` et lance
