@@ -2428,6 +2428,11 @@ export abstract class LinuxMachine extends EndHost
   bootFromRestoredDisk(): void {
     this.executor.bootFromRestoredDisk(new Set([LinuxMachine.INTERFACE_CONFIGURING_UNIT]));
   }
+
+  mountRemoteFileSystems(): void {
+    this.executor.mountRemoteFileSystems();
+  }
+
   private ntpPortsBound = new Set<number>();
 
   /**

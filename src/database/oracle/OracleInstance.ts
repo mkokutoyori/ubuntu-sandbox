@@ -75,6 +75,8 @@ export interface DatabaseIdentity {
   readonly dbid: number;
   readonly scn: number;
   readonly incarnations: readonly DatabaseIncarnation[];
+  readonly archiveLogMode?: boolean;
+  readonly forceLogging?: boolean;
 }
 
 export type InstanceState = 'SHUTDOWN' | 'NOMOUNT' | 'MOUNT' | 'OPEN';
@@ -1209,6 +1211,8 @@ export class OracleInstance {
       dbid: this.getDbId(),
       scn: this._currentScn,
       incarnations: this._incarnations.map((incarnation) => ({ ...incarnation })),
+      archiveLogMode: this._archiveLogMode,
+      forceLogging: this._forceLogging,
     };
   }
 
@@ -1216,6 +1220,8 @@ export class OracleInstance {
     this._dbid = identity.dbid;
     this._currentScn = Math.max(this._currentScn, identity.scn);
     this._incarnations = identity.incarnations.map((incarnation) => ({ ...incarnation }));
+    if (identity.archiveLogMode !== undefined) this._archiveLogMode = identity.archiveLogMode;
+    if (identity.forceLogging !== undefined) this._forceLogging = identity.forceLogging;
   }
 
   getCurrentIncarnation(): DatabaseIncarnation {
