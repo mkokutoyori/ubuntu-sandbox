@@ -1345,7 +1345,7 @@ web.banquehorizon.com.	3600	IN	A	203.0.113.20
 ;; Query time: 0 msec
 ;; SERVER: 10.20.20.53#53(10.20.20.53) (UDP)
 ;; WHEN: Wed Nov 04 20:12:19 UTC 2026
-;; MSG SIZE  rcvd: 152
+;; MSG SIZE  rcvd: 180
 ```
 
 Compare avec l'étape 3 : **la réponse est la même** (le même alias, la même adresse), mais la ligne `SERVER` a changé. Elle dit maintenant `10.20.20.53` : c'est bien `DNS-RES` qui t'a répondu, sans passer par le programme local. La taille du message change aussi (152 octets au lieu de 84), ce qui montre que ce n'est pas le même interlocuteur qui a rédigé la réponse.
@@ -1390,6 +1390,7 @@ dig @203.0.113.10 banquehorizon.com MX +norecurse +noall +comments +answer +auth
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ;; ANSWER SECTION:
 banquehorizon.com.	3600	IN	MX	20 mail2.banquehorizon.com.
 banquehorizon.com.	3600	IN	MX	10 mail.banquehorizon.com.
@@ -2023,6 +2024,7 @@ dig @127.0.0.1 www.banquehorizon.com +norecurse +noall +comments +authority +add
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ;; AUTHORITY SECTION:
 com.			86400	IN	NS	a.nic.com.
 
@@ -2081,6 +2083,7 @@ On a ajouté `+answer` pour afficher la section réponse.
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ;; ANSWER SECTION:
 www.banquehorizon.com.	3600	IN	CNAME	web.banquehorizon.com.
 web.banquehorizon.com.	3600	IN	A	203.0.113.20
@@ -2161,6 +2164,7 @@ dig @127.0.0.1 www.banquehorizon.com +norecurse +noall +comments +authority +add
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ;; AUTHORITY SECTION:
 .			3600000	IN	NS	a.root-servers.net.
 ```
@@ -2181,6 +2185,7 @@ dig @127.0.0.1 www.banquehorizon.com +noall +comments +answer
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ;; ANSWER SECTION:
 www.banquehorizon.com.	3600	IN	CNAME	web.banquehorizon.com.
 web.banquehorizon.com.	3600	IN	A	203.0.113.20
@@ -2202,6 +2207,7 @@ dig @127.0.0.1 www.banquehorizon.com +norecurse +noall +comments +answer
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ;; ANSWER SECTION:
 www.banquehorizon.com.	3600	IN	CNAME	web.banquehorizon.com.
 web.banquehorizon.com.	3600	IN	A	203.0.113.20
@@ -2268,13 +2274,14 @@ dig @203.0.113.10 google.com
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ;; QUESTION SECTION:
 ;google.com.			IN	A
 
 ;; Query time: 0 msec
 ;; SERVER: 203.0.113.10#53(203.0.113.10) (UDP)
 ;; WHEN: Wed Nov 04 11:05:45 UTC 2026
-;; MSG SIZE  rcvd: 39
+;; MSG SIZE  rcvd: 67
 ```
 
 `status: REFUSED` : « ce n'est pas mon rayon, et je ne fais pas la récursion pour toi ». Il n'a même pas essayé de t'aider (`ANSWER: 0`, `AUTHORITY: 0`).
@@ -2837,6 +2844,7 @@ dig @10.20.20.53 nexiste.banquehorizon.com +noall +comments +authority
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ;; AUTHORITY SECTION:
 banquehorizon.com.	3600	IN	SOA	ns1.banquehorizon.com. hostmaster.banquehorizon.com. 2026103101 7200 900 1209600 3600
 ```
@@ -2859,6 +2867,7 @@ dig @10.20.20.53 web.banquehorizon.com AAAA +noall +comments +authority
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ;; AUTHORITY SECTION:
 banquehorizon.com.	3600	IN	SOA	ns1.banquehorizon.com. hostmaster.banquehorizon.com. 2026103101 7200 900 1209600 3600
 ```
@@ -3560,6 +3569,7 @@ dig @203.0.113.10 mail.banquehorizon.com +noall +comments +answer
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ;; ANSWER SECTION:
 mail.banquehorizon.com.	3600	IN	A	203.0.113.25
 ```
@@ -3797,6 +3807,7 @@ dig @10.20.20.53 www.banquehorizon.com +noall +comments
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ```
 
 `status: REFUSED` : le résolveur **refuse**. Regarde aussi les drapeaux : `qr rd`, **sans `ra`**. Il n'offre pas la récursion à *ce* client. C'est une réponse **explicite**, que le client peut afficher et journaliser.
@@ -4573,6 +4584,7 @@ dig @203.0.113.10 www.exemple.test +norecurse +noall +comments +answer
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ;; ANSWER SECTION:
 www.exemple.test.	3600	IN	A	203.0.113.40
 ```
@@ -4595,6 +4607,7 @@ dig @10.20.20.53 www.exemple.test +noall +comments +answer +authority
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ;; AUTHORITY SECTION:
 .			10800	IN	SOA	a.root-servers.net. hostmaster.root-servers.net. 2026103101 1800 900 604800 86400
 ```
@@ -4650,6 +4663,7 @@ dig @10.20.20.53 www.exemple.test +noall +comments +answer +authority
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ;; ANSWER SECTION:
 www.exemple.test.	3600	IN	A	203.0.113.40
 
@@ -4729,6 +4743,7 @@ dig @10.20.20.53 www.exemple.test +noall +comments
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ```
 
 `NXDOMAIN` : le laboratoire est revenu à l'état d'avant le TP.
@@ -4802,7 +4817,7 @@ web.banquehorizon.com.	3600	IN	A	203.0.113.20
 ;; Query time: 0 msec
 ;; SERVER: 10.20.20.53#53(10.20.20.53) (UDP)
 ;; WHEN: Wed Nov 04 10:28:50 UTC 2026
-;; MSG SIZE  rcvd: 152
+;; MSG SIZE  rcvd: 180
 ```
 
 `DNS-RES` n'avait rien en mémoire : il a dû **descendre l'arbre** (TP 7) pour répondre. La réponse porte le TTL d'origine, celui de la zone : `3600`.
@@ -4872,6 +4887,7 @@ Tu as déjà vu cette commande au TP 13.
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ;; AUTHORITY SECTION:
 banquehorizon.com.	3600	IN	SOA	ns1.banquehorizon.com. hostmaster.banquehorizon.com. 2026103101 7200 900 1209600 3600
 ```
@@ -4892,6 +4908,7 @@ dig @10.20.20.53 web.banquehorizon.com AAAA +noall +comments +authority
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ;; AUTHORITY SECTION:
 banquehorizon.com.	3600	IN	SOA	ns1.banquehorizon.com. hostmaster.banquehorizon.com. 2026103101 7200 900 1209600 3600
 ```
@@ -4917,6 +4934,7 @@ dig @10.20.20.53 nexiste.banquehorizon.com +noall +comments +authority
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ;; AUTHORITY SECTION:
 banquehorizon.com.	3595	IN	SOA	ns1.banquehorizon.com. hostmaster.banquehorizon.com. 2026103101 7200 900 1209600 3600
 ```
@@ -5386,6 +5404,7 @@ dig @10.20.20.53 www.broken.com +noall +comments
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ```
 
 Le résolveur a suivi la délégation, a interrogé `203.0.113.99`, n'a obtenu **aucune réponse**, et a fini par répondre `status: SERVFAIL` à ton poste.
@@ -5423,10 +5442,11 @@ dig @10.20.20.53 www.broken.com +noall +comments +stats
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ;; Query time: 0 msec
 ;; SERVER: 10.20.20.53#53(10.20.20.53) (UDP)
 ;; WHEN: Wed Nov 04 10:29:02 UTC 2026
-;; MSG SIZE  rcvd: 43
+;; MSG SIZE  rcvd: 71
 ```
 
 Même `SERVFAIL`, mais cette fois **instantanément** : le résolveur n'a pas retenté d'interroger le serveur fantôme, il a répondu depuis la mémoire de son échec. Sans cette mémoire, un client insistant ferait relancer une résolution vouée à l'échec à chaque tentative, avec un délai d'attente à chaque fois.
@@ -5457,6 +5477,7 @@ dig @10.20.20.53 www.broken.com +noall +comments
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ```
 
 Cette fois `NXDOMAIN`, et non plus `SERVFAIL` : `named` a redémarré avec un cache vide, et `com` ne délègue plus rien. Le domaine n'existe plus.
@@ -5725,6 +5746,7 @@ dig @203.0.113.10 dc1.horizon.local +noall +comments
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ```
 
 `status: REFUSED` : `NS1-BANK` ne connaît pas ce nom et, n'étant pas un résolveur, refuse de le chercher (TP 9). Le nom interne reste interne.
@@ -6347,13 +6369,14 @@ dig @203.0.113.10 mail.banquehorizon.com +tcp +noall +comments +answer +stats
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ;; ANSWER SECTION:
 mail.banquehorizon.com.	3600	IN	A	203.0.113.25
 
 ;; Query time: 0 msec
 ;; SERVER: 203.0.113.10#53(203.0.113.10) (TCP)
 ;; WHEN: Wed Nov 04 10:29:31 UTC 2026
-;; MSG SIZE  rcvd: 135
+;; MSG SIZE  rcvd: 163
 ```
 
 `+tcp` force le TCP même pour une petite question : `(TCP)` à la fin. Il n'y a rien à tronquer ; on a seulement choisi le mode.
@@ -6376,6 +6399,7 @@ dig @203.0.113.10 many.banquehorizon.com +bufsize=1232 +norecurse +noall +commen
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ```
 
 `ANSWER: 60`, **pas de `tc`**, et aucune bascule en TCP : tout est arrivé en un seul datagramme UDP. (La valeur 1232 est celle recommandée pour éviter que les paquets soient fragmentés par IP.)
@@ -6471,8 +6495,8 @@ sudo tcpdump -nr /tmp/dns2.pcap
 
 ```
 reading from file /tmp/dns2.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-10:29:29.844169 IP 10.20.10.52.59334 > 10.20.20.53.53: 53+ [1au] A? mail2.banquehorizon.com. (52)
-10:29:29.851316 IP 10.20.20.53.53 > 10.20.10.52.59334: 53 1/2/3 A 203.0.113.26 (136)
+10:29:29.844169 IP 10.20.10.52.59334 > 10.20.20.53.53: 53+ [1au] A? mail2.banquehorizon.com. (64)
+10:29:29.851316 IP 10.20.20.53.53 > 10.20.10.52.59334: 53 1/2/3 A 203.0.113.26 (164)
 ```
 
 **Deux paquets seulement** : une question (`53+ [1au] A? …`, où `+` = récursion demandée et `[1au]` = l'extension EDNS), une réponse (`53 1/2/3 A 203.0.113.26`). Pas de poignée de main : c'est UDP, léger. Voilà ce que fait le DNS au quotidien.
@@ -6930,6 +6954,7 @@ dig @203.0.113.10 www.exemple.test +noall +comments
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ```
 
 Attendu : `status: REFUSED`. Si le serveur répondait, il serait utilisable par n'importe qui pour des attaques par amplification (TP 9).

@@ -116,12 +116,15 @@ export function rrClassText(rrClass: number): string {
   return RR_CLASS_NAMES.get(rrClass) ?? `CLASS${rrClass}`;
 }
 
+export const EDNS_BADCOOKIE_RCODE = 23;
+
 const RCODE_TEXTS = [
   'NOERROR', 'FORMERR', 'SERVFAIL', 'NXDOMAIN', 'NOTIMP', 'REFUSED', 'YXDOMAIN', 'YXRRSET', 'NXRRSET', 'NOTAUTH', 'NOTZONE',
   'RESERVED11', 'RESERVED12', 'RESERVED13', 'RESERVED14', 'RESERVED15', 'BADVERS',
 ] as const;
 
 export function rcodeText(rcode: number): string {
+  if (rcode === EDNS_BADCOOKIE_RCODE) return 'BADCOOKIE';
   return rcode < RCODE_TEXTS.length ? RCODE_TEXTS[rcode] : `?${rcode}`;
 }
 
