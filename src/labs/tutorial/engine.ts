@@ -101,7 +101,8 @@ interface PowerShellRunner {
 function powershellOf(runners: Map<string, PowerShellRunner>, name: string, device: Equipment): PowerShellRunner {
   let runner = runners.get(name);
   if (runner === undefined) {
-    const shell = PowerShellSubShell.create(device as never).subShell;
+    const profile = device instanceof WindowsPC ? device.getEnvVars().get('USERPROFILE') : undefined;
+    const shell = PowerShellSubShell.create(device as never, profile === undefined ? undefined : { initialCwd: profile }).subShell;
     runner = { prompt: () => shell.getPrompt(), run: async (line) => (await shell.processLine(line)).output.join('\n') };
     runners.set(name, runner);
   }

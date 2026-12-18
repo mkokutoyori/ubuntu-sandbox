@@ -61,6 +61,7 @@ describe('running-config — les réglages PIM et OSPF d\'interface y figurent',
     const complet = await r.executeCommand('show running-config');
     const r2 = await routeur();
     await replayVendorConfig(r2, complet);
+    await r2.executeCommand('enable');
 
     expect(await sectionIface(r2)).toBe(avant);
     expect(await r2.executeCommand('show ip pim interface')).toMatch(/GigabitEthernet0\/1.*v2\/sparse/);

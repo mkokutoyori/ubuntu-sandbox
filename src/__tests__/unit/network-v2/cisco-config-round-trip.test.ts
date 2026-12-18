@@ -103,6 +103,7 @@ async function roundTrip(lines: readonly string[]): Promise<{ first: string[]; s
   const first = await source.executeCommand('show running-config');
   const target = await freshRouter();
   await replayVendorConfig(target, first);
+  await target.executeCommand('enable');
   const second = await target.executeCommand('show running-config');
   return { first: body(first), second: body(second) };
 }
@@ -119,8 +120,10 @@ describe('a rendered configuration can be typed back', () => {
     const config = await source.executeCommand('show running-config');
     const target = await freshRouter();
     await replayVendorConfig(target, config);
+    await target.executeCommand('enable');
     const once = body(await target.executeCommand('show running-config'));
     await replayVendorConfig(target, config);
+    await target.executeCommand('enable');
     const twice = body(await target.executeCommand('show running-config'));
     expect(twice).toEqual(once);
   });

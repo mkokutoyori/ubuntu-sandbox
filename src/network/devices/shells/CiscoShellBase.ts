@@ -8218,6 +8218,7 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
     } finally {
       this.loadingStartupConfig = false;
       this.logging.completeBoot(load !== undefined);
+      this.reinitialiserSessionApresRedemarrage();
     }
   }
 

@@ -16,6 +16,14 @@
  * Passe des deux cotes : le TEMOIN, les sorties des commandes elles-memes
  * (`/var/log`, `alice`, `C:\Users\User`), qui prouvent que le lab a bien
  * execute ce que la sonde lit.
+ *
+ * Corrige ensuite : le cas PowerShell epinglait `PS C:\Users\User>` pour une
+ * etape jouee en Administrator (l'utilisateur par defaut du moteur), alors
+ * que `$env:USERPROFILE` y vaut `C:\Users\Administrator` : le moteur ouvrait
+ * PowerShell dans le repertoire courant de la machine, pas dans le profil de
+ * l'utilisateur, comme le fait une session ouverte dans le navigateur. Le
+ * cas lit maintenant les deux utilisateurs et tombe sans le correctif (la
+ * moitie Administrator) ; les 5 autres cas passent des deux cotes.
  */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -31,15 +39,17 @@ beforeAll(async () => {
   const server = new LinuxServer('linux-server', 'SRV-A', 0, 0);
   const router = new CiscoRouter('R1', 0, 0);
   const pc = new WindowsPC('windows-pc', 'PC-B', 0, 0);
+  const secondPc = new WindowsPC('windows-pc', 'PC-C', 0, 0);
   await server.executeCommand('useradd -m alice');
-  const devices = new Map<string, Equipment>([['SRV-A', server], ['R1', router], ['PC-B', pc]]);
+  const devices = new Map<string, Equipment>([['SRV-A', server], ['R1', router], ['PC-B', pc], ['PC-C', secondPc]]);
   const run = await runTutorial(devices, [
     { id: 'root-shell', device: 'SRV-A', kind: 'shell', input: 'cd /var/log\npwd', expects: [] },
     { id: 'user-shell', device: 'SRV-A', kind: 'shell', user: 'alice', input: 'whoami', expects: [] },
     { id: 'ios', device: 'R1', kind: 'ios', input: 'enable\nconfigure terminal\ninterface GigabitEthernet0/0.10\nencapsulation dot1Q 10\nend', expects: [] },
     { id: 'powershell', device: 'PC-B', kind: 'powershell', input: 'Get-Location', expects: [] },
+    { id: 'powershell-user', device: 'PC-C', kind: 'powershell', user: 'User', input: 'Get-Location', expects: [] },
   ]);
-  rendered = renderTutorial('{{step:root-shell}}\n{{step:user-shell}}\n{{step:ios}}\n{{step:powershell}}', run).split('\n');
+  rendered = renderTutorial('{{step:root-shell}}\n{{step:user-shell}}\n{{step:ios}}\n{{step:powershell}}\n{{step:powershell-user}}', run).split('\n');
 }, 120_000);
 
 describe('le livre imprime l\'invite de la machine', () => {
@@ -61,7 +71,8 @@ describe('le livre imprime l\'invite de la machine', () => {
     expect(rendered).toContain('R1(config-subif)#encapsulation dot1Q 10');
   });
 
-  it('PowerShell : le repertoire courant du shell', () => {
+  it('PowerShell : le shell s\'ouvre dans le profil de l\'utilisateur de l\'etape', () => {
+    expect(rendered).toContain('PS C:\\Users\\Administrator> Get-Location');
     expect(rendered).toContain('PS C:\\Users\\User> Get-Location');
   });
 

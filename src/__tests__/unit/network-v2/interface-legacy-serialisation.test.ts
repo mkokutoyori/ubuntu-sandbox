@@ -73,6 +73,7 @@ describe('running-config — les réglages d\'interface hérités y figurent', (
     const complet = await r.executeCommand('show running-config');
     const r2 = await routeur();
     await replayVendorConfig(r2, complet);
+    await r2.executeCommand('enable');
 
     expect(await sectionIface(r2)).toBe(avant);
   });
