@@ -754,10 +754,14 @@ relecture apres SIGHUP aussi (`probe-sshd-sighup-listens-again.test.ts`). Resten
   d'`auth_root_allowed()` (auth.c) n'est pas ecrite.
 - **`kill -HUP <pid de sshd>`** hors de `systemctl reload` : la ligne `Received SIGHUP; restarting.` est ecrite, mais sshd ne relit pas
   `sshd_config` et ne rouvre pas ses ecoutes (seul l'evenement `linux.service.reloaded` y est abonne).
-- **`sshpass` avec un mauvais mot de passe** : le simulateur sort en 255 avec `Permission denied (publickey,password).` ; sshpass 1.09
-  rend 5 (`RETURN_INCORRECT_PASSWORD`) des que le second `password:` apparait. La source (SourceForge) n'a pas pu etre lue.
+- **`sshpass` devant une cle d'hote inconnue** : sshpass 1.09 (`handleoutput()`, main.c) rend 6 (`RETURN_HOST_KEY_UNKNOWN`) sans rien
+  afficher des que ssh demande `The authenticity of host ...` sur le terminal, puisque `StrictHostKeyChecking` vaut `ask` par defaut. Le
+  chemin `executeCommand` de `ssh` garde `accept-new` faute de terminal (voir les limites connues de CLAUDE.md), si bien que
+  `sshpass -p x ssh hote` sans `-o StrictHostKeyChecking=no` entre au lieu de sortir en 6. Le mauvais mot de passe, lui, est porte
+  (sonde `probe-sshpass-wrong-password-gives-up-at-the-second-prompt.test.ts`).
 **Pourquoi ce n'est pas ferme** : le chemin PAM de root et le signal hors systemd demandent de deplacer le controle de root et la relecture
-de la configuration dans le gestionnaire de signaux de sshd ; sshpass attend sa source.
+de la configuration dans le gestionnaire de signaux de sshd ; la cle d'hote sous sshpass demande que le chemin d'exec sache s'il a un
+terminal (celui de sshpass) et lise `StrictHostKeyChecking` de `ssh_config` avant de choisir `accept-new`.
 
 ### [nginx] proprietaire des journaux et labs exportes avant le fichier netplan d'usine
 - **Proprietaire** : nginx ouvre `/var/log/nginx/access.log` et `error.log` a son demarrage (sonde

@@ -10,6 +10,7 @@
  * Reference: DESIGN-SSH-SFTP.md section 6.
  */
 
+import { OPENSSH_PASSWORD_RETRY_NOTICE } from '../auth/ClientUserauth';
 import {
   hostKeyFingerprint,
   hostKeyNo,
@@ -91,7 +92,7 @@ export class TerminalSshInteractionHandler implements ISshInteractionHandler {
    * the terminal pager / scrollback colors stay neutral.
    */
   showAuthFailure(_user: string, _host: string): void {
-    this.io.writeLine('Permission denied, please try again.', 'warning');
+    this.io.writeLine(OPENSSH_PASSWORD_RETRY_NOTICE, 'warning');
   }
 }
 

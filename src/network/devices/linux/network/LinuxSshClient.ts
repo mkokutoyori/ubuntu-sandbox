@@ -514,6 +514,10 @@ function sshWireFailureWithoutNotices(opts: SshClientOpts, failure: WireSshFailu
   };
 }
 
+export interface SshPasswordDriver {
+  promptedAgain(notices: readonly string[]): { output: string; exitCode: number };
+}
+
 export interface WireSshSuccess {
   readonly host: string;
   readonly address: string;

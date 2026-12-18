@@ -27,6 +27,7 @@ import { sshReplyWithoutSession } from '@/network/protocols/ssh/SshClientCommand
 import { parseSshCommandLine } from '@/terminal/sessions/sshArgs';
 import type { SshAlgorithmPreferences } from '@/network/protocols/ssh/transport/SshTransport';
 import { OPENSSH_UBUNTU_22_04, OPENSSH_WINDOWS_8_6 } from '@/network/protocols/ssh/OpenSshRelease';
+import { OPENSSH_PASSWORD_RETRY_NOTICE } from '@/network/protocols/ssh/auth/ClientUserauth';
 import { parseBashPrompt } from '@/network/devices/linux/shell/BashPrompt';
 export { SSH_PASSWORD_PROMPTS } from '@/network/protocols/ssh/session/SshSession';
 import { establishedSessionLiveness } from '@/network/protocols/ssh/sessionLiveness';
@@ -188,8 +189,6 @@ export type FinaliseAuthOutcome =
   /** The server refuses the session outright (host-key mismatch, too many failures, ForceCommand=internal-sftp) — the caller must NOT re-prompt for a password. */
   | { kind: 'refused'; message: string };
 
-const RETRY_NOTICE = 'Permission denied, please try again.';
-
 function startLoginRun(auth: PendingSshAuth): LoginRun {
   const lines: string[] = [];
   let parked: LoginEvent | null = null;
@@ -242,7 +241,7 @@ function startLoginRun(auth: PendingSshAuth): LoginRun {
 }
 
 function drain(run: LoginRun): string[] {
-  return run.lines.splice(0).filter((line) => line !== RETRY_NOTICE);
+  return run.lines.splice(0).filter((line) => line !== OPENSSH_PASSWORD_RETRY_NOTICE);
 }
 
 export function abandonPendingAuth(auth: PendingSshAuth): void {

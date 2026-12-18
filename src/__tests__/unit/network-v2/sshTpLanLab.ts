@@ -4,6 +4,7 @@ import { importTopology } from '@/store/topologySerializer';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { installSimulationClock, __resetSimulationClock } from '@/events/SimulationClock';
 import { IPAddress, SubnetMask } from '@/network/core/types';
+import { OPENSSH_PASSWORD_RETRY_NOTICE } from '@/network/protocols/ssh/auth/ClientUserauth';
 
 export interface LabHost {
   getName(): string;
@@ -106,6 +107,12 @@ export class SshTpLan {
 
   run(name: string, command: string, stdin?: string): Promise<string> {
     return this.host(name).executeCommand(command, stdin);
+  }
+
+  passwordRefusal(client: string, user: string, server: string): string {
+    return this.platform(client) === 'linux'
+      ? OPENSSH_PASSWORD_RETRY_NOTICE
+      : `${user}@${this.ip(server)}: Permission denied (publickey,password).`;
   }
 
   withPassword(client: string, command: string, user: string): Promise<string> {

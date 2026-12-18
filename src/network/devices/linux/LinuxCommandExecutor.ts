@@ -250,7 +250,7 @@ import { LinuxJobTable } from './jobs/LinuxJobTable';
 import { cmdJobs, cmdFg, cmdBg, cmdDisown } from './jobs/JobCommands';
 import {
   execChannelOptionsFor, joinRemoteCommand, verboseTranscript as sshVerboseTranscript, remoteQuotingOf, splitSshFlags, sshClientRefusal, sshWireFailureResult, sshWireSuccessResult,
-  wireExecTarget, proxyJumpRequest, type SshClientOpts, type SshClientResult, type WireExecTarget,
+  wireExecTarget, proxyJumpRequest, type SshClientOpts, type SshClientResult, type WireExecTarget, type SshPasswordDriver,
 } from './network/LinuxSshClient';
 import { resolveSshTarget } from '@/terminal/ssh/wireSshLogin';
 import { OPENSSH_SSH } from '@/terminal/ssh/sshDialect';
@@ -2377,7 +2377,7 @@ export class LinuxCommandExecutor {
     proxy?: TcpConnector, trust?: Pick<WireSshTarget, 'knownHosts' | 'hashKnownHosts' | 'identitiesOnly' | 'certificateFiles' | 'revokedHostKeys' | 'io'>,
   ): Promise<{
     session: SshSession | null; authRefused: boolean; streamed?: boolean; denial?: string; notices: string[]; keyExchangeFailure?: string;
-    hostKeyRefusal?: string; connectionFailure?: string; refusedSession?: SshSession;
+    hostKeyRefusal?: string; connectionFailure?: string; refusedSession?: SshSession; passwordPromptsLeft?: number;
   }> {
     if (!this.tcpConnector && proxy === undefined) return { session: null, authRefused: false, notices: [] };
     const connector = proxy ?? this.tcpConnector!;
@@ -2385,6 +2385,7 @@ export class LinuxCommandExecutor {
       this.wireSshClient(), { host, user, port, password, identities, strict, authentication, algorithms, ...trust },
       ((h, p) => connector(dialAddress !== undefined && h === host ? dialAddress : h, p)) as unknown as TcpConnector);
     const authRefused = outcome.failure?.kind === 'AUTH_FAILED';
+    const passwordPromptsLeft = outcome.failure?.kind === 'AUTH_FAILED' ? outcome.failure.attemptsLeft : 0;
     const denial = authRefused && outcome.warnings.length > 0 ? outcome.warnings.join('\n') : undefined;
     const keyExchangeFailure = outcome.failure?.kind === 'KEX_FAILED' ? outcome.failure.message : undefined;
     const hostKeyRefusal = outcome.failure?.kind === 'HOST_KEY_REJECTED' || outcome.failure?.kind === 'HOST_KEY_CHANGED'
@@ -2406,6 +2407,7 @@ export class LinuxCommandExecutor {
       notices: [...outcome.notices],
       ...(outcome.streamed ? { streamed: true } : {}),
       ...(outcome.refusedSession === undefined ? {} : { refusedSession: outcome.refusedSession }),
+      ...(passwordPromptsLeft > 0 ? { passwordPromptsLeft } : {}),
     };
   }
 
@@ -2465,7 +2467,7 @@ export class LinuxCommandExecutor {
   }
 
   async runSshExecAsync(
-    rawArgs: string[], offeredPassword?: string,
+    rawArgs: string[], offeredPassword?: string, passwordDriver?: SshPasswordDriver,
   ): Promise<{ output: string; exitCode: number }> {
     const backgroundPid = this.takeBackgroundJobPid();
     const args = rawArgs.map(word => this.expandTilde(word));
@@ -2485,6 +2487,7 @@ export class LinuxCommandExecutor {
     try {
       const dialed = await this.dialSshTarget(args, target, opts, stdinPwd, proxy?.connector);
       if (dialed.kind === 'failed') {
+        if (passwordDriver !== undefined && dialed.promptedAgain !== undefined) return passwordDriver.promptedAgain(dialed.promptedAgain.notices);
         return proxy !== null && proxy.diagnostics.length > 0
           ? { output: [...proxy.diagnostics, PROXY_COMMAND_CLOSED].join('\n'), exitCode: 255 }
           : dialed.result;
@@ -2508,7 +2511,7 @@ export class LinuxCommandExecutor {
     args: string[], target: WireExecTarget, opts: SshClientOpts, stdinPwd: string | undefined,
     proxy?: TcpConnector, io?: ITerminalIO,
   ): Promise<
-    | { kind: 'failed'; result: { output: string; exitCode: number } }
+    | { kind: 'failed'; result: { output: string; exitCode: number }; promptedAgain?: { readonly notices: readonly string[] } }
     | { kind: 'connected'; session: SshSession; wire: Awaited<ReturnType<LinuxCommandExecutor['connectWireSsh']>>; resolution: { address: string } }
   > {
     const resolution = proxy === undefined
@@ -2533,6 +2536,7 @@ export class LinuxCommandExecutor {
     if (wire.session === null) {
       return {
         kind: 'failed',
+        ...(wire.passwordPromptsLeft === undefined ? {} : { promptedAgain: { notices: [...target.identityWarnings, ...wire.notices] } }),
         result: this.finishSshClientResult(sshWireFailureResult(opts, {
           host: target.host, user: target.user, address: resolution.address, port: target.port,
           ...(wire.keyExchangeFailure !== undefined ? { keyExchange: wire.keyExchangeFailure } : {}),

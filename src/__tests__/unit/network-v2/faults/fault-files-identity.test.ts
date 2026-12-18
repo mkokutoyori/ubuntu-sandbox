@@ -195,6 +195,6 @@ describe('F7.4 — /etc/shadow deleted', () => {
 
     await run(l.srv, 'cp /etc/shadow- /etc/shadow');
 
-    expect(await run(l.cli, 'sshpass -p secret ssh alice@10.2.0.2 whoami')).toContain('alice');
+    expect(await run(l.cli, 'sshpass -p alice ssh alice@10.2.0.2 whoami')).toMatch(/^alice$/m);
   });
 });
