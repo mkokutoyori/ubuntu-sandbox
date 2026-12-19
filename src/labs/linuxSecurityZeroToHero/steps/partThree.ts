@@ -1,6 +1,6 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
 import { STAFF, TILLEULS } from '../plan';
-import { dotted, linux, linuxAs } from './builders';
+import { administrator, dotted, linux, linuxAs, powershell } from './builders';
 
 const { offices: o } = TILLEULS;
 const CAMILLE_PASSWORD = STAFF.find((member) => member.login === 'camille')?.password ?? '';
@@ -50,4 +50,30 @@ export const PART_THREE_STEPS: readonly TutorialStep[] = [
   linuxAs('user', 'ch13-epargne', 'PC-ADMIN', 'for compte in admin test oracle guest; do ssh -o BatchMode=yes $compte@srv-tilleuls; done', [/^guest@srv-tilleuls: Permission denied \(publickey\)\.$/m], { forbids: [/Connection refused/] }),
   linux('ch13-ignore', 'SRV-TILLEULS', "grep Ignore /var/log/fail2ban.log\nfail2ban-client status sshd | grep 'Banned IP'", [/INFO    \[sshd\] Ignore 192\.168\.10\.10 by ip$/m, /^   `- Banned IP list:\t203\.0\.113\.66$/m]),
   linux('ch13-unban', 'SRV-TILLEULS', 'fail2ban-client set sshd unbanip 203.0.113.66\niptables -L f2b-sshd -n\ntail -n 1 /var/log/fail2ban.log', [/^1$/m, /NOTICE  \[sshd\] Unban 203\.0\.113\.66$/m], { forbids: [/^REJECT/m] }),
+  powershell('ch14-julien-cle', 'PC-ACCUEIL', "ssh-keygen -t ed25519 -N 'Le facteur sonne toujours deux fois' -C julien@pc-accueil -f $HOME\\.ssh\\id_ed25519\nGet-Content $HOME\\.ssh\\id_ed25519.pub", [
+    /^Your identification has been saved in C:\\Users\\User\\\.ssh\\id_ed25519$/m, /^ssh-ed25519 AAAA\S+ julien@pc-accueil$/m,
+  ], { capture: { CLE_JULIEN: /^(ssh-ed25519 \S+ julien@pc-accueil)$/m } }),
+  linux('ch14-julien-pose', 'SRV-TILLEULS', "install -d -m 700 -o julien -g julien /home/julien/.ssh\necho '$CLE_JULIEN' >> /home/julien/.ssh/authorized_keys\nchown julien:julien /home/julien/.ssh/authorized_keys\nchmod 600 /home/julien/.ssh/authorized_keys\nls -la /home/julien/.ssh", [
+    /^drwx------ 2 julien julien .*\.\S*$/m, /^-rw------- 1 julien julien .* authorized_keys\b/m,
+  ]),
+  administrator('ch14-agent', 'PC-ACCUEIL', 'Get-Service ssh-agent\nSet-Service ssh-agent -StartupType Manual\nStart-Service ssh-agent\nGet-Service ssh-agent', [
+    /^Stopped ssh-agent OpenSSH Authentication Agent/m, /^Running ssh-agent OpenSSH Authentication Agent/m,
+  ]),
+  powershell('ch14-julien-entre', 'PC-ACCUEIL', 'ssh-add $HOME\\.ssh\\id_ed25519\nssh-add -l\nssh -o StrictHostKeyChecking=accept-new julien@srv-tilleuls hostname', [
+    /^Identity added: C:\\Users\\User\\\.ssh\\id_ed25519 \(julien@pc-accueil\)$/m, /^256 SHA256:\S{43} julien@pc-accueil \(ED25519\)$/m, /^srv-tilleuls$/m,
+  ], { typed: 'Le facteur sonne toujours deux fois' }),
+  linux('ch14-banniere', 'SRV-TILLEULS', "tee /etc/issue.net <<'EOF'\nClinique veterinaire des Tilleuls : acces reserve au personnel.\nToute connexion est journalisee. Un acces non autorise est un delit\n(article 323-1 du Code penal).\nEOF", [/^\(article 323-1 du Code penal\)\.$/m]),
+  linux('ch14-additif', 'SRV-TILLEULS', "tee /etc/ssh/sshd_config.d/20-essai.conf <<'EOF'\nAllowUsers camille@192.168.10.*\nEOF\nsshd -T | grep -i '^allowusers'\nrm /etc/ssh/sshd_config.d/20-essai.conf", [
+    /^allowusers camille\nallowusers julien\nallowusers camille@192\.168\.10\.\*$/m,
+  ]),
+  linux('ch14-reglages', 'SRV-TILLEULS', "sed -i 's/^AllowUsers .*/AllowUsers camille@192.168.10.* julien@192.168.10.*/' /etc/ssh/sshd_config.d/10-tilleuls.conf\ntee -a /etc/ssh/sshd_config.d/10-tilleuls.conf <<'EOF'\nClientAliveInterval 300\nClientAliveCountMax 2\nBanner /etc/issue.net\nEOF\nsshd -t && systemctl reload ssh\nsshd -T | grep -Ei '^(allowusers|clientalive|banner)'", [
+    /^clientaliveinterval 300$/m, /^clientalivecountmax 2$/m, /^banner \/etc\/issue\.net$/m,
+    /^allowusers camille@192\.168\.10\.\*\nallowusers julien@192\.168\.10\.\*$/m,
+  ], { forbids: [/^allowusers camille$/m] }),
+  linuxAs('user', 'ch14-verif-admin', 'PC-ADMIN', 'ssh camille@srv-tilleuls hostname', [/^Clinique veterinaire des Tilleuls : acces reserve au personnel\.$/m, /^srv-tilleuls$/m]),
+  linux('ch14-verif-sauvegarde', 'SRV-SAUVEGARDE', 'ssh -o BatchMode=yes camille@srv-tilleuls hostname', [/^camille@srv-tilleuls: Permission denied \(publickey\)\.$/m], { forbids: [/^srv-tilleuls$/m] }),
+  linux('ch14-journal', 'SRV-TILLEULS', "grep 'not allowed' /var/log/auth.log | tail -n 1", [/User camille from 192\.168\.20\.20 not allowed because not listed in AllowUsers$/m]),
+  linux('ch14-bilan', 'SRV-TILLEULS', "sshd -T | grep -Ei '^(permitrootlogin|passwordauthentication|maxauthtries)'\nfail2ban-client status sshd | head -n 1\nsystemctl is-active ssh fail2ban", [
+    /^maxauthtries 3$/m, /^permitrootlogin no$/m, /^passwordauthentication no$/m, /^Status for the jail: sshd$/m, /^active\nactive$/m,
+  ]),
 ];

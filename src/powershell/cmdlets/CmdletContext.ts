@@ -102,6 +102,8 @@ export interface CmdletContext {
   /** Named parameters (keys are lowercase, already evaluated). */
   readonly named: Record<string, PSValue>;
 
+  readonly nativeArguments?: readonly string[];
+
   /** Value piped from the previous stage. null if this is the first command. */
   readonly pipeInput: PSValue;
 

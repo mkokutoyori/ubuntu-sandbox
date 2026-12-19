@@ -164,6 +164,9 @@ export function removePackage(host: PackageHost, entry: PackageEntry, purge: boo
       if (host.vfs.exists(file)) host.vfs.deleteFile(file);
       removeEmptyParents(host.vfs, file);
     }
+    for (const pattern of entry.postrmPurgeRemoves ?? []) {
+      for (const path of host.vfs.globExpand(pattern, '/')) host.vfs.rmrf(path);
+    }
   }
   recordPackageState(host, entry, purge ? undefined : 'config-files');
 }

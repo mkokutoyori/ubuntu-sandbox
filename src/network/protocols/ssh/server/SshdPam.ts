@@ -61,7 +61,7 @@ export class SshdPam {
     return this.authenticateAs(user, () => password, peer);
   }
 
-  rejectInvalidUser(user: string, password: string, peer: SshPeer | undefined): void {
+  refuseThroughPam(user: string, password: string, peer: SshPeer | undefined): void {
     this.authenticateAs(user, () => password, peer);
   }
 

@@ -83,6 +83,7 @@ describe('Scénario 1 (Windows) — observateur d\'événements : structure, Eve
       const pc = new WindowsPC('windows-pc', 'PC1', 0, 0);
       pc.setCurrentUser('Administrator');
       const sh = ps(pc);
+      await run(sh, "net use '\\\\127.0.0.1\\IPC$' /user:Administrator wrong");
       await run(sh, "$XPath_Connexions = '<QueryList><Query Id=\"0\" Path=\"Security\"><Select Path=\"Security\">*[System[(EventID=4624 or EventID=4625)]]</Select></Query></QueryList>'");
       const out = await run(sh, 'Get-WinEvent -FilterXml $XPath_Connexions | Select-Object -ExpandProperty Id');
       const ids = out.split('\n').map((l) => l.trim()).filter(Boolean);

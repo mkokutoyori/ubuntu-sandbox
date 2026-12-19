@@ -6563,6 +6563,24 @@ The command line is now read by a port of `src/sudo/parse_args.c` (`iam/SudoComm
 7. **The refusals print on standard output** (`admitSudo`, `sudoListingRefusal`, `validateSudo`): sudo writes `… is not in the sudoers file.`, `Sorry, user … is not allowed to execute …` and `sudo: unknown user` on standard error, so `sudo cmd 2>/dev/null` hides them on a real machine and not here. The refusal record carries `output` only; giving it `stderr` touches every caller of `admitSudo`.
 8. **`sudo -i <network command>` on the asynchronous path** (ping, ssh, curl… through the network runner) runs the command directly as the target: no login environment, and the audit names the command rather than `/bin/bash -c …`.
 
+### [syslog] les numeros des categories syslog sont ecrits cinq fois
+`network/syslog/types.ts` (`SYSLOG_FACILITY`) est la table de reference, et `LinuxLogManager` la lit. A cote, chaque outil reecrit
+les numeros avec son propre vocabulaire : `LoggerTool` (`FACILITIES`, noms de `logger -p`, avec `security` et `mark`), `JournalctlTool`
+(`FACILITY_NAMES`, noms de `--facility`, 12 a 15 en chiffres), `TcpdumpSyslog` (`FACILITIES`, noms que tcpdump imprime : `kernel`, `ntp`,
+`console`) et `AudispPlugins` (mots `LOG_AUTHPRIV`... de `audisp-syslog`). Vu en corrigeant la categorie des lignes de PAM (authpriv, 10).
+**Pourquoi ce n'est pas ferme** : les vocabulaires different vraiment d'un outil a l'autre ; il faut deriver chaque table de la reference
+en gardant ses alias et ses noms propres, et chaque outil a ses sondes a relancer, hors du changement qui a revele le doublon.
+
+### [linux] journald.conf et son drop-in sont ceux d'Ubuntu 24.04, la machine annonce 22.04
+La machine annonce `Ubuntu 22.04.4 LTS` et `systemd 249 (249.11-0ubuntu3)`. Mais `/etc/systemd/journald.conf` est celui du paquet de
+noble (systemd_255.4-1ubuntu8) : en-tete « (or a copy of it placed in /etc/ if the original file is shipped in /usr/) » et
+`#ForwardToSyslog=no`. S'y ajoute `/usr/lib/systemd/journald.conf.d/syslog.conf`, qui remet `ForwardToSyslog=yes`. Le paquet jammy
+(systemd_249.11-0ubuntu3, lu sur archive.ubuntu.com) livre un en-tete plus court, `#ForwardToSyslog=yes` (defaut compile) et aucun
+drop-in. Vu en corrigeant `Audit=` : seul `#Audit=no` (defaut off sous jammy) a ete aligne, parce que la piste d'audit en depend.
+**Pourquoi ce n'est pas ferme** : `linux-journald-config.test.ts` decrit le parseur de systemd 255, et ses temoins s'appuient sur l'ordre
+des noms de `syslog.conf`. Aligner tout journald sur 249 (texte, defaut de ForwardToSyslog, retrait du drop-in, temoins a refaire) est
+un changement a part entiere.
+
 ## [fail2ban-0-11-2] what fail2ban still does not do like the jammy package (0.11.2-6)
 
 The sshd jail is now a port of 0.11.2 (probe `probe-fail2ban-as-ubuntu-0-11-2-ships-it`): it reads `/etc/fail2ban` in configreader.py's order with `[DEFAULT]`, `[INCLUDES]` and `%(name)s` interpolation, `str2seconds` durations, `ignoreip`/`ignoreself`, the lines of its `logpath` through the normal/ddos/extra/aggressive regexes of `filter.d/sshd.conf`, failmanager.py tickets, and bans through `iptables-multiport`. Measured and not closed:
@@ -6655,3 +6673,7 @@ dans l'exemple Microsoft) ; l'événement 1003 de `Microsoft-Windows-SmbServer/O
 accès non chiffré refusé journalise n'existe pas (ni le canal, ni le texte du message, non
 sourcé) ; les largeurs fixes du fichier de format (colonnes de 30 de `Get-SmbShare` et
 `Get-SmbSession`) ne sont pas reproduites, les tables restent ajustées au contenu.
+
+## [windows-ssh-display-paths] the Windows ssh client names files by their simulator path
+
+`ssh` on a WindowsPC builds its identity and known_hosts paths from `windowsClientLayout('/Users/<user>')`, the path the VFS stores, and prints them as such: the passphrase prompt of an encrypted default key reads `Enter passphrase for key '/Users/User/.ssh/id_ed25519':`, where Win32-OpenSSH, which builds the default as pw_dir + "/.ssh/id_ed25519", prints `C:\Users\User/.ssh/id_ed25519`. The same holds for `Load key "…"` and the known_hosts lines of host-key warnings. Seen while writing chapter 14 of the Linux security book (the chapter goes through ssh-agent and ssh-add instead, which print the path as typed). To close: a display mapping carried by the client layout and used by SshSession wherever a local path is printed. Also measured: on Windows the first typed line is used as the password before any prompt (`password = typedLines[0]`), so an encrypted key's passphrase prompt finds no input left; typed lines should be consumed by whichever prompt comes first.

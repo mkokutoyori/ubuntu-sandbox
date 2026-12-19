@@ -68,6 +68,7 @@ describe('la classification d\'un événement', () => {
 
   it('qe /f:text: un audit d\'échec porte Audit Failure', async () => {
     const dc = new WindowsServer('DC01');
+    await dc.executeCmdCommand('net use \\\\127.0.0.1\\IPC$ /user:Administrator wrong');
     const text = await wevtutil(dc, 'qe Security /q:"*[System[EventID=4625]]" /c:1 /f:text');
     expect(text).toContain('Keyword: Audit Failure');
     expect(text).toContain('Task: Logon');

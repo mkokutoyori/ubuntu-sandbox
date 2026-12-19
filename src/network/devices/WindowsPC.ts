@@ -4323,6 +4323,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   private _scenarioStdin: string | undefined;
 
+  setTypedInput(text: string | undefined): void {
+    this._scenarioStdin = text;
+  }
+
   private async readCommandInput(prompt: string, preceding?: string): Promise<string | null> {
     const reader = this._activeShellSession?.inputReader;
     if (reader) return reader(prompt, preceding);

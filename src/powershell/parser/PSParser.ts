@@ -79,6 +79,11 @@ const BAREWORD_GLUE: ReadonlySet<PSTokenType> = new Set([
   PSTokenType.MINUS,
 ]);
 
+const VARIABLE_TEXT_GLUE: ReadonlySet<PSTokenType> = new Set([
+  PSTokenType.MODULO, PSTokenType.MULTIPLY, PSTokenType.DIVIDE, PSTokenType.WORD, PSTokenType.MINUS, PSTokenType.PLUS,
+  PSTokenType.VARIABLE, PSTokenType.STRING_SINGLE, PSTokenType.STRING_DOUBLE,
+]);
+
 export class PSParser {
   private tokens: PSToken[] = [];
   private pos: number = 0;
@@ -779,6 +784,7 @@ export class PSParser {
             || suite.type === PSTokenType.MINUS);
       if (glued) return this.parseBareword(false);
     }
+    if (tok.type === PSTokenType.VARIABLE && this.variableGluedToText(tok)) return this.parseBareword(false, false, true);
     if (tok.type === PSTokenType.WORD) {
       const nt = this.peekAt(1)?.type;
       const postfixFollows =
@@ -800,16 +806,29 @@ export class PSParser {
     return makeRange(left, end, left.position);
   }
 
-  private parseBareword(withRange: boolean, dashed = false): PSExpression {
+  private variableReference(token: { readonly value: string }): string {
+    return /^[A-Za-z_?][\w:?]*$/.test(token.value) ? `$${token.value}` : `\${${token.value}}`;
+  }
+
+  private variableGluedToText(variable: { readonly value: string; readonly end?: number; readonly position: { readonly offset: number } }): boolean {
+    const suite = this.peekAt(1);
+    if (suite === undefined) return false;
+    const end = variable.end ?? variable.position.offset + this.variableReference(variable).length;
+    return suite.position.offset === end && VARIABLE_TEXT_GLUE.has(suite.type);
+  }
+
+  private parseBareword(withRange: boolean, dashed = false, variableHead = false): PSExpression {
     const pos = this.pos_();
     const head = this.advance();
     // A bareword stands for itself, so it carries the spelling typed —
     // `Data` used as an argument is the string `Data`, not the `data`
     // keyword the lexer normalized for statement position.
     const parts: Array<{ readonly text: string; readonly expandable: boolean }> = [
-      { text: dashed ? `-${tokenText(head)}` : tokenText(head), expandable: false },
+      variableHead
+        ? { text: this.variableReference(head), expandable: true }
+        : { text: dashed ? `-${tokenText(head)}` : tokenText(head), expandable: false },
     ];
-    let prevEnd = head.end ?? head.position.offset + head.value.length + (dashed ? 1 : 0);
+    let prevEnd = head.end ?? head.position.offset + (variableHead ? this.variableReference(head).length : head.value.length + (dashed ? 1 : 0));
     for (;;) {
       const nxt = this.peek();
       if (nxt.position.offset !== prevEnd) break;
@@ -839,7 +858,7 @@ export class PSParser {
         this.advance();
         break;
       }
-      if (!BAREWORD_GLUE.has(nxt.type)) break;
+      if (!BAREWORD_GLUE.has(nxt.type) && !(variableHead && nxt.type === PSTokenType.PLUS)) break;
       parts.push({ text: tokenText(nxt), expandable: false });
       this.advance();
       prevEnd = nxt.end ?? nxt.position.offset + nxt.value.length;

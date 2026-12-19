@@ -971,10 +971,10 @@ export class LinuxSshServerContext implements ISshServerContext {
     return {
       checkPassword: (user, password) => passwordAttempt(user, password, undefined),
       checkPasswordAsync: async (user, password, peer) => passwordAttempt(user, password, peer),
-      rejectInvalidUser: async (user, password, peer) => {
+      refuseThroughPam: async (user, password, peer) => {
         const pam = this.sshdPam();
         if (pam !== null && this.config.passwordAuthentication && pam.isPasswordAuthenticationOpen(peer)) {
-          pam.rejectInvalidUser(user, password, peer);
+          pam.refuseThroughPam(user, password, peer);
         }
       },
       checkPublicKey: (user, publicKey) => this.admittedKey(user, publicKey, { ip: '' }) !== null,

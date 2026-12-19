@@ -95,5 +95,6 @@ describe('Livre Syslog, de zero a heros', () => {
       for (const { name, text } of chapters()) writeFileSync(join(RENDER_DIR, name), renderTutorial(text, run, { fenceLanguages: true }));
     }
     expect(stepFailures(run)).toEqual([]);
+    expect(run.variables.MACCISCO?.replace(/\./g, '')).toBe(run.variables.MACLINUX?.replace(/:/g, ''));
   }, 1_800_000);
 });

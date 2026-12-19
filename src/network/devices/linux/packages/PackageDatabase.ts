@@ -35,6 +35,7 @@ export interface PackageEntry {
   readonly files?: readonly string[];
   /** Les fichiers de programme que `remove` retire (contrairement à `files`, qui sont de la configuration et ne partent qu'à `purge`). */
   readonly programFiles?: readonly string[];
+  readonly postrmPurgeRemoves?: readonly string[];
 }
 
 const CATALOGUE: readonly PackageEntry[] = [
@@ -47,7 +48,8 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'Delayed job execution and batch processing', },
   { name: 'auditd', version: '1:3.0.7-1build1', arch: 'amd64',
     summary: 'User space tools for security auditing', units: ['auditd'],
-    files: [...AUDIT_PACKAGE_FILES], programFiles: ['/usr/sbin/audisp-syslog', '/usr/sbin/audisp-af_unix'] },
+    files: [...AUDIT_PACKAGE_FILES], programFiles: ['/usr/sbin/audisp-syslog', '/usr/sbin/audisp-af_unix'],
+    postrmPurgeRemoves: ['/var/log/audit', '/var/run/audit_events', '/etc/audit/audit.rules', '/etc/audit/audit.rules.prev'] },
   { name: 'bash', version: '5.1-6ubuntu1', arch: 'amd64',
     summary: 'GNU Bourne Again SHell', },
   { name: 'bind9', version: '9.18.12-0ubuntu0.22.04.1', arch: 'amd64',
@@ -74,7 +76,8 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'ext2/ext3/ext4 file system utilities', },
   { name: 'fail2ban', version: '0.11.2-6', arch: 'all',
     summary: 'ban hosts that cause multiple authentication errors', units: ['fail2ban'],
-    files: FAIL2BAN_PACKAGE_FILES.map(([path]) => path) },
+    files: FAIL2BAN_PACKAGE_FILES.map(([path]) => path),
+    postrmPurgeRemoves: ['/etc/fail2ban.conf', '/var/log/fail2ban*', '/var/lib/fail2ban/fail2ban.sqlite3'] },
   { name: 'findutils', version: '4.8.0-1ubuntu3', arch: 'amd64',
     summary: 'utilities for finding files', },
   { name: 'gawk', version: '1:5.1.0-1ubuntu0.1', arch: 'amd64',

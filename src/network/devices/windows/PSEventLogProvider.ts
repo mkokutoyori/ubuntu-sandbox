@@ -122,7 +122,6 @@ function buildSecurityLog(next: () => number): EventLogEntry[] {
   return [
     entry(next, 'SuccessAudit', 'Microsoft-Windows-Security-Auditing', 4624, 'An account was successfully logged on.'),
     entry(next, 'SuccessAudit', 'Microsoft-Windows-Security-Auditing', 4624, 'An account was successfully logged on.'),
-    entry(next, 'FailureAudit', 'Microsoft-Windows-Security-Auditing', 4625, 'An account failed to log on.'),
     entry(next, 'SuccessAudit', 'Microsoft-Windows-Security-Auditing', 4648, 'A logon was attempted using explicit credentials.'),
     entry(next, 'SuccessAudit', 'Microsoft-Windows-Security-Auditing', 4672,
       'Special privileges assigned to new logon.',

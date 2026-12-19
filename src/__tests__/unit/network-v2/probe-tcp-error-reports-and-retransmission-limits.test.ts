@@ -56,6 +56,15 @@
  * du sondage de fenetre nulle (MUST-37 tenait deja) et le TEMOIN d'une
  * connexion dont les donnees sont acquittees.
  *
+ * Correction ulterieure : les deux cas qui voulaient qu'un port ou un protocole
+ * inatteignable ferme une connexion ETABLIE suivaient le « SHOULD abort » de
+ * SHLD-26 ; l'hote simule est un Linux, et `tcp_v4_err` (linux v5.15,
+ * net/ipv4/tcp_ipv4.c) n'appelle `tcp_done` qu'en SYN-SENT et SYN-RECV — une
+ * fois synchronisee, l'erreur reste douce et signalee, ce que la RFC 5927 §4.1
+ * constate de « la plupart des implementations TCP repandues ». Les deux cas
+ * attendent donc la connexion en vie et le signalement ; le TEMOIN dur porte
+ * desormais sur une tentative de connexion, ou l'abandon tient toujours.
+ *
  * Les trois cas de seuils (R2 des donnees, R2 du SYN, R1) tournent sur un hote
  * Windows depuis que le noyau Linux a les siens (127 s pour un SYN, 924,6 s pour
  * des donnees, 3 s pour R1 : probe-linux-tcp-retries-sysctl) : l'hote qui ne
@@ -93,17 +102,25 @@ function lastDataSegment(peer: ScriptedPeer) {
 }
 
 describe('an ICMP error reaches a connection by what it says (RFC 9293 §3.9.2.4, RFC 1122 §4.2.3.9)', () => {
-  it('WITNESS: port unreachable is a hard error and closes an established connection', () => {
-    const { peer, socket } = withUnackedData();
-    peer.sendIcmpError('destination-unreachable', 3, lastDataSegment(peer));
+  it('WITNESS: port unreachable is a hard error and aborts a connection attempt', () => {
+    const peer = scriptedPeer('linux');
+    const socket = peer.dut.getTcpStack().connect(PEER_ADDRESS, peer.ports.peer)!;
+    peer.sendIcmpError('destination-unreachable', 3, peer.last());
     expect(socket.closed).toBe(true);
   });
 
-  it('protocol unreachable is a hard error as well (codes 2 to 4)', () => {
-    const { peer, socket } = withUnackedData();
-    peer.sendIcmpError('destination-unreachable', 2, lastDataSegment(peer));
-    expect(socket.closed).toBe(true);
-  });
+  it.each([[3, 'port unreachable'], [2, 'protocol unreachable']])(
+    'code %i (%s) is reported to a synchronized connection, which stays up (RFC 5927 §4.1)',
+    (code) => {
+      const { peer, socket } = withUnackedData();
+      const reports = reportsOf(socket);
+      peer.sendIcmpError('destination-unreachable', code, lastDataSegment(peer));
+      expect(reports).toEqual([{
+        source: 'icmp', icmpType: 'destination-unreachable', code, from: PEER_ADDRESS,
+      }]);
+      expect(socket.state).toBe('established');
+    },
+  );
 
   it('NON-REGRESSION: host unreachable is a soft error and leaves the connection alone (MUST-56)', () => {
     const { peer, socket } = withUnackedData();
