@@ -612,11 +612,11 @@ describe('PowerShell Get-Service — wildcard support', () => {
     expect(output).toContain('Dhcp');
   });
 
-  it('should show error for wildcard matching nothing', async () => {
+  it('a wildcard matching nothing is not an error', async () => {
     const pc = createPC();
     const ps = createPS(pc);
     const output = await ps.execute('Get-Service -Name ZZZ*');
-    expect(output).toContain('Cannot find');
+    expect(output.trim()).toBe('');
   });
 });
 

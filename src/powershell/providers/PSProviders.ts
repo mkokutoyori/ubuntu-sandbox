@@ -1430,9 +1430,8 @@ export interface IRegistryProvider {
 export interface IServiceProvider {
   listServices(nameFilter?: string): ServiceInfo[];
   getService(name: string): ServiceInfo | null;
-  startService(name: string): string;
-  stopService(name: string, force?: boolean): string;
-  restartService(name: string, force?: boolean): string;
+  startService(name: string): number;
+  stopService(name: string, force?: boolean): number;
   setService(name: string, opts: { startType?: string; description?: string; displayName?: string; status?: string }): string;
   suspendService(name: string): string;
   resumeService(name: string): string;

@@ -20,6 +20,7 @@ import type { ServiceInfo, IServiceProvider } from '@/powershell/providers/PSPro
 import { psValueToString } from '@/powershell/runtime/PSExpansion';
 import { commandNotFoundMessage } from '@/powershell/commandNotFound';
 import { wildcardToRegex, wildcardMatches, hasWildcard } from '@/powershell/runtime/PSWildcard';
+import { ServiceControlError } from '@/network/devices/windows/WindowsServiceManager';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -111,6 +112,57 @@ function asPSObjects(list: ServiceInfo[]): PSValue {
   return list.map(toPSObject) as PSValue;
 }
 
+const noServiceFoundForGivenName = (name: string): string => `Cannot find any service with service name '${name}'.`;
+
+function servicesNamed(ctx: CmdletContext, svc: IServiceProvider, name: string | string[]): ServiceInfo[] {
+  const out: ServiceInfo[] = [];
+  for (const n of Array.isArray(name) ? name : [name]) {
+    const found = hasWildcard(n)
+      ? svc.listServices().filter(s => wildcardToRegex(n).test(s.name))
+      : [svc.getService(n)].filter((s): s is ServiceInfo => s !== null);
+    if (found.length === 0 && !hasWildcard(n)) ctx.emitError(noServiceFoundForGivenName(n));
+    out.push(...found);
+  }
+  return out;
+}
+
+const LOCAL_MACHINE = '.';
+
+const controllerMessages = {
+  openService: (name: string) => `Cannot open '${name}' service on computer '${LOCAL_MACHINE}'.`,
+  cannotStart: (name: string) => `Cannot start service '${name}' on computer '${LOCAL_MACHINE}'.`,
+  stopService: (name: string) => `Cannot stop '${name}' service on computer '${LOCAL_MACHINE}'.`,
+};
+
+const serviceResources = {
+  couldNotStopService: (s: ServiceInfo, error: string) => `Service '${s.displayName} (${s.name})' cannot be stopped due to the following error: ${error}`,
+  couldNotStartService: (s: ServiceInfo, error: string) => `Service '${s.displayName} (${s.name})' cannot be started due to the following error: ${error}`,
+  serviceHasDependentServices: (s: ServiceInfo) => `Cannot stop service '${s.displayName} (${s.name})' because it has dependent services. It can only be stopped if the Force flag is set.`,
+};
+
+function stopFailure(service: ServiceInfo, code: number): string | null {
+  switch (code) {
+    case ServiceControlError.None:
+    case ServiceControlError.ServiceNotActive: return null;
+    case ServiceControlError.DependentServicesRunning: return serviceResources.serviceHasDependentServices(service);
+    case ServiceControlError.InvalidServiceControl: return serviceResources.couldNotStopService(service, controllerMessages.stopService(service.name));
+    default: return serviceResources.couldNotStopService(service, controllerMessages.openService(service.name));
+  }
+}
+
+function startFailure(service: ServiceInfo, code: number): string | null {
+  switch (code) {
+    case ServiceControlError.None:
+    case ServiceControlError.ServiceAlreadyRunning: return null;
+    case ServiceControlError.ServiceDisabled: return serviceResources.couldNotStartService(service, controllerMessages.cannotStart(service.name));
+    default: return serviceResources.couldNotStartService(service, controllerMessages.openService(service.name));
+  }
+}
+
+function hasDependentNotStopped(svc: IServiceProvider, service: ServiceInfo): boolean {
+  return service.dependents.some(name => (svc.getService(name)?.state ?? 'Stopped') !== 'Stopped');
+}
+
 // ── Get-Service / gsv ──────────────────────────────────────────────────────
 
 export class GetServiceCmdlet implements ICmdlet {
@@ -133,26 +185,7 @@ export class GetServiceCmdlet implements ICmdlet {
     }
     const name = pickServiceName(ctx);
     if (name === null) return asPSObjects(this.sift(ctx, svc.listServices()));
-
-    const names = Array.isArray(name) ? name : [name];
-    const out: ServiceInfo[] = [];
-    for (const n of names) {
-      if (hasWildcard(n)) {
-        const pat = wildcardToRegex(n);
-        let matched = 0;
-        for (const s of svc.listServices()) {
-          if (pat.test(s.name)) { out.push(s); matched++; }
-        }
-        if (matched === 0) {
-          ctx.emitError(`Cannot find any service with service name '${n}'.`);
-        }
-        continue;
-      }
-      const found = svc.getService(n);
-      if (found) out.push(found);
-      else ctx.emitError(`Cannot find any service with service name '${n}'.`);
-    }
-    return asPSObjects(this.sift(ctx, out));
+    return asPSObjects(this.sift(ctx, servicesNamed(ctx, svc, name)));
   }
 
   private sift(ctx: CmdletContext, services: ServiceInfo[]): ServiceInfo[] {
@@ -179,7 +212,7 @@ abstract class ServiceActionCmdlet implements ICmdlet {
   abstract readonly name: string;
   abstract readonly aliases: readonly string[];
   readonly parameters = ['Name', 'DisplayName', 'InputObject', 'Force', 'PassThru'] as const;
-  protected abstract act(svc: IServiceProvider, name: string, force: boolean): string;
+  protected abstract act(ctx: CmdletContext, svc: IServiceProvider, service: ServiceInfo, force: boolean): void;
 
   execute(ctx: CmdletContext): PSValue {
     const svc = requireServices(ctx);
@@ -189,12 +222,23 @@ abstract class ServiceActionCmdlet implements ICmdlet {
       return null;
     }
     const force = ctx.named['force'] === true;
-    const names = Array.isArray(name) ? name : [name];
-    for (const n of names) {
-      const msg = this.act(svc, n, force);
-      if (msg) ctx.emit(msg);
-    }
+    for (const service of servicesNamed(ctx, svc, name)) this.act(ctx, svc, service, force);
     return null;
+  }
+
+  protected stop(ctx: CmdletContext, svc: IServiceProvider, service: ServiceInfo, force: boolean): boolean {
+    if (!force && hasDependentNotStopped(svc, service)) {
+      ctx.emitError(serviceResources.serviceHasDependentServices(service));
+      return false;
+    }
+    const failure = stopFailure(service, svc.stopService(service.name, force));
+    if (failure !== null) ctx.emitError(failure);
+    return failure === null;
+  }
+
+  protected start(ctx: CmdletContext, svc: IServiceProvider, service: ServiceInfo): void {
+    const failure = startFailure(service, svc.startService(service.name));
+    if (failure !== null) ctx.emitError(failure);
   }
 }
 
@@ -202,33 +246,41 @@ export class StartServiceCmdlet extends ServiceActionCmdlet {
   readonly name = 'start-service';
   readonly supportsShouldProcess = true as const;
   readonly aliases = ['sasv'] as const;
-  protected act(svc: IServiceProvider, name: string) { return svc.startService(name); }
+  protected act(ctx: CmdletContext, svc: IServiceProvider, service: ServiceInfo) { this.start(ctx, svc, service); }
 }
 
 export class StopServiceCmdlet extends ServiceActionCmdlet {
   readonly name = 'stop-service';
   readonly supportsShouldProcess = true as const;
   readonly aliases = ['spsv'] as const;
-  protected act(svc: IServiceProvider, name: string, force: boolean) { return svc.stopService(name, force); }
+  protected act(ctx: CmdletContext, svc: IServiceProvider, service: ServiceInfo, force: boolean) { this.stop(ctx, svc, service, force); }
 }
 
 export class RestartServiceCmdlet extends ServiceActionCmdlet {
   readonly name = 'restart-service';
   readonly supportsShouldProcess = true as const;
   readonly aliases = [] as const;
-  protected act(svc: IServiceProvider, name: string, force: boolean) { return svc.restartService(name, force); }
+  protected act(ctx: CmdletContext, svc: IServiceProvider, service: ServiceInfo, force: boolean) {
+    if (this.stop(ctx, svc, service, force)) this.start(ctx, svc, service);
+  }
 }
 
 export class SuspendServiceCmdlet extends ServiceActionCmdlet {
   readonly name = 'suspend-service';
   readonly aliases = [] as const;
-  protected act(svc: IServiceProvider, name: string) { return svc.suspendService(name); }
+  protected act(ctx: CmdletContext, svc: IServiceProvider, service: ServiceInfo) {
+    const unpaused = svc.suspendService(service.name);
+    if (unpaused) ctx.emit(unpaused);
+  }
 }
 
 export class ResumeServiceCmdlet extends ServiceActionCmdlet {
   readonly name = 'resume-service';
   readonly aliases = [] as const;
-  protected act(svc: IServiceProvider, name: string) { return svc.resumeService(name); }
+  protected act(ctx: CmdletContext, svc: IServiceProvider, service: ServiceInfo) {
+    const unresumed = svc.resumeService(service.name);
+    if (unresumed) ctx.emit(unresumed);
+  }
 }
 
 // ── Set-Service ────────────────────────────────────────────────────────────
