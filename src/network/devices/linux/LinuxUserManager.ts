@@ -595,6 +595,10 @@ export class LinuxUserManager {
 
   // ─── User operations ──────────────────────────────────────────────
 
+  homeOf(username: string, requested?: string): string {
+    return requested || `/home/${username}`;
+  }
+
   useradd(username: string, opts: UseraddOptions = {}): string {
     // Through `getUser`, so a name added to /etc/passwd by hand is seen.
     if (this.getUser(username)) return `useradd: user '${username}' already exists`;
@@ -640,7 +644,7 @@ export class LinuxUserManager {
       });
     }
 
-    const home = opts.d || `/home/${username}`;
+    const home = this.homeOf(username, opts.d);
     const shell = opts.s || '/bin/sh';
     // Stamp the new account with the host's password-aging policy so a later
     // `configurePasswordAging` genuinely changes what fresh accounts inherit.
@@ -678,7 +682,7 @@ export class LinuxUserManager {
     }
 
     // Create home directory (`-m` requested and not vetoed by `-M`).
-    const homeCreated = !!opts.m && !opts.M;
+    const homeCreated = !!opts.m && !opts.M && !this.vfs.exists(home);
     if (homeCreated) {
       this.vfs.mkdirp(home, 0o755, uid, gid);
       this.vfs.chmod(home, this.homeDirectoryMode());

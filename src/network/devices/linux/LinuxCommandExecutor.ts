@@ -6903,16 +6903,20 @@ export class LinuxCommandExecutor {
 
       // User commands
       case 'useradd': {
+        const req = parseUseraddArgs(args);
+        const homeRequested = req.username !== '' && req.createHome === true && req.noCreateHome !== true;
+        const home = homeRequested ? this.userMgr.homeOf(req.username, req.home) : '';
+        const homeExisted = homeRequested && this.vfs.exists(home);
         const out = cmdUseradd(c, args);
-        if (!out) {
-          // Create skeleton files in the new home dir when `-m` was given.
-          const req = parseUseraddArgs(args);
-          if (req.username && req.createHome && !req.noCreateHome) {
-            const user = this.userMgr.getUser(req.username);
-            if (user) this.createSkeletonFiles(user.home, user.uid, user.gid);
-          }
+        if (out) return { output: out, exitCode: 1 };
+        if (homeExisted) {
+          return { output: `useradd: warning: the home directory ${home} already exists.\nuseradd: Not copying any file from skel directory into it.`, exitCode: 0 };
         }
-        return { output: out, exitCode: out ? 1 : 0 };
+        if (homeRequested) {
+          const user = this.userMgr.getUser(req.username);
+          if (user) this.createSkeletonFiles(user.home, user.uid, user.gid);
+        }
+        return { output: '', exitCode: 0 };
       }
       case 'adduser': return this.handleAdduser(args);
       case 'addgroup': return this.handleAdduser(args, true);
