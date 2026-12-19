@@ -193,7 +193,7 @@ export class SmbServerHandler {
           const chosen = highestCommonProtocol(offeredProtocolsOf(parsed.dialects), acceptedProtocols());
           if (chosen === null) { conn.close(); return; }
           dialect = chosen;
-          reply({ ok: true, dialect: chosen, encryption: supportsEncryption(chosen) });
+          reply({ ok: true, dialect: chosen, encryption: supportsEncryption(chosen), signingRequired: setting('RequireSecuritySignature', false) });
           break;
         }
 

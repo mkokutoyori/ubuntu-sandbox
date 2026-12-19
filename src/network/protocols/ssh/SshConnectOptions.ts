@@ -21,6 +21,8 @@ export function parseStrictHostKeyChecking(value: string | null | undefined): St
   return value === undefined || value === null ? undefined : STRICT_HOST_KEY_CHECKING_WORDS[value.trim().toLowerCase()];
 }
 
+export type SuppliedPassword = string | (() => string);
+
 export const OPENSSH_USERAUTH_METHODS: readonly AuthMethodType[] = ['publickey', 'keyboard-interactive', 'password'];
 
 export const OPENSSH_DEFAULT_IDENTITY_FILES: readonly string[] = [
@@ -85,7 +87,7 @@ export interface SshConnectOptions {
   readonly revokedHostKeys?: string;
   readonly strictHostKeyChecking: StrictHostKeyChecking;
   readonly timeoutMs: number;
-  readonly password?: string;
+  readonly password?: SuppliedPassword;
   /** Mirrors OpenSSH `HashKnownHosts`. When `true`, new entries appended to
    *  `~/.ssh/known_hosts` use the `|1|<salt>|<hash>` shape. */
   readonly hashKnownHosts?: boolean;
@@ -109,7 +111,7 @@ export class SshConnectOptionsBuilder {
   private _revokedHostKeys?: string;
   private _strict: StrictHostKeyChecking = 'ask';
   private _timeoutMs = 30_000;
-  private _password?: string;
+  private _password?: SuppliedPassword;
   private _hashKnownHosts?: boolean;
   private _knownHosts?: { readonly user: readonly string[]; readonly global: readonly string[] };
   private _requestTty?: 'yes' | 'no' | 'force';
@@ -160,7 +162,7 @@ export class SshConnectOptionsBuilder {
     return this;
   }
 
-  password(pw: string): this {
+  password(pw: SuppliedPassword): this {
     this._password = pw;
     return this;
   }

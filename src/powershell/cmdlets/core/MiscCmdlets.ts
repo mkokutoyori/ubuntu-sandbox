@@ -26,6 +26,7 @@ import type { PSScriptBlock } from '@/powershell/parser/PSASTNode';
 import { helpObject, matchesFilter, resolveHelp } from '@/powershell/help/FunctionHelp';
 import { newErrorRecord } from '@/powershell/runtime/semantics/PSStreams';
 import { functionRow } from './CommandRows';
+import { networkDrives } from './ProviderPaths';
 
 // ─── New-Object ───────────────────────────────────────────────────────────
 
@@ -763,15 +764,10 @@ export class GetPSDriveCmdlet implements ICmdlet {
       });
     }
 
-    // Mapped network drives come from the machine's own table — the very
-    // one `net use` lists — so the two views cannot disagree about which
-    // drives exist.
-    for (const mapping of ctx.providers.smb?.listMappings?.() ?? []) {
-      if (!mapping.local) continue;
-      const letter = mapping.local.replace(/:$/, '');
+    for (const { letter, root } of networkDrives(ctx)) {
       if (rows.some(r => psValueToString(r['Name']).toLowerCase() === letter.toLowerCase())) continue;
       rows.push({
-        Name: letter, Used: '', Free: '', Provider: 'FileSystem', Root: mapping.remote,
+        Name: letter, Used: '', Free: '', Provider: 'FileSystem', Root: root,
       });
     }
 

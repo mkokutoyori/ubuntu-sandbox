@@ -24,7 +24,7 @@ import {
   CLEAR_CONTENT_REFUSAL, COPY_ACROSS_PROVIDERS, copyNamespaceItem, listNamespace, namespaceExists, namespaceTarget, newNamespaceItem,
   readNamespaceContent, removeNamespaceItems, renameNamespaceItem, resolveNamespacePaths, seekRefusal, setNamespaceItem, writeNamespaceContent,
 } from './NamespaceDrives';
-import { pathInfoOf, providerPathOf } from './ProviderPaths';
+import { fileSystemDriveExists, pathInfoOf, providerPathOf } from './ProviderPaths';
 import { registryProviderPath } from '@/network/devices/windows/PSRegistryProvider';
 import {
   certificateProviderPath, isCertificatePath, listCertificatePath, parseCertificatePath, type CertificateListing,
@@ -866,7 +866,7 @@ function createItem(ctx: CmdletContext, path: string, typedType: string): PSValu
   }
   const absolute = fs.normalizePath(path, fs.getCwd());
   const drive = /^([A-Za-z]):/.exec(absolute)?.[1];
-  if (drive !== undefined && !fs.exists(`${drive}:\\`)) return providerFailure(ctx, 'New-Item', driveNotFound(drive.toUpperCase()));
+  if (drive !== undefined && !fileSystemDriveExists(ctx, drive)) return providerFailure(ctx, 'New-Item', driveNotFound(drive.toUpperCase()));
   if (kind === 'directory') {
     if (!force && fs.exists(absolute)) {
       return providerFailure(ctx, 'New-Item', directoryExists(absolute));

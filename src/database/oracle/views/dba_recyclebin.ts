@@ -8,6 +8,8 @@ import { col } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { registerView } from './registry';
 
+const recyclebinTime = (date: Date): string => date.toISOString().slice(0, 19).replace('T', ':');
+
 registerView({
   name: 'DBA_RECYCLEBIN',
   comment: 'Recyclebin contents',
@@ -34,8 +36,8 @@ registerView({
       catalog.getRecyclebin().map(r => [
         r.owner, r.objectName, r.originalName,
         'DROP', r.type, r.tsName,
-        r.droptime.toISOString().slice(0, 19).replace('T', ':'),
-        r.droptime.toISOString().slice(0, 19).replace('T', ':'),
+        recyclebinTime(r.createtime),
+        recyclebinTime(r.droptime),
         r.dropScn, null, r.type === 'TABLE' ? 'YES' : 'NO', 'YES',
         r.baseObjectId, r.baseObjectId, r.purgeObjectId,
         r.space,

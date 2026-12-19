@@ -135,12 +135,21 @@ export const PART_TWO_CHAPTER_EIGHT: readonly TutorialStep[] = [
   linux('ch08-smb1', 'SRV-SAUVEGARDE',
     `smbclient --option='client min protocol=NT1' -m NT1 -L //${s.windows} -U 'marie%${HARDENED_PASSWORDS.marie}'`,
     [new RegExp(`^Protocol negotiation to server ${dotted(s.windows)} \\(for a protocol between NT1 and NT1\\) failed: NT_STATUS_CONNECTION_RESET$`, 'm')]),
+  powershell('ch08-signature', 'PC-COMPTA', 'Get-SmbConnection | Format-List ServerName,ShareName,Dialect,Encrypted,Signed', [
+    /^Dialect\s+: 3\.1\.1$/m, /^Encrypted\s+: False$/m, /^Signed\s+: False$/m,
+  ]),
+  server('ch08-signer', 'Set-SmbServerConfiguration -RequireSecuritySignature $true -Force\nGet-SmbServerConfiguration | Format-List EnableSecuritySignature,RequireSecuritySignature', [
+    /^EnableSecuritySignature\s+: (True|False)$/m, /^RequireSecuritySignature : True$/m,
+  ]),
+  powershell('ch08-signe', 'PC-COMPTA', `net use Z: /delete\n${mapCompta}\nGet-SmbConnection | Format-List ServerName,ShareName,Dialect,Encrypted,Signed`, [
+    /^Encrypted\s+: False$/m, /^Signed\s+: True$/m,
+  ]),
   server('ch08-chiffrer', 'Set-SmbShare -Name Compta -EncryptData $true -Force\nGet-SmbShare -Name Compta | Format-List Name,Path,EncryptData', [/^EncryptData : True$/m]),
   linux('ch08-vieux-client', 'SRV-SAUVEGARDE', `${fetchCompta('marie', HARDENED_PASSWORDS.marie).replace('smbclient ', 'smbclient -m SMB2 ')}\n${fetchCompta('marie', HARDENED_PASSWORDS.marie)}`, [
     /^tree connect failed: NT_STATUS_ACCESS_DENIED$/m, /^getting file \\clients\.csv/m,
   ]),
-  powershell('ch08-chiffre', 'PC-COMPTA', `net use Z: /delete\n${mapCompta}\nGet-SmbConnection | Format-List ServerName,ShareName,Dialect,Encrypted`, [
-    /^Dialect\s+: 3\.1\.1$/m, /^Encrypted\s+: True$/m,
+  powershell('ch08-chiffre', 'PC-COMPTA', `net use Z: /delete\n${mapCompta}\nGet-SmbConnection | Format-List ServerName,ShareName,Dialect,Encrypted,Signed`, [
+    /^Dialect\s+: 3\.1\.1$/m, /^Encrypted\s+: True$/m, /^Signed\s+: False$/m,
   ]),
 ];
 

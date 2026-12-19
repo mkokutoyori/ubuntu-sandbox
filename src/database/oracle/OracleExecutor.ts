@@ -3246,7 +3246,7 @@ export class OracleExecutor extends BaseExecutor {
       const catalogName = this.catalogNameOf(ref, name);
       const session = this.context.session as
         { getEnabledRoles?: () => ReadonlySet<string> | null; nls?: import('./nls/NlsSettings').NlsSettings } | undefined;
-      const result = (this.catalog as OracleCatalog).withQuerySession({ nls: session?.nls, sid: this.boundSid || undefined }, () => (this.catalog as OracleCatalog).queryCatalogView(
+      const result = (this.catalog as OracleCatalog).withQuerySession({ nls: session?.nls, sid: this.boundSid || undefined, containerId: this.getCurrentContainer().id }, () => (this.catalog as OracleCatalog).queryCatalogView(
         catalogName, this.context.currentUser, session?.getEnabledRoles?.() ?? null, this.instance));
       if (result && result.isQuery) return { kind: 'catalog', result };
     }
@@ -6748,6 +6748,7 @@ export class OracleExecutor extends BaseExecutor {
         purgeObjectId: tableObjectId,
         originalName: tableName,
         type: 'TABLE',
+        createtime: catalog.objectTimesOf('TABLE', schema, tableName).created,
         tsName: meta.tablespace ?? 'USERS',
         space: Math.ceil((rows.length * 200) / 512),
         segmentBlocks: blocksOf.get(`TABLE.${tableName}`),
@@ -6760,6 +6761,7 @@ export class OracleExecutor extends BaseExecutor {
           purgeObjectId: null,
           originalName: index.name,
           type: 'INDEX',
+          createtime: catalog.objectTimesOf('INDEX', schema, index.name).created,
           tsName: index.tablespace ?? meta.tablespace ?? 'USERS',
           space: 0,
           parent: tableEntry.objectName,

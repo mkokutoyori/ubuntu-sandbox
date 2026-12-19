@@ -5837,7 +5837,7 @@ Seen with `get` on every table of the schema at its default state (corpus genera
 
 - [oracle-sqlplus-store] Measured on SQL*Plus 19.3 (December 2026): `STORE SET file` writes the SET variables to a script (`Created file /tmp/lp/st1.sql`); the simulator answers SP2-0734, so only the restricted-mode refusal (`-R 2` / `-R 3`: SP2-0738 "store") is reproduced. The SET variables the file holds must be the ones the session evaluates (rule 6), so STORE waits for the SHOW/SET list above.
 - [oracle-sqlplus-windows-profiles] The site and user profiles (glogin.sql, then login.sql from ORACLE_PATH) run on the Linux client and server; the Windows client (`sqlplus` in cmd or PowerShell) runs neither: its glogin.sql lives under `ORACLE_HOME\sqlplus\admin` and its user profile is searched in the SQLPATH registry entry, which the Windows client of the simulator does not model yet.
-- [oracle-sqlplus] SHOW options still unknown (measured on Oracle Free 23.26.4, rechecked in December 2026): PNO (`pno 0`), LNO (`lno 14`), PDBS (the CON_ID / CON_NAME / OPEN MODE / RESTRICTED table of the pluggable databases) and EDITION (`EDITION` over `ORA$BASE`, the session's edition, which the simulator does not model: `ORA$BASE` is written only in DBA_EDITIONS and DATABASE_PROPERTIES). Every other option of the real client is answered since probe `probe-sqlplus-show-all-and-abbreviations-measured-on-23-26` (STORE is not a SHOW option at all, the real client answers SP2-0158 too). The options whose SET is still refused with SP2-0158 are answered with the value the simulator honours, which is their default: APPINFO, AUTOPRINT, AUTORECOVERY, COLINVISIBLE, COPYCOMMIT, COPYTYPECHECK, EDITFILE, EMBEDDED, ERRORLOGGING, ESCCHAR, EXITCOMMIT, FLAGGER, FLUSH, FULLCOLNAME, HISTORY, INSTANCE, JSONPRINT, LOBOFFSET, LOBPREFETCH, LOGSOURCE, LONGCHUNKSIZE, MARKUP, NETTIMEOUT, PAUSE, ROWLIMIT, ROWPREFETCH, SECUREDCOL, SHIFTINOUT, SHOWMODE, SQLCONTINUE, SQLNUMBER, SQLPLUSCOMPATIBILITY, STATEMENTCACHE, TIME, XMLOPTIMIZATIONCHECK and the obsolete CLOSECURSOR, DOCUMENT, MAXDATA, XQUERY; their SET is the gap (SP2-0158 where the real client accepts the value).
+- [oracle-sqlplus] SHOW options still unknown (measured on Oracle Free 23.26.4, rechecked in December 2026): PNO (`pno 0`), LNO (`lno 14`) and EDITION (`EDITION` over `ORA$BASE`, the session's edition, which the simulator does not model: `ORA$BASE` is written only in DBA_EDITIONS and DATABASE_PROPERTIES). Every other option of the real client is answered since probe `probe-sqlplus-show-all-and-abbreviations-measured-on-23-26` (STORE is not a SHOW option at all, the real client answers SP2-0158 too). The options whose SET is still refused with SP2-0158 are answered with the value the simulator honours, which is their default: APPINFO, AUTOPRINT, AUTORECOVERY, COLINVISIBLE, COPYCOMMIT, COPYTYPECHECK, EDITFILE, EMBEDDED, ERRORLOGGING, ESCCHAR, EXITCOMMIT, FLAGGER, FLUSH, FULLCOLNAME, HISTORY, INSTANCE, JSONPRINT, LOBOFFSET, LOBPREFETCH, LOGSOURCE, LONGCHUNKSIZE, MARKUP, NETTIMEOUT, PAUSE, ROWLIMIT, ROWPREFETCH, SECUREDCOL, SHIFTINOUT, SHOWMODE, SQLCONTINUE, SQLNUMBER, SQLPLUSCOMPATIBILITY, STATEMENTCACHE, TIME, XMLOPTIMIZATIONCHECK and the obsolete CLOSECURSOR, DOCUMENT, MAXDATA, XQUERY; their SET is the gap (SP2-0158 where the real client accepts the value).
 
 - [oracle-process-view] Measured on Oracle Free 23.26 (`desc v$process`, December 2026): V$PROCESS has ADDR, PID, SOSID, SPID, STID, EXECUTION_TYPE, PNAME, USERNAME VARCHAR2(15), SERIAL#, TERMINAL, PROGRAM VARCHAR2(84), TRACEID, TRACEFILE, BACKGROUND, ATTRIBUTES, LATCHWAIT, LATCHSPIN, the four PGA_*_MEM, NUMA_DEFAULT, NUMA_CURR, CPU_USED and CON_ID; the simulator's view declares MACHINE, OSUSER, STATUS and DESCRIPTION, which Oracle does not have, and lacks the others (SPID is a NUMBER, SOSID, SERIAL#, TRACEFILE missing). The values that name the host are right since probe-oracle-host-name-measured-on-23-26. Also, `select * from v$nodes` is ORA-00942 on 23.26 while the simulator serves a one-row V$NODES (`views/v_nodes.ts`); whether 19c has it is not measured here. Not closed: reshaping V$PROCESS moves every reader of the invented columns.
 - [oracle-types] Measured on Oracle Free 23.26.4: INTEGER columns report DATA_PRECISION null and DATA_SCALE 0 (the simulator keeps 38 and cannot tell INTEGER from NUMBER(38)); `INTERVAL DAY(2) TO SECOND(3)` is refused by the type parser (precisions inside INTERVAL are not parsed; Oracle gives DATA_LENGTH 11, precision 2, scale 3); DESCRIBE of a built-in package (DBMS_OUTPUT...) is refused with ORA-04043 (user packages are right; Oracle lists the built-in ones from the package specification, which the simulator does not carry); DESCRIBE of dictionary views lacks NOT NULL flags and several widths (DBA_USERS.PASSWORD is VARCHAR2(4000), USER_ID NUMBER, LAST_LOGIN TIMESTAMP(9) WITH TIME ZONE).
@@ -5893,7 +5893,7 @@ The two resynchronised corpora (1115 answers, 93 differences kept in their ratch
 
 `fixtures/fortios-7.6.2-command-tree.json` holds the words the real 7.6.2 image offers for `?` after 48 prefixes. The real box offers 716 words the simulator does not have: 28 root `get` branches, 58 `get firewall` tables, 90 `get system` tables, 48 `diagnose` families (`wad`, `sniffer` variants, `fortitoken`, `ips`...), 68 `execute` commands, 71 under `diagnose sys`, 41 under `diagnose firewall`, 24 under `diagnose wad`. The reverse is pinned by `probe-fortios-command-tree-differential.test.ts`: the simulator offers 8 words the real image does not (single-VDOM hides `vdom`, `nat64`, `vdom-property`, `diagnose sys checkused`; the real `execute log` has no `delete`, `delete-all` or `roll`). Each missing word needs its output read on the real box before it is declared on the socle; none was guessed.
 
-- [oracle-sqlplus-show] Measured on Oracle Free 23.26.4 (SHOW battery b27/b28, then the batteries of probe `probe-sqlplus-set-terminator-case-suffix-cmdsep-measured-on-23-26`). Closed: SQLTERMINATOR, SQLCASE, SUFFIX, CMDSEP, ARRAYSIZE and SQLPREFIX, SET and SHOW (SQLPREFIX: probe `probe-sqlplus-sqlprefix-measured-on-23-26`). Not closed: SHOW LNO, PNO, PDBS and EDITION answer SP2-0158 (see the entry above); the SET of the options listed there is refused. Measured for the next ones: SET SHOWMODE ON reads BOTH and prints `old: <SHOW line>` before and `new: <SHOW line>` after each SET option, but nothing for ECHO, DESCRIBE or SERVEROUTPUT, and for COLSEP the 23.26 client prints the NUMFORMAT lines, so each option needs its own measurement; LNO counts the lines printed on the current page of query output (`lno 14` before any query under PAGESIZE 14, `lno 5` after a one-row query, `lno 7` after the last page of a seven-row query under PAGESIZE 5, PROMPT does not move it; `lno 4` after a one-row query under FEEDBACK OFF, `lno 12` after six rows and their feedback; a query with no rows starts again from the page size, `lno 23` and `pno 0` under PAGESIZE 20; under PAGESIZE 0 only the rows count, `lno 3` for three rows and their feedback; a DDL or DML message adds three lines, but the first one after PAGESIZE 0 went from 3 to 20 under PAGESIZE 14, which no rule above explains) and PNO is the page number (`pno 0` before any query, after no rows and under PAGESIZE 0, `pno 4` after four pages); the rules are not settled enough to implement. With CMDSEP set, a line that starts a SQL statement is split too and the statement piece goes on into the following lines as buffer lines (`select 1 a from dual;` under CMDSEP ON is left unterminated); the simulator splits it the same way, but the errors the real client then prints are 23ai parser messages (ORA-03048) and `select 3+4 c from dual;` under CMDSEP `+` answers ORA-00900 on `c from dual`, which the simulator does not reproduce, so no fixture pins it. The 23.26 server accepts a statement ending with `;` (a `;` typed while another terminator is set reaches it, and `execute immediate 'select 1 from dual;'` returns 1); 19c was not measured, no fixture relies on it. SHOW PARAMETER db_name prints ORCL where the container has FREE (deliberate 19c identity).
+- [oracle-sqlplus-show] Measured on Oracle Free 23.26.4 (SHOW battery b27/b28, then the batteries of probe `probe-sqlplus-set-terminator-case-suffix-cmdsep-measured-on-23-26`). Closed: SQLTERMINATOR, SQLCASE, SUFFIX, CMDSEP, ARRAYSIZE and SQLPREFIX, SET and SHOW (SQLPREFIX: probe `probe-sqlplus-sqlprefix-measured-on-23-26`). Not closed: SHOW LNO, PNO and EDITION answer SP2-0158 (see the entry above); the SET of the options listed there is refused. Measured for the next ones: SET SHOWMODE ON reads BOTH and prints `old: <SHOW line>` before and `new: <SHOW line>` after each SET option, but nothing for ECHO, DESCRIBE or SERVEROUTPUT, and for COLSEP the 23.26 client prints the NUMFORMAT lines, so each option needs its own measurement; LNO counts the lines printed on the current page of query output (`lno 14` before any query under PAGESIZE 14, `lno 5` after a one-row query, `lno 7` after the last page of a seven-row query under PAGESIZE 5, PROMPT does not move it; `lno 4` after a one-row query under FEEDBACK OFF, `lno 12` after six rows and their feedback; a query with no rows starts again from the page size, `lno 23` and `pno 0` under PAGESIZE 20; under PAGESIZE 0 only the rows count, `lno 3` for three rows and their feedback; a DDL or DML message adds three lines, but the first one after PAGESIZE 0 went from 3 to 20 under PAGESIZE 14, which no rule above explains) and PNO is the page number (`pno 0` before any query, after no rows and under PAGESIZE 0, `pno 4` after four pages); the rules are not settled enough to implement. With CMDSEP set, a line that starts a SQL statement is split too and the statement piece goes on into the following lines as buffer lines (`select 1 a from dual;` under CMDSEP ON is left unterminated); the simulator splits it the same way, but the errors the real client then prints are 23ai parser messages (ORA-03048) and `select 3+4 c from dual;` under CMDSEP `+` answers ORA-00900 on `c from dual`, which the simulator does not reproduce, so no fixture pins it. The 23.26 server accepts a statement ending with `;` (a `;` typed while another terminator is set reaches it, and `execute immediate 'select 1 from dual;'` returns 1); 19c was not measured, no fixture relies on it. SHOW PARAMETER db_name prints ORCL where the container has FREE (deliberate 19c identity).
 
 - [oracle-scheduler] Measured on Oracle Free 23.26.4 (b32): DBMS_SCHEDULER.ENABLE on a job with no schedule starts it at once (the job reads RUNNING, then DISABLED/SUCCEEDED, and every run adds a row to USER_SCHEDULER_JOB_RUN_DETAILS, DBMS_SCHEDULER.RUN_JOB included); the simulator keeps it ENABLED/SCHEDULED until its sweep and records no run for RUN_JOB made from a session. The STATE column is 20 characters wide in the real view, 15 here. A view text that holds `select *` is stored expanded by 23ai (`select "A","B" from t1`, TEXT_LENGTH 22), 19c keeps it as typed. USER_OBJECTS in the real database also lists the two SYS_C indexes of a table with a primary key and a materialized view (here one index only).
 
@@ -6703,24 +6703,81 @@ liste de toutes les propriétés (exemple 5 de la page Microsoft Learn). Même e
 vues choisies par `pickDefaultColumns` (`PSPipeline.ts`), qui ne voit que les clés. Raison du
 report : `Select-Object` ne marque pas encore ses objets ; le livre utilise `Format-List *`.
 
-### [windows] un lecteur réseau qui ne se reconnecte pas : cmd et PowerShell divergent
-Constat (livre, chapitre 8) : après `Close-SmbSession` sur la session de `PC-ADMIN` ouverte avec un
-ancien mot de passe, `cmd /c dir Z:\` répond `The user name or password is incorrect.` (Win32 1326,
-juste) mais `Get-ChildItem Z:\` répond `Cannot find path 'Z:\' because it does not exist.` alors que
-`Get-PSDrive` liste `Z`. Raison du report : le fournisseur FileSystem de PowerShell ne remonte pas
-l'erreur du redirecteur ; le texte exact de PowerShell 7 pour ce cas n'est pas encore sourcé.
+### [windows] PowerShell writes to a dead mapped drive without the .NET IOException shape
 
-### [windows] SMB : ce que la négociation ne porte pas encore
-Constat : `New-SmbMapping -RequirePrivacy` / `-RequireIntegrity` restent refusés (le mappage ne
-transmet pas l'exigence au `dialSmbShare` : signature `ctx.dialSmbShare(ip, share, user, pw)` de
-`WinNetUse.establishMapping` et la reconnexion `redialMapping`) ; `RequireSecuritySignature` et
-`EnableSecuritySignature` sont stockés sans effet observable (smbXcli signe dès que le serveur
-l'exige, donc aucun refus côté samba, et la propriété `Signed` de `Get-SmbConnection` n'est pas
-dans l'exemple Microsoft) ; l'événement 1003 de `Microsoft-Windows-SmbServer/Operational` qu'un
-accès non chiffré refusé journalise n'existe pas (ni le canal, ni le texte du message, non
-sourcé) ; les largeurs fixes du fichier de format (colonnes de 30 de `Get-SmbShare` et
-`Get-SmbSession`) ne sont pas reproduites, les tables restent ajustées au contenu.
+Measured on a mapping whose reconnection fails with 1326 (password changed on the server, session
+closed): `New-Item -ItemType File Z:\nouveau.txt` and `-ItemType Directory Z:\Dossier` print
+`New-Item: The user name or password is incorrect.`, and `Set-Content Z:\clients.csv x` prints the
+same text with no `Set-Content:` prefix at all. Sourced so far: .NET 10
+`src/libraries/Common/src/System/IO/Win32Marshal.cs` (tag v10.0.0), whose default case appends
+` : '<path>'.` to the system message, and PowerShell 7.6.0 `FileSystemProvider.cs`: a file is
+created through `FileStream` and its `IOException` is written as `NewItemIOError`, so the file case
+reads `New-Item: The user name or password is incorrect. : 'Z:\nouveau.txt'.`; a directory first
+goes through `ItemExists(path, out error)`, whose `GetFileSystemInfo` reads `FileInfo.Attributes`
+and lets the `IOException` escape, so `SessionStateContainer.NewItem` wraps it as
+`NewItemProviderException` ("Attempting to perform the NewItem operation on the '{0}' provider
+failed for the path '{1}'. {2}"). Not closed: the wrapping helper (`NewProviderInvocationException`,
+SessionState.cs) and the content writer's open path (`FileSystemContentReaderWriter`) are not yet
+read, and the three cases share one fix in the file system adapter.
 
-## [windows-ssh-display-paths] the Windows ssh client names files by their simulator path
+### [windows] SMB: what is still not modelled once signing is negotiated
 
-`ssh` on a WindowsPC builds its identity and known_hosts paths from `windowsClientLayout('/Users/<user>')`, the path the VFS stores, and prints them as such: the passphrase prompt of an encrypted default key reads `Enter passphrase for key '/Users/User/.ssh/id_ed25519':`, where Win32-OpenSSH, which builds the default as pw_dir + "/.ssh/id_ed25519", prints `C:\Users\User/.ssh/id_ed25519`. The same holds for `Load key "…"` and the known_hosts lines of host-key warnings. Seen while writing chapter 14 of the Linux security book (the chapter goes through ssh-agent and ssh-add instead, which print the path as typed). To close: a display mapping carried by the client layout and used by SshSession wherever a local path is printed. Also measured: on Windows the first typed line is used as the password before any prompt (`password = typedLines[0]`), so an encrypted key's passphrase prompt finds no input left; typed lines should be consumed by whichever prompt comes first.
+Signing is negotiated (`RequireSecuritySignature` on the server, `-RequireIntegrity` on a mapping,
+`--client-protection` on smbclient), `-RequirePrivacy` encrypts a mapping, both survive a redial, and
+`Get-SmbConnection` reads `Signed`. What remains, each measured while closing that:
+- `EnableSecuritySignature` is stored and has no effect. That is right for SMB 2 and later (Microsoft
+  Learn, "Overview of SMB signing": the setting does nothing unless SMB1 is used), but an SMB1
+  session (`EnableSMB1Protocol $true`, dialect NT1) is not signed either way: SMB1 signing is not
+  modelled.
+- Samba's own `server signing` (smb.conf) is not read: an `smbd` never demands signing.
+- The Windows client has no `Get-SmbClientConfiguration` / `Set-SmbClientConfiguration`, so a client
+  cannot demand signing for every connection, only per mapping.
+- A persistent mapping's `-RequireIntegrity` / `-RequirePrivacy` are not written under
+  `HKCU\Network\<letter>`: they hold for the session's redials, not across a reboot.
+- Event 1003 of `Microsoft-Windows-SmbServer/Operational`, logged when an unencrypted access is
+  refused, does not exist (neither the channel nor the message text could be sourced).
+- Format-file layouts are not reproduced: `Get-SmbShare` and `Get-SmbSession` fit their columns to the
+  content where the format file fixes widths of 30, and `Get-SmbMapping` prints its four properties as
+  they are named (`LocalPath`, `RemotePath`, `UserName`) where the New-SmbMapping example shows three
+  labelled columns, `Status`, `Local Path`, `Remote Path`. The example comes from HTML, whose
+  whitespace cannot be trusted for widths; a captured transcript is needed.
+
+### [oracle-dictionary-synonyms] the dictionary's public synonyms resolve but DBA_SYNONYMS does not list them
+
+Seen while adding RECYCLEBIN: `DICT`, `TAB`, `CAT` and now `RECYCLEBIN` are special names in
+`OracleCatalog.queryCatalogView`, so `SELECT * FROM recyclebin` works, but no synonym is stored for them
+and `SELECT owner, synonym_name, table_owner, table_name FROM dba_synonyms WHERE synonym_name IN
+('RECYCLEBIN','DICT','TAB')` answers `no rows selected`. Oracle 19c 19.3 answers PUBLIC DICT → SYS
+DICTIONARY, PUBLIC RECYCLEBIN → SYS USER_RECYCLEBIN, PUBLIC TAB → SYS TAB and SYSTEM TAB → SYS TAB
+(capture kept outside the repository), and a real catalogue holds thousands of PUBLIC synonyms (one per
+`V$` view, `USER_`/`ALL_` view and PL/SQL package). Not closed: seeding them would change every count
+of DBA_OBJECTS / DBA_SYNONYMS the tests pin, and the special names would then have to resolve through
+the stored synonym instead of beside it.
+
+### [powershell] four more Boolean-parameter conversions beside `booleanArgument`
+
+Seen while sourcing the SMB Boolean parameters: `runtime/semantics/BooleanArgument.ts` now binds a
+Boolean parameter as PowerShell 7.6 does (`ArgumentTypeConverterAttribute.CheckBoolValue`: a Boolean or
+a number, anything else refused with the binder text), and SmbCmdlets uses it. Four other readings of
+the same rule remain, each more permissive, all taking the string `true`/`false` that the binder
+refuses: `cimCommon.asBoolean` (DnsClient, VPN), `ActiveDirectoryCmdlets.booleanArg`,
+`ExchangeCmdlets.parseBooleanValue` and the inline `bool` of `Set-DhcpServerv4DnsSetting`
+(`DhcpServerCmdlets`). They return `undefined` on a refusal, so the cmdlet silently ignores the
+parameter instead of failing. Not closed in the SMB change because each caller needs an error path
+and its subsystem's tests (some type `-Enabled true`); to close, let each delegate to
+`booleanArgument` and emit its message.
+
+### [ssh] the interactive Windows `ssh` parses its command line apart from the client invocation
+
+Seen while closing `[windows-ssh-display-paths]`: `ssh` typed at the Windows terminal prompt goes
+through `WindowsTerminalSession` (`parseSshCommandLine`, then `sshPathOfWindowsPath` on each `-i`),
+while `ssh` run by `WindowsPC.openOutgoingSsh` goes through `resolveClientInvocation` and
+`SshClientSettings`. Two readings of one command line: the interactive one reads no `ssh_config`
+(`-F`, `%USERPROFILE%\.ssh\config`, `__PROGRAMDATA__\ssh\ssh_config`), and `sshPathOfWindowsPath` roots
+every `-i` at the drive: `ssh -i ~/cle host` at the prompt looks for `C:\~\cle` and `-i cle` for `C:\cle`,
+where Win32-OpenSSH expands `~` to the profile and resolves a relative name against the current
+directory. To close: let the
+interactive path take its identities, known_hosts files and options from `resolveClientInvocation`, as
+the exec path does. Not closed in the same change because the interactive path carries its own
+prompt flow (password and passphrase answered by the terminal), which the exec path drives through
+`ScriptedTerminalIO`; merging them is its own piece of work.

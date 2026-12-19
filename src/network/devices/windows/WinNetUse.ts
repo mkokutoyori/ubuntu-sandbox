@@ -27,7 +27,7 @@
 import { systemError } from './WinNetMessages';
 import type { WinCommandContext } from './WinCommandExecutor';
 import { requireWindowsService } from './WinFeatureGate';
-import type { SmbConnection } from './server/smb/SmbClient';
+import type { SmbConnection, SmbMappingRequirements } from './server/smb/SmbClient';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
 export interface NetUseEntry {
@@ -38,6 +38,7 @@ export interface NetUseEntry {
   user: string;
   persistent: boolean;
   secret?: string;
+  requirements?: SmbMappingRequirements;
   /** Live SMB session backing this mapping — reused by `dir`/`copy`/`type` over `Z:\...`. */
   connection?: SmbConnection;
 }
@@ -112,7 +113,7 @@ function keyOf(entry: { local: string; remote: string }): string {
  * `Disconnected`, which is what an operator looks at to know whether the
  * share still answers.
  */
-function observedStatus(entry: NetUseEntry): NetUseEntry['status'] {
+export function observedMappingStatus(entry: NetUseEntry): NetUseEntry['status'] {
   if (entry.status !== 'OK') return entry.status;
   if (!entry.connection) return 'Unavailable';
   return entry.connection.isConnected() ? 'OK' : 'Disconnected';
@@ -127,7 +128,7 @@ function listConnections(ctx: WinCommandContext, store: Map<string, NetUseEntry>
     return header + `There are no entries in the list.`;
   }
   const rows = Array.from(store.values()).map(e =>
-    `${padToWidth(observedStatus(e), 13)}${padToWidth(e.local, 10)}${padToWidth(e.remote, 26)}Microsoft Windows Network`,
+    `${padToWidth(observedMappingStatus(e), 13)}${padToWidth(e.local, 10)}${padToWidth(e.remote, 26)}Microsoft Windows Network`,
   );
   return header + rows.join('\n') + `\nThe command completed successfully.`;
 }
@@ -137,7 +138,7 @@ function detailOf(entry: NetUseEntry): string {
     `Local name        ${entry.local}`,
     `Remote name       ${entry.remote}`,
     `Resource type     Disk`,
-    `Status            ${observedStatus(entry)}`,
+    `Status            ${observedMappingStatus(entry)}`,
     `# Opens           0`,
     `# Connections     1`,
     `The command completed successfully.`,
@@ -198,6 +199,7 @@ export interface MappingRequest {
   username: string;
   password: string;
   persistent?: boolean;
+  requirements?: SmbMappingRequirements;
 }
 
 /**
@@ -222,7 +224,7 @@ export function establishMapping(
   const targetIp = ctx.resolveHostnameSync?.(unc.server);
   if (!targetIp) return { ok: false, error: ERROR_53 };
 
-  let dial = ctx.dialSmbShare(targetIp.toString(), unc.share, request.username, request.password);
+  let dial = ctx.dialSmbShare(targetIp.toString(), unc.share, request.username, request.password, request.requirements);
   // `\\domain\namespace` is not a share on the machine that answers for the
   // domain — it is a DFS root. A real client asks that machine for a
   // referral and dials the share it names instead of giving up.
@@ -233,7 +235,7 @@ export function establishMapping(
       if (!parsed) continue;
       const targetAddress = ctx.resolveHostnameSync?.(parsed.server);
       if (!targetAddress) continue;
-      const viaDfs = ctx.dialSmbShare(targetAddress.toString(), parsed.share, request.username, request.password);
+      const viaDfs = ctx.dialSmbShare(targetAddress.toString(), parsed.share, request.username, request.password, request.requirements);
       if (viaDfs.ok) { dial = viaDfs; break; }
     }
   }
@@ -246,6 +248,7 @@ export function establishMapping(
     user: request.username,
     persistent: request.persistent ?? (request.local !== '' && savesConnections(ctx)),
     secret: request.password,
+    ...(request.requirements === undefined ? {} : { requirements: request.requirements }),
     connection: dial.connection,
   };
   store.set(keyOf(entry), entry);

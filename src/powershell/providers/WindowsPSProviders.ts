@@ -536,8 +536,8 @@ class WindowsSmbAdapter implements ISmbProvider {
   listConnections() { return this.pc.listSmbConnections(); }
 
   listMappings() { return this.pc.listNetworkDrives(); }
-  mapDrive(local: string, remote: string, credential?: { username: string; password: string }) {
-    return this.pc.mapNetworkDrive(local, remote, credential);
+  mapDrive(local: string, remote: string, credential?: { username: string; password: string }, requirements?: { sign?: boolean; encrypt?: boolean }) {
+    return this.pc.mapNetworkDrive(local, remote, credential, requirements);
   }
   unmapDrive(target: string) { return this.pc.unmapNetworkDrive(target); }
 }

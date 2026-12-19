@@ -674,6 +674,8 @@ export const ORACLE_ERRORS = {
   SP2_0552: 'SP2-0552: Bind variable "%s" not declared.',
   SP2_0553: 'SP2-0553: Illegal variable name "%s".',
   SP2_0381: 'SP2-0381: DESCRIBE sequence is not available',
+  SP2_0382: 'SP2-0382: The SHOW PDBS command is not available',
+  SP2_1545: 'SP2-1545: This feature requires Database availability.',
   SP2_0749: 'SP2-0749: Cannot resolve circular path of synonym "%s"',
   SP2_0564: 'SP2-0564: Object "%s" is INVALID, it may not be described.',
   SP2_0568: 'SP2-0568: No bind variables declared.',

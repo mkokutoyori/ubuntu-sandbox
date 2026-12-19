@@ -21,8 +21,9 @@
  * L'objet rendu porte `Status`, `LocalPath` et `RemotePath`.
  *
  * `New-SmbMapping` accepte aussi des reglages de transport que ce
- * simulateur ne sait pas honorer — `-RequireIntegrity`, `-RequirePrivacy`,
- * `-TransportType`, `-QuicPort`, `-BlockNTLM` et leurs voisins. Les
+ * simulateur ne sait pas honorer — `-TransportType`, `-QuicPort`,
+ * `-BlockNTLM` et leurs voisins (`-RequireIntegrity` et `-RequirePrivacy`
+ * sont honores depuis, voir probe-smb-signing-and-mapping-requirements). Les
  * accepter sans effet serait l'apparence d'exister sans l'effet
  * (regle 6) : ils sont REFUSES en nommant la brique absente.
  *
@@ -138,8 +139,8 @@ describe('Sonde — les cmdlets SmbMapping lisent et ecrivent la table commune',
 
   it('refuse un reglage de transport qu il ne sait pas honorer, en le nommant', async () => {
     const { sh } = await lab();
-    const out = await run(sh, 'New-SmbMapping -LocalPath Z: -RemotePath \\\\SRV1\\Data -RequirePrivacy $true');
-    expect(out).toMatch(/RequirePrivacy/);
+    const out = await run(sh, 'New-SmbMapping -LocalPath Z: -RemotePath \\\\SRV1\\Data -TransportType QUIC');
+    expect(out).toMatch(/TransportType/);
     expect(out).toMatch(/cannot be honoured|not supported/i);
   }, 60_000);
 

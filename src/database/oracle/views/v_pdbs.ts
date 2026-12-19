@@ -5,10 +5,12 @@ import { queryResult } from '../../engine/executor/ResultSet';
 import { registerView } from './registry';
 import { hostNowDate } from '../time/OracleHostClock';
 
+const ROOT_CONTAINER_ID = 1;
+
 registerView({
   name: 'V$PDBS',
   comment: 'Pluggable databases',
-  query({ instance }) {
+  query({ instance, sessionContainerId }) {
     return queryResult(
       [
         col.num('CON_ID'),
@@ -28,7 +30,7 @@ registerView({
         col.str('APPLICATION_SEED', 3),
         col.str('IS_PROXY_PDB', 3),
       ],
-      instance.multitenant.getAll().map(p => [
+      instance.multitenant.getAll().filter(p => sessionContainerId === undefined || sessionContainerId === ROOT_CONTAINER_ID || p.conId === sessionContainerId).map(p => [
         p.conId, p.dbid, String(p.dbid), p.guid, p.name, p.openMode,
         p.restricted ? 'YES' : 'NO',
         p.openMode === 'MOUNTED' ? null : hostNowDate().toISOString(),
