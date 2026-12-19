@@ -144,6 +144,7 @@ import {
   GetSmbServerConfigurationCmdlet, SetSmbServerConfigurationCmdlet, GetSmbShareCmdlet, NewSmbShareCmdlet, RemoveSmbShareCmdlet, GetSmbSessionCmdlet,
   GetSmbShareAccessCmdlet, GrantSmbShareAccessCmdlet, RevokeSmbShareAccessCmdlet,
   GetSmbMappingCmdlet, NewSmbMappingCmdlet, RemoveSmbMappingCmdlet,
+  SetSmbShareCmdlet, CloseSmbSessionCmdlet, GetSmbConnectionCmdlet,
 } from './SmbCmdlets';
 import {
   InstallADDSForestCmdlet, InstallADDSDomainControllerCmdlet, GetADDomainControllerCmdlet, RemoveADDomainControllerCmdlet,
@@ -609,6 +610,9 @@ export function registerCoreCmdlets(registry: CmdletRegistry, opts: { includeSer
   registry.register(new RemoveSmbMappingCmdlet());
   registry.register(new RemoveSmbShareCmdlet());
   registry.register(new GetSmbSessionCmdlet());
+  registry.register(new SetSmbShareCmdlet());
+  registry.register(new CloseSmbSessionCmdlet());
+  registry.register(new GetSmbConnectionCmdlet());
   registry.register(new GetSmbShareAccessCmdlet());
   registry.register(new GrantSmbShareAccessCmdlet());
   registry.register(new RevokeSmbShareAccessCmdlet());

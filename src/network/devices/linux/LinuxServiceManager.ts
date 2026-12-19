@@ -295,15 +295,6 @@ const BASE_UNITS: DefaultUnit[] = [
     enabledByDefault: true,
   },
   {
-    name: 'auditd',
-    description: 'Security Auditing Service',
-    type: 'forking',
-    execStart: '/sbin/auditd',
-    execReload: '/sbin/auditctl -R /etc/audit/audit.rules',
-    after: ['local-fs.target'],
-    enabledByDefault: true,
-  },
-  {
     name: 'atd',
     description: 'Deferred execution scheduler',
     type: 'forking',
@@ -324,6 +315,15 @@ const BASE_UNITS: DefaultUnit[] = [
     description: 'Journal Service',
     type: 'notify',
     execStart: '/lib/systemd/systemd-journald',
+    enabledByDefault: true,
+  },
+  {
+    name: 'auditd',
+    description: 'Security Auditing Service',
+    type: 'forking',
+    execStart: '/sbin/auditd',
+    execReload: '/sbin/auditctl -R /etc/audit/audit.rules',
+    after: ['local-fs.target'],
     enabledByDefault: true,
   },
   {

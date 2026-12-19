@@ -525,10 +525,18 @@ function collapseUnderRemoved(paths: string[], separator: string): string[] {
   return removed;
 }
 
+const PACKAGE_LOG_ROOT = '/var/log';
+
+function isCapturableRemoval(path: string, pristine: VirtualFileSystem): boolean {
+  if (isCapturableVfsPath(path)) return true;
+  return path.startsWith(`${PACKAGE_LOG_ROOT}/`) && pristine.resolveInode(path, false)?.type === 'directory';
+}
+
 function captureLinuxRemovals(device: LinuxMachine, twin: LinuxMachine): string[] {
   const vfs = linuxVfs(device);
-  const missing = linuxVfs(twin).find('/', {}).filter((path) =>
-    path !== '/' && isCapturableVfsPath(path) && !vfs.existsNoFollow(path));
+  const pristine = linuxVfs(twin);
+  const missing = pristine.find('/', {}).filter((path) =>
+    path !== '/' && isCapturableRemoval(path, pristine) && !vfs.existsNoFollow(path));
   return collapseUnderRemoved(missing, '/');
 }
 

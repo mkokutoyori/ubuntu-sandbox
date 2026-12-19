@@ -6,6 +6,8 @@
  * wire encoding, an explicit non-goal per PRD §3.4).
  */
 
+import type { SmbProtocol } from './SmbDialect';
+
 export type SharePermission = 'Full' | 'Change' | 'Read';
 
 export interface SmbShare {
@@ -15,6 +17,7 @@ export interface SmbShare {
   readonly special: boolean;
   /** principal ("Everyone", a user name, a group name) → granted access. */
   readonly permissions: Map<string, SharePermission>;
+  encryptData?: boolean;
 }
 
 export interface SmbShareView {
@@ -22,6 +25,7 @@ export interface SmbShareView {
   path: string;
   description: string;
   special: boolean;
+  encryptData: boolean;
   permissions: Array<{ principal: string; access: SharePermission }>;
 }
 
@@ -33,6 +37,9 @@ export interface SmbSessionEntry {
   readonly shares: Set<string>;
   readonly connectedAtMs: number;
   numOpens: number;
+  readonly dialect: SmbProtocol;
+  readonly encrypted: boolean;
+  readonly terminate: () => void;
 }
 
 export interface SmbSessionView {
@@ -42,12 +49,15 @@ export interface SmbSessionView {
   user: string;
   shares: string[];
   numOpens: number;
+  dialect: string;
+  encrypted: boolean;
+  secondsExists: number;
 }
 
 // ── Wire PDUs (client → server) ─────────────────────────────────────────────
 
-export interface SmbNegotiateRequest { op: 'negotiate' }
-export interface SmbSessionSetupRequest { op: 'session_setup'; username: string; password: string; workstation?: string }
+export interface SmbNegotiateRequest { op: 'negotiate'; dialects?: SmbProtocol[] }
+export interface SmbSessionSetupRequest { op: 'session_setup'; username: string; password: string; workstation?: string; encrypt?: boolean }
 export interface SmbTreeConnectRequest { op: 'tree_connect'; share: string }
 export interface SmbTreeDisconnectRequest { op: 'tree_disconnect'; treeId: number }
 export interface SmbReadRequest { op: 'read'; treeId: number; path: string }

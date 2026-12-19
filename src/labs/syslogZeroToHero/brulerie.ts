@@ -3,7 +3,8 @@ import type { Equipment } from '@/network';
 import type { DeviceType } from '@/network/core/types';
 import { useNetworkStore } from '@/store/networkStore';
 import { LabWorkbench } from '../LabWorkbench';
-import { configureLinuxAddressing, configureWindowsAddressing, staticAddressing } from '../hostAddressing';
+import { configureCiscoSwitchManagement, configureLinuxAddressing, configureWindowsAddressing, staticAddressing } from '../hostAddressing';
+import { asShippedByUbuntu } from '../ubuntuImage';
 import { publishWebSite } from '../ecommerceLumiere/services';
 import { BRULERIE, DOMAIN, WEBMASTER } from './plan';
 
@@ -13,13 +14,6 @@ export interface BrulerieLab {
 }
 
 const PLATFORMS: readonly DeviceType[] = ['router-cisco', 'switch-cisco', 'linux-server', 'linux-pc', 'windows-pc', 'windows-server'];
-
-async function configureSwitch(bench: LabWorkbench, device: Equipment, hostname: string, address: string, gateway: string): Promise<void> {
-  await bench.shell(device,
-    'enable', 'configure terminal', `hostname ${hostname}`,
-    'interface vlan 1', `ip address ${address} ${BRULERIE.router.mask}`, 'no shutdown', 'exit',
-    `ip default-gateway ${gateway}`, 'end', 'write memory');
-}
 
 export async function buildBrulerie(): Promise<BrulerieLab> {
   for (const platform of PLATFORMS) await loadDevicePlatform(platform);
@@ -57,14 +51,16 @@ export async function buildBrulerie(): Promise<BrulerieLab> {
     'interface GigabitEthernet0/0', 'description Bureaux', `ip address ${r.offices} ${r.mask}`, 'no shutdown', 'exit',
     'interface GigabitEthernet0/1', 'description Serveurs', `ip address ${r.servers} ${r.mask}`, 'no shutdown', 'exit',
     'end', 'write memory');
-  await configureSwitch(bench, offices, 'SW-BUREAU', o.switch, r.offices);
-  await configureSwitch(bench, servers, 'SW-SERVEURS', s.switch, r.servers);
+  await configureCiscoSwitchManagement(bench, offices, 'SW-BUREAU', o.switch, r.mask, r.offices);
+  await configureCiscoSwitchManagement(bench, servers, 'SW-SERVEURS', s.switch, r.mask, r.servers);
   const host = (address: string, prefix: number, gateway: string, hostname: string) => staticAddressing(address, prefix, gateway, [gateway], hostname, [DOMAIN]);
   await configureLinuxAddressing(bench, logs, host(s.logs, s.prefix, r.servers, 'srv-logs'));
   await configureLinuxAddressing(bench, web, host(s.web, s.prefix, r.servers, 'srv-web'));
   await configureLinuxAddressing(bench, admin, host(o.admin, o.prefix, r.offices, 'pc-admin'));
   await configureWindowsAddressing(bench, compta, host(o.compta, o.prefix, r.offices, 'PC-COMPTA'));
   await configureWindowsAddressing(bench, files, host(s.files, s.prefix, r.servers, 'SRV-FICHIERS'));
+  for (const server of [logs, web]) await asShippedByUbuntu(bench, server, true);
+  await asShippedByUbuntu(bench, admin, false);
   await publishWebSite(bench, web, 'Brulerie Mirabelle - la boutique en ligne');
   await bench.shell(web,
     `sudo useradd -m -s /bin/bash -c '${WEBMASTER.fullName}' ${WEBMASTER.login}`,

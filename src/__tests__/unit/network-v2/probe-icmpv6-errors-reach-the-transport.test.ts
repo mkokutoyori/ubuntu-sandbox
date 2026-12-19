@@ -1,6 +1,7 @@
 /**
  * Une erreur ICMPv6 atteint la connexion TCP qu'elle cite, comme une erreur
- * ICMP : les codes durs la ferment, les codes doux la signalent, un Packet Too
+ * ICMP : les codes durs abandonnent une tentative de connexion, une connexion
+ * synchronisee signale toute erreur et reste en vie, un Packet Too
  * Big reduit la taille des segments et la route en garde la trace.
  *
  * Mesure de depart (commit precedent), pair SCRIPTE IPv6 qui forge les erreurs et
@@ -58,6 +59,18 @@
  * changent rien. Le cas « une connexion IPv4 est protegee de la meme facon »
  * tombe : l'erreur IPv4 citant une sequence hors fenetre fermait la
  * connexion.
+ *
+ * Correction ulterieure : les quatre codes durs fermaient une connexion
+ * ETABLIE, suivant le « SHOULD abort » de SHLD-26. `icmpv6_err_convert` classe
+ * bien ces codes en fatals, mais `tcp_v6_err` (linux v5.15,
+ * net/ipv6/tcp_ipv6.c) n'en tire `tcp_done` qu'en SYN-SENT et SYN-RECV ; une
+ * connexion synchronisee garde l'erreur comme douce et la signale, ce que la
+ * RFC 5927 §4.1 constate de « la plupart des implementations TCP repandues ».
+ * Les quatre cas attendent desormais la connexion en vie et le signalement ;
+ * les tentatives de connexion refusees ou interdites restent abandonnees. Les
+ * deux cas hors fenetre et le cas IPv4 verifient en plus qu'une erreur hors
+ * fenetre n'est meme pas signalee, puisque la connexion en vie ne le prouve
+ * plus.
  */
 import { describe, it, expect } from 'vitest';
 import {
@@ -121,10 +134,14 @@ describe('an ICMPv6 error reaches a connection by what it says (RFC 9293 §3.9.2
     [4, 'port unreachable'],
     [5, 'source address failed policy'],
     [6, 'reject route'],
-  ])('code %i (%s) is a hard error and closes an established connection (SHLD-26)', (code) => {
+  ])('code %i (%s) is reported to a synchronized connection, which stays up (RFC 5927 §4.1)', (code) => {
     const { peer, socket } = withUnackedData();
+    const reports = reportsOf(socket);
     peer.sendIcmpv6Error('destination-unreachable', code, lastData(peer));
-    expect(socket.closed).toBe(true);
+    expect(reports).toEqual([{
+      source: 'icmp', icmpType: 'destination-unreachable', code, from: PEER_ADDRESS_V6,
+    }]);
+    expect(socket.state).toBe('established');
   });
 
   it.each([
@@ -176,18 +193,22 @@ describe('an ICMPv6 error reaches a connection by what it says (RFC 9293 §3.9.2
 });
 
 describe('an error whose quoted sequence number is not in flight is ignored (RFC 5927 §4.1)', () => {
-  it('a hard error quoting a sequence number far beyond SND.NXT leaves the connection up', () => {
+  it('a hard error quoting a sequence number far beyond SND.NXT is not even reported', () => {
     const { peer, socket } = withUnackedData();
+    const reports = reportsOf(socket);
     const forged: TcpSegment = { ...lastData(peer), sequence: (lastData(peer).sequence + 1_000_000) >>> 0 };
     peer.sendIcmpv6Error('destination-unreachable', 4, forged);
+    expect(reports).toEqual([]);
     expect(socket.state).toBe('established');
   });
 
-  it('a hard error quoting data the peer already acknowledged leaves the connection up', () => {
+  it('a hard error quoting data the peer already acknowledged is not even reported', () => {
     const { peer, socket } = withUnackedData();
+    const reports = reportsOf(socket);
     const sent = lastData(peer);
     peer.send({ flags: 'A', sequence: socket.recvNext, acknowledgement: (sent.sequence + 5) >>> 0 });
     peer.sendIcmpv6Error('destination-unreachable', 4, sent);
+    expect(reports).toEqual([]);
     expect(socket.state).toBe('established');
   });
 
@@ -205,10 +226,12 @@ describe('an error whose quoted sequence number is not in flight is ignored (RFC
     const connection = openPassive(peer);
     connection.socket.send('hello');
     const sent = peer.replies.at(-1)!;
+    const reports = reportsOf(connection.socket);
     peer.sendIcmpError('destination-unreachable', 3, { ...sent, sequence: 12345 });
-    expect(connection.socket.state).toBe('established');
+    expect(reports).toEqual([]);
     peer.sendIcmpError('destination-unreachable', 3, sent);
-    expect(connection.socket.closed).toBe(true);
+    expect(reports.map((report) => report.code)).toEqual([3]);
+    expect(connection.socket.state).toBe('established');
   });
 });
 

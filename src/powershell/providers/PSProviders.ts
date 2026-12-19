@@ -201,6 +201,17 @@ export interface SmbShareInfo {
   path: string;
   description: string;
   special: boolean;
+  encryptData: boolean;
+}
+
+export interface SmbConnectionInfo {
+  server: string;
+  share: string;
+  userName: string;
+  credential: string;
+  dialect: string;
+  encrypted: boolean;
+  numOpens: number;
 }
 
 export interface SmbSessionInfo {
@@ -210,13 +221,19 @@ export interface SmbSessionInfo {
   user: string;
   shares: string[];
   numOpens: number;
+  dialect: string;
+  encrypted: boolean;
+  secondsExists: number;
 }
 
 export interface ISmbProvider {
   listShares(): SmbShareInfo[];
   getShare(name: string): SmbShareInfo | null;
-  newShare(name: string, path: string, opts?: { description?: string; fullAccess?: string[]; changeAccess?: string[]; readAccess?: string[] }):
+  newShare(name: string, path: string, opts?: { description?: string; fullAccess?: string[]; changeAccess?: string[]; readAccess?: string[]; encryptData?: boolean }):
     { ok: boolean; message: string };
+  setShareEncryption?(name: string, encryptData: boolean): { ok: boolean; message: string };
+  closeSession?(id: number): boolean;
+  listConnections?(): SmbConnectionInfo[];
   removeShare(name: string): { ok: boolean; message: string };
   listShareAccess?(name: string): Array<{ account: string; access: 'Full' | 'Change' | 'Read' }> | null;
   grantShareAccess?(name: string, account: string, access: 'Full' | 'Change' | 'Read'): { ok: boolean; message: string };

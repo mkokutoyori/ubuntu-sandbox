@@ -172,4 +172,56 @@ export const PART_ONE_STEPS: readonly TutorialStep[] = [
   linux('ch06-nil', 'SRV-WEB', 'logger --no-act -s --rfc5424=notq -t brulerie "Lot pret pour l\'emballage"', [
     new RegExp(`^<13>1 ${RFC5424_STAMP} srv-web brulerie - - - Lot pret pour l'emballage$`, 'm'),
   ]),
+
+  linux('ch07-scene', 'PC-ADMIN', 'for compte in root test stagiaire; do sshpass -p 123456 ssh -o StrictHostKeyChecking=no $compte@srv-web true; done\nsshpass -p 123456 ssh -o StrictHostKeyChecking=no Administrator@srv-fichiers true\nip link set eth0 down; sleep 8; ip link set eth0 up', [
+    /Permission denied, please try again\.(?:[\s\S]*Permission denied, please try again\.){3}/,
+  ], { advanceMs: 30_000, forbids: [/Connection closed/, /Connection refused/, /Warning: Permanently added/] }),
+  linux('ch07-failed', 'SRV-WEB', 'grep "Failed password" /var/log/auth.log', [
+    new RegExp(`invalid user admin [\\s\\S]*for ${WEBMASTER.login} [\\s\\S]*for root [\\s\\S]*invalid user test [\\s\\S]*invalid user stagiaire `),
+    syslogLine(`sshd\\[\\d+\\]: Failed password for root from ${dotted(o.admin)} port \\d+ ssh2`),
+    syslogLine(`sshd\\[\\d+\\]: Failed password for invalid user test from ${dotted(o.admin)} port \\d+ ssh2`),
+    syslogLine(`sshd\\[\\d+\\]: Failed password for invalid user stagiaire from ${dotted(o.admin)} port \\d+ ssh2`),
+  ], { capture: { ROOTAT: new RegExp(`^(${SYSLOG_STAMP}) srv-web sshd\\[\\d+\\]: Failed password for root `, 'm') } }),
+  linux('ch07-invalid', 'SRV-WEB', 'grep "Invalid user" /var/log/auth.log', [
+    new RegExp(`Invalid user admin [\\s\\S]*Invalid user test [\\s\\S]*Invalid user stagiaire `),
+    syslogLine(`sshd\\[\\d+\\]: Invalid user stagiaire from ${dotted(o.admin)} port \\d+`),
+  ]),
+  linux('ch07-getent', 'SRV-WEB', 'getent passwd root test stagiaire\necho $?', [/^root:x:0:0:root:\/root:\/bin\/bash$/m, /^2$/m], {
+    forbids: [/^test:/m, /^stagiaire:/m],
+  }),
+  linux('ch07-permitroot', 'SRV-WEB', "grep '^#PermitRootLogin' /etc/ssh/sshd_config", [/^#PermitRootLogin prohibit-password$/m]),
+  linux('ch07-root-pam', 'SRV-WEB', 'grep "user=root" /var/log/auth.log', [
+    syslogLine(`sshd\\[\\d+\\]: pam_unix\\(sshd:auth\\): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=${dotted(o.admin)} {2}user=root`),
+  ]),
+  administrator('ch07-4625', 'SRV-FICHIERS', "(Get-WinEvent -FilterHashtable @{LogName='Security'; Id=4625}).Count", [/^2$/m]),
+  administrator('ch07-openssh', 'SRV-FICHIERS', 'Get-WinEvent -LogName OpenSSH/Operational -MaxEvents 4', [
+    new RegExp(`4 Information +sshd: Failed password for Administrator from ${dotted(o.admin)} port \\d+ ssh2[\\s\\S]*4 Information +sshd: Failed password for Administrator from ${dotted(o.admin)} port \\d+ ssh2`),
+  ], { capture: { WINAT: /^(\d{1,2}\/\d{1,2}\/\d{4} \d{1,2}:\d\d:\d\d [AP]M) +4 Information +sshd: Failed password for Administrator/m } }),
+  ios('ch07-down', 'SW-BUREAU', 'enable\nshow logging | include to down', [
+    iosLine('%LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to down'),
+    iosLine('%LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to down'),
+  ], { forbids: [/FastEthernet0\/(?!2\b)\d+/, /GigabitEthernet/] }),
+  ios('ch07-port', 'SW-BUREAU', 'show logging | include FastEthernet0/2', [
+    /changed state to up\n(?:.*\n)*?.*changed state to down\n(?:.*\n)*?.*changed state to up/,
+  ], {
+    capture: {
+      LINKDOWN: /^\*(\w{3} [ \d]\d \d\d:\d\d:\d\d\.\d{3}): %LINK-3-UPDOWN: Interface FastEthernet0\/2, changed state to down$/m,
+      LINKUP: /changed state to down\n(?:.*\n)*?\*(\w{3} [ \d]\d \d\d:\d\d:\d\d\.\d{3}): %LINK-3-UPDOWN: Interface FastEthernet0\/2, changed state to up$/m,
+    },
+  }),
+  ios('ch07-mac', 'SW-BUREAU', 'show mac address-table interface FastEthernet0/2', [
+    /^ +1 +[0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4} +DYNAMIC +Fa0\/2$/m, /^Total Mac Addresses for this criterion: 1$/m,
+  ], { capture: { MACCISCO: /^ +1 +([0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4}) +DYNAMIC +Fa0\/2$/m } }),
+  linux('ch07-mac-pc', 'PC-ADMIN', 'ip -br link show eth0', [/^eth0 +UP +[0-9a-f:]{17} </m], {
+    capture: { MACLINUX: /^eth0 +UP +([0-9a-f:]{17}) /m },
+  }),
+  linux('ch07-pri', 'SRV-WEB', "journalctl -u ssh -g 'Failed password for root' -o verbose --output-fields=SYSLOG_FACILITY,PRIORITY,MESSAGE", [
+    /^ {4}PRIORITY=6$/m, /^ {4}SYSLOG_FACILITY=4$/m, new RegExp(`^ {4}MESSAGE=Failed password for root from ${dotted(o.admin)} port \\d+ ssh2$`, 'm'),
+  ]),
+  linux('ch07-pri-pam', 'SRV-WEB', "journalctl -g 'user=root' -o verbose --output-fields=SYSLOG_FACILITY,PRIORITY,MESSAGE", [
+    /^ {4}PRIORITY=5$/m, /^ {4}SYSLOG_FACILITY=10$/m, /^ {4}MESSAGE=pam_unix\(sshd:auth\): authentication failure; /m,
+  ]),
+  linux('ch07-trace', 'SRV-WEB', 'logger -s -p auth.warning -t enquete "PC-ADMIN a essaye root, test et stagiaire"\ntail -n 1 /var/log/auth.log', [
+    new RegExp(`^<36>${SYSLOG_STAMP} enquete: PC-ADMIN a essaye root, test et stagiaire$`, 'm'), syslogLine('enquete: PC-ADMIN a essaye root, test et stagiaire'),
+  ]),
 ];

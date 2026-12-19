@@ -13,6 +13,12 @@ import type { LoggingMonitorSource } from '@/network/devices/inspection/config/L
 
 export type StepKind = 'shell' | 'sql' | 'rman' | 'powershell' | 'fortios' | 'ios';
 
+export const TUTORIAL_VARIABLE_NAME = '[A-Z][A-Z0-9_]*';
+
+export function substituteVariables(text: string, variables: Readonly<Record<string, string>>): string {
+  return text.replace(new RegExp(`\\$(${TUTORIAL_VARIABLE_NAME})`, 'g'), (whole, name: string) => variables[name] ?? whole);
+}
+
 export interface TutorialStep {
   readonly id: string;
   readonly device: string;
@@ -80,7 +86,7 @@ function shellCommands(input: string): string[] {
 }
 
 function commandsOf(step: TutorialStep, variables: Readonly<Record<string, string>>): string[] {
-  const input = step.input.replace(/\$([A-Z]+)/g, (whole, name: string) => variables[name] ?? whole);
+  const input = substituteVariables(step.input, variables);
   if (step.kind === 'powershell' || step.kind === 'fortios' || step.kind === 'ios') return input.split('\n').filter((line) => line.trim() !== '');
   if (step.kind === 'sql' || step.kind === 'rman') return input.split('\n');
   return shellCommands(input);
@@ -149,6 +155,7 @@ function launchPromptOf(device: Equipment, user: string): string | undefined {
 export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps: readonly TutorialStep[]): Promise<TutorialRun> {
   const sessions = new Map<string, unknown>();
   const powershells = new Map<string, PowerShellRunner>();
+  const loggedOn = new Map<string, string>();
   const variables: Record<string, string> = {};
   const records: TutorialRecord[] = [];
   for (const step of steps) {
@@ -178,7 +185,10 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
       subShell.dispose();
       parts.push(...promptedParts(RMAN_LAUNCH.join(' '), launchPromptOf(devices.get(step.device) as Equipment, user), transcript, RMAN_PROMPT));
     } else if (step.kind === 'powershell') {
-      (device as unknown as { setCurrentUser?(name: string): void }).setCurrentUser?.(user);
+      if (loggedOn.get(step.device) !== user) {
+        (device as unknown as { setCurrentUser?(name: string): void }).setCurrentUser?.(user);
+        loggedOn.set(step.device, user);
+      }
       const runner = powershellOf(powershells, step.device, devices.get(step.device) as Equipment);
       for (const single of commands) {
         const prompt = runner.prompt();

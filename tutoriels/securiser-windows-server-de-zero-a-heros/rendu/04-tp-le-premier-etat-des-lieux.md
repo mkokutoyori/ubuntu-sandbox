@@ -92,8 +92,8 @@ Name   Path
 ----   ----
 ADMIN$ C:\Windows
 C$     C:\
-IPC$
 Compta C:\Compta
+IPC$
 PS C:\> Get-SmbShareAccess -Name Compta | Format-Table AccountName,AccessControlType,AccessRight
 AccountName AccessControlType AccessRight
 ----------- ----------------- -----------

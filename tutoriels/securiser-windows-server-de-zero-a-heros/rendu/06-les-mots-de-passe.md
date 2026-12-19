@@ -158,9 +158,9 @@ PS C:\> Set-LocalUser -Name Administrator -Password (ConvertTo-SecureString "Le-
 PS C:\> Get-LocalUser -Name Administrator,marie,paul | Format-Table Name,PasswordLastSet
 Name                 PasswordLastSet
 ----                 ---------------
-Administrator 12/19/2026 11:57:25 AM
-marie         12/19/2026 11:57:25 AM
-paul          12/19/2026 11:57:25 AM
+Administrator 12/19/2026 12:28:35 PM
+marie         12/19/2026 12:28:35 PM
+paul          12/19/2026 12:28:35 PM
 ```
 
 ::: warning
