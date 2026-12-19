@@ -564,6 +564,11 @@ export class VirtualFileSystem {
     }
   }
 
+  private allocChild(parent: INode, type: FileType, permissions: number, uid: number, gid: number): INode {
+    if ((parent.permissions & 0o2000) === 0) return this.allocInode(type, permissions, uid, gid);
+    return this.allocInode(type, type === 'directory' ? permissions | 0o2000 : permissions, uid, parent.gid);
+  }
+
   private allocInode(type: FileType, permissions: number, uid: number, gid: number): INode {
     const id = this.nextInodeId++;
     const now = this.nowMs();
@@ -600,7 +605,7 @@ export class VirtualFileSystem {
     if (!parent) return false;
     const [parentInode, basename] = parent;
     if (parentInode.children.has(basename)) return false;
-    const inode = this.allocInode(kind, permissions, uid, gid);
+    const inode = this.allocChild(parentInode, kind, permissions, uid, gid);
     inode.rdev = { major, minor };
     if (kind === 'chardev') inode.deviceType = CHAR_DEVICE_DRIVERS.get(`${major}:${minor}`);
     parentInode.children.set(basename, inode.id);
@@ -812,7 +817,7 @@ export class VirtualFileSystem {
     // A new file costs an inode as well as its bytes; a volume can run
     // out of either (docs/PRD-Pannes.md §F9.1, §F9.2).
     if (!this.fitsInode() || !this.fitsBytes(content.length)) return null;
-    const inode = this.allocInode('file', permissions, uid, gid);
+    const inode = this.allocChild(parentInode, 'file', permissions, uid, gid);
     inode.content = content;
     this.resize(inode, content.length);
     parentInode.children.set(basename, inode.id);
@@ -911,7 +916,7 @@ export class VirtualFileSystem {
     return true;
   }
 
-  touch(path: string, uid: number, gid: number, umask: number): boolean {
+  touch(path: string, uid: number, gid: number, umask: number, gids: readonly number[] = []): boolean {
     const remote = this.remoteFor(path);
     if (remote) {
       const key = this.canonicalKey(path);
@@ -926,7 +931,7 @@ export class VirtualFileSystem {
     }
     if (this.isVirtualTree(path)) return false;
     const perms = 0o666 & ~umask;
-    return this.createFileAt(path, '', perms, uid, gid) !== null;
+    return this.createFileAt(path, '', perms, uid, gid, gids) !== null;
   }
 
   readFile(path: string): string | null {
@@ -1384,7 +1389,7 @@ export class VirtualFileSystem {
     if (parentInode.children.has(basename)) return false;
     if (!this.fitsInode()) return false; // ENOSPC — a directory is an inode too
 
-    const dirInode = this.allocInode('directory', permissions, uid, gid);
+    const dirInode = this.allocChild(parentInode, 'directory', permissions, uid, gid);
     const parentPath = path.split('/').filter(Boolean);
     parentPath.pop();
     dirInode.children.set('.', dirInode.id);
@@ -1489,7 +1494,7 @@ export class VirtualFileSystem {
 
     if (parentInode.children.has(basename)) return false;
 
-    const inode = this.allocInode('symlink', permissions, uid, gid);
+    const inode = this.allocChild(parentInode, 'symlink', permissions, uid, gid);
     inode.target = target;
     this.resize(inode, target.length);
     parentInode.children.set(basename, inode.id);
@@ -1715,7 +1720,7 @@ export class VirtualFileSystem {
 
     if (parentInode.children.has(basename)) return false;
 
-    const inode = this.allocInode('fifo', permissions, uid, gid);
+    const inode = this.allocChild(parentInode, 'fifo', permissions, uid, gid);
     parentInode.children.set(basename, inode.id);
     parentInode.mtime = this.nowMs();
     this.emitDirectoryEvent(path, 'create', false);
@@ -1727,7 +1732,7 @@ export class VirtualFileSystem {
     if (!parent) return false;
     const [parentInode, basename] = parent;
     if (parentInode.children.has(basename)) return false;
-    const inode = this.allocInode('socket', permissions, uid, gid);
+    const inode = this.allocChild(parentInode, 'socket', permissions, uid, gid);
     parentInode.children.set(basename, inode.id);
     parentInode.mtime = this.nowMs();
     this.emitDirectoryEvent(path, 'create', false);

@@ -728,6 +728,14 @@ message d'echec d'authentification. **Pourquoi ce n'est pas ferme** : la sortie 
 a la ligne selon que le mot de passe vient d'un tube ou d'un terminal, cache d'horodatage de 15 minutes) demande de lire tgetpass.c et
 sudo_auth.c de sudo 1.9.9 ; le livre n'affirme rien sur l'invite en attendant.
 
+### [linux] les executables livres sont des souches de quelques octets
+Mesure (livre de securite Linux, chapitre 7) : `ls -l /usr/bin/passwd` affiche une taille de 10 octets, la ou le paquet `passwd`
+1:4.8.1-2ubuntu2 de jammy installe un fichier de 59 976 octets ; il en va de meme pour tout executable que `CriticalFiles` cree
+(`STANDARD_BIN_PATHS`). Le mode, le proprietaire et le bit SUID sont justes ; seule la taille (et donc `du`, `ls -s`, `stat -c %s`)
+est fausse. **Pourquoi ce n'est pas ferme** : il faut la taille reelle de chaque fichier de chaque paquet que l'image declare, prise dans
+les `.deb` de jammy (archive.ubuntu.com est joignable) ; c'est une table d'une centaine d'entrees a generer et a brancher sur la
+creation des fichiers, hors du chapitre en cours. Le livre lit les droits avec `stat -c '%A %U %G %n'`, qui ne montre pas la taille.
+
 ### [linux] les comptes de demonstration alice, bob, carl et dave existent sur chaque machine
 Chaque poste et serveur Linux nait avec quatre comptes (UID 1000 a 1003, membres de `sudo`) qu'aucune installation d'Ubuntu ne cree. Une
 grande partie des tests s'en sert ; les labs des livres les suppriment (`userdel -r`). Les retirer de l'image demande de faire creer
