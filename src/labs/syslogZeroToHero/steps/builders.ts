@@ -15,3 +15,6 @@ export const ios = (id: string, device: string, input: string, expects: readonly
 
 export const powershell = (id: string, device: string, input: string, expects: readonly RegExp[], extra: StepExtra = {}): TutorialStep =>
   step('powershell', id, device, WINDOWS_USER, input, expects, extra);
+
+export const administrator = (id: string, device: string, input: string, expects: readonly RegExp[], extra: StepExtra = {}): TutorialStep =>
+  step('powershell', id, device, undefined, input, expects, extra);
