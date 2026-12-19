@@ -59,7 +59,7 @@ interface Lab {
   attacker: LinuxPC;
 }
 
-function buildLab(): Lab {
+async function buildLab(): Promise<Lab> {
   const sw = new GenericSwitch('switch-generic', 'sw', 8, 0, 0);
   const server = new LinuxServer('linux-server', 'SRV', 0, 0);
   const ipA1 = new LinuxPC('linux-pc', 'A1', 0, 0);
@@ -88,6 +88,7 @@ function buildLab(): Lab {
   um.setPassword('bob', 'builder123');
   um.useradd('carol', { m: true, s: '/bin/bash' });
   um.setPassword('carol', 'nomade456');
+  await server.executeCommand('apt install -y fail2ban');
   return { sw, server, ipA1, ipA2, ipB, ipC1, attacker };
 }
 
@@ -99,7 +100,7 @@ async function runAuditScript(server: LinuxServer): Promise<string> {
 describe('Scénario 4 — audit croisé chage + Fail2ban pour détection de compte compromis', () => {
   describe('Collecte des données chage', () => {
     it("chage -l est parseable en champs (awk) et getent shadow expose le format brut", async () => {
-      const { server } = buildLab();
+      const { server } = await buildLab();
       await server.executeCommand('chage -M 90 -W 14 -I 30 alice');
       const parsed = await server.executeCommand(
         "chage -l alice | awk -F: '{print $1\": \"$2}'",
@@ -113,7 +114,7 @@ describe('Scénario 4 — audit croisé chage + Fail2ban pour détection de comp
 
   describe('Détection des connexions multisources', () => {
     it("un compte compromis (connexions depuis 2 IPs en moins de 5 minutes) est signalé par le script", async () => {
-      const { server, ipA1, ipA2 } = buildLab();
+      const { server, ipA1, ipA2 } = await buildLab();
       await server.executeCommand('chage -M 90 -W 14 -I 30 alice');
 
       await ipA1.executeCommand('sshpass -p wonderland ssh alice@10.0.0.2 whoami');
@@ -127,7 +128,7 @@ describe('Scénario 4 — audit croisé chage + Fail2ban pour détection de comp
     });
 
     it("un utilisateur à usage normal (une seule IP source) ne génère aucun faux positif", async () => {
-      const { server, ipB } = buildLab();
+      const { server, ipB } = await buildLab();
       await server.executeCommand('chage -M 90 -W 14 -I 30 bob');
       await ipB.executeCommand('sshpass -p builder123 ssh bob@10.0.0.2 whoami');
 
@@ -141,7 +142,7 @@ describe('Scénario 4 — audit croisé chage + Fail2ban pour détection de comp
 
   describe('Rapport d\'audit croisé', () => {
     it("le rapport signale le compte compromis (multisource + fenêtre courte) sans faux positif sur les comptes normaux", async () => {
-      const { server, ipA1, ipA2, ipB } = buildLab();
+      const { server, ipA1, ipA2, ipB } = await buildLab();
       await server.executeCommand('chage -M 90 -W 14 -I 30 alice');
       await server.executeCommand('chage -M 90 -W 14 -I 30 bob');
 
@@ -158,7 +159,7 @@ describe('Scénario 4 — audit croisé chage + Fail2ban pour détection de comp
     });
 
     it("un utilisateur nomade légitime (connexions depuis des IPs différentes à des heures différentes) n'est pas signalé compromis", async () => {
-      const { server, ipC1 } = buildLab();
+      const { server, ipC1 } = await buildLab();
       await server.executeCommand('chage -M 90 -W 14 -I 30 carol');
       await ipC1.executeCommand('sshpass -p nomade456 ssh carol@10.0.0.2 whoami');
 
@@ -176,7 +177,7 @@ describe('Scénario 4 — audit croisé chage + Fail2ban pour détection de comp
     });
 
     it("le compte ciblé par Fail2ban (tentatives échouées d'une IP tierce) est corrélé dans le rapport avec le statut de bannissement", async () => {
-      const { server, attacker } = buildLab();
+      const { server, attacker } = await buildLab();
       await server.executeCommand('chage -M 90 -W 14 -I 30 alice');
 
       for (let i = 0; i < 5; i++) {

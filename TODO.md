@@ -6563,6 +6563,17 @@ The command line is now read by a port of `src/sudo/parse_args.c` (`iam/SudoComm
 7. **The refusals print on standard output** (`admitSudo`, `sudoListingRefusal`, `validateSudo`): sudo writes `… is not in the sudoers file.`, `Sorry, user … is not allowed to execute …` and `sudo: unknown user` on standard error, so `sudo cmd 2>/dev/null` hides them on a real machine and not here. The refusal record carries `output` only; giving it `stderr` touches every caller of `admitSudo`.
 8. **`sudo -i <network command>` on the asynchronous path** (ping, ssh, curl… through the network runner) runs the command directly as the target: no login environment, and the audit names the command rather than `/bin/bash -c …`.
 
+## [fail2ban-0-11-2] what fail2ban still does not do like the jammy package (0.11.2-6)
+
+The sshd jail is now a port of 0.11.2 (probe `probe-fail2ban-as-ubuntu-0-11-2-ships-it`): it reads `/etc/fail2ban` in configreader.py's order with `[DEFAULT]`, `[INCLUDES]` and `%(name)s` interpolation, `str2seconds` durations, `ignoreip`/`ignoreself`, the lines of its `logpath` through the normal/ddos/extra/aggressive regexes of `filter.d/sshd.conf`, failmanager.py tickets, and bans through `iptables-multiport`. Measured and not closed:
+
+1. **One jail only.** The agent runs the `sshd` jail; any other section a reader enables in `jail.local` (`[nginx-http-auth]`, `[recidive]`…) is read and ignored, and `banaction`/`action`/`filter` are not evaluated (the iptables-multiport action and the sshd filter are hard-wired). Rule 6: to close, one agent per enabled jail, the filter read from `filter.d/<name>.conf` (Python regexes, with `<HOST>`, `<F-*>` tags and `(?(cond)…)` groups, translated at load) and the action from `action.d/<name>.conf` (`<tag>` substitution and the `[Init?family=inet6]` sections).
+2. **The package ships 2 of the 92 files of `filter.d` and 2 of the 63 of `action.d`** (those the sshd jail reads, verbatim from the deb): `ls /etc/fail2ban/filter.d` shows a short list. Closing (1) needs the rest anyway.
+3. **No startup lines in `/var/log/fail2ban.log`** (`Starting Fail2ban v0.11.2`, `Creating new jail 'sshd'`, `Added logfile`, `maxRetry`, `findtime`, `banTime`, `Jail 'sshd' started`…, server.py/jail.py/filter.py): only Found/Ignore/Ban/Unban/Restore Ban are written. The texts are in the 0.11.2 source; not ported in the chapter 13 change.
+4. **A duration that `str2seconds` cannot evaluate** (`bantime = soon`) leaves the jail out silently; fail2ban refuses it with a configuration error whose exact wording was not traced.
+5. **`fail2ban-client -h`** prints the options and the trailer but not the `Command:` table (`protocol.py` printFormatted).
+6. **The multi-user rule of `_mergeFailure`** (a nofail line counts when several users were tried in one connection) is ported, the rest of the mlfid cache (`maxlines` > 1, `prefregex` of other filters) is not, since only the sshd filter with `maxlines = 1` runs.
+
 ## Windows Server (mesures du livre « Administrer et sécuriser un serveur Windows »)
 
 ### [windows] `PasswordLastSet` des comptes intégrés jamais initialisés

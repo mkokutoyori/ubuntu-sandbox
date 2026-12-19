@@ -1,53 +1,78 @@
 /**
- * Fail2banAgent: le jail sshd compte lui-meme les echecs. Onze cas, les onze tombent avant
- * la correction : l'agent ne reagissait qu'aux evenements `auth_throttled` de SshAuthThrottler
- * (une liste noire dans le protocole que ni sshd ni fail2ban n'ont) et `jail`, `isActive`,
- * `attach`, `totalFailed` n'existaient pas. Le premier cas est le temoin : meme laboratoire,
- * il prouve que le ban tombe a la `maxretry`-ieme echec et que la regle REJECT est posee.
+ * Fail2banAgent: the sshd jail counts the auth.log lines its filter matches, the way fail2ban 0.11.2 does (filter.d/sshd.conf in
+ * normal mode, failmanager.py tickets, action.d/iptables-multiport.conf). Rewritten when the agent moved from the SSH bus events to
+ * the log lines: the cases are the same, the failures are fed as the lines sshd writes. The first case is the witness: same lab, it
+ * proves the ban falls on the maxretry-th failure and that the REJECT rule is set.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SshServerEventBus } from '@/network/protocols/ssh/server/SshServerEvent';
-import { Fail2banAgent } from '@/network/protocols/ssh/security/Fail2banAgent';
+import { Fail2banAgent, DEFAULT_FAIL2BAN_SSHD_JAIL } from '@/network/protocols/ssh/security/Fail2banAgent';
 import { VirtualTimeScheduler } from '@/events/Scheduler';
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function syslogStamp(at: number): string {
+  const d = new Date(at);
+  const pad = (n: number): string => String(n).padStart(2, '0');
+  return `${MONTHS[d.getUTCMonth()]} ${String(d.getUTCDate()).padStart(2, ' ')} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
+}
+
 interface Lab {
-  readonly bus: SshServerEventBus;
   readonly agent: Fail2banAgent;
   readonly scheduler: VirtualTimeScheduler;
   readonly iptables: string[][];
   readonly log: string[];
   setActive(active: boolean): void;
   fail(ip: string): void;
+  append(line: string): void;
 }
 
-function build(jail = { maxretry: 3, findtimeSeconds: 60, bantimeSeconds: 120 }): Lab {
-  const bus = new SshServerEventBus();
+const BAN = (ip: string): string[] => ['-w', '-I', 'f2b-sshd', '1', '-s', ip, '-j', 'REJECT', '--reject-with', 'icmp-port-unreachable'];
+
+function build(jail = { ...DEFAULT_FAIL2BAN_SSHD_JAIL, maxretry: 3, findtimeSeconds: 60, bantimeSeconds: 120 }): Lab {
   const scheduler = new VirtualTimeScheduler();
   const iptables: string[][] = [];
   const log: string[] = [];
   const chains = new Set<string>();
+  const files = new Map<string, string>();
+  const listeners = new Map<string, Array<() => void>>();
   let active = true;
+  let pid = 100;
   const agent = new Fail2banAgent(
-    bus,
     {
       execute: (args) => {
         iptables.push(args);
-        if (args[0] === '-N') chains.add(args[1]);
+        if (args[1] === '-N') chains.add(args[2]);
         return { exitCode: 0 };
       },
       hasChain: (name) => chains.has(name),
     },
     { appendLog: (line) => { log.push(line); } },
-    { jail, isActive: () => active, scheduler, clock: () => scheduler.now() },
+    {
+      jail, isActive: () => active, scheduler, clock: () => scheduler.now(),
+      logs: {
+        read: (path) => files.get(path) ?? null,
+        onWrite: (path, listener) => {
+          listeners.set(path, [...(listeners.get(path) ?? []), listener]);
+          return () => undefined;
+        },
+      },
+    },
   );
+  const append = (line: string): void => {
+    files.set('/var/log/auth.log', `${files.get('/var/log/auth.log') ?? ''}${line}\n`);
+    for (const listener of listeners.get('/var/log/auth.log') ?? []) listener();
+  };
   return {
-    bus, agent, scheduler, iptables, log,
+    agent, scheduler, iptables, log, append,
     setActive: (value) => { active = value; },
-    fail: (ip) => { bus.emit({ kind: 'auth_failure', user: 'bob', ip, reason: 'bad_password', method: 'password' }); },
+    fail: (ip) => {
+      pid += 1;
+      append(`${syslogStamp(scheduler.now())} srv sshd[${pid}]: Failed password for bob from ${ip} port 4242 ssh2`);
+    },
   };
 }
 
-describe('Fail2banAgent counts failures itself', () => {
+describe('Fail2banAgent counts the failures its filter finds', () => {
   let lab: Lab;
   beforeEach(() => { lab = build(); });
 
@@ -57,13 +82,13 @@ describe('Fail2banAgent counts failures itself', () => {
     expect(lab.agent.bannedIps()).toEqual([]);
     lab.fail('10.0.0.9');
     expect(lab.agent.bannedIps()).toEqual(['10.0.0.9']);
-    expect(lab.iptables).toContainEqual(['-I', 'f2b-sshd', '1', '-s', '10.0.0.9', '-j', 'REJECT']);
+    expect(lab.iptables).toContainEqual(BAN('10.0.0.9'));
   });
 
   it('writes one Found line per failure, then the Ban', () => {
     for (let i = 0; i < 3; i += 1) lab.fail('10.0.0.9');
-    expect(lab.log.filter((line) => line.includes('Found 10.0.0.9'))).toHaveLength(3);
-    expect(lab.log[lab.log.length - 1]).toContain('NOTICE  [sshd] Ban 10.0.0.9');
+    expect(lab.log.filter((line) => /fail2ban\.filter {9}\[1717\]: INFO {4}\[sshd\] Found 10\.0\.0\.9 - 1970-01-01 00:00:00$/.test(line))).toHaveLength(3);
+    expect(lab.log[lab.log.length - 1]).toMatch(/fail2ban\.actions {8}\[1717\]: NOTICE {2}\[sshd\] Ban 10\.0\.0\.9$/);
   });
 
   it('counts each address on its own', () => {
@@ -98,7 +123,7 @@ describe('Fail2banAgent counts failures itself', () => {
     expect(lab.agent.bannedIps()).toEqual(['10.0.0.9']);
     lab.scheduler.advance(2_000);
     expect(lab.agent.bannedIps()).toEqual([]);
-    expect(lab.iptables).toContainEqual(['-D', 'f2b-sshd', '-s', '10.0.0.9', '-j', 'REJECT']);
+    expect(lab.iptables).toContainEqual(['-w', '-D', 'f2b-sshd', '-s', '10.0.0.9', '-j', 'REJECT', '--reject-with', 'icmp-port-unreachable']);
     expect(lab.log[lab.log.length - 1]).toContain('[sshd] Unban 10.0.0.9');
   });
 
@@ -113,6 +138,7 @@ describe('Fail2banAgent counts failures itself', () => {
     lab.fail('10.0.0.9');
     lab.fail('10.0.0.8');
     expect(lab.agent.totalFailed()).toBe(2);
+    expect(lab.agent.currentlyFailed()).toBe(2);
   });
 
   it('reports the jail bantime, not the length of the last ban', () => {
@@ -122,14 +148,16 @@ describe('Fail2banAgent counts failures itself', () => {
   it('creates the jail chain once and jumps INPUT traffic for the port into it', () => {
     for (let i = 0; i < 3; i += 1) lab.fail('10.0.0.9');
     for (let i = 0; i < 3; i += 1) lab.fail('10.0.0.8');
-    expect(lab.iptables.filter((args) => args[0] === '-N')).toHaveLength(1);
-    expect(lab.iptables).toContainEqual(['-I', 'INPUT', '-p', 'tcp', '--dport', '22', '-j', 'f2b-sshd']);
+    expect(lab.iptables.filter((args) => args[1] === '-N')).toHaveLength(1);
+    expect(lab.iptables).toContainEqual(['-w', '-I', 'INPUT', '-p', 'tcp', '-m', 'multiport', '--dports', 'ssh', '-j', 'f2b-sshd']);
   });
 
-  it('listens to a second bus once attached, as after a reload of sshd', () => {
-    const other = new SshServerEventBus();
-    lab.agent.attach(other);
-    for (let i = 0; i < 3; i += 1) other.emit({ kind: 'auth_failure', user: 'bob', ip: '10.0.0.7', reason: 'bad_password', method: 'password' });
-    expect(lab.agent.bannedIps()).toEqual(['10.0.0.7']);
+  it('does not count a publickey refusal of a valid user, nor the close of the connection', () => {
+    for (let i = 0; i < 5; i += 1) {
+      lab.append(`${syslogStamp(lab.scheduler.now())} srv sshd[${200 + i}]: Failed publickey for bob from 10.0.0.7 port 4242 ssh2: ED25519 SHA256:abc`);
+      lab.append(`${syslogStamp(lab.scheduler.now())} srv sshd[${200 + i}]: Connection closed by authenticating user bob 10.0.0.7 port 4242 [preauth]`);
+    }
+    expect(lab.agent.bannedIps()).toEqual([]);
+    expect(lab.agent.totalFailed()).toBe(0);
   });
 });

@@ -19,6 +19,7 @@
 import { NGINX_VERSION } from '../http/nginx/NginxFiles';
 import { commandsOfPackage } from '../commands/LinuxCommandPackages';
 import { STRONGSWAN_PACKAGE_FILES } from '../ipsec/StrongswanPackageFiles';
+import { FAIL2BAN_PACKAGE_FILES } from '../../../protocols/ssh/security/Fail2banPackageFiles';
 import { LIBSASL2_MODULES_GSSAPI_PLUGINS, pluginFilePaths } from '../../../ldap/openldap/sasl/saslFiles';
 import { SYSTEMD_GIT_VERSION } from '../systemd/SystemdVersion';
 import { AUDIT_PACKAGE_FILES } from '../audit/LinuxAuditRules';
@@ -73,7 +74,7 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'ext2/ext3/ext4 file system utilities', },
   { name: 'fail2ban', version: '0.11.2-6', arch: 'all',
     summary: 'ban hosts that cause multiple authentication errors', units: ['fail2ban'],
-    files: ['/etc/fail2ban/jail.local'] },
+    files: FAIL2BAN_PACKAGE_FILES.map(([path]) => path) },
   { name: 'findutils', version: '4.8.0-1ubuntu3', arch: 'amd64',
     summary: 'utilities for finding files', },
   { name: 'gawk', version: '1:5.1.0-1ubuntu0.1', arch: 'amd64',
