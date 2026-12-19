@@ -17,6 +17,7 @@
     "rendu/07-les-droits-sur-les-fichiers.md",
     "rendu/08-sudo.md",
     "rendu/09-tp-le-grand-menage.md",
-    "rendu/10-comment-fonctionne-ssh.md"
+    "rendu/10-comment-fonctionne-ssh.md",
+    "rendu/11-les-cles-ssh.md"
   ]
 }
