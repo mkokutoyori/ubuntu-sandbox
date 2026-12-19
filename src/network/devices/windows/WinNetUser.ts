@@ -21,7 +21,7 @@
 import { netErrorWithHelp, systemError } from './WinNetMessages';
 import { ZonedDate } from '@/network/core/time/ZonedDate';
 import { formatDotNetDate } from '@/powershell/runtime/dotnetDateFormat';
-import { describeCountryCode, type WindowsUserManager } from './WindowsUserManager';
+import { describeCountryCode, PASSWORD_POLICY_VIOLATION, type WindowsUserManager } from './WindowsUserManager';
 import { describeLogonHours } from './WindowsLogonHours';
 import type { RegionalFormats } from './WindowsRegionalSettings';
 import { renderGrid, renderKeyValue } from '../shells/cli/TextTable';
@@ -37,6 +37,7 @@ const NET_MESSAGE_CODES: ReadonlyMap<string, number> = new Map([
   ['The password of this user is too recent to change.', 2246],
   ['The specified network password is not correct.', 86],
   ['The command syntax is invalid.', 3500],
+  [PASSWORD_POLICY_VIOLATION, 2245],
 ]);
 
 function netError(message: string): string {
@@ -126,7 +127,6 @@ export function cmdNetUser(ctx: NetUserContext, args: string[]): string {
     }
     const failure = ctx.userManager.createUser(username, positional[1] || '');
     if (failure) return netError(failure);
-    ctx.userManager.addGroupMember('Users', username);
     const optionFailure = applyOptions();
     if (optionFailure) return optionFailure;
     return 'The command completed successfully.';
@@ -344,7 +344,7 @@ function formatUserDetails(ctx: NetUserContext, username: string): string {
     ['Comment', user.description],
     ["User's comment", user.userComment ?? ''],
     ['Country/region code', describeCountryCode(user.countryCode ?? 0)],
-    ['Account active', user.enabled ? 'Yes' : 'No'],
+    ['Account active', !user.enabled ? 'No' : ctx.userManager.isLockedOut(user.name) ? 'Locked' : 'Yes'],
     ['Account expires', user.accountExpires ? userDate(user.accountExpires, formats, 'UTC') : 'Never'],
     ['', ''],
     ['Password last set', userDate(user.passwordLastSet, formats, ctx.timezone)],

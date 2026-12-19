@@ -51,17 +51,17 @@ async function lab() {
 async function framesOf(
   win: WindowsPC, winCable: Cable, verb: string, password: string,
 ): Promise<{ frames: number; output: string }> {
-  await win.executeCommand(`echo ${verb} > C:\\lot.txt`);
+  await win.executeCommand(`echo ${verb} > C:\\Users\\User\\lot.txt`);
   const before = winCable.getStats().framesTransmitted;
-  const output = await win.executeCommand('sftp -o BatchMode=no -b C:\\lot.txt bob@10.93.0.20', password);
+  const output = await win.executeCommand('sftp -o BatchMode=no -b C:\\Users\\User\\lot.txt bob@10.93.0.20', password);
   return { frames: winCable.getStats().framesTransmitted - before, output };
 }
 
 describe('sftp from a Windows host crosses the cable', () => {
   it('witness: the 200000-byte file arrives intact', async () => {
     const { win, winCable } = await lab();
-    await framesOf(win, winCable, 'get /home/bob/big.txt C:\\\\big.txt', 'secret');
-    expect((await win.executeCommand('dir C:\\big.txt'))).toContain('200,000');
+    await framesOf(win, winCable, 'get /home/bob/big.txt C:\\\\Users\\\\User\\\\big.txt', 'secret');
+    expect((await win.executeCommand('dir C:\\Users\\User\\big.txt'))).toContain('200,000');
   }, 60_000);
 
   it('an sftp session costs frames', async () => {
@@ -72,7 +72,7 @@ describe('sftp from a Windows host crosses the cable', () => {
   it('the same session fetching 200001 bytes costs more frames than one that fetches nothing', async () => {
     const { win, winCable } = await lab();
     const empty = await framesOf(win, winCable, 'bye', 'secret');
-    const loaded = await framesOf(win, winCable, 'get /home/bob/big.txt C:\\\\big.txt', 'secret');
+    const loaded = await framesOf(win, winCable, 'get /home/bob/big.txt C:\\\\Users\\\\User\\\\big.txt', 'secret');
     expect(loaded.frames).toBeGreaterThan(empty.frames + 20);
   }, 60_000);
 

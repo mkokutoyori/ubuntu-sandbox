@@ -3,8 +3,8 @@ import type { SmbEnumeratedShare, SmbListEntry } from '@/network/devices/windows
 
 export interface SmbclientHost {
   resolveHost(name: string): Promise<string | null>;
-  list(ip: string, username: string, password: string): { ok: boolean; shares?: SmbEnumeratedShare[]; refused?: boolean; logonFailed?: boolean; denied?: boolean };
-  connect(ip: string, share: string, username: string, password: string): { ok: boolean; connection?: SmbConnection; refused?: boolean; logonFailed?: boolean; unreachable?: boolean; badShare?: boolean; denied?: boolean };
+  list(ip: string, username: string, password: string): { ok: boolean; shares?: SmbEnumeratedShare[]; refused?: boolean; logonFailed?: boolean; lockedOut?: boolean; denied?: boolean };
+  connect(ip: string, share: string, username: string, password: string): { ok: boolean; connection?: SmbConnection; refused?: boolean; logonFailed?: boolean; lockedOut?: boolean; unreachable?: boolean; badShare?: boolean; denied?: boolean };
   readLocal(path: string): { content: string; size: number } | null;
   writeLocal(path: string, content: string): boolean;
   nowMs(): number;
@@ -142,7 +142,8 @@ export async function runSmbclient(host: SmbclientHost, args: string[]): Promise
   return output;
 }
 
-function connectFailure(name: string, dialed: { refused?: boolean; logonFailed?: boolean; unreachable?: boolean; badShare?: boolean; denied?: boolean }, tree: boolean): string {
+function connectFailure(name: string, dialed: { refused?: boolean; logonFailed?: boolean; lockedOut?: boolean; unreachable?: boolean; badShare?: boolean; denied?: boolean }, tree: boolean): string {
+  if (dialed.lockedOut === true) return 'session setup failed: NT_STATUS_ACCOUNT_LOCKED_OUT';
   if (dialed.logonFailed === true) return 'session setup failed: NT_STATUS_LOGON_FAILURE';
   if (dialed.refused === true) return `Connection to ${name} failed (Error NT_STATUS_CONNECTION_REFUSED)`;
   if (dialed.badShare === true) return 'tree connect failed: NT_STATUS_BAD_NETWORK_NAME';
@@ -155,7 +156,7 @@ async function listShares(host: SmbclientHost, parsed: ParsedSmbclient, name: st
   if (ip === null) return { output: `Connection to ${name} failed (Error NT_STATUS_BAD_NETWORK_NAME)`, exitCode: 1 };
   const answer = host.list(ip, parsed.user, password);
   if (!answer.ok || answer.shares === undefined) {
-    const text = answer.denied === true ? 'tree connect failed: NT_STATUS_ACCESS_DENIED' : connectFailure(name, { refused: answer.refused, logonFailed: answer.logonFailed }, false);
+    const text = answer.denied === true ? 'tree connect failed: NT_STATUS_ACCESS_DENIED' : connectFailure(name, { refused: answer.refused, logonFailed: answer.logonFailed, lockedOut: answer.lockedOut }, false);
     return { output: text, exitCode: 1 };
   }
   if (parsed.grepable) return { output: answer.shares.map((share) => `${STYPE[share.type]}|${share.name}|${share.comment}`).join('\n'), exitCode: 0 };

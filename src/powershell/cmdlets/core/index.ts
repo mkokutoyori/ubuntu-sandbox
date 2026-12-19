@@ -83,7 +83,7 @@ import {
   NewNetNeighborCmdlet, RemoveNetNeighborCmdlet, SetNetNeighborCmdlet,
   TestConnectionCmdlet, ResolveDnsNameCmdlet, InvokeWebRequestCmdlet,
   GetNetIPConfigurationCmdlet, GetNetRouteCmdlet, GetNetPrefixPolicyCmdlet,
-  GetNetTCPConnectionCmdlet, GetNetUDPEndpointCmdlet, HostnameCmdlet, WhoamiCmdlet,
+  GetNetTCPConnectionCmdlet, GetNetUDPEndpointCmdlet, HostnameCmdlet,
   NewNetIPAddressCmdlet, RemoveNetIPAddressCmdlet,
   NewNetRouteCmdlet, RemoveNetRouteCmdlet,
   EnableNetAdapterCmdlet, DisableNetAdapterCmdlet, RenameNetAdapterCmdlet,
@@ -120,7 +120,7 @@ import {
 import {
   IpconfigCmdlet, NetshCmdlet, ArpCmdlet, RouteCmdlet, FindstrCmdlet,
   GetmacCmdlet, SysteminfoCmdlet, TasklistCmdlet, TaskkillCmdlet, SchtasksCmdlet, VerCmdlet, NslookupCmdlet, EventcreateCmdlet,
-  NetCmdlet, VolCmdlet, ChcpCmdlet, ScCmdlet,
+  NetCmdlet, VolCmdlet, ChcpCmdlet, ScCmdlet, WhoamiCmdlet,
   SshKeygenCmdlet, SshAgentCmdlet, SshAddCmdlet, SshKeyscanCmdlet,
 } from './NativeShimCmdlets';
 import {
@@ -507,7 +507,7 @@ export function registerCoreCmdlets(registry: CmdletRegistry, opts: { includeSer
   registry.register(new DisableNetAdapterRssCmdlet());
   registry.register(new SetNetNeighborCmdlet());
   registry.register(new HostnameCmdlet());
-  registry.register(new WhoamiCmdlet());
+  registry.register(WhoamiCmdlet);
 
   // ── Network mutations & profiles (provider-backed) ────────────────────────
   registry.register(new NewNetIPAddressCmdlet());

@@ -70,6 +70,7 @@ export const TasklistCmdlet  = new NativeShim('tasklist');
 export const TaskkillCmdlet  = new NativeShim('taskkill');
 export const SchtasksCmdlet  = new NativeShim('schtasks');
 export const VerCmdlet       = new NativeShim('ver');
+export const WhoamiCmdlet    = new NativeShim('whoami');
 export const NslookupCmdlet  = new NativeShim('nslookup');
 export const NetCmdlet       = new NativeShim('net');
 export const VolCmdlet       = new NativeShim('vol');

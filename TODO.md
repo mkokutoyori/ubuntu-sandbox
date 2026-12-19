@@ -6573,3 +6573,22 @@ The sshd jail is now a port of 0.11.2 (probe `probe-fail2ban-as-ubuntu-0-11-2-sh
 4. **A duration that `str2seconds` cannot evaluate** (`bantime = soon`) leaves the jail out silently; fail2ban refuses it with a configuration error whose exact wording was not traced.
 5. **`fail2ban-client -h`** prints the options and the trailer but not the `Command:` table (`protocol.py` printFormatted).
 6. **The multi-user rule of `_mergeFailure`** (a nofail line counts when several users were tried in one connection) is ported, the rest of the mlfid cache (`maxlines` > 1, `prefregex` of other filters) is not, since only the sshd filter with `maxlines = 1` runs.
+
+## Windows Server (mesures du livre « Administrer et sécuriser un serveur Windows »)
+
+### [windows] `PasswordLastSet` des comptes intégrés jamais initialisés
+Constat : `Get-LocalUser | Format-Table Name,PasswordLastSet` sur SRV-ARPEGE (lab
+`00-cabinet.json`) donne une date à `Guest` et à `DefaultAccount`, dont le mot de passe
+n'a jamais été posé ; Windows laisse la colonne vide. Raison du report : le champ
+`passwordLastSet` du `WindowsUserManager` est un `Date` non nullable lu par l'expiration,
+`net user` et les fournisseurs AD ; le rendre nullable touche tous ces lecteurs.
+
+### [windows] surfaces relevées en rédigeant la partie 1, pas encore fermées
+Constat, sur SRV-ARPEGE : `Get-Acl C:\Compta | Format-List` rend `Access` comme une liste de
+tables de hachage, où Windows imprime `AccessToString` (une règle par ligne) et ajoute `Sddl` ;
+`Get-NetFirewallRule -DisplayGroup …` est refusé et le magasin ne porte que six règles ;
+`Get-Member` annonce `System.Collections.Hashtable` pour un compte local ;
+`Get-HotFix`, `Get-MpComputerStatus`, `Get-WindowsOptionalFeature`, `Get-SmbConnection`
+n'existent pas ; la clé `WinStations\RDP-Tcp\UserAuthentication` (NLA) est absente ;
+`secedit` n'exporte pas `[Privilege Rights]`. Raison du report : chacune est fermée dans
+le chapitre du livre qui en a besoin (NTFS, pare-feu, accès distant, mises à jour).

@@ -184,9 +184,9 @@ The command completed successfully.
 PS C:\Users\User> dir Z:\
     Directory: Z:\
 
-Mode        LastWriteTime Length Name
-----        ------------- ------ ----
--a---- 12/19/2026 9:52 AM     94 clients.csv
+Mode         LastWriteTime Length Name
+----         ------------- ------ ----
+-a---- 12/19/2026 11:57 AM     94 clients.csv
 ```
 
 Le lecteur `Z:` pointe sur le dossier `C:\Compta` du serveur, et l'on y voit `clients.csv`. Tout est en place.
