@@ -23,6 +23,7 @@ import { FAIL2BAN_PACKAGE_FILES } from '../../../protocols/ssh/security/Fail2ban
 import { LIBSASL2_MODULES_GSSAPI_PLUGINS, pluginFilePaths } from '../../../ldap/openldap/sasl/saslFiles';
 import { SYSTEMD_GIT_VERSION } from '../systemd/SystemdVersion';
 import { AUDIT_PACKAGE_FILES } from '../audit/LinuxAuditRules';
+import { IPSET_PERSISTENT_FILES, IPTABLES_PERSISTENT_FILES, NETFILTER_PERSISTENT_FILES } from '../netfilter/NetfilterPersistentPackageFiles';
 
 export interface PackageEntry {
   readonly name: string;
@@ -36,6 +37,7 @@ export interface PackageEntry {
   /** Les fichiers de programme que `remove` retire (contrairement à `files`, qui sont de la configuration et ne partent qu'à `purge`). */
   readonly programFiles?: readonly string[];
   readonly postrmPurgeRemoves?: readonly string[];
+  readonly depends?: readonly string[];
 }
 
 const CATALOGUE: readonly PackageEntry[] = [
@@ -92,6 +94,15 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'administration tools for packet filtering and NAT', },
   { name: 'ipset', version: '7.15-1build1', arch: 'amd64',
     summary: 'administration tool for kernel IP sets', },
+  { name: 'ipset-persistent', version: '1.0.16', arch: 'all',
+    summary: 'boot-time loader for netfilter rules, ipset plugin',
+    depends: ['ipset', 'netfilter-persistent'],
+    programFiles: IPSET_PERSISTENT_FILES.map((file) => file.path) },
+  { name: 'iptables-persistent', version: '1.0.16', arch: 'all',
+    summary: 'boot-time loader for netfilter rules, iptables plugin',
+    depends: ['netfilter-persistent'],
+    programFiles: IPTABLES_PERSISTENT_FILES.map((file) => file.path),
+    postrmPurgeRemoves: ['/etc/iptables/rules', '/etc/iptables/rules.v4', '/etc/iptables/rules.v6'] },
   { name: 'iputils-ping', version: '3:20211215-1', arch: 'amd64',
     summary: 'Tools to test the reachability of network hosts', },
   { name: 'hping3', version: '3.a2.ds2-9', arch: 'amd64',
@@ -121,6 +132,10 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'Full screen ncurses traceroute tool', },
   { name: 'ncal', version: '12.1.7+nmu3', arch: 'amd64',
     summary: 'Unix calendar and calculator utility', },
+  { name: 'netfilter-persistent', version: '1.0.16', arch: 'all',
+    summary: 'boot-time loader for netfilter configuration', units: ['netfilter-persistent'],
+    files: NETFILTER_PERSISTENT_FILES.filter((file) => file.path.startsWith('/etc/')).map((file) => file.path),
+    programFiles: NETFILTER_PERSISTENT_FILES.filter((file) => !file.path.startsWith('/etc/')).map((file) => file.path) },
   { name: 'net-tools', version: '2.10-0.1ubuntu4',
     arch: 'amd64', summary: 'NET-3 networking toolkit', },
   { name: 'nginx', version: `${NGINX_VERSION}-1~jammy`, arch: 'amd64',

@@ -76,8 +76,8 @@ describe('Logging — Linux interface link events land in kern.log', () => {
     cable.disconnect();
 
     const kern = await srv.executeCommand('cat /var/log/kern.log');
-    expect(kern).toMatch(/kernel: e1000: eth0 NIC Link is Up 1000 Mbps Full Duplex, Flow Control: RX/);
-    expect(kern).toMatch(/kernel: e1000: eth0 NIC Link is Down/);
+    expect(kern).toMatch(/kernel: \[ *\d+\.\d{6}\] e1000: eth0 NIC Link is Up 1000 Mbps Full Duplex, Flow Control: RX/);
+    expect(kern).toMatch(/kernel: \[ *\d+\.\d{6}\] e1000: eth0 NIC Link is Down/);
   });
 });
 
@@ -157,7 +157,7 @@ describe('Logging — Cisco port security violation goes to show logging', () =>
 });
 
 describe('Logging — Linux iptables drops appear in /var/log/kern.log', () => {
-  it('a dropped INPUT packet writes a netfilter line to kern.log', async () => {
+  it('a packet a LOG rule matches writes its nf_log line to kern.log, the DROP itself writes nothing', async () => {
     const bus = new EventBus();
     const cli = new LinuxPC('CLI');
     const srv = new LinuxServer('linux-server', 'SRV');
@@ -169,11 +169,13 @@ describe('Logging — Linux iptables drops appear in /var/log/kern.log', () => {
     cli.getPort('eth0')!.configureIP(new IPAddress('10.0.0.1'), new SubnetMask('255.255.255.0'));
     srv.getPort('eth0')!.configureIP(new IPAddress('10.0.0.2'), new SubnetMask('255.255.255.0'));
 
+    await srv.executeCommand('iptables -A INPUT -p tcp --dport 23 -j LOG --log-prefix "TELNET: "');
     await srv.executeCommand('iptables -A INPUT -p tcp --dport 23 -j DROP');
     cli.getTcpStack().connect('10.0.0.2', 23);
 
     const kern = await srv.executeCommand('cat /var/log/kern.log');
-    expect(kern).toMatch(/kernel: \[netfilter DROP\] IN=eth0.+SRC=10\.0\.0\.1 DST=10\.0\.0\.2 PROTO=TCP.+DPT=23/);
+    expect(kern).toMatch(/kernel: \[ *\d+\.\d{6}\] TELNET: IN=eth0 OUT= MAC=\S+ SRC=10\.0\.0\.1 DST=10\.0\.0\.2 .*PROTO=TCP SPT=\d+ DPT=23 /);
+    expect(kern).not.toMatch(/netfilter DROP/);
   });
 });
 

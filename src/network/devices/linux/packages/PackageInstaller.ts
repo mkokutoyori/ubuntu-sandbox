@@ -8,6 +8,10 @@ import { FAIL2BAN_PACKAGE_DIRECTORIES, FAIL2BAN_PACKAGE_FILES } from '../../../p
 import type { PackageEntry } from './PackageDatabase';
 import { recordPackageState, type PackageStateHost } from './PackageState';
 import { provisionAuditPackageFiles } from '../audit/LinuxAuditRules';
+import {
+  IPSET_PERSISTENT_FILES, IPTABLES_PERSISTENT_FILES, IPTABLES_RULES_DIRECTORY, NETFILTER_PERSISTENT_DIRECTORIES,
+  NETFILTER_PERSISTENT_FILES, type PackagedFile,
+} from '../netfilter/NetfilterPersistentPackageFiles';
 import { commandsOfPackage } from '../commands/LinuxCommandPackages';
 import { canonicalBinPath, SHIPPED_STUB_CONTENT, STANDARD_BIN_PATHS } from '../service/CriticalFiles';
 
@@ -27,6 +31,7 @@ export interface PackageHost extends PackageStateHost {
     useradd(name: string, options: UseraddOptions): unknown;
   };
   adduser(args: readonly string[]): unknown;
+  runMaintainerScript(script: string): unknown;
 }
 
 const BIND9_DEFAULT_FILES: ReadonlyArray<readonly [string, string]> = [
@@ -102,7 +107,32 @@ function provisionFail2ban(host: PackageHost): void {
   }
 }
 
+function unpackFiles(host: PackageHost, files: readonly PackagedFile[], directories: readonly string[] = []): void {
+  for (const directory of directories) {
+    if (!host.vfs.exists(directory)) host.vfs.mkdirp(directory, 0o755, 0, 0);
+  }
+  for (const file of files) {
+    const directory = file.path.slice(0, file.path.lastIndexOf('/'));
+    if (!host.vfs.exists(directory)) host.vfs.mkdirp(directory, 0o755, 0, 0);
+    if (host.vfs.readFile(file.path) == null) host.vfs.writeFile(file.path, file.content, 0, 0, 0o022);
+    host.vfs.chmod(file.path, file.mode);
+  }
+}
+
+const IPTABLES_PERSISTENT_AUTOSAVE = [
+  `iptables-save > ${IPTABLES_RULES_DIRECTORY}/rules.v4`,
+  `ip6tables-save > ${IPTABLES_RULES_DIRECTORY}/rules.v6`,
+].join('\n');
+
+function provisionIptablesPersistent(host: PackageHost): void {
+  unpackFiles(host, IPTABLES_PERSISTENT_FILES, [IPTABLES_RULES_DIRECTORY]);
+  host.runMaintainerScript(IPTABLES_PERSISTENT_AUTOSAVE);
+}
+
 const PROVISIONERS: Readonly<Record<string, (host: PackageHost) => void>> = {
+  'netfilter-persistent': (host) => unpackFiles(host, NETFILTER_PERSISTENT_FILES, NETFILTER_PERSISTENT_DIRECTORIES),
+  'iptables-persistent': provisionIptablesPersistent,
+  'ipset-persistent': (host) => unpackFiles(host, IPSET_PERSISTENT_FILES, [IPTABLES_RULES_DIRECTORY]),
   fail2ban: provisionFail2ban,
   strongswan: provisionStrongswan,
   bind9: provisionBind9,

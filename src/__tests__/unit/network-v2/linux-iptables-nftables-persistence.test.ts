@@ -144,6 +144,7 @@ describe('Scénario 5 — Cohérence fichier vs état runtime', () => {
 describe('Scénario 5 — Persistance au redémarrage', () => {
   it("iptables-restore < /etc/iptables/rules.v4 restaure exactement les règles sauvegardées", async () => {
     const { server } = buildLab();
+    await server.executeCommand('apt install -y iptables-persistent');
     await server.executeCommand('iptables -A INPUT -p tcp --dport 3000 -j ACCEPT');
     await server.executeCommand('iptables-save > /etc/iptables/rules.v4');
     await server.executeCommand('iptables -F INPUT');
@@ -158,9 +159,11 @@ describe('Scénario 5 — Persistance au redémarrage', () => {
 
   it("netfilter-persistent + redémarrage restaurent exactement les règles sauvegardées, sans règle manquante ni additionnelle", async () => {
     const { server } = buildLab();
+    await server.executeCommand('apt install -y iptables-persistent');
     await server.executeCommand('iptables -A INPUT -p tcp --dport 2000 -j ACCEPT');
     await server.executeCommand('iptables -A INPUT -p tcp --dport 2001 -j DROP');
     await server.executeCommand('netfilter-persistent save');
+    const withoutStamps = (dump: string): string => dump.split('\n').filter((line) => !line.startsWith('#')).join('\n');
     const savedFile = await server.executeCommand('cat /etc/iptables/rules.v4');
 
     await server.executeCommand('reboot');
@@ -168,11 +171,12 @@ describe('Scénario 5 — Persistance au redémarrage', () => {
     const postReboot = await server.executeCommand('iptables-save');
     expect(postReboot).toContain('2000');
     expect(postReboot).toContain('2001');
-    expect(postReboot).toBe(savedFile);
+    expect(withoutStamps(postReboot)).toBe(withoutStamps(savedFile));
   });
 
   it("une règle ajoutée en runtime sans sauvegarde disparaît après un redémarrage", async () => {
     const { server } = buildLab();
+    await server.executeCommand('apt install -y iptables-persistent');
     await server.executeCommand('iptables -A INPUT -p tcp --dport 1000 -j ACCEPT');
     await server.executeCommand('netfilter-persistent save');
 

@@ -413,15 +413,6 @@ const BASE_UNITS: DefaultUnit[] = [
     enabledByDefault: true,
   },
   {
-    name: 'netfilter-persistent',
-    description: 'netfilter persistent configuration',
-    type: 'oneshot',
-    remainAfterExit: true,
-    execStart: '/usr/share/netfilter-persistent/netfilter-persistent start',
-    after: ['local-fs.target'],
-    enabledByDefault: true,
-  },
-  {
     name: 'apparmor',
     description: 'Load AppArmor profiles',
     type: 'oneshot',
@@ -432,6 +423,35 @@ const BASE_UNITS: DefaultUnit[] = [
 ];
 
 const PACKAGED_UNITS: DefaultUnit[] = [
+  {
+    name: 'netfilter-persistent',
+    description: 'netfilter persistent configuration',
+    type: 'oneshot',
+    remainAfterExit: true,
+    execStart: '/usr/sbin/netfilter-persistent start',
+    after: ['systemd-modules-load.service', 'local-fs.target'],
+    enabledByDefault: true,
+    verbatim: [
+      '[Unit]',
+      'Description=netfilter persistent configuration',
+      'DefaultDependencies=no',
+      'Wants=network-pre.target systemd-modules-load.service local-fs.target',
+      'Before=network-pre.target shutdown.target',
+      'After=systemd-modules-load.service local-fs.target',
+      'Conflicts=shutdown.target',
+      'Documentation=man:netfilter-persistent(8)',
+      '',
+      '[Service]',
+      'Type=oneshot',
+      'RemainAfterExit=yes',
+      'ExecStart=/usr/sbin/netfilter-persistent start',
+      'ExecStop=/usr/sbin/netfilter-persistent stop',
+      '',
+      '[Install]',
+      'WantedBy=multi-user.target',
+      '',
+    ].join('\n'),
+  },
   {
     name: 'fail2ban',
     description: 'Fail2Ban Service',

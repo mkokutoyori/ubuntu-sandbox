@@ -2,6 +2,11 @@ import type { Dot1QTag, EthernetFrame } from '../../core/types';
 import { MACAddress } from '../../core/types';
 import type { Port } from '../../hardware/Port';
 
+export interface ArrivalMacHeader {
+  readonly source: MACAddress;
+  readonly destination: MACAddress;
+}
+
 export type LinkPacketType = 'host' | 'broadcast' | 'multicast' | 'otherhost';
 
 const GROUP_BIT = 0x01;

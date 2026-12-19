@@ -251,14 +251,16 @@ describe('save, restore, flush, destroy, rename, swap', () => {
 
 describe('netfilter-persistent (plugin ipset : /etc/iptables/ipsets, relu avant les regles)', () => {
   it('save ecrit les ensembles, reload les recree avant les regles qui les citent', async () => {
+    await run('apt install -y iptables-persistent ipset-persistent');
     await run('ipset create bad hash:ip');
     await run('ipset add bad 10.0.0.2');
     await run('iptables -A INPUT -m set --match-set bad src -j DROP');
-    expect(await run('netfilter-persistent save')).toContain('Saving netfilter rules');
-    expect(await host.executeCommand('cat /etc/iptables/ipsets')).toContain('add bad 10.0.0.2');
+    expect(await run('netfilter-persistent save')).toContain('run-parts: executing /usr/share/netfilter-persistent/plugins.d/10-ipset save');
+    expect(await host.executeCommand('cat /etc/iptables/ipsets')).toBe('cat: /etc/iptables/ipsets: Permission denied');
+    expect(await run('cat /etc/iptables/ipsets')).toContain('add bad 10.0.0.2');
     await run('iptables -F');
     await run('ipset destroy bad');
-    expect(await run('netfilter-persistent reload')).toContain('Reloading netfilter rules');
+    expect(await run('netfilter-persistent reload')).toMatch(/plugins\.d\/10-ipset start\n(.*\n)*.*plugins\.d\/15-ip4tables start/);
     expect(await run('ipset test bad 10.0.0.2')).toContain('is in set bad.');
     expect(verdict()).toBe('drop');
   });

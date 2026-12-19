@@ -200,9 +200,10 @@ describe('SSH LAN — security, firewalls, editors, Oracle CLIs', () => {
       PC2_IP,
       'sudo iptables -A INPUT -p tcp --dport 22 -j ACCEPT',
     );
-    // Per-chain packet/byte counters [N:M] change between two runs.
+    // Per-chain packet/byte counters [N:M] and the ctime(3) stamp of the
+    // Generated/Completed lines change between two runs.
     const norm = (s: string) =>
-      stripTrailing(s.replace(/\[\d+:\d+\]/g, '[*:*]'));
+      stripTrailing(s.replace(/\[\d+:\d+\]/g, '[*:*]').replace(/ on \w{3} \w{3} [ \d]\d \d\d:\d\d:\d\d \d{4}$/gm, ' on *'));
     await expectStrict(lan, 'sudo iptables-save', norm);
   });
 

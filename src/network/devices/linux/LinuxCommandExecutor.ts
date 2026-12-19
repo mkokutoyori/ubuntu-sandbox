@@ -427,7 +427,7 @@ const KNOWN_LINUX_COMMANDS: readonly string[] = [
   'ssh', 'sshpass', 'scp', 'sftp', 'rsync', 'telnet', 'nc', 'ncat', 'tcpdump', 'tc',
   'ssh-keygen', 'ssh-add', 'ssh-agent', 'ssh-copy-id', 'ssh-keyscan',
   'iptables', 'iptables-save', 'iptables-restore', 'ipset',
-  'ip6tables', 'ip6tables-save', 'ip6tables-restore', 'nft', 'ufw', 'firewall-cmd', 'netfilter-persistent',
+  'ip6tables', 'ip6tables-save', 'ip6tables-restore', 'nft', 'ufw', 'firewall-cmd',
   // Editors
   'nano', 'rnano', 'vi', 'vim', 'emacs', 'ed',
   // Archives / packages
@@ -7181,9 +7181,7 @@ export class LinuxCommandExecutor {
         return { output: out, exitCode: out.startsWith('ERROR') ? 1 : 0 };
       }
 
-      case 'iptables-save': {
-        return { output: this.iptables.executeSave(), exitCode: 0 };
-      }
+      case 'iptables-save': return this.runIptablesSave(this.iptables, args);
 
       // iptables-restore — load rules from stdin
       case 'iptables-restore': {
@@ -7194,9 +7192,7 @@ export class LinuxCommandExecutor {
       }
 
       // ip6tables-save — dump all v6 rules in iptables-save format
-      case 'ip6tables-save': {
-        return { output: this.ip6tables.executeSave(), exitCode: 0 };
-      }
+      case 'ip6tables-save': return this.runIptablesSave(this.ip6tables, args);
 
       // ip6tables-restore — load v6 rules from stdin
       case 'ip6tables-restore': {
@@ -7204,41 +7200,6 @@ export class LinuxCommandExecutor {
         if (!input) return { output: 'ip6tables-restore: unable to read from stdin', exitCode: 1 };
         const result = this.ip6tables.executeRestore(input);
         return { output: result.output, exitCode: result.exitCode };
-      }
-
-      // netfilter-persistent — PRD-Iptables-UFW.md Phase 7 (objectif B.6):
-      // persistence for raw iptables/ip6tables rules configured outside of
-      // ufw's own mechanism, via /etc/iptables/rules.v4/rules.v6, exactly
-      // like the real iptables-persistent Debian/Ubuntu package.
-      case 'netfilter-persistent': {
-        const sub = args[0];
-        if (sub === 'save') {
-          this.vfs.writeFile('/etc/iptables/rules.v4', this.iptables.executeSave(), 0, 0, 0o022);
-          this.vfs.writeFile('/etc/iptables/rules.v6', this.ip6tables.executeSave(), 0, 0, 0o022);
-          this.vfs.writeFile('/etc/iptables/ipsets', `${this.ipset.execute(['save']).output}\n`, 0, 0, 0o022);
-          return { output: 'Saving netfilter rules...', exitCode: 0 };
-        }
-        if (sub === 'reload') {
-          const sets = this.vfs.readFile('/etc/iptables/ipsets');
-          if (sets !== null) {
-            this.ipset.execute(['flush']);
-            this.ipset.execute(['destroy']);
-            this.ipset.execute(['restore'], sets);
-          }
-          const v4 = this.vfs.readFile('/etc/iptables/rules.v4');
-          const v6 = this.vfs.readFile('/etc/iptables/rules.v6');
-          if (v4 !== null) this.iptables.executeRestore(v4);
-          if (v6 !== null) this.ip6tables.executeRestore(v6);
-          return { output: 'Reloading netfilter rules...', exitCode: 0 };
-        }
-        if (sub === 'flush') {
-          for (const t of ['filter', 'nat', 'mangle', 'raw']) {
-            this.iptables.execute(['-t', t, '-F']);
-            this.ip6tables.execute(['-t', t, '-F']);
-          }
-          return { output: 'Flushing netfilter rules...', exitCode: 0 };
-        }
-        return { output: 'Usage: netfilter-persistent {save|reload|flush}', exitCode: 1 };
       }
 
       // Logging commands
@@ -8087,11 +8048,15 @@ export class LinuxCommandExecutor {
         continue;
       }
 
-      if (verbose) stderrChunks.push(`run-parts: running ${absPath}`);
+      if (verbose) stderrChunks.push(['run-parts: executing', absPath, ...scriptArgs].join(' '));
       const r = this.runPartsRunScript(absPath, scriptArgs, umaskOverride, childEnv);
       if (r.stdout) stdoutChunks.push(r.stdout);
       if (r.stderr) stderrChunks.push(r.stderr);
-      if (exitOnError && r.exitCode !== 0) { exitCode = r.exitCode; break; }
+      if (r.exitCode !== 0) {
+        stderrChunks.push(`run-parts: ${absPath} exited with return code ${r.exitCode}`);
+        exitCode = 1;
+        if (exitOnError) break;
+      }
     }
 
     // Return fd 1 and fd 2 as separate streams. The interpreter merges
@@ -8101,6 +8066,16 @@ export class LinuxCommandExecutor {
     const stderr = stderrChunks.join('\n');
     const stdout = report ? '' : stdoutChunks.join('\n');
     return { output: stdout, exitCode, stderr } as { output: string; exitCode: number };
+  }
+
+  private runIptablesSave(engine: LinuxIptablesManager, args: string[]): { output: string; exitCode: number } {
+    const saved = engine.executeSaveCommand(args, { nowMs: simulationNowMs(), zone: this.localZone() });
+    if (saved.file === undefined || saved.exitCode !== 0) return saved;
+    const path = this.vfs.normalizePath(saved.file, this.cwd);
+    if (!this.vfs.writeFile(path, `${saved.output}\n`, this.userMgr.currentUid, this.userMgr.currentGid, this.umask, false, undefined, false)) {
+      return { output: 'Failed to open file, error: No such file or directory', exitCode: 1 };
+    }
+    return { output: '', exitCode: 0 };
   }
 
   private handleRunParts(args: string[]): { output: string; exitCode: number } {
@@ -8137,11 +8112,15 @@ export class LinuxCommandExecutor {
         continue;
       }
 
-      if (verbose) stderrChunks.push(`run-parts: running ${absPath}`);
+      if (verbose) stderrChunks.push(['run-parts: executing', absPath, ...scriptArgs].join(' '));
       const r = await this.runPartsRunScriptAsync(absPath, scriptArgs, umaskOverride, childEnv);
       if (r.stdout) stdoutChunks.push(r.stdout);
       if (r.stderr) stderrChunks.push(r.stderr);
-      if (exitOnError && r.exitCode !== 0) { exitCode = r.exitCode; break; }
+      if (r.exitCode !== 0) {
+        stderrChunks.push(`run-parts: ${absPath} exited with return code ${r.exitCode}`);
+        exitCode = 1;
+        if (exitOnError) break;
+      }
     }
 
     const stderr = stderrChunks.join('\n');

@@ -2,11 +2,16 @@
  * Un paquet jete par netfilter s'ecrivait DEUX fois, dans deux fichiers,
  * en deux formats, par deux ecrivains.
  *
- * `LinuxMachine.runFilterTable` appelle `logIptablesDrop` — la trace
- * fidele, facilite `kern`, deja epinglee par `logging-enhancements`
- * (« a dropped INPUT packet writes a netfilter line to kern.log ») :
+ * La trace du noyau est celle d'une regle LOG (nf_log_syslog.c, noyau
+ * 5.15), facilite `kern` :
  *
- *   kernel: netfilter: [netfilter DROP] IN=eth0 OUT= SRC=... DST=... PROTO=TCP SPT=... DPT=...
+ *   kernel: [ 12.345678] TELNET: IN=eth0 OUT= MAC=... SRC=... DST=... LEN=60 ... PROTO=TCP SPT=... DPT=23 ...
+ *
+ * (Ce fichier epinglait d'abord une ligne `[netfilter DROP]` que le
+ * simulateur ecrivait a chaque paquet jete ; aucun noyau ne l'ecrit, un
+ * verdict n'atteint le journal du noyau que par une regle LOG. Le temoin
+ * pose donc la regle LOG, et le dernier cas verifie que la ligne inventee
+ * a disparu.)
  *
  * et publie `linux.firewall.drop`, que `IamAuthLogProjection` — la
  * projection des evenements IAM — reprenait pour ecrire une SECONDE
@@ -73,6 +78,7 @@ async function labFiltre(): Promise<Lab> {
   const m = new SubnetMask('255.255.255.0');
   client.getPort('eth0')!.configureIP(new IPAddress('10.0.0.1'), m);
   server.getPort('eth0')!.configureIP(new IPAddress('10.0.0.2'), m);
+  await server.executeCommand('iptables -A INPUT -p tcp --dport 23 -j LOG --log-prefix "TELNET: "');
   await server.executeCommand('iptables -A INPUT -p tcp --dport 23 -j DROP');
   client.getTcpStack().connect('10.0.0.2', 23);
   return { client, server };
@@ -90,7 +96,7 @@ describe('un verdict netfilter appartient au journal du NOYAU', () => {
   it('kern.log porte le verdict — le TEMOIN', async () => {
     const { server } = await labFiltre();
     expect(await server.executeCommand('cat /var/log/kern.log'))
-      .toMatch(/\[netfilter DROP\] IN=eth0.+SRC=10\.0\.0\.1 DST=10\.0\.0\.2 PROTO=TCP.+DPT=23/);
+      .toMatch(/TELNET: IN=eth0 .+SRC=10\.0\.0\.1 DST=10\.0\.0\.2 .+PROTO=TCP .+DPT=23/);
   });
 
   it('auth.log n\'en porte AUCUNE trace', async () => {
@@ -104,7 +110,7 @@ describe('un verdict netfilter appartient au journal du NOYAU', () => {
   it('le meme verdict n\'est ecrit qu\'une fois, toutes facilites confondues', async () => {
     const { server } = await labFiltre();
     const journal = String(await server.executeCommand('journalctl'));
-    const lignes = journal.split('\n').filter((l) => l.includes('netfilter'));
+    const lignes = journal.split('\n').filter((l) => l.includes('TELNET: ') || l.includes('netfilter'));
     expect(lignes, 'le verdict est journalise plus d\'une fois').toHaveLength(1);
   });
 
@@ -115,7 +121,7 @@ describe('un verdict netfilter appartient au journal du NOYAU', () => {
     expect(auth, 'la creation de compte ne se journalise plus').toMatch(/useradd.+new user: name=zoe/);
   });
 
-  it('le journal du noyau distingue REJECT de DROP — NON-REGRESSION', async () => {
+  it('un REJECT sans regle LOG n\'ecrit rien dans le journal du noyau', async () => {
     const client = new LinuxPC('CLI2');
     client.powerOn();
     client.getPort('eth0')!.configureIP(new IPAddress('10.0.1.1'), new SubnetMask('255.255.255.0'));
@@ -124,7 +130,7 @@ describe('un verdict netfilter appartient au journal du NOYAU', () => {
       sendUdpDatagram: (d: IPAddress, dp: number, sp: number, p: string, s: number) => boolean;
     }).sendUdpDatagram(new IPAddress('10.0.1.2'), 9999, 5000, 'x', 1);
     const dmesg = await client.executeCommand('sudo dmesg');
-    expect(dmesg).toMatch(/\[netfilter REJECT\][^\n]*DPT=9999/);
-    expect(dmesg).not.toMatch(/\[netfilter DROP\][^\n]*DPT=9999/);
+    expect(dmesg).not.toMatch(/DPT=9999/);
+    expect(await client.executeCommand('sudo iptables -L OUTPUT -v -n -x')).toMatch(/^\s*1\s+\d+\s+REJECT\b/m);
   });
 });

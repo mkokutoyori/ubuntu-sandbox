@@ -22,7 +22,8 @@
  * two things that *are* fully correct and testable: the engine matches real
  * IPv6 CIDR specs in the nat table (built on Phase 1), and the PREROUTING
  * rewrite genuinely happens before INPUT ever sees the packet — checked
- * server-side via the kernel log, not via a client-observed round trip.
+ * server-side via the DROP rule's packet counter, not via a client-observed
+ * round trip (it once read a `[netfilter DROP]` kernel line no kernel writes).
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -99,23 +100,21 @@ describe('ip6tables — NAT66 PREROUTING runs before INPUT (hook order)', () => 
   it('an INPUT rule targeting the original destination stops matching once PREROUTING has rewritten it', async () => {
     await server.executeCommand('ip6tables -A INPUT -d fd00::1 -j DROP');
 
-    // Without NAT: the SYN is addressed to fd00::1, INPUT drops it, and the
-    // drop is logged to the kernel log naming that destination.
-    await client.executeCommand('nc -zv -w 1 fd00::1 22');
-    const dmesgBefore = await server.executeCommand('dmesg');
-    expect(dmesgBefore).toMatch(/\[netfilter DROP\][^\n]*DST=fd00::1\b/);
-    const dropsBefore = (dmesgBefore.match(/\[netfilter DROP\][^\n]*DST=fd00::1\b/g) ?? []).length;
+    const dropped = async (): Promise<number> => {
+      const listing = await server.executeCommand('ip6tables -L INPUT -v -n -x');
+      const row = listing.split('\n').find((line) => /\bDROP\b.*fd00::1\b/.test(line));
+      return Number(row?.trim().split(/\s+/)[0] ?? NaN);
+    };
 
-    // Add a PREROUTING DNAT that rewrites fd00::1 → fd00::9 *before* INPUT
-    // ever evaluates the packet — the same SYN should no longer trigger the
-    // `-d fd00::1` DROP rule, since by the time INPUT runs the destination
-    // is already fd00::9.
+    await client.executeCommand('nc -zv -w 1 fd00::1 22');
+    const dropsBefore = await dropped();
+    expect(dropsBefore).toBeGreaterThan(0);
+
     await server.executeCommand(
       'ip6tables -t nat -A PREROUTING -d fd00::1 -j DNAT --to-destination fd00::9',
     );
     await client.executeCommand('nc -zv -w 1 fd00::1 22');
-    const dmesgAfter = await server.executeCommand('dmesg');
-    const dropsAfter = (dmesgAfter.match(/\[netfilter DROP\][^\n]*DST=fd00::1\b/g) ?? []).length;
+    const dropsAfter = await dropped();
 
     expect(dropsAfter).toBe(dropsBefore);
   });

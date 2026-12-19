@@ -11,7 +11,11 @@ interface AptResult { output: string; exitCode: number }
 
 export function packageHostOf(ctx: LinuxCommandContext): PackageHost {
   const { vfs, serviceMgr, userMgr } = ctx.executor;
-  return { vfs, serviceMgr, userMgr, adduser: (args) => ctx.executor.handleAdduser([...args]) };
+  return {
+    vfs, serviceMgr, userMgr,
+    adduser: (args) => ctx.executor.handleAdduser([...args]),
+    runMaintainerScript: (script) => ctx.executor.executeChild(script),
+  };
 }
 
 function summary(installed: number, removed: number): string {
@@ -26,19 +30,39 @@ function unknownPackages(names: readonly string[]): string[] {
   return names.filter((name) => !findPackage(name));
 }
 
+function withDependencies(host: PackageHost, names: readonly string[]): { order: PackageEntry[]; additional: PackageEntry[] } {
+  const order: PackageEntry[] = [];
+  const additional: PackageEntry[] = [];
+  const visit = (name: string, requested: boolean): void => {
+    const entry = findPackage(name);
+    if (!entry || order.includes(entry) || packageStateOf(host, name) === 'installed') return;
+    for (const dependency of entry.depends ?? []) visit(dependency, false);
+    if (order.includes(entry)) return;
+    order.push(entry);
+    if (!requested) additional.push(entry);
+  };
+  for (const name of names) visit(name, true);
+  return { order, additional: additional.filter((entry) => !names.includes(entry.name)) };
+}
+
+function packageList(entries: readonly PackageEntry[]): string {
+  return `  ${entries.map((e) => e.name).sort().join(' ')}`;
+}
+
 function install(host: PackageHost, names: readonly string[]): AptResult {
   const lines = [...PREAMBLE];
-  const fresh: PackageEntry[] = [];
   for (const name of names) {
     const entry = findPackage(name)!;
     if (packageStateOf(host, name) === 'installed') {
       lines.push(`${name} is already the newest version (${entry.version}).`);
-    } else if (!fresh.includes(entry)) {
-      fresh.push(entry);
     }
   }
+  const { order: fresh, additional } = withDependencies(host, names);
+  if (additional.length > 0) {
+    lines.push('The following additional packages will be installed:', packageList(additional));
+  }
   if (fresh.length > 0) {
-    lines.push('The following NEW packages will be installed:', `  ${fresh.map((e) => e.name).join(' ')}`);
+    lines.push('The following NEW packages will be installed:', packageList(fresh));
   }
   lines.push(summary(fresh.length, 0));
   for (const entry of fresh) {

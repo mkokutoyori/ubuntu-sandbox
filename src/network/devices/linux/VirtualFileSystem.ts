@@ -359,7 +359,6 @@ export class VirtualFileSystem {
       '/etc/sudoers.d', SYSTEM_CONFIG_DIRECTORY,
       '/usr/lib/x86_64-linux-gnu', SASL_PLUGIN_DIRECTORY,
       '/etc/ufw', '/etc/ufw/applications.d',
-      '/etc/iptables',
       '/etc/network', '/etc/network/interfaces.d', '/etc/network/if-up.d',
       '/etc/network/if-down.d', '/etc/network/if-pre-up.d', '/etc/network/if-post-down.d',
       '/home', '/home/scripts', '/root', '/tmp', '/var', '/var/lib', '/var/lib/dhcp', '/var/lib/logrotate', '/var/log',

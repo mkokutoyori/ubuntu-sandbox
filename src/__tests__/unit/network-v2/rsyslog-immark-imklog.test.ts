@@ -107,13 +107,16 @@ describe('imklog', () => {
     expect(read(host)).toEqual(['30|from the journal']);
   });
 
-  it('strips the kernel timestamp by default, keeps it with keepKernelTimestamp and dates the message with parseKernelTimestamp', () => {
-    const stripped = rig('module(load="imklog")\ntemplate(name="m" type="string" string="%msg%\\n")\n*.* action(type="omfile" file="/var/log/x.log" template="m")');
+  it('keeps the kernel timestamp by default, strips it only while parseKernelTimestamp dates the message, and keeps it again with keepKernelTimestamp (bsd.c, rsyslog 8.2112)', () => {
+    const kept = rig('module(load="imklog")\ntemplate(name="m" type="string" string="%msg%\\n")\n*.* action(type="omfile" file="/var/log/x.log" template="m")');
+    kept.host.kernelLogHandler?.('<6>[  12.345678] eth0: link up\n');
+    expect(read(kept.host)).toEqual(['[  12.345678] eth0: link up']);
+    const stripped = rig('module(load="imklog" parseKernelTimestamp="on")\ntemplate(name="m" type="string" string="%msg%\\n")\n*.* action(type="omfile" file="/var/log/x.log" template="m")');
     stripped.host.kernelLogHandler?.('<6>[  12.345678] eth0: link up\n');
     expect(read(stripped.host)).toEqual([' eth0: link up']);
-    const kept = rig('module(load="imklog" keepKernelTimestamp="on")\ntemplate(name="m" type="string" string="%msg%\\n")\n*.* action(type="omfile" file="/var/log/x.log" template="m")');
-    kept.host.kernelLogHandler?.('<6>[  12.345678] eth0: link up\n');
-    expect(read(kept.host)[0]).toContain('[  12.345678] eth0: link up');
+    const keptWhileParsed = rig('module(load="imklog" parseKernelTimestamp="on" keepKernelTimestamp="on")\ntemplate(name="m" type="string" string="%msg%\\n")\n*.* action(type="omfile" file="/var/log/x.log" template="m")');
+    keptWhileParsed.host.kernelLogHandler?.('<6>[  12.345678] eth0: link up\n');
+    expect(read(keptWhileParsed.host)[0]).toContain('[  12.345678] eth0: link up');
     const dated = rig('module(load="imklog" parseKernelTimestamp="on")\ntemplate(name="t" type="string" string="%timestamp:::date-rfc3339%\\n")\n*.* action(type="omfile" file="/var/log/x.log" template="t")');
     dated.host.kernelLogHandler?.('<6>[  60.500000] eth0: link up\n');
     expect(read(dated.host)).toEqual(['2026-10-19T11:01:00.500000+00:00']);

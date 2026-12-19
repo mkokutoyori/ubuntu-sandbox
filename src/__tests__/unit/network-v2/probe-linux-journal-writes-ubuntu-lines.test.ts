@@ -60,7 +60,7 @@ describe('the journal and /var/log/syslog of an Ubuntu 22.04 server', () => {
 
   it('WITNESS: the kernel boot lines reach /var/log/kern.log', async () => {
     const { web } = pair();
-    expect(await web.executeCommand('cat /var/log/kern.log')).toMatch(/kernel: Linux version 5\.15\.0-130-generic/);
+    expect(await web.executeCommand('cat /var/log/kern.log')).toMatch(/kernel: \[ *\d+\.\d{6}\] Linux version 5\.15\.0-130-generic/);
   });
 
   it('a unit line is forwarded as systemd[1], never as a bare systemd', async () => {
@@ -130,14 +130,14 @@ describe('the journal and /var/log/syslog of an Ubuntu 22.04 server', () => {
   it('plugging the cable writes the e1000, addrconf and networkd lines', async () => {
     const { web } = pair();
     const text = await syslog(web);
-    expect(text).toMatch(/kernel: e1000: eth0 NIC Link is Up 1000 Mbps Full Duplex, Flow Control: RX\n.*kernel: IPv6: ADDRCONF\(NETDEV_CHANGE\): eth0: link becomes ready\n.*systemd-networkd\[\d+\]: eth0: Gained carrier/);
+    expect(text).toMatch(/kernel: \[ *\d+\.\d{6}\] e1000: eth0 NIC Link is Up 1000 Mbps Full Duplex, Flow Control: RX\n.*kernel: \[ *\d+\.\d{6}\] IPv6: ADDRCONF\(NETDEV_CHANGE\): eth0: link becomes ready\n.*systemd-networkd\[\d+\]: eth0: Gained carrier/);
   });
 
   it('unplugging the cable writes the e1000 and networkd lines', async () => {
     const { web, cable } = pair();
     cable.disconnect();
     const text = await syslog(web);
-    expect(text).toMatch(/kernel: e1000: eth0 NIC Link is Down\n.*systemd-networkd\[\d+\]: eth0: Lost carrier/);
+    expect(text).toMatch(/kernel: \[ *\d+\.\d{6}\] e1000: eth0 NIC Link is Down\n.*systemd-networkd\[\d+\]: eth0: Lost carrier/);
   });
 
   it('a replug does not announce the link ready a second time', async () => {

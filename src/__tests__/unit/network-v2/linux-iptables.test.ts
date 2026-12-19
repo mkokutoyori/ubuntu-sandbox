@@ -880,6 +880,7 @@ describe('iptables', () => {
       await server.executeCommand('iptables -P INPUT DROP');
 
       // Save to file via redirection
+      await server.executeCommand('mkdir -p /etc/iptables');
       await server.executeCommand('iptables-save > /etc/iptables/rules.v4');
 
       // Verify file was created

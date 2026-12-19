@@ -253,6 +253,10 @@ import type { DsRecordData, ResourceRecord, ResourceRecordData } from '../dns/wi
 import { decodeDnsMessage, encodeDnsMessage } from '../dns/wire/DnsMessageCodec';
 import type { X509Certificate } from '../pki/X509Certificate';
 import type { NatHook, NatHookContext, NatResult, PacketFacts, PacketInfo, LinuxIptablesManager } from './linux/LinuxIptablesManager';
+import { NETFILTER_PERSISTENT_PROGRAM } from './linux/netfilter/NetfilterPersistentPackageFiles';
+import { SYSLOG_PRIORITY_NAMES, type XtLogInfo } from './linux/netfilter/XtLog';
+import { nfLogIpv4Line, type NfLogHook } from './linux/netfilter/NfLogSyslog';
+import type { ArrivalMacHeader } from '../layers/link/LinkLayer';
 import { connectionTupleOf, type ConnectionState, type ConnectionTuple, type NatTranslation } from './linux/ConnectionTracker';
 import { Logger } from '../core/Logger';
 import { isIPv4Fragment } from '../core/Ipv4Fragmentation';
@@ -940,8 +944,8 @@ export abstract class LinuxMachine extends EndHost
     this.executor.logMgr.attachJournalTimers(machineTimers);
     this.executor.attachProcessTimers(machineTimers);
     this.executor.logMgr.attachTerminals({ sessions: () => this.loggedInTerminals().map((terminal) => terminal.tty), write: (tty, text) => this.writeTerminal(tty, text) });
-    this.executor.iptables.setLogCallback((prefix, pkt) => this.logIptablesLog(prefix, pkt));
-    this.executor.ip6tables.setLogCallback((prefix, pkt) => this.logIptablesLog(prefix, pkt));
+    this.executor.iptables.setLogCallback((info, pkt, subject, mark) => this.logIptablesLog(info, pkt, subject, mark));
+    this.executor.ip6tables.setLogCallback((info, pkt, subject, mark) => this.logIptablesLog(info, pkt, subject, mark));
 
     this.attachSshTcpListeners();
     this.wireTelnetLifecycle();
@@ -1062,17 +1066,10 @@ export abstract class LinuxMachine extends EndHost
       if (event === 'start' || event === 'restart') this.executor.firewall.reconcileFromBoot();
     });
 
-    // PRD-Iptables-UFW.md Phase 7 (objectif B.6): netfilter-persistent
-    // reloads raw iptables/ip6tables rules (configured outside of ufw)
-    // from /etc/iptables/rules.v4/rules.v6 into the live engines at boot,
-    // exactly like the real iptables-persistent package's init script.
     this.executor.serviceMgr.onLifecycle((event, name) => {
       if (name !== 'netfilter-persistent') return;
       if (event !== 'start' && event !== 'restart') return;
-      const v4 = this.executor.vfs.readFile('/etc/iptables/rules.v4');
-      const v6 = this.executor.vfs.readFile('/etc/iptables/rules.v6');
-      if (v4 !== null) this.executor.iptables.executeRestore(v4);
-      if (v6 !== null) this.executor.ip6tables.executeRestore(v6);
+      this.executor.executeChild(`${NETFILTER_PERSISTENT_PROGRAM} start`);
     });
 
     this.executor.setNetworkCommandRunner((argv, env, viaSudo: boolean | string = false, stdin, outputPiped = false) => {
@@ -5682,9 +5679,11 @@ export abstract class LinuxMachine extends EndHost
     ipPkt: IPv4Packet,
     direction: 'in' | 'out' | 'forward',
     outPortName?: string,
+    arrival?: ArrivalMacHeader,
   ): 'accept' | 'drop' | 'reject' {
     return this.runFilterTable(this.executor.iptables, {
       direction, iface: portName, outIface: outPortName, ...this.packetFacts(ipPkt),
+      ...(arrival === undefined ? {} : { macAddress: arrival.source.toString(), destinationMac: arrival.destination.toString() }),
     }, ipPkt);
   }
 
@@ -5855,18 +5854,26 @@ export abstract class LinuxMachine extends EndHost
     const portFields = (pkt.srcPort || pkt.dstPort)
       ? ` SPT=${pkt.srcPort ?? 0} DPT=${pkt.dstPort ?? 0}`
       : '';
-    const tag = verdict === 'reject' ? '[netfilter REJECT]' : '[netfilter DROP]';
-    this.executor.logMgr.logKernel(
-      'netfilter',
-      `${tag} IN=${inIface} OUT=${outIface ?? ''} SRC=${pkt.srcIP} DST=${pkt.dstIP} PROTO=${proto}${portFields}`,
-    );
     this.executor.firewall.logBlockedPacket({
       verdict, iface: inIface, src: pkt.srcIP, dst: pkt.dstIP,
       proto, sport: pkt.srcPort ?? 0, dport: pkt.dstPort ?? 0,
     });
   }
 
-  private logIptablesLog(prefix: string, pkt: PacketInfo): void {
+  private logIptablesLog(info: XtLogInfo, pkt: PacketInfo, subject: object | undefined, mark: number): void {
+    const priority = SYSLOG_PRIORITY_NAMES[info.level] ?? 'warning';
+    const datagram = subject as Partial<IPv4Packet> | undefined;
+    if (!pkt.isV6 && datagram?.type === 'ipv4') {
+      const inbound = pkt.direction !== 'out';
+      const hook: NfLogHook = {
+        inIface: inbound ? pkt.iface : undefined,
+        outIface: pkt.direction === 'out' ? pkt.iface : pkt.outIface,
+        ...(inbound ? this.logMacHeader(pkt) : {}),
+        mark,
+      };
+      this.executor.logMgr.logKernel('netfilter', nfLogIpv4Line(info, hook, datagram as IPv4Packet), priority);
+      return;
+    }
     const proto = pkt.protocol === 6 ? 'TCP'
                 : pkt.protocol === 17 ? 'UDP'
                 : pkt.protocol === 1 ? 'ICMP'
@@ -5876,8 +5883,17 @@ export abstract class LinuxMachine extends EndHost
       : '';
     this.executor.logMgr.logKernel(
       'netfilter',
-      `${prefix}IN=${pkt.iface} OUT=${pkt.outIface ?? ''} SRC=${pkt.srcIP} DST=${pkt.dstIP} PROTO=${proto}${portFields}`,
+      `${info.prefix}IN=${pkt.iface} OUT=${pkt.outIface ?? ''} SRC=${pkt.srcIP} DST=${pkt.dstIP} PROTO=${proto}${portFields}`,
+      priority,
     );
+  }
+
+  private logMacHeader(pkt: PacketInfo): Pick<NfLogHook, 'sourceMac' | 'destinationMac'> {
+    if (pkt.iface === 'lo') {
+      const loopback = this.getPort('lo')?.getMAC().toString();
+      return loopback === undefined ? {} : { sourceMac: loopback, destinationMac: loopback };
+    }
+    return pkt.macAddress === undefined || pkt.destinationMac === undefined ? {} : { sourceMac: pkt.macAddress, destinationMac: pkt.destinationMac };
   }
 
   protected evaluateNat(

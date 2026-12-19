@@ -157,6 +157,22 @@ eux echouera.
 
 ## Pile TCP/IP
 
+### [netfilter] la ligne LOG d'IPv6 et `--log-uid` ne suivent pas encore nf_log_syslog.c
+
+Mesure en ecrivant le chapitre 16 du livre de securite Linux. La ligne IPv4
+d'une regle LOG est portee de `net/netfilter/nf_log_syslog.c` (Linux 5.15) :
+en-tete MAC, `LEN TOS PREC TTL ID`, `DF/MF/CE`, `FRAG`, champs TCP, UDP, ICMP
+(avec le datagramme cite d'une erreur), AH/ESP, `MARK`. Deux morceaux restent :
+
+- `ip6tables -j LOG` ecrit encore l'ancienne ligne courte
+  (`IN= OUT= SRC= DST= PROTO= SPT= DPT=`) ; `dump_ipv6_packet` (`LEN TC
+  HOPLIMIT FLOWLBL`, en-tetes d'extension, ICMPv6) n'est pas porte.
+- `--log-uid` est accepte, liste (`uid`) et sauve, mais `UID= GID=` n'est
+  jamais ecrit : le paquet ne porte pas la socket emettrice, donc pas son
+  `fsuid`. C'est le meme manque que `-m owner` (voir plus bas) : il faut
+  attacher l'identite du processus emetteur au datagramme sortant.
+
+
 ### [dns] le stub de systemd-resolved : ce que la version 255 reelle fait encore en plus
 Le stub relaie tous les types, tient le cache dans le `DnsCache` partage, passe le serveur suivant quand le courant se tait et s'y tient (`Current DNS Server`), recopie les sections authority et
 additional que l'amont lui envoie (TTL intacts a la premiere reponse), sert la reponse suivante avec un seul TTL pour tous ses enregistrements (le plus petit de l'ensemble retenu), et est rejoue contre un

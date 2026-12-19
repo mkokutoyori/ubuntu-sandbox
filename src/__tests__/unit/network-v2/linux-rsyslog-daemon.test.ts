@@ -52,7 +52,7 @@ describe('boot, signals and rotation', () => {
   it('the boot lines are replayed through the rulesets with their boot-time stamps', async () => {
     const { servers: [host] } = lab();
     const kernel = await host.executeCommand('head -1 /var/log/kern.log');
-    expect(kernel).toContain('kernel: Linux version');
+    expect(kernel).toMatch(/kernel: \[ *\d+\.\d{6}\] Linux version/);
     expect(await host.executeCommand('grep -c "logind" /var/log/auth.log')).not.toBe('0');
     expect(await host.executeCommand('grep -c "kernel:" /var/log/auth.log')).toBe('0');
   }, 30_000);

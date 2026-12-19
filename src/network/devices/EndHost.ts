@@ -200,6 +200,7 @@ export interface GreDecapsulator {
 import type { ARPEntry } from '../core/types';
 import { PortBindingPolicy } from '../core/ports/PortBindingPolicy';
 import { VlanSubInterfaceTable, type VlanSubInterface } from '../layers/link/vlan/VlanSubInterfaces';
+import type { ArrivalMacHeader } from '../layers/link/LinkLayer';
 
 const CLIENT_DDNS_TTL = 1200;
 
@@ -2671,7 +2672,7 @@ export abstract class EndHost extends Equipment {
     if (frame.etherType === ETHERTYPE_ARP) {
       this.handleARP(iface, frame.payload as ARPPacket);
     } else if (frame.etherType === ETHERTYPE_IPV4) {
-      this.handleIPv4(iface, frame.payload as IPv4Packet, frame.srcMAC.toString());
+      this.handleIPv4(iface, frame.payload as IPv4Packet, frame.srcMAC.toString(), { source: frame.srcMAC, destination: frame.dstMAC });
     } else if (frame.etherType === ETHERTYPE_IPV6) {
       this.handleIPv6(iface, frame.payload as IPv6Packet, frame.srcMAC.toString());
     }
@@ -2821,7 +2822,7 @@ export abstract class EndHost extends Equipment {
    */
   protected firewallFilter(
     _portName: string, _ipPkt: IPv4Packet, _direction: 'in' | 'out' | 'forward',
-    _outPortName?: string,
+    _outPortName?: string, _arrival?: ArrivalMacHeader,
   ): 'accept' | 'drop' | 'reject' {
     return 'accept';
   }
@@ -2936,7 +2937,7 @@ export abstract class EndHost extends Equipment {
     return false;
   }
 
-  private handleIPv4(portName: string, ipPkt: IPv4Packet, srcMac?: string): void {
+  private handleIPv4(portName: string, ipPkt: IPv4Packet, srcMac?: string, arrival?: ArrivalMacHeader): void {
     if (!ipPkt || ipPkt.type !== 'ipv4') return;
 
     this.protocolCounters.ipInReceives++;
@@ -3006,7 +3007,7 @@ export abstract class EndHost extends Equipment {
       ipPkt = reassembled;
 
       // ── Firewall: filter incoming packets ──
-      const verdict = this.firewallFilter(portName, ipPkt, 'in');
+      const verdict = this.firewallFilter(portName, ipPkt, 'in', undefined, arrival);
       if (verdict === 'drop' || verdict === 'reject') {
         Logger.info(this.id, 'ipv4:firewall-blocked',
           `${this.name}: firewall ${verdict} ${ipPkt.sourceIP} → ${ipPkt.destinationIP} on ${portName}`);
@@ -3027,7 +3028,7 @@ export abstract class EndHost extends Equipment {
 
     // IP forwarding (NAT gateway mode)
     if (this.ipForwardEnabled) {
-      this.forwardIPv4(portName, ipPkt);
+      this.forwardIPv4(portName, ipPkt, arrival);
     }
     // Otherwise: End hosts don't forward — drop packets not addressed to them
   }
@@ -3080,7 +3081,7 @@ export abstract class EndHost extends Equipment {
   }
 
   /** Forward an IPv4 packet when ipForwardEnabled is true (NAT gateway). */
-  private forwardIPv4(inPort: string, ipPkt: IPv4Packet): void {
+  private forwardIPv4(inPort: string, ipPkt: IPv4Packet, arrival?: ArrivalMacHeader): void {
     const martien = martianSource(ipPkt.sourceIP);
     if (martien) {
       Logger.warn(this.id, 'ipv4:martian-source',
@@ -3119,7 +3120,7 @@ export abstract class EndHost extends Equipment {
     if (route.iface === inPort) this.redirectSenderIfDue(inPort, route.nextHopIP, decision.packet);
 
     // ── Firewall: filter forwarded packets (FORWARD chain) ──
-    const verdict = this.firewallFilter(inPort, ipPkt, 'forward', outPortName);
+    const verdict = this.firewallFilter(inPort, ipPkt, 'forward', outPortName, arrival);
     if (verdict === 'drop' || verdict === 'reject') {
       Logger.info(this.id, 'ipv4:firewall-forward-blocked',
         `${this.name}: firewall ${verdict} FORWARD ${ipPkt.sourceIP} → ${ipPkt.destinationIP} on ${inPort}→${outPortName}`);
