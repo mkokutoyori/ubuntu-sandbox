@@ -19,6 +19,7 @@
     "rendu/09-tp-le-grand-menage.md",
     "rendu/10-comment-fonctionne-ssh.md",
     "rendu/11-les-cles-ssh.md",
-    "rendu/12-durcir-ssh.md"
+    "rendu/12-durcir-ssh.md",
+    "rendu/13-fail2ban.md"
   ]
 }
