@@ -1,6 +1,6 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
 import { TILLEULS } from './plan';
-import { dotted, ios, linux, powershell } from './steps/builders';
+import { dotted, ios, linux, linuxAs, powershell } from './steps/builders';
 
 const RECEIVED = /2 packets transmitted, 2 received, 0% packet loss/;
 const { router: r, servers: s } = TILLEULS;
@@ -42,7 +42,20 @@ const accountsInOrder = (lab: string): readonly TutorialStep[] => health(lab, [
   linux('root-refuse-en-ssh', 'PC-PIRATE', `sshpass -p tilleuls ssh -o StrictHostKeyChecking=no root@${s.clinic} hostname`, [/Permission denied/], { forbids: [/^srv-tilleuls$/m] }),
 ]);
 
+const armouredDoor = (lab: string): readonly TutorialStep[] => health(lab, [
+  linux('services', 'SRV-TILLEULS', 'systemctl is-active ssh fail2ban nginx', [/^active\nactive\nactive$/m]),
+  linux('prison-sshd', 'SRV-TILLEULS', 'fail2ban-client get sshd maxretry\nfail2ban-client get sshd bantime', [/^3\n3600$/m]),
+  linux('sshd-effectif', 'SRV-TILLEULS', "sshd -T | grep -Ei '^(permitrootlogin|passwordauthentication|allowusers)'", [
+    /^permitrootlogin no$/m, /^passwordauthentication no$/m, /^allowusers camille@192\.168\.10\.\*\nallowusers julien@192\.168\.10\.\*$/m,
+  ]),
+  linuxAs('user', 'camille-avec-sa-cle', 'PC-ADMIN', 'ssh camille@srv-tilleuls hostname', [/^srv-tilleuls$/m], { typed: 'Le chat de Moka dort au soleil' }),
+  linux('mot-de-passe-refuse', 'PC-ADMIN', `sshpass -p Camille2024 ssh -o StrictHostKeyChecking=no -o PubkeyAuthentication=no camille@${s.clinic} hostname`, [/Permission denied \(publickey\)/], { forbids: [/^srv-tilleuls$/m] }),
+  linux('sauvegarde-refusee', 'SRV-SAUVEGARDE', 'ssh -o BatchMode=yes -o StrictHostKeyChecking=no camille@srv-tilleuls hostname', [/Permission denied \(publickey\)/], { forbids: [/^srv-tilleuls$/m] }),
+  linux('cle-de-julien', 'SRV-TILLEULS', 'stat -c "%a %U" /home/julien/.ssh /home/julien/.ssh/authorized_keys\ngrep -c julien@pc-accueil /home/julien/.ssh/authorized_keys', [/^700 julien\n600 julien\n1$/m]),
+]);
+
 export const LAB_HEALTH: Readonly<Record<string, readonly TutorialStep[]>> = {
   '00-clinique.json': departure('00'),
   '09-comptes-en-ordre.json': accountsInOrder('09'),
+  '14-porte-blindee.json': armouredDoor('14'),
 };

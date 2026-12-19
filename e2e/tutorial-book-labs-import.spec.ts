@@ -60,3 +60,16 @@ test('09-comptes-en-ordre.json (Linux security book, end of part 2) opens throug
   expect(await runOnLabDevice(page, 'SRV-TILLEULS', "sudo stat -c '%a %G' /srv/dossiers")).toMatch(/^2770 veto$/m);
   expect(opened.pageErrors).toEqual([]);
 });
+
+const LINUX_SECURITY_DOOR_LAB = join(process.cwd(), 'tutoriels/securiser-linux-de-zero-a-heros/labs/14-porte-blindee.json');
+
+test('14-porte-blindee.json (Linux security book, end of part 3) opens through the Import button, every device and cable, with sshd hardened and fail2ban on guard', async ({ page }) => {
+  const opened = await openLabThroughImportButton(page, LINUX_SECURITY_DOOR_LAB);
+  expect(opened.missingCables).toEqual([]);
+  expect(opened.cables).toBe(opened.expectedCables);
+  expect(await runOnLabDevice(page, 'PC-ADMIN', 'ping -c 2 srv-tilleuls')).toMatch(/(?<![0-9])0% packet loss/);
+  expect(await runOnLabDevice(page, 'SRV-TILLEULS', "sudo sshd -T | grep -E '^(permitrootlogin|passwordauthentication)'")).toMatch(/^permitrootlogin no\npasswordauthentication no$/m);
+  expect(await runOnLabDevice(page, 'SRV-TILLEULS', 'sudo systemctl is-active fail2ban')).toMatch(/^active$/m);
+  expect(await runOnLabDevice(page, 'SRV-SAUVEGARDE', 'ssh -o BatchMode=yes -o StrictHostKeyChecking=no camille@srv-tilleuls hostname')).toMatch(/Permission denied \(publickey\)/);
+  expect(opened.pageErrors).toEqual([]);
+});

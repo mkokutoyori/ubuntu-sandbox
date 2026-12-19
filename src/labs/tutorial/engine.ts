@@ -190,9 +190,15 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
         loggedOn.set(step.device, user);
       }
       const runner = powershellOf(powershells, step.device, devices.get(step.device) as Equipment);
+      const keyboard = device as unknown as { setTypedInput?(text: string | undefined): void };
       for (const single of commands) {
         const prompt = runner.prompt();
-        parts.push({ command: single, prompt, output: await settle(runner.run(single)) });
+        keyboard.setTypedInput?.(step.typed);
+        try {
+          parts.push({ command: single, prompt, output: await settle(runner.run(single)) });
+        } finally {
+          keyboard.setTypedInput?.(undefined);
+        }
       }
     } else {
       if (device.openShellSession !== undefined && !sessions.has(key)) {
