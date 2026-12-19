@@ -1,11 +1,12 @@
 import { everySshOption, firstSshOption, sshFlag } from '../SshClientOptions';
-import { sshPathOfWindowsPath } from '../localFs/WindowsSshLocalFs';
 import { parseStrictHostKeyChecking, type StrictHostKeyChecking } from '../SshConnectOptions';
 import type { ISshLocalFs } from '../ISshLocalFs';
 import { SshClientConfigFile, type ClientConfigInclude, type ClientConfigSource } from './SshClientConfigFile';
 
 export interface ClientSettingsEnvironment {
   readonly home: string;
+  readonly profileDirectory: string;
+  readonly localPathOf: (fileName: string) => string;
   readonly localUser: string;
   readonly localHostName: string;
   readonly typedHost: string;
@@ -49,16 +50,42 @@ export class SshClientSettings {
   }
 
   get identityFiles(): string[] {
-    return everySshOption(this.options, 'identityfile').map((value) => this.expand(value));
+    return this.identityFileValues.map((value) => this.expand(value));
   }
 
   get certificateFiles(): string[] {
-    return everySshOption(this.options, 'certificatefile').map((value) => this.expand(value));
+    return this.certificateFileValues.map((value) => this.expand(value));
   }
 
   get revokedHostKeys(): string | undefined {
+    const value = this.revokedHostKeysValue;
+    return value === undefined ? undefined : this.expand(value);
+  }
+
+  get fileNames(): ReadonlyMap<string, string> {
+    const names = new Map<string, string>();
+    const values = [
+      ...this.identityFileValues, ...this.certificateFileValues, ...this.userKnownHostsValues,
+      ...(this.revokedHostKeysValue === undefined ? [] : [this.revokedHostKeysValue]),
+    ];
+    for (const value of values) {
+      const path = this.expand(value);
+      if (!names.has(path)) names.set(path, this.fileName(value));
+    }
+    return names;
+  }
+
+  private get identityFileValues(): string[] {
+    return everySshOption(this.options, 'identityfile');
+  }
+
+  private get certificateFileValues(): string[] {
+    return everySshOption(this.options, 'certificatefile');
+  }
+
+  private get revokedHostKeysValue(): string | undefined {
     const value = firstSshOption(this.options, 'revokedhostkeys');
-    return value === undefined || value.toLowerCase() === 'none' ? undefined : this.expand(value);
+    return value === undefined || value.toLowerCase() === 'none' ? undefined : value;
   }
 
   get identitiesOnly(): boolean {
@@ -74,14 +101,22 @@ export class SshClientSettings {
   }
 
   get userKnownHostsFiles(): string[] {
-    const configured = everySshOption(this.options, 'userknownhostsfile').flatMap(splitValueList);
-    const files = configured.length > 0 ? configured : DEFAULT_USER_KNOWN_HOSTS;
-    return files.filter((file) => file.toLowerCase() !== 'none').map((file) => this.expand(file));
+    return this.userKnownHostsValues.map((file) => this.expand(file));
   }
 
   get globalKnownHostsFiles(): string[] {
+    return this.globalKnownHostsValues.map((file) => this.expand(file));
+  }
+
+  private get userKnownHostsValues(): string[] {
+    const configured = everySshOption(this.options, 'userknownhostsfile').flatMap(splitValueList);
+    const files = configured.length > 0 ? configured : DEFAULT_USER_KNOWN_HOSTS;
+    return files.filter((file) => file.toLowerCase() !== 'none');
+  }
+
+  private get globalKnownHostsValues(): string[] {
     const configured = everySshOption(this.options, 'globalknownhostsfile').flatMap(splitValueList);
-    return (configured.length > 0 ? configured : [...this.environment.systemKnownHosts]).map((file) => this.expand(file));
+    return configured.length > 0 ? configured : [...this.environment.systemKnownHosts];
   }
 
   get forwardAgent(): boolean {
@@ -90,13 +125,16 @@ export class SshClientSettings {
   }
 
   expand(value: string): string {
+    return this.environment.localPathOf(this.fileName(value));
+  }
+
+  fileName(value: string): string {
     const env = this.environment;
-    const withHome = value === '~' ? env.home : value.startsWith('~/') ? `${env.home}${value.slice(1)}` : value;
-    const posix = /^[A-Za-z]:[\\/]/.test(withHome) ? sshPathOfWindowsPath(withHome) : withHome;
-    return posix.replace(/%([%dhnpruLli])/g, (_, token: string) => {
+    const withHome = value === '~' ? env.profileDirectory : value.startsWith('~/') ? `${env.profileDirectory}${value.slice(1)}` : value;
+    return withHome.replace(/%([%dhnpruLli])/g, (_, token: string) => {
       switch (token) {
         case '%': return '%';
-        case 'd': return env.home;
+        case 'd': return env.profileDirectory;
         case 'h': return this.hostName;
         case 'n': return env.typedHost;
         case 'p': return String(this.port);

@@ -31,7 +31,7 @@ import { SshUserContext } from '@/network/protocols/ssh/SshUserContext';
 import { accessDenied, guardedFileSystem, principalOf, type FsRight } from './windows/WindowsFsAccess';
 import { posixClientFlags, seedWindowsOpenSshFiles } from './windows/WindowsOpenSshFiles';
 import { keygenAgentOf } from '@/network/protocols/ssh/keygen/KeygenAgentPort';
-import { missingIdentityWarnings, resolveClientInvocation, typedIdentityFiles, splitSshCommandLine, windowsClientLayout } from '@/network/protocols/ssh/client/SshClientInvocation';
+import { missingIdentityWarnings, resolveClientInvocation, splitSshCommandLine, windowsClientLayout } from '@/network/protocols/ssh/client/SshClientInvocation';
 import { sshClientAlgorithms, sshClientAuthentication } from '@/network/protocols/ssh/SshConnectOptions';
 import { ZonedDate } from '@/network/core/time/ZonedDate';
 import { parseDialAddress } from '@/network/tcp/dial';
@@ -3422,7 +3422,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     | {
       readonly kind: 'connected'; readonly session: SshSession; readonly dialogue: string; readonly typedHost: string;
       readonly address: string; readonly user: string; readonly port: number;
-      readonly scripted: ScriptedTerminalIO; readonly password: string | undefined; readonly asks: boolean;
+      readonly scripted: ScriptedTerminalIO;
       readonly release: () => void; readonly skippedLines: number; readonly forwardAgent: boolean;
     }
   > {
@@ -3481,8 +3481,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       }
       connector = dial;
     }
-    const password = asks || live !== undefined ? undefined : typedLines[0] || undefined;
-    const scripted = new ScriptedTerminalIO(asks ? typedLines : typedLines.slice(1));
+    const scripted = new ScriptedTerminalIO(typedLines);
+    const typesAnswers = live === undefined && !asks && (typedLines[0] ?? '') !== '';
+    const fileNames = settings.fileNames;
     const outcome = await openWireSshConnection({
       device: this,
       localUser,
@@ -3491,8 +3492,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       address: dialHost,
       port: port,
       io: live ?? scripted,
-      password,
-      credentialless: live === undefined && !asks && password === undefined,
+      ...(typesAnswers ? { password: () => scripted.takeAnswer() } : {}),
+      fileNames,
+      credentialless: live === undefined && !asks && !typesAnswers,
       strict,
       knownHosts: { user: settings.userKnownHostsFiles, global: settings.globalKnownHostsFiles },
       hashKnownHosts: settings.hashKnownHosts,
@@ -3506,11 +3508,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       algorithms: sshClientAlgorithms(settings.optionValues),
       ...(connector === undefined ? {} : { connector }),
     });
-    const typedIdentities = typedIdentityFiles(commandLine.flags);
     const local = sshLocalFsFor(this);
     const identityNotices = missingIdentityWarnings(
       settings.identityFiles, (file) => local.resolveInode(local.normalizePath(file, this.cwd)) !== null,
-      (file, index) => typedIdentities[index] ?? file);
+      (file) => fileNames.get(file) ?? file);
     const dialogue = [...identityNotices, ...scripted.transcript]
       .filter((line) => asks || parsed.command === null || !line.startsWith('Warning: Permanently added'))
       .map((line) => `${line}\n`).join('');
@@ -3525,7 +3526,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     hopSessions.push(outcome.session);
     return {
       kind: 'connected', session: outcome.session, release, dialogue, typedHost, address: dialHost, user, port,
-      scripted, password, asks, skippedLines: hopCount, forwardAgent: settings.forwardAgent,
+      scripted, skippedLines: hopCount, forwardAgent: settings.forwardAgent,
     };
   }
 
@@ -3537,7 +3538,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     if (parsed === null) { this.commandExitStatus = 255; return OPENSSH_WINDOWS_8_6.sshUsage; }
     const opened = await this.openOutgoingSsh(args, parsed);
     if (opened.kind === 'refused') { this.commandExitStatus = 255; return opened.output; }
-    const { session, release, dialogue, typedHost, scripted, password, asks, skippedLines, forwardAgent } = opened;
+    const { session, release, dialogue, typedHost, scripted, skippedLines, forwardAgent } = opened;
     const forwardedAgent = forwardAgent ? this.sshAgentIfRunning() : undefined;
     if (forwardedAgent !== undefined) session.forwardAgent(forwardedAgent);
     const stdin = this._scenarioStdin ?? '';
@@ -3554,7 +3555,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       const channel = session.openShellChannel({ forwardAgent: forwardedAgent !== undefined });
       if (!isOk(channel)) return '';
       const settled = await relayScriptedShell(
-        channel.value, stdin, skippedLines + (asks ? scripted.consumed : password === undefined ? 0 : 1 + scripted.consumed), !parsed.quiet);
+        channel.value, stdin, skippedLines + scripted.consumed, !parsed.quiet);
       channel.value.close();
       return [dialogue.replace(/\n$/, ''), settled.output, ...(parsed.quiet ? [] : [`Connection to ${typedHost} closed.`])]
         .filter((part) => part.length > 0).join('\n');

@@ -909,6 +909,7 @@ export class WindowsTerminalSession extends TerminalSession {
       strict: parsed.strict ?? 'accept-new',
       quiet: parsed.quiet,
       identityFiles: parsed.identityFiles.map(sshPathOfWindowsPath),
+      fileNames: new Map(parsed.identityFiles.map((typed) => [sshPathOfWindowsPath(typed), typed])),
       authentication: parsed.authentication,
       agent: this.device instanceof WindowsPC ? this.device.sshAgentIfRunning() : undefined,
       algorithms: parsed.algorithms,

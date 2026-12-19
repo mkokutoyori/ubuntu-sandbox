@@ -6690,6 +6690,17 @@ accès non chiffré refusé journalise n'existe pas (ni le canal, ni le texte du
 sourcé) ; les largeurs fixes du fichier de format (colonnes de 30 de `Get-SmbShare` et
 `Get-SmbSession`) ne sont pas reproduites, les tables restent ajustées au contenu.
 
-## [windows-ssh-display-paths] the Windows ssh client names files by their simulator path
+### [ssh] the interactive Windows `ssh` parses its command line apart from the client invocation
 
-`ssh` on a WindowsPC builds its identity and known_hosts paths from `windowsClientLayout('/Users/<user>')`, the path the VFS stores, and prints them as such: the passphrase prompt of an encrypted default key reads `Enter passphrase for key '/Users/User/.ssh/id_ed25519':`, where Win32-OpenSSH, which builds the default as pw_dir + "/.ssh/id_ed25519", prints `C:\Users\User/.ssh/id_ed25519`. The same holds for `Load key "…"` and the known_hosts lines of host-key warnings. Seen while writing chapter 14 of the Linux security book (the chapter goes through ssh-agent and ssh-add instead, which print the path as typed). To close: a display mapping carried by the client layout and used by SshSession wherever a local path is printed. Also measured: on Windows the first typed line is used as the password before any prompt (`password = typedLines[0]`), so an encrypted key's passphrase prompt finds no input left; typed lines should be consumed by whichever prompt comes first.
+Seen while closing `[windows-ssh-display-paths]`: `ssh` typed at the Windows terminal prompt goes
+through `WindowsTerminalSession` (`parseSshCommandLine`, then `sshPathOfWindowsPath` on each `-i`),
+while `ssh` run by `WindowsPC.openOutgoingSsh` goes through `resolveClientInvocation` and
+`SshClientSettings`. Two readings of one command line: the interactive one reads no `ssh_config`
+(`-F`, `%USERPROFILE%\.ssh\config`, `__PROGRAMDATA__\ssh\ssh_config`), and `sshPathOfWindowsPath` roots
+every `-i` at the drive: `ssh -i ~/cle host` at the prompt looks for `C:\~\cle` and `-i cle` for `C:\cle`,
+where Win32-OpenSSH expands `~` to the profile and resolves a relative name against the current
+directory. To close: let the
+interactive path take its identities, known_hosts files and options from `resolveClientInvocation`, as
+the exec path does. Not closed in the same change because the interactive path carries its own
+prompt flow (password and passphrase answered by the terminal), which the exec path drives through
+`ScriptedTerminalIO`; merging them is its own piece of work.

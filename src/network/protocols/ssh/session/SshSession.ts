@@ -101,6 +101,8 @@ export interface SshSessionDeps {
   readonly localUid: number;
   readonly localGid: number;
   readonly knownHostsPath: string;
+  readonly localFileName?: (path: string) => string;
+  readonly knownHostsRemovalHint?: boolean;
   readonly credentialless?: boolean;
   readonly interactionHandler: ISshInteractionHandler;
   readonly clientIdentification?: string;
@@ -147,6 +149,10 @@ export class SshSession implements ISshSession {
       deps.localUid,
       deps.localGid,
     );
+  }
+
+  private fileName(path: string): string {
+    return this.deps.localFileName?.(path) ?? path;
   }
 
   private knownHostsFor(opts: SshConnectOptions): SshKnownHosts {
@@ -469,7 +475,7 @@ export class SshSession implements ISshSession {
       const key = presented.certificate ?? sshPublicKeyFromBlob(presented.plainBlob);
       const verdict = key === null ? { kind: 'ok' as const } : checkRevocation(this.deps.vfs.readFile(opts.revokedHostKeys), key);
       if (key !== null && verdict.kind !== 'ok') {
-        return { lines: [revocationFailureText('Host key', opts.revokedHostKeys, key, verdict)], fatal: true };
+        return { lines: [revocationFailureText('Host key', this.fileName(opts.revokedHostKeys), key, verdict)], fatal: true };
       }
     }
     const strict = opts.strictHostKeyChecking !== 'no';
@@ -576,8 +582,9 @@ export class SshSession implements ISshSession {
           host,
           keyTypeLabel: sshKeyTypeLabel(key.algorithm),
           fingerprint: key.fingerprint.toString(),
-          knownHostsPath,
+          knownHostsPath: this.fileName(knownHostsPath),
           line: knownHostsLineOf(this.deps.vfs.readFile(knownHostsPath) ?? '', host),
+          removalHint: this.deps.knownHostsRemovalHint ?? true,
         }));
         const known = store.get(host);
         return err({
@@ -601,7 +608,9 @@ export class SshSession implements ISshSession {
     let promptsLeft = 0;
     const answer = (ask: () => Promise<string>): Promise<string> => {
       answersGiven++;
-      return opts.password !== undefined ? Promise.resolve(opts.password) : ask();
+      const supplied = opts.password;
+      if (supplied === undefined) return ask();
+      return Promise.resolve(typeof supplied === 'function' ? supplied() : supplied);
     };
     let closed = false;
     const offClosed = transport.onClose(() => { closed = true; });
@@ -683,7 +692,7 @@ export class SshSession implements ISshSession {
       if (offered.has(pair.value.publicKeyContent)) continue;
       const algorithm = userauthSignatureAlgorithm(publicKey);
       identities.push({
-        label: this.identityLabel(path, pair.value.publicKeyContent, publicKey.algorithm),
+        label: this.identityLabel(this.fileName(path), pair.value.publicKeyContent, publicKey.algorithm),
         algorithm,
         publicKey: pair.value.publicKeyContent,
         sign: () => this.signUserauthRequest(path, user, algorithm, blob, opts.authentication),
@@ -721,11 +730,11 @@ export class SshSession implements ISshSession {
           return signature === null ? null : bytesToBase64(signature);
         }
         : () => {
-          this.deps.interactionHandler.showWarning(`Load key "${certificatePath}": invalid format`);
+          this.deps.interactionHandler.showWarning(`Load key "${this.fileName(certificatePath)}": invalid format`);
           return null;
         };
     return [{
-      label: `${certificatePath} ${sshKeyTypeLabel(certificate.subject.algorithm)}-CERT ${keygenBlobDigest(encoded, 'sha256') ?? ''} explicit`,
+      label: `${this.fileName(certificatePath)} ${sshKeyTypeLabel(certificate.subject.algorithm)}-CERT ${keygenBlobDigest(encoded, 'sha256') ?? ''} explicit`,
       algorithm,
       publicKey: encoded,
       sign,
@@ -742,7 +751,7 @@ export class SshSession implements ISshSession {
     const algorithm = certificateAlgorithmOf(plainAlgorithm);
     const encoded = bytesToBase64(certificate.blob);
     return [{
-      label: `${certificatePath} ${sshKeyTypeLabel(certificate.subject.algorithm)}-CERT ${keygenBlobDigest(encoded, 'sha256') ?? ''} explicit`,
+      label: `${this.fileName(certificatePath)} ${sshKeyTypeLabel(certificate.subject.algorithm)}-CERT ${keygenBlobDigest(encoded, 'sha256') ?? ''} explicit`,
       algorithm,
       publicKey: encoded,
       sign: () => this.signCertificateRequest(identityPath, user, algorithm, plainAlgorithm, certificate.blob, sshPublicKeyBlob(certificate.subject)),
@@ -756,7 +765,7 @@ export class SshSession implements ISshSession {
     const key = await this.loadIdentityFile(path, OPENSSH_CLIENT_AUTHENTICATION);
     if (key === null) return null;
     if (bytesToBase64(sshPublicKeyBlob(key)) !== bytesToBase64(subjectBlob)) {
-      handler.showWarning(`identity_sign: private key ${path} contents do not match public`);
+      handler.showWarning(`identity_sign: private key ${this.fileName(path)} contents do not match public`);
       return null;
     }
     if (this.sessionId === null) return null;
@@ -770,7 +779,7 @@ export class SshSession implements ISshSession {
     const key = await this.loadIdentityFile(path, authentication);
     if (key === null) return null;
     if (bytesToBase64(sshPublicKeyBlob(key)) !== bytesToBase64(blob)) {
-      handler.showWarning(`identity_sign: private key ${path} contents do not match public`);
+      handler.showWarning(`identity_sign: private key ${this.fileName(path)} contents do not match public`);
       return null;
     }
     if (this.sessionId === null) return null;
@@ -780,7 +789,7 @@ export class SshSession implements ISshSession {
   private async loadIdentityFile(path: string, authentication: SshClientAuthentication): Promise<SshPrivateKey | null> {
     const handler = this.deps.interactionHandler;
     const material = this.deps.vfs.readFile(path) ?? '';
-    const prompt = `Enter passphrase for key '${path.slice(0, 100)}': `;
+    const prompt = `Enter passphrase for key '${this.fileName(path).slice(0, 100)}': `;
     for (let attempt = 0; attempt <= authentication.passwordPrompts; attempt++) {
       const passphrase = attempt === 0 ? '' : await (handler.promptPassphrase?.(prompt) ?? Promise.resolve(''));
       if (attempt > 0 && passphrase === '') return null;
@@ -790,7 +799,7 @@ export class SshSession implements ISshSession {
         if (authentication.batchMode) return null;
         continue;
       }
-      handler.showWarning(`Load key "${path}": ${loaded.kind === 'unsupported-cipher' ? 'key encrypted using unsupported cipher' : 'invalid format'}`);
+      handler.showWarning(`Load key "${this.fileName(path)}": ${loaded.kind === 'unsupported-cipher' ? 'key encrypted using unsupported cipher' : 'invalid format'}`);
       return null;
     }
     return null;

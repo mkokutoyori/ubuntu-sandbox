@@ -9,10 +9,11 @@ export interface HostKeyChange {
   readonly fingerprint: string;
   readonly knownHostsPath: string;
   readonly line: number;
+  readonly removalHint: boolean;
 }
 
 export function hostKeyChangedWarning(change: HostKeyChange): string {
-  const { host, keyTypeLabel, fingerprint, knownHostsPath, line } = change;
+  const { host, keyTypeLabel, fingerprint, knownHostsPath, line, removalHint } = change;
   return [
     '@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@',
     '@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @',
@@ -25,8 +26,7 @@ export function hostKeyChangedWarning(change: HostKeyChange): string {
     'Please contact your system administrator.',
     `Add correct host key in ${knownHostsPath} to get rid of this message.`,
     `Offending ${keyTypeLabel} key in ${knownHostsPath}:${line}`,
-    '  remove with:',
-    `  ssh-keygen -f "${knownHostsPath}" -R "${host}"`,
+    ...(removalHint ? ['  remove with:', `  ssh-keygen -f "${knownHostsPath}" -R "${host}"`] : []),
     `Host key for ${host} has changed and you have requested strict checking.`,
   ].join('\n');
 }
@@ -67,6 +67,7 @@ export function compareAndRecordHostKey(record: HostKeyRecord): HostKeyCompariso
         fingerprint: SshFingerprint.fromPublicKey(`${keyType} ${publicKey}`).toString(),
         knownHostsPath,
         line: knownHostsLineOf(content, host),
+        removalHint: true,
       }),
     };
   }

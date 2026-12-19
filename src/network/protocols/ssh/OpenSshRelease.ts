@@ -10,6 +10,7 @@ export interface OpenSshRelease {
   readonly addUsage: string;
   readonly addOptstring: string;
   readonly clientKeywords: readonly SshClientKeyword[];
+  readonly knownHostsRemovalHint: boolean;
 }
 
 const ADD_USAGE_TAIL = [
@@ -106,6 +107,7 @@ export const OPENSSH_UBUNTU_22_04: OpenSshRelease = {
   ].join('\n'),
   addOptstring: '+vkKlLcdDTxXE:e:h:H:M:m:qs:S:t:',
   clientKeywords: sshClientKeywords('8.9'),
+  knownHostsRemovalHint: true,
 };
 
 export const OPENSSH_WINDOWS_8_6: OpenSshRelease = {
@@ -129,4 +131,9 @@ export const OPENSSH_WINDOWS_8_6: OpenSshRelease = {
   ].join('\n'),
   addOptstring: '+vkKlLcdDTxXE:e:M:m:qs:S:t:',
   clientKeywords: sshClientKeywords('8.6'),
+  knownHostsRemovalHint: false,
 };
+
+export function openSshReleaseFor(osType: string): OpenSshRelease {
+  return osType === 'windows' ? OPENSSH_WINDOWS_8_6 : OPENSSH_UBUNTU_22_04;
+}
