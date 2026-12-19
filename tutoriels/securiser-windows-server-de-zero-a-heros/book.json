@@ -9,6 +9,8 @@
   "chapters": [
     "rendu/00-avant-propos.md",
     "rendu/01-pourquoi-securiser.md",
-    "rendu/02-le-laboratoire.md"
+    "rendu/02-le-laboratoire.md",
+    "rendu/03-survivre-dans-powershell.md",
+    "rendu/04-tp-le-premier-etat-des-lieux.md"
   ]
 }

@@ -34,7 +34,12 @@ const secure = (text: string): string => `(ConvertTo-SecureString "${text}" -AsP
 
 async function configureArpegeServer(bench: LabWorkbench, server: Equipment): Promise<void> {
   await bench.powershell(server,
-    'Remove-LocalUser alice,bob,carl,dave',
+    'Remove-LocalUser alice,bob,carl,dave,User',
+    'Remove-Item C:\\numbers.txt,C:\\nums.txt,C:\\users.txt',
+    'Remove-Item C:\\oracle -Recurse',
+    'New-Item -ItemType Directory -Path C:\\PerfLogs',
+    'Stop-Service sshd',
+    'Set-Service sshd -StartupType Disabled',
     `Set-LocalUser -Name Administrator -Password ${secure(ADMINISTRATOR_PASSWORD)}`);
   for (const member of STAFF) {
     await bench.powershell(server,
