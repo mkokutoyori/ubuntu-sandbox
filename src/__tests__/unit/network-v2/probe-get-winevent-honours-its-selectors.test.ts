@@ -64,6 +64,7 @@ describe('Get-WinEvent selectors', () => {
   });
 
   it('Keywords selects audit failures and audit successes apart', async () => {
+    await machine.ps("net use '\\\\127.0.0.1\\IPC$' /user:Administrator wrong");
     const failures = await machine.ps('Get-WinEvent -FilterHashtable @{LogName="Security"; Keywords=4503599627370496} | ForEach-Object { $_.Id } | Select-Object -Unique');
     const successes = await machine.ps('Get-WinEvent -FilterHashtable @{LogName="Security"; Keywords=9007199254740992} | ForEach-Object { $_.Id } | Select-Object -Unique');
     expect(failures.trim().split(/\s+/)).toContain('4625');

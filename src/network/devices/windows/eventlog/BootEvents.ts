@@ -29,18 +29,9 @@ function serviceLogon(machine: string, account: 'SYSTEM' | 'LOCAL SERVICE'): Rec
 }
 
 export function bootSecurityEvents(machine: string): BootEvent[] {
-  const failed = {
-    ...systemSubject(machine),
-    TargetUserSid: 'S-1-0-0', TargetUserName: 'Administrator', TargetDomainName: machine,
-    Status: '0xC000006D', FailureReason: '%%2313', SubStatus: '0xC000006A', LogonType: '2',
-    LogonProcessName: 'User32', AuthenticationPackageName: 'Negotiate', WorkstationName: machine,
-    TransmittedServices: '-', LmPackageName: '-', KeyLength: '0', ProcessId: '0x3c0',
-    ProcessName: 'C:\\Windows\\System32\\winlogon.exe', IpAddress: '127.0.0.1', IpPort: '0',
-  };
   const events: Array<[number, Record<string, string>]> = [
     [4624, serviceLogon(machine, 'SYSTEM')],
     [4624, serviceLogon(machine, 'LOCAL SERVICE')],
-    [4625, failed],
     [4672, {
       ...systemSubject(machine),
       PrivilegeList: ['SeAssignPrimaryTokenPrivilege', 'SeTcbPrivilege', 'SeSecurityPrivilege', 'SeTakeOwnershipPrivilege',
