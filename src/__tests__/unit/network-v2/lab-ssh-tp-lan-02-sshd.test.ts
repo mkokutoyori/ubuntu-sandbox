@@ -32,7 +32,7 @@ describe('sshd on Linux: the command line', () => {
     const restore = await lan.editLinuxSshd('PC8', 'Foo bar', 'none');
     const out = await sudo('PC8', '/usr/sbin/sshd -t; echo rc=$?');
     await restore();
-    expect(out).toMatch(/\/etc\/ssh\/sshd_config line \d+: Bad configuration option: Foo/);
+    expect(out).toMatch(/\/etc\/ssh\/sshd_config: line \d+: Bad configuration option: Foo/);
     expect(out).toContain('/etc/ssh/sshd_config: terminating, 1 bad configuration options');
     expect(out).toContain('rc=255');
   });

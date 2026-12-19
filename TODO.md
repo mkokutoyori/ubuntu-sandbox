@@ -769,6 +769,14 @@ boite (`createMailbox`, convention de `useradd.c` : utilisateur:mail 0660). **Po
 ecrivains demande de choisir le format sur une source (postfix `mail_copy.c` et `local/mailbox.c`, a lire a la version de jammy) et de
 reprendre les tests qui epinglent chacun des deux formats.
 
+### [ssh] `ssh localhost` echoue sur une machine sans adresse configuree
+Mesure (sonde de la phrase de passe, livre de securite Linux, chapitre 11) : sur un `linux-server` sans cable ni adresse, `ssh
+root@localhost hostname` repond `ssh: connect to host localhost port 22: Network is unreachable`. Un vrai Linux joint toujours son
+propre `sshd` par l'interface `lo`, cablee ou non. `LinuxSshClient` refuse toute connexion quand l'adresse source est absente ou vaut
+127.0.0.1, sans regarder si la destination est elle-meme une adresse de bouclage. **Pourquoi ce n'est pas ferme** : il faut verifier
+que le connecteur TCP sait livrer une connexion a son propre `sshd` par `lo` avant de lever la garde ; la sonde passe par deux machines
+cablees en attendant.
+
 ### [linux] les executables livres sont des souches de quelques octets
 Mesure (livre de securite Linux, chapitre 7) : `ls -l /usr/bin/passwd` affiche une taille de 10 octets, la ou le paquet `passwd`
 1:4.8.1-2ubuntu2 de jammy installe un fichier de 59 976 octets ; il en va de meme pour tout executable que `CriticalFiles` cree
@@ -6572,3 +6580,22 @@ drop-in. Vu en corrigeant `Audit=` : seul `#Audit=no` (defaut off sous jammy) a 
 **Pourquoi ce n'est pas ferme** : `linux-journald-config.test.ts` decrit le parseur de systemd 255, et ses temoins s'appuient sur l'ordre
 des noms de `syslog.conf`. Aligner tout journald sur 249 (texte, defaut de ForwardToSyslog, retrait du drop-in, temoins a refaire) est
 un changement a part entiere.
+
+## Windows Server (mesures du livre « Administrer et sécuriser un serveur Windows »)
+
+### [windows] `PasswordLastSet` des comptes intégrés jamais initialisés
+Constat : `Get-LocalUser | Format-Table Name,PasswordLastSet` sur SRV-ARPEGE (lab
+`00-cabinet.json`) donne une date à `Guest` et à `DefaultAccount`, dont le mot de passe
+n'a jamais été posé ; Windows laisse la colonne vide. Raison du report : le champ
+`passwordLastSet` du `WindowsUserManager` est un `Date` non nullable lu par l'expiration,
+`net user` et les fournisseurs AD ; le rendre nullable touche tous ces lecteurs.
+
+### [windows] surfaces relevées en rédigeant la partie 1, pas encore fermées
+Constat, sur SRV-ARPEGE : `Get-Acl C:\Compta | Format-List` rend `Access` comme une liste de
+tables de hachage, où Windows imprime `AccessToString` (une règle par ligne) et ajoute `Sddl` ;
+`Get-NetFirewallRule -DisplayGroup …` est refusé et le magasin ne porte que six règles ;
+`Get-Member` annonce `System.Collections.Hashtable` pour un compte local ;
+`Get-HotFix`, `Get-MpComputerStatus`, `Get-WindowsOptionalFeature`, `Get-SmbConnection`
+n'existent pas ; la clé `WinStations\RDP-Tcp\UserAuthentication` (NLA) est absente ;
+`secedit` n'exporte pas `[Privilege Rights]`. Raison du report : chacune est fermée dans
+le chapitre du livre qui en a besoin (NTFS, pare-feu, accès distant, mises à jour).

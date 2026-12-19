@@ -3,14 +3,17 @@ import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { dialSmbShare, requestShareEnum } from '@/network/devices/windows/server/smb/SmbClient';
 import { runSmbclient, type SmbclientHost } from '@/network/smb/SmbclientRun';
 import { makeArgCompleter } from '../completionHelpers';
+import { kernelHostname } from '@/network/devices/linux/KernelHostname';
 
 function smbclientHost(ctx: LinuxCommandContext): SmbclientHost {
   const { vfs } = ctx.executor;
   const absolute = (path: string): string => vfs.normalizePath(path, ctx.executor.getCwd());
   const tcpStack = ctx.net.getTcpStack();
+  const workstation = kernelHostname(vfs).split('.')[0].toUpperCase().slice(0, 15);
   const failureOf = (error: string | undefined) => ({
     refused: /1225/.test(error ?? ''),
     logonFailed: /1326/.test(error ?? ''),
+    lockedOut: /1909/.test(error ?? ''),
     badShare: /\b67\b/.test(error ?? ''),
     denied: /\b5 has occurred/.test(error ?? ''),
     unreachable: /\b53\b/.test(error ?? ''),
@@ -18,11 +21,11 @@ function smbclientHost(ctx: LinuxCommandContext): SmbclientHost {
   return {
     resolveHost: async (name) => (await ctx.net.resolveHostname(name))?.toString() ?? null,
     list: (ip, username, password) => {
-      const answer = requestShareEnum({ tcpStack, targetIp: ip, username, password });
+      const answer = requestShareEnum({ tcpStack, targetIp: ip, username, password, workstation });
       return answer.ok ? { ok: true, shares: answer.shares } : { ok: false, ...failureOf(answer.error) };
     },
     connect: (ip, share, username, password) => {
-      const dialed = dialSmbShare({ tcpStack, targetIp: ip, shareName: share, username, password });
+      const dialed = dialSmbShare({ tcpStack, targetIp: ip, shareName: share, username, password, workstation });
       return dialed.ok ? { ok: true, connection: dialed.connection } : { ok: false, ...failureOf(dialed.error) };
     },
     readLocal: (path) => {

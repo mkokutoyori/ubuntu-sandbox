@@ -42,7 +42,6 @@ export function diagnoseSshdConfig(
   source: SshdConfigSource, path: string, includeBase = '/etc/ssh',
 ): SshdConfigDiagnosis {
   const lines: string[] = [];
-  let bad = 0;
   let fatal: string | null = null;
   let insideMatch = false;
 
@@ -50,6 +49,7 @@ export function diagnoseSshdConfig(
     if (depth > INCLUDE_DEPTH_LIMIT || fatal !== null) return;
     const content = source.readFile(file);
     if (content === null) return;
+    let badInFile = 0;
     const rows = content.split('\n');
     for (let index = 0; index < rows.length && fatal === null; index += 1) {
       const row = rows[index].trim();
@@ -60,8 +60,8 @@ export function diagnoseSshdConfig(
       const argument = split[2].trim();
       const where = `${file} line ${index + 1}`;
       if (!SSHD_CONFIG_KEYWORDS.has(keyword)) {
-        lines.push(`${where}: Bad configuration option: ${split[1]}`);
-        bad += 1;
+        lines.push(`${file}: line ${index + 1}: Bad configuration option: ${split[1]}`);
+        badInFile += 1;
         continue;
       }
       if (keyword === 'include') {
@@ -86,11 +86,11 @@ export function diagnoseSshdConfig(
       const failure = diagnoseArgument(keyword, argument);
       if (failure !== null) fatal = `${where}: ${failure}`;
     }
+    if (fatal === null && badInFile > 0) fatal = `${file}: terminating, ${badInFile} bad configuration options`;
   };
 
   visit(path, 0);
   if (fatal !== null) return { lines: [...lines, fatal], fatal: true };
-  if (bad > 0) return { lines: [...lines, `${path}: terminating, ${bad} bad configuration options`], fatal: true };
   return { lines, fatal: false };
 }
 
@@ -128,14 +128,4 @@ function diagnoseMatch(argument: string): string | null {
     index += 1;
   }
   return null;
-}
-
-export interface SshdConfigValidation {
-  readonly ok: boolean;
-  readonly errors: readonly string[];
-}
-
-export function validateSshdConfig(content: string, path = '/etc/ssh/sshd_config'): SshdConfigValidation {
-  const diagnosis = diagnoseSshdConfig({ readFile: (candidate) => (candidate === path ? content : null) }, path);
-  return { ok: !diagnosis.fatal, errors: [...diagnosis.lines] };
 }

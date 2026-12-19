@@ -19,6 +19,7 @@ import { certificateThumbprint } from '@/network/pki/thumbprint';
 import type { DnsLookupFailure } from '@/network/devices/windows/dnsLookupFailure';
 import type { DhcpFailoverChanges, DhcpFailoverRequest } from '@/network/devices/windows/server/dhcp/WindowsDhcpServerRole';
 import { findWmiClass } from '@/network/devices/windows/WmiClasses';
+import { isAceInheritFlag } from '@/network/devices/windows/WindowsFileSystem';
 import { CmdletRegistry } from '@/powershell/runtime/PSCmdletRegistry';
 import { RSAT_CAPABILITIES } from '@/powershell/cmdlets/core/rsatCapabilities';
 import type { WindowsPC } from '@/network/devices/WindowsPC';
@@ -294,12 +295,33 @@ class WindowsFileSystemAdapter implements IFileSystemProvider {
     for (const name of names) attributes?.delete(name);
   }
   getAcl(path: string) {
-    const e = this.fs().resolve(this.abs(path));
+    const abs = this.abs(path);
+    const e = this.fs().resolve(abs);
     if (!e) return null;
+    const users = this.pc.getUserManager();
     return {
       owner: e.owner,
-      acl: e.acl.map(a => ({ principal: a.principal, type: a.type, permissions: [...a.permissions] })),
+      protected: e.aclProtected === true,
+      acl: this.fs().aclOf(abs).map(a => ({
+        principal: users.qualifiedAccountName(a.principal) ?? a.principal, type: a.type, permissions: [...a.permissions],
+        inherit: a.inherit ?? [], inherited: a.inherited === true, generic: a.generic === true,
+      })),
     };
+  }
+  replaceAcl(path: string, aces: Array<{ principal: string; type: 'allow' | 'deny'; permissions: string[]; inherit?: readonly string[] }>): boolean {
+    const abs = this.abs(path);
+    const e = this.fs().resolve(abs);
+    if (!e || this.fs().isRemote(abs)) return false;
+    const users = this.pc.getUserManager();
+    const previous = new Set(e.acl.map((ace) => JSON.stringify(ace)));
+    e.acl = aces.map((ace) => ({
+      principal: users.qualifiedAccountName(ace.principal) ?? ace.principal, type: ace.type, permissions: [...ace.permissions],
+      ...(ace.inherit && ace.inherit.length > 0 ? { inherit: ace.inherit.filter(isAceInheritFlag) } : {}),
+    }));
+    for (const ace of e.acl) {
+      if (!previous.has(JSON.stringify(ace))) this.announceAclChange(abs, ace, true);
+    }
+    return true;
   }
   setOwner(path: string, owner: string): boolean {
     return this.fs().setOwner(this.abs(path), owner);
@@ -308,22 +330,21 @@ class WindowsFileSystemAdapter implements IFileSystemProvider {
     const abs = this.abs(path);
     const before = JSON.stringify(this.fs().getACL(abs));
     const ok = this.fs().addACE(abs, { ...ace });
-    if (ok && JSON.stringify(this.fs().getACL(abs)) !== before) {
-      this.pc.auditPermissionChange?.(abs, ace.principal, ace.permissions.join(', '));
-    }
-    if (ok) {
-      this.pc.getBus().publish({
-        topic: 'windows.filesystem.acl-changed',
-        payload: {
-          deviceId: this.pc.id,
-          path: abs,
-          identity: ace.principal,
-          permissions: ace.permissions.join(', '),
-          changedBy: this.pc.getUserManager().currentUser,
-        },
-      });
-    }
+    if (ok) this.announceAclChange(abs, ace, JSON.stringify(this.fs().getACL(abs)) !== before);
     return ok;
+  }
+  private announceAclChange(abs: string, ace: { principal: string; permissions: readonly string[] }, changed: boolean): void {
+    if (changed) this.pc.auditPermissionChange?.(abs, ace.principal, ace.permissions.join(', '));
+    this.pc.getBus().publish({
+      topic: 'windows.filesystem.acl-changed',
+      payload: {
+        deviceId: this.pc.id,
+        path: abs,
+        identity: ace.principal,
+        permissions: ace.permissions.join(', '),
+        changedBy: this.pc.getUserManager().currentUser,
+      },
+    });
   }
   getAudit(path: string) {
     return this.fs().getSacl(this.abs(path));
@@ -341,12 +362,8 @@ class WindowsFileSystemAdapter implements IFileSystemProvider {
     }
     return ok;
   }
-  setAclProtected(path: string, isProtected: boolean): boolean {
-    if (this.fs().isRemote(this.abs(path))) return false;
-    const e = this.fs().resolve(this.abs(path));
-    if (!e) return false;
-    e.aclProtected = isProtected;
-    return true;
+  setAclProtected(path: string, isProtected: boolean, preserveInherited = false): boolean {
+    return this.fs().setAclProtection(this.abs(path), isProtected, preserveInherited);
   }
 
   private abs(p: string): string {

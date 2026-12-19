@@ -1,0 +1,19 @@
+{
+  "title": "Administrer et sécuriser un serveur Windows, de zéro à héros",
+  "subtitle": "Comptes, droits, partages, pare-feu, accès distant, journaux et durcissement pas à pas, avec le Cabinet Arpège",
+  "byline": "Un tutoriel Ubuntu Sandbox",
+  "footer": "Administrer et sécuriser un serveur Windows, de zéro à héros",
+  "coverNote": "Tous les exercices se font dans le simulateur, à partir des labs du dossier labs/",
+  "emblem": "emblem.svg",
+  "output": "securiser-windows-server-de-zero-a-heros.pdf",
+  "chapters": [
+    "rendu/00-avant-propos.md",
+    "rendu/01-pourquoi-securiser.md",
+    "rendu/02-le-laboratoire.md",
+    "rendu/03-survivre-dans-powershell.md",
+    "rendu/04-tp-le-premier-etat-des-lieux.md",
+    "rendu/05-utilisateurs-et-groupes.md",
+    "rendu/06-les-mots-de-passe.md",
+    "rendu/07-les-droits-ntfs.md"
+  ]
+}

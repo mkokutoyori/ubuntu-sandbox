@@ -146,6 +146,7 @@ export class WindowsServer extends WindowsPC {
   constructor(name: string = 'WinServer', x: number = 0, y: number = 0) {
     super('windows-server', name, x, y);
     this.setCurrentUser('Administrator');
+    this.accountsPolicy.restore({ computerRole: 'SERVER', passwordComplexity: true });
     this.declareRoleListeners();
     this.roleManager.onFeatureLifecycle(() => this.materializeInstalledRoles());
   }

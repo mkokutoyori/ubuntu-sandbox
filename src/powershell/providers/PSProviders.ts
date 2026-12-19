@@ -1396,13 +1396,18 @@ export interface IFileSystemProvider {
   /** Clears the named Windows attributes (readonly, hidden, system, archive) of an existing entry. */
   clearAttributes?(path: string, names: readonly string[]): void;
   /** Get ACL info for a path. */
-  getAcl(path: string): { owner: string; acl: Array<{ principal: string; type: string; permissions: string[] }> } | null;
+  getAcl(path: string): {
+    owner: string;
+    protected?: boolean;
+    acl: Array<{ principal: string; type: string; permissions: string[]; inherit?: readonly string[]; inherited?: boolean; generic?: boolean }>;
+  } | null;
   /** Set the owner of a path. Returns true on success. */
   setOwner(path: string, owner: string): boolean;
   /** Add an ACE (Access Control Entry) to a path. Returns true on success. */
   addAce(path: string, ace: { principal: string; type: 'allow' | 'deny'; permissions: string[] }): boolean;
   /** Enable/disable inheritance (real NTFS `SetAccessRuleProtection`/`icacls /inheritance:r`). Returns true on success. */
-  setAclProtected(path: string, isProtected: boolean): boolean;
+  setAclProtected(path: string, isProtected: boolean, preserveInherited?: boolean): boolean;
+  replaceAcl?(path: string, aces: Array<{ principal: string; type: 'allow' | 'deny'; permissions: string[]; inherit?: readonly string[] }>): boolean;
   /** SACL — la liste d'audit, distincte de la DACL (`Get-Acl -Audit`). */
   getAudit?(path: string): Array<{ principal: string; flags: Array<'success' | 'failure'>; permissions: string[] }>;
   setAudit?(path: string, rules: Array<{ principal: string; flags: Array<'success' | 'failure'>; permissions: string[] }>): boolean;
