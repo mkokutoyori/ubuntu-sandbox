@@ -6509,11 +6509,13 @@ export class LinuxCommandExecutor {
 
   private dispatch(cmd: string, args: string[], stdin?: string, isSudo = false, outputPiped = false): { output: string; exitCode: number; stderr?: string } {
     const parentUmask = this.umask;
+    const suDepth = this.suStack.length;
     let result: { output: string; exitCode: number; stderr?: string };
     try {
       result = this.dispatchCommand(cmd, args, stdin, isSudo, outputPiped);
     } finally {
-      if (!RUNS_IN_CURRENT_SHELL.has(cmd)) this.umask = parentUmask;
+      const openedShell = cmd === 'su' && this.suStack.length > suDepth;
+      if (!RUNS_IN_CURRENT_SHELL.has(cmd) && !openedShell) this.umask = parentUmask;
     }
     this.replayProgramTrace(cmd, args, result);
     return result.stderr === undefined && printsResultOnFailure(cmd, args, result.exitCode) ? { ...result, stderr: '' } : result;
