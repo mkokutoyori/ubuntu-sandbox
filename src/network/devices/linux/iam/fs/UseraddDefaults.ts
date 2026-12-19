@@ -10,6 +10,8 @@
  * consults `createMailSpool` to decide whether to materialise a mailbox.
  */
 
+import { UBUNTU_USERADD_DEFAULTS } from './UbuntuAccountFiles';
+
 export interface UseraddDefaultsInit {
   group?: string;
   home?: string;
@@ -43,25 +45,29 @@ export class UseraddDefaults {
     this.expireDate = init.expireDate ?? '';
     this.shell = init.shell ?? '/bin/sh';
     this.skel = init.skel ?? '/etc/skel';
-    this.createMailSpool = init.createMailSpool ?? true;
+    this.createMailSpool = init.createMailSpool ?? false;
   }
 
   static defaults(): UseraddDefaults {
     return new UseraddDefaults();
   }
 
-  /** Render the canonical `/etc/default/useradd` file content. */
   render(): string {
-    return [
-      '# useradd defaults file',
-      `GROUP=${this.group}`,
-      `HOME=${this.home}`,
-      `INACTIVE=${this.inactiveDays}`,
-      `EXPIRE=${this.expireDate}`,
-      `SHELL=${this.shell}`,
-      `SKEL=${this.skel}`,
-      `CREATE_MAIL_SPOOL=${this.createMailSpool ? 'yes' : 'no'}`,
-      '',
-    ].join('\n');
+    const settings: ReadonlyArray<readonly [string, string, string]> = [
+      ['GROUP', this.group, '100'],
+      ['HOME', this.home, '/home'],
+      ['INACTIVE', String(this.inactiveDays), '-1'],
+      ['EXPIRE', this.expireDate, ''],
+      ['SHELL', this.shell, '/bin/sh'],
+      ['SKEL', this.skel, '/etc/skel'],
+      ['CREATE_MAIL_SPOOL', this.createMailSpool ? 'yes' : 'no', 'no'],
+    ];
+    let text = UBUNTU_USERADD_DEFAULTS;
+    for (const [key, value, shipped] of settings) {
+      if (value === shipped) continue;
+      const line = new RegExp(`^#? ?${key}=.*$`, 'm');
+      text = line.test(text) ? text.replace(line, `${key}=${value}`) : `${text}${key}=${value}\n`;
+    }
+    return text;
   }
 }

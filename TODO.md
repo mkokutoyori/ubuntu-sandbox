@@ -749,6 +749,15 @@ ecrivent deux fois la commande ; le second ne gere ni `OLDPWD` ni `cd -` comme l
 les deux lisent le meme predicat (`VfsPath.canExecute`). **Pourquoi ce n'est pas ferme** : il reste a mesurer quels chemins atteignent
 encore le `case 'cd'` (hors interpreteur) avant de le retirer.
 
+### [mail] deux ecritures de la boite aux lettres, et deux formats de ligne `From `
+`LinuxMachine.deliverCronMail` ecrit lui-meme dans `/var/mail/<user>` une ligne `From cron@<hote>  <ctime>` (deux espaces, format
+asctime, fins de ligne LF, ce qu'ecrit postfix `src/global/mail_copy.c`), tandis que `deliverLocalMessage`
+(`src/network/smtp/localDelivery.ts`, utilise par `mail`, `sendmail`, `at` et le cron de l'executeur) ecrit
+`From <expediteur> <Date.toUTCString()>` et des fins de ligne CRLF, celles du fil SMTP. Les deux partagent desormais la creation de la
+boite (`createMailbox`, convention de `useradd.c` : utilisateur:mail 0660). **Pourquoi ce n'est pas ferme** : fusionner les deux
+ecrivains demande de choisir le format sur une source (postfix `mail_copy.c` et `local/mailbox.c`, a lire a la version de jammy) et de
+reprendre les tests qui epinglent chacun des deux formats.
+
 ### [linux] les executables livres sont des souches de quelques octets
 Mesure (livre de securite Linux, chapitre 7) : `ls -l /usr/bin/passwd` affiche une taille de 10 octets, la ou le paquet `passwd`
 1:4.8.1-2ubuntu2 de jammy installe un fichier de 59 976 octets ; il en va de meme pour tout executable que `CriticalFiles` cree

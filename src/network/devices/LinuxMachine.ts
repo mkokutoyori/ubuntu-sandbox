@@ -326,6 +326,7 @@ import { Charon, type CharonHost } from './linux/ipsec/Charon';
 import { jobFailedMessage } from './linux/systemd/DependencyGraph';
 import type { DaemonLogSeverity } from '../ntp/ChronySelection';
 import { sudoRunCommand } from './linux/iam/SudoCommandLine';
+import { createMailbox, mailboxPathFor } from '@/network/smtp/localDelivery';
 
 /**
  * Minimal sshd-style glob matcher: `*` matches any sequence including
@@ -1991,7 +1992,9 @@ export abstract class LinuxMachine extends EndHost
     const entry = this.executor.userMgr.getUser(recipient);
     const host = this.getHostname();
     const envelope = `From cron@${host}  ${formatCtime(this.executor.simulatedDate(), this.executor.identity.timezone)}\n`;
-    this.executor.vfs.writeFile(`/var/mail/${recipient}`, envelope + body + '\n', entry?.uid ?? 0, entry?.gid ?? 0, 0o022, true);
+    const owner = { uid: entry?.uid ?? 0, gid: entry?.gid ?? 0 };
+    if (!createMailbox(this.executor.vfs, mailboxPathFor(recipient), owner)) return;
+    this.executor.vfs.writeFile(mailboxPathFor(recipient), envelope + body + '\n', owner.uid, owner.gid, 0o022, true);
   }
 
   /**
