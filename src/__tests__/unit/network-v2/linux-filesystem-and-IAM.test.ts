@@ -383,7 +383,7 @@ describe('Group 2: Gestion des Utilisateurs et Groupes', () => {
       expect(groups).toContain('sudo');
       expect(groups).toContain('adm');
       
-      // Bloquer le compte
+      await server.executeCommand('echo testuser:Velo-Orange-Mardi | sudo chpasswd');
       await server.executeCommand('sudo usermod -L testuser');
       const lockedStatus = await server.executeCommand('sudo passwd -S testuser');
       expect(lockedStatus).toContain('L');

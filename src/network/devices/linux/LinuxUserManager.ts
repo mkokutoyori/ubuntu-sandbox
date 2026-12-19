@@ -173,7 +173,7 @@ export class LinuxUserManager {
       const [username, , uid, gid, gecos, home, shell] = line.split(':');
       if (username === undefined || username === '' || username === 'root') continue;
       this.addUser(new LinuxUserAccount({
-        username, uid: Number(uid), gid: Number(gid), gecos, home, shell, password: '*', locked: true, systemAccount: true,
+        username, uid: Number(uid), gid: Number(gid), gecos, home, shell, password: '*', locked: false, systemAccount: true,
       }));
     }
     for (const line of BASE_GROUP_MASTER.split('\n')) {
@@ -949,8 +949,8 @@ export class LinuxUserManager {
   passwdStatus(username: string): string {
     const user = this.users.get(username);
     if (!user) return `passwd: user '${username}' does not exist`;
-    const noPassword = user.password === '' || user.password === '!' || user.password === '!!';
-    const status = user.locked ? 'L' : (noPassword ? 'NP' : 'P');
+    const secret = user.shadowSecret;
+    const status = secret.startsWith('*') || secret.startsWith('!') ? 'L' : secret === '' ? 'NP' : 'P';
     const lastChange = new Date(user.lastChange * 86400000).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' });
     return `${username} ${status} ${lastChange} ${user.minDays} ${user.maxDays} ${user.warnDays} ${user.inactiveDays}`;
   }
