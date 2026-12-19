@@ -5,6 +5,7 @@ import { administrator, ios, linux, powershell } from './builders';
 const { router: r, offices: o, servers: s } = BRULERIE;
 const dotted = (address: string): string => address.replace(/\./g, '\\.');
 const SYSLOG_STAMP = '\\w{3} [ \\d]\\d \\d\\d:\\d\\d:\\d\\d';
+const RFC5424_STAMP = '\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{6}\\+00:00';
 const syslogLine = (rest: string): RegExp => new RegExp(`^${SYSLOG_STAMP} srv-web ${rest}$`, 'm');
 const IOS_STAMP = '\\*\\w{3} [ \\d]\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3}';
 const iosLine = (rest: string): RegExp => new RegExp(`^${IOS_STAMP}: ${rest.replace(/[.()]/g, '\\$&')}$`, 'm');
@@ -148,5 +149,27 @@ export const PART_ONE_STEPS: readonly TutorialStep[] = [
   administrator('ch05-wevtutil', 'SRV-FICHIERS', 'wevtutil qe Application /c:1 /rd:true /f:text', [
     /^Event\[0\]:$/m, /^ {2}Log Name: Application$/m, /^ {2}Source: Brulerie$/m, /^ {2}Event ID: 100$/m, /^ {2}Level: Warning$/m,
     /^ {2}Keyword: Classic$/m, /^Four numero 2 en surchauffe$/m,
+  ]),
+
+  linux('ch06-stderr', 'SRV-WEB', 'logger -s -t brulerie "Torrefaction du lot 43 terminee"\ntail -n 1 /var/log/syslog', [
+    new RegExp(`^<13>${SYSLOG_STAMP} brulerie: Torrefaction du lot 43 terminee$`, 'm'), syslogLine('brulerie: Torrefaction du lot 43 terminee'),
+  ]),
+  linux('ch06-pri', 'SRV-WEB', 'logger -s -p local0.warning -t brulerie "Badge refuse a la porte de l\'atelier"', [
+    new RegExp(`^<132>${SYSLOG_STAMP} brulerie: Badge refuse a la porte de l'atelier$`, 'm'),
+  ]),
+  linux('ch06-extremes', 'SRV-WEB', 'logger --no-act -s -p local7.debug -t brulerie "Essai"\nlogger --no-act -s -p kern.emerg -t brulerie "Essai"', [
+    new RegExp(`^<191>${SYSLOG_STAMP} brulerie: Essai$`, 'm'), new RegExp(`^<8>${SYSLOG_STAMP} brulerie: Essai$`, 'm'),
+  ]),
+  linux('ch06-rfc3164', 'SRV-WEB', 'logger --no-act -s --rfc3164 --id=4242 -p local0.err -t brulerie "Four numero 2 en surchauffe"', [
+    new RegExp(`^<131>${SYSLOG_STAMP} srv-web brulerie\\[4242\\]: Four numero 2 en surchauffe$`, 'm'),
+  ], { capture: { BSDSTAMP: new RegExp(`^<131>(${SYSLOG_STAMP}) srv-web`, 'm') } }),
+  linux('ch06-rfc5424', 'SRV-WEB', 'logger --no-act -s --rfc5424 --msgid BADGE -p local0.warning -t brulerie "Badge refuse a la porte de l\'atelier"', [
+    new RegExp(`^<132>1 ${RFC5424_STAMP} srv-web brulerie - BADGE \\[timeQuality tzKnown="1" isSynced="0"\\] Badge refuse a la porte de l'atelier$`, 'm'),
+  ], { capture: { ISOSTAMP: new RegExp(`^<132>1 (${RFC5424_STAMP}) srv-web`, 'm') } }),
+  linux('ch06-sd', 'SRV-WEB', 'logger --no-act -s --rfc5424 --sd-id brulerie@32473 --sd-param \'lot="43"\' --sd-param \'four="2"\' -t brulerie "Lot pret pour l\'emballage"', [
+    new RegExp(`^<13>1 ${RFC5424_STAMP} srv-web brulerie - - \\[timeQuality tzKnown="1" isSynced="0"\\]\\[brulerie@32473 lot="43" four="2"\\] Lot pret pour l'emballage$`, 'm'),
+  ]),
+  linux('ch06-nil', 'SRV-WEB', 'logger --no-act -s --rfc5424=notq -t brulerie "Lot pret pour l\'emballage"', [
+    new RegExp(`^<13>1 ${RFC5424_STAMP} srv-web brulerie - - - Lot pret pour l'emballage$`, 'm'),
   ]),
 ];
