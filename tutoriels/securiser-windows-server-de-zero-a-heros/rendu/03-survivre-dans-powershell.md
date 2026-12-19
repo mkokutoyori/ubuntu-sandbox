@@ -33,12 +33,12 @@ PS C:\> Get-ChildItem
 
 Mode         LastWriteTime Length Name
 ----         ------------- ------ ----
-d----- 12/19/2026 11:00 AM        Compta
-d----- 12/19/2026 11:00 AM        Program Files
-d----- 12/19/2026 11:00 AM        Program Files (x86)
-d----- 12/19/2026 11:00 AM        ProgramData
-d----- 12/19/2026 11:00 AM        Users
-d----- 12/19/2026 11:00 AM        Windows
+d----- 12/19/2026 11:57 AM        Compta
+d----- 12/19/2026 11:57 AM        Program Files
+d----- 12/19/2026 11:57 AM        Program Files (x86)
+d----- 12/19/2026 11:57 AM        ProgramData
+d----- 12/19/2026 11:57 AM        Users
+d----- 12/19/2026 11:57 AM        Windows
 ```
 
 On reconnaît nos dossiers : `Compta` (celui du cabinet), `Windows` (le système), `Program Files` (les logiciels), `Users` (les comptes). Le `d` de la colonne `Mode` signifie *directory*, un dossier ; un `a` indiquerait un fichier prêt à être archivé.

@@ -56,9 +56,9 @@ describe('Windows scp.exe — OpenSSH for Windows', () => {
   it('copies a local file to a local path without any ssh', async () => {
     const { win } = await buildLab();
     win.getFileSystem().createFile('C:\\a.txt', 'local-copy');
-    const out = await win.executeCommand('scp C:\\a.txt C:\\b.txt');
+    const out = await win.executeCommand('scp C:\\a.txt C:\\Users\\User\\b.txt');
     expect(out).not.toMatch(/ssh:|connect to host/);
-    expect(win.getFileSystem().readFile('C:\\b.txt').content).toBe('local-copy');
+    expect(win.getFileSystem().readFile('C:\\Users\\User\\b.txt').content).toBe('local-copy');
   });
 
   it('reports a missing local source the way scp does', async () => {

@@ -4352,7 +4352,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   private batchInterpreter(): BatchInterpreter {
     if (this.batch === null) {
       this.batch = new BatchInterpreter(createWindowsBatchHost({
-        fileSystem: () => this.fs,
+        fileSystem: () => guardedFileSystem(this.fs, principalOf(this.userMgr, this.userMgr.currentUser)),
         currentDirectory: () => this.cwd,
         enterDirectory: target => enterDirectory(this.buildFileContext(), target),
         directoryStack: () => this.directoryStack(),

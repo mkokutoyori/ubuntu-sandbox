@@ -13,6 +13,7 @@
     "rendu/03-survivre-dans-powershell.md",
     "rendu/04-tp-le-premier-etat-des-lieux.md",
     "rendu/05-utilisateurs-et-groupes.md",
-    "rendu/06-les-mots-de-passe.md"
+    "rendu/06-les-mots-de-passe.md",
+    "rendu/07-les-droits-ntfs.md"
   ]
 }

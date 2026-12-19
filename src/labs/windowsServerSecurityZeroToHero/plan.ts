@@ -28,4 +28,5 @@ export const HARDENED_PASSWORDS = {
   technician: 'Cle-du-placard-a-balais-42',
   marie: 'Trois-cafes-sans-sucre!',
   paul: 'Le-chat-de-Marie-dort!',
+  julien: 'Des-velos-pour-tous-2024',
 } as const;

@@ -35,11 +35,66 @@ export type WinFileType = 'file' | 'directory';
 /** Access Control Entry — one permission rule in a DACL */
 export type AceInheritFlag = 'OI' | 'CI' | 'IO' | 'NP';
 
+export function isAceInheritFlag(flag: string): flag is AceInheritFlag {
+  return flag === 'OI' || flag === 'CI' || flag === 'IO' || flag === 'NP';
+}
+
 export interface WinACE {
   principal: string;    // e.g. "BUILTIN\\Administrators", "User", "Guest"
   type: 'allow' | 'deny';
   permissions: string[];  // e.g. ['FullControl'], ['Read', 'Write']
   inherit?: readonly AceInheritFlag[];
+  inherited?: boolean;
+  generic?: boolean;
+}
+
+export type FsAccessRight = 'read' | 'write' | 'create-folder';
+
+const ROOT_ACL: readonly WinACE[] = [
+  { principal: 'BUILTIN\\Administrators', type: 'allow', permissions: ['FullControl'], inherit: ['OI', 'CI'] },
+  { principal: 'NT AUTHORITY\\SYSTEM', type: 'allow', permissions: ['FullControl'], inherit: ['OI', 'CI'] },
+  { principal: 'BUILTIN\\Users', type: 'allow', permissions: ['ReadAndExecute', 'Read', 'Execute'], inherit: ['OI', 'CI'] },
+  { principal: 'NT AUTHORITY\\Authenticated Users', type: 'allow', permissions: ['Modify', 'Read', 'Write', 'Execute', 'Delete'], inherit: ['OI', 'CI', 'IO'], generic: true },
+  { principal: 'NT AUTHORITY\\Authenticated Users', type: 'allow', permissions: ['AppendData'] },
+];
+
+function inheritedBy(parentAcl: readonly WinACE[], isDirectory: boolean): WinACE[] {
+  const children: WinACE[] = [];
+  for (const ace of parentAcl) {
+    const flags = ace.inherit ?? [];
+    const objectInherit = flags.includes('OI');
+    const containerInherit = flags.includes('CI');
+    const noPropagate = flags.includes('NP');
+    const base = { principal: ace.principal, type: ace.type, permissions: [...ace.permissions], inherited: true };
+    if (!isDirectory) {
+      if (objectInherit) children.push(base);
+      continue;
+    }
+    if (containerInherit) {
+      if (noPropagate) children.push(base);
+      else if (ace.generic) {
+        children.push(base);
+        children.push({ ...base, inherit: [...flags.filter((flag) => flag !== 'IO'), 'IO'], generic: true });
+      } else children.push({ ...base, inherit: flags.filter((flag) => flag !== 'IO') });
+    } else if (objectInherit && !noPropagate) {
+      children.push({ ...base, inherit: ['OI', 'IO'], ...(ace.generic ? { generic: true } : {}) });
+    }
+  }
+  return children;
+}
+
+function canonicalOrder(acl: readonly WinACE[]): WinACE[] {
+  const rank = (ace: WinACE): number => (ace.inherited ? 2 : 0) + (ace.type === 'deny' ? 0 : 1);
+  return acl.map((ace, index) => ({ ace, index })).sort((x, y) => rank(x.ace) - rank(y.ace) || x.index - y.index).map(({ ace }) => ace);
+}
+
+function grantsRight(permissions: readonly string[], right: FsAccessRight): boolean {
+  return permissions.some((permission) => {
+    const word = permission.toLowerCase();
+    if (word === 'fullcontrol' || word === 'modify') return true;
+    if (right === 'read') return word === 'read' || word === 'readandexecute';
+    return word === 'write' || (right === 'create-folder' && word === 'appenddata');
+  });
 }
 
 /**
@@ -1272,21 +1327,58 @@ export class WindowsFileSystem {
 
   seedProfileAcl(name: string): void {
     const home = `C:\\Users\\${name}`;
-    this.addACE(home, { principal: 'NT AUTHORITY\\SYSTEM', type: 'allow', permissions: ['FullControl'] });
-    this.addACE(home, { principal: 'BUILTIN\\Administrators', type: 'allow', permissions: ['FullControl'] });
-    this.addACE(home, { principal: name, type: 'allow', permissions: ['FullControl'] });
+    const container = ['OI', 'CI'] as const;
+    this.addACE(home, { principal: 'NT AUTHORITY\\SYSTEM', type: 'allow', permissions: ['FullControl'], inherit: container });
+    this.addACE(home, { principal: 'BUILTIN\\Administrators', type: 'allow', permissions: ['FullControl'], inherit: container });
+    this.addACE(home, { principal: name, type: 'allow', permissions: ['FullControl'], inherit: container });
+    const entry = this.resolve(home);
+    if (entry) entry.aclProtected = true;
   }
 
   private seedDefaultAcls(): void {
+    for (const root of ['C:\\', 'D:\\']) {
+      const entry = this.resolve(root);
+      if (entry) entry.acl = ROOT_ACL.map((ace) => ({ ...ace, permissions: [...ace.permissions] }));
+    }
     for (const name of ['User', 'alice', 'bob', 'carl', 'dave', 'Administrator']) this.seedProfileAcl(name);
-    this.addACE('C:\\Users\\Public', { principal: 'Everyone', type: 'allow', permissions: ['Modify'] });
+    const container = ['OI', 'CI'] as const;
+    this.addACE('C:\\Users\\Public', { principal: 'Everyone', type: 'allow', permissions: ['Modify'], inherit: container });
     const readable = ['C:\\Windows', 'C:\\Program Files', 'C:\\Program Files (x86)'];
     for (const path of readable) {
-      this.addACE(path, { principal: 'NT AUTHORITY\\SYSTEM', type: 'allow', permissions: ['FullControl'] });
-      this.addACE(path, { principal: 'BUILTIN\\Administrators', type: 'allow', permissions: ['FullControl'] });
-      this.addACE(path, { principal: 'BUILTIN\\Users', type: 'allow', permissions: ['ReadAndExecute', 'Read'] });
+      this.addACE(path, { principal: 'NT AUTHORITY\\SYSTEM', type: 'allow', permissions: ['FullControl'], inherit: container });
+      this.addACE(path, { principal: 'BUILTIN\\Administrators', type: 'allow', permissions: ['FullControl'], inherit: container });
+      this.addACE(path, { principal: 'BUILTIN\\Users', type: 'allow', permissions: ['ReadAndExecute', 'Read', 'Execute'], inherit: container });
+      const entry = this.resolve(path);
+      if (entry) entry.aclProtected = true;
     }
-    this.addACE('C:\\Windows\\Temp', { principal: 'BUILTIN\\Users', type: 'allow', permissions: ['Modify'] });
+    this.addACE('C:\\Windows\\Temp', { principal: 'BUILTIN\\Users', type: 'allow', permissions: ['Modify'], inherit: container });
+  }
+
+  aclOf(absPath: string): WinACE[] {
+    const entry = this.resolve(absPath);
+    if (!entry) return [];
+    const explicit = entry.acl.map((ace) => ({ ...ace, permissions: [...ace.permissions] }));
+    if (this.isRemote(absPath) || entry.aclProtected) return canonicalOrder(explicit);
+    const parent = this.aclParentOf(absPath);
+    if (parent === null) return canonicalOrder(explicit);
+    return canonicalOrder([...explicit, ...inheritedBy(this.aclOf(parent), entry.type === 'directory')]);
+  }
+
+  private aclParentOf(absPath: string): string | null {
+    const cut = absPath.lastIndexOf('\\');
+    const parent = cut <= 2 ? absPath.substring(0, 3) : absPath.substring(0, cut);
+    return parent === absPath ? null : parent;
+  }
+
+  accessAllowed(absPath: string, identities: ReadonlySet<string>, right: FsAccessRight): boolean {
+    if (this.isRemote(absPath)) return true;
+    const entry = this.resolve(absPath);
+    if (!entry) return false;
+    const acl = this.aclOf(absPath).filter((ace) => !(ace.inherit ?? []).includes('IO'));
+    if (acl.length === 0) return entry.aclProtected !== true;
+    const applies = (ace: WinACE): boolean => identities.has(accountNameOf(ace.principal));
+    if (acl.some((ace) => ace.type === 'deny' && applies(ace) && grantsRight(ace.permissions, right))) return false;
+    return acl.some((ace) => ace.type === 'allow' && applies(ace) && grantsRight(ace.permissions, right));
   }
 
   getACL(absPath: string): WinACE[] {
@@ -1385,70 +1477,18 @@ export class WindowsFileSystem {
     return entry.acl.length !== before;
   }
 
-  /**
-   * NTFS access check for `principal` (plus its group memberships),
-   * composed by the SMB layer with the share-level permission (real
-   * Windows takes the most-restrictive of the two). No other command
-   * in this simulator enforces `acl` today — an entry with an empty
-   * ACL is treated as fully open (matching that established, unenforced
-   * baseline) so this only becomes restrictive once ACEs are actually
-   * set, e.g. via `icacls` or a share created with explicit permissions.
-   * Deny entries win over allow entries, as in real NTFS.
-   */
   checkAccess(absPath: string, principal: string, groups: string[], need: 'read' | 'write'): boolean {
-    if (this.isRemote(absPath)) return true;
-    const entry = this.resolve(absPath);
-    if (!entry) return false;
-    const acl = this.effectiveAcl(absPath);
-    if (acl.length === 0) return true;
-    const principals = new Set([principal, 'everyone', ...groups].map(accountNameOf));
-    const matches = (ace: WinACE) => principals.has(accountNameOf(ace.principal));
-    const grants = (perms: string[]) => perms.some((p) => {
-      const lp = p.toLowerCase();
-      if (lp === 'fullcontrol' || lp === 'modify') return true;
-      return need === 'read'
-        ? (lp === 'read' || lp === 'readandexecute')
-        : lp === 'write';
-    });
-    if (acl.some(a => a.type === 'deny' && matches(a) && grants(a.permissions))) return false;
-    return acl.some(a => a.type === 'allow' && matches(a) && grants(a.permissions));
+    return this.accessAllowed(absPath, new Set([principal, 'everyone', ...groups].map(accountNameOf)), need);
   }
 
-  /**
-   * The ACEs that decide access to `absPath`: its own (those marked inherit-only apply to descendants alone), plus the ones its ancestors pass
-   * down — `(OI)` to files, `(CI)` to folders, `(NP)` for the direct child only — until a protected object (`/inheritance:r`) stops the walk.
-   */
-  private effectiveAcl(absPath: string): WinACE[] {
-    const entry = this.resolve(absPath);
-    if (!entry) return [];
-    const isDirectory = entry.type === 'directory';
-    const effective = entry.acl.filter((ace) => !(ace.inherit ?? []).includes('IO'));
-    if (entry.aclProtected) return effective;
-    let current = absPath;
-    let distance = 0;
-    for (;;) {
-      const cut = current.lastIndexOf('\\');
-      const parentPath = cut <= 2 ? current.substring(0, 3) : current.substring(0, cut);
-      if (parentPath === current) break;
-      current = parentPath;
-      distance += 1;
-      const ancestor = this.resolve(current);
-      if (!ancestor) break;
-      for (const ace of ancestor.acl) {
-        const flags = ace.inherit ?? [];
-        if (!flags.includes(isDirectory ? 'CI' : 'OI')) continue;
-        if (flags.includes('NP') && distance > 1) continue;
-        effective.push(ace);
-      }
-      if (ancestor.aclProtected) break;
-    }
-    return effective;
-  }
 
-  setAclProtection(absPath: string, protectedAcl: boolean): boolean {
+  setAclProtection(absPath: string, protectedAcl: boolean, copyInherited = false): boolean {
     if (this.isRemote(absPath)) return false;
     const entry = this.resolve(absPath);
     if (!entry) return false;
+    if (protectedAcl && copyInherited && !entry.aclProtected) {
+      entry.acl = this.aclOf(absPath).map((ace) => ({ principal: ace.principal, type: ace.type, permissions: ace.permissions, ...(ace.inherit && ace.inherit.length > 0 ? { inherit: ace.inherit } : {}), ...(ace.generic ? { generic: true } : {}) }));
+    }
     entry.aclProtected = protectedAcl;
     return true;
   }

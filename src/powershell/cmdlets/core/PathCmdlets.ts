@@ -4,6 +4,7 @@
  * Test-Path delegates to the filesystem provider (or testPathHook via runtime).
  */
 
+import { rightsToken } from '@/network/devices/windows/WinIcacls';
 import type { ICmdlet } from '../ICmdlet';
 import type { CmdletContext } from '../CmdletContext';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
@@ -1803,6 +1804,40 @@ function isTruthyPSValue(v: PSValue): boolean {
   return Boolean(v);
 }
 
+function fileSystemRightsText(permissions: readonly string[], generic: boolean): string {
+  const token = rightsToken(permissions);
+  if (generic && token === 'M') return '-536805376';
+  return FILE_SYSTEM_RIGHTS_TEXT[token] ?? permissions.join(', ');
+}
+
+const FILE_SYSTEM_RIGHTS_TEXT: Readonly<Record<string, string>> = {
+  F: 'FullControl', M: 'Modify, Synchronize', RX: 'ReadAndExecute, Synchronize', R: 'Read, Synchronize',
+  W: 'Write, Synchronize', 'R,W': 'Write, Read, Synchronize', D: 'Delete', AD: 'AppendData',
+};
+
+function fileSystemRightsOf(text: string): string[] {
+  if (text.trim() === '-536805376') return ['Modify', 'Read', 'Write', 'Execute', 'Delete'];
+  return text.split(',').map(part => part.trim()).filter(part => part !== '' && part.toLowerCase() !== 'synchronize');
+}
+
+function inheritanceFlagsText(inherit: readonly string[]): string {
+  const flags = [...(inherit.includes('CI') ? ['ContainerInherit'] : []), ...(inherit.includes('OI') ? ['ObjectInherit'] : [])];
+  return flags.length === 0 ? 'None' : flags.join(', ');
+}
+
+function propagationFlagsText(inherit: readonly string[]): string {
+  const flags = [...(inherit.includes('NP') ? ['NoPropagateInherit'] : []), ...(inherit.includes('IO') ? ['InheritOnly'] : [])];
+  return flags.length === 0 ? 'None' : flags.join(', ');
+}
+
+function inheritFlagsOf(inheritance: string, propagation: string): string[] {
+  const has = (text: string, word: string): boolean => text.toLowerCase().includes(word.toLowerCase());
+  return [
+    ...(has(inheritance, 'ObjectInherit') ? ['OI'] : []), ...(has(inheritance, 'ContainerInherit') ? ['CI'] : []),
+    ...(has(propagation, 'InheritOnly') ? ['IO'] : []), ...(has(propagation, 'NoPropagateInherit') ? ['NP'] : []),
+  ];
+}
+
 export class GetAclCmdlet implements ICmdlet {
   readonly name = 'get-acl';
   readonly parameters = ['Path', 'LiteralPath', 'InputObject', 'Audit', 'Filter', 'Include', 'Exclude'] as const;
@@ -1846,10 +1881,12 @@ export class GetAclCmdlet implements ICmdlet {
       return null;
     }
     const accessArr: PSValue[] = acl.acl.map(a => ({
-      FileSystemRights:  a.permissions.join(', '),
+      FileSystemRights:  fileSystemRightsText(a.permissions, a.generic === true),
       AccessControlType: a.type === 'allow' ? 'Allow' : 'Deny',
       IdentityReference: a.principal,
-      IsInherited:       false,
+      IsInherited:       a.inherited === true,
+      InheritanceFlags:  inheritanceFlagsText(a.inherit ?? []),
+      PropagationFlags:  propagationFlagsText(a.inherit ?? []),
     } as unknown as PSValue));
     // La SACL — la liste d'audit — est rendue même sans `-Audit` : sur
     // un vrai Windows le commutateur commande la *lecture* du
@@ -1876,8 +1913,17 @@ export class GetAclCmdlet implements ICmdlet {
         if (idx >= 0) auditArr.splice(idx, 1);
         return null;
       }) as unknown as PSValue,
-      AreAccessRulesProtected: false,
+      AreAccessRulesProtected: acl.protected === true,
       AddAccessRule: ((rule: PSValue) => { accessArr.push(rule); return null; }) as unknown as PSValue,
+      RemoveAccessRule: ((rule: PSValue) => {
+        const identity = psValueToString((rule as unknown as Record<string, PSValue>)['IdentityReference'] ?? '').toLowerCase();
+        const before = accessArr.length;
+        for (let i = accessArr.length - 1; i >= 0; i--) {
+          const existing = accessArr[i] as unknown as Record<string, PSValue>;
+          if (existing['IsInherited'] !== true && psValueToString(existing['IdentityReference'] ?? '').toLowerCase().endsWith(identity)) accessArr.splice(i, 1);
+        }
+        return accessArr.length !== before;
+      }) as unknown as PSValue,
       // Real .NET FileSystemSecurity.SetAccessRule replaces any existing
       // rule(s) for the same identity + access type instead of appending
       // a duplicate, unlike AddAccessRule.
@@ -1893,8 +1939,16 @@ export class GetAclCmdlet implements ICmdlet {
         if (idx >= 0) accessArr[idx] = rule; else accessArr.push(rule);
         return null;
       }) as unknown as PSValue,
-      SetAccessRuleProtection: ((isProtected: PSValue) => {
+      SetAccessRuleProtection: ((isProtected: PSValue, preserveInheritance: PSValue) => {
         result['AreAccessRulesProtected'] = isTruthyPSValue(isProtected);
+        if (isTruthyPSValue(isProtected)) {
+          for (let i = accessArr.length - 1; i >= 0; i--) {
+            const rule = accessArr[i] as unknown as Record<string, PSValue>;
+            if (rule['IsInherited'] !== true) continue;
+            if (isTruthyPSValue(preserveInheritance ?? false)) accessArr[i] = { ...rule, IsInherited: false } as unknown as PSValue;
+            else accessArr.splice(i, 1);
+          }
+        }
         return null;
       }) as unknown as PSValue,
     };
@@ -1953,15 +2007,17 @@ export class SetAclCmdlet implements ICmdlet {
       fs.setAclProtected(path, isTruthyPSValue(rec['AreAccessRulesProtected']));
     }
     const access = rec['Access'];
-    const accessArr = Array.isArray(access) ? access : [];
-    for (const a of accessArr) {
-      const rule = a as unknown as Record<string, PSValue>;
-      const principal = psValueToString(rule['IdentityReference'] ?? '');
-      if (!principal) continue;
-      const rightsRaw = psValueToString(rule['FileSystemRights'] ?? '');
-      const permissions = rightsRaw.split(',').map(s => s.trim()).filter(Boolean);
-      const type = psValueToString(rule['AccessControlType'] ?? 'Allow') === 'Deny' ? 'deny' as const : 'allow' as const;
-      fs.addAce(path, { principal, type, permissions });
+    if (Array.isArray(access)) {
+      const explicit = access.map(a => a as unknown as Record<string, PSValue>)
+        .filter(rule => rule['IsInherited'] !== true && psValueToString(rule['IdentityReference'] ?? '') !== '')
+        .map(rule => ({
+          principal: psValueToString(rule['IdentityReference'] ?? ''),
+          type: psValueToString(rule['AccessControlType'] ?? 'Allow') === 'Deny' ? 'deny' as const : 'allow' as const,
+          permissions: fileSystemRightsOf(psValueToString(rule['FileSystemRights'] ?? '')),
+          inherit: inheritFlagsOf(psValueToString(rule['InheritanceFlags'] ?? 'None'), psValueToString(rule['PropagationFlags'] ?? 'None')),
+        }));
+      if (fs.replaceAcl) fs.replaceAcl(path, explicit);
+      else for (const ace of explicit) fs.addAce(path, ace);
     }
     // La SACL est remplacée en bloc, pas fusionnée : `Set-Acl` applique
     // un descripteur, il ne l'ajoute pas au précédent.

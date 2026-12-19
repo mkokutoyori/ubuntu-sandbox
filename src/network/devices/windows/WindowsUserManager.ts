@@ -104,6 +104,15 @@ export const WELL_KNOWN_GROUP_SIDS: Readonly<Record<string, string>> = {
   'Event Log Readers': 'S-1-5-32-573',
 };
 
+const WELL_KNOWN_PRINCIPAL_NAMES: Readonly<Record<string, string>> = {
+  'everyone': 'Everyone',
+  'creator owner': 'CREATOR OWNER',
+  'system': 'NT AUTHORITY\\SYSTEM',
+  'authenticated users': 'NT AUTHORITY\\Authenticated Users',
+  'network': 'NT AUTHORITY\\NETWORK',
+  'interactive': 'NT AUTHORITY\\INTERACTIVE',
+};
+
 /** Standard user privileges by group membership */
 const ADMIN_PRIVILEGES: Array<[string, string, string]> = [
   ['SeIncreaseQuotaPrivilege', 'Adjust memory quotas for a process', 'Disabled'],
@@ -393,6 +402,22 @@ export class WindowsUserManager {
 
   getAllGroups(): WindowsGroup[] {
     return [...this.groups.values()];
+  }
+
+  qualifiedAccountName(principal: string): string | null {
+    const cut = principal.indexOf('\\');
+    const authority = cut < 0 ? '' : principal.slice(0, cut).toUpperCase();
+    const bare = cut < 0 ? principal : principal.slice(cut + 1);
+    const machine = (this.machine?.hostname() ?? '').toUpperCase();
+    if (cut >= 0 && !['BUILTIN', 'NT AUTHORITY', machine].includes(authority)) return principal;
+    const lower = bare.toLowerCase();
+    const wellKnown = WELL_KNOWN_PRINCIPAL_NAMES[lower];
+    if (wellKnown !== undefined) return wellKnown;
+    const group = this.groups.get(lower);
+    if (group?.builtIn) return `BUILTIN\\${group.name}`;
+    const account = this.users.get(lower) ?? group;
+    if (account === undefined) return null;
+    return machine === '' ? account.name : `${machine}\\${account.name}`;
   }
 
   getGroupsForUser(username: string): WindowsGroup[] {

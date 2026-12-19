@@ -1,6 +1,6 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
 import { ARPEGE, HARDENED_PASSWORDS } from '../plan';
-import { attacker, dotted, server } from './builders';
+import { attacker, dotted, linux, server } from './builders';
 
 const { servers: s, internet: i } = ARPEGE;
 const MACHINE_SID = 'S-1-5-21-3623811015-3361044348-30300820';
@@ -58,4 +58,36 @@ Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625} -MaxEvents 1 | Forma
     /^Account active\s+Locked$/m, /^Id\s+: 4740$/m, /^Message : A user account was locked out\.$/m, new RegExp(`Source Network Address:\\s+${dotted(i.attacker)}`),
   ]),
   server('ch06-deverrouille', 'net user marie | Select-String "Account active"', [/^Account active\s+Yes$/m], { advanceMs: 16 * 60_000 }),
+];
+
+const PROTECT_COMPTA = 'icacls C:\\Compta /inheritance:r /grant "Administrators:(OI)(CI)F" "SYSTEM:(OI)(CI)F" "Comptables:(OI)(CI)M"';
+const fetchCompta = (account: string, password: string): string =>
+  `smbclient //${s.windows}/Compta -U '${account}%${password}' -c 'get clients.csv /tmp/clients.csv'`;
+
+export const PART_TWO_CHAPTER_SEVEN: readonly TutorialStep[] = [
+  server('ch07-julien', `New-LocalUser -Name julien -FullName "Julien Mercier" -Description "Commercial" -Password ${secure(HARDENED_PASSWORDS.julien)}\nnet user julien | Select-String "Local Group"`, [
+    /^julien\s+True\s+Commercial\s*$/m, /^Local Group Memberships\s+\*Users$/m,
+  ]),
+  server('ch07-racine', 'icacls C:\\', [
+    /^C:\\ BUILTIN\\Administrators:\(OI\)\(CI\)\(F\)$/m, /^\s+BUILTIN\\Users:\(OI\)\(CI\)\(RX\)$/m,
+    /^\s+NT AUTHORITY\\Authenticated Users:\(OI\)\(CI\)\(IO\)\(M\)$/m, /^\s+NT AUTHORITY\\Authenticated Users:\(AD\)$/m,
+  ]),
+  server('ch07-compta', 'icacls C:\\Compta', [
+    /^C:\\Compta BUILTIN\\Administrators:\(I\)\(OI\)\(CI\)\(F\)$/m, /^\s+NT AUTHORITY\\Authenticated Users:\(I\)\(M\)$/m,
+    /^\s+NT AUTHORITY\\Authenticated Users:\(I\)\(OI\)\(CI\)\(IO\)\(M\)$/m,
+  ]),
+  server('ch07-fichier', 'icacls C:\\Compta\\clients.csv', [/^C:\\Compta\\clients\.csv BUILTIN\\Administrators:\(I\)\(F\)$/m, /^\s+BUILTIN\\Users:\(I\)\(RX\)$/m]),
+  linux('ch07-julien-lit', 'SRV-SAUVEGARDE', `${fetchCompta('julien', HARDENED_PASSWORDS.julien)}\ncat /tmp/clients.csv`, [/^getting file \\clients\.csv/m, /^2;Garage Moteur;8790\.00$/m]),
+  server('ch07-get-acl', '(Get-Acl C:\\Compta).Access | Format-Table IdentityReference,FileSystemRights,AccessControlType,IsInherited', [
+    /^BUILTIN\\Users\s+ReadAndExecute, Synchronize\s+Allow\s+True\s*$/m, /^NT AUTHORITY\\Authenticated Users\s+-536805376\s+Allow\s+True\s*$/m,
+  ]),
+  server('ch07-proteger', PROTECT_COMPTA, [/^processed file: C:\\Compta$/m, /^Successfully processed 1 files; Failed processing 0 files$/m]),
+  server('ch07-verifier', 'icacls C:\\Compta\nicacls C:\\Compta\\clients.csv', [
+    /^C:\\Compta BUILTIN\\Administrators:\(OI\)\(CI\)\(F\)$/m, /^\s+SRV-ARPEGE\\Comptables:\(OI\)\(CI\)\(M\)$/m, /^\s+SRV-ARPEGE\\Comptables:\(I\)\(M\)$/m,
+  ], { forbids: [/Users:/] }),
+  linux('ch07-julien-refuse', 'SRV-SAUVEGARDE', `rm -f /tmp/clients.csv\n${fetchCompta('julien', HARDENED_PASSWORDS.julien)}`, [/NT_STATUS_ACCESS_DENIED/]),
+  linux('ch07-marie-lit', 'SRV-SAUVEGARDE', fetchCompta('marie', HARDENED_PASSWORDS.marie), [/^getting file \\clients\.csv/m]),
+  server('ch07-nouveau-fichier', 'Set-Content C:\\Compta\\factures-2024.csv "id;montant"\nicacls C:\\Compta\\factures-2024.csv', [
+    /^C:\\Compta\\factures-2024\.csv BUILTIN\\Administrators:\(I\)\(F\)$/m, /^\s+SRV-ARPEGE\\Comptables:\(I\)\(M\)$/m,
+  ], { forbids: [/Users:/] }),
 ];

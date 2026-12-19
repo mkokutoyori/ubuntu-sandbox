@@ -6573,7 +6573,8 @@ n'a jamais été posé ; Windows laisse la colonne vide. Raison du report : le c
 `net user` et les fournisseurs AD ; le rendre nullable touche tous ces lecteurs.
 
 ### [windows] surfaces relevées en rédigeant la partie 1, pas encore fermées
-Constat, sur SRV-ARPEGE : `Get-Acl C:\Compta` rend `Access : {}` ;
+Constat, sur SRV-ARPEGE : `Get-Acl C:\Compta | Format-List` rend `Access` comme une liste de
+tables de hachage, où Windows imprime `AccessToString` (une règle par ligne) et ajoute `Sddl` ;
 `Get-NetFirewallRule -DisplayGroup …` est refusé et le magasin ne porte que six règles ;
 `Get-Member` annonce `System.Collections.Hashtable` pour un compte local ;
 `Get-HotFix`, `Get-MpComputerStatus`, `Get-WindowsOptionalFeature`, `Get-SmbConnection`

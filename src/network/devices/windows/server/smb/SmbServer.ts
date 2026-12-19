@@ -38,6 +38,8 @@ export interface SmbServerContext {
 
 interface TreeInfo { shareName: string }
 
+const NETWORK_LOGON_IMPLICIT_GROUPS = ['Authenticated Users', 'NETWORK', 'Users'] as const;
+
 interface OpenTree { share: SmbShare; user: string; groups: string[]; canWrite: boolean }
 
 interface Located { abs: string; parent: string; root: boolean }
@@ -105,8 +107,10 @@ export class SmbServerHandler {
       if (user !== null) this.ctx.userMgr.recordNetworkLogoff(user);
     });
 
-    const groupsFor = (username: string): string[] =>
-      domainGroups ?? this.ctx.userMgr.getGroupsForUser(username).map(g => g.name);
+    const groupsFor = (username: string): string[] => [
+      ...(domainGroups ?? this.ctx.userMgr.getGroupsForUser(username).map(g => g.name)),
+      ...NETWORK_LOGON_IMPLICIT_GROUPS,
+    ];
 
     const permissionFor = (shareName: string): SharePermission | null => {
       const share = this.ctx.shares.get(shareName);
