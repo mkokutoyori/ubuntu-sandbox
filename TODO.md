@@ -6689,16 +6689,40 @@ failed for the path '{1}'. {2}"). Not closed: the wrapping helper (`NewProviderI
 SessionState.cs) and the content writer's open path (`FileSystemContentReaderWriter`) are not yet
 read, and the three cases share one fix in the file system adapter.
 
-### [windows] SMB : ce que la négociation ne porte pas encore
-Constat : `New-SmbMapping -RequirePrivacy` / `-RequireIntegrity` restent refusés (le mappage ne
-transmet pas l'exigence au `dialSmbShare` : signature `ctx.dialSmbShare(ip, share, user, pw)` de
-`WinNetUse.establishMapping` et la reconnexion `redialMapping`) ; `RequireSecuritySignature` et
-`EnableSecuritySignature` sont stockés sans effet observable (smbXcli signe dès que le serveur
-l'exige, donc aucun refus côté samba, et la propriété `Signed` de `Get-SmbConnection` n'est pas
-dans l'exemple Microsoft) ; l'événement 1003 de `Microsoft-Windows-SmbServer/Operational` qu'un
-accès non chiffré refusé journalise n'existe pas (ni le canal, ni le texte du message, non
-sourcé) ; les largeurs fixes du fichier de format (colonnes de 30 de `Get-SmbShare` et
-`Get-SmbSession`) ne sont pas reproduites, les tables restent ajustées au contenu.
+### [windows] SMB: what is still not modelled once signing is negotiated
+
+Signing is negotiated (`RequireSecuritySignature` on the server, `-RequireIntegrity` on a mapping,
+`--client-protection` on smbclient), `-RequirePrivacy` encrypts a mapping, both survive a redial, and
+`Get-SmbConnection` reads `Signed`. What remains, each measured while closing that:
+- `EnableSecuritySignature` is stored and has no effect. That is right for SMB 2 and later (Microsoft
+  Learn, "Overview of SMB signing": the setting does nothing unless SMB1 is used), but an SMB1
+  session (`EnableSMB1Protocol $true`, dialect NT1) is not signed either way: SMB1 signing is not
+  modelled.
+- Samba's own `server signing` (smb.conf) is not read: an `smbd` never demands signing.
+- The Windows client has no `Get-SmbClientConfiguration` / `Set-SmbClientConfiguration`, so a client
+  cannot demand signing for every connection, only per mapping.
+- A persistent mapping's `-RequireIntegrity` / `-RequirePrivacy` are not written under
+  `HKCU\Network\<letter>`: they hold for the session's redials, not across a reboot.
+- Event 1003 of `Microsoft-Windows-SmbServer/Operational`, logged when an unencrypted access is
+  refused, does not exist (neither the channel nor the message text could be sourced).
+- Format-file layouts are not reproduced: `Get-SmbShare` and `Get-SmbSession` fit their columns to the
+  content where the format file fixes widths of 30, and `Get-SmbMapping` prints its four properties as
+  they are named (`LocalPath`, `RemotePath`, `UserName`) where the New-SmbMapping example shows three
+  labelled columns, `Status`, `Local Path`, `Remote Path`. The example comes from HTML, whose
+  whitespace cannot be trusted for widths; a captured transcript is needed.
+
+### [powershell] four more Boolean-parameter conversions beside `booleanArgument`
+
+Seen while sourcing the SMB Boolean parameters: `runtime/semantics/BooleanArgument.ts` now binds a
+Boolean parameter as PowerShell 7.6 does (`ArgumentTypeConverterAttribute.CheckBoolValue`: a Boolean or
+a number, anything else refused with the binder text), and SmbCmdlets uses it. Four other readings of
+the same rule remain, each more permissive, all taking the string `true`/`false` that the binder
+refuses: `cimCommon.asBoolean` (DnsClient, VPN), `ActiveDirectoryCmdlets.booleanArg`,
+`ExchangeCmdlets.parseBooleanValue` and the inline `bool` of `Set-DhcpServerv4DnsSetting`
+(`DhcpServerCmdlets`). They return `undefined` on a refusal, so the cmdlet silently ignores the
+parameter instead of failing. Not closed in the SMB change because each caller needs an error path
+and its subsystem's tests (some type `-Enabled true`); to close, let each delegate to
+`booleanArgument` and emit its message.
 
 ### [ssh] the interactive Windows `ssh` parses its command line apart from the client invocation
 

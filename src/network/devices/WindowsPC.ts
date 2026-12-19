@@ -215,7 +215,7 @@ import { cmdNetShare } from './windows/WinNetShare';
 import { SmbShareTable } from './windows/server/smb/SmbShareTable';
 import { SmbSessionTable } from './windows/server/smb/SmbSessionTable';
 import { SmbServerHandler } from './windows/server/smb/SmbServer';
-import { dialSmbShare, type SmbDialResult } from './windows/server/smb/SmbClient';
+import { dialSmbShare, type SmbDialResult, type SmbMappingRequirements } from './windows/server/smb/SmbClient';
 import { WinRmServerHandler } from './windows/server/winrm/WinRmServer';
 import { parseSubscriptionXml, type WecSubscription } from './windows/server/wec/WecSubscription';
 import { LdapServerHandler } from './windows/server/ad/ldap/LdapServer';
@@ -1984,8 +1984,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    * cables and a stopped `LanmanServer` on the far end all behave exactly
    * as they do for any other TCP client on this device.
    */
-  dialSmbShare(targetIp: string, shareName: string, username: string, password: string): SmbDialResult {
-    return dialSmbShare({ tcpStack: this.getTcpStack(), targetIp, shareName, username, password, workstation: this.hostname });
+  dialSmbShare(targetIp: string, shareName: string, username: string, password: string, requirements: SmbMappingRequirements = {}): SmbDialResult {
+    return dialSmbShare({ tcpStack: this.getTcpStack(), targetIp, shareName, username, password, workstation: this.hostname, ...requirements });
   }
 
   /** Build a WinRmServerHandler ready to be hooked onto a TcpConnection (one per accept). */
@@ -2930,12 +2930,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    * both land here, so the two interfaces show one table rather than each
    * keeping its own idea of which drives exist.
    */
-  mapNetworkDrive(local: string, remote: string, credential?: { username: string; password: string }):
+  mapNetworkDrive(local: string, remote: string, credential?: { username: string; password: string }, requirements?: SmbMappingRequirements):
     { ok: boolean; error?: string } {
     const identity = this.networkIdentity(credential?.username);
-    return establishMapping(this.buildNetContext(), this.netUseTable, {
+    const mapped = establishMapping(this.buildNetContext(), this.netUseTable, {
       local: local ? local.toUpperCase() : '', remote, username: identity.account, password: credential?.password ?? identity.secret,
+      ...(requirements === undefined ? {} : { requirements }),
     });
+    return mapped.ok ? mapped : { ok: false, error: plainNetworkError(mapped.error) };
   }
 
   private identityOnServer(server: string): { account: string; secret: string } {
@@ -2960,7 +2962,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return releaseMapping(this.buildNetContext(), this.netUseTable, target);
   }
 
-  listSmbConnections(): Array<{ server: string; share: string; userName: string; credential: string; dialect: string; encrypted: boolean; numOpens: number }> {
+  listSmbConnections(): Array<{ server: string; share: string; userName: string; credential: string; dialect: string; encrypted: boolean; signed: boolean; numOpens: number }> {
     const userName = this.domainSession ? `${this.domainSession.netbiosName}\\${this.domainSession.sam}` : `${this.hostname.toUpperCase()}\\${this.userMgr.currentUser}`;
     return [...this.netUseTable.values(), ...this.implicitShares.values()]
       .filter(entry => entry.connection !== undefined && entry.connection.isConnected())
@@ -2969,7 +2971,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         const connection = entry.connection!;
         return {
           server, share, userName, credential: entry.user,
-          dialect: windowsDialectRevision(connection.dialect), encrypted: connection.encrypted, numOpens: 1,
+          dialect: windowsDialectRevision(connection.dialect), encrypted: connection.encrypted, signed: connection.signed, numOpens: 1,
         };
       });
   }
@@ -3017,7 +3019,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const identity = mapped.secret !== undefined && mapped.user !== ''
       ? { account: mapped.user, secret: mapped.secret }
       : this.networkIdentity(mapped.user || undefined);
-    const dial = this.dialSmbShare(targetIp.toString(), parsed[2], identity.account, identity.secret);
+    const dial = this.dialSmbShare(targetIp.toString(), parsed[2], identity.account, identity.secret, mapped.requirements);
     if (!dial.ok || !dial.connection) return plainNetworkError(dial.error);
     mapped.connection = dial.connection;
     mapped.status = 'OK';
@@ -5276,8 +5278,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       smbShares: this.smbShares,
       netUseTable: this.netUseTable,
       smbSessions: this.smbSessions,
-      dialSmbShare: (targetIp: string, shareName: string, username: string, password: string) =>
-        this.dialSmbShare(targetIp, shareName, username, password),
+      dialSmbShare: (targetIp: string, shareName: string, username: string, password: string, requirements?: SmbMappingRequirements) =>
+        this.dialSmbShare(targetIp, shareName, username, password, requirements),
       registry: this.registry,
       localDrives: () => this.fs.listDrives(),
       requestDfsReferral: (targetIp: string, path: string, username: string, password: string) =>

@@ -5,7 +5,7 @@ import {
   SAMBA_CLIENT_MAX_PROTOCOL, SAMBA_CLIENT_MIN_PROTOCOL, type SmbProtocol,
 } from '@/network/devices/windows/server/smb/SmbDialect';
 
-export interface SmbclientTransport { dialects: SmbProtocol[]; encrypt: boolean }
+export interface SmbclientTransport { dialects: SmbProtocol[]; encrypt: boolean; sign: boolean }
 
 interface SmbclientFailure { refused?: boolean; logonFailed?: boolean; lockedOut?: boolean; logonTypeNotGranted?: boolean; unreachable?: boolean; badShare?: boolean; denied?: boolean; negotiationFailed?: boolean; encryptionUnsupported?: boolean }
 
@@ -32,6 +32,7 @@ interface ParsedSmbclient {
   minProtocol: SmbProtocol;
   maxProtocol: SmbProtocol;
   encrypt: boolean;
+  sign: boolean;
   warnings: string[];
 }
 
@@ -42,7 +43,7 @@ const USAGE = 'Usage: smbclient [-?EgBVNkPeC] [-?|--help] [--usage] [-M|--messag
 function parse(args: string[]): ParsedSmbclient | string {
   const parsed: ParsedSmbclient = {
     list: null, service: null, user: 'root', password: null, noPass: false, commands: null, ip: null, grepable: false,
-    minProtocol: SAMBA_CLIENT_MIN_PROTOCOL, maxProtocol: SAMBA_CLIENT_MAX_PROTOCOL, encrypt: false, warnings: [],
+    minProtocol: SAMBA_CLIENT_MIN_PROTOCOL, maxProtocol: SAMBA_CLIENT_MAX_PROTOCOL, encrypt: false, sign: false, warnings: [],
   };
   const positional: string[] = [];
   for (let i = 0; i < args.length; i++) {
@@ -72,6 +73,7 @@ function parse(args: string[]): ParsedSmbclient | string {
       const known = CLIENT_PROTECTIONS.find((name) => name === protection.toLowerCase());
       if (known === undefined) return 'Failed to parse --client-protection';
       parsed.encrypt = known === 'encrypt';
+      parsed.sign = known !== 'off';
     } else if (arg === '-p' || arg === '-d' || arg === '-t' || arg === '-s' || arg === '-W' || arg === '-D' || arg === '-b') value();
     else if (arg === '-q' || arg === '--quiet' || arg === '-k' || arg === '-P') continue;
     else if (arg.startsWith('-') && arg.length > 1) return `smbclient: invalid option -- '${arg.replace(/^-+/, '')}'\n${USAGE}`;
@@ -103,7 +105,7 @@ function applyOption(parsed: ParsedSmbclient, option: string): boolean {
 }
 
 function transportOf(parsed: ParsedSmbclient): SmbclientTransport {
-  return { dialects: protocolsBetween(parsed.minProtocol, parsed.maxProtocol), encrypt: parsed.encrypt };
+  return { dialects: protocolsBetween(parsed.minProtocol, parsed.maxProtocol), encrypt: parsed.encrypt, sign: parsed.sign };
 }
 
 function negotiationFailure(server: string, parsed: ParsedSmbclient, status: string): string {

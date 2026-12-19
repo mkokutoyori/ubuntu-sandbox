@@ -56,8 +56,8 @@ export interface SmbSessionView {
 
 // ── Wire PDUs (client → server) ─────────────────────────────────────────────
 
-export interface SmbNegotiateRequest { op: 'negotiate'; dialects?: SmbProtocol[] }
-export interface SmbSessionSetupRequest { op: 'session_setup'; username: string; password: string; workstation?: string; encrypt?: boolean }
+export interface SmbNegotiateRequest { op: 'negotiate'; dialects?: SmbProtocol[]; signingRequired?: boolean }
+export interface SmbSessionSetupRequest { op: 'session_setup'; username: string; password: string; workstation?: string; encrypt?: boolean; signingRequired?: boolean }
 export interface SmbTreeConnectRequest { op: 'tree_connect'; share: string }
 export interface SmbTreeDisconnectRequest { op: 'tree_disconnect'; treeId: number }
 export interface SmbReadRequest { op: 'read'; treeId: number; path: string }
@@ -111,7 +111,7 @@ export interface SmbErrorResponse {
 }
 
 export type SmbResponse =
-  | { ok: true; dialect: string }
+  | { ok: true; dialect: string; signingRequired?: boolean }
   | { ok: true; sessionId: number }
   | { ok: true; treeId: number }
   | { ok: true }

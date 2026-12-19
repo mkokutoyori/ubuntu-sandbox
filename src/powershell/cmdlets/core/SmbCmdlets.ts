@@ -20,6 +20,7 @@ import { mayProceed } from '../confirmation';
 import { psValueToString } from '@/powershell/runtime/PSExpansion';
 import { commandNotFoundMessage } from '@/powershell/commandNotFound';
 import { SmbServerConfiguration } from '@/network/devices/windows/SmbServerConfiguration';
+import { booleanArgument } from '@/powershell/runtime/semantics/BooleanArgument';
 
 function requireSmb(ctx: CmdletContext): ISmbProvider {
   if (!ctx.providers.smb) {
@@ -52,15 +53,23 @@ function sessionToPSObject(s: SmbSessionInfo): Record<string, PSValue> {
 function connectionToPSObject(c: SmbConnectionInfo): Record<string, PSValue> {
   return {
     ServerName: c.server, ShareName: c.share, UserName: c.userName, Credential: c.credential,
-    Dialect: c.dialect, NumOpens: c.numOpens, Encrypted: c.encrypted,
+    Dialect: c.dialect, NumOpens: c.numOpens, Encrypted: c.encrypted, Signed: c.signed,
   };
 }
 
-function booleanOf(raw: PSValue | undefined): boolean | null {
-  if (raw === undefined) return null;
-  if (typeof raw === 'boolean') return raw;
-  const text = psValueToString(raw);
-  return /^(\$?true|1)$/i.test(text) ? true : /^(\$?false|0)$/i.test(text) ? false : null;
+function booleanParameters(ctx: CmdletContext, cmdlet: string, parameters: readonly string[]): Map<string, boolean> | null {
+  const values = new Map<string, boolean>();
+  for (const parameter of parameters) {
+    const raw = ctx.named[parameter.toLowerCase()];
+    if (raw === undefined) continue;
+    const parsed = booleanArgument(parameter, raw);
+    if (parsed.ok === false) {
+      ctx.emitError(`${cmdlet} : ${parsed.message}`);
+      return null;
+    }
+    values.set(parameter, parsed.value);
+  }
+  return values;
 }
 
 function namesOf(ctx: CmdletContext): string[] {
@@ -79,6 +88,7 @@ function principalsOf(ctx: CmdletContext, key: string): string[] {
 
 export class GetSmbShareCmdlet implements ICmdlet {
   readonly name = 'get-smbshare';
+  readonly displayName = 'Get-SmbShare';
   readonly aliases = [] as const;
   readonly parameters = ['Name'] as const;
 
@@ -100,6 +110,7 @@ export class GetSmbShareCmdlet implements ICmdlet {
 
 export class NewSmbShareCmdlet implements ICmdlet {
   readonly name = 'new-smbshare';
+  readonly displayName = 'New-SmbShare';
   readonly aliases = [] as const;
   readonly parameters = ['Name', 'Path', 'Description', 'FullAccess', 'ChangeAccess', 'ReadAccess', 'EncryptData'] as const;
   readonly parameterValues = { Path: 'path' } as const;
@@ -112,12 +123,14 @@ export class NewSmbShareCmdlet implements ICmdlet {
       ctx.emitError('New-SmbShare : Cannot process command because of one or more missing mandatory parameters: Name Path.');
       return null;
     }
+    const booleans = booleanParameters(ctx, 'New-SmbShare', ['EncryptData']);
+    if (booleans === null) return null;
     const res = smb.newShare(name, path, {
       description: ctx.named['description'] !== undefined ? psValueToString(ctx.named['description']) : undefined,
       fullAccess: principalsOf(ctx, 'fullaccess'),
       changeAccess: principalsOf(ctx, 'changeaccess'),
       readAccess: principalsOf(ctx, 'readaccess'),
-      encryptData: booleanOf(ctx.named['encryptdata']) === true,
+      encryptData: booleans.get('EncryptData') === true,
     });
     if (!res.ok) { ctx.emitError(`New-SmbShare : ${res.message}`); return null; }
     const share = smb.getShare(name);
@@ -214,6 +227,7 @@ export class RevokeSmbShareAccessCmdlet implements ICmdlet {
 
 export class RemoveSmbShareCmdlet implements ICmdlet {
   readonly name = 'remove-smbshare';
+  readonly displayName = 'Remove-SmbShare';
   readonly aliases = [] as const;
   readonly parameters = ['Name', 'Force'] as const;
 
@@ -240,11 +254,9 @@ export class SetSmbShareCmdlet implements ICmdlet {
       ctx.emitError('Set-SmbShare : Cannot process command because of one or more missing mandatory parameters: Name.');
       return null;
     }
-    const encrypt = booleanOf(ctx.named['encryptdata']);
-    if (ctx.named['encryptdata'] !== undefined && encrypt === null) {
-      ctx.emitError(`Set-SmbShare : Cannot process argument transformation on parameter 'EncryptData'. Cannot convert value "${psValueToString(ctx.named['encryptdata'])}" to type "System.Boolean".`);
-      return null;
-    }
+    const booleans = booleanParameters(ctx, 'Set-SmbShare', ['EncryptData']);
+    if (booleans === null) return null;
+    const encrypt = booleans.get('EncryptData') ?? null;
     if (ctx.named['force'] === undefined && !mayProceed(ctx, 'Set-SmbShare', 'High')) return null;
     const out: Record<string, PSValue>[] = [];
     for (const n of names) {
@@ -273,6 +285,7 @@ function sessionsMatching(ctx: CmdletContext, smb: ISmbProvider): SmbSessionInfo
 
 export class GetSmbSessionCmdlet implements ICmdlet {
   readonly name = 'get-smbsession';
+  readonly displayName = 'Get-SmbSession';
   readonly aliases = [] as const;
   readonly parameters = ['SessionId', 'ClientComputerName', 'ClientUserName'] as const;
 
@@ -319,14 +332,8 @@ export class GetSmbConnectionCmdlet implements ICmdlet {
 
 // ─── SMB mappings — the same table `net use` and `New-PSDrive` read ────────
 
-/**
- * Transport settings a real `New-SmbMapping` takes and this simulator
- * cannot honour: signing, encryption, QUIC/RDMA transports and the rest.
- * Naming them in a refusal is the only honest answer — accepting one and
- * doing nothing would have every appearance of working.
- */
 const UNHONOURED_MAPPING_SETTINGS = [
-  'RequireIntegrity', 'RequirePrivacy', 'BlockNTLM', 'CompressNetworkTraffic',
+  'BlockNTLM', 'CompressNetworkTraffic',
   'TransportType', 'QuicPort', 'RdmaPort', 'TcpPort', 'SkipCertificateCheck',
   'UseWriteThrough', 'GlobalMapping',
 ] as const;
@@ -368,7 +375,7 @@ export class NewSmbMappingCmdlet implements ICmdlet {
   readonly displayName = 'New-SmbMapping';
   readonly aliases = [] as const;
   readonly parameters = ['LocalPath', 'RemotePath', 'UserName', 'Password', 'Persistent',
-    'SaveCredentials', 'HomeFolder', 'Credential', 'WhatIf', 'Confirm'] as const;
+    'SaveCredentials', 'HomeFolder', 'Credential', 'RequireIntegrity', 'RequirePrivacy', 'WhatIf', 'Confirm'] as const;
 
   execute(ctx: CmdletContext): PSValue {
     const smb = requireSmb(ctx);
@@ -377,6 +384,8 @@ export class NewSmbMappingCmdlet implements ICmdlet {
       ctx.emitError(`New-SmbMapping : -${refused} cannot be honoured here — a drive mapping does not carry this setting to the SMB session it opens.`);
       return null;
     }
+    const requirements = booleanParameters(ctx, 'New-SmbMapping', ['RequireIntegrity', 'RequirePrivacy']);
+    if (requirements === null) return null;
     if (!smb.mapDrive) {
       ctx.emitError('New-SmbMapping : This computer cannot map a network drive.');
       return null;
@@ -392,7 +401,10 @@ export class NewSmbMappingCmdlet implements ICmdlet {
     const password = ctx.named['password'] !== undefined ? psValueToString(ctx.named['password']) : '';
     const credential = userName ? { username: userName, password } : undefined;
 
-    const mapped = smb.mapDrive(local, remote, credential);
+    const mapped = smb.mapDrive(local, remote, credential, {
+      sign: requirements.get('RequireIntegrity') === true,
+      encrypt: requirements.get('RequirePrivacy') === true,
+    });
     if (!mapped.ok) {
       ctx.emitError(`New-SmbMapping : ${mapped.error ?? 'The network path was not found.'}`);
       return null;
@@ -430,6 +442,7 @@ export class RemoveSmbMappingCmdlet implements ICmdlet {
 
 export class GetSmbServerConfigurationCmdlet implements ICmdlet {
   readonly name = 'get-smbserverconfiguration';
+  readonly displayName = 'Get-SmbServerConfiguration';
   readonly aliases = [] as const;
   readonly parameters = [] as const;
 
@@ -442,6 +455,7 @@ export class GetSmbServerConfigurationCmdlet implements ICmdlet {
 
 export class SetSmbServerConfigurationCmdlet implements ICmdlet {
   readonly name = 'set-smbserverconfiguration';
+  readonly displayName = 'Set-SmbServerConfiguration';
   readonly aliases = [] as const;
   readonly parameters = [...SmbServerConfiguration.settingNames(), 'Force', 'Confirm', 'WhatIf'] as const;
 
@@ -451,7 +465,10 @@ export class SetSmbServerConfigurationCmdlet implements ICmdlet {
     for (const [key, raw] of Object.entries(ctx.named)) {
       if (['force', 'confirm', 'whatif', 'asjob', 'cimsession', 'throttlelimit'].includes(key.toLowerCase())) continue;
       const kind = SmbServerConfiguration.kindOf(key);
-      const value: boolean | number | string = kind === 'boolean' ? (typeof raw === 'boolean' ? raw : /^(true|1)$/i.test(psValueToString(raw)))
+      const name = SmbServerConfiguration.settingNames().find(setting => setting.toLowerCase() === key.toLowerCase()) ?? key;
+      const parsed = kind === 'boolean' ? booleanArgument(name, raw) : null;
+      if (parsed !== null && parsed.ok === false) { ctx.emitError(`Set-SmbServerConfiguration : ${parsed.message}`); return null; }
+      const value: boolean | number | string = parsed !== null && parsed.ok ? parsed.value
         : kind === 'unsigned' ? Number(psValueToString(raw)) : psValueToString(raw);
       const result = smb.setServerConfiguration(key, value);
       if (!result.ok) { ctx.emitError(`Set-SmbServerConfiguration : ${result.message}`); return null; }
