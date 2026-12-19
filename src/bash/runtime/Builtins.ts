@@ -33,7 +33,7 @@ import { restrictedBuiltin } from './RestrictedShell';
 export interface BuiltinIO {
   resolvePath(path: string, cwd?: string): string;
   wallClock?(): { nowMs(): number; format(pattern: string, epochMs: number): string };
-  stat?(path: string): { type: 'file' | 'directory' } | null;
+  stat?(path: string): { type: 'file' | 'directory'; searchable?: boolean } | null;
 }
 
 export interface BuiltinResult {
@@ -434,6 +434,9 @@ function builtinCd(args: string[], env: Environment, io?: BuiltinIO): BuiltinRes
     }
     if (info.type !== 'directory') {
       return fail(`bash: cd: ${args[0] ?? resolved}: Not a directory`, 1);
+    }
+    if (info.searchable === false) {
+      return fail(`bash: cd: ${args[0] ?? resolved}: Permission denied`, 1);
     }
   }
 

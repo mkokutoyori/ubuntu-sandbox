@@ -6109,7 +6109,8 @@ export class LinuxCommandExecutor {
         const absPath = this.vfs.normalizePath(path, this.cwd);
         const inode = this.vfs.resolveInode(absPath);
         if (!inode) return null;
-        return { type: inode.type === 'directory' ? 'directory' as const : 'file' as const };
+        if (inode.type !== 'directory') return { type: 'file' as const };
+        return { type: 'directory' as const, searchable: this.vfs.path(absPath, '/', this.currentPathActor()).canExecute() };
       },
       globExpand: (pattern: string, cwd: string, options) => this.vfs.globExpand(pattern, cwd, options),
       homeFor: (user: string) => {
@@ -6718,8 +6719,7 @@ export class LinuxCommandExecutor {
         if (inode.type !== 'directory') {
           return { output: `bash: cd: ${args[0] || target}: Not a directory`, exitCode: 1 };
         }
-        // Check execute permission on directory
-        if (!this.checkPermission(inode, 'x')) {
+        if (!this.vfs.path(newCwd, '/', this.currentPathActor()).canExecute()) {
           return { output: `bash: cd: ${args[0] || target}: Permission denied`, exitCode: 1 };
         }
         this.cwd = newCwd;
