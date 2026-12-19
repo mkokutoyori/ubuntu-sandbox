@@ -48,3 +48,15 @@ test('00-clinique.json (Linux security book) opens through the Import button, ev
   expect(await runOnLabDevice(page, 'SRV-TILLEULS', 'stat -c %a /srv/dossiers/patients.csv')).toMatch(/^666$/m);
   expect(opened.pageErrors).toEqual([]);
 });
+
+const LINUX_SECURITY_ACCOUNTS_LAB = join(process.cwd(), 'tutoriels/securiser-linux-de-zero-a-heros/labs/09-comptes-en-ordre.json');
+
+test('09-comptes-en-ordre.json (Linux security book, end of part 2) opens through the Import button, every device and cable, with the accounts the TP put in order', async ({ page }) => {
+  const opened = await openLabThroughImportButton(page, LINUX_SECURITY_ACCOUNTS_LAB);
+  expect(opened.missingCables).toEqual([]);
+  expect(opened.cables).toBe(opened.expectedCables);
+  expect(await runOnLabDevice(page, 'PC-ADMIN', 'ping -c 2 srv-tilleuls')).toMatch(/(?<![0-9])0% packet loss/);
+  expect(await runOnLabDevice(page, 'SRV-TILLEULS', 'sudo passwd -S root')).toMatch(/^root L /m);
+  expect(await runOnLabDevice(page, 'SRV-TILLEULS', "sudo stat -c '%a %G' /srv/dossiers")).toMatch(/^2770 veto$/m);
+  expect(opened.pageErrors).toEqual([]);
+});

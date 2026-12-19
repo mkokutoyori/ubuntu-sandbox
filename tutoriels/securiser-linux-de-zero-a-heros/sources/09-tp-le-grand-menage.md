@@ -24,11 +24,11 @@ Avant de supprimer un compte, on cherche **tout** ce qu'il possède sur le disqu
 
 {{step:ch09-find-stagiaire}}
 
-Le stagiaire ne possède que son dossier personnel et les fichiers du squelette, plus une boîte aux lettres vide dans `/var/mail`. Rien d'important, rien ailleurs : on peut supprimer. Commençons par vérifier qu'il n'a aucune session ouverte (on ne supprime pas un compte en cours d'utilisation), puis supprimons-le avec `userdel -r`, qui efface aussi son dossier personnel et sa boîte aux lettres :
+Le stagiaire ne possède que son dossier personnel et les fichiers du squelette. Rien d'important, rien ailleurs : on peut supprimer. Commençons par vérifier qu'il n'a aucune session ouverte (on ne supprime pas un compte en cours d'utilisation), puis supprimons-le avec `userdel -r`, qui efface aussi son dossier personnel et sa boîte aux lettres :
 
 {{step:ch09-userdel}}
 
-`id` ne connaît plus `stagiaire`, et `find` ne trouve plus aucun fichier appartenant à son ancien numéro, 1006 : le compte a disparu sans laisser de fichiers « orphelins ».
+`who` ne montre que notre propre session : le stagiaire n'est pas connecté. `userdel` nous prévient qu'il n'a pas trouvé de boîte aux lettres à effacer : c'est normal, Ubuntu n'en crée pas pour les nouveaux comptes (la ligne `CREATE_MAIL_SPOOL` du fichier `/etc/default/useradd` est en commentaire), rien d'inquiétant. `id` ne connaît plus `stagiaire`, et `find -nouser`, qui cherche les fichiers dont le propriétaire n'a plus de nom, ne trouve rien : le compte a disparu sans laisser de fichiers « orphelins ».
 
 ::: info
 `find / -nouser` cherche les fichiers dont le propriétaire n'a plus de nom : ceux qu'un compte supprimé a laissés derrière lui. C'est une vérification à faire de temps en temps : le prochain compte créé pourrait recevoir le même UID, et donc hériter de ces fichiers.
@@ -40,9 +40,11 @@ Dans `/etc/shadow`, la deuxième colonne contient l'empreinte du mot de passe. U
 
 {{step:ch09-sans-mot-de-passe}}
 
-Aucune ligne : aucun compte n'a de mot de passe vide. La commande `passwd -Sa` (*status*, *all*) confirme l'état de chaque compte : `P` pour un mot de passe utilisable, `L` pour un compte verrouillé :
+Aucune ligne : aucun compte n'a de mot de passe vide. La commande `passwd -Sa` (*status*, *all*) affiche l'état de **tous** les comptes, une ligne chacun ; filtrons ceux qui nous intéressent. `P` signale un mot de passe utilisable, `L` un compte verrouillé (les comptes système, dont le `*` ne correspond à aucun mot de passe) :
 
 {{step:ch09-passwd-sa}}
+
+La troisième colonne est la date du dernier changement. Celle de Léa vaut `01/01/1970`, le jour zéro des dates Unix : c'est la trace du `chage -d 0` du chapitre 6, qui l'oblige à changer son mot de passe à sa prochaine connexion.
 
 #### 3. Un seul root
 
@@ -80,9 +82,11 @@ L'umask par défaut des utilisateurs est réglé par la ligne `UMASK` du fichier
 
 {{step:ch09-umask}}
 
-Le réglage s'applique aux **nouvelles** sessions. Vérifions avec une session de Julien : le fichier qu'il crée n'est plus lisible par les autres (`rw-r-----`) :
+Le réglage s'applique aux **nouvelles** sessions. Ouvrons-en une pour Julien avec `su - julien -c`, qui lance une seule commande sous son identité :
 
 {{step:ch09-umask-julien}}
+
+L'umask de Julien est `007`, et non `027`. Vous souvenez-vous du chapitre 7 ? Comme son groupe principal porte son nom, Ubuntu recopie les droits du propriétaire sur ceux du groupe : le `0` du propriétaire remplace le `2` du groupe. Le résultat est celui qu'on cherchait : le fichier est en `rw-rw----`, et les autres n'ont plus **aucun** droit dessus.
 
 ### Le bilan
 

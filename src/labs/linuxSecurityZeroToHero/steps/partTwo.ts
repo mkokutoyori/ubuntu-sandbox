@@ -1,5 +1,5 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
-import { STAFF, TILLEULS } from '../plan';
+import { ROOT_PASSWORD, STAFF, TILLEULS } from '../plan';
 import { dotted, linux, linuxAs } from './builders';
 
 const { internet: i, servers: s } = TILLEULS;
@@ -117,4 +117,19 @@ export const PART_TWO_STEPS: readonly TutorialStep[] = [
   linuxAs('camille', 'ch08-tee', 'SRV-TILLEULS', `echo "${s.backup} srv-sauvegarde" | sudo tee -a /etc/hosts > /dev/null\ntail -n 1 /etc/hosts`, [
     new RegExp(`^${dotted(s.backup)} srv-sauvegarde$`, 'm'),
   ]),
+  linux('ch09-find-stagiaire', 'SRV-TILLEULS', 'find / -user stagiaire 2>/dev/null', [/^\/home\/stagiaire$/m, /^\/home\/stagiaire\/\.bashrc$/m], { forbids: [/^\/(srv|tmp|var)\//m] }),
+  linux('ch09-userdel', 'SRV-TILLEULS', 'who\nuserdel -r stagiaire\nid stagiaire\nfind / -nouser 2>/dev/null', [
+    /^root {5}tty1 /m, /^userdel: stagiaire mail spool \(\/var\/mail\/stagiaire\) not found$/m, /^id: ‘stagiaire’: no such user$/m,
+  ], { forbids: [/^\//m] }),
+  linux('ch09-sans-mot-de-passe', 'SRV-TILLEULS', "awk -F: '$2 == \"\"' /etc/shadow", [/^$/], { forbids: [/:/] }),
+  linux('ch09-passwd-sa', 'SRV-TILLEULS', "passwd -Sa | grep -E '^(root|daemon|www-data|camille|julien|lea) '", [
+    /^root P /m, /^daemon L /m, /^www-data L /m, /^camille P /m, /^julien P /m, /^lea P 01\/01\/1970 /m,
+  ]),
+  linux('ch09-uid0', 'SRV-TILLEULS', "awk -F: '$3 == 0' /etc/passwd", [/^root:x:0:0:root:\/root:\/bin\/bash$/m], { forbids: [/^(?!root:)[^:\n]+:x:0:/m] }),
+  linux('ch09-sudo-camille', 'SRV-TILLEULS', 'sudo -l -U camille', [/^User camille may run the following commands on srv-tilleuls:\n    \(ALL : ALL\) ALL$/m]),
+  linux('ch09-passwd-l-root', 'SRV-TILLEULS', 'passwd -l root\npasswd -S root', [/^passwd: password expiry information changed\.$/m, /^root L /m]),
+  linux('ch09-pirate-root', 'PC-PIRATE', `sshpass -p ${ROOT_PASSWORD} ssh -o StrictHostKeyChecking=no root@${s.clinic} hostname`, [/^Permission denied, please try again\.$/m], { forbids: [/^srv-tilleuls$/m] }),
+  linuxAs('camille', 'ch09-camille-root', 'SRV-TILLEULS', `echo ${CAMILLE_PASSWORD} | sudo -S whoami`, [/^root$/m]),
+  linux('ch09-umask', 'SRV-TILLEULS', "sed -i 's/^UMASK\\t\\t022/UMASK\\t\\t027/' /etc/login.defs\ngrep '^UMASK' /etc/login.defs", [/^UMASK\t\t027$/m]),
+  linux('ch09-umask-julien', 'SRV-TILLEULS', "su - julien -c 'umask; touch /tmp/note-julien.txt; ls -l /tmp/note-julien.txt'", [/^0007$/m, /^-rw-rw---- 1 julien julien 0 .*\/tmp\/note-julien\.txt/m]),
 ];
