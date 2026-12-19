@@ -49,6 +49,18 @@ export function declaredDrive(ctx: CmdletContext, name: string): Declared | null
   return drive.Root === '' || drive.Root.toLowerCase() === `${drive.Name.toLowerCase()}:\\` ? null : drive;
 }
 
+export function networkDrives(ctx: CmdletContext): Array<{ letter: string; root: string }> {
+  return (ctx.providers.smb?.listMappings?.() ?? [])
+    .filter(mapping => mapping.local !== '')
+    .map(mapping => ({ letter: mapping.local.replace(/:$/, ''), root: mapping.remote }));
+}
+
+export function fileSystemDriveExists(ctx: CmdletContext, letter: string): boolean {
+  const name = letter.toUpperCase();
+  return networkDrives(ctx).some(drive => drive.letter.toUpperCase() === name)
+    || ctx.providers.filesystem?.exists(`${name}:\\`) === true;
+}
+
 export function mappedPath(declared: Declared, path: string): string {
   const relative = path.slice(declared.Name.length + 2);
   return relative === '' ? declared.Root : `${declared.Root.replace(/\\+$/, '')}\\${relative}`;

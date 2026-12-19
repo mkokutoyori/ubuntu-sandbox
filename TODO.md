@@ -6672,12 +6672,22 @@ liste de toutes les propriétés (exemple 5 de la page Microsoft Learn). Même e
 vues choisies par `pickDefaultColumns` (`PSPipeline.ts`), qui ne voit que les clés. Raison du
 report : `Select-Object` ne marque pas encore ses objets ; le livre utilise `Format-List *`.
 
-### [windows] un lecteur réseau qui ne se reconnecte pas : cmd et PowerShell divergent
-Constat (livre, chapitre 8) : après `Close-SmbSession` sur la session de `PC-ADMIN` ouverte avec un
-ancien mot de passe, `cmd /c dir Z:\` répond `The user name or password is incorrect.` (Win32 1326,
-juste) mais `Get-ChildItem Z:\` répond `Cannot find path 'Z:\' because it does not exist.` alors que
-`Get-PSDrive` liste `Z`. Raison du report : le fournisseur FileSystem de PowerShell ne remonte pas
-l'erreur du redirecteur ; le texte exact de PowerShell 7 pour ce cas n'est pas encore sourcé.
+### [windows] PowerShell writes to a dead mapped drive without the .NET IOException shape
+
+Measured on a mapping whose reconnection fails with 1326 (password changed on the server, session
+closed): `New-Item -ItemType File Z:\nouveau.txt` and `-ItemType Directory Z:\Dossier` print
+`New-Item: The user name or password is incorrect.`, and `Set-Content Z:\clients.csv x` prints the
+same text with no `Set-Content:` prefix at all. Sourced so far: .NET 10
+`src/libraries/Common/src/System/IO/Win32Marshal.cs` (tag v10.0.0), whose default case appends
+` : '<path>'.` to the system message, and PowerShell 7.6.0 `FileSystemProvider.cs`: a file is
+created through `FileStream` and its `IOException` is written as `NewItemIOError`, so the file case
+reads `New-Item: The user name or password is incorrect. : 'Z:\nouveau.txt'.`; a directory first
+goes through `ItemExists(path, out error)`, whose `GetFileSystemInfo` reads `FileInfo.Attributes`
+and lets the `IOException` escape, so `SessionStateContainer.NewItem` wraps it as
+`NewItemProviderException` ("Attempting to perform the NewItem operation on the '{0}' provider
+failed for the path '{1}'. {2}"). Not closed: the wrapping helper (`NewProviderInvocationException`,
+SessionState.cs) and the content writer's open path (`FileSystemContentReaderWriter`) are not yet
+read, and the three cases share one fix in the file system adapter.
 
 ### [windows] SMB : ce que la négociation ne porte pas encore
 Constat : `New-SmbMapping -RequirePrivacy` / `-RequireIntegrity` restent refusés (le mappage ne

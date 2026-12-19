@@ -202,7 +202,7 @@ import { cmdTaskkill } from './windows/WinTaskkill';
 import { cmdSc } from './windows/WinSc';
 import { cmdNetStart, cmdNetStop } from './windows/WinNetStart';
 import {
-  cmdNetUse, establishMapping, nextFreeDrive, plainNetworkError, releaseMapping, restorePersistentMappings, type NetUseEntry,
+  cmdNetUse, establishMapping, nextFreeDrive, observedMappingStatus, plainNetworkError, releaseMapping, restorePersistentMappings, type NetUseEntry,
 } from './windows/WinNetUse';
 import { NetworkDrive } from './windows/NetworkDrive';
 import { RemoteVolumeError } from './windows/RemoteVolume';
@@ -2977,7 +2977,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   /** Every mapped network drive this machine holds — the one table both interfaces read. */
   listNetworkDrives(): Array<{ local: string; remote: string; status: string; user: string }> {
     return Array.from(this.netUseTable.values())
-      .map(e => ({ local: e.local, remote: e.remote, status: e.status, user: e.user }));
+      .map(e => ({ local: e.local, remote: e.remote, status: observedMappingStatus(e), user: e.user }));
   }
 
   private networkDriveFor(entry: NetUseEntry): NetworkDrive {
