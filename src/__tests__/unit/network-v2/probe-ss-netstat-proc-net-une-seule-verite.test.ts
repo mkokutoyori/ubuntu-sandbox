@@ -306,9 +306,11 @@ describe('who owns a socket, as an operator sees it', () => {
 
   it('a process name is what the kernel keeps, fifteen characters', async () => {
     const { b } = lab();
-    expect(await b.executeCommand('sudo ss -tlnp')).toContain('"systemd-resolve"');
-    expect(await b.executeCommand('sudo cat /proc/29/comm')).toBe('systemd-resolve');
-    expect(await b.executeCommand('sudo netstat -tlnp')).toContain('29/systemd-resolved ');
+    const listing = await b.executeCommand('sudo ss -tlnp');
+    const pid = /"systemd-resolve",pid=(\d+)/.exec(listing)?.[1];
+    expect(pid).toBeDefined();
+    expect(await b.executeCommand(`sudo cat /proc/${pid}/comm`)).toBe('systemd-resolve');
+    expect(await b.executeCommand('sudo netstat -tlnp')).toContain(`${pid}/systemd-resolved `);
   });
 
   it('/proc/<pid>/cmdline starts with argv[0], which is what netstat -p reads', async () => {

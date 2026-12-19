@@ -6,7 +6,9 @@
  * kernel ring at or above MaxLevelKMsg (notice), where the kernel keeps it and journald, which ignores non-kernel records while it
  * forwards to kmsg, does not read it back; ReadKMsg=no stops journald reading the ring at all. Forwarding does not depend on what
  * the journal stores. Settings are read when the daemon starts.
- * Audit= defaults to yes and sets the kernel audit enabled flag when the daemon starts (journald-audit.c); an empty value leaves it.
+ * Audit= sets the kernel audit enabled flag when the daemon starts (journald-audit.c); an empty value leaves it. Its default is the one
+ * of the release the machine announces: the jammy package systemd_249.11-0ubuntu3 ships `#Audit=no` and its journald.conf(5) says
+ * "Defaults to off" (corrected later: this probe first pinned the `yes` of the Ubuntu 24.04 file).
  * Measured against the preceding commit (git stash of src/network): 8 of the 10 cases fall - no hook existed for the wall, the
  * console or the ring, ReadKMsg and Audit were never read. The 2 that pass either way are WITNESSES: a message below MaxLevelWall is not
  * broadcast, and the ring is written and read back by dmesg when nothing is forwarded.
@@ -128,14 +130,14 @@ describe('Audit=', () => {
     expect(await enabled(host)).toBe('1');
   }, 60_000);
 
-  it('the default is to enable it, and an empty Audit= leaves the kernel state alone', async () => {
+  it('the default of jammy is to switch it off, and an empty Audit= leaves the kernel state alone', async () => {
     const host = await configured('ForwardToWall=no');
-    await host.executeCommand('auditctl -e 0');
-    await host.executeCommand('systemctl restart systemd-journald');
-    expect(await enabled(host)).toBe('1');
-    await host.executeCommand('printf "[Journal]\\nAudit=\\n" > /etc/systemd/journald.conf.d/zz-forward.conf');
-    await host.executeCommand('auditctl -e 0');
+    await host.executeCommand('auditctl -e 1');
     await host.executeCommand('systemctl restart systemd-journald');
     expect(await enabled(host)).toBe('0');
+    await host.executeCommand('printf "[Journal]\\nAudit=\\n" > /etc/systemd/journald.conf.d/zz-forward.conf');
+    await host.executeCommand('auditctl -e 1');
+    await host.executeCommand('systemctl restart systemd-journald');
+    expect(await enabled(host)).toBe('1');
   }, 60_000);
 });

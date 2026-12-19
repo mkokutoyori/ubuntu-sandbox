@@ -113,7 +113,7 @@ const AUTOMATIC_METRICS: JournalMetrics = { maxUse: null, maxSize: null, keepFre
 
 export function defaultJournaldSettings(): JournaldSettings {
   return {
-    storage: 'auto', compress: { enabled: true, thresholdBytes: null }, seal: true, readKmsg: true, setAudit: true,
+    storage: 'auto', compress: { enabled: true, thresholdBytes: null }, seal: true, readKmsg: true, setAudit: false,
     syncIntervalUsec: 300 * USEC_PER_SEC, rateLimitIntervalUsec: 30 * USEC_PER_SEC, rateLimitBurst: 10000,
     systemMetrics: { ...AUTOMATIC_METRICS }, runtimeMetrics: { ...AUTOMATIC_METRICS },
     maxRetentionUsec: 0, maxFileUsec: 2_629_800 * USEC_PER_SEC, splitMode: 'uid', ttyPath: null,

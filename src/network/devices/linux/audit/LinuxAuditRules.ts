@@ -1,6 +1,7 @@
 import type { VirtualFileSystem } from '../VirtualFileSystem';
-import type { LinuxAuditLog } from './LinuxAuditLog';
+import type { LinuxAuditLog, LinuxAuditRecord } from './LinuxAuditLog';
 import { AUDIT_PATHS } from './LinuxAuditLog';
+import { KernelRatelimit } from '../KernelRatelimit';
 import { SHIPPED_AUDITD_CONF } from './daemon/AuditdConfFile';
 import { SHIPPED_AUDISP_AF_UNIX_CONF, SHIPPED_AUDISP_SYSLOG_CONF } from './daemon/AudispConfFiles';
 import { AUDIT_UNSET, encodeValue, ttyForAudit, userMessageFields } from './AuditUserMessage';
@@ -21,6 +22,11 @@ export interface TracedSyscallDetail {
 }
 
 export type AuditEnabled = 0 | 1 | 2;
+
+export type KernelPrintk = (level: 'notice' | 'warning', text: string) => void;
+
+const PRINTK_RATELIMIT_INTERVAL_MS = 5_000;
+const PRINTK_RATELIMIT_BURST = 10;
 export type AuditFailureMode = 0 | 1 | 2;
 
 export interface AuditActorContext {
@@ -82,6 +88,7 @@ export const AUDIT_PACKAGE_FILES: readonly string[] = [
 ];
 
 export function provisionAuditPackageFiles(vfs: VirtualFileSystem): void {
+  vfs.mkdirp(AUDIT_PATHS.dir, 0o750, 0, 0);
   vfs.mkdirp('/etc/audit', 0o750, 0, 0);
   vfs.mkdirp('/etc/audit/rules.d', 0o750, 0, 0);
   vfs.mkdirp('/etc/audit/plugins.d', 0o750, 0, 0);
@@ -112,6 +119,8 @@ export class LinuxAuditRules {
   private actorContextProvider: (() => AuditActorContext) | null = null;
   private rateWindowSecond = -1;
   private rateWindowCount = 0;
+  private printk: KernelPrintk | null = null;
+  private readonly printkRatelimit: KernelRatelimit;
 
   constructor(
     private readonly auditLog: LinuxAuditLog,
@@ -125,6 +134,21 @@ export class LinuxAuditRules {
       userMessage: (type, text) => this.onUserMessage(type, text),
     };
     this.auditLog.setAdmission((type) => this.admit(type));
+    this.printkRatelimit = new KernelRatelimit(PRINTK_RATELIMIT_INTERVAL_MS, PRINTK_RATELIMIT_BURST, () => this.auditLog.currentTimeMs());
+    this.auditLog.setUnclaimedSink((record) => this.printkUnclaimed(record));
+  }
+
+  bindKernelLog(printk: KernelPrintk): void {
+    this.printk = printk;
+  }
+
+  private printkUnclaimed(record: LinuxAuditRecord): void {
+    const printk = this.printk;
+    if (printk === null) return;
+    const type = nameToMsgType(record.type);
+    if (type === K.AUDIT_EOE) return;
+    if (!this.printkRatelimit.admit((missed) => printk('warning', `kauditd_printk_skb: ${missed} callbacks suppressed`))) return;
+    printk('notice', `audit: type=${type} ${record.renderPayload()}`);
   }
 
   bindActorContextProvider(provider: () => AuditActorContext): void {
@@ -238,6 +262,7 @@ export class LinuxAuditRules {
       if (!this.passesFilter(K.AUDIT_FILTER_EXCLUDE, type)) return false;
       const userOrigin = (type >= K.AUDIT_FIRST_USER_MSG && type <= K.AUDIT_LAST_USER_MSG)
         || (type >= K.AUDIT_FIRST_USER_MSG2 && type <= K.AUDIT_LAST_USER_MSG2) || type === K.AUDIT_USER;
+      if (userOrigin && this.kernel.status.enabled === 0 && type !== K.AUDIT_USER_AVC) return false;
       if (userOrigin && !this.passesFilter(K.AUDIT_FILTER_USER, type)) return false;
     }
     return this.passesRateLimit();
