@@ -42,6 +42,7 @@ export interface ISshInteractionHandler {
   ): Promise<HostKeyResponse>;
   promptPassword(user: string, host: string): Promise<string>;
   promptKeyboardInteractive?(prompt: string, echo: boolean): Promise<string>;
+  promptPassphrase?(prompt: string): Promise<string>;
   showWarning(message: string): void;
   showInfo(message: string): void;
   onConnected(info: SshConnectionInfo): void;
@@ -85,6 +86,11 @@ export class SilentSshInteractionHandler implements ISshInteractionHandler {
   }
 
   promptKeyboardInteractive(): Promise<string> {
+    return this.promptPassword();
+  }
+
+  promptPassphrase(prompt: string): Promise<string> {
+    this.notices.push(prompt);
     return this.promptPassword();
   }
 

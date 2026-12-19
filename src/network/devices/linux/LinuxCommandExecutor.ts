@@ -2,6 +2,7 @@
  * Linux command executor - orchestrates parsing and dispatching to command modules.
  */
 
+import type { Fail2banAgent } from '@/network/protocols/ssh/security/Fail2banAgent';
 import { RMAN_RELEASE_LINE } from '@/database/oracle/commands/OracleRelease';
 import { asksForVersion, SQLPLUS_VERSION_BANNER } from '@/database/oracle/commands/SqlPlusUsage';
 import type { SqlPlusRun } from '@/terminal/commands/database';
@@ -1083,8 +1084,9 @@ export class LinuxCommandExecutor {
       group: (gid: number) => this.userMgr.getGroupByGid(gid)?.name ?? null,
     };
     const ipsets = { lookup: () => this.ipset };
-    this.iptables = new LinuxIptablesManager(this.vfs, (port, proto) => this.resolveServiceName(port, proto), { ownerNames, ipsets });
-    this.ip6tables = new LinuxIptablesManager(this.vfs, (port, proto) => this.resolveServiceName(port, proto), { family: 6, ownerNames, ipsets });
+    const servicePort = (name: string, proto: string): number | null => this.resolveServicePort(name, proto);
+    this.iptables = new LinuxIptablesManager(this.vfs, (port, proto) => this.resolveServiceName(port, proto), { ownerNames, ipsets, servicePort });
+    this.ip6tables = new LinuxIptablesManager(this.vfs, (port, proto) => this.resolveServiceName(port, proto), { family: 6, ownerNames, ipsets, servicePort });
     this.ipset = new IpsetManager({
       servicePort: (name, proto) => this.resolveServicePort(name, proto),
       references: (name) => this.iptables.setReferences(name) + this.ip6tables.setReferences(name),
@@ -1130,9 +1132,10 @@ export class LinuxCommandExecutor {
     });
     this.sudoPam = new SudoPamSessions(this.pam, () => ({ uid: this.userMgr.currentUid, euid: 0, loginName: this.loginName() }));
     this.netConfig = new LinuxNetworkConfigManager(this.vfs, this.logMgr, (name) => this.processMgr.pidof(name)[0] ?? 0);
-    this.auditLog = new LinuxAuditLog(this.vfs);
+    this.auditLog = new LinuxAuditLog();
     this.auditLog.setClock(this.wallNow);
     this.auditRules = new LinuxAuditRules(this.auditLog, this.vfs);
+    this.auditRules.bindKernelLog((level, text) => this.logMgr.logKernel('kernel', text, level));
     this.processMgr = new LinuxProcessManager();
     this.processMgr.setClock(this.wallNow);
     // Lets a trapped signal actually run its handler before kill() applies
@@ -8980,13 +8983,7 @@ export class LinuxCommandExecutor {
     return { output: out, exitCode: out.includes('no such user') ? 1 : 0 };
   }
 
-  /** Optional accessor to the SSH server context, wired by LinuxMachine. */
-  sshContextForFail2ban: (() => {
-    bannedIps(): string[];
-    totalAuthFailures(): number;
-    unbanIp(ip: string): boolean;
-    bantimeSeconds(): number;
-  }) | null = null;
+  fail2banJail: (() => Fail2banAgent | null) | null = null;
 
   private cmdSetfacl(args: string[]): { output: string; exitCode: number } {
     if (args.length === 0) return { output: 'Usage: setfacl [-m|-x] acl path', exitCode: 2 };

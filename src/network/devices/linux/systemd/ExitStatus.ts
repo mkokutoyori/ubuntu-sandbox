@@ -25,6 +25,7 @@ const SYSTEMD_EXIT_NAMES: Record<number, string> = {
   209: 'STDOUT',
   216: 'GROUP',
   217: 'USER',
+  255: 'EXCEPTION',
 };
 
 /** `SUCCESS`, `FAILURE`, `EXEC`, … — what follows the `status=<n>/` slash. */

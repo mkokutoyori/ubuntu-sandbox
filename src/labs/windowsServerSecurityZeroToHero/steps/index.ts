@@ -1,0 +1,14 @@
+import type { TutorialStep } from '@/labs/tutorial/engine';
+import { PART_ONE_CHAPTER_FOUR, PART_ONE_CHAPTER_THREE, PART_ONE_STEPS } from './partOne';
+import { PART_TWO_CHAPTER_EIGHT, PART_TWO_CHAPTER_FIVE, PART_TWO_CHAPTER_SEVEN, PART_TWO_CHAPTER_SIX } from './partTwo';
+
+export const BOOK_STEPS: readonly TutorialStep[] = [...PART_ONE_STEPS, ...PART_ONE_CHAPTER_THREE, ...PART_ONE_CHAPTER_FOUR,
+  ...PART_TWO_CHAPTER_FIVE, ...PART_TWO_CHAPTER_SIX, ...PART_TWO_CHAPTER_SEVEN, ...PART_TWO_CHAPTER_EIGHT];
+
+export const CHECKPOINT_LABS: ReadonlyArray<{ readonly file: string; readonly through: string }> = [];
+
+export function stepsThrough(stepId: string): readonly TutorialStep[] {
+  const last = BOOK_STEPS.findIndex((step) => step.id === stepId);
+  if (last < 0) throw new Error(`unknown step ${stepId}`);
+  return BOOK_STEPS.slice(0, last + 1);
+}

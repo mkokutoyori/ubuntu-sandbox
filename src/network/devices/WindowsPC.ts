@@ -170,6 +170,7 @@ import type { DestinationPolicy } from '../layers/internet/DestinationSelection'
 import { PortProxyEndpoint } from './windows/PortProxyEndpoint';
 import { WindowsServiceManager } from './windows/WindowsServiceManager';
 import { WindowsAuditPolicy, cmdAuditpol } from './windows/WindowsAuditPolicy';
+import { cmdSecedit } from './windows/security/WinSecedit';
 import { WindowsWinRmConfig, WINRM_HTTPS_PORT, cmdWinrm } from './windows/WindowsWinRmConfig';
 import { WindowsProcessManager } from './windows/WindowsProcessManager';
 import { defaultHostClockPort, type HostClockPort } from '../core/time/HostClockPort';
@@ -350,6 +351,7 @@ import { directoryOfDrive, driveLetterOf, uncRootOf } from './windows/windowsPat
 import { installOracleClientHooks } from './linux/oracleClientHooks';
 import { runOrapki } from '../oracle-net/orapki';
 import { SmbServerConfiguration } from './windows/SmbServerConfiguration';
+import { windowsDialectRevision } from './windows/server/smb/SmbDialect';
 import type { HostCapableDevice } from '@/network';
 import { ERROR_BAD_NETPATH, ERROR_PATH_NOT_FOUND } from './windows/win32ErrorText';
 import { DEFAULT_PROMPT, PROMPT_HELP, renderPrompt } from './windows/WinPrompt';
@@ -822,11 +824,22 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return membership === null ? null : { netbios: membership.netbiosName, accountSid: () => undefined, groupSid: () => undefined };
   }
 
+  private runSecedit(args: string[], fs: WindowsFileSystem, cwd: string): string {
+    return cmdSecedit({
+      isAdmin: this.userMgr.isCurrentUserAdmin(), policy: this.accountsPolicy, users: this.userMgr,
+      io: {
+        resolvePath: (path) => fs.normalizePath(path, cwd),
+        readFile: (path) => { const read = fs.readFile(path); return read.ok ? (read.content ?? '') : null; },
+        writeFile: (path, content) => fs.createFile(path, content).ok,
+      },
+    }, args);
+  }
+
   securityAudit(): WindowsSecurityAudit {
     this.securityAuditInstance ??= new WindowsSecurityAudit(
       this.eventLog,
       createAuditIdentity(
-        this.hostname.toUpperCase(),
+        () => this.hostname.toUpperCase(),
         (account) => this.userMgr.getUser(account)?.sid,
         (group) => this.userMgr.getGroup(group)?.sid,
         () => this.auditDomainView(),
@@ -1949,6 +1962,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       userMgr: this.userMgr,
       shares: this.smbShares,
       sessions: this.smbSessions,
+      configuration: this.smbServerConfiguration,
       now: () => this.simulatedDate().getTime(),
       hostname: this.hostname,
       domainAuth: (u, p) => this.tryDomainAuth(u, p),
@@ -2862,7 +2876,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       const before = this.smbSessions.list();
       for (const s of before) {
         if (!target || s.clientIp === target.slice(2) || s.clientComputerName === target.slice(2)) {
-          this.smbSessions.close(s.id);
+          this.smbSessions.terminate(s.id);
         }
       }
       return 'The command completed successfully.';
@@ -2911,6 +2925,20 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   /** Undo a mapping, whether named by drive letter or by UNC. */
   unmapNetworkDrive(target: string): boolean {
     return releaseMapping(this.buildNetContext(), this.netUseTable, target);
+  }
+
+  listSmbConnections(): Array<{ server: string; share: string; userName: string; credential: string; dialect: string; encrypted: boolean; numOpens: number }> {
+    const userName = this.domainSession ? `${this.domainSession.netbiosName}\\${this.domainSession.sam}` : `${this.hostname.toUpperCase()}\\${this.userMgr.currentUser}`;
+    return [...this.netUseTable.values(), ...this.implicitShares.values()]
+      .filter(entry => entry.connection !== undefined && entry.connection.isConnected())
+      .map(entry => {
+        const [server = '', share = ''] = entry.remote.replace(/^\\\\/, '').split('\\');
+        const connection = entry.connection!;
+        return {
+          server, share, userName, credential: entry.user,
+          dialect: windowsDialectRevision(connection.dialect), encrypted: connection.encrypted, numOpens: 1,
+        };
+      });
   }
 
   /** Every mapped network drive this machine holds — the one table both interfaces read. */
@@ -4340,7 +4368,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   private batchInterpreter(): BatchInterpreter {
     if (this.batch === null) {
       this.batch = new BatchInterpreter(createWindowsBatchHost({
-        fileSystem: () => this.fs,
+        fileSystem: () => guardedFileSystem(this.fs, principalOf(this.userMgr, this.userMgr.currentUser)),
         currentDirectory: () => this.cwd,
         enterDirectory: target => enterDirectory(this.buildFileContext(), target),
         directoryStack: () => this.directoryStack(),
@@ -4492,6 +4520,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       case 'sc':
       case 'sc.exe': return cmdSc(
         { serviceManager: this.svcMgr, processManager: this.procMgr, isAdmin: this.userMgr.isCurrentUserAdmin(), currentUser: this.userMgr.currentUser }, args);
+      case 'secedit':
+      case 'secedit.exe': return this.runSecedit(args, fileCtx.fs, fileCtx.cwd);
       case 'auditpol':
       case 'auditpol.exe': return cmdAuditpol(this.auditPolicy, args, this.userMgr.isCurrentUserAdmin(), {
         resolvePath: (p) => fileCtx.fs.normalizePath(p, fileCtx.cwd),
@@ -5359,6 +5389,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     if (lower === 'date') return this.cmdDate(args);
     if (lower === 'time') return this.cmdTime(args);
     if (lower === 'eventcreate' || lower === 'eventcreate.exe') return this.runEventcreate(args);
+    if (lower === 'secedit' || lower === 'secedit.exe') return this.runSecedit(args, this.fs, this.cwd);
     if (lower === 'sc' || lower === 'sc.exe') {
       return cmdSc(
         { serviceManager: this.svcMgr, processManager: this.procMgr, isAdmin: this.userMgr.isCurrentUserAdmin(), currentUser: this.userMgr.currentUser },

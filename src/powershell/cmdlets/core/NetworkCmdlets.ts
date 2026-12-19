@@ -2837,15 +2837,3 @@ export class HostnameCmdlet implements ICmdlet {
   }
 }
 
-export class WhoamiCmdlet implements ICmdlet {
-  readonly name = 'whoami';
-  readonly aliases = [] as const;
-
-  execute(ctx: CmdletContext): PSValue {
-    if (!ctx.providers.network) throw new PSRuntimeError(commandNotFoundMessage('whoami'));
-    const host = ctx.providers.network.getHostname();
-    const user = ctx.env.get('env:username') ?? ctx.runtime.executeForValue('$env:USERNAME') ?? 'user';
-    const domain = ctx.providers.environment?.get('USERDOMAIN') ?? host;
-    return `${domain}\\${user}`;
-  }
-}

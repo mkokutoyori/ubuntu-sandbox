@@ -15,9 +15,12 @@
 import { systemError } from '../../WinNetMessages';
 import type { TcpStack, TcpSocket } from '@/network/tcp/TcpStack';
 import type { SmbEnumeratedShare, SmbListEntry, SmbVolumeInfo } from './SmbTypes';
+import { isSmbProtocol, SMB2_AND_LATER, supportsEncryption, type SmbProtocol } from './SmbDialect';
 
 export interface SmbConnection {
   readonly shareName: string;
+  readonly dialect: SmbProtocol;
+  readonly encrypted: boolean;
   /** Whether the session is still live — false once the peer closed it or the link that carried it went down. */
   isConnected(): boolean;
   read(path: string): { ok: boolean; content?: string; error?: string };
@@ -40,7 +43,25 @@ export interface SmbDialResult {
   error?: string;
   systemErrorCode?: number;
   connection?: SmbConnection;
+  negotiationFailed?: boolean;
+  encryptionUnsupported?: boolean;
 }
+
+export interface SmbTransportOptions {
+  dialects?: readonly SmbProtocol[];
+  encrypt?: boolean;
+}
+
+interface Negotiated { dialect: SmbProtocol }
+
+function negotiate(socket: TcpSocket, options: SmbTransportOptions): Negotiated | null {
+  const answer = roundTrip(socket, { op: 'negotiate', dialects: [...(options.dialects ?? SMB2_AND_LATER)] });
+  if (!answer?.ok || !isSmbProtocol(answer.dialect)) return null;
+  return { dialect: answer.dialect };
+}
+
+const encryptionUnmet = (options: SmbTransportOptions, negotiated: Negotiated): boolean =>
+  options.encrypt === true && !supportsEncryption(negotiated.dialect);
 
 /** Send one request and synchronously capture the (single) reply. */
 function roundTrip(socket: TcpSocket, payload: Record<string, unknown>): Record<string, unknown> | null {
@@ -77,7 +98,7 @@ export function requestDfsReferral(opts: {
   const socket = opts.tcpStack.connect(opts.targetIp, 445);
   if (!socket || socket.state !== 'established') return [];
   try {
-    if (!roundTrip(socket, { op: 'negotiate' })?.ok) return [];
+    if (negotiate(socket, {}) === null) return [];
     if (!roundTrip(socket, { op: 'session_setup', username: opts.username, password: opts.password, workstation: opts.workstation })?.ok) return [];
     const referral = roundTrip(socket, { op: 'dfs_referral', path: opts.path });
     if (!referral?.ok) return [];
@@ -100,7 +121,7 @@ export function requestShareEnum(opts: {
   username: string;
   password: string;
   workstation?: string;
-}): { ok: boolean; shares?: SmbEnumeratedShare[]; error?: string; systemErrorCode?: number } {
+} & SmbTransportOptions): { ok: boolean; shares?: SmbEnumeratedShare[]; error?: string; systemErrorCode?: number; negotiationFailed?: boolean; encryptionUnsupported?: boolean } {
   const socket = opts.tcpStack.connect(opts.targetIp, 445);
   if (!socket || socket.state !== 'established') {
     const refused = socket?.connectRefused === true;
@@ -108,13 +129,17 @@ export function requestShareEnum(opts: {
     return { ok: false, error: e.error, systemErrorCode: e.code };
   }
   try {
-    if (!roundTrip(socket, { op: 'negotiate' })?.ok) {
-      return { ok: false, error: ERR_NETWORK_PATH_NOT_FOUND.error, systemErrorCode: ERR_NETWORK_PATH_NOT_FOUND.code };
+    const negotiated = negotiate(socket, opts);
+    if (negotiated === null) {
+      return { ok: false, error: ERR_NETWORK_PATH_NOT_FOUND.error, systemErrorCode: ERR_NETWORK_PATH_NOT_FOUND.code, negotiationFailed: true };
     }
-    const probe = roundTrip(socket, { op: 'session_setup', username: opts.username, password: opts.password, workstation: opts.workstation });
+    const probe = roundTrip(socket, { op: 'session_setup', username: opts.username, password: opts.password, workstation: opts.workstation, encrypt: opts.encrypt === true });
     if (!probe?.ok) {
       const failure = probe?.status === 'STATUS_ACCOUNT_LOCKED_OUT' ? ERR_ACCOUNT_LOCKED_OUT : ERR_BAD_CREDENTIALS;
       return { ok: false, error: failure.error, systemErrorCode: failure.code };
+    }
+    if (encryptionUnmet(opts, negotiated)) {
+      return { ok: false, error: ERR_ACCESS_DENIED.error, systemErrorCode: ERR_ACCESS_DENIED.code, encryptionUnsupported: true };
     }
     const answer = roundTrip(socket, { op: 'share_enum' });
     if (!answer?.ok) {
@@ -135,7 +160,7 @@ export function dialSmbShare(opts: {
   username: string;
   password: string;
   workstation?: string;
-}): SmbDialResult {
+} & SmbTransportOptions): SmbDialResult {
   const socket = opts.tcpStack.connect(opts.targetIp, 445);
   if (!socket || socket.state !== 'established') {
     const refused = socket?.connectRefused === true;
@@ -143,13 +168,13 @@ export function dialSmbShare(opts: {
     return { ok: false, error: e.error, systemErrorCode: e.code };
   }
 
-  const negotiate = roundTrip(socket, { op: 'negotiate' });
-  if (!negotiate?.ok) {
+  const negotiated = negotiate(socket, opts);
+  if (negotiated === null) {
     socket.close();
-    return { ok: false, error: ERR_NETWORK_PATH_NOT_FOUND.error, systemErrorCode: ERR_NETWORK_PATH_NOT_FOUND.code };
+    return { ok: false, error: ERR_NETWORK_PATH_NOT_FOUND.error, systemErrorCode: ERR_NETWORK_PATH_NOT_FOUND.code, negotiationFailed: true };
   }
 
-  const setup = roundTrip(socket, { op: 'session_setup', username: opts.username, password: opts.password, workstation: opts.workstation });
+  const setup = roundTrip(socket, { op: 'session_setup', username: opts.username, password: opts.password, workstation: opts.workstation, encrypt: opts.encrypt === true });
   if (!setup?.ok) {
     socket.close();
     const failure = setup?.status === 'STATUS_ACCOUNT_LOCKED_OUT' ? ERR_ACCOUNT_LOCKED_OUT : ERR_BAD_CREDENTIALS;
@@ -162,6 +187,12 @@ export function dialSmbShare(opts: {
     const status = (tree as { status?: string } | null)?.status;
     const e = status === 'STATUS_ACCESS_DENIED' ? ERR_ACCESS_DENIED : ERR_NAME_NOT_FOUND;
     return { ok: false, error: e.error, systemErrorCode: e.code };
+  }
+
+  if (encryptionUnmet(opts, negotiated)) {
+    roundTrip(socket, { op: 'logoff' });
+    socket.close();
+    return { ok: false, error: ERR_ACCESS_DENIED.error, systemErrorCode: ERR_ACCESS_DENIED.code, encryptionUnsupported: true };
   }
 
   const treeId = tree.treeId as number;
@@ -194,6 +225,8 @@ export function dialSmbShare(opts: {
 
   const connection: SmbConnection = {
     shareName: opts.shareName,
+    dialect: negotiated.dialect,
+    encrypted: tree.encrypted === true,
     isConnected: () => !disconnected && socket.state === 'established',
     read(path: string) {
       const r = call({ op: 'read', path });

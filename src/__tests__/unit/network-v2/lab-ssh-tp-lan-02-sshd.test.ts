@@ -32,7 +32,7 @@ describe('sshd on Linux: the command line', () => {
     const restore = await lan.editLinuxSshd('PC8', 'Foo bar', 'none');
     const out = await sudo('PC8', '/usr/sbin/sshd -t; echo rc=$?');
     await restore();
-    expect(out).toMatch(/\/etc\/ssh\/sshd_config line \d+: Bad configuration option: Foo/);
+    expect(out).toMatch(/\/etc\/ssh\/sshd_config: line \d+: Bad configuration option: Foo/);
     expect(out).toContain('/etc/ssh/sshd_config: terminating, 1 bad configuration options');
     expect(out).toContain('rc=255');
   });
@@ -342,7 +342,7 @@ describe('sshd on Linux: who may log in', () => {
   });
 
   it('with fail2ban running, the fifth failure is banned by iptables, not by sshd', async () => {
-    await sudo('PC9', 'systemctl restart fail2ban');
+    await sudo('PC9', 'apt install -y fail2ban');
     for (let i = 0; i < 5; i += 1) await lan.run('PC2', `sshpass -p wrong ssh ${NOCHECK} bob@${lan.ip('PC9')} hostname`);
     const refused = await lan.run('PC2', `sshpass -p bob ssh ${NOCHECK} bob@${lan.ip('PC9')} hostname`);
     const rules = await sudo('PC9', 'iptables -L f2b-sshd -n');

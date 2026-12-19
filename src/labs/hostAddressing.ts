@@ -53,3 +53,12 @@ export async function configureWindowsAddressing(bench: LabWorkbench, device: Eq
     ...(addressing.searchDomains?.length ? [`Set-DnsClientGlobalSetting -SuffixSearchList ${addressing.searchDomains.map((domain) => `"${domain}"`).join(',')}`] : []),
   );
 }
+
+export async function configureCiscoSwitchManagement(
+  bench: LabWorkbench, device: Equipment, hostname: string, address: string, mask: string, gateway: string,
+): Promise<void> {
+  await bench.shell(device,
+    'enable', 'configure terminal', `hostname ${hostname}`,
+    'interface vlan 1', `ip address ${address} ${mask}`, 'no shutdown', 'exit',
+    `ip default-gateway ${gateway}`, 'end', 'write memory');
+}

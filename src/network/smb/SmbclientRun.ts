@@ -1,10 +1,18 @@
 import type { SmbConnection } from '@/network/devices/windows/server/smb/SmbClient';
 import type { SmbEnumeratedShare, SmbListEntry } from '@/network/devices/windows/server/smb/SmbTypes';
+import {
+  parseSmbProtocol, protocolRank, protocolsBetween, sambaProtocolName,
+  SAMBA_CLIENT_MAX_PROTOCOL, SAMBA_CLIENT_MIN_PROTOCOL, type SmbProtocol,
+} from '@/network/devices/windows/server/smb/SmbDialect';
+
+export interface SmbclientTransport { dialects: SmbProtocol[]; encrypt: boolean }
+
+interface SmbclientFailure { refused?: boolean; logonFailed?: boolean; lockedOut?: boolean; unreachable?: boolean; badShare?: boolean; denied?: boolean; negotiationFailed?: boolean; encryptionUnsupported?: boolean }
 
 export interface SmbclientHost {
   resolveHost(name: string): Promise<string | null>;
-  list(ip: string, username: string, password: string): { ok: boolean; shares?: SmbEnumeratedShare[]; refused?: boolean; logonFailed?: boolean; denied?: boolean };
-  connect(ip: string, share: string, username: string, password: string): { ok: boolean; connection?: SmbConnection; refused?: boolean; logonFailed?: boolean; unreachable?: boolean; badShare?: boolean; denied?: boolean };
+  list(ip: string, username: string, password: string, transport: SmbclientTransport): { ok: boolean; shares?: SmbEnumeratedShare[] } & SmbclientFailure;
+  connect(ip: string, share: string, username: string, password: string, transport: SmbclientTransport): { ok: boolean; connection?: SmbConnection } & SmbclientFailure;
   readLocal(path: string): { content: string; size: number } | null;
   writeLocal(path: string, content: string): boolean;
   nowMs(): number;
@@ -21,12 +29,21 @@ interface ParsedSmbclient {
   commands: string | null;
   ip: string | null;
   grepable: boolean;
+  minProtocol: SmbProtocol;
+  maxProtocol: SmbProtocol;
+  encrypt: boolean;
+  warnings: string[];
 }
+
+const CLIENT_PROTECTIONS = ['off', 'sign', 'encrypt'] as const;
 
 const USAGE = 'Usage: smbclient [-?EgBVNkPeC] [-?|--help] [--usage] [-M|--message=HOST] [-I|--ip-address=IP] [-E|--stderr] [-L|--list=HOST] [-T|--tar=<c|x>IXFvgbNan] [-D|--directory=DIR] [-c|--command=STRING] [-b|--send-buffer=BYTES] [-t|--timeout=SECONDS] [-p|--port=PORT] [-g|--grepable] [-q|--quiet] [-B|--browse] [-d|--debuglevel=DEBUGLEVEL] [-U|--user=USERNAME] [-N|--no-pass] [service <password>]';
 
 function parse(args: string[]): ParsedSmbclient | string {
-  const parsed: ParsedSmbclient = { list: null, service: null, user: 'root', password: null, noPass: false, commands: null, ip: null, grepable: false };
+  const parsed: ParsedSmbclient = {
+    list: null, service: null, user: 'root', password: null, noPass: false, commands: null, ip: null, grepable: false,
+    minProtocol: SAMBA_CLIENT_MIN_PROTOCOL, maxProtocol: SAMBA_CLIENT_MAX_PROTOCOL, encrypt: false, warnings: [],
+  };
   const positional: string[] = [];
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -43,7 +60,19 @@ function parse(args: string[]): ParsedSmbclient | string {
     else if (arg === '-U' || arg === '--user') applyUser(parsed, value() ?? '');
     else if (arg.startsWith('--user=')) applyUser(parsed, arg.slice(7));
     else if (arg.startsWith('-U') && arg.length > 2) applyUser(parsed, arg.slice(2));
-    else if (arg === '-p' || arg === '-d' || arg === '-t' || arg === '-m' || arg === '-s' || arg === '-W' || arg === '-D' || arg === '-b') value();
+    else if (arg === '-m' || arg === '--max-protocol') setProtocol(parsed, 'client max protocol', value() ?? '');
+    else if (arg.startsWith('--max-protocol=')) setProtocol(parsed, 'client max protocol', arg.slice(15));
+    else if (arg.startsWith('-m') && arg.length > 2) setProtocol(parsed, 'client max protocol', arg.slice(2));
+    else if (arg === '--option' || arg.startsWith('--option=')) {
+      const option = arg === '--option' ? (value() ?? '') : arg.slice(9);
+      if (!applyOption(parsed, option)) return `Error setting option '${option}'`;
+    } else if (arg === '--client-protection' || arg.startsWith('--client-protection=')) {
+      const protection = arg === '--client-protection' ? value() : arg.slice(20);
+      if (protection === null) return 'Failed to parse --client-protection=sign|encrypt|off: Missing argument';
+      const known = CLIENT_PROTECTIONS.find((name) => name === protection.toLowerCase());
+      if (known === undefined) return 'Failed to parse --client-protection';
+      parsed.encrypt = known === 'encrypt';
+    } else if (arg === '-p' || arg === '-d' || arg === '-t' || arg === '-s' || arg === '-W' || arg === '-D' || arg === '-b') value();
     else if (arg === '-q' || arg === '--quiet' || arg === '-k' || arg === '-P') continue;
     else if (arg.startsWith('-') && arg.length > 1) return `smbclient: invalid option -- '${arg.replace(/^-+/, '')}'\n${USAGE}`;
     else positional.push(arg);
@@ -52,6 +81,40 @@ function parse(args: string[]): ParsedSmbclient | string {
   if (positional.length > 1 && parsed.password === null) parsed.password = positional[1];
   return parsed;
 }
+
+const PROTOCOL_PARAMETERS = { 'client min protocol': 'minProtocol', 'client max protocol': 'maxProtocol' } as const;
+
+function setProtocol(parsed: ParsedSmbclient, parameter: keyof typeof PROTOCOL_PARAMETERS, text: string): boolean {
+  const protocol = parseSmbProtocol(text);
+  if (protocol === null) {
+    parsed.warnings.push(`WARNING: Ignoring invalid value '${text}' for parameter '${parameter}'`);
+    return false;
+  }
+  parsed[PROTOCOL_PARAMETERS[parameter]] = protocol;
+  return true;
+}
+
+function applyOption(parsed: ParsedSmbclient, option: string): boolean {
+  const equals = option.indexOf('=');
+  if (equals === -1) return false;
+  const name = option.slice(0, equals).trim().toLowerCase().replace(/\s+/g, ' ');
+  if (name !== 'client min protocol' && name !== 'client max protocol') return false;
+  return setProtocol(parsed, name, option.slice(equals + 1).trim());
+}
+
+function transportOf(parsed: ParsedSmbclient): SmbclientTransport {
+  return { dialects: protocolsBetween(parsed.minProtocol, parsed.maxProtocol), encrypt: parsed.encrypt };
+}
+
+function negotiationFailure(server: string, parsed: ParsedSmbclient, status: string): string {
+  return `Protocol negotiation to server ${server} (for a protocol between ${sambaProtocolName(parsed.minProtocol)} and ${sambaProtocolName(parsed.maxProtocol)}) failed: ${status}`;
+}
+
+function protocolMixInvalid(parsed: ParsedSmbclient): boolean {
+  return protocolRank(parsed.minProtocol) > protocolRank(parsed.maxProtocol);
+}
+
+const ENCRYPTION_UNSUPPORTED = "Encryption required and server doesn't support SMB3 encryption - failing connect";
 
 function applyUser(parsed: ParsedSmbclient, text: string): void {
   const percent = text.indexOf('%');
@@ -128,6 +191,12 @@ function rate(bytes: number, elapsedMs: number, average: boolean): string {
 export async function runSmbclient(host: SmbclientHost, args: string[]): Promise<SmbclientOutcome> {
   const parsed = parse(args);
   if (typeof parsed === 'string') return { output: parsed, exitCode: 1 };
+  const outcome = await runParsed(host, parsed);
+  if (parsed.warnings.length === 0) return outcome;
+  return { output: [...parsed.warnings, outcome.output].filter((line) => line !== '').join('\n'), exitCode: outcome.exitCode };
+}
+
+async function runParsed(host: SmbclientHost, parsed: ParsedSmbclient): Promise<SmbclientOutcome> {
   const password = parsed.noPass ? '' : (parsed.password ?? '');
   if (parsed.list !== null) return listShares(host, parsed, parsed.list.replace(/^(\/\/|\\\\)/, ''), password);
   if (parsed.service === null) return { output: USAGE, exitCode: 1 };
@@ -135,14 +204,18 @@ export async function runSmbclient(host: SmbclientHost, args: string[]): Promise
   if (parts === null) return { output: `Bad service name: ${parsed.service}\n${USAGE}`, exitCode: 1 };
   const ip = parsed.ip ?? await host.resolveHost(parts.host);
   if (ip === null) return { output: `Connection to ${parts.host} failed (Error NT_STATUS_BAD_NETWORK_NAME)`, exitCode: 1 };
-  const dialed = host.connect(ip, parts.share, parsed.user, password);
-  if (!dialed.ok || dialed.connection === undefined) return { output: connectFailure(parts.host, dialed, true), exitCode: 1 };
+  if (protocolMixInvalid(parsed)) return { output: negotiationFailure(parts.host, parsed, 'NT_STATUS_INVALID_PARAMETER_MIX'), exitCode: 1 };
+  const dialed = host.connect(ip, parts.share, parsed.user, password, transportOf(parsed));
+  if (!dialed.ok || dialed.connection === undefined) return { output: connectFailure(parts.host, parsed, dialed, true), exitCode: 1 };
   const output = shellSession(host, dialed.connection, parts.share, parsed.commands);
   dialed.connection.disconnect();
   return output;
 }
 
-function connectFailure(name: string, dialed: { refused?: boolean; logonFailed?: boolean; unreachable?: boolean; badShare?: boolean; denied?: boolean }, tree: boolean): string {
+function connectFailure(name: string, parsed: ParsedSmbclient, dialed: SmbclientFailure, tree: boolean): string {
+  if (dialed.negotiationFailed === true) return negotiationFailure(name, parsed, 'NT_STATUS_CONNECTION_RESET');
+  if (dialed.encryptionUnsupported === true) return ENCRYPTION_UNSUPPORTED;
+  if (dialed.lockedOut === true) return 'session setup failed: NT_STATUS_ACCOUNT_LOCKED_OUT';
   if (dialed.logonFailed === true) return 'session setup failed: NT_STATUS_LOGON_FAILURE';
   if (dialed.refused === true) return `Connection to ${name} failed (Error NT_STATUS_CONNECTION_REFUSED)`;
   if (dialed.badShare === true) return 'tree connect failed: NT_STATUS_BAD_NETWORK_NAME';
@@ -153,15 +226,17 @@ function connectFailure(name: string, dialed: { refused?: boolean; logonFailed?:
 async function listShares(host: SmbclientHost, parsed: ParsedSmbclient, name: string, password: string): Promise<SmbclientOutcome> {
   const ip = parsed.ip ?? await host.resolveHost(name);
   if (ip === null) return { output: `Connection to ${name} failed (Error NT_STATUS_BAD_NETWORK_NAME)`, exitCode: 1 };
-  const answer = host.list(ip, parsed.user, password);
+  if (protocolMixInvalid(parsed)) return { output: negotiationFailure(name, parsed, 'NT_STATUS_INVALID_PARAMETER_MIX'), exitCode: 1 };
+  const answer = host.list(ip, parsed.user, password, transportOf(parsed));
   if (!answer.ok || answer.shares === undefined) {
-    const text = answer.denied === true ? 'tree connect failed: NT_STATUS_ACCESS_DENIED' : connectFailure(name, { refused: answer.refused, logonFailed: answer.logonFailed }, false);
+    const text = answer.denied === true && answer.encryptionUnsupported !== true ? 'tree connect failed: NT_STATUS_ACCESS_DENIED' : connectFailure(name, parsed, answer, false);
     return { output: text, exitCode: 1 };
   }
-  if (parsed.grepable) return { output: answer.shares.map((share) => `${STYPE[share.type]}|${share.name}|${share.comment}`).join('\n'), exitCode: 0 };
+  const workgroup = protocolRank(parsed.minProtocol) > protocolRank('NT1') ? ['SMB1 disabled -- no workgroup available'] : [];
+  if (parsed.grepable) return { output: [...answer.shares.map((share) => `${STYPE[share.type]}|${share.name}|${share.comment}`), ...workgroup].join('\n'), exitCode: 0 };
   const lines = ['', '\tSharename       Type      Comment', '\t---------       ----      -------'];
   for (const share of answer.shares) lines.push(`\t${share.name.padEnd(15)} ${(STYPE[share.type] ?? '').padEnd(10).slice(0, 10)}${share.comment}`);
-  return { output: lines.join('\n'), exitCode: 0 };
+  return { output: [...lines, ...workgroup].join('\n'), exitCode: 0 };
 }
 
 function shellSession(host: SmbclientHost, connection: SmbConnection, share: string, script: string | null): SmbclientOutcome {

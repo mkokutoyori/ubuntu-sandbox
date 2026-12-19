@@ -646,7 +646,7 @@ export class SshServerHandler {
         return;
       }
       if (authIdentity === null) {
-        authIdentity = { user: request.user, service: request.service, valid: this.ctx.buildUserContext(request.user) !== null };
+        authIdentity = { user: request.user, service: request.service, valid: this.passesGetpwnamallow(request.user, clientIp) };
         const banner = this.ctx.bannerFor?.(request.user, clientIp) ?? this.ctx.getBanner?.() ?? null;
         if (banner) transport.send(encodeUserauthBanner(banner));
       } else if (authIdentity.user !== request.user || authIdentity.service !== request.service) {
@@ -697,6 +697,12 @@ export class SshServerHandler {
 
   }
 
+  private passesGetpwnamallow(user: string, clientIp: string): boolean {
+    return this.ctx.buildUserContext(user) !== null
+      && (this.ctx.userPolicyRefusal?.(user, clientIp) ?? null) === null
+      && this.ctx.accountLocked?.(user) !== true;
+  }
+
   private announcePolicyRefusal(user: string, clientIp: string): void {
     const reason = this.ctx.userPolicyRefusal?.(user, clientIp) ?? null;
     if (reason === null) return;
@@ -719,9 +725,21 @@ export class SshServerHandler {
     const user = (payload.user as string | undefined) ?? '';
     const peer: SshPeer = { ip: clientIp, port: this.ctx.clientPort?.(clientIp) };
     const credentialless = payload.method === 'none';
-    if (firstRequest) this.announcePolicyRefusal(user, clientIp);
-    if (credentialless && this.ctx.buildUserContext(user) !== null
-      && !(this.ctx.auth.acceptsWithoutCredential?.(user) ?? false)) return { ok: false };
+    const userExists = this.ctx.buildUserContext(user) !== null;
+    if (firstRequest && userExists) this.announcePolicyRefusal(user, clientIp);
+    if (firstRequest && !userExists) {
+      this.eventBus.emit({
+        kind: 'auth_invalid_user',
+        user,
+        ip: clientIp,
+        port: this.ctx.clientPort?.(clientIp),
+        timestamp: this.wallClockMs(),
+      });
+    }
+    const emptyPasswordProbe = credentialless && this.ctx.permitEmptyPasswords?.() === true
+      && (this.ctx.availableMethodsFor?.(user, clientIp) ?? this.ctx.auth.getAvailableMethods()).includes('password');
+    if (credentialless && userExists && !(this.ctx.auth.acceptsWithoutCredential?.(user) ?? false)) return { ok: false };
+    if (credentialless && !userExists && !emptyPasswordProbe) return { ok: false };
     let password = (payload.password as string | undefined) ?? '';
     let responses: readonly string[] | null = null;
     const challenge = payload.method === 'keyboard-interactive'
@@ -752,6 +770,9 @@ export class SshServerHandler {
     // Root-login policy is a separate reason from a generic auth failure.
     const rootAllowed = this.ctx.rootMayLogIn?.('password') ?? this.ctx.config.permitRootLogin;
     if (user === 'root' && method !== 'publickey' && !rootAllowed) {
+      if (passwordBacked && !credentialless && !challenge) {
+        await this.ctx.auth.refuseThroughPam?.(user, password, peer);
+      }
       this.eventBus.emit({
         kind: 'auth_failure',
         port: this.ctx.clientPort?.(clientIp),
@@ -764,7 +785,7 @@ export class SshServerHandler {
       return { ok: false };
     }
 
-    const policyRefusal = this.ctx.userPolicyRefusal?.(user, clientIp) ?? null;
+    const policyRefusal = userExists ? this.ctx.userPolicyRefusal?.(user, clientIp) ?? null : null;
     if (policyRefusal !== null) {
       this.eventBus.emit({
         kind: 'auth_failure',
@@ -773,6 +794,7 @@ export class SshServerHandler {
         reason: 'user_not_allowed',
         ip: clientIp,
         method,
+        validUser: false,
       });
       this.ctx.recordAuthFailure?.(user, clientIp, policyRefusal);
       return { ok: false };
@@ -787,22 +809,9 @@ export class SshServerHandler {
       return { ok: false };
     }
 
-    // OpenSSH emits a distinct "Invalid user" line when the principal does
-    // not exist on the system. We mirror that by checking buildUserContext
-    // before any credential validation.
-    const userExists = this.ctx.buildUserContext(user) !== null;
     if (!userExists) {
-      if (firstRequest) {
-        this.eventBus.emit({
-          kind: 'auth_invalid_user',
-          user,
-          ip: clientIp,
-          port: this.ctx.clientPort?.(clientIp),
-          timestamp: this.wallClockMs(),
-        });
-      }
       if (passwordBacked && !credentialless && !challenge) {
-        await this.ctx.auth.rejectInvalidUser?.(user, password, peer);
+        await this.ctx.auth.refuseThroughPam?.(user, password, peer);
       }
       this.eventBus.emit({
         kind: 'auth_failure',

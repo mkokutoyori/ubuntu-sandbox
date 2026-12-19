@@ -927,6 +927,18 @@ function pickDefaultColumns(keys: string[]): string[] | null {
   if (lower.has('path') && lower.has('providerpath') && lower.has('provider')) {
     return ['Path'];
   }
+  if (lower.has('sharestate') && lower.has('scopename') && lower.has('path') && lower.has('sharetype')) {
+    return ['Name', 'ScopeName', 'Path', 'Description'];
+  }
+  if (lower.has('accesscontroltype') && lower.has('accessright') && lower.has('scopename')) {
+    return ['Name', 'ScopeName', 'AccountName', 'AccessControlType', 'AccessRight'];
+  }
+  if (lower.has('sessionid') && lower.has('clientcomputername') && lower.has('clientusername') && lower.has('numopens')) {
+    return ['SessionId', 'ClientComputerName', 'ClientUserName', 'NumOpens'];
+  }
+  if (lower.has('servername') && lower.has('sharename') && lower.has('credential') && lower.has('dialect')) {
+    return ['ServerName', 'ShareName', 'UserName', 'Credential', 'Dialect', 'NumOpens'];
+  }
   if (lower.has('zonescope') && lower.has('filename') && lower.has('zonename')) {
     return ['ZoneScope', 'FileName'];
   }

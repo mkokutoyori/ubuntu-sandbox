@@ -4102,7 +4102,8 @@ export class PSRuntime {
         result = results.length === 0 ? null : (results.length === 1 ? results[0] : (results as PSValue));
       } else {
         const ctx = this.buildCmdletContext(
-          positional, cmdletNamed, pipeInput, env, emittedValues, errorAction, cmdletDisplayName, common, invocationName);
+          positional, cmdletNamed, pipeInput, env, emittedValues, errorAction, cmdletDisplayName, common, invocationName,
+          cmdlet.nativeProgram === true ? nativeArguments : undefined);
         result = cmdlet.execute(ctx);
       }
       if (this.interactive !== null && !replaySafe(cmdlet)) this.interactive.dirty = true;
@@ -4401,6 +4402,7 @@ export class PSRuntime {
     cmdletDisplayName: string = 'Write-Error',
     commonPrefs: Record<string, PSValue> = {},
     invocationName: string = cmdletDisplayName,
+    nativeArguments?: readonly string[],
   ): CmdletContext {
     const self = this;
     const errorSource: ErrorSource = { displayName: cmdletDisplayName, invocationName, commandType: 'Cmdlet' };
@@ -4465,6 +4467,7 @@ export class PSRuntime {
     return {
       positional,
       named,
+      ...(nativeArguments === undefined ? {} : { nativeArguments }),
       pipeInput,
       env,
       runtime:   runtimeRef,

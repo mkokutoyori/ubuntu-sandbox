@@ -443,8 +443,8 @@ describe('SSH terminal — auth.log + event bus observable from outside', () => 
     expect(opened.length).toBeLessThan(2);
   });
 
-  it('triggers the throttler after enough failed attempts and then refuses correct credentials', async () => {
-    // Default throttler: threshold 5, window 60s, block 5min.
+  it('with fail2ban installed, enough failed attempts ban the client, whose correct credentials are then refused', async () => {
+    await lan.pc2.executeCommand('sudo apt install -y fail2ban');
     for (let i = 0; i < 5; i++) {
       await expect(openSession(lan.pc1, PC2_IP, 'user', 'bad')).rejects.toThrow();
     }

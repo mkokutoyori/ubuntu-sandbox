@@ -146,6 +146,7 @@ describe('Scénario 3 — exporter puis relire dit la même chose', () => {
 
   it('le filtre s\'applique aussi à un fichier', async () => {
     const dc = new WindowsServer('DC01');
+    await dc.executeCmdCommand('net use \\\\127.0.0.1\\IPC$ /user:Administrator wrong');
     await dc.executeCmdCommand('wevtutil epl Security C:\\Exp\\Sec.evtx');
     const out = String(await dc.executeCmdCommand(
       'wevtutil qe C:\\Exp\\Sec.evtx /lf:true /q:"*[System[EventID=4625]]" /f:text'));

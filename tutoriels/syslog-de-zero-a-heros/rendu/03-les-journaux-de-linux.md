@@ -12,8 +12,8 @@ Sous Linux, les journaux vivent presque tous au même endroit : le dossier `/var
 
 ```console
 root@srv-web:~# ls /var/log
-apache2  auth.log  btmp    freeradius  kern.log  nginx	 wtmp
-audit	 boot.log  chrony  journal     lastlog	 syslog
+apache2   boot.log  chrony	journal   lastlog  syslog
+auth.log  btmp	    freeradius	kern.log  nginx    wtmp
 ```
 
 Les noms en couleur sont des dossiers, les autres des fichiers. Inutile de tout retenir ; voici ceux qui vont nous occuper :
@@ -40,16 +40,16 @@ Affichons les trois dernières lignes du fichier `syslog` avec la commande `tail
 
 ```console
 root@srv-web:~# tail -n 3 /var/log/syslog
-Dec 19 08:49:39 srv-web systemd[1]: Started Periodic ext4 Online Metadata Check for All Filesystems.
-Dec 19 08:49:39 srv-web systemd[1]: Started Daily Cleanup of Temporary Directories.
-Dec 19 08:49:39 srv-web systemd[1]: Reached target Multi-User System.
+Dec 19 13:06:17 srv-web systemd[1]: Started Periodic ext4 Online Metadata Check for All Filesystems.
+Dec 19 13:06:17 srv-web systemd[1]: Started Daily Cleanup of Temporary Directories.
+Dec 19 13:06:17 srv-web systemd[1]: Reached target Multi-User System.
 ```
 
 Prenons la dernière ligne et coupons-la en morceaux :
 
 | Morceau | Exemple | Signification |
 |---------|---------|---------------|
-| date et heure | `Dec 19 08:49:39` | le moment où l'événement a eu lieu (chez vous, ce sera la date du jour) |
+| date et heure | `Dec 19 13:06:17` | le moment où l'événement a eu lieu (chez vous, ce sera la date du jour) |
 | machine | `srv-web` | le nom de la machine qui l'a écrit |
 | programme | `systemd` | le programme qui parle |
 | PID | `[1]` | le numéro du processus qui parle |
@@ -68,7 +68,7 @@ Le meilleur moyen de comprendre un journal, c'est d'y écrire. Linux fournit pou
 ```console
 root@srv-web:~# logger "Livraison de cafe vert prevue jeudi"
 root@srv-web:~# tail -n 1 /var/log/syslog
-Dec 19 08:49:41 srv-web root: Livraison de cafe vert prevue jeudi
+Dec 19 13:06:19 srv-web root: Livraison de cafe vert prevue jeudi
 ```
 
 La première commande n'affiche rien, c'est normal : `logger` a confié votre message au système et s'est tu. La seconde montre qu'il est bien arrivé, en dernière ligne de `syslog`, avec la date, le nom de la machine… et `root` à la place du nom du programme. Faute de mieux, `logger` signe vos messages avec votre nom d'utilisateur.
@@ -78,7 +78,7 @@ On peut choisir cette signature avec l'option `-t` (comme *tag*, « étiquette �
 ```console
 root@srv-web:~# logger -t brulerie "Torrefaction du lot 42 terminee"
 root@srv-web:~# tail -n 1 /var/log/syslog
-Dec 19 08:49:41 srv-web brulerie: Torrefaction du lot 42 terminee
+Dec 19 13:06:19 srv-web brulerie: Torrefaction du lot 42 terminee
 ```
 
 Désormais, le message est signé `brulerie`. Cette étiquette n'a rien d'anodin : c'est grâce à elle que l'on pourra, plus tard, retrouver tous les messages d'un même programme, ou les ranger dans un fichier à part.
@@ -95,20 +95,20 @@ Revenons à la question restée en suspens : qui écrit dans tous ces fichiers ?
 root@srv-web:~# systemctl status rsyslog
 ● rsyslog.service - System Logging Service
      Loaded: loaded (/lib/systemd/system/rsyslog.service; enabled; vendor preset: enabled)
-     Active: active (running) since Sat 2026-12-19 08:49:39 UTC; 2s ago
-   Main PID: 46 (rsyslogd)
+     Active: active (running) since Sat 2026-12-19 13:06:17 UTC; 2s ago
+   Main PID: 44 (rsyslogd)
       Tasks: 1
-     Memory: 2.6M
-        CPU: 56ms
+     Memory: 2.4M
+        CPU: 54ms
      CGroup: /system.slice/rsyslog.service
-             └─46 /usr/sbin/rsyslogd -n -iNONE
+             └─44 /usr/sbin/rsyslogd -n -iNONE
 
-Dec 19 08:49:39 srv-web systemd[1]: Starting System Logging Service...
-Dec 19 08:49:39 srv-web rsyslogd[46]: imuxsock: Acquired UNIX socket '/run/systemd/journal/syslog' (fd 3) from systemd.  [v8.2610.0]
-Dec 19 08:49:39 srv-web rsyslogd[46]: rsyslogd's groupid changed to 101
-Dec 19 08:49:39 srv-web rsyslogd[46]: rsyslogd's userid changed to 100
-Dec 19 08:49:39 srv-web rsyslogd[46]: [origin software="rsyslogd" swVersion="8.2610.0" x-pid="46" x-info="https://www.rsyslog.com"] start
-Dec 19 08:49:39 srv-web systemd[1]: Started System Logging Service.
+Dec 19 13:06:17 srv-web systemd[1]: Starting System Logging Service...
+Dec 19 13:06:17 srv-web rsyslogd[44]: imuxsock: Acquired UNIX socket '/run/systemd/journal/syslog' (fd 3) from systemd.  [v8.2610.0]
+Dec 19 13:06:17 srv-web rsyslogd[44]: rsyslogd's groupid changed to 101
+Dec 19 13:06:17 srv-web rsyslogd[44]: rsyslogd's userid changed to 100
+Dec 19 13:06:17 srv-web rsyslogd[44]: [origin software="rsyslogd" swVersion="8.2610.0" x-pid="44" x-info="https://www.rsyslog.com"] start
+Dec 19 13:06:17 srv-web systemd[1]: Started System Logging Service.
 ```
 
 Le service est `active (running)` : il tourne, sous la forme du programme `rsyslogd` (le `d` final signifie *daemon*, « démon » : c'est ainsi qu'on appelle sous Unix les programmes qui travaillent en arrière-plan, sans fenêtre ni terminal). En bas, ses dernières lignes de journal : au démarrage, il a récupéré la prise par laquelle arrivent les messages (`imuxsock: Acquired UNIX socket`), puis il a abandonné les pouvoirs de `root` pour ceux d'un utilisateur ordinaire, `syslog`, par prudence.
@@ -117,9 +117,9 @@ Voilà justement qui explique les droits des fichiers de journaux :
 
 ```console
 root@srv-web:~# ls -l /var/log/syslog /var/log/auth.log /var/log/kern.log
--rw-r----- 1 syslog adm  303 Dec 19 08:49 /var/log/auth.log
--rw-r----- 1 syslog adm 1724 Dec 19 08:49 /var/log/kern.log
--rw-r----- 1 syslog adm 6556 Dec 19 08:49 /var/log/syslog
+-rw-r----- 1 syslog adm  303 Dec 19 13:06 /var/log/auth.log
+-rw-r----- 1 syslog adm 1724 Dec 19 13:06 /var/log/kern.log
+-rw-r----- 1 syslog adm 5847 Dec 19 13:06 /var/log/syslog
 ```
 
 Les fichiers appartiennent à l'utilisateur `syslog`, celui sous lequel tourne `rsyslogd`, qui seul peut y écrire (`rw-`), et au groupe `adm` (comme *administration*), dont les membres peuvent les lire (`r--`). Les autres utilisateurs de la machine (`---`) n'y ont pas accès : un journal contient des informations sensibles, et on ne le laisse pas à la portée du premier venu.
@@ -163,7 +163,7 @@ Remarquez que les règles ne s'excluent pas : un message du noyau va à la fois 
 ```console
 root@srv-web:~# logger -t brulerie -p auth.warning "Badge refuse a la porte de l'atelier"
 root@srv-web:~# tail -n 1 /var/log/auth.log
-Dec 19 08:49:41 srv-web brulerie: Badge refuse a la porte de l'atelier
+Dec 19 13:06:19 srv-web brulerie: Badge refuse a la porte de l'atelier
 root@srv-web:~# grep -c atelier /var/log/syslog
 0
 ```
@@ -198,17 +198,16 @@ Deux échecs, et pour chacun le même petit message : `Permission denied, please
 
 ```console
 root@srv-web:~# grep sshd /var/log/auth.log
-Dec 19 08:49:39 srv-web sshd[42]: Server listening on 0.0.0.0 port 22.
-Dec 19 08:49:39 srv-web sshd[42]: Server listening on :: port 22.
-Dec 19 08:49:41 srv-web sshd[61]: Invalid user admin from 192.168.10.20 port 32770
-Dec 19 08:49:41 srv-web sshd[61]: Failed none for invalid user admin from 192.168.10.20 port 32770 ssh2
-Dec 19 08:49:41 srv-web sshd[61]: pam_unix(sshd:auth): check pass; user unknown
-Dec 19 08:49:41 srv-web sshd[61]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=192.168.10.20
-Dec 19 08:49:41 srv-web sshd[61]: Failed password for invalid user admin from 192.168.10.20 port 32770 ssh2
-Dec 19 08:49:41 srv-web sshd[61]: Connection closed by invalid user admin 192.168.10.20 port 32770 [preauth]
-Dec 19 08:49:41 srv-web sshd[62]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=192.168.10.20  user=margot
-Dec 19 08:49:41 srv-web sshd[62]: Failed password for margot from 192.168.10.20 port 32772 ssh2
-Dec 19 08:49:41 srv-web sshd[62]: Connection closed by authenticating user margot 192.168.10.20 port 32772 [preauth]
+Dec 19 13:06:17 srv-web sshd[41]: Server listening on 0.0.0.0 port 22.
+Dec 19 13:06:17 srv-web sshd[41]: Server listening on :: port 22.
+Dec 19 13:06:19 srv-web sshd[56]: Invalid user admin from 192.168.10.20 port 32770
+Dec 19 13:06:19 srv-web sshd[56]: pam_unix(sshd:auth): check pass; user unknown
+Dec 19 13:06:19 srv-web sshd[56]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=192.168.10.20
+Dec 19 13:06:19 srv-web sshd[56]: Failed password for invalid user admin from 192.168.10.20 port 32770 ssh2
+Dec 19 13:06:19 srv-web sshd[56]: Connection closed by invalid user admin 192.168.10.20 port 32770 [preauth]
+Dec 19 13:06:19 srv-web sshd[57]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=192.168.10.20  user=margot
+Dec 19 13:06:19 srv-web sshd[57]: Failed password for margot from 192.168.10.20 port 32772 ssh2
+Dec 19 13:06:19 srv-web sshd[57]: Connection closed by authenticating user margot 192.168.10.20 port 32772 [preauth]
 ```
 
 Le serveur a tout vu, et il est bavard ! Lisons ces lignes dans l'ordre :
@@ -248,19 +247,19 @@ On lit le journal de systemd avec la commande `journalctl`. Sans option, elle af
 
 ```console
 root@srv-web:~# journalctl -n 5
-Dec 19 08:49:41 srv-web sshd[61]: Failed password for invalid user admin from 192.168.10.20 port 32770 ssh2
-Dec 19 08:49:41 srv-web sshd[61]: Connection closed by invalid user admin 192.168.10.20 port 32770 [preauth]
-Dec 19 08:49:41 srv-web sshd[62]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=192.168.10.20  user=margot
-Dec 19 08:49:41 srv-web sshd[62]: Failed password for margot from 192.168.10.20 port 32772 ssh2
-Dec 19 08:49:41 srv-web sshd[62]: Connection closed by authenticating user margot 192.168.10.20 port 32772 [preauth]
+Dec 19 13:06:19 srv-web sshd[56]: Failed password for invalid user admin from 192.168.10.20 port 32770 ssh2
+Dec 19 13:06:19 srv-web sshd[56]: Connection closed by invalid user admin 192.168.10.20 port 32770 [preauth]
+Dec 19 13:06:19 srv-web sshd[57]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=192.168.10.20  user=margot
+Dec 19 13:06:19 srv-web sshd[57]: Failed password for margot from 192.168.10.20 port 32772 ssh2
+Dec 19 13:06:19 srv-web sshd[57]: Connection closed by authenticating user margot 192.168.10.20 port 32772 [preauth]
 ```
 
 On y retrouve, sans surprise, la fin de notre tentative d'intrusion. Là où `journalctl` devient vraiment intéressant, c'est avec ses filtres. L'option `-t` sélectionne les messages par étiquette, comme notre `brulerie` :
 
 ```console
 root@srv-web:~# journalctl -t brulerie
-Dec 19 08:49:41 srv-web brulerie[106]: Torrefaction du lot 42 terminee
-Dec 19 08:49:41 srv-web brulerie[107]: Badge refuse a la porte de l'atelier
+Dec 19 13:06:19 srv-web brulerie[106]: Torrefaction du lot 42 terminee
+Dec 19 13:06:19 srv-web brulerie[107]: Badge refuse a la porte de l'atelier
 ```
 
 ::: question
@@ -273,19 +272,18 @@ L'option `-u` (comme *unit*) affiche les messages d'un service. Voici par exempl
 
 ```console
 root@srv-web:~# journalctl -u ssh
-Dec 19 08:49:39 srv-web systemd[1]: Starting OpenBSD Secure Shell server...
-Dec 19 08:49:39 srv-web systemd[1]: Started OpenBSD Secure Shell server.
-Dec 19 08:49:39 srv-web sshd[42]: Server listening on 0.0.0.0 port 22.
-Dec 19 08:49:39 srv-web sshd[42]: Server listening on :: port 22.
-Dec 19 08:49:41 srv-web sshd[61]: Invalid user admin from 192.168.10.20 port 32770
-Dec 19 08:49:41 srv-web sshd[61]: Failed none for invalid user admin from 192.168.10.20 port 32770 ssh2
-Dec 19 08:49:41 srv-web sshd[61]: pam_unix(sshd:auth): check pass; user unknown
-Dec 19 08:49:41 srv-web sshd[61]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=192.168.10.20
-Dec 19 08:49:41 srv-web sshd[61]: Failed password for invalid user admin from 192.168.10.20 port 32770 ssh2
-Dec 19 08:49:41 srv-web sshd[61]: Connection closed by invalid user admin 192.168.10.20 port 32770 [preauth]
-Dec 19 08:49:41 srv-web sshd[62]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=192.168.10.20  user=margot
-Dec 19 08:49:41 srv-web sshd[62]: Failed password for margot from 192.168.10.20 port 32772 ssh2
-Dec 19 08:49:41 srv-web sshd[62]: Connection closed by authenticating user margot 192.168.10.20 port 32772 [preauth]
+Dec 19 13:06:17 srv-web systemd[1]: Starting OpenBSD Secure Shell server...
+Dec 19 13:06:17 srv-web systemd[1]: Started OpenBSD Secure Shell server.
+Dec 19 13:06:17 srv-web sshd[41]: Server listening on 0.0.0.0 port 22.
+Dec 19 13:06:17 srv-web sshd[41]: Server listening on :: port 22.
+Dec 19 13:06:19 srv-web sshd[56]: Invalid user admin from 192.168.10.20 port 32770
+Dec 19 13:06:19 srv-web sshd[56]: pam_unix(sshd:auth): check pass; user unknown
+Dec 19 13:06:19 srv-web sshd[56]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=192.168.10.20
+Dec 19 13:06:19 srv-web sshd[56]: Failed password for invalid user admin from 192.168.10.20 port 32770 ssh2
+Dec 19 13:06:19 srv-web sshd[56]: Connection closed by invalid user admin 192.168.10.20 port 32770 [preauth]
+Dec 19 13:06:19 srv-web sshd[57]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=192.168.10.20  user=margot
+Dec 19 13:06:19 srv-web sshd[57]: Failed password for margot from 192.168.10.20 port 32772 ssh2
+Dec 19 13:06:19 srv-web sshd[57]: Connection closed by authenticating user margot 192.168.10.20 port 32772 [preauth]
 ```
 
 On y voit son démarrage, puis toute notre tentative d'intrusion, sans avoir eu à fouiller `auth.log`.
@@ -295,8 +293,8 @@ L'option `-p` (comme *priority*) ne garde que les messages d'une gravité donné
 ```console
 root@srv-web:~# logger -t brulerie -p local0.err "Four numero 2 en surchauffe"
 root@srv-web:~# journalctl -p warning -b
-Dec 19 08:49:41 srv-web brulerie[107]: Badge refuse a la porte de l'atelier
-Dec 19 08:49:41 srv-web brulerie[108]: Four numero 2 en surchauffe
+Dec 19 13:06:19 srv-web brulerie[107]: Badge refuse a la porte de l'atelier
+Dec 19 13:06:19 srv-web brulerie[108]: Four numero 2 en surchauffe
 ```
 
 On retrouve nos deux messages : le badge refusé (`warning`) et la surchauffe du four (`err`, plus grave encore). Rien d'autre depuis le démarrage : la machine se porte bien.
@@ -314,7 +312,7 @@ Une dernière remarque avant de conclure. Certains programmes tiennent leurs jou
 
 ```console
 root@srv-web:~# cat /var/log/nginx/access.log
-192.168.10.20 - - [19/Dec/2026:08:49:41 +0000] "GET / HTTP/1.1" 200 77 "-" "curl/8.5.0"
+192.168.10.20 - - [19/Dec/2026:13:06:19 +0000] "GET / HTTP/1.1" 200 77 "-" "curl/8.5.0"
 ```
 
 On y reconnaît la visite que nous avons faite au chapitre précédent depuis `PC-ADMIN` (`192.168.10.20`), avec `curl`. Ces fichiers-là échappent à rsyslog : pour les centraliser, il faudra demander à rsyslog d'aller les lire. Nous verrons comment dans la partie 3.

@@ -44,7 +44,7 @@ import {
 } from '../certificate/SshCertificate';
 import { lineMatchesName, parseKnownHostsLines } from '../hostkey/KnownHostsLines';
 import {
-  keygenBlobDigest, keygenPrivateKey, sshPublicKeyBlob, sshPublicKeyFromBlob, sshKeyTypeLabel,
+  keygenBlobDigest, keygenLoadPrivate, type SshPrivateKey, sshPublicKeyBlob, sshPublicKeyFromBlob, sshKeyTypeLabel,
 } from '@/network/devices/linux/network/SshKeygenMaterial';
 import { base64ToBytes, bytesToBase64 } from '@/crypto/encoding';
 import type {
@@ -59,7 +59,7 @@ import type { IHostKeyVerificationStrategy } from '../hostkey/IHostKeyVerificati
 import { SshKnownHosts } from '../hostkey/SshKnownHosts';
 import { createVerificationStrategy } from '../hostkey/VerificationStrategies';
 import { type Result, err, ok, propagateErr } from '../Result';
-import { OPENSSH_CLIENT_AUTHENTICATION, type SshConnectOptions } from '../SshConnectOptions';
+import { OPENSSH_CLIENT_AUTHENTICATION, type SshClientAuthentication, type SshConnectOptions } from '../SshConnectOptions';
 import { SshHostKey } from '../SshHostKey';
 import {
   type ISshInteractionHandler,
@@ -686,7 +686,7 @@ export class SshSession implements ISshSession {
         label: this.identityLabel(path, pair.value.publicKeyContent, publicKey.algorithm),
         algorithm,
         publicKey: pair.value.publicKeyContent,
-        sign: () => this.signUserauthRequest(path, user, algorithm, blob),
+        sign: () => this.signUserauthRequest(path, user, algorithm, blob, opts.authentication),
       });
     }
     return identities;
@@ -749,15 +749,12 @@ export class SshSession implements ISshSession {
     }];
   }
 
-  private signCertificateRequest(
+  private async signCertificateRequest(
     path: string, user: string, algorithm: string, plainAlgorithm: string, certificateBlob: Uint8Array, subjectBlob: Uint8Array,
-  ): string | null {
+  ): Promise<string | null> {
     const handler = this.deps.interactionHandler;
-    const key = keygenPrivateKey(this.deps.vfs.readFile(path) ?? '');
-    if (key === null) {
-      handler.showWarning(`Load key "${path}": invalid format`);
-      return null;
-    }
+    const key = await this.loadIdentityFile(path, OPENSSH_CLIENT_AUTHENTICATION);
+    if (key === null) return null;
     if (bytesToBase64(sshPublicKeyBlob(key)) !== bytesToBase64(subjectBlob)) {
       handler.showWarning(`identity_sign: private key ${path} contents do not match public`);
       return null;
@@ -766,19 +763,37 @@ export class SshSession implements ISshSession {
     return bytesToBase64(signWithAlgorithm(key, plainAlgorithm, userauthSignedData(this.sessionId, user, algorithm, certificateBlob)));
   }
 
-  private signUserauthRequest(path: string, user: string, algorithm: string, blob: Uint8Array): string | null {
+  private async signUserauthRequest(
+    path: string, user: string, algorithm: string, blob: Uint8Array, authentication: SshClientAuthentication,
+  ): Promise<string | null> {
     const handler = this.deps.interactionHandler;
-    const key = keygenPrivateKey(this.deps.vfs.readFile(path) ?? '');
-    if (key === null) {
-      handler.showWarning(`Load key "${path}": invalid format`);
-      return null;
-    }
+    const key = await this.loadIdentityFile(path, authentication);
+    if (key === null) return null;
     if (bytesToBase64(sshPublicKeyBlob(key)) !== bytesToBase64(blob)) {
       handler.showWarning(`identity_sign: private key ${path} contents do not match public`);
       return null;
     }
     if (this.sessionId === null) return null;
     return bytesToBase64(signUserauth(key, userauthSignedData(this.sessionId, user, algorithm, blob)));
+  }
+
+  private async loadIdentityFile(path: string, authentication: SshClientAuthentication): Promise<SshPrivateKey | null> {
+    const handler = this.deps.interactionHandler;
+    const material = this.deps.vfs.readFile(path) ?? '';
+    const prompt = `Enter passphrase for key '${path.slice(0, 100)}': `;
+    for (let attempt = 0; attempt <= authentication.passwordPrompts; attempt++) {
+      const passphrase = attempt === 0 ? '' : await (handler.promptPassphrase?.(prompt) ?? Promise.resolve(''));
+      if (attempt > 0 && passphrase === '') return null;
+      const loaded = keygenLoadPrivate(material, passphrase);
+      if (loaded.kind === 'key') return loaded.key;
+      if (loaded.kind === 'encrypted' || loaded.kind === 'wrong-passphrase') {
+        if (authentication.batchMode) return null;
+        continue;
+      }
+      handler.showWarning(`Load key "${path}": ${loaded.kind === 'unsupported-cipher' ? 'key encrypted using unsupported cipher' : 'invalid format'}`);
+      return null;
+    }
+    return null;
   }
 
   private userauthTransport(transport: SshTransport, user: string, closed: () => boolean): UserauthTransport {

@@ -769,6 +769,14 @@ boite (`createMailbox`, convention de `useradd.c` : utilisateur:mail 0660). **Po
 ecrivains demande de choisir le format sur une source (postfix `mail_copy.c` et `local/mailbox.c`, a lire a la version de jammy) et de
 reprendre les tests qui epinglent chacun des deux formats.
 
+### [ssh] `ssh localhost` echoue sur une machine sans adresse configuree
+Mesure (sonde de la phrase de passe, livre de securite Linux, chapitre 11) : sur un `linux-server` sans cable ni adresse, `ssh
+root@localhost hostname` repond `ssh: connect to host localhost port 22: Network is unreachable`. Un vrai Linux joint toujours son
+propre `sshd` par l'interface `lo`, cablee ou non. `LinuxSshClient` refuse toute connexion quand l'adresse source est absente ou vaut
+127.0.0.1, sans regarder si la destination est elle-meme une adresse de bouclage. **Pourquoi ce n'est pas ferme** : il faut verifier
+que le connecteur TCP sait livrer une connexion a son propre `sshd` par `lo` avant de lever la garde ; la sonde passe par deux machines
+cablees en attendant.
+
 ### [linux] les executables livres sont des souches de quelques octets
 Mesure (livre de securite Linux, chapitre 7) : `ls -l /usr/bin/passwd` affiche une taille de 10 octets, la ou le paquet `passwd`
 1:4.8.1-2ubuntu2 de jammy installe un fichier de 59 976 octets ; il en va de meme pour tout executable que `CriticalFiles` cree
@@ -6554,3 +6562,76 @@ The command line is now read by a port of `src/sudo/parse_args.c` (`iam/SudoComm
 6. **Prefix strippers that still read a sudo line by hand**, ignoring its options (`sudo -u alice vi f` is not seen as an editor launch): `LinuxTerminalSession` (the five sites that strip `sudo ` before deciding an interactive launch), `editorLaunch.ts`, `lessLaunch.ts`, `LinuxStreamPlans.ts`, `LinuxCommandRegistry.ts`, the transfer and script regexes of `LinuxMachine`, the prompt regex of `SshInteractiveSubShell`, `SQLPlusSession`'s `INTERACTIVE_HOST_LAUNCHER` and the executor's `extractCommandHead`. Each must ask `sudoRunCommand` (rule 2); not closed in the parser change because each site decides a different launch and needs its own probe.
 7. **The refusals print on standard output** (`admitSudo`, `sudoListingRefusal`, `validateSudo`): sudo writes `… is not in the sudoers file.`, `Sorry, user … is not allowed to execute …` and `sudo: unknown user` on standard error, so `sudo cmd 2>/dev/null` hides them on a real machine and not here. The refusal record carries `output` only; giving it `stderr` touches every caller of `admitSudo`.
 8. **`sudo -i <network command>` on the asynchronous path** (ping, ssh, curl… through the network runner) runs the command directly as the target: no login environment, and the audit names the command rather than `/bin/bash -c …`.
+
+### [syslog] les numeros des categories syslog sont ecrits cinq fois
+`network/syslog/types.ts` (`SYSLOG_FACILITY`) est la table de reference, et `LinuxLogManager` la lit. A cote, chaque outil reecrit
+les numeros avec son propre vocabulaire : `LoggerTool` (`FACILITIES`, noms de `logger -p`, avec `security` et `mark`), `JournalctlTool`
+(`FACILITY_NAMES`, noms de `--facility`, 12 a 15 en chiffres), `TcpdumpSyslog` (`FACILITIES`, noms que tcpdump imprime : `kernel`, `ntp`,
+`console`) et `AudispPlugins` (mots `LOG_AUTHPRIV`... de `audisp-syslog`). Vu en corrigeant la categorie des lignes de PAM (authpriv, 10).
+**Pourquoi ce n'est pas ferme** : les vocabulaires different vraiment d'un outil a l'autre ; il faut deriver chaque table de la reference
+en gardant ses alias et ses noms propres, et chaque outil a ses sondes a relancer, hors du changement qui a revele le doublon.
+
+### [linux] journald.conf et son drop-in sont ceux d'Ubuntu 24.04, la machine annonce 22.04
+La machine annonce `Ubuntu 22.04.4 LTS` et `systemd 249 (249.11-0ubuntu3)`. Mais `/etc/systemd/journald.conf` est celui du paquet de
+noble (systemd_255.4-1ubuntu8) : en-tete « (or a copy of it placed in /etc/ if the original file is shipped in /usr/) » et
+`#ForwardToSyslog=no`. S'y ajoute `/usr/lib/systemd/journald.conf.d/syslog.conf`, qui remet `ForwardToSyslog=yes`. Le paquet jammy
+(systemd_249.11-0ubuntu3, lu sur archive.ubuntu.com) livre un en-tete plus court, `#ForwardToSyslog=yes` (defaut compile) et aucun
+drop-in. Vu en corrigeant `Audit=` : seul `#Audit=no` (defaut off sous jammy) a ete aligne, parce que la piste d'audit en depend.
+**Pourquoi ce n'est pas ferme** : `linux-journald-config.test.ts` decrit le parseur de systemd 255, et ses temoins s'appuient sur l'ordre
+des noms de `syslog.conf`. Aligner tout journald sur 249 (texte, defaut de ForwardToSyslog, retrait du drop-in, temoins a refaire) est
+un changement a part entiere.
+
+## [fail2ban-0-11-2] what fail2ban still does not do like the jammy package (0.11.2-6)
+
+The sshd jail is now a port of 0.11.2 (probe `probe-fail2ban-as-ubuntu-0-11-2-ships-it`): it reads `/etc/fail2ban` in configreader.py's order with `[DEFAULT]`, `[INCLUDES]` and `%(name)s` interpolation, `str2seconds` durations, `ignoreip`/`ignoreself`, the lines of its `logpath` through the normal/ddos/extra/aggressive regexes of `filter.d/sshd.conf`, failmanager.py tickets, and bans through `iptables-multiport`. Measured and not closed:
+
+1. **One jail only.** The agent runs the `sshd` jail; any other section a reader enables in `jail.local` (`[nginx-http-auth]`, `[recidive]`…) is read and ignored, and `banaction`/`action`/`filter` are not evaluated (the iptables-multiport action and the sshd filter are hard-wired). Rule 6: to close, one agent per enabled jail, the filter read from `filter.d/<name>.conf` (Python regexes, with `<HOST>`, `<F-*>` tags and `(?(cond)…)` groups, translated at load) and the action from `action.d/<name>.conf` (`<tag>` substitution and the `[Init?family=inet6]` sections).
+2. **The package ships 2 of the 92 files of `filter.d` and 2 of the 63 of `action.d`** (those the sshd jail reads, verbatim from the deb): `ls /etc/fail2ban/filter.d` shows a short list. Closing (1) needs the rest anyway.
+3. **No startup lines in `/var/log/fail2ban.log`** (`Starting Fail2ban v0.11.2`, `Creating new jail 'sshd'`, `Added logfile`, `maxRetry`, `findtime`, `banTime`, `Jail 'sshd' started`…, server.py/jail.py/filter.py): only Found/Ignore/Ban/Unban/Restore Ban are written. The texts are in the 0.11.2 source; not ported in the chapter 13 change.
+4. **A duration that `str2seconds` cannot evaluate** (`bantime = soon`) leaves the jail out silently; fail2ban refuses it with a configuration error whose exact wording was not traced.
+5. **`fail2ban-client -h`** prints the options and the trailer but not the `Command:` table (`protocol.py` printFormatted).
+6. **The multi-user rule of `_mergeFailure`** (a nofail line counts when several users were tried in one connection) is ported, the rest of the mlfid cache (`maxlines` > 1, `prefregex` of other filters) is not, since only the sshd filter with `maxlines = 1` runs.
+
+## Windows Server (mesures du livre « Administrer et sécuriser un serveur Windows »)
+
+### [windows] `PasswordLastSet` des comptes intégrés jamais initialisés
+Constat : `Get-LocalUser | Format-Table Name,PasswordLastSet` sur SRV-ARPEGE (lab
+`00-cabinet.json`) donne une date à `Guest` et à `DefaultAccount`, dont le mot de passe
+n'a jamais été posé ; Windows laisse la colonne vide. Raison du report : le champ
+`passwordLastSet` du `WindowsUserManager` est un `Date` non nullable lu par l'expiration,
+`net user` et les fournisseurs AD ; le rendre nullable touche tous ces lecteurs.
+
+### [windows] surfaces relevées en rédigeant la partie 1, pas encore fermées
+Constat, sur SRV-ARPEGE : `Get-Acl C:\Compta | Format-List` rend `Access` comme une liste de
+tables de hachage, où Windows imprime `AccessToString` (une règle par ligne) et ajoute `Sddl` ;
+`Get-NetFirewallRule -DisplayGroup …` est refusé et le magasin ne porte que six règles ;
+`Get-Member` annonce `System.Collections.Hashtable` pour un compte local ;
+`Get-HotFix`, `Get-MpComputerStatus`, `Get-WindowsOptionalFeature`
+n'existent pas ; la clé `WinStations\RDP-Tcp\UserAuthentication` (NLA) est absente ;
+`secedit` n'exporte pas `[Privilege Rights]`. Raison du report : chacune est fermée dans
+le chapitre du livre qui en a besoin (NTFS, pare-feu, accès distant, mises à jour).
+
+### [windows] `Select-Object *` garde la vue par défaut d'un objet reconnu à sa forme
+Constat : `Get-SmbSession | Select-Object *` imprime la table à quatre colonnes de
+`Get-SmbSession` ; PowerShell rend un `Selected.MSFT_SmbSession`, sans donnée de format, donc une
+liste de toutes les propriétés (exemple 5 de la page Microsoft Learn). Même effet pour toutes les
+vues choisies par `pickDefaultColumns` (`PSPipeline.ts`), qui ne voit que les clés. Raison du
+report : `Select-Object` ne marque pas encore ses objets ; le livre utilise `Format-List *`.
+
+### [windows] un lecteur réseau qui ne se reconnecte pas : cmd et PowerShell divergent
+Constat (livre, chapitre 8) : après `Close-SmbSession` sur la session de `PC-ADMIN` ouverte avec un
+ancien mot de passe, `cmd /c dir Z:\` répond `The user name or password is incorrect.` (Win32 1326,
+juste) mais `Get-ChildItem Z:\` répond `Cannot find path 'Z:\' because it does not exist.` alors que
+`Get-PSDrive` liste `Z`. Raison du report : le fournisseur FileSystem de PowerShell ne remonte pas
+l'erreur du redirecteur ; le texte exact de PowerShell 7 pour ce cas n'est pas encore sourcé.
+
+### [windows] SMB : ce que la négociation ne porte pas encore
+Constat : `New-SmbMapping -RequirePrivacy` / `-RequireIntegrity` restent refusés (le mappage ne
+transmet pas l'exigence au `dialSmbShare` : signature `ctx.dialSmbShare(ip, share, user, pw)` de
+`WinNetUse.establishMapping` et la reconnexion `redialMapping`) ; `RequireSecuritySignature` et
+`EnableSecuritySignature` sont stockés sans effet observable (smbXcli signe dès que le serveur
+l'exige, donc aucun refus côté samba, et la propriété `Signed` de `Get-SmbConnection` n'est pas
+dans l'exemple Microsoft) ; l'événement 1003 de `Microsoft-Windows-SmbServer/Operational` qu'un
+accès non chiffré refusé journalise n'existe pas (ni le canal, ni le texte du message, non
+sourcé) ; les largeurs fixes du fichier de format (colonnes de 30 de `Get-SmbShare` et
+`Get-SmbSession`) ne sont pas reproduites, les tables restent ajustées au contenu.

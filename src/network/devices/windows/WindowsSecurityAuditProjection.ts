@@ -165,7 +165,7 @@ export class WindowsSecurityAuditProjection {
       case 'enabled': this.audit.accountEnabled(p.account, actor); break;
       case 'disabled': this.audit.accountDisabled(p.account, actor); break;
       case 'modified': this.audit.accountChanged(p.account, actor, p.changed); break;
-      case 'locked-out': this.audit.accountLockedOut(p.account); break;
+      case 'locked-out': this.audit.accountLockedOut(p.account, p.changed?.TargetDomainName); break;
       case 'unlocked': this.audit.accountUnlocked(p.account, actor); break;
       case 'renamed': this.audit.accountRenamed(p.previousName ?? p.account, p.account, actor); break;
     }

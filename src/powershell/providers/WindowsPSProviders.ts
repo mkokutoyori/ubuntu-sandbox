@@ -19,6 +19,7 @@ import { certificateThumbprint } from '@/network/pki/thumbprint';
 import type { DnsLookupFailure } from '@/network/devices/windows/dnsLookupFailure';
 import type { DhcpFailoverChanges, DhcpFailoverRequest } from '@/network/devices/windows/server/dhcp/WindowsDhcpServerRole';
 import { findWmiClass } from '@/network/devices/windows/WmiClasses';
+import { isAceInheritFlag } from '@/network/devices/windows/WindowsFileSystem';
 import { CmdletRegistry } from '@/powershell/runtime/PSCmdletRegistry';
 import { RSAT_CAPABILITIES } from '@/powershell/cmdlets/core/rsatCapabilities';
 import type { WindowsPC } from '@/network/devices/WindowsPC';
@@ -294,12 +295,33 @@ class WindowsFileSystemAdapter implements IFileSystemProvider {
     for (const name of names) attributes?.delete(name);
   }
   getAcl(path: string) {
-    const e = this.fs().resolve(this.abs(path));
+    const abs = this.abs(path);
+    const e = this.fs().resolve(abs);
     if (!e) return null;
+    const users = this.pc.getUserManager();
     return {
       owner: e.owner,
-      acl: e.acl.map(a => ({ principal: a.principal, type: a.type, permissions: [...a.permissions] })),
+      protected: e.aclProtected === true,
+      acl: this.fs().aclOf(abs).map(a => ({
+        principal: users.qualifiedAccountName(a.principal) ?? a.principal, type: a.type, permissions: [...a.permissions],
+        inherit: a.inherit ?? [], inherited: a.inherited === true, generic: a.generic === true,
+      })),
     };
+  }
+  replaceAcl(path: string, aces: Array<{ principal: string; type: 'allow' | 'deny'; permissions: string[]; inherit?: readonly string[] }>): boolean {
+    const abs = this.abs(path);
+    const e = this.fs().resolve(abs);
+    if (!e || this.fs().isRemote(abs)) return false;
+    const users = this.pc.getUserManager();
+    const previous = new Set(e.acl.map((ace) => JSON.stringify(ace)));
+    e.acl = aces.map((ace) => ({
+      principal: users.qualifiedAccountName(ace.principal) ?? ace.principal, type: ace.type, permissions: [...ace.permissions],
+      ...(ace.inherit && ace.inherit.length > 0 ? { inherit: ace.inherit.filter(isAceInheritFlag) } : {}),
+    }));
+    for (const ace of e.acl) {
+      if (!previous.has(JSON.stringify(ace))) this.announceAclChange(abs, ace, true);
+    }
+    return true;
   }
   setOwner(path: string, owner: string): boolean {
     return this.fs().setOwner(this.abs(path), owner);
@@ -308,22 +330,21 @@ class WindowsFileSystemAdapter implements IFileSystemProvider {
     const abs = this.abs(path);
     const before = JSON.stringify(this.fs().getACL(abs));
     const ok = this.fs().addACE(abs, { ...ace });
-    if (ok && JSON.stringify(this.fs().getACL(abs)) !== before) {
-      this.pc.auditPermissionChange?.(abs, ace.principal, ace.permissions.join(', '));
-    }
-    if (ok) {
-      this.pc.getBus().publish({
-        topic: 'windows.filesystem.acl-changed',
-        payload: {
-          deviceId: this.pc.id,
-          path: abs,
-          identity: ace.principal,
-          permissions: ace.permissions.join(', '),
-          changedBy: this.pc.getUserManager().currentUser,
-        },
-      });
-    }
+    if (ok) this.announceAclChange(abs, ace, JSON.stringify(this.fs().getACL(abs)) !== before);
     return ok;
+  }
+  private announceAclChange(abs: string, ace: { principal: string; permissions: readonly string[] }, changed: boolean): void {
+    if (changed) this.pc.auditPermissionChange?.(abs, ace.principal, ace.permissions.join(', '));
+    this.pc.getBus().publish({
+      topic: 'windows.filesystem.acl-changed',
+      payload: {
+        deviceId: this.pc.id,
+        path: abs,
+        identity: ace.principal,
+        permissions: ace.permissions.join(', '),
+        changedBy: this.pc.getUserManager().currentUser,
+      },
+    });
   }
   getAudit(path: string) {
     return this.fs().getSacl(this.abs(path));
@@ -341,12 +362,8 @@ class WindowsFileSystemAdapter implements IFileSystemProvider {
     }
     return ok;
   }
-  setAclProtected(path: string, isProtected: boolean): boolean {
-    if (this.fs().isRemote(this.abs(path))) return false;
-    const e = this.fs().resolve(this.abs(path));
-    if (!e) return false;
-    e.aclProtected = isProtected;
-    return true;
+  setAclProtected(path: string, isProtected: boolean, preserveInherited = false): boolean {
+    return this.fs().setAclProtection(this.abs(path), isProtected, preserveInherited);
   }
 
   private abs(p: string): string {
@@ -460,8 +477,8 @@ class WindowsSmbAdapter implements ISmbProvider {
     return 'message' in result ? { ok: false, message: result.message } : { ok: true, message: '' };
   }
 
-  private toShareInfo(view: { name: string; path: string; description: string; special: boolean }): SmbShareInfo {
-    return { name: view.name, path: view.path, description: view.description, special: view.special };
+  private toShareInfo(view: { name: string; path: string; description: string; special: boolean; encryptData: boolean }): SmbShareInfo {
+    return { name: view.name, path: view.path, description: view.description, special: view.special, encryptData: view.encryptData };
   }
 
   listShares(): SmbShareInfo[] {
@@ -471,13 +488,13 @@ class WindowsSmbAdapter implements ISmbProvider {
     const s = this.pc.smbShares.get(name);
     return s ? this.toShareInfo(this.pc.smbShares.toView(s)) : null;
   }
-  newShare(name: string, path: string, opts?: { description?: string; fullAccess?: string[]; changeAccess?: string[]; readAccess?: string[] }) {
+  newShare(name: string, path: string, opts?: { description?: string; fullAccess?: string[]; changeAccess?: string[]; readAccess?: string[]; encryptData?: boolean }) {
     const permissions = new Map<string, 'Full' | 'Change' | 'Read'>();
     for (const p of opts?.fullAccess ?? []) permissions.set(p, 'Full');
     for (const p of opts?.changeAccess ?? []) permissions.set(p, 'Change');
     for (const p of opts?.readAccess ?? []) permissions.set(p, 'Read');
     if (permissions.size === 0) permissions.set('Everyone', 'Read');
-    const res = this.pc.smbShares.add(name, path, { description: opts?.description, permissions });
+    const res = this.pc.smbShares.add(name, path, { description: opts?.description, permissions, encryptData: opts?.encryptData });
     // 5142 — « un objet de partage réseau a été ajouté ». C'est
     // l'événement de la *création* ; 5140 est celui de l'*accès*, et les
     // confondre revient à croire qu'un partage créé a déjà été utilisé.
@@ -498,8 +515,20 @@ class WindowsSmbAdapter implements ISmbProvider {
     return this.pc.smbShares.revoke(name, account);
   }
   listSessions(): SmbSessionInfo[] {
-    return this.pc.smbSessions.list().map(s => this.pc.smbSessions.toView(s));
+    const now = this.pc.simulatedDate().getTime();
+    const users = this.pc.getUserManager();
+    return this.pc.smbSessions.list().map(s => {
+      const view = this.pc.smbSessions.toView(s, now);
+      return { ...view, user: users.qualifiedAccountName(view.user) ?? view.user };
+    });
   }
+  setShareEncryption(name: string, encryptData: boolean) {
+    return this.pc.smbShares.setEncryptData(name, encryptData);
+  }
+  closeSession(id: number): boolean {
+    return this.pc.smbSessions.terminate(id);
+  }
+  listConnections() { return this.pc.listSmbConnections(); }
 
   listMappings() { return this.pc.listNetworkDrives(); }
   mapDrive(local: string, remote: string, credential?: { username: string; password: string }) {

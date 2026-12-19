@@ -835,6 +835,9 @@ const TCP_ACK_EVERY_N_SEGMENTS = 2;
 const ABORT_SENDS_RESET: ReadonlySet<TcpState> = new Set<TcpState>([
   'syn-received', 'established', 'fin-wait-1', 'fin-wait-2', 'close-wait',
 ]);
+const SYNCHRONIZED_STATES: ReadonlySet<TcpState> = new Set<TcpState>([
+  'established', 'fin-wait-1', 'fin-wait-2', 'close-wait', 'closing', 'last-ack', 'time-wait',
+]);
 
 const SOCKET_KEY_COLLATOR = new Intl.Collator();
 
@@ -1543,20 +1546,17 @@ export class TcpStack {
     return this.host.neighbourResolved?.(egress.nextHopIp) === false;
   }
 
-  /**
-   * An ICMP destination-unreachable carrying one of our outbound TCP
-   * segments: fail the matching connection (RFC 1122 §4.2.3.9 — a hard
-   * error aborts the connection attempt on a SYN, and is a fatal error
-   * on an already-open connection too — e.g. the peer's firewall starts
-   * rejecting mid-session).
-   */
   onIcmpUnreachable(
     quote: QuotedSegment, prohibited: boolean,
-    icmpCode?: number, icmpFrom?: string, icmpHeader?: ReceivedIpHeader,
+    icmpCode: number, icmpFrom: string, icmpHeader?: ReceivedIpHeader,
   ): void {
     const socket = this.socketQuotedByIcmp(quote);
     if (socket) {
       if (!this.admitsQuote(socket, quote)) return;
+      if (SYNCHRONIZED_STATES.has(socket.state)) {
+        this.reportError(socket, { source: 'icmp', icmpType: 'destination-unreachable', code: icmpCode, from: icmpFrom });
+        return;
+      }
       if (prohibited) socket.connectProhibited = true;
       socket.connectRefused = true;
       this._teardown(socket, 'rst');

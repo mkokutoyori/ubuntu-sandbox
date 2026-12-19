@@ -288,7 +288,7 @@ import {
 } from '../protocols/telnet/LinuxTelnetServerContext';
 import { probeSshHostKey } from '../protocols/ssh/SshHostKeyProbe';
 import type { SshDaemonPort } from '../protocols/ssh/server/SshDaemonPort';
-import { validateSshdConfig } from '../protocols/ssh/server/SshdConfigValidator';
+import { diagnoseSshdConfig } from '../protocols/ssh/server/SshdConfigValidator';
 import {
   checkSshdCriticalFiles, checkCommandDependencies, canonicalBinPath, STANDARD_BIN_PATHS,
   commandNotFoundMessage,
@@ -4754,11 +4754,10 @@ export abstract class LinuxMachine extends EndHost
       const files = checkSshdCriticalFiles(this.executor.vfs);
       if (!files.ok) return files;
 
-      const raw = this.executor.vfs.readFile('/etc/ssh/sshd_config') ?? '';
-      const verdict = validateSshdConfig(raw);
-      return verdict.ok
-        ? { ok: true }
-        : { ok: false, error: verdict.errors.join('\n') };
+      const verdict = diagnoseSshdConfig(this.executor.vfs, '/etc/ssh/sshd_config', '/etc/ssh');
+      return verdict.fatal
+        ? { ok: false, error: verdict.lines.join('\n'), controlExit: { tag: 'sshd', exitCode: 255, output: verdict.lines } }
+        : { ok: true };
     });
     const isSsh = (p: { name: string }): boolean => p.name === 'ssh' || p.name === 'sshd';
     const reload = (): void => {
@@ -4768,6 +4767,7 @@ export abstract class LinuxMachine extends EndHost
     const rereadJail = (): void => { this._sshContext?.rereadFail2banJail(); };
     const offJailRestart = bus.subscribeWhere('linux.service.restarted', isFail2ban, rereadJail);
     const offJailStart = bus.subscribeWhere('linux.service.started', isFail2ban, rereadJail);
+    const offJailStop = bus.subscribeWhere('linux.service.stopped', isFail2ban, () => { this._sshContext?.stopFail2banJail(); });
     const offRestart = bus.subscribeWhere('linux.service.restarted', isSsh, reload);
     const offReload = bus.subscribeWhere('linux.service.reloaded', isSsh, reload);
     const offStartRead = bus.subscribeWhere('linux.service.started', isSsh, reload);
@@ -4787,14 +4787,8 @@ export abstract class LinuxMachine extends EndHost
       this.attachSshTcpListeners();
     });
     const offRestartPorts = bus.subscribeWhere('linux.service.restarted', isSsh, rebindPorts);
-    this._sshLifecycleOff = () => { offJailRestart(); offJailStart(); offRestart(); offReload(); offStartRead(); offStopped(); offStarted(); offReloadPorts(); offRestartPorts(); };
-    (this.executor as unknown as { sshContextForFail2ban?: (() => {
-      bannedIps(): string[];
-      totalAuthFailures(): number;
-      unbanIp(ip: string): boolean;
-      bantimeSeconds(): number;
-    }) | null })
-      .sshContextForFail2ban = () => this.getSshServerContext();
+    this._sshLifecycleOff = () => { offJailRestart(); offJailStart(); offJailStop(); offRestart(); offReload(); offStartRead(); offStopped(); offStarted(); offReloadPorts(); offRestartPorts(); };
+    this.executor.fail2banJail = () => this.getSshServerContext()?.fail2ban ?? null;
     return this._sshContext;
   }
 
@@ -6691,7 +6685,7 @@ export abstract class LinuxMachine extends EndHost
    * context (e.g. one-shot `ssh host cmd` exec, which has no pty and so
    * real coreutils auto-detect no-tty and disable color).
    */
-  executeCommandInSession(command: string, session: LinuxShellSession, opts?: { color?: boolean; stdin?: string }): Promise<string> {
+  executeCommandInSession(command: string, session: LinuxShellSession, opts?: { color?: boolean; stdin?: string; typed?: string }): Promise<string> {
     // Chain on the per-device queue: subsequent commands wait their turn.
     return this.sessionQueue.run(async () => {
       if (!this.isPoweredOn) return 'Device is powered off';
@@ -6702,7 +6696,7 @@ export abstract class LinuxMachine extends EndHost
           this.executor.displayColor = opts?.color ?? true;
           this.executor.setExecInput(opts?.stdin);
           try {
-            return await this.executeCommand(command);
+            return await this.executeCommand(command, opts?.typed);
           } finally {
             this.executor.displayColor = false;
             this.executor.setExecInput(undefined);

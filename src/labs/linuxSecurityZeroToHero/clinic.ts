@@ -3,7 +3,8 @@ import type { Equipment } from '@/network';
 import type { DeviceType } from '@/network/core/types';
 import { useNetworkStore } from '@/store/networkStore';
 import { LabWorkbench } from '../LabWorkbench';
-import { configureLinuxAddressing, configureWindowsAddressing, staticAddressing } from '../hostAddressing';
+import { configureCiscoSwitchManagement, configureLinuxAddressing, configureWindowsAddressing, staticAddressing } from '../hostAddressing';
+import { asShippedByUbuntu } from '../ubuntuImage';
 import { publishWebSite } from '../ecommerceLumiere/services';
 import { DOMAIN, ROOT_PASSWORD, STAFF, TILLEULS } from './plan';
 
@@ -13,13 +14,6 @@ export interface ClinicLab {
 }
 
 const PLATFORMS: readonly DeviceType[] = ['router-cisco', 'switch-cisco', 'linux-server', 'linux-pc', 'windows-pc'];
-
-async function configureSwitch(bench: LabWorkbench, device: Equipment, hostname: string, address: string, gateway: string): Promise<void> {
-  await bench.shell(device,
-    'enable', 'configure terminal', `hostname ${hostname}`,
-    'interface vlan 1', `ip address ${address} ${TILLEULS.router.mask}`, 'no shutdown', 'exit',
-    `ip default-gateway ${gateway}`, 'end', 'write memory');
-}
 
 async function configureRouter(bench: LabWorkbench, router: Equipment): Promise<void> {
   const { router: r, offices: o, servers: s } = TILLEULS;
@@ -32,13 +26,6 @@ async function configureRouter(bench: LabWorkbench, router: Equipment): Promise<
     'interface GigabitEthernet0/1', 'description Serveurs', `ip address ${r.servers} ${r.mask}`, 'no shutdown', 'exit',
     'interface GigabitEthernet0/2', 'description Internet', `ip address ${r.internet} ${r.mask}`, 'no shutdown', 'exit',
     'end', 'write memory');
-}
-
-const DEMONSTRATION_ACCOUNTS = ['alice', 'bob', 'carl', 'dave'] as const;
-
-async function asShippedByUbuntu(bench: LabWorkbench, machine: Equipment, server: boolean): Promise<void> {
-  await bench.shell(machine, 'sudo apt purge -y auditd fail2ban', ...DEMONSTRATION_ACCOUNTS.map((account) => `sudo userdel -r ${account} 2>/dev/null`));
-  if (server) await bench.shell(machine, 'sudo systemctl disable --now oracle-ohasd freeradius');
 }
 
 async function configureClinicServer(bench: LabWorkbench, server: Equipment): Promise<void> {
@@ -92,8 +79,8 @@ export async function buildClinic(): Promise<ClinicLab> {
 
   const { router: r, offices: o, servers: s, internet: i } = TILLEULS;
   await configureRouter(bench, router);
-  await configureSwitch(bench, offices, 'SW-POSTES', o.switch, r.offices);
-  await configureSwitch(bench, servers, 'SW-SERVEURS', s.switch, r.servers);
+  await configureCiscoSwitchManagement(bench, offices, 'SW-POSTES', o.switch, r.mask, r.offices);
+  await configureCiscoSwitchManagement(bench, servers, 'SW-SERVEURS', s.switch, r.mask, r.servers);
   const host = (address: string, prefix: number, gateway: string, hostname: string) => staticAddressing(address, prefix, gateway, [gateway], hostname, [DOMAIN]);
   await configureLinuxAddressing(bench, clinic, host(s.clinic, s.prefix, r.servers, 'srv-tilleuls'));
   await configureLinuxAddressing(bench, backup, host(s.backup, s.prefix, r.servers, 'srv-sauvegarde'));

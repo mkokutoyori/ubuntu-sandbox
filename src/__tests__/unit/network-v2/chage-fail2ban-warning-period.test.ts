@@ -22,7 +22,7 @@ interface Lab {
   server: LinuxServer;
 }
 
-function buildLab(): Lab {
+async function buildLab(): Promise<Lab> {
   const sw = new GenericSwitch('switch-generic', 'sw', 8, 0, 0);
   const client = new LinuxPC('linux-pc', 'CLIENT', 0, 0);
   const attacker = new LinuxPC('linux-pc', 'ATTACKER', 0, 0);
@@ -36,6 +36,7 @@ function buildLab(): Lab {
   const um = (server as unknown as { executor: { userMgr: { useradd: (u: string, o?: object) => void; setPassword: (u: string, p: string) => void } } }).executor.userMgr;
   um.useradd('alice', { m: true, s: '/bin/bash' });
   um.setPassword('alice', 'wonderland');
+  await server.executeCommand('apt install -y fail2ban');
   return { client, attacker, server };
 }
 
@@ -52,7 +53,7 @@ function daysAgo(n: number): string {
 describe('Scénario 3 — période d\'avertissement chage -W et sensibilité Fail2ban (maxretry)', () => {
   describe('Avertissement PAM en période chage', () => {
     it('chage -l montre l\'expiration dans 3 jours et une fenêtre d\'avertissement de 7 jours', async () => {
-      const { server } = buildLab();
+      const { server } = await buildLab();
       await server.executeCommand(`chage -W 7 -M 30 -d ${daysAgo(27)} alice`);
       const out = await server.executeCommand('chage -l alice');
       expect(out).toMatch(/Number of days of warning before password expires\s*:\s*7/);
@@ -60,7 +61,7 @@ describe('Scénario 3 — période d\'avertissement chage -W et sensibilité Fai
     });
 
     it('une connexion SSH réussie en période d\'avertissement affiche le message PAM sans bloquer la session', async () => {
-      const { client, server } = buildLab();
+      const { client, server } = await buildLab();
       await server.executeCommand(`chage -W 7 -M 30 -d ${daysAgo(27)} alice`);
 
       const exec = await client.executeCommand('sshpass -p wonderland ssh alice@10.0.0.2 whoami');
@@ -78,7 +79,7 @@ describe('Scénario 3 — période d\'avertissement chage -W et sensibilité Fai
 
   describe('Bannissement d\'un utilisateur légitime hésitant selon la sensibilité maxretry', () => {
     it('avec maxretry=5 (valeur par défaut), 4 échecs puis le bon mot de passe à la 5e tentative réussissent', async () => {
-      const { client, server } = buildLab();
+      const { client, server } = await buildLab();
       await server.executeCommand(`chage -W 7 -M 30 -d ${daysAgo(27)} alice`);
 
       for (let i = 0; i < 4; i++) {
@@ -96,7 +97,7 @@ describe('Scénario 3 — période d\'avertissement chage -W et sensibilité Fai
     });
 
     it('avec une jail resserrée à maxretry=3, l\'utilisateur légitime hésitant se retrouve banni avant de saisir le bon mot de passe', async () => {
-      const { client, server } = buildLab();
+      const { client, server } = await buildLab();
       await server.executeCommand(`chage -W 7 -M 30 -d ${daysAgo(27)} alice`);
       await server.executeCommand(
         "printf '[sshd]\\nenabled = true\\nmaxretry = 3\\nbantime = 300\\nfindtime = 60\\n' > /etc/fail2ban/jail.local",
@@ -116,7 +117,7 @@ describe('Scénario 3 — période d\'avertissement chage -W et sensibilité Fai
 
   describe('Attaque par dictionnaire pendant la période d\'avertissement', () => {
     it('l\'attaquant est banni sur son IP tandis que l\'utilisateur légitime se connecte normalement depuis une autre IP', async () => {
-      const { client, attacker, server } = buildLab();
+      const { client, attacker, server } = await buildLab();
       await server.executeCommand(`chage -W 7 -M 30 -d ${daysAgo(27)} alice`);
 
       for (let i = 0; i < 5; i++) {
@@ -133,7 +134,7 @@ describe('Scénario 3 — période d\'avertissement chage -W et sensibilité Fai
       expect(legit).toMatch(/^alice\s*$/m);
 
       const bantime = await server.executeCommand('fail2ban-client get sshd bantime');
-      expect(parseInt(bantime, 10)).toBe(300);
+      expect(parseInt(bantime, 10)).toBe(600);
       const status = await server.executeCommand('fail2ban-client status sshd');
       expect(status).toMatch(/Banned IP list:\s*10\.0\.0\.20/);
     });
