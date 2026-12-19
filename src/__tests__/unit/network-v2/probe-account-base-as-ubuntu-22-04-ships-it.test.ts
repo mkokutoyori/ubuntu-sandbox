@@ -8,7 +8,8 @@
  * 21-line rendering without HOME_MODE and with ENCRYPT_METHOD YESCRYPT; adduser.conf said DIR_MODE=0755; `useradd -m` and `adduser` made
  * homes 755; chfn wrote four commas; `adduser --gecos` bypassed chfn; vsftpd created ftp with `useradd -r` (UID 999, empty comment);
  * `adduser --quiet` still printed its progress.
- * Discriminated with git stash on src/network: 9 of the 10 cases fall. The witness (root's line) passes either way.
+ * Discriminated with git stash on src/network: 9 of the 11 cases fall. Two pass either way: the witness (root's line), and a home that
+ * already exists, which useradd.c create_home leaves alone (a non-regression: the first port of HOME_MODE chmod'ed it too).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { resetCounters, MACAddress } from '@/network/core/types';
@@ -55,6 +56,13 @@ describe('the account base of Ubuntu 22.04', () => {
     await machine.executeCommand("sed -i 's/^HOME_MODE.*/HOME_MODE\t0700/' /etc/login.defs");
     await machine.executeCommand('useradd -m eve');
     expect(await machine.executeCommand('stat -c %a /home/tom /home/eve')).toBe('750\n700');
+  });
+
+  it('useradd -m leaves a home that already exists as it is, as create_home does', async () => {
+    const machine = server();
+    await machine.executeCommand('mkdir -p /home/ora/scripts');
+    await machine.executeCommand('useradd -m ora');
+    expect(await machine.executeCommand("stat -c '%a %U' /home/ora")).toBe('755 root');
   });
 
   it('adduser makes the home with DIR_MODE from adduser.conf', async () => {

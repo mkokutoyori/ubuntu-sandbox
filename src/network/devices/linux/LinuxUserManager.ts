@@ -685,7 +685,7 @@ export class LinuxUserManager {
 
     // Create home directory (`-m` requested and not vetoed by `-M`).
     const homeCreated = !!opts.m && !opts.M;
-    if (homeCreated) {
+    if (homeCreated && !this.vfs.exists(home)) {
       this.vfs.mkdirp(home, 0o755, uid, gid);
       this.vfs.chmod(home, this.homeDirectoryMode());
     }
