@@ -17,7 +17,7 @@ import type { VirtualFileSystem } from '../VirtualFileSystem';
 import { canonicalBinPath } from '../service/CriticalFiles';
 import {
   parseSudoersText, type AliasTable, type SudoersRule, type SudoersParseError,
-  type ListItem, type DefaultsConfig,
+  type ListItem, type DefaultsConfig, type SudoersInclude,
 } from './SudoersGrammar';
 
 export interface SudoActor {
@@ -207,6 +207,8 @@ function isSkippableSudoersDName(name: string): boolean {
   return name.includes('.') || name.endsWith('~');
 }
 
+const MAX_SUDOERS_INCLUDE_DEPTH = 128;
+
 export function loadSudoPolicy(vfs: VirtualFileSystem): SudoPolicyLoadResult {
   const mainContent = vfs.readFile('/etc/sudoers');
   if (mainContent === null) {
@@ -218,53 +220,59 @@ export function loadSudoPolicy(vfs: VirtualFileSystem): SudoPolicyLoadResult {
   }
 
   const skippedFiles: SkippedSudoersFile[] = [];
-  const includePaths: string[] = [];
-  const dirEntries = vfs.listDirectory('/etc/sudoers.d');
-  if (dirEntries) {
-    const names = [...dirEntries]
-      .map((e) => e.name)
-      .filter((n) => n !== '.' && n !== '..')
-      .sort();
-    for (const name of names) {
-      if (isSkippableSudoersDName(name)) {
-        skippedFiles.push({ path: `/etc/sudoers.d/${name}`, reason: 'ignored file name (contains "." or ends with "~")' });
-        continue;
-      }
-      const path = `/etc/sudoers.d/${name}`;
-      const inode = vfs.resolveInode(path);
-      if (!inode) continue;
-      const mode = inode.permissions & 0o7777;
-      // The real convention (0440 root:root) always has group-READ set —
-      // only group write/exec and any "other" bit make a file insecure.
-      const insecure = inode.uid !== 0 || (mode & 0o0037) !== 0;
-      if (insecure) {
-        skippedFiles.push({ path, reason: `insecure permissions/owner (mode ${mode.toString(8)}, uid ${inode.uid}) — must be root-owned 0440 or stricter` });
-        continue;
-      }
-      includePaths.push(path);
-    }
-  }
-
+  const checkedFiles: string[] = [];
   const allErrors: SudoersParseError[] = [];
   const aliases: AliasTable = { User_Alias: new Map(), Host_Alias: new Map(), Runas_Alias: new Map(), Cmnd_Alias: new Map() };
   const rules: SudoersRule[] = [];
-  const defaults: DefaultsConfig = { flags: new Set() };
+  const defaults: DefaultsConfig = { flags: new Set(), entries: [] };
 
-  const files: Array<[string, string]> = [['/etc/sudoers', mainContent]];
-  for (const p of includePaths) files.push([p, vfs.readFile(p) ?? '']);
+  const includedFiles = (include: SudoersInclude, from: string): string[] => {
+    const base = from.slice(0, from.lastIndexOf('/')) || '/';
+    const target = include.path.startsWith('/') ? include.path : `${base}/${include.path}`;
+    if (!include.directory) return vfs.resolveInode(target) ? [target] : [];
+    const entries = vfs.listDirectory(target);
+    if (!entries) return [];
+    const accepted: string[] = [];
+    for (const name of [...entries].map((e) => e.name).filter((n) => n !== '.' && n !== '..').sort()) {
+      const path = `${target}/${name}`;
+      if (isSkippableSudoersDName(name)) {
+        skippedFiles.push({ path, reason: 'ignored file name (contains "." or ends with "~")' });
+        continue;
+      }
+      const inode = vfs.resolveInode(path);
+      if (!inode) continue;
+      const mode = inode.permissions & 0o7777;
+      if (inode.uid !== 0 || (mode & 0o0037) !== 0) {
+        skippedFiles.push({ path, reason: `insecure permissions/owner (mode ${mode.toString(8)}, uid ${inode.uid}) — must be root-owned 0440 or stricter` });
+        continue;
+      }
+      accepted.push(path);
+    }
+    return accepted;
+  };
 
-  for (const [path, content] of files) {
+  const visit = (path: string, content: string, depth: number): void => {
+    checkedFiles.push(path);
     const { parsed, errors } = parseSudoersText(content, path);
     allErrors.push(...errors);
     for (const kind of ['User_Alias', 'Host_Alias', 'Runas_Alias', 'Cmnd_Alias'] as const) {
       for (const [name, items] of parsed.aliases[kind]) aliases[kind].set(name, items);
     }
-    rules.push(...parsed.rules);
     if (parsed.defaults.logfile) defaults.logfile = parsed.defaults.logfile;
+    if (parsed.defaults.securePath !== undefined) defaults.securePath = parsed.defaults.securePath;
     for (const f of parsed.defaults.flags) defaults.flags.add(f);
-  }
+    defaults.entries.push(...parsed.defaults.entries);
+    let cursor = 0;
+    for (const include of parsed.includes) {
+      rules.push(...parsed.rules.slice(cursor, include.afterRule));
+      cursor = include.afterRule;
+      if (depth >= MAX_SUDOERS_INCLUDE_DEPTH) continue;
+      for (const target of includedFiles(include, path)) visit(target, vfs.readFile(target) ?? '', depth + 1);
+    }
+    rules.push(...parsed.rules.slice(cursor));
+  };
+  visit('/etc/sudoers', mainContent, 0);
 
-  const checkedFiles = files.map(([path]) => path);
   if (allErrors.length > 0) {
     return { ok: false, engine: null, errors: allErrors, skippedFiles, checkedFiles };
   }

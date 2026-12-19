@@ -18,6 +18,7 @@ import { AT_DENY_USINE } from './jobs/AtPermissions';
 import { GAI_CONF_FACTORY, GAI_CONF_PATH } from './network/GaiConf';
 import { SYSTEM_CONFIG_DEFAULTS, SYSTEM_CONFIG_DIRECTORY, SYSTEM_CONFIG_FILE } from '../../ldap/openldap/ldapOptions';
 import { LIBSASL2_MODULES_PLUGINS, SASL_PLUGIN_DIRECTORY, pluginFilePaths } from '../../ldap/openldap/sasl/saslFiles';
+import { UBUNTU_SUDOERS, UBUNTU_SUDOERS_D_README } from './iam/UbuntuSudoersFiles';
 
 export type FileType = 'file' | 'directory' | 'symlink' | 'fifo' | 'chardev' | 'blockdev' | 'socket';
 
@@ -456,7 +457,8 @@ export class VirtualFileSystem {
       'DISTRIB_ID=Ubuntu\nDISTRIB_RELEASE=22.04\n' +
       'DISTRIB_CODENAME=jammy\nDISTRIB_DESCRIPTION="Ubuntu 22.04.4 LTS"\n',
       0o644, 0, 0);
-    this.createFileAt('/etc/sudoers', 'root ALL=(ALL:ALL) ALL\n%sudo ALL=(ALL:ALL) ALL\n\n#includedir /etc/sudoers.d\n', 0o440, 0, 0);
+    this.createFileAt('/etc/sudoers', UBUNTU_SUDOERS, 0o440, 0, 0);
+    this.createFileAt('/etc/sudoers.d/README', UBUNTU_SUDOERS_D_README, 0o440, 0, 0);
     this.createFileAt('/etc/resolv.conf', '', 0o644, 0, 0);
 
     // UFW default config files

@@ -33,6 +33,7 @@ import { sshUnreachableReason, relayScriptedShell } from '@/terminal/ssh/wireSsh
 import type { TcpWireOutcome } from '../../tcp/types';
 import { LinuxUserManager } from './LinuxUserManager';
 import { loadSudoPolicy, type SudoActor } from './iam/SudoPolicyEngine';
+import { sudoLbufLines } from './iam/SudoLbuf';
 
 export interface SudoAuthorization {
   allowed: boolean;
@@ -3251,7 +3252,7 @@ export class LinuxCommandExecutor {
   }
 
   private sudoCommandPath(name: string): string {
-    const resolver = new CommandResolver(this.shellIntrospection(SUDO_SECURE_PATH));
+    const resolver = new CommandResolver(this.shellIntrospection(loadSudoPolicy(this.vfs).engine?.defaults.securePath ?? SUDO_SECURE_PATH));
     return resolver.resolveAll(name, { forcePath: true }).find((candidate) => candidate.kind === 'file')?.path ?? resolveExePath(name);
   }
 
@@ -5549,11 +5550,14 @@ export class LinuxCommandExecutor {
     if (!engine || !engine.hasAnyAccess(actor, hostname, hostIps)) {
       return { output: `User ${user} is not allowed to run sudo on ${hostname}.`, exitCode: 0 };
     }
+    const defaultsBlock = engine.defaults.entries.length === 0 ? [] : [
+      `Matching Defaults entries for ${user} on ${hostname}:`,
+      ...sudoLbufLines(`    ${engine.defaults.entries.join(', ')}`, 4),
+      ``,
+    ];
     return {
       output: [
-        `Matching Defaults entries for ${user} on ${hostname}:`,
-        `    env_reset, mail_badpass, secure_path=${SUDO_SECURE_PATH}`,
-        ``,
+        ...defaultsBlock,
         `User ${user} may run the following commands on ${hostname}:`,
         ...engine.renderMatchingRules(actor, hostname, hostIps).map((line) => `    ${line}`),
       ].join('\n'),
