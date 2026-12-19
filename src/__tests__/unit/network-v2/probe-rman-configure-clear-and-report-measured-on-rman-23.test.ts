@@ -1,13 +1,16 @@
 /**
  * Measured on RMAN 23.26.4 (Docker container `ora`, cmdfile batches): CONFIGURE prints what it stored. A set prints `new RMAN configuration parameters:`, the line, then
- * `new RMAN configuration parameters are successfully stored`, preceded by an `old RMAN configuration parameters:` block only when the previous value was not the default; a CLEAR prints the
- * old line then `RMAN configuration parameters are successfully reset to default value` (even when it already was the default); EXCLUDE and CHANNEL have their own wording; a CONFIGURE ... CLEAR
+ * `new RMAN configuration parameters are successfully stored`, preceded by an `old RMAN configuration parameters:` block only when the parameter had a record; a CLEAR prints the
+ * old line, when there was a record, then `RMAN configuration parameters are successfully reset to default value`; EXCLUDE and CHANNEL have their own wording; a CONFIGURE ... CLEAR
  * of every parameter exists (it was a parse error, "unrecognized CONFIGURE clause"); sizes read `10 M`, the SBT default device is `'SBT_TAPE'`, the channel format has three spaces
  * (`FORMAT   '...'`); MAXSETSIZE outside 1 KB..2048 GB is RMAN-06192, REDUNDANCY 0 RMAN-06532, window 0 RMAN-06621, parallelism out of 1-254 RMAN-06475, backup copies out of 1-4 RMAN-06411,
  * each under `RMAN-03002: failure of configure command at`. SQL 'stmt' prints `sql statement: stmt` after the repository notice and nothing else on success (the simulator added
  * "Statement processed"); a failing one ends in RMAN-03009 `failure of sql command on default channel` + RMAN-11003.
  * Not reproduced: the second device type (SBT_TAPE) lines SHOW ALL prints once SBT is configured, RMAN-08591 for ARCHIVELOG DELETION POLICY ... APPLIED ON ALL STANDBY.
  * Discriminated with git stash on src: all 17 cases fall (CONFIGURE printed one fixed line, had no CLEAR, accepted out-of-range values; SQL added a line).
+ * Corrected since: "a CLEAR prints the default as the old line even when nothing was configured" was a false premise. Re-measured on 23.26 (container ora, V$RMAN_CONFIGURATION
+ * empty first) and on 19.9 (container ora19): a CLEAR of a parameter without a record prints the reset line alone; after an explicit CONFIGURE BACKUP OPTIMIZATION OFF the CLEAR
+ * prints `old ... OFF;` first. The old block follows the record (V$RMAN_CONFIGURATION), not the value.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -61,8 +64,11 @@ describe('CONFIGURE CLEAR', () => {
     expect(rman('SHOW BACKUP OPTIMIZATION;')).toContain('CONFIGURE BACKUP OPTIMIZATION OFF; # default');
   });
 
-  it('prints the default as the old line when nothing was configured', () => {
-    expect(rman('CONFIGURE BACKUP OPTIMIZATION CLEAR;')).toContain('old RMAN configuration parameters:\nCONFIGURE BACKUP OPTIMIZATION OFF;\nRMAN configuration parameters are successfully reset to default value');
+  it('prints the reset line alone when nothing was configured, the old line when the default was configured explicitly', () => {
+    const unset = rman('CONFIGURE BACKUP OPTIMIZATION CLEAR;');
+    expect(unset).toContain('RMAN configuration parameters are successfully reset to default value');
+    expect(unset).not.toContain('old RMAN configuration parameters:');
+    expect(rman('CONFIGURE BACKUP OPTIMIZATION OFF;', 'CONFIGURE BACKUP OPTIMIZATION CLEAR;')).toContain('old RMAN configuration parameters:\nCONFIGURE BACKUP OPTIMIZATION OFF;\nRMAN configuration parameters are successfully reset to default value');
   });
 
   it('puts the retention policy back to REDUNDANCY 1', () => {

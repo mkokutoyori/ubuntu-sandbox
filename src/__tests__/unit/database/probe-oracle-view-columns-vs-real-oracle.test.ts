@@ -1,6 +1,6 @@
 /**
  * Column lists of the dictionary and dynamic views against a real Oracle Database 19c EE 19.9 (container ora19, non-CDB): for each of the
- * 763 views the simulator answers, DESC must list the same columns in the same order as the reference's DBA_TAB_COLUMNS.
+ * 764 views the simulator answers, DESC must list the same columns in the same order as the reference's DBA_TAB_COLUMNS.
  * The first version of this probe was measured on Oracle Database Free 23.26.4, a false premise since the target is 19c: it kept 23ai-only
  * columns (DATA_DEFAULT_VC, DOMAIN_*, MFA, …) and listed 319 views as known different. The reference is now 19c and the views take their
  * shape from views/realViewColumns.json, so the known-different list is empty; it stays as a ratchet.

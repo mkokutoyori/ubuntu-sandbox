@@ -6,6 +6,8 @@
  * CONFIGURE: "CLEAR" returns the setting to its default) removes the line and the format. Spacing measured on RMAN 23.26.4: three spaces after FORMAT, sizes written `10 M`.
  *
  * Discriminated with git stash on src: 5 of 7 fall before the change; the witness (no channel setting, no line) and the format-only case pass either way.
+ * Corrected since: the channel lines come in the order their records were written (measured on RMAN 19.9 and 23.26: default, 2, 1 configured in that order are
+ * listed so), not the default first then by number as this probe first assumed without a measurement.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -35,9 +37,9 @@ describe('CONFIGURE CHANNEL options are stored and shown', () => {
   it('shows the options of the default channel', async () => {
     expect(channelLines(await rman('CONFIGURE CHANNEL DEVICE TYPE DISK MAXOPENFILES 16;', 'SHOW ALL;'))).toEqual(['CONFIGURE CHANNEL DEVICE TYPE DISK MAXOPENFILES 16;']);
   });
-  it('shows a numbered channel under its number, after the default one', async () => {
+  it('shows a numbered channel under its number, in the order the channels were configured', async () => {
     const output = await rman('CONFIGURE CHANNEL 2 DEVICE TYPE DISK MAXPIECESIZE 2G;', 'CONFIGURE CHANNEL DEVICE TYPE DISK RATE 10M;', 'SHOW CHANNEL;');
-    expect(channelLines(output)).toEqual(['CONFIGURE CHANNEL DEVICE TYPE DISK RATE 10 M;', 'CONFIGURE CHANNEL 2 DEVICE TYPE DISK MAXPIECESIZE 2 G;']);
+    expect(channelLines(output)).toEqual(['CONFIGURE CHANNEL 2 DEVICE TYPE DISK MAXPIECESIZE 2 G;', 'CONFIGURE CHANNEL DEVICE TYPE DISK RATE 10 M;']);
   });
   it('puts the format and the options of the default channel on one line', async () => {
     const output = await rman("CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT '/backup/%U';", 'CONFIGURE CHANNEL DEVICE TYPE DISK MAXOPENFILES   8;', 'SHOW ALL;');

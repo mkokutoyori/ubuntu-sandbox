@@ -62,6 +62,7 @@ import { LockManager } from './lock/LockManager';
 import { LockActor } from './lock/LockActor';
 import type { OracleStorage } from './OracleStorage';
 import { BufferCache } from './storage/BufferCache';
+import { EMPTY_RMAN_CONFIGURATION, type RmanConfigurationSection } from './storage/RmanConfigurationSection';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
 export interface DatabaseIncarnation {
@@ -427,6 +428,16 @@ export class OracleInstance {
 
   recoveryAreaReclaimableBytes(): number {
     return this._recoveryAreaReclaimProbe?.() ?? 0;
+  }
+
+  private _rmanConfigurationSource: (() => RmanConfigurationSection) | null = null;
+
+  setRmanConfigurationSource(source: (() => RmanConfigurationSection) | null): void {
+    this._rmanConfigurationSource = source;
+  }
+
+  rmanConfiguration(): RmanConfigurationSection {
+    return this._rmanConfigurationSource?.() ?? EMPTY_RMAN_CONFIGURATION;
   }
 
   hostClock(): OracleHostClock {

@@ -20,6 +20,11 @@ export const COMPRESSION_ALGORITHMS: ReadonlyArray<string> = ['BASIC', 'LOW', 'M
 export type EncryptionAlg  = 'AES128' | 'AES192' | 'AES256';
 export type ArchivelogDelPolicy = 'NONE' | 'APPLIED_ON_ALL_STANDBY' | 'BACKED_UP';
 
+export interface ArchivelogDeletionBackups {
+  readonly times: number;
+  readonly device: 'DISK' | 'SBT_TAPE';
+}
+
 export interface RmanConfigSnapshot {
   readonly retentionPolicy:        IRetentionPolicy;
   readonly controlfileAutobackup:  boolean;
@@ -39,6 +44,7 @@ export interface RmanConfigSnapshot {
   readonly encryptionForDatabase:  boolean;
   readonly encryptionAlgorithm:    EncryptionAlg;
   readonly archivelogDeletionPolicy: ArchivelogDelPolicy;
+  readonly archivelogDeletionBackups: ArchivelogDeletionBackups | null;
   readonly backupOptimization:     boolean;
   /** FORMAT '<x>' applied to the default channel of the active device. */
   readonly channelFormat:          string | undefined;
@@ -81,6 +87,7 @@ export class RmanConfig {
   private _encryptionForDatabase = false;
   private _encryptionAlgorithm: EncryptionAlg = 'AES128';
   private _archivelogDeletionPolicy: ArchivelogDelPolicy = 'NONE';
+  private _archivelogDeletionBackups: ArchivelogDeletionBackups | null = null;
   private _backupOptimization = false;
   private _channelFormat: string | undefined;
   private readonly _channelOptions = new Map<string, string>();
@@ -88,6 +95,8 @@ export class RmanConfig {
   private _snapshotControlfile: string | undefined;
   private readonly _auxnames = new Map<number, string>();
   private readonly _controlfileAutobackupDefault: boolean;
+  private readonly _recordSlots: Array<string | null> = [];
+  private _recordWrites = 0;
 
   constructor(initialPolicy: IRetentionPolicy = new RedundancyPolicy(1), initialAutobackup = CONTROLFILE_AUTOBACKUP_DEFAULT) {
     this._retentionPolicy = initialPolicy;
@@ -115,6 +124,7 @@ export class RmanConfig {
       encryptionForDatabase:  this._encryptionForDatabase,
       encryptionAlgorithm:    this._encryptionAlgorithm,
       archivelogDeletionPolicy: this._archivelogDeletionPolicy,
+      archivelogDeletionBackups: this._archivelogDeletionBackups,
       backupOptimization:     this._backupOptimization,
       channelFormat:          this._channelFormat,
       channelOptions:         this._channelOptions,
@@ -124,6 +134,33 @@ export class RmanConfig {
       dbUniqueNames:          this._dbUniqueNames,
       controlfileAutobackupDefault: this._controlfileAutobackupDefault,
     };
+  }
+
+  isRecorded(key: string): boolean {
+    return this._recordSlots.includes(key);
+  }
+
+  recordSlots(): ReadonlyArray<string | null> {
+    return this._recordSlots;
+  }
+
+  recordWrites(): number {
+    return this._recordWrites;
+  }
+
+  storeRecord(key: string): void {
+    this.eraseRecord(key);
+    const free = this._recordSlots.indexOf(null);
+    if (free === -1) this._recordSlots.push(key);
+    else this._recordSlots[free] = key;
+    this._recordWrites += 1;
+  }
+
+  eraseRecord(key: string): void {
+    const slot = this._recordSlots.indexOf(key);
+    if (slot === -1) return;
+    this._recordSlots[slot] = null;
+    this._recordWrites += 1;
   }
 
   // ── Setters return a ConfigDelta for the session to emit ─────────
@@ -247,9 +284,10 @@ export class RmanConfig {
     return { key: 'archivelogBackupCopies', oldValue: old, newValue: String(n) };
   }
 
-  setArchivelogDeletionPolicy(p: ArchivelogDelPolicy): ConfigDelta {
+  setArchivelogDeletionPolicy(p: ArchivelogDelPolicy, backups: ArchivelogDeletionBackups | null = null): ConfigDelta {
     const old = this._archivelogDeletionPolicy;
     this._archivelogDeletionPolicy = p;
+    this._archivelogDeletionBackups = p === 'BACKED_UP' ? backups : null;
     return { key: 'archivelogDeletionPolicy', oldValue: old, newValue: p };
   }
 

@@ -136,6 +136,7 @@ import './v_rowcache';
 import './v_rowcache_subordinate';
 import './v_rman_status';
 import './v_rman_output';
+import './v_rman_configuration';
 import './v_rman_backup_job_details';
 import './v_rman_backup_type';
 import './v_recovery_log';
