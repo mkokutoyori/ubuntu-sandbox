@@ -189,6 +189,12 @@ export class LinuxUserManager {
     this.syncToFilesystem();
   }
 
+  private createsMailSpool(): boolean {
+    const text = this.vfs.readFile(IAM_PATHS.useraddDefaults) ?? '';
+    const line = /^CREATE_MAIL_SPOOL=(.*)$/m.exec(text);
+    return line !== null && line[1].trim().toLowerCase() === 'yes';
+  }
+
   private homeDirectoryMode(): number {
     const defs = this.vfs.readFile(IAM_PATHS.loginDefs);
     const numberOf = (key: string): number | null => {
@@ -689,7 +695,7 @@ export class LinuxUserManager {
     }
 
     // Materialise the mailbox for interactive accounts (CREATE_MAIL_SPOOL).
-    if (this.useraddDefaults.createMailSpool && !account.systemAccount) {
+    if (this.createsMailSpool() && !account.systemAccount) {
       this.iamFs.createMailSpool(username, uid, gid);
     }
 

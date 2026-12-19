@@ -24,7 +24,12 @@ Il y a trois raisons de ne pas travailler en `root`.
 
 Voyons-le à l'œuvre. Connectons-nous en Camille, puis essayons de lire le fichier des mots de passe chiffrés, d'abord sans, puis avec `sudo` (le `-S` permet ici de lui donner le mot de passe sans le taper au clavier, ne l'utilisez pas dans la vraie vie) :
 
-{{step:ch08-camille-sudo}}
+```console
+camille@srv-tilleuls:~$ head -n 1 /etc/shadow
+head: cannot open '/etc/shadow' for reading: Permission denied
+camille@srv-tilleuls:~$ echo Camille2024 | sudo -S head -n 1 /etc/shadow
+root:$6$Lt/KFdKBAN/L3GyC$zkvJam4upWxv/7lyo5Fv4zeh3l9ueOTb1ABA9.9SGEvq2jv6z8EMC59P40d4P9yGX7QBrZm1sy6UfJ9tA1KaE1:20806:0:99999:7:::
+```
 
 Sans `sudo`, Camille se fait refuser l'accès, comme au chapitre 3. Avec `sudo`, la commande s'exécute en `root` : elle voit la ligne de `root` dans `/etc/shadow`. Et c'est bien **son** mot de passe à elle que nous avons donné à `sudo`, pas celui de `root`. Sur un vrai terminal, `sudo` vous le demande par une petite invite, `[sudo] password for camille:`, et n'affiche rien pendant que vous tapez (pas même des étoiles : c'est normal).
 
@@ -34,19 +39,36 @@ Sans `sudo`, Camille se fait refuser l'accès, comme au chapitre 3. Avec `sudo`,
 
 Et Julien, qui n'est pas dans le groupe `sudo` ?
 
-{{step:ch08-julien-refuse}}
+```console
+julien@srv-tilleuls:~$ echo Velo-Orange-Mardi-Parapluie | sudo -S head -n 1 /etc/shadow
+julien is not in the sudoers file.  This incident will be reported.
+```
 
 `julien is not in the sudoers file. This incident will be reported.` (« julien ne figure pas dans le fichier sudoers. Cet incident sera signalé. ») Ce n'est pas une menace en l'air : la tentative est bel et bien enregistrée dans le journal des connexions, `/var/log/auth.log`. Allons voir :
 
-{{step:ch08-journal}}
+```console
+root@srv-tilleuls:/srv/dossiers# grep 'COMMAND=' /var/log/auth.log | tail -n 2
+Dec 19 08:14:57 srv-tilleuls sudo:  camille : TTY=pts/0 ; PWD=/home/camille ; USER=root ; COMMAND=/usr/bin/head -n 1 /etc/shadow
+Dec 19 08:14:57 srv-tilleuls sudo:   julien : user NOT in sudoers ; TTY=pts/0 ; PWD=/home/julien ; USER=root ; COMMAND=/usr/bin/head -n 1 /etc/shadow
+```
 
 Tout y est : l'utilisateur, le terminal, le dossier où il se trouvait, l'identité demandée et la commande exacte. Les commandes réussies de Camille sont notées de la même façon. Voilà la **traçabilité** que `root` partagé ne permettait pas.
 
 ### Le fichier sudoers
 
-Qui a le droit d'utiliser `sudo`, et pour faire quoi ? C'est le fichier `/etc/sudoers` qui le dit. Regardons ses règles (sans les commentaires) :
+Qui a le droit d'utiliser `sudo`, et pour faire quoi ? C'est le fichier `/etc/sudoers` qui le dit. Il est en lecture seule, même pour `root` (`440`), et seul `root` peut le lire : Camille passe donc par `sudo` pour le consulter. Regardons-le sans ses commentaires :
 
-{{step:ch08-sudoers}}
+```console
+camille@srv-tilleuls:~$ sudo grep -Ev '^#|^$' /etc/sudoers
+Defaults	env_reset
+Defaults	mail_badpass
+Defaults	secure_path="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin"
+Defaults	use_pty
+root	ALL=(ALL:ALL) ALL
+%admin ALL=(ALL) ALL
+%sudo	ALL=(ALL:ALL) ALL
+@includedir /etc/sudoers.d
+```
 
 Chaque règle se lit ainsi :
 
@@ -60,7 +82,9 @@ qui    où=(en tant que qui:en tant que quel groupe)    quoi
 - `(ALL:ALL)` : en tant que n'importe quel utilisateur et n'importe quel groupe ;
 - `ALL` : n'importe quelle commande.
 
-Autrement dit : les membres du groupe `sudo` peuvent tout faire. C'est pour cela qu'au chapitre 4, nous avons regardé qui était membre de ce groupe : être dans `sudo`, c'est être `root`.
+Autrement dit : les membres du groupe `sudo` peuvent tout faire. C'est pour cela qu'au chapitre 4, nous avons regardé qui était membre de ce groupe : être dans `sudo`, c'est être `root`. La règle de `root` dit la même chose pour `root` lui-même, et celle de `%admin` est un héritage des anciennes versions d'Ubuntu : le groupe `admin` n'existe plus sur un système récent, elle ne sert donc à personne.
+
+Les quatre lignes `Defaults` règlent le comportement de `sudo` pour tout le monde. `env_reset` repart d'un environnement propre au lieu d'hériter des variables de la personne qui tape la commande ; `mail_badpass` prévient l'administrateur par courrier quand quelqu'un se trompe de mot de passe ; `secure_path` fixe la liste des dossiers où `sudo` cherche les commandes, pour qu'un utilisateur ne puisse pas glisser un faux `ls` dans un dossier à lui ; `use_pty` fait tourner la commande dans un terminal à part, ce qui empêche un programme lancé en `root` d'écrire dans le terminal de l'utilisateur une fois la commande terminée.
 
 La dernière ligne, `@includedir /etc/sudoers.d`, dit à `sudo` de lire aussi tous les fichiers du dossier `/etc/sudoers.d`. C'est là que nous allons ajouter nos propres règles, plutôt que de modifier le fichier principal : chaque règle dans son petit fichier, facile à relire et à supprimer.
 
@@ -74,19 +98,44 @@ Voici un cas typique. Julien, l'assistant, est souvent le premier arrivé le mat
 
 Créons pour cela un fichier `/etc/sudoers.d/julien-web`. Une règle `sudo` doit nommer les commandes par leur **chemin complet** ; trouvons d'abord celui de `systemctl` avec la commande `which` :
 
-{{step:ch08-which}}
+```console
+root@srv-tilleuls:/srv/dossiers# which systemctl
+/usr/bin/systemctl
+```
 
 Écrivons la règle : Julien, sur toutes les machines, en tant que `root`, peut lancer `systemctl restart nginx` et `systemctl status nginx`, et rien d'autre. On fixe les droits du fichier à `440` (lecture seule pour `root` et son groupe), comme l'exige `sudo`, puis on vérifie la syntaxe avec `visudo -c` :
 
-{{step:ch08-regle-julien}}
+```console
+root@srv-tilleuls:/srv/dossiers# echo 'julien ALL=(root) /usr/bin/systemctl restart nginx, /usr/bin/systemctl status nginx' > /etc/sudoers.d/julien-web
+root@srv-tilleuls:/srv/dossiers# chmod 440 /etc/sudoers.d/julien-web
+root@srv-tilleuls:/srv/dossiers# visudo -c
+/etc/sudoers: parsed OK
+/etc/sudoers.d/README: parsed OK
+/etc/sudoers.d/julien-web: parsed OK
+```
 
-`parsed OK` pour chaque fichier : la syntaxe est correcte. Voyons ce que Julien peut faire maintenant. La commande `sudo -l` (*list*) affiche les droits `sudo` de l'utilisateur qui la tape :
+`parsed OK` pour chaque fichier, y compris le `README` qu'Ubuntu dépose dans `/etc/sudoers.d` (il ne contient que des commentaires, mais `sudo` le lit comme les autres) : la syntaxe est correcte. Voyons ce que Julien peut faire maintenant. La commande `sudo -l` (*list*) affiche les droits `sudo` de l'utilisateur qui la tape :
 
-{{step:ch08-julien-liste}}
+```console
+julien@srv-tilleuls:~$ echo Velo-Orange-Mardi-Parapluie | sudo -S -l
+Matching Defaults entries for julien on srv-tilleuls:
+    env_reset, mail_badpass,
+    secure_path=/usr/local/sbin\:/usr/local/bin\:/usr/sbin\:/usr/bin\:/sbin\:/bin\:/snap/bin,
+    use_pty
 
-Et essayons :
+User julien may run the following commands on srv-tilleuls:
+    (root) /usr/bin/systemctl restart nginx, /usr/bin/systemctl status nginx
+```
 
-{{step:ch08-julien-essaie}}
+La réponse a deux parties : les réglages `Defaults` qui s'appliquent à Julien (ceux du fichier principal, que `sudo` réaffiche à sa façon, les `:` précédés d'une barre oblique), puis la liste de ce qu'il a le droit de lancer : nos deux commandes, et rien d'autre. Et essayons :
+
+```console
+julien@srv-tilleuls:~$ echo Velo-Orange-Mardi-Parapluie | sudo -S systemctl restart nginx
+julien@srv-tilleuls:~$ echo Velo-Orange-Mardi-Parapluie | sudo -S head -n 1 /etc/shadow
+Sorry, user julien is not allowed to execute '/usr/bin/head -n 1 /etc/shadow' as root on srv-tilleuls.
+julien@srv-tilleuls:~$ echo Velo-Orange-Mardi-Parapluie | sudo -S systemctl stop nginx
+Sorry, user julien is not allowed to execute '/usr/bin/systemctl stop nginx' as root on srv-tilleuls.
+```
 
 Julien peut redémarrer le serveur web… et **seulement** ça : quand il essaie de lire `/etc/shadow`, `sudo` refuse (`Sorry, user julien is not allowed to execute…`), et la tentative est journalisée. Il n'a même pas le droit d'**arrêter** nginx, car `systemctl stop nginx` n'est pas dans la liste.
 
@@ -96,19 +145,24 @@ Méfiez-vous des commandes que vous prêtez : certaines permettent de devenir `r
 
 ### Écrire dans un fichier avec sudo
 
-Un dernier piège classique, que je vous avais promis au chapitre 3. Camille veut ajouter une ligne dans un fichier qui appartient à `root`. Elle tape donc, très logiquement :
+Un dernier piège classique, que je vous avais promis au chapitre 3. Camille veut ajouter le serveur de sauvegarde au fichier `/etc/hosts`, qui appartient à `root`. Elle tape donc, très logiquement :
 
 ```console
-camille@srv-tilleuls:~$ sudo echo "une ligne" >> /etc/fichier-de-root
+camille@srv-tilleuls:~$ sudo echo "192.168.20.20 srv-sauvegarde" >> /etc/hosts
+bash: /etc/hosts: Permission denied
 ```
 
 Et ça ne marche pas : `Permission denied`. Pourquoi ? Parce que la redirection `>>` est faite par **son** shell, qui tourne avec **ses** droits, avant même que `sudo` ne démarre. `sudo` n'exécute que `echo`, en `root`, ce qui ne sert à rien.
 
 La solution, c'est `tee`, qui écrit lui-même dans le fichier, et qu'on peut donc lancer avec `sudo` :
 
-{{step:ch08-tee}}
+```console
+camille@srv-tilleuls:~$ echo "192.168.20.20 srv-sauvegarde" | sudo tee -a /etc/hosts > /dev/null
+camille@srv-tilleuls:~$ tail -n 1 /etc/hosts
+192.168.20.20 srv-sauvegarde
+```
 
-`tee -a` ajoute à la fin du fichier (comme `>>`) ; sans `-a`, il remplace le contenu (comme `>`). Le `> /dev/null` final jette ce que `tee` affiche à l'écran, pour ne pas encombrer le terminal.
+`tee -a` ajoute à la fin du fichier (comme `>>`) ; sans `-a`, il remplace le contenu (comme `>`). Remarquez que Camille n'a pas eu à retaper son mot de passe : elle l'a donné à `sudo` quelques minutes plus tôt, et `sudo` s'en souvient pendant quinze minutes. Le `> /dev/null` final jette ce que `tee` affiche à l'écran, pour ne pas encombrer le terminal.
 
 ### Et root, dans tout ça ?
 

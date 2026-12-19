@@ -27,7 +27,7 @@ import { renderTutorial } from '@/labs/tutorial/render';
 import { buildClinic } from '@/labs/linuxSecurityZeroToHero/clinic';
 import { CLINIC_DEVICES, PROJECT_NAME } from '@/labs/linuxSecurityZeroToHero/plan';
 import { LAB_HEALTH } from '@/labs/linuxSecurityZeroToHero/labHealth';
-import { BOOK_STEPS } from '@/labs/linuxSecurityZeroToHero/steps';
+import { BOOK_STEPS, CHECKPOINT_LABS, stepsThrough } from '@/labs/linuxSecurityZeroToHero/steps';
 
 const BOOK_DIR = resolve(process.cwd(), 'tutoriels/securiser-linux-de-zero-a-heros');
 const LAB_DIR = join(BOOK_DIR, 'labs');
@@ -69,6 +69,15 @@ describe('Livre Securiser un serveur Linux, de zero a heros', () => {
       writeFileSync(DEPARTURE_LAB, `${JSON.stringify(topology, null, 2)}\n`);
     }
   }, 300_000);
+
+  it.each(CHECKPOINT_LABS)('builds the checkpoint lab $file by replaying the book through $through', async ({ file, through }) => {
+    const { devices } = await openedLikeTheImportButton(DEPARTURE_LAB);
+    expect(stepFailures(await runTutorial(devices, stepsThrough(through))), file).toEqual([]);
+    const { deviceInstances, connections } = useNetworkStore.getState();
+    const topology = exportTopology(PROJECT_NAME, deviceInstances, connections);
+    expect(topology.devices.map((device) => device.name).sort()).toEqual([...CLINIC_DEVICES].sort());
+    if (process.env.UPDATE_LABS === '1') writeFileSync(join(LAB_DIR, file), `${JSON.stringify(topology, null, 2)}\n`);
+  }, 1_800_000);
 
   it('has checks for every lab of the folder, and every check names a lab of the folder', () => {
     expect(LAB_FILES.length).toBeGreaterThan(0);

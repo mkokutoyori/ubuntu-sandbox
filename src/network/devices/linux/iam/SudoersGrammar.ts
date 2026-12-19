@@ -43,7 +43,15 @@ export interface SudoersRule {
 
 export interface DefaultsConfig {
   logfile?: string;
+  securePath?: string;
   flags: Set<string>;
+  entries: string[];
+}
+
+export interface SudoersInclude {
+  readonly path: string;
+  readonly directory: boolean;
+  readonly afterRule: number;
 }
 
 export interface AliasTable {
@@ -57,6 +65,7 @@ export interface ParsedSudoers {
   aliases: AliasTable;
   rules: SudoersRule[];
   defaults: DefaultsConfig;
+  includes: SudoersInclude[];
 }
 
 export interface SudoersParseError {
@@ -103,7 +112,8 @@ function splitTopLevel(raw: string, sep: string): string[] {
 }
 
 function parseLine(rawLine: string, sourceFile: string, lineNo: number): {
-  kind: 'blank' | 'alias' | 'defaults' | 'rule';
+  kind: 'blank' | 'alias' | 'defaults' | 'rule' | 'include';
+  include?: { path: string; directory: boolean };
   alias?: { kind: AliasKind; name: string; items: ListItem[] };
   rule?: SudoersRule;
   defaultsFlags?: string[];
@@ -113,8 +123,9 @@ function parseLine(rawLine: string, sourceFile: string, lineNo: number): {
   if (trimmed.length === 0 || trimmed.startsWith('#') && !/^#include(dir)?\s+\S+$/.test(trimmed)) {
     return { kind: 'blank' };
   }
-  if (/^#include(dir)?\s+\S+$/.test(trimmed) || /^@include(dir)?\s+\S+$/.test(trimmed)) {
-    return { kind: 'blank' };
+  const directive = /^[#@]include(dir)?\s+(\S+)$/.exec(trimmed);
+  if (directive !== null) {
+    return { kind: 'include', include: { path: directive[2], directory: directive[1] !== undefined } };
   }
 
   const aliasMatch = /^(User_Alias|Host_Alias|Runas_Alias|Cmnd_Alias)\s+([A-Za-z_][\w]*)\s*=\s*(.+)$/.exec(trimmed);
@@ -199,7 +210,8 @@ function splitRunas(raw: string): [string, string | null] {
 export function parseSudoersText(content: string, sourceFile: string): { parsed: ParsedSudoers; errors: SudoersParseError[] } {
   const aliases = emptyAliasTable();
   const rules: SudoersRule[] = [];
-  const defaults: DefaultsConfig = { flags: new Set() };
+  const defaults: DefaultsConfig = { flags: new Set(), entries: [] };
+  const includes: SudoersInclude[] = [];
   const errors: SudoersParseError[] = [];
 
   const lines = content.split('\n');
@@ -210,18 +222,53 @@ export function parseSudoersText(content: string, sourceFile: string): { parsed:
       errors.push({ file: sourceFile, lineNo, message: result.error });
       continue;
     }
-    if (result.kind === 'alias' && result.alias) {
+    if (result.kind === 'include' && result.include) {
+      includes.push({ ...result.include, afterRule: rules.length });
+    } else if (result.kind === 'alias' && result.alias) {
       aliases[result.alias.kind].set(result.alias.name, result.alias.items);
     } else if (result.kind === 'defaults' && result.defaultsFlags) {
       for (const flag of result.defaultsFlags) {
         const kv = /^logfile\s*=\s*"?([^"]+)"?$/.exec(flag);
         if (kv) defaults.logfile = kv[1];
         else defaults.flags.add(flag);
+        const setting = parseDefaultsSetting(flag);
+        if (setting === null) continue;
+        defaults.entries.push(formatDefaultsSetting(setting));
+        if (setting.name === 'secure_path' && setting.value !== null) defaults.securePath = setting.value;
       }
     } else if (result.kind === 'rule' && result.rule) {
       rules.push(result.rule);
     }
   }
 
-  return { parsed: { aliases, rules, defaults }, errors };
+  return { parsed: { aliases, rules, defaults, includes }, errors };
+}
+
+interface DefaultsSetting {
+  readonly name: string;
+  readonly negated: boolean;
+  readonly operator: '=' | '+=' | '-=' | null;
+  readonly value: string | null;
+}
+
+const SUDOERS_QUOTED = ':\\,=#"';
+
+function parseDefaultsSetting(text: string): DefaultsSetting | null {
+  const assignment = /^(\w+)\s*([+-]?=)\s*(.*)$/.exec(text);
+  if (assignment !== null) {
+    const raw = assignment[3].trim();
+    const value = /^".*"$/.test(raw) ? raw.slice(1, -1).replace(/\\(.)/g, '$1') : raw.replace(/\\(.)/g, '$1');
+    return { name: assignment[1], negated: false, operator: assignment[2] as '=' | '+=' | '-=', value };
+  }
+  const flag = /^(!*)(\w+)$/.exec(text);
+  if (flag === null) return null;
+  return { name: flag[2], negated: flag[1].length % 2 === 1, operator: null, value: null };
+}
+
+function formatDefaultsSetting(setting: DefaultsSetting): string {
+  if (setting.value === null || setting.operator === null) return `${setting.negated ? '!' : ''}${setting.name}`;
+  const value = /[ \t]/.test(setting.value)
+    ? `"${setting.value.replace(/"/g, '\\"')}"`
+    : [...setting.value].map((character) => (SUDOERS_QUOTED.includes(character) ? `\\${character}` : character)).join('');
+  return `${setting.name}${setting.operator}${value}`;
 }

@@ -26,6 +26,7 @@ import type { PasswordQualityPolicy } from '../policy/PasswordQualityPolicy';
 import { UBUNTU_PAM_FILES, renderUbuntuCommonPassword } from '../../pam/UbuntuPamFiles';
 import { IAM_PATHS, ACCOUNT_DB_BACKUPS } from './IamPaths';
 import { UBUNTU_ADDUSER_CONF, UBUNTU_SKEL_FILES } from './UbuntuAccountFiles';
+import { createMailbox } from '@/network/smtp/localDelivery';
 
 /** Subordinate ID block size — `useradd` grants 65536 ids per regular user. */
 const SUBORDINATE_BLOCK_SIZE = 65536;
@@ -148,11 +149,7 @@ export class IamFilesystem {
   // ─── Mail spool ────────────────────────────────────────────────────────
 
   createMailSpool(username: string, uid: number, gid: number): void {
-    const path = `${IAM_PATHS.mailSpoolDir}/${username}`;
-    if (this.vfs.readFile(path) === null) {
-      this.vfs.createFileAt(path, '', 0o660, 0, 0);
-      this.vfs.chown(path, uid, gid);
-    }
+    createMailbox(this.vfs, `${IAM_PATHS.mailSpoolDir}/${username}`, { uid, gid });
   }
 
   /** Remove a user's mailbox (called by `userdel`). */

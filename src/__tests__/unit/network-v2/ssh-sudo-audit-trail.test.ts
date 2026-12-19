@@ -64,7 +64,7 @@ describe('Scénario 12 — SSH puis sudo : traçabilité complète', () => {
   it('/etc/sudoers existe avec la règle group "%sudo ALL=(ALL:ALL) ALL"', async () => {
     const { srv } = await buildPair();
     const sudoers = srvVfs(srv).readFile('/etc/sudoers') ?? '';
-    expect(sudoers).toMatch(/^%sudo ALL=\(ALL:ALL\) ALL$/m);
+    expect(sudoers).toMatch(/^%sudo\tALL=\(ALL:ALL\) ALL$/m);
     const inode = srvVfs(srv).resolveInode('/etc/sudoers');
     expect(inode).not.toBeNull();
     expect(inode!.uid).toBe(0);
