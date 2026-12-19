@@ -41,6 +41,7 @@ describe('apt purge runs the removals of the postrm script', () => {
 
   it('purging fail2ban removes its logs and its old configuration file', async () => {
     const machine = server();
+    await machine.executeCommand('apt install -y fail2ban');
     await machine.executeCommand('touch /var/log/fail2ban.log /var/log/fail2ban.log.1 /etc/fail2ban.conf');
     await machine.executeCommand('apt purge -y fail2ban');
     expect(await machine.executeCommand('ls /var/log/fail2ban.log /var/log/fail2ban.log.1 /etc/fail2ban.conf 2>&1 | grep -c "No such file"')).toBe('3');
@@ -48,6 +49,7 @@ describe('apt purge runs the removals of the postrm script', () => {
 
   it('WITNESS: the fail2ban glob leaves the other logs alone', async () => {
     const machine = server();
+    await machine.executeCommand('apt install -y fail2ban');
     await machine.executeCommand('apt purge -y fail2ban');
     expect(await machine.executeCommand('ls /var/log/syslog')).toBe('/var/log/syslog');
   });

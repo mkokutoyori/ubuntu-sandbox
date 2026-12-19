@@ -82,7 +82,7 @@ export class SmbShareTable {
   add(
     name: string,
     path: string,
-    opts: { description?: string; permissions?: Map<string, SharePermission> } = {},
+    opts: { description?: string; permissions?: Map<string, SharePermission>; encryptData?: boolean } = {},
   ): { ok: boolean; message: string } {
     if (this.shares.has(name.toLowerCase())) {
       return { ok: false, message: `The specified share name already exists.` };
@@ -90,7 +90,15 @@ export class SmbShareTable {
     this.shares.set(name.toLowerCase(), {
       name, path, description: opts.description ?? '', special: false,
       permissions: opts.permissions ?? new Map([['Everyone', 'Read']]),
+      encryptData: opts.encryptData === true,
     });
+    return { ok: true, message: '' };
+  }
+
+  setEncryptData(name: string, encryptData: boolean): { ok: boolean; message: string } {
+    const share = this.shares.get(name.toLowerCase());
+    if (!share) return { ok: false, message: `No MSFT_SmbShare objects found with property 'Name' equal to '${name}'.  Verify the value of the property and retry.` };
+    share.encryptData = encryptData;
     return { ok: true, message: '' };
   }
 
@@ -106,6 +114,7 @@ export class SmbShareTable {
   toView(share: SmbShare): SmbShareView {
     return {
       name: share.name, path: share.path, description: share.description, special: share.special,
+      encryptData: share.encryptData === true,
       permissions: [...share.permissions.entries()].map(([principal, access]) => ({ principal, access })),
     };
   }

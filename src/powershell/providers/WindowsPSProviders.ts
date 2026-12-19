@@ -477,8 +477,8 @@ class WindowsSmbAdapter implements ISmbProvider {
     return 'message' in result ? { ok: false, message: result.message } : { ok: true, message: '' };
   }
 
-  private toShareInfo(view: { name: string; path: string; description: string; special: boolean }): SmbShareInfo {
-    return { name: view.name, path: view.path, description: view.description, special: view.special };
+  private toShareInfo(view: { name: string; path: string; description: string; special: boolean; encryptData: boolean }): SmbShareInfo {
+    return { name: view.name, path: view.path, description: view.description, special: view.special, encryptData: view.encryptData };
   }
 
   listShares(): SmbShareInfo[] {
@@ -488,13 +488,13 @@ class WindowsSmbAdapter implements ISmbProvider {
     const s = this.pc.smbShares.get(name);
     return s ? this.toShareInfo(this.pc.smbShares.toView(s)) : null;
   }
-  newShare(name: string, path: string, opts?: { description?: string; fullAccess?: string[]; changeAccess?: string[]; readAccess?: string[] }) {
+  newShare(name: string, path: string, opts?: { description?: string; fullAccess?: string[]; changeAccess?: string[]; readAccess?: string[]; encryptData?: boolean }) {
     const permissions = new Map<string, 'Full' | 'Change' | 'Read'>();
     for (const p of opts?.fullAccess ?? []) permissions.set(p, 'Full');
     for (const p of opts?.changeAccess ?? []) permissions.set(p, 'Change');
     for (const p of opts?.readAccess ?? []) permissions.set(p, 'Read');
     if (permissions.size === 0) permissions.set('Everyone', 'Read');
-    const res = this.pc.smbShares.add(name, path, { description: opts?.description, permissions });
+    const res = this.pc.smbShares.add(name, path, { description: opts?.description, permissions, encryptData: opts?.encryptData });
     // 5142 — « un objet de partage réseau a été ajouté ». C'est
     // l'événement de la *création* ; 5140 est celui de l'*accès*, et les
     // confondre revient à croire qu'un partage créé a déjà été utilisé.
@@ -515,8 +515,20 @@ class WindowsSmbAdapter implements ISmbProvider {
     return this.pc.smbShares.revoke(name, account);
   }
   listSessions(): SmbSessionInfo[] {
-    return this.pc.smbSessions.list().map(s => this.pc.smbSessions.toView(s));
+    const now = this.pc.simulatedDate().getTime();
+    const users = this.pc.getUserManager();
+    return this.pc.smbSessions.list().map(s => {
+      const view = this.pc.smbSessions.toView(s, now);
+      return { ...view, user: users.qualifiedAccountName(view.user) ?? view.user };
+    });
   }
+  setShareEncryption(name: string, encryptData: boolean) {
+    return this.pc.smbShares.setEncryptData(name, encryptData);
+  }
+  closeSession(id: number): boolean {
+    return this.pc.smbSessions.terminate(id);
+  }
+  listConnections() { return this.pc.listSmbConnections(); }
 
   listMappings() { return this.pc.listNetworkDrives(); }
   mapDrive(local: string, remote: string, credential?: { username: string; password: string }) {

@@ -4,6 +4,7 @@ import { VSFTPD_CONF_PATH, VSFTPD_UPSTREAM_SAMPLE_CONF } from '../ftp/LinuxVsftp
 import { TFTPD_DEFAULTS_CONTENT, TFTPD_DEFAULTS_PATH, TFTPD_USER } from '../tftp/TftpdFiles';
 import { RADVD_PACKAGE_FILES } from '../radvd/RadvdPackageFiles';
 import { STRONGSWAN_PACKAGE_FILES, STRONGSWAN_PRIVATE_FILES, STRONGSWAN_DIRECTORIES } from '../ipsec/StrongswanPackageFiles';
+import { FAIL2BAN_PACKAGE_DIRECTORIES, FAIL2BAN_PACKAGE_FILES } from '../../../protocols/ssh/security/Fail2banPackageFiles';
 import type { PackageEntry } from './PackageDatabase';
 import { recordPackageState, type PackageStateHost } from './PackageState';
 import { provisionAuditPackageFiles } from '../audit/LinuxAuditRules';
@@ -92,7 +93,17 @@ function provisionStrongswan(host: PackageHost): void {
   }
 }
 
+function provisionFail2ban(host: PackageHost): void {
+  for (const directory of FAIL2BAN_PACKAGE_DIRECTORIES) {
+    if (!host.vfs.exists(directory)) host.vfs.mkdirp(directory, 0o755, 0, 0);
+  }
+  for (const [path, content] of FAIL2BAN_PACKAGE_FILES) {
+    if (host.vfs.readFile(path) == null) host.vfs.writeFile(path, content, 0, 0, 0o022);
+  }
+}
+
 const PROVISIONERS: Readonly<Record<string, (host: PackageHost) => void>> = {
+  fail2ban: provisionFail2ban,
   strongswan: provisionStrongswan,
   bind9: provisionBind9,
   vsftpd: provisionVsftpd,

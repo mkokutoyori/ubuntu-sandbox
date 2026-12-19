@@ -155,6 +155,7 @@ function launchPromptOf(device: Equipment, user: string): string | undefined {
 export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps: readonly TutorialStep[]): Promise<TutorialRun> {
   const sessions = new Map<string, unknown>();
   const powershells = new Map<string, PowerShellRunner>();
+  const loggedOn = new Map<string, string>();
   const variables: Record<string, string> = {};
   const records: TutorialRecord[] = [];
   for (const step of steps) {
@@ -184,7 +185,10 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
       subShell.dispose();
       parts.push(...promptedParts(RMAN_LAUNCH.join(' '), launchPromptOf(devices.get(step.device) as Equipment, user), transcript, RMAN_PROMPT));
     } else if (step.kind === 'powershell') {
-      (device as unknown as { setCurrentUser?(name: string): void }).setCurrentUser?.(user);
+      if (loggedOn.get(step.device) !== user) {
+        (device as unknown as { setCurrentUser?(name: string): void }).setCurrentUser?.(user);
+        loggedOn.set(step.device, user);
+      }
       const runner = powershellOf(powershells, step.device, devices.get(step.device) as Equipment);
       for (const single of commands) {
         const prompt = runner.prompt();

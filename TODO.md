@@ -6581,6 +6581,17 @@ drop-in. Vu en corrigeant `Audit=` : seul `#Audit=no` (defaut off sous jammy) a 
 des noms de `syslog.conf`. Aligner tout journald sur 249 (texte, defaut de ForwardToSyslog, retrait du drop-in, temoins a refaire) est
 un changement a part entiere.
 
+## [fail2ban-0-11-2] what fail2ban still does not do like the jammy package (0.11.2-6)
+
+The sshd jail is now a port of 0.11.2 (probe `probe-fail2ban-as-ubuntu-0-11-2-ships-it`): it reads `/etc/fail2ban` in configreader.py's order with `[DEFAULT]`, `[INCLUDES]` and `%(name)s` interpolation, `str2seconds` durations, `ignoreip`/`ignoreself`, the lines of its `logpath` through the normal/ddos/extra/aggressive regexes of `filter.d/sshd.conf`, failmanager.py tickets, and bans through `iptables-multiport`. Measured and not closed:
+
+1. **One jail only.** The agent runs the `sshd` jail; any other section a reader enables in `jail.local` (`[nginx-http-auth]`, `[recidive]`…) is read and ignored, and `banaction`/`action`/`filter` are not evaluated (the iptables-multiport action and the sshd filter are hard-wired). Rule 6: to close, one agent per enabled jail, the filter read from `filter.d/<name>.conf` (Python regexes, with `<HOST>`, `<F-*>` tags and `(?(cond)…)` groups, translated at load) and the action from `action.d/<name>.conf` (`<tag>` substitution and the `[Init?family=inet6]` sections).
+2. **The package ships 2 of the 92 files of `filter.d` and 2 of the 63 of `action.d`** (those the sshd jail reads, verbatim from the deb): `ls /etc/fail2ban/filter.d` shows a short list. Closing (1) needs the rest anyway.
+3. **No startup lines in `/var/log/fail2ban.log`** (`Starting Fail2ban v0.11.2`, `Creating new jail 'sshd'`, `Added logfile`, `maxRetry`, `findtime`, `banTime`, `Jail 'sshd' started`…, server.py/jail.py/filter.py): only Found/Ignore/Ban/Unban/Restore Ban are written. The texts are in the 0.11.2 source; not ported in the chapter 13 change.
+4. **A duration that `str2seconds` cannot evaluate** (`bantime = soon`) leaves the jail out silently; fail2ban refuses it with a configuration error whose exact wording was not traced.
+5. **`fail2ban-client -h`** prints the options and the trailer but not the `Command:` table (`protocol.py` printFormatted).
+6. **The multi-user rule of `_mergeFailure`** (a nofail line counts when several users were tried in one connection) is ported, the rest of the mlfid cache (`maxlines` > 1, `prefregex` of other filters) is not, since only the sshd filter with `maxlines = 1` runs.
+
 ## Windows Server (mesures du livre « Administrer et sécuriser un serveur Windows »)
 
 ### [windows] `PasswordLastSet` des comptes intégrés jamais initialisés
@@ -6595,7 +6606,32 @@ Constat, sur SRV-ARPEGE : `Get-Acl C:\Compta | Format-List` rend `Access` comme 
 tables de hachage, où Windows imprime `AccessToString` (une règle par ligne) et ajoute `Sddl` ;
 `Get-NetFirewallRule -DisplayGroup …` est refusé et le magasin ne porte que six règles ;
 `Get-Member` annonce `System.Collections.Hashtable` pour un compte local ;
-`Get-HotFix`, `Get-MpComputerStatus`, `Get-WindowsOptionalFeature`, `Get-SmbConnection`
+`Get-HotFix`, `Get-MpComputerStatus`, `Get-WindowsOptionalFeature`
 n'existent pas ; la clé `WinStations\RDP-Tcp\UserAuthentication` (NLA) est absente ;
 `secedit` n'exporte pas `[Privilege Rights]`. Raison du report : chacune est fermée dans
 le chapitre du livre qui en a besoin (NTFS, pare-feu, accès distant, mises à jour).
+
+### [windows] `Select-Object *` garde la vue par défaut d'un objet reconnu à sa forme
+Constat : `Get-SmbSession | Select-Object *` imprime la table à quatre colonnes de
+`Get-SmbSession` ; PowerShell rend un `Selected.MSFT_SmbSession`, sans donnée de format, donc une
+liste de toutes les propriétés (exemple 5 de la page Microsoft Learn). Même effet pour toutes les
+vues choisies par `pickDefaultColumns` (`PSPipeline.ts`), qui ne voit que les clés. Raison du
+report : `Select-Object` ne marque pas encore ses objets ; le livre utilise `Format-List *`.
+
+### [windows] un lecteur réseau qui ne se reconnecte pas : cmd et PowerShell divergent
+Constat (livre, chapitre 8) : après `Close-SmbSession` sur la session de `PC-ADMIN` ouverte avec un
+ancien mot de passe, `cmd /c dir Z:\` répond `The user name or password is incorrect.` (Win32 1326,
+juste) mais `Get-ChildItem Z:\` répond `Cannot find path 'Z:\' because it does not exist.` alors que
+`Get-PSDrive` liste `Z`. Raison du report : le fournisseur FileSystem de PowerShell ne remonte pas
+l'erreur du redirecteur ; le texte exact de PowerShell 7 pour ce cas n'est pas encore sourcé.
+
+### [windows] SMB : ce que la négociation ne porte pas encore
+Constat : `New-SmbMapping -RequirePrivacy` / `-RequireIntegrity` restent refusés (le mappage ne
+transmet pas l'exigence au `dialSmbShare` : signature `ctx.dialSmbShare(ip, share, user, pw)` de
+`WinNetUse.establishMapping` et la reconnexion `redialMapping`) ; `RequireSecuritySignature` et
+`EnableSecuritySignature` sont stockés sans effet observable (smbXcli signe dès que le serveur
+l'exige, donc aucun refus côté samba, et la propriété `Signed` de `Get-SmbConnection` n'est pas
+dans l'exemple Microsoft) ; l'événement 1003 de `Microsoft-Windows-SmbServer/Operational` qu'un
+accès non chiffré refusé journalise n'existe pas (ni le canal, ni le texte du message, non
+sourcé) ; les largeurs fixes du fichier de format (colonnes de 30 de `Get-SmbShare` et
+`Get-SmbSession`) ne sont pas reproduites, les tables restent ajustées au contenu.

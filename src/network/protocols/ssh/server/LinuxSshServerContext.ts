@@ -55,6 +55,8 @@ import { parseDialAddress, socketStream } from '@/network/tcp/dial';
 import { isDialFailure } from '@/network/tcp/types';
 import { PortNumber } from '@/network/core/ports/PortNumber';
 import { Fail2banAgent } from '../security/Fail2banAgent';
+import { readFail2banJail, type Fail2banJailSettings } from '../security/Fail2banJailConfig';
+import { IPAddress, IPv6Address } from '@/network/core/types';
 import { SshdAccessPolicy } from './SshdAccessPolicy';
 import { isInternalSftp, sftpProgramOf, type SftpLaunch, type SftpServicePlan } from './SftpServicePlan';
 import { parseSftpServerArguments, SFTP_SERVER_USAGE, splitCommandWords } from '../sftp/server/SftpServerOptions';
@@ -75,9 +77,6 @@ const AUTHORIZED_KEYS_PATH = (home: string): string =>
 
 
 const SSHD_CONFIG_PATH = '/etc/ssh/sshd_config';
-const FAIL2BAN_JAIL_LOCAL_PATH = '/etc/fail2ban/jail.local';
-const DEFAULT_FAIL2BAN_JAIL_LOCAL =
-  '[sshd]\nenabled = true\nmaxretry = 5\nbantime = 300\nfindtime = 60\n';
 const HOST_KEY_PATH = '/etc/ssh/ssh_host_ed25519_key';
 const HOST_KEY_PUB_PATH = '/etc/ssh/ssh_host_ed25519_key.pub';
 const DEFAULT_HOST_KEY_PATHS = [
@@ -181,11 +180,9 @@ export class LinuxSshServerContext implements ISshServerContext {
     const jailHost = this.executor;
     if (opts.fail2ban !== undefined) {
       this.fail2ban = opts.fail2ban;
-      this.fail2ban?.attach(this.events);
     } else {
       this.fail2ban = jailHost
         ? new Fail2banAgent(
-            this.events,
             {
               execute: (args) => ({ exitCode: jailHost.iptables.execute(args).exitCode }),
               hasChain: (name) => jailHost.iptables.hasChain('filter', name),
@@ -197,8 +194,14 @@ export class LinuxSshServerContext implements ISshServerContext {
               },
             },
             {
-              jail: this.loadFail2banJailConfig(),
+              jail: this.loadFail2banJail(),
               isActive: () => jailHost.serviceMgr.isActive('fail2ban'),
+              pid: () => jailHost.serviceMgr.status('fail2ban')?.mainPid,
+              logs: {
+                read: (path) => this.vfs.readFile(path),
+                onWrite: (path, listener) => this.vfs.onWrite(path, listener),
+              },
+              isOwnAddress: (ip) => this.isOwnAddress(ip),
               journal: {
                 log: (action) => jailHost.logMgr.logDaemon('fail2ban-server', action, undefined, 'fail2ban'),
               },
@@ -210,24 +213,12 @@ export class LinuxSshServerContext implements ISshServerContext {
     this.rawConfig = readSshdConfig(this.vfs);
   }
 
-  bannedIps(): string[] {
-    return [...(this.fail2ban?.bannedIps() ?? [])];
-  }
-
-  unbanIp(ip: string): boolean {
-    return this.fail2ban?.forceUnban(ip) ?? false;
-  }
-
   rereadFail2banJail(): void {
-    this.fail2ban?.reconfigure(this.loadFail2banJailConfig());
+    this.fail2ban?.reconfigure(this.loadFail2banJail());
   }
 
-  bantimeSeconds(): number {
-    return this.fail2ban?.bantimeSeconds() ?? 0;
-  }
-
-  totalAuthFailures(): number {
-    return this.fail2ban?.totalFailed() ?? 0;
+  stopFail2banJail(): void {
+    this.fail2ban?.stop();
   }
 
   /** PermitEmptyPasswords gate consulted by SshServerHandler. */
@@ -877,39 +868,21 @@ export class LinuxSshServerContext implements ISshServerContext {
     }
   }
 
-  /**
-   * Read the sshd jail's `maxretry`/`bantime`/`findtime` from
-   * `/etc/fail2ban/jail.local`, seeding it with fail2ban's real stock
-   * defaults on first access. Consulted once at construction, matching
-   * real fail2ban which only re-reads its jail config on service
-   * restart, not on every connection.
-   */
-  private loadFail2banJailConfig(): { maxretry: number; bantimeSeconds: number; findtimeSeconds: number } {
-    const defaults = { maxretry: 5, bantimeSeconds: 300, findtimeSeconds: 60 };
-    let raw = this.vfs.readFile(FAIL2BAN_JAIL_LOCAL_PATH);
-    if (raw === null) {
-      if (!this.vfs.exists('/etc/fail2ban')) this.vfs.mkdirp('/etc/fail2ban', 0o755, 0, 0);
-      this.vfs.writeFile(FAIL2BAN_JAIL_LOCAL_PATH, DEFAULT_FAIL2BAN_JAIL_LOCAL, 0, 0, 0o022);
-      raw = DEFAULT_FAIL2BAN_JAIL_LOCAL;
-    }
+  private loadFail2banJail(): Fail2banJailSettings | null {
+    const reading = readFail2banJail({
+      readFile: (path) => this.vfs.readFile(path),
+      listDirectory: (path) => this.vfs.listDirectory(path)?.map((entry) => entry.name) ?? null,
+    });
+    return reading.kind === 'enabled' ? reading.jail : null;
+  }
 
-    let inSshdSection = false;
-    const values: Partial<typeof defaults> = {};
-    for (const line of raw.split('\n')) {
-      const trimmed = line.trim();
-      if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith(';')) continue;
-      const section = /^\[(\w+)\]$/.exec(trimmed);
-      if (section) { inSshdSection = section[1] === 'sshd'; continue; }
-      if (!inSshdSection) continue;
-      const kv = /^(\w+)\s*=\s*(\S+)$/.exec(trimmed);
-      if (!kv) continue;
-      const value = parseInt(kv[2], 10);
-      if (!Number.isFinite(value)) continue;
-      if (kv[1] === 'maxretry') values.maxretry = value;
-      else if (kv[1] === 'bantime') values.bantimeSeconds = value;
-      else if (kv[1] === 'findtime') values.findtimeSeconds = value;
+  private isOwnAddress(ip: string): boolean {
+    const host = this.device as { isLocalAddress?: (address: IPAddress) => boolean; isLocalAddress6?: (address: IPv6Address) => boolean } | null;
+    try {
+      return ip.includes(':') ? host?.isLocalAddress6?.(new IPv6Address(ip)) === true : host?.isLocalAddress?.(new IPAddress(ip)) === true;
+    } catch {
+      return false;
     }
-    return { ...defaults, ...values };
   }
 
   private hostKeyFiles(): HostKeyFileAccess {

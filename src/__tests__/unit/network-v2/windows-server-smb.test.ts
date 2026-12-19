@@ -62,8 +62,7 @@ describe('net use mounts a real SMB share across the network', () => {
     expect(add).toMatch(/command completed successfully/i);
 
     const sessions = await run(ps(srv), 'Get-SmbSession');
-    expect(sessions).toContain('bob');
-    expect(sessions).toMatch(/data/i);
+    expect(sessions).toMatch(/^\s*\d+\s+\S+\s+SRV1\\bob\s+1\s*$/m);
 
     const copyOut = await client.executeCommand('copy Z:\\doc.txt C:\\');
     expect(copyOut).toMatch(/1 file\(s\) copied/i);

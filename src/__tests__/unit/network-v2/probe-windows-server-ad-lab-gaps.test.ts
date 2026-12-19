@@ -176,8 +176,7 @@ describe('SMB share access', () => {
     await run(ps1, 'New-SmbShare -Name Data -Path C:\\Data -ReadAccess Everyone');
     await run(ps1, 'Grant-SmbShareAccess -Name Data -AccountName LAB\\GG-X -AccessRight Change -Force');
     const listing = await run(ps1, 'Get-SmbShareAccess -Name Data');
-    expect(listing).toMatch(/AccountName\s*:\s*LAB\\GG-X/);
-    expect(listing).toMatch(/AccessRight\s*:\s*Change/);
+    expect(listing).toMatch(/^Data\s+\*\s+LAB\\GG-X\s+Allow\s+Change\s*$/m);
     await run(ps1, 'Revoke-SmbShareAccess -Name Data -AccountName LAB\\GG-X -Force');
     expect(await run(ps1, 'Get-SmbShareAccess -Name Data')).not.toContain('GG-X');
     expect(dc1.smbShares.get('Data')).toBeDefined();

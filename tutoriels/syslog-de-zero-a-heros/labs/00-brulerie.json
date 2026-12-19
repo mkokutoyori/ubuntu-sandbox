@@ -1,10 +1,10 @@
 {
   "version": 1,
   "projectName": "Syslog de zero a heros - Brulerie Mirabelle",
-  "exportedAt": "2026-12-19T12:02:21.323Z",
+  "exportedAt": "2026-12-19T13:06:16.534Z",
   "devices": [
     {
-      "id": "1797681739470-1",
+      "id": "1797685574286-1",
       "type": "router-cisco",
       "name": "R-MIRABELLE",
       "x": 420,
@@ -29,11 +29,11 @@
           "isUp": false
         }
       ],
-      "runningConfigText": "Building configuration...\n\nCurrent configuration : 998 bytes\n!\n! Last configuration change at 12:02:19 UTC Sat Dec 19 2026 by console\n! NVRAM config last updated at 12:02:19 UTC Sat Dec 19 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-MIRABELLE\n!\nip domain-name mirabelle.lan\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n description Bureaux\n ip address 192.168.10.1 255.255.255.0\n!\ninterface GigabitEthernet0/1\n description Serveurs\n ip address 192.168.50.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n no ip address\n shutdown\n!\nip dns server\nip host srv-logs.mirabelle.lan 192.168.50.10\nip host srv-web.mirabelle.lan 192.168.50.20\nip host srv-fichiers.mirabelle.lan 192.168.50.30\nip host pc-admin.mirabelle.lan 192.168.10.20\nip host pc-compta.mirabelle.lan 192.168.10.21\n!\nend",
-      "startupConfigText": "Building configuration...\n\nCurrent configuration : 927 bytes\n!\n! Last configuration change at 12:02:19 UTC Sat Dec 19 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-MIRABELLE\n!\nip domain-name mirabelle.lan\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n description Bureaux\n ip address 192.168.10.1 255.255.255.0\n!\ninterface GigabitEthernet0/1\n description Serveurs\n ip address 192.168.50.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n no ip address\n shutdown\n!\nip dns server\nip host srv-logs.mirabelle.lan 192.168.50.10\nip host srv-web.mirabelle.lan 192.168.50.20\nip host srv-fichiers.mirabelle.lan 192.168.50.30\nip host pc-admin.mirabelle.lan 192.168.10.20\nip host pc-compta.mirabelle.lan 192.168.10.21\n!\nend"
+      "runningConfigText": "Building configuration...\n\nCurrent configuration : 998 bytes\n!\n! Last configuration change at 13:06:14 UTC Sat Dec 19 2026 by console\n! NVRAM config last updated at 13:06:14 UTC Sat Dec 19 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-MIRABELLE\n!\nip domain-name mirabelle.lan\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n description Bureaux\n ip address 192.168.10.1 255.255.255.0\n!\ninterface GigabitEthernet0/1\n description Serveurs\n ip address 192.168.50.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n no ip address\n shutdown\n!\nip dns server\nip host srv-logs.mirabelle.lan 192.168.50.10\nip host srv-web.mirabelle.lan 192.168.50.20\nip host srv-fichiers.mirabelle.lan 192.168.50.30\nip host pc-admin.mirabelle.lan 192.168.10.20\nip host pc-compta.mirabelle.lan 192.168.10.21\n!\nend",
+      "startupConfigText": "Building configuration...\n\nCurrent configuration : 927 bytes\n!\n! Last configuration change at 13:06:14 UTC Sat Dec 19 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-MIRABELLE\n!\nip domain-name mirabelle.lan\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n description Bureaux\n ip address 192.168.10.1 255.255.255.0\n!\ninterface GigabitEthernet0/1\n description Serveurs\n ip address 192.168.50.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n no ip address\n shutdown\n!\nip dns server\nip host srv-logs.mirabelle.lan 192.168.50.10\nip host srv-web.mirabelle.lan 192.168.50.20\nip host srv-fichiers.mirabelle.lan 192.168.50.30\nip host pc-admin.mirabelle.lan 192.168.10.20\nip host pc-compta.mirabelle.lan 192.168.10.21\n!\nend"
     },
     {
-      "id": "1797681739470-2",
+      "id": "1797685574286-2",
       "type": "switch-cisco",
       "name": "SW-BUREAU",
       "x": 220,
@@ -173,7 +173,7 @@
       "startupConfigText": "Building configuration...\n\nCurrent configuration : 1004 bytes\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname SW-BUREAU\n!\ninterface FastEthernet0/1\n!\ninterface FastEthernet0/2\n!\ninterface FastEthernet0/3\n!\ninterface FastEthernet0/4\n!\ninterface FastEthernet0/5\n!\ninterface FastEthernet0/6\n!\ninterface FastEthernet0/7\n!\ninterface FastEthernet0/8\n!\ninterface FastEthernet0/9\n!\ninterface FastEthernet0/10\n!\ninterface FastEthernet0/11\n!\ninterface FastEthernet0/12\n!\ninterface FastEthernet0/13\n!\ninterface FastEthernet0/14\n!\ninterface FastEthernet0/15\n!\ninterface FastEthernet0/16\n!\ninterface FastEthernet0/17\n!\ninterface FastEthernet0/18\n!\ninterface FastEthernet0/19\n!\ninterface FastEthernet0/20\n!\ninterface FastEthernet0/21\n!\ninterface FastEthernet0/22\n!\ninterface FastEthernet0/23\n!\ninterface FastEthernet0/24\n!\ninterface GigabitEthernet0/1\n!\ninterface GigabitEthernet0/2\n!\ninterface Vlan1\n ip address 192.168.10.2 255.255.255.0\n!\nip default-gateway 192.168.10.1\nspanning-tree mode pvst\nport-channel load-balance src-dst-ip\n!\nend"
     },
     {
-      "id": "1797681739470-3",
+      "id": "1797685574286-3",
       "type": "switch-cisco",
       "name": "SW-SERVEURS",
       "x": 620,
@@ -313,7 +313,7 @@
       "startupConfigText": "Building configuration...\n\nCurrent configuration : 1006 bytes\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname SW-SERVEURS\n!\ninterface FastEthernet0/1\n!\ninterface FastEthernet0/2\n!\ninterface FastEthernet0/3\n!\ninterface FastEthernet0/4\n!\ninterface FastEthernet0/5\n!\ninterface FastEthernet0/6\n!\ninterface FastEthernet0/7\n!\ninterface FastEthernet0/8\n!\ninterface FastEthernet0/9\n!\ninterface FastEthernet0/10\n!\ninterface FastEthernet0/11\n!\ninterface FastEthernet0/12\n!\ninterface FastEthernet0/13\n!\ninterface FastEthernet0/14\n!\ninterface FastEthernet0/15\n!\ninterface FastEthernet0/16\n!\ninterface FastEthernet0/17\n!\ninterface FastEthernet0/18\n!\ninterface FastEthernet0/19\n!\ninterface FastEthernet0/20\n!\ninterface FastEthernet0/21\n!\ninterface FastEthernet0/22\n!\ninterface FastEthernet0/23\n!\ninterface FastEthernet0/24\n!\ninterface GigabitEthernet0/1\n!\ninterface GigabitEthernet0/2\n!\ninterface Vlan1\n ip address 192.168.50.2 255.255.255.0\n!\nip default-gateway 192.168.50.1\nspanning-tree mode pvst\nport-channel load-balance src-dst-ip\n!\nend"
     },
     {
-      "id": "1797681739470-4",
+      "id": "1797685574286-4",
       "type": "linux-pc",
       "name": "PC-ADMIN",
       "x": 120,
@@ -504,7 +504,6 @@
         "/home/carl",
         "/home/dave",
         "/home/alice",
-        "/etc/fail2ban",
         "/var/log/audit",
         "/usr/sbin/auditd",
         "/usr/sbin/autrace",
@@ -513,17 +512,14 @@
         "/usr/sbin/aureport",
         "/usr/sbin/augenrules",
         "/usr/sbin/audisp-syslog",
-        "/usr/bin/fail2ban-client",
         "/usr/sbin/audisp-af_unix",
         "/usr/lib/systemd/system/auditd.service",
-        "/usr/lib/systemd/system/fail2ban.service",
         "/var/log/journal/fca78d953324a74525a2293f3b7db51a",
-        "/etc/systemd/system/multi-user.target.wants/auditd.service",
-        "/etc/systemd/system/multi-user.target.wants/fail2ban.service"
+        "/etc/systemd/system/multi-user.target.wants/auditd.service"
       ]
     },
     {
-      "id": "1797681739470-5",
+      "id": "1797685574286-5",
       "type": "windows-pc",
       "name": "PC-COMPTA",
       "x": 320,
@@ -587,7 +583,7 @@
       }
     },
     {
-      "id": "1797681739470-6",
+      "id": "1797685574286-6",
       "type": "linux-server",
       "name": "SRV-LOGS",
       "x": 500,
@@ -778,7 +774,6 @@
         "/home/carl",
         "/home/dave",
         "/home/alice",
-        "/etc/fail2ban",
         "/var/log/audit",
         "/usr/sbin/auditd",
         "/usr/sbin/autrace",
@@ -787,13 +782,10 @@
         "/usr/sbin/aureport",
         "/usr/sbin/augenrules",
         "/usr/sbin/audisp-syslog",
-        "/usr/bin/fail2ban-client",
         "/usr/sbin/audisp-af_unix",
         "/usr/lib/systemd/system/auditd.service",
-        "/usr/lib/systemd/system/fail2ban.service",
         "/var/log/journal/c210701dc7d7e265ec3ad1af0e7355c2",
         "/etc/systemd/system/multi-user.target.wants/auditd.service",
-        "/etc/systemd/system/multi-user.target.wants/fail2ban.service",
         "/etc/systemd/system/multi-user.target.wants/freeradius.service",
         "/etc/systemd/system/multi-user.target.wants/oracle-ohasd.service"
       ],
@@ -811,7 +803,7 @@
       ]
     },
     {
-      "id": "1797681739470-7",
+      "id": "1797685574286-7",
       "type": "linux-server",
       "name": "SRV-WEB",
       "x": 640,
@@ -898,7 +890,7 @@
         },
         {
           "path": "/etc/shadow",
-          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20806:0:99999:7:::\ndaemon:*:20806:0:99999:7:::\nbin:*:20806:0:99999:7:::\nsys:*:20806:0:99999:7:::\nsync:*:20806:0:99999:7:::\ngames:*:20806:0:99999:7:::\nman:*:20806:0:99999:7:::\nlp:*:20806:0:99999:7:::\nmail:*:20806:0:99999:7:::\nnews:*:20806:0:99999:7:::\nuucp:*:20806:0:99999:7:::\nproxy:*:20806:0:99999:7:::\nwww-data:*:20806:0:99999:7:::\nbackup:*:20806:0:99999:7:::\nlist:*:20806:0:99999:7:::\nirc:*:20806:0:99999:7:::\ngnats:*:20806:0:99999:7:::\nnobody:*:20806:0:99999:7:::\nsyslog:*:20806:0:99999:7:::\nmargot:$6$IYLtRv.U5l0djSvd$ilG3Rr4nDvHz7G.31D5plVmi.TttQKfoBVT1Bfc6MOAf5Sc2kqFYXrCoKC9Fl.ERQyeoZLl6/l7guX3I/CTWr/:20806:0:99999:7:::\n",
+          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20806:0:99999:7:::\ndaemon:*:20806:0:99999:7:::\nbin:*:20806:0:99999:7:::\nsys:*:20806:0:99999:7:::\nsync:*:20806:0:99999:7:::\ngames:*:20806:0:99999:7:::\nman:*:20806:0:99999:7:::\nlp:*:20806:0:99999:7:::\nmail:*:20806:0:99999:7:::\nnews:*:20806:0:99999:7:::\nuucp:*:20806:0:99999:7:::\nproxy:*:20806:0:99999:7:::\nwww-data:*:20806:0:99999:7:::\nbackup:*:20806:0:99999:7:::\nlist:*:20806:0:99999:7:::\nirc:*:20806:0:99999:7:::\ngnats:*:20806:0:99999:7:::\nnobody:*:20806:0:99999:7:::\nsyslog:*:20806:0:99999:7:::\nmargot:$6$uU.HqqiVPjzwxhbU$SmFWdtLG6gGT87.Bmtfzmbsrr6UlUKLT8v3pjqnRSXP3Eo7Zz5ScO4BQXeaKeX5faSAyMzPMGQ9bhy0fLFB/W0:20806:0:99999:7:::\n",
           "uid": 0,
           "gid": 42,
           "mode": 416
@@ -1063,7 +1055,6 @@
         "/home/carl",
         "/home/dave",
         "/home/alice",
-        "/etc/fail2ban",
         "/var/log/audit",
         "/usr/sbin/auditd",
         "/usr/sbin/autrace",
@@ -1072,14 +1063,11 @@
         "/usr/sbin/aureport",
         "/usr/sbin/augenrules",
         "/usr/sbin/audisp-syslog",
-        "/usr/bin/fail2ban-client",
         "/usr/sbin/audisp-af_unix",
         "/etc/nginx/sites-enabled/default",
         "/usr/lib/systemd/system/auditd.service",
-        "/usr/lib/systemd/system/fail2ban.service",
         "/var/log/journal/6a44e9e085d4839167d0c966722bf009",
         "/etc/systemd/system/multi-user.target.wants/auditd.service",
-        "/etc/systemd/system/multi-user.target.wants/fail2ban.service",
         "/etc/systemd/system/multi-user.target.wants/freeradius.service",
         "/etc/systemd/system/multi-user.target.wants/oracle-ohasd.service"
       ],
@@ -1102,7 +1090,7 @@
       ]
     },
     {
-      "id": "1797681739470-8",
+      "id": "1797685574286-8",
       "type": "windows-server",
       "name": "SRV-FICHIERS",
       "x": 780,
@@ -1168,51 +1156,51 @@
   ],
   "connections": [
     {
-      "sourceDeviceId": "1797681739470-1",
+      "sourceDeviceId": "1797685574286-1",
       "sourceInterfaceId": "GigabitEthernet0/0",
-      "targetDeviceId": "1797681739470-2",
+      "targetDeviceId": "1797685574286-2",
       "targetInterfaceId": "FastEthernet0/1",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797681739470-1",
+      "sourceDeviceId": "1797685574286-1",
       "sourceInterfaceId": "GigabitEthernet0/1",
-      "targetDeviceId": "1797681739470-3",
+      "targetDeviceId": "1797685574286-3",
       "targetInterfaceId": "FastEthernet0/1",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797681739470-4",
+      "sourceDeviceId": "1797685574286-4",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1797681739470-2",
+      "targetDeviceId": "1797685574286-2",
       "targetInterfaceId": "FastEthernet0/2",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797681739470-5",
+      "sourceDeviceId": "1797685574286-5",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1797681739470-2",
+      "targetDeviceId": "1797685574286-2",
       "targetInterfaceId": "FastEthernet0/3",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797681739470-6",
+      "sourceDeviceId": "1797685574286-6",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1797681739470-3",
+      "targetDeviceId": "1797685574286-3",
       "targetInterfaceId": "FastEthernet0/2",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797681739470-7",
+      "sourceDeviceId": "1797685574286-7",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1797681739470-3",
+      "targetDeviceId": "1797685574286-3",
       "targetInterfaceId": "FastEthernet0/3",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797681739470-8",
+      "sourceDeviceId": "1797685574286-8",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1797681739470-3",
+      "targetDeviceId": "1797685574286-3",
       "targetInterfaceId": "FastEthernet0/4",
       "type": "ethernet"
     }

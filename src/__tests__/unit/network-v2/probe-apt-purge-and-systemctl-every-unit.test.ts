@@ -1,8 +1,8 @@
 /**
  * A package removal takes away what the package installed, and systemctl acts on every unit it is given. Measured on the simulator before the fix:
  * `apt purge -y auditd` printed "Removing auditd" and "Purging configuration files" while auditd.service stayed loaded, enabled and running, auditctl
- * still answered and /etc/audit kept its files, because the catalogue entry named neither the unit nor the configuration; fail2ban and ufw, which the
- * image runs and whose commands declare their package, were missing from the catalogue (`dpkg -l fail2ban` answered "no packages found", `apt install
+ * still answered and /etc/audit kept its files, because the catalogue entry named neither the unit nor the configuration; fail2ban and ufw, whose
+ * commands declare their package, were missing from the catalogue (`dpkg -l fail2ban` answered "no packages found", `apt install
  * fail2ban` "Unable to locate package"); `systemctl disable --now oracle-ohasd freeradius fail2ban`, `stop`, `start` and `status` only handled their
  * first operand. Ubuntu 22.04 (dpkg 1.21, systemd 249): a removed package's binaries and unit are gone and its emptied configuration directories are
  * removed on purge; systemctl applies the verb to each unit and prints one "Removed" line per unit, `status` prints each unit and one "could not be
@@ -28,10 +28,11 @@ describe('apt purge takes away what the package installed', () => {
     expect(await server().executeCommand('dpkg -l nginx')).toMatch(/^ii {2}nginx /m);
   });
 
-  it('dpkg knows fail2ban and ufw, which the image runs', async () => {
-    const listed = await server().executeCommand('dpkg -l fail2ban ufw');
-    expect(listed).toMatch(/^ii {2}fail2ban +0\.11\.2-6 +all /m);
-    expect(listed).toMatch(/^ii {2}ufw +0\.36\.1-4ubuntu0\.1 +all /m);
+  it('dpkg knows ufw, which the image runs, and fail2ban once apt installed it', async () => {
+    const machine = server();
+    expect(await machine.executeCommand('dpkg -l ufw')).toMatch(/^ii {2}ufw +0\.36\.1-4ubuntu0\.1 +all /m);
+    await machine.executeCommand('apt install -y fail2ban');
+    expect(await machine.executeCommand('dpkg -l fail2ban')).toMatch(/^ii {2}fail2ban +0\.11\.2-6 +all /m);
   });
 
   it('purging auditd stops and removes its unit, its commands and its configuration', async () => {
@@ -54,6 +55,7 @@ describe('apt purge takes away what the package installed', () => {
 describe('systemctl acts on every unit it is given', () => {
   it('disable --now removes each unit and stops each one', async () => {
     const machine = server();
+    await machine.executeCommand('apt install -y fail2ban');
     expect(await machine.executeCommand('systemctl disable --now freeradius fail2ban')).toBe([
       'Removed /etc/systemd/system/multi-user.target.wants/freeradius.service.',
       'Removed /etc/systemd/system/multi-user.target.wants/fail2ban.service.',

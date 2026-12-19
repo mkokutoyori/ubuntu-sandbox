@@ -1,6 +1,6 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
 import { ARPEGE, HARDENED_PASSWORDS } from '../plan';
-import { attacker, dotted, linux, server } from './builders';
+import { attacker, dotted, linux, powershell, server } from './builders';
 
 const { servers: s, internet: i } = ARPEGE;
 const MACHINE_SID = 'S-1-5-21-3623811015-3361044348-30300820';
@@ -90,4 +90,56 @@ export const PART_TWO_CHAPTER_SEVEN: readonly TutorialStep[] = [
   server('ch07-nouveau-fichier', 'Set-Content C:\\Compta\\factures-2024.csv "id;montant"\nicacls C:\\Compta\\factures-2024.csv', [
     /^C:\\Compta\\factures-2024\.csv BUILTIN\\Administrators:\(I\)\(F\)$/m, /^\s+SRV-ARPEGE\\Comptables:\(I\)\(M\)$/m,
   ], { forbids: [/Users:/] }),
+];
+
+const COMPTA_CLIENT = ARPEGE.offices.accounting;
+const mapCompta = `net use Z: \\\\${s.windows}\\Compta /user:marie ${HARDENED_PASSWORDS.marie}`;
+
+export const PART_TWO_CHAPTER_EIGHT: readonly TutorialStep[] = [
+  server('ch08-partages', 'Get-SmbShare', [
+    /^Name\s+ScopeName\s+Path\s+Description\s*$/m, /^ADMIN\$\s+\*\s+C:\\Windows\s+Remote Admin\s*$/m,
+    /^C\$\s+\*\s+C:\\\s+Default share\s*$/m, /^Compta\s+\*\s+C:\\Compta\s*$/m, /^IPC\$\s+\*\s+Remote IPC\s*$/m,
+  ]),
+  server('ch08-acces', 'Get-SmbShareAccess -Name Compta', [/^Compta\s+\*\s+Everyone\s+Allow\s+Full\s*$/m]),
+  server('ch08-restreindre', [
+    'Grant-SmbShareAccess -Name Compta -AccountName Administrators -AccessRight Full -Force | Out-Null',
+    'Grant-SmbShareAccess -Name Compta -AccountName Comptables -AccessRight Change -Force | Out-Null',
+    'Revoke-SmbShareAccess -Name Compta -AccountName Everyone -Force',
+  ].join('\n'), [
+    /^Compta\s+\*\s+Administrators\s+Allow\s+Full\s*$/m, /^Compta\s+\*\s+Comptables\s+Allow\s+Change\s*$/m,
+  ], { forbids: [/Everyone/] }),
+  linux('ch08-julien-partage', 'SRV-SAUVEGARDE', fetchCompta('julien', HARDENED_PASSWORDS.julien), [/^tree connect failed: NT_STATUS_ACCESS_DENIED$/m]),
+  linux('ch08-marie-partage', 'SRV-SAUVEGARDE', fetchCompta('marie', HARDENED_PASSWORDS.marie), [/^getting file \\clients\.csv/m]),
+  linux('ch08-dollar', 'SRV-SAUVEGARDE', [
+    `smbclient '//${s.windows}/C$' -U 'julien%${HARDENED_PASSWORDS.julien}' -c 'ls'`,
+    `smbclient '//${s.windows}/C$' -U 'Administrator%${HARDENED_PASSWORDS.administrator}' -c 'cd Compta; ls'`,
+  ].join('\n'), [/^tree connect failed: NT_STATUS_ACCESS_DENIED$/m, /^\s+clients\.csv\s+A\s+\d+/m]),
+  powershell('ch08-poste-marie', 'PC-COMPTA', `${mapCompta}\nGet-SmbConnection`, [
+    /^The command completed successfully\.$/m, /^ServerName\s+ShareName\s+UserName\s+Credential\s+Dialect\s+NumOpens\s*$/m,
+    new RegExp(`^${dotted(s.windows)}\\s+Compta\\s+PC-COMPTA\\\\\\S+\\s+marie\\s+3\\.1\\.1\\s+1\\s*$`, 'm'),
+  ]),
+  server('ch08-sessions', 'Get-SmbSession', [
+    /^SessionId\s+ClientComputerName\s+ClientUserName\s+NumOpens\s*$/m,
+    new RegExp(`^\\s*\\d+\\s+${dotted(ARPEGE.offices.admin)}\\s+SRV-ARPEGE\\\\marie\\s+1\\s*$`, 'm'),
+    new RegExp(`^\\s*\\d+\\s+${dotted(COMPTA_CLIENT)}\\s+SRV-ARPEGE\\\\marie\\s+1\\s*$`, 'm'),
+  ]),
+  server('ch08-fermer', `Close-SmbSession -ClientComputerName ${ARPEGE.offices.admin} -Force\nGet-SmbSession`, [
+    new RegExp(`^\\s*\\d+\\s+${dotted(COMPTA_CLIENT)}\\s+SRV-ARPEGE\\\\marie\\s+1\\s*$`, 'm'),
+  ], { forbids: [new RegExp(dotted(ARPEGE.offices.admin))] }),
+  powershell('ch08-ancien-mot-de-passe', 'PC-ADMIN', 'cmd /c dir Z:\\\nnet use', [
+    /^The user name or password is incorrect\.$/m, /^Disconnected\s+Z:\s+\\\\192\.168\.20\.10\\Compta/m,
+  ]),
+  server('ch08-fermer-compta', `Close-SmbSession -ClientComputerName ${COMPTA_CLIENT} -Force\n(Get-SmbSession | Measure-Object).Count`, [/^0$/m]),
+  powershell('ch08-reconnexion', 'PC-COMPTA', 'Get-ChildItem Z:\\ | Select-Object Name', [/^clients\.csv\s*$/m]),
+  server('ch08-revenue', 'Get-SmbSession', [new RegExp(`^\\s*\\d+\\s+${dotted(COMPTA_CLIENT)}\\s+SRV-ARPEGE\\\\marie\\s+1\\s*$`, 'm')]),
+  linux('ch08-smb1', 'SRV-SAUVEGARDE',
+    `smbclient --option='client min protocol=NT1' -m NT1 -L //${s.windows} -U 'marie%${HARDENED_PASSWORDS.marie}'`,
+    [new RegExp(`^Protocol negotiation to server ${dotted(s.windows)} \\(for a protocol between NT1 and NT1\\) failed: NT_STATUS_CONNECTION_RESET$`, 'm')]),
+  server('ch08-chiffrer', 'Set-SmbShare -Name Compta -EncryptData $true -Force\nGet-SmbShare -Name Compta | Format-List Name,Path,EncryptData', [/^EncryptData : True$/m]),
+  linux('ch08-vieux-client', 'SRV-SAUVEGARDE', `${fetchCompta('marie', HARDENED_PASSWORDS.marie).replace('smbclient ', 'smbclient -m SMB2 ')}\n${fetchCompta('marie', HARDENED_PASSWORDS.marie)}`, [
+    /^tree connect failed: NT_STATUS_ACCESS_DENIED$/m, /^getting file \\clients\.csv/m,
+  ]),
+  powershell('ch08-chiffre', 'PC-COMPTA', `net use Z: /delete\n${mapCompta}\nGet-SmbConnection | Format-List ServerName,ShareName,Dialect,Encrypted`, [
+    /^Dialect\s+: 3\.1\.1$/m, /^Encrypted\s+: True$/m,
+  ]),
 ];

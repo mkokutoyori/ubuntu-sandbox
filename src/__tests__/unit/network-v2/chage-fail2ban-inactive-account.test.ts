@@ -20,7 +20,7 @@ interface Lab {
   server: LinuxServer;
 }
 
-function buildLab(): Lab {
+async function buildLab(): Promise<Lab> {
   const client = new LinuxPC('linux-pc', 'CLIENT', 0, 0);
   const server = new LinuxServer('linux-server', 'SRV', 0, 0);
   new Cable('c').connect(client.getPorts()[0], server.getPorts()[0]);
@@ -29,6 +29,7 @@ function buildLab(): Lab {
   const um = (server as unknown as { executor: { userMgr: { useradd: (u: string, o?: object) => void; setPassword: (u: string, p: string) => void } } }).executor.userMgr;
   um.useradd('alice', { m: true, s: '/bin/bash' });
   um.setPassword('alice', 'wonderland');
+  await server.executeCommand('apt install -y fail2ban');
   return { client, server };
 }
 
@@ -45,7 +46,7 @@ function yesterday(): string {
 describe('Scénario 2 — compte désactivé par inactivité (chage -I) et bannissement Fail2ban orthogonal', () => {
   describe('Désactivation par inactivité', () => {
     it('chage -l montre Account expires (date passée) et une politique -M 30 / -I 7 effective', async () => {
-      const { server } = buildLab();
+      const { server } = await buildLab();
       await server.executeCommand('chage -M 30 -I 7 alice');
       await server.executeCommand(`chage -E ${yesterday()} alice`);
       const out = await server.executeCommand('chage -l alice');
@@ -56,7 +57,7 @@ describe('Scénario 2 — compte désactivé par inactivité (chage -I) et banni
     });
 
     it('le refus est tracé sous le code PAM_ACCT_EXPIRED, distinct du refus pour mot de passe simplement expiré', async () => {
-      const { client, server } = buildLab();
+      const { client, server } = await buildLab();
       await server.executeCommand('chage -M 30 -I 7 alice');
       await server.executeCommand(`chage -E ${yesterday()} alice`);
 
@@ -72,7 +73,7 @@ describe('Scénario 2 — compte désactivé par inactivité (chage -I) et banni
     });
 
     it("l'inactivité naturelle (maxDays + inactiveDays dépassés, sans -E direct) produit le même code PAM_ACCT_EXPIRED", async () => {
-      const { client, server } = buildLab();
+      const { client, server } = await buildLab();
       // 40 days ago, password max age 10 days, inactivity grace 5 days:
       // password expired at day 10, inactivity grace exceeded at day 15 — well past.
       const d = new Date();
@@ -88,13 +89,13 @@ describe('Scénario 2 — compte désactivé par inactivité (chage -I) et banni
   });
 
   describe('Bannissement Fail2ban malgré compte déjà inactif', () => {
-    it("Fail2ban bannit l'IP après maxretry tentatives même si le compte est déjà rejeté par chage", async () => {
-      const { client, server } = buildLab();
+    it("Fail2ban bannit l'IP après maxretry mauvais mots de passe même si le compte est déjà rejeté par chage", async () => {
+      const { client, server } = await buildLab();
       await server.executeCommand('chage -M 30 -I 7 alice');
       await server.executeCommand(`chage -E ${yesterday()} alice`);
 
       for (let i = 0; i < 5; i++) {
-        await client.executeCommand('sshpass -p wonderland ssh alice@10.0.0.2 whoami');
+        await client.executeCommand('sshpass -p mauvais ssh -o NumberOfPasswordPrompts=1 alice@10.0.0.2 whoami');
       }
 
       expect(fail2ban(server).bannedIps()).toContain('10.0.0.1');
@@ -105,11 +106,11 @@ describe('Scénario 2 — compte désactivé par inactivité (chage -I) et banni
 
   describe('Réactivation du compte et état Fail2ban', () => {
     it('la réactivation du compte (chage -E -1 + renouvellement du mot de passe) ne suffit pas : le ban Fail2ban reste actif', async () => {
-      const { client, server } = buildLab();
+      const { client, server } = await buildLab();
       await server.executeCommand('chage -M 30 -I 7 alice');
       await server.executeCommand(`chage -E ${yesterday()} alice`);
       for (let i = 0; i < 5; i++) {
-        await client.executeCommand('sshpass -p wonderland ssh alice@10.0.0.2 whoami');
+        await client.executeCommand('sshpass -p mauvais ssh -o NumberOfPasswordPrompts=1 alice@10.0.0.2 whoami');
       }
       expect(fail2ban(server).bannedIps()).toContain('10.0.0.1');
 
@@ -122,11 +123,11 @@ describe('Scénario 2 — compte désactivé par inactivité (chage -I) et banni
     });
 
     it("fail2ban-client set sshd unbanip restaure l'accès une fois le compte réellement réactivé", async () => {
-      const { client, server } = buildLab();
+      const { client, server } = await buildLab();
       await server.executeCommand('chage -M 30 -I 7 alice');
       await server.executeCommand(`chage -E ${yesterday()} alice`);
       for (let i = 0; i < 5; i++) {
-        await client.executeCommand('sshpass -p wonderland ssh alice@10.0.0.2 whoami');
+        await client.executeCommand('sshpass -p mauvais ssh -o NumberOfPasswordPrompts=1 alice@10.0.0.2 whoami');
       }
 
       await server.executeCommand('chage -E -1 alice');

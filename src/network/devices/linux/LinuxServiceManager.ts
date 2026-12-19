@@ -265,14 +265,6 @@ const BASE_UNITS: DefaultUnit[] = [
     enabledByDefault: false,
   },
   {
-    name: 'fail2ban',
-    description: 'Fail2Ban Service',
-    type: 'forking',
-    execStart: '/usr/bin/fail2ban-server -xf start',
-    after: ['network.target', 'iptables.service'],
-    enabledByDefault: true,
-  },
-  {
     // chrony (`docs/PRD-NTP-Tutoriel.md` §4). L'unite s'appelle `chrony`
     // sur Debian et `chronyd` sur RHEL ; le tutoriel montre les deux, et
     // un lecteur qui suit la colonne RHEL ne doit pas tomber sur un
@@ -440,6 +432,14 @@ const BASE_UNITS: DefaultUnit[] = [
 ];
 
 const PACKAGED_UNITS: DefaultUnit[] = [
+  {
+    name: 'fail2ban',
+    description: 'Fail2Ban Service',
+    type: 'forking',
+    execStart: '/usr/bin/fail2ban-server -xf start',
+    after: ['network.target', 'iptables.service'],
+    enabledByDefault: true,
+  },
   {
     name: 'strongswan-starter',
     description: 'strongSwan IPsec IKEv1/IKEv2 daemon using ipsec.conf',

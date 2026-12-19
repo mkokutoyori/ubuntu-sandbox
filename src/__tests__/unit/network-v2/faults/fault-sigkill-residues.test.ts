@@ -53,6 +53,12 @@ function box(): LinuxServer {
   return srv;
 }
 
+async function boxWithFail2ban(): Promise<LinuxServer> {
+  const srv = box();
+  await srv.executeCommand('apt install -y fail2ban');
+  return srv;
+}
+
 /** Le pid du processus principal d'un service, lu dans `ps`. */
 async function pidOf(srv: LinuxServer, exe: string): Promise<string> {
   const ps = await srv.executeCommand('ps auxww');
@@ -88,7 +94,7 @@ describe('un démon qui tourne a ses fichiers d\'exécution', () => {
   });
 
   it('les directives sont celles que Debian porte vraiment', async () => {
-    const srv = box();
+    const srv = await boxWithFail2ban();
 
     const ssh = await srv.executeCommand('cat /usr/lib/systemd/system/ssh.service');
     expect(ssh).toContain(`PIDFile=${SSHD_PID}`);
@@ -160,7 +166,7 @@ describe('§F5.2 — un `kill -9` ne range rien', () => {
 
 describe('§F5.2 — `RuntimeDirectory=` : systemd nettoie ce que le démon n\'a pas pu', () => {
   it('rien de fail2ban ne survit au `kill -9`', async () => {
-    const srv = box();
+    const srv = await boxWithFail2ban();
     const pid = await pidOf(srv, '/usr/bin/fail2ban-server -xf start');
     expect(await srv.executeCommand(`ls ${F2B_SOCK}`)).toContain(F2B_SOCK);
 
@@ -173,7 +179,7 @@ describe('§F5.2 — `RuntimeDirectory=` : systemd nettoie ce que le démon n\'a
   });
 
   it('deux démons, un seul `kill -9`, deux résultats opposés', async () => {
-    const srv = box();
+    const srv = await boxWithFail2ban();
     const sshPid = await pidOf(srv, '/usr/sbin/sshd -D');
     const f2bPid = await pidOf(srv, '/usr/bin/fail2ban-server -xf start');
 
@@ -232,7 +238,7 @@ describe('§F5.2 — un résidu ne bloque rien, et c\'est la leçon', () => {
 
 describe('une machine intacte ne voit jamais rien de tout cela', () => {
   it('au démarrage, aucun fichier ne ment', async () => {
-    const srv = box();
+    const srv = await boxWithFail2ban();
 
     expect((await srv.executeCommand('systemctl is-active fail2ban')).trim()).toBe('active');
     expect((await srv.executeCommand('systemctl is-active ssh')).trim()).toBe('active');

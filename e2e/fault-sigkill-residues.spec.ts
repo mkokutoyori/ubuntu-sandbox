@@ -100,6 +100,7 @@ test.describe('§F5.2 — résidus après un kill -9', () => {
     // c'est le test unitaire qui l'observe. Ce qui se vérifie dans le
     // navigateur, c'est que la directive est bien là et que le répertoire
     // suit l'état du service.
+    await typeCmd(page, 'apt install -y fail2ban');
     await typeCmd(page, 'cat /usr/lib/systemd/system/fail2ban.service');
     expect(await modalText(page)).toContain('RuntimeDirectory=fail2ban');
 

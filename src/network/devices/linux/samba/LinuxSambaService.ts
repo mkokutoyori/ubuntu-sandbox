@@ -10,6 +10,7 @@ import { PermissionCheckingFSDecorator } from '@/network/protocols/ssh/sftp/Perm
 import { SshUserContext } from '@/network/protocols/ssh/SshUserContext';
 import { SMB_STATUS_MESSAGE, type SmbStatus } from '@/network/devices/windows/server/smb/SmbStatus';
 import type { SmbListEntry } from '@/network/devices/windows/server/smb/SmbTypes';
+import { highestCommonProtocol, offeredProtocolsOf, parseSmbProtocol, protocolsBetween, supportsEncryption } from '@/network/devices/windows/server/smb/SmbDialect';
 import { parseSambaConf, SAMBA_CONF_PATH, SAMBA_DEFAULT_CONF, type SambaShare } from './SambaConfig';
 
 export interface SambaAccount { username: string; uid: number; gid: number; home: string }
@@ -99,9 +100,16 @@ export class LinuxSambaService implements ServiceSocketServer {
       let parsed: Record<string, unknown>;
       try { parsed = JSON.parse(String(data)) as Record<string, unknown>; } catch { return; }
       switch (parsed.op as string | undefined) {
-        case 'negotiate':
-          reply({ ok: true, dialect: 'SMB 3.1.1' });
+        case 'negotiate': {
+          const global = this.settings().global;
+          const accepted = protocolsBetween(
+            parseSmbProtocol(global.get('server min protocol') ?? '') ?? 'SMB2_02',
+            parseSmbProtocol(global.get('server max protocol') ?? '') ?? 'SMB3_11');
+          const chosen = highestCommonProtocol(offeredProtocolsOf(parsed.dialects), accepted);
+          if (chosen === null) { conn.close(); break; }
+          reply({ ok: true, dialect: chosen, encryption: supportsEncryption(chosen) });
           break;
+        }
         case 'session_setup': {
           const name = String(parsed.username ?? '').replace(/^.*\\/, '');
           const password = String(parsed.password ?? '');
