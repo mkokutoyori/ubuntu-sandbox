@@ -185,7 +185,6 @@ export class LinuxSshServerContext implements ISshServerContext {
         ? new Fail2banAgent(
             {
               execute: (args) => ({ exitCode: jailHost.iptables.execute(args).exitCode }),
-              hasChain: (name) => jailHost.iptables.hasChain('filter', name),
             },
             {
               appendLog: (line) => {
