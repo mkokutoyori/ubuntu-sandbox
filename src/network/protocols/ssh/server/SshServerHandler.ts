@@ -752,6 +752,9 @@ export class SshServerHandler {
     // Root-login policy is a separate reason from a generic auth failure.
     const rootAllowed = this.ctx.rootMayLogIn?.('password') ?? this.ctx.config.permitRootLogin;
     if (user === 'root' && method !== 'publickey' && !rootAllowed) {
+      if (passwordBacked && !credentialless && !challenge) {
+        await this.ctx.auth.refuseThroughPam?.(user, password, peer);
+      }
       this.eventBus.emit({
         kind: 'auth_failure',
         port: this.ctx.clientPort?.(clientIp),
@@ -802,7 +805,7 @@ export class SshServerHandler {
         });
       }
       if (passwordBacked && !credentialless && !challenge) {
-        await this.ctx.auth.rejectInvalidUser?.(user, password, peer);
+        await this.ctx.auth.refuseThroughPam?.(user, password, peer);
       }
       this.eventBus.emit({
         kind: 'auth_failure',
