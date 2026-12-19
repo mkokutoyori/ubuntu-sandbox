@@ -133,7 +133,7 @@ Quand un programme crée un nouveau fichier, quels droits reçoit-il ? C'est le 
 
 {{step:ch07-umask}}
 
-Le masque par défaut est `022` : on retire `2` (l'écriture) au groupe et aux autres. Un nouveau fichier reçoit donc `644` (`666` moins `022`) et un nouveau dossier `755`. Voilà pourquoi `notes.txt`, que nous avons créé au chapitre 3, est lisible par tout le monde.
+Le masque de `root` est `022` : on retire `2` (l'écriture) au groupe et aux autres. Un nouveau fichier reçoit donc `644` (`666` moins `022`) et un nouveau dossier `755`. Voilà pourquoi `notes.txt`, que nous avons créé au chapitre 3, est lisible par tout le monde.
 
 Sur un serveur qui contient des données sensibles, on durcit souvent ce masque à `027` (rien pour les autres) : les nouveaux fichiers naissent alors en `640` et les dossiers en `750`. Le réglage global se trouve dans le fichier `/etc/login.defs`, à la ligne `UMASK` ; nous le modifierons lors du TP de fin de partie.
 
@@ -147,7 +147,7 @@ Nous l'avons croisé au chapitre 4. Un programme SUID s'exécute avec les droits
 
 {{step:ch07-suid}}
 
-Le `s` à la place du `x` du propriétaire signale le SUID. Le programme appartient à `root` : tant qu'il s'exécute, il a les droits de `root`. C'est pour cela qu'un programme SUID `root` doit être écrit avec un soin extrême, et qu'un programme SUID **inconnu** sur un serveur doit vous faire bondir de votre chaise.
+Le `s` à la place du `x` du propriétaire signale le SUID, et `stat` le confirme en octal : `4755`, soit `755` précédé du `4` du SUID. Le programme appartient à `root` : tant qu'il s'exécute, il a les droits de `root`. C'est pour cela qu'un programme SUID `root` doit être écrit avec un soin extrême, et qu'un programme SUID **inconnu** sur un serveur doit vous faire bondir de votre chaise.
 
 #### Le SGID (2000)
 
@@ -172,7 +172,7 @@ Vérifions avec Julien : il crée un fichier dans le dossier, et ce fichier appa
 {{step:ch07-sgid-julien}}
 
 ::: warning
-Remarquez que le fichier de Julien est en `rw-r--r--` : son umask, `022`, laisse aux « autres » le droit de **lire**. Ce n'est pas grave ici, puisque les autres ne peuvent de toute façon pas **traverser** le dossier (pas de `x` pour eux sur `/srv/dossiers`) : un dossier fermé protège tout ce qu'il contient. C'est une bonne illustration de la défense en profondeur… et une bonne raison de durcir aussi l'umask.
+Remarquez que le fichier de Julien est en `rw-rw-r--`, et non en `rw-r--r--` comme ceux que crée `root`. Sur Ubuntu, un utilisateur dont le groupe principal porte son propre nom (c'est le cas de `julien`) reçoit à la connexion un umask de `002` au lieu de `022` : le groupe garde le droit d'écrire. Dans un dossier partagé, c'est exactement ce qu'on veut, puisque Camille pourra compléter la fiche de Julien. En revanche, ce `002` laisse toujours aux « autres » le droit de **lire**. Ce n'est pas grave ici, puisque les autres ne peuvent de toute façon pas **traverser** le dossier (pas de `x` pour eux sur `/srv/dossiers`) : un dossier fermé protège tout ce qu'il contient. C'est une bonne illustration de la défense en profondeur… et une bonne raison de durcir aussi l'umask.
 :::
 
 ::: summary

@@ -77,4 +77,19 @@ export const PART_TWO_STEPS: readonly TutorialStep[] = [
   linux('ch06-faillock-reset', 'SRV-TILLEULS', 'faillock --user julien\nfaillock --user julien --reset\nfaillock --user julien', [
     new RegExp(`^julien:\\nWhen +Type +Source +Valid\\n(\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d RHOST ${dotted(i.attacker)} +V\\n){4}\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d RHOST ${dotted(i.attacker)} +V\\njulien:\\nWhen +Type +Source +Valid$`, 'm'),
   ]),
+  linux('ch07-chgrp', 'SRV-TILLEULS', 'cd /srv/dossiers\nchgrp veto patients.csv\nls -l patients.csv', [/^-rw-rw-rw- 1 root veto \d+ .* patients\.csv$/m]),
+  linux('ch07-chmod-symbolique', 'SRV-TILLEULS', 'chmod o-rw patients.csv\nls -l patients.csv', [/^-rw-rw---- 1 root veto \d+ .* patients\.csv$/m]),
+  linux('ch07-verification', 'SRV-TILLEULS', 'sudo -u julien head -n 2 /srv/dossiers/patients.csv\nsudo -u nobody head -n 2 /srv/dossiers/patients.csv', [
+    /^1;Moka;chat;/m, /^head: cannot open '\/srv\/dossiers\/patients\.csv' for reading: Permission denied$/m,
+  ]),
+  linux('ch07-stat', 'SRV-TILLEULS', "stat -c '%a %U %G %n' /srv/dossiers/patients.csv /etc/passwd /etc/shadow", [/^660 root veto \/srv\/dossiers\/patients\.csv\n644 root root \/etc\/passwd\n640 root shadow \/etc\/shadow$/m]),
+  linux('ch07-dossier', 'SRV-TILLEULS', 'ls -ld /srv/dossiers', [/^drwxr-xr-x 2 root root \d+ .*\/srv\/dossiers\b/m]),
+  linux('ch07-dossier-ferme', 'SRV-TILLEULS', 'chgrp veto /srv/dossiers\nchmod 750 /srv/dossiers\nls -ld /srv/dossiers\nsudo -u nobody ls /srv/dossiers', [
+    /^drwxr-x--- 2 root veto \d+ .*\/srv\/dossiers\b/m, /^ls: cannot open directory '\/srv\/dossiers': Permission denied$/m,
+  ]),
+  linux('ch07-umask', 'SRV-TILLEULS', 'umask\ntouch /tmp/essai.txt\nmkdir /tmp/essai.d\nls -ld /tmp/essai.txt /tmp/essai.d', [/^0022$/m, /^drwxr-xr-x 2 root root .*\/tmp\/essai\.d\b/m, /^-rw-r--r-- 1 root root .* \/tmp\/essai\.txt$/m]),
+  linux('ch07-suid', 'SRV-TILLEULS', "stat -c '%A %a %U %n' /usr/bin/passwd", [/^-rwsr-xr-x 4755 root \/usr\/bin\/passwd$/m]),
+  linux('ch07-tmp', 'SRV-TILLEULS', 'ls -ld /tmp', [/^drwxrwxrwt \d+ root root .*\/tmp\b/m]),
+  linux('ch07-final', 'SRV-TILLEULS', 'chmod 2770 /srv/dossiers\nchmod 660 /srv/dossiers/patients.csv\nls -ld /srv/dossiers\nls -l /srv/dossiers', [/^drwxrws--- 2 root veto .*\/srv\/dossiers\b/m, /^-rw-rw---- 1 root veto .* patients\.csv$/m]),
+  linuxAs('julien', 'ch07-sgid-julien', 'SRV-TILLEULS', 'touch /srv/dossiers/consultation-moka.txt\nls -l /srv/dossiers/consultation-moka.txt', [/^-rw-rw-r-- 1 julien veto 0 .* \/srv\/dossiers\/consultation-moka\.txt$/m]),
 ];
