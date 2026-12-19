@@ -110,6 +110,16 @@ export const START_TYPE_CODES: Record<ServiceStartType, number> = {
   Manual: 3, Disabled: 4,
 };
 
+const WMI_START_MODES = ['Boot', 'System', 'Auto', 'Manual', 'Disabled'] as const;
+
+export function wmiStartMode(startType: ServiceStartType): string {
+  return WMI_START_MODES[START_TYPE_CODES[startType]];
+}
+
+export function wmiServiceState(state: ServiceState): string {
+  return state.replace(/Pending$/, ' Pending');
+}
+
 /** Start type names for sc qc output */
 const START_TYPE_NAMES: Record<ServiceStartType, string> = {
   Boot: 'BOOT_START', System: 'SYSTEM_START',
