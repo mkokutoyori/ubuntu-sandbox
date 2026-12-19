@@ -41,11 +41,11 @@ describe('LoginDefs', () => {
 });
 
 describe('UseraddDefaults', () => {
-  it('renders the useradd default directives', () => {
+  it('renders /etc/default/useradd as the passwd package of jammy ships it', () => {
     const content = UseraddDefaults.defaults().render();
-    expect(content).toContain('SHELL=/bin/sh');
-    expect(content).toContain('SKEL=/etc/skel');
-    expect(content).toContain('CREATE_MAIL_SPOOL=yes');
+    expect(content).toMatch(/^SHELL=\/bin\/sh$/m);
+    expect(content).toMatch(/^# SKEL=\/etc\/skel$/m);
+    expect(content).toMatch(/^# CREATE_MAIL_SPOOL=yes$/m);
   });
 });
 
@@ -119,21 +119,34 @@ describe('account database projection', () => {
   });
 });
 
+const withMailSpools = (): { mgr: LinuxUserManager; vfs: VirtualFileSystem } => {
+  const fresh = freshManager();
+  const defaults = fresh.vfs.readFile(IAM_PATHS.useraddDefaults) ?? '';
+  fresh.vfs.writeFile(IAM_PATHS.useraddDefaults, defaults.replace(/^# CREATE_MAIL_SPOOL=yes$/m, 'CREATE_MAIL_SPOOL=yes'), 0, 0, 0o022);
+  return fresh;
+};
+
 describe('mail spool coherence', () => {
-  it('creates /var/mail/<user> on account creation', () => {
+  it('creates no mailbox while /etc/default/useradd leaves CREATE_MAIL_SPOOL commented, as jammy ships it', () => {
     const { mgr, vfs } = freshManager();
+    mgr.useradd('bob', {});
+    expect(vfs.exists(`${IAM_PATHS.mailSpoolDir}/bob`)).toBe(false);
+  });
+
+  it('creates /var/mail/<user> on account creation once CREATE_MAIL_SPOOL=yes', () => {
+    const { mgr, vfs } = withMailSpools();
     mgr.useradd('bob', {});
     expect(vfs.exists(`${IAM_PATHS.mailSpoolDir}/bob`)).toBe(true);
   });
 
   it('does not create a mailbox for a system account', () => {
-    const { mgr, vfs } = freshManager();
+    const { mgr, vfs } = withMailSpools();
     mgr.useradd('svc', { r: true });
     expect(vfs.exists(`${IAM_PATHS.mailSpoolDir}/svc`)).toBe(false);
   });
 
   it('removes the mailbox on userdel -r and keeps it without -r, as shadow 4.8.1 remove_mailbox does', () => {
-    const { mgr, vfs } = freshManager();
+    const { mgr, vfs } = withMailSpools();
     mgr.useradd('bob', {});
     mgr.useradd('eve', {});
     mgr.userdel('bob', true);

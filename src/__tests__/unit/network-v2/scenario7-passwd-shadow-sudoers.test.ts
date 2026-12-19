@@ -179,7 +179,7 @@ EOF`);
         `grep -n 'ALL=(ALL.*) ALL' /etc/sudoers /etc/sudoers.d/* 2>/dev/null | grep -v '^#' | awk '{print "SUDO COMPLET:", $0}'`,
       );
       expect(fullSudo).toContain('SUDO COMPLET:');
-      expect(fullSudo).toContain('root ALL=(ALL:ALL) ALL');
+      expect(fullSudo).toContain('root\tALL=(ALL:ALL) ALL');
       expect(fullSudo).toContain('alice ALL=(ALL:ALL) ALL');
     });
 

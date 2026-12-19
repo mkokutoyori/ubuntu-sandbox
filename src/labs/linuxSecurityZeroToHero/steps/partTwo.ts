@@ -1,9 +1,10 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
-import { TILLEULS } from '../plan';
+import { ROOT_PASSWORD, STAFF, TILLEULS } from '../plan';
 import { dotted, linux, linuxAs } from './builders';
 
 const { internet: i, servers: s } = TILLEULS;
 const JULIEN_PHRASE = 'Velo-Orange-Mardi-Parapluie';
+const CAMILLE_PASSWORD = STAFF.find((member) => member.login === 'camille')?.password ?? '';
 
 export const PART_TWO_STEPS: readonly TutorialStep[] = [
   linux('ch05-passwd-debut', 'SRV-TILLEULS', 'head -n 5 /etc/passwd', [
@@ -92,4 +93,43 @@ export const PART_TWO_STEPS: readonly TutorialStep[] = [
   linux('ch07-tmp', 'SRV-TILLEULS', 'ls -ld /tmp', [/^drwxrwxrwt \d+ root root .*\/tmp\b/m]),
   linux('ch07-final', 'SRV-TILLEULS', 'chmod 2770 /srv/dossiers\nchmod 660 /srv/dossiers/patients.csv\nls -ld /srv/dossiers\nls -l /srv/dossiers', [/^drwxrws--- 2 root veto .*\/srv\/dossiers\b/m, /^-rw-rw---- 1 root veto .* patients\.csv$/m]),
   linuxAs('julien', 'ch07-sgid-julien', 'SRV-TILLEULS', 'touch /srv/dossiers/consultation-moka.txt\nls -l /srv/dossiers/consultation-moka.txt', [/^-rw-rw-r-- 1 julien veto 0 .* \/srv\/dossiers\/consultation-moka\.txt$/m]),
+  linuxAs('camille', 'ch08-camille-sudo', 'SRV-TILLEULS', `head -n 1 /etc/shadow\necho ${CAMILLE_PASSWORD} | sudo -S head -n 1 /etc/shadow`, [
+    /^head: cannot open '\/etc\/shadow' for reading: Permission denied$/m, /^root:\$6\$/m,
+  ]),
+  linuxAs('julien', 'ch08-julien-refuse', 'SRV-TILLEULS', `echo ${JULIEN_PHRASE} | sudo -S head -n 1 /etc/shadow`, [/^julien is not in the sudoers file\.  This incident will be reported\.$/m], { forbids: [/^root:/m] }),
+  linux('ch08-journal', 'SRV-TILLEULS', "grep 'COMMAND=' /var/log/auth.log | tail -n 2", [
+    /sudo: +camille : TTY=pts\/\d+ ; PWD=\/home\/camille ; USER=root ; COMMAND=\/usr\/bin\/head -n 1 \/etc\/shadow$/m,
+    /sudo: +julien : user NOT in sudoers ; TTY=pts\/\d+ ; PWD=\/home\/julien ; USER=root ; COMMAND=\/usr\/bin\/head -n 1 \/etc\/shadow$/m,
+  ]),
+  linuxAs('camille', 'ch08-sudoers', 'SRV-TILLEULS', "sudo grep -Ev '^#|^$' /etc/sudoers", [
+    /^Defaults\tsecure_path="\/usr\/local\/sbin:/m, /^Defaults\tuse_pty$/m, /^%admin ALL=\(ALL\) ALL$/m, /^%sudo\tALL=\(ALL:ALL\) ALL$/m, /^@includedir \/etc\/sudoers\.d$/m,
+  ]),
+  linux('ch08-which', 'SRV-TILLEULS', 'which systemctl', [/^\/usr\/bin\/systemctl$/m]),
+  linux('ch08-regle-julien', 'SRV-TILLEULS', "echo 'julien ALL=(root) /usr/bin/systemctl restart nginx, /usr/bin/systemctl status nginx' > /etc/sudoers.d/julien-web\nchmod 440 /etc/sudoers.d/julien-web\nvisudo -c", [/^\/etc\/sudoers: parsed OK\n\/etc\/sudoers\.d\/README: parsed OK\n\/etc\/sudoers\.d\/julien-web: parsed OK$/m]),
+  linuxAs('julien', 'ch08-julien-liste', 'SRV-TILLEULS', `echo ${JULIEN_PHRASE} | sudo -S -l`, [
+    /^    secure_path=\/usr\/local\/sbin\\:/m, /^User julien may run the following commands on srv-tilleuls:\n    \(root\) \/usr\/bin\/systemctl restart nginx, \/usr\/bin\/systemctl status nginx$/m,
+  ]),
+  linuxAs('julien', 'ch08-julien-essaie', 'SRV-TILLEULS', `echo ${JULIEN_PHRASE} | sudo -S systemctl restart nginx\necho ${JULIEN_PHRASE} | sudo -S head -n 1 /etc/shadow\necho ${JULIEN_PHRASE} | sudo -S systemctl stop nginx`, [
+    /^Sorry, user julien is not allowed to execute '\/usr\/bin\/head -n 1 \/etc\/shadow' as root on srv-tilleuls\.$/m,
+    /^Sorry, user julien is not allowed to execute '\/usr\/bin\/systemctl stop nginx' as root on srv-tilleuls\.$/m,
+  ], { forbids: [/^root:/m] }),
+  linuxAs('camille', 'ch08-redirection', 'SRV-TILLEULS', `sudo echo "${s.backup} srv-sauvegarde" >> /etc/hosts`, [/^bash: \/etc\/hosts: Permission denied$/m]),
+  linuxAs('camille', 'ch08-tee', 'SRV-TILLEULS', `echo "${s.backup} srv-sauvegarde" | sudo tee -a /etc/hosts > /dev/null\ntail -n 1 /etc/hosts`, [
+    new RegExp(`^${dotted(s.backup)} srv-sauvegarde$`, 'm'),
+  ]),
+  linux('ch09-find-stagiaire', 'SRV-TILLEULS', 'find / -user stagiaire 2>/dev/null', [/^\/home\/stagiaire$/m, /^\/home\/stagiaire\/\.bashrc$/m], { forbids: [/^\/(srv|tmp|var)\//m] }),
+  linux('ch09-userdel', 'SRV-TILLEULS', 'who\nuserdel -r stagiaire\nid stagiaire\nfind / -nouser 2>/dev/null', [
+    /^root {5}tty1 /m, /^userdel: stagiaire mail spool \(\/var\/mail\/stagiaire\) not found$/m, /^id: ‘stagiaire’: no such user$/m,
+  ], { forbids: [/^\//m] }),
+  linux('ch09-sans-mot-de-passe', 'SRV-TILLEULS', "awk -F: '$2 == \"\"' /etc/shadow", [/^$/], { forbids: [/:/] }),
+  linux('ch09-passwd-sa', 'SRV-TILLEULS', "passwd -Sa | grep -E '^(root|daemon|www-data|camille|julien|lea) '", [
+    /^root P /m, /^daemon L /m, /^www-data L /m, /^camille P /m, /^julien P /m, /^lea P 01\/01\/1970 /m,
+  ]),
+  linux('ch09-uid0', 'SRV-TILLEULS', "awk -F: '$3 == 0' /etc/passwd", [/^root:x:0:0:root:\/root:\/bin\/bash$/m], { forbids: [/^(?!root:)[^:\n]+:x:0:/m] }),
+  linux('ch09-sudo-camille', 'SRV-TILLEULS', 'sudo -l -U camille', [/^User camille may run the following commands on srv-tilleuls:\n    \(ALL : ALL\) ALL$/m]),
+  linux('ch09-passwd-l-root', 'SRV-TILLEULS', 'passwd -l root\npasswd -S root', [/^passwd: password expiry information changed\.$/m, /^root L /m]),
+  linux('ch09-pirate-root', 'PC-PIRATE', `sshpass -p ${ROOT_PASSWORD} ssh -o StrictHostKeyChecking=no root@${s.clinic} hostname`, [/^Permission denied, please try again\.$/m], { forbids: [/^srv-tilleuls$/m] }),
+  linuxAs('camille', 'ch09-camille-root', 'SRV-TILLEULS', `echo ${CAMILLE_PASSWORD} | sudo -S whoami`, [/^root$/m]),
+  linux('ch09-umask', 'SRV-TILLEULS', "sed -i 's/^UMASK\\t\\t022/UMASK\\t\\t027/' /etc/login.defs\ngrep '^UMASK' /etc/login.defs", [/^UMASK\t\t027$/m]),
+  linux('ch09-umask-julien', 'SRV-TILLEULS', "su - julien -c 'umask; touch /tmp/note-julien.txt; ls -l /tmp/note-julien.txt'", [/^0007$/m, /^-rw-rw---- 1 julien julien 0 .*\/tmp\/note-julien\.txt/m]),
 ];

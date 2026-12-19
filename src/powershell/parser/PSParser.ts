@@ -806,46 +806,46 @@ export class PSParser {
     // A bareword stands for itself, so it carries the spelling typed —
     // `Data` used as an argument is the string `Data`, not the `data`
     // keyword the lexer normalized for statement position.
-    let value = dashed ? `-${tokenText(head)}` : tokenText(head);
-    let prevEnd = dashed ? head.end ?? head.position.offset + head.value.length + 1 : head.position.offset + head.value.length;
-    let expandable = false;
+    const parts: Array<{ readonly text: string; readonly expandable: boolean }> = [
+      { text: dashed ? `-${tokenText(head)}` : tokenText(head), expandable: false },
+    ];
+    let prevEnd = head.end ?? head.position.offset + head.value.length + (dashed ? 1 : 0);
     for (;;) {
       const nxt = this.peek();
       if (nxt.position.offset !== prevEnd) break;
       if (nxt.type === PSTokenType.VARIABLE) {
         const text = /^[A-Za-z_?][\w:?]*$/.test(nxt.value) ? `$${nxt.value}` : `\${${nxt.value}}`;
-        value += text;
-        expandable = true;
+        parts.push({ text, expandable: true });
         this.advance();
-        prevEnd = nxt.position.offset + text.length;
+        prevEnd = nxt.end ?? nxt.position.offset + text.length;
         continue;
       }
       if (nxt.type === PSTokenType.ASSIGN) {
-        value += '=';
+        parts.push({ text: '=', expandable: false });
         this.advance();
-        if (!dashed) break;
-        prevEnd = nxt.position.offset + 1;
+        prevEnd = nxt.end ?? nxt.position.offset + 1;
         continue;
       }
       if (nxt.type === PSTokenType.RANGE && !withRange) break;
-      if (nxt.type === PSTokenType.STRING_SINGLE
-          || (nxt.type === PSTokenType.STRING_DOUBLE && !/[$`]/.test(nxt.value))) {
-        value += nxt.value;
+      if (nxt.type === PSTokenType.STRING_SINGLE || nxt.type === PSTokenType.STRING_DOUBLE) {
+        parts.push({ text: nxt.value, expandable: nxt.type === PSTokenType.STRING_DOUBLE && /[$`]/.test(nxt.value) });
         this.advance();
         break;
       }
       if (nxt.type === PSTokenType.LBRACKET && this.peekAt(1)?.type === PSTokenType.RBRACKET
           && this.peekAt(1)!.position.offset === nxt.position.offset + 1) {
-        value += '[]';
+        parts.push({ text: '[]', expandable: false });
         this.advance();
         this.advance();
         break;
       }
       if (!BAREWORD_GLUE.has(nxt.type)) break;
-      value += tokenText(nxt);
+      parts.push({ text: tokenText(nxt), expandable: false });
       this.advance();
-      prevEnd = nxt.position.offset + nxt.value.length;
+      prevEnd = nxt.end ?? nxt.position.offset + nxt.value.length;
     }
+    const expandable = parts.some((part) => part.expandable);
+    const value = parts.map((part) => (expandable && !part.expandable ? part.text.replace(/[`$]/g, '`$&') : part.text)).join('');
     return makeLiteral(value, value, expandable ? 'expandable' : 'string', pos);
   }
 

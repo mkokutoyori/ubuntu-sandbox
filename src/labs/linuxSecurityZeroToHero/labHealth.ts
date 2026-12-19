@@ -25,6 +25,24 @@ const departure = (lab: string): readonly TutorialStep[] => health(lab, [
   linux('root-en-ssh', 'SRV-TILLEULS', 'grep "^PermitRootLogin" /etc/ssh/sshd_config', [/^PermitRootLogin yes$/m]),
 ]);
 
+const accountsInOrder = (lab: string): readonly TutorialStep[] => health(lab, [
+  linux('postes-vers-serveur', 'PC-ADMIN', 'ping -c 2 srv-tilleuls', [RECEIVED]),
+  linux('site', 'PC-ADMIN', 'curl -s -m 5 http://srv-tilleuls', [/Clinique veterinaire des Tilleuls/]),
+  linux('services', 'SRV-TILLEULS', 'systemctl is-active ssh nginx vsftpd', [/^active\nactive\nactive$/m]),
+  linux('root-verrouille', 'SRV-TILLEULS', 'passwd -S root', [/^root L /m]),
+  linux('stagiaire-parti', 'SRV-TILLEULS', 'id stagiaire', [/no such user/]),
+  linux('dossier-des-patients', 'SRV-TILLEULS', "stat -c '%a %U %G %n' /srv/dossiers /srv/dossiers/patients.csv", [
+    /^2770 root veto \/srv\/dossiers$/m, /^660 root veto \/srv\/dossiers\/patients\.csv$/m,
+  ]),
+  linux('regle-de-julien', 'SRV-TILLEULS', 'sudo -l -U julien', [/\(root\) \/usr\/bin\/systemctl restart nginx, \/usr\/bin\/systemctl status nginx/]),
+  linux('mots-de-passe', 'SRV-TILLEULS', "grep -E '^(minlen|enforce_for_root)' /etc/security/pwquality.conf\ngrep -c faillock /etc/pam.d/common-auth", [
+    /^minlen = 14$/m, /^enforce_for_root$/m, /^2$/m,
+  ]),
+  linux('umask', 'SRV-TILLEULS', "grep '^UMASK' /etc/login.defs", [/^UMASK\t\t027$/m]),
+  linux('root-refuse-en-ssh', 'PC-PIRATE', `sshpass -p tilleuls ssh -o StrictHostKeyChecking=no root@${s.clinic} hostname`, [/Permission denied/], { forbids: [/^srv-tilleuls$/m] }),
+]);
+
 export const LAB_HEALTH: Readonly<Record<string, readonly TutorialStep[]>> = {
   '00-clinique.json': departure('00'),
+  '09-comptes-en-ordre.json': accountsInOrder('09'),
 };

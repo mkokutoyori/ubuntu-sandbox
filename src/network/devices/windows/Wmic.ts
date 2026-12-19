@@ -1,12 +1,13 @@
 import { renderTable, type TableStyle } from '../shells/cli/TextTable';
 import { findWmiClass, type WmiHost, type WmiRow } from './WmiClasses';
+import { WMI_INVALID_QUERY } from './WqlWhere';
 
 export type { WmiHost as WmicHost };
 
 const WMIC_TABLE: TableStyle = { gap: 0, rule: false, padTrailing: true };
 
 function invalidQuery(host: WmiHost): string {
-  return [`Node - ${host.hostname.toUpperCase()}`, 'ERROR:', 'Description = Invalid query'].join('\n');
+  return [`Node - ${host.hostname.toUpperCase()}`, 'ERROR:', `Description = ${WMI_INVALID_QUERY}`].join('\n');
 }
 
 /**

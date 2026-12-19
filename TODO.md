@@ -320,6 +320,17 @@ par bloc de mode. (2) Chaque famille d'objets Oracle demande une section dans `O
 un enumerateur sur le catalogue et sa restitution). (3) Chaque role Windows demande un `RolePersister`
 (`src/store/windowsServerRoles.ts`).
 
+### [persistance] un repertoire parent que l'export omet revient `root:root 0755` a l'import
+**Mesure** (lab `labs/ecommerce-lumiere/topology.json`, ORA-PRD ; meme forme dans `tutoriels/rman-de-zero-a-heros/labs/refuge.json`,
+SRV-ORA) : construit, `/home/oracle` appartient a `oracle:oinstall` ; l'export ne l'ecrit pas, car il ne differe pas du jumeau, qui
+provisionne Oracle lui aussi ; il n'ecrit que `/home/oracle/scripts` et `/home/oracle/logs`. A l'import, `restoreLinuxFiles` cree
+ces deux repertoires avec leurs parents manquants en `root:root 0755`, puis `restoreOracleState` provisionne l'identite Oracle : le
+`useradd -m -d /home/oracle` trouve le repertoire et, comme shadow 4.8.1, le laisse tel quel. Rouvert, `/home/oracle` appartient donc
+a `root` en `0755`, alors que le lab construit le donnait a `oracle`.
+**Pourquoi ce n'est pas ferme** : la correction est dans l'export (ecrire aussi tout ancetre d'une entree exportee que l'import ne
+recreerait pas a l'identique, c'est-a-dire qui n'est pas `root:root 0755`), et elle demande de reexporter les labs des livres
+concernes (`UPDATE_LABS=1`) puis de rejouer leurs tests et l'e2e.
+
 ### [persistance] RMAN : la configuration (`CONFIGURE`) et le referentiel des sauvegardes ne survivent pas a la reouverture
 **Mesure** (lab refuge.json du livre RMAN, SRV-ORA) : apres `CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT '/sauvegardes/%d_%U.bkp';`
 et un `BACKUP DATAFILE 4;` dont la piece est bien ecrite sur le partage NFS, un export puis un import donnent
@@ -734,6 +745,29 @@ modification du simulateur. La capture `ubuntu-24.04-coreutils-capture.json` a e
 rejoue compare cette sortie a l'horloge simulee du jour : la ligne ne passe que le jour de la capture. **Pourquoi ce n'est pas ferme** :
 il faut que le rejeu fixe l'horloge simulee a la date de la capture (ou que la capture enregistre sa date), dans la sonde et son
 harnais, hors du livre en cours ; desserrer la comparaison effacerait la verification de `%q`.
+
+### [bash] un shell de connexion s'appelle `-bash`, et ses messages d'erreur aussi
+Mesure (livre de securite Linux, chapitre 8) : apres `su - camille`, `echo $0` repond `bash` et une redirection refusee ecrit
+`bash: /etc/hosts: Permission denied`. Sur Ubuntu, `su -`, la connexion SSH et la console lancent bash avec `argv[0]` = `-bash` :
+`$0` vaut `-bash` et bash prefixe ses messages par `-bash:` (error.c, `get_name_for_error` lit `$0`) ; un `su` sans `-` ou un
+`bash -c` gardent `bash`. **Pourquoi ce n'est pas ferme** : le prefixe est ecrit en dur (`bash: `) dans des centaines de messages de
+l'interpreteur et de l'executeur, et epingle par des centaines de tests ; il faut d'abord un seul point qui connaisse le nom du
+shell courant (pile su, session de terminal, `bash -c`) et que tous les messages le lisent.
+
+### [bash] deux `cd`
+`src/bash/runtime/Builtins.ts` (`builtinCd`, celui que l'interpreteur appelle) et le `case 'cd'` de `LinuxCommandExecutor.dispatch`
+ecrivent deux fois la commande ; le second ne gere ni `OLDPWD` ni `cd -` comme le premier. Depuis la correction du droit de traversee,
+les deux lisent le meme predicat (`VfsPath.canExecute`). **Pourquoi ce n'est pas ferme** : il reste a mesurer quels chemins atteignent
+encore le `case 'cd'` (hors interpreteur) avant de le retirer.
+
+### [mail] deux ecritures de la boite aux lettres, et deux formats de ligne `From `
+`LinuxMachine.deliverCronMail` ecrit lui-meme dans `/var/mail/<user>` une ligne `From cron@<hote>  <ctime>` (deux espaces, format
+asctime, fins de ligne LF, ce qu'ecrit postfix `src/global/mail_copy.c`), tandis que `deliverLocalMessage`
+(`src/network/smtp/localDelivery.ts`, utilise par `mail`, `sendmail`, `at` et le cron de l'executeur) ecrit
+`From <expediteur> <Date.toUTCString()>` et des fins de ligne CRLF, celles du fil SMTP. Les deux partagent desormais la creation de la
+boite (`createMailbox`, convention de `useradd.c` : utilisateur:mail 0660). **Pourquoi ce n'est pas ferme** : fusionner les deux
+ecrivains demande de choisir le format sur une source (postfix `mail_copy.c` et `local/mailbox.c`, a lire a la version de jammy) et de
+reprendre les tests qui epinglent chacun des deux formats.
 
 ### [linux] les executables livres sont des souches de quelques octets
 Mesure (livre de securite Linux, chapitre 7) : `ls -l /usr/bin/passwd` affiche une taille de 10 octets, la ou le paquet `passwd`
@@ -5235,9 +5269,25 @@ en changeaient de comportement (iptables, ip6tables, ifconfig, lsblk, timedatect
 - `Get-WinEvent -ComputerName` (et `-Credential`) lit maintenant le journal de la machine nommee : l'acces est admis par la meme ouverture de session WinRM authentifiee qu'`Invoke-Command` (un vrai 4624 chez la cible, un refus sans identite valide), puis le magasin de la cible est lu et `MachineName` porte son nom. Le vrai cmdlet passe par le protocole RPC de l'observateur d'evenements (MS-EVEN6) et par la regle de pare-feu « Remote Event Log Management » : ce transport n'existe pas ici, et la lecture elle-meme est un appel direct au magasin de la cible apres l'authentification, comme `Invoke-Command` (meme limite que la regle 4 du depot).
 - `Get-WinEvent -ListProvider` rend des fournisseurs sans `Opcodes`, `Tasks`, `Keywords`, `Levels`, `Events` ni chemins de messages : le catalogue de manifestes n'existe pas ; seuls les fournisseurs qui ont ecrit dans un journal ou ete enregistres par `New-EventLog` sont listes.
 - Les cmdlets `*-EventLog` sont retirees de PowerShell 7 (« not recognized », comme le vrai 7.6) ; les tests qui les prenaient pour contrat ecrivent par `eventcreate` (identifiants 1 a 1000, source enregistree dans le registre) et lisent par `Get-WinEvent`, `wevtutil cl` efface. Aucun test ne peut plus forger un evenement du journal Security : seul le moteur d'audit y ecrit.
+- Les fichiers `C:\Windows\System32\winevt\Logs\*.evtx` sont du texte lisible (`Get-Content ...\System.evtx -TotalCount 2` rend `# Windows Event Log: System` puis `# Records: 7  MaxSize: 20480 KB  Retention: OverwriteOlder`), la ou un vrai `.evtx` est binaire (signature `ElfFile`, morceaux `ElfChnk`, XML binaire) ; `renderEvtx` et `readExportedEntries` (`PSEventLogProvider.ts`) en sont l'ecriture et la relecture, `wevtutil epl` et `Get-WinEvent -Path` les lisent. Non ferme : il faut un codec EVTX dans les deux sens et un contenu binaire dans le VFS Windows.
+- `Suspend-Service` et `Resume-Service` ecrivent encore les phrases du gestionnaire de services sur la sortie (« Access is denied. », « Service 'X' cannot be paused. », « The service is not running. ») au lieu des erreurs de `Service.cs` (`CouldNotSuspendService`, `CouldNotSuspendServiceNotRunning`, `CouldNotSuspendServiceNotSupported`, et leurs pendants `Resume`) : la reponse de Windows a un `Resume-Service` sur un service deja en marche n'est pas sourcee. `Start-Service`, `Stop-Service` et `Restart-Service` suivent la reference (sonde `probe-service-cmdlets-refuse-as-powershell`).
 - `powershell "<script>"` depuis cmd confie maintenant au moteur toute phrase dont la tete releve de PowerShell et qui porte une etape autre que `Select-String` (`Format-List`, `Select-Object`, `Measure-Object`...) ; le raccourci `Select-String` du shim et les tetes cmd gardent leur chemin, et une etape inconnue derriere une tete cmd est encore ignoree.
 - Une date s'ecrit maintenant avec ses secondes (`5/15/2026 11:10:12 AM`, DateTime.ToString() en-US) dans `Format-List` et dans un `Format-Table` ordinaire ; seule la liste du systeme de fichiers (`Get-ChildItem`) garde la forme courte. La vue source `FileSystem.format.ps1xml` n'est pas joignable : l'exception repose sur la sortie documentee de `Get-ChildItem`, et d'autres vues a dates courtes (processus, services) n'ont pas ete relevees.
 - `eventcreate` enregistre sa source sous `HKLM\SYSTEM\CurrentControlSet\Services\EventLog\<journal>\<source>` (par un crochet du magasin de journaux, une seule ecriture) avec `CustomSource` (REG_DWORD 1) et `EventMessageFile` (`%SystemRoot%\System32\EventCreate.exe`, REG_EXPAND_SZ), et refuse une source dont la cle existe sans `CustomSource` (« Source parameter is used to identify custom applications/scripts only (not installed applications). »). `CustomSource` et ce refus viennent d'un billet de Microsoft (Aaron Margosis, archive Microsoft Learn) ; `EventMessageFile` = EventCreate.exe vient de la reimplementation ReactOS (`eventcreate.c`), qui documente que l'EventCreate.exe de Windows est son propre fichier de messages, et d'un exemple `.reg` du depot golang/go (ticket 1108) qui associe `EventMessageFile` = `%SystemRoot%\System32\EventCreate.exe` et `CustomSource` = 1 : aucune des deux n'est une page Microsoft, et l'exemple Go decrit une pratique d'enregistrement, pas ce qu'ecrit `eventcreate`. `TypesSupported` n'est pas ecrit (« unused » selon la page Event Sources). Les sources des fournisseurs de la machine (MsiInstaller, Service Control Manager, SecurityCenter...) ont leur cle, sans `CustomSource`, des leur premiere ecriture ou des la creation de la machine : `eventcreate` les refuse comme applications installees. `EventMessageFile` des fournisseurs de la machine vient des tables de winevt-kb (libyal/winevt-kb, base de connaissances forensique construite sur de vraies installations Windows ; entree vue sur Windows 10 et 11) : Service Control Manager `services.exe`, MsiInstaller `msimsg.dll`, SecurityCenter `wscsvc.dll`, Tcpip et EventLog `netevent.dll`, Time-Service `w32time.dll`, Security-Auditing `adtschema.dll`, Kernel-General et Kernel-Boot `Microsoft-Windows-System-Events.dll` ; ce n'est pas une page Microsoft. Le fournisseur `Microsoft-Windows-Winlogon` du simulateur est enregistre comme dans la table : source `Winlogon` du journal Application (`winlogon.exe`), sans cle de son nom dans System. Limite : les fournisseurs du simulateur absents de la table de winevt-kb n'ont pas de valeur, et les canaux a nom compose (`Microsoft-Windows-.../Operational`) n'ont pas de cle classique, ce qui est le comportement d'un vrai poste.
+
+### [windows] WMI : ce que `Get-CimInstance` et `wmic` ne font pas encore apres l'evaluation de `-Filter`
+**Mesure** : `-Filter` est evalue en WQL (`network/devices/windows/WqlWhere.ts` : comparaisons, `IS [NOT] NULL`, `LIKE` et ses jokers, `NOT`/`AND`/`OR` et parentheses, propriete d'un seul cote), et une clause que WMI ne peut pas executer repond « Invalid query » (meme texte que `wmic`). Sonde `probe-get-ciminstance-filter-is-evaluated`.
+**Restent** :
+- `wmic <alias> where <clause> get ...` est refuse (« Alias not found! ») : l'evaluateur existe, mais la reponse de `wmic` quand rien ne correspond (« No Instance(s) Available. ») n'a pas de source joignable ; et `wmic` ne connait que les classes materielles, pas `service`, `process`, `useraccount` ni `nicconfig` que `Get-CimInstance` sert depuis les fournisseurs : deux listes de classes pour un seul WMI.
+- `-Query "SELECT ... FROM ... WHERE ..."`, `-Property`, `-KeyOnly` et `-Namespace` ne sont pas lus (`-Query` sans `-ClassName` repond « Get-CimInstance requires -ClassName », texte invente) ; les proprietes cle des classes ne sont pas declarees, ce que `-Property` exige (« The object returned also contains the key properties »).
+- Une propriete tableau (`IPAddress` de Win32_NetworkAdapterConfiguration) ou une date (`LastBootUpTime`) dans une clause ne correspond jamais : le comportement de WMI sur un tableau n'est pas source, et les formats de date de WQL ne sont pas portes.
+- Une comparaison avec `NULL` par `=` ou `<>` est inconnue (comme en SQL) : la page WHERE Clause n'en dit rien ; `TRUE` vaut 1 sur une page et -1 sur une autre, d'ou le choix de ne comparer un booleen qu'a TRUE, FALSE ou un nombre non nul.
+- `Get-CimInstance Win32_Foo` repond `Get-CimInstance : Invalid class "win32_foo"` (forme Windows PowerShell 5.1, nom en minuscules) au lieu de la forme ConciseView de PowerShell 7.
+
+### [hote] une sonde synchrone sans reponse ARP bloque la resolution suivante a la meme heure (scenario 9 rouge)
+**Mesure** : `scenario-panne-09-controleur-domaine` a deux cas rouges, deja rouges a 81828f479 (avant ce lot). Reproduction minimale : un poste qui n'a encore jamais parle au DC lance `Test-NetConnection -Port 389` pendant que le DC est eteint (echec attendu), puis le DC est rallume : le `Test-NetConnection` suivant echoue encore (TCP et ping), alors qu'un `ping` (asynchrone) passe et debloque ensuite `Test-NetConnection`. `Get-NetNeighbor` ne montre aucune entree pour le DC.
+**Cause** : `testPingProbe`/`testTcpProbe` sont synchrones (`sendPingProbeSync`, `tcpProbeSync`). Sans voisin resolu, le datagramme passe par `fwdQueueAndResolve`, qui marque l'ARP « en cours » (`inFlightFwdARPs`) jusqu'a l'expiration de la file ; une sonde synchrone ne fait pas avancer l'horloge, la marque reste, et la sonde suivante n'envoie plus de requete ARP. Un vrai poste a attendu les secondes du delai de la sonde, et une nouvelle emission relance la resolution (entree `Unreachable` de Windows, `NUD_FAILED` → `INCOMPLETE` de Linux).
+**Non ferme** : la correction touche le modele de temps des sondes synchrones (faire avancer l'horloge du delai de la sonde, ou lever la marque quand la sonde rend la main sans reponse) et tous leurs lecteurs ; et `Get-NetNeighbor` devrait montrer l'entree `Unreachable` d'une resolution ratee.
 
 ### [windows] journal d'evenements : canaux et liens, ce qui reste apres le controle d'acces aux canaux
 **Mesure** : le descripteur `ChannelAccess` (SDDL) de chaque canal decide maintenant de la lecture et de l'effacement (`eventlog/ChannelAccess.ts`, lu dans l'ordre des ACE, une ACE de refus qui correspond l'emporte, un masque illisible ou un canal sans DACL lisible ferme l'acces) contre le jeton de l'appelant (`WindowsUserManager.accessTokenSids` : son SID, ses groupes, `Everyone`, `INTERACTIVE`, `Authenticated Users`). `Get-WinEvent` repond « Attempted to perform an unauthorized operation. » (exception .NET de `EventLogReader`) et `-ListLog` « Access denied for log: '<nom>'. » (`LogInfoNoAccess`, `GetEventResources.resx`) ; `wevtutil qe|epl|cl` refusent. Sonde `probe-windows-event-channel-access-is-evaluated`.
@@ -5246,7 +5296,6 @@ en changeaient de comportement (iptables, ip6tables, ifconfig, lsblk, timedatect
 - Le jeton porte toujours `INTERACTIVE` ; une ouverture de session reseau (SSH, WinRM) devrait porter `NETWORK` (S-1-5-2) a la place, et `whoami /groups` ne liste ni `INTERACTIVE` ni `Authenticated Users`.
 - `Get-WinEvent -ComputerName` decide l'acces avec l'utilisateur courant de la machine distante, pas avec l'identite authentifiee par la session WinRM.
 - Les refus de `wevtutil` (« Failed to read events. », « Failed to export log X. », « Failed to clear log X. » suivis de « Access is denied. ») sont deduits de la famille de messages de wevtutil, sans transcription.
-- `Stop-Service` sans elevation repond « Access is denied. » ; la forme ConciseView de PowerShell 7.6 (`Stop-Service: Service 'X' cannot be stopped due to the following error: Cannot open X service on computer '.'.`) n'est pas mesuree sur le simulateur.
 - `Format-List *` d'un `EventLogRecord` ne suit pas l'ordre des proprietes de PowerShell 7 (`Message` en tete), et la colonne `Message` de la table par defaut n'est pas tronquee a la largeur de la console.
 - Les textes d'erreur Win32 existent deux fois (`win32ErrorText.ts` et `Win32Messages.ts`) : a fusionner.
 - `Tcpip` 4201/4202 (carte reliee / deliee) : le texte de TechNet est connu, l'insertion `%2` (nom de la carte ? GUID ?) n'est attestee nulle part de joignable, donc le branchement d'un cable n'ecrit plus rien ; NDIS et TCPIP ne declarent aucun evenement System de lien dans le manifeste de Windows 11 24H2.

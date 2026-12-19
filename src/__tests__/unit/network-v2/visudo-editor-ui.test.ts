@@ -39,7 +39,7 @@ describe('visudo — editor UI flow', () => {
     await type('visudo');
     expect(session.inputMode.type).toBe('editor');
     const mode = session.inputMode as { content: string; filePath: string };
-    expect(mode.content).toContain('root ALL=(ALL:ALL) ALL');
+    expect(mode.content).toContain('root\tALL=(ALL:ALL) ALL');
     expect(mode.filePath).toMatch(/\/tmp\/visudo\./);
   });
 

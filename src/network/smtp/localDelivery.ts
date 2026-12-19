@@ -11,6 +11,17 @@ export interface MailDropFileSystem {
   exists(path: string): boolean;
   readFile(path: string): string | null;
   writeFile(path: string, content: string, uid: number, gid: number, umask: number, append?: boolean): boolean;
+  chown(path: string, uid: number, gid?: number): boolean;
+  chmod(path: string, mode: number): boolean;
+}
+
+export function createMailbox(fs: MailDropFileSystem, path: string, owner: { uid: number; gid: number }): boolean {
+  if (fs.exists(path)) return true;
+  if (!fs.writeFile(path, '', 0, 0, 0o022)) return false;
+  const mail = /^mail:[^:]*:(\d+):/m.exec(fs.readFile('/etc/group') ?? '');
+  fs.chown(path, owner.uid, mail === null ? owner.gid : Number(mail[1]));
+  fs.chmod(path, mail === null ? 0o600 : 0o660);
+  return true;
 }
 
 const CRLF = '\r\n';
@@ -73,7 +84,7 @@ export function deliverLocalMessage(
   let allOk = true;
   for (const rcpt of recipients) {
     const path = mailboxPathFor(rcpt);
-    const ok = fs.writeFile(path, formatMboxEntry(entry), owner.uid, owner.gid, 0o022, true);
+    const ok = createMailbox(fs, path, owner) && fs.writeFile(path, formatMboxEntry(entry), owner.uid, owner.gid, 0o022, true);
     if (ok) eventBus?.publish({ topic: 'smtp.delivery.local', payload: { recipient: rcpt } });
     else allOk = false;
   }

@@ -50,9 +50,9 @@ async function visudoFCreate(path: string, content: string): Promise<void> {
 }
 
 describe('Scénario 4 — /etc/sudoers.d/ : inclusion multiple et priorité', () => {
-  it('/etc/sudoers référence #includedir /etc/sudoers.d', async () => {
+  it('/etc/sudoers référence @includedir /etc/sudoers.d, comme le fichier de sudo 1.9.9 sur jammy', async () => {
     const out = await run("grep -E 'includedir|#include' /etc/sudoers");
-    expect(out).toMatch(/#includedir \/etc\/sudoers\.d/);
+    expect(out).toMatch(/^@includedir \/etc\/sudoers\.d$/m);
   });
 
   describe('création via visudo -f : permissions 440 automatiques', () => {

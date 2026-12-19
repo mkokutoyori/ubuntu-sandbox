@@ -33,6 +33,7 @@ import { sshUnreachableReason, relayScriptedShell } from '@/terminal/ssh/wireSsh
 import type { TcpWireOutcome } from '../../tcp/types';
 import { LinuxUserManager } from './LinuxUserManager';
 import { loadSudoPolicy, type SudoActor } from './iam/SudoPolicyEngine';
+import { sudoLbufLines } from './iam/SudoLbuf';
 
 export interface SudoAuthorization {
   allowed: boolean;
@@ -3251,7 +3252,7 @@ export class LinuxCommandExecutor {
   }
 
   private sudoCommandPath(name: string): string {
-    const resolver = new CommandResolver(this.shellIntrospection(SUDO_SECURE_PATH));
+    const resolver = new CommandResolver(this.shellIntrospection(loadSudoPolicy(this.vfs).engine?.defaults.securePath ?? SUDO_SECURE_PATH));
     return resolver.resolveAll(name, { forcePath: true }).find((candidate) => candidate.kind === 'file')?.path ?? resolveExePath(name);
   }
 
@@ -5549,11 +5550,14 @@ export class LinuxCommandExecutor {
     if (!engine || !engine.hasAnyAccess(actor, hostname, hostIps)) {
       return { output: `User ${user} is not allowed to run sudo on ${hostname}.`, exitCode: 0 };
     }
+    const defaultsBlock = engine.defaults.entries.length === 0 ? [] : [
+      `Matching Defaults entries for ${user} on ${hostname}:`,
+      ...sudoLbufLines(`    ${engine.defaults.entries.join(', ')}`, 4),
+      ``,
+    ];
     return {
       output: [
-        `Matching Defaults entries for ${user} on ${hostname}:`,
-        `    env_reset, mail_badpass, secure_path=${SUDO_SECURE_PATH}`,
-        ``,
+        ...defaultsBlock,
         `User ${user} may run the following commands on ${hostname}:`,
         ...engine.renderMatchingRules(actor, hostname, hostIps).map((line) => `    ${line}`),
       ].join('\n'),
@@ -6105,7 +6109,8 @@ export class LinuxCommandExecutor {
         const absPath = this.vfs.normalizePath(path, this.cwd);
         const inode = this.vfs.resolveInode(absPath);
         if (!inode) return null;
-        return { type: inode.type === 'directory' ? 'directory' as const : 'file' as const };
+        if (inode.type !== 'directory') return { type: 'file' as const };
+        return { type: 'directory' as const, searchable: this.vfs.path(absPath, '/', this.currentPathActor()).canExecute() };
       },
       globExpand: (pattern: string, cwd: string, options) => this.vfs.globExpand(pattern, cwd, options),
       homeFor: (user: string) => {
@@ -6714,8 +6719,7 @@ export class LinuxCommandExecutor {
         if (inode.type !== 'directory') {
           return { output: `bash: cd: ${args[0] || target}: Not a directory`, exitCode: 1 };
         }
-        // Check execute permission on directory
-        if (!this.checkPermission(inode, 'x')) {
+        if (!this.vfs.path(newCwd, '/', this.currentPathActor()).canExecute()) {
           return { output: `bash: cd: ${args[0] || target}: Permission denied`, exitCode: 1 };
         }
         this.cwd = newCwd;
@@ -6903,16 +6907,20 @@ export class LinuxCommandExecutor {
 
       // User commands
       case 'useradd': {
+        const req = parseUseraddArgs(args);
+        const homeRequested = req.username !== '' && req.createHome === true && req.noCreateHome !== true;
+        const home = homeRequested ? this.userMgr.homeOf(req.username, req.home) : '';
+        const homeExisted = homeRequested && this.vfs.exists(home);
         const out = cmdUseradd(c, args);
-        if (!out) {
-          // Create skeleton files in the new home dir when `-m` was given.
-          const req = parseUseraddArgs(args);
-          if (req.username && req.createHome && !req.noCreateHome) {
-            const user = this.userMgr.getUser(req.username);
-            if (user) this.createSkeletonFiles(user.home, user.uid, user.gid);
-          }
+        if (out) return { output: out, exitCode: 1 };
+        if (homeExisted) {
+          return { output: `useradd: warning: the home directory ${home} already exists.\nuseradd: Not copying any file from skel directory into it.`, exitCode: 0 };
         }
-        return { output: out, exitCode: out ? 1 : 0 };
+        if (homeRequested) {
+          const user = this.userMgr.getUser(req.username);
+          if (user) this.createSkeletonFiles(user.home, user.uid, user.gid);
+        }
+        return { output: '', exitCode: 0 };
       }
       case 'adduser': return this.handleAdduser(args);
       case 'addgroup': return this.handleAdduser(args, true);

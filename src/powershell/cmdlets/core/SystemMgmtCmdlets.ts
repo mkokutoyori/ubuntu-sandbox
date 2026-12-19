@@ -20,6 +20,8 @@ import { LICENSE_STATUS_CODE } from '@/network/devices/windows/licensing/Licensi
 import { psValueToString } from '@/powershell/runtime/PSExpansion';
 import { SubnetMask } from '@/network/core/types';
 import { commandNotFoundMessage } from '@/powershell/commandNotFound';
+import { selectWhere, WqlInvalidQuery, WMI_INVALID_QUERY } from '@/network/devices/windows/WqlWhere';
+import { wmiServiceState, wmiStartMode, type ServiceStartType, type ServiceState } from '@/network/devices/windows/WindowsServiceManager';
 
 function requireTasks(ctx: CmdletContext): IScheduledTaskProvider {
   if (!ctx.providers.scheduledTasks) {
@@ -616,14 +618,29 @@ export class GetCimInstanceCmdlet implements ICmdlet {
   // an object pipeline (Where-Object/Select-Object/…) needs the real cmdlet,
   // not the legacy string-formatting executor.
   readonly aliases = [] as const;
-  readonly parameters = ['ClassName', 'ComputerName', 'Credential'] as const;
+  readonly parameters = ['ClassName', 'Filter', 'ComputerName', 'Credential'] as const;
 
   execute(ctx: CmdletContext): PSValue {
     const className = psValueToString(
       ctx.named['classname'] ?? ctx.positional[0] ?? '',
     ).toLowerCase();
     if (!className) { ctx.emitError('Get-CimInstance requires -ClassName'); return null; }
+    const instances = this.instancesOf(ctx, className);
+    const filter = ctx.named['filter'];
+    if (filter === undefined || filter === null) return instances;
+    const single = !Array.isArray(instances);
+    const rows = (single ? [instances] : instances) as Record<string, PSValue>[];
+    try {
+      const kept = selectWhere(rows, psValueToString(filter), [...new Set(rows.flatMap((row) => Object.keys(row)))]);
+      return (single ? kept[0] ?? null : kept) as PSValue;
+    } catch (error) {
+      if (!(error instanceof WqlInvalidQuery)) throw error;
+      ctx.emitError(WMI_INVALID_QUERY);
+      return null;
+    }
+  }
 
+  private instancesOf(ctx: CmdletContext, className: string): PSValue {
     // Win32_Process → forward to the Process provider.
     if (className === 'win32_process') {
       const procs = ctx.providers.processes;
@@ -644,9 +661,10 @@ export class GetCimInstanceCmdlet implements ICmdlet {
       return svcs.listServices().map(s => ({
         Name:        s.name,
         DisplayName: s.displayName,
-        State:       s.state,
-        Status:      s.state,
-        StartMode:   s.startType,
+        State:       wmiServiceState(s.state as ServiceState),
+        Status:      'OK',
+        StartMode:   wmiStartMode(s.startType as ServiceStartType),
+        DelayedAutoStart: s.startType === 'AutomaticDelayedStart',
         PathName:    s.binaryPath,
         StartName:   s.account,
         ProcessId:   s.processId,
