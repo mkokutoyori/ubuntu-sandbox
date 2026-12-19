@@ -170,6 +170,8 @@ const MAXIMUM_NUMWIDTH = 128;
 
 const ERROR_BLOCK_END: readonly string[] = ['', ''];
 const NO_LONGER_CONNECTED = 'Warning: You are no longer connected to ORACLE.';
+const PDBS_QUERY = 'SELECT CON_ID, NAME, OPEN_MODE, RESTRICTED FROM V$PDBS ORDER BY CON_ID';
+const RECYCLEBIN_TABLES_QUERY = "SELECT ORIGINAL_NAME, OBJECT_NAME, TYPE, DROPTIME FROM USER_RECYCLEBIN WHERE TYPE = 'TABLE' ORDER BY ORIGINAL_NAME, DROPTIME DESC, DROPSCN";
 const ORACLE_ERROR_LINE = /^ORA-\d{5}:/;
 
 function instanceReportLines(report: readonly string[]): string[] {
@@ -391,7 +393,7 @@ export class SQLPlusSession {
   private plsqlDepth: number = 0;
   private connected: boolean = false;
   private serverTerminated = false;
-  private asSysdba: boolean = false;
+  private connectionPrivilege: AdministrativeRole | null = null;
   private currentUser: string = '';
   /** Active SPOOL capture (absolute path + everything shown so far). */
   private spool: { path: string; lines: string[] } | null = null;
@@ -979,7 +981,7 @@ export class SQLPlusSession {
         this.offerPasswordChange(answer.error, username, password, asSysdba, proxyUser, newPassword);
         return output;
       }
-      this.asSysdba = asSysdba;
+      this.connectionPrivilege = asSysdba ? 'SYSDBA' : null;
       this.connected = true;
       this.applyAutotrace(AUTOTRACE_OFF);
       this.resetServerOutput();
@@ -998,13 +1000,13 @@ export class SQLPlusSession {
         result = this.db.connectAsSysdba(this.osCtx, {
           username: username || 'SYS', password, transport: this.transport,
         });
-        this.asSysdba = true;
+        this.connectionPrivilege = 'SYSDBA';
       } else if (administrativeRole !== undefined) {
         result = this.db.connectAsRole(administrativeRole, this.osCtx, { username: username || administrativeRole, password, transport: this.transport });
-        this.asSysdba = false;
+        this.connectionPrivilege = administrativeRole;
       } else {
         result = this.db.connect(username, password, this.osCtx, this.transport, proxyUser, newPassword);
-        this.asSysdba = false;
+        this.connectionPrivilege = null;
       }
       this.executor = result.executor;
       this.sid = result.sid;
@@ -1086,7 +1088,7 @@ export class SQLPlusSession {
     this.connected = false;
     this.currentUser = '';
     this.serverCurrentSchema = null;
-    this.asSysdba = false;
+    this.connectionPrivilege = null;
   }
 
   private leaveOracleNetSession(): void {
@@ -1116,11 +1118,14 @@ export class SQLPlusSession {
   private failoverReconnect(newDb: OracleDatabase): void {
     this.db = newDb;
     try {
-      const result = this.asSysdba
+      const privilege = this.connectionPrivilege;
+      const result = privilege === 'SYSDBA'
         ? this.db.connectAsSysdba(this.osCtx, {
             username: this.currentUser || 'SYS', password: this.lastPassword, transport: this.transport,
           })
-        : this.db.connect(this.currentUser, this.lastPassword, this.osCtx, this.transport);
+        : privilege !== null
+          ? this.db.connectAsRole(privilege, this.osCtx, { username: privilege, password: this.lastPassword, transport: this.transport })
+          : this.db.connect(this.currentUser, this.lastPassword, this.osCtx, this.transport);
       this.executor = result.executor;
       this.sid = result.sid;
       this.enterConnectService();
@@ -2523,16 +2528,36 @@ export class SQLPlusSession {
   }
 
   private showRecyclebin(): string[] {
-    if (!this.connected || !this.executor) return [ORACLE_ERRORS.SP2_0640, oracleError(ORACLE_ERRORS.SP2_0641, 'SHOW RECYCLEBIN')];
-    const owner = this.executor.getContext().currentSchema;
-    const dropped = this.db.catalog.getRecyclebin()
-      .filter(entry => entry.owner === owner && entry.type === 'TABLE')
-      .sort((a, b) => a.originalName.localeCompare(b.originalName) || a.droptime.getTime() - b.droptime.getTime());
-    if (dropped.length === 0) return [];
+    if (!this.connected || (!this.executor && !this.netSession)) return [ORACLE_ERRORS.SP2_0640, oracleError(ORACLE_ERRORS.SP2_0641, 'SHOW RECYCLEBIN')];
+    let dropped: ResultSet;
+    try {
+      dropped = this.executeOnServer(RECYCLEBIN_TABLES_QUERY);
+    } catch (err: unknown) {
+      return this.errorReport([err instanceof Error ? err.message : String(err)]);
+    }
+    if (dropped.rows.length === 0) return [];
     return [
       'ORIGINAL NAME    RECYCLEBIN NAME                OBJECT TYPE  DROP TIME',
       `${'-'.repeat(16)} ${'-'.repeat(30)} ${'-'.repeat(12)} ${'-'.repeat(19)}`,
-      ...dropped.map(entry => `${padToWidth(entry.originalName, 16)} ${padToWidth(entry.objectName, 30)} ${padToWidth(entry.type, 12)} ${entry.droptime.toISOString().slice(0, 19).replace('T', ':')}`),
+      ...dropped.rows.map(([original, binName, type, droptime]) => `${padToWidth(String(original ?? ''), 16)} ${padToWidth(String(binName ?? ''), 30)} ${padToWidth(String(type ?? ''), 12)} ${String(droptime ?? '')}`),
+    ];
+  }
+
+  private showPdbs(): string[] {
+    if (!this.connected || (!this.executor && !this.netSession)) return [ORACLE_ERRORS.SP2_0640, oracleError(ORACLE_ERRORS.SP2_0641, 'SHOW PDBS')];
+    if (this.connectionPrivilege === null) return [ORACLE_ERRORS.SP2_0382];
+    let pdbs: ResultSet;
+    try {
+      pdbs = this.executeOnServer(PDBS_QUERY);
+    } catch (err: unknown) {
+      return ['ERROR:', err instanceof Error ? err.message : String(err), ORACLE_ERRORS.SP2_1545];
+    }
+    if (pdbs.rows.length === 0) return [];
+    return [
+      '',
+      `${'CON_ID'.padStart(10)} ${padToWidth('CON_NAME', 30)} ${padToWidth('OPEN MODE', 10)} RESTRICTED`,
+      `${'-'.repeat(10)} ${'-'.repeat(30)} ${'-'.repeat(10)} ${'-'.repeat(10)}`,
+      ...pdbs.rows.map(([conId, name, openMode, restricted]) => `${String(conId ?? '').padStart(10)} ${padToWidth(String(name ?? ''), 30)} ${padToWidth(String(openMode ?? ''), 10)} ${String(restricted ?? '')}`.trimEnd()),
     ];
   }
 
@@ -2768,6 +2793,7 @@ export class SQLPlusSession {
       case 'PAUSE': return [this.settings.pause === null ? 'PAUSE is OFF' : `PAUSE is ON and set to "${this.settings.pause}"`];
       case 'RECSEP': return [`recsep ${this.settings.recsep}`];
       case 'RECSEPCHAR': return [`recsepchar ${hex(this.settings.recsepchar)}`];
+      case 'PDBS': return this.showPdbs();
       case 'RECYCLEBIN': return this.showRecyclebin();
       case 'RELEASE': return [`release ${SQLPLUS_RELEASE_NUMBER}`];
       case 'REPFOOTER': return titleListing('repfooter', this.reportFooter);
@@ -3490,7 +3516,7 @@ export class SQLPlusSession {
       ['_DATE', renderDateFormat(hostNowDate(), 'DD-MON-YY', 'date')],
       ['_CONNECT_IDENTIFIER', this.connectIdentifier ?? this.db.instance.config.sid],
       ['_USER', this.currentUser || 'SYS'],
-      ['_PRIVILEGE', this.asSysdba ? 'AS SYSDBA' : ''],
+      ['_PRIVILEGE', this.connectionPrivilege === null ? '' : `AS ${this.connectionPrivilege}`],
       ['_SQLPLUS_RELEASE', SQLPLUS_RELEASE_NUMBER],
       ['_EDITOR', 'vi'],
       ['_O_VERSION', banner.join('\n')],
@@ -3708,5 +3734,9 @@ export class SQLPlusSession {
 
   isSysdba(): boolean {
     return this.asSysdba;
+  }
+
+  private get asSysdba(): boolean {
+    return this.connectionPrivilege === 'SYSDBA';
   }
 }

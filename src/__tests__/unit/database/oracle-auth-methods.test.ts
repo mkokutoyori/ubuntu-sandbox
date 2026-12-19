@@ -110,8 +110,8 @@ describe('AS SYSOPER', () => {
   });
 
   it('SYSOPER session shows username PUBLIC in V$SESSION', () => {
-    const { sid, executor } = db.connectAsSysoper();
-    const rs = db.executeSql(executor, "SELECT SID, USERNAME FROM V$SESSION WHERE SID = " + sid);
+    const { sid } = db.connectAsSysoper();
+    const rs = db.executeSql(sys, "SELECT SID, USERNAME FROM V$SESSION WHERE SID = " + sid);
     const u = rs.rows?.[0]?.[1];
     expect(u).toBe('PUBLIC');
     db.disconnect(sid);
