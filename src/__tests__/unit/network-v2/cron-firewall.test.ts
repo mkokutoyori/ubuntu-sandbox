@@ -68,10 +68,9 @@ describe('CF-04 — ufw records blocked SSH in /var/log/ufw.log', () => {
     return { pc1, pc2 };
   }
 
-  it('a UFW BLOCK line lands in ufw.log after a denied connection', async () => {
+  it('a UFW BLOCK line lands in ufw.log after a connection the default policy refuses', async () => {
     const { pc1, pc2 } = buildPair();
     await pc2.executeCommand('sudo ufw enable');
-    await pc2.executeCommand('sudo ufw deny 22');
     await pc1.executeCommand('ssh alice@10.0.0.2');
     const log = await pc2.executeCommand('sudo cat /var/log/ufw.log');
     expect(log).toMatch(/\[UFW (BLOCK|REJECT)\]/);

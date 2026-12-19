@@ -12,6 +12,7 @@ import { superuserAdmittedAsOsdba } from './OracleOsAuthentication';
 import { nssAddress, resolveHostnameFor } from '../NameResolution';
 import { mountUsageRefusal, umountBadUsage } from './commands/system/MountOptions';
 import { runFindmnt, type FindmntHost, type MountRow } from './commands/system/Findmnt';
+import { runUfw } from './commands/system/Ufw';
 import { dashedUuid, randomUuidBits } from '../host/hardware/HardwareIdentity';
 import { simulatedDigest } from '@/network/dns/dnssec/Digest';
 import { asStderrResult, gnuOptionSet, refuseUnknownGnuOption } from './GnuOptionGuard';
@@ -1268,9 +1269,7 @@ export class LinuxCommandExecutor {
     // real login shell. Server profiles run as root.
     const shellUser = !isServer ? 'user' : 'root';
     const shellUid = !isServer ? 1000 : 0;
-    // A login shell is a child of sshd when one is running, else of init.
-    const sshd = this.processMgr.list({ comm: 'sshd' })[0];
-    const shellPpid = sshd?.pid ?? 1;
+    const shellPpid = 1;
     const shell = this.processMgr.spawn({
       command: '-bash',
       comm: 'bash',
@@ -5040,6 +5039,17 @@ export class LinuxCommandExecutor {
     return this.currentBashPid();
   }
 
+  isUnderSsh(): boolean {
+    const visited = new Set<number>();
+    let process = this.processMgr.get(this.currentBashPid());
+    while (process !== undefined && process.ppid > 1 && !visited.has(process.pid)) {
+      visited.add(process.pid);
+      process = this.processMgr.get(process.ppid);
+      if (process?.comm === 'sshd') return true;
+    }
+    return false;
+  }
+
   withProcessIdentity<T>(pid: number, fn: () => T): T {
     this.bashPids.push(pid);
     try {
@@ -7168,18 +7178,7 @@ export class LinuxCommandExecutor {
           )));
       }
 
-      // iptables-save — dump all rules in iptables-save format
-      case 'ufw': {
-        const out = this.firewall.execute(args);
-        // PRD-Iptables-UFW.md Phase 5 (objectif A.1): `ufw enable`/`disable`
-        // drive `systemctl status ufw` too, so it reflects real firewall
-        // state in both directions.
-        if (!out.startsWith('ERROR')) {
-          if (args[0] === 'enable') this.serviceMgr.start('ufw');
-          else if (args[0] === 'disable') this.serviceMgr.stop('ufw');
-        }
-        return { output: out, exitCode: out.startsWith('ERROR') ? 1 : 0 };
-      }
+      case 'ufw': return runUfw(this, args, stdin);
 
       case 'iptables-save': return this.runIptablesSave(this.iptables, args);
 
@@ -7187,7 +7186,7 @@ export class LinuxCommandExecutor {
       case 'iptables-restore': {
         const input = stdin ?? '';
         if (!input) return { output: 'iptables-restore: unable to read from stdin', exitCode: 1 };
-        const result = this.iptables.executeRestore(input);
+        const result = this.iptables.executeRestore(input, args.includes('-n') || args.includes('--noflush'));
         return { output: result.output, exitCode: result.exitCode };
       }
 
@@ -7198,7 +7197,7 @@ export class LinuxCommandExecutor {
       case 'ip6tables-restore': {
         const input = stdin ?? '';
         if (!input) return { output: 'ip6tables-restore: unable to read from stdin', exitCode: 1 };
-        const result = this.ip6tables.executeRestore(input);
+        const result = this.ip6tables.executeRestore(input, args.includes('-n') || args.includes('--noflush'));
         return { output: result.output, exitCode: result.exitCode };
       }
 

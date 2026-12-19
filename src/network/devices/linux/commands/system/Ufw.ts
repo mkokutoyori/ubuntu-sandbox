@@ -1,6 +1,7 @@
 import type { LinuxCommand, LinuxCommandOption } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { Deny } from '../../iam/policy/CommandPrivilegePolicy';
+import type { LinuxFirewallManager } from '../../LinuxFirewallManager';
 
 const UFW_OPTIONS: readonly LinuxCommandOption[] = [
   { flag: 'enable', dest: 'enable', description: 'Enable the firewall and load rules at boot' },
@@ -23,15 +24,22 @@ const UFW_OPTIONS: readonly LinuxCommandOption[] = [
   { flag: 'version', dest: 'version', description: 'Display version' },
 ];
 
-function run(ctx: LinuxCommandContext, args: string[]): { output: string; exitCode: number } {
-  const out = ctx.executor.firewall.execute(args);
-  // PRD-Iptables-UFW.md Phase 5 (objectif A.1): `ufw enable`/`disable`
-  // drive `systemctl status ufw` too, so it reflects real firewall state.
-  if (!out.startsWith('ERROR')) {
-    if (args[0] === 'enable') ctx.executor.serviceMgr.start('ufw');
-    else if (args[0] === 'disable') ctx.executor.serviceMgr.stop('ufw');
-  }
-  return { output: out, exitCode: out.startsWith('ERROR') ? 1 : 0 };
+export interface UfwHost {
+  readonly firewall: LinuxFirewallManager;
+  readonly serviceMgr: { start(name: string): unknown; stop(name: string): unknown };
+  isUnderSsh(): boolean;
+}
+
+export function runUfw(host: UfwHost, args: string[], stdin?: string): { output: string; exitCode: number } {
+  const result = host.firewall.executeWithStatus(args, { stdin, underSsh: host.isUnderSsh() });
+  const sub = args.find((word) => !/^(--force|-f)$/i.test(word))?.toLowerCase();
+  if (sub === 'enable' && host.firewall.isEnabled()) host.serviceMgr.start('ufw');
+  else if (sub === 'disable' && !host.firewall.isEnabled()) host.serviceMgr.stop('ufw');
+  return result;
+}
+
+function run(ctx: LinuxCommandContext, args: string[], stdin?: string): { output: string; exitCode: number } {
+  return runUfw(ctx.executor, args, stdin);
 }
 
 export const ufwCommand: LinuxCommand = {
@@ -41,6 +49,7 @@ export const ufwCommand: LinuxCommand = {
   usage: 'ufw COMMAND',
   options: UFW_OPTIONS,
   privilege: { deny: Deny.withMessage('ERROR: You need to be root to run this script') },
-  run: (ctx, args) => run(ctx, args).output,
-  runWithStatus: (ctx, args) => Promise.resolve(run(ctx, args)),
+  readsStdin: true,
+  run: (ctx, args, stdin) => run(ctx, args, stdin).output,
+  runWithStatus: (ctx, args, stdin) => Promise.resolve(run(ctx, args, stdin)),
 };

@@ -5,6 +5,8 @@ import type {
   TelnetSessionHandle,
   TelnetVtyShell,
 } from './ITelnetServerContext';
+import type { CommandInteractionPlan } from '@/shell/interaction/CommandInteraction';
+import { VtyInteraction } from '@/shell/interaction/VtyInteraction';
 
 export const LOGIN_MAX_TRIES = 3;
 
@@ -21,6 +23,7 @@ export interface LinuxTelnetHost {
   account(user: string): LinuxTelnetAccount | null;
   authenticate(user: string, password: string, fromIp: string): boolean;
   runLine(user: string, line: string): Promise<string>;
+  planFor(user: string, line: string): CommandInteractionPlan | null;
   openSession(user: string, fromIp: string, peerPort: number): TelnetSessionHandle | null;
   closeSession(id: string, reason: string): void;
   recordLogin(user: string, fromIp: string, tty: string, uid: number): void;
@@ -87,15 +90,23 @@ export class LinuxTelnetServerContext implements ITelnetServerContext {
     const host = this.host;
     let ended = false;
     const cwd = account.home;
+    const dialogue = new VtyInteraction({
+      shell: { interactionPlanFor: (line: string) => host.planFor(username, line) },
+      device: host,
+      run: (line: string) => host.runLine(username, line),
+      settle: (output: string) => output,
+    });
     return {
       execute: async (rawInput: string): Promise<string> => {
         const line = rawInput.trim();
         if (line === 'exit' || line === 'logout') { ended = true; return 'logout'; }
         if (line.length === 0) return '';
-        return host.runLine(username, line);
+        return dialogue.execute(line);
       },
       getPrompt: () => `${username}@${host.hostname()}:${cwd === account.home ? '~' : cwd}$ `,
       lastEndedSession: () => ended,
+      lastPendingInput: () => dialogue.lastPendingInput(),
+      handleInput: (value: string) => dialogue.handleInput(value),
     };
   }
 

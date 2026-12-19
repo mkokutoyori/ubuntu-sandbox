@@ -173,6 +173,37 @@ en-tete MAC, `LEN TOS PREC TTL ID`, `DF/MF/CE`, `FRAG`, champs TCP, UDP, ICMP
   attacher l'identite du processus emetteur au datagramme sortant.
 
 
+### [ufw] ce que ufw 0.36.1 fait encore et que le simulateur ne fait pas
+
+Mesure en portant ufw pour le chapitre 17 du livre de securite Linux. Les
+chaines de `ufw-init` (IPv4 `ufw-`, IPv6 `ufw6-`), `before.rules` et
+`before6.rules` verbatim, la journalisation de `_get_logging_rules` routee par
+`20-ufw.conf`, les questions de `delete`, `reset` et `enable` sous ssh et la
+remise en place de `reset` suivent l'amont. Restent :
+
+- `/etc/ufw/user.rules` et `user6.rules` sont ecrits dans un format propre au
+  simulateur, pas celui de `backend_iptables._write_rules` (lignes
+  `### tuple ###`, chaines `-logging-`, sections `### RULES ###`,
+  `### END RULES ###`, `### LOGGING ###`, `### END LOGGING ###`,
+  `### RATE LIMITING ###`) ; le simulateur relit son propre format.
+- les profils d'application de `/etc/ufw/applications.d` sont poses a
+  l'installation de ufw, alors que chaque paquet depose le sien (OpenSSH par
+  `openssh-server`, Nginx par `nginx-common`).
+- `ufw --dry-run` n'est pas reconnu.
+- `iptables-restore` applique le lot ligne par ligne : une ligne en echec
+  laisse en place celles qui la precedent, la ou `xtables-restore` (1.8.7)
+  n'engage rien avant `COMMIT`.
+
+### [linux] le terminal par defaut est a la fois une console et un pseudo-terminal
+
+Mesure en portant `under_ssh` de ufw. `who` et `last` montrent une connexion
+console sur `tty1`, mais `tty` repond `/dev/pts/0`, et le shell n'a pas de
+processus `login` pour parent : il est rattache a `systemd` (pid 1). Il etait
+rattache au maitre `sshd`, ce qui faisait croire a tout programme qui remonte
+ses parents (ufw `under_ssh`) que la console etait une session ssh. Une vraie
+console Ubuntu est `systemd -> login -> -bash` sur `tty1`. Le corriger change
+le terminal de chaque test qui lit `ps`, `/proc/<pid>/stat` ou `tty`.
+
 ### [dns] le stub de systemd-resolved : ce que la version 255 reelle fait encore en plus
 Le stub relaie tous les types, tient le cache dans le `DnsCache` partage, passe le serveur suivant quand le courant se tait et s'y tient (`Current DNS Server`), recopie les sections authority et
 additional que l'amont lui envoie (TTL intacts a la premiere reponse), sert la reponse suivante avec un seul TTL pour tous ses enregistrements (le plus petit de l'ensemble retenu), et est rejoue contre un

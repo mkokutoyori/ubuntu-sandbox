@@ -52,6 +52,7 @@ import {
   type AuthorizedKey, type AuthorizedKeyOptions, type KeySource,
 } from '../SshPureUtils';
 import { parseDialAddress, socketStream } from '@/network/tcp/dial';
+import { VtyInteraction } from '@/shell/interaction/VtyInteraction';
 import { isDialFailure } from '@/network/tcp/types';
 import { PortNumber } from '@/network/core/ports/PortNumber';
 import { Fail2banAgent } from '../security/Fail2banAgent';
@@ -628,10 +629,16 @@ export class LinuxSshServerContext implements ISshServerContext {
         primaryKind: 'bash',
       });
       const nestedSsh = new NestedSshLogin();
-      let challengeOwner: 'login' | 'stack' | null = null;
+      let challengeOwner: 'login' | 'stack' | 'plan' | null = null;
+      const dialogue = new VtyInteraction({
+        shell: { interactionPlanFor: (line: string) => device.interactionPlanInSession(line, session) },
+        device,
+        run: (line: string) => device.executeCommandInSession(line, session, { color: true }),
+        settle: (output: string) => output,
+      });
       const stepResult = (
         output: readonly string[], exitCode: number, pendingInput: SubShellStackStep['pendingInput'],
-        owner: 'login' | 'stack',
+        owner: 'login' | 'stack' | 'plan',
       ) => {
         challengeOwner = pendingInput === undefined ? null : owner;
         return { stdout: joinLines(output), stderr: '', exitCode, ...(pendingInput ? { pendingInput } : {}) };
@@ -646,6 +653,10 @@ export class LinuxSshServerContext implements ISshServerContext {
         loginShellKind: 'bash',
         takeSessionHold: () => device.takeSessionHold(),
         provideInput: async (value: string) => {
+          if (challengeOwner === 'plan') {
+            const output = await dialogue.handleInput(value);
+            return stepResult(output === '' ? [] : [output], session.lastExitCode, dialogue.lastPendingInput() ?? undefined, 'plan');
+          }
           if (challengeOwner === 'stack' && subShells.active) {
             const routed = await subShells.answer(value);
             return stepResult(routed.output, routed.exitCode, routed.pendingInput, 'stack');
@@ -673,6 +684,10 @@ export class LinuxSshServerContext implements ISshServerContext {
               sourceDevice: device as unknown as Equipment,
             });
             if (ssh) return loginResult(ssh);
+            if (!ptyRc.trim() && device.interactionPlanInSession(line, session) !== null) {
+              const output = await dialogue.execute(line);
+              return stepResult(output === '' ? [] : [output], session.lastExitCode, dialogue.lastPendingInput() ?? undefined, 'plan');
+            }
           }
           const toRun = ptyRc.trim() ? `${ptyRc}\n${line}` : line;
           const stdout = await device.executeCommandInSession(toRun, session, { color: interactive, stdin });

@@ -72,6 +72,6 @@ describe('protocole sans port', () => {
 
   it('show added garde le protocole', async () => {
     await srv.executeCommand('ufw deny proto udp from any to 10.0.0.5');
-    expect(await srv.executeCommand('ufw show added')).toContain('ufw deny from any to 10.0.0.5 proto udp');
+    expect(await srv.executeCommand('ufw show added')).toContain('ufw deny to 10.0.0.5 proto udp');
   });
 });
