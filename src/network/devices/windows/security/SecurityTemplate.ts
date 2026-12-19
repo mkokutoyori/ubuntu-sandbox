@@ -44,6 +44,40 @@ export function renderSystemAccess(policy: Readonly<WindowsAccountsPolicyState>,
   ];
 }
 
+export interface PrincipalNaming {
+  localAccountNameOf(sid: string): string | undefined;
+  resolveAccountSid(name: string): string | undefined;
+}
+
+const bySid = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+export function renderPrivilegeRights(entries: ReadonlyArray<readonly [string, readonly string[]]>, naming: PrincipalNaming): string[] {
+  return [
+    '[Privilege Rights]',
+    ...entries.map(([right, holders]) => `${right} = ${[...holders].sort(bySid).map((sid) => naming.localAccountNameOf(sid) ?? `*${sid}`).join(',')}`),
+  ];
+}
+
+export interface PrivilegeRightsChange {
+  readonly right: string;
+  readonly holders: readonly string[];
+}
+
+export function privilegeRightsChanges(template: SecurityTemplate, naming: PrincipalNaming, canonical: (name: string) => string | undefined): PrivilegeRightsChange[] {
+  const section = template.get('privilege rights');
+  if (section === undefined) return [];
+  const changes: PrivilegeRightsChange[] = [];
+  for (const [key, value] of section) {
+    const right = canonical(key);
+    if (right === undefined) continue;
+    const holders = value.split(',').map((entry) => entry.trim().replace(/^"(.*)"$/, '$1')).filter((entry) => entry !== '')
+      .map((entry) => (entry.startsWith('*') ? entry.slice(1).toUpperCase() : naming.resolveAccountSid(entry)))
+      .filter((sid): sid is string => sid !== undefined);
+    changes.push({ right, holders });
+  }
+  return changes;
+}
+
 export function renderTemplate(sections: readonly string[][]): string {
   return [
     '[Unicode]',

@@ -61,7 +61,7 @@ describe('les vues PowerShell agissent sur la machine, elles ne sont pas des stu
 
   it('Clear-DnsClientCache flushes the cache ipconfig /displaydns reads', async () => {
     const pc = new WindowsPC('windows-pc', 'PC1', 0, 0);
-    await pc.executeCommand('echo 10.9.9.9 cached.local >> C:\\Windows\\System32\\drivers\\etc\\hosts');
+    pc.addHostsEntry('10.9.9.9', 'cached.local');
     await pc.executeCommand('ping -n 1 cached.local');
     await makePs(pc).execute('Clear-DnsClientCache');
     const out = await pc.executeCommand('ipconfig /displaydns');

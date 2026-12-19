@@ -7,6 +7,9 @@ export { administrator, ios, linux, powershell } from '@/labs/syslogZeroToHero/s
 export const server = (id: string, input: string, expects: readonly RegExp[], extra: StepExtra = {}): TutorialStep =>
   administrator(id, 'SRV-ARPEGE', input, expects, extra);
 
+export const serverAs = (id: string, user: string, input: string, expects: readonly RegExp[], extra: StepExtra = {}): TutorialStep =>
+  ({ id, device: 'SRV-ARPEGE', user, kind: 'powershell', input, expects, ...extra });
+
 export const attacker = (id: string, input: string, expects: readonly RegExp[], extra: StepExtra = {}): TutorialStep =>
   linux(id, 'PC-PIRATE', input, expects, extra);
 

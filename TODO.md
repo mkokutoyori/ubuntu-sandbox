@@ -6589,9 +6589,47 @@ tables de hachage, où Windows imprime `AccessToString` (une règle par ligne) e
 `Get-NetFirewallRule -DisplayGroup …` est refusé et le magasin ne porte que six règles ;
 `Get-Member` annonce `System.Collections.Hashtable` pour un compte local ;
 `Get-HotFix`, `Get-MpComputerStatus`, `Get-WindowsOptionalFeature`
-n'existent pas ; la clé `WinStations\RDP-Tcp\UserAuthentication` (NLA) est absente ;
-`secedit` n'exporte pas `[Privilege Rights]`. Raison du report : chacune est fermée dans
+n'existent pas ; la clé `WinStations\RDP-Tcp\UserAuthentication` (NLA) est absente.
+Raison du report : chacune est fermée dans
 le chapitre du livre qui en a besoin (NTFS, pare-feu, accès distant, mises à jour).
+
+### [windows] droits utilisateur, jeton et UAC : ce qui n'est pas encore évalué
+Constat (livre, chapitre 9) : l'attribution des droits (`UserRightsAssignment`), le jeton que
+`whoami` imprime et le filtrage de l'UAC sont réels, mais seuls les droits d'ouverture de session
+RÉSEAU (types 3 et 8) décident : `SeNetworkLogonRight` / `SeDenyNetworkLogonRight` à l'ouverture
+d'une session SMB (`WindowsUserManager.checkCredentials`). Restent :
+(1) `SeInteractiveLogonRight`, `SeRemoteInteractiveLogonRight`, `SeBatchLogonRight`,
+`SeServiceLogonRight` et leurs refus sont stockés, exportés et configurés par `secedit`, mais rien
+ne les lit : ni la session console (`setCurrentUser`), ni `runas`, ni une tâche planifiée, ni un
+service, ni le Bureau à distance (type 10, livre partie 3). L'authentification SSH
+(`remoteCredentials.ts`) vérifie le mot de passe comme une session de type 2 alors que le 4624
+qu'elle écrit dit 8 ou 3 : le refus réseau ne s'y applique donc pas.
+(2) Le jeton filtré décide l'accès SMB mais pas l'accès local : la garde du système de fichiers
+(`WindowsFsAccess.principalOf`) lit l'appartenance à Administrators, si bien que `adm-tech`,
+dont `whoami` montre le jeton `Medium` et `Administrators` en refus seulement, écrit dans
+`C:\Windows` et crée un compte (`New-LocalUser`) depuis une console PowerShell non élevée.
+Raison du report : les sessions SSH (OpenSSH pour Windows donne son jeton complet à un
+administrateur) et WinRM exécutent leurs commandes par `setCurrentUser` sans dire quel jeton
+elles portent ; filtrer localement par compte les restreindrait à tort. À fermer avec la partie 3
+du livre, où chaque session portera son jeton.
+(3) Les privilèges sont listés, pas exigés : `SeBackupPrivilege` ne contourne pas NTFS,
+`SeSystemtimePrivilege` et `SeTimeZonePrivilege` ne sont pas demandés par `Set-Date` et
+`Set-TimeZone`, `SeTakeOwnershipPrivilege` par `takeown`.
+(4) `Get-LocalGroupMember Users` ne liste ni `NT AUTHORITY\Authenticated Users` ni
+`NT AUTHORITY\INTERACTIVE`, membres de `Users` sur un Windows réel ; le jeton les rattache à
+`BUILTIN\Users` sans que le magasin des groupes le sache.
+(5) Le 4625 d'un refus de session SMB a pour sujet `S-1-5-18` / `SRV-ARPEGE$` / `0x3E7`, là où une
+ouverture réseau en échec porte le SID nul (`S-1-0-0`, `-`, `-`, `0x0`).
+(6) `New-ItemProperty` imprime une table de la seule valeur créée, où PowerShell imprime la liste
+de la propriété suivie de `PSPath`, `PSParentPath`, `PSChildName`, `PSDrive` et `PSProvider`.
+(7) Le jeton d'une session de domaine porte un SID d'utilisateur fictif (`S-1-5-21-0-0-0-0`) :
+la session de domaine ne garde pas le SID que le KDC a rendu.
+(8) `ssh-keygen` sous Windows écrit et lit le disque sans la garde NTFS (`WindowsPC.keygenHost`
+appelle `this.fs` directement) : l'utilisateur standard `User` d'un `windows-pc` crée `C:\cle` à la
+racine, où `Set-Content` et `copy` lui sont refusés, et relit la clé privée d'hôte de
+`C:\ProgramData\ssh`. Brancher la garde fait tomber 20 cas dans 12 fichiers de tests SSH qui
+génèrent leurs clés à la racine de `C:\` en tant que `User` ; ils sont à déplacer sous le profil
+avec la partie 3 du livre (SSH sous Windows), qui fermera l'écart.
 
 ### [windows] `Select-Object *` garde la vue par défaut d'un objet reconnu à sa forme
 Constat : `Get-SmbSession | Select-Object *` imprime la table à quatre colonnes de

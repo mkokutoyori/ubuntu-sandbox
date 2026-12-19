@@ -19,7 +19,7 @@ import { parseAttributeNames, isDefaultVisible } from '@/network/devices/windows
 import { joinPath } from '@/network/devices/windows/WinPathSpec';
 import { parentPathOf } from '@/network/devices/windows/windowsPath';
 import { namedRecord } from '@/powershell/runtime/PSPathInfo';
-import { copyOntoItself, directoryExists, driveNotFound, pathNotFound, type ProviderFailure } from './ProviderFailures';
+import { copyOntoItself, directoryExists, driveNotFound, pathNotFound, unauthorizedAccess, type ProviderFailure } from './ProviderFailures';
 import {
   CLEAR_CONTENT_REFUSAL, COPY_ACROSS_PROVIDERS, copyNamespaceItem, listNamespace, namespaceExists, namespaceTarget, newNamespaceItem,
   readNamespaceContent, removeNamespaceItems, renameNamespaceItem, resolveNamespacePaths, seekRefusal, setNamespaceItem, writeNamespaceContent,
@@ -30,6 +30,7 @@ import {
   certificateProviderPath, isCertificatePath, listCertificatePath, parseCertificatePath, type CertificateListing,
 } from '@/network/devices/windows/PSCertificatePaths';
 import type { DirEntry } from '@/powershell/providers/PSProviders';
+import { directoryNotFoundMessage, UnauthorizedAccessError, unauthorizedAccessMessage } from '@/powershell/runtime/semantics/DotNetIoMessages';
 
 function isRegistryPath(path: string): boolean {
   return /^(HKLM|HKCU|HKCR|HKU|HKCC):/i.test(path) || /^HKEY_/i.test(path);
@@ -160,12 +161,22 @@ function contentPaths(ctx: CmdletContext, fs: FileSystem, typed: string, allowNo
   return kept;
 }
 
-function perContentPath(ctx: CmdletContext, allowNonexistent: boolean, body: (path: string) => PSValue): PSValue {
+function perContentPath(ctx: CmdletContext, allowNonexistent: boolean, deniedId: string, body: (path: string) => PSValue): PSValue {
   return perPath(ctx, located => {
     const fs = ctx.providers.filesystem;
     if (!fs || located === '' || namespaceTarget(located) !== null || isRegistryPath(located)) return body(located);
-    return contentPaths(ctx, fs, located, allowNonexistent).flatMap(path => listOf(body(path)));
+    return contentPaths(ctx, fs, located, allowNonexistent).flatMap(path => listOf(unlessDenied(ctx, deniedId, () => body(path))));
   });
+}
+
+function unlessDenied(ctx: CmdletContext, deniedId: string, act: () => PSValue): PSValue {
+  try {
+    return act();
+  } catch (error) {
+    if (!(error instanceof UnauthorizedAccessError)) throw error;
+    ctx.emitFailure(unauthorizedAccess(error.path, deniedId));
+    return null;
+  }
 }
 
 function resolvedPaths(ctx: CmdletContext, typed: string, literal: boolean): string[] {
@@ -407,7 +418,7 @@ export class GetChildItemCmdlet implements ICmdlet {
         ctx.emitFailure(pathNotFound(root));
         continue;
       }
-      const listed = root !== '.' && !fs.isDirectory(root) ? [itemObject(fs, root)] : this.collect(fs, root, recurse, depth, 0, wanted);
+      const listed = root !== '.' && !fs.isDirectory(root) ? [itemObject(fs, root)] : this.collect(ctx, fs, root, recurse, depth, 0, wanted);
       for (const item of listed) startedFrom.set(item, root);
       items.push(...listed);
     }
@@ -457,15 +468,19 @@ export class GetChildItemCmdlet implements ICmdlet {
   }
 
   private collect(
-    fs: NonNullable<CmdletContext['providers']['filesystem']>,
+    ctx: CmdletContext, fs: NonNullable<CmdletContext['providers']['filesystem']>,
     dir: string, recurse: boolean, depth: number | undefined, level: number,
     wanted: (attrs: ReadonlySet<string>) => boolean,
   ): PSValue[] {
+    if (fs.readDenied?.(dir) === true) {
+      ctx.emitFailure(unauthorizedAccess(dir, 'DirUnauthorizedAccessError'));
+      return [];
+    }
     const entries = fs.listDir(dir).filter(e => wanted(e.attributes ?? new Set<string>()));
     const out: PSValue[] = entries.map(e => entryObject(dir, e));
     if (recurse && (depth === undefined || level < depth)) {
       for (const e of entries) {
-        if (e.isDirectory) out.push(...this.collect(fs, joinPath(dir, e.name), recurse, depth, level + 1, wanted));
+        if (e.isDirectory) out.push(...this.collect(ctx, fs, joinPath(dir, e.name), recurse, depth, level + 1, wanted));
       }
     }
     return out;
@@ -606,7 +621,10 @@ export class GetContentCmdlet implements ICmdlet {
     let text = '';
     for (const target of targets) {
       try { text += fs.readFile(target); }
-      catch { missingPath(ctx, fs, target); }
+      catch (error) {
+        if (error instanceof UnauthorizedAccessError) ctx.emitFailure(unauthorizedAccess(error.path, 'GetContentReaderUnauthorizedAccessError'));
+        else missingPath(ctx, fs, target);
+      }
     }
 
     if (ctx.named['asbytestream'] === true) {
@@ -653,7 +671,7 @@ export class SetContentCmdlet implements ICmdlet {
   readonly aliases = ['sc'] as const;
 
   execute(ctx: CmdletContext): PSValue {
-    return perContentPath(ctx, true, path => this.write(ctx, path));
+    return perContentPath(ctx, true, 'GetContentWriterUnauthorizedAccessError', path => this.write(ctx, path));
   }
 
   private write(ctx: CmdletContext, path: string): PSValue {
@@ -688,7 +706,7 @@ export class ClearContentCmdlet implements ICmdlet {
   readonly aliases = ['clc'] as const;
 
   execute(ctx: CmdletContext): PSValue {
-    return perContentPath(ctx, false, path => this.clear(ctx, path));
+    return perContentPath(ctx, false, 'ClearContentUnauthorizedAccessError', path => this.clear(ctx, path));
   }
 
   private clear(ctx: CmdletContext, path: string): PSValue {
@@ -717,7 +735,7 @@ export class AddContentCmdlet implements ICmdlet {
   readonly aliases = ['ac'] as const;
 
   execute(ctx: CmdletContext): PSValue {
-    return perContentPath(ctx, true, path => this.append(ctx, path));
+    return perContentPath(ctx, true, 'GetContentWriterUnauthorizedAccessError', path => this.append(ctx, path));
   }
 
   private append(ctx: CmdletContext, path: string): PSValue {
@@ -781,7 +799,7 @@ function argumentNameSuffix(parameter: string): string {
 
 const IO_FAILURE = { exceptionType: 'System.IO.IOException', category: 'WriteError', errorId: 'NewItemIOError' } as const;
 
-const ioFailure = (error: unknown, target: string): ProviderFailure => ({
+const ioFailure = (error: unknown, target: string, deniedId = 'NewItemUnauthorizedAccessError'): ProviderFailure => (error instanceof UnauthorizedAccessError ? unauthorizedAccess(error.path, deniedId) : {
   ...IO_FAILURE, message: error instanceof Error ? error.message : String(error), target,
 });
 
@@ -857,7 +875,7 @@ function createItem(ctx: CmdletContext, path: string, typedType: string): PSValu
     try {
       fs.createDir(absolute);
     } catch (error) {
-      return providerFailure(ctx, 'New-Item', ioFailure(error, absolute));
+      return providerFailure(ctx, 'New-Item', ioFailure(error, absolute, 'CreateDirectoryUnauthorizedAccessError'));
     }
     return itemObject(fs, absolute);
   }
@@ -1119,7 +1137,7 @@ class Copier {
     try {
       this.fs.createDir(path);
     } catch (error) {
-      this.ctx.emitFailure(ioFailure(error, path));
+      this.ctx.emitFailure(ioFailure(error, path, 'CopyDirectoryInfoItemUnauthorizedAccessError'));
       return;
     }
     this.emit(path);
@@ -1139,14 +1157,14 @@ class Copier {
     }
     if (patternList(this.ctx.named['exclude']).some(pattern => wildcardMatches(pattern, name))) return;
     if (!this.ctx.shouldProcess(`Item: ${source} Destination: ${target}`, 'Copy File')) return;
-    const denied = `Access to the path '${target}' is denied.`;
+    const denied = unauthorizedAccessMessage(target);
     if (this.fs.exists(target) && (this.fs.isDirectory(target) || (!this.force && this.blocksOverwrite(target)))) {
       this.ctx.emitFailure(copyFileFailure(source, denied, 'System.UnauthorizedAccessException', true));
       return;
     }
     const parent = parentPathOf(target);
     if (parent !== '' && !this.isContainer(parent)) {
-      this.ctx.emitFailure(copyFileFailure(source, `Could not find a part of the path '${target}'.`, 'System.IO.DirectoryNotFoundException', false));
+      this.ctx.emitFailure(copyFileFailure(source, directoryNotFoundMessage(target), 'System.IO.DirectoryNotFoundException', false));
       return;
     }
     if (this.force && this.blocksOverwrite(target)) this.fs.clearAttributes?.(target, ['readonly', 'hidden']);
@@ -1517,9 +1535,11 @@ export class OutFileCmdlet implements ICmdlet {
       : psValueToString(input);
     const fs = ctx.providers.filesystem;
     if (!fs || !filePath) return null;
-    if (append) fs.appendFile(filePath, content);
-    else        fs.writeFile(filePath,  content);
-    return null;
+    return unlessDenied(ctx, 'GetContentWriterUnauthorizedAccessError', () => {
+      if (append) fs.appendFile(filePath, content);
+      else fs.writeFile(filePath, content);
+      return null;
+    });
   }
 }
 

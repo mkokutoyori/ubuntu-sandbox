@@ -15,6 +15,7 @@
     "rendu/05-utilisateurs-et-groupes.md",
     "rendu/06-les-mots-de-passe.md",
     "rendu/07-les-droits-ntfs.md",
-    "rendu/08-les-partages-smb.md"
+    "rendu/08-les-partages-smb.md",
+    "rendu/09-les-privileges-et-l-uac.md"
   ]
 }

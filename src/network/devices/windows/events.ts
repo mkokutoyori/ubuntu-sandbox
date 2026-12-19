@@ -115,7 +115,7 @@ export interface WindowsLogonDetails {
 
 export type WindowsLogonFailureCause =
   | 'unknown-user' | 'bad-password' | 'disabled' | 'expired' | 'locked'
-  | 'logon-hours' | 'workstation' | 'password-expired';
+  | 'logon-hours' | 'workstation' | 'password-expired' | 'logon-type';
 
 export interface WindowsLogonEventPayload extends WindowsDeviceRef {
   account: string;

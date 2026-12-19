@@ -135,6 +135,8 @@ import { commandNotFoundMessage } from '@/powershell/commandNotFound';
 import { expandHomePath } from './homePath';
 import { probeTlsPeer } from '@/network/tls/tlsPeerProbe';
 import { WINRM_HTTPS_PORT } from '@/network/devices/windows/WindowsWinRmConfig';
+import { WIN32_MESSAGES } from '@/network/devices/windows/Win32Messages';
+import { directoryNotFoundMessage, fileNotFoundMessage, UnauthorizedAccessError } from '@/powershell/runtime/semantics/DotNetIoMessages';
 
 function defaultNamingContextOf(client: LdapClient): string | null {
   const dse = client.search('', 'base', { kind: 'present', attr: 'objectClass' }, ['defaultNamingContext']);
@@ -163,29 +165,25 @@ function userInfoOf(u: AdUser): AdUserInfo {
 
 // ── Filesystem adapter ────────────────────────────────────────────────────
 
-/**
- * `WindowsFileSystem` rend les mots de Win32, ceux que `cd`, `copy` et
- * `type` affichent. PowerShell, lui, remonte l'exception .NET du
- * fournisseur, et ce sont deux libelles differents pour un meme fait :
- * `DirectoryNotFoundException` dit « Could not find a part of the path
- * '<chemin>'. » et `FileNotFoundException` « Could not find file
- * '<chemin>'. ». La traduction se fait ICI, a la frontiere entre les
- * deux mondes, plutot que dans chaque applet.
- */
+const DOTNET_IO_MESSAGES: ReadonlyArray<readonly [string | undefined, (path: string) => string]> = [
+  [WIN32_MESSAGES.get(3), directoryNotFoundMessage],
+  [WIN32_MESSAGES.get(2), fileNotFoundMessage],
+];
+
 function dotNetIoMessage(absPath: string, win32Error: string | undefined): string {
-  if (win32Error === 'The system cannot find the path specified.') {
-    return `Could not find a part of the path '${absPath}'.`;
-  }
-  if (win32Error === 'The system cannot find the file specified.') {
-    return `Could not find file '${absPath}'.`;
-  }
-  return win32Error ?? `Could not find a part of the path '${absPath}'.`;
+  if (win32Error === undefined) return directoryNotFoundMessage(absPath);
+  const translated = DOTNET_IO_MESSAGES.find(([win32]) => win32 === win32Error);
+  return translated === undefined ? win32Error : translated[1](absPath);
+}
+
+function dotNetIoError(absPath: string, win32Error: string | undefined): Error {
+  return win32Error === WIN32_MESSAGES.get(5) ? new UnauthorizedAccessError(absPath) : new Error(dotNetIoMessage(absPath, win32Error));
 }
 
 class WindowsFileSystemAdapter implements IFileSystemProvider {
   constructor(private readonly pc: WindowsPC) {}
 
-  private fs() { return this.pc.getFileSystem(); }
+  private fs() { return this.pc.currentFileSystem(); }
 
   exists(path: string): boolean {
     return this.fs().exists(this.abs(path));
@@ -193,7 +191,7 @@ class WindowsFileSystemAdapter implements IFileSystemProvider {
   readFile(path: string): string {
     const abs = this.abs(path);
     const r = this.fs().readFile(abs);
-    if (!r.ok) throw new Error(dotNetIoMessage(abs, r.error));
+    if (!r.ok) throw dotNetIoError(abs, r.error);
     this.pc.auditObjectAccess?.(abs, 'ReadData', '%%4416');
     return r.content ?? '';
   }
@@ -204,7 +202,7 @@ class WindowsFileSystemAdapter implements IFileSystemProvider {
   writeFile(path: string, content: string): void {
     const abs = this.abs(path);
     const r = this.fs().createFile(abs, content);
-    if (!r.ok) throw new Error(dotNetIoMessage(abs, r.error));
+    if (!r.ok) throw dotNetIoError(abs, r.error);
   }
   appendFile(path: string, content: string): void {
     const abs = this.abs(path);
@@ -213,7 +211,7 @@ class WindowsFileSystemAdapter implements IFileSystemProvider {
       return;
     }
     const r = this.fs().appendFile(abs, content);
-    if (!r.ok) throw new Error(dotNetIoMessage(abs, r.error));
+    if (!r.ok) throw dotNetIoError(abs, r.error);
   }
   listDir(path: string): DirEntry[] {
     const entries = this.fs().listDirectory(this.abs(path));
@@ -233,7 +231,7 @@ class WindowsFileSystemAdapter implements IFileSystemProvider {
   createDir(path: string): void {
     const abs = this.abs(path);
     const made = this.fs().makeDirectories(abs);
-    if (!made.ok) throw new Error(dotNetIoMessage(abs, made.error));
+    if (!made.ok) throw dotNetIoError(abs, made.error);
   }
   remove(path: string, recurse: boolean): void {
     const abs = this.abs(path);
@@ -241,22 +239,29 @@ class WindowsFileSystemAdapter implements IFileSystemProvider {
       const r = recurse
         ? this.fs().rmdirRecursive(abs)
         : this.fs().rmdir(abs);
-      if (!r.ok) throw new Error(r.error ?? `Cannot remove ${path}`);
+      if (!r.ok) throw r.error === undefined ? new Error(`Cannot remove ${path}`) : dotNetIoError(abs, r.error);
     } else {
       // L'audit précède la suppression : après, il n'y a plus d'objet
       // dont lire la SACL.
       this.pc.auditObjectAccess?.(abs, 'Delete', '%%1537');
       const r = this.fs().deleteFile(abs);
-      if (!r.ok) throw new Error(r.error ?? `Cannot remove ${path}`);
+      if (!r.ok) throw r.error === undefined ? new Error(`Cannot remove ${path}`) : dotNetIoError(abs, r.error);
     }
   }
+  readDenied(path: string): boolean {
+    return this.pc.currentAccessDenied(this.abs(path), 'read');
+  }
   copy(src: string, dest: string): void {
-    const r = this.fs().copyFile(this.abs(src), this.abs(dest));
-    if (!r.ok) throw new Error(r.error ?? `Cannot copy`);
+    const origin = this.abs(src);
+    if (this.readDenied(origin)) throw new UnauthorizedAccessError(origin);
+    const target = this.abs(dest);
+    const r = this.fs().copyFile(origin, target);
+    if (!r.ok) throw r.error === undefined ? new Error('Cannot copy') : dotNetIoError(target, r.error);
   }
   move(src: string, dest: string): void {
-    const r = this.fs().moveFile(this.abs(src), this.abs(dest));
-    if (!r.ok) throw new Error(r.error ?? `Cannot move`);
+    const origin = this.abs(src);
+    const r = this.fs().moveFile(origin, this.abs(dest));
+    if (!r.ok) throw r.error === undefined ? new Error('Cannot move') : dotNetIoError(origin, r.error);
   }
   private driveAliases: () => ReadonlyMap<string, string> = () => new Map();
 

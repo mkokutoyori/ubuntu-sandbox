@@ -1370,14 +1370,15 @@ export class WindowsFileSystem {
     return parent === absPath ? null : parent;
   }
 
-  accessAllowed(absPath: string, identities: ReadonlySet<string>, right: FsAccessRight): boolean {
+  accessAllowed(absPath: string, identities: ReadonlySet<string>, right: FsAccessRight, denyOnly: ReadonlySet<string> = new Set()): boolean {
     if (this.isRemote(absPath)) return true;
     const entry = this.resolve(absPath);
     if (!entry) return false;
     const acl = this.aclOf(absPath).filter((ace) => !(ace.inherit ?? []).includes('IO'));
     if (acl.length === 0) return entry.aclProtected !== true;
     const applies = (ace: WinACE): boolean => identities.has(accountNameOf(ace.principal));
-    if (acl.some((ace) => ace.type === 'deny' && applies(ace) && grantsRight(ace.permissions, right))) return false;
+    const deniedTo = (ace: WinACE): boolean => applies(ace) || denyOnly.has(accountNameOf(ace.principal));
+    if (acl.some((ace) => ace.type === 'deny' && deniedTo(ace) && grantsRight(ace.permissions, right))) return false;
     return acl.some((ace) => ace.type === 'allow' && applies(ace) && grantsRight(ace.permissions, right));
   }
 
@@ -1477,8 +1478,8 @@ export class WindowsFileSystem {
     return entry.acl.length !== before;
   }
 
-  checkAccess(absPath: string, principal: string, groups: string[], need: 'read' | 'write'): boolean {
-    return this.accessAllowed(absPath, new Set([principal, 'everyone', ...groups].map(accountNameOf)), need);
+  checkAccess(absPath: string, principal: string, groups: string[], need: 'read' | 'write', denyOnly: readonly string[] = []): boolean {
+    return this.accessAllowed(absPath, new Set([principal, 'everyone', ...groups].map(accountNameOf)), need, new Set(denyOnly.map(accountNameOf)));
   }
 
 

@@ -78,6 +78,15 @@ const ERR_NETWORK_PATH_NOT_FOUND = { error: systemError(53), code: 53 };
 const ERR_CONNECTION_REFUSED = { error: systemError(1225), code: 1225 };
 const ERR_BAD_CREDENTIALS = { error: systemError(1326), code: 1326 };
 const ERR_ACCOUNT_LOCKED_OUT = { error: systemError(1909), code: 1909 };
+const ERR_LOGON_TYPE_NOT_GRANTED = { error: systemError(1385), code: 1385 };
+
+const SESSION_SETUP_FAILURES: Readonly<Record<string, { error: string; code: number }>> = {
+  STATUS_ACCOUNT_LOCKED_OUT: ERR_ACCOUNT_LOCKED_OUT,
+  STATUS_LOGON_TYPE_NOT_GRANTED: ERR_LOGON_TYPE_NOT_GRANTED,
+};
+
+const sessionSetupFailure = (reply: Record<string, unknown> | null): { error: string; code: number } =>
+  SESSION_SETUP_FAILURES[String(reply?.status ?? '')] ?? ERR_BAD_CREDENTIALS;
 const ERR_ACCESS_DENIED = { error: systemError(5), code: 5 };
 const ERR_NAME_NOT_FOUND = { error: systemError(67), code: 67 };
 
@@ -135,7 +144,7 @@ export function requestShareEnum(opts: {
     }
     const probe = roundTrip(socket, { op: 'session_setup', username: opts.username, password: opts.password, workstation: opts.workstation, encrypt: opts.encrypt === true });
     if (!probe?.ok) {
-      const failure = probe?.status === 'STATUS_ACCOUNT_LOCKED_OUT' ? ERR_ACCOUNT_LOCKED_OUT : ERR_BAD_CREDENTIALS;
+      const failure = sessionSetupFailure(probe);
       return { ok: false, error: failure.error, systemErrorCode: failure.code };
     }
     if (encryptionUnmet(opts, negotiated)) {
@@ -177,7 +186,7 @@ export function dialSmbShare(opts: {
   const setup = roundTrip(socket, { op: 'session_setup', username: opts.username, password: opts.password, workstation: opts.workstation, encrypt: opts.encrypt === true });
   if (!setup?.ok) {
     socket.close();
-    const failure = setup?.status === 'STATUS_ACCOUNT_LOCKED_OUT' ? ERR_ACCOUNT_LOCKED_OUT : ERR_BAD_CREDENTIALS;
+    const failure = sessionSetupFailure(setup);
     return { ok: false, error: failure.error, systemErrorCode: failure.code };
   }
 
