@@ -62,17 +62,17 @@ describe('ufw-before-input allows loopback and conntrack ESTABLISHED before ufw-
 
     const verdict = ipt(srv).filterPacket({
       direction: 'in', protocol: 6, srcIP: '10.0.0.1', dstIP: '10.0.0.2',
-      srcPort: 1234, dstPort: 22, iface: 'eth0',
+      srcPort: 1234, dstPort: 22, iface: 'eth0', tcpFlags: 0x02, dstAddrType: 'LOCAL',
     });
     expect(verdict).toBe('accept');
   });
 
-  it('ufw disable tears down the before-/after- chains along with ufw-user-*', async () => {
+  it('ufw disable empties the before-/after- chains and keeps them, as delete_chains does, but deletes ufw-user-*', async () => {
     const srv = new LinuxServer('linux-server', 'SRV5');
     await srv.executeCommand('ufw enable');
     await srv.executeCommand('ufw disable');
 
-    const out = await srv.executeCommand('iptables -L ufw-before-input');
-    expect(out).toContain('No chain');
+    expect(await srv.executeCommand('iptables -S ufw-before-input')).toBe('-N ufw-before-input');
+    expect(await srv.executeCommand('iptables -L ufw-user-input')).toContain('No chain');
   });
 });

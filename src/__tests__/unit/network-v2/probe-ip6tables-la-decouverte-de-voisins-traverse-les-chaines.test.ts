@@ -17,8 +17,8 @@
  * passe par ip6_input puis NF_INET_LOCAL_IN avant icmpv6_rcv), net/netfilter/nf_conntrack_proto_icmpv6.c (types 133 a 136 : UNTRACKED) ;
  * ufw 0.36 etc/ufw/before6.rules (les sollicitations et annonces de voisin et de routeur sont acceptees par type).
  *
- * Non fait ici, dit comme tel : les accepts de voisinage du fichier d'ufw n'ont pas le `-m hl --hl-eq 255` de l'original -- le module hl
- * n'existe pas encore, et l'ecrire serait stocker un critere que personne n'evalue.
+ * Depuis, before6.rules est le fichier du paquet ufw_0.36.1-4ubuntu0.1, ses `-m hl --hl-eq 255` sont evalues par le module hl, l'echo y
+ * est accepte dans les deux sens, et les chaines d'IPv6 s'appellent ufw6- comme dans lib/ufw/ufw-init-functions.
  *
  * Discrimination : contre l'arbre sans le lot (sources remises a leur etat, sonde conservee), 18 des 28 cas tombent et 10 passent des deux
  * cotes : cinq TEMOINS (sans regle ; ufw avec l'emetteur autorise ; la sortie interdite sans regle pour la destination, ou l'echo est
@@ -196,14 +196,14 @@ describe('the OUTPUT chain of the sender sees the messages it sends', () => {
 
 describe('ufw lets the neighbour discovery through and keeps the echo under its own rules', () => {
 
-  it('ufw enabled on B : the solicitation and the advertisement cross its chains, and the ping itself is refused by the default deny', async () => {
+  it('ufw enabled on B : the solicitation and the advertisement cross its chains, at hop limit 255, and before6.rules accepts the echo', async () => {
     const { a, b } = wire();
     await sudo(b, 'ufw enable');
-    expect(await pingOnSimulatedClock(a, PING_B)).toContain('100% packet loss');
-    expect(rowCount(await sudo(b, 'ip6tables -L ufw-before-input -v -n'), 135)).toBe(1);
-    expect(rowCount(await sudo(b, 'ip6tables -L ufw-before-output -v -n'), 136)).toBe(1);
-    const input = await sudo(b, 'ip6tables -L ufw-before-input -v -n');
-    for (const type of [1, 2, 3, 4, 128]) expect(typeRow(input, type)).toBe('');
+    expect(await pingOnSimulatedClock(a, PING_B)).toContain('1 received');
+    expect(rowCount(await sudo(b, 'ip6tables -L ufw6-before-input -v -n'), 135)).toBe(1);
+    expect(typeRow(await sudo(b, 'ip6tables -L ufw6-before-input -v -n'), 135)).toContain('HL match HL == 255');
+    expect(rowCount(await sudo(b, 'ip6tables -L ufw6-before-output -v -n'), 136)).toBe(1);
+    expect(rowCount(await sudo(b, 'ip6tables -L ufw6-before-input -v -n'), 128)).toBe(1);
   });
 
   it('TEMOIN : ufw enabled with the sender allowed by the user lets the whole exchange through', async () => {
@@ -269,7 +269,7 @@ describe('ufw needs the neighbour discovery from its own side too', () => {
     const { a } = wire();
     await sudo(a, 'ufw enable');
     expect(await pingOnSimulatedClock(a, PING_B)).toContain('1 received');
-    expect(rowCount(await sudo(a, 'ip6tables -L ufw-before-input -v -n'), 136)).toBe(1);
+    expect(rowCount(await sudo(a, 'ip6tables -L ufw6-before-input -v -n'), 136)).toBe(1);
   });
 
   it('ufw with the outgoing traffic denied : the solicitation crosses ufw-before-output, the user rule carries the echo', async () => {
@@ -278,14 +278,15 @@ describe('ufw needs the neighbour discovery from its own side too', () => {
     await sudo(a, 'ufw default deny outgoing');
     await sudo(a, 'ufw allow out from any to 2001:db8::2');
     expect(await pingOnSimulatedClock(a, PING_B)).toContain('1 received');
-    expect(rowCount(await sudo(a, 'ip6tables -L ufw-before-output -v -n'), 135)).toBe(1);
+    expect(rowCount(await sudo(a, 'ip6tables -L ufw6-before-output -v -n'), 135)).toBe(1);
   });
 
-  it('TEMOIN : with the outgoing traffic denied and no rule for the destination, the echo itself is refused', async () => {
+  it('with the outgoing traffic denied and no rule for the destination, before6.rules still carries the echo out', async () => {
     const { a } = wire();
     await sudo(a, 'ufw enable');
     await sudo(a, 'ufw default deny outgoing');
-    expect(await pingOnSimulatedClock(a, PING_B)).toContain('100% packet loss');
+    expect(await pingOnSimulatedClock(a, PING_B)).toContain('1 received');
+    expect(rowCount(await sudo(a, 'ip6tables -L ufw6-before-output -v -n'), 128)).toBe(1);
   });
 });
 
@@ -319,7 +320,7 @@ describe('ufw lets a router advertisement in and a router solicitation out', () 
       await sudo(h, 'ufw default deny outgoing');
     }, false);
     expect(await host.executeCommand('ip -6 addr show')).toMatch(AUTOCONFIGURED);
-    expect(rowCount(await sudo(host, 'ip6tables -L ufw-before-output -v -n'), 133)).toBe(1);
+    expect(rowCount(await sudo(host, 'ip6tables -L ufw6-before-output -v -n'), 133)).toBe(1);
   });
 
   it('a policy DROP in INPUT keeps the advertisement out : no autoconfiguration', async () => {
@@ -342,23 +343,62 @@ describe('ufw lets a router advertisement in and a router solicitation out', () 
 });
 
 describe('the default before6.rules says what the Ubuntu file says about ICMPv6', () => {
-  it('the error and echo accepts, then the neighbour accepts, in the order of the file', async () => {
+  it('the ICMPv6 accepts of the packaged before6.rules, in the order of the file', async () => {
     const { a } = wire();
     const lines = (await sudo(a, 'cat /etc/ufw/before6.rules')).split('\n').filter((line) => line.includes('-p icmpv6'));
     expect(lines).toEqual([
+      '-A ufw6-before-input -p icmpv6 --icmpv6-type echo-reply -j ACCEPT',
       '-A ufw6-before-input -p icmpv6 --icmpv6-type destination-unreachable -j ACCEPT',
       '-A ufw6-before-input -p icmpv6 --icmpv6-type packet-too-big -j ACCEPT',
       '-A ufw6-before-input -p icmpv6 --icmpv6-type time-exceeded -j ACCEPT',
       '-A ufw6-before-input -p icmpv6 --icmpv6-type parameter-problem -j ACCEPT',
       '-A ufw6-before-input -p icmpv6 --icmpv6-type echo-request -j ACCEPT',
-      '-A ufw6-before-input -p icmpv6 --icmpv6-type router-solicitation -j ACCEPT',
-      '-A ufw6-before-input -p icmpv6 --icmpv6-type router-advertisement -j ACCEPT',
-      '-A ufw6-before-input -p icmpv6 --icmpv6-type neighbor-solicitation -j ACCEPT',
-      '-A ufw6-before-input -p icmpv6 --icmpv6-type neighbor-advertisement -j ACCEPT',
-      '-A ufw6-before-input -p icmpv6 --icmpv6-type redirect -j ACCEPT',
-      '-A ufw6-before-output -p icmpv6 --icmpv6-type router-solicitation -j ACCEPT',
-      '-A ufw6-before-output -p icmpv6 --icmpv6-type neighbor-solicitation -j ACCEPT',
-      '-A ufw6-before-output -p icmpv6 --icmpv6-type neighbor-advertisement -j ACCEPT',
+      '-A ufw6-before-input -p icmpv6 --icmpv6-type router-solicitation -m hl --hl-eq 255 -j ACCEPT',
+      '-A ufw6-before-input -p icmpv6 --icmpv6-type router-advertisement -m hl --hl-eq 255 -j ACCEPT',
+      '-A ufw6-before-input -p icmpv6 --icmpv6-type neighbor-solicitation -m hl --hl-eq 255 -j ACCEPT',
+      '-A ufw6-before-input -p icmpv6 --icmpv6-type neighbor-advertisement -m hl --hl-eq 255 -j ACCEPT',
+      '-A ufw6-before-input -p icmpv6 --icmpv6-type 141 -m hl --hl-eq 255 -j ACCEPT',
+      '-A ufw6-before-input -p icmpv6 --icmpv6-type 142 -m hl --hl-eq 255 -j ACCEPT',
+      '-A ufw6-before-input -p icmpv6 --icmpv6-type 130 -s fe80::/10 -j ACCEPT',
+      '-A ufw6-before-input -p icmpv6 --icmpv6-type 131 -s fe80::/10 -j ACCEPT',
+      '-A ufw6-before-input -p icmpv6 --icmpv6-type 132 -s fe80::/10 -j ACCEPT',
+      '-A ufw6-before-input -p icmpv6 --icmpv6-type 143 -s fe80::/10 -j ACCEPT',
+      '-A ufw6-before-input -p icmpv6 --icmpv6-type 148 -m hl --hl-eq 255 -j ACCEPT',
+      '-A ufw6-before-input -p icmpv6 --icmpv6-type 149 -m hl --hl-eq 255 -j ACCEPT',
+      '-A ufw6-before-input -p icmpv6 --icmpv6-type 151 -s fe80::/10 -m hl --hl-eq 1 -j ACCEPT',
+      '-A ufw6-before-input -p icmpv6 --icmpv6-type 152 -s fe80::/10 -m hl --hl-eq 1 -j ACCEPT',
+      '-A ufw6-before-input -p icmpv6 --icmpv6-type 153 -s fe80::/10 -m hl --hl-eq 1 -j ACCEPT',
+      '-A ufw6-before-output -p icmpv6 --icmpv6-type destination-unreachable -j ACCEPT',
+      '-A ufw6-before-output -p icmpv6 --icmpv6-type packet-too-big -j ACCEPT',
+      '-A ufw6-before-output -p icmpv6 --icmpv6-type time-exceeded -j ACCEPT',
+      '-A ufw6-before-output -p icmpv6 --icmpv6-type parameter-problem -j ACCEPT',
+      '-A ufw6-before-output -p icmpv6 --icmpv6-type echo-request -j ACCEPT',
+      '-A ufw6-before-output -p icmpv6 --icmpv6-type echo-reply -j ACCEPT',
+      '-A ufw6-before-output -p icmpv6 --icmpv6-type router-solicitation -m hl --hl-eq 255 -j ACCEPT',
+      '-A ufw6-before-output -p icmpv6 --icmpv6-type neighbor-advertisement -m hl --hl-eq 255 -j ACCEPT',
+      '-A ufw6-before-output -p icmpv6 --icmpv6-type neighbor-solicitation -m hl --hl-eq 255 -j ACCEPT',
+      '-A ufw6-before-output -p icmpv6 --icmpv6-type router-advertisement -m hl --hl-eq 255 -j ACCEPT',
+      '-A ufw6-before-output -p icmpv6 --icmpv6-type 141 -m hl --hl-eq 255 -j ACCEPT',
+      '-A ufw6-before-output -p icmpv6 --icmpv6-type 142 -m hl --hl-eq 255 -j ACCEPT',
+      '-A ufw6-before-output -p icmpv6 --icmpv6-type 130 -s fe80::/10 -j ACCEPT',
+      '-A ufw6-before-output -p icmpv6 --icmpv6-type 131 -s fe80::/10 -j ACCEPT',
+      '-A ufw6-before-output -p icmpv6 --icmpv6-type 132 -s fe80::/10 -j ACCEPT',
+      '-A ufw6-before-output -p icmpv6 --icmpv6-type 143 -s fe80::/10 -j ACCEPT',
+      '-A ufw6-before-output -p icmpv6 --icmpv6-type 148 -m hl --hl-eq 255 -j ACCEPT',
+      '-A ufw6-before-output -p icmpv6 --icmpv6-type 149 -m hl --hl-eq 255 -j ACCEPT',
+      '-A ufw6-before-output -p icmpv6 --icmpv6-type 151 -s fe80::/10 -m hl --hl-eq 1 -j ACCEPT',
+      '-A ufw6-before-output -p icmpv6 --icmpv6-type 152 -s fe80::/10 -m hl --hl-eq 1 -j ACCEPT',
+      '-A ufw6-before-output -p icmpv6 --icmpv6-type 153 -s fe80::/10 -m hl --hl-eq 1 -j ACCEPT',
+      '-A ufw6-before-forward -p icmpv6 --icmpv6-type destination-unreachable -j ACCEPT',
+      '-A ufw6-before-forward -p icmpv6 --icmpv6-type packet-too-big -j ACCEPT',
+      '-A ufw6-before-forward -p icmpv6 --icmpv6-type time-exceeded -j ACCEPT',
+      '-A ufw6-before-forward -p icmpv6 --icmpv6-type parameter-problem -j ACCEPT',
+      '-A ufw6-before-forward -p icmpv6 --icmpv6-type echo-request -j ACCEPT',
+      '-A ufw6-before-forward -p icmpv6 --icmpv6-type echo-reply -j ACCEPT',
+      '-A ufw6-before-input -p icmpv6 --icmpv6-type 144 -j ACCEPT',
+      '-A ufw6-before-input -p icmpv6 --icmpv6-type 145 -j ACCEPT',
+      '-A ufw6-before-input -p icmpv6 --icmpv6-type 146 -j ACCEPT',
+      '-A ufw6-before-input -p icmpv6 --icmpv6-type 147 -j ACCEPT',
     ]);
   });
 });

@@ -1,4 +1,6 @@
 import { SYSCTL_PACKAGE_FILES } from './SysctlPackageFiles';
+import { UFW_PACKAGE_FILES } from './netfilter/UfwPackageFiles';
+import { UFW_RULES_FILES, UFW_SHARED_RULES_DIRECTORY } from './netfilter/UfwInit';
 import { deferContent } from '@/network/core/DeferredContent';
 import { UBUNTU_2204_SSH_CONFIG } from '@/network/protocols/ssh/client/UbuntuSshClientConfigFile';
 import { bytesToFileText } from '@/crypto/encoding';
@@ -468,52 +470,16 @@ export class VirtualFileSystem {
     this.mkdirp('/usr/lib/sysctl.d', 0o755, 0, 0);
     for (const [path, content] of Object.entries(SYSCTL_PACKAGE_FILES)) this.createFileAt(path, content, 0o644, 0, 0);
 
-    this.createFileAt('/etc/ufw/ufw.conf',
-      '# /etc/ufw/ufw.conf\n#\n\n# Set to yes to start on boot\nENABLED=no\n\n# Please use the \'ufw\' command to set the loglevel.\n# Loglevel is matched on a snmp-like basis.\nLOGLEVEL=low\n',
-      0o644, 0, 0);
-
-    this.createFileAt('/etc/ufw/sysctl.conf',
-      '#\n# Configuration file for setting network variables. Please note these\n# settings override /etc/sysctl.conf.\n#\n\n' +
-      '# Uncomment this to allow this host to route packets between interfaces\n#net/ipv4/ip_forward=1\n#net/ipv6/conf/default/forwarding=1\n#net/ipv6/conf/all/forwarding=1\n\n' +
-      '# Disable ICMP redirects\nnet/ipv4/conf/default/accept_redirects=0\nnet/ipv4/conf/all/accept_redirects=0\nnet/ipv6/conf/default/accept_redirects=0\nnet/ipv6/conf/all/accept_redirects=0\n',
-      0o644, 0, 0);
-
-    this.createFileAt('/etc/ufw/before.rules',
-      '# Rules that should be run before the ufw user rules.\n*filter\n:ufw-before-input - [0:0]\n:ufw-before-output - [0:0]\n:ufw-before-forward - [0:0]\n\n' +
-      '# allow all on loopback\n-A ufw-before-input -i lo -j ACCEPT\n-A ufw-before-output -o lo -j ACCEPT\n\n' +
-      '# allow ESTABLISHED,RELATED connections\n-A ufw-before-input -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT\n-A ufw-before-output -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT\n\n' +
-      '# allow ICMP\n-A ufw-before-input -p icmp --icmp-type destination-unreachable -j ACCEPT\n-A ufw-before-input -p icmp --icmp-type time-exceeded -j ACCEPT\n-A ufw-before-input -p icmp --icmp-type parameter-problem -j ACCEPT\n-A ufw-before-input -p icmp --icmp-type echo-request -j ACCEPT\n\nCOMMIT\n',
-      0o640, 0, 0);
-
-    this.createFileAt('/etc/ufw/after.rules',
-      '# Rules that should be run after the ufw user rules.\n*filter\n:ufw-after-input - [0:0]\n:ufw-after-output - [0:0]\n:ufw-after-forward - [0:0]\n\n' +
-      '# don\'t log noisy services by default\n-A ufw-after-input -p udp --dport 137 -j ufw-skip-to-policy-input\n-A ufw-after-input -p udp --dport 138 -j ufw-skip-to-policy-input\n-A ufw-after-input -p tcp --dport 139 -j ufw-skip-to-policy-input\n-A ufw-after-input -p tcp --dport 445 -j ufw-skip-to-policy-input\n-A ufw-after-input -p udp --dport 67 -j ufw-skip-to-policy-input\n-A ufw-after-input -p udp --dport 68 -j ufw-skip-to-policy-input\n\nCOMMIT\n',
-      0o640, 0, 0);
-
-    this.createFileAt('/etc/ufw/before6.rules',
-      '# Rules that should be run before the ufw user rules (IPv6).\n*filter\n:ufw6-before-input - [0:0]\n:ufw6-before-output - [0:0]\n:ufw6-before-forward - [0:0]\n\n' +
-      '-A ufw6-before-input -i lo -j ACCEPT\n-A ufw6-before-output -o lo -j ACCEPT\n-A ufw6-before-input -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT\n-A ufw6-before-output -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT\n\n' +
-      '-A ufw6-before-input -p icmpv6 --icmpv6-type destination-unreachable -j ACCEPT\n-A ufw6-before-input -p icmpv6 --icmpv6-type packet-too-big -j ACCEPT\n' +
-      '-A ufw6-before-input -p icmpv6 --icmpv6-type time-exceeded -j ACCEPT\n-A ufw6-before-input -p icmpv6 --icmpv6-type parameter-problem -j ACCEPT\n' +
-      '-A ufw6-before-input -p icmpv6 --icmpv6-type echo-request -j ACCEPT\n\n' +
-      '-A ufw6-before-input -p icmpv6 --icmpv6-type router-solicitation -j ACCEPT\n-A ufw6-before-input -p icmpv6 --icmpv6-type router-advertisement -j ACCEPT\n' +
-      '-A ufw6-before-input -p icmpv6 --icmpv6-type neighbor-solicitation -j ACCEPT\n-A ufw6-before-input -p icmpv6 --icmpv6-type neighbor-advertisement -j ACCEPT\n' +
-      '-A ufw6-before-input -p icmpv6 --icmpv6-type redirect -j ACCEPT\n\n' +
-      '-A ufw6-before-output -p icmpv6 --icmpv6-type router-solicitation -j ACCEPT\n-A ufw6-before-output -p icmpv6 --icmpv6-type neighbor-solicitation -j ACCEPT\n' +
-      '-A ufw6-before-output -p icmpv6 --icmpv6-type neighbor-advertisement -j ACCEPT\n\nCOMMIT\n',
-      0o640, 0, 0);
-
-    this.createFileAt('/etc/ufw/after6.rules',
-      '# Rules that should be run after the ufw user rules (IPv6).\n*filter\n:ufw6-after-input - [0:0]\n:ufw6-after-output - [0:0]\n:ufw6-after-forward - [0:0]\n\nCOMMIT\n',
-      0o640, 0, 0);
-
-    this.createFileAt('/etc/ufw/user.rules',
-      '*filter\n:ufw-user-input - [0:0]\n:ufw-user-output - [0:0]\n:ufw-user-forward - [0:0]\n:ufw-user-limit-accept - [0:0]\nCOMMIT\n',
-      0o640, 0, 0);
-
-    this.createFileAt('/etc/ufw/user6.rules',
-      '*filter\n:ufw6-user-input - [0:0]\n:ufw6-user-output - [0:0]\n:ufw6-user-forward - [0:0]\n:ufw6-user-limit-accept - [0:0]\nCOMMIT\n',
-      0o640, 0, 0);
+    for (const file of UFW_PACKAGE_FILES) {
+      const directory = file.path.slice(0, file.path.lastIndexOf('/'));
+      if (!this.exists(directory)) this.mkdirp(directory, 0o755, 0, 0);
+      this.createFileAt(file.path, file.content, file.mode, 0, 0);
+    }
+    this.mkdirp(UFW_SHARED_RULES_DIRECTORY, 0o755, 0, 0);
+    for (const file of UFW_PACKAGE_FILES) {
+      if (!UFW_RULES_FILES.includes(file.path)) continue;
+      this.createFileAt(`${UFW_SHARED_RULES_DIRECTORY}/${file.path.slice(file.path.lastIndexOf('/') + 1)}`, file.content, 0o644, 0, 0);
+    }
 
     // UFW application profiles
     this.createFileAt('/etc/ufw/applications.d/openssh-server',

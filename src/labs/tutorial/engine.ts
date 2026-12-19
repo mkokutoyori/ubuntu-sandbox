@@ -10,6 +10,7 @@ import { bashPromptParts, formatBashPrompt } from '@/network/devices/linux/shell
 import { WindowsPC } from '@/network/devices/WindowsPC';
 import type { WindowsShellSession } from '@/network/devices/windows/shell/WindowsShellSession';
 import type { LoggingMonitorSource } from '@/network/devices/inspection/config/LoggingConfig';
+import { InteractionPlanRunner } from '@/shell/interaction/InteractionPlanRunner';
 
 export type StepKind = 'shell' | 'sql' | 'rman' | 'powershell' | 'fortios' | 'ios';
 
@@ -60,6 +61,24 @@ interface SessionCapableDevice {
   executeCommandInSession?(command: string, session: unknown, opts?: { typed?: string }): Promise<string>;
   executeCommand(command: string): Promise<string>;
   getPrompt?(): string;
+}
+
+async function playInteraction(machine: LinuxMachine, session: LinuxShellSession, command: string, typed: string): Promise<string | null> {
+  const plan = machine.interactionPlanInSession(command, session);
+  if (plan === null) return null;
+  const answers = typed.split('\n');
+  const runner = new InteractionPlanRunner(plan, (line) => machine.executeCommandInSession(line, session));
+  const lines: string[] = [];
+  let progress = await runner.start();
+  for (;;) {
+    lines.push(...progress.lines);
+    const challenge = progress.pending;
+    if (progress.done || challenge === undefined) break;
+    const answer = answers.shift() ?? '';
+    lines.push(challenge.kind === 'password' ? challenge.promptText : `${challenge.promptText}${answer}`);
+    progress = await runner.provide(answer);
+  }
+  return lines.join('\n');
 }
 
 const RMAN_LAUNCH = ['rman', 'target', '/'] as const;
@@ -218,7 +237,10 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
           parts.push({ command: single, prompt, output: left.output });
           continue;
         }
-        const answer = await settle(device.executeCommandInSession !== undefined
+        const played = machine instanceof LinuxMachine && shellSession !== undefined && step.typed !== undefined
+          ? await settle(playInteraction(machine, shellSession as LinuxShellSession, single, step.typed))
+          : null;
+        const answer = played ?? await settle(device.executeCommandInSession !== undefined
           ? device.executeCommandInSession(single, shellSession, step.typed === undefined ? undefined : { typed: step.typed })
           : device.executeCommand(single));
         const output = [answer, ...(consoleTap?.drain() ?? [])].filter((text) => text !== '').join('\n');

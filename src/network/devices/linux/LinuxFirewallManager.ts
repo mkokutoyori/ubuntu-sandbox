@@ -21,13 +21,19 @@
  * UFW never evaluates packets directly.
  */
 
-import { simulationDate } from '@/network/core/SystemClock';
 
 import type { VirtualFileSystem } from './VirtualFileSystem';
 import { LinuxIptablesManager } from './LinuxIptablesManager';
+import {
+  UFW_DELETED_CHAINS, UFW_FLUSHED_CHAINS, ufwBuiltinPolicies, ufwLoggingRules, ufwPolicyChains, ufwPrimaryChains, ufwRateLimitRules,
+  setUfwDefault, ufwUserChains, ufwUserJumps, type UfwLogLevel, type UfwPolicies, type UfwPolicyTarget,
+  UFW_PROCEED, UFW_RULES_FILES, UFW_SHARED_RULES_DIRECTORY, ufwAnswerIsYes, wrapUfwText,
+} from './netfilter/UfwInit';
+import { simulationDate } from '@/network/core/SystemClock';
+import { formatLocalTime } from './system/SystemInfo';
 import type { ListFormat } from './LinuxIptablesManager';
 import { IPAddress, IPv6Address } from '@/network/core/types';
-import { padToWidth, renderTable, UFW_STATUS_TABLE, type TableColumn } from '@/network/devices/shells/cli/TextTable';
+import { renderTable, UFW_STATUS_TABLE, type TableColumn } from '@/network/devices/shells/cli/TextTable';
 
 // Re-export types from LinuxIptablesManager for backward compatibility
 export type { FirewallVerdict, PacketInfo } from './LinuxIptablesManager';
@@ -69,6 +75,11 @@ type RuleWriteOutcome =
 
 const HOOKS = ['input', 'forward', 'output'] as const;
 
+const REFILLED_CHAINS: readonly string[] = [
+  ...HOOKS.flatMap((hook) => [`ufw-user-${hook}`, `ufw-user-logging-${hook}`, `ufw-before-logging-${hook}`, `ufw-after-logging-${hook}`]),
+  'ufw-user-limit', 'ufw-user-limit-accept', 'ufw-logging-deny', 'ufw-logging-allow',
+];
+
 const RAW_TABLES = ['filter', 'nat', 'mangle', 'raw'] as const;
 const RAW_TABLES6 = ['filter', 'mangle', 'raw'] as const;
 
@@ -84,6 +95,14 @@ const LOGGING_CHAINS: readonly string[] = [
   ]),
   'ufw-logging-allow', 'ufw-logging-deny',
 ];
+
+function chainFor(v6: boolean, chain: string): string {
+  return v6 ? chain.replace(/^ufw-/, 'ufw6-') : chain;
+}
+
+function scriptFor(v6: boolean, script: string): string {
+  return v6 ? script.replace(/\bufw-/g, 'ufw6-') : script;
+}
 
 function limitRules(
   spec: Partial<Parameters<typeof LinuxIptablesManager.createRule>[0]>,
@@ -103,7 +122,7 @@ function limitRules(
     options: new Map<string, string>([['--set', ''], ...listOptions()]),
   });
 
-  const reject = LinuxIptablesManager.createRule({ ...spec, target: 'ufw-user-limit' });
+  const reject = LinuxIptablesManager.createRule({ ...spec, target: chainFor(v6, 'ufw-user-limit') });
   reject.matches.push(isNew(), {
     module: 'recent',
     options: new Map<string, string>([
@@ -111,7 +130,7 @@ function limitRules(
     ]),
   });
 
-  const accept = LinuxIptablesManager.createRule({ ...spec, target: 'ufw-user-limit-accept' });
+  const accept = LinuxIptablesManager.createRule({ ...spec, target: chainFor(v6, 'ufw-user-limit-accept') });
   return [record, reject, accept];
 }
 
@@ -154,7 +173,16 @@ interface UfwRule {
   proto?: string;     // explicit protocol when the rule names no destination port
   log?: 'log' | 'log-all';
   route: boolean;     // true = route rule (FORWARD chain) vs normal rule (INPUT/OUTPUT)
+  outIface?: string;
 }
+
+class UfwInvalidCommand extends Error {}
+
+export interface UfwInvocation {
+  readonly stdin?: string;
+  readonly underSsh?: boolean;
+}
+
 
 // ─── Manager ─────────────────────────────────────────────────────────
 
@@ -166,7 +194,7 @@ export class LinuxFirewallManager {
   private rules: UfwRule[] = [];
   private defaultIncoming: DefaultPolicy = 'deny';
   private defaultOutgoing: DefaultPolicy = 'allow';
-  private defaultRouted: DefaultPolicy | 'disabled' = 'disabled';
+  private defaultRouted: DefaultPolicy = 'deny';
   private defaultApplication: DefaultPolicy | 'skip' = 'skip';
   // Real ufw ships ufw.conf with LOGLEVEL=low from the first install.
   private logging = true;
@@ -191,9 +219,94 @@ export class LinuxFirewallManager {
   /**
    * Execute a ufw subcommand. Returns output string.
    */
-  execute(args: string[]): string {
+  execute(args: string[], invocation: UfwInvocation = {}): string {
+    return this.executeWithStatus(args, invocation).output;
+  }
+
+  executeWithStatus(args: string[], invocation: UfwInvocation = {}): { output: string; exitCode: number } {
+    try {
+      const output = this.confirmedDispatch(args, invocation);
+      return { output, exitCode: output.startsWith('ERROR') ? 1 : 0 };
+    } catch (error) {
+      if (error instanceof UfwInvalidCommand) return { output: this.showUsage(), exitCode: 1 };
+      throw error;
+    }
+  }
+
+  private confirmedDispatch(args: string[], invocation: UfwInvocation): string {
+    const command = LinuxFirewallManager.withoutForce(args);
+    const prompt = this.confirmationPrompt(args, invocation.underSsh ?? false);
+    if (prompt === null) return this.dispatch(command);
+    const answer = (invocation.stdin ?? '').split('\n', 1)[0];
+    return `${prompt}${ufwAnswerIsYes(answer) ? this.dispatch(command) : 'Aborted'}`;
+  }
+
+  private static withoutForce(args: string[]): string[] {
+    return /^(--force|-f)$/i.test(args[0] ?? '') ? args.slice(1) : args;
+  }
+
+  confirmationPrompt(typed: string[], underSsh: boolean): string | null {
+    const args = LinuxFirewallManager.withoutForce(typed);
+    if (args !== typed) return null;
+    const sub = args[0]?.toLowerCase();
+    if (sub === 'enable' && args.length === 1) {
+      return underSsh ? `Command may disrupt existing ssh connections. ${UFW_PROCEED}` : null;
+    }
+    if (sub === 'reset' && args.length === 1) {
+      const ssh = underSsh ? 'This may disrupt existing ssh connections. ' : '';
+      return wrapUfwText(`Resetting all rules to installed defaults. ${ssh}${UFW_PROCEED}`);
+    }
+    if (sub === 'delete' && args.length === 2) {
+      const target = this.numberedRule(args[1]);
+      if (target === null) return null;
+      return `Deleting:\n ${target.route ? 'route ' : ''}${this.ruleCommand(target)}\n${UFW_PROCEED}`;
+    }
+    return null;
+  }
+
+  private numberedRule(token: string): UfwRule | null {
+    if (!/^\d+$/.test(token)) return null;
+    const ordered = this.getOrderedRules();
+    const number = Number(token);
+    return number >= 1 && number <= ordered.length ? ordered[number - 1] : null;
+  }
+
+  private ruleCommand(rule: UfwRule): string {
+    const portMatch = /^(.+)\/(tcp|udp)$/.exec(rule.port);
+    const dport = rule.port === 'Anywhere' ? 'any' : portMatch ? portMatch[1] : rule.port;
+    const protocol = portMatch ? portMatch[2] : rule.proto ?? 'any';
+    const sport = rule.fromPort || 'any';
+    const src = rule.from === 'Anywhere' ? 'any' : rule.from;
+    const dst = rule.to === 'Anywhere' ? 'any' : rule.to;
+    const interfaceIn = rule.route ? rule.iface : rule.direction === 'in' ? rule.iface : '';
+    const interfaceOut = rule.route ? rule.outIface ?? '' : rule.direction === 'out' ? rule.iface : '';
+    const logtype = rule.log ?? '';
+    const comment = rule.comment ? ` comment '${rule.comment}'` : '';
+    let command = rule.action.toLowerCase();
+    if (dst === 'any' && src === 'any' && sport === 'any' && interfaceIn === '' && interfaceOut === '' && dport !== 'any') {
+      if (rule.direction === 'out') command += ' out';
+      if (logtype) command += ` ${logtype}`;
+      command += ` ${dport}`;
+      if (protocol !== 'any') command += `/${protocol}`;
+      return command + comment;
+    }
+    if (interfaceIn) command += ` in on ${interfaceIn}`;
+    if (interfaceOut) command += ` out on ${interfaceOut}`;
+    else if (rule.direction === 'out') command += ' out';
+    if (logtype) command += ` ${logtype}`;
+    for (const [word, location, port] of [['from', src, sport], ['to', dst, dport]] as const) {
+      if (location === 'any' && port === 'any') continue;
+      command += ` ${word} ${location}`;
+      if (port !== 'any') command += ` port ${port}`;
+    }
+    if (!command.includes(' to ') && !command.includes(' from ') && interfaceIn === '' && interfaceOut === '') command += ' to any';
+    if (protocol !== 'any') command += ` proto ${protocol}`;
+    return command + comment;
+  }
+
+  private dispatch(args: string[]): string {
     if (args.length === 0) {
-      return this.showUsage();
+      return 'ERROR: not enough args';
     }
 
     const sub = args[0];
@@ -216,9 +329,10 @@ export class LinuxFirewallManager {
       case 'logging':  return this.cmdLogging(args.slice(1));
       case 'app':      return this.cmdApp(args.slice(1));
       case 'show':     return this.cmdShow(args.slice(1));
-      case 'version':  return 'ufw 0.36.1';
+      case 'version': case '--version': return 'ufw 0.36.1\nCopyright 2008-2021 Canonical Ltd.';
+      case 'help': case '--help': return this.showUsage();
       default:
-        return `ERROR: Invalid syntax\n\n${this.showUsage()}`;
+        throw new UfwInvalidCommand();
     }
   }
 
@@ -226,183 +340,66 @@ export class LinuxFirewallManager {
   // IPTABLES INTEGRATION — translating UFW rules into real iptables rules
   // ═══════════════════════════════════════════════════════════════════
 
-  /**
-   * Set up iptables chains and rules for UFW.
-   * Called when `ufw enable` is run.
-   *
-   * Real UFW creates these chains in the filter table:
-   *   ufw-before-input, ufw-after-input, ufw-user-input
-   *   ufw-before-output, ufw-after-output, ufw-user-output
-   *   ufw-before-forward, ufw-after-forward, ufw-user-forward
-   *   ufw-user-limit, ufw-user-limit-accept
-   *
-   * For simplicity, we create the essential ones:
-   *   ufw-user-input, ufw-user-output, ufw-user-limit, ufw-user-limit-accept
-   * And add jumps from INPUT → ufw-user-input, OUTPUT → ufw-user-output.
-   */
+  private policies(): UfwPolicies {
+    const target = (policy: DefaultPolicy): UfwPolicyTarget =>
+      (policy === 'allow' ? 'ACCEPT' : policy === 'reject' ? 'REJECT' : 'DROP');
+    return { input: target(this.defaultIncoming), output: target(this.defaultOutgoing), forward: target(this.defaultRouted) };
+  }
+
+  private logLevel(): UfwLogLevel {
+    return this.logging ? this.loggingLevel as UfwLogLevel : 'off';
+  }
+
+  private engines(): ReadonlyArray<readonly [LinuxIptablesManager, boolean]> {
+    return [[this.iptables, false], [this.ip6tables, true]];
+  }
+
   private setupIptablesChains(): void {
-    this.setupChainsOn(this.iptables, false);
-    this.setupChainsOn(this.ip6tables, true);
-
-    // Set chain policies based on UFW defaults
-    this.applyDefaultPolicies();
-
-    // Inject all current UFW rules — each rule goes to the engine matching
-    // its own family (v4 rules → iptables, v6 rules → ip6tables).
-    for (const rule of this.rules) {
-      this.injectRuleToIptables(rule);
-    }
-
-    // Add catch-all REJECT rules if default policy is 'reject'
-    this.addRejectCatchAll();
+    for (const [ipt, v6] of this.engines()) this.startOn(ipt, v6);
   }
 
-  private setupChainsOn(ipt: LinuxIptablesManager, v6: boolean): void {
-    ipt.createChain('filter', 'ufw-user-input');
-    ipt.createChain('filter', 'ufw-user-output');
-    ipt.createChain('filter', 'ufw-user-forward');
-    ipt.createChain('filter', 'ufw-user-limit');
-    ipt.createChain('filter', 'ufw-user-limit-accept');
-    for (const hook of HOOKS) ipt.createChain('filter', `ufw-user-logging-${hook}`);
+  private startOn(ipt: LinuxIptablesManager, v6: boolean): void {
+    const policies = this.policies();
+    if (ipt.hasChain('filter', chainFor(v6, 'ufw-before-logging-input'))) this.deleteChainsOn(ipt, v6);
+    else ipt.executeRestore(scriptFor(v6, ufwPrimaryChains()), true);
+    ipt.executeRestore(scriptFor(v6, ufwPolicyChains(policies)), true);
+    const files = v6 ? ['/etc/ufw/before6.rules', '/etc/ufw/after6.rules'] : ['/etc/ufw/before.rules', '/etc/ufw/after.rules'];
+    for (const path of files) {
+      const content = this.vfs?.readFile(path);
+      if (content) ipt.executeRestore(content, true);
+    }
+    ipt.executeRestore(scriptFor(v6, ufwUserChains()), true);
+    this.loadUserRulesOn(ipt, v6);
+    ipt.executeRestore(scriptFor(v6, ufwUserJumps()), true);
+    ipt.executeRestore(ufwBuiltinPolicies(policies), true);
+  }
 
-    ipt.appendRule('filter', 'ufw-user-limit', LinuxIptablesManager.createRule({
-      target: 'REJECT', targetOptions: { '--reject-with': 'icmp-port-unreachable' },
-    }));
-    ipt.appendRule('filter', 'ufw-user-limit-accept', LinuxIptablesManager.createRule({
-      target: 'ACCEPT',
-    }));
-
-    this.setupBeforeAfterChains(ipt, v6);
-
-    // before → user → after, in that order, matching real ufw
-    for (const [chain, suffix] of [['INPUT', 'input'], ['OUTPUT', 'output'], ['FORWARD', 'forward']] as const) {
-      ipt.appendRule('filter', chain, LinuxIptablesManager.createRule({ target: `ufw-before-${suffix}` }));
-      ipt.appendRule('filter', chain, LinuxIptablesManager.createRule({ target: `ufw-user-${suffix}` }));
-      ipt.appendRule('filter', chain, LinuxIptablesManager.createRule({ target: `ufw-after-${suffix}` }));
+  private loadUserRulesOn(ipt: LinuxIptablesManager, v6: boolean): void {
+    for (const rule of this.rules) if (rule.v6 === v6) this.injectRuleToIptables(rule);
+    for (const args of [...ufwLoggingRules(this.logLevel(), this.policies()), ...ufwRateLimitRules(this.logLevel())]) {
+      ipt.execute(args.map((word) => chainFor(v6, word)));
     }
   }
 
-  // Populates ufw-before- and ufw-after- chains from before(6).rules and
-  // after(6).rules. v6 files use the ufw6- prefix; rewritten to the plain
-  // ufw- prefix this engine already uses internally for ufw-user-.
-  private setupBeforeAfterChains(ipt: LinuxIptablesManager, v6: boolean): void {
-    for (const suffix of ['input', 'output', 'forward']) {
-      ipt.createChain('filter', `ufw-before-${suffix}`);
-      ipt.createChain('filter', `ufw-after-${suffix}`);
-      // Empty chain = RETURN-equivalent, matching real ufw's
-      // ufw-skip-to-policy-* jump target in after.rules.
-      ipt.createChain('filter', `ufw-skip-to-policy-${suffix}`);
+  private deleteChainsOn(ipt: LinuxIptablesManager, v6: boolean): void {
+    for (const chain of UFW_FLUSHED_CHAINS.map((name) => chainFor(v6, name))) {
+      if (!ipt.hasChain('filter', chain)) continue;
+      ipt.execute(['-F', chain]);
+      ipt.execute(['-Z', chain]);
     }
-
-    if (!this.vfs) return;
-    const beforePath = v6 ? '/etc/ufw/before6.rules' : '/etc/ufw/before.rules';
-    const afterPath = v6 ? '/etc/ufw/after6.rules' : '/etc/ufw/after.rules';
-    for (const path of [beforePath, afterPath]) {
-      const content = this.vfs.readFile(path);
-      if (!content) continue;
-      for (const raw of content.split('\n')) {
-        let line = raw.trim();
-        if (!line.startsWith('-A ')) continue;
-        // Skip the ICMP allowlist: it would let ping through regardless of
-        // ufw's own deny rules, which contradicts the existing ping-block
-        // test suite (linux-ufw.test.ts G8-16) that treats ICMP like any
-        // other traffic, fully subject to ufw allow/deny.
-        if (/-p\s+icmp\s/.test(line) || /-p\s+icmpv6\s+--icmpv6-type\s+(destination-unreachable|packet-too-big|time-exceeded|parameter-problem|echo-request)\s/.test(line)) continue;
-        if (v6) line = line.replace(/\bufw6-/g, 'ufw-');
-        ipt.execute(line.split(/\s+/));
-      }
-    }
+    for (const chain of UFW_DELETED_CHAINS) ipt.execute(['-X', chainFor(v6, chain)]);
   }
 
-  /**
-   * Remove all UFW chains and rules from iptables (both families).
-   * Called when `ufw disable` is run.
-   */
   private teardownIptablesChains(): void {
-    this.teardownChainsOn(this.iptables);
-    this.teardownChainsOn(this.ip6tables);
-  }
-
-  private teardownChainsOn(ipt: LinuxIptablesManager): void {
-    // Reset INPUT/OUTPUT/FORWARD policies to ACCEPT
-    ipt.setPolicy('filter', 'INPUT', 'ACCEPT');
-    ipt.setPolicy('filter', 'OUTPUT', 'ACCEPT');
-    ipt.setPolicy('filter', 'FORWARD', 'ACCEPT');
-
-    // Flush and remove all ufw chains
-    // First remove jumps from INPUT/OUTPUT/FORWARD
-    ipt.flushChain('filter', 'INPUT');
-    ipt.flushChain('filter', 'OUTPUT');
-    ipt.flushChain('filter', 'FORWARD');
-
-    // Flush UFW chains
-    const ufwChains = [
-      'ufw-user-input', 'ufw-user-output', 'ufw-user-forward', 'ufw-user-limit', 'ufw-user-limit-accept',
-      ...HOOKS.map(h => `ufw-user-logging-${h}`),
-      'ufw-before-input', 'ufw-before-output', 'ufw-before-forward',
-      'ufw-after-input', 'ufw-after-output', 'ufw-after-forward',
-      'ufw-skip-to-policy-input', 'ufw-skip-to-policy-output', 'ufw-skip-to-policy-forward',
-    ];
-    for (const chain of ufwChains) {
-      ipt.flushChain('filter', chain);
-      ipt.deleteChain('filter', chain);
+    for (const [ipt, v6] of this.engines()) {
+      this.deleteChainsOn(ipt, v6);
+      for (const chain of ['INPUT', 'OUTPUT', 'FORWARD']) ipt.setPolicy('filter', chain, 'ACCEPT');
     }
   }
 
-  /**
-   * Apply UFW default policies to iptables chains.
-   *
-   * iptables only supports ACCEPT and DROP as chain policies (not REJECT).
-   * When UFW default is 'reject', we set the chain policy to DROP but also
-   * add a catch-all REJECT rule at the END of the ufw-user-input/output chain
-   * so that unmatched packets get a proper ICMP reject response.
-   */
-  private applyDefaultPolicies(): void {
-    // 'deny' → DROP, 'reject' → DROP (with REJECT catch-all), 'allow' → ACCEPT
-    const inPolicy = this.defaultIncoming === 'allow' ? 'ACCEPT' as const : 'DROP' as const;
-    const outPolicy = this.defaultOutgoing === 'allow' ? 'ACCEPT' as const : 'DROP' as const;
-    for (const ipt of [this.iptables, this.ip6tables]) {
-      ipt.setPolicy('filter', 'INPUT', inPolicy);
-      ipt.setPolicy('filter', 'OUTPUT', outPolicy);
-      // FORWARD chain policy: 'disabled' means DROP (no forwarding unless explicit rules)
-      if (this.defaultRouted !== 'disabled') {
-        const fwdPolicy = this.defaultRouted === 'allow' ? 'ACCEPT' as const : 'DROP' as const;
-        ipt.setPolicy('filter', 'FORWARD', fwdPolicy);
-      } else {
-        ipt.setPolicy('filter', 'FORWARD', 'DROP');
-      }
-    }
-
-    // For 'reject' defaults, add catch-all REJECT rules at end of ufw chains
-    // These are added/removed in rebuildIptablesRules after user rules are injected
-  }
-
-  /**
-   * Add catch-all REJECT rules when default policy is 'reject'.
-   * Called after all user rules are injected into the chain, on both
-   * families.
-   */
-  private addRejectCatchAll(): void {
-    for (const ipt of [this.iptables, this.ip6tables]) {
-      if (this.defaultIncoming === 'reject') {
-        ipt.appendRule('filter', 'ufw-user-input', LinuxIptablesManager.createRule({
-          target: 'REJECT',
-          targetOptions: { '--reject-with': 'icmp-port-unreachable' },
-        }));
-      }
-      if (this.defaultOutgoing === 'reject') {
-        ipt.appendRule('filter', 'ufw-user-output', LinuxIptablesManager.createRule({
-          target: 'REJECT',
-          targetOptions: { '--reject-with': 'icmp-port-unreachable' },
-        }));
-      }
-      if (this.defaultRouted === 'reject') {
-        ipt.appendRule('filter', 'ufw-user-forward', LinuxIptablesManager.createRule({
-          target: 'REJECT',
-          targetOptions: { '--reject-with': 'icmp-port-unreachable' },
-        }));
-      }
-    }
+  private reloadIptablesChains(): void {
+    this.teardownIptablesChains();
+    this.setupIptablesChains();
   }
 
   /**
@@ -410,8 +407,8 @@ export class LinuxFirewallManager {
    */
   private injectRuleToIptables(ufwRule: UfwRule): void {
     const ipt = ufwRule.v6 ? this.ip6tables : this.iptables;
-    const chain = ufwRule.route ? 'ufw-user-forward'
-                : ufwRule.direction === 'out' ? 'ufw-user-output' : 'ufw-user-input';
+    const chain = chainFor(ufwRule.v6, ufwRule.route ? 'ufw-user-forward'
+                : ufwRule.direction === 'out' ? 'ufw-user-output' : 'ufw-user-input');
 
     // Determine target
     let target: string;
@@ -419,7 +416,7 @@ export class LinuxFirewallManager {
       case 'ALLOW': target = 'ACCEPT'; break;
       case 'DENY': target = 'DROP'; break;
       case 'REJECT': target = 'REJECT'; break;
-      case 'LIMIT': target = 'ufw-user-limit-accept'; break;
+      case 'LIMIT': target = chainFor(ufwRule.v6, 'ufw-user-limit-accept'); break;
     }
 
     // Parse port spec
@@ -481,38 +478,19 @@ export class LinuxFirewallManager {
         continue;
       }
 
+      const resets = target === 'REJECT' && p === 'tcp' ? { targetOptions: { '--reject-with': 'tcp-reset' } } : {};
       ipt.appendRule('filter', chain,
-        commented(LinuxIptablesManager.createRule({ ...spec, target })));
+        commented(LinuxIptablesManager.createRule({ ...spec, target, ...resets })));
     }
   }
 
-  /**
-   * Rebuild all iptables rules from the current UFW state.
-   * Called after any rule modification when UFW is enabled.
-   */
   private rebuildIptablesRules(): void {
     if (!this.enabled) return;
-
-    // Flush user chains on both families (keep the chains themselves and the jumps)
-    for (const ipt of [this.iptables, this.ip6tables]) {
-      ipt.flushChain('filter', 'ufw-user-input');
-      ipt.flushChain('filter', 'ufw-user-output');
-      ipt.flushChain('filter', 'ufw-user-forward');
-      for (const hook of HOOKS) ipt.flushChain('filter', `ufw-user-logging-${hook}`);
+    for (const [ipt, v6] of this.engines()) {
+      for (const chain of REFILLED_CHAINS.map((name) => chainFor(v6, name))) if (ipt.hasChain('filter', chain)) ipt.execute(['-F', chain]);
+      this.loadUserRulesOn(ipt, v6);
     }
-
-    // Re-inject all rules — each to its own family's engine
-    for (const rule of this.rules) {
-      this.injectRuleToIptables(rule);
-    }
-
-    // Update policies
-    this.applyDefaultPolicies();
-
-    // Add catch-all REJECT rules if default policy is 'reject'
-    this.addRejectCatchAll();
   }
-
 
   // ═══════════════════════════════════════════════════════════════════
   // Subcommands
@@ -524,12 +502,10 @@ export class LinuxFirewallManager {
       this.setupIptablesChains();
     }
     this.syncToVfs();
-    this.logUfw('UFW enabled');
     return 'Firewall is active and enabled on system startup';
   }
 
   private cmdDisable(): string {
-    this.logUfw('UFW disabled');
     if (this.enabled) {
       this.teardownIptablesChains();
     }
@@ -539,18 +515,32 @@ export class LinuxFirewallManager {
   }
 
   private cmdReset(): string {
-    if (this.enabled) {
-      this.teardownIptablesChains();
+    const vfs = this.vfs;
+    const extension = formatLocalTime('%Y%m%d_%H%M%S', simulationDate().getTime());
+    const pristineOf = (path: string): string => `${UFW_SHARED_RULES_DIRECTORY}/${path.slice(path.lastIndexOf('/') + 1)}`;
+    if (vfs !== null) {
+      const missing = UFW_RULES_FILES.find((path) => !vfs.exists(pristineOf(path)));
+      if (missing !== undefined) return `ERROR: Could not find '${pristineOf(missing)}'. Aborting`;
+      const taken = UFW_RULES_FILES.find((path) => vfs.exists(`${path}.${extension}`));
+      if (taken !== undefined) return `ERROR: '${taken}.${extension}' already exists. Aborting`;
     }
+    if (this.enabled) this.teardownIptablesChains();
     this.enabled = false;
     this.rules = [];
-    this.defaultIncoming = 'deny';
-    this.defaultOutgoing = 'allow';
-    this.defaultRouted = 'disabled';
-    this.logging = false;
-    this.loggingLevel = 'low';
-    this.syncToVfs();
-    return 'Resetting all rules to installed defaults. This may disrupt existing ssh connections. Proceed with operation (y|n)? y\nBacking up \'user.rules\' to \'/etc/ufw/user.rules.20260320_000000\'\nBacking up \'before.rules\' to \'/etc/ufw/before.rules.20260320_000000\'\nBacking up \'after.rules\' to \'/etc/ufw/after.rules.20260320_000000\'\nBacking up \'user6.rules\' to \'/etc/ufw/user6.rules.20260320_000000\'\nBacking up \'before6.rules\' to \'/etc/ufw/before6.rules.20260320_000000\'\nBacking up \'after6.rules\' to \'/etc/ufw/after6.rules.20260320_000000\'';
+    if (vfs === null) return '';
+    let report = '';
+    for (const path of UFW_RULES_FILES) {
+      report += `Backing up '${path.slice(path.lastIndexOf('/') + 1)}' to '${path}.${extension}'\n`;
+      vfs.rename(path, `${path}.${extension}`);
+    }
+    for (const path of UFW_RULES_FILES) {
+      const mode = vfs.resolveInode(`${path}.${extension}`)?.permissions ?? 0o640;
+      vfs.createFileAt(path, vfs.readFile(pristineOf(path)) ?? '', mode, 0, 0);
+      if (mode & 0o002) report += `WARN: '${path}' is world writable`;
+      else if (mode & 0o004) report += `WARN: '${path}' is world readable`;
+    }
+    this.syncConfToVfs();
+    return report;
   }
 
   private ruleWriteMessage(outcome: RuleWriteOutcome, v6: boolean): string {
@@ -605,6 +595,15 @@ export class LinuxFirewallManager {
         }
       }
     }
+
+    const defaults = this.vfs.readFile('/etc/default/ufw') ?? '';
+    const policyOf = (key: string): DefaultPolicy | null => {
+      const value = new RegExp(`^${key}="?(ACCEPT|DROP|REJECT)"?$`, 'm').exec(defaults)?.[1];
+      return value === 'ACCEPT' ? 'allow' : value === 'REJECT' ? 'reject' : value === 'DROP' ? 'deny' : null;
+    };
+    this.defaultIncoming = policyOf('DEFAULT_INPUT_POLICY') ?? this.defaultIncoming;
+    this.defaultOutgoing = policyOf('DEFAULT_OUTPUT_POLICY') ?? this.defaultOutgoing;
+    this.defaultRouted = policyOf('DEFAULT_FORWARD_POLICY') ?? this.defaultRouted;
 
     const v4Content = this.vfs.readFile('/etc/ufw/user.rules');
     const v6Content = this.vfs.readFile('/etc/ufw/user6.rules');
@@ -762,7 +761,7 @@ export class LinuxFirewallManager {
 
     if (verbose) {
       lines.push(`Logging: ${this.logging ? `on (${this.loggingLevel})` : 'off'}`);
-      lines.push(`Default: ${this.defaultIncoming} (incoming), ${this.defaultOutgoing} (outgoing), ${this.defaultRouted} (routed)`);
+      lines.push(`Default: ${this.defaultIncoming} (incoming), ${this.defaultOutgoing} (outgoing), ${this.forwarding() ? this.defaultRouted : 'disabled'} (routed)`);
       lines.push(`New profiles: ${this.defaultApplication}`);
     }
 
@@ -815,44 +814,25 @@ export class LinuxFirewallManager {
     return lines.join('\n');
   }
 
+  private forwarding(): boolean {
+    const on = (path: string): boolean => (this.vfs?.readFile(path) ?? '').includes('1');
+    if (on('/proc/sys/net/ipv4/ip_forward')) return true;
+    const ipv6 = /^IPV6=yes$/m.test(this.vfs?.readFile('/etc/default/ufw') ?? '') && (this.vfs?.exists('/proc/sys/net/ipv6') ?? false);
+    return ipv6 && (on('/proc/sys/net/ipv6/conf/default/forwarding') || on('/proc/sys/net/ipv6/conf/all/forwarding'));
+  }
+
   private cmdDefault(args: string[]): string {
-    if (args.length < 2) {
-      return 'ERROR: wrong number of arguments';
-    }
-
-    const policy = args[0];
-    const direction = args[1];
-
-    if (policy !== 'allow' && policy !== 'deny' && policy !== 'reject') {
-      return "ERROR: unsupported policy '" + policy + "'";
-    }
-
-    if (direction === 'incoming') {
-      this.defaultIncoming = policy;
-      if (this.enabled) this.applyDefaultPolicies();
-      this.syncToVfs();
-      return `Default incoming policy changed to '${policy}'`
-        + '\n(be sure to update your rules accordingly)';
-    }
-    if (direction === 'outgoing') {
-      this.defaultOutgoing = policy;
-      if (this.enabled) this.applyDefaultPolicies();
-      this.syncToVfs();
-      return `Default outgoing policy changed to '${policy}'`
-        + '\n(be sure to update your rules accordingly)';
-    }
-    if (direction === 'routed') {
-      this.defaultRouted = policy;
-      if (this.enabled) {
-        this.applyDefaultPolicies();
-        this.rebuildIptablesRules();
-      }
-      this.syncToVfs();
-      return `Default routed policy changed to '${policy}'`
-        + '\n(be sure to update your rules accordingly)';
-    }
-
-    return "ERROR: unsupported direction '" + direction + "'";
+    const policy = args[0]?.toLowerCase();
+    const typed = args[1]?.toLowerCase() ?? 'incoming';
+    if (policy !== 'allow' && policy !== 'deny' && policy !== 'reject') throw new UfwInvalidCommand();
+    if (!['incoming', 'input', 'outgoing', 'output', 'routed', 'forward'].includes(typed)) throw new UfwInvalidCommand();
+    const direction = typed.startsWith('in') ? 'incoming' : typed.startsWith('out') ? 'outgoing' : 'routed';
+    if (direction === 'incoming') this.defaultIncoming = policy;
+    else if (direction === 'outgoing') this.defaultOutgoing = policy;
+    else this.defaultRouted = policy;
+    if (this.enabled) this.reloadIptablesChains();
+    this.syncToVfs();
+    return `Default ${direction} policy changed to '${policy}'\n(be sure to update your rules accordingly)`;
   }
 
   // ─── Add rule (allow/deny/reject/limit) ──────────────────────────
@@ -1196,37 +1176,13 @@ export class LinuxFirewallManager {
   private cmdDelete(args: string[]): string {
     if (args.length === 0) return 'ERROR: wrong number of arguments';
 
-    // ufw delete <number>
-    const num = parseInt(args[0]);
-    if (!isNaN(num) && args.length === 1) {
-      const ordered = this.getOrderedRules();
-      if (num < 1 || num > ordered.length) {
-        return `ERROR: Could not find rule '${num}'`;
-      }
-      const target = ordered[num - 1];
-      // If deleting a v4 rule, also remove its v6 counterpart
-      if (!target.v6) {
-        const hasV6 = this.rules.some(r =>
-          r.v6 && r.action === target.action && r.port === target.port &&
-          r.from === target.from && (r.fromPort ?? '') === (target.fromPort ?? '') && (r.proto ?? '') === (target.proto ?? '') &&
-          r.direction === target.direction && r.iface === target.iface
-        );
-        this.rules = this.rules.filter(r => {
-          if (r === target) return false;
-          if (r.v6 && r.action === target.action && r.port === target.port &&
-              r.from === target.from && (r.fromPort ?? '') === (target.fromPort ?? '') && (r.proto ?? '') === (target.proto ?? '') &&
-              r.direction === target.direction && r.iface === target.iface) return false;
-          return true;
-        });
-        this.rebuildIptablesRules();
-        this.syncToVfs();
-        return this.ruleWriteResult('deleted', hasV6);
-      }
-      // Deleting a v6 rule directly (only removes that one)
+    if (/^\d+$/.test(args[0]) && args.length === 1) {
+      const target = this.numberedRule(args[0]);
+      if (target === null) return `ERROR: Could not find rule '${Number(args[0])}'`;
       this.rules = this.rules.filter(r => r !== target);
       this.rebuildIptablesRules();
       this.syncToVfs();
-      return this.ruleWriteMessage('deleted', true);
+      return this.ruleWriteMessage('deleted', target.v6);
     }
 
     // ufw delete allow|deny|reject <port>
@@ -1236,23 +1192,18 @@ export class LinuxFirewallManager {
       const parsed = this.parseRuleArgs(action, ruleArgs);
       if (typeof parsed === 'string') return parsed;
 
-      const hadV6 = this.rules.some(r =>
-        r.v6 && r.action === parsed.action && r.port === parsed.port &&
+      const matches = (r: UfwRule): boolean =>
+        r.action === parsed.action && r.port === parsed.port &&
         r.from === parsed.from && (r.fromPort ?? '') === (parsed.fromPort ?? '') && (r.proto ?? '') === (parsed.proto ?? '') &&
-        r.direction === parsed.direction && r.iface === parsed.iface
-      );
-      const before = this.rules.length;
-      this.rules = this.rules.filter(r =>
-        !(r.action === parsed.action && r.port === parsed.port &&
-          r.from === parsed.from && (r.fromPort ?? '') === (parsed.fromPort ?? '') && (r.proto ?? '') === (parsed.proto ?? '') &&
-          r.direction === parsed.direction && r.iface === parsed.iface)
-      );
-      if (this.rules.length === before) {
-        return this.ruleWriteResult('absent', hadV6);
+        r.direction === parsed.direction && r.iface === parsed.iface;
+      const versions = this.ruleGetsV6(parsed) ? [false, true] : [false];
+      const found = versions.map((v6) => this.rules.some((r) => r.v6 === v6 && matches(r)));
+      this.rules = this.rules.filter((r) => !(versions.includes(r.v6) && matches(r)));
+      if (found.some(Boolean)) {
+        this.rebuildIptablesRules();
+        this.syncToVfs();
       }
-      this.rebuildIptablesRules();
-      this.syncToVfs();
-      return this.ruleWriteResult('deleted', hadV6);
+      return versions.map((v6, index) => this.ruleWriteMessage(found[index] ? 'deleted' : 'absent', v6)).join('\n');
     }
 
     return 'ERROR: invalid delete syntax';
@@ -1330,25 +1281,14 @@ export class LinuxFirewallManager {
 
   private cmdLogging(args: string[]): string {
     if (args.length === 0) return 'ERROR: wrong number of arguments';
-
     const level = args[0];
-    if (level === 'off') {
-      this.logging = false;
-      this.syncToVfs();
-      return 'Logging disabled';
-    }
-
-    this.logging = true;
-    if (['low', 'medium', 'high', 'full'].includes(level)) {
-      this.loggingLevel = level;
-    } else if (level === 'on') {
-      this.loggingLevel = 'low';
-    } else {
-      return `ERROR: unsupported logging level '${level}'`;
-    }
-
+    if (!['off', 'low', 'medium', 'high', 'full', 'on'].includes(level)) return `ERROR: Invalid log level '${level}'`;
+    const next = level === 'on' ? (this.logging ? this.loggingLevel : 'low') : level;
+    this.logging = next !== 'off';
+    if (next !== 'off') this.loggingLevel = next;
+    this.rebuildIptablesRules();
     this.syncToVfs();
-    return 'Logging enabled';
+    return next === 'off' ? 'Logging disabled' : 'Logging enabled';
   }
 
   // ─── App profiles ────────────────────────────────────────────────
@@ -1471,60 +1411,21 @@ export class LinuxFirewallManager {
     const v4 = this.iptables.listTable('filter', LinuxFirewallManager.RAW_FORMAT, chains);
     if (v4) parts.push(v4);
     parts.push('', `IPV6 (${label}):`);
-    const v6 = this.ip6tables.listTable('filter', LinuxFirewallManager.RAW_FORMAT, chains);
+    const v6 = this.ip6tables.listTable('filter', LinuxFirewallManager.RAW_FORMAT, chains.map((chain) => chainFor(true, chain)));
     if (v6) parts.push(v6);
     return parts.join('\n');
   }
 
   private cmdShowAdded(): string {
-    const lines: string[] = ['Added user rules (see \'ufw status\' for running firewall):'];
-    const v4Rules = this.rules.filter(r => !r.v6);
-    for (const rule of v4Rules) {
-      const parts: string[] = ['ufw'];
-      if (rule.route) parts.push('route');
-      parts.push(rule.action.toLowerCase());
-      if (rule.route && rule.log) parts.push(rule.log);
-      if (rule.route) {
-        if (rule.iface) { parts.push('in'); parts.push('on'); parts.push(rule.iface); }
-        if ((rule as any).outIface) { parts.push('out'); parts.push('on'); parts.push((rule as any).outIface); }
-      } else {
-        if (rule.direction !== 'in') parts.push(rule.direction);
-        if (rule.log) parts.push(rule.log);
-        if (rule.iface) {
-          parts.push('on');
-          parts.push(rule.iface);
-        }
-      }
-      if (rule.from !== 'Anywhere' || rule.to !== 'Anywhere' || rule.fromPort || rule.proto) {
-        parts.push('from');
-        parts.push(rule.from === 'Anywhere' ? 'any' : rule.from);
-        if (rule.fromPort) { parts.push('port'); parts.push(rule.fromPort); }
-        if (rule.to !== 'Anywhere' || rule.port !== 'Anywhere' || rule.fromPort || rule.proto) {
-          parts.push('to');
-          parts.push(rule.to === 'Anywhere' ? 'any' : rule.to);
-        }
-        if (rule.port === 'Anywhere' && rule.proto) {
-          parts.push('proto');
-          parts.push(rule.proto);
-        }
-        if (rule.port !== 'Anywhere') {
-          const portMatch = rule.port.match(/^(.+)\/(tcp|udp)$/);
-          if (portMatch) {
-            parts.push('port');
-            parts.push(portMatch[1]);
-            parts.push('proto');
-            parts.push(portMatch[2]);
-          } else {
-            parts.push('port');
-            parts.push(rule.port);
-          }
-        }
-      } else {
-        parts.push(rule.port);
-      }
-      lines.push(parts.join(' '));
+    const heading = 'Added user rules (see \'ufw status\' for running firewall):';
+    const ordered = this.getOrderedRules();
+    if (ordered.length === 0) return `${heading}\n(None)`;
+    const added: string[] = [];
+    for (const rule of ordered) {
+      const command = `${rule.route ? 'route ' : ''}${this.ruleCommand(rule)}`;
+      if (!added.includes(command)) added.push(command);
     }
-    return lines.join('\n');
+    return [heading, ...added.map((command) => `ufw ${command}`)].join('\n');
   }
 
   private cmdShowListening(): string {
@@ -1552,82 +1453,23 @@ export class LinuxFirewallManager {
 
   private syncToVfs(): void {
     if (!this.vfs) return;
-
-    // Write /etc/ufw/ufw.conf
-    const ufwConf = [
-      '# /etc/ufw/ufw.conf',
-      '#',
-      '',
-      '# Set to yes to start on boot',
-      `ENABLED=${this.enabled ? 'yes' : 'no'}`,
-      '',
-      "# Please use the 'ufw' command to set the loglevel.",
-      '# Loglevel is matched on a snmp-like basis.',
-      `LOGLEVEL=${this.logging ? this.loggingLevel : 'off'}`,
-      '',
-    ].join('\n');
-    this.vfs.writeFile('/etc/ufw/ufw.conf', ufwConf, 0, 0, 0o022);
-
-    this.vfs.writeFile('/etc/default/ufw', this.generateDefaults(), 0, 0, 0o022);
-
-    // Write /etc/ufw/user.rules (IPv4) — the iptables-save format rules
+    this.syncConfToVfs();
     const v4Rules = this.rules.filter(r => !r.v6);
     this.vfs.writeFile('/etc/ufw/user.rules', this.generateIptablesRules(v4Rules, false), 0, 0, 0o022);
-
-    // Write /etc/ufw/user6.rules (IPv6)
     const v6Rules = this.rules.filter(r => r.v6);
     this.vfs.writeFile('/etc/ufw/user6.rules', this.generateIptablesRules(v6Rules, true), 0, 0, 0o022);
-
   }
 
-  private static readonly CHAIN_TARGET:
-  Readonly<Record<DefaultPolicy | 'disabled', string>> = {
-    allow: 'ACCEPT', deny: 'DROP', reject: 'REJECT', disabled: 'DROP',
-  };
-
-  private generateDefaults(): string {
-    const target = (p: DefaultPolicy | 'disabled'): string =>
-      LinuxFirewallManager.CHAIN_TARGET[p];
-    return [
-      '# /etc/default/ufw',
-      '#',
-      '',
-      '# Set to yes to apply rules to support IPv6 (no means only IPv6 on loopback',
-      "# accepted). You will need to 'disable' and then 'enable' the firewall for",
-      '# the changes to take affect.',
-      'IPV6=yes',
-      '',
-      '# Set the default input policy to ACCEPT, DROP, or REJECT. Please note that if',
-      '# you change this you will most likely want to adjust your rules.',
-      `DEFAULT_INPUT_POLICY="${target(this.defaultIncoming)}"`,
-      '',
-      '# Set the default output policy to ACCEPT, DROP, or REJECT. Please note that if',
-      '# you change this you will most likely want to adjust your rules.',
-      `DEFAULT_OUTPUT_POLICY="${target(this.defaultOutgoing)}"`,
-      '',
-      '# Set the default forward policy to ACCEPT, DROP or REJECT.  Please note that',
-      '# if you change this you will most likely want to adjust your rules',
-      `DEFAULT_FORWARD_POLICY="${target(this.defaultRouted)}"`,
-      '',
-      '# Set the default application policy to ACCEPT, DROP, REJECT or SKIP. Please',
-      "# note that setting this to ACCEPT may be a security risk. See 'man ufw' for",
-      '# details',
-      `DEFAULT_APPLICATION_POLICY="${this.defaultApplication.toUpperCase()}"`,
-      '',
-      '# By default, ufw only touches its own chains. Set this to \'yes\' to have ufw',
-      '# manage the built-in chains too. Warning: setting this to \'yes\' will break',
-      '# non-ufw managed firewall rules',
-      'MANAGE_BUILTINS=no',
-      '',
-      '#',
-      '# IPT backend',
-      '#',
-      '# only enable if using iptables backend',
-      'IPT_SYSCTL=/etc/ufw/sysctl.conf',
-      '',
-      'IPT_MODULES="nf_conntrack_ftp nf_nat_ftp nf_conntrack_netbios_ns"',
-      '',
-    ].join('\n');
+  private syncConfToVfs(): void {
+    if (!this.vfs) return;
+    const policy = this.policies();
+    const conf = [['ENABLED', this.enabled ? 'yes' : 'no'], ['LOGLEVEL', this.logLevel()]] as const;
+    this.vfs.writeFile('/etc/ufw/ufw.conf', conf.reduce((text, [key, value]) => setUfwDefault(text, key, value), this.vfs.readFile('/etc/ufw/ufw.conf') ?? ''), 0, 0, 0o022);
+    const defaults = [
+      ['DEFAULT_INPUT_POLICY', policy.input], ['DEFAULT_OUTPUT_POLICY', policy.output], ['DEFAULT_FORWARD_POLICY', policy.forward],
+      ['DEFAULT_APPLICATION_POLICY', this.defaultApplication.toUpperCase()],
+    ] as const;
+    this.vfs.writeFile('/etc/default/ufw', defaults.reduce((text, [key, value]) => setUfwDefault(text, key, `"${value}"`), this.vfs.readFile('/etc/default/ufw') ?? ''), 0, 0, 0o022);
   }
 
   private generateIptablesRules(rules: UfwRule[], ipv6: boolean): string {
@@ -1709,51 +1551,6 @@ export class LinuxFirewallManager {
     }
   }
 
-  // ─── Logging to /var/log/ufw.log ───────────────────────────────
-
-  /** Append one raw kernel-tagged line to /var/log/ufw.log. */
-  private appendUfwLine(kernelMessage: string): void {
-    if (!this.vfs) return;
-
-    const now = simulationDate();
-    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-    const ts = `${months[now.getMonth()]} ${padToWidth(String(now.getDate()), 2, 'right')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
-    const line = `${ts} localhost kernel: ${kernelMessage}`;
-
-    const existing = this.vfs.readFile('/var/log/ufw.log');
-    if (existing !== null) {
-      this.vfs.writeFile('/var/log/ufw.log', existing + line + '\n', 0, 0, 0o022);
-    } else {
-      this.vfs.createFileAt('/var/log/ufw.log', line + '\n', 0o640, 0, 4);
-    }
-  }
-
-  private logUfw(message: string): void {
-    this.appendUfwLine(`[UFW] ${message}`);
-  }
-
-  /**
-   * Reactively record a packet the firewall just dropped or rejected,
-   * mirroring the `[UFW BLOCK]` / `[UFW REJECT]` kernel lines real ufw
-   * emits into /var/log/ufw.log. A no-op while ufw is disabled.
-   */
-  logBlockedPacket(opts: {
-    verdict: 'drop' | 'reject';
-    iface: string;
-    src: string;
-    dst: string;
-    proto: string;
-    sport: number;
-    dport: number;
-  }): void {
-    if (!this.enabled || !this.logging) return;
-    const tag = opts.verdict === 'reject' ? '[UFW REJECT]' : '[UFW BLOCK]';
-    this.appendUfwLine(
-      `${tag} IN=${opts.iface} OUT= SRC=${opts.src} DST=${opts.dst} ` +
-      `PROTO=${opts.proto.toUpperCase()} SPT=${opts.sport} DPT=${opts.dport}`,
-    );
-  }
-
   // ─── Usage ───────────────────────────────────────────────────────
 
   private invalidSyntax(): string {
@@ -1762,6 +1559,7 @@ export class LinuxFirewallManager {
 
   private showUsage(): string {
     return [
+      '',
       'Usage: ufw COMMAND',
       '',
       'Commands:',
@@ -1775,17 +1573,24 @@ export class LinuxFirewallManager {
       ' limit ARGS                      add limit rule',
       ' delete RULE|NUM                 delete RULE',
       ' insert NUM RULE                 insert RULE at NUM',
-      ' route RULE                      add route RULE (FORWARD chain)',
-      ' prepend RULE                    prepend RULE to top',
+      ' prepend RULE                    prepend RULE',
+      ' route RULE                      add route RULE',
+      ' route delete RULE|NUM           delete route RULE',
+      ' route insert NUM RULE           insert route RULE at NUM',
       ' reload                          reload firewall',
       ' reset                           reset firewall',
-      ' show ARG                        show firewall report',
       ' status                          show firewall status',
-      ' status numbered                 show firewall status as numbered list',
+      ' status numbered                 show firewall status as numbered list of RULES',
       ' status verbose                  show verbose firewall status',
+      ' show ARG                        show firewall report',
       ' version                         display version information',
+      '',
+      'Application profile commands:',
       ' app list                        list application profiles',
       ' app info PROFILE                show information on PROFILE',
+      ' app update PROFILE              update PROFILE',
+      ' app default ARG                 set default application policy',
     ].join('\n');
   }
+
 }

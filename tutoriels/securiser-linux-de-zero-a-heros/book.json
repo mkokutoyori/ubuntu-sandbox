@@ -23,6 +23,7 @@
     "rendu/13-fail2ban.md",
     "rendu/14-tp-une-porte-blindee.md",
     "rendu/15-comprendre-le-filtrage.md",
-    "rendu/16-iptables-pas-a-pas.md"
+    "rendu/16-iptables-pas-a-pas.md",
+    "rendu/17-ufw.md"
   ]
 }

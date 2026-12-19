@@ -3127,6 +3127,7 @@ export abstract class LinuxMachine extends EndHost
         rhost: fromIp, tty: `/dev/${this.sessionTable.nextTty()}`, pid: this.telnetdPid(),
       }).ok,
       runLine: (user, line) => this.executor.runAsUser(user, () => this.executeCommand(line)),
+      planFor: (user, line) => this.interactionPlanAsUser(line, user),
       openSession: (user, fromIp, peerPort) => {
         void peerPort;
         const entry = this.executor.userMgr.getUser(user) as { uid?: number } | undefined;
@@ -5791,7 +5792,6 @@ export abstract class LinuxMachine extends EndHost
     const verdict = manager.filterPacket(pkt, subject);
     if (verdict === 'reject') this.lastRejectWith = manager.getLastRejectWith();
     if (verdict !== 'accept') {
-      this.logIptablesDrop(pkt, verdict, pkt.iface, pkt.outIface);
       this.getBus().publish({
         topic: 'linux.firewall.drop',
         payload: {
@@ -5839,25 +5839,6 @@ export abstract class LinuxMachine extends EndHost
    */
   logSyslog(facilityPrioritySpec: string, tag: string, message: string): boolean {
     return this.executor.logMgr.logAt(facilityPrioritySpec, tag, message);
-  }
-
-  private logIptablesDrop(
-    pkt: PacketInfo,
-    verdict: 'drop' | 'reject',
-    inIface: string,
-    outIface?: string,
-  ): void {
-    const proto = pkt.protocol === 6 ? 'TCP'
-                : pkt.protocol === 17 ? 'UDP'
-                : pkt.protocol === 1 ? 'ICMP'
-                : String(pkt.protocol);
-    const portFields = (pkt.srcPort || pkt.dstPort)
-      ? ` SPT=${pkt.srcPort ?? 0} DPT=${pkt.dstPort ?? 0}`
-      : '';
-    this.executor.firewall.logBlockedPacket({
-      verdict, iface: inIface, src: pkt.srcIP, dst: pkt.dstIP,
-      proto, sport: pkt.srcPort ?? 0, dport: pkt.dstPort ?? 0,
-    });
   }
 
   private logIptablesLog(info: XtLogInfo, pkt: PacketInfo, subject: object | undefined, mark: number): void {
@@ -6557,6 +6538,37 @@ export abstract class LinuxMachine extends EndHost
 
   readTextFile(path: string): string | null {
     return this.executor.vfs.readFile(this.executor.vfs.normalizePath(path, this.executor.getCwd()));
+  }
+
+  interactionPlanInSession(commandLine: string, session: LinuxShellSession): CommandInteractionPlan | null {
+    return this.scopedInteractionPlan(commandLine, { currentUser: session.user, currentUid: session.uid },
+      (work) => this.sessionSwap.withinSync(session, work, { capture: false }));
+  }
+
+  interactionPlanAsUser(commandLine: string, user: string): CommandInteractionPlan | null {
+    const uid = (this.executor.userMgr.getUser(user) as { uid?: number } | undefined)?.uid ?? 1000;
+    return this.scopedInteractionPlan(commandLine, { currentUser: user, currentUid: uid },
+      (work) => this.executor.runAsUserSync(user, work));
+  }
+
+  private scopedInteractionPlan(
+    commandLine: string, ctx: InteractionPlanContext, scope: <T>(work: () => T) => T,
+  ): CommandInteractionPlan | null {
+    const plan = scope(() => this.interactionPlanFor(commandLine, ctx));
+    if (plan === null) return null;
+    return {
+      steps: plan.steps.map((step) => {
+        if (step.kind !== 'text' && step.kind !== 'password' && step.kind !== 'confirmation') return step;
+        const validate = step.validate;
+        if (validate === undefined) return step;
+        const scoped = (value: string, values: ReadonlyMap<string, string>) => scope(() => validate(value, values));
+        return Object.create(step, { validate: { value: scoped } }) as typeof step;
+      }),
+    };
+  }
+
+  ufwConfirmation(args: string[]): string | null {
+    return this.executor.firewall.confirmationPrompt(args, this.executor.isUnderSsh());
   }
 
   writeTextFile(path: string, content: string): boolean {
