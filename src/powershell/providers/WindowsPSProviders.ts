@@ -22,7 +22,7 @@ import { findWmiClass } from '@/network/devices/windows/WmiClasses';
 import { CmdletRegistry } from '@/powershell/runtime/PSCmdletRegistry';
 import { RSAT_CAPABILITIES } from '@/powershell/cmdlets/core/rsatCapabilities';
 import type { WindowsPC } from '@/network/devices/WindowsPC';
-import type { ServiceStartType } from '@/network/devices/windows/WindowsServiceManager';
+import { ServiceControlError, type ServiceStartType } from '@/network/devices/windows/WindowsServiceManager';
 import type { WindowsServer } from '@/network/devices/WindowsServer';
 import type { DirectoryStore } from '@/network/devices/windows/server/ad/DirectoryStore';
 import { MAIL_FOLDER_NAMES, type Mailbox as MailboxRecord } from '@/network/devices/windows/server/exchange/MailboxStore';
@@ -373,22 +373,20 @@ class WindowsServiceAdapter implements IServiceProvider {
     const s = this.mgr().getService(name);
     return s ? toServiceInfo(s, this.mgr(), this.pc.getProcessManager()) : null;
   }
-  startService(name: string): string {
-    return this.mgr().startService(name, this.isAdmin());
-  }
-  stopService(name: string, force?: boolean): string {
+  startService(name: string): number {
     const admin = this.isAdmin();
-    return force ? this.mgr().stopServiceCascade(name, admin) : this.mgr().stopService(name, admin);
+    const refusal = this.mgr().startRefusal(name, admin);
+    if (refusal === ServiceControlError.None) this.mgr().startService(name, admin);
+    return refusal;
   }
-  restartService(name: string, force?: boolean): string {
+  stopService(name: string, force?: boolean): number {
     const admin = this.isAdmin();
-    const stopRes = force
-      ? this.mgr().stopServiceCascade(name, admin)
-      : this.stopService(name);
-    // Real PowerShell Restart-Service tolerates a pre-stopped target: it
-    // just starts it. Only abort on permission errors or "service not found".
-    if (stopRes && /denied|does not exist/i.test(stopRes)) return stopRes;
-    return this.startService(name);
+    const mgr = this.mgr();
+    const refusal = mgr.stopRefusal(name, admin);
+    const cascades = force === true && refusal === ServiceControlError.DependentServicesRunning;
+    if (refusal !== ServiceControlError.None && !cascades) return refusal;
+    const unstopped = cascades ? mgr.stopServiceCascade(name, admin) : mgr.stopService(name, admin);
+    return unstopped === '' ? ServiceControlError.None : mgr.stopRefusal(name, admin);
   }
   setService(name: string, opts: { startType?: string; description?: string; displayName?: string; status?: string }): string {
     const admin = this.isAdmin();

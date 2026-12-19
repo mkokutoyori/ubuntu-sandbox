@@ -36,15 +36,15 @@ No active filter modules.
 
 Log Buffer (4096 bytes):
 
-*Dec 18 21:05:25.602: %SYS-5-CONFIG_I: Configured from memory by console
-*Dec 18 21:05:25.602: %SYS-5-RESTART: System restarted --
+*Dec 19 08:49:39.029: %SYS-5-CONFIG_I: Configured from memory by console
+*Dec 19 08:49:39.029: %SYS-5-RESTART: System restarted --
 Cisco IOS Software, C2900 Software (C2900-UNIVERSALK9-M), Version 15.7(3)M5, RELEASE SOFTWARE (fc1)
 Technical Support: http://www.cisco.com/techsupport
 Copyright (c) 1986-2025 by Cisco Systems, Inc.
-*Dec 18 21:05:25.602: %LINK-3-UPDOWN: Interface GigabitEthernet0/0, changed state to up
-*Dec 18 21:05:25.602: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/0, changed state to up
-*Dec 18 21:05:25.602: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
-*Dec 18 21:05:25.602: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
+*Dec 19 08:49:39.029: %LINK-3-UPDOWN: Interface GigabitEthernet0/0, changed state to up
+*Dec 19 08:49:39.029: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/0, changed state to up
+*Dec 19 08:49:39.029: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
+*Dec 19 08:49:39.029: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
 ```
 
 Ne vous laissez pas impressionner par la longueur. Cette sortie se lit en deux parties : un **en-tête**, qui décrit comment le routeur journalise, et, sous la ligne `Log Buffer (4096 bytes):`, les **messages** eux-mêmes. Commençons par la fin, c'est le plus parlant.
@@ -79,13 +79,13 @@ SW-SERVEURS#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 SW-SERVEURS(config)#interface FastEthernet0/4
 SW-SERVEURS(config-if)#shutdown
-*Dec 18 21:07:27.609: %LINK-5-CHANGED: Interface FastEthernet0/4, changed state to administratively down
-*Dec 18 21:07:27.609: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/4, changed state to down
+*Dec 19 08:51:41.036: %LINK-5-CHANGED: Interface FastEthernet0/4, changed state to administratively down
+*Dec 19 08:51:41.036: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/4, changed state to down
 SW-SERVEURS(config-if)#no shutdown
-*Dec 18 21:07:27.609: %LINK-3-UPDOWN: Interface FastEthernet0/4, changed state to up
-*Dec 18 21:07:27.609: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/4, changed state to up
+*Dec 19 08:51:41.036: %LINK-3-UPDOWN: Interface FastEthernet0/4, changed state to up
+*Dec 19 08:51:41.036: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/4, changed state to up
 SW-SERVEURS(config-if)#end
-*Dec 18 21:07:27.609: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 19 08:51:41.036: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Vous n'avez rien demandé, et pourtant les messages pleuvent ! La **console** d'un équipement Cisco affiche chaque message au moment même où il naît, au milieu de vos commandes. Après `shutdown`, le commutateur annonce que le port a été éteint par l'administrateur (`administratively down`) et que plus aucune trame n'y passe. Après `no shutdown`, qu'il s'est rallumé. Et en quittant le mode de configuration avec `end`, il note que sa configuration vient d'être modifiée depuis la console (`Configured from console by console`).
@@ -94,12 +94,12 @@ Ces messages ne sont pas seulement affichés : ils sont aussi gardés dans le ta
 
 ```ios
 SW-SERVEURS#show logging | include FastEthernet0/4
-*Dec 18 21:05:25.602: %LINK-3-UPDOWN: Interface FastEthernet0/4, changed state to up
-*Dec 18 21:05:25.602: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/4, changed state to up
-*Dec 18 21:07:27.609: %LINK-5-CHANGED: Interface FastEthernet0/4, changed state to administratively down
-*Dec 18 21:07:27.609: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/4, changed state to down
-*Dec 18 21:07:27.609: %LINK-3-UPDOWN: Interface FastEthernet0/4, changed state to up
-*Dec 18 21:07:27.609: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/4, changed state to up
+*Dec 19 08:49:39.029: %LINK-3-UPDOWN: Interface FastEthernet0/4, changed state to up
+*Dec 19 08:49:39.029: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/4, changed state to up
+*Dec 19 08:51:41.036: %LINK-5-CHANGED: Interface FastEthernet0/4, changed state to administratively down
+*Dec 19 08:51:41.036: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/4, changed state to down
+*Dec 19 08:51:41.036: %LINK-3-UPDOWN: Interface FastEthernet0/4, changed state to up
+*Dec 19 08:51:41.036: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/4, changed state to up
 ```
 
 On y retrouve les deux messages du démarrage, quand le port s'est allumé pour la première fois, puis nos quatre messages, un peu plus tard.
@@ -109,13 +109,13 @@ On y retrouve les deux messages du démarrage, quand le port s'est allumé pour 
 Prenons l'un de ces messages et coupons-le en morceaux, comme nous l'avions fait pour une ligne de `/var/log/syslog` :
 
 ```text
-*Dec 18 21:07:27.609: %LINK-5-CHANGED: Interface FastEthernet0/4, changed state to administratively down
+*Dec 19 08:51:41.036: %LINK-5-CHANGED: Interface FastEthernet0/4, changed state to administratively down
 ```
 
 | Morceau | Exemple | Signification |
 |---------|---------|---------------|
 | astérisque | `*` | l'heure du routeur n'est pas garantie (nous y revenons plus bas) |
-| horodatage | `Dec 18 21:07:27.609` | le moment de l'événement, à la milliseconde près (chez vous, ce sera la date du jour) |
+| horodatage | `Dec 19 08:51:41.036` | le moment de l'événement, à la milliseconde près (chez vous, ce sera la date du jour) |
 | *facility* | `LINK` | la partie du logiciel qui parle : ici, la gestion des liens physiques |
 | gravité | `5` | à quel point c'est grave, de 0 (le plus grave) à 7 |
 | mnémonique | `CHANGED` | un nom court qui désigne l'événement |
@@ -183,7 +183,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-MIRABELLE(config)#logging console warnings
 R-MIRABELLE(config)#interface GigabitEthernet0/2
 R-MIRABELLE(config-if)#no shutdown
-*Dec 18 21:08:47.611: %LINK-3-UPDOWN: Interface GigabitEthernet0/2, changed state to down
+*Dec 19 08:53:01.038: %LINK-3-UPDOWN: Interface GigabitEthernet0/2, changed state to down
 R-MIRABELLE(config-if)#shutdown
 R-MIRABELLE(config-if)#end
 ```
@@ -198,10 +198,10 @@ Pas du tout ! Le seuil de la console ne concerne que la console. Le tampon, lui,
 
 ```ios
 R-MIRABELLE#show logging | include GigabitEthernet0/2|CONFIG_I
-*Dec 18 21:05:25.602: %SYS-5-CONFIG_I: Configured from memory by console
-*Dec 18 21:08:47.611: %LINK-3-UPDOWN: Interface GigabitEthernet0/2, changed state to down
-*Dec 18 21:08:47.611: %LINK-5-CHANGED: Interface GigabitEthernet0/2, changed state to administratively down
-*Dec 18 21:08:47.611: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 19 08:49:39.029: %SYS-5-CONFIG_I: Configured from memory by console
+*Dec 19 08:53:01.038: %LINK-3-UPDOWN: Interface GigabitEthernet0/2, changed state to down
+*Dec 19 08:53:01.038: %LINK-5-CHANGED: Interface GigabitEthernet0/2, changed state to administratively down
+*Dec 19 08:53:01.038: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Tout y est, y compris le `LINK-5-CHANGED` et le `CONFIG_I` que la console ne nous a pas montrés. C'est une organisation classique : une console calme pour travailler tranquillement, un tampon complet pour enquêter.
@@ -228,7 +228,7 @@ Il nous reste un détail à éclaircir : cet astérisque au début de chaque mes
 
 ```ios
 R-MIRABELLE#show clock
-*21:09:27.612 UTC Fri Dec 18 2026
+*08:53:41.039 UTC Sat Dec 19 2026
 ```
 
 Le même astérisque ! Il signifie que l'heure du routeur **n'est pas fiable** : personne ne la lui a donnée, il l'a simplement tirée de son horloge interne au démarrage, et rien ne garantit qu'elle soit juste. Quand un routeur règle son horloge sur un serveur de temps (avec le protocole NTP), l'astérisque disparaît. Retenez-le : un message qui commence par `*` porte une heure qu'il ne faut pas croire sur parole. C'est un sujet sérieux dès que l'on compare les journaux de plusieurs machines, et nous lui consacrerons un chapitre dans la partie 4.
@@ -242,10 +242,10 @@ R-MIRABELLE(config)#service timestamps log datetime msec localtime show-timezone
 R-MIRABELLE(config)#service sequence-numbers
 R-MIRABELLE(config)#end
 R-MIRABELLE#show logging | include CONFIG_I
-*Dec 18 21:05:25.602: %SYS-5-CONFIG_I: Configured from memory by console
-*Dec 18 21:08:47.611: %SYS-5-CONFIG_I: Configured from console by console
-*Dec 18 21:09:17.612: %SYS-5-CONFIG_I: Configured from console by console
-000001: *Dec 18 2026 21:09:57.613 UTC: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 19 08:49:39.029: %SYS-5-CONFIG_I: Configured from memory by console
+*Dec 19 08:53:01.038: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 19 08:53:31.039: %SYS-5-CONFIG_I: Configured from console by console
+000001: *Dec 19 2026 08:54:11.040 UTC: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Les anciens messages gardent leur forme : un message n'est mis en forme qu'une fois, à sa naissance. Le dernier, en revanche, celui de notre `end`, porte désormais :

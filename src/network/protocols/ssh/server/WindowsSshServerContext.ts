@@ -80,6 +80,7 @@ export interface WindowsShellExecutor {
   bindForwardedAgent?(user: string, agent: AgentPort): { readonly path: string; release(): void };
   /** Le port source TCP de la connexion acceptée depuis cette adresse. */
   clientPort?(fromIp: string): number | undefined;
+  sshdProcessId?(): number | null;
 }
 
 /**
@@ -104,6 +105,10 @@ export const SSHD_EXECUTABLE = 'C:\\Windows\\System32\\OpenSSH\\sshd.exe';
 const PASSWORD_LOGON: WindowsLogonDetails = {
   processName: SSHD_EXECUTABLE, logonProcess: 'Advapi', authenticationPackage: 'Negotiate',
 };
+
+export function withSshdProcess(details: WindowsLogonDetails, pid: number | null): WindowsLogonDetails {
+  return pid === null ? details : { ...details, processId: `0x${pid.toString(16)}` };
+}
 
 /**
  * Callback fired when an authenticated SSH session ends — paired with
@@ -543,7 +548,7 @@ export class WindowsSshServerContext implements ISshServerContext {
         // publishes the one and only windows.account.logon for this
         // attempt (PRD-Winlogon.md §1.2 point 1); no separate
         // reportLogon call here, or SSH would double-publish 4624/4625.
-        return this.userManager.checkPassword(user, password, 8, true, true, PASSWORD_LOGON);
+        return this.userManager.checkPassword(user, password, 8, true, true, withSshdProcess(PASSWORD_LOGON, this.shellExecutor?.sshdProcessId?.() ?? null));
       },
       // BRD SSH-03-R6: public-key authentication on Windows OpenSSH stores
       // authorized_keys per-user under C:\Users\<user>\.ssh\. Each line is

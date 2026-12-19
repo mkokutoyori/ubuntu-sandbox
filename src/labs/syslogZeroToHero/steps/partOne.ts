@@ -1,10 +1,11 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
 import { BRULERIE, WEBMASTER } from '../plan';
-import { ios, linux, powershell } from './builders';
+import { administrator, ios, linux, powershell } from './builders';
 
 const { router: r, offices: o, servers: s } = BRULERIE;
 const dotted = (address: string): string => address.replace(/\./g, '\\.');
 const SYSLOG_STAMP = '\\w{3} [ \\d]\\d \\d\\d:\\d\\d:\\d\\d';
+const RFC5424_STAMP = '\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{6}\\+00:00';
 const syslogLine = (rest: string): RegExp => new RegExp(`^${SYSLOG_STAMP} srv-web ${rest}$`, 'm');
 const IOS_STAMP = '\\*\\w{3} [ \\d]\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3}';
 const iosLine = (rest: string): RegExp => new RegExp(`^${IOS_STAMP}: ${rest.replace(/[.()]/g, '\\$&')}$`, 'm');
@@ -98,4 +99,77 @@ export const PART_ONE_STEPS: readonly TutorialStep[] = [
     /^logging buffered 16384 informational$/m, /^logging console warnings$/m,
   ], { advanceMs: 10_000 }),
   ios('ch04-sauvegarde', 'R-MIRABELLE', 'write memory', [/^\[OK\]$/m]),
+
+  administrator('ch05-listlog', 'SRV-FICHIERS', 'Get-WinEvent -ListLog Application,System,Security', [
+    /^Circular +20971520 +\d+ Application *$/m, /^Circular +20971520 +\d+ System *$/m, /^Circular +134217728 +\d+ Security *$/m,
+  ]),
+  administrator('ch05-demarrage', 'SRV-FICHIERS', 'Get-WinEvent -LogName System -Oldest -MaxEvents 6', [
+    /^ +ProviderName: Microsoft-Windows-Kernel-General$/m, / 12 Information +The operating system started at system time /,
+    / 20 Information +The last shutdown's success status was true\. The last boot's success status was true\./,
+    /6005 Information +The Event log service was started\./, /7036 Information +The DHCP Client service entered the running state\./,
+    /7001 Information +User Logon Notification for Customer Experience Improvement Program/,
+  ]),
+  administrator('ch05-anatomie', 'SRV-FICHIERS', 'Get-WinEvent -LogName System -MaxEvents 1 | Format-List TimeCreated,ProviderName,Id,LevelDisplayName,Message', [
+    /^ProviderName +: Microsoft-Windows-Time-Service$/m, /^Id +: 134$/m, /^LevelDisplayName : Warning$/m,
+    /^Message +: NtpClient was unable to set a manual peer to use as a time source because of DNS resolution error on 'time\.windows\.com'\. NtpClient will try again in 15 minutes/m,
+  ], { capture: { TIMECREATED: /^TimeCreated +: (.+)$/m } }),
+  administrator('ch05-service', 'SRV-FICHIERS', 'Stop-Service Spooler\nStart-Service Spooler\nGet-WinEvent -LogName System -MaxEvents 4', [
+    /7036 Information +The Print Spooler service entered the running state\./, /7035 Information +The Print Spooler service was successfully sent a start control\./,
+    /7036 Information +The Print Spooler service entered the stopped state\./, /7035 Information +The Print Spooler service was successfully sent a stop control\./,
+  ], { advanceMs: 30_000 }),
+  powershell('ch05-service-refus', 'PC-COMPTA', 'Stop-Service Spooler', [
+    /^Stop-Service: Service 'Print Spooler \(Spooler\)' cannot be stopped due to the following error: Cannot open 'Spooler' service on computer '\.'\.$/m,
+  ]),
+  administrator('ch05-eventcreate', 'SRV-FICHIERS', 'eventcreate /T WARNING /ID 100 /L APPLICATION /SO Brulerie /D "Four numero 2 en surchauffe"\nGet-WinEvent -LogName Application -MaxEvents 1 | Format-List TimeCreated,ProviderName,Id,LevelDisplayName,Message', [
+    /^SUCCESS: An event of type 'WARNING' was created in the 'APPLICATION' log with 'Brulerie' as the source\.$/m,
+    /^ProviderName +: Brulerie$/m, /^Id +: 100$/m, /^LevelDisplayName : Warning$/m, /^Message +: Four numero 2 en surchauffe$/m,
+  ], { advanceMs: 30_000 }),
+  administrator('ch05-filtre-source', 'SRV-FICHIERS', "Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='Brulerie'}", [
+    /^ +ProviderName: Brulerie$/m, / 100 Warning +Four numero 2 en surchauffe/,
+  ]),
+  administrator('ch05-filtre-niveau', 'SRV-FICHIERS', "Get-WinEvent -FilterHashtable @{LogName='System'; Level=2,3}", [
+    /^ +ProviderName: Microsoft-Windows-Time-Service$/m, / 134 Warning +NtpClient was unable/,
+  ], { forbids: [/Information/, /Service Control Manager/] }),
+  powershell('ch05-securite-refus', 'PC-COMPTA', 'Get-WinEvent -LogName Security -MaxEvents 1', [
+    /^Get-WinEvent: Attempted to perform an unauthorized operation\.$/m,
+  ]),
+  linux('ch05-intrus', 'PC-ADMIN', 'sshpass -p mauvais ssh -o StrictHostKeyChecking=no Administrator@srv-fichiers hostname\necho $?', [
+    /^Permission denied, please try again\.$/m, /^5$/m,
+  ], { advanceMs: 30_000, forbids: [/^srv-fichiers$/im] }),
+  administrator('ch05-4625', 'SRV-FICHIERS', "Get-WinEvent -FilterHashtable @{LogName='Security'; Id=4625} -MaxEvents 1 | Format-List TimeCreated,Id,KeywordsDisplayNames,Message", [
+    /^Id +: 4625$/m, /^KeywordsDisplayNames : \{Audit Failure\}$/m, /^Logon Type:\t+8$/m, /^\tAccount Name:\t+Administrator$/m,
+    /^\tFailure Reason:\t+Unknown user name or bad password\.$/m, /^\tCaller Process ID:\t0x440$/m,
+    /^\tCaller Process Name:\tC:\\Windows\\System32\\OpenSSH\\sshd\.exe$/m, /^\tSource Network Address:\t-$/m,
+  ]),
+  administrator('ch05-sshd', 'SRV-FICHIERS', 'Get-Process sshd', [/ 1088 sshd *$/m]),
+  administrator('ch05-openssh', 'SRV-FICHIERS', 'Get-WinEvent -LogName OpenSSH/Operational -MaxEvents 2', [
+    new RegExp(`4 Information +sshd: Failed password for Administrator from ${dotted(o.admin)} port \\d+ ssh2`),
+    new RegExp(`4 Information +sshd: Connection closed by authenticating user Administrator ${dotted(o.admin)} port \\d+ \\[preauth\\]`),
+  ]),
+  administrator('ch05-wevtutil', 'SRV-FICHIERS', 'wevtutil qe Application /c:1 /rd:true /f:text', [
+    /^Event\[0\]:$/m, /^ {2}Log Name: Application$/m, /^ {2}Source: Brulerie$/m, /^ {2}Event ID: 100$/m, /^ {2}Level: Warning$/m,
+    /^ {2}Keyword: Classic$/m, /^Four numero 2 en surchauffe$/m,
+  ]),
+
+  linux('ch06-stderr', 'SRV-WEB', 'logger -s -t brulerie "Torrefaction du lot 43 terminee"\ntail -n 1 /var/log/syslog', [
+    new RegExp(`^<13>${SYSLOG_STAMP} brulerie: Torrefaction du lot 43 terminee$`, 'm'), syslogLine('brulerie: Torrefaction du lot 43 terminee'),
+  ]),
+  linux('ch06-pri', 'SRV-WEB', 'logger -s -p local0.warning -t brulerie "Badge refuse a la porte de l\'atelier"', [
+    new RegExp(`^<132>${SYSLOG_STAMP} brulerie: Badge refuse a la porte de l'atelier$`, 'm'),
+  ]),
+  linux('ch06-extremes', 'SRV-WEB', 'logger --no-act -s -p local7.debug -t brulerie "Essai"\nlogger --no-act -s -p kern.emerg -t brulerie "Essai"', [
+    new RegExp(`^<191>${SYSLOG_STAMP} brulerie: Essai$`, 'm'), new RegExp(`^<8>${SYSLOG_STAMP} brulerie: Essai$`, 'm'),
+  ]),
+  linux('ch06-rfc3164', 'SRV-WEB', 'logger --no-act -s --rfc3164 --id=4242 -p local0.err -t brulerie "Four numero 2 en surchauffe"', [
+    new RegExp(`^<131>${SYSLOG_STAMP} srv-web brulerie\\[4242\\]: Four numero 2 en surchauffe$`, 'm'),
+  ], { capture: { BSDSTAMP: new RegExp(`^<131>(${SYSLOG_STAMP}) srv-web`, 'm') } }),
+  linux('ch06-rfc5424', 'SRV-WEB', 'logger --no-act -s --rfc5424 --msgid BADGE -p local0.warning -t brulerie "Badge refuse a la porte de l\'atelier"', [
+    new RegExp(`^<132>1 ${RFC5424_STAMP} srv-web brulerie - BADGE \\[timeQuality tzKnown="1" isSynced="0"\\] Badge refuse a la porte de l'atelier$`, 'm'),
+  ], { capture: { ISOSTAMP: new RegExp(`^<132>1 (${RFC5424_STAMP}) srv-web`, 'm') } }),
+  linux('ch06-sd', 'SRV-WEB', 'logger --no-act -s --rfc5424 --sd-id brulerie@32473 --sd-param \'lot="43"\' --sd-param \'four="2"\' -t brulerie "Lot pret pour l\'emballage"', [
+    new RegExp(`^<13>1 ${RFC5424_STAMP} srv-web brulerie - - \\[timeQuality tzKnown="1" isSynced="0"\\]\\[brulerie@32473 lot="43" four="2"\\] Lot pret pour l'emballage$`, 'm'),
+  ]),
+  linux('ch06-nil', 'SRV-WEB', 'logger --no-act -s --rfc5424=notq -t brulerie "Lot pret pour l\'emballage"', [
+    new RegExp(`^<13>1 ${RFC5424_STAMP} srv-web brulerie - - - Lot pret pour l'emballage$`, 'm'),
+  ]),
 ];

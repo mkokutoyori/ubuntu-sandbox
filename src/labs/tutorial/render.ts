@@ -33,8 +33,10 @@ function cut(lines: string[], head?: number, tail?: number): string[] {
   return [...lines.slice(0, head), `[... ${lines.length - head - tail} lignes omises ...]`, ...lines.slice(lines.length - tail)];
 }
 
+const VARIABLE_NAME = '[A-Z][A-Z0-9_]*';
+
 function substitute(text: string, variables: Readonly<Record<string, string>>): string {
-  return text.replace(/\$([A-Z]+)/g, (whole, name: string) => variables[name] ?? whole);
+  return text.replace(new RegExp(`\\$(${VARIABLE_NAME})`, 'g'), (whole, name: string) => variables[name] ?? whole);
 }
 
 function shellLines(record: TutorialRecord, part: TutorialPart, variables: Readonly<Record<string, string>>): string[] {
@@ -65,9 +67,12 @@ export function renderTutorial(template: string, run: TutorialRun, options: Rend
     if (record === undefined) throw new Error(`template names the step ${id}, which does not exist`);
     return renderStep(record, run.variables, options);
   });
-  return withSteps.replace(/\{\{var:([A-Z]+)\}\}/g, (_whole, name: string) => {
+  const withVariables = withSteps.replace(new RegExp(`\\{\\{var:(${VARIABLE_NAME})\\}\\}`, 'g'), (_whole, name: string) => {
     const value = run.variables[name];
     if (value === undefined) throw new Error(`template names the variable ${name}, which no step captured`);
     return value;
   });
+  const leftover = /\{\{(?:step|var):[^}]*\}\}/.exec(withVariables);
+  if (leftover !== null) throw new Error(`template holds the placeholder ${leftover[0]}, which is not a valid step or variable name`);
+  return withVariables;
 }

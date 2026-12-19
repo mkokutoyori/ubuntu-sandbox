@@ -110,6 +110,29 @@ export const START_TYPE_CODES: Record<ServiceStartType, number> = {
   Manual: 3, Disabled: 4,
 };
 
+const WMI_START_MODES = ['Boot', 'System', 'Auto', 'Manual', 'Disabled'] as const;
+
+export function wmiStartMode(startType: ServiceStartType): string {
+  return WMI_START_MODES[START_TYPE_CODES[startType]];
+}
+
+export function wmiServiceState(state: ServiceState): string {
+  return state.replace(/Pending$/, ' Pending');
+}
+
+export const ServiceControlError = {
+  None: 0,
+  AccessDenied: 5,
+  DependentServicesRunning: 1051,
+  InvalidServiceControl: 1052,
+  ServiceAlreadyRunning: 1056,
+  ServiceDisabled: 1058,
+  ServiceDoesNotExist: 1060,
+  ServiceNotActive: 1062,
+} as const;
+
+export type ServiceControlError = typeof ServiceControlError[keyof typeof ServiceControlError];
+
 /** Start type names for sc qc output */
 const START_TYPE_NAMES: Record<ServiceStartType, string> = {
   Boot: 'BOOT_START', System: 'SYSTEM_START',
@@ -488,29 +511,51 @@ export class WindowsServiceManager {
 
   // ─── State Transitions ──────────────────────────────────────────
 
+  startRefusal(name: string, isAdmin: boolean): ServiceControlError {
+    if (!isAdmin) return ServiceControlError.AccessDenied;
+    const svc = this.services.get(name.toLowerCase());
+    if (!svc) return ServiceControlError.ServiceDoesNotExist;
+    if (svc.state === 'Running') return ServiceControlError.ServiceAlreadyRunning;
+    if (svc.startType === 'Disabled') return ServiceControlError.ServiceDisabled;
+    return ServiceControlError.None;
+  }
+
   startService(name: string, isAdmin: boolean): string {
-    if (!isAdmin) return 'Access is denied.';
+    const refusal = this.startRefusal(name, isAdmin);
+    if (refusal === ServiceControlError.AccessDenied) return 'Access is denied.';
     const svc = this.services.get(name.toLowerCase());
     if (!svc) return `The specified service does not exist. [SC] OpenService FAILED 1060.`;
-    if (svc.state === 'Running') return `An instance of the service is already running.`;
-    if (svc.startType === 'Disabled') return `The service cannot be started because it is disabled.`;
+    switch (refusal) {
+      case ServiceControlError.ServiceAlreadyRunning: return `An instance of the service is already running.`;
+      case ServiceControlError.ServiceDisabled: return `The service cannot be started because it is disabled.`;
+    }
     this.publishControlSent(svc, 'start');
     this.applyRunning(svc, true);
     return '';
   }
 
+  stopRefusal(name: string, isAdmin: boolean): ServiceControlError {
+    if (!isAdmin) return ServiceControlError.AccessDenied;
+    const svc = this.services.get(name.toLowerCase());
+    if (!svc) return ServiceControlError.ServiceDoesNotExist;
+    if (svc.critical) return ServiceControlError.InvalidServiceControl;
+    if (svc.state === 'Stopped') return ServiceControlError.ServiceNotActive;
+    if (this.getRunningDependents(svc.name).length > 0) return ServiceControlError.DependentServicesRunning;
+    return ServiceControlError.None;
+  }
+
   stopService(name: string, isAdmin: boolean): string {
-    if (!isAdmin) return 'Access is denied.';
+    const refusal = this.stopRefusal(name, isAdmin);
+    if (refusal === ServiceControlError.AccessDenied) return 'Access is denied.';
     const svc = this.services.get(name.toLowerCase());
     if (!svc) return `The specified service does not exist. [SC] OpenService FAILED 1060.`;
-    if (svc.critical) return `Cannot stop ${svc.name}: This is a critical system service.`;
-    if (svc.state === 'Stopped') return `The service has not been started.`;
-
-    // Check running dependents
-    const deps = this.getRunningDependents(svc.name);
-    if (deps.length > 0) {
-      const depNames = deps.map(d => d.displayName).join(', ');
-      return `Cannot stop ${svc.displayName} because dependent services are running: ${depNames}.`;
+    switch (refusal) {
+      case ServiceControlError.InvalidServiceControl: return `Cannot stop ${svc.name}: This is a critical system service.`;
+      case ServiceControlError.ServiceNotActive: return `The service has not been started.`;
+      case ServiceControlError.DependentServicesRunning: {
+        const depNames = this.getRunningDependents(svc.name).map(d => d.displayName).join(', ');
+        return `Cannot stop ${svc.displayName} because dependent services are running: ${depNames}.`;
+      }
     }
 
     this.publishControlSent(svc, 'stop');

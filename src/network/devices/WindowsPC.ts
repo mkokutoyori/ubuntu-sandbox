@@ -77,7 +77,7 @@ import { Port } from '../hardware/Port';
 import { IPAddress, IPv6Address, SubnetMask, DeviceType, type IPv4Packet, type ICMPType, IP_PROTO_TCP, IP_PROTO_UDP, IP_PROTO_ICMP, createIPv4Packet } from '../core/types';
 import { runSshd, type SshdDaemonRequest } from '../protocols/ssh/server/SshdCommand';
 import { WINDOWS_SSHD_PROFILE } from '../protocols/ssh/server/SshdDump';
-import { WindowsSshServerContext, windowsPathOf, SSHD_EXECUTABLE } from '../protocols/ssh/server/WindowsSshServerContext';
+import { WindowsSshServerContext, windowsPathOf, SSHD_EXECUTABLE, withSshdProcess } from '../protocols/ssh/server/WindowsSshServerContext';
 import { SshInteractiveShell } from '../protocols/ssh/server/SshInteractiveShell';
 import { SshServerHandler } from '../protocols/ssh/server/SshServerHandler';
 import type { TcpStream } from '../tcp/types';
@@ -1823,6 +1823,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   private readonly sshPeerPorts = new Map<string, number>();
 
+  private sshdProcessId(): number | null {
+    return this.procMgr.getProcessesByName('sshd')[0]?.pid ?? null;
+  }
+
   private openSshdListeners(identity: ListenerIdentity): void {
     this.sshdRuntime ??= { context: this.buildSshServerContext(), ports: new Set() };
     const runtime = this.sshdRuntime;
@@ -1872,6 +1876,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       bindForwardedAgent: (user: string, agent: AgentPort) => this.bindForwardedAgent(user, agent),
       shellBanner: () => this.getSshMotd(),
       clientPort: (fromIp: string) => this.sshPeerPorts.get(fromIp),
+      sshdProcessId: () => this.sshdProcessId(),
     },
     // Publish a `windows.account.logon` per inbound SSH auth attempt
     // — the SecurityAuditProjection turns each into a 4624 / 4625 in
@@ -1883,7 +1888,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         topic: 'windows.account.logon',
         payload: {
           deviceId: this.id, account: user, success, logonType: method === 'password' ? 8 : 3,
-          details: S4U_LOGON, ...(failure === undefined ? {} : { failure }),
+          details: withSshdProcess(S4U_LOGON, this.sshdProcessId()), ...(failure === undefined ? {} : { failure }),
         },
       });
     },
