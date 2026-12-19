@@ -24,5 +24,35 @@ export const PART_ONE_STEPS: readonly TutorialStep[] = [
   server('ch02-serveur', 'hostname\nipconfig', [/^SRV-ARPEGE$/m, new RegExp(`IPv4 Address[ .]*: ${dotted(s.windows)}$`, 'm'), new RegExp(`Default Gateway[ .]*: ${dotted(r.servers)}$`, 'm')]),
   linux('ch02-sauvegarde', 'SRV-SAUVEGARDE', 'hostname\nip -br address show eth0', [/^srv-sauvegarde$/m, new RegExp(`^eth0\\s+UP\\s+${dotted(s.backup)}/${s.prefix}`, 'm')]),
   attacker('ch02-pirate', `ip -br address show eth0\nping -c 2 ${s.windows}`, [new RegExp(`^eth0\\s+UP\\s+${dotted(i.attacker)}/${i.prefix}`, 'm'), RECEIVED]),
-  powershell('ch02-partage', 'PC-ADMIN', `net use Z: \\\\${s.windows}\\Compta\ndir Z:\\`, [/The command completed successfully\./, /clients\.csv/]),
+  powershell('ch02-partage', 'PC-ADMIN', `net use Z: \\\\${s.windows}\\Compta /user:marie Compta2020\ndir Z:\\`, [/The command completed successfully\./, /clients\.csv/]),
+];
+
+export const PART_ONE_CHAPTER_THREE: readonly TutorialStep[] = [
+  server('ch03-ou-suis-je', 'Get-Location', [/^C:\\Users\\Administrator$/m]),
+  server('ch03-lister', 'Set-Location C:\\\nGet-ChildItem', [/^d-----\s+.+\s+Compta\s*$/m, /^d-----\s+.+\s+Windows\s*$/m]),
+  server('ch03-contenu', 'Get-Content C:\\Compta\\clients.csv', [/^id;client;solde$/m, /^2;Garage Moteur;8790\.00$/m]),
+  server('ch03-aide', 'Get-Command -Noun LocalUser | Select-Object Name', [/^Get-LocalUser\s*$/m, /^New-LocalUser\s*$/m, /^Disable-LocalUser\s*$/m]),
+  server('ch03-help', 'Get-Help Get-LocalUser', [/^NAME\n\s+Get-LocalUser$/m, /SYNTAX/]),
+  server('ch03-pipeline', 'Get-LocalUser | Where-Object Enabled | Select-Object Name', [/^Administrator\s*$/m, /^stagiaire\s*$/m], { forbids: [/^Guest\s*$/m] }),
+  server('ch03-trier', 'Get-LocalUser | Sort-Object Name | Format-Table Name,Enabled', [/^Administrator\s+True\s*$/m, /^marie\s+True\s*$/m]),
+  server('ch03-compter', 'Get-Service | Where-Object Status -eq Running | Measure-Object', [/^Count\s*:\s*\d+$/m]),
+  server('ch03-variable', '$comptes = Get-LocalUser\n$comptes.Count\n$comptes | ForEach-Object { $_.Name.ToUpper() }', [/^6$/m, /^MARIE$/m, /^STAGIAIRE$/m]),
+  server('ch03-details', 'Get-LocalUser -Name marie | Format-List Name,FullName,Description,Enabled,PasswordRequired', [/^Name\s*:\s*marie$/m, /^FullName\s*:\s*Marie Lefort$/m, /^Description\s*:\s*Comptable$/m]),
+  server('ch03-export', 'Get-LocalUser | Select-Object Name,Enabled | Export-Csv C:\\comptes.csv -NoTypeInformation\nGet-Content C:\\comptes.csv', [/^"Name","Enabled"$/m, /^"marie","True"$/m]),
+  server('ch03-select-string', 'Get-Content C:\\Compta\\clients.csv | Select-String Garage', [/^2;Garage Moteur;8790\.00$/m]),
+  server('ch03-cmd', 'ver\nwhoami\nnet user', [/^Microsoft Windows \[Version 10\.0\.\d+\.\d+\]$/m, /^SRV-ARPEGE\\Administrator$/m, /marie/]),
+  server('ch03-erreur', 'Stop-Process -Name inexistant', [/^Stop-Process: Cannot find a process with the name "inexistant"\./m]),
+];
+
+export const PART_ONE_CHAPTER_FOUR: readonly TutorialStep[] = [
+  server('ch04-comptes', 'Get-LocalUser | Format-Table Name,Enabled,Description', [/^marie\s+True\s+Comptable\s*$/m, /^stagiaire\s+True\s+Compte oublie\s*$/m, /^Guest\s+False/m]),
+  server('ch04-admins', 'Get-LocalGroupMember Administrators | Format-Table Name,PrincipalSource', [/SRV-ARPEGE\\Administrator\s+Local|^Administrator\s+Local/m, /marie\s+Local/, /stagiaire\s+Local/]),
+  server('ch04-politique', 'net accounts', [/^Minimum password length:\s+0$/m, /^Lockout threshold:\s+Never$/m, /^Computer role:\s+SERVER$/m]),
+  server('ch04-partages', 'Get-SmbShare | Format-Table Name,Path\nGet-SmbShareAccess -Name Compta | Format-Table AccountName,AccessControlType,AccessRight', [/^Compta\s+C:\\Compta\s*$/m, /^Everyone\s+Allow\s+Full\s*$/m]),
+  server('ch04-ports', 'Get-NetTCPConnection -State Listen | Where-Object LocalAddress -eq 0.0.0.0 | Select-Object LocalPort | Sort-Object LocalPort', [/^\s+135\s*$/m, /^\s+445\s*$/m, /^\s+3389\s*$/m], { forbids: [/^\s+22\s*$/m] }),
+  server('ch04-pare-feu', 'Get-NetFirewallProfile | Format-Table Name,Enabled,DefaultInboundAction,DefaultOutboundAction', [/^Public\s+True\s+Allow\s+Allow\s*$/m]),
+  server('ch04-smb', 'Get-SmbServerConfiguration | Select-Object EnableSMB1Protocol,EnableSMB2Protocol,RequireSecuritySignature', [/^False\s+True\s+False\s*$/m]),
+  server('ch04-rdp', 'reg query "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server" /v fDenyTSConnections', [/fDenyTSConnections\s+REG_DWORD\s+0x0/]),
+  server('ch04-audit', 'auditpol /get /category:"Logon/Logoff","Object Access"', [/^\s+Logon\s+Success and Failure$/m, /^\s+Account Lockout\s+Success$/m, /^\s+File System\s+No Auditing$/m], { forbids: [/^Privilege Use$/m] }),
+  server('ch04-journal', 'Get-WinEvent -LogName Security -MaxEvents 3 | Format-Table Id,Message', [/^\s*4\d{3}\s+/m]),
 ];

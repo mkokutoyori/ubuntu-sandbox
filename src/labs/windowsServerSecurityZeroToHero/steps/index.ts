@@ -1,7 +1,7 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
-import { PART_ONE_STEPS } from './partOne';
+import { PART_ONE_CHAPTER_FOUR, PART_ONE_CHAPTER_THREE, PART_ONE_STEPS } from './partOne';
 
-export const BOOK_STEPS: readonly TutorialStep[] = [...PART_ONE_STEPS];
+export const BOOK_STEPS: readonly TutorialStep[] = [...PART_ONE_STEPS, ...PART_ONE_CHAPTER_THREE, ...PART_ONE_CHAPTER_FOUR];
 
 export const CHECKPOINT_LABS: ReadonlyArray<{ readonly file: string; readonly through: string }> = [];
 

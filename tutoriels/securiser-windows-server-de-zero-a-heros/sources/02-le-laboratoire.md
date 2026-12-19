@@ -87,7 +87,7 @@ Enfin le pirate, qui est sur un autre réseau mais qui joint le serveur sans auc
 
 {{step:ch02-pirate}}
 
-Terminons par la façon dont les employés utilisent le serveur : ils **montent le partage** `Compta` comme un lecteur réseau, ici le lecteur `Z:`. Depuis `PC-ADMIN` :
+Terminons par la façon dont les employés utilisent le serveur : ils **montent le partage** `Compta` comme un lecteur réseau, ici le lecteur `Z:`. Depuis `PC-ADMIN`, en s'identifiant avec le compte de Marie (`/user:`, puis son mot de passe) puisque ce poste ne fait pas partie d'un domaine et que le serveur ne connaît pas son utilisateur courant :
 
 {{step:ch02-partage}}
 
