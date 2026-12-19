@@ -34,7 +34,7 @@ Le stagiaire ne possède que son dossier personnel et les fichiers du squelette.
 
 ```console
 root@srv-tilleuls:/srv/dossiers# who
-root     tty1         2026-12-19 08:09
+root     tty1         2026-12-19 08:14
 root@srv-tilleuls:/srv/dossiers# userdel -r stagiaire
 userdel: stagiaire mail spool (/var/mail/stagiaire) not found
 root@srv-tilleuls:/srv/dossiers# id stagiaire
@@ -138,7 +138,7 @@ Le réglage s'applique aux **nouvelles** sessions. Ouvrons-en une pour Julien av
 ```console
 root@srv-tilleuls:/srv/dossiers# su - julien -c 'umask; touch /tmp/note-julien.txt; ls -l /tmp/note-julien.txt'
 0007
--rw-rw---- 1 julien julien 0 Dec 19 08:09 /tmp/note-julien.txt
+-rw-rw---- 1 julien julien 0 Dec 19 08:14 /tmp/note-julien.txt
 ```
 
 L'umask de Julien est `007`, et non `027`. Vous souvenez-vous du chapitre 7 ? Comme son groupe principal porte son nom, Ubuntu recopie les droits du propriétaire sur ceux du groupe : le `0` du propriétaire remplace le `2` du groupe. Le résultat est celui qu'on cherchait : le fichier est en `rw-rw----`, et les autres n'ont plus **aucun** droit dessus.
