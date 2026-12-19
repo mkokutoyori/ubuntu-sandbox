@@ -127,7 +127,7 @@ describe('ssh: the exit status of the remote command is the exit status of ssh',
   });
 
   it('Linux client, refused login: status 255', async () => {
-    const out = await lan.run('PC2', `sshpass -p x ssh ${NOCHECK} bob@${lan.ip('PC6')} hostname; echo rc=$?`);
+    const out = await lan.run('PC2', `sshpass -p x ssh ${NOCHECK} -o NumberOfPasswordPrompts=1 bob@${lan.ip('PC6')} hostname; echo rc=$?`);
     expect(out).toContain('rc=255');
   });
 
@@ -197,18 +197,18 @@ describe('ssh: authentication refusals', () => {
     const out = lan.platform(client) === 'linux'
       ? await lan.run(client, `sshpass -p nope ${command}`)
       : await lan.run(client, command, 'nope\nnope\nnope\n');
-    expect(out).toContain(`bob@${lan.ip(server)}: Permission denied (publickey,password).`);
+    expect(out).toContain(lan.passwordRefusal(client, 'bob', server));
     expect(out).not.toContain(server);
   });
 
   it.each(CROSS_PLATFORM)('%s -> %s: an account that does not exist is refused the same way', async (client, server) => {
     const out = await lan.withPassword(client, remote(client, 'zed', server, 'hostname'), 'alice');
-    expect(out).toContain(`zed@${lan.ip(server)}: Permission denied (publickey,password).`);
+    expect(out).toContain(lan.passwordRefusal(client, 'zed', server));
   });
 
   it('the disabled Windows account carl is refused, however good the password', async () => {
     const out = await lan.withPassword('PC2', remote('PC2', 'carl', 'PC1', 'hostname'), 'carl');
-    expect(out).toContain(`carl@${lan.ip('PC1')}: Permission denied (publickey,password).`);
+    expect(out).toContain(lan.passwordRefusal('PC2', 'carl', 'PC1'));
   });
 
   it('the Linux account carl, whose shell is nologin, is told so and runs nothing', async () => {

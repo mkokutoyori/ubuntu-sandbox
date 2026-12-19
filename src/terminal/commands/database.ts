@@ -536,6 +536,8 @@ export interface OracleIdentityState {
   readonly dbid: number;
   readonly scn: number;
   readonly incarnations: ReadonlyArray<Omit<DatabaseIncarnation, 'resetTime'> & { readonly resetTime: string }>;
+  readonly archiveLogMode?: boolean;
+  readonly forceLogging?: boolean;
 }
 
 export function captureOracleIdentity(deviceId: string): OracleIdentityState | null {
@@ -545,6 +547,8 @@ export function captureOracleIdentity(deviceId: string): OracleIdentityState | n
     dbid: identity.dbid,
     scn: identity.scn,
     incarnations: identity.incarnations.map((incarnation) => ({ ...incarnation, resetTime: incarnation.resetTime.toISOString() })),
+    archiveLogMode: identity.archiveLogMode,
+    forceLogging: identity.forceLogging,
   };
 }
 
@@ -553,6 +557,8 @@ export function expectOracleIdentity(deviceId: string, state: OracleIdentityStat
     dbid: state.dbid,
     scn: state.scn,
     incarnations: state.incarnations.map((incarnation) => ({ ...incarnation, resetTime: new Date(incarnation.resetTime) })),
+    archiveLogMode: state.archiveLogMode,
+    forceLogging: state.forceLogging,
   });
 }
 
@@ -931,7 +937,10 @@ Completed: ALTER DATABASE OPEN
   const install = (device as unknown as {
     installSystemFile?(path: string, content: string, uid?: number, gid?: number, mode?: number): boolean;
   }).installSystemFile?.bind(device);
+  const keepsOperatorFile = (path: string): boolean =>
+    path.startsWith(`${ORACLE_CONFIG.NETWORK_ADMIN}/`) && (device.readFileForEditor?.(path) ?? null) !== null;
   for (const [path, content] of Object.entries(files)) {
+    if (keepsOperatorFile(path)) continue;
     if (install) {
       if (path.startsWith('/u01')) install(path, content, ORACLE_OS_UID, ORACLE_OS_GID);
       else install(path, content);

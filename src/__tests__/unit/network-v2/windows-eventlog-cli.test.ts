@@ -16,6 +16,7 @@ describe('§WEC — Get-EventLog / Get-WinEvent / wevtutil surface SSH audit eve
 
   beforeEach(() => {
     pc = new WindowsPC('windows-pc', 'PC1', 0, 0);
+    pc.setCurrentUser('Administrator');
     const ctx = pc.getSshServerContext();
     // 1 success + 1 failure + 1 logoff — same shape as a realistic
     // session lifecycle.

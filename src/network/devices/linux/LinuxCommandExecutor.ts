@@ -151,7 +151,7 @@ import { createDefaultCommandPrivileges } from './iam/policy/defaultCommandPrivi
 import { holdsCapability, type LinuxCapability } from './iam/capabilities/LinuxCapabilities';
 import type { PortBindingPolicy } from '../../core/ports/PortBindingPolicy';
 import { parseAdduserArgs, type AdduserRequest } from './iam/adduserOptions';
-import { adduserSystemRanges } from './iam/fs/AdduserConf';
+import { adduserDirectoryMode, adduserSystemRanges } from './iam/fs/AdduserConf';
 import { IAM_PATHS } from './iam/fs/IamPaths';
 import { IamAuthLogProjection } from './iam/fs/IamAuthLogProjection';
 import { IamPolicyFilesProjection } from './iam/fs/IamPolicyFilesProjection';
@@ -193,6 +193,8 @@ import {
   renderShowmountExports, renderShowmountHosts, renderShowmountMounts,
 } from './nfs/NfsCommands';
 import { FSTAB_PATH, renderFstab } from './fs/FstabFile';
+import { mountIsNetwork } from './fs/NetworkMount';
+import { unitNameFromPath } from './systemd/UnitName';
 import { SysfsTree } from './Sysfs';
 import { renderNetstatInterfaces, renderNetstatRoutes } from './LinuxNetCommands';
 import { PacketCaptureLog } from './network/PacketCaptureLog';
@@ -250,7 +252,7 @@ import { LinuxJobTable } from './jobs/LinuxJobTable';
 import { cmdJobs, cmdFg, cmdBg, cmdDisown } from './jobs/JobCommands';
 import {
   execChannelOptionsFor, joinRemoteCommand, verboseTranscript as sshVerboseTranscript, remoteQuotingOf, splitSshFlags, sshClientRefusal, sshWireFailureResult, sshWireSuccessResult,
-  wireExecTarget, proxyJumpRequest, type SshClientOpts, type SshClientResult, type WireExecTarget,
+  wireExecTarget, proxyJumpRequest, type SshClientOpts, type SshClientResult, type WireExecTarget, type SshPasswordDriver,
 } from './network/LinuxSshClient';
 import { resolveSshTarget } from '@/terminal/ssh/wireSshLogin';
 import { OPENSSH_SSH } from '@/terminal/ssh/sshDialect';
@@ -2377,7 +2379,7 @@ export class LinuxCommandExecutor {
     proxy?: TcpConnector, trust?: Pick<WireSshTarget, 'knownHosts' | 'hashKnownHosts' | 'identitiesOnly' | 'certificateFiles' | 'revokedHostKeys' | 'io'>,
   ): Promise<{
     session: SshSession | null; authRefused: boolean; streamed?: boolean; denial?: string; notices: string[]; keyExchangeFailure?: string;
-    hostKeyRefusal?: string; connectionFailure?: string; refusedSession?: SshSession;
+    hostKeyRefusal?: string; connectionFailure?: string; refusedSession?: SshSession; passwordPromptsLeft?: number;
   }> {
     if (!this.tcpConnector && proxy === undefined) return { session: null, authRefused: false, notices: [] };
     const connector = proxy ?? this.tcpConnector!;
@@ -2385,6 +2387,7 @@ export class LinuxCommandExecutor {
       this.wireSshClient(), { host, user, port, password, identities, strict, authentication, algorithms, ...trust },
       ((h, p) => connector(dialAddress !== undefined && h === host ? dialAddress : h, p)) as unknown as TcpConnector);
     const authRefused = outcome.failure?.kind === 'AUTH_FAILED';
+    const passwordPromptsLeft = outcome.failure?.kind === 'AUTH_FAILED' ? outcome.failure.attemptsLeft : 0;
     const denial = authRefused && outcome.warnings.length > 0 ? outcome.warnings.join('\n') : undefined;
     const keyExchangeFailure = outcome.failure?.kind === 'KEX_FAILED' ? outcome.failure.message : undefined;
     const hostKeyRefusal = outcome.failure?.kind === 'HOST_KEY_REJECTED' || outcome.failure?.kind === 'HOST_KEY_CHANGED'
@@ -2406,6 +2409,7 @@ export class LinuxCommandExecutor {
       notices: [...outcome.notices],
       ...(outcome.streamed ? { streamed: true } : {}),
       ...(outcome.refusedSession === undefined ? {} : { refusedSession: outcome.refusedSession }),
+      ...(passwordPromptsLeft > 0 ? { passwordPromptsLeft } : {}),
     };
   }
 
@@ -2465,7 +2469,7 @@ export class LinuxCommandExecutor {
   }
 
   async runSshExecAsync(
-    rawArgs: string[], offeredPassword?: string,
+    rawArgs: string[], offeredPassword?: string, passwordDriver?: SshPasswordDriver,
   ): Promise<{ output: string; exitCode: number }> {
     const backgroundPid = this.takeBackgroundJobPid();
     const args = rawArgs.map(word => this.expandTilde(word));
@@ -2485,6 +2489,7 @@ export class LinuxCommandExecutor {
     try {
       const dialed = await this.dialSshTarget(args, target, opts, stdinPwd, proxy?.connector);
       if (dialed.kind === 'failed') {
+        if (passwordDriver !== undefined && dialed.promptedAgain !== undefined) return passwordDriver.promptedAgain(dialed.promptedAgain.notices);
         return proxy !== null && proxy.diagnostics.length > 0
           ? { output: [...proxy.diagnostics, PROXY_COMMAND_CLOSED].join('\n'), exitCode: 255 }
           : dialed.result;
@@ -2508,7 +2513,7 @@ export class LinuxCommandExecutor {
     args: string[], target: WireExecTarget, opts: SshClientOpts, stdinPwd: string | undefined,
     proxy?: TcpConnector, io?: ITerminalIO,
   ): Promise<
-    | { kind: 'failed'; result: { output: string; exitCode: number } }
+    | { kind: 'failed'; result: { output: string; exitCode: number }; promptedAgain?: { readonly notices: readonly string[] } }
     | { kind: 'connected'; session: SshSession; wire: Awaited<ReturnType<LinuxCommandExecutor['connectWireSsh']>>; resolution: { address: string } }
   > {
     const resolution = proxy === undefined
@@ -2533,6 +2538,7 @@ export class LinuxCommandExecutor {
     if (wire.session === null) {
       return {
         kind: 'failed',
+        ...(wire.passwordPromptsLeft === undefined ? {} : { promptedAgain: { notices: [...target.identityWarnings, ...wire.notices] } }),
         result: this.finishSshClientResult(sshWireFailureResult(opts, {
           host: target.host, user: target.user, address: resolution.address, port: target.port,
           ...(wire.keyExchangeFailure !== undefined ? { keyExchange: wire.keyExchangeFailure } : {}),
@@ -5751,6 +5757,23 @@ export class LinuxCommandExecutor {
     return entries;
   }
 
+  mountRemoteFileSystems(): void {
+    for (const entry of this.fstabEntries([])) {
+      if (!mountIsNetwork(entry.fstype, entry.options) || entry.options.includes('noauto') || this.mountTable.find(entry.target)) continue;
+      const unit = unitNameFromPath(entry.target, '.mount');
+      this.logMgr.logSystemd(unit, `Mounting ${entry.target}...`);
+      if (!this.vfs.exists(entry.target)) this.vfs.mkdirp(entry.target, 0o755, 0, 0);
+      const outcome = this.mountFstabEntry(entry, false);
+      if (outcome.exitCode === 0) {
+        this.logMgr.logSystemd(unit, `Mounted ${entry.target}.`);
+        continue;
+      }
+      this.logMgr.logSystemd(unit, `${unit}: Mount process exited, code=exited, status=${outcome.exitCode}/n/a`, 'notice');
+      this.logMgr.logSystemd(unit, `${unit}: Failed with result 'exit-code'.`, 'warning');
+      this.logMgr.logSystemd(unit, `Failed to mount ${entry.target}.`, 'err');
+    }
+  }
+
   private mountFstabEntry(entry: { source: string; target: string; fstype: string; options: string[] }, fake: boolean): { output: string; exitCode: number } {
     const args = ['-t', entry.fstype, ...(entry.options.length > 0 ? ['-o', entry.options.join(',')] : []), ...(fake ? ['--fake'] : []), entry.source, entry.target];
     return this.handleMount(args);
@@ -6486,11 +6509,13 @@ export class LinuxCommandExecutor {
 
   private dispatch(cmd: string, args: string[], stdin?: string, isSudo = false, outputPiped = false): { output: string; exitCode: number; stderr?: string } {
     const parentUmask = this.umask;
+    const suDepth = this.suStack.length;
     let result: { output: string; exitCode: number; stderr?: string };
     try {
       result = this.dispatchCommand(cmd, args, stdin, isSudo, outputPiped);
     } finally {
-      if (!RUNS_IN_CURRENT_SHELL.has(cmd)) this.umask = parentUmask;
+      const openedShell = cmd === 'su' && this.suStack.length > suDepth;
+      if (!RUNS_IN_CURRENT_SHELL.has(cmd) && !openedShell) this.umask = parentUmask;
     }
     this.replayProgramTrace(cmd, args, result);
     return result.stderr === undefined && printsResultOnFailure(cmd, args, result.exitCode) ? { ...result, stderr: '' } : result;
@@ -8721,7 +8746,7 @@ export class LinuxCommandExecutor {
     return { output, exitCode };
   }
 
-  handleUserdel(args: string[]): { output: string; exitCode: number } {
+  handleUserdel(args: string[]): { output: string; exitCode: number; stderr?: string } {
     let removeHome = false;
     let username = '';
     for (const a of args) {
@@ -8730,14 +8755,17 @@ export class LinuxCommandExecutor {
     }
     if (!username) return { output: 'userdel: missing username', exitCode: 1 };
 
+    const home = this.userMgr.getUser(username)?.home;
+    const mailbox = `${IAM_PATHS.mailSpoolDir}/${username}`;
+    const warnings: string[] = [];
+    if (removeHome && home !== undefined) {
+      if (!this.vfs.exists(mailbox)) warnings.push(`userdel: ${username} mail spool (${mailbox}) not found`);
+      if (!this.vfs.exists(home)) warnings.push(`userdel: ${username} home directory (${home}) not found`);
+    }
+
     const result = this.userMgr.userdel(username, removeHome);
     if (result) return { output: result, exitCode: 1 };
-
-    const lines: string[] = [];
-    if (removeHome) {
-      lines.push(`userdel: ${username} mail spool (/var/mail/${username}) not found`);
-    }
-    return { output: lines.join('\n'), exitCode: 0 };
+    return { output: '', exitCode: 0, ...(warnings.length === 0 ? {} : { stderr: warnings.join('\n') }) };
   }
 
   /**
@@ -8781,14 +8809,17 @@ export class LinuxCommandExecutor {
       s: shell,
       d: req.home,
       g: req.ingroup,
-      c: req.gecos,
       u: req.uid,
       r: req.system,
     });
     if (result) return { output: `adduser: ${result}`, exitCode: 1 };
+    if (req.gecos !== undefined) this.adduserChangeGecos(req.name, req.gecos);
 
     const user = this.userMgr.getUser(req.name)!;
-    if (createHome) this.createSkeletonFiles(user.home, user.uid, user.gid);
+    if (createHome) {
+      this.createSkeletonFiles(user.home, user.uid, user.gid);
+      this.vfs.chmod(user.home, adduserDirectoryMode(this.vfs.readFile(IAM_PATHS.adduserConf), req.ingroup === undefined));
+    }
 
     const groupName = this.userMgr.gidToName(user.gid);
     const lines: string[] = [];
@@ -8805,7 +8836,12 @@ export class LinuxCommandExecutor {
     } else {
       lines.push(`Not creating home directory \`${user.home}'.`);
     }
-    return { output: lines.join('\n'), exitCode: 0 };
+    return { output: req.quiet ? '' : lines.join('\n'), exitCode: 0 };
+  }
+
+  private adduserChangeGecos(name: string, gecos: string): void {
+    const [fullName, room = '', work = '', home = '', other = ''] = gecos.split(',');
+    this.userMgr.setUserGecos(name, fullName, room, work, home, other);
   }
 
   private adduserCreateSystemUser(req: AdduserRequest): { output: string; exitCode: number } {
@@ -8861,9 +8897,10 @@ export class LinuxCommandExecutor {
     if (verbose) lines.push(`Adding new user \`${req.name}' (UID ${uid}) with group \`${groupName}' ...`);
     const home = req.home ?? `/home/${req.name}`;
     const refused = this.userMgr.useradd(req.name, {
-      M: true, d: home, g: groupName, s: req.shell ?? '/usr/sbin/nologin', u: uid, r: true, p: '*', c: req.gecos,
+      M: true, d: home, g: groupName, s: req.shell ?? '/usr/sbin/nologin', u: uid, r: true, p: '*',
     });
     if (refused) return { output: [...lines, `adduser: ${refused}`].join('\n'), exitCode: 1 };
+    if (req.gecos !== undefined) this.adduserChangeGecos(req.name, req.gecos);
     this.userMgr.chage(req.name, { M: 99999 });
     if (req.noCreateHome) {
       if (verbose) lines.push(`Not creating home directory \`${home}'.`);
@@ -8872,6 +8909,7 @@ export class LinuxCommandExecutor {
     } else {
       if (verbose) lines.push(`Creating home directory \`${home}' ...`);
       this.vfs.mkdirp(home, 0o755, uid, gid);
+      this.vfs.chmod(home, adduserDirectoryMode(this.vfs.readFile(IAM_PATHS.adduserConf), req.makeGroupAlso));
     }
     return { output: lines.join('\n'), exitCode: 0 };
   }

@@ -175,8 +175,7 @@ Les options d'affichage (`+[no]all`, `+[no]cmd`, `+[no]comments`, `+[no]question
 `(1 server found)`, la mise en page de BIND (colonnes 24/32/40/48, espace au-dela de la colonne), le EDNS0 de chaque question (`+bufsize=1232`, `+noedns`), la date et `(UDP)` des statistiques et
 les messages d'echec (`;; communications error to ...: timed out` a chaque essai, banniere meme sous `+short`) sont rejoues contre un vrai dig 9.18.39 (`dig-display-oracle`, 133 cas). Restent, mesures :
 `+tcp` vers un port ferme (le vrai dig ecrit `;; Connection to ...#PORT(...) for NOM failed: connection refused.` et `;; no servers could be reached` a chaque essai, sans banniere ; le transport
-simule ne distingue pas un refus d'un silence en TCP) ; `+trace` garde l'ancien libelle `;; connection timed out; no servers could be reached` et sa propre banniere ; le code de sortie 9 d'un echec n'est pas rendu ; `+cookie`, `+subnet` et les autres options sont acceptes et ignores (`+multiline` est porte pour SOA, DNSKEY, DS et RRSIG, d'apres masterdump.c et les totext de BIND 9.18.12 ; NSEC3, TLSA, CAA et `+rrcomments` restent) : le vrai dig 9.18 envoie un cookie client par defaut et ecrit la ligne `; COOKIE: ... (good)` sous l'OPT de la reponse, le simulateur n'en envoie
-pas (le drapeau `K` du journal de requetes de named, `+E(0)K`, manque pour la meme raison) ; une reponse UDP tronquee du vrai named porte aussi le drapeau `ad` (`qr aa tc ad`, mesure sous `+ignore`), pas celle du simulateur ; un `REFUSED` du vrai named a un client que `allow-query` exclut porte l'option EDE `18 (Prohibited)` dans l'OPT (`; EDE: 18 (Prohibited)`), le simulateur n'ecrit pas d'option EDE ; `+search` lit la liste de `/etc/resolv.conf` (`search`, `domain`, `ndots`) et prend la reponse du premier candidat qui n'est pas NXDOMAIN, mais quand tous echouent le vrai dig imprime parfois deux fois les statistiques (`web.banquehorizon +search`), ce que le simulateur ne fait pas.
+simule ne distingue pas un refus d'un silence en TCP) ; `+trace` garde l'ancien libelle `;; connection timed out; no servers could be reached` et sa propre banniere ; le code de sortie 9 d'un echec n'est pas rendu ; `+subnet` et les autres options sont acceptes et ignores (`+multiline` est porte pour SOA, DNSKEY, DS et RRSIG, d'apres masterdump.c et les totext de BIND 9.18.12 ; NSEC3, TLSA, CAA et `+rrcomments` restent) ; le COOKIE (RFC 7873) est porte des deux cotes (dig envoie un cookie client par defaut, `+cookie[=HEX]`, `+badcookie`, `+showbadcookie` ; named repond avec SipHash-2-4 ou AES, `answer-cookie`, `require-server-cookie`, `cookie-secret`, `cookie-algorithm`), mais le journal de requetes de named n'ecrit pas encore les drapeaux `K` (cookie client recu) et `V` (cookie serveur valide) de `+E(0)K`, et `nocookie-udp-size` n'est pas lu (refuse comme option inconnue) ; une reponse UDP tronquee du vrai named porte aussi le drapeau `ad` (`qr aa tc ad`, mesure sous `+ignore`), pas celle du simulateur ; un `REFUSED` du vrai named a un client que `allow-query` exclut porte l'option EDE `18 (Prohibited)` dans l'OPT (`; EDE: 18 (Prohibited)`), le simulateur n'ecrit pas d'option EDE ; `+search` lit la liste de `/etc/resolv.conf` (`search`, `domain`, `ndots`) et prend la reponse du premier candidat qui n'est pas NXDOMAIN, mais quand tous echouent le vrai dig imprime parfois deux fois les statistiques (`web.banquehorizon +search`), ce que le simulateur ne fait pas.
 
 ### [dns] DoT, DoH et XoT : ce que named, dig et Windows font encore et que le simulateur ne fait pas
 Mesure contre named et dig 9.18.39 reels (`probe-bind9-dot-doh-listeners`, `probe-bind9-tls-http-options`, `probe-bind9-listen-addresses`, `probe-bind9-xot`) : `tls`, `http`, `listen-on ... tls ... http ...` (v4 et v6),
@@ -288,7 +287,7 @@ compte rendu secondaire, pas d'une transcription ; les refus d'`eventcreate` (`I
 `option is required`) suivent la famille des messages `ERROR:` de Windows sans transcription non plus ;
 `Write-EventLog` dans un journal inconnu garde le libelle du fournisseur (`Cannot open log`), la vraie
 machine dit que le nom de source n'existe pas. `tzutil /s` n'accepte pas le suffixe `_dstoff`, `tzutil /?`
-et `eventcreate /?` ne sont pas ecrits (texte d'aide non source), `eventcreate /s` (journal distant) est
+et `eventcreate /?` ne sont pas ecrits (texte d'aide non source ; `eventcreate /?` repond meme par un refus d'argument), `eventcreate /s` (journal distant) est
 refuse, la table des fuseaux Windows ne porte que 17 entrees, et ni `tzutil /s` ni `eventcreate` ne
 verifient l'elevation (`Set-TimeZone` non plus).
 
@@ -320,6 +319,19 @@ difference de lignes casserait les dependances (`interface` puis ses sous-comman
 par bloc de mode. (2) Chaque famille d'objets Oracle demande une section dans `OracleStateDelta.ts` (une entree,
 un enumerateur sur le catalogue et sa restitution). (3) Chaque role Windows demande un `RolePersister`
 (`src/store/windowsServerRoles.ts`).
+
+### [persistance] RMAN : la configuration (`CONFIGURE`) et le referentiel des sauvegardes ne survivent pas a la reouverture
+**Mesure** (lab refuge.json du livre RMAN, SRV-ORA) : apres `CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT '/sauvegardes/%d_%U.bkp';`
+et un `BACKUP DATAFILE 4;` dont la piece est bien ecrite sur le partage NFS, un export puis un import donnent
+`SHOW CHANNEL;` → `RMAN configuration has no stored or default parameters` et `LIST BACKUP SUMMARY;` →
+`specification does not match any backup in the repository` ; le `BACKUP DATAFILE 4;` suivant ecrit sa piece dans la zone de
+recuperation rapide. Sur une vraie base, les deux vivent dans le fichier de controle (V$RMAN_CONFIGURATION, V$BACKUP_SET,
+V$BACKUP_PIECE) et survivent a l'arret de l'instance.
+**Pourquoi ce n'est pas ferme** : `RmanConfig` (DeviceConfigRegistry) et le catalogue (DeviceCatalogRegistry) sont des registres de
+processus par equipement que l'export ne lit pas. Rejouer la configuration par `ConfigureCommand` demande un `RmanCommandContext`
+(contexte de session, bus, horloge) qu'aucun chemin hors terminal ne construit ; l'ecrire comme un instantane demande un codec pour
+chaque champ de `RmanConfigSnapshot` (politique de retention comprise) et pour les jeux de sauvegarde du catalogue. Releve en
+re-implantant les correctifs du lab Oracle de reference, dont il ne faisait pas partie.
 
 ### [persistance] PkiCaRegistry : un singleton de processus que ni la sauvegarde ni l'import ne touchent
 **Mesure** : lecture du code, effet non mesure. `getOrCreateCA(cle)` (trustpoints Cisco, DNS sur TLS, EAP-TLS) range
@@ -542,6 +554,45 @@ atteignable.
 
 ## Routeur Cisco (IOS)
 
+### [logging] `%SYS-5-RESTART` : le bandeau n'a pas sa ligne « Compiled … by prod_rel_team »
+**Constat.** Le RESTART porte desormais le descripteur du logiciel, la ligne
+`Technical Support:` et le copyright, comme la capture 3 de ntc-templates
+(c2900 15.2(1)T1). La quatrieme ligne du bandeau reel, `Compiled Mon
+19-Sep-11 17:41 by prod_rel_team`, manque : le simulateur annonce
+15.7(3)M5 et aucune sortie de `show version` de cette version n'a ete
+trouvee (ni dans ntc-templates, ni par recherche). `show version` du
+routeur n'a pas non plus cette ligne, ni `Technical Support:`.
+**Pourquoi ce n'est pas ferme.** Une date de compilation ne s'invente pas
+(regle 8). A fermer avec une capture de 15.7(3)M5, pour le RESTART et
+`show version` ensemble, via `ciscoSoftwareBanner`.
+
+### [logging] `show logging` : la ligne sous « Logging Source-Interface:       VRF Name: »
+**Constat.** L'en-tete de colonnes est rendu (captures ntc-templates,
+exemples IOS XE 17.15), mais avec `logging source-interface Gi0/0` la
+ligne qui devrait nommer l'interface et sa VRF sous cet en-tete n'est
+pas rendue : toutes les sorties trouvees ont l'en-tete vide. L'ancienne
+ligne `Source interface: X`, inventee, a ete retiree.
+**Pourquoi ce n'est pas ferme.** Sans capture d'un routeur configure,
+l'alignement de la ligne serait devine.
+
+### [logging] `send log`, `clear logging [confirm]`, `terminal monitor` sur la console, `show users` sans la console
+**Mesure** (lab 00 du livre Syslog, routeur R-MIRABELLE, console) :
+- `send log 6 texte` : `% Invalid input detected at '^' marker.` ; la
+  commande n'est dans aucune reference de `official_docs/` et aucune
+  sortie reelle n'a pu etre lue ;
+- `clear logging` vide le tampon sans demander `Clear logging buffer
+  [confirm]` ; texte non atteste ;
+- `terminal monitor` tape sur la console ne dit rien ; ce qu'IOS 15
+  repond sur la console n'est pas atteste (IOS XE ecrit `% Console
+  already monitors`, non verifie) ;
+- `show users` tape sur la console n'a pas la ligne `*  0 con 0 … idle`
+  que montre la reference de securite IOS : la console n'est pas une
+  session du `SshSessionRegistry`, seules les vty le sont.
+**Pourquoi ce n'est pas ferme.** Les trois premiers faute de source ; le
+quatrieme demande de faire de la console une session du registre
+(ouverture a l'import et au `reload`, temps d'inactivite, marque `*`),
+chantier distinct du livre qui l'a mesure.
+
 ## Moteur L2 partagé (`Switch.ts`)
 
 ### [stp] `display stp brief` liste-t-il les ports sans câble ?
@@ -667,6 +718,36 @@ commutateur une commande que son materiel n'a pas.
 
 ## Postes Linux
 
+### [sudo] `sudo -S` n'ecrit pas son invite, et refuse un non-membre avant de l'authentifier
+Mesure (livre de securite Linux, chapitre 8) : `echo Camille2024 | sudo -S grep root /etc/shadow` rend la ligne seule, et `echo chaton |
+sudo -S cat /etc/shadow` lance par un compte hors de sudoers rend aussitot `julien is not in the sudoers file.  This incident will be
+reported.`. sudo 1.9.9 (`plugins/sudoers/sudoers.c`, `check_user` puis `log_failure`) authentifie d'abord l'utilisateur, invite
+`[sudo] password for <user>: ` comprise (ecrite sur la sortie d'erreur, sans retour a la ligne quand `-S` lit un tube), avant de dire
+qu'il n'est pas dans sudoers ; l'invite reapparait apres chaque refus de mot de passe. Le simulateur n'imprime l'invite que dans le
+message d'echec d'authentification. **Pourquoi ce n'est pas ferme** : la sortie exacte (ordre des ecritures sur stdout et stderr, retours
+a la ligne selon que le mot de passe vient d'un tube ou d'un terminal, cache d'horodatage de 15 minutes) demande de lire tgetpass.c et
+sudo_auth.c de sudo 1.9.9 ; le livre n'affirme rien sur l'invite en attendant.
+
+### [tests] le differentiel coreutils compare `date +%Y%m%d%q` a la date du jour
+Mesure le 19 decembre 2026 : `probe-linux-coreutils-differential.test.ts` echoue sur la ligne 160, `date +%Y%m%d%q`, avec ou sans
+modification du simulateur. La capture `ubuntu-24.04-coreutils-capture.json` a ete prise le 11 decembre 2026 (`202612114`) et la
+rejoue compare cette sortie a l'horloge simulee du jour : la ligne ne passe que le jour de la capture. **Pourquoi ce n'est pas ferme** :
+il faut que le rejeu fixe l'horloge simulee a la date de la capture (ou que la capture enregistre sa date), dans la sonde et son
+harnais, hors du livre en cours ; desserrer la comparaison effacerait la verification de `%q`.
+
+### [linux] les executables livres sont des souches de quelques octets
+Mesure (livre de securite Linux, chapitre 7) : `ls -l /usr/bin/passwd` affiche une taille de 10 octets, la ou le paquet `passwd`
+1:4.8.1-2ubuntu2 de jammy installe un fichier de 59 976 octets ; il en va de meme pour tout executable que `CriticalFiles` cree
+(`STANDARD_BIN_PATHS`). Le mode, le proprietaire et le bit SUID sont justes ; seule la taille (et donc `du`, `ls -s`, `stat -c %s`)
+est fausse. **Pourquoi ce n'est pas ferme** : il faut la taille reelle de chaque fichier de chaque paquet que l'image declare, prise dans
+les `.deb` de jammy (archive.ubuntu.com est joignable) ; c'est une table d'une centaine d'entrees a generer et a brancher sur la
+creation des fichiers, hors du chapitre en cours. Le livre lit les droits avec `stat -c '%A %U %G %n'`, qui ne montre pas la taille.
+
+### [linux] les comptes de demonstration alice, bob, carl et dave existent sur chaque machine
+Chaque poste et serveur Linux nait avec quatre comptes (UID 1000 a 1003, membres de `sudo`) qu'aucune installation d'Ubuntu ne cree. Une
+grande partie des tests s'en sert ; les labs des livres les suppriment (`userdel -r`). Les retirer de l'image demande de faire creer
+ces comptes par les tests qui en ont besoin.
+
 ### [journal] ce qu'un vrai Ubuntu 22.04 ecrit encore et que le journal du simulateur n'ecrit pas, ou ecrit autrement
 Les lignes inventees de `PortActivityLogProjection` et de `LinuxNetworkConfigManager` sont retirees ; restent des ecarts mesures sur deux
 `linux-server` cables (sonde `probe-linux-journal-writes-ubuntu-lines.test.ts`) et non fermes :
@@ -722,20 +803,37 @@ Brulerie (`linux-server`) :
 aligner les outils 255 sur 249 demande de relire chacun contre sa source 249 ; les deux horloges d'amorcage sont un changement du chemin
 d'amorcage (voir « Amorcage d'une machine posee sur le canevas » plus haut).
 
-### [systemd] le catalogue des unites ne porte ni le `Type=` de jammy ni `RemainAfterExit=`
-Mesure sur un `linux-server` importe (`journalctl -b _PID=1`, `systemctl list-units --state=running`), apres que l'amorcage ecrit les lignes
-des unites qu'il demarre (sonde `probe-linux-boot-journals-units-like-systemd-249.test.ts`) :
+### [systemd] montages reseau a l'amorcage : seules les lignes de l'unite `.mount` sont ecrites
+Mesure (sonde `probe-a-reopened-machine-mounts-its-network-filesystems.test.ts`) : une machine rouverte monte les lignes reseau de
+/etc/fstab et l'unite ecrit `Mounting %s...` / `Mounted %s.`, ou, en cas d'echec, `Mount process exited, code=exited, status=N/n/a`,
+`Failed with result 'exit-code'.` et `Failed to mount %s.`. Manquent : la ligne que le programme `mount` ecrit lui-meme dans le journal
+(`mount[PID]: mount.nfs: ...`, sa sortie d'erreur), et, pour une ligne sans `nofail`, `Dependency failed for Remote File Systems.` sur
+remote-fs.target, que fstab-generator rend dependante du montage. Les lignes locales de /etc/fstab ne sont pas montees par un
+amorcage (local-fs.target), et `reboot` ne demonte ni ne remonte rien. Non ferme : l'amorcage du simulateur ne modelise ni le
+processus `mount` ni les dependances entre cibles ; le correctif s'en est tenu a remote-fs.target, que le lab Oracle de reference
+utilise.
+
+### [systemd] le catalogue des unites ne porte pas le `Type=` de jammy, et ce que `status` d'une unite de timer omet
+Mesure sur un `linux-server` importe (`journalctl -b _PID=1`, `systemctl status`), apres que l'amorcage ecrit les lignes des unites
+qu'il demarre (sonde `probe-linux-boot-journals-units-like-systemd-249.test.ts`) et qu'une unite `oneshot` va au bout de sa commande
+(sonde `probe-systemd-oneshot-runs-to-completion.test.ts`) :
 - **`Type=`** : `cron`, `atd` et `fail2ban` sont declares `forking` dans `LinuxServiceManager`, d'ou une ligne `Starting ...` a l'amorcage ;
   leurs unites de jammy lancent le demon au premier plan (`cron -f`, `atd -f`, `fail2ban-server -xf start`), donc `Type=simple`, actif des le
   fork, sans `Starting`. Les fichiers d'unite des paquets n'ont pas pu etre lus (salsa.debian.org refuse par le proxy) ; le type n'est pas
   change de memoire.
+- **`RemainAfterExit=yes`** des six `oneshot` du catalogue (`networking`, `ufw`, `netfilter-persistent`, `apparmor`, `nfs-kernel-server`,
+  `postgresql`) : il garde l'etat que le simulateur montrait deja (actives apres leur demarrage) et n'est pas lu dans les fichiers des
+  paquets, pour la meme raison.
 - **`ExecStartPre=` / `ExecStartPost=`** ne sont pas modelises (le `mkdir -p /run/fail2ban` de fail2ban, le `sshd -t` de ssh n'est qu'un
   controle enregistre a part).
-- **`RemainAfterExit=`** n'existe pas : les unites `oneshot` (`apparmor`, `networking`, `ufw`, `netfilter-persistent`) sont listees
-  `active running` par `systemctl list-units --state=running`, la ou systemd (`service.c`, `service_enter_running`) les met en
-  `active exited` une fois leur commande terminee, et ne les liste donc pas parmi les unites `running`.
+- **Unite sans `[Install]`** : le service qu'un timer declenche (`systemd-tmpfiles-clean.service`, `apt-daily.service`...) est ecrit sans
+  section `[Install]` ; `systemctl status` le dit `disabled; vendor preset: enabled` la ou systemd dit `static`, et n'ecrit ni
+  `TriggeredBy: ● <timer>` ni ses `Docs:`.
+- **Audit** : une `oneshot` qui retourne a `inactive` n'ecrit que `SERVICE_START` ; `unit_notify` (unit.c) ecrit aussi `SERVICE_STOP`.
+- **`systemctl show`** : `ExecMainPID`, `ExecMainCode`, `ExecMainStatus` sortent vides.
 **Pourquoi ce n'est pas ferme** : il faut les fichiers d'unite de jammy (paquets cron 3.0pl1, at 3.2.5, fail2ban 0.11.2, apparmor,
-ifupdown, ufw, netfilter-persistent) et un etat `exited` dans le modele des unites, lu par `status`, `list-units`, `is-active` et `show`.
+ifupdown, ufw, netfilter-persistent, nfs-kernel-server, postgresql-common) ; `static`, `TriggeredBy:` et l'audit sont l'increment suivant
+du modele des unites.
 
 ### [ssh] ce que sshd 8.9 ecrit encore et que le simulateur n'ecrit pas, ou ecrit autrement
 Les lignes de preauthentification (`Connection closed by authenticating|invalid user`), `ROOT LOGIN REFUSED FROM ... port N` et la cle de
@@ -747,10 +845,14 @@ relecture apres SIGHUP aussi (`probe-sshd-sighup-listens-again.test.ts`). Resten
   d'`auth_root_allowed()` (auth.c) n'est pas ecrite.
 - **`kill -HUP <pid de sshd>`** hors de `systemctl reload` : la ligne `Received SIGHUP; restarting.` est ecrite, mais sshd ne relit pas
   `sshd_config` et ne rouvre pas ses ecoutes (seul l'evenement `linux.service.reloaded` y est abonne).
-- **`sshpass` avec un mauvais mot de passe** : le simulateur sort en 255 avec `Permission denied (publickey,password).` ; sshpass 1.09
-  rend 5 (`RETURN_INCORRECT_PASSWORD`) des que le second `password:` apparait. La source (SourceForge) n'a pas pu etre lue.
+- **`sshpass` devant une cle d'hote inconnue** : sshpass 1.09 (`handleoutput()`, main.c) rend 6 (`RETURN_HOST_KEY_UNKNOWN`) sans rien
+  afficher des que ssh demande `The authenticity of host ...` sur le terminal, puisque `StrictHostKeyChecking` vaut `ask` par defaut. Le
+  chemin `executeCommand` de `ssh` garde `accept-new` faute de terminal (voir les limites connues de CLAUDE.md), si bien que
+  `sshpass -p x ssh hote` sans `-o StrictHostKeyChecking=no` entre au lieu de sortir en 6. Le mauvais mot de passe, lui, est porte
+  (sonde `probe-sshpass-wrong-password-gives-up-at-the-second-prompt.test.ts`).
 **Pourquoi ce n'est pas ferme** : le chemin PAM de root et le signal hors systemd demandent de deplacer le controle de root et la relecture
-de la configuration dans le gestionnaire de signaux de sshd ; sshpass attend sa source.
+de la configuration dans le gestionnaire de signaux de sshd ; la cle d'hote sous sshpass demande que le chemin d'exec sache s'il a un
+terminal (celui de sshpass) et lise `StrictHostKeyChecking` de `ssh_config` avant de choisir `accept-new`.
 
 ### [nginx] proprietaire des journaux et labs exportes avant le fichier netplan d'usine
 - **Proprietaire** : nginx ouvre `/var/log/nginx/access.log` et `error.log` a son demarrage (sonde
@@ -966,6 +1068,16 @@ paquet puis les demarre. Restent :
 - aucune archive n'est modelisee : les lignes de telechargement (« Need to
   get », « Get: », « Fetched ») ne sont pas imprimees, et un paquet ne pose
   que ses unites, ses fichiers de configuration connus et ses comptes.
+- l'image serveur fait tourner d'office auditd, fail2ban, freeradius et
+  oracle-ohasd, qu'un Ubuntu Server 22.04 n'installe pas ; une cinquantaine
+  de tests les utilisent sans `apt install`. Depuis que `apt purge` retire
+  vraiment l'unite, les binaires et la configuration d'auditd et de fail2ban,
+  un lab peut repartir d'un serveur nu (le livre de securite Linux le fait) ;
+- une commande dont le paquet a ete retire repond `bash: /sbin/auditctl: No
+  such file or directory`, la ou Ubuntu (paquet command-not-found) repond
+  `Command 'auditctl' not found, but can be installed with:` puis `apt
+  install auditd` : le gestionnaire `command_not_found_handle` n'est pas
+  simule.
 
 ### [bind9] le jeu de configuration du paquet n'est pose qu'en partie
 `apt install bind9` pose `named.conf`, `named.conf.options` et
@@ -1379,7 +1491,8 @@ Mesure avec `netcmds-oracle.test.ts` (corpus `unix-sockets.json`, 8 labos : flux
 datagramme seul, fermeture, machine vide, session `nc -U`) : `ss -x`, `netstat -x`, `/proc/net/unix`, `/proc/<pid>/fd`,
 `fuser`, `nc -lU` / `-U` / `-luU` / `-uU` sortent identiques apres normalisation des inodes, sauf :
 - `lsof -U`, `lsof <socket>`, `lsof -p` : `lsof` est un petit gabarit sans les colonnes ni les lignes du vrai (4.95) ;
-  les sept pas lsof de chaque labo sont declares non portes dans `UNPORTED_STEPS`.
+  les pas lsof sont declares non portes dans `UNPORTED_STEPS`, sauf dans `unix-closed` et `unix-none`, ou aucune prise
+  n'est ouverte et ou `lsof -p`, `lsof -U -a -p`, `lsof <socket>` et `lsof -a -U -c nc` sortent deja comme le vrai.
 - `nc -l` AU PREMIER PLAN rend la main aussitot (TCP comme UNIX) au lieu de bloquer jusqu'a la fin de la connexion ;
   `timeout 1 nc -lU p; echo $?` rend donc 0 au lieu de 124. Le corriger ferait attendre tout test qui lance `nc -l`
   sans `&` puis se connecte depuis une autre machine.
@@ -1397,9 +1510,9 @@ datagramme seul, fermeture, machine vide, session `nc -U`) : `ss -x`, `netstat -
 Mesure avec `netcmds-oracle.test.ts` (corpus `umask-bash-5.2.json`, 5 labos, 232 pas, bash 5.2.21 sur Ubuntu 24.04) : le
 builtin (`-S`, `-p`, octal jusqu'a 07777, mode symbolique, erreurs et codes de retour), sa portee (sous-shell, etage de
 tube, `$( )`, `bash -c`, `sudo`), et son effet sur `touch`, `mkdir [-p] [-m]`, les redirections, `mkfifo`, `cp [-p]`,
-`install`, `mktemp` et la prise de `nc -lU` sortent identiques apres normalisation, sauf les onze pas du labo
-`umask-scopes` declares dans `UNPORTED_STEPS`, qui tiennent tous a la couche des builtins de bash et non a `umask` :
-- `builtin umask`, `command -V umask`, `type -a umask`, `help umask`, `enable -n umask`, `which umask`, un `alias umask=…`
+`install`, `mktemp`, la prise de `nc -lU` et `help umask | head -3` sortent identiques apres normalisation, sauf les pas du
+labo `umask-scopes` declares dans `UNPORTED_STEPS`, qui tiennent tous a la couche des builtins de bash et non a `umask` :
+- `builtin umask`, `command -V umask`, `type -a umask`, `enable -n umask`, `which umask`, un `alias umask=…`
   et `/usr/bin/umask` : le simulateur n'a pas de table des builtins (nom, etat active / desactive, aide, resolution
   alias > fonction > builtin > fichier). Chaque commande y est dispatchee sur un `switch` de l'executeur.
 - Re-mesure : un mot de commande vide apres substitution (`` `umask 077` ``, `$(true)`, `$(exit 3)`) et le prefixe `bash: line 1: ` des
@@ -4234,6 +4347,12 @@ hachage et declenche la rotation puis le vacuum. Non ferme parce que ces comport
 `systemd-journald` sous une configuration non par defaut, ce qui exige d'ecrire sous `/etc/systemd` et de lancer un demon en root dans
 le conteneur - l'action que ce depot refuse deja pour auditd - et que la source de systemd 255.4 n'est pas disponible ici.
 
+### [journald] `journalctl -o verbose` : `_EXE` porte le nom du processus, pas le chemin de l'executable
+Mesure (lab 00 du livre Syslog, SRV-WEB, `journalctl -u ssh -o verbose`) : les entrees de sshd portent `_EXE=sshd:`, la forme
+que prend `_COMM`/la ligne de commande d'un sshd en session, alors que journald lit `_EXE` dans le lien `/proc/<pid>/exe` (le chemin
+de l'executable, `/usr/sbin/sshd`). Non ferme dans le chapitre 3 du livre, qui n'utilise pas `-o verbose` ; le champ vient de la table
+des processus, et la corriger demande de distinguer, pour chaque processus, l'executable du titre que le programme se donne.
+
 ### [mpls] la mise en forme de `traceroute -e` et des sauts MPLS Cisco n'est pas rendue
 Le plan de donnees MPLS (RFC 3032/3443) renvoie bien l'objet « MPLS Label Stack »
 de la RFC 4950 dans l'ICMP time-exceeded, et la sonde de `executeTraceroute` le
@@ -5120,6 +5239,20 @@ en changeaient de comportement (iptables, ip6tables, ifconfig, lsblk, timedatect
 - Une date s'ecrit maintenant avec ses secondes (`5/15/2026 11:10:12 AM`, DateTime.ToString() en-US) dans `Format-List` et dans un `Format-Table` ordinaire ; seule la liste du systeme de fichiers (`Get-ChildItem`) garde la forme courte. La vue source `FileSystem.format.ps1xml` n'est pas joignable : l'exception repose sur la sortie documentee de `Get-ChildItem`, et d'autres vues a dates courtes (processus, services) n'ont pas ete relevees.
 - `eventcreate` enregistre sa source sous `HKLM\SYSTEM\CurrentControlSet\Services\EventLog\<journal>\<source>` (par un crochet du magasin de journaux, une seule ecriture) avec `CustomSource` (REG_DWORD 1) et `EventMessageFile` (`%SystemRoot%\System32\EventCreate.exe`, REG_EXPAND_SZ), et refuse une source dont la cle existe sans `CustomSource` (« Source parameter is used to identify custom applications/scripts only (not installed applications). »). `CustomSource` et ce refus viennent d'un billet de Microsoft (Aaron Margosis, archive Microsoft Learn) ; `EventMessageFile` = EventCreate.exe vient de la reimplementation ReactOS (`eventcreate.c`), qui documente que l'EventCreate.exe de Windows est son propre fichier de messages, et d'un exemple `.reg` du depot golang/go (ticket 1108) qui associe `EventMessageFile` = `%SystemRoot%\System32\EventCreate.exe` et `CustomSource` = 1 : aucune des deux n'est une page Microsoft, et l'exemple Go decrit une pratique d'enregistrement, pas ce qu'ecrit `eventcreate`. `TypesSupported` n'est pas ecrit (« unused » selon la page Event Sources). Les sources des fournisseurs de la machine (MsiInstaller, Service Control Manager, SecurityCenter...) ont leur cle, sans `CustomSource`, des leur premiere ecriture ou des la creation de la machine : `eventcreate` les refuse comme applications installees. `EventMessageFile` des fournisseurs de la machine vient des tables de winevt-kb (libyal/winevt-kb, base de connaissances forensique construite sur de vraies installations Windows ; entree vue sur Windows 10 et 11) : Service Control Manager `services.exe`, MsiInstaller `msimsg.dll`, SecurityCenter `wscsvc.dll`, Tcpip et EventLog `netevent.dll`, Time-Service `w32time.dll`, Security-Auditing `adtschema.dll`, Kernel-General et Kernel-Boot `Microsoft-Windows-System-Events.dll` ; ce n'est pas une page Microsoft. Le fournisseur `Microsoft-Windows-Winlogon` du simulateur est enregistre comme dans la table : source `Winlogon` du journal Application (`winlogon.exe`), sans cle de son nom dans System. Limite : les fournisseurs du simulateur absents de la table de winevt-kb n'ont pas de valeur, et les canaux a nom compose (`Microsoft-Windows-.../Operational`) n'ont pas de cle classique, ce qui est le comportement d'un vrai poste.
 
+### [windows] journal d'evenements : canaux et liens, ce qui reste apres le controle d'acces aux canaux
+**Mesure** : le descripteur `ChannelAccess` (SDDL) de chaque canal decide maintenant de la lecture et de l'effacement (`eventlog/ChannelAccess.ts`, lu dans l'ordre des ACE, une ACE de refus qui correspond l'emporte, un masque illisible ou un canal sans DACL lisible ferme l'acces) contre le jeton de l'appelant (`WindowsUserManager.accessTokenSids` : son SID, ses groupes, `Everyone`, `INTERACTIVE`, `Authenticated Users`). `Get-WinEvent` repond « Attempted to perform an unauthorized operation. » (exception .NET de `EventLogReader`) et `-ListLog` « Access denied for log: '<nom>'. » (`LogInfoNoAccess`, `GetEventResources.resx`) ; `wevtutil qe|epl|cl` refusent. Sonde `probe-windows-event-channel-access-is-evaluated`.
+**Restent** :
+- Le droit d'ecriture (0x2) n'est pas evalue : `eventcreate` ecrit dans Application et System quel que soit le descripteur, et les SDDL par defaut d'Application et de System du simulateur ne sont pas sources (celui de Security l'est).
+- Le jeton porte toujours `INTERACTIVE` ; une ouverture de session reseau (SSH, WinRM) devrait porter `NETWORK` (S-1-5-2) a la place, et `whoami /groups` ne liste ni `INTERACTIVE` ni `Authenticated Users`.
+- `Get-WinEvent -ComputerName` decide l'acces avec l'utilisateur courant de la machine distante, pas avec l'identite authentifiee par la session WinRM.
+- Les refus de `wevtutil` (« Failed to read events. », « Failed to export log X. », « Failed to clear log X. » suivis de « Access is denied. ») sont deduits de la famille de messages de wevtutil, sans transcription.
+- `Stop-Service` sans elevation repond « Access is denied. » ; la forme ConciseView de PowerShell 7.6 (`Stop-Service: Service 'X' cannot be stopped due to the following error: Cannot open X service on computer '.'.`) n'est pas mesuree sur le simulateur.
+- `Format-List *` d'un `EventLogRecord` ne suit pas l'ordre des proprietes de PowerShell 7 (`Message` en tete), et la colonne `Message` de la table par defaut n'est pas tronquee a la largeur de la console.
+- Les textes d'erreur Win32 existent deux fois (`win32ErrorText.ts` et `Win32Messages.ts`) : a fusionner.
+- `Tcpip` 4201/4202 (carte reliee / deliee) : le texte de TechNet est connu, l'insertion `%2` (nom de la carte ? GUID ?) n'est attestee nulle part de joignable, donc le branchement d'un cable n'ecrit plus rien ; NDIS et TCPIP ne declarent aucun evenement System de lien dans le manifeste de Windows 11 24H2.
+- 5156/5152 du journal Security ecrivent un message abrege par rapport au modele du manifeste.
+- Le texte de `Dhcp-Client` 50036 du decor n'est pas source.
+
 ### [windows] pare-feu : ce que le journal de sécurité ne dit pas encore (4946-4950)
 **Mesure** : `New-NetFirewallRule`, `Set-NetFirewallRule`, `Remove-NetFirewallRule`, `Set-NetFirewallProfile` et `netsh advfirewall` ecrivent maintenant 4946, 4947, 4948 et 4950 quand la sous-categorie « MPSSVC Rule-Level Policy Change » audite les succes (`auditpol /set /subcategory:"MPSSVC Rule-Level Policy Change" /success:enable`). Champs, tache 13571 et mots-cles viennent de la reference Microsoft ; le rendu du message (blancs et tabulations) n'est pas sur ces pages et suit les modeles voisins, sans transcription pour le confirmer.
 **Restent** :
@@ -5146,7 +5279,7 @@ en changeaient de comportement (iptables, ip6tables, ifconfig, lsblk, timedatect
 
 **4798 et 4799 : declencheurs et processus appelant partiels.** Mesure : `net user <nom>`, `net localgroup <groupe>` et `Get-LocalGroupMember` ecrivent maintenant 4798 (groupes locaux d'un utilisateur, tache 13824) ou 4799 (membres d'un groupe local, tache 13826), par la meme methode `WindowsPC.announceGroupEnumeration`. Restent : (1) l'appelant de `net` est ecrit `net1.exe` (le programme que `net.exe` lance sur un Windows reel) mais ce processus n'existe pas dans le simulateur, donc son identifiant est `0x0` ; la page de reference donne `mmc.exe` en exemple, pas `net1.exe`, ce choix vient de la pratique de detection et non de la documentation Microsoft. (2) Les autres lecteurs d'appartenance (`whoami /groups`, `Get-LocalGroup`, `Get-LocalUser`, `icacls`, la resolution d'un jeton) n'ecrivent rien : on ne sait pas lesquels declenchent reellement 4798/4799, et deviner ferait ecrire des evenements qu'un vrai poste n'ecrit pas. (3) Le chemin `-Domain` / `/domain` de `net user` et `net localgroup` passe par l'annuaire et ne journalise pas ici, ce qui est juste : l'evenement se produit sur la machine dont la base SAM est lue.
 
-**Journaux d'une machine neuve : du decor reste, non tranche.** Mesure : les sept entrees qui affirmaient une panne jamais survenue (disque, temps, sortie de veille, trois pannes d'application, crash .NET) sont retirees ; le reste du decor ecrit a la creation est conserve faute de savoir ce qu'un poste neuf porte reellement : un 4625 d'echec de connexion d'`Administrator` au demarrage (`BootEvents.ts`), `MsiInstaller` 11707 (une installation de Visual C++ Redistributable), `SecurityCenter` 1, et les 5158 « TCP listener opened on ... » du journal System sous `Tcpip` (aucun evenement de ce nom dans le manifeste du fournisseur ; l'equivalent reel est un 5154/5156/5158 du journal Security, sous « Filtering Platform Connection », hors audit par defaut). Les libelles de `Kernel-Boot` 20, `Winlogon` 7001 et le faux `Kernel-General` 1 « uptime » (retire) sont alignes sur les manifestes (dump `nasbench/EVTX-ETW-Resources`) ; `Kernel-General` 1 s'ecrit maintenant a chaque changement d'heure. Aucune source atteignable ne dit ce qu'un Windows fraichement installe contient, donc ni retire ni confirme. L'arret et le redemarrage (`shutdown`, `Restart-Computer`) n'existent pas dans le simulateur : 1074, 6006 et 6008 ne sont donc pas ecrits, ce qui est la suite naturelle de ces journaux.
+**Journaux d'une machine neuve : du decor reste, non tranche.** Mesure : les sept entrees qui affirmaient une panne jamais survenue (disque, temps, sortie de veille, trois pannes d'application, crash .NET) sont retirees ; le reste du decor ecrit a la creation est conserve faute de savoir ce qu'un poste neuf porte reellement : un 4625 d'echec de connexion d'`Administrator` au demarrage (`BootEvents.ts`), `MsiInstaller` 11707 (une installation de Visual C++ Redistributable, texte a tiret long non source) et `SecurityCenter` 1. Les 5158 « TCP listener opened on ... » du journal System sous `Tcpip` sont retires (aucun evenement de ce nom dans le manifeste du fournisseur ; l'equivalent reel est un 5154/5156/5158 du journal Security, sous « Filtering Platform Connection », hors audit par defaut), comme les 5159/5160 « Port proxy added/removed » et les 4201/4202 « NDIS » du branchement d'un cable (voir l'entree « canaux et liens »). Toutes les entrees du decor sont maintenant datees de l'amorcage que `systeminfo` et `LastBootUpTime` rapportent (la seule vie que la machine ait eue), et non plus etalees sur une semaine sans amorcage qui les explique ; leur ordre a l'interieur de cet instant (12, 20, 6005, 7036, 7001) suit l'ordre d'un demarrage, sans transcription pour le confirmer. Les libelles de `Kernel-Boot` 20, `Winlogon` 7001 et le faux `Kernel-General` 1 « uptime » (retire) sont alignes sur les manifestes (dump `nasbench/EVTX-ETW-Resources`) ; `Kernel-General` 1 s'ecrit maintenant a chaque changement d'heure. Aucune source atteignable ne dit ce qu'un Windows fraichement installe contient, donc ni retire ni confirme. L'arret et le redemarrage (`shutdown`, `Restart-Computer`) n'existent pas dans le simulateur : 1074, 6006 et 6008 ne sont donc pas ecrits, ce qui est la suite naturelle de ces journaux.
 
 **7035 : seules les demandes de demarrage et d'arret sont journalisees.** Mesure : `sc`, `net` et `Start-Service`/`Stop-Service` ecrivent maintenant « The X service was successfully sent a start|stop control. » (7035) avant le 7036 qu'ils provoquent ; un demarrage decide par le SCM lui-meme (boot, reprise apres panne) n'en ecrit pas. Restent : (1) `Suspend-Service`/`sc pause` et `Resume-Service`/`sc continue` ecrivent maintenant 7035 (« The <service> service was successfully sent a pause|continue control. ») puis 7036 (« ... entered the paused|running state. ») ; les pages « Event ID 7035 » et « Event ID 7036 » de Microsoft donnent les modeles sans les valeurs de %2, que fournissent des journaux captures (un extrait de journal Systeme de Windows Server 2003 sur atmarkit.itmedia.co.jp, un message de service Net Logon mis en pause cite sur neowin.net) : les mots « pause » et « paused » y figurent ; « continue » et le retour a « running » en sont les entrees symetriques, non lues sur une page ni une capture a eux. (2) Le 7035, le 7040 et le 7045 portent le SID du compte connecte (`<Security UserID>`, `UserId`) ; que ces trois-la nomment l'utilisateur demandeur vient de captures reelles, pas des pages de reference (le schema donne seulement l'attribut), et le SID est celui du compte courant de la machine, pas celui d'une session distante qui aurait demande l'operation (WinRM, `sc \\hote`). (3) Les services demarres par RoleManager a l'installation d'un role passent aussi par `startService` et ecrivent donc un 7035, ce qu'un vrai SCM ne fait pas pour un demarrage automatique : non mesure faute de capture.
 

@@ -212,12 +212,10 @@ describe('service timestamps — la ligne écrite', () => {
     const utc = await routeur();
     await utc.executeCommand('clock timezone CET 1');
     await utc.executeCommand('service timestamps log datetime show-timezone');
-    const ligneUtc = await utc.executeCommand('show logging');
     // Sans `localtime`, IOS reste sur UTC : le fuseau est configuré et
     // n'est pas appliqué, ce qui est bien la différence entre les deux
     // mots-clés.
     expect(await messageDeLien(utc)).toMatch(/ UTC: %/);
-    expect(ligneUtc).toContain('Timestamp logging');
 
     const heure = (l: string) => Number(/ (\d{2}):\d{2}:\d{2}/.exec(l)![1]);
     const ecart = (heure(ligne) - heure(await messageDeLien(utc)) + 24) % 24;

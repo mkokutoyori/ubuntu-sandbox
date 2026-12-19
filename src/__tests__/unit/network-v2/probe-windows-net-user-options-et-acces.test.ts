@@ -383,6 +383,7 @@ describe('changement de mot de passe par son titulaire : [ADSI]"WinNT://" (SamrC
       '$u = [ADSI]"WinNT://./erin,user"; $u.ChangePassword("Passw0rd!", "Another1Passw0rd!")')).output.join('\n');
     expect(out).toBe('');
     expect(logon(pc, 'erin', 'Another1Passw0rd!')).toBe(true);
+    pc.getUserManager().setCurrentUser('Administrator');
     const xml = String(await pc.executeCmdCommand('wevtutil qe Security /q:"*[System[EventID=4723]]" /rd:true /c:1 /f:xml'));
     expect(xml).toContain("<Data Name='TargetUserName'>erin</Data>");
     expect(xml).toContain("<Data Name='SubjectUserName'>erin</Data>");

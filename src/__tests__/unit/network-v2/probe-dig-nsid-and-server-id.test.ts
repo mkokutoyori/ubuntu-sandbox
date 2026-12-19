@@ -46,8 +46,8 @@ describe('NSID', () => {
     expect(await (await lab('server-id hostname;')).executeCommand('dig @10.0.1.10 www.bank.test +nsid')).toContain('; NSID: 4e 53 31 ("NS1")');
   });
 
-  it('the NSID line sits in the OPT pseudosection right after the EDNS line', async () => {
+  it('the NSID line sits in the OPT pseudosection right after the EDNS line, and the COOKIE line follows it', async () => {
     const output = await (await lab('server-id "ns1";')).executeCommand('dig @10.0.1.10 www.bank.test +nsid');
-    expect(output).toMatch(/;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: \d+\n; NSID: 6e 73 31 \("ns1"\)\n;; QUESTION SECTION:/);
+    expect(output).toMatch(/;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: \d+\n; NSID: 6e 73 31 \("ns1"\)\n; COOKIE: [0-9a-f]{48} \(good\)\n;; QUESTION SECTION:/);
   });
 });

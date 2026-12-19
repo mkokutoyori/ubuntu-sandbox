@@ -4,8 +4,11 @@ import { DnsRcode } from '@/network/dns/wire/DnsHeaderFlags';
 import { PathClock } from '@/network/core/time/PathClock';
 import { DnsClass, RRType } from '@/network/dns/wire/RRType';
 import { encodeDnsMessage } from '@/network/dns/wire/DnsMessageCodec';
-import { findOpt, nsidOf, nsidOption, tcpKeepaliveOption, tcpKeepaliveUnits } from '@/network/dns/wire/EdnsOptRecord';
-import { rrTypeFromName, rcodeFromWire, isIpLiteral } from '@/network/dns/compat/DnsWireCompat';
+import { cookieOption, EDNS_OPTION_COOKIE, EDNS_OPTION_NSID, EDNS_OPTION_TCP_KEEPALIVE, extendedRcodeOf, findOpt, nsidOption, tcpKeepaliveOption, tcpKeepaliveUnits } from '@/network/dns/wire/EdnsOptRecord';
+import { CLIENT_COOKIE_LENGTH } from '@/network/dns/cookie/DnsCookie';
+import { systemRandom } from '@/crypto/random';
+import { cookieLine, DEFAULT_COOKIE_SETTING, parseCookieHex, readCookie, type CookieReading, type DigCookieSetting } from './DigCookie';
+import { EDNS_BADCOOKIE_RCODE, rrTypeFromName, rcodeText, isIpLiteral } from '@/network/dns/compat/DnsWireCompat';
 import type { DnsQueryFn, DnsQueryOptions } from '@/network/dns/compat/DnsWireCompat';
 import type { DnsMessage } from '@/network/dns/wire/DnsMessage';
 import { pemToCertChain, pemToPrivateKey } from '@/network/pki/pem';
@@ -62,6 +65,7 @@ interface DigInvocation {
   dnssec: boolean;
   keepalive: boolean;
   nsid: boolean;
+  cookie: DigCookieSetting;
   bufsize: number | null;
   port: number | null;
   tries: number;
@@ -102,6 +106,7 @@ function newInvocation(): DigInvocation {
     dnssec: false,
     keepalive: false,
     nsid: false,
+    cookie: DEFAULT_COOKIE_SETTING,
     bufsize: null,
     port: null,
     tries: DEFAULT_TRIES,
@@ -139,6 +144,7 @@ function parseDigInvocations(args: string[], resolverIP: string | undefined): Di
   let dnssec = false;
   let keepalive = false;
   let nsid = false;
+  let cookie = DEFAULT_COOKIE_SETTING;
   let bufsize: number | null = null;
   let port: number | null = null;
   let tries = DEFAULT_TRIES;
@@ -168,6 +174,13 @@ function parseDigInvocations(args: string[], resolverIP: string | undefined): Di
     else if (arg === '+nokeepalive') keepalive = false;
     else if (arg === '+nsid') nsid = true;
     else if (arg === '+nonsid') nsid = false;
+    else if (arg === '+cookie' || arg === '+nocookie' || arg.startsWith('+cookie=')) {
+      const send = arg !== '+nocookie';
+      cookie = { ...cookie, send, hex: arg.startsWith('+cookie=') ? arg.slice('+cookie='.length) : null };
+      if (send) noEdns = false;
+    }
+    else if (arg === '+badcookie' || arg === '+nobadcookie') cookie = { ...cookie, retryBadCookie: arg === '+badcookie' };
+    else if (arg === '+showbadcookie' || arg === '+noshowbadcookie') cookie = { ...cookie, showBadCookie: arg === '+showbadcookie' };
     else if (arg === '+noedns') noEdns = true;
     else if (arg === '+edns' || arg.startsWith('+edns=')) noEdns = false;
     else if (arg === '+tcp' || arg === '+vc') tcp = true;
@@ -247,6 +260,7 @@ function parseDigInvocations(args: string[], resolverIP: string | undefined): Di
     g.dnssec = dnssec;
     g.keepalive = keepalive;
     g.nsid = nsid;
+    g.cookie = cookie;
     g.bufsize = bufsize;
     g.port = port;
     g.tries = tries;
@@ -347,13 +361,13 @@ function serverLine(invocation: DigInvocation): string {
   return `;; SERVER: ${invocation.server}#${digPort(invocation)}(${invocation.serverName ?? invocation.server}) (${transportName(invocation)})`;
 }
 
-function fullOutput(invocation: DigInvocation, message: DnsMessage, elapsedMs: number): string {
+function fullOutput(invocation: DigInvocation, message: DnsMessage, elapsedMs: number, cookie: CookieReading | null = null): string {
   const { display } = invocation;
   const lines: string[] = commandLines(invocation);
   if (display.comments) {
     lines.push(
       ';; Got answer:',
-      `;; ->>HEADER<<- opcode: QUERY, status: ${rcodeFromWire(message.flags.rcode)}, id: ${message.id}`,
+      `;; ->>HEADER<<- opcode: QUERY, status: ${rcodeText(extendedRcodeOf(message))}, id: ${message.id}`,
       `;; flags: ${headerFlags(message)}; QUERY: ${message.questions.length}, ` +
         `ANSWER: ${message.answers.length}, AUTHORITY: ${message.authorities.length}, ` +
         `ADDITIONAL: ${message.additionals.length}`,
@@ -366,10 +380,17 @@ function fullOutput(invocation: DigInvocation, message: DnsMessage, elapsedMs: n
     if (opt) {
       const doFlag = opt.data.dnssecOk ? 'flags: do;' : 'flags:;';
       lines.push(';; OPT PSEUDOSECTION:', `; EDNS: version: ${opt.data.version}, ${doFlag} udp: ${opt.data.udpPayloadSize}`);
-      const keepaliveUnits = tcpKeepaliveUnits(message);
-      if (keepaliveUnits !== null) lines.push(`; TCP KEEPALIVE: ${Math.floor(keepaliveUnits / 10)}.${keepaliveUnits % 10} secs`);
-      const nsid = nsidOf(message);
-      if (nsid !== null && nsid.length > 0) lines.push(`; NSID: ${[...nsid].map(byte => `${byte.toString(16).padStart(2, '0')} `).join('')}("${[...nsid].map(byte => (byte >= 0x20 && byte < 0x7f ? String.fromCharCode(byte) : '.')).join('')}")`);
+      for (const option of opt.data.options ?? []) {
+        if (option.code === EDNS_OPTION_TCP_KEEPALIVE) {
+          const keepaliveUnits = tcpKeepaliveUnits(message);
+          if (keepaliveUnits !== null) lines.push(`; TCP KEEPALIVE: ${Math.floor(keepaliveUnits / 10)}.${keepaliveUnits % 10} secs`);
+        } else if (option.code === EDNS_OPTION_NSID && option.data.length > 0) {
+          lines.push(`; NSID: ${[...option.data].map(byte => `${byte.toString(16).padStart(2, '0')} `).join('')}("${[...option.data].map(byte => (byte >= 0x20 && byte < 0x7f ? String.fromCharCode(byte) : '.')).join('')}")`);
+        } else if (option.code === EDNS_OPTION_COOKIE) {
+          const line = cookieLine(cookie ?? { verdict: null, warnings: [], received: option.data, nextCookie: null });
+          if (line !== null) lines.push(line);
+        }
+      }
     }
   }
   if (display.question) {
@@ -509,9 +530,17 @@ interface Exchange {
   readonly communications: readonly string[];
   readonly retriedOverTcp: boolean;
   readonly tlsFailure: string | null;
+  readonly preamble: readonly string[];
+  readonly cookie: CookieReading | null;
 }
 
-async function exchangeWith(invocation: DigInvocation, query: DnsQueryFn, options: DnsQueryOptions): Promise<Exchange> {
+function withCookieOption(options: DnsQueryOptions, cookie: Uint8Array | null): DnsQueryOptions {
+  if (cookie === null) return options;
+  const kept = (options.ednsOptions ?? []).filter((option) => option.code !== EDNS_OPTION_COOKIE);
+  return { ...options, ednsOptions: [...kept, cookieOption(cookie)] };
+}
+
+async function exchangeWith(invocation: DigInvocation, query: DnsQueryFn, options: DnsQueryOptions, clientCookie: Uint8Array | null): Promise<Exchange> {
   let message: DnsMessage | null = null;
   let startedAt = PathClock.now();
   const communications: string[] = [];
@@ -555,24 +584,59 @@ async function exchangeWith(invocation: DigInvocation, query: DnsQueryFn, option
     if (message || tlsFailure !== null) break;
     if (!refused && !answeredWithError) communications.push(`;; communications error to ${invocation.server}#${digPort(invocation)}: timed out`);
   }
-  if (!message) return { message, startedAt, communications, retriedOverTcp: false, tlsFailure, bareFailure };
+  const preamble: string[] = [];
+  if (!message) return { message, startedAt, communications, retriedOverTcp: false, tlsFailure, bareFailure, preamble, cookie: null };
+
+  let sent = clientCookie;
+  let reading: CookieReading | null = null;
+  let seenBadCookie = false;
+  let mode = attemptOptions;
+  while (sent !== null) {
+    reading = readCookie(message, sent);
+    preamble.push(...reading.warnings);
+    const accepted = reading.verdict === 'good' || reading.verdict === 'echoed';
+    if (!(extendedRcodeOf(message) === EDNS_BADCOOKIE_RCODE && !mode.tcp && invocation.cookie.retryBadCookie && accepted)) break;
+    if (invocation.cookie.showBadCookie) preamble.push(fullOutput(invocation, message, PathClock.now() - startedAt, reading));
+    if (invocation.display.comments) preamble.push(`;; BADCOOKIE, retrying${seenBadCookie ? ' in TCP mode' : ''}.`);
+    sent = reading.nextCookie;
+    mode = withCookieOption({ ...mode, tcp: mode.tcp || seenBadCookie }, sent);
+    seenBadCookie = true;
+    startedAt = PathClock.now();
+    const retried = await query(invocation.server, invocation.domain, invocation.qtype, invocation.timeoutSeconds * 1000, mode);
+    if (retried === null) return { message: null, startedAt, communications, retriedOverTcp: false, tlsFailure, bareFailure, preamble, cookie: null };
+    message = retried;
+  }
 
   let retriedOverTcp = false;
   if (message.flags.tc && !options.tcp && !options.tls && !options.https && !invocation.ignoreTruncation) {
+    const tcpOptions = withCookieOption({ ...options, tcp: true }, reading?.nextCookie ?? sent);
     const tcpMessage = await query(
       invocation.server, invocation.domain, invocation.qtype,
-      invocation.timeoutSeconds * 1000, { ...options, tcp: true },
+      invocation.timeoutSeconds * 1000, tcpOptions,
     );
     if (tcpMessage) {
       message = tcpMessage;
       retriedOverTcp = true;
+      if (invocation.display.comments) preamble.push(';; Truncated, retrying in TCP mode.');
+      if (sent !== null) {
+        reading = readCookie(message, reading?.nextCookie ?? sent);
+        preamble.push(...reading.warnings);
+      }
     }
   }
-  return { message, startedAt, communications, retriedOverTcp, tlsFailure, bareFailure };
+  return { message, startedAt, communications, retriedOverTcp, tlsFailure, bareFailure, preamble, cookie: reading };
+}
+
+const COOKIE_DATA_LIMIT = 80;
+
+function cookieFailure(setting: DigCookieSetting): string | null {
+  if (!setting.send || setting.hex === null) return null;
+  if (setting.hex.length >= COOKIE_DATA_LIMIT + 1) return 'dig: COOKIE data too large';
+  return parseCookieHex(setting.hex) === null ? 'dig: isc_hex_decodestring: bad hex encoding' : null;
 }
 
 async function executeSingleQuery(
-  invocation: DigInvocation, query: DnsQueryFn, searchList: ResolvConfOptions, tls: DigTlsContext,
+  invocation: DigInvocation, query: DnsQueryFn, searchList: ResolvConfOptions, tls: DigTlsContext, processCookie: Uint8Array,
 ): Promise<string> {
   if (!invocation.server || !isIpLiteral(invocation.server)) {
     return noServersLine(invocation);
@@ -588,6 +652,11 @@ async function executeSingleQuery(
   const identity = tlsClientIdentity(invocation, tls);
   if (identity === 'context') return TLS_CONTEXT_FAILURE;
 
+  const failedCookie = cookieFailure(invocation.cookie);
+  if (failedCookie !== null) return failedCookie;
+  const clientCookie = invocation.cookie.send && !invocation.noEdns
+    ? (invocation.cookie.hex === null ? processCookie : parseCookieHex(invocation.cookie.hex))
+    : null;
   const options: DnsQueryOptions = {
     recursionDesired: invocation.recurse,
     tcp: invocation.tcp,
@@ -596,17 +665,17 @@ async function executeSingleQuery(
     ...(authentication === null ? { tlsVerify: false } : { tlsVerify: true, tlsAnchors: authentication.anchors, serverName: authentication.serverName }),
     ...(identity === null ? {} : { tlsClientIdentity: identity }),
     dnssecOk: invocation.dnssec,
-    ...(invocation.keepalive || invocation.nsid ? { ednsOptions: [...(invocation.keepalive ? [tcpKeepaliveOption()] : []), ...(invocation.nsid ? [nsidOption()] : [])] } : {}),
+    ...(invocation.keepalive || invocation.nsid || clientCookie !== null ? { ednsOptions: [...(invocation.nsid ? [nsidOption()] : []), ...(clientCookie !== null ? [cookieOption(clientCookie)] : []), ...(invocation.keepalive ? [tcpKeepaliveOption()] : [])] } : {}),
     udpPayloadSize: invocation.bufsize ?? (invocation.dnssec ? 4096 : invocation.noEdns ? undefined : DEFAULT_EDNS_BUFFER),
     port: invocation.port ?? undefined,
     qclass: invocation.qclass,
   };
   const candidates = invocation.search ? searchCandidates(invocation.domain, searchList.search, searchList.ndots) : [invocation.domain];
   let asked = { ...invocation, domain: candidates[0] };
-  let exchange = await exchangeWith(asked, query, options);
+  let exchange = await exchangeWith(asked, query, options, clientCookie);
   for (let index = 1; index < candidates.length && exchange.message !== null && exchange.message.flags.rcode === DnsRcode.NXDOMAIN; index++) {
     asked = { ...invocation, domain: candidates[index] };
-    exchange = await exchangeWith(asked, query, options);
+    exchange = await exchangeWith(asked, query, options, clientCookie);
   }
   const { startedAt, retriedOverTcp } = exchange;
   const message = exchange.message;
@@ -619,8 +688,8 @@ async function executeSingleQuery(
     return transferOutput(asked, message, PathClock.now() - startedAt);
   }
   if (asked.short) return asked.display.answer ? shortOutput(message.answers) : '';
-  const printed = fullOutput(retriedOverTcp ? { ...asked, tcp: true } : asked, message, PathClock.now() - startedAt);
-  return retriedOverTcp && asked.display.comments ? `;; Truncated, retrying in TCP mode.\n${printed}` : printed;
+  const printed = fullOutput(retriedOverTcp ? { ...asked, tcp: true } : asked, message, PathClock.now() - startedAt, exchange.cookie);
+  return [...exchange.preamble, printed].join('\n');
 }
 
 export interface DigTlsContext {
@@ -671,6 +740,7 @@ export async function executeDig(
   readFile?: (path: string) => string | null,
   systemAnchors?: () => readonly X509Certificate[],
   resolveServer?: (name: string) => Promise<string | null>,
+  processCookie: Uint8Array = systemRandom(CLIENT_COOKIE_LENGTH),
 ): Promise<string> {
   const fIndex = args.findIndex((a) => a === '-f');
   if (fIndex !== -1 && args[fIndex + 1] !== undefined) {
@@ -682,7 +752,7 @@ export async function executeDig(
     const globalArgs = [...args.slice(0, fIndex), ...args.slice(fIndex + 2)];
     const outputs: string[] = [];
     for (const line of batchLines(content)) {
-      outputs.push(await executeDig([...globalArgs, ...line.split(/\s+/)], query, resolverIP, readFile, systemAnchors, resolveServer));
+      outputs.push(await executeDig([...globalArgs, ...line.split(/\s+/)], query, resolverIP, readFile, systemAnchors, resolveServer, processCookie));
     }
     return outputs.join('\n');
   }
@@ -700,7 +770,7 @@ export async function executeDig(
       }
       invocation = { ...original, server: address, serverName: original.server };
     }
-    outputs.push(await executeSingleQuery(invocation, query, searchList, { readFile, systemAnchors }));
+    outputs.push(await executeSingleQuery(invocation, query, searchList, { readFile, systemAnchors }, processCookie));
   }
   return outputs.join('\n');
 }

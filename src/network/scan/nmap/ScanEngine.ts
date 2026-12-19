@@ -9,6 +9,7 @@ import type { TcpWireOutcome } from '@/network/tcp/types';
 import type { ScanProbeShape } from '@/network/tcp/TcpStack';
 import { topPorts, serviceName, DEFAULT_TOP_COUNT } from './ServiceRegistry';
 import type { ScanProbeFlags, ScanVerdict, StatelessScanKind } from './StatelessScans';
+import type { ServiceIdentification } from './ServiceProbes';
 import {
   ARP_PING_PHASE, IP_PING_PHASE, ND_PING_PHASE, SCAN_PHASE_NAME, type ScanPhase,
 } from './ScanPhases';
@@ -115,7 +116,7 @@ export interface HostProbes {
   ): UdpVerdict;
   banner(
     ip: string, port: number, intensity: number,
-  ): { service: string; version?: string } | null;
+  ): ServiceIdentification | null;
   /**
    * `Target::directlyConnected()` : une cible du meme segment est a une
    * distance connue de 1, et `traceroute_direct` (`traceroute.cc:1461`)
@@ -168,6 +169,7 @@ export interface PortResult {
   state: PortState;
   service: string;
   version?: string;
+  serviceInfo?: Pick<ServiceIdentification, 'ostype' | 'devicetype' | 'cpes'>;
   reason: string;
   replyTtl?: number;
   reasonFrom?: string;
@@ -304,17 +306,25 @@ function tcpResult(
   const rttMs = reason === 'no-response' ? undefined : PathClock.now() - sent;
   let service = serviceName(port, 'tcp');
   let version: string | undefined;
+  let serviceInfo: PortResult['serviceInfo'];
   if (options.versionScan && state === 'open' && versionScanAllowed(options, port)) {
     const detected = probes.banner(ip, port, options.versionIntensity);
     if (detected) {
       service = detected.service;
       version = detected.version;
+      serviceInfo = serviceInfoOf(detected);
     }
   }
   return {
-    result: { port, protocol: 'tcp', state, service, version, reason, replyTtl, reasonFrom },
+    result: { port, protocol: 'tcp', state, service, version, ...(serviceInfo === undefined ? {} : { serviceInfo }), reason, replyTtl, reasonFrom },
     rttMs,
   };
+}
+
+function serviceInfoOf(detected: ServiceIdentification): PortResult['serviceInfo'] {
+  const { ostype, devicetype, cpes } = detected;
+  if (ostype === undefined && devicetype === undefined && cpes === undefined) return undefined;
+  return { ...(ostype === undefined ? {} : { ostype }), ...(devicetype === undefined ? {} : { devicetype }), ...(cpes === undefined ? {} : { cpes }) };
 }
 
 function udpResult(
@@ -328,14 +338,16 @@ function udpResult(
     ?? (state === 'open' ? 'udp-response' : state === 'closed' ? 'port-unreach' : 'no-response');
   let service = serviceName(port, 'udp');
   let version: string | undefined;
+  let serviceInfo: PortResult['serviceInfo'];
   if (options.versionScan && state === 'open' && versionScanAllowed(options, port)) {
     const detected = probes.banner(ip, port, options.versionIntensity);
     if (detected) {
       service = detected.service;
       version = detected.version;
+      serviceInfo = serviceInfoOf(detected);
     }
   }
-  return { result: { port, protocol: 'udp', state, service, version, reason, replyTtl, reasonFrom }, rttMs };
+  return { result: { port, protocol: 'udp', state, service, version, ...(serviceInfo === undefined ? {} : { serviceInfo }), reason, replyTtl, reasonFrom }, rttMs };
 }
 
 function isSilentRawProbe(options: NmapOptions, probes: HostProbes, probed: ProbedPort): boolean {

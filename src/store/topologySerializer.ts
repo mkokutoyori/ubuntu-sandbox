@@ -1243,14 +1243,16 @@ function captureDevice(device: Equipment, twin: Equipment, peers: Map<string, Eq
     }
   }
   if (device instanceof LinuxMachine && twin instanceof LinuxMachine) {
-    const files = captureLinuxFiles(device, twin);
-    if (files.length > 0) entry.files = files;
-    const directories = captureLinuxDirectories(device, twin);
-    if (directories.length > 0) entry.directories = directories;
-    const symlinks = captureLinuxSymlinks(device, twin);
-    if (symlinks.length > 0) entry.symlinks = symlinks;
-    const removed = captureLinuxRemovals(device, twin);
-    if (removed.length > 0) entry.removedPaths = removed;
+    const disk = linuxVfs(device).onLocalDisk(() => ({
+      files: captureLinuxFiles(device, twin),
+      directories: captureLinuxDirectories(device, twin),
+      symlinks: captureLinuxSymlinks(device, twin),
+      removed: captureLinuxRemovals(device, twin),
+    }));
+    if (disk.files.length > 0) entry.files = disk.files;
+    if (disk.directories.length > 0) entry.directories = disk.directories;
+    if (disk.symlinks.length > 0) entry.symlinks = disk.symlinks;
+    if (disk.removed.length > 0) entry.removedPaths = disk.removed;
     const { v4, v6 } = captureIptables(device);
     if (v4) entry.iptablesRules = v4;
     if (v6) entry.ip6tablesRules = v6;
@@ -1287,7 +1289,10 @@ function captureDevice(device: Equipment, twin: Equipment, peers: Map<string, Eq
     const security = captureWindowsSecurityPolicy(device, twin);
     if (security) entry.windowsSecurity = security;
     const domain = device.captureDomainState();
-    if (domain) entry.windowsDomain = domain;
+    if (domain) {
+      entry.windowsDomain = domain;
+      twin.restoreDomainState(domain);
+    }
     const dnsServers = device.staticDnsServers();
     if (dnsServers.length > 0) entry.windowsDnsServers = dnsServers;
     const registry = captureRegistry(device, twin);
@@ -1738,6 +1743,10 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
 
   for (const device of deviceInstances.values()) {
     if (device instanceof Router) device.reconvergeRouting();
+  }
+
+  for (const device of deviceInstances.values()) {
+    if (device instanceof LinuxMachine) device.mountRemoteFileSystems();
   }
 
   return {

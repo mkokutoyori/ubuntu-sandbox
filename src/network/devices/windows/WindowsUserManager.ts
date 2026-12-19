@@ -14,6 +14,7 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 
 import type { IEventBus } from '@/events/EventBus';
 import { parseAccountExpiry } from './WindowsAccountExpiry';
+import { MACHINE_SID_PREFIX, SYSTEM_SID, WELL_KNOWN_ACCOUNT_SIDS } from './eventlog/AuditIdentity';
 import { dateOrderOf, DEFAULT_REGIONAL_FORMATS, type RegionalFormats } from './WindowsRegionalSettings';
 import { logonHoursAllow, parseLogonHours, type LogonHours } from './WindowsLogonHours';
 import type { WindowsAccountChange, WindowsLogonDetails, WindowsLogonFailureCause } from './events';
@@ -85,15 +86,11 @@ export interface WindowsGroup {
 }
 
 /** Well-known Windows SID prefixes and constants */
-const MACHINE_SID_PREFIX = 'S-1-5-21-3623811015-3361044348-30300820';
+export const EVERYONE_SID = 'S-1-1-0';
+export const INTERACTIVE_SID = 'S-1-5-4';
+export const AUTHENTICATED_USERS_SID = 'S-1-5-11';
 
-const WELL_KNOWN_SIDS: Record<string, string> = {
-  'Administrator': `${MACHINE_SID_PREFIX}-500`,
-  'Guest': `${MACHINE_SID_PREFIX}-501`,
-  'DefaultAccount': `${MACHINE_SID_PREFIX}-503`,
-};
-
-const WELL_KNOWN_GROUP_SIDS: Record<string, string> = {
+export const WELL_KNOWN_GROUP_SIDS: Readonly<Record<string, string>> = {
   'Administrators': 'S-1-5-32-544',
   'Users': 'S-1-5-32-545',
   'Guests': 'S-1-5-32-546',
@@ -233,7 +230,7 @@ export class WindowsUserManager {
     // Built-in users
     this.addUser({
       name: 'Administrator', fullName: '', description: 'Built-in account for administering the computer/domain',
-      sid: WELL_KNOWN_SIDS['Administrator'], enabled: true, password: 'x',
+      sid: WELL_KNOWN_ACCOUNT_SIDS.administrator, enabled: true, password: 'x',
       passwordRequired: true, userMayChangePassword: true,
       passwordLastSet: this.nowDate(), lastLogon: null, builtIn: true,
       passwordHistory: [], failedLogonCount: 0, lockedUntil: null, accountExpires: null,
@@ -242,7 +239,7 @@ export class WindowsUserManager {
 
     this.addUser({
       name: 'Guest', fullName: '', description: 'Built-in account for guest access to the computer/domain',
-      sid: WELL_KNOWN_SIDS['Guest'], enabled: false, password: '',
+      sid: WELL_KNOWN_ACCOUNT_SIDS.guest, enabled: false, password: '',
       passwordRequired: false, userMayChangePassword: false,
       passwordLastSet: this.nowDate(), lastLogon: null, builtIn: true,
       passwordHistory: [], failedLogonCount: 0, lockedUntil: null, accountExpires: null,
@@ -250,7 +247,7 @@ export class WindowsUserManager {
 
     this.addUser({
       name: 'DefaultAccount', fullName: '', description: 'A user account managed by the system.',
-      sid: WELL_KNOWN_SIDS['DefaultAccount'], enabled: false, password: '',
+      sid: WELL_KNOWN_ACCOUNT_SIDS.defaultaccount, enabled: false, password: '',
       passwordRequired: false, userMayChangePassword: false,
       passwordLastSet: this.nowDate(), lastLogon: null, builtIn: true,
       passwordHistory: [], failedLogonCount: 0, lockedUntil: null, accountExpires: null,
@@ -412,6 +409,16 @@ export class WindowsUserManager {
 
   isCurrentUserAdmin(): boolean {
     return this.isAdmin(this.currentUser);
+  }
+
+  accessTokenSids(username?: string): ReadonlySet<string> {
+    const name = username ?? this.currentUser;
+    if (name.toUpperCase() === 'SYSTEM') return new Set([SYSTEM_SID, EVERYONE_SID, AUTHENTICATED_USERS_SID]);
+    const sids = new Set([EVERYONE_SID, INTERACTIVE_SID, AUTHENTICATED_USERS_SID]);
+    const own = this.getUserSID(name);
+    if (own !== undefined) sids.add(own);
+    for (const group of this.getGroupsForUser(name)) sids.add(group.sid);
+    return sids;
   }
 
   getPrivileges(username?: string): Array<[string, string, string]> {

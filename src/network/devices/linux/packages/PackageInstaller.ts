@@ -6,6 +6,9 @@ import { RADVD_PACKAGE_FILES } from '../radvd/RadvdPackageFiles';
 import { STRONGSWAN_PACKAGE_FILES, STRONGSWAN_PRIVATE_FILES, STRONGSWAN_DIRECTORIES } from '../ipsec/StrongswanPackageFiles';
 import type { PackageEntry } from './PackageDatabase';
 import { recordPackageState, type PackageStateHost } from './PackageState';
+import { provisionAuditPackageFiles } from '../audit/LinuxAuditRules';
+import { commandsOfPackage } from '../commands/LinuxCommandPackages';
+import { canonicalBinPath, SHIPPED_STUB_CONTENT, STANDARD_BIN_PATHS } from '../service/CriticalFiles';
 
 export interface PackageHost extends PackageStateHost {
   readonly vfs: VirtualFileSystem;
@@ -22,6 +25,7 @@ export interface PackageHost extends PackageStateHost {
     getUser(name: string): { gid: number; uid?: number } | undefined;
     useradd(name: string, options: UseraddOptions): unknown;
   };
+  adduser(args: readonly string[]): unknown;
 }
 
 const BIND9_DEFAULT_FILES: ReadonlyArray<readonly [string, string]> = [
@@ -49,7 +53,7 @@ function provisionBind9(host: PackageHost): void {
 
 function provisionVsftpd(host: PackageHost): void {
   if (!host.userMgr.getUser('ftp')) {
-    host.userMgr.useradd('ftp', { r: true, M: true, d: '/srv/ftp', s: '/usr/sbin/nologin' });
+    host.adduser(['--system', '--home', '/srv/ftp', '--no-create-home', '--quiet', '--gecos', 'ftp daemon', '--group', 'ftp']);
   }
   const ftp = host.userMgr.getUser('ftp');
   if (!host.vfs.exists('/srv/ftp')) host.vfs.mkdirp('/srv/ftp', 0o755, 0, ftp?.gid ?? 0);
@@ -94,14 +98,34 @@ const PROVISIONERS: Readonly<Record<string, (host: PackageHost) => void>> = {
   vsftpd: provisionVsftpd,
   radvd: provisionRadvd,
   'tftpd-hpa': provisionTftpd,
+  auditd: (host) => provisionAuditPackageFiles(host.vfs),
 };
 
 const PROGRAM_FILE_CONTENT = '\x7fELF';
+
+const KEPT_DIRECTORIES = new Set(['/', '/etc', '/usr', '/var', '/lib', '/srv']);
+
+function removeEmptyParents(vfs: VirtualFileSystem, file: string): void {
+  let directory = file.slice(0, file.lastIndexOf('/'));
+  while (directory !== '' && !KEPT_DIRECTORIES.has(directory) && vfs.rmdir(directory)) {
+    directory = directory.slice(0, directory.lastIndexOf('/'));
+  }
+}
+
+function shippedCommandBinaries(entry: PackageEntry): string[] {
+  return commandsOfPackage(entry.name)
+    .map((command) => STANDARD_BIN_PATHS[command])
+    .filter((path): path is string => path !== undefined)
+    .map(canonicalBinPath);
+}
 
 export function installPackage(host: PackageHost, entry: PackageEntry): void {
   PROVISIONERS[entry.name]?.(host);
   for (const file of entry.programFiles ?? []) {
     if (!host.vfs.exists(file)) host.vfs.createFileAt(file, PROGRAM_FILE_CONTENT, 0o644, 0, 0);
+  }
+  for (const binary of shippedCommandBinaries(entry)) {
+    if (!host.vfs.exists(binary)) host.vfs.createFileAt(binary, SHIPPED_STUB_CONTENT, 0o755, 0, 0);
   }
   const units = entry.units ?? [];
   for (const unit of units) host.serviceMgr.installPackagedUnit(unit);
@@ -121,12 +145,13 @@ export function removePackage(host: PackageHost, entry: PackageEntry, purge: boo
     host.serviceMgr.removePackagedUnit(unit);
   }
   host.serviceMgr.daemonReload();
-  for (const file of entry.programFiles ?? []) {
+  for (const file of [...(entry.programFiles ?? []), ...shippedCommandBinaries(entry)]) {
     if (host.vfs.exists(file)) host.vfs.deleteFile(file);
   }
   if (purge) {
     for (const file of entry.files ?? []) {
       if (host.vfs.exists(file)) host.vfs.deleteFile(file);
+      removeEmptyParents(host.vfs, file);
     }
   }
   recordPackageState(host, entry, purge ? undefined : 'config-files');

@@ -25,7 +25,10 @@ import {
 import { TsigKeyring, tsigKeyFromBase64, tsigFailureText, canonicalKeyName, type TsigKey } from '@/network/dns/tsig/Tsig';
 import { serialAdd } from '@/network/dns/zone/SerialNumber';
 import { RRType } from '@/network/dns/wire/RRType';
-import { echoedOpt, findOpt, nsidOf, nsidOption, withEdnsOption } from '@/network/dns/wire/EdnsOptRecord';
+import { cookieOf, cookieOption, echoedOpt, EDNS_BADCOOKIE_EXTENDED_RCODE_HIGH, EDNS_BADCOOKIE_HEADER_RCODE, findOpt, makeOptRecord, nsidOf, nsidOption, withEdnsOption } from '@/network/dns/wire/EdnsOptRecord';
+import { assessCookie, serverCookie, type CookieAssessment, type CookieSecrets } from '@/network/dns/cookie/DnsCookie';
+import { hexToBytes } from '@/crypto/encoding';
+import { systemRandom } from '@/crypto/random';
 import { applyDns64, dns64ReverseTarget } from '@/network/dns/dns64/Dns64';
 import type { ResolutionResult } from '@/network/dns/resolver/RecursiveResolver';
 import { buildRecursiveResponse, recursiveResolveOptions, type RecursiveEnvelope } from '@/network/dns/resolver/RecursiveResponse';
@@ -89,6 +92,7 @@ export class Bind9Service {
   private readonly loadedZones = new Map<string, number>();
   private readonly loadedFiles = new Map<string, string>();
   private debugLevel = 0;
+  private randomCookieSecret: Uint8Array | null = null;
   private readonly loadedAt = new Map<string, number>();
   private readonly secondaryTimers = new Map<string, { readonly nextRefreshAt: number; readonly expiresAt: number | null; readonly retryMs: number }>();
   private readonly failedZones = new Set<string>();
@@ -449,6 +453,7 @@ export class Bind9Service {
       if (tsigKey) this.keyring.add(tsigKey);
     }
     this.config = config;
+    this.randomCookieSecret = null;
     this.store = viewStores[0]?.store ?? store;
     const serverFor = (zoneStore: ZoneStore): AuthoritativeServer => new AuthoritativeServer(zoneStore, {
       writesApexNs: () => true,
@@ -715,9 +720,66 @@ export class Bind9Service {
     sourcePort?: number,
     raw?: Uint8Array,
   ): DnsMessage | DnsMessage[] | Promise<DnsMessage> {
-    const answer = this.answerQueryWithoutServerId(query, transport, sourceIP, sourcePort, raw);
+    const answer = this.badCookieResponse(query, transport, sourceIP)
+      ?? this.answerQueryWithoutServerId(query, transport, sourceIP, sourcePort, raw);
     if (Array.isArray(answer)) return answer;
-    return answer instanceof Promise ? answer.then((response) => this.withServerId(query, response)) : this.withServerId(query, answer);
+    const decorate = (response: DnsMessage): DnsMessage => this.withCookie(query, this.withServerId(query, response), sourceIP);
+    return answer instanceof Promise ? answer.then(decorate) : decorate(answer);
+  }
+
+  private cookieSecrets(): CookieSecrets {
+    const configured = (this.config?.options.cookieSecrets ?? []).map(hexToBytes);
+    if (configured.length > 0) return { primary: configured[0], alternates: configured.slice(1) };
+    this.randomCookieSecret ??= systemRandom(32);
+    return { primary: this.randomCookieSecret, alternates: [] };
+  }
+
+  private assessQueryCookie(query: DnsMessage, sourceIP: IPAddress | IPv6Address | undefined): CookieAssessment | null {
+    const options = this.config?.options;
+    const received = cookieOf(query);
+    if (options === undefined || !options.answerCookie || received === null) return null;
+    return assessCookie(
+      options.cookieAlgorithm, this.cookieSecrets(), received, sourceIP ?? new IPAddress(LOOPBACK),
+      Math.floor(this.host.getSystemClockMs() / 1000),
+    );
+  }
+
+  private withCookie(query: DnsMessage, response: DnsMessage, sourceIP: IPAddress | IPv6Address | undefined): DnsMessage {
+    const assessment = this.assessQueryCookie(query, sourceIP);
+    if (assessment === null || findOpt(response) === null) return response;
+    const nonce = new DataView(systemRandom(4).buffer).getUint32(0);
+    return withEdnsOption(response, cookieOption(serverCookie({
+      algorithm: this.config!.options.cookieAlgorithm,
+      secret: this.cookieSecrets().primary,
+      clientCookie: assessment.clientCookie,
+      when: Math.floor(this.host.getSystemClockMs() / 1000),
+      nonce,
+      peer: sourceIP ?? new IPAddress(LOOPBACK),
+    })));
+  }
+
+  private badCookieResponse(query: DnsMessage, transport: 'udp' | 'tcp', sourceIP: IPAddress | IPv6Address | undefined): DnsMessage | null {
+    const options = this.config?.options;
+    if (options === undefined || !options.requireServerCookie || transport !== 'udp' || query.flags.opcode !== DnsOpcode.QUERY) return null;
+    const assessment = this.assessQueryCookie(query, sourceIP);
+    if (assessment === null || assessment.serverCookieValid) return null;
+    return {
+      id: query.id,
+      flags: {
+        qr: true, opcode: query.flags.opcode, aa: false, tc: false,
+        rd: query.flags.rd, ra: this.recursionAllowedFor(sourceIP?.toString() ?? LOOPBACK), ad: false, cd: false,
+        rcode: EDNS_BADCOOKIE_HEADER_RCODE,
+      },
+      questions: query.questions,
+      answers: [],
+      authorities: [],
+      additionals: [makeOptRecord(options.ednsUdpSize, { extendedRcodeHigh: EDNS_BADCOOKIE_EXTENDED_RCODE_HIGH })],
+    };
+  }
+
+  private recursionAllowedFor(source: string): boolean {
+    const options = this.config!.options;
+    return options.recursion && options.allowRecursion.matches(source, this.aclEnvironment());
   }
 
   private answerQueryWithoutServerId(
@@ -828,8 +890,7 @@ export class Bind9Service {
     }
     const env = this.aclEnvironment();
     const source = sourceIP?.toString() ?? LOOPBACK;
-    const recursionAllowed =
-      config.options.recursion && config.options.allowRecursion.matches(source, env);
+    const recursionAllowed = this.recursionAllowedFor(source);
 
     const asked = query.questions[0];
     const serving = config.views.length === 0 ? null : this.viewServers.find((entry) => entry.view.matchClients.matches(source, env)) ?? null;

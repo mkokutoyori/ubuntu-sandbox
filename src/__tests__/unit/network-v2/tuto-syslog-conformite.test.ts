@@ -174,7 +174,7 @@ describe('partie 2 : la configuration Cisco', () => {
     const autre = await cisco('logging facility local5');
     expect(await autre.executeCommand('show running-config'))
       .toContain('logging facility local5');
-    expect(await autre.executeCommand('show logging')).toContain('Facility: local5');
+    expect(await autre.executeCommand('show logging')).not.toContain('Facility');
   }, 30_000);
 
   it('`show logging` annonce chaque destination et son transport', async () => {
@@ -189,7 +189,7 @@ describe('partie 2 : la configuration Cisco', () => {
     expect(out).toContain('Logging to 192.168.100.50');
     expect(out).toContain('tcp port 514');
     expect(out).toContain('Logging to 192.168.100.51');
-    expect(out).toContain('Facility: local7');
+    expect(out).toContain('        Logging Source-Interface:       VRF Name:');
   }, 30_000);
 
   it('`show logging` compte les messages, il ne les invente pas', async () => {
@@ -380,6 +380,7 @@ describe('partie 4 : rsyslog et journald', () => {
 describe('partie 5 : l\'Event Log Windows', () => {
   const poste = () => {
     const w = new WindowsPC('windows-pc', 'PC1', 0, 0);
+    w.setCurrentUser('Administrator');
     w.powerOn();
     return w;
   };

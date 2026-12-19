@@ -54,7 +54,7 @@ describe('vsftpd on Linux, reached by curl ftp://', () => {
     expect(await srv.executeCommand('systemctl is-active vsftpd')).toMatch(/^active$/m);
     expect(await srv.executeCommand('systemctl is-enabled vsftpd')).toMatch(/^enabled$/m);
     expect(await srv.executeCommand('ss -ltnp')).toMatch(/0\.0\.0\.0:21\s.*"vsftpd"/);
-    expect(await srv.executeCommand('getent passwd ftp')).toMatch(/^ftp:x:\d+:\d+::\/srv\/ftp:\/usr\/sbin\/nologin$/m);
+    expect(await srv.executeCommand('getent passwd ftp')).toMatch(/^ftp:x:\d+:\d+:ftp daemon,,,:\/srv\/ftp:\/usr\/sbin\/nologin$/m);
   });
 
   it('an anonymous download returns the file', async () => {

@@ -1,5 +1,6 @@
 import type { IShell, ShellLineResult } from './IShell';
 import type { InputBroker } from './input';
+import { OPENSSH_PASSWORD_RETRY_NOTICE } from '@/network/protocols/ssh/auth/ClientUserauth';
 import {
   tryInterpretSshLaunch, finalisePendingAuth, abandonPendingAuth, SSH_PASSWORD_PROMPTS,
   type PendingSshAuth, type SshLaunchOptions,
@@ -42,7 +43,7 @@ export class NestedSshLogin {
     const settled = await this.settle(auth, value);
     if (settled.kind === 'retry') {
       return {
-        output: ['Permission denied, please try again.'],
+        output: [OPENSSH_PASSWORD_RETRY_NOTICE],
         pendingInput: { kind: 'password', promptText: `${auth.user}@${auth.host}'s password: ` },
       };
     }
@@ -66,7 +67,7 @@ export class NestedSshLogin {
       }
       const settled = await this.settle(auth, password);
       if (settled.kind === 'done') return settled.result;
-      broker.emit('Permission denied, please try again.');
+      broker.emit(OPENSSH_PASSWORD_RETRY_NOTICE);
     }
   }
 

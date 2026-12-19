@@ -62,6 +62,15 @@ export function unitNameEscape(from: string): string {
   return value;
 }
 
+function simplifiedPath(path: string): string {
+  return `/${path.split('/').filter(part => part !== '').join('/')}`;
+}
+
+export function unitNameFromPath(path: string, suffix: string): string {
+  const simplified = simplifiedPath(path);
+  return `${simplified === '/' ? '-' : unitNameEscape(simplified.slice(1))}${suffix}`;
+}
+
 export interface MangleResult {
   name: string | null;
   notices: string[];
@@ -79,10 +88,9 @@ export function unitNameMangle(name: string, options: { glob: boolean; warn: boo
     suggestEscape = false;
   }
   if (name.startsWith('/')) {
-    const simplified = `/${name.split('/').filter(part => part !== '').join('/')}`;
+    const simplified = simplifiedPath(name);
     const device = simplified.startsWith('/dev/') || simplified.startsWith('/sys/');
-    const body = simplified === '/' ? '-' : unitNameEscape(simplified.slice(1).replace(/\/+$/, ''));
-    const candidate = `${body}${device ? '.device' : '.mount'}`;
+    const candidate = unitNameFromPath(simplified, device ? '.device' : '.mount');
     if (unitNameIsValid(candidate) || candidate.length < UNIT_NAME_MAX) return { name: candidate, notices };
   }
   const escaped = escapeMangle(name, options.glob);

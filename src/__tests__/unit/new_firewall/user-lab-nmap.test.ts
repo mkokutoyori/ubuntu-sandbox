@@ -158,7 +158,7 @@ describe('user lab — nmap through and against the policy', () => {
   it('-sV reads the versions of both HQ services through the NAT', async () => {
     const lab = await configuredLab();
     const out = await lab.PC1.executeCommand(`sudo nmap -sV -p 22,80 ${SERVER1}`);
-    expect(out).toMatch(/^22\/tcp open {2}ssh {5}OpenSSH_8\.9p1 \(protocol 2\.0\)$/m);
+    expect(out).toMatch(/^22\/tcp open {2}ssh {5}OpenSSH 8\.9p1 Ubuntu 3ubuntu0\.\d+ \(Ubuntu Linux; protocol 2\.0\)$/m);
     expect(out).toMatch(/^80\/tcp open {2}http {4}nginx 1\.24\.0$/m);
   });
 

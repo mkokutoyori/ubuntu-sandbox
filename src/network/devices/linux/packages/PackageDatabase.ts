@@ -21,6 +21,7 @@ import { commandsOfPackage } from '../commands/LinuxCommandPackages';
 import { STRONGSWAN_PACKAGE_FILES } from '../ipsec/StrongswanPackageFiles';
 import { LIBSASL2_MODULES_GSSAPI_PLUGINS, pluginFilePaths } from '../../../ldap/openldap/sasl/saslFiles';
 import { SYSTEMD_GIT_VERSION } from '../systemd/SystemdVersion';
+import { AUDIT_PACKAGE_FILES } from '../audit/LinuxAuditRules';
 
 export interface PackageEntry {
   readonly name: string;
@@ -44,7 +45,8 @@ const CATALOGUE: readonly PackageEntry[] = [
   { name: 'at', version: '3.2.5-1ubuntu1', arch: 'amd64',
     summary: 'Delayed job execution and batch processing', },
   { name: 'auditd', version: '1:3.0.7-1build1', arch: 'amd64',
-    summary: 'User space tools for security auditing', },
+    summary: 'User space tools for security auditing', units: ['auditd'],
+    files: [...AUDIT_PACKAGE_FILES], programFiles: ['/usr/sbin/audisp-syslog', '/usr/sbin/audisp-af_unix'] },
   { name: 'bash', version: '5.1-6ubuntu1', arch: 'amd64',
     summary: 'GNU Bourne Again SHell', },
   { name: 'bind9', version: '9.18.12-0ubuntu0.22.04.1', arch: 'amd64',
@@ -69,6 +71,9 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'Debian package management system', },
   { name: 'e2fsprogs', version: '1.46.5-2ubuntu1.1', arch: 'amd64',
     summary: 'ext2/ext3/ext4 file system utilities', },
+  { name: 'fail2ban', version: '0.11.2-6', arch: 'all',
+    summary: 'ban hosts that cause multiple authentication errors', units: ['fail2ban'],
+    files: ['/etc/fail2ban/jail.local'] },
   { name: 'findutils', version: '4.8.0-1ubuntu3', arch: 'amd64',
     summary: 'utilities for finding files', },
   { name: 'gawk', version: '1:5.1.0-1ubuntu0.1', arch: 'amd64',
@@ -176,6 +181,8 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'Traces the route taken by packets over an IPv4/IPv6 network', },
   { name: 'tree', version: '2.0.2-1', arch: 'amd64',
     summary: 'displays an indented directory tree, in color', },
+  { name: 'ufw', version: '0.36.1-4ubuntu0.1', arch: 'all',
+    summary: 'program for managing a Netfilter firewall', units: ['ufw'] },
   { name: 'util-linux', version: '2.37.2-4ubuntu3', arch: 'amd64',
     summary: 'miscellaneous system utilities', },
   { name: 'vim', version: '2:8.2.3995-1ubuntu2', arch: 'amd64',

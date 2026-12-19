@@ -12,6 +12,8 @@
  * exactly as on real equipment.
  */
 
+import { UBUNTU_LOGIN_DEFS } from './UbuntuAccountFiles';
+
 export interface LoginDefsInit {
   mailDir?: string;
   passMaxDays?: number;
@@ -27,6 +29,7 @@ export interface LoginDefsInit {
   sysGidMax?: number;
   createHome?: boolean;
   umask?: string;
+  homeMode?: string;
   usergroupsEnab?: boolean;
   encryptMethod?: string;
   envSupath?: string;
@@ -56,6 +59,7 @@ export class LoginDefs {
   createHome: boolean;
   /** Default `UMASK` for newly created home directories. */
   umask: string;
+  homeMode: string;
   /** `USERGROUPS_ENAB` — give each user a private group of the same name. */
   usergroupsEnab: boolean;
   /** `ENCRYPT_METHOD` — the shadow hashing scheme. */
@@ -76,10 +80,11 @@ export class LoginDefs {
     this.gidMax = init.gidMax ?? 60000;
     this.sysGidMin = init.sysGidMin ?? 100;
     this.sysGidMax = init.sysGidMax ?? 999;
-    this.createHome = init.createHome ?? true;
+    this.createHome = init.createHome ?? false;
     this.umask = init.umask ?? '022';
+    this.homeMode = init.homeMode ?? '0750';
     this.usergroupsEnab = init.usergroupsEnab ?? true;
-    this.encryptMethod = init.encryptMethod ?? 'YESCRYPT';
+    this.encryptMethod = init.encryptMethod ?? 'SHA512';
     this.envSupath = init.envSupath ?? 'PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
     this.envPath = init.envPath ?? 'PATH=/usr/local/bin:/usr/bin:/bin:/usr/local/games:/usr/games';
   }
@@ -89,39 +94,69 @@ export class LoginDefs {
     return new LoginDefs();
   }
 
-  /** Render the canonical `/etc/login.defs` file content. */
   render(): string {
-    return [
-      '#',
-      '# /etc/login.defs - Configuration control definitions for the login package.',
-      '#',
-      '',
-      `MAIL_DIR        ${this.mailDir}`,
-      '',
-      `ENV_SUPATH      ${this.envSupath}`,
-      `ENV_PATH        ${this.envPath}`,
-      '',
-      `PASS_MAX_DAYS   ${this.passMaxDays}`,
-      `PASS_MIN_DAYS   ${this.passMinDays}`,
-      `PASS_WARN_AGE   ${this.passWarnAge}`,
-      '',
-      `UID_MIN         ${this.uidMin}`,
-      `UID_MAX         ${this.uidMax}`,
-      `SYS_UID_MIN     ${this.sysUidMin}`,
-      `SYS_UID_MAX     ${this.sysUidMax}`,
-      '',
-      `GID_MIN         ${this.gidMin}`,
-      `GID_MAX         ${this.gidMax}`,
-      `SYS_GID_MIN     ${this.sysGidMin}`,
-      `SYS_GID_MAX     ${this.sysGidMax}`,
-      '',
-      `CREATE_HOME     ${this.createHome ? 'yes' : 'no'}`,
-      `UMASK           ${this.umask}`,
-      `USERGROUPS_ENAB ${this.usergroupsEnab ? 'yes' : 'no'}`,
-      `ENCRYPT_METHOD  ${this.encryptMethod}`,
-      '',
-    ].join('\n');
+    return this.applyTo(UBUNTU_LOGIN_DEFS);
   }
+
+  applyAgingTo(text: string): string {
+    return this.applySettings(text, [
+      ['PASS_MAX_DAYS', String(this.passMaxDays), null],
+      ['PASS_MIN_DAYS', String(this.passMinDays), null],
+      ['PASS_WARN_AGE', String(this.passWarnAge), null],
+    ]);
+  }
+
+  applyTo(text: string): string {
+    const settings: ReadonlyArray<readonly [string, string, string | null]> = [
+      ['MAIL_DIR', this.mailDir, null],
+      ['ENV_SUPATH', this.envSupath, null],
+      ['ENV_PATH', this.envPath, null],
+      ['UMASK', this.umask, null],
+      ['HOME_MODE', this.homeMode, null],
+      ['PASS_MAX_DAYS', String(this.passMaxDays), null],
+      ['PASS_MIN_DAYS', String(this.passMinDays), null],
+      ['PASS_WARN_AGE', String(this.passWarnAge), null],
+      ['UID_MIN', String(this.uidMin), null],
+      ['UID_MAX', String(this.uidMax), null],
+      ['SYS_UID_MIN', String(this.sysUidMin), '100'],
+      ['SYS_UID_MAX', String(this.sysUidMax), '999'],
+      ['GID_MIN', String(this.gidMin), null],
+      ['GID_MAX', String(this.gidMax), null],
+      ['SYS_GID_MIN', String(this.sysGidMin), '100'],
+      ['SYS_GID_MAX', String(this.sysGidMax), '999'],
+      ['USERGROUPS_ENAB', this.usergroupsEnab ? 'yes' : 'no', null],
+      ['ENCRYPT_METHOD', this.encryptMethod, null],
+      ['CREATE_HOME', this.createHome ? 'yes' : 'no', 'no'],
+    ];
+    return this.applySettings(text, settings);
+  }
+
+  private applySettings(text: string, settings: ReadonlyArray<readonly [string, string, string | null]>): string {
+    let result = text;
+    for (const [key, value, compiledDefault] of settings) {
+      const current = loginDefsValue(result, key) ?? compiledDefault;
+      if (current !== value) result = withLoginDefsValue(result, key, value);
+    }
+    return result;
+  }
+}
+
+export function withLoginDefsValue(text: string, key: string, value: string): string {
+  const lines = text.split('\n');
+  const set = new RegExp(`^(\\s*${key})(\\s+)\\S.*$`);
+  const commented = new RegExp(`^#(${key})(\\s+)\\S.*$`);
+  let index = lines.findIndex((line) => set.test(line));
+  if (index >= 0) {
+    lines[index] = lines[index].replace(set, `$1$2${value}`);
+    return lines.join('\n');
+  }
+  index = lines.findIndex((line) => commented.test(line));
+  if (index >= 0) {
+    lines[index] = lines[index].replace(commented, `$1$2${value}`);
+    return lines.join('\n');
+  }
+  const body = text.endsWith('\n') ? text : `${text}\n`;
+  return `${body}${key}\t\t${value}\n`;
 }
 
 export function loginDefsValue(text: string | null, name: string): string | null {

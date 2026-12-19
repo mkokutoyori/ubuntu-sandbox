@@ -39,6 +39,7 @@ function masked(text: string, digits = false, spaces = false): string[] {
     .replace(/\bid: \d+/g, 'id: N')
     .replace(/Query time: \d+ msec/g, 'Query time: N msec')
     .replace(/;; WHEN: .*/g, ';; WHEN: D')
+    .replace(/^; COOKIE: [0-9a-f]+/, '; COOKIE: K')
     .replace(/\d{2}-[A-Z][a-z]{2}-\d{4} \d{2}:\d{2}:\d{2}\.\d+/g, 'D')
     .replace(/[A-Z][a-z]{2} +\d+ \d{2}:\d{2}:\d{2}/g, 'D')
     .replace(/\d{1,2}\/\d{1,2}\/\d{4} \d{1,2}:\d{2}(:\d{2})? [AP]M/g, 'D')

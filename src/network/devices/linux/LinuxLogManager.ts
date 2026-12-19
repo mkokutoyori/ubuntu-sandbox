@@ -832,7 +832,7 @@ export class LinuxLogManager {
     const logindPid = 456;
     const authMsgs = [
       'New seat seat0.',
-      'Watching system buttons on /dev/input/event0.',
+      'Watching system buttons on /dev/input/event0 (Power Button)',
     ];
     offset = 2.5;
     for (const msg of authMsgs) {

@@ -2428,6 +2428,11 @@ export abstract class LinuxMachine extends EndHost
   bootFromRestoredDisk(): void {
     this.executor.bootFromRestoredDisk(new Set([LinuxMachine.INTERFACE_CONFIGURING_UNIT]));
   }
+
+  mountRemoteFileSystems(): void {
+    this.executor.mountRemoteFileSystems();
+  }
+
   private ntpPortsBound = new Set<number>();
 
   /**
@@ -4762,6 +4767,7 @@ export abstract class LinuxMachine extends EndHost
     const offJailStart = bus.subscribeWhere('linux.service.started', isFail2ban, rereadJail);
     const offRestart = bus.subscribeWhere('linux.service.restarted', isSsh, reload);
     const offReload = bus.subscribeWhere('linux.service.reloaded', isSsh, reload);
+    const offStartRead = bus.subscribeWhere('linux.service.started', isSsh, reload);
     // Ouvrir et refermer les écoutes suffit : elles s'inscrivent et se
     // retirent elles-mêmes de la table que lit `ss` (§P2b). Les
     // `bind()`/`unbind()` manuels qui doublaient ce cycle réinscrivaient
@@ -4778,7 +4784,7 @@ export abstract class LinuxMachine extends EndHost
       this.attachSshTcpListeners();
     });
     const offRestartPorts = bus.subscribeWhere('linux.service.restarted', isSsh, rebindPorts);
-    this._sshLifecycleOff = () => { offJailRestart(); offJailStart(); offRestart(); offReload(); offStopped(); offStarted(); offReloadPorts(); offRestartPorts(); };
+    this._sshLifecycleOff = () => { offJailRestart(); offJailStart(); offRestart(); offReload(); offStartRead(); offStopped(); offStarted(); offReloadPorts(); offRestartPorts(); };
     (this.executor as unknown as { sshContextForFail2ban?: (() => {
       bannedIps(): string[];
       totalAuthFailures(): number;

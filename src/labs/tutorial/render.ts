@@ -43,7 +43,7 @@ function shellLines(record: TutorialRecord, part: TutorialPart, variables: Reado
 }
 
 function networkConsoleLines(record: TutorialRecord): string[] {
-  return record.parts.flatMap((part) => [`${part.prompt ?? ''}${part.command}`, ...squeeze(part.output)]);
+  return record.parts.flatMap((part) => [`${part.prompt ?? ''}${part.command}`, ...squeeze(part.output, record.step.keepBanner)]);
 }
 
 export function renderStep(record: TutorialRecord, variables: Readonly<Record<string, string>>, options: RenderOptions = {}): string {

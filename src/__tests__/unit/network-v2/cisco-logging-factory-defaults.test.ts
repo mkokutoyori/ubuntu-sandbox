@@ -39,11 +39,12 @@ describe('a router leaves the factory timestamping its messages', () => {
     expect(cfg).toContain('service timestamps log datetime msec');
   });
 
-  it('and `show logging` reports the same options the configuration declares', async () => {
+  it('and `show logging` shows them in the stamps alone, with no summary line of its own', async () => {
     const r = new CiscoRouter('R1');
-    const shown = await run(r, ['enable', 'show logging']);
+    const shown = await run(r, ['enable', 'configure terminal', 'hostname R1', 'end', 'show logging']);
 
-    expect(shown).toContain('Timestamp logging: debug datetime msec, log datetime msec');
+    expect(shown).not.toContain('Timestamp logging');
+    expect(shown.split('\n').find(l => l.includes('%SYS-5-CONFIG_I'))).toMatch(STAMP);
   });
 
   it('`no service timestamps` really removes the stamp', async () => {

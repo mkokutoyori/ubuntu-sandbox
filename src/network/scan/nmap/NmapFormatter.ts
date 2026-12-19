@@ -96,6 +96,23 @@ function renderTable(host: HostReport, options: NmapOptions): string[] {
   return renderColumns(rows, headers.map((header, i) => ({ header, value: (r: string[]) => r[i] })), NMAP_TABLE);
 }
 
+function distinct(values: readonly string[]): string[] {
+  return [...new Set(values)];
+}
+
+function serviceInfoLine(host: HostReport): string | null {
+  const open = host.ports.filter((port) => port.state === 'open');
+  const ostypes = distinct(open.flatMap((port) => (port.serviceInfo?.ostype === undefined ? [] : [port.serviceInfo.ostype])));
+  const devicetypes = distinct(open.flatMap((port) => (port.serviceInfo?.devicetype === undefined ? [] : [port.serviceInfo.devicetype])));
+  const cpes = distinct(open.flatMap((port) => port.serviceInfo?.cpes ?? []).filter((cpe) => !cpe.startsWith('cpe:/a:')));
+  const fields = [
+    ostypes.length === 0 ? null : `OS${ostypes.length === 1 ? '' : 's'}: ${ostypes.join(', ')}`,
+    devicetypes.length === 0 ? null : `Device${devicetypes.length === 1 ? '' : 's'}: ${devicetypes.join(', ')}`,
+    cpes.length === 0 ? null : `CPE: ${cpes.join(', ')}`,
+  ].filter((field): field is string => field !== null);
+  return fields.length === 0 ? null : `Service Info: ${fields.join('; ')}`;
+}
+
 function renderHost(host: HostReport, options: NmapOptions): string[] {
   // output.cc:1390 : un hote MORT porte sa raison DANS le crochet, ce qui
   // est le seul endroit ou elle puisse tenir — il n'y a pas de ligne
@@ -138,6 +155,8 @@ function renderHost(host: HostReport, options: NmapOptions): string[] {
     lines.push(`Network Distance: ${host.distanceHops} `
       + `${host.distanceHops === 1 ? 'hop' : 'hops'}`);
   }
+  const serviceInfo = serviceInfoLine(host);
+  if (serviceInfo) lines.push(serviceInfo);
   // nmap.cc:2345 : la trace vient apres l'identification du service et
   // avant les temps, et un hote sans aucun saut n'a pas de section.
   if (host.trace) lines.push(...renderTrace(host.trace, host.ip));

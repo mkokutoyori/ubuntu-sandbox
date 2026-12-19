@@ -26,10 +26,12 @@ import {
 } from './iam/LinuxUserAccount';
 import { LinuxGroup, type GroupEntry } from './iam/LinuxGroup';
 import type { LinuxIamDomainEvent } from './iam/events';
-import { LoginDefs } from './iam/fs/LoginDefs';
+import { LoginDefs, loginDefsValue } from './iam/fs/LoginDefs';
+import { strtolWhole } from '../../core/CRuntime';
 import { UseraddDefaults } from './iam/fs/UseraddDefaults';
 import { IamFilesystem } from './iam/fs/IamFilesystem';
 import { IAM_PATHS } from './iam/fs/IamPaths';
+import { BASE_GROUP_MASTER, BASE_PASSWD_MASTER } from './iam/fs/UbuntuAccountFiles';
 import { parseAccountDatabase } from './iam/fs/AccountDatabaseParser';
 import { hashPassword, sha512Crypt, verifyCrypt } from '@/crypto/passwords';
 import {
@@ -167,31 +169,33 @@ export class LinuxUserManager {
       username: 'root', uid: 0, gid: 0, gecos: 'root', home: '/root', shell: '/bin/bash',
       password: sha512Crypt('admin', ROOT_FACTORY_SALT), locked: false, systemAccount: true,
     }));
-    this.addUser(new LinuxUserAccount({
-      username: 'daemon', uid: 1, gid: 1, gecos: 'daemon', home: '/usr/sbin', shell: '/usr/sbin/nologin',
-      password: '*', locked: true, systemAccount: true,
-    }));
-    this.addUser(new LinuxUserAccount({
-      username: 'nobody', uid: 65534, gid: 65534, gecos: 'nobody', home: '/nonexistent', shell: '/usr/sbin/nologin',
-      password: '*', locked: true, systemAccount: true,
-    }));
-
-    // System groups
-    this.addGroup(new LinuxGroup({ name: 'root', gid: 0, systemGroup: true }));
-    this.addGroup(new LinuxGroup({ name: 'daemon', gid: 1, systemGroup: true }));
-    this.addGroup(new LinuxGroup({ name: 'adm', gid: 4, systemGroup: true }));
-    this.addGroup(new LinuxGroup({ name: 'sudo', gid: 27, systemGroup: true }));
-    this.addGroup(new LinuxGroup({ name: 'utmp', gid: 43, systemGroup: true }));
-    this.addGroup(new LinuxGroup({ name: 'video', gid: 44, systemGroup: true }));
-    this.addGroup(new LinuxGroup({ name: 'plugdev', gid: 46, systemGroup: true }));
-    this.addGroup(new LinuxGroup({ name: 'users', gid: 100, systemGroup: true }));
-    this.addGroup(new LinuxGroup({ name: 'nogroup', gid: 65534, systemGroup: true }));
+    for (const line of BASE_PASSWD_MASTER.split('\n')) {
+      const [username, , uid, gid, gecos, home, shell] = line.split(':');
+      if (username === undefined || username === '' || username === 'root') continue;
+      this.addUser(new LinuxUserAccount({
+        username, uid: Number(uid), gid: Number(gid), gecos, home, shell, password: '*', locked: false, systemAccount: true,
+      }));
+    }
+    for (const line of BASE_GROUP_MASTER.split('\n')) {
+      const [name, , gid] = line.split(':');
+      if (name === undefined || name === '') continue;
+      this.addGroup(new LinuxGroup({ name, gid: Number(gid), systemGroup: true }));
+    }
 
     // Seed the policy / defaults configuration and the skeleton directory,
     // the PAM password-policy stack, then materialise the account database.
     this.iamFs.seedConfiguration(this.loginDefs, this.useraddDefaults);
     this.iamFs.seedPasswordPolicy(this.passwordPolicy);
     this.syncToFilesystem();
+  }
+
+  private homeDirectoryMode(): number {
+    const defs = this.vfs.readFile(IAM_PATHS.loginDefs);
+    const numberOf = (key: string): number | null => {
+      const value = loginDefsValue(defs, key);
+      return value === null ? null : strtolWhole(value, 0);
+    };
+    return numberOf('HOME_MODE') ?? (0o777 & ~(numberOf('UMASK') ?? 0o022));
   }
 
   private daysSinceEpoch(): number {
@@ -677,6 +681,7 @@ export class LinuxUserManager {
     const homeCreated = !!opts.m && !opts.M;
     if (homeCreated) {
       this.vfs.mkdirp(home, 0o755, uid, gid);
+      this.vfs.chmod(home, this.homeDirectoryMode());
     }
 
     // Materialise the mailbox for interactive accounts (CREATE_MAIL_SPOOL).
@@ -814,9 +819,9 @@ export class LinuxUserManager {
     }
 
     if (removeHome) {
+      this.iamFs.removeMailSpool(username);
       this.vfs.rmrf(user.home);
     }
-    this.iamFs.removeMailSpool(username);
 
     this.users.delete(username);
     this.syncToFilesystem();
@@ -944,8 +949,8 @@ export class LinuxUserManager {
   passwdStatus(username: string): string {
     const user = this.users.get(username);
     if (!user) return `passwd: user '${username}' does not exist`;
-    const noPassword = user.password === '' || user.password === '!' || user.password === '!!';
-    const status = user.locked ? 'L' : (noPassword ? 'NP' : 'P');
+    const secret = user.shadowSecret;
+    const status = secret.startsWith('*') || secret.startsWith('!') ? 'L' : secret === '' ? 'NP' : 'P';
     const lastChange = new Date(user.lastChange * 86400000).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' });
     return `${username} ${status} ${lastChange} ${user.minDays} ${user.maxDays} ${user.warnDays} ${user.inactiveDays}`;
   }

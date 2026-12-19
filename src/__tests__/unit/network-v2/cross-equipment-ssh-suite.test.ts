@@ -1596,8 +1596,12 @@ describe('§22 — Reactive event bus: SSH lifecycle subscribers', () => {
     },
     {
       name: 'Windows: Get-WinEvent Security/4624 lists the SSH login',
-      on: l => l.linux1,
-      cmd: 'ssh User@10.0.0.4 powershell -Command "Get-WinEvent -LogName Security -MaxEvents 5 | Where-Object {$_.Id -eq 4624}"',
+      setup: async (l) => {
+        await l.linux1.executeCommand('ssh User@10.0.0.4 hostname', 'user\n');
+        l.win1.setCurrentUser('Administrator');
+      },
+      on: l => l.win1,
+      cmd: 'powershell -Command "Get-WinEvent -LogName Security -MaxEvents 5 | Where-Object {$_.Id -eq 4624}"',
       contains: [/4624|Logon Type:\s*\d+/i],
     },
     {
@@ -2676,6 +2680,7 @@ describe('§40 — Logs coherence for SSH activity', () => {
       name: 'Windows: successful ssh login surfaces in the Security log',
       setup: async (l) => {
         await l.linux1.executeCommand('ssh User@10.0.0.4 hostname', 'user\n');
+        l.win1.setCurrentUser('Administrator');
       },
       on: l => l.win1, cmd: 'wevtutil qe Security',
       contains: [/User|Logon|4624/i],

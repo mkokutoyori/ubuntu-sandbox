@@ -2,8 +2,18 @@ import type { LinuxCommand } from '../LinuxCommand';
 import { runSsh } from './Ssh';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { makeArgCompleter } from '../completionHelpers';
+import type { SshPasswordDriver } from '../../network/LinuxSshClient';
+import { OPENSSH_PASSWORD_RETRY_NOTICE } from '@/network/protocols/ssh/auth/ClientUserauth';
 
 const SSHPASS_USAGE = 'Usage: sshpass [-f|-d|-p|-e[env_var]] [-hV] command parameters';
+const SSHPASS_RETURN_INCORRECT_PASSWORD = 5;
+
+const SSHPASS_TTY: SshPasswordDriver = {
+  promptedAgain: (notices) => ({
+    output: [...notices, OPENSSH_PASSWORD_RETRY_NOTICE].map((line) => `${line}\n`).join(''),
+    exitCode: SSHPASS_RETURN_INCORRECT_PASSWORD,
+  }),
+};
 
 function splitSshpass(args: string[]): { password?: string; wrapped: string[] } {
   let password: string | undefined;
@@ -40,7 +50,7 @@ export const sshpassCommand: LinuxCommand = {
     const { password, wrapped } = splitSshpass(args);
     const verb = wrapped[0];
     if (verb === 'ssh') {
-      return runSsh(ctx, wrapped.slice(1), stdin, password);
+      return runSsh(ctx, wrapped.slice(1), stdin, password, SSHPASS_TTY);
     }
     if (verb === 'scp' || verb === 'sftp') {
       return ctx.executor.runSshTransportAsync(verb, wrapped.slice(1), password ?? '', stdin);

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="Un rouleau de journal dans un anneau">
+  <circle cx="100" cy="100" r="92" fill="none" stroke="#1f4e79" stroke-width="8"/>
+  <circle cx="100" cy="100" r="78" fill="none" stroke="#1f4e79" stroke-width="2" stroke-dasharray="6 6"/>
+  <rect x="56" y="52" width="88" height="96" rx="8" fill="#ffffff" stroke="#1f4e79" stroke-width="5"/>
+  <g stroke="#c0504d" stroke-width="6" stroke-linecap="round">
+    <line x1="70" y1="74" x2="84" y2="74"/>
+    <line x1="70" y1="94" x2="84" y2="94"/>
+    <line x1="70" y1="114" x2="84" y2="114"/>
+    <line x1="70" y1="134" x2="84" y2="134"/>
+  </g>
+  <g stroke="#1f4e79" stroke-width="6" stroke-linecap="round">
+    <line x1="94" y1="74" x2="130" y2="74"/>
+    <line x1="94" y1="94" x2="122" y2="94"/>
+    <line x1="94" y1="114" x2="130" y2="114"/>
+    <line x1="94" y1="134" x2="114" y2="134"/>
+  </g>
+</svg>

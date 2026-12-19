@@ -24,7 +24,8 @@ import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
 interface Lab { ps(line: string): Promise<string> }
 
 function lab(): Lab {
-  const device = createDevice('windows-pc', 0, 0);
+  const device = createDevice('windows-pc', 0, 0) as unknown as { setCurrentUser(name: string): void };
+  device.setCurrentUser('Administrator');
   const shell = PowerShellSubShell.create(device as never).subShell;
   return { ps: async (line) => (await shell.processLine(line)).output.join('\n') };
 }
@@ -50,7 +51,7 @@ describe('Get-WinEvent selectors', () => {
   });
 
   it('ProviderName alone searches every log the provider writes to', async () => {
-    const out = await machine.ps('Get-WinEvent -FilterHashtable @{ProviderName="Tcpip"} | ForEach-Object { $_.LogName } | Select-Object -Unique');
+    const out = await machine.ps('Get-WinEvent -FilterHashtable @{ProviderName="Service Control Manager"} | ForEach-Object { $_.LogName } | Select-Object -Unique');
     expect(out.trim()).toBe('System');
   });
 
@@ -70,7 +71,7 @@ describe('Get-WinEvent selectors', () => {
   });
 
   it('SuppressHashFilter removes what it matches', async () => {
-    const out = await machine.ps('Get-WinEvent -FilterHashtable @{LogName="System"; Id=5158; SuppressHashFilter=@{Id=5158}}');
+    const out = await machine.ps('Get-WinEvent -FilterHashtable @{LogName="System"; Id=7036; SuppressHashFilter=@{Id=7036}}');
     expect(out).toContain('No events were found that match the specified selection criteria.');
   });
 

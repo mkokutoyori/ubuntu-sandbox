@@ -11,6 +11,18 @@ export interface ServiceMatch {
   product?: string;
   version?: string;
   info?: string;
+  ostype?: string;
+  devicetype?: string;
+  cpes?: readonly string[];
+  soft?: boolean;
+}
+
+export interface ServiceIdentification {
+  readonly service: string;
+  readonly version?: string;
+  readonly ostype?: string;
+  readonly devicetype?: string;
+  readonly cpes?: readonly string[];
 }
 
 export const DEFAULT_VERSION_INTENSITY = 7;
@@ -87,6 +99,52 @@ const HTTP_MATCHES: ReadonlyArray<ServiceMatch> = [
   },
 ];
 
+export const NULL_MATCHES: ReadonlyArray<ServiceMatch> = [
+  {
+    service: 'ftp', pattern: /^220 vsFTPd (.*) ready\.\.\.\r\n/,
+    product: 'vsftpd', version: '$1', cpes: ['cpe:/a:vsftpd:vsftpd:$1'],
+  },
+  {
+    service: 'ftp', pattern: /^220 vsFTPd (.*) ready\.\.\. \[charset=\w+\]\r\n/,
+    product: 'vsftpd', version: '$1', cpes: ['cpe:/a:vsftpd:vsftpd:$1'],
+  },
+  {
+    service: 'ftp', pattern: /^220 ready, dude \(vsFTPd (\d[0-9.]+): beat me, break me\)\r\n/,
+    product: 'vsftpd', version: '$1', ostype: 'Unix', cpes: ['cpe:/a:vsftpd:vsftpd:$1'],
+  },
+  {
+    service: 'ftp', pattern: /^220 \(vsFTPd ([-.\w]+)\)\r\n$/,
+    product: 'vsftpd', version: '$1', ostype: 'Unix', cpes: ['cpe:/a:vsftpd:vsftpd:$1'],
+  },
+  {
+    service: 'ssh', pattern: /^SSH-([\d.]+)-OpenSSH_(?:([\w._-]+)[ -]{1,2}Debian)[ -_]((?:[^\r\n]*?ubuntu)[^\r\n]*)\r\n/,
+    product: 'OpenSSH', version: '$2 Debian $3', info: 'Ubuntu Linux; protocol $1', ostype: 'Linux',
+    cpes: ['cpe:/a:openbsd:openssh:$2', 'cpe:/o:canonical:ubuntu_linux', 'cpe:/o:linux:linux_kernel'],
+  },
+  {
+    service: 'ssh', pattern: /^SSH-([\d.]+)-OpenSSH_(?:([\w._-]+)[ -]{1,2}Ubuntu)[ -_]([^\r\n]+)\r?\n/,
+    product: 'OpenSSH', version: '$2 Ubuntu $3', info: 'Ubuntu Linux; protocol $1', ostype: 'Linux',
+    cpes: ['cpe:/a:openbsd:openssh:$2', 'cpe:/o:canonical:ubuntu_linux', 'cpe:/o:linux:linux_kernel'],
+  },
+  {
+    service: 'ssh', pattern: /^SSH-([\d.]+)-OpenSSH[_-]([\w.]+)\s*\r?\n/i,
+    product: 'OpenSSH', version: '$2', info: 'protocol $1', cpes: ['cpe:/a:openbsd:openssh:$2'],
+  },
+  {
+    service: 'ssh', pattern: /^SSH-(\d[\d.]+)-Cisco-(\d[\d.]+)\r?\n$/,
+    product: 'Cisco SSH', version: '$2', info: 'protocol $1', ostype: 'IOS', cpes: ['cpe:/a:cisco:ssh:$2', 'cpe:/o:cisco:ios'],
+  },
+  {
+    service: 'ssh', pattern: /^SSH-([\d.]+)-HUAWEI-VRP([\d.]+)\r?\n/,
+    product: 'Huawei VRP sshd', info: 'protocol $1', devicetype: 'router', ostype: 'VRP $2', cpes: ['cpe:/o:huawei:vrp:$2'],
+  },
+  {
+    service: 'ssh', pattern: /^SSH-([\d.]+)-HUAWEI-([\d.]+)\r?\n/,
+    product: 'Huawei WAP sshd', version: '$2', info: 'protocol $1', devicetype: 'WAP',
+  },
+  { service: 'ssh', pattern: /^SSH-([\d.]+)-/, info: 'protocol $1', soft: true },
+];
+
 export function probesForPort(port: number, intensity: number): ServiceProbe[] {
   const matching = TCP_PROBES.filter((p) => p.ports.has(port));
   const rest = TCP_PROBES.filter((p) => !p.ports.has(port) && p.rarity <= intensity);
@@ -99,9 +157,9 @@ function expand(template: string | undefined, m: RegExpExecArray): string | unde
 }
 
 export function matchProbeResponse(
-  response: string,
-): { service: string; version?: string } | null {
-  for (const rule of HTTP_MATCHES) {
+  response: string, matches: ReadonlyArray<ServiceMatch> = HTTP_MATCHES,
+): ServiceIdentification | null {
+  for (const rule of matches) {
     const m = rule.pattern.exec(response);
     if (!m) continue;
     const parts = [
@@ -111,6 +169,9 @@ export function matchProbeResponse(
     return {
       service: rule.service,
       version: parts.length > 0 ? parts.join(' ') : undefined,
+      ...(rule.ostype === undefined ? {} : { ostype: expand(rule.ostype, m) }),
+      ...(rule.devicetype === undefined ? {} : { devicetype: rule.devicetype }),
+      ...(rule.cpes === undefined ? {} : { cpes: rule.cpes.map((cpe) => expand(cpe, m) ?? cpe) }),
     };
   }
   return null;

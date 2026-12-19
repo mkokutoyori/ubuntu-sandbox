@@ -10,7 +10,7 @@ import { mplsHostOf } from './mplsHost';
 import type { EnableSecretAlgorithm } from '../../../equipment/Equipment';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
-import { C2900_SOFTWARE, ciscoSoftwareDescriptor } from './CiscoPlatform';
+import { C2900_SOFTWARE, CISCO_COPYRIGHT, ciscoSoftwareDescriptor } from './CiscoPlatform';
 import { OSPF_DEFAULT_REFERENCE_BANDWIDTH } from '../../../ospf/types';
 import { ARP_TIMEOUT_DEFAULT_SEC } from '../../../arp/ArpCache';
 import type { Router } from '../../Router';
@@ -89,7 +89,7 @@ export function showVersion(
   const uptimeMs = router.getUptimeMs();
   return [
     ciscoSoftwareDescriptor(C2900_SOFTWARE),
-    `Copyright (c) 1986-2025 by Cisco Systems, Inc.`,
+    CISCO_COPYRIGHT,
     '',
     `ROM: System Bootstrap, Version 15.0(1r)M15`,
     '',

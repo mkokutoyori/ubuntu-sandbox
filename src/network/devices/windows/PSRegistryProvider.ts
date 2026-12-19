@@ -51,6 +51,10 @@ const CLASSIC_REGISTRATIONS: Readonly<Record<string, ClassicRegistration>> = {
   'eventlog': { log: 'System', source: 'EventLog', file: '%SystemRoot%\\System32\\netevent.dll' },
 };
 
+export function classicEventSources(): readonly ClassicRegistration[] {
+  return Object.values(CLASSIC_REGISTRATIONS);
+}
+
 // ─── Seed data ───────────────────────────────────────────────────────────────
 
 /** The subset of registry values that differ between a Windows client and a Windows Server install. */

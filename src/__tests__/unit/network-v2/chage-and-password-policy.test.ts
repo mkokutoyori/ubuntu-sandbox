@@ -195,7 +195,7 @@ describe('reactive password-policy reconfiguration', () => {
     const { vfs, mgr } = wiredManager();
     mgr.configurePasswordAging({ maxDays: 45 });
 
-    expect(vfs.readFile(IAM_PATHS.loginDefs)).toContain('PASS_MAX_DAYS   45');
+    expect(vfs.readFile(IAM_PATHS.loginDefs)).toMatch(/^PASS_MAX_DAYS\t45$/m);
   });
 
   it('publishes a password-policy.changed event carrying the section', () => {

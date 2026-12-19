@@ -254,8 +254,11 @@ describe('gestion des comptes', () => {
     expect(count(await events(server, 4723))).toBe(0);
     server.getUserManager().setCurrentUser('erin');
     expect(server.getUserManager().changePassword('erin', 'wrong', 'Another1Passw0rd!')).toContain('not correct');
+    server.getUserManager().setCurrentUser('Administrator');
     expect(count(await events(server, 4723))).toBe(0);
+    server.getUserManager().setCurrentUser('erin');
     expect(server.getUserManager().changePassword('erin', 'NewPassw0rd1!', 'Another1Passw0rd!')).toBe('');
+    server.getUserManager().setCurrentUser('Administrator');
     const own = newest(await events(server, 4723));
     expect(data(own, 'TargetUserName')).toBe('erin');
     expect(data(own, 'SubjectUserName')).toBe('erin');
