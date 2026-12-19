@@ -116,6 +116,7 @@ export interface OperationResult {
    * alone. Without this flag the caller's prefix produced both at once.
    */
   verbatim?: boolean;
+  controlExit?: { readonly tag: string; readonly exitCode: number; readonly output: readonly string[] };
   changes?: readonly UnitFileChange[];
 }
 
@@ -868,6 +869,15 @@ export class LinuxServiceManager {
     });
   }
 
+  private controlCommandVerdict(name: string, job: 'start' | 'reload', verdict: OperationResult): OperationResult {
+    if (verdict.ok || verdict.controlExit === undefined) return verdict;
+    this.bus?.publish({
+      topic: 'linux.service.control-exited',
+      payload: { deviceId: this.deviceId, name, job, ...verdict.controlExit },
+    });
+    return { ok: false, verbatim: true, error: jobFailedMessage(name, 'exit-code') };
+  }
+
   private emitJob(topic: 'linux.service.starting' | 'linux.service.stopping' | 'linux.service.reloading', name: string): void {
     this.bus?.publish({ topic, payload: { deviceId: this.deviceId, name } });
   }
@@ -1038,7 +1048,7 @@ export class LinuxServiceManager {
     }
     const check = this.configChecks.get(u.name);
     if (check) {
-      const verdict = check();
+      const verdict = this.controlCommandVerdict(u.name, 'start', check());
       if (!verdict.ok) {
         this.markFailed(u.name, verdict.verbatim ? 'exit-code' : (verdict.error ?? 'configuration check failed'));
         return verdict;
@@ -1193,7 +1203,7 @@ export class LinuxServiceManager {
     }
     const check = this.startOnlyChecks.has(u.name) ? undefined : this.configChecks.get(u.name);
     if (check) {
-      const verdict = check();
+      const verdict = this.controlCommandVerdict(u.name, 'reload', check());
       if (!verdict.ok) return verdict;
     }
     this.emitJob('linux.service.reloading', u.name);

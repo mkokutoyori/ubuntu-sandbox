@@ -128,7 +128,7 @@ describe('Scénario 1 — authentification par clé publique de bout en bout', (
     expect(log).toMatch(/Accepted publickey for alice from 10\.0\.0\.1/);
   });
 
-  it('repasser authorized_keys à 0644 fait échouer la connexion', async () => {
+  it('repasser authorized_keys à 0664 fait échouer la connexion', async () => {
     const { pc, srv } = await buildLan();
     await pc.executeCommand("ssh-keygen -t rsa -N '' -f ~/.ssh/id_rsa");
     await pc.executeCommand('ssh-copy-id alice@10.0.0.2', 'admin\n');
@@ -139,12 +139,9 @@ describe('Scénario 1 — authentification par clé publique de bout en bout', (
     );
     expect(ok).toMatch(/^alice\s*$/m);
 
-    // On relâche à 0644 — bit de lecture pour group/other, ce que tous
-    // les guides SSH désignent comme insecure : la connexion suivante
-    // doit être refusée.
-    await srv.executeCommand('chmod 0644 /home/alice/.ssh/authorized_keys');
+    await srv.executeCommand('chmod 0664 /home/alice/.ssh/authorized_keys');
     const ak = srvVfs(srv).resolveInode('/home/alice/.ssh/authorized_keys', true);
-    expect(ak!.permissions & 0o777).toBe(0o644);
+    expect(ak!.permissions & 0o777).toBe(0o664);
 
     const ko = await pc.executeCommand(
       'ssh -o PreferredAuthentications=publickey -o PasswordAuthentication=no alice@10.0.0.2 whoami',

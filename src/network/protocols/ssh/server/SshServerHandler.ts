@@ -646,7 +646,7 @@ export class SshServerHandler {
         return;
       }
       if (authIdentity === null) {
-        authIdentity = { user: request.user, service: request.service, valid: this.ctx.buildUserContext(request.user) !== null };
+        authIdentity = { user: request.user, service: request.service, valid: this.passesGetpwnamallow(request.user, clientIp) };
         const banner = this.ctx.bannerFor?.(request.user, clientIp) ?? this.ctx.getBanner?.() ?? null;
         if (banner) transport.send(encodeUserauthBanner(banner));
       } else if (authIdentity.user !== request.user || authIdentity.service !== request.service) {
@@ -695,6 +695,12 @@ export class SshServerHandler {
         });
     });
 
+  }
+
+  private passesGetpwnamallow(user: string, clientIp: string): boolean {
+    return this.ctx.buildUserContext(user) !== null
+      && (this.ctx.userPolicyRefusal?.(user, clientIp) ?? null) === null
+      && this.ctx.accountLocked?.(user) !== true;
   }
 
   private announcePolicyRefusal(user: string, clientIp: string): void {
@@ -773,6 +779,7 @@ export class SshServerHandler {
         reason: 'user_not_allowed',
         ip: clientIp,
         method,
+        validUser: false,
       });
       this.ctx.recordAuthFailure?.(user, clientIp, policyRefusal);
       return { ok: false };

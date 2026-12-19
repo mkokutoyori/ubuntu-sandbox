@@ -288,7 +288,7 @@ import {
 } from '../protocols/telnet/LinuxTelnetServerContext';
 import { probeSshHostKey } from '../protocols/ssh/SshHostKeyProbe';
 import type { SshDaemonPort } from '../protocols/ssh/server/SshDaemonPort';
-import { validateSshdConfig } from '../protocols/ssh/server/SshdConfigValidator';
+import { diagnoseSshdConfig } from '../protocols/ssh/server/SshdConfigValidator';
 import {
   checkSshdCriticalFiles, checkCommandDependencies, canonicalBinPath, STANDARD_BIN_PATHS,
   commandNotFoundMessage,
@@ -4754,11 +4754,10 @@ export abstract class LinuxMachine extends EndHost
       const files = checkSshdCriticalFiles(this.executor.vfs);
       if (!files.ok) return files;
 
-      const raw = this.executor.vfs.readFile('/etc/ssh/sshd_config') ?? '';
-      const verdict = validateSshdConfig(raw);
-      return verdict.ok
-        ? { ok: true }
-        : { ok: false, error: verdict.errors.join('\n') };
+      const verdict = diagnoseSshdConfig(this.executor.vfs, '/etc/ssh/sshd_config', '/etc/ssh');
+      return verdict.fatal
+        ? { ok: false, error: verdict.lines.join('\n'), controlExit: { tag: 'sshd', exitCode: 255, output: verdict.lines } }
+        : { ok: true };
     });
     const isSsh = (p: { name: string }): boolean => p.name === 'ssh' || p.name === 'sshd';
     const reload = (): void => {

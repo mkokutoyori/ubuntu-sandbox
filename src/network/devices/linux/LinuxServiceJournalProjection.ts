@@ -14,6 +14,7 @@ import type { LinuxLogManager } from './LinuxLogManager';
 import { exitStatusLabel } from './systemd/ExitStatus';
 import type {
   ServiceLifecyclePayload,
+  ServiceControlExitedPayload,
   ServiceMainExitedPayload,
   ServiceRef,
   ServiceRestartScheduledPayload,
@@ -42,6 +43,7 @@ export class LinuxServiceJournalProjection {
       bus.subscribe('linux.service.reloaded', (e) => this.journalJob(e.payload, 'Reloaded %s.')),
       bus.subscribe('linux.service.failed', (e) => this.journalFailed(e.payload)),
       bus.subscribe('linux.service.main-exited', (e) => this.journalMainExit(e.payload)),
+      bus.subscribe('linux.service.control-exited', (e) => this.journalControlExit(e.payload)),
       bus.subscribe('linux.service.restart-scheduled', (e) => this.journalRestart(e.payload)),
       bus.subscribe('linux.service.start-limited', (e) => this.journalStartLimit(e.payload)),
       bus.subscribe('linux.service.state-changed', (e) => this.journalTarget(e.payload)),
@@ -89,6 +91,16 @@ export class LinuxServiceJournalProjection {
     this.logManager.logSystemd(unit, `${unit}: Failed with result '${p.reason ?? 'failure'}'.`, 'warning');
     if (!this.startJobs.delete(p.name)) return;
     this.journalJob(p, 'Failed to start %s.', 'err');
+  }
+
+  private journalControlExit(p: ServiceControlExitedPayload): void {
+    if (p.deviceId !== this.deviceId) return;
+    const unit = `${p.name}.service`;
+    const pid = this.logManager.allocatePid();
+    for (const line of p.output) this.logManager.logDaemon(p.tag, line, pid, unit, 'err');
+    this.logManager.logSystemd(unit,
+      `${unit}: Control process exited, code=exited, status=${p.exitCode}/${exitStatusLabel(p.exitCode)}`, 'notice');
+    if (p.job === 'reload') this.journalJob(p, 'Reload failed for %s.', 'err');
   }
 
   private journalMainExit(p: ServiceMainExitedPayload): void {
