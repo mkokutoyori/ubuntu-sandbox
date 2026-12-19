@@ -17,6 +17,7 @@
 
 import { simulationNowMs } from '@/network/core/SystemClock';
 import { formatCtime } from './time/ctime';
+import { parseStateList } from './netfilter/ConntrackStates';
 import { LOG_FLAG_OPTIONS, LOG_TARGET_OPTIONS, logTargetProblem, xtLogInfo, xtLogListing, xtLogSave, type XtLogInfo } from './netfilter/XtLog';
 import type { IpsetManager } from './ipset/IpsetManager';
 import { HashlimitTables, hashlimitListing, parseHashlimit } from './IptablesHashlimit';
@@ -2565,6 +2566,11 @@ export class LinuxIptablesManager {
               const numeric = this.numericPortSpec(value, rule.protocol);
               if (numeric === null) return `iptables: invalid port/service \`${value}' specified`;
               value = numeric;
+            }
+            if ((module === 'state' && name === '--state') || (module === 'conntrack' && name === '--ctstate')) {
+              const parsed = parseStateList(module, value);
+              if ('problem' in parsed) return this.parameterProblem(parsed.problem);
+              value = parsed.states;
             }
             options.set(name, value);
             if (inverted) negated.add(name);
