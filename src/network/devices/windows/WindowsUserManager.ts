@@ -18,7 +18,11 @@ import { MACHINE_SID_PREFIX, SYSTEM_SID, WELL_KNOWN_ACCOUNT_SIDS } from './event
 import { dateOrderOf, DEFAULT_REGIONAL_FORMATS, type RegionalFormats } from './WindowsRegionalSettings';
 import { logonHoursAllow, parseLogonHours, type LogonHours } from './WindowsLogonHours';
 import type { WindowsAccountChange, WindowsLogonDetails, WindowsLogonFailureCause } from './events';
+import { NERR_MESSAGES } from './NerrMessages';
+import { meetsComplexityRequirements } from './security/PasswordComplexity';
 import type { WindowsAccountsPolicy } from './security/WindowsAccountsPolicy';
+
+export const PASSWORD_POLICY_VIOLATION = NERR_MESSAGES.get(2245)!;
 
 export interface WindowsUser {
   name: string;
@@ -439,7 +443,7 @@ export class WindowsUserManager {
       return 'The user name or group name parameter is invalid.';
     }
     if (!opts.noPassword && password) {
-      const pwErr = this.validatePasswordComplexity(password);
+      const pwErr = this.validatePasswordComplexity(password, [], { name, fullName: opts.fullName });
       if (pwErr) return pwErr;
     }
 
@@ -454,6 +458,7 @@ export class WindowsUserManager {
     if (!opts.noPassword) {
       this.passwords.set(name.toLowerCase(), password);
     }
+    this.groups.get('users')?.members.push(name);
     this.publishAccount(name, 'created');
     return '';
   }
@@ -464,14 +469,13 @@ export class WindowsUserManager {
    * account's password history. Both violations share the one generic
    * Windows error string — real `net user` doesn't distinguish them either.
    */
-  private validatePasswordComplexity(password: string, previousPasswords: readonly string[] = []): string {
+  private validatePasswordComplexity(password: string, previousPasswords: readonly string[] = [], account?: { readonly name: string; readonly fullName?: string }): string {
     const policy = this.policy?.snapshot();
     const minLength = policy?.minPasswordLength ?? 0;
     const historyLength = policy?.passwordHistoryLength ?? 0;
     const reused = historyLength > 0 && previousPasswords.slice(0, historyLength).includes(password);
-    if (password.length < minLength || reused) {
-      return 'The password does not meet the password policy requirements. Check the minimum password length, password complexity, and password history requirements.';
-    }
+    const tooSimple = policy?.passwordComplexity === true && account !== undefined && !meetsComplexityRequirements(password, account);
+    if (password.length < minLength || reused || tooSimple) return PASSWORD_POLICY_VIOLATION;
     return '';
   }
 
@@ -494,7 +498,7 @@ export class WindowsUserManager {
   private storePassword(user: WindowsUser, value: string): string {
     const current = this.passwords.get(user.name.toLowerCase()) ?? '';
     const blankAllowed = value === '' && !user.passwordRequired;
-    const failure = blankAllowed ? '' : this.validatePasswordComplexity(value, [current, ...user.passwordHistory]);
+    const failure = blankAllowed ? '' : this.validatePasswordComplexity(value, [current, ...user.passwordHistory], user);
     if (failure) return failure;
     const historyLength = this.policy?.snapshot().passwordHistoryLength ?? 0;
     if (current) {
@@ -824,7 +828,7 @@ export class WindowsUserManager {
         if (threshold > 0 && user.failedLogonCount >= threshold) {
           const durationMinutes = this.policy?.snapshot().lockoutDurationMinutes ?? 30;
           user.lockedUntil = new Date(this.nowMs() + durationMinutes * 60_000);
-          this.publishAccount(user.name, 'locked-out');
+          this.publishAccount(user.name, 'locked-out', details?.workstation === undefined ? undefined : { TargetDomainName: details.workstation });
         }
       }
     }

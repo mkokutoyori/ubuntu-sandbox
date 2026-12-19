@@ -170,6 +170,7 @@ import type { DestinationPolicy } from '../layers/internet/DestinationSelection'
 import { PortProxyEndpoint } from './windows/PortProxyEndpoint';
 import { WindowsServiceManager } from './windows/WindowsServiceManager';
 import { WindowsAuditPolicy, cmdAuditpol } from './windows/WindowsAuditPolicy';
+import { cmdSecedit } from './windows/security/WinSecedit';
 import { WindowsWinRmConfig, WINRM_HTTPS_PORT, cmdWinrm } from './windows/WindowsWinRmConfig';
 import { WindowsProcessManager } from './windows/WindowsProcessManager';
 import { defaultHostClockPort, type HostClockPort } from '../core/time/HostClockPort';
@@ -822,11 +823,22 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return membership === null ? null : { netbios: membership.netbiosName, accountSid: () => undefined, groupSid: () => undefined };
   }
 
+  private runSecedit(args: string[], fs: WindowsFileSystem, cwd: string): string {
+    return cmdSecedit({
+      isAdmin: this.userMgr.isCurrentUserAdmin(), policy: this.accountsPolicy, users: this.userMgr,
+      io: {
+        resolvePath: (path) => fs.normalizePath(path, cwd),
+        readFile: (path) => { const read = fs.readFile(path); return read.ok ? (read.content ?? '') : null; },
+        writeFile: (path, content) => fs.createFile(path, content).ok,
+      },
+    }, args);
+  }
+
   securityAudit(): WindowsSecurityAudit {
     this.securityAuditInstance ??= new WindowsSecurityAudit(
       this.eventLog,
       createAuditIdentity(
-        this.hostname.toUpperCase(),
+        () => this.hostname.toUpperCase(),
         (account) => this.userMgr.getUser(account)?.sid,
         (group) => this.userMgr.getGroup(group)?.sid,
         () => this.auditDomainView(),
@@ -4492,6 +4504,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       case 'sc':
       case 'sc.exe': return cmdSc(
         { serviceManager: this.svcMgr, processManager: this.procMgr, isAdmin: this.userMgr.isCurrentUserAdmin(), currentUser: this.userMgr.currentUser }, args);
+      case 'secedit':
+      case 'secedit.exe': return this.runSecedit(args, fileCtx.fs, fileCtx.cwd);
       case 'auditpol':
       case 'auditpol.exe': return cmdAuditpol(this.auditPolicy, args, this.userMgr.isCurrentUserAdmin(), {
         resolvePath: (p) => fileCtx.fs.normalizePath(p, fileCtx.cwd),
@@ -5359,6 +5373,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     if (lower === 'date') return this.cmdDate(args);
     if (lower === 'time') return this.cmdTime(args);
     if (lower === 'eventcreate' || lower === 'eventcreate.exe') return this.runEventcreate(args);
+    if (lower === 'secedit' || lower === 'secedit.exe') return this.runSecedit(args, this.fs, this.cwd);
     if (lower === 'sc' || lower === 'sc.exe') {
       return cmdSc(
         { serviceManager: this.svcMgr, processManager: this.procMgr, isAdmin: this.userMgr.isCurrentUserAdmin(), currentUser: this.userMgr.currentUser },

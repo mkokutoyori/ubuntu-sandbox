@@ -1,10 +1,10 @@
 {
   "version": 1,
   "projectName": "Administrer et securiser un serveur Windows de zero a heros - Cabinet Arpege",
-  "exportedAt": "2026-12-19T09:51:54.519Z",
+  "exportedAt": "2026-12-19T11:00:00.241Z",
   "devices": [
     {
-      "id": "1797673913208-1",
+      "id": "1797677998727-1",
       "type": "router-cisco",
       "name": "R-ARPEGE",
       "x": 420,
@@ -30,11 +30,11 @@
           "subnetMask": "255.255.255.0"
         }
       ],
-      "runningConfigText": "Building configuration...\n\nCurrent configuration : 764 bytes\n!\n! Last configuration change at 09:51:53 UTC Sat Dec 19 2026 by console\n! NVRAM config last updated at 09:51:53 UTC Sat Dec 19 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-ARPEGE\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n description Postes du cabinet\n ip address 192.168.10.1 255.255.255.0\n!\ninterface GigabitEthernet0/1\n description Serveurs\n ip address 192.168.20.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n description Internet\n ip address 203.0.113.1 255.255.255.0\n!\nend",
-      "startupConfigText": "Building configuration...\n\nCurrent configuration : 693 bytes\n!\n! Last configuration change at 09:51:53 UTC Sat Dec 19 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-ARPEGE\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n description Postes du cabinet\n ip address 192.168.10.1 255.255.255.0\n!\ninterface GigabitEthernet0/1\n description Serveurs\n ip address 192.168.20.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n description Internet\n ip address 203.0.113.1 255.255.255.0\n!\nend"
+      "runningConfigText": "Building configuration...\n\nCurrent configuration : 764 bytes\n!\n! Last configuration change at 10:59:58 UTC Sat Dec 19 2026 by console\n! NVRAM config last updated at 10:59:58 UTC Sat Dec 19 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-ARPEGE\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n description Postes du cabinet\n ip address 192.168.10.1 255.255.255.0\n!\ninterface GigabitEthernet0/1\n description Serveurs\n ip address 192.168.20.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n description Internet\n ip address 203.0.113.1 255.255.255.0\n!\nend",
+      "startupConfigText": "Building configuration...\n\nCurrent configuration : 693 bytes\n!\n! Last configuration change at 10:59:58 UTC Sat Dec 19 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-ARPEGE\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n description Postes du cabinet\n ip address 192.168.10.1 255.255.255.0\n!\ninterface GigabitEthernet0/1\n description Serveurs\n ip address 192.168.20.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n description Internet\n ip address 203.0.113.1 255.255.255.0\n!\nend"
     },
     {
-      "id": "1797673913208-2",
+      "id": "1797677998727-2",
       "type": "switch-cisco",
       "name": "SW-POSTES",
       "x": 220,
@@ -174,7 +174,7 @@
       "startupConfigText": "Building configuration...\n\nCurrent configuration : 1004 bytes\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname SW-POSTES\n!\ninterface FastEthernet0/1\n!\ninterface FastEthernet0/2\n!\ninterface FastEthernet0/3\n!\ninterface FastEthernet0/4\n!\ninterface FastEthernet0/5\n!\ninterface FastEthernet0/6\n!\ninterface FastEthernet0/7\n!\ninterface FastEthernet0/8\n!\ninterface FastEthernet0/9\n!\ninterface FastEthernet0/10\n!\ninterface FastEthernet0/11\n!\ninterface FastEthernet0/12\n!\ninterface FastEthernet0/13\n!\ninterface FastEthernet0/14\n!\ninterface FastEthernet0/15\n!\ninterface FastEthernet0/16\n!\ninterface FastEthernet0/17\n!\ninterface FastEthernet0/18\n!\ninterface FastEthernet0/19\n!\ninterface FastEthernet0/20\n!\ninterface FastEthernet0/21\n!\ninterface FastEthernet0/22\n!\ninterface FastEthernet0/23\n!\ninterface FastEthernet0/24\n!\ninterface GigabitEthernet0/1\n!\ninterface GigabitEthernet0/2\n!\ninterface Vlan1\n ip address 192.168.10.2 255.255.255.0\n!\nip default-gateway 192.168.10.1\nspanning-tree mode pvst\nport-channel load-balance src-dst-ip\n!\nend"
     },
     {
-      "id": "1797673913208-3",
+      "id": "1797677998727-3",
       "type": "switch-cisco",
       "name": "SW-SERVEURS",
       "x": 620,
@@ -314,7 +314,7 @@
       "startupConfigText": "Building configuration...\n\nCurrent configuration : 1006 bytes\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname SW-SERVEURS\n!\ninterface FastEthernet0/1\n!\ninterface FastEthernet0/2\n!\ninterface FastEthernet0/3\n!\ninterface FastEthernet0/4\n!\ninterface FastEthernet0/5\n!\ninterface FastEthernet0/6\n!\ninterface FastEthernet0/7\n!\ninterface FastEthernet0/8\n!\ninterface FastEthernet0/9\n!\ninterface FastEthernet0/10\n!\ninterface FastEthernet0/11\n!\ninterface FastEthernet0/12\n!\ninterface FastEthernet0/13\n!\ninterface FastEthernet0/14\n!\ninterface FastEthernet0/15\n!\ninterface FastEthernet0/16\n!\ninterface FastEthernet0/17\n!\ninterface FastEthernet0/18\n!\ninterface FastEthernet0/19\n!\ninterface FastEthernet0/20\n!\ninterface FastEthernet0/21\n!\ninterface FastEthernet0/22\n!\ninterface FastEthernet0/23\n!\ninterface FastEthernet0/24\n!\ninterface GigabitEthernet0/1\n!\ninterface GigabitEthernet0/2\n!\ninterface Vlan1\n ip address 192.168.20.2 255.255.255.0\n!\nip default-gateway 192.168.20.1\nspanning-tree mode pvst\nport-channel load-balance src-dst-ip\n!\nend"
     },
     {
-      "id": "1797673913208-4",
+      "id": "1797677998727-4",
       "type": "windows-pc",
       "name": "PC-ADMIN",
       "x": 120,
@@ -378,7 +378,7 @@
       }
     },
     {
-      "id": "1797673913208-5",
+      "id": "1797677998727-5",
       "type": "windows-pc",
       "name": "PC-COMPTA",
       "x": 320,
@@ -442,7 +442,7 @@
       }
     },
     {
-      "id": "1797673913208-6",
+      "id": "1797677998727-6",
       "type": "windows-server",
       "name": "SRV-ARPEGE",
       "x": 540,
@@ -523,7 +523,7 @@
             "password": "x",
             "passwordRequired": true,
             "userMayChangePassword": true,
-            "passwordLastSet": "2026-12-19T09:51:53.208Z",
+            "passwordLastSet": "2026-12-19T10:59:58.727Z",
             "lastLogon": null,
             "builtIn": true,
             "passwordHistory": [],
@@ -540,7 +540,7 @@
             "password": "x",
             "passwordRequired": true,
             "userMayChangePassword": true,
-            "passwordLastSet": "2026-12-19T09:51:53.208Z",
+            "passwordLastSet": "2026-12-19T10:59:58.727Z",
             "lastLogon": null,
             "builtIn": false,
             "passwordHistory": [],
@@ -557,7 +557,7 @@
             "password": "x",
             "passwordRequired": true,
             "userMayChangePassword": true,
-            "passwordLastSet": "2026-12-19T09:51:53.208Z",
+            "passwordLastSet": "2026-12-19T10:59:58.727Z",
             "lastLogon": null,
             "builtIn": false,
             "passwordHistory": [],
@@ -574,7 +574,7 @@
             "password": "x",
             "passwordRequired": true,
             "userMayChangePassword": true,
-            "passwordLastSet": "2026-12-19T09:51:53.208Z",
+            "passwordLastSet": "2026-12-19T10:59:58.727Z",
             "lastLogon": null,
             "builtIn": false,
             "passwordHistory": [],
@@ -600,7 +600,9 @@
             "description": "Users are prevented from making accidental or intentional system-wide changes",
             "sid": "S-1-5-32-545",
             "members": [
-              "paul"
+              "marie",
+              "paul",
+              "stagiaire"
             ],
             "builtIn": true
           }
@@ -618,6 +620,11 @@
           "carl",
           "dave"
         ]
+      },
+      "windowsSecurity": {
+        "accounts": {
+          "passwordComplexity": false
+        }
       },
       "windowsDnsServers": [
         {
@@ -676,7 +683,7 @@
       }
     },
     {
-      "id": "1797673913208-7",
+      "id": "1797677998727-7",
       "type": "linux-server",
       "name": "SRV-SAUVEGARDE",
       "x": 720,
@@ -778,7 +785,7 @@
       ]
     },
     {
-      "id": "1797673913208-8",
+      "id": "1797677998727-8",
       "type": "linux-pc",
       "name": "PC-PIRATE",
       "x": 820,
@@ -875,51 +882,51 @@
   ],
   "connections": [
     {
-      "sourceDeviceId": "1797673913208-1",
+      "sourceDeviceId": "1797677998727-1",
       "sourceInterfaceId": "GigabitEthernet0/0",
-      "targetDeviceId": "1797673913208-2",
+      "targetDeviceId": "1797677998727-2",
       "targetInterfaceId": "FastEthernet0/1",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797673913208-1",
+      "sourceDeviceId": "1797677998727-1",
       "sourceInterfaceId": "GigabitEthernet0/1",
-      "targetDeviceId": "1797673913208-3",
+      "targetDeviceId": "1797677998727-3",
       "targetInterfaceId": "FastEthernet0/1",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797673913208-1",
+      "sourceDeviceId": "1797677998727-1",
       "sourceInterfaceId": "GigabitEthernet0/2",
-      "targetDeviceId": "1797673913208-8",
+      "targetDeviceId": "1797677998727-8",
       "targetInterfaceId": "eth0",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797673913208-4",
+      "sourceDeviceId": "1797677998727-4",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1797673913208-2",
+      "targetDeviceId": "1797677998727-2",
       "targetInterfaceId": "FastEthernet0/2",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797673913208-5",
+      "sourceDeviceId": "1797677998727-5",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1797673913208-2",
+      "targetDeviceId": "1797677998727-2",
       "targetInterfaceId": "FastEthernet0/3",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797673913208-6",
+      "sourceDeviceId": "1797677998727-6",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1797673913208-3",
+      "targetDeviceId": "1797677998727-3",
       "targetInterfaceId": "FastEthernet0/2",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797673913208-7",
+      "sourceDeviceId": "1797677998727-7",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1797673913208-3",
+      "targetDeviceId": "1797677998727-3",
       "targetInterfaceId": "FastEthernet0/3",
       "type": "ethernet"
     }

@@ -407,10 +407,10 @@ export class WindowsSecurityAudit {
     });
   }
 
-  accountLockedOut(name: string): void {
+  accountLockedOut(name: string, callerComputer?: string): void {
     this.record(SECURITY_EVENT.ACCOUNT_LOCKED_OUT, 'SuccessAudit', {
       ...this.targetFields(name), ...this.subjectFields('SYSTEM'),
-      TargetDomainName: this.identity.machine,
+      TargetDomainName: callerComputer ?? this.identity.machine,
     });
   }
 

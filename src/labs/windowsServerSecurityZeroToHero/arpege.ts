@@ -40,6 +40,9 @@ async function configureArpegeServer(bench: LabWorkbench, server: Equipment): Pr
     'New-Item -ItemType Directory -Path C:\\PerfLogs',
     'Stop-Service sshd',
     'Set-Service sshd -StartupType Disabled',
+    `Set-Content -Path C:\\Windows\\Temp\\simple.inf -Value '[System Access]','PasswordComplexity = 0','[Version]','signature="$CHICAGO$"','Revision=1'`,
+    'secedit /configure /db C:\\Windows\\Temp\\simple.sdb /cfg C:\\Windows\\Temp\\simple.inf /areas SECURITYPOLICY /quiet',
+    'Remove-Item C:\\Windows\\Temp\\simple.inf',
     `Set-LocalUser -Name Administrator -Password ${secure(ADMINISTRATOR_PASSWORD)}`);
   for (const member of STAFF) {
     await bench.powershell(server,

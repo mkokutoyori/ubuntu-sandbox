@@ -62,7 +62,7 @@ function leafOf(account: string): string {
 }
 
 export function createAuditIdentity(
-  machine: string,
+  machine: string | (() => string),
   lookupSid: (account: string) => string | undefined = () => undefined,
   lookupGroupSid: (group: string) => string | undefined = () => undefined,
   domainView: () => AuditDomainView | null = () => null,
@@ -70,7 +70,7 @@ export function createAuditIdentity(
   const sessions = new Map<string, string>();
   const syntheticRids = new Map<string, number>();
   let nextSyntheticRid = 1000;
-  const machineAccount = `${machine}$`;
+  const machineName = typeof machine === 'function' ? machine : () => machine;
 
   const sidOf = (account: string): string => {
     const leaf = leafOf(account).toLowerCase();
@@ -81,7 +81,7 @@ export function createAuditIdentity(
     const leaf = leafOf(account);
     const view = domainView();
     if (view !== null && view.accountSid(leaf) !== undefined) return view.netbios;
-    return WELL_KNOWN_DOMAINS[leaf.toLowerCase()] ?? machine;
+    return WELL_KNOWN_DOMAINS[leaf.toLowerCase()] ?? machineName();
   };
   const synthetic = (leaf: string): string => {
     let rid = syntheticRids.get(leaf);
@@ -93,14 +93,14 @@ export function createAuditIdentity(
   };
 
   return {
-    machine,
+    get machine() { return machineName(); },
     sidOf,
     domainOf,
     subjectOf(actor) {
       const leaf = leafOf(actor);
       const key = leaf.toLowerCase();
       if (key === 'system') {
-        return { sid: SYSTEM_SID, name: machineAccount, domain: domainView()?.netbios ?? 'WORKGROUP', logonId: SYSTEM_LOGON_ID };
+        return { sid: SYSTEM_SID, name: `${machineName()}$`, domain: domainView()?.netbios ?? 'WORKGROUP', logonId: SYSTEM_LOGON_ID };
       }
       const domain = domainOf(actor);
       let logonId = sessions.get(key);
@@ -116,7 +116,7 @@ export function createAuditIdentity(
       const view = domainView();
       const directorySid = view?.groupSid(group);
       if (view !== null && directorySid !== undefined) return { sid: directorySid, domain: view.netbios };
-      return { sid: lookupGroupSid(group) ?? synthetic(`group:${group.toLowerCase()}`), domain: machine };
+      return { sid: lookupGroupSid(group) ?? synthetic(`group:${group.toLowerCase()}`), domain: machineName() };
     },
     openSession(account, logonId) {
       sessions.set(leafOf(account).toLowerCase(), logonId);

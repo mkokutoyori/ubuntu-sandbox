@@ -19,6 +19,13 @@ export const ARPEGE_LINKS = 7;
 
 export const STAFF = [
   { login: 'marie', fullName: 'Marie Lefort', password: 'Compta2020', description: 'Comptable', groups: ['Administrators'] },
-  { login: 'paul', fullName: 'Paul Garnier', password: 'azerty', description: 'Collaborateur', groups: ['Users'] },
+  { login: 'paul', fullName: 'Paul Garnier', password: 'azerty', description: 'Collaborateur', groups: [] },
   { login: 'stagiaire', fullName: 'Stagiaire ete 2023', password: 'stagiaire', description: 'Compte oublie', groups: ['Administrators'] },
 ] as const;
+
+export const HARDENED_PASSWORDS = {
+  administrator: 'Le-coffre-du-cabinet-est-ferme-2024',
+  technician: 'Cle-du-placard-a-balais-42',
+  marie: 'Trois-cafes-sans-sucre!',
+  paul: 'Le-chat-de-Marie-dort!',
+} as const;

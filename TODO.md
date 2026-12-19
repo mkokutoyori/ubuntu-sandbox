@@ -6554,3 +6554,21 @@ The command line is now read by a port of `src/sudo/parse_args.c` (`iam/SudoComm
 6. **Prefix strippers that still read a sudo line by hand**, ignoring its options (`sudo -u alice vi f` is not seen as an editor launch): `LinuxTerminalSession` (the five sites that strip `sudo ` before deciding an interactive launch), `editorLaunch.ts`, `lessLaunch.ts`, `LinuxStreamPlans.ts`, `LinuxCommandRegistry.ts`, the transfer and script regexes of `LinuxMachine`, the prompt regex of `SshInteractiveSubShell`, `SQLPlusSession`'s `INTERACTIVE_HOST_LAUNCHER` and the executor's `extractCommandHead`. Each must ask `sudoRunCommand` (rule 2); not closed in the parser change because each site decides a different launch and needs its own probe.
 7. **The refusals print on standard output** (`admitSudo`, `sudoListingRefusal`, `validateSudo`): sudo writes `… is not in the sudoers file.`, `Sorry, user … is not allowed to execute …` and `sudo: unknown user` on standard error, so `sudo cmd 2>/dev/null` hides them on a real machine and not here. The refusal record carries `output` only; giving it `stderr` touches every caller of `admitSudo`.
 8. **`sudo -i <network command>` on the asynchronous path** (ping, ssh, curl… through the network runner) runs the command directly as the target: no login environment, and the audit names the command rather than `/bin/bash -c …`.
+
+## Windows Server (mesures du livre « Administrer et sécuriser un serveur Windows »)
+
+### [windows] `PasswordLastSet` des comptes intégrés jamais initialisés
+Constat : `Get-LocalUser | Format-Table Name,PasswordLastSet` sur SRV-ARPEGE (lab
+`00-cabinet.json`) donne une date à `Guest` et à `DefaultAccount`, dont le mot de passe
+n'a jamais été posé ; Windows laisse la colonne vide. Raison du report : le champ
+`passwordLastSet` du `WindowsUserManager` est un `Date` non nullable lu par l'expiration,
+`net user` et les fournisseurs AD ; le rendre nullable touche tous ces lecteurs.
+
+### [windows] surfaces relevées en rédigeant la partie 1, pas encore fermées
+Constat, sur SRV-ARPEGE : `Get-Acl C:\Compta` rend `Access : {}` ;
+`Get-NetFirewallRule -DisplayGroup …` est refusé et le magasin ne porte que six règles ;
+`Get-Member` annonce `System.Collections.Hashtable` pour un compte local ;
+`Get-HotFix`, `Get-MpComputerStatus`, `Get-WindowsOptionalFeature`, `Get-SmbConnection`
+n'existent pas ; la clé `WinStations\RDP-Tcp\UserAuthentication` (NLA) est absente ;
+`secedit` n'exporte pas `[Privilege Rights]`. Raison du report : chacune est fermée dans
+le chapitre du livre qui en a besoin (NTFS, pare-feu, accès distant, mises à jour).

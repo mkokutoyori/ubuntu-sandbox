@@ -181,7 +181,8 @@ export class SmbServerHandler {
             ...(clientPort === undefined ? {} : { ipPort: String(clientPort) }), processId: '0x0', processName: '-',
             logonProcess: 'NtLmSsp', authenticationPackage: 'NTLM', lmPackage: 'NTLM V2', keyLength: 128,
           };
-          if (account && account.enabled && this.ctx.userMgr.checkPassword(username, password, 3, false, false)) {
+          const lockedOut = account !== undefined && this.ctx.userMgr.isLockedOut(username);
+          if (account && account.enabled && this.ctx.userMgr.checkPassword(username, password, 3, false, false, details)) {
             authedUser = username;
           } else {
             domain = this.ctx.domainAuth?.(rawUsername, password) ?? null;
@@ -189,11 +190,11 @@ export class SmbServerHandler {
           }
           if (authedUser) this.ctx.userMgr.recordNetworkLogon(authedUser, true, { ...details, validatedElsewhere: authedGroups !== null && domain?.authoritative !== true });
           else {
-            const cause = account === undefined ? (domain?.cause ?? 'unknown-user') : !account.enabled ? 'disabled' : 'bad-password';
+            const cause = account === undefined ? (domain?.cause ?? 'unknown-user') : !account.enabled ? 'disabled' : lockedOut ? 'locked' : 'bad-password';
             this.ctx.userMgr.recordNetworkLogon(username, false, details, cause);
           }
           if (!authedUser) {
-            const locked = domain?.cause === 'locked';
+            const locked = lockedOut || domain?.cause === 'locked';
             reply({ ok: false, status: locked ? 'STATUS_ACCOUNT_LOCKED_OUT' : 'STATUS_LOGON_FAILURE', message: locked ? 'The referenced account is currently locked out and may not be logged on to.' : 'The user name or password is incorrect.' });
             return;
           }
