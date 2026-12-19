@@ -12,7 +12,7 @@ Faisons l'expérience depuis `PC-PIRATE`, avec une toute petite liste de cinq mo
 
 {{step:ch06-force-brute}}
 
-Quatre refus, puis un succès : le mot de passe de Julien était `chaton`, quatrième mot de notre liste. Un robot qui dispose d'une liste d'un million de mots de passe et qui en essaie quelques-uns par seconde finit toujours par tomber sur les mots de passe faibles. C'est ce qu'on appelle une attaque par **force brute** (ou, quand on utilise une liste de mots réels, par **dictionnaire**).
+Quatre refus, puis un succès : le mot de passe de Julien était `chaton`, cinquième et dernier mot de notre liste. Un robot qui dispose d'une liste d'un million de mots de passe et qui en essaie quelques-uns par seconde finit toujours par tomber sur les mots de passe faibles. C'est ce qu'on appelle une attaque par **force brute** (ou, quand on utilise une liste de mots réels, par **dictionnaire**).
 
 Et les traces de cette attaque sont bien là, dans le journal du serveur :
 
@@ -39,8 +39,8 @@ L'empreinte de Julien se découpe en trois morceaux séparés par des `$` :
 | Morceau | Exemple | Signification |
 |---------|---------|---------------|
 | algorithme | `6` | `SHA-512`, l'un des algorithmes de hachage acceptés (`y` désignerait `yescrypt`, le défaut des versions récentes d'Ubuntu) |
-| sel | `t/l5VaFD…` | une valeur aléatoire, différente pour chaque compte |
-| empreinte | `wJFZsR2k…` | le résultat du calcul |
+| sel | `{{var:SEL}}` | une valeur aléatoire, différente pour chaque compte |
+| empreinte | `{{var:HASH}}…` | le résultat du calcul |
 
 Le **sel** (*salt*) est une valeur aléatoire mélangée au mot de passe avant le calcul. Grâce à lui, deux comptes qui ont le même mot de passe ont des empreintes **différentes**, et un attaquant ne peut pas préparer à l'avance un grand catalogue « mot de passe → empreinte ». La commande `openssl passwd` permet de calculer une empreinte nous-mêmes ; calculons deux fois celle de `chaton`, avec deux sels différents :
 
@@ -84,11 +84,11 @@ Durcissons-les. Nous exigerons au moins 14 caractères (`minlen = 14`), au moins
 
 {{step:ch06-pwquality}}
 
-Essayons maintenant de redonner à Julien un mot de passe faible. Pour que la vérification s'applique, il faut changer le mot de passe **comme le ferait Julien lui-même**, avec la commande `passwd` lancée sous son identité. Elle lui demande d'abord son mot de passe actuel, puis deux fois le nouveau :
+Essayons maintenant de redonner à Julien un mot de passe faible. Pour que la vérification s'applique, il faut changer le mot de passe **comme le ferait Julien lui-même**, avec la commande `passwd` lancée sous son identité. Elle lui demande d'abord son mot de passe actuel, puis le nouveau, puis encore le nouveau pour confirmer. Comme dans les exemples précédents, je fournis les réponses avec `printf`, une ligne par question (`\n` est un retour à la ligne), pour que vous voyiez tout l'échange ; vous, tapez-les au clavier, elles ne s'afficheront pas. Julien propose `Chaton2024!`, trois fois de suite :
 
 {{step:ch06-passwd-refuse}}
 
-`BAD PASSWORD: The password is shorter than 14 characters` : refusé. Avec une vraie phrase de passe, en revanche :
+`BAD PASSWORD: The password is shorter than 14 characters` : refusé, malgré la majuscule, les chiffres et le point d'exclamation. PAM laisse trois essais (le `retry=3` de tout à l'heure), puis abandonne : `Have exhausted maximum number of retries for service`, « nombre maximal d'essais épuisé », et le mot de passe reste inchangé. Avec une vraie phrase de passe, en revanche :
 
 {{step:ch06-passwd-accepte}}
 
