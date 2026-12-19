@@ -758,6 +758,14 @@ boite (`createMailbox`, convention de `useradd.c` : utilisateur:mail 0660). **Po
 ecrivains demande de choisir le format sur une source (postfix `mail_copy.c` et `local/mailbox.c`, a lire a la version de jammy) et de
 reprendre les tests qui epinglent chacun des deux formats.
 
+### [ssh] `ssh localhost` echoue sur une machine sans adresse configuree
+Mesure (sonde de la phrase de passe, livre de securite Linux, chapitre 11) : sur un `linux-server` sans cable ni adresse, `ssh
+root@localhost hostname` repond `ssh: connect to host localhost port 22: Network is unreachable`. Un vrai Linux joint toujours son
+propre `sshd` par l'interface `lo`, cablee ou non. `LinuxSshClient` refuse toute connexion quand l'adresse source est absente ou vaut
+127.0.0.1, sans regarder si la destination est elle-meme une adresse de bouclage. **Pourquoi ce n'est pas ferme** : il faut verifier
+que le connecteur TCP sait livrer une connexion a son propre `sshd` par `lo` avant de lever la garde ; la sonde passe par deux machines
+cablees en attendant.
+
 ### [linux] les executables livres sont des souches de quelques octets
 Mesure (livre de securite Linux, chapitre 7) : `ls -l /usr/bin/passwd` affiche une taille de 10 octets, la ou le paquet `passwd`
 1:4.8.1-2ubuntu2 de jammy installe un fichier de 59 976 octets ; il en va de meme pour tout executable que `CriticalFiles` cree

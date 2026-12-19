@@ -17,6 +17,7 @@ export interface TutorialStep {
   readonly id: string;
   readonly device: string;
   readonly user?: string;
+  readonly typed?: string;
   readonly kind: StepKind;
   readonly input: string;
   readonly expects: readonly RegExp[];
@@ -50,7 +51,7 @@ export interface TutorialRun {
 
 interface SessionCapableDevice {
   openShellSession?(options: { user: string }): unknown;
-  executeCommandInSession?(command: string, session: unknown): Promise<string>;
+  executeCommandInSession?(command: string, session: unknown, opts?: { typed?: string }): Promise<string>;
   executeCommand(command: string): Promise<string>;
   getPrompt?(): string;
 }
@@ -202,7 +203,7 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
           continue;
         }
         const answer = await settle(device.executeCommandInSession !== undefined
-          ? device.executeCommandInSession(single, shellSession)
+          ? device.executeCommandInSession(single, shellSession, step.typed === undefined ? undefined : { typed: step.typed })
           : device.executeCommand(single));
         const output = [answer, ...(consoleTap?.drain() ?? [])].filter((text) => text !== '').join('\n');
         parts.push({ command: single, prompt, output });

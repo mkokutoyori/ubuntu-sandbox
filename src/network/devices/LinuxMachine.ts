@@ -6691,7 +6691,7 @@ export abstract class LinuxMachine extends EndHost
    * context (e.g. one-shot `ssh host cmd` exec, which has no pty and so
    * real coreutils auto-detect no-tty and disable color).
    */
-  executeCommandInSession(command: string, session: LinuxShellSession, opts?: { color?: boolean; stdin?: string }): Promise<string> {
+  executeCommandInSession(command: string, session: LinuxShellSession, opts?: { color?: boolean; stdin?: string; typed?: string }): Promise<string> {
     // Chain on the per-device queue: subsequent commands wait their turn.
     return this.sessionQueue.run(async () => {
       if (!this.isPoweredOn) return 'Device is powered off';
@@ -6702,7 +6702,7 @@ export abstract class LinuxMachine extends EndHost
           this.executor.displayColor = opts?.color ?? true;
           this.executor.setExecInput(opts?.stdin);
           try {
-            return await this.executeCommand(command);
+            return await this.executeCommand(command, opts?.typed);
           } finally {
             this.executor.displayColor = false;
             this.executor.setExecInput(undefined);
