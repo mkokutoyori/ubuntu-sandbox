@@ -20,8 +20,8 @@ Vérifions que le serveur écoute bien. La commande `ss` (que nous avons utilis�
 
 ```console
 root@srv-tilleuls:/srv/dossiers# ss -tlnp | grep :22
-LISTEN 0      128          0.0.0.0:22        0.0.0.0:*    users:(("sshd",pid=43,fd=3))
-LISTEN 0      128             [::]:22           [::]:*    users:(("sshd",pid=43,fd=4))
+LISTEN 0      128          0.0.0.0:22        0.0.0.0:*    users:(("sshd",pid=41,fd=3))
+LISTEN 0      128             [::]:22           [::]:*    users:(("sshd",pid=41,fd=4))
 ```
 
 `sshd` écoute sur `0.0.0.0:22`, c'est-à-dire sur toutes les adresses IPv4 de la machine, et sur `[::]:22`, son équivalent en IPv6. Autrement dit, n'importe qui pouvant joindre le serveur peut frapper à cette porte. Retenez-le : nous y reviendrons au chapitre 12, puis dans la partie 4 consacrée au pare-feu.
@@ -84,7 +84,7 @@ Une fois connecté, on peut ouvrir un terminal sur le serveur, ou simplement lui
 root@pc-admin:~# sshpass -p Camille2024 ssh camille@srv-tilleuls 'hostname; whoami; uptime'
 srv-tilleuls
 camille
- 08:14:57 up 0 min,  1 user,  load average: 0.00, 0.00, 0.00
+ 16:45:38 up 0 min,  1 user,  load average: 0.00, 0.00, 0.00
 ```
 
 Les trois commandes se sont exécutées sur `SRV-TILLEULS`, sous l'identité de Camille, et leur résultat est revenu dans votre terminal par le tuyau chiffré.
@@ -127,7 +127,7 @@ Chaque connexion laisse une trace dans le journal d'authentification, `/var/log/
 
 ```console
 root@srv-tilleuls:/srv/dossiers# grep 'Accepted password for camille from 192\.168\.10\.10' /var/log/auth.log | tail -n 1
-Dec 19 08:14:57 srv-tilleuls sshd[87]: Accepted password for camille from 192.168.10.10 port 32772 ssh2
+Dec 19 16:45:38 srv-tilleuls sshd[84]: Accepted password for camille from 192.168.10.10 port 32772 ssh2
 ```
 
 On y lit la date, le nom de la machine, le programme (`sshd`) et son numéro de processus, puis l'essentiel : `Accepted password for camille from 192.168.10.10`, soit la méthode utilisée, le compte et l'adresse d'où venait la connexion. Le `port` qui suit est le port choisi par le client pour cette connexion, sans intérêt pour nous. Ces lignes seront la matière première de Fail2ban au chapitre 13.
