@@ -288,13 +288,12 @@ describe('Group 3: passwd and password management', () => {
     expect(status).toContain('P'); // P = password set
   });
 
-  it('should show NP status for user without password', async () => {
+  it('shows L for an account useradd left without a password, its shadow field being "!" (shadow 4.8.1 passwd.c pw_status)', async () => {
     const server = new LinuxServer('linux-server', 'SRV1');
     await server.executeCommand('useradd -m nopassuser');
 
     const status = await server.executeCommand('passwd -S nopassuser');
-    expect(status).toContain('nopassuser');
-    expect(status).toContain('NP'); // NP = no password
+    expect(status).toMatch(/^nopassuser L /);
   });
 
   it('should handle passwd for nonexistent user', async () => {

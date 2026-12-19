@@ -25,6 +25,7 @@ export interface PackageHost extends PackageStateHost {
     getUser(name: string): { gid: number; uid?: number } | undefined;
     useradd(name: string, options: UseraddOptions): unknown;
   };
+  adduser(args: readonly string[]): unknown;
 }
 
 const BIND9_DEFAULT_FILES: ReadonlyArray<readonly [string, string]> = [
@@ -52,7 +53,7 @@ function provisionBind9(host: PackageHost): void {
 
 function provisionVsftpd(host: PackageHost): void {
   if (!host.userMgr.getUser('ftp')) {
-    host.userMgr.useradd('ftp', { r: true, M: true, d: '/srv/ftp', s: '/usr/sbin/nologin' });
+    host.adduser(['--system', '--home', '/srv/ftp', '--no-create-home', '--quiet', '--gecos', 'ftp daemon', '--group', 'ftp']);
   }
   const ftp = host.userMgr.getUser('ftp');
   if (!host.vfs.exists('/srv/ftp')) host.vfs.mkdirp('/srv/ftp', 0o755, 0, ftp?.gid ?? 0);

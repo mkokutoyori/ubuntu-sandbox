@@ -32,3 +32,14 @@ export function adduserSystemRanges(text: string | null): AdduserSystemRanges {
     lastSystemGid: number('last_system_gid', PRESEED.lastSystemGid),
   };
 }
+
+export function adduserDirectoryMode(text: string | null, makeGroupAlso: boolean): number {
+  const values = readAdduserConf(text);
+  const setgid = makeGroupAlso && /yes/i.test(values.get('setgid_home') ?? '');
+  const configured = values.get('dir_mode');
+  if (configured === undefined || !/[0-7]{3}/.test(configured)) return setgid ? 0o2755 : 0o755;
+  if (setgid && (configured.length === 3 || /^[0-1|4-5][0-7]{3}$/.test(configured))) {
+    return Number.parseInt(String(Number.parseInt(configured, 10) + 2000), 8);
+  }
+  return Number.parseInt(configured, 8);
+}

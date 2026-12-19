@@ -207,8 +207,12 @@ export class LinuxUserAccount implements UserEntry {
   }
 
   /** Render the `/etc/shadow` line for this account. */
+  get shadowSecret(): string {
+    return this.locked ? `!${this.password}` : this.password;
+  }
+
   toShadowLine(): string {
-    const secret = this.locked ? `!${this.password}` : this.password;
+    const secret = this.shadowSecret;
     const inactive = this.inactiveDays === -1 ? '' : String(this.inactiveDays);
     const expire = this.expireDate === -1 ? '' : String(this.expireDate);
     return `${this.username}:${secret}:${this.lastChange}:${this.minDays}:${this.maxDays}:${this.warnDays}:${inactive}:${expire}:`;

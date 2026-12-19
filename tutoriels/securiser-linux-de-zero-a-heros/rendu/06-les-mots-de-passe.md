@@ -10,13 +10,27 @@ Au chapitre 1, nous avons deviné le mot de passe de `root` du premier coup. C'�
 
 Faisons l'expérience depuis `PC-PIRATE`, avec une toute petite liste de cinq mots de passe très courants, que nous allons essayer un par un sur le compte de Julien. La boucle `for` du shell répète une commande pour chaque mot de la liste ; `sshpass` fournit le mot de passe à `ssh`, et `&& echo` n'affiche le message que si la connexion a réussi :
 
-{{step:ch06-force-brute}}
+```console
+root@pc-pirate:~# for p in 123456 password azerty admin chaton; do sshpass -p "$p" ssh -o StrictHostKeyChecking=no julien@192.168.20.10 true && echo "Trouvé : $p"; done
+Permission denied, please try again.
+Permission denied, please try again.
+Permission denied, please try again.
+Permission denied, please try again.
+Trouvé : chaton
+```
 
-Quatre refus, puis un succès : le mot de passe de Julien était `chaton`, quatrième mot de notre liste. Un robot qui dispose d'une liste d'un million de mots de passe et qui en essaie quelques-uns par seconde finit toujours par tomber sur les mots de passe faibles. C'est ce qu'on appelle une attaque par **force brute** (ou, quand on utilise une liste de mots réels, par **dictionnaire**).
+Quatre refus, puis un succès : le mot de passe de Julien était `chaton`, cinquième et dernier mot de notre liste. Un robot qui dispose d'une liste d'un million de mots de passe et qui en essaie quelques-uns par seconde finit toujours par tomber sur les mots de passe faibles. C'est ce qu'on appelle une attaque par **force brute** (ou, quand on utilise une liste de mots réels, par **dictionnaire**).
 
 Et les traces de cette attaque sont bien là, dans le journal du serveur :
 
-{{step:ch06-traces}}
+```console
+root@srv-tilleuls:~# grep julien /var/log/auth.log | grep -E 'Failed password|Accepted password'
+Dec 19 06:56:47 srv-tilleuls sshd[64]: Failed password for julien from 203.0.113.66 port 34779 ssh2
+Dec 19 06:56:47 srv-tilleuls sshd[65]: Failed password for julien from 203.0.113.66 port 34781 ssh2
+Dec 19 06:56:47 srv-tilleuls sshd[66]: Failed password for julien from 203.0.113.66 port 34783 ssh2
+Dec 19 06:56:47 srv-tilleuls sshd[67]: Failed password for julien from 203.0.113.66 port 34785 ssh2
+Dec 19 06:56:47 srv-tilleuls sshd[68]: Accepted password for julien from 203.0.113.66 port 34787 ssh2
+```
 
 Quatre `Failed password for julien`, puis `Accepted password for julien`, depuis l'adresse de l'attaquant. Si quelqu'un avait regardé ce journal, il aurait compris. Nous apprendrons à le surveiller automatiquement dans la partie 3.
 
@@ -24,7 +38,12 @@ Quatre `Failed password for julien`, puis `Accepted password for julien`, depuis
 
 Au chapitre précédent, je vous ai dit que les mots de passe ne sont pas dans `/etc/passwd`, mais dans `/etc/shadow`, que seul `root` peut lire. Ouvrons-le :
 
-{{step:ch06-shadow}}
+```console
+root@srv-tilleuls:~# grep -E '^(root|julien|daemon):' /etc/shadow
+root:$6$38eGQV55J/Qcx2cU$Busg4AHQRuEHpC90PniDGvzfrWUzTIeXHo5XLu/cxHuoaUfGTfN/gvypHFhtVmfA4PjfQiYUBqA1WxvIHe/b/0:20806:0:99999:7:::
+daemon:*:20806:0:99999:7:::
+julien:$6$.Gj7zpWD2ucC4xdt$w3FCVtS9F3q6fMsQj2qi4j7NVSuszrW6iSSAptg208WEWeeiaEJX3o0lbB6RHwF/EOwfYNuObYbe4XyTdRK32.:20806:0:99999:7:::
+```
 
 Rassurez-vous : vous ne verrez jamais `chaton` écrit en toutes lettres. Ce qui est stocké, c'est une **empreinte** du mot de passe (on dit aussi un **hachage**, ou *hash*). Une empreinte, c'est le résultat d'un calcul mathématique à **sens unique** : à partir du mot de passe, on calcule facilement l'empreinte, mais à partir de l'empreinte, il est impossible de retrouver le mot de passe.
 
@@ -39,12 +58,19 @@ L'empreinte de Julien se découpe en trois morceaux séparés par des `$` :
 | Morceau | Exemple | Signification |
 |---------|---------|---------------|
 | algorithme | `6` | `SHA-512`, l'un des algorithmes de hachage acceptés (`y` désignerait `yescrypt`, le défaut des versions récentes d'Ubuntu) |
-| sel | `t/l5VaFD…` | une valeur aléatoire, différente pour chaque compte |
-| empreinte | `wJFZsR2k…` | le résultat du calcul |
+| sel | `.Gj7zpWD2ucC4xdt` | une valeur aléatoire, différente pour chaque compte |
+| empreinte | `w3FCVtS9…` | le résultat du calcul |
 
 Le **sel** (*salt*) est une valeur aléatoire mélangée au mot de passe avant le calcul. Grâce à lui, deux comptes qui ont le même mot de passe ont des empreintes **différentes**, et un attaquant ne peut pas préparer à l'avance un grand catalogue « mot de passe → empreinte ». La commande `openssl passwd` permet de calculer une empreinte nous-mêmes ; calculons deux fois celle de `chaton`, avec deux sels différents :
 
-{{step:ch06-sel}}
+```console
+root@srv-tilleuls:~# openssl passwd -6 -salt Ab3dEf9h chaton
+$6$Ab3dEf9h$Dkr3Hp2ofvQGJSgNYkJvb5BepWm64gsDVh1zxLo0JJcTlLprM6bif6SxFwLx2yhxspvgjRSTaSJRTLVcYVHh5.
+root@srv-tilleuls:~# openssl passwd -6 -salt Q7rTz2Lp chaton
+$6$Q7rTz2Lp$QFjZpbB/GB4LnTQryj7mdyxZESuXowPwdyuiS6gidnM5Avahl//otRwCfW2Twc1626Y8SHevHtpVyjK0RASJ91
+root@srv-tilleuls:~# openssl passwd -6 -salt .Gj7zpWD2ucC4xdt chaton
+$6$.Gj7zpWD2ucC4xdt$w3FCVtS9F3q6fMsQj2qi4j7NVSuszrW6iSSAptg208WEWeeiaEJX3o0lbB6RHwF/EOwfYNuObYbe4XyTdRK32.
+```
 
 Même mot de passe, deux empreintes qui n'ont rien à voir. Et si on refait le calcul avec le sel de Julien, on retombe exactement sur l'empreinte stockée dans `/etc/shadow` : c'est ainsi que le système vérifie le mot de passe.
 
@@ -76,21 +102,47 @@ Un bon mot de passe est **long** (au moins 12 caractères, mieux 16), **unique**
 
 Expliquer, c'est bien. **Imposer**, c'est mieux. Sous Linux, c'est le rôle de **PAM** (*Pluggable Authentication Modules*), le système qui décide comment on s'authentifie. Chaque fois qu'un programme vérifie ou change un mot de passe, il demande à PAM, qui suit une liste de règles décrites dans les fichiers du dossier `/etc/pam.d`. Regardons celle qui s'applique aux **changements** de mot de passe :
 
-{{step:ch06-pam-password}}
+```console
+root@srv-tilleuls:~# grep '^password' /etc/pam.d/common-password
+password	requisite			pam_pwquality.so retry=3
+password	[success=1 default=ignore]	pam_unix.so obscure use_authtok try_first_pass yescrypt
+password	requisite			pam_deny.so
+password	required			pam_permit.so
+```
 
 La première ligne fait appel au module `pam_pwquality`, chargé de vérifier la **qualité** des nouveaux mots de passe, avec `retry=3` (trois essais avant d'abandonner). Ses réglages se trouvent dans le fichier `/etc/security/pwquality.conf`, où tout est commenté, donc désactivé : les valeurs par défaut s'appliquent, et elles sont très laxistes (8 caractères suffisent).
 
 Durcissons-les. Nous exigerons au moins 14 caractères (`minlen = 14`), au moins trois sortes de caractères parmi minuscules, majuscules, chiffres et symboles (`minclass = 3`), refuserons les mots de passe qui contiennent le nom de l'utilisateur (`usercheck = 1`) ou qui figurent dans un dictionnaire (`dictcheck = 1`), et appliquerons tout cela même à `root` (`enforce_for_root`) :
 
-{{step:ch06-pwquality}}
+```console
+root@srv-tilleuls:~# sed -i -e 's/^# minlen = 8/minlen = 14/' -e 's/^# minclass = 0/minclass = 3/' -e 's/^# usercheck = 1/usercheck = 1/' -e 's/^# dictcheck = 1/dictcheck = 1/' -e 's/^# enforce_for_root/enforce_for_root/' /etc/security/pwquality.conf
+root@srv-tilleuls:~# grep -v '^#' /etc/security/pwquality.conf | grep -v '^$'
+minlen = 14
+minclass = 3
+dictcheck = 1
+usercheck = 1
+enforce_for_root
+```
 
-Essayons maintenant de redonner à Julien un mot de passe faible. Pour que la vérification s'applique, il faut changer le mot de passe **comme le ferait Julien lui-même**, avec la commande `passwd` lancée sous son identité. Elle lui demande d'abord son mot de passe actuel, puis deux fois le nouveau :
+Essayons maintenant de redonner à Julien un mot de passe faible. Pour que la vérification s'applique, il faut changer le mot de passe **comme le ferait Julien lui-même**, avec la commande `passwd` lancée sous son identité. Elle lui demande d'abord son mot de passe actuel, puis le nouveau, puis encore le nouveau pour confirmer. Comme dans les exemples précédents, je fournis les réponses avec `printf`, une ligne par question (`\n` est un retour à la ligne), pour que vous voyiez tout l'échange ; vous, tapez-les au clavier, elles ne s'afficheront pas. Julien propose `Chaton2024!`, trois fois de suite :
 
-{{step:ch06-passwd-refuse}}
+```console
+julien@srv-tilleuls:~$ printf 'chaton\nChaton2024!\nChaton2024!\nChaton2024!\n' | passwd
+Changing password for julien.
+Current password: New password: BAD PASSWORD: The password is shorter than 14 characters
+New password: BAD PASSWORD: The password is shorter than 14 characters
+New password: BAD PASSWORD: The password is shorter than 14 characters
+passwd: Have exhausted maximum number of retries for service
+passwd: password unchanged
+```
 
-`BAD PASSWORD: The password is shorter than 14 characters` : refusé. Avec une vraie phrase de passe, en revanche :
+`BAD PASSWORD: The password is shorter than 14 characters` : refusé, malgré la majuscule, les chiffres et le point d'exclamation. PAM laisse trois essais (le `retry=3` de tout à l'heure), puis abandonne : `Have exhausted maximum number of retries for service`, « nombre maximal d'essais épuisé », et le mot de passe reste inchangé. Avec une vraie phrase de passe, en revanche :
 
-{{step:ch06-passwd-accepte}}
+```console
+julien@srv-tilleuls:~$ printf 'chaton\nVelo-Orange-Mardi-Parapluie\nVelo-Orange-Mardi-Parapluie\n' | passwd
+Changing password for julien.
+Current password: New password: Retype new password: passwd: password updated successfully
+```
 
 `passwd: password updated successfully`. Julien a enfin un mot de passe digne de ce nom.
 
@@ -102,7 +154,16 @@ Les messages de PAM sont en anglais, car le laboratoire est configuré en anglai
 
 Revenons aux derniers champs de `/etc/shadow`. Ils indiquent quand le mot de passe a été changé pour la dernière fois, et combien de temps il reste valable. La commande `chage` (*change age*) les affiche de façon lisible avec `-l` :
 
-{{step:ch06-chage-l}}
+```console
+root@srv-tilleuls:~# chage -l julien
+Last password change					: Dec 19, 2026
+Password expires					: never
+Password inactive					: never
+Account expires						: never
+Minimum number of days between password change		: 0
+Maximum number of days between password change		: 99999
+Number of days of warning before password expires	: 7
+```
 
 | Ligne | Signification |
 |-------|---------------|
@@ -118,7 +179,11 @@ Faut-il obliger les gens à changer de mot de passe tous les trois mois ? Les re
 
 En revanche, il est une situation où l'expiration est précieuse : le **premier** mot de passe d'un nouveau compte. Celui de Léa, que nous avons choisi pour elle au chapitre précédent, n'est connu que de nous : il ne doit servir qu'une fois. `chage -d 0` fixe la date du dernier changement à « jamais », ce qui oblige Léa à choisir un nouveau mot de passe dès sa première connexion :
 
-{{step:ch06-chage-d0}}
+```console
+root@srv-tilleuls:~# chage -d 0 lea
+root@srv-tilleuls:~# chage -l lea | head -n 1
+Last password change					: password must be changed
+```
 
 `password must be changed` : à sa première connexion, Léa devra choisir son propre mot de passe, et il devra respecter nos nouvelles règles.
 
@@ -128,11 +193,27 @@ Dernière protection : empêcher un attaquant d'essayer des milliers de mots de 
 
 Ses réglages se trouvent dans `/etc/security/faillock.conf`. Nous voulons bloquer un compte pendant quinze minutes (`unlock_time = 900` secondes) après cinq échecs (`deny = 5`) :
 
-{{step:ch06-faillock-conf}}
+```console
+root@srv-tilleuls:~# sed -i -e 's/^# deny = 3/deny = 5/' -e 's/^# unlock_time = 600/unlock_time = 900/' /etc/security/faillock.conf
+root@srv-tilleuls:~# grep -E '^(deny|unlock_time)' /etc/security/faillock.conf
+deny = 5
+unlock_time = 900
+```
 
 Il faut ensuite insérer le module dans la liste des règles d'**authentification**, le fichier `/etc/pam.d/common-auth`, en deux endroits : avant la vérification du mot de passe (`preauth`, pour refuser d'emblée un compte bloqué) et juste après (`authfail`, pour compter un échec). Sur Ubuntu, la façon la plus sûre est de réécrire le fichier entier :
 
-{{step:ch06-common-auth}}
+```console
+root@srv-tilleuls:~# cat > /etc/pam.d/common-auth <<'EOF'
+auth    requisite                       pam_faillock.so preauth
+auth    [success=2 default=ignore]      pam_unix.so nullok
+auth    [default=die]                   pam_faillock.so authfail
+auth    requisite                       pam_deny.so
+auth    required                        pam_permit.so
+auth    optional                        pam_cap.so
+EOF
+root@srv-tilleuls:~# grep -c faillock /etc/pam.d/common-auth
+2
+```
 
 ::: warning
 Les fichiers de `/etc/pam.d` sont **critiques** : une erreur dans `common-auth` peut empêcher **tout le monde** de se connecter, `root` compris. Avant de les modifier, gardez **toujours** un terminal `root` ouvert à côté, et ne le fermez qu'après avoir vérifié, dans un autre terminal, que les connexions fonctionnent encore. Et bien sûr, faites une copie du fichier avant d'y toucher.
@@ -140,13 +221,50 @@ Les fichiers de `/etc/pam.d` sont **critiques** : une erreur dans `common-auth` 
 
 Retournons sur `PC-PIRATE` et relançons notre attaque, cette fois avec dix mots de passe faux contre le compte de Julien, suivis… du vrai mot de passe :
 
-{{step:ch06-faillock-attaque}}
+```console
+root@pc-pirate:~# for p in a1 b2 c3 d4 e5 f6 g7 h8 i9 j0 Velo-Orange-Mardi-Parapluie; do sshpass -p "$p" ssh -o StrictHostKeyChecking=no julien@192.168.20.10 true && echo "Trouvé : $p" || echo "Refusé : $p"; done
+Permission denied, please try again.
+Refusé : a1
+Permission denied, please try again.
+Refusé : b2
+Permission denied, please try again.
+Refusé : c3
+Permission denied, please try again.
+Refusé : d4
+Permission denied, please try again.
+Refusé : e5
+Permission denied, please try again.
+Refusé : f6
+Permission denied, please try again.
+Refusé : g7
+Permission denied, please try again.
+Refusé : h8
+Permission denied, please try again.
+Refusé : i9
+Permission denied, please try again.
+Refusé : j0
+Permission denied, please try again.
+Refusé : Velo-Orange-Mardi-Parapluie
+```
 
 Tout est refusé, y compris la dernière tentative, qui utilisait pourtant le bon mot de passe ! Après cinq échecs, le compte est bloqué, et le restera pendant quinze minutes, même pour celui qui connaît le mot de passe. Pour un robot qui espérait essayer un million de mots de passe, c'est la fin du rêve : à ce rythme, il lui faudrait plus de cinq ans.
 
 Côté serveur, la commande `faillock` montre les échecs enregistrés pour Julien, et permet de débloquer son compte avant la fin du délai, avec `--reset` (le vrai Julien, lui, risque de ne pas apprécier d'attendre) :
 
-{{step:ch06-faillock-reset}}
+```console
+root@srv-tilleuls:~# faillock --user julien
+julien:
+When                Type  Source                                           Valid
+2026-12-19 06:56:47 RHOST 203.0.113.66                                         V
+2026-12-19 06:56:47 RHOST 203.0.113.66                                         V
+2026-12-19 06:56:47 RHOST 203.0.113.66                                         V
+2026-12-19 06:56:47 RHOST 203.0.113.66                                         V
+2026-12-19 06:56:47 RHOST 203.0.113.66                                         V
+root@srv-tilleuls:~# faillock --user julien --reset
+root@srv-tilleuls:~# faillock --user julien
+julien:
+When                Type  Source                                           Valid
+```
 
 ::: question
 Mais alors, un attaquant peut bloquer le compte de Julien exprès, juste en ratant cinq fois son mot de passe ?

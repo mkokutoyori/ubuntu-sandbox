@@ -1,10 +1,10 @@
 {
   "version": 1,
   "projectName": "Securiser un serveur Linux de zero a heros - Clinique des Tilleuls",
-  "exportedAt": "2026-12-18T21:52:47.779Z",
+  "exportedAt": "2026-12-19T06:56:10.125Z",
   "devices": [
     {
-      "id": "1797630766023-1",
+      "id": "1797663367998-1",
       "type": "router-cisco",
       "name": "R-TILLEULS",
       "x": 420,
@@ -30,11 +30,11 @@
           "subnetMask": "255.255.255.0"
         }
       ],
-      "runningConfigText": "Building configuration...\n\nCurrent configuration : 1004 bytes\n!\n! Last configuration change at 21:52:46 UTC Fri Dec 18 2026 by console\n! NVRAM config last updated at 21:52:46 UTC Fri Dec 18 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-TILLEULS\n!\nip domain-name tilleuls.lan\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n description Postes de la clinique\n ip address 192.168.10.1 255.255.255.0\n!\ninterface GigabitEthernet0/1\n description Serveurs\n ip address 192.168.20.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n description Internet\n ip address 203.0.113.1 255.255.255.0\n!\nip dns server\nip host srv-tilleuls.tilleuls.lan 192.168.20.10\nip host srv-sauvegarde.tilleuls.lan 192.168.20.20\nip host pc-admin.tilleuls.lan 192.168.10.10\nip host pc-accueil.tilleuls.lan 192.168.10.20\n!\nend",
-      "startupConfigText": "Building configuration...\n\nCurrent configuration : 933 bytes\n!\n! Last configuration change at 21:52:46 UTC Fri Dec 18 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-TILLEULS\n!\nip domain-name tilleuls.lan\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n description Postes de la clinique\n ip address 192.168.10.1 255.255.255.0\n!\ninterface GigabitEthernet0/1\n description Serveurs\n ip address 192.168.20.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n description Internet\n ip address 203.0.113.1 255.255.255.0\n!\nip dns server\nip host srv-tilleuls.tilleuls.lan 192.168.20.10\nip host srv-sauvegarde.tilleuls.lan 192.168.20.20\nip host pc-admin.tilleuls.lan 192.168.10.10\nip host pc-accueil.tilleuls.lan 192.168.10.20\n!\nend"
+      "runningConfigText": "Building configuration...\n\nCurrent configuration : 1004 bytes\n!\n! Last configuration change at 06:56:07 UTC Sat Dec 19 2026 by console\n! NVRAM config last updated at 06:56:07 UTC Sat Dec 19 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-TILLEULS\n!\nip domain-name tilleuls.lan\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n description Postes de la clinique\n ip address 192.168.10.1 255.255.255.0\n!\ninterface GigabitEthernet0/1\n description Serveurs\n ip address 192.168.20.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n description Internet\n ip address 203.0.113.1 255.255.255.0\n!\nip dns server\nip host srv-tilleuls.tilleuls.lan 192.168.20.10\nip host srv-sauvegarde.tilleuls.lan 192.168.20.20\nip host pc-admin.tilleuls.lan 192.168.10.10\nip host pc-accueil.tilleuls.lan 192.168.10.20\n!\nend",
+      "startupConfigText": "Building configuration...\n\nCurrent configuration : 933 bytes\n!\n! Last configuration change at 06:56:07 UTC Sat Dec 19 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-TILLEULS\n!\nip domain-name tilleuls.lan\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n description Postes de la clinique\n ip address 192.168.10.1 255.255.255.0\n!\ninterface GigabitEthernet0/1\n description Serveurs\n ip address 192.168.20.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n description Internet\n ip address 203.0.113.1 255.255.255.0\n!\nip dns server\nip host srv-tilleuls.tilleuls.lan 192.168.20.10\nip host srv-sauvegarde.tilleuls.lan 192.168.20.20\nip host pc-admin.tilleuls.lan 192.168.10.10\nip host pc-accueil.tilleuls.lan 192.168.10.20\n!\nend"
     },
     {
-      "id": "1797630766023-2",
+      "id": "1797663367998-2",
       "type": "switch-cisco",
       "name": "SW-POSTES",
       "x": 220,
@@ -174,7 +174,7 @@
       "startupConfigText": "Building configuration...\n\nCurrent configuration : 1004 bytes\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname SW-POSTES\n!\ninterface FastEthernet0/1\n!\ninterface FastEthernet0/2\n!\ninterface FastEthernet0/3\n!\ninterface FastEthernet0/4\n!\ninterface FastEthernet0/5\n!\ninterface FastEthernet0/6\n!\ninterface FastEthernet0/7\n!\ninterface FastEthernet0/8\n!\ninterface FastEthernet0/9\n!\ninterface FastEthernet0/10\n!\ninterface FastEthernet0/11\n!\ninterface FastEthernet0/12\n!\ninterface FastEthernet0/13\n!\ninterface FastEthernet0/14\n!\ninterface FastEthernet0/15\n!\ninterface FastEthernet0/16\n!\ninterface FastEthernet0/17\n!\ninterface FastEthernet0/18\n!\ninterface FastEthernet0/19\n!\ninterface FastEthernet0/20\n!\ninterface FastEthernet0/21\n!\ninterface FastEthernet0/22\n!\ninterface FastEthernet0/23\n!\ninterface FastEthernet0/24\n!\ninterface GigabitEthernet0/1\n!\ninterface GigabitEthernet0/2\n!\ninterface Vlan1\n ip address 192.168.10.2 255.255.255.0\n!\nip default-gateway 192.168.10.1\nspanning-tree mode pvst\nport-channel load-balance src-dst-ip\n!\nend"
     },
     {
-      "id": "1797630766023-3",
+      "id": "1797663367998-3",
       "type": "switch-cisco",
       "name": "SW-SERVEURS",
       "x": 620,
@@ -314,7 +314,7 @@
       "startupConfigText": "Building configuration...\n\nCurrent configuration : 1006 bytes\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname SW-SERVEURS\n!\ninterface FastEthernet0/1\n!\ninterface FastEthernet0/2\n!\ninterface FastEthernet0/3\n!\ninterface FastEthernet0/4\n!\ninterface FastEthernet0/5\n!\ninterface FastEthernet0/6\n!\ninterface FastEthernet0/7\n!\ninterface FastEthernet0/8\n!\ninterface FastEthernet0/9\n!\ninterface FastEthernet0/10\n!\ninterface FastEthernet0/11\n!\ninterface FastEthernet0/12\n!\ninterface FastEthernet0/13\n!\ninterface FastEthernet0/14\n!\ninterface FastEthernet0/15\n!\ninterface FastEthernet0/16\n!\ninterface FastEthernet0/17\n!\ninterface FastEthernet0/18\n!\ninterface FastEthernet0/19\n!\ninterface FastEthernet0/20\n!\ninterface FastEthernet0/21\n!\ninterface FastEthernet0/22\n!\ninterface FastEthernet0/23\n!\ninterface FastEthernet0/24\n!\ninterface GigabitEthernet0/1\n!\ninterface GigabitEthernet0/2\n!\ninterface Vlan1\n ip address 192.168.20.2 255.255.255.0\n!\nip default-gateway 192.168.20.1\nspanning-tree mode pvst\nport-channel load-balance src-dst-ip\n!\nend"
     },
     {
-      "id": "1797630766023-4",
+      "id": "1797663367998-4",
       "type": "linux-pc",
       "name": "PC-ADMIN",
       "x": 120,
@@ -394,30 +394,30 @@
         },
         {
           "path": "/etc/passwd",
-          "content": "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nnobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\nuser:x:1000:1000::/home/user:/bin/bash\nsyslog:x:100:101::/home/syslog:/usr/sbin/nologin\n",
+          "content": "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nbin:x:2:2:bin:/bin:/usr/sbin/nologin\nsys:x:3:3:sys:/dev:/usr/sbin/nologin\nsync:x:4:65534:sync:/bin:/bin/sync\ngames:x:5:60:games:/usr/games:/usr/sbin/nologin\nman:x:6:12:man:/var/cache/man:/usr/sbin/nologin\nlp:x:7:7:lp:/var/spool/lpd:/usr/sbin/nologin\nmail:x:8:8:mail:/var/mail:/usr/sbin/nologin\nnews:x:9:9:news:/var/spool/news:/usr/sbin/nologin\nuucp:x:10:10:uucp:/var/spool/uucp:/usr/sbin/nologin\nproxy:x:13:13:proxy:/bin:/usr/sbin/nologin\nwww-data:x:33:33:www-data:/var/www:/usr/sbin/nologin\nbackup:x:34:34:backup:/var/backups:/usr/sbin/nologin\nlist:x:38:38:Mailing List Manager:/var/list:/usr/sbin/nologin\nirc:x:39:39:ircd:/run/ircd:/usr/sbin/nologin\ngnats:x:41:41:Gnats Bug-Reporting System (admin):/var/lib/gnats:/usr/sbin/nologin\nnobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\nuser:x:1000:1000::/home/user:/bin/bash\nsyslog:x:100:101::/home/syslog:/usr/sbin/nologin\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
         },
         {
           "path": "/etc/shadow",
-          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20805:0:99999:7:::\ndaemon:!*:20805:0:99999:7:::\nnobody:!*:20805:0:99999:7:::\nuser:$6$Ub2204user000000$7YM9DX39ecaA7fp60PGyNwBpF74dbUi32OZuYFxR.JsJKrrMJKAKxfIIEkv0pc2MgtcoqNEyj6J2yQDxE1GKd.:20805:0:99999:7:::\nsyslog:*:20805:0:99999:7:::\n",
+          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20806:0:99999:7:::\ndaemon:*:20806:0:99999:7:::\nbin:*:20806:0:99999:7:::\nsys:*:20806:0:99999:7:::\nsync:*:20806:0:99999:7:::\ngames:*:20806:0:99999:7:::\nman:*:20806:0:99999:7:::\nlp:*:20806:0:99999:7:::\nmail:*:20806:0:99999:7:::\nnews:*:20806:0:99999:7:::\nuucp:*:20806:0:99999:7:::\nproxy:*:20806:0:99999:7:::\nwww-data:*:20806:0:99999:7:::\nbackup:*:20806:0:99999:7:::\nlist:*:20806:0:99999:7:::\nirc:*:20806:0:99999:7:::\ngnats:*:20806:0:99999:7:::\nnobody:*:20806:0:99999:7:::\nuser:$6$Ub2204user000000$7YM9DX39ecaA7fp60PGyNwBpF74dbUi32OZuYFxR.JsJKrrMJKAKxfIIEkv0pc2MgtcoqNEyj6J2yQDxE1GKd.:20806:0:99999:7:::\nsyslog:*:20806:0:99999:7:::\n",
           "uid": 0,
-          "gid": 0,
+          "gid": 42,
           "mode": 416
         },
         {
           "path": "/etc/group",
-          "content": "root:x:0:\ndaemon:x:1:\nadm:x:4:user,syslog\nsudo:x:27:user\nutmp:x:43:\nvideo:x:44:\nplugdev:x:46:\nusers:x:100:\nnogroup:x:65534:\nnobody:x:65534:\nuser:x:1000:\nsyslog:x:101:\n",
+          "content": "root:x:0:\ndaemon:x:1:\nbin:x:2:\nsys:x:3:\nadm:x:4:user,syslog\ntty:x:5:\ndisk:x:6:\nlp:x:7:\nmail:x:8:\nnews:x:9:\nuucp:x:10:\nman:x:12:\nproxy:x:13:\nkmem:x:15:\ndialout:x:20:\nfax:x:21:\nvoice:x:22:\ncdrom:x:24:\nfloppy:x:25:\ntape:x:26:\nsudo:x:27:user\naudio:x:29:\ndip:x:30:\nwww-data:x:33:\nbackup:x:34:\noperator:x:37:\nlist:x:38:\nirc:x:39:\nsrc:x:40:\ngnats:x:41:\nshadow:x:42:\nutmp:x:43:\nvideo:x:44:\nsasl:x:45:\nplugdev:x:46:\nstaff:x:50:\ngames:x:60:\nusers:x:100:\nnogroup:x:65534:\nnobody:x:65534:\nuser:x:1000:\nsyslog:x:101:\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
         },
         {
           "path": "/etc/gshadow",
-          "content": "root:!::\ndaemon:!::\nadm:!::user,syslog\nsudo:!::user\nutmp:!::\nvideo:!::\nplugdev:!::\nusers:!::\nnogroup:!::\nnobody:!::\nuser:!::\nsyslog:!::\n",
+          "content": "root:!::\ndaemon:!::\nbin:!::\nsys:!::\nadm:!::user,syslog\ntty:!::\ndisk:!::\nlp:!::\nmail:!::\nnews:!::\nuucp:!::\nman:!::\nproxy:!::\nkmem:!::\ndialout:!::\nfax:!::\nvoice:!::\ncdrom:!::\nfloppy:!::\ntape:!::\nsudo:!::user\naudio:!::\ndip:!::\nwww-data:!::\nbackup:!::\noperator:!::\nlist:!::\nirc:!::\nsrc:!::\ngnats:!::\nshadow:!::\nutmp:!::\nvideo:!::\nsasl:!::\nplugdev:!::\nstaff:!::\ngames:!::\nusers:!::\nnogroup:!::\nnobody:!::\nuser:!::\nsyslog:!::\n",
           "uid": 0,
-          "gid": 0,
+          "gid": 42,
           "mode": 416
         },
         {
@@ -443,31 +443,31 @@
         },
         {
           "path": "/etc/passwd-",
-          "content": "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nnobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\nuser:x:1000:1000::/home/user:/bin/bash\ndave:x:1004:1004::/home/dave:/bin/bash\nsyslog:x:100:101::/home/syslog:/usr/sbin/nologin\n",
+          "content": "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nbin:x:2:2:bin:/bin:/usr/sbin/nologin\nsys:x:3:3:sys:/dev:/usr/sbin/nologin\nsync:x:4:65534:sync:/bin:/bin/sync\ngames:x:5:60:games:/usr/games:/usr/sbin/nologin\nman:x:6:12:man:/var/cache/man:/usr/sbin/nologin\nlp:x:7:7:lp:/var/spool/lpd:/usr/sbin/nologin\nmail:x:8:8:mail:/var/mail:/usr/sbin/nologin\nnews:x:9:9:news:/var/spool/news:/usr/sbin/nologin\nuucp:x:10:10:uucp:/var/spool/uucp:/usr/sbin/nologin\nproxy:x:13:13:proxy:/bin:/usr/sbin/nologin\nwww-data:x:33:33:www-data:/var/www:/usr/sbin/nologin\nbackup:x:34:34:backup:/var/backups:/usr/sbin/nologin\nlist:x:38:38:Mailing List Manager:/var/list:/usr/sbin/nologin\nirc:x:39:39:ircd:/run/ircd:/usr/sbin/nologin\ngnats:x:41:41:Gnats Bug-Reporting System (admin):/var/lib/gnats:/usr/sbin/nologin\nnobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\nuser:x:1000:1000::/home/user:/bin/bash\ndave:x:1004:1004::/home/dave:/bin/bash\nsyslog:x:100:101::/home/syslog:/usr/sbin/nologin\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
         },
         {
           "path": "/etc/shadow-",
-          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20805:0:99999:7:::\ndaemon:!*:20805:0:99999:7:::\nnobody:!*:20805:0:99999:7:::\nuser:$6$Ub2204user000000$7YM9DX39ecaA7fp60PGyNwBpF74dbUi32OZuYFxR.JsJKrrMJKAKxfIIEkv0pc2MgtcoqNEyj6J2yQDxE1GKd.:20805:0:99999:7:::\ndave:$6$Ub2204dave000000$BJCHPrn3ulqsPjVS8V2pQ5S3WYvwFimY5C8lipmF6Ql8HMSfWN8tcSChdTHQnn8UJHB.UUtULXhvvar.i/GHW/:20805:0:99999:7:::\nsyslog:*:20805:0:99999:7:::\n",
+          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20806:0:99999:7:::\ndaemon:*:20806:0:99999:7:::\nbin:*:20806:0:99999:7:::\nsys:*:20806:0:99999:7:::\nsync:*:20806:0:99999:7:::\ngames:*:20806:0:99999:7:::\nman:*:20806:0:99999:7:::\nlp:*:20806:0:99999:7:::\nmail:*:20806:0:99999:7:::\nnews:*:20806:0:99999:7:::\nuucp:*:20806:0:99999:7:::\nproxy:*:20806:0:99999:7:::\nwww-data:*:20806:0:99999:7:::\nbackup:*:20806:0:99999:7:::\nlist:*:20806:0:99999:7:::\nirc:*:20806:0:99999:7:::\ngnats:*:20806:0:99999:7:::\nnobody:*:20806:0:99999:7:::\nuser:$6$Ub2204user000000$7YM9DX39ecaA7fp60PGyNwBpF74dbUi32OZuYFxR.JsJKrrMJKAKxfIIEkv0pc2MgtcoqNEyj6J2yQDxE1GKd.:20806:0:99999:7:::\ndave:$6$Ub2204dave000000$BJCHPrn3ulqsPjVS8V2pQ5S3WYvwFimY5C8lipmF6Ql8HMSfWN8tcSChdTHQnn8UJHB.UUtULXhvvar.i/GHW/:20806:0:99999:7:::\nsyslog:*:20806:0:99999:7:::\n",
           "uid": 0,
-          "gid": 0,
-          "mode": 384
+          "gid": 42,
+          "mode": 416
         },
         {
           "path": "/etc/group-",
-          "content": "root:x:0:\ndaemon:x:1:\nadm:x:4:user,syslog\nsudo:x:27:user,dave\nutmp:x:43:\nvideo:x:44:\nplugdev:x:46:\nusers:x:100:\nnogroup:x:65534:\nnobody:x:65534:\nuser:x:1000:\ndave:x:1004:\nsyslog:x:101:\n",
+          "content": "root:x:0:\ndaemon:x:1:\nbin:x:2:\nsys:x:3:\nadm:x:4:user,syslog\ntty:x:5:\ndisk:x:6:\nlp:x:7:\nmail:x:8:\nnews:x:9:\nuucp:x:10:\nman:x:12:\nproxy:x:13:\nkmem:x:15:\ndialout:x:20:\nfax:x:21:\nvoice:x:22:\ncdrom:x:24:\nfloppy:x:25:\ntape:x:26:\nsudo:x:27:user,dave\naudio:x:29:\ndip:x:30:\nwww-data:x:33:\nbackup:x:34:\noperator:x:37:\nlist:x:38:\nirc:x:39:\nsrc:x:40:\ngnats:x:41:\nshadow:x:42:\nutmp:x:43:\nvideo:x:44:\nsasl:x:45:\nplugdev:x:46:\nstaff:x:50:\ngames:x:60:\nusers:x:100:\nnogroup:x:65534:\nnobody:x:65534:\nuser:x:1000:\ndave:x:1004:\nsyslog:x:101:\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
         },
         {
           "path": "/etc/gshadow-",
-          "content": "root:!::\ndaemon:!::\nadm:!::user,syslog\nsudo:!::user,dave\nutmp:!::\nvideo:!::\nplugdev:!::\nusers:!::\nnogroup:!::\nnobody:!::\nuser:!::\ndave:!::\nsyslog:!::\n",
+          "content": "root:!::\ndaemon:!::\nbin:!::\nsys:!::\nadm:!::user,syslog\ntty:!::\ndisk:!::\nlp:!::\nmail:!::\nnews:!::\nuucp:!::\nman:!::\nproxy:!::\nkmem:!::\ndialout:!::\nfax:!::\nvoice:!::\ncdrom:!::\nfloppy:!::\ntape:!::\nsudo:!::user,dave\naudio:!::\ndip:!::\nwww-data:!::\nbackup:!::\noperator:!::\nlist:!::\nirc:!::\nsrc:!::\ngnats:!::\nshadow:!::\nutmp:!::\nvideo:!::\nsasl:!::\nplugdev:!::\nstaff:!::\ngames:!::\nusers:!::\nnogroup:!::\nnobody:!::\nuser:!::\ndave:!::\nsyslog:!::\n",
           "uid": 0,
-          "gid": 0,
-          "mode": 384
+          "gid": 42,
+          "mode": 416
         },
         {
           "path": "/etc/machine-id",
@@ -526,7 +526,7 @@
       ]
     },
     {
-      "id": "1797630766023-5",
+      "id": "1797663367998-5",
       "type": "windows-pc",
       "name": "PC-ACCUEIL",
       "x": 320,
@@ -580,9 +580,6 @@
         }
       ],
       "registry": {
-        "keys": [
-          "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\EventLog\\System\\NDIS"
-        ],
         "values": [
           {
             "path": "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters",
@@ -593,7 +590,7 @@
       }
     },
     {
-      "id": "1797630766023-6",
+      "id": "1797663367998-6",
       "type": "linux-server",
       "name": "SRV-TILLEULS",
       "x": 540,
@@ -687,30 +684,30 @@
         },
         {
           "path": "/etc/passwd",
-          "content": "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nnobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\nsyslog:x:100:101::/home/syslog:/usr/sbin/nologin\nftp:x:999:999::/srv/ftp:/usr/sbin/nologin\ncamille:x:1000:1001:Camille Roussel:/home/camille:/bin/bash\njulien:x:1001:1002:Julien Mercier:/home/julien:/bin/bash\nstagiaire:x:1002:1003:Stagiaire ete 2023:/home/stagiaire:/bin/bash\n",
+          "content": "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nbin:x:2:2:bin:/bin:/usr/sbin/nologin\nsys:x:3:3:sys:/dev:/usr/sbin/nologin\nsync:x:4:65534:sync:/bin:/bin/sync\ngames:x:5:60:games:/usr/games:/usr/sbin/nologin\nman:x:6:12:man:/var/cache/man:/usr/sbin/nologin\nlp:x:7:7:lp:/var/spool/lpd:/usr/sbin/nologin\nmail:x:8:8:mail:/var/mail:/usr/sbin/nologin\nnews:x:9:9:news:/var/spool/news:/usr/sbin/nologin\nuucp:x:10:10:uucp:/var/spool/uucp:/usr/sbin/nologin\nproxy:x:13:13:proxy:/bin:/usr/sbin/nologin\nwww-data:x:33:33:www-data:/var/www:/usr/sbin/nologin\nbackup:x:34:34:backup:/var/backups:/usr/sbin/nologin\nlist:x:38:38:Mailing List Manager:/var/list:/usr/sbin/nologin\nirc:x:39:39:ircd:/run/ircd:/usr/sbin/nologin\ngnats:x:41:41:Gnats Bug-Reporting System (admin):/var/lib/gnats:/usr/sbin/nologin\nnobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\nsyslog:x:100:101::/home/syslog:/usr/sbin/nologin\nftp:x:101:102:ftp daemon,,,:/srv/ftp:/usr/sbin/nologin\ncamille:x:1000:1001:Camille Roussel:/home/camille:/bin/bash\njulien:x:1001:1002:Julien Mercier:/home/julien:/bin/bash\nstagiaire:x:1002:1003:Stagiaire ete 2023:/home/stagiaire:/bin/bash\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
         },
         {
           "path": "/etc/shadow",
-          "content": "root:$6$WfEo0IEP0ovgPK3t$ap5/8cDPB6EyIPW8kswpw0AKe0DvJ8OFNL.MCq1Eghi83KqycZ8supyUYxzzddtDdad1QuSan/Kaxi/dKj/H31:20805:0:99999:7:::\ndaemon:!*:20805:0:99999:7:::\nnobody:!*:20805:0:99999:7:::\nsyslog:*:20805:0:99999:7:::\nftp:!:20805:0:99999:7:::\ncamille:$6$GsSuZYBdaIj4SzEQ$UEiwkQq1O.BCBDfJOKgbPDpBWNKCtUC1dw4zChPx/NUYTAgD821PoKhG5li5T9VO1vV2mnO34kSyZSyUo.kha0:20805:0:99999:7:::\njulien:$6$dqCjCtmTVQe6cdLn$gLqbgsGqOpB/x5.y6aR2H0o0Kgb9Qe5xd.xOZ56/7ZRom0ecakJEkIeS1uzNtezX9Qabj7bv.ji7gFDmaLlKP1:20805:0:99999:7:::\nstagiaire:$6$uf/CxdKkbygCAcFc$tlJPy1no6fgrXS0.AAEGC0FH9kWVkIE.YQc.4SiVYAPP9Uu6PMaew4OHoPNifNgjfz8CoNMNjAbiE1UK43z9n.:20805:0:99999:7:::\n",
+          "content": "root:$6$38eGQV55J/Qcx2cU$Busg4AHQRuEHpC90PniDGvzfrWUzTIeXHo5XLu/cxHuoaUfGTfN/gvypHFhtVmfA4PjfQiYUBqA1WxvIHe/b/0:20806:0:99999:7:::\ndaemon:*:20806:0:99999:7:::\nbin:*:20806:0:99999:7:::\nsys:*:20806:0:99999:7:::\nsync:*:20806:0:99999:7:::\ngames:*:20806:0:99999:7:::\nman:*:20806:0:99999:7:::\nlp:*:20806:0:99999:7:::\nmail:*:20806:0:99999:7:::\nnews:*:20806:0:99999:7:::\nuucp:*:20806:0:99999:7:::\nproxy:*:20806:0:99999:7:::\nwww-data:*:20806:0:99999:7:::\nbackup:*:20806:0:99999:7:::\nlist:*:20806:0:99999:7:::\nirc:*:20806:0:99999:7:::\ngnats:*:20806:0:99999:7:::\nnobody:*:20806:0:99999:7:::\nsyslog:*:20806:0:99999:7:::\nftp:*:20806:0:99999:7:::\ncamille:$6$Hj.uekOhXRxSUdOi$vMcyie3YQVzid648hWblkr9klWNycAJBJTjBI1wolmIL.LcC5wQXqEe9/.dZgcFYO3zEcIsCeDcR9uJzeqknJ0:20806:0:99999:7:::\njulien:$6$.Gj7zpWD2ucC4xdt$w3FCVtS9F3q6fMsQj2qi4j7NVSuszrW6iSSAptg208WEWeeiaEJX3o0lbB6RHwF/EOwfYNuObYbe4XyTdRK32.:20806:0:99999:7:::\nstagiaire:$6$ViGSlXs4Az03.obt$NIpgiKahBquCkgNd3oiB46hlMTTD6QgZnuGrej0W/1G9QUxTD1f23LDgE8tmbtdbKSlVy9YQ.2o1QlvLToYbI/:20806:0:99999:7:::\n",
           "uid": 0,
-          "gid": 0,
+          "gid": 42,
           "mode": 416
         },
         {
           "path": "/etc/group",
-          "content": "root:x:0:\ndaemon:x:1:\nadm:x:4:syslog\nsudo:x:27:camille\nutmp:x:43:\nvideo:x:44:\nplugdev:x:46:\nusers:x:100:\nnogroup:x:65534:\nnobody:x:65534:\nsyslog:x:101:\nftp:x:999:\nveto:x:1000:camille,julien,stagiaire\ncamille:x:1001:\njulien:x:1002:\nstagiaire:x:1003:\n",
+          "content": "root:x:0:\ndaemon:x:1:\nbin:x:2:\nsys:x:3:\nadm:x:4:syslog\ntty:x:5:\ndisk:x:6:\nlp:x:7:\nmail:x:8:\nnews:x:9:\nuucp:x:10:\nman:x:12:\nproxy:x:13:\nkmem:x:15:\ndialout:x:20:\nfax:x:21:\nvoice:x:22:\ncdrom:x:24:\nfloppy:x:25:\ntape:x:26:\nsudo:x:27:camille\naudio:x:29:\ndip:x:30:\nwww-data:x:33:\nbackup:x:34:\noperator:x:37:\nlist:x:38:\nirc:x:39:\nsrc:x:40:\ngnats:x:41:\nshadow:x:42:\nutmp:x:43:\nvideo:x:44:\nsasl:x:45:\nplugdev:x:46:\nstaff:x:50:\ngames:x:60:\nusers:x:100:\nnogroup:x:65534:\nnobody:x:65534:\nsyslog:x:101:\nftp:x:102:\nveto:x:1000:camille,julien,stagiaire\ncamille:x:1001:\njulien:x:1002:\nstagiaire:x:1003:\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
         },
         {
           "path": "/etc/gshadow",
-          "content": "root:!::\ndaemon:!::\nadm:!::syslog\nsudo:!::camille\nutmp:!::\nvideo:!::\nplugdev:!::\nusers:!::\nnogroup:!::\nnobody:!::\nsyslog:!::\nftp:!::\nveto:!::camille,julien,stagiaire\ncamille:!::\njulien:!::\nstagiaire:!::\n",
+          "content": "root:!::\ndaemon:!::\nbin:!::\nsys:!::\nadm:!::syslog\ntty:!::\ndisk:!::\nlp:!::\nmail:!::\nnews:!::\nuucp:!::\nman:!::\nproxy:!::\nkmem:!::\ndialout:!::\nfax:!::\nvoice:!::\ncdrom:!::\nfloppy:!::\ntape:!::\nsudo:!::camille\naudio:!::\ndip:!::\nwww-data:!::\nbackup:!::\noperator:!::\nlist:!::\nirc:!::\nsrc:!::\ngnats:!::\nshadow:!::\nutmp:!::\nvideo:!::\nsasl:!::\nplugdev:!::\nstaff:!::\ngames:!::\nusers:!::\nnogroup:!::\nnobody:!::\nsyslog:!::\nftp:!::\nveto:!::camille,julien,stagiaire\ncamille:!::\njulien:!::\nstagiaire:!::\n",
           "uid": 0,
-          "gid": 0,
+          "gid": 42,
           "mode": 416
         },
         {
@@ -736,31 +733,31 @@
         },
         {
           "path": "/etc/passwd-",
-          "content": "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nnobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\nsyslog:x:100:101::/home/syslog:/usr/sbin/nologin\nftp:x:999:999::/srv/ftp:/usr/sbin/nologin\ncamille:x:1000:1001:Camille Roussel:/home/camille:/bin/bash\njulien:x:1001:1002:Julien Mercier:/home/julien:/bin/bash\nstagiaire:x:1002:1003:Stagiaire ete 2023:/home/stagiaire:/bin/bash\n",
+          "content": "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nbin:x:2:2:bin:/bin:/usr/sbin/nologin\nsys:x:3:3:sys:/dev:/usr/sbin/nologin\nsync:x:4:65534:sync:/bin:/bin/sync\ngames:x:5:60:games:/usr/games:/usr/sbin/nologin\nman:x:6:12:man:/var/cache/man:/usr/sbin/nologin\nlp:x:7:7:lp:/var/spool/lpd:/usr/sbin/nologin\nmail:x:8:8:mail:/var/mail:/usr/sbin/nologin\nnews:x:9:9:news:/var/spool/news:/usr/sbin/nologin\nuucp:x:10:10:uucp:/var/spool/uucp:/usr/sbin/nologin\nproxy:x:13:13:proxy:/bin:/usr/sbin/nologin\nwww-data:x:33:33:www-data:/var/www:/usr/sbin/nologin\nbackup:x:34:34:backup:/var/backups:/usr/sbin/nologin\nlist:x:38:38:Mailing List Manager:/var/list:/usr/sbin/nologin\nirc:x:39:39:ircd:/run/ircd:/usr/sbin/nologin\ngnats:x:41:41:Gnats Bug-Reporting System (admin):/var/lib/gnats:/usr/sbin/nologin\nnobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\nsyslog:x:100:101::/home/syslog:/usr/sbin/nologin\nftp:x:101:102:ftp daemon,,,:/srv/ftp:/usr/sbin/nologin\ncamille:x:1000:1001:Camille Roussel:/home/camille:/bin/bash\njulien:x:1001:1002:Julien Mercier:/home/julien:/bin/bash\nstagiaire:x:1002:1003:Stagiaire ete 2023:/home/stagiaire:/bin/bash\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
         },
         {
           "path": "/etc/shadow-",
-          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20805:0:99999:7:::\ndaemon:!*:20805:0:99999:7:::\nnobody:!*:20805:0:99999:7:::\nsyslog:*:20805:0:99999:7:::\nftp:!:20805:0:99999:7:::\ncamille:$6$GsSuZYBdaIj4SzEQ$UEiwkQq1O.BCBDfJOKgbPDpBWNKCtUC1dw4zChPx/NUYTAgD821PoKhG5li5T9VO1vV2mnO34kSyZSyUo.kha0:20805:0:99999:7:::\njulien:$6$dqCjCtmTVQe6cdLn$gLqbgsGqOpB/x5.y6aR2H0o0Kgb9Qe5xd.xOZ56/7ZRom0ecakJEkIeS1uzNtezX9Qabj7bv.ji7gFDmaLlKP1:20805:0:99999:7:::\nstagiaire:$6$uf/CxdKkbygCAcFc$tlJPy1no6fgrXS0.AAEGC0FH9kWVkIE.YQc.4SiVYAPP9Uu6PMaew4OHoPNifNgjfz8CoNMNjAbiE1UK43z9n.:20805:0:99999:7:::\n",
+          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20806:0:99999:7:::\ndaemon:*:20806:0:99999:7:::\nbin:*:20806:0:99999:7:::\nsys:*:20806:0:99999:7:::\nsync:*:20806:0:99999:7:::\ngames:*:20806:0:99999:7:::\nman:*:20806:0:99999:7:::\nlp:*:20806:0:99999:7:::\nmail:*:20806:0:99999:7:::\nnews:*:20806:0:99999:7:::\nuucp:*:20806:0:99999:7:::\nproxy:*:20806:0:99999:7:::\nwww-data:*:20806:0:99999:7:::\nbackup:*:20806:0:99999:7:::\nlist:*:20806:0:99999:7:::\nirc:*:20806:0:99999:7:::\ngnats:*:20806:0:99999:7:::\nnobody:*:20806:0:99999:7:::\nsyslog:*:20806:0:99999:7:::\nftp:*:20806:0:99999:7:::\ncamille:$6$Hj.uekOhXRxSUdOi$vMcyie3YQVzid648hWblkr9klWNycAJBJTjBI1wolmIL.LcC5wQXqEe9/.dZgcFYO3zEcIsCeDcR9uJzeqknJ0:20806:0:99999:7:::\njulien:$6$.Gj7zpWD2ucC4xdt$w3FCVtS9F3q6fMsQj2qi4j7NVSuszrW6iSSAptg208WEWeeiaEJX3o0lbB6RHwF/EOwfYNuObYbe4XyTdRK32.:20806:0:99999:7:::\nstagiaire:$6$ViGSlXs4Az03.obt$NIpgiKahBquCkgNd3oiB46hlMTTD6QgZnuGrej0W/1G9QUxTD1f23LDgE8tmbtdbKSlVy9YQ.2o1QlvLToYbI/:20806:0:99999:7:::\n",
           "uid": 0,
-          "gid": 0,
-          "mode": 384
+          "gid": 42,
+          "mode": 416
         },
         {
           "path": "/etc/group-",
-          "content": "root:x:0:\ndaemon:x:1:\nadm:x:4:syslog\nsudo:x:27:camille\nutmp:x:43:\nvideo:x:44:\nplugdev:x:46:\nusers:x:100:\nnogroup:x:65534:\nnobody:x:65534:\nsyslog:x:101:\nftp:x:999:\nveto:x:1000:camille,julien,stagiaire\ncamille:x:1001:\njulien:x:1002:\nstagiaire:x:1003:\n",
+          "content": "root:x:0:\ndaemon:x:1:\nbin:x:2:\nsys:x:3:\nadm:x:4:syslog\ntty:x:5:\ndisk:x:6:\nlp:x:7:\nmail:x:8:\nnews:x:9:\nuucp:x:10:\nman:x:12:\nproxy:x:13:\nkmem:x:15:\ndialout:x:20:\nfax:x:21:\nvoice:x:22:\ncdrom:x:24:\nfloppy:x:25:\ntape:x:26:\nsudo:x:27:camille\naudio:x:29:\ndip:x:30:\nwww-data:x:33:\nbackup:x:34:\noperator:x:37:\nlist:x:38:\nirc:x:39:\nsrc:x:40:\ngnats:x:41:\nshadow:x:42:\nutmp:x:43:\nvideo:x:44:\nsasl:x:45:\nplugdev:x:46:\nstaff:x:50:\ngames:x:60:\nusers:x:100:\nnogroup:x:65534:\nnobody:x:65534:\nsyslog:x:101:\nftp:x:102:\nveto:x:1000:camille,julien,stagiaire\ncamille:x:1001:\njulien:x:1002:\nstagiaire:x:1003:\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
         },
         {
           "path": "/etc/gshadow-",
-          "content": "root:!::\ndaemon:!::\nadm:!::syslog\nsudo:!::camille\nutmp:!::\nvideo:!::\nplugdev:!::\nusers:!::\nnogroup:!::\nnobody:!::\nsyslog:!::\nftp:!::\nveto:!::camille,julien,stagiaire\ncamille:!::\njulien:!::\nstagiaire:!::\n",
+          "content": "root:!::\ndaemon:!::\nbin:!::\nsys:!::\nadm:!::syslog\ntty:!::\ndisk:!::\nlp:!::\nmail:!::\nnews:!::\nuucp:!::\nman:!::\nproxy:!::\nkmem:!::\ndialout:!::\nfax:!::\nvoice:!::\ncdrom:!::\nfloppy:!::\ntape:!::\nsudo:!::camille\naudio:!::\ndip:!::\nwww-data:!::\nbackup:!::\noperator:!::\nlist:!::\nirc:!::\nsrc:!::\ngnats:!::\nshadow:!::\nutmp:!::\nvideo:!::\nsasl:!::\nplugdev:!::\nstaff:!::\ngames:!::\nusers:!::\nnogroup:!::\nnobody:!::\nsyslog:!::\nftp:!::\nveto:!::camille,julien,stagiaire\ncamille:!::\njulien:!::\nstagiaire:!::\n",
           "uid": 0,
-          "gid": 0,
-          "mode": 384
+          "gid": 42,
+          "mode": 416
         },
         {
           "path": "/etc/machine-id",
@@ -799,14 +796,14 @@
         },
         {
           "path": "/home/camille/.bashrc",
-          "content": "# ~/.bashrc: executed by bash(1) for non-login shells.\n\n# If not running interactively, don't do anything\ncase $- in\n    *i*) ;;\n      *) return;;\nesac\n\n# don't put duplicate lines or lines starting with space in the history.\nHISTCONTROL=ignoreboth\n\nHISTSIZE=1000\nHISTFILESIZE=2000\n",
+          "content": "# ~/.bashrc: executed by bash(1) for non-login shells.\n# see /usr/share/doc/bash/examples/startup-files (in the package bash-doc)\n# for examples\n\n# If not running interactively, don't do anything\ncase $- in\n    *i*) ;;\n      *) return;;\nesac\n\n# don't put duplicate lines or lines starting with space in the history.\n# See bash(1) for more options\nHISTCONTROL=ignoreboth\n\n# append to the history file, don't overwrite it\nshopt -s histappend\n\n# for setting history length see HISTSIZE and HISTFILESIZE in bash(1)\nHISTSIZE=1000\nHISTFILESIZE=2000\n\n# check the window size after each command and, if necessary,\n# update the values of LINES and COLUMNS.\nshopt -s checkwinsize\n\n# If set, the pattern \"**\" used in a pathname expansion context will\n# match all files and zero or more directories and subdirectories.\n#shopt -s globstar\n\n# make less more friendly for non-text input files, see lesspipe(1)\n[ -x /usr/bin/lesspipe ] && eval \"$(SHELL=/bin/sh lesspipe)\"\n\n# set variable identifying the chroot you work in (used in the prompt below)\nif [ -z \"${debian_chroot:-}\" ] && [ -r /etc/debian_chroot ]; then\n    debian_chroot=$(cat /etc/debian_chroot)\nfi\n\n# set a fancy prompt (non-color, unless we know we \"want\" color)\ncase \"$TERM\" in\n    xterm-color|*-256color) color_prompt=yes;;\nesac\n\n# uncomment for a colored prompt, if the terminal has the capability; turned\n# off by default to not distract the user: the focus in a terminal window\n# should be on the output of commands, not on the prompt\n#force_color_prompt=yes\n\nif [ -n \"$force_color_prompt\" ]; then\n    if [ -x /usr/bin/tput ] && tput setaf 1 >&/dev/null; then\n\t# We have color support; assume it's compliant with Ecma-48\n\t# (ISO/IEC-6429). (Lack of such support is extremely rare, and such\n\t# a case would tend to support setf rather than setaf.)\n\tcolor_prompt=yes\n    else\n\tcolor_prompt=\n    fi\nfi\n\nif [ \"$color_prompt\" = yes ]; then\n    PS1='${debian_chroot:+($debian_chroot)}\\[\\033[01;32m\\]\\u@\\h\\[\\033[00m\\]:\\[\\033[01;34m\\]\\w\\[\\033[00m\\]\\$ '\nelse\n    PS1='${debian_chroot:+($debian_chroot)}\\u@\\h:\\w\\$ '\nfi\nunset color_prompt force_color_prompt\n\n# If this is an xterm set the title to user@host:dir\ncase \"$TERM\" in\nxterm*|rxvt*)\n    PS1=\"\\[\\e]0;${debian_chroot:+($debian_chroot)}\\u@\\h: \\w\\a\\]$PS1\"\n    ;;\n*)\n    ;;\nesac\n\n# enable color support of ls and also add handy aliases\nif [ -x /usr/bin/dircolors ]; then\n    test -r ~/.dircolors && eval \"$(dircolors -b ~/.dircolors)\" || eval \"$(dircolors -b)\"\n    alias ls='ls --color=auto'\n    #alias dir='dir --color=auto'\n    #alias vdir='vdir --color=auto'\n\n    alias grep='grep --color=auto'\n    alias fgrep='fgrep --color=auto'\n    alias egrep='egrep --color=auto'\nfi\n\n# colored GCC warnings and errors\n#export GCC_COLORS='error=01;31:warning=01;35:note=01;36:caret=01;32:locus=01:quote=01'\n\n# some more ls aliases\nalias ll='ls -alF'\nalias la='ls -A'\nalias l='ls -CF'\n\n# Add an \"alert\" alias for long running commands.  Use like so:\n#   sleep 10; alert\nalias alert='notify-send --urgency=low -i \"$([ $? = 0 ] && echo terminal || echo error)\" \"$(history|tail -n1|sed -e '\\''s/^\\s*[0-9]\\+\\s*//;s/[;&|]\\s*alert$//'\\'')\"'\n\n# Alias definitions.\n# You may want to put all your additions into a separate file like\n# ~/.bash_aliases, instead of adding them here directly.\n# See /usr/share/doc/bash-doc/examples in the bash-doc package.\n\nif [ -f ~/.bash_aliases ]; then\n    . ~/.bash_aliases\nfi\n\n# enable programmable completion features (you don't need to enable\n# this, if it's already enabled in /etc/bash.bashrc and /etc/profile\n# sources /etc/bash.bashrc).\nif ! shopt -oq posix; then\n  if [ -f /usr/share/bash-completion/bash_completion ]; then\n    . /usr/share/bash-completion/bash_completion\n  elif [ -f /etc/bash_completion ]; then\n    . /etc/bash_completion\n  fi\nfi\n",
           "uid": 1000,
           "gid": 1001,
           "mode": 420
         },
         {
           "path": "/home/camille/.profile",
-          "content": "# ~/.profile: executed by the command interpreter for login shells.\n\n# if running bash\nif [ -n \"$BASH_VERSION\" ]; then\n    # include .bashrc if it exists\n    if [ -f \"$HOME/.bashrc\" ]; then\n\t. \"$HOME/.bashrc\"\n    fi\nfi\n\n# set PATH so it includes user's private bin if it exists\nif [ -d \"$HOME/bin\" ] ; then\n    PATH=\"$HOME/bin:$PATH\"\nfi\n",
+          "content": "# ~/.profile: executed by the command interpreter for login shells.\n# This file is not read by bash(1), if ~/.bash_profile or ~/.bash_login\n# exists.\n# see /usr/share/doc/bash/examples/startup-files for examples.\n# the files are located in the bash-doc package.\n\n# the default umask is set in /etc/profile; for setting the umask\n# for ssh logins, install and configure the libpam-umask package.\n#umask 022\n\n# if running bash\nif [ -n \"$BASH_VERSION\" ]; then\n    # include .bashrc if it exists\n    if [ -f \"$HOME/.bashrc\" ]; then\n\t. \"$HOME/.bashrc\"\n    fi\nfi\n\n# set PATH so it includes user's private bin if it exists\nif [ -d \"$HOME/bin\" ] ; then\n    PATH=\"$HOME/bin:$PATH\"\nfi\n\n# set PATH so it includes user's private bin if it exists\nif [ -d \"$HOME/.local/bin\" ] ; then\n    PATH=\"$HOME/.local/bin:$PATH\"\nfi\n",
           "uid": 1000,
           "gid": 1001,
           "mode": 420
@@ -820,14 +817,14 @@
         },
         {
           "path": "/home/julien/.bashrc",
-          "content": "# ~/.bashrc: executed by bash(1) for non-login shells.\n\n# If not running interactively, don't do anything\ncase $- in\n    *i*) ;;\n      *) return;;\nesac\n\n# don't put duplicate lines or lines starting with space in the history.\nHISTCONTROL=ignoreboth\n\nHISTSIZE=1000\nHISTFILESIZE=2000\n",
+          "content": "# ~/.bashrc: executed by bash(1) for non-login shells.\n# see /usr/share/doc/bash/examples/startup-files (in the package bash-doc)\n# for examples\n\n# If not running interactively, don't do anything\ncase $- in\n    *i*) ;;\n      *) return;;\nesac\n\n# don't put duplicate lines or lines starting with space in the history.\n# See bash(1) for more options\nHISTCONTROL=ignoreboth\n\n# append to the history file, don't overwrite it\nshopt -s histappend\n\n# for setting history length see HISTSIZE and HISTFILESIZE in bash(1)\nHISTSIZE=1000\nHISTFILESIZE=2000\n\n# check the window size after each command and, if necessary,\n# update the values of LINES and COLUMNS.\nshopt -s checkwinsize\n\n# If set, the pattern \"**\" used in a pathname expansion context will\n# match all files and zero or more directories and subdirectories.\n#shopt -s globstar\n\n# make less more friendly for non-text input files, see lesspipe(1)\n[ -x /usr/bin/lesspipe ] && eval \"$(SHELL=/bin/sh lesspipe)\"\n\n# set variable identifying the chroot you work in (used in the prompt below)\nif [ -z \"${debian_chroot:-}\" ] && [ -r /etc/debian_chroot ]; then\n    debian_chroot=$(cat /etc/debian_chroot)\nfi\n\n# set a fancy prompt (non-color, unless we know we \"want\" color)\ncase \"$TERM\" in\n    xterm-color|*-256color) color_prompt=yes;;\nesac\n\n# uncomment for a colored prompt, if the terminal has the capability; turned\n# off by default to not distract the user: the focus in a terminal window\n# should be on the output of commands, not on the prompt\n#force_color_prompt=yes\n\nif [ -n \"$force_color_prompt\" ]; then\n    if [ -x /usr/bin/tput ] && tput setaf 1 >&/dev/null; then\n\t# We have color support; assume it's compliant with Ecma-48\n\t# (ISO/IEC-6429). (Lack of such support is extremely rare, and such\n\t# a case would tend to support setf rather than setaf.)\n\tcolor_prompt=yes\n    else\n\tcolor_prompt=\n    fi\nfi\n\nif [ \"$color_prompt\" = yes ]; then\n    PS1='${debian_chroot:+($debian_chroot)}\\[\\033[01;32m\\]\\u@\\h\\[\\033[00m\\]:\\[\\033[01;34m\\]\\w\\[\\033[00m\\]\\$ '\nelse\n    PS1='${debian_chroot:+($debian_chroot)}\\u@\\h:\\w\\$ '\nfi\nunset color_prompt force_color_prompt\n\n# If this is an xterm set the title to user@host:dir\ncase \"$TERM\" in\nxterm*|rxvt*)\n    PS1=\"\\[\\e]0;${debian_chroot:+($debian_chroot)}\\u@\\h: \\w\\a\\]$PS1\"\n    ;;\n*)\n    ;;\nesac\n\n# enable color support of ls and also add handy aliases\nif [ -x /usr/bin/dircolors ]; then\n    test -r ~/.dircolors && eval \"$(dircolors -b ~/.dircolors)\" || eval \"$(dircolors -b)\"\n    alias ls='ls --color=auto'\n    #alias dir='dir --color=auto'\n    #alias vdir='vdir --color=auto'\n\n    alias grep='grep --color=auto'\n    alias fgrep='fgrep --color=auto'\n    alias egrep='egrep --color=auto'\nfi\n\n# colored GCC warnings and errors\n#export GCC_COLORS='error=01;31:warning=01;35:note=01;36:caret=01;32:locus=01:quote=01'\n\n# some more ls aliases\nalias ll='ls -alF'\nalias la='ls -A'\nalias l='ls -CF'\n\n# Add an \"alert\" alias for long running commands.  Use like so:\n#   sleep 10; alert\nalias alert='notify-send --urgency=low -i \"$([ $? = 0 ] && echo terminal || echo error)\" \"$(history|tail -n1|sed -e '\\''s/^\\s*[0-9]\\+\\s*//;s/[;&|]\\s*alert$//'\\'')\"'\n\n# Alias definitions.\n# You may want to put all your additions into a separate file like\n# ~/.bash_aliases, instead of adding them here directly.\n# See /usr/share/doc/bash-doc/examples in the bash-doc package.\n\nif [ -f ~/.bash_aliases ]; then\n    . ~/.bash_aliases\nfi\n\n# enable programmable completion features (you don't need to enable\n# this, if it's already enabled in /etc/bash.bashrc and /etc/profile\n# sources /etc/bash.bashrc).\nif ! shopt -oq posix; then\n  if [ -f /usr/share/bash-completion/bash_completion ]; then\n    . /usr/share/bash-completion/bash_completion\n  elif [ -f /etc/bash_completion ]; then\n    . /etc/bash_completion\n  fi\nfi\n",
           "uid": 1001,
           "gid": 1002,
           "mode": 420
         },
         {
           "path": "/home/julien/.profile",
-          "content": "# ~/.profile: executed by the command interpreter for login shells.\n\n# if running bash\nif [ -n \"$BASH_VERSION\" ]; then\n    # include .bashrc if it exists\n    if [ -f \"$HOME/.bashrc\" ]; then\n\t. \"$HOME/.bashrc\"\n    fi\nfi\n\n# set PATH so it includes user's private bin if it exists\nif [ -d \"$HOME/bin\" ] ; then\n    PATH=\"$HOME/bin:$PATH\"\nfi\n",
+          "content": "# ~/.profile: executed by the command interpreter for login shells.\n# This file is not read by bash(1), if ~/.bash_profile or ~/.bash_login\n# exists.\n# see /usr/share/doc/bash/examples/startup-files for examples.\n# the files are located in the bash-doc package.\n\n# the default umask is set in /etc/profile; for setting the umask\n# for ssh logins, install and configure the libpam-umask package.\n#umask 022\n\n# if running bash\nif [ -n \"$BASH_VERSION\" ]; then\n    # include .bashrc if it exists\n    if [ -f \"$HOME/.bashrc\" ]; then\n\t. \"$HOME/.bashrc\"\n    fi\nfi\n\n# set PATH so it includes user's private bin if it exists\nif [ -d \"$HOME/bin\" ] ; then\n    PATH=\"$HOME/bin:$PATH\"\nfi\n\n# set PATH so it includes user's private bin if it exists\nif [ -d \"$HOME/.local/bin\" ] ; then\n    PATH=\"$HOME/.local/bin:$PATH\"\nfi\n",
           "uid": 1001,
           "gid": 1002,
           "mode": 420
@@ -841,14 +838,14 @@
         },
         {
           "path": "/home/stagiaire/.bashrc",
-          "content": "# ~/.bashrc: executed by bash(1) for non-login shells.\n\n# If not running interactively, don't do anything\ncase $- in\n    *i*) ;;\n      *) return;;\nesac\n\n# don't put duplicate lines or lines starting with space in the history.\nHISTCONTROL=ignoreboth\n\nHISTSIZE=1000\nHISTFILESIZE=2000\n",
+          "content": "# ~/.bashrc: executed by bash(1) for non-login shells.\n# see /usr/share/doc/bash/examples/startup-files (in the package bash-doc)\n# for examples\n\n# If not running interactively, don't do anything\ncase $- in\n    *i*) ;;\n      *) return;;\nesac\n\n# don't put duplicate lines or lines starting with space in the history.\n# See bash(1) for more options\nHISTCONTROL=ignoreboth\n\n# append to the history file, don't overwrite it\nshopt -s histappend\n\n# for setting history length see HISTSIZE and HISTFILESIZE in bash(1)\nHISTSIZE=1000\nHISTFILESIZE=2000\n\n# check the window size after each command and, if necessary,\n# update the values of LINES and COLUMNS.\nshopt -s checkwinsize\n\n# If set, the pattern \"**\" used in a pathname expansion context will\n# match all files and zero or more directories and subdirectories.\n#shopt -s globstar\n\n# make less more friendly for non-text input files, see lesspipe(1)\n[ -x /usr/bin/lesspipe ] && eval \"$(SHELL=/bin/sh lesspipe)\"\n\n# set variable identifying the chroot you work in (used in the prompt below)\nif [ -z \"${debian_chroot:-}\" ] && [ -r /etc/debian_chroot ]; then\n    debian_chroot=$(cat /etc/debian_chroot)\nfi\n\n# set a fancy prompt (non-color, unless we know we \"want\" color)\ncase \"$TERM\" in\n    xterm-color|*-256color) color_prompt=yes;;\nesac\n\n# uncomment for a colored prompt, if the terminal has the capability; turned\n# off by default to not distract the user: the focus in a terminal window\n# should be on the output of commands, not on the prompt\n#force_color_prompt=yes\n\nif [ -n \"$force_color_prompt\" ]; then\n    if [ -x /usr/bin/tput ] && tput setaf 1 >&/dev/null; then\n\t# We have color support; assume it's compliant with Ecma-48\n\t# (ISO/IEC-6429). (Lack of such support is extremely rare, and such\n\t# a case would tend to support setf rather than setaf.)\n\tcolor_prompt=yes\n    else\n\tcolor_prompt=\n    fi\nfi\n\nif [ \"$color_prompt\" = yes ]; then\n    PS1='${debian_chroot:+($debian_chroot)}\\[\\033[01;32m\\]\\u@\\h\\[\\033[00m\\]:\\[\\033[01;34m\\]\\w\\[\\033[00m\\]\\$ '\nelse\n    PS1='${debian_chroot:+($debian_chroot)}\\u@\\h:\\w\\$ '\nfi\nunset color_prompt force_color_prompt\n\n# If this is an xterm set the title to user@host:dir\ncase \"$TERM\" in\nxterm*|rxvt*)\n    PS1=\"\\[\\e]0;${debian_chroot:+($debian_chroot)}\\u@\\h: \\w\\a\\]$PS1\"\n    ;;\n*)\n    ;;\nesac\n\n# enable color support of ls and also add handy aliases\nif [ -x /usr/bin/dircolors ]; then\n    test -r ~/.dircolors && eval \"$(dircolors -b ~/.dircolors)\" || eval \"$(dircolors -b)\"\n    alias ls='ls --color=auto'\n    #alias dir='dir --color=auto'\n    #alias vdir='vdir --color=auto'\n\n    alias grep='grep --color=auto'\n    alias fgrep='fgrep --color=auto'\n    alias egrep='egrep --color=auto'\nfi\n\n# colored GCC warnings and errors\n#export GCC_COLORS='error=01;31:warning=01;35:note=01;36:caret=01;32:locus=01:quote=01'\n\n# some more ls aliases\nalias ll='ls -alF'\nalias la='ls -A'\nalias l='ls -CF'\n\n# Add an \"alert\" alias for long running commands.  Use like so:\n#   sleep 10; alert\nalias alert='notify-send --urgency=low -i \"$([ $? = 0 ] && echo terminal || echo error)\" \"$(history|tail -n1|sed -e '\\''s/^\\s*[0-9]\\+\\s*//;s/[;&|]\\s*alert$//'\\'')\"'\n\n# Alias definitions.\n# You may want to put all your additions into a separate file like\n# ~/.bash_aliases, instead of adding them here directly.\n# See /usr/share/doc/bash-doc/examples in the bash-doc package.\n\nif [ -f ~/.bash_aliases ]; then\n    . ~/.bash_aliases\nfi\n\n# enable programmable completion features (you don't need to enable\n# this, if it's already enabled in /etc/bash.bashrc and /etc/profile\n# sources /etc/bash.bashrc).\nif ! shopt -oq posix; then\n  if [ -f /usr/share/bash-completion/bash_completion ]; then\n    . /usr/share/bash-completion/bash_completion\n  elif [ -f /etc/bash_completion ]; then\n    . /etc/bash_completion\n  fi\nfi\n",
           "uid": 1002,
           "gid": 1003,
           "mode": 420
         },
         {
           "path": "/home/stagiaire/.profile",
-          "content": "# ~/.profile: executed by the command interpreter for login shells.\n\n# if running bash\nif [ -n \"$BASH_VERSION\" ]; then\n    # include .bashrc if it exists\n    if [ -f \"$HOME/.bashrc\" ]; then\n\t. \"$HOME/.bashrc\"\n    fi\nfi\n\n# set PATH so it includes user's private bin if it exists\nif [ -d \"$HOME/bin\" ] ; then\n    PATH=\"$HOME/bin:$PATH\"\nfi\n",
+          "content": "# ~/.profile: executed by the command interpreter for login shells.\n# This file is not read by bash(1), if ~/.bash_profile or ~/.bash_login\n# exists.\n# see /usr/share/doc/bash/examples/startup-files for examples.\n# the files are located in the bash-doc package.\n\n# the default umask is set in /etc/profile; for setting the umask\n# for ssh logins, install and configure the libpam-umask package.\n#umask 022\n\n# if running bash\nif [ -n \"$BASH_VERSION\" ]; then\n    # include .bashrc if it exists\n    if [ -f \"$HOME/.bashrc\" ]; then\n\t. \"$HOME/.bashrc\"\n    fi\nfi\n\n# set PATH so it includes user's private bin if it exists\nif [ -d \"$HOME/bin\" ] ; then\n    PATH=\"$HOME/bin:$PATH\"\nfi\n\n# set PATH so it includes user's private bin if it exists\nif [ -d \"$HOME/.local/bin\" ] ; then\n    PATH=\"$HOME/.local/bin:$PATH\"\nfi\n",
           "uid": 1002,
           "gid": 1003,
           "mode": 420
@@ -901,19 +898,19 @@
           "path": "/home/camille",
           "uid": 1000,
           "gid": 1001,
-          "mode": 493
+          "mode": 488
         },
         {
           "path": "/home/julien",
           "uid": 1001,
           "gid": 1002,
-          "mode": 493
+          "mode": 488
         },
         {
           "path": "/home/stagiaire",
           "uid": 1002,
           "gid": 1003,
-          "mode": 493
+          "mode": 488
         },
         {
           "path": "/var/lib/dpkg",
@@ -930,7 +927,7 @@
         {
           "path": "/srv/ftp",
           "uid": 0,
-          "gid": 999,
+          "gid": 102,
           "mode": 493
         },
         {
@@ -1012,7 +1009,7 @@
       ]
     },
     {
-      "id": "1797630766023-7",
+      "id": "1797663367998-7",
       "type": "linux-server",
       "name": "SRV-SAUVEGARDE",
       "x": 720,
@@ -1092,30 +1089,30 @@
         },
         {
           "path": "/etc/passwd",
-          "content": "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nnobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\nsyslog:x:100:101::/home/syslog:/usr/sbin/nologin\n",
+          "content": "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nbin:x:2:2:bin:/bin:/usr/sbin/nologin\nsys:x:3:3:sys:/dev:/usr/sbin/nologin\nsync:x:4:65534:sync:/bin:/bin/sync\ngames:x:5:60:games:/usr/games:/usr/sbin/nologin\nman:x:6:12:man:/var/cache/man:/usr/sbin/nologin\nlp:x:7:7:lp:/var/spool/lpd:/usr/sbin/nologin\nmail:x:8:8:mail:/var/mail:/usr/sbin/nologin\nnews:x:9:9:news:/var/spool/news:/usr/sbin/nologin\nuucp:x:10:10:uucp:/var/spool/uucp:/usr/sbin/nologin\nproxy:x:13:13:proxy:/bin:/usr/sbin/nologin\nwww-data:x:33:33:www-data:/var/www:/usr/sbin/nologin\nbackup:x:34:34:backup:/var/backups:/usr/sbin/nologin\nlist:x:38:38:Mailing List Manager:/var/list:/usr/sbin/nologin\nirc:x:39:39:ircd:/run/ircd:/usr/sbin/nologin\ngnats:x:41:41:Gnats Bug-Reporting System (admin):/var/lib/gnats:/usr/sbin/nologin\nnobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\nsyslog:x:100:101::/home/syslog:/usr/sbin/nologin\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
         },
         {
           "path": "/etc/shadow",
-          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20805:0:99999:7:::\ndaemon:!*:20805:0:99999:7:::\nnobody:!*:20805:0:99999:7:::\nsyslog:*:20805:0:99999:7:::\n",
+          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20806:0:99999:7:::\ndaemon:*:20806:0:99999:7:::\nbin:*:20806:0:99999:7:::\nsys:*:20806:0:99999:7:::\nsync:*:20806:0:99999:7:::\ngames:*:20806:0:99999:7:::\nman:*:20806:0:99999:7:::\nlp:*:20806:0:99999:7:::\nmail:*:20806:0:99999:7:::\nnews:*:20806:0:99999:7:::\nuucp:*:20806:0:99999:7:::\nproxy:*:20806:0:99999:7:::\nwww-data:*:20806:0:99999:7:::\nbackup:*:20806:0:99999:7:::\nlist:*:20806:0:99999:7:::\nirc:*:20806:0:99999:7:::\ngnats:*:20806:0:99999:7:::\nnobody:*:20806:0:99999:7:::\nsyslog:*:20806:0:99999:7:::\n",
           "uid": 0,
-          "gid": 0,
+          "gid": 42,
           "mode": 416
         },
         {
           "path": "/etc/group",
-          "content": "root:x:0:\ndaemon:x:1:\nadm:x:4:syslog\nsudo:x:27:\nutmp:x:43:\nvideo:x:44:\nplugdev:x:46:\nusers:x:100:\nnogroup:x:65534:\nnobody:x:65534:\nsyslog:x:101:\n",
+          "content": "root:x:0:\ndaemon:x:1:\nbin:x:2:\nsys:x:3:\nadm:x:4:syslog\ntty:x:5:\ndisk:x:6:\nlp:x:7:\nmail:x:8:\nnews:x:9:\nuucp:x:10:\nman:x:12:\nproxy:x:13:\nkmem:x:15:\ndialout:x:20:\nfax:x:21:\nvoice:x:22:\ncdrom:x:24:\nfloppy:x:25:\ntape:x:26:\nsudo:x:27:\naudio:x:29:\ndip:x:30:\nwww-data:x:33:\nbackup:x:34:\noperator:x:37:\nlist:x:38:\nirc:x:39:\nsrc:x:40:\ngnats:x:41:\nshadow:x:42:\nutmp:x:43:\nvideo:x:44:\nsasl:x:45:\nplugdev:x:46:\nstaff:x:50:\ngames:x:60:\nusers:x:100:\nnogroup:x:65534:\nnobody:x:65534:\nsyslog:x:101:\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
         },
         {
           "path": "/etc/gshadow",
-          "content": "root:!::\ndaemon:!::\nadm:!::syslog\nsudo:!::\nutmp:!::\nvideo:!::\nplugdev:!::\nusers:!::\nnogroup:!::\nnobody:!::\nsyslog:!::\n",
+          "content": "root:!::\ndaemon:!::\nbin:!::\nsys:!::\nadm:!::syslog\ntty:!::\ndisk:!::\nlp:!::\nmail:!::\nnews:!::\nuucp:!::\nman:!::\nproxy:!::\nkmem:!::\ndialout:!::\nfax:!::\nvoice:!::\ncdrom:!::\nfloppy:!::\ntape:!::\nsudo:!::\naudio:!::\ndip:!::\nwww-data:!::\nbackup:!::\noperator:!::\nlist:!::\nirc:!::\nsrc:!::\ngnats:!::\nshadow:!::\nutmp:!::\nvideo:!::\nsasl:!::\nplugdev:!::\nstaff:!::\ngames:!::\nusers:!::\nnogroup:!::\nnobody:!::\nsyslog:!::\n",
           "uid": 0,
-          "gid": 0,
+          "gid": 42,
           "mode": 416
         },
         {
@@ -1141,31 +1138,31 @@
         },
         {
           "path": "/etc/passwd-",
-          "content": "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nnobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\ndave:x:1003:1003::/home/dave:/bin/bash\nsyslog:x:100:101::/home/syslog:/usr/sbin/nologin\n",
+          "content": "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nbin:x:2:2:bin:/bin:/usr/sbin/nologin\nsys:x:3:3:sys:/dev:/usr/sbin/nologin\nsync:x:4:65534:sync:/bin:/bin/sync\ngames:x:5:60:games:/usr/games:/usr/sbin/nologin\nman:x:6:12:man:/var/cache/man:/usr/sbin/nologin\nlp:x:7:7:lp:/var/spool/lpd:/usr/sbin/nologin\nmail:x:8:8:mail:/var/mail:/usr/sbin/nologin\nnews:x:9:9:news:/var/spool/news:/usr/sbin/nologin\nuucp:x:10:10:uucp:/var/spool/uucp:/usr/sbin/nologin\nproxy:x:13:13:proxy:/bin:/usr/sbin/nologin\nwww-data:x:33:33:www-data:/var/www:/usr/sbin/nologin\nbackup:x:34:34:backup:/var/backups:/usr/sbin/nologin\nlist:x:38:38:Mailing List Manager:/var/list:/usr/sbin/nologin\nirc:x:39:39:ircd:/run/ircd:/usr/sbin/nologin\ngnats:x:41:41:Gnats Bug-Reporting System (admin):/var/lib/gnats:/usr/sbin/nologin\nnobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\ndave:x:1003:1003::/home/dave:/bin/bash\nsyslog:x:100:101::/home/syslog:/usr/sbin/nologin\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
         },
         {
           "path": "/etc/shadow-",
-          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20805:0:99999:7:::\ndaemon:!*:20805:0:99999:7:::\nnobody:!*:20805:0:99999:7:::\ndave:$6$Ub2204dave000000$BJCHPrn3ulqsPjVS8V2pQ5S3WYvwFimY5C8lipmF6Ql8HMSfWN8tcSChdTHQnn8UJHB.UUtULXhvvar.i/GHW/:20805:0:99999:7:::\nsyslog:*:20805:0:99999:7:::\n",
+          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20806:0:99999:7:::\ndaemon:*:20806:0:99999:7:::\nbin:*:20806:0:99999:7:::\nsys:*:20806:0:99999:7:::\nsync:*:20806:0:99999:7:::\ngames:*:20806:0:99999:7:::\nman:*:20806:0:99999:7:::\nlp:*:20806:0:99999:7:::\nmail:*:20806:0:99999:7:::\nnews:*:20806:0:99999:7:::\nuucp:*:20806:0:99999:7:::\nproxy:*:20806:0:99999:7:::\nwww-data:*:20806:0:99999:7:::\nbackup:*:20806:0:99999:7:::\nlist:*:20806:0:99999:7:::\nirc:*:20806:0:99999:7:::\ngnats:*:20806:0:99999:7:::\nnobody:*:20806:0:99999:7:::\ndave:$6$Ub2204dave000000$BJCHPrn3ulqsPjVS8V2pQ5S3WYvwFimY5C8lipmF6Ql8HMSfWN8tcSChdTHQnn8UJHB.UUtULXhvvar.i/GHW/:20806:0:99999:7:::\nsyslog:*:20806:0:99999:7:::\n",
           "uid": 0,
-          "gid": 0,
-          "mode": 384
+          "gid": 42,
+          "mode": 416
         },
         {
           "path": "/etc/group-",
-          "content": "root:x:0:\ndaemon:x:1:\nadm:x:4:syslog\nsudo:x:27:dave\nutmp:x:43:\nvideo:x:44:\nplugdev:x:46:\nusers:x:100:\nnogroup:x:65534:\nnobody:x:65534:\ndave:x:1003:\nsyslog:x:101:\n",
+          "content": "root:x:0:\ndaemon:x:1:\nbin:x:2:\nsys:x:3:\nadm:x:4:syslog\ntty:x:5:\ndisk:x:6:\nlp:x:7:\nmail:x:8:\nnews:x:9:\nuucp:x:10:\nman:x:12:\nproxy:x:13:\nkmem:x:15:\ndialout:x:20:\nfax:x:21:\nvoice:x:22:\ncdrom:x:24:\nfloppy:x:25:\ntape:x:26:\nsudo:x:27:dave\naudio:x:29:\ndip:x:30:\nwww-data:x:33:\nbackup:x:34:\noperator:x:37:\nlist:x:38:\nirc:x:39:\nsrc:x:40:\ngnats:x:41:\nshadow:x:42:\nutmp:x:43:\nvideo:x:44:\nsasl:x:45:\nplugdev:x:46:\nstaff:x:50:\ngames:x:60:\nusers:x:100:\nnogroup:x:65534:\nnobody:x:65534:\ndave:x:1003:\nsyslog:x:101:\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
         },
         {
           "path": "/etc/gshadow-",
-          "content": "root:!::\ndaemon:!::\nadm:!::syslog\nsudo:!::dave\nutmp:!::\nvideo:!::\nplugdev:!::\nusers:!::\nnogroup:!::\nnobody:!::\ndave:!::\nsyslog:!::\n",
+          "content": "root:!::\ndaemon:!::\nbin:!::\nsys:!::\nadm:!::syslog\ntty:!::\ndisk:!::\nlp:!::\nmail:!::\nnews:!::\nuucp:!::\nman:!::\nproxy:!::\nkmem:!::\ndialout:!::\nfax:!::\nvoice:!::\ncdrom:!::\nfloppy:!::\ntape:!::\nsudo:!::dave\naudio:!::\ndip:!::\nwww-data:!::\nbackup:!::\noperator:!::\nlist:!::\nirc:!::\nsrc:!::\ngnats:!::\nshadow:!::\nutmp:!::\nvideo:!::\nsasl:!::\nplugdev:!::\nstaff:!::\ngames:!::\nusers:!::\nnogroup:!::\nnobody:!::\ndave:!::\nsyslog:!::\n",
           "uid": 0,
-          "gid": 0,
-          "mode": 384
+          "gid": 42,
+          "mode": 416
         },
         {
           "path": "/etc/machine-id",
@@ -1238,7 +1235,7 @@
       ]
     },
     {
-      "id": "1797630766023-8",
+      "id": "1797663367998-8",
       "type": "linux-pc",
       "name": "PC-PIRATE",
       "x": 820,
@@ -1311,30 +1308,30 @@
         },
         {
           "path": "/etc/passwd",
-          "content": "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nnobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\nuser:x:1000:1000::/home/user:/bin/bash\nsyslog:x:100:101::/home/syslog:/usr/sbin/nologin\n",
+          "content": "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nbin:x:2:2:bin:/bin:/usr/sbin/nologin\nsys:x:3:3:sys:/dev:/usr/sbin/nologin\nsync:x:4:65534:sync:/bin:/bin/sync\ngames:x:5:60:games:/usr/games:/usr/sbin/nologin\nman:x:6:12:man:/var/cache/man:/usr/sbin/nologin\nlp:x:7:7:lp:/var/spool/lpd:/usr/sbin/nologin\nmail:x:8:8:mail:/var/mail:/usr/sbin/nologin\nnews:x:9:9:news:/var/spool/news:/usr/sbin/nologin\nuucp:x:10:10:uucp:/var/spool/uucp:/usr/sbin/nologin\nproxy:x:13:13:proxy:/bin:/usr/sbin/nologin\nwww-data:x:33:33:www-data:/var/www:/usr/sbin/nologin\nbackup:x:34:34:backup:/var/backups:/usr/sbin/nologin\nlist:x:38:38:Mailing List Manager:/var/list:/usr/sbin/nologin\nirc:x:39:39:ircd:/run/ircd:/usr/sbin/nologin\ngnats:x:41:41:Gnats Bug-Reporting System (admin):/var/lib/gnats:/usr/sbin/nologin\nnobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\nuser:x:1000:1000::/home/user:/bin/bash\nsyslog:x:100:101::/home/syslog:/usr/sbin/nologin\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
         },
         {
           "path": "/etc/shadow",
-          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20805:0:99999:7:::\ndaemon:!*:20805:0:99999:7:::\nnobody:!*:20805:0:99999:7:::\nuser:$6$Ub2204user000000$7YM9DX39ecaA7fp60PGyNwBpF74dbUi32OZuYFxR.JsJKrrMJKAKxfIIEkv0pc2MgtcoqNEyj6J2yQDxE1GKd.:20805:0:99999:7:::\nsyslog:*:20805:0:99999:7:::\n",
+          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20806:0:99999:7:::\ndaemon:*:20806:0:99999:7:::\nbin:*:20806:0:99999:7:::\nsys:*:20806:0:99999:7:::\nsync:*:20806:0:99999:7:::\ngames:*:20806:0:99999:7:::\nman:*:20806:0:99999:7:::\nlp:*:20806:0:99999:7:::\nmail:*:20806:0:99999:7:::\nnews:*:20806:0:99999:7:::\nuucp:*:20806:0:99999:7:::\nproxy:*:20806:0:99999:7:::\nwww-data:*:20806:0:99999:7:::\nbackup:*:20806:0:99999:7:::\nlist:*:20806:0:99999:7:::\nirc:*:20806:0:99999:7:::\ngnats:*:20806:0:99999:7:::\nnobody:*:20806:0:99999:7:::\nuser:$6$Ub2204user000000$7YM9DX39ecaA7fp60PGyNwBpF74dbUi32OZuYFxR.JsJKrrMJKAKxfIIEkv0pc2MgtcoqNEyj6J2yQDxE1GKd.:20806:0:99999:7:::\nsyslog:*:20806:0:99999:7:::\n",
           "uid": 0,
-          "gid": 0,
+          "gid": 42,
           "mode": 416
         },
         {
           "path": "/etc/group",
-          "content": "root:x:0:\ndaemon:x:1:\nadm:x:4:user,syslog\nsudo:x:27:user\nutmp:x:43:\nvideo:x:44:\nplugdev:x:46:\nusers:x:100:\nnogroup:x:65534:\nnobody:x:65534:\nuser:x:1000:\nsyslog:x:101:\n",
+          "content": "root:x:0:\ndaemon:x:1:\nbin:x:2:\nsys:x:3:\nadm:x:4:user,syslog\ntty:x:5:\ndisk:x:6:\nlp:x:7:\nmail:x:8:\nnews:x:9:\nuucp:x:10:\nman:x:12:\nproxy:x:13:\nkmem:x:15:\ndialout:x:20:\nfax:x:21:\nvoice:x:22:\ncdrom:x:24:\nfloppy:x:25:\ntape:x:26:\nsudo:x:27:user\naudio:x:29:\ndip:x:30:\nwww-data:x:33:\nbackup:x:34:\noperator:x:37:\nlist:x:38:\nirc:x:39:\nsrc:x:40:\ngnats:x:41:\nshadow:x:42:\nutmp:x:43:\nvideo:x:44:\nsasl:x:45:\nplugdev:x:46:\nstaff:x:50:\ngames:x:60:\nusers:x:100:\nnogroup:x:65534:\nnobody:x:65534:\nuser:x:1000:\nsyslog:x:101:\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
         },
         {
           "path": "/etc/gshadow",
-          "content": "root:!::\ndaemon:!::\nadm:!::user,syslog\nsudo:!::user\nutmp:!::\nvideo:!::\nplugdev:!::\nusers:!::\nnogroup:!::\nnobody:!::\nuser:!::\nsyslog:!::\n",
+          "content": "root:!::\ndaemon:!::\nbin:!::\nsys:!::\nadm:!::user,syslog\ntty:!::\ndisk:!::\nlp:!::\nmail:!::\nnews:!::\nuucp:!::\nman:!::\nproxy:!::\nkmem:!::\ndialout:!::\nfax:!::\nvoice:!::\ncdrom:!::\nfloppy:!::\ntape:!::\nsudo:!::user\naudio:!::\ndip:!::\nwww-data:!::\nbackup:!::\noperator:!::\nlist:!::\nirc:!::\nsrc:!::\ngnats:!::\nshadow:!::\nutmp:!::\nvideo:!::\nsasl:!::\nplugdev:!::\nstaff:!::\ngames:!::\nusers:!::\nnogroup:!::\nnobody:!::\nuser:!::\nsyslog:!::\n",
           "uid": 0,
-          "gid": 0,
+          "gid": 42,
           "mode": 416
         },
         {
@@ -1360,31 +1357,31 @@
         },
         {
           "path": "/etc/passwd-",
-          "content": "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nnobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\nuser:x:1000:1000::/home/user:/bin/bash\ndave:x:1004:1004::/home/dave:/bin/bash\nsyslog:x:100:101::/home/syslog:/usr/sbin/nologin\n",
+          "content": "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nbin:x:2:2:bin:/bin:/usr/sbin/nologin\nsys:x:3:3:sys:/dev:/usr/sbin/nologin\nsync:x:4:65534:sync:/bin:/bin/sync\ngames:x:5:60:games:/usr/games:/usr/sbin/nologin\nman:x:6:12:man:/var/cache/man:/usr/sbin/nologin\nlp:x:7:7:lp:/var/spool/lpd:/usr/sbin/nologin\nmail:x:8:8:mail:/var/mail:/usr/sbin/nologin\nnews:x:9:9:news:/var/spool/news:/usr/sbin/nologin\nuucp:x:10:10:uucp:/var/spool/uucp:/usr/sbin/nologin\nproxy:x:13:13:proxy:/bin:/usr/sbin/nologin\nwww-data:x:33:33:www-data:/var/www:/usr/sbin/nologin\nbackup:x:34:34:backup:/var/backups:/usr/sbin/nologin\nlist:x:38:38:Mailing List Manager:/var/list:/usr/sbin/nologin\nirc:x:39:39:ircd:/run/ircd:/usr/sbin/nologin\ngnats:x:41:41:Gnats Bug-Reporting System (admin):/var/lib/gnats:/usr/sbin/nologin\nnobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\nuser:x:1000:1000::/home/user:/bin/bash\ndave:x:1004:1004::/home/dave:/bin/bash\nsyslog:x:100:101::/home/syslog:/usr/sbin/nologin\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
         },
         {
           "path": "/etc/shadow-",
-          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20805:0:99999:7:::\ndaemon:!*:20805:0:99999:7:::\nnobody:!*:20805:0:99999:7:::\nuser:$6$Ub2204user000000$7YM9DX39ecaA7fp60PGyNwBpF74dbUi32OZuYFxR.JsJKrrMJKAKxfIIEkv0pc2MgtcoqNEyj6J2yQDxE1GKd.:20805:0:99999:7:::\ndave:$6$Ub2204dave000000$BJCHPrn3ulqsPjVS8V2pQ5S3WYvwFimY5C8lipmF6Ql8HMSfWN8tcSChdTHQnn8UJHB.UUtULXhvvar.i/GHW/:20805:0:99999:7:::\nsyslog:*:20805:0:99999:7:::\n",
+          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20806:0:99999:7:::\ndaemon:*:20806:0:99999:7:::\nbin:*:20806:0:99999:7:::\nsys:*:20806:0:99999:7:::\nsync:*:20806:0:99999:7:::\ngames:*:20806:0:99999:7:::\nman:*:20806:0:99999:7:::\nlp:*:20806:0:99999:7:::\nmail:*:20806:0:99999:7:::\nnews:*:20806:0:99999:7:::\nuucp:*:20806:0:99999:7:::\nproxy:*:20806:0:99999:7:::\nwww-data:*:20806:0:99999:7:::\nbackup:*:20806:0:99999:7:::\nlist:*:20806:0:99999:7:::\nirc:*:20806:0:99999:7:::\ngnats:*:20806:0:99999:7:::\nnobody:*:20806:0:99999:7:::\nuser:$6$Ub2204user000000$7YM9DX39ecaA7fp60PGyNwBpF74dbUi32OZuYFxR.JsJKrrMJKAKxfIIEkv0pc2MgtcoqNEyj6J2yQDxE1GKd.:20806:0:99999:7:::\ndave:$6$Ub2204dave000000$BJCHPrn3ulqsPjVS8V2pQ5S3WYvwFimY5C8lipmF6Ql8HMSfWN8tcSChdTHQnn8UJHB.UUtULXhvvar.i/GHW/:20806:0:99999:7:::\nsyslog:*:20806:0:99999:7:::\n",
           "uid": 0,
-          "gid": 0,
-          "mode": 384
+          "gid": 42,
+          "mode": 416
         },
         {
           "path": "/etc/group-",
-          "content": "root:x:0:\ndaemon:x:1:\nadm:x:4:user,syslog\nsudo:x:27:user,dave\nutmp:x:43:\nvideo:x:44:\nplugdev:x:46:\nusers:x:100:\nnogroup:x:65534:\nnobody:x:65534:\nuser:x:1000:\ndave:x:1004:\nsyslog:x:101:\n",
+          "content": "root:x:0:\ndaemon:x:1:\nbin:x:2:\nsys:x:3:\nadm:x:4:user,syslog\ntty:x:5:\ndisk:x:6:\nlp:x:7:\nmail:x:8:\nnews:x:9:\nuucp:x:10:\nman:x:12:\nproxy:x:13:\nkmem:x:15:\ndialout:x:20:\nfax:x:21:\nvoice:x:22:\ncdrom:x:24:\nfloppy:x:25:\ntape:x:26:\nsudo:x:27:user,dave\naudio:x:29:\ndip:x:30:\nwww-data:x:33:\nbackup:x:34:\noperator:x:37:\nlist:x:38:\nirc:x:39:\nsrc:x:40:\ngnats:x:41:\nshadow:x:42:\nutmp:x:43:\nvideo:x:44:\nsasl:x:45:\nplugdev:x:46:\nstaff:x:50:\ngames:x:60:\nusers:x:100:\nnogroup:x:65534:\nnobody:x:65534:\nuser:x:1000:\ndave:x:1004:\nsyslog:x:101:\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
         },
         {
           "path": "/etc/gshadow-",
-          "content": "root:!::\ndaemon:!::\nadm:!::user,syslog\nsudo:!::user,dave\nutmp:!::\nvideo:!::\nplugdev:!::\nusers:!::\nnogroup:!::\nnobody:!::\nuser:!::\ndave:!::\nsyslog:!::\n",
+          "content": "root:!::\ndaemon:!::\nbin:!::\nsys:!::\nadm:!::user,syslog\ntty:!::\ndisk:!::\nlp:!::\nmail:!::\nnews:!::\nuucp:!::\nman:!::\nproxy:!::\nkmem:!::\ndialout:!::\nfax:!::\nvoice:!::\ncdrom:!::\nfloppy:!::\ntape:!::\nsudo:!::user,dave\naudio:!::\ndip:!::\nwww-data:!::\nbackup:!::\noperator:!::\nlist:!::\nirc:!::\nsrc:!::\ngnats:!::\nshadow:!::\nutmp:!::\nvideo:!::\nsasl:!::\nplugdev:!::\nstaff:!::\ngames:!::\nusers:!::\nnogroup:!::\nnobody:!::\nuser:!::\ndave:!::\nsyslog:!::\n",
           "uid": 0,
-          "gid": 0,
-          "mode": 384
+          "gid": 42,
+          "mode": 416
         },
         {
           "path": "/etc/machine-id",
@@ -1445,51 +1442,51 @@
   ],
   "connections": [
     {
-      "sourceDeviceId": "1797630766023-1",
+      "sourceDeviceId": "1797663367998-1",
       "sourceInterfaceId": "GigabitEthernet0/0",
-      "targetDeviceId": "1797630766023-2",
+      "targetDeviceId": "1797663367998-2",
       "targetInterfaceId": "FastEthernet0/1",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797630766023-1",
+      "sourceDeviceId": "1797663367998-1",
       "sourceInterfaceId": "GigabitEthernet0/1",
-      "targetDeviceId": "1797630766023-3",
+      "targetDeviceId": "1797663367998-3",
       "targetInterfaceId": "FastEthernet0/1",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797630766023-1",
+      "sourceDeviceId": "1797663367998-1",
       "sourceInterfaceId": "GigabitEthernet0/2",
-      "targetDeviceId": "1797630766023-8",
+      "targetDeviceId": "1797663367998-8",
       "targetInterfaceId": "eth0",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797630766023-4",
+      "sourceDeviceId": "1797663367998-4",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1797630766023-2",
+      "targetDeviceId": "1797663367998-2",
       "targetInterfaceId": "FastEthernet0/2",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797630766023-5",
+      "sourceDeviceId": "1797663367998-5",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1797630766023-2",
+      "targetDeviceId": "1797663367998-2",
       "targetInterfaceId": "FastEthernet0/3",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797630766023-6",
+      "sourceDeviceId": "1797663367998-6",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1797630766023-3",
+      "targetDeviceId": "1797663367998-3",
       "targetInterfaceId": "FastEthernet0/2",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797630766023-7",
+      "sourceDeviceId": "1797663367998-7",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1797630766023-3",
+      "targetDeviceId": "1797663367998-3",
       "targetInterfaceId": "FastEthernet0/3",
       "type": "ethernet"
     }

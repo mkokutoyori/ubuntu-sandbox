@@ -13,8 +13,6 @@ import { simulationDate } from '@/network/core/SystemClock';
 
 import { SshSession, type SshSessionInit } from './SshSession';
 import type { UtmpSync } from './UtmpSync';
-import { IDLE_LOAD_AVERAGE } from '../system/LoadAverage';
-import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
 export class SshSessionTable {
   private active = new Map<string, SshSession>();
@@ -88,31 +86,8 @@ export class SshSessionTable {
     if (this.list().some(s => s.tty === 'tty1')) return;
     this.open({
       user, uid, sshdPid: 0, tty: 'tty1', auditId: 1,
-      fromIp: ':0', fromHost: '', transport: 'console',
+      fromIp: '', fromHost: '', transport: 'console',
     });
-  }
-
-  // ─── Command renderers (who / w / last all read this table) ──────────
-
-  /** Render `who` — one line per active session. */
-  renderWho(): string {
-    return this.list().map(s =>
-      `${padToWidth(s.user, 8)} ${padToWidth(s.tty, 8)} ` +
-      `${s.loginAt.toISOString().slice(0, 16).replace('T', ' ')} (${s.fromIp})`,
-    ).join('\n');
-  }
-
-  /** Render `w` — uptime/header line followed by one row per session. */
-  renderW(): string {
-    const header = ' ' + this.now().toUTCString().slice(5, 21) + '  up 0 min,  ' +
-      `${this.list().length} users,  load average: ${IDLE_LOAD_AVERAGE}\n` +
-      'USER     TTY       FROM             LOGIN@   IDLE   JCPU   PCPU WHAT';
-    return [header, ...this.list().map(s => s.toWRow())].join('\n');
-  }
-
-  /** Render `last` — most recent `limit` sessions, newest first. */
-  renderLast(limit = 10): string {
-    return this.recent(limit).map(s => s.toLastRow()).join('\n');
   }
 
   nextTty(): string {

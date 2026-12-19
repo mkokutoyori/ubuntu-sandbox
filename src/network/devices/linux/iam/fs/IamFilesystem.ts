@@ -25,61 +25,7 @@ import type { PasswordPolicy } from '../policy/PasswordPolicy';
 import type { PasswordQualityPolicy } from '../policy/PasswordQualityPolicy';
 import { UBUNTU_PAM_FILES, renderUbuntuCommonPassword } from '../../pam/UbuntuPamFiles';
 import { IAM_PATHS, ACCOUNT_DB_BACKUPS } from './IamPaths';
-
-// ─── Skeleton templates (seeded into /etc/skel) ─────────────────────────
-
-/** Files copied into a new home directory — the contents of `/etc/skel`. */
-export const SKEL_FILES: ReadonlyArray<{ name: string; content: string }> = [
-  {
-    name: '.bash_logout',
-    content:
-      '# ~/.bash_logout: executed by bash(1) when login shell exits.\n\n' +
-      '# when leaving the console clear the screen to increase privacy\n\n' +
-      'if [ "$SHLVL" = 1 ]; then\n    [ -x /usr/bin/clear_console ] && /usr/bin/clear_console -q\nfi\n',
-  },
-  {
-    name: '.bashrc',
-    content:
-      '# ~/.bashrc: executed by bash(1) for non-login shells.\n\n' +
-      "# If not running interactively, don't do anything\ncase $- in\n    *i*) ;;\n      *) return;;\nesac\n\n" +
-      "# don't put duplicate lines or lines starting with space in the history.\nHISTCONTROL=ignoreboth\n\n" +
-      'HISTSIZE=1000\nHISTFILESIZE=2000\n',
-  },
-  {
-    name: '.profile',
-    content:
-      '# ~/.profile: executed by the command interpreter for login shells.\n\n' +
-      '# if running bash\nif [ -n "$BASH_VERSION" ]; then\n    # include .bashrc if it exists\n' +
-      '    if [ -f "$HOME/.bashrc" ]; then\n\t. "$HOME/.bashrc"\n    fi\nfi\n\n' +
-      "# set PATH so it includes user's private bin if it exists\nif [ -d \"$HOME/bin\" ] ; then\n" +
-      '    PATH="$HOME/bin:$PATH"\nfi\n',
-  },
-];
-
-/** Canonical `/etc/adduser.conf` — the policy for the Debian `adduser` wrapper. */
-const ADDUSER_CONF = [
-  '# /etc/adduser.conf: `adduser` configuration.',
-  'DSHELL=/bin/bash',
-  'DHOME=/home',
-  'GROUPHOMES=no',
-  'LETTERHOMES=no',
-  'SKEL=/etc/skel',
-  'FIRST_SYSTEM_UID=100',
-  'LAST_SYSTEM_UID=999',
-  'FIRST_SYSTEM_GID=100',
-  'LAST_SYSTEM_GID=999',
-  'FIRST_UID=1000',
-  'LAST_UID=59999',
-  'FIRST_GID=1000',
-  'LAST_GID=59999',
-  'USERGROUPS=yes',
-  'USERS_GID=100',
-  'DIR_MODE=0755',
-  'SETGID_HOME=no',
-  'QUOTAUSER=""',
-  'SKEL_IGNORE_REGEX="dpkg-(old|new|dist|save)"',
-  '',
-].join('\n');
+import { UBUNTU_ADDUSER_CONF, UBUNTU_SKEL_FILES } from './UbuntuAccountFiles';
 
 /** Subordinate ID block size — `useradd` grants 65536 ids per regular user. */
 const SUBORDINATE_BLOCK_SIZE = 65536;
@@ -102,9 +48,9 @@ export class IamFilesystem {
 
     this.writeIfAbsent(IAM_PATHS.loginDefs, loginDefs.render(), 0o644);
     this.writeIfAbsent(IAM_PATHS.useraddDefaults, useraddDefaults.render(), 0o644);
-    this.writeIfAbsent(IAM_PATHS.adduserConf, ADDUSER_CONF, 0o644);
+    this.writeIfAbsent(IAM_PATHS.adduserConf, UBUNTU_ADDUSER_CONF, 0o644);
 
-    for (const file of SKEL_FILES) {
+    for (const file of UBUNTU_SKEL_FILES) {
       this.writeIfAbsent(`${IAM_PATHS.skel}/${file.name}`, file.content, 0o644);
     }
   }
@@ -143,7 +89,8 @@ export class IamFilesystem {
 
   /** Rewrite `/etc/login.defs` after the aging policy changed. */
   rewriteLoginDefs(loginDefs: LoginDefs): void {
-    this.vfs.writeFile(IAM_PATHS.loginDefs, loginDefs.render(), 0, 0, 0o022);
+    const current = this.vfs.readFile(IAM_PATHS.loginDefs) ?? loginDefs.render();
+    this.vfs.writeFile(IAM_PATHS.loginDefs, loginDefs.applyAgingTo(current), 0, 0, 0o022);
   }
 
   // ─── Account database projection ───────────────────────────────────────
@@ -169,10 +116,12 @@ export class IamFilesystem {
       this.vfs.writeFile(live, rendered[live], 0, 0, 0o022);
     }
 
-    this.vfs.chmod(IAM_PATHS.shadow, 0o640);
-    this.vfs.chmod(IAM_PATHS.gshadow, 0o640);
-    this.vfs.chmod(IAM_PATHS.shadowBackup, 0o600);
-    this.vfs.chmod(IAM_PATHS.gshadowBackup, 0o600);
+    const shadowGid = groups.find((g) => g.name === 'shadow')?.gid ?? 0;
+    for (const path of [IAM_PATHS.shadow, IAM_PATHS.gshadow, IAM_PATHS.shadowBackup, IAM_PATHS.gshadowBackup]) {
+      if (!this.vfs.exists(path)) continue;
+      this.vfs.chown(path, 0, shadowGid);
+      this.vfs.chmod(path, 0o640);
+    }
 
     this.writeSubordinateIds(users);
   }
