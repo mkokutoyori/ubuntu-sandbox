@@ -66,11 +66,11 @@ describe('Scénario 4 — sshd_config: dérive fichier vs configuration en mémo
 });
 
 describe('Scénario 4 — authorized_keys: permissions incorrectes ignorées silencieusement', () => {
-  it('authorized_keys en 644 fait échouer l\'authentification par clé et journalise la cause', async () => {
+  it('authorized_keys en 664 fait échouer l\'authentification par clé et journalise la cause', async () => {
     const { client, server } = buildLab();
     await client.executeCommand("ssh-keygen -t ed25519 -N '' -f ~/.ssh/id_ed25519");
     await client.executeCommand('ssh-copy-id -i ~/.ssh/id_ed25519.pub alice@10.0.0.2', 'wonderland\n');
-    await server.executeCommand('chmod 644 /home/alice/.ssh/authorized_keys');
+    await server.executeCommand('chmod 664 /home/alice/.ssh/authorized_keys');
 
     await client.executeCommand('ssh -o PreferredAuthentications=publickey -o PasswordAuthentication=no alice@10.0.0.2 "echo ok"');
 

@@ -96,6 +96,13 @@ export interface ServiceFailedPayload extends ServiceRef {
   reason: string;
 }
 
+export interface ServiceControlExitedPayload extends ServiceRef {
+  job: 'start' | 'reload';
+  tag: string;
+  exitCode: number;
+  output: readonly string[];
+}
+
 export interface ServiceMainExitedPayload extends ServiceRef {
   exitCode?: number;
   signal?: string;
@@ -232,6 +239,7 @@ export type LinuxProcessServiceDomainEvent =
   | { topic: 'linux.service.unmasked'; payload: ServiceEnablementChangedPayload }
   | { topic: 'linux.service.failed'; payload: ServiceFailedPayload }
   | { topic: 'linux.service.main-exited'; payload: ServiceMainExitedPayload }
+  | { topic: 'linux.service.control-exited'; payload: ServiceControlExitedPayload }
   | { topic: 'linux.service.restart-scheduled'; payload: ServiceRestartScheduledPayload }
   | { topic: 'linux.service.start-limited'; payload: ServiceStartLimitedPayload }
   | { topic: 'linux.port.bound'; payload: PortBoundPayload }

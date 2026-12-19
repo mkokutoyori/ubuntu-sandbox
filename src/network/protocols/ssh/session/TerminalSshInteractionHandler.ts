@@ -70,6 +70,10 @@ export class TerminalSshInteractionHandler implements ISshInteractionHandler {
     return this.io.readInput(prompt, !echo);
   }
 
+  promptPassphrase(prompt: string): Promise<string> {
+    return this.io.readInput(prompt, true);
+  }
+
   showWarning(message: string): void {
     if (this.quiet) return;
     for (const line of message.split('\n')) {

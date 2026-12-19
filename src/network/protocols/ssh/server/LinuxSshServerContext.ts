@@ -1044,14 +1044,6 @@ export class LinuxSshServerContext implements ISshServerContext {
     return this.accessPolicy().refusal(user, address) === null;
   }
 
-  /**
-   * StrictModes (`man 5 sshd_config`): refuse a pubkey login when $HOME or
-   * ~/.ssh are group/world-writable, or authorized_keys has any group/other
-   * access at all — mirrors OpenSSH's stock check (0o022 mask on
-   * $HOME/~/.ssh) plus the stricter, universally-taught "must be 0600" rule
-   * on authorized_keys (0o077 mask). Returns the first offending path, or
-   * null when nothing fails.
-   */
   private firstStrictModesViolation(userUid: number, home: string): string | null {
     for (const path of [home, `${home}/.ssh`]) {
       const inode = this.vfs.resolveInode(path, true);
@@ -1063,7 +1055,7 @@ export class LinuxSshServerContext implements ISshServerContext {
     const ak = this.vfs.resolveInode(akPath, true);
     if (ak) {
       if (ak.uid !== userUid && ak.uid !== 0) return akPath;
-      if ((ak.permissions & 0o077) !== 0) return akPath;
+      if ((ak.permissions & 0o022) !== 0) return akPath;
     }
     return null;
   }
