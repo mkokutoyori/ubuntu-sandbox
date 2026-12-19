@@ -1,0 +1,88 @@
+import type { TutorialStep } from '@/labs/tutorial/engine';
+import { linux, linuxAs } from './builders';
+
+const PIRATE = '203\\.0\\.113\\.66';
+const PORTAL = /^<html><body><h1>Clinique veterinaire des Tilleuls - dossiers des patients<\/h1><\/body><\/html>$/m;
+const lastRule = 'iptables -S INPUT | tail -n 1';
+
+export const PART_FOUR_STEPS: readonly TutorialStep[] = [
+  linux('ch15-portes', 'SRV-TILLEULS', 'ss -tulnp', [
+    /0\.0\.0\.0:123 .*"chronyd"/, /127\.0\.0\.53%lo:53 .*"systemd-resolve"/, /0\.0\.0\.0:5355 .*"systemd-resolve"/,
+    /0\.0\.0\.0:21 .*"vsftpd"/, /0\.0\.0\.0:80 .*"nginx"/, /0\.0\.0\.0:22 .*"sshd"/,
+  ]),
+  linux('ch15-scan', 'PC-PIRATE', 'nmap 192.168.20.10', [
+    /^Not shown: 997 closed tcp ports \(reset\)$/m, /^21\/tcp open {2}ftp$/m, /^22\/tcp open {2}ssh$/m, /^80\/tcp open {2}http$/m,
+  ]),
+  linux('ch15-frapper', 'PC-PIRATE', 'nc -zv 192.168.20.10 21\nnc -zv 192.168.20.10 9999', [
+    /^Connection to 192\.168\.20\.10 21 port \[tcp\/ftp\] succeeded!$/m, /^nc: connect to 192\.168\.20\.10 port 9999 \(tcp\) failed: Connection refused$/m,
+  ]),
+  linux('ch15-scan-udp', 'PC-PIRATE', 'nmap -sU -p 53,123,161 192.168.20.10', [
+    /^53\/udp {2}closed {8}domain$/m, /^123\/udp open\|filtered ntp$/m, /^161\/udp closed {8}snmp$/m,
+  ]),
+  linux('ch15-regles', 'SRV-TILLEULS', 'iptables -L -n -v', [
+    /^Chain INPUT \(policy ACCEPT \d+ packets, \S+ bytes\)$/m, /f2b-sshd +tcp +-- .*multiport dports 22$/m,
+    /^Chain f2b-sshd \(1 references\)$/m, /RETURN +all +--/,
+  ]),
+  linux('ch15-memoire', 'SRV-TILLEULS', 'conntrack -L -p tcp --dport 21', [
+    new RegExp(`^tcp +6 \\d+ TIME_WAIT src=${PIRATE} dst=192\\.168\\.20\\.10 sport=\\d+ dport=21 .*\\[ASSURED\\]`, 'm'),
+    /flow entries have been shown\.$/m,
+  ]),
+  linux('ch16-boucle', 'SRV-TILLEULS', `iptables -A INPUT -i lo -j ACCEPT\n${lastRule}`, [/^-A INPUT -i lo -j ACCEPT$/m]),
+  linux('ch16-etabli', 'SRV-TILLEULS', `iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT\n${lastRule}`, [
+    /^-A INPUT -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT$/m,
+  ]),
+  linux('ch16-ping', 'SRV-TILLEULS', `iptables -A INPUT -p icmp --icmp-type echo-request -j ACCEPT\n${lastRule}`, [
+    /^-A INPUT -p icmp -m icmp --icmp-type 8 -j ACCEPT$/m,
+  ]),
+  linux('ch16-ssh', 'SRV-TILLEULS', `iptables -A INPUT -p tcp --dport 22 -s 192.168.10.0/24 -j ACCEPT\n${lastRule}`, [
+    /^-A INPUT -s 192\.168\.10\.0\/24 -p tcp -m tcp --dport 22 -j ACCEPT$/m,
+  ]),
+  linux('ch16-web', 'SRV-TILLEULS', `iptables -A INPUT -p tcp --dport 80 -j ACCEPT\n${lastRule}`, [/^-A INPUT -p tcp -m tcp --dport 80 -j ACCEPT$/m]),
+  linux('ch16-liste', 'SRV-TILLEULS', 'iptables -L INPUT --line-numbers', [
+    /^Chain INPUT \(policy ACCEPT\)$/m, /^1 +f2b-sshd +tcp .*multiport dports ssh$/m, /^2 +ACCEPT +all +-- +anywhere +anywhere *$/m,
+    /^3 +ACCEPT .*ctstate RELATED,ESTABLISHED$/m, /^4 +ACCEPT +icmp .*icmp echo-request$/m, /^5 +ACCEPT +tcp +-- +192\.168\.10\.0\/24 .*tcp dpt:ssh$/m,
+    /^6 +ACCEPT +tcp .*tcp dpt:http$/m,
+  ]),
+  linux('ch16-fermer', 'SRV-TILLEULS', 'iptables -P INPUT DROP\niptables -L INPUT -n | head -n 1', [/^Chain INPUT \(policy DROP\)$/m]),
+  linux('ch16-pirate', 'PC-PIRATE', 'nmap 192.168.20.10\nnc -zv -w 2 192.168.20.10 21\ncurl -s http://192.168.20.10', [
+    /^Not shown: 999 filtered tcp ports \(no-response\)$/m, /^80\/tcp open {2}http$/m,
+    /^nc: connect to 192\.168\.20\.10 port 21 \(tcp\) timed out: Operation now in progress$/m, PORTAL,
+  ], { forbids: [/^22\/tcp/m, /^21\/tcp/m] }),
+  linuxAs('user', 'ch16-admin', 'PC-ADMIN', 'ssh camille@srv-tilleuls hostname\nping -c 2 srv-tilleuls', [
+    /^srv-tilleuls$/m, /^2 packets transmitted, 2 received, 0% packet loss/m,
+  ]),
+  linux('ch16-journaliser', 'SRV-TILLEULS', 'iptables -A INPUT -m limit --limit 5/min --limit-burst 10 -j LOG --log-prefix "INPUT-REFUSE: "\niptables -L INPUT -n --line-numbers | tail -n 1', [
+    /^7 +LOG +all +-- .*limit: avg 5\/min burst 10 LOG flags 0 level 4 prefix "INPUT-REFUSE: "$/m,
+  ]),
+  linux('ch16-refus', 'PC-PIRATE', 'nc -zv -w 2 192.168.20.10 21', [/timed out: Operation now in progress$/m]),
+  linux('ch16-lire-refus', 'SRV-TILLEULS', 'grep INPUT-REFUSE /var/log/kern.log | tail -n 1', [
+    new RegExp(`kernel: \\[ *\\d+\\.\\d{6}\\] INPUT-REFUSE: IN=eth0 OUT= MAC=(?:[0-9a-f]{2}:){13}[0-9a-f]{2} SRC=${PIRATE} DST=192\\.168\\.20\\.10 LEN=60 TOS=0x00 PREC=0x00 TTL=63 ID=\\d+ DF PROTO=TCP SPT=\\d+ DPT=21 WINDOW=\\d+ RES=0x00 SYN URGP=0 $`, 'm'),
+  ]),
+  linux('ch16-compteurs', 'SRV-TILLEULS', 'iptables -L INPUT -n -v --line-numbers', [
+    /^Chain INPUT \(policy DROP \d+ packets, \S+ bytes\)$/m, /^3 +\d+ +\S+ ACCEPT +all .*ctstate RELATED,ESTABLISHED$/m, /^7 +[1-9]\d* +\S+ LOG /m,
+  ]),
+  linux('ch16-mauvais-ordre', 'SRV-TILLEULS', 'iptables -A INPUT -s 203.0.113.66 -j DROP\niptables -L INPUT -n --line-numbers | tail -n 3', [
+    new RegExp(`^8 +DROP +all +-- +${PIRATE} +0\\.0\\.0\\.0/0 *$`, 'm'),
+  ]),
+  linux('ch16-toujours-la', 'PC-PIRATE', 'curl -s -m 3 http://192.168.20.10', [PORTAL]),
+  linux('ch16-bon-ordre', 'SRV-TILLEULS', 'iptables -D INPUT -s 203.0.113.66 -j DROP\niptables -I INPUT 1 -s 203.0.113.66 -j DROP\niptables -L INPUT -n --line-numbers | head -n 4', [
+    new RegExp(`^1 +DROP +all +-- +${PIRATE} `, 'm'), /^2 +f2b-sshd /m,
+  ]),
+  linux('ch16-plus-la', 'PC-PIRATE', 'curl -s -m 3 http://192.168.20.10; echo "code de retour : $?"', [/^code de retour : 28$/m], { forbids: [/Clinique/] }),
+  linux('ch16-nettoyer', 'SRV-TILLEULS', 'iptables -D INPUT 1\niptables -L INPUT -n --line-numbers | head -n 3', [/^1 +f2b-sshd /m], { forbids: [new RegExp(PIRATE)] }),
+  linux('ch16-ipv6', 'SRV-TILLEULS', 'ip6tables -A INPUT -i lo -j ACCEPT\nip6tables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT\nip6tables -A INPUT -p ipv6-icmp -j ACCEPT\nip6tables -A INPUT -p tcp --dport 80 -j ACCEPT\nip6tables -P INPUT DROP\nip6tables -L INPUT -n', [
+    /^Chain INPUT \(policy DROP\)$/m, /^ACCEPT +ipv6-icmp +::\/0 +::\/0/m, /^ACCEPT +tcp +::\/0 +::\/0 +tcp dpt:80$/m,
+  ], { forbids: [/dpt:22/] }),
+  linux('ch16-installer', 'SRV-TILLEULS', 'apt install -y iptables-persistent', [
+    /^The following additional packages will be installed:\n {2}netfilter-persistent$/m,
+    /^The following NEW packages will be installed:\n {2}iptables-persistent netfilter-persistent$/m,
+    /^Setting up iptables-persistent \(1\.0\.16\) \.\.\.$/m,
+  ]),
+  linux('ch16-fichiers', 'SRV-TILLEULS', 'ls -l /etc/iptables\nhead -n 12 /etc/iptables/rules.v4', [
+    /rules\.v4$/m, /rules\.v6$/m, /^# Generated by iptables-save v1\.8\.7 on /m, /^:INPUT DROP \[\d+:\d+\]$/m, /^:f2b-sshd - \[0:0\]$/m,
+    /^-A INPUT -i lo -j ACCEPT$/m,
+  ]),
+  linux('ch16-redemarrer', 'SRV-TILLEULS', 'reboot\niptables -L INPUT -n --line-numbers\nfail2ban-client status sshd', [
+    /^Chain INPUT \(policy DROP\)$/m, /^5 +ACCEPT +tcp +-- +192\.168\.10\.0\/24 /m, /^7 +LOG .*prefix "INPUT-REFUSE: "$/m, /Total banned:\t0$/m,
+  ]),
+];

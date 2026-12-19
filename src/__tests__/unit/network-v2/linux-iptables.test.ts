@@ -456,13 +456,13 @@ describe('iptables', () => {
     it('should support -m state --state ESTABLISHED,RELATED', async () => {
       await server.executeCommand('iptables -A INPUT -m state --state ESTABLISHED,RELATED -j ACCEPT');
       const out = await server.executeCommand('iptables -S INPUT');
-      expect(out).toContain('-A INPUT -m state --state ESTABLISHED,RELATED -j ACCEPT');
+      expect(out).toContain('-A INPUT -m state --state RELATED,ESTABLISHED -j ACCEPT');
     });
 
     it('should support -m conntrack --ctstate', async () => {
       await server.executeCommand('iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT');
       const out = await server.executeCommand('iptables -S INPUT');
-      expect(out).toContain('-m conntrack --ctstate ESTABLISHED,RELATED');
+      expect(out).toContain('-m conntrack --ctstate RELATED,ESTABLISHED');
     });
 
     it('should support -m multiport --dports', async () => {
@@ -676,7 +676,7 @@ describe('iptables', () => {
       expect(out).toContain('-P FORWARD DROP');
       expect(out).toContain('-P OUTPUT ACCEPT');
       expect(out).toContain('-A INPUT -i lo -j ACCEPT');
-      expect(out).toContain('-m state --state ESTABLISHED,RELATED');
+      expect(out).toContain('-m state --state RELATED,ESTABLISHED');
       expect(out).toContain('--dport 22');
       expect(out).toContain('--dport 80');
       expect(out).toContain('--dport 443');
@@ -693,7 +693,7 @@ describe('iptables', () => {
 
       const fwdOut = await server.executeCommand('iptables -S FORWARD');
       expect(fwdOut).toContain('-A FORWARD -i eth1 -o eth0 -j ACCEPT');
-      expect(fwdOut).toContain('-m state --state ESTABLISHED,RELATED');
+      expect(fwdOut).toContain('-m state --state RELATED,ESTABLISHED');
     });
 
     it('should implement port forwarding with DNAT', async () => {
@@ -1089,7 +1089,7 @@ describe('iptables', () => {
     it('should parse state match in rules', async () => {
       await server.executeCommand('iptables -A INPUT -m state --state ESTABLISHED,RELATED -j ACCEPT');
       const out = await server.executeCommand('iptables -S INPUT');
-      expect(out).toContain('-m state --state ESTABLISHED,RELATED -j ACCEPT');
+      expect(out).toContain('-m state --state RELATED,ESTABLISHED -j ACCEPT');
     });
 
     it('should parse conntrack match with --ctstate', async () => {
@@ -1242,7 +1242,7 @@ describe('iptables -L output fidelity', () => {
   it('renders a state match the iptables way (no colon)', async () => {
     await server.executeCommand('iptables -A INPUT -m state --state ESTABLISHED,RELATED -j ACCEPT');
     const out = await server.executeCommand('iptables -L INPUT -n');
-    expect(out).toMatch(/state ESTABLISHED,RELATED/);
+    expect(out).toMatch(/state RELATED,ESTABLISHED/);
     expect(out).not.toMatch(/state:/);
   });
 

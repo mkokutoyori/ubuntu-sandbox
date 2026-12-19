@@ -17,6 +17,7 @@
 
 import { simulationNowMs } from '@/network/core/SystemClock';
 import { formatCtime } from './time/ctime';
+import { parseStateList } from './netfilter/ConntrackStates';
 import { LOG_FLAG_OPTIONS, LOG_TARGET_OPTIONS, logTargetProblem, xtLogInfo, xtLogListing, xtLogSave, type XtLogInfo } from './netfilter/XtLog';
 import type { IpsetManager } from './ipset/IpsetManager';
 import { HashlimitTables, hashlimitListing, parseHashlimit } from './IptablesHashlimit';
@@ -1500,7 +1501,7 @@ export class LinuxIptablesManager {
     columns.push(
       { header: 'target', width: 10, value: (row) => `${row.r.target} ` },
       { header: ' prot ', width: 6, value: (row) => `${row.r.negProtocol ? '!' : ' '}${row.r.protocol || 'all'}` },
-      { header: 'opt', width: 3, value: (row) => (row.r.fragment === 'only' ? '-f ' : row.r.fragment === 'not' ? '!f ' : '-- ') },
+      { header: 'opt', width: 3, value: (row) => (this.family === 6 ? '   ' : row.r.fragment === 'only' ? '-f ' : row.r.fragment === 'not' ? '!f ' : '-- ') },
     );
     if (verbose) {
       columns.push(
@@ -1518,7 +1519,7 @@ export class LinuxIptablesManager {
   }
 
   private fmtAddr(addr: string, neg: boolean, numeric: boolean): string {
-    const text = addr || (numeric ? '0.0.0.0/0' : 'anywhere');
+    const text = addr || (numeric ? (this.family === 6 ? '::/0' : '0.0.0.0/0') : 'anywhere');
     return `${neg ? '!' : ' '}${text}`;
   }
 
@@ -1536,7 +1537,7 @@ export class LinuxIptablesManager {
     if (transport.length > 0) parts.push(`${r.protocol} ${transport.join(' ')}`);
     if (r.icmpType !== null) parts.push(this.icmpListText(r.icmpType, numeric));
     for (const m of r.matches) {
-      const s = this.fmtMatch(m, numeric);
+      const s = this.fmtMatch(m, numeric, r.protocol);
       if (s) parts.push(s);
     }
     const t = r.target === 'LOG' ? xtLogListing(xtLogInfo(r.targetOptions), numeric)
@@ -1564,7 +1565,7 @@ export class LinuxIptablesManager {
     return this.resolveService(parseInt(spec, 10), proto || 'tcp') ?? spec;
   }
 
-  private fmtMatch(m: MatchExtension, numeric: boolean): string {
+  private fmtMatch(m: MatchExtension, numeric: boolean, protocol = ''): string {
     const o = m.options;
     const bang = (option: string): string => (inverts(m, option) ? '! ' : '');
     switch (m.module) {
@@ -1575,7 +1576,10 @@ export class LinuxIptablesManager {
         const listed = MULTIPORT_LISTING.find(([option]) => o.get(option));
         if (listed === undefined) return 'multiport';
         const [option, label] = listed;
-        return `multiport ${label} ${inverts(m, option) ? ' !' : ''}${o.get(option)}`;
+        const ports = (o.get(option) ?? '').split(',')
+          .map((item) => item.split(':').map((port) => this.portLabel(port, protocol, numeric)).join(':'))
+          .join(',');
+        return `multiport ${label} ${inverts(m, option) ? ' !' : ''}${ports}`;
       }
       case 'recent': {
         const flags: Array<[string, string]> = [['--set', 'SET'], ['--rcheck', 'CHECK'], ['--update', 'UPDATE'], ['--remove', 'REMOVE']];
@@ -2562,6 +2566,11 @@ export class LinuxIptablesManager {
               const numeric = this.numericPortSpec(value, rule.protocol);
               if (numeric === null) return `iptables: invalid port/service \`${value}' specified`;
               value = numeric;
+            }
+            if ((module === 'state' && name === '--state') || (module === 'conntrack' && name === '--ctstate')) {
+              const parsed = parseStateList(module, value);
+              if ('problem' in parsed) return this.parameterProblem(parsed.problem);
+              value = parsed.states;
             }
             options.set(name, value);
             if (inverted) negated.add(name);

@@ -21,6 +21,8 @@
     "rendu/11-les-cles-ssh.md",
     "rendu/12-durcir-ssh.md",
     "rendu/13-fail2ban.md",
-    "rendu/14-tp-une-porte-blindee.md"
+    "rendu/14-tp-une-porte-blindee.md",
+    "rendu/15-comprendre-le-filtrage.md",
+    "rendu/16-iptables-pas-a-pas.md"
   ]
 }
