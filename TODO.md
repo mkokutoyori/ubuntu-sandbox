@@ -6554,3 +6554,11 @@ The command line is now read by a port of `src/sudo/parse_args.c` (`iam/SudoComm
 6. **Prefix strippers that still read a sudo line by hand**, ignoring its options (`sudo -u alice vi f` is not seen as an editor launch): `LinuxTerminalSession` (the five sites that strip `sudo ` before deciding an interactive launch), `editorLaunch.ts`, `lessLaunch.ts`, `LinuxStreamPlans.ts`, `LinuxCommandRegistry.ts`, the transfer and script regexes of `LinuxMachine`, the prompt regex of `SshInteractiveSubShell`, `SQLPlusSession`'s `INTERACTIVE_HOST_LAUNCHER` and the executor's `extractCommandHead`. Each must ask `sudoRunCommand` (rule 2); not closed in the parser change because each site decides a different launch and needs its own probe.
 7. **The refusals print on standard output** (`admitSudo`, `sudoListingRefusal`, `validateSudo`): sudo writes `… is not in the sudoers file.`, `Sorry, user … is not allowed to execute …` and `sudo: unknown user` on standard error, so `sudo cmd 2>/dev/null` hides them on a real machine and not here. The refusal record carries `output` only; giving it `stderr` touches every caller of `admitSudo`.
 8. **`sudo -i <network command>` on the asynchronous path** (ping, ssh, curl… through the network runner) runs the command directly as the target: no login environment, and the audit names the command rather than `/bin/bash -c …`.
+
+### [syslog] les numeros des categories syslog sont ecrits cinq fois
+`network/syslog/types.ts` (`SYSLOG_FACILITY`) est la table de reference, et `LinuxLogManager` la lit. A cote, chaque outil reecrit
+les numeros avec son propre vocabulaire : `LoggerTool` (`FACILITIES`, noms de `logger -p`, avec `security` et `mark`), `JournalctlTool`
+(`FACILITY_NAMES`, noms de `--facility`, 12 a 15 en chiffres), `TcpdumpSyslog` (`FACILITIES`, noms que tcpdump imprime : `kernel`, `ntp`,
+`console`) et `AudispPlugins` (mots `LOG_AUTHPRIV`... de `audisp-syslog`). Vu en corrigeant la categorie des lignes de PAM (authpriv, 10).
+**Pourquoi ce n'est pas ferme** : les vocabulaires different vraiment d'un outil a l'autre ; il faut deriver chaque table de la reference
+en gardant ses alias et ses noms propres, et chaque outil a ses sondes a relancer, hors du changement qui a revele le doublon.

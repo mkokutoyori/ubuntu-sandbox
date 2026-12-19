@@ -18,7 +18,7 @@ import type { JournalRecord } from './journal/JournalRecord';
 import { fieldValues } from './journal/JournalRecord';
 import { kernelBootMessages, kernelCommandLine, defaultKernelBootFacts, type KernelBootFacts } from './boot/KernelBootLog';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
-import { SYSLOG_FACILITY } from '@/network/syslog/types';
+import { SYSLOG_FACILITY, type SyslogFacilityName } from '@/network/syslog/types';
 import { SyslogForwardSocket } from './syslog/SyslogForwardSocket';
 import type { AppendCreation, AppendDescriptor, AppendFailure } from './VirtualFileSystem';
 import { decodeSealingKey, encodeSealingKey } from './journal/seal/SealingKeyFile';
@@ -401,10 +401,10 @@ export class LinuxLogManager {
     return this.nextPid++;
   }
 
-  logAuth(tag: string, message: string, pid?: number, unit?: string, priority = 'info'): void {
+  logAuth(tag: string, message: string, pid?: number, unit?: string, priority = 'info', facility: SyslogFacilityName = 'auth'): void {
     this.addEntry({
       priority: PRIORITY_NAMES[priority] ?? PRIORITY_NAMES.info,
-      facility: FACILITY_NAMES.auth,
+      facility: FACILITY_NAMES[facility],
       // Ubuntu's systemd unit for sshd is `ssh.service`, even though
       // the binary identifies itself as `sshd` in syslog lines. Let
       // callers split the two so `journalctl -u ssh` works and the
