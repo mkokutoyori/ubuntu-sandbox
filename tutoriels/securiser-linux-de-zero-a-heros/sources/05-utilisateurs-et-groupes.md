@@ -21,15 +21,15 @@ Chaque compte de la machine occupe une ligne du fichier `/etc/passwd`. Regardons
 Chaque ligne est découpée en **sept champs** séparés par des deux-points. Prenons celle de Camille, que nous avons déjà croisée :
 
 ```text
-camille:x:1004:1005:Camille Roussel:/home/camille:/bin/bash
+camille:x:1000:1001:Camille Roussel:/home/camille:/bin/bash
 ```
 
 | Champ | Valeur | Signification |
 |-------|--------|---------------|
 | 1 | `camille` | le **nom** du compte, celui qu'on tape pour se connecter |
 | 2 | `x` | autrefois le mot de passe ; aujourd'hui un `x` qui dit « allez voir dans `/etc/shadow` » |
-| 3 | `1004` | l'**UID** (*user identifier*), le numéro du compte |
-| 4 | `1005` | le **GID** (*group identifier*), le numéro de son groupe **principal** |
+| 3 | `1000` | l'**UID** (*user identifier*), le numéro du compte |
+| 4 | `1001` | le **GID** (*group identifier*), le numéro de son groupe **principal** |
 | 5 | `Camille Roussel` | un commentaire libre, souvent le nom complet (on l'appelle le champ GECOS, pour des raisons historiques sans intérêt) |
 | 6 | `/home/camille` | son dossier personnel |
 | 7 | `/bin/bash` | son **shell**, le programme lancé quand il se connecte |
@@ -42,18 +42,18 @@ Bien vu sur les deux points. Dans les premiers Unix, ce fichier contenait vraime
 
 ### Les numéros, et seulement les numéros
 
-Le système, lui, ne s'intéresse pas aux noms. En interne, **tout** est numéro : un fichier appartient à l'UID 1004, pas à « camille ». Le nom n'est qu'une étiquette pour les humains, que `/etc/passwd` permet de traduire.
+Le système, lui, ne s'intéresse pas aux noms. En interne, **tout** est numéro : un fichier appartient à l'UID 1000, pas à « camille ». Le nom n'est qu'une étiquette pour les humains, que `/etc/passwd` permet de traduire.
 
 Les UID sont rangés par tranches, sur Ubuntu :
 
 | UID | Qui ? | Exemple |
 |-----|-------|---------|
 | `0` | l'administrateur, tout-puissant | `root` |
-| `1` à `999` | les comptes **système**, utilisés par les services | `daemon`, `syslog`, `ftp`, `www-data` |
+| `1` à `999` | les comptes **système**, utilisés par les services | `daemon`, `bin`, `www-data`, `ftp` |
 | `1000` et plus | les comptes des **humains** | `camille`, `julien` |
 | `65534` | `nobody`, le compte « personne », qui n'a droit à rien | `nobody` |
 
-Les comptes système existent pour appliquer le **principe du moindre privilège** aux programmes eux-mêmes. Le serveur FTP, par exemple, ne tourne pas en `root` pour servir les fichiers : il utilise le compte `ftp`, qui ne peut rien faire d'autre. Si un pirate trouve une faille dans le serveur FTP, il héritera des droits de `ftp`, pas de ceux de `root`. Regardez son shell :
+Les comptes système existent pour appliquer le **principe du moindre privilège** aux programmes eux-mêmes. Le serveur web, par exemple, ne sert pas les pages en `root` : ses processus de travail utilisent le compte `www-data`, qui ne peut rien faire d'autre. Si un pirate trouve une faille dans le site, il héritera des droits de `www-data`, pas de ceux de `root`. Le serveur FTP a de même son compte `ftp`, créé par le paquet `vsftpd` au moment de son installation (d'où son commentaire, `ftp daemon`, et son numéro, le premier libre au-dessus de 100). Regardez leur shell :
 
 {{step:ch05-compte-systeme}}
 
@@ -70,6 +70,8 @@ Un **groupe** rassemble plusieurs comptes, pour leur donner des droits en commun
 Les groupes sont décrits dans `/etc/group`, avec quatre champs : le nom, un `x` (le mot de passe de groupe, que personne n'utilise), le GID, et la liste des **membres** :
 
 {{step:ch05-group}}
+
+Remarquez au passage que le groupe `camille` porte le numéro 1001, et non 1000 comme l'UID de Camille : le groupe `veto` a été créé avant elle et occupait déjà le 1000. `useradd` prend alors le premier numéro libre. Rien de grave, mais c'est la preuve qu'UID et GID sont deux compteurs indépendants.
 
 Chaque compte a :
 
@@ -103,7 +105,7 @@ Le dossier personnel n'est pas vide : `useradd -m` y a copié les fichiers du **
 
 {{step:ch05-skel}}
 
-Ce sont des fichiers cachés (leur nom commence par un point) : `.bashrc` et `.profile` règlent le terminal, `.bash_logout` est lu à la déconnexion. Remarquez que le dossier appartient bien à `lea` et à son groupe `lea`.
+Ce sont des fichiers cachés (leur nom commence par un point) : `.bashrc` et `.profile` règlent le terminal, `.bash_logout` est lu à la déconnexion. Remarquez que le dossier appartient bien à `lea` et à son groupe `lea`, et regardez ses droits : `drwxr-x---`. Nous apprendrons à lire ces lettres au chapitre 7 ; retenez pour l'instant que les autres utilisateurs n'ont **pas** le droit d'entrer dans le dossier de Léa. C'est un réglage de sécurité d'Ubuntu (depuis la version 21.04), fixé par la ligne `HOME_MODE 0750` du fichier `/etc/login.defs`, qui règle le comportement de `useradd`.
 
 ::: info
 Ubuntu propose aussi la commande `adduser`, plus conviviale : elle pose des questions (nom complet, mot de passe…) et règle tout toute seule. C'est très pratique au quotidien, mais comme elle est interactive, je m'en tiendrai à `useradd` dans les exemples du livre.
@@ -171,7 +173,7 @@ Pour finir, trois commandes qui permettent de savoir qui utilise la machine, et 
 
 {{step:ch05-last}}
 
-On y voit les connexions de Camille depuis votre poste (pendant les exemples précédents) et la connexion de `root` sur la console. Et tout en bas, en dessous, on devine celle du pirate du chapitre 1… Nous apprendrons à mener l'enquête dans ces fichiers dans la dernière partie du cours.
+`who` ne montre qu'une session : celle de `root`, sur `tty1`, la console de la machine (le clavier et l'écran branchés dessus). `last`, lui, se souvient de tout ce qui s'est passé depuis le démarrage, du plus récent au plus ancien : la session de console, toujours ouverte (`still logged in`), le démarrage de la machine (`reboot system boot`)… et, sur `pts/0`, une connexion de `root` depuis `203.0.113.66`. Cette adresse, vous la connaissez : c'est celle de `PC-PIRATE`. C'est l'intrusion du chapitre 1, et elle a laissé sa trace. Remarquez enfin que la tentative ratée de Léa n'apparaît pas : `last` ne retient que les connexions **réussies**. Nous apprendrons à mener l'enquête sur les échecs dans la dernière partie du cours.
 
 ::: summary
 - Chaque compte est une ligne de `/etc/passwd`, en sept champs : nom, `x`, UID, GID, commentaire, dossier personnel, shell.
