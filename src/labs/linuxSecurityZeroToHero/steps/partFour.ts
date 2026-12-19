@@ -85,4 +85,48 @@ export const PART_FOUR_STEPS: readonly TutorialStep[] = [
   linux('ch16-redemarrer', 'SRV-TILLEULS', 'reboot\niptables -L INPUT -n --line-numbers\nfail2ban-client status sshd', [
     /^Chain INPUT \(policy DROP\)$/m, /^5 +ACCEPT +tcp +-- +192\.168\.10\.0\/24 /m, /^7 +LOG .*prefix "INPUT-REFUSE: "$/m, /Total banned:\t0$/m,
   ]),
+  linux('ch17-etat', 'SRV-TILLEULS', 'ufw status\nufw --version', [/^Status: inactive$/m, /^ufw 0\.36\.1$/m]),
+  linux('ch17-defauts', 'SRV-TILLEULS', 'grep -v "^#" /etc/default/ufw | grep -v "^$"', [
+    /^IPV6=yes$/m, /^DEFAULT_INPUT_POLICY="DROP"$/m, /^DEFAULT_OUTPUT_POLICY="ACCEPT"$/m, /^DEFAULT_FORWARD_POLICY="DROP"$/m,
+  ]),
+  linux('ch17-menage', 'SRV-TILLEULS', 'apt purge -y iptables-persistent netfilter-persistent\niptables -P INPUT ACCEPT\niptables -F INPUT\nip6tables -P INPUT ACCEPT\nip6tables -F INPUT\nsystemctl restart fail2ban\niptables -S INPUT', [
+    /^ {2}iptables-persistent\* netfilter-persistent\*$/m, /^Purging configuration files for iptables-persistent \(1\.0\.16\) \.\.\.$/m, /^-P INPUT ACCEPT$/m,
+  ], { forbids: [/^-A INPUT/m] }),
+  linux('ch17-politiques', 'SRV-TILLEULS', 'ufw default deny incoming\nufw default allow outgoing', [
+    /^Default incoming policy changed to 'deny'$/m, /^Default outgoing policy changed to 'allow'$/m, /^\(be sure to update your rules accordingly\)$/m,
+  ]),
+  linux('ch17-regles', 'SRV-TILLEULS', 'ufw allow from 192.168.10.0/24 to any port 22 proto tcp\nufw allow http\nufw show added', [
+    /^Rules updated\nRules updated\nRules updated \(v6\)$/m, /^ufw allow from 192\.168\.10\.0\/24 to any port 22 proto tcp$/m, /^ufw allow 80\/tcp$/m,
+  ]),
+  linux('ch17-allumer', 'SRV-TILLEULS', 'ufw enable\nufw status verbose', [
+    /^Firewall is active and enabled on system startup$/m, /^Logging: on \(low\)$/m,
+    /^Default: deny \(incoming\), allow \(outgoing\), disabled \(routed\)$/m,
+    /^22\/tcp +ALLOW IN +192\.168\.10\.0\/24/m, /^80\/tcp \(v6\) +ALLOW IN +Anywhere \(v6\)/m,
+  ], { forbids: [/^22\/tcp \(v6\)/m] }),
+  linux('ch17-coulisses', 'SRV-TILLEULS', 'iptables -S INPUT\niptables -S ufw-user-input\ngrep "echo-request" /etc/ufw/before.rules', [
+    /^-P INPUT DROP\n-A INPUT -j ufw-before-logging-input\n-A INPUT -j ufw-before-input\n-A INPUT -j ufw-after-input\n-A INPUT -j ufw-after-logging-input\n-A INPUT -j ufw-reject-input\n-A INPUT -j ufw-track-input$/m,
+    /^-A ufw-user-input -s 192\.168\.10\.0\/24 -p tcp -m tcp --dport 22 -j ACCEPT$/m,
+    /^-A ufw-before-input -p icmp --icmp-type echo-request -j ACCEPT$/m,
+  ]),
+  linux('ch17-pirate', 'PC-PIRATE', 'ping -c 1 192.168.20.10\nnc -zv -w 2 192.168.20.10 22\ncurl -s -o /dev/null -w "%{http_code}\\n" http://192.168.20.10', [
+    /1 packets transmitted, 1 received/, /^nc: connect to 192\.168\.20\.10 port 22 \(tcp\) timed out: Operation now in progress$/m, /^200$/m,
+  ]),
+  linuxAs('user', 'ch17-admin', 'PC-ADMIN', 'ssh camille@srv-tilleuls hostname', [/^srv-tilleuls$/m], { typed: 'Le chat de Moka dort au soleil' }),
+  linux('ch17-journal', 'SRV-TILLEULS', 'tail -n 1 /var/log/ufw.log\ncat /etc/rsyslog.d/20-ufw.conf', [
+    /^\w{3} [ \d]\d \d\d:\d\d:\d\d srv-tilleuls kernel: \[ *\d+\.\d{6}\] \[UFW BLOCK\] IN=eth0 OUT= MAC=\S+ SRC=203\.0\.113\.66 DST=192\.168\.20\.10 .* PROTO=TCP SPT=\d+ DPT=22 .*SYN /m,
+    /^:msg,contains,"\[UFW " \/var\/log\/ufw\.log$/m,
+  ]),
+  linux('ch17-limit', 'SRV-TILLEULS', 'ufw limit from 192.168.10.0/24 to any port 22 proto tcp\nufw status numbered', [
+    /^Rule updated$/m, /^\[ 1\] 22\/tcp +LIMIT IN +192\.168\.10\.0\/24/m,
+  ]),
+  linux('ch17-ftp', 'SRV-TILLEULS', 'ufw allow 21/tcp\nufw status numbered', [
+    /^Rule added\nRule added \(v6\)$/m, /^\[ 3\] 21\/tcp +ALLOW IN +Anywhere/m, /^\[ 5\] 21\/tcp \(v6\) +ALLOW IN +Anywhere \(v6\)/m,
+  ]),
+  linux('ch17-supprimer', 'SRV-TILLEULS', 'ufw delete 3\nufw status numbered', [
+    /^Deleting:\n allow 21\/tcp\nProceed with operation \(y\|n\)\? y\nRule deleted$/m, /^\[ 4\] 21\/tcp \(v6\) +ALLOW IN +Anywhere \(v6\)/m,
+  ], { typed: 'y' }),
+  linux('ch17-supprimer-v6', 'SRV-TILLEULS', 'ufw delete allow 21/tcp\nufw status', [/^Could not delete non-existent rule\nRule deleted \(v6\)$/m], { forbids: [/^21\/tcp/m] }),
+  linux('ch17-demarrage', 'SRV-TILLEULS', 'grep ^ENABLED /etc/ufw/ufw.conf\nreboot\nufw status\niptables -S INPUT', [
+    /^ENABLED=yes$/m, /^Status: active$/m, /^22\/tcp +LIMIT +192\.168\.10\.0\/24/m, /^-A INPUT -j ufw-before-input$/m,
+  ]),
 ];
