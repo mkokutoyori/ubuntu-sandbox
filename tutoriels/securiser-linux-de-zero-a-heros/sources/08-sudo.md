@@ -44,7 +44,7 @@ Tout y est : l'utilisateur, le terminal, le dossier où il se trouvait, l'identi
 
 ### Le fichier sudoers
 
-Qui a le droit d'utiliser `sudo`, et pour faire quoi ? C'est le fichier `/etc/sudoers` qui le dit. Regardons ses règles (sans les commentaires) :
+Qui a le droit d'utiliser `sudo`, et pour faire quoi ? C'est le fichier `/etc/sudoers` qui le dit. Il est en lecture seule, même pour `root` (`440`), et seul `root` peut le lire : Camille passe donc par `sudo` pour le consulter. Regardons-le sans ses commentaires :
 
 {{step:ch08-sudoers}}
 
@@ -60,7 +60,9 @@ qui    où=(en tant que qui:en tant que quel groupe)    quoi
 - `(ALL:ALL)` : en tant que n'importe quel utilisateur et n'importe quel groupe ;
 - `ALL` : n'importe quelle commande.
 
-Autrement dit : les membres du groupe `sudo` peuvent tout faire. C'est pour cela qu'au chapitre 4, nous avons regardé qui était membre de ce groupe : être dans `sudo`, c'est être `root`.
+Autrement dit : les membres du groupe `sudo` peuvent tout faire. C'est pour cela qu'au chapitre 4, nous avons regardé qui était membre de ce groupe : être dans `sudo`, c'est être `root`. La règle de `root` dit la même chose pour `root` lui-même, et celle de `%admin` est un héritage des anciennes versions d'Ubuntu : le groupe `admin` n'existe plus sur un système récent, elle ne sert donc à personne.
+
+Les quatre lignes `Defaults` règlent le comportement de `sudo` pour tout le monde. `env_reset` repart d'un environnement propre au lieu d'hériter des variables de la personne qui tape la commande ; `mail_badpass` prévient l'administrateur par courrier quand quelqu'un se trompe de mot de passe ; `secure_path` fixe la liste des dossiers où `sudo` cherche les commandes, pour qu'un utilisateur ne puisse pas glisser un faux `ls` dans un dossier à lui ; `use_pty` fait tourner la commande dans un terminal à part, ce qui empêche un programme lancé en `root` d'écrire dans le terminal de l'utilisateur une fois la commande terminée.
 
 La dernière ligne, `@includedir /etc/sudoers.d`, dit à `sudo` de lire aussi tous les fichiers du dossier `/etc/sudoers.d`. C'est là que nous allons ajouter nos propres règles, plutôt que de modifier le fichier principal : chaque règle dans son petit fichier, facile à relire et à supprimer.
 
@@ -80,11 +82,11 @@ Créons pour cela un fichier `/etc/sudoers.d/julien-web`. Une règle `sudo` doit
 
 {{step:ch08-regle-julien}}
 
-`parsed OK` pour chaque fichier : la syntaxe est correcte. Voyons ce que Julien peut faire maintenant. La commande `sudo -l` (*list*) affiche les droits `sudo` de l'utilisateur qui la tape :
+`parsed OK` pour chaque fichier, y compris le `README` qu'Ubuntu dépose dans `/etc/sudoers.d` (il ne contient que des commentaires, mais `sudo` le lit comme les autres) : la syntaxe est correcte. Voyons ce que Julien peut faire maintenant. La commande `sudo -l` (*list*) affiche les droits `sudo` de l'utilisateur qui la tape :
 
 {{step:ch08-julien-liste}}
 
-Et essayons :
+La réponse a deux parties : les réglages `Defaults` qui s'appliquent à Julien (ceux du fichier principal, que `sudo` réaffiche à sa façon, les `:` précédés d'une barre oblique), puis la liste de ce qu'il a le droit de lancer : nos deux commandes, et rien d'autre. Et essayons :
 
 {{step:ch08-julien-essaie}}
 
@@ -96,11 +98,9 @@ Méfiez-vous des commandes que vous prêtez : certaines permettent de devenir `r
 
 ### Écrire dans un fichier avec sudo
 
-Un dernier piège classique, que je vous avais promis au chapitre 3. Camille veut ajouter une ligne dans un fichier qui appartient à `root`. Elle tape donc, très logiquement :
+Un dernier piège classique, que je vous avais promis au chapitre 3. Camille veut ajouter le serveur de sauvegarde au fichier `/etc/hosts`, qui appartient à `root`. Elle tape donc, très logiquement :
 
-```console
-camille@srv-tilleuls:~$ sudo echo "une ligne" >> /etc/fichier-de-root
-```
+{{step:ch08-redirection}}
 
 Et ça ne marche pas : `Permission denied`. Pourquoi ? Parce que la redirection `>>` est faite par **son** shell, qui tourne avec **ses** droits, avant même que `sudo` ne démarre. `sudo` n'exécute que `echo`, en `root`, ce qui ne sert à rien.
 
@@ -108,7 +108,7 @@ La solution, c'est `tee`, qui écrit lui-même dans le fichier, et qu'on peut do
 
 {{step:ch08-tee}}
 
-`tee -a` ajoute à la fin du fichier (comme `>>`) ; sans `-a`, il remplace le contenu (comme `>`). Le `> /dev/null` final jette ce que `tee` affiche à l'écran, pour ne pas encombrer le terminal.
+`tee -a` ajoute à la fin du fichier (comme `>>`) ; sans `-a`, il remplace le contenu (comme `>`). Remarquez que Camille n'a pas eu à retaper son mot de passe : elle l'a donné à `sudo` quelques minutes plus tôt, et `sudo` s'en souvient pendant quinze minutes. Le `> /dev/null` final jette ce que `tee` affiche à l'écran, pour ne pas encombrer le terminal.
 
 ### Et root, dans tout ça ?
 
