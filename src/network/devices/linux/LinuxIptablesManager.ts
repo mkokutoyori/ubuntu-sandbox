@@ -540,10 +540,12 @@ const TARGET_TABLE: Readonly<Record<string, TableName>> = {
 // ─── Manager ─────────────────────────────────────────────────────────
 
 export type IptablesServiceResolver = (port: number, proto: string) => string | null;
+export type IptablesServicePortResolver = (name: string, proto: string) => number | null;
 
 export class LinuxIptablesManager {
   private vfs: VirtualFileSystem | null = null;
   private resolveService: IptablesServiceResolver | null = null;
+  private readonly servicePort: IptablesServicePortResolver | null;
   private ownerNames: IptablesOwnerNames | null = null;
   private ipsets: { lookup(): IpsetManager } | null = null;
   private readonly hashlimits = new HashlimitTables();
@@ -570,9 +572,10 @@ export class LinuxIptablesManager {
   constructor(
     vfs?: VirtualFileSystem,
     resolveService?: IptablesServiceResolver,
-    opts?: { family?: 4 | 6; ownerNames?: IptablesOwnerNames; ipsets?: { lookup(): IpsetManager } },
+    opts?: { family?: 4 | 6; ownerNames?: IptablesOwnerNames; ipsets?: { lookup(): IpsetManager }; servicePort?: IptablesServicePortResolver },
   ) {
     if (vfs) this.vfs = vfs;
+    this.servicePort = opts?.servicePort ?? null;
     if (resolveService) this.resolveService = resolveService;
     this.family = opts?.family ?? 4;
     this.ownerNames = opts?.ownerNames ?? null;
@@ -2332,8 +2335,8 @@ export class LinuxIptablesManager {
           if (source ? rule.sport : rule.dport) {
             return this.parameterProblem(`Only one \`--${source ? 'source' : 'destination'}-port' allowed`);
           }
-          const spec = args[i];
-          if (!this.validatePortSpec(spec)) return `iptables: invalid port/service \`${spec}' specified`;
+          const spec = this.numericPortSpec(args[i], rule.protocol);
+          if (spec === null || !this.validatePortSpec(spec)) return `iptables: invalid port/service \`${args[i]}' specified`;
           if (source) { rule.sport = spec; rule.negSport = isNeg; } else { rule.dport = spec; rule.negDport = isNeg; }
           break;
         }
@@ -2486,6 +2489,11 @@ export class LinuxIptablesManager {
                 i++;
               }
             }
+            if (module === 'multiport') {
+              const numeric = this.numericPortSpec(value, rule.protocol);
+              if (numeric === null) return `iptables: invalid port/service \`${value}' specified`;
+              value = numeric;
+            }
             options.set(name, value);
             if (inverted) negated.add(name);
           }
@@ -2577,6 +2585,21 @@ export class LinuxIptablesManager {
       if (isNaN(p) || p < 0 || p > 128) return false;
     }
     return this.tryParseV6(addr) !== null;
+  }
+
+  private numericPortSpec(spec: string, protocol: string | null | undefined): string | null {
+    const port = (part: string): string | null => {
+      if (/^\d+$/.test(part)) return part;
+      const resolved = this.servicePort?.(part, protocol || 'tcp') ?? null;
+      return resolved === null ? null : String(resolved);
+    };
+    const parts = spec.split(',').map((item) => {
+      const bounds = item.split(':');
+      if (bounds.length > 2) return null;
+      const numeric = bounds.map((bound) => (bound === '' ? '' : port(bound)));
+      return numeric.includes(null) ? null : numeric.join(':');
+    });
+    return parts.includes(null) ? null : parts.join(',');
   }
 
   private validatePortSpec(spec: string): boolean {

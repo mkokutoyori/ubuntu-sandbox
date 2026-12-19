@@ -1329,7 +1329,7 @@ describe('§18 — Brute-force protection on every SSH server', () => {
     {
       name: 'Linux: repeated unknown-user attempts get the source banned by fail2ban',
       setup: async (l) => {
-        await l.linux2.executeCommand('sudo systemctl start fail2ban');
+        await l.linux2.executeCommand('sudo apt install -y fail2ban');
       },
       on: l => l.linux1,
       cmd: 'for i in 1 2 3 4 5 6 7 8; do ssh -o NumberOfPasswordPrompts=1 ghost$i@10.0.0.2 hostname; done',

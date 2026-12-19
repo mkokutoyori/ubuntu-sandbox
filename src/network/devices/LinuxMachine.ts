@@ -4767,6 +4767,7 @@ export abstract class LinuxMachine extends EndHost
     const rereadJail = (): void => { this._sshContext?.rereadFail2banJail(); };
     const offJailRestart = bus.subscribeWhere('linux.service.restarted', isFail2ban, rereadJail);
     const offJailStart = bus.subscribeWhere('linux.service.started', isFail2ban, rereadJail);
+    const offJailStop = bus.subscribeWhere('linux.service.stopped', isFail2ban, () => { this._sshContext?.stopFail2banJail(); });
     const offRestart = bus.subscribeWhere('linux.service.restarted', isSsh, reload);
     const offReload = bus.subscribeWhere('linux.service.reloaded', isSsh, reload);
     const offStartRead = bus.subscribeWhere('linux.service.started', isSsh, reload);
@@ -4786,14 +4787,8 @@ export abstract class LinuxMachine extends EndHost
       this.attachSshTcpListeners();
     });
     const offRestartPorts = bus.subscribeWhere('linux.service.restarted', isSsh, rebindPorts);
-    this._sshLifecycleOff = () => { offJailRestart(); offJailStart(); offRestart(); offReload(); offStartRead(); offStopped(); offStarted(); offReloadPorts(); offRestartPorts(); };
-    (this.executor as unknown as { sshContextForFail2ban?: (() => {
-      bannedIps(): string[];
-      totalAuthFailures(): number;
-      unbanIp(ip: string): boolean;
-      bantimeSeconds(): number;
-    }) | null })
-      .sshContextForFail2ban = () => this.getSshServerContext();
+    this._sshLifecycleOff = () => { offJailRestart(); offJailStart(); offJailStop(); offRestart(); offReload(); offStartRead(); offStopped(); offStarted(); offReloadPorts(); offRestartPorts(); };
+    this.executor.fail2banJail = () => this.getSshServerContext()?.fail2ban ?? null;
     return this._sshContext;
   }
 

@@ -2091,7 +2091,7 @@ describe('§35 — auth throttling under repeated sftp failures', () => {
     {
       name: 'fail2ban bans the source IP after the threshold',
       setup: async (l) => {
-        await l.pc2.executeCommand('systemctl start fail2ban');
+        await l.pc2.executeCommand('sudo apt install -y fail2ban');
         for (let i = 0; i < 6; i++) await l.pc1.executeCommand(sftp('root@10.0.0.2', ['pwd']));
       },
       on: l => l.pc1,
@@ -2102,7 +2102,7 @@ describe('§35 — auth throttling under repeated sftp failures', () => {
     {
       name: 'fail2ban-client status sshd lists the banned IP',
       setup: async (l) => {
-        await l.pc2.executeCommand('systemctl start fail2ban');
+        await l.pc2.executeCommand('sudo apt install -y fail2ban');
         for (let i = 0; i < 6; i++) await l.pc1.executeCommand(sftp('root@10.0.0.2', ['pwd']));
       },
       on: l => l.pc2,
