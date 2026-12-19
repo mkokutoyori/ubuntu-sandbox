@@ -19,7 +19,7 @@ const departure = (lab: string): readonly TutorialStep[] => health(lab, [
   linux('sauvegarde-vers-serveur', 'SRV-SAUVEGARDE', `ping -c 2 ${s.windows}`, [/2 packets transmitted, 2 received, 0% packet loss/]),
   server('comptes', 'Get-LocalUser | Format-Table Name,Enabled', [/^marie\s+True\s*$/m, /^stagiaire\s+True\s*$/m]),
   server('administrateurs', 'net localgroup Administrators', [/^marie$/m, /^stagiaire$/m]),
-  server('partage', 'Get-SmbShareAccess -Name Compta', [/AccountName\s*:\s*Everyone/, /AccessRight\s*:\s*Full/]),
+  server('partage', 'Get-SmbShareAccess -Name Compta', [/^Compta\s+\*\s+Everyone\s+Allow\s+Full\s*$/m]),
   server('bureau-a-distance', 'Get-NetTCPConnection -State Listen -LocalPort 3389', [/LocalPort\s*:\s*3389/]),
   linux('port-ouvert', 'PC-PIRATE', `nmap -p 445,3389 ${s.windows}`, [/^445\/tcp\s+open/m, /^3389\/tcp\s+open/m]),
 ]);

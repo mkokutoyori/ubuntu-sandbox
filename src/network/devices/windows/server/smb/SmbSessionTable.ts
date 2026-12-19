@@ -9,16 +9,20 @@
  */
 
 import type { SmbSessionEntry, SmbSessionView } from './SmbTypes';
+import { windowsDialectRevision, type SmbProtocol } from './SmbDialect';
+
+export interface SmbSessionTransport { dialect: SmbProtocol; encrypted: boolean; terminate: () => void }
 
 export class SmbSessionTable {
   private readonly sessions = new Map<number, SmbSessionEntry>();
   private nextId = 1;
 
-  open(clientComputerName: string, clientIp: string, user: string, nowMs: number): number {
+  open(clientComputerName: string, clientIp: string, user: string, nowMs: number, transport: SmbSessionTransport): number {
     const id = this.nextId++;
     this.sessions.set(id, {
       id, clientComputerName, clientIp, user,
       shares: new Set(), connectedAtMs: nowMs, numOpens: 0,
+      dialect: transport.dialect, encrypted: transport.encrypted, terminate: transport.terminate,
     });
     return id;
   }
@@ -40,14 +44,24 @@ export class SmbSessionTable {
     this.sessions.delete(id);
   }
 
+  terminate(id: number): boolean {
+    const session = this.sessions.get(id);
+    if (session === undefined) return false;
+    this.sessions.delete(id);
+    session.terminate();
+    return true;
+  }
+
   list(): SmbSessionEntry[] {
     return [...this.sessions.values()];
   }
 
-  toView(s: SmbSessionEntry): SmbSessionView {
+  toView(s: SmbSessionEntry, nowMs: number): SmbSessionView {
     return {
       id: s.id, clientComputerName: s.clientComputerName, clientIp: s.clientIp,
       user: s.user, shares: [...s.shares], numOpens: s.numOpens,
+      dialect: windowsDialectRevision(s.dialect), encrypted: s.encrypted,
+      secondsExists: Math.max(0, Math.floor((nowMs - s.connectedAtMs) / 1000)),
     };
   }
 }

@@ -20,13 +20,13 @@ function smbclientHost(ctx: LinuxCommandContext): SmbclientHost {
   });
   return {
     resolveHost: async (name) => (await ctx.net.resolveHostname(name))?.toString() ?? null,
-    list: (ip, username, password) => {
-      const answer = requestShareEnum({ tcpStack, targetIp: ip, username, password, workstation });
-      return answer.ok ? { ok: true, shares: answer.shares } : { ok: false, ...failureOf(answer.error) };
+    list: (ip, username, password, transport) => {
+      const answer = requestShareEnum({ tcpStack, targetIp: ip, username, password, workstation, ...transport });
+      return answer.ok ? { ok: true, shares: answer.shares } : { ok: false, ...failureOf(answer.error), negotiationFailed: answer.negotiationFailed, encryptionUnsupported: answer.encryptionUnsupported };
     },
-    connect: (ip, share, username, password) => {
-      const dialed = dialSmbShare({ tcpStack, targetIp: ip, shareName: share, username, password, workstation });
-      return dialed.ok ? { ok: true, connection: dialed.connection } : { ok: false, ...failureOf(dialed.error) };
+    connect: (ip, share, username, password, transport) => {
+      const dialed = dialSmbShare({ tcpStack, targetIp: ip, shareName: share, username, password, workstation, ...transport });
+      return dialed.ok ? { ok: true, connection: dialed.connection } : { ok: false, ...failureOf(dialed.error), negotiationFailed: dialed.negotiationFailed, encryptionUnsupported: dialed.encryptionUnsupported };
     },
     readLocal: (path) => {
       const content = vfs.readFile(absolute(path));
@@ -47,7 +47,7 @@ export const smbclientCommand: LinuxCommand = {
   needsNetworkContext: true,
   manSection: 1,
   complete: makeArgCompleter({
-    flags: ['-L', '--list', '-N', '--no-pass', '-U', '--user', '-c', '--command', '-I', '--ip-address', '-g', '--grepable', '-q', '--quiet', '-p', '--port'],
+    flags: ['-L', '--list', '-N', '--no-pass', '-U', '--user', '-c', '--command', '-I', '--ip-address', '-g', '--grepable', '-q', '--quiet', '-p', '--port', '-m', '--max-protocol', '--option', '--client-protection'],
     hostsAtBarePosition: true,
   }),
   usage: 'smbclient [OPTIONS] service <password>',

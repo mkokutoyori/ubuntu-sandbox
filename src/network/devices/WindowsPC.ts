@@ -351,6 +351,7 @@ import { directoryOfDrive, driveLetterOf, uncRootOf } from './windows/windowsPat
 import { installOracleClientHooks } from './linux/oracleClientHooks';
 import { runOrapki } from '../oracle-net/orapki';
 import { SmbServerConfiguration } from './windows/SmbServerConfiguration';
+import { windowsDialectRevision } from './windows/server/smb/SmbDialect';
 import type { HostCapableDevice } from '@/network';
 import { ERROR_BAD_NETPATH, ERROR_PATH_NOT_FOUND } from './windows/win32ErrorText';
 import { DEFAULT_PROMPT, PROMPT_HELP, renderPrompt } from './windows/WinPrompt';
@@ -1961,6 +1962,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       userMgr: this.userMgr,
       shares: this.smbShares,
       sessions: this.smbSessions,
+      configuration: this.smbServerConfiguration,
       now: () => this.simulatedDate().getTime(),
       hostname: this.hostname,
       domainAuth: (u, p) => this.tryDomainAuth(u, p),
@@ -2874,7 +2876,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       const before = this.smbSessions.list();
       for (const s of before) {
         if (!target || s.clientIp === target.slice(2) || s.clientComputerName === target.slice(2)) {
-          this.smbSessions.close(s.id);
+          this.smbSessions.terminate(s.id);
         }
       }
       return 'The command completed successfully.';
@@ -2923,6 +2925,20 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   /** Undo a mapping, whether named by drive letter or by UNC. */
   unmapNetworkDrive(target: string): boolean {
     return releaseMapping(this.buildNetContext(), this.netUseTable, target);
+  }
+
+  listSmbConnections(): Array<{ server: string; share: string; userName: string; credential: string; dialect: string; encrypted: boolean; numOpens: number }> {
+    const userName = this.domainSession ? `${this.domainSession.netbiosName}\\${this.domainSession.sam}` : `${this.hostname.toUpperCase()}\\${this.userMgr.currentUser}`;
+    return [...this.netUseTable.values(), ...this.implicitShares.values()]
+      .filter(entry => entry.connection !== undefined && entry.connection.isConnected())
+      .map(entry => {
+        const [server = '', share = ''] = entry.remote.replace(/^\\\\/, '').split('\\');
+        const connection = entry.connection!;
+        return {
+          server, share, userName, credential: entry.user,
+          dialect: windowsDialectRevision(connection.dialect), encrypted: connection.encrypted, numOpens: 1,
+        };
+      });
   }
 
   /** Every mapped network drive this machine holds — the one table both interfaces read. */

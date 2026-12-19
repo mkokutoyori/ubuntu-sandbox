@@ -6577,7 +6577,32 @@ Constat, sur SRV-ARPEGE : `Get-Acl C:\Compta | Format-List` rend `Access` comme 
 tables de hachage, où Windows imprime `AccessToString` (une règle par ligne) et ajoute `Sddl` ;
 `Get-NetFirewallRule -DisplayGroup …` est refusé et le magasin ne porte que six règles ;
 `Get-Member` annonce `System.Collections.Hashtable` pour un compte local ;
-`Get-HotFix`, `Get-MpComputerStatus`, `Get-WindowsOptionalFeature`, `Get-SmbConnection`
+`Get-HotFix`, `Get-MpComputerStatus`, `Get-WindowsOptionalFeature`
 n'existent pas ; la clé `WinStations\RDP-Tcp\UserAuthentication` (NLA) est absente ;
 `secedit` n'exporte pas `[Privilege Rights]`. Raison du report : chacune est fermée dans
 le chapitre du livre qui en a besoin (NTFS, pare-feu, accès distant, mises à jour).
+
+### [windows] `Select-Object *` garde la vue par défaut d'un objet reconnu à sa forme
+Constat : `Get-SmbSession | Select-Object *` imprime la table à quatre colonnes de
+`Get-SmbSession` ; PowerShell rend un `Selected.MSFT_SmbSession`, sans donnée de format, donc une
+liste de toutes les propriétés (exemple 5 de la page Microsoft Learn). Même effet pour toutes les
+vues choisies par `pickDefaultColumns` (`PSPipeline.ts`), qui ne voit que les clés. Raison du
+report : `Select-Object` ne marque pas encore ses objets ; le livre utilise `Format-List *`.
+
+### [windows] un lecteur réseau qui ne se reconnecte pas : cmd et PowerShell divergent
+Constat (livre, chapitre 8) : après `Close-SmbSession` sur la session de `PC-ADMIN` ouverte avec un
+ancien mot de passe, `cmd /c dir Z:\` répond `The user name or password is incorrect.` (Win32 1326,
+juste) mais `Get-ChildItem Z:\` répond `Cannot find path 'Z:\' because it does not exist.` alors que
+`Get-PSDrive` liste `Z`. Raison du report : le fournisseur FileSystem de PowerShell ne remonte pas
+l'erreur du redirecteur ; le texte exact de PowerShell 7 pour ce cas n'est pas encore sourcé.
+
+### [windows] SMB : ce que la négociation ne porte pas encore
+Constat : `New-SmbMapping -RequirePrivacy` / `-RequireIntegrity` restent refusés (le mappage ne
+transmet pas l'exigence au `dialSmbShare` : signature `ctx.dialSmbShare(ip, share, user, pw)` de
+`WinNetUse.establishMapping` et la reconnexion `redialMapping`) ; `RequireSecuritySignature` et
+`EnableSecuritySignature` sont stockés sans effet observable (smbXcli signe dès que le serveur
+l'exige, donc aucun refus côté samba, et la propriété `Signed` de `Get-SmbConnection` n'est pas
+dans l'exemple Microsoft) ; l'événement 1003 de `Microsoft-Windows-SmbServer/Operational` qu'un
+accès non chiffré refusé journalise n'existe pas (ni le canal, ni le texte du message, non
+sourcé) ; les largeurs fixes du fichier de format (colonnes de 30 de `Get-SmbShare` et
+`Get-SmbSession`) ne sont pas reproduites, les tables restent ajustées au contenu.

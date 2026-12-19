@@ -68,7 +68,7 @@ export const BOREAL_CHECKS: readonly LabCheck[] = [
   },
   {
     id: 'share-access-follows-group', device: 'FS1', shell: 'powershell', command: 'Get-SmbShareAccess -Name Compta',
-    expects: [/AccountName\s*:\s*BOREAL\\GG-Compta/, /AccessRight\s*:\s*Change/],
+    expects: [/^Compta\s+\*\s+BOREAL\\GG-Compta\s+Allow\s+Change\s*$/m],
     lesson: 'Le partage Compta donne le droit Modification au groupe GG-Compta, et a personne d\'autre.',
   },
   {

@@ -313,15 +313,15 @@ Repadmin: running command /showrepl against server DC2.boreal.local
 DC2.boreal.local
 DSA Options: (none)
 Site Options: (none)
-DSA object GUID: 78bd1191-d16a-78bd-d16a-78bd11d16a8b
-DSA invocationID: invocation-1797580864290-h
+DSA object GUID: 1cec5e5d-1b84-1cec-1b84-1cec5e1b847c
+DSA invocationID: invocation-1797683040915-h
 
 ==== INBOUND NEIGHBORS ======================================
 
 DC=boreal,DC=local
     Default-First-Site-Name\DC1 via RPC
         DC object GUID: 5f843df3-80ef-5f84-80ef-5f843d80ef89
-        Last attempt @ Fri, 18 Dec 2026 08:01:04 GMT was successful (inter-site).
+        Last attempt @ Sat, 19 Dec 2026 12:24:00 GMT was successful (inter-site).
         USNs: 117 / current
 
 ==== OUTBOUND NEIGHBORS ======================================
@@ -329,9 +329,9 @@ DC=boreal,DC=local
 DC=boreal,DC=local
     Default-First-Site-Name\DC1 via RPC
         DC object GUID: 5f843df3-80ef-5f84-80ef-5f843d80ef89
-        Last attempt @ Fri, 18 Dec 2026 08:01:04 GMT was successful (inter-site).
+        Last attempt @ Sat, 19 Dec 2026 12:24:00 GMT was successful (inter-site).
 PS C:\Users\Administrator> repadmin /replsummary
-Replication Summary Start Time: Fri, 18 Dec 2026 08:01:04 GMT
+Replication Summary Start Time: Sat, 19 Dec 2026 12:24:00 GMT
 Beginning data collection for replication summary, this may take awhile:
     .
 
@@ -680,6 +680,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-BOREAL(config)#interface GigabitEthernet0/1
 R-BOREAL(config-if)#ip helper-address 10.30.10.10
 R-BOREAL(config-if)#end
+*Dec 19 12:39:16.915: %SYS-5-CONFIG_I: Configured from console by console
 R-BOREAL#show running-config interface GigabitEthernet0/1
 Building configuration...
 
@@ -722,13 +723,13 @@ PS C:\Users\Administrator> Get-DhcpServerv4Lease -ScopeId 10.30.10.0
 IPAddress       : 10.30.10.100
 ClientId        : 02:00:00:00:00:3C
 ScopeId         : 10.30.10.0
-LeaseExpiryTime : 12/26/2026 8:16:20 AM
+LeaseExpiryTime : 12/27/2026 12:39:16 PM
 AddressState    : Active
 PS C:\Users\Administrator> Get-DhcpServerv4Lease -ScopeId 10.30.20.0
 IPAddress       : 10.30.20.100
 ClientId        : 02:00:00:00:00:44
 ScopeId         : 10.30.20.0
-LeaseExpiryTime : 12/26/2026 8:16:20 AM
+LeaseExpiryTime : 12/27/2026 12:39:16 PM
 AddressState    : Active
 ```
 
@@ -875,54 +876,45 @@ True    No             Success        {File Server}
 PS C:\Users\Administrator> New-Item -ItemType Directory -Path C:\Partages\Compta
     Directory: C:\Partages
 
-Mode        LastWriteTime Length Name
-----        ------------- ------ ----
-d----- 12/18/2026 8:16 AM        Compta
+Mode         LastWriteTime Length Name
+----         ------------- ------ ----
+d----- 12/19/2026 12:39 PM        Compta
 PS C:\Users\Administrator> New-SmbShare -Name Compta -Path C:\Partages\Compta -ChangeAccess BOREAL\GG-Compta
-Name        : Compta
-Path        : C:\Partages\Compta
-Description :
-ShareState  : Online
-ShareType   : FileSystemDirectory
-ScopeName   : *
+Name   ScopeName Path               Description
+----   --------- ----               -----------
+Compta *         C:\Partages\Compta
 PS C:\Users\Administrator> New-Item -ItemType Directory -Path C:\Partages\RH
     Directory: C:\Partages
 
-Mode        LastWriteTime Length Name
-----        ------------- ------ ----
-d----- 12/18/2026 8:16 AM        RH
+Mode         LastWriteTime Length Name
+----         ------------- ------ ----
+d----- 12/19/2026 12:39 PM        RH
 PS C:\Users\Administrator> New-SmbShare -Name RH -Path C:\Partages\RH -ChangeAccess BOREAL\GG-RH
-Name        : RH
-Path        : C:\Partages\RH
-Description :
-ShareState  : Online
-ShareType   : FileSystemDirectory
-ScopeName   : *
+Name ScopeName Path           Description
+---- --------- ----           -----------
+RH   *         C:\Partages\RH
 PS C:\Users\Administrator> Get-SmbShareAccess -Name Compta
-Name              : Compta
-ScopeName         : *
-AccountName       : BOREAL\GG-Compta
-AccessControlType : Allow
-AccessRight       : Change
+Name   ScopeName AccountName      AccessControlType AccessRight
+----   --------- -----------      ----------------- -----------
+Compta *         BOREAL\GG-Compta Allow             Change
 PS C:\Users\Administrator> Get-SmbShareAccess -Name RH
-Name              : RH
-ScopeName         : *
-AccountName       : BOREAL\GG-RH
-AccessControlType : Allow
-AccessRight       : Change
+Name ScopeName AccountName  AccessControlType AccessRight
+---- --------- -----------  ----------------- -----------
+RH   *         BOREAL\GG-RH Allow             Change
 ```
 
 Puis les permissions NTFS. `(OI)(CI)` fait **hériter** les droits aux fichiers et sous-dossiers ; `/inheritance:r` coupe l'héritage venu du dossier parent, pour qu'on n'ait **que** les droits qu'on a écrits :
 
 ```
 PS C:\Users\Administrator> icacls C:\Partages\Compta /inheritance:r /grant "BUILTIN\Administrators:(OI)(CI)F" /grant "BOREAL\GG-Compta:(OI)(CI)M"
+processed file: C:\Partages\Compta
 Successfully processed 1 files; Failed processing 0 files
 PS C:\Users\Administrator> icacls C:\Partages\RH /inheritance:r /grant "BUILTIN\Administrators:(OI)(CI)F" /grant "BOREAL\GG-RH:(OI)(CI)M"
+processed file: C:\Partages\RH
 Successfully processed 1 files; Failed processing 0 files
 PS C:\Users\Administrator> icacls C:\Partages\Compta
-C:\Partages\Compta
-    BUILTIN\Administrators:(OI)(CI)(F)
-    BOREAL\GG-Compta:(OI)(CI)(M)
+C:\Partages\Compta BUILTIN\Administrators:(OI)(CI)(F)
+                   BOREAL\GG-Compta:(OI)(CI)(M)
 
 Successfully processed 1 files; Failed processing 0 files
 PS C:\Users\Administrator> Set-Content C:\Partages\Compta\budget.txt "budget 2026"
@@ -1016,7 +1008,7 @@ RSOP data for WS1\Administrator on WS1 : Logging Mode
 
 COMPUTER SETTINGS
 ------------------
-    Last time Group Policy was applied: Fri Dec 18 2026 08:16:20 GMT+0000 (Coordinated Universal Time)
+    Last time Group Policy was applied: Sat Dec 19 2026 12:39:16 GMT+0000 (Coordinated Universal Time)
     Group Policy was applied from:      10.30.10.10
     Domain Name:                        BOREAL
     Domain Type:                        Windows Active Directory
@@ -1098,7 +1090,7 @@ PS C:\Users\Administrator> New-ADUser -Name "Test Panne" -SamAccountName panne -
 ```
 PS C:\Users\Administrator> Get-ADUser -Filter "SamAccountName -eq 'panne'"
 PS C:\Users\Administrator> repadmin /failcache
-DC1	First failure: Fri, 18 Dec 2026 08:31:20 GMT	Failures: 1	Last error: Inbound replication is disabled
+DC1	First failure: Sat, 19 Dec 2026 12:54:16 GMT	Failures: 1	Last error: Inbound replication is disabled
 ```
 
 👀 **Lire la sortie** : le compte **n'est pas** là, et `repadmin /failcache` nomme le partenaire fautif (`DC1`), le nombre d'échecs et l'**erreur exacte** : `Inbound replication is disabled`. Le diagnostic est immédiat : ce n'est ni le réseau ni le DNS, c'est une **option** posée sur `DC2`.
