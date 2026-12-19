@@ -1289,7 +1289,10 @@ function captureDevice(device: Equipment, twin: Equipment, peers: Map<string, Eq
     const security = captureWindowsSecurityPolicy(device, twin);
     if (security) entry.windowsSecurity = security;
     const domain = device.captureDomainState();
-    if (domain) entry.windowsDomain = domain;
+    if (domain) {
+      entry.windowsDomain = domain;
+      twin.restoreDomainState(domain);
+    }
     const dnsServers = device.staticDnsServers();
     if (dnsServers.length > 0) entry.windowsDnsServers = dnsServers;
     const registry = captureRegistry(device, twin);

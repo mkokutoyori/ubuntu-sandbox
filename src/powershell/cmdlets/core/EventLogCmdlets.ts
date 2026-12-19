@@ -62,6 +62,7 @@ function winEventObject(e: EventLogEntryInfo, logName: string, machine: string):
 // ── Get-WinEvent (modern API — same data behind it for the simulator) ─────
 
 const LOCAL_COMPUTER = 'localhost';
+const UNAUTHORIZED_OPERATION = 'Attempted to perform an unauthorized operation.';
 const EVENT_LOG_LINK_TYPE = 'System.Diagnostics.Eventing.Reader.EventLogLink';
 const CLASSIC_EXCLUDED = new Set(['setup', 'forwardedevents']);
 
@@ -234,6 +235,10 @@ export class GetWinEventCmdlet implements ICmdlet {
     if (names === null) return null;
     const rows: Array<Record<string, PSValue>> = [];
     for (const name of names) {
+      if (log.callerMayRead?.(name) === false) {
+        ctx.emitError(`Access denied for log: '${name}'.`);
+        continue;
+      }
       const status = log.getLogStatus?.(name);
       if (status) rows.push(logConfiguration(status));
     }
@@ -279,6 +284,10 @@ export class GetWinEventCmdlet implements ICmdlet {
       const wanted = (entry: EventLogEntryInfo): boolean =>
         (providerPatterns.length === 0 || providerPatterns.some((pattern) => wildcardMatches(pattern, entry.source))) && query.predicate(entry, now);
       for (const name of channels) {
+        if (log.callerMayRead?.(name) === false) {
+          ctx.emitError(UNAUTHORIZED_OPERATION);
+          return null;
+        }
         searched = true;
         for (const entry of log.getEntries(name, {})) if (wanted(entry)) events.push({ ...entry, channel: name });
       }

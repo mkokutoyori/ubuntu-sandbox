@@ -36,8 +36,6 @@ const START_TYPE_WORDS: Readonly<Record<string, string>> = {
 const SCM_SERVICE_INSTALLED = 7045;
 /** Windows Filtering Platform — packet blocked (Security log). */
 const WFP_PACKET_BLOCKED = 5152;
-/** TCP listener started (System log). */
-const TCP_LISTENER_OPENED = 5158;
 /** Inbound connection allowed (Security log). */
 const WFP_CONNECTION_ALLOWED = 5156;
 
@@ -72,40 +70,14 @@ export class WindowsEventLogProjection {
       bus.subscribe('windows.service.crashed', (e) => this.onServiceCrashed(e.payload)),
       bus.subscribe('windows.service.created', (e) => this.onServiceCreated(e.payload)),
       bus.subscribe('windows.service.start-type-changed', (e) => this.onStartTypeChanged(e.payload)),
-      bus.subscribe('tcp.listener.changed', (e) => this.onTcpListener(e.payload)),
       bus.subscribe('tcp.connection.opened', (e) => this.onTcpAccepted(e.payload)),
       bus.subscribe('windows.firewall.drop', (e) => this.onFirewallDrop(e.payload)),
-      bus.subscribe('windows.portproxy.added', (e) => this.onPortProxyAdded(e.payload)),
-      bus.subscribe('windows.portproxy.removed', (e) => this.onPortProxyRemoved(e.payload)),
       bus.subscribe('dhcp.lease.granted', (e) => this.onDhcpGranted(e.payload)),
-      bus.subscribe('port.link.up', (e) => this.onLinkUp(e.payload)),
-      bus.subscribe('port.link.down', (e) => this.onLinkDown(e.payload)),
     );
   }
 
   private gated(subcategory: string, kind: 'success' | 'failure'): boolean {
     return this.auditPolicy ? this.auditPolicy.isEnabled(subcategory, kind) : true;
-  }
-
-  private onPortProxyAdded(p: {
-    deviceId: string; listenAddress: string; listenPort: number;
-    connectAddress: string; connectPort: number;
-  }): void {
-    if (p.deviceId !== this.deviceId) return;
-    this.sink.writeEventLog(
-      'System', 'Tcpip', 5159, 'Information',
-      `Port proxy added: ${p.listenAddress}:${p.listenPort} → ${p.connectAddress}:${p.connectPort}.`,
-    );
-  }
-
-  private onPortProxyRemoved(p: {
-    deviceId: string; listenAddress: string; listenPort: number;
-  }): void {
-    if (p.deviceId !== this.deviceId) return;
-    this.sink.writeEventLog(
-      'System', 'Tcpip', 5160, 'Information',
-      `Port proxy removed: ${p.listenAddress}:${p.listenPort}.`,
-    );
   }
 
   private onDhcpGranted(p: {
@@ -115,33 +87,6 @@ export class WindowsEventLogProjection {
     this.sink.writeEventLog(
       'System', 'Dhcp-Client', 50036, 'Information',
       `Your computer was successfully assigned an address from the DHCP server, and the address is ${p.ip ?? '?'}. Lease time: ${p.leaseTimeSec ?? 0}s.`,
-    );
-  }
-
-  private onLinkUp(p: { deviceId: string; portName: string }): void {
-    if (p.deviceId !== this.deviceId) return;
-    this.sink.writeEventLog(
-      'System', 'NDIS', 4201, 'Information',
-      `Network adapter ${p.portName} has been connected.`,
-    );
-  }
-
-  private onLinkDown(p: { deviceId: string; portName: string }): void {
-    if (p.deviceId !== this.deviceId) return;
-    this.sink.writeEventLog(
-      'System', 'NDIS', 4202, 'Warning',
-      `Network adapter ${p.portName} has been disconnected.`,
-    );
-  }
-
-  private onTcpListener(p: {
-    deviceId: string; localIp: string; localPort: number; added: boolean;
-  }): void {
-    if (p.deviceId !== this.deviceId) return;
-    if (!p.added) return;
-    this.sink.writeEventLog(
-      'System', 'Tcpip', TCP_LISTENER_OPENED, 'Information',
-      `TCP listener opened on ${p.localIp}:${p.localPort}.`,
     );
   }
 

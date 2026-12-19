@@ -380,6 +380,7 @@ describe('partie 4 : rsyslog et journald', () => {
 describe('partie 5 : l\'Event Log Windows', () => {
   const poste = () => {
     const w = new WindowsPC('windows-pc', 'PC1', 0, 0);
+    w.setCurrentUser('Administrator');
     w.powerOn();
     return w;
   };

@@ -1809,6 +1809,7 @@ class WindowsEventLogAdapter implements IEventLogProvider {
   getLogStatus(logName: string) { return this.log.getLogStatus(logName); }
   providers() { return this.log.getProvidersStructured(); }
   readExportedEntries(path: string) { return this.log.readExportedEntries(path); }
+  callerMayRead(logName: string) { return this.log.callerMay(logName, 'read'); }
   getEntries(logName: string, opts?: { newest?: number; entryType?: string; source?: string }): EventLogEntryInfo[] {
     const raw = this.log.getEntriesStructured(logName, opts ?? {});
     if (!raw) return [];

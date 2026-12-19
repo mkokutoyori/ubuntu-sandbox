@@ -90,9 +90,12 @@ describe('Scénario 2 — le filtre XPath filtre', () => {
 
   it('par intervalle de temps', async () => {
     const dc = new WindowsServer('DC01');
+    dc.advanceTime(2 * 3600_000);
+    await dc.executeCmdCommand('eventcreate /T INFORMATION /ID 7 /L SYSTEM /SO Probe /D "two hours after the boot"');
     const recent = String(await dc.executeCmdCommand(
       'wevtutil qe System /q:"*[System[TimeCreated[timediff(@SystemTime) <= 3600000]]]" /f:text'));
     const all = String(await dc.executeCmdCommand('wevtutil qe System /f:text'));
+    expect(ids(recent)).toContain(7);
     expect(ids(recent).length).toBeLessThan(ids(all).length);
   });
 

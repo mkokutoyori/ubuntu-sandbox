@@ -134,6 +134,7 @@ describe('Scénario 4 — pare-feu local vs ACL réseau', () => {
     async function buildWindowsLan() {
       const adminPc  = new LinuxPC('linux-pc', 'admin-pc', 0, 0);
       const winSrv   = new WindowsPC('windows-pc', 'win-srv', 0, 0);
+      winSrv.setCurrentUser('Administrator');
       const sw       = new GenericSwitch('switch-generic', 'switch');
       new Cable('w1').connect(adminPc.getPorts()[0], sw.getPorts()[0]);
       new Cable('w2').connect(winSrv.getPorts()[0],  sw.getPorts()[1]);

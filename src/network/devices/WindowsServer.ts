@@ -226,7 +226,7 @@ export class WindowsServer extends WindowsPC {
   getRoleManager(): RoleManager { return this.roleManager; }
 
   /** PRD Phase 5 (§5 P5): the real AD DS directory, once `Install-ADDSForest` has promoted this server. */
-  getDirectoryStore(): DirectoryStore | null { return this.directoryStore; }
+  getDirectoryStore(): DirectoryStore | null { return this.directoryStore ?? null; }
 
   getDirectoryPromotion(): DirectoryPromotion | null { return this.directoryPromotion; }
 

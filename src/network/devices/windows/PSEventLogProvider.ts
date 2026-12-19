@@ -10,6 +10,8 @@
 
 import { simulationDate, simulationNowMs } from '@/network/core/SystemClock';
 import { bootSecurityEvents } from './eventlog/BootEvents';
+import { nanosecondStamp } from './eventlog/NanosecondStamp';
+import { channelGrants, type ChannelRight } from './eventlog/ChannelAccess';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
 export type EntryType = 'Information' | 'Warning' | 'Error' | 'SuccessAudit' | 'FailureAudit';
@@ -45,18 +47,11 @@ export interface EventLogMetadata {
   /** `wevtutil sl /l:` et `/k:` — filtres de niveau et de mots-clés d'un canal à session dédiée. */
   levelFilter?: string;
   keywordsFilter?: string;
-  created?: Date;
+  created: Date;
   sources?: string[];
 }
 
 // ─── Seed helpers ─────────────────────────────────────────────────────────────
-
-function makeDate(daysAgo: number, hoursAgo = 0): Date {
-  const d = simulationDate();
-  d.setDate(d.getDate() - daysAgo);
-  d.setHours(d.getHours() - hoursAgo);
-  return d;
-}
 
 /** Per-device RecordId counters. A shared module-level counter made the
  *  same logical event get different RecordIds on two devices (the second
@@ -88,11 +83,11 @@ export function archiveStamp(date: Date): string {
 function entry(
   next: () => number,
   type: EntryType, source: string, eventId: number, message: string,
-  daysAgo: number, hoursAgo = 0, data?: Record<string, string>,
+  data?: Record<string, string>,
 ): EventLogEntry {
   return {
     index: next(),
-    timeGenerated: makeDate(daysAgo, hoursAgo),
+    timeGenerated: simulationDate(),
     entryType: type,
     source,
     eventId,
@@ -102,32 +97,35 @@ function entry(
   };
 }
 
+const KERNEL_GENERAL = 'Microsoft-Windows-Kernel-General';
+const OPERATING_SYSTEM_STARTED = 12;
+
 function buildSystemLog(next: () => number): EventLogEntry[] {
   return [
-    entry(next, 'Information', 'Microsoft-Windows-Kernel-General', 12, 'The operating system started at system time 2024-01-15T08:00:00.', 7),
-    entry(next, 'Information', 'Microsoft-Windows-Kernel-Boot', 20, 'The last shutdown\'s success status was true. The last boot\'s success status was true.', 7),
-    entry(next, 'Information', 'Service Control Manager', 7036, 'The Windows Update service entered the running state.', 4),
-    entry(next, 'Information', 'Service Control Manager', 7036, 'The DHCP Client service entered the running state.', 3),
-    entry(next, 'Information', 'Microsoft-Windows-Winlogon', 7001, 'User Logon Notification for Customer Experience Improvement Program', 1),
-    entry(next, 'Information', 'EventLog', 6005, 'The Event log service was started.', 0, 2),
+    entry(next, 'Information', KERNEL_GENERAL, OPERATING_SYSTEM_STARTED, ''),
+    entry(next, 'Information', 'Microsoft-Windows-Kernel-Boot', 20, 'The last shutdown\'s success status was true. The last boot\'s success status was true.'),
+    entry(next, 'Information', 'EventLog', 6005, 'The Event log service was started.'),
+    entry(next, 'Information', 'Service Control Manager', 7036, 'The DHCP Client service entered the running state.'),
+    entry(next, 'Information', 'Service Control Manager', 7036, 'The Windows Update service entered the running state.'),
+    entry(next, 'Information', 'Microsoft-Windows-Winlogon', 7001, 'User Logon Notification for Customer Experience Improvement Program'),
   ];
 }
 
 function buildApplicationLog(next: () => number): EventLogEntry[] {
   return [
-    entry(next, 'Information', 'MsiInstaller', 11707, 'Product: Microsoft Visual C++ Redistributable — Installation completed successfully.', 10),
-    entry(next, 'Information', 'SecurityCenter', 1, 'The Windows Security Center Service has started.', 5),
+    entry(next, 'Information', 'SecurityCenter', 1, 'The Windows Security Center Service has started.'),
+    entry(next, 'Information', 'MsiInstaller', 11707, 'Product: Microsoft Visual C++ Redistributable — Installation completed successfully.'),
   ];
 }
 
 function buildSecurityLog(next: () => number): EventLogEntry[] {
   return [
-    entry(next, 'SuccessAudit', 'Microsoft-Windows-Security-Auditing', 4624, 'An account was successfully logged on.', 1),
-    entry(next, 'SuccessAudit', 'Microsoft-Windows-Security-Auditing', 4624, 'An account was successfully logged on.', 1),
-    entry(next, 'FailureAudit', 'Microsoft-Windows-Security-Auditing', 4625, 'An account failed to log on.', 1),
-    entry(next, 'SuccessAudit', 'Microsoft-Windows-Security-Auditing', 4648, 'A logon was attempted using explicit credentials.', 0),
+    entry(next, 'SuccessAudit', 'Microsoft-Windows-Security-Auditing', 4624, 'An account was successfully logged on.'),
+    entry(next, 'SuccessAudit', 'Microsoft-Windows-Security-Auditing', 4624, 'An account was successfully logged on.'),
+    entry(next, 'FailureAudit', 'Microsoft-Windows-Security-Auditing', 4625, 'An account failed to log on.'),
+    entry(next, 'SuccessAudit', 'Microsoft-Windows-Security-Auditing', 4648, 'A logon was attempted using explicit credentials.'),
     entry(next, 'SuccessAudit', 'Microsoft-Windows-Security-Auditing', 4672,
-      'Special privileges assigned to new logon.', 0, 0,
+      'Special privileges assigned to new logon.',
       { SubjectUserName: 'SYSTEM', SubjectDomainName: 'NT AUTHORITY',
         PrivilegeList: BOOT_PRIVILEGE_LIST }),
     // 4673 — un appel de service privilégié. Le noyau en émet au
@@ -135,7 +133,7 @@ function buildSecurityLog(next: () => number): EventLogEntry[] {
     // ce n'est pas une entrée de décor : c'est le même mécanisme que les
     // 4624/4672 déjà présents ici.
     entry(next, 'SuccessAudit', 'Microsoft-Windows-Security-Auditing', 4673,
-      'A privileged service was called.', 0, 1,
+      'A privileged service was called.',
       { SubjectUserName: 'SYSTEM', SubjectDomainName: 'NT AUTHORITY',
         Service: 'Security', PrivilegeList: 'SeSecurityPrivilege',
         ProcessName: 'C:\\Windows\\System32\\lsass.exe' }),
@@ -198,19 +196,19 @@ export class PSEventLogProvider {
   constructor() {
     this.logs = new Map();
     this.logs.set('system', {
-      logName: 'System', maxSizeKB: 20480, overflow: 'OverwriteOlder',
+      logName: 'System', created: simulationDate(), maxSizeKB: 20480, overflow: 'OverwriteOlder',
       entries: buildSystemLog(this.nextIndex),
     });
     this.logs.set('application', {
-      logName: 'Application', maxSizeKB: 20480, overflow: 'OverwriteOlder',
+      logName: 'Application', created: simulationDate(), maxSizeKB: 20480, overflow: 'OverwriteOlder',
       entries: buildApplicationLog(this.nextIndex),
     });
     this.logs.set('security', {
-      logName: 'Security', maxSizeKB: 131072, overflow: 'OverwriteOlder',
+      logName: 'Security', created: simulationDate(), maxSizeKB: 131072, overflow: 'OverwriteOlder',
       entries: buildSecurityLog(this.nextIndex),
     });
     this.logs.set('setup', {
-      logName: 'Setup', maxSizeKB: 1028, overflow: 'OverwriteAsNeeded',
+      logName: 'Setup', created: simulationDate(), maxSizeKB: 1028, overflow: 'OverwriteAsNeeded',
       entries: [],
     });
     // Le canal où PowerShell dépose ses 4103/4104. Il existe sur tout
@@ -218,7 +216,7 @@ export class PSEventLogProvider {
     // n'est pas posée — un journal absent et un journal vide ne se
     // disent pas de la même façon à qui l'interroge.
     this.logs.set('powershellcore/operational', {
-      logName: 'PowerShellCore/Operational',
+      logName: 'PowerShellCore/Operational', created: simulationDate(),
       maxSizeKB: 15360, overflow: 'OverwriteAsNeeded',
       entries: [],
     });
@@ -227,12 +225,12 @@ export class PSEventLogProvider {
     // va voir pourquoi une tâche n'a pas fait ce qu'on croyait ; sans
     // lui, `Get-WinEvent` répondait que le journal n'existe pas.
     this.logs.set('microsoft-windows-taskscheduler/operational', {
-      logName: 'Microsoft-Windows-TaskScheduler/Operational',
+      logName: 'Microsoft-Windows-TaskScheduler/Operational', created: simulationDate(),
       maxSizeKB: 10240, overflow: 'OverwriteAsNeeded',
       entries: [],
     });
     this.logs.set('forwardedevents', {
-      logName: 'ForwardedEvents', maxSizeKB: 20480, overflow: 'OverwriteOlder',
+      logName: 'ForwardedEvents', created: simulationDate(), maxSizeKB: 20480, overflow: 'OverwriteOlder',
       entries: [],
     });
   }
@@ -312,7 +310,7 @@ export class PSEventLogProvider {
       numberOfLogRecords: meta.entries.length,
       oldestRecordNumber: indexes.length ? Math.min(...indexes) : 0,
       fileSize: renderEvtx(meta).length,
-      created: meta.created ?? new Date(this.now()),
+      created: meta.created,
       lastWriteTime: meta.entries.length
         ? meta.entries[meta.entries.length - 1].timeGenerated
         : null,
@@ -485,6 +483,7 @@ export class PSEventLogProvider {
     this.now = now;
     if (shift === 0) return;
     for (const meta of this.logs.values()) {
+      meta.created = new Date(meta.created.getTime() + shift);
       for (const e of meta.entries) {
         e.timeGenerated = new Date(e.timeGenerated.getTime() + shift);
       }
@@ -538,12 +537,11 @@ export class PSEventLogProvider {
     return '';
   }
 
-  /**
-   * Les entrées de démarrage de Security sont construites avant que la
-   * machine ait un nom : une fois le nom connu, elles reçoivent leur
-   * EventData et leur message complets, comme tout événement écrit ensuite.
-   */
   describeBootEvents(machine: string): void {
+    for (const started of this.logs.get('system')?.entries ?? []) {
+      if (started.source !== KERNEL_GENERAL || started.eventId !== OPERATING_SYSTEM_STARTED) continue;
+      started.message = `The operating system started at system time ${nanosecondStamp(started.timeGenerated.getTime())}.`;
+    }
     const meta = this.logs.get('security');
     if (meta === undefined) return;
     const pending = bootSecurityEvents(machine);
@@ -608,6 +606,17 @@ export class PSEventLogProvider {
     this.sourceRegisteredHook = hook;
   }
 
+  private callerToken: (() => ReadonlySet<string>) | null = null;
+
+  attachCallerToken(token: () => ReadonlySet<string>): void {
+    this.callerToken = token;
+  }
+
+  callerMay(logName: string, right: ChannelRight): boolean {
+    const status = this.callerToken === null ? null : this.getLogStatus(logName);
+    return status === null || this.callerToken === null || channelGrants(status.channelAccess, this.callerToken(), right);
+  }
+
   private announceSource(logName: string, source: string): void {
     if (this.sourceRegisteredHook === null) return;
     const key = `${logName}\\${source}`.toLowerCase();
@@ -640,6 +649,7 @@ export class PSEventLogProvider {
     if (!this.logs.has(key)) {
       this.logs.set(key, {
         logName,
+        created: new Date(this.now()),
         maxSizeKB: 1028,
         overflow: 'OverwriteAsNeeded',
         entries: [],

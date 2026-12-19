@@ -1875,6 +1875,7 @@ export interface IEventLogProvider {
   providers?(): Array<{ name: string; logNames: string[] }>;
   readExportedEntries?(path: string): { channel: string; entries: EventLogEntryInfo[] } | null;
   getEntries(logName: string, opts?: { newest?: number; entryType?: string; source?: string }): EventLogEntryInfo[];
+  callerMayRead?(logName: string): boolean;
 }
 
 // ─── PSProviders bag ────────────────────────────────────────────────────────

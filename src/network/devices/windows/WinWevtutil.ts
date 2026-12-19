@@ -16,6 +16,7 @@
  * Voir `docs/PRD-Wevtutil.md`.
  */
 
+import { ERROR_ACCESS_DENIED } from './win32ErrorText';
 import { channelType, isolationOf } from './eventlog/ChannelFacts';
 import { simulationDate, simulationNowMs } from '@/network/core/SystemClock';
 import { ZonedDate } from '@/network/core/time/ZonedDate';
@@ -111,6 +112,7 @@ const ERR = {
   noChannel: (log: string) =>
     `Failed to read configuration for log ${log}. The specified channel could not be found.`,
   badQuery: (why: string) => `Failed to process query. ${why}`,
+  readDenied: `Failed to read events. ${ERROR_ACCESS_DENIED}`,
 } as const;
 
 /**
@@ -425,6 +427,7 @@ function queryEvents(ctx: WinCommandContext, cmd: ParsedCommand): string {
   if (!parsed.predicate) return ERR.badQuery(parsed.error ?? 'The query is malformed.');
 
   const fromFile = truthy(opt(cmd, 'logfile'));
+  if (!fromFile && ctx.eventLog?.callerMay?.(target, 'read') === false) return ERR.readDenied;
   if (!fromFile) ctx.syncDHCPEvents();
   const source = fromFile ? readExportedLog(ctx, target) : readChannel(ctx, target);
   if (source === null) {
@@ -514,6 +517,7 @@ function exportLog(ctx: WinCommandContext, cmd: ParsedCommand): string {
   if (!ctx.eventLog?.exportLog) {
     return `Failed to export log ${logName}. The system cannot find the path specified.`;
   }
+  if (ctx.eventLog.callerMay?.(logName, 'read') === false) return `Failed to export log ${logName}. ${ERROR_ACCESS_DENIED}`;
   return ctx.eventLog.exportLog(logName, destination, truthy(opt(cmd, 'overwrite'))) ?? '';
 }
 
@@ -529,6 +533,7 @@ function archiveLog(ctx: WinCommandContext, cmd: ParsedCommand): string {
 function clearLog(ctx: WinCommandContext, cmd: ParsedCommand): string {
   const name = cmd.positional[0];
   if (!name) return 'Usage: wevtutil cl <log> [/bu:BACKUPFILE]';
+  if (ctx.eventLog?.callerMay?.(name, 'clear') === false) return `Failed to clear log ${name}. ${ERROR_ACCESS_DENIED}`;
   const backup = opt(cmd, 'backup');
   if (backup !== undefined) {
     const err = ctx.eventLog?.exportLog?.(name, backup, true);
