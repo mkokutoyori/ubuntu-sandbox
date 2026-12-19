@@ -151,7 +151,7 @@ import { createDefaultCommandPrivileges } from './iam/policy/defaultCommandPrivi
 import { holdsCapability, type LinuxCapability } from './iam/capabilities/LinuxCapabilities';
 import type { PortBindingPolicy } from '../../core/ports/PortBindingPolicy';
 import { parseAdduserArgs, type AdduserRequest } from './iam/adduserOptions';
-import { adduserSystemRanges } from './iam/fs/AdduserConf';
+import { adduserDirectoryMode, adduserSystemRanges } from './iam/fs/AdduserConf';
 import { IAM_PATHS } from './iam/fs/IamPaths';
 import { IamAuthLogProjection } from './iam/fs/IamAuthLogProjection';
 import { IamPolicyFilesProjection } from './iam/fs/IamPolicyFilesProjection';
@@ -8807,14 +8807,17 @@ export class LinuxCommandExecutor {
       s: shell,
       d: req.home,
       g: req.ingroup,
-      c: req.gecos,
       u: req.uid,
       r: req.system,
     });
     if (result) return { output: `adduser: ${result}`, exitCode: 1 };
+    if (req.gecos !== undefined) this.adduserChangeGecos(req.name, req.gecos);
 
     const user = this.userMgr.getUser(req.name)!;
-    if (createHome) this.createSkeletonFiles(user.home, user.uid, user.gid);
+    if (createHome) {
+      this.createSkeletonFiles(user.home, user.uid, user.gid);
+      this.vfs.chmod(user.home, adduserDirectoryMode(this.vfs.readFile(IAM_PATHS.adduserConf), req.ingroup === undefined));
+    }
 
     const groupName = this.userMgr.gidToName(user.gid);
     const lines: string[] = [];
@@ -8831,7 +8834,12 @@ export class LinuxCommandExecutor {
     } else {
       lines.push(`Not creating home directory \`${user.home}'.`);
     }
-    return { output: lines.join('\n'), exitCode: 0 };
+    return { output: req.quiet ? '' : lines.join('\n'), exitCode: 0 };
+  }
+
+  private adduserChangeGecos(name: string, gecos: string): void {
+    const [fullName, room = '', work = '', home = '', other = ''] = gecos.split(',');
+    this.userMgr.setUserGecos(name, fullName, room, work, home, other);
   }
 
   private adduserCreateSystemUser(req: AdduserRequest): { output: string; exitCode: number } {
@@ -8887,9 +8895,10 @@ export class LinuxCommandExecutor {
     if (verbose) lines.push(`Adding new user \`${req.name}' (UID ${uid}) with group \`${groupName}' ...`);
     const home = req.home ?? `/home/${req.name}`;
     const refused = this.userMgr.useradd(req.name, {
-      M: true, d: home, g: groupName, s: req.shell ?? '/usr/sbin/nologin', u: uid, r: true, p: '*', c: req.gecos,
+      M: true, d: home, g: groupName, s: req.shell ?? '/usr/sbin/nologin', u: uid, r: true, p: '*',
     });
     if (refused) return { output: [...lines, `adduser: ${refused}`].join('\n'), exitCode: 1 };
+    if (req.gecos !== undefined) this.adduserChangeGecos(req.name, req.gecos);
     this.userMgr.chage(req.name, { M: 99999 });
     if (req.noCreateHome) {
       if (verbose) lines.push(`Not creating home directory \`${home}'.`);
@@ -8898,6 +8907,7 @@ export class LinuxCommandExecutor {
     } else {
       if (verbose) lines.push(`Creating home directory \`${home}' ...`);
       this.vfs.mkdirp(home, 0o755, uid, gid);
+      this.vfs.chmod(home, adduserDirectoryMode(this.vfs.readFile(IAM_PATHS.adduserConf), req.makeGroupAlso));
     }
     return { output: lines.join('\n'), exitCode: 0 };
   }

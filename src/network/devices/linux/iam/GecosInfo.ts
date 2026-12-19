@@ -53,7 +53,8 @@ export class GecosInfo {
    * `finger`/`chfn`/`getent` tooling expects.
    */
   toString(): string {
-    return [this.fullName, this.roomNumber, this.workPhone, this.homePhone, this.other].join(',');
+    const fields = `${this.fullName},${this.roomNumber},${this.workPhone},${this.homePhone}`;
+    return this.other === '' ? fields : `${fields},${this.other}`;
   }
 
   /** True when no sub-field carries information. */

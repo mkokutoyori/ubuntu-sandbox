@@ -2,6 +2,7 @@ import { END_OF_OPTIONS, GnuGetopt, type LongOption } from '../audit/tools/GnuGe
 import type { HostClock } from '../audit/tools/AuditHostClock';
 import { ExitSignal, ToolOutput, type ToolResult } from '../audit/tools/AuditToolHost';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
+import { loginDefsValue } from '../iam/fs/LoginDefs';
 
 export const LASTLOG_RECORD_SIZE = 292;
 export const LASTLOG_FILE = '/var/log/lastlog';
@@ -123,17 +124,6 @@ function getrange(text: string): Range | null {
   out.hasMax = true;
   out.max = second.value;
   return out;
-}
-
-function loginDefsValue(content: string | null, item: string): string | null {
-  if (content === null) return null;
-  for (const raw of content.split('\n')) {
-    const line = raw.trim();
-    if (line === '' || line.startsWith('#')) continue;
-    const match = /^(\S+)\s+(.*)$/.exec(line);
-    if (match && match[1] === item) return match[2].replace(/^"(.*)"$/, '$1');
-  }
-  return null;
 }
 
 function cString(bytes: Uint8Array, limit: number): string {

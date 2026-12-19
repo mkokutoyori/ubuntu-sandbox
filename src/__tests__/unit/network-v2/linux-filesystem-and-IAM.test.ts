@@ -1415,8 +1415,7 @@ describe('Group 7: adduser/useradd Réaliste', () => {
       server.setUserGecos('marie', 'Marie Martin', '202', '', '', '');
 
       const getent = await server.executeCommand('getent passwd marie');
-      // Format: marie:x:UID:GID:Marie Martin,202,,,:home:shell
-      expect(getent).toContain('Marie Martin,202,,,');
+      expect(getent).toMatch(/:Marie Martin,202,,:/);
     });
 
     it('should support useradd -c "Full Name" for GECOS comment', async () => {

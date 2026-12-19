@@ -35,8 +35,8 @@ describe('LoginDefs', () => {
   it('honours overridden policy values', () => {
     const defs = new LoginDefs({ uidMin: 5000, encryptMethod: 'SHA512' });
     expect(defs.uidMin).toBe(5000);
-    expect(defs.render()).toContain('UID_MIN         5000');
-    expect(defs.render()).toContain('ENCRYPT_METHOD  SHA512');
+    expect(defs.render()).toMatch(/^UID_MIN\t\t\t 5000$/m);
+    expect(defs.render()).toMatch(/^ENCRYPT_METHOD SHA512$/m);
   });
 });
 

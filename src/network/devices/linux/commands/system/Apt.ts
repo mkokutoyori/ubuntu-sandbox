@@ -11,7 +11,7 @@ interface AptResult { output: string; exitCode: number }
 
 export function packageHostOf(ctx: LinuxCommandContext): PackageHost {
   const { vfs, serviceMgr, userMgr } = ctx.executor;
-  return { vfs, serviceMgr, userMgr };
+  return { vfs, serviceMgr, userMgr, adduser: (args) => ctx.executor.handleAdduser([...args]) };
 }
 
 function summary(installed: number, removed: number): string {

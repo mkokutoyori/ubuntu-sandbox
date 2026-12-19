@@ -66,8 +66,9 @@ describe('GecosInfo', () => {
     expect(g.other).toBe('note');
   });
 
-  it('always renders five comma-separated fields, keeping trailing empties', () => {
-    expect(new GecosInfo('Marie Martin', '202').toString()).toBe('Marie Martin,202,,,');
+  it('renders the four fields chfn writes, and the fifth only when it is set (shadow 4.8.1 src/chfn.c)', () => {
+    expect(new GecosInfo('Marie Martin', '202').toString()).toBe('Marie Martin,202,,');
+    expect(new GecosInfo('Marie Martin', '202', '', '', 'x').toString()).toBe('Marie Martin,202,,,x');
   });
 
   it('folds extra commas back into the Other field (lossless round-trip)', () => {
@@ -238,7 +239,7 @@ describe('LinuxUserAccount', () => {
   it('exposes a structured GECOS view that round-trips through the raw field', () => {
     const acc = new LinuxUserAccount({ ...baseInit });
     acc.gecosInfo = new GecosInfo('Bob', '101');
-    expect(acc.gecos).toBe('Bob,101,,,');
+    expect(acc.gecos).toBe('Bob,101,,');
     expect(acc.gecosInfo.fullName).toBe('Bob');
   });
 

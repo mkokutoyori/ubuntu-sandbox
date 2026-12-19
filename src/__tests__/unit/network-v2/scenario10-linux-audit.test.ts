@@ -134,7 +134,7 @@ done < <(awk -F: '$2 == "" {print $1}' /etc/shadow)
 
 while read name uid shell; do
   finding "MEDIUM" "Compte systeme avec shell interactif: $name (UID=$uid, shell=$shell)"
-done < <(awk -F: '$3 < 1000 && $1 != "root" && $7 != "/sbin/nologin" && $7 != "/usr/sbin/nologin" && $7 != "/bin/false" && $7 != "" {print $1, $3, $7}' /etc/passwd)
+done < <(awk -F: '$3 < 1000 && $1 != "root" && $1 != "sync" && $7 != "/sbin/nologin" && $7 != "/usr/sbin/nologin" && $7 != "/bin/false" && $7 != "" {print $1, $3, $7}' /etc/passwd)
 
 section "4. PORTS ET SERVICES RESEAU"
 

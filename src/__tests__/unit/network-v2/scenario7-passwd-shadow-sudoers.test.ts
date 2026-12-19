@@ -122,7 +122,7 @@ done < /etc/passwd`,
 
     it('ne signale aucun compte système avec shell interactif sur une configuration saine', async () => {
       const out = await run(
-        `awk -F: '$3 < 1000 && $7 != "/sbin/nologin" && $7 != "/usr/sbin/nologin" && $7 != "/bin/false" && $1 != "root" {print "SUSPECT:", $1, "UID="$3, "shell="$7}' /etc/passwd`,
+        `awk -F: '$3 < 1000 && $7 != "/sbin/nologin" && $7 != "/usr/sbin/nologin" && $7 != "/bin/false" && $1 != "root" && $1 != "sync" {print "SUSPECT:", $1, "UID="$3, "shell="$7}' /etc/passwd`,
       );
       expect(out.trim()).toBe('');
     });
@@ -130,7 +130,7 @@ done < /etc/passwd`,
     it('détecte un compte système forgé avec un shell interactif', async () => {
       await run('useradd -r -s /bin/bash backdoor');
       const out = await run(
-        `awk -F: '$3 < 1000 && $7 != "/sbin/nologin" && $7 != "/usr/sbin/nologin" && $7 != "/bin/false" && $1 != "root" {print "SUSPECT:", $1, "UID="$3, "shell="$7}' /etc/passwd`,
+        `awk -F: '$3 < 1000 && $7 != "/sbin/nologin" && $7 != "/usr/sbin/nologin" && $7 != "/bin/false" && $1 != "root" && $1 != "sync" {print "SUSPECT:", $1, "UID="$3, "shell="$7}' /etc/passwd`,
       );
       expect(out).toContain('SUSPECT: backdoor');
       expect(out).toContain('/bin/bash');
