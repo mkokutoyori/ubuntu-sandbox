@@ -21,7 +21,7 @@ describe('Linux w command', () => {
       expect(lines).toHaveLength(3);
       expect(lines[0]).toMatch(/^\s*\d{2}:\d{2}:\d{2}\s+up\b.+\b1 user(s)?,/);
       expect(lines[1]).toMatch(/^USER\s+TTY\s+FROM\s+LOGIN@\s+IDLE\s+JCPU\s+PCPU\s+WHAT/);
-      expect(lines[2]).toMatch(/^user\s+tty1\s+:0\s+\d{2}:\d{2}\b/);
+      expect(lines[2]).toMatch(/^user {5}tty1 {22}\d{2}:\d{2}\b/);
     });
 
     it('header time is HH:MM:SS, not truncated', async () => {

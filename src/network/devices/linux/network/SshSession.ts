@@ -12,7 +12,6 @@
  */
 
 import { simulationDate } from '@/network/core/SystemClock';
-import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
 export type SessionTransport = 'ssh' | 'console' | 'serial' | 'rdp';
 
@@ -107,39 +106,4 @@ export class SshSession {
     const end = this.closedAt ?? now;
     return Math.max(0, Math.round((end.getTime() - this.loginAt.getTime()) / 1000));
   }
-
-  /** HH:MM formatting used by `w` and `last` headers. */
-  loginHHMM(): string {
-    const d = this.loginAt;
-    return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
-  }
-
-  /** A row of `w` output (USER TTY FROM LOGIN@ IDLE WHAT). */
-  toWRow(): string {
-    const idle = formatIdle(this.idleSeconds());
-    return [
-      padToWidth(this.user, 9),
-      padToWidth(this.tty, 9),
-      padToWidth(this.fromIp, 16),
-      padToWidth(this.loginHHMM(), 8),
-      padToWidth(idle, 7),
-      '0.00s',
-      '0.00s',
-      this.currentCommand,
-    ].join(' ');
-  }
-
-  /** A row of `last` output (USER TTY HOST LOGIN-TIME DURATION). */
-  toLastRow(): string {
-    const dateStr = this.loginAt.toUTCString().replace(/^... /, '').slice(0, 21);
-    const dur = this.closedAt ? `(${formatIdle(this.durationSeconds())})` : 'still logged in';
-    return `${padToWidth(this.user, 8)} ${padToWidth(this.tty, 12)} ${padToWidth(this.fromIp, 16)} ${dateStr}  ${dur}`;
-  }
-}
-
-function formatIdle(secs: number): string {
-  if (secs < 60)        return `${secs}.00s`;
-  if (secs < 3600)      return `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
-  if (secs < 86400)     return `${Math.floor(secs / 3600)}:${String(Math.floor((secs % 3600) / 60)).padStart(2, '0')}m`;
-  return `${Math.floor(secs / 86400)}days`;
 }

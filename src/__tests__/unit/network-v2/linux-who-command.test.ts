@@ -19,7 +19,7 @@ describe('Linux who command', () => {
       const out = await pc.executeCommand('who');
       const lines = out.split('\n').filter(Boolean);
       expect(lines).toHaveLength(1);
-      expect(lines[0]).toMatch(/^user\s+tty1\s+\d{4}-\d{2}-\d{2} \d{2}:\d{2}\s+\(:0\)/);
+      expect(lines[0]).toMatch(/^user\s+tty1\s+\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
     });
 
     it('shows each SSH-logged user with their pts/N line', async () => {
@@ -79,7 +79,7 @@ describe('Linux who command', () => {
     it('adds an IDLE column and a PID column', async () => {
       const out = await pc.executeCommand('who -u');
       const lines = out.split('\n').filter(Boolean);
-      expect(lines[0]).toMatch(/^user\s+tty1\s+\d{4}-\d{2}-\d{2} \d{2}:\d{2}\s+\S+\s+\d+\s+\(:0\)/);
+      expect(lines[0]).toMatch(/^user\s+tty1\s+\d{4}-\d{2}-\d{2} \d{2}:\d{2}\s+\S+\s+\d+$/);
     });
   });
 

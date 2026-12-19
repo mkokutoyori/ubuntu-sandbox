@@ -31,7 +31,7 @@ async function writeLocal(host: string, name: string, content: string): Promise<
 }
 
 async function readLocal(host: string, path: string): Promise<string> {
-  const out = lan.platform(host) === 'linux' ? await lan.run(host, `cat ${path}`) : await lan.asWindowsAdministrator(host, [`type ${path}`]);
+  const out = lan.platform(host) === 'linux' ? await lan.run(host, `sudo cat ${path}`, 'user\n') : await lan.asWindowsAdministrator(host, [`type ${path}`]);
   return out.replace(/\r?\n$/, '');
 }
 
