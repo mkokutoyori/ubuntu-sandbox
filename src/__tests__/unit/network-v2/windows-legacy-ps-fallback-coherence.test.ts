@@ -142,7 +142,7 @@ describe('legacy Get-NetTCPConnection reflects the real socket table', () => {
 describe('Resolve-DnsName resolves through the real chain', () => {
   it('resolves a hosts-file entry to its real address, not 192.168.1.1', async () => {
     const pc = makePc();
-    await pc.executeCommand('echo 10.5.5.5 realhost.local >> C:\\Windows\\System32\\drivers\\etc\\hosts');
+    pc.addHostsEntry('10.5.5.5', 'realhost.local');
     const ps = makeLivePs(pc);
     const out = await ps.execute('Resolve-DnsName realhost.local');
     expect(out).toContain('10.5.5.5');

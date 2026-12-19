@@ -150,6 +150,14 @@ const FILE_ASSOCIATIONS: ReadonlyArray<readonly [extension: string, progId: stri
   ['.bmp', 'Paint.Picture', null],
 ];
 
+const UAC_POLICY_DEFAULTS: ReadonlyArray<readonly [string, string | number]> = [
+  ['ConsentPromptBehaviorAdmin', 5], ['ConsentPromptBehaviorUser', 3], ['DisableCAD', 0], ['DontDisplayLastUserName', 0],
+  ['EnableInstallerDetection', 1], ['EnableLUA', 1], ['EnableSecureUIAPaths', 1], ['EnableUIADesktopToggle', 0],
+  ['EnableVirtualization', 1], ['FilterAdministratorToken', 0], ['LegalNoticeCaption', ''], ['LegalNoticeText', ''],
+  ['PromptOnSecureDesktop', 1], ['ScForceOption', 0], ['ShutdownWithoutLogon', 0], ['UndockWithoutLogon', 1],
+  ['ValidateAdminCodeSignatures', 0],
+];
+
 function seedClasses(classes: RegistryKey): void {
   for (const [extension, progId, openCommand] of FILE_ASSOCIATIONS) {
     const extensionKey = classes.subkeys.get(extension) ?? makeKey(extension);
@@ -199,6 +207,11 @@ function buildHKLM(product: WindowsProductIdentity): RegistryKey {
   microsoft.subkeys.set('windows', windows);
   const currentVersionWin = makeKey('CurrentVersion');
   windows.subkeys.set('currentversion', currentVersionWin);
+  const policies = makeKey('Policies');
+  currentVersionWin.subkeys.set('policies', policies);
+  const systemPolicies = makeKey('System');
+  policies.subkeys.set('system', systemPolicies);
+  for (const [name, value] of UAC_POLICY_DEFAULTS) seedValue(systemPolicies, name, value, typeof value === 'number' ? 'DWord' : 'String');
 
   // HKLM:\SOFTWARE\Classes
   const classes = makeKey('Classes');

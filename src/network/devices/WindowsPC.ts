@@ -28,7 +28,7 @@ import { SftpWireSession } from '@/network/protocols/ssh/sftp/SftpWireSession';
 import { attachSftpServer } from '@/network/protocols/ssh/sftp/server/LocalSftpServer';
 import { sftpProgramOf } from '@/network/protocols/ssh/server/SftpServicePlan';
 import { SshUserContext } from '@/network/protocols/ssh/SshUserContext';
-import { guardedFileSystem, principalOf } from './windows/WindowsFsAccess';
+import { accessDenied, guardedFileSystem, principalOf, type FsRight } from './windows/WindowsFsAccess';
 import { posixClientFlags, seedWindowsOpenSshFiles } from './windows/WindowsOpenSshFiles';
 import { keygenAgentOf } from '@/network/protocols/ssh/keygen/KeygenAgentPort';
 import { missingIdentityWarnings, resolveClientInvocation, typedIdentityFiles, splitSshCommandLine, windowsClientLayout } from '@/network/protocols/ssh/client/SshClientInvocation';
@@ -122,6 +122,9 @@ import { splitCmdArgs, separateCommandWord } from './windows/cmdline';
 import { BatchInterpreter } from '@/cmd/interpreter/BatchInterpreter';
 import { createWindowsBatchHost } from './windows/WindowsBatchHost';
 import { WindowsAccountsPolicy } from './windows/security/WindowsAccountsPolicy';
+import { UserRightsAssignment } from './windows/security/UserRights';
+import { buildLogonToken, type AccessToken, type TokenLogon } from './windows/security/AccessToken';
+import { UAC_POLICY_KEY, tokenIsFiltered, uacSettingsFrom } from './windows/security/UacPolicy';
 import { DoskeyTable } from './windows/cli/DoskeyTable';
 import { runPowerShellShim, createShimState, type PsShimState } from './windows/PowerShellCmdShim';
 import { PSInterpreter, PSRuntimeError, createClientCmdletOverlay } from '@/powershell/interpreter/PSInterpreter';
@@ -156,9 +159,9 @@ import { moduleOfCommand, positionalParameterNames, pipelineParameterName, pipel
 import type { PipelineAuditPort } from './windows/PipelineAuditPort';
 import type { TranscriptPort } from './windows/TranscriptPort';
 import { WindowsShellSession } from './windows/shell/WindowsShellSession';
-import { WindowsUserManager } from './windows/WindowsUserManager';
+import { WindowsUserManager, WELL_KNOWN_GROUP_SIDS } from './windows/WindowsUserManager';
 import { WindowsSecurityAudit } from './windows/WindowsSecurityAudit';
-import { createAuditIdentity, type AuditDomainView } from './windows/eventlog/AuditIdentity';
+import { createAuditIdentity, WELL_KNOWN_ACCOUNT_SIDS, type AuditDomainView } from './windows/eventlog/AuditIdentity';
 import type { WindowsLogonDetails } from './windows/events';
 import { WindowsSecurityAuditProjection, type FirewallStartState } from './windows/WindowsSecurityAuditProjection';
 import { WindowsEventLogProjection } from './windows/WindowsEventLogProjection';
@@ -528,6 +531,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
   /** LSA account policy mirrored by `net accounts`. */
   readonly accountsPolicy: WindowsAccountsPolicy = new WindowsAccountsPolicy();
+  readonly userRights: UserRightsAssignment = new UserRightsAssignment(
+    this.getDeviceType() === 'windows-server' ? 'server' : 'client', WELL_KNOWN_ACCOUNT_SIDS.guest,
+  );
   /** cmd.exe doskey macro table. */
   readonly doskey: DoskeyTable = new DoskeyTable();
   /** Per-device PowerShell shim state (functions, aliases, vars). */
@@ -688,6 +694,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.eventLog.newEventLog('OpenSSH/Operational', 'OpenSSH');
     this.userMgr = new WindowsUserManager();
     this.userMgr.attachPolicy(this.accountsPolicy);
+    this.userMgr.attachUserRights(this.userRights);
     this.userMgr.attachMachine({
       nowMs: () => this.simulatedDate().getTime(),
       hostname: () => this.hostname,
@@ -826,7 +833,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   private runSecedit(args: string[], fs: WindowsFileSystem, cwd: string): string {
     return cmdSecedit({
-      isAdmin: this.userMgr.isCurrentUserAdmin(), policy: this.accountsPolicy, users: this.userMgr,
+      isAdmin: this.userMgr.isCurrentUserAdmin(), policy: this.accountsPolicy, users: this.userMgr, rights: this.userRights,
       io: {
         resolvePath: (path) => fs.normalizePath(path, cwd),
         readFile: (path) => { const read = fs.readFile(path); return read.ok ? (read.content ?? '') : null; },
@@ -1967,6 +1974,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       hostname: this.hostname,
       domainAuth: (u, p) => this.tryDomainAuth(u, p),
       dfsNamespaces: () => this.getDfsNamespaceRole(),
+      networkTokenFiltered: (u) => this.uacFiltersToken(u, 'network'),
     });
   }
 
@@ -2681,10 +2689,35 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    */
   private resolveElevationForCurrentUser(): 'full' | 'default' | 'limited' | undefined {
     if (this.pendingElevation) return this.pendingElevation;
+    return this.uacFiltersToken(this.userMgr.currentUser, 'interactive') ? 'limited' : undefined;
+  }
+
+  uacFiltersToken(account: string, logon: TokenLogon): boolean {
+    const user = this.userMgr.getUser(account);
+    if (user === undefined) return false;
+    return tokenIsFiltered(
+      uacSettingsFrom(this.registry.getItemPropertyValues(UAC_POLICY_KEY)),
+      { administratorsMember: this.userMgr.isAdmin(user.name), builtinAdministrator: user.sid === WELL_KNOWN_ACCOUNT_SIDS.administrator },
+      logon, logon === 'interactive' && this.pendingElevation === 'full',
+    );
+  }
+
+  currentAccessToken(): AccessToken | null {
     const current = this.userMgr.currentUser;
-    const leaf = current.slice(current.indexOf('\\') + 1).toLowerCase();
-    if (leaf === 'administrator' || leaf === 'system') return undefined;
-    return this.userMgr.isCurrentUserAdmin() ? 'limited' : undefined;
+    const local = this.userMgr.logonToken(current, 'interactive', this.uacFiltersToken(current, 'interactive'));
+    if (local !== null) return local;
+    const session = this.domainSession;
+    if (!session || session.sam.toLowerCase() !== current.slice(current.indexOf('\\') + 1).toLowerCase()) return null;
+    const domainAdmin = session.groups.some((group) => group.toLowerCase() === 'domain admins');
+    const enableLua = uacSettingsFrom(this.registry.getItemPropertyValues(UAC_POLICY_KEY)).enableLua;
+    return buildLogonToken({
+      userSid: 'S-1-5-21-0-0-0-0', localAccount: false, logon: 'interactive', rights: this.userRights,
+      filtered: domainAdmin && enableLua && this.pendingElevation !== 'full',
+      aliases: [
+        { sid: WELL_KNOWN_GROUP_SIDS['Users'], name: 'BUILTIN\\Users' },
+        ...(domainAdmin ? [{ sid: WELL_KNOWN_GROUP_SIDS['Administrators'], name: 'BUILTIN\\Administrators' }] : []),
+      ],
+    });
   }
 
   /**
@@ -4372,7 +4405,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   private batchInterpreter(): BatchInterpreter {
     if (this.batch === null) {
       this.batch = new BatchInterpreter(createWindowsBatchHost({
-        fileSystem: () => guardedFileSystem(this.fs, principalOf(this.userMgr, this.userMgr.currentUser)),
+        fileSystem: () => this.currentFileSystem(),
         currentDirectory: () => this.cwd,
         enterDirectory: target => enterDirectory(this.buildFileContext(), target),
         directoryStack: () => this.directoryStack(),
@@ -4560,7 +4593,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       case 'ver':     return WindowsPC.VER_STRING;
       case 'hostname': return this.hostname;
       case 'systeminfo': return this.cmdSysteminfoChecked(args);
-      case 'whoami':  return cmdWhoami({ hostname: this.hostname, logonDomain: this.getEnvVars().get('USERDOMAIN'), userManager: this.userMgr, domainSession: this.domainSession }, args);
+      case 'whoami':  return cmdWhoami({ hostname: this.hostname, logonDomain: this.getEnvVars().get('USERDOMAIN'), userManager: this.userMgr, domainSession: this.domainSession, token: () => this.currentAccessToken() }, args);
       case 'icacls':  return cmdIcacls({ fs: this.fs, cwd: this.cwd, userManager: this.userMgr }, args);
       case 'runas':   return this.cmdRunas(args);
       case 'vol':     return this.cmdVol(args);
@@ -4902,7 +4935,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   private buildFileContext(): WinFileCommandContext {
     return {
-      fs: guardedFileSystem(this.fs, principalOf(this.userMgr, this.userMgr.currentUser)),
+      fs: this.currentFileSystem(),
       cwd: this.cwd,
       hostname: this.hostname,
       env: this.getEnvVars(),
@@ -5735,6 +5768,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   // ─── PSDeviceContext implementation ───────────────────────────
 
   getFileSystem(): WindowsFileSystem { return this.fs; }
+
+  currentFileSystem(): WindowsFileSystem {
+    return guardedFileSystem(this.fs, principalOf(this.userMgr, this.userMgr.currentUser));
+  }
+
+  currentAccessDenied(path: string, right: FsRight): boolean {
+    return accessDenied(this.fs, path, principalOf(this.userMgr, this.userMgr.currentUser), right);
+  }
   getPortsMap(): Map<string, Port> { return this.ports; }
   getCwd(): string { return this.cwd; }
 

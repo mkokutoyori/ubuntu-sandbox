@@ -342,7 +342,7 @@ describe('what the tutorial of the lab needed', () => {
     expect(await run(psClient, 'Get-Content Z:\\note.txt')).toBe('ecrit');
     await run(psClient, 'net use Z: /delete');
     expect(await run(psClient, 'net use Y: \\\\192.168.60.10\\Data /user:LAB\\bob Simple5678')).toContain('completed successfully');
-    expect(await run(psClient, 'Set-Content Y:\\\\bob.txt "non"')).toContain('Access is denied');
+    expect(await run(psClient, 'Set-Content Y:\\\\bob.txt "non"')).toContain("Access to the path 'Y:\\bob.txt' is denied.");
     expect(dc1.smbShares.get('Data')).toBeDefined();
   });
 

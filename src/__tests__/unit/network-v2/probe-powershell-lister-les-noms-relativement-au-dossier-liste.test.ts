@@ -77,7 +77,7 @@ describe('Get-ChildItem -Name names each item relative to the folder the listing
 
   it('is relative to the root of a drive', async () => {
     const shell = await lab();
-    expect(await lines(shell, 'Get-ChildItem C:\\ -Recurse -Name -Filter deep.txt')).toEqual(['lab\\a\\b\\deep.txt']);
+    expect(await lines(shell, 'Get-ChildItem C:\\ -Recurse -Name -Filter deep.txt -ErrorAction SilentlyContinue')).toEqual(['lab\\a\\b\\deep.txt']);
   });
 
   it('leaves out a hidden item and the path to it unless -Force is given', async () => {

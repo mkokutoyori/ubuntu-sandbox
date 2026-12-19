@@ -51,8 +51,8 @@ const LINUX: Platform = {
   identityOption: '-i ~/id', configPath: '~/.ssh/config',
 };
 const WINDOWS: Platform = {
-  name: 'windows', keyPath: 'C:\\id', certificatePath: 'C:/mycert.pub', conventionalCertificate: 'C:\\id-cert.pub',
-  identityOption: '-i C:\\id', configPath: 'C:\\Users\\User\\.ssh\\config',
+  name: 'windows', keyPath: 'C:\\Users\\User\\id', certificatePath: 'C:/Users/User/mycert.pub', conventionalCertificate: 'C:\\Users\\User\\id-cert.pub',
+  identityOption: '-i C:\\Users\\User\\id', configPath: 'C:\\Users\\User\\.ssh\\config',
 };
 
 async function lab(platform: Platform) {
@@ -70,19 +70,19 @@ async function lab(platform: Platform) {
   const win = platform.name === 'windows';
   const q = win ? '' : "''";
   await client.executeCommand(`ssh-keygen -q -t ed25519 -N ${win ? '""' : q} -C bob@lab -f ${platform.keyPath}`);
-  const caPath = win ? 'C:\\ca' : '~/ca';
+  const caPath = win ? 'C:\\Users\\User\\ca' : '~/ca';
   await client.executeCommand(`ssh-keygen -q -t ed25519 -N ${win ? '""' : q} -C ca@lab -f ${caPath}`);
   const authority = win
-    ? (await client.executeCommand('type C:\\ca.pub')).trim().split(' ').slice(0, 2).join(' ')
+    ? (await client.executeCommand('type C:\\Users\\User\\ca.pub')).trim().split(' ').slice(0, 2).join(' ')
     : (await client.executeCommand('cut -d" " -f1,2 ~/ca.pub')).trim();
   await server.executeCommand(`sh -c 'echo "${authority}" > /etc/ssh/ca.pub'`);
   await server.executeCommand(`sh -c 'echo "TrustedUserCAKeys /etc/ssh/ca.pub" >> /etc/ssh/sshd_config'`);
   await server.executeCommand('systemctl restart ssh');
   await client.executeCommand(`ssh-keygen -q -s ${caPath} -I bob-key -n bob ${platform.keyPath}.pub`);
   await client.executeCommand(win
-    ? `copy C:\\id-cert.pub ${platform.certificatePath.replace(/\//g, '\\')}`
+    ? `copy C:\\Users\\User\\id-cert.pub ${platform.certificatePath.replace(/\//g, '\\')}`
     : 'cp ~/id-cert.pub ~/mycert.pub');
-  await client.executeCommand(win ? 'del C:\\id-cert.pub' : 'rm ~/id-cert.pub');
+  await client.executeCommand(win ? 'del C:\\Users\\User\\id-cert.pub' : 'rm ~/id-cert.pub');
   return { client, server };
 }
 
@@ -105,7 +105,7 @@ for (const platform of [LINUX, WINDOWS]) {
       const { client } = await lab(platform);
       await client.executeCommand(platform.name === 'linux'
         ? 'cp ~/mycert.pub ~/id-cert.pub'
-        : 'copy C:\\mycert.pub C:\\id-cert.pub');
+        : 'copy C:\\Users\\User\\mycert.pub C:\\Users\\User\\id-cert.pub');
       expect((await client.executeCommand(SSH(platform, ''))).trim()).toBe('bob');
       expect(await client.executeCommand(SSH(platform, '-o CertificateFile=/nonexistent-cert.pub'))).toContain('Permission denied');
     }, 120_000);
@@ -146,7 +146,7 @@ describe('client windows, suite', () => {
     const { client } = await lab(WINDOWS);
     await client.executeCommand('mkdir C:\\Users\\User\\.ssh');
     await client.executeCommand('echo Host 10.97.0.20> C:\\Users\\User\\.ssh\\config');
-    await client.executeCommand('echo     CertificateFile C:/mycert.pub>> C:\\Users\\User\\.ssh\\config');
+    await client.executeCommand('echo     CertificateFile C:/Users/User/mycert.pub>> C:\\Users\\User\\.ssh\\config');
     expect((await client.executeCommand(SSH(WINDOWS, ''))).trim()).toBe('bob');
   }, 120_000);
 });

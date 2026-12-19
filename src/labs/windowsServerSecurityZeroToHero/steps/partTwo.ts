@@ -1,6 +1,6 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
 import { ARPEGE, HARDENED_PASSWORDS } from '../plan';
-import { attacker, dotted, linux, powershell, server } from './builders';
+import { attacker, dotted, linux, powershell, server, serverAs } from './builders';
 
 const { servers: s, internet: i } = ARPEGE;
 const MACHINE_SID = 'S-1-5-21-3623811015-3361044348-30300820';
@@ -141,5 +141,52 @@ export const PART_TWO_CHAPTER_EIGHT: readonly TutorialStep[] = [
   ]),
   powershell('ch08-chiffre', 'PC-COMPTA', `net use Z: /delete\n${mapCompta}\nGet-SmbConnection | Format-List ServerName,ShareName,Dialect,Encrypted`, [
     /^Dialect\s+: 3\.1\.1$/m, /^Encrypted\s+: True$/m,
+  ]),
+];
+
+const SYSTEM_POLICY = 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System';
+const DENY_TEMPLATE = 'C:\\Windows\\Temp\\refus-reseau.inf';
+const privilegeRow = (name: string): RegExp => new RegExp(`^${name}\\s+.+\\s+(Enabled|Disabled)\\s*$`, 'm');
+const adminShare = (account: string, password: string): string => `net use \\\\${s.windows}\\C$ /user:${account} ${password}`;
+
+export const PART_TWO_CHAPTER_NINE: readonly TutorialStep[] = [
+  server('ch09-jeton', 'whoami /groups', [
+    /^Mandatory Label\\High Mandatory Level\s+Label\s+S-1-16-12288\s*$/m,
+    /^NT AUTHORITY\\Local account and member of Administrators group\s+Well-known group\s+S-1-5-114\s+/m,
+    /^BUILTIN\\Administrators\s+Alias\s+S-1-5-32-544\s+Mandatory group, Enabled by default, Enabled group, Group owner\s*$/m,
+    /^NT AUTHORITY\\INTERACTIVE\s+Well-known group\s+S-1-5-4\s+/m,
+  ]),
+  server('ch09-privileges', 'whoami /priv', [
+    privilegeRow('SeDebugPrivilege'), privilegeRow('SeBackupPrivilege'), privilegeRow('SeTakeOwnershipPrivilege'), privilegeRow('SeLoadDriverPrivilege'),
+  ]),
+  serverAs('ch09-privileges-julien', 'julien', 'whoami /priv', [privilegeRow('SeChangeNotifyPrivilege'), privilegeRow('SeIncreaseWorkingSetPrivilege')], {
+    forbids: [/SeShutdownPrivilege/, /SeTimeZonePrivilege/],
+  }),
+  powershell('ch09-privileges-poste', 'PC-COMPTA', 'whoami /priv', [privilegeRow('SeShutdownPrivilege'), privilegeRow('SeUndockPrivilege'), privilegeRow('SeTimeZonePrivilege')]),
+  server('ch09-droits', 'secedit /export /cfg C:\\Windows\\Temp\\droits.inf /areas USER_RIGHTS\nSelect-String -Path C:\\Windows\\Temp\\droits.inf -Pattern "SeNetworkLogonRight|SeInteractiveLogonRight|SeRemoteInteractiveLogonRight|SeDebugPrivilege|SeBackupPrivilege"', [
+    SECEDIT_DONE, /SeNetworkLogonRight = \*S-1-1-0,\*S-1-5-32-544,\*S-1-5-32-545,\*S-1-5-32-551$/m, /SeDebugPrivilege = \*S-1-5-32-544$/m,
+  ]),
+  serverAs('ch09-jeton-filtre', 'adm-tech', 'whoami /groups\nwhoami /priv', [
+    /^Mandatory Label\\Medium Mandatory Level\s+Label\s+S-1-16-8192\s*$/m, /^BUILTIN\\Administrators\s+Alias\s+S-1-5-32-544\s+Group used for deny only\s*$/m,
+  ], { forbids: [/SeDebugPrivilege/, /SeBackupPrivilege/] }),
+  server('ch09-uac', `Get-ItemProperty ${SYSTEM_POLICY} | Format-List EnableLUA,ConsentPromptBehaviorAdmin,PromptOnSecureDesktop,FilterAdministratorToken`, [
+    /^EnableLUA\s+: 1$/m, /^ConsentPromptBehaviorAdmin\s+: 5$/m, /^PromptOnSecureDesktop\s+: 1$/m, /^FilterAdministratorToken\s+: 0$/m,
+  ]),
+  powershell('ch09-uac-distance', 'PC-ADMIN', `net use Z: /delete\n${adminShare('adm-tech', HARDENED_PASSWORDS.technician)}\n${adminShare('Administrator', HARDENED_PASSWORDS.administrator)}\nnet use \\\\${s.windows}\\C$ /delete`, [
+    /^System error 5 has occurred\.$/m, /^Access is denied\.$/m, /^The command completed successfully\.$/m,
+  ]),
+  server('ch09-refuser', `Set-Content -Path ${DENY_TEMPLATE} -Value '[Unicode]','Unicode=yes','[Privilege Rights]','SeDenyNetworkLogonRight = Administrator,Guest','[Version]','signature="$CHICAGO$"','Revision=1'
+secedit /configure /db C:\\Windows\\Temp\\refus-reseau.sdb /cfg ${DENY_TEMPLATE} /areas USER_RIGHTS
+secedit /export /cfg C:\\Windows\\Temp\\droits.inf /areas USER_RIGHTS
+Select-String -Path C:\\Windows\\Temp\\droits.inf -Pattern Deny`, [SECEDIT_DONE, /SeDenyNetworkLogonRight = Administrator,Guest$/m]),
+  powershell('ch09-admin-refuse', 'PC-ADMIN', adminShare('Administrator', HARDENED_PASSWORDS.administrator), [
+    /^System error 1385 has occurred\.$/m, /^Logon failure: the user has not been granted the requested logon type at this computer\.$/m,
+  ]),
+  attacker('ch09-pirate', `smbclient //${s.windows}/Compta -U 'Administrator%${HARDENED_PASSWORDS.administrator}' -c 'get clients.csv /tmp/butin.csv'`, [
+    /^session setup failed: NT_STATUS_LOGON_TYPE_NOT_GRANTED$/m,
+  ]),
+  powershell('ch09-marie', 'PC-COMPTA', 'Get-ChildItem Z:\\ | Select-Object Name', [/^clients\.csv\s*$/m]),
+  server('ch09-journal', "(Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625} -MaxEvents 1).Message -split \"`n\" | Select-String 'Failure Reason|Status:|Source Network Address'", [
+    /Failure Reason:\s+The user has not been granted the requested logon type at this machine\./, /Status:\s+0xC000015B/, new RegExp(`Source Network Address:\\s+${dotted(i.attacker)}`),
   ]),
 ];

@@ -23,7 +23,9 @@ beforeEach(() => {
 });
 
 function createPC(name = 'WIN-CMD'): WindowsPC {
-  return new WindowsPC('windows-pc', name);
+  const pc = new WindowsPC('windows-pc', name);
+  pc.setCurrentUser('Administrator');
+  return pc;
 }
 
 function createPS(pc: WindowsPC): { execute(line: string): Promise<string> } {
@@ -2820,7 +2822,7 @@ describe('22. Stop-Process', () => {
     expect(out).toContain('Cannot find a process');
   });
   it('deny stopping system processes as standard user', async () => {
-    const pc = createPC(); const ps = createPS(pc);
+    const pc = createPC(); pc.setCurrentUser('User'); const ps = createPS(pc);
     const out = await ps.execute('Stop-Process -Name lsass');
     expect(out).toContain('Access is denied');
   });

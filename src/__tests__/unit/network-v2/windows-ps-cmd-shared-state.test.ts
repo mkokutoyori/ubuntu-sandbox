@@ -21,7 +21,7 @@ const run = async (sh: ReturnType<typeof ps>, l: string) =>
 describe('Resolve-DnsName — resolves over the real wire, not a hardcoded address', () => {
   it('resolves a hosts-file entry to its real address, not 192.168.1.1', async () => {
     const pc = new WindowsPC('windows-pc', 'PC1', 0, 0);
-    await pc.executeCommand('echo 10.5.5.5 realhost.local >> C:\\Windows\\System32\\drivers\\etc\\hosts');
+    pc.addHostsEntry('10.5.5.5', 'realhost.local');
     const shell = ps(pc);
     const out = await run(shell, 'Resolve-DnsName realhost.local');
     expect(out).toContain('10.5.5.5');
@@ -46,7 +46,7 @@ describe('Get-NetTCPConnection — reflects the real socket table, not fabricate
 describe('Clear-DnsClientCache / Get-DnsClientCache — operate on the real dnsCache', () => {
   it('flushes the same cache ipconfig /displaydns reads', async () => {
     const pc = new WindowsPC('windows-pc', 'PC1', 0, 0);
-    await pc.executeCommand('echo 10.9.9.9 cached.local >> C:\\Windows\\System32\\drivers\\etc\\hosts');
+    pc.addHostsEntry('10.9.9.9', 'cached.local');
     await pc.executeCommand('ping -n 1 cached.local');
     const shell = ps(pc);
     await run(shell, 'Clear-DnsClientCache');

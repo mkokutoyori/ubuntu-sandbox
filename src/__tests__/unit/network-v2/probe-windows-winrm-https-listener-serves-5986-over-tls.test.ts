@@ -34,7 +34,7 @@ async function lab() {
   const serverShell = PowerShellSubShell.create(server).subShell;
   const clientShell = PowerShellSubShell.create(client).subShell;
   await run(serverShell, 'winrm quickconfig');
-  await client.executeCommand('echo 10.0.0.2 srv.lab >> C:\\Windows\\System32\\drivers\\etc\\hosts');
+  client.addHostsEntry('10.0.0.2', 'srv.lab');
   const thumbprint = (await run(serverShell, '(New-SelfSignedCertificate -DnsName srv.lab).Thumbprint')).trim();
   return { server, client, serverShell, clientShell, thumbprint };
 }

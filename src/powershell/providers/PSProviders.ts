@@ -1388,6 +1388,7 @@ export interface IFileSystemProvider {
   appendFile(path: string, content: string): void;
   /** List directory entries. */
   listDir(path: string): DirEntry[];
+  readDenied?(path: string): boolean;
   /** Create a new empty file. */
   createFile(path: string): void;
   /** Create a directory (and parents if needed). */
