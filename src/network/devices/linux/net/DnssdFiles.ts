@@ -1,4 +1,5 @@
 import type { ServiceRegistration } from '@/network/dnssd/types';
+import { MACHINE_ID_PATH } from '@/network/devices/linux/system/Id128';
 import {
   readSystemdConfig, wordsOf,
   type ConfigDiagnostic, type ConfigHandler, type ConfigSource, type ConfigSpec,
@@ -58,7 +59,7 @@ function specifierValue(source: DnssdSource, specifier: string): string | null |
     case '%': return '%';
     case 'H': return source.hostName();
     case 'a': return 'x86-64';
-    case 'm': return source.readFile('/etc/machine-id')?.trim() ?? null;
+    case 'm': return source.readFile(MACHINE_ID_PATH)?.trim() ?? null;
     case 'b': return source.readFile('/proc/sys/kernel/random/boot_id')?.trim() ?? null;
     case 'v': return source.readFile('/proc/sys/kernel/osrelease')?.trim() ?? null;
     case 'o': return firstLine(source, '/etc/os-release', 'ID');

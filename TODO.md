@@ -6941,3 +6941,25 @@ interactive path take its identities, known_hosts files and options from `resolv
 the exec path does. Not closed in the same change because the interactive path carries its own
 prompt flow (password and passphrase answered by the terminal), which the exec path drives through
 `ScriptedTerminalIO`; merging them is its own piece of work.
+
+### [windows] `net user /logonpasswordchg` is refused, and its source is not in the repository
+
+Seen while writing chapter 10 of the Windows Server book: `net user sophie /logonpasswordchg:yes`
+answers `The command syntax is invalid.` (NET HELPMSG 3500). The option exists on a real Windows
+("user must change password at next logon"), but the `net` commands are not part of the
+`official_docs/microsoft` windows-commands reference, so neither the option grammar, nor how
+`net user` renders the account afterwards, nor what an SMB session setup answers for such an account
+(STATUS_PASSWORD_MUST_CHANGE, NTSTATUS 0xC0000224, is the likely status) can be sourced from here.
+Not implemented for that reason (rule 8); the book does not use it. To close: a capture of
+`net user <name>` after `/logonpasswordchg:yes`, and of `smbclient` against such an account.
+
+### [windows] `secedit /db` is required and then ignored: no security database is written
+
+Seen while writing chapter 10 of the Windows Server book: `secedit /configure /db X.sdb /cfg Y.inf`
+applies `Y.inf` but writes nothing at `X.sdb`; `Get-ChildItem C:\Windows\Temp` lists the templates
+and no database. The real `secedit` imports the template into a Jet/ESE security database at that
+path (and `/configure /db X.sdb` without `/cfg` re-applies the database's stored configuration,
+`/export /db` exports it). A criterion stored and not evaluated (rule 6). Not closed in the book
+change: the database is a binary ESE file whose size and content no capture here gives; the
+simulator could carry the stored configuration as state behind the path, with the file present,
+`/configure` without `/cfg` reading it, and `/analyze` comparing it, which is its own change.
