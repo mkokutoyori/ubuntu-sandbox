@@ -1,6 +1,6 @@
 import type { NvList } from '../config/Ast';
 import { getParams, numberParam, reportUnused, stringParam, type ParamDescriptor } from '../config/Params';
-import type { FileChange, ReadableFile } from '../engine/Host';
+import { PRIVATE_FILE_MODE, type FileChange, type ReadableFile } from '../engine/Host';
 import { RS_RET } from '../engine/Log';
 import type { StatsObject } from '../engine/Statistics';
 import type { DirectiveRegistration, InputContext, InputInstance, InputModule, ModuleContext } from '../engine/Modules';
@@ -561,7 +561,7 @@ class ImfileMonitor {
     };
     if (stream.prevLineSegment !== null) state.prev_line_segment = stream.prevLineSegment;
     if (stream.prevMsgSegment !== null) state.prev_msg_segment = stream.prevMsgSegment;
-    if (!this.host.files.write(path, jsonText(state))) {
+    if (!this.host.files.write(path, jsonText(state), PRIVATE_FILE_MODE)) {
       this.context.runtime.error(
         `imfile: cannot open state file '${path}' for persisting file state - some data will probably be duplicated on next startup`, RS_RET.IO_ERROR,
       );

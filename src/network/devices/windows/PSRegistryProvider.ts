@@ -236,6 +236,12 @@ function buildHKLM(product: WindowsProductIdentity): RegistryKey {
   const terminalServer = makeKey('Terminal Server');
   control.subkeys.set('terminal server', terminalServer);
   seedValue(terminalServer, 'fDenyTSConnections', 1, 'DWord');
+  const winStations = makeKey('WinStations');
+  terminalServer.subkeys.set('winstations', winStations);
+  const rdpTcp = makeKey('RDP-Tcp');
+  winStations.subkeys.set('rdp-tcp', rdpTcp);
+  seedValue(rdpTcp, 'fEnableWinStation', 1, 'DWord');
+  seedValue(rdpTcp, 'PortNumber', 3389, 'DWord');
 
   // HKLM:\HARDWARE
   const hardware = makeKey('HARDWARE');

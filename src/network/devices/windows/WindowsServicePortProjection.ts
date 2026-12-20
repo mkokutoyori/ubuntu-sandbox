@@ -30,7 +30,7 @@ export interface WindowsEndpointDeclaration {
 }
 
 export interface WindowsListenerDeclaration {
-  readonly ports: readonly number[];
+  readonly ports: readonly number[] | (() => readonly number[]);
   readonly owner: ListenerOwner;
   readonly active: () => boolean;
   readonly accept: (port: number) => TcpAcceptHandler;
@@ -101,23 +101,35 @@ export class WindowsServicePortProjection {
   }
 
   private tcpEndpoint(
-    ports: readonly number[], accept: (port: number) => TcpAcceptHandler, families: readonly IpFamily[],
+    declared: readonly number[] | (() => readonly number[]), accept: (port: number) => TcpAcceptHandler, families: readonly IpFamily[],
   ): WindowsEndpoint {
+    const wanted = (): readonly number[] => (typeof declared === 'function' ? declared() : declared);
+    const fixed: readonly number[] = typeof declared === 'function' ? [] : declared;
+    let opened = new Set<number>();
+    const closePorts = (ports: Iterable<number>): void => {
+      for (const family of families) {
+        for (const port of ports) this.stack.closeListener(port, wildcardAddressOf(family));
+      }
+    };
     return {
       open: (identity) => {
+        const ports = wanted();
+        closePorts([...opened].filter((port) => !ports.includes(port)));
+        opened = new Set([...opened].filter((port) => ports.includes(port)));
         for (const family of families) {
           const open = new Set(this.stack.listListeners()
             .filter((listener) => ipFamilyOf(listener.localIp) === family)
             .map((listener) => listener.localPort));
           for (const port of ports) {
-            if (!open.has(port)) this.stack.listen(port, { onAccept: accept(port), identity }, wildcardAddressOf(family));
+            if (open.has(port)) continue;
+            this.stack.listen(port, { onAccept: accept(port), identity }, wildcardAddressOf(family));
+            opened.add(port);
           }
         }
       },
       close: () => {
-        for (const family of families) {
-          for (const port of ports) this.stack.closeListener(port, wildcardAddressOf(family));
-        }
+        closePorts(new Set([...opened, ...fixed]));
+        opened = new Set();
       },
     };
   }

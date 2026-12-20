@@ -26,6 +26,7 @@ import { WindowsPC } from '@/network/devices/WindowsPC';
 import type { WindowsShellSession } from '@/network/devices/windows/shell/WindowsShellSession';
 import { credentialFromValue } from '@/powershell/cmdlets/core/RemotingCmdlets';
 import { WinRmPowerShellShell } from '@/shell/adapters/WinRmPowerShellShell';
+import { MSTSC_COMMAND, launchRemoteDesktop, typedLinePrompt, type CredentialPrompt } from './RemoteDesktopLaunch';
 import { makePSCredential, formatPSCredentialTable } from '@/powershell/credential/PSCredential';
 import { qualifiedLocation } from '@/powershell/runtime/PSPathInfo';
 import type { ParameterValueKind } from '@/powershell/cmdlets/ICmdlet';
@@ -230,6 +231,11 @@ export class PowerShellSubShell implements ISubShell {
       return this.tryEnterPSSession(enterPsMatch[1]);
     }
 
+    const mstscMatch = MSTSC_COMMAND.exec(trimmed);
+    if (mstscMatch && this.device instanceof WindowsPC) {
+      return this.openRemoteDesktop(this.device, mstscMatch[1] ?? '');
+    }
+
     // cls / clear-host / clear → clear screen
     const lower = trimmed.toLowerCase();
     if (lower === 'cls' || lower === 'clear-host' || lower === 'clear') {
@@ -295,6 +301,21 @@ export class PowerShellSubShell implements ISubShell {
       device: this.device, user: credential?.username ?? this.device.getUserManager().currentUser, computerName, runspace: opening.runspace,
     });
     return { output: [], exit: false, prompt: childShell.getPrompt(), childShell };
+  }
+
+  private async openRemoteDesktop(device: WindowsPC, argsStr: string): Promise<SubShellResult> {
+    const shown: string[] = [];
+    const broker = this._broker;
+    const ask: CredentialPrompt = broker !== null && broker.capabilities().interactive
+      ? (prompt, secret) => (secret ? broker.password(prompt) : broker.ask(prompt))
+      : typedLinePrompt(device, shown);
+    const launched = await launchRemoteDesktop(device, argsStr, ask);
+    const childShell = launched.childShell;
+    return {
+      output: [...shown, ...launched.output], exit: false,
+      prompt: childShell === undefined ? this.getPrompt() : childShell.getPrompt(),
+      ...(childShell === undefined ? {} : { childShell }),
+    };
   }
 
   private async dispatchCommand(line: string): Promise<string | null> {

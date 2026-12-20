@@ -258,7 +258,7 @@ export class SegmentedDiskStore implements QueueStore {
     const content = this.files.read(this.statePath());
     if (content === null) return false;
     const offset = slotIndex * STATE_SLOT_LENGTH;
-    return this.files.write(this.statePath(), content.slice(0, offset) + slot + content.slice(offset + slot.length));
+    return this.files.write(this.statePath(), content.slice(0, offset) + slot + content.slice(offset + slot.length), OPEN_OPTIONS.mode);
   }
 
   private writeState(forceSync: boolean, topology: boolean): StoreStatus {
@@ -412,7 +412,7 @@ export class SegmentedDiskStore implements QueueStore {
     if (!this.files.mkdir(this.directory, 0o700) && !this.files.isDirectory(this.directory)) return 'io';
     this.materialized = true;
     let status: StoreStatus = 'ok';
-    if (!this.files.write(this.statePath(), '\0'.repeat(STATE_FILE_LENGTH))) status = 'io';
+    if (!this.files.write(this.statePath(), '\0'.repeat(STATE_FILE_LENGTH), OPEN_OPTIONS.mode)) status = 'io';
     this.uuid = this.randomUuid();
     this.committedOffset = SEGMENT_HEADER_LENGTH;
     this.persistedWriterEnd = SEGMENT_HEADER_LENGTH;
@@ -462,7 +462,7 @@ export class SegmentedDiskStore implements QueueStore {
         this.materialized = false;
         return { status: 'ok', queueSize: 0 };
       }
-      if (!this.files.write(this.statePath(), '\0'.repeat(STATE_FILE_LENGTH))) return failed('io');
+      if (!this.files.write(this.statePath(), '\0'.repeat(STATE_FILE_LENGTH), OPEN_OPTIONS.mode)) return failed('io');
       this.uuid = this.randomUuid();
       if (this.createActive() !== 'ok') return failed('io');
     } else {
@@ -655,7 +655,7 @@ export class SegmentedDiskStore implements QueueStore {
     if (active === null) return;
     const content = this.files.read(active.path);
     if (content === null) return;
-    this.files.write(active.path, content.slice(0, active.dataEnd));
+    this.files.write(active.path, content.slice(0, active.dataEnd), OPEN_OPTIONS.mode);
     const opened = this.files.open(active.path, OPEN_OPTIONS);
     if (!('error' in opened)) this.activeHandle = opened.handle;
   }
@@ -1055,7 +1055,7 @@ export class SegmentedDiskStore implements QueueStore {
     this.removeRemainingSegments();
     if (this.directoryHasSegments()) return 'io';
     const statePresent = this.files.exists(this.statePath());
-    if (!statePresent && !this.files.write(this.statePath(), '\0'.repeat(STATE_FILE_LENGTH))) return 'io';
+    if (!statePresent && !this.files.write(this.statePath(), '\0'.repeat(STATE_FILE_LENGTH), OPEN_OPTIONS.mode)) return 'io';
     this.resetAfterDematerialize();
     this.materialized = true;
     this.nextSegment = nextSegment === 0 ? 1 : nextSegment;

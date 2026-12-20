@@ -11,6 +11,7 @@ import { WindowsPC } from '@/network/devices/WindowsPC';
 import type { WindowsShellSession } from '@/network/devices/windows/shell/WindowsShellSession';
 import type { LoggingMonitorSource } from '@/network/devices/inspection/config/LoggingConfig';
 import { InteractionPlanRunner } from '@/shell/interaction/InteractionPlanRunner';
+import type { IShell } from '@/shell/IShell';
 import type { HeadlessAnswers } from '@/shell/interaction/HeadlessInteraction';
 
 export type StepKind = 'shell' | 'sql' | 'rman' | 'powershell' | 'fortios' | 'ios';
@@ -131,7 +132,23 @@ function powershellOf(runners: Map<string, PowerShellRunner>, name: string, devi
   if (runner === undefined) {
     const profile = device instanceof WindowsPC ? device.getEnvVars().get('USERPROFILE') : undefined;
     const shell = PowerShellSubShell.create(device as never, profile === undefined ? undefined : { initialCwd: profile }).subShell;
-    runner = { prompt: () => shell.getPrompt(), run: async (line) => (await shell.processLine(line)).output.join('\n') };
+    const children: IShell[] = [];
+    runner = {
+      prompt: () => children[children.length - 1]?.getPrompt() ?? shell.getPrompt(),
+      run: async (line) => {
+        const child = children[children.length - 1];
+        const result = child === undefined ? await shell.processLine(line) : await child.processLine(line);
+        if (child !== undefined && result.exit === true) {
+          children.pop();
+          child.dispose();
+        }
+        if (result.childShell !== undefined) {
+          result.childShell.activate();
+          children.push(result.childShell);
+        }
+        return result.output.join('\n');
+      },
+    };
     runners.set(name, runner);
   }
   return runner;

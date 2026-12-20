@@ -1,6 +1,6 @@
 import { arrayParam, getParams, numberParam, stringParam, type ParamDescriptor } from '../config/Params';
 import { ctime } from '../engine/ActionRuntime';
-import type { FileHandle } from '../engine/Host';
+import { PRIVATE_FILE_MODE, type FileHandle } from '../engine/Host';
 import { RS_RET } from '../engine/Log';
 import type { DirectiveRegistration, InputContext, InputInstance, InputModule, ModuleContext } from '../engine/Modules';
 import type { StatisticsFormat, StatsObject } from '../engine/Statistics';
@@ -192,7 +192,7 @@ class StatisticsReporter implements InputInstance {
     this.pendingFile = null;
     const files = this.context.host.files;
     const temporary = `${path}.tmp.${this.temporarySuffix()}`;
-    if (!files.write(temporary, text)) {
+    if (!files.write(temporary, text, PRIVATE_FILE_MODE)) {
       this.context.runtime.error(`impstats: error creating temp stats file ${temporary}`, RS_RET.ERR);
       return;
     }

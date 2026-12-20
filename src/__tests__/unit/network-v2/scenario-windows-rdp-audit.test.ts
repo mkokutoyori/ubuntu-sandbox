@@ -43,6 +43,7 @@ async function buildLan() {
   client.getPorts()[0].configureIP(new IPAddress('192.168.96.20'), mask);
   server.setCurrentUser('Administrator');
   await run(ps(server), 'Enable-RemoteDesktop');
+  await run(ps(server), 'net localgroup "Remote Desktop Users" bob /add');
   // "Other Logon/Logoff Events" (4778/4779, like 4800-4803) is not in
   // the default audit baseline for any profile — matching real Windows,
   // it's an optional advanced subcategory — enabled directly on the

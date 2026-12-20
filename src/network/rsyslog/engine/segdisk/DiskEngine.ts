@@ -1,4 +1,4 @@
-import type { RsyslogFiles } from '../Host';
+import { PRIVATE_FILE_MODE, type RsyslogFiles } from '../Host';
 
 export type DiskEngineMode = 'auto' | 'disk' | 'segmentedDisk';
 export type ConcreteDiskEngine = 'disk' | 'segmentedDisk';
@@ -80,7 +80,7 @@ export function writeEngineMarker(files: RsyslogFiles, directory: string, prefix
   const path = markerPath(directory, prefix);
   const temporary = `${path}.tmp.${processId}`;
   if (!files.isDirectory(directory)) return false;
-  if (!files.write(temporary, `${MARKER_MAGIC}${engine}\n`)) return false;
+  if (!files.write(temporary, `${MARKER_MAGIC}${engine}\n`, PRIVATE_FILE_MODE)) return false;
   if (files.rename(temporary, path)) return true;
   files.remove(temporary);
   return false;

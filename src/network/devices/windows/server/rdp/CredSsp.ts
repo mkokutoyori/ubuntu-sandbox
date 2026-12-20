@@ -9,6 +9,8 @@
  * real NLA's "authenticate before session" ordering.
  */
 
+import type { WindowsLogonFailureCause } from '../../events';
+
 export interface CredSspRequest {
   readonly kind: 'credssp-request';
   readonly username: string;
@@ -19,6 +21,7 @@ export interface CredSspResponse {
   readonly kind: 'credssp-response';
   readonly ok: boolean;
   readonly sessionId?: number;
+  readonly failure?: WindowsLogonFailureCause;
 }
 
 export function encodeCredSspRequest(username: string, password: string): Uint8Array {
@@ -33,8 +36,8 @@ export function decodeCredSspRequest(bytes: Uint8Array): CredSspRequest | null {
   } catch { return null; }
 }
 
-export function encodeCredSspResponse(ok: boolean, sessionId?: number): Uint8Array {
-  const pdu: CredSspResponse = { kind: 'credssp-response', ok, sessionId };
+export function encodeCredSspResponse(ok: boolean, sessionId?: number, failure?: WindowsLogonFailureCause): Uint8Array {
+  const pdu: CredSspResponse = { kind: 'credssp-response', ok, sessionId, failure };
   return new TextEncoder().encode(JSON.stringify(pdu));
 }
 
@@ -46,11 +49,12 @@ export function decodeCredSspResponse(bytes: Uint8Array): CredSspResponse | null
 }
 
 export interface CredSspAuthContext {
-  checkLocal(username: string, password: string): boolean;
+  checkLocal(username: string, password: string): WindowsLogonFailureCause | null;
   checkDomain?(username: string, password: string): boolean;
 }
 
-/** Local accounts are tried first, then a domain fallback — the same ordering `WinRmServerHandler`/`SmbServerHandler` already use. */
-export function verifyCredSsp(ctx: CredSspAuthContext, req: CredSspRequest): boolean {
-  return ctx.checkLocal(req.username, req.password) || Boolean(ctx.checkDomain?.(req.username, req.password));
+export function verifyCredSsp(ctx: CredSspAuthContext, req: CredSspRequest): WindowsLogonFailureCause | null {
+  const local = ctx.checkLocal(req.username, req.password);
+  if (local === 'unknown-user' && ctx.checkDomain?.(req.username, req.password)) return null;
+  return local;
 }

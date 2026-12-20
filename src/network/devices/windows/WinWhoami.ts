@@ -1,14 +1,8 @@
-/**
- * Windows whoami command — displays user, group, and privilege information.
- *
- * Supports flags: /user, /groups, /priv, /all
- * Outputs match the real Windows whoami format.
- */
-
 import { invalidArgumentError } from './WinSwitchGuard';
 import type { WindowsUserManager } from './WindowsUserManager';
 import type { DomainSession } from './domain/DomainTypes';
 import { renderTable, type TableColumn, type TableStyle } from '../shells/cli/TextTable';
+import { csvLine, renderListBlock } from './WinListFormat';
 import type { AccessToken } from './security/AccessToken';
 
 const WHOAMI_TABLE: TableStyle = { gap: 1, rule: true, ruleChar: '=' };
@@ -48,48 +42,72 @@ function activeDomain(ctx: WhoamiContext, username: string): DomainSession | nul
   return ctx.domainSession && ctx.domainSession.sam.toLowerCase() === username.toLowerCase() ? ctx.domainSession : null;
 }
 
-export function cmdWhoami(ctx: WhoamiContext, args: string[]): string {
-  const username = ctx.userManager.currentUser;
-  const flag = args.length > 0 ? args[0].toLowerCase() : '';
-  const domain = activeDomain(ctx, username);
+type WhoamiSection = 'user' | 'groups' | 'priv';
+type WhoamiFormat = 'table' | 'list' | 'csv';
 
-  if (!flag) {
-    return accountName(ctx, username, domain);
-  }
+const SECTION_ORDER: readonly WhoamiSection[] = ['user', 'groups', 'priv'];
+const FORMATS: readonly WhoamiFormat[] = ['table', 'list', 'csv'];
 
-  switch (flag) {
-    case '/user':
-      return formatUserInfo(ctx, username, domain);
-    case '/groups':
-      return formatGroupInfo(ctx, username, domain);
-    case '/priv':
-      return formatPrivilegeInfo(ctx);
-    case '/all':
-      return [
-        formatUserInfo(ctx, username, domain),
-        '',
-        formatGroupInfo(ctx, username, domain),
-        '',
-        formatPrivilegeInfo(ctx),
-      ].join('\n');
-    default:
-      return invalidArgumentError('whoami', args[0]);
+interface WhoamiRequest { readonly sections: ReadonlySet<WhoamiSection>; readonly format: WhoamiFormat; readonly noHeader: boolean }
+
+function parseWhoamiArgs(args: readonly string[]): WhoamiRequest | { readonly invalid: string } {
+  const sections = new Set<WhoamiSection>();
+  let format: WhoamiFormat | null = null;
+  let noHeader = false;
+  for (let at = 0; at < args.length; at++) {
+    const token = args[at].toLowerCase();
+    if (token === '/user') sections.add('user');
+    else if (token === '/groups') sections.add('groups');
+    else if (token === '/priv') sections.add('priv');
+    else if (token === '/all') SECTION_ORDER.forEach((section) => sections.add(section));
+    else if (token === '/nh') noHeader = true;
+    else if (token === '/fo') {
+      const value = args[at + 1]?.toLowerCase() as WhoamiFormat | undefined;
+      if (value === undefined || !FORMATS.includes(value)) return { invalid: args[at + 1] ?? args[at] };
+      format = value;
+      at++;
+    } else return { invalid: args[at] };
   }
+  if (sections.size === 0) return { invalid: args.find((arg) => /^\/(fo|nh)$/i.test(arg)) ?? args[0] };
+  if (noHeader && format === 'list') return { invalid: args.find((arg) => arg.toLowerCase() === '/nh')! };
+  return { sections, format: format ?? 'table', noHeader };
 }
 
-function formatUserInfo(ctx: WhoamiContext, username: string, domain: DomainSession | null): string {
+export function cmdWhoami(ctx: WhoamiContext, args: string[]): string {
+  const username = ctx.userManager.currentUser;
+  const domain = activeDomain(ctx, username);
+  if (args.length === 0) return accountName(ctx, username, domain);
+  const request = parseWhoamiArgs(args);
+  if ('invalid' in request) return invalidArgumentError('whoami', request.invalid);
+  const rendered = SECTION_ORDER.filter((section) => request.sections.has(section)).map((section) => {
+    if (section === 'user') return renderSection('USER INFORMATION', userRows(ctx, username, domain), USER_COLUMNS, request);
+    if (section === 'groups') return renderSection('GROUP INFORMATION', groupRows(ctx, username, domain), GROUP_COLUMNS, request);
+    return renderSection('PRIVILEGES INFORMATION', privilegeRows(ctx), PRIVILEGE_COLUMNS, request);
+  });
+  return rendered.join('\n\n');
+}
+
+function renderSection<R>(title: string, rows: readonly R[], columns: ReadonlyArray<TableColumn<R>>, request: WhoamiRequest): string {
+  if (request.format === 'csv') {
+    return [...(request.noHeader ? [] : [csvLine(columns.map((column) => column.header))]),
+      ...rows.map((row) => csvLine(columns.map((column) => column.value(row))))].join('\n');
+  }
+  const body = request.format === 'list'
+    ? rows.map((row) => renderListBlock(columns.map((column) => [column.header, column.value(row)] as const)).join('\n')).join('\n\n').split('\n')
+    : renderTable(rows, columns, request.noHeader ? { ...WHOAMI_TABLE, header: false, rule: false } : WHOAMI_TABLE);
+  return ['', title, '-'.repeat(title.length), '', ...body].join('\n');
+}
+
+interface UserRow { account: string; sid: string }
+
+const USER_COLUMNS: Array<TableColumn<UserRow>> = [
+  { header: 'User Name', value: (r) => r.account },
+  { header: 'SID', value: (r) => r.sid },
+];
+
+function userRows(ctx: WhoamiContext, username: string, domain: DomainSession | null): UserRow[] {
   const sid = domain ? domainSid(domain.netbiosName) : (ctx.userManager.getUserSID(username) ?? 'S-1-5-21-0-0-0-0');
-  const account = accountName(ctx, username, domain);
-  const lines: string[] = [];
-  lines.push('');
-  lines.push('USER INFORMATION');
-  lines.push('----------------');
-  lines.push('');
-  lines.push(...renderTable([{ account, sid }], [
-    { header: 'User Name', value: (r) => r.account },
-    { header: 'SID', value: (r) => r.sid },
-  ], WHOAMI_TABLE));
-  return lines.join('\n');
+  return [{ account: accountName(ctx, username, domain), sid }];
 }
 
 /** A stable-looking (but not cryptographically real) domain SID, derived from the netbios name — good enough for display purposes, matching PRD §2.2's simplified-Kerberos scope. */
@@ -99,16 +117,9 @@ function domainSid(netbiosName: string): string {
   return `S-1-5-21-${1000000 + (hash % 8999999)}-500`;
 }
 
-function formatGroupInfo(ctx: WhoamiContext, username: string, domain: DomainSession | null): string {
-  const lines: string[] = [];
-  lines.push('');
-  lines.push('GROUP INFORMATION');
-  lines.push('-----------------');
-  lines.push('');
+function groupRows(ctx: WhoamiContext, username: string, domain: DomainSession | null): GroupRow[] {
   const token = domain ? null : ctx.token();
-  const rows: GroupRow[] = token ? [token.label, ...token.groups] : domainGroupRows(ctx, username, domain);
-  lines.push(...renderTable(rows, GROUP_COLUMNS, WHOAMI_TABLE));
-  return lines.join('\n');
+  return token ? [token.label, ...token.groups] : domainGroupRows(ctx, username, domain);
 }
 
 function domainGroupRows(ctx: WhoamiContext, username: string, domain: DomainSession | null): GroupRow[] {
@@ -134,15 +145,8 @@ function domainGroupRows(ctx: WhoamiContext, username: string, domain: DomainSes
   return rows;
 }
 
-function formatPrivilegeInfo(ctx: WhoamiContext): string {
-  const rows: PrivilegeRow[] = (ctx.token()?.privileges ?? []).map((p) => ({
+function privilegeRows(ctx: WhoamiContext): PrivilegeRow[] {
+  return (ctx.token()?.privileges ?? []).map((p) => ({
     name: p.definition.name, description: p.definition.displayName, state: p.enabled ? 'Enabled' : 'Disabled',
   }));
-  const lines: string[] = [];
-  lines.push('');
-  lines.push('PRIVILEGES INFORMATION');
-  lines.push('----------------------');
-  lines.push('');
-  lines.push(...renderTable(rows, PRIVILEGE_COLUMNS, WHOAMI_TABLE));
-  return lines.join('\n');
 }
