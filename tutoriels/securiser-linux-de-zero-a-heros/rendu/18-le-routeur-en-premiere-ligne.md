@@ -10,7 +10,7 @@ Plaçons-nous du côté de `PC-PIRATE` et regardons ce qu'il voit au-delà du se
 
 ```console
 root@pc-pirate:~# nmap -Pn 192.168.20.20
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-20 09:18 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-20 09:33 UTC
 Nmap scan report for 192.168.20.20
 Host is up (0.000024s latency).
 Not shown: 999 closed tcp ports (reset)
@@ -19,7 +19,7 @@ PORT   STATE SERVICE
 
 Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
 root@pc-pirate:~# nmap -Pn -p 22 192.168.10.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-20 09:18 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-20 09:33 UTC
 Nmap scan report for 192.168.10.10
 Host is up (0.000036s latency).
 PORT   STATE SERVICE
@@ -86,7 +86,7 @@ R-TILLEULS(config-ext-nacl)#exit
 R-TILLEULS(config)#interface GigabitEthernet0/2
 R-TILLEULS(config-if)#ip access-group DEPUIS-INTERNET in
 R-TILLEULS(config-if)#end
-*Dec 20 09:18:29.960: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 20 09:33:22.609: %SYS-5-CONFIG_I: Configured from console by console
 R-TILLEULS#show access-lists
 Extended IP access list DEPUIS-INTERNET
     remark Trafic qui arrive d Internet
@@ -120,7 +120,7 @@ From 203.0.113.1 icmp_seq=1 Packet filtered
 root@pc-pirate:~# nc -zv -w 2 192.168.20.20 22
 nc: connect to 192.168.20.20 port 22 (tcp) failed: No route to host
 root@pc-pirate:~# nmap -Pn 192.168.20.20
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-20 09:18 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-20 09:33 UTC
 Nmap scan report for 192.168.20.20
 Host is up (0.0000010s latency).
 All 1000 scanned ports on 192.168.20.20 are in ignored states.
@@ -201,7 +201,7 @@ R-TILLEULS(config-line)#login local
 R-TILLEULS(config-line)#transport input ssh
 R-TILLEULS(config-line)#access-class ADMINISTRATION in
 R-TILLEULS(config-line)#end
-*Dec 20 09:18:32.261: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 20 09:33:24.710: %SYS-5-CONFIG_I: Configured from console by console
 R-TILLEULS#show ip ssh
 SSH Enabled - version 2.0
 Authentication timeout: 120 secs; Authentication retries: 3
@@ -236,7 +236,7 @@ R-TILLEULS(config)#ip ssh server algorithm mac hmac-sha2-256 hmac-sha2-512
 R-TILLEULS(config)#ip ssh server algorithm hostkey rsa-sha2-512 rsa-sha2-256
 R-TILLEULS(config)#ip ssh server algorithm encryption aes256-ctr aes128-ctr
 R-TILLEULS(config)#end
-*Dec 20 09:18:32.262: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 20 09:33:24.711: %SYS-5-CONFIG_I: Configured from console by console
 R-TILLEULS#show ip ssh
 SSH Enabled - version 2.0
 Authentication timeout: 120 secs; Authentication retries: 3
@@ -255,7 +255,7 @@ Nouvel essai :
 
 ```console
 user@pc-admin:~$ ssh admin@192.168.10.1 "show clock"
-*09:18:32.263 UTC Sun Dec 20 2026
+*09:33:24.712 UTC Sun Dec 20 2026
 ```
 
 Camille s'est connectée et a lancé `show clock` à distance, avec son mot de passe. Vérifions que l'ACL `ADMINISTRATION` a bien travaillé, et que la configuration des lignes est en place :

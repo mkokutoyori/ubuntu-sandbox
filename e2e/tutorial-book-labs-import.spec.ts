@@ -73,3 +73,16 @@ test('14-porte-blindee.json (Linux security book, end of part 3) opens through t
   expect(await runOnLabDevice(page, 'SRV-SAUVEGARDE', 'ssh -o BatchMode=yes -o StrictHostKeyChecking=no camille@srv-tilleuls hostname')).toMatch(/Permission denied \(publickey\)/);
   expect(opened.pageErrors).toEqual([]);
 });
+
+const LINUX_SECURITY_LOCKED_LAB = join(process.cwd(), 'tutoriels/securiser-linux-de-zero-a-heros/labs/19-clinique-verrouillee.json');
+
+test('19-clinique-verrouillee.json (Linux security book, end of part 4) opens through the Import button, every device and cable, with both servers behind UFW and the router filtering Internet', async ({ page }) => {
+  const opened = await openLabThroughImportButton(page, LINUX_SECURITY_LOCKED_LAB);
+  expect(opened.missingCables).toEqual([]);
+  expect(opened.cables).toBe(opened.expectedCables);
+  expect(await runOnLabDevice(page, 'SRV-SAUVEGARDE', 'sudo ufw status')).toMatch(/^22\/tcp +ALLOW +192\.168\.10\.10 +# PC-ADMIN$/m);
+  expect(await runOnLabDevice(page, 'PC-ADMIN', 'nc -zv -w 2 192.168.20.20 22')).toMatch(/succeeded!$/m);
+  expect(await runOnLabDevice(page, 'PC-PIRATE', 'nc -zv -w 2 192.168.20.20 22')).toMatch(/No route to host$/m);
+  expect(await runOnLabDevice(page, 'PC-PIRATE', 'curl -s -o /dev/null -w "%{http_code}\\n" http://192.168.20.10')).toMatch(/^200$/m);
+  expect(opened.pageErrors).toEqual([]);
+});

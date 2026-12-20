@@ -54,8 +54,26 @@ const armouredDoor = (lab: string): readonly TutorialStep[] => health(lab, [
   linux('cle-de-julien', 'SRV-TILLEULS', 'stat -c "%a %U" /home/julien/.ssh /home/julien/.ssh/authorized_keys\ngrep -c julien@pc-accueil /home/julien/.ssh/authorized_keys', [/^700 julien\n600 julien\n1$/m]),
 ]);
 
+const lockedClinic = (lab: string): readonly TutorialStep[] => health(lab, [
+  linux('pare-feu-du-serveur', 'SRV-TILLEULS', 'ufw status\nsystemctl is-active ssh fail2ban nginx', [
+    /^Status: active$/m, /^22\/tcp +LIMIT +192\.168\.10\.0\/24/m, /^active\nactive\nactive$/m,
+  ]),
+  linux('pare-feu-de-la-sauvegarde', 'SRV-SAUVEGARDE', 'ufw status', [
+    /^Status: active$/m, /^22\/tcp +ALLOW +192\.168\.10\.10 +# PC-ADMIN$/m, /^22\/tcp +ALLOW +192\.168\.20\.10 +# SRV-TILLEULS sauvegardes$/m,
+  ]),
+  linux('admin-vers-sauvegarde', 'PC-ADMIN', 'nc -zv -w 2 192.168.20.20 22', [/succeeded!$/m]),
+  powershell('accueil-refuse', 'PC-ACCUEIL', 'Test-NetConnection 192.168.20.20 -Port 22', [/^TcpTestSucceeded +: False$/m]),
+  powershell('accueil-vers-le-site', 'PC-ACCUEIL', 'Test-NetConnection srv-tilleuls -Port 80', [/^TcpTestSucceeded +: True$/m]),
+  ios('acl-appliquee', 'R-TILLEULS', 'enable\nshow running-config | include access-group|access-class', [
+    /^ ip access-group DEPUIS-INTERNET in$/m, /^ access-class ADMINISTRATION in$/m,
+  ], { typed: 'Tilleuls-Routeur-2024' }),
+  linux('internet-voit-le-site', 'PC-PIRATE', `curl -s -o /dev/null -w "%{http_code}\\n" http://${s.clinic}`, [/^200$/m]),
+  linux('internet-ne-voit-pas-la-sauvegarde', 'PC-PIRATE', 'nc -zv -w 2 192.168.20.20 22', [/^nc: connect to 192\.168\.20\.20 port 22 \(tcp\) failed: No route to host$/m], { forbids: [/succeeded/] }),
+]);
+
 export const LAB_HEALTH: Readonly<Record<string, readonly TutorialStep[]>> = {
   '00-clinique.json': departure('00'),
   '09-comptes-en-ordre.json': accountsInOrder('09'),
   '14-porte-blindee.json': armouredDoor('14'),
+  '19-clinique-verrouillee.json': lockedClinic('19'),
 };

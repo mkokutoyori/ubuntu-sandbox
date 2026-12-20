@@ -1,5 +1,5 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
-import { ios, linux, linuxAs } from './builders';
+import { ios, linux, linuxAs, powershell } from './builders';
 
 const PIRATE = '203\\.0\\.113\\.66';
 const PORTAL = /^<html><body><h1>Clinique veterinaire des Tilleuls - dossiers des patients<\/h1><\/body><\/html>$/m;
@@ -164,4 +164,28 @@ export const PART_FOUR_STEPS: readonly TutorialStep[] = [
     /^ access-class ADMINISTRATION in$/m, /^ transport input ssh$/m,
   ]),
   linux('ch18-pirate-routeur', 'PC-PIRATE', 'nc -zv -w 2 203.0.113.1 22', [/^nc: connect to 203\.0\.113\.1 port 22 \(tcp\) failed: No route to host$/m]),
+  linux('ch19-etat', 'SRV-SAUVEGARDE', 'ufw status\nss -tln', [/^Status: inactive$/m, /^LISTEN +0 +128 +0\.0\.0\.0:22 /m]),
+  linux('ch19-regles', 'SRV-SAUVEGARDE', "ufw default deny incoming\nufw default allow outgoing\nufw allow from 192.168.10.10 to any port 22 proto tcp comment 'PC-ADMIN'\nufw allow from 192.168.20.10 to any port 22 proto tcp comment 'SRV-TILLEULS sauvegardes'\nufw enable\nufw status numbered", [
+    /^Firewall is active and enabled on system startup$/m,
+    /^\[ 1\] 22\/tcp +ALLOW IN +192\.168\.10\.10 +# PC-ADMIN$/m, /^\[ 2\] 22\/tcp +ALLOW IN +192\.168\.20\.10 +# SRV-TILLEULS sauvegardes$/m,
+  ], { forbids: [/ssh connections/, /\(v6\)/] }),
+  linux('ch19-verif-admin', 'PC-ADMIN', 'nc -zv -w 2 192.168.20.20 22', [/^Connection to 192\.168\.20\.20 22 port \[tcp\/ssh\] succeeded!$/m]),
+  linux('ch19-verif-tilleuls', 'SRV-TILLEULS', 'nc -zv -w 2 srv-sauvegarde 22', [/^Connection to srv-sauvegarde \(192\.168\.20\.20\) 22 port \[tcp\/ssh\] succeeded!$/m]),
+  powershell('ch19-verif-accueil', 'PC-ACCUEIL', 'Test-NetConnection 192.168.20.20 -Port 22\nTest-NetConnection srv-tilleuls -Port 80', [
+    /^WARNING: TCP connect to \(192\.168\.20\.20 : 22\) failed$/m, /^PingSucceeded +: True$/m, /^TcpTestSucceeded +: False$/m,
+    /^RemotePort +: 80\n(?:.*\n){2}TcpTestSucceeded +: True$/m,
+  ]),
+  linux('ch19-journal', 'SRV-SAUVEGARDE', "grep 'SRC=192.168.10.20' /var/log/ufw.log | tail -n 1", [
+    /\[UFW BLOCK\] IN=eth0 OUT= MAC=\S+ SRC=192\.168\.10\.20 DST=192\.168\.20\.20 .*PROTO=TCP SPT=\d+ DPT=22 .*SYN /,
+  ]),
+  linux('ch19-redemarrage', 'SRV-SAUVEGARDE', 'reboot\nufw status\nsystemctl is-enabled ufw', [
+    /^Status: active$/m, /^22\/tcp +ALLOW +192\.168\.10\.10 +# PC-ADMIN$/m, /^enabled$/m,
+  ]),
+  ios('ch19-routeur', 'R-TILLEULS', 'show startup-config | include access-group|access-class|ip ssh version', [
+    /^ ip access-group DEPUIS-INTERNET in$/m, /^ip ssh version 2$/m, /^ access-class ADMINISTRATION in$/m,
+  ]),
+  linux('ch19-bilan', 'PC-PIRATE', 'nmap -Pn -p 21,22,80,3389 192.168.20.10 192.168.20.20 192.168.10.10 192.168.10.20', [
+    /^Nmap scan report for 192\.168\.20\.10\n(?:.*\n){2}21\/tcp +filtered ftp\n22\/tcp +filtered ssh\n80\/tcp +open +http$/m,
+    /^Nmap done: 4 IP addresses \(4 hosts up\)/m,
+  ], { forbids: [/^(21|22|3389)\/tcp +open/m] }),
 ];

@@ -9,6 +9,7 @@ export const BOOK_STEPS: readonly TutorialStep[] = [...PART_ONE_STEPS, ...PART_T
 export const CHECKPOINT_LABS: ReadonlyArray<{ readonly file: string; readonly through: string }> = [
   { file: '09-comptes-en-ordre.json', through: 'ch09-umask-julien' },
   { file: '14-porte-blindee.json', through: 'ch14-bilan' },
+  { file: '19-clinique-verrouillee.json', through: 'ch19-bilan' },
 ];
 
 export function stepsThrough(stepId: string): readonly TutorialStep[] {

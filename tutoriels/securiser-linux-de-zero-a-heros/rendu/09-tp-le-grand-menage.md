@@ -34,7 +34,7 @@ Le stagiaire ne possède que son dossier personnel et les fichiers du squelette.
 
 ```console
 root@srv-tilleuls:/srv/dossiers# who
-root     tty1         2026-12-20 07:18
+root     tty1         2026-12-20 07:32
 root@srv-tilleuls:/srv/dossiers# userdel -r stagiaire
 userdel: stagiaire mail spool (/var/mail/stagiaire) not found
 root@srv-tilleuls:/srv/dossiers# id stagiaire
@@ -60,10 +60,10 @@ Aucune ligne : aucun compte n'a de mot de passe vide. La commande `passwd -Sa` (
 
 ```console
 root@srv-tilleuls:/srv/dossiers# passwd -Sa | grep -E '^(root|daemon|www-data|camille|julien|lea) '
-root P 12/19/2026 0 99999 7 -1
-daemon L 12/19/2026 0 99999 7 -1
-www-data L 12/19/2026 0 99999 7 -1
-camille P 12/19/2026 0 99999 7 -1
+root P 12/20/2026 0 99999 7 -1
+daemon L 12/20/2026 0 99999 7 -1
+www-data L 12/20/2026 0 99999 7 -1
+camille P 12/20/2026 0 99999 7 -1
 julien P 12/20/2026 0 99999 7 -1
 lea P 01/01/1970 0 99999 7 -1
 ```
@@ -102,7 +102,7 @@ User camille may run the following commands on srv-tilleuls:
 root@srv-tilleuls:/srv/dossiers# passwd -l root
 passwd: password expiry information changed.
 root@srv-tilleuls:/srv/dossiers# passwd -S root
-root L 12/19/2026 0 99999 7 -1
+root L 12/20/2026 0 99999 7 -1
 ```
 
 `passwd -S root` affiche maintenant `L` : le mot de passe de `root` est verrouillé. Vérifions depuis le pirate que notre accès du chapitre 1 ne fonctionne plus :
@@ -138,7 +138,7 @@ Le réglage s'applique aux **nouvelles** sessions. Ouvrons-en une pour Julien av
 ```console
 root@srv-tilleuls:/srv/dossiers# su - julien -c 'umask; touch /tmp/note-julien.txt; ls -l /tmp/note-julien.txt'
 0007
--rw-rw---- 1 julien julien 0 Dec 20 07:18 /tmp/note-julien.txt
+-rw-rw---- 1 julien julien 0 Dec 20 07:33 /tmp/note-julien.txt
 ```
 
 L'umask de Julien est `007`, et non `027`. Vous souvenez-vous du chapitre 7 ? Comme son groupe principal porte son nom, Ubuntu recopie les droits du propriétaire sur ceux du groupe : le `0` du propriétaire remplace le `2` du groupe. Le résultat est celui qu'on cherchait : le fichier est en `rw-rw----`, et les autres n'ont plus **aucun** droit dessus.

@@ -220,6 +220,21 @@ OpenSSH rend par `kex_exchange_identification: Connection closed by
 remote host`) n'est pas source : la documentation Cisco n'est pas
 joignable d'ici. Le livre ne montre pas ce refus.
 
+### [linux] `ls` colore sans alias, et a travers un tube
+
+Mesure en preparant le TP du chapitre 19 du livre de securite Linux. Dans
+une fenetre de terminal, `type ls` repond `ls is /usr/bin/ls` (aucun alias),
+et pourtant `ls -d /home` ecrit `\x1b[1;34m/home\x1b[0m` ; `ls -d /home | cat`
+aussi. GNU ls (coreutils `ls.c`) ne colore pas sans `--color`, et avec
+`--color=auto` seulement si sa sortie est un terminal : sur Ubuntu, la couleur
+vient de l'alias `ls='ls --color=auto'` du `~/.bashrc`. Le simulateur decide
+la couleur par session (`displayColor`, vrai pour toute commande d'une
+fenetre) au lieu de l'alias et de `isatty(1)`, et un serveur n'a pas de
+`/root/.bashrc`. Le corriger suppose que la session interactive lise son
+`~/.bashrc` (alias compris) et que chaque etage d'un tube sache s'il ecrit
+dans un terminal ; cela change chaque test qui lit des couleurs. Le livre
+n'est pas touche : son rendu retire les sequences ANSI.
+
 ### [linux] le terminal par defaut est a la fois une console et un pseudo-terminal
 
 Mesure en portant `under_ssh` de ufw. `who` et `last` montrent une connexion
@@ -4160,6 +4175,23 @@ REFUSES en nommant la brique qui manque.
 publiee par Microsoft mais `learn.microsoft.com` est refuse par le
 mandataire de sortie de ce reseau, et l'ecrire de memoire serait
 l'invention que ce depot refuse. A rouvrir quand la table est atteignable.
+
+### [windows] la premiere carte s'appelle `Ethernet 0`, la ou Windows ecrit `Ethernet`
+
+**Mesure** (chapitre 19 du livre de securite Linux) : `Test-NetConnection`
+sur PC-ACCUEIL rend `InterfaceAlias : Ethernet 0`. `toDisplayName`
+(`devices/windows/WindowsInterfaceNaming.ts`) traduit `ethN` en
+`Ethernet N` ; Windows, depuis Windows 8, nomme la premiere carte
+`Ethernet`, puis `Ethernet 2`, `Ethernet 3` : un `Ethernet 0` n'existe
+jamais. `toPortName` accepte deja `Ethernet` pour `eth0`, si bien que les
+deux sens ne sont meme pas inverses l'un de l'autre.
+
+**Non corrige ici** : le nom est ecrit dans 97 fichiers de tests, dans
+`src/labs/hostAddressing.ts` et `src/labs/borealAd/build.ts`, et dans le
+texte de trois livres en cours de redaction par d'autres sessions
+(`securiser-windows-server`, `syslog`, et le chapitre 2 de celui-ci).
+Le changer seul casserait leurs chapitres au milieu de leur ecriture :
+c'est un lot a part, qui reecrit les livres en meme temps.
 
 ### [nettcpip] `Get-NetConnectionProfile.Name` est l'alias de la carte
 

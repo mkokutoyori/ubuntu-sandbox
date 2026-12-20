@@ -73,9 +73,9 @@ Le `ls` tout simple ne donne que des noms. Avec l'option `-l` (*long*), il affic
 ```console
 root@srv-tilleuls:/srv/dossiers# ls -la
 total 12
-drwxr-xr-x 2 root root 4096 Dec 20 07:18 .
-drwxr-xr-x 4 root root 4096 Dec 20 07:18 ..
--rw-rw-rw- 1 root root  216 Dec 20 07:18 patients.csv
+drwxr-xr-x 2 root root 4096 Dec 20 07:32 .
+drwxr-xr-x 4 root root 4096 Dec 20 07:32 ..
+-rw-rw-rw- 1 root root  216 Dec 20 07:32 patients.csv
 ```
 
 Cette ligne `-rw-rw-rw- 1 root root 216 … patients.csv` est l'une des plus importantes de tout ce cours, et nous lui consacrerons un chapitre entier (le chapitre 7). Pour l'instant, retenez simplement qu'elle se lit ainsi :
@@ -120,9 +120,9 @@ id;animal;espece;proprietaire;telephone;dernier_soin
 
 ```console
 root@srv-tilleuls:/srv/dossiers# tail -n 3 /var/log/auth.log
-Dec 20 07:18:08 srv-tilleuls sshd[56]: pam_unix(sshd:session): session closed for user root
-Dec 20 07:18:08 srv-tilleuls systemd-logind[48]: Session 2 logged out. Waiting for processes to exit.
-Dec 20 07:18:08 srv-tilleuls systemd-logind[48]: Removed session 2.
+Dec 20 07:33:00 srv-tilleuls sshd[56]: pam_unix(sshd:session): session closed for user root
+Dec 20 07:33:00 srv-tilleuls systemd-logind[48]: Session 2 logged out. Waiting for processes to exit.
+Dec 20 07:33:00 srv-tilleuls systemd-logind[48]: Removed session 2.
 ```
 
 C'est le journal des connexions du serveur, `/var/log/auth.log`. Nous apprendrons à le lire en détail dans la dernière partie ; pour l'instant, remarquez simplement que chaque ligne commence par une date, le nom de la machine et le programme qui a écrit.
@@ -194,8 +194,8 @@ Prenons tout de suite la bonne habitude : avant de toucher à un fichier de conf
 ```console
 root@srv-tilleuls:~# cp -p /etc/ssh/sshd_config /etc/ssh/sshd_config.orig
 root@srv-tilleuls:~# ls -l /etc/ssh/sshd_config*
--rw-r--r-- 1 root root 3277 Dec 20 07:18 /etc/ssh/sshd_config
--rw-r--r-- 1 root root 3277 Dec 20 07:18 /etc/ssh/sshd_config.orig
+-rw-r--r-- 1 root root 3277 Dec 20 07:32 /etc/ssh/sshd_config
+-rw-r--r-- 1 root root 3277 Dec 20 07:32 /etc/ssh/sshd_config.orig
 
 /etc/ssh/sshd_config.d:
 total 0
