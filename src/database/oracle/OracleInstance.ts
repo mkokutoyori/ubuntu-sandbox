@@ -6,6 +6,7 @@
  */
 
 
+import { GlobalContextStore, type ContextValue } from './security/ApplicationContexts';
 import { flattenRowStrings } from '../engine/storage/flattenRowStrings';
 import { KNOWN_PARAMETER_NAMES } from './knownParameterNames';
 import { oracleStampAt } from './time/RedoTimestamp';
@@ -247,6 +248,7 @@ export class OracleInstance {
   readonly flashbackArchive = new FlashbackArchiveManager();
   readonly resultCache = new ResultCacheManager();
   readonly bufferCache = new BufferCache();
+  readonly globalContexts = new GlobalContextStore();
   readonly inMemory = new InMemoryManager();
   readonly lockManager = new LockManager();
   private _lockActor: LockActor | null = null;
@@ -316,14 +318,9 @@ export class OracleInstance {
     rebind(this.getBus());
   }
 
-  /**
-   * Provider returning every currently-open OracleSession. Set by
-   * OracleDatabase so views (V$SESSION_CONTEXT) can read live
-   * per-session state without OracleInstance importing OracleSession.
-   */
   private _liveSessionProvider: (() => Array<{
     sid: number; serial: number; username: string;
-    listContextEntries(): Array<{ namespace: string; attribute: string; value: string }>;
+    listContextEntries(): ContextValue[];
     module: string | null; action: string | null;
     clientInfo: string | null; clientIdentifier: string | null;
     containerId: number;
@@ -1412,6 +1409,7 @@ export class OracleInstance {
       }
       this.transitionTo('SHUTDOWN');
       this.bufferCache.flush();
+      this.globalContexts.reset();
       this._startupTime = null;
       this._restrictedSession = false;
       this._backgroundProcesses = [];

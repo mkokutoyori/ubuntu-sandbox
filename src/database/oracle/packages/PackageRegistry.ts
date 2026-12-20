@@ -49,6 +49,7 @@ export interface PackageServices {
   readonly redaction?: import('../security/DataRedactionManager').DataRedactionManager;
   readonly databaseServices?: import('../services/DatabaseServiceRegistry').DatabaseServiceRegistry;
   readonly alertLog?: (message: string) => void;
+  readonly globalContexts?: import('../security/ApplicationContexts').GlobalContextStore;
   readonly terminateServiceSessions?: (service: string, termination: import('../security/SessionTermination').SessionTermination, requesterSid: number) => void;
   readonly drainServiceSessions?: (service: string, termination: import('../security/SessionTermination').SessionTermination, seconds: number) => void;
   readonly evaluateCondition?: (condition: string, user: string) => boolean;
@@ -66,6 +67,7 @@ export interface PackageCallContext {
   /** Typed access to the instance's managers — replaces the former
    *  hidden `_xxxManager` fields smuggled onto the session object. */
   readonly services: PackageServices;
+  readonly callingUnit: string | null;
 }
 
 /** Function-style strategy backing one PL/SQL routine. */

@@ -22,6 +22,7 @@ import { NlsSettings } from '../nls/NlsSettings';
 import { ORACLE_ERRORS } from '../OracleConfig';
 import { oracleFailure } from '../OracleFailure';
 import type { OsSecurityContext } from './types';
+import type { ContextValue } from './ApplicationContexts';
 import {
   oracleZoneLabel, UTC_SPEC, type OracleTimeZoneSpec,
 } from '../time/OracleTimeZone';
@@ -360,35 +361,27 @@ export class OracleSession {
   setClientInfo(info: string | null): void { this.clientInfo = info; }
   setClientIdentifier(id: string | null): void { this.clientIdentifier = id; }
 
-  // ── User-defined contexts (DBMS_SESSION.SET_CONTEXT) ─────────────
-
-  /** namespace → attribute → value. */
-  private contexts = new Map<string, Map<string, string>>();
+  private contexts = new Map<string, Map<string, string | null>>();
 
   setContext(namespace: string, attribute: string, value: string | null): void {
-    const ns = namespace.toUpperCase();
-    const attr = attribute.toUpperCase();
-    let bucket = this.contexts.get(ns);
-    if (!bucket) { bucket = new Map(); this.contexts.set(ns, bucket); }
-    if (value === null) bucket.delete(attr);
-    else bucket.set(attr, value);
+    let bucket = this.contexts.get(namespace);
+    if (!bucket) { bucket = new Map(); this.contexts.set(namespace, bucket); }
+    bucket.set(attribute, value);
   }
 
-  clearContext(namespace: string, attribute?: string): void {
-    const ns = namespace.toUpperCase();
-    if (!attribute) { this.contexts.delete(ns); return; }
-    this.contexts.get(ns)?.delete(attribute.toUpperCase());
+  clearContext(namespace: string, attribute: string | null): void {
+    if (attribute === null) { this.contexts.delete(namespace); return; }
+    this.contexts.get(namespace)?.delete(attribute);
   }
 
-  getContextValue(namespace: string, attribute: string): string | null {
-    return this.contexts.get(namespace.toUpperCase())?.get(attribute.toUpperCase()) ?? null;
+  contextValue(namespace: string, attribute: string): string | null | undefined {
+    return this.contexts.get(namespace)?.get(attribute);
   }
 
-  /** Flattened rows for V$SESSION_CONTEXT. */
-  listContextEntries(): Array<{ namespace: string; attribute: string; value: string }> {
-    const out: Array<{ namespace: string; attribute: string; value: string }> = [];
-    for (const [ns, bucket] of this.contexts) {
-      for (const [a, v] of bucket) out.push({ namespace: ns, attribute: a, value: v });
+  listContextEntries(): ContextValue[] {
+    const out: ContextValue[] = [];
+    for (const [namespace, bucket] of this.contexts) {
+      for (const [attribute, value] of bucket) out.push({ namespace, attribute, value });
     }
     return out;
   }

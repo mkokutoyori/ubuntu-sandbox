@@ -7,7 +7,6 @@ export interface SqlFunctionContext {
   coerceDate(value: unknown): Date | null;
   clockText(): { sysdate: string; systimestamp: string };
   formatDate(d: Date): string;
-  userenv(parameter: string): CellValue | undefined;
   metadataDdl(args: CellValue[]): CellValue;
   userId(): number | null;
   schemaExists(name: string): boolean;

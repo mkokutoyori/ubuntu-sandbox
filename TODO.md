@@ -1488,22 +1488,35 @@ documente ; l'ecrire inventerait une valeur qu'un apprenant comparerait a
 la sienne. Il faut une seconde mesure (autre ORACLE_SID, autre
 ORACLE_HOME) pour savoir de quoi elle depend.
 
-### [oracle] deux fiches par session, et une vue V$SESSION_CONTEXT inventee
+### [oracle] deux fiches par session
 `SessionLimitTracker` (`ActiveSessionInfo`) et `OracleSession` portent
 chacun le service, le module, l'action, le programme d'une meme session ;
 V$SESSION lit l'un ou l'autre selon la colonne. `bindSessionToService`
 ecrit les deux pour que V$SESSION et SYS_CONTEXT disent le meme service.
-V$SESSION_CONTEXT n'existe pas en 19c (`desc` : ORA-04043) : la vue reelle
-est V$CONTEXT (NAMESPACE, ATTRIBUTE, VALUE, CON_ID ; contextes applicatifs
-de la session courante seulement, sans USERENV), et V$GLOBALCONTEXT pour
-les contextes globaux. Le simulateur liste sous V$SESSION_CONTEXT l'espace
-USERENV de toutes les sessions avec une colonne SID ; il le lit desormais
-de `OracleSession.userenv` (l'ancien resolveur a part rendait DB_NAME et
-INSTANCE_NAME egaux au service).
 **Pourquoi ce n'est pas ferme** : fusionner les deux fiches touche tous les
-lecteurs du traqueur (V$SESSION, profils, PMON, groupes de consommateurs) ;
-remplacer la vue inventee par V$CONTEXT est un chantier distinct de celui
-des services, ou elle a ete rencontree.
+lecteurs du traqueur (V$SESSION, profils, PMON, groupes de consommateurs).
+
+### [oracle] contextes INITIALIZED EXTERNALLY / GLOBALLY sans source
+`CREATE CONTEXT ... INITIALIZED EXTERNALLY|GLOBALLY` est enregistre et
+DBA_CONTEXT l'affiche, et le paquet de confiance y ecrit comme dans tout
+contexte ; mais aucune valeur n'y arrive a la connexion. Oracle les remplit
+depuis les attributs OCI_ATTR_APPCTX_* que le client envoie a la connexion
+(EXTERNALLY), ou depuis l'annuaire LDAP d'un utilisateur d'entreprise
+(GLOBALLY).
+**Pourquoi ce n'est pas ferme** : la session Oracle Net du simulateur ne
+transporte aucun attribut de contexte applicatif, et il n'y a pas
+d'annuaire OID/OUD ; il faut ajouter le premier au message de connexion
+(et une option cote client pour le poser) avant de le lire.
+
+### [oracle] ordre des lignes de V$CONTEXT
+Sur le 19c, `select * from v$context` rend les espaces de noms dans l'ordre
+ou ils ont recu leur premiere valeur, mais leurs attributs dans un ordre de
+hachage : MM_CTX recoit ZETA, ALPHA, MID et rend ZETA, MID, ALPHA ; AA_CTX
+recoit ZETA, ALPHA et rend ALPHA, ZETA. Le simulateur rend les attributs
+dans l'ordre d'insertion.
+**Pourquoi ce n'est pas ferme** : la fonction de hachage de la table de
+contexte de la session n'est pas documentee ; une seule mesure ne permet
+pas de la reconstituer.
 
 ### [oracle] un outil client sur un poste provisionne une base locale
 `tnsping` et `sqlplus user/pw@hote:port/service`, tapes sur un LinuxPC

@@ -6,7 +6,7 @@ type CapturedColumn = [name: string, type: string, precision?: number | null, sc
 
 const CAPTURED = columns as unknown as Record<string, CapturedColumn[]>;
 
-const NON_CDB_CONTAINER_ID = 0;
+export const NON_CDB_CONTAINER_ID = 0;
 
 function dataTypeOf([, type, precision, scale, notNull]: CapturedColumn): ColumnDataType {
   const dataType = parseOracleType(type, precision ?? undefined, scale ?? undefined);

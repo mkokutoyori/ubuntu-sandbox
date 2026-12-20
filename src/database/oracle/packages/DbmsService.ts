@@ -1,4 +1,5 @@
 import { builtinPackageRegistry, type IPackageRoutine, type PackageCallContext } from './PackageRegistry';
+import { isNullArgument } from './packageArguments';
 import { packageFailure, withinPackage } from './packageFailure';
 import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
 import {
@@ -60,12 +61,8 @@ function refusalFailure(refusal: ServiceRefusal, call: ServiceCall, name: string
   }
 }
 
-function absent(text: string | undefined): boolean {
-  return text === undefined || text === '' || text.toUpperCase() === 'NULL';
-}
-
 function numberArgument(text: string | undefined): number | null {
-  if (absent(text)) return null;
+  if (isNullArgument(text)) return null;
   const bare = text!.trim().replace(/^DBMS_SERVICE\./i, '').toUpperCase();
   if (SERVICE_CONSTANTS[bare] !== undefined) return SERVICE_CONSTANTS[bare];
   const value = Number(bare);
@@ -73,7 +70,7 @@ function numberArgument(text: string | undefined): number | null {
 }
 
 function booleanArgument(text: string | undefined): boolean | null {
-  if (absent(text)) return null;
+  if (isNullArgument(text)) return null;
   return text!.trim().toUpperCase() === 'TRUE';
 }
 
@@ -90,7 +87,7 @@ function enumerated<T>(text: string | undefined, table: Readonly<Record<number, 
 }
 
 function failoverWord(text: string | undefined, allowed: ReadonlySet<string>, checkLine: number, call: ServiceCall): string | null {
-  if (absent(text)) return null;
+  if (isNullArgument(text)) return null;
   if (!allowed.has(text!)) {
     throw new InvalidServiceArgument([
       withinPackage('DBMS_SYS_ERROR', 79), withinPackage('DBMS_SERVICE', checkLine),
@@ -154,7 +151,7 @@ class CreateService extends ServiceRoutine {
       dtp: booleanArgument(args[3]) ?? false,
       aqHaNotifications: booleanArgument(args[4]) ?? false,
       failover,
-      edition: absent(args[10]) ? null : args[10].toUpperCase(),
+      edition: isNullArgument(args[10]) ? null : args[10].toUpperCase(),
     };
     return services.create(name, args[1] ?? '', ctx.session.containerId, ctx.session.containerName, attributes);
   }
@@ -174,7 +171,7 @@ class ModifyService extends ServiceRoutine {
     const dtp = booleanArgument(args[2]);
     const aqHaNotifications = booleanArgument(args[3]);
     const modifyEdition = booleanArgument(args[10]) === true;
-    const given = [args[1], args[2], args[3], args[4], args[5], args[6], args[7], args[8]].some(arg => !absent(arg));
+    const given = [args[1], args[2], args[3], args[4], args[5], args[6], args[7], args[8]].some(arg => !isNullArgument(arg));
     if (!given && !modifyEdition) {
       throw packageFailure(ORACLE_ERRORS.ORA_44315, withinServiceErrors(49), withinPackage('DBMS_SERVICE', MODIFY_ALL_NULL_LINE));
     }
@@ -185,7 +182,7 @@ class ModifyService extends ServiceRoutine {
       ...(dtp !== null ? { dtp } : {}),
       ...(aqHaNotifications !== null ? { aqHaNotifications } : {}),
       failover,
-      ...(modifyEdition ? { edition: absent(args[9]) ? null : args[9].toUpperCase() } : {}),
+      ...(modifyEdition ? { edition: isNullArgument(args[9]) ? null : args[9].toUpperCase() } : {}),
     });
   }
 }
@@ -214,7 +211,7 @@ class StopService extends ServiceRoutine {
     if (drainTimeout < 0) {
       throw packageFailure(ORACLE_ERRORS.ORA_01426, ...DRAIN_TIMEOUT_CHECK_LINES.map(line => withinPackage('DBMS_SERVICE', line)));
     }
-    const stopOption = absent(args[2]) ? 'NONE' : args[2].trim().toUpperCase();
+    const stopOption = isNullArgument(args[2]) ? 'NONE' : args[2].trim().toUpperCase();
     if (!STOP_OPTIONS.has(stopOption)) throw invalidAtEntry(DBMS_SERVICE_LINE.STOP);
     const replay = booleanArgument(args[4]) ?? true;
     const service = services.find(name, ctx.session.containerId);

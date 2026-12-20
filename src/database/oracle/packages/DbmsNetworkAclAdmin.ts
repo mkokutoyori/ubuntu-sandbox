@@ -1,3 +1,4 @@
+import { isNullArgument } from './packageArguments';
 import { builtinPackageRegistry, type IPackageRoutine, type PackageCallContext } from './PackageRegistry';
 import { NetworkAclError, type NetworkAclManager } from '../security/NetworkAclManager';
 import { OracleError } from '../../engine/types/DatabaseError';
@@ -33,15 +34,14 @@ function guarded<T>(action: () => T): T {
   }
 }
 
-const isNull = (value: string | undefined): boolean => value === undefined || value.trim() === '' || /^NULL$/i.test(value.trim());
 
-const text = (value: string | undefined): string => (isNull(value) ? '' : value!.trim().replace(/^'(.*)'$/s, '$1').replace(/''/g, "'"));
+const text = (value: string | undefined): string => (isNullArgument(value) ? '' : value!.trim().replace(/^'(.*)'$/s, '$1').replace(/''/g, "'"));
 
-const nullable = (value: string | undefined): string | null => (isNull(value) ? null : text(value));
+const nullable = (value: string | undefined): string | null => (isNullArgument(value) ? null : text(value));
 
-const flag = (value: string | undefined, fallback: boolean): boolean => (isNull(value) ? fallback : /^(TRUE|1)$/i.test(value!.trim()));
+const flag = (value: string | undefined, fallback: boolean): boolean => (isNullArgument(value) ? fallback : /^(TRUE|1)$/i.test(value!.trim()));
 
-const port = (value: string | undefined): number | null => (isNull(value) ? null : Number(value));
+const port = (value: string | undefined): number | null => (isNullArgument(value) ? null : Number(value));
 
 function principalExists(ctx: PackageCallContext, principal: string): boolean {
   const name = principal.toUpperCase();
@@ -118,7 +118,7 @@ const ROUTINES: readonly IPackageRoutine[] = [
     fullName: 'DBMS_NETWORK_ACL_ADMIN.DELETE_PRIVILEGE',
     parameters: ['ACL', 'PRINCIPAL', 'IS_GRANT', 'PRIVILEGE'],
     invoke(a, ctx) {
-      guarded(() => manager(ctx).deletePrivilege(text(a[0]), text(a[1]), isNull(a[2]) ? null : flag(a[2], true), nullable(a[3])));
+      guarded(() => manager(ctx).deletePrivilege(text(a[0]), text(a[1]), isNullArgument(a[2]) ? null : flag(a[2], true), nullable(a[3])));
       return null;
     },
   },

@@ -191,6 +191,7 @@ export const ORACLE_ERRORS = {
   ORA_02495: 'ORA-02495: cannot resize file %s, tablespace %s is read only',
   ORA_01516: 'ORA-01516: nonexistent log file, data file, or temporary file "%s" in the current container',
   ORA_02216: 'ORA-02216: tablespace name expected',
+  ORA_02012: 'ORA-02012: missing USING keyword',
   ORA_02017: 'ORA-02017: integer value required',
   ORA_14224: 'ORA-14224: Deferred segment creation is not supported for this schema',
   ORA_14047: 'ORA-14047: ALTER TABLE|INDEX RENAME may not be combined with other operations',
@@ -386,6 +387,7 @@ export const ORACLE_ERRORS = {
   ORA_12006: 'ORA-12006: materialized view or zonemap "%s"."%s" already exists',
   /** Object does not exist */
   ORA_04043: 'ORA-04043: object %s does not exist',
+  ORA_28265: "ORA-28265: Namespace beginning with 'SYS_' is not allowed.",
   ORA_00905: 'ORA-00905: missing keyword',
   ORA_00956: 'ORA-00956: missing or invalid auditing option',
   ORA_25705: 'ORA-25705: Schema "%s" does not exist.',

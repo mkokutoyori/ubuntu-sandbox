@@ -1,4 +1,5 @@
 import { FIRST_CREATED_USER_ID_19C, ADMINISTRATIVE_ACCOUNT_GRANTS_19C, MAINTAINED_ACCOUNTS_19C, MAINTAINED_ACCOUNTS_CREATED_19C, MAINTAINED_USER_IDS_19C } from './security/maintainedAccounts19c';
+import { ApplicationContextCatalog, CONTEXT_OBJECT_NAMESPACE } from './security/ApplicationContexts';
 import { PUBLIC_FIXED_VIEWS } from './security/publicFixedViews';
 import { USER_VIEWS_KEEPING_OWNER } from './views/userViewsKeepingOwner';
 import { withRealColumnTypes } from './views/realColumnTypes';
@@ -1117,6 +1118,8 @@ export class OracleCatalog extends BaseCatalog {
   dropDirectory(name: string): boolean {
     return this.directories.delete(name.toUpperCase());
   }
+
+  readonly applicationContexts = new ApplicationContextCatalog(hostNowDate());
 
   private mviewLogs: Map<string, MviewLogMeta> = new Map();
 
@@ -2238,6 +2241,17 @@ export class OracleCatalog extends BaseCatalog {
       });
     }
 
+    for (const context of this.applicationContexts.all()) {
+      out.push({
+        owner: 'SYS', name: context.namespace, subobject: null,
+        objectId: allocId(nextId++), dataObjectId: null,
+        type: 'CONTEXT', created: context.created, lastDdl: context.created,
+        timestamp: ts(context.created), status: 'VALID',
+        temporary: 'N', generated: 'N', secondary: 'N',
+        namespace: CONTEXT_OBJECT_NAMESPACE, oracleMaintained: context.oracleMaintained ? 'Y' : 'N',
+      });
+    }
+
     for (const type of this.instance.types.getObjectTypes()) {
       if (type.predefined || type.owner === 'SYS') continue;
       const { created, lastDdl } = this.objectTimesOf('TYPE', type.owner, type.typeName);
@@ -2326,6 +2340,9 @@ export class OracleCatalog extends BaseCatalog {
       instance: this.instance, storage: this.storage,
       runtime: this.instance.getRuntimeState(), catalog: this,
       currentUser,
+      sessionNls: this.queryingSessionNls,
+      sessionSid: this.queryingSessionSid,
+      sessionContainerId: this.queryingContainerId,
     });
     if (fromRegistry) return fromRegistry;
 

@@ -17,7 +17,7 @@ import type {
   AlterSystemStatement, AlterDatabaseStatement,
   CreateTablespaceStatement, DropTablespaceStatement,
   MergeStatement, Expression, SetTransactionStatement,
-  AuditStatement, NoauditStatement,
+  AuditStatement, NoauditStatement, CreateContextStatement,
 } from '../engine/parser/ASTNode';
 import type { SourcePosition } from '../engine/lexer/Token';
 
@@ -556,6 +556,7 @@ export class OracleParser extends BaseParser {
     }
     if (this.matchKeyword('DATABASE')) { this.expectKeyword('LINK'); return this.parseCreateDbLink(pos, false); }
     if (this.matchKeyword('DIRECTORY')) return this.parseCreateDirectory(pos, orReplace);
+    if (this.matchKeyword('CONTEXT')) return this.parseCreateContext(pos, orReplace);
     if (this.matchKeyword('MATERIALIZED')) {
       this.expectKeyword('VIEW');
       if (this.matchKeyword('LOG')) return this.parseCreateMviewLog(pos);
@@ -900,6 +901,7 @@ export class OracleParser extends BaseParser {
       const name = this.expectIdentifier();
       return { type: 'DropDirectoryStatement', position: pos, name } as import('../engine/parser/ASTNode').DropDirectoryStatement;
     }
+    if (this.matchKeyword('CONTEXT')) return { type: 'DropContextStatement', position: pos, namespace: this.parseContextNamespace() };
     if (this.matchKeyword('MATERIALIZED')) {
       this.expectKeyword('VIEW');
       if (this.matchKeyword('LOG')) {
@@ -1499,6 +1501,28 @@ export class OracleParser extends BaseParser {
     const raw = this.expect(TokenType.STRING_LITERAL).value;
     const path = raw.startsWith("'") || raw.startsWith('"') ? raw.slice(1, -1) : raw;
     return { type: 'CreateDirectoryStatement', position: pos, orReplace, name, path };
+  }
+
+  private parseContextNamespace(): string {
+    const token = this.current();
+    const name = this.expectIdentifier();
+    return token.type === TokenType.QUOTED_IDENTIFIER ? name : name.toUpperCase();
+  }
+
+  private parseCreateContext(pos: SourcePosition, orReplace: boolean): CreateContextStatement {
+    const namespace = this.parseContextNamespace();
+    this.expectKeyword('USING');
+    const schema = this.parseSchemaPrefix()?.toUpperCase();
+    const packageName = this.expectIdentifier().toUpperCase();
+    let contextType: CreateContextStatement['contextType'] = 'ACCESSED LOCALLY';
+    if (this.matchKeyword('INITIALIZED')) {
+      if (this.matchKeyword('EXTERNALLY')) contextType = 'INITIALIZED EXTERNALLY';
+      else { this.expectKeyword('GLOBALLY'); contextType = 'INITIALIZED GLOBALLY'; }
+    } else if (this.matchKeyword('ACCESSED')) {
+      this.expectKeyword('GLOBALLY');
+      contextType = 'ACCESSED GLOBALLY';
+    }
+    return { type: 'CreateContextStatement', position: pos, orReplace, namespace, schema, packageName, contextType };
   }
 
   // ── CREATE MATERIALIZED VIEW ───────────────────────────────────────

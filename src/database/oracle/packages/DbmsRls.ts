@@ -1,3 +1,4 @@
+import { nullableArgument } from './packageArguments';
 import { builtinPackageRegistry, type IPackageRoutine, type PackageCallContext } from './PackageRegistry';
 import type { OracleCatalog } from '../OracleCatalog';
 import { OracleError } from '../../engine/types/DatabaseError';
@@ -14,7 +15,7 @@ function catalogOf(ctx: PackageCallContext): OracleCatalog {
   return catalog;
 }
 
-const blank = (value: string | undefined): string => (value === undefined || /^NULL$/i.test(value.trim()) ? '' : value.trim());
+const blank = (value: string | undefined): string => nullableArgument(value)?.trim() ?? '';
 
 const flag = (value: string | undefined, fallback: boolean): boolean => (value === undefined || value.trim() === '' ? fallback : /^(TRUE|1)$/i.test(value.trim()));
 

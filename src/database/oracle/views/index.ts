@@ -463,8 +463,10 @@ import './dba_external_tables';
 import './dba_external_locations';
 import './dba_editions';
 // User activity / session / context
-import './v_session_context';
+import './v_context';
+import './v_globalcontext';
 import './dba_context';
+import './all_context';
 import './dba_audit_exists';
 import './audit_actions';
 import './user_audit_statement';

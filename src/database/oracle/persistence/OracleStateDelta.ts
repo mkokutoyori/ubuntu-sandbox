@@ -5,6 +5,7 @@ import type { OracleDatabase } from '../OracleDatabase';
 import { DataPumpEngine, type DataPumpDump } from '../datapump/DataPumpEngine';
 import { MetadataExtractor, type MetadataObjectType } from '../metadata/MetadataExtractor';
 import { ROOT_CONTAINER_ID, ROOT_CONTAINER_NAME, type ServiceAttributes } from '../services/DatabaseServiceRegistry';
+import type { ApplicationContextDefinition, ApplicationContextType } from '../security/ApplicationContexts';
 
 export type SchemaObjectKind = Extract<MetadataObjectType,
   'VIEW' | 'SEQUENCE' | 'INDEX' | 'SYNONYM' | 'TRIGGER' | 'PROCEDURE' | 'FUNCTION' | 'PACKAGE' | 'PACKAGE_BODY'>;
@@ -35,6 +36,8 @@ export interface OracleDelta {
   droppedTablespaces?: string[];
   parameters?: { memory: Record<string, string>; spfile: Record<string, string> };
   services?: Array<{ name: string; networkName: string; container: string; attributes?: ServiceAttributes }>;
+  contexts?: Array<{ namespace: string; schema: string; package: string; type: ApplicationContextType; created: string }>;
+  droppedContexts?: string[];
 }
 
 interface RoleGrantRow { grantee: string; role: string; adminOption: boolean }
@@ -346,8 +349,31 @@ const services: DeltaSection = {
   },
 };
 
+const trustedUnitOf = (context: ApplicationContextDefinition): string => `${context.schema}.${context.package} ${context.type}`;
+
+const contexts: DeltaSection = {
+  capture(live, factory) {
+    const shipped = factory.catalog.applicationContexts;
+    const current = live.catalog.applicationContexts;
+    const defined = current.all()
+      .filter((context) => {
+        const original = shipped.find(context.namespace);
+        return original === undefined || trustedUnitOf(original) !== trustedUnitOf(context);
+      })
+      .map(({ namespace, schema, package: unit, type, created }) => ({ namespace, schema, package: unit, type, created: created.toISOString() }));
+    const dropped = shipped.all().filter((context) => current.find(context.namespace) === undefined).map((context) => context.namespace);
+    return { ...(defined.length > 0 ? { contexts: defined } : {}), ...(dropped.length > 0 ? { droppedContexts: dropped } : {}) };
+  },
+  restore(db, delta) {
+    for (const namespace of delta.droppedContexts ?? []) db.catalog.applicationContexts.drop(namespace);
+    for (const context of delta.contexts ?? []) {
+      db.catalog.applicationContexts.define({ ...context, created: new Date(context.created), oracleMaintained: false });
+    }
+  },
+};
+
 const SECTIONS: readonly DeltaSection[] = [
-  profiles, roles, accounts, tablespaces, tables, schemaObjects, grants, parameters, services,
+  profiles, roles, accounts, tablespaces, tables, schemaObjects, grants, parameters, services, contexts,
 ];
 
 export function captureOracleDelta(live: OracleDatabase, factory: OracleDatabase): OracleDelta | null {
