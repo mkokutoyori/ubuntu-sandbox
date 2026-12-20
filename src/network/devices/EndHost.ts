@@ -4259,13 +4259,15 @@ export abstract class EndHost extends Equipment {
   public udpBindAddress(
     address: string, port: number, listener: UdpListener, processName?: string, boundDevice?: string,
     owner: { pid?: number; uid?: number } = {},
-  ): void {
+  ): number {
     if (boundDevice !== undefined && !this.ports.has(boundDevice)) {
       throw new Error(`ENODEV: No such device ${boundDevice}`);
     }
-    this.socketTable.bind('udp', address, port, owner.pid, processName, undefined,
+    const bound = port === PORT_ANY ? this.socketTable.allocateEphemeralPort() : port;
+    this.socketTable.bind('udp', address, bound, owner.pid, processName, undefined,
       { ownerUid: owner.uid, ...(boundDevice === undefined ? {} : { boundDevice }) });
-    this.udpAddressListeners.set(`${address}:${port}`, { listener, boundDevice: boundDevice ?? null });
+    this.udpAddressListeners.set(`${address}:${bound}`, { listener, boundDevice: boundDevice ?? null });
+    return bound;
   }
 
   public udpCloseAddress(address: string, port: number): void {

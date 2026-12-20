@@ -11,6 +11,19 @@ const COLLECTOR_PROCESS = /users:\(\("rsyslogd",pid=\d+,fd=\d+\)\)/;
 const listening = (state: string, queue: string, address: string, peer: string): RegExp =>
   new RegExp(`^${state} +0 +${queue} +${address}:514 +${peer}:\\* +${COLLECTOR_PROCESS.source}`, 'm');
 
+const fromWeb = (rest: string): RegExp => new RegExp(`^${SYSLOG_STAMP} srv-web ${rest}$`, 'm');
+const forwarding = (state: string, receiveQueue: string): RegExp =>
+  new RegExp(`^${state} +${receiveQueue} +0 +${dotted(s.web)}:\\d+ +${dotted(s.logs)}:514 +${COLLECTOR_PROCESS.source}`, 'm');
+const CONFIG_VALID = /^rsyslogd: End of config validation run\. Bye\.$/m;
+const QUEUED_FORWARDING = [
+  'cat > /etc/rsyslog.d/90-centralisation.conf <<\'FIN\'',
+  '*.* action(type="omfwd" target="srv-logs" port="514" protocol="tcp"',
+  '          queue.type="LinkedList" queue.filename="vers-srv-logs"',
+  '          queue.saveOnShutdown="on" action.resumeRetryCount="-1")',
+  'FIN',
+].join('\n');
+const OMFWD_INTERNAL = (text: string): RegExp => new RegExp(`^${SYSLOG_STAMP} srv-web rsyslogd: ${text}`, 'm');
+
 export const PART_TWO_STEPS: readonly TutorialStep[] = [
   linux('ch08-oreilles', 'SRV-LOGS', 'ss -ulnp\nss -tlnp', [/^UNCONN +0 +0 +0\.0\.0\.0:123 /m, /^LISTEN +0 +128 +0\.0\.0\.0:22 /m], {
     forbids: [/:514 /, /rsyslogd/],
@@ -68,4 +81,68 @@ export const PART_TWO_STEPS: readonly TutorialStep[] = [
     new RegExp(`^${SYSLOG_STAMP} srv-web enquete Bonjour depuis SRV-WEB$`, 'm'), /^ +4 pc-admin$/m, /^ +1 srv-web$/m,
   ]),
   linux('ch08-pare-feu', 'SRV-LOGS', 'ufw status', [/^Status: inactive$/m]),
+  linux('ch09-repertoire', 'SRV-WEB', "ls /etc/rsyslog.d\ngrep -n 'IncludeConfig' /etc/rsyslog.conf", [
+    /^20-ufw\.conf +50-default\.conf$/m, /^59:\$IncludeConfig \/etc\/rsyslog\.d\/\*\.conf$/m,
+  ]),
+  linux('ch09-udp', 'SRV-WEB', "echo '*.* @srv-logs' > /etc/rsyslog.d/90-centralisation.conf\nrsyslogd -N1\nsystemctl restart rsyslog", [CONFIG_VALID]),
+  linux('ch09-udp-vu', 'SRV-LOGS', 'grep srv-web /var/log/syslog | tail -n 4', [
+    fromWeb("rsyslogd: rsyslogd's userid changed to \\d+"),
+    fromWeb('rsyslogd: \\[origin software="rsyslogd" swVersion="8\\.\\d+\\.\\d+" x-pid="\\d+" x-info="https://www\\.rsyslog\\.com"\\] start'),
+    fromWeb('systemd\\[1\\]: Started System Logging Service\\.'),
+  ]),
+  linux('ch09-ecoute-relais', 'SRV-LOGS', 'tcpdump -n -A -c 1 -i eth0 udp port 514 > /tmp/relais.txt 2>/dev/null &', [/^\[1\] \d+$/m]),
+  linux('ch09-commande', 'SRV-WEB', 'logger -t brulerie "Commande 1187 expediee"\ntail -n 1 /var/log/syslog', [fromWeb('brulerie: Commande 1187 expediee')], { advanceMs: 1000 }),
+  linux('ch09-relais-vu', 'SRV-LOGS', 'cat /tmp/relais.txt\ntail -n 1 /var/log/syslog', [
+    new RegExp(`^${TCPDUMP_STAMP} IP ${dotted(s.web)}\\.\\d+ > ${dotted(s.logs)}\\.514: SYSLOG user\\.notice, length: \\d+$`, 'm'),
+    new RegExp(`<13>${SYSLOG_STAMP} srv-web brulerie: Commande 1187 expediee$`, 'm'),
+    /^\[1\]\+ {2}Done {20}tcpdump -n -A -c 1 -i eth0 udp port 514 > \/tmp\/relais\.txt 2>\/dev\/null$/m,
+    fromWeb('brulerie: Commande 1187 expediee'),
+  ]),
+  linux('ch09-tcp', 'SRV-WEB', "echo 'auth,authpriv.* @@srv-logs:514' > /etc/rsyslog.d/90-centralisation.conf\nrsyslogd -N1\nsystemctl restart rsyslog\nss -tnp | grep ':514'", [
+    CONFIG_VALID,
+  ], { forbids: [/ESTAB/] }),
+  linux('ch09-badge', 'SRV-WEB', 'logger -p auth.notice -t badge "Badge 12 accepte a la porte de l\'atelier"\nlogger -t brulerie "Ce message reste ici"\nss -tnp | grep \':514\'', [
+    forwarding('ESTAB', '0'),
+  ], { advanceMs: 1000 }),
+  linux('ch09-badge-vu', 'SRV-LOGS', "tail -n 1 /var/log/auth.log\ngrep -c 'reste ici' /var/log/syslog", [
+    fromWeb("badge: Badge 12 accepte a la porte de l'atelier"), /^0$/m,
+  ]),
+  linux('ch09-action', 'SRV-WEB', 'cat > /etc/rsyslog.d/90-centralisation.conf <<\'FIN\'\n*.* action(type="omfwd" target="srv-logs" port="514" protocol="tcp")\nFIN\nrsyslogd -N1\nsystemctl restart rsyslog\nss -tnp | grep \':514\'', [
+    CONFIG_VALID, forwarding('ESTAB', '0'),
+  ]),
+  linux('ch09-panne', 'SRV-LOGS', 'systemctl stop rsyslog\nsystemctl is-active rsyslog', [/^inactive$/m]),
+  linux('ch09-close-wait', 'SRV-WEB', "ss -tnp | grep ':514'", [forwarding('CLOSE-WAIT', '1')]),
+  linux('ch09-pannes', 'SRV-WEB', 'logger -t brulerie "Panne 1"\nlogger -t brulerie "Panne 2"\ngrep rsyslogd /var/log/syslog | tail -n 5', [
+    OMFWD_INTERNAL('omfwd: \\[wrkr 0/\\d+\\] remote server closed connection\\.  Server is srv-logs:514\\. This can be caused by the remote server or an interim system like a load balancer or firewall\\. Rsyslog will re-open the connection if configured to do so\\.'),
+    OMFWD_INTERNAL('omfwd: \\[wrkr 0/\\d+\\] no working target servers in pool available, suspending action \\(state: beginTx\\)'),
+    OMFWD_INTERNAL("action 'action-\\d+-builtin:omfwd' suspended \\(module 'builtin:omfwd'\\), retry 0\\."),
+    OMFWD_INTERNAL('cannot connect to srv-logs:514 \\(took 0\\.00 seconds\\): Connection refused'),
+    OMFWD_INTERNAL("action 'action-\\d+-builtin:omfwd' suspended \\(module 'builtin:omfwd'\\), next retry is \\w{3} \\w{3} [ \\d]\\d \\d\\d:\\d\\d:\\d\\d \\d{4}, retry nbr 0\\."),
+  ]),
+  linux('ch09-retour', 'SRV-LOGS', 'systemctl start rsyslog\nsystemctl is-active rsyslog', [/^active$/m]),
+  linux('ch09-retour-1', 'SRV-WEB', 'logger -t brulerie "Retour 1"\necho $?', [/^0$/m], { advanceMs: 30_000 }),
+  linux('ch09-retour-vu', 'SRV-LOGS', "grep 'srv-web brulerie' /var/log/syslog", [
+    fromWeb('brulerie: Commande 1187 expediee'), fromWeb('brulerie: Retour 1'),
+  ], { forbids: [/Panne/] }),
+  linux('ch09-file', 'SRV-WEB', `${QUEUED_FORWARDING}\nrsyslogd -N1\nsystemctl restart rsyslog\ngrep -n 'WorkDirectory' /etc/rsyslog.conf`, [
+    CONFIG_VALID, /^\d+:\$WorkDirectory \/var\/spool\/rsyslog$/m,
+  ]),
+  linux('ch09-panne-2', 'SRV-LOGS', 'systemctl stop rsyslog\nsystemctl is-active rsyslog', [/^inactive$/m]),
+  linux('ch09-pannes-2', 'SRV-WEB', 'logger -t brulerie "Panne 3"\nlogger -t brulerie "Panne 4"\nls -l /var/spool/rsyslog', [/^total 0$/m]),
+  linux('ch09-arret', 'SRV-WEB', 'systemctl stop rsyslog\nls -l /var/spool/rsyslog', [
+    /^-rw------- 1 syslog syslog +\d+ .+ vers-srv-logs\.da-engine$/m, /^drwx------ 2 syslog syslog +4096 .+vers-srv-logs\.segq/m,
+  ]),
+  linux('ch09-segments', 'SRV-WEB', 'ls -l /var/spool/rsyslog/vers-srv-logs.segq', [
+    /^-rw------- 1 syslog syslog +\d+ .+ segment-\d+\.seg$/m, /^-rw------- 1 syslog syslog +\d+ .+ state$/m,
+  ]),
+  linux('ch09-reprise', 'SRV-LOGS', 'systemctl start rsyslog\nsystemctl is-active rsyslog', [/^active$/m]),
+  linux('ch09-reprise-web', 'SRV-WEB', 'systemctl start rsyslog\nlogger -t brulerie "Retour 2"\necho $?', [/^0$/m], { advanceMs: 1000 }),
+  linux('ch09-reprise-vu', 'SRV-LOGS', "grep 'srv-web brulerie' /var/log/syslog | tail -n 3", [
+    new RegExp(`^${SYSLOG_STAMP} srv-web brulerie: Panne 3\\n${SYSLOG_STAMP} srv-web brulerie: Panne 4\\n${SYSLOG_STAMP} srv-web brulerie: Retour 2$`, 'm'),
+  ]),
+  linux('ch09-pc-admin', 'PC-ADMIN', `${QUEUED_FORWARDING}\nrsyslogd -N1\nsystemctl restart rsyslog`, [CONFIG_VALID]),
+  linux('ch09-pc-admin-test', 'PC-ADMIN', 'logger -t brulerie "Inventaire du stock de cafe vert"\necho $?', [/^0$/m], { advanceMs: 1000 }),
+  linux('ch09-bilan', 'SRV-LOGS', "tail -n 1 /var/log/syslog\nawk '{print $4}' /var/log/syslog | sort | uniq -c", [
+    fromAdmin('brulerie: Inventaire du stock de cafe vert'), /^ +\d+ pc-admin$/m, /^ +\d+ srv-logs$/m, /^ +\d+ srv-web$/m,
+  ]),
 ];

@@ -56,6 +56,9 @@ export type FileChange =
   | { readonly kind: 'created' | 'deleted'; readonly path: string; readonly directory: boolean }
   | { readonly kind: 'moved'; readonly from: string; readonly path: string; readonly directory: boolean };
 
+export const PRIVATE_FILE_MODE = 0o600;
+export const FOPEN_FILE_MODE = 0o666;
+
 export interface RsyslogFiles {
   lstat(path: string): FileStat | null;
   stat(path: string): FileStat | null;
@@ -72,7 +75,7 @@ export interface RsyslogFiles {
   glob(pattern: string): string[];
   statSize(path: string): number | null;
   readFrom(path: string, offset: number): { text: string; size: number; inode: string } | null;
-  write(path: string, text: string): boolean;
+  write(path: string, text: string, mode: number): boolean;
   mkdir(path: string, mode: number): boolean;
   rmdir(path: string): boolean;
   rename(from: string, to: string): boolean;

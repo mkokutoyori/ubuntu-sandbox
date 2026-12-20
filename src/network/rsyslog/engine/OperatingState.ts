@@ -1,6 +1,8 @@
 import type { FileHandle, RsyslogFiles } from './Host';
 import type { SyslogTime } from '@/network/syslog/codec/SyslogTime';
 
+const STATE_FILE_MODE = 0o660;
+
 const INITIALIZING = 'INITIALIZING';
 const CLEAN_CLOSE = 'CLEAN CLOSE';
 
@@ -19,7 +21,7 @@ export class OperatingStateFile {
   open(): void {
     this.checkPrevious();
     const opened = this.services.files.open(this.path, {
-      mode: 0o660, directoryMode: 0o700, uid: null, gid: null, directoryUid: null, directoryGid: null, createDirectories: false, failOnChownFailure: false,
+      mode: STATE_FILE_MODE, directoryMode: 0o700, uid: null, gid: null, directoryUid: null, directoryGid: null, createDirectories: false, failOnChownFailure: false,
     });
     if ('error' in opened) {
       this.services.report(`error opening operatingStateFile '${this.path}' for write - ignoring it: ${opened.error}`, 'error', -3000);
@@ -37,15 +39,17 @@ export class OperatingStateFile {
     if (tail === CLEAN_CLOSE) return;
     if (tail === null) {
       this.services.report(`error seeking to end of existing operatingStateFile '${this.path}' - this may be an indication of a problem, e.g. empty file`, 'error', -2027);
-      return;
+    } else {
+      this.services.report(
+        `existing operatingStateFile '${this.path}' does not end with '${CLEAN_CLOSE}, instead it has '${tail}' - this probably indicates an improper shutdown`,
+        'error', -2027,
+      );
     }
-    this.services.report(
-      `existing operatingStateFile '${this.path}' does not end with '${CLEAN_CLOSE}, instead it has '${tail}' - this probably indicates an improper shutdown`,
-      'error', -2027,
-    );
     const previous = `${this.path}.previous`;
-    if (files.write(previous, content) && files.write(this.path, '')) {
+    if (files.rename(this.path, previous)) {
       this.services.report(`existing state file '${this.path}' renamed to '${previous}' - you may want to review it`, 'info', 0);
+    } else {
+      this.services.report(`could not rename existing operatingStateFile '${this.path}' to '${previous}' - ignored, but will probably be overwritten now`, 'error', -2027);
     }
   }
 

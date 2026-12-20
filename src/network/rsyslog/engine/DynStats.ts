@@ -1,6 +1,6 @@
 import { RsyslogHashTable } from './HashTable';
 import { RS_RET } from './Log';
-import type { RsyslogFiles } from './Host';
+import { PRIVATE_FILE_MODE, type RsyslogFiles } from './Host';
 import type { RuntimeLog } from './Modules';
 import type { Statistics, StatsObject } from './Statistics';
 
@@ -150,7 +150,7 @@ export class DynStatsBucket {
     const runtime = this.services.runtime();
     const files = this.services.files;
     const temporary = `${path}.tmp`;
-    if (!files.write(temporary, `{"name":${plainJson(this.options.name)},"values":{${members.join(',')}}}`)) {
+    if (!files.write(temporary, `{"name":${plainJson(this.options.name)},"values":{${members.join(',')}}}`, PRIVATE_FILE_MODE)) {
       runtime.error(`dynstats: cannot open state file '${temporary}' for persisting file state - some data will probably be duplicated on next startup`, RS_RET.IO_ERROR);
       if (synchronous) runtime.error(`dynstats: could not persist state file ${path} - data may be repeated on next startup. Is WorkDirectory set?`, RS_RET.IO_ERROR);
       return;

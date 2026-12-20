@@ -38,7 +38,7 @@ export interface RsyslogUdpEndpoint {
     address: string, port: number,
     listener: (delivery: { udp: { sourcePort: number; payload: unknown }; sourceIP: { toString(): string } }) => void,
     processName?: string, boundDevice?: string,
-  ): void;
+  ): number;
   udpClose(port: number, family?: IpFamily): void;
   udpCloseAddress(address: string, port: number): void;
   sendUdpDatagram(destination: IPAddress, port: number, sourcePort: number, payload: unknown, payloadBytes?: number, options?: { sourceIp?: IPAddress }): boolean;
@@ -392,10 +392,11 @@ export class LinuxRsyslogHost implements RsyslogHost {
       this.accountRead(inode, offset, content.length - offset, content.length);
       return { text: content.slice(offset), size: content.length, inode: String(inode.id) };
     },
-    write: (path: string, text: string): boolean => {
+    write: (path: string, text: string, mode: number): boolean => {
       const before = this.platform.vfs.resolveInode(path);
       const sizeBefore = before === null ? 0 : before.size;
-      const written = this.platform.vfs.writeFile(path, text, 0, 0, 0o022);
+      const { uid, gid, groups, umask } = this.credentials;
+      const written = this.platform.vfs.writeFile(path, text, uid, gid, 0o777 & ~(mode & ~umask), false, undefined, true, groups);
       const after = written ? this.platform.vfs.resolveInode(path) : null;
       if (after !== null) this.platform.usage.fileWrite(after.id, 0, text.length, sizeBefore);
       return written;
@@ -681,8 +682,8 @@ export class LinuxRsyslogHost implements RsyslogHost {
     for (const family of this.familiesFor(address, options)) {
       try {
         if (address !== null) {
-          udp.udpBindAddress(address, port, receive, 'rsyslogd', options.device);
-          listeners.push({ family, address, port, close: () => udp.udpCloseAddress(address, port) });
+          const bound = udp.udpBindAddress(address, port, receive, 'rsyslogd', options.device);
+          listeners.push({ family, address, port: bound, close: () => udp.udpCloseAddress(address, bound) });
         } else if (options.device !== undefined) {
           const bound = (this.platform.addressesOfDevice(options.device) ?? []).filter((candidate) => candidate.includes(':') === (family === 'IPv6'));
           if (bound.length === 0) {
@@ -690,8 +691,8 @@ export class LinuxRsyslogHost implements RsyslogHost {
             continue;
           }
           for (const each of bound) {
-            udp.udpBindAddress(each, port, receive, 'rsyslogd', options.device);
-            listeners.push({ family, address: each, port, close: () => udp.udpCloseAddress(each, port) });
+            const boundPort = udp.udpBindAddress(each, port, receive, 'rsyslogd', options.device);
+            listeners.push({ family, address: each, port: boundPort, close: () => udp.udpCloseAddress(each, boundPort) });
           }
         } else {
           const result = udp.udpBind(port, receive, 'rsyslogd', { pid, uid: 0, families: [KERNEL_FAMILY[family]] });
@@ -699,7 +700,7 @@ export class LinuxRsyslogHost implements RsyslogHost {
             failures.push({ family, errno: 'EADDRINUSE' });
             continue;
           }
-          listeners.push({ family, address: WILDCARDS[family], port, close: () => udp.udpClose(port, KERNEL_FAMILY[family]) });
+          listeners.push({ family, address: WILDCARDS[family], port: result, close: () => udp.udpClose(result, KERNEL_FAMILY[family]) });
         }
       } catch (error) {
         failures.push({ family, errno: this.errnoOf(error) });
@@ -728,7 +729,7 @@ export class LinuxRsyslogHost implements RsyslogHost {
     for (const family of this.familiesFor(address, options)) {
       const bindAddress = address ?? WILDCARDS[family];
       try {
-        stack.listen(port, {
+        const bound = stack.listen(port, {
           identity: { pid, processName: 'rsyslogd' },
           ...(options.device === undefined ? {} : { boundDevice: options.device }),
           ...(options.receiveBufferBytes === undefined ? {} : { receiveWindow: Math.min(options.receiveBufferBytes, 65535) }),
@@ -739,13 +740,13 @@ export class LinuxRsyslogHost implements RsyslogHost {
             if (options.tls === undefined) onAccept(new SocketConnection(socket, () => this.platform.usage.wake(), true));
             else acceptTlsServer(socket, options.tls, this.platform.vfsReader, { nowMs: () => this.clock.wallMs() }, onAccept);
           },
-        }, bindAddress);
+        }, bindAddress).localPort;
         const close = (): void => {
-          stack.closeListener(port, bindAddress);
+          stack.closeListener(bound, bindAddress);
           this.tcpListeners.delete(close);
         };
         this.tcpListeners.add(close);
-        listeners.push({ family, address: bindAddress, port, close });
+        listeners.push({ family, address: bindAddress, port: bound, close });
       } catch (error) {
         failures.push({ family, errno: this.errnoOf(error) });
       }
