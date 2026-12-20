@@ -199,3 +199,41 @@ Select-String -Path C:\\Windows\\Temp\\droits.inf -Pattern Deny`, [SECEDIT_DONE,
     /Failure Reason:\s+The user has not been granted the requested logon type at this machine\./, /Status:\s+0xC000015B/, new RegExp(`Source Network Address:\\s+${dotted(i.attacker)}`),
   ]),
 ];
+
+const ARCHIVES = 'C:\\Compta\\Archives';
+const PROTECT_ARCHIVES = `icacls ${ARCHIVES} /inheritance:r /grant "Administrators:(OI)(CI)F" "SYSTEM:(OI)(CI)F" "Comptables:(OI)(CI)RX"`;
+const archivesAs = (account: string, password: string, command: string): string =>
+  `smbclient //${s.windows}/Compta -U '${account}%${password}' -c 'cd Archives; ${command}'`;
+const SOPHIE = `-FullName "Sophie Roux" -Description "Comptable"`;
+
+export const PART_TWO_CHAPTER_TEN: readonly TutorialStep[] = [
+  linux('ch10-paul-entre', 'SRV-SAUVEGARDE', fetchCompta('paul', HARDENED_PASSWORDS.paul), [/^getting file \\clients\.csv/m]),
+  server('ch10-paul-desactiver', 'Disable-LocalUser -Name paul\nRemove-LocalGroupMember -Group Comptables -Member paul\nGet-LocalUser -Name paul\nGet-LocalGroupMember Comptables', [
+    /^paul\s+False\s+Collaborateur\s*$/m, memberRow('marie', 1006),
+  ], { forbids: [memberRow('paul', 1007)] }),
+  linux('ch10-paul-refuse', 'SRV-SAUVEGARDE', fetchCompta('paul', HARDENED_PASSWORDS.paul), [/^session setup failed: NT_STATUS_ACCOUNT_DISABLED$/m]),
+  server('ch10-paul-journal', "(Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625} -MaxEvents 1).Message -split \"`n\" | Select-String 'Account Name|Failure Reason|Status:'", [
+    /Account Name:\s+paul\s*$/m, /Failure Reason:\s+Account currently disabled\.\s*$/m, /^\s*Status:\s+0xC0000072\s*$/m,
+  ]),
+  server('ch10-sophie-faible', `New-LocalUser -Name sophie ${SOPHIE} -Password ${secure('Sophie2025')}`, [
+    /^New-LocalUser: Unable to update the password\. The value provided for the new password does not meet the length, complexity, or history requirements of the domain\.$/m,
+  ]),
+  server('ch10-sophie', `New-LocalUser -Name sophie ${SOPHIE} -Password ${secure(HARDENED_PASSWORDS.sophie)} | Out-Null\nAdd-LocalGroupMember -Group Comptables -Member sophie\nGet-LocalUser -Name paul,sophie | Format-Table Name,Enabled,SID\nnet user sophie | Select-String "Local Group"`, [
+    new RegExp(`^paul\\s+False\\s+${MACHINE_SID}-1007\\s*$`, 'm'), new RegExp(`^sophie\\s+True\\s+${MACHINE_SID}-(\\d+)\\s*$`, 'm'),
+    /^Local Group Memberships\s+\*Users\s+\*Comptables\s*$/m,
+  ]),
+  linux('ch10-sophie-lit', 'SRV-SAUVEGARDE', `${fetchCompta('sophie', HARDENED_PASSWORDS.sophie)}\ncat /tmp/clients.csv`, [/^getting file \\clients\.csv/m, /^1;Boulangerie Dupain;1250\.40$/m]),
+  server('ch10-archives', `New-Item -ItemType Directory -Path ${ARCHIVES} | Out-Null\nMove-Item C:\\Compta\\factures-2024.csv ${ARCHIVES}\n${PROTECT_ARCHIVES}\nicacls ${ARCHIVES}\nicacls ${ARCHIVES}\\factures-2024.csv`, [
+    /^processed file: C:\\Compta\\Archives$/m, /^C:\\Compta\\Archives BUILTIN\\Administrators:\(OI\)\(CI\)\(F\)$/m, /^\s+SRV-ARPEGE\\Comptables:\(OI\)\(CI\)\(RX\)$/m,
+    /^\s+SRV-ARPEGE\\Comptables:\(I\)\(RX\)$/m,
+  ]),
+  linux('ch10-archives-sophie', 'SRV-SAUVEGARDE', `${archivesAs('sophie', HARDENED_PASSWORDS.sophie, 'get factures-2024.csv /tmp/factures.csv')}\necho "id;montant" > /tmp/nouveau.csv\n${archivesAs('sophie', HARDENED_PASSWORDS.sophie, 'put /tmp/nouveau.csv nouveau.csv')}`, [
+    /^getting file \\Archives\\factures-2024\.csv/m, /^NT_STATUS_ACCESS_DENIED opening remote file \\Archives\\nouveau\.csv$/m,
+  ]),
+  server('ch10-temp', 'Get-ChildItem C:\\Windows\\Temp | Format-Table Name,Length', [/^avant\.inf\s+\d+\s*$/m, /^refus-reseau\.inf\s+\d+\s*$/m, /^droits\.inf\s+\d+\s*$/m]),
+  server('ch10-avant', 'Select-String -Path C:\\Windows\\Temp\\avant.inf -Pattern "MinimumPasswordLength|LockoutBadCount"', [/MinimumPasswordLength = 0\s*$/m, /LockoutBadCount = 0\s*$/m]),
+  server('ch10-menage', 'Remove-Item C:\\Windows\\Temp\\*.inf\n(Get-ChildItem C:\\Windows\\Temp | Measure-Object).Count', [/^0$/m]),
+  server('ch10-contre-visite', 'Get-LocalUser | Where-Object Enabled | Format-Table Name\nGet-LocalGroupMember Administrators | Format-Table Name\nnet accounts | Select-String "Minimum password length|Lockout threshold"\nGet-SmbShareAccess -Name Compta\nGet-SmbServerConfiguration | Format-List EnableSMB1Protocol,RequireSecuritySignature', [
+    /^Minimum password length:\s+12$/m, /^Lockout threshold:\s+5$/m, /^Compta\s+\*\s+Comptables\s+Allow\s+Change\s*$/m, /^RequireSecuritySignature : True$/m,
+  ], { forbids: [/^stagiaire\b/m, /^paul\s*$/m, /Everyone/] }),
+];
