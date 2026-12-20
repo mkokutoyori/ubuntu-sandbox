@@ -28,7 +28,7 @@ Voyons-le à l'œuvre. Connectons-nous en Camille, puis essayons de lire le fich
 camille@srv-tilleuls:~$ head -n 1 /etc/shadow
 head: cannot open '/etc/shadow' for reading: Permission denied
 camille@srv-tilleuls:~$ echo Camille2024 | sudo -S head -n 1 /etc/shadow
-root:$6$yOXSnEiqTNfbog5M$d.NHxq4fL3niGkIZvDr1OCjOSvKUyhW0AgJOcNewz8ZW9NJcJ.U8ANM3lC1QeNI8HX5OyYNhiLsAOMvCjGPXt/:20807:0:99999:7:::
+root:$6$Uvg2HYGR9JZcp6Z1$9lH1pa2f7EdyELvO6Por8Id7kfMl.J3j1WtTvg65UEuv4iFYHCdwwZw2OLPOn/4wUKc62Pl43YJDHYBigNaOn0:20807:0:99999:7:::
 ```
 
 Sans `sudo`, Camille se fait refuser l'accès, comme au chapitre 3. Avec `sudo`, la commande s'exécute en `root` : elle voit la ligne de `root` dans `/etc/shadow`. Et c'est bien **son** mot de passe à elle que nous avons donné à `sudo`, pas celui de `root`. Sur un vrai terminal, `sudo` vous le demande par une petite invite, `[sudo] password for camille:`, et n'affiche rien pendant que vous tapez (pas même des étoiles : c'est normal).
@@ -48,8 +48,8 @@ julien is not in the sudoers file.  This incident will be reported.
 
 ```console
 root@srv-tilleuls:/srv/dossiers# grep 'COMMAND=' /var/log/auth.log | tail -n 2
-Dec 20 07:33:06 srv-tilleuls sudo:  camille : TTY=pts/0 ; PWD=/home/camille ; USER=root ; COMMAND=/usr/bin/head -n 1 /etc/shadow
-Dec 20 07:33:06 srv-tilleuls sudo:   julien : user NOT in sudoers ; TTY=pts/0 ; PWD=/home/julien ; USER=root ; COMMAND=/usr/bin/head -n 1 /etc/shadow
+Dec 20 09:45:06 srv-tilleuls sudo:  camille : TTY=pts/0 ; PWD=/home/camille ; USER=root ; COMMAND=/usr/bin/head -n 1 /etc/shadow
+Dec 20 09:45:06 srv-tilleuls sudo:   julien : user NOT in sudoers ; TTY=pts/0 ; PWD=/home/julien ; USER=root ; COMMAND=/usr/bin/head -n 1 /etc/shadow
 ```
 
 Tout y est : l'utilisateur, le terminal, le dossier où il se trouvait, l'identité demandée et la commande exacte. Les commandes réussies de Camille sont notées de la même façon. Voilà la **traçabilité** que `root` partagé ne permettait pas.
