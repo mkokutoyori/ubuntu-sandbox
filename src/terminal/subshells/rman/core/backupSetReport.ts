@@ -2,6 +2,7 @@ import type { BackupSet } from '../catalog/types';
 import { formatOracleDate, formatSize, formatElapsed, rmanWall } from './pureUtils';
 import { renderTable, type TableColumn, type TableStyle } from '@/network/devices/shells/cli/TextTable';
 import { copyCountOf, copyNumbersOf, pieceCountOf, piecesOfCopy } from './backupSetCopies';
+import { NO_ARCHIVED_LOG } from './datafileCopyListing';
 
 const RMAN_TABLE: TableStyle = { gap: 1, rule: true };
 const RMAN_NESTED_TABLE: TableStyle = { gap: 1, rule: true, indent: '  ' };
@@ -224,7 +225,7 @@ const ARCHIVED_LOG_COPY_COLUMNS: ReadonlyArray<TableColumn<{ row: ArchivedLogRow
 ];
 
 export function archivedLogLines(logs: ReadonlyArray<ArchivedLogRow>, dbName: string, ctx?: { hostZoneName?(): string }): string[] {
-  if (logs.length === 0) return ['specification does not match any archived log in the repository', ''];
+  if (logs.length === 0) return [NO_ARCHIVED_LOG, ''];
   const wall: WallOf = (atMs) => rmanWall(ctx, atMs);
   const [header, rule] = renderTable([], ARCHIVED_LOG_COPY_COLUMNS, { gap: 1, rule: true, padTrailing: true });
   const rows = logs.flatMap(row => [

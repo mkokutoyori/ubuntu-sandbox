@@ -17,7 +17,7 @@
  * Once sequences restart, two incarnations hold the same sequence numbers. Measured on the same 19c copy with five incarnations: LIST ARCHIVELOG SEQUENCE 1,
  * FROM SEQUENCE 1 and UNTIL SEQUENCE 25 list only the log of the current incarnation (1_1_1252481295.dbf), CROSSCHECK ARCHIVELOG SEQUENCE 1 checks that one
  * log, BACKUP ARCHIVELOG SEQUENCE 2 fails with RMAN-20242 when only a parent incarnation holds sequence 2, while LIST ARCHIVELOG ALL, FROM SCN 1 and BACKUP
- * ARCHIVELOG ALL take the logs of every incarnation (LIST ARCHIVELOG FROM SCN is not accepted by the simulator yet, recorded in TODO). So UNTIL SEQUENCE names the log of the current incarnation, and a backed-up log is the same log only with
+ * ARCHIVELOG ALL take the logs of every incarnation. So UNTIL SEQUENCE names the log of the current incarnation, and a backed-up log is the same log only with
  * the same low SCN, else BACKUP ... NOT BACKED UP skips the new sequence 1 and UNTIL SEQUENCE 2 reads the old sequence 2.
  * Discriminated with git stash on src/database and src/terminal: 8 of the 9 cases fall; the one that passes either way is the WITNESS (an OPEN RESETLOGS after
  * RECOVER DATABASE UNTIL CANCEL is accepted and creates a new incarnation in RMAN's LIST INCARNATION, which the change does not touch).
