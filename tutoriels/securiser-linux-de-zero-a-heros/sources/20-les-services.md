@@ -1,3 +1,5 @@
+# Partie 5 : Réduire la surface d'attaque {.part}
+
 ::: part-intro
 Les comptes sont propres, SSH est blindé, le pare-feu filtre à l'entrée du serveur comme à celle du réseau. Pourtant, chaque programme qui tourne sur la machine reste une cible : il a peut-être une faille que personne n'a encore trouvée, et le jour où elle sera publiée, il faudra qu'il soit à jour. Dans cette partie, nous allons appliquer un principe tout simple : **ce qui ne tourne pas ne peut pas être attaqué, et ce qui doit tourner doit être à jour.** Nous ferons le ménage dans les services, nous apprendrons à installer les correctifs, nous réglerons quelques paramètres du noyau, et nous verrons comment les systèmes de fichiers peuvent, eux aussi, servir de garde-fou.
 :::

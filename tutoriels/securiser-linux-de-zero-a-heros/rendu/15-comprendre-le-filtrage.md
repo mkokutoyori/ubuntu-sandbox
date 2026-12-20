@@ -59,7 +59,7 @@ Mettons-nous à la place de notre pirate, sur `PC-PIRATE`, et lançons un scan d
 
 ```console
 root@pc-pirate:~# nmap 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-20 11:45 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-20 14:52 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000024s latency).
 Not shown: 997 closed tcp ports (reset)
@@ -94,7 +94,7 @@ UDP est plus capricieux. Comme il n'y a pas de connexion, un service UDP qui re�
 
 ```console
 root@pc-pirate:~# nmap -sU -p 53,123,161 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-20 11:45 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-20 14:52 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000033s latency).
 PORT    STATE         SERVICE
@@ -170,8 +170,8 @@ On peut consulter la mémoire du concierge avec la commande `conntrack` :
 
 ```console
 root@srv-tilleuls:/srv/dossiers# conntrack -L -p tcp --dport 21
-tcp      6 7 CLOSE src=203.0.113.66 dst=192.168.20.10 sport=34843 dport=21 src=192.168.20.10 dst=203.0.113.66 sport=21 dport=34843 mark=0 use=1
-tcp      6 119 TIME_WAIT src=203.0.113.66 dst=192.168.20.10 sport=35823 dport=21 src=192.168.20.10 dst=203.0.113.66 sport=21 dport=35823 [ASSURED] mark=0 use=1
+tcp      6 7 CLOSE src=203.0.113.66 dst=192.168.20.10 sport=54442 dport=21 src=192.168.20.10 dst=203.0.113.66 sport=21 dport=54442 mark=0 use=1
+tcp      6 119 TIME_WAIT src=203.0.113.66 dst=192.168.20.10 sport=54452 dport=21 src=192.168.20.10 dst=203.0.113.66 sport=21 dport=54452 [ASSURED] mark=0 use=1
 conntrack v1.4.7 (conntrack-tools): 2 flow entries have been shown.
 ```
 

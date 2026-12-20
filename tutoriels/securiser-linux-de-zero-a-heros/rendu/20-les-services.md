@@ -1,3 +1,5 @@
+# Partie 5 : Réduire la surface d'attaque {.part}
+
 ::: part-intro
 Les comptes sont propres, SSH est blindé, le pare-feu filtre à l'entrée du serveur comme à celle du réseau. Pourtant, chaque programme qui tourne sur la machine reste une cible : il a peut-être une faille que personne n'a encore trouvée, et le jour où elle sera publiée, il faudra qu'il soit à jour. Dans cette partie, nous allons appliquer un principe tout simple : **ce qui ne tourne pas ne peut pas être attaqué, et ce qui doit tourner doit être à jour.** Nous ferons le ménage dans les services, nous apprendrons à installer les correctifs, nous réglerons quelques paramètres du noyau, et nous verrons comment les systèmes de fichiers peuvent, eux aussi, servir de garde-fou.
 :::
@@ -82,19 +84,19 @@ Au chapitre 4, je vous ai promis de vous montrer pourquoi le FTP est si mal vu. 
 root@srv-tilleuls:/srv/dossiers# tcpdump -i lo -c 30 -w /tmp/ftp.pcap tcp port 21 &
 [1] 166
 root@srv-tilleuls:/srv/dossiers# curl -s ftp://camille:Camille2024@127.0.0.1/
--rw-r--r--    1 1000     1001          220 Dec 20 09:44 .bash_logout
--rw-r--r--    1 1000     1001         3771 Dec 20 09:44 .bashrc
--rw-r--r--    1 1000     1001          807 Dec 20 09:44 .profile
-drwx------    2 1000     1001         4096 Dec 20 09:45 .ssh
+-rw-r--r--    1 1000     1001          220 Dec 20 12:51 .bash_logout
+-rw-r--r--    1 1000     1001         3771 Dec 20 12:51 .bashrc
+-rw-r--r--    1 1000     1001          807 Dec 20 12:51 .profile
+drwx------    2 1000     1001         4096 Dec 20 12:52 .ssh
 root@srv-tilleuls:/srv/dossiers# tcpdump -r /tmp/ftp.pcap -A | grep -E "USER|PASS|230"
-[1]+  Done                tcpdump -i lo -c 30 -w /tmp/ftp.pcap tcp port 21
-11:45:28.114000 IP localhost.32769 > localhost.ftp: Flags [P.], seq 1:15, ack 21, win 511, options [nop,nop,TS val 7228600 ecr 7228600], length 14: FTP: USER camille
-.nL..nL.USER camille
-11:45:28.114000 IP localhost.32769 > localhost.ftp: Flags [P.], seq 15:33, ack 55, win 511, options [nop,nop,TS val 7228600 ecr 7228600], length 18: FTP: PASS Camille2024
-.nL..nL.PASS Camille2024
-11:45:28.114000 IP localhost.ftp > localhost.32769: Flags [P.], seq 55:78, ack 33, win 511, options [nop,nop,TS val 7228600 ecr 7228600], length 23: FTP: 230 Login successful.
-.nL..nL.230 Login successful.
+14:52:24.677000 IP localhost.60136 > localhost.ftp: Flags [P.], seq 1:15, ack 21, win 511, options [nop,nop,TS val 7229000 ecr 7229000], length 14: FTP: USER camille
+.nNH.nNHUSER camille
+14:52:24.677000 IP localhost.60136 > localhost.ftp: Flags [P.], seq 15:33, ack 55, win 511, options [nop,nop,TS val 7229000 ecr 7229000], length 18: FTP: PASS Camille2024
+.nNH.nNHPASS Camille2024
+14:52:24.677000 IP localhost.ftp > localhost.60136: Flags [P.], seq 55:78, ack 33, win 511, options [nop,nop,TS val 7229000 ecr 7229000], length 23: FTP: 230 Login successful.
+.nNH.nNH230 Login successful.
 reading from file /tmp/ftp.pcap, link-type EN10MB (Ethernet), snapshot length 262144
+[1]+  Done                    tcpdump -i lo -c 30 -w /tmp/ftp.pcap tcp port 21
 ```
 
 Tout y est, en toutes lettres : `USER camille`, puis `PASS Camille2024`, et la réponse du serveur, `230 Login successful`. Quiconque peut observer le réseau entre un client et ce serveur (un poste infecté sur le même réseau, un équipement compromis, un câble branché au mauvais endroit) lit le mot de passe comme nous venons de le faire. Et ce mot de passe, c'est celui du compte de Camille, celui qui a le droit d'utiliser `sudo`.
@@ -111,7 +113,7 @@ Regardons d'abord ce que systemd sait de `vsftpd` :
 root@srv-tilleuls:/srv/dossiers# systemctl status vsftpd
 ● vsftpd.service - vsftpd FTP server
      Loaded: loaded (/lib/systemd/system/vsftpd.service; enabled; vendor preset: enabled)
-     Active: active (running) since Sun 2026-12-20 11:45:18 UTC; 9s ago
+     Active: active (running) since Sun 2026-12-20 14:52:15 UTC; 8s ago
    Main PID: 164 (vsftpd)
       Tasks: 1
      Memory: 2.4M
@@ -119,7 +121,7 @@ root@srv-tilleuls:/srv/dossiers# systemctl status vsftpd
      CGroup: /system.slice/vsftpd.service
              └─164 /usr/sbin/vsftpd /etc/vsftpd.conf
 
-Dec 20 11:45:18 srv-tilleuls systemd[1]: Started vsftpd FTP server.
+Dec 20 14:52:15 srv-tilleuls systemd[1]: Started vsftpd FTP server.
 ```
 
 La ligne `Loaded` dit d'où vient la description du service (`/lib/systemd/system/vsftpd.service`) et, surtout, qu'il est `enabled` : **activé**, c'est-à-dire démarré automatiquement à chaque boot. `vendor preset: enabled` indique le choix par défaut d'Ubuntu, celui qui s'applique à l'installation du paquet. La ligne `Active` dit qu'il tourne en ce moment (`active (running)`).
@@ -158,12 +160,12 @@ Failed to start vsftpd.service: Unit vsftpd.service is masked.
 root@srv-tilleuls:/srv/dossiers# systemctl status vsftpd
 ○ vsftpd.service
      Loaded: masked (Reason: Unit vsftpd.service is masked.)
-     Active: inactive (dead) since Sun 2026-12-20 11:45:28 UTC; now
+     Active: inactive (dead) since Sun 2026-12-20 14:52:24 UTC; now
 
-Dec 20 11:45:18 srv-tilleuls systemd[1]: Started vsftpd FTP server.
-Dec 20 11:45:28 srv-tilleuls systemd[1]: Stopping vsftpd FTP server...
-Dec 20 11:45:28 srv-tilleuls systemd[1]: vsftpd.service: Deactivated successfully.
-Dec 20 11:45:28 srv-tilleuls systemd[1]: Stopped vsftpd FTP server.
+Dec 20 14:52:15 srv-tilleuls systemd[1]: Started vsftpd FTP server.
+Dec 20 14:52:24 srv-tilleuls systemd[1]: Stopping vsftpd FTP server...
+Dec 20 14:52:24 srv-tilleuls systemd[1]: vsftpd.service: Deactivated successfully.
+Dec 20 14:52:24 srv-tilleuls systemd[1]: Stopped vsftpd FTP server.
 ```
 
 Masquer, c'est remplacer la description du service par un lien vers `/dev/null`, le « trou noir » de Linux. systemd ne trouve plus rien à démarrer, et le dit : `Unit vsftpd.service is masked`. La ligne `Loaded` l'annonce aussi, avec la raison. C'est la bonne solution pour un service qu'on doit garder installé, mais qui ne doit démarrer sous aucun prétexte.

@@ -84,7 +84,7 @@ Une fois connecté, on peut ouvrir un terminal sur le serveur, ou simplement lui
 root@pc-admin:~# sshpass -p Camille2024 ssh camille@srv-tilleuls 'hostname; whoami; uptime'
 srv-tilleuls
 camille
- 09:45:06 up 0 min,  1 user,  load average: 0.00, 0.00, 0.00
+ 12:52:03 up 0 min,  1 user,  load average: 0.00, 0.00, 0.00
 ```
 
 Les trois commandes se sont exécutées sur `SRV-TILLEULS`, sous l'identité de Camille, et leur résultat est revenu dans votre terminal par le tuyau chiffré.
@@ -127,7 +127,7 @@ Chaque connexion laisse une trace dans le journal d'authentification, `/var/log/
 
 ```console
 root@srv-tilleuls:/srv/dossiers# grep 'Accepted password for camille from 192\.168\.10\.10' /var/log/auth.log | tail -n 1
-Dec 20 09:45:06 srv-tilleuls sshd[84]: Accepted password for camille from 192.168.10.10 port 32772 ssh2
+Dec 20 12:52:03 srv-tilleuls sshd[84]: Accepted password for camille from 192.168.10.10 port 45702 ssh2
 ```
 
 On y lit la date, le nom de la machine, le programme (`sshd`) et son numéro de processus, puis l'essentiel : `Accepted password for camille from 192.168.10.10`, soit la méthode utilisée, le compte et l'adresse d'où venait la connexion. Le `port` qui suit est le port choisi par le client pour cette connexion, sans intérêt pour nous. Ces lignes seront la matière première de Fail2ban au chapitre 13.
