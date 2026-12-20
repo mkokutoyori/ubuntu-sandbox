@@ -880,8 +880,10 @@ export interface AlterSystemStatement extends ASTNode {
   scope?: 'MEMORY' | 'SPFILE' | 'BOTH';
   /** For KILL SESSION / DISCONNECT SESSION: 'sid,serial#' */
   sessionId?: string;
-  /** For KILL SESSION: IMMEDIATE flag */
   immediate?: boolean;
+  postTransaction?: boolean;
+  noReplay?: boolean;
+  force?: boolean;
 }
 
 export interface AlterDatabaseStatement extends ASTNode {

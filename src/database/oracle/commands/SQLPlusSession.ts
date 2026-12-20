@@ -53,7 +53,8 @@ import type { OracleNetSession } from '@/network/oracle-net/OracleNetClient';
 const CONNECTION_LOST_ERRORS = ['ORA-03113', 'ORA-03114', 'ORA-03135', 'ORA-12571'];
 const SESSION_PARAMETER_STATEMENT = /^\s*ALTER\s+SESSION\s+SET\b/i;
 const INSTANCE_LIFECYCLE_STATEMENT = /^\s*(?:STARTUP|SHUTDOWN)\b/i;
-const SERVER_TERMINATION_CODES: ReadonlySet<string> = new Set(['ORA-00028', 'ORA-02396', 'ORA-02399']);
+const SERVER_TERMINATION_CODES: ReadonlySet<string> = new Set(['ORA-00028', 'ORA-00045', 'ORA-02396', 'ORA-02399']);
+const SEVERED_CONNECTION_CODES: ReadonlySet<string> = new Set(['ORA-03113', 'ORA-03135']);
 
 function connectionWasLost(answer: OracleNetResponse): boolean {
   return answer.status === OracleNetCallStatus.Error
@@ -392,7 +393,7 @@ export class SQLPlusSession {
   private plsqlUnitMode: boolean = false;
   private plsqlDepth: number = 0;
   private connected: boolean = false;
-  private serverTerminated = false;
+  private severedBy: string | null = null;
   private connectionPrivilege: AdministrativeRole | null = null;
   private currentUser: string = '';
   /** Active SPOOL capture (absolute path + everything shown so far). */
@@ -946,7 +947,7 @@ export class SQLPlusSession {
   }
 
   login(username: string, password: string, asSysdba: boolean = false, proxyUser?: string, newPassword?: string, administrativeRole?: Exclude<AdministrativeRole, 'SYSDBA'>): string[] {
-    this.serverTerminated = false;
+    this.severedBy = null;
     const output: string[] = [];
     if (this.clientOnly && this.transport !== 'tcp') return ['ERROR:', ORACLE_ERRORS.ORA_12560];
     if (!asSysdba && administrativeRole === undefined && username !== '' && password === '' && newPassword === undefined) return ['ERROR:', ORACLE_ERRORS.ORA_01005];
@@ -1541,7 +1542,7 @@ export class SQLPlusSession {
           if (!this.connected) return this.ok(['Not connected.']);
           const farewell = this.farewellLines();
           this.disconnect();
-          this.serverTerminated = false;
+          this.severedBy = null;
           return this.ok(farewell);
         },
       },
@@ -1849,7 +1850,7 @@ export class SQLPlusSession {
   }
 
   private notConnected(requiredBy?: string): SQLPlusResult {
-    if (this.serverTerminated) return { output: ['ERROR:', ORACLE_ERRORS.ORA_01012], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+    if (this.severedBy !== null) return { output: ['ERROR:', this.severedBy], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
     const output: string[] = [ORACLE_ERRORS.SP2_0640];
     if (requiredBy !== undefined) output.push(oracleError(ORACLE_ERRORS.SP2_0641, requiredBy));
     return { output, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
@@ -1967,9 +1968,10 @@ export class SQLPlusSession {
       output.push(...this.renderSqlError(sentToServer, err), ...ERROR_BLOCK_END);
       if (this.settings.timing) output.push(elapsedLine(hostNowMs() - startTime));
       this.lastSqlCode = oracleErrorCode(err instanceof Error ? err.message : String(err)) ?? 0;
-      if (SERVER_TERMINATION_CODES.has((err as { code?: string }).code ?? '')) {
+      const code = (err as { code?: string }).code ?? /^ORA-\d{5}/.exec(err instanceof Error ? err.message : '')?.[0] ?? '';
+      if (SERVER_TERMINATION_CODES.has(code) || SEVERED_CONNECTION_CODES.has(code)) {
         this.connected = false;
-        this.serverTerminated = true;
+        this.severedBy = SERVER_TERMINATION_CODES.has(code) ? ORACLE_ERRORS.ORA_01012 : ORACLE_ERRORS.ORA_03114;
       }
       return this.afterSqlError(output);
     };

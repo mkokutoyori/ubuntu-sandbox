@@ -16,7 +16,11 @@ import { hostOffsetSpec, hostTimestampTzText, hostWallDate, hostNowDate, hostNow
 import { OracleInstance } from './OracleInstance';
 import { standbyRefusesStatement, ORA_16000 } from './dataguard/StandbyWriteGuard';
 import { mountedRefusesQuery } from './MountedStateGuard';
-import { SESSION_KILLED } from './security/SessionLimitTracker';
+import type { ActiveSessionInfo } from './security/SessionLimitTracker';
+import {
+  refusedTerminationAlertEntry, terminationAlertEntries, terminationError,
+  type KillOutcome, type SessionTermination, type TerminationError, type TerminationRequester,
+} from './security/SessionTermination';
 import {
   parseOracleTimeZone, type OracleTimeZoneSpec,
 } from './time/OracleTimeZone';
@@ -61,6 +65,7 @@ import { missingRelation, oracleFailure } from './OracleFailure';
 import { dependencyRows } from './views/dba_dependencies';
 import { isSessionModifiable } from './views/_params';
 import { ORACLE_ERRORS, oracleError, oracleErrorCode } from './OracleConfig';
+import { getDefaultScheduler } from '@/events/Scheduler';
 import { ParserError } from '../engine/parser/ParserError';
 import { emptyResult } from '../engine/executor/ResultSet';
 import { through, settle } from '../engine/executor/Continuation';
@@ -184,6 +189,7 @@ export class OracleDatabase implements SqlCommandHost {
   readonly securityEngine: SecurityEngine;
   private lexer: OracleLexer;
   private connections: Map<number, ConnectionInfo> = new Map();
+  private readonly severedConnections = new WeakMap<OracleExecutor, TerminationError>();
   // SIDs 1-4 are reserved for simulated background processes (PMON/SMON/DBW0/LGWR)
   private sidCounter: number = 5;
   /** Stored PL/SQL units (procedures, functions, packages) */
@@ -289,6 +295,9 @@ export class OracleDatabase implements SqlCommandHost {
       redaction: this.instance.redaction,
       networkAcls: this.instance.networkAcls,
       databaseServices: this.instance.databaseServices,
+      alertLog: message => this.instance.logAlertEvent(message),
+      terminateServiceSessions: (service, termination, requesterSid) => this.terminateServiceSessions(service, termination, requesterSid),
+      drainServiceSessions: (service, termination, seconds) => this.drainServiceSessions(service, termination, seconds),
       evaluateTimestamp: expression => this.evaluateTimestamp(expression),
       evaluateCondition: (condition, user) => this.evaluateCondition(condition, user),
     };
@@ -375,21 +384,86 @@ export class OracleDatabase implements SqlCommandHost {
     });
   }
 
-  killSession(sid: number, serial: number, immediate: boolean): boolean {
+  killSession(sid: number, serial: number, termination: SessionTermination, requesterSid: number): KillOutcome {
     const victim = this.securityEngine.sessions.getSessionBySerial(sid, serial);
-    if (!victim) return false;
-    const rolledBack = this.connections.get(sid)?.executor?.rollbackOnDeadConnection() ?? false;
-    this.instance.lockManager.releaseSession(String(sid));
-    this.securityEngine.sessions.terminate(sid, serial, 'KILLED', SESSION_KILLED);
-    this.instance.logAlertEvent(
-      `${immediate ? 'Immediate ' : ''}Kill Session#: ${sid}, Serial#: ${serial}`
-      + (rolledBack ? '; uncommitted transaction rolled back' : ''));
-    return true;
+    const requester = this.userRequester(requesterSid);
+    if (!victim) {
+      this.instance.logAlertEvent(refusedTerminationAlertEntry(termination, requester, { sid, serial }, ORACLE_ERRORS.ORA_00030));
+      return 'unknown-session';
+    }
+    if (sid === requesterSid) {
+      this.instance.logAlertEvent(refusedTerminationAlertEntry(termination, requester, { sid, serial }, ORACLE_ERRORS.ORA_00027));
+      return 'current-session';
+    }
+    this.terminateSession(victim, termination, requester);
+    return 'terminated';
+  }
+
+  terminateServiceSessions(service: string, termination: SessionTermination, requesterSid: number): void {
+    const requester = this.userRequester(requesterSid);
+    for (const session of this.sessionsOfService(service)) {
+      if (session.sid === requesterSid) {
+        this.instance.logAlertEvent(refusedTerminationAlertEntry(termination, requester, session, ORACLE_ERRORS.ORA_00027));
+        continue;
+      }
+      this.terminateSession(session, termination, requester);
+    }
+  }
+
+  drainServiceSessions(service: string, termination: SessionTermination, seconds: number): void {
+    const pending = this.sessionsOfService(service).map(session => `${session.sid},${session.serial}`);
+    getDefaultScheduler().setTimeout(() => {
+      const svcb = this.instance.getBackgroundProcesses().find(process => process.name === 'SVCB');
+      const requester: TerminationRequester = { name: 'SVCB', pid: svcb?.pid ?? 0 };
+      for (const session of this.sessionsOfService(service)) {
+        if (pending.includes(`${session.sid},${session.serial}`)) this.terminateSession(session, termination, requester);
+      }
+    }, seconds * 1000);
+  }
+
+  private sessionsOfService(service: string): ActiveSessionInfo[] {
+    return this.securityEngine.sessions.getAllSessions().filter(session =>
+      session.type === 'USER' && session.terminationError === null && session.service.toUpperCase() === service.toUpperCase());
+  }
+
+  private userRequester(sid: number): TerminationRequester {
+    return { name: 'USER', pid: this.instance.getServerProcess(sid)?.pid ?? 0 };
+  }
+
+  private logAlertEntries(entries: readonly string[]): void {
+    for (const entry of entries) this.instance.logAlertEvent(entry);
+  }
+
+  private terminateSession(victim: ActiveSessionInfo, termination: SessionTermination, requester: TerminationRequester): void {
+    const pid = this.instance.getServerProcess(victim.sid)?.pid ?? 0;
+    const error = terminationError(termination, { sid: victim.sid, serial: victim.serial, pid, overNetwork: victim.clientIp !== null });
+    this.logAlertEntries(terminationAlertEntries(termination, requester, { sid: victim.sid, serial: victim.serial, pid }));
+    const executor = this.connections.get(victim.sid)?.executor;
+    if (termination.postTransaction && termination.hard === null && executor?.hasActiveTransaction) {
+      this.securityEngine.sessions.terminateAfterTransaction(victim.sid, victim.serial, error);
+      return;
+    }
+    executor?.rollbackOnDeadConnection();
+    this.instance.lockManager.releaseSession(String(victim.sid));
+    if (termination.hard === null || !executor) {
+      this.securityEngine.sessions.terminate(victim.sid, victim.serial, 'KILLED', error);
+      return;
+    }
+    this.severedConnections.set(executor, error);
+    this.securityEngine.sessions.unregisterSession(victim.sessionId);
+    this.connections.delete(victim.sid);
+    this.closeSession(victim.sid);
   }
 
   private noticeSessionTermination(executor: OracleExecutor): void {
+    const severed = this.severedConnections.get(executor);
+    if (severed) throw new OracleError(severed.code, severed.message);
     const sid = executor.boundSid;
     if (sid <= 0) return;
+    const awaiting = this.securityEngine.sessions.terminationAwaitingTransaction(sid);
+    if (awaiting && !executor.hasActiveTransaction) {
+      this.securityEngine.sessions.terminate(awaiting.sid, awaiting.serial, 'KILLED', awaiting.terminationAfterTransaction!);
+    }
     const victim = this.securityEngine.sessions.pendingTermination(sid);
     if (!victim) return;
     const error = victim.terminationError!;
@@ -3113,7 +3187,7 @@ export class OracleDatabase implements SqlCommandHost {
     if (!routine) return;                  // unknown routine → swallow
 
     const args = OracleDatabase.bindNamedArguments(
-      this.splitTopLevelArgs(argString), routine.parameters).map(a => this.unquoteLiteral(this.evaluatedPackageArgument(executor, a)));
+      this.splitTopLevelArgs(argString), routine.parameters, fullName.split('.')[1]).map(a => this.unquoteLiteral(this.evaluatedPackageArgument(executor, a)));
     const session = executor.getContext().session as import('./security/OracleSession').OracleSession | undefined;
     if (!session) return;
     const result = routine.invoke(args, { session, rawCall: call, services: this.packageServices() });
@@ -3132,7 +3206,7 @@ export class OracleDatabase implements SqlCommandHost {
     }
   }
 
-  private static bindNamedArguments(parts: string[], parameters: readonly string[] | undefined): string[] {
+  private static bindNamedArguments(parts: string[], parameters: readonly string[] | undefined, routineName: string): string[] {
     if (parameters === undefined) return parts;
     const bound: string[] = [];
     let position = 0;
@@ -3140,7 +3214,10 @@ export class OracleDatabase implements SqlCommandHost {
       const named = /^([A-Za-z_][A-Za-z0-9_$#]*)\s*=>\s*([\s\S]*)$/.exec(part);
       if (named === null) { bound[position++] = part; continue; }
       const index = parameters.findIndex(name => name.toUpperCase() === named[1].toUpperCase());
-      if (index >= 0) bound[index] = named[2].trim();
+      if (index < 0) {
+        throw new PlsqlException('USER_DEFINED', 6550, `PLS-00306: wrong number or types of arguments in call to '${routineName}'`);
+      }
+      bound[index] = named[2].trim();
     }
     return bound;
   }

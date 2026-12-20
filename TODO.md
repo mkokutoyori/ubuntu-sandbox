@@ -1431,16 +1431,47 @@ V$SERVICES, V$ACTIVE_SERVICES, DBA_SERVICES, CDB_SERVICES et la session ;
    ici, et le service de session d'un client entre par ce nom non plus.
 4. **NAME_HASH et CREATION_DATE_HASH** ne sont pas la fonction d'Oracle
    (ce n'est pas un mot du MD5 du nom) : valeur deterministe de remplacement.
-5. **DBMS_SERVICE.** `CREATE_SERVICE` n'accepte que `service_name` et
-   `network_name` ; goal, clb_goal, dtp, aq_ha_notifications, failover_*,
-   edition et la surcharge `parameter_array` ne sont pas portes, ni
-   `MODIFY_SERVICE` ni `DISCONNECT_SESSION`, et le lieur d'arguments commun
-   (`bindNamedArguments`) jette sans rien dire un argument nomme inconnu.
-   Un appel depuis la racine sur le service d'une PDB n'a pas ete mesure :
-   la recherche est limitee au conteneur de l'appelant.
+5. **DBMS_SERVICE : ce que les attributs ne font pas encore.** GOAL,
+   CLB_GOAL, DTP, AQ_HA_NOTIFICATIONS, FAILOVER_* et EDITION sont
+   enregistres, valides et rendus par les vues, mais rien ne les applique :
+   un client qui entre par un service `failover_type => 'SELECT'` n'a pas
+   de TAF (seul le FAILOVER_MODE de tnsnames.ora en donne), EDITION ne
+   devient pas l'edition de la session, AQ_HA_NOTIFICATIONS n'emet aucun
+   evenement FAN, et GOAL/CLB_GOAL n'ont rien a repartir sur une instance
+   unique. La surcharge `parameter_array` n'est pas portee : un appel qui la
+   nomme recoit PLS-00306. Un appel depuis la racine sur le service d'une
+   PDB n'a pas ete mesure : la recherche est limitee au conteneur de
+   l'appelant.
 **Pourquoi ce n'est pas ferme** : chaque point demande une brique (processus
-dispatcher, horloge LREG) ou une mesure qui n'a pas pu etre faite sur le
-conteneur non jetable.
+dispatcher, horloge LREG, TAF pilote par le service, editions, FAN) ou une
+mesure qui n'a pas pu etre faite sur le conteneur non jetable.
+
+### [oracle] SQL*Plus apres une session tuee : ORA-01012 sans sa forme localisee
+Mesure sur Oracle 19.3 (non-CDB, decembre 2026), en bequeath comme par le
+listener : apres `ALTER SYSTEM KILL SESSION` (doux) ou `NOREPLAY`, le
+premier appel de la victime recoit ORA-00028 ou ORA-00045, et le suivant
+est rendu comme une erreur d'instruction, avec le processus serveur qui
+repond encore :
+`select 2 from dual` / `*` / `ERROR at line 1:` / `ORA-01012: not logged on`
+/ `Process ID: 7800` / `Session ID: 398 Serial number: 49254`. Le simulateur
+ecrit `ERROR:` puis `ORA-01012: not logged on`, sans les deux lignes.
+**Pourquoi ce n'est pas ferme** : le client ne connait pas le pid du
+processus serveur ; il faut que le serveur garde la connexion de la session
+tuee et reponde lui-meme ORA-01012, par Oracle Net comme en bequeath.
+
+### [oracle] arguments nommes acceptes sans effet
+Le lieur `bindNamedArguments` refuse desormais un argument nomme inconnu
+(PLS-00306, mesure). Pour ne pas refuser un appel reel valide, les listes de
+parametres ont ete completees avec les noms de DBA_ARGUMENTS du 19c ; ces
+noms-la sont acceptes et ignores : DBMS_SCHEDULER `credential_name`,
+`destination_name`, `job_style`, `event_condition`, `queue_spec`,
+`number_of_arguments` (CREATE_JOB), `defer`, `commit_semantics` (DROP_JOB,
+ENABLE, DISABLE), `event_message` (RUN_JOB), `value2` (SET_ATTRIBUTE) ;
+DBMS_RLS.ADD_GROUPED_POLICY `namespace`, `attribute` ; DBMS_STATS.SET_TABLE_STATS
+`im_imcu_count`, `im_block_count`, `scanrate`. Aucun lab ne les emploie.
+**Pourquoi ce n'est pas ferme** : chacun demande sa brique (jobs distants,
+evenements, In-Memory) ; les refuser rendrait faux un appel que le vrai
+serveur accepte.
 
 ### [oracle] connexion ordinaire a une instance arretee : le bloc ORA-27101 manque
 Mesure sur Oracle 19.3 (non-CDB, decembre 2026), `sqlplus -L system/oracle`

@@ -1,6 +1,38 @@
 export type DatabaseServiceKind = 'background' | 'users' | 'database' | 'xdb' | 'pluggable' | 'user';
 
-export interface DatabaseService {
+export type ServiceGoal = 'NONE' | 'SERVICE_TIME' | 'THROUGHPUT';
+export type ConnectionBalanceGoal = 'SHORT' | 'LONG';
+export type FailoverMethod = 'NONE' | 'BASIC';
+export type FailoverType = 'NONE' | 'SESSION' | 'SELECT';
+
+export interface FailoverSettings {
+  readonly method: FailoverMethod | null;
+  readonly type: FailoverType | null;
+  readonly retries: number | null;
+  readonly delay: number | null;
+}
+
+export const NO_FAILOVER: FailoverSettings = { method: null, type: null, retries: null, delay: null };
+
+export interface ServiceAttributes {
+  readonly goal: ServiceGoal | null;
+  readonly clbGoal: ConnectionBalanceGoal;
+  readonly dtp: boolean;
+  readonly aqHaNotifications: boolean;
+  readonly failover: FailoverSettings;
+  readonly edition: string | null;
+}
+
+export interface ServiceChange {
+  readonly goal?: ServiceGoal;
+  readonly clbGoal?: ConnectionBalanceGoal;
+  readonly dtp?: boolean;
+  readonly aqHaNotifications?: boolean;
+  readonly failover: FailoverSettings;
+  readonly edition?: string | null;
+}
+
+export interface DatabaseService extends ServiceAttributes {
   readonly serviceId: number;
   readonly name: string;
   readonly networkName: string | null;
@@ -27,6 +59,14 @@ export interface ServiceDefinition {
   readonly containerId?: number;
   readonly containerName?: string;
   readonly createdAt?: Date;
+  readonly attributes?: Partial<ServiceAttributes>;
+}
+
+function defaultAttributes(kind: DatabaseServiceKind): ServiceAttributes {
+  return {
+    goal: kind === 'user' ? 'NONE' : null, clbGoal: 'LONG', dtp: false, aqHaNotifications: false,
+    failover: NO_FAILOVER, edition: null,
+  };
 }
 
 const sameName = (a: string, b: string): boolean => a.toUpperCase() === b.toUpperCase();
@@ -53,6 +93,8 @@ export class DatabaseServiceRegistry {
       containerName: definition.containerName ?? ROOT_CONTAINER_NAME,
       createdAt: definition.createdAt ?? this.now(),
       kind: definition.kind,
+      ...defaultAttributes(definition.kind),
+      ...definition.attributes,
     };
     this.dictionary.push(service);
     return service;
@@ -91,10 +133,20 @@ export class DatabaseServiceRegistry {
     return null;
   }
 
-  create(name: string, networkName: string, containerId: number, containerName: string): ServiceRefusal | null {
+  create(
+    name: string, networkName: string, containerId: number, containerName: string,
+    attributes: Partial<ServiceAttributes> = {},
+  ): ServiceRefusal | null {
     const refusal = this.refuseCreate(name, networkName, containerId);
     if (refusal) return refusal;
-    this.define({ name, networkName, kind: 'user', containerId, containerName });
+    this.define({ name, networkName, kind: 'user', containerId, containerName, attributes });
+    return null;
+  }
+
+  modifyByName(name: string, containerId: number, change: ServiceChange): ServiceRefusal | null {
+    const service = this.find(name, containerId);
+    if (!service) return 'unknown';
+    this.dictionary[this.dictionary.indexOf(service)] = { ...service, ...change };
     return null;
   }
 

@@ -6,6 +6,7 @@ import { ParserError } from '../../engine/parser/ParserError';
 import { isReadableBeforeOpen } from '../MountedStateGuard';
 import { DatabaseError, OracleError } from '../../engine/types/DatabaseError';
 import { PlsqlException } from '../plsql/PlsqlException';
+import { SESSION_TIMEOUT_NOT_INTEGER, SESSION_TIMEOUT_NOT_NUMBER } from '../OracleParser';
 
 export type RelationExists = (name: string) => boolean;
 
@@ -703,6 +704,9 @@ export function syntaxErrorMessage(parserMessage: string, statement: string, off
   if (/^Expected keyword 'SELECT'/.test(parserMessage)) return ORACLE_ERRORS.ORA_00928;
   if (/^Expected keyword 'THEN'/.test(parserMessage) && (previousWord === 'WHEN' || previousWord === 'THEN')) return ORACLE_ERRORS.ORA_00936;
   if (/^Unexpected token: /.test(parserMessage) && /^\s*drop\s+table\b/i.test(statement)) return ORACLE_ERRORS.ORA_00933;
+  if (/^Unexpected token: /.test(parserMessage) && /^\s*alter\s+system\s+(?:kill|disconnect)\s+session\b/i.test(statement)) return ORACLE_ERRORS.ORA_00933;
+  if (parserMessage === SESSION_TIMEOUT_NOT_INTEGER) return ORACLE_ERRORS.ORA_02017;
+  if (parserMessage === SESSION_TIMEOUT_NOT_NUMBER) return ORACLE_ERRORS.ORA_01722;
   if (/^Unexpected token: /.test(parserMessage) && /^\s*alter\s+tablespace\b/i.test(statement)) return /\bautoextend\b/i.test(statement) ? ORACLE_ERRORS.ORA_00900 : ORACLE_ERRORS.ORA_00933;
   if (parserMessage === 'Invalid ALTER TABLESPACE option') return ORACLE_ERRORS.ORA_02142;
   if (parserMessage === 'Missing ON or OFF in AUTOEXTEND clause') return ORACLE_ERRORS.ORA_02491;

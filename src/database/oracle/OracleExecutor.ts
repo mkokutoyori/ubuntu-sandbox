@@ -563,8 +563,8 @@ export class OracleExecutor extends BaseExecutor {
     this.instanceAdmin = new InstanceAdminExecutor({
       storage, catalog, instance, privileges: this.privileges,
       evaluate: (expression) => this.evaluateExpression(expression, [], []),
-      killSession: (sid, serial, immediate) =>
-        this.commandHost?.killSession(sid, serial, immediate) ?? null,
+      killSession: (sid, serial, termination) =>
+        this.commandHost?.killSession(sid, serial, termination, this.boundSid) ?? null,
     });
   }
 

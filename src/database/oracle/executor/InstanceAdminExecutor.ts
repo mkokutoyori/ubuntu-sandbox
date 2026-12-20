@@ -37,13 +37,14 @@ const SMALLFILE_MINIMUM_BLOCKS = 11;
 const TABLESPACE_BLOCK_SIZE = 8192;
 import { isStaticParameter } from '../staticParameters';
 import { paramType } from '../views/_params';
+import { disconnectSessionTermination, killSessionTermination, type KillOutcome, type SessionTermination } from '../security/SessionTermination';
 
 export interface InstanceAdminDeps {
   storage: OracleStorage;
   catalog: OracleCatalog;
   instance: OracleInstance;
   privileges: PrivilegeEnforcer;
-  killSession?(sid: number, serial: number, immediate: boolean): boolean | null;
+  killSession?(sid: number, serial: number, termination: SessionTermination): KillOutcome | null;
   evaluate?(expression: import('../../engine/parser/ASTNode').Expression): unknown;
 }
 
@@ -163,13 +164,21 @@ export class InstanceAdminExecutor {
       const parts = sessionId.split(',');
       const sid = parseInt(parts[0] ?? '0', 10);
       const serial = parseInt(parts[1] ?? '0', 10);
-      const byHost = this.deps.killSession?.(sid, serial, stmt.immediate === true);
-      const killed = byHost ?? this.deps.catalog.getSecurityEngine()?.sessions.killSession(sid, serial);
-      if (killed !== true) {
-        const sessionLimit = Number(this.instance.getParameter('sessions') ?? 322);
-        const known = /^\d+,\d+$/.test(sessionId) && sid >= 1 && sid <= sessionLimit && serial <= 65535;
-        throw known ? new OracleError(30, ORACLE_ERRORS.ORA_00030.replace(/^ORA-\d+: /, '')) : new OracleError(26, ORACLE_ERRORS.ORA_00026.replace(/^ORA-\d+: /, ''));
+      const options = { immediate: stmt.immediate === true, noReplay: stmt.noReplay === true, force: stmt.force === true };
+      const termination = stmt.action === 'KILL SESSION'
+        ? killSessionTermination(options)
+        : disconnectSessionTermination({ ...options, postTransaction: stmt.postTransaction === true });
+      const sessions = this.deps.catalog.getSecurityEngine()?.sessions;
+      const sessionLimit = Number(this.instance.getParameter('sessions') ?? 322);
+      const inSlotRange = sid >= 1 && sid <= sessionLimit || sessions?.getSessionBySerial(sid, serial) !== undefined;
+      if (!/^\d+,\d+$/.test(sessionId) || serial > 65535 || !inSlotRange) {
+        if (options.force) return emptyResult('System altered.');
+        throw oracleFailure(ORACLE_ERRORS.ORA_00026);
       }
+      const byHost = this.deps.killSession?.(sid, serial, termination);
+      const outcome = byHost ?? (sessions?.killSession(sid, serial) ? 'terminated' : 'unknown-session');
+      if (outcome === 'current-session') throw oracleFailure(ORACLE_ERRORS.ORA_00027);
+      if (outcome === 'unknown-session' && !options.force) throw oracleFailure(ORACLE_ERRORS.ORA_00030);
       return emptyResult('System altered.');
     }
     if (stmt.action === 'ARCHIVE LOG') {

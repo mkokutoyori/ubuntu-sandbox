@@ -18,7 +18,7 @@ import type { RedoRecord } from './storage/RedoStream';
 import type { UndoRecord } from './transaction/TransactionManager';
 import type { OracleDatabaseConfig } from '../engine/types/DatabaseConfig';
 import { defaultOracleConfig } from '../engine/types/DatabaseConfig';
-import { ORACLE_CONFIG, ORACLE_ERRORS, diagnosticHome, oracleError, parameterFilePath, TNS_ERRORS } from './OracleConfig';
+import { BACKGROUND_PROCESS_DESCRIPTIONS, ORACLE_CONFIG, ORACLE_ERRORS, diagnosticHome, oracleError, parameterFilePath, TNS_ERRORS } from './OracleConfig';
 import { parseSize } from './views/_fileSize';
 import { OracleError } from '../engine/types/DatabaseError';
 import { ListenerControl, BOOT_LISTENER_PID } from './listener/ListenerControl';
@@ -1428,21 +1428,10 @@ export class OracleInstance {
   // ── Background processes ──────────────────────────────────────────
 
   private startBackgroundProcesses(): void {
-    const procs: [string, string][] = [
-      ['PMON', 'Process Monitor'],
-      ['SMON', 'System Monitor'],
-      ['DBW0', 'Database Writer 0'],
-      ['LGWR', 'Log Writer'],
-      ['CKPT', 'Checkpoint'],
-      ['RECO', 'Recovery'],
-      ['MMON', 'Manageability Monitor'],
-      ['MMNL', 'Manageability Monitor Light'],
-    ];
-    if (this._archiveLogMode) {
-      procs.push(['ARC0', 'Archiver 0']);
-    }
-    this._backgroundProcesses = procs.map(([name, description]) => ({
-      name, pid: this.nextPid(), description,
+    const names = ['PMON', 'SMON', 'DBW0', 'LGWR', 'CKPT', 'RECO', 'SVCB', 'MMON', 'MMNL'];
+    if (this._archiveLogMode) names.push('ARC0');
+    this._backgroundProcesses = names.map(name => ({
+      name, pid: this.nextPid(), description: BACKGROUND_PROCESS_DESCRIPTIONS[name],
     }));
     for (const p of this._backgroundProcesses) {
       this.getBus().publish({

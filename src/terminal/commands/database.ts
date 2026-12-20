@@ -14,7 +14,7 @@ import type { SqlPlusRestrictLevel } from '@/database/oracle/commands/SqlPlusRes
 import type { OsSecurityContext } from '@/database/oracle/security/types';
 import { installAllDemoSchemas } from '@/database/oracle/demo/DemoSchemas';
 import { captureOracleDelta, restoreOracleDelta, type OracleDelta } from '@/database/oracle/persistence/OracleStateDelta';
-import { ORACLE_CONFIG, ORACLE_ERRORS, backgroundProcessCommand, parameterFilePath } from '@/database/oracle/OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS, ORACLE_OS_GID, ORACLE_OS_UID, backgroundProcessCommand, parameterFilePath } from '@/database/oracle/OracleConfig';
 import { controlFileBody, mergeControlFileImage, parseControlFileImage, controlFileStructureOf } from '@/database/oracle/storage/ControlFileImage';
 import { OracleFilesystemSync } from '@/adapters/OracleFilesystemSync';
 import { OracleRedoTransport } from '@/adapters/OracleRedoTransport';
@@ -986,8 +986,6 @@ Completed: ALTER DATABASE OPEN
  * suites written before this fidelity ask for the former admission of the
  * pre-seeded cast through `__setSuperuserIsOsdba(true)`.
  */
-export const ORACLE_OS_UID = 54321;
-export const ORACLE_OS_GID = 54321;
 
 function provisionOracleOsIdentity(device: import('@/network').HostCapableDevice): void {
   const run = (device as unknown as {
@@ -996,9 +994,9 @@ function provisionOracleOsIdentity(device: import('@/network').HostCapableDevice
   if (!run) return;
 
   // Idempotent: groupadd/useradd answer "already exists" on re-init.
-  run('groupadd -g 54321 oinstall');
+  run(`groupadd -g ${ORACLE_OS_GID} oinstall`);
   run('groupadd -g 54322 dba');
-  run('useradd -u 54321 -g oinstall -G dba -m -d /home/oracle -s /bin/bash oracle');
+  run(`useradd -u ${ORACLE_OS_UID} -g oinstall -G dba -m -d /home/oracle -s /bin/bash oracle`);
   if (!superuserAdmittedAsOsdba()) return;
   for (const u of ['root', 'alice', 'bob', 'carl', 'dave']) {
     run(`usermod -aG dba ${u}`);

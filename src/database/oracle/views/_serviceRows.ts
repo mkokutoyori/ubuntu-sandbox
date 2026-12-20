@@ -48,6 +48,8 @@ export const DICTIONARY_SERVICE_COLUMNS: readonly ColumnSpec[] = [
 export const CONTAINER_SERVICE_COLUMNS: readonly ColumnSpec[] = [...DICTIONARY_SERVICE_COLUMNS, ['CON_ID', 'num']];
 
 const isInternal = (service: DatabaseService): boolean => service.kind === 'background' || service.kind === 'users';
+const yesNo = (flag: boolean): string => (flag ? 'YES' : 'NO');
+const yesNoLetter = (flag: boolean): string => (flag ? 'Y' : 'N');
 
 function identity(service: DatabaseService): ServiceRow {
   return {
@@ -63,8 +65,8 @@ function identity(service: DatabaseService): ServiceRow {
 export function dynamicServiceRow(service: DatabaseService): ServiceRow {
   return {
     ...identity(service),
-    GOAL: 'NONE', DTP: 'N', BLOCKED: 'NO', AQ_HA_NOTIFICATION: 'NO',
-    CLB_GOAL: isInternal(service) ? 'SHORT' : 'LONG', COMMIT_OUTCOME: 'NO',
+    GOAL: service.goal ?? 'NONE', DTP: yesNoLetter(service.dtp), BLOCKED: 'NO', AQ_HA_NOTIFICATION: yesNo(service.aqHaNotifications),
+    CLB_GOAL: isInternal(service) ? 'SHORT' : service.clbGoal, COMMIT_OUTCOME: 'NO',
     RETENTION_TIME: RETENTION_SECONDS, REPLAY_INITIATION_TIMEOUT: REPLAY_INITIATION_TIMEOUT_SECONDS,
     GLOBAL: 'NO', PDB: service.containerName, CON_NAME: service.containerName,
     STOP_OPTION: 'NONE', FAILOVER_RESTORE: 'NONE', DRAIN_TIMEOUT: 0, TABLE_FAMILY_ID: 0,
@@ -75,8 +77,10 @@ export function dynamicServiceRow(service: DatabaseService): ServiceRow {
 export function dictionaryServiceRow(service: DatabaseService): ServiceRow {
   return {
     ...identity(service),
-    GOAL: service.kind === 'user' ? 'NONE' : null, DTP: 'N', ENABLED: 'NO', AQ_HA_NOTIFICATIONS: 'NO',
-    CLB_GOAL: 'LONG', COMMIT_OUTCOME: 'NO', GLOBAL_SERVICE: 'NO', PDB: service.containerName,
+    FAILOVER_METHOD: service.failover.method, FAILOVER_TYPE: service.failover.type,
+    FAILOVER_RETRIES: service.failover.retries, FAILOVER_DELAY: service.failover.delay,
+    GOAL: service.goal, DTP: yesNoLetter(service.dtp), ENABLED: 'NO', AQ_HA_NOTIFICATIONS: yesNo(service.aqHaNotifications),
+    CLB_GOAL: service.clbGoal, EDITION: service.edition, COMMIT_OUTCOME: 'NO', GLOBAL_SERVICE: 'NO', PDB: service.containerName,
     CON_ID: service.containerId,
   };
 }

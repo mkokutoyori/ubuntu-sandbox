@@ -55,6 +55,37 @@ export function sessionTraceFileName(sid: string, pid: number): string {
   return `${sid}_ora_${pid}.trc`;
 }
 
+export const BACKGROUND_PROCESS_DESCRIPTIONS: Readonly<Record<string, string>> = {
+  PMON: 'Process Monitor',
+  SMON: 'System Monitor',
+  DBW0: 'Database Writer 0',
+  LGWR: 'Log Writer',
+  CKPT: 'Checkpoint',
+  RECO: 'Recovery',
+  SVCB: 'services background monitor',
+  MMON: 'Manageability Monitor',
+  MMNL: 'Manageability Monitor Light',
+  ARC0: 'Archiver 0',
+  ARC1: 'Archiver 1',
+  ARC2: 'Archiver 2',
+  ARC3: 'Archiver 3',
+  DIA0: 'Diagnostic 0',
+  DIAG: 'Diagnostic',
+  PSP0: 'Process Spawner',
+  VKTM: 'Virtual Keeper of Time',
+  GEN0: 'Generic Task Process',
+  MMAN: 'Memory Manager',
+  CJQ0: 'Job Coordinator',
+  QMNC: 'AQ Coordinator',
+  RVWR: 'Recovery Writer',
+  LREG: 'Listener Registration',
+  W000: 'Space Management Worker',
+  W001: 'Space Management Worker',
+};
+
+export const ORACLE_OS_UID = 54321;
+export const ORACLE_OS_GID = 54321;
+
 // ─── Oracle Error Codes (ORA-XXXXX) ─────────────────────────────────
 
 export const ORACLE_ERRORS = {
@@ -135,7 +166,10 @@ export const ORACLE_ERRORS = {
   ORA_00950: 'ORA-00950: invalid DROP option',
   ORA_00909: 'ORA-00909: invalid number of arguments',
   ORA_00026: 'ORA-00026: missing or invalid session ID',
+  ORA_00027: 'ORA-00027: cannot kill current session',
+  ORA_00028: 'ORA-00028: your session has been killed',
   ORA_00030: 'ORA-00030: User session ID does not exist.',
+  ORA_00045: 'ORA-00045: Your session has been terminated with no replay.',
   ORA_01550: 'ORA-01550: cannot drop system tablespace',
   ORA_03214: 'ORA-03214: File Size specified is smaller than minimum required',
   ORA_12991: 'ORA-12991: column is referenced in a multi-column constraint',
@@ -365,6 +399,8 @@ export const ORACLE_ERRORS = {
   ORA_44306: 'ORA-44306: service name exceeds maximum length of %s',
   ORA_44311: 'ORA-44311: service %s not running',
   ORA_44314: 'ORA-44314: network name already exists',
+  ORA_44315: 'ORA-44315: all service attributes null',
+  ORA_44316: 'ORA-44316: invalid argument',
   ORA_44793: 'ORA-44793: cannot stop internal services',
   ORA_47930: 'ORA-47930: Privilege capture %s already exists.',
   ORA_47931: 'ORA-47931: Privilege capture %s does not exist.',
@@ -746,6 +782,8 @@ export const ORACLE_ERRORS = {
   ORA_27040: 'ORA-27040: file create error, unable to create file',
   ORA_17628: 'ORA-17628: Oracle error returned by remote Oracle server',
   ORA_03113: 'ORA-03113: end-of-file on communication channel',
+  ORA_03114: 'ORA-03114: not connected to ORACLE',
+  ORA_03135: 'ORA-03135: connection lost contact',
   ORA_01110: "ORA-01110: data file %s: '%s'",
   ORA_00283: 'ORA-00283: recovery session canceled due to errors',
   ORA_01124: 'ORA-01124: cannot recover data file %s - file is in use or recovery',

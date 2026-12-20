@@ -48,6 +48,9 @@ export interface PackageServices {
   readonly networkAcls?: import('../security/NetworkAclManager').NetworkAclManager;
   readonly redaction?: import('../security/DataRedactionManager').DataRedactionManager;
   readonly databaseServices?: import('../services/DatabaseServiceRegistry').DatabaseServiceRegistry;
+  readonly alertLog?: (message: string) => void;
+  readonly terminateServiceSessions?: (service: string, termination: import('../security/SessionTermination').SessionTermination, requesterSid: number) => void;
+  readonly drainServiceSessions?: (service: string, termination: import('../security/SessionTermination').SessionTermination, seconds: number) => void;
   readonly evaluateCondition?: (condition: string, user: string) => boolean;
   readonly evaluateTimestamp?: (expression: string) => Date | null;
 }
