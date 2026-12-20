@@ -916,6 +916,14 @@ Mesure (livre de securite Linux, chapitre 8) : apres `su - camille`, `echo $0` r
 l'interpreteur et de l'executeur, et epingle par des centaines de tests ; il faut d'abord un seul point qui connaisse le nom du
 shell courant (pile su, session de terminal, `bash -c`) et que tous les messages le lisent.
 
+### [bash] la sortie d'un job en arriere-plan dont stdout est le terminal n'apparait qu'a `fg`
+Mesure (livre Syslog, chapitre 8) : `tcpdump -n -c 1 -i eth0 udp port 514 &`, puis un datagramme : le job passe `Done`, mais la ligne
+du paquet n'est jamais ecrite au terminal. Le travail rend son texte d'un bloc (`capturedOutput`), que seul `fg` imprime ; un job reape
+avant `fg` le perd. Bash, lui, laisse le processus ecrire sur le terminal au moment ou il ecrit, avant la notice `Done` du prompt
+suivant. Les redirections vers un fichier (`>`, `2>&1`, `&>`) sont justes, elles. **Pourquoi ce n'est pas ferme** : il faut une
+voie d'ecriture asynchrone de l'executeur vers la session de terminal (le chemin `emitLateStdout` sans fichier n'a pas de lecteur),
+et le terminal doit alors reimprimer la ligne en cours de saisie comme readline le fait.
+
 ### [bash] deux `cd`
 `src/bash/runtime/Builtins.ts` (`builtinCd`, celui que l'interpreteur appelle) et le `case 'cd'` de `LinuxCommandExecutor.dispatch`
 ecrivent deux fois la commande ; le second ne gere ni `OLDPWD` ni `cd -` comme le premier. Depuis la correction du droit de traversee,
@@ -1180,6 +1188,9 @@ dans ce lot). Ces producteurs rangent des CHAINES BINAIRES (un caractere par oct
 gzip de `gzip`/`tar -z`/logrotate, journaux et files d'attente rsyslog, `wtmp`/`utmp`/`lastlog`. Tant qu'ils
 ne sont pas migres vers `bytesToFileText`, la taille en octets les gonfle, et un `scp` d'un `.gz` fait par
 `gzip` arrive altere. Le lecteur gzip (`gzipBytesOf`) accepte les deux formes en attendant.
+Consequence mesuree (livre Syslog, chapitre 8) : `probe-gzip-ecrit-du-vrai-gzip` passe ou echoue selon l'HEURE. Le
+champ MTIME de l'en-tete est l'heure reelle ; chacun de ses octets au-dela de 0x7f est range en UTF-8 sur deux octets,
+si bien que `wc -c < /tmp/a.gz` rend 35 ou 36 selon la seconde ou le fichier est cree, sur la base comme apres.
 
 ### [transfert] ce que la conversion fichier -> octets ne couvre pas encore
 Les deux adaptateurs de `ISftpFileSystem` pour Linux (`LinuxSftpFSAdapter` cote serveur, `VfsSftpFileSystem`
@@ -6951,3 +6962,25 @@ interactive path take its identities, known_hosts files and options from `resolv
 the exec path does. Not closed in the same change because the interactive path carries its own
 prompt flow (password and passphrase answered by the terminal), which the exec path drives through
 `ScriptedTerminalIO`; merging them is its own piece of work.
+
+### [windows] `net user /logonpasswordchg` is refused, and its source is not in the repository
+
+Seen while writing chapter 10 of the Windows Server book: `net user sophie /logonpasswordchg:yes`
+answers `The command syntax is invalid.` (NET HELPMSG 3500). The option exists on a real Windows
+("user must change password at next logon"), but the `net` commands are not part of the
+`official_docs/microsoft` windows-commands reference, so neither the option grammar, nor how
+`net user` renders the account afterwards, nor what an SMB session setup answers for such an account
+(STATUS_PASSWORD_MUST_CHANGE, NTSTATUS 0xC0000224, is the likely status) can be sourced from here.
+Not implemented for that reason (rule 8); the book does not use it. To close: a capture of
+`net user <name>` after `/logonpasswordchg:yes`, and of `smbclient` against such an account.
+
+### [windows] `secedit /db` is required and then ignored: no security database is written
+
+Seen while writing chapter 10 of the Windows Server book: `secedit /configure /db X.sdb /cfg Y.inf`
+applies `Y.inf` but writes nothing at `X.sdb`; `Get-ChildItem C:\Windows\Temp` lists the templates
+and no database. The real `secedit` imports the template into a Jet/ESE security database at that
+path (and `/configure /db X.sdb` without `/cfg` re-applies the database's stored configuration,
+`/export /db` exports it). A criterion stored and not evaluated (rule 6). Not closed in the book
+change: the database is a binary ESE file whose size and content no capture here gives; the
+simulator could carry the stored configuration as state behind the path, with the file present,
+`/configure` without `/cfg` reading it, and `/analyze` comparing it, which is its own change.

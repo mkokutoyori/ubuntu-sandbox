@@ -67,6 +67,9 @@ import type { DirectoryDelta, DirectorySnapshot } from '@/network/devices/window
 import { resetForestRegistry, withIsolatedForestRegistry, type ForestFsmoRoles } from '@/network/devices/windows/server/ad/forest/Forest';
 import { captureWindowsCertificates, restoreWindowsCertificates, type WindowsCertificateState } from './windowsCertificates';
 import { captureWindowsSecurityPolicy, restoreWindowsSecurityPolicy, type WindowsSecurityPolicyState } from './windowsSecurityPolicy';
+import {
+  captureWindowsFileSecurity, restoreWindowsDirectories, restoreWindowsFileSecurity, type WindowsFileSecurityState,
+} from './windowsFileSecurity';
 import type { WindowsDomainState } from '@/network/devices/windows/domain/DomainTypes';
 import type { NtdsOption } from '@/network/devices/windows/WinRepadmin';
 import type { ReplicationSignalState } from '@/network/devices/windows/server/ad/replication/observables';
@@ -311,8 +314,10 @@ interface TopologyDeviceExport {
     removedUsers?: string[];
     removedGroups?: string[];
     passwords?: Record<string, string>;
+    nextRid?: number;
   };
   removedPaths?: string[];
+  windowsFileSecurity?: WindowsFileSecurityState;
   windowsFeatures?: { installed: string[]; removed?: string[] };
   windowsCertificates?: WindowsCertificateState;
   windowsDomain?: WindowsDomainState;
@@ -1066,8 +1071,10 @@ function captureWindowsAccounts(
   const liveGroups = new Set(mgr.getAllGroups().map((g) => g.name.toLowerCase()));
   const removedUsers = factory.getAllUsers().map((u) => u.name).filter((n) => !liveUsers.has(n.toLowerCase()));
   const removedGroups = factory.getAllGroups().map((g) => g.name).filter((n) => !liveGroups.has(n.toLowerCase()));
-  if (users.length + groups.length + removedUsers.length + removedGroups.length === 0) return undefined;
+  const nextRidMoved = mgr.nextRelativeId !== factory.nextRelativeId;
+  if (users.length + groups.length + removedUsers.length + removedGroups.length === 0 && !nextRidMoved) return undefined;
   const out: NonNullable<TopologyDeviceExport['windowsAccounts']> = { users, groups };
+  if (nextRidMoved) out.nextRid = mgr.nextRelativeId;
   const passwords = Object.fromEntries(users.flatMap((u) => {
     const secret = mgr.getPlaintextPassword(u.name);
     return secret === null ? [] : [[u.name, secret]];
@@ -1086,6 +1093,7 @@ function restoreWindowsAccounts(
     saved.groups,
     { users: saved.removedUsers, groups: saved.removedGroups },
     saved.passwords,
+    saved.nextRid,
   );
 }
 
@@ -1290,6 +1298,8 @@ function captureDevice(device: Equipment, twin: Equipment, peers: Map<string, Eq
     if (files.length > 0) entry.files = files;
     const removed = captureWindowsRemovals(device, twin);
     if (removed.length > 0) entry.removedPaths = removed;
+    const fileSecurity = captureWindowsFileSecurity(device, twin, isCapturableWindowsPath, files.map((file) => file.path));
+    if (fileSecurity) entry.windowsFileSecurity = fileSecurity;
     const accounts = captureWindowsAccounts(device, twin);
     if (accounts) entry.windowsAccounts = accounts;
     const certificates = captureWindowsCertificates(device, twin);
@@ -1715,7 +1725,9 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
       if (devData.files || devData.removedPaths) {
         restoreWindowsFiles(device, devData.files ?? [], devData.removedPaths ?? []);
       }
+      if (devData.windowsFileSecurity) restoreWindowsDirectories(device, devData.windowsFileSecurity);
       if (devData.windowsAccounts) restoreWindowsAccounts(device, devData.windowsAccounts);
+      if (devData.windowsFileSecurity) restoreWindowsFileSecurity(device, devData.windowsFileSecurity);
       if (devData.windowsSecurity) restoreWindowsSecurityPolicy(device, devData.windowsSecurity);
       if (devData.windowsDomain) device.restoreDomainState(devData.windowsDomain);
       for (const { interface: ifName, servers } of devData.windowsDnsServers ?? []) device.setDnsServers(ifName, servers);

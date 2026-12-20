@@ -86,3 +86,28 @@ test('19-clinique-verrouillee.json (Linux security book, end of part 4) opens th
   expect(await runOnLabDevice(page, 'PC-PIRATE', 'curl -s -o /dev/null -w "%{http_code}\\n" http://192.168.20.10')).toMatch(/^200$/m);
   expect(opened.pageErrors).toEqual([]);
 });
+
+const WINDOWS_SECURITY_LAB = join(process.cwd(), 'tutoriels/securiser-windows-server-de-zero-a-heros/labs/00-cabinet.json');
+
+test('00-cabinet.json (Windows Server security book) opens through the Import button, every device and cable, the offices reach the server and its weak points are the ones the book audits', async ({ page }) => {
+  const opened = await openLabThroughImportButton(page, WINDOWS_SECURITY_LAB);
+  expect(opened.missingCables).toEqual([]);
+  expect(opened.cables).toBe(opened.expectedCables);
+  expect(await runOnLabDevice(page, 'PC-ADMIN', 'ping -n 2 192.168.20.10')).toMatch(/\(0% loss\)/);
+  expect(await runOnLabDevice(page, 'SRV-ARPEGE', 'net localgroup Administrators')).toMatch(/^stagiaire$/m);
+  expect(await runOnLabDevice(page, 'SRV-SAUVEGARDE', "smbclient //192.168.20.10/Compta -U 'paul%azerty' -c 'get clients.csv /tmp/clients.csv'")).toMatch(/^getting file \\clients\.csv/m);
+  expect(opened.pageErrors).toEqual([]);
+});
+
+const WINDOWS_SECURITY_PART_TWO_LAB = join(process.cwd(), 'tutoriels/securiser-windows-server-de-zero-a-heros/labs/10-fin-de-la-partie-2.json');
+
+test('10-fin-de-la-partie-2.json (Windows Server security book, end of part 2) opens through the Import button, every device and cable, with the accounts, the policy and the share the TP left', async ({ page }) => {
+  const opened = await openLabThroughImportButton(page, WINDOWS_SECURITY_PART_TWO_LAB);
+  expect(opened.missingCables).toEqual([]);
+  expect(opened.cables).toBe(opened.expectedCables);
+  expect(await runOnLabDevice(page, 'PC-COMPTA', 'ping -n 2 192.168.20.10')).toMatch(/\(0% loss\)/);
+  expect(await runOnLabDevice(page, 'SRV-ARPEGE', 'net accounts')).toMatch(/^Minimum password length:\s+12$/m);
+  expect(await runOnLabDevice(page, 'SRV-SAUVEGARDE', "smbclient //192.168.20.10/Compta -U 'sophie%Un-bureau-pres-de-la-fenetre!' -c 'get clients.csv /tmp/clients.csv'")).toMatch(/^getting file \\clients\.csv/m);
+  expect(await runOnLabDevice(page, 'SRV-SAUVEGARDE', "smbclient //192.168.20.10/Compta -U 'paul%Le-chat-de-Marie-dort!' -c 'get clients.csv /tmp/clients.csv'")).toMatch(/^session setup failed: NT_STATUS_ACCOUNT_DISABLED$/m);
+  expect(opened.pageErrors).toEqual([]);
+});

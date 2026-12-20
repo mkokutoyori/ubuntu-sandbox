@@ -138,6 +138,16 @@ export interface WinDirEntry {
   entry: WinFSEntry;
 }
 
+export interface WinSecurityDescriptor {
+  readonly owner: string;
+  readonly acl: readonly WinACE[];
+  readonly aclProtected: boolean;
+  readonly sacl: readonly WinAuditACE[];
+}
+
+const copiedAce = (ace: WinACE): WinACE => ({ ...ace, permissions: [...ace.permissions], ...(ace.inherit ? { inherit: [...ace.inherit] } : {}) });
+const copiedAuditAce = (ace: WinAuditACE): WinAuditACE => ({ ...ace, flags: [...ace.flags], permissions: [...ace.permissions] });
+
 export interface WindowsProcessDirectories {
   driveDirectory(letter: string): string;
   directoriesInUse(): readonly string[];
@@ -952,6 +962,13 @@ export class WindowsFileSystem {
       return { ok: false, error: 'Access is denied.' };
     }
     const entry = this.createEntry(childName, 'file', parent);
+    if (existing) {
+      entry.owner = existing.owner;
+      entry.acl = existing.acl;
+      entry.aclProtected = existing.aclProtected;
+      if (existing.sacl) entry.sacl = existing.sacl;
+      else delete entry.sacl;
+    }
     entry.content = content;
     entry.size = content.length;
     parent.children.set(key, entry);
@@ -1398,6 +1415,24 @@ export class WindowsFileSystem {
     const entry = this.resolve(absPath);
     if (!entry) return false;
     entry.owner = owner;
+    return true;
+  }
+
+  securityDescriptorOf(absPath: string): WinSecurityDescriptor | null {
+    const entry = this.resolve(absPath);
+    if (!entry) return null;
+    return { owner: entry.owner, acl: entry.acl.map(copiedAce), aclProtected: entry.aclProtected === true, sacl: (entry.sacl ?? []).map(copiedAuditAce) };
+  }
+
+  applySecurityDescriptor(absPath: string, descriptor: WinSecurityDescriptor): boolean {
+    if (this.isRemote(absPath)) return false;
+    const entry = this.resolve(absPath);
+    if (!entry) return false;
+    entry.owner = descriptor.owner;
+    entry.acl = descriptor.acl.map(copiedAce);
+    entry.aclProtected = descriptor.aclProtected;
+    if (descriptor.sacl.length > 0) entry.sacl = descriptor.sacl.map(copiedAuditAce);
+    else delete entry.sacl;
     return true;
   }
 

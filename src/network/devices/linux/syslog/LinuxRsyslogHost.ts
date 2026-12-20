@@ -1,7 +1,7 @@
 import type { Errno } from '@/network/core/Errno';
 import { IPAddress, IPv6Address } from '@/network/core/types';
 import { PORT_ANY } from '@/network/core/ports/PortNumber';
-import type { TcpStack, TcpSocket } from '@/network/tcp/TcpStack';
+import type { TcpStack, TcpSocket, IpFamily } from '@/network/tcp/TcpStack';
 import { RRType } from '@/network/dns/wire/RRType';
 import { formatBsdSyslog, type SyslogPacket } from '@/network/syslog/types';
 import type { DnsMessage } from '@/network/dns/wire/DnsMessage';
@@ -25,20 +25,21 @@ import { parseCurlUrl, performCurlRequest } from '@/network/http/curl/CurlTransf
 export const JOURNAL_SYSLOG_SOCKET = '/run/systemd/journal/syslog';
 const KERNEL_LOG_PATH = '/proc/kmsg';
 const WILDCARDS = { IPv4: '0.0.0.0', IPv6: '::' } as const;
+const KERNEL_FAMILY: Readonly<Record<'IPv4' | 'IPv6', IpFamily>> = { IPv4: 'ipv4', IPv6: 'ipv6' };
 
 export interface RsyslogUdpEndpoint {
   udpBind(
     port: number,
     listener: (delivery: { udp: { sourcePort: number; payload: unknown }; sourceIP: { toString(): string } }) => void,
     processName?: string,
-    owner?: { pid?: number; uid?: number; service?: string; families?: readonly ('IPv4' | 'IPv6')[] },
+    owner?: { pid?: number; uid?: number; service?: string; families?: readonly IpFamily[] },
   ): number | false;
   udpBindAddress(
     address: string, port: number,
     listener: (delivery: { udp: { sourcePort: number; payload: unknown }; sourceIP: { toString(): string } }) => void,
     processName?: string, boundDevice?: string,
   ): void;
-  udpClose(port: number, family?: 'IPv4' | 'IPv6'): void;
+  udpClose(port: number, family?: IpFamily): void;
   udpCloseAddress(address: string, port: number): void;
   sendUdpDatagram(destination: IPAddress, port: number, sourcePort: number, payload: unknown, payloadBytes?: number, options?: { sourceIp?: IPAddress }): boolean;
   sendUdpDatagram6(destination: IPv6Address, port: number, sourcePort: number, payload: unknown, payloadBytes?: number, options?: { sourceIp?: IPv6Address }): boolean;
@@ -574,7 +575,7 @@ export class LinuxRsyslogHost implements RsyslogHost {
   }
 
   dispose(): void {
-    for (const [family, port] of this.sourcePorts) this.platform.udp.udpClose(port, family);
+    for (const [family, port] of this.sourcePorts) this.platform.udp.udpClose(port, KERNEL_FAMILY[family]);
     this.sourcePorts.clear();
     for (const close of [...this.tcpListeners]) close();
     this.tcpListeners.clear();
@@ -593,7 +594,7 @@ export class LinuxRsyslogHost implements RsyslogHost {
     const known = this.sourcePorts.get(family);
     if (known !== undefined) return known;
     const bound = this.platform.udp.udpBind(PORT_ANY, () => undefined, 'rsyslogd', {
-      pid: this.platform.daemonPid(), uid: 0, families: [family],
+      pid: this.platform.daemonPid(), uid: 0, families: [KERNEL_FAMILY[family]],
     });
     if (bound === false) return null;
     this.sourcePorts.set(family, bound);
@@ -686,12 +687,12 @@ export class LinuxRsyslogHost implements RsyslogHost {
             listeners.push({ family, address: each, port, close: () => udp.udpCloseAddress(each, port) });
           }
         } else {
-          const result = udp.udpBind(port, receive, 'rsyslogd', { pid, uid: 0, families: [family] });
+          const result = udp.udpBind(port, receive, 'rsyslogd', { pid, uid: 0, families: [KERNEL_FAMILY[family]] });
           if (result === false) {
             failures.push({ family, errno: 'EADDRINUSE' });
             continue;
           }
-          listeners.push({ family, address: WILDCARDS[family], port, close: () => udp.udpClose(port, family) });
+          listeners.push({ family, address: WILDCARDS[family], port, close: () => udp.udpClose(port, KERNEL_FAMILY[family]) });
         }
       } catch (error) {
         failures.push({ family, errno: this.errnoOf(error) });

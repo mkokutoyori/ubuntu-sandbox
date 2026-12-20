@@ -1,11 +1,8 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
 import { BRULERIE, WEBMASTER } from '../plan';
-import { administrator, ios, linux, powershell } from './builders';
+import { administrator, dotted, ios, linux, powershell, RFC5424_STAMP, SYSLOG_STAMP } from './builders';
 
 const { router: r, offices: o, servers: s } = BRULERIE;
-const dotted = (address: string): string => address.replace(/\./g, '\\.');
-const SYSLOG_STAMP = '\\w{3} [ \\d]\\d \\d\\d:\\d\\d:\\d\\d';
-const RFC5424_STAMP = '\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{6}\\+00:00';
 const syslogLine = (rest: string): RegExp => new RegExp(`^${SYSLOG_STAMP} srv-web ${rest}$`, 'm');
 const IOS_STAMP = '\\*\\w{3} [ \\d]\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3}';
 const iosLine = (rest: string): RegExp => new RegExp(`^${IOS_STAMP}: ${rest.replace(/[.()]/g, '\\$&')}$`, 'm');

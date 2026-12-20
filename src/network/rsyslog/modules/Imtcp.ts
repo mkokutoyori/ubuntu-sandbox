@@ -207,7 +207,7 @@ class ImtcpListener implements InputInstance {
       requested, settings.address === '*' ? null : settings.address,
       {
         family: this.context.settings.ipProtocol, freeBind: 0, ...(settings.resolvedTls === null ? {} : { tls: settings.resolvedTls }),
-        ...(settings.socketBacklog === null ? {} : { backlog: settings.socketBacklog }),
+        backlog: settings.socketBacklog !== null && settings.socketBacklog > 0 ? settings.socketBacklog : Math.trunc(settings.maxSessions / 10) + 5,
         ...(settings.keepAlive.enabled ? { keepAlive: { probes: settings.keepAlive.probes, timeSeconds: settings.keepAlive.time, intervalSeconds: settings.keepAlive.interval } } : {}),
       },
       (connection) => this.accept(connection),

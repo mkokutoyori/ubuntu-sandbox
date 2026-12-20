@@ -29,4 +29,5 @@ export const HARDENED_PASSWORDS = {
   marie: 'Trois-cafes-sans-sucre!',
   paul: 'Le-chat-de-Marie-dort!',
   julien: 'Des-velos-pour-tous-2024',
+  sophie: 'Un-bureau-pres-de-la-fenetre!',
 } as const;

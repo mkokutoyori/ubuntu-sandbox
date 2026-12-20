@@ -7,7 +7,7 @@ import {
 
 export interface SmbclientTransport { dialects: SmbProtocol[]; encrypt: boolean; sign: boolean }
 
-interface SmbclientFailure { refused?: boolean; logonFailed?: boolean; lockedOut?: boolean; logonTypeNotGranted?: boolean; unreachable?: boolean; badShare?: boolean; denied?: boolean; negotiationFailed?: boolean; encryptionUnsupported?: boolean }
+interface SmbclientFailure { refused?: boolean; logonFailed?: boolean; lockedOut?: boolean; accountDisabled?: boolean; logonTypeNotGranted?: boolean; unreachable?: boolean; badShare?: boolean; denied?: boolean; negotiationFailed?: boolean; encryptionUnsupported?: boolean }
 
 export interface SmbclientHost {
   resolveHost(name: string): Promise<string | null>;
@@ -218,6 +218,7 @@ function connectFailure(name: string, parsed: ParsedSmbclient, dialed: Smbclient
   if (dialed.negotiationFailed === true) return negotiationFailure(name, parsed, 'NT_STATUS_CONNECTION_RESET');
   if (dialed.encryptionUnsupported === true) return ENCRYPTION_UNSUPPORTED;
   if (dialed.lockedOut === true) return 'session setup failed: NT_STATUS_ACCOUNT_LOCKED_OUT';
+  if (dialed.accountDisabled === true) return 'session setup failed: NT_STATUS_ACCOUNT_DISABLED';
   if (dialed.logonTypeNotGranted === true) return 'session setup failed: NT_STATUS_LOGON_TYPE_NOT_GRANTED';
   if (dialed.logonFailed === true) return 'session setup failed: NT_STATUS_LOGON_FAILURE';
   if (dialed.refused === true) return `Connection to ${name} failed (Error NT_STATUS_CONNECTION_REFUSED)`;
