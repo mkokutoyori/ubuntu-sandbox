@@ -1,5 +1,6 @@
 import { fnmatch } from '../fs/Glob';
 import type { EnabledState } from '../LinuxServiceManager';
+import { renderTable, type TableColumn } from '../../shells/cli/TextTable';
 
 export interface UnitFileEntry {
   readonly id: string;
@@ -48,16 +49,15 @@ function shown(entry: UnitFileEntry, request: UnitFileListRequest): boolean {
   return request.states.length === 0 || request.states.includes(entry.state);
 }
 
-function renderTable(rows: readonly (readonly string[])[]): string[] {
-  const widths = rows[0].map((_, column) => Math.max(...rows.map((row) => row[column].length)));
-  return rows.map((row) => row.map((cell, column) => cell.padEnd(widths[column])).join(' ').replace(/ +$/, ''));
-}
+const UNIT_FILE_COLUMNS: ReadonlyArray<TableColumn<UnitFileEntry>> = [
+  { header: 'UNIT FILE', value: (entry) => entry.id },
+  { header: 'STATE', value: (entry) => entry.state },
+  { header: 'VENDOR PRESET', value: (entry) => vendorPresetOf(entry.state) ?? '-' },
+];
 
 export function listUnitFiles(entries: readonly UnitFileEntry[], request: UnitFileListRequest): { output: string; exitCode: number } {
   const listed = entries.filter((entry) => shown(entry, request)).sort(compareUnitFiles);
-  const rows = listed.map((entry) => [entry.id, entry.state, vendorPresetOf(entry.state) ?? '-']);
-  const body = request.legend ? [['UNIT FILE', 'STATE', 'VENDOR PRESET'], ...rows] : rows;
-  const lines = body.length > 0 ? renderTable(body) : [];
+  const lines = renderTable(listed, UNIT_FILE_COLUMNS, { gap: 1, rule: false, header: request.legend });
   if (request.legend) lines.push('', `${listed.length} unit files listed.`);
   return { output: lines.join('\n'), exitCode: listed.length === 0 ? 1 : 0 };
 }

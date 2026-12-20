@@ -143,9 +143,7 @@ root@srv-tilleuls:~# systemctl list-units --type=service --state=running
 LOAD   = Reflects whether the unit definition was properly loaded.
 ACTIVE = The high-level unit activation state, i.e. generalization of SUB.
 SUB    = The low-level unit activation state, values depend on unit type.
-
-12 loaded units listed. Pass --all to see loaded but inactive units, too.
-To show all installed unit files use 'systemctl list-unit-files'.
+12 loaded units listed.
 ```
 
 On retrouve nos trois services réseau (`nginx`, `ssh` et `vsftpd`), plus quelques services système indispensables : `cron` (qui lance des tâches à heure fixe), `rsyslog` et `systemd-journald` (qui tiennent les journaux), `chrony` (qui garde l'horloge à l'heure), etc. Rien d'anormal, à part notre FTP. Nous apprendrons à distinguer l'utile de l'inutile au chapitre 20.
@@ -223,7 +221,7 @@ Passons sur `PC-PIRATE`. Au chapitre 1, `nmap` nous avait montré les portes ouv
 
 ```console
 root@pc-pirate:~# nmap -sV 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-20 07:33 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-20 09:45 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000024s latency).
 Not shown: 997 closed tcp ports (reset)

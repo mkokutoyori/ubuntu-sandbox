@@ -41,11 +41,11 @@ import { dropBackupSet } from '../core/dropBackupSet';
 import { archivedLogStamp, formatElapsed, formatFailureTime, formatOracleDate, generatePieceName, oracleStamp, rmanCurrentScn, rmanNowMs, rmanWall, rmanWallDay, simulateBackupElapsedMs } from '../core/pureUtils';
 import { omfDatafileCopyPath, type OmfBackupKind } from '@/database/oracle/storage/OracleManagedFiles';
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError } from '@/database/oracle/OracleConfig';
-import { NO_ARCHIVED_LOG, NO_BACKUP_SET, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY } from '../core/datafileCopyListing';
+import { NO_ARCHIVED_LOG, NO_BACKUP, NO_BACKUP_SET, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY } from '../core/datafileCopyListing';
 import { groupDatafilesPerSet } from '../core/datafileSetGrouping';
 import { availableCopiesOf, pieceNumberOf, pieceReadLines, readableCopyOf } from '../core/backupSetCopies';
 import { snapshotControlfilePath } from '../core/snapshotControlfile';
-import { resolveFormatSpec } from '../core/formatSpec';
+import { resolveFormatSpec, type ImageCopyKind } from '../core/formatSpec';
 import { renderBackupPieceImage, parseBackupPieceImage } from '../core/BackupPieceImage';
 import { archivedLogLines, backupSetLines, backupSummaryLines, restorePreviewLines } from '../core/backupSetReport';
 import { renderControlFileImage, controlFileBody, type ControlFileImage } from '@/database/oracle/storage/ControlFileImage';
@@ -362,7 +362,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       const refus = this._refuseCorruptDatafiles(job, datafiles);
       if (refus !== null) return refus;
     }
-    const basePath = this._resolvePath(params.format, tag, omfKind, 1, fichierUnique, 1, params.destination);
+    const basePath = this._resolvePath(params.format, tag, omfKind, 1, isControlfile && params.asCopy === 'true' && !isAutobackup ? { imageCopy: 'controlfile' } : fichierUnique, 1, params.destination);
 
     const cumulative = params.cumulative === 'true';
     const rawSize = isControlfile
@@ -478,7 +478,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       this._ctx.checkpointDatafiles?.();
       const imagesCopiees = this._readDatafileImages(datafiles);
       for (const df of datafiles) {
-        const copyPath = this._resolvePath(params.format, tag, 'datafile-copy', 1, { fileNumber: df.fileNo, tablespace: df.tablespace }, 1, params.destination);
+        const copyPath = this._resolvePath(params.format, tag, 'datafile-copy', 1, { fileNumber: df.fileNo, tablespace: df.tablespace, imageCopy: 'datafile' }, 1, params.destination);
         this._bus.emit({
           type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'copy_datafile', pct: 30,
           message: `channel ${channelId}: starting datafile copy\ninput datafile file number=${String(df.fileNo).padStart(5, '0')} name=${df.path}`,
@@ -911,7 +911,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       }
       if (ranges.length > 0) say(ranges.join('\n'));
       if (pending.length > 0) {
-        const done = this._doBackup(sub(JobBuilder.backupArchivelog({ fromScn: undefined, notBackedUpNTimes: 1, range: { fromSequence: Math.min(...pending.map(log => log.sequence)), untilSequence: Math.max(...pending.map(log => log.sequence)) } })), channelId, 'archivelog');
+        const done = this._doBackup(sub(JobBuilder.backupArchivelog({ notBackedUpNTimes: 1, range: { fromSequence: Math.min(...pending.map(log => log.sequence)), untilSequence: Math.max(...pending.map(log => log.sequence)) } })), channelId, 'archivelog');
         if (!done.ok) return done;
       }
     }
@@ -1068,7 +1068,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const number = (key: string): number | undefined => (params[key] === undefined ? undefined : Number(params[key]));
     const selected = selectArchivedLogs(this._archivedLogs(), {
       fromSequence: number('fromSequence'), untilSequence: number('untilSequence'),
-      sequence: number('sequence'), thread: number('thread'), fromScn: number('fromScn'),
+      sequence: number('sequence'), thread: number('thread'), fromScn: number('fromScn'), untilScn: number('untilScn'),
     }, undefined, currentIncarnationScn(this._ctx));
     const times = number('notBackedUpNTimes');
     if (times === undefined) return selected;
@@ -1247,7 +1247,7 @@ export class RmanJobEngine implements IRmanJobEngine {
   /** Resolve a piece file path from an optional FORMAT template + tag. */
   private _resolvePath(
     format: string | undefined, tag: RmanTag, kind: OmfBackupKind, pieceNumber = 1,
-    seul?: { fileNumber?: number; tablespace?: string }, copyNumber = 1, destination?: string,
+    seul?: { fileNumber?: number; tablespace?: string; imageCopy?: ImageCopyKind }, copyNumber = 1, destination?: string,
   ): string {
     if (!format) {
       const dest = destination ?? this._ctx.getSpfileParam('db_recovery_file_dest') ?? ORACLE_CONFIG.FRA;
@@ -1269,6 +1269,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       at:           rmanWall(this._ctx),
       fileNumber:   seul?.fileNumber,
       tablespace:   seul?.tablespace,
+      imageCopy:    seul?.imageCopy,
     });
   }
 
@@ -2473,7 +2474,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const expired = this._catalog.listExpired();
     if (expired.ok === false) return expired;
     const keys = [...new Set(expired.value.map(p => p.bsKey))];
-    return this._deleteBackupSets(job, keys, 'specification does not match any backup in the repository', true);
+    return this._deleteBackupSets(job, keys, NO_BACKUP, true);
   }
 
   private _doDeleteObsolete(job: RmanJob): Result<void, RmanError> {

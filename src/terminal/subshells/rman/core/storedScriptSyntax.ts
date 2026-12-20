@@ -65,7 +65,7 @@ const REPORT_NEED_BACKUP_AFTER_SCOPE = 'device, of, tag, using, with, comma, ;';
 const VERBS_BEYOND_THE_LISTED_ONES = 'replace, report, reset, restore, resync, revoke, rollback, run, select, send, set, setlimit, show, shutdown, spool, sql, startup, switch, transport, truncate, unregister, update, upgrade, validate, with, summary, verbose, by, file, of';
 
 const KNOWN_KEYWORDS: ReadonlySet<string> = new Set(
-  [VERBS_BEYOND_THE_LISTED_ONES, REPORT_NEED_BACKUP_KEYWORDS, REPORT_NEED_BACKUP_AFTER_SCOPE, 'need, backup, window, using, with, type, disk, sbt, append, cancel, available, skip, blockrecover', RMAN_TOP_LEVEL_KEYWORDS, RMAN_LIST_KEYWORDS, ...Object.values(RMAN_VERB_KEYWORDS)]
+  [VERBS_BEYOND_THE_LISTED_ONES, REPORT_NEED_BACKUP_KEYWORDS, REPORT_NEED_BACKUP_AFTER_SCOPE, 'need, backup, window, using, with, type, disk, sbt, append, cancel, available, skip, blockrecover, thread', RMAN_TOP_LEVEL_KEYWORDS, RMAN_LIST_KEYWORDS, ...Object.values(RMAN_VERB_KEYWORDS)]
     .flatMap(list => list.split(',').map(word => word.trim().toLowerCase()))
     .filter(word => word !== ''));
 
@@ -110,8 +110,9 @@ export function spoolLogWordError(statement: string): RmanError | null {
 export function listArchivelogRangeKeywords(range: string): string {
   if (/^ALL\b/i.test(range) || /\bBACKED\s+UP\b/i.test(range)) return LIST_BACKUP_FILTER_KEYWORDS;
   const threaded = /\bTHREAD\b/i.test(range);
-  const openFrom = /^FROM\s+SEQUENCE\b/i.test(range) && !/\bUNTIL\b/i.test(range) && !threaded;
-  const words = ['all', 'backed', 'completed', 'device', 'for', 'guid', ...(openFrom ? ['high'] : []), 'incarnation', 'like', 'recoverable', 'tag', ...(threaded ? [] : ['thread']), ...(openFrom ? ['until'] : []), ';'];
+  const byScn = /\bSCN\b/i.test(range);
+  const openFrom = /^FROM\s+(?:SEQUENCE|SCN)\b/i.test(range) && !/\bUNTIL\b/i.test(range) && !threaded;
+  const words = ['all', 'backed', 'completed', 'device', 'for', 'guid', ...(openFrom && !byScn ? ['high'] : []), 'incarnation', 'like', 'recoverable', 'tag', ...(threaded || byScn ? [] : ['thread']), ...(openFrom ? ['until'] : []), ';'];
   return words.join(', ');
 }
 
@@ -128,6 +129,7 @@ export function listArchivelogTailError(statement: string, rangePattern: string)
   const word = head[2].toLowerCase();
   if (LIST_ARCHIVELOG_CONTINUATIONS.has(word)) return null;
   const list = listArchivelogRangeKeywords(head[1]);
+  if (list.split(', ').some(entry => entry.split(' ')[0] === word)) return null;
   const known = KNOWN_KEYWORDS.has(word);
   return identifierError(known ? word : 'identifier', list, head[0].length - word.length + 1, known ? undefined : head[2]);
 }
@@ -338,6 +340,11 @@ export function showTrailingError(statement: string): RmanError | null {
   return known ? identifierError(word.toLowerCase(), 'for, ;', column) : null;
 }
 
+function tokenError(token: string, list: string, column: number): RmanError {
+  const literal = LITERAL_TOKEN_KINDS.find(([pattern]) => pattern.test(token))?.[1];
+  return literal === undefined ? wordError(token, list, column) : identifierError(literal, list, column);
+}
+
 function wordError(word: string, list: string, column: number): RmanError {
   const known = KNOWN_KEYWORDS.has(word.toLowerCase());
   return identifierError(known ? word.toLowerCase() : 'identifier', list, column, known ? undefined : word);
@@ -464,6 +471,8 @@ export function untilClauseError(statement: string): RmanError | null {
     [/^(?:RECOVER|RESTORE)\s+DATABASE\s+UNTIL\s+SEQUENCE\s+\d+\s+THREAD$/i, () => identifierError(';', 'integer, ', end)],
     [/^(?:RECOVER|RESTORE)\s+DATABASE\s+UNTIL\s+(?:SCN|SEQUENCE)\s+(?!\d)(\S+)$/i, match => wordError(match[1], 'integer, ', end - match[1].length)],
     [/^(?:RECOVER|RESTORE)\s+DATABASE\s+UNTIL\s+TIME\s+(?!['"])(\S+)$/i, match => wordError(match[1], quotedTimes, end - match[1].length)],
+    [/^\w+\b.*?\bARCHIVELOG\s+FROM\s+SCN\s+\d+\s+UNTIL\s+(?!SCN\b)('[^']*'|"[^"]*"|[^\s;]+)/i, match => tokenError(match[1], 'scn', match[0].length - match[1].length + 1)],
+    [/^\w+\b.*?\bARCHIVELOG\s+SCN\s+BETWEEN\s+\d+$/i, () => identifierError(';', 'and', end)],
   ];
   for (const [pattern, build] of rules) {
     const match = pattern.exec(text);
@@ -551,9 +560,13 @@ const KEYWORDS_ABSENT_FROM_THE_MEASURED_LISTS: ReadonlySet<string> = new Set(['s
 
 function strayWordAfterValue(statement: string, kind: 'identifier' | 'quoted' | 'integer' = 'identifier'): RmanError | null {
   const stray = keywordExpectationAfterValue(statement, kind);
-  return stray === undefined || KNOWN_KEYWORDS.has(stray.word.toLowerCase()) || KEYWORDS_ABSENT_FROM_THE_MEASURED_LISTS.has(stray.word.toLowerCase())
-    ? null
-    : identifierError('identifier', stray.list, statement.trimEnd().length - stray.word.length + 1, stray.word);
+  if (stray === undefined || KEYWORDS_ABSENT_FROM_THE_MEASURED_LISTS.has(stray.word.toLowerCase())) return null;
+  const word = stray.word.toLowerCase();
+  const column = statement.trimEnd().length - stray.word.length + 1;
+  if (!KNOWN_KEYWORDS.has(word)) return identifierError('identifier', stray.list, column, stray.word);
+  if (kind !== 'integer') return null;
+  const offered = stray.list.split(',').map(item => item.trim().split(/\s+/)[0].toLowerCase());
+  return offered.includes(word) ? null : identifierError(word, stray.list, column);
 }
 
 export function trailingStrayWordError(statement: string): RmanError | null {

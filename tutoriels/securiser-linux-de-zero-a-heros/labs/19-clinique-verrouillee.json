@@ -1,10 +1,10 @@
 {
   "version": 1,
   "projectName": "Securiser un serveur Linux de zero a heros - Clinique des Tilleuls",
-  "exportedAt": "2026-12-20T07:28:19.446Z",
+  "exportedAt": "2026-12-20T08:27:32.893Z",
   "devices": [
     {
-      "id": "1797751689279-1",
+      "id": "1797755242947-1",
       "type": "router-cisco",
       "name": "R-TILLEULS",
       "x": 420,
@@ -30,11 +30,11 @@
           "subnetMask": "255.255.255.0"
         }
       ],
-      "runningConfigText": "Building configuration...\n\nCurrent configuration : 1876 bytes\n!\n! Last configuration change at 09:28:40 UTC Sun Dec 20 2026 by console\n! NVRAM config last updated at 09:28:40 UTC Sun Dec 20 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-TILLEULS\n!\nenable secret 5 $1$64388328$ekDs9gPZ/R3RTgBTT/Cx9.\n!\nip domain-name tilleuls.lan\n!\nusername admin privilege 15 secret 5 $1$dccc3045$349dcK2qZ7nq8NDMuusIX1\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n description Postes de la clinique\n ip address 192.168.10.1 255.255.255.0\n!\ninterface GigabitEthernet0/1\n description Serveurs\n ip address 192.168.20.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n description Internet\n ip address 203.0.113.1 255.255.255.0\n ip access-group DEPUIS-INTERNET in\n!\nip access-list extended DEPUIS-INTERNET\n remark Trafic qui arrive d Internet\n deny ip 192.168.0.0 0.0.255.255 any\n permit tcp any host 192.168.20.10 eq 80\n permit icmp any host 192.168.20.10 echo\n permit tcp any 192.168.0.0 0.0.255.255 established\n permit icmp any 192.168.0.0 0.0.255.255 echo-reply\n deny ip any any log\n!\nip access-list standard ADMINISTRATION\n permit 192.168.10.0 0.0.0.255\n!\nip dns server\nip host srv-tilleuls.tilleuls.lan 192.168.20.10\nip host srv-sauvegarde.tilleuls.lan 192.168.20.20\nip host pc-admin.tilleuls.lan 192.168.10.10\nip host pc-accueil.tilleuls.lan 192.168.10.20\nip ssh version 2\nip ssh server algorithm mac hmac-sha2-256 hmac-sha2-512\nip ssh server algorithm encryption aes256-ctr aes128-ctr\nip ssh server algorithm kex ecdh-sha2-nistp256\nip ssh server algorithm hostkey rsa-sha2-512 rsa-sha2-256\n!\nline vty 0 4\n access-class ADMINISTRATION in\n login local\n transport input ssh\n!\nend",
-      "startupConfigText": "Building configuration...\n\nCurrent configuration : 1805 bytes\n!\n! Last configuration change at 09:28:40 UTC Sun Dec 20 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-TILLEULS\n!\nenable secret 5 $1$64388328$ekDs9gPZ/R3RTgBTT/Cx9.\n!\nip domain-name tilleuls.lan\n!\nusername admin privilege 15 secret 5 $1$dccc3045$349dcK2qZ7nq8NDMuusIX1\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n description Postes de la clinique\n ip address 192.168.10.1 255.255.255.0\n!\ninterface GigabitEthernet0/1\n description Serveurs\n ip address 192.168.20.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n description Internet\n ip address 203.0.113.1 255.255.255.0\n ip access-group DEPUIS-INTERNET in\n!\nip access-list extended DEPUIS-INTERNET\n remark Trafic qui arrive d Internet\n deny ip 192.168.0.0 0.0.255.255 any\n permit tcp any host 192.168.20.10 eq 80\n permit icmp any host 192.168.20.10 echo\n permit tcp any 192.168.0.0 0.0.255.255 established\n permit icmp any 192.168.0.0 0.0.255.255 echo-reply\n deny ip any any log\n!\nip access-list standard ADMINISTRATION\n permit 192.168.10.0 0.0.0.255\n!\nip dns server\nip host srv-tilleuls.tilleuls.lan 192.168.20.10\nip host srv-sauvegarde.tilleuls.lan 192.168.20.20\nip host pc-admin.tilleuls.lan 192.168.10.10\nip host pc-accueil.tilleuls.lan 192.168.10.20\nip ssh version 2\nip ssh server algorithm mac hmac-sha2-256 hmac-sha2-512\nip ssh server algorithm encryption aes256-ctr aes128-ctr\nip ssh server algorithm kex ecdh-sha2-nistp256\nip ssh server algorithm hostkey rsa-sha2-512 rsa-sha2-256\n!\nline vty 0 4\n access-class ADMINISTRATION in\n login local\n transport input ssh\n!\nend"
+      "runningConfigText": "Building configuration...\n\nCurrent configuration : 1876 bytes\n!\n! Last configuration change at 10:27:52 UTC Sun Dec 20 2026 by console\n! NVRAM config last updated at 10:27:52 UTC Sun Dec 20 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-TILLEULS\n!\nenable secret 5 $1$64388328$ekDs9gPZ/R3RTgBTT/Cx9.\n!\nip domain-name tilleuls.lan\n!\nusername admin privilege 15 secret 5 $1$dccc3045$349dcK2qZ7nq8NDMuusIX1\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n description Postes de la clinique\n ip address 192.168.10.1 255.255.255.0\n!\ninterface GigabitEthernet0/1\n description Serveurs\n ip address 192.168.20.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n description Internet\n ip address 203.0.113.1 255.255.255.0\n ip access-group DEPUIS-INTERNET in\n!\nip access-list extended DEPUIS-INTERNET\n remark Trafic qui arrive d Internet\n deny ip 192.168.0.0 0.0.255.255 any\n permit tcp any host 192.168.20.10 eq 80\n permit icmp any host 192.168.20.10 echo\n permit tcp any 192.168.0.0 0.0.255.255 established\n permit icmp any 192.168.0.0 0.0.255.255 echo-reply\n deny ip any any log\n!\nip access-list standard ADMINISTRATION\n permit 192.168.10.0 0.0.0.255\n!\nip dns server\nip host srv-tilleuls.tilleuls.lan 192.168.20.10\nip host srv-sauvegarde.tilleuls.lan 192.168.20.20\nip host pc-admin.tilleuls.lan 192.168.10.10\nip host pc-accueil.tilleuls.lan 192.168.10.20\nip ssh version 2\nip ssh server algorithm mac hmac-sha2-256 hmac-sha2-512\nip ssh server algorithm encryption aes256-ctr aes128-ctr\nip ssh server algorithm kex ecdh-sha2-nistp256\nip ssh server algorithm hostkey rsa-sha2-512 rsa-sha2-256\n!\nline vty 0 4\n access-class ADMINISTRATION in\n login local\n transport input ssh\n!\nend",
+      "startupConfigText": "Building configuration...\n\nCurrent configuration : 1805 bytes\n!\n! Last configuration change at 10:27:52 UTC Sun Dec 20 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-TILLEULS\n!\nenable secret 5 $1$64388328$ekDs9gPZ/R3RTgBTT/Cx9.\n!\nip domain-name tilleuls.lan\n!\nusername admin privilege 15 secret 5 $1$dccc3045$349dcK2qZ7nq8NDMuusIX1\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n description Postes de la clinique\n ip address 192.168.10.1 255.255.255.0\n!\ninterface GigabitEthernet0/1\n description Serveurs\n ip address 192.168.20.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n description Internet\n ip address 203.0.113.1 255.255.255.0\n ip access-group DEPUIS-INTERNET in\n!\nip access-list extended DEPUIS-INTERNET\n remark Trafic qui arrive d Internet\n deny ip 192.168.0.0 0.0.255.255 any\n permit tcp any host 192.168.20.10 eq 80\n permit icmp any host 192.168.20.10 echo\n permit tcp any 192.168.0.0 0.0.255.255 established\n permit icmp any 192.168.0.0 0.0.255.255 echo-reply\n deny ip any any log\n!\nip access-list standard ADMINISTRATION\n permit 192.168.10.0 0.0.0.255\n!\nip dns server\nip host srv-tilleuls.tilleuls.lan 192.168.20.10\nip host srv-sauvegarde.tilleuls.lan 192.168.20.20\nip host pc-admin.tilleuls.lan 192.168.10.10\nip host pc-accueil.tilleuls.lan 192.168.10.20\nip ssh version 2\nip ssh server algorithm mac hmac-sha2-256 hmac-sha2-512\nip ssh server algorithm encryption aes256-ctr aes128-ctr\nip ssh server algorithm kex ecdh-sha2-nistp256\nip ssh server algorithm hostkey rsa-sha2-512 rsa-sha2-256\n!\nline vty 0 4\n access-class ADMINISTRATION in\n login local\n transport input ssh\n!\nend"
     },
     {
-      "id": "1797751689279-2",
+      "id": "1797755242947-2",
       "type": "switch-cisco",
       "name": "SW-POSTES",
       "x": 220,
@@ -174,7 +174,7 @@
       "startupConfigText": "Building configuration...\n\nCurrent configuration : 1004 bytes\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname SW-POSTES\n!\ninterface FastEthernet0/1\n!\ninterface FastEthernet0/2\n!\ninterface FastEthernet0/3\n!\ninterface FastEthernet0/4\n!\ninterface FastEthernet0/5\n!\ninterface FastEthernet0/6\n!\ninterface FastEthernet0/7\n!\ninterface FastEthernet0/8\n!\ninterface FastEthernet0/9\n!\ninterface FastEthernet0/10\n!\ninterface FastEthernet0/11\n!\ninterface FastEthernet0/12\n!\ninterface FastEthernet0/13\n!\ninterface FastEthernet0/14\n!\ninterface FastEthernet0/15\n!\ninterface FastEthernet0/16\n!\ninterface FastEthernet0/17\n!\ninterface FastEthernet0/18\n!\ninterface FastEthernet0/19\n!\ninterface FastEthernet0/20\n!\ninterface FastEthernet0/21\n!\ninterface FastEthernet0/22\n!\ninterface FastEthernet0/23\n!\ninterface FastEthernet0/24\n!\ninterface GigabitEthernet0/1\n!\ninterface GigabitEthernet0/2\n!\ninterface Vlan1\n ip address 192.168.10.2 255.255.255.0\n!\nip default-gateway 192.168.10.1\nspanning-tree mode pvst\nport-channel load-balance src-dst-ip\n!\nend"
     },
     {
-      "id": "1797751689279-3",
+      "id": "1797755242947-3",
       "type": "switch-cisco",
       "name": "SW-SERVEURS",
       "x": 620,
@@ -314,7 +314,7 @@
       "startupConfigText": "Building configuration...\n\nCurrent configuration : 1006 bytes\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname SW-SERVEURS\n!\ninterface FastEthernet0/1\n!\ninterface FastEthernet0/2\n!\ninterface FastEthernet0/3\n!\ninterface FastEthernet0/4\n!\ninterface FastEthernet0/5\n!\ninterface FastEthernet0/6\n!\ninterface FastEthernet0/7\n!\ninterface FastEthernet0/8\n!\ninterface FastEthernet0/9\n!\ninterface FastEthernet0/10\n!\ninterface FastEthernet0/11\n!\ninterface FastEthernet0/12\n!\ninterface FastEthernet0/13\n!\ninterface FastEthernet0/14\n!\ninterface FastEthernet0/15\n!\ninterface FastEthernet0/16\n!\ninterface FastEthernet0/17\n!\ninterface FastEthernet0/18\n!\ninterface FastEthernet0/19\n!\ninterface FastEthernet0/20\n!\ninterface FastEthernet0/21\n!\ninterface FastEthernet0/22\n!\ninterface FastEthernet0/23\n!\ninterface FastEthernet0/24\n!\ninterface GigabitEthernet0/1\n!\ninterface GigabitEthernet0/2\n!\ninterface Vlan1\n ip address 192.168.20.2 255.255.255.0\n!\nip default-gateway 192.168.20.1\nspanning-tree mode pvst\nport-channel load-balance src-dst-ip\n!\nend"
     },
     {
-      "id": "1797751689279-4",
+      "id": "1797755242947-4",
       "type": "linux-pc",
       "name": "PC-ADMIN",
       "x": 120,
@@ -492,14 +492,14 @@
         },
         {
           "path": "/home/user/.ssh/id_ed25519",
-          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAACmFlczI1Ni1jdHIAAAAGYmNyeXB0AAAAGAAAABAkWG3adM\nPAPWW9oNPFB2rbAAAAEAAAAAEAAAAzAAAAC3NzaC1lZDI1NTE5AAAAIEgwQgPGunYWUj2C\nJBOXKaRaq/Zte9BnUqb1NS4GrJsuAAAAoK/zjoqzmw4T0WSzVKParo1j9/0VUnxhHxsjj4\nM4wiCJ4pXlRKF2HdeyOpgvSL3nBN/vFNhOINqgfv+E06YqL8qel2Q8twgBbSEUYSPd6xiG\nQ4XP7N93WITSmKZZC9FsdN7P65CjsNlKNE63YczgPxkFZudj3xYZg+pOYxGOfapYKe/d0T\nqlHEIhDVsyEW5HrEIk1uPx8lILQk1KRVfxBLA=\n-----END OPENSSH PRIVATE KEY-----\n",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAACmFlczI1Ni1jdHIAAAAGYmNyeXB0AAAAGAAAABCe4CA9Wf\nmKOfbsWpvtzGPyAAAAEAAAAAEAAAAzAAAAC3NzaC1lZDI1NTE5AAAAIElswM69lXf1LbPR\nXQjOEo/0QnzMKqoM8siG1qCN6fUMAAAAoH/l4gxmke7jeGLUrO3bnHeFR4kSLMCe/lJZn/\nq9fKsakQHn79lm9Ail3F/e3wc0Lymvs7XUfMnzfZ+QfYzjc0wlcZlBXUTlWFS6TA5EXaZJ\nbKkLHo2G2QODHwjUCtl7tFE7A0T7MlrLqF3eVzxfQlwAYWv8wLaO4/qXY1Fi3DXn1P2C8m\noqq4U0bhJ7KGw7NxYEU5K65kjtiU2MBGCW6tc=\n-----END OPENSSH PRIVATE KEY-----\n",
           "uid": 1000,
           "gid": 1000,
           "mode": 384
         },
         {
           "path": "/home/user/.ssh/id_ed25519.pub",
-          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEgwQgPGunYWUj2CJBOXKaRaq/Zte9BnUqb1NS4GrJsu camille@pc-admin\n",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIElswM69lXf1LbPRXQjOEo/0QnzMKqoM8siG1qCN6fUM camille@pc-admin\n",
           "uid": 1000,
           "gid": 1000,
           "mode": 420
@@ -547,7 +547,7 @@
           "mode": 493
         },
         {
-          "path": "/tmp/ssh-hT2YwKZPBd",
+          "path": "/tmp/ssh-mX32nJT9lx",
           "uid": 1000,
           "gid": 1000,
           "mode": 448
@@ -578,7 +578,7 @@
       ]
     },
     {
-      "id": "1797751689279-5",
+      "id": "1797755242947-5",
       "type": "windows-pc",
       "name": "PC-ACCUEIL",
       "x": 320,
@@ -624,11 +624,11 @@
         },
         {
           "path": "C:\\Users\\User\\.ssh\\id_ed25519",
-          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAACmFlczI1Ni1jdHIAAAAGYmNyeXB0AAAAGAAAABDtF3kVpM\nF2P6CSzF52OkGtAAAAEAAAAAEAAAAzAAAAC3NzaC1lZDI1NTE5AAAAINsF5Oa4PipjXw9Q\nYawpDPUZG4bZltCJZTbmZXFyPFKjAAAAoGIV32PmFtMpISjCI2XqzgsQIdvc+S4isXMTU3\n/Wk88KUNFcvRrQL58xFtnfUI5olQQPfKRSeYZ9EJYUgsHN6OEf7znTrKSHmCLkjDCUsVhL\nAPC+3rFfN8xZH7+5LX/xK2itc9uEkpvw0j3H22L4aD7OybIkBcjvPGEk/Mtmu+25FboVQ1\nfu5ZJSzZmtTWLdnkAXtkgkspK04Eid4oGUC9w=\n-----END OPENSSH PRIVATE KEY-----\n"
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAACmFlczI1Ni1jdHIAAAAGYmNyeXB0AAAAGAAAABBciGlj6r\nUnMLmvukTAHtLiAAAAEAAAAAEAAAAzAAAAC3NzaC1lZDI1NTE5AAAAINOLyTTKDCLSgJqO\n4/lswLcB53HXztviMwByx7j1JVNFAAAAoOdp4M8tnlNv2iU150bzyt1Wt7YpQLqlv59HHK\nyvBGj6hCipyCSoZIgpa2JMH1IwPyKNjYJk+U5wbFo+Pj3KZ85oWaRwdECeaV+ELENxRbnX\ndKGheAXEcCFU8ph6TWltPvmGB+E2Lsv6UHVWUz1kRSt3A+nlqFqLDXrLgsJ19Q3sdi6kCb\nwOppL6vre7eH26jdawAin8qpBrHPBQ6H9ndGI=\n-----END OPENSSH PRIVATE KEY-----\n"
         },
         {
           "path": "C:\\Users\\User\\.ssh\\id_ed25519.pub",
-          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINsF5Oa4PipjXw9QYawpDPUZG4bZltCJZTbmZXFyPFKj julien@pc-accueil\n"
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINOLyTTKDCLSgJqO4/lswLcB53HXztviMwByx7j1JVNF julien@pc-accueil\n"
         },
         {
           "path": "C:\\Users\\User\\.ssh\\known_hosts",
@@ -666,7 +666,7 @@
       ]
     },
     {
-      "id": "1797751689279-6",
+      "id": "1797755242947-6",
       "type": "linux-server",
       "name": "SRV-TILLEULS",
       "x": 540,
@@ -858,7 +858,7 @@
         },
         {
           "path": "/etc/shadow",
-          "content": "root:!$6$yOXSnEiqTNfbog5M$d.NHxq4fL3niGkIZvDr1OCjOSvKUyhW0AgJOcNewz8ZW9NJcJ.U8ANM3lC1QeNI8HX5OyYNhiLsAOMvCjGPXt/:20807:0:99999:7:::\ndaemon:*:20807:0:99999:7:::\nbin:*:20807:0:99999:7:::\nsys:*:20807:0:99999:7:::\nsync:*:20807:0:99999:7:::\ngames:*:20807:0:99999:7:::\nman:*:20807:0:99999:7:::\nlp:*:20807:0:99999:7:::\nmail:*:20807:0:99999:7:::\nnews:*:20807:0:99999:7:::\nuucp:*:20807:0:99999:7:::\nproxy:*:20807:0:99999:7:::\nwww-data:*:20807:0:99999:7:::\nbackup:*:20807:0:99999:7:::\nlist:*:20807:0:99999:7:::\nirc:*:20807:0:99999:7:::\ngnats:*:20807:0:99999:7:::\nnobody:*:20807:0:99999:7:::\nsyslog:*:20807:0:99999:7:::\nftp:*:20807:0:99999:7:::\ncamille:$6$LGYl94vkCZK3pVK/$pOPvLdC9p4qFNVBbsQ7ckQsyXkqDhfdX7SnXo5XE3YpSblMW6pyNmp28m9Cm7/R4.bQA2GB5NlfIwy3gU4uDP0:20807:0:99999:7:::\njulien:$6$pup7tD9KtjlvoPeT$LKlvuVZjZ0nNth6wiQpsyp9f7J2amycTtvtHDA9bLFs7HLfoEX/zRiz9BWtfJXGdTL7CXz9btxVRND7oJuXQy0:20807:0:99999:7:::\nlea:$6$AvBON.jE68Qr.5Y0$Iv6MyZG4jWuQ0RTNDY0ao/yDmX7aIqmFn/3IFs4WzUWa.1253OZSy4.t8xYNheL3dMdwQx/axUiThHzC7Zv5J.:0:0:99999:7:::\n",
+          "content": "root:!$6$Uvg2HYGR9JZcp6Z1$9lH1pa2f7EdyELvO6Por8Id7kfMl.J3j1WtTvg65UEuv4iFYHCdwwZw2OLPOn/4wUKc62Pl43YJDHYBigNaOn0:20807:0:99999:7:::\ndaemon:*:20807:0:99999:7:::\nbin:*:20807:0:99999:7:::\nsys:*:20807:0:99999:7:::\nsync:*:20807:0:99999:7:::\ngames:*:20807:0:99999:7:::\nman:*:20807:0:99999:7:::\nlp:*:20807:0:99999:7:::\nmail:*:20807:0:99999:7:::\nnews:*:20807:0:99999:7:::\nuucp:*:20807:0:99999:7:::\nproxy:*:20807:0:99999:7:::\nwww-data:*:20807:0:99999:7:::\nbackup:*:20807:0:99999:7:::\nlist:*:20807:0:99999:7:::\nirc:*:20807:0:99999:7:::\ngnats:*:20807:0:99999:7:::\nnobody:*:20807:0:99999:7:::\nsyslog:*:20807:0:99999:7:::\nftp:*:20807:0:99999:7:::\ncamille:$6$54zNJnpXNRXQjzrm$KS1YqUZWMI7ZQq8KCkAuaBBJ15lmOm4E8GwLfKw6v7r0s..k5ZDlSw0Z17XtoSaJYEGsYF0aKxQTeuBqxYQjo/:20807:0:99999:7:::\njulien:$6$mb4RC8ay8KDdPwT2$jGZaijL5.oxjynIOI.k.i36481oTJXaZHsQYYMoWoFB3xuXJksC3A3bxcbC0BAjSzLuktnQhHCw78HB5e92bB/:20807:0:99999:7:::\nlea:$6$5c8KEUMvEIde489z$MxxmuOKlqUS8CBBf4eUrXtQ.UzlmkjRIHEhwKiJxOYB6PCiILCXpMw1i.xXFmOXHHx0Fd0akMVZwFkeKDW93Y/:0:0:99999:7:::\n",
           "uid": 0,
           "gid": 42,
           "mode": 416
@@ -907,7 +907,7 @@
         },
         {
           "path": "/etc/shadow-",
-          "content": "root:$6$yOXSnEiqTNfbog5M$d.NHxq4fL3niGkIZvDr1OCjOSvKUyhW0AgJOcNewz8ZW9NJcJ.U8ANM3lC1QeNI8HX5OyYNhiLsAOMvCjGPXt/:20807:0:99999:7:::\ndaemon:*:20807:0:99999:7:::\nbin:*:20807:0:99999:7:::\nsys:*:20807:0:99999:7:::\nsync:*:20807:0:99999:7:::\ngames:*:20807:0:99999:7:::\nman:*:20807:0:99999:7:::\nlp:*:20807:0:99999:7:::\nmail:*:20807:0:99999:7:::\nnews:*:20807:0:99999:7:::\nuucp:*:20807:0:99999:7:::\nproxy:*:20807:0:99999:7:::\nwww-data:*:20807:0:99999:7:::\nbackup:*:20807:0:99999:7:::\nlist:*:20807:0:99999:7:::\nirc:*:20807:0:99999:7:::\ngnats:*:20807:0:99999:7:::\nnobody:*:20807:0:99999:7:::\nsyslog:*:20807:0:99999:7:::\nftp:*:20807:0:99999:7:::\ncamille:$6$LGYl94vkCZK3pVK/$pOPvLdC9p4qFNVBbsQ7ckQsyXkqDhfdX7SnXo5XE3YpSblMW6pyNmp28m9Cm7/R4.bQA2GB5NlfIwy3gU4uDP0:20807:0:99999:7:::\njulien:$6$pup7tD9KtjlvoPeT$LKlvuVZjZ0nNth6wiQpsyp9f7J2amycTtvtHDA9bLFs7HLfoEX/zRiz9BWtfJXGdTL7CXz9btxVRND7oJuXQy0:20807:0:99999:7:::\nlea:$6$AvBON.jE68Qr.5Y0$Iv6MyZG4jWuQ0RTNDY0ao/yDmX7aIqmFn/3IFs4WzUWa.1253OZSy4.t8xYNheL3dMdwQx/axUiThHzC7Zv5J.:0:0:99999:7:::\n",
+          "content": "root:$6$Uvg2HYGR9JZcp6Z1$9lH1pa2f7EdyELvO6Por8Id7kfMl.J3j1WtTvg65UEuv4iFYHCdwwZw2OLPOn/4wUKc62Pl43YJDHYBigNaOn0:20807:0:99999:7:::\ndaemon:*:20807:0:99999:7:::\nbin:*:20807:0:99999:7:::\nsys:*:20807:0:99999:7:::\nsync:*:20807:0:99999:7:::\ngames:*:20807:0:99999:7:::\nman:*:20807:0:99999:7:::\nlp:*:20807:0:99999:7:::\nmail:*:20807:0:99999:7:::\nnews:*:20807:0:99999:7:::\nuucp:*:20807:0:99999:7:::\nproxy:*:20807:0:99999:7:::\nwww-data:*:20807:0:99999:7:::\nbackup:*:20807:0:99999:7:::\nlist:*:20807:0:99999:7:::\nirc:*:20807:0:99999:7:::\ngnats:*:20807:0:99999:7:::\nnobody:*:20807:0:99999:7:::\nsyslog:*:20807:0:99999:7:::\nftp:*:20807:0:99999:7:::\ncamille:$6$54zNJnpXNRXQjzrm$KS1YqUZWMI7ZQq8KCkAuaBBJ15lmOm4E8GwLfKw6v7r0s..k5ZDlSw0Z17XtoSaJYEGsYF0aKxQTeuBqxYQjo/:20807:0:99999:7:::\njulien:$6$mb4RC8ay8KDdPwT2$jGZaijL5.oxjynIOI.k.i36481oTJXaZHsQYYMoWoFB3xuXJksC3A3bxcbC0BAjSzLuktnQhHCw78HB5e92bB/:20807:0:99999:7:::\nlea:$6$5c8KEUMvEIde489z$MxxmuOKlqUS8CBBf4eUrXtQ.UzlmkjRIHEhwKiJxOYB6PCiILCXpMw1i.xXFmOXHHx0Fd0akMVZwFkeKDW93Y/:0:0:99999:7:::\n",
           "uid": 0,
           "gid": 42,
           "mode": 416
@@ -956,7 +956,7 @@
         },
         {
           "path": "/etc/vsftpd.conf",
-          "content": "# Example config file /etc/vsftpd.conf\n#\n# The default compiled in settings are fairly paranoid. This sample file\n# loosens things up a bit, to make the ftp daemon more usable.\n# Please see vsftpd.conf.5 for all compiled in defaults.\n#\n# READ THIS: This example file is NOT an exhaustive list of vsftpd options.\n# Please read the vsftpd.conf.5 manual page to get a full idea of vsftpd's\n# capabilities.\n#\n# Allow anonymous FTP? (Beware - allowed by default if you comment this out).\nanonymous_enable=YES\n#\n# Uncomment this to allow local users to log in.\n#local_enable=YES\n#\n# Uncomment this to enable any form of FTP write command.\n#write_enable=YES\n#\n# Uncomment this to allow the anonymous FTP user to upload files. This only\n# has an effect if the above global write enable is activated. Also, you will\n# obviously need to create a directory writable by the FTP user.\n#anon_upload_enable=YES\n#\n# Uncomment this if you want the anonymous FTP user to be able to create\n# new directories.\n#anon_mkdir_write_enable=YES\n#\n# Activate directory messages - messages given to remote users when they\n# go into a certain directory.\ndirmessage_enable=YES\n#\n# Activate logging of uploads/downloads.\nxferlog_enable=YES\n#\n# Make sure PORT transfer connections originate from port 20 (ftp-data).\nconnect_from_port_20=YES\n#\n# When \"listen\" directive is enabled, vsftpd runs in standalone mode and\n# listens on IPv4 sockets. This directive cannot be used in conjunction\n# with the listen_ipv6 directive.\nlisten=YES\n#\n# Name of the PAM service vsftpd authenticates local users against.\npam_service_name=vsftpd\n",
+          "content": "# Example config file /etc/vsftpd.conf\n#\n# The default compiled in settings are fairly paranoid. This sample file\n# loosens things up a bit, to make the ftp daemon more usable.\n# Please see vsftpd.conf.5 for all compiled in defaults.\n#\n# READ THIS: This example file is NOT an exhaustive list of vsftpd options.\n# Please read the vsftpd.conf.5 manual page to get a full idea of vsftpd's\n# capabilities.\n#\n#\n# Run standalone?  vsftpd can run either from an inetd or as a standalone\n# daemon started from an initscript.\nlisten=NO\n#\n# This directive enables listening on IPv6 sockets. By default, listening\n# on the IPv6 \"any\" address (::) will accept connections from both IPv6\n# and IPv4 clients. It is not necessary to listen on *both* IPv4 and IPv6\n# sockets. If you want that (perhaps because you want to listen on specific\n# addresses) then you must run two copies of vsftpd with two configuration\n# files.\nlisten_ipv6=YES\n#\n# Allow anonymous FTP? (Disabled by default).\nanonymous_enable=NO\n#\n# Uncomment this to allow local users to log in.\nlocal_enable=YES\n#\n# Uncomment this to enable any form of FTP write command.\n#write_enable=YES\n#\n# Default umask for local users is 077. You may wish to change this to 022,\n# if your users expect that (022 is used by most other ftpd's)\n#local_umask=022\n#\n# Uncomment this to allow the anonymous FTP user to upload files. This only\n# has an effect if the above global write enable is activated. Also, you will\n# obviously need to create a directory writable by the FTP user.\n#anon_upload_enable=YES\n#\n# Uncomment this if you want the anonymous FTP user to be able to create\n# new directories.\n#anon_mkdir_write_enable=YES\n#\n# Activate directory messages - messages given to remote users when they\n# go into a certain directory.\ndirmessage_enable=YES\n#\n# If enabled, vsftpd will display directory listings with the time\n# in  your  local  time  zone.  The default is to display GMT. The\n# times returned by the MDTM FTP command are also affected by this\n# option.\nuse_localtime=YES\n#\n# Activate logging of uploads/downloads.\nxferlog_enable=YES\n#\n# Make sure PORT transfer connections originate from port 20 (ftp-data).\nconnect_from_port_20=YES\n#\n# If you want, you can arrange for uploaded anonymous files to be owned by\n# a different user. Note! Using \"root\" for uploaded files is not\n# recommended!\n#chown_uploads=YES\n#chown_username=whoever\n#\n# You may override where the log file goes if you like. The default is shown\n# below.\n#xferlog_file=/var/log/vsftpd.log\n#\n# If you want, you can have your log file in standard ftpd xferlog format.\n# Note that the default log file location is /var/log/xferlog in this case.\n#xferlog_std_format=YES\n#\n# You may change the default value for timing out an idle session.\n#idle_session_timeout=600\n#\n# You may change the default value for timing out a data connection.\n#data_connection_timeout=120\n#\n# It is recommended that you define on your system a unique user which the\n# ftp server can use as a totally isolated and unprivileged user.\n#nopriv_user=ftpsecure\n#\n# Enable this and the server will recognise asynchronous ABOR requests. Not\n# recommended for security (the code is non-trivial). Not enabling it,\n# however, may confuse older FTP clients.\n#async_abor_enable=YES\n#\n# By default the server will pretend to allow ASCII mode but in fact ignore\n# the request. Turn on the below options to have the server actually do ASCII\n# mangling on files when in ASCII mode.\n# Beware that on some FTP servers, ASCII support allows a denial of service\n# attack (DoS) via the command \"SIZE /big/file\" in ASCII mode. vsftpd\n# predicted this attack and has always been safe, reporting the size of the\n# raw file.\n# ASCII mangling is a horrible feature of the protocol.\n#ascii_upload_enable=YES\n#ascii_download_enable=YES\n#\n# You may fully customise the login banner string:\n#ftpd_banner=Welcome to blah FTP service.\n#\n# You may specify a file of disallowed anonymous e-mail addresses. Apparently\n# useful for combatting certain DoS attacks.\n#deny_email_enable=YES\n# (default follows)\n#banned_email_file=/etc/vsftpd.banned_emails\n#\n# You may restrict local users to their home directories.  See the FAQ for\n# the possible risks in this before using chroot_local_user or\n# chroot_list_enable below.\n#chroot_local_user=YES\n#\n# You may specify an explicit list of local users to chroot() to their home\n# directory. If chroot_local_user is YES, then this list becomes a list of\n# users to NOT chroot().\n# (Warning! chroot'ing can be very dangerous. If using chroot, make sure that\n# the user does not have write access to the top level directory within the\n# chroot)\n#chroot_local_user=YES\n#chroot_list_enable=YES\n# (default follows)\n#chroot_list_file=/etc/vsftpd.chroot_list\n#\n# You may activate the \"-R\" option to the builtin ls. This is disabled by\n# default to avoid remote users being able to cause excessive I/O on large\n# sites. However, some broken FTP clients such as \"ncftp\" and \"mirror\" assume\n# the presence of the \"-R\" option, so there is a strong case for enabling it.\n#ls_recurse_enable=YES\n#\n# Customization\n#\n# Some of vsftpd's settings don't fit the filesystem layout by\n# default.\n#\n# This option should be the name of a directory which is empty.  Also, the\n# directory should not be writable by the ftp user. This directory is used\n# as a secure chroot() jail at times vsftpd does not require filesystem\n# access.\nsecure_chroot_dir=/var/run/vsftpd/empty\n#\n# This string is the name of the PAM service vsftpd will use.\npam_service_name=vsftpd\n#\n# This option specifies the location of the RSA certificate to use for SSL\n# encrypted connections.\nrsa_cert_file=/etc/ssl/certs/ssl-cert-snakeoil.pem\nrsa_private_key_file=/etc/ssl/private/ssl-cert-snakeoil.key\nssl_enable=NO\n\n#\n# Uncomment this to indicate that vsftpd use a utf8 filesystem.\n#utf8_filesystem=YES\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -1068,7 +1068,7 @@
         },
         {
           "path": "/home/julien/.ssh/authorized_keys",
-          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINsF5Oa4PipjXw9QYawpDPUZG4bZltCJZTbmZXFyPFKj julien@pc-accueil\n",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINOLyTTKDCLSgJqO4/lswLcB53HXztviMwByx7j1JVNF julien@pc-accueil\n",
           "uid": 1001,
           "gid": 1002,
           "mode": 384
@@ -1096,7 +1096,7 @@
         },
         {
           "path": "/home/camille/.ssh/authorized_keys",
-          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEgwQgPGunYWUj2CJBOXKaRaq/Zte9BnUqb1NS4GrJsu camille@pc-admin\n",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIElswM69lXf1LbPRXQjOEo/0QnzMKqoM8siG1qCN6fUM camille@pc-admin\n",
           "uid": 1000,
           "gid": 1001,
           "mode": 384
@@ -1379,7 +1379,7 @@
       ]
     },
     {
-      "id": "1797751689279-7",
+      "id": "1797755242947-7",
       "type": "linux-server",
       "name": "SRV-SAUVEGARDE",
       "x": 720,
@@ -1647,7 +1647,7 @@
       ]
     },
     {
-      "id": "1797751689279-8",
+      "id": "1797755242947-8",
       "type": "linux-pc",
       "name": "PC-PIRATE",
       "x": 820,
@@ -1873,51 +1873,51 @@
   ],
   "connections": [
     {
-      "sourceDeviceId": "1797751689279-1",
+      "sourceDeviceId": "1797755242947-1",
       "sourceInterfaceId": "GigabitEthernet0/0",
-      "targetDeviceId": "1797751689279-2",
+      "targetDeviceId": "1797755242947-2",
       "targetInterfaceId": "FastEthernet0/1",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797751689279-1",
+      "sourceDeviceId": "1797755242947-1",
       "sourceInterfaceId": "GigabitEthernet0/1",
-      "targetDeviceId": "1797751689279-3",
+      "targetDeviceId": "1797755242947-3",
       "targetInterfaceId": "FastEthernet0/1",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797751689279-1",
+      "sourceDeviceId": "1797755242947-1",
       "sourceInterfaceId": "GigabitEthernet0/2",
-      "targetDeviceId": "1797751689279-8",
+      "targetDeviceId": "1797755242947-8",
       "targetInterfaceId": "eth0",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797751689279-4",
+      "sourceDeviceId": "1797755242947-4",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1797751689279-2",
+      "targetDeviceId": "1797755242947-2",
       "targetInterfaceId": "FastEthernet0/2",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797751689279-5",
+      "sourceDeviceId": "1797755242947-5",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1797751689279-2",
+      "targetDeviceId": "1797755242947-2",
       "targetInterfaceId": "FastEthernet0/3",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797751689279-6",
+      "sourceDeviceId": "1797755242947-6",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1797751689279-3",
+      "targetDeviceId": "1797755242947-3",
       "targetInterfaceId": "FastEthernet0/2",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797751689279-7",
+      "sourceDeviceId": "1797755242947-7",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1797751689279-3",
+      "targetDeviceId": "1797755242947-3",
       "targetInterfaceId": "FastEthernet0/3",
       "type": "ethernet"
     }

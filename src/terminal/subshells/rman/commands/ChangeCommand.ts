@@ -12,8 +12,8 @@ import { formatFailureTime, formatOracleDate, oracleStamp, rmanNowMs, rmanWall }
 import { parseRmanTime } from '../core/completedTime';
 import { selectBackupSetsByFilter } from '../core/backupSelection';
 import type { BackupSet } from '../catalog/types';
+import { NO_BACKUP } from '../core/datafileCopyListing';
 
-const NO_MATCHING_BACKUP = 'specification does not match any backup in the repository';
 const CHANNEL = ['allocated channel: ORA_DISK_1', 'channel ORA_DISK_1: SID=100 device type=DISK'];
 
 export class ChangeCommand implements IRmanCommand<string[]> {
@@ -55,7 +55,7 @@ export class ChangeCommand implements IRmanCommand<string[]> {
     } else {
       selected = selectBackupSetsByFilter(scope, catalogued, ctx);
     }
-    if (selected.length === 0) return ok([...channel, NO_MATCHING_BACKUP, '']);
+    if (selected.length === 0) return ok([...channel, NO_BACKUP, '']);
 
     if (action === 'KEEP FOREVER') {
       return err(rmanStackAfter(channel, rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'keep', formatFailureTime(rmanWall(ctx))), RMAN_ERRORS.RMAN_06522));

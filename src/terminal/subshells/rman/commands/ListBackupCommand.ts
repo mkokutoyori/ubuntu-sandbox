@@ -15,12 +15,12 @@ import type { IRmanOracleContext } from '../integration/IRmanOracleContext';
 import { formatFailureTime, formatOracleDate, rmanNowMs, rmanWall } from '../core/pureUtils';
 import { archivedLogLines, backupSetLines, backupSummaryLines, lvCode, setStatusCode, type IncludedFileFocus } from '../core/backupSetReport';
 import { likeRegExp } from '@/database/oracle/functions/likePattern';
-import { archivedLogTimeFailure, currentIncarnationScn, parseArchivedLogRange, selectArchivedLogs, timesBackedUp, type ArchivedLogRange } from '../core/archivedLogRange';
+import { archivedLogTimeFailure, currentIncarnationScn, parseArchivedLogRange, selectArchivedLogs, selectBackedUpArchivedLogs, timesBackedUp, type ArchivedLogRange } from '../core/archivedLogRange';
 import { renderTable, type TableColumn, type TableStyle } from '@/network/devices/shells/cli/TextTable';
 import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { unknownTargetFailure } from '../core/unknownTarget';
 import { ORACLE_CONFIG, ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
-import { controlfileCopyLines, datafileCopyLines, NO_ARCHIVED_LOG, NO_CONTROLFILE_COPY, NO_FOREIGN_ARCHIVED_LOG, NO_DATAFILE_COPY, selectControlfileCopies, selectDatafileCopies } from '../core/datafileCopyListing';
+import { controlfileCopyLines, datafileCopyLines, NO_ARCHIVED_LOG, NO_BACKUP, NO_CONTROLFILE_COPY, NO_FOREIGN_ARCHIVED_LOG, NO_DATAFILE_COPY, selectControlfileCopies, selectDatafileCopies } from '../core/datafileCopyListing';
 
 const RMAN_TABLE: TableStyle = { gap: 1, rule: true };
 
@@ -148,7 +148,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
     }
     if (this.variant === 'ARCHIVELOG') {
       const arc = snap.value.sets.filter(s => s.type === 'ARCHIVELOG');
-      if (arc.length === 0) return ok(['specification does not match any archived log in the repository', '']);
+      if (arc.length === 0) return ok([NO_ARCHIVED_LOG, '']);
       return ok(this._detail(arc, ctx));
     }
     if (this.variant === 'EXPIRED' && /^ARCHIVELOG\b/i.test(args[0] ?? '') && ctx.getArchivedLogs) {
@@ -157,7 +157,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
     if (this.variant === 'EXPIRED') {
       const expiredKeys = new Set(snap.value.pieces.filter(piece => piece.status === 'EXPIRED').map(piece => piece.bsKey));
       const expiredSets = snap.value.sets.filter(set => expiredKeys.has(set.bsKey));
-      if (expiredSets.length === 0) return ok(['specification does not match any backup in the repository', '']);
+      if (expiredSets.length === 0) return ok([NO_BACKUP, '']);
       return ok((args[0] ?? '').toUpperCase() === 'SUMMARY' ? backupSummaryLines(expiredSets, ctx) : this._detail(expiredSets, ctx));
     }
     if (this.variant === 'RAFTLOG') return ok([]);
@@ -197,7 +197,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
     if (this.variant === 'COPY' || this.variant === 'COPY_RECOVERABLE') return this._copies(snap.value.sets, args[0], ctx, Boolean(recoveryCatalog), new Set(snap.value.pieces.filter(piece => piece.status === 'EXPIRED').map(piece => piece.bsKey)), this.variant === 'COPY_RECOVERABLE');
     if (this.variant === 'TAG') {
       const tagged = snap.value.sets.filter(set => set.tag.label.toUpperCase() === (args[0] ?? '').toUpperCase());
-      return ok(tagged.length === 0 ? ['specification does not match any backup in the repository', ''] : this._detail(tagged, ctx));
+      return ok(tagged.length === 0 ? [NO_BACKUP, ''] : this._detail(tagged, ctx));
     }
     if (this.variant === 'BACKUPSET') {
       const keys = (args[0] ?? '').split(',').map(part => Number(part.trim()));
@@ -213,9 +213,9 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       const range = parseArchivedLogRange(args[0]);
       const ranged = sets
         .filter(set => set.type === 'ARCHIVELOG')
-        .map(set => ({ ...set, archivedLogs: selectArchivedLogs(set.archivedLogs ?? [], range) }))
+        .map(set => ({ ...set, archivedLogs: selectBackedUpArchivedLogs(set.archivedLogs ?? [], range) }))
         .filter(set => (set.archivedLogs ?? []).length > 0);
-      if (ranged.length === 0) return ok(['specification does not match any backup in the repository', '']);
+      if (ranged.length === 0) return ok([NO_BACKUP, '']);
       return ok(this._detail(ranged, ctx));
     }
     if (this.variant === 'OF') {
@@ -230,7 +230,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       const tablespaceFiles = new Set(
         ctx.getDatafiles().filter(file => tablespaces.includes(file.tablespace.toUpperCase())).map(file => file.fileNo));
       sets = sets.filter(set => backsUp(set, specification, tablespaceFiles));
-      if (sets.length === 0) return ok(['specification does not match any backup in the repository', '']);
+      if (sets.length === 0) return ok([NO_BACKUP, '']);
       return ok(this._detail(sets, ctx, includedFileFocus(specification)));
     }
     if (args[0] !== undefined) {
@@ -239,10 +239,10 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
         return err(unreadableTime(ctx));
       }
       sets = sets.filter(set => completedWithin(window, set.completionTime));
-      if (sets.length === 0) return ok(['specification does not match any backup in the repository', '']);
+      if (sets.length === 0) return ok([NO_BACKUP, '']);
     }
     if (sets.length === 0) {
-      return ok(['specification does not match any backup in the repository', '']);
+      return ok([NO_BACKUP, '']);
     }
     return ok(this.variant === 'SUMMARY' ? backupSummaryLines(sets, ctx) : this._detail(sets, ctx));
   }
@@ -294,7 +294,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       .flatMap(set => (set.archivedLogs ?? []).map(entry => ({ set, entry })))
       .sort((a, b) => a.entry.sequence - b.entry.sequence || a.set.bsKey - b.set.bsKey);
     if (datafileRows.length === 0 && controlfileSets.length === 0 && spfileSets.length === 0 && archivedLogRows.length === 0) {
-      return ['specification does not match any backup in the repository', ''];
+      return [NO_BACKUP, ''];
     }
     const lines: string[] = [''];
     if (datafileRows.length > 0) {

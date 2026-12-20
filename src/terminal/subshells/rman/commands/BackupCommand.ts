@@ -290,7 +290,7 @@ export class BackupCommand implements IRmanCommand<void> {
     const placed = (job: RmanJob): RmanJob => (opts.destination === undefined ? job : JobBuilder.withDestination(job, opts.destination));
     if (opts.keepLogs === 'required') {
       const fromScn = main === undefined ? undefined : Math.min(...main.datafiles.map(file => file.ckpScn.value));
-      const logs = cmdCtx.engine.run(placed(JobBuilder.withBanner(JobBuilder.backupArchivelog({ ...common, archiveCurrent: true, fromScn }), { start: false, finish: false })));
+      const logs = cmdCtx.engine.run(placed(JobBuilder.withBanner(JobBuilder.backupArchivelog({ ...common, archiveCurrent: true, range: { fromScn } }), { start: false, finish: false })));
       if (!logs.ok) return logs;
     }
     const spfile = cmdCtx.engine.run(placed(JobBuilder.withBanner(JobBuilder.backupSpfile(common), { start: false, finish: false })));
@@ -306,7 +306,7 @@ const KEEP_COMPANION_MODES: ReadonlySet<BackupMode> = new Set<BackupMode>([
 /** Parse optional clauses from the trailing text of a BACKUP command. */
 export interface BackupOptions {
   tag?: string; format?: string; destination?: string; deleteInput?: boolean;
-  compressed?: boolean; fromScn?: number;
+  compressed?: boolean;
   keepForever?: boolean; keepUntilTime?: string; keepLogs?: 'required' | 'none';
   cumulative?: boolean; maxPieceSize?: number;
   encrypted?: boolean; notBackedUpNTimes?: number;
@@ -363,8 +363,6 @@ export function parseBackupOptions(text: string): BackupOptions {
   if (destinationMatch) out.destination = destinationMatch[1] ?? destinationMatch[2];
   if (/\bDELETE\s+INPUT\b/i.test(text)) out.deleteInput = true;
   if (/\bCOMPRESSED\b/i.test(text))     out.compressed = true;
-  const scnMatch = text.match(/\bFROM\s+SCN\s+(\d+)/i);
-  if (scnMatch) out.fromScn = Number(scnMatch[1]);
   if (/\bKEEP\s+FOREVER\b/i.test(text)) out.keepForever = true;
   const keepUntil = text.match(/\bKEEP\s+UNTIL\s+TIME\s+(?:'([^']+)'|"([^"]+)")/i);
   if (keepUntil) out.keepUntilTime = keepUntil[1] ?? keepUntil[2];
