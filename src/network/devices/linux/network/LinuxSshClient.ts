@@ -16,6 +16,8 @@
  * inbound SSH, so the client logic is shared rather than duplicated.
  */
 
+import { installedVersionIn } from '../packages/PackageState';
+import { ubuntuOpenSshRelease } from '../../../protocols/ssh/OpenSshRelease';
 import { compareAndRecordHostKey, type KnownHostsVfs } from '../../../protocols/ssh/hostkey/HostKeyChangedWarning';
 import { simulationDate, simulationNowMs } from '@/network/core/SystemClock';
 
@@ -440,7 +442,7 @@ export function splitSshFlags(args: string[]): string[] {
 }
 
 export function sshClientRefusal(opts: SshClientOpts): SshClientResult | null {
-  const withoutSession = sshReplyWithoutSession(opts.args, OPENSSH_UBUNTU_22_04);
+  const withoutSession = sshReplyWithoutSession(opts.args, ubuntuOpenSshRelease(opts.localVfs === undefined ? undefined : installedVersionIn(opts.localVfs, 'openssh-client')));
   if (withoutSession) return withoutSession;
   const { positional, flags } = splitSshCommandLine(opts.args);
   const target = positional[0];

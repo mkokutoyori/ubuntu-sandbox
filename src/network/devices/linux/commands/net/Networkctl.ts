@@ -8,6 +8,7 @@
  * commandes ne puissent pas se contredire (`docs/PRD-networkctl.md`).
  */
 
+import { installedVersionIn } from '../../packages/PackageState';
 import { kernelHostname } from '../../KernelHostname';
 import type { LinuxCommand, LinuxCommandOption } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
@@ -314,7 +315,7 @@ function execute(ctx: LinuxCommandContext, args: string[]): { output: string; ex
     const opts = parseArgs(args);
 
     if (opts.help) return { output: HELP, exitCode: 0 };
-    if (opts.version) return { output: systemdVersionText(), exitCode: 0 };
+    if (opts.version) return { output: systemdVersionText(installedVersionIn(ctx.executor.vfs, 'systemd')), exitCode: 0 };
     if (opts.unknownVerb !== null) {
       return { output: `Unknown command verb '${opts.unknownVerb}'.`, exitCode: 1 };
     }

@@ -12,6 +12,7 @@
  * have them recognized after `systemctl daemon-reload`.
  */
 
+import { installedVersionIn } from './packages/PackageState';
 import type { Signal } from './LinuxProcessManager';
 import { simulationNowMs } from '../../core/SystemClock';
 import type { VirtualFileSystem } from './VirtualFileSystem';
@@ -993,6 +994,10 @@ export class LinuxServiceManager {
   clockDate(): Date { return new Date(this.nowMs()); }
 
   nowUsec(): number { return Math.floor(this.nowMs() * 1000); }
+
+  installedPackageVersion(name: string): string | undefined {
+    return installedVersionIn(this.vfs, name);
+  }
   rearmTimers(): void {
     for (const service of this.timerScheduler.rearmCalendars(this.clockDate())) this.start(service);
   }

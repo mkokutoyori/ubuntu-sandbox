@@ -23,6 +23,7 @@
  */
 
 import { ORACLE_CREATED_DIRECTORY_MODE } from '@/database/oracle/storage/OracleFileModes';
+import { aptConfirmationPrompt } from './linux/packages/AptUpgrade';
 import { LinuxSambaService } from './linux/samba/LinuxSambaService';
 import { SAMBA_CONF_PATH, SAMBA_DEFAULT_CONF } from './linux/samba/SambaConfig';
 import { WireGuardDevice, WIREGUARD_DEFAULT_MTU } from '../wireguard/WireGuardDevice';
@@ -6569,6 +6570,10 @@ export abstract class LinuxMachine extends EndHost
 
   ufwConfirmation(args: string[]): string | null {
     return this.executor.firewall.confirmationPrompt(args, this.executor.isUnderSsh());
+  }
+
+  aptConfirmation(args: string[]): string | null {
+    return aptConfirmationPrompt(this.executor, args);
   }
 
   writeTextFile(path: string, content: string): boolean {

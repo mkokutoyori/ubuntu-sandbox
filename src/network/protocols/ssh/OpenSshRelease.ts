@@ -1,4 +1,4 @@
-import { OPENSSH_UBUNTU_CLIENT_VERSION, OPENSSH_WINDOWS_CLIENT_VERSION } from './serverIdentification';
+import { OPENSSH_UBUNTU_CLIENT_VERSION, OPENSSH_WINDOWS_CLIENT_VERSION, opensshUbuntuClientVersion } from './serverIdentification';
 import { sshClientKeywords, type SshClientKeyword } from './SshClientKeywords';
 
 export interface OpenSshRelease {
@@ -133,6 +133,12 @@ export const OPENSSH_WINDOWS_8_6: OpenSshRelease = {
   clientKeywords: sshClientKeywords('8.6'),
   knownHostsRemovalHint: false,
 };
+
+export function ubuntuOpenSshRelease(clientPackageVersion: string | undefined): OpenSshRelease {
+  return clientPackageVersion === undefined
+    ? OPENSSH_UBUNTU_22_04
+    : { ...OPENSSH_UBUNTU_22_04, clientVersion: opensshUbuntuClientVersion(clientPackageVersion) };
+}
 
 export function openSshReleaseFor(osType: string): OpenSshRelease {
   return osType === 'windows' ? OPENSSH_WINDOWS_8_6 : OPENSSH_UBUNTU_22_04;

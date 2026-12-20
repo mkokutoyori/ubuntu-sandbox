@@ -25,6 +25,7 @@ import { parseSudoCommandLine, type SudoInvocation } from '../iam/SudoCommandLin
 import { parseAdduserArgs } from '../iam/adduserOptions';
 import { buildOpensslInteractionPlan } from './OpensslInteraction';
 import { ufwConfirmationSteps } from './UfwInteraction';
+import { aptConfirmationSteps } from './AptInteraction';
 import type { PamDialogue } from '../pam/PamDialogue';
 import { PamReturn, pamStrError } from '../pam/PamReturnCode';
 
@@ -47,6 +48,7 @@ export interface LinuxPlannerDevice {
   userExists?(user: string): boolean;
   readTextFile?(path: string): string | null;
   ufwConfirmation?(args: string[]): string | null;
+  aptConfirmation?(args: string[]): string | null;
 }
 
 export interface PasswordInvoker {
@@ -300,6 +302,11 @@ function sudoPlan(
     if (confirmation !== null) return { steps: [sudoStep, ...confirmation] };
   }
 
+  if (subCmd === 'apt' || subCmd === 'apt-get') {
+    const confirmation = aptConfirmationSteps(fullCommand, tokenize(fullCommand), subCmd, device);
+    if (confirmation !== null) return { steps: [sudoStep, ...confirmation] };
+  }
+
   // Generic sudo <command> (includes sudo useradd — non-interactive body).
   return { steps: [sudoStep, executeCommandStep(fullCommand)] };
 }
@@ -415,6 +422,11 @@ export function buildLinuxInteractionPlan(
 
   if (parts[0] === 'ufw' && isRoot) {
     const confirmation = ufwConfirmationSteps(trimmed, tokenize(trimmed), device);
+    return confirmation === null ? null : { steps: confirmation };
+  }
+
+  if ((parts[0] === 'apt' || parts[0] === 'apt-get') && isRoot) {
+    const confirmation = aptConfirmationSteps(trimmed, tokenize(trimmed), parts[0], device);
     return confirmation === null ? null : { steps: confirmation };
   }
 
