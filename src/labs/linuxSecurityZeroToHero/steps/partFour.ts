@@ -1,5 +1,5 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
-import { linux, linuxAs } from './builders';
+import { ios, linux, linuxAs } from './builders';
 
 const PIRATE = '203\\.0\\.113\\.66';
 const PORTAL = /^<html><body><h1>Clinique veterinaire des Tilleuls - dossiers des patients<\/h1><\/body><\/html>$/m;
@@ -129,4 +129,39 @@ export const PART_FOUR_STEPS: readonly TutorialStep[] = [
   linux('ch17-demarrage', 'SRV-TILLEULS', 'grep ^ENABLED /etc/ufw/ufw.conf\nreboot\nufw status\niptables -S INPUT', [
     /^ENABLED=yes$/m, /^Status: active$/m, /^22\/tcp +LIMIT +192\.168\.10\.0\/24/m, /^-A INPUT -j ufw-before-input$/m,
   ]),
+  linux('ch18-ouvert', 'PC-PIRATE', 'nmap -Pn 192.168.20.20\nnmap -Pn -p 22 192.168.10.10', [
+    /^Nmap scan report for 192\.168\.20\.20$/m, /^22\/tcp open +ssh$/m, /^Nmap scan report for 192\.168\.10\.10$/m,
+  ]),
+  ios('ch18-interfaces', 'R-TILLEULS', 'enable\nshow ip interface brief\nshow running-config interface GigabitEthernet0/2', [
+    /^GigabitEthernet0\/2 +203\.0\.113\.1 +YES manual up +up$/m, /^ description Internet$/m, /^ ip address 203\.0\.113\.1 255\.255\.255\.0$/m,
+  ], { forbids: [/access-group/] }),
+  ios('ch18-acl', 'R-TILLEULS', 'configure terminal\nip access-list extended DEPUIS-INTERNET\nremark Trafic qui arrive d Internet\ndeny ip 192.168.0.0 0.0.255.255 any\npermit tcp any host 192.168.20.10 eq www\npermit icmp any host 192.168.20.10 echo\npermit tcp any 192.168.0.0 0.0.255.255 established\npermit icmp any 192.168.0.0 0.0.255.255 echo-reply\ndeny ip any any log\nexit\ninterface GigabitEthernet0/2\nip access-group DEPUIS-INTERNET in\nend\nshow access-lists', [
+    /^Extended IP access list DEPUIS-INTERNET$/m, /^ {4}10 deny ip 192\.168\.0\.0 0\.0\.255\.255 any$/m, /^ {4}20 permit tcp any host 192\.168\.20\.10 eq 80$/m,
+    /^ {4}40 permit tcp any 192\.168\.0\.0 0\.0\.255\.255 established$/m, /^ {4}60 deny ip any any log$/m,
+  ]),
+  linux('ch18-pirate', 'PC-PIRATE', 'curl -s -o /dev/null -w "%{http_code}\\n" http://192.168.20.10\nping -c 1 -W 1 192.168.20.20\nnc -zv -w 2 192.168.20.20 22\nnmap -Pn 192.168.20.20', [
+    /^200$/m, /^From 203\.0\.113\.1 icmp_seq=1 Packet filtered$/m, /^nc: connect to 192\.168\.20\.20 port 22 \(tcp\) failed: No route to host$/m,
+    /^All 1000 scanned ports on 192\.168\.20\.20 are in ignored states\.$/m,
+  ]),
+  ios('ch18-compteurs', 'R-TILLEULS', 'show access-lists DEPUIS-INTERNET', [/^ {4}20 permit tcp any host 192\.168\.20\.10 eq 80 \(\d+ matches\)$/m, /^ {4}60 deny ip any any log \(\d+ matches\)$/m]),
+  linux('ch18-dedans', 'SRV-SAUVEGARDE', 'ping -c 1 -W 1 203.0.113.66\nnc -zv -w 2 203.0.113.66 22', [
+    /1 packets transmitted, 1 received/, /^Connection to 203\.0\.113\.66 22 port \[tcp\/ssh\] succeeded!$/m,
+  ]),
+  ios('ch18-acces-routeur', 'R-TILLEULS', 'configure terminal\nenable secret Tilleuls-Routeur-2024\nusername admin privilege 15 secret Camille-Admin-2024\ncrypto key generate rsa modulus 2048\nip ssh version 2\nip access-list standard ADMINISTRATION\npermit 192.168.10.0 0.0.0.255\nexit\nline vty 0 4\nlogin local\ntransport input ssh\naccess-class ADMINISTRATION in\nend\nshow ip ssh', [
+    /^% Generating 2048 bit RSA keys, keys will be non-exportable\.\.\.$/m, /^SSH Enabled - version 2\.0$/m,
+    /^KEX Algorithms:diffie-hellman-group-exchange-sha1,diffie-hellman-group14-sha1$/m, /^MAC Algorithms:hmac-sha1,hmac-sha1-96$/m,
+  ]),
+  linuxAs('user', 'ch18-admin-refuse', 'PC-ADMIN', 'ssh admin@192.168.10.1 "show clock"', [
+    /^Unable to negotiate with 192\.168\.10\.1 port 22: no matching key exchange method found\. Their offer: diffie-hellman-group-exchange-sha1,diffie-hellman-group14-sha1$/m,
+  ], { typed: 'Camille-Admin-2024' }),
+  ios('ch18-algorithmes', 'R-TILLEULS', 'configure terminal\nip ssh server algorithm kex ecdh-sha2-nistp256\nip ssh server algorithm mac hmac-sha2-256 hmac-sha2-512\nip ssh server algorithm hostkey rsa-sha2-512 rsa-sha2-256\nip ssh server algorithm encryption aes256-ctr aes128-ctr\nend\nshow ip ssh\nwrite memory', [
+    /^Hostkey Algorithms:rsa-sha2-512,rsa-sha2-256$/m, /^Encryption Algorithms:aes256-ctr,aes128-ctr$/m,
+    /^MAC Algorithms:hmac-sha2-256,hmac-sha2-512$/m, /^KEX Algorithms:ecdh-sha2-nistp256$/m, /^\[OK\]$/m,
+  ]),
+  linuxAs('user', 'ch18-admin', 'PC-ADMIN', 'ssh admin@192.168.10.1 "show clock"', [/^\*\d\d:\d\d:\d\d\.\d{3} UTC \w{3} \w{3} \d+ \d{4}$/m], { typed: 'Camille-Admin-2024' }),
+  ios('ch18-qui-entre', 'R-TILLEULS', 'show access-lists ADMINISTRATION\nshow running-config | include access-class|transport input', [
+    /^Standard IP access list ADMINISTRATION$/m, /^ {4}10 permit 192\.168\.10\.0, wildcard bits 0\.0\.0\.255 \(\d+ match(es)?\)$/m,
+    /^ access-class ADMINISTRATION in$/m, /^ transport input ssh$/m,
+  ]),
+  linux('ch18-pirate-routeur', 'PC-PIRATE', 'nc -zv -w 2 203.0.113.1 22', [/^nc: connect to 203\.0\.113\.1 port 22 \(tcp\) failed: No route to host$/m]),
 ];
