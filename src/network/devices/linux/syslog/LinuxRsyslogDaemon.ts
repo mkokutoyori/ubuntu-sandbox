@@ -42,6 +42,7 @@ export type DaemonStartOutcome =
   | { readonly started: false; readonly lines: readonly string[]; readonly fatalCode: number; readonly runFailed: boolean };
 
 export class LinuxRsyslogDaemon implements ServiceSocketServer {
+  readonly bindsItsOwnSockets = true;
   private engine: RsyslogEngine | null = null;
   private readonly holder: { engine: RsyslogEngine | null } = { engine: null };
   private readonly bound = new Set<string>();

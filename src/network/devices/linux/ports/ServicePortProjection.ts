@@ -158,6 +158,7 @@ export class ServicePortProjection {
         this.hold(binding, spec, address);
         continue;
       }
+      if (server.bindsItsOwnSockets === true) continue;
       const identity = { pid: binding.mainPid, processName: binding.processName };
       if (!server.open(spec, identity)) continue;
       // Depuis §P1, une écoute TCP s'inscrit d'elle-même — avec l'identité
@@ -211,10 +212,10 @@ export class ServicePortProjection {
     for (const spec of toRelease) {
       const address = spec.address ?? ALL_INTERFACES;
       server.close(spec);
-      const removed = this.socketTable.unbind(spec.protocol, address, spec.port);
-      if (removed > 0) {
-        this.publishPortEvent('linux.port.released', binding, spec, address);
-      }
+      const released = server.bindsItsOwnSockets === true
+        ? !this.socketTable.isPortBound(spec.port, spec.protocol)
+        : this.socketTable.unbind(spec.protocol, address, spec.port) > 0;
+      if (released) this.publishPortEvent('linux.port.released', binding, spec, address);
     }
     this.bound.delete(unit);
   }
