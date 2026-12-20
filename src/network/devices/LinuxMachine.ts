@@ -258,6 +258,9 @@ import { NETFILTER_PERSISTENT_PROGRAM } from './linux/netfilter/NetfilterPersist
 import { SYSLOG_PRIORITY_NAMES, type XtLogInfo } from './linux/netfilter/XtLog';
 import { nfLogIpv4Line, type NfLogHook } from './linux/netfilter/NfLogSyslog';
 import type { ArrivalMacHeader } from '../layers/link/LinkLayer';
+import { KernelRatelimit } from './linux/KernelRatelimit';
+import { chooseAddressLayout } from './linux/process/AddressSpace';
+import { sourceRouteState } from '../layers/internet/Ipv4Options';
 import { connectionTupleOf, type ConnectionState, type ConnectionTuple, type NatTranslation } from './linux/ConnectionTracker';
 import { Logger } from '../core/Logger';
 import { isIPv4Fragment } from '../core/Ipv4Fragmentation';
@@ -457,10 +460,48 @@ export abstract class LinuxMachine extends EndHost
     }
   }
   protected override redirectPolicy(): RedirectPolicy { return this.deviceConf; }
-  protected override rejectsBySourceRoute(portName: string, packet: IPv4Packet): boolean {
+  private readonly netRatelimit = new KernelRatelimit(5_000, 10, () => this.getSystemClockMs());
+
+  protected override kernelWarning(message: string, priority: 'warning' | 'info' = 'warning'): void {
+    if (!this.netRatelimit.admit((missed) => this.executor.logMgr.logKernel('kernel', `net_ratelimit: ${missed} callbacks suppressed`))) return;
+    this.executor.logMgr.logKernel('kernel', message, priority);
+  }
+
+  protected override rejectsBySourceRoute(portName: string, packet: IPv4Packet, arrival?: ArrivalMacHeader): boolean {
+    const martian = this.martianOnInput(portName, packet);
+    if (martian === 'source') {
+      if (this.deviceConf.logsMartians(portName)) this.logMartianSource(portName, packet, arrival);
+      return true;
+    }
+    if (martian === 'destination') {
+      if (this.deviceConf.logsMartians(portName)) {
+        this.kernelWarning(`IPv4: martian destination ${packet.destinationIP} from ${packet.sourceIP}, dev ${portName}`);
+      }
+      return true;
+    }
+    return this.refusesSourceRouteOption(portName, packet);
+  }
+
+  private martianOnInput(portName: string, packet: IPv4Packet): 'source' | 'destination' | null {
+    const source = packet.sourceIP;
+    const destination = packet.destinationIP;
+    const destinationClass = classifyIpv4Destination(destination);
+    if (destinationClass === 'multicast' || destinationClass === 'link-local-multicast') return null;
+    const sourceClass = classifyIpv4Destination(source);
+    if (sourceClass === 'multicast' || sourceClass === 'link-local-multicast' || sourceClass === 'limited-broadcast') return 'source';
+    const sourceIsZero = source.getOctets()[0] === 0;
+    if (destinationClass === 'limited-broadcast' || (sourceIsZero && destination.toString() === '0.0.0.0')) return null;
+    if (sourceIsZero) return 'source';
+    if (destination.getOctets()[0] === 0) return 'destination';
+    if (destination.isLoopback()) return 'destination';
+    if (source.isLoopback()) return 'source';
+    return this.failsReversePath(portName, packet) ? 'source' : null;
+  }
+
+  private failsReversePath(portName: string, packet: IPv4Packet): boolean {
     const mode = this.deviceConf.maximum(portName, 'rp_filter');
     const source = packet.sourceIP;
-    if (mode === 0 || source.toString() === '0.0.0.0' || classifyIpv4Destination(packet.destinationIP) !== 'unicast') return false;
+    if (mode === 0 || classifyIpv4Destination(packet.destinationIP) !== 'unicast') return false;
     let best: HostRouteEntry | null = null;
     for (const route of this.getRoutingTable()) {
       if ((route.table ?? 254) !== 254 || !source.isInSameSubnet(route.network, route.mask)) continue;
@@ -469,6 +510,26 @@ export abstract class LinuxMachine extends EndHost
     }
     return best === null || (mode === 1 && best.iface !== portName);
   }
+
+  private logMartianSource(portName: string, packet: IPv4Packet, arrival?: ArrivalMacHeader): void {
+    this.kernelWarning(`IPv4: martian source ${packet.destinationIP} from ${packet.sourceIP}, on dev ${portName}`);
+    if (arrival === undefined) return;
+    const header = [...arrival.destination.toString().split(':'), ...arrival.source.toString().split(':'), '08', '00'];
+    this.executor.logMgr.logKernel('kernel', `ll header: 00000000: ${header.map((octet) => octet.toLowerCase()).join(' ')}`, 'warning');
+  }
+
+  private refusesSourceRouteOption(portName: string, packet: IPv4Packet): boolean {
+    const route = sourceRouteState(packet, (address) => this.isLocalAddress(address));
+    if (route.kind === 'absent') return false;
+    if (!this.deviceConf.acceptsSourceRoute(portName)) {
+      if (this.deviceConf.logsMartians(portName)) {
+        this.kernelWarning(`IPv4: source route option ${packet.sourceIP} -> ${packet.destinationIP}`, 'info');
+      }
+      return true;
+    }
+    return route.kind === 'malformed' || (route.kind === 'pending' && !this.ipForwardEnabled);
+  }
+
   protected override answersArpFor(port: Port, target: IPAddress, sender: IPAddress): boolean {
     const mode = this.deviceConf.maximum(port.getName(), 'arp_ignore');
     if (mode >= 8) return false;
@@ -776,6 +837,17 @@ export abstract class LinuxMachine extends EndHost
         this.setIgnoresBroadcastEcho(text.trim() === '1');
         return true;
       });
+    this.executor.processMgr.setAddressLayoutChooser(() => chooseAddressLayout(this.kernelSettings.get('randomize_va_space')));
+    const booleanKnob = (path: string, read: () => boolean, write: (on: boolean) => void): void => {
+      this.executor.vfs.registerWritableGeneratedFile(path, () => `${read() ? 1 : 0}\n`, (text) => {
+        const value = text.trim();
+        if (value !== '0' && value !== '1') return false;
+        write(value === '1');
+        return true;
+      });
+    };
+    booleanKnob('/proc/sys/net/ipv4/icmp_echo_ignore_all', () => this.ignoresEveryEcho(), (on) => this.setIgnoresEveryEcho(on));
+    booleanKnob('/proc/sys/net/ipv4/icmp_ignore_bogus_error_responses', () => this.ignoresBogusIcmpErrors(), (on) => this.setIgnoresBogusIcmpErrors(on));
     this.executor.setSessionTable(this.sessionTable);
     this.executor.setLoginctlAction(this.buildLoginctlAction());
     this.executor.setSshHostKeyProbe((ip, port, hostKeyAlgorithms) =>

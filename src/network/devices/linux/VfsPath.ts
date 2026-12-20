@@ -121,6 +121,7 @@ export class VfsPath {
   private allows(mode: 'r' | 'w' | 'x'): boolean {
     const node = this.inode();
     if (!node) return false;
+    if (this.vfs.protectedSymlinkRefuses(this.value, this.actor.uid)) return false;
     if (this.actor.uid === 0) return true;
     if (!this.ancestorsAreSearchable()) return false;
     return this.permits(this.value, node, mode);

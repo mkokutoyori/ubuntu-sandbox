@@ -1393,22 +1393,30 @@ de `/var/lib/apt/periodic`. Restent, mesures en le portant :
   donnent pas la notice `N: Ignoring file ...` ; `apt` et `apt-get` ne lisent pas
   encore apt.conf (seul unattended-upgrade le fait).
 
-### [linux] reglages du noyau absents de /proc/sys
-Mesure en ecrivant le chapitre 22 du livre de securite Linux : un vrai noyau
-5.15 d'Ubuntu 22.04 expose `fs.protected_symlinks` (1), `fs.suid_dumpable`,
-`kernel.randomize_va_space` (2), `net.ipv4.conf.*.log_martians`,
-`net.ipv4.conf.*.accept_source_route`, `net.ipv4.icmp_echo_ignore_all` et
-`net.ipv4.icmp_ignore_bogus_error_responses` ; ici `sysctl` repond `cannot stat`
-pour chacun, et `/proc/kallsyms` n'existe pas. Ils ne sont pas ajoutes parce
-qu'un reglage expose doit etre evalue : `protected_symlinks` demande le controle
-de `may_follow_link` sur chaque lien que suit un processus, root compris (la
-lecture et l'ecriture passent par des chemins differents, et `VfsPath` laisse
-passer root avant tout controle), `log_martians` demande la journalisation des
-paquets « martiens » dans le chemin d'entree IP, `accept_source_route` les
-options de routage par la source, `randomize_va_space` un espace d'adresses.
-`/etc/ufw/sysctl.conf` regle `log_martians` et les deux cles ICMP : ufw les
-ignore aujourd'hui en silence (`sysctl -e`), comme le ferait un noyau qui ne les
-aurait pas.
+### [linux] reglages du noyau encore absents ou partiels
+Les reglages que le chapitre 22 du livre de securite Linux avait trouves absents
+existent desormais avec leur effet (`icmp_echo_ignore_all`,
+`icmp_ignore_bogus_error_responses`, `conf.*.log_martians`,
+`conf.*.accept_source_route`, `fs.protected_symlinks`, `kernel.randomize_va_space`
+avec `/proc/<pid>/maps`). Restent :
+- `fs.suid_dumpable` : il decide si un programme setuid laisse un vidage memoire ;
+  le simulateur ne sait ni terminer un processus par un signal de faute (`kill
+  -SEGV` ne produit ni « Segmentation fault » ni « (core dumped) ») ni ecrire un
+  vidage, et Ubuntu passe par apport (`/proc/sys/kernel/core_pattern` en tube).
+  La cle n'est pas exposee tant que cette brique manque ;
+- `/proc/kallsyms` n'existe pas, si bien que `kernel.kptr_restrict` (deja expose)
+  n'a aucun lecteur : il faudrait une table de symboles du noyau, dont aucune
+  source n'est disponible ici ;
+- un hote Linux qui fait suivre les paquets (`ip_forward=1`) et accepte le routage
+  par la source ne suit pas la route enregistree (`ip_options_rcv_srr`, puis
+  `ip_forward_options`) : il relaie vers la destination de l'en-tete ;
+- un lien refuse par `protected_symlinks` n'ecrit pas l'enregistrement d'audit
+  `ANOM_LINK` (`audit_log_path_denied`), meme quand auditd tourne ;
+- `kernel.randomize_va_space` refuse une valeur negative a l'ecriture, que le
+  noyau accepte (`proc_dointvec`) ;
+- la carte memoire de `/proc/<pid>/maps` et de `pmap` repartit la taille virtuelle
+  du processus selon une disposition type (programme, tas, bibliotheque C, pile) :
+  les bases et leur alea sont ceux du noyau x86_64, les tailles des regions non.
 
 ### [bind9] le jeu de configuration du paquet n'est pose qu'en partie
 `apt install bind9` pose `named.conf`, `named.conf.options` et
