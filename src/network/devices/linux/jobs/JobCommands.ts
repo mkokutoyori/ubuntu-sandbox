@@ -29,10 +29,18 @@ function marker(table: LinuxJobTable, j: JobEntry): string {
   return ' ';
 }
 
-function formatJob(table: LinuxJobTable, j: JobEntry, long: boolean): string {
-  const state = padToWidth(j.state, 24);
+const LONGEST_SIGNAL_DESC = 24;
+
+function printableStatus(j: JobEntry): string {
+  return j.state === 'Exit' ? `Exit ${j.exitCode ?? 1}` : j.state;
+}
+
+export function formatJob(table: LinuxJobTable, j: JobEntry, long: boolean): string {
+  const state = padToWidth(printableStatus(j), LONGEST_SIGNAL_DESC);
   const head = long ? `${marker(table, j)} ${padToWidth(String(j.pid), 5, 'right')} ` : `${marker(table, j)}  `;
-  return `[${j.id}]${head}${state}${j.command}`;
+  const command = j.isRunning() ? j.command : j.command.replace(/\s*&\s*$/, '');
+  if (j.isFinished()) j.notified = true;
+  return `[${j.id}]${head}${state}${command}`;
 }
 
 // ─── jobs ─────────────────────────────────────────────────────────────
