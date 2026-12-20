@@ -1568,10 +1568,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         checkDomain: (u, p) => Boolean(this.tryDomainAuth(u, p)?.ok),
       },
       desktopOf: (sessionId, userName) => this.rdpDesktopOf(sessionId, userName),
-      reportLogon: (user, success, failure) => {
+      reportLogon: (user, success, clientAddress, failure) => {
         this.getBus().publish({
           topic: 'windows.account.logon',
-          payload: { deviceId: this.id, account: user, success, logonType: 10, ...(failure === undefined ? {} : { failure }) },
+          payload: {
+            deviceId: this.id, account: user, success, logonType: 10,
+            details: { ipAddress: clientAddress, ipPort: '0' },
+            ...(failure === undefined ? {} : { failure }),
+          },
         });
       },
       reportReconnect: (user) => {

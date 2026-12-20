@@ -13,6 +13,7 @@
  */
 
 import { findInvalidWindowsArgument, invalidArgumentError, GETMAC_SWITCHES } from './WinSwitchGuard';
+import { csvLine } from './WinListFormat';
 import type { WinCommandContext } from './WinCommandExecutor';
 import { adapterDisplayName } from './netAdapter';
 import { padToWidth, renderTableText, type TableColumn } from '@/network/devices/shells/cli/TextTable';
@@ -141,15 +142,15 @@ function renderList(rows: Row[], verbose: boolean): string {
 
 function renderCsv(rows: Row[], verbose: boolean, noHeader: boolean): string {
   const headers = verbose
-    ? ['"Connection Name"', '"Network Adapter"', '"Physical Address"', '"Transport Name"']
-    : ['"Physical Address"', '"Transport Name"'];
+    ? ['Connection Name', 'Network Adapter', 'Physical Address', 'Transport Name']
+    : ['Physical Address', 'Transport Name'];
   const lines: string[] = [];
-  if (!noHeader) lines.push(headers.join(','));
+  if (!noHeader) lines.push(csvLine(headers));
   for (const r of rows) {
     const cells = verbose
       ? [r.connectionName, r.networkAdapter, r.physicalAddress, r.transport]
       : [r.physicalAddress, r.transport];
-    lines.push(cells.map((c) => `"${c}"`).join(','));
+    lines.push(csvLine(cells));
   }
   return lines.join('\n');
 }

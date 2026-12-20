@@ -227,7 +227,7 @@ export interface RdpServerContext {
   readonly sessions: RdpSessionTable;
   readonly auth: CredSspAuthContext;
   readonly desktopOf?: (sessionId: number, userName: string) => RdpDesktop | null;
-  reportLogon?: (user: string, success: boolean, failure?: WindowsLogonFailureCause) => void;
+  reportLogon?: (user: string, success: boolean, clientAddress: string, failure?: WindowsLogonFailureCause) => void;
   reportDisconnect?: (user: string) => void;
   reportReconnect?: (user: string) => void;
 }
@@ -320,15 +320,16 @@ export class RdpServerHandler {
       if (stage === 'credssp') {
         const req = decodeCredSspRequest(plaintext);
         if (!req) return;
+        const clientAddress = socket.remoteIp ?? '0.0.0.0';
         const failure = verifyCredSsp(this.ctx.auth, req);
         if (failure !== null) {
-          this.ctx.reportLogon?.(req.username, false, failure);
+          this.ctx.reportLogon?.(req.username, false, clientAddress, failure);
           seal(encodeCredSspResponse(false, undefined, failure));
           unsubscribe();
           socket.close();
           return;
         }
-        const result = this.ctx.sessions.create(req.username, socket.remoteIp ?? '0.0.0.0');
+        const result = this.ctx.sessions.create(req.username, clientAddress);
         boundSessionId = result.sessionId;
         boundUserName = req.username;
         this.ctx.sessions.bindTransport(result.sessionId, () => {
@@ -336,7 +337,7 @@ export class RdpServerHandler {
           else hangUp();
         });
         if (result.reconnected) this.ctx.reportReconnect?.(req.username);
-        else this.ctx.reportLogon?.(req.username, true);
+        else this.ctx.reportLogon?.(req.username, true, clientAddress);
         seal(encodeCredSspResponse(true, result.sessionId));
         stage = 'desktop';
         return;

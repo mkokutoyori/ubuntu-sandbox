@@ -21,10 +21,12 @@
  * authorized RDS issues) and "Remote Desktop can't connect to the remote computer for one of these
  * reasons: …" (Microsoft Learn, Remote Desktop can't connect to the remote computer). The groups of
  * an RDP token (REMOTE INTERACTIVE LOGON S-1-5-14 and INTERACTIVE, no CONSOLE LOGON) from captured
- * `whoami /groups` output inside an RDP session.
+ * `whoami /groups` output inside an RDP session. The Source Network Address of a 4625 is the address
+ * of the machine the attempt came from, and its Source Port is 0 for an interactive logon: Microsoft
+ * Learn, event 4625.
  *
  * Discrimination (git stash of src/network, src/shell, src/terminal, src/powershell, src/labs):
- * 11 of the 12 cases fail before the change. The one that passes either way is the witness: a member
+ * 12 of the 13 cases fail before the change. The one that passes either way is the witness: a member
  * of Remote Desktop Users opens a session with dialRdp, proving the lab, the listener and CredSSP
  * work before anything is refused.
  */
@@ -120,6 +122,16 @@ describe('Remote Desktop: listener, logon right, desktop on the wire, session ut
     expect(dialled.failure).toBe('logon-type');
     expect(await pc.type('mstsc /v:192.168.95.10', ALICE)).toMatch(
       /^Remote Desktop Connection\nThe connection was denied because the user account is not authorized for remote login\.$/m);
+  });
+
+  it("the refusal is a 4625 of type 10 that names the client's address", async () => {
+    const { pc, srv } = await buildLab();
+    await pc.type('mstsc /v:192.168.95.10', ALICE);
+    const message = await srv.type("(Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625} -MaxEvents 1).Message");
+    expect(message).toMatch(/^Logon Type:\t+10$/m);
+    expect(message).toMatch(/^\tStatus:\t+0xC000015B$/m);
+    expect(message).toMatch(/^\tSource Network Address:\t192\.168\.95\.20$/m);
+    expect(message).toMatch(/^\tSource Port:\t+0$/m);
   });
 
   it('the desktop runs with a RemoteInteractive token on the server', async () => {
