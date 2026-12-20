@@ -45,7 +45,7 @@ import { NO_ARCHIVED_LOG, NO_BACKUP_SET, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY }
 import { groupDatafilesPerSet } from '../core/datafileSetGrouping';
 import { availableCopiesOf, pieceNumberOf, pieceReadLines, readableCopyOf } from '../core/backupSetCopies';
 import { snapshotControlfilePath } from '../core/snapshotControlfile';
-import { resolveFormatSpec } from '../core/formatSpec';
+import { resolveFormatSpec, type ImageCopyKind } from '../core/formatSpec';
 import { renderBackupPieceImage, parseBackupPieceImage } from '../core/BackupPieceImage';
 import { archivedLogLines, backupSetLines, backupSummaryLines, restorePreviewLines } from '../core/backupSetReport';
 import { renderControlFileImage, controlFileBody, type ControlFileImage } from '@/database/oracle/storage/ControlFileImage';
@@ -362,7 +362,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       const refus = this._refuseCorruptDatafiles(job, datafiles);
       if (refus !== null) return refus;
     }
-    const basePath = this._resolvePath(params.format, tag, omfKind, 1, fichierUnique, 1, params.destination);
+    const basePath = this._resolvePath(params.format, tag, omfKind, 1, isControlfile && params.asCopy === 'true' && !isAutobackup ? { imageCopy: 'controlfile' } : fichierUnique, 1, params.destination);
 
     const cumulative = params.cumulative === 'true';
     const rawSize = isControlfile
@@ -478,7 +478,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       this._ctx.checkpointDatafiles?.();
       const imagesCopiees = this._readDatafileImages(datafiles);
       for (const df of datafiles) {
-        const copyPath = this._resolvePath(params.format, tag, 'datafile-copy', 1, { fileNumber: df.fileNo, tablespace: df.tablespace }, 1, params.destination);
+        const copyPath = this._resolvePath(params.format, tag, 'datafile-copy', 1, { fileNumber: df.fileNo, tablespace: df.tablespace, imageCopy: 'datafile' }, 1, params.destination);
         this._bus.emit({
           type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'copy_datafile', pct: 30,
           message: `channel ${channelId}: starting datafile copy\ninput datafile file number=${String(df.fileNo).padStart(5, '0')} name=${df.path}`,
@@ -1247,7 +1247,7 @@ export class RmanJobEngine implements IRmanJobEngine {
   /** Resolve a piece file path from an optional FORMAT template + tag. */
   private _resolvePath(
     format: string | undefined, tag: RmanTag, kind: OmfBackupKind, pieceNumber = 1,
-    seul?: { fileNumber?: number; tablespace?: string }, copyNumber = 1, destination?: string,
+    seul?: { fileNumber?: number; tablespace?: string; imageCopy?: ImageCopyKind }, copyNumber = 1, destination?: string,
   ): string {
     if (!format) {
       const dest = destination ?? this._ctx.getSpfileParam('db_recovery_file_dest') ?? ORACLE_CONFIG.FRA;
@@ -1269,6 +1269,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       at:           rmanWall(this._ctx),
       fileNumber:   seul?.fileNumber,
       tablespace:   seul?.tablespace,
+      imageCopy:    seul?.imageCopy,
     });
   }
 
