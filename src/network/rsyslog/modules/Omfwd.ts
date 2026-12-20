@@ -275,11 +275,11 @@ class OmfwdWorker implements TransactionalActionWorker {
       const skip = settings.connectionErrorSkip;
       if (skip <= 1) {
         this.context.runtime.error(
-          `omfwd: [wrkr ${this.workerId}/${this.threadIdentifier}] ${reason}Server is ${target.name}:${target.port}. ${advice}`, code,
+          `omfwd: [wrkr ${this.workerId}/${this.threadIdentifier}] ${reason} Server is ${target.name}:${target.port}. ${advice}`, code,
         );
       } else if (state.connectionErrorCount++ % skip === 0) {
         this.context.runtime.error(
-          `omfwd: [wrkr ${this.workerId}] ${reason}Server is ${target.name}:${target.port}. ${advice} Note that the next ${skip - 1} connection error messages will be skipped.`,
+          `omfwd: [wrkr ${this.workerId}] ${reason} Server is ${target.name}:${target.port}. ${advice} Note that the next ${skip - 1} connection error messages will be skipped.`,
           code,
         );
       }

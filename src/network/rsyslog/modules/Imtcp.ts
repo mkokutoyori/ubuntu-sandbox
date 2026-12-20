@@ -1,7 +1,7 @@
 import type { NvList } from '../config/Ast';
 import { arrayParam, getParams, numberParam, reportUnused, stringParam, type ParamDescriptor, type ParamValues } from '../config/Params';
 import type { AllowedSenderList } from '../engine/AllowedSenders';
-import type { Listener, StreamConnection } from '../engine/Host';
+import { FOPEN_FILE_MODE, type Listener, type StreamConnection } from '../engine/Host';
 import { RS_RET } from '../engine/Log';
 import type { StatsObject } from '../engine/Statistics';
 import { emptyTlsExtras, copyTlsExtras, readTlsExtras, resolveStreamTls, type StreamTlsExtras, type StreamTlsOptions } from '../engine/StreamDriver';
@@ -157,6 +157,7 @@ class TcpSession {
 }
 
 class ImtcpListener implements InputInstance {
+  readonly bindsBeforePrivilegeDrop = true;
   readonly description: string;
   private listeners: Listener[] = [];
   private readonly sessions = new Set<TcpSession>();
@@ -219,7 +220,7 @@ class ImtcpListener implements InputInstance {
       );
       return false;
     }
-    if (settings.listenPortFile !== null) this.context.host.files.write(settings.listenPortFile, `${outcome.listeners[0].port}\n`);
+    if (requested === 0 && settings.listenPortFile !== null) this.context.host.files.write(settings.listenPortFile, String(outcome.listeners[0].port), FOPEN_FILE_MODE);
     this.listeners = outcome.listeners;
     this.statistics = this.context.statistics.create(`${this.displayInputName}(${port})`, { origin: 'imtcp' });
     this.statistics.addCounter({ name: 'submitted', read: () => this.submitted, reset: () => { this.submitted = 0; } });
