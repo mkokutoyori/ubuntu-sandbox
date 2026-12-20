@@ -157,6 +157,26 @@ eux echouera.
 
 ## Pile TCP/IP
 
+### [tcp] `connect()` prend ses ports ephemeres dans l'ordre, l'UDP les tire au hasard : deux allocateurs
+
+Mesure en ecrivant le chapitre 9 du livre Syslog. Une machine Linux du lab
+qui ouvre une connexion TCP part toujours du port 32768, puis 32769, 32770 :
+`ss -tnp` sur SRV-WEB montre `192.168.50.20:32768 -> 192.168.50.10:514`
+pour la connexion de rsyslogd, et la suivante prend 32770. Au meme moment,
+`logger -n` en UDP part de ports tires au hasard (45918, 57634, 42702).
+Les deux choix viennent de deux allocateurs differents pour une meme
+question : `TcpStack.nextEphemeral` (sequentiel, `nextEphemeralPort`) et
+`allocateEphemeralPort` de `layers/transport/EphemeralPorts.ts` (aleatoire),
+que lit l'UDP. Un Linux choisit le port source d'un `connect()` dans
+`__inet_hash_connect` (`net/ipv4/inet_hashtables.c`), a partir d'un
+decalage calcule pour la destination. Le noyau de jammy n'a pas ete lu
+dans ce changement, d'ou l'absence de reference precise.
+Ce n'est pas corrige ici : la correction changerait le port source de
+chaque echange TCP du simulateur, et de nombreux tests lisent
+32768/49152. Il faut d'abord porter l'algorithme depuis la source du noyau
+a la version que la machine annonce, puis faire de `EphemeralPorts` le seul
+allocateur, l'UDP et le TCP appelant chacun la regle de son protocole.
+
 ### [netfilter] la ligne LOG d'IPv6 et `--log-uid` ne suivent pas encore nf_log_syslog.c
 
 Mesure en ecrivant le chapitre 16 du livre de securite Linux. La ligne IPv4
