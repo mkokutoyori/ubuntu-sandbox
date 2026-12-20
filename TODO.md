@@ -1049,8 +1049,8 @@ Brulerie (`linux-server`) :
   `show_system_status`.
 - **Deux versions de systemd sur une machine** : `journalctl`, `loginctl`, `hostnamectl` et `systemd-id128` annoncent systemd 255
   (`JOURNALCTL_VERSION` et `SYSTEMD_FEATURES` de `JournalctlTool.ts`, dont ils sont portes) et le journal porte `_RUNTIME_SCOPE` (ajoute en
-  252), quand `systemctl`, `networkctl`, `resolvectl`, dpkg et la banniere d'amorcage annoncent 249.11-0ubuntu3 (`systemd/SystemdVersion.ts`,
-  lu dans le paquet de jammy).
+  252), quand `systemctl`, `networkctl`, `resolvectl`, dpkg et la banniere d'amorcage annoncent la version du paquet systemd installe
+  (249.11-0ubuntu3 a l'image, `systemd/SystemdVersion.ts`).
 - **Deux instants d'amorcage** : `HostLifecycle` (lu par `/proc/uptime`, `uptime`, `w`) et `LinuxLogManager.bootTime` (lu par le monotone
   du journal) different : apres un import, `/proc/uptime` vaut `0.00 0.00` quand `journalctl -o short-monotonic` date les lignes a 30 s.
 **Pourquoi ce n'est pas ferme** : la socket et les alias sont l'increment suivant ; la limite de taches demande le modele `threads-max` ;
@@ -1322,9 +1322,30 @@ paquet puis les demarre. Restent :
   pose `/etc/bind/named.conf` : `systemctl start named` marche donc sans
   paquet. Une vingtaine de tests demarrent `named` sans `apt install` ;
   retirer l'unite de l'image demande de les faire installer d'abord ;
-- aucune archive n'est modelisee : les lignes de telechargement (« Need to
-  get », « Get: », « Fetched ») ne sont pas imprimees, et un paquet ne pose
-  que ses unites, ses fichiers de configuration connus et ses comptes.
+- l'archive n'est modelisee que par ses INDEX (`packages/JammyArchive.ts`,
+  tire des Packages de jammy, jammy-updates et jammy-security, main et
+  universe) : `apt update` ne fait que des `Hit:`, `apt install/upgrade`
+  n'imprime aucune ligne de telechargement (« Need to get », « Get: »,
+  « Fetched »), et un paquet ne pose que ses unites, ses fichiers de
+  configuration connus et ses comptes ; jammy-backports est declare mais
+  vide (son index n'a pas ete tire) ;
+- `apt install` d'un paquet absent pose la version du CATALOGUE, pas le
+  candidat des poches : un paquet installe apres `apt update` peut donc etre
+  aussitot `upgradable` ;
+- plusieurs versions du catalogue ne sont d'aucune poche jammy, parce que
+  l'outil simule est porte d'une autre version : curl 8.5.0 (noble, et
+  `curl -V` l'annonce), nginx 1.24.0 (depot nginx.org), iproute2 6.1,
+  net-tools 2.10, psmisc 23.7, rsyslog, lldpd, radvd, tcpreplay,
+  wireguard-tools, macchanger, tftpd-hpa : `apt list --installed` les montre
+  `[installed,local]`. Les aligner demande de reporter chaque outil sur sa
+  version jammy ;
+- `/var/log/apt/history.log` n'a pas de ligne `Requested-By:` (apt l'ecrit
+  d'apres SUDO_UID, que le `sudo` simule ne pose pas), et
+  `/var/log/apt/term.log` et `/var/log/dpkg.log` ne sont pas ecrits ;
+- une mise a jour ne change que la version : le comportement de l'outil mis
+  a jour reste celui de la version portee (seuls `systemctl --version`,
+  `networkctl`, `resolvectl`, `ssh -V` et la banniere de sshd suivent le
+  paquet installe).
 - l'image serveur fait tourner d'office auditd, fail2ban, freeradius et
   oracle-ohasd, qu'un Ubuntu Server 22.04 n'installe pas ; une cinquantaine
   de tests les utilisent sans `apt install`. Depuis que `apt purge` retire

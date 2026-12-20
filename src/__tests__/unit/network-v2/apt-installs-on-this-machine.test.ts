@@ -85,7 +85,7 @@ describe('apt installs on this machine', () => {
     const machine = pc();
     await machine.executeCommand('sudo apt install -y nginx');
     expect(await machine.executeCommand('dpkg -l nginx')).toMatch(/^ii  nginx /m);
-    expect(await machine.executeCommand('apt list --installed')).toContain('nginx/jammy,now 1.24.0-1~jammy amd64 [installed]');
+    expect(await machine.executeCommand('apt list --installed')).toContain('nginx/now 1.24.0-1~jammy amd64 [installed,local]');
     expect(await machine.executeCommand("sed -n '/^Package: nginx$/,/^$/p' /var/lib/dpkg/status")).toContain('Status: install ok installed');
   });
 

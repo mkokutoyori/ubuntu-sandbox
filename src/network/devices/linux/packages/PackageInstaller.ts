@@ -25,6 +25,8 @@ export interface PackageHost extends PackageStateHost {
     disable(name: string): unknown;
     start(name: string): unknown;
     stop(name: string): unknown;
+    restart(name: string): unknown;
+    isActive(name: string): boolean;
   };
   readonly userMgr: {
     getUser(name: string): { gid: number; uid?: number } | undefined;
@@ -176,6 +178,13 @@ export function installPackage(host: PackageHost, entry: PackageEntry): void {
     host.serviceMgr.start(unit);
   }
   recordPackageState(host, entry, 'installed');
+}
+
+export function upgradePackage(host: PackageHost, entry: PackageEntry, version: string): void {
+  recordPackageState(host, entry, 'installed', version);
+  for (const unit of entry.units ?? []) {
+    if (host.serviceMgr.isActive(unit)) host.serviceMgr.restart(unit);
+  }
 }
 
 export function removePackage(host: PackageHost, entry: PackageEntry, purge: boolean): void {

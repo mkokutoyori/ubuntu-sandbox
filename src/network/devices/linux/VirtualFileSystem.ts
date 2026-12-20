@@ -1,4 +1,5 @@
 import { SYSCTL_PACKAGE_FILES } from './SysctlPackageFiles';
+import { JAMMY_CLOUD_SOURCES_LIST, SOURCES_LIST_D, SOURCES_LIST_PATH } from './packages/AptSources';
 import { UFW_PACKAGE_FILES } from './netfilter/UfwPackageFiles';
 import { UFW_RULES_FILES, UFW_SHARED_RULES_DIRECTORY } from './netfilter/UfwInit';
 import { deferContent } from '@/network/core/DeferredContent';
@@ -451,6 +452,9 @@ export class VirtualFileSystem {
     this.createFileAt(SYSTEM_CONFIG_FILE, SYSTEM_CONFIG_DEFAULTS, 0o644, 0, 0);
     for (const path of pluginFilePaths(LIBSASL2_MODULES_PLUGINS)) this.createFileAt(path, '\x7fELF', 0o644, 0, 0);
     this.createFileAt('/etc/os-release', OS_RELEASE, 0o644, 0, 0);
+    this.mkdirp(SOURCES_LIST_D, 0o755, 0, 0);
+    this.mkdirp('/etc/apt/apt.conf.d', 0o755, 0, 0);
+    this.createFileAt(SOURCES_LIST_PATH, JAMMY_CLOUD_SOURCES_LIST, 0o644, 0, 0);
     for (const directory of NANO_PACKAGE_DIRECTORIES) this.mkdirp(directory, 0o755, 0, 0);
     for (const file of NANO_PACKAGE_FILES) this.createFileAt(file.path, file.content, 0o644, 0, 0);
     for (const link of NANO_PACKAGE_LINKS) this.createSymlink(link.path, link.target, 0, 0);

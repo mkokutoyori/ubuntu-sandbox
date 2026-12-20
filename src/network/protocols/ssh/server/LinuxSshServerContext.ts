@@ -9,6 +9,8 @@
  */
 
 
+import { installedVersionIn } from '@/network/devices/linux/packages/PackageState';
+import { opensshServerIdentification } from '../serverIdentification';
 import { simulationNowMs } from '@/network/core/SystemClock';
 import { readSshdConfig } from './SshdConfigText';
 import { UBUNTU_2204_SSHD_CONFIG } from './UbuntuSshdConfigFile';
@@ -823,6 +825,10 @@ export class LinuxSshServerContext implements ISshServerContext {
     this.openPamSession(user, fromIp);
     if (this.device instanceof LinuxMachine) this.device.openSshSessionRecord(user, fromIp, fromIp);
     else this.executor?.lastlog.record(user, fromIp, 'pts/0');
+  }
+
+  serverIdentification(): string {
+    return opensshServerIdentification(installedVersionIn(this.vfs, 'openssh-server'));
   }
 
   clientPort(fromIp: string): number | undefined {
