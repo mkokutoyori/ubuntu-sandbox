@@ -1,6 +1,6 @@
 import type { NvList } from '../config/Ast';
 import { getParams, numberParam, reportUnused, type ParamDescriptor, type ParamValues } from '../config/Params';
-import type { Listener, LocalStreamBinding, StreamConnection } from '../engine/Host';
+import { FOPEN_FILE_MODE, type Listener, type LocalStreamBinding, type StreamConnection } from '../engine/Host';
 import { RS_RET } from '../engine/Log';
 import { isNumericHost } from '../engine/NumericHost';
 import type { DirectiveRegistration, InputContext, InputInstance, InputModule, ModuleContext } from '../engine/Modules';
@@ -344,7 +344,7 @@ class PtcpServer implements InputInstance {
       for (const each of outcome.listeners) listener.closers.push(() => each.close());
       if (port === 0) {
         port = first.port;
-        if (settings.listenPortFile !== null && !this.context.host.files.write(settings.listenPortFile, String(port))) {
+        if (settings.listenPortFile !== null && !this.context.host.files.write(settings.listenPortFile, String(port), FOPEN_FILE_MODE)) {
           this.context.runtime.error('imptcp: ListenPortFileName: error while trying to open file', RS_RET.IO_ERROR);
           for (const close of listener.closers) close();
           return false;

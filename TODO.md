@@ -157,48 +157,6 @@ eux echouera.
 
 ## Pile TCP/IP
 
-### [tcp] `tcp_tw_reuse` vaut 0 au lieu de 2 et ne decide pas le port d'un `connect()`
-
-Mesure en portant `__inet_hash_connect` (Linux v5.15.173) pour le port source
-d'un `connect()`. `cat /proc/sys/net/ipv4/tcp_tw_reuse` imprime `0` sur une
-machine Linux du simulateur ; le noyau 5.15 met 2 (`tcp_sk_init`,
-`net/ipv4/tcp_ipv4.c` : `net->ipv4.sysctl_tcp_tw_reuse = 2`). La valeur est
-rangee dans la `SocketTable` (`setTcpTwReuse`), qui ne s'en sert que pour
-laisser un `bind()` evincer une prise en TIME-WAIT ; le noyau la lit dans
-`tcp_twsk_unique`, appele par `__inet_check_established` quand un `connect()`
-retombe sur le quadruplet d'une prise en TIME-WAIT : avec 2, la reprise n'est
-permise que si l'une des deux adresses est une boucle locale (ou la prise liee
-a `lo`), que les horodatages TCP etaient actifs et qu'une seconde a passe.
-`TcpStack.connectBucketTaken` tient aujourd'hui tout quadruplet existant, en
-TIME-WAIT compris, pour occupe : c'est le comportement du noyau hors boucle
-locale, pas sur `lo`. Non ferme ici : il faut porter `tcp_twsk_unique` sur la
-pile (horodatage `tw_ts_recent_stamp` de la prise en TIME-WAIT) et retirer la
-valeur de la `SocketTable`, qui n'a pas a la connaitre.
-
-### [ssh] `ssh -R 0:hote:port` est refuse au lieu d'allouer le port sur le serveur
-
-Mesure en portant `inet_csk_find_open_port` (Linux v5.15.173) pour un `bind()`
-sur le port 0. `SshPortForward.parse('remote', '0:host:80')` rend `null`, et
-`ssh-lan-remoteforward.test.ts` l'epingle. OpenSSH 8.9p1 l'accepte : `ssh.1`
-dit qu'avec le port 0 l'ecoute est allouee dynamiquement par le serveur et
-annoncee au client, qui imprime `Allocated port %u for remote forward to
-%s:%d` (`ssh.c`, `ssh_confirm_remote_forward`). Le cote serveur est pret :
-`LinuxSshServerContext.openRemoteForward` ecoute avec `SO_REUSEADDR` comme
-`channel_setup_fwd_listener_tcpip`, et la pile choisit le port comme le noyau.
-Non ferme ici : il faut que la reponse `tcpip-forward` porte le port alloue
-(RFC 4254 §7.1) et que le client l'imprime, puis corriger le test qui epingle
-le refus.
-
-### [nmap] le port source d'un balayage `-sS` vient de l'allocateur du noyau
-
-Mesure en corrigeant `probe-nmap-leurres-et-source` apres le portage de
-`__inet_hash_connect` : sans `-g`, une sonde SYN de `nmap -sS` part du port que
-`TcpStack.scanProbeDetail` demande a l'allocateur de `connect()` (32768 avant,
-un port tire pour la destination maintenant). nmap forge ses sondes brutes et
-choisit lui-meme ce port (`magic_port` de `NmapOps`), sans passer par le noyau.
-Non ferme ici : la source de nmap a la version que le simulateur annonce n'a pas
-ete lue, et le port exact (plage, increment par essai) doit en venir.
-
 ### [netfilter] la ligne LOG d'IPv6 et `--log-uid` ne suivent pas encore nf_log_syslog.c
 
 Mesure en ecrivant le chapitre 16 du livre de securite Linux. La ligne IPv4
@@ -248,6 +206,23 @@ protocoles. Ni la page ni le guide des messages systeme ne sont joignables
 depuis cet environnement (www.cisco.com ne se resout pas) et `official_docs`
 ne les contient pas : le texte n'est pas change tant qu'une capture ou la
 documentation ne le donne pas. Le livre ne montre pas ces lignes.
+
+### [ios] `logging host` n'annonce pas le debut de l'envoi vers le serveur
+
+Mesure en ecrivant le chapitre 10 du livre Syslog. Sur `R-MIRABELLE`,
+`logging host 192.168.50.10` puis `end` ne produit que
+`%SYS-5-CONFIG_I`. Un IOS 15 reel annonce aussi l'ouverture de la
+destination par un message `%SYS-6-LOGGINGHOST_STARTSTOP` (et sa
+fermeture a `no logging host`), qui part lui-meme vers le serveur et
+decale le compteur `Trap logging` et le compteur en tete des messages.
+Son texte exact (port, transport, « CLI initiated ») et le moment ou il
+est emis ne sont pas sources : le guide des messages systeme de Cisco
+n'est pas joignable d'ici et `official_docs` ne le contient pas. Le
+message n'est pas invente. Le chapitre 10 depend de son absence a deux
+endroits, a revoir des que le texte est source : « le compteur de la
+destination Trap a gagne un message » apres `logging host`, et les trois
+messages comptes pour le serveur sur le port 10514 (etape
+`ch10-compte-routeur`), contre deux lignes recues.
 
 ### [ios] une vty fermee par `access-class` : `nc` se connecte, `ssh` lit « Connection refused »
 
@@ -477,13 +452,11 @@ ecarts connus, tous deux mesures sur le laboratoire :
 reseau ne joint pas, et la regle est de ne pas implementer plutot que de
 deviner.
 
-### [windows] `quser` est inconnu ; libelles d'erreur de `tzutil` et `eventcreate` non attestes
-**Mesure** : `quser` repond « not recognized » sur une machine Windows simulee. `tzutil /g|/l|/s` et
-`eventcreate` existent maintenant, sur le fuseau de l'identite (celui de `Set-TimeZone`) et sur le journal
+### [windows] libelles d'erreur de `tzutil` et `eventcreate` non attestes
+**Mesure** : `tzutil /g|/l|/s` et
+`eventcreate` existent, sur le fuseau de l'identite (celui de `Set-TimeZone`) et sur le journal
 que lisent `Get-EventLog` et `wevtutil`.
-**Pourquoi ce n'est pas ferme** : `quser` demande une table de sessions interactives avec heure d'ouverture
-(`RdpSessionTable` n'en porte pas) et une mise en page en colonnes qu'aucune transcription ici ne donne.
-Les phrases `TZUTIL: Invalid time zone X.` et `TZUTIL: Invalid number of arguments for /s.` viennent d'un
+**Pourquoi ce n'est pas ferme** : les phrases `TZUTIL: Invalid time zone X.` et `TZUTIL: Invalid number of arguments for /s.` viennent d'un
 compte rendu secondaire, pas d'une transcription ; les refus d'`eventcreate` (`Invalid Argument/Option`,
 `option is required`) suivent la famille des messages `ERROR:` de Windows sans transcription non plus ;
 `Write-EventLog` dans un journal inconnu garde le libelle du fournisseur (`Cannot open log`), la vraie
@@ -6947,16 +6920,21 @@ Constat (livre, chapitre 9) : l'attribution des droits (`UserRightsAssignment`),
 `whoami` imprime et le filtrage de l'UAC sont réels, mais seuls les droits d'ouverture de session
 RÉSEAU (types 3 et 8) décident : `SeNetworkLogonRight` / `SeDenyNetworkLogonRight` à l'ouverture
 d'une session SMB (`WindowsUserManager.checkCredentials`). Restent :
-(1) `SeInteractiveLogonRight`, `SeRemoteInteractiveLogonRight`, `SeBatchLogonRight`,
-`SeServiceLogonRight` et leurs refus sont stockés, exportés et configurés par `secedit`, mais rien
-ne les lit : ni la session console (`setCurrentUser`), ni `runas`, ni une tâche planifiée, ni un
-service, ni le Bureau à distance (type 10, livre partie 3). L'authentification SSH
+(1) `SeRemoteInteractiveLogonRight` et son refus décident l'ouverture d'une session de Bureau à
+distance (type 10). `SeInteractiveLogonRight`, `SeBatchLogonRight`, `SeServiceLogonRight` et leurs
+refus sont stockés, exportés et configurés par `secedit`, mais rien ne les lit : ni la session
+console (`setCurrentUser`), ni `runas`, ni une tâche planifiée, ni un service. L'authentification SSH
 (`remoteCredentials.ts`) vérifie le mot de passe comme une session de type 2 alors que le 4624
 qu'elle écrit dit 8 ou 3 : le refus réseau ne s'y applique donc pas.
 (2) Le jeton filtré décide l'accès SMB mais pas l'accès local : la garde du système de fichiers
 (`WindowsFsAccess.principalOf`) lit l'appartenance à Administrators, si bien que `adm-tech`,
 dont `whoami` montre le jeton `Medium` et `Administrators` en refus seulement, écrit dans
-`C:\Windows` et crée un compte (`New-LocalUser`) depuis une console PowerShell non élevée.
+`C:\Windows` et crée un compte (`New-LocalUser`) depuis une console PowerShell non élevée. De même,
+`logoff` et `tsdiscon` sur la session d'un autre utilisateur décident par l'appartenance à
+Administrators : dans une session de Bureau à distance non élevée, `adm-tech` ferme la session de
+`marie` là où le Contrôle total sur la session, accordé à Administrators, lui serait refusé. Il
+manque aussi un chemin d'élévation dans une session distante (`Start-Process -Verb RunAs` ne donne
+pas de console élevée).
 Raison du report : les sessions SSH (OpenSSH pour Windows donne son jeton complet à un
 administrateur) et WinRM exécutent leurs commandes par `setCurrentUser` sans dire quel jeton
 elles portent ; filtrer localement par compte les restreindrait à tort. À fermer avec la partie 3
@@ -6979,6 +6957,52 @@ racine, où `Set-Content` et `copy` lui sont refusés, et relit la clé privée 
 `C:\ProgramData\ssh`. Brancher la garde fait tomber 20 cas dans 12 fichiers de tests SSH qui
 génèrent leurs clés à la racine de `C:\` en tant que `User` ; ils sont à déplacer sous le profil
 avec la partie 3 du livre (SSH sous Windows), qui fermera l'écart.
+
+### [windows] Bureau à distance : textes non sourcés et options non évaluées
+Constat (livre, chapitre 11) : l'écouteur `RDP-Tcp`, le droit `SeRemoteInteractiveLogonRight`, le
+bureau qui passe sur le fil chiffré, `qwinsta`/`quser`/`logoff`/`tsdiscon` et l'audit 4778/4779 sont
+réels. Restent :
+(1) Les boîtes de `mstsc` ne sont sourcées qu'en partie. La ligne « These credentials will be used to
+connect to … » de la boîte d'identification n'est pas reproduite ; « The logon attempt failed » et le
+texte du compte verrouillé ne viennent que de fils de questions-réponses ; toute autre cause d'échec
+CredSSP rend le générique « Your credentials did not work ». Il n'y a pas d'avertissement de
+certificat : le client accepte le certificat de n'importe quel serveur (`allowUntrustedPeer`), et un
+nom que le résolveur ne connaît pas donne la boîte « can't connect » au lieu de « Remote Desktop
+can't find the computer », dont le texte n'est pas sourcé.
+(2) `tsdiscon` refusé imprime `Error [5]: Access is denied.` par analogie avec `logoff`, sans
+transcription ; sur une session inconnue il n'imprime rien (code de sortie 1). `qwinsta <filtre>`
+ignore son argument : le libellé d'un filtre sans correspondance n'est pas sourcé. `logoff` tapé à la
+console sans argument imprime la ligne d'usage de l'ancien `logoff`.
+(3) `/server:` et `/v` de `logoff`, `tsdiscon`, `quser` et `qwinsta` ne sont pas évalués : agir sur un
+autre serveur demande l'interface RPC de MS-TSTS, absente.
+(4) `mstsc.exe`, `quser.exe`, `tsdiscon.exe` et `cmdkey.exe` ne sont pas dans `WinPrograms` (tailles de
+fichier non sourcées) : `where mstsc` ne les trouve pas. `cmdkey` n'existe pas : seule la ligne
+`CMDKEY: Credential added successfully.` est sourcée, ni la mise en page de `/list` ni la sortie de
+`/delete` ne le sont.
+(5) NLA : CredSSP vérifie le mot de passe et le droit de type 10, mais pas `SeNetworkLogonRight` ni
+`SeDenyNetworkLogonRight`, qu'une authentification réseau préalable exige sur un Windows réel ; les
+valeurs `UserAuthentication` et `SecurityLayer` de `RDP-Tcp` ne sont ni écrites ni lues. Prévu avec
+le client `xfreerdp` du chapitre 12.
+(6) Les messages de 4778 et 4779 ne portent que le compte et le type d'ouverture, sans les blocs
+`Session` (`Session Name`) et `Additional Information` (`Client Name`, `Client Address`) de la page
+Microsoft Learn de ces événements, dont la mise en page exacte n'a pas été relevée. Une reconnexion
+n'écrit pas de 4624 (une capture montre parfois un type 7 à la reconnexion, non confirmé).
+
+### [windows] `whoami` : ce que les formats ne disent pas encore, et un `getmac /fo list` écrit à part
+Constat : `whoami /user|/groups|/priv|/all` accepte `/fo table|list|csv` et `/nh`, et plusieurs
+sections dans le même appel (page whoami d'official_docs ; mise en page de la liste d'après une
+capture de `whoami /all /fo list` ; ligne d'en-tête CSV lue par `ConvertFrom-Csv`). Restent :
+(1) Les libellés d'une valeur de `/fo` inconnue, de `/nh` avec `/fo list` et de `/fo` sans section ne
+sont pas sourcés : ils répondent par l'`ERROR: Invalid argument/option - 'x'.` générique des outils
+en ligne de commande. (2) Avec `/nh` en tableau, le titre de section (`GROUP INFORMATION` et ses
+tirets) reste imprimé : aucune capture ne dit s'il disparaît aussi. (3) `/upn`, `/fqdn`, `/logonid`
+et `/claims` sont refusés, et `/all` n'imprime pas la section `USER CLAIMS INFORMATION` d'un Windows
+réel : rien ici ne porte de revendication Kerberos ni d'identifiant de session lisible. (4) Le rendu
+« libellé : valeur » de `whoami` et de `schtasks` est partagé (`WinListFormat.renderListBlock` :
+deux-points collé au libellé, valeurs alignées deux colonnes après le plus long) ; `tasklist` écrit
+le sien en dur, à la même largeur sauf pour `/svc`, et `getmac /fo list` aligne les deux-points
+(`Transport Name  :`). Faute d'une capture de `getmac /fo list` et de `tasklist /svc /fo list`, ni
+l'un ni l'autre n'a été basculé sur le rendu partagé.
 
 ### [windows] `Select-Object *` garde la vue par défaut d'un objet reconnu à sa forme
 Constat : `Get-SmbSession | Select-Object *` imprime la table à quatre colonnes de

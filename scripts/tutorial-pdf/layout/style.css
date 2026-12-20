@@ -201,6 +201,7 @@ li { margin: 0.12em 0; text-align: justify; }
 code {
   font-family: "DejaVu Sans Mono", "Liberation Mono", monospace;
   font-size: 0.84em;
+  hyphens: manual;
   color: #263238;
   background: #eef1f5;
   padding: 0 0.18em;

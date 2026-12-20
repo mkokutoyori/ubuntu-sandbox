@@ -147,7 +147,7 @@ import { echoedControl, echoesInput, interruptsOn } from '@/network/devices/linu
 import { handleLsnrctl, handleTnsping, handleDbca, handleOrapwd, handleAdrci, handleExpdp, handleImpdp, handleSqlldr } from '@/terminal/commands/OracleCommands';
 import type { FlowContext, InteractiveStep } from '@/terminal/core/types';
 
-import { localListenerFailure, NO_LOCAL_FORWARDING, remoteForwardFailure } from '@/network/protocols/ssh/ForwardOpening';
+import { localListenerFailure, NO_LOCAL_FORWARDING, remoteForwardReport } from '@/network/protocols/ssh/ForwardOpening';
 
 
 // ─── Theme ────────────────────────────────────────────────────────
@@ -3140,9 +3140,9 @@ export class LinuxTerminalSession extends TerminalSession {
     }
     if (local.length > 0 && opened === 0) this.addLine(NO_LOCAL_FORWARDING);
     for (const forward of meta.remoteForwards ?? []) {
-      if (machine === null || !machine.openSshRemoteForward(forward, session)) {
-        this.addLine(remoteForwardFailure(forward.listenPort));
-      }
+      const bound = machine === null ? null : machine.openSshRemoteForward(forward, session);
+      const report = remoteForwardReport(forward.listenPort, bound, forward.destHost!, forward.destPort!);
+      if (report !== null) this.addLine(report);
     }
   }
 

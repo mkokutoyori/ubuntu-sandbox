@@ -62,7 +62,7 @@ import type { CrossVendorSshHost } from '../../../protocols/ssh/server/CrossVend
 import { SshConnectionRequest } from '../../../protocols/ssh/server/SshConnectionRequest';
 import { authorizedKeyAdmits, parseAuthorizedKeysLine, sshWildcardMatches, type AuthorizedKey } from '../../../protocols/ssh/SshPureUtils';
 import { parseProxyJumpSpec, type ProxyHop } from '@/terminal/sessions/sshArgs';
-import { localListenerFailure, NO_LOCAL_FORWARDING, remoteForwardFailure } from '../../../protocols/ssh/ForwardOpening';
+import { localListenerFailure, NO_LOCAL_FORWARDING, remoteForwardReport } from '../../../protocols/ssh/ForwardOpening';
 
 /** The four-tuple of a TCP handshake the SSH client performed. */
 export interface SshConnectionTuple {
@@ -407,9 +407,11 @@ function setupPortForwards(opts: SshClientOpts, flags: string[]): string {
   let localOpened = 0;
   for (const fwd of forwards) {
     if (fwd.listensOnServer) {
-      const accepted = table !== undefined && carrier !== undefined
-        && table.openRemote(fwd, carrier.session, carrier.clientHost, carrier.resolveHost);
-      if (!accepted) diagnostics += `${remoteForwardFailure(fwd.listenPort)}\n`;
+      const bound = table !== undefined && carrier !== undefined
+        ? table.openRemote(fwd, carrier.session, carrier.clientHost, carrier.resolveHost)
+        : null;
+      const report = remoteForwardReport(fwd.listenPort, bound, fwd.destHost!, fwd.destPort!);
+      if (report !== null) diagnostics += `${report}\n`;
       continue;
     }
     localRequested++;

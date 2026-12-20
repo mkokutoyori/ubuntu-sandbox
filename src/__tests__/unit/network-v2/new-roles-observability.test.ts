@@ -83,6 +83,7 @@ describe('RDP observability (§5 P23)', () => {
     const closed = collect<RdpDomainEvent>(server, 'rdp.session.closed');
 
     await run(ps(server), 'Enable-RemoteDesktop');
+    await run(ps(server), 'net localgroup "Remote Desktop Users" bob /add');
     const verifier = new CertificateVerifier({ trustAnchors: [server.getRdpTlsCertificate()] });
     const result = client.dialRdp('192.168.99.10', 'bob', 'bob', verifier);
     expect(result.ok).toBe(true);

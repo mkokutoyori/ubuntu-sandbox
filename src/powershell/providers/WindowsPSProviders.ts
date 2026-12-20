@@ -3744,8 +3744,7 @@ class WindowsRdpAdapter implements IRdpProvider {
   listSessions(): RdpSessionInfo[] { return this.pc.rdp.sessions.list(); }
 
   logoff(sessionId: number): RdpOpResult {
-    const existed = this.pc.rdp.sessions.logoff(sessionId);
-    if (!existed) return { ok: false, message: `logoff : No session exists for ID ${sessionId}.` };
+    if (!this.pc.logoffRdpSession(sessionId)) return { ok: false, message: `logoff : No session exists for ID ${sessionId}.` };
     return { ok: true, message: '' };
   }
 }

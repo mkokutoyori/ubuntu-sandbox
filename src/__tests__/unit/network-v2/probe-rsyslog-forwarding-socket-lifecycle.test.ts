@@ -12,6 +12,9 @@
  * Pass either way: the WITNESS (a message logged on the sender is filed by the collector over TCP, which proves the lab),
  * and "the next message closes it" (on the base the socket was already gone; with the fix it proves omfwd closes the
  * socket it now keeps half-open rather than leaking it).
+ * The sixth case was added afterwards: omfwd.c emitConnectionErrorMsg() prints "] %s Server is %s:%s. " where %s is
+ * "remote server closed connection. ", so the real line carries two spaces before "Server"; the simulator printed one.
+ * It falls with git stash on Omfwd.ts alone.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -83,5 +86,13 @@ describe('rsyslog forwarding socket lifecycle', () => {
     await sender.executeCommand('logger -t probe "lost or queued"');
     expect(await forwarding(sender)).toBe('');
     expect(await sender.executeCommand("grep -c 'ptcp network driver: CheckConnection detected that peer closed connection.' /var/log/syslog")).toBe('1');
+  }, 30_000);
+
+  it('omfwd then reports the closed peer with the two spaces of its format string', async () => {
+    const { sender, collector } = await lab();
+    await collector.executeCommand('systemctl stop rsyslog');
+    await sender.executeCommand('logger -t probe "lost or queued"');
+    expect(await sender.executeCommand("grep 'remote server closed connection' /var/log/syslog")).toMatch(
+      /rsyslogd: omfwd: \[wrkr 0\/\d+\] remote server closed connection\.  Server is 192\.168\.100\.50:514\. This can be caused by the remote server or an interim system like a load balancer or firewall\. Rsyslog will re-open the connection if configured to do so\./);
   }, 30_000);
 });

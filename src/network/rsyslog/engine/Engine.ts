@@ -29,6 +29,7 @@ import { WorkerQueue, type ProcessOutcome } from './Queue';
 
 const LOG_SYSLOG = 5;
 const INTERNAL_INPUT = 'rsyslogd';
+const UNPARSABLE_REPORT_LIMIT = 1000;
 
 export type StartOutcome = { readonly ok: true } | { readonly ok: false; readonly code: number; readonly exitText?: string };
 
@@ -53,6 +54,7 @@ export class RsyslogEngine implements InputSubmitter {
   private stopCallbacks: Array<() => void> = [];
   private operatingState: OperatingStateFile | null = null;
   private readonly runtimeLog: RuntimeLog;
+  private unparsableMessagesReported = 0;
 
   constructor(readonly config: LoadedConfig, private readonly host: RsyslogHost, private readonly events: EngineEvents = {}) {
     const runtimeLog: RuntimeLog = {
@@ -524,8 +526,18 @@ export class RsyslogEngine implements InputSubmitter {
       if (fields.timestamp !== null) message.timestamp = fields.timestamp;
       message.parseSuccess = true;
     } else {
-      const outcome = parseReceivedMessage(message, this.parsersFor(info.ruleset), settings.parser);
+      const parsers = this.parsersFor(info.ruleset);
+      const outcome = parseReceivedMessage(message, parsers, settings.parser);
       if (outcome === 'empty') return null;
+      if (outcome === 'could-not-parse') {
+        if (++this.unparsableMessagesReported < UNPARSABLE_REPORT_LIMIT) {
+          this.runtimeLog.error(
+            `Error: one message could not be processed by any parser, message is being discarded (start of raw msg: '${message.rawMsg.slice(0, 60)}')`,
+            parsers.length === 0 ? RS_RET.ERR : RS_RET.COULD_NOT_PARSE,
+          );
+        }
+        return null;
+      }
       if (message.discarded) return null;
     }
     if (message.rulesetName === null) message.rulesetName = info.ruleset;

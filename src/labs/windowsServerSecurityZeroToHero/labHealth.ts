@@ -1,6 +1,7 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
 import { ARPEGE, HARDENED_PASSWORDS } from './plan';
 import { dotted, ios, linux, powershell, server } from './steps/builders';
+import { MARIE_CREDENTIALS, MSTSC, TECHNICIAN_CREDENTIALS } from './steps/partThree';
 
 const { router: r, servers: s } = ARPEGE;
 
@@ -47,6 +48,10 @@ const endOfPartTwo = (lab: string): readonly TutorialStep[] => [...network(lab),
   linux('paul-refuse', 'SRV-SAUVEGARDE', comptaAs('paul', HARDENED_PASSWORDS.paul), [/^session setup failed: NT_STATUS_ACCOUNT_DISABLED$/m]),
   linux('julien-refuse', 'SRV-SAUVEGARDE', comptaAs('julien', HARDENED_PASSWORDS.julien), [/^tree connect failed: NT_STATUS_ACCESS_DENIED$/m]),
   linux('administrateur-refuse', 'PC-PIRATE', comptaAs('Administrator', HARDENED_PASSWORDS.administrator), [/^session setup failed: NT_STATUS_LOGON_TYPE_NOT_GRANTED$/m]),
+  powershell('bureau-a-distance-technicien', 'PC-ADMIN', `${MSTSC}\nhostname\nlogoff`, [/^PowerShell 7\.6\.0$/m, /^SRV-ARPEGE$/m], { typed: TECHNICIAN_CREDENTIALS }),
+  powershell('bureau-a-distance-marie-refusee', 'PC-COMPTA', MSTSC, [
+    /^The connection was denied because the user account is not authorized for remote login\.$/m,
+  ], { typed: MARIE_CREDENTIALS }),
   linux('archives-en-lecture', 'SRV-SAUVEGARDE', `echo x > /tmp/x.csv\nsmbclient //${s.windows}/Compta -U 'sophie%${HARDENED_PASSWORDS.sophie}' -c 'cd Archives; put /tmp/x.csv x.csv'`, [
     /^NT_STATUS_ACCESS_DENIED opening remote file \\Archives\\x\.csv$/m,
   ]),

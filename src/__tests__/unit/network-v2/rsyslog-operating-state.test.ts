@@ -6,6 +6,9 @@
  *
  * Measured against the preceding commit (git stash of src/network): 4 of the 5 cases fall - the parameter was stored and
  * never read. The one that passes in both states is the WITNESS (no parameter, no file).
+ * The sixth case was added afterwards: osf_checkOnStartup() of v8.2610.0 jumps to its rename on a failed lseek too, so an
+ * empty file is renamed to .previous after the seek error; the simulator only reported it. It falls with git stash on
+ * OperatingState.ts alone.
  */
 import { describe, expect, it } from 'vitest';
 import { LabHost, LabNetwork, lines, startRsyslog } from './_helpers/rsyslogLab';
@@ -43,6 +46,16 @@ describe('operatingStateFile', () => {
     expect(state(host, `${FILE}.previous`)).toEqual(['20261019-120000: STATE INITIALIZING 8.2610.0']);
     const text = lab.internalMessages.map((entry) => entry.text).join('\n');
     expect(text).toContain(`existing operatingStateFile '${FILE}' does not end with 'CLEAN CLOSE, instead it has`);
+    expect(text).toContain(`existing state file '${FILE}' renamed to '${FILE}.previous' - you may want to review it`);
+  });
+
+  it('renames an empty file to .previous after the seek error, as the lseek failure jumps to the rename', () => {
+    const host = new LabHost('10.0.0.1', new LabNetwork());
+    host.fileSystem.set(FILE, '');
+    const lab = startRsyslog(host, CONFIG);
+    expect(host.fileSystem.get(`${FILE}.previous`)).toBe('');
+    const text = lab.internalMessages.map((entry) => entry.text).join('\n');
+    expect(text).toContain(`error seeking to end of existing operatingStateFile '${FILE}' - this may be an indication of a problem, e.g. empty file`);
     expect(text).toContain(`existing state file '${FILE}' renamed to '${FILE}.previous' - you may want to review it`);
   });
 

@@ -1,6 +1,6 @@
 import { PRIVILEGES, UAC_FILTERED_TOKEN_PRIVILEGES, type PrivilegeDefinition, type UserRightsAssignment } from './UserRights';
 
-export type TokenLogon = 'interactive' | 'network';
+export type TokenLogon = 'interactive' | 'remote-interactive' | 'network';
 
 export type TokenGroupType = 'Well-known group' | 'Alias' | 'Group' | 'Label' | 'User';
 
@@ -44,6 +44,7 @@ export interface LocalLogonTokenInput {
 export const EVERYONE_SID = 'S-1-1-0';
 export const NETWORK_SID = 'S-1-5-2';
 export const INTERACTIVE_SID = 'S-1-5-4';
+export const REMOTE_INTERACTIVE_LOGON_SID = 'S-1-5-14';
 export const AUTHENTICATED_USERS_SID = 'S-1-5-11';
 export const LOCAL_ACCOUNT_SID = 'S-1-5-113';
 export const LOCAL_ADMINISTRATOR_ACCOUNT_SID = 'S-1-5-114';
@@ -90,6 +91,8 @@ export function buildLogonToken(input: LocalLogonTokenInput): AccessToken {
   groups.push(...[...aliases].sort(aliasOrder).map((alias) => aliasGroup(alias, filtered)));
   if (input.logon === 'interactive') {
     groups.push(wellKnown(INTERACTIVE_SID, 'NT AUTHORITY\\INTERACTIVE'), wellKnown('S-1-2-1', 'CONSOLE LOGON'));
+  } else if (input.logon === 'remote-interactive') {
+    groups.push(wellKnown(REMOTE_INTERACTIVE_LOGON_SID, 'NT AUTHORITY\\REMOTE INTERACTIVE LOGON'), wellKnown(INTERACTIVE_SID, 'NT AUTHORITY\\INTERACTIVE'));
   } else {
     groups.push(wellKnown(NETWORK_SID, 'NT AUTHORITY\\NETWORK'));
   }
@@ -98,7 +101,7 @@ export function buildLogonToken(input: LocalLogonTokenInput): AccessToken {
     wellKnown('S-1-5-15', 'NT AUTHORITY\\This Organization'),
   );
   if (local) groups.push(wellKnown(LOCAL_ACCOUNT_SID, 'NT AUTHORITY\\Local account'));
-  if (input.logon === 'interactive') groups.push(wellKnown('S-1-2-0', 'LOCAL'));
+  if (input.logon !== 'network') groups.push(wellKnown('S-1-2-0', 'LOCAL'));
   if (local) groups.push(wellKnown('S-1-5-64-10', 'NT AUTHORITY\\NTLM Authentication'));
 
   const allSids = new Set([input.userSid, ...groups.map((group) => group.sid)]);

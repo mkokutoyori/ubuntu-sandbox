@@ -96,5 +96,6 @@ describe('Livre Syslog, de zero a heros', () => {
     }
     expect(stepFailures(run)).toEqual([]);
     expect(run.variables.MACCISCO?.replace(/\./g, '')).toBe(run.variables.MACLINUX?.replace(/:/g, ''));
+    expect(run.variables.WIRECOUNTER).toBe(run.variables.TRAPCOUNT);
   }, 1_800_000);
 });
