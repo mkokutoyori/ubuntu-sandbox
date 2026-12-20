@@ -1,10 +1,10 @@
 {
   "version": 1,
   "projectName": "Securiser un serveur Linux de zero a heros - Clinique des Tilleuls",
-  "exportedAt": "2026-12-19T13:41:47.878Z",
+  "exportedAt": "2026-12-20T08:27:15.636Z",
   "devices": [
     {
-      "id": "1797687702886-1",
+      "id": "1797755231325-1",
       "type": "router-cisco",
       "name": "R-TILLEULS",
       "x": 420,
@@ -31,10 +31,10 @@
         }
       ],
       "runningConfigText": "Building configuration...\n\nCurrent configuration : 860 bytes\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-TILLEULS\n!\nip domain-name tilleuls.lan\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n description Postes de la clinique\n ip address 192.168.10.1 255.255.255.0\n!\ninterface GigabitEthernet0/1\n description Serveurs\n ip address 192.168.20.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n description Internet\n ip address 203.0.113.1 255.255.255.0\n!\nip dns server\nip host srv-tilleuls.tilleuls.lan 192.168.20.10\nip host srv-sauvegarde.tilleuls.lan 192.168.20.20\nip host pc-admin.tilleuls.lan 192.168.10.10\nip host pc-accueil.tilleuls.lan 192.168.10.20\n!\nend",
-      "startupConfigText": "Building configuration...\n\nCurrent configuration : 933 bytes\n!\n! Last configuration change at 13:41:40 UTC Sat Dec 19 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-TILLEULS\n!\nip domain-name tilleuls.lan\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n description Postes de la clinique\n ip address 192.168.10.1 255.255.255.0\n!\ninterface GigabitEthernet0/1\n description Serveurs\n ip address 192.168.20.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n description Internet\n ip address 203.0.113.1 255.255.255.0\n!\nip dns server\nip host srv-tilleuls.tilleuls.lan 192.168.20.10\nip host srv-sauvegarde.tilleuls.lan 192.168.20.20\nip host pc-admin.tilleuls.lan 192.168.10.10\nip host pc-accueil.tilleuls.lan 192.168.10.20\n!\nend"
+      "startupConfigText": "Building configuration...\n\nCurrent configuration : 933 bytes\n!\n! Last configuration change at 08:27:08 UTC Sun Dec 20 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-TILLEULS\n!\nip domain-name tilleuls.lan\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n description Postes de la clinique\n ip address 192.168.10.1 255.255.255.0\n!\ninterface GigabitEthernet0/1\n description Serveurs\n ip address 192.168.20.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n description Internet\n ip address 203.0.113.1 255.255.255.0\n!\nip dns server\nip host srv-tilleuls.tilleuls.lan 192.168.20.10\nip host srv-sauvegarde.tilleuls.lan 192.168.20.20\nip host pc-admin.tilleuls.lan 192.168.10.10\nip host pc-accueil.tilleuls.lan 192.168.10.20\n!\nend"
     },
     {
-      "id": "1797687702886-2",
+      "id": "1797755231325-2",
       "type": "switch-cisco",
       "name": "SW-POSTES",
       "x": 220,
@@ -174,7 +174,7 @@
       "startupConfigText": "Building configuration...\n\nCurrent configuration : 1004 bytes\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname SW-POSTES\n!\ninterface FastEthernet0/1\n!\ninterface FastEthernet0/2\n!\ninterface FastEthernet0/3\n!\ninterface FastEthernet0/4\n!\ninterface FastEthernet0/5\n!\ninterface FastEthernet0/6\n!\ninterface FastEthernet0/7\n!\ninterface FastEthernet0/8\n!\ninterface FastEthernet0/9\n!\ninterface FastEthernet0/10\n!\ninterface FastEthernet0/11\n!\ninterface FastEthernet0/12\n!\ninterface FastEthernet0/13\n!\ninterface FastEthernet0/14\n!\ninterface FastEthernet0/15\n!\ninterface FastEthernet0/16\n!\ninterface FastEthernet0/17\n!\ninterface FastEthernet0/18\n!\ninterface FastEthernet0/19\n!\ninterface FastEthernet0/20\n!\ninterface FastEthernet0/21\n!\ninterface FastEthernet0/22\n!\ninterface FastEthernet0/23\n!\ninterface FastEthernet0/24\n!\ninterface GigabitEthernet0/1\n!\ninterface GigabitEthernet0/2\n!\ninterface Vlan1\n ip address 192.168.10.2 255.255.255.0\n!\nip default-gateway 192.168.10.1\nspanning-tree mode pvst\nport-channel load-balance src-dst-ip\n!\nend"
     },
     {
-      "id": "1797687702886-3",
+      "id": "1797755231325-3",
       "type": "switch-cisco",
       "name": "SW-SERVEURS",
       "x": 620,
@@ -314,7 +314,7 @@
       "startupConfigText": "Building configuration...\n\nCurrent configuration : 1006 bytes\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname SW-SERVEURS\n!\ninterface FastEthernet0/1\n!\ninterface FastEthernet0/2\n!\ninterface FastEthernet0/3\n!\ninterface FastEthernet0/4\n!\ninterface FastEthernet0/5\n!\ninterface FastEthernet0/6\n!\ninterface FastEthernet0/7\n!\ninterface FastEthernet0/8\n!\ninterface FastEthernet0/9\n!\ninterface FastEthernet0/10\n!\ninterface FastEthernet0/11\n!\ninterface FastEthernet0/12\n!\ninterface FastEthernet0/13\n!\ninterface FastEthernet0/14\n!\ninterface FastEthernet0/15\n!\ninterface FastEthernet0/16\n!\ninterface FastEthernet0/17\n!\ninterface FastEthernet0/18\n!\ninterface FastEthernet0/19\n!\ninterface FastEthernet0/20\n!\ninterface FastEthernet0/21\n!\ninterface FastEthernet0/22\n!\ninterface FastEthernet0/23\n!\ninterface FastEthernet0/24\n!\ninterface GigabitEthernet0/1\n!\ninterface GigabitEthernet0/2\n!\ninterface Vlan1\n ip address 192.168.20.2 255.255.255.0\n!\nip default-gateway 192.168.20.1\nspanning-tree mode pvst\nport-channel load-balance src-dst-ip\n!\nend"
     },
     {
-      "id": "1797687702886-4",
+      "id": "1797755231325-4",
       "type": "linux-pc",
       "name": "PC-ADMIN",
       "x": 120,
@@ -408,7 +408,7 @@
         },
         {
           "path": "/etc/shadow",
-          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20806:0:99999:7:::\ndaemon:*:20806:0:99999:7:::\nbin:*:20806:0:99999:7:::\nsys:*:20806:0:99999:7:::\nsync:*:20806:0:99999:7:::\ngames:*:20806:0:99999:7:::\nman:*:20806:0:99999:7:::\nlp:*:20806:0:99999:7:::\nmail:*:20806:0:99999:7:::\nnews:*:20806:0:99999:7:::\nuucp:*:20806:0:99999:7:::\nproxy:*:20806:0:99999:7:::\nwww-data:*:20806:0:99999:7:::\nbackup:*:20806:0:99999:7:::\nlist:*:20806:0:99999:7:::\nirc:*:20806:0:99999:7:::\ngnats:*:20806:0:99999:7:::\nnobody:*:20806:0:99999:7:::\nuser:$6$Ub2204user000000$7YM9DX39ecaA7fp60PGyNwBpF74dbUi32OZuYFxR.JsJKrrMJKAKxfIIEkv0pc2MgtcoqNEyj6J2yQDxE1GKd.:20806:0:99999:7:::\nsyslog:*:20806:0:99999:7:::\n",
+          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20807:0:99999:7:::\ndaemon:*:20807:0:99999:7:::\nbin:*:20807:0:99999:7:::\nsys:*:20807:0:99999:7:::\nsync:*:20807:0:99999:7:::\ngames:*:20807:0:99999:7:::\nman:*:20807:0:99999:7:::\nlp:*:20807:0:99999:7:::\nmail:*:20807:0:99999:7:::\nnews:*:20807:0:99999:7:::\nuucp:*:20807:0:99999:7:::\nproxy:*:20807:0:99999:7:::\nwww-data:*:20807:0:99999:7:::\nbackup:*:20807:0:99999:7:::\nlist:*:20807:0:99999:7:::\nirc:*:20807:0:99999:7:::\ngnats:*:20807:0:99999:7:::\nnobody:*:20807:0:99999:7:::\nuser:$6$Ub2204user000000$7YM9DX39ecaA7fp60PGyNwBpF74dbUi32OZuYFxR.JsJKrrMJKAKxfIIEkv0pc2MgtcoqNEyj6J2yQDxE1GKd.:20807:0:99999:7:::\nsyslog:*:20807:0:99999:7:::\n",
           "uid": 0,
           "gid": 42,
           "mode": 416
@@ -457,7 +457,7 @@
         },
         {
           "path": "/etc/shadow-",
-          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20806:0:99999:7:::\ndaemon:*:20806:0:99999:7:::\nbin:*:20806:0:99999:7:::\nsys:*:20806:0:99999:7:::\nsync:*:20806:0:99999:7:::\ngames:*:20806:0:99999:7:::\nman:*:20806:0:99999:7:::\nlp:*:20806:0:99999:7:::\nmail:*:20806:0:99999:7:::\nnews:*:20806:0:99999:7:::\nuucp:*:20806:0:99999:7:::\nproxy:*:20806:0:99999:7:::\nwww-data:*:20806:0:99999:7:::\nbackup:*:20806:0:99999:7:::\nlist:*:20806:0:99999:7:::\nirc:*:20806:0:99999:7:::\ngnats:*:20806:0:99999:7:::\nnobody:*:20806:0:99999:7:::\nuser:$6$Ub2204user000000$7YM9DX39ecaA7fp60PGyNwBpF74dbUi32OZuYFxR.JsJKrrMJKAKxfIIEkv0pc2MgtcoqNEyj6J2yQDxE1GKd.:20806:0:99999:7:::\ndave:$6$Ub2204dave000000$BJCHPrn3ulqsPjVS8V2pQ5S3WYvwFimY5C8lipmF6Ql8HMSfWN8tcSChdTHQnn8UJHB.UUtULXhvvar.i/GHW/:20806:0:99999:7:::\nsyslog:*:20806:0:99999:7:::\n",
+          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20807:0:99999:7:::\ndaemon:*:20807:0:99999:7:::\nbin:*:20807:0:99999:7:::\nsys:*:20807:0:99999:7:::\nsync:*:20807:0:99999:7:::\ngames:*:20807:0:99999:7:::\nman:*:20807:0:99999:7:::\nlp:*:20807:0:99999:7:::\nmail:*:20807:0:99999:7:::\nnews:*:20807:0:99999:7:::\nuucp:*:20807:0:99999:7:::\nproxy:*:20807:0:99999:7:::\nwww-data:*:20807:0:99999:7:::\nbackup:*:20807:0:99999:7:::\nlist:*:20807:0:99999:7:::\nirc:*:20807:0:99999:7:::\ngnats:*:20807:0:99999:7:::\nnobody:*:20807:0:99999:7:::\nuser:$6$Ub2204user000000$7YM9DX39ecaA7fp60PGyNwBpF74dbUi32OZuYFxR.JsJKrrMJKAKxfIIEkv0pc2MgtcoqNEyj6J2yQDxE1GKd.:20807:0:99999:7:::\ndave:$6$Ub2204dave000000$BJCHPrn3ulqsPjVS8V2pQ5S3WYvwFimY5C8lipmF6Ql8HMSfWN8tcSChdTHQnn8UJHB.UUtULXhvvar.i/GHW/:20807:0:99999:7:::\nsyslog:*:20807:0:99999:7:::\n",
           "uid": 0,
           "gid": 42,
           "mode": 416
@@ -545,7 +545,7 @@
       ]
     },
     {
-      "id": "1797687702886-5",
+      "id": "1797755231325-5",
       "type": "windows-pc",
       "name": "PC-ACCUEIL",
       "x": 320,
@@ -609,7 +609,7 @@
       }
     },
     {
-      "id": "1797687702886-6",
+      "id": "1797755231325-6",
       "type": "linux-server",
       "name": "SRV-TILLEULS",
       "x": 540,
@@ -759,7 +759,7 @@
         },
         {
           "path": "/etc/shadow",
-          "content": "root:!$6$itzwCK.uCLTk2WPT$ye5lZ/uD5tnTwCOmmUKT58EAr3f7dLoaCNes2T5iHQl05h54Ic1mEWINtILgojJ4nqGeRnMyA007S75xaqv9k1:20806:0:99999:7:::\ndaemon:*:20806:0:99999:7:::\nbin:*:20806:0:99999:7:::\nsys:*:20806:0:99999:7:::\nsync:*:20806:0:99999:7:::\ngames:*:20806:0:99999:7:::\nman:*:20806:0:99999:7:::\nlp:*:20806:0:99999:7:::\nmail:*:20806:0:99999:7:::\nnews:*:20806:0:99999:7:::\nuucp:*:20806:0:99999:7:::\nproxy:*:20806:0:99999:7:::\nwww-data:*:20806:0:99999:7:::\nbackup:*:20806:0:99999:7:::\nlist:*:20806:0:99999:7:::\nirc:*:20806:0:99999:7:::\ngnats:*:20806:0:99999:7:::\nnobody:*:20806:0:99999:7:::\nsyslog:*:20806:0:99999:7:::\nftp:*:20806:0:99999:7:::\ncamille:$6$ItT3HEtR617yI0VD$5TJxlCOebYxNhsByAgZAAl8JCzLaeQwFv12qE/KceHXGROMEgneUiuw4rVmye5wNAav6VM81qZSqsLyKdHV.W.:20806:0:99999:7:::\njulien:$6$mF2PWz.sRwEiWoIE$wL5n.FXLa3kMjAYdaGfTk/gtl12QqbfqEaxu6qzI8dnv5EhrgR/HiZTCXRQgYJeoIWCaxrd.mTMnWkD1w9osr1:20806:0:99999:7:::\nlea:$6$4.ofKNNOsJXSkOlu$xnLA6V7xwf/ug1P9fgXznir8kT8va54ZTeAFqTIW938LEyvcXMvddWyMOpOE5FayqBS8kN53rGTWtlg5sFhpV/:0:0:99999:7:::\n",
+          "content": "root:!$6$Uvg2HYGR9JZcp6Z1$9lH1pa2f7EdyELvO6Por8Id7kfMl.J3j1WtTvg65UEuv4iFYHCdwwZw2OLPOn/4wUKc62Pl43YJDHYBigNaOn0:20807:0:99999:7:::\ndaemon:*:20807:0:99999:7:::\nbin:*:20807:0:99999:7:::\nsys:*:20807:0:99999:7:::\nsync:*:20807:0:99999:7:::\ngames:*:20807:0:99999:7:::\nman:*:20807:0:99999:7:::\nlp:*:20807:0:99999:7:::\nmail:*:20807:0:99999:7:::\nnews:*:20807:0:99999:7:::\nuucp:*:20807:0:99999:7:::\nproxy:*:20807:0:99999:7:::\nwww-data:*:20807:0:99999:7:::\nbackup:*:20807:0:99999:7:::\nlist:*:20807:0:99999:7:::\nirc:*:20807:0:99999:7:::\ngnats:*:20807:0:99999:7:::\nnobody:*:20807:0:99999:7:::\nsyslog:*:20807:0:99999:7:::\nftp:*:20807:0:99999:7:::\ncamille:$6$54zNJnpXNRXQjzrm$KS1YqUZWMI7ZQq8KCkAuaBBJ15lmOm4E8GwLfKw6v7r0s..k5ZDlSw0Z17XtoSaJYEGsYF0aKxQTeuBqxYQjo/:20807:0:99999:7:::\njulien:$6$QTAiIH7f83Xl.zEQ$rc1wDW3iGRqZ6leaLUrt9Q.I6PJUIP5cBus/JOdzgu0wcClxYEyEiKbHfg06UtilXjTYtihxgRYutu7NOTN0J.:20807:0:99999:7:::\nlea:$6$i1G8wQwquHF7vpPj$KM3Y.hoRcYx2zuUcsbnh9T2Ijvzrk7gyXEG2Umsyg/z2DuO5g/3VF1fBwT6DuQ2Wi4ruiI/NYiH7JjobAKLIA/:0:0:99999:7:::\n",
           "uid": 0,
           "gid": 42,
           "mode": 416
@@ -808,7 +808,7 @@
         },
         {
           "path": "/etc/shadow-",
-          "content": "root:$6$itzwCK.uCLTk2WPT$ye5lZ/uD5tnTwCOmmUKT58EAr3f7dLoaCNes2T5iHQl05h54Ic1mEWINtILgojJ4nqGeRnMyA007S75xaqv9k1:20806:0:99999:7:::\ndaemon:*:20806:0:99999:7:::\nbin:*:20806:0:99999:7:::\nsys:*:20806:0:99999:7:::\nsync:*:20806:0:99999:7:::\ngames:*:20806:0:99999:7:::\nman:*:20806:0:99999:7:::\nlp:*:20806:0:99999:7:::\nmail:*:20806:0:99999:7:::\nnews:*:20806:0:99999:7:::\nuucp:*:20806:0:99999:7:::\nproxy:*:20806:0:99999:7:::\nwww-data:*:20806:0:99999:7:::\nbackup:*:20806:0:99999:7:::\nlist:*:20806:0:99999:7:::\nirc:*:20806:0:99999:7:::\ngnats:*:20806:0:99999:7:::\nnobody:*:20806:0:99999:7:::\nsyslog:*:20806:0:99999:7:::\nftp:*:20806:0:99999:7:::\ncamille:$6$ItT3HEtR617yI0VD$5TJxlCOebYxNhsByAgZAAl8JCzLaeQwFv12qE/KceHXGROMEgneUiuw4rVmye5wNAav6VM81qZSqsLyKdHV.W.:20806:0:99999:7:::\njulien:$6$mF2PWz.sRwEiWoIE$wL5n.FXLa3kMjAYdaGfTk/gtl12QqbfqEaxu6qzI8dnv5EhrgR/HiZTCXRQgYJeoIWCaxrd.mTMnWkD1w9osr1:20806:0:99999:7:::\nlea:$6$4.ofKNNOsJXSkOlu$xnLA6V7xwf/ug1P9fgXznir8kT8va54ZTeAFqTIW938LEyvcXMvddWyMOpOE5FayqBS8kN53rGTWtlg5sFhpV/:0:0:99999:7:::\n",
+          "content": "root:$6$Uvg2HYGR9JZcp6Z1$9lH1pa2f7EdyELvO6Por8Id7kfMl.J3j1WtTvg65UEuv4iFYHCdwwZw2OLPOn/4wUKc62Pl43YJDHYBigNaOn0:20807:0:99999:7:::\ndaemon:*:20807:0:99999:7:::\nbin:*:20807:0:99999:7:::\nsys:*:20807:0:99999:7:::\nsync:*:20807:0:99999:7:::\ngames:*:20807:0:99999:7:::\nman:*:20807:0:99999:7:::\nlp:*:20807:0:99999:7:::\nmail:*:20807:0:99999:7:::\nnews:*:20807:0:99999:7:::\nuucp:*:20807:0:99999:7:::\nproxy:*:20807:0:99999:7:::\nwww-data:*:20807:0:99999:7:::\nbackup:*:20807:0:99999:7:::\nlist:*:20807:0:99999:7:::\nirc:*:20807:0:99999:7:::\ngnats:*:20807:0:99999:7:::\nnobody:*:20807:0:99999:7:::\nsyslog:*:20807:0:99999:7:::\nftp:*:20807:0:99999:7:::\ncamille:$6$54zNJnpXNRXQjzrm$KS1YqUZWMI7ZQq8KCkAuaBBJ15lmOm4E8GwLfKw6v7r0s..k5ZDlSw0Z17XtoSaJYEGsYF0aKxQTeuBqxYQjo/:20807:0:99999:7:::\njulien:$6$QTAiIH7f83Xl.zEQ$rc1wDW3iGRqZ6leaLUrt9Q.I6PJUIP5cBus/JOdzgu0wcClxYEyEiKbHfg06UtilXjTYtihxgRYutu7NOTN0J.:20807:0:99999:7:::\nlea:$6$i1G8wQwquHF7vpPj$KM3Y.hoRcYx2zuUcsbnh9T2Ijvzrk7gyXEG2Umsyg/z2DuO5g/3VF1fBwT6DuQ2Wi4ruiI/NYiH7JjobAKLIA/:0:0:99999:7:::\n",
           "uid": 0,
           "gid": 42,
           "mode": 416
@@ -850,7 +850,7 @@
         },
         {
           "path": "/etc/vsftpd.conf",
-          "content": "# Example config file /etc/vsftpd.conf\n#\n# The default compiled in settings are fairly paranoid. This sample file\n# loosens things up a bit, to make the ftp daemon more usable.\n# Please see vsftpd.conf.5 for all compiled in defaults.\n#\n# READ THIS: This example file is NOT an exhaustive list of vsftpd options.\n# Please read the vsftpd.conf.5 manual page to get a full idea of vsftpd's\n# capabilities.\n#\n# Allow anonymous FTP? (Beware - allowed by default if you comment this out).\nanonymous_enable=YES\n#\n# Uncomment this to allow local users to log in.\n#local_enable=YES\n#\n# Uncomment this to enable any form of FTP write command.\n#write_enable=YES\n#\n# Uncomment this to allow the anonymous FTP user to upload files. This only\n# has an effect if the above global write enable is activated. Also, you will\n# obviously need to create a directory writable by the FTP user.\n#anon_upload_enable=YES\n#\n# Uncomment this if you want the anonymous FTP user to be able to create\n# new directories.\n#anon_mkdir_write_enable=YES\n#\n# Activate directory messages - messages given to remote users when they\n# go into a certain directory.\ndirmessage_enable=YES\n#\n# Activate logging of uploads/downloads.\nxferlog_enable=YES\n#\n# Make sure PORT transfer connections originate from port 20 (ftp-data).\nconnect_from_port_20=YES\n#\n# When \"listen\" directive is enabled, vsftpd runs in standalone mode and\n# listens on IPv4 sockets. This directive cannot be used in conjunction\n# with the listen_ipv6 directive.\nlisten=YES\n#\n# Name of the PAM service vsftpd authenticates local users against.\npam_service_name=vsftpd\n",
+          "content": "# Example config file /etc/vsftpd.conf\n#\n# The default compiled in settings are fairly paranoid. This sample file\n# loosens things up a bit, to make the ftp daemon more usable.\n# Please see vsftpd.conf.5 for all compiled in defaults.\n#\n# READ THIS: This example file is NOT an exhaustive list of vsftpd options.\n# Please read the vsftpd.conf.5 manual page to get a full idea of vsftpd's\n# capabilities.\n#\n#\n# Run standalone?  vsftpd can run either from an inetd or as a standalone\n# daemon started from an initscript.\nlisten=NO\n#\n# This directive enables listening on IPv6 sockets. By default, listening\n# on the IPv6 \"any\" address (::) will accept connections from both IPv6\n# and IPv4 clients. It is not necessary to listen on *both* IPv4 and IPv6\n# sockets. If you want that (perhaps because you want to listen on specific\n# addresses) then you must run two copies of vsftpd with two configuration\n# files.\nlisten_ipv6=YES\n#\n# Allow anonymous FTP? (Disabled by default).\nanonymous_enable=NO\n#\n# Uncomment this to allow local users to log in.\nlocal_enable=YES\n#\n# Uncomment this to enable any form of FTP write command.\n#write_enable=YES\n#\n# Default umask for local users is 077. You may wish to change this to 022,\n# if your users expect that (022 is used by most other ftpd's)\n#local_umask=022\n#\n# Uncomment this to allow the anonymous FTP user to upload files. This only\n# has an effect if the above global write enable is activated. Also, you will\n# obviously need to create a directory writable by the FTP user.\n#anon_upload_enable=YES\n#\n# Uncomment this if you want the anonymous FTP user to be able to create\n# new directories.\n#anon_mkdir_write_enable=YES\n#\n# Activate directory messages - messages given to remote users when they\n# go into a certain directory.\ndirmessage_enable=YES\n#\n# If enabled, vsftpd will display directory listings with the time\n# in  your  local  time  zone.  The default is to display GMT. The\n# times returned by the MDTM FTP command are also affected by this\n# option.\nuse_localtime=YES\n#\n# Activate logging of uploads/downloads.\nxferlog_enable=YES\n#\n# Make sure PORT transfer connections originate from port 20 (ftp-data).\nconnect_from_port_20=YES\n#\n# If you want, you can arrange for uploaded anonymous files to be owned by\n# a different user. Note! Using \"root\" for uploaded files is not\n# recommended!\n#chown_uploads=YES\n#chown_username=whoever\n#\n# You may override where the log file goes if you like. The default is shown\n# below.\n#xferlog_file=/var/log/vsftpd.log\n#\n# If you want, you can have your log file in standard ftpd xferlog format.\n# Note that the default log file location is /var/log/xferlog in this case.\n#xferlog_std_format=YES\n#\n# You may change the default value for timing out an idle session.\n#idle_session_timeout=600\n#\n# You may change the default value for timing out a data connection.\n#data_connection_timeout=120\n#\n# It is recommended that you define on your system a unique user which the\n# ftp server can use as a totally isolated and unprivileged user.\n#nopriv_user=ftpsecure\n#\n# Enable this and the server will recognise asynchronous ABOR requests. Not\n# recommended for security (the code is non-trivial). Not enabling it,\n# however, may confuse older FTP clients.\n#async_abor_enable=YES\n#\n# By default the server will pretend to allow ASCII mode but in fact ignore\n# the request. Turn on the below options to have the server actually do ASCII\n# mangling on files when in ASCII mode.\n# Beware that on some FTP servers, ASCII support allows a denial of service\n# attack (DoS) via the command \"SIZE /big/file\" in ASCII mode. vsftpd\n# predicted this attack and has always been safe, reporting the size of the\n# raw file.\n# ASCII mangling is a horrible feature of the protocol.\n#ascii_upload_enable=YES\n#ascii_download_enable=YES\n#\n# You may fully customise the login banner string:\n#ftpd_banner=Welcome to blah FTP service.\n#\n# You may specify a file of disallowed anonymous e-mail addresses. Apparently\n# useful for combatting certain DoS attacks.\n#deny_email_enable=YES\n# (default follows)\n#banned_email_file=/etc/vsftpd.banned_emails\n#\n# You may restrict local users to their home directories.  See the FAQ for\n# the possible risks in this before using chroot_local_user or\n# chroot_list_enable below.\n#chroot_local_user=YES\n#\n# You may specify an explicit list of local users to chroot() to their home\n# directory. If chroot_local_user is YES, then this list becomes a list of\n# users to NOT chroot().\n# (Warning! chroot'ing can be very dangerous. If using chroot, make sure that\n# the user does not have write access to the top level directory within the\n# chroot)\n#chroot_local_user=YES\n#chroot_list_enable=YES\n# (default follows)\n#chroot_list_file=/etc/vsftpd.chroot_list\n#\n# You may activate the \"-R\" option to the builtin ls. This is disabled by\n# default to avoid remote users being able to cause excessive I/O on large\n# sites. However, some broken FTP clients such as \"ncftp\" and \"mirror\" assume\n# the presence of the \"-R\" option, so there is a strong case for enabling it.\n#ls_recurse_enable=YES\n#\n# Customization\n#\n# Some of vsftpd's settings don't fit the filesystem layout by\n# default.\n#\n# This option should be the name of a directory which is empty.  Also, the\n# directory should not be writable by the ftp user. This directory is used\n# as a secure chroot() jail at times vsftpd does not require filesystem\n# access.\nsecure_chroot_dir=/var/run/vsftpd/empty\n#\n# This string is the name of the PAM service vsftpd will use.\npam_service_name=vsftpd\n#\n# This option specifies the location of the RSA certificate to use for SSL\n# encrypted connections.\nrsa_cert_file=/etc/ssl/certs/ssl-cert-snakeoil.pem\nrsa_private_key_file=/etc/ssl/private/ssl-cert-snakeoil.key\nssl_enable=NO\n\n#\n# Uncomment this to indicate that vsftpd use a utf8 filesystem.\n#utf8_filesystem=YES\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -1096,7 +1096,7 @@
       ]
     },
     {
-      "id": "1797687702886-7",
+      "id": "1797755231325-7",
       "type": "linux-server",
       "name": "SRV-SAUVEGARDE",
       "x": 720,
@@ -1190,7 +1190,7 @@
         },
         {
           "path": "/etc/shadow",
-          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20806:0:99999:7:::\ndaemon:*:20806:0:99999:7:::\nbin:*:20806:0:99999:7:::\nsys:*:20806:0:99999:7:::\nsync:*:20806:0:99999:7:::\ngames:*:20806:0:99999:7:::\nman:*:20806:0:99999:7:::\nlp:*:20806:0:99999:7:::\nmail:*:20806:0:99999:7:::\nnews:*:20806:0:99999:7:::\nuucp:*:20806:0:99999:7:::\nproxy:*:20806:0:99999:7:::\nwww-data:*:20806:0:99999:7:::\nbackup:*:20806:0:99999:7:::\nlist:*:20806:0:99999:7:::\nirc:*:20806:0:99999:7:::\ngnats:*:20806:0:99999:7:::\nnobody:*:20806:0:99999:7:::\nsyslog:*:20806:0:99999:7:::\n",
+          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20807:0:99999:7:::\ndaemon:*:20807:0:99999:7:::\nbin:*:20807:0:99999:7:::\nsys:*:20807:0:99999:7:::\nsync:*:20807:0:99999:7:::\ngames:*:20807:0:99999:7:::\nman:*:20807:0:99999:7:::\nlp:*:20807:0:99999:7:::\nmail:*:20807:0:99999:7:::\nnews:*:20807:0:99999:7:::\nuucp:*:20807:0:99999:7:::\nproxy:*:20807:0:99999:7:::\nwww-data:*:20807:0:99999:7:::\nbackup:*:20807:0:99999:7:::\nlist:*:20807:0:99999:7:::\nirc:*:20807:0:99999:7:::\ngnats:*:20807:0:99999:7:::\nnobody:*:20807:0:99999:7:::\nsyslog:*:20807:0:99999:7:::\n",
           "uid": 0,
           "gid": 42,
           "mode": 416
@@ -1239,7 +1239,7 @@
         },
         {
           "path": "/etc/shadow-",
-          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20806:0:99999:7:::\ndaemon:*:20806:0:99999:7:::\nbin:*:20806:0:99999:7:::\nsys:*:20806:0:99999:7:::\nsync:*:20806:0:99999:7:::\ngames:*:20806:0:99999:7:::\nman:*:20806:0:99999:7:::\nlp:*:20806:0:99999:7:::\nmail:*:20806:0:99999:7:::\nnews:*:20806:0:99999:7:::\nuucp:*:20806:0:99999:7:::\nproxy:*:20806:0:99999:7:::\nwww-data:*:20806:0:99999:7:::\nbackup:*:20806:0:99999:7:::\nlist:*:20806:0:99999:7:::\nirc:*:20806:0:99999:7:::\ngnats:*:20806:0:99999:7:::\nnobody:*:20806:0:99999:7:::\ndave:$6$Ub2204dave000000$BJCHPrn3ulqsPjVS8V2pQ5S3WYvwFimY5C8lipmF6Ql8HMSfWN8tcSChdTHQnn8UJHB.UUtULXhvvar.i/GHW/:20806:0:99999:7:::\nsyslog:*:20806:0:99999:7:::\n",
+          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20807:0:99999:7:::\ndaemon:*:20807:0:99999:7:::\nbin:*:20807:0:99999:7:::\nsys:*:20807:0:99999:7:::\nsync:*:20807:0:99999:7:::\ngames:*:20807:0:99999:7:::\nman:*:20807:0:99999:7:::\nlp:*:20807:0:99999:7:::\nmail:*:20807:0:99999:7:::\nnews:*:20807:0:99999:7:::\nuucp:*:20807:0:99999:7:::\nproxy:*:20807:0:99999:7:::\nwww-data:*:20807:0:99999:7:::\nbackup:*:20807:0:99999:7:::\nlist:*:20807:0:99999:7:::\nirc:*:20807:0:99999:7:::\ngnats:*:20807:0:99999:7:::\nnobody:*:20807:0:99999:7:::\ndave:$6$Ub2204dave000000$BJCHPrn3ulqsPjVS8V2pQ5S3WYvwFimY5C8lipmF6Ql8HMSfWN8tcSChdTHQnn8UJHB.UUtULXhvvar.i/GHW/:20807:0:99999:7:::\nsyslog:*:20807:0:99999:7:::\n",
           "uid": 0,
           "gid": 42,
           "mode": 416
@@ -1328,7 +1328,7 @@
       ]
     },
     {
-      "id": "1797687702886-8",
+      "id": "1797755231325-8",
       "type": "linux-pc",
       "name": "PC-PIRATE",
       "x": 820,
@@ -1415,7 +1415,7 @@
         },
         {
           "path": "/etc/shadow",
-          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20806:0:99999:7:::\ndaemon:*:20806:0:99999:7:::\nbin:*:20806:0:99999:7:::\nsys:*:20806:0:99999:7:::\nsync:*:20806:0:99999:7:::\ngames:*:20806:0:99999:7:::\nman:*:20806:0:99999:7:::\nlp:*:20806:0:99999:7:::\nmail:*:20806:0:99999:7:::\nnews:*:20806:0:99999:7:::\nuucp:*:20806:0:99999:7:::\nproxy:*:20806:0:99999:7:::\nwww-data:*:20806:0:99999:7:::\nbackup:*:20806:0:99999:7:::\nlist:*:20806:0:99999:7:::\nirc:*:20806:0:99999:7:::\ngnats:*:20806:0:99999:7:::\nnobody:*:20806:0:99999:7:::\nuser:$6$Ub2204user000000$7YM9DX39ecaA7fp60PGyNwBpF74dbUi32OZuYFxR.JsJKrrMJKAKxfIIEkv0pc2MgtcoqNEyj6J2yQDxE1GKd.:20806:0:99999:7:::\nsyslog:*:20806:0:99999:7:::\n",
+          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20807:0:99999:7:::\ndaemon:*:20807:0:99999:7:::\nbin:*:20807:0:99999:7:::\nsys:*:20807:0:99999:7:::\nsync:*:20807:0:99999:7:::\ngames:*:20807:0:99999:7:::\nman:*:20807:0:99999:7:::\nlp:*:20807:0:99999:7:::\nmail:*:20807:0:99999:7:::\nnews:*:20807:0:99999:7:::\nuucp:*:20807:0:99999:7:::\nproxy:*:20807:0:99999:7:::\nwww-data:*:20807:0:99999:7:::\nbackup:*:20807:0:99999:7:::\nlist:*:20807:0:99999:7:::\nirc:*:20807:0:99999:7:::\ngnats:*:20807:0:99999:7:::\nnobody:*:20807:0:99999:7:::\nuser:$6$Ub2204user000000$7YM9DX39ecaA7fp60PGyNwBpF74dbUi32OZuYFxR.JsJKrrMJKAKxfIIEkv0pc2MgtcoqNEyj6J2yQDxE1GKd.:20807:0:99999:7:::\nsyslog:*:20807:0:99999:7:::\n",
           "uid": 0,
           "gid": 42,
           "mode": 416
@@ -1464,7 +1464,7 @@
         },
         {
           "path": "/etc/shadow-",
-          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20806:0:99999:7:::\ndaemon:*:20806:0:99999:7:::\nbin:*:20806:0:99999:7:::\nsys:*:20806:0:99999:7:::\nsync:*:20806:0:99999:7:::\ngames:*:20806:0:99999:7:::\nman:*:20806:0:99999:7:::\nlp:*:20806:0:99999:7:::\nmail:*:20806:0:99999:7:::\nnews:*:20806:0:99999:7:::\nuucp:*:20806:0:99999:7:::\nproxy:*:20806:0:99999:7:::\nwww-data:*:20806:0:99999:7:::\nbackup:*:20806:0:99999:7:::\nlist:*:20806:0:99999:7:::\nirc:*:20806:0:99999:7:::\ngnats:*:20806:0:99999:7:::\nnobody:*:20806:0:99999:7:::\nuser:$6$Ub2204user000000$7YM9DX39ecaA7fp60PGyNwBpF74dbUi32OZuYFxR.JsJKrrMJKAKxfIIEkv0pc2MgtcoqNEyj6J2yQDxE1GKd.:20806:0:99999:7:::\ndave:$6$Ub2204dave000000$BJCHPrn3ulqsPjVS8V2pQ5S3WYvwFimY5C8lipmF6Ql8HMSfWN8tcSChdTHQnn8UJHB.UUtULXhvvar.i/GHW/:20806:0:99999:7:::\nsyslog:*:20806:0:99999:7:::\n",
+          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20807:0:99999:7:::\ndaemon:*:20807:0:99999:7:::\nbin:*:20807:0:99999:7:::\nsys:*:20807:0:99999:7:::\nsync:*:20807:0:99999:7:::\ngames:*:20807:0:99999:7:::\nman:*:20807:0:99999:7:::\nlp:*:20807:0:99999:7:::\nmail:*:20807:0:99999:7:::\nnews:*:20807:0:99999:7:::\nuucp:*:20807:0:99999:7:::\nproxy:*:20807:0:99999:7:::\nwww-data:*:20807:0:99999:7:::\nbackup:*:20807:0:99999:7:::\nlist:*:20807:0:99999:7:::\nirc:*:20807:0:99999:7:::\ngnats:*:20807:0:99999:7:::\nnobody:*:20807:0:99999:7:::\nuser:$6$Ub2204user000000$7YM9DX39ecaA7fp60PGyNwBpF74dbUi32OZuYFxR.JsJKrrMJKAKxfIIEkv0pc2MgtcoqNEyj6J2yQDxE1GKd.:20807:0:99999:7:::\ndave:$6$Ub2204dave000000$BJCHPrn3ulqsPjVS8V2pQ5S3WYvwFimY5C8lipmF6Ql8HMSfWN8tcSChdTHQnn8UJHB.UUtULXhvvar.i/GHW/:20807:0:99999:7:::\nsyslog:*:20807:0:99999:7:::\n",
           "uid": 0,
           "gid": 42,
           "mode": 416
@@ -1554,51 +1554,51 @@
   ],
   "connections": [
     {
-      "sourceDeviceId": "1797687702886-1",
+      "sourceDeviceId": "1797755231325-1",
       "sourceInterfaceId": "GigabitEthernet0/0",
-      "targetDeviceId": "1797687702886-2",
+      "targetDeviceId": "1797755231325-2",
       "targetInterfaceId": "FastEthernet0/1",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797687702886-1",
+      "sourceDeviceId": "1797755231325-1",
       "sourceInterfaceId": "GigabitEthernet0/1",
-      "targetDeviceId": "1797687702886-3",
+      "targetDeviceId": "1797755231325-3",
       "targetInterfaceId": "FastEthernet0/1",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797687702886-1",
+      "sourceDeviceId": "1797755231325-1",
       "sourceInterfaceId": "GigabitEthernet0/2",
-      "targetDeviceId": "1797687702886-8",
+      "targetDeviceId": "1797755231325-8",
       "targetInterfaceId": "eth0",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797687702886-4",
+      "sourceDeviceId": "1797755231325-4",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1797687702886-2",
+      "targetDeviceId": "1797755231325-2",
       "targetInterfaceId": "FastEthernet0/2",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797687702886-5",
+      "sourceDeviceId": "1797755231325-5",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1797687702886-2",
+      "targetDeviceId": "1797755231325-2",
       "targetInterfaceId": "FastEthernet0/3",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797687702886-6",
+      "sourceDeviceId": "1797755231325-6",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1797687702886-3",
+      "targetDeviceId": "1797755231325-3",
       "targetInterfaceId": "FastEthernet0/2",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797687702886-7",
+      "sourceDeviceId": "1797755231325-7",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1797687702886-3",
+      "targetDeviceId": "1797755231325-3",
       "targetInterfaceId": "FastEthernet0/3",
       "type": "ethernet"
     }

@@ -151,14 +151,14 @@ export class ServicePortProjection {
       // directement). Dans ce second cas le port est bien à lui : il entre
       // au registre et mérite sa ligne de journal, sinon `ss` le montre
       // sans que rien ne l'ait jamais annoncé.
+      const identity = { pid: binding.mainPid, processName: binding.processName };
       if (this.socketTable.isPortBound(spec.port, spec.protocol)) {
         const existing = this.socketTable.findByLocalPort(spec.port, spec.protocol);
         if (existing?.processName !== binding.processName) continue;
-        if (!server.open(spec)) continue;
+        if (!server.open(spec, identity)) continue;
         this.hold(binding, spec, address);
         continue;
       }
-      const identity = { pid: binding.mainPid, processName: binding.processName };
       if (!server.open(spec, identity)) continue;
       // Depuis §P1, une écoute TCP s'inscrit d'elle-même — avec l'identité
       // qu'on vient de lui donner. Relier ici lèverait `EADDRINUSE`, et le

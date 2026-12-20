@@ -16,6 +16,10 @@
  *
  * Temoins qui passent avant comme apres : le ping Linux (un seul identifiant) traverse le pool, et
  * un hote qui obtient une adresse du pool atteint EXT.
+ *
+ * `apt install vsftpd` writes the /etc/vsftpd.conf of the jammy package (anonymous_enable=NO, local_enable=YES); the
+ * upstream sample this test relied on enabled anonymous FTP by default. The test serves anonymous FTP, so it now says so
+ * (anonymous_enable=YES) and restarts vsftpd, which reads its configuration only when it starts, as on a real machine.
  */
 import { describe, it, expect } from 'vitest';
 import { tutoNatLab } from './_helpers/tutoNatLab';
@@ -136,6 +140,7 @@ describe('dynamic NAT coherence', () => {
   it('carries a passive FTP transfer through the pool: control and data connections share the host address', async () => {
     const { r, lin, ext } = await tutoNatLab(POOL_ONE);
     await ext.executeCommand('apt install -y vsftpd');
+    await ext.executeCommand("sed -i 's/^anonymous_enable=NO/anonymous_enable=YES/' /etc/vsftpd.conf; systemctl restart vsftpd");
     await ext.executeCommand('echo HELLO_FTP > /srv/ftp/test.txt');
     expect(await lin.executeCommand('curl -s -m 8 ftp://203.0.113.9/test.txt')).toContain('HELLO_FTP');
     const tcp = rows(await r.executeCommand('show ip nat translations'), 'tcp');

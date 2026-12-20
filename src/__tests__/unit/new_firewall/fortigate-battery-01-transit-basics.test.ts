@@ -351,7 +351,7 @@ describe('Batterie de 50 Tests de Trafic Réseau Traversant', () => {
     it('26. Connexion initiale au port de commande FTP (port 21) traversant', async () => {
       const { pc, fw, srv } = await creerLaboTraverse();
       await autoriserTrafic(fw, 'FTP');
-      await taper(srv as unknown as Cli, ['apt install -y vsftpd']);
+      await taper(srv as unknown as Cli, ['apt install -y vsftpd', "sed -i 's/^anonymous_enable=NO/anonymous_enable=YES/' /etc/vsftpd.conf; systemctl restart vsftpd"]);
       const res = await pc.executeCommand('curl -s ftp://203.0.113.9/ --connect-timeout 2');
       expect(res).not.toMatch(/Connection refused|couldn't connect/i);
     });
@@ -359,7 +359,7 @@ describe('Batterie de 50 Tests de Trafic Réseau Traversant', () => {
     it('27. Le banner d\'accueil du service FTP traverse le réseau jusqu\'au client', async () => {
       const { pc, fw, srv } = await creerLaboTraverse();
       await autoriserTrafic(fw, 'FTP');
-      await taper(srv as unknown as Cli, ['apt install -y vsftpd']);
+      await taper(srv as unknown as Cli, ['apt install -y vsftpd', "sed -i 's/^anonymous_enable=NO/anonymous_enable=YES/' /etc/vsftpd.conf; systemctl restart vsftpd"]);
       const res = await pc.executeCommand('nc -zv -w 2 203.0.113.9 21');
       expect(res).toMatch(/succeeded|open|Connected/i);
     });
@@ -368,7 +368,7 @@ describe('Batterie de 50 Tests de Trafic Réseau Traversant', () => {
       const { pc, fw, srv } = await creerLaboTraverse();
       await autoriserTrafic(fw, 'FTP');
       await taper(srv as unknown as Cli, [
-        'apt install -y vsftpd',
+        'apt install -y vsftpd', "sed -i 's/^anonymous_enable=NO/anonymous_enable=YES/' /etc/vsftpd.conf; systemctl restart vsftpd",
         'echo "FTP_TRAFFIC_DATA" > /srv/ftp/test.txt',
       ]);
       const res = await pc.executeCommand('curl -s ftp://203.0.113.9/test.txt');
@@ -379,7 +379,7 @@ describe('Batterie de 50 Tests de Trafic Réseau Traversant', () => {
       const { pc, fw, srv } = await creerLaboTraverse();
       await autoriserTrafic(fw, 'ALL');
       await taper(srv as unknown as Cli, [
-        'apt install -y vsftpd',
+        'apt install -y vsftpd', "sed -i 's/^anonymous_enable=NO/anonymous_enable=YES/' /etc/vsftpd.conf; systemctl restart vsftpd",
         "sed -i 's/^#write_enable=YES/write_enable=YES/; s/^#anon_upload_enable=YES/anon_upload_enable=YES/' /etc/vsftpd.conf",
         'mkdir /srv/ftp/upload',
         'chown ftp /srv/ftp/upload',
@@ -394,7 +394,7 @@ describe('Batterie de 50 Tests de Trafic Réseau Traversant', () => {
     it('30. Fermeture du port FTP par modification de policy bloque immédiatement le transfert', async () => {
       const { pc, fw, srv } = await creerLaboTraverse();
       await autoriserTrafic(fw, 'HTTP'); // Pas de FTP
-      await taper(srv as unknown as Cli, ['apt install -y vsftpd']);
+      await taper(srv as unknown as Cli, ['apt install -y vsftpd', "sed -i 's/^anonymous_enable=NO/anonymous_enable=YES/' /etc/vsftpd.conf; systemctl restart vsftpd"]);
       const res = await pc.executeCommand('curl -sS --connect-timeout 1 ftp://203.0.113.9/');
       expect(res).toMatch(/Failed to connect|Connection timed out|couldn't connect/i);
     });
@@ -402,7 +402,7 @@ describe('Batterie de 50 Tests de Trafic Réseau Traversant', () => {
     it('31. Tentative d\'accès à un fichier inexistant renvoie le code d\'erreur FTP 550', async () => {
       const { pc, fw, srv } = await creerLaboTraverse();
       await autoriserTrafic(fw, 'FTP');
-      await taper(srv as unknown as Cli, ['apt install -y vsftpd']);
+      await taper(srv as unknown as Cli, ['apt install -y vsftpd', "sed -i 's/^anonymous_enable=NO/anonymous_enable=YES/' /etc/vsftpd.conf; systemctl restart vsftpd"]);
       const res = await pc.executeCommand('curl -sS ftp://203.0.113.9/inexistant.txt');
       expect(res).toContain('curl: (78) The file does not exist');
     });

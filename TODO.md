@@ -220,6 +220,22 @@ OpenSSH rend par `kex_exchange_identification: Connection closed by
 remote host`) n'est pas source : la documentation Cisco n'est pas
 joignable d'ici. Le livre ne montre pas ce refus.
 
+### [linux] vsftpd : `listen_ipv6=YES` n'ecoute pas en double pile, et `/var/log/vsftpd.log` n'existe pas
+
+Mesure en portant le `/etc/vsftpd.conf` du paquet jammy (chapitre 20 du
+livre de securite Linux). `listen` et `listen_ipv6` sont rangees parmi les
+directives sans effet (`HARMLESS_DIRECTIVES`) : le service ecoute toujours
+`0.0.0.0:21`, la ou `listen_ipv6=YES` ouvre une socket `::` qui accepte
+aussi l'IPv4 (`ss` ecrit `*:21`, et les clients IPv4 apparaissent en
+`::ffff:a.b.c.d`). La pile TCP n'a pas de socket double pile
+(`IPV6_V6ONLY` a 0, la valeur par defaut de `net.ipv6.bindv6only`) : c'est
+la brique a construire, et les chapitres 1, 4 et 15 du livre, qui citent
+`0.0.0.0:21`, seront a reecrire avec elle. Par ailleurs `xferlog_enable=YES`
+fait ecrire a vsftpd `CONNECT`, `OK LOGIN`, `FAIL LOGIN` et les transferts
+dans `/var/log/vsftpd.log` (`logging.c` de vsftpd 3.0.5, lisible dans le
+tarball `vsftpd_3.0.5.orig.tar.gz` de archive.ubuntu.com) ; le simulateur
+n'ecrit rien.
+
 ### [linux] le gestionnaire de services ne lit pas les fichiers `<unite>.d/*.conf`
 
 Mesure en portant `systemctl cat` (systemd 249, `systemctl-edit.c` et
