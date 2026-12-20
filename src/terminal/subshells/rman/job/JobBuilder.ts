@@ -104,14 +104,15 @@ export const JobBuilder = {
     ], params);
   },
 
-  backupArchivelog(opts: { deleteInput?: boolean; tag?: string; format?: string; fromScn?: number; range?: ArchivedLogRange; archiveCurrent?: boolean; notBackedUpNTimes?: number; keepUntilTime?: string; keepLogs?: 'required' | 'none' } = {}): RmanJob {
+  backupArchivelog(opts: { deleteInput?: boolean; tag?: string; format?: string; range?: ArchivedLogRange; archiveCurrent?: boolean; notBackedUpNTimes?: number; keepUntilTime?: string; keepLogs?: 'required' | 'none' } = {}): RmanJob {
     const params: Record<string, string> = {};
     if (opts.keepUntilTime) params.keepUntilTime = opts.keepUntilTime;
     if (opts.keepLogs) params.keepLogs = opts.keepLogs;
     if (opts.deleteInput)        params.deleteInput = 'true';
     if (opts.tag)                params.tag         = opts.tag;
     if (opts.format)             params.format      = opts.format;
-    if (opts.fromScn !== undefined) params.fromScn  = String(opts.fromScn);
+    if (opts.range?.fromScn !== undefined)       params.fromScn       = String(opts.range.fromScn);
+    if (opts.range?.untilScn !== undefined)      params.untilScn      = String(opts.range.untilScn);
     if (opts.range?.fromSequence !== undefined)  params.fromSequence  = String(opts.range.fromSequence);
     if (opts.range?.untilSequence !== undefined) params.untilSequence = String(opts.range.untilSequence);
     if (opts.range?.sequence !== undefined)      params.sequence      = String(opts.range.sequence);

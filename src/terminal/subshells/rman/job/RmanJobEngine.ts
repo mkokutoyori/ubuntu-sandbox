@@ -41,7 +41,7 @@ import { dropBackupSet } from '../core/dropBackupSet';
 import { archivedLogStamp, formatElapsed, formatFailureTime, formatOracleDate, generatePieceName, oracleStamp, rmanCurrentScn, rmanNowMs, rmanWall, rmanWallDay, simulateBackupElapsedMs } from '../core/pureUtils';
 import { omfDatafileCopyPath, type OmfBackupKind } from '@/database/oracle/storage/OracleManagedFiles';
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError } from '@/database/oracle/OracleConfig';
-import { NO_ARCHIVED_LOG, NO_BACKUP_SET, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY } from '../core/datafileCopyListing';
+import { NO_ARCHIVED_LOG, NO_BACKUP, NO_BACKUP_SET, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY } from '../core/datafileCopyListing';
 import { groupDatafilesPerSet } from '../core/datafileSetGrouping';
 import { availableCopiesOf, pieceNumberOf, pieceReadLines, readableCopyOf } from '../core/backupSetCopies';
 import { snapshotControlfilePath } from '../core/snapshotControlfile';
@@ -911,7 +911,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       }
       if (ranges.length > 0) say(ranges.join('\n'));
       if (pending.length > 0) {
-        const done = this._doBackup(sub(JobBuilder.backupArchivelog({ fromScn: undefined, notBackedUpNTimes: 1, range: { fromSequence: Math.min(...pending.map(log => log.sequence)), untilSequence: Math.max(...pending.map(log => log.sequence)) } })), channelId, 'archivelog');
+        const done = this._doBackup(sub(JobBuilder.backupArchivelog({ notBackedUpNTimes: 1, range: { fromSequence: Math.min(...pending.map(log => log.sequence)), untilSequence: Math.max(...pending.map(log => log.sequence)) } })), channelId, 'archivelog');
         if (!done.ok) return done;
       }
     }
@@ -1068,7 +1068,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const number = (key: string): number | undefined => (params[key] === undefined ? undefined : Number(params[key]));
     const selected = selectArchivedLogs(this._archivedLogs(), {
       fromSequence: number('fromSequence'), untilSequence: number('untilSequence'),
-      sequence: number('sequence'), thread: number('thread'), fromScn: number('fromScn'),
+      sequence: number('sequence'), thread: number('thread'), fromScn: number('fromScn'), untilScn: number('untilScn'),
     }, undefined, currentIncarnationScn(this._ctx));
     const times = number('notBackedUpNTimes');
     if (times === undefined) return selected;
@@ -2474,7 +2474,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const expired = this._catalog.listExpired();
     if (expired.ok === false) return expired;
     const keys = [...new Set(expired.value.map(p => p.bsKey))];
-    return this._deleteBackupSets(job, keys, 'specification does not match any backup in the repository', true);
+    return this._deleteBackupSets(job, keys, NO_BACKUP, true);
   }
 
   private _doDeleteObsolete(job: RmanJob): Result<void, RmanError> {

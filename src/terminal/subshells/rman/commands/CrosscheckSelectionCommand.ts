@@ -9,11 +9,10 @@ import { selectBackupSetsByFilter } from '../core/backupSelection';
 import { archivedLogTimeFailure, currentIncarnationScn, parseArchivedLogRange, selectArchivedLogs, timesBackedUp } from '../core/archivedLogRange';
 import { rmanNowMs } from '../core/pureUtils';
 import { completedWithin, parseCompletedClause } from '../core/completedTime';
-import { NO_ARCHIVED_LOG, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY, selectDatafileCopies } from '../core/datafileCopyListing';
+import { NO_ARCHIVED_LOG, NO_BACKUP, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY, selectDatafileCopies } from '../core/datafileCopyListing';
 import { ORACLE_CONFIG } from '@/database/oracle/OracleConfig';
 
 const CHANNEL = ['allocated channel: ORA_DISK_1', 'channel ORA_DISK_1: SID=100 device type=DISK'];
-const NO_BACKUP = 'specification does not match any backup in the repository';
 
 export type CrosscheckSelection = 'FILTER' | 'BACKUPSET' | 'BACKUPPIECE' | 'ARCHIVELOG' | 'COPY' | 'CONTROLFILE_COPY' | 'CONTROLFILECOPY_TAG' | 'CONTROLFILECOPY_NAME' | 'COPY_TAG' | 'COPY_COMPLETED' | 'COPY_SPFILE';
 
