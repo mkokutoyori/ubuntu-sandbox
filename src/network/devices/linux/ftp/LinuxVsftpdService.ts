@@ -350,7 +350,7 @@ export class LinuxVsftpdService implements ServiceSocketServer {
     const permissions = this.host.vfs.formatPermissions({ type: entry.type, permissions: entry.mode } as INode);
     return [
       permissions,
-      padToWidth('1', 4, 'right'),
+      padToWidth(String(entry.links ?? 1), 4, 'right'),
       padToWidth(String(entry.uid), 8),
       padToWidth(String(entry.gid), 8),
       padToWidth(String(entry.size), 8, 'right'),
