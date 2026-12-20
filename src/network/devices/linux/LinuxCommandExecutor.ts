@@ -2,6 +2,7 @@
  * Linux command executor - orchestrates parsing and dispatching to command modules.
  */
 
+import { addressRegions, renderMaps, LIBC_PATH } from './process/AddressSpace';
 import type { Fail2banAgent } from '@/network/protocols/ssh/security/Fail2banAgent';
 import { RMAN_RELEASE_LINE } from '@/database/oracle/commands/OracleRelease';
 import { asksForVersion, SQLPLUS_VERSION_BANNER } from '@/database/oracle/commands/SqlPlusUsage';
@@ -1628,6 +1629,8 @@ export class LinuxCommandExecutor {
       }, 0o400);
       const owner = this.processMgr.get(pid);
       if (owner !== undefined) this.vfs.chown(`/proc/${pid}/environ`, owner.uid, owner.gid);
+      this.vfs.registerGeneratedFile(`/proc/${pid}/maps`, () => this.procPidMaps(pid), 0o400);
+      if (owner !== undefined) this.vfs.chown(`/proc/${pid}/maps`, owner.uid, owner.gid);
       this.vfs.registerGeneratedFile(`/proc/${pid}/wchan`, () => {
         const task = this.taskOf(pid);
         return task === null || task.wchanName === '-' ? '0' : task.wchanName;
@@ -1682,6 +1685,16 @@ export class LinuxCommandExecutor {
    * is recomputed on every read rather than stamped once, because
    * restoring the binary must make it disappear again.
    */
+  private procPidMaps(pid: number): string {
+    const p = this.processMgr.get(pid);
+    if (p === undefined || p.addressLayout === undefined) return '';
+    const exe = exeLinkOf(this.processLinkSources(), pid) ?? '';
+    return renderMaps(addressRegions(p.vsize ?? 0, p.addressLayout), {
+      exe, exeInode: this.vfs.resolveInode(exe)?.id ?? 0,
+      lib: LIBC_PATH, libInode: this.vfs.resolveInode(LIBC_PATH)?.id ?? 0,
+    });
+  }
+
   private materializeProcExe(pid: number): void {
     const p = this.processMgr.get(pid);
     const sources = this.processLinkSources();
@@ -5982,6 +5995,7 @@ export class LinuxCommandExecutor {
   }
 
   private openRefusal(absPath: string): string | null {
+    if (this.vfs.protectedSymlinkRefuses(absPath, this.currentPathActor().uid)) return this.refuseOpen(absPath, 'Permission denied');
     const existing = this.vfs.resolveInode(absPath);
     if (existing && existing.type === 'directory') return 'Is a directory';
     if (this.mountTable.isReadOnly(absPath)) return 'Read-only file system';

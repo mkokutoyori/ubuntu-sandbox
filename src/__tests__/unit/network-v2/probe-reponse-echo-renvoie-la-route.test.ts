@@ -88,6 +88,10 @@
  * construit ni horodate ailleurs dans ce simulateur, pour la raison
  * mesuree qui est dans `TODO.md` — le RTT vaut 0 ms en temps virtuel.
  * Reflechir une option que personne ne remplit n'aurait rien ajoute.
+ *
+ * Le cas « source-routed » ouvre net.ipv4.conf.all.accept_source_route sur B : un noyau Linux v5.15 part de
+ * all.accept_source_route=0 (net/ipv4/devinet.c) et jette en silence toute option de routage par la
+ * source (net/ipv4/ip_input.c, ip_rcv_options : `!IN_DEV_SOURCE_ROUTE(in_dev)` -> drop), ce que fait desormais le simulateur.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { CiscoRouter } from '@/network/devices/CiscoRouter';
@@ -201,7 +205,8 @@ describe('the recorded route comes back, for the entire round trip', () => {
 
 describe('the return route is reversed, as the RFC requires', () => {
   it('a source-routed request is answered along the reversed path', async () => {
-    const { r1, a } = await lab();
+    const { r1, a, b } = await lab();
+    await b.executeCommand('sysctl -w net.ipv4.conf.all.accept_source_route=1');
     const atA = watchIpv4(a.getPort('eth0')!);
     inject(r1, a, '10.0.0.1',
       [buildSourceRouteOption([new IPAddress('10.0.1.10')], false)]);
