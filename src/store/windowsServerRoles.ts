@@ -38,6 +38,7 @@ interface SmbShareState {
   path: string;
   description: string;
   permissions: Array<{ principal: string; access: 'Full' | 'Change' | 'Read' }>;
+  encryptData?: boolean;
 }
 
 interface DsDnsRecordState {
@@ -306,7 +307,9 @@ const smbShares: RolePersister = {
       .filter((share) => !share.special && !factory.has(share.name.toLowerCase()))
       .map((share) => server.smbShares.toView(share))
       .filter((view) => !['sysvol', 'netlogon'].includes(view.name.toLowerCase()))
-      .map((view): SmbShareState => ({ name: view.name, path: view.path, description: view.description, permissions: view.permissions }));
+      .map((view): SmbShareState => ({
+        name: view.name, path: view.path, description: view.description, permissions: view.permissions, ...(view.encryptData ? { encryptData: true } : {}),
+      }));
     return shares.length > 0 ? { smbShares: shares } : {};
   },
   restore(server, state) {
@@ -314,6 +317,7 @@ const smbShares: RolePersister = {
       server.smbShares.add(saved.name, saved.path, {
         description: saved.description,
         permissions: new Map(saved.permissions.map((entry) => [entry.principal, entry.access])),
+        encryptData: saved.encryptData === true,
       });
     }
   },
