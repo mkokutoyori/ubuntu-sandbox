@@ -87,10 +87,23 @@ export function parseArchivedLogRange(specification: string, nowMs?: number): Ar
   };
 }
 
+export interface IncarnationSource {
+  getIncarnations?(): ReadonlyArray<{ resetScn: number; status: string }>;
+}
+
+export function currentIncarnationScn(source: IncarnationSource): number {
+  return source.getIncarnations?.().find(incarnation => incarnation.status === 'CURRENT')?.resetScn ?? 0;
+}
+
+function namesSequences(range: ArchivedLogRange): boolean {
+  return range.sequence !== undefined || range.fromSequence !== undefined || range.untilSequence !== undefined;
+}
+
 export function selectArchivedLogs<T extends RangedArchivedLog>(
-  logs: ReadonlyArray<T>, range: ArchivedLogRange, backupCount: (log: T) => number = () => 0,
+  logs: ReadonlyArray<T>, range: ArchivedLogRange, backupCount: (log: T) => number = () => 0, incarnationScn = 0,
 ): T[] {
-  return logs.filter(log => (range.backedUpTimes === undefined || backupCount(log) >= range.backedUpTimes)
+  return logs.filter(log => (!namesSequences(range) || (log.firstScn ?? 0) >= incarnationScn)
+    && (range.backedUpTimes === undefined || backupCount(log) >= range.backedUpTimes)
     && (range.thread === undefined || log.thread === range.thread)
     && (range.fromSequence === undefined || log.sequence >= range.fromSequence)
     && (range.untilSequence === undefined || log.sequence <= range.untilSequence)
@@ -103,6 +116,33 @@ export function selectArchivedLogs<T extends RangedArchivedLog>(
     && (range.sequence === undefined || range.fromSequence !== undefined || range.untilSequence !== undefined || log.sequence === range.sequence));
 }
 
-export function timesBackedUp(sets: ReadonlyArray<{ type: string; archivedLogs?: ReadonlyArray<{ thread: number; sequence: number }> }>, log: RangedArchivedLog): number {
-  return sets.filter(set => set.type === 'ARCHIVELOG' && (set.archivedLogs ?? []).some(entry => entry.thread === log.thread && entry.sequence === log.sequence)).length;
+export interface BackedUpArchivedLog {
+  readonly thread: number;
+  readonly sequence: number;
+  readonly lowScn?: number;
+}
+
+export function isBackupOf(entry: BackedUpArchivedLog, log: RangedArchivedLog): boolean {
+  return entry.thread === log.thread && entry.sequence === log.sequence
+    && (entry.lowScn === undefined || log.firstScn === undefined || entry.lowScn === log.firstScn);
+}
+
+export function timesBackedUp(sets: ReadonlyArray<{ type: string; archivedLogs?: ReadonlyArray<BackedUpArchivedLog> }>, log: RangedArchivedLog): number {
+  return sets.filter(set => set.type === 'ARCHIVELOG' && (set.archivedLogs ?? []).some(entry => isBackupOf(entry, log))).length;
+}
+
+export function redoOrder(source: IncarnationSource): (a: { thread: number; sequence: number; firstScn: number }, b: { thread: number; sequence: number; firstScn: number }) => number {
+  const resetScns = (source.getIncarnations?.() ?? []).map(incarnation => incarnation.resetScn);
+  const incarnationOf = (log: { firstScn: number }): number => resetScns.filter(scn => scn <= log.firstScn).length;
+  return (a, b) => a.thread - b.thread || incarnationOf(a) - incarnationOf(b) || a.sequence - b.sequence;
+}
+
+export function archivedLogIdentity(log: { thread: number; sequence: number; firstScn: number }): string {
+  return `${log.thread}:${log.sequence}:${log.firstScn}`;
+}
+
+export function archivedLogOfSequence<T extends { thread: number; sequence: number; firstScn: number }>(
+  logs: ReadonlyArray<T>, thread: number, sequence: number, incarnationScn: number,
+): T | undefined {
+  return logs.find(log => log.thread === thread && log.sequence === sequence && log.firstScn >= incarnationScn);
 }
