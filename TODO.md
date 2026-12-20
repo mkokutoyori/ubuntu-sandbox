@@ -220,6 +220,48 @@ OpenSSH rend par `kex_exchange_identification: Connection closed by
 remote host`) n'est pas source : la documentation Cisco n'est pas
 joignable d'ici. Le livre ne montre pas ce refus.
 
+### [linux] chronyd ecoute le port 123 sans directive `allow`
+
+Mesure en preparant le chapitre 20 du livre de securite Linux : `ss -ulnp`
+montre `0.0.0.0:123 users:(("chronyd",...))` avec le `chrony.conf` de jammy,
+qui n'a aucune directive `allow`. chrony 4.2 (`ntp_io.c`, `NIO_Initialise` :
+`acquisitionport` vaut -1, donc `permanent_server_sockets` est faux ;
+`ntp_core.c`, « Keep server sockets open only when an address allowed »)
+n'ouvre le port serveur que lorsqu'un `allow` admet une adresse, et le
+client interroge ses sources depuis des sockets connectees a port
+ephemere. Le simulateur lie 123 a chaque demarrage
+(`LinuxChronyService.start`, `bindNtpPort(UDP_PORT_NTP)`) et la table
+`SERVICE_LISTENERS` le declare aussi. Le corriger change le moteur NTP
+(le client doit emettre depuis un port ephemere) et le chapitre 15 du
+livre, dont le scan UDP montre `123/udp open|filtered`.
+
+### [linux] des fichiers d'unite pour des paquets absents, et des unites statiques dites `enabled`
+
+Mesure avec `systemctl list-unit-files --type=service` sur un serveur :
+`apache2`, `mysql`, `postgresql`, `smbd`, `telnet`, `prometheus`… ont un
+fichier d'unite (`disabled`) alors que `dpkg -l` ne connait pas leur
+paquet : deux vues de la machine se contredisent. `systemd-journald`,
+`systemd-logind` et `dbus` sont `enabled`, la ou Ubuntu les livre sans
+section `[Install]` (`static`), et `networking.service` (ifupdown) n'existe
+pas sur un jammy netplan. `renderUnitFile` ecrit `WantedBy=multi-user.target`
+pour toute unite de base, et le demarrage n'allume que les unites
+`enabled` : rendre ces trois-la statiques suppose que le demarrage suive
+les `Wants=` des cibles. Le livre s'en tient a `list-units --state=running`
+et a `is-enabled` sur des unites nommees.
+
+### [linux] `dpkg -S` et `dpkg -L` repondent « need an action option »
+
+Mesure en preparant le chapitre 20 du livre de securite Linux :
+`dpkg -S /usr/sbin/vsftpd` et `dpkg -L vsftpd` repondent
+`dpkg: need an action option`, seul `-l` existe. Le vrai dpkg lit la liste
+complete des fichiers de chaque paquet (`/var/lib/dpkg/info/<paquet>.list`).
+La base des paquets du simulateur (`packages/PackageDatabase.ts`) n'en
+connait qu'une partie (`files`, `programFiles`, `units`) : un `-L` tire de
+la rendrait une liste amputee de `/usr/share/doc`, des pages de manuel et du
+reste, et un `-S` sur l'un de ces fichiers repondrait « no path found » a
+tort. Il faut d'abord que chaque paquet porte sa liste entiere, ecrite dans
+`/var/lib/dpkg/info` a l'installation.
+
 ### [linux] `ls` colore sans alias, et a travers un tube
 
 Mesure en preparant le TP du chapitre 19 du livre de securite Linux. Dans

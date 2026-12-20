@@ -118,6 +118,7 @@ export interface OperationResult {
   verbatim?: boolean;
   controlExit?: { readonly tag: string; readonly exitCode: number; readonly output: readonly string[] };
   changes?: readonly UnitFileChange[];
+  carriesInstallInfo?: boolean;
 }
 
 export type UnitFileChange =
@@ -139,6 +140,7 @@ const UNIT_SEARCH_PATH: readonly string[] = [
 ];
 /** multi-user.target.wants — Wants symlinks for the default boot target. */
 const WANTS_DIR = '/etc/systemd/system/multi-user.target.wants';
+const INSTALL_RULE_KEYS: ReadonlySet<string> = new Set(['WantedBy', 'RequiredBy', 'Alias', 'Also']);
 const MASK_TARGET = '/dev/null';
 
 interface DefaultTarget {
@@ -1248,6 +1250,7 @@ export class LinuxServiceManager {
     if (!unit.ok) return unit;
     const u = unit.unit;
     if (u.enabled === 'enabled') return { ok: true, changes: [] };
+    if (u.enabled === 'static') return { ok: true, changes: [], carriesInstallInfo: false };
     this.vfs.mkdirp(WANTS_DIR, 0o755, 0, 0);
     const linkPath = `${WANTS_DIR}/${fullUnitName(u.name)}`;
     const changes: UnitFileChange[] = [];
@@ -1271,8 +1274,8 @@ export class LinuxServiceManager {
       this.vfs.deleteFile(linkPath);
       changes.push({ type: 'unlink', path: linkPath });
     }
-    u.enabled = 'disabled';
-    this.emitEnablement('linux.service.disabled', u.name, 'disabled');
+    u.enabled = this.computeEnabledState(u.name, this.vfs.readFile(u.loadedFrom));
+    this.emitEnablement('linux.service.disabled', u.name, u.enabled);
     return { ok: true, changes };
   }
 
@@ -1308,7 +1311,7 @@ export class LinuxServiceManager {
       this.vfs.deleteFile(linkPath);
       changes.push({ type: 'unlink', path: linkPath });
     }
-    u.enabled = this.computeEnabledState(name);
+    u.enabled = this.computeEnabledState(name, this.vfs.readFile(u.loadedFrom));
     this.emitEnablement('linux.service.unmasked', u.name, u.enabled);
     return { ok: true, changes };
   }
@@ -1562,7 +1565,7 @@ export class LinuxServiceManager {
         loadedFrom: src.path,
         // Preserve previous runtime state if the unit already existed.
         state: previous?.state ?? 'inactive',
-        enabled: this.computeEnabledState(name),
+        enabled: this.computeEnabledState(name, src.content),
         mainPid: previous?.mainPid,
         lastExit: previous?.lastExit,
         timestamps: previous?.timestamps,
@@ -1831,10 +1834,11 @@ export class LinuxServiceManager {
     return { ok: true };
   }
 
-  private computeEnabledState(name: string): EnabledState {
+  private computeEnabledState(name: string, unitFile: string | null): EnabledState {
     if (MASKING_DIRS.some((dir) => this.masksUnit(`${dir}/${fullUnitName(name)}`))) return 'masked';
     if (name.endsWith('.target')) return 'static';
-    return this.vfs.existsNoFollow(`${WANTS_DIR}/${fullUnitName(name)}`) ? 'enabled' : 'disabled';
+    if (this.vfs.existsNoFollow(`${WANTS_DIR}/${fullUnitName(name)}`)) return 'enabled';
+    return unitFile !== null && parseUnitFile(unitFile).installRules !== true ? 'static' : 'disabled';
   }
 
   private scanDir(dir: string): Array<{ name: string; path: string; content: string }> {
@@ -2057,6 +2061,7 @@ interface ParsedUnit {
   group?: string;
   dynamicUser?: boolean;
   wantedBy?: string[];
+  installRules?: boolean;
   wants?: string[];
   after?: string[];
   before?: string[];
@@ -2127,6 +2132,7 @@ export function parseUnitFile(content: string): ParsedUnit {
       else if (key === 'Unit') out.activates = val;
     } else if (section === 'Install') {
       if (key === 'WantedBy') out.wantedBy = val.split(/\s+/);
+      if (INSTALL_RULE_KEYS.has(key) && val.trim() !== '') out.installRules = true;
     }
   }
   return out;

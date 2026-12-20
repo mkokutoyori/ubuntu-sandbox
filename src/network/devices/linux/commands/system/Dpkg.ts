@@ -3,6 +3,7 @@ import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { packageRecords, type DpkgState } from '../../packages/PackageState';
 import { packageHostOf } from './Apt';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
+import { fnmatch } from '../../fs/Glob';
 
 const LIST_HEADER = [
   'Desired=Unknown/Install/Remove/Purge/Hold',
@@ -13,19 +14,13 @@ const LIST_HEADER = [
 
 const LIST_FLAGS: Readonly<Record<DpkgState, string>> = { installed: 'ii', 'config-files': 'rc' };
 
-function globMatches(pattern: string, name: string): boolean {
-  const rx = new RegExp(`^${pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&')
-    .replace(/\*/g, '.*').replace(/\?/g, '.')}$`);
-  return rx.test(name);
-}
-
 function runDpkg(ctx: LinuxCommandContext, args: string[]): { output: string; exitCode: number } {
   if (args[0] !== '-l' && args[0] !== '--list') {
     return { output: 'dpkg: need an action option\nUse dpkg --help for help.', exitCode: 1 };
   }
   const patterns = args.slice(1).filter((a) => !a.startsWith('-'));
   const kept = packageRecords(packageHostOf(ctx))
-    .filter(({ entry }) => patterns.length === 0 || patterns.some((p) => globMatches(p, entry.name)));
+    .filter(({ entry }) => patterns.length === 0 || patterns.some((p) => fnmatch(p, entry.name)));
   if (patterns.length > 0 && kept.length === 0) {
     return { output: patterns.map((p) => `dpkg-query: no packages found matching ${p}`).join('\n'), exitCode: 1 };
   }
