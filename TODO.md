@@ -6958,6 +6958,26 @@ fichier non sourcées) : `where mstsc` ne les trouve pas. `cmdkey` n'existe pas 
 `SeDenyNetworkLogonRight`, qu'une authentification réseau préalable exige sur un Windows réel ; les
 valeurs `UserAuthentication` et `SecurityLayer` de `RDP-Tcp` ne sont ni écrites ni lues. Prévu avec
 le client `xfreerdp` du chapitre 12.
+(6) Les messages de 4778 et 4779 ne portent que le compte et le type d'ouverture, sans les blocs
+`Session` (`Session Name`) et `Additional Information` (`Client Name`, `Client Address`) de la page
+Microsoft Learn de ces événements, dont la mise en page exacte n'a pas été relevée. Une reconnexion
+n'écrit pas de 4624 (une capture montre parfois un type 7 à la reconnexion, non confirmé).
+
+### [windows] `whoami` : ce que les formats ne disent pas encore, et un `getmac /fo list` écrit à part
+Constat : `whoami /user|/groups|/priv|/all` accepte `/fo table|list|csv` et `/nh`, et plusieurs
+sections dans le même appel (page whoami d'official_docs ; mise en page de la liste d'après une
+capture de `whoami /all /fo list` ; ligne d'en-tête CSV lue par `ConvertFrom-Csv`). Restent :
+(1) Les libellés d'une valeur de `/fo` inconnue, de `/nh` avec `/fo list` et de `/fo` sans section ne
+sont pas sourcés : ils répondent par l'`ERROR: Invalid argument/option - 'x'.` générique des outils
+en ligne de commande. (2) Avec `/nh` en tableau, le titre de section (`GROUP INFORMATION` et ses
+tirets) reste imprimé : aucune capture ne dit s'il disparaît aussi. (3) `/upn`, `/fqdn`, `/logonid`
+et `/claims` sont refusés, et `/all` n'imprime pas la section `USER CLAIMS INFORMATION` d'un Windows
+réel : rien ici ne porte de revendication Kerberos ni d'identifiant de session lisible. (4) Le rendu
+« libellé : valeur » de `whoami` et de `schtasks` est partagé (`WinListFormat.renderListBlock` :
+deux-points collé au libellé, valeurs alignées deux colonnes après le plus long) ; `tasklist` écrit
+le sien en dur, à la même largeur sauf pour `/svc`, et `getmac /fo list` aligne les deux-points
+(`Transport Name  :`). Faute d'une capture de `getmac /fo list` et de `tasklist /svc /fo list`, ni
+l'un ni l'autre n'a été basculé sur le rendu partagé.
 
 ### [windows] `Select-Object *` garde la vue par défaut d'un objet reconnu à sa forme
 Constat : `Get-SmbSession | Select-Object *` imprime la table à quatre colonnes de

@@ -21,6 +21,7 @@ import type { ProcessSession } from './WindowsProcessManager';
 import { adapterDisplayName, type WindowsAdapterIdentity } from './netAdapter';
 import { aliasNotFound, parseWmicProperties, wmicQuery } from './Wmic';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
+import { csvLine, renderListBlock } from './WinListFormat';
 
 /** Minimal process-manager surface needed by `start`. */
 export interface WinSystemProcessManager {
@@ -599,19 +600,15 @@ function schtasksFields(ctx: WinSystemContext, t: WinScheduledTask, verbose: boo
 function renderSchtasksList(ctx: WinSystemContext, tasks: WinScheduledTask[], verbose: boolean): string {
   const out: string[] = ['Folder: \\'];
   for (const t of tasks) {
-    const fields = schtasksFields(ctx, t, verbose);
-    const width = Math.max(...fields.map(([k]) => k.length)) + 2;
-    for (const [k, v] of fields) out.push(`${padToWidth(k + ':', width)}${v}`);
-    out.push('');
+    out.push(...renderListBlock(schtasksFields(ctx, t, verbose)), '');
   }
   return out.join('\n');
 }
 
 function renderSchtasksCsv(ctx: WinSystemContext, tasks: WinScheduledTask[], verbose: boolean): string {
   if (tasks.length === 0) return '';
-  const header = schtasksFields(ctx, tasks[0], verbose).map(([k]) => `"${k}"`).join(',');
-  const rows = tasks.map((t) =>
-    schtasksFields(ctx, t, verbose).map(([, v]) => `"${v}"`).join(','));
+  const header = csvLine(schtasksFields(ctx, tasks[0], verbose).map(([k]) => k));
+  const rows = tasks.map((t) => csvLine(schtasksFields(ctx, t, verbose).map(([, v]) => v)));
   return [header, ...rows].join('\n');
 }
 
