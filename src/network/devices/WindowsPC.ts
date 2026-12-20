@@ -287,8 +287,9 @@ import { tlsServerStream } from '../tls/TlsServerStream';
 import { TlsServerSession } from '../tls/TlsServerSession';
 import { DFSR_PORT, DfsrServerHandler } from './windows/server/dfs/DfsReplicationGroup';
 import { WindowsRdpConfig } from './windows/WindowsRdpConfig';
-import { cmdQuerySession, cmdLogoff } from './windows/WinRdpCommands';
-import { RDP_PORT, RdpServerHandler, dialRdp, type RdpDialResult } from './windows/server/rdp/RdpSession';
+import { cmdLogoff, cmdQuerySession, cmdQueryUser, cmdTsdiscon, type RdpCommandContext, type RdpCommandResult } from './windows/WinRdpCommands';
+import { PWSH_BANNER } from './windows/PSConstants';
+import { CONSOLE_SESSION_ID, RdpServerHandler, connectRdp, dialRdp, type RdpConnection, type RdpDesktop, type RdpDesktopScreen, type RdpDialResult } from './windows/server/rdp/RdpSession';
 import { WindowsWsusClientConfig } from './windows/WindowsWsusClientConfig';
 import { WSUS_PORT, WsusServerHandler, queryWsusApprovedUpdates, type WsusUpdate } from './windows/server/wsus/WsusRole';
 import { LPD_PORT, LpdServerHandler } from './windows/server/print/LpdTransport';
@@ -1319,9 +1320,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       accept: () => (socket) => this.serveDfsr(socket),
     });
     this.servicePortProjection.declare({
-      ports: [RDP_PORT],
+      ports: () => [this.rdp.listeningPort],
       owner: { service: 'TermService' },
-      active: () => this.rdp.enabled,
+      active: () => this.rdp.listening(this.svcMgr.isStarted('TermService')),
       accept: () => (socket) => this.serveRdp(socket),
     });
     this.servicePortProjection.declare({
@@ -1365,6 +1366,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.tcpSocketProjection = new TcpSocketStateProjection(bus, this.socketTable, this.id);
     this.portProxyTable.attachBus(bus, this.id);
     this.rdp.sessions.attachBus(bus, this.getHostname());
+    this.rdp.sessions.attachClock(() => this.simulatedDate().getTime());
 
     this.bindSignalActors();
 
@@ -1562,32 +1564,22 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       tlsConfig: { serverCert: this.getRdpTlsCertificate()!, serverPrivateKey: this.rdpTlsIdentity!.privateKey },
       sessions: this.rdp.sessions,
       auth: {
-        // logonType 10 (RemoteInteractive) — real Windows value for
-        // RDP. publishOnSuccess=false, publishOnFailure=false:
-        // reportLogon below is now the single publisher for every
-        // RDP logon outcome, local or domain (domain auth via
-        // tryDomainAuth never self-publishes at all) — the same fix
-        // P1 made for SSH (PRD-Winlogon.md §2.1 P4).
-        checkLocal: (u, p) => Boolean(this.userMgr.getUser(u)?.enabled) && this.userMgr.checkPassword(u, p, 10, false, false),
+        checkLocal: (u, p) => this.userMgr.checkCredentials(u, p, 10, false, false),
         checkDomain: (u, p) => Boolean(this.tryDomainAuth(u, p)?.ok),
       },
-      // 4624/4625, logonType 10 — single source of truth for both
-      // the local and domain auth path (domain auth never
-      // published one on its own).
-      reportLogon: (user, success) => {
+      desktopOf: (sessionId, userName) => this.rdpDesktopOf(sessionId, userName),
+      reportLogon: (user, success, failure) => {
         this.getBus().publish({
           topic: 'windows.account.logon',
-          payload: { deviceId: this.id, account: user, success, logonType: 10 },
+          payload: { deviceId: this.id, account: user, success, logonType: 10, ...(failure === undefined ? {} : { failure }) },
         });
       },
-      // 4778 — reconnection to an existing Disconnected session.
       reportReconnect: (user) => {
         this.getBus().publish({
           topic: 'windows.session.reconnected',
           payload: { deviceId: this.id, account: user, logonType: 10 },
         });
       },
-      // 4779 — transport dropped with no explicit logoff.
       reportDisconnect: (user) => {
         this.getBus().publish({
           topic: 'windows.session.disconnected',
@@ -1595,6 +1587,73 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         });
       },
     }).register(socket);
+  }
+
+  private readonly rdpDesktops = new Map<number, { readonly desktop: RdpDesktop; close(): void }>();
+
+  private rdpDesktopOf(sessionId: number, userName: string): RdpDesktop | null {
+    const existing = this.rdpDesktops.get(sessionId);
+    if (existing !== undefined) return existing.desktop;
+    const account = this.resolveAccountName(userName) ?? userName;
+    const directory = `C:\\Users\\${account}`;
+    this.fs.mkdirp(directory);
+    const vty = this.createVtyShell(account, {
+      primaryKind: 'powershell', directory, logonSession: { logon: 'remote-interactive', sessionId },
+    });
+    if (vty === null) return null;
+    const screen = (output: string): RdpDesktopScreen => {
+      const closed = vty.lastEndedSession() || this.rdp.sessions.get(sessionId) === null;
+      if (closed) this.closeRdpDesktop(sessionId);
+      return { output, prompt: vty.getPrompt(), cleared: vty.lastClearedScreen(), pending: vty.lastPendingInput(), closed };
+    };
+    let shown = false;
+    const desktop: RdpDesktop = {
+      open: async () => {
+        const banner = shown ? '' : PWSH_BANNER;
+        shown = true;
+        return screen(banner);
+      },
+      type: async (line) => screen(await vty.execute(line)),
+      answer: async (value) => screen(await vty.handleInput(value)),
+    };
+    this.rdpDesktops.set(sessionId, { desktop, close: () => vty.close() });
+    return desktop;
+  }
+
+  private closeRdpDesktop(sessionId: number): void {
+    const open = this.rdpDesktops.get(sessionId);
+    this.rdpDesktops.delete(sessionId);
+    open?.close();
+  }
+
+  logoffRdpSession(sessionId: number): boolean {
+    const session = this.rdp.sessions.get(sessionId);
+    if (session === null || !this.rdp.sessions.logoff(sessionId)) return false;
+    this.getBus().publish({
+      topic: 'windows.account.logoff',
+      payload: { deviceId: this.id, account: session.userName, logonType: 10 },
+    });
+    if (this.logonSession?.sessionId !== sessionId) this.closeRdpDesktop(sessionId);
+    return true;
+  }
+
+  private rdpCommand(run: (ctx: RdpCommandContext) => RdpCommandResult): string {
+    const result = run({
+      sessions: this.rdp.sessions,
+      console: {
+        userName: this.logonSession?.consoleUser ?? this.userMgr.currentUser,
+        logonTimeMs: this.getLifecycle().bootedAt()?.getTime() ?? this.simulatedDate().getTime(),
+      },
+      currentSessionId: this.currentSessionId(),
+      administrator: this.userMgr.isAdmin(this.userMgr.currentUser),
+      listening: this.rdp.listening(this.svcMgr.isStarted('TermService')),
+      nowMs: this.simulatedDate().getTime(),
+      timezone: this.identity.timezone,
+      logoff: (sessionId) => { this.logoffRdpSession(sessionId); },
+      disconnect: (sessionId) => { this.rdp.sessions.drop(sessionId); },
+    });
+    this.commandExitStatus = result.exitCode;
+    return result.output;
   }
 
   private serveWsus(socket: TcpSocket): void {
@@ -2475,6 +2534,18 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return dialWinRmWithTicket({ tcpStack: this.getTcpStack(), targetIp, apReq, workstation: this.hostname });
   }
 
+  openRdpDesktop(computerName: string, port: number, username: string, password: string): RdpConnection | null {
+    const target = this.resolveHostnameSync(computerName);
+    if (!target) return null;
+    return connectRdp(this.getTcpStack(), target.toString(), port, username, password, {
+      verifier: new CertificateVerifier({ trustAnchors: [] }), allowUntrustedPeer: true,
+    });
+  }
+
+  readTypedLine(prompt: string): Promise<string | null> {
+    return this.readCommandInput(prompt);
+  }
+
   async openWinRmRunspace(computerName: string, credential?: { username: string; password: string }): Promise<WinRmRunspaceOpening> {
     const target = this.resolveHostnameSync(computerName);
     if (!target) return { ok: false, error: WINRM_UNREACHABLE };
@@ -2674,6 +2745,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   /** Set only while a `runas`-wrapped command runs (PRD-Winlogon.md §2.1 P5) — see `runasHost()`. */
   private pendingElevation: 'full' | null = null;
+  private logonSession: { readonly logon: TokenLogon; readonly sessionId: number; readonly consoleUser?: string } | null = null;
 
   /**
    * What TokenElevationType a process `start`ed right now should carry
@@ -2689,7 +2761,15 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    */
   private resolveElevationForCurrentUser(): 'full' | 'default' | 'limited' | undefined {
     if (this.pendingElevation) return this.pendingElevation;
-    return this.uacFiltersToken(this.userMgr.currentUser, 'interactive') ? 'limited' : undefined;
+    return this.uacFiltersToken(this.userMgr.currentUser, this.currentLogon()) ? 'limited' : undefined;
+  }
+
+  private currentLogon(): TokenLogon {
+    return this.logonSession?.logon ?? 'interactive';
+  }
+
+  currentSessionId(): number {
+    return this.logonSession?.sessionId ?? CONSOLE_SESSION_ID;
   }
 
   uacFiltersToken(account: string, logon: TokenLogon): boolean {
@@ -2698,20 +2778,21 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return tokenIsFiltered(
       uacSettingsFrom(this.registry.getItemPropertyValues(UAC_POLICY_KEY)),
       { administratorsMember: this.userMgr.isAdmin(user.name), builtinAdministrator: user.sid === WELL_KNOWN_ACCOUNT_SIDS.administrator },
-      logon, logon === 'interactive' && this.pendingElevation === 'full',
+      logon, logon !== 'network' && this.pendingElevation === 'full',
     );
   }
 
   currentAccessToken(): AccessToken | null {
     const current = this.userMgr.currentUser;
-    const local = this.userMgr.logonToken(current, 'interactive', this.uacFiltersToken(current, 'interactive'));
+    const logon = this.currentLogon();
+    const local = this.userMgr.logonToken(current, logon, this.uacFiltersToken(current, logon));
     if (local !== null) return local;
     const session = this.domainSession;
     if (!session || session.sam.toLowerCase() !== current.slice(current.indexOf('\\') + 1).toLowerCase()) return null;
     const domainAdmin = session.groups.some((group) => group.toLowerCase() === 'domain admins');
     const enableLua = uacSettingsFrom(this.registry.getItemPropertyValues(UAC_POLICY_KEY)).enableLua;
     return buildLogonToken({
-      userSid: 'S-1-5-21-0-0-0-0', localAccount: false, logon: 'interactive', rights: this.userRights,
+      userSid: 'S-1-5-21-0-0-0-0', localAccount: false, logon, rights: this.userRights,
       filtered: domainAdmin && enableLua && this.pendingElevation !== 'full',
       aliases: [
         { sid: WELL_KNOWN_GROUP_SIDS['Users'], name: 'BUILTIN\\Users' },
@@ -4742,25 +4823,16 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         setExitCode: code => { this.commandExitStatus = code; },
       }, args);
       case 'query': {
-        if ((args[0] ?? '').toLowerCase() === 'session') return cmdQuerySession({ sessions: this.rdp.sessions });
+        const kind = (args[0] ?? '').toLowerCase();
+        if (kind === 'session') return this.rdpCommand(ctx => cmdQuerySession(ctx));
+        if (kind === 'user') return this.rdpCommand(ctx => cmdQueryUser(ctx, args.slice(1)));
         return `'${args[0] ?? ''}' is not a recognized query type.`;
       }
-      case 'qwinsta': return cmdQuerySession({ sessions: this.rdp.sessions });
+      case 'qwinsta': return this.rdpCommand(ctx => cmdQuerySession(ctx));
+      case 'quser': return this.rdpCommand(ctx => cmdQueryUser(ctx, args));
       case 'logoff':
-      case 'rwinsta': {
-        // 4634 (PRD-Winlogon.md §2.1 P4) — the session's userName has to
-        // be read before cmdLogoff removes the row from the table.
-        const targetSessionId = Number(args[0]);
-        const target = this.rdp.sessions.get(targetSessionId);
-        const out = cmdLogoff({ sessions: this.rdp.sessions }, args);
-        if (target && out === '') {
-          this.getBus().publish({
-            topic: 'windows.account.logoff',
-            payload: { deviceId: this.id, account: target.userName, logonType: 10 },
-          });
-        }
-        return out;
-      }
+      case 'rwinsta': return this.rdpCommand(ctx => cmdLogoff(ctx, args));
+      case 'tsdiscon': return this.rdpCommand(ctx => cmdTsdiscon(ctx, args));
       case 'gpupdate': return this.cmdGpupdate(args);
       case 'gpresult': return this.cmdGpresult();
       case 'dsregcmd': {
@@ -5819,7 +5891,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     }
   }
 
-  createVtyShell(user: string, options: { primaryKind?: 'cmd' | 'powershell'; directory?: string } = {}): {
+  createVtyShell(user: string, options: {
+    primaryKind?: 'cmd' | 'powershell'; directory?: string; logonSession?: { readonly logon: TokenLogon; readonly sessionId: number };
+  } = {}): {
     execute(rawInput: string): Promise<string>;
     getPrompt(): string;
     getCompletions(line: string): string[];
@@ -5836,6 +5910,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     installDefaultShells();
     const previousUser = this.userMgr.currentUser;
     const sessionOwner = this.userMgr.getUser(user)?.name ?? user;
+    const previousLogon = this.logonSession;
+    if (options.logonSession !== undefined) {
+      this.logonSession = { ...options.logonSession, consoleUser: previousLogon?.consoleUser ?? previousUser };
+    }
     if (previousUser !== sessionOwner) this.setCurrentUser(sessionOwner);
     try {
       stack = new CrossVendorRemoteShell({
@@ -5845,6 +5923,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       return null;
     } finally {
       if (previousUser !== sessionOwner) this.setCurrentUser(previousUser);
+      this.logonSession = previousLogon;
     }
     // `cls` is a screen wipe, and the screen belongs to the client — so
     // the intent is remembered here and reported over the wire rather
@@ -5867,12 +5946,16 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const sessionUser = this.userMgr.getUser(user)?.name ?? user;
     const asSessionUser = async <T>(action: () => Promise<T> | T): Promise<T> => {
       const previous = this.userMgr.currentUser;
-      if (previous === sessionUser) return action();
-      this.setCurrentUser(sessionUser);
+      const previousSession = this.logonSession;
+      if (options.logonSession !== undefined) {
+        this.logonSession = { ...options.logonSession, consoleUser: previousSession?.consoleUser ?? previous };
+      }
+      if (previous !== sessionUser) this.setCurrentUser(sessionUser);
       try {
         return await action();
       } finally {
-        this.setCurrentUser(previous);
+        if (previous !== sessionUser) this.setCurrentUser(previous);
+        this.logonSession = previousSession;
       }
     };
     return {

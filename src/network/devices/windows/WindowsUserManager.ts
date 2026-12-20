@@ -25,7 +25,7 @@ import {
   AUTHENTICATED_USERS_SID, EVERYONE_SID, INTERACTIVE_SID, LOCAL_ACCOUNT_SID, LOCAL_ADMINISTRATOR_ACCOUNT_SID, NETWORK_SID,
   buildLogonToken, type AccessToken, type TokenAlias, type TokenLogon,
 } from './security/AccessToken';
-import type { UserRightsAssignment } from './security/UserRights';
+import type { LogonKind, UserRightsAssignment } from './security/UserRights';
 
 export { AUTHENTICATED_USERS_SID, EVERYONE_SID, INTERACTIVE_SID };
 
@@ -142,6 +142,12 @@ export function describeCountryCode(code: number): string {
   const label = code === 0 ? 'System Default' : COUNTRY_CODES.get(code) ?? 'Unknown';
   return `${String(code).padStart(3, '0')} (${label})`;
 }
+
+const RIGHT_CHECKED_LOGONS: ReadonlyMap<number, { readonly token: TokenLogon; readonly right: LogonKind }> = new Map([
+  [3, { token: 'network', right: 'network' }],
+  [8, { token: 'network', right: 'network' }],
+  [10, { token: 'remote-interactive', right: 'remote-interactive' }],
+]);
 
 export class WindowsUserManager {
   private users: Map<string, WindowsUser> = new Map();
@@ -481,10 +487,11 @@ export class WindowsUserManager {
   }
 
   private logonRightRefused(name: string, logonType: number): boolean {
-    if (logonType !== 3 && logonType !== 8) return false;
-    const token = this.logonToken(name, 'network', false);
+    const kind = RIGHT_CHECKED_LOGONS.get(logonType);
+    if (kind === undefined) return false;
+    const token = this.logonToken(name, kind.token, false);
     if (token === null || this.userRights === null) return false;
-    return !this.userRights.permitsLogon('network', new Set([...token.enabledSids, ...token.denyOnlySids]));
+    return !this.userRights.permitsLogon(kind.right, new Set([...token.enabledSids, ...token.denyOnlySids]));
   }
 
   // ─── User Operations ────────────────────────────────────────────
