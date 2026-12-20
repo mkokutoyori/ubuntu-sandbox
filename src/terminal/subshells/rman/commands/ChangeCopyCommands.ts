@@ -3,7 +3,7 @@ import { unknownCopyTargetFailure } from '../core/unknownTarget';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import { archivedLogStamp, formatFailureTime, oracleStamp, rmanNowMs, rmanWall } from '../core/pureUtils';
-import { parseArchivedLogRange, selectArchivedLogs, timesBackedUp } from '../core/archivedLogRange';
+import { currentIncarnationScn, parseArchivedLogRange, selectArchivedLogs, timesBackedUp } from '../core/archivedLogRange';
 import { NO_ARCHIVED_LOG, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY, selectControlfileCopies, selectDatafileCopies } from '../core/datafileCopyListing';
 
 type ChangeStatus = 'AVAILABLE' | 'UNAVAILABLE';
@@ -25,7 +25,7 @@ export class ChangeArchivelogStatusCommand implements IRmanCommand<string[]> {
     const status = statusOf(args[1] ?? '');
     const snapshot = catalog.listAll();
     if (snapshot.ok === false) return snapshot;
-    const selected = selectArchivedLogs(ctx.getArchivedLogs?.() ?? [], parseArchivedLogRange(args[0] ?? 'ALL'), log => timesBackedUp(snapshot.value.sets, log));
+    const selected = selectArchivedLogs(ctx.getArchivedLogs?.() ?? [], parseArchivedLogRange(args[0] ?? 'ALL'), log => timesBackedUp(snapshot.value.sets, log), currentIncarnationScn(ctx));
     if (selected.length === 0) return ok([...leadLines(status), NO_ARCHIVED_LOG, '']);
     selected.forEach(log => ctx.recordArchivedLogUnavailable?.(log.path, status === 'UNAVAILABLE'));
     return ok([

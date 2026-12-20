@@ -45,15 +45,13 @@ import { NO_ARCHIVED_LOG, NO_BACKUP_SET, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY }
 import { groupDatafilesPerSet } from '../core/datafileSetGrouping';
 import { availableCopiesOf, pieceNumberOf, pieceReadLines, readableCopyOf } from '../core/backupSetCopies';
 import { snapshotControlfilePath } from '../core/snapshotControlfile';
-import { resolveFormatSpec } from '../core/formatSpec';
+import { resolveFormatSpec, type ImageCopyKind } from '../core/formatSpec';
 import { renderBackupPieceImage, parseBackupPieceImage } from '../core/BackupPieceImage';
 import { archivedLogLines, backupSetLines, backupSummaryLines, restorePreviewLines } from '../core/backupSetReport';
 import { renderControlFileImage, controlFileBody, type ControlFileImage } from '@/database/oracle/storage/ControlFileImage';
 import { parseRedoStream, applyRedoToTablespace, type RedoRecord } from '@/database/oracle/storage/RedoStream';
 import { parseDatafileImage, renderDatafileImage, datafileBannerOf } from '@/database/oracle/storage/DatafileImage';
 
-const bySequence = (a: ArchivedLogRecord, b: ArchivedLogRecord): number =>
-  a.thread - b.thread || a.sequence - b.sequence;
 
 
 import type { TablespacePayload } from '@/database/oracle/OracleStorage';
@@ -64,7 +62,7 @@ import { BackupKey } from '../values/BackupKey';
 import { JobBuilder } from './JobBuilder';
 import { completedWithin, parseCompletedClause } from '../core/completedTime';
 import { parseRmanTime } from '../core/completedTime';
-import { archivedLogTimeFailure, selectArchivedLogs, timesBackedUp, type ArchivedLogTimeError } from '../core/archivedLogRange';
+import { archivedLogIdentity, archivedLogOfSequence, archivedLogTimeFailure, currentIncarnationScn, isBackupOf, redoOrder, selectArchivedLogs, timesBackedUp, type ArchivedLogTimeError } from '../core/archivedLogRange';
 import { RMAN_ERRORS, rmanDatabaseNotMounted, OS_ERROR_NO_SUCH_FILE, rmanFailure, rmanBareMessage, rmanInstanceDown, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { unknownTargetFailure } from '../core/unknownTarget';
 
@@ -364,7 +362,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       const refus = this._refuseCorruptDatafiles(job, datafiles);
       if (refus !== null) return refus;
     }
-    const basePath = this._resolvePath(params.format, tag, omfKind, 1, fichierUnique, 1, params.destination);
+    const basePath = this._resolvePath(params.format, tag, omfKind, 1, isControlfile && params.asCopy === 'true' && !isAutobackup ? { imageCopy: 'controlfile' } : fichierUnique, 1, params.destination);
 
     const cumulative = params.cumulative === 'true';
     const rawSize = isControlfile
@@ -480,7 +478,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       this._ctx.checkpointDatafiles?.();
       const imagesCopiees = this._readDatafileImages(datafiles);
       for (const df of datafiles) {
-        const copyPath = this._resolvePath(params.format, tag, 'datafile-copy', 1, { fileNumber: df.fileNo, tablespace: df.tablespace }, 1, params.destination);
+        const copyPath = this._resolvePath(params.format, tag, 'datafile-copy', 1, { fileNumber: df.fileNo, tablespace: df.tablespace, imageCopy: 'datafile' }, 1, params.destination);
         this._bus.emit({
           type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'copy_datafile', pct: 30,
           message: `channel ${channelId}: starting datafile copy\ninput datafile file number=${String(df.fileNo).padStart(5, '0')} name=${df.path}`,
@@ -1071,7 +1069,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const selected = selectArchivedLogs(this._archivedLogs(), {
       fromSequence: number('fromSequence'), untilSequence: number('untilSequence'),
       sequence: number('sequence'), thread: number('thread'), fromScn: number('fromScn'),
-    });
+    }, undefined, currentIncarnationScn(this._ctx));
     const times = number('notBackedUpNTimes');
     if (times === undefined) return selected;
     const snapshot = this._catalog.listAll();
@@ -1080,16 +1078,16 @@ export class RmanJobEngine implements IRmanJobEngine {
 
   private _archivedLogs(): ReadonlyArray<ArchivedLogRecord> {
     const declares = this._ctx.getArchivedLogs?.();
-    if (declares !== undefined) return [...declares].sort(bySequence);
+    if (declares !== undefined) return [...declares].sort(redoOrder(this._ctx));
     const paths = this._ctx.getArchivelogPaths?.() ?? [];
-    return paths.map((p, i) => archivedLogFromPath(p, i)).sort(bySequence);
+    return paths.map((p, i) => archivedLogFromPath(p, i)).sort(redoOrder(this._ctx));
   }
 
   private _logsNeededByRecovery(): ReadonlyArray<ArchivedLogRecord> {
     const known = this._archivedLogs();
     const snapshot = this._catalog.listAll();
     if (snapshot.ok === false) return known;
-    const recovered = new Map<string, ArchivedLogRecord>(known.map(log => [`${log.thread}:${log.sequence}`, log]));
+    const recovered = new Map<string, ArchivedLogRecord>(known.map(log => [archivedLogIdentity(log), log]));
     for (const set of snapshot.value.sets) {
       if (set.type !== 'ARCHIVELOG') continue;
       for (const piece of set.pieces) {
@@ -1097,13 +1095,13 @@ export class RmanJobEngine implements IRmanJobEngine {
         if (read.ok === false) continue;
         const paths = Object.keys(parseBackupPieceImage(new TextDecoder().decode(read.value))?.archivedLogs ?? {});
         (set.archivedLogs ?? []).forEach((entry, index) => {
-          const key = `${entry.thread}:${entry.sequence}`;
+          const key = archivedLogIdentity({ thread: entry.thread, sequence: entry.sequence, firstScn: entry.lowScn });
           if (recovered.has(key) || paths[index] === undefined) return;
           recovered.set(key, { thread: entry.thread, sequence: entry.sequence, path: paths[index], firstScn: entry.lowScn, nextScn: entry.nextScn, firstTime: entry.lowTime, nextTime: entry.nextTime });
         });
       }
     }
-    return [...recovered.values()].sort(bySequence);
+    return [...recovered.values()].sort(redoOrder(this._ctx));
   }
 
   private _readArchivedLogImages(logs: ReadonlyArray<ArchivedLogRecord> = this._archivedLogs()): Record<string, string> {
@@ -1249,7 +1247,7 @@ export class RmanJobEngine implements IRmanJobEngine {
   /** Resolve a piece file path from an optional FORMAT template + tag. */
   private _resolvePath(
     format: string | undefined, tag: RmanTag, kind: OmfBackupKind, pieceNumber = 1,
-    seul?: { fileNumber?: number; tablespace?: string }, copyNumber = 1, destination?: string,
+    seul?: { fileNumber?: number; tablespace?: string; imageCopy?: ImageCopyKind }, copyNumber = 1, destination?: string,
   ): string {
     if (!format) {
       const dest = destination ?? this._ctx.getSpfileParam('db_recovery_file_dest') ?? ORACLE_CONFIG.FRA;
@@ -1271,6 +1269,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       at:           rmanWall(this._ctx),
       fileNumber:   seul?.fileNumber,
       tablespace:   seul?.tablespace,
+      imageCopy:    seul?.imageCopy,
     });
   }
 
@@ -1281,8 +1280,8 @@ export class RmanJobEngine implements IRmanJobEngine {
 
   private _untilBeforeResetlogs(params: Readonly<Record<string, string>>): RmanError | null {
     if (params.untilScn === undefined) return null;
-    const current = this._ctx.getIncarnations?.().find(incarnation => incarnation.status === 'CURRENT');
-    return current !== undefined && Number(params.untilScn) <= current.resetScn ? rmanStack(RMAN_ERRORS.RMAN_20208) : null;
+    const resetScn = currentIncarnationScn(this._ctx);
+    return resetScn > 0 && Number(params.untilScn) <= resetScn ? rmanStack(RMAN_ERRORS.RMAN_20208) : null;
   }
 
   private _withRestorePointScn(params: Readonly<Record<string, string>>): Result<Readonly<Record<string, string>>, RmanError> {
@@ -1550,7 +1549,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const wanted = selectArchivedLogs(this._archivedLogs(), {
       fromSequence: number('fromSequence'), untilSequence: number('untilSequence'), sequence: number('sequence'), thread: number('thread'), fromScn: number('fromScn'),
       untilScn: number('untilScn'), fromTime: number('fromTime'), untilTime: number('untilTime'),
-    });
+    }, undefined, currentIncarnationScn(this._ctx));
     const bySpecification = ['fromScn', 'untilScn', 'fromTime', 'untilTime'].some(key => params[key] !== undefined);
     if (wanted.length === 0) return err(rmanStack(bySpecification ? RMAN_ERRORS.RMAN_06027 : RMAN_ERRORS.RMAN_20242));
     const absent = wanted.filter(log => !this._ctx.vfs.fileExists(log.path));
@@ -1565,7 +1564,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       const held = snapshot.ok ? snapshot.value.sets : [];
       const backedUp = absent.filter(log => timesBackedUp(held, log) > 0);
       const holders = held.filter(set => set.type === 'ARCHIVELOG' && backedUp.some(log => timesBackedUp([set], log) > 0));
-      const needed = (set: BackupSet): NonNullable<BackupSet['archivedLogs']> => (set.archivedLogs ?? []).filter(row => backedUp.some(log => log.thread === row.thread && log.sequence === row.sequence));
+      const needed = (set: BackupSet): NonNullable<BackupSet['archivedLogs']> => (set.archivedLogs ?? []).filter(row => backedUp.some(log => isBackupOf(row, log)));
       const reported = holders.map(set => ({ ...set, archivedLogs: needed(set) }));
       const unbacked = absent.filter(log => !backedUp.includes(log)).map(log => rmanBareMessage(RMAN_ERRORS.RMAN_06025, log.thread, log.sequence, log.firstScn));
       if (unbacked.length > 0) say('preview_no_backup', unbacked.join('\n'));
@@ -1798,7 +1797,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       guaranteed = point.guarantee;
       target = { kind: 'SCN', value: point.scn };
     } else if (params.flashbackKind === 'SEQUENCE') {
-      const log = (this._ctx.getArchivedLogs?.() ?? []).find(candidate => candidate.sequence === Number(params.flashbackValue) && candidate.thread === Number(params.thread ?? 1));
+      const log = archivedLogOfSequence(this._ctx.getArchivedLogs?.() ?? [], Number(params.thread ?? 1), Number(params.flashbackValue), currentIncarnationScn(this._ctx));
       if (log === undefined) return err(rmanStack(RMAN_ERRORS.RMAN_20206));
       target = { kind: 'SCN', value: log.firstScn };
     } else if (params.flashbackKind === 'TIME') {
@@ -2324,7 +2323,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (beforeResetlogs !== null) return err(beforeResetlogs);
     const snap = this._catalog.listAll();
     if (snap.ok === false) return snap;
-    const sequenceLog = params.untilSequence === undefined ? undefined : this._archivedLogs().find(log => log.sequence === Number(params.untilSequence));
+    const sequenceLog = params.untilSequence === undefined ? undefined : archivedLogOfSequence(this._archivedLogs(), Number(params.thread ?? 1), Number(params.untilSequence), currentIncarnationScn(this._ctx));
     const boundScn = params.untilScn !== undefined ? Number(params.untilScn) : sequenceLog?.firstScn;
     const boundMs = params.untilTime === undefined ? null : parseRmanTime(params.untilTime, rmanNowMs(this._ctx));
     const fromCopy = params.blockSource === 'DATAFILECOPY';
@@ -2375,7 +2374,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const jobId = job?.id ?? '';
     const crosscheckArchivedLogs = (): void => {
       for (const log of this._archivedLogs()) {
-        if (wantedLogs !== undefined && !wantedLogs.has(`${log.thread}:${log.sequence}`)) continue;
+        if (wantedLogs !== undefined && !wantedLogs.has(log.path)) continue;
         const present = this._ctx.vfs.fileExists(log.path);
         if (present) available++;
         else { expired++; this._ctx.recordArchivedLogExpired?.(log.path); }
@@ -2406,7 +2405,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (emptyMessage !== undefined && scope !== 'BACKUP') { say(emptyMessage); return ok(undefined); }
     const setKeys = job?.params?.setKeys === undefined ? undefined : new Set(job.params.setKeys.split(',').map(Number));
     const pieceKeys = job?.params?.pieceKeys === undefined ? undefined : new Set(job.params.pieceKeys.split(',').map(Number));
-    const wantedLogs = job?.params?.logs === undefined ? undefined : new Set(job.params.logs.split(','));
+    const wantedLogs = job?.params?.logs === undefined ? undefined : new Set(job.params.logs.split('\n'));
     if (scope === 'COPY') {
       const catalogued = this._catalog.listAll();
       const holds = (type: 'DATAFILECOPY' | 'CONTROLFILECOPY'): boolean => catalogued.ok && catalogued.value.sets.some(entry => entry.type === type && (setKeys === undefined || setKeys.has(entry.bsKey)));

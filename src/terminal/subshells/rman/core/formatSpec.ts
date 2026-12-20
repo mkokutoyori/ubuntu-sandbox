@@ -1,5 +1,7 @@
 import { oracleStampOfWall } from '@/database/oracle/time/RedoTimestamp';
 
+export type ImageCopyKind = 'datafile' | 'controlfile';
+
 export interface FormatSpecContext {
   readonly dbName:         string;
   readonly dbId:           number;
@@ -13,10 +15,11 @@ export interface FormatSpecContext {
   /** `%f`/`%N` ne valent que pour une COPIE IMAGE, qui porte un seul fichier. */
   readonly fileNumber?:    number;
   readonly tablespace?:    string;
+  readonly imageCopy?:     ImageCopyKind;
 }
 
 export const FORMAT_VARIABLES: readonly { readonly token: string; readonly description: string }[] = [
-  { token: '%U', description: 'unique filename: %u_%p_%c' },
+  { token: '%U', description: 'unique filename: %u_%p_%c for a backup piece, data_D-%d_I-%I_TS-%N_FNO-%f_%u for a datafile copy, cf_D-%d_id-%I_%u for a control file copy' },
   { token: '%u', description: '8-character unique name of the backup set' },
   { token: '%d', description: 'database name' },
   { token: '%n', description: 'database name padded to 8 characters' },
@@ -64,6 +67,12 @@ export function autobackupName(dbId: number, at: Date, sequence: number): string
   return `c-${dbId}-${compactDate(at)}-${pad(sequence).slice(-2)}`;
 }
 
+function uniqueName(ctx: FormatSpecContext, u: string): string {
+  if (ctx.imageCopy === 'datafile') return `data_D-${ctx.dbName}_I-${ctx.dbId}_TS-${ctx.tablespace}_FNO-${ctx.fileNumber}_${u}`;
+  if (ctx.imageCopy === 'controlfile') return `cf_D-${ctx.dbName}_id-${ctx.dbId}_${u}`;
+  return `${u}_${ctx.pieceNumber}_${ctx.copyNumber}`;
+}
+
 /**
  * Les specificateurs qu'un FORMAT peut porter, et ce qu'ils valent.
  *
@@ -95,7 +104,7 @@ export function resolveFormatSpec(format: string, ctx: FormatSpecContext): strin
         case '%t': return String(backupSetStamp(at));
         case '%T': return compactDate(at);
         case '%u': return u;
-        case '%U': return `${u}_${ctx.pieceNumber}_${ctx.copyNumber}`;
+        case '%U': return uniqueName(ctx, u);
         case '%Y': return String(at.getFullYear());
         default:   return token;
       }

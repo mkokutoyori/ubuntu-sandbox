@@ -24,6 +24,7 @@ import { OracleError } from '../engine/types/DatabaseError';
 import { ListenerControl, BOOT_LISTENER_PID } from './listener/ListenerControl';
 import { type IEventBus } from '@/events/EventBus';
 import { BusHolder } from '@/events/BusHolder';
+import type { RedoLogSwitchClosedLog } from './events';
 import {
   OracleSignalStore,
   makeReadonlyOracleObservables,
@@ -1271,12 +1272,29 @@ export class OracleInstance {
 
   private registerIncarnation(): void {
     const previous = this._incarnations[this._incarnations.length - 1];
-    previous.status = 'PARENT';
     const resetScn = this.advanceScn(1);
-    this._incarnations.push({ key: previous.key + 1, resetScn, resetTime: hostNowDate(), status: 'CURRENT' });
+    const resetAt = this._hostClock.nowMs();
+    const closed = this.closeCurrentLog(resetScn, resetAt);
+    if (this._archiveLogMode) this.archiveClosedLog(closed);
+    else this.drainRedo();
+    previous.status = 'PARENT';
+    this._incarnations.push({ key: previous.key + 1, resetScn, resetTime: new Date(resetAt), status: 'CURRENT' });
     this._resetlogsRequired = false;
     this.logAlert(`RESETLOGS after incomplete recovery UNTIL CHANGE ${resetScn - 1}`);
     this.logAlert(`Resetting resetlogs activation ID ${this.getActivationId()}`);
+    this.clearOnlineLogs(resetScn, resetAt);
+  }
+
+  private clearOnlineLogs(resetScn: number, resetAt: number): void {
+    for (const group of this._redoLogGroups) {
+      Object.assign(group, { status: 'UNUSED', sequence: 0, firstScn: undefined, firstTime: undefined, nextScn: undefined, nextTime: undefined });
+    }
+    const first = this._redoLogGroups.reduce((lowest, group) => (group.group < lowest.group ? group : lowest));
+    this._redoSequence = 1;
+    this._currentRedoGroup = first.group;
+    first.status = 'CURRENT';
+    first.sequence = 1;
+    this.openRedoGroup(first, resetScn, resetAt);
   }
 
   shutdown(mode?: 'NORMAL' | 'IMMEDIATE' | 'TRANSACTIONAL' | 'ABORT'): string[] {
@@ -1479,23 +1497,7 @@ export class OracleInstance {
       if (this._state !== 'OPEN') return ORACLE_ERRORS.ORA_01034;
       // A log switch triggers a (media-recovery) checkpoint in real Oracle.
       this.performCheckpoint();
-      const switchScn = this.getCurrentScn();
-      const switchedAt = this._hostClock.nowMs();
-      const currentGroup = this._redoLogGroups.find(g => g.status === 'CURRENT');
-      if (currentGroup) {
-        currentGroup.status = 'ACTIVE';
-        currentGroup.sequence = this._redoSequence;
-        currentGroup.nextScn = switchScn;
-        currentGroup.nextTime = switchedAt;
-      }
-      const closed = {
-        sequence: this._redoSequence,
-        firstScn: currentGroup?.firstScn ?? switchScn,
-        firstTime: currentGroup?.firstTime ?? switchedAt,
-        nextScn: switchScn,
-        nextTime: switchedAt,
-        resetlogsId: this.getResetlogsId(),
-      };
+      const closed = this.closeCurrentLog(this.getCurrentScn(), this._hostClock.nowMs());
       this._redoSequence++;
       const oldGroupNum = this._currentRedoGroup;
       const position = this._redoLogGroups.findIndex(g => g.group === oldGroupNum);
@@ -1503,7 +1505,7 @@ export class OracleInstance {
       this._currentRedoGroup = nextGroup.group;
       nextGroup.status = 'CURRENT';
       nextGroup.sequence = this._redoSequence;
-      this.openRedoGroup(nextGroup, switchScn, switchedAt);
+      this.openRedoGroup(nextGroup, closed.nextScn, closed.nextTime);
       this.logAlert(`Thread 1 advanced to log sequence ${this._redoSequence}`);
       this.getBus().publish({
         topic: 'oracle.instance.redo-log-switched',
@@ -1515,18 +1517,37 @@ export class OracleInstance {
           closed,
         },
       });
-      if (this._archiveLogMode) {
-        const archivePath = this.archivedLogPathFor(closed.sequence);
-        this.getBus().publish({
-          topic: 'oracle.archive-log.created',
-          payload: {
-            ...this.ref(), sequence: closed.sequence, path: archivePath,
-            scn: switchScn, redo: this.drainRedo(), origin: 'SWITCH', resetlogsId: closed.resetlogsId,
-            firstScn: closed.firstScn, firstTime: closed.firstTime, nextTime: switchedAt,
-          },
-        });
-      }
+      if (this._archiveLogMode) this.archiveClosedLog(closed);
       return `System altered.`;
+    });
+  }
+
+  private closeCurrentLog(nextScn: number, nextAt: number): RedoLogSwitchClosedLog {
+    const current = this._redoLogGroups.find(g => g.status === 'CURRENT');
+    if (current) {
+      current.status = 'ACTIVE';
+      current.sequence = this._redoSequence;
+      current.nextScn = nextScn;
+      current.nextTime = nextAt;
+    }
+    return {
+      sequence: this._redoSequence,
+      firstScn: current?.firstScn ?? nextScn,
+      firstTime: current?.firstTime ?? nextAt,
+      nextScn,
+      nextTime: nextAt,
+      resetlogsId: this.getResetlogsId(),
+    };
+  }
+
+  private archiveClosedLog(closed: RedoLogSwitchClosedLog): void {
+    this.getBus().publish({
+      topic: 'oracle.archive-log.created',
+      payload: {
+        ...this.ref(), sequence: closed.sequence, path: this.archivedLogPathFor(closed.sequence),
+        scn: closed.nextScn, redo: this.drainRedo(), origin: 'SWITCH', resetlogsId: closed.resetlogsId,
+        firstScn: closed.firstScn, firstTime: closed.firstTime, nextTime: closed.nextTime,
+      },
     });
   }
 

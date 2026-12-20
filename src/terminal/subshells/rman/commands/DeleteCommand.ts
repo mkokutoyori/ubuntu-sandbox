@@ -24,7 +24,7 @@ import { archivedLogStamp, formatFailureTime, oracleStamp, rmanNowMs, rmanWall }
 import { unknownCopyTargetFailure } from '../core/unknownTarget';
 import { dropBackupSet } from '../core/dropBackupSet';
 import { controlfileCopyLines, datafileCopyLines, NO_ARCHIVED_LOG, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY, selectControlfileCopies, selectDatafileCopies } from '../core/datafileCopyListing';
-import { parseArchivedLogRange, selectArchivedLogs, timesBackedUp } from '../core/archivedLogRange';
+import { currentIncarnationScn, parseArchivedLogRange, selectArchivedLogs, timesBackedUp } from '../core/archivedLogRange';
 import { archivedLogLines } from '../core/backupSetReport';
 import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 
@@ -280,7 +280,7 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
     const expiredOnly = onlyExpired;
     const range = parseArchivedLogRange(args[0] ?? 'ALL');
     const candidates = selectArchivedLogs(
-      (ctx.getArchivedLogs?.() ?? []).filter(log => !expiredOnly || log.expired === true), range, log => timesBackedUp(snap.value.sets, log));
+      (ctx.getArchivedLogs?.() ?? []).filter(log => !expiredOnly || log.expired === true), range, log => timesBackedUp(snap.value.sets, log), currentIncarnationScn(ctx));
     const channel = ['allocated channel: ORA_DISK_1', 'channel ORA_DISK_1: SID=100 device type=DISK'];
     const selected = expiredOnly ? candidates : candidates.filter(log => ctx.vfs.fileExists(log.path));
     const mismatched = expiredOnly ? [] : candidates.filter(log => !ctx.vfs.fileExists(log.path));

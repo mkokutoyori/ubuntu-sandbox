@@ -15,7 +15,7 @@ import type { IRmanOracleContext } from '../integration/IRmanOracleContext';
 import { formatFailureTime, formatOracleDate, rmanNowMs, rmanWall } from '../core/pureUtils';
 import { archivedLogLines, backupSetLines, backupSummaryLines, lvCode, setStatusCode, type IncludedFileFocus } from '../core/backupSetReport';
 import { likeRegExp } from '@/database/oracle/functions/likePattern';
-import { archivedLogTimeFailure, parseArchivedLogRange, selectArchivedLogs, timesBackedUp, type ArchivedLogRange } from '../core/archivedLogRange';
+import { archivedLogTimeFailure, currentIncarnationScn, parseArchivedLogRange, selectArchivedLogs, timesBackedUp, type ArchivedLogRange } from '../core/archivedLogRange';
 import { renderTable, type TableColumn, type TableStyle } from '@/network/devices/shells/cli/TextTable';
 import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { unknownTargetFailure } from '../core/unknownTarget';
@@ -250,7 +250,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
 
   private _archivedLogCopies(range: ArchivedLogRange, sets: ReadonlyArray<BackupSet>, ctx: IRmanOracleContext, onlyExpired = false, allListed = true): string[] {
     const known = (ctx.getArchivedLogs?.() ?? []).filter(log => !onlyExpired || log.expired === true);
-    const selected = selectArchivedLogs(known, range, log => timesBackedUp(sets, log));
+    const selected = selectArchivedLogs(known, range, log => timesBackedUp(sets, log), currentIncarnationScn(ctx));
     if (selected.length === 0 && (range.backedUpTimes !== undefined || (range.like !== undefined && allListed) || range.completed !== undefined)) return [''];
     return archivedLogLines(selected, ctx.dbName, ctx);
   }
