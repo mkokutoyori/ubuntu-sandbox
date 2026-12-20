@@ -15,11 +15,9 @@ import type { ListenerIdentity } from '../../../tcp/ListenerSocketSink';
  * s'il a fourni un serveur, et ce serveur a ouvert son écoute pour de
  * bon. La cohérence vaut dans les deux sens — un port affiché doit être
  * joignable, un port injoignable ne doit pas être affiché.
- *
- * Les démons qui inscrivent leur socket eux-mêmes (sshd, systemd-resolved,
- * dnsmasq) ne passent pas par ici : ils écoutent déjà vraiment.
  */
 export interface ServiceSocketServer {
+  readonly bindsItsOwnSockets?: boolean;
   /**
    * Ouvre l'écoute réelle. `false` = rien n'écoute, donc rien à afficher.
    *

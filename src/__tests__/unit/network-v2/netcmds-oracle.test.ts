@@ -50,7 +50,6 @@ const UNPORTED_STEPS: ReadonlySet<string> = new Set([
   ]),
   ...unportedInEveryUnixLab(['lsof -U -a -p $P1', 'lsof -p $P1', 'lsof /tmp/lab/s1', 'lsof -a -U -c nc'], ['unix-closed', 'unix-none']),
   ...[
-    "umask 022; trap 'umask' EXIT; umask 077",
     'umask 022; builtin umask 077; umask',
     'command -V umask',
     'type -a umask',

@@ -166,6 +166,7 @@ import { SystemIdentity } from '../host/identity';
 import type { InterruptToken } from '@/bash/interpreter/BashInterpreter';
 import { runScript, runScriptAsync, runScriptContent, runScriptContentAsync, type ScriptResult } from '@/bash/runtime/ScriptRunner';
 import { parentShellOptions, seedWithShellOnly } from '@/bash/runtime/Environment';
+import { withTrailingNewline } from '@/bash/runtime/OutputLog';
 import { DEBUGGER_START_FILE, DEFAULT_PRIMARY_PROMPT, invocationVariables, isPosixInvocation, parseShellInvocation, stringDumpOf, type ShellInvocation, type ShellProgram } from '@/bash/runtime/ShellInvocation';
 import { loginDefsEnvironment } from './iam/fs/LoginDefs';
 import { dumpTranslatableStrings, type StringDump } from '@/bash/parser/TranslatableStrings';
@@ -252,7 +253,7 @@ import {
 } from './iam/SudoCommandLine';
 import { getDefaultScheduler, type IScheduler, type TimerHandle } from '@/events/Scheduler';
 import { LinuxJobTable } from './jobs/LinuxJobTable';
-import { cmdJobs, cmdFg, cmdBg, cmdDisown } from './jobs/JobCommands';
+import { cmdJobs, cmdFg, cmdBg, cmdDisown, formatJob } from './jobs/JobCommands';
 import {
   execChannelOptionsFor, joinRemoteCommand, verboseTranscript as sshVerboseTranscript, remoteQuotingOf, splitSshFlags, sshClientRefusal, sshWireFailureResult, sshWireSuccessResult,
   wireExecTarget, proxyJumpRequest, type SshClientOpts, type SshClientResult, type WireExecTarget, type SshPasswordDriver,
@@ -3913,8 +3914,14 @@ export class LinuxCommandExecutor {
         exitCode = 0;
         const finished = pending
           .then((r) => {
-            job.capturedOutput = r.output;
             job.exitCode = r.exitCode;
+            const stdoutFile = this.lateStdout.get(proc.pid)?.file;
+            if (stdoutFile !== undefined && r.interleaved !== undefined && this.lateStderr.get(proc.pid)?.file?.path === stdoutFile.path) {
+              this.emitLateStdout(proc.pid, withTrailingNewline(r.interleaved));
+              return;
+            }
+            if (stdoutFile === undefined) job.capturedOutput = r.output;
+            else if (r.output !== '') this.emitLateStdout(proc.pid, withTrailingNewline(r.output));
             if (r.stderr) this.emitLateStderr(proc.pid, `${r.stderr}\n`);
           })
           .catch(() => { job.exitCode = 1; })
@@ -4157,21 +4164,19 @@ export class LinuxCommandExecutor {
     if (proc) this.processMgr.setState(job.pid, 'Z');
   }
 
+  private withJobNotices(output: string): string {
+    const notices = this.drainFinishedJobNotices();
+    if (notices.length === 0) return output;
+    return output ? `${output}\n${notices.join('\n')}` : notices.join('\n');
+  }
+
   private drainFinishedJobNotices(): string[] {
     const out: string[] = [];
     const now = this.logicalNow();
     for (const job of this.jobTable.list()) {
       if (!job.isFinished() || job.notified) continue;
       if (job.completesAt === undefined || job.completesAt > now) continue;
-      const marker = this.jobTable.isCurrent(job.id) ? '+'
-        : this.jobTable.isPrevious(job.id) ? '-' : ' ';
-      const label = job.state === 'Done' ? 'Done'
-        : job.state === 'Killed' ? `Killed` : `Exit ${job.exitCode ?? 1}`;
-      out.push(`[${job.id}]${marker}  ${padToWidth(label, 20)}${stripTrailingAmp(job.command)}`);
-      // Notified but NOT reaped here — see reapDueBackgroundJobs, which
-      // cleans this job up on the *next* command so the zombie window
-      // stays genuinely observable in between.
-      job.notified = true;
+      out.push(formatJob(this.jobTable, job, false));
     }
     return out;
   }
@@ -4195,6 +4200,7 @@ export class LinuxCommandExecutor {
     for (const job of targets) {
       if (job.completesAt !== undefined && scoped) {
         this.spendSeconds(Math.max(0, job.completesAt - this.logicalNow()) / 1000);
+        job.notified = true;
       } else if (job.completesAt !== undefined) {
         this.stepClock(job.completesAt - this.logicalNow());
         this.completeBackgroundJob(job);
@@ -4203,7 +4209,7 @@ export class LinuxCommandExecutor {
         this.jobTable.remove(job.id);
       }
     }
-    this.lastExitCode = last;
+    this.lastExitCode = specs.length === 0 ? 0 : last;
     return '';
   }
 
@@ -4499,16 +4505,9 @@ export class LinuxCommandExecutor {
     const outerEnv = this._cmdEnv;
     try {
       const top = this.executeDepth === 1;
-      let notices: string[] = [];
-      if (top) {
-        this.reapDueBackgroundJobs();
-        notices = this.drainFinishedJobNotices();
-      }
+      if (top) this.reapDueBackgroundJobs();
       const out = this.executeCore(input);
-      if (top && notices.length > 0) {
-        return out ? `${notices.join('\n')}\n${out}` : notices.join('\n');
-      }
-      return out;
+      return top ? this.withJobNotices(out) : out;
     } finally {
       this.executeDepth--;
       this._cmdEnv = outerEnv;
@@ -4635,11 +4634,11 @@ export class LinuxCommandExecutor {
    * argv is not a network command and the synchronous dispatch applies.
    */
   private networkRunner:
-    | ((argv: string[], env?: Record<string, string>, viaSudo?: boolean | string, stdin?: string, outputPiped?: boolean) => Promise<{ output: string; exitCode: number; stderr?: string }> | null)
+    | ((argv: string[], env?: Record<string, string>, viaSudo?: boolean | string, stdin?: string, outputPiped?: boolean) => Promise<ForegroundResult> | null)
     | null = null;
 
   setNetworkCommandRunner(
-    runner: (argv: string[], env?: Record<string, string>, viaSudo?: boolean | string, stdin?: string, outputPiped?: boolean) => Promise<{ output: string; exitCode: number; stderr?: string }> | null,
+    runner: (argv: string[], env?: Record<string, string>, viaSudo?: boolean | string, stdin?: string, outputPiped?: boolean) => Promise<ForegroundResult> | null,
   ): void {
     this.networkRunner = runner;
   }
@@ -4679,16 +4678,9 @@ export class LinuxCommandExecutor {
     const outerEnv = this._cmdEnv;
     try {
       const top = this.executeDepth === 1;
-      let notices: string[] = [];
-      if (top) {
-        this.reapDueBackgroundJobs();
-        notices = this.drainFinishedJobNotices();
-      }
+      if (top) this.reapDueBackgroundJobs();
       const out = await this.executeCoreAsync(input);
-      if (top && notices.length > 0) {
-        return out ? `${notices.join('\n')}\n${out}` : notices.join('\n');
-      }
-      return out;
+      return top ? this.withJobNotices(out) : out;
     } finally {
       this.executeDepth--;
       this._cmdEnv = outerEnv;
@@ -6093,6 +6085,10 @@ export class LinuxCommandExecutor {
       backgroundAnnouncement: (pid: number) => {
         const job = this.jobTable.findByPid(pid);
         return job === undefined ? null : `[${job.id}] ${pid}`;
+      },
+      labelBackgroundJob: (pid: number, command: string) => {
+        const job = this.jobTable.findByPid(pid);
+        if (job !== undefined) job.command = `${command} &`;
       },
       ignoresStdin: (argv: readonly string[]) => ignoresStandardInput(argv),
       beginBackgroundSubshell: (label: string) => this.beginBackgroundSubshell(label),
@@ -9887,14 +9883,6 @@ export class LinuxCommandExecutor {
 }
 
 // ─── small parsing helpers (kept private to this file) ────────────────
-
-/**
- * True when the input ends with an unquoted `&` that is not part of
- * `&&`. Used to detect a backgrounded command.
- */
-function stripTrailingAmp(command: string): string {
-  return command.replace(/\s*&\s*$/, '');
-}
 
 /** A backgrounded listener (`nc -l`/`ncat -l`) runs until killed, like a
  *  real daemon — there's no literal duration to parse, unlike `sleep N`. */

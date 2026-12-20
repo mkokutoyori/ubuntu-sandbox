@@ -74,7 +74,7 @@ import { findEquipmentByIp } from '@/shell/hostResolution';
 import { IoPageCache } from './linux/process/IoPageCache';
 import { ProcessUsage } from './linux/process/ProcessUsage';
 import { LinuxRsyslogDaemon, RSYSLOG_BINARY_MODULES, RSYSLOG_MODULE_DIRECTORY, UNCLEAN_CONFIG_ABORT_TEXT, runFailedText } from './linux/syslog/LinuxRsyslogDaemon';
-import { LinuxRsyslogHost, type RsyslogUdpEndpoint } from './linux/syslog/LinuxRsyslogHost';
+import { LinuxRsyslogHost } from './linux/syslog/LinuxRsyslogHost';
 import { ClockTimers } from './linux/syslog/ClockTimers';
 import { forwardAddressOf, reverseNameOf } from './linux/network/ReverseName';
 import { LinuxSnmptrapdService, SNMPTRAPD_PROCESS_NAME } from './linux/snmp/LinuxSnmptrapdService';
@@ -2231,7 +2231,7 @@ export abstract class LinuxMachine extends EndHost
       timers,
       journal: executor.logMgr.syslogSocket,
       localSockets: executor.localDatagramSockets,
-      udp: this as unknown as RsyslogUdpEndpoint,
+      udp: this,
       tcp: () => this.getTcpStack(),
       http: { net: this.net, trustAnchors: () => this.trustedCAs },
       holdFile: (path, creation) => executor.logMgr.holdFile(path, creation),

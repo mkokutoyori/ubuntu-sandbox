@@ -121,7 +121,7 @@ export async function replayNetCmdsCase(lab: NetCmdsCase): Promise<NetCmdsRun> {
     const visible = descendantsOf(pc, shellPid);
     const raw = await withinStepTimeout(asRoot(`cd ${LAB_DIRECTORY}; ${step.cmd}\necho "${STATUS_MARK}$?"`));
     const at = raw.lastIndexOf(STATUS_MARK);
-    const status = at < 0 ? -1 : Number(raw.slice(at + STATUS_MARK.length).trim());
+    const status = at < 0 ? -1 : Number(raw.slice(at + STATUS_MARK.length).split('\n')[0].trim());
     const output = at < 0 ? raw : raw.slice(0, at).replace(/\n$/, '');
     steps.push({ cmd: step.cmd, output, status, visible });
   }

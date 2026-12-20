@@ -916,6 +916,14 @@ Mesure (livre de securite Linux, chapitre 8) : apres `su - camille`, `echo $0` r
 l'interpreteur et de l'executeur, et epingle par des centaines de tests ; il faut d'abord un seul point qui connaisse le nom du
 shell courant (pile su, session de terminal, `bash -c`) et que tous les messages le lisent.
 
+### [bash] la sortie d'un job en arriere-plan dont stdout est le terminal n'apparait qu'a `fg`
+Mesure (livre Syslog, chapitre 8) : `tcpdump -n -c 1 -i eth0 udp port 514 &`, puis un datagramme : le job passe `Done`, mais la ligne
+du paquet n'est jamais ecrite au terminal. Le travail rend son texte d'un bloc (`capturedOutput`), que seul `fg` imprime ; un job reape
+avant `fg` le perd. Bash, lui, laisse le processus ecrire sur le terminal au moment ou il ecrit, avant la notice `Done` du prompt
+suivant. Les redirections vers un fichier (`>`, `2>&1`, `&>`) sont justes, elles. **Pourquoi ce n'est pas ferme** : il faut une
+voie d'ecriture asynchrone de l'executeur vers la session de terminal (le chemin `emitLateStdout` sans fichier n'a pas de lecteur),
+et le terminal doit alors reimprimer la ligne en cours de saisie comme readline le fait.
+
 ### [bash] deux `cd`
 `src/bash/runtime/Builtins.ts` (`builtinCd`, celui que l'interpreteur appelle) et le `case 'cd'` de `LinuxCommandExecutor.dispatch`
 ecrivent deux fois la commande ; le second ne gere ni `OLDPWD` ni `cd -` comme le premier. Depuis la correction du droit de traversee,
@@ -1180,6 +1188,9 @@ dans ce lot). Ces producteurs rangent des CHAINES BINAIRES (un caractere par oct
 gzip de `gzip`/`tar -z`/logrotate, journaux et files d'attente rsyslog, `wtmp`/`utmp`/`lastlog`. Tant qu'ils
 ne sont pas migres vers `bytesToFileText`, la taille en octets les gonfle, et un `scp` d'un `.gz` fait par
 `gzip` arrive altere. Le lecteur gzip (`gzipBytesOf`) accepte les deux formes en attendant.
+Consequence mesuree (livre Syslog, chapitre 8) : `probe-gzip-ecrit-du-vrai-gzip` passe ou echoue selon l'HEURE. Le
+champ MTIME de l'en-tete est l'heure reelle ; chacun de ses octets au-dela de 0x7f est range en UTF-8 sur deux octets,
+si bien que `wc -c < /tmp/a.gz` rend 35 ou 36 selon la seconde ou le fichier est cree, sur la base comme apres.
 
 ### [transfert] ce que la conversion fichier -> octets ne couvre pas encore
 Les deux adaptateurs de `ISftpFileSystem` pour Linux (`LinuxSftpFSAdapter` cote serveur, `VfsSftpFileSystem`

@@ -45,7 +45,7 @@ export interface LoggerHost {
   processExists(pid: number): boolean;
   sdBooted(): boolean;
   connectUnix(path: string, types: number): LoggerOpen;
-  connectInet(server: string, port: string | null, types: number): LoggerOpen | { fatal: string };
+  connectInet(server: string, service: string, type: number): LoggerOpen | { fatal: string };
   readFile(path: string): { bytes: Uint8Array } | { error: string };
   stdin(): Uint8Array;
   journal(fields: string[]): boolean;
@@ -360,12 +360,22 @@ export function runLogger(host: LoggerHost, argv: string[], program = 'logger'):
     ctl.header = bytesOf(`<${ctl.pri}>1 ${time} ${hostname} ${tagOf()} ${procid} ${msgid} ${structured} `);
   };
 
+  const inetSocket = (server: string): LoggerOpen => {
+    let service = ctl.port ?? '';
+    for (const type of [TYPE_UDP, TYPE_TCP]) {
+      if (!(ctl.socketType & type)) continue;
+      service = ctl.port ?? (type === TYPE_UDP ? 'syslog' : 'syslog-conn');
+      const attempt = host.connectInet(server, service, type);
+      if ('fatal' in attempt) errx(attempt.fatal);
+      if ('connection' in attempt) return attempt;
+    }
+    return errx(`failed to connect to ${server} port ${service}`);
+  };
+
   const openOnce = (): void => {
-    let opened: LoggerOpen | { fatal: string };
+    let opened: LoggerOpen;
     if (ctl.server !== null) {
-      opened = host.connectInet(ctl.server, ctl.port, ctl.socketType);
-      if ('fatal' in opened) errx(opened.fatal);
-      if ('error' in opened) errx(`failed to connect to ${ctl.server} port ${ctl.port ?? (ctl.socketType & TYPE_UDP ? 'syslog' : 'syslog-conn')}`);
+      opened = inetSocket(ctl.server);
     } else {
       if (ctl.unixSocket === null) ctl.unixSocket = DEFAULT_SOCKET;
       if (ctl.unixSocket.length >= 108) errx(`openlog ${ctl.unixSocket}: pathname too long`);
