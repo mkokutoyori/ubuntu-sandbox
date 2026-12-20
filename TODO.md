@@ -194,6 +194,89 @@ remise en place de `reset` suivent l'amont. Restent :
   laisse en place celles qui la precedent, la ou `xtables-restore` (1.8.7)
   n'engage rien avant `COMMIT`.
 
+### [ios] le texte de `%SEC-6-IPACCESSLOG*` pour une entree `ip` n'est pas source
+
+Mesure en ecrivant le chapitre 18 du livre de securite Linux. Une entree
+`deny ip any any log` qui refuse un segment TCP ecrit
+`%SEC-6-IPACCESSLOGP: list X denied ip 10.0.1.10(32768) -> 10.0.2.10(22), 1 packet`.
+Des fils du forum Cisco disent qu'IOS ecrit alors le protocole du paquet et
+des ports a 0, et la page « ACL logging » de Cisco associe IPACCESSLOGP au
+TCP et a l'UDP, IPACCESSLOGDP a l'ICMP et IPACCESSLOGNP aux autres
+protocoles. Ni la page ni le guide des messages systeme ne sont joignables
+depuis cet environnement (www.cisco.com ne se resout pas) et `official_docs`
+ne les contient pas : le texte n'est pas change tant qu'une capture ou la
+documentation ne le donne pas. Le livre ne montre pas ces lignes.
+
+### [ios] une vty fermee par `access-class` : `nc` se connecte, `ssh` lit « Connection refused »
+
+Mesure en ecrivant le chapitre 18. Depuis une adresse que l'`access-class`
+de `line vty 0 4` refuse, `nc -zv 192.168.20.1 22` repond `succeeded`
+(la poignee de main TCP aboutit, l'admission se joue apres), mais
+`ssh admin@192.168.20.1` repond
+`ssh: connect to host 192.168.20.1 port 22: Connection refused`, ce qui
+suppose un RST a la SYN. Deux vues du meme port se contredisent. Ce que
+fait IOS (RST a la SYN, ou fermeture juste apres l'acceptation, que
+OpenSSH rend par `kex_exchange_identification: Connection closed by
+remote host`) n'est pas source : la documentation Cisco n'est pas
+joignable d'ici. Le livre ne montre pas ce refus.
+
+### [linux] chronyd ecoute le port 123 sans directive `allow`
+
+Mesure en preparant le chapitre 20 du livre de securite Linux : `ss -ulnp`
+montre `0.0.0.0:123 users:(("chronyd",...))` avec le `chrony.conf` de jammy,
+qui n'a aucune directive `allow`. chrony 4.2 (`ntp_io.c`, `NIO_Initialise` :
+`acquisitionport` vaut -1, donc `permanent_server_sockets` est faux ;
+`ntp_core.c`, « Keep server sockets open only when an address allowed »)
+n'ouvre le port serveur que lorsqu'un `allow` admet une adresse, et le
+client interroge ses sources depuis des sockets connectees a port
+ephemere. Le simulateur lie 123 a chaque demarrage
+(`LinuxChronyService.start`, `bindNtpPort(UDP_PORT_NTP)`) et la table
+`SERVICE_LISTENERS` le declare aussi. Le corriger change le moteur NTP
+(le client doit emettre depuis un port ephemere) et le chapitre 15 du
+livre, dont le scan UDP montre `123/udp open|filtered`.
+
+### [linux] des fichiers d'unite pour des paquets absents, et des unites statiques dites `enabled`
+
+Mesure avec `systemctl list-unit-files --type=service` sur un serveur :
+`apache2`, `mysql`, `postgresql`, `smbd`, `telnet`, `prometheus`… ont un
+fichier d'unite (`disabled`) alors que `dpkg -l` ne connait pas leur
+paquet : deux vues de la machine se contredisent. `systemd-journald`,
+`systemd-logind` et `dbus` sont `enabled`, la ou Ubuntu les livre sans
+section `[Install]` (`static`), et `networking.service` (ifupdown) n'existe
+pas sur un jammy netplan. `renderUnitFile` ecrit `WantedBy=multi-user.target`
+pour toute unite de base, et le demarrage n'allume que les unites
+`enabled` : rendre ces trois-la statiques suppose que le demarrage suive
+les `Wants=` des cibles. Le livre s'en tient a `list-units --state=running`
+et a `is-enabled` sur des unites nommees.
+
+### [linux] `dpkg -S` et `dpkg -L` repondent « need an action option »
+
+Mesure en preparant le chapitre 20 du livre de securite Linux :
+`dpkg -S /usr/sbin/vsftpd` et `dpkg -L vsftpd` repondent
+`dpkg: need an action option`, seul `-l` existe. Le vrai dpkg lit la liste
+complete des fichiers de chaque paquet (`/var/lib/dpkg/info/<paquet>.list`).
+La base des paquets du simulateur (`packages/PackageDatabase.ts`) n'en
+connait qu'une partie (`files`, `programFiles`, `units`) : un `-L` tire de
+la rendrait une liste amputee de `/usr/share/doc`, des pages de manuel et du
+reste, et un `-S` sur l'un de ces fichiers repondrait « no path found » a
+tort. Il faut d'abord que chaque paquet porte sa liste entiere, ecrite dans
+`/var/lib/dpkg/info` a l'installation.
+
+### [linux] `ls` colore sans alias, et a travers un tube
+
+Mesure en preparant le TP du chapitre 19 du livre de securite Linux. Dans
+une fenetre de terminal, `type ls` repond `ls is /usr/bin/ls` (aucun alias),
+et pourtant `ls -d /home` ecrit `\x1b[1;34m/home\x1b[0m` ; `ls -d /home | cat`
+aussi. GNU ls (coreutils `ls.c`) ne colore pas sans `--color`, et avec
+`--color=auto` seulement si sa sortie est un terminal : sur Ubuntu, la couleur
+vient de l'alias `ls='ls --color=auto'` du `~/.bashrc`. Le simulateur decide
+la couleur par session (`displayColor`, vrai pour toute commande d'une
+fenetre) au lieu de l'alias et de `isatty(1)`, et un serveur n'a pas de
+`/root/.bashrc`. Le corriger suppose que la session interactive lise son
+`~/.bashrc` (alias compris) et que chaque etage d'un tube sache s'il ecrit
+dans un terminal ; cela change chaque test qui lit des couleurs. Le livre
+n'est pas touche : son rendu retire les sequences ANSI.
+
 ### [linux] le terminal par defaut est a la fois une console et un pseudo-terminal
 
 Mesure en portant `under_ssh` de ufw. `who` et `last` montrent une connexion
@@ -4134,6 +4217,23 @@ REFUSES en nommant la brique qui manque.
 publiee par Microsoft mais `learn.microsoft.com` est refuse par le
 mandataire de sortie de ce reseau, et l'ecrire de memoire serait
 l'invention que ce depot refuse. A rouvrir quand la table est atteignable.
+
+### [windows] la premiere carte s'appelle `Ethernet 0`, la ou Windows ecrit `Ethernet`
+
+**Mesure** (chapitre 19 du livre de securite Linux) : `Test-NetConnection`
+sur PC-ACCUEIL rend `InterfaceAlias : Ethernet 0`. `toDisplayName`
+(`devices/windows/WindowsInterfaceNaming.ts`) traduit `ethN` en
+`Ethernet N` ; Windows, depuis Windows 8, nomme la premiere carte
+`Ethernet`, puis `Ethernet 2`, `Ethernet 3` : un `Ethernet 0` n'existe
+jamais. `toPortName` accepte deja `Ethernet` pour `eth0`, si bien que les
+deux sens ne sont meme pas inverses l'un de l'autre.
+
+**Non corrige ici** : le nom est ecrit dans 97 fichiers de tests, dans
+`src/labs/hostAddressing.ts` et `src/labs/borealAd/build.ts`, et dans le
+texte de trois livres en cours de redaction par d'autres sessions
+(`securiser-windows-server`, `syslog`, et le chapitre 2 de celui-ci).
+Le changer seul casserait leurs chapitres au milieu de leur ecriture :
+c'est un lot a part, qui reecrit les livres en meme temps.
 
 ### [nettcpip] `Get-NetConnectionProfile.Name` est l'alias de la carte
 

@@ -6618,6 +6618,7 @@ export abstract class LinuxMachine extends EndHost
   openShellSession(init?: {
     user?: string;
     cwd?: string;
+    parentPid?: number;
     env?: Map<string, string>;
   }): LinuxShellSession {
     const userName = init?.user ?? this.executor.getCurrentUser();
@@ -6645,10 +6646,7 @@ export abstract class LinuxMachine extends EndHost
     }
 
     const tty = this.tty.allocate();
-    // Spawn a real "-bash" entry in the process table. Real Linux: each
-    // interactive login is its own bash PID, child of sshd or login.
-    const sshd = this.executor.processMgr.list({ comm: 'sshd' })[0];
-    const ppid = sshd?.pid ?? 1;
+    const ppid = init?.parentPid ?? 1;
     const proc = this.executor.processMgr.spawn({
       command: '-bash',
       comm: '-bash',

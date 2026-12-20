@@ -1,5 +1,6 @@
 import { reusePortHash } from '@/network/core/reusePortHash';
 import { simulationNowMs } from '@/network/core/SystemClock';
+import { udpSocketErrorFor, udpSocketErrorForV6 } from '@/network/core/IcmpErrors';
 
 import type { IEventBus } from '@/events/EventBus';
 import { getDefaultScheduler, type IScheduler } from '@/events/Scheduler';
@@ -443,13 +444,8 @@ export class TcpSocket {
   closed = false;
   closeReason: TcpCloseReason | null = null;
   connectRefused = false;
-  /**
-   * A filter said no, out loud: ICMP administratively prohibited (codes
-   * 9, 10 and 13). The kernel reports EACCES rather than ECONNREFUSED,
-   * and `scan_engine_connect.cc` reads that as FILTERED, not closed — the
-   * distinction between "nothing listens here" and "something forbids it".
-   */
   connectProhibited = false;
+  prohibitedOutcome: 'prohibited' | 'unreachable' | 'host-unreachable' = 'prohibited';
   /**
    * The handshake completed at least once. A peer that accepts and then
    * closes straight away — a telnet VTY refusing the line, an SMTP server
@@ -1396,7 +1392,7 @@ export class TcpStack {
     });
     if (!socket) return { outcome: this.hasEgressTo(remoteIp) ? 'timeout' : 'unreachable', socket: null };
     if (!socket.everEstablished) {
-      const outcome = socket.connectProhibited ? 'prohibited' : socket.connectRefused ? 'refused' : 'timeout';
+      const outcome = socket.connectProhibited ? socket.prohibitedOutcome : socket.connectRefused ? 'refused' : 'timeout';
       socket.close();
       return { outcome, socket: null };
     }
@@ -1557,7 +1553,10 @@ export class TcpStack {
         this.reportError(socket, { source: 'icmp', icmpType: 'destination-unreachable', code: icmpCode, from: icmpFrom });
         return;
       }
-      if (prohibited) socket.connectProhibited = true;
+      if (prohibited) {
+        socket.connectProhibited = true;
+        socket.prohibitedOutcome = prohibitedConnectOutcome(ipFamilyOf(socket.remoteIp) === 'ipv6', icmpCode);
+      }
       socket.connectRefused = true;
       this._teardown(socket, 'rst');
       return;
@@ -3683,4 +3682,10 @@ function sourceAddressOf(socket: TcpSocket, routed: string): string {
   const pinned = socket.localIp;
   if (pinned === '' || pinned === '0.0.0.0' || pinned === '::') return routed;
   return pinned;
+}
+
+function prohibitedConnectOutcome(v6: boolean, code: number): 'prohibited' | 'unreachable' | 'host-unreachable' {
+  const error = v6 ? udpSocketErrorForV6('destination-unreachable', code) : udpSocketErrorFor('destination-unreachable', code);
+  if (error?.errno === 'EACCES') return 'prohibited';
+  return error?.errno === 'ENETUNREACH' ? 'unreachable' : 'host-unreachable';
 }

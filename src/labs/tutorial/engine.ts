@@ -11,6 +11,7 @@ import { WindowsPC } from '@/network/devices/WindowsPC';
 import type { WindowsShellSession } from '@/network/devices/windows/shell/WindowsShellSession';
 import type { LoggingMonitorSource } from '@/network/devices/inspection/config/LoggingConfig';
 import { InteractionPlanRunner } from '@/shell/interaction/InteractionPlanRunner';
+import type { HeadlessAnswers } from '@/shell/interaction/HeadlessInteraction';
 
 export type StepKind = 'shell' | 'sql' | 'rman' | 'powershell' | 'fortios' | 'ios';
 
@@ -59,7 +60,7 @@ export interface TutorialRun {
 interface SessionCapableDevice {
   openShellSession?(options: { user: string }): unknown;
   executeCommandInSession?(command: string, session: unknown, opts?: { typed?: string }): Promise<string>;
-  executeCommand(command: string): Promise<string>;
+  executeCommand(command: string, answers?: HeadlessAnswers): Promise<string>;
   getPrompt?(): string;
 }
 
@@ -242,7 +243,9 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
           : null;
         const answer = played ?? await settle(device.executeCommandInSession !== undefined
           ? device.executeCommandInSession(single, shellSession, step.typed === undefined ? undefined : { typed: step.typed })
-          : device.executeCommand(single));
+          : step.kind === 'ios' && step.typed !== undefined
+            ? device.executeCommand(single, { passwordInput: step.typed, textInput: step.typed })
+            : device.executeCommand(single));
         const output = [answer, ...(consoleTap?.drain() ?? [])].filter((text) => text !== '').join('\n');
         parts.push({ command: single, prompt, output });
       }

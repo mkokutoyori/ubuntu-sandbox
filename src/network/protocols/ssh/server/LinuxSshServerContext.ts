@@ -603,7 +603,10 @@ export class LinuxSshServerContext implements ISshServerContext {
       // directory" and starts the session in `/` rather than in a
       // directory that isn't there.
       const startCwd = this.vfs.exists(cwd) ? cwd : '/';
-      const session = device.openShellSession({ user: userCtx.username, cwd: startCwd });
+      const session = device.openShellSession({
+        user: userCtx.username, cwd: startCwd,
+        parentPid: (opts?.clientIp ? this.connectionPid(opts.clientIp, opts.clientPort) : undefined) ?? device.sshdPid(),
+      });
       const serverIp = firstConfiguredIp(device as unknown as Equipment) ?? '0.0.0.0';
       if (opts?.exec) {
         device.takeSessionHold();

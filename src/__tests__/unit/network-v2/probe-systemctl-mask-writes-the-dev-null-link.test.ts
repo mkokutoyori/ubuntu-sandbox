@@ -14,6 +14,10 @@
  *
  * Discriminated with git stash of src/network: 6 of the 7 cases fall. Passes either way: the WITNESS (mask is reported by
  * `is-enabled` right after the command, which proves the lab and the command are sound).
+ *
+ * The refused-mask case writes a unit with no [Install] section; it expected `is-enabled` to answer `disabled`, which
+ * encoded a defect: install.c (unit_file_lookup_state) calls a unit file without installation rules `static`. It now
+ * expects `static` (see probe-systemctl-list-unit-files-and-static-units).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -81,6 +85,6 @@ describe('systemctl mask', () => {
     await srv.executeCommand('sudo systemctl daemon-reload');
     const printed = await srv.executeCommand('sudo systemctl mask hello');
     expect([printed.trim(), (await srv.executeCommand('systemctl is-enabled hello')).trim()])
-      .toEqual(['Failed to mask unit, file /etc/systemd/system/hello.service already exists.', 'disabled']);
+      .toEqual(['Failed to mask unit, file /etc/systemd/system/hello.service already exists.', 'static']);
   });
 });
