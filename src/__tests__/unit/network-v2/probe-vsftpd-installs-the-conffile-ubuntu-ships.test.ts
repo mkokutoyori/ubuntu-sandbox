@@ -12,8 +12,13 @@
  * listening socket without its owner (ServicePortProjection took the "port already bound by this process name" branch
  * and called `open(spec)` with no identity), and `ss -ltnp` showed port 21 with an empty Process column.
  *
- * Measured with `git stash push -- src/network`: 4 of 5 cases fall before the fix. Passing either way: "a wrong password
- * is refused" is a WITNESS (before, the account was refused even earlier; the case proves PAM still decides).
+ * A directory was listed with one link and a size of 0 (the LIST line hardcoded the link count, and the SFTP adapter it
+ * reads reported a directory's inode size instead of the st_size `ls` shows); vsftpd-3.0.5 ls.c prints st_nlink and
+ * st_size, the same values `ls -l` reads.
+ *
+ * Measured with `git stash push -- src/network`: against the tree before the conffile was ported, 4 of the first 5 cases
+ * fell; against the tree before the listing fix, the directory-listing case alone falls. Passing either way: "a wrong
+ * password is refused" is a WITNESS (before, the account was refused even earlier; the case proves PAM still decides).
  */
 import { describe, it, expect } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -51,6 +56,13 @@ describe('vsftpd installs the conffile Ubuntu ships', () => {
     await server.executeCommand('systemctl restart vsftpd');
     const pid = (await server.executeCommand('systemctl show -p MainPID --value vsftpd')).trim();
     expect(await server.executeCommand('ss -ltnp')).toMatch(new RegExp(`0\\.0\\.0\\.0:21 .*users:\\(\\("vsftpd",pid=${pid},fd=\\d+\\)\\)`));
+  });
+
+  it('a directory is listed with its link count and size, as ls shows it', async () => {
+    const server = await ftpServer();
+    await server.executeCommand('mkdir -p /home/alice/docs/a /home/alice/docs/b');
+    expect(await server.executeCommand('ls -ld /home/alice/docs')).toMatch(/^drwxr-xr-x 4 root root 4096 /);
+    expect(await server.executeCommand('curl -s ftp://alice:Alice-2024@127.0.0.1/')).toMatch(/^drwxr-xr-x {4}4 0 {8}0 {12}4096 \w{3} [ \d]\d \d\d:\d\d docs$/m);
   });
 
   it('a wrong password is refused', async () => {
