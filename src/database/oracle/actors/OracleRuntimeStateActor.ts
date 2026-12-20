@@ -18,7 +18,7 @@ import {
   DEFAULT_RUNTIME_BUDGET,
 } from '../views/OracleRuntimeState';
 import { hostNowMs } from '../time/OracleHostClock';
-import type { OracleConnectionTracedPayload, OracleSqlParsedPayload, OracleSqlParseFailedPayload, OracleStatisticsNotedPayload } from '../events';
+import type { OracleConnectionTracedPayload, OracleSqlParsedPayload, OracleSqlParseFailedPayload, OracleStatisticsNotedPayload, RedoLogSwitchClosedLog } from '../events';
 
 /** Trim an array in place to its budget (FIFO eviction). */
 function capArray<T>(arr: T[], max: number): void {
@@ -177,12 +177,16 @@ export class OracleRuntimeStateActor {
         this.state.sqlCache.clear();
       })),
 
-      this.bus.subscribe('oracle.instance.redo-log-switched', scoped(() => {
+      this.bus.subscribe('oracle.instance.redo-log-switched', scoped<{ deviceId: string; closed?: RedoLogSwitchClosedLog }>((p) => {
         this.state.counters.redoSwitches++;
+        if (p.closed === undefined) return;
+        const previous = this.state.logHistory[this.state.logHistory.length - 1];
+        this.state.logHistory.push({ recid: (previous?.recid ?? 0) + 1, thread: 1, ...p.closed });
       })),
 
       this.bus.subscribe('oracle.archive-log.created', scoped<{
         deviceId: string; sequence: number; path: string; scn?: number; resetlogsId: number;
+        firstScn?: number; firstTime?: number; nextTime?: number;
       }>((p) => {
         const recid = this.state.archivedLogs.length + 1;
         const now = hostNowMs();
@@ -194,10 +198,10 @@ export class OracleRuntimeStateActor {
           sequence: p.sequence,
           thread: 1,
           resetlogsId: p.resetlogsId,
-          firstScn: previous ? previous.nextScn : Math.max(1, nextScn - 1),
+          firstScn: p.firstScn ?? (previous ? previous.nextScn : Math.max(1, nextScn - 1)),
           nextScn,
-          firstTime: previous ? previous.nextTime : now - 60_000,
-          nextTime: now,
+          firstTime: p.firstTime ?? (previous ? previous.nextTime : now - 60_000),
+          nextTime: p.nextTime ?? now,
         });
         this.state.counters.archiveLogs++;
       })),
@@ -519,6 +523,7 @@ export class OracleRuntimeStateActor {
     capArray(this.state.sessionMetrics, this.budget.sessionMetrics);
     capArray(this.state.flashbackHistory, this.budget.flashbackHistory);
     capArray(this.state.archivedLogs, this.budget.archivedLogs);
+    capArray(this.state.logHistory, this.budget.logHistory);
 
     capSqlCache(this.state.sqlCache, this.budget.sqlCacheMaxEntries);
 

@@ -66,10 +66,20 @@ export interface OracleParameterChangedPayload extends OracleDeviceRef {
   scope: 'MEMORY' | 'SPFILE' | 'BOTH';
 }
 
+export interface RedoLogSwitchClosedLog {
+  sequence: number;
+  firstScn: number;
+  firstTime: number;
+  nextScn: number;
+  nextTime: number;
+  resetlogsId: number;
+}
+
 export interface OracleRedoLogSwitchedPayload extends OracleDeviceRef {
   oldGroup: number;
   newGroup: number;
   sequence: number;
+  closed?: RedoLogSwitchClosedLog;
 }
 
 export interface OracleArchiveLogCreatedPayload extends OracleDeviceRef {
@@ -78,6 +88,9 @@ export interface OracleArchiveLogCreatedPayload extends OracleDeviceRef {
   scn: number;
   redo: readonly unknown[];
   resetlogsId: number;
+  firstScn?: number;
+  firstTime?: number;
+  nextTime?: number;
   /** SWITCH : l'instance l'a genere. CATALOG / RFS : elle l'a seulement enregistre. */
   origin?: 'SWITCH' | 'CATALOG' | 'RFS';
 }

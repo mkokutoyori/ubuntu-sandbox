@@ -1,10 +1,3 @@
-/**
- * V$LOG_HISTORY — historical online redo log sequences.
- *
- * Each `oracle.archive-log.created` event surfaces here as a row, since
- * a switched-out group becomes a piece of redo history.
- */
-
 import { col } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { registerView } from './registry';
@@ -26,7 +19,7 @@ registerView({
         col.num('RESETLOGS_CHANGE#'),
         col.date('RESETLOGS_TIME'),
       ],
-      runtime.archivedLogs.map((l) => {
+      runtime.logHistory.map((l) => {
         const incarnation = instance.incarnationOfResetlogsId(l.resetlogsId);
         return [
           l.recid, instance.stampAt(l.nextTime), l.thread, l.sequence,
