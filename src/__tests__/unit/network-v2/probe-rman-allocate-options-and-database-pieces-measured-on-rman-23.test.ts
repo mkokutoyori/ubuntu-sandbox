@@ -7,6 +7,9 @@
  * - %U expands to `%u_%s_%p_%c` (set count between the name and the piece number), where the documentation says `%u_%p_%c`.
  * The simulator ignored every option after DEVICE TYPE (rule 6), made one set per piece for BACKUP DATABASE and left the set count out of %U.
  * Discriminated with git stash on src/terminal: 5 of the 7 cases fall; two pass either way: the plain channel (witness) and the MAXPIECESIZE of the second channel (nothing was applied before, nothing is applied now).
+ * Corrected later: the %U bullet is the form of 23.26.4, while the simulator prints the 19c banner. RMAN 19.9.1 (container ora19) named FORMAT '/tmp/st_%s_%t_%U'
+ * st_3_1252447193_035adkup_1_1, so %U is `%u_%p_%c` there, as the documentation says; 23.26.4 named the same format st_2_1797718422_02mc0lol_2_1_1. The two
+ * cases that read %U now pin the 19c form (probe-oracle-stamps-measured-on-19c-and-23 measures it).
  * The lab turns CONTROLFILE AUTOBACKUP OFF: the measured outputs carry no autobackup, and 19c turns it ON by default (measured on RMAN 19.3.0.0.0).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -47,7 +50,7 @@ describe('ALLOCATE CHANNEL options', () => {
   it('applies FORMAT and MAXPIECESIZE of the channel', () => {
     const out = run("run { allocate channel c1 device type disk format '/tmp/zy_%U.bkp' maxpiecesize 5m; backup datafile 4 tag 'AF2'; }");
     expect(handles(out).length).toBe(20);
-    expect(handles(out).every(handle => /^\/tmp\/zy_\w{8}_\d+_\d+_1\.bkp$/.test(handle))).toBe(true);
+    expect(handles(out).every(handle => /^\/tmp\/zy_\w{8}_\d+_1\.bkp$/.test(handle))).toBe(true);
     expect(out.match(/backup set complete/g)?.length).toBe(1);
   });
 
@@ -72,8 +75,8 @@ describe('BACKUP DATABASE with MAXPIECESIZE', () => {
 });
 
 describe('%U', () => {
-  it('carries the set count between the name and the piece number', () => {
+  it('expands %U to the name, the piece number and the copy number, as RMAN 19c does', () => {
     const out = run("BACKUP DATAFILE 4 FORMAT '/tmp/u_%U.bkp' TAG UU;");
-    expect(handles(out)[0]).toMatch(/^\/tmp\/u_\w{8}_\d+_1_1\.bkp$/);
+    expect(handles(out)[0]).toMatch(/^\/tmp\/u_\w{8}_1_1\.bkp$/);
   });
 });

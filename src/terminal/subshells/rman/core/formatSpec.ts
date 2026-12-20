@@ -1,3 +1,5 @@
+import { oracleStampOfWall } from '@/database/oracle/time/RedoTimestamp';
+
 export interface FormatSpecContext {
   readonly dbName:         string;
   readonly dbId:           number;
@@ -42,13 +44,16 @@ function compactDate(at: Date): string {
   return `${at.getFullYear()}${pad(at.getMonth() + 1)}${pad(at.getDate())}`;
 }
 
-function backupSetTimestamp(at: Date): string {
-  return String(Math.floor(at.getTime() / 1000));
+const SHORT_NAME_STAMP_SPAN = 2 ** 30;
+const SHORT_NAME_SET_SPAN = 1024;
+
+function backupSetStamp(at: Date): number {
+  return oracleStampOfWall(at.getFullYear(), at.getMonth(), at.getDate(), at.getHours(), at.getMinutes(), at.getSeconds());
 }
 
 function shortName(ctx: FormatSpecContext): string {
-  const stamp = Math.floor(ctx.at.getTime() / 1000).toString(36);
-  return `${ctx.setNumber.toString(36)}${stamp}`.slice(-8).padStart(8, '0');
+  const packed = (ctx.setNumber % SHORT_NAME_SET_SPAN) * SHORT_NAME_STAMP_SPAN + backupSetStamp(ctx.at) % SHORT_NAME_STAMP_SPAN;
+  return packed.toString(32).padStart(8, '0');
 }
 
 function paddedDbName(dbName: string): string {
@@ -87,10 +92,10 @@ export function resolveFormatSpec(format: string, ctx: FormatSpecContext): strin
         case '%n': return paddedDbName(ctx.dbName);
         case '%p': return String(ctx.pieceNumber);
         case '%s': return String(ctx.setNumber);
-        case '%t': return backupSetTimestamp(at);
+        case '%t': return String(backupSetStamp(at));
         case '%T': return compactDate(at);
         case '%u': return u;
-        case '%U': return `${u}_${ctx.setNumber}_${ctx.pieceNumber}_${ctx.copyNumber}`;
+        case '%U': return `${u}_${ctx.pieceNumber}_${ctx.copyNumber}`;
         case '%Y': return String(at.getFullYear());
         default:   return token;
       }

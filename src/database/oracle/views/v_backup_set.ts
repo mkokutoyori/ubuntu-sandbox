@@ -16,7 +16,7 @@ export function backupSets(backups: readonly RuntimeBackupRecord[]): RuntimeBack
 registerView({
   name: 'V$BACKUP_SET',
   comment: 'RMAN backup sets',
-  query({ runtime }) {
+  query({ instance, runtime }) {
     return queryResult(
       [
         col.num('RECID'),
@@ -43,7 +43,7 @@ registerView({
         col.num('CON_ID'),
       ],
       backupSets(runtime.backups).map(b => [
-        b.setId, Math.floor(b.completedAt / 1000), Math.floor(b.startedAt / 1000), b.setId,
+        b.setId, instance.stampAt(b.completedAt), instance.stampAt(b.startedAt), b.setId,
         backupSetTypeCode(b.type),
         b.controlfileIncluded ? 'YES' : 'NO',
         b.type === 'INCREMENTAL' ? b.incrementalLevel : null,

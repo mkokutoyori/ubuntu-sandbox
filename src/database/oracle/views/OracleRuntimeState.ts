@@ -108,6 +108,17 @@ export interface RuntimeArchivedLogRecord {
   unavailable?: boolean;
 }
 
+export interface RuntimeLogHistoryRecord {
+  recid: number;
+  thread: number;
+  sequence: number;
+  firstScn: number;
+  firstTime: number;
+  nextScn: number;
+  nextTime: number;
+  resetlogsId: number;
+}
+
 export interface RuntimeBlockCorruptionRecord {
   fileNo: number;
   block: number;
@@ -236,6 +247,7 @@ export class OracleRuntimeState {
   readonly transactions = new Map<number, RuntimeTransactionRecord>();
   readonly locks: RuntimeLockRecord[] = [];
   readonly archivedLogs: RuntimeArchivedLogRecord[] = [];
+  readonly logHistory: RuntimeLogHistoryRecord[] = [];
   readonly blockCorruptions: RuntimeBlockCorruptionRecord[] = [];
   readonly backupCorruptions: RuntimeBackupCorruptionRecord[] = [];
   readonly nonloggedRanges: RuntimeNonloggedRecord[] = [];
@@ -277,6 +289,7 @@ export interface RuntimeStateBudget {
   readonly sessionMetrics: number;
   readonly flashbackHistory: number;
   readonly archivedLogs: number;
+  readonly logHistory: number;
   readonly sqlCacheMaxEntries: number;
   /** Drop anything older than this from time-stamped histories. */
   readonly historyTtlMs: number;
@@ -291,6 +304,7 @@ export const DEFAULT_RUNTIME_BUDGET: RuntimeStateBudget = Object.freeze({
   sessionMetrics: 1000,
   flashbackHistory: 200,
   archivedLogs: 500,
+  logHistory: 500,
   sqlCacheMaxEntries: 500,
   historyTtlMs: 60 * 60 * 1000, // 1 hour
 });

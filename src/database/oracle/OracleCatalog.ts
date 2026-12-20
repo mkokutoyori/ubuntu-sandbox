@@ -1016,7 +1016,7 @@ export class OracleCatalog extends BaseCatalog {
   ): void {
     let session = this.rmanSessions.get(sessionKey);
     if (!session) {
-      session = { recid: this.rmanSessions.size + 1, stamp: Math.floor(hostNowDate().getTime() / 1000) };
+      session = { recid: this.rmanSessions.size + 1, stamp: this.instance.stampAt(hostNowDate().getTime()) };
       this.rmanSessions.set(sessionKey, session);
     }
     this.recordUnifiedAudit({

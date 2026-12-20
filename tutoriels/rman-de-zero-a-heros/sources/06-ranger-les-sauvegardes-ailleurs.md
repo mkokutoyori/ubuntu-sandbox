@@ -59,19 +59,18 @@ Le partage est prêt ; reste à dire à RMAN de s'en servir. C'est le rôle de l
 
 {{step:ch6-format-u}}
 
-Comparez la ligne `piece handle` avec celle du chapitre 5. Le morceau n'est plus dans la FRA, il est dans `/sauvegardes`. Et son nom n'a plus rien à voir avec les noms `o1_mf_…` d'Oracle : c'est une suite de caractères comme `05tq3zae_5_1_1` (le vôtre sera différent).
+Comparez la ligne `piece handle` avec celle du chapitre 5. Le morceau n'est plus dans la FRA, il est dans `/sauvegardes`. Et son nom n'a plus rien à voir avec les noms `o1_mf_…` d'Oracle : c'est une suite de caractères comme `055adkhb_1_1` (le vôtre sera différent).
 
 C'est le travail de `%U`. Dans un modèle de nom, tout ce qui commence par `%` est une **variable** que RMAN remplace au moment d'écrire le fichier, et `%U` veut dire « un nom **unique** ». RMAN le fabrique en mettant bout à bout :
 
 - un nom de huit caractères, calculé à partir du numéro du jeu de sauvegarde et de l'heure à laquelle il a été créé (c'est la variable `%u`, en minuscule) ;
-- le numéro du jeu de sauvegarde (`%s`) ;
 - le numéro du morceau dans le jeu (`%p`) ;
 - le numéro de l'exemplaire du morceau (`%c`), utile quand on demande à RMAN d'écrire plusieurs copies de chaque morceau.
 
 Le résultat est garanti unique : deux morceaux ne porteront jamais le même nom.
 
 ::: info
-La documentation d'Oracle présente `%U` comme le raccourci de `%u_%p_%c`. Les versions récentes de RMAN y glissent en plus le numéro du jeu, comme vous le voyez ici. Peu importe : ce qui compte, c'est que le nom soit unique.
+`%U` est donc le raccourci de `%u_%p_%c`, comme le dit la documentation d'Oracle pour la version 19c de ce laboratoire. Les versions 23ai y glissent en plus le numéro du jeu (`%u_%s_%p_%c`) : ne soyez pas surpris de voir un morceau de plus sur une base plus récente. Peu importe : ce qui compte, c'est que le nom soit unique.
 :::
 
 Remarquez aussi la fin du compte rendu : la sauvegarde automatique du fichier de contrôle, elle, est **restée dans la FRA**. La clause `FORMAT` ne concerne que les morceaux de la commande `BACKUP` qui la porte ; la sauvegarde automatique a ses propres réglages. Gardez ce détail dans un coin de votre tête, nous y reviendrons à la fin du chapitre.
@@ -122,7 +121,7 @@ Un modèle de nom doit garantir l'**unicité** : mettez toujours `%U` dans vos c
 
 ### Des noms lisibles
 
-`%U` garantit l'unicité, mais `05tq3zae_5_1_1` ne dit pas grand-chose à un humain. Dans six mois, en listant le répertoire, vous aimeriez savoir d'un coup d'œil de quelle base et de quel jour date chaque fichier. Ajoutons donc le nom de la base et la date devant `%U`, et profitons-en pour poser un tag :
+`%U` garantit l'unicité, mais `055adkhb_1_1` ne dit pas grand-chose à un humain. Dans six mois, en listant le répertoire, vous aimeriez savoir d'un coup d'œil de quelle base et de quel jour date chaque fichier. Ajoutons donc le nom de la base et la date devant `%U`, et profitons-en pour poser un tag :
 
 {{step:ch6-format-lisible}}
 

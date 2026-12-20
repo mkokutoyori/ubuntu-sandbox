@@ -8,7 +8,7 @@
 
 import { flattenRowStrings } from '../engine/storage/flattenRowStrings';
 import { KNOWN_PARAMETER_NAMES } from './knownParameterNames';
-import { redoTimestamp } from './time/RedoTimestamp';
+import { oracleStampAt } from './time/RedoTimestamp';
 import { archivedLogPath, defaultLogArchiveFormat, logArchiveFormatIsUnique } from './storage/ArchivedLogNaming';
 import { parameterDefinition } from './parameterDefinitions';
 import { DEFAULT_HOST_CLOCK, hostOffsetSpec, hostWallDate, type OracleHostClock, hostNowDate, withHostClock } from './time/OracleHostClock';
@@ -62,6 +62,7 @@ import { LockManager } from './lock/LockManager';
 import { LockActor } from './lock/LockActor';
 import type { OracleStorage } from './OracleStorage';
 import { BufferCache } from './storage/BufferCache';
+import { EMPTY_RMAN_CONFIGURATION, type RmanConfigurationSection } from './storage/RmanConfigurationSection';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
 export interface DatabaseIncarnation {
@@ -109,6 +110,10 @@ export interface RedoLogGroup {
   members: string[];
   sizeBytes: number;
   sequence: number;
+  firstScn?: number;
+  firstTime?: number;
+  nextScn?: number;
+  nextTime?: number;
 }
 
 export interface SGAInfo {
@@ -427,6 +432,16 @@ export class OracleInstance {
 
   recoveryAreaReclaimableBytes(): number {
     return this._recoveryAreaReclaimProbe?.() ?? 0;
+  }
+
+  private _rmanConfigurationSource: (() => RmanConfigurationSection) | null = null;
+
+  setRmanConfigurationSource(source: (() => RmanConfigurationSection) | null): void {
+    this._rmanConfigurationSource = source;
+  }
+
+  rmanConfiguration(): RmanConfigurationSection {
+    return this._rmanConfigurationSource?.() ?? EMPTY_RMAN_CONFIGURATION;
   }
 
   hostClock(): OracleHostClock {
@@ -1121,6 +1136,7 @@ export class OracleInstance {
       this._currentRedoGroup = current.group;
       current.status = 'CURRENT';
       if (current.sequence === 0) current.sequence = this._redoSequence;
+      if (current.firstTime === undefined) this.openRedoGroup(current, this.getCurrentScn(), this._hostClock.nowMs());
     }
     this.performCheckpoint();
     this.logAlert('Database opened');
@@ -1229,7 +1245,15 @@ export class OracleInstance {
   }
 
   getResetlogsId(): number {
-    return redoTimestamp(hostWallDate(this._hostClock, this.getCurrentIncarnation().resetTime.getTime()));
+    return this.stampAt(this.getCurrentIncarnation().resetTime.getTime());
+  }
+
+  stampAt(epochMs: number): number {
+    return oracleStampAt(this._hostClock, epochMs);
+  }
+
+  incarnationOfResetlogsId(resetlogsId: number): DatabaseIncarnation {
+    return this._incarnations.find(incarnation => this.stampAt(incarnation.resetTime.getTime()) === resetlogsId) ?? this.getCurrentIncarnation();
   }
 
   archivedLogPathFor(sequence: number): string {
@@ -1455,11 +1479,23 @@ export class OracleInstance {
       if (this._state !== 'OPEN') return ORACLE_ERRORS.ORA_01034;
       // A log switch triggers a (media-recovery) checkpoint in real Oracle.
       this.performCheckpoint();
+      const switchScn = this.getCurrentScn();
+      const switchedAt = this._hostClock.nowMs();
       const currentGroup = this._redoLogGroups.find(g => g.status === 'CURRENT');
       if (currentGroup) {
         currentGroup.status = 'ACTIVE';
         currentGroup.sequence = this._redoSequence;
+        currentGroup.nextScn = switchScn;
+        currentGroup.nextTime = switchedAt;
       }
+      const closed = {
+        sequence: this._redoSequence,
+        firstScn: currentGroup?.firstScn ?? switchScn,
+        firstTime: currentGroup?.firstTime ?? switchedAt,
+        nextScn: switchScn,
+        nextTime: switchedAt,
+        resetlogsId: this.getResetlogsId(),
+      };
       this._redoSequence++;
       const oldGroupNum = this._currentRedoGroup;
       const position = this._redoLogGroups.findIndex(g => g.group === oldGroupNum);
@@ -1467,6 +1503,7 @@ export class OracleInstance {
       this._currentRedoGroup = nextGroup.group;
       nextGroup.status = 'CURRENT';
       nextGroup.sequence = this._redoSequence;
+      this.openRedoGroup(nextGroup, switchScn, switchedAt);
       this.logAlert(`Thread 1 advanced to log sequence ${this._redoSequence}`);
       this.getBus().publish({
         topic: 'oracle.instance.redo-log-switched',
@@ -1475,15 +1512,17 @@ export class OracleInstance {
           oldGroup: oldGroupNum,
           newGroup: this._currentRedoGroup,
           sequence: this._redoSequence,
+          closed,
         },
       });
       if (this._archiveLogMode) {
-        const archivePath = this.archivedLogPathFor(this._redoSequence - 1);
+        const archivePath = this.archivedLogPathFor(closed.sequence);
         this.getBus().publish({
           topic: 'oracle.archive-log.created',
           payload: {
-            ...this.ref(), sequence: this._redoSequence - 1, path: archivePath,
-            scn: this.getCurrentScn(), redo: this.drainRedo(), origin: 'SWITCH', resetlogsId: this.getResetlogsId(),
+            ...this.ref(), sequence: closed.sequence, path: archivePath,
+            scn: switchScn, redo: this.drainRedo(), origin: 'SWITCH', resetlogsId: closed.resetlogsId,
+            firstScn: closed.firstScn, firstTime: closed.firstTime, nextTime: switchedAt,
           },
         });
       }
@@ -1493,6 +1532,13 @@ export class OracleInstance {
 
   getRedoLogGroups(): RedoLogGroup[] {
     return [...this._redoLogGroups];
+  }
+
+  private openRedoGroup(group: RedoLogGroup, scn: number, atMs: number): void {
+    group.firstScn = scn;
+    group.firstTime = atMs;
+    group.nextScn = undefined;
+    group.nextTime = undefined;
   }
 
   addRedoLogGroup(group: number | null, members: readonly string[], sizeBytes: number): string {

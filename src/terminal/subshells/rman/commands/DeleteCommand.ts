@@ -20,7 +20,7 @@ import { RedundancyPolicy } from '../policy/RedundancyPolicy';
 import { RecoveryWindowPolicy } from '../policy/RecoveryWindowPolicy';
 import type { IRetentionPolicy } from '../policy/IRetentionPolicy';
 import { completedWithin, parseCompletedClause } from '../core/completedTime';
-import { formatFailureTime, oracleStamp, rmanNowMs, rmanWall } from '../core/pureUtils';
+import { archivedLogStamp, formatFailureTime, oracleStamp, rmanNowMs, rmanWall } from '../core/pureUtils';
 import { unknownCopyTargetFailure } from '../core/unknownTarget';
 import { dropBackupSet } from '../core/dropBackupSet';
 import { controlfileCopyLines, datafileCopyLines, NO_ARCHIVED_LOG, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY, selectControlfileCopies, selectDatafileCopies } from '../core/datafileCopyListing';
@@ -256,7 +256,7 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
       if (this.uncatalog) catalog.deleteBackupSet(set.bsKey);
       else dropBackupSet(ctx, catalog, set);
       const kind = set.type === 'CONTROLFILECOPY' ? 'control file copy' : 'datafile copy';
-      return [`${this.uncatalog ? 'uncataloged' : 'deleted'} ${kind}`, `${kind} file name=${piece.path} RECID=${piece.key.bpKey} STAMP=${oracleStamp(piece.completionTime)}`];
+      return [`${this.uncatalog ? 'uncataloged' : 'deleted'} ${kind}`, `${kind} file name=${piece.path} RECID=${piece.key.bpKey} STAMP=${oracleStamp(ctx, piece.completionTime)}`];
     });
     const deletedLogs = this.archivedLogDeletions(logs, cmdCtx, expiredOnly);
     const deleted = [...deletedCopies, ...deletedLogs];
@@ -264,13 +264,12 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
     return ok(stage === 'proceed' ? [...deleted, ...summary] : [...(this.uncatalog ? [] : listing), ...deleted, ...summary]);
   }
 
-  private archivedLogDeletions(selected: ReadonlyArray<{ path: string; recid?: number }>, cmdCtx: RmanCommandContext, expiredOnly: boolean): string[] {
+  private archivedLogDeletions(selected: ReadonlyArray<{ path: string; recid?: number; nextTime?: number }>, cmdCtx: RmanCommandContext, expiredOnly: boolean): string[] {
     const { ctx } = cmdCtx;
-    const stamp = Math.floor(rmanNowMs(ctx) / 1000);
     return selected.flatMap((log, index) => {
       if (!expiredOnly) ctx.vfs.deleteFile(log.path);
       ctx.recordArchivedLogDeleted?.(log.path);
-      return ['deleted archived log', `archived log file name=${log.path} RECID=${log.recid ?? index + 1} STAMP=${stamp}`];
+      return ['deleted archived log', `archived log file name=${log.path} RECID=${log.recid ?? index + 1} STAMP=${archivedLogStamp(ctx, log)}`];
     });
   }
 

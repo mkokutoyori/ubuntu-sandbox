@@ -41,7 +41,7 @@ export class ChangeCommand implements IRmanCommand<string[]> {
         if (own.length > 0) catalog.setSetStatus(set.bsKey, status, own);
       }
       const pieces = found.flatMap(entry => entry.piece ?? []);
-      return ok([...channel, ...pieces.flatMap(piece => [`changed backup piece ${verb}`, `backup piece handle=${piece.path} RECID=${piece.key.bpKey} STAMP=${oracleStamp(piece.completionTime)}`]), `Changed ${pieces.length} objects to ${status} status`, '']);
+      return ok([...channel, ...pieces.flatMap(piece => [`changed backup piece ${verb}`, `backup piece handle=${piece.path} RECID=${piece.key.bpKey} STAMP=${oracleStamp(ctx, piece.completionTime)}`]), `Changed ${pieces.length} objects to ${status} status`, '']);
     }
 
     const keys = /^BACKUPSET\s+(\d+(?:\s*,\s*\d+)*)$/i.exec(scope)?.[1];
@@ -60,7 +60,7 @@ export class ChangeCommand implements IRmanCommand<string[]> {
     if (action === 'KEEP FOREVER') {
       return err(rmanStackAfter(channel, rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'keep', formatFailureTime(rmanWall(ctx))), RMAN_ERRORS.RMAN_06522));
     }
-    const setLine = (set: BackupSet): string => `backup set key=${set.bsKey} RECID=${set.bsKey} STAMP=${oracleStamp(set.pieces[0]?.completionTime ?? set.completionTime)}`;
+    const setLine = (set: BackupSet): string => `backup set key=${set.bsKey} RECID=${set.bsKey} STAMP=${oracleStamp(ctx, set.pieces[0]?.completionTime ?? set.completionTime)}`;
     const keepUntil = /^KEEP UNTIL TIME '([^']+)'$/i.exec(args[1] ?? '')?.[1];
     if (keepUntil !== undefined) {
       const until = parseRmanTime(keepUntil, rmanNowMs(ctx));
@@ -80,7 +80,7 @@ export class ChangeCommand implements IRmanCommand<string[]> {
     const pieces = selected.flatMap(set => set.pieces);
     return ok([
       ...channel,
-      ...pieces.flatMap(piece => [`changed backup piece ${verb}`, `backup piece handle=${piece.path} RECID=${piece.key.bpKey} STAMP=${oracleStamp(piece.completionTime)}`]),
+      ...pieces.flatMap(piece => [`changed backup piece ${verb}`, `backup piece handle=${piece.path} RECID=${piece.key.bpKey} STAMP=${oracleStamp(ctx, piece.completionTime)}`]),
       `Changed ${pieces.length} objects to ${status} status`,
       '',
     ]);

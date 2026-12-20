@@ -38,7 +38,7 @@ import { BackupSetFactory } from '../catalog/BackupSetFactory';
 import { RmanTag } from '../values/RmanTag';
 import { Scn } from '../values/Scn';
 import { dropBackupSet } from '../core/dropBackupSet';
-import { formatElapsed, formatFailureTime, formatOracleDate, generatePieceName, oracleStamp, rmanCurrentScn, rmanNowMs, rmanWall, rmanWallDay, simulateBackupElapsedMs } from '../core/pureUtils';
+import { archivedLogStamp, formatElapsed, formatFailureTime, formatOracleDate, generatePieceName, oracleStamp, rmanCurrentScn, rmanNowMs, rmanWall, rmanWallDay, simulateBackupElapsedMs } from '../core/pureUtils';
 import { omfDatafileCopyPath, type OmfBackupKind } from '@/database/oracle/storage/OracleManagedFiles';
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError } from '@/database/oracle/OracleConfig';
 import { NO_ARCHIVED_LOG, NO_BACKUP_SET, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY } from '../core/datafileCopyListing';
@@ -407,11 +407,10 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (isArchivelog) {
       this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'start_archivelog', pct: 10, message: 'channel ORA_DISK_1: starting archived log backup set' });
       this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'specify_archivelogs', pct: 30, message: 'channel ORA_DISK_1: specifying archived log(s) in backup set' });
-      const stamp = Math.floor(rmanNowMs(this._ctx) / 1000);
       backedUpLogs.forEach((log, i) => {
         this._bus.emit({
           type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'input_archivelog', pct: 25,
-          message: `input archived log thread=${log.thread} sequence=${log.sequence} RECID=${log.recid ?? i + 1} STAMP=${stamp}`,
+          message: `input archived log thread=${log.thread} sequence=${log.sequence} RECID=${log.recid ?? i + 1} STAMP=${archivedLogStamp(this._ctx, log)}`,
         });
       });
     }
@@ -464,7 +463,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       this._bus.emit({
         type: 'BACKUP_PIECE_CREATED', jobId: job.id, channelId,
         piece: { key: copy.pieces[0].key, tag, path: basePath, sizeBytes: copySize, checkpointScn: copy.pieces[0].checkpointScn },
-        copy: { recid: copy.pieces[0].key.bpKey, stamp: oracleStamp(copy.pieces[0].completionTime) },
+        copy: { recid: copy.pieces[0].key.bpKey, stamp: oracleStamp(this._ctx, copy.pieces[0].completionTime) },
       });
       const recorded = this._catalog.recordBackupSet(copy);
       if (!recorded.ok) return recorded;
@@ -513,7 +512,7 @@ export class RmanJobEngine implements IRmanJobEngine {
         this._bus.emit({
           type: 'BACKUP_PIECE_CREATED', jobId: job.id, channelId,
           piece: { key: set.pieces[0].key, tag, path: copyPath, sizeBytes: df.sizeBytes, checkpointScn: set.pieces[0].checkpointScn },
-          copy: { recid: set.pieces[0].key.bpKey, stamp: oracleStamp(set.pieces[0].completionTime) },
+          copy: { recid: set.pieces[0].key.bpKey, stamp: oracleStamp(this._ctx, set.pieces[0].completionTime) },
         });
         const recR = this._catalog.recordBackupSet(set);
         if (!recR.ok) return recR;
@@ -693,11 +692,10 @@ export class RmanJobEngine implements IRmanJobEngine {
     // ARCHIVELOG ALL DELETE INPUT — consume + delete every reported archivelog
     if (isArchivelog && deleteInput) {
       this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'delete_input', pct: 95, message: 'channel ORA_DISK_1: deleting archived log(s)' });
-      const stamp = Math.floor(rmanNowMs(this._ctx) / 1000);
       for (const [i, log] of backedUpLogs.entries()) {
         this._ctx.vfs.deleteFile(log.path);
         this._ctx.recordArchivedLogDeleted?.(log.path);
-        this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'delete_input', pct: 95, message: `archived log file name=${log.path} RECID=${log.recid ?? i + 1} STAMP=${stamp}` });
+        this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'delete_input', pct: 95, message: `archived log file name=${log.path} RECID=${log.recid ?? i + 1} STAMP=${archivedLogStamp(this._ctx, log)}` });
         this._bus.emit({ type: 'ARCHIVELOG_DELETED', jobId: job.id, path: log.path });
       }
     }
@@ -854,7 +852,7 @@ export class RmanJobEngine implements IRmanJobEngine {
         const missing = this._missingDestination(params.destination, 'backup piece');
         if (missing !== null) return missing;
         say([
-          `channel ${channelId}: input backup set: count=${set.bsKey}, stamp=${oracleStamp(set.completionTime)}, piece=${index + 1}`,
+          `channel ${channelId}: input backup set: count=${set.bsKey}, stamp=${oracleStamp(this._ctx, set.completionTime)}, piece=${index + 1}`,
           `channel ${channelId}: starting piece ${index + 1} at ${formatOracleDate(rmanWall(this._ctx))}`,
           `channel ${channelId}: backup piece ${source.path}`,
         ].join('\n'));
@@ -873,7 +871,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       if (params.deleteInput === 'true') {
         for (const piece of set.pieces) {
           this._ctx.vfs.deleteFile(piece.path);
-          this._bus.emit({ type: 'BACKUP_PIECE_DELETED', jobId: job.id, path: piece.path, bpKey: piece.key.bpKey, stamp: oracleStamp(piece.completionTime) });
+          this._bus.emit({ type: 'BACKUP_PIECE_DELETED', jobId: job.id, path: piece.path, bpKey: piece.key.bpKey, stamp: oracleStamp(this._ctx, piece.completionTime) });
         }
         this._catalog.recordBackupSet(Object.freeze({ ...set, pieces: Object.freeze(added) }));
       } else {
@@ -1257,7 +1255,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       const dest = destination ?? this._ctx.getSpfileParam('db_recovery_file_dest') ?? ORACLE_CONFIG.FRA;
       const path = kind === 'datafile-copy' && seul?.tablespace !== undefined
         ? omfDatafileCopyPath(dest, this._ctx.dbName, seul.tablespace)
-        : generatePieceName(this._ctx.dbName, tag, dest, kind, rmanWall(this._ctx), oracleStamp(rmanNowMs(this._ctx)));
+        : generatePieceName(this._ctx.dbName, tag, dest, kind, rmanWall(this._ctx), oracleStamp(this._ctx, rmanNowMs(this._ctx)));
       if (destination === undefined || this._ctx.vfs.directoryExists?.(destination) !== false) this._ctx.vfs.ensureDirectory?.(path.slice(0, path.lastIndexOf('/')));
       return path;
     }
@@ -1475,7 +1473,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       this._bus.emit({
         type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'restore_from_copy', pct: 40,
         message: [`channel ${channelId}: restoring datafile ${number}`,
-          `input datafile copy RECID=${copy.pieces[0].key.bpKey} STAMP=${oracleStamp(copy.pieces[0].completionTime)} file name=${copy.pieces[0].path}`,
+          `input datafile copy RECID=${copy.pieces[0].key.bpKey} STAMP=${oracleStamp(this._ctx, copy.pieces[0].completionTime)} file name=${copy.pieces[0].path}`,
           `destination for restore of datafile ${number}: ${destination}`,
           `channel ${channelId}: copied datafile copy of datafile ${number}, elapsed time: ${formatElapsed(copyMs)}`,
           `output file name=${destination} RECID=0 STAMP=0`].join('\n'),
@@ -1955,7 +1953,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const params = job.params ?? {};
     const limites = this._maxCorruptOf(params);
     const kind = params.asCopy === 'true' ? 'COPY' : 'BACKUPSET';
-    const setStamp = Math.floor(rmanNowMs(this._ctx) / 1000);
+    const setStamp = oracleStamp(this._ctx, rmanNowMs(this._ctx));
     const blockSize = Number(this._ctx.getSpfileParam('db_block_size') ?? 8192) || 8192;
     for (const df of datafiles) {
       const defaut = datafileFault(this._ctx.vfs, df, params.checkLogical === 'true');
@@ -2150,9 +2148,8 @@ export class RmanJobEngine implements IRmanJobEngine {
         note(NO_DATAFILE_COPY);
         note(rmanMessage(RMAN_ERRORS.RMAN_06917));
       }
-      const stamp = Math.floor(rmanNowMs(this._ctx) / 1000);
       note([asBackup ? 'channel ORA_DISK_1: starting archived log backup set' : 'channel ORA_DISK_1: starting validation of archived log', asBackup ? 'channel ORA_DISK_1: specifying archived log(s) in backup set' : 'channel ORA_DISK_1: specifying archived log(s) for validation',
-        ...logs.map((log, index) => `input archived log thread=${log.thread} sequence=${log.sequence} RECID=${log.recid ?? index + 1} STAMP=${stamp}`)].join('\n'));
+        ...logs.map((log, index) => `input archived log thread=${log.thread} sequence=${log.sequence} RECID=${log.recid ?? index + 1} STAMP=${archivedLogStamp(this._ctx, log)}`)].join('\n'));
       const files: ValidatedFile[] = logs.map(log => {
         const read = this._ctx.vfs.readFile(log.path);
         return { fileNo: log.sequence, thread: log.thread, path: log.path, status: 'OK', markedCorrupt: 0, emptyBlocks: 0, blocksExamined: Math.max(1, Math.ceil((read.ok ? read.value.length : 0) / 512)), highScn: 0 };
@@ -2385,7 +2382,7 @@ export class RmanJobEngine implements IRmanJobEngine {
         this._bus.emit({
           type: 'CROSSCHECK_PIECE', jobId, kind: 'archived log',
           status: present ? 'AVAILABLE' : 'EXPIRED', path: log.path, thread: log.thread, sequence: log.sequence,
-          recid: log.recid, stamp: oracleStamp(log.nextTime ?? 0),
+          recid: log.recid, stamp: archivedLogStamp(this._ctx, log),
         });
       }
     };
@@ -2399,7 +2396,7 @@ export class RmanJobEngine implements IRmanJobEngine {
         else { this._catalog.expirePiece(piece.key); expired++; }
         this._bus.emit({
           type: 'CROSSCHECK_PIECE', jobId, kind: type === 'CONTROLFILECOPY' ? 'control file copy' : 'datafile copy',
-          status: present ? 'AVAILABLE' : 'EXPIRED', path: piece.path, recid: piece.key.bpKey, stamp: oracleStamp(piece.completionTime),
+          status: present ? 'AVAILABLE' : 'EXPIRED', path: piece.path, recid: piece.key.bpKey, stamp: oracleStamp(this._ctx, piece.completionTime),
         });
       }
       return true;
@@ -2467,7 +2464,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       else { this._catalog.expirePiece(p.key); expired++; }
       this._bus.emit({
         type: 'CROSSCHECK_PIECE', jobId: job?.id ?? '', kind: 'backup piece',
-        status: intacte ? 'AVAILABLE' : 'EXPIRED', path: p.path, recid: p.key.bpKey, stamp: oracleStamp(p.completionTime),
+        status: intacte ? 'AVAILABLE' : 'EXPIRED', path: p.path, recid: p.key.bpKey, stamp: oracleStamp(this._ctx, p.completionTime),
       });
     }
     this._bus.emit({ type: 'CROSSCHECK_DONE', available, expired });
@@ -2518,7 +2515,7 @@ export class RmanJobEngine implements IRmanJobEngine {
         this._ctx.recordArchivedLogDeleted?.(step.log.path);
         this._bus.emit({
           type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'deleted_archived_log', pct: 90,
-          message: `deleted archived log\narchived log file name=${step.log.path} RECID=${step.log.recid ?? 0} STAMP=${oracleStamp(step.log.nextTime ?? 0)}`,
+          message: `deleted archived log\narchived log file name=${step.log.path} RECID=${step.log.recid ?? 0} STAMP=${archivedLogStamp(this._ctx, step.log)}`,
         });
         deleted++;
         continue;
@@ -2528,7 +2525,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       for (const piece of dropped) {
         this._bus.emit({
           type: 'BACKUP_PIECE_DELETED', jobId: job.id, path: piece.path,
-          bpKey: piece.key.bpKey, stamp: oracleStamp(piece.completionTime), ...(uncatalog ? { uncataloged: true } : {}),
+          bpKey: piece.key.bpKey, stamp: oracleStamp(this._ctx, piece.completionTime), ...(uncatalog ? { uncataloged: true } : {}),
         });
         deleted++;
       }

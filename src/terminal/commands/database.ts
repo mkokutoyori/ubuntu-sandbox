@@ -31,6 +31,7 @@ import { DeviceCatalogRegistry } from '@/terminal/subshells/rman/catalog/DeviceC
 import { reclaimableBytesInRecoveryArea } from '@/terminal/subshells/rman/policy/ReclaimableBackups';
 import { resolveOracleConnectTarget, primaryIpv4 } from './oracleNet';
 import { DeviceConfigRegistry } from '@/terminal/subshells/rman/session/DeviceConfigRegistry';
+import { configurationRecordsOf } from '@/terminal/subshells/rman/core/configurationLines';
 import { resolveRacMembership, joinOrCreateCluster, resetRacClusterRegistry } from '@/database/oracle/rac/RacClusterRegistry';
 import { attachRacCssAgent, _resetRacCssAgentAttachments } from '@/database/oracle/rac/RacCssAgent';
 import { attachRacCacheFusionAgent, _resetRacCacheFusionAgentAttachments } from '@/database/oracle/rac/RacCacheFusionAgent';
@@ -109,6 +110,14 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
         DeviceConfigRegistry.get(deviceId).snapshot().retentionPolicy,
         db.instance.getParameter('db_recovery_file_dest') ?? ORACLE_CONFIG.FRA,
         db.instance.hostClock().nowMs());
+    });
+    db.instance.setRmanConfigurationSource(() => {
+      const config = DeviceConfigRegistry.get(deviceId);
+      return {
+        records: configurationRecordsOf(config, db.instance.getParameter('db_name') ?? ''),
+        slotsUsed: config.recordSlots().length,
+        lastRecid: config.recordWrites(),
+      };
     });
     // Device VFS reader for server-side reads (UTL_FILE, external tables,
     // BFILE, CREATE PFILE/SPFILE FROM …) — runs as the `oracle` OS user

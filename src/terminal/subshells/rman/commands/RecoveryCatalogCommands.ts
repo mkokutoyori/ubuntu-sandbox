@@ -166,7 +166,7 @@ export class SwitchDatafileCommand implements IRmanCommand<string[]> {
       const recorded = catalog.recordBackupSet(previous);
       if (recorded.ok === false) return recorded;
       ctx.setDatafileNeedsRecovery?.(file.fileNo, true);
-      lines.push(`datafile ${file.fileNo} switched to datafile copy`, `input datafile copy RECID=${copy.pieces[0].key.bpKey} STAMP=${oracleStamp(copy.pieces[0].completionTime)} file name=${destination}`);
+      lines.push(`datafile ${file.fileNo} switched to datafile copy`, `input datafile copy RECID=${copy.pieces[0].key.bpKey} STAMP=${oracleStamp(ctx, copy.pieces[0].completionTime)} file name=${destination}`);
     }
     return ok(lines);
   }
