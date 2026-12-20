@@ -212,8 +212,8 @@ function isLocalAddress(localDevice: HostCapableDevice, host: string): boolean {
  *  single-address body `resolveOracleConnectTarget` used to run inline;
  *  factored out so an ADDRESS_LIST can retry it per address. */
 const WIRE_ERRORS: Readonly<Record<string, string>> = Object.freeze({
-  refused: 'ORA-12541: TNS:no listener',
-  prohibited: 'ORA-12541: TNS:no listener',
+  refused: ORACLE_ERRORS.ORA_12541,
+  prohibited: ORACLE_ERRORS.ORA_12541,
   timeout: 'ORA-12170: TNS:Connect timeout occurred',
   unreachable: 'ORA-12170: TNS:Connect timeout occurred',
   'host-unreachable': 'ORA-12545: Connect failed because target host or object does not exist',
@@ -289,7 +289,7 @@ function resolveOneAddress(
   // Only Linux servers carry an Oracle home in this simulator — anything
   // else simply has nothing listening on the TNS port.
   if (target.getType() !== 'linux-server' && remote) {
-    return { ok: false, error: 'ORA-12541: TNS:no listener' };
+    return { ok: false, error: ORACLE_ERRORS.ORA_12541 };
   }
 
   // The SYN to the listener crosses the target host's INPUT firewall
@@ -319,7 +319,7 @@ function resolveOneAddress(
         return { ok: false, error: 'ORA-12170: TNS:Connect timeout occurred' };
       }
       if (verdict === 'reject') {
-        return { ok: false, error: 'ORA-12541: TNS:no listener' };
+        return { ok: false, error: ORACLE_ERRORS.ORA_12541 };
       }
     }
   }
@@ -332,7 +332,7 @@ function resolveOneAddress(
   const db = getDb(target.getId());
   const servedPort = protocol === 'tcps' ? db.instance.listener.tcpsPort : db.instance.listener.port;
   if (servedPort === null || port !== servedPort) {
-    return { ok: false, error: 'ORA-12541: TNS:no listener' };
+    return { ok: false, error: ORACLE_ERRORS.ORA_12541 };
   }
   if (!remote) {
     const outcome = db.instance.listener.attemptConnect(service, '127.0.0.1');
@@ -386,7 +386,7 @@ function openOracleNetSession(
   const transport = protocol === 'tcps' ? secured : plain;
   const portNumber = PortNumber.tryParse(String(port));
   if (!transport || !portNumber) {
-    return { ok: false, error: 'ORA-12541: TNS:no listener' };
+    return { ok: false, error: ORACLE_ERRORS.ORA_12541 };
   }
   const hostname = (localDevice as unknown as { getHostname?: () => string }).getHostname?.();
   let handshakeFailed = false;

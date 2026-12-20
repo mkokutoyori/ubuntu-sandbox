@@ -15,7 +15,7 @@ import { hostOffsetSpec, hostTimestampTzText, hostWallDate, hostNowDate, hostNow
 
 import { OracleInstance } from './OracleInstance';
 import { standbyRefusesStatement, ORA_16000 } from './dataguard/StandbyWriteGuard';
-import { mountedRefusesQuery, ORA_01219 } from './MountedStateGuard';
+import { mountedRefusesQuery } from './MountedStateGuard';
 import { SESSION_KILLED } from './security/SessionLimitTracker';
 import {
   parseOracleTimeZone, type OracleTimeZoneSpec,
@@ -167,6 +167,8 @@ interface UserPackage {
 }
 
 const MAX_TRIGGER_DEPTH = 50;
+
+const LOGON_WITHOUT_SESSION = ['Process ID: 0', 'Session ID: 0 Serial number: 0'];
 
 const SESSION_ONLY_PARAMETERS: ReadonlySet<string> = new Set(['SERVEROUTPUT', 'CURRENT_SCHEMA', 'CONTAINER', 'TIME_ZONE', 'SQL_TRACE', 'EVENTS', 'ISOLATION_LEVEL', 'CONSTRAINTS', 'CONSTRAINT', 'EDITION', 'FLAGGER', 'TRACEFILE_IDENTIFIER', 'RECYCLEBIN', 'DDL_LOCK_TIMEOUT', 'COMMIT_WAIT', 'COMMIT_LOGGING', 'PLSQL_WARNINGS']);
 
@@ -614,8 +616,11 @@ export class OracleDatabase implements SqlCommandHost {
     newPassword?: string,
   ): { sid: number; executor: OracleExecutor; previousLogon: string | null } {
     return this.atHostTime(() => {
-      if (!this.instance.isOpen) {
+      if (this.instance.state === 'SHUTDOWN') {
         throw new Error(ORACLE_ERRORS.ORA_01034);
+      }
+      if (!this.instance.isOpen) {
+        throw new Error([ORACLE_ERRORS.ORA_01033, ...LOGON_WITHOUT_SESSION].join('\n'));
       }
 
       const upperUser = username.toUpperCase();
@@ -1172,7 +1177,7 @@ export class OracleDatabase implements SqlCommandHost {
 
     if ((this.instance.state === 'MOUNT' || this.instance.state === 'NOMOUNT')
       && mountedRefusesQuery(trimmed)) {
-      return emptyResult(ORA_01219);
+      throw oracleFailure(ORACLE_ERRORS.ORA_01219);
     }
 
     // PL/SQL is a distinct language whose unit bodies contain semicolons
@@ -1439,7 +1444,7 @@ export class OracleDatabase implements SqlCommandHost {
   bindSessionToService(sid: number, requested: string): void {
     const session = this.sessions.get(sid);
     const services = this.instance.databaseServices;
-    const service = services.findRunningByNetworkName(requested) ?? services.findRunningByNetworkName(requested.split('.')[0]);
+    const service = services.findKnownByNetworkName(requested) ?? services.findKnownByNetworkName(requested.split('.')[0]);
     if (!session || !service) return;
     session.bindService(service.name);
     const tracked = this.securityEngine.sessions.getSessionBySid(sid);

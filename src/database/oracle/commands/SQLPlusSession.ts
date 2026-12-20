@@ -977,7 +977,7 @@ export class SQLPlusSession {
       });
       if (answer.status === OracleNetCallStatus.Error) {
         output.push('ERROR:');
-        output.push(answer.error);
+        output.push(...answer.error.split('\n'));
         this.offerPasswordChange(answer.error, username, password, asSysdba, proxyUser, newPassword);
         return output;
       }
@@ -1045,7 +1045,7 @@ export class SQLPlusSession {
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       output.push(`ERROR:`);
-      output.push(msg);
+      output.push(...msg.split('\n'));
       this.offerPasswordChange(msg, username, password, asSysdba, proxyUser, newPassword);
     }
 

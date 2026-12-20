@@ -206,6 +206,7 @@ export const ORACLE_ERRORS = {
   ORA_01017: 'ORA-01017: invalid username/password; logon denied',
   /** Insufficient privileges */
   ORA_01031: 'ORA-01031: insufficient privileges',
+  ORA_01033: 'ORA-01033: ORACLE initialization or shutdown in progress',
   /** Instance not available */
   ORA_01034: 'ORA-01034: ORACLE not available',
   /** ORACLE only available to users with RESTRICTED SESSION privilege */
@@ -217,6 +218,7 @@ export const ORACLE_ERRORS = {
   ORA_01126: 'ORA-01126: database must be mounted and not open for this operation',
   ORA_01507: 'ORA-01507: database not mounted',
   ORA_01109: 'ORA-01109: database not open',
+  ORA_01219: 'ORA-01219: database or pluggable database not open: queries allowed on fixed tables or views only',
 
   // ── Data Errors ──
   /** Cannot insert NULL */
@@ -544,6 +546,9 @@ export const ORACLE_ERRORS = {
   ORA_29024: 'ORA-29024: Certificate validation failure',
   /** TNS: connect failed */
   ORA_12545: 'ORA-12545: Connect failed because target host or object does not exist',
+  ORA_12514: 'ORA-12514: TNS:listener does not currently know of service requested in connect descriptor',
+  ORA_12528: 'ORA-12528: TNS:listener: all appropriate instances are blocking new connections',
+  ORA_12541: 'ORA-12541: TNS:no listener',
 
   // ── Account Errors ──
   /** Account is locked */

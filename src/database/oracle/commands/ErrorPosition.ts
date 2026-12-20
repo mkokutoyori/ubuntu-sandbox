@@ -3,6 +3,7 @@ import { RESERVED_WORDS } from '../../engine/parser/ReservedWords';
 import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
 import { isAdministrativePrivilege, isSystemPrivilege } from '../security/systemPrivileges';
 import { ParserError } from '../../engine/parser/ParserError';
+import { isReadableBeforeOpen } from '../MountedStateGuard';
 import { DatabaseError, OracleError } from '../../engine/types/DatabaseError';
 import { PlsqlException } from '../plsql/PlsqlException';
 
@@ -352,6 +353,8 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const star = /[\w$#"]+(?:\.[\w$#"]+)*\.\*/.exec(sql);
       return star === null ? null : star.index + star[0].length - 1;
     }
+    case '01219':
+      return missingRelation(sql, isReadableBeforeOpen);
     case '00942': {
       if (/^\s*alter\s+table\b/i.test(sql)) {
         const exchanged = afterKeyword(sql, /\bexchange\s+(?:sub)?partition\s+.*?\bwith\s+table\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);

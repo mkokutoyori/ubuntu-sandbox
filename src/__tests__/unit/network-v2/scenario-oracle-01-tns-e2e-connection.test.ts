@@ -74,8 +74,7 @@ describe('the listener on the DB host really listens and advertises the service'
     const { dbhost } = lan();
     const status = lsnrctl(dbhost, 'status');
     expect(status).toMatch(/PORT=1521/);
-    expect(status).toMatch(/Service "ORCL" has 1 instance/);
-    expect(status).toMatch(/status READY/);
+    expect(status).toMatch(/Service "ORCL" has 2 instance\(s\)\.\n  Instance "ORCL", status UNKNOWN,.*\n  Instance "ORCL", status READY,/);
   });
 
   it('netstat/ss on the DB host show a real tnslsnr socket bound to 1521', () => {

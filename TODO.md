@@ -1422,20 +1422,16 @@ V$SERVICES, V$ACTIVE_SERVICES, DBA_SERVICES, CDB_SERVICES et la session ;
    current:0 max:1022 state:ready`, `DISPATCHER <machine: hote, pid: N>` et
    `(ADDRESS=(PROTOCOL=tcp)(HOST=hote)(PORT=port ephemere))`. Il faut un
    processus dispatcher qui ecoute vraiment et la redirection TNS.
-2. **Instance montee.** Le 19c reel enregistre le service de la base
-   `status READY` a MOUNT (`BLOCKED` seulement a NOMOUNT) ; le simulateur
-   repond `BLOCKED` et refuse par ORA-12528. Le changer touche les
-   connexions Data Guard a une standby montee.
-3. **Delai de LREG.** Apres `lsnrctl start`, le 19c reel n'a aucun service
+2. **Delai de LREG.** Apres `lsnrctl start`, le 19c reel n'a aucun service
    dynamique au bout de 8 s et les retrouve vers 60 s ; juste apres
    `DBMS_SERVICE.STOP_SERVICE`, `lsnrctl status` le montrait encore. Le
    simulateur enregistre et retire a l'instant.
-4. **Service GUID de PDB.** `lsnrctl status` de 23ai Free liste un service
+3. **Service GUID de PDB.** `lsnrctl status` de 23ai Free liste un service
    nomme par le GUID de la PDB en hexadecimal minuscule. Non mesure en 19c
    ici, et le service de session d'un client entre par ce nom non plus.
-5. **NAME_HASH et CREATION_DATE_HASH** ne sont pas la fonction d'Oracle
+4. **NAME_HASH et CREATION_DATE_HASH** ne sont pas la fonction d'Oracle
    (ce n'est pas un mot du MD5 du nom) : valeur deterministe de remplacement.
-6. **DBMS_SERVICE.** `CREATE_SERVICE` n'accepte que `service_name` et
+5. **DBMS_SERVICE.** `CREATE_SERVICE` n'accepte que `service_name` et
    `network_name` ; goal, clb_goal, dtp, aq_ha_notifications, failover_*,
    edition et la surcharge `parameter_array` ne sont pas portes, ni
    `MODIFY_SERVICE` ni `DISCONNECT_SESSION`, et le lieur d'arguments commun
@@ -1443,8 +1439,23 @@ V$SERVICES, V$ACTIVE_SERVICES, DBA_SERVICES, CDB_SERVICES et la session ;
    Un appel depuis la racine sur le service d'une PDB n'a pas ete mesure :
    la recherche est limitee au conteneur de l'appelant.
 **Pourquoi ce n'est pas ferme** : chaque point demande une brique (processus
-dispatcher, horloge LREG, role Data Guard) ou une mesure qui n'a pas pu
-etre faite sur le conteneur non jetable.
+dispatcher, horloge LREG) ou une mesure qui n'a pas pu etre faite sur le
+conteneur non jetable.
+
+### [oracle] connexion ordinaire a une instance arretee : le bloc ORA-27101 manque
+Mesure sur Oracle 19.3 (non-CDB, decembre 2026), `sqlplus -L system/oracle`
+contre une instance arretee, bon ou mauvais mot de passe :
+`ORA-01034: ORACLE not available`, `ORA-27101: shared memory realm does not
+exist`, `Linux-x86_64 Error: 2: No such file or directory`, `Additional
+information: 4376`, `Additional information: 1135834575`, `Process ID: 0`,
+`Session ID: 0 Serial number: 0`. Le simulateur ne rend que la ligne
+ORA-01034 (instance montee ou demarree : ORA-01033 et les deux lignes
+Process/Session sont rendus).
+**Pourquoi ce n'est pas ferme** : le second nombre est une cle de segment
+de memoire partagee derivee de l'instance par une fonction que rien ne
+documente ; l'ecrire inventerait une valeur qu'un apprenant comparerait a
+la sienne. Il faut une seconde mesure (autre ORACLE_SID, autre
+ORACLE_HOME) pour savoir de quoi elle depend.
 
 ### [oracle] deux fiches par session, et une vue V$SESSION_CONTEXT inventee
 `SessionLimitTracker` (`ActiveSessionInfo`) et `OracleSession` portent

@@ -62,8 +62,8 @@ export class DatabaseServiceRegistry {
     return this.dictionary.find(s => sameName(s.name, name) && (containerId === undefined || s.containerId === containerId));
   }
 
-  findRunningByNetworkName(networkName: string): DatabaseService | undefined {
-    return this.runningServices().find(s => s.networkName !== null && sameName(s.networkName, networkName));
+  findKnownByNetworkName(networkName: string): DatabaseService | undefined {
+    return this.knownServices().find(s => s.networkName !== null && sameName(s.networkName, networkName));
   }
 
   dictionaryServices(): DatabaseService[] {
