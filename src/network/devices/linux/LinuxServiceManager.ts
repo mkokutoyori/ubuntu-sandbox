@@ -1615,6 +1615,26 @@ export class LinuxServiceManager {
     });
   }
 
+  unitFiles(name: string): { masked: boolean; files: Array<{ path: string; content: string }> } | null {
+    const unit = this.units.get(name);
+    if (unit === undefined) return null;
+    if (unit.enabled === 'masked') return { masked: true, files: [] };
+    const fragment = this.vfs.readFile(unit.loadedFrom);
+    const dropIns = new Map<string, string>();
+    for (const dir of UNIT_SEARCH_PATH) {
+      const dropInDir = `${dir}/${fullUnitName(name)}.d`;
+      for (const entry of this.vfs.exists(dropInDir) ? this.vfs.listDirectory(dropInDir) ?? [] : []) {
+        if (!entry.name.endsWith('.conf') || dropIns.has(entry.name)) continue;
+        dropIns.set(entry.name, `${dropInDir}/${entry.name}`);
+      }
+    }
+    const files = [
+      ...(fragment === null ? [] : [{ path: unit.loadedFrom, content: fragment }]),
+      ...[...dropIns.keys()].sort().map((key) => ({ path: dropIns.get(key)!, content: this.vfs.readFile(dropIns.get(key)!) ?? '' })),
+    ];
+    return files.length === 0 ? null : { masked: false, files };
+  }
+
   /** Listener spec for a unit — runtime registrations win over the static table. */
   private listenerSpecFor(name: string): ServiceListenerSpec | undefined {
     return this.dynamicListeners.get(name) ?? SERVICE_LISTENERS[name];

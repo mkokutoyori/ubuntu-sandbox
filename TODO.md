@@ -220,6 +220,19 @@ OpenSSH rend par `kex_exchange_identification: Connection closed by
 remote host`) n'est pas source : la documentation Cisco n'est pas
 joignable d'ici. Le livre ne montre pas ce refus.
 
+### [linux] le gestionnaire de services ne lit pas les fichiers `<unite>.d/*.conf`
+
+Mesure en portant `systemctl cat` (systemd 249, `systemctl-edit.c` et
+`pretty-print.c`, `cat_files`) : `cat` montre maintenant les complements
+(`/etc/systemd/system/ssh.service.d/override.conf`) comme systemd les
+liste, mais `LinuxServiceManager.daemonReload` ne lit que le fragment
+principal. Un `Restart=always` ou un `ExecStart=` vide puis redefini dans
+un complement est ignore, de meme que le `Conflicts=` des complements que
+pose `iptables-persistent` (`NetfilterPersistentPackageFiles.ts`), et
+`systemctl edit` n'existe pas. Le corriger veut dire fusionner les
+complements dans l'analyse de l'unite (une cle vide remet une liste a zero,
+comme `ExecStart=`).
+
 ### [linux] chronyd ecoute le port 123 sans directive `allow`
 
 Mesure en preparant le chapitre 20 du livre de securite Linux : `ss -ulnp`
