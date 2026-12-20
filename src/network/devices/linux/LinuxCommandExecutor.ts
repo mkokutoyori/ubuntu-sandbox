@@ -179,6 +179,7 @@ import { type IpNetworkContext } from './LinuxIpCommand';
 import { cmdDf, runDu, cmdFree } from './LinuxSystemCommands';
 import { cmdVmstat } from './system/Vmstat';
 import { cmdMpstat } from './system/Mpstat';
+import { MACHINE_ID_PATH, parsePlainId128File } from './system/Id128';
 import { cmdIostat } from './system/Iostat';
 import { cmdPidstat } from './system/Pidstat';
 import { parseDstatArgs, DSTAT_USAGE, DSTAT_VERSION, DSTAT_LISTING } from './system/Dstat';
@@ -1306,7 +1307,7 @@ export class LinuxCommandExecutor {
     const id = this.identity;
     this.vfs.writeFile('/etc/os-release', id.os.render(), 0, 0, 0o022);
     this.vfs.writeFile('/etc/lsb-release', id.os.renderLsbRelease(), 0, 0, 0o022);
-    this.vfs.writeFile('/etc/machine-id', `${id.machineId}\n`, 0, 0, 0o022);
+    this.vfs.writeFile(MACHINE_ID_PATH, `${id.machineId}\n`, 0, 0, 0o022);
     this.vfs.writeFile('/etc/timezone', `${id.timezone}\n`, 0, 0, 0o022);
     this.vfs.writeFile('/etc/default/locale', id.toLocaleConf(), 0, 0, 0o022);
     this.vfs.writeFile('/etc/default/keyboard', id.toKeyboardConf(), 0, 0, 0o022);
@@ -1354,6 +1355,13 @@ export class LinuxCommandExecutor {
     this.setKernelHostname(staticHostname(this.vfs));
   }
 
+  private setUpMachineId(): void {
+    const stored = this.vfs.readFile(MACHINE_ID_PATH);
+    const id = stored === null ? null : parsePlainId128File(stored);
+    if (id !== null) this.identity.setMachineId(id);
+    else this.vfs.writeFile(MACHINE_ID_PATH, `${this.identity.machineId}\n`, 0, 0, 0o022);
+  }
+
   rebootCycle(): void {
     this.auditRules.rebootReset();
     // PRD-Iptables-UFW.md Phase 7 (objectif B.6): real netfilter state
@@ -1362,12 +1370,14 @@ export class LinuxCommandExecutor {
     // reconstruct whatever was actually persisted to disk.
     this.iptables.resetAll();
     this.ip6tables.resetAll();
+    this.setUpMachineId();
     this.serviceMgr.rebootCycle();
     this.bootKernelHostname();
     this.kernelDomainNameValue = '(none)';
   }
 
   bootFromRestoredDisk(keptRunning: ReadonlySet<string>): void {
+    this.setUpMachineId();
     this.serviceJournal?.dispose();
     this.serviceJournal = null;
     this.serviceMgr.bootUnitsThatWereRunning(keptRunning, () => {

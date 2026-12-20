@@ -310,6 +310,17 @@ export class WindowsUserManager {
     this.groups.set(g.name.toLowerCase(), g);
   }
 
+  get nextRelativeId(): number {
+    return this.nextRid;
+  }
+
+  private reserveRelativeIdsThrough(sid: string): void {
+    const prefix = `${MACHINE_SID_PREFIX}-`;
+    if (!sid.startsWith(prefix)) return;
+    const rid = Number(sid.slice(prefix.length));
+    if (Number.isInteger(rid) && rid >= this.nextRid) this.nextRid = rid + 1;
+  }
+
   /**
    * Put back accounts and groups exactly as they were — used when a saved
    * topology is reopened.
@@ -330,6 +341,7 @@ export class WindowsUserManager {
     groups: readonly WindowsGroup[],
     removed: { users?: readonly string[]; groups?: readonly string[] } = {},
     passwords: Readonly<Record<string, string>> = {},
+    nextRelativeId?: number,
   ): void {
     for (const name of removed.users ?? []) {
       this.users.delete(name.toLowerCase());
@@ -339,6 +351,8 @@ export class WindowsUserManager {
     for (const name of removed.groups ?? []) this.groups.delete(name.toLowerCase());
     for (const u of users) this.addUser(u);
     for (const g of groups) this.addGroup(g);
+    for (const account of [...users, ...groups]) this.reserveRelativeIdsThrough(account.sid);
+    if (nextRelativeId !== undefined && nextRelativeId > this.nextRid) this.nextRid = nextRelativeId;
   }
 
   // ─── User Queries ────────────────────────────────────────────────

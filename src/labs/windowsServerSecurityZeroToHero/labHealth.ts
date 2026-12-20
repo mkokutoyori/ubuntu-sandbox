@@ -1,5 +1,5 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
-import { ARPEGE } from './plan';
+import { ARPEGE, HARDENED_PASSWORDS } from './plan';
 import { dotted, ios, linux, powershell, server } from './steps/builders';
 
 const { router: r, servers: s } = ARPEGE;
@@ -24,6 +24,35 @@ const departure = (lab: string): readonly TutorialStep[] => health(lab, [
   linux('port-ouvert', 'PC-PIRATE', `nmap -p 445,3389 ${s.windows}`, [/^445\/tcp\s+open/m, /^3389\/tcp\s+open/m]),
 ]);
 
+const network = (lab: string): readonly TutorialStep[] => health(lab, [
+  powershell('postes-vers-serveur', 'PC-ADMIN', `ping -n 2 ${s.windows}`, [/\(0% loss\)/]),
+  powershell('compta-vers-serveur', 'PC-COMPTA', `ping -n 2 ${s.windows}`, [/\(0% loss\)/]),
+  linux('sauvegarde-vers-serveur', 'SRV-SAUVEGARDE', `ping -c 2 ${s.windows}`, [/2 packets transmitted, 2 received, 0% packet loss/]),
+]);
+
+const comptaAs = (account: string, password: string): string =>
+  `smbclient //${s.windows}/Compta -U '${account}%${password}' -c 'get clients.csv /tmp/clients.csv'`;
+
+const endOfPartTwo = (lab: string): readonly TutorialStep[] => [...network(lab), ...health(lab, [
+  server('administrateurs', 'Get-LocalGroupMember Administrators | Format-Table Name', [/^Administrator\s*$/m, /^adm-tech\s*$/m], { forbids: [/^marie\s*$/m, /stagiaire/] }),
+  server('comptes', 'Get-LocalUser | Format-Table Name,Enabled', [/^paul\s+False\s*$/m, /^sophie\s+True\s*$/m], { forbids: [/stagiaire/] }),
+  server('politique', 'net accounts', [/^Minimum password length:\s+12$/m, /^Lockout threshold:\s+5$/m]),
+  server('ntfs', 'icacls C:\\Compta\nicacls C:\\Compta\\Archives', [
+    /^\s+SRV-ARPEGE\\Comptables:\(OI\)\(CI\)\(M\)$/m, /^\s+SRV-ARPEGE\\Comptables:\(OI\)\(CI\)\(RX\)$/m,
+  ], { forbids: [/BUILTIN\\Users/] }),
+  server('partage', 'Get-SmbShareAccess -Name Compta\nGet-SmbShare -Name Compta | Format-List EncryptData\nGet-SmbServerConfiguration | Format-List RequireSecuritySignature', [
+    /^Compta\s+\*\s+Comptables\s+Allow\s+Change\s*$/m, /^EncryptData : True$/m, /^RequireSecuritySignature : True$/m,
+  ], { forbids: [/Everyone/] }),
+  linux('sophie-lit', 'SRV-SAUVEGARDE', comptaAs('sophie', HARDENED_PASSWORDS.sophie), [/^getting file \\clients\.csv/m]),
+  linux('paul-refuse', 'SRV-SAUVEGARDE', comptaAs('paul', HARDENED_PASSWORDS.paul), [/^session setup failed: NT_STATUS_ACCOUNT_DISABLED$/m]),
+  linux('julien-refuse', 'SRV-SAUVEGARDE', comptaAs('julien', HARDENED_PASSWORDS.julien), [/^tree connect failed: NT_STATUS_ACCESS_DENIED$/m]),
+  linux('administrateur-refuse', 'PC-PIRATE', comptaAs('Administrator', HARDENED_PASSWORDS.administrator), [/^session setup failed: NT_STATUS_LOGON_TYPE_NOT_GRANTED$/m]),
+  linux('archives-en-lecture', 'SRV-SAUVEGARDE', `echo x > /tmp/x.csv\nsmbclient //${s.windows}/Compta -U 'sophie%${HARDENED_PASSWORDS.sophie}' -c 'cd Archives; put /tmp/x.csv x.csv'`, [
+    /^NT_STATUS_ACCESS_DENIED opening remote file \\Archives\\x\.csv$/m,
+  ]),
+])];
+
 export const LAB_HEALTH: Readonly<Record<string, readonly TutorialStep[]>> = {
   '00-cabinet.json': departure('00-cabinet'),
+  '10-fin-de-la-partie-2.json': endOfPartTwo('10-fin-de-la-partie-2'),
 };

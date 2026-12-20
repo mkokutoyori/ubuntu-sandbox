@@ -2,7 +2,7 @@ import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../Getopt';
 import { GPT_PARTITION_TYPES } from '../../system/GptPartitionTypes';
-import { NULL_ID128, appSpecificId, parseId128, prettySample, toUuid } from '../../system/Id128';
+import { MACHINE_ID_PATH, NULL_ID128, appSpecificId, parseId128, prettySample, toUuid } from '../../system/Id128';
 import { JOURNALCTL_VERSION, SYSTEMD_FEATURES } from '../../journal/JournalctlTool';
 import { resolveVerb, type SystemdVerb } from './SystemdVerbs';
 
@@ -15,7 +15,6 @@ interface Run {
 }
 
 const PROGRAM = 'systemd-id128';
-const MACHINE_ID_PATH = '/etc/machine-id';
 const BOOT_ID_PATH = '/proc/sys/kernel/random/boot_id';
 const ENOENT = 'No such file or directory';
 const EINVAL = 'Invalid argument';

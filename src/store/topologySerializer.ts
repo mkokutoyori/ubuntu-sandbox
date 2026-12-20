@@ -314,6 +314,7 @@ interface TopologyDeviceExport {
     removedUsers?: string[];
     removedGroups?: string[];
     passwords?: Record<string, string>;
+    nextRid?: number;
   };
   removedPaths?: string[];
   windowsFileSecurity?: WindowsFileSecurityState;
@@ -1070,8 +1071,10 @@ function captureWindowsAccounts(
   const liveGroups = new Set(mgr.getAllGroups().map((g) => g.name.toLowerCase()));
   const removedUsers = factory.getAllUsers().map((u) => u.name).filter((n) => !liveUsers.has(n.toLowerCase()));
   const removedGroups = factory.getAllGroups().map((g) => g.name).filter((n) => !liveGroups.has(n.toLowerCase()));
-  if (users.length + groups.length + removedUsers.length + removedGroups.length === 0) return undefined;
+  const nextRidMoved = mgr.nextRelativeId !== factory.nextRelativeId;
+  if (users.length + groups.length + removedUsers.length + removedGroups.length === 0 && !nextRidMoved) return undefined;
   const out: NonNullable<TopologyDeviceExport['windowsAccounts']> = { users, groups };
+  if (nextRidMoved) out.nextRid = mgr.nextRelativeId;
   const passwords = Object.fromEntries(users.flatMap((u) => {
     const secret = mgr.getPlaintextPassword(u.name);
     return secret === null ? [] : [[u.name, secret]];
@@ -1090,6 +1093,7 @@ function restoreWindowsAccounts(
     saved.groups,
     { users: saved.removedUsers, groups: saved.removedGroups },
     saved.passwords,
+    saved.nextRid,
   );
 }
 
