@@ -157,25 +157,47 @@ eux echouera.
 
 ## Pile TCP/IP
 
-### [tcp] `connect()` prend ses ports ephemeres dans l'ordre, l'UDP les tire au hasard : deux allocateurs
+### [tcp] `tcp_tw_reuse` vaut 0 au lieu de 2 et ne decide pas le port d'un `connect()`
 
-Mesure en ecrivant le chapitre 9 du livre Syslog. Une machine Linux du lab
-qui ouvre une connexion TCP part toujours du port 32768, puis 32769, 32770 :
-`ss -tnp` sur SRV-WEB montre `192.168.50.20:32768 -> 192.168.50.10:514`
-pour la connexion de rsyslogd, et la suivante prend 32770. Au meme moment,
-`logger -n` en UDP part de ports tires au hasard (45918, 57634, 42702).
-Les deux choix viennent de deux allocateurs differents pour une meme
-question : `TcpStack.nextEphemeral` (sequentiel, `nextEphemeralPort`) et
-`allocateEphemeralPort` de `layers/transport/EphemeralPorts.ts` (aleatoire),
-que lit l'UDP. Un Linux choisit le port source d'un `connect()` dans
-`__inet_hash_connect` (`net/ipv4/inet_hashtables.c`), a partir d'un
-decalage calcule pour la destination. Le noyau de jammy n'a pas ete lu
-dans ce changement, d'ou l'absence de reference precise.
-Ce n'est pas corrige ici : la correction changerait le port source de
-chaque echange TCP du simulateur, et de nombreux tests lisent
-32768/49152. Il faut d'abord porter l'algorithme depuis la source du noyau
-a la version que la machine annonce, puis faire de `EphemeralPorts` le seul
-allocateur, l'UDP et le TCP appelant chacun la regle de son protocole.
+Mesure en portant `__inet_hash_connect` (Linux v5.15.173) pour le port source
+d'un `connect()`. `cat /proc/sys/net/ipv4/tcp_tw_reuse` imprime `0` sur une
+machine Linux du simulateur ; le noyau 5.15 met 2 (`tcp_sk_init`,
+`net/ipv4/tcp_ipv4.c` : `net->ipv4.sysctl_tcp_tw_reuse = 2`). La valeur est
+rangee dans la `SocketTable` (`setTcpTwReuse`), qui ne s'en sert que pour
+laisser un `bind()` evincer une prise en TIME-WAIT ; le noyau la lit dans
+`tcp_twsk_unique`, appele par `__inet_check_established` quand un `connect()`
+retombe sur le quadruplet d'une prise en TIME-WAIT : avec 2, la reprise n'est
+permise que si l'une des deux adresses est une boucle locale (ou la prise liee
+a `lo`), que les horodatages TCP etaient actifs et qu'une seconde a passe.
+`TcpStack.connectBucketTaken` tient aujourd'hui tout quadruplet existant, en
+TIME-WAIT compris, pour occupe : c'est le comportement du noyau hors boucle
+locale, pas sur `lo`. Non ferme ici : il faut porter `tcp_twsk_unique` sur la
+pile (horodatage `tw_ts_recent_stamp` de la prise en TIME-WAIT) et retirer la
+valeur de la `SocketTable`, qui n'a pas a la connaitre.
+
+### [ssh] `ssh -R 0:hote:port` est refuse au lieu d'allouer le port sur le serveur
+
+Mesure en portant `inet_csk_find_open_port` (Linux v5.15.173) pour un `bind()`
+sur le port 0. `SshPortForward.parse('remote', '0:host:80')` rend `null`, et
+`ssh-lan-remoteforward.test.ts` l'epingle. OpenSSH 8.9p1 l'accepte : `ssh.1`
+dit qu'avec le port 0 l'ecoute est allouee dynamiquement par le serveur et
+annoncee au client, qui imprime `Allocated port %u for remote forward to
+%s:%d` (`ssh.c`, `ssh_confirm_remote_forward`). Le cote serveur est pret :
+`LinuxSshServerContext.openRemoteForward` ecoute avec `SO_REUSEADDR` comme
+`channel_setup_fwd_listener_tcpip`, et la pile choisit le port comme le noyau.
+Non ferme ici : il faut que la reponse `tcpip-forward` porte le port alloue
+(RFC 4254 §7.1) et que le client l'imprime, puis corriger le test qui epingle
+le refus.
+
+### [nmap] le port source d'un balayage `-sS` vient de l'allocateur du noyau
+
+Mesure en corrigeant `probe-nmap-leurres-et-source` apres le portage de
+`__inet_hash_connect` : sans `-g`, une sonde SYN de `nmap -sS` part du port que
+`TcpStack.scanProbeDetail` demande a l'allocateur de `connect()` (32768 avant,
+un port tire pour la destination maintenant). nmap forge ses sondes brutes et
+choisit lui-meme ce port (`magic_port` de `NmapOps`), sans passer par le noyau.
+Non ferme ici : la source de nmap a la version que le simulateur annonce n'a pas
+ete lue, et le port exact (plage, increment par essai) doit en venir.
 
 ### [netfilter] la ligne LOG d'IPv6 et `--log-uid` ne suivent pas encore nf_log_syslog.c
 

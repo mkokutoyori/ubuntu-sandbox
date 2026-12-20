@@ -156,7 +156,7 @@ describe('Scénario 6 — Port éphémère client cohérent avec la plage OS', (
     expect(total).toBeLessThan(range);
   });
 
-  it('les plages Linux et Windows ne se chevauchent pas totalement: [32768,49151] est réservé à Linux', async () => {
+  it('les plages Linux et Windows ne se chevauchent pas totalement: [32768,49151] n est ouvert qu a Linux', async () => {
     const { linux, windows } = await buildLab();
     const lports: number[] = [];
     for (let i = 0; i < 30; i++) {
@@ -172,7 +172,11 @@ describe('Scénario 6 — Port éphémère client cohérent avec la plage OS', (
         .filter(s => s.protocol === 'tcp' && s.remotePort === 22).pop();
       if (s) wports.push(s.localPort);
     }
-    expect(lports.some(p => p < WIN_MIN)).toBe(true);
+    for (const p of lports) {
+      expect(p).toBeGreaterThanOrEqual(LINUX_MIN);
+      expect(p).toBeLessThanOrEqual(LINUX_MAX);
+    }
+    expect(await linux.executeCommand('cat /proc/sys/net/ipv4/ip_local_port_range')).toBe(`${LINUX_MIN}\t${LINUX_MAX}`);
     for (const p of wports) expect(p).toBeGreaterThanOrEqual(WIN_MIN);
   });
 });
