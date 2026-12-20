@@ -201,6 +201,28 @@ export function wildcardAddressOf(family: IpFamily): string {
   return family === 'ipv6' ? '::' : '0.0.0.0';
 }
 
+const TCP_TW_REUSE_GLOBAL = 1;
+const TCP_TW_REUSE_LOOPBACK_ONLY = 2;
+const TIME_WAIT_SEQUENCE_GAP = 65535 + 2;
+
+function wholeSeconds(ms: number): number {
+  return Math.floor(ms / 1000);
+}
+
+function isLoopbackEndpoint(ip: string): boolean {
+  if (ipFamilyOf(ip) === 'ipv4') return IPAddress.tryParse(ip)?.isLoopback() ?? false;
+  const address = IPv6Address.tryParse(ip);
+  return address !== null && (address.isLoopback() || (address.ipv4Mapped()?.isLoopback() ?? false));
+}
+
+function timeWaitOnLoopback(socket: TcpSocket): boolean {
+  return socket.boundIface === 'lo' || isLoopbackEndpoint(socket.remoteIp) || isLoopbackEndpoint(socket.localIp);
+}
+
+function sequenceAfterTimeWait(timeWait: TcpSocket): number {
+  return ((timeWait.sendNext + TIME_WAIT_SEQUENCE_GAP) >>> 0) || 1;
+}
+
 export const IPV4_ONLY: readonly IpFamily[] = ['ipv4'];
 
 export const DUAL_STACK: readonly IpFamily[] = ['ipv4', 'ipv6'];
@@ -322,6 +344,7 @@ export interface TcpHost {
   ecnFallback?(): boolean;
   optionPolicy?(): TcpOptionPolicy;
   restartsAfterIdle?(): boolean;
+  timeWaitReuse?(): number | null;
   retryPolicy?(): TcpRetryPolicy;
   listenBacklogLimit?(): number;
   readonly mib?: TcpMibSink;
@@ -1304,7 +1327,7 @@ export class TcpStack {
     this.ensureIndexes();
     for (const socket of this.socketsByLocalPort.get(port.value) ?? []) {
       if (socket.localIp === localIp && socket.remoteIp === remoteIp
-        && socket.remotePort === remotePort && socket.state !== 'time-wait') return true;
+        && socket.remotePort === remotePort && !this.timeWaitYields(socket, true)) return true;
     }
     for (const listener of this.listeners.values()) {
       if (listener.localPort === port.value && (listener.localIp === localIp || listener.localIp === '0.0.0.0')) return true;
@@ -1327,6 +1350,8 @@ export class TcpStack {
       this.dropped(remoteIp, remotePort, 'no-ephemeral');
       return null;
     }
+    const recycled = this.timeWaitHolding(localIp, localPort, remoteIp, remotePort);
+    if (recycled !== null) this._teardown(recycled, 'fin');
     const socket = new TcpSocket(this, localIp, localPort, remoteIp, remotePort);
     socket.ephemeralBound = opts.localPort === undefined;
     if (opts.onOpen) socket.onOpen(opts.onOpen);
@@ -1339,7 +1364,11 @@ export class TcpStack {
     socket.boundIface = opts.iface;
     socket.passive = false;
     socket.mss = mssForMtu(socket.family, this.pathMtuTo(remoteIp, egress));
-    socket.sendNext = this.initialSequence(socket);
+    socket.sendNext = recycled === null ? this.initialSequence(socket) : sequenceAfterTimeWait(recycled);
+    if (recycled !== null) {
+      socket.peerLastTsVal = recycled.peerLastTsVal;
+      socket.peerTsRecentAtMs = recycled.peerTsRecentAtMs;
+    }
     socket.sendUnacked = socket.sendNext;
     this.trackSocket(socket);
     this._transition(socket, 'syn-sent');
@@ -3548,9 +3577,25 @@ export class TcpStack {
     for (const socket of this.socketsByLocalPort.get(port) ?? []) {
       if (!socket.ephemeralBound) return true;
       if (socket.localIp === destination.localIp && socket.remoteIp === destination.remoteIp
-        && socket.remotePort === destination.remotePort) return true;
+        && socket.remotePort === destination.remotePort && !this.timeWaitYields(socket, false)) return true;
     }
     return false;
+  }
+
+  private timeWaitYields(socket: TcpSocket, portAlreadyBound: boolean): boolean {
+    if (socket.state !== 'time-wait') return false;
+    const reuse = this.host.timeWaitReuse?.() ?? null;
+    if (reuse === null) return portAlreadyBound;
+    if (!socket.timestampsEnabled || socket.peerLastTsVal === null) return false;
+    if (portAlreadyBound) return true;
+    const permitted = reuse === TCP_TW_REUSE_GLOBAL
+      || (reuse === TCP_TW_REUSE_LOOPBACK_ONLY && timeWaitOnLoopback(socket));
+    return permitted && wholeSeconds(this.getScheduler().now()) > wholeSeconds(socket.peerTsRecentAtMs);
+  }
+
+  private timeWaitHolding(localIp: string, localPort: number, remoteIp: string, remotePort: number): TcpSocket | null {
+    const holder = this.sockets.get(makeSocketKey(localIp, localPort, remoteIp, remotePort));
+    return holder !== undefined && holder.state === 'time-wait' ? holder : null;
   }
 
   hasFreeEphemeralPort(localIp?: string): boolean {

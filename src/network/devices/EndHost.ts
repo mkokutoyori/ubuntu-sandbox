@@ -820,6 +820,7 @@ export abstract class EndHost extends Equipment {
   protected get tcpEcnFallsBack(): boolean { return true; }
   protected get tcpOptionPolicy(): TcpOptionPolicy { return { sack: true, timestamps: true, windowScaling: true }; }
   protected get tcpRestartsAfterIdle(): boolean { return true; }
+  protected get tcpTimeWaitReuse(): number | null { return null; }
   protected get tcpRetryPolicy(): TcpRetryPolicy { return RFC_RETRY_POLICY; }
   protected get tcpListenBacklogLimit(): number { return TCP_SOMAXCONN; }
 
@@ -1346,6 +1347,7 @@ export abstract class EndHost extends Equipment {
       ecnFallback: () => this.tcpEcnFallsBack,
       optionPolicy: () => this.tcpOptionPolicy,
       restartsAfterIdle: () => this.tcpRestartsAfterIdle,
+      timeWaitReuse: () => this.tcpTimeWaitReuse,
       retryPolicy: () => this.tcpRetryPolicy,
       listenBacklogLimit: () => this.tcpListenBacklogLimit,
       mib: this.tcpMib,

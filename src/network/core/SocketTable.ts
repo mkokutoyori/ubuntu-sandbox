@@ -147,8 +147,7 @@ export class SocketTable {
       && !this.joinsReusePortGroup(protocol, localPort, localAddress, options)) {
       const holder = this.findByBinding(protocol, localPort, localAddress);
       const timeWaitOnly = holder !== undefined && holder.state === 'TIME_WAIT';
-      const reuse = options?.reuseAddr === true || this.twReuseEnabled;
-      if (!timeWaitOnly || !reuse) {
+      if (!timeWaitOnly || options?.reuseAddr !== true) {
         throw new Error(`EADDRINUSE: Port ${localPort}/${protocol} already in use`);
       }
       this.evictTimeWait(holder);
@@ -273,17 +272,8 @@ export class SocketTable {
     this.bindingPolicy = policy;
   }
 
-  private twReuseEnabled = false;
   private twTimers = new Map<number, ReturnType<typeof setTimeout>>();
   private twDurationMs = 60_000;
-
-  setTcpTwReuse(enabled: boolean): void {
-    this.twReuseEnabled = enabled;
-  }
-
-  getTcpTwReuse(): boolean {
-    return this.twReuseEnabled;
-  }
 
   setTimeWaitDuration(ms: number): void {
     if (Number.isFinite(ms) && ms >= 0) this.twDurationMs = ms;

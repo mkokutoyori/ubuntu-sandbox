@@ -577,6 +577,7 @@ export abstract class LinuxMachine extends EndHost
   protected override get tcpEcnFallsBack(): boolean { return this.ipv4Settings.ecnFallsBack; }
   protected override get tcpOptionPolicy(): TcpOptionPolicy { return this.ipv4Settings.optionPolicy; }
   protected override get tcpRestartsAfterIdle(): boolean { return this.ipv4Settings.restartsAfterIdle; }
+  protected override get tcpTimeWaitReuse(): number { return this.ipv4Settings.timeWaitReuse; }
   protected override get tcpRetryPolicy(): TcpRetryPolicy { return this.ipv4Settings.retryPolicy; }
   protected override get tcpListenBacklogLimit(): number { return this.coreSettings.listenBacklogLimit; }
 
@@ -713,12 +714,6 @@ export abstract class LinuxMachine extends EndHost
     this.executor.vfs.registerWritableGeneratedFile('/proc/sys/net/ipv4/ip_unprivileged_port_start',
       () => `${this.portBindingPolicy.unprivilegedPortStart}\n`,
       (text) => this.executor.applyUnprivilegedPortStart(Number(text.trim())));
-    this.executor.vfs.registerWritableGeneratedFile('/proc/sys/net/ipv4/tcp_tw_reuse',
-      () => `${this.socketTable.getTcpTwReuse() ? 1 : 0}\n`,
-      (text) => {
-        this.socketTable.setTcpTwReuse(text.trim() === '1');
-        return true;
-      });
     for (const knob of LINUX_IPV4_KNOBS) {
       this.executor.vfs.registerWritableGeneratedFile(`/proc/sys/net/ipv4/${knob.name}`,
         () => `${this.ipv4Settings.get(knob.name)}\n`,

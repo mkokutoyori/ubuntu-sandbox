@@ -157,24 +157,6 @@ eux echouera.
 
 ## Pile TCP/IP
 
-### [tcp] `tcp_tw_reuse` vaut 0 au lieu de 2 et ne decide pas le port d'un `connect()`
-
-Mesure en portant `__inet_hash_connect` (Linux v5.15.173) pour le port source
-d'un `connect()`. `cat /proc/sys/net/ipv4/tcp_tw_reuse` imprime `0` sur une
-machine Linux du simulateur ; le noyau 5.15 met 2 (`tcp_sk_init`,
-`net/ipv4/tcp_ipv4.c` : `net->ipv4.sysctl_tcp_tw_reuse = 2`). La valeur est
-rangee dans la `SocketTable` (`setTcpTwReuse`), qui ne s'en sert que pour
-laisser un `bind()` evincer une prise en TIME-WAIT ; le noyau la lit dans
-`tcp_twsk_unique`, appele par `__inet_check_established` quand un `connect()`
-retombe sur le quadruplet d'une prise en TIME-WAIT : avec 2, la reprise n'est
-permise que si l'une des deux adresses est une boucle locale (ou la prise liee
-a `lo`), que les horodatages TCP etaient actifs et qu'une seconde a passe.
-`TcpStack.connectBucketTaken` tient aujourd'hui tout quadruplet existant, en
-TIME-WAIT compris, pour occupe : c'est le comportement du noyau hors boucle
-locale, pas sur `lo`. Non ferme ici : il faut porter `tcp_twsk_unique` sur la
-pile (horodatage `tw_ts_recent_stamp` de la prise en TIME-WAIT) et retirer la
-valeur de la `SocketTable`, qui n'a pas a la connaitre.
-
 ### [nmap] le port source d'un balayage `-sS` vient de l'allocateur du noyau
 
 Mesure en corrigeant `probe-nmap-leurres-et-source` apres le portage de
