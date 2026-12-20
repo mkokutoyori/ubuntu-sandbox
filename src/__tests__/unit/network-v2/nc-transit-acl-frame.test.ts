@@ -6,10 +6,12 @@
  * replay over evaluateACLByName) before its real ctx.net.tcpConnectOutcome
  * probe. The probe already crosses the router and suffers evaluateForDataPlane:
  * a `deny ip any any` router answers ICMP administratively-prohibited, so
- * tcpConnectOutcome returns 'prohibited'. nc simply did not handle that
- * outcome and fell through to "succeeded", which the replay masked. Handling
- * 'prohibited' (→ "Permission denied", the rendering scan/nmap PacketTrace
- * already uses) lets the replay go: the verdict rides the real frames.
+ * tcpConnectOutcome reports it. nc simply did not handle that outcome and fell
+ * through to "succeeded", which the replay masked. Handling it lets the replay
+ * go: the verdict rides the real frames. Code 13 over IPv4 is EHOSTUNREACH
+ * ("No route to host", icmp_err_convert[] in net/ipv4/icmp.c, Linux 5.15);
+ * this file first pinned "Permission denied", the ICMPv6 answer, and was
+ * corrected.
  *
  * Discrimination: the WITNESS (no ACL) succeeds; the DENY case now fails via
  * the real probe alone (transitTcpAclVerdict removed from nc); the eq22/eq23
@@ -68,7 +70,7 @@ describe('nc through a filtering router', () => {
 
   it('deny ip any any is refused on the wire (ICMP prohibited)', async () => {
     const { pc } = await lab(['access-list 100 deny ip any any']);
-    expect(await ncVerbose(pc, '10.0.2.10', 22)).toMatch(/Permission denied/i);
+    expect(await ncVerbose(pc, '10.0.2.10', 22)).toMatch(/No route to host/);
   });
 
   it('permit tcp any any eq 22 restores it, eq 23 does not', async () => {
@@ -82,6 +84,6 @@ describe('nc through a filtering router', () => {
       'access-list 100 permit tcp any any eq 23',
       'access-list 100 deny ip any any',
     ]);
-    expect(await ncVerbose(wrong, '10.0.2.10', 22)).toMatch(/Permission denied/i);
+    expect(await ncVerbose(wrong, '10.0.2.10', 22)).toMatch(/No route to host/);
   });
 });

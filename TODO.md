@@ -194,6 +194,32 @@ remise en place de `reset` suivent l'amont. Restent :
   laisse en place celles qui la precedent, la ou `xtables-restore` (1.8.7)
   n'engage rien avant `COMMIT`.
 
+### [ios] le texte de `%SEC-6-IPACCESSLOG*` pour une entree `ip` n'est pas source
+
+Mesure en ecrivant le chapitre 18 du livre de securite Linux. Une entree
+`deny ip any any log` qui refuse un segment TCP ecrit
+`%SEC-6-IPACCESSLOGP: list X denied ip 10.0.1.10(32768) -> 10.0.2.10(22), 1 packet`.
+Des fils du forum Cisco disent qu'IOS ecrit alors le protocole du paquet et
+des ports a 0, et la page « ACL logging » de Cisco associe IPACCESSLOGP au
+TCP et a l'UDP, IPACCESSLOGDP a l'ICMP et IPACCESSLOGNP aux autres
+protocoles. Ni la page ni le guide des messages systeme ne sont joignables
+depuis cet environnement (www.cisco.com ne se resout pas) et `official_docs`
+ne les contient pas : le texte n'est pas change tant qu'une capture ou la
+documentation ne le donne pas. Le livre ne montre pas ces lignes.
+
+### [ios] une vty fermee par `access-class` : `nc` se connecte, `ssh` lit « Connection refused »
+
+Mesure en ecrivant le chapitre 18. Depuis une adresse que l'`access-class`
+de `line vty 0 4` refuse, `nc -zv 192.168.20.1 22` repond `succeeded`
+(la poignee de main TCP aboutit, l'admission se joue apres), mais
+`ssh admin@192.168.20.1` repond
+`ssh: connect to host 192.168.20.1 port 22: Connection refused`, ce qui
+suppose un RST a la SYN. Deux vues du meme port se contredisent. Ce que
+fait IOS (RST a la SYN, ou fermeture juste apres l'acceptation, que
+OpenSSH rend par `kex_exchange_identification: Connection closed by
+remote host`) n'est pas source : la documentation Cisco n'est pas
+joignable d'ici. Le livre ne montre pas ce refus.
+
 ### [linux] le terminal par defaut est a la fois une console et un pseudo-terminal
 
 Mesure en portant `under_ssh` de ufw. `who` et `last` montrent une connexion
