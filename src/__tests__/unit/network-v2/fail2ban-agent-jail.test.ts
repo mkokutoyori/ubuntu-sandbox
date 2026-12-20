@@ -44,7 +44,6 @@ function build(jail = { ...DEFAULT_FAIL2BAN_SSHD_JAIL, maxretry: 3, findtimeSeco
         if (args[1] === '-N') chains.add(args[2]);
         return { exitCode: 0 };
       },
-      hasChain: (name) => chains.has(name),
     },
     { appendLog: (line) => { log.push(line); } },
     {

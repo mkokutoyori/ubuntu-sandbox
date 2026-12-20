@@ -96,11 +96,11 @@ Un programme qui attend des connexions venant du réseau « écoute » sur un **
 ```console
 root@srv-tilleuls:~# ss -tlnp
 State     Recv-Q    Send-Q       Local Address:Port        Peer Address:Port    Process
-LISTEN    0         128                0.0.0.0:22               0.0.0.0:*        users:(("sshd",pid=43,fd=3))
-LISTEN    0         4096         127.0.0.53%lo:53               0.0.0.0:*        users:(("systemd-resolve",pid=48,fd=4))
-LISTEN    0         511                0.0.0.0:80               0.0.0.0:*        users:(("nginx",pid=56,fd=3))
-LISTEN    0         32                 0.0.0.0:21               0.0.0.0:*        users:(("vsftpd",pid=57,fd=3))
-LISTEN    0         128                   [::]:22                  [::]:*        users:(("sshd",pid=43,fd=4))
+LISTEN    0         128                0.0.0.0:22               0.0.0.0:*        users:(("sshd",pid=41,fd=3))
+LISTEN    0         4096         127.0.0.53%lo:53               0.0.0.0:*        users:(("systemd-resolve",pid=46,fd=4))
+LISTEN    0         511                0.0.0.0:80               0.0.0.0:*        users:(("nginx",pid=53,fd=3))
+LISTEN    0         32                 0.0.0.0:21               0.0.0.0:*        users:(("vsftpd",pid=54,fd=3))
+LISTEN    0         128                   [::]:22                  [::]:*        users:(("sshd",pid=41,fd=4))
 ```
 
 La colonne qui compte, c'est `Local Address:Port`. On y lit :
@@ -143,9 +143,7 @@ root@srv-tilleuls:~# systemctl list-units --type=service --state=running
 LOAD   = Reflects whether the unit definition was properly loaded.
 ACTIVE = The high-level unit activation state, i.e. generalization of SUB.
 SUB    = The low-level unit activation state, values depend on unit type.
-
-12 loaded units listed. Pass --all to see loaded but inactive units, too.
-To show all installed unit files use 'systemctl list-unit-files'.
+12 loaded units listed.
 ```
 
 On retrouve nos trois services réseau (`nginx`, `ssh` et `vsftpd`), plus quelques services système indispensables : `cron` (qui lance des tâches à heure fixe), `rsyslog` et `systemd-journald` (qui tiennent les journaux), `chrony` (qui garde l'horloge à l'heure), etc. Rien d'anormal, à part notre FTP. Nous apprendrons à distinguer l'utile de l'inutile au chapitre 20.
@@ -223,7 +221,7 @@ Passons sur `PC-PIRATE`. Au chapitre 1, `nmap` nous avait montré les portes ouv
 
 ```console
 root@pc-pirate:~# nmap -sV 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-19 08:14 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-20 13:18 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000024s latency).
 Not shown: 997 closed tcp ports (reset)

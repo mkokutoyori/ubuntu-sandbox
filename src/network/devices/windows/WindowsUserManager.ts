@@ -21,6 +21,13 @@ import type { WindowsAccountChange, WindowsLogonDetails, WindowsLogonFailureCaus
 import { NERR_MESSAGES } from './NerrMessages';
 import { meetsComplexityRequirements } from './security/PasswordComplexity';
 import type { WindowsAccountsPolicy } from './security/WindowsAccountsPolicy';
+import {
+  AUTHENTICATED_USERS_SID, EVERYONE_SID, INTERACTIVE_SID, LOCAL_ACCOUNT_SID, LOCAL_ADMINISTRATOR_ACCOUNT_SID, NETWORK_SID,
+  buildLogonToken, type AccessToken, type TokenAlias, type TokenLogon,
+} from './security/AccessToken';
+import type { UserRightsAssignment } from './security/UserRights';
+
+export { AUTHENTICATED_USERS_SID, EVERYONE_SID, INTERACTIVE_SID };
 
 export const PASSWORD_POLICY_VIOLATION = NERR_MESSAGES.get(2245)!;
 
@@ -89,11 +96,6 @@ export interface WindowsGroup {
   builtIn: boolean;
 }
 
-/** Well-known Windows SID prefixes and constants */
-export const EVERYONE_SID = 'S-1-1-0';
-export const INTERACTIVE_SID = 'S-1-5-4';
-export const AUTHENTICATED_USERS_SID = 'S-1-5-11';
-
 export const WELL_KNOWN_GROUP_SIDS: Readonly<Record<string, string>> = {
   'Administrators': 'S-1-5-32-544',
   'Users': 'S-1-5-32-545',
@@ -113,41 +115,18 @@ const WELL_KNOWN_PRINCIPAL_NAMES: Readonly<Record<string, string>> = {
   'interactive': 'NT AUTHORITY\\INTERACTIVE',
 };
 
-/** Standard user privileges by group membership */
-const ADMIN_PRIVILEGES: Array<[string, string, string]> = [
-  ['SeIncreaseQuotaPrivilege', 'Adjust memory quotas for a process', 'Disabled'],
-  ['SeSecurityPrivilege', 'Manage auditing and security log', 'Disabled'],
-  ['SeTakeOwnershipPrivilege', 'Take ownership of files or other objects', 'Disabled'],
-  ['SeLoadDriverPrivilege', 'Load and unload device drivers', 'Disabled'],
-  ['SeSystemProfilePrivilege', 'Profile system performance', 'Disabled'],
-  ['SeSystemtimePrivilege', 'Change the system time', 'Disabled'],
-  ['SeProfileSingleProcessPrivilege', 'Profile single process', 'Disabled'],
-  ['SeIncreaseBasePriorityPrivilege', 'Increase scheduling priority', 'Disabled'],
-  ['SeCreatePagefilePrivilege', 'Create a pagefile', 'Disabled'],
-  ['SeBackupPrivilege', 'Back up files and directories', 'Disabled'],
-  ['SeRestorePrivilege', 'Restore files and directories', 'Disabled'],
-  ['SeShutdownPrivilege', 'Shut down the system', 'Disabled'],
-  ['SeDebugPrivilege', 'Debug programs', 'Disabled'],
-  ['SeSystemEnvironmentPrivilege', 'Modify firmware environment values', 'Disabled'],
-  ['SeChangeNotifyPrivilege', 'Bypass traverse checking', 'Enabled'],
-  ['SeRemoteShutdownPrivilege', 'Force shutdown from a remote system', 'Disabled'],
-  ['SeUndockPrivilege', 'Remove computer from docking station', 'Disabled'],
-  ['SeManageVolumePrivilege', 'Perform volume maintenance tasks', 'Disabled'],
-  ['SeImpersonatePrivilege', 'Impersonate a client after authentication', 'Enabled'],
-  ['SeCreateGlobalPrivilege', 'Create global objects', 'Enabled'],
-  ['SeIncreaseWorkingSetPrivilege', 'Increase a process working set', 'Disabled'],
-  ['SeTimeZonePrivilege', 'Change the time zone', 'Disabled'],
-  ['SeCreateSymbolicLinkPrivilege', 'Create symbolic links', 'Disabled'],
-  ['SeDelegateSessionUserImpersonatePrivilege', 'Obtain an impersonation token', 'Disabled'],
-];
-
-const STANDARD_PRIVILEGES: Array<[string, string, string]> = [
-  ['SeShutdownPrivilege', 'Shut down the system', 'Disabled'],
-  ['SeChangeNotifyPrivilege', 'Bypass traverse checking', 'Enabled'],
-  ['SeUndockPrivilege', 'Remove computer from docking station', 'Disabled'],
-  ['SeIncreaseWorkingSetPrivilege', 'Increase a process working set', 'Disabled'],
-  ['SeTimeZonePrivilege', 'Change the time zone', 'Disabled'],
-];
+const WELL_KNOWN_PRINCIPAL_SIDS: Readonly<Record<string, string>> = {
+  'everyone': EVERYONE_SID,
+  'authenticated users': AUTHENTICATED_USERS_SID,
+  'network': NETWORK_SID,
+  'interactive': INTERACTIVE_SID,
+  'service': 'S-1-5-6',
+  'local account': LOCAL_ACCOUNT_SID,
+  'local account and member of administrators group': LOCAL_ADMINISTRATOR_ACCOUNT_SID,
+  'system': SYSTEM_SID,
+  'local service': WELL_KNOWN_ACCOUNT_SIDS['local service'],
+  'network service': WELL_KNOWN_ACCOUNT_SIDS['network service'],
+};
 
 const COUNTRY_CODES: ReadonlyMap<number, string> = new Map([
   [1, 'United States'], [7, 'Russia'], [20, 'Egypt'], [27, 'South Africa'], [30, 'Greece'],
@@ -177,6 +156,7 @@ export class WindowsUserManager {
   private deviceId = '';
   /** LSA account policy (net accounts) — null until the device attaches it. */
   private policy: WindowsAccountsPolicy | null = null;
+  private userRights: UserRightsAssignment | null = null;
   private machine: WindowsUserMachine | null = null;
 
   constructor() {
@@ -330,6 +310,17 @@ export class WindowsUserManager {
     this.groups.set(g.name.toLowerCase(), g);
   }
 
+  get nextRelativeId(): number {
+    return this.nextRid;
+  }
+
+  private reserveRelativeIdsThrough(sid: string): void {
+    const prefix = `${MACHINE_SID_PREFIX}-`;
+    if (!sid.startsWith(prefix)) return;
+    const rid = Number(sid.slice(prefix.length));
+    if (Number.isInteger(rid) && rid >= this.nextRid) this.nextRid = rid + 1;
+  }
+
   /**
    * Put back accounts and groups exactly as they were — used when a saved
    * topology is reopened.
@@ -350,6 +341,7 @@ export class WindowsUserManager {
     groups: readonly WindowsGroup[],
     removed: { users?: readonly string[]; groups?: readonly string[] } = {},
     passwords: Readonly<Record<string, string>> = {},
+    nextRelativeId?: number,
   ): void {
     for (const name of removed.users ?? []) {
       this.users.delete(name.toLowerCase());
@@ -359,6 +351,8 @@ export class WindowsUserManager {
     for (const name of removed.groups ?? []) this.groups.delete(name.toLowerCase());
     for (const u of users) this.addUser(u);
     for (const g of groups) this.addGroup(g);
+    for (const account of [...users, ...groups]) this.reserveRelativeIdsThrough(account.sid);
+    if (nextRelativeId !== undefined && nextRelativeId > this.nextRid) this.nextRid = nextRelativeId;
   }
 
   // ─── User Queries ────────────────────────────────────────────────
@@ -392,6 +386,20 @@ export class WindowsUserManager {
 
   getUserSID(name: string): string | undefined {
     return this.users.get(name.toLowerCase())?.sid;
+  }
+
+  resolveAccountSid(name: string): string | undefined {
+    const cut = name.indexOf('\\');
+    const authority = cut < 0 ? '' : name.slice(0, cut).toUpperCase();
+    const machine = (this.machine?.hostname() ?? '').toUpperCase();
+    if (cut >= 0 && !['BUILTIN', 'NT AUTHORITY', machine].includes(authority)) return undefined;
+    const lower = (cut < 0 ? name : name.slice(cut + 1)).toLowerCase();
+    return this.users.get(lower)?.sid ?? this.groups.get(lower)?.sid ?? WELL_KNOWN_PRINCIPAL_SIDS[lower];
+  }
+
+  localAccountNameOf(sid: string): string | undefined {
+    const account = [...this.users.values(), ...[...this.groups.values()].filter((group) => !group.builtIn)].find((entry) => entry.sid === sid);
+    return account?.name;
   }
 
   // ─── Group Queries ───────────────────────────────────────────────
@@ -450,9 +458,33 @@ export class WindowsUserManager {
     return sids;
   }
 
-  getPrivileges(username?: string): Array<[string, string, string]> {
-    const name = username ?? this.currentUser;
-    return this.isAdmin(name) ? ADMIN_PRIVILEGES : STANDARD_PRIVILEGES;
+  attachUserRights(rights: UserRightsAssignment): void {
+    this.userRights = rights;
+  }
+
+  getUserRights(): UserRightsAssignment | null {
+    return this.userRights;
+  }
+
+  private tokenAliasesOf(name: string): TokenAlias[] {
+    const machine = (this.machine?.hostname() ?? '').toUpperCase();
+    return this.getGroupsForUser(name).map((group) => ({
+      sid: group.sid,
+      name: group.builtIn || machine === '' ? `${group.builtIn ? 'BUILTIN\\' : ''}${group.name}` : `${machine}\\${group.name}`,
+    }));
+  }
+
+  logonToken(name: string, logon: TokenLogon, filtered: boolean): AccessToken | null {
+    const user = this.users.get(name.toLowerCase());
+    if (user === undefined || this.userRights === null) return null;
+    return buildLogonToken({ userSid: user.sid, aliases: this.tokenAliasesOf(user.name), logon, filtered, rights: this.userRights });
+  }
+
+  private logonRightRefused(name: string, logonType: number): boolean {
+    if (logonType !== 3 && logonType !== 8) return false;
+    const token = this.logonToken(name, 'network', false);
+    if (token === null || this.userRights === null) return false;
+    return !this.userRights.permitsLogon('network', new Set([...token.enabledSids, ...token.denyOnlySids]));
   }
 
   // ─── User Operations ────────────────────────────────────────────
@@ -828,6 +860,13 @@ export class WindowsUserManager {
     name: string, password: string, logonType = 2, publishOnSuccess = true, publishOnFailure = true,
     details?: WindowsLogonDetails,
   ): boolean {
+    return this.checkCredentials(name, password, logonType, publishOnSuccess, publishOnFailure, details) === null;
+  }
+
+  checkCredentials(
+    name: string, password: string, logonType = 2, publishOnSuccess = true, publishOnFailure = true,
+    details?: WindowsLogonDetails,
+  ): WindowsLogonFailureCause | null {
     const user = this.users.get(name.toLowerCase());
     const refusal = user === undefined ? null : this.logonRefusal(name, details?.workstation);
     const blocked: WindowsLogonFailureCause | null =
@@ -840,7 +879,7 @@ export class WindowsUserManager {
           payload: { deviceId: this.deviceId, account: name, success: false, logonType, failure: blocked, details },
         });
       }
-      return false;
+      return blocked;
     }
 
     const ok = this.passwords.get(name.toLowerCase()) === password;
@@ -858,16 +897,18 @@ export class WindowsUserManager {
       }
     }
 
-    if (ok && !publishOnSuccess) return true;
-    if (!ok && !publishOnFailure) return false;
+    const failure: WindowsLogonFailureCause | null = !ok ? (user === undefined ? 'unknown-user' : 'bad-password')
+      : this.logonRightRefused(name, logonType) ? 'logon-type' : null;
+    if (failure === null && !publishOnSuccess) return null;
+    if (failure !== null && !publishOnFailure) return failure;
     this.bus?.publish({
       topic: 'windows.account.logon',
       payload: {
-        deviceId: this.deviceId, account: name, success: ok, logonType, details,
-        ...(ok ? {} : { failure: user === undefined ? 'unknown-user' as const : 'bad-password' as const }),
+        deviceId: this.deviceId, account: name, success: failure === null, logonType, details,
+        ...(failure === null ? {} : { failure }),
       },
     });
-    return ok;
+    return failure;
   }
 
   recordNetworkLogon(
@@ -918,7 +959,7 @@ export class WindowsUserManager {
     if (this.groups.has(name.toLowerCase())) {
       return `The specified group already exists.`;
     }
-    const sid = `S-1-5-32-${1000 + this.nextRid++}`;
+    const sid = `${MACHINE_SID_PREFIX}-${this.nextRid++}`;
     this.addGroup({ name, description, sid, members: [], builtIn: false });
     this.bus?.publish({ topic: 'windows.group.created', payload: { deviceId: this.deviceId, group: name, actor: this.currentUser } });
     return '';

@@ -9,6 +9,7 @@ import { invalidArgumentError } from './WinSwitchGuard';
 import type { WindowsUserManager } from './WindowsUserManager';
 import type { DomainSession } from './domain/DomainTypes';
 import { renderTable, type TableColumn, type TableStyle } from '../shells/cli/TextTable';
+import type { AccessToken } from './security/AccessToken';
 
 const WHOAMI_TABLE: TableStyle = { gap: 1, rule: true, ruleChar: '=' };
 
@@ -21,10 +22,12 @@ const GROUP_COLUMNS: Array<TableColumn<GroupRow>> = [
   { header: 'Attributes', value: (r) => r.attributes },
 ];
 
-const PRIVILEGE_COLUMNS: Array<TableColumn<readonly [string, string, string]>> = [
-  { header: 'Privilege Name', value: (r) => r[0] },
-  { header: 'Description', value: (r) => r[1] },
-  { header: 'State', value: (r) => r[2] },
+interface PrivilegeRow { name: string; description: string; state: string }
+
+const PRIVILEGE_COLUMNS: Array<TableColumn<PrivilegeRow>> = [
+  { header: 'Privilege Name', value: (r) => r.name },
+  { header: 'Description', value: (r) => r.description },
+  { header: 'State', value: (r) => r.state },
 ];
 
 export interface WhoamiContext {
@@ -33,6 +36,7 @@ export interface WhoamiContext {
   /** Active domain logon (PRD-Windows-Server.md §5 P6) — when set (and its `sam` matches the current user), `whoami` reports `netbios\sam` and domain groups instead of the local `hostname\user` + local groups. */
   domainSession?: DomainSession | null;
   logonDomain?: string;
+  token(): AccessToken | null;
 }
 
 function accountName(ctx: WhoamiContext, username: string, domain: DomainSession | null): string {
@@ -59,14 +63,14 @@ export function cmdWhoami(ctx: WhoamiContext, args: string[]): string {
     case '/groups':
       return formatGroupInfo(ctx, username, domain);
     case '/priv':
-      return formatPrivilegeInfo(ctx, username);
+      return formatPrivilegeInfo(ctx);
     case '/all':
       return [
         formatUserInfo(ctx, username, domain),
         '',
         formatGroupInfo(ctx, username, domain),
         '',
-        formatPrivilegeInfo(ctx, username),
+        formatPrivilegeInfo(ctx),
       ].join('\n');
     default:
       return invalidArgumentError('whoami', args[0]);
@@ -101,48 +105,44 @@ function formatGroupInfo(ctx: WhoamiContext, username: string, domain: DomainSes
   lines.push('GROUP INFORMATION');
   lines.push('-----------------');
   lines.push('');
-  const rows: GroupRow[] = [
-    { name: 'Everyone', type: 'Well-known', sid: 'S-1-1-0', attributes: 'Mandatory group, Enabled by default' },
-    { name: 'NT AUTHORITY\\Local account', type: 'Well-known', sid: 'S-1-5-113', attributes: 'Mandatory group, Enabled by default' },
-  ];
-
-  if (domain) {
-    for (const group of domain.groups) {
-      rows.push({
-        name: `${domain.netbiosName}\\${group}`, type: 'Group',
-        sid: domainSid(domain.netbiosName), attributes: 'Mandatory group, Enabled by default',
-      });
-    }
-  } else {
-    for (const group of ctx.userManager.getGroupsForUser(username)) {
-      const owner = group.name.toLowerCase() === 'administrators' ? ', Enabled group, Group owner' : '';
-      rows.push({
-        name: `BUILTIN\\${group.name}`, type: 'Alias', sid: group.sid,
-        attributes: `Mandatory group, Enabled by default${owner}`,
-      });
-    }
-  }
-  rows.push(integrityRow(ctx));
+  const token = domain ? null : ctx.token();
+  const rows: GroupRow[] = token ? [token.label, ...token.groups] : domainGroupRows(ctx, username, domain);
   lines.push(...renderTable(rows, GROUP_COLUMNS, WHOAMI_TABLE));
   return lines.join('\n');
 }
 
-function integrityRow(ctx: WhoamiContext): GroupRow {
+function domainGroupRows(ctx: WhoamiContext, username: string, domain: DomainSession | null): GroupRow[] {
+  const rows: GroupRow[] = [
+    { name: 'Everyone', type: 'Well-known group', sid: 'S-1-1-0', attributes: 'Mandatory group, Enabled by default, Enabled group' },
+  ];
+  if (domain) {
+    for (const group of domain.groups) {
+      rows.push({
+        name: `${domain.netbiosName}\\${group}`, type: 'Group',
+        sid: domainSid(domain.netbiosName), attributes: 'Mandatory group, Enabled by default, Enabled group',
+      });
+    }
+  } else {
+    for (const group of ctx.userManager.getGroupsForUser(username)) {
+      rows.push({ name: `BUILTIN\\${group.name}`, type: 'Alias', sid: group.sid, attributes: 'Mandatory group, Enabled by default, Enabled group' });
+    }
+  }
   const high = ctx.userManager.isCurrentUserAdmin();
-  const name = high ? 'Mandatory Label\\High Mandatory Level' : 'Mandatory Label\\Medium Mandatory Level';
-  const sid = high ? 'S-1-16-12288' : 'S-1-16-8192';
-  const attributes = high ? 'Mandatory group, Enabled by default, Enabled group' : 'Mandatory group, Enabled by default';
-  return { name, type: 'Label', sid, attributes };
+  rows.unshift(high
+    ? { name: 'Mandatory Label\\High Mandatory Level', type: 'Label', sid: 'S-1-16-12288', attributes: '' }
+    : { name: 'Mandatory Label\\Medium Mandatory Level', type: 'Label', sid: 'S-1-16-8192', attributes: '' });
+  return rows;
 }
 
-function formatPrivilegeInfo(ctx: WhoamiContext, username: string): string {
-  const privileges = ctx.userManager.getPrivileges(username);
+function formatPrivilegeInfo(ctx: WhoamiContext): string {
+  const rows: PrivilegeRow[] = (ctx.token()?.privileges ?? []).map((p) => ({
+    name: p.definition.name, description: p.definition.displayName, state: p.enabled ? 'Enabled' : 'Disabled',
+  }));
   const lines: string[] = [];
   lines.push('');
   lines.push('PRIVILEGES INFORMATION');
   lines.push('----------------------');
   lines.push('');
-  lines.push(...renderTable(privileges, PRIVILEGE_COLUMNS, WHOAMI_TABLE));
-
+  lines.push(...renderTable(rows, PRIVILEGE_COLUMNS, WHOAMI_TABLE));
   return lines.join('\n');
 }

@@ -67,7 +67,7 @@ describe('tracert reaches an IPv6 target through a forwarding gateway', () => {
 
   it('a name from the hosts file resolves to its IPv6 address under -6', async () => {
     const { a } = await lab();
-    await a.executeCommand('echo 2001:db8:2::2 farhost >> C:\\Windows\\System32\\drivers\\etc\\hosts');
+    a.addHostsEntry('2001:db8:2::2', 'farhost');
     const out = await a.executeCommand('tracert -d -6 farhost');
     expect(out).toContain('Tracing route to farhost [2001:db8:2::2]');
   });

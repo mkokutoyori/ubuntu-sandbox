@@ -116,7 +116,7 @@ Provoquons un basculement, et regardons ce qu'ARCn a produit :
 
 La vue `V$ARCHIVED_LOG` liste les journaux archivés que la base connaît : leur numéro de séquence, et le nom du fichier. Notre premier journal archivé porte le numéro de séquence du groupe qui était `CURRENT` avant le basculement.
 
-Et souvenez-vous de la colonne `ARCHIVED` de `V$LOG`, que nous avions laissée de côté : elle vaut maintenant `YES` pour le groupe qui vient d'être copié. C'est elle que LGWR consulte avant de réutiliser un groupe : `YES`, la voie est libre ; `NO`, il doit attendre qu'ARCn ait fini sa copie. Le groupe 1, rempli avant le passage en ARCHIVELOG, affiche lui aussi `YES` : Oracle sait qu'il n'a pas à le copier, puisque ses notes datent d'une époque où l'on n'archivait pas.
+Et souvenez-vous de la colonne `ARCHIVED` de `V$LOG`, que nous avions laissée de côté : elle vaut maintenant `YES` pour le groupe qui vient d'être copié. C'est elle que LGWR consulte avant de réutiliser un groupe : `YES`, la voie est libre ; `NO`, il doit attendre qu'ARCn ait fini sa copie. C'est aussi pourquoi les groupes encore `UNUSED` affichaient `YES` dès le début : ils n'ont rien à copier. Le groupe 1, rempli avant le passage en ARCHIVELOG, affiche lui aussi `YES` : Oracle sait qu'il n'a pas à le copier, puisque ses notes datent d'une époque où l'on n'archivait pas.
 
 ::: info
 Sur un vrai serveur, ARCn travaille **en arrière-plan** : juste après un basculement, il n'est pas rare de voir le groupe qui vient d'être rempli encore marqué `ARCHIVED = NO` pendant quelques secondes, le temps que la copie se termine. Notre simulateur, lui, fait la copie instantanément.

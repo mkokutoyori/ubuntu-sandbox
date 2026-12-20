@@ -1,5 +1,6 @@
 import { reusePortHash } from '@/network/core/reusePortHash';
 import { simulationNowMs } from '@/network/core/SystemClock';
+import { udpSocketErrorFor, udpSocketErrorForV6 } from '@/network/core/IcmpErrors';
 
 import type { IEventBus } from '@/events/EventBus';
 import { getDefaultScheduler, type IScheduler } from '@/events/Scheduler';
@@ -15,6 +16,9 @@ import { bogusChecksum, payloadBytes } from '@/network/layers/transport/L4Checks
 import { type StreamPayload, isStreamPayload, sliceStream, appendStream } from './StreamPayload';
 import { fragmentIPv4, IPV4_FLAG_DF } from '@/network/core/Ipv4Fragmentation';
 import { PortNumber, PORT_ANY } from '@/network/core/ports/PortNumber';
+import {
+  SequentialPortSelection, type ConnectDestination, type TcpPortOccupancy, type TcpPortSelection,
+} from '@/network/layers/transport/EphemeralPorts';
 import type { PortBindingPolicy } from '@/network/core/ports/PortBindingPolicy';
 import {
   DiffServField, EcnCodepoint, TtlFloor, type HopLimit, type TimeToLive,
@@ -404,6 +408,7 @@ export interface TcpBindOptions {
   boundDevice?: string;
   serialAccept?: boolean;
   reusePort?: boolean;
+  reuseAddress?: boolean;
 }
 
 export interface TcpListenOptions extends TcpBindOptions {
@@ -440,16 +445,12 @@ export class TcpSocket {
   limitedTransmitBytes = 0;
   mss = TCP_DEFAULT_MSS;
   passive = false;
+  ephemeralBound = false;
   closed = false;
   closeReason: TcpCloseReason | null = null;
   connectRefused = false;
-  /**
-   * A filter said no, out loud: ICMP administratively prohibited (codes
-   * 9, 10 and 13). The kernel reports EACCES rather than ECONNREFUSED,
-   * and `scan_engine_connect.cc` reads that as FILTERED, not closed — the
-   * distinction between "nothing listens here" and "something forbids it".
-   */
   connectProhibited = false;
+  prohibitedOutcome: 'prohibited' | 'unreachable' | 'host-unreachable' = 'prohibited';
   /**
    * The handshake completed at least once. A peer that accepts and then
    * closes straight away — a telnet VTY refusing the line, an SMTP server
@@ -850,9 +851,9 @@ export class TcpStack {
   private readonly sortedKeys: string[] = [];
   private enabled = true;
   private running = false;
-  private nextEphemeralPort = 49152;
   private ephemeralMin = 49152;
   private ephemeralMax = 65535;
+  private portSelection: TcpPortSelection = new SequentialPortSelection(this.getEphemeralRange());
   private startedAtMs = simulationNowMs();
 
   setEphemeralRange(min: number, max: number): void {
@@ -861,7 +862,11 @@ export class TcpStack {
     }
     this.ephemeralMin = min;
     this.ephemeralMax = max;
-    this.nextEphemeralPort = min;
+    this.portSelection.rangeChanged(this.getEphemeralRange());
+  }
+
+  setPortSelection(selection: TcpPortSelection): void {
+    this.portSelection = selection;
   }
 
   getEphemeralRange(): { min: number; max: number } {
@@ -955,7 +960,7 @@ export class TcpStack {
       && !this.bindingPolicy.permits(localPort, { uid: opts.ownerUid })) {
       throw new Error(`TCP listener on ${localIp}:${localPort} needs CAP_NET_BIND_SERVICE (EACCES)`);
     }
-    const boundPort = localPort === PORT_ANY ? this.nextEphemeral(localIp) : localPort;
+    const boundPort = localPort === PORT_ANY ? this.ephemeralForBind(localIp, opts.reuseAddress === true) : localPort;
     if (boundPort < 0) {
       throw new Error(`TCP listener has no free ephemeral port on ${localIp} (EADDRINUSE)`);
     }
@@ -1317,12 +1322,13 @@ export class TcpStack {
       this.dropped(remoteIp, remotePort, 'addr-in-use');
       return null;
     }
-    const localPort = opts.localPort?.value ?? this.nextEphemeral(localIp);
+    const localPort = opts.localPort?.value ?? this.ephemeralForConnect(localIp, remoteIp, remotePort);
     if (localPort === -1) {
       this.dropped(remoteIp, remotePort, 'no-ephemeral');
       return null;
     }
     const socket = new TcpSocket(this, localIp, localPort, remoteIp, remotePort);
+    socket.ephemeralBound = opts.localPort === undefined;
     if (opts.onOpen) socket.onOpen(opts.onOpen);
     if (opts.onData) socket.onData(opts.onData);
     if (opts.onClose) socket.onClose(opts.onClose);
@@ -1396,7 +1402,7 @@ export class TcpStack {
     });
     if (!socket) return { outcome: this.hasEgressTo(remoteIp) ? 'timeout' : 'unreachable', socket: null };
     if (!socket.everEstablished) {
-      const outcome = socket.connectProhibited ? 'prohibited' : socket.connectRefused ? 'refused' : 'timeout';
+      const outcome = socket.connectProhibited ? socket.prohibitedOutcome : socket.connectRefused ? 'refused' : 'timeout';
       socket.close();
       return { outcome, socket: null };
     }
@@ -1453,7 +1459,7 @@ export class TcpStack {
     const target = canonicalIpText(remoteIp);
     const egress = this.resolveEgress(target, shape.iface);
     if (!egress) return emptyProbeDetail('none');
-    const localPort = shape.sourcePort ?? this.nextEphemeral(egress.srcIp);
+    const localPort = shape.sourcePort ?? this.ephemeralForConnect(egress.srcIp, target, remotePort);
     if (localPort < 0) return emptyProbeDetail('none');
 
     // La trace est posee sur l'adresse REELLEMENT emise : une source
@@ -1557,7 +1563,10 @@ export class TcpStack {
         this.reportError(socket, { source: 'icmp', icmpType: 'destination-unreachable', code: icmpCode, from: icmpFrom });
         return;
       }
-      if (prohibited) socket.connectProhibited = true;
+      if (prohibited) {
+        socket.connectProhibited = true;
+        socket.prohibitedOutcome = prohibitedConnectOutcome(ipFamilyOf(socket.remoteIp) === 'ipv6', icmpCode);
+      }
       socket.connectRefused = true;
       this._teardown(socket, 'rst');
       return;
@@ -3514,21 +3523,34 @@ export class TcpStack {
     return undefined;
   }
 
-  private nextEphemeral(localIp?: string): number {
-    const size = this.ephemeralMax - this.ephemeralMin + 1;
+  private ephemeralForConnect(localIp: string, remoteIp: string, remotePort: number): number {
+    return this.portSelection.forConnect(
+      this.getEphemeralRange(), { localIp, remoteIp, remotePort }, this.nowMs(),
+      this.portOccupancy(localIp, { localIp, remoteIp, remotePort }));
+  }
+
+  private ephemeralForBind(localIp: string, reuseAddress: boolean): number {
+    return this.portSelection.forBind(this.getEphemeralRange(), this.portOccupancy(localIp, null), reuseAddress);
+  }
+
+  private portOccupancy(localIp: string, destination: ConnectDestination | null): TcpPortOccupancy {
     const listening = new Set<number>();
-    for (const l of this.listeners.values()) listening.add(l.localPort);
-    let start = this.nextEphemeralPort;
-    if (start < this.ephemeralMin || start > this.ephemeralMax) start = this.ephemeralMin;
-    for (let i = 0; i < size; i++) {
-      const port = this.ephemeralMin + ((start - this.ephemeralMin + i) % size);
-      if (!listening.has(port) && !this.portHeldBySocket(port, localIp)) {
-        this.nextEphemeralPort = port + 1;
-        if (this.nextEphemeralPort > this.ephemeralMax) this.nextEphemeralPort = this.ephemeralMin;
-        return port;
-      }
+    for (const listener of this.listeners.values()) listening.add(listener.localPort);
+    return {
+      heldForBind: (port) => listening.has(port) || this.portHeldBySocket(port, localIp),
+      heldForConnect: (port) => listening.has(port)
+        || (destination !== null && this.connectBucketTaken(port, destination)),
+    };
+  }
+
+  private connectBucketTaken(port: number, destination: ConnectDestination): boolean {
+    this.ensureIndexes();
+    for (const socket of this.socketsByLocalPort.get(port) ?? []) {
+      if (!socket.ephemeralBound) return true;
+      if (socket.localIp === destination.localIp && socket.remoteIp === destination.remoteIp
+        && socket.remotePort === destination.remotePort) return true;
     }
-    return -1;
+    return false;
   }
 
   hasFreeEphemeralPort(localIp?: string): boolean {
@@ -3683,4 +3705,10 @@ function sourceAddressOf(socket: TcpSocket, routed: string): string {
   const pinned = socket.localIp;
   if (pinned === '' || pinned === '0.0.0.0' || pinned === '::') return routed;
   return pinned;
+}
+
+function prohibitedConnectOutcome(v6: boolean, code: number): 'prohibited' | 'unreachable' | 'host-unreachable' {
+  const error = v6 ? udpSocketErrorForV6('destination-unreachable', code) : udpSocketErrorFor('destination-unreachable', code);
+  if (error?.errno === 'EACCES') return 'prohibited';
+  return error?.errno === 'ENETUNREACH' ? 'unreachable' : 'host-unreachable';
 }

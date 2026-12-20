@@ -28,10 +28,10 @@ import { SftpWireSession } from '@/network/protocols/ssh/sftp/SftpWireSession';
 import { attachSftpServer } from '@/network/protocols/ssh/sftp/server/LocalSftpServer';
 import { sftpProgramOf } from '@/network/protocols/ssh/server/SftpServicePlan';
 import { SshUserContext } from '@/network/protocols/ssh/SshUserContext';
-import { guardedFileSystem, principalOf } from './windows/WindowsFsAccess';
+import { accessDenied, guardedFileSystem, principalOf, type FsRight } from './windows/WindowsFsAccess';
 import { posixClientFlags, seedWindowsOpenSshFiles } from './windows/WindowsOpenSshFiles';
 import { keygenAgentOf } from '@/network/protocols/ssh/keygen/KeygenAgentPort';
-import { missingIdentityWarnings, resolveClientInvocation, typedIdentityFiles, splitSshCommandLine, windowsClientLayout } from '@/network/protocols/ssh/client/SshClientInvocation';
+import { missingIdentityWarnings, resolveClientInvocation, splitSshCommandLine, windowsClientLayout } from '@/network/protocols/ssh/client/SshClientInvocation';
 import { sshClientAlgorithms, sshClientAuthentication } from '@/network/protocols/ssh/SshConnectOptions';
 import { ZonedDate } from '@/network/core/time/ZonedDate';
 import { parseDialAddress } from '@/network/tcp/dial';
@@ -122,6 +122,9 @@ import { splitCmdArgs, separateCommandWord } from './windows/cmdline';
 import { BatchInterpreter } from '@/cmd/interpreter/BatchInterpreter';
 import { createWindowsBatchHost } from './windows/WindowsBatchHost';
 import { WindowsAccountsPolicy } from './windows/security/WindowsAccountsPolicy';
+import { UserRightsAssignment } from './windows/security/UserRights';
+import { buildLogonToken, type AccessToken, type TokenLogon } from './windows/security/AccessToken';
+import { UAC_POLICY_KEY, tokenIsFiltered, uacSettingsFrom } from './windows/security/UacPolicy';
 import { DoskeyTable } from './windows/cli/DoskeyTable';
 import { runPowerShellShim, createShimState, type PsShimState } from './windows/PowerShellCmdShim';
 import { PSInterpreter, PSRuntimeError, createClientCmdletOverlay } from '@/powershell/interpreter/PSInterpreter';
@@ -156,9 +159,9 @@ import { moduleOfCommand, positionalParameterNames, pipelineParameterName, pipel
 import type { PipelineAuditPort } from './windows/PipelineAuditPort';
 import type { TranscriptPort } from './windows/TranscriptPort';
 import { WindowsShellSession } from './windows/shell/WindowsShellSession';
-import { WindowsUserManager } from './windows/WindowsUserManager';
+import { WindowsUserManager, WELL_KNOWN_GROUP_SIDS } from './windows/WindowsUserManager';
 import { WindowsSecurityAudit } from './windows/WindowsSecurityAudit';
-import { createAuditIdentity, type AuditDomainView } from './windows/eventlog/AuditIdentity';
+import { createAuditIdentity, WELL_KNOWN_ACCOUNT_SIDS, type AuditDomainView } from './windows/eventlog/AuditIdentity';
 import type { WindowsLogonDetails } from './windows/events';
 import { WindowsSecurityAuditProjection, type FirewallStartState } from './windows/WindowsSecurityAuditProjection';
 import { WindowsEventLogProjection } from './windows/WindowsEventLogProjection';
@@ -199,7 +202,7 @@ import { cmdTaskkill } from './windows/WinTaskkill';
 import { cmdSc } from './windows/WinSc';
 import { cmdNetStart, cmdNetStop } from './windows/WinNetStart';
 import {
-  cmdNetUse, establishMapping, nextFreeDrive, plainNetworkError, releaseMapping, restorePersistentMappings, type NetUseEntry,
+  cmdNetUse, establishMapping, nextFreeDrive, observedMappingStatus, plainNetworkError, releaseMapping, restorePersistentMappings, type NetUseEntry,
 } from './windows/WinNetUse';
 import { NetworkDrive } from './windows/NetworkDrive';
 import { RemoteVolumeError } from './windows/RemoteVolume';
@@ -212,7 +215,7 @@ import { cmdNetShare } from './windows/WinNetShare';
 import { SmbShareTable } from './windows/server/smb/SmbShareTable';
 import { SmbSessionTable } from './windows/server/smb/SmbSessionTable';
 import { SmbServerHandler } from './windows/server/smb/SmbServer';
-import { dialSmbShare, type SmbDialResult } from './windows/server/smb/SmbClient';
+import { dialSmbShare, type SmbDialResult, type SmbMappingRequirements } from './windows/server/smb/SmbClient';
 import { WinRmServerHandler } from './windows/server/winrm/WinRmServer';
 import { parseSubscriptionXml, type WecSubscription } from './windows/server/wec/WecSubscription';
 import { LdapServerHandler } from './windows/server/ad/ldap/LdapServer';
@@ -528,6 +531,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
   /** LSA account policy mirrored by `net accounts`. */
   readonly accountsPolicy: WindowsAccountsPolicy = new WindowsAccountsPolicy();
+  readonly userRights: UserRightsAssignment = new UserRightsAssignment(
+    this.getDeviceType() === 'windows-server' ? 'server' : 'client', WELL_KNOWN_ACCOUNT_SIDS.guest,
+  );
   /** cmd.exe doskey macro table. */
   readonly doskey: DoskeyTable = new DoskeyTable();
   /** Per-device PowerShell shim state (functions, aliases, vars). */
@@ -688,6 +694,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.eventLog.newEventLog('OpenSSH/Operational', 'OpenSSH');
     this.userMgr = new WindowsUserManager();
     this.userMgr.attachPolicy(this.accountsPolicy);
+    this.userMgr.attachUserRights(this.userRights);
     this.userMgr.attachMachine({
       nowMs: () => this.simulatedDate().getTime(),
       hostname: () => this.hostname,
@@ -826,7 +833,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   private runSecedit(args: string[], fs: WindowsFileSystem, cwd: string): string {
     return cmdSecedit({
-      isAdmin: this.userMgr.isCurrentUserAdmin(), policy: this.accountsPolicy, users: this.userMgr,
+      isAdmin: this.userMgr.isCurrentUserAdmin(), policy: this.accountsPolicy, users: this.userMgr, rights: this.userRights,
       io: {
         resolvePath: (path) => fs.normalizePath(path, cwd),
         readFile: (path) => { const read = fs.readFile(path); return read.ok ? (read.content ?? '') : null; },
@@ -1967,6 +1974,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       hostname: this.hostname,
       domainAuth: (u, p) => this.tryDomainAuth(u, p),
       dfsNamespaces: () => this.getDfsNamespaceRole(),
+      networkTokenFiltered: (u) => this.uacFiltersToken(u, 'network'),
     });
   }
 
@@ -1976,8 +1984,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    * cables and a stopped `LanmanServer` on the far end all behave exactly
    * as they do for any other TCP client on this device.
    */
-  dialSmbShare(targetIp: string, shareName: string, username: string, password: string): SmbDialResult {
-    return dialSmbShare({ tcpStack: this.getTcpStack(), targetIp, shareName, username, password, workstation: this.hostname });
+  dialSmbShare(targetIp: string, shareName: string, username: string, password: string, requirements: SmbMappingRequirements = {}): SmbDialResult {
+    return dialSmbShare({ tcpStack: this.getTcpStack(), targetIp, shareName, username, password, workstation: this.hostname, ...requirements });
   }
 
   /** Build a WinRmServerHandler ready to be hooked onto a TcpConnection (one per accept). */
@@ -2681,10 +2689,35 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    */
   private resolveElevationForCurrentUser(): 'full' | 'default' | 'limited' | undefined {
     if (this.pendingElevation) return this.pendingElevation;
+    return this.uacFiltersToken(this.userMgr.currentUser, 'interactive') ? 'limited' : undefined;
+  }
+
+  uacFiltersToken(account: string, logon: TokenLogon): boolean {
+    const user = this.userMgr.getUser(account);
+    if (user === undefined) return false;
+    return tokenIsFiltered(
+      uacSettingsFrom(this.registry.getItemPropertyValues(UAC_POLICY_KEY)),
+      { administratorsMember: this.userMgr.isAdmin(user.name), builtinAdministrator: user.sid === WELL_KNOWN_ACCOUNT_SIDS.administrator },
+      logon, logon === 'interactive' && this.pendingElevation === 'full',
+    );
+  }
+
+  currentAccessToken(): AccessToken | null {
     const current = this.userMgr.currentUser;
-    const leaf = current.slice(current.indexOf('\\') + 1).toLowerCase();
-    if (leaf === 'administrator' || leaf === 'system') return undefined;
-    return this.userMgr.isCurrentUserAdmin() ? 'limited' : undefined;
+    const local = this.userMgr.logonToken(current, 'interactive', this.uacFiltersToken(current, 'interactive'));
+    if (local !== null) return local;
+    const session = this.domainSession;
+    if (!session || session.sam.toLowerCase() !== current.slice(current.indexOf('\\') + 1).toLowerCase()) return null;
+    const domainAdmin = session.groups.some((group) => group.toLowerCase() === 'domain admins');
+    const enableLua = uacSettingsFrom(this.registry.getItemPropertyValues(UAC_POLICY_KEY)).enableLua;
+    return buildLogonToken({
+      userSid: 'S-1-5-21-0-0-0-0', localAccount: false, logon: 'interactive', rights: this.userRights,
+      filtered: domainAdmin && enableLua && this.pendingElevation !== 'full',
+      aliases: [
+        { sid: WELL_KNOWN_GROUP_SIDS['Users'], name: 'BUILTIN\\Users' },
+        ...(domainAdmin ? [{ sid: WELL_KNOWN_GROUP_SIDS['Administrators'], name: 'BUILTIN\\Administrators' }] : []),
+      ],
+    });
   }
 
   /**
@@ -2897,12 +2930,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    * both land here, so the two interfaces show one table rather than each
    * keeping its own idea of which drives exist.
    */
-  mapNetworkDrive(local: string, remote: string, credential?: { username: string; password: string }):
+  mapNetworkDrive(local: string, remote: string, credential?: { username: string; password: string }, requirements?: SmbMappingRequirements):
     { ok: boolean; error?: string } {
     const identity = this.networkIdentity(credential?.username);
-    return establishMapping(this.buildNetContext(), this.netUseTable, {
+    const mapped = establishMapping(this.buildNetContext(), this.netUseTable, {
       local: local ? local.toUpperCase() : '', remote, username: identity.account, password: credential?.password ?? identity.secret,
+      ...(requirements === undefined ? {} : { requirements }),
     });
+    return mapped.ok ? mapped : { ok: false, error: plainNetworkError(mapped.error) };
   }
 
   private identityOnServer(server: string): { account: string; secret: string } {
@@ -2927,7 +2962,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return releaseMapping(this.buildNetContext(), this.netUseTable, target);
   }
 
-  listSmbConnections(): Array<{ server: string; share: string; userName: string; credential: string; dialect: string; encrypted: boolean; numOpens: number }> {
+  listSmbConnections(): Array<{ server: string; share: string; userName: string; credential: string; dialect: string; encrypted: boolean; signed: boolean; numOpens: number }> {
     const userName = this.domainSession ? `${this.domainSession.netbiosName}\\${this.domainSession.sam}` : `${this.hostname.toUpperCase()}\\${this.userMgr.currentUser}`;
     return [...this.netUseTable.values(), ...this.implicitShares.values()]
       .filter(entry => entry.connection !== undefined && entry.connection.isConnected())
@@ -2936,7 +2971,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         const connection = entry.connection!;
         return {
           server, share, userName, credential: entry.user,
-          dialect: windowsDialectRevision(connection.dialect), encrypted: connection.encrypted, numOpens: 1,
+          dialect: windowsDialectRevision(connection.dialect), encrypted: connection.encrypted, signed: connection.signed, numOpens: 1,
         };
       });
   }
@@ -2944,7 +2979,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   /** Every mapped network drive this machine holds — the one table both interfaces read. */
   listNetworkDrives(): Array<{ local: string; remote: string; status: string; user: string }> {
     return Array.from(this.netUseTable.values())
-      .map(e => ({ local: e.local, remote: e.remote, status: e.status, user: e.user }));
+      .map(e => ({ local: e.local, remote: e.remote, status: observedMappingStatus(e), user: e.user }));
   }
 
   private networkDriveFor(entry: NetUseEntry): NetworkDrive {
@@ -2984,7 +3019,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const identity = mapped.secret !== undefined && mapped.user !== ''
       ? { account: mapped.user, secret: mapped.secret }
       : this.networkIdentity(mapped.user || undefined);
-    const dial = this.dialSmbShare(targetIp.toString(), parsed[2], identity.account, identity.secret);
+    const dial = this.dialSmbShare(targetIp.toString(), parsed[2], identity.account, identity.secret, mapped.requirements);
     if (!dial.ok || !dial.connection) return plainNetworkError(dial.error);
     mapped.connection = dial.connection;
     mapped.status = 'OK';
@@ -3389,7 +3424,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     | {
       readonly kind: 'connected'; readonly session: SshSession; readonly dialogue: string; readonly typedHost: string;
       readonly address: string; readonly user: string; readonly port: number;
-      readonly scripted: ScriptedTerminalIO; readonly password: string | undefined; readonly asks: boolean;
+      readonly scripted: ScriptedTerminalIO;
       readonly release: () => void; readonly skippedLines: number; readonly forwardAgent: boolean;
     }
   > {
@@ -3448,8 +3483,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       }
       connector = dial;
     }
-    const password = asks || live !== undefined ? undefined : typedLines[0] || undefined;
-    const scripted = new ScriptedTerminalIO(asks ? typedLines : typedLines.slice(1));
+    const scripted = new ScriptedTerminalIO(typedLines);
+    const typesAnswers = live === undefined && !asks && (typedLines[0] ?? '') !== '';
+    const fileNames = settings.fileNames;
     const outcome = await openWireSshConnection({
       device: this,
       localUser,
@@ -3458,8 +3494,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       address: dialHost,
       port: port,
       io: live ?? scripted,
-      password,
-      credentialless: live === undefined && !asks && password === undefined,
+      ...(typesAnswers ? { password: () => scripted.takeAnswer() } : {}),
+      fileNames,
+      credentialless: live === undefined && !asks && !typesAnswers,
       strict,
       knownHosts: { user: settings.userKnownHostsFiles, global: settings.globalKnownHostsFiles },
       hashKnownHosts: settings.hashKnownHosts,
@@ -3473,11 +3510,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       algorithms: sshClientAlgorithms(settings.optionValues),
       ...(connector === undefined ? {} : { connector }),
     });
-    const typedIdentities = typedIdentityFiles(commandLine.flags);
     const local = sshLocalFsFor(this);
     const identityNotices = missingIdentityWarnings(
       settings.identityFiles, (file) => local.resolveInode(local.normalizePath(file, this.cwd)) !== null,
-      (file, index) => typedIdentities[index] ?? file);
+      (file) => fileNames.get(file) ?? file);
     const dialogue = [...identityNotices, ...scripted.transcript]
       .filter((line) => asks || parsed.command === null || !line.startsWith('Warning: Permanently added'))
       .map((line) => `${line}\n`).join('');
@@ -3492,7 +3528,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     hopSessions.push(outcome.session);
     return {
       kind: 'connected', session: outcome.session, release, dialogue, typedHost, address: dialHost, user, port,
-      scripted, password, asks, skippedLines: hopCount, forwardAgent: settings.forwardAgent,
+      scripted, skippedLines: hopCount, forwardAgent: settings.forwardAgent,
     };
   }
 
@@ -3504,7 +3540,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     if (parsed === null) { this.commandExitStatus = 255; return OPENSSH_WINDOWS_8_6.sshUsage; }
     const opened = await this.openOutgoingSsh(args, parsed);
     if (opened.kind === 'refused') { this.commandExitStatus = 255; return opened.output; }
-    const { session, release, dialogue, typedHost, scripted, password, asks, skippedLines, forwardAgent } = opened;
+    const { session, release, dialogue, typedHost, scripted, skippedLines, forwardAgent } = opened;
     const forwardedAgent = forwardAgent ? this.sshAgentIfRunning() : undefined;
     if (forwardedAgent !== undefined) session.forwardAgent(forwardedAgent);
     const stdin = this._scenarioStdin ?? '';
@@ -3521,7 +3557,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       const channel = session.openShellChannel({ forwardAgent: forwardedAgent !== undefined });
       if (!isOk(channel)) return '';
       const settled = await relayScriptedShell(
-        channel.value, stdin, skippedLines + (asks ? scripted.consumed : password === undefined ? 0 : 1 + scripted.consumed), !parsed.quiet);
+        channel.value, stdin, skippedLines + scripted.consumed, !parsed.quiet);
       channel.value.close();
       return [dialogue.replace(/\n$/, ''), settled.output, ...(parsed.quiet ? [] : [`Connection to ${typedHost} closed.`])]
         .filter((part) => part.length > 0).join('\n');
@@ -4290,6 +4326,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   private _scenarioStdin: string | undefined;
 
+  setTypedInput(text: string | undefined): void {
+    this._scenarioStdin = text;
+  }
+
   private async readCommandInput(prompt: string, preceding?: string): Promise<string | null> {
     const reader = this._activeShellSession?.inputReader;
     if (reader) return reader(prompt, preceding);
@@ -4368,7 +4408,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   private batchInterpreter(): BatchInterpreter {
     if (this.batch === null) {
       this.batch = new BatchInterpreter(createWindowsBatchHost({
-        fileSystem: () => guardedFileSystem(this.fs, principalOf(this.userMgr, this.userMgr.currentUser)),
+        fileSystem: () => this.currentFileSystem(),
         currentDirectory: () => this.cwd,
         enterDirectory: target => enterDirectory(this.buildFileContext(), target),
         directoryStack: () => this.directoryStack(),
@@ -4556,7 +4596,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       case 'ver':     return WindowsPC.VER_STRING;
       case 'hostname': return this.hostname;
       case 'systeminfo': return this.cmdSysteminfoChecked(args);
-      case 'whoami':  return cmdWhoami({ hostname: this.hostname, logonDomain: this.getEnvVars().get('USERDOMAIN'), userManager: this.userMgr, domainSession: this.domainSession }, args);
+      case 'whoami':  return cmdWhoami({ hostname: this.hostname, logonDomain: this.getEnvVars().get('USERDOMAIN'), userManager: this.userMgr, domainSession: this.domainSession, token: () => this.currentAccessToken() }, args);
       case 'icacls':  return cmdIcacls({ fs: this.fs, cwd: this.cwd, userManager: this.userMgr }, args);
       case 'runas':   return this.cmdRunas(args);
       case 'vol':     return this.cmdVol(args);
@@ -4898,7 +4938,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   private buildFileContext(): WinFileCommandContext {
     return {
-      fs: guardedFileSystem(this.fs, principalOf(this.userMgr, this.userMgr.currentUser)),
+      fs: this.currentFileSystem(),
       cwd: this.cwd,
       hostname: this.hostname,
       env: this.getEnvVars(),
@@ -5238,8 +5278,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       smbShares: this.smbShares,
       netUseTable: this.netUseTable,
       smbSessions: this.smbSessions,
-      dialSmbShare: (targetIp: string, shareName: string, username: string, password: string) =>
-        this.dialSmbShare(targetIp, shareName, username, password),
+      dialSmbShare: (targetIp: string, shareName: string, username: string, password: string, requirements?: SmbMappingRequirements) =>
+        this.dialSmbShare(targetIp, shareName, username, password, requirements),
       registry: this.registry,
       localDrives: () => this.fs.listDrives(),
       requestDfsReferral: (targetIp: string, path: string, username: string, password: string) =>
@@ -5731,6 +5771,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   // ─── PSDeviceContext implementation ───────────────────────────
 
   getFileSystem(): WindowsFileSystem { return this.fs; }
+
+  currentFileSystem(): WindowsFileSystem {
+    return guardedFileSystem(this.fs, principalOf(this.userMgr, this.userMgr.currentUser));
+  }
+
+  currentAccessDenied(path: string, right: FsRight): boolean {
+    return accessDenied(this.fs, path, principalOf(this.userMgr, this.userMgr.currentUser), right);
+  }
   getPortsMap(): Map<string, Port> { return this.ports; }
   getCwd(): string { return this.cwd; }
 

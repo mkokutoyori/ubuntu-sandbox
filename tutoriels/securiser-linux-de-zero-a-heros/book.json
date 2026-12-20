@@ -20,6 +20,15 @@
     "rendu/10-comment-fonctionne-ssh.md",
     "rendu/11-les-cles-ssh.md",
     "rendu/12-durcir-ssh.md",
-    "rendu/13-fail2ban.md"
+    "rendu/13-fail2ban.md",
+    "rendu/14-tp-une-porte-blindee.md",
+    "rendu/15-comprendre-le-filtrage.md",
+    "rendu/16-iptables-pas-a-pas.md",
+    "rendu/17-ufw.md",
+    "rendu/18-le-routeur-en-premiere-ligne.md",
+    "rendu/19-tp-verrouiller-la-clinique.md",
+    "rendu/20-les-services.md",
+    "rendu/21-les-mises-a-jour.md",
+    "rendu/22-les-reglages-du-noyau.md"
   ]
 }

@@ -7,7 +7,7 @@ export interface Chunk {
   readonly ambiguous: boolean;
 }
 
-function terminated(text: string): string {
+export function withTrailingNewline(text: string): string {
   return text.length === 0 || text.endsWith('\n') ? text : `${text}\n`;
 }
 
@@ -30,12 +30,12 @@ export class OutputLog {
   }
 
   stream(fd: 1 | 2): string {
-    return this.chunks.filter((chunk) => chunk.fd === fd).map((chunk) => (chunk.newline === 'never' ? chunk.text : terminated(chunk.text))).join('');
+    return this.chunks.filter((chunk) => chunk.fd === fd).map((chunk) => (chunk.newline === 'never' ? chunk.text : withTrailingNewline(chunk.text))).join('');
   }
 
   terminal(excluded: ReadonlySet<1 | 2> = new Set()): string {
     return this.chunks
       .filter((chunk) => !excluded.has(chunk.fd))
-      .map((chunk) => (chunk.newline === 'never' ? chunk.text : terminated(chunk.text))).join('');
+      .map((chunk) => (chunk.newline === 'never' ? chunk.text : withTrailingNewline(chunk.text))).join('');
   }
 }

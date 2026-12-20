@@ -1,7 +1,7 @@
 import type { Errno } from '@/network/core/Errno';
 import { IPAddress, IPv6Address } from '@/network/core/types';
 import { PORT_ANY } from '@/network/core/ports/PortNumber';
-import type { TcpStack, TcpSocket } from '@/network/tcp/TcpStack';
+import type { TcpStack, TcpSocket, IpFamily } from '@/network/tcp/TcpStack';
 import { RRType } from '@/network/dns/wire/RRType';
 import { formatBsdSyslog, type SyslogPacket } from '@/network/syslog/types';
 import type { DnsMessage } from '@/network/dns/wire/DnsMessage';
@@ -25,20 +25,21 @@ import { parseCurlUrl, performCurlRequest } from '@/network/http/curl/CurlTransf
 export const JOURNAL_SYSLOG_SOCKET = '/run/systemd/journal/syslog';
 const KERNEL_LOG_PATH = '/proc/kmsg';
 const WILDCARDS = { IPv4: '0.0.0.0', IPv6: '::' } as const;
+const KERNEL_FAMILY: Readonly<Record<'IPv4' | 'IPv6', IpFamily>> = { IPv4: 'ipv4', IPv6: 'ipv6' };
 
 export interface RsyslogUdpEndpoint {
   udpBind(
     port: number,
     listener: (delivery: { udp: { sourcePort: number; payload: unknown }; sourceIP: { toString(): string } }) => void,
     processName?: string,
-    owner?: { pid?: number; uid?: number; service?: string; families?: readonly ('IPv4' | 'IPv6')[] },
+    owner?: { pid?: number; uid?: number; service?: string; families?: readonly IpFamily[] },
   ): number | false;
   udpBindAddress(
     address: string, port: number,
     listener: (delivery: { udp: { sourcePort: number; payload: unknown }; sourceIP: { toString(): string } }) => void,
     processName?: string, boundDevice?: string,
   ): void;
-  udpClose(port: number, family?: 'IPv4' | 'IPv6'): void;
+  udpClose(port: number, family?: IpFamily): void;
   udpCloseAddress(address: string, port: number): void;
   sendUdpDatagram(destination: IPAddress, port: number, sourcePort: number, payload: unknown, payloadBytes?: number, options?: { sourceIp?: IPAddress }): boolean;
   sendUdpDatagram6(destination: IPv6Address, port: number, sourcePort: number, payload: unknown, payloadBytes?: number, options?: { sourceIp?: IPv6Address }): boolean;
@@ -122,23 +123,29 @@ class SocketConnection implements StreamConnection {
   private close_: (() => void) | null = null;
   private readonly buffered: Uint8Array[] = [];
   private finished = false;
-  closedByPeer = false;
+  private endRead = false;
 
-  constructor(private readonly socket: TcpSocket, private readonly woken: () => void) {
-    socket.onData((chunk) => {
-      this.woken();
-      const bytes = bytesOfLatin1(String(chunk));
-      if (this.data === null) this.buffered.push(bytes);
-      else this.data(bytes);
-    });
-    socket.onEnd(() => {
-      this.closedByPeer = true;
-      this.notifyClose();
-    });
+  constructor(private readonly socket: TcpSocket, private readonly woken: () => void, readsStream: boolean) {
+    if (readsStream) {
+      socket.onData((chunk) => {
+        this.woken();
+        const bytes = bytesOfLatin1(String(chunk));
+        if (this.data === null) this.buffered.push(bytes);
+        else this.data(bytes);
+      });
+      socket.onEnd(() => {
+        this.endRead = true;
+        this.notifyClose();
+      });
+    }
     socket.onClose(() => {
       this.finished = true;
       this.notifyClose();
     });
+  }
+
+  get closedByPeer(): boolean {
+    return this.endRead || this.socket.peerFinished;
   }
 
   get remoteIp(): string {
@@ -574,7 +581,7 @@ export class LinuxRsyslogHost implements RsyslogHost {
   }
 
   dispose(): void {
-    for (const [family, port] of this.sourcePorts) this.platform.udp.udpClose(port, family);
+    for (const [family, port] of this.sourcePorts) this.platform.udp.udpClose(port, KERNEL_FAMILY[family]);
     this.sourcePorts.clear();
     for (const close of [...this.tcpListeners]) close();
     this.tcpListeners.clear();
@@ -593,7 +600,7 @@ export class LinuxRsyslogHost implements RsyslogHost {
     const known = this.sourcePorts.get(family);
     if (known !== undefined) return known;
     const bound = this.platform.udp.udpBind(PORT_ANY, () => undefined, 'rsyslogd', {
-      pid: this.platform.daemonPid(), uid: 0, families: [family],
+      pid: this.platform.daemonPid(), uid: 0, families: [KERNEL_FAMILY[family]],
     });
     if (bound === false) return null;
     this.sourcePorts.set(family, bound);
@@ -630,17 +637,18 @@ export class LinuxRsyslogHost implements RsyslogHost {
       if (bound === undefined) return { errno: 'ENODEV' };
       localIp = bound;
     }
-    const socket = stack.connect(destination.toString(), port, localIp === undefined ? {} : { localIp });
+    const socket = stack.connect(destination.toString(), port, { allowHalfOpen: true, ...(localIp === undefined ? {} : { localIp }) });
     if (socket === null) return { errno: stack.hasEgressTo(destination.toString()) ? 'ETIMEDOUT' : 'ENETUNREACH' };
     if (socket.state !== 'established') {
       const refused = socket.connectRefused === true;
       if (!socket.closed) socket.close();
       return { errno: refused ? 'ECONNREFUSED' : 'ETIMEDOUT' };
     }
+    stack.setSocketOwner(socket, this.platform.daemonPid(), 'rsyslogd');
     if (options?.userTimeoutMs !== undefined && options.userTimeoutMs > 0) socket.setUserTimeout(options.userTimeoutMs);
     if (options?.keepAlive !== undefined) enableKeepAlive(socket, options.keepAlive);
     if (options?.tls !== undefined) return openTlsClient(socket, options.tls, this.platform.vfsReader, { nowMs: () => this.clock.wallMs() });
-    return new SocketConnection(socket, () => this.platform.usage.wake());
+    return new SocketConnection(socket, () => this.platform.usage.wake(), false);
   }
 
   private familiesFor(address: string | null, options: ListenOptions): ('IPv4' | 'IPv6')[] {
@@ -686,12 +694,12 @@ export class LinuxRsyslogHost implements RsyslogHost {
             listeners.push({ family, address: each, port, close: () => udp.udpCloseAddress(each, port) });
           }
         } else {
-          const result = udp.udpBind(port, receive, 'rsyslogd', { pid, uid: 0, families: [family] });
+          const result = udp.udpBind(port, receive, 'rsyslogd', { pid, uid: 0, families: [KERNEL_FAMILY[family]] });
           if (result === false) {
             failures.push({ family, errno: 'EADDRINUSE' });
             continue;
           }
-          listeners.push({ family, address: WILDCARDS[family], port, close: () => udp.udpClose(port, family) });
+          listeners.push({ family, address: WILDCARDS[family], port, close: () => udp.udpClose(port, KERNEL_FAMILY[family]) });
         }
       } catch (error) {
         failures.push({ family, errno: this.errnoOf(error) });
@@ -728,7 +736,7 @@ export class LinuxRsyslogHost implements RsyslogHost {
           onAccept: (socket) => {
             if (options.keepAlive !== undefined) enableKeepAlive(socket, options.keepAlive);
             this.platform.usage.wake();
-            if (options.tls === undefined) onAccept(new SocketConnection(socket, () => this.platform.usage.wake()));
+            if (options.tls === undefined) onAccept(new SocketConnection(socket, () => this.platform.usage.wake(), true));
             else acceptTlsServer(socket, options.tls, this.platform.vfsReader, { nowMs: () => this.clock.wallMs() }, onAccept);
           },
         }, bindAddress);

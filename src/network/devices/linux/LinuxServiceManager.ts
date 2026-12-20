@@ -12,6 +12,7 @@
  * have them recognized after `systemctl daemon-reload`.
  */
 
+import { installedVersionIn } from './packages/PackageState';
 import type { Signal } from './LinuxProcessManager';
 import { simulationNowMs } from '../../core/SystemClock';
 import type { VirtualFileSystem } from './VirtualFileSystem';
@@ -118,6 +119,7 @@ export interface OperationResult {
   verbatim?: boolean;
   controlExit?: { readonly tag: string; readonly exitCode: number; readonly output: readonly string[] };
   changes?: readonly UnitFileChange[];
+  carriesInstallInfo?: boolean;
 }
 
 export type UnitFileChange =
@@ -139,6 +141,7 @@ const UNIT_SEARCH_PATH: readonly string[] = [
 ];
 /** multi-user.target.wants — Wants symlinks for the default boot target. */
 const WANTS_DIR = '/etc/systemd/system/multi-user.target.wants';
+const INSTALL_RULE_KEYS: ReadonlySet<string> = new Set(['WantedBy', 'RequiredBy', 'Alias', 'Also']);
 const MASK_TARGET = '/dev/null';
 
 interface DefaultTarget {
@@ -413,15 +416,6 @@ const BASE_UNITS: DefaultUnit[] = [
     enabledByDefault: true,
   },
   {
-    name: 'netfilter-persistent',
-    description: 'netfilter persistent configuration',
-    type: 'oneshot',
-    remainAfterExit: true,
-    execStart: '/usr/share/netfilter-persistent/netfilter-persistent start',
-    after: ['local-fs.target'],
-    enabledByDefault: true,
-  },
-  {
     name: 'apparmor',
     description: 'Load AppArmor profiles',
     type: 'oneshot',
@@ -432,6 +426,35 @@ const BASE_UNITS: DefaultUnit[] = [
 ];
 
 const PACKAGED_UNITS: DefaultUnit[] = [
+  {
+    name: 'netfilter-persistent',
+    description: 'netfilter persistent configuration',
+    type: 'oneshot',
+    remainAfterExit: true,
+    execStart: '/usr/sbin/netfilter-persistent start',
+    after: ['systemd-modules-load.service', 'local-fs.target'],
+    enabledByDefault: true,
+    verbatim: [
+      '[Unit]',
+      'Description=netfilter persistent configuration',
+      'DefaultDependencies=no',
+      'Wants=network-pre.target systemd-modules-load.service local-fs.target',
+      'Before=network-pre.target shutdown.target',
+      'After=systemd-modules-load.service local-fs.target',
+      'Conflicts=shutdown.target',
+      'Documentation=man:netfilter-persistent(8)',
+      '',
+      '[Service]',
+      'Type=oneshot',
+      'RemainAfterExit=yes',
+      'ExecStart=/usr/sbin/netfilter-persistent start',
+      'ExecStop=/usr/sbin/netfilter-persistent stop',
+      '',
+      '[Install]',
+      'WantedBy=multi-user.target',
+      '',
+    ].join('\n'),
+  },
   {
     name: 'fail2ban',
     description: 'Fail2Ban Service',
@@ -971,6 +994,10 @@ export class LinuxServiceManager {
   clockDate(): Date { return new Date(this.nowMs()); }
 
   nowUsec(): number { return Math.floor(this.nowMs() * 1000); }
+
+  installedPackageVersion(name: string): string | undefined {
+    return installedVersionIn(this.vfs, name);
+  }
   rearmTimers(): void {
     for (const service of this.timerScheduler.rearmCalendars(this.clockDate())) this.start(service);
   }
@@ -1228,6 +1255,7 @@ export class LinuxServiceManager {
     if (!unit.ok) return unit;
     const u = unit.unit;
     if (u.enabled === 'enabled') return { ok: true, changes: [] };
+    if (u.enabled === 'static') return { ok: true, changes: [], carriesInstallInfo: false };
     this.vfs.mkdirp(WANTS_DIR, 0o755, 0, 0);
     const linkPath = `${WANTS_DIR}/${fullUnitName(u.name)}`;
     const changes: UnitFileChange[] = [];
@@ -1251,8 +1279,8 @@ export class LinuxServiceManager {
       this.vfs.deleteFile(linkPath);
       changes.push({ type: 'unlink', path: linkPath });
     }
-    u.enabled = 'disabled';
-    this.emitEnablement('linux.service.disabled', u.name, 'disabled');
+    u.enabled = this.computeEnabledState(u.name, this.vfs.readFile(u.loadedFrom));
+    this.emitEnablement('linux.service.disabled', u.name, u.enabled);
     return { ok: true, changes };
   }
 
@@ -1288,7 +1316,7 @@ export class LinuxServiceManager {
       this.vfs.deleteFile(linkPath);
       changes.push({ type: 'unlink', path: linkPath });
     }
-    u.enabled = this.computeEnabledState(name);
+    u.enabled = this.computeEnabledState(name, this.vfs.readFile(u.loadedFrom));
     this.emitEnablement('linux.service.unmasked', u.name, u.enabled);
     return { ok: true, changes };
   }
@@ -1542,7 +1570,7 @@ export class LinuxServiceManager {
         loadedFrom: src.path,
         // Preserve previous runtime state if the unit already existed.
         state: previous?.state ?? 'inactive',
-        enabled: this.computeEnabledState(name),
+        enabled: this.computeEnabledState(name, src.content),
         mainPid: previous?.mainPid,
         lastExit: previous?.lastExit,
         timestamps: previous?.timestamps,
@@ -1590,6 +1618,26 @@ export class LinuxServiceManager {
       ...spec,
       sockets: spec.sockets.map((s) => ({ ...s })),
     });
+  }
+
+  unitFiles(name: string): { masked: boolean; files: Array<{ path: string; content: string }> } | null {
+    const unit = this.units.get(name);
+    if (unit === undefined) return null;
+    if (unit.enabled === 'masked') return { masked: true, files: [] };
+    const fragment = this.vfs.readFile(unit.loadedFrom);
+    const dropIns = new Map<string, string>();
+    for (const dir of UNIT_SEARCH_PATH) {
+      const dropInDir = `${dir}/${fullUnitName(name)}.d`;
+      for (const entry of this.vfs.exists(dropInDir) ? this.vfs.listDirectory(dropInDir) ?? [] : []) {
+        if (!entry.name.endsWith('.conf') || dropIns.has(entry.name)) continue;
+        dropIns.set(entry.name, `${dropInDir}/${entry.name}`);
+      }
+    }
+    const files = [
+      ...(fragment === null ? [] : [{ path: unit.loadedFrom, content: fragment }]),
+      ...[...dropIns.keys()].sort().map((key) => ({ path: dropIns.get(key)!, content: this.vfs.readFile(dropIns.get(key)!) ?? '' })),
+    ];
+    return files.length === 0 ? null : { masked: false, files };
   }
 
   /** Listener spec for a unit — runtime registrations win over the static table. */
@@ -1811,10 +1859,11 @@ export class LinuxServiceManager {
     return { ok: true };
   }
 
-  private computeEnabledState(name: string): EnabledState {
+  private computeEnabledState(name: string, unitFile: string | null): EnabledState {
     if (MASKING_DIRS.some((dir) => this.masksUnit(`${dir}/${fullUnitName(name)}`))) return 'masked';
     if (name.endsWith('.target')) return 'static';
-    return this.vfs.existsNoFollow(`${WANTS_DIR}/${fullUnitName(name)}`) ? 'enabled' : 'disabled';
+    if (this.vfs.existsNoFollow(`${WANTS_DIR}/${fullUnitName(name)}`)) return 'enabled';
+    return unitFile !== null && parseUnitFile(unitFile).installRules !== true ? 'static' : 'disabled';
   }
 
   private scanDir(dir: string): Array<{ name: string; path: string; content: string }> {
@@ -2037,6 +2086,7 @@ interface ParsedUnit {
   group?: string;
   dynamicUser?: boolean;
   wantedBy?: string[];
+  installRules?: boolean;
   wants?: string[];
   after?: string[];
   before?: string[];
@@ -2107,6 +2157,7 @@ export function parseUnitFile(content: string): ParsedUnit {
       else if (key === 'Unit') out.activates = val;
     } else if (section === 'Install') {
       if (key === 'WantedBy') out.wantedBy = val.split(/\s+/);
+      if (INSTALL_RULE_KEYS.has(key) && val.trim() !== '') out.installRules = true;
     }
   }
   return out;

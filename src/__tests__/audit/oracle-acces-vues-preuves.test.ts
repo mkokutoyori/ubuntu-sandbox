@@ -34,16 +34,19 @@
  * meme compte.
  *
  * Discrimination par `git stash push -- src/database` : 8 cas sur 14
- * tombent avant (mesure).
+ * tombent avant (mesure). Le cas SYSOPER, retourne depuis, tombe devant
+ * le seul retrait de l'exception PUBLIC de `canAccessFixedView`.
  *
- * Les SIX qui ne discriminent pas, nommes avec leur raison :
+ * Les CINQ autres qui ne discriminent pas, nommes avec leur raison :
  *  - « TEMOIN — les DBA_ restent refusees a un utilisateur ordinaire » :
  *    non-regression du controle qui, lui, existait.
  *  - « TEMOIN — SYS lit tout » : TEMOIN. Sans lui, tout fermer passerait.
- *  - « TEMOIN — une connexion SYSOPER lit les vues fixes » : TEMOIN.
- *    Un operateur dont le metier est de demarrer et d'arreter l'instance
- *    doit pouvoir interroger V$INSTANCE et V$SESSION ; c'est la
- *    connexion, non un privilege accorde, qui l'y autorise.
+ *  - « une connexion SYSOPER ne lit pas les vues fixes » : ce cas
+ *    epinglait autrefois le contraire, une premisse deduite (« un
+ *    operateur doit interroger l'instance qu'il demarre ») que la mesure
+ *    dement : sur Oracle 19c 19.3 et sur Free 23.26, `connect / as
+ *    sysoper` (utilisateur PUBLIC) recoit ORA-00942 sur V$INSTANCE,
+ *    V$SESSION, V$DATABASE et V$PDBS.
  *  - « TEMOIN — SESSION_PRIVS et SESSION_ROLES restent publiques » :
  *    TEMOIN. Ces deux vues DOIVENT rester lisibles par leur session.
  *  - « SELECT_CATALOG_ROLE ouvre les DBA_ » : non-regression.
@@ -127,10 +130,10 @@ describe('les vues fixes V$ se gagnent', () => {
     }
   });
 
-  it('TEMOIN — une connexion SYSOPER lit les vues fixes', () => {
+  it('une connexion SYSOPER ne lit pas les vues fixes', () => {
     const operateur = db.connectAsSysoper();
-    expect(read(operateur.executor, 'V$INSTANCE').ok).toBe(true);
-    expect(read(operateur.executor, 'V$SESSION').ok).toBe(true);
+    expect(refused(read(operateur.executor, 'V$INSTANCE'))).toBe(true);
+    expect(refused(read(operateur.executor, 'V$SESSION'))).toBe(true);
   });
 
   it('TEMOIN — SYS lit tout', () => {

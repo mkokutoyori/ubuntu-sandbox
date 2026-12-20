@@ -57,7 +57,7 @@ describe('rsyslog installed as the Ubuntu 22.04 package installs it', () => {
   it('a /dev/kmsg line of the user facility reaches /var/log/syslog and not kern.log', async () => {
     const host = server();
     await host.executeCommand("echo '<3>probe-kmsg-user-facility' > /dev/kmsg");
-    expect(await host.executeCommand('cat /var/log/syslog')).toContain('kernel: probe-kmsg-user-facility');
+    expect(await host.executeCommand('cat /var/log/syslog')).toMatch(/kernel: \[ *\d+\.\d{6}\] probe-kmsg-user-facility/);
     expect(await host.executeCommand('cat /var/log/kern.log')).not.toContain('probe-kmsg-user-facility');
   });
 

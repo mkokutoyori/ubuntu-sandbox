@@ -30,7 +30,7 @@ import { COMPRESSION_ALGORITHMS, type ConfigDelta, type RmanConfig } from '../se
 import { ORACLE_CONFIG, ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import { unknownTargetFailure } from '../core/unknownTarget';
 import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
-import { configurationLines, DEFAULT_MARK, type ConfigurationLine, type ConfiguredScope } from '../core/configurationLines';
+import { configurationLines, DEFAULT_MARK, recordKey, type ConfiguredScope } from '../core/configurationLines';
 import { formatFailureTime, rmanWall } from '../core/pureUtils';
 
 const SET_SCOPES: ReadonlyArray<readonly [RegExp, ConfiguredScope]> = [
@@ -52,14 +52,14 @@ const SET_SCOPES: ReadonlyArray<readonly [RegExp, ConfiguredScope]> = [
   [/^DB_UNIQUE_NAME\b/, 'DB_UNIQUE_NAME'],
 ];
 
-const RESETS: ReadonlyArray<readonly [RegExp, (cfg: RmanConfig) => ConfigDelta]> = [
+const RESETS: ReadonlyArray<readonly [RegExp, (cfg: RmanConfig) => ConfigDelta, string?]> = [
   [/^RETENTION POLICY CLEAR$/, cfg => cfg.setRetentionPolicy(new RedundancyPolicy(1))],
   [/^BACKUP OPTIMIZATION CLEAR$/, cfg => cfg.setBackupOptimization(false)],
   [/^DEFAULT DEVICE TYPE CLEAR$/, cfg => cfg.setDefaultDeviceType('DISK')],
   [/^CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE (?:DISK|SBT) CLEAR$/, cfg => cfg.setControlfileAutobackupFormat('%F')],
   [/^CONTROLFILE AUTOBACKUP CLEAR$/, cfg => cfg.setControlfileAutobackup(cfg.snapshot().controlfileAutobackupDefault)],
-  [/^DEVICE TYPE SBT CLEAR$/, cfg => cfg.setTapeDevice(null)],
-  [/^DEVICE TYPE DISK CLEAR$/, cfg => { cfg.setDefaultBackupType('BACKUPSET'); cfg.setBackupTypeFirst(false); return cfg.setDeviceParallelism(1); }],
+  [/^DEVICE TYPE SBT CLEAR$/, cfg => cfg.setTapeDevice(null), 'SBT_TAPE'],
+  [/^DEVICE TYPE DISK CLEAR$/, cfg => { cfg.setDefaultBackupType('BACKUPSET'); cfg.setBackupTypeFirst(false); return cfg.setDeviceParallelism(1); }, 'DISK'],
   [/^DATAFILE BACKUP COPIES FOR DEVICE TYPE (?:DISK|SBT) CLEAR$/, cfg => cfg.setDatafileBackupCopies(1)],
   [/^ARCHIVELOG BACKUP COPIES FOR DEVICE TYPE (?:DISK|SBT) CLEAR$/, cfg => cfg.setArchivelogBackupCopies(1)],
   [/^MAXSETSIZE CLEAR$/, cfg => cfg.setMaxSetSize('UNLIMITED')],
@@ -75,7 +75,6 @@ const MAXSETSIZE_MIN = 1024;
 const MAXSETSIZE_MAX = 2048 * 1024 ** 3;
 
 const plain = (text: string): string => text.replace(DEFAULT_MARK, '').replace(/ ;$/, ';');
-const sameText = (a: ConfigurationLine, b: ConfigurationLine): boolean => plain(a.text) === plain(b.text);
 
 export class ConfigureCommand implements IRmanCommand<string[]> {
   readonly name = 'CONFIGURE';
@@ -93,17 +92,20 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
 
     if (/^DEVICE TYPE (?!DISK\b|SBT\b)\w+ CLEAR$/.test(upper)) return ok(['RMAN configuration parameters are successfully reset to default value']);
 
-    for (const [pattern, reset] of RESETS) {
+    for (const [pattern, reset, selector] of RESETS) {
       if (!pattern.test(upper)) continue;
       const scope = SET_SCOPES.find(([scopePattern]) => scopePattern.test(upper))?.[1];
+      const record = scope === undefined ? undefined : recordKey(scope, selector);
+      const old = record !== undefined && cfg.isRecorded(record) ? before.find(entry => entry.record === record) : undefined;
       reset(cfg);
-      const old = before.find(entry => entry.scope === scope);
-      return ok(['old RMAN configuration parameters:', plain(old?.text ?? ''), 'RMAN configuration parameters are successfully reset to default value']);
+      if (record !== undefined) cfg.eraseRecord(record);
+      return ok([...(old === undefined ? [] : ['old RMAN configuration parameters:', plain(old.text)]), 'RMAN configuration parameters are successfully reset to default value']);
     }
 
     let delta: ConfigDelta | null = null;
     let scope: ConfiguredScope | undefined = SET_SCOPES.find(([pattern]) => pattern.test(upper))?.[1];
     let notes: string[] | null = null;
+    let selector = '';
 
     // RETENTION POLICY ──────────────────────────────────────────────
     const mRed = upper.match(/^RETENTION POLICY TO REDUNDANCY (\d+)$/);
@@ -134,6 +136,7 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
       const n = requested === undefined ? cfg.snapshot().deviceParallelism : parseInt(requested, 10);
       if (n < 1 || n > 254) return failure(rmanMessage(RMAN_ERRORS.RMAN_06475, n));
       delta = cfg.setDeviceParallelism(n);
+      selector = 'DISK';
       if (mPar[2]) cfg.setDefaultBackupType(mPar[2] as 'BACKUPSET' | 'COMPRESSED BACKUPSET' | 'COPY');
       cfg.setBackupTypeFirst(mPar[1] === undefined && mPar[2] !== undefined);
     }
@@ -143,16 +146,18 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
       const requested = mTape[1] ?? mTape[3];
       const n = requested === undefined ? (kept?.parallelism ?? 1) : parseInt(requested, 10);
       if (n < 1 || n > 254) return failure(rmanMessage(RMAN_ERRORS.RMAN_06475, n));
+      selector = 'SBT_TAPE';
       delta = cfg.setTapeDevice({ parallelism: n, backupType: (mTape[2] as 'BACKUPSET' | 'COMPRESSED BACKUPSET' | 'COPY' | undefined) ?? kept?.backupType ?? 'BACKUPSET', backupTypeFirst: mTape[1] === undefined && mTape[2] !== undefined });
     }
     const mChannel = text.match(/^CHANNEL(?:\s+(\d+))?\s+DEVICE TYPE\s+(DISK|SBT)\b\s*(.*)$/i);
     if (mChannel) {
-      const selector = mChannel[1] ?? '';
+      selector = mChannel[1] ?? '';
       const rest = mChannel[3].trim();
       const format = rest.match(/\bFORMAT\s+'([^']+)'/i);
       if (/^CLEAR$/i.test(rest)) {
         const previous = before.filter(entry => entry.scope === 'CHANNEL' && (selector === '' ? entry.text.startsWith('CONFIGURE CHANNEL DEVICE') : entry.text.startsWith(`CONFIGURE CHANNEL ${selector} DEVICE`)));
         delta = cfg.clearChannel(selector);
+        cfg.eraseRecord(recordKey('CHANNEL', selector));
         notes = [...previous.flatMap(entry => ['old RMAN configuration parameters:', plain(entry.text)]), 'old RMAN configuration parameters are successfully deleted'];
       }
       else {
@@ -180,7 +185,7 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
     if (upper === 'ARCHIVELOG DELETION POLICY TO APPLIED ON ALL STANDBY')
       delta = cfg.setArchivelogDeletionPolicy('APPLIED_ON_ALL_STANDBY');
     const mArDP = upper.match(/^ARCHIVELOG DELETION POLICY TO BACKED UP (\d+) TIMES TO DEVICE TYPE (DISK|SBT)$/);
-    if (mArDP) delta = cfg.setArchivelogDeletionPolicy('BACKED_UP');
+    if (mArDP) delta = cfg.setArchivelogDeletionPolicy('BACKED_UP', { times: Number(mArDP[1]), device: mArDP[2] === 'DISK' ? 'DISK' : 'SBT_TAPE' });
     // ENCRYPTION ALGORITHM ──────────────────────────────────────────
     const mEncAlg = text.match(/^ENCRYPTION ALGORITHM '([^']*)'$/i);
     if (mEncAlg && !['AES128', 'AES192', 'AES256'].includes(mEncAlg[1])) return failure(RMAN_ERRORS.RMAN_06763);
@@ -220,11 +225,15 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
     const mDefDev = upper.match(/^DEFAULT DEVICE TYPE TO ([A-Z_]\w*)$/);
     if (mDefDev) delta = cfg.setDefaultDeviceType(mDefDev[1] === 'SBT_TAPE' ? 'SBT' : mDefDev[1]);
     const mDbName = text.match(/^DB_UNIQUE_NAME\s+'([^']+)'\s+CONNECT\s+IDENTIFIER\s+'([^']+)'$/i);
-    if (mDbName) delta = cfg.setDbUniqueName(mDbName[1], mDbName[2]);
+    if (mDbName) {
+      delta = cfg.setDbUniqueName(mDbName[1], mDbName[2]);
+      selector = mDbName[1];
+    }
     const mDbClear = text.match(/^DB_UNIQUE_NAME\s+'([^']+)'\s+CLEAR$/i);
     if (mDbClear) {
       const previous = before.filter(entry => entry.scope === 'DB_UNIQUE_NAME' && entry.text.startsWith(`CONFIGURE DB_UNIQUE_NAME '${mDbClear[1]}' `));
       delta = cfg.clearDbUniqueName(mDbClear[1]);
+      cfg.eraseRecord(recordKey('DB_UNIQUE_NAME', mDbClear[1]));
       notes = [...previous.flatMap(entry => ['old RMAN configuration parameters:', plain(entry.text)]), 'old RMAN configuration parameters are successfully deleted'];
     }
     // BACKUP OPTIMIZATION ───────────────────────────────────────────
@@ -259,15 +268,12 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
       oldValue: delta.oldValue, newValue: delta.newValue,
     });
     if (notes !== null) return ok(notes);
-    const after = configurationLines(cmdCtx);
-    if (scope === 'CHANNEL' || scope === undefined) scope = 'CHANNEL';
-    const diffed = scope === 'CHANNEL' || scope === 'DEVICE_TYPE' || scope === 'DB_UNIQUE_NAME';
-    const previous = diffed
-      ? before.filter(entry => entry.scope === scope && !entry.text.endsWith(DEFAULT_MARK) && !after.some(candidate => sameText(candidate, entry)))
-      : before.filter(entry => entry.scope === scope && !entry.text.endsWith(DEFAULT_MARK));
-    const current = diffed
-      ? after.filter(entry => entry.scope === scope && !before.some(candidate => sameText(candidate, entry)))
-      : after.filter(entry => entry.scope === scope);
+    if (scope === undefined) scope = 'CHANNEL';
+    const record = recordKey(scope, selector);
+    const previous = cfg.isRecorded(record) ? before.filter(entry => entry.record === record) : [];
+    if (configurationLines(cmdCtx).some(entry => entry.record === record)) cfg.storeRecord(record);
+    else cfg.eraseRecord(record);
+    const current = configurationLines(cmdCtx).filter(entry => entry.record === record);
     return ok([
       ...previous.flatMap(entry => ['old RMAN configuration parameters:', plain(entry.text)]),
       'new RMAN configuration parameters:',

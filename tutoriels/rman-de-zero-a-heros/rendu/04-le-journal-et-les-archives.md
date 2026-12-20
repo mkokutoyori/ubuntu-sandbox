@@ -34,8 +34,8 @@ SQL> SELECT group#, sequence#, members, bytes/1024/1024 AS mo, status, archived 
     GROUP#  SEQUENCE#    MEMBERS         MO STATUS           ARC
 ---------- ---------- ---------- ---------- ---------------- ---
          1          1          1         50 CURRENT          NO
-         2          0          1         50 UNUSED           NO
-         3          0          1         50 UNUSED           NO
+         2          0          1         50 UNUSED           YES
+         3          0          1         50 UNUSED           YES
 ```
 
 La base possède trois groupes, numérotés de 1 à 3. Un seul est marqué `CURRENT` : c'est celui dans lequel LGWR écrit en ce moment. Les autres attendent leur tour. La colonne `SEQUENCE#` donne le **numéro de séquence** de chaque groupe : chaque fois qu'un groupe est (ré)utilisé, il reçoit un nouveau numéro, toujours plus grand que le précédent. C'est grâce à ce numéro qu'Oracle sait dans quel ordre rejouer les notes.
@@ -191,7 +191,7 @@ SQL> SELECT group#, sequence#, status, archived FROM v$log ORDER BY group#;
 
 La vue `V$ARCHIVED_LOG` liste les journaux archivés que la base connaît : leur numéro de séquence, et le nom du fichier. Notre premier journal archivé porte le numéro de séquence du groupe qui était `CURRENT` avant le basculement.
 
-Et souvenez-vous de la colonne `ARCHIVED` de `V$LOG`, que nous avions laissée de côté : elle vaut maintenant `YES` pour le groupe qui vient d'être copié. C'est elle que LGWR consulte avant de réutiliser un groupe : `YES`, la voie est libre ; `NO`, il doit attendre qu'ARCn ait fini sa copie. Le groupe 1, rempli avant le passage en ARCHIVELOG, affiche lui aussi `YES` : Oracle sait qu'il n'a pas à le copier, puisque ses notes datent d'une époque où l'on n'archivait pas.
+Et souvenez-vous de la colonne `ARCHIVED` de `V$LOG`, que nous avions laissée de côté : elle vaut maintenant `YES` pour le groupe qui vient d'être copié. C'est elle que LGWR consulte avant de réutiliser un groupe : `YES`, la voie est libre ; `NO`, il doit attendre qu'ARCn ait fini sa copie. C'est aussi pourquoi les groupes encore `UNUSED` affichaient `YES` dès le début : ils n'ont rien à copier. Le groupe 1, rempli avant le passage en ARCHIVELOG, affiche lui aussi `YES` : Oracle sait qu'il n'a pas à le copier, puisque ses notes datent d'une époque où l'on n'archivait pas.
 
 ::: info
 Sur un vrai serveur, ARCn travaille **en arrière-plan** : juste après un basculement, il n'est pas rare de voir le groupe qui vient d'être rempli encore marqué `ARCHIVED = NO` pendant quelques secondes, le temps que la copie se termine. Notre simulateur, lui, fait la copie instantanément.
@@ -212,7 +212,7 @@ Dans ce modèle, `%t` est remplacé par le numéro du *thread* (toujours 1 pour 
 ```console
 oracle@srv-ora:~$ ls -l /u01/app/oracle/archivelog
 total 384
--rw-r----- 1 oracle oinstall 392168 Dec 18 00:15 1_2_1252283503.dbf
+-rw-r----- 1 oracle oinstall 392168 Dec 20 07:13 1_2_1252283503.dbf
 ```
 
 ::: question

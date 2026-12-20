@@ -15,9 +15,14 @@ export class ScriptedTerminalIO implements ITerminalIO {
   }
 
   readInput(prompt: string, secret: boolean): Promise<string> {
-    const answer = this.answers[this.consumedCount] ?? '';
-    this.consumedCount += 1;
+    const answer = this.takeAnswer();
     this.transcript.push(secret ? prompt : `${prompt}${answer}`);
     return Promise.resolve(answer);
+  }
+
+  takeAnswer(): string {
+    const answer = this.answers[this.consumedCount] ?? '';
+    this.consumedCount += 1;
+    return answer;
   }
 }

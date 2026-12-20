@@ -138,6 +138,30 @@ Le serveur a raccroché au nez du client (`CONNECTION_RESET`) dès la première 
 Vous avez peut-être remarqué, dans les listes de partages de `smbclient -L`, une dernière ligne `SMB1 disabled -- no workgroup available`. Ce n'est pas une erreur : ce message vient du client Linux, qui a lui aussi abandonné SMB1 par défaut, et qui renonce donc à lister le « voisinage réseau » (une fonction qui n'existe qu'en SMB1).
 :::
 
+### Signer les échanges
+
+Au chapitre 4, nous avions noté un défaut de plus : `RequireSecuritySignature False`. Les échanges SMB ne sont pas **signés**. Signer un message, c'est y apposer un sceau calculé à partir d'une clé que seuls le client et le serveur connaissent, un peu comme le cachet de cire sur une lettre d'autrefois. Le message reste lisible par qui l'intercepte, mais toute modification brise le sceau, et le destinataire la rejette. Sans signature, un intrus placé entre le poste et le serveur peut **changer** ce qui passe : remplacer un fichier par un autre, ou relayer l'authentification de Marie vers une autre machine pour se faire passer pour elle.
+
+Regardons la connexion de Marie, sur `PC-COMPTA` :
+
+{{step:ch08-signature}}
+
+`Signed : False`. Ni le poste ni le serveur n'exigent la signature : dans ce cas, et dans ce cas seulement, Windows ne signe pas. Il suffit que **l'un des deux** l'exige pour que la connexion soit signée. Exigeons-la côté serveur :
+
+{{step:ch08-signer}}
+
+Vous voyez deux réglages. `EnableSecuritySignature` (« autoriser la signature ») ne sert qu'avec SMB1 : depuis SMB 2, tout client et tout serveur savent signer, et seul compte le fait de l'**exiger**. C'est `RequireSecuritySignature` qu'il fallait passer à `True`.
+
+Comme pour le mot de passe tout à l'heure, la connexion déjà ouverte garde ses réglages : ils ont été négociés à l'ouverture. Reconnectons le lecteur de Marie :
+
+{{step:ch08-signe}}
+
+`Signed : True`. Le défaut n°7 du chapitre 4 est corrigé.
+
+::: info
+Côté poste, `New-SmbMapping` accepte aussi `-RequireIntegrity $true` : le poste exige alors la signature pour ce lecteur, même si le serveur ne la demande pas. C'est utile quand on ne maîtrise pas le serveur.
+:::
+
 ### Chiffrer les échanges
 
 Dernier point, et non des moindres : par défaut, le contenu des fichiers circule **en clair** sur le réseau. Quelqu'un qui écoute le câble entre `PC-COMPTA` et le serveur lit les comptes des clients comme dans un livre. Depuis SMB 3.0, Windows sait chiffrer les échanges, partage par partage :
@@ -154,6 +178,8 @@ Le vieux client est arrêté à la porte du partage, le client récent passe. Su
 
 `Encrypted : True` : désormais, ce qui passe sur le câble est illisible pour qui l'intercepte.
 
+Et `Signed` est retombé à `False` ? Pas d'inquiétude : un message chiffré est aussi protégé contre la modification, car le chiffrement de SMB 3 scelle chaque message. Windows le sait, et n'affiche alors que `Encrypted : True`. La documentation de Microsoft le dit en toutes lettres : quand une connexion est chiffrée, `Signed` vaut `False`, bien qu'une connexion chiffrée soit aussi signée.
+
 ::: question
 Et si un vieux logiciel indispensable ne parle que SMB 2 ?
 :::
@@ -166,5 +192,6 @@ Le réglage `RejectUnencryptedAccess` du serveur décide. Il vaut `True` par dé
 - `C$`, `ADMIN$` et `IPC$` existent sur tous les serveurs ; le `$` les **cache** sans les protéger. Un administrateur y lit tout le disque.
 - `Get-SmbConnection` (côté client) et `Get-SmbSession` (côté serveur) montrent les connexions. Changer un mot de passe ne ferme pas les sessions déjà ouvertes ; `Close-SmbSession` les coupe, et seul un client qui a encore le bon mot de passe revient.
 - **SMB1** doit rester désactivé : c'est la porte d'entrée de WannaCry.
+- Une connexion SMB est **signée** dès que le client ou le serveur l'exige : `Set-SmbServerConfiguration -RequireSecuritySignature $true` l'impose à tous les clients, et `Get-SmbConnection` le confirme (`Signed`) après reconnexion.
 - `Set-SmbShare -EncryptData $true` chiffre un partage ; les clients sans SMB 3 sont refusés tant que `RejectUnencryptedAccess` vaut `True`.
 :::

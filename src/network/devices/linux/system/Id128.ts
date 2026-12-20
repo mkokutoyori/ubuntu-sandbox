@@ -5,11 +5,17 @@ import { bytesToHex, hexToBytes } from '@/crypto/encoding';
 const HEX_32 = /^[0-9a-fA-F]{32}$/;
 const DASHED = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 export const NULL_ID128 = '0'.repeat(32);
+export const MACHINE_ID_PATH = '/etc/machine-id';
 
 export function parseId128(text: string): string | null {
   if (HEX_32.test(text)) return text.toLowerCase();
   if (DASHED.test(text)) return text.replace(/-/g, '').toLowerCase();
   return null;
+}
+
+export function parsePlainId128File(text: string): string | null {
+  const id = text.endsWith('\n') ? text.slice(0, -1) : text;
+  return HEX_32.test(id) ? id.toLowerCase() : null;
 }
 
 export function toUuid(id: string): string {

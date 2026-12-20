@@ -78,7 +78,7 @@ describe('background groups', () => {
 
   it('the output of a group with a redirection reaches the file', async () => {
     await typed('( echo hello ) > /tmp/g.txt &');
-    expect((await typed('cat /tmp/g.txt')).replace(/^\[\d+\][+-]? .*\n?/gm, '')).toBe('hello');
+    expect((await typed('cat /tmp/g.txt')).replace(/\n?^\[\d+\][+-]? .*$/gm, '')).toBe('hello');
   });
 
   it('WITNESS: a foreground subshell never leaked its directory', async () => {

@@ -6,6 +6,7 @@
  * machine au même instant (`docs/PRD-resolvectl.md` §3).
  */
 
+import { installedVersionIn } from '../../packages/PackageState';
 import type { LinuxCommand, LinuxCommandOption } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { Satisfy } from '../../iam/policy/CommandPrivilegePolicy';
@@ -328,7 +329,7 @@ async function execute(
 ): Promise<{ output: string; exitCode: number }> {
   const opts = parseArgs(argv);
   if (opts.help) return { output: HELP, exitCode: 0 };
-  if (opts.version) return { output: systemdVersionText(), exitCode: 0 };
+  if (opts.version) return { output: systemdVersionText(installedVersionIn(ctx.executor.vfs, 'systemd')), exitCode: 0 };
   if (opts.unknownVerb !== null) {
     return { output: `Unknown command verb '${opts.unknownVerb}'.`, exitCode: 1 };
   }

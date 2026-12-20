@@ -29,9 +29,7 @@ import type { CompletionItem } from '@/terminal/completion/sql/types';
  * challenge (`sqlplus`, RMAN, `sftp`/`ftp` sub-shells, `vim`/`nano`) — those
  * relied on the old in-memory createSessionForDevice() bypass instantiating
  * a full client-side LinuxTerminalSession with its own SqlPlusSubShell/
- * editor machinery bound directly to the remote Equipment. `sudo`/`passwd`/
- * `adduser` could reuse the same single-password broker `su` uses, but no
- * current use case exercises them here yet.
+ * editor machinery bound directly to the remote Equipment.
  *
  * Reference: BRD-SSH-SFTP.md SSH-04.
  */
@@ -47,14 +45,6 @@ import type { EditorView } from '@/network/devices/linux/editors/EditorView';
 import { matchFullScreenProgram } from '@/network/devices/linux/editors/FullScreenPrograms';
 import { installDefaultEditors } from '@/network/devices/linux/editors/registerEditors';
 import type { RemoteEditorTransport } from '@/terminal/editors/RemoteEditorController';
-
-/** Mirrors LinuxInteractionPlanner.ts's MAX_SU_ATTEMPTS (real su retries 3x). */
-const MAX_SU_ATTEMPTS = 3;
-
-/** Single-quote a value for safe use inside the remote `printf '%s\n' '<x>' | su` pipe. */
-function shQuote(value: string): string {
-  return `'${value.replace(/'/g, "'\\''")}'`;
-}
 
 export class SshInteractiveSubShell implements ISubShell {
   readonly kind = 'ssh-interactive-shell';
@@ -72,19 +62,6 @@ export class SshInteractiveSubShell implements ISubShell {
   private inFlightRun: Promise<void> | null = null;
   /** Set once Ctrl+C has been forwarded for the outstanding job. */
   private interruptSent = false;
-  /** Set while `su`'s password broker is waiting on handleInput(). */
-  /**
-   * A command the remote will only run once we hand it one password —
-   * `su` and the `sudo` family alike. `remoteCommand` is the
-   * non-interactive form the value gets piped into, so both verbs share
-   * one round trip and one retry budget.
-   */
-  private pendingSu: {
-    remoteCommand: string;
-    label: string;
-    promptText: string;
-    attemptsLeft: number;
-  } | null = null;
 
   /** Latest prompt the remote published, or null while it has published none. */
   private serverPrompt: string | null = null;
@@ -378,46 +355,6 @@ export class SshInteractiveSubShell implements ISubShell {
       return this.handleCd(trimmed);
     }
 
-    // su [-|-l|--login] [user]: no `-c` (that's a single non-interactive
-    // command, left to the generic path below). Real su always prompts
-    // for a password unless the caller is already root — this simulator
-    // has no client-side notion of "am I root", so we always challenge;
-    // beginSuSession() itself no-ops the check when currentUid is 0.
-    const suMatch = /^su(?:\s+(-l|--login|-))?(?:\s+(\S+))?$/.exec(trimmed);
-    if (suMatch) {
-      const login = suMatch[1] ? ' -' : '';
-      const target = suMatch[2] && suMatch[2] !== 'root' ? ` ${suMatch[2]}` : '';
-      this.pendingSu = {
-        remoteCommand: `su${login}${target}`,
-        label: 'su',
-        promptText: 'Password:',
-        attemptsLeft: MAX_SU_ATTEMPTS,
-      };
-      return {
-        output: [], exit: false, prompt: this.getPrompt(),
-        pendingInput: { kind: 'password', promptText: 'Password:' },
-      };
-    }
-
-    // `sudo …` challenges exactly like `su` does — same single password,
-    // same remote session. Leaving it out was why `sudo su` silently did
-    // nothing on a remote frame while it worked at the local console.
-    // `-n` is sudo's own "never prompt", so it stays non-interactive.
-    const sudoMatch = /^sudo\s+(?!-n\b)(.+)$/.exec(trimmed);
-    if (sudoMatch) {
-      const promptText = `[sudo] password for ${this.remoteUser}:`;
-      this.pendingSu = {
-        remoteCommand: `sudo -S ${sudoMatch[1]}`,
-        label: 'sudo',
-        promptText,
-        attemptsLeft: MAX_SU_ATTEMPTS,
-      };
-      return {
-        output: [], exit: false, prompt: this.getPrompt(),
-        pendingInput: { kind: 'password', promptText },
-      };
-    }
-
     const collected: string[] = [];
     const emit = (chunk: string): void => {
       const lines = chunk.replace(/\n$/, '').split('\n');
@@ -493,35 +430,6 @@ export class SshInteractiveSubShell implements ISubShell {
         clearScreen: this.serverClearedScreen,
         pendingInput: this.serverPendingInput ?? undefined,
       };
-    }
-
-    const su = this.pendingSu;
-    if (su) {
-      su.attemptsLeft -= 1;
-      this.inFlight = true;
-      let result;
-      try {
-        result = await this.run(`printf '%s\\n' ${shQuote(value)} | ${su.remoteCommand}`);
-      } finally {
-        this.inFlight = false;
-      }
-
-      const merged = result.stdout + result.stderr;
-      const failed = /Authentication failure|incorrect password|Sorry, try again/i.test(merged);
-      if (!failed) {
-        this.pendingSu = null;
-        const lines = merged.split('\n').filter((l) => l.length > 0);
-        return done(lines.length ? lines : [''], this.getPrompt());
-      }
-      const message = `${su.label}: Authentication failure`;
-      if (su.attemptsLeft > 0) {
-        return {
-          output: [message], exit: false, prompt: this.getPrompt(),
-          pendingInput: { kind: 'password', promptText: su.promptText },
-        };
-      }
-      this.pendingSu = null;
-      return done([message], this.getPrompt());
     }
 
     return done([''], this.getPrompt());

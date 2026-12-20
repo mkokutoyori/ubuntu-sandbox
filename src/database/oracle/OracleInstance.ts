@@ -8,7 +8,7 @@
 
 import { flattenRowStrings } from '../engine/storage/flattenRowStrings';
 import { KNOWN_PARAMETER_NAMES } from './knownParameterNames';
-import { redoTimestamp } from './time/RedoTimestamp';
+import { oracleStampAt } from './time/RedoTimestamp';
 import { archivedLogPath, defaultLogArchiveFormat, logArchiveFormatIsUnique } from './storage/ArchivedLogNaming';
 import { parameterDefinition } from './parameterDefinitions';
 import { DEFAULT_HOST_CLOCK, hostOffsetSpec, hostWallDate, type OracleHostClock, hostNowDate, withHostClock } from './time/OracleHostClock';
@@ -24,6 +24,7 @@ import { OracleError } from '../engine/types/DatabaseError';
 import { ListenerControl, BOOT_LISTENER_PID } from './listener/ListenerControl';
 import { type IEventBus } from '@/events/EventBus';
 import { BusHolder } from '@/events/BusHolder';
+import type { RedoLogSwitchClosedLog } from './events';
 import {
   OracleSignalStore,
   makeReadonlyOracleObservables,
@@ -62,6 +63,7 @@ import { LockManager } from './lock/LockManager';
 import { LockActor } from './lock/LockActor';
 import type { OracleStorage } from './OracleStorage';
 import { BufferCache } from './storage/BufferCache';
+import { EMPTY_RMAN_CONFIGURATION, type RmanConfigurationSection } from './storage/RmanConfigurationSection';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
 export interface DatabaseIncarnation {
@@ -109,6 +111,10 @@ export interface RedoLogGroup {
   members: string[];
   sizeBytes: number;
   sequence: number;
+  firstScn?: number;
+  firstTime?: number;
+  nextScn?: number;
+  nextTime?: number;
 }
 
 export interface SGAInfo {
@@ -427,6 +433,16 @@ export class OracleInstance {
 
   recoveryAreaReclaimableBytes(): number {
     return this._recoveryAreaReclaimProbe?.() ?? 0;
+  }
+
+  private _rmanConfigurationSource: (() => RmanConfigurationSection) | null = null;
+
+  setRmanConfigurationSource(source: (() => RmanConfigurationSection) | null): void {
+    this._rmanConfigurationSource = source;
+  }
+
+  rmanConfiguration(): RmanConfigurationSection {
+    return this._rmanConfigurationSource?.() ?? EMPTY_RMAN_CONFIGURATION;
   }
 
   hostClock(): OracleHostClock {
@@ -1121,6 +1137,7 @@ export class OracleInstance {
       this._currentRedoGroup = current.group;
       current.status = 'CURRENT';
       if (current.sequence === 0) current.sequence = this._redoSequence;
+      if (current.firstTime === undefined) this.openRedoGroup(current, this.getCurrentScn(), this._hostClock.nowMs());
     }
     this.performCheckpoint();
     this.logAlert('Database opened');
@@ -1229,7 +1246,15 @@ export class OracleInstance {
   }
 
   getResetlogsId(): number {
-    return redoTimestamp(hostWallDate(this._hostClock, this.getCurrentIncarnation().resetTime.getTime()));
+    return this.stampAt(this.getCurrentIncarnation().resetTime.getTime());
+  }
+
+  stampAt(epochMs: number): number {
+    return oracleStampAt(this._hostClock, epochMs);
+  }
+
+  incarnationOfResetlogsId(resetlogsId: number): DatabaseIncarnation {
+    return this._incarnations.find(incarnation => this.stampAt(incarnation.resetTime.getTime()) === resetlogsId) ?? this.getCurrentIncarnation();
   }
 
   archivedLogPathFor(sequence: number): string {
@@ -1247,12 +1272,29 @@ export class OracleInstance {
 
   private registerIncarnation(): void {
     const previous = this._incarnations[this._incarnations.length - 1];
-    previous.status = 'PARENT';
     const resetScn = this.advanceScn(1);
-    this._incarnations.push({ key: previous.key + 1, resetScn, resetTime: hostNowDate(), status: 'CURRENT' });
+    const resetAt = this._hostClock.nowMs();
+    const closed = this.closeCurrentLog(resetScn, resetAt);
+    if (this._archiveLogMode) this.archiveClosedLog(closed);
+    else this.drainRedo();
+    previous.status = 'PARENT';
+    this._incarnations.push({ key: previous.key + 1, resetScn, resetTime: new Date(resetAt), status: 'CURRENT' });
     this._resetlogsRequired = false;
     this.logAlert(`RESETLOGS after incomplete recovery UNTIL CHANGE ${resetScn - 1}`);
     this.logAlert(`Resetting resetlogs activation ID ${this.getActivationId()}`);
+    this.clearOnlineLogs(resetScn, resetAt);
+  }
+
+  private clearOnlineLogs(resetScn: number, resetAt: number): void {
+    for (const group of this._redoLogGroups) {
+      Object.assign(group, { status: 'UNUSED', sequence: 0, firstScn: undefined, firstTime: undefined, nextScn: undefined, nextTime: undefined });
+    }
+    const first = this._redoLogGroups.reduce((lowest, group) => (group.group < lowest.group ? group : lowest));
+    this._redoSequence = 1;
+    this._currentRedoGroup = first.group;
+    first.status = 'CURRENT';
+    first.sequence = 1;
+    this.openRedoGroup(first, resetScn, resetAt);
   }
 
   shutdown(mode?: 'NORMAL' | 'IMMEDIATE' | 'TRANSACTIONAL' | 'ABORT'): string[] {
@@ -1455,11 +1497,7 @@ export class OracleInstance {
       if (this._state !== 'OPEN') return ORACLE_ERRORS.ORA_01034;
       // A log switch triggers a (media-recovery) checkpoint in real Oracle.
       this.performCheckpoint();
-      const currentGroup = this._redoLogGroups.find(g => g.status === 'CURRENT');
-      if (currentGroup) {
-        currentGroup.status = 'ACTIVE';
-        currentGroup.sequence = this._redoSequence;
-      }
+      const closed = this.closeCurrentLog(this.getCurrentScn(), this._hostClock.nowMs());
       this._redoSequence++;
       const oldGroupNum = this._currentRedoGroup;
       const position = this._redoLogGroups.findIndex(g => g.group === oldGroupNum);
@@ -1467,6 +1505,7 @@ export class OracleInstance {
       this._currentRedoGroup = nextGroup.group;
       nextGroup.status = 'CURRENT';
       nextGroup.sequence = this._redoSequence;
+      this.openRedoGroup(nextGroup, closed.nextScn, closed.nextTime);
       this.logAlert(`Thread 1 advanced to log sequence ${this._redoSequence}`);
       this.getBus().publish({
         topic: 'oracle.instance.redo-log-switched',
@@ -1475,24 +1514,52 @@ export class OracleInstance {
           oldGroup: oldGroupNum,
           newGroup: this._currentRedoGroup,
           sequence: this._redoSequence,
+          closed,
         },
       });
-      if (this._archiveLogMode) {
-        const archivePath = this.archivedLogPathFor(this._redoSequence - 1);
-        this.getBus().publish({
-          topic: 'oracle.archive-log.created',
-          payload: {
-            ...this.ref(), sequence: this._redoSequence - 1, path: archivePath,
-            scn: this.getCurrentScn(), redo: this.drainRedo(), origin: 'SWITCH', resetlogsId: this.getResetlogsId(),
-          },
-        });
-      }
+      if (this._archiveLogMode) this.archiveClosedLog(closed);
       return `System altered.`;
+    });
+  }
+
+  private closeCurrentLog(nextScn: number, nextAt: number): RedoLogSwitchClosedLog {
+    const current = this._redoLogGroups.find(g => g.status === 'CURRENT');
+    if (current) {
+      current.status = 'ACTIVE';
+      current.sequence = this._redoSequence;
+      current.nextScn = nextScn;
+      current.nextTime = nextAt;
+    }
+    return {
+      sequence: this._redoSequence,
+      firstScn: current?.firstScn ?? nextScn,
+      firstTime: current?.firstTime ?? nextAt,
+      nextScn,
+      nextTime: nextAt,
+      resetlogsId: this.getResetlogsId(),
+    };
+  }
+
+  private archiveClosedLog(closed: RedoLogSwitchClosedLog): void {
+    this.getBus().publish({
+      topic: 'oracle.archive-log.created',
+      payload: {
+        ...this.ref(), sequence: closed.sequence, path: this.archivedLogPathFor(closed.sequence),
+        scn: closed.nextScn, redo: this.drainRedo(), origin: 'SWITCH', resetlogsId: closed.resetlogsId,
+        firstScn: closed.firstScn, firstTime: closed.firstTime, nextTime: closed.nextTime,
+      },
     });
   }
 
   getRedoLogGroups(): RedoLogGroup[] {
     return [...this._redoLogGroups];
+  }
+
+  private openRedoGroup(group: RedoLogGroup, scn: number, atMs: number): void {
+    group.firstScn = scn;
+    group.firstTime = atMs;
+    group.nextScn = undefined;
+    group.nextTime = undefined;
   }
 
   addRedoLogGroup(group: number | null, members: readonly string[], sizeBytes: number): string {

@@ -1,3 +1,5 @@
+import { unauthorizedAccessMessage } from '@/powershell/runtime/semantics/DotNetIoMessages';
+
 export interface ProviderFailure {
   readonly message: string;
   readonly exceptionType: string;
@@ -23,6 +25,16 @@ export function pathNotFound(path: string): ProviderFailure {
     exceptionType: 'System.Management.Automation.ItemNotFoundException',
     errorId: 'PathNotFound',
     category: 'ObjectNotFound',
+    target: path,
+  };
+}
+
+export function unauthorizedAccess(path: string, errorId: string): ProviderFailure {
+  return {
+    message: unauthorizedAccessMessage(path),
+    exceptionType: 'System.UnauthorizedAccessException',
+    errorId,
+    category: 'PermissionDenied',
     target: path,
   };
 }

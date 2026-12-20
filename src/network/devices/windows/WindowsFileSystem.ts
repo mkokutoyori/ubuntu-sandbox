@@ -138,6 +138,16 @@ export interface WinDirEntry {
   entry: WinFSEntry;
 }
 
+export interface WinSecurityDescriptor {
+  readonly owner: string;
+  readonly acl: readonly WinACE[];
+  readonly aclProtected: boolean;
+  readonly sacl: readonly WinAuditACE[];
+}
+
+const copiedAce = (ace: WinACE): WinACE => ({ ...ace, permissions: [...ace.permissions], ...(ace.inherit ? { inherit: [...ace.inherit] } : {}) });
+const copiedAuditAce = (ace: WinAuditACE): WinAuditACE => ({ ...ace, flags: [...ace.flags], permissions: [...ace.permissions] });
+
 export interface WindowsProcessDirectories {
   driveDirectory(letter: string): string;
   directoriesInUse(): readonly string[];
@@ -952,6 +962,13 @@ export class WindowsFileSystem {
       return { ok: false, error: 'Access is denied.' };
     }
     const entry = this.createEntry(childName, 'file', parent);
+    if (existing) {
+      entry.owner = existing.owner;
+      entry.acl = existing.acl;
+      entry.aclProtected = existing.aclProtected;
+      if (existing.sacl) entry.sacl = existing.sacl;
+      else delete entry.sacl;
+    }
     entry.content = content;
     entry.size = content.length;
     parent.children.set(key, entry);
@@ -1370,14 +1387,15 @@ export class WindowsFileSystem {
     return parent === absPath ? null : parent;
   }
 
-  accessAllowed(absPath: string, identities: ReadonlySet<string>, right: FsAccessRight): boolean {
+  accessAllowed(absPath: string, identities: ReadonlySet<string>, right: FsAccessRight, denyOnly: ReadonlySet<string> = new Set()): boolean {
     if (this.isRemote(absPath)) return true;
     const entry = this.resolve(absPath);
     if (!entry) return false;
     const acl = this.aclOf(absPath).filter((ace) => !(ace.inherit ?? []).includes('IO'));
     if (acl.length === 0) return entry.aclProtected !== true;
     const applies = (ace: WinACE): boolean => identities.has(accountNameOf(ace.principal));
-    if (acl.some((ace) => ace.type === 'deny' && applies(ace) && grantsRight(ace.permissions, right))) return false;
+    const deniedTo = (ace: WinACE): boolean => applies(ace) || denyOnly.has(accountNameOf(ace.principal));
+    if (acl.some((ace) => ace.type === 'deny' && deniedTo(ace) && grantsRight(ace.permissions, right))) return false;
     return acl.some((ace) => ace.type === 'allow' && applies(ace) && grantsRight(ace.permissions, right));
   }
 
@@ -1397,6 +1415,24 @@ export class WindowsFileSystem {
     const entry = this.resolve(absPath);
     if (!entry) return false;
     entry.owner = owner;
+    return true;
+  }
+
+  securityDescriptorOf(absPath: string): WinSecurityDescriptor | null {
+    const entry = this.resolve(absPath);
+    if (!entry) return null;
+    return { owner: entry.owner, acl: entry.acl.map(copiedAce), aclProtected: entry.aclProtected === true, sacl: (entry.sacl ?? []).map(copiedAuditAce) };
+  }
+
+  applySecurityDescriptor(absPath: string, descriptor: WinSecurityDescriptor): boolean {
+    if (this.isRemote(absPath)) return false;
+    const entry = this.resolve(absPath);
+    if (!entry) return false;
+    entry.owner = descriptor.owner;
+    entry.acl = descriptor.acl.map(copiedAce);
+    entry.aclProtected = descriptor.aclProtected;
+    if (descriptor.sacl.length > 0) entry.sacl = descriptor.sacl.map(copiedAuditAce);
+    else delete entry.sacl;
     return true;
   }
 
@@ -1477,8 +1513,8 @@ export class WindowsFileSystem {
     return entry.acl.length !== before;
   }
 
-  checkAccess(absPath: string, principal: string, groups: string[], need: 'read' | 'write'): boolean {
-    return this.accessAllowed(absPath, new Set([principal, 'everyone', ...groups].map(accountNameOf)), need);
+  checkAccess(absPath: string, principal: string, groups: string[], need: 'read' | 'write', denyOnly: readonly string[] = []): boolean {
+    return this.accessAllowed(absPath, new Set([principal, 'everyone', ...groups].map(accountNameOf)), need, new Set(denyOnly.map(accountNameOf)));
   }
 
 

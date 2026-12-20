@@ -185,6 +185,7 @@ const FAILURE_STATUS: Record<LogonFailureCause, { status: string; subStatus: str
   'logon-hours': { status: '0xC000006F', subStatus: '0x0', reason: '%%2311' },
   workstation: { status: '0xC0000070', subStatus: '0x0', reason: '%%2312' },
   'password-expired': { status: '0xC0000071', subStatus: '0x0', reason: '%%2309' },
+  'logon-type': { status: '0xC000015B', subStatus: '0x0', reason: '%%2308' },
 };
 
 const DEFAULT_IDENTITY_MACHINE = 'WORKGROUP';

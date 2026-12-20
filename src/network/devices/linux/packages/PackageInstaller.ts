@@ -1,6 +1,6 @@
 import type { VirtualFileSystem } from '../VirtualFileSystem';
 import type { UseraddOptions } from '../LinuxUserManager';
-import { VSFTPD_CONF_PATH, VSFTPD_UPSTREAM_SAMPLE_CONF } from '../ftp/LinuxVsftpdService';
+import { VSFTPD_CONF_PATH, VSFTPD_PACKAGE_CONF } from '../ftp/LinuxVsftpdService';
 import { TFTPD_DEFAULTS_CONTENT, TFTPD_DEFAULTS_PATH, TFTPD_USER } from '../tftp/TftpdFiles';
 import { RADVD_PACKAGE_FILES } from '../radvd/RadvdPackageFiles';
 import { STRONGSWAN_PACKAGE_FILES, STRONGSWAN_PRIVATE_FILES, STRONGSWAN_DIRECTORIES } from '../ipsec/StrongswanPackageFiles';
@@ -8,6 +8,11 @@ import { FAIL2BAN_PACKAGE_DIRECTORIES, FAIL2BAN_PACKAGE_FILES } from '../../../p
 import type { PackageEntry } from './PackageDatabase';
 import { recordPackageState, type PackageStateHost } from './PackageState';
 import { provisionAuditPackageFiles } from '../audit/LinuxAuditRules';
+import { provisionUnattendedUpgrades } from './UnattendedUpgradesFiles';
+import {
+  IPSET_PERSISTENT_FILES, IPTABLES_PERSISTENT_FILES, IPTABLES_RULES_DIRECTORY, NETFILTER_PERSISTENT_DIRECTORIES,
+  NETFILTER_PERSISTENT_FILES, type PackagedFile,
+} from '../netfilter/NetfilterPersistentPackageFiles';
 import { commandsOfPackage } from '../commands/LinuxCommandPackages';
 import { canonicalBinPath, SHIPPED_STUB_CONTENT, STANDARD_BIN_PATHS } from '../service/CriticalFiles';
 
@@ -21,12 +26,15 @@ export interface PackageHost extends PackageStateHost {
     disable(name: string): unknown;
     start(name: string): unknown;
     stop(name: string): unknown;
+    restart(name: string): unknown;
+    isActive(name: string): boolean;
   };
   readonly userMgr: {
     getUser(name: string): { gid: number; uid?: number } | undefined;
     useradd(name: string, options: UseraddOptions): unknown;
   };
   adduser(args: readonly string[]): unknown;
+  runMaintainerScript(script: string): unknown;
 }
 
 const BIND9_DEFAULT_FILES: ReadonlyArray<readonly [string, string]> = [
@@ -59,7 +67,7 @@ function provisionVsftpd(host: PackageHost): void {
   const ftp = host.userMgr.getUser('ftp');
   if (!host.vfs.exists('/srv/ftp')) host.vfs.mkdirp('/srv/ftp', 0o755, 0, ftp?.gid ?? 0);
   if (host.vfs.readFile(VSFTPD_CONF_PATH) == null) {
-    host.vfs.writeFile(VSFTPD_CONF_PATH, VSFTPD_UPSTREAM_SAMPLE_CONF, 0, 0, 0o022);
+    host.vfs.writeFile(VSFTPD_CONF_PATH, VSFTPD_PACKAGE_CONF, 0, 0, 0o022);
   }
 }
 
@@ -102,7 +110,32 @@ function provisionFail2ban(host: PackageHost): void {
   }
 }
 
+function unpackFiles(host: PackageHost, files: readonly PackagedFile[], directories: readonly string[] = []): void {
+  for (const directory of directories) {
+    if (!host.vfs.exists(directory)) host.vfs.mkdirp(directory, 0o755, 0, 0);
+  }
+  for (const file of files) {
+    const directory = file.path.slice(0, file.path.lastIndexOf('/'));
+    if (!host.vfs.exists(directory)) host.vfs.mkdirp(directory, 0o755, 0, 0);
+    if (host.vfs.readFile(file.path) == null) host.vfs.writeFile(file.path, file.content, 0, 0, 0o022);
+    host.vfs.chmod(file.path, file.mode);
+  }
+}
+
+const IPTABLES_PERSISTENT_AUTOSAVE = [
+  `iptables-save > ${IPTABLES_RULES_DIRECTORY}/rules.v4`,
+  `ip6tables-save > ${IPTABLES_RULES_DIRECTORY}/rules.v6`,
+].join('\n');
+
+function provisionIptablesPersistent(host: PackageHost): void {
+  unpackFiles(host, IPTABLES_PERSISTENT_FILES, [IPTABLES_RULES_DIRECTORY]);
+  host.runMaintainerScript(IPTABLES_PERSISTENT_AUTOSAVE);
+}
+
 const PROVISIONERS: Readonly<Record<string, (host: PackageHost) => void>> = {
+  'netfilter-persistent': (host) => unpackFiles(host, NETFILTER_PERSISTENT_FILES, NETFILTER_PERSISTENT_DIRECTORIES),
+  'iptables-persistent': provisionIptablesPersistent,
+  'ipset-persistent': (host) => unpackFiles(host, IPSET_PERSISTENT_FILES, [IPTABLES_RULES_DIRECTORY]),
   fail2ban: provisionFail2ban,
   strongswan: provisionStrongswan,
   bind9: provisionBind9,
@@ -110,6 +143,7 @@ const PROVISIONERS: Readonly<Record<string, (host: PackageHost) => void>> = {
   radvd: provisionRadvd,
   'tftpd-hpa': provisionTftpd,
   auditd: (host) => provisionAuditPackageFiles(host.vfs),
+  'unattended-upgrades': (host) => provisionUnattendedUpgrades(host.vfs),
 };
 
 const PROGRAM_FILE_CONTENT = '\x7fELF';
@@ -146,6 +180,13 @@ export function installPackage(host: PackageHost, entry: PackageEntry): void {
     host.serviceMgr.start(unit);
   }
   recordPackageState(host, entry, 'installed');
+}
+
+export function upgradePackage(host: PackageHost, entry: PackageEntry, version: string): void {
+  recordPackageState(host, entry, 'installed', version);
+  for (const unit of entry.units ?? []) {
+    if (host.serviceMgr.isActive(unit)) host.serviceMgr.restart(unit);
+  }
 }
 
 export function removePackage(host: PackageHost, entry: PackageEntry, purge: boolean): void {

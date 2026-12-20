@@ -8,7 +8,7 @@ import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 
 interface TcpConnector {
   getTcpStack(): {
-    connect(ip: string, port: number): unknown;
+    connect(ip: string, port: number): { localPort: number } | null;
     listen(port: number, opts: { onAccept: (s: unknown) => void }): void;
   };
 }
@@ -38,10 +38,10 @@ describe('tcpdump P8 cleanup: -Q, snaplen truncation, -D, -r+-c, multicast/broad
 
     const pendingOut = pc1.executeCommand('sudo tcpdump -c 1 -nn -Q out tcp');
     await new Promise((resolve) => setTimeout(resolve, 30));
-    (pc1 as unknown as TcpConnector).getTcpStack().connect('10.0.0.2', 9000);
+    const socket = (pc1 as unknown as TcpConnector).getTcpStack().connect('10.0.0.2', 9000);
     await new Promise((resolve) => setTimeout(resolve, 50));
     const outResult = await pendingOut;
-    expect(outResult).toContain('10.0.0.1.32768 > 10.0.0.2.9000');
+    expect(outResult).toContain(`10.0.0.1.${socket?.localPort} > 10.0.0.2.9000`);
   });
 
   it('a small snaplen truncates the one-line summary to [|tcp] instead of decoding ports/flags', async () => {

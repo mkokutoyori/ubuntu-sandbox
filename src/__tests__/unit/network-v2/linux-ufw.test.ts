@@ -96,10 +96,9 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
       await server.executeCommand('ufw allow 22/tcp');
       await server.executeCommand('ufw allow 80/tcp');
 
-      const out = await server.executeCommand('ufw reset');
+      const out = await server.executeCommand('echo y | ufw reset');
       expect(out).toContain('Resetting all rules to installed defaults');
 
-      // After reset, ufw should be disabled and rules cleared
       const status = await server.executeCommand('ufw status');
       expect(status).toContain('Status: inactive');
     });
@@ -165,8 +164,8 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
 
     it('should reject invalid default policy', async () => {
       const server = new LinuxServer('linux-server', 'SRV1');
-      const out = await server.executeCommand('ufw default badpolicy incoming');
-      expect(out).toContain('ERROR');
+      const out = await server.executeCommand('ufw default badpolicy incoming; echo $?');
+      expect(out).toMatch(/^\nUsage: ufw COMMAND\n[\s\S]*\n1$/);
     });
 
     it('should show default policies in verbose status', async () => {
@@ -380,13 +379,14 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
       await server.executeCommand('ufw allow 443/tcp');
       await server.executeCommand('ufw enable');
 
-      const out = await server.executeCommand('ufw delete 2');
-      expect(out).toContain('Rule deleted');
+      const out = await server.executeCommand('ufw --force delete 2');
+      expect(out).toBe('Rule deleted');
 
       const status = await server.executeCommand('ufw status numbered');
       expect(status).toContain('22/tcp');
       expect(status).toContain('443/tcp');
-      expect(status).not.toContain('80/tcp');
+      expect(status).not.toMatch(/\] 80\/tcp\s+ALLOW/);
+      expect(status).toMatch(/\] 80\/tcp \(v6\)\s+ALLOW/);
     });
 
     it('should delete rule by specification', async () => {
@@ -569,14 +569,13 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
   describe('G8-10: Gestion des erreurs', () => {
     it('should show usage on invalid subcommand', async () => {
       const server = new LinuxServer('linux-server', 'SRV1');
-      const out = await server.executeCommand('ufw badcommand');
-      expect(out).toContain('ERROR');
+      const out = await server.executeCommand('ufw badcommand; echo $?');
+      expect(out).toMatch(/^\nUsage: ufw COMMAND\n[\s\S]*\n1$/);
     });
 
-    it('should show usage when no arguments', async () => {
+    it('says not enough args when typed alone, as frontend.parse_command does', async () => {
       const server = new LinuxServer('linux-server', 'SRV1');
-      const out = await server.executeCommand('ufw');
-      expect(out).toContain('Usage:');
+      expect(await server.executeCommand('ufw; echo $?')).toBe('ERROR: not enough args\n1');
     });
 
     it('should not add duplicate rules', async () => {
@@ -655,16 +654,16 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
     it('should not say v6 deleted when deleting IP-specific rule', async () => {
       const server = new LinuxServer('linux-server', 'SRV1');
       await server.executeCommand('ufw allow from 192.168.1.1 to any port 22');
-      const out = await server.executeCommand('ufw delete 1');
+      const out = await server.executeCommand('ufw --force delete 1');
       expect(out).toBe('Rules updated');
       expect(out).not.toContain('(v6)');
     });
 
-    it('should say v6 deleted when deleting Anywhere rule', async () => {
+    it('deleting the IPv4 rule of an Anywhere pair by number leaves its (v6) twin', async () => {
       const server = new LinuxServer('linux-server', 'SRV1');
       await server.executeCommand('ufw allow 22/tcp');
-      const out = await server.executeCommand('ufw delete 1');
-      expect(out).toContain('Rules updated (v6)');
+      expect(await server.executeCommand('ufw --force delete 1')).toBe('Rules updated');
+      expect(await server.executeCommand('ufw --force delete 1')).toBe('Rules updated (v6)');
     });
 
     it('should not say v6 in skip message for IP-specific duplicate', async () => {
@@ -865,14 +864,13 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
       expect(status).toContain('[ 1]');
       expect(status).toContain('[ 4]');
 
-      // Delete rule 2 (80/tcp v4) — should also remove v6 counterpart
-      const out = await server.executeCommand('ufw delete 2');
-      expect(out).toContain('Rule deleted');
-      expect(out).toContain('Rule deleted (v6)');
+      const out = await server.executeCommand('ufw --force delete 2');
+      expect(out).toBe('Rule deleted');
 
       const after = await server.executeCommand('ufw status');
       expect(after).toContain('22/tcp');
-      expect(after).not.toContain('80/tcp');
+      expect(after).not.toMatch(/^80\/tcp\s+ALLOW/m);
+      expect(after).toMatch(/^80\/tcp \(v6\) /m);
     });
 
     it('should delete v6 rule directly when targeting its number', async () => {
@@ -882,8 +880,7 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
       await server.executeCommand('ufw enable');
 
       // [1] 22/tcp, [2] 80/tcp, [3] 22/tcp (v6), [4] 80/tcp (v6)
-      // Delete rule 3 (22/tcp v6 only)
-      const out = await server.executeCommand('ufw delete 3');
+      const out = await server.executeCommand('ufw --force delete 3');
       expect(out).toBe('Rule deleted (v6)');
 
       // 22/tcp v4 should still exist
@@ -979,12 +976,11 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
       expect(rules).toContain('ufw6-user-input');
     });
 
-    it('should create /var/log/ufw.log on enable', async () => {
+    it('enabling writes nothing to /var/log/ufw.log: only the kernel lines routed by 20-ufw.conf land there', async () => {
       const server = new LinuxServer('linux-server', 'SRV1');
       await server.executeCommand('ufw enable');
-      const log = await server.executeCommand('cat /var/log/ufw.log');
-      expect(log).toContain('[UFW]');
-      expect(log).toContain('UFW enabled');
+      expect(await server.executeCommand('cat /var/log/ufw.log')).toBe('cat: /var/log/ufw.log: No such file or directory');
+      expect(await server.executeCommand('cat /etc/rsyslog.d/20-ufw.conf')).toContain(':msg,contains,"[UFW " /var/log/ufw.log');
     });
 
     it('should have ufw binary stub in /usr/sbin/', async () => {
@@ -1006,7 +1002,7 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
       const out = await server.executeCommand('cat /etc/ufw/before.rules');
       expect(out).toContain('ufw-before-input');
       expect(out).toContain('RELATED,ESTABLISHED');
-      expect(out).toContain('ICMP');
+      expect(out).toContain('-A ufw-before-input -p icmp --icmp-type echo-request -j ACCEPT');
       expect(out).toContain('COMMIT');
     });
 
@@ -1014,7 +1010,7 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
       const server = new LinuxServer('linux-server', 'SRV1');
       await server.executeCommand('ufw allow 22/tcp');
       await server.executeCommand('ufw enable');
-      await server.executeCommand('ufw reset');
+      await server.executeCommand('ufw --force reset');
 
       const conf = await server.executeCommand('cat /etc/ufw/ufw.conf');
       expect(conf).toContain('ENABLED=no');
@@ -1059,18 +1055,15 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
       expect(result).toMatch(/(?<![0-9])0% packet loss/);
     });
 
-    it('should block incoming ping when ufw enabled with default deny incoming', async () => {
+    it('lets the ping through, as before.rules accepts echo-request, and drops a new TCP connection under default deny incoming', async () => {
       const { pc, srv } = connectPCtoServer();
       await pc.executeCommand('ifconfig eth0 10.0.0.1');
       await srv.executeCommand('ifconfig eth0 10.0.0.2');
 
-      // Enable firewall on server (default: deny incoming)
       await srv.executeCommand('ufw enable');
 
-      // Ping from PC to server → server should drop the incoming ICMP
-      const result = await pc.executeCommand('ping -c 1 10.0.0.2');
-      expect(result).toContain('0 received');
-      expect(result).toContain('100% packet loss');
+      expect(await pc.executeCommand('ping -c 1 10.0.0.2')).toContain('1 received');
+      expect(await pc.executeCommand('nc -zv -w 1 10.0.0.2 22; echo $?')).toMatch(/timed out[\s\S]*\n1$/);
     });
 
     it('should allow ping after adding allow rule for source IP', async () => {
@@ -1087,18 +1080,15 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
       expect(result).toMatch(/(?<![0-9])0% packet loss/);
     });
 
-    it('should block ping from non-whitelisted IP', async () => {
+    it('should drop a TCP connection from a non-whitelisted IP', async () => {
       const { pc, srv } = connectPCtoServer();
       await pc.executeCommand('ifconfig eth0 10.0.0.99');
       await srv.executeCommand('ifconfig eth0 10.0.0.2');
 
-      // Only allow from 10.0.0.1 — pc is 10.0.0.99
       await srv.executeCommand('ufw allow from 10.0.0.1');
       await srv.executeCommand('ufw enable');
 
-      const result = await pc.executeCommand('ping -c 1 10.0.0.2');
-      expect(result).toContain('0 received');
-      expect(result).toContain('100% packet loss');
+      expect(await pc.executeCommand('nc -zv -w 1 10.0.0.2 22; echo $?')).toMatch(/timed out[\s\S]*\n1$/);
     });
 
     it('should stop blocking after disabling the firewall', async () => {
@@ -1106,29 +1096,21 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
       await pc.executeCommand('ifconfig eth0 10.0.0.1');
       await srv.executeCommand('ifconfig eth0 10.0.0.2');
 
-      // Enable → block
       await srv.executeCommand('ufw enable');
-      const blocked = await pc.executeCommand('ping -c 1 10.0.0.2');
-      expect(blocked).toContain('0 received');
+      expect(await pc.executeCommand('nc -zv -w 1 10.0.0.2 22; echo $?')).toMatch(/\n1$/);
 
-      // Disable → allow again
       await srv.executeCommand('ufw disable');
-      const allowed = await pc.executeCommand('ping -c 1 10.0.0.2');
-      expect(allowed).toContain('1 received');
-      expect(allowed).toMatch(/(?<![0-9])0% packet loss/);
+      expect(await pc.executeCommand('nc -zv -w 1 10.0.0.2 22; echo $?')).toMatch(/succeeded!\n0$/);
     });
 
-    it('should block ping on LinuxPC with ufw deny incoming', async () => {
+    it('should drop a TCP connection to a LinuxPC with ufw deny incoming', async () => {
       const { pc1, pc2 } = connectTwoPCs();
       await pc1.executeCommand('ifconfig eth0 10.0.0.1');
       await pc2.executeCommand('ifconfig eth0 10.0.0.2');
 
-      // Enable firewall on PC2
       await pc2.executeCommand('sudo ufw enable');
 
-      const result = await pc1.executeCommand('ping -c 1 10.0.0.2');
-      expect(result).toContain('0 received');
-      expect(result).toContain('100% packet loss');
+      expect(await pc1.executeCommand('nc -zv -w 1 10.0.0.2 22; echo $?')).toMatch(/timed out[\s\S]*\n1$/);
     });
 
     it('should allow CIDR-based source filtering', async () => {
@@ -1165,14 +1147,11 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
       await pc.executeCommand('ifconfig eth0 10.0.0.1');
       await srv.executeCommand('ifconfig eth0 10.0.0.2');
 
-      // Deny from 10.0.0.1 first, then allow all — deny should win
       await srv.executeCommand('ufw deny from 10.0.0.1');
       await srv.executeCommand('ufw allow from 10.0.0.0/24');
       await srv.executeCommand('ufw enable');
 
-      const result = await pc.executeCommand('ping -c 1 10.0.0.2');
-      expect(result).toContain('0 received');
-      expect(result).toContain('100% packet loss');
+      expect(await pc.executeCommand('nc -zv -w 1 10.0.0.2 22; echo $?')).toMatch(/timed out[\s\S]*\n1$/);
     });
 
     it('should allow after reset clears all rules', async () => {
@@ -1180,15 +1159,11 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
       await pc.executeCommand('ifconfig eth0 10.0.0.1');
       await srv.executeCommand('ifconfig eth0 10.0.0.2');
 
-      // Enable firewall (blocks)
       await srv.executeCommand('ufw enable');
-      const blocked = await pc.executeCommand('ping -c 1 10.0.0.2');
-      expect(blocked).toContain('0 received');
+      expect(await pc.executeCommand('nc -zv -w 1 10.0.0.2 22; echo $?')).toMatch(/\n1$/);
 
-      // Reset clears everything (also disables)
-      await srv.executeCommand('ufw reset');
-      const after = await pc.executeCommand('ping -c 1 10.0.0.2');
-      expect(after).toContain('1 received');
+      await srv.executeCommand('ufw --force reset');
+      expect(await pc.executeCommand('nc -zv -w 1 10.0.0.2 22; echo $?')).toMatch(/succeeded!\n0$/);
     });
 
     it('should block outgoing ping when ufw default deny outgoing', async () => {
@@ -1223,7 +1198,7 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
       expect(result).toMatch(/(?<![0-9])0% packet loss/);
     });
 
-    it('should send ICMP destination-unreachable on reject (not silent drop)', async () => {
+    it('a default reject policy answers a TCP connection at once, and before.rules still answers the ping', async () => {
       const { pc, srv } = connectPCtoServer();
       await pc.executeCommand('ifconfig eth0 10.0.0.1');
       await srv.executeCommand('ifconfig eth0 10.0.0.2');
@@ -1232,14 +1207,11 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
       await srv.executeCommand('ufw default reject incoming');
       await srv.executeCommand('ufw enable');
 
-      // Ping should fail fast with an ICMP unreachable instead of timeout —
-      // ufw's default-reject policy explicitly uses icmp-port-unreachable.
-      const result = await pc.executeCommand('ping -c 1 10.0.0.2');
-      expect(result).toContain('Destination Port Unreachable');
-      expect(result).toContain('0 received');
+      expect(await pc.executeCommand('ping -c 1 10.0.0.2')).toContain('1 received');
+      expect(await pc.executeCommand('nc -zv -w 1 10.0.0.2 22')).toContain('Connection refused');
     });
 
-    it('should send ICMP unreachable on reject rule match', async () => {
+    it('a reject rule for a source with no protocol rejects with the ICMP default', async () => {
       const { pc, srv } = connectPCtoServer();
       await pc.executeCommand('ifconfig eth0 10.0.0.1');
       await srv.executeCommand('ifconfig eth0 10.0.0.2');
@@ -1248,11 +1220,8 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
       await srv.executeCommand('ufw reject from 10.0.0.1');
       await srv.executeCommand('ufw enable');
 
-      // Bare reject (no explicit icmp type) defaults to
-      // icmp-port-unreachable, exactly like real iptables REJECT.
-      const result = await pc.executeCommand('ping -c 1 10.0.0.2');
-      expect(result).toContain('Destination Port Unreachable');
-      expect(result).toContain('0 received');
+      expect(await pc.executeCommand('nc -zv -w 1 10.0.0.2 22')).toContain('Connection refused');
+      expect(await srv.executeCommand('iptables -S ufw-user-input')).toContain('-A ufw-user-input -s 10.0.0.1/32 -j REJECT');
     });
   });
 
@@ -1453,7 +1422,7 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
       fw.execute(['enable']);
 
       // The v6 rule must actually be present in the live ip6tables engine.
-      const rendered = ip6t.execute(['-S', 'ufw-user-input']).output;
+      const rendered = ip6t.execute(['-S', 'ufw6-user-input']).output;
       expect(rendered).toContain('--dport 80');
 
       const v4Result = ipt.filterPacket({
@@ -1641,8 +1610,9 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
       expect(out).toContain("Default routed policy changed to 'reject'");
     });
 
-    it('should show routed policy in status verbose', async () => {
+    it('should show routed policy in status verbose once forwarding is on', async () => {
       await server.executeCommand('ufw default allow routed');
+      await server.executeCommand('sysctl -w net.ipv4.ip_forward=1');
       await server.executeCommand('ufw enable');
       const out = await server.executeCommand('ufw status verbose');
       expect(out).toContain('allow (routed)');
@@ -1675,13 +1645,14 @@ describe('Group 8: UFW (Uncomplicated Firewall)', () => {
       expect(out).not.toContain('No chain');
     });
 
-    it('should reset routed policy on ufw reset', async () => {
+    it('ufw reset leaves the routed policy of /etc/default/ufw, and status says disabled while forwarding is off', async () => {
       await server.executeCommand('ufw default allow routed');
       await server.executeCommand('ufw enable');
-      await server.executeCommand('ufw reset');
+      await server.executeCommand('ufw --force reset');
       await server.executeCommand('ufw enable');
-      const out = await server.executeCommand('ufw status verbose');
-      expect(out).toContain('disabled (routed)');
+      expect(await server.executeCommand('ufw status verbose')).toContain('disabled (routed)');
+      await server.executeCommand('sysctl -w net.ipv4.ip_forward=1');
+      expect(await server.executeCommand('ufw status verbose')).toContain('allow (routed)');
     });
   });
 });

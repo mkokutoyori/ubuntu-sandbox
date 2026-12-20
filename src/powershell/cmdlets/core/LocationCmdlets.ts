@@ -7,7 +7,7 @@ import { isRegistryPath } from '@/network/devices/windows/PSRegistryProvider';
 import { PROVIDER_QUALIFIER, joinProviderPath, providerSegments } from '@/powershell/runtime/PSLocationState';
 import { expandPathSpec, pathItemOf } from './PathCmdlets';
 import { driveNotFound, pathNotFound, type ProviderFailure } from './ProviderFailures';
-import { FOREIGN_DRIVES, declaredDrive, foreignDrive, mappedPath, pathInfoOf, qualifierOf, type Declared } from './ProviderPaths';
+import { FOREIGN_DRIVES, declaredDrive, fileSystemDriveExists, foreignDrive, mappedPath, pathInfoOf, qualifierOf, type Declared } from './ProviderPaths';
 
 const stackNotFound = (name: string): string => `Cannot find location stack '${name}'. It does not exist or it is not a container.`;
 const resolvedToMultiple = (typed: string): ProviderFailure => ({
@@ -82,7 +82,7 @@ function locate(ctx: CmdletContext, typed: string, literal: boolean): Located {
   const fs = ctx.providers.filesystem;
   if (fs === undefined) return { refusal: pathNotFound(typed) };
   const absolute = fs.normalizePath(typed, fs.getCwd());
-  if (qualifier !== null && !fs.exists(`${qualifier.toUpperCase()}:\\`)) return { refusal: driveNotFound(qualifier.toUpperCase()) };
+  if (qualifier !== null && !fileSystemDriveExists(ctx, qualifier)) return { refusal: driveNotFound(qualifier.toUpperCase()) };
   const matches = !literal && hasWildcard(typed)
     ? expandPathSpec(fs, absolute).filter(candidate => fs.isDirectory(candidate))
     : [absolute].filter(candidate => fs.isDirectory(candidate));

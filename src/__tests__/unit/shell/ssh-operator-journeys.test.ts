@@ -176,7 +176,11 @@ describe('SSH operator journeys — multi-step end-to-end scenarios', () => {
     await sudoSub(t, 'sudo useradd -m zoe', 'alice');
     await sudoSub(t, 'sudo gpasswd -a zoe sudo', 'alice');
     await sudoSub(t, 'sudo passwd zoe', 'alice');
-    await typeSub(t, 'echo "zoepw\\nzoepw" | sudo passwd --stdin zoe 2>/dev/null || true');
+    for (const prompt of ['New password: ', 'Retype new password: ']) {
+      expect((t.currentInputMode as { promptText?: string }).promptText).toBe(prompt);
+      t.setPasswordBuf('Zo3-pass-word'); t.handleKey(key('Enter')); await flush();
+    }
+    expectAnyLine(t, /passwd: password updated successfully/);
     await typeSub(t, 'getent passwd zoe');
     expectAnyLine(t, /^zoe:/);
     await typeSub(t, 'exit');

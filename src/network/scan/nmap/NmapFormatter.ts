@@ -65,8 +65,10 @@ function pluralPorts(n: number): string {
  */
 function notShownLine(host: HostReport): string | null {
   if (!host.notShown) return null;
+  const stateTotal = (state: string): number => host.notShown!.groups
+    .filter((group) => group.state === state).reduce((sum, group) => sum + group.ports.length, 0);
   const parts = host.notShown.groups.map((g) =>
-    `${g.ports.length} ${g.state} ${g.protocol} ${pluralPorts(g.ports.length)} (${g.reason})`);
+    `${g.ports.length} ${g.state} ${g.protocol} ${pluralPorts(stateTotal(g.state))} (${g.reason})`);
   return `Not shown: ${parts.join(', ')}`;
 }
 
@@ -134,6 +136,10 @@ function renderHost(host: HostReport, options: NmapOptions): string[] {
     ? ` (${numToStringSigdigits(host.times.srtt / 1_000_000, 2)}s latency)` : '';
   lines.push(`Host is up${received}${ttl}${latency}.`);
   const notShown = notShownLine(host);
+  if (notShown && host.ports.length === 0) {
+    const ignored = host.notShown!.groups.reduce((sum, group) => sum + group.ports.length, 0);
+    lines.push(`All ${ignored} scanned ports on ${hostLabel(host)} are in ignored states.`);
+  }
   if (notShown) lines.push(notShown);
   lines.push(...renderTable(host, options));
   // nmap.cc:2339 : `printmacinfo` vient APRES la table des ports et AVANT

@@ -122,8 +122,8 @@ describe('New-Item reports the item it made', () => {
 
   it('prints the file entry for a file under another directory', async () => {
     const shell = await powershell();
-    const output = await shell.run('New-Item C:\\Windows\\fresh.txt -ItemType File');
-    expect(header(output)).toBe('Directory: C:\\Windows');
+    const output = await shell.run('New-Item C:\\Users\\User\\Documents\\fresh.txt -ItemType File');
+    expect(header(output)).toBe('Directory: C:\\Users\\User\\Documents');
     expect(output).toContain('-a----');
     expect(output).toContain('fresh.txt');
   });

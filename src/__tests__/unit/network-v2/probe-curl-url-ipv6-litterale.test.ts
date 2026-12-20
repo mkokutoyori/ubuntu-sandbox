@@ -64,7 +64,7 @@ describe('curl on a Windows host with an IPv6 literal', () => {
     await srv.executeCommand('ip -6 addr add 2001:db8:1::2/64 dev eth0');
     await srv.executeCommand('systemctl start nginx');
     expect(await pc.executeCommand('curl.exe -s -m 5 "http://[2001:db8:1::2]/"')).toMatch(/nginx/i);
-    await pc.executeCommand('echo 2001:db8:1::2 v6only.example >> C:\\Windows\\System32\\drivers\\etc\\hosts');
+    pc.addHostsEntry('2001:db8:1::2', 'v6only.example');
     expect(await pc.executeCommand('curl.exe -s -m 5 http://v6only.example/')).toMatch(/nginx/i);
   });
 });

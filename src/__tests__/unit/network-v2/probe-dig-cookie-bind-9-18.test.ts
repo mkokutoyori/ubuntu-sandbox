@@ -18,7 +18,7 @@ import { Cable } from '@/network/hardware/Cable';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
-import { sipHash24 } from '@/network/rsyslog/SipHash';
+import { sipHash24 } from '@/crypto/mac/sipHash';
 import type { VirtualFileSystem } from '@/network/devices/linux/VirtualFileSystem';
 
 beforeEach(() => {

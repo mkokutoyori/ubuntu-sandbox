@@ -56,8 +56,8 @@ export interface SmbSessionView {
 
 // ── Wire PDUs (client → server) ─────────────────────────────────────────────
 
-export interface SmbNegotiateRequest { op: 'negotiate'; dialects?: SmbProtocol[] }
-export interface SmbSessionSetupRequest { op: 'session_setup'; username: string; password: string; workstation?: string; encrypt?: boolean }
+export interface SmbNegotiateRequest { op: 'negotiate'; dialects?: SmbProtocol[]; signingRequired?: boolean }
+export interface SmbSessionSetupRequest { op: 'session_setup'; username: string; password: string; workstation?: string; encrypt?: boolean; signingRequired?: boolean }
 export interface SmbTreeConnectRequest { op: 'tree_connect'; share: string }
 export interface SmbTreeDisconnectRequest { op: 'tree_disconnect'; treeId: number }
 export interface SmbReadRequest { op: 'read'; treeId: number; path: string }
@@ -102,7 +102,7 @@ export interface SmbEnumeratedShare { name: string; type: 'Disk' | 'IPC'; commen
 
 export interface SmbErrorResponse {
   ok: false;
-  status: 'STATUS_LOGON_FAILURE' | 'STATUS_ACCOUNT_LOCKED_OUT' | 'STATUS_ACCESS_DENIED' | 'STATUS_BAD_NETWORK_NAME'
+  status: 'STATUS_LOGON_FAILURE' | 'STATUS_ACCOUNT_LOCKED_OUT' | 'STATUS_ACCOUNT_DISABLED' | 'STATUS_LOGON_TYPE_NOT_GRANTED' | 'STATUS_ACCESS_DENIED' | 'STATUS_BAD_NETWORK_NAME'
     | 'STATUS_OBJECT_NAME_NOT_FOUND' | 'STATUS_NETWORK_NAME_DELETED' | 'STATUS_OBJECT_PATH_NOT_FOUND'
     | 'STATUS_NOT_FOUND' | 'STATUS_OBJECT_NAME_COLLISION' | 'STATUS_DIRECTORY_NOT_EMPTY'
     | 'STATUS_NOT_A_DIRECTORY' | 'STATUS_FILE_IS_A_DIRECTORY' | 'STATUS_OBJECT_NAME_INVALID'
@@ -111,7 +111,7 @@ export interface SmbErrorResponse {
 }
 
 export type SmbResponse =
-  | { ok: true; dialect: string }
+  | { ok: true; dialect: string; signingRequired?: boolean }
   | { ok: true; sessionId: number }
   | { ok: true; treeId: number }
   | { ok: true }

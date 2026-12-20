@@ -7,6 +7,8 @@ import { queryResult } from '../../engine/executor/ResultSet';
 import { registerView, queryView } from './registry';
 import type { ViewContext } from './types';
 
+const RMAN_CONFIGURATION_SECTION = 'RMAN CONFIGURATION';
+
 const SECTION_SIZES: ReadonlyArray<readonly [string, number, number]> = [
   ['DATABASE', 316, 1],
   ['CKPT PROGRESS', 8180, 5],
@@ -16,7 +18,7 @@ const SECTION_SIZES: ReadonlyArray<readonly [string, number, number]> = [
   ['FILENAME', 524, 4146],
   ['TABLESPACE', 68, 12],
   ['TEMPORARY FILENAME', 56, 200],
-  ['RMAN CONFIGURATION', 1108, 50],
+  [RMAN_CONFIGURATION_SECTION, 1108, 50],
   ['LOG HISTORY', 56, 292],
   ['OFFLINE RANGE', 200, 163],
   ['ARCHIVED LOG', 584, 31],
@@ -34,7 +36,6 @@ const SECTION_RECORDS: Readonly<Record<string, readonly string[]>> = {
   'FILENAME': ['V$DATAFILE', 'V$TEMPFILE', 'V$LOGFILE', 'V$CONTROLFILE'],
   'TABLESPACE': ['V$TABLESPACE'],
   'TEMPORARY FILENAME': ['V$TEMPFILE'],
-  'RMAN CONFIGURATION': [],
   'LOG HISTORY': ['V$LOG_HISTORY'],
   'OFFLINE RANGE': [],
   'ARCHIVED LOG': ['V$ARCHIVED_LOG'],
@@ -66,6 +67,10 @@ registerView({
         col.num('LAST_RECID'),
       ],
       SECTION_SIZES.map(([type, size, total]) => {
+        if (type === RMAN_CONFIGURATION_SECTION) {
+          const section = ctx.instance.rmanConfiguration();
+          return [type, size, total, Math.min(section.slotsUsed, total), 0, 0, section.lastRecid];
+        }
         const used = Math.min(recordsUsed(type, ctx), total);
         const circular = type === 'LOG HISTORY' || type === 'ARCHIVED LOG'
           || type === 'OFFLINE RANGE' || type.startsWith('BACKUP');

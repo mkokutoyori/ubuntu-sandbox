@@ -1,3 +1,7 @@
+import { oracleStampOfWall } from '@/database/oracle/time/RedoTimestamp';
+
+export type ImageCopyKind = 'datafile' | 'controlfile';
+
 export interface FormatSpecContext {
   readonly dbName:         string;
   readonly dbId:           number;
@@ -11,10 +15,11 @@ export interface FormatSpecContext {
   /** `%f`/`%N` ne valent que pour une COPIE IMAGE, qui porte un seul fichier. */
   readonly fileNumber?:    number;
   readonly tablespace?:    string;
+  readonly imageCopy?:     ImageCopyKind;
 }
 
 export const FORMAT_VARIABLES: readonly { readonly token: string; readonly description: string }[] = [
-  { token: '%U', description: 'unique filename: %u_%p_%c' },
+  { token: '%U', description: 'unique filename: %u_%p_%c for a backup piece, data_D-%d_I-%I_TS-%N_FNO-%f_%u for a datafile copy, cf_D-%d_id-%I_%u for a control file copy' },
   { token: '%u', description: '8-character unique name of the backup set' },
   { token: '%d', description: 'database name' },
   { token: '%n', description: 'database name padded to 8 characters' },
@@ -42,13 +47,16 @@ function compactDate(at: Date): string {
   return `${at.getFullYear()}${pad(at.getMonth() + 1)}${pad(at.getDate())}`;
 }
 
-function backupSetTimestamp(at: Date): string {
-  return String(Math.floor(at.getTime() / 1000));
+const SHORT_NAME_STAMP_SPAN = 2 ** 30;
+const SHORT_NAME_SET_SPAN = 1024;
+
+function backupSetStamp(at: Date): number {
+  return oracleStampOfWall(at.getFullYear(), at.getMonth(), at.getDate(), at.getHours(), at.getMinutes(), at.getSeconds());
 }
 
 function shortName(ctx: FormatSpecContext): string {
-  const stamp = Math.floor(ctx.at.getTime() / 1000).toString(36);
-  return `${ctx.setNumber.toString(36)}${stamp}`.slice(-8).padStart(8, '0');
+  const packed = (ctx.setNumber % SHORT_NAME_SET_SPAN) * SHORT_NAME_STAMP_SPAN + backupSetStamp(ctx.at) % SHORT_NAME_STAMP_SPAN;
+  return packed.toString(32).padStart(8, '0');
 }
 
 function paddedDbName(dbName: string): string {
@@ -57,6 +65,12 @@ function paddedDbName(dbName: string): string {
 
 export function autobackupName(dbId: number, at: Date, sequence: number): string {
   return `c-${dbId}-${compactDate(at)}-${pad(sequence).slice(-2)}`;
+}
+
+function uniqueName(ctx: FormatSpecContext, u: string): string {
+  if (ctx.imageCopy === 'datafile') return `data_D-${ctx.dbName}_I-${ctx.dbId}_TS-${ctx.tablespace}_FNO-${ctx.fileNumber}_${u}`;
+  if (ctx.imageCopy === 'controlfile') return `cf_D-${ctx.dbName}_id-${ctx.dbId}_${u}`;
+  return `${u}_${ctx.pieceNumber}_${ctx.copyNumber}`;
 }
 
 /**
@@ -87,10 +101,10 @@ export function resolveFormatSpec(format: string, ctx: FormatSpecContext): strin
         case '%n': return paddedDbName(ctx.dbName);
         case '%p': return String(ctx.pieceNumber);
         case '%s': return String(ctx.setNumber);
-        case '%t': return backupSetTimestamp(at);
+        case '%t': return String(backupSetStamp(at));
         case '%T': return compactDate(at);
         case '%u': return u;
-        case '%U': return `${u}_${ctx.setNumber}_${ctx.pieceNumber}_${ctx.copyNumber}`;
+        case '%U': return uniqueName(ctx, u);
         case '%Y': return String(at.getFullYear());
         default:   return token;
       }

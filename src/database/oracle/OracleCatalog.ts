@@ -302,6 +302,7 @@ export interface RecyclebinEntry {
   space: number;
   /** Drop timestamp. */
   droptime: Date;
+  createtime: Date;
   dropScn: number;
   baseObjectId: number | null;
   purgeObjectId: number | null;
@@ -444,14 +445,19 @@ export class OracleCatalog extends BaseCatalog {
 
   private queryingSessionSid: number | undefined;
 
-  withQuerySession<T>(session: { nls?: NlsSettings; sid?: number }, run: () => T): T {
+  private queryingContainerId: number | undefined;
+
+  withQuerySession<T>(session: { nls?: NlsSettings; sid?: number; containerId?: number }, run: () => T): T {
     const previousNls = this.queryingSessionNls;
     const previousSid = this.queryingSessionSid;
+    const previousContainer = this.queryingContainerId;
     this.queryingSessionNls = session.nls;
     this.queryingSessionSid = session.sid;
+    this.queryingContainerId = session.containerId;
     try { return run(); } finally {
       this.queryingSessionNls = previousNls;
       this.queryingSessionSid = previousSid;
+      this.queryingContainerId = previousContainer;
     }
   }
 
@@ -1010,7 +1016,7 @@ export class OracleCatalog extends BaseCatalog {
   ): void {
     let session = this.rmanSessions.get(sessionKey);
     if (!session) {
-      session = { recid: this.rmanSessions.size + 1, stamp: Math.floor(hostNowDate().getTime() / 1000) };
+      session = { recid: this.rmanSessions.size + 1, stamp: this.instance.stampAt(hostNowDate().getTime()) };
       this.rmanSessions.set(sessionKey, session);
     }
     this.recordUnifiedAudit({
@@ -1862,6 +1868,7 @@ export class OracleCatalog extends BaseCatalog {
 
     // Special tables
     if (upper === 'DICTIONARY' || upper === 'DICT') return this.queryDictionary();
+    if (upper === 'RECYCLEBIN') return withRealColumnTypes('USER_RECYCLEBIN', this.queryUSER('USER_RECYCLEBIN', currentUser));
     if (upper === 'DUAL' || upper === 'SYS.DUAL') return this.queryDual();
     if (upper === 'TAB' || upper === 'CAT') return this.queryTabCat(currentUser, upper === 'CAT');
 
@@ -1889,6 +1896,7 @@ export class OracleCatalog extends BaseCatalog {
       enabledRoles,
       sessionNls: this.queryingSessionNls,
       sessionSid: this.queryingSessionSid,
+      sessionContainerId: this.queryingContainerId,
     });
     if (fromRegistry) return withRealColumnTypes(upper, fromRegistry);
 
@@ -1916,6 +1924,7 @@ export class OracleCatalog extends BaseCatalog {
       currentUser: _currentUser,
       sessionNls: this.queryingSessionNls,
       sessionSid: this.queryingSessionSid,
+      sessionContainerId: this.queryingContainerId,
     });
     if (fromRegistry) return fromRegistry;
     // Unknown V$/GV$ view → let the executor raise ORA-00942 (table or
@@ -1939,6 +1948,7 @@ export class OracleCatalog extends BaseCatalog {
       currentUser,
       sessionNls: this.queryingSessionNls,
       sessionSid: this.queryingSessionSid,
+      sessionContainerId: this.queryingContainerId,
     });
     return fromRegistry ?? null; // Unknown view — fall through to table lookup
   }
@@ -1983,7 +1993,6 @@ export class OracleCatalog extends BaseCatalog {
   private canAccessFixedView(user: string, name: string): boolean {
     if (this.canAccessDictionaryViews(user)) return true;
     if (PUBLIC_FIXED_VIEWS.has(name.replace(/^GV\$/, 'V$'))) return true;
-    if (user.toUpperCase() === 'PUBLIC') return true;
     const engine = this.getSecurityEngine();
     if (!engine) return true;
     const underscored = name.replace(/^(G?V)\$/, '$1_$');

@@ -278,12 +278,14 @@ describe('SSH advanced realism — multi-hop, service control, user admin', () =
     expectAnyLine(t, /DROP\s+tcp.*dpt:8080/);
   });
 
-  test('§A17 — Windows→Linux: sudo ufw enable + status reports active', async () => {
+  test('§A17 — Windows→Linux: sudo ufw enable asks its ssh question on the server, y enables it', async () => {
     const { winA } = await buildLan();
     const t = new WindowsTerminalSession('t', winA);
     await t.init();
     await winSshLogin(t, 'ssh alice@10.0.0.3', 'alice');
     await sudoSub(t, 'sudo ufw enable', 'alice');
+    expect((t.currentInputMode as { promptText?: string }).promptText).toBe('Command may disrupt existing ssh connections. Proceed with operation (y|n)? ');
+    await typeSub(t, 'y');
     await sudoSub(t, 'sudo ufw status', 'alice');
     expectAnyLine(t, /Status:\s+active/);
   });

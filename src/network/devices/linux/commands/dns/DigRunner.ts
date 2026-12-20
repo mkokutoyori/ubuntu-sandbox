@@ -18,7 +18,7 @@ import type {
   ARecordData, NsRecordData, ResourceRecord, ResourceRecordData,
 } from '@/network/dns/wire/ResourceRecord';
 import { formatQuestionLine, formatRdata, formatRecordLine, formatRecordLinesMultiline, headerFlags, isDisplayableRecord } from './RecordFormat';
-import { bindVersion } from './BindVersion';
+import { bindVersionOf } from '../../bind9/BindVersion';
 import { parseResolvConf, searchCandidates } from '../../nss/ResolvConf';
 import type { ResolvConfOptions } from '../../nss/ResolvConf';
 
@@ -289,7 +289,7 @@ function commandLines(invocation: DigInvocation): string[] {
   if (!invocation.display.cmd) return [];
   return [
     '',
-    `; <<>> DiG ${bindVersion()} <<>> ${invocation.typedArguments}`,
+    `; <<>> DiG ${bindVersionOf('dnsutils')} <<>> ${invocation.typedArguments}`,
     ...(invocation.serverGiven ? ['; (1 server found)'] : []),
     ';; global options: +cmd',
   ];

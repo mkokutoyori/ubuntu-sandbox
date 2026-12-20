@@ -12,7 +12,7 @@ import { registerView } from './registry';
 registerView({
   name: 'V$RMAN_STATUS',
   comment: 'RMAN job progress',
-  query({ runtime }) {
+  query({ instance, runtime }) {
     const bySet = new Map<number, typeof runtime.backups[number]>();
     for (const b of runtime.backups) {
       if (!bySet.has(b.setId)) bySet.set(b.setId, b);
@@ -31,7 +31,7 @@ registerView({
         col.num('OUTPUT_BYTES'),
       ],
       [...bySet.values()].map((b, idx) => [
-        idx + 1, b.setId, b.startedAt,
+        idx + 1, b.setId, instance.stampAt(b.startedAt),
         b.type === 'ARCHIVELOG' ? 'BACKUP ARCHIVELOG' : 'BACKUP',
         b.status === 'COMPLETED' ? 'COMPLETED' : 'FAILED',
         b.type === 'ARCHIVELOG' ? 5 : 1,

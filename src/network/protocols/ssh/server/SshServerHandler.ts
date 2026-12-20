@@ -588,7 +588,7 @@ export class SshServerHandler {
               const shell = this.ctx.getShell(user, user.homeDirectory, {
                 interactive: true,
                 clientIp,
-                clientPort: 50_000 + (user.username.length * 7 % 10_000),
+                clientPort: this.ctx.clientPort?.(clientIp),
                 ...(info.agent === null ? {} : { agent: info.agent }),
               });
               info.shellSession = new SshShellSession(channel, info.pty, {

@@ -11,7 +11,6 @@ export interface Fail2banLogSink {
 
 export interface Fail2banIptablesSink {
   execute(args: string[]): { exitCode: number };
-  hasChain(name: string): boolean;
 }
 
 export interface Fail2banJournalSink {
@@ -253,6 +252,8 @@ export class Fail2banAgent {
     this.ignore = this.parseIgnoreList();
     this.tickets.clear();
     this.connections.clear();
+    this.totalFailedCount = 0;
+    this.totalBannedCount = 0;
     if (jail === null) {
       for (const ip of Array.from(this.active.keys())) this.forget(ip);
       return;
@@ -261,6 +262,7 @@ export class Fail2banAgent {
     for (const ban of Array.from(this.active.values())) {
       if (now >= ban.until) { this.forget(ban.ip); continue; }
       this.applyBan(ban.ip);
+      this.totalBannedCount += 1;
       this.writeLog(now, 'fail2ban.actions', 'NOTICE', `Restore Ban ${ban.ip}`);
       this.journal?.log(`[${jail.name}] Restore Ban ${ban.ip}`);
     }
@@ -368,11 +370,9 @@ export class Fail2banAgent {
   private ensureChain(): void {
     if (this.chainInstalled || this.jail === null) return;
     const chain = this.chainName();
-    if (!this.iptables.hasChain(chain)) {
-      this.iptables.execute(['-w', '-N', chain]);
-      this.iptables.execute(['-w', '-A', chain, '-j', 'RETURN']);
-      this.iptables.execute(['-w', '-I', 'INPUT', '-p', 'tcp', '-m', 'multiport', '--dports', this.jail.port, '-j', chain]);
-    }
+    this.iptables.execute(['-w', '-N', chain]);
+    this.iptables.execute(['-w', '-A', chain, '-j', 'RETURN']);
+    this.iptables.execute(['-w', '-I', 'INPUT', '-p', 'tcp', '-m', 'multiport', '--dports', this.jail.port, '-j', chain]);
     this.chainInstalled = true;
   }
 

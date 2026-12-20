@@ -60,3 +60,54 @@ test('09-comptes-en-ordre.json (Linux security book, end of part 2) opens throug
   expect(await runOnLabDevice(page, 'SRV-TILLEULS', "sudo stat -c '%a %G' /srv/dossiers")).toMatch(/^2770 veto$/m);
   expect(opened.pageErrors).toEqual([]);
 });
+
+const LINUX_SECURITY_DOOR_LAB = join(process.cwd(), 'tutoriels/securiser-linux-de-zero-a-heros/labs/14-porte-blindee.json');
+
+test('14-porte-blindee.json (Linux security book, end of part 3) opens through the Import button, every device and cable, with sshd hardened and fail2ban on guard', async ({ page }) => {
+  const opened = await openLabThroughImportButton(page, LINUX_SECURITY_DOOR_LAB);
+  expect(opened.missingCables).toEqual([]);
+  expect(opened.cables).toBe(opened.expectedCables);
+  expect(await runOnLabDevice(page, 'PC-ADMIN', 'ping -c 2 srv-tilleuls')).toMatch(/(?<![0-9])0% packet loss/);
+  expect(await runOnLabDevice(page, 'SRV-TILLEULS', "sudo sshd -T | grep -E '^(permitrootlogin|passwordauthentication)'")).toMatch(/^permitrootlogin no\npasswordauthentication no$/m);
+  expect(await runOnLabDevice(page, 'SRV-TILLEULS', 'sudo systemctl is-active fail2ban')).toMatch(/^active$/m);
+  expect(await runOnLabDevice(page, 'SRV-SAUVEGARDE', 'ssh -o BatchMode=yes -o StrictHostKeyChecking=no camille@srv-tilleuls hostname')).toMatch(/Permission denied \(publickey\)/);
+  expect(opened.pageErrors).toEqual([]);
+});
+
+const LINUX_SECURITY_LOCKED_LAB = join(process.cwd(), 'tutoriels/securiser-linux-de-zero-a-heros/labs/19-clinique-verrouillee.json');
+
+test('19-clinique-verrouillee.json (Linux security book, end of part 4) opens through the Import button, every device and cable, with both servers behind UFW and the router filtering Internet', async ({ page }) => {
+  const opened = await openLabThroughImportButton(page, LINUX_SECURITY_LOCKED_LAB);
+  expect(opened.missingCables).toEqual([]);
+  expect(opened.cables).toBe(opened.expectedCables);
+  expect(await runOnLabDevice(page, 'SRV-SAUVEGARDE', 'sudo ufw status')).toMatch(/^22\/tcp +ALLOW +192\.168\.10\.10 +# PC-ADMIN$/m);
+  expect(await runOnLabDevice(page, 'PC-ADMIN', 'nc -zv -w 2 192.168.20.20 22')).toMatch(/succeeded!$/m);
+  expect(await runOnLabDevice(page, 'PC-PIRATE', 'nc -zv -w 2 192.168.20.20 22')).toMatch(/No route to host$/m);
+  expect(await runOnLabDevice(page, 'PC-PIRATE', 'curl -s -o /dev/null -w "%{http_code}\\n" http://192.168.20.10')).toMatch(/^200$/m);
+  expect(opened.pageErrors).toEqual([]);
+});
+
+const WINDOWS_SECURITY_LAB = join(process.cwd(), 'tutoriels/securiser-windows-server-de-zero-a-heros/labs/00-cabinet.json');
+
+test('00-cabinet.json (Windows Server security book) opens through the Import button, every device and cable, the offices reach the server and its weak points are the ones the book audits', async ({ page }) => {
+  const opened = await openLabThroughImportButton(page, WINDOWS_SECURITY_LAB);
+  expect(opened.missingCables).toEqual([]);
+  expect(opened.cables).toBe(opened.expectedCables);
+  expect(await runOnLabDevice(page, 'PC-ADMIN', 'ping -n 2 192.168.20.10')).toMatch(/\(0% loss\)/);
+  expect(await runOnLabDevice(page, 'SRV-ARPEGE', 'net localgroup Administrators')).toMatch(/^stagiaire$/m);
+  expect(await runOnLabDevice(page, 'SRV-SAUVEGARDE', "smbclient //192.168.20.10/Compta -U 'paul%azerty' -c 'get clients.csv /tmp/clients.csv'")).toMatch(/^getting file \\clients\.csv/m);
+  expect(opened.pageErrors).toEqual([]);
+});
+
+const WINDOWS_SECURITY_PART_TWO_LAB = join(process.cwd(), 'tutoriels/securiser-windows-server-de-zero-a-heros/labs/10-fin-de-la-partie-2.json');
+
+test('10-fin-de-la-partie-2.json (Windows Server security book, end of part 2) opens through the Import button, every device and cable, with the accounts, the policy and the share the TP left', async ({ page }) => {
+  const opened = await openLabThroughImportButton(page, WINDOWS_SECURITY_PART_TWO_LAB);
+  expect(opened.missingCables).toEqual([]);
+  expect(opened.cables).toBe(opened.expectedCables);
+  expect(await runOnLabDevice(page, 'PC-COMPTA', 'ping -n 2 192.168.20.10')).toMatch(/\(0% loss\)/);
+  expect(await runOnLabDevice(page, 'SRV-ARPEGE', 'net accounts')).toMatch(/^Minimum password length:\s+12$/m);
+  expect(await runOnLabDevice(page, 'SRV-SAUVEGARDE', "smbclient //192.168.20.10/Compta -U 'sophie%Un-bureau-pres-de-la-fenetre!' -c 'get clients.csv /tmp/clients.csv'")).toMatch(/^getting file \\clients\.csv/m);
+  expect(await runOnLabDevice(page, 'SRV-SAUVEGARDE', "smbclient //192.168.20.10/Compta -U 'paul%Le-chat-de-Marie-dort!' -c 'get clients.csv /tmp/clients.csv'")).toMatch(/^session setup failed: NT_STATUS_ACCOUNT_DISABLED$/m);
+  expect(opened.pageErrors).toEqual([]);
+});

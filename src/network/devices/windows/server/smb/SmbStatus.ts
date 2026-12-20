@@ -3,12 +3,15 @@ import {
   ERROR_INVALID_NAME, ERROR_INVALID_PARAMETER, ERROR_PATH_NOT_FOUND, ERROR_SHARING_VIOLATION,
 } from '../../win32ErrorText';
 import type { SmbErrorResponse } from './SmbTypes';
+import { WIN32_MESSAGES } from '../../Win32Messages';
 
 export type SmbStatus = SmbErrorResponse['status'];
 
 export const SMB_STATUS_MESSAGE: Record<SmbStatus, string> = {
   STATUS_LOGON_FAILURE: 'The user name or password is incorrect.',
-  STATUS_ACCOUNT_LOCKED_OUT: 'The referenced account is currently locked out and may not be logged on to.',
+  STATUS_ACCOUNT_LOCKED_OUT: WIN32_MESSAGES.get(1909)!,
+  STATUS_ACCOUNT_DISABLED: WIN32_MESSAGES.get(1331)!,
+  STATUS_LOGON_TYPE_NOT_GRANTED: WIN32_MESSAGES.get(1385)!,
   STATUS_ACCESS_DENIED: ERROR_ACCESS_DENIED,
   STATUS_BAD_NETWORK_NAME: 'The network name cannot be found.',
   STATUS_OBJECT_NAME_NOT_FOUND: ERROR_FILE_NOT_FOUND,

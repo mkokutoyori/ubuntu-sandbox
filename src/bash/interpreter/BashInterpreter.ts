@@ -44,7 +44,7 @@ import { isBuiltin, isShellBuiltinName, executeBuiltin } from '@/bash/runtime/Bu
 import { parseDeclarationFlags } from '@/bash/runtime/Declare';
 import type { DeclarationCommand } from '@/bash/runtime/Declare';
 import { RedirectWriteError } from './RedirectWriteError';
-import { OutputLog } from '@/bash/runtime/OutputLog';
+import { OutputLog, withTrailingNewline } from '@/bash/runtime/OutputLog';
 import type { Newline } from '@/bash/runtime/OutputLog';
 import { StdinSource } from '@/bash/runtime/StdinSource';
 import { fnmatch } from '@/network/devices/linux/fs/Glob';
@@ -127,12 +127,8 @@ function normalizeResult(result: ExternalCommandResult | string): ExternalComman
   return result;
 }
 
-function ensureTrailingNewline(s: string): string {
-  return s.length === 0 || s.endsWith('\n') ? s : s + '\n';
-}
-
 function terminalText(output: string, lineOriented: boolean | undefined): string {
-  return lineOriented === false ? output : ensureTrailingNewline(output);
+  return lineOriented === false ? output : withTrailingNewline(output);
 }
 
 /** IO context for file redirections. */
@@ -168,6 +164,7 @@ export interface IOContext {
   beginBackgroundSubshell?(label: string): number;
   endBackgroundSubshell?(pid: number, outcome: { cwd: string; image: readonly string[] | null; output: string; exitCode: number; parked: boolean }): void;
   backgroundAnnouncement?(pid: number): string | null;
+  labelBackgroundJob?(pid: number, command: string): void;
   ignoresStdin?(argv: readonly string[]): boolean;
 }
 
@@ -513,7 +510,7 @@ export class BashInterpreter {
       if (this.execRedirect.stdout) {
         const { path, append, pipe } = this.execRedirect.stdout;
         const written = this.execRedirect.mergeStderr
-          ? after.entries().map((chunk) => (chunk.newline === 'never' ? chunk.text : ensureTrailingNewline(chunk.text))).join('')
+          ? after.entries().map((chunk) => (chunk.newline === 'never' ? chunk.text : withTrailingNewline(chunk.text))).join('')
           : after.stream(1);
         this.io.writeFile(path, written, append);
         excluded.add(1);
@@ -923,7 +920,9 @@ export class BashInterpreter {
     if (operands.length === 0) {
       this.jobs.clear();
       this.env.lastExitCode = 0;
-      return true;
+      if (this.externalChildren.size === 0) return true;
+      this.externalChildren.clear();
+      return false;
     }
     if (operands.every((operand) => this.externalChildren.has(operand))) return false;
     let status = 0;
@@ -1246,6 +1245,7 @@ export class BashInterpreter {
     const backgroundedPid = yield* this.runWithPlan(plan, cmdName, () => this.dispatchCommand(args, node, plan));
     if (refused) this.env.lastExitCode = 1;
     if (backgroundedPid !== undefined) {
+      this.io?.labelBackgroundJob?.(backgroundedPid, commandString(node));
       yield* this.bindBackgroundStdout(node.redirections, backgroundedPid);
       this.announceBackground(backgroundedPid);
     }
@@ -1374,9 +1374,9 @@ export class BashInterpreter {
   }
 
   private prefixDiagnostics(text: string, bare = false, builtin?: string, childShell = false): string {
-    if (childShell) return ensureTrailingNewline(text);
+    if (childShell) return withTrailingNewline(text);
     const prefix = this.diagnosticPrefix();
-    return ensureTrailingNewline(text).split(/(?<=\n)/).map((raw) => {
+    return withTrailingNewline(text).split(/(?<=\n)/).map((raw) => {
       const named = builtin !== undefined && raw.startsWith(`${builtin}: `) && !raw.startsWith(`${builtin}: usage: `);
       const line = named ? `bash: ${raw}` : raw.replace(/^bash: line \d+: /, 'bash: ');
       if (line.startsWith('bash: ')) return prefix + line.slice(6);
@@ -1580,7 +1580,12 @@ export class BashInterpreter {
     let stdoutPath: string | undefined;
     for (const redir of redirections) {
       const target = yield* this.expandWordG(redir.target);
-      if (redir.fd === 2) {
+      const duplicatesDescriptor = redir.op === '>&' && (/^\d+$/.test(target) || target === '-');
+      if (redir.op === '&>' || redir.op === '&>>' || (redir.op === '>&' && !duplicatesDescriptor)) {
+        stdoutPath = this.absolutePath(target);
+        this.io.bindBackgroundStdout(pid, stdoutPath);
+        this.io.bindBackgroundStderr?.(pid, stdoutPath, true);
+      } else if (redir.fd === 2) {
         if (redir.op === '>' || redir.op === '>>') this.io.bindBackgroundStderr?.(pid, this.absolutePath(target), redir.op === '>>');
         else if (redir.op === '>&' && target === '1' && stdoutPath !== undefined) this.io.bindBackgroundStderr?.(pid, stdoutPath, true);
       } else if ((redir.op === '>' || redir.op === '>>') && (redir.fd === undefined || redir.fd === 1)) {
@@ -1700,11 +1705,11 @@ export class BashInterpreter {
       const fd = chunk.fd === 2 || (chunk.ambiguous && plan.sinks.has(1) !== plan.sinks.has(2)) ? 2 : 1;
       const sink = plan.sinks.get(fd) ?? this.fdOutputs.get(fd) ?? (fd === 1 ? { kind: 'out' as const } : { kind: 'err' as const });
       switch (sink.kind) {
-        case 'out': this.log.write(1, fd === 2 && chunk.ambiguous ? ensureTrailingNewline(chunk.text) : chunk.text, fd === 2 && chunk.ambiguous ? 'never' : chunk.newline, chunk.ambiguous && chunk.fd === 1); break;
-        case 'err': this.log.write(2, chunk.fd === 2 ? chunk.text : ensureTrailingNewline(chunk.text), 'never'); break;
+        case 'out': this.log.write(1, fd === 2 && chunk.ambiguous ? withTrailingNewline(chunk.text) : chunk.text, fd === 2 && chunk.ambiguous ? 'never' : chunk.newline, chunk.ambiguous && chunk.fd === 1); break;
+        case 'err': this.log.write(2, chunk.fd === 2 ? chunk.text : withTrailingNewline(chunk.text), 'never'); break;
         case 'file':
           try {
-            this.io!.writeFile(sink.path, chunk.newline === 'always' ? ensureTrailingNewline(chunk.text) : chunk.text, true);
+            this.io!.writeFile(sink.path, chunk.newline === 'always' ? withTrailingNewline(chunk.text) : chunk.text, true);
           } catch (e) {
             if (e instanceof Error) this.emitError(this.redirectFailureText(e, command));
             this.env.lastExitCode = 1;

@@ -13,6 +13,10 @@
  * Discriminated with git stash on src/network: 2 of 4 fall before the fix (the two un-NAT'd active-mode
  * transfers) ; the other two pass either way and are named: the PASV witness (unaffected by this change) and
  * the NAT boundary case (no ExpectedFlow exists on either side of the fix, so nothing carries it then either).
+ *
+ * `apt install vsftpd` writes the /etc/vsftpd.conf of the jammy package (anonymous_enable=NO, local_enable=YES); the
+ * upstream sample this test relied on enabled anonymous FTP by default. The test serves anonymous FTP, so it now says so
+ * (anonymous_enable=YES) and restarts vsftpd, which reads its configuration only when it starts, as on a real machine.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { createDevice } from '@/network/devices/DeviceFactory';
@@ -55,6 +59,7 @@ async function lab(nat: boolean) {
   await srv.executeCommand('ip route add default via 203.0.113.1');
   if (nat) await fw.executeCommand('config router static\nedit 1\nset dst 10.1.0.0 255.255.255.0\nset device "port1"\nend');
   await srv.executeCommand('apt install -y vsftpd');
+  await srv.executeCommand("sed -i 's/^anonymous_enable=NO/anonymous_enable=YES/' /etc/vsftpd.conf; systemctl restart vsftpd");
   await srv.executeCommand('echo "ACTIVE_MODE_PAYLOAD" > /srv/ftp/active.txt');
   return { pc, srv };
 }

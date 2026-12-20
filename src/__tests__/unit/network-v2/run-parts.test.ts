@@ -388,8 +388,7 @@ describe('Linux run-parts System Suite', () => {
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts --verbose /tmp/parts');
-      expect(output.toLowerCase()).toContain('running');
-      expect(output.toLowerCase()).toContain('scripta');
+      expect(output).toContain('run-parts: executing /tmp/parts/scripta');
     });
 
     it('35. should suppress normal logging outputs and show only errors with --report', async () => {
@@ -462,7 +461,7 @@ describe('Linux run-parts System Suite', () => {
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts -v /tmp/parts');
-      expect(output.toLowerCase()).toContain('running');
+      expect(output).toContain('run-parts: executing /tmp/parts/scripta');
     });
 
     it('43. should list non-executable scripts with -l / --list short option', async () => {
@@ -764,14 +763,15 @@ describe('Linux run-parts System Suite', () => {
       expect(output.trim()).toBe('0077');
     });
 
-    it('75. should ignore exit codes of scripts if --exit-on-error is not evaluated', async () => {
+    it('75. should report a failing script and exit 1 even when --exit-on-error is not set (run-parts.c, debianutils 5.5)', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
       await pc.executeCommand('echo "exit 10" > /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
-      const output = await pc.executeCommand('run-parts /tmp/parts && echo "IGNORED"');
-      expect(output).toContain('IGNORED');
+      const output = await pc.executeCommand('run-parts /tmp/parts || echo "STATUS $?"');
+      expect(output).toContain('run-parts: /tmp/parts/scripta exited with return code 10');
+      expect(output).toContain('STATUS 1');
     });
 
     it('76. should reject umask values containing alpha-characters (e.g. --umask=abc)', async () => {
@@ -878,14 +878,16 @@ describe('Linux run-parts System Suite', () => {
       expect(output.toLowerCase()).toMatch(/invalid|error/);
     });
 
-    it('89. should not propagate the exit code of failed script if --exit-on-error is NOT set', async () => {
+    it('89. should keep running the next scripts after a failure when --exit-on-error is NOT set, without propagating the script\'s own code', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
       await pc.executeCommand('echo "exit 5" > /tmp/parts/scripta');
-      await pc.executeCommand('chmod +x /tmp/parts/scripta');
+      await pc.executeCommand('echo "echo after" > /tmp/parts/scriptb');
+      await pc.executeCommand('chmod +x /tmp/parts/scripta /tmp/parts/scriptb');
       
-      const output = await pc.executeCommand('run-parts /tmp/parts && echo "CLEARED"');
-      expect(output).toContain('CLEARED');
+      const output = await pc.executeCommand('run-parts /tmp/parts; echo "STATUS $?"');
+      expect(output).toContain('after');
+      expect(output).toContain('STATUS 1');
     });
 
     it('90. should execute successfully and return status 0 when arguments contain escaped quotes', async () => {
@@ -1050,7 +1052,8 @@ describe('Linux run-parts System Suite', () => {
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts /tmp/parts');
-      expect(output.trim()).toBe(''); // stdin is empty, read should terminate immediately
+      expect(output).not.toContain('line:');
+      expect(output.trim()).toBe('run-parts: /tmp/parts/scripta exited with return code 1');
     });
 
     it('107. should print sequential executed messages inside syslog if verbose mode is active', async () => {
@@ -1096,14 +1099,14 @@ describe('Linux run-parts System Suite', () => {
       expect(output.trim()).toBe(''); // Environment variable does not spill to parent shell
     });
 
-    it('111. should preserve script return status code inside process statistics lists', async () => {
+    it('111. should exit 1, not the script\'s own code, when a script fails', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
       await pc.executeCommand('echo "exit 3" > /tmp/parts/scripta');
       await pc.executeCommand('chmod +x /tmp/parts/scripta');
       
       const output = await pc.executeCommand('run-parts /tmp/parts; echo $?');
-      expect(output.trim()).toBe('0'); // run-parts returns 0 overall even if script fails, unless exit-on-error is set
+      expect(output.trim().split('\n')).toEqual(['run-parts: /tmp/parts/scripta exited with return code 3', '1']);
     });
 
     it('112. should execute scripts containing complex multiline calculations', async () => {
@@ -1272,7 +1275,7 @@ describe('Linux run-parts System Suite', () => {
       expect(output.trim()).toBe('');
     });
 
-    it('130. should support exit codes propagation of last failed script if --exit-on-error is evaluated and multiple files fail', async () => {
+    it('130. should stop at the first failing script with --exit-on-error and exit 1', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
       await pc.executeCommand('echo "exit 4" > /tmp/parts/01script');
@@ -1280,7 +1283,7 @@ describe('Linux run-parts System Suite', () => {
       await pc.executeCommand('chmod +x /tmp/parts/01script /tmp/parts/02script');
       
       const output = await pc.executeCommand('run-parts --exit-on-error /tmp/parts || echo $?');
-      expect(output.trim()).toBe('4'); // terminates on first failure (01script exits with 4)
+      expect(output.trim().split('\n')).toEqual(['run-parts: /tmp/parts/01script exited with return code 4', '1']);
     });
 
     it('131. should handle directory names containing special shell parameters gracefully', async () => {

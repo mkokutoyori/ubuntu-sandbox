@@ -49,7 +49,7 @@ const LINUX: Platform = {
   write: async (device, path, content) => { await device.executeCommand(`sh -c 'printf "%s\\n" "${content}" > ${path}'`); },
 };
 const WINDOWS: Platform = {
-  name: 'windows', revokedPath: 'C:/revoked.pub', knownHosts: 'C:\\Users\\User\\.ssh\\known_hosts',
+  name: 'windows', revokedPath: 'C:/Users/User/revoked.pub', knownHosts: 'C:\\Users\\User\\.ssh\\known_hosts',
   write: async (device, path, content) => { await device.executeCommand(`echo ${content}> ${path.replace(/\//g, '\\')}`); },
 };
 

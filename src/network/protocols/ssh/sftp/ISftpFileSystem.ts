@@ -36,6 +36,7 @@ export interface SftpFileAttrs {
 
 export interface SftpDirEntry extends SftpFileAttrs {
   readonly name: string;
+  readonly links?: number;
 }
 
 export interface ISftpNavigable {

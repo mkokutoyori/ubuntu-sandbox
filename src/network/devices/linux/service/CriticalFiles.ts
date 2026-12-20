@@ -199,6 +199,7 @@ export const STANDARD_BIN_PATHS: Readonly<Record<string, string>> = {
   lid: '/usr/sbin/lid', conntrack: '/usr/sbin/conntrack',
   vsftpd: '/usr/sbin/vsftpd',
   'fail2ban-client': '/usr/bin/fail2ban-client', ufw: '/usr/sbin/ufw',
+  'unattended-upgrade': '/usr/bin/unattended-upgrade',
   // The two HTTP servers and their control tool. They are here for two
   // reasons that meet: their systemd units name these paths in
   // `ExecStart` (§F5.10 judges a service on the existence of its

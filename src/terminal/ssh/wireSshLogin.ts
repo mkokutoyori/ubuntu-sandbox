@@ -21,7 +21,7 @@ import { opensshIdentificationFor } from '@/network/protocols/ssh/serverIdentifi
 import type { Equipment } from '@/network/equipment/Equipment';
 import type { TcpConnector } from '@/network/tcp/types';
 import { SshSession } from '@/network/protocols/ssh/session/SshSession';
-import { SshConnectOptionsBuilder, type SshClientAuthentication, type StrictHostKeyChecking } from '@/network/protocols/ssh/SshConnectOptions';
+import { SshConnectOptionsBuilder, type SshClientAuthentication, type StrictHostKeyChecking, type SuppliedPassword } from '@/network/protocols/ssh/SshConnectOptions';
 import { sshClientProfileOf } from '@/network/protocols/ssh/SshClientProfile';
 import type { SshAlgorithmPreferences } from '@/network/protocols/ssh/transport/SshTransport';
 import { TerminalSshInteractionHandler } from '@/network/protocols/ssh/session/TerminalSshInteractionHandler';
@@ -32,7 +32,8 @@ import { isOk } from '@/network/protocols/ssh/Result';
 import type { ISshShellChannel } from '@/network/protocols/ssh/channels/ISshChannel';
 import { peerLiveness } from '@/network/protocols/ssh/sessionLiveness';
 import type { AgentPort } from '@/network/protocols/ssh/agent/AgentService';
-import { sshLocalFsFor, knownHostsPathFor, sshLocalIdentityFor, defaultIdentityFilesFor } from '@/network/protocols/ssh/localFs/sshLocalFsFor';
+import { sshLocalFsFor, knownHostsPathFor, sshLocalIdentityFor, defaultIdentityFilesFor, sshClientFileNameFor } from '@/network/protocols/ssh/localFs/sshLocalFsFor';
+import { openSshReleaseFor } from '@/network/protocols/ssh/OpenSshRelease';
 import { IPAddress } from '@/network/core/types';
 import { OPENSSH_SSH, sshWireFailureLine, type SshDialect } from '@/terminal/ssh/sshDialect';
 import { parseDialAddress } from '@/network/tcp/dial';
@@ -103,7 +104,8 @@ export interface WireSshLoginRequest {
    * instead of letting the SSH layer prompt — the exchange on the wire
    * is the same either way, only the keyboard route differs.
    */
-  readonly password?: string;
+  readonly password?: SuppliedPassword;
+  readonly fileNames?: ReadonlyMap<string, string>;
   readonly strict?: StrictHostKeyChecking;
   readonly identityFiles?: readonly string[];
   readonly certificateFiles?: readonly string[];
@@ -246,6 +248,7 @@ export async function openWireSshConnection(
   }
 
   const profile = sshClientProfileOf(req.device);
+  const defaultFileName = sshClientFileNameFor(req.device, req.localUser);
   const silentHandler = req.credentialless ? new SilentSshInteractionHandler('') : null;
   const hostKeyAuthority = (req.device as unknown as {
     sshHostKeyAuthority?: () => ((host: string, key: SshHostKey) => boolean) | undefined;
@@ -257,6 +260,8 @@ export async function openWireSshConnection(
     localUid: req.localUid ?? sshLocalIdentityFor(req.device, req.localUser).uid,
     localGid: req.localGid ?? sshLocalIdentityFor(req.device, req.localUser).gid,
     knownHostsPath: knownHostsPathFor(req.device, req.localUser),
+    localFileName: (path) => req.fileNames?.get(path) ?? defaultFileName(path),
+    knownHostsRemovalHint: openSshReleaseFor(req.device.getOSType()).knownHostsRemovalHint,
     credentialless: req.credentialless,
     ...(req.agent && req.identitiesOnly !== true ? { agent: req.agent } : {}),
     ...(hostKeyAuthority ? { hostKeyAuthority } : {}),

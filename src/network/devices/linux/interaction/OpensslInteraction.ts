@@ -2,6 +2,7 @@ import type {
   CommandInteractionPlan, InteractionRuntime, InteractionStep, InteractionValidation,
 } from '@/shell/interaction/CommandInteraction';
 import { tokenize } from '../LinuxShellParser';
+import { shellQuote } from './ShellWords';
 import { ENC_ALGOS } from '@/network/crypto/openssl/OpenSslEnc';
 import { isEncryptedPrivateKeyPem } from '@/network/pki/pem';
 
@@ -45,10 +46,6 @@ const ATTRIBUTES_HEADER = [
   "Please enter the following 'extra' attributes",
   'to be sent with your certificate request',
 ];
-
-function shellQuote(token: string): string {
-  return `'${token.replace(/'/g, "'\\''")}'`;
-}
 
 function lengthRefusal(field: DistinguishedNameField, value: string): string | null {
   if (value.length > field.maximum) {

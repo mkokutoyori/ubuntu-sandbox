@@ -14,6 +14,7 @@ import type {
   VirtualFileSystem,
 } from '@/network/devices/linux/VirtualFileSystem';
 import { fileTextOfWireString, wireStringOfFileText } from '@/crypto/encoding';
+import { lsSize } from '@/network/devices/linux/LinuxFileCommands';
 import { type Result, err, ok } from '../Result';
 import type {
   EntryType,
@@ -226,7 +227,7 @@ function toFileAttrs(inode: INode): SftpFileAttrs {
     mode: inode.permissions || defaultModeForType(inode.type),
     uid: inode.uid,
     gid: inode.gid,
-    size: inode.size,
+    size: lsSize(inode),
     mtime: inode.mtime,
   };
 }
@@ -234,6 +235,7 @@ function toFileAttrs(inode: INode): SftpFileAttrs {
 function toDirEntry(entry: DirEntry): SftpDirEntry {
   return {
     name: entry.name,
+    links: entry.inode.linkCount,
     ...toFileAttrs(entry.inode),
   };
 }

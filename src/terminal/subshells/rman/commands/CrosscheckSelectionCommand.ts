@@ -6,14 +6,13 @@ import { RMAN_ERRORS, rmanMessage, rmanStackAfter } from '../core/RmanMessages';
 import { formatFailureTime, rmanWall } from '../core/pureUtils';
 import { unknownCopyTargetFailure } from '../core/unknownTarget';
 import { selectBackupSetsByFilter } from '../core/backupSelection';
-import { archivedLogTimeFailure, parseArchivedLogRange, selectArchivedLogs, timesBackedUp } from '../core/archivedLogRange';
+import { archivedLogTimeFailure, currentIncarnationScn, parseArchivedLogRange, selectArchivedLogs, timesBackedUp } from '../core/archivedLogRange';
 import { rmanNowMs } from '../core/pureUtils';
 import { completedWithin, parseCompletedClause } from '../core/completedTime';
-import { NO_ARCHIVED_LOG, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY, selectDatafileCopies } from '../core/datafileCopyListing';
+import { NO_ARCHIVED_LOG, NO_BACKUP, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY, selectDatafileCopies } from '../core/datafileCopyListing';
 import { ORACLE_CONFIG } from '@/database/oracle/OracleConfig';
 
 const CHANNEL = ['allocated channel: ORA_DISK_1', 'channel ORA_DISK_1: SID=100 device type=DISK'];
-const NO_BACKUP = 'specification does not match any backup in the repository';
 
 export type CrosscheckSelection = 'FILTER' | 'BACKUPSET' | 'BACKUPPIECE' | 'ARCHIVELOG' | 'COPY' | 'CONTROLFILE_COPY' | 'CONTROLFILECOPY_TAG' | 'CONTROLFILECOPY_NAME' | 'COPY_TAG' | 'COPY_COMPLETED' | 'COPY_SPFILE';
 
@@ -48,8 +47,8 @@ export class CrosscheckSelectionCommand implements IRmanCommand<void> {
       case 'ARCHIVELOG': {
         const range = parseArchivedLogRange(specification, rmanNowMs(ctx));
         if (range.timeError !== undefined) return failure(...archivedLogTimeFailure(range.timeError));
-        const selected = selectArchivedLogs(ctx.getArchivedLogs?.() ?? [], range, log => timesBackedUp(snapshot.value.sets, log));
-        return engine.run(JobBuilder.crosscheck('ARCHIVELOG', selected.length === 0 ? { emptyMessage: NO_ARCHIVED_LOG } : { logs: selected.map(log => `${log.thread}:${log.sequence}`).join(',') }));
+        const selected = selectArchivedLogs(ctx.getArchivedLogs?.() ?? [], range, log => timesBackedUp(snapshot.value.sets, log), currentIncarnationScn(ctx));
+        return engine.run(JobBuilder.crosscheck('ARCHIVELOG', selected.length === 0 ? { emptyMessage: NO_ARCHIVED_LOG } : { logs: selected.map(log => log.path).join('\n') }));
       }
       case 'COPY_SPFILE':
         return failure(RMAN_ERRORS.RMAN_06535);

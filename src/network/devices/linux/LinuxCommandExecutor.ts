@@ -12,6 +12,7 @@ import { superuserAdmittedAsOsdba } from './OracleOsAuthentication';
 import { nssAddress, resolveHostnameFor } from '../NameResolution';
 import { mountUsageRefusal, umountBadUsage } from './commands/system/MountOptions';
 import { runFindmnt, type FindmntHost, type MountRow } from './commands/system/Findmnt';
+import { runUfw } from './commands/system/Ufw';
 import { dashedUuid, randomUuidBits } from '../host/hardware/HardwareIdentity';
 import { simulatedDigest } from '@/network/dns/dnssec/Digest';
 import { asStderrResult, gnuOptionSet, refuseUnknownGnuOption } from './GnuOptionGuard';
@@ -165,6 +166,7 @@ import { SystemIdentity } from '../host/identity';
 import type { InterruptToken } from '@/bash/interpreter/BashInterpreter';
 import { runScript, runScriptAsync, runScriptContent, runScriptContentAsync, type ScriptResult } from '@/bash/runtime/ScriptRunner';
 import { parentShellOptions, seedWithShellOnly } from '@/bash/runtime/Environment';
+import { withTrailingNewline } from '@/bash/runtime/OutputLog';
 import { DEBUGGER_START_FILE, DEFAULT_PRIMARY_PROMPT, invocationVariables, isPosixInvocation, parseShellInvocation, stringDumpOf, type ShellInvocation, type ShellProgram } from '@/bash/runtime/ShellInvocation';
 import { loginDefsEnvironment } from './iam/fs/LoginDefs';
 import { dumpTranslatableStrings, type StringDump } from '@/bash/parser/TranslatableStrings';
@@ -177,6 +179,7 @@ import { type IpNetworkContext } from './LinuxIpCommand';
 import { cmdDf, runDu, cmdFree } from './LinuxSystemCommands';
 import { cmdVmstat } from './system/Vmstat';
 import { cmdMpstat } from './system/Mpstat';
+import { MACHINE_ID_PATH, parsePlainId128File } from './system/Id128';
 import { cmdIostat } from './system/Iostat';
 import { cmdPidstat } from './system/Pidstat';
 import { parseDstatArgs, DSTAT_USAGE, DSTAT_VERSION, DSTAT_LISTING } from './system/Dstat';
@@ -251,7 +254,7 @@ import {
 } from './iam/SudoCommandLine';
 import { getDefaultScheduler, type IScheduler, type TimerHandle } from '@/events/Scheduler';
 import { LinuxJobTable } from './jobs/LinuxJobTable';
-import { cmdJobs, cmdFg, cmdBg, cmdDisown } from './jobs/JobCommands';
+import { cmdJobs, cmdFg, cmdBg, cmdDisown, formatJob } from './jobs/JobCommands';
 import {
   execChannelOptionsFor, joinRemoteCommand, verboseTranscript as sshVerboseTranscript, remoteQuotingOf, splitSshFlags, sshClientRefusal, sshWireFailureResult, sshWireSuccessResult,
   wireExecTarget, proxyJumpRequest, type SshClientOpts, type SshClientResult, type WireExecTarget, type SshPasswordDriver,
@@ -427,7 +430,7 @@ const KNOWN_LINUX_COMMANDS: readonly string[] = [
   'ssh', 'sshpass', 'scp', 'sftp', 'rsync', 'telnet', 'nc', 'ncat', 'tcpdump', 'tc',
   'ssh-keygen', 'ssh-add', 'ssh-agent', 'ssh-copy-id', 'ssh-keyscan',
   'iptables', 'iptables-save', 'iptables-restore', 'ipset',
-  'ip6tables', 'ip6tables-save', 'ip6tables-restore', 'nft', 'ufw', 'firewall-cmd', 'netfilter-persistent',
+  'ip6tables', 'ip6tables-save', 'ip6tables-restore', 'nft', 'ufw', 'firewall-cmd',
   // Editors
   'nano', 'rnano', 'vi', 'vim', 'emacs', 'ed',
   // Archives / packages
@@ -1268,9 +1271,7 @@ export class LinuxCommandExecutor {
     // real login shell. Server profiles run as root.
     const shellUser = !isServer ? 'user' : 'root';
     const shellUid = !isServer ? 1000 : 0;
-    // A login shell is a child of sshd when one is running, else of init.
-    const sshd = this.processMgr.list({ comm: 'sshd' })[0];
-    const shellPpid = sshd?.pid ?? 1;
+    const shellPpid = 1;
     const shell = this.processMgr.spawn({
       command: '-bash',
       comm: 'bash',
@@ -1306,7 +1307,7 @@ export class LinuxCommandExecutor {
     const id = this.identity;
     this.vfs.writeFile('/etc/os-release', id.os.render(), 0, 0, 0o022);
     this.vfs.writeFile('/etc/lsb-release', id.os.renderLsbRelease(), 0, 0, 0o022);
-    this.vfs.writeFile('/etc/machine-id', `${id.machineId}\n`, 0, 0, 0o022);
+    this.vfs.writeFile(MACHINE_ID_PATH, `${id.machineId}\n`, 0, 0, 0o022);
     this.vfs.writeFile('/etc/timezone', `${id.timezone}\n`, 0, 0, 0o022);
     this.vfs.writeFile('/etc/default/locale', id.toLocaleConf(), 0, 0, 0o022);
     this.vfs.writeFile('/etc/default/keyboard', id.toKeyboardConf(), 0, 0, 0o022);
@@ -1354,6 +1355,13 @@ export class LinuxCommandExecutor {
     this.setKernelHostname(staticHostname(this.vfs));
   }
 
+  private setUpMachineId(): void {
+    const stored = this.vfs.readFile(MACHINE_ID_PATH);
+    const id = stored === null ? null : parsePlainId128File(stored);
+    if (id !== null) this.identity.setMachineId(id);
+    else this.vfs.writeFile(MACHINE_ID_PATH, `${this.identity.machineId}\n`, 0, 0, 0o022);
+  }
+
   rebootCycle(): void {
     this.auditRules.rebootReset();
     // PRD-Iptables-UFW.md Phase 7 (objectif B.6): real netfilter state
@@ -1362,12 +1370,14 @@ export class LinuxCommandExecutor {
     // reconstruct whatever was actually persisted to disk.
     this.iptables.resetAll();
     this.ip6tables.resetAll();
+    this.setUpMachineId();
     this.serviceMgr.rebootCycle();
     this.bootKernelHostname();
     this.kernelDomainNameValue = '(none)';
   }
 
   bootFromRestoredDisk(keptRunning: ReadonlySet<string>): void {
+    this.setUpMachineId();
     this.serviceJournal?.dispose();
     this.serviceJournal = null;
     this.serviceMgr.bootUnitsThatWereRunning(keptRunning, () => {
@@ -3914,8 +3924,14 @@ export class LinuxCommandExecutor {
         exitCode = 0;
         const finished = pending
           .then((r) => {
-            job.capturedOutput = r.output;
             job.exitCode = r.exitCode;
+            const stdoutFile = this.lateStdout.get(proc.pid)?.file;
+            if (stdoutFile !== undefined && r.interleaved !== undefined && this.lateStderr.get(proc.pid)?.file?.path === stdoutFile.path) {
+              this.emitLateStdout(proc.pid, withTrailingNewline(r.interleaved));
+              return;
+            }
+            if (stdoutFile === undefined) job.capturedOutput = r.output;
+            else if (r.output !== '') this.emitLateStdout(proc.pid, withTrailingNewline(r.output));
             if (r.stderr) this.emitLateStderr(proc.pid, `${r.stderr}\n`);
           })
           .catch(() => { job.exitCode = 1; })
@@ -4158,21 +4174,19 @@ export class LinuxCommandExecutor {
     if (proc) this.processMgr.setState(job.pid, 'Z');
   }
 
+  private withJobNotices(output: string): string {
+    const notices = this.drainFinishedJobNotices();
+    if (notices.length === 0) return output;
+    return output ? `${output}\n${notices.join('\n')}` : notices.join('\n');
+  }
+
   private drainFinishedJobNotices(): string[] {
     const out: string[] = [];
     const now = this.logicalNow();
     for (const job of this.jobTable.list()) {
       if (!job.isFinished() || job.notified) continue;
       if (job.completesAt === undefined || job.completesAt > now) continue;
-      const marker = this.jobTable.isCurrent(job.id) ? '+'
-        : this.jobTable.isPrevious(job.id) ? '-' : ' ';
-      const label = job.state === 'Done' ? 'Done'
-        : job.state === 'Killed' ? `Killed` : `Exit ${job.exitCode ?? 1}`;
-      out.push(`[${job.id}]${marker}  ${padToWidth(label, 20)}${stripTrailingAmp(job.command)}`);
-      // Notified but NOT reaped here — see reapDueBackgroundJobs, which
-      // cleans this job up on the *next* command so the zombie window
-      // stays genuinely observable in between.
-      job.notified = true;
+      out.push(formatJob(this.jobTable, job, false));
     }
     return out;
   }
@@ -4196,6 +4210,7 @@ export class LinuxCommandExecutor {
     for (const job of targets) {
       if (job.completesAt !== undefined && scoped) {
         this.spendSeconds(Math.max(0, job.completesAt - this.logicalNow()) / 1000);
+        job.notified = true;
       } else if (job.completesAt !== undefined) {
         this.stepClock(job.completesAt - this.logicalNow());
         this.completeBackgroundJob(job);
@@ -4204,7 +4219,7 @@ export class LinuxCommandExecutor {
         this.jobTable.remove(job.id);
       }
     }
-    this.lastExitCode = last;
+    this.lastExitCode = specs.length === 0 ? 0 : last;
     return '';
   }
 
@@ -4500,16 +4515,9 @@ export class LinuxCommandExecutor {
     const outerEnv = this._cmdEnv;
     try {
       const top = this.executeDepth === 1;
-      let notices: string[] = [];
-      if (top) {
-        this.reapDueBackgroundJobs();
-        notices = this.drainFinishedJobNotices();
-      }
+      if (top) this.reapDueBackgroundJobs();
       const out = this.executeCore(input);
-      if (top && notices.length > 0) {
-        return out ? `${notices.join('\n')}\n${out}` : notices.join('\n');
-      }
-      return out;
+      return top ? this.withJobNotices(out) : out;
     } finally {
       this.executeDepth--;
       this._cmdEnv = outerEnv;
@@ -4636,11 +4644,11 @@ export class LinuxCommandExecutor {
    * argv is not a network command and the synchronous dispatch applies.
    */
   private networkRunner:
-    | ((argv: string[], env?: Record<string, string>, viaSudo?: boolean | string, stdin?: string, outputPiped?: boolean) => Promise<{ output: string; exitCode: number; stderr?: string }> | null)
+    | ((argv: string[], env?: Record<string, string>, viaSudo?: boolean | string, stdin?: string, outputPiped?: boolean) => Promise<ForegroundResult> | null)
     | null = null;
 
   setNetworkCommandRunner(
-    runner: (argv: string[], env?: Record<string, string>, viaSudo?: boolean | string, stdin?: string, outputPiped?: boolean) => Promise<{ output: string; exitCode: number; stderr?: string }> | null,
+    runner: (argv: string[], env?: Record<string, string>, viaSudo?: boolean | string, stdin?: string, outputPiped?: boolean) => Promise<ForegroundResult> | null,
   ): void {
     this.networkRunner = runner;
   }
@@ -4680,16 +4688,9 @@ export class LinuxCommandExecutor {
     const outerEnv = this._cmdEnv;
     try {
       const top = this.executeDepth === 1;
-      let notices: string[] = [];
-      if (top) {
-        this.reapDueBackgroundJobs();
-        notices = this.drainFinishedJobNotices();
-      }
+      if (top) this.reapDueBackgroundJobs();
       const out = await this.executeCoreAsync(input);
-      if (top && notices.length > 0) {
-        return out ? `${notices.join('\n')}\n${out}` : notices.join('\n');
-      }
-      return out;
+      return top ? this.withJobNotices(out) : out;
     } finally {
       this.executeDepth--;
       this._cmdEnv = outerEnv;
@@ -5038,6 +5039,17 @@ export class LinuxCommandExecutor {
 
   currentPid(): number {
     return this.currentBashPid();
+  }
+
+  isUnderSsh(): boolean {
+    const visited = new Set<number>();
+    let process = this.processMgr.get(this.currentBashPid());
+    while (process !== undefined && process.ppid > 1 && !visited.has(process.pid)) {
+      visited.add(process.pid);
+      process = this.processMgr.get(process.ppid);
+      if (process?.comm === 'sshd') return true;
+    }
+    return false;
   }
 
   withProcessIdentity<T>(pid: number, fn: () => T): T {
@@ -6083,6 +6095,10 @@ export class LinuxCommandExecutor {
       backgroundAnnouncement: (pid: number) => {
         const job = this.jobTable.findByPid(pid);
         return job === undefined ? null : `[${job.id}] ${pid}`;
+      },
+      labelBackgroundJob: (pid: number, command: string) => {
+        const job = this.jobTable.findByPid(pid);
+        if (job !== undefined) job.command = `${command} &`;
       },
       ignoresStdin: (argv: readonly string[]) => ignoresStandardInput(argv),
       beginBackgroundSubshell: (label: string) => this.beginBackgroundSubshell(label),
@@ -7168,77 +7184,27 @@ export class LinuxCommandExecutor {
           )));
       }
 
-      // iptables-save — dump all rules in iptables-save format
-      case 'ufw': {
-        const out = this.firewall.execute(args);
-        // PRD-Iptables-UFW.md Phase 5 (objectif A.1): `ufw enable`/`disable`
-        // drive `systemctl status ufw` too, so it reflects real firewall
-        // state in both directions.
-        if (!out.startsWith('ERROR')) {
-          if (args[0] === 'enable') this.serviceMgr.start('ufw');
-          else if (args[0] === 'disable') this.serviceMgr.stop('ufw');
-        }
-        return { output: out, exitCode: out.startsWith('ERROR') ? 1 : 0 };
-      }
+      case 'ufw': return runUfw(this, args, stdin);
 
-      case 'iptables-save': {
-        return { output: this.iptables.executeSave(), exitCode: 0 };
-      }
+      case 'iptables-save': return this.runIptablesSave(this.iptables, args);
 
       // iptables-restore — load rules from stdin
       case 'iptables-restore': {
         const input = stdin ?? '';
         if (!input) return { output: 'iptables-restore: unable to read from stdin', exitCode: 1 };
-        const result = this.iptables.executeRestore(input);
+        const result = this.iptables.executeRestore(input, args.includes('-n') || args.includes('--noflush'));
         return { output: result.output, exitCode: result.exitCode };
       }
 
       // ip6tables-save — dump all v6 rules in iptables-save format
-      case 'ip6tables-save': {
-        return { output: this.ip6tables.executeSave(), exitCode: 0 };
-      }
+      case 'ip6tables-save': return this.runIptablesSave(this.ip6tables, args);
 
       // ip6tables-restore — load v6 rules from stdin
       case 'ip6tables-restore': {
         const input = stdin ?? '';
         if (!input) return { output: 'ip6tables-restore: unable to read from stdin', exitCode: 1 };
-        const result = this.ip6tables.executeRestore(input);
+        const result = this.ip6tables.executeRestore(input, args.includes('-n') || args.includes('--noflush'));
         return { output: result.output, exitCode: result.exitCode };
-      }
-
-      // netfilter-persistent — PRD-Iptables-UFW.md Phase 7 (objectif B.6):
-      // persistence for raw iptables/ip6tables rules configured outside of
-      // ufw's own mechanism, via /etc/iptables/rules.v4/rules.v6, exactly
-      // like the real iptables-persistent Debian/Ubuntu package.
-      case 'netfilter-persistent': {
-        const sub = args[0];
-        if (sub === 'save') {
-          this.vfs.writeFile('/etc/iptables/rules.v4', this.iptables.executeSave(), 0, 0, 0o022);
-          this.vfs.writeFile('/etc/iptables/rules.v6', this.ip6tables.executeSave(), 0, 0, 0o022);
-          this.vfs.writeFile('/etc/iptables/ipsets', `${this.ipset.execute(['save']).output}\n`, 0, 0, 0o022);
-          return { output: 'Saving netfilter rules...', exitCode: 0 };
-        }
-        if (sub === 'reload') {
-          const sets = this.vfs.readFile('/etc/iptables/ipsets');
-          if (sets !== null) {
-            this.ipset.execute(['flush']);
-            this.ipset.execute(['destroy']);
-            this.ipset.execute(['restore'], sets);
-          }
-          const v4 = this.vfs.readFile('/etc/iptables/rules.v4');
-          const v6 = this.vfs.readFile('/etc/iptables/rules.v6');
-          if (v4 !== null) this.iptables.executeRestore(v4);
-          if (v6 !== null) this.ip6tables.executeRestore(v6);
-          return { output: 'Reloading netfilter rules...', exitCode: 0 };
-        }
-        if (sub === 'flush') {
-          for (const t of ['filter', 'nat', 'mangle', 'raw']) {
-            this.iptables.execute(['-t', t, '-F']);
-            this.ip6tables.execute(['-t', t, '-F']);
-          }
-          return { output: 'Flushing netfilter rules...', exitCode: 0 };
-        }
-        return { output: 'Usage: netfilter-persistent {save|reload|flush}', exitCode: 1 };
       }
 
       // Logging commands
@@ -8087,11 +8053,15 @@ export class LinuxCommandExecutor {
         continue;
       }
 
-      if (verbose) stderrChunks.push(`run-parts: running ${absPath}`);
+      if (verbose) stderrChunks.push(['run-parts: executing', absPath, ...scriptArgs].join(' '));
       const r = this.runPartsRunScript(absPath, scriptArgs, umaskOverride, childEnv);
       if (r.stdout) stdoutChunks.push(r.stdout);
       if (r.stderr) stderrChunks.push(r.stderr);
-      if (exitOnError && r.exitCode !== 0) { exitCode = r.exitCode; break; }
+      if (r.exitCode !== 0) {
+        stderrChunks.push(`run-parts: ${absPath} exited with return code ${r.exitCode}`);
+        exitCode = 1;
+        if (exitOnError) break;
+      }
     }
 
     // Return fd 1 and fd 2 as separate streams. The interpreter merges
@@ -8101,6 +8071,16 @@ export class LinuxCommandExecutor {
     const stderr = stderrChunks.join('\n');
     const stdout = report ? '' : stdoutChunks.join('\n');
     return { output: stdout, exitCode, stderr } as { output: string; exitCode: number };
+  }
+
+  private runIptablesSave(engine: LinuxIptablesManager, args: string[]): { output: string; exitCode: number } {
+    const saved = engine.executeSaveCommand(args, { nowMs: simulationNowMs(), zone: this.localZone() });
+    if (saved.file === undefined || saved.exitCode !== 0) return saved;
+    const path = this.vfs.normalizePath(saved.file, this.cwd);
+    if (!this.vfs.writeFile(path, `${saved.output}\n`, this.userMgr.currentUid, this.userMgr.currentGid, this.umask, false, undefined, false)) {
+      return { output: 'Failed to open file, error: No such file or directory', exitCode: 1 };
+    }
+    return { output: '', exitCode: 0 };
   }
 
   private handleRunParts(args: string[]): { output: string; exitCode: number } {
@@ -8137,11 +8117,15 @@ export class LinuxCommandExecutor {
         continue;
       }
 
-      if (verbose) stderrChunks.push(`run-parts: running ${absPath}`);
+      if (verbose) stderrChunks.push(['run-parts: executing', absPath, ...scriptArgs].join(' '));
       const r = await this.runPartsRunScriptAsync(absPath, scriptArgs, umaskOverride, childEnv);
       if (r.stdout) stdoutChunks.push(r.stdout);
       if (r.stderr) stderrChunks.push(r.stderr);
-      if (exitOnError && r.exitCode !== 0) { exitCode = r.exitCode; break; }
+      if (r.exitCode !== 0) {
+        stderrChunks.push(`run-parts: ${absPath} exited with return code ${r.exitCode}`);
+        exitCode = 1;
+        if (exitOnError) break;
+      }
     }
 
     const stderr = stderrChunks.join('\n');
@@ -8597,11 +8581,14 @@ export class LinuxCommandExecutor {
     if (session.ok === false) return session.result;
     try {
       if (/[|;&<>]/.test(command)) {
+        this.lastRawOutput = null;
         const output = await this.executeAsync(command);
-        return { output, exitCode: this.lastExitCode };
+        return { output: this.lastRawOutput ?? output, exitCode: this.lastExitCode };
       }
       const pending = this.networkRunner!(innerArgv, env);
-      return await (pending ?? { output: '', exitCode: 0 });
+      const result = await (pending ?? { output: '', exitCode: 0 });
+      const ownLines = writesLines(innerArgv) || reportsOwnFailure(innerArgv, result.exitCode);
+      return ownLines ? { ...result, output: withTrailingNewline(result.output) } : result;
     } finally {
       session.restore();
     }
@@ -9909,14 +9896,6 @@ export class LinuxCommandExecutor {
 }
 
 // ─── small parsing helpers (kept private to this file) ────────────────
-
-/**
- * True when the input ends with an unquoted `&` that is not part of
- * `&&`. Used to detect a backgrounded command.
- */
-function stripTrailingAmp(command: string): string {
-  return command.replace(/\s*&\s*$/, '');
-}
 
 /** A backgrounded listener (`nc -l`/`ncat -l`) runs until killed, like a
  *  real daemon — there's no literal duration to parse, unlike `sleep N`. */

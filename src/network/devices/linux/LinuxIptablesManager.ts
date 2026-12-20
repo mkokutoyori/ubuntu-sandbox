@@ -16,6 +16,10 @@
  */
 
 import { simulationNowMs } from '@/network/core/SystemClock';
+import { formatCtime } from './time/ctime';
+import { parseStateList } from './netfilter/ConntrackStates';
+import { rtListing, rtProblem } from './netfilter/Ip6tRt';
+import { LOG_FLAG_OPTIONS, LOG_TARGET_OPTIONS, logTargetProblem, xtLogInfo, xtLogListing, xtLogSave, type XtLogInfo } from './netfilter/XtLog';
 import type { IpsetManager } from './ipset/IpsetManager';
 import { HashlimitTables, hashlimitListing, parseHashlimit } from './IptablesHashlimit';
 import {
@@ -47,6 +51,7 @@ export interface PacketInfo {
   iface: string;            // interface name (e.g. 'eth0') — inbound iface
   outIface?: string;        // outbound interface (only for FORWARD packets)
   macAddress?: string;      // source MAC address (for -m mac --mac-source)
+  destinationMac?: string;
   isV6?: boolean;           // true for IPv6 packets
   icmpType?: number;        // ICMP message type, when protocol is ICMP
   icmpCode?: number;
@@ -70,7 +75,10 @@ const IPTABLES_MATCH_MODULES = new Set([
   'state', 'conntrack', 'multiport', 'limit', 'mac', 'iprange', 'comment',
   'tcp', 'udp', 'icmp', 'icmp6', 'addrtype', 'mark', 'recent',
   'connmark', 'owner', 'pkttype', 'length', 'ttl', 'hashlimit', 'string', 'time', 'connlimit', 'dscp', 'tos', 'tcpmss', 'set',
+  'hl', 'rt',
 ]);
+
+const FAMILY_OF_MATCH_MODULE: Readonly<Record<string, 4 | 6>> = { ttl: 4, hl: 6, rt: 6 };
 
 const PROTOCOL_MATCH_MODULES = new Set(['tcp', 'udp', 'icmp', 'icmp6']);
 const CONNECTION_TRACKING_MODULES: ReadonlySet<string> = new Set(['state', 'conntrack', 'connmark']);
@@ -114,6 +122,10 @@ const MODULE_OPTIONS: Readonly<Record<string, Readonly<Record<string, ModuleOpti
     '--utc': 'F', '--kerneltz': 'F',
   },
   ttl: { '--ttl-eq': 'I', '--ttl-gt': '', '--ttl-lt': '' },
+  hl: { '--hl-eq': 'I', '--hl-lt': '', '--hl-gt': '' },
+  rt: {
+    '--rt-type': 'I', '--rt-segsleft': 'I', '--rt-len': 'I', '--rt-0-res': 'F', '--rt-0-addrs': '', '--rt-0-not-strict': 'F',
+  },
   hashlimit: {
     '--hashlimit-upto': 'I', '--hashlimit-above': 'I', '--hashlimit-burst': '', '--hashlimit-mode': '', '--hashlimit-srcmask': '',
     '--hashlimit-dstmask': '', '--hashlimit-name': 'M', '--hashlimit-htable-size': '', '--hashlimit-htable-max': '',
@@ -125,6 +137,7 @@ const MODULE_OPTIONS: Readonly<Record<string, Readonly<Record<string, ModuleOpti
 const MODULE_OPTION_ALIASES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   multiport: { '--source-ports': '--sports', '--destination-ports': '--dports' },
   ttl: { '--ttl': '--ttl-eq' },
+  hl: { '--hl': '--hl-eq' },
   hashlimit: { '--hashlimit': '--hashlimit-upto' },
 };
 
@@ -150,6 +163,8 @@ const DECIDED_MODULE_OPTIONS: Readonly<Record<string, readonly string[]>> = {
   connlimit: ['--connlimit-above', '--connlimit-upto', '--connlimit-mask', '--connlimit-saddr', '--connlimit-daddr'],
   length: ['--length'],
   ttl: ['--ttl-eq', '--ttl-gt', '--ttl-lt'],
+  hl: ['--hl-eq', '--hl-lt', '--hl-gt'],
+  rt: ['--rt-type', '--rt-segsleft', '--rt-len', '--rt-0-res', '--rt-0-addrs', '--rt-0-not-strict'],
   time: ['--timestart', '--timestop', '--weekdays', '--monthdays', '--datestart', '--datestop', '--utc', '--kerneltz'],
   recent: ['--name', '--set', '--rcheck', '--update', '--remove', '--seconds', '--hitcount', '--rsource', '--rdest', '--mask', '--reap'],
 };
@@ -310,7 +325,7 @@ function icmpTypeSpecText(match: IcmpTypeMatch): string {
 const TARGET_OPTIONS: Readonly<Record<string, readonly string[]>> = {
   ACCEPT: [], DROP: [], RETURN: [], NOTRACK: [],
   REJECT: ['--reject-with'],
-  LOG: ['--log-level', '--log-prefix', '--log-tcp-sequence', '--log-tcp-options', '--log-ip-options', '--log-uid'],
+  LOG: LOG_TARGET_OPTIONS,
   MASQUERADE: ['--to-ports', '--random', '--random-fully'],
   DNAT: ['--to-destination', '--random', '--persistent'],
   SNAT: ['--to-source', '--random', '--random-fully', '--persistent'],
@@ -496,7 +511,7 @@ export type NatHookOutcome =
   | { readonly kind: 'accept'; readonly translation: NatTranslation | null; readonly error: ErrorTranslation | null };
 
 const TARGET_FLAG_OPTIONS: ReadonlySet<string> = new Set([
-  '--exist', '--random', '--random-fully', '--persistent', '--log-tcp-sequence', '--log-tcp-options', '--log-ip-options', '--log-uid',
+  '--exist', '--random', '--random-fully', '--persistent', ...LOG_FLAG_OPTIONS,
 ]);
 
 const LOOPBACK_ADDRESS = '127.0.0.1';
@@ -542,6 +557,21 @@ const TARGET_TABLE: Readonly<Record<string, TableName>> = {
 export type IptablesServiceResolver = (port: number, proto: string) => string | null;
 export type IptablesServicePortResolver = (name: string, proto: string) => number | null;
 
+export const IPTABLES_VERSION = '1.8.7';
+
+export type IptablesLogCallback = (info: XtLogInfo, pkt: PacketInfo, subject: object | undefined, mark: number) => void;
+
+export interface IptablesSaveStamp {
+  readonly nowMs: number;
+  readonly zone?: string;
+}
+
+export interface IptablesSaveResult {
+  readonly output: string;
+  readonly exitCode: number;
+  readonly file?: string;
+}
+
 export class LinuxIptablesManager {
   private vfs: VirtualFileSystem | null = null;
   private resolveService: IptablesServiceResolver | null = null;
@@ -560,7 +590,8 @@ export class LinuxIptablesManager {
   // verdict from filterPacket(), if any — read by the caller immediately
   // after filterPacket() to pick the right ICMP error / TCP RST.
   private lastRejectWith: string | null = null;
-  private logCallback: ((prefix: string, pkt: PacketInfo) => void) | null = null;
+  private logCallback: IptablesLogCallback | null = null;
+  private evaluatedSubject: object | undefined = undefined;
   // `--set-mark`/`--set-xmark` of the most recent `-j MARK` match, if any
   // — MARK is non-terminal. Consumption by policy routing (`ip rule`) is
   // out of scope (PRD-Iptables-UFW.md §2.2); this only makes the mark
@@ -584,7 +615,7 @@ export class LinuxIptablesManager {
     this.initializeTables();
   }
 
-  setLogCallback(cb: (prefix: string, pkt: PacketInfo) => void): void {
+  setLogCallback(cb: IptablesLogCallback): void {
     this.logCallback = cb;
   }
 
@@ -658,7 +689,9 @@ export class LinuxIptablesManager {
                     : pkt.direction === 'out' ? 'OUTPUT'
                     : 'FORWARD';
     const chain = filterTable.chains.get(chainName)!;
+    this.evaluatedSubject = subject;
     const outcome = this.evaluateChain(filterTable, chain, pkt, 0, entry.state);
+    this.evaluatedSubject = undefined;
     const verdict = typeof outcome === 'string' ? outcome : 'drop';
     if (verdict === 'accept' && pkt.direction !== 'forward' && !this.connections.confirm(entry)) return 'drop';
     return verdict;
@@ -823,7 +856,7 @@ export class LinuxIptablesManager {
           case 'SNAT': return { action: 'SNAT', address: rule.targetOptions['--to-source'] || '', range: rule.natRange };
           case 'REDIRECT': return { action: 'REDIRECT', address: rule.targetOptions['--to-port'] || rule.targetOptions['--to-ports'] || '', range: rule.natRange };
           case 'LOG':
-            this.logCallback?.(rule.targetOptions['--log-prefix'] ?? '', pkt);
+            this.logCallback?.(xtLogInfo(rule.targetOptions), pkt, this.evaluatedSubject, this.packetMark);
             continue; // LOG doesn't terminate; continue to next rule
           case 'MARK': // MARK doesn't terminate
             this.packetMark = applyMarkTarget(this.packetMark, rule.targetOptions);
@@ -990,13 +1023,15 @@ export class LinuxIptablesManager {
           if (wanted.toUpperCase().split(',').includes(actual) === inverted(option)) return false;
         }
       }
-      if (m.module === 'ttl') {
+      if (m.module === 'ttl' || m.module === 'hl') {
         if (pkt.ttl === undefined) return false;
-        const wanted = Number(m.options.get('--ttl-eq') ?? m.options.get('--ttl-gt') ?? m.options.get('--ttl-lt'));
-        const holds = m.options.has('--ttl-eq') ? pkt.ttl === wanted
-          : m.options.has('--ttl-gt') ? pkt.ttl > wanted : pkt.ttl < wanted;
-        if (holds === inverted('--ttl-eq')) return false;
+        const [equal, greater, less] = m.module === 'ttl' ? ['--ttl-eq', '--ttl-gt', '--ttl-lt'] : ['--hl-eq', '--hl-gt', '--hl-lt'];
+        const wanted = Number(m.options.get(equal) ?? m.options.get(greater) ?? m.options.get(less));
+        const holds = m.options.has(equal) ? pkt.ttl === wanted
+          : m.options.has(greater) ? pkt.ttl > wanted : pkt.ttl < wanted;
+        if (holds === inverted(equal)) return false;
       }
+      if (m.module === 'rt') return false;
       if (m.module === 'length') {
         const range = parseLengthRange(m.options.get('--length') ?? '');
         if (typeof range === 'string' || pkt.ipPacketBytes === undefined) return false;
@@ -1205,12 +1240,19 @@ export class LinuxIptablesManager {
   }
 
   /** Append a rule programmatically (used by UFW) */
+  private withRejectDefault(rule: IptablesRule): IptablesRule {
+    if (rule.target === 'REJECT' && rule.targetOptions['--reject-with'] === undefined) {
+      rule.targetOptions['--reject-with'] = this.family === 6 ? 'icmp6-port-unreachable' : 'icmp-port-unreachable';
+    }
+    return rule;
+  }
+
   appendRule(tableName: TableName, chainName: string, rule: IptablesRule): boolean {
     const table = this.tables.get(tableName);
     if (!table) return false;
     const chain = table.chains.get(chainName);
     if (!chain) return false;
-    chain.rules.push(rule);
+    chain.rules.push(this.withRejectDefault(rule));
     return true;
   }
 
@@ -1221,7 +1263,7 @@ export class LinuxIptablesManager {
     const chain = table.chains.get(chainName);
     if (!chain) return false;
     const idx = Math.min(Math.max(pos - 1, 0), chain.rules.length);
-    chain.rules.splice(idx, 0, rule);
+    chain.rules.splice(idx, 0, this.withRejectDefault(rule));
     return true;
   }
 
@@ -1398,6 +1440,7 @@ export class LinuxIptablesManager {
       case '-X': case '--delete-chain': return this.cmdDeleteChain(table, rest);
       case '-E': case '--rename-chain': return this.cmdRenameChain(table, rest);
       case '-Z': case '--zero':       return this.cmdZero(table, rest);
+      case '-V': case '--version':    return { output: this.banner, exitCode: 0 };
       default:
         return { output: `iptables v1.8.7 (nf_tables): unknown option "${cmd}"`, exitCode: 2 };
     }
@@ -1478,7 +1521,7 @@ export class LinuxIptablesManager {
     columns.push(
       { header: 'target', width: 10, value: (row) => `${row.r.target} ` },
       { header: ' prot ', width: 6, value: (row) => `${row.r.negProtocol ? '!' : ' '}${row.r.protocol || 'all'}` },
-      { header: 'opt', width: 3, value: (row) => (row.r.fragment === 'only' ? '-f ' : row.r.fragment === 'not' ? '!f ' : '-- ') },
+      { header: 'opt', width: 3, value: (row) => (this.family === 6 ? '   ' : row.r.fragment === 'only' ? '-f ' : row.r.fragment === 'not' ? '!f ' : '-- ') },
     );
     if (verbose) {
       columns.push(
@@ -1496,7 +1539,7 @@ export class LinuxIptablesManager {
   }
 
   private fmtAddr(addr: string, neg: boolean, numeric: boolean): string {
-    const text = addr || (numeric ? '0.0.0.0/0' : 'anywhere');
+    const text = addr || (numeric ? (this.family === 6 ? '::/0' : '0.0.0.0/0') : 'anywhere');
     return `${neg ? '!' : ' '}${text}`;
   }
 
@@ -1514,10 +1557,11 @@ export class LinuxIptablesManager {
     if (transport.length > 0) parts.push(`${r.protocol} ${transport.join(' ')}`);
     if (r.icmpType !== null) parts.push(this.icmpListText(r.icmpType, numeric));
     for (const m of r.matches) {
-      const s = this.fmtMatch(m, numeric);
+      const s = this.fmtMatch(m, numeric, r.protocol);
       if (s) parts.push(s);
     }
-    const t = r.natRange === null ? this.fmtTargetExtras(r.targetOptions) : natListing(r.target as NatTargetName, r.natRange);
+    const t = r.target === 'LOG' ? xtLogListing(xtLogInfo(r.targetOptions), numeric)
+      : r.natRange === null ? this.fmtTargetExtras(r.targetOptions) : natListing(r.target as NatTargetName, r.natRange);
     if (t) parts.push(t);
     return parts.length > 0 ? ' ' + parts.join(' ') : '';
   }
@@ -1541,7 +1585,7 @@ export class LinuxIptablesManager {
     return this.resolveService(parseInt(spec, 10), proto || 'tcp') ?? spec;
   }
 
-  private fmtMatch(m: MatchExtension, numeric: boolean): string {
+  private fmtMatch(m: MatchExtension, numeric: boolean, protocol = ''): string {
     const o = m.options;
     const bang = (option: string): string => (inverts(m, option) ? '! ' : '');
     switch (m.module) {
@@ -1552,7 +1596,10 @@ export class LinuxIptablesManager {
         const listed = MULTIPORT_LISTING.find(([option]) => o.get(option));
         if (listed === undefined) return 'multiport';
         const [option, label] = listed;
-        return `multiport ${label} ${inverts(m, option) ? ' !' : ''}${o.get(option)}`;
+        const ports = (o.get(option) ?? '').split(',')
+          .map((item) => item.split(':').map((port) => this.portLabel(port, protocol, numeric)).join(':'))
+          .join(',');
+        return `multiport ${label} ${inverts(m, option) ? ' !' : ''}${ports}`;
       }
       case 'recent': {
         const flags: Array<[string, string]> = [['--set', 'SET'], ['--rcheck', 'CHECK'], ['--update', 'UPDATE'], ['--remove', 'REMOVE']];
@@ -1609,6 +1656,12 @@ export class LinuxIptablesManager {
         const window = parseTimeWindow(o, m.negated ?? new Set());
         return typeof window === 'string' ? '' : timeWindowListing(window);
       }
+      case 'hl': {
+        const modes: Array<[string, string]> = [['--hl-eq', '=='], ['--hl-lt', '<'], ['--hl-gt', '>']];
+        const [option, sign] = modes.find(([name]) => o.has(name)) ?? ['--hl-eq', '=='];
+        return `HL match HL ${inverts(m, option) ? '!=' : sign} ${o.get(option) ?? ''}`;
+      }
+      case 'rt': return rtListing(o, (option) => inverts(m, option));
       case 'ttl': {
         const modes: Array<[string, string]> = [['--ttl-eq', '=='], ['--ttl-gt', '>'], ['--ttl-lt', '<']];
         const [option, sign] = modes.find(([name]) => o.has(name)) ?? ['--ttl-eq', '=='];
@@ -1676,8 +1729,6 @@ export class LinuxIptablesManager {
         case '--to-destination': case '--to-source': parts.push(`to:${v}`); break;
         case '--to-ports':       parts.push(`redir ports ${v}`); break;
         case '--reject-with':    parts.push(`reject-with ${v}`); break;
-        case '--log-prefix':     parts.push(`LOG flags 0 level 4 prefix "${v}"`); break;
-        case '--log-level':      break;
         case '--set-mark': case '--or-mark': case '--and-mark': case '--xor-mark': case '--set-xmark':
           parts.push(markListing(k, v));
           break;
@@ -1751,7 +1802,9 @@ export class LinuxIptablesManager {
     }
     if (rule.target) {
       p.push(`${rule.goto ? '-g' : '-j'} ${rule.target}`);
-      if (rule.natRange === null) {
+      if (rule.target === 'LOG') {
+        p.push(...xtLogSave(xtLogInfo(rule.targetOptions), (value) => this.quote(value)));
+      } else if (rule.natRange === null) {
         for (const [opt, val] of Object.entries(rule.targetOptions)) {
           p.push(val === '' && TARGET_FLAG_OPTIONS.has(opt) ? opt : `${opt} ${opt === '--add-set' || opt === '--del-set' ? val : this.quote(val)}`);
         }
@@ -1820,13 +1873,16 @@ export class LinuxIptablesManager {
   }
 
   private get banner(): string {
-    return `${this.family === 6 ? 'ip6tables' : 'iptables'} v1.8.7 (nf_tables)`;
+    return `${this.family === 6 ? 'ip6tables' : 'iptables'} v${IPTABLES_VERSION} (nf_tables)`;
   }
 
   private rejectWithError(rule: IptablesRule): string | null {
     if (rule.target !== 'REJECT') return null;
     const argument = rule.targetOptions['--reject-with'];
-    if (argument === undefined) return null;
+    if (argument === undefined) {
+      this.withRejectDefault(rule);
+      return null;
+    }
     if (argument === '') return this.parameterProblem('option "--reject-with" requires an argument');
     const type = rejectTypeOf(this.family, argument);
     if (type === null) return this.parameterProblem(`unknown reject type "${argument}"`);
@@ -2023,37 +2079,101 @@ export class LinuxIptablesManager {
   // iptables-save / iptables-restore
   // ═══════════════════════════════════════════════════════════════════
 
-  executeSave(): string {
-    const lines: string[] = ['# Generated by iptables-save'];
+  executeSave(stamp?: IptablesSaveStamp, options: { table?: TableName; counters?: boolean } = {}): string {
+    const program = this.saveProgram();
+    const when = stamp === undefined ? null : formatCtime(new Date(stamp.nowMs), stamp.zone);
+    const lines: string[] = [];
     for (const [tn, table] of this.tables) {
+      if (options.table !== undefined && tn !== options.table) continue;
       const hasContent = [...table.chains.values()].some(c => c.rules.length > 0 || (c.policy !== null && c.policy !== 'ACCEPT') || c.policy === null);
-      if (!hasContent && tn !== 'filter') continue;
+      if (options.table === undefined && !hasContent && tn !== 'filter') continue;
 
+      if (when !== null) lines.push(`# Generated by ${program} v${IPTABLES_VERSION} on ${when}`);
       lines.push(`*${tn}`);
       for (const [, ch] of table.chains) {
         lines.push(`:${ch.name} ${ch.policy ?? '-'} [${ch.pkts}:${ch.bytes}]`);
       }
       for (const [, ch] of table.chains) {
-        for (const r of ch.rules) lines.push(this.fmtRuleCmd('A', ch.name, r));
+        for (const r of ch.rules) {
+          const rule = this.fmtRuleCmd('A', ch.name, r);
+          lines.push(options.counters ? `[${r.pkts}:${r.bytes}] ${rule}` : rule);
+        }
       }
       lines.push('COMMIT');
+      if (when !== null) lines.push(`# Completed on ${when}`);
     }
     return lines.join('\n');
   }
 
-  executeRestore(input: string): { output: string; exitCode: number } {
+  executeSaveCommand(args: readonly string[], stamp: IptablesSaveStamp): IptablesSaveResult {
+    const program = this.saveProgram();
+    const lookAtManual = `Look at manual page \`${program}.8' for more information.`;
+    let table: TableName | undefined;
+    let counters = false;
+    let file: string | undefined;
+    for (let i = 0; i < args.length; i++) {
+      const arg = args[i];
+      if (arg === '-c' || arg === '--counters') { counters = true; continue; }
+      if (arg === '-V' || arg === '--version') return { output: `${program} v${IPTABLES_VERSION} (nf_tables)`, exitCode: 0 };
+      if (arg === '-t' || arg === '--table' || arg === '-f' || arg === '--file') {
+        const value = args[i + 1];
+        if (value === undefined) {
+          const option = arg.startsWith('--') ? `'${arg}'` : `-- '${arg.slice(1)}'`;
+          return { output: `${program}: option requires an argument ${option}\n${lookAtManual}`, exitCode: 1 };
+        }
+        i += 1;
+        if (arg === '-t' || arg === '--table') {
+          if (!VALID_TABLES.has(value)) return { output: `Table \`${value}' does not exist`, exitCode: 1 };
+          table = value as TableName;
+        } else {
+          file = value;
+        }
+        continue;
+      }
+      if (arg.startsWith('--')) return { output: `${program}: unrecognized option '${arg}'\n${lookAtManual}`, exitCode: 1 };
+      if (arg.startsWith('-') && arg.length > 1) return { output: `${program}: invalid option -- '${arg[1]}'\n${lookAtManual}`, exitCode: 1 };
+      return { output: 'Unknown arguments found on commandline', exitCode: 1 };
+    }
+    return { output: this.executeSave(stamp, { table, counters }), exitCode: 0, file };
+  }
+
+  private saveProgram(): string {
+    return this.family === 6 ? 'ip6tables-save' : 'iptables-save';
+  }
+
+  private restoreProgram(): string {
+    return this.family === 6 ? 'ip6tables-restore' : 'iptables-restore';
+  }
+
+  private restoreFailure(problem: string, lineNumber: number): { output: string; exitCode: number } {
+    const program = this.restoreProgram();
+    const lead = `${this.banner}: `;
+    const tryAt = problem.lastIndexOf('\nTry `');
+    if (!problem.startsWith(lead) || tryAt < 0) return { output: `${program}: line ${lineNumber} failed`, exitCode: 1 };
+    const message = problem.slice(lead.length, tryAt);
+    return {
+      output: `${program} v${IPTABLES_VERSION} (nf_tables): ${message}\nError occurred at line: ${lineNumber}\n`
+        + `Try \`${program} -h' or '${program} --help' for more information.`,
+      exitCode: 2,
+    };
+  }
+
+  executeRestore(input: string, noflush = false): { output: string; exitCode: number } {
     const lines = input.split('\n');
     let curTable: IptablesTable | null = null;
 
-    for (const raw of lines) {
+    for (const [index, raw] of lines.entries()) {
+      const lineNumber = index + 1;
       const line = raw.trim();
       if (!line || line.startsWith('#')) continue;
 
       if (line.startsWith('*')) {
-        const tn = line.slice(1);
-        if (!VALID_TABLES.has(tn)) return { output: `iptables-restore: line failed: ${line}`, exitCode: 1 };
+        const tn = line.slice(1).split(/[ \t]/)[0];
+        if (!VALID_TABLES.has(tn)) {
+          return this.restoreFailure(this.parameterProblem(`${this.restoreProgram()}: line ${lineNumber} table name '${tn}' invalid\n`), lineNumber);
+        }
         curTable = this.tables.get(tn as TableName)!;
-        for (const ch of curTable.chains.values()) ch.rules = [];
+        if (!noflush) for (const ch of curTable.chains.values()) ch.rules = [];
         continue;
       }
       if (line === 'COMMIT') { curTable = null; continue; }
@@ -2064,6 +2184,7 @@ export class LinuxIptablesManager {
         if (m) {
           let ch = curTable.chains.get(m[1]);
           if (!ch) { ch = { name: m[1], policy: null, rules: [], pkts: 0, bytes: 0 }; curTable.chains.set(m[1], ch); }
+          else if (noflush && ch.policy === null) ch.rules = [];
           if (m[2] !== '-') ch.policy = m[2] as BuiltinPolicy;
           ch.pkts = parseInt(m[3]); ch.bytes = parseInt(m[4]);
         }
@@ -2073,9 +2194,10 @@ export class LinuxIptablesManager {
       if (line.startsWith('-A ')) {
         const ruleArgs = this.tokenize(line.slice(3));
         const res = this.cmdAppend(curTable, ruleArgs);
-        if (res.exitCode !== 0) return { output: `iptables-restore: line failed: ${line}`, exitCode: 1 };
+        if (res.exitCode !== 0) return this.restoreFailure(res.output, lineNumber);
       }
     }
+    if (curTable !== null) return { output: `${this.restoreProgram()}: COMMIT expected at line ${lines.length + (input.endsWith('\n') ? 0 : 1)}`, exitCode: 1 };
     return { output: '', exitCode: 0 };
   }
 
@@ -2263,6 +2385,10 @@ export class LinuxIptablesManager {
     if (module === 'string' && !options.has('--string') && !options.has('--hex-string')) {
       return "STRING match: You must specify `--string' or `--hex-string'";
     }
+    if (module === 'hl' && !['--hl-eq', '--hl-lt', '--hl-gt'].some((name) => options.has(name))) {
+      return "HL match: You must specify one of `--hl-eq', `--hl-lt', `--hl-gt'";
+    }
+    if (module === 'rt') return rtProblem(options, negated);
     return null;
   }
 
@@ -2444,6 +2570,8 @@ export class LinuxIptablesManager {
           if (natProblem !== null) return natProblem;
           const rejectError = this.rejectWithError(rule);
           if (rejectError !== null) return rejectError;
+          const logError = rule.target === 'LOG' ? logTargetProblem(rule.targetOptions) : null;
+          if (logError !== null) return this.parameterProblem(logError);
           continue;
         }
 
@@ -2452,9 +2580,9 @@ export class LinuxIptablesManager {
           if (i >= args.length) return 'iptables: option "-m" requires an argument';
           const mod = args[i];
           const module = mod.toLowerCase();
-          if (!IPTABLES_MATCH_MODULES.has(module)) {
-            return `iptables v1.8.7 (nf_tables): Couldn't load match \`${mod}':`
-              + 'No such file or directory';
+          const family = FAMILY_OF_MATCH_MODULE[module];
+          if (!IPTABLES_MATCH_MODULES.has(module) || (family !== undefined && family !== this.family)) {
+            return this.parameterProblem(`Couldn't load match \`${mod}':No such file or directory\n`);
           }
           if (PROTOCOL_MATCH_MODULES.has(module)) {
             rule.protocolMatch = module as IptablesRule['protocolMatch'];
@@ -2493,6 +2621,11 @@ export class LinuxIptablesManager {
               const numeric = this.numericPortSpec(value, rule.protocol);
               if (numeric === null) return `iptables: invalid port/service \`${value}' specified`;
               value = numeric;
+            }
+            if ((module === 'state' && name === '--state') || (module === 'conntrack' && name === '--ctstate')) {
+              const parsed = parseStateList(module, value);
+              if ('problem' in parsed) return this.parameterProblem(parsed.problem);
+              value = parsed.states;
             }
             options.set(name, value);
             if (inverted) negated.add(name);

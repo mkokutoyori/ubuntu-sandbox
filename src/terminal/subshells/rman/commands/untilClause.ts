@@ -2,6 +2,7 @@ import { ok, err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
 import { parseRmanTime } from '../core/completedTime';
+import { archivedLogOfSequence, currentIncarnationScn } from '../core/archivedLogRange';
 import { rmanNowMs } from '../core/pureUtils';
 import { Scn } from '../values/Scn';
 import type { IRmanOracleContext } from '../integration/IRmanOracleContext';
@@ -46,7 +47,7 @@ export function parseUntilClause(trailing: string, ctx: IRmanOracleContext): Res
   if (sequence === null) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_RECOVER_CLAUSE, trailing));
   const wanted = Number(sequence[1]);
   const thread = sequence[2] === undefined ? 1 : Number(sequence[2]);
-  const log = (ctx.getArchivedLogs?.() ?? []).find(candidate => candidate.thread === thread && candidate.sequence === wanted);
+  const log = archivedLogOfSequence(ctx.getArchivedLogs?.() ?? [], thread, wanted, currentIncarnationScn(ctx));
   if (log !== undefined) return ok({ untilScn: log.firstScn });
   return ok(ctx.getCurrentScn === undefined ? {} : { untilScn: ctx.getCurrentScn() });
 }

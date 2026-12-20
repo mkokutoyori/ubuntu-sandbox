@@ -6,15 +6,17 @@ import { backupSets } from './v_backup_set';
 registerView({
   name: 'V$BACKUP_REDOLOG',
   comment: 'Archived redo logs covered by backups',
-  query({ runtime }) {
+  query({ instance, runtime }) {
     const rows: (string | number | null)[][] = [];
     let recId = 1;
     for (const b of backupSets(runtime.backups).filter(set => set.type === 'ARCHIVELOG')) {
-      const stamp = Math.floor(b.completedAt / 1000);
+      const stamp = instance.stampAt(b.completedAt);
       for (const log of b.archivedLogs) {
+        const archived = runtime.archivedLogs.find(record => record.thread === log.thread && record.sequence === log.sequence && record.firstScn === log.firstScn);
+        const incarnation = archived === undefined ? instance.getCurrentIncarnation() : instance.incarnationOfResetlogsId(archived.resetlogsId);
         rows.push([
-          recId++, stamp, Math.floor(b.startedAt / 1000), b.setId, log.thread, log.sequence, 0, new Date(b.startedAt).toISOString(),
-          log.firstScn, new Date(b.startedAt).toISOString(), log.nextScn, new Date(b.completedAt).toISOString(),
+          recId++, stamp, instance.stampAt(b.startedAt), b.setId, log.thread, log.sequence, incarnation.resetScn, incarnation.resetTime.toISOString(),
+          log.firstScn, new Date(archived?.firstTime ?? b.startedAt).toISOString(), log.nextScn, new Date(archived?.nextTime ?? b.completedAt).toISOString(),
           Math.max(1, Math.ceil(b.bytes / Math.max(1, b.archivedLogs.length) / 512)), 512, 'NO', 0, 0,
         ]);
       }

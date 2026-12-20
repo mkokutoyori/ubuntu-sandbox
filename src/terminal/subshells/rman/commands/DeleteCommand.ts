@@ -20,15 +20,14 @@ import { RedundancyPolicy } from '../policy/RedundancyPolicy';
 import { RecoveryWindowPolicy } from '../policy/RecoveryWindowPolicy';
 import type { IRetentionPolicy } from '../policy/IRetentionPolicy';
 import { completedWithin, parseCompletedClause } from '../core/completedTime';
-import { formatFailureTime, oracleStamp, rmanNowMs, rmanWall } from '../core/pureUtils';
+import { archivedLogStamp, formatFailureTime, oracleStamp, rmanNowMs, rmanWall } from '../core/pureUtils';
 import { unknownCopyTargetFailure } from '../core/unknownTarget';
 import { dropBackupSet } from '../core/dropBackupSet';
-import { controlfileCopyLines, datafileCopyLines, NO_ARCHIVED_LOG, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY, selectControlfileCopies, selectDatafileCopies } from '../core/datafileCopyListing';
-import { parseArchivedLogRange, selectArchivedLogs, timesBackedUp } from '../core/archivedLogRange';
+import { controlfileCopyLines, datafileCopyLines, NO_ARCHIVED_LOG, NO_BACKUP, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY, selectControlfileCopies, selectDatafileCopies } from '../core/datafileCopyListing';
+import { currentIncarnationScn, parseArchivedLogRange, selectArchivedLogs, timesBackedUp } from '../core/archivedLogRange';
 import { archivedLogLines } from '../core/backupSetReport';
 import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 
-const NO_MATCHING_BACKUP = 'specification does not match any backup in the repository';
 const NO_OBSOLETE_BACKUP = 'no obsolete backups found';
 const MS_PER_DAY = 86_400_000;
 
@@ -79,7 +78,7 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
         const snap = catalog.listAll();
         if (snap.ok === false) return snap;
         const matching = snap.value.sets.filter(s => isBackupSet(s) && s.tag.label.toUpperCase() === tag).map(s => s.bsKey);
-        return engine.run(JobBuilder.deleteObsolete(matching, NO_MATCHING_BACKUP, { uncatalog: this.uncatalog }));
+        return engine.run(JobBuilder.deleteObsolete(matching, NO_BACKUP, { uncatalog: this.uncatalog }));
       }
 
       case 'BY_BSKEY': {
@@ -87,13 +86,13 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
         if (keys.length === 0 || keys.some(key => !Number.isInteger(key))) {
           return err(rmanFailure(RMAN_ERRORS.RMAN_01009_DELETE_BACKUPSET));
         }
-        return engine.run(JobBuilder.deleteObsolete(keys, NO_MATCHING_BACKUP, { requireKeys: true, uncatalog: this.uncatalog }));
+        return engine.run(JobBuilder.deleteObsolete(keys, NO_BACKUP, { requireKeys: true, uncatalog: this.uncatalog }));
       }
 
       case 'ALL': {
         const snap = catalog.listAll();
         if (snap.ok === false) return snap;
-        return engine.run(JobBuilder.deleteObsolete(snap.value.sets.filter(isBackupSet).map(s => s.bsKey), NO_MATCHING_BACKUP));
+        return engine.run(JobBuilder.deleteObsolete(snap.value.sets.filter(isBackupSet).map(s => s.bsKey), NO_BACKUP));
       }
 
       case 'COMPLETED': {
@@ -104,7 +103,7 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
         const snap = catalog.listAll();
         if (snap.ok === false) return snap;
         const matching = snap.value.sets.filter(s => isBackupSet(s) && completedWithin(window, s.completionTime)).map(s => s.bsKey);
-        return engine.run(JobBuilder.deleteObsolete(matching, NO_MATCHING_BACKUP));
+        return engine.run(JobBuilder.deleteObsolete(matching, NO_BACKUP));
       }
 
       case 'ARCHIVELOG':
@@ -150,7 +149,7 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
       case 'EXPIRED': {
         const expired = catalog.listExpired();
         if (expired.ok === false) return expired;
-        return forSets([...new Set(expired.value.map(piece => piece.bsKey))], NO_MATCHING_BACKUP, { expired: true });
+        return forSets([...new Set(expired.value.map(piece => piece.bsKey))], NO_BACKUP, { expired: true });
       }
       case 'OBSOLETE': {
         const suffix = (args[0] ?? '').trim();
@@ -170,19 +169,19 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
       case 'BY_TAG': {
         const tag = (args[0] ?? '').toUpperCase();
         if (!tag) return ok(null);
-        return forSets(sets.filter(set => set.tag.label.toUpperCase() === tag).map(set => set.bsKey), NO_MATCHING_BACKUP);
+        return forSets(sets.filter(set => set.tag.label.toUpperCase() === tag).map(set => set.bsKey), NO_BACKUP);
       }
       case 'BY_BSKEY': {
         const keys = (args[0] ?? '').split(',').map(part => Number(part.trim()));
         if (keys.length === 0 || keys.some(key => !Number.isInteger(key))) return ok(null);
-        return forSets(keys, NO_MATCHING_BACKUP);
+        return forSets(keys, NO_BACKUP);
       }
       case 'ALL':
-        return forSets(sets.map(set => set.bsKey), NO_MATCHING_BACKUP);
+        return forSets(sets.map(set => set.bsKey), NO_BACKUP);
       case 'COMPLETED': {
         const window = parseCompletedClause(args[0] ?? '', rmanNowMs(ctx));
         if (window === null) return ok(null);
-        return forSets(sets.filter(set => completedWithin(window, set.completionTime)).map(set => set.bsKey), NO_MATCHING_BACKUP);
+        return forSets(sets.filter(set => completedWithin(window, set.completionTime)).map(set => set.bsKey), NO_BACKUP);
       }
       case 'ARCHIVELOG': {
         const planned = this.archivelogPlan(args, cmdCtx);
@@ -256,7 +255,7 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
       if (this.uncatalog) catalog.deleteBackupSet(set.bsKey);
       else dropBackupSet(ctx, catalog, set);
       const kind = set.type === 'CONTROLFILECOPY' ? 'control file copy' : 'datafile copy';
-      return [`${this.uncatalog ? 'uncataloged' : 'deleted'} ${kind}`, `${kind} file name=${piece.path} RECID=${piece.key.bpKey} STAMP=${oracleStamp(piece.completionTime)}`];
+      return [`${this.uncatalog ? 'uncataloged' : 'deleted'} ${kind}`, `${kind} file name=${piece.path} RECID=${piece.key.bpKey} STAMP=${oracleStamp(ctx, piece.completionTime)}`];
     });
     const deletedLogs = this.archivedLogDeletions(logs, cmdCtx, expiredOnly);
     const deleted = [...deletedCopies, ...deletedLogs];
@@ -264,13 +263,12 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
     return ok(stage === 'proceed' ? [...deleted, ...summary] : [...(this.uncatalog ? [] : listing), ...deleted, ...summary]);
   }
 
-  private archivedLogDeletions(selected: ReadonlyArray<{ path: string; recid?: number }>, cmdCtx: RmanCommandContext, expiredOnly: boolean): string[] {
+  private archivedLogDeletions(selected: ReadonlyArray<{ path: string; recid?: number; nextTime?: number }>, cmdCtx: RmanCommandContext, expiredOnly: boolean): string[] {
     const { ctx } = cmdCtx;
-    const stamp = Math.floor(rmanNowMs(ctx) / 1000);
     return selected.flatMap((log, index) => {
       if (!expiredOnly) ctx.vfs.deleteFile(log.path);
       ctx.recordArchivedLogDeleted?.(log.path);
-      return ['deleted archived log', `archived log file name=${log.path} RECID=${log.recid ?? index + 1} STAMP=${stamp}`];
+      return ['deleted archived log', `archived log file name=${log.path} RECID=${log.recid ?? index + 1} STAMP=${archivedLogStamp(ctx, log)}`];
     });
   }
 
@@ -281,7 +279,7 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
     const expiredOnly = onlyExpired;
     const range = parseArchivedLogRange(args[0] ?? 'ALL');
     const candidates = selectArchivedLogs(
-      (ctx.getArchivedLogs?.() ?? []).filter(log => !expiredOnly || log.expired === true), range, log => timesBackedUp(snap.value.sets, log));
+      (ctx.getArchivedLogs?.() ?? []).filter(log => !expiredOnly || log.expired === true), range, log => timesBackedUp(snap.value.sets, log), currentIncarnationScn(ctx));
     const channel = ['allocated channel: ORA_DISK_1', 'channel ORA_DISK_1: SID=100 device type=DISK'];
     const selected = expiredOnly ? candidates : candidates.filter(log => ctx.vfs.fileExists(log.path));
     const mismatched = expiredOnly ? [] : candidates.filter(log => !ctx.vfs.fileExists(log.path));
@@ -296,7 +294,7 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
     const plan = this.archivelogPlan(args, cmdCtx);
     if (plan === null) return ok([]);
     const { range, expiredOnly, candidates, channel, selected, mismatched, listing } = plan;
-    if (candidates.length === 0) return ok([...channel, range.backedUpTimes === undefined || expiredOnly ? 'specification does not match any archived log in the repository' : '', '']);
+    if (candidates.length === 0) return ok([...channel, range.backedUpTimes === undefined || expiredOnly ? NO_ARCHIVED_LOG : '', '']);
     const deleted = this.archivedLogDeletions(selected, cmdCtx, expiredOnly);
     const summary = selected.length > 0 ? [`Deleted ${selected.length} ${expiredOnly ? 'EXPIRED ' : ''}objects`, '', ''] : [];
     const warning = mismatched.length === 0 ? [] : [

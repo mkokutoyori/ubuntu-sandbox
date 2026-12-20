@@ -21,6 +21,7 @@ export interface SmbConnection {
   readonly shareName: string;
   readonly dialect: SmbProtocol;
   readonly encrypted: boolean;
+  readonly signed: boolean;
   /** Whether the session is still live — false once the peer closed it or the link that carried it went down. */
   isConnected(): boolean;
   read(path: string): { ok: boolean; content?: string; error?: string };
@@ -50,15 +51,23 @@ export interface SmbDialResult {
 export interface SmbTransportOptions {
   dialects?: readonly SmbProtocol[];
   encrypt?: boolean;
+  sign?: boolean;
 }
 
-interface Negotiated { dialect: SmbProtocol }
+export type SmbMappingRequirements = Pick<SmbTransportOptions, 'encrypt' | 'sign'>;
+
+interface Negotiated { dialect: SmbProtocol; serverRequiresSigning: boolean }
 
 function negotiate(socket: TcpSocket, options: SmbTransportOptions): Negotiated | null {
-  const answer = roundTrip(socket, { op: 'negotiate', dialects: [...(options.dialects ?? SMB2_AND_LATER)] });
+  const answer = roundTrip(socket, { op: 'negotiate', dialects: [...(options.dialects ?? SMB2_AND_LATER)], signingRequired: options.sign === true });
   if (!answer?.ok || !isSmbProtocol(answer.dialect)) return null;
-  return { dialect: answer.dialect };
+  return { dialect: answer.dialect, serverRequiresSigning: answer.signingRequired === true };
 }
+
+const sessionSetupRequest = (opts: { username: string; password: string; workstation?: string } & SmbTransportOptions): Record<string, unknown> => ({
+  op: 'session_setup', username: opts.username, password: opts.password, workstation: opts.workstation,
+  encrypt: opts.encrypt === true, signingRequired: opts.sign === true,
+});
 
 const encryptionUnmet = (options: SmbTransportOptions, negotiated: Negotiated): boolean =>
   options.encrypt === true && !supportsEncryption(negotiated.dialect);
@@ -78,6 +87,17 @@ const ERR_NETWORK_PATH_NOT_FOUND = { error: systemError(53), code: 53 };
 const ERR_CONNECTION_REFUSED = { error: systemError(1225), code: 1225 };
 const ERR_BAD_CREDENTIALS = { error: systemError(1326), code: 1326 };
 const ERR_ACCOUNT_LOCKED_OUT = { error: systemError(1909), code: 1909 };
+const ERR_LOGON_TYPE_NOT_GRANTED = { error: systemError(1385), code: 1385 };
+const ERR_ACCOUNT_DISABLED = { error: systemError(1331), code: 1331 };
+
+const SESSION_SETUP_FAILURES: Readonly<Record<string, { error: string; code: number }>> = {
+  STATUS_ACCOUNT_LOCKED_OUT: ERR_ACCOUNT_LOCKED_OUT,
+  STATUS_ACCOUNT_DISABLED: ERR_ACCOUNT_DISABLED,
+  STATUS_LOGON_TYPE_NOT_GRANTED: ERR_LOGON_TYPE_NOT_GRANTED,
+};
+
+const sessionSetupFailure = (reply: Record<string, unknown> | null): { error: string; code: number } =>
+  SESSION_SETUP_FAILURES[String(reply?.status ?? '')] ?? ERR_BAD_CREDENTIALS;
 const ERR_ACCESS_DENIED = { error: systemError(5), code: 5 };
 const ERR_NAME_NOT_FOUND = { error: systemError(67), code: 67 };
 
@@ -99,7 +119,7 @@ export function requestDfsReferral(opts: {
   if (!socket || socket.state !== 'established') return [];
   try {
     if (negotiate(socket, {}) === null) return [];
-    if (!roundTrip(socket, { op: 'session_setup', username: opts.username, password: opts.password, workstation: opts.workstation })?.ok) return [];
+    if (!roundTrip(socket, sessionSetupRequest(opts))?.ok) return [];
     const referral = roundTrip(socket, { op: 'dfs_referral', path: opts.path });
     if (!referral?.ok) return [];
     const targets = referral.targets;
@@ -133,9 +153,9 @@ export function requestShareEnum(opts: {
     if (negotiated === null) {
       return { ok: false, error: ERR_NETWORK_PATH_NOT_FOUND.error, systemErrorCode: ERR_NETWORK_PATH_NOT_FOUND.code, negotiationFailed: true };
     }
-    const probe = roundTrip(socket, { op: 'session_setup', username: opts.username, password: opts.password, workstation: opts.workstation, encrypt: opts.encrypt === true });
+    const probe = roundTrip(socket, sessionSetupRequest(opts));
     if (!probe?.ok) {
-      const failure = probe?.status === 'STATUS_ACCOUNT_LOCKED_OUT' ? ERR_ACCOUNT_LOCKED_OUT : ERR_BAD_CREDENTIALS;
+      const failure = sessionSetupFailure(probe);
       return { ok: false, error: failure.error, systemErrorCode: failure.code };
     }
     if (encryptionUnmet(opts, negotiated)) {
@@ -174,10 +194,10 @@ export function dialSmbShare(opts: {
     return { ok: false, error: ERR_NETWORK_PATH_NOT_FOUND.error, systemErrorCode: ERR_NETWORK_PATH_NOT_FOUND.code, negotiationFailed: true };
   }
 
-  const setup = roundTrip(socket, { op: 'session_setup', username: opts.username, password: opts.password, workstation: opts.workstation, encrypt: opts.encrypt === true });
+  const setup = roundTrip(socket, sessionSetupRequest(opts));
   if (!setup?.ok) {
     socket.close();
-    const failure = setup?.status === 'STATUS_ACCOUNT_LOCKED_OUT' ? ERR_ACCOUNT_LOCKED_OUT : ERR_BAD_CREDENTIALS;
+    const failure = sessionSetupFailure(setup);
     return { ok: false, error: failure.error, systemErrorCode: failure.code };
   }
 
@@ -196,6 +216,8 @@ export function dialSmbShare(opts: {
   }
 
   const treeId = tree.treeId as number;
+  const encrypted = tree.encrypted === true;
+  const signingRequired = opts.sign === true || negotiated.serverRequiresSigning;
   let disconnected = false;
   socket.onClose?.(() => { disconnected = true; });
 
@@ -226,7 +248,8 @@ export function dialSmbShare(opts: {
   const connection: SmbConnection = {
     shareName: opts.shareName,
     dialect: negotiated.dialect,
-    encrypted: tree.encrypted === true,
+    encrypted,
+    signed: signingRequired && !encrypted,
     isConnected: () => !disconnected && socket.state === 'established',
     read(path: string) {
       const r = call({ op: 'read', path });

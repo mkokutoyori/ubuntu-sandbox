@@ -86,7 +86,7 @@ describe('a router that dials out learns what the path answers (RFC 9293 §3.9.2
     const { r1 } = await lab([
       'ip access-list extended BLOCK', 'deny tcp any any eq 23', 'permit ip any any', 'exit',
     ]);
-    expect(r1.getTcpStack().connectOutcome('10.0.2.10', 23)).toBe('prohibited');
+    expect(r1.getTcpStack().connectOutcome('10.0.2.10', 23)).toBe('host-unreachable');
   });
 
   it('WITNESS: a port the ACL lets through is refused by the host itself, not prohibited', async () => {

@@ -211,6 +211,7 @@ export interface SmbConnectionInfo {
   credential: string;
   dialect: string;
   encrypted: boolean;
+  signed: boolean;
   numOpens: number;
 }
 
@@ -241,7 +242,7 @@ export interface ISmbProvider {
   listSessions(): SmbSessionInfo[];
   /** Mapped network drives — the very table `net use` shows, per `New-PSDrive -Persist`. */
   listMappings?(): Array<{ local: string; remote: string; status: string; user: string }>;
-  mapDrive?(local: string, remote: string, credential?: { username: string; password: string }): { ok: boolean; error?: string };
+  mapDrive?(local: string, remote: string, credential?: { username: string; password: string }, requirements?: { sign?: boolean; encrypt?: boolean }): { ok: boolean; error?: string };
   unmapDrive?(target: string): boolean;
   serverConfiguration?(): Array<[string, boolean | number | string]>;
   setServerConfiguration?(name: string, value: boolean | number | string): { ok: boolean; message: string };
@@ -1388,6 +1389,7 @@ export interface IFileSystemProvider {
   appendFile(path: string, content: string): void;
   /** List directory entries. */
   listDir(path: string): DirEntry[];
+  readDenied?(path: string): boolean;
   /** Create a new empty file. */
   createFile(path: string): void;
   /** Create a directory (and parents if needed). */

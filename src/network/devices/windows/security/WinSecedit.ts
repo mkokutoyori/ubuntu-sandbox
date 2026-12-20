@@ -1,7 +1,8 @@
 import { WIN32_MESSAGES } from '../Win32Messages';
 import type { WindowsUserManager } from '../WindowsUserManager';
 import type { WindowsAccountsPolicy } from './WindowsAccountsPolicy';
-import { parseTemplate, renderSystemAccess, renderTemplate, systemAccessChanges, type BuiltinAccountState } from './SecurityTemplate';
+import { parseTemplate, privilegeRightsChanges, renderPrivilegeRights, renderSystemAccess, renderTemplate, systemAccessChanges, type BuiltinAccountState } from './SecurityTemplate';
+import { canonicalUserRightName, type UserRightsAssignment } from './UserRights';
 
 export interface SeceditFileIO {
   resolvePath(path: string): string;
@@ -13,6 +14,7 @@ export interface SeceditContext {
   readonly isAdmin: boolean;
   readonly policy: WindowsAccountsPolicy;
   readonly users: WindowsUserManager;
+  readonly rights: UserRightsAssignment;
   readonly io: SeceditFileIO;
 }
 
@@ -70,7 +72,10 @@ function exportTemplate(ctx: SeceditContext, options: Map<string, string[]>): st
   const target = options.get('cfg')?.[0];
   const areas = areasOf(options);
   if (target === undefined || areas === null) return SYNTAX;
-  const sections = areas.has('securitypolicy') ? [renderSystemAccess(ctx.policy.snapshot(), builtinAccounts(ctx.users))] : [];
+  const sections = [
+    ...(areas.has('securitypolicy') ? [renderSystemAccess(ctx.policy.snapshot(), builtinAccounts(ctx.users))] : []),
+    ...(areas.has('user_rights') ? [renderPrivilegeRights(ctx.rights.entries(), ctx.users)] : []),
+  ];
   if (!ctx.io.writeFile(ctx.io.resolvePath(target), renderTemplate(sections))) return WIN32_MESSAGES.get(3)!;
   return options.has('quiet') ? '' : COMPLETED;
 }
@@ -96,6 +101,9 @@ function configure(ctx: SeceditContext, options: Map<string, string[]>): string 
     ctx.policy.restore(changes.policy);
     applyBuiltin(ctx.users, '500', changes.administratorName, changes.administratorEnabled);
     applyBuiltin(ctx.users, '501', changes.guestName, changes.guestEnabled);
+  }
+  if (areas.has('user_rights')) {
+    for (const change of privilegeRightsChanges(parseTemplate(text), ctx.users, canonicalUserRightName)) ctx.rights.assign(change.right, change.holders);
   }
   return options.has('quiet') ? '' : COMPLETED;
 }

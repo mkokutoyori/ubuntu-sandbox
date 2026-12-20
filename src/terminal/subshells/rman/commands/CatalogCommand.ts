@@ -9,7 +9,7 @@
  *   CATALOG RECOVERY AREA [NOPROMPT]
  */
 
-import { formatFailureTime, oracleStamp, rmanNowMs, rmanWall } from '../core/pureUtils';
+import { archivedLogStamp, formatFailureTime, oracleStamp, rmanNowMs, rmanWall } from '../core/pureUtils';
 import type { BackupSet } from '../catalog/types';
 import type { IRmanCatalogRepository } from '../catalog/IRmanCatalogRepository';
 
@@ -21,6 +21,7 @@ import { BackupSetFactory } from '../catalog/BackupSetFactory';
 import { Scn } from '../values/Scn';
 import { RmanTag } from '../values/RmanTag';
 import { classifyCatalogable, type CatalogableKind } from '../core/pieceValidation';
+import { NO_ARCHIVED_LOG } from '../core/datafileCopyListing';
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError } from '@/database/oracle/OracleConfig';
 import { RMAN_CATALOG_CONFIRMATION_PROMPT, RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack, rmanStackAfter } from '../core/RmanMessages';
 
@@ -84,7 +85,7 @@ export class CatalogCommand implements IRmanCommand<string[]> {
     if (returning !== null) {
       if (returning.ok === false) return returning;
       const piece = returning.value.pieces[0];
-      const identity = `RECID=${piece.key.bpKey} STAMP=${oracleStamp(piece.completionTime)}`;
+      const identity = `RECID=${piece.key.bpKey} STAMP=${oracleStamp(cmdCtx.ctx, piece.completionTime)}`;
       return ok(this._kind === 'CONTROLFILECOPY'
         ? ['cataloged control file copy', `control file copy file name=${path} ${identity}`]
         : this._kind === 'DATAFILECOPY'
@@ -127,7 +128,7 @@ export class CatalogCommand implements IRmanCommand<string[]> {
       if ((cmdCtx.ctx.getArchivedLogs?.() ?? []).some(log => log.path === path)) cmdCtx.ctx.recordArchivedLogDeleted?.(path);
       cmdCtx.ctx.catalogArchivedLog?.(path);
       const cataloged = (cmdCtx.ctx.getArchivedLogs?.() ?? []).find(log => log.path === path);
-      const identity = cataloged?.recid === undefined ? '' : ` RECID=${cataloged.recid} STAMP=${Math.floor(rmanNowMs(cmdCtx.ctx) / 1000)}`;
+      const identity = cataloged?.recid === undefined ? '' : ` RECID=${cataloged.recid} STAMP=${archivedLogStamp(cmdCtx.ctx, cataloged)}`;
       return ok(`cataloged archived log\narchived log file name=${path}${identity}`);
     }
     const ckp = Scn.of(1_892_354);
@@ -148,8 +149,8 @@ export class CatalogCommand implements IRmanCommand<string[]> {
     });
     const r = cmdCtx.catalog.recordBackupSet(set);
     if (!r.ok) return r as Result<string, RmanError>;
-    if (nature === 'DATAFILECOPY') return ok(`cataloged datafile copy\ndatafile copy file name=${path} RECID=${set.pieces[0].key.bpKey} STAMP=${oracleStamp(set.completionTime)}`);
-    if (nature === 'BACKUPPIECE') return ok(`channel default: cataloged backup piece\nbackup piece handle=${path} RECID=${set.pieces[0].key.bpKey} STAMP=${oracleStamp(set.completionTime)}`);
+    if (nature === 'DATAFILECOPY') return ok(`cataloged datafile copy\ndatafile copy file name=${path} RECID=${set.pieces[0].key.bpKey} STAMP=${oracleStamp(cmdCtx.ctx, set.completionTime)}`);
+    if (nature === 'BACKUPPIECE') return ok(`channel default: cataloged backup piece\nbackup piece handle=${path} RECID=${set.pieces[0].key.bpKey} STAMP=${oracleStamp(cmdCtx.ctx, set.completionTime)}`);
     return ok(`cataloged ${ETIQUETTE[nature]}: ${path}`);
   }
 
@@ -246,7 +247,7 @@ export class UncatalogByNameCommand implements IRmanCommand<string[]> {
       rememberUncataloged(cmdCtx.catalog, owner);
       const kind = this._kind === 'CONTROLFILECOPY' ? 'control file copy' : this._kind === 'DATAFILECOPY' ? 'datafile copy' : 'backup piece';
       const handle = this._kind === 'BACKUPPIECE' ? 'handle' : 'file name';
-      return ok([`uncataloged ${kind}`, `${kind} ${handle}=${path} RECID=${piece.key.bpKey} STAMP=${oracleStamp(piece.completionTime)}`, 'Uncataloged 1 objects', '', '']);
+      return ok([`uncataloged ${kind}`, `${kind} ${handle}=${path} RECID=${piece.key.bpKey} STAMP=${oracleStamp(cmdCtx.ctx, piece.completionTime)}`, 'Uncataloged 1 objects', '', '']);
     }
     if (known) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_UNKNOWN_COMMAND, `change ${this._kind.toLowerCase()} '${path}' uncatalog`));
     const at = formatFailureTime(rmanWall(cmdCtx.ctx));
@@ -259,12 +260,11 @@ export class UncatalogByNameCommand implements IRmanCommand<string[]> {
 
   private _uncatalogLogs(cmdCtx: RmanCommandContext, only: string | undefined): string[] {
     const { ctx } = cmdCtx;
-    const stamp = Math.floor(rmanNowMs(ctx) / 1000);
     const logs = (ctx.getArchivedLogs?.() ?? []).filter(log => only === undefined || log.path === only);
-    if (logs.length === 0) return ['specification does not match any archived log in the repository', ''];
+    if (logs.length === 0) return [NO_ARCHIVED_LOG, ''];
     const lines = logs.flatMap((log, index) => {
       ctx.recordArchivedLogDeleted?.(log.path);
-      return ['uncataloged archived log', `archived log file name=${log.path} RECID=${log.recid ?? index + 1} STAMP=${stamp}`];
+      return ['uncataloged archived log', `archived log file name=${log.path} RECID=${log.recid ?? index + 1} STAMP=${archivedLogStamp(ctx, log)}`];
     });
     return [...lines, `Uncataloged ${logs.length} objects`, '', ''];
   }
