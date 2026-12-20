@@ -207,6 +207,23 @@ depuis cet environnement (www.cisco.com ne se resout pas) et `official_docs`
 ne les contient pas : le texte n'est pas change tant qu'une capture ou la
 documentation ne le donne pas. Le livre ne montre pas ces lignes.
 
+### [ios] `logging host` n'annonce pas le debut de l'envoi vers le serveur
+
+Mesure en ecrivant le chapitre 10 du livre Syslog. Sur `R-MIRABELLE`,
+`logging host 192.168.50.10` puis `end` ne produit que
+`%SYS-5-CONFIG_I`. Un IOS 15 reel annonce aussi l'ouverture de la
+destination par un message `%SYS-6-LOGGINGHOST_STARTSTOP` (et sa
+fermeture a `no logging host`), qui part lui-meme vers le serveur et
+decale le compteur `Trap logging` et le compteur en tete des messages.
+Son texte exact (port, transport, « CLI initiated ») et le moment ou il
+est emis ne sont pas sources : le guide des messages systeme de Cisco
+n'est pas joignable d'ici et `official_docs` ne le contient pas. Le
+message n'est pas invente. Le chapitre 10 depend de son absence a deux
+endroits, a revoir des que le texte est source : « le compteur de la
+destination Trap a gagne un message » apres `logging host`, et les trois
+messages comptes pour le serveur sur le port 10514 (etape
+`ch10-compte-routeur`), contre deux lignes recues.
+
 ### [ios] une vty fermee par `access-class` : `nc` se connecte, `ssh` lit « Connection refused »
 
 Mesure en ecrivant le chapitre 18. Depuis une adresse que l'`access-class`

@@ -1,8 +1,8 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
 import { BRULERIE } from '../plan';
-import { dotted, linux, RFC5424_STAMP, SYSLOG_STAMP } from './builders';
+import { dotted, ios, linux, RFC5424_STAMP, SYSLOG_STAMP } from './builders';
 
-const { offices: o, servers: s } = BRULERIE;
+const { offices: o, router: r, servers: s } = BRULERIE;
 const TCPDUMP_STAMP = '\\d\\d:\\d\\d:\\d\\d\\.\\d{6}';
 const fromAdmin = (rest: string): RegExp => new RegExp(`^${SYSLOG_STAMP} pc-admin ${rest}$`, 'm');
 const datagramToCollector = (facility: string): RegExp =>
@@ -23,6 +23,29 @@ const QUEUED_FORWARDING = [
   'FIN',
 ].join('\n');
 const OMFWD_INTERNAL = (text: string): RegExp => new RegExp(`^${SYSLOG_STAMP} srv-web rsyslogd: ${text}`, 'm');
+
+const CISCO_PORT = '10514';
+const CONFIG_I = '%SYS-5-CONFIG_I: Configured from console by console';
+const IOS_YEAR_STAMP = '\\*\\w{3} [ \\d]\\d \\d{4} \\d\\d:\\d\\d:\\d\\d\\.\\d{3} UTC';
+const fromRouter = (rest: string): RegExp => new RegExp(`^${SYSLOG_STAMP} ${dotted(r.servers)} ${rest}$`, 'm');
+const inCiscoLog = (host: string, text: string): RegExp => new RegExp(`^${SYSLOG_STAMP} ${host} ${text}$`, 'm');
+const trapLevel = (level: string): RegExp => new RegExp(`^ {4}Trap logging: level ${level}, \\d+ message lines logged$`, 'm');
+const sentTo = (port: string): RegExp => new RegExp(`^ {8}Logging to ${dotted(s.logs)} {2}\\(udp port ${port}, audit disabled,$`, 'm');
+const CISCO_RULESET = (parsers: string): string => [
+  'cat > /etc/rsyslog.d/30-cisco.conf <<\'FIN\'',
+  'module(load="pmciscoios")',
+  'parser(name="cisco.origine" type="pmciscoios" present.origin="on")',
+  `input(type="imudp" port="${CISCO_PORT}" ruleset="cisco")`,
+  `ruleset(name="cisco" parser=${parsers}) {`,
+  '    action(type="omfile" file="/var/log/cisco.log")',
+  '}',
+  'FIN',
+  'rsyslogd -N1',
+  'systemctl restart rsyslog',
+].join('\n');
+const TO_CISCO_PORT = `configure terminal\nno logging host ${s.logs}\nlogging host ${s.logs} transport udp port ${CISCO_PORT}\nend`;
+const UNCABLED_FLAP = 'interface GigabitEthernet0/2\nno shutdown\nshutdown';
+const CONFIGURING = /^Enter configuration commands, one per line\.  End with CNTL\/Z\.$/m;
 
 export const PART_TWO_STEPS: readonly TutorialStep[] = [
   linux('ch08-oreilles', 'SRV-LOGS', 'ss -ulnp\nss -tlnp', [/^UNCONN +0 +0 +0\.0\.0\.0:123 /m, /^LISTEN +0 +128 +0\.0\.0\.0:22 /m], {
@@ -145,4 +168,75 @@ export const PART_TWO_STEPS: readonly TutorialStep[] = [
   linux('ch09-bilan', 'SRV-LOGS', "tail -n 1 /var/log/syslog\nawk '{print $4}' /var/log/syslog | sort | uniq -c", [
     fromAdmin('brulerie: Inventaire du stock de cafe vert'), /^ +\d+ pc-admin$/m, /^ +\d+ srv-logs$/m, /^ +\d+ srv-web$/m,
   ]),
+
+  ios('ch10-trap', 'R-MIRABELLE', 'show logging | include Trap', [trapLevel('informational')], { forbids: [/Logging to/] }),
+  linux('ch10-ecoute', 'SRV-LOGS', `tcpdump -n -A -c 1 -i eth0 udp port 514 and host ${r.servers} > /tmp/routeur.txt 2>/dev/null &`, [/^\[1\] \d+$/m]),
+  ios('ch10-host', 'R-MIRABELLE', `configure terminal\nlogging host ${s.logs}\nend\nshow logging | include Trap|Logging to|lines logged`, [
+    trapLevel('informational'), sentTo('514'), /^ {14}1 message lines logged,$/m,
+  ], { capture: { TRAPCOUNT: /^ {4}Trap logging: level informational, (\d+) message lines logged$/m } }),
+  linux('ch10-host-vu', 'SRV-LOGS', `cat /tmp/routeur.txt\ngrep ${r.servers} /var/log/syslog`, [
+    new RegExp(`^${TCPDUMP_STAMP} IP ${dotted(r.servers)}\\.\\d+ > ${dotted(s.logs)}\\.514: SYSLOG local7\\.notice, length: \\d+$`, 'm'),
+    new RegExp(`<189>\\d+: \\d{6}: ${IOS_YEAR_STAMP}: ${CONFIG_I}$`, 'm'),
+    new RegExp(`^\\[1\\]\\+ {2}Done {20}tcpdump -n -A -c 1 -i eth0 udp port 514 and host ${dotted(r.servers)} > /tmp/routeur\\.txt 2>/dev/null$`, 'm'),
+    fromRouter(`\\d+: \\d{6}: ${IOS_YEAR_STAMP}: ${CONFIG_I}`),
+  ], { advanceMs: 1000, capture: { WIRECOUNTER: /<189>(\d+): \d{6}: /m, SEQUENCE: /<189>\d+: (\d{6}): /m } }),
+  ios('ch10-evenement', 'R-MIRABELLE', `configure terminal\n${UNCABLED_FLAP}\nend`, [
+    /: %LINK-3-UPDOWN: Interface GigabitEthernet0\/2, changed state to down$/m,
+  ]),
+  linux('ch10-evenement-vu', 'SRV-LOGS', `grep ${r.servers} /var/log/syslog | tail -n 3`, [
+    fromRouter(`\\d+: \\d{6}: ${IOS_YEAR_STAMP}: %LINK-3-UPDOWN: Interface GigabitEthernet0/2, changed state to down`),
+    fromRouter(`\\d+: \\d{6}: ${IOS_YEAR_STAMP}: %LINK-5-CHANGED: Interface GigabitEthernet0/2, changed state to administratively down`),
+    fromRouter(`\\d+: \\d{6}: ${IOS_YEAR_STAMP}: ${CONFIG_I}`),
+  ], { advanceMs: 1000 }),
+  ios('ch10-origine', 'R-MIRABELLE', 'configure terminal\nlogging origin-id hostname\nend\nshow running-config | include origin-id', [/^logging origin-id hostname$/m]),
+  linux('ch10-origine-vu', 'SRV-LOGS', 'tail -n 1 /var/log/syslog', [
+    fromRouter(`\\d+: R-MIRABELLE: \\d{6}: ${IOS_YEAR_STAMP}: ${CONFIG_I}`),
+  ], { advanceMs: 1000 }),
+  ios('ch10-gravite', 'R-MIRABELLE', `configure terminal\nlogging trap warnings\n${UNCABLED_FLAP}\nend\nshow logging | include Trap`, [
+    trapLevel('warnings'),
+  ]),
+  linux('ch10-gravite-vu', 'SRV-LOGS', 'grep R-MIRABELLE /var/log/syslog | tail -n 2', [
+    new RegExp(`^${SYSLOG_STAMP} ${dotted(r.servers)} \\d+: R-MIRABELLE: \\d{6}: ${IOS_YEAR_STAMP}: ${CONFIG_I}\\n${SYSLOG_STAMP} ${dotted(r.servers)} \\d+: R-MIRABELLE: \\d{6}: ${IOS_YEAR_STAMP}: %LINK-3-UPDOWN: Interface GigabitEthernet0/2, changed state to down$`, 'm'),
+  ], { advanceMs: 1000 }),
+  ios('ch10-gravite-defaut', 'R-MIRABELLE', 'configure terminal\nno logging trap\nend\nshow logging | include Trap', [trapLevel('informational')]),
+  ios('ch10-sw-bureau', 'SW-BUREAU', `configure terminal\nlogging host ${s.logs}\nlogging origin-id hostname\nend`, [/: %SYS-5-CONFIG_I: Configured from console by console$/m]),
+  ios('ch10-sw-serveurs', 'SW-SERVEURS', `configure terminal\nlogging host ${s.logs}\nlogging origin-id hostname\nend`, [/: %SYS-5-CONFIG_I: Configured from console by console$/m]),
+  linux('ch10-commutateurs-vu', 'SRV-LOGS', "grep -E 'SW-(BUREAU|SERVEURS):' /var/log/syslog\nawk '{print $4}' /var/log/syslog | sort | uniq -c", [
+    new RegExp(`^${SYSLOG_STAMP} ${dotted(o.switch)} \\d+: SW-BUREAU: \\*\\w{3} [ \\d]\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3}: ${CONFIG_I}$`, 'm'),
+    new RegExp(`^${SYSLOG_STAMP} ${dotted(s.switch)} \\d+: SW-SERVEURS: \\*\\w{3} [ \\d]\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3}: ${CONFIG_I}$`, 'm'),
+    new RegExp(`^ +1 ${dotted(o.switch)}$`, 'm'), new RegExp(`^ +\\d+ ${dotted(r.servers)}$`, 'm'), new RegExp(`^ +1 ${dotted(s.switch)}$`, 'm'),
+  ], { advanceMs: 1000 }),
+  linux('ch10-pmciscoios', 'SRV-LOGS', `${CISCO_RULESET('"cisco.origine"')}\nss -ulnp | grep ${CISCO_PORT}`, [
+    CONFIG_VALID, new RegExp(`^UNCONN +0 +0 +0\\.0\\.0\\.0:${CISCO_PORT} +0\\.0\\.0\\.0:\\* +${COLLECTOR_PROCESS.source}`, 'm'),
+  ]),
+  ios('ch10-sw-bureau-port', 'SW-BUREAU', `${TO_CISCO_PORT}\nshow logging | include Logging to`, [sentTo(CISCO_PORT)]),
+  ios('ch10-sw-serveurs-port', 'SW-SERVEURS', TO_CISCO_PORT, [/: %SYS-5-CONFIG_I: Configured from console by console$/m]),
+  linux('ch10-cisco-log', 'SRV-LOGS', 'cat /var/log/cisco.log', [
+    inCiscoLog('SW-BUREAU', CONFIG_I), inCiscoLog('SW-SERVEURS', CONFIG_I),
+  ], { advanceMs: 1000 }),
+  ios('ch10-routeur-port', 'R-MIRABELLE', `${TO_CISCO_PORT}\nshow logging | include Logging to`, [sentTo(CISCO_PORT)]),
+  linux('ch10-disparu', 'SRV-LOGS', "cat /var/log/cisco.log\ngrep 'any parser' /var/log/syslog", [
+    new RegExp(`^${SYSLOG_STAMP} srv-logs rsyslogd: Error: one message could not be processed by any parser, message is being discarded \\(start of raw msg: '<189>\\d+: R-MIRABELLE: \\d{6}: \\*\\w{3} [ \\d]\\d \\d{4} \\d\\d:\\d\\d:\\d\\d\\.\\d{3} UTC:'\\) \\[v8\\.2610\\.0 try https://www\\.rsyslog\\.com/e/2160 \\]$`, 'm'),
+  ], { advanceMs: 1000, forbids: [/R-MIRABELLE %SYS/] }),
+  linux('ch10-filet', 'SRV-LOGS', CISCO_RULESET('["cisco.origine", "rsyslog.rfc3164"]'), [CONFIG_VALID]),
+  ios('ch10-filet-routeur', 'R-MIRABELLE', 'configure terminal\nend', [CONFIGURING], { forbids: [/^%/m] }),
+  linux('ch10-filet-vu', 'SRV-LOGS', 'tail -n 1 /var/log/cisco.log', [
+    new RegExp(`^${SYSLOG_STAMP} ${dotted(r.servers)} \\d+: R-MIRABELLE: \\d{6}: ${IOS_YEAR_STAMP}: ${CONFIG_I}$`, 'm'),
+  ], { advanceMs: 1000 }),
+  ios('ch10-sans-sequence', 'R-MIRABELLE', 'configure terminal\nno service sequence-numbers\nend\nshow running-config | include ^service', [
+    /^service timestamps log datetime msec localtime show-timezone year$/m,
+  ], { forbids: [/^service sequence-numbers$/m] }),
+  linux('ch10-sans-sequence-vu', 'SRV-LOGS', 'tail -n 1 /var/log/cisco.log', [inCiscoLog('R-MIRABELLE', CONFIG_I)], { advanceMs: 1000 }),
+  ios('ch10-sauvegarde-routeur', 'R-MIRABELLE', 'write memory', [/^\[OK\]$/m]),
+  ios('ch10-sauvegarde-bureau', 'SW-BUREAU', 'write memory', [/^\[OK\]$/m]),
+  ios('ch10-sauvegarde-serveurs', 'SW-SERVEURS', 'write memory', [/^\[OK\]$/m]),
+  ios('ch10-bilan-routeur', 'R-MIRABELLE', 'show running-config | include ^logging|^service', [
+    /^logging origin-id hostname$/m, new RegExp(`^logging host ${dotted(s.logs)} transport udp port ${CISCO_PORT}$`, 'm'),
+  ], { forbids: [/^service sequence-numbers$/m, /^logging trap/m] }),
+  ios('ch10-compte-routeur', 'R-MIRABELLE', 'show logging | include Logging to|lines logged', [
+    sentTo(CISCO_PORT), /^ {14}3 message lines logged,$/m,
+  ]),
+  linux('ch10-bilan', 'SRV-LOGS', "grep -c R-MIRABELLE /var/log/cisco.log\nawk '{print $4}' /var/log/cisco.log | sort | uniq -c", [
+    /^2$/m, new RegExp(`^ +1 ${dotted(r.servers)}$`, 'm'), /^ +1 R-MIRABELLE$/m, /^ +1 SW-BUREAU$/m, /^ +1 SW-SERVEURS$/m,
+  ], { advanceMs: 1000 }),
 ];

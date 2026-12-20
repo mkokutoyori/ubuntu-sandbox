@@ -46,10 +46,10 @@ Rien de plus. Allons voir sur `SRV-LOGS` si quelque chose est arrivé de `SRV-WE
 
 ```console
 root@srv-logs:~# grep srv-web /var/log/syslog | tail -n 4
-Dec 20 13:57:30 srv-web rsyslogd: rsyslogd's groupid changed to 101
-Dec 20 13:57:30 srv-web rsyslogd: rsyslogd's userid changed to 100
-Dec 20 13:57:30 srv-web rsyslogd: [origin software="rsyslogd" swVersion="8.2610.0" x-pid="59" x-info="https://www.rsyslog.com"] start
-Dec 20 13:57:30 srv-web systemd[1]: Started System Logging Service.
+Dec 20 16:55:42 srv-web rsyslogd: rsyslogd's groupid changed to 101
+Dec 20 16:55:42 srv-web rsyslogd: rsyslogd's userid changed to 100
+Dec 20 16:55:42 srv-web rsyslogd: [origin software="rsyslogd" swVersion="8.2610.0" x-pid="59" x-info="https://www.rsyslog.com"] start
+Dec 20 16:55:42 srv-web systemd[1]: Started System Logging Service.
 ```
 
 Nous n'avons encore rien envoyé, et pourtant des lignes de `srv-web` sont déjà là ! Ce sont les messages du redémarrage de `rsyslogd` sur `SRV-WEB`, et celui de `systemd` qui annonce que le service a démarré. À peine lancé, rsyslog a appliqué sa nouvelle règle à ses propres messages. Vous voyez au passage que la règle ne trie pas les programmes : `rsyslogd`, `systemd`, n'importe lequel, tout ce qui passe par rsyslog part vers `SRV-LOGS`.
@@ -68,19 +68,19 @@ Sur `SRV-WEB`, notez bien qu'il n'y a **pas** d'option `-n` : `logger` confie si
 ```console
 root@srv-web:~# logger -t brulerie "Commande 1187 expediee"
 root@srv-web:~# tail -n 1 /var/log/syslog
-Dec 20 13:57:31 srv-web brulerie: Commande 1187 expediee
+Dec 20 16:55:43 srv-web brulerie: Commande 1187 expediee
 ```
 
 Le message est dans le journal de `SRV-WEB`, comme d'habitude : faire suivre une copie ne supprime pas l'original. Et sur `SRV-LOGS` ?
 
 ```console
 root@srv-logs:~# cat /tmp/relais.txt
-13:57:31.336092 IP 192.168.50.20.54066 > 192.168.50.10.514: SYSLOG user.notice, length: 60
+16:55:43.085092 IP 192.168.50.20.49159 > 192.168.50.10.514: SYSLOG user.notice, length: 60
 E..X%.@.@./...2...2
-.2...D..<13>Dec 20 13:57:31 srv-web brulerie: Commande 1187 expediee
+.....D..<13>Dec 20 16:55:43 srv-web brulerie: Commande 1187 expediee
 [1]+  Done                    tcpdump -n -A -c 1 -i eth0 udp port 514 > /tmp/relais.txt 2>/dev/null
 root@srv-logs:~# tail -n 1 /var/log/syslog
-Dec 20 13:57:31 srv-web brulerie: Commande 1187 expediee
+Dec 20 16:55:43 srv-web brulerie: Commande 1187 expediee
 ```
 
 Le message a traversé le réseau tout seul : un paquet UDP de `192.168.50.20` (`SRV-WEB`) vers le port 514 de `SRV-LOGS`. Lisons ce que contient le paquet, après les en-têtes illisibles :
@@ -124,14 +124,14 @@ Aucune connexion ! rsyslog est pourtant redémarré, sans erreur. Mais il est é
 root@srv-web:~# logger -p auth.notice -t badge "Badge 12 accepte a la porte de l'atelier"
 root@srv-web:~# logger -t brulerie "Ce message reste ici"
 root@srv-web:~# ss -tnp | grep ':514'
-ESTAB 0      0      192.168.50.20:33364 192.168.50.10:514  users:(("rsyslogd",pid=60,fd=5))
+ESTAB 0      0      192.168.50.20:58416 192.168.50.10:514  users:(("rsyslogd",pid=60,fd=5))
 ```
 
 Cette fois, la connexion est là, à l'état `ESTAB` (*established*, établie). Lisez-la de gauche à droite : elle part d'un port choisi au hasard sur `SRV-WEB` vers le port 514 de `SRV-LOGS`, et elle appartient bien à `rsyslogd`. Côté `SRV-LOGS` :
 
 ```console
 root@srv-logs:~# tail -n 1 /var/log/auth.log
-Dec 20 13:57:32 srv-web badge: Badge 12 accepte a la porte de l'atelier
+Dec 20 16:55:44 srv-web badge: Badge 12 accepte a la porte de l'atelier
 root@srv-logs:~# grep -c 'reste ici' /var/log/syslog
 0
 ```
@@ -160,7 +160,7 @@ rsyslogd: version 8.2610.0, config validation run (level 1), master config /etc/
 rsyslogd: End of config validation run. Bye.
 root@srv-web:~# systemctl restart rsyslog
 root@srv-web:~# ss -tnp | grep ':514'
-ESTAB 0      0      192.168.50.20:33380 192.168.50.10:514  users:(("rsyslogd",pid=61,fd=4))
+ESTAB 0      0      192.168.50.20:58430 192.168.50.10:514  users:(("rsyslogd",pid=61,fd=4))
 ```
 
 La connexion est ouverte aussitôt, cette fois. Vous devinez pourquoi : avec le sélecteur `*.*`, les messages de démarrage de rsyslog lui-même sont à envoyer, et il n'a pas attendu.
@@ -179,7 +179,7 @@ Que devient la connexion, côté `SRV-WEB` ?
 
 ```console
 root@srv-web:~# ss -tnp | grep ':514'
-CLOSE-WAIT 1      0      192.168.50.20:33380 192.168.50.10:514  users:(("rsyslogd",pid=61,fd=4))
+CLOSE-WAIT 1      0      192.168.50.20:58430 192.168.50.10:514  users:(("rsyslogd",pid=61,fd=4))
 ```
 
 Elle existe toujours, mais son état a changé : `CLOSE-WAIT`. Une connexion TCP se ferme en deux moitiés, une par sens. `SRV-LOGS` a fermé la sienne : il a envoyé un paquet qui dit « je n'ai plus rien à dire ». Le système de `SRV-WEB` l'a bien reçu ; c'est le `1` de la deuxième colonne, l'information qui attend que le programme la lise. Mais `rsyslogd` ne lit jamais cette connexion, il ne fait qu'y écrire. Il ne s'apercevra de rien avant son prochain envoi. Provoquons-le, avec deux messages, puis lisons ce que `rsyslogd` a écrit à son propre sujet :
@@ -188,11 +188,11 @@ Elle existe toujours, mais son état a changé : `CLOSE-WAIT`. Une connexion TCP
 root@srv-web:~# logger -t brulerie "Panne 1"
 root@srv-web:~# logger -t brulerie "Panne 2"
 root@srv-web:~# grep rsyslogd /var/log/syslog | tail -n 5
-Dec 20 13:57:32 srv-web rsyslogd: omfwd: [wrkr 0/139700000000000] remote server closed connection.  Server is srv-logs:514. This can be caused by the remote server or an interim system like a load balancer or firewall. Rsyslog will re-open the connection if configured to do so. [v8.2610.0 try https://www.rsyslog.com/e/2144 ]
-Dec 20 13:57:32 srv-web rsyslogd: omfwd: [wrkr 0/139700000000000] no working target servers in pool available, suspending action (state: beginTx) [v8.2610.0 try https://www.rsyslog.com/e/2007 ]
-Dec 20 13:57:32 srv-web rsyslogd: action 'action-7-builtin:omfwd' suspended (module 'builtin:omfwd'), retry 0. There should be messages before this one giving the reason for suspension. [v8.2610.0 try https://www.rsyslog.com/e/2007 ]
-Dec 20 13:57:32 srv-web rsyslogd: cannot connect to srv-logs:514 (took 0.00 seconds): Connection refused [v8.2610.0 try https://www.rsyslog.com/e/2027 ]
-Dec 20 13:57:32 srv-web rsyslogd: action 'action-7-builtin:omfwd' suspended (module 'builtin:omfwd'), next retry is Sun Dec 20 13:58:02 2026, retry nbr 0. There should be messages before this one giving the reason for suspension. [v8.2610.0 try https://www.rsyslog.com/e/2007 ]
+Dec 20 16:55:44 srv-web rsyslogd: omfwd: [wrkr 0/139700000000000] remote server closed connection.  Server is srv-logs:514. This can be caused by the remote server or an interim system like a load balancer or firewall. Rsyslog will re-open the connection if configured to do so. [v8.2610.0 try https://www.rsyslog.com/e/2144 ]
+Dec 20 16:55:44 srv-web rsyslogd: omfwd: [wrkr 0/139700000000000] no working target servers in pool available, suspending action (state: beginTx) [v8.2610.0 try https://www.rsyslog.com/e/2007 ]
+Dec 20 16:55:44 srv-web rsyslogd: action 'action-7-builtin:omfwd' suspended (module 'builtin:omfwd'), retry 0. There should be messages before this one giving the reason for suspension. [v8.2610.0 try https://www.rsyslog.com/e/2007 ]
+Dec 20 16:55:44 srv-web rsyslogd: cannot connect to srv-logs:514 (took 0.00 seconds): Connection refused [v8.2610.0 try https://www.rsyslog.com/e/2027 ]
+Dec 20 16:55:44 srv-web rsyslogd: action 'action-7-builtin:omfwd' suspended (module 'builtin:omfwd'), next retry is Sun Dec 20 16:56:14 2026, retry nbr 0. There should be messages before this one giving the reason for suspension. [v8.2610.0 try https://www.rsyslog.com/e/2007 ]
 ```
 
 Cinq lignes, qui racontent toute l'histoire :
@@ -221,8 +221,8 @@ root@srv-web:~# echo $?
 
 ```console
 root@srv-logs:~# grep 'srv-web brulerie' /var/log/syslog
-Dec 20 13:57:31 srv-web brulerie: Commande 1187 expediee
-Dec 20 13:58:02 srv-web brulerie: Retour 1
+Dec 20 16:55:43 srv-web brulerie: Commande 1187 expediee
+Dec 20 16:56:14 srv-web brulerie: Retour 1
 ```
 
 `Retour 1` est bien arrivé : rsyslog s'est reconnecté tout seul. Mais où sont `Panne 1` et `Panne 2` ? Nulle part. Ils ont été écrits dans le journal de `SRV-WEB`, mais ils n'atteindront jamais `SRV-LOGS`.
@@ -279,8 +279,8 @@ Deux messages en souffrance, et pourtant le répertoire de travail est vide. Nor
 root@srv-web:~# systemctl stop rsyslog
 root@srv-web:~# ls -l /var/spool/rsyslog
 total 8
--rw------- 1 syslog syslog   35 Dec 20 13:58 vers-srv-logs.da-engine
-drwx------ 2 syslog syslog 4096 Dec 20 13:58 vers-srv-logs.segq
+-rw------- 1 syslog syslog   35 Dec 20 16:56 vers-srv-logs.da-engine
+drwx------ 2 syslog syslog 4096 Dec 20 16:56 vers-srv-logs.segq
 ```
 
 Grâce à `queue.saveOnShutdown`, deux nouveaux venus sont apparus, tous deux nommés d'après notre `queue.filename` :
@@ -293,8 +293,8 @@ Jetons un œil à l'intérieur :
 ```console
 root@srv-web:~# ls -l /var/spool/rsyslog/vers-srv-logs.segq
 total 8
--rw------- 1 syslog syslog 3767 Dec 20 13:58 segment-00000000000000000001.seg
--rw------- 1 syslog syslog  512 Dec 20 13:58 state
+-rw------- 1 syslog syslog 3767 Dec 20 16:56 segment-00000000000000000001.seg
+-rw------- 1 syslog syslog  512 Dec 20 16:56 state
 ```
 
 Un **segment** qui contient les messages, et un fichier `state` qui note où en est la lecture. Remarquez leur propriétaire : `syslog`, et non `root`. Vous avez vu passer, au début de ce chapitre, les lignes *rsyslogd's userid changed* : sitôt démarré, `rsyslogd` abandonne les pouvoirs de `root` pour ceux de l'utilisateur `syslog`, et c'est sous ce nom qu'il crée ses fichiers. Les droits `rw-------` les réservent à lui seul : des journaux en attente peuvent contenir des informations sensibles.
@@ -316,9 +316,9 @@ root@srv-web:~# echo $?
 
 ```console
 root@srv-logs:~# grep 'srv-web brulerie' /var/log/syslog | tail -n 3
-Dec 20 13:58:02 srv-web brulerie: Panne 3
-Dec 20 13:58:02 srv-web brulerie: Panne 4
-Dec 20 13:58:03 srv-web brulerie: Retour 2
+Dec 20 16:56:14 srv-web brulerie: Panne 3
+Dec 20 16:56:14 srv-web brulerie: Panne 4
+Dec 20 16:56:15 srv-web brulerie: Retour 2
 ```
 
 Rien n'a été perdu ! `Panne 3` et `Panne 4` ont attendu sur le disque de `SRV-WEB`, rsyslog les a relus à son redémarrage, et les a envoyés dès que `SRV-LOGS` a répondu, dans l'ordre, avant `Retour 2`.
@@ -351,7 +351,7 @@ root@pc-admin:~# echo $?
 
 ```console
 root@srv-logs:~# tail -n 1 /var/log/syslog
-Dec 20 13:58:04 pc-admin brulerie: Inventaire du stock de cafe vert
+Dec 20 16:56:16 pc-admin brulerie: Inventaire du stock de cafe vert
 root@srv-logs:~# awk '{print $4}' /var/log/syslog | sort | uniq -c
      10 pc-admin
      87 srv-logs
