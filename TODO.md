@@ -435,13 +435,11 @@ ecarts connus, tous deux mesures sur le laboratoire :
 reseau ne joint pas, et la regle est de ne pas implementer plutot que de
 deviner.
 
-### [windows] `quser` est inconnu ; libelles d'erreur de `tzutil` et `eventcreate` non attestes
-**Mesure** : `quser` repond « not recognized » sur une machine Windows simulee. `tzutil /g|/l|/s` et
-`eventcreate` existent maintenant, sur le fuseau de l'identite (celui de `Set-TimeZone`) et sur le journal
+### [windows] libelles d'erreur de `tzutil` et `eventcreate` non attestes
+**Mesure** : `tzutil /g|/l|/s` et
+`eventcreate` existent, sur le fuseau de l'identite (celui de `Set-TimeZone`) et sur le journal
 que lisent `Get-EventLog` et `wevtutil`.
-**Pourquoi ce n'est pas ferme** : `quser` demande une table de sessions interactives avec heure d'ouverture
-(`RdpSessionTable` n'en porte pas) et une mise en page en colonnes qu'aucune transcription ici ne donne.
-Les phrases `TZUTIL: Invalid time zone X.` et `TZUTIL: Invalid number of arguments for /s.` viennent d'un
+**Pourquoi ce n'est pas ferme** : les phrases `TZUTIL: Invalid time zone X.` et `TZUTIL: Invalid number of arguments for /s.` viennent d'un
 compte rendu secondaire, pas d'une transcription ; les refus d'`eventcreate` (`Invalid Argument/Option`,
 `option is required`) suivent la famille des messages `ERROR:` de Windows sans transcription non plus ;
 `Write-EventLog` dans un journal inconnu garde le libelle du fournisseur (`Cannot open log`), la vraie
@@ -6823,16 +6821,21 @@ Constat (livre, chapitre 9) : l'attribution des droits (`UserRightsAssignment`),
 `whoami` imprime et le filtrage de l'UAC sont réels, mais seuls les droits d'ouverture de session
 RÉSEAU (types 3 et 8) décident : `SeNetworkLogonRight` / `SeDenyNetworkLogonRight` à l'ouverture
 d'une session SMB (`WindowsUserManager.checkCredentials`). Restent :
-(1) `SeInteractiveLogonRight`, `SeRemoteInteractiveLogonRight`, `SeBatchLogonRight`,
-`SeServiceLogonRight` et leurs refus sont stockés, exportés et configurés par `secedit`, mais rien
-ne les lit : ni la session console (`setCurrentUser`), ni `runas`, ni une tâche planifiée, ni un
-service, ni le Bureau à distance (type 10, livre partie 3). L'authentification SSH
+(1) `SeRemoteInteractiveLogonRight` et son refus décident l'ouverture d'une session de Bureau à
+distance (type 10). `SeInteractiveLogonRight`, `SeBatchLogonRight`, `SeServiceLogonRight` et leurs
+refus sont stockés, exportés et configurés par `secedit`, mais rien ne les lit : ni la session
+console (`setCurrentUser`), ni `runas`, ni une tâche planifiée, ni un service. L'authentification SSH
 (`remoteCredentials.ts`) vérifie le mot de passe comme une session de type 2 alors que le 4624
 qu'elle écrit dit 8 ou 3 : le refus réseau ne s'y applique donc pas.
 (2) Le jeton filtré décide l'accès SMB mais pas l'accès local : la garde du système de fichiers
 (`WindowsFsAccess.principalOf`) lit l'appartenance à Administrators, si bien que `adm-tech`,
 dont `whoami` montre le jeton `Medium` et `Administrators` en refus seulement, écrit dans
-`C:\Windows` et crée un compte (`New-LocalUser`) depuis une console PowerShell non élevée.
+`C:\Windows` et crée un compte (`New-LocalUser`) depuis une console PowerShell non élevée. De même,
+`logoff` et `tsdiscon` sur la session d'un autre utilisateur décident par l'appartenance à
+Administrators : dans une session de Bureau à distance non élevée, `adm-tech` ferme la session de
+`marie` là où le Contrôle total sur la session, accordé à Administrators, lui serait refusé. Il
+manque aussi un chemin d'élévation dans une session distante (`Start-Process -Verb RunAs` ne donne
+pas de console élevée).
 Raison du report : les sessions SSH (OpenSSH pour Windows donne son jeton complet à un
 administrateur) et WinRM exécutent leurs commandes par `setCurrentUser` sans dire quel jeton
 elles portent ; filtrer localement par compte les restreindrait à tort. À fermer avec la partie 3
@@ -6855,6 +6858,32 @@ racine, où `Set-Content` et `copy` lui sont refusés, et relit la clé privée 
 `C:\ProgramData\ssh`. Brancher la garde fait tomber 20 cas dans 12 fichiers de tests SSH qui
 génèrent leurs clés à la racine de `C:\` en tant que `User` ; ils sont à déplacer sous le profil
 avec la partie 3 du livre (SSH sous Windows), qui fermera l'écart.
+
+### [windows] Bureau à distance : textes non sourcés et options non évaluées
+Constat (livre, chapitre 11) : l'écouteur `RDP-Tcp`, le droit `SeRemoteInteractiveLogonRight`, le
+bureau qui passe sur le fil chiffré, `qwinsta`/`quser`/`logoff`/`tsdiscon` et l'audit 4778/4779 sont
+réels. Restent :
+(1) Les boîtes de `mstsc` ne sont sourcées qu'en partie. La ligne « These credentials will be used to
+connect to … » de la boîte d'identification n'est pas reproduite ; « The logon attempt failed » et le
+texte du compte verrouillé ne viennent que de fils de questions-réponses ; toute autre cause d'échec
+CredSSP rend le générique « Your credentials did not work ». Il n'y a pas d'avertissement de
+certificat : le client accepte le certificat de n'importe quel serveur (`allowUntrustedPeer`), et un
+nom que le résolveur ne connaît pas donne la boîte « can't connect » au lieu de « Remote Desktop
+can't find the computer », dont le texte n'est pas sourcé.
+(2) `tsdiscon` refusé imprime `Error [5]: Access is denied.` par analogie avec `logoff`, sans
+transcription ; sur une session inconnue il n'imprime rien (code de sortie 1). `qwinsta <filtre>`
+ignore son argument : le libellé d'un filtre sans correspondance n'est pas sourcé. `logoff` tapé à la
+console sans argument imprime la ligne d'usage de l'ancien `logoff`.
+(3) `/server:` et `/v` de `logoff`, `tsdiscon`, `quser` et `qwinsta` ne sont pas évalués : agir sur un
+autre serveur demande l'interface RPC de MS-TSTS, absente.
+(4) `mstsc.exe`, `quser.exe`, `tsdiscon.exe` et `cmdkey.exe` ne sont pas dans `WinPrograms` (tailles de
+fichier non sourcées) : `where mstsc` ne les trouve pas. `cmdkey` n'existe pas : seule la ligne
+`CMDKEY: Credential added successfully.` est sourcée, ni la mise en page de `/list` ni la sortie de
+`/delete` ne le sont.
+(5) NLA : CredSSP vérifie le mot de passe et le droit de type 10, mais pas `SeNetworkLogonRight` ni
+`SeDenyNetworkLogonRight`, qu'une authentification réseau préalable exige sur un Windows réel ; les
+valeurs `UserAuthentication` et `SecurityLayer` de `RDP-Tcp` ne sont ni écrites ni lues. Prévu avec
+le client `xfreerdp` du chapitre 12.
 
 ### [windows] `Select-Object *` garde la vue par défaut d'un objet reconnu à sa forme
 Constat : `Get-SmbSession | Select-Object *` imprime la table à quatre colonnes de

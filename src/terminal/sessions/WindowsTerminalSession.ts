@@ -64,6 +64,7 @@ import { WINDOWS_TELNET } from '@/terminal/subshells/telnetDialect';
 import { findHostByAddress } from '@/network/devices/linux/network/HostLookup';
 import { installDefaultShells } from '@/shell/registerDefaults';
 import { PromiseInputBroker as PromiseInputBrokerCtor } from '@/shell/input';
+import { MSTSC_COMMAND, launchRemoteDesktop } from '@/terminal/subshells/RemoteDesktopLaunch';
 import { ShellFactory } from '@/shell/ShellFactory';
 import { ShellSubShellAdapter } from '@/shell/ShellSubShellAdapter';
 import type { IShell } from '@/shell/IShell';
@@ -703,6 +704,17 @@ export class WindowsTerminalSession extends TerminalSession {
     const lower = trimmed.toLowerCase();
     if (lower === 'powershell' || lower === 'powershell.exe' || lower === 'pwsh' || lower === 'pwsh.exe') {
       this.enterPowerShell();
+      return;
+    }
+
+    const mstsc = MSTSC_COMMAND.exec(trimmed);
+    if (mstsc && this.device instanceof WindowsPC) {
+      const broker = new PromiseInputBrokerCtor(this.inputHostImpl);
+      const launched = await launchRemoteDesktop(this.device, mstsc[1] ?? '',
+        (prompt, secret) => (secret ? broker.password(prompt) : broker.ask(prompt)));
+      if (launched.output.length > 0) this.emitWindowsOutput(launched.output.join('\n'));
+      if (launched.childShell !== undefined) this.pushChildShell(launched.childShell);
+      this.notify();
       return;
     }
 

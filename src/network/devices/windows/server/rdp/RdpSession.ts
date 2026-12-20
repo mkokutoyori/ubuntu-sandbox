@@ -1,20 +1,9 @@
-/**
- * RdpSession — MS-RDPBCGR connection negotiation (PRD-Windows-Server-
- * Advanced.md §5 P17, §2.1.16): TPKT (RFC 905-descendant, MS-RDPBCGR
- * §2.2.1) carrying an X.224 Connection Request/Confirm TPDU with an
- * embedded RDP Negotiation Request/Response, followed by a real TLS 1.3
- * handshake (`TlsClientSession`/`TlsServerSession`, already delivered —
- * zero new crypto primitive, reused exactly as SSH/HTTPS/FTPS already do)
- * standing in for the CredSSP/NLA security channel, and one `CredSsp.ts`
- * credential PDU over it. A resulting RDP session is a real session-table
- * entry (`query session`/`Get-RDUserSession`, closed by `logoff`) —
- * **no bitmap/graphical pipeline is modeled** (this simulator has no
- * remote-rendering surface anywhere; PRD §2.2/§7 risk 2).
- */
 import type { TcpStack, TcpSocket } from '@/network/tcp/TcpStack';
 import { TlsServerSession, type TlsServerConfig } from '@/network/tls/TlsServerSession';
 import { TlsClientSession, type TlsClientConfig } from '@/network/tls/TlsClientSession';
-import { encodeRecords, decodeRecords } from '@/network/http/https/TlsRecordWire';
+import { encodeRecords, decodeCompleteRecords } from '@/network/http/https/TlsRecordWire';
+import type { TlsRecord } from '@/network/tls/recordLayer';
+import type { WindowsLogonFailureCause } from '../../events';
 import { encryptApplicationData, decryptApplicationData } from '@/network/http/https/ApplicationDataCipher';
 import {
   encodeCredSspRequest, decodeCredSspRequest, encodeCredSspResponse, decodeCredSspResponse,
@@ -22,6 +11,7 @@ import {
 } from './CredSsp';
 import { type IEventBus } from '@/events/EventBus';
 import { detachedBus } from '@/events/BusHolder';
+import { simulationNowMs } from '@/network/core/SystemClock';
 
 export const RDP_PORT = 3389;
 
@@ -112,136 +102,201 @@ export function decodeX224ConnectionConfirm(payload: Uint8Array): { selectedProt
   return { selectedProtocol: value };
 }
 
-// ─── Session table (`query session`/`Get-RDUserSession`, `logoff`) ─────────
+export const SERVICES_SESSION_ID = 0;
+export const CONSOLE_SESSION_ID = 1;
+export const LISTENER_SESSION_ID = 65536;
+const FIRST_REMOTE_SESSION_ID = 2;
 
 export interface RdpSessionState {
   readonly sessionId: number;
+  readonly sessionName: string | null;
   readonly userName: string;
   readonly state: 'Active' | 'Disconnected';
   readonly clientAddress: string;
+  readonly logonTimeMs: number;
+  readonly lastInputMs: number;
 }
 
+type RdpSessionRecord = { -readonly [K in keyof RdpSessionState]: RdpSessionState[K] };
+
 export class RdpSessionTable {
-  private readonly sessions = new Map<number, { userName: string; state: 'Active' | 'Disconnected'; clientAddress: string }>();
-  private nextId = 1;
+  private readonly sessions = new Map<number, RdpSessionRecord>();
+  private readonly transports = new Map<number, () => void>();
+  private connections = 0;
   private bus: IEventBus = detachedBus();
   private deviceId = '';
+  private now: () => number = simulationNowMs;
 
-  /** Wires this table into the reactive bus (PRD-Windows-Server-Advanced.md §5 P23) — mirrors `WindowsUserManager.attachBus`'s own convention, called once from `WindowsPC.wireReactiveProjections`. */
   attachBus(bus: IEventBus, deviceId: string): void {
     this.bus = bus;
     this.deviceId = deviceId;
   }
 
-  /**
-   * A new CredSSP logon for `userName`. If that user already has a
-   * `Disconnected` session on file, real Terminal Services resumes it
-   * (same session ID, no new logon session) rather than opening a
-   * second one — callers use `reconnected` to decide whether to report
-   * 4778 (reconnect) or a fresh logon (PRD-Winlogon.md §2.1 P4).
-   */
+  attachClock(now: () => number): void {
+    this.now = now;
+  }
+
   create(userName: string, clientAddress: string): { sessionId: number; reconnected: boolean } {
-    for (const [id, s] of this.sessions) {
-      if (s.state === 'Disconnected' && s.userName.toLowerCase() === userName.toLowerCase()) {
-        s.state = 'Active';
-        s.clientAddress = clientAddress;
-        this.bus.publish({ topic: 'rdp.session.established', payload: { deviceId: this.deviceId, sessionId: id, userName, clientAddress } });
-        return { sessionId: id, reconnected: true };
+    const sessionName = `rdp-tcp#${this.connections++}`;
+    for (const session of this.sessions.values()) {
+      if (session.state === 'Disconnected' && session.userName.toLowerCase() === userName.toLowerCase()) {
+        Object.assign(session, { state: 'Active', sessionName, clientAddress, lastInputMs: this.now() });
+        this.publishEstablished(session);
+        return { sessionId: session.sessionId, reconnected: true };
       }
     }
-    const id = this.nextId++;
-    this.sessions.set(id, { userName, state: 'Active', clientAddress });
-    this.bus.publish({ topic: 'rdp.session.established', payload: { deviceId: this.deviceId, sessionId: id, userName, clientAddress } });
-    return { sessionId: id, reconnected: false };
+    let sessionId = FIRST_REMOTE_SESSION_ID;
+    while (this.sessions.has(sessionId)) sessionId++;
+    const session: RdpSessionRecord = {
+      sessionId, sessionName, userName, state: 'Active', clientAddress, logonTimeMs: this.now(), lastInputMs: this.now(),
+    };
+    this.sessions.set(sessionId, session);
+    this.publishEstablished(session);
+    return { sessionId, reconnected: false };
   }
 
   list(): RdpSessionState[] {
-    return [...this.sessions.entries()].map(([sessionId, s]) => ({ sessionId, ...s }));
+    return [...this.sessions.values()].sort((a, b) => a.sessionId - b.sessionId).map((session) => ({ ...session }));
   }
 
   get(sessionId: number): RdpSessionState | null {
-    const s = this.sessions.get(sessionId);
-    return s ? { sessionId, ...s } : null;
+    const session = this.sessions.get(sessionId);
+    return session ? { ...session } : null;
   }
 
-  /**
-   * The underlying transport dropped with no explicit `logoff`/`rwinsta`
-   * (a cable cut, the client closing) — the session stays on file as
-   * `Disconnected`, exactly like real Terminal Services, so a later
-   * reconnect from the same user resumes it instead of opening a new
-   * one. A no-op if the session was already logged off explicitly.
-   */
+  touch(sessionId: number): void {
+    const session = this.sessions.get(sessionId);
+    if (session) session.lastInputMs = this.now();
+  }
+
+  bindTransport(sessionId: number, close: () => void): void {
+    this.transports.set(sessionId, close);
+  }
+
   disconnect(sessionId: number): boolean {
-    const s = this.sessions.get(sessionId);
-    if (!s || s.state === 'Disconnected') return false;
-    s.state = 'Disconnected';
+    const session = this.sessions.get(sessionId);
+    this.transports.delete(sessionId);
+    if (!session || session.state === 'Disconnected') return false;
+    session.state = 'Disconnected';
+    session.sessionName = null;
     return true;
   }
 
-  /** `logoff`/`rwinsta` — closes the session cleanly, removing it from the table (real `logoff` ends the session outright rather than just disconnecting it). */
+  drop(sessionId: number): boolean {
+    const session = this.sessions.get(sessionId);
+    if (!session || session.state !== 'Active') return false;
+    const close = this.transports.get(sessionId);
+    if (close === undefined) return this.disconnect(sessionId);
+    close();
+    return true;
+  }
+
   logoff(sessionId: number): boolean {
     const existed = this.sessions.delete(sessionId);
+    const close = this.transports.get(sessionId);
+    this.transports.delete(sessionId);
     if (existed) this.bus.publish({ topic: 'rdp.session.closed', payload: { deviceId: this.deviceId, sessionId } });
+    close?.();
     return existed;
+  }
+
+  private publishEstablished(session: RdpSessionRecord): void {
+    this.bus.publish({
+      topic: 'rdp.session.established',
+      payload: { deviceId: this.deviceId, sessionId: session.sessionId, userName: session.userName, clientAddress: session.clientAddress },
+    });
   }
 }
 
-// ─── Server side ────────────────────────────────────────────────────────
+export interface RdpDesktopScreen {
+  readonly output: string;
+  readonly prompt: string;
+  readonly cleared: boolean;
+  readonly pending: { readonly kind: 'password' | 'text'; readonly promptText: string } | null;
+  readonly closed: boolean;
+}
+
+export interface RdpDesktop {
+  open(): Promise<RdpDesktopScreen>;
+  type(line: string): Promise<RdpDesktopScreen>;
+  answer(value: string): Promise<RdpDesktopScreen>;
+}
 
 export interface RdpServerContext {
   readonly tlsConfig: Omit<TlsServerConfig, 'alpnProtocols'>;
   readonly sessions: RdpSessionTable;
   readonly auth: CredSspAuthContext;
-  /**
-   * Audit-reporting callbacks (PRD-Winlogon.md §4.4) — same pattern as
-   * `WindowsSshServerContext`'s `reportLogon`/`reportLogoff`. Absent for
-   * a synthetic test context that has no need of audit; never required
-   * for RDP itself to function. `checkLocal`/`checkDomain` on `auth`
-   * must NOT also self-publish `windows.account.logon` when these are
-   * provided, or a successful logon would double-publish exactly like
-   * the SSH bug P1 fixed.
-   *
-   * No `reportLogoff` here, unlike the SSH context: this simulator
-   * models no client-initiated logoff PDU distinct from a plain
-   * transport drop (`reportDisconnect` below already covers that), and
-   * the only explicit-logoff signal that exists is the admin-side
-   * `logoff`/`rwinsta` CLI command, which runs against `RdpSessionTable`
-   * directly rather than a live per-connection context — its 4634 is
-   * published at that call site (`WindowsPC.executeCmdCommand`) instead.
-   */
-  reportLogon?: (user: string, success: boolean) => void;
+  readonly desktopOf?: (sessionId: number, userName: string) => RdpDesktop | null;
+  reportLogon?: (user: string, success: boolean, failure?: WindowsLogonFailureCause) => void;
   reportDisconnect?: (user: string) => void;
   reportReconnect?: (user: string) => void;
+}
+
+type DesktopRequest =
+  | { readonly kind: 'desktop-open' }
+  | { readonly kind: 'type'; readonly line: string }
+  | { readonly kind: 'answer'; readonly value: string };
+
+class RecordInbox {
+  private pending = new Uint8Array(0);
+
+  push(data: unknown): TlsRecord[] {
+    const arriving = toBytes(data);
+    const joined = new Uint8Array(this.pending.length + arriving.length);
+    joined.set(this.pending, 0);
+    joined.set(arriving, this.pending.length);
+    const { records, bytesConsumed } = decodeCompleteRecords(joined);
+    this.pending = joined.slice(bytesConsumed);
+    return records;
+  }
+}
+
+function encodePdu(pdu: unknown): Uint8Array {
+  return new TextEncoder().encode(JSON.stringify(pdu));
+}
+
+function decodePdu<T>(bytes: Uint8Array): T | null {
+  try { return JSON.parse(new TextDecoder().decode(bytes)) as T; } catch { return null; }
 }
 
 export class RdpServerHandler {
   constructor(private readonly ctx: RdpServerContext) {}
 
   register(socket: TcpSocket): void {
-    let stage: 'negotiating' | 'tls' | 'established' = 'negotiating';
+    let stage: 'negotiating' | 'tls' | 'credssp' | 'desktop' = 'negotiating';
     let tls: TlsServerSession | null = null;
     let clientSeq = 0;
     let serverSeq = 0;
     let boundSessionId: number | null = null;
     let boundUserName: string | null = null;
+    let turn: Promise<void> = Promise.resolve();
+    let turnInFlight = false;
+    let closeAfterTurn = false;
+    const inbox = new RecordInbox();
 
-    socket.onClose(() => {
-      // A transport drop with no prior explicit `logoff`/`rwinsta` — the
-      // session stays on file as Disconnected (PRD-Winlogon.md §2.1 P4),
-      // not removed outright like an explicit logoff. `disconnect()` is
-      // a no-op if `logoff` already removed the session first, so this
-      // never double-reports.
+    const seal = (payload: Uint8Array): void => {
+      const { records, nextSeq } = encryptApplicationData(tls!.serverTraffic(), serverSeq, payload);
+      serverSeq = nextSeq;
+      socket.send(encodeRecords(records));
+    };
+
+    let ended = false;
+    const connectionEnded = (): void => {
+      if (ended) return;
+      ended = true;
       if (boundSessionId === null || boundUserName === null) return;
-      if (this.ctx.sessions.disconnect(boundSessionId)) {
-        this.ctx.reportDisconnect?.(boundUserName);
-      }
-    });
+      if (this.ctx.sessions.disconnect(boundSessionId)) this.ctx.reportDisconnect?.(boundUserName);
+    };
+    const hangUp = (): void => {
+      connectionEnded();
+      socket.close();
+    };
+    socket.onEnd(connectionEnded);
+    socket.onClose(connectionEnded);
 
     const unsubscribe = socket.onData((data) => {
-      const bytes = toBytes(data);
-
       if (stage === 'negotiating') {
-        const decoded = decodeTpkt(bytes);
+        const decoded = decodeTpkt(toBytes(data));
         if (!decoded || !decodeX224ConnectionRequest(decoded.payload)) return;
         socket.send(encodeTpkt(encodeX224ConnectionConfirm(PROTOCOL_HYBRID)));
         stage = 'tls';
@@ -249,57 +304,169 @@ export class RdpServerHandler {
         return;
       }
 
+      const records = inbox.push(data);
+      if (records.length === 0) return;
+
       if (stage === 'tls') {
-        const incoming = decodeRecords(bytes);
-        const reply = tls!.handle(incoming);
+        const reply = tls!.handle(records);
         if (reply && reply.length > 0) socket.send(encodeRecords(reply));
-        if (tls!.result === 'accept') stage = 'established';
+        if (tls!.result === 'accept') stage = 'credssp';
         return;
       }
 
-      // established: one CredSSP credential PDU decides whether a session is created.
-      const { plaintext, nextSeq } = decryptApplicationData(tls!.clientTraffic(), clientSeq, decodeRecords(bytes));
+      const { plaintext, nextSeq } = decryptApplicationData(tls!.clientTraffic(), clientSeq, records);
       clientSeq = nextSeq;
-      const req = decodeCredSspRequest(plaintext);
-      if (!req) return;
 
-      const ok = verifyCredSsp(this.ctx.auth, req);
-      let sessionId: number | undefined;
-      if (ok) {
+      if (stage === 'credssp') {
+        const req = decodeCredSspRequest(plaintext);
+        if (!req) return;
+        const failure = verifyCredSsp(this.ctx.auth, req);
+        if (failure !== null) {
+          this.ctx.reportLogon?.(req.username, false, failure);
+          seal(encodeCredSspResponse(false, undefined, failure));
+          unsubscribe();
+          socket.close();
+          return;
+        }
         const result = this.ctx.sessions.create(req.username, socket.remoteIp ?? '0.0.0.0');
-        sessionId = result.sessionId;
         boundSessionId = result.sessionId;
         boundUserName = req.username;
+        this.ctx.sessions.bindTransport(result.sessionId, () => {
+          if (turnInFlight) closeAfterTurn = true;
+          else hangUp();
+        });
         if (result.reconnected) this.ctx.reportReconnect?.(req.username);
         else this.ctx.reportLogon?.(req.username, true);
-      } else {
-        this.ctx.reportLogon?.(req.username, false);
+        seal(encodeCredSspResponse(true, result.sessionId));
+        stage = 'desktop';
+        return;
       }
-      const respBytes = encodeCredSspResponse(ok, sessionId);
-      const { records, nextSeq: serverNextSeq } = encryptApplicationData(tls!.serverTraffic(), serverSeq, respBytes);
-      serverSeq = serverNextSeq;
-      socket.send(encodeRecords(records));
 
-      if (!ok) { unsubscribe(); socket.close(); }
+      const request = decodePdu<DesktopRequest>(plaintext);
+      if (request === null || boundSessionId === null || boundUserName === null) return;
+      const sessionId = boundSessionId;
+      const userName = boundUserName;
+      turn = turn.then(async () => {
+        const desktop = this.ctx.desktopOf?.(sessionId, userName) ?? null;
+        if (desktop === null) {
+          seal(encodePdu({ kind: 'screen', output: '', prompt: '', cleared: false, pending: null, closed: true }));
+          hangUp();
+          return;
+        }
+        this.ctx.sessions.touch(sessionId);
+        turnInFlight = true;
+        let screen: RdpDesktopScreen;
+        try {
+          screen = request.kind === 'desktop-open' ? await desktop.open()
+            : request.kind === 'type' ? await desktop.type(request.line) : await desktop.answer(request.value);
+        } finally {
+          turnInFlight = false;
+        }
+        if (socket.state !== 'established') {
+          connectionEnded();
+          return;
+        }
+        const closed = screen.closed || closeAfterTurn;
+        seal(encodePdu({ kind: 'screen', ...screen, closed }));
+        if (closed) hangUp();
+      });
     });
   }
 }
 
-// ─── Client side ────────────────────────────────────────────────────────
-
 export interface RdpDialResult {
   readonly ok: boolean;
   readonly error?: string;
+  readonly failure?: WindowsLogonFailureCause;
   readonly sessionId?: number;
 }
 
-export function dialRdp(
-  tcpStack: TcpStack, targetIp: string, username: string, password: string, tlsConfig: TlsClientConfig,
-): RdpDialResult {
-  const socket = tcpStack.connect(targetIp, RDP_PORT);
-  if (!socket || socket.state !== 'established') {
-    return { ok: false, error: `RDP: could not connect to ${targetIp}:${RDP_PORT}` };
+export type RdpConnection =
+  | { readonly ok: true; readonly sessionId: number; readonly desktop: RdpRemoteDesktop }
+  | { readonly ok: false; readonly stage: 'transport' | 'negotiation' | 'tls' | 'credssp'; readonly failure?: WindowsLogonFailureCause };
+
+export class RdpRemoteDesktop {
+  private readonly inbox = new RecordInbox();
+  private waiting: { resolve(screen: RdpDesktopScreen): void; reject(error: Error): void } | null = null;
+  private tail: Promise<unknown> = Promise.resolve();
+  private currentPrompt = '';
+
+  constructor(
+    private readonly socket: TcpSocket,
+    private readonly tls: TlsClientSession,
+    private clientSeq: number,
+    private serverSeq: number,
+  ) {
+    socket.onData((data) => {
+      const records = this.inbox.push(data);
+      if (records.length === 0) return;
+      const { plaintext, nextSeq } = decryptApplicationData(this.tls.serverTraffic(), this.serverSeq, records);
+      this.serverSeq = nextSeq;
+      const screen = decodePdu<RdpDesktopScreen & { kind: string }>(plaintext);
+      const pending = this.waiting;
+      this.waiting = null;
+      if (screen !== null && screen.kind === 'screen') pending?.resolve(screen);
+    });
+    const lost = (): void => {
+      const pending = this.waiting;
+      this.waiting = null;
+      pending?.reject(new Error('connection lost'));
+    };
+    socket.onEnd(() => {
+      lost();
+      this.close();
+    });
+    socket.onClose(lost);
   }
+
+  get prompt(): string {
+    return this.currentPrompt;
+  }
+
+  get isOpen(): boolean {
+    return this.socket.state === 'established';
+  }
+
+  open(): Promise<RdpDesktopScreen> {
+    return this.request({ kind: 'desktop-open' });
+  }
+
+  type(line: string): Promise<RdpDesktopScreen> {
+    return this.request({ kind: 'type', line });
+  }
+
+  answer(value: string): Promise<RdpDesktopScreen> {
+    return this.request({ kind: 'answer', value });
+  }
+
+  close(): void {
+    if (this.socket.state === 'established' || this.socket.state === 'close-wait') this.socket.close();
+  }
+
+  private request(pdu: DesktopRequest): Promise<RdpDesktopScreen> {
+    const exchange = this.tail.then(() => new Promise<RdpDesktopScreen>((resolve, reject) => {
+      if (!this.isOpen) {
+        reject(new Error('connection lost'));
+        return;
+      }
+      this.waiting = { resolve, reject };
+      const { records, nextSeq } = encryptApplicationData(this.tls.clientTraffic(), this.clientSeq, encodePdu(pdu));
+      this.clientSeq = nextSeq;
+      this.socket.send(encodeRecords(records));
+    })).then((screen) => {
+      if (screen.prompt !== '') this.currentPrompt = screen.prompt;
+      return screen;
+    });
+    this.tail = exchange.catch(() => undefined);
+    return exchange;
+  }
+}
+
+export function connectRdp(
+  tcpStack: TcpStack, targetIp: string, port: number, username: string, password: string, tlsConfig: TlsClientConfig,
+): RdpConnection {
+  const socket = tcpStack.connect(targetIp, port);
+  if (!socket || socket.state !== 'established') return { ok: false, stage: 'transport' };
 
   let cc: { selectedProtocol: number } | null = null;
   const unsubNeg = socket.onData((data) => {
@@ -308,39 +475,52 @@ export function dialRdp(
   });
   socket.send(encodeTpkt(encodeX224ConnectionRequest()));
   unsubNeg();
-  if (!cc) return { ok: false, error: 'RDP Negotiation Failure' };
+  if (!cc) {
+    socket.close();
+    return { ok: false, stage: 'negotiation' };
+  }
 
   const tls = new TlsClientSession(tlsConfig);
-  let clientSeq = 0;
-  let serverSeq = 0;
+  const handshakeInbox = new RecordInbox();
   const unsubTls = socket.onData((data) => {
     if (tls.result !== null) return;
-    const incoming = decodeRecords(toBytes(data));
+    const incoming = handshakeInbox.push(data);
+    if (incoming.length === 0) return;
     const nextFlight = tls.handle(incoming);
     if (nextFlight && nextFlight.length > 0) socket.send(encodeRecords(nextFlight));
   });
-  const firstFlight = tls.start();
-  socket.send(encodeRecords(firstFlight));
+  socket.send(encodeRecords(tls.start()));
   unsubTls();
   if (tls.result !== 'success') {
     socket.close();
-    return { ok: false, error: `TLS handshake with ${targetIp} port ${RDP_PORT} failed` };
+    return { ok: false, stage: 'tls' };
   }
 
-  const { records, nextSeq: clientNextSeq } = encryptApplicationData(
-    tls.clientTraffic(), clientSeq, encodeCredSspRequest(username, password),
-  );
-  clientSeq = clientNextSeq;
-
-  let responseRecords: ReturnType<typeof decodeRecords> | null = null;
-  const unsubCredSsp = socket.onData((data) => { responseRecords = decodeRecords(toBytes(data)); });
+  const { records, nextSeq: clientSeq } = encryptApplicationData(tls.clientTraffic(), 0, encodeCredSspRequest(username, password));
+  const credSspInbox = new RecordInbox();
+  let responseRecords: TlsRecord[] = [];
+  const unsubCredSsp = socket.onData((data) => { responseRecords = [...responseRecords, ...credSspInbox.push(data)]; });
   socket.send(encodeRecords(records));
   unsubCredSsp();
-  if (!responseRecords) return { ok: false, error: 'Empty reply from server' };
+  if (responseRecords.length === 0) return { ok: false, stage: 'credssp' };
 
-  const { plaintext, nextSeq: serverNextSeq } = decryptApplicationData(tls.serverTraffic(), serverSeq, responseRecords);
-  serverSeq = serverNextSeq;
+  const { plaintext, nextSeq: serverSeq } = decryptApplicationData(tls.serverTraffic(), 0, responseRecords);
   const resp = decodeCredSspResponse(plaintext);
-  if (!resp || !resp.ok) return { ok: false, error: 'Logon failure: unknown user name or bad password.' };
-  return { ok: true, sessionId: resp.sessionId };
+  if (!resp || !resp.ok || resp.sessionId === undefined) {
+    return { ok: false, stage: 'credssp', ...(resp?.failure === undefined ? {} : { failure: resp.failure }) };
+  }
+  return { ok: true, sessionId: resp.sessionId, desktop: new RdpRemoteDesktop(socket, tls, clientSeq, serverSeq) };
+}
+
+export function dialRdp(
+  tcpStack: TcpStack, targetIp: string, username: string, password: string, tlsConfig: TlsClientConfig,
+): RdpDialResult {
+  const connection = connectRdp(tcpStack, targetIp, RDP_PORT, username, password, tlsConfig);
+  if (!('stage' in connection)) return { ok: true, sessionId: connection.sessionId };
+  switch (connection.stage) {
+    case 'transport': return { ok: false, error: `RDP: could not connect to ${targetIp}:${RDP_PORT}` };
+    case 'negotiation': return { ok: false, error: 'RDP Negotiation Failure' };
+    case 'tls': return { ok: false, error: `TLS handshake with ${targetIp} port ${RDP_PORT} failed` };
+    case 'credssp': return { ok: false, error: 'Logon failure: unknown user name or bad password.', ...(connection.failure === undefined ? {} : { failure: connection.failure }) };
+  }
 }
