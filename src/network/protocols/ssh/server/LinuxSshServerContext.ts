@@ -321,6 +321,7 @@ export class LinuxSshServerContext implements ISshServerContext {
     try {
       const listener = stack.listen(request.port, {
         backlog: SSHD_LISTEN_BACKLOG,
+        reuseAddress: true,
         onAccept: (socket) => request.onConnection(socketStream(socket)),
         ownerUid: request.user.uid,
         identity: { pid: this.device.sshdPid(), processName: 'sshd' },

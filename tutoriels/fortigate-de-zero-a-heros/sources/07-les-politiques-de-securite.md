@@ -57,7 +57,7 @@ Chaque bloc `session info` est une conversation. Les lignes à regarder :
 
 - `proto=1` (ICMP, c'est notre ping) et `proto=6` (TCP, c'est notre `curl`) ;
 - `policy_id=1` : la politique qui a autorisé la conversation ;
-- `hook=post dir=org act=snat 192.168.10.10:32768->198.51.100.10:80(203.0.113.2:32768)` : le paquet sortant a eu son adresse source **traduite** de `192.168.10.10` en `203.0.113.2`, l'adresse publique du FortiGate ;
+- `hook=post dir=org act=snat 192.168.10.10:32768->198.51.100.10:80(203.0.113.2:32768)` : le paquet sortant a eu son adresse source **traduite** de `192.168.10.10` en `203.0.113.2`, l'adresse publique du FortiGate (le port `32768` est celui de notre capture : Linux tire le port source de chaque connexion, le vôtre sera différent) ;
 - `hook=pre dir=reply act=snat …` : la réponse sera retraduite à l'envers.
 
 C'est précisément la **traduction d'adresse** du prochain chapitre.

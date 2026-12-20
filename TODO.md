@@ -157,6 +157,48 @@ eux echouera.
 
 ## Pile TCP/IP
 
+### [tcp] `tcp_tw_reuse` vaut 0 au lieu de 2 et ne decide pas le port d'un `connect()`
+
+Mesure en portant `__inet_hash_connect` (Linux v5.15.173) pour le port source
+d'un `connect()`. `cat /proc/sys/net/ipv4/tcp_tw_reuse` imprime `0` sur une
+machine Linux du simulateur ; le noyau 5.15 met 2 (`tcp_sk_init`,
+`net/ipv4/tcp_ipv4.c` : `net->ipv4.sysctl_tcp_tw_reuse = 2`). La valeur est
+rangee dans la `SocketTable` (`setTcpTwReuse`), qui ne s'en sert que pour
+laisser un `bind()` evincer une prise en TIME-WAIT ; le noyau la lit dans
+`tcp_twsk_unique`, appele par `__inet_check_established` quand un `connect()`
+retombe sur le quadruplet d'une prise en TIME-WAIT : avec 2, la reprise n'est
+permise que si l'une des deux adresses est une boucle locale (ou la prise liee
+a `lo`), que les horodatages TCP etaient actifs et qu'une seconde a passe.
+`TcpStack.connectBucketTaken` tient aujourd'hui tout quadruplet existant, en
+TIME-WAIT compris, pour occupe : c'est le comportement du noyau hors boucle
+locale, pas sur `lo`. Non ferme ici : il faut porter `tcp_twsk_unique` sur la
+pile (horodatage `tw_ts_recent_stamp` de la prise en TIME-WAIT) et retirer la
+valeur de la `SocketTable`, qui n'a pas a la connaitre.
+
+### [ssh] `ssh -R 0:hote:port` est refuse au lieu d'allouer le port sur le serveur
+
+Mesure en portant `inet_csk_find_open_port` (Linux v5.15.173) pour un `bind()`
+sur le port 0. `SshPortForward.parse('remote', '0:host:80')` rend `null`, et
+`ssh-lan-remoteforward.test.ts` l'epingle. OpenSSH 8.9p1 l'accepte : `ssh.1`
+dit qu'avec le port 0 l'ecoute est allouee dynamiquement par le serveur et
+annoncee au client, qui imprime `Allocated port %u for remote forward to
+%s:%d` (`ssh.c`, `ssh_confirm_remote_forward`). Le cote serveur est pret :
+`LinuxSshServerContext.openRemoteForward` ecoute avec `SO_REUSEADDR` comme
+`channel_setup_fwd_listener_tcpip`, et la pile choisit le port comme le noyau.
+Non ferme ici : il faut que la reponse `tcpip-forward` porte le port alloue
+(RFC 4254 §7.1) et que le client l'imprime, puis corriger le test qui epingle
+le refus.
+
+### [nmap] le port source d'un balayage `-sS` vient de l'allocateur du noyau
+
+Mesure en corrigeant `probe-nmap-leurres-et-source` apres le portage de
+`__inet_hash_connect` : sans `-g`, une sonde SYN de `nmap -sS` part du port que
+`TcpStack.scanProbeDetail` demande a l'allocateur de `connect()` (32768 avant,
+un port tire pour la destination maintenant). nmap forge ses sondes brutes et
+choisit lui-meme ce port (`magic_port` de `NmapOps`), sans passer par le noyau.
+Non ferme ici : la source de nmap a la version que le simulateur annonce n'a pas
+ete lue, et le port exact (plage, increment par essai) doit en venir.
+
 ### [netfilter] la ligne LOG d'IPv6 et `--log-uid` ne suivent pas encore nf_log_syslog.c
 
 Mesure en ecrivant le chapitre 16 du livre de securite Linux. La ligne IPv4

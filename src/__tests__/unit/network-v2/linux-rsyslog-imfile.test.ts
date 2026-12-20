@@ -15,7 +15,7 @@ import { MACAddress, resetCounters } from '@/network/core/types';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
-import { sipHash24 } from '@/network/rsyslog/SipHash';
+import { sipHash24 } from '@/crypto/mac/sipHash';
 
 beforeEach(() => {
   resetCounters();

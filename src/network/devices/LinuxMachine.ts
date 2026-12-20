@@ -332,6 +332,7 @@ import { jobFailedMessage } from './linux/systemd/DependencyGraph';
 import type { DaemonLogSeverity } from '../ntp/ChronySelection';
 import { sudoRunCommand } from './linux/iam/SudoCommandLine';
 import { createMailbox, mailboxPathFor } from '@/network/smtp/localDelivery';
+import { LinuxPortSelection } from '@/network/layers/transport/EphemeralPorts';
 
 /**
  * Minimal sshd-style glob matcher: `*` matches any sequence including
@@ -672,6 +673,7 @@ export abstract class LinuxMachine extends EndHost
     // ServicePortProjection created in attachEventBus needs the table.
     this.socketTable.setEphemeralRange(32768, 60999);
     this.tcpv2.setEphemeralRange(32768, 60999);
+    this.tcpv2.setPortSelection(new LinuxPortSelection());
     this.enableUdpLite();
     this.initDefaultSockets(profile.isServer);
     this.executor.setLocalDevice(this);

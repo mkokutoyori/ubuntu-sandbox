@@ -292,7 +292,6 @@ class OmfwdWorker implements TransactionalActionWorker {
     if (this.settings.protocol !== 'tcp' || !this.settings.extendedConnectionCheck || target.connection === null) return 'ok';
     if (!target.connection.closedByPeer) return 'ok';
     this.context.runtime.log(LOG_INFO, RS_RET.IO_ERROR, 'ptcp network driver: CheckConnection detected that peer closed connection.');
-    target.connection = null;
     this.emitConnectionError(target, RS_RET.PEER_CLOSED_CONN);
     this.destroyTarget(target, false);
     return 'suspended';
@@ -457,7 +456,6 @@ class OmfwdWorker implements TransactionalActionWorker {
     const settings = this.settings;
     if (settings.extendedConnectionCheck && target.connection !== null && target.connection.closedByPeer) {
       this.context.runtime.log(LOG_INFO, RS_RET.IO_ERROR, 'ptcp network driver: CheckConnection detected that peer closed connection.');
-      target.connection = null;
       this.emitConnectionError(target, RS_RET.PEER_CLOSED_CONN);
       this.destroyTarget(target, false);
       return 'suspended';
