@@ -96,4 +96,39 @@ export const PART_FIVE_STEPS: readonly TutorialStep[] = [
   linux('ch21-bilan', 'SRV-TILLEULS', 'apt list --upgradable\nsystemctl --version | head -n 1\nsystemctl is-active chrony nginx ssh', [
     /^Listing\.\.\. Done\nsystemd 249 \(249\.11-0ubuntu3\.23\)\nactive\nactive\nactive$/m,
   ]),
+  linux('ch22-proc', 'SRV-TILLEULS', 'ls /proc/sys\ncat /proc/sys/net/ipv4/ip_forward\nsysctl net.ipv4.ip_forward', [
+    /fs\S*  \S*kernel\S*  \S*net\S*  \S*vm/, /^0\nnet\.ipv4\.ip_forward = 0$/m,
+  ]),
+  linux('ch22-dmesg', 'SRV-TILLEULS', 'su camille -c "dmesg | head -n 3"\nsysctl kernel.dmesg_restrict', [
+    /^dmesg: read kernel buffer failed: Operation not permitted$/m, /^kernel\.dmesg_restrict = 1$/m,
+  ]),
+  linux('ch22-ubuntu', 'SRV-TILLEULS', 'ls /etc/sysctl.d\ngrep -v "^#" /etc/sysctl.d/10-network-security.conf | grep -v "^$"\nsysctl kernel.kptr_restrict kernel.yama.ptrace_scope', [
+    /10-kernel-hardening\.conf/, /10-network-security\.conf/, /^net\.ipv4\.conf\.all\.rp_filter=2$/m, /^kernel\.kptr_restrict = 1\nkernel\.yama\.ptrace_scope = 1$/m,
+  ]),
+  linux('ch22-redirections', 'SRV-TILLEULS', 'sysctl net.ipv4.conf.all.accept_redirects net.ipv4.conf.all.send_redirects\ngrep -E "^IPT_SYSCTL" /etc/default/ufw\ngrep "accept_redirects" /etc/ufw/sysctl.conf', [
+    /^net\.ipv4\.conf\.all\.accept_redirects = 0\nnet\.ipv4\.conf\.all\.send_redirects = 1$/m, /^IPT_SYSCTL=\/etc\/ufw\/sysctl\.conf$/m,
+    /^net\/ipv4\/conf\/all\/accept_redirects=0$/m,
+  ]),
+  linux('ch22-temporaire', 'SRV-TILLEULS', 'sysctl -w net.ipv4.conf.all.send_redirects=0\ncat /proc/sys/net/ipv4/conf/all/send_redirects', [
+    /^net\.ipv4\.conf\.all\.send_redirects = 0\n0$/m,
+  ]),
+  linux('ch22-persistant', 'SRV-TILLEULS', 'cat > /etc/sysctl.d/60-clinique.conf <<\'EOF\'\n# Clinique des Tilleuls : ce serveur n\'est pas un routeur\nnet.ipv4.conf.all.send_redirects = 0\nnet.ipv4.conf.default.send_redirects = 0\nEOF\nsysctl --system | grep -A 2 "60-clinique"', [
+    /^\* Applying \/etc\/sysctl\.d\/60-clinique\.conf \.\.\.\nnet\.ipv4\.conf\.all\.send_redirects = 0\nnet\.ipv4\.conf\.default\.send_redirects = 0$/m,
+  ]),
+  linux('ch22-lien-dur', 'SRV-TILLEULS', 'su camille -c "ln /etc/shadow /tmp/ombre"\nsysctl fs.protected_hardlinks', [
+    /^ln: failed to create hard link '\/tmp\/ombre' => '\/etc\/shadow': Operation not permitted$/m, /^fs\.protected_hardlinks = 1$/m,
+  ]),
+  linux('ch22-piege', 'SRV-TILLEULS', 'su camille -c "echo bonjour > /tmp/rapport"\nls -l /tmp/rapport\necho secret > /tmp/rapport\ncat /tmp/rapport\nsysctl fs.protected_regular', [
+    /^-rw-rw---- 1 camille camille \d+ .* \/tmp\/rapport$/m, /^bash: \/tmp\/rapport: Permission denied\nbonjour$/m, /^fs\.protected_regular = 2$/m,
+  ]),
+  linux('ch22-llmnr', 'SRV-TILLEULS', 'ss -ulnp | grep 5355\nresolvectl status | head -n 3', [
+    /^UNCONN +0 +0 +0\.0\.0\.0:5355 +0\.0\.0\.0:\* +users:\(\("systemd-resolve"/m, /^Global\n +LLMNR setting: yes$/m,
+  ]),
+  linux('ch22-llmnr-coupe', 'SRV-TILLEULS', 'sed -i "s/^#LLMNR=yes/LLMNR=no/" /etc/systemd/resolved.conf\ngrep "^LLMNR" /etc/systemd/resolved.conf\nsystemctl restart systemd-resolved\nss -ulnp | grep -c 5355\nresolvectl status | head -n 3', [
+    /^LLMNR=no\n0\nGlobal\n +LLMNR setting: no$/m,
+  ]),
+  linux('ch22-bilan', 'SRV-TILLEULS', 'sysctl net.ipv4.ip_forward net.ipv4.conf.all.accept_redirects net.ipv4.conf.all.send_redirects net.ipv4.conf.all.rp_filter net.ipv4.tcp_syncookies kernel.dmesg_restrict fs.protected_hardlinks fs.protected_regular\nss -ulnp', [
+    /^net\.ipv4\.ip_forward = 0\nnet\.ipv4\.conf\.all\.accept_redirects = 0\nnet\.ipv4\.conf\.all\.send_redirects = 0\nnet\.ipv4\.conf\.all\.rp_filter = 2\nnet\.ipv4\.tcp_syncookies = 1\nkernel\.dmesg_restrict = 1\nfs\.protected_hardlinks = 1\nfs\.protected_regular = 2$/m,
+    /127\.0\.0\.53%lo:53 /,
+  ], { forbids: [/:5355 /] }),
 ];

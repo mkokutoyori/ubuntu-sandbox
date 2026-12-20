@@ -1393,6 +1393,23 @@ de `/var/lib/apt/periodic`. Restent, mesures en le portant :
   donnent pas la notice `N: Ignoring file ...` ; `apt` et `apt-get` ne lisent pas
   encore apt.conf (seul unattended-upgrade le fait).
 
+### [linux] reglages du noyau absents de /proc/sys
+Mesure en ecrivant le chapitre 22 du livre de securite Linux : un vrai noyau
+5.15 d'Ubuntu 22.04 expose `fs.protected_symlinks` (1), `fs.suid_dumpable`,
+`kernel.randomize_va_space` (2), `net.ipv4.conf.*.log_martians`,
+`net.ipv4.conf.*.accept_source_route`, `net.ipv4.icmp_echo_ignore_all` et
+`net.ipv4.icmp_ignore_bogus_error_responses` ; ici `sysctl` repond `cannot stat`
+pour chacun, et `/proc/kallsyms` n'existe pas. Ils ne sont pas ajoutes parce
+qu'un reglage expose doit etre evalue : `protected_symlinks` demande le controle
+de `may_follow_link` sur chaque lien que suit un processus, root compris (la
+lecture et l'ecriture passent par des chemins differents, et `VfsPath` laisse
+passer root avant tout controle), `log_martians` demande la journalisation des
+paquets « martiens » dans le chemin d'entree IP, `accept_source_route` les
+options de routage par la source, `randomize_va_space` un espace d'adresses.
+`/etc/ufw/sysctl.conf` regle `log_martians` et les deux cles ICMP : ufw les
+ignore aujourd'hui en silence (`sysctl -e`), comme le ferait un noyau qui ne les
+aurait pas.
+
 ### [bind9] le jeu de configuration du paquet n'est pose qu'en partie
 `apt install bind9` pose `named.conf`, `named.conf.options` et
 `named.conf.local`. Le paquet Ubuntu livre aussi `named.conf.default-zones`

@@ -22,6 +22,7 @@
  */
 
 
+import { loadSysctlFile } from './commands/net/Sysctl';
 import type { VirtualFileSystem } from './VirtualFileSystem';
 import { LinuxIptablesManager } from './LinuxIptablesManager';
 import {
@@ -356,6 +357,14 @@ export class LinuxFirewallManager {
 
   private setupIptablesChains(): void {
     for (const [ipt, v6] of this.engines()) this.startOn(ipt, v6);
+    this.applyKernelSettings();
+  }
+
+  private applyKernelSettings(): void {
+    if (!this.vfs) return;
+    const file = /^IPT_SYSCTL=("?)([^"\n]*)\1$/m.exec(this.vfs.readFile('/etc/default/ufw') ?? '')?.[2] ?? '';
+    if (file === '' || !this.vfs.readFile(file)) return;
+    loadSysctlFile(this.vfs, file, { ignoreErrors: true, quiet: true });
   }
 
   private startOn(ipt: LinuxIptablesManager, v6: boolean): void {
@@ -561,6 +570,7 @@ export class LinuxFirewallManager {
   private cmdReload(): string {
     this.reconcileFromBoot();
     if (!this.enabled) return 'Firewall not enabled (skipping reload)';
+    this.applyKernelSettings();
     this.syncToVfs();
     return 'Firewall reloaded';
   }
