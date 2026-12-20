@@ -8,6 +8,7 @@ import { FAIL2BAN_PACKAGE_DIRECTORIES, FAIL2BAN_PACKAGE_FILES } from '../../../p
 import type { PackageEntry } from './PackageDatabase';
 import { recordPackageState, type PackageStateHost } from './PackageState';
 import { provisionAuditPackageFiles } from '../audit/LinuxAuditRules';
+import { provisionUnattendedUpgrades } from './UnattendedUpgradesFiles';
 import {
   IPSET_PERSISTENT_FILES, IPTABLES_PERSISTENT_FILES, IPTABLES_RULES_DIRECTORY, NETFILTER_PERSISTENT_DIRECTORIES,
   NETFILTER_PERSISTENT_FILES, type PackagedFile,
@@ -142,6 +143,7 @@ const PROVISIONERS: Readonly<Record<string, (host: PackageHost) => void>> = {
   radvd: provisionRadvd,
   'tftpd-hpa': provisionTftpd,
   auditd: (host) => provisionAuditPackageFiles(host.vfs),
+  'unattended-upgrades': (host) => provisionUnattendedUpgrades(host.vfs),
 };
 
 const PROGRAM_FILE_CONTENT = '\x7fELF';

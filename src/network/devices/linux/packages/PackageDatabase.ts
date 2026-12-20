@@ -24,6 +24,7 @@ import { LIBSASL2_MODULES_GSSAPI_PLUGINS, pluginFilePaths } from '../../../ldap/
 import { SYSTEMD_GIT_VERSION } from '../systemd/SystemdVersion';
 import { OPENSSH_PACKAGE_VERSION } from '../../../protocols/ssh/serverIdentification';
 import { AUDIT_PACKAGE_FILES } from '../audit/LinuxAuditRules';
+import { UNATTENDED_UPGRADES_PACKAGE_FILES } from './UnattendedUpgradesFiles';
 import { IPSET_PERSISTENT_FILES, IPTABLES_PERSISTENT_FILES, NETFILTER_PERSISTENT_FILES } from '../netfilter/NetfilterPersistentPackageFiles';
 
 export interface PackageEntry {
@@ -203,6 +204,9 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'displays an indented directory tree, in color', },
   { name: 'ufw', version: '0.36.1-4ubuntu0.1', arch: 'all',
     summary: 'program for managing a Netfilter firewall', units: ['ufw'] },
+  { name: 'unattended-upgrades', version: '2.8ubuntu1', arch: 'all',
+    summary: 'automatic installation of security upgrades',
+    files: UNATTENDED_UPGRADES_PACKAGE_FILES.map(([path]) => path) },
   { name: 'util-linux', version: '2.37.2-4ubuntu3', arch: 'amd64',
     summary: 'miscellaneous system utilities', },
   { name: 'vim', version: '2:8.2.3995-1ubuntu2', arch: 'amd64',

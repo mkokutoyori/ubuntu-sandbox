@@ -86,4 +86,5 @@ export const JAMMY_ARCHIVE: Readonly<Record<string, ArchivePackage>> = {
   'vim-tiny': { component: 'main', jammy: '2:8.2.3995-1ubuntu2', 'jammy-updates': '2:8.2.3995-1ubuntu2.37', 'jammy-security': '2:8.2.3995-1ubuntu2.37' },
   'vsftpd': { component: 'main', jammy: '3.0.5-0ubuntu1', 'jammy-updates': '3.0.5-0ubuntu1.1' },
   'wget': { component: 'main', jammy: '1.21.2-2ubuntu1', 'jammy-updates': '1.21.2-2ubuntu1.6', 'jammy-security': '1.21.2-2ubuntu1.6' },
+  'unattended-upgrades': { component: 'main', jammy: '2.8ubuntu1' },
 };

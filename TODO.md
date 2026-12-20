@@ -1315,6 +1315,42 @@ paquet puis les demarre. Restent :
   install auditd` : le gestionnaire `command_not_found_handle` n'est pas
   simule.
 
+### [apt] ce qu'unattended-upgrade laisse encore ouvert
+`unattended-upgrade` (unattended-upgrades 2.8ubuntu1, porte du script de jammy) lit
+`/etc/apt/apt.conf.d` (grammaire de `configuration.cc`), choisit les versions des
+origines autorisees (`Allowed-Origins`, `Origins-Pattern`), respecte
+`Package-Blacklist`, `Package-Whitelist-Strict`, `Update-Days`, journalise dans
+`/var/log/unattended-upgrades/` et `history.log`, ecrit `kept-back` et l'horodatage
+de `/var/lib/apt/periodic`. Restent, mesures en le portant :
+- `-d` imprime les lignes INFO de `-v`, pas les lignes DEBUG (« Checking: ... »,
+  « adjusting candidate version », « InstCount=... ») : elles reprennent la
+  representation python-apt des origines et l'etat du depcache, non modelises ;
+- `--dry-run` n'imprime pas sur stderr les invocations de dpkg qu'apt ecrit en mode
+  `Debug::pkgDPkgPM` (`/usr/bin/dpkg --status-fd N --no-triggers --unpack ...`) : le
+  numero de descripteur et l'ordre des arguments demandent de porter `pkgDPkgPM::Go` ;
+- les pas minimaux regroupent un paquet et ses dependances ; le catalogue n'en a pas,
+  donc chaque paquet est son propre pas (une strophe d'historique chacun), dans
+  l'ordre alphabetique (l'ordre reel suit l'iteration d'un `set` Python, donc le
+  hachage du processus) ;
+- non evalues parce que la brique manque : `Automatic-Reboot` (aucun paquet ne pose
+  `/var/run/reboot-required`), `Mail`/`MailReport` (pas de MTA local branche),
+  `Remove-Unused-Dependencies` et les noyaux inutilises (pas d'autoremove),
+  `apt-mark hold`, `InstallOnShutdown`, `OnlyOnACPower` (powermgmt-base est absent
+  de l'image, d'ou la ligne « Checking if system is running on battery is skipped »),
+  les verrous `/var/run/unattended-upgrades.lock` et le fichier de progression ;
+- l'unite `unattended-upgrades.service` (`unattended-upgrade-shutdown
+  --wait-for-signal`, active sur un vrai serveur) n'est pas livree : l'ajouter change
+  le compte de `systemctl list-units` que plusieurs tests et le livre Linux citent ;
+- `apt-daily-upgrade.timer` declenche son service, mais le service ne lance pas
+  `/usr/lib/apt/apt.systemd.daily install` : les mises a jour automatiques ne se font
+  qu'a la main (`unattended-upgrade`) ;
+- un `Origins-Pattern` avec un critere inconnu, ou une erreur de syntaxe d'apt.conf,
+  termine sur la derniere ligne de l'exception, la ou Python imprime la trace complete
+  (`Traceback (most recent call last): ...`), dont les numeros de ligne ne se
+  deduisent pas du source sans l'executer ; les fichiers ignores d'apt.conf.d ne
+  donnent pas la notice `N: Ignoring file ...` ; `apt` et `apt-get` ne lisent pas
+  encore apt.conf (seul unattended-upgrade le fait).
+
 ### [bind9] le jeu de configuration du paquet n'est pose qu'en partie
 `apt install bind9` pose `named.conf`, `named.conf.options` et
 `named.conf.local`. Le paquet Ubuntu livre aussi `named.conf.default-zones`
