@@ -1,6 +1,6 @@
 import type { VirtualFileSystem } from '../VirtualFileSystem';
 import type { UseraddOptions } from '../LinuxUserManager';
-import { VSFTPD_CONF_PATH, VSFTPD_UPSTREAM_SAMPLE_CONF } from '../ftp/LinuxVsftpdService';
+import { VSFTPD_CONF_PATH, VSFTPD_PACKAGE_CONF } from '../ftp/LinuxVsftpdService';
 import { TFTPD_DEFAULTS_CONTENT, TFTPD_DEFAULTS_PATH, TFTPD_USER } from '../tftp/TftpdFiles';
 import { RADVD_PACKAGE_FILES } from '../radvd/RadvdPackageFiles';
 import { STRONGSWAN_PACKAGE_FILES, STRONGSWAN_PRIVATE_FILES, STRONGSWAN_DIRECTORIES } from '../ipsec/StrongswanPackageFiles';
@@ -64,7 +64,7 @@ function provisionVsftpd(host: PackageHost): void {
   const ftp = host.userMgr.getUser('ftp');
   if (!host.vfs.exists('/srv/ftp')) host.vfs.mkdirp('/srv/ftp', 0o755, 0, ftp?.gid ?? 0);
   if (host.vfs.readFile(VSFTPD_CONF_PATH) == null) {
-    host.vfs.writeFile(VSFTPD_CONF_PATH, VSFTPD_UPSTREAM_SAMPLE_CONF, 0, 0, 0o022);
+    host.vfs.writeFile(VSFTPD_CONF_PATH, VSFTPD_PACKAGE_CONF, 0, 0, 0o022);
   }
 }
 

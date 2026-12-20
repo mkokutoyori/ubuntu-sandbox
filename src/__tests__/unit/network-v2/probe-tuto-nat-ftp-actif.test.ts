@@ -10,6 +10,10 @@
  * port global. Un hote exterieur quelconque pouvait aussi se connecter au port global annonce.
  * Passent avant comme apres : le temoin « a passive transfer crosses the pool » (le banc est sain) et « without the ALG... » (le serveur refuse
  * l'adresse interieure quand l'ALG est coupee : cas de non-regression).
+ *
+ * `apt install vsftpd` writes the /etc/vsftpd.conf of the jammy package (anonymous_enable=NO, local_enable=YES); the
+ * upstream sample this test relied on enabled anonymous FTP by default. The test serves anonymous FTP, so it now says so
+ * (anonymous_enable=YES) and restarts vsftpd, which reads its configuration only when it starts, as on a real machine.
  */
 import { describe, it, expect } from 'vitest';
 import { tutoNatLab, type TutoNatLab } from './_helpers/tutoNatLab';
@@ -20,6 +24,7 @@ const POOL = ['ip nat pool P1 203.0.113.4 203.0.113.6 netmask 255.255.255.240', 
 async function labWithFtp(lines: readonly string[], extraConf = ''): Promise<TutoNatLab> {
   const lab = await tutoNatLab(lines);
   await lab.ext.executeCommand('apt install -y vsftpd');
+  await lab.ext.executeCommand("sed -i 's/^anonymous_enable=NO/anonymous_enable=YES/' /etc/vsftpd.conf; systemctl restart vsftpd");
   await lab.ext.executeCommand('echo HELLO_FTP > /srv/ftp/test.txt');
   await lab.ext.executeCommand('mkdir /srv/ftp/up');
   await lab.ext.executeCommand('chmod 777 /srv/ftp/up');

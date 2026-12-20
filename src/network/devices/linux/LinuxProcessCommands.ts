@@ -34,6 +34,7 @@ import { formatTimestamp, formatTimestampRelative, systemdClock } from './system
 import { statusTimestampUsec } from './systemd/UnitTimestamps';
 import { systemdVersionText } from './systemd/SystemdVersion';
 import { listUnitFiles, vendorPresetOf, type UnitFileListRequest } from './systemd/UnitFileList';
+import { fnmatch } from './fs/Glob';
 
 /** Parameters describing the calling shell, used to render `ps` output. */
 export interface ProcessCmdContext {
@@ -548,6 +549,7 @@ function unitActiveParts(u: LinuxService, clock: UnitStatusClock): { head: strin
 }
 
 function unitLoadedLine(u: ServiceUnit): string {
+  if (u.enabled === 'masked') return `     Loaded: masked (Reason: Unit ${fullUnitName(u.name)} is masked.)`;
   const vendorPreset = vendorPresetOf(u.enabled);
   const preset = vendorPreset === null ? '' : `; vendor preset: ${vendorPreset}`;
   return `     Loaded: loaded (${u.loadedFrom}; ${u.enabled}${preset})`;
@@ -648,7 +650,7 @@ function renderUnitStatus(u: LinuxService, color: boolean, clock: UnitStatusCloc
   const { on, off } = unitStateColor(u, color);
   const active = unitActiveParts(u, clock);
   const lines = [
-    `${on}${dot}${off} ${fullUnitName(u.name)} - ${u.description}`,
+    `${on}${dot}${off} ${fullUnitName(u.name)}${u.enabled === 'masked' ? '' : ` - ${u.description}`}`,
     unitLoadedLine(u),
     `     Active: ${on}${active.head}${off}${active.tail}`,
     ...unitDocumentationLines(u),
@@ -742,6 +744,19 @@ const NO_INSTALLATION_CONFIG_NOTICE = [
   '\u2022 In case of template units, the unit is meant to be enabled with some',
   '  instance name specified.',
 ].join('\n');
+
+function listUnitsLegend(records: number, all: boolean, filtered: boolean): string[] {
+  const legend = records > 0 ? [
+    '',
+    'LOAD   = Reflects whether the unit definition was properly loaded.',
+    'ACTIVE = The high-level unit activation state, i.e. generalization of SUB.',
+    'SUB    = The low-level unit activation state, values depend on unit type.',
+  ] : [];
+  const hint = "To show all installed unit files use 'systemctl list-unit-files'.";
+  if (all) return [...legend, `${records} loaded units listed.`, hint];
+  if (!filtered) return [...legend, `${records} loaded units listed. Pass --all to see loaded but inactive units, too.`, hint];
+  return [...legend, `${records} loaded units listed.`];
+}
 
 const VALUED_LIST_OPTIONS: ReadonlySet<string> = new Set(['-t', '--type', '--state']);
 
@@ -924,37 +939,24 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
       );
 
     case 'list-units': {
-      // Honour both the legacy `--failed` shortcut and `--state=<state>`.
-      const stateArg = args.find((a) => a.startsWith('--state='));
-      const stateFilter = args.includes('--failed')
-        ? 'failed'
-        : stateArg?.slice('--state='.length);
-      const typeArg = args.find((a) => a.startsWith('--type='))?.slice('--type='.length)
-        ?? (args.includes('-t') ? args[args.indexOf('-t') + 1] : undefined);
-      const matchesType = (name: string): boolean => !typeArg || unitSuffix(name) === typeArg;
+      const request = unitFileListRequest((args[0] ?? '').startsWith('-') ? args : args.slice(1));
+      const states = args.includes('--failed') ? [...request.states, 'failed'] : request.states;
       const showAll = args.includes('--all') || args.includes('-a');
       const rows: UnitRow[] = sm.list()
-        .filter((u) => matchesType(u.name))
+        .filter((u) => request.types.length === 0 || request.types.includes(unitSuffix(u.name)))
+        .filter((u) => request.patterns.length === 0 || request.patterns.some((pattern) => fnmatch(pattern, fullUnitName(u.name))))
         .map((u) => ({
           unit: fullUnitName(u.name),
-          load: 'loaded',
+          load: u.enabled === 'masked' ? 'masked' : 'loaded',
           active: u.state === 'active' ? 'active' : u.state === 'failed' ? 'failed' : 'inactive',
           sub: u.subState(),
           description: u.description,
         }));
-      const kept = stateFilter
-        ? rows.filter((r) => r.load === stateFilter || r.active === stateFilter || r.sub === stateFilter)
+      const kept = states.length > 0
+        ? rows.filter((r) => states.includes(r.load) || states.includes(r.active) || states.includes(r.sub))
         : rows.filter((r) => showAll || r.sub !== 'dead');
-      const lines = renderTable(kept, UNIT_COLUMNS, UNIT_TABLE);
-      lines.push('');
-      lines.push('LOAD   = Reflects whether the unit definition was properly loaded.');
-      lines.push('ACTIVE = The high-level unit activation state, i.e. generalization of SUB.');
-      lines.push('SUB    = The low-level unit activation state, values depend on unit type.');
-      lines.push('');
-      lines.push(showAll
-        ? `${kept.length} loaded units listed.`
-        : `${kept.length} loaded units listed. Pass --all to see loaded but inactive units, too.`);
-      lines.push("To show all installed unit files use 'systemctl list-unit-files'.");
+      const lines = renderTable(kept, UNIT_COLUMNS, { ...UNIT_TABLE, header: request.legend });
+      if (request.legend) lines.push(...listUnitsLegend(kept.length, showAll || states.includes('inactive'), states.length > 0));
       return { output: lines.join('\n'), exitCode: 0 };
     }
 
@@ -1099,25 +1101,19 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
     }
 
     case 'cat': {
-      if (!unit) return { output: 'Too few arguments.', exitCode: 1 };
-      const u = sm.status(unit);
-      if (!u) return { output: `No files found for ${unit}.service.`, exitCode: 1 };
-      // Caller resolves the file via VFS; for simplicity we render a synthesized view here.
-      const lines = [
-        `# ${u.loadedFrom}`,
-        '[Unit]',
-        `Description=${u.description}`,
-        '',
-        '[Service]',
-        `Type=${u.type}`,
-        `ExecStart=${u.execStart}`,
-        ...(u.execReload ? [`ExecReload=${u.execReload}`] : []),
-        `User=${u.user}`,
-        '',
-        '[Install]',
-        'WantedBy=multi-user.target',
-      ];
-      return { output: lines.join('\n'), exitCode: 0 };
+      if (operands.length === 0) return { output: 'Too few arguments.', exitCode: 1 };
+      const printed: string[] = [];
+      let first = true;
+      let missing = false;
+      for (const each of units) {
+        const files = sm.unitFiles(each);
+        if (files === null) { printed.push(`No files found for ${fullUnitName(each)}.`); missing = true; continue; }
+        if (files.masked) { printed.push(`# Unit ${fullUnitName(each)} is masked.`); continue; }
+        if (!first) printed.push('');
+        first = false;
+        files.files.forEach((file, index) => printed.push(`${index > 0 ? '\n' : ''}# ${file.path}`, ...file.content.replace(/\n$/, '').split('\n')));
+      }
+      return { output: printed.join('\n'), exitCode: missing ? 1 : 0 };
     }
 
     default:
