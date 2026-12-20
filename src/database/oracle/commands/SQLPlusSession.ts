@@ -1112,7 +1112,7 @@ export class SQLPlusSession {
    * statement's recheck will surface the failure via `!recheck.ok`.
    */
   private enterConnectService(): void {
-    if (this.transport === 'tcp' && this.connectService !== null) this.db.enterServiceContainer(this.sid, this.connectService);
+    if (this.transport === 'tcp' && this.connectService !== null) this.db.bindSessionToService(this.sid, this.connectService);
   }
 
   private failoverReconnect(newDb: OracleDatabase): void {

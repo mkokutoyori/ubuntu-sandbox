@@ -26,6 +26,7 @@ import {
   oracleZoneLabel, UTC_SPEC, type OracleTimeZoneSpec,
 } from '../time/OracleTimeZone';
 import { hostNowDate } from '../time/OracleHostClock';
+import { USERS_SERVICE } from '../services/DatabaseServiceRegistry';
 
 export type AdministrativeRole = 'SYSDBA' | 'SYSOPER' | 'SYSBACKUP' | 'SYSDG' | 'SYSKM' | 'SYSRAC';
 
@@ -156,7 +157,7 @@ export class OracleSession {
   readonly dbUniqueName: string;
   readonly dbDomain: string;
   readonly serverHost: string;
-  readonly service: string;
+  private boundService: string;
 
   // ── Application info (set via DBMS_APPLICATION_INFO) ────────────
   module: string | null;
@@ -238,7 +239,7 @@ export class OracleSession {
     this.dbUniqueName = init.instance.dbUniqueName;
     this.dbDomain = init.instance.dbDomain;
     this.serverHost = init.instance.serverHost;
-    this.service = init.service ?? init.instance.dbName.toLowerCase();
+    this.boundService = init.service ?? USERS_SERVICE;
 
     this.module = /^sqlplus@/i.test(init.osContext.program) ? init.osContext.program : null;
     this.action = null;
@@ -394,6 +395,12 @@ export class OracleSession {
 
   setCurrentSchema(schema: string): void {
     this.currentSchema = schema.toUpperCase();
+  }
+
+  get service(): string { return this.boundService; }
+
+  bindService(name: string): void {
+    this.boundService = name;
   }
 
   setContainer(name: string, id: number): void {

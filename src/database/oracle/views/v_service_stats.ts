@@ -1,8 +1,5 @@
 /**
  * V$SERVICE_STATS — service-level statistics per service.
- *
- * Fed by `oracle.service.event` (service registry) + counters scaled by
- * the share of active services.
  */
 
 import { col } from './_columns';
@@ -23,8 +20,8 @@ const STATS: Array<[number, string, string]> = [
 registerView({
   name: 'V$SERVICE_STATS',
   comment: 'Per-service cumulative statistics',
-  query({ runtime }) {
-    const active = [...runtime.services.values()].filter(s => s.active);
+  query({ runtime, instance }) {
+    const active = instance.databaseServices.runningServices();
     const n = Math.max(1, active.length);
     const totals: Record<string, number> = {
       'user commits': runtime.counters.commits,

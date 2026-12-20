@@ -286,6 +286,7 @@ export class OracleDatabase implements SqlCommandHost {
       catalog: this.catalog,
       redaction: this.instance.redaction,
       networkAcls: this.instance.networkAcls,
+      databaseServices: this.instance.databaseServices,
       evaluateTimestamp: expression => this.evaluateTimestamp(expression),
       evaluateCondition: (condition, user) => this.evaluateCondition(condition, user),
     };
@@ -538,6 +539,8 @@ export class OracleDatabase implements SqlCommandHost {
       module: s.module, action: s.action,
       clientInfo: s.clientInfo, clientIdentifier: s.clientIdentifier,
       containerId: s.containerId,
+      service: s.service,
+      userenv: (attribute: string) => s.userenv(attribute),
     })));
     // Resource Manager — active consumer-group switcher reacting to
     // session connect + SQL execution events.
@@ -1397,18 +1400,18 @@ export class OracleDatabase implements SqlCommandHost {
       return emptyResult('Pluggable database created.');
     }
     if (stmt.operation === 'DROP') {
-      const wasOpen = this.instance.multitenant.findByName(name)?.openMode !== 'MOUNTED';
+      const conId = this.instance.multitenant.findByName(name)?.conId;
       this.instance.multitenant.dropPdb(name);
-      if (wasOpen) this.instance.publishPdbServiceEvent(name, 'stopped');
+      if (conId !== undefined) this.instance.pluggableDatabaseDropped(conId);
       return emptyResult('Pluggable database dropped.');
     }
     if (stmt.openMode) {
       if (this.instance.multitenant.openPdb(name, stmt.openMode)) {
-        this.instance.publishPdbServiceEvent(name, 'started');
+        this.instance.pluggableDatabaseOpened(name);
       }
     } else if (stmt.close) {
       if (this.instance.multitenant.closePdb(name)) {
-        this.instance.publishPdbServiceEvent(name, 'stopped');
+        this.instance.pluggableDatabaseClosed(name);
       }
     }
     return emptyResult('Pluggable database altered.');
@@ -1433,10 +1436,17 @@ export class OracleDatabase implements SqlCommandHost {
     }
   }
 
-  enterServiceContainer(sid: number, service: string): void {
-    const pdb = this.instance.multitenant.findByName(service.split('.')[0]);
+  bindSessionToService(sid: number, requested: string): void {
+    const session = this.sessions.get(sid);
+    const services = this.instance.databaseServices;
+    const service = services.findRunningByNetworkName(requested) ?? services.findRunningByNetworkName(requested.split('.')[0]);
+    if (!session || !service) return;
+    session.bindService(service.name);
+    const tracked = this.securityEngine.sessions.getSessionBySid(sid);
+    if (tracked) tracked.service = service.name;
+    const pdb = this.instance.multitenant.findByConId(service.containerId);
     if (pdb === undefined || pdb.name === 'PDB$SEED' || pdb.openMode === 'MOUNTED') return;
-    this.sessions.get(sid)?.setContainer(pdb.name, pdb.conId);
+    session.setContainer(pdb.name, pdb.conId);
   }
 
   /**
@@ -2045,23 +2055,8 @@ export class OracleDatabase implements SqlCommandHost {
   private routeBuiltinPackageCall(executor: OracleExecutor, call: string, output: string[]): boolean {
     const upper = call.toUpperCase();
     const noVars = new Map<string, { type: string; value: import('../engine/storage/BaseStorage').CellValue }>();
-    if (
-      upper.startsWith('DBMS_SESSION.')
-      || upper.startsWith('DBMS_APPLICATION_INFO.')
-      || upper.startsWith('DBMS_WORKLOAD_REPOSITORY.')
-      || upper.startsWith('DBMS_RESOURCE_MANAGER.')
-      || upper.startsWith('DBMS_STATS.')
-      || upper.startsWith('DBMS_SCHEDULER.')
-      || upper.startsWith('DBMS_CRYPTO.')
-      || upper.startsWith('DBMS_MVIEW.')
-      || upper.startsWith('DBMS_AUDIT_MGMT.')
-      || upper.startsWith('DBMS_FGA.')
-      || upper.startsWith('DBMS_RLS.')
-      || upper.startsWith('DBMS_REDACT.')
-      || upper.startsWith('DBMS_NETWORK_ACL_ADMIN.')
-      || upper.startsWith('DBMS_PRIVILEGE_CAPTURE.')
-      || upper.startsWith('DBMS_ERRLOG.')
-    ) {
+    const packageName = /^([A-Z_][A-Z0-9_$#]*)\./.exec(upper)?.[1];
+    if (packageName !== undefined && builtinPackageRegistry.hasPackage(packageName)) {
       this.invokeBuiltinPackage(executor, call, noVars, output);
       return true;
     }

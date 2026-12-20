@@ -4,6 +4,7 @@ import type { TablespaceMeta } from '../OracleStorage';
 import type { OracleDatabase } from '../OracleDatabase';
 import { DataPumpEngine, type DataPumpDump } from '../datapump/DataPumpEngine';
 import { MetadataExtractor, type MetadataObjectType } from '../metadata/MetadataExtractor';
+import { ROOT_CONTAINER_ID, ROOT_CONTAINER_NAME } from '../services/DatabaseServiceRegistry';
 
 export type SchemaObjectKind = Extract<MetadataObjectType,
   'VIEW' | 'SEQUENCE' | 'INDEX' | 'SYNONYM' | 'TRIGGER' | 'PROCEDURE' | 'FUNCTION' | 'PACKAGE' | 'PACKAGE_BODY'>;
@@ -33,6 +34,7 @@ export interface OracleDelta {
   tablespaces?: TablespaceMeta[];
   droppedTablespaces?: string[];
   parameters?: { memory: Record<string, string>; spfile: Record<string, string> };
+  services?: Array<{ name: string; networkName: string; container: string }>;
 }
 
 interface RoleGrantRow { grantee: string; role: string; adminOption: boolean }
@@ -321,8 +323,24 @@ const parameters: DeltaSection = {
   },
 };
 
+const services: DeltaSection = {
+  capture(live, factory) {
+    const created = live.instance.databaseServices.dictionaryServices()
+      .filter((service) => service.kind === 'user' && service.networkName !== null
+        && !factory.instance.databaseServices.find(service.name, service.containerId))
+      .map((service) => ({ name: service.name, networkName: service.networkName ?? '', container: service.containerName }));
+    return created.length > 0 ? { services: created } : {};
+  },
+  restore(db, delta) {
+    for (const service of delta.services ?? []) {
+      const pdb = db.instance.multitenant.findByName(service.container);
+      db.instance.databaseServices.create(service.name, service.networkName, pdb?.conId ?? ROOT_CONTAINER_ID, pdb?.name ?? ROOT_CONTAINER_NAME);
+    }
+  },
+};
+
 const SECTIONS: readonly DeltaSection[] = [
-  profiles, roles, accounts, tablespaces, tables, schemaObjects, grants, parameters,
+  profiles, roles, accounts, tablespaces, tables, schemaObjects, grants, parameters, services,
 ];
 
 export function captureOracleDelta(live: OracleDatabase, factory: OracleDatabase): OracleDelta | null {

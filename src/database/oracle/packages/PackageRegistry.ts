@@ -47,6 +47,7 @@ export interface PackageServices {
   readonly catalog?: import('../OracleCatalog').OracleCatalog;
   readonly networkAcls?: import('../security/NetworkAclManager').NetworkAclManager;
   readonly redaction?: import('../security/DataRedactionManager').DataRedactionManager;
+  readonly databaseServices?: import('../services/DatabaseServiceRegistry').DatabaseServiceRegistry;
   readonly evaluateCondition?: (condition: string, user: string) => boolean;
   readonly evaluateTimestamp?: (expression: string) => Date | null;
 }
@@ -88,6 +89,11 @@ export class PackageRegistry {
   /** Look up a routine by its full `package.proc` name. */
   resolve(fullName: string): IPackageRoutine | undefined {
     return this.routines.get(fullName.toUpperCase());
+  }
+
+  hasPackage(packageName: string): boolean {
+    const prefix = `${packageName.toUpperCase()}.`;
+    return [...this.routines.keys()].some(name => name.startsWith(prefix));
   }
 
   /** List every routine (used by DBA_PROCEDURES augmentation). */

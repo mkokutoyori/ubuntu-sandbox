@@ -12,10 +12,10 @@ import { hostNowMs } from '../time/OracleHostClock';
 registerView({
   name: 'V$SERVICEMETRIC',
   comment: 'Per-service current metric',
-  query({ runtime }) {
+  query({ runtime, instance }) {
     const intervalS = Math.max(15, Math.floor((hostNowMs() - runtime.startedAt) / 1000));
     const end = hostNowMs();
-    const active = [...runtime.services.values()].filter(s => s.active);
+    const active = instance.databaseServices.runningServices();
     return queryResult(
       [
         col.date('BEGIN_TIME'),

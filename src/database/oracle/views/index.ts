@@ -337,6 +337,7 @@ import './v_recovery_status';
 import './v_timezone_file';
 import './session_privs';
 import './dba_services';
+import './cdb_services';
 import './_parallel_query';
 import './_scheduler_extras';
 import './dba_dml_locks';

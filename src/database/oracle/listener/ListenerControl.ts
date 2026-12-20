@@ -80,7 +80,7 @@ export class ListenerControl {
   constructor(private readonly env: {
     sid: () => string;
     instanceState: () => InstanceState;
-    pdbServices?: () => string[];
+    registeredServices?: () => string[];
     allocatePid?: () => number;
     staticServices?: () => string[];
     hostClock?: () => OracleHostClock;
@@ -99,10 +99,10 @@ export class ListenerControl {
   }
 
   private registeredServices(): string[] {
-    const sid = this.env.sid();
-    const pdbs = this.env.pdbServices?.() ?? [];
-    const known = [sid, ...pdbs, ...this.staticServices()];
-    return known.filter((s, i) => known.findIndex(a => a.toUpperCase() === s.toUpperCase()) === i);
+    const known = [...(this.env.registeredServices?.() ?? [this.env.sid()]), ...this.staticServices()];
+    return known
+      .filter((s, i) => known.findIndex(a => a.toUpperCase() === s.toUpperCase()) === i)
+      .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   }
 
   private staticServices(): string[] {

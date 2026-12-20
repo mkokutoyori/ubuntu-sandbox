@@ -65,6 +65,7 @@ import type { OracleStorage } from './OracleStorage';
 import { BufferCache } from './storage/BufferCache';
 import { EMPTY_RMAN_CONFIGURATION, type RmanConfigurationSection } from './storage/RmanConfigurationSection';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
+import { BACKGROUND_SERVICE, DatabaseServiceRegistry, ROOT_CONTAINER_ID, USERS_SERVICE, type DatabaseService } from './services/DatabaseServiceRegistry';
 
 export interface DatabaseIncarnation {
   key: number;
@@ -240,6 +241,7 @@ export class OracleInstance {
    *  evict every plan before user activity starts. */
   readonly planCache = new PlanCache(2000);
   readonly multitenant = new MultitenantManager();
+  readonly databaseServices = new DatabaseServiceRegistry(() => hostNowDate());
   readonly dataGuard = new DataGuardConfiguration();
   readonly replication = new ReplicationManager();
   readonly flashbackArchive = new FlashbackArchiveManager();
@@ -290,6 +292,7 @@ export class OracleInstance {
     this._archiveLogMode = this.config.archiveLogMode;
     this.initParameters();
     this.initRedoLogs();
+    this.defineInstanceServices();
     this.reattachRefreshActor();
     this._listener.setLogSink((line) => {
       this.getBus().publish({
@@ -324,6 +327,8 @@ export class OracleInstance {
     module: string | null; action: string | null;
     clientInfo: string | null; clientIdentifier: string | null;
     containerId: number;
+    service: string;
+    userenv(attribute: string): string | number | null;
   }>) | null = null;
   setLiveSessionProvider(fn: NonNullable<typeof this._liveSessionProvider>): void {
     this._liveSessionProvider = fn;
@@ -1033,6 +1038,7 @@ export class OracleInstance {
     const oldState = this._state;
     if (oldState === newState) return;
     this._state = newState;
+    this.followStateWithServices(oldState, newState);
     this.getBus().publish({
       topic: 'oracle.instance.state-changed',
       payload: { ...this.ref(), oldState, newState },
@@ -1142,23 +1148,91 @@ export class OracleInstance {
     this.performCheckpoint();
     this.logAlert('Database opened');
     this.ensureSchedulerSweep();
-    const openPdbServices = this.multitenant.getAll()
-      .filter(p => p.name !== 'PDB$SEED' && (p.openMode === 'READ WRITE' || p.openMode === 'READ ONLY'))
-      .map(p => p.name);
-    for (const name of [this.config.sid, 'SYS$USERS', 'SYS$BACKGROUND', ...openPdbServices]) {
-      this.getBus().publish({
-        topic: 'oracle.service.event',
-        payload: { ...this.ref(), name, kind: 'started' },
-      });
+  }
+
+  private defineInstanceServices(): void {
+    this.databaseServices.define({ name: BACKGROUND_SERVICE, networkName: null, kind: 'background' });
+    this.databaseServices.define({ name: USERS_SERVICE, networkName: null, kind: 'users' });
+    this.databaseService();
+  }
+
+  private databaseService(): DatabaseService {
+    const name = this.config.serviceName;
+    return this.databaseServices.define({ name, networkName: name, kind: 'database' });
+  }
+
+  private followStateWithServices(oldState: InstanceState, newState: InstanceState): void {
+    if (newState === 'SHUTDOWN') {
+      this.databaseServices.instanceStopped();
+      return;
+    }
+    if (oldState === 'SHUTDOWN') this.databaseServices.instanceStarted(this.databaseService());
+    if (newState === 'OPEN') {
+      this.startOpenDatabaseServices();
+      return;
+    }
+    if (oldState === 'OPEN') {
+      for (const service of this.databaseServices.runningServices()) {
+        if (service.kind !== 'background' && service.kind !== 'users') this.databaseServices.stop(service);
+      }
     }
   }
 
-  /** Publish a PDB service registration/deregistration (LREG), matching the listener. */
-  publishPdbServiceEvent(name: string, kind: 'started' | 'stopped'): void {
-    this.getBus().publish({
-      topic: 'oracle.service.event',
-      payload: { ...this.ref(), name: name.toUpperCase(), kind },
-    });
+  private startOpenDatabaseServices(): void {
+    this.databaseServices.start(this.databaseService());
+    for (const name of this.serviceNamesParameter()) this.databaseServices.start(this.defineNamedService(name));
+    for (const pdb of this.multitenant.getAll()) {
+      if (pdb.name !== 'PDB$SEED' && (pdb.openMode === 'READ WRITE' || pdb.openMode === 'READ ONLY')) {
+        this.pluggableDatabaseOpened(pdb.name);
+      }
+    }
+  }
+
+  private serviceNamesParameter(value = this.getParameter('service_names') ?? ''): string[] {
+    return value.split(',').map(name => name.trim()).filter(name => name !== '');
+  }
+
+  private defineNamedService(name: string): DatabaseService {
+    return this.databaseServices.find(name, ROOT_CONTAINER_ID)
+      ?? this.databaseServices.define({ name, networkName: name, kind: 'user' });
+  }
+
+  private followServiceNames(oldValue: string | undefined, newValue: string): void {
+    if (this._state !== 'OPEN') return;
+    const wanted = this.serviceNamesParameter(newValue);
+    for (const name of this.serviceNamesParameter(oldValue)) {
+      if (wanted.some(other => other.toUpperCase() === name.toUpperCase())) continue;
+      const service = this.databaseServices.find(name, ROOT_CONTAINER_ID);
+      if (service && service.kind === 'user') this.databaseServices.stop(service);
+    }
+    for (const name of wanted) this.databaseServices.start(this.defineNamedService(name));
+  }
+
+  pluggableDatabaseOpened(name: string): void {
+    const pdb = this.multitenant.findByName(name);
+    if (!pdb) return;
+    const service = this.databaseServices.find(pdb.name, pdb.conId)
+      ?? this.databaseServices.define({ name: pdb.name, networkName: pdb.name, kind: 'pluggable', containerId: pdb.conId, containerName: pdb.name });
+    this.databaseServices.start(service);
+  }
+
+  pluggableDatabaseClosed(name: string): void {
+    const pdb = this.multitenant.findByName(name);
+    if (!pdb) return;
+    for (const service of this.databaseServices.runningServices()) {
+      if (service.containerId === pdb.conId) this.databaseServices.stop(service);
+    }
+  }
+
+  pluggableDatabaseDropped(conId: number): void {
+    this.databaseServices.removeContainer(conId);
+  }
+
+  listenerRegisteredServices(): string[] {
+    if (this._state === 'NOMOUNT' || this._state === 'MOUNT') return [this.databaseService().name];
+    if (this._state !== 'OPEN') return [];
+    return this.databaseServices.runningServices()
+      .flatMap(service => service.networkName === null ? [] : [service.networkName]);
   }
 
   /** ALTER DATABASE MOUNT — legal only from NOMOUNT (ORA-01100 otherwise). */
@@ -1817,6 +1891,7 @@ export class OracleInstance {
         this._spfileParams.delete(key);
       }
       this._modifiedParams.delete(key);
+      if (key === 'service_names' && effectiveScope !== 'SPFILE') this.followServiceNames(oldValue, this._parameters.get(key) ?? '');
       this.getBus().publish({
         topic: 'oracle.instance.parameter-changed',
         payload: { ...this.ref(), key, oldValue, newValue: this._parameters.get(key) ?? '', scope: effectiveScope },
@@ -1840,6 +1915,7 @@ export class OracleInstance {
         this._spfileParams.set(key, value);
       }
       this._modifiedParams.add(key);
+      if (key === 'service_names' && effectiveScope !== 'SPFILE') this.followServiceNames(oldValue, value);
       this.getBus().publish({
         topic: 'oracle.instance.parameter-changed',
         payload: { ...this.ref(), key, oldValue, newValue: value, scope: effectiveScope },
@@ -2068,9 +2144,7 @@ export class OracleInstance {
   private readonly _listener = new ListenerControl({
     sid: () => this.config.sid,
     instanceState: () => this._state,
-    pdbServices: () => this.multitenant.getAll()
-      .filter(p => p.name !== 'PDB$SEED' && (p.openMode === 'READ WRITE' || p.openMode === 'READ ONLY'))
-      .map(p => p.name),
+    registeredServices: () => this.listenerRegisteredServices(),
     allocatePid: () => {
       const procs = this.getBackgroundProcesses();
       return procs.length > 0 ? procs[procs.length - 1].pid + 1 : BOOT_LISTENER_PID;
@@ -2117,10 +2191,6 @@ export class OracleInstance {
         topic: 'oracle.listener.event',
         payload: { ...this.ref(), state: 'running', endpoint, port: this._listener.port, pid: this._listener.pid },
       });
-      this.getBus().publish({
-        topic: 'oracle.service.event',
-        payload: { ...this.ref(), name: this.config.sid, kind: 'started' },
-      });
       const ver = `${ORACLE_CONFIG.VERSION}.0.0.0`;
       const port = this._listener.port;
       const sid = this.config.sid;
@@ -2150,10 +2220,6 @@ export class OracleInstance {
       this.getBus().publish({
         topic: 'oracle.listener.event',
         payload: { ...this.ref(), state: 'stopped', endpoint: '', port: this._listener.port, pid: this._listener.pid },
-      });
-      this.getBus().publish({
-        topic: 'oracle.service.event',
-        payload: { ...this.ref(), name: this.config.sid, kind: 'stopped' },
       });
       const ver = `${ORACLE_CONFIG.VERSION}.0.0.0`;
       const port = this._listener.port;

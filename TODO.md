@@ -1384,6 +1384,60 @@ le drapeau `ra` pose ; le `allow-recursion` par defaut de BIND vaut
 `localnets; localhost;`, et un refus de recursion ne devrait pas annoncer
 `ra`.
 
+### [oracle] services : ce que le registre unique ne porte pas encore
+Le registre `DatabaseServiceRegistry` (instance) est lu par `lsnrctl`,
+V$SERVICES, V$ACTIVE_SERVICES, DBA_SERVICES, CDB_SERVICES et la session ;
+`service_names` et `DBMS_SERVICE` l'alimentent. Mesure contre Oracle 19.3
+(non-CDB) et 23ai Free (CDB), decembre 2026. Restent ouverts :
+1. **Service XDB et dispatcher D000.** Le parametre `dispatchers` vaut
+   `(PROTOCOL=TCP) (SERVICE=ORCLXDB)` et V$DISPATCHER rend une ligne D000,
+   mais il n'y a ni processus `ora_d000`, ni point d'ecoute, ni service
+   ORCLXDB (V$ACTIVE_SERVICES, DBA_SERVICES, `lsnrctl`). Le 19c reel liste
+   `ORCLCDBXDB` avec un gestionnaire `"D000" established:0 refused:0
+   current:0 max:1022 state:ready`, `DISPATCHER <machine: hote, pid: N>` et
+   `(ADDRESS=(PROTOCOL=tcp)(HOST=hote)(PORT=port ephemere))`. Il faut un
+   processus dispatcher qui ecoute vraiment et la redirection TNS.
+2. **Instance montee.** Le 19c reel enregistre le service de la base
+   `status READY` a MOUNT (`BLOCKED` seulement a NOMOUNT) ; le simulateur
+   repond `BLOCKED` et refuse par ORA-12528. Le changer touche les
+   connexions Data Guard a une standby montee.
+3. **Delai de LREG.** Apres `lsnrctl start`, le 19c reel n'a aucun service
+   dynamique au bout de 8 s et les retrouve vers 60 s ; juste apres
+   `DBMS_SERVICE.STOP_SERVICE`, `lsnrctl status` le montrait encore. Le
+   simulateur enregistre et retire a l'instant.
+4. **Service GUID de PDB.** `lsnrctl status` de 23ai Free liste un service
+   nomme par le GUID de la PDB en hexadecimal minuscule. Non mesure en 19c
+   ici, et le service de session d'un client entre par ce nom non plus.
+5. **NAME_HASH et CREATION_DATE_HASH** ne sont pas la fonction d'Oracle
+   (ce n'est pas un mot du MD5 du nom) : valeur deterministe de remplacement.
+6. **DBMS_SERVICE.** `CREATE_SERVICE` n'accepte que `service_name` et
+   `network_name` ; goal, clb_goal, dtp, aq_ha_notifications, failover_*,
+   edition et la surcharge `parameter_array` ne sont pas portes, ni
+   `MODIFY_SERVICE` ni `DISCONNECT_SESSION`, et le lieur d'arguments commun
+   (`bindNamedArguments`) jette sans rien dire un argument nomme inconnu.
+   Un appel depuis la racine sur le service d'une PDB n'a pas ete mesure :
+   la recherche est limitee au conteneur de l'appelant.
+**Pourquoi ce n'est pas ferme** : chaque point demande une brique (processus
+dispatcher, horloge LREG, role Data Guard) ou une mesure qui n'a pas pu
+etre faite sur le conteneur non jetable.
+
+### [oracle] deux fiches par session, et une vue V$SESSION_CONTEXT inventee
+`SessionLimitTracker` (`ActiveSessionInfo`) et `OracleSession` portent
+chacun le service, le module, l'action, le programme d'une meme session ;
+V$SESSION lit l'un ou l'autre selon la colonne. `bindSessionToService`
+ecrit les deux pour que V$SESSION et SYS_CONTEXT disent le meme service.
+V$SESSION_CONTEXT n'existe pas en 19c (`desc` : ORA-04043) : la vue reelle
+est V$CONTEXT (NAMESPACE, ATTRIBUTE, VALUE, CON_ID ; contextes applicatifs
+de la session courante seulement, sans USERENV), et V$GLOBALCONTEXT pour
+les contextes globaux. Le simulateur liste sous V$SESSION_CONTEXT l'espace
+USERENV de toutes les sessions avec une colonne SID ; il le lit desormais
+de `OracleSession.userenv` (l'ancien resolveur a part rendait DB_NAME et
+INSTANCE_NAME egaux au service).
+**Pourquoi ce n'est pas ferme** : fusionner les deux fiches touche tous les
+lecteurs du traqueur (V$SESSION, profils, PMON, groupes de consommateurs) ;
+remplacer la vue inventee par V$CONTEXT est un chantier distinct de celui
+des services, ou elle a ete rencontree.
+
 ### [oracle] un outil client sur un poste provisionne une base locale
 `tnsping` et `sqlplus user/pw@hote:port/service`, tapes sur un LinuxPC
 (terminal comme `executeCommand`), passent par `getOracleDatabase(id)` du

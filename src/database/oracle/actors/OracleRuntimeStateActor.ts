@@ -432,19 +432,6 @@ export class OracleRuntimeStateActor {
         }
       })),
 
-      this.bus.subscribe('oracle.service.event', scoped<{
-        deviceId: string; name: string; kind: 'started' | 'stopped';
-      }>((p) => {
-        const rec = this.state.services.get(p.name);
-        if (p.kind === 'started') {
-          this.state.services.set(p.name, {
-            name: p.name, startedAt: hostNowMs(), active: true,
-          });
-        } else if (rec) {
-          rec.active = false;
-        }
-      })),
-
       this.bus.subscribe('oracle.listener.event', scoped<{
         deviceId: string; state: 'running' | 'stopped'; endpoint: string;
       }>((p) => {
@@ -554,7 +541,6 @@ export class OracleRuntimeStateActor {
     this.state.transactions.clear();
     this.state.locks.length = 0;
     this.state.latches.length = 0;
-    this.state.services.clear();
     this.state.longops.length = 0;
     this.state.sessionMetrics.length = 0;
     const c = this.state.counters;
