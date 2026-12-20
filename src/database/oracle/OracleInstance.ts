@@ -8,7 +8,7 @@
 
 import { flattenRowStrings } from '../engine/storage/flattenRowStrings';
 import { KNOWN_PARAMETER_NAMES } from './knownParameterNames';
-import { redoTimestamp } from './time/RedoTimestamp';
+import { oracleStampAt } from './time/RedoTimestamp';
 import { archivedLogPath, defaultLogArchiveFormat, logArchiveFormatIsUnique } from './storage/ArchivedLogNaming';
 import { parameterDefinition } from './parameterDefinitions';
 import { DEFAULT_HOST_CLOCK, hostOffsetSpec, hostWallDate, type OracleHostClock, hostNowDate, withHostClock } from './time/OracleHostClock';
@@ -1240,7 +1240,15 @@ export class OracleInstance {
   }
 
   getResetlogsId(): number {
-    return redoTimestamp(hostWallDate(this._hostClock, this.getCurrentIncarnation().resetTime.getTime()));
+    return this.stampAt(this.getCurrentIncarnation().resetTime.getTime());
+  }
+
+  stampAt(epochMs: number): number {
+    return oracleStampAt(this._hostClock, epochMs);
+  }
+
+  incarnationOfResetlogsId(resetlogsId: number): DatabaseIncarnation {
+    return this._incarnations.find(incarnation => this.stampAt(incarnation.resetTime.getTime()) === resetlogsId) ?? this.getCurrentIncarnation();
   }
 
   archivedLogPathFor(sequence: number): string {

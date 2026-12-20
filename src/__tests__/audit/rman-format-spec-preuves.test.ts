@@ -34,6 +34,9 @@
  * repertoire absent fait echouer la creation (`ORA-19504` / `ORA-27040`),
  * et `%f`/`%N` SANS fichier unique ne sont pas substitues au hasard.
  * Aucun ne mesure une correction ; chacun garde qu'elle n'a pas deborde.
+ * Corrected later: the %U case expected %u_%s_%p_%c, the form of RMAN 23.26.4, while the simulator prints the 19c banner. RMAN 19.9.1 (container ora19)
+ * named FORMAT '/tmp/st_%s_%t_%U' st_3_1252447193_035adkup_1_1 (%U = %u_%p_%c, %t = SET_STAMP); 23.26.4 named the same format st_2_1797718422_02mc0lol_2_1_1
+ * (%U = %u_%s_%p_%c, %t = Unix seconds). The case now pins the 19c form; probe-oracle-stamps-measured-on-19c-and-23 measures %t and %u.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { resetCounters, MACAddress } from '@/network/core/types';
@@ -76,9 +79,9 @@ describe('chaque specificateur documente rend ce qu Oracle nomme', () => {
     expect(resolveFormatSpec(token, CTX)).toBe(attendu);
   });
 
-  it('%U est %u_%s_%p_%c, la valeur par defaut d une piece (mesure sur RMAN 23.26.4)', () => {
+  it('%U est %u_%p_%c, la valeur par defaut d une piece (mesure sur RMAN 19.9.1)', () => {
     const u = resolveFormatSpec('%u', CTX);
-    expect(resolveFormatSpec('%U', CTX)).toBe(`${u}_7_2_1`);
+    expect(resolveFormatSpec('%U', CTX)).toBe(`${u}_2_1`);
   });
 
   it('%F est c-IIIIIIIIII-YYYYMMDD-QQ', () => {

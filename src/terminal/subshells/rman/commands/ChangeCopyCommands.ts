@@ -2,7 +2,7 @@ import { ok, err, type Result } from '../core/Result';
 import { unknownCopyTargetFailure } from '../core/unknownTarget';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
-import { formatFailureTime, oracleStamp, rmanNowMs, rmanWall } from '../core/pureUtils';
+import { archivedLogStamp, formatFailureTime, oracleStamp, rmanNowMs, rmanWall } from '../core/pureUtils';
 import { parseArchivedLogRange, selectArchivedLogs, timesBackedUp } from '../core/archivedLogRange';
 import { NO_ARCHIVED_LOG, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY, selectControlfileCopies, selectDatafileCopies } from '../core/datafileCopyListing';
 
@@ -27,11 +27,10 @@ export class ChangeArchivelogStatusCommand implements IRmanCommand<string[]> {
     if (snapshot.ok === false) return snapshot;
     const selected = selectArchivedLogs(ctx.getArchivedLogs?.() ?? [], parseArchivedLogRange(args[0] ?? 'ALL'), log => timesBackedUp(snapshot.value.sets, log));
     if (selected.length === 0) return ok([...leadLines(status), NO_ARCHIVED_LOG, '']);
-    const stamp = Math.floor(rmanNowMs(ctx) / 1000);
     selected.forEach(log => ctx.recordArchivedLogUnavailable?.(log.path, status === 'UNAVAILABLE'));
     return ok([
       ...leadLines(status),
-      ...selected.flatMap((log, index) => [`changed archived log ${status.toLowerCase()}`, `archived log file name=${log.path} RECID=${log.recid ?? index + 1} STAMP=${stamp}`]),
+      ...selected.flatMap((log, index) => [`changed archived log ${status.toLowerCase()}`, `archived log file name=${log.path} RECID=${log.recid ?? index + 1} STAMP=${archivedLogStamp(ctx, log)}`]),
       `Changed ${selected.length} objects to ${status} status`,
       '',
     ]);
@@ -67,7 +66,7 @@ export class ChangeCopyStatusCommand implements IRmanCommand<string[]> {
       ...copies.flatMap(set => {
         const kind = set.type === 'CONTROLFILECOPY' ? 'control file copy' : 'datafile copy';
         const piece = set.pieces[0];
-        return [`changed ${kind} ${status.toLowerCase()}`, `${kind} file name=${piece.path} RECID=${piece.key.bpKey} STAMP=${oracleStamp(piece.completionTime)}`];
+        return [`changed ${kind} ${status.toLowerCase()}`, `${kind} file name=${piece.path} RECID=${piece.key.bpKey} STAMP=${oracleStamp(ctx, piece.completionTime)}`];
       }),
       `Changed ${copies.length} objects to ${status} status`,
       '',

@@ -12,7 +12,7 @@ import { registerView } from './registry';
 registerView({
   name: 'V$LOG_HISTORY',
   comment: 'Online redo log history',
-  query({ runtime }) {
+  query({ instance, runtime }) {
     return queryResult(
       [
         col.num('RECID'),
@@ -26,12 +26,15 @@ registerView({
         col.num('RESETLOGS_CHANGE#'),
         col.date('RESETLOGS_TIME'),
       ],
-      runtime.archivedLogs.map((l) => [
-        l.recid, l.firstTime, l.thread, l.sequence,
-        new Date(l.firstTime).toISOString(),
-        l.firstScn, l.nextScn,
-        'YES', 1, new Date('2026-01-01T00:00:00Z'),
-      ])
+      runtime.archivedLogs.map((l) => {
+        const incarnation = instance.incarnationOfResetlogsId(l.resetlogsId);
+        return [
+          l.recid, instance.stampAt(l.nextTime), l.thread, l.sequence,
+          new Date(l.firstTime).toISOString(),
+          l.firstScn, l.nextScn,
+          'YES', incarnation.resetScn, incarnation.resetTime,
+        ];
+      })
     );
   },
 });

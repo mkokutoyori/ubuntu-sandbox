@@ -196,7 +196,7 @@ export class OracleRuntimeStateActor {
           resetlogsId: p.resetlogsId,
           firstScn: previous ? previous.nextScn : Math.max(1, nextScn - 1),
           nextScn,
-          firstTime: now - 60_000,
+          firstTime: previous ? previous.nextTime : now - 60_000,
           nextTime: now,
         });
         this.state.counters.archiveLogs++;

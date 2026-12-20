@@ -19,6 +19,7 @@ registerView({
       columns(),
       runtime.archivedLogs.map((l) => [
         l.recid,
+        instance.stampAt(l.nextTime),
         l.name,
         l.thread,
         l.sequence,
@@ -26,7 +27,7 @@ registerView({
         new Date(l.firstTime),
         l.firstScn,
         l.nextScn,
-        new Date(l.firstTime),
+        new Date(l.nextTime),
         'YES',
         l.deleted ? 'YES' : 'NO',
         l.deleted ? 'D' : l.expired ? 'X' : l.unavailable ? 'U' : 'A',
@@ -35,10 +36,12 @@ registerView({
         // typical Oracle deployment's `size 50m` redo log clause.
         Math.round(52_428_800 / 512),
         512,
-        new Date(l.firstTime),
+        new Date(l.nextTime),
         1,
         'NO',
         instance.databaseRole === 'PHYSICAL STANDBY' && l.sequence <= instance.appliedSequence ? 'YES' : 'NO',
+        instance.incarnationOfResetlogsId(l.resetlogsId).resetScn,
+        instance.incarnationOfResetlogsId(l.resetlogsId).resetTime,
       ])
     );
   },
@@ -47,6 +50,7 @@ registerView({
 function columns() {
   return [
     { name: 'RECID', dataType: oracleNumber(10) },
+    { name: 'STAMP', dataType: oracleNumber(10) },
     { name: 'NAME', dataType: oracleVarchar2(513) },
     { name: 'THREAD#', dataType: oracleNumber(10) },
     { name: 'SEQUENCE#', dataType: oracleNumber(10) },
@@ -64,5 +68,7 @@ function columns() {
     { name: 'DEST_ID', dataType: oracleNumber(10) },
     { name: 'STANDBY_DEST', dataType: oracleVarchar2(3) },
     { name: 'APPLIED', dataType: oracleVarchar2(9) },
+    { name: 'RESETLOGS_CHANGE#', dataType: oracleNumber(20) },
+    { name: 'RESETLOGS_TIME', dataType: oracleDate() },
   ];
 }

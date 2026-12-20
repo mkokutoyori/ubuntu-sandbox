@@ -6,14 +6,14 @@ import { backupSets } from './v_backup_set';
 registerView({
   name: 'V$BACKUP_DATAFILE',
   comment: 'Backup history per datafile',
-  query({ runtime }) {
+  query({ instance, runtime }) {
     const rows: (string | number | null)[][] = [];
     let recId = 1;
     for (const b of backupSets(runtime.backups)) {
-      const stamp = Math.floor(b.completedAt / 1000);
+      const stamp = instance.stampAt(b.completedAt);
       const completion = new Date(b.completedAt).toISOString();
       const row = (fileNo: number, level: number | null, checkpoint: number, blockSize: number, blocks: number): (string | number | null)[] => [
-        recId++, stamp, Math.floor(b.startedAt / 1000), b.setId, fileNo, 0, completion, 0, completion,
+        recId++, stamp, instance.stampAt(b.startedAt), b.setId, fileNo, 0, completion, 0, completion,
         level, 0, checkpoint, completion, 0, 0, 0, 0, blocks, blocks, blockSize, 0, completion,
         fileNo === 0 ? 'B' : null, 'NO', blocks, 'NO', 0, 'NO', 0, 0, null, 0, 'NO', 0, 'NO', 'NO', null, 0,
       ];

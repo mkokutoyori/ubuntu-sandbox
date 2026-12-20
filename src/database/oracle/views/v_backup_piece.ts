@@ -5,7 +5,7 @@ import { registerView } from './registry';
 registerView({
   name: 'V$BACKUP_PIECE',
   comment: 'RMAN backup pieces',
-  query({ runtime }) {
+  query({ instance, runtime }) {
     return queryResult(
       [
         col.num('RECID'),
@@ -39,8 +39,8 @@ registerView({
         col.str('GUID', 32),
         col.num('CON_ID'),
       ],
-      runtime.backups.map((b, index) => [
-        index + 1, Math.floor(b.completedAt / 1000), Math.floor(b.startedAt / 1000), b.setId,
+      runtime.backups.map(b => [
+        b.pieceId, instance.stampAt(b.completedAt), instance.stampAt(b.startedAt), b.setId,
         1, b.copyNo ?? 1, 'DISK', b.handle, 'NONE', null, 0, 'NO', b.tag,
         b.status === 'COMPLETED' ? 'A' : b.status === 'DELETED' ? 'D' : 'X',
         new Date(b.startedAt).toISOString(),

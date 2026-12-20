@@ -8,6 +8,7 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 import { ZonedDate } from '@/network/core/time/ZonedDate';
 import { renderDateFormat } from '@/database/oracle/functions/dateFormatModel';
 import { BANNER_TIME_FORMAT } from '@/database/oracle/time/OracleHostClock';
+import { oracleStampOfWall } from '@/database/oracle/time/RedoTimestamp';
 
 import type { RmanTag } from '../values/RmanTag';
 import { omfBackupPiecePath } from '@/database/oracle/storage/OracleManagedFiles';
@@ -45,10 +46,13 @@ export function formatSize(bytes: number): string {
   return `${bytes}B`;
 }
 
-const ORACLE_STAMP_EPOCH_SECONDS = 567_993_600;
+export function oracleStamp(ctx: { hostZoneName?(): string } | undefined, epochMs: number): number {
+  const wall = rmanWall(ctx, epochMs);
+  return oracleStampOfWall(wall.getFullYear(), wall.getMonth(), wall.getDate(), wall.getHours(), wall.getMinutes(), wall.getSeconds());
+}
 
-export function oracleStamp(epochMs: number): number {
-  return Math.floor(epochMs / 1000) - ORACLE_STAMP_EPOCH_SECONDS;
+export function archivedLogStamp(ctx: { hostZoneName?(): string; hostNowMs?(): number } | undefined, log: { readonly nextTime?: number }): number {
+  return oracleStamp(ctx, log.nextTime ?? rmanNowMs(ctx));
 }
 
 export function rmanNowMs(ctx: { hostNowMs?(): number } | undefined): number {
@@ -80,7 +84,7 @@ export function generatePieceName(
   recoveryFileDest: string,
   kind: OmfBackupKind = 'datafile-full',
   at: Date = rmanWall(undefined),
-  stamp: number = oracleStamp(rmanNowMs(undefined)),
+  stamp: number = oracleStamp(undefined, rmanNowMs(undefined)),
 ): string {
   return omfBackupPiecePath(recoveryFileDest, dbName, kind, omfPieceLabel(kind, tag, stamp), at);
 }
