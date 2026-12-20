@@ -3570,9 +3570,9 @@ export abstract class LinuxMachine extends EndHost
       ?? 'permission-denied';
   }
 
-  openSshRemoteForward(forward: SshPortForward, session: WireSshSession): boolean {
+  openSshRemoteForward(forward: SshPortForward, session: WireSshSession): number | null {
     return this.executor.forwardingTable?.openRemote(
-      forward, session, this, (name) => this.executor.resolveHostIpv4(name)) ?? false;
+      forward, session, this, (name) => this.executor.resolveHostIpv4(name)) ?? null;
   }
 
   isSshActive(): boolean { return this.isServiceActive('ssh'); }

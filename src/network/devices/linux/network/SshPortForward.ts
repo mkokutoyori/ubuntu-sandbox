@@ -18,6 +18,7 @@ export type SshForwardKind = 'local' | 'remote' | 'dynamic';
 
 /** OpenSSH binds forwarding listeners to the loopback unless GatewayPorts. */
 const DEFAULT_BIND_ADDRESS = '127.0.0.1';
+const DYNAMIC_REMOTE_PORT = 0;
 
 export class SshPortForward {
   private constructor(
@@ -70,7 +71,7 @@ export class SshPortForward {
       rest = parts.slice(1);
     }
     if (rest.length !== 3) return null;
-    const listenPort = toPort(rest[0]);
+    const listenPort = kind === 'remote' && rest[0] === String(DYNAMIC_REMOTE_PORT) ? DYNAMIC_REMOTE_PORT : toPort(rest[0]);
     const destPort = toPort(rest[2]);
     if (listenPort === null || destPort === null || !rest[1] || !bindAddress) {
       return null;

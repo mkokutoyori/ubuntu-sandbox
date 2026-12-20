@@ -175,20 +175,6 @@ locale, pas sur `lo`. Non ferme ici : il faut porter `tcp_twsk_unique` sur la
 pile (horodatage `tw_ts_recent_stamp` de la prise en TIME-WAIT) et retirer la
 valeur de la `SocketTable`, qui n'a pas a la connaitre.
 
-### [ssh] `ssh -R 0:hote:port` est refuse au lieu d'allouer le port sur le serveur
-
-Mesure en portant `inet_csk_find_open_port` (Linux v5.15.173) pour un `bind()`
-sur le port 0. `SshPortForward.parse('remote', '0:host:80')` rend `null`, et
-`ssh-lan-remoteforward.test.ts` l'epingle. OpenSSH 8.9p1 l'accepte : `ssh.1`
-dit qu'avec le port 0 l'ecoute est allouee dynamiquement par le serveur et
-annoncee au client, qui imprime `Allocated port %u for remote forward to
-%s:%d` (`ssh.c`, `ssh_confirm_remote_forward`). Le cote serveur est pret :
-`LinuxSshServerContext.openRemoteForward` ecoute avec `SO_REUSEADDR` comme
-`channel_setup_fwd_listener_tcpip`, et la pile choisit le port comme le noyau.
-Non ferme ici : il faut que la reponse `tcpip-forward` porte le port alloue
-(RFC 4254 §7.1) et que le client l'imprime, puis corriger le test qui epingle
-le refus.
-
 ### [nmap] le port source d'un balayage `-sS` vient de l'allocateur du noyau
 
 Mesure en corrigeant `probe-nmap-leurres-et-source` apres le portage de
