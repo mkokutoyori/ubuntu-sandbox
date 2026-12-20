@@ -157,16 +157,6 @@ eux echouera.
 
 ## Pile TCP/IP
 
-### [nmap] le port source d'un balayage `-sS` vient de l'allocateur du noyau
-
-Mesure en corrigeant `probe-nmap-leurres-et-source` apres le portage de
-`__inet_hash_connect` : sans `-g`, une sonde SYN de `nmap -sS` part du port que
-`TcpStack.scanProbeDetail` demande a l'allocateur de `connect()` (32768 avant,
-un port tire pour la destination maintenant). nmap forge ses sondes brutes et
-choisit lui-meme ce port (`magic_port` de `NmapOps`), sans passer par le noyau.
-Non ferme ici : la source de nmap a la version que le simulateur annonce n'a pas
-ete lue, et le port exact (plage, increment par essai) doit en venir.
-
 ### [netfilter] la ligne LOG d'IPv6 et `--log-uid` ne suivent pas encore nf_log_syslog.c
 
 Mesure en ecrivant le chapitre 16 du livre de securite Linux. La ligne IPv4
