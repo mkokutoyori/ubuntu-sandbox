@@ -8581,11 +8581,14 @@ export class LinuxCommandExecutor {
     if (session.ok === false) return session.result;
     try {
       if (/[|;&<>]/.test(command)) {
+        this.lastRawOutput = null;
         const output = await this.executeAsync(command);
-        return { output, exitCode: this.lastExitCode };
+        return { output: this.lastRawOutput ?? output, exitCode: this.lastExitCode };
       }
       const pending = this.networkRunner!(innerArgv, env);
-      return await (pending ?? { output: '', exitCode: 0 });
+      const result = await (pending ?? { output: '', exitCode: 0 });
+      const ownLines = writesLines(innerArgv) || reportsOwnFailure(innerArgv, result.exitCode);
+      return ownLines ? { ...result, output: withTrailingNewline(result.output) } : result;
     } finally {
       session.restore();
     }

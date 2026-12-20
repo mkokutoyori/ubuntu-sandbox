@@ -16,7 +16,10 @@
 
 import type { LinuxCommand } from '../LinuxCommand';
 import { PACKAGE_DB, searchPackages, findPackage } from '../../packages/PackageDatabase';
-import { packageRecords } from '../../packages/PackageState';
+import { packageRecords, DPKG_STATUS_PATH } from '../../packages/PackageState';
+import { enabledSources, type AptSource } from '../../packages/AptSources';
+import { archiveVersions } from '../../packages/AptArchive';
+import { compareDebianVersions } from '../../packages/DebianVersion';
 import { packageHostOf } from './Apt';
 
 const USAGE = `Usage: apt-cache [options] command
@@ -33,6 +36,38 @@ Most used commands:
   depends - Show raw dependency information for a package
   policy - Show policy settings`;
 
+const ARCHIVE_PRIORITY = 500;
+const STATUS_PRIORITY = 100;
+
+function priorityLine(priority: number, origin: string): string {
+  return `       ${String(priority).padStart(4)} ${origin}`;
+}
+
+function policyOf(name: string, installedVersion: string | undefined, sources: readonly AptSource[]): string {
+  const archive = archiveVersions(name, sources);
+  const rows = archive.map((known) => ({
+    version: known.version,
+    origins: known.origins.map((origin) => priorityLine(ARCHIVE_PRIORITY, `${origin} amd64 Packages`)),
+    priority: ARCHIVE_PRIORITY,
+  }));
+  if (installedVersion !== undefined) {
+    const same = rows.find((row) => row.version === installedVersion);
+    if (same !== undefined) same.origins.push(priorityLine(STATUS_PRIORITY, DPKG_STATUS_PATH));
+    else rows.push({ version: installedVersion, origins: [priorityLine(STATUS_PRIORITY, DPKG_STATUS_PATH)], priority: STATUS_PRIORITY });
+  }
+  rows.sort((a, b) => compareDebianVersions(b.version, a.version));
+  const best = archive[0]?.version;
+  const candidate = installedVersion !== undefined && (best === undefined || compareDebianVersions(installedVersion, best) > 0)
+    ? installedVersion : best ?? '(none)';
+  return [
+    `${name}:`,
+    `  Installed: ${installedVersion ?? '(none)'}`,
+    `  Candidate: ${candidate}`,
+    '  Version table:',
+    ...rows.flatMap((row) => [`${row.version === installedVersion ? ' *** ' : '     '}${row.version} ${row.priority}`, ...row.origins]),
+  ].join('\n');
+}
+
 export const aptCacheCommand: LinuxCommand = {
   name: 'apt-cache',
   needsNetworkContext: true,
@@ -40,8 +75,9 @@ export const aptCacheCommand: LinuxCommand = {
   usage: 'apt-cache [options] {search|show|showpkg|policy|stats|pkgnames} ...',
   help: 'Query the APT package cache.',
   runWithStatusSync: (ctx, args) => {
-    const installed = new Set(packageRecords(packageHostOf(ctx))
-      .filter((record) => record.state === 'installed').map((record) => record.entry.name));
+    const records = packageRecords(packageHostOf(ctx)).filter((record) => record.state === 'installed');
+    const installed = new Set(records.map((record) => record.entry.name));
+    const versions = new Map(records.map((record) => [record.entry.name, record.version]));
     const sub = args.find((a) => !a.startsWith('-')) ?? '';
     const reste = args.filter((a) => !a.startsWith('-') && a !== sub);
 
@@ -93,14 +129,7 @@ export const aptCacheCommand: LinuxCommand = {
           continue;
         }
         if (sub === 'policy') {
-          blocs.push([
-            `${p.name}:`,
-            `  Installed: ${installed.has(p.name) ? p.version : '(none)'}`,
-            `  Candidate: ${p.version}`,
-            '  Version table:',
-            `${installed.has(p.name) ? ' *** ' : '     '}${p.version} 500`,
-            '        500 http://archive.ubuntu.com/ubuntu jammy/main amd64 Packages',
-          ].join('\n'));
+          blocs.push(policyOf(p.name, versions.get(p.name), enabledSources(packageHostOf(ctx).vfs)));
         } else if (sub === 'showpkg') {
           blocs.push([`Package: ${p.name}`, 'Versions: ', `${p.version} (/var/lib/dpkg/status)`].join('\n'));
         } else if (sub === 'depends') {

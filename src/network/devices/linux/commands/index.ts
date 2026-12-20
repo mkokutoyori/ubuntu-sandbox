@@ -168,6 +168,7 @@ import { psCommand } from './system/Ps';
 import { aptCacheCommand } from './system/AptCache';
 import { aptCommand, aptGetCommand } from './system/Apt';
 import { dpkgCommand } from './system/Dpkg';
+import { unattendedUpgradeCommand } from './system/UnattendedUpgrade';
 import { newgrpCommand } from './iam/Newgrp';
 import { tracepathCommand } from './net/Tracepath';
 import { mtrCommand } from './net/MtrReport';
@@ -359,6 +360,7 @@ export {
   aptCommand,
   aptGetCommand,
   dpkgCommand,
+  unattendedUpgradeCommand,
   newgrpCommand,
   tracepathCommand,
   mtrCommand,
@@ -562,6 +564,7 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   aptCommand,
   aptGetCommand,
   dpkgCommand,
+  unattendedUpgradeCommand,
   newgrpCommand,
   tracepathCommand,
   mtrCommand,

@@ -22,7 +22,9 @@ import { STRONGSWAN_PACKAGE_FILES } from '../ipsec/StrongswanPackageFiles';
 import { FAIL2BAN_PACKAGE_FILES } from '../../../protocols/ssh/security/Fail2banPackageFiles';
 import { LIBSASL2_MODULES_GSSAPI_PLUGINS, pluginFilePaths } from '../../../ldap/openldap/sasl/saslFiles';
 import { SYSTEMD_GIT_VERSION } from '../systemd/SystemdVersion';
+import { OPENSSH_PACKAGE_VERSION } from '../../../protocols/ssh/serverIdentification';
 import { AUDIT_PACKAGE_FILES } from '../audit/LinuxAuditRules';
+import { UNATTENDED_UPGRADES_PACKAGE_FILES } from './UnattendedUpgradesFiles';
 import { IPSET_PERSISTENT_FILES, IPTABLES_PERSISTENT_FILES, NETFILTER_PERSISTENT_FILES } from '../netfilter/NetfilterPersistentPackageFiles';
 
 export interface PackageEntry {
@@ -54,7 +56,7 @@ const CATALOGUE: readonly PackageEntry[] = [
     postrmPurgeRemoves: ['/var/log/audit', '/var/run/audit_events', '/etc/audit/audit.rules', '/etc/audit/audit.rules.prev'] },
   { name: 'bash', version: '5.1-6ubuntu1', arch: 'amd64',
     summary: 'GNU Bourne Again SHell', },
-  { name: 'bind9', version: '9.18.12-0ubuntu0.22.04.1', arch: 'amd64',
+  { name: 'bind9', version: '1:9.18.12-0ubuntu0.22.04.1', arch: 'amd64',
     summary: 'Internet Domain Name Server', units: ['named'], files: ['/etc/bind/named.conf'] },
   { name: 'ca-certificates', version: '20230311ubuntu0.22.04.1', arch: 'amd64',
     summary: 'Common CA certificates', },
@@ -70,7 +72,7 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'command line tool for transferring data with URL syntax', },
   { name: 'debianutils', version: '5.5-1ubuntu2', arch: 'amd64',
     summary: 'Miscellaneous utilities specific to Debian', },
-  { name: 'dnsutils', version: '9.18.12-0ubuntu0.22.04.1', arch: 'amd64',
+  { name: 'dnsutils', version: '1:9.18.12-0ubuntu0.22.04.1', arch: 'amd64',
     summary: 'Clients provided with BIND 9', },
   { name: 'dpkg', version: '1.21.1ubuntu2', arch: 'amd64',
     summary: 'Debian package management system', },
@@ -105,7 +107,7 @@ const CATALOGUE: readonly PackageEntry[] = [
     postrmPurgeRemoves: ['/etc/iptables/rules', '/etc/iptables/rules.v4', '/etc/iptables/rules.v6'] },
   { name: 'iputils-ping', version: '3:20211215-1', arch: 'amd64',
     summary: 'Tools to test the reachability of network hosts', },
-  { name: 'hping3', version: '3.a2.ds2-9', arch: 'amd64',
+  { name: 'hping3', version: '3.a2.ds2-10', arch: 'amd64',
     summary: 'Active Network Smashing Tool', },
   { name: 'isc-dhcp-server', version: '4.4.1-2.3ubuntu2.4', arch: 'amd64',
     summary: 'ISC DHCP server for automatic IP address assignment', units: ['isc-dhcp-server', 'isc-dhcp-server6'] },
@@ -120,7 +122,7 @@ const CATALOGUE: readonly PackageEntry[] = [
   { name: 'libsasl2-modules-gssapi-mit', version: '2.1.27+dfsg2-3ubuntu1.2', arch: 'amd64',
     summary: 'Cyrus SASL - pluggable authentication modules (GSSAPI)',
     programFiles: pluginFilePaths(LIBSASL2_MODULES_GSSAPI_PLUGINS) },
-  { name: 'libuser', version: '1:0.62~dfsg-0.1ubuntu2', arch: 'amd64',
+  { name: 'libuser', version: '1:0.63~dfsg-4build1', arch: 'amd64',
     summary: 'user and group account administration library', },
   { name: 'lldpd', version: '1.0.16-1', arch: 'amd64',
     summary: 'implementation of IEEE 802.1ab (LLDP)', units: ['lldpd'] },
@@ -130,7 +132,7 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'Utility to list open files', },
   { name: 'mtr-tiny', version: '0.95-1', arch: 'amd64',
     summary: 'Full screen ncurses traceroute tool', },
-  { name: 'ncal', version: '12.1.7+nmu3', arch: 'amd64',
+  { name: 'ncal', version: '12.1.7+nmu3ubuntu2', arch: 'amd64',
     summary: 'Unix calendar and calculator utility', },
   { name: 'netfilter-persistent', version: '1.0.16', arch: 'all',
     summary: 'boot-time loader for netfilter configuration', units: ['netfilter-persistent'],
@@ -148,9 +150,9 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'Network Time Protocol daemon and utility programs', },
   { name: 'inetutils-telnet', version: '2:2.2-2', arch: 'amd64',
     summary: 'telnet client', },
-  { name: 'openssh-client', version: '1:8.9p1-3ubuntu0.1', arch: 'amd64',
+  { name: 'openssh-client', version: OPENSSH_PACKAGE_VERSION, arch: 'amd64',
     summary: 'secure shell (SSH) client, for secure access to remote machines', },
-  { name: 'openssh-server', version: '1:8.9p1-3ubuntu0.1', arch: 'amd64',
+  { name: 'openssh-server', version: OPENSSH_PACKAGE_VERSION, arch: 'amd64',
     summary: 'secure shell (SSH) server, for secure access from remote machines', units: ['ssh'] },
   { name: 'openssl', version: '3.0.2-0ubuntu1', arch: 'amd64',
     summary: 'Secure Sockets Layer toolkit - cryptographic utility', },
@@ -202,6 +204,9 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'displays an indented directory tree, in color', },
   { name: 'ufw', version: '0.36.1-4ubuntu0.1', arch: 'all',
     summary: 'program for managing a Netfilter firewall', units: ['ufw'] },
+  { name: 'unattended-upgrades', version: '2.8ubuntu1', arch: 'all',
+    summary: 'automatic installation of security upgrades',
+    files: UNATTENDED_UPGRADES_PACKAGE_FILES.map(([path]) => path) },
   { name: 'util-linux', version: '2.37.2-4ubuntu3', arch: 'amd64',
     summary: 'miscellaneous system utilities', },
   { name: 'vim', version: '2:8.2.3995-1ubuntu2', arch: 'amd64',

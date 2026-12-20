@@ -37,4 +37,98 @@ export const PART_FIVE_STEPS: readonly TutorialStep[] = [
   linux('ch20-bilan', 'SRV-TILLEULS', 'systemctl list-units --type=service --state=running\nss -tlnp', [/^12 loaded units listed\.$/m, /0\.0\.0\.0:80 .*nginx/], {
     forbids: [/vsftpd/, /:21 /],
   }),
+  linux('ch21-version', 'SRV-TILLEULS', 'ssh -V\nnc -w 2 127.0.0.1 22 </dev/null | head -n 1', [
+    /^OpenSSH_8\.9p1 Ubuntu-3ubuntu0\.6, OpenSSL 3\.0\.2 15 Mar 2022$/m, /^SSH-2\.0-OpenSSH_8\.9p1 Ubuntu-3ubuntu0\.6\r?$/m,
+  ]),
+  linux('ch21-sources', 'SRV-TILLEULS', 'grep -v "^#" /etc/apt/sources.list | grep -v "^$"', [
+    /^deb http:\/\/archive\.ubuntu\.com\/ubuntu jammy main restricted$/m, /^deb http:\/\/archive\.ubuntu\.com\/ubuntu jammy-updates main restricted$/m,
+    /^deb http:\/\/security\.ubuntu\.com\/ubuntu jammy-security main restricted$/m,
+  ]),
+  linux('ch21-update', 'SRV-TILLEULS', 'apt update', [
+    /^Hit:1 http:\/\/archive\.ubuntu\.com\/ubuntu jammy InRelease$/m, /^Hit:4 http:\/\/security\.ubuntu\.com\/ubuntu jammy-security InRelease$/m,
+    /^33 packages can be upgraded\. Run 'apt list --upgradable' to see them\.$/m,
+  ]),
+  linux('ch21-liste', 'SRV-TILLEULS', 'apt list --upgradable 2>/dev/null | grep -E "^(openssh-server|sudo|chrony)/"', [
+    /^chrony\/jammy-updates 4\.2-2ubuntu2\.1 amd64 \[upgradable from: 4\.2-2ubuntu2\]$/m,
+    /^openssh-server\/jammy-updates,jammy-security 1:8\.9p1-3ubuntu0\.18 amd64 \[upgradable from: 1:8\.9p1-3ubuntu0\.6\]$/m,
+    /^sudo\/jammy-updates,jammy-security 1\.9\.9-1ubuntu2\.8 amd64 \[upgradable from: 1\.9\.9-1ubuntu2\.4\]$/m,
+  ]),
+  linux('ch21-politique', 'SRV-TILLEULS', 'apt-cache policy openssh-server', [
+    /^  Installed: 1:8\.9p1-3ubuntu0\.6\n  Candidate: 1:8\.9p1-3ubuntu0\.18$/m, /^ \*\*\* 1:8\.9p1-3ubuntu0\.6 100\n {8}100 \/var\/lib\/dpkg\/status$/m,
+    /^ {8}500 http:\/\/security\.ubuntu\.com\/ubuntu jammy-security\/main amd64 Packages$/m,
+  ]),
+  linux('ch21-comparer', 'SRV-TILLEULS', 'dpkg --compare-versions 1:8.9p1-3ubuntu0.18 gt 1:8.9p1-3ubuntu0.6 && echo "0.18 vient après 0.6"\ndpkg --compare-versions 2.0~rc1 lt 2.0 && echo "2.0~rc1 vient avant 2.0"\ndpkg --compare-versions 1:1.0 gt 9.9 && echo "l\'époque l\'emporte"', [
+    /^0\.18 vient après 0\.6\n2\.0~rc1 vient avant 2\.0\nl'époque l'emporte$/m,
+  ]),
+  linux('ch21-simulation', 'SRV-TILLEULS', 'apt-get -s upgrade | grep -E "^(Inst|Conf) openssh-server"', [
+    /^Inst openssh-server \[1:8\.9p1-3ubuntu0\.6\] \(1:8\.9p1-3ubuntu0\.18 Ubuntu:22\.04\/jammy-updates, Ubuntu:22\.04\/jammy-security \[amd64\]\)$/m,
+    /^Conf openssh-server \(1:8\.9p1-3ubuntu0\.18 /m,
+  ]),
+  linux('ch21-automatique', 'SRV-TILLEULS', 'cat /etc/apt/apt.conf.d/20auto-upgrades\ngrep -v "^\\s*//" /etc/apt/apt.conf.d/50unattended-upgrades | grep -v "^\\s*$"', [
+    /^APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";$/m, /^\t"\$\{distro_id\}:\$\{distro_codename\}-security";$/m,
+    /^Unattended-Upgrade::Package-Blacklist \{\n\};$/m,
+  ]),
+  linux('ch21-minuteries', 'SRV-TILLEULS', 'systemctl list-timers apt-daily.timer apt-daily-upgrade.timer', [
+    /^\w{3} \d{4}-\d\d-\d\d 06:00:00 UTC .* apt-daily-upgrade\.timer +apt-daily-upgrade\.service$/m, /^2 timers listed\.$/m,
+  ]),
+  linux('ch21-a-blanc', 'SRV-TILLEULS', 'unattended-upgrade --dry-run -v', [
+    /^Allowed origins are: o=Ubuntu,a=jammy, o=Ubuntu,a=jammy-security, o=UbuntuESMApps,a=jammy-apps-security, o=UbuntuESM,a=jammy-infra-security$/m,
+    /^Option --dry-run given, \*not\* performing real actions$/m, /^Packages that will be upgraded: .*\bopenssh-server\b.*\bsystemd systemd-sysv\b/m,
+  ], { forbids: [/Packages that will be upgraded: .*\bchrony\b/] }),
+  linux('ch21-liste-noire', 'SRV-TILLEULS', 'cat > /etc/apt/apt.conf.d/51clinique <<\'EOF\'\nUnattended-Upgrade::Package-Blacklist {\n    "systemd";\n};\nEOF\nunattended-upgrade --dry-run -v | grep -E "blacklist|will be upgraded"', [
+    /^Initial blacklist: systemd$/m, /^Packages that will be upgraded: .*\bopenssh-server\b/m,
+  ], { forbids: [/will be upgraded: .*\bsystemd\b/] }),
+  linux('ch21-pour-de-bon', 'SRV-TILLEULS', 'unattended-upgrade\necho $?\ntail -n 3 /var/log/unattended-upgrades/unattended-upgrades.log\nssh -V', [
+    /^0$/m, /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d{3} INFO All upgrades installed$/m, /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d{3} INFO Package systemd is blacklisted\.\n\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d{3} INFO Package systemd-sysv is blacklisted\.$/m,
+    /^OpenSSH_8\.9p1 Ubuntu-3ubuntu0\.18, OpenSSL 3\.0\.2 15 Mar 2022$/m,
+  ]),
+  linux('ch21-historique', 'SRV-TILLEULS', 'grep -c "^Commandline: /usr/bin/unattended-upgrade$" /var/log/apt/history.log\ngrep "^Upgrade: openssh-server" /var/log/apt/history.log', [
+    /^26$/m, /^Upgrade: openssh-server:amd64 \(1:8\.9p1-3ubuntu0\.6, 1:8\.9p1-3ubuntu0\.18\)$/m,
+  ]),
+  linux('ch21-reste', 'SRV-TILLEULS', 'apt list --upgradable 2>/dev/null', [
+    /^systemd\/jammy-updates,jammy-security 249\.11-0ubuntu3\.23 amd64 \[upgradable from: 249\.11-0ubuntu3\]$/m,
+    /^tcpdump\/jammy-updates 4\.99\.1-3ubuntu0\.2 amd64 \[upgradable from: 4\.99\.1-3build2\]$/m,
+  ], { forbids: [/openssh/] }),
+  linux('ch21-a-la-main', 'SRV-TILLEULS', 'apt upgrade', [
+    /^  chrony e2fsprogs iptables ldap-utils systemd systemd-sysv tcpdump$/m, /^7 upgraded, 0 newly installed, 0 to remove and 0 not upgraded\.$/m,
+    /^Do you want to continue\? \[Y\/n\] Y$/m, /^Unpacking systemd \(249\.11-0ubuntu3\.23\) over \(249\.11-0ubuntu3\) \.\.\.$/m, /^Setting up tcpdump \(4\.99\.1-3ubuntu0\.2\) \.\.\.$/m,
+  ], { typed: 'Y' }),
+  linux('ch21-bilan', 'SRV-TILLEULS', 'apt list --upgradable\nsystemctl --version | head -n 1\nsystemctl is-active chrony nginx ssh', [
+    /^Listing\.\.\. Done\nsystemd 249 \(249\.11-0ubuntu3\.23\)\nactive\nactive\nactive$/m,
+  ]),
+  linux('ch22-proc', 'SRV-TILLEULS', 'ls /proc/sys\ncat /proc/sys/net/ipv4/ip_forward\nsysctl net.ipv4.ip_forward', [
+    /fs\S*  \S*kernel\S*  \S*net\S*  \S*vm/, /^0\nnet\.ipv4\.ip_forward = 0$/m,
+  ]),
+  linux('ch22-dmesg', 'SRV-TILLEULS', 'su camille -c "dmesg | head -n 3"\nsysctl kernel.dmesg_restrict', [
+    /^dmesg: read kernel buffer failed: Operation not permitted$/m, /^kernel\.dmesg_restrict = 1$/m,
+  ]),
+  linux('ch22-ubuntu', 'SRV-TILLEULS', 'ls /etc/sysctl.d\ngrep -v "^#" /etc/sysctl.d/10-network-security.conf | grep -v "^$"\nsysctl kernel.kptr_restrict kernel.yama.ptrace_scope', [
+    /10-kernel-hardening\.conf/, /10-network-security\.conf/, /^net\.ipv4\.conf\.all\.rp_filter=2$/m, /^kernel\.kptr_restrict = 1\nkernel\.yama\.ptrace_scope = 1$/m,
+  ]),
+  linux('ch22-redirections', 'SRV-TILLEULS', 'sysctl net.ipv4.conf.all.accept_redirects net.ipv4.conf.all.send_redirects\ngrep -E "^IPT_SYSCTL" /etc/default/ufw\ngrep "accept_redirects" /etc/ufw/sysctl.conf', [
+    /^net\.ipv4\.conf\.all\.accept_redirects = 0\nnet\.ipv4\.conf\.all\.send_redirects = 1$/m, /^IPT_SYSCTL=\/etc\/ufw\/sysctl\.conf$/m,
+    /^net\/ipv4\/conf\/all\/accept_redirects=0$/m,
+  ]),
+  linux('ch22-temporaire', 'SRV-TILLEULS', 'sysctl -w net.ipv4.conf.all.send_redirects=0\ncat /proc/sys/net/ipv4/conf/all/send_redirects', [
+    /^net\.ipv4\.conf\.all\.send_redirects = 0\n0$/m,
+  ]),
+  linux('ch22-persistant', 'SRV-TILLEULS', 'cat > /etc/sysctl.d/60-clinique.conf <<\'EOF\'\n# Clinique des Tilleuls : ce serveur n\'est pas un routeur\nnet.ipv4.conf.all.send_redirects = 0\nnet.ipv4.conf.default.send_redirects = 0\nEOF\nsysctl --system | grep -A 2 "60-clinique"', [
+    /^\* Applying \/etc\/sysctl\.d\/60-clinique\.conf \.\.\.\nnet\.ipv4\.conf\.all\.send_redirects = 0\nnet\.ipv4\.conf\.default\.send_redirects = 0$/m,
+  ]),
+  linux('ch22-lien-dur', 'SRV-TILLEULS', 'su camille -c "ln /etc/shadow /tmp/ombre"\nsysctl fs.protected_hardlinks', [
+    /^ln: failed to create hard link '\/tmp\/ombre' => '\/etc\/shadow': Operation not permitted$/m, /^fs\.protected_hardlinks = 1$/m,
+  ]),
+  linux('ch22-piege', 'SRV-TILLEULS', 'su camille -c "echo bonjour > /tmp/rapport"\nls -l /tmp/rapport\necho secret > /tmp/rapport\ncat /tmp/rapport\nsysctl fs.protected_regular', [
+    /^-rw-rw---- 1 camille camille \d+ .* \/tmp\/rapport$/m, /^bash: \/tmp\/rapport: Permission denied\nbonjour$/m, /^fs\.protected_regular = 2$/m,
+  ]),
+  linux('ch22-llmnr', 'SRV-TILLEULS', 'ss -ulnp | grep 5355\nresolvectl status | head -n 3', [
+    /^UNCONN +0 +0 +0\.0\.0\.0:5355 +0\.0\.0\.0:\* +users:\(\("systemd-resolve"/m, /^Global\n +LLMNR setting: yes$/m,
+  ]),
+  linux('ch22-llmnr-coupe', 'SRV-TILLEULS', 'sed -i "s/^#LLMNR=yes/LLMNR=no/" /etc/systemd/resolved.conf\ngrep "^LLMNR" /etc/systemd/resolved.conf\nsystemctl restart systemd-resolved\nss -ulnp | grep -c 5355\nresolvectl status | head -n 3', [
+    /^LLMNR=no\n0\nGlobal\n +LLMNR setting: no$/m,
+  ]),
+  linux('ch22-bilan', 'SRV-TILLEULS', 'sysctl net.ipv4.ip_forward net.ipv4.conf.all.accept_redirects net.ipv4.conf.all.send_redirects net.ipv4.conf.all.rp_filter net.ipv4.tcp_syncookies kernel.dmesg_restrict fs.protected_hardlinks fs.protected_regular\nss -ulnp', [
+    /^net\.ipv4\.ip_forward = 0\nnet\.ipv4\.conf\.all\.accept_redirects = 0\nnet\.ipv4\.conf\.all\.send_redirects = 0\nnet\.ipv4\.conf\.all\.rp_filter = 2\nnet\.ipv4\.tcp_syncookies = 1\nkernel\.dmesg_restrict = 1\nfs\.protected_hardlinks = 1\nfs\.protected_regular = 2$/m,
+    /127\.0\.0\.53%lo:53 /,
+  ], { forbids: [/:5355 /] }),
 ];

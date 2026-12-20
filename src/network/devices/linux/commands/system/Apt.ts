@@ -1,29 +1,108 @@
 import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { findPackage, type PackageEntry } from '../../packages/PackageDatabase';
-import { packageRecords, packageStateOf } from '../../packages/PackageState';
-import { installPackage, removePackage, type PackageHost } from '../../packages/PackageInstaller';
+import { packageRecords, packageStateOf, type DpkgRecord } from '../../packages/PackageState';
+import { installPackage, removePackage, upgradePackage, type PackageHost } from '../../packages/PackageInstaller';
+import { enabledSources, type AptSource } from '../../packages/AptSources';
+import { archiveVersions, upgradeCandidate, type ArchiveVersion } from '../../packages/AptArchive';
+import { appendAptHistory } from '../../packages/AptHistory';
+import {
+  ASSUME_YES, CONTINUE_QUESTION, PREAMBLE, READING_LISTS, SIMULATION_FLAGS, UPGRADE_VERBS,
+  aptHostOf, pendingUpgrades, sourcesOf, summary, upgradeHead, type Upgrade,
+} from '../../packages/AptUpgrade';
+import type { LinuxCommandExecutor } from '../../LinuxCommandExecutor';
 
-const READING_LISTS = 'Reading package lists... Done';
-const PREAMBLE = [READING_LISTS, 'Building dependency tree... Done', 'Reading state information... Done'];
 
 interface AptResult { output: string; exitCode: number }
 
+export { aptAnswerIsYes, aptConfirmationPrompt, aptHostOf } from '../../packages/AptUpgrade';
+
 export function packageHostOf(ctx: LinuxCommandContext): PackageHost {
-  const { vfs, serviceMgr, userMgr } = ctx.executor;
-  return {
-    vfs, serviceMgr, userMgr,
-    adduser: (args) => ctx.executor.handleAdduser([...args]),
-    runMaintainerScript: (script) => ctx.executor.executeChild(script),
-  };
+  return aptHostOf(ctx.executor);
 }
 
-function summary(installed: number, removed: number): string {
-  return `0 upgraded, ${installed} newly installed, ${removed} to remove and 0 not upgraded.`;
+
+function simulationLine(verb: 'Inst' | 'Conf', upgrade: Upgrade): string {
+  const origins = upgrade.candidate.suites.map((suite) => `Ubuntu:22.04/${suite}`).join(', ');
+  const current = verb === 'Inst' ? ` [${upgrade.record.version}]` : '';
+  return `${verb} ${upgrade.record.entry.name}${current} (${upgrade.candidate.version} ${origins} [${upgrade.record.entry.arch === 'all' ? 'all' : 'amd64'}])`;
 }
 
-function debFileName(entry: PackageEntry): string {
-  return `${entry.name}_${entry.version.replace(/:/g, '%3a')}_${entry.arch}.deb`;
+function upgrade(host: PackageHost, args: readonly string[], commandLine: string, executor: LinuxCommandExecutor): AptResult {
+  const upgrades = pendingUpgrades(host);
+  const head = upgradeHead(upgrades);
+  if (upgrades.length === 0) return { output: head.join('\n'), exitCode: 0 };
+  if (args.some((a) => SIMULATION_FLAGS.has(a))) {
+    const simulated = [...head, ...upgrades.map((u) => simulationLine('Inst', u)), ...upgrades.map((u) => simulationLine('Conf', u))];
+    if (executor.userMgr.currentUid !== 0) simulated.unshift(...SIMULATION_NOTE);
+    return { output: simulated.join('\n'), exitCode: 0 };
+  }
+  if (!args.some((a) => ASSUME_YES.has(a))) return { output: `${head.join('\n')}\n${CONTINUE_QUESTION}Abort.`, exitCode: 1 };
+  const history = { commandLine, executor, startedAtMs: executor.serviceMgr.nowUsec() / 1000 };
+  const lines = [...head];
+  for (const { record, candidate } of upgrades) {
+    lines.push(
+      `Preparing to unpack .../${debFileName(record.entry, candidate.version)} ...`,
+      `Unpacking ${record.entry.name} (${candidate.version}) over (${record.version}) ...`,
+    );
+  }
+  for (const { record, candidate } of upgrades) {
+    upgradePackage(host, record.entry, candidate.version);
+    lines.push(`Setting up ${record.entry.name} (${candidate.version}) ...`);
+  }
+  writeHistory(host, history, { upgrade: upgrades.map((u) => `${archName(u.record.entry)} (${u.record.version}, ${u.candidate.version})`) });
+  return { output: lines.join('\n'), exitCode: 0 };
+}
+
+const SIMULATION_NOTE = [
+  'NOTE: This is only a simulation!',
+  '      apt-get needs root privileges for real execution.',
+  '      Keep also in mind that locking is deactivated,',
+  "      so don't depend on the relevance to the real current situation!",
+];
+
+function update(host: PackageHost, command: string): AptResult {
+  const fetched: string[] = [];
+  for (const source of sourcesOf(host)) {
+    const label = `${source.uri} ${source.suite} InRelease`;
+    if (!fetched.includes(label)) fetched.push(label);
+  }
+  const lines = fetched.map((label, index) => `Hit:${index + 1} ${label}`);
+  if (command === 'apt-get') return { output: [...lines, READING_LISTS].join('\n'), exitCode: 0 };
+  const count = pendingUpgrades(host).length;
+  const stats = count === 0 ? 'All packages are up to date.'
+    : count === 1 ? "1 package can be upgraded. Run 'apt list --upgradable' to see it."
+      : `${count} packages can be upgraded. Run 'apt list --upgradable' to see them.`;
+  return { output: [...lines, ...PREAMBLE, stats].join('\n'), exitCode: 0 };
+}
+
+function installedStatus(host: PackageHost, record: DpkgRecord): { origin: string; status: string } {
+  const sources = sourcesOf(host);
+  const candidate = upgradeCandidate(record.entry.name, record.version, sources);
+  const same = archiveVersions(record.entry.name, sources).find((known) => known.version === record.version);
+  const origin = [...(same?.suites ?? []), 'now'].join(',');
+  if (candidate !== null) return { origin, status: `[installed,upgradable to: ${candidate.version}]` };
+  return { origin, status: same === undefined ? '[installed,local]' : '[installed]' };
+}
+
+function list(host: PackageHost, args: readonly string[]): AptResult {
+  if (args.includes('--upgradable')) {
+    const lines = pendingUpgrades(host).map(({ record, candidate }) =>
+      `${record.entry.name}/${candidate.suites.join(',')} ${candidate.version} ${record.entry.arch} [upgradable from: ${record.version}]`);
+    return { output: ['Listing... Done', ...lines].join('\n'), exitCode: 0 };
+  }
+  const lines = packageRecords(host)
+    .filter((record) => record.state === 'installed')
+    .sort((a, b) => (a.entry.name < b.entry.name ? -1 : 1))
+    .map((record) => {
+      const { origin, status } = installedStatus(host, record);
+      return `${record.entry.name}/${origin} ${record.version} ${record.entry.arch} ${status}`;
+    });
+  return { output: ['Listing... Done', ...lines].join('\n'), exitCode: 0 };
+}
+
+function debFileName(entry: PackageEntry, version: string = entry.version): string {
+  return `${entry.name}_${version.replace(/:/g, '%3a')}_${entry.arch}.deb`;
 }
 
 function unknownPackages(names: readonly string[]): string[] {
@@ -49,7 +128,7 @@ function packageList(entries: readonly PackageEntry[]): string {
   return `  ${entries.map((e) => e.name).sort().join(' ')}`;
 }
 
-function install(host: PackageHost, names: readonly string[]): AptResult {
+function install(host: PackageHost, names: readonly string[], history: HistoryContext): AptResult {
   const lines = [...PREAMBLE];
   for (const name of names) {
     const entry = findPackage(name)!;
@@ -76,12 +155,31 @@ function install(host: PackageHost, names: readonly string[]): AptResult {
     installPackage(host, entry);
     lines.push(`Setting up ${entry.name} (${entry.version}) ...`);
   }
+  if (fresh.length > 0) writeHistory(host, history, { install: fresh.map((entry) => `${archName(entry)} (${entry.version}${names.includes(entry.name) ? '' : ', automatic'})`) });
   return { output: lines.join('\n'), exitCode: 0 };
 }
 
-function remove(host: PackageHost, names: readonly string[], purge: boolean): AptResult {
+interface HistoryContext {
+  readonly commandLine: string;
+  readonly executor: LinuxCommandExecutor;
+  readonly startedAtMs: number;
+}
+
+function archName(entry: PackageEntry): string {
+  return `${entry.name}:${entry.arch === 'all' ? 'amd64' : entry.arch}`;
+}
+
+function writeHistory(host: PackageHost, history: HistoryContext, changes: { install?: string[]; upgrade?: string[]; remove?: string[]; purge?: string[] }): void {
+  appendAptHistory(host.vfs, {
+    commandLine: history.commandLine, startedAtMs: history.startedAtMs,
+    endedAtMs: history.executor.serviceMgr.nowUsec() / 1000, zone: history.executor.serviceMgr.zone(), ...changes,
+  });
+}
+
+function remove(host: PackageHost, names: readonly string[], purge: boolean, history: HistoryContext): AptResult {
   const lines = [...PREAMBLE];
   const leaving: PackageEntry[] = [];
+  const versions = new Map(packageRecords(host).map((record) => [record.entry.name, record.version]));
   for (const name of names) {
     const state = packageStateOf(host, name);
     const removable = state === 'installed' || (purge && state === 'config-files');
@@ -96,14 +194,16 @@ function remove(host: PackageHost, names: readonly string[], purge: boolean): Ap
   for (const entry of leaving) {
     const wasInstalled = packageStateOf(host, entry.name) === 'installed';
     removePackage(host, entry, purge);
-    if (wasInstalled) lines.push(`Removing ${entry.name} (${entry.version}) ...`);
-    if (purge) lines.push(`Purging configuration files for ${entry.name} (${entry.version}) ...`);
+    const version = versions.get(entry.name) ?? entry.version;
+    if (wasInstalled) lines.push(`Removing ${entry.name} (${version}) ...`);
+    if (purge) lines.push(`Purging configuration files for ${entry.name} (${version}) ...`);
   }
+  const removed = leaving.map((entry) => `${archName(entry)} (${versions.get(entry.name) ?? entry.version})`);
+  if (removed.length > 0) writeHistory(host, history, purge ? { purge: removed } : { remove: removed });
   return { output: lines.join('\n'), exitCode: 0 };
 }
 
 const ROOT_ONLY = new Set(['install', 'remove', 'purge', 'autoremove', 'upgrade', 'dist-upgrade', 'full-upgrade', 'reinstall']);
-const SIMULATION_FLAGS = new Set(['-s', '--simulate', '--just-print', '--dry-run', '--recon', '--no-act', '-h', '--help', '-v', '--version']);
 
 function lockRefusal(): AptResult {
   return {
@@ -124,18 +224,9 @@ function runApt(ctx: LinuxCommandContext, args: string[], command: string): AptR
   const names = operands.slice(1);
   const host = packageHostOf(ctx);
 
-  if (sub === 'update') {
-    return { output: `Hit:1 http://archive.ubuntu.com/ubuntu jammy InRelease\n${READING_LISTS}`, exitCode: 0 };
-  }
-  if (sub === 'upgrade') {
-    return { output: [...PREAMBLE, 'Calculating upgrade... Done', summary(0, 0)].join('\n'), exitCode: 0 };
-  }
-  if (sub === 'list' && args.includes('--installed')) {
-    const lines = packageRecords(host)
-      .filter((record) => record.state === 'installed')
-      .map(({ entry }) => `${entry.name}/jammy,now ${entry.version} ${entry.arch} [installed]`);
-    return { output: ['Listing... Done', ...lines].join('\n'), exitCode: 0 };
-  }
+  if (sub === 'update') return update(host, command);
+  if (UPGRADE_VERBS.has(sub)) return upgrade(host, args, [command, ...args].join(' '), ctx.executor);
+  if (sub === 'list' && (args.includes('--installed') || args.includes('--upgradable'))) return list(host, args);
   if (sub === 'install' || sub === 'remove' || sub === 'purge') {
     if (names.length === 0) return { output: [...PREAMBLE, summary(0, 0)].join('\n'), exitCode: 0 };
     const unknown = unknownPackages(names);
@@ -145,7 +236,8 @@ function runApt(ctx: LinuxCommandContext, args: string[], command: string): AptR
         exitCode: 100,
       };
     }
-    return sub === 'install' ? install(host, names) : remove(host, names, sub === 'purge');
+    const history = { commandLine: [command, ...args].join(' '), executor: ctx.executor, startedAtMs: ctx.executor.serviceMgr.nowUsec() / 1000 };
+    return sub === 'install' ? install(host, names, history) : remove(host, names, sub === 'purge', history);
   }
   return { output: `Usage: ${command} [update|install|upgrade|remove|purge|list]`, exitCode: 0 };
 }

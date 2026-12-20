@@ -157,6 +157,48 @@ eux echouera.
 
 ## Pile TCP/IP
 
+### [tcp] `tcp_tw_reuse` vaut 0 au lieu de 2 et ne decide pas le port d'un `connect()`
+
+Mesure en portant `__inet_hash_connect` (Linux v5.15.173) pour le port source
+d'un `connect()`. `cat /proc/sys/net/ipv4/tcp_tw_reuse` imprime `0` sur une
+machine Linux du simulateur ; le noyau 5.15 met 2 (`tcp_sk_init`,
+`net/ipv4/tcp_ipv4.c` : `net->ipv4.sysctl_tcp_tw_reuse = 2`). La valeur est
+rangee dans la `SocketTable` (`setTcpTwReuse`), qui ne s'en sert que pour
+laisser un `bind()` evincer une prise en TIME-WAIT ; le noyau la lit dans
+`tcp_twsk_unique`, appele par `__inet_check_established` quand un `connect()`
+retombe sur le quadruplet d'une prise en TIME-WAIT : avec 2, la reprise n'est
+permise que si l'une des deux adresses est une boucle locale (ou la prise liee
+a `lo`), que les horodatages TCP etaient actifs et qu'une seconde a passe.
+`TcpStack.connectBucketTaken` tient aujourd'hui tout quadruplet existant, en
+TIME-WAIT compris, pour occupe : c'est le comportement du noyau hors boucle
+locale, pas sur `lo`. Non ferme ici : il faut porter `tcp_twsk_unique` sur la
+pile (horodatage `tw_ts_recent_stamp` de la prise en TIME-WAIT) et retirer la
+valeur de la `SocketTable`, qui n'a pas a la connaitre.
+
+### [ssh] `ssh -R 0:hote:port` est refuse au lieu d'allouer le port sur le serveur
+
+Mesure en portant `inet_csk_find_open_port` (Linux v5.15.173) pour un `bind()`
+sur le port 0. `SshPortForward.parse('remote', '0:host:80')` rend `null`, et
+`ssh-lan-remoteforward.test.ts` l'epingle. OpenSSH 8.9p1 l'accepte : `ssh.1`
+dit qu'avec le port 0 l'ecoute est allouee dynamiquement par le serveur et
+annoncee au client, qui imprime `Allocated port %u for remote forward to
+%s:%d` (`ssh.c`, `ssh_confirm_remote_forward`). Le cote serveur est pret :
+`LinuxSshServerContext.openRemoteForward` ecoute avec `SO_REUSEADDR` comme
+`channel_setup_fwd_listener_tcpip`, et la pile choisit le port comme le noyau.
+Non ferme ici : il faut que la reponse `tcpip-forward` porte le port alloue
+(RFC 4254 §7.1) et que le client l'imprime, puis corriger le test qui epingle
+le refus.
+
+### [nmap] le port source d'un balayage `-sS` vient de l'allocateur du noyau
+
+Mesure en corrigeant `probe-nmap-leurres-et-source` apres le portage de
+`__inet_hash_connect` : sans `-g`, une sonde SYN de `nmap -sS` part du port que
+`TcpStack.scanProbeDetail` demande a l'allocateur de `connect()` (32768 avant,
+un port tire pour la destination maintenant). nmap forge ses sondes brutes et
+choisit lui-meme ce port (`magic_port` de `NmapOps`), sans passer par le noyau.
+Non ferme ici : la source de nmap a la version que le simulateur annonce n'a pas
+ete lue, et le port exact (plage, increment par essai) doit en venir.
+
 ### [netfilter] la ligne LOG d'IPv6 et `--log-uid` ne suivent pas encore nf_log_syslog.c
 
 Mesure en ecrivant le chapitre 16 du livre de securite Linux. La ligne IPv4
@@ -1005,8 +1047,8 @@ Brulerie (`linux-server`) :
   `show_system_status`.
 - **Deux versions de systemd sur une machine** : `journalctl`, `loginctl`, `hostnamectl` et `systemd-id128` annoncent systemd 255
   (`JOURNALCTL_VERSION` et `SYSTEMD_FEATURES` de `JournalctlTool.ts`, dont ils sont portes) et le journal porte `_RUNTIME_SCOPE` (ajoute en
-  252), quand `systemctl`, `networkctl`, `resolvectl`, dpkg et la banniere d'amorcage annoncent 249.11-0ubuntu3 (`systemd/SystemdVersion.ts`,
-  lu dans le paquet de jammy).
+  252), quand `systemctl`, `networkctl`, `resolvectl`, dpkg et la banniere d'amorcage annoncent la version du paquet systemd installe
+  (249.11-0ubuntu3 a l'image, `systemd/SystemdVersion.ts`).
 - **Deux instants d'amorcage** : `HostLifecycle` (lu par `/proc/uptime`, `uptime`, `w`) et `LinuxLogManager.bootTime` (lu par le monotone
   du journal) different : apres un import, `/proc/uptime` vaut `0.00 0.00` quand `journalctl -o short-monotonic` date les lignes a 30 s.
 **Pourquoi ce n'est pas ferme** : la socket et les alias sont l'increment suivant ; la limite de taches demande le modele `threads-max` ;
@@ -1278,9 +1320,30 @@ paquet puis les demarre. Restent :
   pose `/etc/bind/named.conf` : `systemctl start named` marche donc sans
   paquet. Une vingtaine de tests demarrent `named` sans `apt install` ;
   retirer l'unite de l'image demande de les faire installer d'abord ;
-- aucune archive n'est modelisee : les lignes de telechargement (« Need to
-  get », « Get: », « Fetched ») ne sont pas imprimees, et un paquet ne pose
-  que ses unites, ses fichiers de configuration connus et ses comptes.
+- l'archive n'est modelisee que par ses INDEX (`packages/JammyArchive.ts`,
+  tire des Packages de jammy, jammy-updates et jammy-security, main et
+  universe) : `apt update` ne fait que des `Hit:`, `apt install/upgrade`
+  n'imprime aucune ligne de telechargement (« Need to get », « Get: »,
+  « Fetched »), et un paquet ne pose que ses unites, ses fichiers de
+  configuration connus et ses comptes ; jammy-backports est declare mais
+  vide (son index n'a pas ete tire) ;
+- `apt install` d'un paquet absent pose la version du CATALOGUE, pas le
+  candidat des poches : un paquet installe apres `apt update` peut donc etre
+  aussitot `upgradable` ;
+- plusieurs versions du catalogue ne sont d'aucune poche jammy, parce que
+  l'outil simule est porte d'une autre version : curl 8.5.0 (noble, et
+  `curl -V` l'annonce), nginx 1.24.0 (depot nginx.org), iproute2 6.1,
+  net-tools 2.10, psmisc 23.7, rsyslog, lldpd, radvd, tcpreplay,
+  wireguard-tools, macchanger, tftpd-hpa : `apt list --installed` les montre
+  `[installed,local]`. Les aligner demande de reporter chaque outil sur sa
+  version jammy ;
+- `/var/log/apt/history.log` n'a pas de ligne `Requested-By:` (apt l'ecrit
+  d'apres SUDO_UID, que le `sudo` simule ne pose pas), et
+  `/var/log/apt/term.log` et `/var/log/dpkg.log` ne sont pas ecrits ;
+- une mise a jour ne change que la version : le comportement de l'outil mis
+  a jour reste celui de la version portee (seuls `systemctl --version`,
+  `networkctl`, `resolvectl`, `ssh -V` et la banniere de sshd suivent le
+  paquet installe).
 - l'image serveur fait tourner d'office auditd, fail2ban, freeradius et
   oracle-ohasd, qu'un Ubuntu Server 22.04 n'installe pas ; une cinquantaine
   de tests les utilisent sans `apt install`. Depuis que `apt purge` retire
@@ -1291,6 +1354,59 @@ paquet puis les demarre. Restent :
   `Command 'auditctl' not found, but can be installed with:` puis `apt
   install auditd` : le gestionnaire `command_not_found_handle` n'est pas
   simule.
+
+### [apt] ce qu'unattended-upgrade laisse encore ouvert
+`unattended-upgrade` (unattended-upgrades 2.8ubuntu1, porte du script de jammy) lit
+`/etc/apt/apt.conf.d` (grammaire de `configuration.cc`), choisit les versions des
+origines autorisees (`Allowed-Origins`, `Origins-Pattern`), respecte
+`Package-Blacklist`, `Package-Whitelist-Strict`, `Update-Days`, journalise dans
+`/var/log/unattended-upgrades/` et `history.log`, ecrit `kept-back` et l'horodatage
+de `/var/lib/apt/periodic`. Restent, mesures en le portant :
+- `-d` imprime les lignes INFO de `-v`, pas les lignes DEBUG (« Checking: ... »,
+  « adjusting candidate version », « InstCount=... ») : elles reprennent la
+  representation python-apt des origines et l'etat du depcache, non modelises ;
+- `--dry-run` n'imprime pas sur stderr les invocations de dpkg qu'apt ecrit en mode
+  `Debug::pkgDPkgPM` (`/usr/bin/dpkg --status-fd N --no-triggers --unpack ...`) : le
+  numero de descripteur et l'ordre des arguments demandent de porter `pkgDPkgPM::Go` ;
+- les pas minimaux regroupent un paquet et ses dependances ; le catalogue n'en a pas,
+  donc chaque paquet est son propre pas (une strophe d'historique chacun), dans
+  l'ordre alphabetique (l'ordre reel suit l'iteration d'un `set` Python, donc le
+  hachage du processus) ;
+- non evalues parce que la brique manque : `Automatic-Reboot` (aucun paquet ne pose
+  `/var/run/reboot-required`), `Mail`/`MailReport` (pas de MTA local branche),
+  `Remove-Unused-Dependencies` et les noyaux inutilises (pas d'autoremove),
+  `apt-mark hold`, `InstallOnShutdown`, `OnlyOnACPower` (powermgmt-base est absent
+  de l'image, d'ou la ligne « Checking if system is running on battery is skipped »),
+  les verrous `/var/run/unattended-upgrades.lock` et le fichier de progression ;
+- l'unite `unattended-upgrades.service` (`unattended-upgrade-shutdown
+  --wait-for-signal`, active sur un vrai serveur) n'est pas livree : l'ajouter change
+  le compte de `systemctl list-units` que plusieurs tests et le livre Linux citent ;
+- `apt-daily-upgrade.timer` declenche son service, mais le service ne lance pas
+  `/usr/lib/apt/apt.systemd.daily install` : les mises a jour automatiques ne se font
+  qu'a la main (`unattended-upgrade`) ;
+- un `Origins-Pattern` avec un critere inconnu, ou une erreur de syntaxe d'apt.conf,
+  termine sur la derniere ligne de l'exception, la ou Python imprime la trace complete
+  (`Traceback (most recent call last): ...`), dont les numeros de ligne ne se
+  deduisent pas du source sans l'executer ; les fichiers ignores d'apt.conf.d ne
+  donnent pas la notice `N: Ignoring file ...` ; `apt` et `apt-get` ne lisent pas
+  encore apt.conf (seul unattended-upgrade le fait).
+
+### [linux] reglages du noyau absents de /proc/sys
+Mesure en ecrivant le chapitre 22 du livre de securite Linux : un vrai noyau
+5.15 d'Ubuntu 22.04 expose `fs.protected_symlinks` (1), `fs.suid_dumpable`,
+`kernel.randomize_va_space` (2), `net.ipv4.conf.*.log_martians`,
+`net.ipv4.conf.*.accept_source_route`, `net.ipv4.icmp_echo_ignore_all` et
+`net.ipv4.icmp_ignore_bogus_error_responses` ; ici `sysctl` repond `cannot stat`
+pour chacun, et `/proc/kallsyms` n'existe pas. Ils ne sont pas ajoutes parce
+qu'un reglage expose doit etre evalue : `protected_symlinks` demande le controle
+de `may_follow_link` sur chaque lien que suit un processus, root compris (la
+lecture et l'ecriture passent par des chemins differents, et `VfsPath` laisse
+passer root avant tout controle), `log_martians` demande la journalisation des
+paquets « martiens » dans le chemin d'entree IP, `accept_source_route` les
+options de routage par la source, `randomize_va_space` un espace d'adresses.
+`/etc/ufw/sysctl.conf` regle `log_martians` et les deux cles ICMP : ufw les
+ignore aujourd'hui en silence (`sysctl -e`), comme le ferait un noyau qui ne les
+aurait pas.
 
 ### [bind9] le jeu de configuration du paquet n'est pose qu'en partie
 `apt install bind9` pose `named.conf`, `named.conf.options` et

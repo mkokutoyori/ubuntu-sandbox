@@ -1,6 +1,6 @@
 import { DnsClass, RRType } from '@/network/dns/wire/RRType';
 import { rrClassFromName, rrTypeFromName } from '@/network/dns/compat/DnsWireCompat';
-import { bindVersion } from '../BindVersion';
+import { bindVersionOf } from '../../../bind9/BindVersion';
 
 export const HOST_USAGE = [
   'Usage: host [-aCdilrTvVw] [-c class] [-N ndots] [-t type] [-W time]',
@@ -133,7 +133,7 @@ export function parseHostArguments(args: readonly string[], environment: HostEnv
       if (ipv4Only) return fatal('only one of -4 and -6 allowed', 1);
       ipv6Only = true;
     } else if (letter === 'V') {
-      return exited(`host ${bindVersion()}\n`, 0);
+      return exited(`host ${bindVersionOf('dnsutils')}\n`, 0);
     }
   }
   if (scan.failure !== null) return exited(`${scan.failure}${HOST_USAGE}`, 1);

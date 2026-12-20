@@ -1,6 +1,6 @@
 import { createAesEncryptor } from '@/crypto/cipher/aes';
 import { IPAddress, IPv6Address } from '@/network/core/types';
-import { sipHash24 } from '@/network/rsyslog/SipHash';
+import { sipHash24 } from '@/crypto/mac/sipHash';
 
 export type CookieAlgorithm = 'siphash24' | 'aes';
 

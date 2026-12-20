@@ -1,4 +1,4 @@
-import { sipHash24 } from '@/network/rsyslog/SipHash';
+import { sipHash24 } from '@/crypto/mac/sipHash';
 import { zstdCompress } from '@/network/compression/zstd/ZstdEncoder';
 import { zstdDecompress } from '@/network/compression/zstd/ZstdDecoder';
 import { jenkinsHash64 } from './JenkinsHash';

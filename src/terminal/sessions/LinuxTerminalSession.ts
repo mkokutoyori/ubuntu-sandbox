@@ -10,6 +10,8 @@ import type { CompletionItem } from '@/terminal/completion/sql/types';
  *   - Tab completion
  */
 
+import { installedVersionIn } from '@/network/devices/linux/packages/PackageState';
+import { ubuntuOpenSshRelease } from '@/network/protocols/ssh/OpenSshRelease';
 import { SCREEN_REPAINT_MARK } from '@/network/protocols/ssh/server/SshScreenRepaint';
 import { simulationDate, simulationNowMs } from '@/network/core/SystemClock';
 
@@ -2168,7 +2170,8 @@ export class LinuxTerminalSession extends TerminalSession {
    * Supported flags: -p <port>, -i <keyfile>, -o StrictHostKeyChecking=value.
    */
   private async enterSsh(args: string[]): Promise<void> {
-    const withoutSession = sshReplyWithoutSession(args, OPENSSH_UBUNTU_22_04);
+    const machine = this.device instanceof LinuxMachine ? this.device : null;
+    const withoutSession = sshReplyWithoutSession(args, ubuntuOpenSshRelease(machine === null ? undefined : installedVersionIn({ readFile: (path) => machine.readTextFile(path) }, 'openssh-client')));
     const parsed = withoutSession ? null : parseSshArgs(args);
     if (!parsed) {
       for (const line of (withoutSession?.output ?? OPENSSH_UBUNTU_22_04.sshUsage).split('\n')) {

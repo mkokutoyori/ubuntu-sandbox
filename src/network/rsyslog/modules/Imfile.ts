@@ -6,7 +6,7 @@ import type { StatsObject } from '../engine/Statistics';
 import type { DirectiveRegistration, InputContext, InputInstance, InputModule, ModuleContext } from '../engine/Modules';
 import { jsonText } from '../Json';
 import type { JsonValue } from '../Message';
-import { sipHash24 } from '../SipHash';
+import { sipHash24 } from '@/crypto/mac/sipHash';
 import { compileRegex } from '../Template';
 import { MonitorStream, StreamFailure } from './ImfileStream';
 

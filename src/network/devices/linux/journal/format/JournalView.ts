@@ -1,4 +1,4 @@
-import { sipHash24 } from '@/network/rsyslog/SipHash';
+import { sipHash24 } from '@/crypto/mac/sipHash';
 import type { Errno } from '@/network/core/Errno';
 import { lz4DecompressBlock } from '@/network/compression/lz4/Lz4Block';
 import { xzDecompress } from '@/network/compression/xz/XzDecoder';

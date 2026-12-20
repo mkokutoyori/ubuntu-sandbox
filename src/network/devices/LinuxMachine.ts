@@ -23,6 +23,7 @@
  */
 
 import { ORACLE_CREATED_DIRECTORY_MODE } from '@/database/oracle/storage/OracleFileModes';
+import { aptConfirmationPrompt } from './linux/packages/AptUpgrade';
 import { LinuxSambaService } from './linux/samba/LinuxSambaService';
 import { SAMBA_CONF_PATH, SAMBA_DEFAULT_CONF } from './linux/samba/SambaConfig';
 import { WireGuardDevice, WIREGUARD_DEFAULT_MTU } from '../wireguard/WireGuardDevice';
@@ -331,6 +332,7 @@ import { jobFailedMessage } from './linux/systemd/DependencyGraph';
 import type { DaemonLogSeverity } from '../ntp/ChronySelection';
 import { sudoRunCommand } from './linux/iam/SudoCommandLine';
 import { createMailbox, mailboxPathFor } from '@/network/smtp/localDelivery';
+import { LinuxPortSelection } from '@/network/layers/transport/EphemeralPorts';
 
 /**
  * Minimal sshd-style glob matcher: `*` matches any sequence including
@@ -671,6 +673,7 @@ export abstract class LinuxMachine extends EndHost
     // ServicePortProjection created in attachEventBus needs the table.
     this.socketTable.setEphemeralRange(32768, 60999);
     this.tcpv2.setEphemeralRange(32768, 60999);
+    this.tcpv2.setPortSelection(new LinuxPortSelection());
     this.enableUdpLite();
     this.initDefaultSockets(profile.isServer);
     this.executor.setLocalDevice(this);
@@ -6569,6 +6572,10 @@ export abstract class LinuxMachine extends EndHost
 
   ufwConfirmation(args: string[]): string | null {
     return this.executor.firewall.confirmationPrompt(args, this.executor.isUnderSsh());
+  }
+
+  aptConfirmation(args: string[]): string | null {
+    return aptConfirmationPrompt(this.executor, args);
   }
 
   writeTextFile(path: string, content: string): boolean {

@@ -967,7 +967,7 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
 
     case '--version':
     case 'version':
-      return { output: systemdVersionText(), exitCode: 0 };
+      return { output: systemdVersionText(sm.installedPackageVersion('systemd')), exitCode: 0 };
 
     case 'get-default':
       return { output: sm.defaultTarget(), exitCode: 0 };

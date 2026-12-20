@@ -123,23 +123,29 @@ class SocketConnection implements StreamConnection {
   private close_: (() => void) | null = null;
   private readonly buffered: Uint8Array[] = [];
   private finished = false;
-  closedByPeer = false;
+  private endRead = false;
 
-  constructor(private readonly socket: TcpSocket, private readonly woken: () => void) {
-    socket.onData((chunk) => {
-      this.woken();
-      const bytes = bytesOfLatin1(String(chunk));
-      if (this.data === null) this.buffered.push(bytes);
-      else this.data(bytes);
-    });
-    socket.onEnd(() => {
-      this.closedByPeer = true;
-      this.notifyClose();
-    });
+  constructor(private readonly socket: TcpSocket, private readonly woken: () => void, readsStream: boolean) {
+    if (readsStream) {
+      socket.onData((chunk) => {
+        this.woken();
+        const bytes = bytesOfLatin1(String(chunk));
+        if (this.data === null) this.buffered.push(bytes);
+        else this.data(bytes);
+      });
+      socket.onEnd(() => {
+        this.endRead = true;
+        this.notifyClose();
+      });
+    }
     socket.onClose(() => {
       this.finished = true;
       this.notifyClose();
     });
+  }
+
+  get closedByPeer(): boolean {
+    return this.endRead || this.socket.peerFinished;
   }
 
   get remoteIp(): string {
@@ -631,17 +637,18 @@ export class LinuxRsyslogHost implements RsyslogHost {
       if (bound === undefined) return { errno: 'ENODEV' };
       localIp = bound;
     }
-    const socket = stack.connect(destination.toString(), port, localIp === undefined ? {} : { localIp });
+    const socket = stack.connect(destination.toString(), port, { allowHalfOpen: true, ...(localIp === undefined ? {} : { localIp }) });
     if (socket === null) return { errno: stack.hasEgressTo(destination.toString()) ? 'ETIMEDOUT' : 'ENETUNREACH' };
     if (socket.state !== 'established') {
       const refused = socket.connectRefused === true;
       if (!socket.closed) socket.close();
       return { errno: refused ? 'ECONNREFUSED' : 'ETIMEDOUT' };
     }
+    stack.setSocketOwner(socket, this.platform.daemonPid(), 'rsyslogd');
     if (options?.userTimeoutMs !== undefined && options.userTimeoutMs > 0) socket.setUserTimeout(options.userTimeoutMs);
     if (options?.keepAlive !== undefined) enableKeepAlive(socket, options.keepAlive);
     if (options?.tls !== undefined) return openTlsClient(socket, options.tls, this.platform.vfsReader, { nowMs: () => this.clock.wallMs() });
-    return new SocketConnection(socket, () => this.platform.usage.wake());
+    return new SocketConnection(socket, () => this.platform.usage.wake(), false);
   }
 
   private familiesFor(address: string | null, options: ListenOptions): ('IPv4' | 'IPv6')[] {
@@ -729,7 +736,7 @@ export class LinuxRsyslogHost implements RsyslogHost {
           onAccept: (socket) => {
             if (options.keepAlive !== undefined) enableKeepAlive(socket, options.keepAlive);
             this.platform.usage.wake();
-            if (options.tls === undefined) onAccept(new SocketConnection(socket, () => this.platform.usage.wake()));
+            if (options.tls === undefined) onAccept(new SocketConnection(socket, () => this.platform.usage.wake(), true));
             else acceptTlsServer(socket, options.tls, this.platform.vfsReader, { nowMs: () => this.clock.wallMs() }, onAccept);
           },
         }, bindAddress);
