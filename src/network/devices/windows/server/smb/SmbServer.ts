@@ -14,6 +14,7 @@ import type { SmbShareTable } from './SmbShareTable';
 import type { SmbSessionTable } from './SmbSessionTable';
 import type { SharePermission, SmbListEntry, SmbShare } from './SmbTypes';
 import { SMB_STATUS_MESSAGE, type SmbStatus } from './SmbStatus';
+import type { WindowsLogonFailureCause } from '../../events';
 import { shareTarget } from './SmbSharePath';
 import type { SmbServerConfiguration } from '../../SmbServerConfiguration';
 import { highestCommonProtocol, offeredProtocolsOf, supportsEncryption, SMB2_AND_LATER, type SmbProtocol } from './SmbDialect';
@@ -89,6 +90,12 @@ function stripLocalQualifier(raw: string, hostname: string): string {
   const prefix = raw.slice(0, backslash);
   return prefix.toLowerCase() === hostname.toLowerCase() ? raw.slice(backslash + 1) : raw;
 }
+
+const SESSION_SETUP_REFUSAL: Partial<Record<WindowsLogonFailureCause, SmbStatus>> = {
+  'logon-type': 'STATUS_LOGON_TYPE_NOT_GRANTED',
+  locked: 'STATUS_ACCOUNT_LOCKED_OUT',
+  disabled: 'STATUS_ACCOUNT_DISABLED',
+};
 
 export class SmbServerHandler {
   constructor(private readonly ctx: SmbServerContext) {}
@@ -220,18 +227,14 @@ export class SmbServerHandler {
             domain = this.ctx.domainAuth?.(rawUsername, password) ?? null;
             if (domain?.ok) { authedUser = domain.sam; authedGroups = domain.groups; }
           }
-          if (authedUser) this.ctx.userMgr.recordNetworkLogon(authedUser, true, { ...details, validatedElsewhere: authedGroups !== null && domain?.authoritative !== true });
-          else {
+          if (!authedUser) {
             const cause = localFailure === 'logon-type' ? 'logon-type'
               : account === undefined ? (domain?.cause ?? 'unknown-user') : !account.enabled ? 'disabled' : lockedOut ? 'locked' : 'bad-password';
             this.ctx.userMgr.recordNetworkLogon(username, false, details, cause);
-          }
-          if (!authedUser && localFailure === 'logon-type') { refuse('STATUS_LOGON_TYPE_NOT_GRANTED'); return; }
-          if (!authedUser) {
-            const locked = lockedOut || domain?.cause === 'locked';
-            reply({ ok: false, status: locked ? 'STATUS_ACCOUNT_LOCKED_OUT' : 'STATUS_LOGON_FAILURE', message: locked ? 'The referenced account is currently locked out and may not be logged on to.' : 'The user name or password is incorrect.' });
+            refuse(SESSION_SETUP_REFUSAL[cause] ?? 'STATUS_LOGON_FAILURE');
             return;
           }
+          this.ctx.userMgr.recordNetworkLogon(authedUser, true, { ...details, validatedElsewhere: authedGroups !== null && domain?.authoritative !== true });
           user = authedUser;
           domainGroups = authedGroups;
           sessionEncrypted = supportsEncryption(dialect) && (setting('EncryptData', false) || parsed.encrypt === true);

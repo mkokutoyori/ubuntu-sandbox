@@ -88,9 +88,11 @@ const ERR_CONNECTION_REFUSED = { error: systemError(1225), code: 1225 };
 const ERR_BAD_CREDENTIALS = { error: systemError(1326), code: 1326 };
 const ERR_ACCOUNT_LOCKED_OUT = { error: systemError(1909), code: 1909 };
 const ERR_LOGON_TYPE_NOT_GRANTED = { error: systemError(1385), code: 1385 };
+const ERR_ACCOUNT_DISABLED = { error: systemError(1331), code: 1331 };
 
 const SESSION_SETUP_FAILURES: Readonly<Record<string, { error: string; code: number }>> = {
   STATUS_ACCOUNT_LOCKED_OUT: ERR_ACCOUNT_LOCKED_OUT,
+  STATUS_ACCOUNT_DISABLED: ERR_ACCOUNT_DISABLED,
   STATUS_LOGON_TYPE_NOT_GRANTED: ERR_LOGON_TYPE_NOT_GRANTED,
 };
 

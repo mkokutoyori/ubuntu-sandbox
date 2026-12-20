@@ -14,6 +14,7 @@ function smbclientHost(ctx: LinuxCommandContext): SmbclientHost {
     refused: code === 1225,
     logonFailed: code === 1326,
     lockedOut: code === 1909,
+    accountDisabled: code === 1331,
     logonTypeNotGranted: code === 1385,
     badShare: code === 67,
     denied: code === 5,
