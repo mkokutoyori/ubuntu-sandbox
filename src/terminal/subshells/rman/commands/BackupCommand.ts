@@ -102,7 +102,7 @@ export class BackupCommand implements IRmanCommand<void> {
     if (opts.maxPieceSize === undefined) opts.maxPieceSize = maxPieceSizeBytes(channel.options);
     const channelFormat = channel.format;
     const rate = channelRateBytes(channel.options);
-    if (opts.format === undefined && channelFormat !== undefined && this.mode !== 'controlfile' && this.mode !== 'spfile') opts.format = channelFormat;
+    if (opts.format === undefined && channelFormat !== undefined) opts.format = channelFormat;
 
     // Tablespaces exclus via CONFIGURE EXCLUDE FOR TABLESPACE — appliqués
     // automatiquement à BACKUP DATABASE / INCREMENTAL DATABASE.
