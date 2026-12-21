@@ -380,18 +380,23 @@ export class RmanJobEngine implements IRmanJobEngine {
         : isArchivelog
           ? Math.max(1, this._bytesOf(this._logsOfBackup(params).map(log => log.path)))
           : (this._backupSetBytesOf(datafiles, freeBytes) || 1_000_000);
-    const isIncrementalLevel1 = incLevel === 1 && !isControlfile && !isSpfile && !isArchivelog;
+    const isDatafileBackup = !isControlfile && !isSpfile && !isArchivelog;
+    if (isDatafileBackup) this._ctx.switchChangeTrackingBitmap?.();
+    const isIncrementalLevel1 = incLevel === 1 && isDatafileBackup;
     const incrementalStartScns = isIncrementalLevel1 ? this._incrementalStartScns(datafiles, cumulative) : undefined;
     const changedBytes = incrementalStartScns === undefined ? undefined : this._ctx.getDatafileChangedBytes?.(incrementalStartScns);
     const writtenBytesOf = (df: DatafileInfo): number => changedBytes?.get(df.fileNo) ?? occupiedBytesOf(df);
+    const readsOnlyChangedBlocks = (df: DatafileInfo): boolean => changedBytes !== undefined && (this._ctx.changeTrackingCovers?.(incrementalStartScns?.get(df.fileNo) ?? 0) ?? false);
+    const readBytesOf = (df: DatafileInfo): number => readsOnlyChangedBlocks(df) ? writtenBytesOf(df) : occupiedBytesOf(df);
     const totalSize = changedBytes === undefined ? rawSize : Math.max(1, datafiles.reduce((total, df) => total + writtenBytesOf(df), 0));
-    const scannedBytes = isIncrementalLevel1 ? rawSize : 0;
+    const scannedBytes = isIncrementalLevel1 ? datafiles.reduce((total, df) => total + readBytesOf(df), 0) : 0;
     const blockSize = Number(this._ctx.getSpfileParam('db_block_size') ?? 8192) || 8192;
     const blocksOf = (bytes: number): number => Math.max(1, Math.ceil(bytes / blockSize));
-    const datafileRecords = (isControlfile || isSpfile || isArchivelog) ? [] : datafiles.map(df => ({
+    const datafileRecords = isDatafileBackup ? datafiles.map(df => ({
       fileNo: df.fileNo, checkpointScn: 0, incrementalChangeScn: incrementalStartScns?.get(df.fileNo) ?? 0,
-      datafileBlocks: blocksOf(df.sizeBytes), blocks: blocksOf(writtenBytesOf(df)), blocksRead: blocksOf(occupiedBytesOf(df)),
-    }));
+      datafileBlocks: blocksOf(df.sizeBytes), blocks: blocksOf(writtenBytesOf(df)), blocksRead: blocksOf(readBytesOf(df)),
+      usedChangeTracking: readsOnlyChangedBlocks(df),
+    })) : [];
 
     if (!isControlfile && !isSpfile && !isArchivelog && params.asCopy !== 'true') {
       for (const df of datafiles) {
@@ -724,6 +729,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const wholeDatabase = bySection && params.fileNo === undefined && params.tablespace === undefined;
     const files = [...this._selectedDatafiles(params)].sort((a, b) => b.sizeBytes - a.sizeBytes || a.fileNo - b.fileNo);
     const tag = params.tag ? RmanTag.of(params.tag) : RmanTag.generate(rmanWall(this._ctx));
+    this._ctx.switchChangeTrackingBitmap?.();
     const jobScn = rmanCurrentScn(this._ctx);
     const scnResult = Scn.of(jobScn);
     const checkpoint = scnResult.ok ? scnResult.value : Scn.ZERO;
@@ -1579,6 +1585,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       });
     }
     this._pendingRecoveryGap = true;
+    this._ctx.restartChangeTracking?.();
     return ok(undefined);
   }
 

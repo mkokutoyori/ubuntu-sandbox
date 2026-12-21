@@ -145,6 +145,7 @@ import './v_recovery_file_dest';
 import './v_recovery_area_usage';
 import './v_flash_recovery_area_usage';
 import './v_flashback_database_log';
+import './v_block_change_tracking';
 import './v_flashback_database_logfile';
 import './v_flashback_database_stat';
 import './v_flashback_txn_mods';

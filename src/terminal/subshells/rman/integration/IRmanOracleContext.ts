@@ -140,6 +140,9 @@ export interface IRmanOracleContext {
   getNormalCloseCheckpointScn?(): number | undefined;
   getDatafileFreeBytes?(): ReadonlyMap<number, number> | undefined;
   getDatafileChangedBytes?(incrementalStartScns: ReadonlyMap<number, number>): ReadonlyMap<number, number> | undefined;
+  switchChangeTrackingBitmap?(): void;
+  changeTrackingCovers?(parentCheckpointScn: number): boolean;
+  restartChangeTracking?(): void;
   getCheckpointTime?(): Date;
   markIncompleteRecovery?(): void;
   readSpfile?(): string | null;

@@ -289,6 +289,18 @@ export class LinuxRmanContext implements IRmanOracleContext {
     return datafileChangedBytes(this._oracle.storage, incrementalStartScns);
   }
 
+  switchChangeTrackingBitmap(): void {
+    if (!this._netSession) this._oracle?.instance.switchChangeTrackingBitmap();
+  }
+
+  changeTrackingCovers(parentCheckpointScn: number): boolean {
+    return !this._netSession && (this._oracle?.instance.changeTrackingCovers(parentCheckpointScn) ?? false);
+  }
+
+  restartChangeTracking(): void {
+    if (!this._netSession) this._oracle?.instance.restartChangeTracking();
+  }
+
   getCheckpointTime(): Date | undefined {
     return this._oracle?.instance.getCheckpointTime();
   }
