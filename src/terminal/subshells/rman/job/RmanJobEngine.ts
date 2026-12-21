@@ -310,15 +310,19 @@ export class RmanJobEngine implements IRmanJobEngine {
       };
       const recent = datafiles.filter(df => !readOnly.includes(df)).map(df => ({ df, at: recentBackup(df.fileNo) })).filter((entry): entry is { df: DatafileInfo; at: number } => entry.at !== undefined && entry.at >= 0);
       const wantedCopies = params.notBackedUpNTimes === undefined ? null : Number(params.notBackedUpNTimes);
-      const unchangedCheckpoint = this._ctx.getInstanceState?.() !== 'OPEN';
-      const backupsOf = (fileNo: number): number => {
+      const closedCheckpoint = this._ctx.getInstanceState?.() === 'OPEN' ? undefined : this._ctx.getNormalCloseCheckpointScn?.();
+      const identicalBackupsOf = (fileNo: number, unchangedSince: number): number => {
         const catalogued = this._catalog.listAll();
         if (catalogued.ok === false) return 0;
-        return catalogued.value.sets.filter(set => (set.type === 'FULL' || set.type === 'INCREMENTAL_0' || set.type === 'INCREMENTAL_1') && set.datafiles.some(entry => entry.fileNo === fileNo)).length;
+        return catalogued.value.sets.filter(set => (set.type === 'FULL' || set.type === 'INCREMENTAL_0' || set.type === 'INCREMENTAL_1')
+          && set.datafiles.some(entry => entry.fileNo === fileNo && entry.ckpScn.value >= unchangedSince)).length;
       };
-      const covered = wantedCopies === null || !unchangedCheckpoint ? [] : datafiles
+      const covered = wantedCopies === null ? [] : datafiles
         .filter(df => !readOnly.includes(df) && !recent.some(entry => entry.df === df))
-        .map(df => ({ df, count: backupsOf(df.fileNo) }))
+        .flatMap(df => {
+          const unchangedSince = df.frozenCheckpointScn ?? closedCheckpoint;
+          return unchangedSince === undefined ? [] : [{ df, count: identicalBackupsOf(df.fileNo, unchangedSince) }];
+        })
         .filter(entry => entry.count >= wantedCopies);
       const lines = [
         ...offline.map(df => `skipping offline file ${df.fileNo}`),

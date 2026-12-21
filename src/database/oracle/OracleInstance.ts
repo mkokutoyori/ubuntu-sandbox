@@ -64,7 +64,7 @@ import { ResultCacheManager } from './resultcache/ResultCache';
 import { InMemoryManager } from './resultcache/InMemoryManager';
 import { LockManager } from './lock/LockManager';
 import { LockActor } from './lock/LockActor';
-import type { OracleStorage } from './OracleStorage';
+import type { FrozenCheckpoint, OracleStorage } from './OracleStorage';
 import { BufferCache } from './storage/BufferCache';
 import { EMPTY_RMAN_CONFIGURATION, type RmanConfigurationSection } from './storage/RmanConfigurationSection';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
@@ -193,6 +193,7 @@ export class OracleInstance {
   private _resetlogsRequired = false;
   private _incarnations: DatabaseIncarnation[] = [{ key: 1, resetScn: 1, resetTime: hostNowDate(), status: 'CURRENT' }];
   private _checkpointScn = 1_000_000;
+  private _normalCloseCheckpointScn: number | undefined;
   private _checkpointTime = hostNowDate();
 
   // ── Reactive (Phase 7) ───────────────────────────────────────────
@@ -909,6 +910,14 @@ export class OracleInstance {
   }
   getCheckpointTime(): Date { return this._checkpointTime; }
 
+  normalCloseCheckpointScn(): number | undefined {
+    return this._state === 'OPEN' ? undefined : this._normalCloseCheckpointScn;
+  }
+
+  checkpointToFreeze(): FrozenCheckpoint {
+    return this.atHostTime(() => ({ scn: this.advanceScn(), timeMs: hostNowDate().getTime() }));
+  }
+
   /**
    * Complete a checkpoint: advance the SCN and stamp it (with the wall
    * clock) into the shared header state every datafile view reads.
@@ -1128,6 +1137,7 @@ export class OracleInstance {
   /** Shared OPEN transition: redo state, alert log, service events. */
   private markOpen(readOnly = false): void {
     this._openReadOnly = readOnly;
+    this._normalCloseCheckpointScn = undefined;
     this.transitionTo('OPEN');
     if (!this._redoLogGroups.some(g => g.status === 'CURRENT')) {
       const current = this._redoLogGroups.find(g => g.group === this._currentRedoGroup) ?? this._redoLogGroups[0];
@@ -1373,9 +1383,11 @@ export class OracleInstance {
       const effectiveMode = mode ?? 'NORMAL';
       this.logAlert(`Shutting down instance (${effectiveMode.toLowerCase()})`);
 
+      if (effectiveMode === 'ABORT' && this._state === 'OPEN') this._normalCloseCheckpointScn = undefined;
       if (effectiveMode !== 'ABORT') {
         if (this._state === 'OPEN') {
           this.performCheckpoint();
+          this._normalCloseCheckpointScn = this._checkpointScn;
           output.push('Database closed.');
           this.logAlert('Database closed');
         } else {

@@ -24,6 +24,7 @@ function makeCtx(state: 'OPEN' | 'MOUNT' = 'OPEN'): IRmanOracleContext {
     ],
     getSpfileParam: () => undefined,
     getInstanceState: () => state,
+    getNormalCloseCheckpointScn: () => (state === 'OPEN' ? undefined : 0),
   } as unknown as IRmanOracleContext;
 }
 

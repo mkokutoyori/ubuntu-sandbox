@@ -15,6 +15,7 @@ export interface DatafileInfo {
   readonly tablespace: string;
   readonly readOnly?:  boolean;
   readonly offline?:   boolean;
+  readonly frozenCheckpointScn?: number;
 }
 
 export interface TempfileInfo {
@@ -135,6 +136,7 @@ export interface IRmanOracleContext {
   checkpointDatafiles?(): void;
   getCurrentScn?(): number;
   getCheckpointScn?(): number;
+  getNormalCloseCheckpointScn?(): number | undefined;
   getCheckpointTime?(): Date;
   markIncompleteRecovery?(): void;
   readSpfile?(): string | null;

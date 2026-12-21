@@ -9,6 +9,7 @@ import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber, oracleDate } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
 import { parseSize } from './_fileSize';
+import { datafileCheckpoint } from './_datafileCheckpoint';
 
 /** Stable, deterministic creation timestamp for the seeded datafiles. */
 const DEFAULT_CREATION_TIME = new Date('2026-01-01T00:00:00Z');
@@ -37,10 +38,8 @@ registerView({
           df.needsRecovery === true ? 'RECOVER' : ts.name === 'SYSTEM' ? 'SYSTEM' : ts.status === 'OFFLINE' || df.offline === true ? 'OFFLINE' : 'ONLINE',
           ts.status === 'READ ONLY' ? 'READ ONLY' : (ts.status === 'OFFLINE' || df.offline === true ? 'DISABLED' : 'READ WRITE'),
           DEFAULT_CREATION_TIME,
-          // One consistent checkpoint SCN across all headers — agrees
-          // with V$DATAFILE_HEADER and V$DATABASE.CHECKPOINT_CHANGE#.
-          instance.getCheckpointScn(),
-          instance.getCheckpointTime(),
+          datafileCheckpoint(df, instance).scn,
+          datafileCheckpoint(df, instance).time,
           df.autoextend ? 'YES' : 'NO',
         ]);
         fileNum++;

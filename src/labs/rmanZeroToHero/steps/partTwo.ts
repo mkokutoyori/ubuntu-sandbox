@@ -6,7 +6,8 @@ import { BACKUP_EXPORT, BACKUP_MOUNT, HOSTS } from '../plan';
 const ORA = HOSTS.oracle.device;
 const SAUV = HOSTS.backup.device;
 const ARCHIVE_DIR = ORACLE_CONFIG.ARCHIVELOG_DIR;
-const { root, oracle, rman } = oracleStepBuilders(ORA);
+const ORADATA = ORACLE_CONFIG.ORADATA;
+const { root, oracle, sql, rman } = oracleStepBuilders(ORA);
 
 const NO_RMAN_ERROR = { forbids: [/RMAN-\d{5}/] };
 
@@ -56,4 +57,22 @@ export const PART_TWO_STEPS: readonly TutorialStep[] = [
   rman('ch8-tp-sauvegarde', 'BACKUP ARCHIVELOG ALL DELETE INPUT;', [/^current log archived$/m, /^channel ORA_DISK_1: deleting archived log\(s\)$/m, /piece handle=\/sauvegardes\/ORCL_\d{8}_\w{8}_1_1\.bkp tag=TAG/], NO_RMAN_ERROR),
   oracle('ch8-tp-vide', ORA, `ls -l ${ARCHIVE_DIR}`, [/^total 0$/m]),
   root('ch8-tp-verif', SAUV, `ls -lt ${BACKUP_EXPORT} | head -3`, [/ ORCL_\d{8}_\w{8}_1_1\.bkp$/m]),
+  rman('ch9-schema', 'REPORT SCHEMA;', [/^5\s+50\s+REFUGE_DATA\s+NO\s+\S+refuge01\.dbf$/m], NO_RMAN_ERROR),
+  rman('ch9-datafile', 'BACKUP DATAFILE 5;', [/^input datafile file number=00005 name=\S+refuge01\.dbf$/m, /piece handle=\/sauvegardes\/ORCL_\d{8}_\w{8}_1_1\.bkp tag=TAG/], { forbids: [/RMAN-\d{5}/, /file number=0000[1-4]/] }),
+  rman('ch9-tablespaces', 'BACKUP TABLESPACE users, refuge_data;', [/^input datafile file number=00004 /m, /^input datafile file number=00005 /m], NO_RMAN_ERROR),
+  rman('ch9-list', 'LIST BACKUP OF TABLESPACE refuge_data SUMMARY;', [/^List of Backups$/m], NO_RMAN_ERROR),
+  rman('ch9-controlfile', 'BACKUP CURRENT CONTROLFILE;', [/including current control file in backup set/, /piece handle=\/sauvegardes\/ORCL_\d{8}_\w{8}_1_1\.bkp tag=TAG/], NO_RMAN_ERROR),
+  rman('ch9-spfile', 'BACKUP SPFILE;', [/including current SPFILE in backup set/, /piece handle=\/sauvegardes\/ORCL_\d{8}_\w{8}_1_1\.bkp tag=TAG/], NO_RMAN_ERROR),
+  sql('ch9-creer-archives', `CREATE TABLESPACE refuge_archives DATAFILE '${ORADATA}/archives01.dbf' SIZE 20M;\nALTER USER refuge QUOTA UNLIMITED ON refuge_archives;\nCREATE TABLE refuge.dons_2025 (don_id NUMBER PRIMARY KEY, donateur VARCHAR2(25) NOT NULL, montant NUMBER(8,2) NOT NULL, jour DATE NOT NULL) TABLESPACE refuge_archives;\nINSERT INTO refuge.dons_2025 VALUES (1, 'Boulangerie Le Fournil', 180, DATE '2025-03-14');\nINSERT INTO refuge.dons_2025 VALUES (2, 'Mairie de Rennes', 1200, DATE '2025-06-02');\nINSERT INTO refuge.dons_2025 VALUES (3, 'Claire Fontaine', 45, DATE '2025-11-23');\nCOMMIT;`, [/^Tablespace created\.$/m, /^Table created\.$/m, /^Commit complete\.$/m]),
+  sql('ch9-lecture-seule', 'ALTER TABLESPACE refuge_archives READ ONLY;\nSELECT tablespace_name, status FROM dba_tablespaces;', [/^Tablespace altered\.$/m, /^REFUGE_ARCHIVES\s+READ ONLY$/m]),
+  sql('ch9-refus', "INSERT INTO refuge.dons_2025 VALUES (4, 'Anonyme', 20, DATE '2025-12-31');", [/^ORA-00372: file 6 cannot be modified at this time$/m, /^ORA-01110: data file 6: '\S+archives01\.dbf'$/m]),
+  rman('ch9-base-1', 'BACKUP DATABASE;', [/^input datafile file number=00006 name=\S+archives01\.dbf$/m], NO_RMAN_ERROR),
+  rman('ch9-optimisation', 'CONFIGURE BACKUP OPTIMIZATION ON;', [/^CONFIGURE BACKUP OPTIMIZATION ON;$/m], NO_RMAN_ERROR),
+  rman('ch9-base-2', 'BACKUP DATABASE;', [/^input datafile file number=00006 /m], { forbids: [/RMAN-\d{5}/, /^skipping/m] }),
+  rman('ch9-retention', 'SHOW RETENTION POLICY;', [/^CONFIGURE RETENTION POLICY TO REDUNDANCY 1; # default$/m], NO_RMAN_ERROR),
+  rman('ch9-base-3', 'BACKUP DATABASE;', [/^skipping datafile 6; already backed up 2 time\(s\)$/m, /^input datafile file number=00005 /m], { forbids: [/RMAN-\d{5}/, /file number=00006/] }),
+  rman('ch9-force', 'BACKUP TABLESPACE refuge_archives;', [/^input datafile file number=00006 /m], NO_RMAN_ERROR),
+  sql('ch9-tp-creer', `CREATE TABLESPACE refuge_photos DATAFILE '${ORADATA}/photos01.dbf' SIZE 30M;`, [/^Tablespace created\.$/m]),
+  rman('ch9-tp-sauvegarde', 'BACKUP TABLESPACE refuge_photos;', [/^input datafile file number=00007 name=\S+photos01\.dbf$/m], NO_RMAN_ERROR),
+  rman('ch9-tp-liste', 'LIST BACKUP OF TABLESPACE refuge_photos SUMMARY;', [/^List of Backups$/m], NO_RMAN_ERROR),
 ];
