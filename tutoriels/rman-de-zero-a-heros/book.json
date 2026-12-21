@@ -13,6 +13,7 @@
     "rendu/03-oracle-sous-le-capot.md",
     "rendu/04-le-journal-et-les-archives.md",
     "rendu/05-premier-contact-avec-rman.md",
-    "rendu/06-ranger-les-sauvegardes-ailleurs.md"
+    "rendu/06-ranger-les-sauvegardes-ailleurs.md",
+    "rendu/07-regler-rman-une-fois-pour-toutes.md"
   ]
 }
