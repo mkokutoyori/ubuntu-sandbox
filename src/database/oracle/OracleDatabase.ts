@@ -255,6 +255,7 @@ export class OracleDatabase implements SqlCommandHost {
     session.timeZone = hostOffsetSpec(this.instance.hostClock());
     session.setEnabledRoles(this.resolveDefaultRoles(args.username.toUpperCase()));
     this.sessions.set(args.sid, session);
+    session.onApplicationIdentityChange(() => this.consumerGroupSwitcher.remap(args.sid));
     if (args.type !== 'BACKGROUND') {
       this.instance.spawnServerProcess({
         sessionSid: args.sid, serial: args.serial, username: args.username,
@@ -628,9 +629,10 @@ export class OracleDatabase implements SqlCommandHost {
     // Resource Manager — active consumer-group switcher reacting to
     // session connect + SQL execution events.
     this.consumerGroupSwitcher = new ConsumerGroupSwitcher(
-      this.instance.getBus(), this.instance.getDeviceId(),
-      this.securityEngine, this.instance.resourceManager);
-    this.consumerGroupSwitcher.start();
+      () => this.instance.getDeviceId(),
+      this.securityEngine, this.instance.resourceManager,
+      (sid) => this.sessions.get(sid));
+    this.instance.onBusChanged((bus) => this.consumerGroupSwitcher.attach(bus));
     // Statistics + plan generator — both need storage.
     this.instance.attachStatistics(this.storage);
     this.planGenerator = new PlanGenerator(this.storage, this.instance);
@@ -831,16 +833,15 @@ export class OracleDatabase implements SqlCommandHost {
         user?.authenticationType === 'EXTERNAL' ? 'EXTERNAL'
         : user?.authenticationType === 'GLOBAL' ? 'GLOBAL'
         : 'PASSWORD';
-      this.publishConnectionTrace({
-        username: upperUser, sessionId: sid, serial, osCtx, transport,
-        authMethod, role: 'NORMAL', outcome: 'SUCCESS', returncode: 0,
-      });
-
       connInfo.authMethod = authMethod;
       connInfo.transport = transport;
       const session = this.openSession({
         sid, serial, username: upperUser, osCtx, authenticationMethod: authMethod,
         transport, proxyUser: upperProxy, auditSessionId,
+      });
+      this.publishConnectionTrace({
+        username: upperUser, sessionId: sid, serial, osCtx, transport,
+        authMethod, role: 'NORMAL', outcome: 'SUCCESS', returncode: 0,
       });
       // `WITH ROLE r` narrows the proxy session to that role alone; without
       // the clause the client keeps the roles its account would enable.
@@ -955,14 +956,13 @@ export class OracleDatabase implements SqlCommandHost {
       // Record audit + alert log — SYSDBA logons are first-class events.
       this.logon('SYS', ADMINISTRATIVE_AUDIT_SESSION_ID, 0, osCtx, 'SYSDBA', true);
       this.instance.logAlertEvent(`Logon: user=SYS sid=${sid} as SYSDBA`);
-      this.publishConnectionTrace({
-        username: 'SYS', sessionId: sid, serial, osCtx, transport: connInfo.transport,
-        authMethod: 'SYSDBA', role: 'SYSDBA', outcome: 'SUCCESS', returncode: 0,
-      });
-
       const sysSession = this.openSession({
         sid, serial, username: 'SYS', osCtx: { ...osCtx, program: osCtx.program ?? 'sqlplus@localhost' },
         authenticationMethod: 'SYSDBA', transport: connInfo.transport, auditSessionId: ADMINISTRATIVE_AUDIT_SESSION_ID,
+      });
+      this.publishConnectionTrace({
+        username: 'SYS', sessionId: sid, serial, osCtx, transport: connInfo.transport,
+        authMethod: 'SYSDBA', role: 'SYSDBA', outcome: 'SUCCESS', returncode: 0,
       });
 
       const context: ExecutionContext = {

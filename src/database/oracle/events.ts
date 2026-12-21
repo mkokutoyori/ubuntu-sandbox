@@ -681,7 +681,7 @@ export interface OracleConsumerGroupSwitchedPayload extends OracleDeviceRef {
   username: string;
   oldGroup: string;
   newGroup: string;
-  reason: 'INITIAL' | 'TIME_QUANTUM' | 'MANUAL';
+  reason: 'INITIAL' | 'MAPPING' | 'TIME_QUANTUM' | 'MANUAL';
   timestamp: Date;
 }
 
