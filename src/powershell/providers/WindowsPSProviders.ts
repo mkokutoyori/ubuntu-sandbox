@@ -109,7 +109,7 @@ import type {
   ScheduledTaskInfo, DiskInfo, VolumeInfo, PartitionInfo, IWmiProvider,
   NeighborInfo,
 } from '@/powershell/providers/PSProviders';
-import type { PSValue } from '@/powershell/runtime/PSEnvironment';
+import { POWERSHELL_HOME, POWERSHELL_HOST_APPLICATION, type PSValue } from '@/powershell/runtime/PSEnvironment';
 import type { AddsForestOptions } from '@/network/devices/windows/server/ad/adFunctionalLevels';
 import type { GroupWriteOptions, OrgUnitWriteOptions, UserWriteOptions } from '@/network/devices/windows/server/ad/DirectoryStore';
 import type { AdGroup, AdUser } from '@/network/devices/windows/server/ad/AdTypes';
@@ -137,6 +137,7 @@ import { probeTlsPeer } from '@/network/tls/tlsPeerProbe';
 import { WINRM_HTTPS_PORT } from '@/network/devices/windows/WindowsWinRmConfig';
 import { WIN32_MESSAGES } from '@/network/devices/windows/Win32Messages';
 import { directoryNotFoundMessage, fileNotFoundMessage, UnauthorizedAccessError } from '@/powershell/runtime/semantics/DotNetIoMessages';
+import { powerShellModulePath } from '@/powershell/runtime/ModulePath';
 
 function defaultNamingContextOf(client: LdapClient): string | null {
   const dse = client.search('', 'base', { kind: 'present', attr: 'objectClass' }, ['defaultNamingContext']);
@@ -1752,7 +1753,7 @@ class WindowsUserAdapter implements IUserProvider {
   getGroupMembers(group: string): UserInfo[] {
     const g = this.mgr().getGroup(group);
     if (!g) return [];
-    this.pc.announceGroupEnumeration('group-members', g.name, 'C:\\Program Files\\PowerShell\\7\\pwsh.exe');
+    this.pc.announceGroupEnumeration('group-members', g.name, POWERSHELL_HOST_APPLICATION);
     const out: UserInfo[] = [];
     for (const memberName of g.members) {
       const u = this.mgr().getUser(memberName);
@@ -2519,7 +2520,8 @@ class WindowsNetworkAdapter implements INetworkProvider {
   clearDnsClientCache(): void { this.pc.dnsCache.flush(); }
   invokeWebRequest(url: string, options?: import('@/network/devices/windows/webRequest').WebRequestOptions) { return this.pc.invokeWebRequest(url, options); }
   sendMailMessage(opts: Parameters<WindowsPC['sendMailMessage']>[0]) { return this.pc.sendMailMessage(opts); }
-  sendSyslogMessage(opts: Parameters<WindowsPC['sendSyslogMessage']>[0]) { return this.pc.sendSyslogMessage(opts); }
+  openSyslogConnection(server: string, port: number, transport: 'udp' | 'tcp') { return this.pc.openSyslogConnection(server, port, transport); }
+  ipGlobalProperties() { return this.pc.ipGlobalProperties(); }
   testPingProbe(target: string, count = 1, options: PingProbeOptions = {}) {
     const ip = this.resolveTargetSync(target);
     if (!ip) return null;
@@ -2907,12 +2909,31 @@ class WindowsScheduledTaskAdapter implements IScheduledTaskProvider {
 
 // ── Disks / volumes (read-only seeded data) ───────────────────────────────
 
+const MODULE_PATH_VARIABLE = 'PSMODULEPATH';
+
 class WindowsEnvironmentAdapter implements IEnvironmentProvider {
+  private sessionModulePath: string | null = null;
+
   constructor(private readonly pc: WindowsPC) {}
 
-  private wellKnown(): Map<string, string> {
+  private inherited(): Map<string, string> {
     return (this.pc as unknown as { getEnvVars?: () => Map<string, string> }).getEnvVars?.()
         ?? new Map<string, string>();
+  }
+
+  private wellKnown(): Map<string, string> {
+    const variables = new Map(this.inherited());
+    variables.set(MODULE_PATH_VARIABLE, this.modulePath(variables));
+    return variables;
+  }
+
+  private modulePath(variables: Map<string, string>): string {
+    this.sessionModulePath ??= powerShellModulePath(variables.get(MODULE_PATH_VARIABLE) ?? '', {
+      documents: `${variables.get('USERPROFILE') ?? 'C:\\Users\\User'}\\Documents`,
+      programFiles: variables.get('PROGRAMFILES') ?? 'C:\\Program Files',
+      psHome: POWERSHELL_HOME,
+    });
+    return this.sessionModulePath;
   }
 
   list(): Array<{ Name: string; Value: string }> {
@@ -2924,6 +2945,10 @@ class WindowsEnvironmentAdapter implements IEnvironmentProvider {
   }
 
   set(name: string, value: string): void {
+    if (name.toUpperCase() === MODULE_PATH_VARIABLE) {
+      this.sessionModulePath = value;
+      return;
+    }
     (this.pc as unknown as { setEnvVar?: (n: string, v: string) => void }).setEnvVar?.(name, value);
   }
 

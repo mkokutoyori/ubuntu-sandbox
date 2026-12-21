@@ -72,10 +72,13 @@ export interface IRuntimeRef {
     displayName?: string;
     module?: string;
     description?: string;
+    commandType?: 'Function';
+    version?: string;
   }[];
   /** Enumerate the host's environment variables (for `Get-ChildItem Env:`). */
   listEnvVars(): Array<{ Name: string; Value: string }>;
   getFunctionSource(name: string): string | null;
+  currentScriptPath(): string | null;
   getFunctionBlock(name: string): PSValue;
   getFunctionLeadingComment(name: string): string | null;
   getFunctionSignature(name: string): FunctionSignature | null;

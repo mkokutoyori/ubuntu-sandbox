@@ -113,12 +113,12 @@ describe('Compare-Object', () => {
     ]);
   });
 
-  it('returns empty array when identical', () => {
+  it('returns $null when identical', () => {
     const r = runAndGet(
       '$r = Compare-Object -ReferenceObject 1,2,3 -DifferenceObject 1,2,3',
       'r',
-    ) as unknown[];
-    expect(r).toEqual([]);
+    );
+    expect(r).toBeNull();
   });
 
   it('-IncludeEqual reports equals as well', () => {
@@ -158,7 +158,7 @@ describe('Select-String', () => {
 
   it('-SimpleMatch treats pattern as literal', () => {
     const r = runAndGet(
-      '$r = "a.b", "ab" | Select-String -Pattern "." -SimpleMatch',
+      '$r = @("a.b", "ab" | Select-String -Pattern "." -SimpleMatch)',
       'r',
     ) as Array<{ Line: string }>;
     expect(r.map(m => m.Line)).toEqual(['a.b']);

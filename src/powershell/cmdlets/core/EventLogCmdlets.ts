@@ -54,7 +54,7 @@ function winEventObject(e: EventLogEntryInfo, logName: string, machine: string):
     RecordId: e.index,
     UserId: e.userSid === undefined ? null : { Value: e.userSid } as unknown as PSValue,
     MachineName: e.data?.MachineName ?? machine,
-    Properties: Object.values(e.data ?? {}) as PSValue,
+    Properties: Object.values(e.data ?? {}).map(value => ({ Value: value })) as unknown as PSValue,
     ToXml: () => xml,
   } as Record<string, PSValue>;
 }

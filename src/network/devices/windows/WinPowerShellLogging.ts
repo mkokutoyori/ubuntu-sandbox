@@ -17,7 +17,7 @@
  * tapé. D'où l'intérêt de le lire dans une investigation.
  */
 
-import { psVersionTable } from '@/powershell/runtime/PSEnvironment';
+import { psVersionTable, POWERSHELL_HOME } from '@/powershell/runtime/PSEnvironment';
 
 export const SCRIPT_BLOCK_LOGGING_KEY =
   'HKLM\\SOFTWARE\\Policies\\Microsoft\\PowerShellCore\\ScriptBlockLogging';
@@ -67,7 +67,7 @@ export interface PowerShellPolicySource {
   readonly userConfigPath: string;
 }
 
-export const SYSTEM_CONFIG_PATH = 'C:\\Program Files\\PowerShell\\7\\powershell.config.json';
+export const SYSTEM_CONFIG_PATH = `${POWERSHELL_HOME}\\powershell.config.json`;
 
 type PolicySection = 'ScriptBlockLogging' | 'Transcription' | 'ModuleLogging';
 

@@ -116,7 +116,7 @@ async function buildServices(pc: WindowsPC): Promise<{ execute: (l: string) => P
 function registerMonitorTask(pc: WindowsPC): Promise<string> {
   const ps = createPS(pc);
   return ps.execute(String.raw`
-$action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument '-File "C:\Scripts\leak-monitor.ps1"'
+$action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument '-ExecutionPolicy Bypass -File "C:\Scripts\leak-monitor.ps1"'
 $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Seconds 30)
 Register-ScheduledTask -TaskName "LeakMonitor" -Action $action -Trigger $trigger
 `);

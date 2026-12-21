@@ -31,6 +31,7 @@ import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
 
 const SERVER = '10.0.0.1';
 const PAST_THE_HOUR_MS = 37 * 60_000 + 12_000;
+const HOUR_MS = 3_600_000;
 
 beforeEach(() => { resetCounters(); resetDeviceCounters(); Logger.clear(); });
 
@@ -50,7 +51,7 @@ async function lab(): Promise<{ wns: WindowsServer; pc: LinuxPC }> {
   await run(wns, 'Set-DnsServerPrimaryZone -Name lab.test -DynamicUpdate NonsecureAndSecure');
   const minute = Number(await run(wns, '(Get-Date).Minute'));
   const second = Number(await run(wns, '(Get-Date).Second'));
-  wns.advanceTime(PAST_THE_HOUR_MS - (minute * 60_000 + second * 1000));
+  wns.advanceTime((PAST_THE_HOUR_MS - (minute * 60_000 + second * 1000) + HOUR_MS) % HOUR_MS);
   return { wns, pc };
 }
 

@@ -17,9 +17,11 @@
 
 import { renderTable, type TableColumn, padToWidth } from '../shells/cli/TextTable';
 import { testConnectionView } from './TestConnectionViews';
-import { registeredDisplay } from '@/powershell/runtime/PSExpansion';
+import { commandInfoView } from './CommandInfoView';
+import { psValueToString, registeredDisplay } from '@/powershell/runtime/PSExpansion';
 import { eventDefaultView } from './eventlog/EventViews';
 import { formatDouble } from '@/powershell/runtime/dotnetNumber';
+import { PSNumber } from '@/powershell/runtime/semantics/PSNumber';
 import { formatTimeSpan, isTimeSpan } from '@/powershell/runtime/dotnetTimeSpan';
 
 // ─── Core types ──────────────────────────────────────────────────
@@ -589,6 +591,7 @@ export function renderPSCellValue(value: unknown, shortDates = false): string {
   // .NET `TimeSpan.ToString()` formatting (`d.hh:mm:ss`) rather than the
   // generic `Key=Value; ...` fallback below.
   if (isTimeSpan(value)) return formatTimeSpan((value as Record<string, number>).TotalMilliseconds);
+  if (value instanceof PSNumber) return psValueToString(value as never);
   // Plain objects in a cell render as `Key=Value; ...` so users see the
   // shape rather than `[object Object]`. Real PowerShell shows the type
   // name (e.g. `MSFT_NetAdapter`); without ETS metadata we fall back to
@@ -604,6 +607,7 @@ export function renderPSCellValue(value: unknown, shortDates = false): string {
 function renderObjectShort(value: unknown): string {
   if (value === null || value === undefined) return '';
   if (Array.isArray(value)) return `{${value.map(v => renderObjectShort(v)).join(', ')}}`;
+  if (value instanceof PSNumber) return renderPSCellValue(value);
   if (isTimeSpan(value)) return formatTimeSpan((value as Record<string, number>).TotalMilliseconds);
   const registered = registeredDisplay(value);
   if (registered !== null) return registered;
@@ -670,7 +674,7 @@ export function formatTable(objects: PSObject[], args: string): string {
   const cells = objects.map(obj => columns.map(col => cellValue(obj, col)));
   const numeric = columns.map((_, index) => {
     const raws = cells.map(row => row[index].raw).filter(raw => raw !== null && raw !== undefined && raw !== '');
-    return raws.length > 0 && raws.every(raw => typeof raw === 'number' || raw instanceof Date);
+    return raws.length > 0 && raws.every(raw => typeof raw === 'number' || raw instanceof PSNumber || raw instanceof Date);
   });
   const tableColumns: Array<TableColumn<number>> = columns.map((col, index) => ({
     header: col,
@@ -749,6 +753,8 @@ export function formatDefault(objects: PSObject[]): string {
   if (partitions !== null) return partitions;
   const members = memberDefinitionView(objects);
   if (members !== null) return members;
+  const commands = commandInfoView(objects);
+  if (commands !== null) return commands;
   const keys = Object.keys(objects[0]);
   const defaultCols = pickDefaultColumns(keys);
   if (defaultCols) {
@@ -899,10 +905,6 @@ function serverManagerView(objects: PSObject[]): string | null {
     return [header, '------- -------------- ---------      --------------', ...rows].join('\n');
   }
   return null;
-}
-
-export function hasDefaultColumns(obj: PSObject): boolean {
-  return pickDefaultColumns(Object.keys(obj)) !== null;
 }
 
 function pickDefaultColumns(keys: string[]): string[] | null {

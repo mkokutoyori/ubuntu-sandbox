@@ -8,6 +8,8 @@
  *   - $env: variables are stored in a dedicated env map on the root scope.
  */
 
+import { asHashtable } from './PSHashtable';
+
 export type PSValue =
   | null
   | undefined
@@ -178,13 +180,15 @@ export class PSEnvironment {
 // ─── Built-in Variable Initialiser ───────────────────────────────────────────
 
 export const POWERSHELL_PROCESS_ID = 1234;
+export const POWERSHELL_HOME = 'C:\\Program Files\\PowerShell\\7';
+export const POWERSHELL_HOST_APPLICATION = `${POWERSHELL_HOME}\\pwsh.exe`;
 
 export function psVersionTable(): Record<string, PSValue> {
   const version = {
     Major: 7, Minor: 6, Patch: 0, PreReleaseLabel: null, BuildLabel: null,
     toString() { return '7.6.0'; },
   } as unknown as PSValue;
-  return {
+  return asHashtable({
     PSVersion: version,
     PSEdition: 'Core',
     GitCommitId: '7.6.0',
@@ -194,7 +198,7 @@ export function psVersionTable(): Record<string, PSValue> {
     WSManStackVersion: '3.0',
     Platform: 'Win32NT',
     OS: 'Microsoft Windows 10.0.19045',
-  } as Record<string, PSValue>;
+  } as Record<string, PSValue>);
 }
 
 /** Seeds the global scope with PowerShell built-in automatic variables. */
@@ -236,7 +240,7 @@ export function seedBuiltins(env: PSEnvironment): void {
 
   // Automatic path variables (generic defaults; host overrides via envVarHook)
   env.set('HOME',    'C:\\Users\\User');
-  env.set('PSHOME',  'C:\\Program Files\\PowerShell\\7');
+  env.set('PSHOME',  POWERSHELL_HOME);
   env.set('PROFILE', 'C:\\Users\\User\\Documents\\PowerShell\\Microsoft.PowerShell_profile.ps1');
 
   // Process / context automatic variables

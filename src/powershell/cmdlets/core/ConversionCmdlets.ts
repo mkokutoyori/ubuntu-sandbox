@@ -9,6 +9,7 @@ import type { ICmdlet } from '../ICmdlet';
 import type { CmdletContext } from '../CmdletContext';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
 import { psValueToString } from '@/powershell/runtime/PSExpansion';
+import { asHashtable as markHashtable } from '@/powershell/runtime/PSHashtable';
 
 function toArray(val: PSValue): PSValue[] {
   if (val === null || val === undefined) return [];
@@ -40,7 +41,7 @@ function adoptJson(value: unknown, asHashtable: boolean): PSValue {
     const converted: Record<string, PSValue> = {};
     for (const [key, item] of Object.entries(value as Record<string, unknown>)) converted[key] = adoptJson(item, asHashtable);
     if (!asHashtable) Object.defineProperty(converted, '__pscustomobject__', { value: true, enumerable: false, configurable: true });
-    return converted;
+    return asHashtable ? markHashtable(converted) : converted;
   }
   return value as PSValue;
 }

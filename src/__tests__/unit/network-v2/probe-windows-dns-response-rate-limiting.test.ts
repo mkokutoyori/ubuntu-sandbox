@@ -517,7 +517,7 @@ describe('the mode LogOnly', () => {
     await rrl(`wevtutil sl ${ANALYTICAL} /e:true`);
     await rrl('Set-DnsServerRRL -Mode LogOnly');
     await flood(clientA, WEB, 6);
-    const properties = await run(server, `(Get-WinEvent -LogName ${ANALYTICAL} -MaxEvents 1).Properties -join "|"`);
+    const properties = await run(server, `(Get-WinEvent -LogName ${ANALYTICAL} -MaxEvents 1).Properties.Value -join "|"`);
     const [interfaceIp, destination, qname, qtype, xid, rcode, port, size, packet] = properties.split('|');
     expect([interfaceIp, destination, qname, qtype, xid, rcode]).toEqual([SERVER, '10.0.1.2', 'web.corp.test.', '1', String(0x7a7a), '0']);
     expect(Number(port)).toBeGreaterThan(0);
