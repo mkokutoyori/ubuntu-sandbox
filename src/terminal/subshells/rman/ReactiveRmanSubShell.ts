@@ -584,7 +584,6 @@ export class ReactiveRmanSubShell implements ISubShell {
         break;
       case 'CROSSCHECK_DONE':
         this._push(`Crosschecked ${e.available + e.expired} objects`);
-        if (e.expired > 0) this._push(`${e.expired} piece(s) marked EXPIRED`);
         break;
       case 'JOB_COMPLETED':
         if (e.withoutBanner === true) break;

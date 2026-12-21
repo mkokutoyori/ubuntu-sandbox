@@ -17,6 +17,7 @@ export interface DatafileInfo {
   readonly readOnly?:  boolean;
   readonly offline?:   boolean;
   readonly frozenCheckpointScn?: number;
+  readonly frozenCheckpointTimeMs?: number;
 }
 
 export interface TempfileInfo {

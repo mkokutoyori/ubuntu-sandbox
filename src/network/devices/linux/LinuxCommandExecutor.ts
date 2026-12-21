@@ -509,6 +509,7 @@ const OPTIONS_GIVING_THE_PROGRAM: Readonly<Record<string, ReadonlySet<string>>> 
 
 function readsStandardInput(command: string, args: readonly string[]): boolean {
   if (ALWAYS_READ_STDIN.has(command)) return true;
+  if (command === 'dd') return !args.some(arg => arg.startsWith('if='));
   const valued = OPTIONS_TAKING_VALUE[command] ?? new Set<string>();
   const program = OPTIONS_GIVING_THE_PROGRAM[command] ?? new Set<string>();
   let operands = 0;
@@ -7302,7 +7303,7 @@ export class LinuxCommandExecutor {
       // `truncate` lives in `commands/fs/Truncate.ts` as a `LinuxCommand`;
       // this case only routes to it, so there is one implementation.
       case 'truncate': return runTruncate(this, args);
-      case 'dd': return runDd(this, args);
+      case 'dd': return runDd(this, args, stdin);
       case 'fallocate': return runFallocate(this, args);
       case 'sync': return asDispatch(runSync(c, args));
       // kill — send signal via process manager

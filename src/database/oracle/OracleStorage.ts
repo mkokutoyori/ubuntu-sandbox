@@ -37,6 +37,7 @@ export interface ListedDatafile {
   readOnly: boolean;
   offline: boolean;
   frozenCheckpointScn?: number;
+  frozenCheckpointTimeMs?: number;
 }
 
 export interface TablespaceMeta {
@@ -276,7 +277,7 @@ export class OracleStorage extends BaseStorage {
       for (const df of ts.datafiles) {
         out.push({
           fileNo: fileNo++, path: df.path, sizeBytes: parseSize(df.size), tablespace: ts.name, readOnly: ts.status === 'READ ONLY', offline: ts.status === 'OFFLINE' || df.offline === true,
-          ...(df.frozenCheckpoint === undefined ? {} : { frozenCheckpointScn: df.frozenCheckpoint.scn }),
+          ...(df.frozenCheckpoint === undefined ? {} : { frozenCheckpointScn: df.frozenCheckpoint.scn, frozenCheckpointTimeMs: df.frozenCheckpoint.timeMs }),
         });
       }
     }

@@ -44,6 +44,7 @@ import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, osAdditionalInformation } fr
 import { NO_ARCHIVED_LOG, NO_BACKUP, NO_BACKUP_SET, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY } from '../core/datafileCopyListing';
 import { datafileSetOpening, groupDatafilesPerSet } from '../core/datafileSetGrouping';
 import { availableCopiesOf, pieceNumberOf, pieceReadLines, readableCopyOf } from '../core/backupSetCopies';
+import { newestSupplierOf, restoreSuppliers } from '../core/restoreSuppliers';
 import { snapshotControlfilePath } from '../core/snapshotControlfile';
 import { nextAutobackupSequence, resolveFormatSpec, type ImageCopyKind } from '../core/formatSpec';
 import { renderBackupPieceImage, parseBackupPieceImage } from '../core/BackupPieceImage';
@@ -233,6 +234,13 @@ export class RmanJobEngine implements IRmanJobEngine {
       case 'DELETE_OBSOLETE':    return this._doDeleteObsolete(job);
       default:                   return ok(undefined);
     }
+  }
+
+  private _headerCheckpoint(df: DatafileInfo, jobScn: number): { ckpScn: Scn; ckpTime: number } {
+    const frozen = df.frozenCheckpointScn === undefined ? null : Scn.of(df.frozenCheckpointScn);
+    if (frozen !== null && frozen.ok) return { ckpScn: frozen.value, ckpTime: df.frozenCheckpointTimeMs ?? rmanNowMs(this._ctx) };
+    const current = Scn.of(jobScn);
+    return { ckpScn: current.ok ? current.value : Scn.ZERO, ckpTime: rmanNowMs(this._ctx) };
   }
 
   private _selectedDatafiles(params: Readonly<Record<string, string>>): ReadonlyArray<DatafileInfo> {
@@ -458,14 +466,9 @@ export class RmanJobEngine implements IRmanJobEngine {
     this._bus.emit({ type: 'BACKUP_PIECE_STARTED', jobId: job.id, channelId, what });
 
     const jobScn = rmanCurrentScn(this._ctx);
-    const dfEntries: DatafileEntry[] = (isControlfile || isSpfile || isArchivelog) ? [] : datafiles.map(df => {
-      const ckp = Scn.of(jobScn);
-      return Object.freeze({
-        fileNo: df.fileNo, level: incLevel ?? (0 as 0 | 1),
-        ckpScn: ckp.ok ? ckp.value : Scn.ZERO,
-        ckpTime: rmanNowMs(this._ctx), path: df.path,
-      });
-    });
+    const dfEntries: DatafileEntry[] = (isControlfile || isSpfile || isArchivelog) ? [] : datafiles.map(df => Object.freeze({
+      fileNo: df.fileNo, level: incLevel ?? (0 as 0 | 1), ...this._headerCheckpoint(df, jobScn), path: df.path,
+    }));
 
     // BACKUP ... FOR RECOVER OF COPY : le premier tour n'a aucune copie
     // a mettre a jour, donc il en POSE une (niveau 0). Les tours
@@ -546,7 +549,7 @@ export class RmanJobEngine implements IRmanJobEngine {
           sizeBytes: df.sizeBytes, tag, nowMs: rmanNowMs(this._ctx), elapsedMs,
           datafiles: [Object.freeze({
             fileNo: df.fileNo, level: 0 as 0 | 1,
-            ckpScn: ckp, ckpTime: rmanNowMs(this._ctx), path: df.path,
+            ...this._headerCheckpoint(df, ckp.value), path: df.path,
           })],
           compressed, encrypted,
         });
@@ -804,7 +807,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       const set = BackupSetFactory.createBackupSet({
         scn: jobScn, type: 'FULL', level: 0, path: held[0].path, sizeBytes: held[0].sizeBytes, tag, nowMs: rmanNowMs(this._ctx),
         elapsedMs: totalMs, extraPieces: held.slice(1),
-        datafiles: [Object.freeze({ fileNo: plan.file.fileNo, level: 0 as 0 | 1, ckpScn: checkpoint, ckpTime: rmanNowMs(this._ctx), path: plan.file.path })],
+        datafiles: [Object.freeze({ fileNo: plan.file.fileNo, level: 0 as 0 | 1, ...this._headerCheckpoint(plan.file, checkpoint.value), path: plan.file.path })],
       });
       return this._catalog.recordBackupSet(set);
     };
@@ -1388,10 +1391,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       const online = inScope[0];
       if (online !== undefined) {
         const catalogued = this._catalog.listAll();
-        const supplier = catalogued.ok
-          ? [...catalogued.value.sets].sort((x, y) => y.completionTime - x.completionTime || y.bsKey - x.bsKey)
-            .find(set => set.datafiles.some(entry => entry.fileNo === online.fileNo))
-          : undefined;
+        const supplier = catalogued.ok ? newestSupplierOf(catalogued.value.sets, online.fileNo) : undefined;
         const piece = supplier?.pieces[0];
         if (supplier !== undefined && piece !== undefined) {
           this._bus.emit({
@@ -1453,10 +1453,12 @@ export class RmanJobEngine implements IRmanJobEngine {
         ...uncovered.map(df => df.fileNo).sort((a, b) => b - a).map(fileNo => rmanMessage(RMAN_ERRORS.RMAN_06023_DATAFILE, fileNo))));
     }
 
+    const suppliers = restoreSuppliers(sets, restoreTargets.map(df => df.fileNo));
+    const supplyOf = (set: BackupSet): BackupSet => ({ ...set, datafiles: set.datafiles.filter(entry => restoreTargets.some(df => df.fileNo === entry.fileNo) && newestSupplierOf(sets, entry.fileNo) === set) });
     if (params.preview === 'true') {
       this._bus.emit({
         type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'preview', pct: 60,
-        message: restorePreviewLines(sets.map(set => ({ ...set, datafiles: set.datafiles.filter(entry => restoreTargets.some(df => df.fileNo === entry.fileNo)) })), this._archivedLogs(),
+        message: restorePreviewLines(suppliers.map(supplyOf), this._archivedLogs(),
           params.untilScn !== undefined ? Number(params.untilScn) : undefined, this._ctx, this._ctx.dbName, params.summary === 'true').join('\n'),
       });
       return ok(undefined);
@@ -1465,17 +1467,16 @@ export class RmanJobEngine implements IRmanJobEngine {
     // BACKUPSET — « ce jeu est-il restaurable ? » — et doit donc lire
     // les pieces par le meme predicat, sans rien ecrire sur le disque.
     if (params.validate === 'true' && params.header === 'true') {
-      const withFiles = sets.filter(set => set.datafiles.length > 0);
-      for (const set of withFiles) {
+      for (const set of suppliers) {
         const block = setValidationLines(this._ctx.vfs, set);
         if ('fault' in block) return err({ code: 'ERROR_STACK', message: block.fault });
       }
-      const shown = withFiles.map(set => ({ ...set, datafiles: set.datafiles.filter(entry => restoreTargets.some(df => df.fileNo === entry.fileNo)) }));
+      const shown = suppliers.map(supplyOf);
       this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'validate_header', pct: 30, message: [...backupSetLines(shown, this._ctx), 'validation succeeded for backup piece'].join('\n') });
       this._bus.emit({ type: 'VALIDATION_REPORT', jobId: job.id, files: [], elapsedMs: 1_000, completion: 'none' });
       return ok(undefined);
     }
-    if (params.validate === 'true') return this._validateSets(job, sets.filter(set => set.datafiles.length > 0).map(set => readableCopyOf(set, piece => validateBackupPiece(this._ctx.vfs, piece.path).fault === null) ?? set));
+    if (params.validate === 'true') return this._validateSets(job, suppliers.map(set => readableCopyOf(set, piece => validateBackupPiece(this._ctx.vfs, piece.path).fault === null) ?? set));
 
     // A catalog entry is only restorable while its piece files are still
     // physically on disk. RMAN used to restore from a backup set whose
@@ -1511,8 +1512,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     }
 
     const newestFirst = [...usableSets].sort((x, y) => y.completionTime - x.completionTime || y.bsKey - x.bsKey);
-    const supplierOf = (df: DatafileInfo): BackupSet | undefined =>
-      newestFirst.find(set => set.datafiles.some(entry => entry.fileNo === df.fileNo)) ?? newestFirst[0];
+    const supplierOf = (df: DatafileInfo): BackupSet | undefined => newestSupplierOf(usableSets, df.fileNo) ?? newestFirst[0];
     const catalogued = this._catalog.listAll();
     const untilScnBound = params.untilScn !== undefined ? Number(params.untilScn) : undefined;
     const checkpointOf = (set: BackupSet, fileNo: number): number => set.datafiles.find(entry => entry.fileNo === fileNo)?.ckpScn.value ?? set.pieces[0]?.checkpointScn.value ?? 0;
@@ -2101,7 +2101,7 @@ export class RmanJobEngine implements IRmanJobEngine {
         status: defaut === null ? 'OK' : 'FAILED',
         markedCorrupt: defaut === null ? 0 : blocksExamined,
         emptyBlocks: defaut === null ? blocksExamined - blocksUsed : 0,
-        blocksExamined, highScn,
+        blocksExamined, highScn: df.frozenCheckpointScn ?? highScn,
       };
     });
     const sectionBlocks = params.sectionSize === undefined || fileFilter === undefined ? 0 : Math.max(1, Math.floor(Number(params.sectionSize) / blockSize));
