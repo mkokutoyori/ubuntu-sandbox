@@ -1,4 +1,5 @@
 import { IPAddress, IPv6Address } from '../../../core/types';
+import { inetPton4, inetPton6 } from '../../../core/InetAton';
 import {
   DEFAULT_IPV4_SCOPES, GLIBC_LABELS, GLIBC_PRECEDENCES,
   type DestinationPolicy, type Ipv4Scope, type PrefixValue,
@@ -103,10 +104,6 @@ function strtoul(text: string): bigint | null {
   return magnitude;
 }
 
-function inetPton6(text: string): IPv6Address | null {
-  return text.includes('%') ? null : IPv6Address.tryParse(text);
-}
-
 function prefixAndValue(first: string, second: string, maxBits: number): { prefix: IPv6Address; bits: number; value: number } | null {
   const slash = first.indexOf('/');
   const head = slash < 0 ? first : first.slice(0, slash);
@@ -117,10 +114,6 @@ function prefixAndValue(first: string, second: string, maxBits: number): { prefi
   const value = strtoul(second);
   if (value === null || value > INT_MAX) return null;
   return { prefix, bits: Number(bits), value: Number(value) };
-}
-
-function parseIpv4Dotted(text: string): IPAddress | null {
-  return /^[0-9]{1,3}(\.[0-9]{1,3}){3}$/.test(text) ? IPAddress.tryParse(text) : null;
 }
 
 function scopeEntry(first: string, second: string): Ipv4Scope | null {
@@ -135,7 +128,7 @@ function scopeEntry(first: string, second: string): Ipv4Scope | null {
     if (bits === null || bits < 96n || bits > 128n || value === null || value > INT_MAX) return null;
     return { address, length: Number(bits) - 96, scope: Number(value) };
   }
-  const dotted = parseIpv4Dotted(head);
+  const dotted = inetPton4(head);
   if (dotted === null) return null;
   const bits = slash < 0 ? 32n : strtoul(first.slice(slash + 1));
   const value = strtoul(second);

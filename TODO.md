@@ -1114,6 +1114,24 @@ de la RFC 5227 : source 0.0.0.0, sortie 0 si personne ne repond, 1 sinon. Vu en 
 **Pourquoi ce n'est pas ferme** : il faut porter le mode DAD d'`arping.c` (la sonde a source nulle, `-w`, le code de sortie) avec sa sonde ;
 c'est un chantier d'outil reseau, hors du journal.
 
+### [chrony-log-files] `log tracking measurements statistics` n'ecrit aucun fichier
+Mesure en portant `conf.c` de chrony 4.5 : la directive `log` est lue et validee comme `parse_log` (un nom inconnu arrete chronyd
+avec `Invalid log parameter`), mais `ChronyConf.logs` n'a aucun lecteur, et rien n'ecrit `tracking.log`, `measurements.log` ni
+`statistics.log` dans `logdir` (aucune occurrence de ces noms dans `src/network`). Un vrai chronyd y ecrit une ligne par mise a jour,
+avec l'en-tete que `LOG_FileWrite` repete toutes les `logbanner` lignes (32 par defaut). **Pourquoi ce n'est pas ferme** : les
+colonnes viennent de `reference.c` (tracking), `ntp_core.c` (measurements) et `sourcestats.c` (statistics) ; il faut les porter de
+la source 4.5 et les brancher sur l'agent NTP, ce que le portage du lecteur de configuration ne couvrait pas.
+
+### [chrony-names-at-start] un nom d'hote dans `allow`/`deny`/`initstepslew` n'est pas resolu au demarrage
+Mesure en portant `CPS_ParseAllowDeny` (chrony 4.5 `cmdparse.c`) : un mot qui n'est ni une adresse ni une notation IPv4 courte est
+un nom que chronyd resout pendant la lecture du fichier (`DNS_Name2IPAddress`), un nom introuvable etant fatal (`Could not parse
+allow directive ...`). Le demarrage du demon du simulateur est synchrone (`registerConfigCheck`) et le resolveur de la machine est
+asynchrone (`resolveHostnameFor`) : le nom est donc garde dans `ChronyConf.access` (famille `name`) sans etre applique, si bien
+qu'un `allow ntp.lan` n'admet personne et qu'un `deny ntp.lan` ne refuse personne. Meme brique manquante que les sources par nom
+(`pool 2.debian.pool.ntp.org`, ecartees par `appliquer`). `chronyc allow <nom>` resout deja, par le resolveur de chronyc.
+**Pourquoi ce n'est pas ferme** : il faut un point d'entree asynchrone au demarrage de chronyd qui resolve les noms de la
+configuration par le resolveur de la machine avant `start()`.
+
 ### [chrony] ce que chronyd 4.5 ecrit encore a l'amorcage et que le simulateur n'ecrit pas
 Les lignes de chronyd sont portees de chrony 4.5 (`main.c`, `sources.c`, `reference.c`, `local.c`, sonde
 `probe-chronyd-writes-chrony-4-5-lines.test.ts`). Restent, mesures sur un `linux-pc` :

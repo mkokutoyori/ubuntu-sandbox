@@ -246,7 +246,7 @@ describe('chronyd follows its own rules when the clock is wrong', () => {
 
   it('maxslewrate is a directive chronyd knows', () => {
     const conf = parseChronyConf('server 192.168.100.5\nmaxslewrate 1000\n');
-    expect(conf.inconnues).toEqual([]);
+    expect(conf.fatal).toBeNull();
     expect(conf.maxSlewRatePpm).toBe(1000);
   });
 

@@ -62,8 +62,9 @@ import { ChronyCommandServer } from './ChronyCommandServer';
 import { ChronyNts, type ChronyNtsHost } from './ChronyNts';
 import { ChronyDaemonView } from './ChronyDaemonView';
 import { UDP_PORT_NTP, type NtpVersion } from '../../../ntp/types';
-import { parseChronyConf, parseChronySource, type ChronyConf, type ChronySource, CHRONY_CONF_DEBIAN, CHRONY_VERSION, CHRONYD_FEATURES, scanDoubles } from './ChronyConfig';
-import { ChronyAccessTable, parseChronySubnet } from './ChronyAccess';
+import { parseChronyConf, readChronySourceFile, searchChronyDirs, type ChronyConf, type ChronyConfFiles, CHRONY_CONF_DEBIAN, CHRONY_VERSION, CHRONYD_FEATURES, scanDoubles } from './ChronyConfig';
+import { parseChronySourceLine, type ChronyAccessTarget, type ChronySource } from './ChronyCmdParse';
+import { ChronyAccessTable, chronyBadSubnet, chronyIpv4Subnet } from './ChronyAccess';
 import { IPAddress } from '../../../core/types';
 import { parseChronyKeys, type ChronyKeysLecture } from './ChronyKeys';
 import { isValidIPv4 } from '../../../core/ip';
@@ -156,12 +157,13 @@ export class LinuxChronyService implements ServiceSocketServer {
   start(): { ok: true } | { ok: false; erreur: string } {
     this.log('info', `chronyd version ${CHRONY_VERSION} starting (${CHRONYD_FEATURES})`);
     const chemin = this.cheminConf();
-    if (chemin === null) {
-      const erreur = `Could not open ${CHRONY_CONF_PATH} : No such file or directory`;
-      this.log('crit', `Fatal error : ${erreur}`);
-      return { ok: false, erreur };
-    }
-    this.conf = parseChronyConf(this.host.readFile(chemin) ?? '');
+    if (chemin === null) return this.fatal(`Could not open ${CHRONY_CONF_PATH} : No such file or directory`);
+    const conf = this.readConf(chemin);
+    for (const warning of conf.warnings) this.log('warning', warning);
+    if (conf.fatal !== null) return this.fatal(conf.fatal);
+    const badSubnet = this.firstBadSubnet(conf);
+    if (badSubnet !== null) return this.fatal(badSubnet);
+    this.conf = conf;
     const agent = this.host.ntp();
     this.host.bindNtpPort?.(UDP_PORT_NTP);
     agent.setProfile(CHRONY_PROFILE);
@@ -178,6 +180,37 @@ export class LinuxChronyService implements ServiceSocketServer {
     this.readDriftFile();
     agent.start();
     return { ok: true };
+  }
+
+  private fatal(erreur: string): { ok: false; erreur: string } {
+    this.log('crit', `Fatal error : ${erreur}`);
+    return { ok: false, erreur };
+  }
+
+  private confFiles(): ChronyConfFiles {
+    const list = (path: string): readonly string[] | null => this.host.listDirectory?.(path) ?? null;
+    return {
+      readFile: (path) => this.host.readFile(path),
+      glob: {
+        listNames: list,
+        isDirectory: (path) => list(path) !== null,
+        existsNoFollow: (path) => list(path) !== null || this.host.readFile(path) !== null,
+      },
+    };
+  }
+
+  private readConf(path: string): ChronyConf {
+    return parseChronyConf(this.host.readFile(path) ?? '', { file: path, files: this.confFiles() });
+  }
+
+  private firstBadSubnet(conf: ChronyConf): string | null {
+    const ntp = conf.access.filter((directive) => directive.kind === 'allow' || directive.kind === 'deny');
+    const command = conf.access.filter((directive) => directive.kind === 'cmdallow' || directive.kind === 'cmddeny');
+    for (const directive of [...ntp, ...command]) {
+      const bad = chronyBadSubnet(directive.target);
+      if (bad !== null) return bad;
+    }
+    return null;
   }
 
   private log(severity: DaemonLogSeverity, message: string): void {
@@ -277,9 +310,30 @@ export class LinuxChronyService implements ServiceSocketServer {
     if (chemin === null) {
       return { ok: false, erreur: `Cannot open configuration file ${CHRONY_CONF_PATH}` };
     }
-    this.conf = parseChronyConf(this.host.readFile(chemin) ?? '');
+    const conf = this.readConf(chemin);
+    if (conf.fatal !== null) return { ok: false, erreur: conf.fatal };
+    this.conf = conf;
     this.appliquer();
     return { ok: true };
+  }
+
+  reloadSources(): void {
+    if (!this.actif) return;
+    const agent = this.host.ntp();
+    const previous = this.sourceDirDefinitions;
+    const current = this.sourceDirSources().filter((source) => isValidIPv4(source.hote));
+    this.sourceDirDefinitions = new Map(current.map((source) => [source.hote, JSON.stringify(source)]));
+    const declared = new Set(this.conf.sources.map((source) => source.hote));
+    for (const [host, definition] of previous) {
+      if (declared.has(host) || this.sourceDirDefinitions.get(host) === definition) continue;
+      this.nts.untrack(host);
+      agent.removeServer(host);
+    }
+    for (const source of current) {
+      if (!declared.has(source.hote) && previous.get(source.hote) !== this.sourceDirDefinitions.get(source.hote)) {
+        this.installSource(source);
+      }
+    }
   }
 
   resetSources(): void {
@@ -315,12 +369,16 @@ export class LinuxChronyService implements ServiceSocketServer {
   private rebuildAccess(): void {
     this.ntpAccess.clear();
     this.cmdAccess.clear();
-    for (const directive of this.conf.access) this.applyAccess(directive.kind, directive.subnet, directive.includingChildren);
+    for (const directive of this.conf.access) this.applyAccess(directive.kind, directive.target, directive.includingChildren);
   }
 
-  applyAccess(kind: 'allow' | 'deny' | 'cmdallow' | 'cmddeny', subnet: { network: number; prefix: number }, includingChildren: boolean): void {
+  applyAccess(kind: 'allow' | 'deny' | 'cmdallow' | 'cmddeny', target: ChronyAccessTarget, includingChildren: boolean): boolean {
+    if (chronyBadSubnet(target) !== null) return false;
+    const subnet = chronyIpv4Subnet(target);
+    if (subnet === null) return true;
     const table = kind === 'allow' || kind === 'deny' ? this.ntpAccess : this.cmdAccess;
     table.apply(kind === 'allow' || kind === 'cmdallow', subnet, includingChildren);
+    return true;
   }
 
   setMakestep(thresholdSeconds: number, limit: number): void {
@@ -380,8 +438,8 @@ export class LinuxChronyService implements ServiceSocketServer {
     agent.setLocalReference(reference);
   }
 
-  addSource(kind: 'server' | 'peer' | 'pool', host: string, words: readonly string[]): { ok: true } | { ok: false; status: string } {
-    const source = parseChronySource(kind, [host, ...words]);
+  addSource(kind: 'server' | 'peer' | 'pool', host: string, options: string): { ok: true } | { ok: false; status: string } {
+    const source = parseChronySourceLine(kind, options === '' ? host : `${host} ${options}`);
     if (source === null) return { ok: false, status: 'Invalid syntax for add command' };
     if (!isValidIPv4(host)) return { ok: false, status: 'Invalid host/IP address' };
     if (this.host.ntp().getAssociation(host) !== undefined) return { ok: false, status: 'already' };
@@ -389,20 +447,26 @@ export class LinuxChronyService implements ServiceSocketServer {
     return { ok: true };
   }
 
+  private sourceDirDefinitions = new Map<string, string>();
+
+  private sourceDirSources(): ChronySource[] {
+    const files = this.confFiles();
+    const sources: ChronySource[] = [];
+    for (const directories of this.conf.sourceDirs) {
+      for (const path of searchChronyDirs(directories, '.sources', files.glob) ?? []) {
+        sources.push(...readChronySourceFile(files.readFile(path) ?? ''));
+      }
+    }
+    return sources;
+  }
+
   private declaredSources(): ChronySource[] {
     const sources = [...this.conf.sources];
-    for (const directory of this.conf.sourceDirs) {
-      const names = (this.host.listDirectory?.(directory) ?? []).filter((name) => name.endsWith('.sources')).sort();
-      for (const name of names) {
-        const text = this.host.readFile(`${directory.replace(/\/$/, '')}/${name}`) ?? '';
-        for (const line of text.split('\n')) {
-          const words = line.replace(/[#!].*$/, '').trim().split(/\s+/);
-          const kind = words[0]?.toLowerCase();
-          if (kind !== 'server' && kind !== 'pool' && kind !== 'peer') continue;
-          const source = parseChronySource(kind, words.slice(1));
-          if (source !== null && !sources.some((s) => s.hote === source.hote)) sources.push(source);
-        }
-      }
+    const fromDirectories = this.sourceDirSources();
+    this.sourceDirDefinitions = new Map(fromDirectories.filter((source) => isValidIPv4(source.hote))
+      .map((source) => [source.hote, JSON.stringify(source)]));
+    for (const source of fromDirectories) {
+      if (!sources.some((s) => s.hote === source.hote)) sources.push(source);
     }
     return sources;
   }

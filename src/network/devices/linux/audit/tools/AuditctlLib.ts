@@ -3,7 +3,7 @@ import { K } from './AuditKernelConstants';
 import { SYSCALL_TABLES, syscallNumber } from './AuditSyscallTables';
 import { messageTypeToName, nameToMessageType } from './AuditEventAssembler';
 import { auditNameToErrno } from './AuditErrnoTable';
-import { strtolBig, strtoulBig, toI32, toU32 } from './AuditCNumbers';
+import { strtolBig, strtoulBig, toI32, toU32 } from '@/network/core/CRuntime';
 import { isDigit } from './AuditCString';
 
 export const MAX_FIELDS = K.AUDIT_MAX_FIELDS;
