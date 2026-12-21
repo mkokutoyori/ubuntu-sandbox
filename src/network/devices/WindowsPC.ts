@@ -670,6 +670,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       wall: () => this.getSystemClockMs(),
       step: (deltaMs) => PathClock.wait(deltaMs),
       set: (epochMs) => this._setSystemClock(epochMs),
+      detach: () => PathClock.detach(),
     };
     this.bootMonotonicMs = this.clockPort.monotonic();
     this.dhcpClient.setVendorClass('MSFT 5.0');

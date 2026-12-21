@@ -3749,17 +3749,17 @@ export class LinuxCommandExecutor {
    * Returns null when the input is not a backgrounded command.
    */
   private handleBackgroundIfTrailing(input: string): string | null {
-    return this.startBackgroundJob(input)?.announcement ?? null;
+    return this.startBackgroundJob(input, false)?.announcement ?? null;
   }
 
   private async handleBackgroundIfTrailingAsync(input: string): Promise<string | null> {
-    const started = this.startBackgroundJob(input);
+    const started = this.startBackgroundJob(input, true);
     if (started === null) return null;
     if (!started.waitsForTraffic) await started.settled;
     return started.announcement;
   }
 
-  private startBackgroundJob(input: string): { announcement: string; settled: Promise<unknown>; waitsForTraffic: boolean } | null {
+  private startBackgroundJob(input: string, awaitedByTheLine: boolean): { announcement: string; settled: Promise<unknown>; waitsForTraffic: boolean } | null {
     if (!endsWithUnquotedAmp(input)) return null;
     let cmdLine = input.replace(/\s*&\s*$/, '').trim();
     if (!cmdLine || !isSingleSimpleCommand(cmdLine)) return null;
@@ -3775,7 +3775,7 @@ export class LinuxCommandExecutor {
     // `fork()` échoue et le job n'existe jamais.
     const refusal = this.forkRefusal();
     if (refusal) return { announcement: refusal, settled: Promise.resolve(), waitsForTraffic: false };
-    const spawned = this.spawnBackgroundJob(cmdLine, nohup);
+    const spawned = this.spawnBackgroundJob(cmdLine, nohup, undefined, undefined, awaitedByTheLine && !waitsForTraffic(cmdLine));
     if (!spawned) return null;
     const lines: string[] = [];
     if (nohup) lines.push(`nohup: ignoring input and appending output to 'nohup.out'`);
@@ -3828,6 +3828,7 @@ export class LinuxCommandExecutor {
   private spawnBackgroundJob(
     cmdLine: string, nohup: boolean, pipedInput?: string,
     inheritedEnvironment: Readonly<Record<string, string>> = this.buildEnvVars(false),
+    awaitedByTheLine = false,
   ): { pid: number; jobId: number; settled: Promise<unknown> } | null {
     const typed = simpleTokenize(cmdLine);
     const { assigned, rest: argv } = leadingAssignments(typed);
@@ -3921,6 +3922,8 @@ export class LinuxCommandExecutor {
         this.userMgr.currentGid = runAs.gid;
       }
       let pending: ReturnType<typeof runner> | null = null;
+      const startedAt = this.logicalNow();
+      const ownTimeline = awaitedByTheLine ? this.clockPort.detach() : null;
       try {
         pending = netArgv.length > 0
           ? this.withProcessIdentity(proc.pid, () => runner(netArgv, undefined, undefined, netStdin))
@@ -3929,6 +3932,7 @@ export class LinuxCommandExecutor {
         this.userMgr.currentUser = callerIdentity.user;
         this.userMgr.currentUid = callerIdentity.uid;
         this.userMgr.currentGid = callerIdentity.gid;
+        if (pending === null) ownTimeline?.close();
       }
       this.runningBackgroundJobPid = null;
       this.materializeProcFd(proc.pid);
@@ -3949,12 +3953,19 @@ export class LinuxCommandExecutor {
           })
           .catch(() => { job.exitCode = 1; })
           .then(() => {
-            if (!parked) {
+            const spentMs = ownTimeline?.close();
+            if (parked) return;
+            if (spentMs === undefined || isBackgroundListener(cmdLine)) {
               job.durationMs = parseBackgroundDurationMs(cmdLine);
               job.completesAt = this.logicalNow() + job.durationMs;
+            } else {
+              job.durationMs = Math.round(spentMs);
+              job.completesAt = startedAt + job.durationMs;
             }
           });
-        const running = new Promise<void>((resolve) => { this.backgroundRunning.set(proc.pid, resolve); });
+        const running = new Promise<void>((resolve) => {
+          this.backgroundRunning.set(proc.pid, () => { ownTimeline?.close(); resolve(); });
+        });
         settled = Promise.race([finished, running]);
       }
     }
