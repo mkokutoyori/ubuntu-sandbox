@@ -51,8 +51,13 @@ export class BackupCommand implements IRmanCommand<void> {
     const all = args.join(' ');
     const opts = parseBackupOptions(all);
     const plusAt = all.search(/\bPLUS\s+ARCHIVELOG\b/i);
-    const logTag = plusAt < 0 ? undefined : parseBackupOptions(all.slice(plusAt)).tag;
-    if (plusAt >= 0) opts.tag = parseBackupOptions(all.slice(0, plusAt)).tag;
+    const logOptions = plusAt < 0 ? undefined : parseBackupOptions(all.slice(plusAt));
+    const logTag = logOptions?.tag;
+    if (plusAt >= 0) {
+      const dataOptions = parseBackupOptions(all.slice(0, plusAt));
+      opts.tag = dataOptions.tag;
+      opts.deleteInput = dataOptions.deleteInput;
+    }
     if (this.forceCompressed) opts.compressed = true;
     if (this.forceAsCopy)     opts.asCopy     = true;
     const filesPerSetClauses = all.match(/\bFILESPERSET\s+\d+/gi)?.length ?? 0;
@@ -130,11 +135,11 @@ export class BackupCommand implements IRmanCommand<void> {
     let result: Result<void, RmanError>;
     const withArchivedLogs = (middle: () => Result<void, RmanError>): Result<void, RmanError> => {
       if (!plusArchivelog) return middle();
-      const before = run(JobBuilder.backupArchivelog({ deleteInput: opts.deleteInput, deletionRule: keptByPolicy, format: opts.format, tag: logTag, archiveCurrent: true }));
-      if (!before.ok) return before;
+      const before = run(JobBuilder.backupArchivelog({ deleteInput: logOptions?.deleteInput, deletionRule: keptByPolicy, format: opts.format, tag: logTag, archiveCurrent: true }));
+      if (!before.ok || engine.lastRunFailed()) return before;
       const main = middle();
-      if (!main.ok) return main;
-      const after = run(JobBuilder.backupArchivelog({ deleteInput: opts.deleteInput, deletionRule: keptByPolicy, format: opts.format, tag: logTag, archiveCurrent: true, notBackedUpNTimes: 1 }));
+      if (!main.ok || engine.lastRunFailed()) return main;
+      const after = run(JobBuilder.backupArchivelog({ deleteInput: logOptions?.deleteInput, deletionRule: keptByPolicy, format: opts.format, tag: logTag, archiveCurrent: true, notBackedUpNTimes: 1 }));
       return after.ok ? main : after;
     };
     switch (this.mode) {
