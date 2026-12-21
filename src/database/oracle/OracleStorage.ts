@@ -7,14 +7,15 @@
 import { OracleError } from '../engine/types/DatabaseError';
 import { ORACLE_ERRORS, oracleError } from './OracleConfig';
 import {
-  BaseStorage, type TableMeta, type ColumnMeta, type CellValue, type StorageRow,
+  BaseStorage, type TableMeta, type ColumnMeta, type CellValue, type StorageRow, type DeleteScan, type UpdateScan,
 } from '../engine/storage/BaseStorage';
 import type { IndexValueSemantics } from '../engine/storage/RowIndexCache';
 import { oracleVarchar2 } from '../engine/catalog/DataType';
 import { ORACLE_CONFIG } from './OracleConfig';
 import { TransactionCoordinator } from './transaction/TransactionCoordinator';
-import { storedValueLength } from './storage/BlockModel';
-import { estimateTablespaceUsedBytes } from './storage/SegmentCatalog';
+import { rowsPerBlock, storedValueLength } from './storage/BlockModel';
+import { averageRowLengthOf, estimateTablespaceUsedBytes } from './storage/SegmentCatalog';
+import { BlockChangeLedger } from './storage/BlockChangeLedger';
 import { fileHeaderBytes, parseSize, ROW_FOOTPRINT_BYTES, UNLIMITED_DATAFILE_BYTES } from './views/_fileSize';
 import { implicitToDate } from './functions/valueUtils';
 
@@ -110,18 +111,84 @@ export interface TablespacePayload {
   readonly tables: readonly SerializedTable[];
 }
 
+function segmentKeyOf(schema: string, table: string): string {
+  return `${schema.toUpperCase()}.${table.toUpperCase()}`;
+}
+
 const SEEDED_DICTIONARY_SIZES: Readonly<Record<string, string>> = { SYSTEM: '800M', SYSAUX: '550M' };
 
 export class OracleStorage extends BaseStorage {
+  private readonly blockChanges = new BlockChangeLedger();
+  private readonly deletedPositions = new WeakMap<DeleteScan, number[]>();
+
   override insertRow(schema: string, tableName: string, row: StorageRow): void {
     super.insertRow(schema, tableName, row);
     this.noteRowLengths(schema, tableName, [row]);
+    const position = this.getRows(schema, tableName).length - 1;
+    this.noteChangedRows(schema, tableName, position, position);
   }
 
   override insertRows(schema: string, tableName: string, rows: StorageRow[]): number {
     const inserted = super.insertRows(schema, tableName, rows);
     this.noteRowLengths(schema, tableName, rows.slice(0, 20));
+    const end = this.getRows(schema, tableName).length;
+    if (inserted > 0) this.noteChangedRows(schema, tableName, end - inserted, end - 1);
     return inserted;
+  }
+
+  override advanceUpdateScan(
+    schema: string, tableName: string, scan: UpdateScan,
+    predicate: (row: StorageRow) => boolean, updater: (row: StorageRow) => StorageRow,
+    stop: () => boolean,
+  ): boolean {
+    return super.advanceUpdateScan(schema, tableName, scan, predicate, row => {
+      this.noteChangedRows(schema, tableName, scan.next - 1, scan.next - 1);
+      return updater(row);
+    }, stop);
+  }
+
+  override advanceDeleteScan(scan: DeleteScan, predicate: (row: StorageRow) => boolean, stop: () => boolean): boolean {
+    return super.advanceDeleteScan(scan, row => {
+      const removed = predicate(row);
+      if (removed) {
+        const positions = this.deletedPositions.get(scan) ?? [];
+        positions.push(scan.next - 1);
+        this.deletedPositions.set(scan, positions);
+      }
+      return removed;
+    }, stop);
+  }
+
+  override finishDeleteScan(schema: string, tableName: string, scan: DeleteScan): number {
+    for (const position of this.deletedPositions.get(scan) ?? []) this.noteChangedRows(schema, tableName, position, position);
+    this.deletedPositions.delete(scan);
+    return super.finishDeleteScan(schema, tableName, scan);
+  }
+
+  override dropTable(schema: string, name: string): void {
+    super.dropTable(schema, name);
+    this.blockChanges.forget(segmentKeyOf(schema, name));
+  }
+
+  useScnClock(clock: () => number): void {
+    this.blockChanges.useClock(clock);
+  }
+
+  changedBlocksSince(tablespace: string, incrementalStartScn: number): number {
+    const target = tablespace.toUpperCase();
+    let changed = 0;
+    for (const meta of this.getAllTables()) {
+      if ((meta.tablespace ?? 'USERS').toUpperCase() !== target) continue;
+      changed += this.blockChanges.changedSince(segmentKeyOf(meta.schema, meta.name), incrementalStartScn);
+    }
+    return changed;
+  }
+
+  private noteChangedRows(schema: string, tableName: string, firstPosition: number, lastPosition: number): void {
+    const meta = this.getTableMeta(schema, tableName);
+    if (!meta) return;
+    const perBlock = rowsPerBlock(averageRowLengthOf(meta));
+    this.blockChanges.note(segmentKeyOf(schema, tableName), Math.floor(firstPosition / perBlock), Math.floor(lastPosition / perBlock));
   }
 
   private noteRowLengths(schema: string, tableName: string, rows: readonly StorageRow[]): void {
