@@ -104,11 +104,12 @@ export const JobBuilder = {
     ], params);
   },
 
-  backupArchivelog(opts: { deleteInput?: boolean; tag?: string; format?: string; range?: ArchivedLogRange; archiveCurrent?: boolean; notBackedUpNTimes?: number; keepUntilTime?: string; keepLogs?: 'required' | 'none' } = {}): RmanJob {
+  backupArchivelog(opts: { deleteInput?: boolean; deletionRule?: string; tag?: string; format?: string; range?: ArchivedLogRange; archiveCurrent?: boolean; notBackedUpNTimes?: number; keepUntilTime?: string; keepLogs?: 'required' | 'none' } = {}): RmanJob {
     const params: Record<string, string> = {};
     if (opts.keepUntilTime) params.keepUntilTime = opts.keepUntilTime;
     if (opts.keepLogs) params.keepLogs = opts.keepLogs;
     if (opts.deleteInput)        params.deleteInput = 'true';
+    if (opts.deletionRule)       params.deletionRule = opts.deletionRule;
     if (opts.tag)                params.tag         = opts.tag;
     if (opts.format)             params.format      = opts.format;
     if (opts.range?.fromScn !== undefined)       params.fromScn       = String(opts.range.fromScn);

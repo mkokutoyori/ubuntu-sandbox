@@ -63,6 +63,7 @@ import { JobBuilder } from './JobBuilder';
 import { completedWithin, parseCompletedClause } from '../core/completedTime';
 import { parseRmanTime } from '../core/completedTime';
 import { archivedLogIdentity, archivedLogOfSequence, archivedLogTimeFailure, currentIncarnationScn, isBackupOf, redoOrder, selectArchivedLogs, timesBackedUp, type ArchivedLogTimeError } from '../core/archivedLogRange';
+import { archivedLogKeptLines, deletionPolicyAllows, parseDeletionRule } from '../policy/archivedLogDeletionPolicy';
 import { RMAN_ERRORS, rmanDatabaseNotMounted, OS_ERROR_NO_SUCH_FILE, rmanFailure, rmanBareMessage, rmanInstanceDown, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { unknownTargetFailure } from '../core/unknownTarget';
 
@@ -687,10 +688,15 @@ export class RmanJobEngine implements IRmanJobEngine {
 
     this._refreshControlFiles();
 
-    // ARCHIVELOG ALL DELETE INPUT — consume + delete every reported archivelog
     if (isArchivelog && deleteInput) {
       this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'delete_input', pct: 95, message: 'channel ORA_DISK_1: deleting archived log(s)' });
+      const rule = parseDeletionRule(params.deletionRule);
+      const recorded = this._catalog.listAll();
       for (const [i, log] of backedUpLogs.entries()) {
+        if (!deletionPolicyAllows(rule, recorded.ok ? recorded.value.sets : [], log)) {
+          this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'delete_input', pct: 95, message: archivedLogKeptLines(log).join('\n') });
+          continue;
+        }
         this._ctx.vfs.deleteFile(log.path);
         this._ctx.recordArchivedLogDeleted?.(log.path);
         this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'delete_input', pct: 95, message: `archived log file name=${log.path} RECID=${log.recid ?? i + 1} STAMP=${archivedLogStamp(this._ctx, log)}` });

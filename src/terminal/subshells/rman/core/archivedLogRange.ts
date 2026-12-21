@@ -144,8 +144,11 @@ export function isBackupOf(entry: BackedUpArchivedLog, log: RangedArchivedLog): 
     && (entry.lowScn === undefined || log.firstScn === undefined || entry.lowScn === log.firstScn);
 }
 
-export function timesBackedUp(sets: ReadonlyArray<{ type: string; archivedLogs?: ReadonlyArray<BackedUpArchivedLog> }>, log: RangedArchivedLog): number {
-  return sets.filter(set => set.type === 'ARCHIVELOG' && (set.archivedLogs ?? []).some(entry => isBackupOf(entry, log))).length;
+export function timesBackedUp(
+  sets: ReadonlyArray<{ type: string; deviceType?: string; archivedLogs?: ReadonlyArray<BackedUpArchivedLog> }>, log: RangedArchivedLog, device?: string,
+): number {
+  return sets.filter(set => set.type === 'ARCHIVELOG' && (device === undefined || (set.deviceType ?? 'DISK') === device)
+    && (set.archivedLogs ?? []).some(entry => isBackupOf(entry, log))).length;
 }
 
 export function redoOrder(source: IncarnationSource): (a: { thread: number; sequence: number; firstScn: number }, b: { thread: number; sequence: number; firstScn: number }) => number {
