@@ -172,7 +172,7 @@ Pour finir, jetons un œil au répertoire partagé depuis `srv-ora` :
 Trois sauvegardes complètes de la base et notre `users.bkp`, toutes avec des droits `-rw-r-----`. Le partage commence à se remplir.
 
 ::: warning
-Une sauvegarde complète du Refuge pèse ici plus de 1,7 Go, et nous en avons déjà fait trois en quelques minutes. Sur un vrai serveur, l'espace de sauvegarde n'est pas infini : `df -h /sauvegardes` doit faire partie de votre routine. Nous verrons au chapitre sur la politique de conservation comment laisser RMAN faire le ménage lui-même.
+Une sauvegarde complète du Refuge pèse ici près de 1,4 Go, et nous en avons déjà fait trois en quelques minutes. Sur un vrai serveur, l'espace de sauvegarde n'est pas infini : `df -h /sauvegardes` doit faire partie de votre routine. Nous verrons au chapitre sur la politique de conservation comment laisser RMAN faire le ménage lui-même.
 :::
 
 ### Exercice

@@ -33,6 +33,10 @@ export const JobBuilder = {
     return Object.freeze({ ...job, params: { ...job.params, duplex: String(copies), ...(formats.length > 1 ? { formats: JSON.stringify(formats) } : {}) } });
   },
 
+  withCompressionAlgorithm(job: RmanJob, algorithm: string): RmanJob {
+    return Object.freeze({ ...job, params: { ...job.params, compressionAlgorithm: algorithm } });
+  },
+
   withDestination(job: RmanJob, destination: string): RmanJob {
     return Object.freeze({ ...job, params: { ...job.params, destination } });
   },

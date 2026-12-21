@@ -137,6 +137,7 @@ export interface IRmanOracleContext {
   getCurrentScn?(): number;
   getCheckpointScn?(): number;
   getNormalCloseCheckpointScn?(): number | undefined;
+  getDatafileFreeBytes?(): ReadonlyMap<number, number> | undefined;
   getCheckpointTime?(): Date;
   markIncompleteRecovery?(): void;
   readSpfile?(): string | null;

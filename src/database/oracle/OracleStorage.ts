@@ -15,7 +15,7 @@ import { ORACLE_CONFIG } from './OracleConfig';
 import { TransactionCoordinator } from './transaction/TransactionCoordinator';
 import { storedValueLength } from './storage/BlockModel';
 import { estimateTablespaceUsedBytes } from './storage/SegmentCatalog';
-import { parseSize, ROW_FOOTPRINT_BYTES, UNLIMITED_DATAFILE_BYTES } from './views/_fileSize';
+import { fileHeaderBytes, parseSize, ROW_FOOTPRINT_BYTES, UNLIMITED_DATAFILE_BYTES } from './views/_fileSize';
 import { implicitToDate } from './functions/valueUtils';
 
 export interface TablespaceCapacityResult {
@@ -110,6 +110,8 @@ export interface TablespacePayload {
   readonly tables: readonly SerializedTable[];
 }
 
+const SEEDED_DICTIONARY_SIZES: Readonly<Record<string, string>> = { SYSTEM: '800M', SYSAUX: '550M' };
+
 export class OracleStorage extends BaseStorage {
   override insertRow(schema: string, tableName: string, row: StorageRow): void {
     super.insertRow(schema, tableName, row);
@@ -148,8 +150,8 @@ export class OracleStorage extends BaseStorage {
   private initDefaultTablespaces(): void {
     const oradata = ORACLE_CONFIG.ORADATA;
     const seed: Array<Omit<TablespaceMeta, 'logging' | 'forceLogging' | 'extentManagement' | 'segmentSpaceManagement' | 'allocationType' | 'bigfile' | 'encrypted' | 'flashbackOn' | 'initialExtent' | 'nextExtent' | 'minExtentLength'>> = [
-      { name: 'SYSTEM', type: 'PERMANENT', status: 'ONLINE', datafiles: [{ path: `${oradata}/system01.dbf`, size: '800M', autoextend: true }], blockSize: 8192 },
-      { name: 'SYSAUX', type: 'PERMANENT', status: 'ONLINE', datafiles: [{ path: `${oradata}/sysaux01.dbf`, size: '550M', autoextend: true }], blockSize: 8192 },
+      { name: 'SYSTEM', type: 'PERMANENT', status: 'ONLINE', datafiles: [{ path: `${oradata}/system01.dbf`, size: SEEDED_DICTIONARY_SIZES.SYSTEM, autoextend: true }], blockSize: 8192 },
+      { name: 'SYSAUX', type: 'PERMANENT', status: 'ONLINE', datafiles: [{ path: `${oradata}/sysaux01.dbf`, size: SEEDED_DICTIONARY_SIZES.SYSAUX, autoextend: true }], blockSize: 8192 },
       { name: 'UNDOTBS1', type: 'UNDO', status: 'ONLINE', datafiles: [{ path: `${oradata}/undotbs01.dbf`, size: '200M', autoextend: true }], blockSize: 8192 },
       { name: 'USERS', type: 'PERMANENT', status: 'ONLINE', datafiles: [{ path: `${oradata}/users01.dbf`, size: '100M', autoextend: true }], blockSize: 8192 },
       { name: 'TEMP', type: 'TEMPORARY', status: 'ONLINE', datafiles: [{ path: `${oradata}/temp01.dbf`, size: '100M', autoextend: true }], blockSize: 8192 },
@@ -419,7 +421,12 @@ export class OracleStorage extends BaseStorage {
   }
 
   getTablespaceUsedBytes(name: string): number {
-    return estimateTablespaceUsedBytes(this, name);
+    return this.seededDictionaryBytes(name) + estimateTablespaceUsedBytes(this, name);
+  }
+
+  seededDictionaryBytes(tablespace: string): number {
+    const seeded = parseSize(SEEDED_DICTIONARY_SIZES[tablespace.toUpperCase()]);
+    return seeded === 0 ? 0 : seeded - fileHeaderBytes(seeded);
   }
 
   getTablespaceFreeBytes(name: string): number {
