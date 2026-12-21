@@ -1,6 +1,7 @@
 import type { OracleStorage } from '../OracleStorage';
 import { allocateExtents, allocatePartitionExtents, indexSegmentBlocks, storedValueLength, tableHighWaterBlocks } from './BlockModel';
 import { locatePartition, locateSubpartition } from '../partitioning/PartitionRouter';
+import { DEFAULT_BLOCK_SIZE, TABLESPACE_FILE_HEADER_BYTES } from '../views/_fileSize';
 
 export interface SegmentDescription {
   readonly owner: string;
@@ -133,4 +134,41 @@ export function quotaBytesUsed(storage: OracleStorage, owner: string, tablespace
   return describeSegments(storage)
     .filter(segment => segment.owner.toUpperCase() === ownerName && segment.tablespace.toUpperCase() === tablespaceName)
     .reduce((sum, segment) => sum + segment.extentBlocks.reduce((blocks, extent) => blocks + extent, 0) * 8192, 0);
+}
+
+export interface SegmentExtent {
+  readonly segment: SegmentDescription;
+  readonly extentId: number;
+  readonly fileId: number | null;
+  readonly blockId: number;
+  readonly blocks: number;
+}
+
+export function segmentExtents(storage: OracleStorage): SegmentExtent[] {
+  const firstFile = new Map<string, number>();
+  for (const file of storage.listDatafiles()) if (!firstFile.has(file.tablespace)) firstFile.set(file.tablespace, file.fileNo);
+  const nextBlock = new Map<string, number>();
+  return describeSegments(storage).flatMap(segment => segment.extentBlocks.map((blocks, extentId) => {
+    const blockId = nextBlock.get(segment.tablespace) ?? TABLESPACE_FILE_HEADER_BYTES / DEFAULT_BLOCK_SIZE;
+    nextBlock.set(segment.tablespace, blockId + blocks);
+    return { segment, extentId, fileId: firstFile.get(segment.tablespace) ?? null, blockId, blocks };
+  }));
+}
+
+export interface SegmentBlocksByKind {
+  readonly data: number;
+  readonly index: number;
+}
+
+export function datafileSegmentBlocks(storage: OracleStorage): Map<number, SegmentBlocksByKind> {
+  const byFile = new Map<number, SegmentBlocksByKind>();
+  for (const extent of segmentExtents(storage)) {
+    if (extent.fileId === null) continue;
+    const current = byFile.get(extent.fileId) ?? { data: 0, index: 0 };
+    const isIndex = extent.segment.type.startsWith('INDEX');
+    byFile.set(extent.fileId, isIndex
+      ? { data: current.data, index: current.index + extent.blocks }
+      : { data: current.data + extent.blocks, index: current.index });
+  }
+  return byFile;
 }

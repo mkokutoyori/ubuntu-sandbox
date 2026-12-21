@@ -37,6 +37,7 @@ import { PathClock } from '@/network/core/time/PathClock';
 import { archivedLogFromPath } from '../core/archivedLogNaming';
 import { recoveryAreaUsage } from '@/database/oracle/storage/RecoveryArea';
 import { datafileChangedBytes, datafileSpace } from '@/database/oracle/storage/DatafileSpace';
+import { datafileSegmentBlocks, type SegmentBlocksByKind } from '@/database/oracle/storage/SegmentCatalog';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import type { OracleNetSession } from '@/network/oracle-net/OracleNetClient';
 import {
@@ -282,6 +283,19 @@ export class LinuxRmanContext implements IRmanOracleContext {
     }
     if (!this._oracle) return undefined;
     return new Map(datafileSpace(this._oracle.storage).map((space) => [space.fileNo, space.freeBytes]));
+  }
+
+  getDatafileSegmentBlocks(): ReadonlyMap<number, SegmentBlocksByKind> | undefined {
+    if (this._netSession) {
+      const result = this.askRemote("SELECT FILE_ID, SUM(DECODE(SUBSTR(SEGMENT_TYPE, 1, 5), 'INDEX', 0, BLOCKS)) AS DATA_BLOCKS, SUM(DECODE(SUBSTR(SEGMENT_TYPE, 1, 5), 'INDEX', BLOCKS, 0)) AS INDEX_BLOCKS FROM DBA_EXTENTS WHERE FILE_ID IS NOT NULL GROUP BY FILE_ID");
+      if (!result) return undefined;
+      const column = (name: string): number => result.columns.findIndex((c) => c.name.toUpperCase() === name);
+      const [fileColumn, dataColumn, indexColumn] = [column('FILE_ID'), column('DATA_BLOCKS'), column('INDEX_BLOCKS')];
+      if (fileColumn < 0 || dataColumn < 0 || indexColumn < 0) return undefined;
+      return new Map(result.rows.map((row) => [Number(row[fileColumn]), { data: Number(row[dataColumn]), index: Number(row[indexColumn]) }]));
+    }
+    if (!this._oracle) return undefined;
+    return datafileSegmentBlocks(this._oracle.storage);
   }
 
   getDatafileChangedBytes(incrementalStartScns: ReadonlyMap<number, number>): ReadonlyMap<number, number> | undefined {
@@ -534,6 +548,15 @@ export class LinuxRmanContext implements IRmanOracleContext {
     });
   }
 
+  recordBackupPieceExpired(handle: string, expired: boolean): void {
+    const oracle = this._oracle;
+    if (!oracle) return;
+    oracle.instance.getBus().publish({
+      topic: 'oracle.backup.expired',
+      payload: { deviceId: (this._device as { id?: string }).id ?? '', sid: oracle.instance.config.sid, handle, expired },
+    });
+  }
+
   recordArchivedLogDeleted(path: string): void {
     const oracle = this._oracle;
     if (!oracle) return;
@@ -543,12 +566,12 @@ export class LinuxRmanContext implements IRmanOracleContext {
     });
   }
 
-  recordArchivedLogExpired(path: string): void {
+  recordArchivedLogExpired(path: string, expired: boolean): void {
     const oracle = this._oracle;
     if (!oracle) return;
     oracle.instance.getBus().publish({
       topic: 'oracle.archive-log.expired',
-      payload: { deviceId: (this._device as { id?: string }).id ?? '', sid: oracle.instance.config.sid, path },
+      payload: { deviceId: (this._device as { id?: string }).id ?? '', sid: oracle.instance.config.sid, path, expired },
     });
   }
 

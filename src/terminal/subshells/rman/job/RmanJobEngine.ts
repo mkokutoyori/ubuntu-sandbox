@@ -27,13 +27,13 @@ import type {
   IRmanOracleContext, ArchivedLogRecord, BlockCorruptionType, DatafileInfo, ShippedDatafile,
 } from '../integration/IRmanOracleContext';
 import {
-  validateBackupPiece, pieceFaultMessage, datafileFault, setValidationLines, type PieceVerdict,
+  validateBackupPiece, checkBackupPieceHeader, pieceFaultMessage, datafileFault, setValidationLines, type PieceVerdict,
 } from '../core/pieceValidation';
 import { archivedLogFromPath } from '../core/archivedLogNaming';
 import type { RmanEventBus } from '../reactive/RmanEventBus';
 import type { RmanJob } from './types';
 import type { ValidatedFile } from '../core/types';
-import type { DatafileEntry, BackupSet } from '../catalog/types';
+import type { DatafileEntry, BackupSet, BackupPiece } from '../catalog/types';
 import { BackupSetFactory } from '../catalog/BackupSetFactory';
 import { RmanTag } from '../values/RmanTag';
 import { Scn } from '../values/Scn';
@@ -2089,19 +2089,22 @@ export class RmanJobEngine implements IRmanJobEngine {
     }
     const checkLogical = params.checkLogical === 'true';
     const defauts = new Map<number, BlockCorruptionType>();
+    const freeBytes = this._ctx.getDatafileFreeBytes?.();
+    const segmentBlocks = this._ctx.getDatafileSegmentBlocks?.();
     const files: ValidatedFile[] = datafiles.map(df => {
-      const read = this._ctx.vfs.readFile(df.path);
-      const text = read.ok ? new TextDecoder().decode(read.value) : '';
       const defaut = datafileFault(this._ctx.vfs, df, checkLogical);
       if (defaut !== null) defauts.set(df.fileNo, defaut);
       const blocksExamined = Math.max(1, Math.ceil(df.sizeBytes / blockSize));
-      const blocksUsed = Math.min(blocksExamined, Math.ceil(text.length / blockSize));
+      const blocksUsed = Math.min(blocksExamined, Math.ceil(this._backupSetBytesOf([df], freeBytes) / blockSize));
+      const kinds = defaut === null ? segmentBlocks?.get(df.fileNo) : undefined;
+      const dataBlocks = Math.min(kinds?.data ?? 0, blocksUsed);
       return {
         fileNo: df.fileNo, path: df.path,
         status: defaut === null ? 'OK' : 'FAILED',
         markedCorrupt: defaut === null ? 0 : blocksExamined,
         emptyBlocks: defaut === null ? blocksExamined - blocksUsed : 0,
         blocksExamined, highScn: df.frozenCheckpointScn ?? highScn,
+        dataBlocks, indexBlocks: Math.min(kinds?.index ?? 0, blocksUsed - dataBlocks),
       };
     });
     const sectionBlocks = params.sectionSize === undefined || fileFilter === undefined ? 0 : Math.max(1, Math.floor(Number(params.sectionSize) / blockSize));
@@ -2457,7 +2460,8 @@ export class RmanJobEngine implements IRmanJobEngine {
         if (wantedLogs !== undefined && !wantedLogs.has(log.path)) continue;
         const present = this._ctx.vfs.fileExists(log.path);
         if (present) available++;
-        else { expired++; this._ctx.recordArchivedLogExpired?.(log.path); }
+        else expired++;
+        if (present === (log.expired === true)) this._ctx.recordArchivedLogExpired?.(log.path, !present);
         this._bus.emit({
           type: 'CROSSCHECK_PIECE', jobId, kind: 'archived log',
           status: present ? 'AVAILABLE' : 'EXPIRED', path: log.path, thread: log.thread, sequence: log.sequence,
@@ -2472,7 +2476,8 @@ export class RmanJobEngine implements IRmanJobEngine {
         const piece = set.pieces[0];
         const present = this._ctx.vfs.fileExists(piece.path);
         if (present) available++;
-        else { this._catalog.expirePiece(piece.key); expired++; }
+        else expired++;
+        this._recordCrosscheckVerdict(piece, present);
         this._bus.emit({
           type: 'CROSSCHECK_PIECE', jobId, kind: type === 'CONTROLFILECOPY' ? 'control file copy' : 'datafile copy',
           status: present ? 'AVAILABLE' : 'EXPIRED', path: piece.path, recid: piece.key.bpKey, stamp: oracleStamp(this._ctx, piece.completionTime),
@@ -2538,9 +2543,11 @@ export class RmanJobEngine implements IRmanJobEngine {
       if (keptSets !== undefined && !keptSets.has(p.bsKey)) continue;
       if (setKeys !== undefined && !setKeys.has(p.bsKey)) continue;
       if (pieceKeys !== undefined && !pieceKeys.has(p.key.bpKey)) continue;
-      const intacte = validateBackupPiece(this._ctx.vfs, p.path).fault === null;
+      if (p.status === 'UNAVAILABLE') continue;
+      const intacte = checkBackupPieceHeader(this._ctx.vfs, p.path).fault === null;
       if (intacte) available++;
-      else { this._catalog.expirePiece(p.key); expired++; }
+      else expired++;
+      this._recordCrosscheckVerdict(p, intacte);
       this._bus.emit({
         type: 'CROSSCHECK_PIECE', jobId: job?.id ?? '', kind: 'backup piece',
         status: intacte ? 'AVAILABLE' : 'EXPIRED', path: p.path, recid: p.key.bpKey, stamp: oracleStamp(this._ctx, p.completionTime),
@@ -2548,6 +2555,13 @@ export class RmanJobEngine implements IRmanJobEngine {
     }
     this._bus.emit({ type: 'CROSSCHECK_DONE', available, expired });
     return ok(undefined);
+  }
+
+  private _recordCrosscheckVerdict(piece: BackupPiece, found: boolean): void {
+    if (found === (piece.status !== 'EXPIRED')) return;
+    if (found) this._catalog.setSetStatus(piece.bsKey, 'AVAILABLE', [piece.key.bpKey]);
+    else this._catalog.expirePiece(piece.key);
+    this._ctx.recordBackupPieceExpired?.(piece.path, !found);
   }
 
   private _doDeleteExpired(job: RmanJob): Result<void, RmanError> {
