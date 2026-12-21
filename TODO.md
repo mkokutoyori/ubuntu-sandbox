@@ -4856,6 +4856,17 @@ hachage et declenche la rotation puis le vacuum. Non ferme parce que ces comport
 `systemd-journald` sous une configuration non par defaut, ce qui exige d'ecrire sous `/etc/systemd` et de lancer un demon en root dans
 le conteneur - l'action que ce depot refuse deja pour auditd - et que la source de systemd 255.4 n'est pas disponible ici.
 
+### [cisco-syslog-notifications] `snmp-server enable traps syslog` est stocke et rendu, aucune notification n'est envoyee
+Mesure (CiscoRouter) : `snmp-server enable traps syslog` est accepte en silence et rendu par `show running-config`, mais aucun
+`clogMessageGenerated` (CISCO-SYSLOG-MIB, github.com/cisco/cisco-mibs v2/CISCO-SYSLOG-MIB.my) ne part, et l'agent SNMP n'expose ni
+`clogHistoryTable` ni `clogNotificationsSent`. La derniere ligne de `show logging history` suit a la place `logging snmp-trap <niveau>`
+et dit `SNMP notifications enabled, severity <niveau> or higher`, formulation qu'aucune source ne donne : la reference Embedded
+Syslog Manager (official_docs/cisco/ios-management, `logging history`, Examples) ecrit `SNMP notifications enabled, 0 notifications
+sent` apres `snmp-server enable traps syslog`, le niveau des notifications etant celui de `logging history`. Non ferme ici parce que
+c'est une brique a part : emettre `clogMessageGenerated` par l'agent du routeur (varbinds clogHistFacility, clogHistSeverity,
+clogHistMsgName, clogHistMsgText, clogHistTimestamp), compter les envois, et decider le sort de `logging snmp-trap`, que la reference
+du depot ne documente pas.
+
 ### [linux-daemon-binaries] un binaire de demon tape au clavier ne lance pas le demon
 Mesure (SRV de `LinuxServer`, root) : `type cron` repond `cron is /usr/sbin/cron` et `type init` `init is /usr/sbin/init`, mais `cron`
 et `init` tapes par leur nom repondent `bash: cron: command not found` (statut 127), tandis que `/usr/sbin/cron`, `/sbin/init` ou

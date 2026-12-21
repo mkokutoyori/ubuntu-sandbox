@@ -1,6 +1,7 @@
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import type { NetSnmpHost } from '@/network/snmp/netsnmp/NetSnmpClient';
 import type { IPAddress } from '@/network/core/types';
+import { timeTicksOfMs } from '@/network/snmp/types';
 
 export function linuxNetSnmpHost(ctx: LinuxCommandContext): NetSnmpHost {
   return {
@@ -10,7 +11,7 @@ export function linuxNetSnmpHost(ctx: LinuxCommandContext): NetSnmpHost {
       const users = ctx.executor.userMgr;
       return users.getUser(users.currentUser)?.home ?? '/root';
     },
-    uptimeTicks: () => Math.floor(ctx.executor.lifecycle.uptimeSeconds() * 100),
+    uptimeTicks: () => timeTicksOfMs(ctx.executor.lifecycle.uptimeSeconds() * 1000),
     localAddress: (): IPAddress | null => {
       for (const port of ctx.net.getPorts().values()) {
         const address = port.getIPAddress();
