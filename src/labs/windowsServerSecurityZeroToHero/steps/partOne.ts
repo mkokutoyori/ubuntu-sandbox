@@ -29,7 +29,7 @@ export const PART_ONE_STEPS: readonly TutorialStep[] = [
 
 export const PART_ONE_CHAPTER_THREE: readonly TutorialStep[] = [
   server('ch03-ou-suis-je', 'Get-Location', [/^C:\\Users\\Administrator$/m]),
-  server('ch03-lister', 'Set-Location C:\\\nGet-ChildItem', [/^d-----\s+.+\s+Compta\s*$/m, /^d-----\s+.+\s+Windows\s*$/m]),
+  server('ch03-lister', 'Set-Location C:\\\nGet-ChildItem', [/^d----\s+.+\s+Compta\s*$/m, /^d----\s+.+\s+Windows\s*$/m]),
   server('ch03-contenu', 'Get-Content C:\\Compta\\clients.csv', [/^id;client;solde$/m, /^2;Garage Moteur;8790\.00$/m]),
   server('ch03-aide', 'Get-Command -Noun LocalUser | Select-Object Name', [/^Get-LocalUser\s*$/m, /^New-LocalUser\s*$/m, /^Disable-LocalUser\s*$/m]),
   server('ch03-help', 'Get-Help Get-LocalUser', [/^NAME\n\s+Get-LocalUser$/m, /SYNTAX/]),

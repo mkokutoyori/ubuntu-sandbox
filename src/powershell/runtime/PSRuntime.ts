@@ -129,6 +129,14 @@ function shortestSingleText(value: number): string {
 
 const COMMON_SWITCH_PARAMETERS: readonly string[] = ['verbose', 'debug', 'whatif', 'confirm'];
 
+function slotOfParameter(slots: ReadonlyMap<string, number> | undefined, key: string): number {
+  if (slots === undefined) return 0;
+  const exact = slots.get(key);
+  if (exact !== undefined) return exact;
+  for (const [typed, slot] of slots) if (key.startsWith(typed)) return slot;
+  return 0;
+}
+
 function performing(action: string, target: string): string {
   return `Performing the operation "${action}" on target "${target}".`;
 }
@@ -3385,14 +3393,14 @@ export class PSRuntime {
           return this.runScriptFile(block, named, positional, env, pipeInput, psValueToString(target ?? ''));
         }
       }
-      return this.dispatchCmdlet(tname, positional, named, pipeInput, env, this.rawArguments(node, named, positional, argumentSpans, true));
+      return this.dispatchCmdlet(tname, positional, named, pipeInput, env, this.rawArguments(node, named, positional, argumentSpans, true), undefined, this.parameterSlots(node, argumentSpans, true));
     }
 
     const aliasDefinition = this.userAliases.get(lname)?.definition.toLowerCase();
     if (aliasDefinition !== undefined) {
       const aliasedFunction = this.functions.get(aliasDefinition);
       if (aliasedFunction) return this.callUserFunction(aliasedFunction, this.applyDefaultParams(aliasDefinition, named, env), positional, env, pipeInput);
-      return this.dispatchCmdlet(aliasDefinition, positional, named, pipeInput, env, this.rawArguments(node, named, positional, argumentSpans), invocationName);
+      return this.dispatchCmdlet(aliasDefinition, positional, named, pipeInput, env, this.rawArguments(node, named, positional, argumentSpans), invocationName, this.parameterSlots(node, argumentSpans));
     }
 
     // User-defined function
@@ -3424,7 +3432,7 @@ export class PSRuntime {
     }
 
     // Registry dispatch
-    return this.dispatchCmdlet(lname, positional, named, pipeInput, env, this.rawArguments(node, named, positional, argumentSpans), invocationName);
+    return this.dispatchCmdlet(lname, positional, named, pipeInput, env, this.rawArguments(node, named, positional, argumentSpans), invocationName, this.parameterSlots(node, argumentSpans));
   }
 
   private pipelineText(pipeInput: PSValue): string | null {
@@ -3958,27 +3966,42 @@ export class PSRuntime {
     }
   }
 
-  private returnCommonSwitchArguments(named: Record<string, PSValue>, positional: PSValue[]): PSValue[] {
-    const returned: PSValue[] = [];
-    for (const key of COMMON_SWITCH_PARAMETERS) {
-      const value = named[key];
-      if (value === undefined || typeof value === 'boolean') continue;
-      returned.push(value);
-      named[key] = true;
-    }
-    return returned.length === 0 ? positional : [...returned, ...positional];
-  }
-
-  private returnSwitchArguments(cmdlet: ICmdlet, named: Record<string, PSValue>, positional: PSValue[]): PSValue[] {
-    const returned: PSValue[] = [];
-    for (const switchName of cmdlet.switchParameters ?? []) {
+  private returnSwitchArguments(
+    switchNames: readonly string[], named: Record<string, PSValue>, positional: PSValue[], slots?: ReadonlyMap<string, number>,
+  ): PSValue[] {
+    const returned: Array<{ slot: number; value: PSValue }> = [];
+    for (const switchName of switchNames) {
       const key = switchName.toLowerCase();
       const value = named[key];
       if (value === undefined || typeof value === 'boolean') continue;
-      returned.push(value);
+      returned.push({ slot: slotOfParameter(slots, key), value });
       named[key] = true;
     }
-    return returned.length === 0 ? positional : [...returned, ...positional];
+    if (returned.length === 0) return positional;
+    const placed = [...positional];
+    returned
+      .sort((left, right) => left.slot - right.slot)
+      .forEach(({ slot, value }, inserted) => placed.splice(Math.min(slot + inserted, placed.length), 0, value));
+    return placed;
+  }
+
+  private parameterSlots(node: PSCommand, spans: readonly number[], skipTarget = false): ReadonlyMap<string, number> | undefined {
+    if (node.sequence === undefined) return undefined;
+    const slots = new Map<string, number>();
+    let argumentIndex = 0;
+    let preceding = 0;
+    let skipping = skipTarget;
+    for (const item of node.sequence) {
+      if (item.type === 'CommandParameter') {
+        const parameter = item as PSCommandParameter;
+        if (parameter.value !== null) slots.set(parameter.name.toLowerCase(), preceding);
+        continue;
+      }
+      const span = spans[argumentIndex++] ?? 0;
+      if (skipping) { skipping = false; continue; }
+      preceding += span;
+    }
+    return slots;
   }
 
   private resolveParameterPrefixes(declaredNames: readonly string[] | undefined, named: Record<string, PSValue>, closed = false): void {
@@ -4015,9 +4038,10 @@ export class PSRuntime {
     env: PSEnvironment,
     nativeArguments?: string[],
     invocationName?: string,
+    slots?: ReadonlyMap<string, number>,
   ): PSValue {
     named = this.expandCommonParameterAliases(named);
-    positional = this.returnCommonSwitchArguments(named, positional);
+    positional = this.returnSwitchArguments(COMMON_SWITCH_PARAMETERS, named, positional, slots);
     const { common, rest: cmdletNamed } = takeCommonParameters(named);
     delete cmdletNamed['whatif'];
     delete cmdletNamed['confirm'];
@@ -4025,7 +4049,7 @@ export class PSRuntime {
     const produced: PSValue[] = [];
     let failure: unknown;
     try {
-      return this.dispatchResolved(name, positional, named, cmdletNamed, common, pipeInput, env, produced, nativeArguments, invocationName);
+      return this.dispatchResolved(name, positional, named, cmdletNamed, common, pipeInput, env, produced, nativeArguments, invocationName, slots);
     } catch (error) {
       failure = error;
       throw error;
@@ -4058,6 +4082,7 @@ export class PSRuntime {
     produced: PSValue[],
     nativeArguments?: string[],
     invocationName?: string,
+    slots?: ReadonlyMap<string, number>,
   ): PSValue {
     const prefAction       = psValueToString(env.get('ErrorActionPreference') ?? 'Continue').toLowerCase();
     const validated        = new Map(this.validatedPreferences(name, common));
@@ -4085,7 +4110,7 @@ export class PSRuntime {
         }
         throw bindingFailure;
       }
-      positional = this.returnSwitchArguments(cmdlet, cmdletNamed, positional);
+      positional = this.returnSwitchArguments(cmdlet.switchParameters ?? [], cmdletNamed, positional, slots);
       const declared = new Set(
         ((cmdlet.parameters ?? []) as readonly string[]).map(p => p.toLowerCase()));
       for (const commun of ['whatif', 'confirm'] as const) {

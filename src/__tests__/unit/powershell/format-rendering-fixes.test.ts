@@ -124,7 +124,7 @@ describe('Get-ChildItem (end-to-end through PowerShellSubShell)', () => {
     const out = await execPS(pc, 'Get-ChildItem C:\\');
     expect(out).not.toContain('GMT');
     expect(out).not.toContain('Coordinated Universal Time');
-    expect(out).toMatch(/\d{1,2}\/\d{1,2}\/\d{4} \d{1,2}:\d{2} (AM|PM)/);
+    expect(out).toMatch(/\d{1,2}\/\d{1,2}\/\d{4} +\d{1,2}:\d{2} (AM|PM)/);
   });
 
   it('shows blank Length cell for directories, real size for files', async () => {

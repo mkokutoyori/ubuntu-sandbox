@@ -84,9 +84,10 @@ describe('Scénario 3 (Windows) — audit des processus : EventID 4688 et journa
 
     it('gap confirmé : NewProcessName, ParentProcessName, SubjectUserName, NewProcessId et ProcessId (parent) sont tous absents de l\'EventData de 4688', async () => {
       const dc = new WindowsServer('DC01');
+      const sh = ps(dc);
       dc.getProcessManager().spawnProcess('cmd.exe', 1234, 'DC01\\Administrator', {});
 
-      const out = await run(ps(dc), [
+      const out = await run(sh, [
         '$Events = Get-WinEvent -FilterHashtable @{ LogName = \'Security\'; Id = 4688 }',
         '$xml = [xml]$Events[0].ToXml()',
         'foreach ($field in @(\'NewProcessName\', \'ParentProcessName\', \'SubjectDomainName\', \'SubjectUserName\', \'NewProcessId\', \'ProcessId\')) {',

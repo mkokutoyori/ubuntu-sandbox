@@ -7270,11 +7270,13 @@ The book does not rely on any of them.
   machine although they belong to a gallery module (README of mgajda83/PSWindowsUpdate); Posh-SYSLOG
   is now gated by the module path, PSWindowsUpdate is not. Labs of other books call them without
   installing the module; closing it needs those labs to install it first.
-- **The interactive session has no process.** `$PID` is the constant 1234 (`POWERSHELL_PROCESS_ID`,
-  `PSEnvironment.ts`) and `Get-Process -Id $PID` answers `Cannot find a process with the process
-  identifier 1234.`; a real session is `pwsh.exe` in the process table under that PID. The scheduled
-  `pwsh -File` action does run in a spawned process whose PID is its `$PID`; the interactive one
-  does not. The same gap is noted, for transcripts, in the PowerShell 7 logging entry above.
+- **`pwsh -Command` typed at cmd.exe is read by a second evaluator.** `PowerShellCmdShim.ts` decides
+  statement by statement whether the engine or its own small evaluator answers: a lone automatic
+  variable (`pwsh -Command "$PID"`, `"$HOME"`) prints nothing because the shim looks it up in its own
+  variables, `$Host.Name` prints nothing, and `pwsh -Command "1+1"` is handed to cmd.exe (`'1+1' is
+  not recognized…`); `Write-Output $PID` answers through the engine. The shim is a second PowerShell
+  beside `PSRuntime` (rule 2). To close: give the whole `-Command` text to the engine of the child
+  process and keep the shim only for what cmd.exe itself parses.
 - **`Group-Object -AsHashTable`.** `1,2,1 | Group-Object -AsHashTable` returns the groups as an
   `Object[]` rendered as `Count Name Group`; PowerShell returns one hashtable keyed by value
   (GroupObjectCommand.cs, `-AsHashTable`).
@@ -7318,6 +7320,39 @@ The book does not rely on any of them.
   ExchangeCmdlets.ts, GroupPolicyCmdlets.ts) join the names with `, ` and name every parameter,
   given or not (rule 2, rule 12). To close: let those cmdlets declare their mandatory parameters and
   let the binder refuse.
+- **`Get-Help` of a module command written in TypeScript.** `Get-Help Send-SyslogMessage` prints
+  `SYNTAX Send-SyslogMessage [<CommonParameters>]` and `Displays help for the Send-SyslogMessage
+  cmdlet.`, the fallback of `GetHelpCmdlet` (`MiscCmdlets.ts`) for any cmdlet without a rendered
+  page; both texts are the simulator's own. The real command is the function of
+  `public/Send-SyslogMessage.ps1`, and PowerShell builds its help from that function's comment block
+  (HelpCommentsParser.cs v7.6.0, `BuildXmlFromComments`): the synopsis, the description, the two
+  examples, the notes and links, one SYNTAX line per parameter set (`RFC5424`, `RFC3164`,
+  `BuildSyntaxForParameterSet`), positions given by positional binding, enum values in braces
+  (`Syslog_Severity`, `Syslog_Facility`, `Syslog_Protocol`, `SslProtocols`) and each parameter's
+  description taken from the `#` comment above its declaration (`DetermineParameterDescriptions`).
+  `FunctionHelp.ts` renders a single syntax line and knows neither parameter sets nor those
+  descriptions. To close: read the function from the module folder the gate found, parse it, and
+  give `helpObject` the parameter sets and descriptions; for a cmdlet without help, render the
+  partial help of HelpDisplayStrings.resx rather than an invented description. The book reads the
+  help from the module file instead.
+- **Switches that are not declared swallow the next word.** The binder treats a parameter as a switch
+  only when the cmdlet lists it in `switchParameters`; otherwise `-Force C:\x` gives `C:\x` to
+  `-Force` and the path is lost without an error. The item and content cmdlets of `PathCmdlets.ts`
+  now declare theirs (probe `probe-switch-before-a-path-keeps-the-path`); 86 other cmdlets still
+  list `Force`, `Recurse`, `PassThru`, `NoNewline` or `Append` among their parameters without
+  declaring them (DnsServerCmdlets.ts 16, ActiveDirectoryCmdlets.ts 12, DhcpServerCmdlets.ts 7,
+  NetworkCmdlets.ts 7, SmbCmdlets.ts 7, CollectionCmdlets.ts 5, DnsServerSettingsCmdlets.ts 5,
+  VariableCmdlets.ts 4, and one to three in fifteen more files, among them `Write-Host -NoNewline`,
+  `Stop-Process -Force`, `Stop-Service -Force`, `Export-Csv -Append`, `Tee-Object -Append`,
+  `Start-Transcript -Append`). The list of parameters and the list of switches are two writings of
+  one declaration (rule 2). To close: declare each parameter once with its type, and let the binder
+  read the switch from the type.
+- **The FileSystem view prints no colour, and its blank lines are not sourced.** `Get-ChildItem` now
+  prints the `children` view of FileSystem_format_ps1xml.cs (probe `probe-filesystem-children-view`),
+  but `NameString` colours directories and executables through `$PSStyle.FileInfo` on a real 7.6
+  console, which the simulator does not emit; and the two blank lines before `Directory:` and the one
+  after it are the simulator's (the group header comes from the formatter's group-by, whose line
+  layout is not in the format file). A captured 7.6 console closes the second.
 
 
 ### [powershell] a cmdlet's record carries no .NET type, and two places name the type of a value

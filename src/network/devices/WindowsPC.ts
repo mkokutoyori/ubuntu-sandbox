@@ -1053,8 +1053,24 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return {
       startedAt, username: account, runAsUser: account, configurationName: '',
       machine: this.getHostname().toUpperCase(), osVersion: `${os}.0`,
-      hostApplication: POWERSHELL_HOST_APPLICATION, processId: POWERSHELL_PROCESS_ID,
+      hostApplication: POWERSHELL_HOST_APPLICATION, processId: this.powerShellHostPids.at(-1) ?? POWERSHELL_PROCESS_ID,
     };
+  }
+
+  private powerShellHostPids: number[] = [];
+
+  private spawnConsolePowerShell(): number {
+    const console = this.procMgr.getProcessesByName('cmd.exe')[0] ?? this.procMgr.getProcessesByName('explorer.exe')[0];
+    const user = this.userMgr.currentUser;
+    return this.procMgr.spawnProcess('pwsh.exe', console?.pid ?? 4, this.userMgr.qualifiedAccountName(user) ?? user, {
+      session: 'Console', sessionId: 1, elevation: this.resolveElevationForCurrentUser(),
+    }).pid;
+  }
+
+  beginPowerShellHost(): number {
+    const pid = this.spawnConsolePowerShell();
+    this.powerShellHostPids.push(pid);
+    return pid;
   }
 
   private explicitTranscripts: Array<{ path: string; invocationHeader: boolean }> = [];
@@ -1084,7 +1100,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return `${header}${this.powerShellPrompt}${command}\n${output ? `${output}\n` : ''}`;
   }
 
-  endPowerShellHost(typedExit: boolean): void {
+  endPowerShellHost(typedExit: boolean, hostPid?: number): void {
+    if (hostPid !== undefined && this.powerShellHostPids.includes(hostPid)) {
+      this.powerShellHostPids = this.powerShellHostPids.filter(pid => pid !== hostPid);
+      this.procMgr.killProcess(hostPid, true, true);
+    }
     const ended = this.simulatedDate();
     for (const session of this.explicitTranscripts.reverse()) {
       this.appendToFile(session.path, `${typedExit ? `${this.powerShellPrompt}exit\n` : ''}${transcriptEpilogue(ended)}`);
@@ -5118,9 +5138,15 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   private async inChildProcess<T>(run: () => T | Promise<T>): Promise<T> {
     const restoreLocation = this.captureLocation();
+    const interpreter = this.getPowerShellInterpreter();
+    const inheritedPid = interpreter.getVariable('PID');
+    const child = this.spawnConsolePowerShell();
+    interpreter.setVariable('PID', child);
     try {
       return await run();
     } finally {
+      interpreter.setVariable('PID', inheritedPid ?? POWERSHELL_PROCESS_ID);
+      this.procMgr.killProcess(child, true, true);
       restoreLocation();
     }
   }

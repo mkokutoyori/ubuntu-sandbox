@@ -412,11 +412,9 @@ export class WindowsProcessManager implements ServiceProcessHost {
     this.processes.delete(proc.pid);
   }
 
-  /**
-   * Resolve {USER} placeholder in owner field.
-   */
-  resolveOwner(proc: WindowsProcess, currentUser: string): string {
-    return proc.owner === '{USER}' ? `${currentUser}` : proc.owner;
+  qualifiedOwner(proc: WindowsProcess, currentUser: string, hostname: string): string {
+    const owner = proc.owner === '{USER}' ? currentUser : proc.owner;
+    return owner.includes('\\') ? owner : `${hostname}\\${owner}`;
   }
 
   identityOfService(serviceName: string): ListenerIdentity {

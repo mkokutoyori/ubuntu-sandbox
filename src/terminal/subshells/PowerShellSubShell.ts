@@ -73,6 +73,7 @@ export class PowerShellSubShell implements ISubShell {
    */
   private session: WindowsShellSession | null = null;
   private userPromptText: string | null = null;
+  private hostPid: number | undefined;
 
   private constructor(device: Equipment) {
     this.device = device;
@@ -113,6 +114,10 @@ export class PowerShellSubShell implements ISubShell {
     // Wire Test-Path to filesystem + registry
     subShell.interp.testPathHook = (path: string) => subShell.devicePathExists(path);
     subShell.interp.historyHook = () => subShell.commandHistory;
+    if (device instanceof WindowsPC) {
+      subShell.hostPid = device.beginPowerShellHost();
+      subShell.interp.setVariable('PID', subShell.hostPid);
+    }
     return {
       subShell,
       banner: PWSH_BANNER.split('\n'),
@@ -194,7 +199,7 @@ export class PowerShellSubShell implements ISubShell {
     const afterFinalBacktick = /`\s+$/.test(command) ? command.slice(command.trimEnd().length) : '';
 
     if (trimmed.toLowerCase() === 'exit') {
-      if (this.device instanceof WindowsPC) this.device.endPowerShellHost(true);
+      if (this.device instanceof WindowsPC) this.device.endPowerShellHost(true, this.hostPid);
       return { output: [], exit: true, prompt: this.getPrompt() };
     }
 
@@ -487,7 +492,7 @@ export class PowerShellSubShell implements ISubShell {
   }
 
   dispose(): void {
-    if (this.device instanceof WindowsPC) this.device.endPowerShellHost(false);
+    if (this.device instanceof WindowsPC) this.device.endPowerShellHost(false, this.hostPid);
   }
 
   private async resolveEmbeddedReadHost(line: string): Promise<string | null> {

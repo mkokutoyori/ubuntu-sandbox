@@ -242,6 +242,7 @@ export class SplitPathCmdlet implements ICmdlet {
 export class JoinPathCmdlet implements ICmdlet {
   readonly name = 'join-path';
   readonly parameters = ['Path', 'ChildPath', 'AdditionalChildPath', 'Resolve'] as const;
+  readonly switchParameters = ['Resolve'] as const;
   readonly parameterValues = { Path: 'path' } as const;
   readonly aliases = [] as const;
 
@@ -266,6 +267,7 @@ function hasControlCharacter(text: string): boolean {
 export class TestPathCmdlet implements ICmdlet {
   readonly name = 'test-path';
   readonly parameters = ['Path', 'LiteralPath', 'PathType', 'Filter', 'Include', 'Exclude', 'IsValid', 'Newer', 'OlderThan'] as const;
+  readonly switchParameters = ['IsValid'] as const;
   readonly parameterValues = { Path: 'path', LiteralPath: 'path' } as const;
   readonly aliases = [] as const;
 
@@ -562,12 +564,11 @@ function entryObject(dir: string, e: DirEntry, shown: 'name' | 'full' = 'name'):
 
 function modeOf(isDirectory: boolean, attrs: ReadonlySet<string>): string {
   return [
-    isDirectory ? 'd' : '-',
+    attrs.has('reparsepoint') ? 'l' : isDirectory ? 'd' : '-',
     attrs.has('archive') ? 'a' : '-',
     attrs.has('readonly') ? 'r' : '-',
     attrs.has('hidden') ? 'h' : '-',
     attrs.has('system') ? 's' : '-',
-    '-',
   ].join('');
 }
 
@@ -577,6 +578,7 @@ export class GetContentCmdlet implements ICmdlet {
   readonly name = 'get-content';
   readonly displayName = 'Get-Content';
   readonly parameters = ['Path', 'LiteralPath', 'ReadCount', 'TotalCount', 'First', 'Head', 'Tail', 'Last', 'Filter', 'Include', 'Exclude', 'Force', 'Raw', 'Encoding', 'Delimiter', 'Wait', 'Stream', 'AsByteStream'] as const;
+  readonly switchParameters = ['Force', 'Raw', 'Wait', 'AsByteStream'] as const;
   readonly parameterValues = { Path: 'path', LiteralPath: 'path' } as const;
   readonly aliases = ['cat', 'type', 'gc'] as const;
 
@@ -667,6 +669,7 @@ function firstNumberOf(ctx: CmdletContext, keys: readonly string[]): number | un
 export class SetContentCmdlet implements ICmdlet {
   readonly name = 'set-content';
   readonly parameters = ['Path', 'LiteralPath', 'Value', 'Force', 'Encoding', 'PassThru', 'NoNewline', 'Stream', 'Filter', 'Include', 'Exclude', 'WhatIf'] as const;
+  readonly switchParameters = ['Force', 'PassThru', 'NoNewline'] as const;
   readonly parameterValues = { Path: 'path', LiteralPath: 'path' } as const;
   readonly aliases = ['sc'] as const;
 
@@ -702,6 +705,7 @@ export class SetContentCmdlet implements ICmdlet {
 export class ClearContentCmdlet implements ICmdlet {
   readonly name = 'clear-content';
   readonly parameters = ['Path', 'LiteralPath', 'Force', 'Stream', 'Filter', 'Include', 'Exclude', 'WhatIf'] as const;
+  readonly switchParameters = ['Force'] as const;
   readonly parameterValues = { Path: 'path', LiteralPath: 'path' } as const;
   readonly aliases = ['clc'] as const;
 
@@ -731,6 +735,7 @@ export class ClearContentCmdlet implements ICmdlet {
 export class AddContentCmdlet implements ICmdlet {
   readonly name = 'add-content';
   readonly parameters = ['Path', 'LiteralPath', 'Value', 'Force', 'Encoding', 'PassThru', 'NoNewline', 'Stream', 'Filter', 'Include', 'Exclude', 'WhatIf'] as const;
+  readonly switchParameters = ['Force', 'PassThru', 'NoNewline'] as const;
   readonly parameterValues = { Path: 'path', LiteralPath: 'path' } as const;
   readonly aliases = ['ac'] as const;
 
@@ -819,6 +824,7 @@ function newItems(ctx: CmdletContext, typedType: string): PSValue {
 export class NewItemCmdlet implements ICmdlet {
   readonly name = 'new-item';
   readonly parameters = ['Path', 'Name', 'ItemType', 'Value', 'Force', 'WhatIf'] as const;
+  readonly switchParameters = ['Force'] as const;
   readonly parameterValues = { Path: 'path' } as const;
   readonly aliases = ['ni'] as const;
 
@@ -987,6 +993,7 @@ class Removal {
 export class RemoveItemCmdlet implements ICmdlet {
   readonly name = 'remove-item';
   readonly parameters = ['Path', 'LiteralPath', 'Filter', 'Include', 'Exclude', 'Recurse', 'Force', 'Stream', 'WhatIf'] as const;
+  readonly switchParameters = ['Recurse', 'Force'] as const;
   readonly parameterValues = { Path: 'path', LiteralPath: 'path' } as const;
   readonly aliases = ['rm', 'del', 'ri', 'rmdir', 'erase', 'rd'] as const;
 
@@ -1228,6 +1235,7 @@ export class CopyItemCmdlet implements ICmdlet {
   readonly name = 'copy-item';
   readonly displayName = 'Copy-Item';
   readonly parameters = ['Path', 'LiteralPath', 'Destination', 'Filter', 'Include', 'Exclude', 'Recurse', 'Force', 'PassThru', 'Container', 'WhatIf', 'Confirm', 'Credential', 'ToSession', 'FromSession'] as const;
+  readonly switchParameters = ['Recurse', 'Force', 'PassThru', 'Container'] as const;
   readonly parameterValues = { Path: 'path', LiteralPath: 'path', Destination: 'path' } as const;
   readonly aliases = ['cp', 'copy', 'cpi'] as const;
 
@@ -1346,7 +1354,7 @@ function itemObject(
     FullName: absolute,
     PSIsContainer: isDir,
     Extension: isDir ? '' : (name.includes('.') ? name.slice(name.lastIndexOf('.')) : ''),
-    Mode: isDir ? 'd-----' : '-a----',
+    Mode: modeOf(isDir, new Set(isDir ? [] : ['archive'])),
   };
   return renderedAs(record, () => absolute);
 }
@@ -1408,6 +1416,7 @@ function moveItem(ctx: CmdletContext, fs: FileSystem, source: string, destinatio
 export class MoveItemCmdlet implements ICmdlet {
   readonly name = 'move-item';
   readonly parameters = ['Path', 'LiteralPath', 'Destination', 'Filter', 'Include', 'Exclude', 'Force', 'PassThru', 'WhatIf'] as const;
+  readonly switchParameters = ['Force', 'PassThru'] as const;
   readonly parameterValues = { Path: 'path', LiteralPath: 'path', Destination: 'path' } as const;
   readonly aliases = ['mv', 'move', 'mi'] as const;
 
@@ -1477,6 +1486,7 @@ function renameItem(ctx: CmdletContext, fs: FileSystem, typed: string, name: str
 export class RenameItemCmdlet implements ICmdlet {
   readonly name = 'rename-item';
   readonly parameters = ['Path', 'LiteralPath', 'NewName', 'Force', 'PassThru', 'WhatIf'] as const;
+  readonly switchParameters = ['Force', 'PassThru'] as const;
   readonly parameterValues = { Path: 'path', LiteralPath: 'path' } as const;
   readonly aliases = ['ren', 'rni'] as const;
 
@@ -1510,6 +1520,7 @@ export class MkdirCmdlet implements ICmdlet {
   readonly name = 'mkdir';
   readonly displayName = 'mkdir';
   readonly parameters = ['Path', 'Name', 'Value', 'Force', 'WhatIf'] as const;
+  readonly switchParameters = ['Force'] as const;
   readonly parameterValues = { Path: 'path' } as const;
   readonly aliases = ['md'] as const;
 
@@ -1523,6 +1534,7 @@ export class MkdirCmdlet implements ICmdlet {
 export class OutFileCmdlet implements ICmdlet {
   readonly name = 'out-file';
   readonly parameters = ['FilePath', 'LiteralPath', 'Encoding', 'Append', 'Force', 'NoClobber', 'Width', 'NoNewline'] as const;
+  readonly switchParameters = ['Append', 'Force', 'NoClobber', 'NoNewline'] as const;
   readonly parameterValues = { FilePath: 'path', LiteralPath: 'path' } as const;
   readonly aliases = [] as const;
 
@@ -1600,6 +1612,7 @@ export class GetItemPropertyCmdlet implements ICmdlet {
 export class SetItemPropertyCmdlet implements ICmdlet {
   readonly name = 'set-itemproperty';
   readonly parameters = ['Path', 'LiteralPath', 'Name', 'Value', 'Force', 'PassThru', 'Type'] as const;
+  readonly switchParameters = ['Force', 'PassThru'] as const;
   readonly parameterValues = { Path: 'path', LiteralPath: 'path' } as const;
   readonly displayName = 'Set-ItemProperty';
   readonly aliases = ['sp'] as const;
@@ -1641,6 +1654,7 @@ export class SetItemPropertyCmdlet implements ICmdlet {
 export class NewItemPropertyCmdlet implements ICmdlet {
   readonly name = 'new-itemproperty';
   readonly parameters = ['Path', 'LiteralPath', 'Name', 'Value', 'PropertyType', 'Force', 'PassThru'] as const;
+  readonly switchParameters = ['Force', 'PassThru'] as const;
   readonly parameterValues = { Path: 'path', LiteralPath: 'path' } as const;
   readonly displayName = 'New-ItemProperty';
   readonly aliases = [] as const;
@@ -1681,6 +1695,7 @@ export class NewItemPropertyCmdlet implements ICmdlet {
 export class RemoveItemPropertyCmdlet implements ICmdlet {
   readonly name = 'remove-itemproperty';
   readonly parameters = ['Path', 'LiteralPath', 'Name', 'Force', 'Include', 'Exclude', 'Filter'] as const;
+  readonly switchParameters = ['Force'] as const;
   readonly parameterValues = { Path: 'path', LiteralPath: 'path' } as const;
   readonly displayName = 'Remove-ItemProperty';
   readonly aliases = ['rp'] as const;
@@ -1714,6 +1729,7 @@ export class ClearItemPropertyCmdlet implements ICmdlet {
   readonly name = 'clear-itemproperty';
   readonly displayName = 'Clear-ItemProperty';
   readonly parameters = ['Path', 'LiteralPath', 'Name', 'Force', 'Include', 'Exclude', 'Filter'] as const;
+  readonly switchParameters = ['Force'] as const;
   readonly parameterValues = { Path: 'path', LiteralPath: 'path' } as const;
   readonly aliases = ['clp'] as const;
 
@@ -1745,6 +1761,7 @@ export class ClearItemPropertyCmdlet implements ICmdlet {
 export class GetItemCmdlet implements ICmdlet {
   readonly name = 'get-item';
   readonly parameters = ['Path', 'LiteralPath', 'Filter', 'Include', 'Exclude', 'Force', 'Stream'] as const;
+  readonly switchParameters = ['Force'] as const;
   readonly parameterValues = { Path: 'path', LiteralPath: 'path' } as const;
   readonly aliases = ['gi'] as const;
 
@@ -1788,6 +1805,7 @@ export class GetItemCmdlet implements ICmdlet {
 export class SetItemCmdlet implements ICmdlet {
   readonly name = 'set-item';
   readonly parameters = ['Path', 'LiteralPath', 'Value', 'Force', 'PassThru', 'Type'] as const;
+  readonly switchParameters = ['Force', 'PassThru'] as const;
   readonly parameterValues = { Path: 'path', LiteralPath: 'path' } as const;
   readonly aliases = [] as const;
 

@@ -1615,21 +1615,24 @@ class WindowsProcessAdapter implements IProcessProvider {
 
   private mgr() { return this.pc.getProcessManager(); }
   private isAdmin(): boolean { return this.pc.getUserManager().isCurrentUserAdmin(); }
+  private info(p: import('@/network/devices/windows/WindowsProcessManager').WindowsProcess): ProcessInfo {
+    return toProcessInfo(p, this.mgr().qualifiedOwner(p, this.pc.getUserManager().currentUser, this.pc.getHostname()));
+  }
 
   listProcesses(nameFilter?: string): ProcessInfo[] {
     const all = this.mgr().getAllProcesses();
     const filtered = nameFilter
       ? all.filter(p => p.name.toLowerCase().includes(nameFilter.toLowerCase()))
       : all;
-    return filtered.map(toProcessInfo);
+    return filtered.map(p => this.info(p));
   }
   getProcess(nameOrPid: string | number): ProcessInfo | null {
     if (typeof nameOrPid === 'number') {
       const p = this.mgr().getProcess(nameOrPid);
-      return p ? toProcessInfo(p) : null;
+      return p ? this.info(p) : null;
     }
     const byName = this.mgr().getProcessesByName(nameOrPid);
-    return byName.length > 0 ? toProcessInfo(byName[0]) : null;
+    return byName.length > 0 ? this.info(byName[0]) : null;
   }
   killProcess(nameOrPid: string | number): string {
     if (typeof nameOrPid === 'number') {
@@ -1648,20 +1651,20 @@ class WindowsProcessAdapter implements IProcessProvider {
       opts?.user ?? (this.pc as unknown as { getCurrentUser?: () => string }).getCurrentUser?.() ?? 'User',
       { session: 'Console', sessionId: 1 },
     );
-    return spawned ? toProcessInfo(spawned) : null;
+    return spawned ? this.info(spawned) : null;
   }
   checkCredential(userName: string, password: string): boolean {
     return this.pc.checkPassword(userName, password);
   }
 }
 
-function toProcessInfo(p: import('@/network/devices/windows/WindowsProcessManager').WindowsProcess): ProcessInfo {
+function toProcessInfo(p: import('@/network/devices/windows/WindowsProcessManager').WindowsProcess, owner: string): ProcessInfo {
   return {
     pid: p.pid,
     startedAtMs: p.startedAtMs,
     name: p.name,
     ppid: p.ppid,
-    owner: p.owner,
+    owner,
     handles: p.handles,
     npmK: p.npmK,
     pmK: p.pmK,

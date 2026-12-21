@@ -18,6 +18,7 @@
 import { renderTable, type TableColumn, padToWidth } from '../shells/cli/TextTable';
 import { testConnectionView } from './TestConnectionViews';
 import { commandInfoView } from './CommandInfoView';
+import { fileSystemChildrenTable } from './FileSystemView';
 import { psValueToString, registeredDisplay } from '@/powershell/runtime/PSExpansion';
 import { eventDefaultView } from './eventlog/EventViews';
 import { formatDouble } from '@/powershell/runtime/dotnetNumber';
@@ -655,6 +656,11 @@ export function formatTable(objects: PSObject[], args: string): string {
     }
   }
 
+  if (properties === null && !hideHeaders) {
+    const children = fileSystemChildrenView(objects);
+    if (children !== null) return children;
+  }
+
   // Determine columns
   const columns = properties || Object.keys(objects[0]);
 
@@ -763,9 +769,7 @@ export function formatDefault(objects: PSObject[]): string {
     if (certificates !== null) {
       return certificates.map(group => `\n\n   PSParentPath: ${group.parent}\n${formatTable(group.rows, columns)}`).join('');
     }
-    const directories = filesystemDirectories(objects);
-    if (directories === null) return formatTable(objects, columns);
-    return directories.map(group => `\n\n    Directory: ${group.directory}\n${formatTable(group.rows, columns)}`).join('');
+    return fileSystemChildrenView(objects) ?? formatTable(objects, columns);
   }
   if (keys.length <= 4 && !documentedAsList(keys)) return formatTable(objects, '');
   return formatList(objects, '');
@@ -846,6 +850,12 @@ function certificateParents(objects: PSObject[]): Array<{ parent: string; rows: 
     groups.set(parent, [...(groups.get(parent) ?? []), object]);
   }
   return [...groups].map(([parent, rows]) => ({ parent, rows }));
+}
+
+function fileSystemChildrenView(objects: PSObject[]): string | null {
+  const directories = filesystemDirectories(objects);
+  if (directories === null) return null;
+  return directories.map(group => `\n\n    Directory: ${group.directory}\n${fileSystemChildrenTable(group.rows)}`).join('');
 }
 
 function filesystemDirectories(objects: PSObject[]): Array<{ directory: string; rows: PSObject[] }> | null {
