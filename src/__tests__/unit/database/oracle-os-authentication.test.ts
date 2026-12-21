@@ -64,8 +64,9 @@ describe('engine — OS group gate on privileged connections', () => {
     db.catalog.addStmtAuditOption({ auditOption: 'SESSION', userName: null, success: 'BY ACCESS', failure: 'BY ACCESS' });
     const { sid } = db.connectAsSysdba(dbaCtx);
     expect(sid).toBeGreaterThan(0);
+    const auditSessionId = db.getSession(sid)?.auditSessionId;
     const logon = db.catalog.getAuditTrail().find(
-      e => e.actionName === 'LOGON' && e.sessionId === sid);
+      e => e.actionName === 'LOGON' && e.sessionId === auditSessionId);
     expect(logon?.osUsername).toBe('oracle');
     expect(logon?.userhost).toBe('dbsrv');
   });

@@ -8,7 +8,7 @@ import { coerceDateValue } from '../functions/dateSupport';
 import { renderDateFormat } from '../functions/dateFormatModel';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { formatInterval, intervalPrecisionOf, parseIntervalText, type IntervalPrecision } from '../functions/intervalValue';
-import { findColumnFormat } from './ColumnCommand';
+import { alphanumericFormatWidth, findColumnFormat } from './ColumnCommand';
 import { FUNCTION_ORDER, type BreakSpec, type ComputeFunction, type ComputeSpec } from './ReportSpecs';
 import { renderReportTitle, renderTitle, type SqlPlusTitle, type TitleContext, type TitlePosition } from './SqlPlusTitle';
 import type { SqlPlusDefineValue } from './SqlPlusDefine';
@@ -81,6 +81,7 @@ interface RenderColumn {
   header: string[];
   width: number;
   numeric: boolean;
+  characterFormatOnNumber?: boolean;
   sourceIndex: number;
   format?: string;
   isDate: boolean;
@@ -404,7 +405,8 @@ export class QueryResultRenderer {
       const header = this.headingLines(fmt?.heading ?? displayName);
       const headerWidth = Math.max(...header.map(line => line.length));
 
-      let width = fmt?.width ?? 0;
+      const characterFormatOnNumber = numeric && fmt?.format !== undefined && alphanumericFormatWidth(fmt.format) !== null;
+      let width = characterFormatOnNumber ? Math.max(headerWidth, this.settings.numWidth ?? NUMBER_DISPLAY_WIDTH) : fmt?.width ?? 0;
       if (numeric && fmt?.format !== undefined && width > 0) width = Math.max(width, headerWidth);
       if (!width) {
         const declared = (col.dataType?.baseType === 'VARCHAR' || col.dataType?.baseType === 'CHAR') && col.dataType.precision !== undefined ? col.dataType.precision
@@ -430,7 +432,7 @@ export class QueryResultRenderer {
       }
       width = Math.max(1, Math.min(width, this.settings.linesize));
 
-      plan.push({ name: displayName.toUpperCase(), header, width, numeric, sourceIndex: i, format: columnFormat, isDate, timestamp, interval, floating, isLong, justify: fmt?.justify, nullText: fmt?.nullText, wrap: fmt?.wrap, foldBefore: fmt?.foldBefore, foldAfter: fmt?.foldAfter });
+      plan.push({ name: displayName.toUpperCase(), header, width, numeric, characterFormatOnNumber, sourceIndex: i, format: columnFormat, isDate, timestamp, interval, floating, isLong, justify: fmt?.justify, nullText: fmt?.nullText, wrap: fmt?.wrap, foldBefore: fmt?.foldBefore, foldAfter: fmt?.foldAfter });
     });
     return plan;
   }
@@ -513,6 +515,7 @@ export class QueryResultRenderer {
   }
 
   private renderCellLines(value: unknown, col: RenderColumn): string[] {
+    if (col.characterFormatOnNumber && value !== null && value !== undefined) return ['#'.repeat(col.width)];
     const text = this.renderValue(value, col.format, col.numeric, col.isDate, col.timestamp, col.isLong === true, col.nullText, col.interval, col.floating);
     if (text.includes('\n')) {
       return text.split('\n').flatMap(line => (line.length <= col.width ? [line] : Array.from({ length: Math.ceil(line.length / col.width) }, (_, i) => line.slice(i * col.width, (i + 1) * col.width))));
