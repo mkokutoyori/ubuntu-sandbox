@@ -42,7 +42,7 @@ import { archivedLogStamp, formatElapsed, formatFailureTime, formatOracleDate, g
 import { omfDatafileCopyPath, type OmfBackupKind } from '@/database/oracle/storage/OracleManagedFiles';
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, osAdditionalInformation } from '@/database/oracle/OracleConfig';
 import { NO_ARCHIVED_LOG, NO_BACKUP, NO_BACKUP_SET, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY } from '../core/datafileCopyListing';
-import { groupDatafilesPerSet } from '../core/datafileSetGrouping';
+import { datafileSetOpening, groupDatafilesPerSet } from '../core/datafileSetGrouping';
 import { availableCopiesOf, pieceNumberOf, pieceReadLines, readableCopyOf } from '../core/backupSetCopies';
 import { snapshotControlfilePath } from '../core/snapshotControlfile';
 import { nextAutobackupSequence, resolveFormatSpec, type ImageCopyKind } from '../core/formatSpec';
@@ -177,6 +177,12 @@ export class RmanJobEngine implements IRmanJobEngine {
     return ok(undefined);
   }
 
+  private _emitSetOpening(job: RmanJob, lines: readonly string[]): void {
+    const [start, specify] = lines;
+    this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'start_backup', pct: 10, message: start });
+    this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'specify_files', pct: 20, message: specify });
+  }
+
   private _announceKeep(job: RmanJob): void {
     const params = job.params ?? {};
     if (params.keepUntilTime === undefined) return;
@@ -297,6 +303,8 @@ export class RmanJobEngine implements IRmanJobEngine {
       return err(rmanStack(RMAN_ERRORS.RMAN_06149));
     }
 
+    const isDatafileBackup = !isControlfile && !isSpfile && !isArchivelog;
+    const opensIncrementalSet = incLevel !== undefined && isDatafileBackup && params.forRecoverOfCopy !== 'true';
     let datafiles = params.asCopy === 'true' ? this._selectedDatafiles(params) : [...this._selectedDatafiles(params)].sort((a, b) => b.sizeBytes - a.sizeBytes || a.fileNo - b.fileNo);
     if (!isArchivelog && (params.skipReadOnly === 'true' || params.skipOffline === 'true' || params.notBackedUpSince !== undefined || params.notBackedUpNTimes !== undefined)) {
       const offline = params.skipOffline === 'true' ? datafiles.filter(df => df.offline === true) : [];
@@ -336,8 +344,28 @@ export class RmanJobEngine implements IRmanJobEngine {
       if (datafiles.length === 0) return ok(undefined);
       const compromised = [...new Set(offline.map(df => df.tablespace.toUpperCase()))];
       if (compromised.length > 0) this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'skip_warning', pct: 6, message: compromised.map(name => rmanMessage(RMAN_ERRORS.RMAN_06060, name)).join('\n') });
-      this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'start_backup', pct: 10, message: `channel ORA_DISK_1: starting${compressed ? ' compressed' : ''} full datafile backup set` });
-      this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'specify_files', pct: 20, message: 'channel ORA_DISK_1: specifying datafile(s) in backup set' });
+      if (!opensIncrementalSet) this._emitSetOpening(job, datafileSetOpening(compressed, undefined));
+    }
+    if (opensIncrementalSet) {
+      if (incLevel === 1 && params.parentsResolved !== 'true') {
+        const level0Checkpoints = this._incrementalStartScns(datafiles, true);
+        const orphans = datafiles.filter(df => (level0Checkpoints.get(df.fileNo) ?? 0) === 0);
+        if (orphans.length > 0) {
+          this._bus.emit({
+            type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'no_parent', pct: 5,
+            message: [...orphans].sort((a, b) => a.fileNo - b.fileNo).map(df => `no parent backup or copy of datafile ${df.fileNo} found`).join('\n'),
+          });
+          const { skipReadOnly: _readOnly, skipOffline: _offline, notBackedUpSince: _since, notBackedUpNTimes: _times, ...rest } = params;
+          const parented = datafiles.filter(df => !orphans.includes(df));
+          for (const [level, group] of [['0', orphans], ['1', parented]] as const) {
+            if (group.length === 0) continue;
+            const done = this._doBackup({ ...job, params: { ...rest, tag: tag.label, incrementalLevel: level, parentsResolved: 'true', fileNo: group.map(df => df.fileNo).join(',') } }, channelId, what);
+            if (!done.ok) return done;
+          }
+          return ok(undefined);
+        }
+      }
+      this._emitSetOpening(job, datafileSetOpening(compressed, incLevel));
     }
     const filesPerSet = params.filesPerSet === undefined ? 0 : Number(params.filesPerSet);
     if (filesPerSet > 0 && !isControlfile && !isSpfile && !isArchivelog && params.asCopy !== 'true') {
@@ -345,7 +373,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       if (groups.length > 1) {
         const opening = job.steps.length > 0
           ? job.steps.map(step => step.message).filter(message => /^channel ORA_DISK_1: (starting|specifying)\b/.test(message))
-          : [`channel ORA_DISK_1: starting${compressed ? ' compressed' : ''} full datafile backup set`, 'channel ORA_DISK_1: specifying datafile(s) in backup set'];
+          : datafileSetOpening(compressed, incLevel);
         const { filesPerSet: _grouping, skipReadOnly: _readOnly, skipOffline: _offline, notBackedUpSince: _since, notBackedUpNTimes: _times, ...rest } = params;
         for (const [index, group] of groups.entries()) {
           if (index > 0) this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'next_set', pct: 20, message: opening.join('\n') });
@@ -380,17 +408,19 @@ export class RmanJobEngine implements IRmanJobEngine {
         : isArchivelog
           ? Math.max(1, this._bytesOf(this._logsOfBackup(params).map(log => log.path)))
           : (this._backupSetBytesOf(datafiles, freeBytes) || 1_000_000);
-    const isDatafileBackup = !isControlfile && !isSpfile && !isArchivelog;
     if (isDatafileBackup) this._ctx.switchChangeTrackingBitmap?.();
     const isIncrementalLevel1 = incLevel === 1 && isDatafileBackup;
     const incrementalStartScns = isIncrementalLevel1 ? this._incrementalStartScns(datafiles, cumulative) : undefined;
     const changedBytes = incrementalStartScns === undefined ? undefined : this._ctx.getDatafileChangedBytes?.(incrementalStartScns);
-    const writtenBytesOf = (df: DatafileInfo): number => changedBytes?.get(df.fileNo) ?? occupiedBytesOf(df);
+    const blockSize = Number(this._ctx.getSpfileParam('db_block_size') ?? 8192) || 8192;
+    const writtenBytesOf = (df: DatafileInfo): number => {
+      const changed = changedBytes?.get(df.fileNo);
+      return changed === undefined ? occupiedBytesOf(df) : Math.max(blockSize, changed);
+    };
     const readsOnlyChangedBlocks = (df: DatafileInfo): boolean => changedBytes !== undefined && (this._ctx.changeTrackingCovers?.(incrementalStartScns?.get(df.fileNo) ?? 0) ?? false);
     const readBytesOf = (df: DatafileInfo): number => readsOnlyChangedBlocks(df) ? writtenBytesOf(df) : occupiedBytesOf(df);
     const totalSize = changedBytes === undefined ? rawSize : Math.max(1, datafiles.reduce((total, df) => total + writtenBytesOf(df), 0));
     const scannedBytes = isIncrementalLevel1 ? datafiles.reduce((total, df) => total + readBytesOf(df), 0) : 0;
-    const blockSize = Number(this._ctx.getSpfileParam('db_block_size') ?? 8192) || 8192;
     const blocksOf = (bytes: number): number => Math.max(1, Math.ceil(bytes / blockSize));
     const datafileRecords = isDatafileBackup ? datafiles.map(df => ({
       fileNo: df.fileNo, checkpointScn: 0, incrementalChangeScn: incrementalStartScns?.get(df.fileNo) ?? 0,
@@ -576,7 +606,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       const body = isControlfile
         ? renderControlFileImage(`[ORACLE RMAN BACKUP PIECE - ${size} bytes]`, this._controlFileImage(isAutobackup || isSpfile || params.withSpfile === 'true'))
         : renderBackupPieceImage(
-          `[ORACLE RMAN BACKUP PIECE - ${size} bytes]`, i === 1 ? image : null);
+          `[ORACLE RMAN BACKUP PIECE - ${size} bytes]`, i === 1 ? image : null, size);
       const writeResult = this._missingDestination(params.destination, 'backup piece')
         ?? this._ctx.vfs.writeFile(path, new TextEncoder().encode(body), size, 'create-new');
       if (!writeResult.ok) {

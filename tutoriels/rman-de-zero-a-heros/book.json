@@ -17,6 +17,7 @@
     "rendu/07-regler-rman-une-fois-pour-toutes.md",
     "rendu/08-les-journaux-archives.md",
     "rendu/09-sauvegarder-a-la-carte.md",
-    "rendu/10-copies-compression-et-doubles.md"
+    "rendu/10-copies-compression-et-doubles.md",
+    "rendu/11-les-sauvegardes-incrementales.md"
   ]
 }
