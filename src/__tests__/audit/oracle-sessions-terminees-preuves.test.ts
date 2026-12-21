@@ -163,15 +163,15 @@ describe('ALTER SYSTEM KILL SESSION', () => {
     const cible = sidSerialOf('HR');
     asSys([`ALTER SYSTEM KILL SESSION '${cible}';`]);
     expect(srv.executeShellCommandSync(`grep -i "kill session" ${ALERT}`))
-      .toMatch(new RegExp(`Kill Session#: ${cible.split(',')[0]}, Serial#: ${cible.split(',')[1]}`));
+      .toMatch(new RegExp(`KILL SESSION for sid=\\(${cible.split(',')[0]}, ${cible.split(',')[1]}\\):`));
     victim.close();
   });
 
-  it('DISCONNECT SESSION IMMEDIATE termine de la meme facon', () => {
+  it('DISCONNECT SESSION IMMEDIATE coupe le processus : la victime locale perd le contact', () => {
     seedSchema();
     const victim = liveSession('hr/hr');
     asSys([`ALTER SYSTEM DISCONNECT SESSION '${sidSerialOf('HR')}' IMMEDIATE;`]);
-    expect(victim.run('SELECT * FROM DUAL;')).toContain('ORA-00028');
+    expect(victim.run('SELECT * FROM DUAL;')).toContain('ORA-03135: connection lost contact');
     victim.close();
   });
 

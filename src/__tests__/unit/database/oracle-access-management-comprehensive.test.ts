@@ -1165,8 +1165,8 @@ describe('20. ALTER SYSTEM — session lifecycle administration', () => {
     // up to IMMEDIATE / NOWAIT and surfaces ORA-00900 on the extra
     // keyword. Either failure mode is acceptable for an invented SID.
     { sql: "ALTER SYSTEM DISCONNECT SESSION '142,12345' POST_TRANSACTION;",                    want: /ORA-(00030|00031|00900)/ },
-    // SPFILE-scoped parameter mutations must succeed.
-    { sql: 'ALTER SYSTEM SET sga_target = 1G SCOPE=BOTH;',                                       want: /System altered\./i },
+    { sql: 'ALTER SYSTEM SET sga_target = 1G SCOPE=BOTH;',                                       want: /ORA-02097[\s\S]*ORA-00823/ },
+    { sql: 'ALTER SYSTEM SET sga_target = 400M SCOPE=BOTH;',                                     want: /System altered\./i },
     { sql: 'ALTER SYSTEM SET open_cursors = 500 SCOPE=BOTH;',                                   want: /System altered\./i },
     { sql: "SELECT value FROM v\$parameter WHERE name = 'open_cursors';",                       want: /^\s*500\s*$/m },
     // Cache & log maintenance.

@@ -46,9 +46,9 @@ describe('Init Parameters (Section 4.1)', () => {
     expect(val).toBeTruthy();
   });
 
-  test('sga_max_size parameter is set', () => {
-    const val = db.instance.getParameter('sga_max_size');
-    expect(val).toBe('1G');
+  test('sga_max_size left unspecified follows sga_target and stays out of the spfile', () => {
+    expect(db.instance.getParameter('sga_max_size')).toBe(String(512 * 1024 * 1024));
+    expect(db.instance.getSpfileParameters().has('sga_max_size')).toBe(false);
   });
 
   test('pga_aggregate_target parameter is set', () => {
@@ -337,13 +337,10 @@ describe('ALTER SYSTEM SET with SCOPE', () => {
 
 describe('Spfile Parameters', () => {
 
-  test('getSpfileParameters returns same initial set as getAllParameters', () => {
+  test('getSpfileParameters holds every parameter in memory except the derived sga_max_size', () => {
     const memory = db.instance.getAllParameters();
     const spfile = db.instance.getSpfileParameters();
-    // All memory params should exist in spfile
-    for (const [key] of memory) {
-      expect(spfile.has(key)).toBe(true);
-    }
+    expect([...memory.keys()].filter(key => !spfile.has(key))).toEqual(['sga_max_size']);
   });
 
   test('spfile includes db_recovery_file_dest', () => {
@@ -435,12 +432,12 @@ describe('Additional Parameters (Section 4 completeness)', () => {
     expect(db.instance.getParameter('sec_case_sensitive_logon')).toBe('TRUE');
   });
 
-  test('java_pool_size is set', () => {
-    expect(db.instance.getParameter('java_pool_size')).toBe('64M');
+  test('java_pool_size is left to automatic tuning', () => {
+    expect(db.instance.getParameter('java_pool_size')).toBe('0');
   });
 
-  test('large_pool_size is set', () => {
-    expect(db.instance.getParameter('large_pool_size')).toBe('32M');
+  test('large_pool_size is left to automatic tuning', () => {
+    expect(db.instance.getParameter('large_pool_size')).toBe('0');
   });
 
   test('db_unique_name is set', () => {

@@ -55,6 +55,37 @@ export function sessionTraceFileName(sid: string, pid: number): string {
   return `${sid}_ora_${pid}.trc`;
 }
 
+export const BACKGROUND_PROCESS_DESCRIPTIONS: Readonly<Record<string, string>> = {
+  PMON: 'Process Monitor',
+  SMON: 'System Monitor',
+  DBW0: 'Database Writer 0',
+  LGWR: 'Log Writer',
+  CKPT: 'Checkpoint',
+  RECO: 'Recovery',
+  SVCB: 'services background monitor',
+  MMON: 'Manageability Monitor',
+  MMNL: 'Manageability Monitor Light',
+  ARC0: 'Archiver 0',
+  ARC1: 'Archiver 1',
+  ARC2: 'Archiver 2',
+  ARC3: 'Archiver 3',
+  DIA0: 'Diagnostic 0',
+  DIAG: 'Diagnostic',
+  PSP0: 'Process Spawner',
+  VKTM: 'Virtual Keeper of Time',
+  GEN0: 'Generic Task Process',
+  MMAN: 'Memory Manager',
+  CJQ0: 'Job Coordinator',
+  QMNC: 'AQ Coordinator',
+  RVWR: 'Recovery Writer',
+  LREG: 'Listener Registration',
+  W000: 'Space Management Worker',
+  W001: 'Space Management Worker',
+};
+
+export const ORACLE_OS_UID = 54321;
+export const ORACLE_OS_GID = 54321;
+
 // ─── Oracle Error Codes (ORA-XXXXX) ─────────────────────────────────
 
 export const ORACLE_ERRORS = {
@@ -135,7 +166,10 @@ export const ORACLE_ERRORS = {
   ORA_00950: 'ORA-00950: invalid DROP option',
   ORA_00909: 'ORA-00909: invalid number of arguments',
   ORA_00026: 'ORA-00026: missing or invalid session ID',
+  ORA_00027: 'ORA-00027: cannot kill current session',
+  ORA_00028: 'ORA-00028: your session has been killed',
   ORA_00030: 'ORA-00030: User session ID does not exist.',
+  ORA_00045: 'ORA-00045: Your session has been terminated with no replay.',
   ORA_01550: 'ORA-01550: cannot drop system tablespace',
   ORA_03214: 'ORA-03214: File Size specified is smaller than minimum required',
   ORA_12991: 'ORA-12991: column is referenced in a multi-column constraint',
@@ -157,6 +191,7 @@ export const ORACLE_ERRORS = {
   ORA_02495: 'ORA-02495: cannot resize file %s, tablespace %s is read only',
   ORA_01516: 'ORA-01516: nonexistent log file, data file, or temporary file "%s" in the current container',
   ORA_02216: 'ORA-02216: tablespace name expected',
+  ORA_02012: 'ORA-02012: missing USING keyword',
   ORA_02017: 'ORA-02017: integer value required',
   ORA_14224: 'ORA-14224: Deferred segment creation is not supported for this schema',
   ORA_14047: 'ORA-14047: ALTER TABLE|INDEX RENAME may not be combined with other operations',
@@ -172,6 +207,13 @@ export const ORACLE_ERRORS = {
   ORA_02231: 'ORA-02231: missing or invalid option to ALTER DATABASE',
   ORA_02095: 'ORA-02095: specified initialization parameter cannot be modified',
   ORA_02097: 'ORA-02097: parameter cannot be modified because specified value is invalid',
+  ORA_00380: 'ORA-00380: cannot specify db_%sk_cache_size since %sK is the standard block size',
+  ORA_00384: 'ORA-00384: Insufficient memory to grow cache',
+  ORA_00821: 'ORA-00821: Specified value of sga_target %s is too small, needs to be at least %s',
+  ORA_00823: 'ORA-00823: Specified value of sga_target greater than sga_max_size',
+  ORA_00827: 'ORA-00827: could not shrink sga_target to specified value',
+  ORA_01078: 'ORA-01078: failure in processing system parameters',
+  ORA_04033: 'ORA-04033: Insufficient memory to grow pool',
   ORA_02096: 'ORA-02096: specified initialization parameter is not modifiable with this option',
   ORA_00096: 'ORA-00096: invalid value %s for parameter %s, must be from among %s',
   ORA_02210: 'ORA-02210: no options specified for ALTER TABLE',
@@ -206,6 +248,7 @@ export const ORACLE_ERRORS = {
   ORA_01017: 'ORA-01017: invalid username/password; logon denied',
   /** Insufficient privileges */
   ORA_01031: 'ORA-01031: insufficient privileges',
+  ORA_01033: 'ORA-01033: ORACLE initialization or shutdown in progress',
   /** Instance not available */
   ORA_01034: 'ORA-01034: ORACLE not available',
   /** ORACLE only available to users with RESTRICTED SESSION privilege */
@@ -217,6 +260,7 @@ export const ORACLE_ERRORS = {
   ORA_01126: 'ORA-01126: database must be mounted and not open for this operation',
   ORA_01507: 'ORA-01507: database not mounted',
   ORA_01109: 'ORA-01109: database not open',
+  ORA_01219: 'ORA-01219: database or pluggable database not open: queries allowed on fixed tables or views only',
 
   // ── Data Errors ──
   /** Cannot insert NULL */
@@ -350,11 +394,23 @@ export const ORACLE_ERRORS = {
   ORA_12006: 'ORA-12006: materialized view or zonemap "%s"."%s" already exists',
   /** Object does not exist */
   ORA_04043: 'ORA-04043: object %s does not exist',
+  ORA_28265: "ORA-28265: Namespace beginning with 'SYS_' is not allowed.",
   ORA_00905: 'ORA-00905: missing keyword',
   ORA_00956: 'ORA-00956: missing or invalid auditing option',
   ORA_25705: 'ORA-25705: Schema "%s" does not exist.',
   ORA_25709: 'ORA-25709: schema privileges not granted to "%s"',
   ORA_00990: 'ORA-00990: missing or invalid privilege',
+  ORA_44301: 'ORA-44301: NULL service name is not permitted',
+  ORA_44302: 'ORA-44302: NULL network name is not permitted',
+  ORA_44303: 'ORA-44303: service name exists',
+  ORA_44304: 'ORA-44304: service %s does not exist',
+  ORA_44305: 'ORA-44305: service %s is running',
+  ORA_44306: 'ORA-44306: service name exceeds maximum length of %s',
+  ORA_44311: 'ORA-44311: service %s not running',
+  ORA_44314: 'ORA-44314: network name already exists',
+  ORA_44315: 'ORA-44315: all service attributes null',
+  ORA_44316: 'ORA-44316: invalid argument',
+  ORA_44793: 'ORA-44793: cannot stop internal services',
   ORA_47930: 'ORA-47930: Privilege capture %s already exists.',
   ORA_47931: 'ORA-47931: Privilege capture %s does not exist.',
   ORA_47932: 'ORA-47932: Privilege capture %s is still enabled.',
@@ -535,6 +591,9 @@ export const ORACLE_ERRORS = {
   ORA_29024: 'ORA-29024: Certificate validation failure',
   /** TNS: connect failed */
   ORA_12545: 'ORA-12545: Connect failed because target host or object does not exist',
+  ORA_12514: 'ORA-12514: TNS:listener does not currently know of service requested in connect descriptor',
+  ORA_12528: 'ORA-12528: TNS:listener: all appropriate instances are blocking new connections',
+  ORA_12541: 'ORA-12541: TNS:no listener',
 
   // ── Account Errors ──
   /** Account is locked */
@@ -732,6 +791,8 @@ export const ORACLE_ERRORS = {
   ORA_27040: 'ORA-27040: file create error, unable to create file',
   ORA_17628: 'ORA-17628: Oracle error returned by remote Oracle server',
   ORA_03113: 'ORA-03113: end-of-file on communication channel',
+  ORA_03114: 'ORA-03114: not connected to ORACLE',
+  ORA_03135: 'ORA-03135: connection lost contact',
   ORA_01110: "ORA-01110: data file %s: '%s'",
   ORA_00283: 'ORA-00283: recovery session canceled due to errors',
   ORA_01124: 'ORA-01124: cannot recover data file %s - file is in use or recovery',

@@ -28,7 +28,7 @@ import type { IEventBus, Unsubscribe } from '@/events/EventBus';
 import type { Equipment } from '@/network/equipment/Equipment';
 import type { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import { getDefaultScheduler, type TimerHandle } from '@/events/Scheduler';
-import { ORACLE_CONFIG, ORACLE_ERRORS, backgroundProcessCommand, oracleError, parameterFilePath } from '@/database/oracle/OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS, ORACLE_OS_GID, ORACLE_OS_UID, backgroundProcessCommand, oracleError, parameterFilePath } from '@/database/oracle/OracleConfig';
 import { hostNowMs } from '@/database/oracle/time/OracleHostClock';
 import { parseSize } from '@/database/oracle/views/_fileSize';
 import { renderDatafileImage, parseDatafileImage } from '@/database/oracle/storage/DatafileImage';
@@ -65,9 +65,6 @@ interface FsEquipment {
 const TERMINATING_SIGNALS: ReadonlySet<string> = new Set([
   'SIGTERM', 'SIGKILL', 'SIGINT', 'SIGQUIT', 'SIGHUP',
 ]);
-
-const ORACLE_OS_UID = 54321;
-const ORACLE_OS_GID = 54321;
 
 function scrambledHex(seed: string, bytes = 256): string {
   let h1 = 0x811c9dc5, h2 = 0x1000193;
@@ -550,7 +547,7 @@ export class OracleFilesystemSync {
     const db = this.ctx.resolveDatabase(deviceId);
     const current = this.reservedSgaKib.get(deviceId) ?? 0;
     if (open && db && current === 0) {
-      const kib = Math.round(parseSize(db.instance.getSGAInfo().totalSize) / 1024);
+      const kib = Math.round(db.instance.sga.totalSize() / 1024);
       if (kib > 0) {
         memory.reserveShared(kib);
         this.reservedSgaKib.set(deviceId, kib);

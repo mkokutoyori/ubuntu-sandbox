@@ -43,7 +43,7 @@ La zone de mémoire partagée de l'instance s'appelle la **SGA** (*System Global
 
 {{step:ch3-instance}}
 
-La vue `V$INSTANCE` nous confirme que l'instance `ORCL` tourne sur `srv-ora` et qu'elle est ouverte (`OPEN`). La commande `SHOW SGA` détaille la mémoire : un peu plus de 400 Mo, dont l'essentiel sert de cache pour les blocs de données (*Database Buffers*).
+La vue `V$INSTANCE` nous confirme que l'instance `ORCL` tourne sur `srv-ora` et qu'elle est ouverte (`OPEN`). La commande `SHOW SGA` détaille la mémoire : un peu moins de 512 Mo, la taille que lui fixe le paramètre `sga_target`, dont plus de la moitié sert de cache pour les blocs de données (*Database Buffers*).
 
 ::: info
 La ligne `COLUMN host_name FORMAT a20` demande à SQL*Plus d'afficher la colonne `HOST_NAME` sur 20 caractères seulement. Sans elle, SQL*Plus réserverait 64 caractères à cette colonne (sa taille maximale), et le résultat déborderait de l'écran. Nous utiliserons souvent cette astuce.

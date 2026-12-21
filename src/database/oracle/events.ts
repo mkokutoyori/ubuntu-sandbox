@@ -326,12 +326,6 @@ export interface OracleBlockCorruptionRepairedPayload extends OracleDeviceRef {
   fileNo: number;
 }
 
-export interface OracleServiceEventPayload extends OracleDeviceRef {
-  name: string;
-  /** started → active, stopped → archived. */
-  kind: 'started' | 'stopped';
-}
-
 export interface OracleListenerEventPayload extends OracleDeviceRef {
   state: 'running' | 'stopped';
   endpoint: string;
@@ -726,7 +720,6 @@ export type OracleDomainEvent =
   | { topic: 'oracle.dataguard.broker-command-requested'; payload: OracleBrokerCommandRequestedPayload }
   | { topic: 'oracle.nonlogged-block.recorded';          payload: OracleNonloggedBlockRecordedPayload }
   | { topic: 'oracle.nonlogged-block.cleared';           payload: OracleNonloggedBlockClearedPayload }
-  | { topic: 'oracle.service.event';                     payload: OracleServiceEventPayload }
   | { topic: 'oracle.listener.event';                    payload: OracleListenerEventPayload }
   | { topic: 'oracle.session.longops';                   payload: OracleSessionLongopsPayload }
   | { topic: 'oracle.session.metric';                    payload: OracleSessionMetricPayload }

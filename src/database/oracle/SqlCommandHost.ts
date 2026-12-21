@@ -2,6 +2,7 @@ import type { ResultSet } from '../engine/executor/ResultSet';
 import type { BaseExecutor } from '../engine/executor/BaseExecutor';
 import type { CellValue, StorageRow, ColumnMeta, TriggerMeta } from '../engine/storage/BaseStorage';
 import type { ExecutionContext } from '../engine/executor/BaseExecutor';
+import type { KillOutcome, SessionTermination } from './security/SessionTermination';
 import type {
   LockTableStatement, CreateFlashbackArchiveStatement, DropFlashbackArchiveStatement,
   PluggableDatabaseStatement, CreateTypeStatement, AlterTableAction,
@@ -60,5 +61,5 @@ export interface SqlCommandHost {
    * The requesting user must hold READ on the directory (ORA-29913).
    */
   reloadExternalTable(schema: string, table: string, requestingUser: string): void;
-  killSession(sid: number, serial: number, immediate: boolean): boolean;
+  killSession(sid: number, serial: number, termination: SessionTermination, requesterSid: number): KillOutcome;
 }

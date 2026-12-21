@@ -12,11 +12,14 @@
 
 import { OSProcess } from '../../os/OSProcess';
 import type { ProcessInfo, ProcessState } from '../LinuxProcessManager';
+import { chooseAddressLayout, type AddressLayout } from './AddressSpace';
 
 export class LinuxProcess extends OSProcess implements ProcessInfo {
   // Re-declare for ProcessInfo structural compatibility (state type is
   // imported from the manager rather than from OSProcess).
   declare state: ProcessState;
+
+  addressLayout: AddressLayout = chooseAddressLayout(2);
 
   constructor(init: ProcessInfo) {
     super({

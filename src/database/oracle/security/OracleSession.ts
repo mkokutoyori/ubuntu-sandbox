@@ -22,10 +22,12 @@ import { NlsSettings } from '../nls/NlsSettings';
 import { ORACLE_ERRORS } from '../OracleConfig';
 import { oracleFailure } from '../OracleFailure';
 import type { OsSecurityContext } from './types';
+import type { ContextValue } from './ApplicationContexts';
 import {
   oracleZoneLabel, UTC_SPEC, type OracleTimeZoneSpec,
 } from '../time/OracleTimeZone';
 import { hostNowDate } from '../time/OracleHostClock';
+import { USERS_SERVICE } from '../services/DatabaseServiceRegistry';
 
 export type AdministrativeRole = 'SYSDBA' | 'SYSOPER' | 'SYSBACKUP' | 'SYSDG' | 'SYSKM' | 'SYSRAC';
 
@@ -156,7 +158,7 @@ export class OracleSession {
   readonly dbUniqueName: string;
   readonly dbDomain: string;
   readonly serverHost: string;
-  readonly service: string;
+  private boundService: string;
 
   // ── Application info (set via DBMS_APPLICATION_INFO) ────────────
   module: string | null;
@@ -238,7 +240,7 @@ export class OracleSession {
     this.dbUniqueName = init.instance.dbUniqueName;
     this.dbDomain = init.instance.dbDomain;
     this.serverHost = init.instance.serverHost;
-    this.service = init.service ?? init.instance.dbName.toLowerCase();
+    this.boundService = init.service ?? USERS_SERVICE;
 
     this.module = /^sqlplus@/i.test(init.osContext.program) ? init.osContext.program : null;
     this.action = null;
@@ -359,41 +361,39 @@ export class OracleSession {
   setClientInfo(info: string | null): void { this.clientInfo = info; }
   setClientIdentifier(id: string | null): void { this.clientIdentifier = id; }
 
-  // ── User-defined contexts (DBMS_SESSION.SET_CONTEXT) ─────────────
-
-  /** namespace → attribute → value. */
-  private contexts = new Map<string, Map<string, string>>();
+  private contexts = new Map<string, Map<string, string | null>>();
 
   setContext(namespace: string, attribute: string, value: string | null): void {
-    const ns = namespace.toUpperCase();
-    const attr = attribute.toUpperCase();
-    let bucket = this.contexts.get(ns);
-    if (!bucket) { bucket = new Map(); this.contexts.set(ns, bucket); }
-    if (value === null) bucket.delete(attr);
-    else bucket.set(attr, value);
+    let bucket = this.contexts.get(namespace);
+    if (!bucket) { bucket = new Map(); this.contexts.set(namespace, bucket); }
+    bucket.set(attribute, value);
   }
 
-  clearContext(namespace: string, attribute?: string): void {
-    const ns = namespace.toUpperCase();
-    if (!attribute) { this.contexts.delete(ns); return; }
-    this.contexts.get(ns)?.delete(attribute.toUpperCase());
+  clearContext(namespace: string, attribute: string | null): void {
+    if (attribute === null) { this.contexts.delete(namespace); return; }
+    this.contexts.get(namespace)?.delete(attribute);
   }
 
-  getContextValue(namespace: string, attribute: string): string | null {
-    return this.contexts.get(namespace.toUpperCase())?.get(attribute.toUpperCase()) ?? null;
+  contextValue(namespace: string, attribute: string): string | null | undefined {
+    return this.contexts.get(namespace)?.get(attribute);
   }
 
-  /** Flattened rows for V$SESSION_CONTEXT. */
-  listContextEntries(): Array<{ namespace: string; attribute: string; value: string }> {
-    const out: Array<{ namespace: string; attribute: string; value: string }> = [];
-    for (const [ns, bucket] of this.contexts) {
-      for (const [a, v] of bucket) out.push({ namespace: ns, attribute: a, value: v });
+  listContextEntries(): ContextValue[] {
+    const out: ContextValue[] = [];
+    for (const [namespace, bucket] of this.contexts) {
+      for (const [attribute, value] of bucket) out.push({ namespace, attribute, value });
     }
     return out;
   }
 
   setCurrentSchema(schema: string): void {
     this.currentSchema = schema.toUpperCase();
+  }
+
+  get service(): string { return this.boundService; }
+
+  bindService(name: string): void {
+    this.boundService = name;
   }
 
   setContainer(name: string, id: number): void {

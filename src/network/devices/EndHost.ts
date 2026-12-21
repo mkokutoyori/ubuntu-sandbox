@@ -741,6 +741,8 @@ export abstract class EndHost extends Equipment {
   protected ipForwardEnabled: boolean = false;
 
   private broadcastEchoIgnored = true;
+  private everyEchoIgnored = false;
+  private bogusIcmpErrorsIgnored = true;
 
   private readonly protocolCounters: ProtocolCounters = newProtocolCounters();
 
@@ -777,6 +779,12 @@ export abstract class EndHost extends Equipment {
 
   ignoresBroadcastEcho(): boolean { return this.broadcastEchoIgnored; }
   setIgnoresBroadcastEcho(on: boolean): void { this.broadcastEchoIgnored = on; }
+  ignoresEveryEcho(): boolean { return this.everyEchoIgnored; }
+  setIgnoresEveryEcho(on: boolean): void { this.everyEchoIgnored = on; }
+  ignoresBogusIcmpErrors(): boolean { return this.bogusIcmpErrorsIgnored; }
+  setIgnoresBogusIcmpErrors(on: boolean): void { this.bogusIcmpErrorsIgnored = on; }
+
+  protected kernelWarning(_message: string, _priority: 'warning' | 'info' = 'warning'): void {}
 
   /** Set by subclasses that own a real GreAgent, to decapsulate inbound GRE. */
   protected greAgent: GreDecapsulator | null = null;
@@ -2982,7 +2990,7 @@ export abstract class EndHost extends Equipment {
       this.deliverUDP(portName, ipPkt, true, srcMac);
       return;
     }
-    if (portName !== 'lo' && this.rejectsBySourceRoute(portName, ipPkt)) {
+    if (portName !== 'lo' && this.rejectsBySourceRoute(portName, ipPkt, arrival)) {
       Logger.info(this.id, 'ipv4:rp-filter',
         `${this.name}: reverse path filter dropped ${ipPkt.sourceIP} → ${ipPkt.destinationIP} on ${portName}`);
       return;
@@ -3035,7 +3043,7 @@ export abstract class EndHost extends Equipment {
     // Otherwise: End hosts don't forward — drop packets not addressed to them
   }
 
-  protected rejectsBySourceRoute(_portName: string, _packet: IPv4Packet): boolean {
+  protected rejectsBySourceRoute(_portName: string, _packet: IPv4Packet, _arrival?: ArrivalMacHeader): boolean {
     return false;
   }
 
@@ -3411,12 +3419,25 @@ export abstract class EndHost extends Equipment {
 
   // ─── ICMP Handling (RFC 792) ──────────────────────────────────
 
+  private dropsBogusIcmpError(portName: string, ipPkt: IPv4Packet, icmp: ICMPPacket): boolean {
+    const original = icmp.originalPacket?.destinationIP;
+    const port = this.ports.get(portName);
+    if (this.bogusIcmpErrorsIgnored || original === undefined || port === undefined) return false;
+    const toBroadcast = classifyIpv4Destination(original) === 'limited-broadcast'
+      || isDirectedBroadcast(original, connectedPrefixesOfPort(port));
+    if (!toBroadcast) return false;
+    const type = icmp.icmpType === 'time-exceeded' ? 11 : 3;
+    this.kernelWarning(`icmp: ${ipPkt.sourceIP} sent an invalid ICMP type ${type}, code ${icmp.code} error to a broadcast: ${original} on ${portName}`);
+    return true;
+  }
+
   private handleICMP(portName: string, ipPkt: IPv4Packet): void {
     const icmp = ipPkt.payload as ICMPPacket;
     if (!icmp || icmp.type !== 'icmp') return;
 
     countIcmpIn(this.protocolCounters, icmp.icmpType);
     if (icmp.icmpType === 'echo-request') {
+      if (this.everyEchoIgnored) return;
       if (this.broadcastEchoIgnored && !this.isLocalAddress(ipPkt.destinationIP)) return;
       this.sendEchoReply(portName, ipPkt, icmp);
     } else if (icmp.icmpType === 'echo-reply') {
@@ -3443,6 +3464,7 @@ export abstract class EndHost extends Equipment {
         payload: { ...this.hostRef(), fromIp: ipPkt.sourceIP.toString(), id: icmp.id, seq: icmp.sequence },
       });
     } else if (icmp.icmpType === 'time-exceeded' || icmp.icmpType === 'destination-unreachable') {
+      if (this.dropsBogusIcmpError(portName, ipPkt, icmp)) return;
       const reason = icmp.icmpType === 'time-exceeded'
         ? `Time to live exceeded (from ${ipPkt.sourceIP})`
         : `Destination unreachable (from ${ipPkt.sourceIP}) code ${icmp.code}`

@@ -25,8 +25,8 @@ describe('shell lsnrctl/tnsping use the same real handler as the terminal', () =
   it('lsnrctl status via the shell lists open PDB services (real statusBody)', () => {
     const srv = boot('shell-lsnr-1');
     const out = sh(srv, 'lsnrctl status');
-    expect(out).toMatch(/Service "ORCL" has 1 instance/);
-    expect(out).toMatch(/Service "ORCLPDB1" has 1 instance/);
+    expect(out).toMatch(/Service "ORCL" has 2 instance\(s\)\.\n  Instance "ORCL", status UNKNOWN,.*\n  Instance "ORCL", status READY,/);
+    expect(out).toMatch(/Service "ORCLPDB1" has 1 instance\(s\)\.\n  Instance "ORCL", status READY,/);
   });
 
   it('lsnrctl status reflects the live listener state (database down → static UNKNOWN)', () => {

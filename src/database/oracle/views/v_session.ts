@@ -19,6 +19,7 @@ import { registerView } from './registry';
 import { processAddr } from './_processAddr';
 import { BACKGROUND_SESSIONS } from './_sessionCounts';
 import { hostNowDate } from '../time/OracleHostClock';
+import { BACKGROUND_SERVICE, USERS_SERVICE } from '../services/DatabaseServiceRegistry';
 
 registerView({
   name: 'V$SESSION',
@@ -119,7 +120,7 @@ registerView({
       now, 0, 'NO', 'NONE', 'NONE', 'NO',
       'SYS_GROUP', 'DISABLED', 'ENABLED', 'ENABLED',
       0, 'pmon timer', 6, 'Idle', 0, 0, 'WAITING',
-      'NO HOLDER', null, 'DISABLED', 'orcl', 1,
+      'NO HOLDER', null, 'DISABLED', BACKGROUND_SERVICE, 1,
     ];
 
     const bgRows: (string | number | null)[][] =
@@ -155,7 +156,7 @@ registerView({
         s.resourceConsumerGroup, 'DISABLED', 'ENABLED', 'ENABLED',
         0, s.event, 6, s.waitClass, 0, s.secondsInWait, s.state,
         blocker === null ? 'NO HOLDER' : 'VALID',
-        blocker, 'DISABLED', s.service, live?.containerId ?? 1,
+        blocker, 'DISABLED', live?.service ?? s.service, live?.containerId ?? 1,
       ];
       });
       return queryResult(cols, [...bgRows, ...userRows]);
@@ -174,7 +175,7 @@ registerView({
         now, 0, 'NO', 'NONE', 'NONE', 'NO',
         'DEFAULT_CONSUMER_GROUP', 'DISABLED', 'ENABLED', 'ENABLED',
         0, 'SQL*Net message from client', 6, 'Idle', 0, 0, 'WAITING',
-        'NO HOLDER', null, 'DISABLED', 'orcl', 1,
+        'NO HOLDER', null, 'DISABLED', USERS_SERVICE, 1,
       ],
     ]);
   },

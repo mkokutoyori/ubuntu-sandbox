@@ -1,6 +1,7 @@
 import { SYSCTL_PACKAGE_FILES } from './SysctlPackageFiles';
 import { JAMMY_CLOUD_SOURCES_LIST, SOURCES_LIST_D, SOURCES_LIST_PATH } from './packages/AptSources';
 import { provisionUnattendedUpgrades } from './packages/UnattendedUpgradesFiles';
+import { LIBC_PATH } from './process/AddressSpace';
 import { UFW_PACKAGE_FILES } from './netfilter/UfwPackageFiles';
 import { UFW_RULES_FILES, UFW_SHARED_RULES_DIRECTORY } from './netfilter/UfwInit';
 import { deferContent } from '@/network/core/DeferredContent';
@@ -452,6 +453,7 @@ export class VirtualFileSystem {
     this.createFileAt('/etc/shells', '/bin/bash\n/bin/sh\n', 0o644, 0, 0);
     this.createFileAt(SYSTEM_CONFIG_FILE, SYSTEM_CONFIG_DEFAULTS, 0o644, 0, 0);
     for (const path of pluginFilePaths(LIBSASL2_MODULES_PLUGINS)) this.createFileAt(path, '\x7fELF', 0o644, 0, 0);
+    this.createFileAt(LIBC_PATH, '\x7fELF', 0o755, 0, 0);
     this.createFileAt('/etc/os-release', OS_RELEASE, 0o644, 0, 0);
     this.mkdirp(SOURCES_LIST_D, 0o755, 0, 0);
     this.mkdirp('/etc/apt/apt.conf.d', 0o755, 0, 0);
@@ -999,6 +1001,36 @@ export class VirtualFileSystem {
     return inode.uid !== directory.uid;
   }
 
+  protectedSymlinkRefuses(path: string, uid: number, followFinal = true): boolean {
+    if (this.readFile('/proc/sys/fs/protected_symlinks')?.trim() !== '1') return false;
+    return this.symlinkWalkRefuses(path, uid, followFinal, 20);
+  }
+
+  private symlinkWalkRefuses(path: string, uid: number, followFinal: boolean, depth: number): boolean {
+    if (depth <= 0 || this.remoteFor(path)) return false;
+    const parts = path.split('/').filter(Boolean);
+    let directory = this.inodes.get(1)!;
+    for (let index = 0; index < parts.length; index++) {
+      const childId = directory.children.get(parts[index]);
+      const child = childId === undefined ? undefined : this.inodes.get(childId);
+      if (child === undefined) return false;
+      const last = index === parts.length - 1;
+      if (child.type === 'symlink' && (!last || followFinal)) {
+        const shared = (directory.permissions & 0o1002) === 0o1002;
+        if (shared && child.uid !== uid && directory.uid !== child.uid) return true;
+        const target = this.normalizePath(this.resolutionTarget(child), `/${parts.slice(0, index).join('/')}`);
+        if (this.symlinkWalkRefuses(target, uid, true, depth - 1)) return true;
+        const resolved = this.resolveInode(target, true, depth - 1);
+        if (last || resolved === null || resolved.type !== 'directory') return false;
+        directory = resolved;
+        continue;
+      }
+      if (last || child.type !== 'directory') return false;
+      directory = child;
+    }
+    return false;
+  }
+
   private canWriteInParent(parent: INode, uid: number, gid: number, gids: readonly number[] = []): boolean {
     return this.checkAccess(parent, 'w', uid, gid, [...gids]);
   }
@@ -1019,6 +1051,7 @@ export class VirtualFileSystem {
       return remote.write(key, previous + content, uid, gid, 0o666 & ~umask, declaredSizeBytes);
     }
 
+    if (this.protectedSymlinkRefuses(path, uid)) return false;
     // Handle special devices
     const inode = this.resolveInode(path);
     if (inode?.type === 'chardev') {

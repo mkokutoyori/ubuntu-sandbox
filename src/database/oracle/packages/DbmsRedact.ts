@@ -1,3 +1,4 @@
+import { nullableArgument } from './packageArguments';
 import { builtinPackageRegistry, type IPackageRoutine, type PackageCallContext } from './PackageRegistry';
 import type { DataRedactionManager, RedactionFunctionType } from '../security/DataRedactionManager';
 import { OracleError } from '../../engine/types/DatabaseError';
@@ -14,7 +15,7 @@ function manager(ctx: PackageCallContext): DataRedactionManager {
   return redaction;
 }
 
-const blank = (value: string | undefined): string | undefined => (value === undefined || value.trim() === '' || /^NULL$/i.test(value.trim()) ? undefined : value.trim());
+const blank = (value: string | undefined): string | undefined => nullableArgument(value)?.trim();
 
 const flag = (value: string | undefined, fallback: boolean): boolean => (value === undefined || value.trim() === '' ? fallback : /^(TRUE|1)$/i.test(value.trim()));
 

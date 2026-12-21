@@ -54,6 +54,7 @@ export const LINUX_CORE_KNOBS: readonly KernelByteKnob[] = [
 export const LINUX_KERNEL_KNOBS: readonly KernelByteKnob[] = [
   { name: 'dmesg_restrict', initial: 1, minimum: 0, maximum: 1 },
   { name: 'kptr_restrict', initial: 1, minimum: 0, maximum: 2 },
+  { name: 'randomize_va_space', initial: 2, minimum: -2_147_483_648, maximum: 2_147_483_647 },
   { name: 'sysrq', initial: 176, minimum: 0, maximum: 2_147_483_647 },
   { name: 'yama/ptrace_scope', initial: 1, minimum: 0, maximum: 3 },
 ];
@@ -179,6 +180,7 @@ export class LinuxCoreSettings extends KernelKnobStore {
 
 export const LINUX_FS_KNOBS: readonly KernelByteKnob[] = [
   { name: 'protected_hardlinks', initial: 1, minimum: 0, maximum: 1 },
+  { name: 'protected_symlinks', initial: 1, minimum: 0, maximum: 1 },
   { name: 'protected_regular', initial: 2, minimum: 0, maximum: 2 },
   { name: 'protected_fifos', initial: 1, minimum: 0, maximum: 2 },
 ];

@@ -6,6 +6,7 @@
  */
 
 
+import { GlobalContextStore, type ContextValue } from './security/ApplicationContexts';
 import { flattenRowStrings } from '../engine/storage/flattenRowStrings';
 import { KNOWN_PARAMETER_NAMES } from './knownParameterNames';
 import { oracleStampAt } from './time/RedoTimestamp';
@@ -18,8 +19,9 @@ import type { RedoRecord } from './storage/RedoStream';
 import type { UndoRecord } from './transaction/TransactionManager';
 import type { OracleDatabaseConfig } from '../engine/types/DatabaseConfig';
 import { defaultOracleConfig } from '../engine/types/DatabaseConfig';
-import { ORACLE_CONFIG, ORACLE_ERRORS, diagnosticHome, oracleError, parameterFilePath, TNS_ERRORS } from './OracleConfig';
-import { parseSize } from './views/_fileSize';
+import { BACKGROUND_PROCESS_DESCRIPTIONS, ORACLE_CONFIG, ORACLE_ERRORS, diagnosticHome, oracleError, parameterFilePath, TNS_ERRORS } from './OracleConfig';
+import { effectiveParameterValues } from './views/_params';
+import { SystemGlobalArea } from './memory/SystemGlobalArea';
 import { OracleError } from '../engine/types/DatabaseError';
 import { ListenerControl, BOOT_LISTENER_PID } from './listener/ListenerControl';
 import { type IEventBus } from '@/events/EventBus';
@@ -65,6 +67,7 @@ import type { OracleStorage } from './OracleStorage';
 import { BufferCache } from './storage/BufferCache';
 import { EMPTY_RMAN_CONFIGURATION, type RmanConfigurationSection } from './storage/RmanConfigurationSection';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
+import { BACKGROUND_SERVICE, DatabaseServiceRegistry, ROOT_CONTAINER_ID, USERS_SERVICE, type DatabaseService } from './services/DatabaseServiceRegistry';
 
 export interface DatabaseIncarnation {
   key: number;
@@ -115,15 +118,6 @@ export interface RedoLogGroup {
   firstTime?: number;
   nextScn?: number;
   nextTime?: number;
-}
-
-export interface SGAInfo {
-  totalSize: string;
-  sharedPool: string;
-  bufferCache: string;
-  redoLogBuffer: string;
-  javaPool: string;
-  largePool: string;
 }
 
 export interface FlashbackLogEntry {
@@ -240,11 +234,14 @@ export class OracleInstance {
    *  evict every plan before user activity starts. */
   readonly planCache = new PlanCache(2000);
   readonly multitenant = new MultitenantManager();
+  readonly databaseServices = new DatabaseServiceRegistry(() => hostNowDate());
   readonly dataGuard = new DataGuardConfiguration();
   readonly replication = new ReplicationManager();
   readonly flashbackArchive = new FlashbackArchiveManager();
   readonly resultCache = new ResultCacheManager();
   readonly bufferCache = new BufferCache();
+  readonly sga = new SystemGlobalArea();
+  readonly globalContexts = new GlobalContextStore();
   readonly inMemory = new InMemoryManager();
   readonly lockManager = new LockManager();
   private _lockActor: LockActor | null = null;
@@ -290,6 +287,7 @@ export class OracleInstance {
     this._archiveLogMode = this.config.archiveLogMode;
     this.initParameters();
     this.initRedoLogs();
+    this.defineInstanceServices();
     this.reattachRefreshActor();
     this._listener.setLogSink((line) => {
       this.getBus().publish({
@@ -313,17 +311,14 @@ export class OracleInstance {
     rebind(this.getBus());
   }
 
-  /**
-   * Provider returning every currently-open OracleSession. Set by
-   * OracleDatabase so views (V$SESSION_CONTEXT) can read live
-   * per-session state without OracleInstance importing OracleSession.
-   */
   private _liveSessionProvider: (() => Array<{
     sid: number; serial: number; username: string;
-    listContextEntries(): Array<{ namespace: string; attribute: string; value: string }>;
+    listContextEntries(): ContextValue[];
     module: string | null; action: string | null;
     clientInfo: string | null; clientIdentifier: string | null;
     containerId: number;
+    service: string;
+    userenv(attribute: string): string | number | null;
   }>) | null = null;
   setLiveSessionProvider(fn: NonNullable<typeof this._liveSessionProvider>): void {
     this._liveSessionProvider = fn;
@@ -1033,6 +1028,7 @@ export class OracleInstance {
     const oldState = this._state;
     if (oldState === newState) return;
     this._state = newState;
+    this.followStateWithServices(oldState, newState);
     this.getBus().publish({
       topic: 'oracle.instance.state-changed',
       payload: { ...this.ref(), oldState, newState },
@@ -1074,8 +1070,8 @@ export class OracleInstance {
         return [ORACLE_ERRORS.ORA_01081];
       }
 
-      const refused = this.readParameterFile();
-      if (refused !== null) return [refused];
+      const refused = this.readParameterFile() ?? this.allocateSga(now);
+      if (refused !== null) return refused.split('\n');
 
       this._startupTime = now;
       // STARTUP RESTRICT opens with RESTRICTED SESSION enabled; any other
@@ -1142,23 +1138,91 @@ export class OracleInstance {
     this.performCheckpoint();
     this.logAlert('Database opened');
     this.ensureSchedulerSweep();
-    const openPdbServices = this.multitenant.getAll()
-      .filter(p => p.name !== 'PDB$SEED' && (p.openMode === 'READ WRITE' || p.openMode === 'READ ONLY'))
-      .map(p => p.name);
-    for (const name of [this.config.sid, 'SYS$USERS', 'SYS$BACKGROUND', ...openPdbServices]) {
-      this.getBus().publish({
-        topic: 'oracle.service.event',
-        payload: { ...this.ref(), name, kind: 'started' },
-      });
+  }
+
+  private defineInstanceServices(): void {
+    this.databaseServices.define({ name: BACKGROUND_SERVICE, networkName: null, kind: 'background' });
+    this.databaseServices.define({ name: USERS_SERVICE, networkName: null, kind: 'users' });
+    this.databaseService();
+  }
+
+  private databaseService(): DatabaseService {
+    const name = this.config.serviceName;
+    return this.databaseServices.define({ name, networkName: name, kind: 'database' });
+  }
+
+  private followStateWithServices(oldState: InstanceState, newState: InstanceState): void {
+    if (newState === 'SHUTDOWN') {
+      this.databaseServices.instanceStopped();
+      return;
+    }
+    if (oldState === 'SHUTDOWN') this.databaseServices.instanceStarted(this.databaseService());
+    if (newState === 'OPEN') {
+      this.startOpenDatabaseServices();
+      return;
+    }
+    if (oldState === 'OPEN') {
+      for (const service of this.databaseServices.runningServices()) {
+        if (service.kind !== 'background' && service.kind !== 'users') this.databaseServices.stop(service);
+      }
     }
   }
 
-  /** Publish a PDB service registration/deregistration (LREG), matching the listener. */
-  publishPdbServiceEvent(name: string, kind: 'started' | 'stopped'): void {
-    this.getBus().publish({
-      topic: 'oracle.service.event',
-      payload: { ...this.ref(), name: name.toUpperCase(), kind },
-    });
+  private startOpenDatabaseServices(): void {
+    this.databaseServices.start(this.databaseService());
+    for (const name of this.serviceNamesParameter()) this.databaseServices.start(this.defineNamedService(name));
+    for (const pdb of this.multitenant.getAll()) {
+      if (pdb.name !== 'PDB$SEED' && (pdb.openMode === 'READ WRITE' || pdb.openMode === 'READ ONLY')) {
+        this.pluggableDatabaseOpened(pdb.name);
+      }
+    }
+  }
+
+  private serviceNamesParameter(value = this.getParameter('service_names') ?? ''): string[] {
+    return value.split(',').map(name => name.trim()).filter(name => name !== '');
+  }
+
+  private defineNamedService(name: string): DatabaseService {
+    return this.databaseServices.find(name, ROOT_CONTAINER_ID)
+      ?? this.databaseServices.define({ name, networkName: name, kind: 'user' });
+  }
+
+  private followServiceNames(oldValue: string | undefined, newValue: string): void {
+    if (this._state !== 'OPEN') return;
+    const wanted = this.serviceNamesParameter(newValue);
+    for (const name of this.serviceNamesParameter(oldValue)) {
+      if (wanted.some(other => other.toUpperCase() === name.toUpperCase())) continue;
+      const service = this.databaseServices.find(name, ROOT_CONTAINER_ID);
+      if (service && service.kind === 'user') this.databaseServices.stop(service);
+    }
+    for (const name of wanted) this.databaseServices.start(this.defineNamedService(name));
+  }
+
+  pluggableDatabaseOpened(name: string): void {
+    const pdb = this.multitenant.findByName(name);
+    if (!pdb) return;
+    const service = this.databaseServices.find(pdb.name, pdb.conId)
+      ?? this.databaseServices.define({ name: pdb.name, networkName: pdb.name, kind: 'pluggable', containerId: pdb.conId, containerName: pdb.name });
+    this.databaseServices.start(service);
+  }
+
+  pluggableDatabaseClosed(name: string): void {
+    const pdb = this.multitenant.findByName(name);
+    if (!pdb) return;
+    for (const service of this.databaseServices.runningServices()) {
+      if (service.containerId === pdb.conId) this.databaseServices.stop(service);
+    }
+  }
+
+  pluggableDatabaseDropped(conId: number): void {
+    this.databaseServices.removeContainer(conId);
+  }
+
+  listenerRegisteredServices(): string[] {
+    if (this._state === 'NOMOUNT' || this._state === 'MOUNT') return [this.databaseService().name];
+    if (this._state !== 'OPEN') return [];
+    return this.databaseServices.runningServices()
+      .flatMap(service => service.networkName === null ? [] : [service.networkName]);
   }
 
   /** ALTER DATABASE MOUNT — legal only from NOMOUNT (ORA-01100 otherwise). */
@@ -1338,6 +1402,7 @@ export class OracleInstance {
       }
       this.transitionTo('SHUTDOWN');
       this.bufferCache.flush();
+      this.globalContexts.reset();
       this._startupTime = null;
       this._restrictedSession = false;
       this._backgroundProcesses = [];
@@ -1354,21 +1419,10 @@ export class OracleInstance {
   // ── Background processes ──────────────────────────────────────────
 
   private startBackgroundProcesses(): void {
-    const procs: [string, string][] = [
-      ['PMON', 'Process Monitor'],
-      ['SMON', 'System Monitor'],
-      ['DBW0', 'Database Writer 0'],
-      ['LGWR', 'Log Writer'],
-      ['CKPT', 'Checkpoint'],
-      ['RECO', 'Recovery'],
-      ['MMON', 'Manageability Monitor'],
-      ['MMNL', 'Manageability Monitor Light'],
-    ];
-    if (this._archiveLogMode) {
-      procs.push(['ARC0', 'Archiver 0']);
-    }
-    this._backgroundProcesses = procs.map(([name, description]) => ({
-      name, pid: this.nextPid(), description,
+    const names = ['PMON', 'SMON', 'DBW0', 'LGWR', 'CKPT', 'RECO', 'SVCB', 'MMON', 'MMNL'];
+    if (this._archiveLogMode) names.push('ARC0');
+    this._backgroundProcesses = names.map(name => ({
+      name, pid: this.nextPid(), description: BACKGROUND_PROCESS_DESCRIPTIONS[name],
     }));
     for (const p of this._backgroundProcesses) {
       this.getBus().publish({
@@ -1670,16 +1724,9 @@ export class OracleInstance {
 
     // Memory
     p.set('db_block_size', String(this.config.dbBlockSize));
-    p.set('db_cache_size', '128M');
-    p.set('shared_pool_size', '256M');
     p.set('sga_target', this.config.sgaTarget);
-    p.set('sga_max_size', '1G');
     p.set('pga_aggregate_target', this.config.pgaAggregateTarget);
-    p.set('java_pool_size', '64M');
-    p.set('large_pool_size', '32M');
-    p.set('streams_pool_size', '0');
-    p.set('memory_target', '0');
-    p.set('memory_max_target', '0');
+    for (const automaticallyTuned of ['db_cache_size', 'shared_pool_size', 'java_pool_size', 'large_pool_size', 'streams_pool_size', 'memory_target', 'memory_max_target']) p.set(automaticallyTuned, '0');
 
     // Processes & sessions
     p.set('processes', String(this.config.processes));
@@ -1817,6 +1864,7 @@ export class OracleInstance {
         this._spfileParams.delete(key);
       }
       this._modifiedParams.delete(key);
+      if (key === 'service_names' && effectiveScope !== 'SPFILE') this.followServiceNames(oldValue, this._parameters.get(key) ?? '');
       this.getBus().publish({
         topic: 'oracle.instance.parameter-changed',
         payload: { ...this.ref(), key, oldValue, newValue: this._parameters.get(key) ?? '', scope: effectiveScope },
@@ -1840,6 +1888,7 @@ export class OracleInstance {
         this._spfileParams.set(key, value);
       }
       this._modifiedParams.add(key);
+      if (key === 'service_names' && effectiveScope !== 'SPFILE') this.followServiceNames(oldValue, value);
       this.getBus().publish({
         topic: 'oracle.instance.parameter-changed',
         payload: { ...this.ref(), key, oldValue, newValue: value, scope: effectiveScope },
@@ -1859,55 +1908,24 @@ export class OracleInstance {
     return this._modifiedParams.has(name.toLowerCase());
   }
 
-  // ── SGA Info ─────────────────────────────────────────────────────
-
-  /**
-   * SGA component sizes derived from the live `sga_target` parameter —
-   * `ALTER SYSTEM SET sga_target=…` immediately reshapes the breakdown,
-   * like ASMM on a real instance. Components are granule-rounded
-   * (4M granules below 1G of SGA, 16M above, like real Oracle).
-   */
   sgaReport(): string[] {
-    const areas = this.getSgaAreas();
-    const total = areas.reduce((sum, area) => sum + area.bytes, 0);
     return [
-      `Total System Global Area ${padToWidth(String(total), 10, 'right')} bytes`,
-      ...areas.map((area) => `${padToWidth(area.name, 24)} ${padToWidth(String(area.bytes), 10, 'right')} bytes`),
+      `Total System Global Area ${padToWidth(String(this.sga.totalSize()), 10, 'right')} bytes`,
+      ...this.sga.areas().map((area) => `${padToWidth(area.name, 24)} ${padToWidth(String(area.bytes), 10, 'right')} bytes`),
     ];
   }
 
-  getSgaAreas(): Array<{ name: string; bytes: number }> {
-    const sga = this.getSGAInfo();
-    const b = (spec: string): number => parseSize(spec);
-    return [
-      { name: 'Fixed Size', bytes: 2 * 1024 * 1024 },
-      { name: 'Variable Size', bytes: b(sga.sharedPool) + b(sga.largePool) + b(sga.javaPool) },
-      { name: 'Database Buffers', bytes: b(sga.bufferCache) },
-      { name: 'Redo Buffers', bytes: b(sga.redoLogBuffer) },
-    ];
+  resizeMemory(name: string, value: string): string | null {
+    return this.atHostTime(() => this.sga.resize(name, value, this.config.dbBlockSize, effectiveParameterValues(this), hostNowDate()));
   }
 
-  getSGAInfo(): SGAInfo {
-    const ONE_MB = 1024 * 1024;
-    const total = parseSize(this.getParameter('sga_target') ?? this.config.sgaTarget)
-      || parseSize(this.config.sgaTarget);
-    const granule = total > 1024 * ONE_MB ? 16 * ONE_MB : 4 * ONE_MB;
-    const round = (b: number): number => Math.max(granule, Math.round(b / granule) * granule);
-    const asMb = (b: number): string => `${Math.round(b / ONE_MB)}M`;
-    // Typical ASMM steady-state split of a 19c instance.
-    const bufferCache = round(total * 0.50);
-    const sharedPool = round(total * 0.25);
-    const largePool = round(total * 0.03);
-    const javaPool = round(total * 0.03);
-    const redoBuffer = total >= 1024 * ONE_MB ? 16 * ONE_MB : 8 * ONE_MB;
-    return {
-      totalSize: asMb(total),
-      sharedPool: asMb(sharedPool),
-      bufferCache: asMb(bufferCache),
-      redoLogBuffer: asMb(redoBuffer),
-      javaPool: asMb(javaPool),
-      largePool: asMb(largePool),
-    };
+  private allocateSga(now: Date): string | null {
+    const values = effectiveParameterValues(this);
+    const maximumSpecified = this._spfileParams.has('sga_max_size');
+    if (!maximumSpecified) values.delete('sga_max_size');
+    const refused = this.sga.allocate(values, this.config.dbBlockSize, now);
+    if (refused === null && !maximumSpecified) this._parameters.set('sga_max_size', String(this.sga.maximumTarget));
+    return refused;
   }
 
   // ── Alert log ────────────────────────────────────────────────────
@@ -2068,9 +2086,7 @@ export class OracleInstance {
   private readonly _listener = new ListenerControl({
     sid: () => this.config.sid,
     instanceState: () => this._state,
-    pdbServices: () => this.multitenant.getAll()
-      .filter(p => p.name !== 'PDB$SEED' && (p.openMode === 'READ WRITE' || p.openMode === 'READ ONLY'))
-      .map(p => p.name),
+    registeredServices: () => this.listenerRegisteredServices(),
     allocatePid: () => {
       const procs = this.getBackgroundProcesses();
       return procs.length > 0 ? procs[procs.length - 1].pid + 1 : BOOT_LISTENER_PID;
@@ -2117,10 +2133,6 @@ export class OracleInstance {
         topic: 'oracle.listener.event',
         payload: { ...this.ref(), state: 'running', endpoint, port: this._listener.port, pid: this._listener.pid },
       });
-      this.getBus().publish({
-        topic: 'oracle.service.event',
-        payload: { ...this.ref(), name: this.config.sid, kind: 'started' },
-      });
       const ver = `${ORACLE_CONFIG.VERSION}.0.0.0`;
       const port = this._listener.port;
       const sid = this.config.sid;
@@ -2150,10 +2162,6 @@ export class OracleInstance {
       this.getBus().publish({
         topic: 'oracle.listener.event',
         payload: { ...this.ref(), state: 'stopped', endpoint: '', port: this._listener.port, pid: this._listener.pid },
-      });
-      this.getBus().publish({
-        topic: 'oracle.service.event',
-        payload: { ...this.ref(), name: this.config.sid, kind: 'stopped' },
       });
       const ver = `${ORACLE_CONFIG.VERSION}.0.0.0`;
       const port = this._listener.port;
@@ -2188,7 +2196,6 @@ export class OracleInstance {
       `db_domain                = localdomain`,
       `db_block_size            = ${this.config.dbBlockSize}`,
       `sga_target               = ${this.config.sgaTarget}`,
-      `sga_max_size             = ${this.config.sgaTarget}`,
       `pga_aggregate_target     = 128M`,
       `processes                = ${this.config.processes}`,
       `sessions                 = ${this.config.maxSessions}`,

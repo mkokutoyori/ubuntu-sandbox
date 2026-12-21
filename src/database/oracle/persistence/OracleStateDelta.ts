@@ -4,6 +4,8 @@ import type { TablespaceMeta } from '../OracleStorage';
 import type { OracleDatabase } from '../OracleDatabase';
 import { DataPumpEngine, type DataPumpDump } from '../datapump/DataPumpEngine';
 import { MetadataExtractor, type MetadataObjectType } from '../metadata/MetadataExtractor';
+import { ROOT_CONTAINER_ID, ROOT_CONTAINER_NAME, type ServiceAttributes } from '../services/DatabaseServiceRegistry';
+import type { ApplicationContextDefinition, ApplicationContextType } from '../security/ApplicationContexts';
 
 export type SchemaObjectKind = Extract<MetadataObjectType,
   'VIEW' | 'SEQUENCE' | 'INDEX' | 'SYNONYM' | 'TRIGGER' | 'PROCEDURE' | 'FUNCTION' | 'PACKAGE' | 'PACKAGE_BODY'>;
@@ -33,6 +35,9 @@ export interface OracleDelta {
   tablespaces?: TablespaceMeta[];
   droppedTablespaces?: string[];
   parameters?: { memory: Record<string, string>; spfile: Record<string, string> };
+  services?: Array<{ name: string; networkName: string; container: string; attributes?: ServiceAttributes }>;
+  contexts?: Array<{ namespace: string; schema: string; package: string; type: ApplicationContextType; created: string }>;
+  droppedContexts?: string[];
 }
 
 interface RoleGrantRow { grantee: string; role: string; adminOption: boolean }
@@ -321,8 +326,54 @@ const parameters: DeltaSection = {
   },
 };
 
+const services: DeltaSection = {
+  capture(live, factory) {
+    const created = live.instance.databaseServices.dictionaryServices()
+      .filter((service) => service.kind === 'user' && service.networkName !== null
+        && !factory.instance.databaseServices.find(service.name, service.containerId))
+      .map((service) => ({
+        name: service.name, networkName: service.networkName ?? '', container: service.containerName,
+        attributes: {
+          goal: service.goal, clbGoal: service.clbGoal, dtp: service.dtp, aqHaNotifications: service.aqHaNotifications,
+          failover: service.failover, edition: service.edition,
+        },
+      }));
+    return created.length > 0 ? { services: created } : {};
+  },
+  restore(db, delta) {
+    for (const service of delta.services ?? []) {
+      const pdb = db.instance.multitenant.findByName(service.container);
+      db.instance.databaseServices.create(
+        service.name, service.networkName, pdb?.conId ?? ROOT_CONTAINER_ID, pdb?.name ?? ROOT_CONTAINER_NAME, service.attributes);
+    }
+  },
+};
+
+const trustedUnitOf = (context: ApplicationContextDefinition): string => `${context.schema}.${context.package} ${context.type}`;
+
+const contexts: DeltaSection = {
+  capture(live, factory) {
+    const shipped = factory.catalog.applicationContexts;
+    const current = live.catalog.applicationContexts;
+    const defined = current.all()
+      .filter((context) => {
+        const original = shipped.find(context.namespace);
+        return original === undefined || trustedUnitOf(original) !== trustedUnitOf(context);
+      })
+      .map(({ namespace, schema, package: unit, type, created }) => ({ namespace, schema, package: unit, type, created: created.toISOString() }));
+    const dropped = shipped.all().filter((context) => current.find(context.namespace) === undefined).map((context) => context.namespace);
+    return { ...(defined.length > 0 ? { contexts: defined } : {}), ...(dropped.length > 0 ? { droppedContexts: dropped } : {}) };
+  },
+  restore(db, delta) {
+    for (const namespace of delta.droppedContexts ?? []) db.catalog.applicationContexts.drop(namespace);
+    for (const context of delta.contexts ?? []) {
+      db.catalog.applicationContexts.define({ ...context, created: new Date(context.created), oracleMaintained: false });
+    }
+  },
+};
+
 const SECTIONS: readonly DeltaSection[] = [
-  profiles, roles, accounts, tablespaces, tables, schemaObjects, grants, parameters,
+  profiles, roles, accounts, tablespaces, tables, schemaObjects, grants, parameters, services, contexts,
 ];
 
 export function captureOracleDelta(live: OracleDatabase, factory: OracleDatabase): OracleDelta | null {

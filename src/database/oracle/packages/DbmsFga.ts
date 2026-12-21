@@ -1,3 +1,4 @@
+import { nullableArgument } from './packageArguments';
 import { builtinPackageRegistry, type IPackageRoutine, type PackageCallContext } from './PackageRegistry';
 import type { FgaManager } from '../security/audit/fga/FgaManager';
 import { OracleError } from '../../engine/types/DatabaseError';
@@ -8,7 +9,7 @@ function manager(ctx: PackageCallContext): FgaManager {
   return fga;
 }
 
-const blank = (value: string | undefined): string | null => (value === undefined || value.trim() === '' || /^NULL$/i.test(value.trim()) ? null : value);
+const blank = nullableArgument;
 
 const flag = (value: string | undefined, fallback: boolean): boolean => (value === undefined || value.trim() === '' ? fallback : /^(TRUE|1)$/i.test(value.trim()));
 

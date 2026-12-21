@@ -11,14 +11,18 @@
 
 import { TokenType } from '../engine/lexer/Token';
 import { BaseParser } from '../engine/parser/BaseParser';
+import { ParserError } from '../engine/parser/ParserError';
 import type {
   Statement, ConnectByClause, StartupStatement, ShutdownStatement,
   AlterSystemStatement, AlterDatabaseStatement,
   CreateTablespaceStatement, DropTablespaceStatement,
   MergeStatement, Expression, SetTransactionStatement,
-  AuditStatement, NoauditStatement,
+  AuditStatement, NoauditStatement, CreateContextStatement,
 } from '../engine/parser/ASTNode';
 import type { SourcePosition } from '../engine/lexer/Token';
+
+export const SESSION_TIMEOUT_NOT_INTEGER = 'TIMEOUT value is not an integer';
+export const SESSION_TIMEOUT_NOT_NUMBER = 'TIMEOUT value is not a number';
 
 const ALTER_SESSION_OPTIONS: ReadonlySet<string> = new Set(['ENABLE', 'DISABLE', 'FORCE', 'ADVISE', 'SYNC', 'SET', 'CLOSE']);
 
@@ -552,6 +556,7 @@ export class OracleParser extends BaseParser {
     }
     if (this.matchKeyword('DATABASE')) { this.expectKeyword('LINK'); return this.parseCreateDbLink(pos, false); }
     if (this.matchKeyword('DIRECTORY')) return this.parseCreateDirectory(pos, orReplace);
+    if (this.matchKeyword('CONTEXT')) return this.parseCreateContext(pos, orReplace);
     if (this.matchKeyword('MATERIALIZED')) {
       this.expectKeyword('VIEW');
       if (this.matchKeyword('LOG')) return this.parseCreateMviewLog(pos);
@@ -896,6 +901,7 @@ export class OracleParser extends BaseParser {
       const name = this.expectIdentifier();
       return { type: 'DropDirectoryStatement', position: pos, name } as import('../engine/parser/ASTNode').DropDirectoryStatement;
     }
+    if (this.matchKeyword('CONTEXT')) return { type: 'DropContextStatement', position: pos, namespace: this.parseContextNamespace() };
     if (this.matchKeyword('MATERIALIZED')) {
       this.expectKeyword('VIEW');
       if (this.matchKeyword('LOG')) {
@@ -945,13 +951,29 @@ export class OracleParser extends BaseParser {
 
   // ── ALTER SYSTEM ──────────────────────────────────────────────────
 
+
+  private parseSessionTerminationOption(): { immediate: boolean; noReplay: boolean; force: boolean } {
+    const immediate = this.matchKeyword('IMMEDIATE');
+    const noReplay = !immediate && this.matchKeyword('NOREPLAY');
+    const force = !immediate && !noReplay && this.matchKeyword('FORCE');
+    return { immediate, noReplay, force };
+  }
+
+  private parseSessionTerminationTimeout(): void {
+    const keyword = this.current();
+    if (!this.matchKeyword('TIMEOUT')) return;
+    const value = this.current();
+    if (value.type === TokenType.NUMBER_LITERAL && /^\d+$/.test(value.value)) { this.advance(); return; }
+    if (value.type === TokenType.NUMBER_LITERAL) throw this.error(SESSION_TIMEOUT_NOT_INTEGER);
+    if (value.type !== TokenType.EOF && value.type !== TokenType.SEMICOLON) throw this.error(SESSION_TIMEOUT_NOT_NUMBER);
+    const last = keyword.value.length - 1;
+    throw new ParserError(SESSION_TIMEOUT_NOT_NUMBER, { offset: keyword.position.offset + last, line: keyword.position.line, column: keyword.position.column + last });
+  }
   private parseAlterSystem(pos: SourcePosition): AlterSystemStatement {
     // ALTER SYSTEM SET param = value [SCOPE = ...]
     // ALTER SYSTEM FLUSH SHARED_POOL / BUFFER_CACHE
     // ALTER SYSTEM SWITCH LOGFILE
     // ALTER SYSTEM CHECKPOINT
-    // ALTER SYSTEM KILL SESSION 'sid,serial#' [IMMEDIATE]
-    // ALTER SYSTEM DISCONNECT SESSION 'sid,serial#' [IMMEDIATE]
     // ALTER SYSTEM ARCHIVE LOG {ALL|NEXT|CURRENT}
     // ALTER SYSTEM ENABLE/DISABLE RESTRICTED SESSION
     if (this.matchKeyword('SET')) {
@@ -1008,16 +1030,18 @@ export class OracleParser extends BaseParser {
       // Session ID string: 'sid,serial#'
       const raw = this.expect(TokenType.STRING_LITERAL).value;
       const sessionId = raw.slice(1, -1); // strip quotes
-      const immediate = this.matchKeyword('IMMEDIATE');
-      return { type: 'AlterSystemStatement', position: pos, action: 'KILL SESSION', sessionId, immediate };
+      const option = this.parseSessionTerminationOption();
+      this.parseSessionTerminationTimeout();
+      return { type: 'AlterSystemStatement', position: pos, action: 'KILL SESSION', sessionId, ...option };
     }
     if (this.matchKeyword('DISCONNECT')) {
       this.expectKeyword('SESSION');
       const raw = this.expect(TokenType.STRING_LITERAL).value;
       const sessionId = raw.slice(1, -1);
-      const immediate = this.matchKeyword('IMMEDIATE')
-        || (this.matchKeyword('POST') ? (this.matchKeyword('TRANSACTION'), false) : false);
-      return { type: 'AlterSystemStatement', position: pos, action: 'DISCONNECT SESSION', sessionId, immediate };
+      const postTransaction = this.matchKeyword('POST_TRANSACTION');
+      const option = this.parseSessionTerminationOption();
+      this.parseSessionTerminationTimeout();
+      return { type: 'AlterSystemStatement', position: pos, action: 'DISCONNECT SESSION', sessionId, postTransaction, ...option };
     }
     if (this.matchKeyword('ARCHIVE')) {
       this.expectKeyword('LOG');
@@ -1477,6 +1501,28 @@ export class OracleParser extends BaseParser {
     const raw = this.expect(TokenType.STRING_LITERAL).value;
     const path = raw.startsWith("'") || raw.startsWith('"') ? raw.slice(1, -1) : raw;
     return { type: 'CreateDirectoryStatement', position: pos, orReplace, name, path };
+  }
+
+  private parseContextNamespace(): string {
+    const token = this.current();
+    const name = this.expectIdentifier();
+    return token.type === TokenType.QUOTED_IDENTIFIER ? name : name.toUpperCase();
+  }
+
+  private parseCreateContext(pos: SourcePosition, orReplace: boolean): CreateContextStatement {
+    const namespace = this.parseContextNamespace();
+    this.expectKeyword('USING');
+    const schema = this.parseSchemaPrefix()?.toUpperCase();
+    const packageName = this.expectIdentifier().toUpperCase();
+    let contextType: CreateContextStatement['contextType'] = 'ACCESSED LOCALLY';
+    if (this.matchKeyword('INITIALIZED')) {
+      if (this.matchKeyword('EXTERNALLY')) contextType = 'INITIALIZED EXTERNALLY';
+      else { this.expectKeyword('GLOBALLY'); contextType = 'INITIALIZED GLOBALLY'; }
+    } else if (this.matchKeyword('ACCESSED')) {
+      this.expectKeyword('GLOBALLY');
+      contextType = 'ACCESSED GLOBALLY';
+    }
+    return { type: 'CreateContextStatement', position: pos, orReplace, namespace, schema, packageName, contextType };
   }
 
   // ── CREATE MATERIALIZED VIEW ───────────────────────────────────────

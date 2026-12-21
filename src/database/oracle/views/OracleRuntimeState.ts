@@ -179,12 +179,6 @@ export interface RuntimeBackupRecord {
   archivedLogs: ReadonlyArray<{ thread: number; sequence: number; firstScn: number; nextScn: number }>;
 }
 
-export interface RuntimeServiceRecord {
-  name: string;
-  startedAt: number;
-  active: boolean;
-}
-
 export interface RuntimeLongopsRecord {
   sessionId: string;
   sid: number;
@@ -254,7 +248,6 @@ export class OracleRuntimeState {
   readonly alertEntries: RuntimeAlertRecord[] = [];
   readonly latches: RuntimeLatchRecord[] = [];
   readonly backups: RuntimeBackupRecord[] = [];
-  readonly services = new Map<string, RuntimeServiceRecord>();
   readonly longops: RuntimeLongopsRecord[] = [];
   readonly sessionMetrics: RuntimeSessionMetricRecord[] = [];
   readonly flashbackHistory: RuntimeFlashbackRecord[] = [];

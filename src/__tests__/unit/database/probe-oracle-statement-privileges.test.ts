@@ -6,7 +6,8 @@
  * Measured before the change: 20 of the 29 statements were accepted or answered otherwise (CREATE VIEW, SEQUENCE, SYNONYM, PUBLIC SYNONYM, PROCEDURE,
  * FUNCTION, PACKAGE, TRIGGER, TYPE and TABLESPACE needed no privilege at all; ALTER/TRUNCATE/ANALYZE/COMMENT/LOCK on another schema's table
  * were accepted, DROP TABLE answered ORA-01031 where Oracle hides the table with ORA-00942); 17 of the 29 fall before the fix (measured with git stash: the 16 above and CREATE DATABASE LINK with a dotted name, which did not parse). Three cases stay
- * different and are named: CREATE CLUSTER and CREATE CONTEXT are not implemented, traditional AUDIT is 19c mixed-mode in the simulator.
+ * different and are named: CREATE CLUSTER is not implemented, traditional AUDIT is 19c mixed-mode in the simulator. CREATE CONTEXT was a third one until
+ * application contexts were implemented; it now answers ORA-01031 for want of CREATE ANY CONTEXT.
  * The witnesses are the cases that already passed: CREATE TABLE, USER, ROLE, PROFILE, DIRECTORY, ALTER USER, ALTER SYSTEM, CREATE MATERIALIZED VIEW.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -47,7 +48,7 @@ const CASES: readonly Case[] = [
   { id: 17, sql: "create profile zzpx limit sessions_per_user 1;", code: 'ORA-01031' },
   { id: 18, sql: "create tablespace zztsx datafile '/tmp/zztsx.dbf' size 1m;", code: 'ORA-01031' },
   { id: 19, sql: "create directory zzdirx as '/tmp';", code: 'ORA-01031' },
-  { id: 20, sql: "create context zzctx using zzu.p;", code: 'ORA-01031', known: "CREATE CONTEXT is not implemented (ORA-00900 from the parser)" },
+  { id: 20, sql: "create context zzctx using zzu.p;", code: 'ORA-01031' },
   { id: 21, sql: "drop table zzo.t1;", code: 'ORA-00942' },
   { id: 22, sql: "alter table zzo.t1 add (c number);", code: 'ORA-00942' },
   { id: 23, sql: "truncate table zzo.t1;", code: 'ORA-00942' },

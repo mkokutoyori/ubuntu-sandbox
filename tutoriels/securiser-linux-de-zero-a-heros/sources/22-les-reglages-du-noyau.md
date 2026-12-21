@@ -56,11 +56,33 @@ Pour qu'un réglage survive au redémarrage, on l'écrit dans un fichier `.conf`
 
 {{step:ch22-persistant}}
 
-`sysctl --system` annonce chaque fichier qu'il applique (`* Applying ...`), puis les valeurs qu'il écrit. Le commentaire en tête de notre fichier, lui, n'est pas là pour le noyau : il est là pour la personne qui le lira dans deux ans.
+`sysctl --system` annonce chaque fichier qu'il applique (`* Applying ...`), puis les valeurs qu'il écrit. Les commentaires de notre fichier, eux, ne sont pas là pour le noyau : ils sont là pour la personne qui le lira dans deux ans.
+
+Vous avez remarqué que nous avons glissé deux lignes de plus, `log_martians`. Elles méritent une section à elles seules.
+
+### Les paquets martiens
+
+Certaines adresses d'expéditeur sont tout simplement **impossibles** sur un câble réseau. L'adresse `127.0.0.1`, par exemple, désigne toujours la machine elle-même (c'est la boucle locale, *loopback*) : un paquet qui prétend venir de `127.0.0.1` et qui arrive par la carte réseau ment forcément. Il en va de même pour une adresse de multidiffusion ou pour `0.0.0.0`. Le noyau appelle ces paquets des **martiens** (*martians*), parce qu'ils semblent venir d'une autre planète, et il les jette sans discuter, quoi que vaille `rp_filter`.
+
+Les jeter, c'est bien. Mais un paquet martien n'arrive jamais par hasard : c'est le signe que quelqu'un, quelque part, fabrique des paquets à la main. C'est exactement ce que fait un attaquant qui cherche à se faire passer pour une autre machine. Avec `log_martians` à 1, le noyau **note** chaque martien dans son journal.
+
+Faisons l'expérience. Imaginons qu'un intrus ait pris pied sur `SRV-SAUVEGARDE`, le voisin de notre serveur, et qu'il y ait installé `hping3`. Cet outil permet de fabriquer des paquets sur mesure, et son option `-a` choisit l'adresse d'expéditeur, même fausse. Envoyons un ping (`-1`) qui prétend venir de `127.0.0.1` :
+
+{{step:ch22-usurpe}}
+
+Aucune réponse, et c'est normal : le paquet n'a pas dépassé l'entrée de `SRV-TILLEULS`. Regardons le journal du noyau de notre serveur :
+
+{{step:ch22-martien}}
+
+Le noyau a noté le martien : il était adressé à `192.168.20.10` (`martian source 192.168.20.10`), prétendait venir de `127.0.0.1` et est arrivé par `eth0`. La seconde ligne, `ll header`, recopie l'en-tête Ethernet du paquet : les six premiers octets sont l'adresse matérielle (MAC) de notre carte, les six suivants celle de la carte qui a **vraiment** envoyé le paquet, et `08 00` signifie « ceci est un paquet IPv4 ». Le menteur a beau maquiller son adresse IP, il a laissé son adresse MAC sur le paquet : de quoi retrouver la machine fautive sur le réseau local.
+
+::: info
+Le noyau limite le nombre de ces messages (une dizaine toutes les cinq secondes) pour qu'un attaquant ne puisse pas remplir le disque en envoyant des martiens à la chaîne. Au-delà, il note simplement combien de messages il a sautés (`net_ratelimit: 42 callbacks suppressed`).
+:::
 
 ### Les pièges de /tmp
 
-Le dossier `/tmp` est particulier : **tout le monde** peut y écrire. Le bit *sticky* que nous avons vu au chapitre 7 empêche chacun d'effacer les fichiers des autres, mais il laisse une autre possibilité à un utilisateur malveillant : **préparer un piège**, en déposant à l'avance un fichier à l'endroit où un programme lancé par `root` va écrire. Le noyau a deux réglages pour désamorcer les pièges les plus classiques.
+Le dossier `/tmp` est particulier : **tout le monde** peut y écrire. Le bit *sticky* que nous avons vu au chapitre 7 empêche chacun d'effacer les fichiers des autres, mais il laisse une autre possibilité à un utilisateur malveillant : **préparer un piège**, en déposant à l'avance un fichier à l'endroit où un programme lancé par `root` va écrire. Le noyau a trois réglages pour désamorcer les pièges les plus classiques.
 
 Le premier concerne les **liens physiques** (*hard links*), ces seconds noms qu'un fichier peut porter. Si Camille pouvait créer dans `/tmp` un second nom pour `/etc/shadow`, un script de `root` qui nettoierait ou modifierait `/tmp` toucherait, sans le savoir, au fichier des mots de passe. Essayons :
 
@@ -68,7 +90,13 @@ Le premier concerne les **liens physiques** (*hard links*), ces seconds noms qu'
 
 Refusé, grâce à `fs.protected_hardlinks` : on ne peut créer un lien physique que vers un fichier qui nous appartient, ou que l'on a le droit de lire **et** d'écrire.
 
-Le second, `fs.protected_regular`, vise un autre piège. Imaginons qu'un script de sauvegarde, lancé par `root`, écrive chaque nuit son compte rendu dans `/tmp/rapport`. Camille (ou quelqu'un qui aurait volé son compte) crée ce fichier **avant** le passage du script :
+Le deuxième concerne les **liens symboliques** (*symbolic links*), ces raccourcis qui pointent vers un autre fichier. Ici, pas besoin de droits sur la cible pour créer le lien : n'importe qui peut fabriquer un raccourci vers `/etc/shadow`. Le piège consiste à le poser à l'endroit où `root` va écrire. Camille crée `/tmp/journal`, un raccourci vers le fichier des mots de passe, puis `root` écrit dans `/tmp/journal` :
+
+{{step:ch22-lien-symbolique}}
+
+Sans protection, l'écriture de `root` aurait suivi le raccourci et écrasé `/etc/shadow` : plus aucun compte n'aurait pu se connecter. C'est `fs.protected_symlinks` qui l'en empêche : dans un dossier *sticky* ouvert à tous comme `/tmp`, le noyau ne suit un lien symbolique que pour son propriétaire, ou si le lien appartient au propriétaire du dossier. Le raccourci de Camille ne sert donc qu'à Camille, qui n'a de toute façon pas le droit d'écrire dans `/etc/shadow`.
+
+Le troisième, `fs.protected_regular`, vise un dernier piège. Imaginons qu'un script de sauvegarde, lancé par `root`, écrive chaque nuit son compte rendu dans `/tmp/rapport`. Camille (ou quelqu'un qui aurait volé son compte) crée ce fichier **avant** le passage du script :
 
 {{step:ch22-piege}}
 
@@ -76,6 +104,20 @@ L'écriture de `root` est refusée, et le fichier piégé reste intact. Sans cet
 
 ::: remember
 Le meilleur réflexe reste de ne jamais écrire dans `/tmp` avec un nom prévisible depuis un script lancé par `root`. La commande `mktemp` crée un fichier au nom aléatoire, que personne n'a pu préparer à l'avance.
+:::
+
+### Brouiller les cartes
+
+Terminons ce tour du noyau par une protection que vous ne voyez jamais, mais qui travaille pour vous à chaque instant. Quand un programme démarre, le noyau lui attribue de la mémoire : un endroit pour son code, un autre pour ses données, un autre encore pour sa **pile** (*stack*), où il range ses variables de travail. Beaucoup d'attaques contre un programme vulnérable consistent à le faire sauter vers une adresse mémoire bien précise. Pour cela, l'attaquant doit **connaître** cette adresse.
+
+Le réglage `kernel.randomize_va_space` lui complique la tâche : il demande au noyau de tirer ces emplacements au hasard à chaque démarrage d'un programme. C'est la **randomisation de l'espace d'adressage** (en anglais *ASLR*, pour *Address Space Layout Randomization*). Chaque programme peut lire sa propre carte mémoire dans le fichier `/proc/self/maps`. Lançons deux fois un petit programme qui affiche l'emplacement de sa pile, puis recommençons après avoir coupé la randomisation :
+
+{{step:ch22-aleatoire}}
+
+Avec la valeur 2 (celle d'Ubuntu), la pile change de place d'un lancement à l'autre. Avec la valeur 0, elle est toujours au même endroit, tout en haut de la mémoire : un attaquant n'aurait qu'à le lire une fois sur sa propre machine pour viser juste à tous les coups. Nous avons bien sûr remis la valeur 2 aussitôt l'essai fini.
+
+::: warning
+Vous croiserez parfois des tutoriels qui recommandent `kernel.randomize_va_space = 0` pour « faciliter le débogage ». Sur un serveur, ne le faites jamais : vous offririez à un attaquant une carte exacte de la mémoire de tous vos programmes.
 :::
 
 ### La porte LLMNR
@@ -96,7 +138,7 @@ Plus aucune ligne pour le port 5355 (`grep -c` compte zéro ligne), et `resolvec
 
 {{step:ch22-bilan}}
 
-Le serveur ne route pas, n'accepte ni n'envoie de redirections, filtre les adresses usurpées, résiste aux inondations de demandes de connexion (`tcp_syncookies`, actif par défaut, permet de tenir sous un déluge de demandes de connexion jamais terminées), cache son journal du noyau et désamorce les pièges de `/tmp`. Et côté UDP, il n'écoute plus que ce qui sert : `chronyd` pour l'heure, et le résolveur DNS sur sa seule adresse locale.
+Le serveur ne route pas, n'accepte ni n'envoie de redirections, filtre les adresses usurpées et note les martiens, résiste aux inondations de demandes de connexion (`tcp_syncookies`, actif par défaut, permet de tenir sous un déluge de demandes de connexion jamais terminées), cache son journal du noyau, brouille la carte mémoire de ses programmes et désamorce les trois pièges de `/tmp`. Et côté UDP, il n'écoute plus que ce qui sert : `chronyd` pour l'heure, et le résolveur DNS sur sa seule adresse locale.
 
 ::: info
 Vous trouverez sur Internet de longues listes de réglages « de durcissement » à copier-coller. Méfiez-vous : certains cassent des fonctions utiles, d'autres sont déjà actifs, et d'autres encore n'existent plus dans les noyaux récents. Comme pour le reste de ce cours, ne changez un réglage que si vous savez expliquer ce qu'il fait, et vérifiez sa valeur avant et après.
@@ -107,6 +149,8 @@ Vous trouverez sur Internet de longues listes de réglages « de durcissement »
 - Un réglage permanent s'écrit dans un fichier de `/etc/sysctl.d` (le nôtre : `60-clinique.conf`) ; `sysctl --system` les applique tous, comme au démarrage.
 - Ubuntu règle déjà `dmesg_restrict`, `kptr_restrict`, `ptrace_scope` et `rp_filter` ; UFW coupe la réception des redirections ICMP par son propre `sysctl.conf`.
 - Un serveur qui n'est pas un routeur n'envoie pas de redirections (`send_redirects = 0`) et ne fait pas suivre les paquets (`ip_forward = 0`).
-- `fs.protected_hardlinks` et `fs.protected_regular` désamorcent les pièges tendus dans `/tmp` ; dans un script, préférez `mktemp`.
+- `log_martians = 1` fait noter dans le journal du noyau les paquets aux adresses d'expéditeur impossibles, signe que quelqu'un fabrique des paquets ; l'en-tête Ethernet recopié trahit la vraie machine.
+- `fs.protected_hardlinks`, `fs.protected_symlinks` et `fs.protected_regular` désamorcent les pièges tendus dans `/tmp` ; dans un script, préférez `mktemp`.
+- `kernel.randomize_va_space = 2` place la mémoire de chaque programme au hasard ; ne le mettez jamais à 0 sur un serveur.
 - LLMNR permet à n'importe quelle machine du réseau de répondre à une question de nom : on le coupe avec `LLMNR=no` dans `/etc/systemd/resolved.conf`.
 :::

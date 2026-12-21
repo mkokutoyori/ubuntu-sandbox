@@ -148,7 +148,7 @@ const UNSET_TABLE_STATS = { numRows: 2000, blocks: 100, avgRowLen: 100, sampleSi
 
 class SetTableStats implements IPackageRoutine {
   readonly fullName = 'DBMS_STATS.SET_TABLE_STATS';
-  readonly parameters = ['OWNNAME', 'TABNAME', 'PARTNAME', 'STATTAB', 'STATID', 'NUMROWS', 'NUMBLKS', 'AVGRLEN', 'FLAGS', 'STATOWN', 'NO_INVALIDATE', 'CACHEDBLK', 'CACHEHIT', 'FORCE'];
+  readonly parameters = ['OWNNAME', 'TABNAME', 'PARTNAME', 'STATTAB', 'STATID', 'NUMROWS', 'NUMBLKS', 'AVGRLEN', 'FLAGS', 'STATOWN', 'NO_INVALIDATE', 'CACHEDBLK', 'CACHEHIT', 'FORCE', 'IM_IMCU_COUNT', 'IM_BLOCK_COUNT', 'SCANRATE'];
   invoke(args: string[], ctx: PackageCallContext): string | null {
     const m = stats(ctx); if (!m) return null;
     const { owner, table } = requireTable(args, ctx, [inDbmsStats(18064), inDbmsStats(10321), inDbmsStats(17935)]);

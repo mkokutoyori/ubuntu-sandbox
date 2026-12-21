@@ -1366,22 +1366,30 @@ de `/var/lib/apt/periodic`. Restent, mesures en le portant :
   donnent pas la notice `N: Ignoring file ...` ; `apt` et `apt-get` ne lisent pas
   encore apt.conf (seul unattended-upgrade le fait).
 
-### [linux] reglages du noyau absents de /proc/sys
-Mesure en ecrivant le chapitre 22 du livre de securite Linux : un vrai noyau
-5.15 d'Ubuntu 22.04 expose `fs.protected_symlinks` (1), `fs.suid_dumpable`,
-`kernel.randomize_va_space` (2), `net.ipv4.conf.*.log_martians`,
-`net.ipv4.conf.*.accept_source_route`, `net.ipv4.icmp_echo_ignore_all` et
-`net.ipv4.icmp_ignore_bogus_error_responses` ; ici `sysctl` repond `cannot stat`
-pour chacun, et `/proc/kallsyms` n'existe pas. Ils ne sont pas ajoutes parce
-qu'un reglage expose doit etre evalue : `protected_symlinks` demande le controle
-de `may_follow_link` sur chaque lien que suit un processus, root compris (la
-lecture et l'ecriture passent par des chemins differents, et `VfsPath` laisse
-passer root avant tout controle), `log_martians` demande la journalisation des
-paquets « martiens » dans le chemin d'entree IP, `accept_source_route` les
-options de routage par la source, `randomize_va_space` un espace d'adresses.
-`/etc/ufw/sysctl.conf` regle `log_martians` et les deux cles ICMP : ufw les
-ignore aujourd'hui en silence (`sysctl -e`), comme le ferait un noyau qui ne les
-aurait pas.
+### [linux] reglages du noyau encore absents ou partiels
+Les reglages que le chapitre 22 du livre de securite Linux avait trouves absents
+existent desormais avec leur effet (`icmp_echo_ignore_all`,
+`icmp_ignore_bogus_error_responses`, `conf.*.log_martians`,
+`conf.*.accept_source_route`, `fs.protected_symlinks`, `kernel.randomize_va_space`
+avec `/proc/<pid>/maps`). Restent :
+- `fs.suid_dumpable` : il decide si un programme setuid laisse un vidage memoire ;
+  le simulateur ne sait ni terminer un processus par un signal de faute (`kill
+  -SEGV` ne produit ni « Segmentation fault » ni « (core dumped) ») ni ecrire un
+  vidage, et Ubuntu passe par apport (`/proc/sys/kernel/core_pattern` en tube).
+  La cle n'est pas exposee tant que cette brique manque ;
+- `/proc/kallsyms` n'existe pas, si bien que `kernel.kptr_restrict` (deja expose)
+  n'a aucun lecteur : il faudrait une table de symboles du noyau, dont aucune
+  source n'est disponible ici ;
+- un hote Linux qui fait suivre les paquets (`ip_forward=1`) et accepte le routage
+  par la source ne suit pas la route enregistree (`ip_options_rcv_srr`, puis
+  `ip_forward_options`) : il relaie vers la destination de l'en-tete ;
+- un lien refuse par `protected_symlinks` n'ecrit pas l'enregistrement d'audit
+  `ANOM_LINK` (`audit_log_path_denied`), meme quand auditd tourne ;
+- `kernel.randomize_va_space` refuse une valeur negative a l'ecriture, que le
+  noyau accepte (`proc_dointvec`) ;
+- la carte memoire de `/proc/<pid>/maps` et de `pmap` repartit la taille virtuelle
+  du processus selon une disposition type (programme, tas, bibliotheque C, pile) :
+  les bases et leur alea sont ceux du noyau x86_64, les tailles des regions non.
 
 ### [bind9] le jeu de configuration du paquet n'est pose qu'en partie
 `apt install bind9` pose `named.conf`, `named.conf.options` et
@@ -1400,6 +1408,146 @@ consulte. A reprendre quand la source est joignable.
 le drapeau `ra` pose ; le `allow-recursion` par defaut de BIND vaut
 `localnets; localhost;`, et un refus de recursion ne devrait pas annoncer
 `ra`.
+
+### [oracle] services : ce que le registre unique ne porte pas encore
+Le registre `DatabaseServiceRegistry` (instance) est lu par `lsnrctl`,
+V$SERVICES, V$ACTIVE_SERVICES, DBA_SERVICES, CDB_SERVICES et la session ;
+`service_names` et `DBMS_SERVICE` l'alimentent. Mesure contre Oracle 19.3
+(non-CDB) et 23ai Free (CDB), decembre 2026. Restent ouverts :
+1. **Service XDB et dispatcher D000.** Le parametre `dispatchers` vaut
+   `(PROTOCOL=TCP) (SERVICE=ORCLXDB)` et V$DISPATCHER rend une ligne D000,
+   mais il n'y a ni processus `ora_d000`, ni point d'ecoute, ni service
+   ORCLXDB (V$ACTIVE_SERVICES, DBA_SERVICES, `lsnrctl`). Le 19c reel liste
+   `ORCLCDBXDB` avec un gestionnaire `"D000" established:0 refused:0
+   current:0 max:1022 state:ready`, `DISPATCHER <machine: hote, pid: N>` et
+   `(ADDRESS=(PROTOCOL=tcp)(HOST=hote)(PORT=port ephemere))`. Il faut un
+   processus dispatcher qui ecoute vraiment et la redirection TNS.
+2. **Delai de LREG.** Apres `lsnrctl start`, le 19c reel n'a aucun service
+   dynamique au bout de 8 s et les retrouve vers 60 s ; juste apres
+   `DBMS_SERVICE.STOP_SERVICE`, `lsnrctl status` le montrait encore. Le
+   simulateur enregistre et retire a l'instant.
+3. **Service GUID de PDB.** `lsnrctl status` de 23ai Free liste un service
+   nomme par le GUID de la PDB en hexadecimal minuscule. Non mesure en 19c
+   ici, et le service de session d'un client entre par ce nom non plus.
+4. **NAME_HASH et CREATION_DATE_HASH** ne sont pas la fonction d'Oracle
+   (ce n'est pas un mot du MD5 du nom) : valeur deterministe de remplacement.
+5. **DBMS_SERVICE : ce que les attributs ne font pas encore.** GOAL,
+   CLB_GOAL, DTP, AQ_HA_NOTIFICATIONS, FAILOVER_* et EDITION sont
+   enregistres, valides et rendus par les vues, mais rien ne les applique :
+   un client qui entre par un service `failover_type => 'SELECT'` n'a pas
+   de TAF (seul le FAILOVER_MODE de tnsnames.ora en donne), EDITION ne
+   devient pas l'edition de la session, AQ_HA_NOTIFICATIONS n'emet aucun
+   evenement FAN, et GOAL/CLB_GOAL n'ont rien a repartir sur une instance
+   unique. La surcharge `parameter_array` n'est pas portee : un appel qui la
+   nomme recoit PLS-00306. Un appel depuis la racine sur le service d'une
+   PDB n'a pas ete mesure : la recherche est limitee au conteneur de
+   l'appelant.
+**Pourquoi ce n'est pas ferme** : chaque point demande une brique (processus
+dispatcher, horloge LREG, TAF pilote par le service, editions, FAN) ou une
+mesure qui n'a pas pu etre faite sur le conteneur non jetable.
+
+### [oracle] SQL*Plus apres une session tuee : ORA-01012 sans sa forme localisee
+Mesure sur Oracle 19.3 (non-CDB, decembre 2026), en bequeath comme par le
+listener : apres `ALTER SYSTEM KILL SESSION` (doux) ou `NOREPLAY`, le
+premier appel de la victime recoit ORA-00028 ou ORA-00045, et le suivant
+est rendu comme une erreur d'instruction, avec le processus serveur qui
+repond encore :
+`select 2 from dual` / `*` / `ERROR at line 1:` / `ORA-01012: not logged on`
+/ `Process ID: 7800` / `Session ID: 398 Serial number: 49254`. Le simulateur
+ecrit `ERROR:` puis `ORA-01012: not logged on`, sans les deux lignes.
+**Pourquoi ce n'est pas ferme** : le client ne connait pas le pid du
+processus serveur ; il faut que le serveur garde la connexion de la session
+tuee et reponde lui-meme ORA-01012, par Oracle Net comme en bequeath.
+
+### [oracle] arguments nommes acceptes sans effet
+Le lieur `bindNamedArguments` refuse desormais un argument nomme inconnu
+(PLS-00306, mesure). Pour ne pas refuser un appel reel valide, les listes de
+parametres ont ete completees avec les noms de DBA_ARGUMENTS du 19c ; ces
+noms-la sont acceptes et ignores : DBMS_SCHEDULER `credential_name`,
+`destination_name`, `job_style`, `event_condition`, `queue_spec`,
+`number_of_arguments` (CREATE_JOB), `defer`, `commit_semantics` (DROP_JOB,
+ENABLE, DISABLE), `event_message` (RUN_JOB), `value2` (SET_ATTRIBUTE) ;
+DBMS_RLS.ADD_GROUPED_POLICY `namespace`, `attribute` ; DBMS_STATS.SET_TABLE_STATS
+`im_imcu_count`, `im_block_count`, `scanrate`. Aucun lab ne les emploie.
+**Pourquoi ce n'est pas ferme** : chacun demande sa brique (jobs distants,
+evenements, In-Memory) ; les refuser rendrait faux un appel que le vrai
+serveur accepte.
+
+### [oracle] connexion ordinaire a une instance arretee : le bloc ORA-27101 manque
+Mesure sur Oracle 19.3 (non-CDB, decembre 2026), `sqlplus -L system/oracle`
+contre une instance arretee, bon ou mauvais mot de passe :
+`ORA-01034: ORACLE not available`, `ORA-27101: shared memory realm does not
+exist`, `Linux-x86_64 Error: 2: No such file or directory`, `Additional
+information: 4376`, `Additional information: 1135834575`, `Process ID: 0`,
+`Session ID: 0 Serial number: 0`. Le simulateur ne rend que la ligne
+ORA-01034 (instance montee ou demarree : ORA-01033 et les deux lignes
+Process/Session sont rendus).
+**Pourquoi ce n'est pas ferme** : le second nombre est une cle de segment
+de memoire partagee derivee de l'instance par une fonction que rien ne
+documente ; l'ecrire inventerait une valeur qu'un apprenant comparerait a
+la sienne. Il faut une seconde mesure (autre ORACLE_SID, autre
+ORACLE_HOME) pour savoir de quoi elle depend.
+
+### [oracle] deux fiches par session
+`SessionLimitTracker` (`ActiveSessionInfo`) et `OracleSession` portent
+chacun le service, le module, l'action, le programme d'une meme session ;
+V$SESSION lit l'un ou l'autre selon la colonne. `bindSessionToService`
+ecrit les deux pour que V$SESSION et SYS_CONTEXT disent le meme service.
+**Pourquoi ce n'est pas ferme** : fusionner les deux fiches touche tous les
+lecteurs du traqueur (V$SESSION, profils, PMON, groupes de consommateurs).
+
+### [oracle] contextes INITIALIZED EXTERNALLY / GLOBALLY sans source
+`CREATE CONTEXT ... INITIALIZED EXTERNALLY|GLOBALLY` est enregistre et
+DBA_CONTEXT l'affiche, et le paquet de confiance y ecrit comme dans tout
+contexte ; mais aucune valeur n'y arrive a la connexion. Oracle les remplit
+depuis les attributs OCI_ATTR_APPCTX_* que le client envoie a la connexion
+(EXTERNALLY), ou depuis l'annuaire LDAP d'un utilisateur d'entreprise
+(GLOBALLY).
+**Pourquoi ce n'est pas ferme** : la session Oracle Net du simulateur ne
+transporte aucun attribut de contexte applicatif, et il n'y a pas
+d'annuaire OID/OUD ; il faut ajouter le premier au message de connexion
+(et une option cote client pour le poser) avant de le lire.
+
+### [oracle] ordre des lignes de V$CONTEXT
+Sur le 19c, `select * from v$context` rend les espaces de noms dans l'ordre
+ou ils ont recu leur premiere valeur, mais leurs attributs dans un ordre de
+hachage : MM_CTX recoit ZETA, ALPHA, MID et rend ZETA, MID, ALPHA ; AA_CTX
+recoit ZETA, ALPHA et rend ALPHA, ZETA. Le simulateur rend les attributs
+dans l'ordre d'insertion.
+**Pourquoi ce n'est pas ferme** : la fonction de hachage de la table de
+contexte de la session n'est pas documentee ; une seule mesure ne permet
+pas de la reconstituer.
+
+### [oracle] SGA : ce que le modele unique ne reproduit pas encore
+`memory/SystemGlobalArea.ts` porte une seule repartition, lue par SHOW SGA,
+la banniere de STARTUP, V$SGA, V$SGAINFO, les vues de composants, de
+redimensionnement et de conseil. Mesure sur un 19.3 (conteneur ora19x) :
+(1) la repartition ASMM est ajustee sur deux cibles seulement (512M : pool
+partage 192M, cache 300M ; 1536M : 400M, grand pool 16M, Shared IO 80M,
+cache 1024M) ; (2) le vrai spfile garde `<SID>.__shared_pool_size`,
+`__db_cache_size`... et la repartition d'un redemarrage depend de
+l'historique, le simulateur repart toujours de la meme ; (3) au demarrage le
+vrai 19c donne 176M/316M a 512M puis l'ASMM fait grandir le pool partage a
+192M ; le simulateur montre l'etat stable d'emblee ; (4) `Fixed Size` est une
+constante (8898616), le vrai varie de quelques kilo-octets avec
+`sga_max_size` ; (5) V$SGASTAT n'a que sept allocations nommees du pool
+partage sur les 1413 lignes du vrai ; (6) la croissance d'un `sga_target`
+est rendue GROW DEFERRED, seul le retrecissement a ete mesure DEFERRED ;
+(7) `inmemory_size`, `memoptimize_pool_size`, `data_transfer_cache_size` et
+`memory_target` sont acceptes par ALTER SYSTEM sans rien allouer (AMM et
+In-Memory ne sont pas modelises, V$MEMORY_TARGET_ADVICE n'a de lignes que
+si `memory_target` est pose, forme non mesuree) ; (8) les colonnes ESTD_*
+des conseillers sont estimees (facteur de lecture tire des blocs en cache,
+cache de bibliotheque tire du nombre de curseurs a 42 Mo pour 2113 objets,
+ESTD_BUFFER_CACHE_SIZE et ESTD_SHARED_POOL_SIZE de V$SGA_TARGET_ADVICE lus
+sur les tailles courantes, la ou le vrai propose 1248/256 a 1536M) ; la
+forme de V$SHARED_POOL_ADVICE a un granule de 4M, et celle des conseillers
+du pool Java et du pool Streams, sont extrapolees de la mesure a 16M ; les
+tampons par granule de 4M des tailles de bloc autres que 8K sont mis a
+l'echelle des mesures a 16M.
+**Pourquoi ce n'est pas ferme** : (1) a (4) demandent d'autres redemarrages
+mesures (cibles 768M, 1G, 2G, 4G) et le modele des parametres `__` ; (7)
+demande AMM et la zone In-Memory, deux sous-systemes absents.
 
 ### [oracle] un outil client sur un poste provisionne une base locale
 `tnsping` et `sqlplus user/pw@hote:port/service`, tapes sur un LinuxPC
