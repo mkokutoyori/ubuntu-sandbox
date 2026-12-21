@@ -1067,10 +1067,10 @@ export class OracleExecutor extends BaseExecutor {
 
     const fullSqlText = this._lastSqlText || '';
     const session = this.context.session as
-      { osUser?: string; machine?: string; terminal?: string } | undefined;
+      { osUser?: string; machine?: string; terminal?: string; auditSessionId?: number } | undefined;
     catalog.recordUnifiedAudit({
       applicationContexts: this.capturedContexts(username),
-      sessionId: parseInt(this._sessionId, 10) || 0,
+      sessionId: session?.auditSessionId ?? 0,
       username,
       actionName: action,
       objName: objInfo.name ?? null,
@@ -1357,14 +1357,14 @@ export class OracleExecutor extends BaseExecutor {
     const catalog = this.catalog as OracleCatalog;
     const sqlText = fullSqlText.length > 2000 ? fullSqlText.slice(0, 2000) : fullSqlText;
     const sessionIdNum = parseInt(this._sessionId, 10) || 0;
-    const session = this.context.session as { osUser?: string; machine?: string; terminal?: string } | undefined;
+    const session = this.context.session as { osUser?: string; machine?: string; terminal?: string; auditSessionId?: number } | undefined;
     const osUsername = session?.osUser ?? 'oracle';
     const userhost = session?.machine ?? 'localhost';
     const terminal = session?.terminal ?? 'pts/0';
     const timestamp = hostNowDate();
     if (audited) {
       catalog.recordAudit({
-        sessionId: sessionIdNum, username: this.context.currentSchema, actionName: action, objName: objInfo.name,
+        sessionId: session?.auditSessionId ?? 0, username: this.context.currentSchema, actionName: action, objName: objInfo.name,
         objOwner: objInfo.owner, returncode, privUsed: privilegeUsed, sqlText, statementType: action, osUsername,
         userhost, terminal, timestamp, statementId: this.statementCounter, scn: this.instance.getCurrentScn(), ...details,
       });
