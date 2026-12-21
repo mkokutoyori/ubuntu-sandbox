@@ -106,7 +106,7 @@ using target database control file instead of recovery catalog
 RMAN-00571: ===========================================================
 RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
 RMAN-00571: ===========================================================
-RMAN-03002: failure of configure command at 12/21/2026 12:29:30
+RMAN-03002: failure of configure command at 12/21/2026 17:10:46
 RMAN-06492: control file AUTOBACKUP format "/sauvegardes/cf_%U" must specify a "%F" format specifier
 ```
 
@@ -187,8 +187,8 @@ input datafile file number=00004 name=/u01/app/oracle/oradata/ORCL/users01.dbf
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
 channel ORA_DISK_1: starting piece 1 at 21-DEC-26
 channel ORA_DISK_1: finished piece 1 at 21-DEC-26
-piece handle=/sauvegardes/ORCL_20261221_0f5ahs9a_1_1.bkp tag=REGLEE comment=NONE
-channel ORA_DISK_1: backup set complete, elapsed time: 00:00:34
+piece handle=/sauvegardes/ORCL_20261221_0f5aicom_1_1.bkp tag=REGLEE comment=NONE
+channel ORA_DISK_1: backup set complete, elapsed time: 00:00:27
 Finished backup at 21-DEC-26
 
 Starting Control File and SPFILE Autobackup at 21-DEC-26
@@ -202,9 +202,9 @@ Vérifions depuis `srv-sauv` :
 
 ```console
 root@srv-sauv:~# ls -lt /srv/sauvegardes | head -3
-total 7126224
--rw-r----- 1 oracle oinstall    9650176 Dec 21 12:30 c-1603570525-20261221-00
--rw-r----- 1 oracle oinstall 1782579200 Dec 21 12:29 ORCL_20261221_0f5ahs9a_1_1.bkp
+total 5566480
+-rw-r----- 1 oracle oinstall    9650176 Dec 21 17:11 c-1603570525-20261221-00
+-rw-r----- 1 oracle oinstall 1421410304 Dec 21 17:10 ORCL_20261221_0f5aicom_1_1.bkp
 ```
 
 Les deux fichiers sont arrivés. Cette fois, si `srv-ora` brûle cette nuit, nous aurons sur `srv-sauv` à la fois les données **et** le fichier de contrôle. Le problème de l'œuf et de la poule est réglé.
@@ -228,8 +228,8 @@ channel ORA_DISK_1: specifying datafile(s) in backup set
 input datafile file number=00004 name=/u01/app/oracle/oradata/ORCL/users01.dbf
 channel ORA_DISK_1: starting piece 1 at 21-DEC-26
 channel ORA_DISK_1: finished piece 1 at 21-DEC-26
-piece handle=/home/oracle/users_0h5ahsad_1_1.bkp tag=TAG20261221T123005 comment=NONE
-channel ORA_DISK_1: backup set complete, elapsed time: 00:00:02
+piece handle=/home/oracle/users_0h5aicpi_1_1.bkp tag=TAG20261221T171114 comment=NONE
+channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 Finished backup at 21-DEC-26
 
 Starting Control File and SPFILE Autobackup at 21-DEC-26
@@ -260,8 +260,8 @@ channel c1: specifying datafile(s) in backup set
 input datafile file number=00004 name=/u01/app/oracle/oradata/ORCL/users01.dbf
 channel c1: starting piece 1 at 21-DEC-26
 channel c1: finished piece 1 at 21-DEC-26
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_21/o1_mf_nnndf_TAG20261221T123008_8sb5kg7l_.bkp tag=TAG20261221T123008 comment=NONE
-channel c1: backup set complete, elapsed time: 00:00:02
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_21/o1_mf_nnndf_TAG20261221T171116_h3hzyy0e_.bkp tag=TAG20261221T171116 comment=NONE
+channel c1: backup set complete, elapsed time: 00:00:01
 Finished backup at 21-DEC-26
 
 Starting Control File and SPFILE Autobackup at 21-DEC-26
@@ -347,7 +347,7 @@ channel ORA_DISK_1: specifying datafile(s) in backup set
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
 channel ORA_DISK_1: starting piece 1 at 21-DEC-26
 channel ORA_DISK_1: finished piece 1 at 21-DEC-26
-piece handle=/sauvegardes/ORCL_20261221_0l5ahsaj_1_1.bkp tag=TAG20261221T123011 comment=NONE
+piece handle=/sauvegardes/ORCL_20261221_0l5aicpm_1_1.bkp tag=TAG20261221T171118 comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 Finished backup at 21-DEC-26
 
@@ -360,9 +360,9 @@ Le morceau va dans `/sauvegardes`, sous le nom `ORCL_AAAAMMJJ_…_1_1.bkp`, grâ
 
 ```console
 root@srv-sauv:~# ls -lt /srv/sauvegardes | head -3
-total 7205696
--rw-r----- 1 oracle oinstall    9650176 Dec 21 12:30 c-1603570525-20261221-03
--rw-r----- 1 oracle oinstall   52428800 Dec 21 12:30 ORCL_20261221_0l5ahsaj_1_1.bkp
+total 5596416
+-rw-r----- 1 oracle oinstall    9650176 Dec 21 17:11 c-1603570525-20261221-03
+-rw-r----- 1 oracle oinstall    1703936 Dec 21 17:11 ORCL_20261221_0l5aicpm_1_1.bkp
 ```
 
 Les deux fichiers sont sur `srv-sauv`. Et la commande pour sauvegarder toute la base est désormais aussi courte que possible : `BACKUP DATABASE;`. Toute l'intelligence est dans la configuration.
