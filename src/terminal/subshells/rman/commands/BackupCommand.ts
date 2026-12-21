@@ -25,6 +25,7 @@ import { RmanTag } from '../values/RmanTag';
 import { rmanWall } from '../core/pureUtils';
 import { channelSettingsInForce } from '../core/channelAllocation';
 import { archivedLogDeletionRule, serializeDeletionRule } from '../policy/archivedLogDeletionPolicy';
+import { identicalBackupsNeeded, optimizedTarget } from '../policy/backupOptimization';
 
 export type BackupMode =
   | 'database' | 'archivelog' | 'tablespace' | 'incremental'
@@ -76,18 +77,13 @@ export class BackupCommand implements IRmanCommand<void> {
       if (Number.isFinite(n)) opts.notBackedUpNTimes = n;
     }
 
-    // CONFIGURE BACKUP OPTIMIZATION ON — was stored/shown by SHOW ALL but
-    // never consulted by BACKUP (rapport 10, item #58). Real RMAN's
-    // optimization skips a file already covered by a qualifying backup;
-    // this simulator's existing equivalent is the explicit NOT BACKED UP
-    // n TIMES clause (see RmanJobEngine's own skip check, which already
-    // says "just like Oracle's backup optimization does"), so turning
-    // optimization on defaults that clause's threshold to 1 rather than
-    // adding a second, parallel skip path. An explicit clause always wins.
-    const optimizationOn = cmdCtx.config?.snapshot().backupOptimization === true;
+    const configured = cmdCtx.config?.snapshot();
     const forced = /\bFORCE\b/i.test(all.replace(/'[^']*'|"[^"]*"/g, ''));
-    if (optimizationOn && !forced && opts.notBackedUpNTimes === undefined) opts.notBackedUpNTimes = 1;
-    const deletionRule = forced ? null : archivedLogDeletionRule(cmdCtx.config?.snapshot());
+    const optimized = configured?.backupOptimization === true && !forced
+      ? optimizedTarget(this.mode, Object.values(parseArchivedLogRange(all)).some(value => value !== undefined))
+      : null;
+    if (optimized !== null && configured !== undefined && opts.notBackedUpNTimes === undefined) opts.notBackedUpNTimes = identicalBackupsNeeded(optimized, configured, clauseCopies);
+    const deletionRule = forced ? null : archivedLogDeletionRule(configured);
     if (this.mode === 'archivelog' && deletionRule?.device === 'DISK' && opts.notBackedUpNTimes === undefined) opts.notBackedUpNTimes = deletionRule.backups;
     const keptByPolicy = serializeDeletionRule(deletionRule);
 
@@ -102,7 +98,6 @@ export class BackupCommand implements IRmanCommand<void> {
     if (tolerances) opts.maxCorrupt = tolerances;
 
     const plusArchivelog = /\bPLUS\s+ARCHIVELOG\b/i.test(all);
-    const configured = cmdCtx.config?.snapshot();
     const channel = channelSettingsInForce(cmdCtx.userChannels, configured);
     if (opts.maxPieceSize === undefined) opts.maxPieceSize = maxPieceSizeBytes(channel.options);
     const channelFormat = channel.format;
@@ -185,7 +180,7 @@ export class BackupCommand implements IRmanCommand<void> {
         const clauseOpts = parseBackupOptions(args.slice(1).join(' '));
         if (clauseOpts.format === undefined) clauseOpts.format = opts.format;
         clauseOpts.cumulative = cumulative || clauseOpts.cumulative;
-        if (optimizationOn && !forced && clauseOpts.notBackedUpNTimes === undefined) clauseOpts.notBackedUpNTimes = 1;
+        if (clauseOpts.notBackedUpNTimes === undefined) clauseOpts.notBackedUpNTimes = opts.notBackedUpNTimes;
         const scopeArg = args.slice(1).find(arg => arg !== undefined && arg.toUpperCase() !== 'CUMULATIVE' && /^[\w$#]+(?:\s*,\s*[\w$#]+)*$/.test(arg.trim()));
         const tablespaces = this.mode === 'incrementalTablespace' && scopeArg ? scopeArg.split(',').map(name => name.trim()) : undefined;
         const fileNos = this.mode === 'incrementalDatafile' && scopeArg ? scopeArg.split(',').map(no => Number(no.trim())) : undefined;

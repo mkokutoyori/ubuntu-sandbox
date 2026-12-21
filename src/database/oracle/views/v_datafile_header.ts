@@ -11,6 +11,7 @@ import { col } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { registerView } from './registry';
 import { parseSize } from './_fileSize';
+import { datafileCheckpoint } from './_datafileCheckpoint';
 
 const SEED_TIME = new Date('2026-01-01T00:00:00Z');
 
@@ -32,9 +33,9 @@ registerView({
           'AVAILABLE',                  // RECOVER
           parseSize(df.size),           // BYTES (numeric, like real Oracle)
           ts.blockSize || 8192,
-          instance.getCheckpointScn(),  // CHECKPOINT_CHANGE# — same SCN as V$DATAFILE
+          datafileCheckpoint(df, instance).scn,
           1,                            // CHECKPOINT_COUNT
-          instance.getCheckpointTime(), // CHECKPOINT_TIME
+          datafileCheckpoint(df, instance).time,
           SEED_TIME,                    // CREATION_TIME
           100,                          // CREATION_CHANGE#
         ]);

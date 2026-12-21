@@ -227,6 +227,8 @@ export const ORACLE_ERRORS = {
   ORA_02231: 'ORA-02231: missing or invalid option to ALTER DATABASE',
   ORA_02095: 'ORA-02095: specified initialization parameter cannot be modified',
   ORA_02097: 'ORA-02097: parameter cannot be modified because specified value is invalid',
+  ORA_00372: 'ORA-00372: file %s cannot be modified at this time',
+  ORA_00376: 'ORA-00376: file %s cannot be read at this time',
   ORA_00380: 'ORA-00380: cannot specify db_%sk_cache_size since %sK is the standard block size',
   ORA_00384: 'ORA-00384: Insufficient memory to grow cache',
   ORA_00821: 'ORA-00821: Specified value of sga_target %s is too small, needs to be at least %s',

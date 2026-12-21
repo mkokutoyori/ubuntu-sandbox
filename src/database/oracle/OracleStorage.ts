@@ -23,11 +23,26 @@ export interface TablespaceCapacityResult {
   shortfallBytes: number;
 }
 
+export interface FrozenCheckpoint {
+  readonly scn: number;
+  readonly timeMs: number;
+}
+
+export interface ListedDatafile {
+  fileNo: number;
+  path: string;
+  sizeBytes: number;
+  tablespace: string;
+  readOnly: boolean;
+  offline: boolean;
+  frozenCheckpointScn?: number;
+}
+
 export interface TablespaceMeta {
   name: string;
   type: 'PERMANENT' | 'TEMPORARY' | 'UNDO';
   status: 'ONLINE' | 'OFFLINE' | 'READ ONLY';
-  datafiles: { path: string; size: string; autoextend: boolean; maxSize?: string; nextSize?: string; offline?: boolean; needsRecovery?: boolean }[];
+  datafiles: { path: string; size: string; autoextend: boolean; maxSize?: string; nextSize?: string; offline?: boolean; needsRecovery?: boolean; frozenCheckpoint?: FrozenCheckpoint }[];
   blockSize: number;
   /** LOGGING / NOLOGGING — decides whether DML against the tablespace generates redo. */
   logging: boolean;
@@ -184,13 +199,16 @@ export class OracleStorage extends BaseStorage {
    * context and the instance's open-time existence checks, so they all
    * agree on file numbers and paths.
    */
-  listDatafiles(): { fileNo: number; path: string; sizeBytes: number; tablespace: string; readOnly: boolean; offline: boolean }[] {
-    const out: { fileNo: number; path: string; sizeBytes: number; tablespace: string; readOnly: boolean; offline: boolean }[] = [];
+  listDatafiles(): ListedDatafile[] {
+    const out: ListedDatafile[] = [];
     let fileNo = 1;
     for (const ts of this.getAllTablespaces()) {
       if (ts.type === 'TEMPORARY') continue;
       for (const df of ts.datafiles) {
-        out.push({ fileNo: fileNo++, path: df.path, sizeBytes: parseSize(df.size), tablespace: ts.name, readOnly: ts.status === 'READ ONLY', offline: ts.status === 'OFFLINE' || df.offline === true });
+        out.push({
+          fileNo: fileNo++, path: df.path, sizeBytes: parseSize(df.size), tablespace: ts.name, readOnly: ts.status === 'READ ONLY', offline: ts.status === 'OFFLINE' || df.offline === true,
+          ...(df.frozenCheckpoint === undefined ? {} : { frozenCheckpointScn: df.frozenCheckpoint.scn }),
+        });
       }
     }
     return out;
@@ -231,11 +249,18 @@ export class OracleStorage extends BaseStorage {
   }
 
   firstUnavailableDatafile(schema: string, table: string): { fileNo: number; path: string } | null {
+    const file = this.datafilesOfTable(schema, table).find((candidate) => this.datafileIsOffline(candidate.fileNo));
+    return file === undefined ? null : { fileNo: file.fileNo, path: file.path };
+  }
+
+  firstReadOnlyDatafile(schema: string, table: string): { fileNo: number; path: string } | null {
+    const file = this.datafilesOfTable(schema, table).find((candidate) => candidate.readOnly);
+    return file === undefined ? null : { fileNo: file.fileNo, path: file.path };
+  }
+
+  private datafilesOfTable(schema: string, table: string): ListedDatafile[] {
     const name = this.tablespaceOfTable(schema, table);
-    if (name === undefined) return null;
-    const files = this.listDatafiles().filter((file) => file.tablespace.toUpperCase() === name.toUpperCase());
-    for (const file of files) if (this.datafileIsOffline(file.fileNo)) return { fileNo: file.fileNo, path: file.path };
-    return null;
+    return name === undefined ? [] : this.listDatafiles().filter((file) => file.tablespace.toUpperCase() === name.toUpperCase());
   }
 
   defaultTablespaceFor(schema: string): string {
@@ -308,10 +333,14 @@ export class OracleStorage extends BaseStorage {
   }
 
   /** Update a tablespace status (ONLINE / OFFLINE / READ ONLY). */
-  setTablespaceStatus(name: string, status: TablespaceMeta['status']): TablespaceMeta | null {
+  setTablespaceStatus(name: string, status: TablespaceMeta['status'], frozenAt?: FrozenCheckpoint): TablespaceMeta | null {
     const ts = this.tablespaces.get(name.toUpperCase());
     if (!ts) return null;
     ts.status = status;
+    for (const df of ts.datafiles) {
+      if (status === 'ONLINE') delete df.frozenCheckpoint;
+      else if (frozenAt !== undefined) df.frozenCheckpoint = frozenAt;
+    }
     return ts;
   }
 

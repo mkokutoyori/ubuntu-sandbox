@@ -266,6 +266,10 @@ export class LinuxRmanContext implements IRmanOracleContext {
     return this._oracle?.instance.getCheckpointScn();
   }
 
+  getNormalCloseCheckpointScn(): number | undefined {
+    return this._oracle?.instance.normalCloseCheckpointScn();
+  }
+
   getCheckpointTime(): Date | undefined {
     return this._oracle?.instance.getCheckpointTime();
   }
