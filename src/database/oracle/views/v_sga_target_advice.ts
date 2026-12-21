@@ -1,31 +1,31 @@
-/**
- * V$SGA_TARGET_ADVICE — SGA sizing advisor.
- */
-
 import { col } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { registerView } from './registry';
-import { parseSize as bytes } from './_fileSize';
+import { SHARED_POOL } from '../memory/SystemGlobalArea';
+import { SGA_TARGET_ADVICE_FACTORS, toMegabytes } from '../memory/MemoryAdvice';
+
+const CENTISECONDS_PER_SECOND = 100;
 
 registerView({
   name: 'V$SGA_TARGET_ADVICE',
   comment: 'SGA target sizing advisor',
-  query({ instance }) {
-    const target = bytes(instance.getParameter('sga_target') ?? '512M');
+  query({ instance, runtime }) {
+    const sga = instance.sga;
+    const others = sga.targetSize - sga.databaseBuffers();
+    const dbTime = Math.round(runtime.statistics.systemValue('DB time') / CENTISECONDS_PER_SECOND);
+    const physicalReads = runtime.statistics.systemValue('physical reads');
     return queryResult(
       [
-        col.num('SGA_SIZE'),
-        col.num('SGA_SIZE_FACTOR'),
-        col.num('ESTD_DB_TIME'),
-        col.num('ESTD_DB_TIME_FACTOR'),
-        col.num('ESTD_PHYSICAL_READS'),
+        col.num('SGA_SIZE'), col.num('SGA_SIZE_FACTOR'), col.num('ESTD_DB_TIME'), col.num('ESTD_DB_TIME_FACTOR'), col.num('ESTD_PHYSICAL_READS'),
+        col.num('ESTD_BUFFER_CACHE_SIZE'), col.num('ESTD_SHARED_POOL_SIZE'),
       ],
-      [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map(f => [
-        target * f, f,
-        Math.floor(1000 / Math.max(0.1, f)),
-        1 / Math.max(0.1, f),
-        Math.floor(1000 / Math.max(0.1, f)),
-      ])
+      SGA_TARGET_ADVICE_FACTORS.map(factor => {
+        const size = Math.round(sga.targetSize * factor / sga.granuleSize) * sga.granuleSize;
+        return [
+          toMegabytes(size), factor, dbTime, 1, physicalReads,
+          toMegabytes(Math.max(0, size - others)), toMegabytes(sga.size(SHARED_POOL)),
+        ];
+      }),
     );
   },
 });

@@ -547,7 +547,7 @@ export class OracleFilesystemSync {
     const db = this.ctx.resolveDatabase(deviceId);
     const current = this.reservedSgaKib.get(deviceId) ?? 0;
     if (open && db && current === 0) {
-      const kib = Math.round(parseSize(db.instance.getSGAInfo().totalSize) / 1024);
+      const kib = Math.round(db.instance.sga.totalSize() / 1024);
       if (kib > 0) {
         memory.reserveShared(kib);
         this.reservedSgaKib.set(deviceId, kib);

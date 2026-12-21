@@ -1518,6 +1518,37 @@ dans l'ordre d'insertion.
 contexte de la session n'est pas documentee ; une seule mesure ne permet
 pas de la reconstituer.
 
+### [oracle] SGA : ce que le modele unique ne reproduit pas encore
+`memory/SystemGlobalArea.ts` porte une seule repartition, lue par SHOW SGA,
+la banniere de STARTUP, V$SGA, V$SGAINFO, les vues de composants, de
+redimensionnement et de conseil. Mesure sur un 19.3 (conteneur ora19x) :
+(1) la repartition ASMM est ajustee sur deux cibles seulement (512M : pool
+partage 192M, cache 300M ; 1536M : 400M, grand pool 16M, Shared IO 80M,
+cache 1024M) ; (2) le vrai spfile garde `<SID>.__shared_pool_size`,
+`__db_cache_size`... et la repartition d'un redemarrage depend de
+l'historique, le simulateur repart toujours de la meme ; (3) au demarrage le
+vrai 19c donne 176M/316M a 512M puis l'ASMM fait grandir le pool partage a
+192M ; le simulateur montre l'etat stable d'emblee ; (4) `Fixed Size` est une
+constante (8898616), le vrai varie de quelques kilo-octets avec
+`sga_max_size` ; (5) V$SGASTAT n'a que sept allocations nommees du pool
+partage sur les 1413 lignes du vrai ; (6) la croissance d'un `sga_target`
+est rendue GROW DEFERRED, seul le retrecissement a ete mesure DEFERRED ;
+(7) `inmemory_size`, `memoptimize_pool_size`, `data_transfer_cache_size` et
+`memory_target` sont acceptes par ALTER SYSTEM sans rien allouer (AMM et
+In-Memory ne sont pas modelises, V$MEMORY_TARGET_ADVICE n'a de lignes que
+si `memory_target` est pose, forme non mesuree) ; (8) les colonnes ESTD_*
+des conseillers sont estimees (facteur de lecture tire des blocs en cache,
+cache de bibliotheque tire du nombre de curseurs a 42 Mo pour 2113 objets,
+ESTD_BUFFER_CACHE_SIZE et ESTD_SHARED_POOL_SIZE de V$SGA_TARGET_ADVICE lus
+sur les tailles courantes, la ou le vrai propose 1248/256 a 1536M) ; la
+forme de V$SHARED_POOL_ADVICE a un granule de 4M, et celle des conseillers
+du pool Java et du pool Streams, sont extrapolees de la mesure a 16M ; les
+tampons par granule de 4M des tailles de bloc autres que 8K sont mis a
+l'echelle des mesures a 16M.
+**Pourquoi ce n'est pas ferme** : (1) a (4) demandent d'autres redemarrages
+mesures (cibles 768M, 1G, 2G, 4G) et le modele des parametres `__` ; (7)
+demande AMM et la zone In-Memory, deux sous-systemes absents.
+
 ### [oracle] un outil client sur un poste provisionne une base locale
 `tnsping` et `sqlplus user/pw@hote:port/service`, tapes sur un LinuxPC
 (terminal comme `executeCommand`), passent par `getOracleDatabase(id)` du

@@ -120,11 +120,11 @@ ORACLE instance shut down.
 SQL> STARTUP MOUNT
 ORACLE instance started.
 
-Total System Global Area  446693376 bytes
-Fixed Size                  2097152 bytes
-Variable Size             167772160 bytes
-Database Buffers          268435456 bytes
-Redo Buffers                8388608 bytes
+Total System Global Area  536868920 bytes
+Fixed Size                  8898616 bytes
+Variable Size             205520896 bytes
+Database Buffers          314572800 bytes
+Redo Buffers                7876608 bytes
 Database mounted.
 SQL> ALTER DATABASE ARCHIVELOG;
 

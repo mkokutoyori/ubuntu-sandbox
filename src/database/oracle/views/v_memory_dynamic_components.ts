@@ -1,39 +1,23 @@
-/**
- * V$MEMORY_DYNAMIC_COMPONENTS — automatic memory management components.
- */
-
-import { col } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { registerView } from './registry';
-import { parseSize as bytes } from './_fileSize';
+import { DYNAMIC_COMPONENT_COLUMNS, dynamicComponentRow, staticMemoryRow } from './_sgaComponents';
+import { parseSize } from './_fileSize';
+import { effectiveParameterValues } from './_params';
+
+const SGA_TARGET_FOLLOWS = 'unified pga pool';
+const PGA_TARGET_PRECEDES = 'ASM Buffer Cache';
 
 registerView({
   name: 'V$MEMORY_DYNAMIC_COMPONENTS',
   comment: 'Automatic memory management components',
   query({ instance }) {
-    const components: Array<[string, string]> = [
-      ['shared pool', instance.getParameter('shared_pool_size') ?? '256M'],
-      ['large pool', instance.getParameter('large_pool_size') ?? '32M'],
-      ['java pool', instance.getParameter('java_pool_size') ?? '64M'],
-      ['streams pool', instance.getParameter('streams_pool_size') ?? '0'],
-      ['SGA Target', instance.getParameter('sga_target') ?? '512M'],
-      ['DEFAULT buffer cache', instance.getParameter('db_cache_size') ?? '128M'],
-      ['PGA Target', instance.getParameter('pga_aggregate_target') ?? '128M'],
-    ];
-    return queryResult(
-      [
-        col.str('COMPONENT', 64),
-        col.num('CURRENT_SIZE'),
-        col.num('MIN_SIZE'),
-        col.num('MAX_SIZE'),
-        col.num('USER_SPECIFIED_SIZE'),
-        col.num('OPER_COUNT'),
-        col.num('GRANULE_SIZE'),
-      ],
-      components.map(([name, val]) => {
-        const sz = bytes(val);
-        return [name, sz, sz, sz, sz, 0, 4 * 1024 * 1024];
-      })
-    );
+    const sga = instance.sga;
+    const pgaTarget = parseSize(effectiveParameterValues(instance).get('pga_aggregate_target'));
+    const rows = sga.componentStates().flatMap(component => [
+      ...(component.name === PGA_TARGET_PRECEDES ? [staticMemoryRow('PGA Target', pgaTarget, sga.granuleSize)] : []),
+      dynamicComponentRow(component, sga.granuleSize),
+      ...(component.name === SGA_TARGET_FOLLOWS ? [staticMemoryRow('SGA Target', sga.targetSize, sga.granuleSize)] : []),
+    ]);
+    return queryResult(DYNAMIC_COMPONENT_COLUMNS, rows);
   },
 });

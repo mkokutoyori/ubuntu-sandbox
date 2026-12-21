@@ -1450,11 +1450,11 @@ ORACLE instance shut down.
 SQL> STARTUP MOUNT
 ORACLE instance started.
 
-Total System Global Area  446693376 bytes
-Fixed Size                  2097152 bytes
-Variable Size             167772160 bytes
-Database Buffers          268435456 bytes
-Redo Buffers                8388608 bytes
+Total System Global Area  536868920 bytes
+Fixed Size                  8898616 bytes
+Variable Size             205520896 bytes
+Database Buffers          314572800 bytes
+Redo Buffers                7876608 bytes
 Database mounted.
 SQL> ALTER DATABASE OPEN;
 ALTER DATABASE OPEN
@@ -1728,11 +1728,11 @@ ORACLE instance shut down.
 SQL> STARTUP
 ORACLE instance started.
 
-Total System Global Area  446693376 bytes
-Fixed Size                  2097152 bytes
-Variable Size             167772160 bytes
-Database Buffers          268435456 bytes
-Redo Buffers                8388608 bytes
+Total System Global Area  536868920 bytes
+Fixed Size                  8898616 bytes
+Variable Size             205520896 bytes
+Database Buffers          314572800 bytes
+Redo Buffers                7876608 bytes
 ORA-00205: error in identifying control file, check alert log for more info
 ```
 
@@ -1994,11 +1994,11 @@ ORACLE instance shut down.
 SQL> STARTUP MOUNT
 ORACLE instance started.
 
-Total System Global Area  446693376 bytes
-Fixed Size                  2097152 bytes
-Variable Size             167772160 bytes
-Database Buffers          268435456 bytes
-Redo Buffers                8388608 bytes
+Total System Global Area  536868920 bytes
+Fixed Size                  8898616 bytes
+Variable Size             205520896 bytes
+Database Buffers          314572800 bytes
+Redo Buffers                7876608 bytes
 Database mounted.
 ```
 
@@ -2150,11 +2150,11 @@ ORACLE instance shut down.
 SQL> STARTUP MOUNT
 ORACLE instance started.
 
-Total System Global Area  446693376 bytes
-Fixed Size                  2097152 bytes
-Variable Size             167772160 bytes
-Database Buffers          268435456 bytes
-Redo Buffers                8388608 bytes
+Total System Global Area  536868920 bytes
+Fixed Size                  8898616 bytes
+Variable Size             205520896 bytes
+Database Buffers          314572800 bytes
+Redo Buffers                7876608 bytes
 Database mounted.
 ```
 
@@ -2326,11 +2326,11 @@ ORACLE instance shut down.
 SQL> STARTUP NOMOUNT
 ORACLE instance started.
 
-Total System Global Area  446693376 bytes
-Fixed Size                  2097152 bytes
-Variable Size             167772160 bytes
-Database Buffers          268435456 bytes
-Redo Buffers                8388608 bytes
+Total System Global Area  536868920 bytes
+Fixed Size                  8898616 bytes
+Variable Size             205520896 bytes
+Database Buffers          314572800 bytes
+Redo Buffers                7876608 bytes
 ```
 
 ### 14.3 Créer la standby depuis la base active
@@ -2736,11 +2736,11 @@ ORACLE instance shut down.
 SQL> STARTUP MOUNT
 ORACLE instance started.
 
-Total System Global Area  446693376 bytes
-Fixed Size                  2097152 bytes
-Variable Size             167772160 bytes
-Database Buffers          268435456 bytes
-Redo Buffers                8388608 bytes
+Total System Global Area  536868920 bytes
+Fixed Size                  8898616 bytes
+Variable Size             205520896 bytes
+Database Buffers          314572800 bytes
+Redo Buffers                7876608 bytes
 Database mounted.
 SQL> ALTER DATABASE FAILOVER TO ORCL;
 

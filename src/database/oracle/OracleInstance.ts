@@ -20,7 +20,8 @@ import type { UndoRecord } from './transaction/TransactionManager';
 import type { OracleDatabaseConfig } from '../engine/types/DatabaseConfig';
 import { defaultOracleConfig } from '../engine/types/DatabaseConfig';
 import { BACKGROUND_PROCESS_DESCRIPTIONS, ORACLE_CONFIG, ORACLE_ERRORS, diagnosticHome, oracleError, parameterFilePath, TNS_ERRORS } from './OracleConfig';
-import { parseSize } from './views/_fileSize';
+import { effectiveParameterValues } from './views/_params';
+import { SystemGlobalArea } from './memory/SystemGlobalArea';
 import { OracleError } from '../engine/types/DatabaseError';
 import { ListenerControl, BOOT_LISTENER_PID } from './listener/ListenerControl';
 import { type IEventBus } from '@/events/EventBus';
@@ -117,15 +118,6 @@ export interface RedoLogGroup {
   firstTime?: number;
   nextScn?: number;
   nextTime?: number;
-}
-
-export interface SGAInfo {
-  totalSize: string;
-  sharedPool: string;
-  bufferCache: string;
-  redoLogBuffer: string;
-  javaPool: string;
-  largePool: string;
 }
 
 export interface FlashbackLogEntry {
@@ -248,6 +240,7 @@ export class OracleInstance {
   readonly flashbackArchive = new FlashbackArchiveManager();
   readonly resultCache = new ResultCacheManager();
   readonly bufferCache = new BufferCache();
+  readonly sga = new SystemGlobalArea();
   readonly globalContexts = new GlobalContextStore();
   readonly inMemory = new InMemoryManager();
   readonly lockManager = new LockManager();
@@ -1077,8 +1070,8 @@ export class OracleInstance {
         return [ORACLE_ERRORS.ORA_01081];
       }
 
-      const refused = this.readParameterFile();
-      if (refused !== null) return [refused];
+      const refused = this.readParameterFile() ?? this.allocateSga(now);
+      if (refused !== null) return refused.split('\n');
 
       this._startupTime = now;
       // STARTUP RESTRICT opens with RESTRICTED SESSION enabled; any other
@@ -1731,16 +1724,9 @@ export class OracleInstance {
 
     // Memory
     p.set('db_block_size', String(this.config.dbBlockSize));
-    p.set('db_cache_size', '128M');
-    p.set('shared_pool_size', '256M');
     p.set('sga_target', this.config.sgaTarget);
-    p.set('sga_max_size', '1G');
     p.set('pga_aggregate_target', this.config.pgaAggregateTarget);
-    p.set('java_pool_size', '64M');
-    p.set('large_pool_size', '32M');
-    p.set('streams_pool_size', '0');
-    p.set('memory_target', '0');
-    p.set('memory_max_target', '0');
+    for (const automaticallyTuned of ['db_cache_size', 'shared_pool_size', 'java_pool_size', 'large_pool_size', 'streams_pool_size', 'memory_target', 'memory_max_target']) p.set(automaticallyTuned, '0');
 
     // Processes & sessions
     p.set('processes', String(this.config.processes));
@@ -1922,55 +1908,24 @@ export class OracleInstance {
     return this._modifiedParams.has(name.toLowerCase());
   }
 
-  // ── SGA Info ─────────────────────────────────────────────────────
-
-  /**
-   * SGA component sizes derived from the live `sga_target` parameter —
-   * `ALTER SYSTEM SET sga_target=…` immediately reshapes the breakdown,
-   * like ASMM on a real instance. Components are granule-rounded
-   * (4M granules below 1G of SGA, 16M above, like real Oracle).
-   */
   sgaReport(): string[] {
-    const areas = this.getSgaAreas();
-    const total = areas.reduce((sum, area) => sum + area.bytes, 0);
     return [
-      `Total System Global Area ${padToWidth(String(total), 10, 'right')} bytes`,
-      ...areas.map((area) => `${padToWidth(area.name, 24)} ${padToWidth(String(area.bytes), 10, 'right')} bytes`),
+      `Total System Global Area ${padToWidth(String(this.sga.totalSize()), 10, 'right')} bytes`,
+      ...this.sga.areas().map((area) => `${padToWidth(area.name, 24)} ${padToWidth(String(area.bytes), 10, 'right')} bytes`),
     ];
   }
 
-  getSgaAreas(): Array<{ name: string; bytes: number }> {
-    const sga = this.getSGAInfo();
-    const b = (spec: string): number => parseSize(spec);
-    return [
-      { name: 'Fixed Size', bytes: 2 * 1024 * 1024 },
-      { name: 'Variable Size', bytes: b(sga.sharedPool) + b(sga.largePool) + b(sga.javaPool) },
-      { name: 'Database Buffers', bytes: b(sga.bufferCache) },
-      { name: 'Redo Buffers', bytes: b(sga.redoLogBuffer) },
-    ];
+  resizeMemory(name: string, value: string): string | null {
+    return this.atHostTime(() => this.sga.resize(name, value, this.config.dbBlockSize, effectiveParameterValues(this), hostNowDate()));
   }
 
-  getSGAInfo(): SGAInfo {
-    const ONE_MB = 1024 * 1024;
-    const total = parseSize(this.getParameter('sga_target') ?? this.config.sgaTarget)
-      || parseSize(this.config.sgaTarget);
-    const granule = total > 1024 * ONE_MB ? 16 * ONE_MB : 4 * ONE_MB;
-    const round = (b: number): number => Math.max(granule, Math.round(b / granule) * granule);
-    const asMb = (b: number): string => `${Math.round(b / ONE_MB)}M`;
-    // Typical ASMM steady-state split of a 19c instance.
-    const bufferCache = round(total * 0.50);
-    const sharedPool = round(total * 0.25);
-    const largePool = round(total * 0.03);
-    const javaPool = round(total * 0.03);
-    const redoBuffer = total >= 1024 * ONE_MB ? 16 * ONE_MB : 8 * ONE_MB;
-    return {
-      totalSize: asMb(total),
-      sharedPool: asMb(sharedPool),
-      bufferCache: asMb(bufferCache),
-      redoLogBuffer: asMb(redoBuffer),
-      javaPool: asMb(javaPool),
-      largePool: asMb(largePool),
-    };
+  private allocateSga(now: Date): string | null {
+    const values = effectiveParameterValues(this);
+    const maximumSpecified = this._spfileParams.has('sga_max_size');
+    if (!maximumSpecified) values.delete('sga_max_size');
+    const refused = this.sga.allocate(values, this.config.dbBlockSize, now);
+    if (refused === null && !maximumSpecified) this._parameters.set('sga_max_size', String(this.sga.maximumTarget));
+    return refused;
   }
 
   // ── Alert log ────────────────────────────────────────────────────
@@ -2241,7 +2196,6 @@ export class OracleInstance {
       `db_domain                = localdomain`,
       `db_block_size            = ${this.config.dbBlockSize}`,
       `sga_target               = ${this.config.sgaTarget}`,
-      `sga_max_size             = ${this.config.sgaTarget}`,
       `pga_aggregate_target     = 128M`,
       `processes                = ${this.config.processes}`,
       `sessions                 = ${this.config.maxSessions}`,
