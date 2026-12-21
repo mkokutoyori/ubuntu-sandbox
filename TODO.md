@@ -7450,3 +7450,16 @@ Three causes still print the two ORA lines without an OS line:
   shipped over Oracle Net (`ORA-17628`). Those should become message stacks like the piece-create path.
 **`%F` beyond `ff`**: QQ counts the day's autobackups in hexadecimal from `00`. The 19c formatSpec page gives `FF` as the maximum, without saying
 what the 257th autobackup of the day does; the simulator writes a three-digit `100`. Not measured.
+
+### [rman] archived log deletion policy: two cases are still treated as NONE
+**Measured** while closing the `BACKED UP n TIMES TO DEVICE TYPE` case (probe `probe-rman-archivelog-deletion-policy`). That case is now evaluated by
+`DELETE ARCHIVELOG`, `DELETE COPY OF ARCHIVELOG`, `BACKUP … DELETE INPUT` and, as a default `NOT BACKED UP n TIMES`, by `BACKUP ARCHIVELOG`. Two still are not:
+- `TO APPLIED ON ALL STANDBY` on a database that has a standby. Without a `SERVICE` destination the 19c reference says the policy IS `NONE` ("If no
+  valid standby database exists, then RMAN uses TO NONE as the policy"), so that case is right. With a standby, the primary does not know what the
+  standby applied: `OracleInstance.recordTransportSuccess` keeps the shipped sequence only, and the RFS answer to `ShipRedo`
+  (`OracleNetServerHandler.receiveRedo`) carries nothing back. The missing brick: the RFS answer returns the standby's `appliedSequence` (the MRP applies
+  on receipt), the primary keeps it per destination, and a log not yet applied is kept with `RMAN-08120: warning: archived log not deleted, not yet
+  applied by standby`.
+- `DELETE OBSOLETE`. The CONFIGURE page names it among the deletion commands that obey the policy, while the DELETE page says it does not use the policy
+  to decide what is obsolete. An obsolete log that the policy protects is still deleted. Not closed because where RMAN prints the `RMAN-08138` pair in
+  a `DELETE OBSOLETE` output (in the listing, or among the deletions) is not sourced.

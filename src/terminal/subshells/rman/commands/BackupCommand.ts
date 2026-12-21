@@ -24,6 +24,7 @@ import { parseArchivedLogRange } from '../core/archivedLogRange';
 import { RmanTag } from '../values/RmanTag';
 import { rmanWall } from '../core/pureUtils';
 import { channelSettingsInForce } from '../core/channelAllocation';
+import { archivedLogDeletionRule, serializeDeletionRule } from '../policy/archivedLogDeletionPolicy';
 
 export type BackupMode =
   | 'database' | 'archivelog' | 'tablespace' | 'incremental'
@@ -79,7 +80,11 @@ export class BackupCommand implements IRmanCommand<void> {
     // optimization on defaults that clause's threshold to 1 rather than
     // adding a second, parallel skip path. An explicit clause always wins.
     const optimizationOn = cmdCtx.config?.snapshot().backupOptimization === true;
-    if (optimizationOn && opts.notBackedUpNTimes === undefined) opts.notBackedUpNTimes = 1;
+    const forced = /\bFORCE\b/i.test(all.replace(/'[^']*'|"[^"]*"/g, ''));
+    if (optimizationOn && !forced && opts.notBackedUpNTimes === undefined) opts.notBackedUpNTimes = 1;
+    const deletionRule = forced ? null : archivedLogDeletionRule(cmdCtx.config?.snapshot());
+    if (this.mode === 'archivelog' && deletionRule?.device === 'DISK' && opts.notBackedUpNTimes === undefined) opts.notBackedUpNTimes = deletionRule.backups;
+    const keptByPolicy = serializeDeletionRule(deletionRule);
 
     const keepsLogs = opts.keepUntilTime !== undefined && !opts.keepForever && KEEP_COMPANION_MODES.has(this.mode);
     if (keepsLogs) opts.keepLogs = cmdCtx.ctx.isArchiveLogMode?.() === true ? 'required' : 'none';
@@ -125,11 +130,11 @@ export class BackupCommand implements IRmanCommand<void> {
     let result: Result<void, RmanError>;
     const withArchivedLogs = (middle: () => Result<void, RmanError>): Result<void, RmanError> => {
       if (!plusArchivelog) return middle();
-      const before = run(JobBuilder.backupArchivelog({ deleteInput: opts.deleteInput, format: opts.format, tag: logTag, archiveCurrent: true }));
+      const before = run(JobBuilder.backupArchivelog({ deleteInput: opts.deleteInput, deletionRule: keptByPolicy, format: opts.format, tag: logTag, archiveCurrent: true }));
       if (!before.ok) return before;
       const main = middle();
       if (!main.ok) return main;
-      const after = run(JobBuilder.backupArchivelog({ deleteInput: opts.deleteInput, format: opts.format, tag: logTag, archiveCurrent: true, notBackedUpNTimes: 1 }));
+      const after = run(JobBuilder.backupArchivelog({ deleteInput: opts.deleteInput, deletionRule: keptByPolicy, format: opts.format, tag: logTag, archiveCurrent: true, notBackedUpNTimes: 1 }));
       return after.ok ? main : after;
     };
     switch (this.mode) {
@@ -141,7 +146,7 @@ export class BackupCommand implements IRmanCommand<void> {
       case 'archivelog': {
         const range = parseArchivedLogRange(all);
         const ranged = Object.values(range).some(value => value !== undefined);
-        result = run(JobBuilder.backupArchivelog({ ...opts, range, archiveCurrent: !ranged }));
+        result = run(JobBuilder.backupArchivelog({ ...opts, deletionRule: keptByPolicy, range, archiveCurrent: !ranged }));
         break;
       }
       case 'tablespace': {
@@ -175,7 +180,7 @@ export class BackupCommand implements IRmanCommand<void> {
         const clauseOpts = parseBackupOptions(args.slice(1).join(' '));
         if (clauseOpts.format === undefined) clauseOpts.format = opts.format;
         clauseOpts.cumulative = cumulative || clauseOpts.cumulative;
-        if (optimizationOn && clauseOpts.notBackedUpNTimes === undefined) clauseOpts.notBackedUpNTimes = 1;
+        if (optimizationOn && !forced && clauseOpts.notBackedUpNTimes === undefined) clauseOpts.notBackedUpNTimes = 1;
         const scopeArg = args.slice(1).find(arg => arg !== undefined && arg.toUpperCase() !== 'CUMULATIVE' && /^[\w$#]+(?:\s*,\s*[\w$#]+)*$/.test(arg.trim()));
         const tablespaces = this.mode === 'incrementalTablespace' && scopeArg ? scopeArg.split(',').map(name => name.trim()) : undefined;
         const fileNos = this.mode === 'incrementalDatafile' && scopeArg ? scopeArg.split(',').map(no => Number(no.trim())) : undefined;
