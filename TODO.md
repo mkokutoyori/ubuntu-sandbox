@@ -7432,3 +7432,17 @@ To close: a wrapper the stages pass through unchanged and `PipelineResult` unwra
 writers of one automatic variable, and the `switch` one does not translate .NET syntax (named
 groups `(?<n>…)` happen to coincide; `(?i)`, `\A`, `\Z` do not). To close: let `switch -regex`
 call `psMatch`. Not closed in the single-output change, which only marks both tables as hashtables.
+
+### [rman] a piece RMAN cannot create: the causes the VFS decides alone have no OS line yet
+**Measured** while writing chapter 7 of the RMAN book (probe `probe-rman-piece-create-errors-and-autobackup-sequence`). A piece is now refused with
+`RMAN-03009`, `ORA-19504`, `ORA-27040`, then `Linux-x86_64 Error: n: …` and `Additional information: 1` when the cause is one the oracle-side DAC
+checks of `LinuxMachine.createFileAsOracle` name: EACCES (13), ENOENT (2), ENOTDIR (20), EISDIR (21). The name already taken is EEXIST and gives ORA-27038.
+Three causes still print the two ORA lines without an OS line:
+- `VirtualFileSystem.writeFile` refuses a write for its own reasons (a read-only mount, a full disk, an immutable file, a protected symlink) and answers
+  only `false`. The errno it would set (EROFS 30, ENOSPC 28, EPERM 1, EACCES) is not reported. Each command that wants the message re-derives it today:
+  `TemporaryFile`, `TruncateCommand`, `touch`. The fix is a write that returns its errno, shared by those callers and by `createFileAsOracle`.
+- An OMF directory that `ensureDirectory` cannot create (`makeDirectoryAsOracle` returns a boolean). The real stack for that case is not measured.
+- `VFS_WRITE_ERROR` / `VFS_READ_ERROR` still map onto the invented `RMAN-19625` in `RmanError.ts`, on the exception paths (`String(e)`) and on a datafile
+  shipped over Oracle Net (`ORA-17628`). Those should become message stacks like the piece-create path.
+**`%F` beyond `ff`**: QQ counts the day's autobackups in hexadecimal from `00`. The 19c formatSpec page gives `FF` as the maximum, without saying
+what the 257th autobackup of the day does; the simulator writes a three-digit `100`. Not measured.

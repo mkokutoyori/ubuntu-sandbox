@@ -16,6 +16,7 @@ export interface FormatSpecContext {
   readonly fileNumber?:    number;
   readonly tablespace?:    string;
   readonly imageCopy?:     ImageCopyKind;
+  readonly autobackupSequence?: number;
 }
 
 export const FORMAT_VARIABLES: readonly { readonly token: string; readonly description: string }[] = [
@@ -64,7 +65,26 @@ function paddedDbName(dbName: string): string {
 }
 
 export function autobackupName(dbId: number, at: Date, sequence: number): string {
-  return `c-${dbId}-${compactDate(at)}-${pad(sequence).slice(-2)}`;
+  return `c-${dbId}-${compactDate(at)}-${sequence.toString(16).padStart(2, '0')}`;
+}
+
+export function autobackupNamePattern(dbId: number, day?: Date): string {
+  return `c-${dbId}-${day === undefined ? '\\d{8}' : compactDate(day)}-([0-9a-f]{2})`;
+}
+
+export function autobackupPathPattern(format: string, dbId: number, day?: Date): RegExp {
+  const escaped = format.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%F/g, autobackupNamePattern(dbId, day));
+  return new RegExp(`^${escaped}$`);
+}
+
+export function nextAutobackupSequence(format: string, dbId: number, day: Date, paths: Iterable<string>): number {
+  const sameDay = autobackupPathPattern(format, dbId, day);
+  let next = 0;
+  for (const path of paths) {
+    const sequence = sameDay.exec(path)?.[1];
+    if (sequence !== undefined) next = Math.max(next, parseInt(sequence, 16) + 1);
+  }
+  return next;
 }
 
 function uniqueName(ctx: FormatSpecContext, u: string): string {
@@ -93,7 +113,7 @@ export function resolveFormatSpec(format: string, ctx: FormatSpecContext): strin
         case '%D': return pad(at.getDate());
         case '%e': return String(ctx.logSequence);
         case '%f': return ctx.fileNumber === undefined ? token : String(ctx.fileNumber);
-        case '%F': return autobackupName(ctx.dbId, at, ctx.setNumber);
+        case '%F': return autobackupName(ctx.dbId, at, ctx.autobackupSequence ?? 0);
         case '%h': return String(ctx.logThread);
         case '%I': return String(ctx.dbId);
         case '%M': return pad(at.getMonth() + 1);

@@ -45,7 +45,7 @@ import { NO_ARCHIVED_LOG, NO_BACKUP, NO_BACKUP_SET, NO_CONTROLFILE_COPY, NO_DATA
 import { groupDatafilesPerSet } from '../core/datafileSetGrouping';
 import { availableCopiesOf, pieceNumberOf, pieceReadLines, readableCopyOf } from '../core/backupSetCopies';
 import { snapshotControlfilePath } from '../core/snapshotControlfile';
-import { resolveFormatSpec, type ImageCopyKind } from '../core/formatSpec';
+import { nextAutobackupSequence, resolveFormatSpec, type ImageCopyKind } from '../core/formatSpec';
 import { renderBackupPieceImage, parseBackupPieceImage } from '../core/BackupPieceImage';
 import { archivedLogLines, backupSetLines, backupSummaryLines, restorePreviewLines } from '../core/backupSetReport';
 import { renderControlFileImage, controlFileBody, type ControlFileImage } from '@/database/oracle/storage/ControlFileImage';
@@ -1257,7 +1257,9 @@ export class RmanJobEngine implements IRmanJobEngine {
       if (destination === undefined || this._ctx.vfs.directoryExists?.(destination) !== false) this._ctx.vfs.ensureDirectory?.(path.slice(0, path.lastIndexOf('/')));
       return path;
     }
+    const at = rmanWall(this._ctx);
     return resolveFormatSpec(format, {
+      autobackupSequence: format.includes('%F') ? this._nextAutobackupSequence(format, at) : undefined,
       dbName:       this._ctx.dbName,
       dbId:         this._ctx.dbId.value,
       activationId: this._ctx.dbId.value % 1_000_000_000,
@@ -1266,11 +1268,19 @@ export class RmanJobEngine implements IRmanJobEngine {
       copyNumber,
       logSequence:  1,
       logThread:    1,
-      at:           rmanWall(this._ctx),
+      at,
       fileNumber:   seul?.fileNumber,
       tablespace:   seul?.tablespace,
       imageCopy:    seul?.imageCopy,
     });
+  }
+
+  private _nextAutobackupSequence(format: string, day: Date): number {
+    const snapshot = this._catalog.listAll();
+    const catalogued = snapshot.ok ? snapshot.value.sets.flatMap(set => set.pieces.map(piece => piece.path)) : [];
+    const directory = format.slice(0, format.lastIndexOf('/'));
+    const onDisk = directory !== '' && !directory.includes('%') ? this._ctx.vfs.listFilesRecursively?.(directory) ?? [] : [];
+    return nextAutobackupSequence(format, this._ctx.dbId.value, day, [...catalogued, ...onDisk]);
   }
 
   private _missingDestination(destination: string | undefined, object: string): Result<never, RmanError> | null {

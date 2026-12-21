@@ -19,6 +19,7 @@ import { controlFileBody, parseControlFileImage } from '@/database/oracle/storag
 import { RMAN_ERRORS, rmanFailure, rmanInstanceDown, rmanMessage, rmanStackAfter } from '../core/RmanMessages';
 import type { RmanError } from '../core/RmanError';
 import { setValidationLines } from '../core/pieceValidation';
+import { autobackupPathPattern } from '../core/formatSpec';
 import { archivedLogLines, backupSetLines } from '../core/backupSetReport';
 import { currentIncarnationScn } from '../core/archivedLogRange';
 import type { IRmanCommand, RmanCommandContext } from './types';
@@ -30,18 +31,13 @@ function searchedDbid(cmdCtx: RmanCommandContext): number {
   return cmdCtx.setDbid?.value ?? cmdCtx.ctx.dbId.value;
 }
 
-function autobackupPieceNamePattern(format: string, dbid: number): RegExp {
-  const escaped = format.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%F/g, `c-${dbid}-\\d{8}-[0-9A-F]{2}`);
-  return new RegExp(`^${escaped}$`);
-}
-
 function findAutobackupByFormat(cmdCtx: RmanCommandContext): string {
   const { ctx } = cmdCtx;
   const formats = [cmdCtx.setAutobackupFormat?.value, cmdCtx.config?.snapshot().controlfileAutobackupFormat]
     .filter((format): format is string => format !== undefined && format.includes('%F') && format.includes('/'));
   for (const format of formats) {
     const directory = format.slice(0, format.lastIndexOf('/'));
-    const pattern = autobackupPieceNamePattern(format, searchedDbid(cmdCtx));
+    const pattern = autobackupPathPattern(format, searchedDbid(cmdCtx));
     const found = (ctx.vfs.listFilesRecursively?.(directory) ?? []).filter(path => pattern.test(path)).sort();
     if (found.length > 0) return found[found.length - 1];
   }
