@@ -8238,7 +8238,7 @@ export class LinuxCommandExecutor {
   // ─── Permission checking ──────────────────────────────────────────
 
   /** Check if current user has permission (r/w/x) on an inode */
-  private currentPathActor(): import('./VfsPath').PathActor {
+  currentPathActor(): import('./VfsPath').PathActor {
     return this.pathActorOf(this.userMgr.currentUser)
       ?? { uid: this.userMgr.currentUid, gid: this.userMgr.currentGid };
   }
