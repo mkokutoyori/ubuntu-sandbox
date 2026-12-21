@@ -548,6 +548,15 @@ export class LinuxRmanContext implements IRmanOracleContext {
     });
   }
 
+  recordBackupPieceExpired(handle: string, expired: boolean): void {
+    const oracle = this._oracle;
+    if (!oracle) return;
+    oracle.instance.getBus().publish({
+      topic: 'oracle.backup.expired',
+      payload: { deviceId: (this._device as { id?: string }).id ?? '', sid: oracle.instance.config.sid, handle, expired },
+    });
+  }
+
   recordArchivedLogDeleted(path: string): void {
     const oracle = this._oracle;
     if (!oracle) return;
@@ -557,12 +566,12 @@ export class LinuxRmanContext implements IRmanOracleContext {
     });
   }
 
-  recordArchivedLogExpired(path: string): void {
+  recordArchivedLogExpired(path: string, expired: boolean): void {
     const oracle = this._oracle;
     if (!oracle) return;
     oracle.instance.getBus().publish({
       topic: 'oracle.archive-log.expired',
-      payload: { deviceId: (this._device as { id?: string }).id ?? '', sid: oracle.instance.config.sid, path },
+      payload: { deviceId: (this._device as { id?: string }).id ?? '', sid: oracle.instance.config.sid, path, expired },
     });
   }
 
