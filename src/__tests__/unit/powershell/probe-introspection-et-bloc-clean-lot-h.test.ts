@@ -24,7 +24,7 @@ const CASES: Array<[string, string]> = [
   ["function Foo { 'x' }; (Get-Command Foo).ScriptBlock.Ast.Extent.Text", "function Foo { 'x' }"],
   ['$sb = { 1 + 2 }; $sb.Ast.Extent.Text', '{ 1 + 2 }'],
   ["function Foo { 'x' }; (Get-Command Foo).Definition", "'x'"],
-  ["function Foo { 'x' }; Get-Command Foo", '|CommandType Name Version Source|----------- ---- ------- ------|Function    Foo                |'],
+  ["function Foo { 'x' }; Get-Command Foo", `|CommandType     Name${' '.repeat(47)}Version    Source|-----------     ----${' '.repeat(47)}-------    ------|Function        Foo|`],
   [`function F { [CmdletBinding()]param() end {} clean { throw 'clean-throw'; Write-Verbose -Verbose 'after' } }; ${HOST} "v=" + $p.Streams.Verbose.Count; "e=" + $p.Streams.Error.Count; $p.Streams.Error[0].Exception.Message`, 'v=0|e=1|clean-throw'],
   ["Write-Verbose 'hi' -Verbose", 'VERBOSE: hi'],
   ['function Foo { 1 }; (Get-Command Foo).CommandType', 'Function'],

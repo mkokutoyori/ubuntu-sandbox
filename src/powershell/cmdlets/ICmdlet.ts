@@ -58,6 +58,7 @@ export interface ICmdlet {
 
   /** Optional source/module label surfaced by `Get-Command` ("Source"). */
   readonly module?: string;
+  readonly requiresInstalledModule?: true;
 
   /**
    * Declared parameter names (without the leading dash, canonical case)

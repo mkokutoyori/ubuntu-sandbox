@@ -63,7 +63,7 @@ import { makeTypeObject } from './semantics/PSTypeObject';
 import { ARRAY_ELEMENT_TYPE, describeScalarType, isScalarInstance, parseTypeName, specEquals, stripTypeBrackets, tagArray, typeSpecName, type TypeSpec } from './semantics/PSTypes';
 import { commandNotFoundMessage } from '@/powershell/commandNotFound';
 import { AwaitedWork, NativeCommandNeedsAsync, PendingHostStep, nativeArgv, isNativeProgramName, nativeOutputValue, type NativeResult, type ReplayAwait } from '@/powershell/nativeAsync';
-import { formatDefault, hasDefaultColumns, type PSObject } from '@/network/devices/windows/PSPipeline';
+import { formatDefault, type PSObject } from '@/network/devices/windows/PSPipeline';
 import type { PSProviders } from '@/powershell/providers/PSProviders';
 import { wildcardMatches, escapeWildcard, unescapeWildcard, hasWildcard } from '@/powershell/runtime/PSWildcard';
 import type { ICmdlet, ParameterValueKind } from '@/powershell/cmdlets/ICmdlet';
@@ -86,6 +86,8 @@ import type {
   PSBreakStatement, PSContinueStatement, PSTrapStatement, PSRedirection,
 } from '@/powershell/parser/PSASTNode';
 import { isScriptBlockValue } from '@/powershell/parser/PSASTNode';
+import { findInstalledModule, type InstalledModule } from '@/powershell/runtime/ModulePath';
+import { asHashtable, asObject, isHashtable } from '@/powershell/runtime/PSHashtable';
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // Section 1 — Types, signals, and setup
@@ -556,64 +558,28 @@ export class PSRuntime {
       this.outputLines.push(formatDotNetDate(result, 'dddd, MMMM d, yyyy h:mm:ss tt'));
       return;
     }
-    if (Array.isArray(result)) {
-      // Array of plain objects (all elements are non-null records with at
-      // least one string-keyed field) → table format.
-      const arr = result as PSValue[];
-      if (arr.length > 0 && arr.every(v => v !== null && typeof v === 'object' && !Array.isArray(v) && !(v instanceof Date) && !(v instanceof PSNumber) && !(v instanceof PSChar))) {
-        const formatted = formatDefault(arr as unknown as PSObject[]);
-        if (formatted) this.outputLines.push(formatted);
-        return;
-      }
-      for (const item of arr) this.outputLines.push(psValueToString(item));
+    const items = Array.isArray(result) ? result as PSValue[] : [result];
+    if (items.length > 0 && items.every(item => this.isFormattableRecord(item))) {
+      const formatted = formatDefault(items as unknown as PSObject[]);
+      if (formatted) this.outputLines.push(formatted);
       return;
     }
-    // A single plain object (e.g. Measure-Object's result, Get-Item, a
-    // custom [pscustomobject]) should render through the same default
-    // formatter — ≤4 props → table, >4 props → list — instead of the
-    // inline `Key=Value; ...` form. Date instances are scalar; let them
-    // fall through to psValueToString.
-    if (result !== null && typeof result === 'object' && !Array.isArray(result)
-        && !(result instanceof Date)
-        && !this.isScriptBlock(result)
-        && Object.keys(result as Record<string, unknown>).length > 0
-        && !this.hasInternalSentinel(result as Record<string, unknown>)
-        && (this.allScalarValues(result as Record<string, unknown>)
-            || hasDefaultColumns(result as unknown as PSObject))) {
-      const formatted = formatDefault([result as unknown as PSObject]);
-      if (formatted) { this.outputLines.push(formatted); return; }
-    }
-    this.outputLines.push(psValueToString(result));
+    for (const item of items) this.outputLines.push(psValueToString(item));
+  }
+
+  private isFormattableRecord(value: PSValue): boolean {
+    return value !== null && typeof value === 'object' && !Array.isArray(value)
+      && !(value instanceof Date) && !(value instanceof PSNumber) && !(value instanceof PSChar)
+      && !this.isScriptBlock(value)
+      && Object.keys(value as Record<string, unknown>).length > 0
+      && !this.hasInternalSentinel(value as Record<string, unknown>);
   }
 
   /** True when an object carries a runtime sentinel key (collection
    *  wrappers, queues, stacks) that must not be table-formatted. */
   private hasInternalSentinel(obj: Record<string, unknown>): boolean {
     return '__list__' in obj || '__type__' in obj || '__items__' in obj
-        || 'SecureString' in obj;
-  }
-
-  /** Only auto-table/list a single object when every value is a scalar
-   *  (string/number/bool/null/Date). Objects with nested records/arrays
-   *  (Get-Acl's Access, etc.) keep the richer psValueToString rendering. */
-  private allScalarValues(obj: Record<string, unknown>): boolean {
-    for (const v of Object.values(obj)) {
-      if (v === null || v === undefined) continue;
-      const t = typeof v;
-      if (t === 'string' || t === 'number' || t === 'boolean') continue;
-      if (v instanceof Date) continue;
-      // TimeSpan values (`{ __type: 'TimeSpan', TotalMilliseconds, ... }`,
-      // e.g. Get-ADDefaultDomainPasswordPolicy's MaxPasswordAge) are a value
-      // type like Date — allow them through to table/list formatting rather
-      // than falling back to the `Key=Value; ...` inline form.
-      if (isTimeSpan(v)) continue;
-      // Arrays render through renderObjectShort as `{a, b, c}` — that is a
-      // legitimate table cell, so allow them. Nested non-Date objects still
-      // disqualify the row (Get-Acl's Access keeps Format-List rendering).
-      if (Array.isArray(v)) continue;
-      return false;
-    }
-    return true;
+        || '__rendered' in obj || 'SecureString' in obj;
   }
 
   /** Parse + cache. Identical source strings re-use the same PSProgram. */
@@ -709,7 +675,7 @@ export class PSRuntime {
     providers: PSProviders = nullProviders(),
     globalEnv?: PSEnvironment,
   ) {
-    this.registry  = registry;
+    this.registry  = registry.restrictedTo(cmdlet => this.commandAvailable(cmdlet));
     this.providers = providers;
     this.lexer     = new PSLexer();
     this.parser    = new PSParser();
@@ -1441,7 +1407,7 @@ export class PSRuntime {
 
   private execRedirected(command: PSCommand, env: PSEnvironment, pipeInput: PSValue): PSValue {
     if (command.redirections === undefined) return this.execCommand(command, env, pipeInput);
-    const redirect = this.openRedirects(command.redirections, env, false);
+    const redirect = this.openRedirects(command.redirections, env, this.valueConsumers > 0);
     const before = this.outputLines.length;
     let result: PSValue;
     try {
@@ -1449,6 +1415,7 @@ export class PSRuntime {
     } finally {
       redirect.close();
     }
+    this.writtenObjects.push(...redirect.merged);
     if (redirect.success === null) return result;
     const emitted = this.outputLines.slice(before);
     const lines = emitted.length > 0
@@ -1498,6 +1465,7 @@ export class PSRuntime {
       if ((entry.stream === '1' || entry.stream === '*') && !entry.merge) success = destinationFor(entry.redirection.target, entry.append);
     }
     const merged: PSValue[] = [];
+    const commandCollectorDepth = this.outputCollectors.length;
     const handlers = new Map<StreamKind, RedirectHandler>();
     for (const entry of parsed) {
       const kinds = entry.stream === '1' ? [] : kindsOf[entry.stream];
@@ -1506,7 +1474,7 @@ export class PSRuntime {
           handlers.set(kind, (record, lines) => {
             if (success !== null) { success.write(lines.join('\n') + '\n'); return true; }
             if (!valueMode) return false;
-            merged.push(record);
+            (this.outputCollectors[commandCollectorDepth] ?? merged).push(record);
             return true;
           });
         } else {
@@ -1723,17 +1691,30 @@ export class PSRuntime {
    * is what separates a script from a function, where `exit` would keep
    * unwinding.
    */
+  private readonly scriptPaths: string[] = [];
+
+  currentScriptPath(): string | null {
+    return this.scriptPaths[this.scriptPaths.length - 1] ?? null;
+  }
+
   private runScriptFile(
     block: PSScriptBlock,
     namedArgs: Record<string, PSValue>,
     positionalArgs: PSValue[],
     parentEnv: PSEnvironment,
-    pipelineInput?: PSValue,
+    pipelineInput: PSValue | undefined,
+    typedPath: string,
   ): PSValue {
+    const filesystem = this.providers.filesystem;
+    const path = filesystem === null ? typedPath : filesystem.normalizePath(typedPath, filesystem.getCwd());
+    const scriptEnv = parentEnv.createChild();
+    scriptEnv.set('PSCommandPath', path);
+    scriptEnv.set('PSScriptRoot', path.replace(/\\[^\\]*$/, ''));
     const captured: PSValue[] = [];
+    this.scriptPaths.push(path);
     try {
       const value = this.invokeScriptBlock(
-        block, namedArgs, positionalArgs, parentEnv, pipelineInput, captured, undefined, true);
+        block, namedArgs, positionalArgs, scriptEnv, pipelineInput, captured, undefined, true);
       this.global.set('LASTEXITCODE', 0);
       return value;
     } catch (e) {
@@ -1742,6 +1723,8 @@ export class PSRuntime {
         return this.aggregateCaptured(captured);
       }
       throw e;
+    } finally {
+      this.scriptPaths.pop();
     }
   }
 
@@ -1824,7 +1807,10 @@ export class PSRuntime {
       }
       case 'PipelineExpression': {
         const pe = node as PSPipelineExpression;
-        if (pe.redirections === undefined || pe.redirections.length === 0) return this.execPipeline(pe.pipeline, env);
+        if (pe.redirections === undefined || pe.redirections.length === 0) {
+          const produced = this.execPipeline(pe.pipeline, env);
+          return this.isPureExpression(pe.pipeline) ? produced : this.pipelineResult(produced);
+        }
         const redirect = this.openRedirects(pe.redirections, env, true);
         let pipeResult: PSValue;
         try {
@@ -1834,8 +1820,7 @@ export class PSRuntime {
         }
         const items = Array.isArray(pipeResult) ? pipeResult
           : pipeResult !== null && pipeResult !== undefined ? [pipeResult] : [];
-        const merged = [...items, ...redirect.merged];
-        return merged.length === 0 ? null : merged;
+        return this.pipelineResult([...items, ...redirect.merged]);
       }
       case 'ScriptBlock':              return node as unknown as PSValue;
       case 'AssignmentStatement':      return this.execAssignment(node as unknown as PSAssignmentStatement, env);
@@ -2176,11 +2161,15 @@ export class PSRuntime {
       return result;
     }
     for (const stmt of node.elements) {
+      if (!this.isValueExpressionStatement(stmt)) {
+        this.runBlockCapture({ type: 'StatementList', statements: [stmt] } as PSStatementList, env, result);
+        continue;
+      }
       this.memberEnumerationEmpty = false;
       const val = this.execStatement(stmt, env);
       if (Array.isArray(val)) result.push(...val);
       else if (val !== null && val !== undefined) result.push(val);
-      else if (this.isValueExpressionStatement(stmt) && !this.memberEnumerationEmpty) result.push(null);
+      else if (!this.memberEnumerationEmpty) result.push(null);
     }
     return result;
   }
@@ -2200,7 +2189,7 @@ export class PSRuntime {
       const key = psValueToString(this.evalExpr(pair.key, env));
       result[key] = this.evalExpr(pair.value, env);
     }
-    return result;
+    return asHashtable(result);
   }
 
   private evalSubExpr(node: PSSubExpressionExpression, env: PSEnvironment): PSValue {
@@ -2292,11 +2281,19 @@ export class PSRuntime {
     if (intrinsic !== null) return intrinsic;
 
     const found = this.getMember(obj, member);
+    if ((found === null || found === undefined) && (member === 'count' || member === 'length') && !this.declaresMember(obj, member)) {
+      return obj === null || obj === undefined ? 0 : 1;
+    }
     if ((found === null || found === undefined) && member === 'tostring') return () => psValueToString(obj);
     if ((found === null || found === undefined) && member.startsWith('get_')) {
       return () => this.getMember(obj, member.slice('get_'.length));
     }
     return found;
+  }
+
+  private declaresMember(obj: PSValue, member: string): boolean {
+    if (obj === null || typeof obj !== 'object' || Array.isArray(obj)) return false;
+    return Object.getOwnPropertyNames(obj).some(key => key.toLowerCase() === member);
   }
 
   private intrinsicCollectionMethod(obj: PSValue, member: string, env: PSEnvironment): PSValue {
@@ -2445,14 +2442,21 @@ export class PSRuntime {
     const idx = this.evalExpr(node.index,  env);
     if (typeof obj === 'string') return this.indexSequence(Array.from({ length: obj.length }, (_, position) => new PSChar(obj.charCodeAt(position)) as PSValue), idx);
     if (Array.isArray(obj)) return this.indexSequence(obj, idx);
-    if (obj !== null && typeof obj === 'object') {
+    if (typeof obj === 'object' && !(obj instanceof PSNumber) && !(obj instanceof PSChar)) {
       const rec = obj as Record<string, PSValue>;
       if (Array.isArray(idx)) {
         return (idx as PSValue[]).map(k => rec[String(k)] ?? null);
       }
-      return rec[String(idx)] ?? null;
+      const keyed = rec[String(idx)];
+      if (keyed !== undefined || isHashtable(rec)) return keyed ?? null;
     }
-    return null;
+    return this.indexNonIndexable(obj, idx);
+  }
+
+  private indexNonIndexable(target: PSValue, idx: PSValue): PSValue {
+    if (Array.isArray(idx)) return null;
+    const position = typeof idx === 'number' ? idx : idx instanceof PSNumber ? idx.toNumber() : NaN;
+    return position === 0 || position === -1 ? target : null;
   }
 
   private indexSequence(items: PSValue[], idx: PSValue): PSValue {
@@ -2531,9 +2535,26 @@ export class PSRuntime {
     if (node.name === '++' || node.name === '--') return null;
     const lname = node.name.toLowerCase();
     const fn = this.functions.get(lname);
-    if (fn) return this.invokeScriptBlock(fn.block, {}, [], env, undefined);
-    try { return this.dispatchCmdlet(lname, [], {}, undefined, env); }
+    if (fn) return this.pipelineResult(this.invokeScriptBlock(fn.block, {}, [], env, undefined));
+    try { return this.pipelineResult(this.dispatchCmdlet(lname, [], {}, undefined, env)); }
     catch { return node.name; }
+  }
+
+  private isPureExpression(pipeline: PSPipeline): boolean {
+    if (pipeline.commands.length !== 1) return false;
+    const [command] = pipeline.commands;
+    const head = command.name.type as string;
+    if (head === 'CommandExpression' || head === 'ScriptBlock') return false;
+    if ((command.name as unknown as Record<string, unknown>).__callop__ === true) return false;
+    return command.arguments.length === 0 && command.parameters.length === 0;
+  }
+
+  private pipelineResult(produced: PSValue): PSValue {
+    if (!Array.isArray(produced)) return produced;
+    const marks = produced as unknown as Record<string, unknown>;
+    if (marks['__list__'] !== undefined || marks['__generic__'] !== undefined) return produced;
+    if (produced.length === 0) return null;
+    return produced.length === 1 ? produced[0] : produced;
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -2747,7 +2768,7 @@ export class PSRuntime {
         const matches: Record<string, PSValue> = { 0: m[0] };
         for (let i = 1; i < m.length; i++) matches[i] = m[i];
         if (m.groups) for (const [k, v] of Object.entries(m.groups)) matches[k] = v ?? '';
-        env.set('matches', matches);
+        env.set('matches', asHashtable(matches));
         return true;
       } catch { return false; }
     }
@@ -3361,7 +3382,7 @@ export class PSRuntime {
             body: ast.body,
             position: ast.position,
           } as PSScriptBlock;
-          return this.runScriptFile(block, named, positional, env, pipeInput);
+          return this.runScriptFile(block, named, positional, env, pipeInput, psValueToString(target ?? ''));
         }
       }
       return this.dispatchCmdlet(tname, positional, named, pipeInput, env, this.rawArguments(node, named, positional, argumentSpans, true));
@@ -3398,7 +3419,7 @@ export class PSRuntime {
           body: ast.body,
           position: ast.position,
         } as PSScriptBlock;
-        return this.runScriptFile(block, named, positional, env, pipeInput);
+        return this.runScriptFile(block, named, positional, env, pipeInput, rawName);
       }
     }
 
@@ -3473,6 +3494,7 @@ export class PSRuntime {
     const captured = shared ?? [];
     const before = this.outputLines.length;
     const printed: string[] = [];
+    const depth = this.outputCollectors.push(captured) - 1;
     try {
       this.captureStatements(node, env, captured, printed);
     } catch (e) {
@@ -3484,10 +3506,14 @@ export class PSRuntime {
       this.promoteOutputLinesEvenWhenUnwinding(before, captured, printed);
       if (shared === undefined) for (const value of captured) this.outputLines.push(psValueToString(value));
       throw e;
+    } finally {
+      this.outputCollectors.length = depth;
     }
     this.promoteOutputLinesEvenWhenUnwinding(before, captured, printed);
     return captured;
   }
+
+  private readonly outputCollectors: PSValue[][] = [];
 
   private valueConsumers = 0;
 
@@ -3640,7 +3666,7 @@ export class PSRuntime {
       }
     }
     target.set('args', outcome.extra);
-    target.set('PSBoundParameters', outcome.bound as PSValue);
+    target.set('PSBoundParameters', asHashtable(outcome.bound) as PSValue);
     return { common: outcome.common, binding: cmdletBindingOf(declarations, attributes, host), bound: outcome.bound, block };
   }
 
@@ -3887,6 +3913,18 @@ export class PSRuntime {
 
   typedCommandName(lowerName: string): string {
     return this.typedCommandNames.get(lowerName) ?? lowerName;
+  }
+
+  private commandAvailable(cmdlet: ICmdlet): boolean {
+    return cmdlet.requiresInstalledModule !== true || this.installedModuleOf(cmdlet) !== null;
+  }
+
+  private installedModuleOf(cmdlet: ICmdlet): InstalledModule | null {
+    const filesystem = this.providers.filesystem;
+    if (cmdlet.module === undefined || filesystem === null) return null;
+    const found = findInstalledModule(filesystem, this.providers.environment?.get('PSModulePath') ?? '', cmdlet.module);
+    const exported = found?.exportedFunctions.some(name => name === '*' || name.toLowerCase() === cmdlet.name) === true;
+    return exported ? found : null;
   }
 
   private notFound(name: string): PSRuntimeError {
@@ -4434,8 +4472,10 @@ export class PSRuntime {
           displayName: c.displayName,
           module: c.module,
           description: c.description,
+          ...(c.requiresInstalledModule === true ? { commandType: 'Function' as const, version: self.installedModuleOf(c)?.version } : {}),
         })),
       listEnvVars: () => self.providers.environment?.list() ?? [],
+      currentScriptPath: () => self.currentScriptPath(),
       getFunctionSource: (name) => self.functionSources.get(name.toLowerCase())
         ?? self.functions.get(name.toLowerCase())?.block.sourceText ?? null,
       defineFunction: (name, block) => {
@@ -4601,7 +4641,7 @@ export class PSRuntime {
         if (val !== null && typeof val === 'object' && !Array.isArray(val)) {
           Object.defineProperty(val, '__ordered__', { value: true, enumerable: false, configurable: true });
         }
-        return val;
+        return asHashtable(val);
       }
       case 'pscustomobject': case 'psobject':
       case 'system.management.automation.pscustomobject': {
@@ -4612,7 +4652,7 @@ export class PSRuntime {
           Object.defineProperty(val, '__pscustomobject__',
             { value: true, enumerable: false, configurable: true });
         }
-        return val;
+        return asObject(val);
       }
       default:        return val;
     }
@@ -4749,7 +4789,7 @@ export class PSRuntime {
           if (value !== undefined) matches[key] = value;
         }
       }
-      this.global.set('Matches', matches);
+      this.global.set('Matches', asHashtable(matches));
     } else if (record) {
       this.global.set('Matches', null);
     }
@@ -4922,9 +4962,9 @@ export class PSRuntime {
         case 'add':          return (k: PSValue, v: PSValue) => { rec[String(k)] = v; return null; };
         case 'getenumerator':return () => Object.entries(rec).map(([k, v]) => ({ Key: k, Value: v }) as Record<string, PSValue>);
         case 'values':       return Object.values(rec);
-        case 'clone':        return { ...rec };
+        case 'clone':        return () => asHashtable({ ...rec });
         case 'clear':        return () => { for (const k of Object.keys(rec)) delete rec[k]; return null; };
-        case 'count':        return Object.keys(rec).length;
+        case 'count':        if (isHashtable(rec)) return Object.keys(rec).length; break;
         case 'keys':         return Object.keys(rec);
       }
 

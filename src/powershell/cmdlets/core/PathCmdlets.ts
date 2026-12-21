@@ -1530,9 +1530,8 @@ export class OutFileCmdlet implements ICmdlet {
     const filePath = psValueToString(ctx.named['filepath'] ?? ctx.named['literalpath'] ?? ctx.named['path'] ?? ctx.positional[0] ?? '');
     const append   = ctx.named['append'] === true;
     const input    = ctx.pipeInput ?? ctx.positional[0] ?? '';
-    const content  = typeof input === 'string' ? input
-      : Array.isArray(input) ? (input as PSValue[]).map(v => psValueToString(v)).join('\n')
-      : psValueToString(input);
+    const lines    = Array.isArray(input) ? (input as PSValue[]).map(v => psValueToString(v)) : [psValueToString(input)];
+    const content  = ctx.named['nonewline'] === true ? lines.join('') : lines.map(line => `${line}\n`).join('');
     const fs = ctx.providers.filesystem;
     if (!fs || !filePath) return null;
     return unlessDenied(ctx, 'GetContentWriterUnauthorizedAccessError', () => {

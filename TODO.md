@@ -5940,7 +5940,7 @@ A real Oracle Database Free 23.26.4 lists 24 jobs of SYS (PURGE_LOG, FILE_WATCHE
 
 ## [tests-red-on-base-dec-2026]
 
-Measured red on the base (git stash) while running the Oracle constraint/index/sequence set, and again on 2f8494665 in a clean worktree: `probe-linux-find-arbre-d-expression.test.ts` case "an unknown user" (expects `find: 'zorglub' is not the name of a known user`, the command answers with the typographic quotes `‘zorglub’` that gnulib's `quote()` uses in a UTF-8 locale; which one is right depends on the locale the machine announces, not diagnosed further), `other-commands.test.ts` case 154 (Cisco L2 switch `router bgp 65000` expects a `%` refusal and gets an empty answer) and `tuto-dns-zero-a-heros.test.ts` groups H and J (Get-DnsServerResourceRecord and Get-DhcpServerv4Lease transcripts differ from the tutorial). Diagnosed since: the transcripts carry dates read from the host clock, and the masks of the comparison only cover the day the tutorial was rendered (the render says `12/15/2026 T`, the replay `D`), so the two groups turn red or green with the calendar. `probe-oracle-boucle-plsql.test.ts` (the 6000-INSERT loop is timed and exceeds its budget on a loaded machine) and `netcmds-oracle.test.ts` (26 cases) were red on the base too during the SQL*Plus campaign. None of them is touched by the Oracle or tutorial work; not closed.
+Measured red on the base (git stash) while running the Oracle constraint/index/sequence set, and again on 2f8494665 in a clean worktree: `probe-linux-find-arbre-d-expression.test.ts` case "an unknown user" (expects `find: 'zorglub' is not the name of a known user`, the command answers with the typographic quotes `‘zorglub’` that gnulib's `quote()` uses in a UTF-8 locale; which one is right depends on the locale the machine announces, not diagnosed further), `other-commands.test.ts` case 154 (Cisco L2 switch `router bgp 65000` expects a `%` refusal and gets an empty answer) and `tuto-dns-zero-a-heros.test.ts` groups H and J (Get-DnsServerResourceRecord and Get-DhcpServerv4Lease transcripts differ from the tutorial). Diagnosed since: the transcripts carry dates read from the host clock, and the masks of the comparison only cover the day the tutorial was rendered (the render says `12/15/2026 T`, the replay `D`), so the two groups turn red or green with the calendar. Measured again on 3c18f7b3c (git stash, Dec 21 2026), with the same 105 failure lines on the base and on the PowerShell batch built on it: group H fails because `named` runs as pid 40 where the rendered book shows pid 41 (`ss -ulnp`, `named[41]` in syslog), and group K because the background `tcpdump` job is announced `[J] 42` where the book shows `[J] 43`: the PID allocation of the Linux boot moved by one since the tutorial was rendered, and the masks do not cover PIDs; re-rendering the tutorial (or masking PIDs) closes both. `scenario-panne-09-controleur-domaine.test.ts` (two cases, `DC_DISPONIBLE=oui` not printed after the restart, `WARNING: TCP connect to (192.168.10.1…` instead) is red on the same base; it is the gap of the entry « [hote] une sonde synchrone sans reponse ARP bloque la resolution suivante a la meme heure (scenario 9 rouge) ». `probe-oracle-boucle-plsql.test.ts` (the 6000-INSERT loop is timed and exceeds its budget on a loaded machine) and `netcmds-oracle.test.ts` (26 cases) were red on the base too during the SQL*Plus campaign. None of them is touched by the Oracle or tutorial work; not closed.
 
 ## [oracle-ddl-coherence-gaps]
 
@@ -7103,3 +7103,113 @@ path (and `/configure /db X.sdb` without `/cfg` re-applies the database's stored
 change: the database is a binary ESE file whose size and content no capture here gives; the
 simulator could carry the stored configuration as state behind the path, with the file present,
 `/configure` without `/cfg` reading it, and `/analyze` comparing it, which is its own change.
+
+### [powershell] gaps measured while writing chapter 11 of the Syslog book, not closed in its batch
+
+Measured on a WindowsPC with PowerShell 7.6 while the module gate, the process execution policy and
+the scheduled `pwsh -File` action were implemented (probes `probe-windows-ps7-module-path-and-binding-messages`,
+`probe-windows-execution-policy-command-line-and-enums`, `probe-windows-scheduled-pwsh-file-task`).
+The book does not rely on any of them.
+
+- **In-box module versions.** `Get-Command Get-Service` and `Get-Module -ListAvailable` print
+  `5.1.0` for the in-box modules of a 7.6 session (`Microsoft.PowerShell.Management` ships 7.0.0.0
+  with PowerShell 7). `Get-Module -ListAvailable` is a stub of three modules: it does not walk the
+  folders of `$env:PSModulePath` (`runtime/ModulePath.ts` knows them), so a gallery module installed
+  there (Posh-SYSLOG) is found by command discovery but not listed. To close: one module inventory
+  read by `Get-Command`, `Get-Module -ListAvailable` and the gate, each in-box module with the
+  version of its 7.6 manifest.
+- **PSWindowsUpdate is not gated.** `Get-WindowsUpdate` and `Set-WUSettings` answer on every
+  machine although they belong to a gallery module (README of mgajda83/PSWindowsUpdate); Posh-SYSLOG
+  is now gated by the module path, PSWindowsUpdate is not. Labs of other books call them without
+  installing the module; closing it needs those labs to install it first.
+- **The interactive session has no process.** `$PID` is the constant 1234 (`POWERSHELL_PROCESS_ID`,
+  `PSEnvironment.ts`) and `Get-Process -Id $PID` answers `Cannot find a process with the process
+  identifier 1234.`; a real session is `pwsh.exe` in the process table under that PID. The scheduled
+  `pwsh -File` action does run in a spawned process whose PID is its `$PID`; the interactive one
+  does not. The same gap is noted, for transcripts, in the PowerShell 7 logging entry above.
+- **`Group-Object -AsHashTable`.** `1,2,1 | Group-Object -AsHashTable` returns the groups as an
+  `Object[]` rendered as `Count Name Group`; PowerShell returns one hashtable keyed by value
+  (GroupObjectCommand.cs, `-AsHashTable`).
+- **The principal of a scheduled task is not an object.** `(Get-ScheduledTask -TaskName X).Principal`
+  is empty for a task registered with `-User SYSTEM`, and `Get-ScheduledTask X | Format-List *`
+  shows only `TaskPath`, `TaskName` and `State` (the CIM instance has `Actions`, `Triggers`,
+  `Principal`, `Settings`, `Author`, `Description`, `URI`…). Events 100/102 do name the principal.
+- **The identity of a task's script.** The spawned task process is always `NT AUTHORITY\SYSTEM` in
+  the process table, whatever `-User` says, and the script itself runs with the interactive
+  session's identity (`whoami` inside it answers the logged-on user). The token of the principal
+  should decide both.
+- **Unsourced fields of the Task Scheduler events.** What `{ActionName}` holds in 200/201 is not
+  stated by the manifest (the simulator writes the whole command line); whether `{Path}` of 129 is
+  the image as written in the action (`pwsh.exe`, what the simulator writes) or its resolved full
+  path is not attested either. A capture of a real Operational log closes both.
+- **The Process scope of the execution policy is a PowerShell variable.** SecuritySupport.cs keeps
+  it in the `PSExecutionPolicyPreference` ENVIRONMENT variable, so a child process inherits it and
+  `$env:PSExecutionPolicyPreference` reads it; the simulator keeps it in a session variable
+  (`PROCESS_POLICY_VARIABLE`, `executionPolicy.ts`).
+- **A scheduled action with an invalid `-ExecutionPolicy`.** At cmd.exe the command line is refused
+  with the CommandLineParameterParser.cs text and exit code 64; a scheduled action with the same
+  argument runs nothing and logs a normal completion, where the real process exits with 64 and 201
+  carries that return code.
+- **The refusal of `pwsh -File` under Restricted** is not checked against a capture (the text the
+  ConsoleHost prints for a script it may not load, and its exit code).
+- **Send-SyslogMessage (Posh-SYSLOG 4.1.5).** The Verbose stream follows the module's source line by
+  line, the Debug stream is missing (it needs the count of `GetAllNetworkInterfaces()`); `-Transport
+  TCPwithTLS` is refused with a text of the simulator's own; and the refusals that the .NET classes
+  would raise are written in texts of the simulator: `The syslog client is not available on this
+  device.`, `The network path to '…' is not reachable.`, `Unable to resolve the syslog server…`,
+  `'…' is not an IP address.`, and `No connection could be made because the target machine actively
+  refused it 10.0.0.50:514.` (the real one is a `MethodInvocationException` from `TcpClient.Connect`
+  naming the dual-mode endpoint `[::ffff:10.0.0.50]:514`, shown in ConciseView with the script
+  position). To close: the exception texts of System.Net.Sockets (`SR.resx` of dotnet/runtime) and a
+  MethodInvocationException rendering.
+- **`eventcreate` writes an event without data.** `(Get-WinEvent … eventcreate event).Properties.Count`
+  is 0; the real event carries its description as its one insertion string.
+- **Missing-parameter literals.** `ParameterBindingMessages.missingMandatoryMessage` is now the one
+  writer of the message of the binder, but 205 sites still spell `Cannot process command because of
+  one or more missing mandatory parameters:` by hand, and 13 of them (ActiveDirectoryCmdlets.ts,
+  ExchangeCmdlets.ts, GroupPolicyCmdlets.ts) join the names with `, ` and name every parameter,
+  given or not (rule 2, rule 12). To close: let those cmdlets declare their mandatory parameters and
+  let the binder refuse.
+
+
+### [powershell] a cmdlet's record carries no .NET type, and two places name the type of a value
+
+Seen while closing the single-output defect (`probe-single-pipeline-output-is-the-object`): now that
+`$p = Get-Process -Id 4` holds the process rather than a one-element array, `$p.GetType().FullName`
+answers `System.Collections.Hashtable`, as do a service, an event, a file and a local account
+(`System.Diagnostics.Process`, `System.ServiceProcess.ServiceController`,
+`System.Diagnostics.Eventing.Reader.EventLogRecord`, `System.IO.FileInfo` on a real PowerShell 7.6).
+The records the cmdlets return are plain objects without `__type__`, so `PSRuntime.describeType`
+falls back to Hashtable, and `-is [hashtable]` (`PSRuntime` type test, case `'hashtable'`) is true for
+every record. The type name is also computed twice: `PSRuntime.describeType` and the chain of
+`GetMemberCmdlet` (`CollectionCmdlets.ts`, the `typeName` conditional), which disagree on TimeSpan,
+ScriptBlock, PSCredential, SecureString, generic lists and `[ordered]` (rule 2). To close: let
+`Get-Member` ask the runtime's `describeType`, give each cmdlet's record its type name where it is
+built, and let `-is [hashtable]` read `isHashtable` (`runtime/PSHashtable.ts`). Not closed in the
+single-output change: each record family is built in its own cmdlet file and its tests pin the
+current `Get-Member` banner.
+
+### [powershell] a hashtable renders as a property table instead of the Name/Value view
+
+`@{A=1;B=2}` at the prompt prints a table whose columns are `A` and `B`; PowerShell 7.6 prints the
+`DictionaryEntry` view, one row per key under `Name` and `Value`. The renderer could not tell a
+hashtable from a cmdlet's record until `isHashtable` (`runtime/PSHashtable.ts`) existed; it now can.
+Not closed in the single-output change because the rendering of every hashtable shown at the prompt
+changes with it (`$PSVersionTable`, `$PSBoundParameters`, splatting tables in the scenario suites).
+
+### [powershell] `Write-Output -NoEnumerate` refuses with a message PowerShell does not have
+
+`Write-Output -NoEnumerate @(5)` answers `-NoEnumerate cannot be honoured here — every stage of this
+pipeline enumerates a collection…`, a text that is in no PowerShell resource. PowerShell writes the
+array as one object (`WriteObject(value, enumerateCollection: false)`, WriteOutputCommand.cs), so
+`$x = Write-Output -NoEnumerate @(5)` holds an `Object[]` of one element. The simulator's pipeline
+carries a collection between stages as its items, with no mark for "one object that is an array".
+To close: a wrapper the stages pass through unchanged and `PipelineResult` unwraps once.
+
+### [powershell] `switch -regex` builds `$Matches` with its own regular-expression engine
+
+`PSRuntime` evaluates `switch -regex` with `new RegExp(...)` and writes a local `matches`, while
+`-match` goes through `compileRegex` (the .NET pattern translator) and writes `$global:Matches`. Two
+writers of one automatic variable, and the `switch` one does not translate .NET syntax (named
+groups `(?<n>…)` happen to coincide; `(?i)`, `\A`, `\Z` do not). To close: let `switch -regex`
+call `psMatch`. Not closed in the single-output change, which only marks both tables as hashtables.

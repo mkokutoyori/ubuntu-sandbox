@@ -313,7 +313,7 @@ describe('Scénario 7 — intégration avec le Planificateur de tâches', () => 
     await ps(`Set-Content -Path C:\\dns-monitor\\monitor.ps1 -Value @'\n${MONITOR_SCRIPT}\nInvoke-DnsMonitorCycle\n'@`);
 
     await ps(String.raw`
-      $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument '-File C:\dns-monitor\monitor.ps1'
+      $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument '-ExecutionPolicy Bypass -File C:\dns-monitor\monitor.ps1'
       $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration ([TimeSpan]::MaxValue)
       $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
       Register-ScheduledTask -TaskName 'DNS-Monitor' -Action $action -Trigger $trigger -Principal $principal | Out-Null
@@ -329,7 +329,7 @@ describe('Scénario 7 — intégration avec le Planificateur de tâches', () => 
     await ps(`${BASELINE_SCRIPT}\nInvoke-DnsBaselineInit | Out-Null`);
     await ps(`Set-Content -Path C:\\dns-monitor\\monitor.ps1 -Value @'\n${MONITOR_SCRIPT}\nInvoke-DnsMonitorCycle\n'@`);
     await ps(String.raw`
-      $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument '-File C:\dns-monitor\monitor.ps1'
+      $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument '-ExecutionPolicy Bypass -File C:\dns-monitor\monitor.ps1'
       $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration ([TimeSpan]::MaxValue)
       $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
       Register-ScheduledTask -TaskName 'DNS-Monitor' -Action $action -Trigger $trigger -Principal $principal | Out-Null
@@ -349,7 +349,7 @@ describe('Scénario 7 — intégration avec le Planificateur de tâches', () => 
     await ps(`${BASELINE_SCRIPT}\nInvoke-DnsBaselineInit | Out-Null`);
     await ps(`Set-Content -Path C:\\dns-monitor\\monitor.ps1 -Value @'\n${MONITOR_SCRIPT}\nInvoke-DnsMonitorCycle\n'@`);
     await ps(String.raw`
-      $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument '-File C:\dns-monitor\monitor.ps1'
+      $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument '-ExecutionPolicy Bypass -File C:\dns-monitor\monitor.ps1'
       $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration ([TimeSpan]::MaxValue)
       $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
       Register-ScheduledTask -TaskName 'DNS-Monitor' -Action $action -Trigger $trigger -Principal $principal | Out-Null

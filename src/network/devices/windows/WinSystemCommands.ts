@@ -17,6 +17,7 @@ import type { Port } from '../../hardware/Port';
 import { TimeZone } from '../../core/time/TimeZone';
 import { partsAt, utcMsForLocal } from '../../core/time/TimeZoneRegistry';
 import { dhcpEnabledFor } from './WinAdapterFacts';
+import { splitCmdArgs } from './cmdline';
 import type { ProcessSession } from './WindowsProcessManager';
 import { adapterDisplayName, type WindowsAdapterIdentity } from './netAdapter';
 import { aliasNotFound, parseWmicProperties, wmicQuery } from './Wmic';
@@ -526,6 +527,11 @@ export function cmdSchtasks(ctx: WinSystemContext, args: string[]): string {
   return 'SCHTASKS /parameter [arguments]\n\nDescription:\n    Enables an administrator to create, delete, query, change, run, and\n    end scheduled tasks on a local or remote computer.';
 }
 
+export function scheduledActionPath(task: WinScheduledTask): string {
+  const command = task.command ?? '';
+  return splitCmdArgs(command.trim())[0] ?? command;
+}
+
 export function runScheduledProgram(
   task: WinScheduledTask,
   pm: WinSystemProcessManager,
@@ -537,7 +543,7 @@ export function runScheduledProgram(
   // les déclencheurs, et un `/run` manuel ne rend pas la tâche active.
   if (task.state !== 'Disabled') task.state = 'Ready';
   if (!task.command) return null;
-  const target = task.command.replace(/^["']|["']$/g, '');
+  const target = scheduledActionPath(task);
   const leaf = target.split(/[\\/]/).pop() ?? target;
   const imageName = /\.exe$/i.test(leaf) ? leaf : `${leaf}.exe`;
   const parent = pm.getAllProcesses().find(p => p.name.toLowerCase() === 'svchost.exe');

@@ -34,6 +34,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { WindowsPC } from '@/network/devices/WindowsPC';
 import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
+import { installPoshSyslog } from '@/__tests__/support/poshSyslog';
 
 let ps: (line: string) => Promise<string>;
 
@@ -214,8 +215,9 @@ describe('module logging', () => {
 
   it('logs the cmdlets of the third-party modules the simulator implements when those modules are listed', async () => {
     await enable(['PSWindowsUpdate', 'Posh-SYSLOG']);
+    await installPoshSyslog(ps);
     await ps('Get-WindowsUpdate');
-    await ps("Send-SyslogMessage -Server 10.9.9.9 -Message 'x'");
+    await ps("Send-SyslogMessage -Server 10.9.9.9 -Message 'x' -Severity Informational -Facility user");
     const text = await messages();
     expect(text).toContain('CommandInvocation(Get-WindowsUpdate)');
     expect(text).toContain('CommandInvocation(Send-SyslogMessage)');

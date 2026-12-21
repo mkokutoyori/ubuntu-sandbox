@@ -119,7 +119,7 @@ export class RegisterScheduledTaskCmdlet implements ICmdlet {
   readonly name = 'register-scheduledtask';
   readonly displayName = 'Register-ScheduledTask';
   readonly aliases = [] as const;
-  readonly parameters = ['Action', 'Principal', 'TaskName', 'TaskPath', 'Trigger'] as const;
+  readonly parameters = ['Action', 'Principal', 'RunLevel', 'TaskName', 'TaskPath', 'Trigger', 'User'] as const;
 
   execute(ctx: CmdletContext): PSValue {
     const tasks = requireTasks(ctx);
@@ -135,9 +135,12 @@ export class RegisterScheduledTaskCmdlet implements ICmdlet {
     const trigger = (Array.isArray(triggerRaw) ? triggerRaw[0] : triggerRaw) as ScheduledTaskTrigger | undefined;
 
     const principalRaw = ctx.named['principal'] as ScheduledTaskPrincipal | undefined;
+    const user = ctx.named['user'] === undefined ? undefined : psValueToString(ctx.named['user']);
     const principal = principalRaw
       ? { userId: principalRaw.UserId, runLevel: principalRaw.RunLevel }
-      : undefined;
+      : user !== undefined
+        ? { userId: user, runLevel: psValueToString(ctx.named['runlevel'] ?? 'Limited') }
+        : undefined;
 
     let runAt: Date | undefined;
     let intervalMs: number | undefined;
