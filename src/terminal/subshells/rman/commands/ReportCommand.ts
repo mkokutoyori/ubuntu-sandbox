@@ -172,7 +172,7 @@ export class ReportCommand implements IRmanCommand<string[]> {
       dashes,
     ];
     for (const df of files) {
-      const backups = covering(df.fileNo);
+      const backups = covering(df.fileNo).filter(set => set.type !== 'INCREMENTAL_1');
       if (byWindow) {
         const oldest = backups.length === 0 ? undefined : Math.min(...backups.map(set => set.completionTime));
         if (oldest !== undefined && oldest <= edge) continue;

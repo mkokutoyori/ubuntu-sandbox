@@ -2605,6 +2605,7 @@ export class RmanJobEngine implements IRmanJobEngine {
         this._bus.emit({
           type: 'BACKUP_PIECE_DELETED', jobId: job.id, path: piece.path,
           bpKey: piece.key.bpKey, stamp: oracleStamp(this._ctx, piece.completionTime), ...(uncatalog ? { uncataloged: true } : {}),
+          ...(set.type === 'DATAFILECOPY' ? { copyKind: 'datafile copy' as const } : set.type === 'CONTROLFILECOPY' ? { copyKind: 'control file copy' as const } : {}),
         });
         deleted++;
       }

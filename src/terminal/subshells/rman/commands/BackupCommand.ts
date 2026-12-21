@@ -80,7 +80,8 @@ export class BackupCommand implements IRmanCommand<void> {
 
     const configured = cmdCtx.config?.snapshot();
     const forced = /\bFORCE\b/i.test(all.replace(/'[^']*'|"[^"]*"/g, ''));
-    const optimized = configured?.backupOptimization === true && !forced
+    const archival = opts.keepUntilTime !== undefined || opts.keepForever === true;
+    const optimized = configured?.backupOptimization === true && !forced && !archival
       ? optimizedTarget(this.mode, Object.values(parseArchivedLogRange(all)).some(value => value !== undefined))
       : null;
     if (optimized !== null && configured !== undefined && opts.notBackedUpNTimes === undefined) opts.notBackedUpNTimes = identicalBackupsNeeded(optimized, configured, clauseCopies);
@@ -282,7 +283,7 @@ export class BackupCommand implements IRmanCommand<void> {
     const snapshot = cmdCtx.catalog.listAll();
     if (snapshot.ok === false) return err(snapshot.error);
     const main = [...snapshot.value.sets].reverse().find(set => set.datafiles.length > 0);
-    const common = { tag: opts.tag ?? main?.tag.label, keepUntilTime: opts.keepUntilTime, keepLogs: opts.keepLogs };
+    const common = { tag: opts.tag ?? main?.tag.label, format: opts.format, keepUntilTime: opts.keepUntilTime, keepLogs: opts.keepLogs };
     const placed = (job: RmanJob): RmanJob => (opts.destination === undefined ? job : JobBuilder.withDestination(job, opts.destination));
     if (opts.keepLogs === 'required') {
       const fromScn = main === undefined ? undefined : Math.min(...main.datafiles.map(file => file.ckpScn.value));
