@@ -877,6 +877,7 @@ export interface AlterSystemStatement extends ASTNode {
   action: string;
   parameter?: string;
   value?: string;
+  comment?: string;
   scope?: 'MEMORY' | 'SPFILE' | 'BOTH';
   /** For KILL SESSION / DISCONNECT SESSION: 'sid,serial#' */
   sessionId?: string;

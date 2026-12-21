@@ -28,9 +28,8 @@ import type { IEventBus, Unsubscribe } from '@/events/EventBus';
 import type { Equipment } from '@/network/equipment/Equipment';
 import type { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import { getDefaultScheduler, type TimerHandle } from '@/events/Scheduler';
-import { ORACLE_CONFIG, ORACLE_ERRORS, ORACLE_OS_GID, ORACLE_OS_UID, backgroundProcessCommand, oracleError, parameterFilePath } from '@/database/oracle/OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS, ORACLE_OS_GID, ORACLE_OS_UID, backgroundProcessCommand, oracleError } from '@/database/oracle/OracleConfig';
 import { hostNowMs } from '@/database/oracle/time/OracleHostClock';
-import { parseSize } from '@/database/oracle/views/_fileSize';
 import { renderDatafileImage, parseDatafileImage } from '@/database/oracle/storage/DatafileImage';
 import { renderBackupPieceImage } from '@/terminal/subshells/rman/core/BackupPieceImage';
 import { FlashbackImageStore } from '@/database/oracle/storage/FlashbackImageStore';
@@ -120,9 +119,7 @@ export class OracleFilesystemSync {
   }
 
   private subs: Unsubscribe[] = [];
-  /** Per-device accumulated spfile parameters, rendered atomically on each change. */
   private healthChecks = new Map<string, TimerHandle>();
-  private spfileParams: Map<string, Map<string, string>> = new Map();
   /** Per-device monotonically increasing counter used in adump/*.aud filenames. */
   private auditCounters: Map<string, number> = new Map();
   private linesWritten: Map<string, number> = new Map();
@@ -140,13 +137,9 @@ export class OracleFilesystemSync {
     if (this.subs.length > 0) return;
 
     this.subs.push(
-      this.bus.subscribe('oracle.instance.parameter-changed', (e) => {
-        const { deviceId, sid, key, newValue, scope } = e.payload;
-        if (scope === 'MEMORY') return; // memory-only changes don't touch spfile
-        const params = this.spfileParams.get(deviceId) ?? new Map<string, string>();
-        params.set(key, newValue);
-        this.spfileParams.set(deviceId, params);
-        this.writeSpfile(deviceId, sid, params);
+      this.bus.subscribe('oracle.instance.spfile-written', (e) => {
+        const dev = this.dev(e.payload.deviceId);
+        if (dev) writeAsOracle(dev, e.payload.path, e.payload.text);
       }),
 
       this.bus.subscribe('oracle.instance.alert-log-entry-added', (e) => {
@@ -360,15 +353,6 @@ export class OracleFilesystemSync {
         for (const p of e.payload.diskPaths) dev.deleteFileFromEditor(p);
       }),
 
-      this.bus.subscribe('oracle.instance.parameter-file-requested', (e) => {
-        const dev = this.dev(e.payload.deviceId);
-        if (!dev) return;
-        writeAsOracle(dev,
-          e.payload.outputPath,
-          renderParameterFile(e.payload.target, e.payload.params),
-        );
-      }),
-
       this.bus.subscribe('oracle.audit.recorded', (e) => {
         const dev = this.dev(e.payload.deviceId);
         if (!dev) return;
@@ -524,7 +508,6 @@ export class OracleFilesystemSync {
     this.subs.length = 0;
     for (const handle of this.healthChecks.values()) getDefaultScheduler().clear(handle);
     this.healthChecks.clear();
-    this.spfileParams.clear();
     this.auditCounters.clear();
     this.reservedSgaKib.clear();
   }
@@ -596,17 +579,6 @@ export class OracleFilesystemSync {
     const mode = (this.ctx.resolveDatabase(deviceId)?.instance.getParameter('audit_trail') ?? 'DB')
       .toUpperCase();
     return mode === 'OS' || mode.startsWith('XML');
-  }
-
-  private writeSpfile(deviceId: string, sid: string, params: Map<string, string>): void {
-    const dev = this.dev(deviceId);
-    if (!dev) return;
-    const lines: string[] = [];
-    for (const [name, value] of params) {
-      const needsQuote = /[a-zA-Z]/.test(value) && !value.startsWith("'");
-      lines.push(`*.${name}=${needsQuote ? `'${value}'` : value}`);
-    }
-    writeAsOracle(dev, parameterFilePath('spfile', sid), lines.join('\n') + '\n');
   }
 
   materializeRestoredStorage(deviceId: string): void {
@@ -836,21 +808,6 @@ export class OracleFilesystemSync {
       writeAsOracle(dev, df.path, datafileContent(ts, df));
     }
   }
-}
-
-/**
- * Render a parameter snapshot in either spfile (*.<param>=value) or
- * pfile (<param>=value) format.
- */
-function renderParameterFile(target: 'PFILE' | 'SPFILE', params: Record<string, string>): string {
-  const prefix = target === 'SPFILE' ? '*.' : '';
-  const lines: string[] = [];
-  for (const name of Object.keys(params).sort()) {
-    const value = params[name];
-    const needsQuote = /[^0-9.+-]/.test(value) && !value.startsWith("'");
-    lines.push(`${prefix}${name}=${needsQuote ? `'${value}'` : value}`);
-  }
-  return lines.join('\n') + '\n';
 }
 
 /**

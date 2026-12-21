@@ -12,7 +12,7 @@
  * sub-shell le rende correctement.
  */
 
-import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError } from '@/database/oracle/OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS, missingFileOsLines, oracleError } from '@/database/oracle/OracleConfig';
 import { ok, err, type Result } from '../core/Result';
 import { formatFailureTime, formatOracleDate, rmanWall, rmanWallDay } from '../core/pureUtils';
 import { controlFileBody, parseControlFileImage } from '@/database/oracle/storage/ControlFileImage';
@@ -24,7 +24,7 @@ import { currentIncarnationScn } from '../core/archivedLogRange';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import type { BackupSet } from '../catalog/types';
 
-const MISSING_DIRECTORY_OS_LINES = ['Linux-x86_64 Error: 2: No such file or directory', 'Additional information: 1'];
+const MISSING_DIRECTORY_OS_LINES = missingFileOsLines(1);
 
 function searchedDbid(cmdCtx: RmanCommandContext): number {
   return cmdCtx.setDbid?.value ?? cmdCtx.ctx.dbId.value;

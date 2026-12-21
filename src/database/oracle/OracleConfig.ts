@@ -43,6 +43,16 @@ export function diagnosticHome(sid: string): string {
   return `${ORACLE_CONFIG.BASE}/diag/rdbms/${sid.toLowerCase()}/${sid}`;
 }
 
+export const OS_ERROR_NO_SUCH_FILE = 'Linux-x86_64 Error: 2: No such file or directory';
+
+export function osAdditionalInformation(code: number): string {
+  return `Additional information: ${code}`;
+}
+
+export function missingFileOsLines(additionalInformation: number): string[] {
+  return [OS_ERROR_NO_SUCH_FILE, osAdditionalInformation(additionalInformation)];
+}
+
 export function parameterFilePath(kind: 'spfile' | 'init', sid: string): string {
   return `${ORACLE_CONFIG.DBS_DIR}/${kind}${sid}.ora`;
 }
@@ -771,6 +781,9 @@ export const ORACLE_ERRORS = {
   ORA_19573: 'ORA-19573: cannot obtain exclusive enqueue for datafile %s',
   ORA_32015: 'ORA-32015: unable to restore SPFILE',
   ORA_07391: 'ORA-07391: sftopn: fopen error, unable to open text file.',
+  ORA_01565: "ORA-01565: error in identifying file '%s'",
+  ORA_32002: 'ORA-32002: cannot create SPFILE already being used by the instance',
+  ORA_32010: 'ORA-32010: cannot find entry to delete in SPFILE',
   ORA_24373: 'ORA-24373: invalid length specified for statement',
   ORA_19625: 'ORA-19625: error identifying file %s',
   ORA_19801: 'ORA-19801: initialization parameter DB_RECOVERY_FILE_DEST is not set',

@@ -55,6 +55,8 @@ export const PARAMETER_DESCRIPTIONS: Record<string, string> = {
   sec_case_sensitive_logon: 'Case sensitive logon enabled',
 };
 
+export const BOOLEAN_PARAMETER = 1;
+export const BIG_INTEGER_PARAMETER = 6;
 export const PARAMETER_TYPE_NAMES: Readonly<Record<number, string>> = { 1: 'boolean', 2: 'string', 3: 'integer', 4: 'file', 6: 'big integer' };
 export const PARAMETER_TYPE_NAME_LENGTH = Math.max(...Object.values(PARAMETER_TYPE_NAMES).map(typeName => typeName.length));
 export const PARAMETER_NAME_LENGTH = 80;
@@ -126,9 +128,9 @@ export function buildVParameter(instance: OracleInstance, sessionValues: Readonl
       return [
         definition.num, name, definition.type, reported,
         overridden || reported !== definition.value ? (reported === null ? null : parameterDisplay(name, reported)) : definition.displayValue, definition.defaultValue,
-        flag(definition.isDefault && !changed), flag(definition.sessionModifiable), definition.systemModifiable,
+        flag(!instance.wasSpecifiedAtStartup(name) && !changed), flag(definition.sessionModifiable), definition.systemModifiable,
         flag(definition.pdbModifiable), flag(definition.instanceModifiable), isModified, 'FALSE',
-        flag(definition.deprecated), flag(definition.basic), definition.description, null, definition.hash, 0,
+        flag(definition.deprecated), flag(definition.basic), definition.description, instance.parameterUpdateComment(name), definition.hash, 0,
       ];
     })
   );
@@ -145,10 +147,13 @@ export function parameterBytes(value: string): string {
   return match === null ? value : String(Number(match[1]) * SIZE_UNITS[match[2].toUpperCase()]);
 }
 
-export function parameterDisplay(name: string, value: string): string {
-  const defined = parameterDefinition(name);
-  if (defined === undefined || defined.type !== 6 || !/^\d+$/.test(value) || value === '0') return value;
+export function bytesDisplay(value: string): string {
+  if (!/^\d+$/.test(value) || value === '0') return value;
   const bytes = Number(value);
   for (const unit of ['T', 'G', 'M', 'K']) if (bytes % SIZE_UNITS[unit] === 0) return `${bytes / SIZE_UNITS[unit]}${unit}`;
   return value;
+}
+
+export function parameterDisplay(name: string, value: string): string {
+  return parameterDefinition(name)?.type === BIG_INTEGER_PARAMETER ? bytesDisplay(value) : value;
 }

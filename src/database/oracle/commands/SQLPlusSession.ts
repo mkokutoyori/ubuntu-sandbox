@@ -172,6 +172,7 @@ const MAXIMUM_NUMWIDTH = 128;
 const ERROR_BLOCK_END: readonly string[] = ['', ''];
 const NO_LONGER_CONNECTED = 'Warning: You are no longer connected to ORACLE.';
 const PDBS_QUERY = 'SELECT CON_ID, NAME, OPEN_MODE, RESTRICTED FROM V$PDBS ORDER BY CON_ID';
+const SHOW_SPPARAMETER_QUERY = 'SELECT SID, NAME, TYPE, DISPLAY_VALUE FROM V$SPPARAMETER WHERE NAME LIKE';
 const RECYCLEBIN_TABLES_QUERY = "SELECT ORIGINAL_NAME, OBJECT_NAME, TYPE, DROPTIME FROM USER_RECYCLEBIN WHERE TYPE = 'TABLE' ORDER BY ORIGINAL_NAME, DROPTIME DESC, DROPSCN";
 const ORACLE_ERROR_LINE = /^ORA-\d{5}:/;
 
@@ -2512,12 +2513,17 @@ export class SQLPlusSession {
     if (!this.connected) return [ORACLE_ERRORS.SP2_0640];
     const text = (name: string, length: number): ColumnMeta => ({ name, dataType: oracleVarchar2(length) });
     if (option === 'SPPARAMETERS') {
-      const matching = [...this.db.instance.getSpfileParameters()].filter(([name]) => name.includes(search));
-      if (matching.length === 0) return [];
+      let specified: ResultSet;
+      try {
+        specified = this.executeOnServer(`${SHOW_SPPARAMETER_QUERY} '%${search.replace(/'/g, "''")}%' ORDER BY NAME, ORDINAL`);
+      } catch (err: unknown) {
+        return this.errorReport([err instanceof Error ? err.message : String(err)]);
+      }
+      if (specified.rows.length === 0) return [];
       return this.formatQueryResult({
         isQuery: true,
         columns: [text(SHOW_SPPARAMETER_COLUMNS.sid, PARAMETER_NAME_LENGTH), text(SHOW_SPPARAMETER_COLUMNS.name, PARAMETER_NAME_LENGTH), text('TYPE', PARAMETER_TYPE_NAME_LENGTH), text(SHOW_SPPARAMETER_COLUMNS.value, PARAMETER_VALUE_LENGTH)],
-        rows: matching.map(([name, value]) => ['*', name, this.getParamTypeStr(value), value]),
+        rows: specified.rows,
       }, 'OFF');
     }
     const matching = [...this.sessionParameters()].filter(([name]) => name.includes(search)).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));

@@ -34,7 +34,7 @@ export interface OracleDelta {
   droppedProfiles?: string[];
   tablespaces?: TablespaceMeta[];
   droppedTablespaces?: string[];
-  parameters?: { memory: Record<string, string>; spfile: Record<string, string> };
+  parameters?: { memory: Record<string, string>; spfile: Record<string, string>; spfileReset?: string[] };
   services?: Array<{ name: string; networkName: string; container: string; attributes?: ServiceAttributes }>;
   contexts?: Array<{ namespace: string; schema: string; package: string; type: ApplicationContextType; created: string }>;
   droppedContexts?: string[];
@@ -317,12 +317,17 @@ const parameters: DeltaSection = {
     const differing = (liveMap: Map<string, string>, factoryMap: Map<string, string>) =>
       Object.fromEntries([...liveMap].filter(([k, v]) => factoryMap.get(k) !== v));
     const memory = differing(live.instance.getAllParameters(), factory.instance.getAllParameters());
-    const spfile = differing(live.instance.getSpfileParameters(), factory.instance.getSpfileParameters());
-    return Object.keys(memory).length + Object.keys(spfile).length > 0 ? { parameters: { memory, spfile } } : {};
+    const liveSpfile = live.instance.getSpfileParameters();
+    const spfile = differing(liveSpfile, factory.instance.getSpfileParameters());
+    const spfileReset = [...factory.instance.getSpfileParameters().keys()].filter((name) => !liveSpfile.has(name));
+    return Object.keys(memory).length + Object.keys(spfile).length + spfileReset.length > 0
+      ? { parameters: { memory, spfile, ...(spfileReset.length > 0 ? { spfileReset } : {}) } }
+      : {};
   },
   restore(db, delta) {
     for (const [name, value] of Object.entries(delta.parameters?.memory ?? {})) db.instance.setParameter(name, value, 'MEMORY');
     for (const [name, value] of Object.entries(delta.parameters?.spfile ?? {})) db.instance.setParameter(name, value, 'SPFILE');
+    for (const name of delta.parameters?.spfileReset ?? []) db.instance.resetParameter(name, 'SPFILE');
   },
 };
 
