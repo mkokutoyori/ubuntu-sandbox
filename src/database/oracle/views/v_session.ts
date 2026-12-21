@@ -134,12 +134,9 @@ registerView({
     if (activeSessions.length > 0) {
       const userRows = activeSessions.map(s => {
         const live = liveBySid.get(s.sid);
-        // Prefer live OracleSession values — that's what
-        // DBMS_APPLICATION_INFO / DBMS_SESSION mutate. Fall back to
-        // SessionLimitTracker fields when no live row exists.
-        const module = live?.module ?? s.module;
-        const action = live?.action ?? s.action;
-        const clientInfo = live?.clientInfo ?? s.clientInfo;
+        const module = live?.module ?? null;
+        const action = live?.action ?? null;
+        const clientInfo = live?.clientInfo ?? null;
         const clientIdentifier = live?.clientIdentifier ?? null;
         const blocker = instance.lockManager.blockingSessionFor(String(s.sid)) ?? s.blockingSession;
         const current = s.currentCursor;

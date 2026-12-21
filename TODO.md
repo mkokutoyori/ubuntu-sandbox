@@ -535,6 +535,12 @@ configuration a sa forme de fichier de controle : `RmanConfig.recordSlots()` et 
 enregistrements (CONF#, NAME, VALUE) que V$RMAN_CONFIGURATION affiche, chacun rejouable en `CONFIGURE <NAME> <VALUE>;` ; reste a
 les ecrire dans l'export et a les rejouer a l'import. Releve en
 re-implantant les correctifs du lab Oracle de reference, dont il ne faisait pas partie.
+**Le meme fait est ecrit deux fois** : chaque piece vit dans le catalogue RMAN (`InMemoryRmanCatalog`, via DeviceCatalogRegistry) ET
+dans les enregistrements de l'instance (`OracleRuntimeState.backups`, que lisent V$BACKUP_PIECE, V$BACKUP_SET, V$BACKUP_DATAFILE et la
+zone de recuperation). Les deux ne restent d'accord que par des signaux poses a la main : `oracle.backup.recorded`, `oracle.backup.deleted`
+et, depuis le chapitre 13 du livre RMAN, `oracle.backup.expired`, ce que CROSSCHECK decide. Un changement d'etat qui oublie son signal les
+fait diverger : c'est ainsi que V$BACKUP_PIECE disait `A` d'une piece que LIST marquait `X`. La fermeture naturelle est celle de cette
+entree : faire des enregistrements de l'instance (le fichier de controle) l'unique registre, le catalogue RMAN n'en etant plus qu'une lecture.
 
 ### [persistance] PkiCaRegistry : un singleton de processus que ni la sauvegarde ni l'import ne touchent
 **Mesure** : lecture du code, effet non mesure. `getOrCreateCA(cle)` (trustpoints Cisco, DNS sur TLS, EAP-TLS) range

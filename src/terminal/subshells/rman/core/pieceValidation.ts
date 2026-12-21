@@ -18,12 +18,22 @@ export function bannerIsIntact(text: string, banner: string): boolean {
   return text.length === 0 || text.includes(banner);
 }
 
-export function validateBackupPiece(vfs: VfsAdapter, path: string): PieceVerdict {
-  if (!vfs.fileExists(path)) return { path, fault: 'missing' };
+function readPieceHeader(vfs: VfsAdapter, path: string): { verdict: PieceVerdict; text: string } {
+  if (!vfs.fileExists(path)) return { verdict: { path, fault: 'missing' }, text: '' };
   const read = vfs.readFile(path);
-  if (read.ok === false) return { path, fault: 'unreadable' };
+  if (read.ok === false) return { verdict: { path, fault: 'unreadable' }, text: '' };
   const text = new TextDecoder().decode(read.value);
-  if (!bannerIsIntact(text, 'ORACLE RMAN BACKUP PIECE')) return { path, fault: 'unreadable' };
+  if (!bannerIsIntact(text, 'ORACLE RMAN BACKUP PIECE')) return { verdict: { path, fault: 'unreadable' }, text };
+  return { verdict: { path, fault: null }, text };
+}
+
+export function checkBackupPieceHeader(vfs: VfsAdapter, path: string): PieceVerdict {
+  return readPieceHeader(vfs, path).verdict;
+}
+
+export function validateBackupPiece(vfs: VfsAdapter, path: string): PieceVerdict {
+  const { verdict, text } = readPieceHeader(vfs, path);
+  if (verdict.fault !== null) return verdict;
   const parsed = readBackupPieceImage(text);
   if (parsed === null) return { path, fault: null };
   return { path, fault: parsed.checksumOk ? null : 'checksum' };

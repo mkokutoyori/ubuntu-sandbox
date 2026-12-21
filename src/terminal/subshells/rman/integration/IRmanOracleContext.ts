@@ -156,9 +156,10 @@ export interface IRmanOracleContext {
   runSqlStatement?(statement: string): SqlStatementOutcome;
   recordBackupPiece?(piece: RecordedBackupPiece): void;
   recordBackupPieceDeleted?(handle: string): void;
+  recordBackupPieceExpired?(handle: string, expired: boolean): void;
   recordAudit?(record: RmanAuditRecord): void;
   recordArchivedLogDeleted?(path: string): void;
-  recordArchivedLogExpired?(path: string): void;
+  recordArchivedLogExpired?(path: string, expired: boolean): void;
   recordArchivedLogUnavailable?(path: string, unavailable: boolean): void;
   recordBlockCorruption?(fileNo: number, blocks: number, type: BlockCorruptionType): void;
   getBlockCorruptions?(): ReadonlyArray<{ fileNo: number; blocks: number }>;
