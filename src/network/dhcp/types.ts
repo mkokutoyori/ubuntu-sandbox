@@ -287,6 +287,7 @@ export interface DHCPPendingOffer {
   ip: string;
   clientMAC: string;
   poolName: string;
+  hostName?: string;
   /** When this offer expires (ms timestamp) */
   expiresAt: number;
 }

@@ -46,16 +46,9 @@ export class PortActivityLogProjection {
       bus.subscribe('port.link.up', (e) => this.onLinkUp(e.payload)),
       bus.subscribe('port.link.down', (e) => this.onLinkDown(e.payload)),
       bus.subscribe('host.link.state-changed', (e) => this.onAdminUp(e.payload)),
-      bus.subscribe('dhcp.lease.granted', (e) => this.onDhcpGranted(e.payload)),
-      bus.subscribe('dhcp.lease.renewing', (e) => this.onDhcpRenewing(e.payload)),
-      bus.subscribe('dhcp.lease.expired', (e) => this.onDhcpExpired(e.payload)),
       bus.subscribe('ipsec.ike.sa-installed', (e) => this.onIpsecIkeUp(e.payload)),
       bus.subscribe('ipsec.ike.sa-deleted', (e) => this.onIpsecIkeDown(e.payload)),
       bus.subscribe('ipsec.dpd.peer-down', (e) => this.onIpsecDpdDown(e.payload)),
-      bus.subscribe('dhcp.pool.lease-allocated', (e) => this.onDhcpdAllocated(e.payload)),
-      bus.subscribe('dhcp.pool.lease-released', (e) => this.onDhcpdReleased(e.payload)),
-      bus.subscribe('dhcp.address-conflict', (e) => this.onDhcpConflict(e.payload)),
-      bus.subscribe('dhcp.nak.received', (e) => this.onDhcpNak(e.payload)),
       bus.subscribe('host.identity.changed', (e) => this.onIdentityChanged(e.payload)),
       bus.subscribe('linux.process.signalled', (e) => this.onProcessSignalled(e.payload)),
     );
@@ -82,34 +75,6 @@ export class PortActivityLogProjection {
     }
   }
 
-  private onDhcpdAllocated(p: {
-    deviceId: string; ip?: string; mac?: string; pool?: string;
-  }): void {
-    if (p.deviceId !== this.deviceId) return;
-    this.logManager.logDaemon('dhcpd',
-      `DHCPACK on ${p.ip ?? '?'} to ${p.mac ?? '?'} via pool ${p.pool ?? '?'}`);
-  }
-
-  private onDhcpdReleased(p: {
-    deviceId: string; ip?: string; mac?: string;
-  }): void {
-    if (p.deviceId !== this.deviceId) return;
-    this.logManager.logDaemon('dhcpd',
-      `DHCPRELEASE of ${p.ip ?? '?'} from ${p.mac ?? '?'}`);
-  }
-
-  private onDhcpConflict(p: { deviceId: string; ip?: string }): void {
-    if (p.deviceId !== this.deviceId) return;
-    this.logManager.logDaemon('dhclient',
-      `Address ${p.ip ?? '?'} already in use — declining lease`);
-  }
-
-  private onDhcpNak(p: { deviceId: string; serverIp?: string }): void {
-    if (p.deviceId !== this.deviceId) return;
-    this.logManager.logDaemon('dhclient',
-      `DHCPNAK from ${p.serverIp ?? '?'} — restarting discovery`);
-  }
-
   private onIpsecIkeUp(p: { deviceId: string; peerIp?: string }): void {
     if (p.deviceId !== this.deviceId) return;
     this.logManager.logDaemon('charon',
@@ -132,6 +97,15 @@ export class PortActivityLogProjection {
     const pid = this.sources.networkdPid();
     if (pid === undefined || pid <= 0) return;
     this.logManager.logDaemon('systemd-networkd', message, pid, 'systemd-networkd');
+  }
+
+  announceDhcpv4Address(iface: string, address: string, prefixLength: number, gateway: string | null): void {
+    const via = gateway !== null && gateway !== '0.0.0.0' ? ` via ${gateway}` : '';
+    this.networkd(`${iface}: DHCPv4 address ${address}/${prefixLength}${via}`);
+  }
+
+  announceDhcpLeaseLost(iface: string): void {
+    this.networkd(`${iface}: DHCP lease lost`);
   }
 
   announceLinksAtBoot(portNames: readonly string[]): void {
@@ -180,31 +154,6 @@ export class PortActivityLogProjection {
       this.logManager.logKernel('kernel', `e1000: ${p.portName} NIC Link is Down`, 'info');
     }
     this.networkd(`${p.portName}: Lost carrier`);
-  }
-
-  private onDhcpGranted(p: {
-    deviceId: string; iface?: string; ip?: string; leaseTimeSec?: number;
-  }): void {
-    if (p.deviceId !== this.deviceId) return;
-    const renewIn = p.leaseTimeSec ? Math.floor(p.leaseTimeSec / 2) : 0;
-    this.logManager.logDaemon('dhclient',
-      `bound to ${p.ip ?? '?'} -- renewal in ${renewIn} seconds.`);
-  }
-
-  private onDhcpRenewing(p: {
-    deviceId: string; iface?: string; ip?: string;
-  }): void {
-    if (p.deviceId !== this.deviceId) return;
-    this.logManager.logDaemon('dhclient',
-      `DHCPREQUEST for ${p.ip ?? '?'} on ${p.iface ?? 'unknown'}`);
-  }
-
-  private onDhcpExpired(p: {
-    deviceId: string; iface?: string; ip?: string;
-  }): void {
-    if (p.deviceId !== this.deviceId) return;
-    this.logManager.logDaemon('dhclient',
-      `lease ${p.ip ?? '?'} on ${p.iface ?? 'unknown'} expired`);
   }
 
   private onTcpListenerChanged(p: {

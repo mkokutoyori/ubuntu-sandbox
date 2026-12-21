@@ -1,3 +1,5 @@
+import { SYSLOG_FACILITY, type SyslogFacilityName } from '@/network/syslog/types';
+
 export interface DhcpdError {
   readonly line: number;
   readonly message: string;
@@ -62,6 +64,7 @@ export interface DhcpdConfig {
   readonly hosts: readonly DhcpdHost[];
   readonly authoritative: boolean;
   readonly leasequery: boolean;
+  readonly logFacility: SyslogFacilityName | null;
   readonly errors: readonly DhcpdError[];
 }
 
@@ -143,6 +146,7 @@ class Parser {
   leasequery = false;
   pingCheck: boolean | undefined;
   pingTimeoutSeconds = 1;
+  logFacility: SyslogFacilityName | null = null;
 
   constructor(private readonly tokens: Token[], private readonly path: string) {}
 
@@ -223,8 +227,17 @@ class Parser {
       case 'ping-timeout':
         this.pingTimeoutSeconds = Number(words[0]) || 1;
         return true;
+      case 'log-facility': {
+        const facility = words[0] ?? '';
+        if (!(facility in SYSLOG_FACILITY)) {
+          this.fail(head, 'unknown value');
+          return true;
+        }
+        this.logFacility = facility as SyslogFacilityName;
+        return true;
+      }
       case 'min-lease-time': case 'ddns-update-style': case 'ddns-updates':
-      case 'log-facility': case 'allow': case 'deny': case 'ignore':
+      case 'allow': case 'deny': case 'ignore':
       case 'get-lease-hostnames': case 'use-host-decl-names':
       case 'server-identifier': case 'authoritative':
         return true;
@@ -426,7 +439,7 @@ export function parseDhcpdConf(text: string, path: string): DhcpdConfig {
   return {
     globals, subnets: parser.subnets, subnets6: parser.subnets6, hosts: parser.hosts,
     authoritative: parser.authoritative, leasequery: parser.leasequery, pingCheck: parser.pingCheck ?? PING_CHECK_DEFAULT,
-    pingTimeoutSeconds: parser.pingTimeoutSeconds, errors: parser.errors,
+    pingTimeoutSeconds: parser.pingTimeoutSeconds, logFacility: parser.logFacility, errors: parser.errors,
   };
 }
 

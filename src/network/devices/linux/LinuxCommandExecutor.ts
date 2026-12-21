@@ -5075,6 +5075,14 @@ export class LinuxCommandExecutor {
     return this.currentBashPid();
   }
 
+  announceNetworkdDhcpv4Address(iface: string, address: string, prefixLength: number, gateway: string | null): void {
+    this.portActivityLog?.announceDhcpv4Address(iface, address, prefixLength, gateway);
+  }
+
+  announceNetworkdDhcpLeaseLost(iface: string): void {
+    this.portActivityLog?.announceDhcpLeaseLost(iface);
+  }
+
   isUnderSsh(): boolean {
     const visited = new Set<number>();
     let process = this.processMgr.get(this.currentBashPid());

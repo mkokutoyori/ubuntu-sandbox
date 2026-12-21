@@ -111,7 +111,7 @@ function vendorClassOf(pkt: DHCPPacket): string | undefined {
   return typeof raw === 'string' && raw.length > 0 ? raw : undefined;
 }
 
-function clientHostName(pkt: DHCPPacket): string | undefined {
+export function clientHostName(pkt: DHCPPacket): string | undefined {
   const raw = pkt.getOption(DHCP_OPTION.HOST_NAME);
   return typeof raw === 'string' && raw.length > 0 ? raw : undefined;
 }
