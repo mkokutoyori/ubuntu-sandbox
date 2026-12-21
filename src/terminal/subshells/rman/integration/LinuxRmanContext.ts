@@ -25,7 +25,8 @@ import { resolveOracleConnectTarget } from '@/terminal/commands/oracleNet';
 import type { ConnectPeerOutcome } from './IRmanOracleContext';
 import type { Equipment } from '@/network';
 import type { RmanError } from '../core/RmanError';
-import { rmanCreatedFileExists } from '../core/RmanMessages';
+import { rmanCreatedFileExists, rmanFileCreateFailed } from '../core/RmanMessages';
+import type { Errno } from '@/network/core/Errno';
 import type { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import { getOracleDatabase } from '@/terminal/commands/database';
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, parameterFilePath } from '@/database/oracle/OracleConfig';
@@ -45,7 +46,9 @@ import { OracleNetCallStatus } from '@/network/oracle-net/wire/OracleNetCall';
 interface FsCapableEquipment {
   executeShellCommandSync?(command: string): string;
   writeFileFromEditor(path: string, content: string, declaredSizeBytes?: number): boolean;
-  writeFileAsOracle?(path: string, content: string, declaredSizeBytes?: number, mode?: number): boolean;
+  createFileAsOracle?(
+    path: string, content: string, options: { declaredSizeBytes?: number; mode?: number; exclusive?: boolean },
+  ): 'written' | 'refused' | Errno;
   freeDiskBytes?(): number;
   readFileForEditor?(path: string): string | null;
   readFile?(path: string): string | null;
@@ -648,23 +651,20 @@ export class LinuxRmanContext implements IRmanOracleContext {
       dev.readFileForEditor?.(path) ?? dev.readFile?.(path) ?? null;
     return {
       writeFile: (path, data, declaredSizeBytes, disposition): Result<void, RmanError> => {
-        if (disposition === 'create-new' && read(path) !== null) return err(rmanCreatedFileExists(path));
+        const exclusive = disposition === 'create-new';
         try {
           const size = declaredSizeBytes ?? data.length;
           const body = data.length > 0
             ? new TextDecoder().decode(data)
             : `[ORACLE RMAN BACKUP PIECE - ${size} bytes]`;
-          const written = dev.writeFileAsOracle
-            ? dev.writeFileAsOracle(path, body, size, ORACLE_CREATED_FILE_MODE)
-            : dev.writeFileFromEditor(path, body, size);
-          if (!written) {
-            return err({
-              code: 'VFS_WRITE_ERROR',
-              message: [oracleError(ORACLE_ERRORS.ORA_19504, path), ORACLE_ERRORS.ORA_27040].join('\n'),
-              path,
-            });
+          if (dev.createFileAsOracle) {
+            const outcome = dev.createFileAsOracle(path, body, { declaredSizeBytes: size, mode: ORACLE_CREATED_FILE_MODE, exclusive });
+            if (outcome === 'written') return ok(undefined);
+            if (outcome === 'EEXIST') return err(rmanCreatedFileExists(path));
+            return err(rmanFileCreateFailed(path, outcome === 'refused' ? undefined : outcome));
           }
-          return ok(undefined);
+          if (exclusive && read(path) !== null) return err(rmanCreatedFileExists(path));
+          return dev.writeFileFromEditor(path, body, size) ? ok(undefined) : err(rmanFileCreateFailed(path));
         } catch (e) {
           return err({ code: 'VFS_WRITE_ERROR', message: String(e), path });
         }
@@ -703,11 +703,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
       ensureDirectory: (path): Result<void, RmanError> => {
         if (!dev.makeDirectoryAsOracle) return ok(undefined);
         if (dev.makeDirectoryAsOracle(path)) return ok(undefined);
-        return err({
-          code: 'VFS_WRITE_ERROR',
-          message: [oracleError(ORACLE_ERRORS.ORA_19504, path), ORACLE_ERRORS.ORA_27040].join('\n'),
-          path,
-        });
+        return err(rmanFileCreateFailed(path));
       },
     };
   }

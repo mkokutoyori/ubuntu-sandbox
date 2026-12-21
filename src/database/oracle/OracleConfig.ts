@@ -6,6 +6,8 @@
  * OracleCatalog.ts, and other files.
  */
 
+import { errnoNumber, strerror, type Errno } from '@/network/core/Errno';
+
 // ─── Oracle Installation Paths ─────────────────────────────────────
 
 export const ORACLE_CONFIG = {
@@ -43,14 +45,22 @@ export function diagnosticHome(sid: string): string {
   return `${ORACLE_CONFIG.BASE}/diag/rdbms/${sid.toLowerCase()}/${sid}`;
 }
 
-export const OS_ERROR_NO_SUCH_FILE = 'Linux-x86_64 Error: 2: No such file or directory';
+export function osErrorLine(errno: Errno): string {
+  return `Linux-x86_64 Error: ${errnoNumber(errno)}: ${strerror(errno)}`;
+}
+
+export const OS_ERROR_NO_SUCH_FILE = osErrorLine('ENOENT');
 
 export function osAdditionalInformation(code: number): string {
   return `Additional information: ${code}`;
 }
 
+export function osErrorLines(errno: Errno, additionalInformation: number): string[] {
+  return [osErrorLine(errno), osAdditionalInformation(additionalInformation)];
+}
+
 export function missingFileOsLines(additionalInformation: number): string[] {
-  return [OS_ERROR_NO_SUCH_FILE, osAdditionalInformation(additionalInformation)];
+  return osErrorLines('ENOENT', additionalInformation);
 }
 
 export function parameterFilePath(kind: 'spfile' | 'init', sid: string): string {

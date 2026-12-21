@@ -1,4 +1,5 @@
-import { ORACLE_ERRORS, oracleError, osAdditionalInformation } from '@/database/oracle/OracleConfig';
+import { ORACLE_ERRORS, oracleError, osAdditionalInformation, osErrorLines } from '@/database/oracle/OracleConfig';
+import type { Errno } from '@/network/core/Errno';
 export { OS_ERROR_NO_SUCH_FILE } from '@/database/oracle/OracleConfig';
 import type { RmanError } from './RmanError';
 
@@ -255,4 +256,8 @@ export function rmanDatabaseNotMounted(): RmanError {
 
 export function rmanCreatedFileExists(path: string): RmanError {
   return rmanStack(oracleError(ORACLE_ERRORS.ORA_19504, path), ORACLE_ERRORS.ORA_27038, osAdditionalInformation(1));
+}
+
+export function rmanFileCreateFailed(path: string, errno?: Errno): RmanError {
+  return rmanStack(oracleError(ORACLE_ERRORS.ORA_19504, path), ORACLE_ERRORS.ORA_27040, ...(errno === undefined ? [] : osErrorLines(errno, 1)));
 }

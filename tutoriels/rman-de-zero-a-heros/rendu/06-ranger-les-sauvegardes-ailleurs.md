@@ -45,7 +45,7 @@ La première commande affiche la ligne de `/etc/fstab` qui nous intéresse. Elle
 Enfin, `ls -ld` montre que le répertoire appartient à `oracle` et au groupe `oinstall`, qui ont le droit d'y écrire. C'est indispensable : ce sont les processus de la base, qui tournent sous l'identité `oracle`, qui écriront les sauvegardes.
 
 ::: info
-Sur un vrai serveur, la ligne de `/etc/fstab` suffit : le partage est monté automatiquement à chaque démarrage. Dans le lab, les montages ne sont pas enregistrés dans le fichier du lab : à chaque fois que vous l'ouvrez, montez le partage avec `mount -a`. C'est d'ailleurs le bon réflexe après avoir ajouté une ligne à `/etc/fstab` : `mount -a` la teste tout de suite, au lieu de vous laisser découvrir une faute de frappe au prochain redémarrage.
+Sur un vrai serveur, la ligne de `/etc/fstab` suffit : le partage est monté automatiquement à chaque démarrage. Le lab fait de même : chaque fois que vous l'ouvrez, `srv-ora` monte le partage tout seul, et c'est pour cela que `mount -a` n'avait rien à faire. Gardez pourtant ce réflexe : après avoir ajouté une ligne à `/etc/fstab`, `mount -a` la teste tout de suite, au lieu de vous laisser découvrir une faute de frappe au prochain redémarrage.
 :::
 
 Vérifions que `oracle` peut vraiment écrire dans le partage. Passez sous l'identité `oracle`, créez un fichier vide, regardez-le, puis effacez-le :

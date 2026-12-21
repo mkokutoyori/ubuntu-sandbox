@@ -23,7 +23,7 @@ import type { RmanJob } from '../job/types';
 import { parseArchivedLogRange } from '../core/archivedLogRange';
 import { RmanTag } from '../values/RmanTag';
 import { rmanWall } from '../core/pureUtils';
-import { allocatedChannelFormat, allocatedChannelOptions } from '../core/channelAllocation';
+import { channelSettingsInForce } from '../core/channelAllocation';
 
 export type BackupMode =
   | 'database' | 'archivelog' | 'tablespace' | 'incremental'
@@ -93,10 +93,10 @@ export class BackupCommand implements IRmanCommand<void> {
 
     const plusArchivelog = /\bPLUS\s+ARCHIVELOG\b/i.test(all);
     const configured = cmdCtx.config?.snapshot();
-    const allocatedOptions = allocatedChannelOptions(cmdCtx.userChannels?.values() ?? []);
-    if (opts.maxPieceSize === undefined) opts.maxPieceSize = maxPieceSizeBytes(allocatedOptions) ?? maxPieceSizeBytes(configured?.channelOptions.get('') ?? configured?.channelOptions.get('1'));
-    const channelFormat = allocatedChannelFormat(allocatedOptions) ?? configured?.channelFormat;
-    const rate = channelRateBytes(allocatedOptions) ?? channelRateBytes(configured?.channelOptions.get('') ?? configured?.channelOptions.get('1'));
+    const channel = channelSettingsInForce(cmdCtx.userChannels, configured);
+    if (opts.maxPieceSize === undefined) opts.maxPieceSize = maxPieceSizeBytes(channel.options);
+    const channelFormat = channel.format;
+    const rate = channelRateBytes(channel.options);
     if (opts.format === undefined && channelFormat !== undefined && this.mode !== 'controlfile' && this.mode !== 'spfile') opts.format = channelFormat;
 
     // Tablespaces exclus via CONFIGURE EXCLUDE FOR TABLESPACE — appliqués

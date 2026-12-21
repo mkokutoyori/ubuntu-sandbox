@@ -43,6 +43,7 @@ import { asStderrResult, refuseUnknownGnuOption } from './linux/GnuOptionGuard';
 import type { UnixStreamConnectOutcome, UnixStreamHandlers } from './linux/syslog/LocalDatagramSockets';
 import type { AgentPort } from '@/network/protocols/ssh/agent/AgentService';
 import { simulationNowMs } from '@/network/core/SystemClock';
+import type { Errno } from '@/network/core/Errno';
 
 import type { LinuxPam } from './linux/pam/LinuxPam';
 import { PathClock } from '../core/time/PathClock';
@@ -6316,22 +6317,31 @@ export abstract class LinuxMachine extends EndHost
 
   /** DAC-checked write as `oracle`; the created file is owned oracle:oinstall. */
   writeFileAsOracle(path: string, content: string, declaredSizeBytes?: number, mode?: number): boolean {
+    return this.createFileAsOracle(path, content, { declaredSizeBytes, mode }) === 'written';
+  }
+
+  createFileAsOracle(
+    path: string, content: string, options: { declaredSizeBytes?: number; mode?: number; exclusive?: boolean } = {},
+  ): 'written' | 'refused' | Errno {
     const abs = this.executor.vfs.normalizePath(path, this.executor.getCwd());
     const a = this.oracleOsActor();
     const p = this.executor.vfs.path(abs, '/', a);
+    if (options.exclusive && p.lexists()) return 'EEXIST';
     if (p.isFile()) {
-      // Overwriting an existing file needs write on the file itself.
-      if (!p.canWrite()) return false;
+      if (!p.canWrite()) return 'EACCES';
+    } else if (p.isDirectory()) {
+      return 'EISDIR';
     } else if (p.exists()) {
-      return false; // a directory / special file — not a UTL_FILE target
+      return 'refused';
     } else {
-      // Creating: need write+search on the containing directory. (vfs.writeFile
-      // does not re-check the parent on create, so enforce it here.)
       const parent = p.parent();
-      if (!parent.isDirectory() || !parent.canWrite() || !parent.canExecute()) return false;
+      if (!parent.exists()) return 'ENOENT';
+      if (!parent.isDirectory()) return 'ENOTDIR';
+      if (!parent.canWrite() || !parent.canExecute()) return 'EACCES';
     }
+    const mode = options.mode;
     return this.executor.vfs.writeFile(
-      abs, content, a.uid, a.gid, mode === undefined ? 0o022 : 0o666 & ~mode, false, declaredSizeBytes, false);
+      abs, content, a.uid, a.gid, mode === undefined ? 0o022 : 0o666 & ~mode, false, options.declaredSizeBytes, false) ? 'written' : 'refused';
   }
 
   makeDirectoryAsOracle(path: string): boolean {
