@@ -807,7 +807,7 @@ export const ORACLE_ERRORS = {
   ORA_19752: 'ORA-19752: block change tracking is already enabled',
   ORA_19759: 'ORA-19759: block change tracking is not enabled',
   ORA_19773: 'ORA-19773: must specify change tracking file name',
-  ORA_19870: 'ORA-19870: error %s',
+  ORA_19870: 'ORA-19870: error while restoring backup piece %s',
   ORA_19890: 'ORA-19890: data file already in use',
   ORA_19905: 'ORA-19905: LOG_ARCHIVE_FORMAT must contain sequence %s, thread %t, and resetlogs ID %r for files to be unique.',
   ORA_45909: 'ORA-45909: Restore, recover or block media recovery may be in progress.',

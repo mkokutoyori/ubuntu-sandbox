@@ -71,9 +71,24 @@ const lockedClinic = (lab: string): readonly TutorialStep[] => health(lab, [
   linux('internet-ne-voit-pas-la-sauvegarde', 'PC-PIRATE', 'nc -zv -w 2 192.168.20.20 22', [/^nc: connect to 192\.168\.20\.20 port 22 \(tcp\) failed: No route to host$/m], { forbids: [/succeeded/] }),
 ]);
 
+const reducedSurface = (lab: string): readonly TutorialStep[] => health(lab, [
+  ...lockedClinic(lab),
+  linux('tmp-en-memoire', 'SRV-TILLEULS', 'findmnt -n -o FSTYPE,OPTIONS /tmp', [/^tmpfs +rw,nosuid,nodev,noexec,relatime,size=524288k,inode64$/m]),
+  linux('tmp-sans-execution', 'SRV-TILLEULS', "printf '#!/bin/sh\\necho lance\\n' > /tmp/essai.sh\nchmod +x /tmp/essai.sh\n/tmp/essai.sh", [/^bash: \/tmp\/essai\.sh: Permission denied$/m], { forbids: [/^lance$/m] }),
+  linux('journal-en-ajout', 'SRV-TILLEULS', 'lsattr /srv/dossiers/acces.log\necho efface > /srv/dossiers/acces.log', [
+    /^-----a--------e------- \/srv\/dossiers\/acces\.log\nbash: \/srv\/dossiers\/acces\.log: Operation not permitted$/m,
+  ]),
+  linux('reglages-du-noyau', 'SRV-TILLEULS', 'sysctl net.ipv4.conf.all.send_redirects net.ipv4.conf.all.log_martians', [
+    /^net\.ipv4\.conf\.all\.send_redirects = 0\nnet\.ipv4\.conf\.all\.log_martians = 1$/m,
+  ]),
+  linux('llmnr-coupe', 'SRV-TILLEULS', 'ss -ulnp | grep -c 5355', [/^0$/m]),
+  linux('pas-de-nouveau-suid', 'SRV-TILLEULS', 'find / -xdev -perm -4000 -type f -newer /usr/bin/passwd 2>/dev/null | wc -l', [/^0$/m]),
+]);
+
 export const LAB_HEALTH: Readonly<Record<string, readonly TutorialStep[]>> = {
   '00-clinique.json': departure('00'),
   '09-comptes-en-ordre.json': accountsInOrder('09'),
   '14-porte-blindee.json': armouredDoor('14'),
   '19-clinique-verrouillee.json': lockedClinic('19'),
+  '23-surface-reduite.json': reducedSurface('23'),
 };

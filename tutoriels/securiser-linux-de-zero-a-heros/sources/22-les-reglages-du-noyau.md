@@ -80,6 +80,20 @@ Le noyau a noté le martien : il était adressé à `192.168.20.10` (`martian so
 Le noyau limite le nombre de ces messages (une dizaine toutes les cinq secondes) pour qu'un attaquant ne puisse pas remplir le disque en envoyant des martiens à la chaîne. Au-delà, il note simplement combien de messages il a sautés (`net_ratelimit: 42 callbacks suppressed`).
 :::
 
+### Quand UFW a le dernier mot
+
+Notre réglage `log_martians` a un ennemi inattendu : UFW. Souvenez-vous, au démarrage, UFW applique son propre fichier `/etc/ufw/sysctl.conf`. Et ce fichier passe **après** ceux de `/etc/sysctl.d`. Pour le vérifier sans redémarrer, demandons à UFW de se recharger, ce qui lui fait relire ce fichier :
+
+{{step:ch22-piege-ufw}}
+
+Notre réglage a été effacé : UFW remet `log_martians` à 0, comme le demandent les deux dernières lignes de son fichier. Au prochain redémarrage du serveur, nous aurions perdu le journal des martiens sans nous en rendre compte. C'est un piège classique, et c'est pourquoi il faut toujours vérifier un réglage **après** avoir tout redémarré, pas seulement juste après l'avoir écrit.
+
+La solution : quand UFW règle lui-même une valeur, c'est dans son fichier qu'il faut la changer. Remplaçons les deux 0 par des 1 avec `sed`, et rechargeons :
+
+{{step:ch22-ufw-martiens}}
+
+Cette fois, le réglage tient. Gardez la règle en tête : sur une machine où UFW est actif, `/etc/ufw/sysctl.conf` a le dernier mot sur `/etc/sysctl.d`.
+
 ### Les pièges de /tmp
 
 Le dossier `/tmp` est particulier : **tout le monde** peut y écrire. Le bit *sticky* que nous avons vu au chapitre 7 empêche chacun d'effacer les fichiers des autres, mais il laisse une autre possibilité à un utilisateur malveillant : **préparer un piège**, en déposant à l'avance un fichier à l'endroit où un programme lancé par `root` va écrire. Le noyau a trois réglages pour désamorcer les pièges les plus classiques.
@@ -150,6 +164,7 @@ Vous trouverez sur Internet de longues listes de réglages « de durcissement »
 - Ubuntu règle déjà `dmesg_restrict`, `kptr_restrict`, `ptrace_scope` et `rp_filter` ; UFW coupe la réception des redirections ICMP par son propre `sysctl.conf`.
 - Un serveur qui n'est pas un routeur n'envoie pas de redirections (`send_redirects = 0`) et ne fait pas suivre les paquets (`ip_forward = 0`).
 - `log_martians = 1` fait noter dans le journal du noyau les paquets aux adresses d'expéditeur impossibles, signe que quelqu'un fabrique des paquets ; l'en-tête Ethernet recopié trahit la vraie machine.
+- Quand UFW est actif, son fichier `/etc/ufw/sysctl.conf` est appliqué après `/etc/sysctl.d` : un réglage qu'il fixe lui aussi (comme `log_martians`) se change dans son fichier.
 - `fs.protected_hardlinks`, `fs.protected_symlinks` et `fs.protected_regular` désamorcent les pièges tendus dans `/tmp` ; dans un script, préférez `mktemp`.
 - `kernel.randomize_va_space = 2` place la mémoire de chaque programme au hasard ; ne le mettez jamais à 0 sur un serveur.
 - LLMNR permet à n'importe quelle machine du réseau de répondre à une question de nom : on le coupe avec `LLMNR=no` dans `/etc/systemd/resolved.conf`.

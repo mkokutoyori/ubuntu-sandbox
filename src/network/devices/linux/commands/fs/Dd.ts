@@ -1,23 +1,44 @@
 import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandExecutor } from '../../LinuxCommandExecutor';
+import { quoteShell, scanSuffixedNumber } from '../../coreutils/CoreutilsKit';
 
 const ZERO_SOURCES = new Set(['/dev/zero', '/dev/urandom', '/dev/random']);
 const SINKS = new Set(['/dev/null']);
 const DEFAULT_BLOCK = 512;
 
-const SUFFIXES: Readonly<Record<string, number>> = {
-  '': 1, c: 1, w: 2, b: 512,
-  kb: 1000, k: 1024, kib: 1024,
-  mb: 1000 ** 2, m: 1024 ** 2, mib: 1024 ** 2,
-  gb: 1000 ** 3, g: 1024 ** 3, gib: 1024 ** 3,
-  tb: 1000 ** 4, t: 1024 ** 4, tib: 1024 ** 4,
-};
+const DD_SUFFIXES = 'bcEGkKMPQRTwYZ0';
+const INTMAX_MAX = (1n << 63n) - 1n;
 
-export function parseDdNumber(raw: string): number | null {
-  const m = /^(\d+)(c|w|b|kB|K|KiB|MB|M|MiB|GB|G|GiB|TB|T|TiB)?$/.exec(raw.trim());
-  if (!m) return null;
-  const factor = SUFFIXES[(m[2] ?? '').toLowerCase()];
-  return factor === undefined ? null : Number(m[1]) * factor;
+interface DdInteger {
+  readonly value: bigint;
+  readonly invalid: boolean;
+  readonly invalidSuffix: boolean;
+  readonly overflow: boolean;
+  readonly warnings: readonly string[];
+}
+
+export function parseDdInteger(text: string): DdInteger {
+  const scanned = scanSuffixedNumber(text, DD_SUFFIXES);
+  let invalidSuffix = scanned.invalidSuffix;
+  let rest = scanned.rest;
+  if (!scanned.invalid && invalidSuffix && rest.startsWith('B') && scanned.consumed > 0 && text[scanned.consumed - 1] !== 'B') {
+    rest = rest.slice(1);
+    if (rest === '') invalidSuffix = false;
+  }
+  if (!scanned.invalid && invalidSuffix && rest.startsWith('x')) {
+    const right = parseDdInteger(rest.slice(1));
+    if (right.invalid || right.invalidSuffix) return { ...right, value: 0n };
+    const product = scanned.value * right.value;
+    if (product > INTMAX_MAX || (product !== 0n && (scanned.overflow || right.overflow))) {
+      return { value: INTMAX_MAX, invalid: false, invalidSuffix: false, overflow: true, warnings: right.warnings };
+    }
+    const warnings = product === 0n && text.startsWith('0x')
+      ? ["dd: warning: '0x' is a zero multiplier; use '00x' if that is intended", ...right.warnings]
+      : right.warnings;
+    return { value: product, invalid: false, invalidSuffix: false, overflow: false, warnings };
+  }
+  if (scanned.value > INTMAX_MAX) return { value: INTMAX_MAX, invalid: scanned.invalid, invalidSuffix, overflow: true, warnings: [] };
+  return { value: scanned.value, invalid: scanned.invalid, invalidSuffix, overflow: scanned.overflow, warnings: [] };
 }
 
 /**
@@ -77,6 +98,10 @@ interface Operands {
   count: number | null;
   seek: number;
   skip: number;
+  countInBytes: boolean;
+  seekInBytes: boolean;
+  skipInBytes: boolean;
+  warnings: string[];
   status: 'default' | 'none' | 'noxfer' | 'progress';
   notrunc: boolean;
 }
@@ -93,7 +118,8 @@ function tryHelp(message: string): Refusal {
 function parseOperands(args: string[]): Operands | Refusal {
   const o: Operands = {
     input: '', output: '', blockSize: DEFAULT_BLOCK, outBlockSize: DEFAULT_BLOCK,
-    count: null, seek: 0, skip: 0, status: 'default', notrunc: false,
+    count: null, seek: 0, skip: 0, countInBytes: false, seekInBytes: false, skipInBytes: false,
+    warnings: [], status: 'default', notrunc: false,
   };
   let blockSizeSet = false;
   for (const arg of args) {
@@ -101,29 +127,38 @@ function parseOperands(args: string[]): Operands | Refusal {
     if (eq <= 0) return tryHelp(`dd: unrecognized operand '${arg}'`);
     const key = arg.slice(0, eq);
     const value = arg.slice(eq + 1);
-    const number = (): number | Refusal => {
-      const n = parseDdNumber(value);
-      return n === null ? { output: `dd: invalid number: '${value}'`, exitCode: 1 } : n;
+    const number = (minimum: bigint): number | Refusal => {
+      const parsed = parseDdInteger(value);
+      o.warnings.push(...parsed.warnings);
+      const tooSmall = parsed.value < minimum;
+      const failed = tooSmall || parsed.invalid || parsed.invalidSuffix || parsed.overflow;
+      if (!failed) return Number(parsed.value);
+      const onlyOverflow = !tooSmall && !parsed.invalid && !parsed.invalidSuffix;
+      const reason = onlyOverflow ? ': Value too large for defined data type' : '';
+      return { output: [...o.warnings, `dd: invalid number: ${quoteShell(value)}${reason}`].join('\n'), exitCode: 1 };
     };
     switch (key) {
       case 'if': o.input = value; break;
       case 'of': o.output = value; break;
       case 'bs': {
-        const n = number();
+        const n = number(1n);
         if (typeof n !== 'number') return n;
         o.blockSize = n; o.outBlockSize = n; blockSizeSet = true;
         break;
       }
       case 'ibs': case 'obs': {
-        const n = number();
+        const n = number(1n);
         if (typeof n !== 'number') return n;
         if (!blockSizeSet) { if (key === 'ibs') o.blockSize = n; else o.outBlockSize = n; }
         break;
       }
-      case 'count': case 'seek': case 'skip': {
-        const n = number();
+      case 'count': case 'seek': case 'oseek': case 'skip': case 'iseek': {
+        const n = number(0n);
         if (typeof n !== 'number') return n;
-        if (key === 'count') o.count = n; else if (key === 'seek') o.seek = n; else o.skip = n;
+        const inBytes = value.includes('B');
+        if (key === 'count') { o.count = n; o.countInBytes = inBytes; }
+        else if (key === 'seek' || key === 'oseek') { o.seek = n; o.seekInBytes = inBytes; }
+        else { o.skip = n; o.skipInBytes = inBytes; }
         break;
       }
       case 'status':
@@ -144,14 +179,15 @@ function parseOperands(args: string[]): Operands | Refusal {
 }
 
 function report(o: Operands, full: number, partial: number, bytes: number, startMs: number): string {
-  if (o.status === 'none') return '';
+  return [...o.warnings, ...statistics(o, full, partial, bytes, startMs)].join('\n');
+}
+
+function statistics(o: Operands, full: number, partial: number, bytes: number, startMs: number): string[] {
+  if (o.status === 'none') return [];
   const records = [`${full}+${partial} records in`, `${full}+${partial} records out`];
-  if (o.status === 'noxfer') return records.join('\n');
+  if (o.status === 'noxfer') return records;
   const seconds = elapsedSeconds(startMs);
-  return [
-    ...records,
-    `${ddByteCount(bytes)} copied, ${formatSeconds(seconds)} s, ${ddRate(bytes, seconds)}`,
-  ].join('\n');
+  return [...records, `${ddByteCount(bytes)} copied, ${formatSeconds(seconds)} s, ${ddRate(bytes, seconds)}`];
 }
 
 /**
@@ -177,6 +213,29 @@ function generatedBytes(input: string, count: number): string {
   return Array.from({ length: count }, () => String.fromCharCode(Math.floor(Math.random() * 256))).join('');
 }
 
+interface OpenedOutput {
+  readonly content: string;
+  readonly size: number;
+  readonly zerosBeyondContent: boolean;
+}
+
+function openedOutput(exec: LinuxCommandExecutor, abs: string, mode: 'keep' | 'empty' | 'cut', offset: number): OpenedOutput {
+  if (mode === 'empty') return { content: '', size: 0, zerosBeyondContent: true };
+  const content = exec.vfs.readFile(abs) ?? '';
+  const size = Math.max(exec.vfs.resolveInode(abs)?.size ?? 0, content.length);
+  const materialised = size <= content.length;
+  if (mode === 'keep') return { content, size, zerosBeyondContent: materialised };
+  if (offset <= content.length) return { content: content.slice(0, offset), size: offset, zerosBeyondContent: true };
+  return { content, size: offset, zerosBeyondContent: materialised };
+}
+
+function writtenContent(opened: OpenedOutput, offset: number, end: number, payload: string): string {
+  const { content } = opened;
+  if (offset <= content.length) return content.slice(0, offset) + payload + content.slice(end);
+  if (!opened.zerosBeyondContent || payload === '') return content;
+  return content + '\0'.repeat(offset - content.length) + payload;
+}
+
 function runDdMerged(
   exec: LinuxCommandExecutor, args: string[], stdin?: string,
 ): { output: string; exitCode: number } {
@@ -199,11 +258,12 @@ function runDdMerged(
     exec.publishAuditFsAccess(abs, 'r', 'dd');
   }
 
-  const skipBytes = o.skip * o.blockSize;
+  const skipOffset = o.skipInBytes ? o.skip : o.skip * o.blockSize;
+  const countLimit = o.count === null ? null : o.countInBytes ? o.count : o.count * o.blockSize;
   const available = source === null
-    ? (o.count === null ? 0 : o.count * o.blockSize)
-    : Math.max(0, source.length - skipBytes);
-  const wanted = o.count === null ? available : Math.min(available, o.count * o.blockSize);
+    ? (countLimit ?? 0)
+    : Math.max(0, source.length - skipOffset);
+  const wanted = countLimit === null ? available : Math.min(available, countLimit);
 
   const full = Math.floor(wanted / o.blockSize);
   const partial = wanted % o.blockSize === 0 ? 0 : 1;
@@ -213,19 +273,19 @@ function runDdMerged(
   }
 
   const abs = exec.vfs.normalizePath(o.output, cwd);
-  const existing = o.notrunc || o.seek > 0 ? exec.vfs.readFile(abs) ?? '' : '';
-  const offset = o.seek * o.outBlockSize;
-  const overwritten = Math.max(0, Math.min(wanted, existing.length - offset));
-  const payload = source === null ? generatedBytes(o.input, overwritten) : source.slice(skipBytes, skipBytes + wanted);
-  const declared = offset + wanted;
-  const tail = o.notrunc && existing.length > declared ? existing.slice(declared) : '';
-  const content = existing.slice(0, offset) + payload + tail;
+  const offset = o.seekInBytes ? o.seek : o.seek * o.outBlockSize;
+  const seekRecords = Math.floor(offset / o.outBlockSize);
+  const opened = openedOutput(exec, abs, o.notrunc ? 'keep' : seekRecords === 0 ? 'empty' : 'cut', offset);
+  const end = offset + wanted;
+  const content = writtenContent(opened, offset, end, source === null
+    ? generatedBytes(o.input, Math.max(0, Math.min(wanted, opened.content.length - offset)))
+    : source.slice(skipOffset, skipOffset + wanted));
 
   exec.publishAuditFsAccess(abs, 'w', 'dd');
   exec.publishAuditSyscall('write', abs);
   const ok = exec.vfs.writeFile(
     abs, content, exec.userMgr.currentUid, exec.userMgr.currentGid, exec.getUmask(),
-    false, Math.max(declared + tail.length, content.length),
+    false, Math.max(opened.size, end, content.length),
   );
   if (!ok) {
     return {

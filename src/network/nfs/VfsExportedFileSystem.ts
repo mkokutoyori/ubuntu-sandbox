@@ -205,7 +205,7 @@ export class VfsExportedFileSystem implements NfsExportedFileSystem {
   }
 
   isReadOnly(path: string): boolean {
-    return this.vfs.isReadOnly(path) || (this.inode(path)?.immutable ?? false);
+    return this.vfs.isReadOnly(path) || this.vfs.mayOpenForWrite(path, { append: false, truncate: false }) !== null;
   }
 }
 

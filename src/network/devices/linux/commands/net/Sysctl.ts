@@ -213,7 +213,7 @@ function preload(vfs: SysctlFiles, opts: SysctlOptions, file: string): SysctlRes
   };
 }
 
-function preloadSystem(vfs: SysctlFiles, opts: SysctlOptions): SysctlResult {
+function sysctlDirectoryFiles(vfs: SysctlFiles): string[] {
   const seen = new Map<string, string>();
   for (const dir of SYSTEM_DIRS) {
     for (const entry of vfs.listDirectory(dir) ?? []) {
@@ -221,9 +221,17 @@ function preloadSystem(vfs: SysctlFiles, opts: SysctlOptions): SysctlResult {
       if (!seen.has(entry.name)) seen.set(entry.name, `${dir}/${entry.name}`);
     }
   }
-  const files = [...seen.entries()]
+  return [...seen.entries()]
     .sort((a, b) => a[0].localeCompare(b[0]))
     .map(([, path]) => path);
+}
+
+export function applySysctlDirectoriesAtBoot(vfs: SysctlFiles): void {
+  for (const file of sysctlDirectoryFiles(vfs)) loadSysctlFile(vfs, file, { ignoreErrors: true, quiet: true });
+}
+
+function preloadSystem(vfs: SysctlFiles, opts: SysctlOptions): SysctlResult {
+  const files = sysctlDirectoryFiles(vfs);
   if (vfs.exists(DEFAULT_PRELOAD)) files.push(DEFAULT_PRELOAD);
 
   const outputs: string[] = [];

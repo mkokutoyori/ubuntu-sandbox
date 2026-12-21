@@ -175,7 +175,7 @@ export class RestoreSystemCommand implements IRmanCommand<string[]> {
           : [oracleError(ORACLE_ERRORS.ORA_19504, to), ORACLE_ERRORS.ORA_27040, ...MISSING_DIRECTORY_OS_LINES];
         return err(rmanStackAfter([...started, ...steps],
           rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'restore', formatFailureTime(rmanWall(ctx))),
-          oracleError(ORACLE_ERRORS.ORA_19870, `while restoring backup piece ${piece}`),
+          oracleError(ORACLE_ERRORS.ORA_19870, piece),
           ...createFailure));
       }
     } else {
