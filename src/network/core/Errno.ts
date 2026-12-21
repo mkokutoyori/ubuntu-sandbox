@@ -1,7 +1,7 @@
 export type Errno =
   | 'EPERM' | 'ENOENT' | 'ENODEV' | 'EACCES' | 'EADDRINUSE' | 'EADDRNOTAVAIL' | 'EAFNOSUPPORT' | 'ECONNREFUSED' | 'EHOSTDOWN'
   | 'EHOSTUNREACH' | 'EINVAL' | 'EMSGSIZE' | 'ENETUNREACH' | 'ENONET' | 'ENOPROTOOPT'
-  | 'EOPNOTSUPP' | 'EPIPE' | 'EPROTO' | 'ECONNRESET' | 'ETIMEDOUT' | 'EBADMSG' | 'ENODATA' | 'EPROTONOSUPPORT' | 'ENOKEY' | 'EIO' | 'ERANGE' | 'ESRCH' | 'ENOTDIR' | 'EFBIG' | 'ENOMEM' | 'EINPROGRESS' | 'EAGAIN' | 'ENAMETOOLONG' | 'EPROTOTYPE' | 'EEXIST' | 'EISDIR';
+  | 'EOPNOTSUPP' | 'EPIPE' | 'EPROTO' | 'ECONNRESET' | 'ETIMEDOUT' | 'EBADMSG' | 'ENODATA' | 'EPROTONOSUPPORT' | 'ENOKEY' | 'EIO' | 'ERANGE' | 'ESRCH' | 'ENOTDIR' | 'EFBIG' | 'ENOMEM' | 'EINPROGRESS' | 'EAGAIN' | 'ENAMETOOLONG' | 'EPROTOTYPE' | 'EEXIST' | 'EISDIR' | 'EROFS' | 'ENOTTY' | 'ELOOP';
 
 const LINUX_ERRNO: Readonly<Record<Errno, { number: number; text: string }>> = {
   EPERM: { number: 1, text: 'Operation not permitted' },
@@ -40,6 +40,9 @@ const LINUX_ERRNO: Readonly<Record<Errno, { number: number; text: string }>> = {
   EPROTOTYPE: { number: 91, text: 'Protocol wrong type for socket' },
   EEXIST: { number: 17, text: 'File exists' },
   EISDIR: { number: 21, text: 'Is a directory' },
+  EROFS: { number: 30, text: 'Read-only file system' },
+  ENOTTY: { number: 25, text: 'Inappropriate ioctl for device' },
+  ELOOP: { number: 40, text: 'Too many levels of symbolic links' },
 };
 
 export interface MessageTooLong {

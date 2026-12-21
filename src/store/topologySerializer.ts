@@ -28,6 +28,7 @@
  *                    across the round-trip, not just the narrow fields above.
  */
 
+import { EXT4_EXTENTS_FL } from '@/network/devices/linux/fs/Ext4InodeFlags';
 import { MESSAGES } from '@/i18n/messages';
 import {
   Equipment, Cable, Port,
@@ -141,6 +142,7 @@ interface TopologyFileExport {
   uid?: number;
   gid?: number;
   mode?: number;
+  attributes?: number;
 }
 
 interface TopologyDirectoryExport {
@@ -148,6 +150,7 @@ interface TopologyDirectoryExport {
   uid: number;
   gid: number;
   mode: number;
+  attributes?: number;
 }
 
 interface TopologySymlinkExport {
@@ -497,6 +500,18 @@ function linuxVfs(device: LinuxMachine): VirtualFileSystem {
   return (device as unknown as { executor: { vfs: VirtualFileSystem } }).executor.vfs;
 }
 
+function nonDefaultAttributes(attributes: number): { attributes?: number } {
+  return attributes === EXT4_EXTENTS_FL ? {} : { attributes };
+}
+
+function onMemoryFilesystem(device: LinuxMachine): (path: string) => boolean {
+  const mounts = (device as unknown as { executor: { mountTable: { resolve(path: string): { fstype: string; target: string } | undefined } } }).executor.mountTable;
+  return (path) => {
+    const mount = mounts.resolve(path);
+    return mount !== undefined && mount.fstype === 'tmpfs' && path !== mount.target;
+  };
+}
+
 function sameOwnership(baseline: INode | null, inode: INode): boolean {
   return baseline !== null && baseline.uid === inode.uid && baseline.gid === inode.gid && baseline.permissions === inode.permissions;
 }
@@ -505,18 +520,21 @@ function captureLinuxFiles(device: LinuxMachine, twin: LinuxMachine): TopologyFi
   const vfs = linuxVfs(device);
   const pristine = linuxVfs(twin);
   const out: TopologyFileExport[] = [];
+  const volatile = onMemoryFilesystem(device);
   for (const path of vfs.find('/', { type: 'f' })) {
-    if (!isCapturableVfsPath(path)) continue;
+    if (!isCapturableVfsPath(path) || volatile(path)) continue;
     const inode = vfs.resolveInode(path);
     if (!inode || inode.generator) continue; // synthetic — regenerated on read, not real content
     if (isContentDeferred(inode) && sameOwnership(pristine.resolveInode(path), inode)) continue;
     const content = vfs.readFile(path);
     if (content === null) continue;
     const baseline = pristine.resolveInode(path);
+    const attributes = vfs.inodeFlags(inode);
     const unchanged = baseline !== null && pristine.readFile(path) === content
-      && baseline.uid === inode.uid && baseline.gid === inode.gid && baseline.permissions === inode.permissions;
+      && baseline.uid === inode.uid && baseline.gid === inode.gid && baseline.permissions === inode.permissions
+      && pristine.inodeFlags(baseline) === attributes;
     if (unchanged) continue; // unmodified from a fresh boot — nothing to persist
-    out.push({ path, content, uid: inode.uid, gid: inode.gid, mode: inode.permissions });
+    out.push({ path, content, uid: inode.uid, gid: inode.gid, mode: inode.permissions, ...nonDefaultAttributes(attributes) });
   }
   return out;
 }
@@ -540,8 +558,9 @@ function isCapturableRemoval(path: string, pristine: VirtualFileSystem): boolean
 function captureLinuxRemovals(device: LinuxMachine, twin: LinuxMachine): string[] {
   const vfs = linuxVfs(device);
   const pristine = linuxVfs(twin);
+  const volatile = onMemoryFilesystem(device);
   const missing = pristine.find('/', {}).filter((path) =>
-    path !== '/' && isCapturableRemoval(path, pristine) && !vfs.existsNoFollow(path));
+    path !== '/' && isCapturableRemoval(path, pristine) && !volatile(path) && !vfs.existsNoFollow(path));
   return collapseUnderRemoved(missing, '/');
 }
 
@@ -549,15 +568,18 @@ function captureLinuxDirectories(device: LinuxMachine, twin: LinuxMachine): Topo
   const vfs = linuxVfs(device);
   const pristine = linuxVfs(twin);
   const out: TopologyDirectoryExport[] = [];
+  const volatile = onMemoryFilesystem(device);
   for (const path of vfs.find('/', { type: 'd' })) {
-    if (path === '/' || !isCapturableVfsPath(path)) continue;
+    if (path === '/' || !isCapturableVfsPath(path) || volatile(path)) continue;
     const inode = vfs.resolveInode(path);
     if (!inode) continue;
     const baseline = pristine.resolveInode(path);
+    const attributes = vfs.inodeFlags(inode);
     const unchanged = baseline !== null && baseline.type === 'directory'
-      && baseline.uid === inode.uid && baseline.gid === inode.gid && baseline.permissions === inode.permissions;
+      && baseline.uid === inode.uid && baseline.gid === inode.gid && baseline.permissions === inode.permissions
+      && pristine.inodeFlags(baseline) === attributes;
     if (unchanged) continue;
-    out.push({ path, uid: inode.uid, gid: inode.gid, mode: inode.permissions });
+    out.push({ path, uid: inode.uid, gid: inode.gid, mode: inode.permissions, ...nonDefaultAttributes(attributes) });
   }
   return out;
 }
@@ -566,8 +588,9 @@ function captureLinuxSymlinks(device: LinuxMachine, twin: LinuxMachine): Topolog
   const vfs = linuxVfs(device);
   const pristine = linuxVfs(twin);
   const out: TopologySymlinkExport[] = [];
+  const volatile = onMemoryFilesystem(device);
   for (const path of vfs.find('/', { type: 'l' })) {
-    if (!isCapturableVfsPath(path)) continue;
+    if (!isCapturableVfsPath(path) || volatile(path)) continue;
     const inode = vfs.resolveInode(path, false);
     if (!inode || inode.type !== 'symlink' || inode.targetGenerator) continue;
     const baseline = pristine.resolveInode(path, false);
@@ -1435,8 +1458,10 @@ function restoreLinuxFiles(
       if (!vfs.writeFile(f.path, f.content, owner.uid, owner.gid, 0o022)) continue;
       vfs.chown(f.path, owner.uid, owner.gid);
       if (f.mode !== undefined) vfs.chmod(f.path, f.mode);
+      if (f.attributes !== undefined) vfs.setInodeFlags(f.path, f.attributes);
     } catch { /* unwritable path — skip */ }
   }
+  for (const d of directories) if (d.attributes !== undefined) vfs.setInodeFlags(d.path, d.attributes);
 }
 
 function restoreSwitchVlans(sw: Switch, devData: TopologyDeviceExport): void {
@@ -1767,7 +1792,7 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
   }
 
   for (const device of deviceInstances.values()) {
-    if (device instanceof LinuxMachine) device.mountRemoteFileSystems();
+    if (device instanceof LinuxMachine) device.mountFstabFileSystems();
   }
 
   return {

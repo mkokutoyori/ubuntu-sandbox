@@ -88,6 +88,12 @@ const TMPFS_SIZES_KB: Readonly<Record<string, number>> = {
 const EXT_BYTES_PER_INODE = 16384;
 const TMPFS_BYTES_PER_INODE = 4096;
 
+function tmpfsDeclaredSizeKb(entry: MountEntry): number | undefined {
+  const size = [...entry.options].find((option) => option.startsWith('size='));
+  const match = size === undefined ? null : /^size=(\d+)k$/.exec(size);
+  return match === null ? undefined : Number(match[1]);
+}
+
 function inodeCapacityOf(fstype: string, sizeKb: number): number {
   const perInode = fstype === 'tmpfs' ? TMPFS_BYTES_PER_INODE : EXT_BYTES_PER_INODE;
   return Math.max(1, Math.floor((sizeKb * 1024) / perInode));
@@ -120,10 +126,12 @@ function dfRow(
       inodesUsed: Math.max(0, remote.totalFiles - remote.freeFiles),
     };
   }
-  const sizeKb = partSizeKb ?? TMPFS_SIZES_KB[entry.target] ?? 0;
+  const declaredTmpfsKb = entry.fstype === 'tmpfs' ? tmpfsDeclaredSizeKb(entry) : undefined;
+  const sizeKb = partSizeKb ?? declaredTmpfsKb ?? TMPFS_SIZES_KB[entry.target] ?? 0;
+  const tmpfsUsedKb = entry.fstype === 'tmpfs' ? Math.ceil(ctx.vfs.bytesUnder(entry.target) / 4096) * 4 : 0;
   const usedKb = partSizeKb !== undefined
     ? Math.round(partSizeKb * DEFAULT_PARTITION_USE / 100)
-    : (entry.target === '/run/lock' && sizeKb > 0 ? 4 : 0);
+    : (entry.target === '/run/lock' && sizeKb > 0 ? Math.max(4, tmpfsUsedKb) : tmpfsUsedKb);
   const usePct = sizeKb === 0 ? 0 : Math.min(100, Math.ceil((usedKb / sizeKb) * 100));
   const inodesTotal = inodeCapacityOf(entry.fstype, sizeKb);
   return {
