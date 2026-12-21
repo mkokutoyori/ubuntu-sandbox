@@ -11,6 +11,7 @@ export interface ProcessLinkSources {
   subject(pid: number): ProcessLinkSubject | undefined;
   descriptorSources(pid: number): DescriptorSources;
   resolveExecutable(name: string): string | null;
+  canonicalPath(path: string): string;
 }
 
 export function cwdLinkOf(sources: ProcessLinkSources, pid: number): string | null {
@@ -24,7 +25,8 @@ export function rootLinkOf(sources: ProcessLinkSources, pid: number): string | n
 export function exeLinkOf(sources: ProcessLinkSources, pid: number): string | null {
   const subject = sources.subject(pid);
   if (subject === undefined || subject.exe === '') return null;
-  return subject.exe.startsWith('/') ? subject.exe : sources.resolveExecutable(subject.exe.replace(/^-/, ''));
+  const named = subject.exe.startsWith('/') ? subject.exe : sources.resolveExecutable(subject.exe.replace(/^-/, ''));
+  return named === null ? null : sources.canonicalPath(named);
 }
 
 export function descriptorsOf(sources: ProcessLinkSources, pid: number): OpenDescriptor[] {

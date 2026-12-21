@@ -164,7 +164,8 @@ describe('the ssh typed in a terminal is a process of the machine, child of that
     expect(row.args).toBe(`ssh -o StrictHostKeyChecking=accept-new alice@${SERVER_IP}`);
     expect(row.user).toBe('user');
     const parent = (await processes(client)).find((candidate) => candidate.pid === row.ppid);
-    expect(parent?.comm).toBe('-bash');
+    expect(parent?.comm).toBe('bash');
+    expect(parent?.args).toBe('-bash');
     expect(parent?.tty).toBe(row.tty);
     expect(row.tty).toMatch(/^pts\/\d+$/);
   });

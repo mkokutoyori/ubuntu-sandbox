@@ -83,7 +83,7 @@ async function processes(machine: LinuxPC): Promise<ProcessRow[]> {
 async function sessionProcesses(machine: LinuxPC, user = 'user'): Promise<ProcessRow[]> {
   const all = await processes(machine);
   const monitors = all.filter((row) => row.args === `sshd: ${user} [priv]`);
-  const shells = all.filter((row) => row.comm === '-bash' && monitors.some((monitor) => monitor.pid === row.ppid));
+  const shells = all.filter((row) => row.comm === 'bash' && row.args === '-bash' && monitors.some((monitor) => monitor.pid === row.ppid));
   return [...monitors, ...shells];
 }
 
@@ -110,7 +110,8 @@ describe('the bench is sound (witnesses)', () => {
   it('a tunnel in progress is one session: a monitor and its shell, listed by ps and by loginctl', async () => {
     await tunnel();
     const rows = await sessionProcesses(lan.pc2);
-    expect(rows.map((row) => row.comm)).toEqual(['sshd', '-bash']);
+    expect(rows.map((row) => row.comm)).toEqual(['sshd', 'bash']);
+    expect(rows[1].args).toBe('-bash');
     expect(rows[1].ppid).toBe(rows[0].pid);
     expect(rows[0].user).toBe('root');
     expect(rows[1].user).toBe('user');

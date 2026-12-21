@@ -4856,11 +4856,13 @@ hachage et declenche la rotation puis le vacuum. Non ferme parce que ces comport
 `systemd-journald` sous une configuration non par defaut, ce qui exige d'ecrire sous `/etc/systemd` et de lancer un demon en root dans
 le conteneur - l'action que ce depot refuse deja pour auditd - et que la source de systemd 255.4 n'est pas disponible ici.
 
-### [journald] `journalctl -o verbose` : `_EXE` porte le nom du processus, pas le chemin de l'executable
-Mesure (lab 00 du livre Syslog, SRV-WEB, `journalctl -u ssh -o verbose`) : les entrees de sshd portent `_EXE=sshd:`, la forme
-que prend `_COMM`/la ligne de commande d'un sshd en session, alors que journald lit `_EXE` dans le lien `/proc/<pid>/exe` (le chemin
-de l'executable, `/usr/sbin/sshd`). Non ferme dans le chapitre 3 du livre, qui n'utilise pas `-o verbose` ; le champ vient de la table
-des processus, et la corriger demande de distinguer, pour chaque processus, l'executable du titre que le programme se donne.
+### [linux-daemon-binaries] un binaire de demon tape au clavier ne lance pas le demon
+Mesure (SRV de `LinuxServer`, root) : `type cron` repond `cron is /usr/sbin/cron` et `type init` `init is /usr/sbin/init`, mais `cron`
+et `init` tapes par leur nom repondent `bash: cron: command not found` (statut 127), tandis que `/usr/sbin/cron`, `/sbin/init` ou
+`/lib/systemd/systemd-logind` tapes par leur chemin s'executent comme le script `#!/bin/sh` vide qu'est leur souche et rendent 0 sans
+rien ecrire. Un vrai binaire ferait ce que fait le demon lance a la main (cron qui trouve son verrou pris, systemd hors PID 1 qui
+passe la main a `systemctl` en mode telinit). Non ferme parce que chaque demon a son comportement de premier plan, a porter depuis sa
+propre source, et que la souche partagee par `seedUnitBinaries` ne porte que l'existence du fichier.
 
 ### [mpls] la mise en forme de `traceroute -e` et des sauts MPLS Cisco n'est pas rendue
 Le plan de donnees MPLS (RFC 3032/3443) renvoie bien l'objet « MPLS Label Stack »

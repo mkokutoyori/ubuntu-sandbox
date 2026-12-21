@@ -93,6 +93,7 @@ export interface SpawnOptions {
   nice?: number;
   /** Override comm; default is basename of argv[0]. */
   comm?: string;
+  exe?: string;
   /** Service unit name (if spawned by systemd). */
   serviceName?: string;
   /** Initial virtual memory in KB. */
@@ -200,7 +201,8 @@ export class LinuxProcessManager {
     const pid = this.allocPid();
     const tokens = tokenize(opts.command);
     const argv0 = tokens[0] || opts.command;
-    const comm = opts.comm ?? basename(argv0);
+    const exe = opts.exe ?? argv0;
+    const comm = opts.comm ?? basename(exe);
     const args = tokens.slice(1);
     const ppid = opts.ppid ?? INIT_PID;
     const parent = this.processes.get(ppid);
@@ -229,7 +231,7 @@ export class LinuxProcessManager {
       nice: opts.nice ?? parent?.nice ?? 0,
       priority: 20 + (opts.nice ?? 0),
       cwd: opts.cwd ?? '/',
-      exe: argv0,
+      exe,
       serviceName: opts.serviceName,
     });
     proc.environ = { ...(opts.environ ?? parent?.environ ?? {}) };
