@@ -2,6 +2,8 @@ import { SYSCTL_PACKAGE_FILES } from './SysctlPackageFiles';
 import { JAMMY_CLOUD_SOURCES_LIST, SOURCES_LIST_D, SOURCES_LIST_PATH } from './packages/AptSources';
 import { provisionUnattendedUpgrades } from './packages/UnattendedUpgradesFiles';
 import { LIBC_PATH } from './process/AddressSpace';
+import { EXT4_EXTENTS_FL, initialInodeFlags, isAppendOnlyFlags, isImmutableFlags } from './fs/Ext4InodeFlags';
+import type { Errno } from '@/network/core/Errno';
 import { UFW_PACKAGE_FILES } from './netfilter/UfwPackageFiles';
 import { UFW_RULES_FILES, UFW_SHARED_RULES_DIRECTORY } from './netfilter/UfwInit';
 import { deferContent } from '@/network/core/DeferredContent';
@@ -107,12 +109,7 @@ export interface INode {
   revision?: number;
   deviceType?: string;
   rdev?: { major: number; minor: number };
-  /**
-   * Attribut `i` d'ext4 (`chattr +i`) : personne, pas meme root, ne
-   * peut modifier ni supprimer le fichier. C'est ce qui rend une
-   * archive de journaux opposable.
-   */
-  immutable?: boolean;
+  attributeFlags?: number;
   /**
    * Generated pseudo-file: when set, the content is produced by this
    * function on every read (like a real procfs entry), never stored.
@@ -540,8 +537,140 @@ export class VirtualFileSystem {
   }
 
   private allocChild(parent: INode, type: FileType, permissions: number, uid: number, gid: number): INode {
-    if ((parent.permissions & 0o2000) === 0) return this.allocInode(type, permissions, uid, gid);
-    return this.allocInode(type, type === 'directory' ? permissions | 0o2000 : permissions, uid, parent.gid);
+    const child = (parent.permissions & 0o2000) === 0
+      ? this.allocInode(type, permissions, uid, gid)
+      : this.allocInode(type, type === 'directory' ? permissions | 0o2000 : permissions, uid, parent.gid);
+    const inherited = initialInodeFlags(type, this.inodeFlags(parent));
+    if (inherited !== this.inodeFlags(child)) child.attributeFlags = inherited;
+    return child;
+  }
+
+  private readonly coveredDirectories = new Map<number, Pick<INode, 'children' | 'permissions' | 'uid' | 'gid' | 'attributeFlags' | 'linkCount'>>();
+
+  mountFilesystem(path: string, root: { permissions: number; uid: number; gid: number }): boolean {
+    const directory = this.resolveInode(path);
+    if (directory === null || directory.type !== 'directory' || this.coveredDirectories.has(directory.id)) return false;
+    const parentId = directory.children.get('..') ?? directory.id;
+    this.coveredDirectories.set(directory.id, {
+      children: directory.children, permissions: directory.permissions, uid: directory.uid,
+      gid: directory.gid, attributeFlags: directory.attributeFlags, linkCount: directory.linkCount,
+    });
+    directory.children = new Map([['.', directory.id], ['..', parentId]]);
+    directory.permissions = root.permissions;
+    directory.uid = root.uid;
+    directory.gid = root.gid;
+    directory.attributeFlags = 0;
+    directory.linkCount = 2;
+    return true;
+  }
+
+  unmountFilesystem(path: string): boolean {
+    const directory = this.resolveInode(path);
+    if (directory === null) return false;
+    const covered = this.coveredDirectories.get(directory.id);
+    if (covered === undefined) return false;
+    this.discardTree(directory);
+    this.coveredDirectories.delete(directory.id);
+    Object.assign(directory, covered);
+    return true;
+  }
+
+  bytesUnder(path: string): number {
+    const directory = this.resolveInode(path);
+    if (directory === null || directory.type !== 'directory') return 0;
+    const seen = new Set<number>();
+    const walk = (node: INode): number => {
+      let total = 0;
+      for (const [name, childId] of node.children) {
+        if (name === '.' || name === '..' || seen.has(childId)) continue;
+        seen.add(childId);
+        const child = this.inodes.get(childId);
+        if (child === undefined) continue;
+        total += child.type === 'directory' ? walk(child) : (this.countsAgainstCapacity(child) ? child.size : 0);
+      }
+      return total;
+    };
+    return walk(directory);
+  }
+
+  private discardTree(directory: INode): void {
+    for (const [name, childId] of directory.children) {
+      if (name === '.' || name === '..') continue;
+      const child = this.inodes.get(childId);
+      if (child === undefined) continue;
+      if (child.type === 'directory') this.discardTree(child);
+      child.linkCount--;
+      if (child.type === 'directory' || child.linkCount <= 0) {
+        this.release(child);
+        this.inodes.delete(childId);
+      }
+    }
+  }
+
+  inodeFlags(inode: INode): number {
+    if (inode.attributeFlags !== undefined) return inode.attributeFlags;
+    return inode.type === 'file' || inode.type === 'directory' ? EXT4_EXTENTS_FL : 0;
+  }
+
+  setInodeFlags(path: string, flags: number): boolean {
+    const inode = this.resolveInode(path);
+    if (!inode) return false;
+    inode.attributeFlags = flags >>> 0;
+    inode.ctime = this.nowMs();
+    this.emitDirectoryEvent(path, 'attrib');
+    return true;
+  }
+
+  private isImmutable(inode: INode | null | undefined): boolean {
+    return inode !== null && inode !== undefined && isImmutableFlags(this.inodeFlags(inode));
+  }
+
+  private isAppendOnly(inode: INode | null | undefined): boolean {
+    return inode !== null && inode !== undefined && isAppendOnlyFlags(this.inodeFlags(inode));
+  }
+
+  private parentInodeOf(path: string): INode | null {
+    return this.resolveParent(path)?.[0] ?? null;
+  }
+
+  mayOpenForWrite(path: string, mode: { append: boolean; truncate: boolean }): Errno | null {
+    const inode = this.resolveInode(path);
+    if (inode === null) return this.mayCreate(path);
+    if (inode.generator !== undefined || inode.type === 'chardev' || inode.type === 'blockdev') return null;
+    if (this.isImmutable(inode)) return 'EPERM';
+    if (this.isAppendOnly(inode) && (!mode.append || mode.truncate)) return 'EPERM';
+    return null;
+  }
+
+  mayCreate(path: string): Errno | null {
+    return this.isImmutable(this.parentInodeOf(path)) ? 'EPERM' : null;
+  }
+
+  mayDelete(path: string): Errno | null {
+    const parent = this.parentInodeOf(path);
+    if (this.isImmutable(parent) || this.isAppendOnly(parent)) return 'EPERM';
+    const victim = this.resolveInode(path, false);
+    if (this.isImmutable(victim) || this.isAppendOnly(victim)) return 'EPERM';
+    return null;
+  }
+
+  mayLink(targetPath: string, newPath: string): Errno | null {
+    const target = this.resolveInode(targetPath);
+    if (this.isImmutable(target) || this.isAppendOnly(target)) return 'EPERM';
+    return this.mayCreate(newPath);
+  }
+
+  mayRename(srcPath: string, dstPath: string): Errno | null {
+    const source = this.mayDelete(srcPath);
+    if (source !== null) return source;
+    return this.resolveInode(dstPath, false) === null ? this.mayCreate(dstPath) : this.mayDelete(dstPath);
+  }
+
+  maySetattr(path: string, change: 'attributes' | 'touch', follow = true): Errno | null {
+    const inode = this.resolveInode(path, follow);
+    if (this.isImmutable(inode)) return 'EPERM';
+    if (change === 'attributes' && this.isAppendOnly(inode)) return 'EPERM';
+    return null;
   }
 
   private allocInode(type: FileType, permissions: number, uid: number, gid: number): INode {
@@ -579,7 +708,7 @@ export class VirtualFileSystem {
     const parent = this.resolveParent(path);
     if (!parent) return false;
     const [parentInode, basename] = parent;
-    if (parentInode.children.has(basename)) return false;
+    if (parentInode.children.has(basename) || this.isImmutable(parentInode)) return false;
     const inode = this.allocChild(parentInode, kind, permissions, uid, gid);
     inode.rdev = { major, minor };
     if (kind === 'chardev') inode.deviceType = CHAR_DEVICE_DRIVERS.get(`${major}:${minor}`);
@@ -778,6 +907,7 @@ export class VirtualFileSystem {
     if (existingId !== undefined) {
       const existing = this.inodes.get(existingId);
       if (existing && existing.type === 'file') {
+        if (this.mayOpenForWrite(path, { append: false, truncate: true }) !== null) return null;
         if (!this.canWriteFile(existing, uid, gid, gids)) return null;
         if (!this.fitsBytes(content.length - existing.size)) return null; // ENOSPC
         existing.content = content;
@@ -789,6 +919,7 @@ export class VirtualFileSystem {
       return null; // Can't overwrite non-file
     }
 
+    if (this.isImmutable(parentInode)) return null;
     // A new file costs an inode as well as its bytes; a volume can run
     // out of either (docs/PRD-Pannes.md §F9.1, §F9.2).
     if (!this.fitsInode() || !this.fitsBytes(content.length)) return null;
@@ -884,6 +1015,7 @@ export class VirtualFileSystem {
     if (remote) return remote.setTimes(this.canonicalKey(path), { atimeMs: times.atime, mtimeMs: times.mtime }, uid, gid);
     const inode = this.resolveInode(path);
     if (!inode) return false;
+    if (this.maySetattr(path, 'attributes') !== null) return false;
     if (times.atime !== undefined) inode.atime = times.atime;
     if (times.mtime !== undefined) inode.mtime = times.mtime;
     inode.ctime = this.nowMs();
@@ -899,6 +1031,7 @@ export class VirtualFileSystem {
     }
     const existing = this.resolveInode(path);
     if (existing) {
+      if (this.maySetattr(path, 'touch') !== null) return false;
       existing.mtime = this.nowMs();
       existing.atime = this.nowMs();
       this.emitDirectoryEvent(path, 'attrib');
@@ -1067,7 +1200,7 @@ export class VirtualFileSystem {
         return content === '' || writer(content);
       }
       if (this.isReadOnly(path)) return false;
-      if (inode.immutable) return false;
+      if (this.mayOpenForWrite(path, { append, truncate: !append }) !== null) return false;
       if (!this.canWriteFile(inode, uid, gid, gids)) return false;
       if (this.deniedByProtectedCreate(path, inode, uid)) return false;
       const nextSize = declaredSizeBytes
@@ -1219,7 +1352,7 @@ export class VirtualFileSystem {
           return held.writer(text) ? null : 'Invalid argument';
         }
         if (held.type !== 'file') return 'Invalid argument';
-        if (held.immutable) return 'Operation not permitted';
+        if (this.isImmutable(held)) return 'Operation not permitted';
         if (held.linkCount <= 0) {
           descriptor.lostLines += 1;
           descriptor.lostBytes += text.length;
@@ -1368,7 +1501,7 @@ export class VirtualFileSystem {
     const child = this.inodes.get(childId);
     if (!child) return false;
     if (child.type === 'directory') return false;
-    if (child.immutable) return false;
+    if (this.mayDelete(path) !== null) return false;
 
     parentInode.children.delete(basename);
     parentInode.mtime = this.nowMs();
@@ -1393,6 +1526,7 @@ export class VirtualFileSystem {
     const [parentInode, basename] = parent;
 
     if (parentInode.children.has(basename)) return false;
+    if (this.isImmutable(parentInode)) return false;
     if (!this.fitsInode()) return false; // ENOSPC — a directory is an inode too
 
     const dirInode = this.allocChild(parentInode, 'directory', permissions, uid, gid);
@@ -1426,6 +1560,7 @@ export class VirtualFileSystem {
 
     // Check if empty (only . and ..)
     if (inode.children.size > 2) return false;
+    if (this.mayDelete(path) !== null) return false;
 
     const parent = this.resolveParent(path);
     if (!parent) return false;
@@ -1499,6 +1634,7 @@ export class VirtualFileSystem {
     const [parentInode, basename] = parent;
 
     if (parentInode.children.has(basename)) return false;
+    if (this.isImmutable(parentInode)) return false;
 
     const inode = this.allocChild(parentInode, 'symlink', permissions, uid, gid);
     inode.target = target;
@@ -1519,6 +1655,7 @@ export class VirtualFileSystem {
     const [parentInode, basename] = parent;
 
     if (parentInode.children.has(basename)) return false;
+    if (this.mayLink(targetPath, path) !== null) return false;
 
     parentInode.children.set(basename, targetInode.id);
     targetInode.linkCount++;
@@ -1532,6 +1669,7 @@ export class VirtualFileSystem {
   chmod(path: string, mode: number): boolean {
     const inode = this.resolveInode(path);
     if (!inode) return false;
+    if (this.maySetattr(path, 'attributes') !== null) return false;
     inode.permissions = mode;
     inode.ctime = this.nowMs();
     this.emitDirectoryEvent(path, 'attrib');
@@ -1620,17 +1758,9 @@ export class VirtualFileSystem {
   chown(path: string, uid: number, gid?: number, follow = true): boolean {
     const inode = this.resolveInode(path, follow);
     if (!inode) return false;
+    if (this.maySetattr(path, 'attributes', follow) !== null) return false;
     inode.uid = uid;
     if (gid !== undefined) inode.gid = gid;
-    inode.ctime = this.nowMs();
-    this.emitDirectoryEvent(path, 'attrib');
-    return true;
-  }
-
-  setImmutable(path: string, immutable: boolean): boolean {
-    const inode = this.resolveInode(path);
-    if (!inode) return false;
-    inode.immutable = immutable;
     inode.ctime = this.nowMs();
     this.emitDirectoryEvent(path, 'attrib');
     return true;
@@ -1639,6 +1769,7 @@ export class VirtualFileSystem {
   chgrp(path: string, gid: number): boolean {
     const inode = this.resolveInode(path);
     if (!inode) return false;
+    if (this.maySetattr(path, 'attributes') !== null) return false;
     inode.gid = gid;
     inode.ctime = this.nowMs();
     this.emitDirectoryEvent(path, 'attrib');
@@ -1684,6 +1815,7 @@ export class VirtualFileSystem {
     const dstParent = this.resolveParent(finalDst);
     if (!dstParent) return false;
     const [dstParentInode, dstBasename] = dstParent;
+    if (this.mayRename(srcPath, finalDst) !== null) return false;
 
     // Remove from old parent
     srcParentInode.children.delete(srcBasename);
@@ -1724,7 +1856,7 @@ export class VirtualFileSystem {
     if (!parent) return false;
     const [parentInode, basename] = parent;
 
-    if (parentInode.children.has(basename)) return false;
+    if (parentInode.children.has(basename) || this.isImmutable(parentInode)) return false;
 
     const inode = this.allocChild(parentInode, 'fifo', permissions, uid, gid);
     parentInode.children.set(basename, inode.id);
@@ -1737,7 +1869,7 @@ export class VirtualFileSystem {
     const parent = this.resolveParent(path);
     if (!parent) return false;
     const [parentInode, basename] = parent;
-    if (parentInode.children.has(basename)) return false;
+    if (parentInode.children.has(basename) || this.isImmutable(parentInode)) return false;
     const inode = this.allocChild(parentInode, 'socket', permissions, uid, gid);
     parentInode.children.set(basename, inode.id);
     parentInode.mtime = this.nowMs();

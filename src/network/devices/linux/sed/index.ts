@@ -10,6 +10,17 @@ export interface SedFileIO {
   readFile(path: string): string | null;
   writeFile(path: string, content: string): void;
   appendFile(path: string, content: string): void;
+  replaceRefusal?(path: string): { readonly stage: 'temporary' | 'rename'; readonly reason: string } | null;
+}
+
+const MKSTEMP_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+
+function inPlaceTemporaryName(file: string): string {
+  const slash = file.lastIndexOf('/');
+  const directory = slash < 0 ? '.' : file.slice(0, slash);
+  let suffix = '';
+  for (let k = 0; k < 6; k++) suffix += MKSTEMP_LETTERS[Math.floor(Math.random() * MKSTEMP_LETTERS.length)];
+  return `${directory}/sed${suffix}`;
 }
 
 export interface RunSedOptions {
@@ -122,6 +133,11 @@ export function runSed(options: RunSedOptions): RunSedOutput {
     for (const f of readable) {
       const content = io.readFile(f) ?? '';
       const r = run([{ name: f, text: content }]);
+      const refused = io.replaceRefusal?.(f) ?? null;
+      if (refused !== null) {
+        const what = refused.stage === 'temporary' ? "couldn't open temporary file" : 'cannot rename';
+        return finish('', `${stderr}${r.stderr}sed: ${what} ${inPlaceTemporaryName(f)}: ${refused.reason}\n`, 4);
+      }
       if (backupSuffix !== '') io.writeFile(backupName(f, backupSuffix), content);
       io.writeFile(f, r.output);
       stderr += r.stderr;

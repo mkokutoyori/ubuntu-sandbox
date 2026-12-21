@@ -1,3 +1,4 @@
+import { strerror } from '@/network/core/Errno';
 /**
  * Text processing commands: grep, head, tail, wc, sort, cut, uniq, tr, awk
  */
@@ -974,6 +975,13 @@ export function cmdSed(
     appendFile: (p, content) => {
       const abs = ctx.vfs.normalizePath(p, ctx.cwd);
       ctx.vfs.writeFile(abs, (ctx.vfs.readFile(abs) ?? '') + content, ctx.uid, ctx.gid, 0o022);
+    },
+    replaceRefusal: (p) => {
+      const absolute = ctx.vfs.normalizePath(p, ctx.cwd);
+      const frozen = ctx.vfs.mayCreate(absolute);
+      if (frozen !== null) return { stage: 'temporary', reason: strerror(frozen) };
+      const refused = ctx.vfs.mayDelete(absolute);
+      return refused === null ? null : { stage: 'rename', reason: strerror(refused) };
     },
   };
   const r = runSed({ argv: args, stdin: stdin ?? '', io });

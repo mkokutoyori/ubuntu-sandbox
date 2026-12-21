@@ -1,3 +1,4 @@
+import { strerror } from '@/network/core/Errno';
 import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
 import { actorOf, type ShellContext } from '../LinuxFileCommands';
@@ -110,6 +111,8 @@ export function runTruncate(ctx: ShellContext, args: readonly string[], onFile: 
     };
     if (node === null && noCreate) continue;
     if (node !== null && node.type === 'directory') { fail('Is a directory'); continue; }
+    const flagged = ctx.vfs.mayOpenForWrite(path.value, { append: false, truncate: false });
+    if (flagged !== null) { fail(strerror(flagged)); continue; }
     if (node === null) {
       const parent = path.parent().inode();
       if (parent === null) { fail('No such file or directory'); continue; }

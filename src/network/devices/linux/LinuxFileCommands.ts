@@ -1,3 +1,4 @@
+import { strerror } from '@/network/core/Errno';
 /**
  * File operation commands: touch, ls, cat, cp, mv, rm, mkdir, rmdir, ln, echo, pwd, cd, tee
  */
@@ -60,7 +61,7 @@ export interface ShellContext {
   /** When set, a script run through this context (e.g. a cron job) uses
    *  this exact environment instead of the interactive session's. */
   envOverride?: Record<string, string>;
-  openRefusal?: (absPath: string) => string | null;
+  openRefusal?: (absPath: string, append?: boolean) => string | null;
   zone?: string;
   nowMs?: () => number;
   deviceOf?: (absPath: string) => number;
@@ -149,6 +150,11 @@ export function cmdTouch(ctx: ShellContext, args: string[]): string {
     if (!existed && noCreate) continue;
     const actor = actorOf(ctx);
     const target = ctx.vfs.path(path, '/', actor);
+    const flagged = existed ? ctx.vfs.maySetattr(path, stampMs === null ? 'touch' : 'attributes') : ctx.vfs.mayCreate(path);
+    if (flagged !== null) {
+      errors.push(`touch: setting times of '${arg}': ${existed ? strerror(flagged) : 'No such file or directory'}`);
+      continue;
+    }
     if (ctx.uid !== 0 && (existed ? !target.canWrite() && !target.ownedByActor() : target.parent().exists() && !target.parent().isWritableDir())) {
       errors.push(`touch: cannot touch '${arg}': Permission denied`);
       continue;

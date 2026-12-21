@@ -1,7 +1,7 @@
 export type Errno =
   | 'EPERM' | 'ENOENT' | 'ENODEV' | 'EACCES' | 'EADDRINUSE' | 'EADDRNOTAVAIL' | 'EAFNOSUPPORT' | 'ECONNREFUSED' | 'EHOSTDOWN'
   | 'EHOSTUNREACH' | 'EINVAL' | 'EMSGSIZE' | 'ENETUNREACH' | 'ENONET' | 'ENOPROTOOPT'
-  | 'EOPNOTSUPP' | 'EPIPE' | 'EPROTO' | 'ECONNRESET' | 'ETIMEDOUT' | 'EBADMSG' | 'ENODATA' | 'EPROTONOSUPPORT' | 'ENOKEY' | 'EIO' | 'ERANGE' | 'ESRCH' | 'ENOTDIR' | 'EFBIG' | 'ENOMEM' | 'EINPROGRESS' | 'EAGAIN' | 'ENAMETOOLONG' | 'EPROTOTYPE';
+  | 'EOPNOTSUPP' | 'EPIPE' | 'EPROTO' | 'ECONNRESET' | 'ETIMEDOUT' | 'EBADMSG' | 'ENODATA' | 'EPROTONOSUPPORT' | 'ENOKEY' | 'EIO' | 'ERANGE' | 'ESRCH' | 'ENOTDIR' | 'EFBIG' | 'ENOMEM' | 'EINPROGRESS' | 'EAGAIN' | 'ENAMETOOLONG' | 'EPROTOTYPE' | 'EROFS' | 'ENOTTY' | 'ELOOP';
 
 const LINUX_ERRNO: Readonly<Record<Errno, { number: number; text: string }>> = {
   EPERM: { number: 1, text: 'Operation not permitted' },
@@ -38,6 +38,9 @@ const LINUX_ERRNO: Readonly<Record<Errno, { number: number; text: string }>> = {
   EAGAIN: { number: 11, text: 'Resource temporarily unavailable' },
   ENAMETOOLONG: { number: 36, text: 'File name too long' },
   EPROTOTYPE: { number: 91, text: 'Protocol wrong type for socket' },
+  EROFS: { number: 30, text: 'Read-only file system' },
+  ENOTTY: { number: 25, text: 'Inappropriate ioctl for device' },
+  ELOOP: { number: 40, text: 'Too many levels of symbolic links' },
 };
 
 export interface MessageTooLong {

@@ -283,10 +283,6 @@
   "command": "chattr",
   "reason": "not reproduced yet, see TODO.md"
  },
- "339": {
-  "command": "lsattr /tmp/w/nothere",
-  "reason": "not reproduced yet, see TODO.md"
- },
  "340": {
   "command": "getfacl /tmp/w/nothere",
   "reason": "not reproduced yet, see TODO.md"

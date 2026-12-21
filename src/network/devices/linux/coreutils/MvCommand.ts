@@ -1,3 +1,4 @@
+import { strerror } from '@/network/core/Errno';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
 import { actorOf, type ShellContext } from '../LinuxFileCommands';
 import { makeBackup, parseBackupControl, type BackupControl } from './BackupControl';
@@ -168,6 +169,8 @@ export function runMv(ctx: ShellContext, args: readonly string[], stdin: string 
         continue;
       }
     }
+    const flagged = ctx.vfs.mayRename(sourcePath.value, targetPath.value);
+    if (flagged !== null) { fail(`cannot move ${quoteShell(typed)} to ${quoteShell(shown)}: ${strerror(flagged)}`); continue; }
     let backupName: string | null = null;
     if (existing !== null && backup !== 'none') backupName = makeBackup(ctx.vfs, targetPath.value, backup, suffix);
     if (!ctx.vfs.rename(sourcePath.value, targetPath.value)) { fail(`cannot move ${quoteShell(typed)} to ${quoteShell(shown)}`); continue; }

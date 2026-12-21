@@ -1,3 +1,4 @@
+import { strerror } from '@/network/core/Errno';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
 import { actorOf, expandGlob, type ShellContext } from '../LinuxFileCommands';
 import { Streams, docsResult, quoteLocale, usageFailure, type CoreutilsRun } from './CoreutilsKit';
@@ -186,6 +187,12 @@ function run(ctx: ShellContext, program: 'chown' | 'chgrp', args: readonly strin
           streams.exitCode = 1;
           eligible = false;
         }
+      }
+      const flagged = ctx.vfs.maySetattr(target, 'attributes', followLink || link.type !== 'symlink');
+      if (eligible && flagged !== null) {
+        if (!quiet) streams.diagnostic(`${program}: ${verb} of ${quoteLocale(typed)}: ${strerror(flagged)}`);
+        streams.exitCode = 1;
+        eligible = false;
       }
       if (eligible) {
         onFile(target);
