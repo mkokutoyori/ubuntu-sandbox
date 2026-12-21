@@ -40,7 +40,7 @@ import { Scn } from '../values/Scn';
 import { dropBackupSet } from '../core/dropBackupSet';
 import { archivedLogStamp, formatElapsed, formatFailureTime, formatOracleDate, generatePieceName, oracleStamp, rmanCurrentScn, rmanNowMs, rmanWall, rmanWallDay, simulateBackupElapsedMs } from '../core/pureUtils';
 import { omfDatafileCopyPath, type OmfBackupKind } from '@/database/oracle/storage/OracleManagedFiles';
-import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError } from '@/database/oracle/OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, osAdditionalInformation } from '@/database/oracle/OracleConfig';
 import { NO_ARCHIVED_LOG, NO_BACKUP, NO_BACKUP_SET, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY } from '../core/datafileCopyListing';
 import { groupDatafilesPerSet } from '../core/datafileSetGrouping';
 import { availableCopiesOf, pieceNumberOf, pieceReadLines, readableCopyOf } from '../core/backupSetCopies';
@@ -111,7 +111,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       return ok(undefined);
     }
     if (job.params?.deviceType === 'SBT') {
-      this._emitFailed(job, rmanStack(oracleError(ORACLE_ERRORS.ORA_19554, 'SBT_TAPE', ''), ORACLE_ERRORS.ORA_27211, 'Additional information: 2'), start);
+      this._emitFailed(job, rmanStack(oracleError(ORACLE_ERRORS.ORA_19554, 'SBT_TAPE', ''), ORACLE_ERRORS.ORA_27211, osAdditionalInformation(2)), start);
       return ok(undefined);
     }
     if (job.params?.deviceType !== undefined && job.params.deviceType !== 'DISK') {

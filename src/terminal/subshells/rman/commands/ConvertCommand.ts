@@ -3,7 +3,7 @@ import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import { formatFailureTime, formatOracleDate, rmanWall } from '../core/pureUtils';
 import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
-import { ORACLE_ERRORS, oracleError } from '@/database/oracle/OracleConfig';
+import { ORACLE_ERRORS, missingFileOsLines, oracleError } from '@/database/oracle/OracleConfig';
 
 export type ConvertMode = 'DATAFILE' | 'TABLESPACE' | 'DATABASE';
 
@@ -24,7 +24,7 @@ export class ConvertCommand implements IRmanCommand<string[]> {
         ...rmanStack(
           rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'conversion at target', failedAt),
           oracleError(ORACLE_ERRORS.ORA_19625, missing), ORACLE_ERRORS.ORA_27037,
-          'Linux-x86_64 Error: 2: No such file or directory', 'Additional information: 7',
+          ...missingFileOsLines(7),
           'Help: https://docs.oracle.com/error-help/db/ora-19625/'),
         preamble: [started('target'), 'allocated channel: ORA_DISK_1', `channel ORA_DISK_1: SID=100 device type=DISK`],
       });

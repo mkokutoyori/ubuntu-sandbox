@@ -1,4 +1,5 @@
-import { ORACLE_ERRORS, oracleError } from '@/database/oracle/OracleConfig';
+import { ORACLE_ERRORS, oracleError, osAdditionalInformation } from '@/database/oracle/OracleConfig';
+export { OS_ERROR_NO_SUCH_FILE } from '@/database/oracle/OracleConfig';
 import type { RmanError } from './RmanError';
 
 export const RMAN_ERRORS = {
@@ -252,8 +253,6 @@ export function rmanDatabaseNotMounted(): RmanError {
   return rmanStack(ORACLE_ERRORS.ORA_01507);
 }
 
-export const OS_ERROR_NO_SUCH_FILE = 'Linux-x86_64 Error: 2: No such file or directory';
-
 export function rmanCreatedFileExists(path: string): RmanError {
-  return rmanStack(oracleError(ORACLE_ERRORS.ORA_19504, path), ORACLE_ERRORS.ORA_27038, 'Additional information: 1');
+  return rmanStack(oracleError(ORACLE_ERRORS.ORA_19504, path), ORACLE_ERRORS.ORA_27038, osAdditionalInformation(1));
 }

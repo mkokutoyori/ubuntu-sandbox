@@ -1524,9 +1524,10 @@ la banniere de STARTUP, V$SGA, V$SGAINFO, les vues de composants, de
 redimensionnement et de conseil. Mesure sur un 19.3 (conteneur ora19x) :
 (1) la repartition ASMM est ajustee sur deux cibles seulement (512M : pool
 partage 192M, cache 300M ; 1536M : 400M, grand pool 16M, Shared IO 80M,
-cache 1024M) ; (2) le vrai spfile garde `<SID>.__shared_pool_size`,
-`__db_cache_size`... et la repartition d'un redemarrage depend de
-l'historique, le simulateur repart toujours de la meme ; (3) au demarrage le
+cache 1024M) ; (2) le spfile ecrit bien `<SID>.__shared_pool_size`,
+`__db_cache_size`... apres chaque repartition, mais le demarrage ne les
+relit pas : la repartition d'un vrai redemarrage depend de l'historique, le
+simulateur repart toujours de la meme ; (3) au demarrage le
 vrai 19c donne 176M/316M a 512M puis l'ASMM fait grandir le pool partage a
 192M ; le simulateur montre l'etat stable d'emblee ; (4) `Fixed Size` est une
 constante (8898616), le vrai varie de quelques kilo-octets avec
@@ -1548,6 +1549,27 @@ l'echelle des mesures a 16M.
 **Pourquoi ce n'est pas ferme** : (1) a (4) demandent d'autres redemarrages
 mesures (cibles 768M, 1G, 2G, 4G) et le modele des parametres `__` ; (7)
 demande AMM et la zone In-Memory, deux sous-systemes absents.
+
+### [oracle] spfile : ce que le magasin unique ne fait pas encore
+`ServerParameterFile.ts` porte le spfile : ALTER SYSTEM SET/RESET, CREATE
+PFILE/SPFILE, STARTUP, V$SPPARAMETER, SHOW SPPARAMETER et le fichier
+`dbs/spfile<SID>.ora` lisent et ecrivent le meme. Mesure sur un 19.3
+(conteneur ora19x, sorties sp-a, sp-b, sp-c du carnet de la session), il
+reste : (1) `alter system set open_cursors=400 deferred scope=spfile` est
+accepte par le vrai, le simulateur refuse DEFERRED (`ORA-00900`) ; (2) les
+clauses `SID='x'` et `CONTAINER=` ne sont pas analysees, toute ecriture va
+sous `*.` ; (3) une valeur identifiant non citee est mise en majuscules par
+le vrai (`audit_trail=db` s'ecrit `*.audit_trail='DB'`), le simulateur la
+garde telle que tapee ; (4) le spfile simule est du texte : `create pfile
+from spfile='<pfile texte>'` lit le fichier la ou le vrai repond `ORA-01565`
++ `ORA-27046` ; (5) un spfile absent au demarrage ne fait ni repli sur
+`init<SID>.ora` ni `ORA-01078` / `LRM-00109` : le magasin en memoire est
+garde.
+**Pourquoi ce n'est pas ferme** : (1) et (2) demandent la grammaire et la
+semantique propres (DEFERRED ne touche que les sessions futures, SID= une
+entree par instance) ; (4) et (5) demandent un format binaire du spfile et la
+sequence de recherche du demarrage (spfile<SID>, spfile, init<SID>), mesures
+a refaire sur ora19x avec des fichiers deplaces.
 
 ### [oracle] un outil client sur un poste provisionne une base locale
 `tnsping` et `sqlplus user/pw@hote:port/service`, tapes sur un LinuxPC
@@ -5324,7 +5346,7 @@ Measured: `split --filter=CMD` is refused as an unrecognized option and `-n l/3`
 
 ## Linux sed: options accepted without effect
 
-Measured: `-z`/`--null-data` (lines are still split on newline), `-l N`/`--line-length` (the `l` command keeps its own width), `--posix`, `--debug`, `--sandbox` (e/r/w stay enabled) and `--follow-symlinks` are read by `SedOptions.ts` and change nothing, because the engine has no NUL-separated record mode, no wrap parameter, no GNU-extension switch and no program annotation. A real sed honours all six. Unknown options, `--help`, `--version`, `-i[SUFFIX]` (backup), unreadable inputs and `-f` of a missing file are handled.
+Measured: `--posix` and `--debug` are read by `SedOptions.ts` and change nothing, because the engine has no GNU-extension switch and no program annotation. A real sed honours both. `-z`, `-l N`, `--sandbox` and `--follow-symlinks` are evaluated (probe-linux-sed-evalue-ses-options, probe-linux-sed-in-place-renames-a-temporary-file).
 
 ## Linux grep: options accepted without effect
 
@@ -5384,7 +5406,7 @@ Evaluated and compared with GNU grep 3.11: the selection, output, context, binar
 
 ## sed: what is still approximate
 
-Evaluated and compared with GNU sed 4.9 (see probe-linux-sed-evalue-ses-options): syntax errors with their `-e expression #N, char C` position and exit status, `s///w`, `w`/`W`/`r`/`R` (truncation at start, `/dev/stdout`, `/dev/stderr`, files without trailing newline), `-z`, `-l N` and `l N` wrapping, `-s`, `-i`, `--sandbox`, `#n`, the append queue flushed by `n`/`N`, `0,/re/`, `addr,~N`, bracket expressions holding the delimiter, `\t \xHH \oNNN \dNNN \cX` in patterns and replacements, empty matches after a match. Still not evaluated: the `e` command and the `s///e` flag (a sed script cannot run a command: the executor is not reachable from `cmdSed`, so both are refused as unknown), `--debug` and `--posix` (accepted, no annotation, GNU extensions stay on), `L` (4.9 answers `INTERNAL ERROR: Bad cmd L`, 4.8 formats; the simulator says `unknown command`), `--follow-symlinks`. The `--version` banner is the 4.8 of Ubuntu 22.04, the dev container's real sed is 4.9. Matching uses JavaScript's leftmost-FIRST alternation, not POSIX leftmost-LONGEST: `s/\|o/x/` on `one` gives `xone` where sed gives `xne` (`CompiledEre.exec` has the longest rule, grep -o and awk use it; sed would need the `M` flag and group indices on it). With `-i`, `w /dev/stdout` goes to the edited file instead of the terminal. The relative order of "can't read FILE" and the output differs from a real pipe (stderr is unbuffered there).
+Evaluated and compared with GNU sed 4.9 (see probe-linux-sed-evalue-ses-options): syntax errors with their `-e expression #N, char C` position and exit status, `s///w`, `w`/`W`/`r`/`R` (truncation at start, `/dev/stdout`, `/dev/stderr`, files without trailing newline), `-z`, `-l N` and `l N` wrapping, `-s`, `-i`, `--sandbox`, `#n`, the append queue flushed by `n`/`N`, `0,/re/`, `addr,~N`, bracket expressions holding the delimiter, `\t \xHH \oNNN \dNNN \cX` in patterns and replacements, empty matches after a match. Still not evaluated: the `e` command and the `s///e` flag (a sed script cannot run a command: the executor is not reachable from `cmdSed`, so both are refused as unknown), `--debug` and `--posix` (accepted, no annotation, GNU extensions stay on), `L` (4.9 answers `INTERNAL ERROR: Bad cmd L`, 4.8 formats; the simulator says `unknown command`). The `--version` banner is the 4.8 of Ubuntu 22.04, the dev container's real sed is 4.9. Matching uses JavaScript's leftmost-FIRST alternation, not POSIX leftmost-LONGEST: `s/\|o/x/` on `one` gives `xone` where sed gives `xne` (`CompiledEre.exec` has the longest rule, grep -o and awk use it; sed would need the `M` flag and group indices on it). With `-i`, `w /dev/stdout` goes to the edited file instead of the terminal. On a full disk, `-i` names the failing `couldn't write N items` from the stdio writes of the output (a line's text, then its newline, 4096-byte blocks); the text of `a`, `i`, `c`, `=` and `l` is counted as one write where GNU writes it in its own pieces (`=` through an unchecked `fprintf`), so N can differ when the block boundary falls inside such a text. A directory operand is `read error on DIR: Is a directory` (rc 4); GNU 4.9 measured `sed -n '$p' file dir` prints the last line and exits 0, the lookahead for `$` not reporting the read error, which the simulator does not reproduce. The relative order of "can't read FILE" and the output differs from a real pipe (stderr is unbuffered there).
 
 ## find: what is still approximate
 

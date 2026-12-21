@@ -470,11 +470,9 @@ export interface OracleAsmDiskDroppedPayload extends OracleDeviceRef {
   path: string;
 }
 
-export interface OracleParameterFileRequestedPayload extends OracleDeviceRef {
-  target: 'PFILE' | 'SPFILE';
-  outputPath: string;
-  /** Parameters to render (snapshot at request time). */
-  params: Record<string, string>;
+export interface OracleServerParameterFileWrittenPayload extends OracleDeviceRef {
+  path: string;
+  text: string;
 }
 
 export interface OracleAuditRecordedPayload extends OracleDeviceRef {
@@ -739,7 +737,7 @@ export type OracleDomainEvent =
   | { topic: 'oracle.storage.tablespace-encrypted';      payload: OracleTablespaceEncryptedPayload }
   | { topic: 'oracle.storage.tablespace-renamed';        payload: OracleTablespaceRenamedPayload }
   | { topic: 'oracle.audit.recorded';                    payload: OracleAuditRecordedPayload }
-  | { topic: 'oracle.instance.parameter-file-requested'; payload: OracleParameterFileRequestedPayload }
+  | { topic: 'oracle.instance.spfile-written';          payload: OracleServerParameterFileWrittenPayload }
   | { topic: 'oracle.asm.diskgroup-created';             payload: OracleAsmDiskgroupCreatedPayload }
   | { topic: 'oracle.asm.diskgroup-dropped';             payload: OracleAsmDiskgroupDroppedPayload }
   | { topic: 'oracle.asm.disk-added';                    payload: OracleAsmDiskAddedPayload }

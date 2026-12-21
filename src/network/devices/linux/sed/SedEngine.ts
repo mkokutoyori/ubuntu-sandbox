@@ -26,6 +26,7 @@ interface RangeState {
 
 export interface SedResult {
   output: string;
+  writes: readonly number[];
   stderr: string;
   exitCode: number;
 }
@@ -47,26 +48,33 @@ export const SED_DEFAULT_LINE_WRAP = 70;
 
 class Sink {
   text = '';
+  readonly writes: number[] = [];
   private missingDelimiter = false;
 
   constructor(private readonly delimiter: string) {}
 
   pattern(text: string, chomped: boolean): void {
     this.settle();
-    this.text += text;
-    if (chomped) this.text += this.delimiter;
+    this.write(text);
+    if (chomped) this.write(this.delimiter);
     else this.missingDelimiter = true;
   }
 
   raw(text: string): void {
     this.settle();
-    this.text += text;
+    this.write(text);
   }
 
   private settle(): void {
     if (!this.missingDelimiter) return;
-    this.text += this.delimiter;
+    this.write(this.delimiter);
     this.missingDelimiter = false;
+  }
+
+  private write(text: string): void {
+    if (text === '') return;
+    this.text += text;
+    this.writes.push(text.length);
   }
 }
 
@@ -285,7 +293,7 @@ export function runSedProgram(program: SedProgram, inputs: readonly SedInput[], 
     for (const a of appendQueue) stdout.raw(a);
   }
 
-  return { output: stdout.text, stderr: stderr.text, exitCode };
+  return { output: stdout.text, writes: stdout.writes, stderr: stderr.text, exitCode };
 }
 
 function splitRecords(text: string, delimiter: string): string[] {

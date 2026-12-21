@@ -287,8 +287,8 @@ describe('V$SPPARAMETER', () => {
     expect(result.rows[0][sidIdx]).toBe('*');
   });
 
-  test('V$SPPARAMETER ISSPECIFIED column is TRUE', () => {
-    const result = exec("SELECT * FROM V$SPPARAMETER WHERE ROWNUM <= 1");
+  test('V$SPPARAMETER ISSPECIFIED is TRUE for a parameter the spfile sets', () => {
+    const result = exec("SELECT * FROM V$SPPARAMETER WHERE NAME = 'db_name'");
     const specIdx = result.columns.findIndex(c => c.name === 'ISSPECIFIED');
     expect(result.rows[0][specIdx]).toBe('TRUE');
   });
@@ -337,10 +337,11 @@ describe('ALTER SYSTEM SET with SCOPE', () => {
 
 describe('Spfile Parameters', () => {
 
-  test('getSpfileParameters holds every parameter in memory except the derived sga_max_size', () => {
-    const memory = db.instance.getAllParameters();
+  test('getSpfileParameters holds only the parameters the database was created with', () => {
     const spfile = db.instance.getSpfileParameters();
-    expect([...memory.keys()].filter(key => !spfile.has(key))).toEqual(['sga_max_size']);
+    expect(spfile.has('db_name')).toBe(true);
+    expect(spfile.has('sga_max_size')).toBe(false);
+    expect(spfile.has('instance_name')).toBe(false);
   });
 
   test('spfile includes db_recovery_file_dest', () => {
@@ -348,9 +349,9 @@ describe('Spfile Parameters', () => {
     expect(spfile.get('db_recovery_file_dest')).toContain('fast_recovery_area');
   });
 
-  test('spfile includes log_archive_format', () => {
-    const spfile = db.instance.getSpfileParameters();
-    expect(spfile.get('log_archive_format')).toBe('%t_%s_%r.dbf');
+  test('log_archive_format is not set by the spfile and keeps its default', () => {
+    expect(db.instance.getSpfileParameters().has('log_archive_format')).toBe(false);
+    expect(db.instance.getParameter('log_archive_format')).toBe('%t_%s_%r.dbf');
   });
 });
 

@@ -969,6 +969,15 @@ export class OracleParser extends BaseParser {
     const last = keyword.value.length - 1;
     throw new ParserError(SESSION_TIMEOUT_NOT_NUMBER, { offset: keyword.position.offset + last, line: keyword.position.line, column: keyword.position.column + last });
   }
+  private parseParameterValue(): string {
+    if (this.check(TokenType.STRING_LITERAL)) return this.advance().value.slice(1, -1);
+    if (this.check(TokenType.NUMBER_LITERAL)) {
+      const digits = this.advance().value;
+      return this.check(TokenType.IDENTIFIER) && /^[KMGT]$/i.test(this.current().value) ? digits + this.advance().value : digits;
+    }
+    return this.expectIdentifier();
+  }
+
   private parseAlterSystem(pos: SourcePosition): AlterSystemStatement {
     // ALTER SYSTEM SET param = value [SCOPE = ...]
     // ALTER SYSTEM FLUSH SHARED_POOL / BUFFER_CACHE
@@ -987,30 +996,22 @@ export class OracleParser extends BaseParser {
         return { type: 'AlterSystemStatement', position: pos, action: 'SET', parameter, value };
       }
       this.expect(TokenType.COMPARISON_OP, '=');
-      let value: string;
-      if (this.check(TokenType.STRING_LITERAL)) {
-        const raw = this.advance().value;
-        value = raw.slice(1, -1);
-      } else if (this.check(TokenType.NUMBER_LITERAL)) {
-        value = this.advance().value;
-        // Size literals like 4G / 100M / 512K are tokenised as
-        // NUMBER + IDENTIFIER ("G"); re-glue the suffix.
-        if (this.check(TokenType.IDENTIFIER)) {
-          const suffix = this.current().value;
-          if (/^[KMGT]$/i.test(suffix)) {
-            value += this.advance().value;
-          }
-        }
-      } else {
-        value = this.expectIdentifier();
-      }
+      const values = [this.parseParameterValue()];
+      while (this.match(TokenType.COMMA)) values.push(this.parseParameterValue());
+      const value = values.join(', ');
       let scope: AlterSystemStatement['scope'];
-      if (this.matchKeyword('SCOPE')) {
-        this.expect(TokenType.COMPARISON_OP, '=');
-        const s = this.expectIdentifier().toUpperCase();
-        if (s === 'MEMORY' || s === 'SPFILE' || s === 'BOTH') scope = s;
+      let comment: string | undefined;
+      for (;;) {
+        if (comment === undefined && this.matchKeyword('COMMENT')) {
+          this.expect(TokenType.COMPARISON_OP, '=');
+          comment = this.expect(TokenType.STRING_LITERAL).value.slice(1, -1);
+        } else if (scope === undefined && this.matchKeyword('SCOPE')) {
+          this.expect(TokenType.COMPARISON_OP, '=');
+          const s = this.expectIdentifier().toUpperCase();
+          if (s === 'MEMORY' || s === 'SPFILE' || s === 'BOTH') scope = s;
+        } else break;
       }
-      return { type: 'AlterSystemStatement', position: pos, action: 'SET', parameter, value, scope };
+      return { type: 'AlterSystemStatement', position: pos, action: 'SET', parameter, value, scope, ...(comment === undefined ? {} : { comment }) };
     }
     if (this.matchKeyword('FLUSH')) {
       const target = this.expectIdentifier();

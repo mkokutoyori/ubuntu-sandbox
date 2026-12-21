@@ -78,6 +78,7 @@ export interface SedCommandLine {
   readonly lineLength: number | null;
   readonly inPlace: boolean;
   readonly backupSuffix: string;
+  readonly followSymlinks: boolean;
   readonly scripts: readonly { readonly kind: 'text' | 'file'; readonly value: string }[];
   readonly operands: readonly string[];
 }
@@ -95,6 +96,7 @@ export function parseSedArguments(argv: readonly string[]): SedArgumentsResult {
   let lineLength: number | null = null;
   let inPlace = false;
   let backupSuffix = '';
+  let followSymlinks = false;
   const scripts: { kind: 'text' | 'file'; value: string }[] = [];
   const operands: string[] = [];
   for (const item of shortOptions(argv, 'nrEsuzbe:f:i::l:', SED_LONG)) {
@@ -103,6 +105,7 @@ export function parseSedArguments(argv: readonly string[]): SedArgumentsResult {
       if (item.long === 'help') return { kind: 'text', text: SED_HELP, exitCode: 0 };
       if (item.long === 'version') return { kind: 'text', text: SED_VERSION, exitCode: 0 };
       if (item.long === 'sandbox') { sandbox = true; continue; }
+      if (item.long === 'follow-symlinks') { followSymlinks = true; continue; }
       switch (item.letter) {
         case 'n': quiet = true; break;
         case 'r': case 'E': extended = true; break;
@@ -120,5 +123,5 @@ export function parseSedArguments(argv: readonly string[]): SedArgumentsResult {
     }
     return { kind: 'text', text: `${getoptDiagnostic('sed', item)}\n${SED_USAGE}`, exitCode: 1 };
   }
-  return { kind: 'ok', line: { quiet, extended, separate, nullData, sandbox, lineLength, inPlace, backupSuffix, scripts, operands } };
+  return { kind: 'ok', line: { quiet, extended, separate, nullData, sandbox, lineLength, inPlace, backupSuffix, followSymlinks, scripts, operands } };
 }

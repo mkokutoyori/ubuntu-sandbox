@@ -15,6 +15,8 @@ import type { OsSecurityContext } from '@/database/oracle/security/types';
 import { installAllDemoSchemas } from '@/database/oracle/demo/DemoSchemas';
 import { captureOracleDelta, restoreOracleDelta, type OracleDelta } from '@/database/oracle/persistence/OracleStateDelta';
 import { ORACLE_CONFIG, ORACLE_ERRORS, ORACLE_OS_GID, ORACLE_OS_UID, backgroundProcessCommand, parameterFilePath } from '@/database/oracle/OracleConfig';
+import { databaseCreationParameterFile } from '@/database/oracle/ServerParameterFile';
+import { defaultOracleConfig } from '@/database/engine/types/DatabaseConfig';
 import { controlFileBody, mergeControlFileImage, parseControlFileImage, controlFileStructureOf } from '@/database/oracle/storage/ControlFileImage';
 import { OracleFilesystemSync } from '@/adapters/OracleFilesystemSync';
 import { OracleRedoTransport } from '@/adapters/OracleRedoTransport';
@@ -739,53 +741,8 @@ ADR_BASE_LISTENER = ${oracleBase}
 SQLNET.AUTHENTICATION_SERVICES = (NTS)
 SQLNET.EXPIRE_TIME = 10
 `,
-    // init.ora — full parameter set matching BRD 4.1
-    [parameterFilePath('init', sid)]:
-`db_name                  = ${sid}
-db_domain                = localdomain
-db_block_size            = 8192
-pga_aggregate_target     = 128M
-sga_target               = 512M
-processes                = 300
-sessions                 = 472
-open_cursors             = 300
-undo_management          = AUTO
-undo_tablespace          = UNDOTBS1
-undo_retention           = 900
-log_archive_dest_1       = 'LOCATION=${oracleBase}/archivelog'
-db_recovery_file_dest    = '${ORACLE_CONFIG.FRA}'
-db_recovery_file_dest_size = 4G
-audit_file_dest          = '${oracleBase}/admin/${sid}/adump'
-audit_trail              = DB
-diagnostic_dest          = ${oracleBase}
-control_files            = ('${oradata}/control01.ctl',
-                            '${oradata}/control02.ctl')
-compatible               = 19.0.0
-remote_login_passwordfile = EXCLUSIVE
-`,
-    // spfile — binary-format server parameter file (simulated text representation)
-    [parameterFilePath('spfile', sid)]:
-`*.db_name='${sid}'
-*.db_domain='localdomain'
-*.db_block_size=8192
-*.pga_aggregate_target=128M
-*.sga_target=512M
-*.processes=300
-*.sessions=472
-*.open_cursors=300
-*.undo_management='AUTO'
-*.undo_tablespace='UNDOTBS1'
-*.undo_retention=900
-*.log_archive_dest_1='LOCATION=${oracleBase}/archivelog'
-*.db_recovery_file_dest='${ORACLE_CONFIG.FRA}'
-*.db_recovery_file_dest_size=4G
-*.audit_file_dest='${oracleBase}/admin/${sid}/adump'
-*.audit_trail='DB'
-*.diagnostic_dest='${oracleBase}'
-*.control_files='${oradata}/control01.ctl','${oradata}/control02.ctl'
-*.compatible='19.0.0'
-*.remote_login_passwordfile='EXCLUSIVE'
-`,
+    [parameterFilePath('init', sid)]: databaseCreationParameterFile(defaultOracleConfig(sid)).render(),
+    [parameterFilePath('spfile', sid)]: databaseCreationParameterFile(defaultOracleConfig(sid)).render(),
     // orapwd — password file (stub binary)
     [`${oracleHome}/dbs/orapw${sid}`]:
 `# Oracle password file (binary format simulated)

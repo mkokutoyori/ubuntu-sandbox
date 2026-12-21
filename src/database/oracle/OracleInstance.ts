@@ -20,8 +20,9 @@ import type { UndoRecord } from './transaction/TransactionManager';
 import type { OracleDatabaseConfig } from '../engine/types/DatabaseConfig';
 import { defaultOracleConfig } from '../engine/types/DatabaseConfig';
 import { BACKGROUND_PROCESS_DESCRIPTIONS, ORACLE_CONFIG, ORACLE_ERRORS, diagnosticHome, oracleError, parameterFilePath, TNS_ERRORS } from './OracleConfig';
-import { effectiveParameterValues } from './views/_params';
-import { SystemGlobalArea } from './memory/SystemGlobalArea';
+import { BIG_INTEGER_PARAMETER, BOOLEAN_PARAMETER, bytesDisplay, effectiveParameterValues, parameterBytes } from './views/_params';
+import { DEFAULT_BUFFER_CACHE, JAVA_POOL, LARGE_POOL, SGA_COMPONENTS, SHARED_IO_POOL, SHARED_POOL, STREAMS_POOL, SystemGlobalArea } from './memory/SystemGlobalArea';
+import { ALL_INSTANCES, PARAMETERS_THE_INSTANCE_WRITES_FROM_MEMORY, ServerParameterFile, databaseCreationParameterFile, isInstanceTunedParameter, parameterFileTimestamp, parameterItems, renderMemoryParameterFile, type MemoryParameterLine } from './ServerParameterFile';
 import { OracleError } from '../engine/types/DatabaseError';
 import { ListenerControl, BOOT_LISTENER_PID } from './listener/ListenerControl';
 import { type IEventBus } from '@/events/EventBus';
@@ -1704,16 +1705,17 @@ export class OracleInstance {
 
   /** Tracks which parameters were explicitly changed via ALTER SYSTEM */
   private _modifiedParams: Set<string> = new Set();
-  /** Tracks spfile-specific parameter overrides */
-  private _spfileParams: Map<string, string> = new Map();
+  private _spfile = new ServerParameterFile();
+  private _creationSpecified: ReadonlySet<string> = new Set();
+  private _startupSpecified: ReadonlySet<string> = new Set();
+  private readonly _updateComments = new Map<string, string>();
 
   private initParameters(): void {
     const p = this._parameters;
-    const oradata = `${ORACLE_CONFIG.BASE}/oradata/${this.config.sid}`;
+    const creation = databaseCreationParameterFile(this.config);
+    for (const [name, value] of creation.valuesFor(this.config.sid)) p.set(name, value);
 
     // Core database identity
-    p.set('db_name', this.config.sid);
-    p.set('db_domain', 'localdomain');
     p.set('db_unique_name', this.config.sid);
     p.set('instance_name', this.config.sid);
     p.set('service_names', this.config.serviceName);
@@ -1723,38 +1725,12 @@ export class OracleInstance {
     p.set('cluster_database', 'FALSE');
 
     // Memory
-    p.set('db_block_size', String(this.config.dbBlockSize));
-    p.set('sga_target', this.config.sgaTarget);
-    p.set('pga_aggregate_target', this.config.pgaAggregateTarget);
     for (const automaticallyTuned of ['db_cache_size', 'shared_pool_size', 'java_pool_size', 'large_pool_size', 'streams_pool_size', 'memory_target', 'memory_max_target']) p.set(automaticallyTuned, '0');
 
-    // Processes & sessions
-    p.set('processes', String(this.config.processes));
-    p.set('sessions', String(this.config.maxSessions));
-    p.set('open_cursors', String(this.config.openCursors));
-
-    // Undo
-    p.set('undo_management', this.config.undoManagement);
-    p.set('undo_tablespace', this.config.undoTablespace);
-    p.set('undo_retention', '900');
-
     // Redo & archiving
-    p.set('log_archive_dest_1', `LOCATION=${ORACLE_CONFIG.BASE}/archivelog`);
     p.set('log_archive_format', defaultLogArchiveFormat());
 
-    // Recovery
-    p.set('db_recovery_file_dest', ORACLE_CONFIG.FRA);
-    p.set('db_recovery_file_dest_size', '4G');
-
-    // Control files
-    p.set('control_files', `${oradata}/control01.ctl, ${oradata}/control02.ctl`);
-
-    // Audit
-    p.set('audit_file_dest', `${ORACLE_CONFIG.BASE}/admin/${this.config.sid}/adump`);
-    p.set('audit_trail', this.config.auditTrail);
-
     // Diagnostics
-    p.set('diagnostic_dest', ORACLE_CONFIG.BASE);
     p.set('background_dump_dest', `${ORACLE_CONFIG.HOME}/rdbms/log`);
     p.set('user_dump_dest', `${ORACLE_CONFIG.HOME}/rdbms/log`);
     p.set('core_dump_dest', `${diagnosticHome(this.config.sid)}/cdump`);
@@ -1762,13 +1738,7 @@ export class OracleInstance {
     p.set('dg_broker_config_file1', `${ORACLE_CONFIG.DBS_DIR}/dr1${this.config.sid}.dat`);
     p.set('dg_broker_config_file2', `${ORACLE_CONFIG.DBS_DIR}/dr2${this.config.sid}.dat`);
 
-    // Compatibility
-    p.set('compatible', this.config.compatibleVersion);
-    p.set('remote_login_passwordfile', 'EXCLUSIVE');
-
     // NLS
-    p.set('nls_language', 'AMERICAN');
-    p.set('nls_territory', 'AMERICA');
     for (const unset of ['nls_calendar', 'nls_currency', 'nls_date_format', 'nls_date_language', 'nls_dual_currency', 'nls_iso_currency', 'nls_numeric_characters', 'nls_sort', 'nls_time_format', 'nls_time_tz_format', 'nls_timestamp_format', 'nls_timestamp_tz_format']) p.set(unset, '');
     p.set('nls_comp', 'BINARY');
     p.set('nls_length_semantics', 'BYTE');
@@ -1794,10 +1764,6 @@ export class OracleInstance {
     p.set('audit_sys_operations', 'TRUE');
     p.set('os_authent_prefix', 'ops$');
 
-    // Networking & dispatchers
-    p.set('local_listener', `(ADDRESS=(PROTOCOL=TCP)(HOST=localhost)(PORT=${ORACLE_CONFIG.PORT}))`);
-    p.set('dispatchers', `(PROTOCOL=TCP) (SERVICE=${this.config.sid}XDB)`);
-
     // Misc
     p.set('db_files', '200');
     p.set('recyclebin', 'ON');
@@ -1812,25 +1778,29 @@ export class OracleInstance {
     p.set('oracle_sid', this.config.sid);
     p.set('oracle_base', ORACLE_CONFIG.BASE);
 
-    // Copy initial params as spfile baseline
-    for (const [k, v] of p) {
-      this._spfileParams.set(k, v);
-      this._defaultParams.set(k, v);
-    }
+    for (const [k, v] of p) this._defaultParams.set(k, v);
+    this._spfile = creation;
+    this._creationSpecified = new Set(creation.valuesFor(this.config.sid).keys());
+    this._startupSpecified = this._creationSpecified;
   }
 
   private _defaultParams: Map<string, string> = new Map();
 
   private readParameterFile(): string | null {
-    const format = this._spfileParams.get('log_archive_format') || defaultLogArchiveFormat();
+    const onDisk = this.readDeviceFile(this.serverParameterFilePath());
+    if (onDisk !== null) this._spfile = ServerParameterFile.parse(onDisk);
+    const specified = this._spfile.valuesFor(this.config.sid);
+    const format = specified.get('log_archive_format') || defaultLogArchiveFormat();
     if (!logArchiveFormatIsUnique(format)) return ORACLE_ERRORS.ORA_19905;
     const restarted = new Map<string, string>();
     for (const [name, value] of this._defaultParams) {
-      if (parameterDefinition(name) === undefined) restarted.set(name, value);
+      if (!this._creationSpecified.has(name) || parameterDefinition(name) === undefined) restarted.set(name, value);
     }
-    for (const [name, value] of this._spfileParams) restarted.set(name, value);
+    for (const [name, value] of specified) restarted.set(name, value);
     this._parameters = restarted;
+    this._startupSpecified = new Set(specified.keys());
     this._modifiedParams.clear();
+    this._updateComments.clear();
     return null;
   }
 
@@ -1859,10 +1829,9 @@ export class OracleInstance {
       const baseline = this._defaultParams.get(key);
       if ((effectiveScope === 'MEMORY' || effectiveScope === 'BOTH') && baseline !== undefined) {
         this._parameters.set(key, baseline);
+        this._updateComments.delete(key);
       }
-      if (effectiveScope === 'SPFILE' || effectiveScope === 'BOTH') {
-        this._spfileParams.delete(key);
-      }
+      if ((effectiveScope === 'SPFILE' || effectiveScope === 'BOTH') && this._spfile.reset(key)) this.writeServerParameterFile();
       this._modifiedParams.delete(key);
       if (key === 'service_names' && effectiveScope !== 'SPFILE') this.followServiceNames(oldValue, this._parameters.get(key) ?? '');
       this.getBus().publish({
@@ -1876,16 +1845,20 @@ export class OracleInstance {
     return this._parameters.get(name.toLowerCase());
   }
 
-  setParameter(name: string, value: string, scope?: 'MEMORY' | 'SPFILE' | 'BOTH'): void {
+  setParameter(name: string, value: string, scope?: 'MEMORY' | 'SPFILE' | 'BOTH', comment?: string): void {
     this.atHostTime(() => {
       const key = name.toLowerCase();
       const effectiveScope = scope ?? 'BOTH';
       const oldValue = this._parameters.get(key);
       if (effectiveScope === 'MEMORY' || effectiveScope === 'BOTH') {
         this._parameters.set(key, value);
+        if (comment === undefined) this._updateComments.delete(key);
+        else this._updateComments.set(key, comment);
       }
       if (effectiveScope === 'SPFILE' || effectiveScope === 'BOTH') {
-        this._spfileParams.set(key, value);
+        const bigInteger = parameterDefinition(key)?.type === BIG_INTEGER_PARAMETER;
+        this._spfile.set(key, parameterItems(key, value).map((item) => (bigInteger ? parameterBytes(item) : item)), comment ?? null);
+        this.writeServerParameterFile();
       }
       this._modifiedParams.add(key);
       if (key === 'service_names' && effectiveScope !== 'SPFILE') this.followServiceNames(oldValue, value);
@@ -1901,7 +1874,87 @@ export class OracleInstance {
   }
 
   getSpfileParameters(): Map<string, string> {
-    return new Map(this._spfileParams);
+    return this._spfile.valuesFor(this.config.sid);
+  }
+
+  serverParameterFile(): ServerParameterFile {
+    return new ServerParameterFile(this._spfile.entries());
+  }
+
+  serverParameterFilePath(): string {
+    return parameterFilePath('spfile', this.config.sid);
+  }
+
+  spfileSpecifies(name: string): boolean {
+    return this._spfile.has(name.toLowerCase());
+  }
+
+  adoptServerParameterFile(file: ServerParameterFile): void {
+    this._spfile = new ServerParameterFile(file.entries());
+  }
+
+  wasSpecifiedAtStartup(name: string): boolean {
+    return this._startupSpecified.has(name.toLowerCase());
+  }
+
+  parameterUpdateComment(name: string): string | null {
+    return this._updateComments.get(name.toLowerCase()) ?? null;
+  }
+
+  memoryParameterFile(target: 'PFILE' | 'SPFILE'): string {
+    const values = effectiveParameterValues(this);
+    const lines: MemoryParameterLine[] = [];
+    for (const entry of this._spfile.entries()) {
+      if (entry.scope !== this.config.sid || !isInstanceTunedParameter(entry.name)) continue;
+      const value = entry.values.join(',');
+      lines.push({ name: entry.name, value: /^\d+$/.test(value) ? bytesDisplay(value) : value, ...(entry.comment === null ? {} : { comment: entry.comment }) });
+    }
+    const written = new Set([...this._startupSpecified, ...this._modifiedParams, ...PARAMETERS_THE_INSTANCE_WRITES_FROM_MEMORY.keys()]);
+    for (const name of written) {
+      const definition = parameterDefinition(name);
+      const value = this._parameters.get(name) ?? values.get(name);
+      if (value === undefined || (definition === undefined && !name.startsWith('_'))) continue;
+      if (value === '' && !this._startupSpecified.has(name) && !this._modifiedParams.has(name)) continue;
+      const items = parameterItems(name, value);
+      items.forEach((item, index) => {
+        const shown = definition?.type === BIG_INTEGER_PARAMETER ? bytesDisplay(parameterBytes(item))
+          : definition?.type === BOOLEAN_PARAMETER ? item.toUpperCase() : item;
+        const comment = index === items.length - 1 ? PARAMETERS_THE_INSTANCE_WRITES_FROM_MEMORY.get(name) : undefined;
+        lines.push({ name, value: shown, ...(comment === undefined ? {} : { comment }) });
+      });
+    }
+    const header = target === 'PFILE'
+      ? `# Oracle init.ora parameter file generated by instance ${this.config.sid} on ${parameterFileTimestamp(hostWallDate(this._hostClock))}`
+      : null;
+    return renderMemoryParameterFile(lines, target === 'SPFILE' ? `${ALL_INSTANCES}.` : '', header);
+  }
+
+  private recordTunedMemory(): void {
+    const sid = this.config.sid;
+    const tuned: ReadonlyArray<readonly [string, number | string, string?]> = [
+      ['__data_transfer_cache_size', 0],
+      ['__db_cache_size', this.sga.size(DEFAULT_BUFFER_CACHE)],
+      ['__inmemory_ext_roarea', 0],
+      ['__inmemory_ext_rwarea', 0],
+      ['__java_pool_size', this.sga.size(JAVA_POOL)],
+      ['__large_pool_size', this.sga.size(LARGE_POOL)],
+      ['__oracle_base', ORACLE_CONFIG.BASE, 'ORACLE_BASE set from environment'],
+      ['__pga_aggregate_target', Number(parameterBytes(this._parameters.get('pga_aggregate_target') ?? '0')) || 0],
+      ['__sga_target', this.sga.targetSize],
+      ['__shared_io_pool_size', this.sga.size(SHARED_IO_POOL)],
+      ['__shared_pool_size', this.sga.size(SHARED_POOL)],
+      ['__streams_pool_size', this.sga.size(STREAMS_POOL)],
+      ['__unified_pga_pool_size', 0],
+    ];
+    for (const [name, value, comment] of tuned) this._spfile.set(name, [String(value)], comment ?? null, sid);
+    this.writeServerParameterFile();
+  }
+
+  private writeServerParameterFile(): void {
+    this.getBus().publish({
+      topic: 'oracle.instance.spfile-written',
+      payload: { ...this.ref(), path: this.serverParameterFilePath(), text: this._spfile.render() },
+    });
   }
 
   isParameterModified(name: string): boolean {
@@ -1916,16 +1969,23 @@ export class OracleInstance {
   }
 
   resizeMemory(name: string, value: string): string | null {
-    return this.atHostTime(() => this.sga.resize(name, value, this.config.dbBlockSize, effectiveParameterValues(this), hostNowDate()));
+    return this.atHostTime(() => {
+      const refused = this.sga.resize(name, value, this.config.dbBlockSize, effectiveParameterValues(this), hostNowDate());
+      const key = name.toLowerCase();
+      if (refused === null && (key === 'sga_target' || SGA_COMPONENTS.some((component) => component.parameter === key))) this.recordTunedMemory();
+      return refused;
+    });
   }
 
   private allocateSga(now: Date): string | null {
     const values = effectiveParameterValues(this);
-    const maximumSpecified = this._spfileParams.has('sga_max_size');
+    const maximumSpecified = this._spfile.valuesFor(this.config.sid).has('sga_max_size');
     if (!maximumSpecified) values.delete('sga_max_size');
     const refused = this.sga.allocate(values, this.config.dbBlockSize, now);
-    if (refused === null && !maximumSpecified) this._parameters.set('sga_max_size', String(this.sga.maximumTarget));
-    return refused;
+    if (refused !== null) return refused;
+    if (!maximumSpecified) this._parameters.set('sga_max_size', String(this.sga.maximumTarget));
+    this.recordTunedMemory();
+    return null;
   }
 
   // ── Alert log ────────────────────────────────────────────────────
@@ -2191,26 +2251,7 @@ export class OracleInstance {
   // ── Configuration file content ─────────────────────────────────
 
   getInitOraContent(): string {
-    const params = [
-      `db_name                  = ${this.config.sid}`,
-      `db_domain                = localdomain`,
-      `db_block_size            = ${this.config.dbBlockSize}`,
-      `sga_target               = ${this.config.sgaTarget}`,
-      `pga_aggregate_target     = 128M`,
-      `processes                = ${this.config.processes}`,
-      `sessions                 = ${this.config.maxSessions}`,
-      `open_cursors             = ${this.config.openCursors}`,
-      `undo_management          = AUTO`,
-      `undo_tablespace          = UNDOTBS1`,
-      `undo_retention           = 900`,
-      `compatible               = 19.0.0`,
-      `remote_login_passwordfile = EXCLUSIVE`,
-      `audit_trail              = DB`,
-      `diagnostic_dest          = ${ORACLE_CONFIG.BASE}`,
-      `control_files            = ('${ORACLE_CONFIG.BASE}/oradata/${this.config.sid}/control01.ctl',`,
-      `                            '${ORACLE_CONFIG.BASE}/oradata/${this.config.sid}/control02.ctl')`,
-    ];
-    return params.join('\n');
+    return databaseCreationParameterFile(this.config).render();
   }
 
   getTnsNamesContent(): string {
