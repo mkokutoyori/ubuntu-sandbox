@@ -51,12 +51,13 @@ export function readBackupPieceImage(text: string | null): ParsedBackupPiece | n
   if (!text) return null;
   const payload = payloadOf(text);
   if (payload === undefined) return null;
-  if (payload === null) return { image: { datafiles: {} }, checksumOk: false };
+  const damaged: ParsedBackupPiece = { image: { datafiles: {} }, checksumOk: false };
+  if (payload === null) return damaged;
   try {
     const parsed: unknown = JSON.parse(payload);
-    if (!parsed || typeof parsed !== 'object') return null;
+    if (!parsed || typeof parsed !== 'object') return damaged;
     const candidate = parsed as Partial<BackupPieceImage>;
-    if (!candidate.datafiles || typeof candidate.datafiles !== 'object') return null;
+    if (!candidate.datafiles || typeof candidate.datafiles !== 'object') return damaged;
     const logs = candidate.archivedLogs && typeof candidate.archivedLogs === 'object'
       ? { archivedLogs: candidate.archivedLogs }
       : {};
@@ -69,7 +70,7 @@ export function readBackupPieceImage(text: string | null): ParsedBackupPiece | n
         || candidate.checksum === payloadChecksum(image),
     };
   } catch {
-    return null;
+    return damaged;
   }
 }
 

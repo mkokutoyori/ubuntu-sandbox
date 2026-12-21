@@ -157,7 +157,7 @@ describe('RESTORE VALIDATE et VALIDATE BACKUPSET repondent pareil', () => {
     sh(srv, `echo "ceci n est pas une piece" > ${piece}`);
     for (const cmd of ['VALIDATE BACKUPSET 1', 'RESTORE DATABASE VALIDATE']) {
       const out = rman(srv, [`${cmd};`, 'EXIT;']);
-      expect(out).toContain(`ORA-19870: error reading backup piece ${piece}`);
+      expect(out).toContain(`ORA-19870: error while restoring backup piece ${piece}`);
     }
   });
 

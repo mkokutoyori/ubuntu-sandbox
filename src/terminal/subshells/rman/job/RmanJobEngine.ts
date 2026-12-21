@@ -1407,7 +1407,7 @@ export class RmanJobEngine implements IRmanJobEngine {
           });
         }
         return err(rmanStack(
-          oracleError(ORACLE_ERRORS.ORA_19870, `while restoring backup piece${piece === undefined ? '' : ` ${piece.path}`}`),
+          oracleError(ORACLE_ERRORS.ORA_19870, piece?.path ?? '').trimEnd(),
           rmanMessage(ORACLE_ERRORS.ORA_19573, online.fileNo),
           ORACLE_ERRORS.ORA_19890,
           ORACLE_ERRORS.ORA_45909));
