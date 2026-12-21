@@ -1275,6 +1275,9 @@ export abstract class LinuxMachine extends EndHost
       vfs: this.executor.vfs,
       hostname: () => this.getHostname(),
       bus: () => this.getBus(),
+      syslog: (priority, message) => {
+        this.executor.logMgr.submitLibcSyslog(priority, 'charon', this.charonPid ?? 0, message, this.getSystemClockMs());
+      },
       wallClock: () => this.executor.simulatedDate(),
       kernel: () => this.executor.identity.kernel,
       cpuFlags: () => this.executor.hardware.cpu.flags,

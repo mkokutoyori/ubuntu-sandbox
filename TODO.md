@@ -116,6 +116,21 @@ l'interface.
 pas ete capture sur le FortiOS 7.6.2 de reference ; il faut un client
 dial-up branche sur ce boitier pour le relever avant de l'ecrire.
 
+### [fortios] `diagnose vpn tunnel down` et `diagnose vpn ike gateway clear` ne defont pas un client dial-up
+Avec un client strongSwan connecte au modele dial-up `VPN-T` (laboratoire
+`strongswanDialupLab`), `diagnose vpn tunnel down VPN-T` ne rend rien,
+remet les compteurs `IKE SA` de `diagnose vpn ike gateway list` a `0/0`
+mais laisse `IPsec SA: created 0/1`, et n'emet aucun DELETE : le poste
+reste `1 up` et son journal ne voit rien. `diagnose vpn ike gateway clear`
+ne rend rien et ne change rien (`IKE SA: created 1/1`, poste `1 up`).
+`diagnose vpn tunnel down VPN-T_0` repond `Unknown phase2: VPN-T_0`, faute
+d'instance (entree precedente). Seul `IpsecEngine.clearSAsForPeer` defait
+les SA des deux cotes, le DELETE passant sur le fil (sonde
+`probe-charon-logs-through-sys-logger-like-strongswan-5-9-5.test.ts`).
+**Report** : ce que FortiOS 7.6.2 envoie au pair sur ces deux commandes
+(DELETE ou non) n'est pas atteste ; il faut d'abord l'instance dial-up de
+l'entree precedente, puis une capture.
+
 ### [fortios] `session-ttl default never` : le rendu d'une session sans echeance n'est pas atteste
 `set default never` est accepte et EVALUE : la session recoit une echeance
 infinie et la minuterie de vieillissement ne l'arme pas. Ce que
@@ -996,8 +1011,17 @@ Les lignes inventees de `PortActivityLogProjection` et de `LinuxNetworkConfigMan
   les lignes de networkd portent `_TRANSPORT=syslog` la ou le vrai ecrit par le protocole natif (`journal`).
 - **ifup** (`ifupdown`) ecrit encore une ligne `... applied from configuration file` qu'aucun ifup n'ecrit ; il faut porter les messages
   d'`ifupdown` 0.8 ou ne rien ecrire.
-- **charon** : la forme de ses lignes n'a pas ete confrontee aux sources (strongSwan 5.9.5, `sys_logger.c`). dhclient, dhcpd et le DHCP
-  de networkd sont portes (sonde `probe-dhcp-journal-speaks-like-dhcpd-dhclient-and-networkd.test.ts`).
+- **charon** (strongSwan 5.9.5) : ses lignes d'etat passent par les journaliseurs `sys_logger.c` par defaut (sonde
+  `probe-charon-logs-through-sys-logger-like-strongswan-5-9-5.test.ts`). Restent non ecrits : les lignes de demarrage et d'arret du
+  demon (`Starting IKE charon daemon`, `loaded plugins:`, `received stroke: add connection`, `added configuration`, la sequence de
+  SIGINT) ; `creating acquire job for policy %R === %R with reqid {%u}` (kernel_handler.c) quand une politique `auto=route` declenche
+  l'initiation, faute d'un format `%R` porte (selecteur et protocole) ; les retransmissions et l'abandon d'un pair muet en DPD ou a
+  l'expiration d'une duree de vie (`retransmit %d of request with message ID %d`, `giving up after`), le moteur ne tenant pas les
+  identifiants de message ; un DELETE recu d'un pair IKEv1 n'ecrit que les lignes de l'IKE_SA (le moteur envoie un seul
+  `isakmp-delete`, pas un DELETE de mode rapide par CHILD_SA) ; l'initiateur IKEv2 d'un `ipsec down` n'ecrit pas `IKE_SA deleted`, le
+  DELETE du moteur restant sans reponse INFORMATIONAL. Le numero de fil `NN` est tire a tour de role sur les seize travailleurs de
+  `DEFAULT_THREADS`, la ou le vrai depend de l'ordonnanceur. dhclient, dhcpd et le DHCP de networkd sont portes (sonde
+  `probe-dhcp-journal-speaks-like-dhcpd-dhclient-and-networkd.test.ts`).
 - **dhclient** (isc-dhcp 4.4.1, `client/dhclient.c`) : le delai de renouvellement n'est pas tire au hasard. `dhcpack()` prend T1 de
   l'option 58, a defaut `expiry / 2 + 1`, puis le place entre `(T1*3+3)/4` et `(T1*3+3)/4 + (T1+2)/4` ; le simulateur renouvelle a T1
   exact et ecrit `bound to ... -- renewal in 300 seconds.` pour chaque bail de 600 s. Et toutes ses lignes sont attribuees au processus
@@ -3198,7 +3222,8 @@ le fil, IP virtuelle, table 220), et `ipsec up` imprime les lignes d'etat
 que le bus relaie a stroke, portees de strongSwan 5.9.5. Il n'imprime pas
 les lignes DBG1 de paquets (`generating AGGRESSIVE request 0 [ SA KE No ID
 V V V V ]`, `sending packet: from ... (N bytes)`, `received packet`,
-`parsed ... response`) : le moteur IKE partage negocie en UN aller-retour
+`parsed ... response`), ni au terminal ni dans syslog (groupes ENC et NET
+de `sys_logger.c`) : le moteur IKE partage negocie en UN aller-retour
 d'objets (`offer`/`accept`, XAuth et mode-config compris), pas en
 messages RFC 2409 / RFC 7296, si bien que ces lignes contrediraient ce
 qu'une capture montre.
