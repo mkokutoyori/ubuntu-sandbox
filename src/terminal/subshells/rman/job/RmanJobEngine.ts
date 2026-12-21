@@ -371,25 +371,27 @@ export class RmanJobEngine implements IRmanJobEngine {
     const basePath = this._resolvePath(params.format, tag, omfKind, 1, isControlfile && params.asCopy === 'true' && !isAutobackup ? { imageCopy: 'controlfile' } : fichierUnique, 1, params.destination);
 
     const cumulative = params.cumulative === 'true';
+    const freeBytes = (isControlfile || isSpfile || isArchivelog) ? undefined : this._ctx.getDatafileFreeBytes?.();
+    const occupiedBytesOf = (df: DatafileInfo): number => this._backupSetBytesOf([df], freeBytes);
     const rawSize = isControlfile
       ? 9_650_176
       : isSpfile
         ? 4_096
         : isArchivelog
           ? Math.max(1, this._bytesOf(this._logsOfBackup(params).map(log => log.path)))
-          : (this._backupSetBytesOf(datafiles) || 1_000_000);
-    // A LEVEL 1 backup only covers blocks changed since its reference
-    // backup, so it must be smaller than a LEVEL 0/FULL. Modelled as a
-    // fixed fraction of the full size (real Oracle's typical 5-15%
-    // range) rather than tracking actual changed blocks — enough to
-    // make "incremental is smaller" reliably demonstrable without a
-    // change-tracking simulation. CUMULATIVE spans back to the last
-    // LEVEL 0 (a longer window than a plain differential LEVEL 1), so
-    // it gets the larger end of that range.
+          : (this._backupSetBytesOf(datafiles, freeBytes) || 1_000_000);
     const isIncrementalLevel1 = incLevel === 1 && !isControlfile && !isSpfile && !isArchivelog;
-    const totalSize = isIncrementalLevel1
-      ? Math.max(1, Math.round(rawSize * (cumulative ? 0.15 : 0.05)))
-      : rawSize;
+    const incrementalStartScns = isIncrementalLevel1 ? this._incrementalStartScns(datafiles, cumulative) : undefined;
+    const changedBytes = incrementalStartScns === undefined ? undefined : this._ctx.getDatafileChangedBytes?.(incrementalStartScns);
+    const writtenBytesOf = (df: DatafileInfo): number => changedBytes?.get(df.fileNo) ?? occupiedBytesOf(df);
+    const totalSize = changedBytes === undefined ? rawSize : Math.max(1, datafiles.reduce((total, df) => total + writtenBytesOf(df), 0));
+    const scannedBytes = isIncrementalLevel1 ? rawSize : 0;
+    const blockSize = Number(this._ctx.getSpfileParam('db_block_size') ?? 8192) || 8192;
+    const blocksOf = (bytes: number): number => Math.max(1, Math.ceil(bytes / blockSize));
+    const datafileRecords = (isControlfile || isSpfile || isArchivelog) ? [] : datafiles.map(df => ({
+      fileNo: df.fileNo, checkpointScn: 0, incrementalChangeScn: incrementalStartScns?.get(df.fileNo) ?? 0,
+      datafileBlocks: blocksOf(df.sizeBytes), blocks: blocksOf(writtenBytesOf(df)), blocksRead: blocksOf(occupiedBytesOf(df)),
+    }));
 
     if (!isControlfile && !isSpfile && !isArchivelog && params.asCopy !== 'true') {
       for (const df of datafiles) {
@@ -597,7 +599,8 @@ export class RmanJobEngine implements IRmanJobEngine {
         this._bus.emit({ type: 'BACKUP_PIECE_CREATED', jobId: job.id, channelId, pieceNo: i, piece: { key: { _tag: 'BackupKey', bsKey: heldKey, bpKey: i, copy: 1 }, tag, path, sizeBytes: size, checkpointScn: Scn.ZERO } });
         continue;
       }
-      const elapsedMs = simulateBackupElapsedMs(size);
+      const readBytes = i === 1 ? Math.max(size, scannedBytes) : size;
+      const elapsedMs = simulateBackupElapsedMs(readBytes);
       this._ctx.spendHostTime?.(elapsedMs);
       const set = BackupSetFactory.createBackupSet({
         scn: jobScn,
@@ -630,7 +633,7 @@ export class RmanJobEngine implements IRmanJobEngine {
         handle: path, bytes: size,
         startedAt: set.startTime, completedAt: set.completionTime,
         tag: tag.label, incrementalLevel: incLevel ?? null, controlfileIncluded: isControlfile,
-        datafiles: i === 1 ? dfEntries.map(entry => ({ fileNo: entry.fileNo, checkpointScn: entry.ckpScn.value })) : [],
+        datafiles: i === 1 ? datafileRecords.map(record => ({ ...record, checkpointScn: jobScn })) : [],
         archivedLogs: i === 1 && isArchivelog
           ? backedUpLogs.map(log => ({ thread: log.thread, sequence: log.sequence, firstScn: log.firstScn, nextScn: log.nextScn }))
           : [],
@@ -645,11 +648,11 @@ export class RmanJobEngine implements IRmanJobEngine {
         });
       }
 
-      this._bus.emit({ type: 'BACKUP_SET_COMPLETE', jobId: job.id, bsKey: set.bsKey, tag, sizeBytes: size, ...this._withThrottle(job, size, elapsedMs) });
+      this._bus.emit({ type: 'BACKUP_SET_COMPLETE', jobId: job.id, bsKey: set.bsKey, tag, sizeBytes: size, ...this._withThrottle(job, readBytes, elapsedMs) });
     }
 
     if (oneSet) {
-      const totalMs = simulateBackupElapsedMs(storedSize);
+      const totalMs = simulateBackupElapsedMs(Math.max(storedSize, scannedBytes));
       const set = BackupSetFactory.createBackupSet({
         scn: jobScn,
         type, level, path: heldPieces[0].path, sizeBytes: heldPieces[0].sizeBytes, tag, nowMs: rmanNowMs(this._ctx), elapsedMs: totalMs,
@@ -672,13 +675,13 @@ export class RmanJobEngine implements IRmanJobEngine {
           handle: piece.path, bytes: piece.sizeBytes,
           startedAt: set.startTime, completedAt: set.completionTime,
           tag: tag.label, incrementalLevel: incLevel ?? null, controlfileIncluded: false,
-          datafiles: piece.key.bpKey === 1 ? dfEntries.map(entry => ({ fileNo: entry.fileNo, checkpointScn: entry.ckpScn.value })) : [],
+          datafiles: piece.key.bpKey === 1 ? datafileRecords.map(record => ({ ...record, checkpointScn: jobScn })) : [],
           archivedLogs: piece.key.bpKey === 1 && isArchivelog
             ? backedUpLogs.map(log => ({ thread: log.thread, sequence: log.sequence, firstScn: log.firstScn, nextScn: log.nextScn }))
             : [],
         });
       }
-      this._bus.emit({ type: 'BACKUP_SET_COMPLETE', jobId: job.id, bsKey: set.bsKey, tag, sizeBytes: storedSize, ...this._withThrottle(job, storedSize, totalMs) });
+      this._bus.emit({ type: 'BACKUP_SET_COMPLETE', jobId: job.id, bsKey: set.bsKey, tag, sizeBytes: storedSize, ...this._withThrottle(job, Math.max(storedSize, scannedBytes), totalMs) });
     }
 
     // Une sauvegarde rend a nouveau recuperables les fichiers qu'une
@@ -726,9 +729,10 @@ export class RmanJobEngine implements IRmanJobEngine {
     const checkpoint = scnResult.ok ? scnResult.value : Scn.ZERO;
     this._ctx.checkpointDatafiles?.();
     const header = ['channel ORA_DISK_1: starting full datafile backup set', 'channel ORA_DISK_1: specifying datafile(s) in backup set'].join('\n');
+    const freeBytes = this._ctx.getDatafileFreeBytes?.();
     const plans = files.map(file => {
       const blocks = Math.max(1, Math.ceil(file.sizeBytes / blockSize));
-      const occupiedBlocks = Math.max(1, Math.min(blocks, Math.ceil(this._backupSetBytesOf([file]) / blockSize)));
+      const occupiedBlocks = Math.max(1, Math.min(blocks, Math.ceil(this._backupSetBytesOf([file], freeBytes) / blockSize)));
       return { file, blocks, occupiedBlocks, pieceCount: bySection ? Math.ceil(blocks / sectionBlocks) : Math.max(1, Math.ceil(occupiedBlocks * blockSize / maxPiece)) };
     });
     type Plan = typeof plans[number];
@@ -1125,8 +1129,20 @@ export class RmanJobEngine implements IRmanJobEngine {
     return out;
   }
 
-  private _backupSetBytesOf(files: ReadonlyArray<DatafileInfo>): number {
-    const free = this._ctx.getDatafileFreeBytes?.();
+  private _incrementalStartScns(files: ReadonlyArray<DatafileInfo>, cumulative: boolean): Map<number, number> {
+    const catalogued = this._catalog.listAll();
+    const parents = catalogued.ok
+      ? catalogued.value.sets.filter(set => (set.type === 'INCREMENTAL_0' || (!cumulative && set.type === 'INCREMENTAL_1')) && set.pieces.some(piece => piece.status === 'AVAILABLE'))
+      : [];
+    const starts = new Map<number, number>();
+    for (const file of files) {
+      const checkpoints = parents.flatMap(set => set.datafiles.filter(entry => entry.fileNo === file.fileNo).map(entry => entry.ckpScn.value));
+      starts.set(file.fileNo, checkpoints.length === 0 ? 0 : Math.max(...checkpoints));
+    }
+    return starts;
+  }
+
+  private _backupSetBytesOf(files: ReadonlyArray<DatafileInfo>, free: ReadonlyMap<number, number> | undefined): number {
     return files.reduce((total, file) => total + Math.max(0, file.sizeBytes - (free?.get(file.fileNo) ?? 0)), 0);
   }
 

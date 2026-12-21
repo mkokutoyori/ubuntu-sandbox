@@ -28,3 +28,19 @@ export function datafileSpace(storage: OracleStorage): DatafileSpace[] {
   }
   return out;
 }
+
+export function datafileChangedBytes(storage: OracleStorage, incrementalStartScns: ReadonlyMap<number, number>): Map<number, number> {
+  const files = datafileSpace(storage);
+  const usedByTablespace = new Map<string, number>();
+  for (const file of files) usedByTablespace.set(file.tablespace, (usedByTablespace.get(file.tablespace) ?? 0) + file.usedBytes);
+  const changed = new Map<number, number>();
+  for (const file of files) {
+    const startScn = incrementalStartScns.get(file.fileNo);
+    if (startScn === undefined) continue;
+    const tablespaceUsed = usedByTablespace.get(file.tablespace) ?? 0;
+    const tablespaceBlocks = storage.changedBlocksSince(file.tablespace, startScn);
+    const fileBlocks = tablespaceUsed === 0 ? 0 : Math.round(tablespaceBlocks * file.usedBytes / tablespaceUsed);
+    changed.set(file.fileNo, file.blockSize + Math.min(file.usedBytes, fileBlocks * file.blockSize));
+  }
+  return changed;
+}

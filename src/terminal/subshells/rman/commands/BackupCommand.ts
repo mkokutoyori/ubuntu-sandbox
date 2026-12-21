@@ -189,7 +189,7 @@ export class BackupCommand implements IRmanCommand<void> {
         const snapshot = cmdCtx.catalog.listAll();
         if (snapshot.ok) {
           for (const set of snapshot.value.sets) {
-            if (set.type === 'FULL' || set.type === 'INCREMENTAL_0') for (const entry of set.datafiles) covered.add(entry.fileNo);
+            if (set.type === 'INCREMENTAL_0' && set.pieces.some(piece => piece.status === 'AVAILABLE')) for (const entry of set.datafiles) covered.add(entry.fileNo);
           }
         }
         const scoped = cmdCtx.ctx.getDatafiles().filter(df =>

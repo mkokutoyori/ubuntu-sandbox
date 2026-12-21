@@ -48,6 +48,7 @@ export class RetargetableRmanContext implements IRmanOracleContext {
   getCheckpointScn(): number | undefined { return this._current.getCheckpointScn?.(); }
   getNormalCloseCheckpointScn(): number | undefined { return this._current.getNormalCloseCheckpointScn?.(); }
   getDatafileFreeBytes(): ReadonlyMap<number, number> | undefined { return this._current.getDatafileFreeBytes?.(); }
+  getDatafileChangedBytes(incrementalStartScns: ReadonlyMap<number, number>): ReadonlyMap<number, number> | undefined { return this._current.getDatafileChangedBytes?.(incrementalStartScns); }
   getCheckpointTime(): Date | undefined { return this._current.getCheckpointTime?.(); }
   markIncompleteRecovery(): void { this._current.markIncompleteRecovery(); }
   readSpfile(): string | null { return this._current.readSpfile?.() ?? null; }

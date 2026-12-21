@@ -233,6 +233,15 @@ export interface OracleSqlExecutedPayload extends OracleSessionRef {
   rowsProcessed: number;
 }
 
+export interface BackupDatafileRecord {
+  readonly fileNo: number;
+  readonly checkpointScn: number;
+  readonly incrementalChangeScn?: number;
+  readonly datafileBlocks?: number;
+  readonly blocks?: number;
+  readonly blocksRead?: number;
+}
+
 export interface OracleBackupRecordedPayload extends OracleDeviceRef {
   /** RMAN-style identifiers carried for V$BACKUP_SET / V$BACKUP_PIECE. */
   setId: number;
@@ -247,7 +256,7 @@ export interface OracleBackupRecordedPayload extends OracleDeviceRef {
   tag?: string;
   incrementalLevel?: 0 | 1 | null;
   controlfileIncluded?: boolean;
-  datafiles?: ReadonlyArray<{ fileNo: number; checkpointScn: number }>;
+  datafiles?: ReadonlyArray<BackupDatafileRecord>;
   archivedLogs?: ReadonlyArray<{ thread: number; sequence: number; firstScn: number; nextScn: number }>;
 }
 

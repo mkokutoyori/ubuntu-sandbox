@@ -36,7 +36,7 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 import { PathClock } from '@/network/core/time/PathClock';
 import { archivedLogFromPath } from '../core/archivedLogNaming';
 import { recoveryAreaUsage } from '@/database/oracle/storage/RecoveryArea';
-import { datafileSpace } from '@/database/oracle/storage/DatafileSpace';
+import { datafileChangedBytes, datafileSpace } from '@/database/oracle/storage/DatafileSpace';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import type { OracleNetSession } from '@/network/oracle-net/OracleNetClient';
 import {
@@ -282,6 +282,11 @@ export class LinuxRmanContext implements IRmanOracleContext {
     }
     if (!this._oracle) return undefined;
     return new Map(datafileSpace(this._oracle.storage).map((space) => [space.fileNo, space.freeBytes]));
+  }
+
+  getDatafileChangedBytes(incrementalStartScns: ReadonlyMap<number, number>): ReadonlyMap<number, number> | undefined {
+    if (this._netSession || !this._oracle) return undefined;
+    return datafileChangedBytes(this._oracle.storage, incrementalStartScns);
   }
 
   getCheckpointTime(): Date | undefined {
