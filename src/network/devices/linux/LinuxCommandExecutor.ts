@@ -4159,22 +4159,23 @@ export class LinuxCommandExecutor {
     }
   }
 
-  /**
-   * Complete jobs whose duration elapsed (Running → Z), and separately
-   * reap jobs already notified on a prior prompt. Splitting these into two
-   * passes keeps a zombie observable via `ps` for one command before it's
-   * actually removed — matching a real unreaped child.
-   */
   private reapDueBackgroundJobs(): void {
-    const now = this.logicalNow();
     for (const job of this.jobTable.list()) {
-      if (job.notified && job.isFinished()) {
-        this.processMgr.reap(job.pid);
-        this.jobTable.remove(job.id);
-        continue;
-      }
-      if (!job.isRunning() || job.completesAt === undefined) continue;
-      if (job.completesAt <= now) this.completeBackgroundJob(job);
+      if (!job.notified || !job.isFinished()) continue;
+      this.processMgr.reap(job.pid);
+      this.jobTable.remove(job.id);
+    }
+    const now = this.logicalNow();
+    this.completeJobsEndedBy((_job, completesAt) => completesAt <= now);
+  }
+
+  private outlivedByItsLine(job: import('./jobs/LinuxJob').LinuxJob): boolean {
+    return (job.durationMs ?? 0) > 0 || this.processMgr.lastKillSignal(job.pid) !== undefined;
+  }
+
+  private completeJobsEndedBy(ended: (job: import('./jobs/LinuxJob').LinuxJob, completesAt: number) => boolean): void {
+    for (const job of this.jobTable.list()) {
+      if (job.isRunning() && job.completesAt !== undefined && ended(job, job.completesAt)) this.completeBackgroundJob(job);
     }
   }
 
@@ -4188,6 +4189,8 @@ export class LinuxCommandExecutor {
   }
 
   private withJobNotices(output: string): string {
+    const lineEnd = this.logicalNow();
+    this.completeJobsEndedBy((job, completesAt) => completesAt <= lineEnd && this.outlivedByItsLine(job));
     const notices = this.drainFinishedJobNotices();
     if (notices.length === 0) return output;
     return output ? `${output}\n${notices.join('\n')}` : notices.join('\n');

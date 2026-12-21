@@ -138,7 +138,7 @@ export const PART_ONE_STEPS: readonly TutorialStep[] = [
     /^\tFailure Reason:\t+Unknown user name or bad password\.$/m, /^\tCaller Process ID:\t0x440$/m,
     /^\tCaller Process Name:\tC:\\Windows\\System32\\OpenSSH\\sshd\.exe$/m, /^\tSource Network Address:\t-$/m,
   ]),
-  administrator('ch05-sshd', 'SRV-FICHIERS', 'Get-Process sshd', [/ 1088 sshd *$/m]),
+  administrator('ch05-sshd', 'SRV-FICHIERS', 'Get-Process sshd', [/^ +\d+ +[\d.,]+ +[\d.,]+ +[\d.,]+ +1088 +0 sshd$/m]),
   administrator('ch05-openssh', 'SRV-FICHIERS', 'Get-WinEvent -LogName OpenSSH/Operational -MaxEvents 2', [
     new RegExp(`4 Information +sshd: Failed password for Administrator from ${dotted(o.admin)} port \\d+ ssh2`),
     new RegExp(`4 Information +sshd: Connection closed by authenticating user Administrator ${dotted(o.admin)} port \\d+ \\[preauth\\]`),

@@ -2,7 +2,7 @@ import type { PSObject } from './PSPipeline';
 import { renderTable, type TableColumn } from '../shells/cli/TextTable';
 import { formatDotNetDate } from '@/powershell/runtime/dotnetDateFormat';
 
-function field(row: PSObject, name: string): unknown {
+export function field(row: PSObject, name: string): unknown {
   const key = Object.keys(row).find(candidate => candidate.toLowerCase() === name);
   return key === undefined ? undefined : row[key];
 }

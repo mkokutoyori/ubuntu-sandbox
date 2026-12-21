@@ -1811,7 +1811,7 @@ export interface ScheduledTaskInfo {
 
 export interface IScheduledTaskProvider {
   listTasks(nameFilter?: string): ScheduledTaskInfo[];
-  registerTask(task: ScheduledTaskInfo): string;
+  registerTask(task: ScheduledTaskInfo): ScheduledTaskInfo;
   unregisterTask(name: string): string;
   /** The device's own simulated clock — anchors trigger `-At` times. */
   now?(): Date;

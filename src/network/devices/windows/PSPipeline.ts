@@ -19,6 +19,7 @@ import { renderTable, type TableColumn, padToWidth } from '../shells/cli/TextTab
 import { testConnectionView } from './TestConnectionViews';
 import { commandInfoView } from './CommandInfoView';
 import { fileSystemChildrenTable } from './FileSystemView';
+import { processView } from './ProcessView';
 import { psValueToString, registeredDisplay } from '@/powershell/runtime/PSExpansion';
 import { eventDefaultView } from './eventlog/EventViews';
 import { formatDouble } from '@/powershell/runtime/dotnetNumber';
@@ -657,8 +658,8 @@ export function formatTable(objects: PSObject[], args: string): string {
   }
 
   if (properties === null && !hideHeaders) {
-    const children = fileSystemChildrenView(objects);
-    if (children !== null) return children;
+    const view = fileSystemChildrenView(objects) ?? processView(objects);
+    if (view !== null) return view;
   }
 
   // Determine columns
@@ -761,6 +762,8 @@ export function formatDefault(objects: PSObject[]): string {
   if (members !== null) return members;
   const commands = commandInfoView(objects);
   if (commands !== null) return commands;
+  const processes = processView(objects);
+  if (processes !== null) return processes;
   const keys = Object.keys(objects[0]);
   const defaultCols = pickDefaultColumns(keys);
   if (defaultCols) {
@@ -976,11 +979,6 @@ function pickDefaultColumns(keys: string[]): string[] | null {
   // Service object: Status / Name / DisplayName
   if (lower.has('status') && lower.has('name') && lower.has('displayname')) {
     return ['Status', 'Name', 'DisplayName'];
-  }
-  if (lower.has('handles') && lower.has('id') && lower.has('processname')) {
-    return lower.has('username')
-      ? ['Handles', 'WS(K)', 'CPU(s)', 'Id', 'UserName', 'ProcessName']
-      : ['Handles', 'NPM(K)', 'PM(K)', 'WS(K)', 'CPU(s)', 'Id', 'ProcessName'];
   }
   if (lower.has('macaddress') && lower.has('status') && lower.has('name') && lower.has('interfacedescription')) {
     return ['Name', 'InterfaceDescription', 'ifIndex', 'Status', 'MacAddress', 'LinkSpeed'];
@@ -1300,22 +1298,6 @@ function tokenizeArgs(args: string): string[] {
 // ─── Structured cmdlet output builders ───────────────────────────
 // These return PSObject[] for use in pipelines.
 
-export function buildProcessObjects(): PSObject[] {
-  return [
-    { Handles: 52,   'NPM(K)': 5,  'PM(K)': 2036,   'WS(K)': 3556,   'CPU(s)': 0.02,  Id: 5120, SI: 1, ProcessName: 'cmd' },
-    { Handles: 186,  'NPM(K)': 12, 'PM(K)': 7032,   'WS(K)': 13568,  'CPU(s)': 0.08,  Id: 5132, SI: 1, ProcessName: 'conhost' },
-    { Handles: 596,  'NPM(K)': 18, 'PM(K)': 3256,   'WS(K)': 6144,   'CPU(s)': 3.45,  Id: 472,  SI: 0, ProcessName: 'csrss' },
-    { Handles: 1258, 'NPM(K)': 35, 'PM(K)': 78320,  'WS(K)': 98816,  'CPU(s)': 24.56, Id: 1024, SI: 1, ProcessName: 'dwm' },
-    { Handles: 2456, 'NPM(K)': 89, 'PM(K)': 112640, 'WS(K)': 165888, 'CPU(s)': 45.23, Id: 2848, SI: 1, ProcessName: 'explorer' },
-    { Handles: 856,  'NPM(K)': 23, 'PM(K)': 12288,  'WS(K)': 15360,  'CPU(s)': 1.23,  Id: 636,  SI: 0, ProcessName: 'lsass' },
-    { Handles: 416,  'NPM(K)': 14, 'PM(K)': 6144,   'WS(K)': 9216,   'CPU(s)': 0.98,  Id: 620,  SI: 0, ProcessName: 'services' },
-    { Handles: 53,   'NPM(K)': 3,  'PM(K)': 512,    'WS(K)': 1280,   'CPU(s)': 0.05,  Id: 340,  SI: 0, ProcessName: 'smss' },
-    { Handles: 648,  'NPM(K)': 22, 'PM(K)': 18432,  'WS(K)': 24576,  'CPU(s)': 2.34,  Id: 784,  SI: 0, ProcessName: 'svchost' },
-    { Handles: 423,  'NPM(K)': 15, 'PM(K)': 10240,  'WS(K)': 14336,  'CPU(s)': 1.56,  Id: 836,  SI: 0, ProcessName: 'svchost' },
-    { Handles: 188,  'NPM(K)': 0,  'PM(K)': 144,    'WS(K)': 1024,   'CPU(s)': 0.00,  Id: 4,    SI: 0, ProcessName: 'System' },
-    { Handles: 108,  'NPM(K)': 5,  'PM(K)': 2560,   'WS(K)': 4608,   'CPU(s)': 0.12,  Id: 548,  SI: 0, ProcessName: 'wininit' },
-  ];
-}
 
 export function buildServiceObjects(): PSObject[] {
   return [

@@ -33,9 +33,9 @@ describe('Realistic background jobs over a simulated clock', () => {
   });
 
   it('wait blocks until all background jobs complete (advancing simulated time)', () => {
+    const before = exec.simulatedNow();
     exec.execute('sleep 10 &');
     exec.execute('sleep 25 &');
-    const before = exec.simulatedNow();
     exec.execute('wait');
     expect(exec.simulatedNow()).toBeGreaterThanOrEqual(before + 25_000);
     expect(exec.execute('jobs').trim()).toBe('');

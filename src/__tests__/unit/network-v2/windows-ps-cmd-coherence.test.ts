@@ -272,7 +272,7 @@ describe('Group 3: PS cmdlets produce different format than CMD equivalents', ()
     expect(psOutput).toContain('Loopback');
   });
 
-  it('PSC-17: Get-Process has PS format (Handles/NPM/PM/WS/CPU), not tasklist format', async () => {
+  it('PSC-17: Get-Process has PS format (NPM/PM/WS/CPU/Id/SI), not tasklist format', async () => {
     const pc = createConfiguredPC();
     const ps = createPSExecutor(pc);
 
@@ -280,10 +280,9 @@ describe('Group 3: PS cmdlets produce different format than CMD equivalents', ()
     const cmdOutput = await pc.executeCommand('tasklist');
 
     // PS format
-    expect(psOutput).toContain('Handles');
     expect(psOutput).toContain('NPM(K)');
-    expect(psOutput).toContain('PM(K)');
-    expect(psOutput).toContain('WS(K)');
+    expect(psOutput).toContain('PM(M)');
+    expect(psOutput).toContain('WS(M)');
     expect(psOutput).toContain('ProcessName');
 
     // CMD tasklist format

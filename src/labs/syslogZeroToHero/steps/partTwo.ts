@@ -1,6 +1,6 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
-import { BRULERIE } from '../plan';
-import { dotted, ios, linux, RFC5424_STAMP, SYSLOG_STAMP } from './builders';
+import { BRULERIE, DOMAIN, POSH_SYSLOG } from '../plan';
+import { administrator, dotted, ios, linux, RFC5424_STAMP, SYSLOG_STAMP } from './builders';
 
 const { offices: o, router: r, servers: s } = BRULERIE;
 const TCPDUMP_STAMP = '\\d\\d:\\d\\d:\\d\\d\\.\\d{6}';
@@ -46,6 +46,30 @@ const CISCO_RULESET = (parsers: string): string => [
 const TO_CISCO_PORT = `configure terminal\nno logging host ${s.logs}\nlogging host ${s.logs} transport udp port ${CISCO_PORT}\nend`;
 const UNCABLED_FLAP = 'interface GigabitEthernet0/2\nno shutdown\nshutdown';
 const CONFIGURING = /^Enter configuration commands, one per line\.  End with CNTL\/Z\.$/m;
+
+const MODULE_FILE = `C:\\Program Files\\PowerShell\\Modules\\${POSH_SYSLOG.name}\\${POSH_SYSLOG.version}\\public\\Send-SyslogMessage.ps1`;
+const FROM_FILES = (host: string, app: string, text: string): RegExp => new RegExp(`^${SYSLOG_STAMP} ${host} ${app}\\[\\d+\\] ${text}$`, 'm');
+const FILES_FQDN = `SRV-FICHIERS\\.${dotted(DOMAIN)}`;
+const FAILURE_TEXT = 'Echec de connexion pour Administrator via sshd\\.exe \\(evenement \\d+\\)';
+const FORWARDING_SCRIPT = [
+  "Set-Content C:\\Scripts\\Transfert-Echecs.ps1 -Value @'",
+  '$depuis = (Get-Date).AddMinutes(-5)',
+  "$echecs = Get-WinEvent -FilterHashtable @{LogName='Security'; Id=4625; StartTime=$depuis} -ErrorAction SilentlyContinue",
+  'foreach ($e in $echecs) {',
+  '    $compte = $e.Properties[5].Value',
+  '    $processus = Split-Path -Leaf $e.Properties[18].Value',
+  '    $texte = "Echec de connexion pour $compte via $processus (evenement $($e.RecordId))"',
+  `    Send-SyslogMessage -Server ${s.logs} -Facility authpriv -Severity Warning -Timestamp $e.TimeCreated -MessageID $e.Id -Message $texte`,
+  '}',
+  "'@",
+].join('\n');
+const datagramFromFiles = (selector: string): RegExp =>
+  new RegExp(`^${TCPDUMP_STAMP} IP ${dotted(s.files)}\\.(?:\\d+ > ${dotted(s.logs)}\\.514: SYSLOG ${selector}, length: \\d+|49152 > ${dotted(s.logs)}\\.514: BCM-LI-SHIM: .*)$`, 'm');
+const CAPTURE_FILES = `tcpdump -n -A -c 1 -i eth0 udp port 514 and host ${s.files} > /tmp/windows.txt 2>/dev/null &`;
+const INTRUDER = (password: string): string => `sshpass -p ${password} ssh -o StrictHostKeyChecking=no Administrator@srv-fichiers hostname`;
+const TASK_INFO = 'Get-ScheduledTask -TaskName Transfert-Echecs | Get-ScheduledTaskInfo';
+const TASK_LAUNCH = "Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-TaskScheduler/Operational'; Id=129} -MaxEvents 1 | Format-List TimeCreated,Id,Message";
+const TASK_LAUNCHED = /^Message +: Task Scheduler launch task "\\Transfert-Echecs" ; instance "pwsh\.exe" {2}with process ID \d+\.$/m;
 
 export const PART_TWO_STEPS: readonly TutorialStep[] = [
   linux('ch08-oreilles', 'SRV-LOGS', 'ss -ulnp\nss -tlnp', [/^UNCONN +0 +0 +0\.0\.0\.0:123 /m, /^LISTEN +0 +128 +0\.0\.0\.0:22 /m], {
@@ -239,4 +263,85 @@ export const PART_TWO_STEPS: readonly TutorialStep[] = [
   linux('ch10-bilan', 'SRV-LOGS', "grep -c R-MIRABELLE /var/log/cisco.log\nawk '{print $4}' /var/log/cisco.log | sort | uniq -c", [
     /^2$/m, new RegExp(`^ +1 ${dotted(r.servers)}$`, 'm'), /^ +1 R-MIRABELLE$/m, /^ +1 SW-BUREAU$/m, /^ +1 SW-SERVEURS$/m,
   ], { advanceMs: 1000 }),
+  administrator('ch11-absente', 'SRV-FICHIERS', 'Get-Command Send-SyslogMessage', [
+    /^Get-Command: The term 'Send-SyslogMessage' is not recognized as a name of a cmdlet, function, script file, or executable program\.$/m,
+  ], { advanceMs: 600_000 }),
+  administrator('ch11-paquet', 'SRV-FICHIERS', `Get-ChildItem ${POSH_SYSLOG.package}`, [
+    /^d----  +\S+ +\S+ [AP]M +private$/m, /^d----  +\S+ +\S+ [AP]M +public$/m, /^-a---  +\S+ +\S+ [AP]M +3531 Posh-SYSLOG\.psd1$/m,
+  ]),
+  administrator('ch11-manifeste', 'SRV-FICHIERS', `Select-String -Path ${POSH_SYSLOG.package}\\Posh-SYSLOG.psd1 -Pattern 'ModuleVersion|FunctionsToExport|PowerShellVersion'`, [
+    /:15:ModuleVersion = '4\.1\.5'$/m, /:33:PowerShellVersion = '3\.0'$/m, /:69:FunctionsToExport = 'Send-SyslogMessage'$/m,
+  ]),
+  administrator('ch11-psmodulepath', 'SRV-FICHIERS', "$env:PSModulePath -split ';'", [
+    /^C:\\Users\\Administrator\\Documents\\PowerShell\\Modules$/m, /^C:\\Program Files\\PowerShell\\Modules$/m,
+  ]),
+  administrator('ch11-installation', 'SRV-FICHIERS', `Copy-Item C:\\Logiciels\\${POSH_SYSLOG.name} 'C:\\Program Files\\PowerShell\\Modules' -Recurse\nGet-Command -Module ${POSH_SYSLOG.name}`, [
+    /^Function +Send-SyslogMessage +4\.1\.5 +Posh-SYSLOG$/m,
+  ]),
+  administrator('ch11-exemples', 'SRV-FICHIERS', `Select-String -Path '${MODULE_FILE}' -Pattern '^\\s+Send-SyslogMessage -Server'`, [
+    /:67: +Send-SyslogMessage -Server mySyslogserver -Message 'The server is down!' -Severity Emergency -Facility Mail$/m,
+    /:71: +Send-SyslogMessage -Server mySyslogserver -Message 'The server is up' -Severity Informational -Facility Mail -Transport TCP$/m,
+  ]),
+  administrator('ch11-categories', 'SRV-FICHIERS', `Get-Content '${MODULE_FILE}' -TotalCount 28 | Select-Object -Skip 1`, [
+    /^public enum Syslog_Facility\n\{\n {4}kern,\n {4}user,$/m, /^ {4}authpriv,$/m, /^ {4}local7,\n\}$/m,
+  ]),
+  linux('ch11-ecoute', 'SRV-LOGS', CAPTURE_FILES, [/^\[1\] \d+$/m]),
+  administrator('ch11-premier', 'SRV-FICHIERS', `Send-SyslogMessage -Server ${s.logs} -Message 'Bonjour SRV-LOGS, ici SRV-FICHIERS' -Severity Informational -Facility user\n$?`, [/^True$/m], {
+    forbids: [/Send-SyslogMessage:/],
+  }),
+  linux('ch11-premier-vu', 'SRV-LOGS', 'cat /tmp/windows.txt\ngrep -i fichiers /var/log/syslog', [
+    datagramFromFiles('user\\.info'),
+    new RegExp(`<14>1 ${RFC5424_STAMP} ${dotted(s.files)} PowerShell \\d+ - - Bonjour SRV-LOGS, ici SRV-FICHIERS$`, 'm'),
+    FROM_FILES(dotted(s.files), 'PowerShell', 'Bonjour SRV-LOGS, ici SRV-FICHIERS'),
+  ], { advanceMs: 1000 }),
+  administrator('ch11-pid', 'SRV-FICHIERS', '$PID\nGet-Process -Id $PID', [/^\d+$/m, /^ +\d+ +[\d.,]+ +[\d.,]+ +[\d.,]+ +\d+ +1 pwsh$/m]),
+  administrator('ch11-gravite-inconnue', 'SRV-FICHIERS', `Send-SyslogMessage -Server ${s.logs} -Message 'essai' -Severity Info -Facility user`, [
+    /^Send-SyslogMessage: Cannot process argument transformation on parameter 'Severity'\. Cannot convert value "Info" to type "Syslog_Severity"\./m,
+    /^Emergency, Alert, Critical, Error, Warning, Notice, Informational, Debug"$/m,
+  ]),
+  administrator('ch11-bavard', 'SRV-FICHIERS', `Send-SyslogMessage -Server ${s.logs} -Message 'essai bavard' -Severity Notice -Facility local3 -Verbose`, [
+    new RegExp(`^VERBOSE: A statically assigned IP was detected as the source for the route to ${dotted(s.files)}, so the static IP \\(${dotted(s.files)}\\) will be used as the HOSTNAME value\\.$`, 'm'),
+    /^VERBOSE: Syslog Facility value is 19, Severity value is 5$/m, /^VERBOSE: Priority \(PRI\) is 157$/m,
+    new RegExp(`^VERBOSE: Message attempting to send is: <157>1 \\S+ ${dotted(s.files)} PowerShell \\d+ - - essai bavard$`, 'm'),
+  ], { advanceMs: 1000 }),
+  administrator('ch11-suffixe', 'SRV-FICHIERS', `Set-DnsClient -InterfaceAlias 'Ethernet 0' -ConnectionSpecificSuffix ${DOMAIN}\nGet-DnsClient -InterfaceAlias 'Ethernet 0' | Format-List InterfaceAlias,ConnectionSpecificSuffix`, [
+    new RegExp(`^ConnectionSpecificSuffix : ${dotted(DOMAIN)}$`, 'm'),
+  ]),
+  administrator('ch11-nom', 'SRV-FICHIERS', `Send-SyslogMessage -Server ${s.logs} -Message 'avec un nom' -Severity Notice -Facility local3 -Verbose`, [
+    new RegExp(`^VERBOSE: DNS Suffix is specified on the network adapter used for the connection, using FQDN ${FILES_FQDN}$`, 'm'),
+    new RegExp(`^VERBOSE: Message attempting to send is: <157>1 \\S+ ${FILES_FQDN} PowerShell \\d+ - - avec un nom$`, 'm'),
+  ], { advanceMs: 1000 }),
+  linux('ch11-nom-vu', 'SRV-LOGS', 'tail -n 2 /var/log/syslog', [
+    FROM_FILES(dotted(s.files), 'PowerShell', 'essai bavard'), FROM_FILES(FILES_FQDN, 'PowerShell', 'avec un nom'),
+  ], { advanceMs: 1000 }),
+  linux('ch11-intrus', 'PC-ADMIN', `${INTRUDER('azerty')}\necho $?`, [/^Permission denied, please try again\.$/m, /^5$/m], { advanceMs: 30_000 }),
+  administrator('ch11-evenement', 'SRV-FICHIERS', "$e = Get-WinEvent -FilterHashtable @{LogName='Security'; Id=4625} -MaxEvents 1\n$e.Properties.Count\n$e.Properties[5].Value\n$e.Properties[18].Value\n$e.RecordId\n$e.TimeCreated", [
+    /^21$/m, /^Administrator$/m, /^C:\\Windows\\System32\\OpenSSH\\sshd\.exe$/m, /^\d+$/m,
+  ]),
+  administrator('ch11-script', 'SRV-FICHIERS', `New-Item -ItemType Directory C:\\Scripts | Out-Null\n${FORWARDING_SCRIPT}\nTest-Path C:\\Scripts\\Transfert-Echecs.ps1`, [/^True$/m], { forbids: [/New-Item:|Set-Content:/] }),
+  administrator('ch11-script-lance', 'SRV-FICHIERS', '& C:\\Scripts\\Transfert-Echecs.ps1\n$?', [/^True$/m], { forbids: [/Send-SyslogMessage:|Get-WinEvent:/] }),
+  linux('ch11-script-absent', 'SRV-LOGS', 'grep -c Transfert /var/log/syslog', [/^0$/m], { advanceMs: 1000 }),
+  linux('ch11-script-vu', 'SRV-LOGS', 'grep authpriv /etc/rsyslog.d/50-default.conf\ntail -n 1 /var/log/auth.log', [
+    /^auth,authpriv\.\*\t+\/var\/log\/auth\.log$/m, FROM_FILES(FILES_FQDN, 'Transfert-Echecs\\.ps1', FAILURE_TEXT),
+  ]),
+  administrator('ch11-tache', 'SRV-FICHIERS', [
+    "$action = New-ScheduledTaskAction -Execute 'pwsh.exe' -Argument '-NoProfile -File C:\\Scripts\\Transfert-Echecs.ps1'",
+    '$trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5)',
+    "Register-ScheduledTask -TaskName 'Transfert-Echecs' -Action $action -Trigger $trigger -User 'SYSTEM'",
+  ].join('\n'), [/^\\ +Transfert-Echecs +Ready$/m]),
+  administrator('ch11-tache-attend', 'SRV-FICHIERS', TASK_INFO, [/^LastTaskResult +: 267011$/m, /^NextRunTime +: \S+ \S+ [AP]M$/m]),
+  linux('ch11-encore', 'PC-ADMIN', INTRUDER('encore'), [/^Permission denied, please try again\.$/m]),
+  linux('ch11-tache-vu', 'SRV-LOGS', 'grep Transfert /var/log/auth.log', [
+    /\(evenement (\d+)\)$[\s\S]*\(evenement \1\)$/m, /Transfert-Echecs\.ps1\[(\d+)\][\s\S]*Transfert-Echecs\.ps1\[(?!\1\])\d+\]/,
+  ], { advanceMs: 90_000 }),
+  administrator('ch11-tache-faite', 'SRV-FICHIERS', TASK_INFO, [/^LastTaskResult +: 0$/m, /^LastRunTime +: \S+ \S+ [AP]M$/m]),
+  administrator('ch11-lancement', 'SRV-FICHIERS', TASK_LAUNCH, [TASK_LAUNCHED]),
+  administrator('ch11-strategie', 'SRV-FICHIERS', 'Get-ExecutionPolicy\nGet-ExecutionPolicy -List', [/^RemoteSigned$/m, /^ LocalMachine +Undefined$/m]),
+  linux('ch11-ecoute-tache', 'SRV-LOGS', CAPTURE_FILES, [/^\[1\] \d+$/m]),
+  linux('ch11-toujours', 'PC-ADMIN', INTRUDER('toujours'), [/^Permission denied, please try again\.$/m]),
+  administrator('ch11-relance', 'SRV-FICHIERS', TASK_LAUNCH, [TASK_LAUNCHED], { advanceMs: 300_000 }),
+  linux('ch11-tache-capture', 'SRV-LOGS', 'cat /tmp/windows.txt', [
+    datagramFromFiles('authpriv\\.warning'),
+    new RegExp(`<84>1 \\S+ ${FILES_FQDN} Transfert-Echecs\\.ps1 \\d+ 4625 - ${FAILURE_TEXT}$`, 'm'),
+  ]),
 ];

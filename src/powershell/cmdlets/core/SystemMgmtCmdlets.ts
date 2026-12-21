@@ -166,12 +166,11 @@ export class RegisterScheduledTaskCmdlet implements ICmdlet {
       if (trigger.AtStartup || trigger.AtLogOn) runAt = undefined;
     }
 
-    const ack = tasks.registerTask({
+    return taskToPSObject(tasks.registerTask({
       taskName: name, taskPath, state: 'Ready', command, runAt, intervalMs, principal,
       runAsUser: principal?.userId,
       ...describeTrigger(trigger, runAt),
-    });
-    return ack;
+    }));
   }
 }
 

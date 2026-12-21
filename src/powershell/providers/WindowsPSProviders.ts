@@ -2861,7 +2861,7 @@ class WindowsScheduledTaskAdapter implements IScheduledTaskProvider {
     );
     return all.filter((t) => pattern.test(t.taskName));
   }
-  registerTask(task: ScheduledTaskInfo): string {
+  registerTask(task: ScheduledTaskInfo): ScheduledTaskInfo {
     // L'identité qui enregistre est celle de la session, pas un paramètre :
     // le cmdlet ne la connaît pas, la machine si. Sans elle `schtasks
     // /query /v` rendait « Author: N/A » sur une tâche pourtant nommée.
@@ -2869,7 +2869,7 @@ class WindowsScheduledTaskAdapter implements IScheduledTaskProvider {
     task.runAsUser ??= this.pc.getCurrentUser();
     this.store().set(task.taskName.toLowerCase(), task);
     this.pc.announceTaskRegistered(task);
-    return `\\${task.taskName}`;
+    return task;
   }
   unregisterTask(name: string): string {
     const task = this.store().get(name.toLowerCase());
