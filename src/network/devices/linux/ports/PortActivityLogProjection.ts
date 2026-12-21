@@ -46,9 +46,6 @@ export class PortActivityLogProjection {
       bus.subscribe('port.link.up', (e) => this.onLinkUp(e.payload)),
       bus.subscribe('port.link.down', (e) => this.onLinkDown(e.payload)),
       bus.subscribe('host.link.state-changed', (e) => this.onAdminUp(e.payload)),
-      bus.subscribe('ipsec.ike.sa-installed', (e) => this.onIpsecIkeUp(e.payload)),
-      bus.subscribe('ipsec.ike.sa-deleted', (e) => this.onIpsecIkeDown(e.payload)),
-      bus.subscribe('ipsec.dpd.peer-down', (e) => this.onIpsecDpdDown(e.payload)),
       bus.subscribe('host.identity.changed', (e) => this.onIdentityChanged(e.payload)),
       bus.subscribe('linux.process.signalled', (e) => this.onProcessSignalled(e.payload)),
     );
@@ -73,24 +70,6 @@ export class PortActivityLogProjection {
       this.logManager.logDaemon('systemd-timedated',
         `Changed time zone to '${p.to}' (${abreviationA(p.to, simulationNowMs())}).`);
     }
-  }
-
-  private onIpsecIkeUp(p: { deviceId: string; peerIp?: string }): void {
-    if (p.deviceId !== this.deviceId) return;
-    this.logManager.logDaemon('charon',
-      `IKE_SA established with ${p.peerIp ?? '?'}`);
-  }
-
-  private onIpsecIkeDown(p: { deviceId: string; peerIp?: string; reason?: string }): void {
-    if (p.deviceId !== this.deviceId) return;
-    this.logManager.logDaemon('charon',
-      `IKE_SA with ${p.peerIp ?? '?'} deleted (${p.reason ?? 'remote close'})`);
-  }
-
-  private onIpsecDpdDown(p: { deviceId: string; peerIp?: string }): void {
-    if (p.deviceId !== this.deviceId) return;
-    this.logManager.logDaemon('charon',
-      `DPD: peer ${p.peerIp ?? '?'} not responding, deleting SA`);
   }
 
   private networkd(message: string): void {
