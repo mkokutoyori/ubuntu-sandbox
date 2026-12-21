@@ -121,7 +121,8 @@ export class BackupCommand implements IRmanCommand<void> {
     const grouped = (job: RmanJob): RmanJob => (filesPerSet !== undefined && filesPerSet > 0 && SET_GROUPING_MODES.has(this.mode) ? JobBuilder.withFilesPerSet(job, filesPerSet) : job);
     const throttled = (job: RmanJob): RmanJob => (rate !== undefined && !opts.asCopy ? JobBuilder.withRate(job, rate) : job);
     const placed = (job: RmanJob): RmanJob => (opts.destination === undefined ? job : JobBuilder.withDestination(job, opts.destination));
-    const run = (job: RmanJob): Result<void, RmanError> => engine.run(placed(throttled(duplexed(grouped(sectioned(sized(keepsLogs || systemSet ? JobBuilder.withBanner(job, { start: true, finish: false }) : leadingControlfile ? JobBuilder.withBanner(JobBuilder.continuingSet(job), { start: false, finish: true }) : job)))))));
+    const compressing = (job: RmanJob): RmanJob => (job.params?.compressed === 'true' ? JobBuilder.withCompressionAlgorithm(job, configured?.compressionAlgorithm ?? 'BASIC') : job);
+    const run = (job: RmanJob): Result<void, RmanError> => engine.run(compressing(placed(throttled(duplexed(grouped(sectioned(sized(keepsLogs || systemSet ? JobBuilder.withBanner(job, { start: true, finish: false }) : leadingControlfile ? JobBuilder.withBanner(JobBuilder.continuingSet(job), { start: false, finish: true }) : job))))))));
     if (leadingControlfile) {
       opts.tag ??= RmanTag.generate(rmanWall(cmdCtx.ctx)).label;
       const first = engine.run(placed(JobBuilder.withBanner(JobBuilder.backupControlfile({ tag: opts.tag, format: opts.format }), { start: true, finish: false })));

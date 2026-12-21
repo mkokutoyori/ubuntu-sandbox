@@ -57,6 +57,7 @@ import { parseDatafileImage, renderDatafileImage, datafileBannerOf } from '@/dat
 import type { TablespacePayload } from '@/database/oracle/OracleStorage';
 import { parseSize } from '@/database/oracle/views/_fileSize';
 import { obsoleteSetsInRecoveryArea } from '../policy/ReclaimableBackups';
+import { binaryCompressedBytes } from '../policy/binaryCompression';
 import type { IRetentionPolicy } from '../policy/IRetentionPolicy';
 import { BackupKey } from '../values/BackupKey';
 import { JobBuilder } from './JobBuilder';
@@ -376,7 +377,7 @@ export class RmanJobEngine implements IRmanJobEngine {
         ? 4_096
         : isArchivelog
           ? Math.max(1, this._bytesOf(this._logsOfBackup(params).map(log => log.path)))
-          : (datafiles.reduce((acc, df) => acc + df.sizeBytes, 0) || 1_000_000);
+          : (this._backupSetBytesOf(datafiles) || 1_000_000);
     // A LEVEL 1 backup only covers blocks changed since its reference
     // backup, so it must be smaller than a LEVEL 0/FULL. Modelled as a
     // fixed fraction of the full size (real Oracle's typical 5-15%
@@ -533,18 +534,17 @@ export class RmanJobEngine implements IRmanJobEngine {
     const level = incLevel ?? 0;
 
 
-    // MAXPIECESIZE — split the logical backup into N piece files. Each
-    // piece is its own BackupSet/BackupPiece in the catalog so LIST BACKUP
-    // shows them individually.
-    const pieceCount = maxPieceSize ? Math.max(1, Math.ceil(totalSize / maxPieceSize)) : 1;
-    const pieceSize  = maxPieceSize ? Math.min(maxPieceSize, totalSize) : totalSize;
-
     if (!isControlfile && !isSpfile) this._ctx.checkpointDatafiles?.();
     const image = (isControlfile || isSpfile)
       ? null
       : isArchivelog
         ? { datafiles: {}, archivedLogs: this._readArchivedLogImages(backedUpLogs), scn: this._ctx.getCurrentScn?.() }
         : { datafiles: this._readDatafileImages(datafiles), scn: this._ctx.getCurrentScn?.() };
+    const storedSize = compressed && image !== null
+      ? binaryCompressedBytes(totalSize, renderBackupPieceImage('', image), params.compressionAlgorithm ?? 'BASIC')
+      : totalSize;
+    const pieceCount = maxPieceSize ? Math.max(1, Math.ceil(storedSize / maxPieceSize)) : 1;
+    const pieceSize  = maxPieceSize ? Math.min(maxPieceSize, storedSize) : storedSize;
     const usedPaths = new Set<string>();
     const oneSet = pieceCount > 1 && duplex === 1 && !isControlfile;
     const heldPieces: Array<{ path: string; sizeBytes: number }> = [];
@@ -556,7 +556,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       const path = usedPaths.has(candidate) ? `${candidate}.p${i}` : candidate;
       usedPaths.add(path);
       const size = i === pieceCount
-        ? (totalSize - pieceSize * (pieceCount - 1))
+        ? (storedSize - pieceSize * (pieceCount - 1))
         : pieceSize;
       if (!params.format && params.destination === undefined) {
         let overflow = this._recoveryAreaOverflow(size);
@@ -649,7 +649,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     }
 
     if (oneSet) {
-      const totalMs = simulateBackupElapsedMs(totalSize);
+      const totalMs = simulateBackupElapsedMs(storedSize);
       const set = BackupSetFactory.createBackupSet({
         scn: jobScn,
         type, level, path: heldPieces[0].path, sizeBytes: heldPieces[0].sizeBytes, tag, nowMs: rmanNowMs(this._ctx), elapsedMs: totalMs,
@@ -678,7 +678,7 @@ export class RmanJobEngine implements IRmanJobEngine {
             : [],
         });
       }
-      this._bus.emit({ type: 'BACKUP_SET_COMPLETE', jobId: job.id, bsKey: set.bsKey, tag, sizeBytes: totalSize, ...this._withThrottle(job, totalSize, totalMs) });
+      this._bus.emit({ type: 'BACKUP_SET_COMPLETE', jobId: job.id, bsKey: set.bsKey, tag, sizeBytes: storedSize, ...this._withThrottle(job, storedSize, totalMs) });
     }
 
     // Une sauvegarde rend a nouveau recuperables les fichiers qu'une
@@ -728,18 +728,19 @@ export class RmanJobEngine implements IRmanJobEngine {
     const header = ['channel ORA_DISK_1: starting full datafile backup set', 'channel ORA_DISK_1: specifying datafile(s) in backup set'].join('\n');
     const plans = files.map(file => {
       const blocks = Math.max(1, Math.ceil(file.sizeBytes / blockSize));
-      return { file, blocks, pieceCount: bySection ? Math.ceil(blocks / sectionBlocks) : Math.max(1, Math.ceil(file.sizeBytes / maxPiece)) };
+      const occupiedBlocks = Math.max(1, Math.min(blocks, Math.ceil(this._backupSetBytesOf([file]) / blockSize)));
+      return { file, blocks, occupiedBlocks, pieceCount: bySection ? Math.ceil(blocks / sectionBlocks) : Math.max(1, Math.ceil(occupiedBlocks * blockSize / maxPiece)) };
     });
     type Plan = typeof plans[number];
     const pieces = new Map<Plan, Array<{ path: string; sizeBytes: number }>>();
     const keys = new Map<Plan, number>();
     const images = new Map<Plan, { datafiles: Record<string, string>; scn: number | undefined }>();
     const writeSection = (plan: Plan, index: number): Result<void, RmanError> => {
-      const { file, blocks, pieceCount } = plan;
-      const first = bySection ? index * sectionBlocks + 1 : Math.floor(index * blocks / pieceCount) + 1;
-      const last = bySection ? Math.min(blocks, (index + 1) * sectionBlocks) : Math.floor((index + 1) * blocks / pieceCount);
+      const { file, blocks, occupiedBlocks, pieceCount } = plan;
+      const first = bySection ? index * sectionBlocks + 1 : Math.floor(index * occupiedBlocks / pieceCount) + 1;
+      const last = bySection ? Math.min(blocks, (index + 1) * sectionBlocks) : Math.floor((index + 1) * occupiedBlocks / pieceCount);
       const path = this._resolvePath(params.format, tag, 'datafile-full', index + 1, undefined);
-      const size = Math.max(1, (last - first + 1) * blockSize);
+      const size = Math.max(blockSize, (Math.min(last, occupiedBlocks) - first + 1) * blockSize);
       const named = `input datafile file number=${String(file.fileNo).padStart(5, '0')} name=${file.path}`;
       if (wholeDatabase) say(header + '\n' + named);
       else if (index === 0) say(named);
@@ -756,9 +757,10 @@ export class RmanJobEngine implements IRmanJobEngine {
       return ok(undefined);
     };
     const catalogue = (plan: Plan): Result<void, RmanError> => {
-      const totalMs = simulateBackupElapsedMs(plan.file.sizeBytes);
-      if (!bySection) this._bus.emit({ type: 'BACKUP_SET_COMPLETE', jobId: job.id, bsKey: keys.get(plan)!, tag, sizeBytes: plan.file.sizeBytes, ...this._withThrottle(job, plan.file.sizeBytes, totalMs) });
       const held = pieces.get(plan)!;
+      const setBytes = held.reduce((total, piece) => total + piece.sizeBytes, 0);
+      const totalMs = simulateBackupElapsedMs(setBytes);
+      if (!bySection) this._bus.emit({ type: 'BACKUP_SET_COMPLETE', jobId: job.id, bsKey: keys.get(plan)!, tag, sizeBytes: setBytes, ...this._withThrottle(job, setBytes, totalMs) });
       const set = BackupSetFactory.createBackupSet({
         scn: jobScn, type: 'FULL', level: 0, path: held[0].path, sizeBytes: held[0].sizeBytes, tag, nowMs: rmanNowMs(this._ctx),
         elapsedMs: totalMs, extraPieces: held.slice(1),
@@ -1121,6 +1123,11 @@ export class RmanJobEngine implements IRmanJobEngine {
       if (read.ok) out[log.path] = new TextDecoder().decode(read.value);
     }
     return out;
+  }
+
+  private _backupSetBytesOf(files: ReadonlyArray<DatafileInfo>): number {
+    const free = this._ctx.getDatafileFreeBytes?.();
+    return files.reduce((total, file) => total + Math.max(0, file.sizeBytes - (free?.get(file.fileNo) ?? 0)), 0);
   }
 
   private _bytesOf(paths: ReadonlyArray<string>): number {

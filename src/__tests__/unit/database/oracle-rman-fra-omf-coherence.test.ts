@@ -35,6 +35,8 @@
  *
  * Corrige ensuite : le refus ORA-19809 de la troisieme sauvegarde supposait que la zone ne reprend jamais de place. Elle reprend celle des sauvegardes
  * obsoletes selon la politique de retention (REDUNDANCY 1 par defaut) ; le refus ne vaut que lorsque rien n'est recuperable, d'ou CONFIGURE RETENTION POLICY TO NONE.
+ * Corrige encore : un jeu de sauvegarde ne contient que les blocs occupes (probe-rman-backup-set-holds-only-occupied-blocks). La sauvegarde complete pese
+ * 1419706368 octets et non plus 1739800576, la zone de 4 Go en loge trois avec leurs sauvegardes automatiques, et c'est la quatrieme qui est refusee.
  *
  * Discrimination par `git stash push -- src/database src/terminal src/network`
  * (sans -u, pour que les modules neufs restent chargeables) :
@@ -187,12 +189,13 @@ describe('la FRA est un QUOTA, pas seulement un répertoire', () => {
     run('configure retention policy to none;');
     expect(run('backup database;')).toContain('Finished backup');
     expect(run('backup database;')).toContain('Finished backup');
-    const third = run('backup database;');
+    expect(run('backup database;')).toContain('Finished backup');
+    const fourth = run('backup database;');
     rman.subShell.dispose();
-    expect(third).toContain('ORA-19809');
-    expect(third).toContain('ORA-19804');
+    expect(fourth).toContain('ORA-19809');
+    expect(fourth).toContain('ORA-19804');
     expect(sh(srv, 'find /u01/app/oracle/fast_recovery_area -name "*.bkp"')
-      .trim().split('\n').filter(Boolean).length).toBe(4);
+      .trim().split('\n').filter(Boolean).length).toBe(6);
   });
 
   it('V$RECOVERY_FILE_DEST et V$RECOVERY_AREA_USAGE comptent la pièce que LIST BACKUP montre', () => {
@@ -205,7 +208,7 @@ describe('la FRA est un QUOTA, pas seulement un répertoire', () => {
       .output.join('\n');
     const sets = sql.processLine('SELECT COUNT(*) FROM V$BACKUP_SET;').output.join('\n');
     sql.dispose();
-    expect(dest).toMatch(/\b1739800576\b/);
+    expect(dest).toMatch(/\b1429356544\b/);
     expect(usage).toMatch(/\b2\b/);
     expect(sets).toMatch(/\b2\b/);
   });

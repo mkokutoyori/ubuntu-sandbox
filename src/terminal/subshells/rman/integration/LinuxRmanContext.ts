@@ -36,6 +36,7 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 import { PathClock } from '@/network/core/time/PathClock';
 import { archivedLogFromPath } from '../core/archivedLogNaming';
 import { recoveryAreaUsage } from '@/database/oracle/storage/RecoveryArea';
+import { datafileSpace } from '@/database/oracle/storage/DatafileSpace';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import type { OracleNetSession } from '@/network/oracle-net/OracleNetClient';
 import {
@@ -268,6 +269,19 @@ export class LinuxRmanContext implements IRmanOracleContext {
 
   getNormalCloseCheckpointScn(): number | undefined {
     return this._oracle?.instance.normalCloseCheckpointScn();
+  }
+
+  getDatafileFreeBytes(): ReadonlyMap<number, number> | undefined {
+    if (this._netSession) {
+      const result = this.askRemote('SELECT FILE_ID, SUM(BYTES) AS FREE_BYTES FROM DBA_FREE_SPACE GROUP BY FILE_ID');
+      if (!result) return undefined;
+      const fileColumn = result.columns.findIndex((c) => c.name.toUpperCase() === 'FILE_ID');
+      const freeColumn = result.columns.findIndex((c) => c.name.toUpperCase() === 'FREE_BYTES');
+      if (fileColumn < 0 || freeColumn < 0) return undefined;
+      return new Map(result.rows.map((row) => [Number(row[fileColumn]), Number(row[freeColumn])]));
+    }
+    if (!this._oracle) return undefined;
+    return new Map(datafileSpace(this._oracle.storage).map((space) => [space.fileNo, space.freeBytes]));
   }
 
   getCheckpointTime(): Date | undefined {
