@@ -87,6 +87,18 @@ test('19-clinique-verrouillee.json (Linux security book, end of part 4) opens th
   expect(opened.pageErrors).toEqual([]);
 });
 
+const LINUX_SECURITY_REDUCED_LAB = join(process.cwd(), 'tutoriels/securiser-linux-de-zero-a-heros/labs/23-surface-reduite.json');
+
+test('23-surface-reduite.json (Linux security book, end of part 5) opens through the Import button, every device and cable, with /tmp mounted noexec and the access log append-only', async ({ page }) => {
+  const opened = await openLabThroughImportButton(page, LINUX_SECURITY_REDUCED_LAB);
+  expect(opened.missingCables).toEqual([]);
+  expect(opened.cables).toBe(opened.expectedCables);
+  expect(await runOnLabDevice(page, 'SRV-TILLEULS', 'findmnt -n -o FSTYPE,OPTIONS /tmp')).toMatch(/^tmpfs +rw,nosuid,nodev,noexec,relatime,size=524288k,inode64$/m);
+  expect(await runOnLabDevice(page, 'SRV-TILLEULS', 'lsattr /srv/dossiers/acces.log')).toMatch(/^-----a--------e------- \/srv\/dossiers\/acces\.log$/m);
+  expect(await runOnLabDevice(page, 'PC-PIRATE', 'curl -s -o /dev/null -w "%{http_code}\\n" http://192.168.20.10')).toMatch(/^200$/m);
+  expect(opened.pageErrors).toEqual([]);
+});
+
 const WINDOWS_SECURITY_LAB = join(process.cwd(), 'tutoriels/securiser-windows-server-de-zero-a-heros/labs/00-cabinet.json');
 
 test('00-cabinet.json (Windows Server security book) opens through the Import button, every device and cable, the offices reach the server and its weak points are the ones the book audits', async ({ page }) => {
