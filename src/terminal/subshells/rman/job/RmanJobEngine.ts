@@ -2089,19 +2089,22 @@ export class RmanJobEngine implements IRmanJobEngine {
     }
     const checkLogical = params.checkLogical === 'true';
     const defauts = new Map<number, BlockCorruptionType>();
+    const freeBytes = this._ctx.getDatafileFreeBytes?.();
+    const segmentBlocks = this._ctx.getDatafileSegmentBlocks?.();
     const files: ValidatedFile[] = datafiles.map(df => {
-      const read = this._ctx.vfs.readFile(df.path);
-      const text = read.ok ? new TextDecoder().decode(read.value) : '';
       const defaut = datafileFault(this._ctx.vfs, df, checkLogical);
       if (defaut !== null) defauts.set(df.fileNo, defaut);
       const blocksExamined = Math.max(1, Math.ceil(df.sizeBytes / blockSize));
-      const blocksUsed = Math.min(blocksExamined, Math.ceil(text.length / blockSize));
+      const blocksUsed = Math.min(blocksExamined, Math.ceil(this._backupSetBytesOf([df], freeBytes) / blockSize));
+      const kinds = defaut === null ? segmentBlocks?.get(df.fileNo) : undefined;
+      const dataBlocks = Math.min(kinds?.data ?? 0, blocksUsed);
       return {
         fileNo: df.fileNo, path: df.path,
         status: defaut === null ? 'OK' : 'FAILED',
         markedCorrupt: defaut === null ? 0 : blocksExamined,
         emptyBlocks: defaut === null ? blocksExamined - blocksUsed : 0,
         blocksExamined, highScn: df.frozenCheckpointScn ?? highScn,
+        dataBlocks, indexBlocks: Math.min(kinds?.index ?? 0, blocksUsed - dataBlocks),
       };
     });
     const sectionBlocks = params.sectionSize === undefined || fileFilter === undefined ? 0 : Math.max(1, Math.floor(Number(params.sectionSize) / blockSize));
