@@ -996,14 +996,26 @@ Les lignes inventees de `PortActivityLogProjection` et de `LinuxNetworkConfigMan
   les lignes de networkd portent `_TRANSPORT=syslog` la ou le vrai ecrit par le protocole natif (`journal`).
 - **ifup** (`ifupdown`) ecrit encore une ligne `... applied from configuration file` qu'aucun ifup n'ecrit ; il faut porter les messages
   d'`ifupdown` 0.8 ou ne rien ecrire.
-- **dhclient, dhcpd, charon** : les formes de leurs lignes n'ont pas ete confrontees aux sources (isc-dhcp 4.4.1, strongSwan 5.9.5).
+- **charon** : la forme de ses lignes n'a pas ete confrontee aux sources (strongSwan 5.9.5, `sys_logger.c`). dhclient, dhcpd et le DHCP
+  de networkd sont portes (sonde `probe-dhcp-journal-speaks-like-dhcpd-dhclient-and-networkd.test.ts`).
+- **dhclient** (isc-dhcp 4.4.1, `client/dhclient.c`) : le delai de renouvellement n'est pas tire au hasard. `dhcpack()` prend T1 de
+  l'option 58, a defaut `expiry / 2 + 1`, puis le place entre `(T1*3+3)/4` et `(T1*3+3)/4 + (T1+2)/4` ; le simulateur renouvelle a T1
+  exact et ecrit `bound to ... -- renewal in 300 seconds.` pour chaque bail de 600 s. Et toutes ses lignes sont attribuees au processus
+  `dhclient <iface>` qui reste apres l'echange, alors que le vrai ecrit la premiere sequence (DISCOVER .. `bound to`) sous le pid du
+  processus de premier plan, puis forke.
+- **dhcpd** (`server/dhcp.c`, `dhcprequest`) : un DHCPREQUEST auquel le moteur ne repond pas n'ecrit rien ; isc ecrit la ligne de la
+  requete suivie de sa raison (`: ignored (not authoritative).`, `: unknown lease X.`, et au niveau debug `: not our server id`). Le moteur
+  ne distingue pas ces raisons (`processRequestWithNak` rend `null`).
+- **DHCP de networkd** : `networkctl forcerenew` rend le bail du client et en redemande un, la ou networkd 249 envoie un FORCERENEW aux
+  clients de son serveur DHCP integre ; `ip addr` montre `valid_lft forever preferred_lft forever` pour une adresse `dynamic` obtenue
+  par DHCP (mesure : bail de 600 s), la ou le noyau decompte la duree du bail.
 - **systemd-hostnamed** : sa propre activation par D-Bus (`Starting Hostname Service...`, `Started Hostname Service.`) n'est pas ecrite.
 - **DHCP de systemd-networkd** : `netplan apply` ou un demarrage de `systemd-networkd` lance `DHCPClient.requestLease`, synchrone, sur
   chaque interface en `dhcp4: true` ; sur un lien cable sans serveur, l'horloge simulee avance de tout le budget DISCOVER d'isc
   (`ISC_DISCOVER_INTERVALS_SECONDS`, 60 s par interface ; 240 s mesurees au demarrage d'un `linux-server`). Le vrai networkd ne bloque
   rien : son client DHCP est asynchrone. C'est aussi pourquoi l'import garde `systemd-networkd` en marche pendant son amorcage (les
   interfaces sont celles de l'export, qui enregistre l'etat vivant).
-**Pourquoi ce n'est pas ferme** : chaque point demande sa source (le pilote, ifupdown, isc-dhcp, strongSwan) ou un changement du chemin
+**Pourquoi ce n'est pas ferme** : chaque point demande sa source (le pilote, ifupdown, strongSwan) ou une brique du moteur DHCP, ou un changement du chemin
 d'import ; ils sont independants du defaut ferme (des lignes inventees).
 
 ### [systemd] ce que `systemctl status` de jammy montre encore et que le simulateur ne montre pas

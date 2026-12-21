@@ -210,6 +210,7 @@ import { Bind9Service } from './linux/bind9/Bind9Service';
 import { attachOrderedCapture } from '../hardware/PortTap';
 import { settleOrderedDeliveries } from '../hardware/FrameLineage';
 import { LinuxDhcpdService } from './linux/dhcp/LinuxDhcpdService';
+import { dhclientPidFor } from './linux/dhcp/DhclientProcess';
 import { LinuxDhcpd6Service } from './linux/dhcp/LinuxDhcpd6Service';
 import { seedDhcpdFiles } from './linux/dhcp/DhcpdFiles';
 import { ServiceScriptRunner } from './linux/service/ServiceScriptRunner';
@@ -1057,6 +1058,7 @@ export abstract class LinuxMachine extends EndHost
     });
     this.executor.serviceMgr.registerConfigCheck('named', () => this.bind9.checkConfig());
 
+    this.dhcpClient.setLogSink((iface, line) => this.journalDhclientLine(iface, line));
     seedDhcpdFiles({
       exists: (path) => this.executor.vfs.exists(path),
       mkdirp: (path) => {
@@ -1067,9 +1069,9 @@ export abstract class LinuxMachine extends EndHost
     this.dhcpd = new LinuxDhcpdService(this, {
       read: (path) => this.executor.vfs.readFile(path),
       write: (path, content) => { this.executor.vfs.writeFile(path, content, 0, 0, 0o022); },
-      log: (message) => this.executor.logMgr.logDaemon(
+      log: (message, priority, facility) => this.executor.logMgr.logDaemon(
         'dhcpd', message, this.executor.serviceMgr.getPortBinding('isc-dhcp-server')?.mainPid,
-        'isc-dhcp-server'),
+        'isc-dhcp-server', priority, facility),
     });
     this.dhcpd.getEngine().setEventBus(this.getBus());
     this.dhcpd6 = new LinuxDhcpd6Service(this, {
@@ -4028,8 +4030,16 @@ export abstract class LinuxMachine extends EndHost
     this.publishResolvedState();
   }
 
+  private journalDhclientLine(iface: string, line: string): void {
+    const pid = dhclientPidFor(this.executor.processMgr, iface);
+    if (pid !== undefined) this.executor.logMgr.logDaemon('dhclient', line, pid);
+  }
+
   protected override onDhcpLeaseConfigured(iface: string): void {
     const lease = this.dhcpClient.getState(iface)?.lease;
+    if (lease && dhclientPidFor(this.executor.processMgr, iface) === undefined) {
+      this.executor.announceNetworkdDhcpv4Address(iface, lease.ipAddress, new SubnetMask(lease.subnetMask).toCIDR(), lease.defaultGateway);
+    }
     this.publishDhcpTimeSources(iface, lease?.ntpServers ?? []);
     const dns = lease?.dnsServers ?? [];
     if (dns.length === 0) return;
@@ -4071,6 +4081,7 @@ export abstract class LinuxMachine extends EndHost
   }
 
   protected override onDhcpLeaseReleased(iface: string): void {
+    if (dhclientPidFor(this.executor.processMgr, iface) === undefined) this.executor.announceNetworkdDhcpLeaseLost(iface);
     this.publishDhcpTimeSources(iface, []);
     const previous = this.dhcpResolverEntries.get(iface);
     this.dhcpResolverEntries.delete(iface);
