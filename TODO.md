@@ -1241,25 +1241,36 @@ pair est enregistre le premier) ; le simulateur repond `veth0` (6) puis `veth1` 
 (l'ordre de `pcap_findalldevs` suit l'indice) et par les alias `%N` ; `tcpreplay-oracle` ne compare donc que l'ensemble des noms `veth*`.
 **Pourquoi ce n'est pas ferme** : plusieurs suites epinglent les indices et les lignes de `ip link` d'une paire.
 
-### [vfs] la taille d'un fichier compte des unites UTF-16 du texte, pas des octets
-**Mesure** : `printf 'é' > /tmp/x` puis `ls -l` et `stat -c %s` disent 1, `wc -c` dit 2 (l'octet reel). Un
-fichier est range comme texte (UTF-8 quand c'est valide, une unite d'echappement par octet sinon) et l'inode
-retient `content.length`. Un fichier binaire plein d'octets non UTF-8 compte juste ; un fichier avec des
-paires UTF-8 valides compte en moins. **Pourquoi ce n'est pas ferme** : la taille est lue par de nombreux
-sites (`ls`, `stat`, `du`, SFTP, SCP) et doit venir d'un seul calcul sur les octets.
-**Essai mesure et retire** : compter l'inode en octets (`fileTextToBytes(...).length`), ranger le conteneur gzip
-de `ArchiveCommands` et `rsyslog/engine/Latin1.ts` en texte de fichier, fait passer
-`probe-gzip-ecrit-du-vrai-gzip` (35 octets) et rend rouges 11 fichiers qui sont verts sur la base :
-`lastlog-binary-store`, `utmpx-records`, `scenario-session-02-last-lastb`, `scenario-session-06-binary-logs`,
-`linux-rsyslog-crypto`, `linux-rsyslog-impstats-push`, `linux-rsyslog-omfile`, `rsyslog-crypto-omfile`,
-`rsyslog-crypto-queue`, plus `nginx-gzip` et `tftp` (deux tests qui posaient l'ancienne convention, corriges
-dans ce lot). Ces producteurs rangent des CHAINES BINAIRES (un caractere par octet) dans le VFS : conteneurs
-gzip de `gzip`/`tar -z`/logrotate, journaux et files d'attente rsyslog, `wtmp`/`utmp`/`lastlog`. Tant qu'ils
-ne sont pas migres vers `bytesToFileText`, la taille en octets les gonfle, et un `scp` d'un `.gz` fait par
-`gzip` arrive altere. Le lecteur gzip (`gzipBytesOf`) accepte les deux formes en attendant.
-Consequence mesuree (livre Syslog, chapitre 8) : `probe-gzip-ecrit-du-vrai-gzip` passe ou echoue selon l'HEURE. Le
-champ MTIME de l'en-tete est l'heure reelle ; chacun de ses octets au-dela de 0x7f est range en UTF-8 sur deux octets,
-si bien que `wc -c < /tmp/a.gz` rend 35 ou 36 selon la seconde ou le fichier est cree, sur la base comme apres.
+### [xxd] les options autres que `-l`, `-s` et `-r` sont acceptees et ignorees
+**Mesure** : `xxd -p -l 2 /tmp/t.tgz` repond `00000000: 1f8b  ..`, la mise en page par defaut, au lieu de `1f8b` ; `-p`, `-c`, `-g`,
+`-u`, `-i`, `-b`, `-e` et `-o` passent de meme sans effet ni refus (`Xxd.ts` saute tout argument qui commence par `-`).
+**Pourquoi ce n'est pas ferme** : chaque option change la mise en page, et le source de reference (`src/xxd/xxd.c` de vim, a la version
+que le simulateur annonce) n'a pas ete lu ; la sonde `probe-vfs-files-hold-bytes-stat-wc-xxd-agree` lit donc la mise en page par defaut.
+
+### [zip] `zip` ecrit une enveloppe maison que `file` presente comme une archive Zip
+**Mesure** : `zip /tmp/z.zip /tmp/a` ecrit `!<simzip>\n{"v":1,"members":[...]}` (129 octets, JSON en clair) et `file /tmp/z.zip` repond
+`Zip archive data, at least v2.0 to extract` : la reponse vient de l'enveloppe, pas d'un en-tete `PK\x03\x04`. Un `.zip` copie par `scp`
+vers une vraie machine n'est lisible par aucun `unzip`. `tar` a la meme limite, deja notee (lot 23, `!<simtar>`).
+**Pourquoi ce n'est pas ferme** : ecrire les en-tetes locaux et le repertoire central (APPNOTE de PKWARE) demande un port de `zip`/`unzip`
+d'Info-ZIP, et `zipinfo`, `unzip -l` et leurs sondes lisent aujourd'hui l'enveloppe.
+
+### [curl] `-v` sur une operation qui expire n'imprime que `* Trying`
+**Mesure** : vers `nc -l -p 8080` qui ne repond jamais, `curl -v -m 1 -d 'a=b' http://10.0.0.2:8080/` imprime `*   Trying 10.0.0.2:8080...`
+puis `curl: (28) Operation timed out after 1009 milliseconds with 0 bytes received` ; la requete est pourtant partie (le fichier de `nc` la
+contient en entier). Les lignes `* Connected to`, `> POST`, les en-tetes et `> ` ne sont pas imprimees : la trace accumulee n'est rendue que
+sur une reponse.
+**Pourquoi ce n'est pas ferme** : l'ordre exact des lignes de trace de curl 8.5.0 sur une expiration (et l'ordre `Content-Length` /
+`Content-Type` qu'il ecrit pour `-d`, que le simulateur inverse peut-etre) doit venir de `lib/http.c` et `lib/multi.c` a l'etiquette
+`curl-8_5_0`, non lus.
+
+### [windows-audit] `scenario-20-lateral-compromise` : les 4688/4689 de la ligne de base chassent le 4624 de `/c:5`
+**Mesure** : rouge sur la base (`git stash push -- src/network src/crypto`, 21/12/2026) comme apres le lot des octets du VFS. Le cas
+« WKS wevtutil qe Security remonte au moins un evenement 4624 apres logon » lit `wevtutil qe Security /c:5 /rd:true /f:text` et n'y
+trouve que des 4688 (Process Creation) et 4689 (Process Termination) du `pwsh.exe` qui vient de tourner : la ligne de base cliente de
+`WindowsAuditPolicy.ts` (`CLIENT_SERVER_BASELINE`) active ces deux sous-categories en succes.
+**Pourquoi ce n'est pas ferme** : il faut savoir si un Windows client livre Process Creation et Process Termination actives (alors le
+test a une fenetre trop etroite) ou a `No Auditing` (alors la ligne de base invente des evenements) ; la page de Microsoft sur la
+politique d'audit par defaut n'a pas ete lue.
 
 ### [transfert] ce que la conversion fichier -> octets ne couvre pas encore
 Les deux adaptateurs de `ISftpFileSystem` pour Linux (`LinuxSftpFSAdapter` cote serveur, `VfsSftpFileSystem`
@@ -1268,8 +1279,14 @@ leur conversion est maintenant commune (`wireStringOfFileText`). Restent : les a
 (`FortiShell`), que cette conversion n'a pas touches, le systeme de fichiers Windows derriere le meme
 contrat, `curl -d @fichier` (l'arobase n'est pas lue), et `wget` : `wget -O /tmp/f http://10.0.1.10/` repond
 `Connection refused` sur un nginx qui repond a `curl`, et sort avec le code 0.
+Cote Windows, `WindowsFileSystem.writeFile` compte la taille en unites UTF-16 (`entry.size = content.length`) et
+`WindowsSftpFSAdapter` remet le texte au fil sans conversion : un `é` ecrit sur un poste Windows part en un seul
+caractere tronque a l'octet. Le VFS Linux et l'adaptateur SFTP des routeurs (`RouterSftpFileSystem`) convertissent
+depuis le lot des octets du VFS (21/12/2026).
 **Pourquoi ce n'est pas ferme** : fusionner les deux adaptateurs change les messages que les suites SFTP/SCP
-affirment ; `wget` et FortiOS demandent leur propre sonde.
+affirment ; `wget` et FortiOS demandent leur propre sonde. Pour Windows, les octets d'un fichier dependent de
+celui qui l'ecrit (`echo >` de cmd ecrit la page de code OEM, `Out-File` de PowerShell 7 de l'UTF-8 sans BOM) :
+il faut decider ce que le magasin garde avant de convertir, sur la documentation de chaque commande.
 
 ### [dhcp] `dhclient` : options acceptees qu'aucun moteur ne lit
 Mesure sur le source d'isc-dhcp 4.4.1 (`client/dhclient.c`, boucle d'arguments ; la version annoncee par le paquet `isc-dhcp-server` du simulateur) : la ligne de commande est portee telle quelle

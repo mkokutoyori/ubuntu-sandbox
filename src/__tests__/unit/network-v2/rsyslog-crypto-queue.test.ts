@@ -11,6 +11,7 @@
  * so these are non-regression checks of the new read path), the segmentedDisk refusal and the missing file name (both already
  * worded after queue.c by the previous commit).
  */
+import { fileTextByteLength } from '@/crypto/encoding';
 import { describe, expect, it } from 'vitest';
 import { LabHost, LabNetwork, lines, startRsyslog, submitLocal, type LabEngine } from './_helpers/rsyslogLab';
 
@@ -50,8 +51,8 @@ describe('encrypted disk queue', () => {
     submit(started.engine, 'one', 'two');
     const data = started.host.fileSystem.get(`${SPOOL}/dq.00000001`) ?? '';
     expect(data).not.toContain('one');
-    expect(data.length).toBeGreaterThan(0);
-    expect(data.length % 16).toBe(0);
+    expect(fileTextByteLength(data)).toBeGreaterThan(0);
+    expect(fileTextByteLength(data) % 16).toBe(0);
     expect(started.host.fileSystem.get(`${SPOOL}/dq.00000001.encinfo`)).toMatch(/^FILETYPE:rsyslog-enrcyption-info\nIV:[0-9a-f]{32}\n$/);
   });
 
@@ -59,7 +60,7 @@ describe('encrypted disk queue', () => {
     const started = lab(stuck(ENCRYPTED));
     submit(started.engine, 'one', 'two');
     started.engine.engine.stop();
-    const size = (started.host.fileSystem.get(`${SPOOL}/dq.00000001`) ?? '').length;
+    const size = fileTextByteLength(started.host.fileSystem.get(`${SPOOL}/dq.00000001`) ?? '');
     expect(started.host.fileSystem.get(`${SPOOL}/dq.00000001.encinfo`)).toMatch(new RegExp(`\\nEND:${size}\\n$`));
     expect(started.host.fileSystem.get(`${SPOOL}/dq.qi`)).toContain('iQueueSize');
     expect(started.host.fileSystem.get(`${SPOOL}/dq.qi`)).not.toContain('probe');
@@ -80,7 +81,7 @@ describe('encrypted disk queue', () => {
     submit(first.engine, 'alpha', 'beta');
     first.engine.engine.stop();
     const info = first.host.fileSystem.get(`${SPOOL}/dq.qi`) ?? '';
-    const size = (first.host.fileSystem.get(`${SPOOL}/dq.00000001`) ?? '').length;
+    const size = fileTextByteLength(first.host.fileSystem.get(`${SPOOL}/dq.00000001`) ?? '');
     expect(size % 16).toBe(0);
     expect(info).toContain(`+tVars.disk.sizeOnDisk:2:${String(size).length}:${size}:`);
     expect(info).toContain(`+iCurrOffs:2:${String(size).length}:${size}:`);

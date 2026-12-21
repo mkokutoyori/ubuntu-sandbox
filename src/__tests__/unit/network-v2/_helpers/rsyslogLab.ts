@@ -1,3 +1,4 @@
+import { fileTextByteLength, joinFileText, wireStringOfFileText } from '@/crypto/encoding';
 import type { Errno } from '@/network/core/Errno';
 import type {
   Datagram, DatagramOptions, FileHandle, FileStat, HttpPostOutcome, HttpPostRequest, OpenReadResult, ListenOptions, ListenOutcome, LocalSocketBinding, LocalSocketMessage, LocalSocketOptions, LocalStreamBinding, LocalStreamOptions, LocalStreamStage, ProcessDetails, OpenFileOptions, OpenFileResult, Resolution, RsyslogHost, SrvRecord, StreamConnection, StreamOptions,
@@ -112,7 +113,7 @@ export class LabHost implements RsyslogHost {
     openRead: (path: string): OpenReadResult => {
       const content = this.fileSystem.get(path);
       if (content === undefined) return { error: 'No such file or directory', missing: true };
-      return { file: { inode: this.inodeOf(path), read: (offset, length) => (this.fileSystem.get(path) ?? '').slice(offset, offset + length), close: () => undefined } };
+      return { file: { inode: this.inodeOf(path), read: (offset, length) => wireStringOfFileText(this.fileSystem.get(path) ?? '').slice(offset, offset + length), close: () => undefined } };
     },
     realpath: (path: string): string | null => (this.fileSystem.has(path) || this.directories.has(path) ? path : null),
     remove: (path: string): boolean => this.fileSystem.delete(path),
@@ -125,10 +126,9 @@ export class LabHost implements RsyslogHost {
       const regex = new RegExp(`^${pattern.replace(/[.+^${}()|\\]/g, '\\$&').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]')}$`);
       return [...this.fileSystem.keys()].filter((path) => regex.test(path)).sort();
     },
-    statSize: (path: string): number | null => this.fileSystem.get(path)?.length ?? null,
-    readFrom: (path: string, offset: number): { text: string; size: number; inode: string } | null => {
+    statSize: (path: string): number | null => {
       const content = this.fileSystem.get(path);
-      return content === undefined ? null : { text: content.slice(offset), size: content.length, inode: path };
+      return content === undefined ? null : fileTextByteLength(content);
     },
     write: (path: string, text: string): boolean => {
       this.fileSystem.set(path, text);
@@ -316,7 +316,7 @@ export class LabHost implements RsyslogHost {
 
   private statOf(path: string): FileStat | null {
     const content = this.fileSystem.get(path);
-    if (content !== undefined) return { inode: this.inodeOf(path), size: content.length, mtimeMs: this.nowMs, ctimeMs: this.nowMs, kind: 'file' };
+    if (content !== undefined) return { inode: this.inodeOf(path), size: fileTextByteLength(content), mtimeMs: this.nowMs, ctimeMs: this.nowMs, kind: 'file' };
     if (this.directories.has(path)) return { inode: this.inodeOf(path), size: 0, mtimeMs: this.nowMs, ctimeMs: this.nowMs, kind: 'directory' };
     return null;
   }
@@ -338,7 +338,7 @@ export class LabHost implements RsyslogHost {
     const handle: FileHandle = {
       path,
       write: (text: string) => {
-        files.set(path, (files.get(path) ?? '') + text);
+        files.set(path, joinFileText(files.get(path) ?? '', text));
         return null;
       },
       flush: () => undefined,

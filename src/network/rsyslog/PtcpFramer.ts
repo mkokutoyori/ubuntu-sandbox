@@ -1,4 +1,5 @@
 import { posixToJsSource } from '@/network/devices/linux/regex/PosixRegex';
+import { bytesToBinaryString } from '@/crypto/encoding';
 
 type InputState = 'at-frame-start' | 'in-octet-count' | 'in-message' | 'in-message-truncation';
 type Framing = 'octet-stuffing' | 'octet-counting';
@@ -38,11 +39,6 @@ function cStringLength(buffer: Uint8Array, from: number): number {
   return end - from;
 }
 
-function latin1(buffer: Uint8Array, from: number, length: number): string {
-  let text = '';
-  for (let index = from; index < from + length; index++) text += String.fromCharCode(buffer[index]);
-  return text;
-}
 
 export class PtcpFramer {
   private state: InputState = 'at-frame-start';
@@ -107,7 +103,7 @@ export class PtcpFramer {
       return;
     }
     const tailLength = cStringLength(this.message, this.currentLine);
-    const matched = this.startRegex !== null && this.startRegex.test(latin1(this.message, this.currentLine, tailLength));
+    const matched = this.startRegex !== null && this.startRegex.test(bytesToBinaryString(this.message.subarray(this.currentLine, this.currentLine + tailLength)));
     if (this.currentLine > 0 && matched) {
       const keep = cStringLength(this.message, this.currentLine);
       this.saved.set(this.message.subarray(this.currentLine, this.currentLine + keep), 0);
@@ -191,7 +187,7 @@ export class PtcpFramer {
       let reach = 1;
       while (reach < available && !this.isFrameDelimiter(data[at + reach])) reach++;
       this.sink.error(
-        `imptcp ${settings.inputName}: message received is at least ${reach} byte larger than max msg size; message will be split starting at: "${latin1(data, at, Math.min(reach, MAX_QUOTED_BYTES))}"\n`,
+        `imptcp ${settings.inputName}: message received is at least ${reach} byte larger than max msg size; message will be split starting at: "${bytesToBinaryString(data.subarray(at, at + Math.min(reach, MAX_QUOTED_BYTES)))}"\n`,
       );
       this.frameOversize = true;
       this.submitAndCount();

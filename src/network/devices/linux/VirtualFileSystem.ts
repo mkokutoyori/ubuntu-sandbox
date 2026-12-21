@@ -6,7 +6,7 @@ import { UFW_PACKAGE_FILES } from './netfilter/UfwPackageFiles';
 import { UFW_RULES_FILES, UFW_SHARED_RULES_DIRECTORY } from './netfilter/UfwInit';
 import { deferContent } from '@/network/core/DeferredContent';
 import { UBUNTU_2204_SSH_CONFIG } from '@/network/protocols/ssh/client/UbuntuSshClientConfigFile';
-import { bytesToFileText } from '@/crypto/encoding';
+import { bytesToFileText, fileTextByteLength, fileTextToBytes, joinFileText } from '@/crypto/encoding';
 /**
  * Inode-based Virtual File System for Linux device simulation.
  * Supports files, directories, symlinks, hard links, FIFOs, and special devices.
@@ -783,9 +783,10 @@ export class VirtualFileSystem {
       const existing = this.inodes.get(existingId);
       if (existing && existing.type === 'file') {
         if (!this.canWriteFile(existing, uid, gid, gids)) return null;
-        if (!this.fitsBytes(content.length - existing.size)) return null; // ENOSPC
+        const bytes = fileTextByteLength(content);
+        if (!this.fitsBytes(bytes - existing.size)) return null; // ENOSPC
         existing.content = content;
-        this.resize(existing, content.length);
+        this.resize(existing, bytes);
         existing.mtime = this.nowMs();
         this.emitChange({ kind: 'modified', path: this.canonicalKey(path), inode: existing.id });
         return existing;
@@ -795,10 +796,11 @@ export class VirtualFileSystem {
 
     // A new file costs an inode as well as its bytes; a volume can run
     // out of either (docs/PRD-Pannes.md §F9.1, §F9.2).
-    if (!this.fitsInode() || !this.fitsBytes(content.length)) return null;
+    const bytes = fileTextByteLength(content);
+    if (!this.fitsInode() || !this.fitsBytes(bytes)) return null;
     const inode = this.allocChild(parentInode, 'file', permissions, uid, gid);
     inode.content = content;
-    this.resize(inode, content.length);
+    this.resize(inode, bytes);
     parentInode.children.set(basename, inode.id);
     parentInode.mtime = this.nowMs();
     this.emitChange({ kind: 'created', path: this.canonicalKey(path), directory: false });
@@ -946,10 +948,8 @@ export class VirtualFileSystem {
   }
 
   readFileBytes(path: string, count: number): string {
-    const inode = this.resolveInode(path);
-    if (!inode) return '';
-
-    if (inode.type === 'chardev') {
+    const inode = this.remoteFor(path) ? null : this.resolveInode(path);
+    if (inode?.type === 'chardev') {
       switch (inode.deviceType) {
         case 'null': return '';
         case 'zero': return '\0'.repeat(count);
@@ -960,12 +960,39 @@ export class VirtualFileSystem {
         }
       }
     }
+    return bytesToFileText(this.readBytesAt(path, 0, count) ?? new Uint8Array(0));
+  }
 
-    if (inode.type === 'file') {
-      const data = inode.generator ? inode.generator() : inode.content;
-      return data.slice(0, count);
+  readBytesAt(path: string, offset: number, count: number): Uint8Array | null {
+    const remote = this.remoteFor(path);
+    if (remote) {
+      const text = remote.read(this.canonicalKey(path));
+      return text === null ? null : fileTextToBytes(text).slice(offset, offset + count);
     }
-    return '';
+    const inode = this.resolveInode(path);
+    if (inode?.type !== 'file') return null;
+    if (inode.generator) return fileTextToBytes(inode.generator()).slice(offset, offset + count);
+    if (inode.content.length === inode.size) return fileTextToBytes(inode.content.slice(offset, offset + count));
+    return fileTextToBytes(inode.content).slice(offset, offset + count);
+  }
+
+  writeBytesAt(path: string, offset: number, bytes: Uint8Array, uid: number, gid: number, umask: number): boolean {
+    const remote = this.remoteFor(path);
+    const inode = remote ? null : this.resolveInode(path);
+    const local = inode?.type === 'file' && !inode.generator ? inode : null;
+    const current = remote ? remote.read(this.canonicalKey(path)) ?? '' : local?.content ?? '';
+    const size = remote ? fileTextByteLength(current) : local?.size ?? 0;
+    const nextSize = Math.max(size, offset + bytes.length);
+    if (!remote && current.length === size) {
+      const head = current.length >= offset ? current.slice(0, offset) : current + '\0'.repeat(offset - current.length);
+      const content = joinFileText(joinFileText(head, bytesToFileText(bytes)), current.slice(offset + bytes.length));
+      return this.writeFile(path, content, uid, gid, umask, false, nextSize);
+    }
+    const whole = fileTextToBytes(current);
+    const next = new Uint8Array(Math.max(whole.length, offset + bytes.length));
+    next.set(whole);
+    next.set(bytes, offset);
+    return this.writeFile(path, bytesToFileText(next), uid, gid, umask, false, nextSize);
   }
 
   /** POSIX-ish write check on an existing file: root bypass, owner→
@@ -1075,15 +1102,15 @@ export class VirtualFileSystem {
       if (!this.canWriteFile(inode, uid, gid, gids)) return false;
       if (this.deniedByProtectedCreate(path, inode, uid)) return false;
       const nextSize = declaredSizeBytes
-        ?? (append ? inode.content.length + content.length : content.length);
+        ?? (append ? inode.size + fileTextByteLength(content) : fileTextByteLength(content));
       if (!this.fitsBytes(nextSize - inode.size)) return false; // ENOSPC
       const previous = inode.content;
       if (append) {
-        inode.content += content;
+        inode.content = joinFileText(inode.content, content);
       } else {
         inode.content = content;
       }
-      this.resize(inode, declaredSizeBytes ?? inode.content.length);
+      this.resize(inode, nextSize);
       inode.mtime = this.nowMs();
       this.emitWrite({
         path: this.canonicalKey(path),
@@ -1109,7 +1136,7 @@ export class VirtualFileSystem {
       // is what the volume has to have room for — checking only
       // `content.length` here would let `truncate -s 1G` fit on a full
       // disk, since its placeholder content is empty.
-      if (!this.fitsBytes(declaredSizeBytes ?? content.length)) return false; // ENOSPC
+      if (!this.fitsBytes(declaredSizeBytes ?? fileTextByteLength(content))) return false; // ENOSPC
       const perms = 0o666 & ~umask;
       const newInode = this.createFileAt(path, content, perms, uid, gid, gids);
       if (newInode !== null) {
@@ -1226,14 +1253,15 @@ export class VirtualFileSystem {
         if (held.immutable) return 'Operation not permitted';
         if (held.linkCount <= 0) {
           descriptor.lostLines += 1;
-          descriptor.lostBytes += text.length;
+          descriptor.lostBytes += fileTextByteLength(text);
           return null;
         }
-        if (!this.fitsBytes(text.length)) return 'No space left on device';
+        const bytes = fileTextByteLength(text);
+        if (!this.fitsBytes(bytes)) return 'No space left on device';
         if (this.isReadOnly(canonical)) return 'Read-only file system';
         const previous = held.content;
-        held.content += text;
-        this.resize(held, held.content.length);
+        held.content = joinFileText(held.content, text);
+        this.resize(held, held.size + bytes);
         held.mtime = this.nowMs();
         this.emitWrite({ path: canonical, previous, current: held.content, created: false, truncated: false }, held.id);
         return null;
@@ -1506,7 +1534,7 @@ export class VirtualFileSystem {
 
     const inode = this.allocChild(parentInode, 'symlink', permissions, uid, gid);
     inode.target = target;
-    this.resize(inode, target.length);
+    this.resize(inode, fileTextByteLength(target));
     parentInode.children.set(basename, inode.id);
     parentInode.mtime = this.nowMs();
     this.emitChange({ kind: 'created', path: this.canonicalKey(path), directory: false });

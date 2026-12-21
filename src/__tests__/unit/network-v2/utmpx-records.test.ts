@@ -19,7 +19,7 @@ import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { UT, Utmpx } from '@/network/devices/linux/login/UtmpxRecord';
-import { binaryStringToBytes } from '@/crypto/encoding';
+import { fileTextToBytes } from '@/crypto/encoding';
 
 beforeEach(() => {
   resetCounters();
@@ -48,7 +48,7 @@ async function buildLan() {
 
 function records(server: LinuxServer, path: string): Utmpx[] {
   const vfs = (server as unknown as { executor: { vfs: { readFile(p: string): string | null } } }).executor.vfs;
-  const bytes = binaryStringToBytes(vfs.readFile(path) ?? '');
+  const bytes = fileTextToBytes(vfs.readFile(path) ?? '');
   return Array.from({ length: Math.floor(bytes.length / 384) }, (_, i) => new Utmpx(bytes.subarray(i * 384, (i + 1) * 384)));
 }
 

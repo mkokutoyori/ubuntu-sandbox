@@ -207,7 +207,7 @@ function readAsWireString(host: CurlHost, path: string): string | null {
 function bodyFor(opts: CurlOptions, host: CurlHost): string | null {
   if (opts.uploadFile !== null) return readAsWireString(host, opts.uploadFile);
   if (opts.data.length === 0) return null;
-  return opts.data.join('&');
+  return wireStringOfFileText(opts.data.join('&'));
 }
 
 function methodFor(opts: CurlOptions): string {
@@ -504,7 +504,7 @@ async function performHttpRequest(
   let formContentType: string | undefined;
   let corpsForm: string | null = null;
   if (opts.form.length > 0) {
-    const forme = buildMultipart(opts.form, (p) => readAsWireString(host, p));
+    const forme = buildMultipart(opts.form, (p) => host.readFile(p));
     if (forme.ok === false) {
       return {
         ok: false, code: forme.code, message: forme.message,

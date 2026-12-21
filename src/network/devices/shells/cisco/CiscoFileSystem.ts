@@ -34,6 +34,7 @@ import { simulationDate } from '@/network/core/SystemClock';
 
 import { CISCO_HARDWARE_PROFILES, type CiscoChassisProfile } from './CiscoCommonShow';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
+import { fileTextByteLength } from '@/crypto/encoding';
 
 export interface CiscoFile {
   name: string;
@@ -123,7 +124,7 @@ export class CiscoFileSystem {
 
   write(name: string, content: string): void {
     const n = stripFs(name);
-    this.flash.set(n, { name: n, content, size: content.length, modified: this.now() });
+    this.flash.set(n, { name: n, content, size: fileTextByteLength(content), modified: this.now() });
   }
 
   /** Rend vrai si le fichier existait. */

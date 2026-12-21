@@ -1,7 +1,6 @@
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 import type { VirtualFileSystem } from './VirtualFileSystem';
-import { binaryStringToBytes, bytesToBinaryString } from '@/crypto/encoding';
 import { LASTLOG_FILE, LASTLOG_RECORD_SIZE } from './login/LastlogTool';
 
 export const LASTLOG_PATH = LASTLOG_FILE;
@@ -55,7 +54,7 @@ export class LinuxLastlogRegistry {
     view.setInt32(0, Math.floor(when / 1000), true);
     record.set(new TextEncoder().encode(tty).subarray(0, LINE_SIZE), 4);
     record.set(new TextEncoder().encode(sourceHost).subarray(0, HOST_SIZE), 4 + LINE_SIZE);
-    this.splice(uid, bytesToBinaryString(record));
+    this.splice(uid, record);
     return before;
   }
 
@@ -70,36 +69,32 @@ export class LinuxLastlogRegistry {
 
   reset(): void {
     this.previous.clear();
-    this.store(new Uint8Array(0));
+    this.vfs?.writeFile(LASTLOG_PATH, '', 0, 0, 0o022);
   }
 
   clearUser(user: string): void {
     const uid = this.uidOf(user);
     if (uid === undefined) return;
-    if ((this.vfs?.readFile(LASTLOG_PATH) ?? '').length < (uid + 1) * LASTLOG_RECORD_SIZE) return;
-    this.splice(uid, '\0'.repeat(LASTLOG_RECORD_SIZE));
+    if (this.recordBytes(uid) === null) return;
+    this.splice(uid, new Uint8Array(LASTLOG_RECORD_SIZE));
   }
 
   filePath(): string {
     return LASTLOG_PATH;
   }
 
-  private splice(uid: number, record: string): void {
-    const content = this.vfs?.readFile(LASTLOG_PATH) ?? '';
-    const offset = uid * LASTLOG_RECORD_SIZE;
-    const head = content.length >= offset ? content.slice(0, offset) : content + '\0'.repeat(offset - content.length);
-    this.vfs?.writeFile(LASTLOG_PATH, head + record + content.slice(offset + LASTLOG_RECORD_SIZE), 0, 0, 0o022);
+  private splice(uid: number, record: Uint8Array): void {
+    this.vfs?.writeBytesAt(LASTLOG_PATH, uid * LASTLOG_RECORD_SIZE, record, 0, 0, 0o022);
   }
 
-  private store(bytes: Uint8Array): void {
-    this.vfs?.writeFile(LASTLOG_PATH, bytesToBinaryString(bytes), 0, 0, 0o022);
+  private recordBytes(uid: number): Uint8Array | null {
+    const record = this.vfs?.readBytesAt(LASTLOG_PATH, uid * LASTLOG_RECORD_SIZE, LASTLOG_RECORD_SIZE) ?? null;
+    return record !== null && record.length === LASTLOG_RECORD_SIZE ? record : null;
   }
 
   private read(uid: number): LastlogEntry | undefined {
-    const content = this.vfs?.readFile(LASTLOG_PATH) ?? '';
-    const offset = uid * LASTLOG_RECORD_SIZE;
-    if (offset + LASTLOG_RECORD_SIZE > content.length) return undefined;
-    const record = binaryStringToBytes(content.slice(offset, offset + LASTLOG_RECORD_SIZE));
+    const record = this.recordBytes(uid);
+    if (record === null) return undefined;
     const seconds = new DataView(record.buffer, record.byteOffset, record.byteLength).getInt32(0, true);
     if (seconds === 0) return undefined;
     return {
