@@ -11,6 +11,9 @@ import { flattenRowStrings } from '../engine/storage/flattenRowStrings';
 import { KNOWN_PARAMETER_NAMES } from './knownParameterNames';
 import { oracleStampAt } from './time/RedoTimestamp';
 import { archivedLogPath, defaultLogArchiveFormat, logArchiveFormatIsUnique } from './storage/ArchivedLogNaming';
+import { ChangeTrackingFile } from './storage/ChangeTrackingFile';
+import { omfChangeTrackingPath } from './storage/OracleManagedFiles';
+import type { Errno } from '@/network/core/Errno';
 import { parameterDefinition } from './parameterDefinitions';
 import { DEFAULT_HOST_CLOCK, hostOffsetSpec, hostWallDate, type OracleHostClock, hostNowDate, withHostClock } from './time/OracleHostClock';
 import type { OracleTimeZoneSpec } from './time/OracleTimeZone';
@@ -19,7 +22,7 @@ import type { RedoRecord } from './storage/RedoStream';
 import type { UndoRecord } from './transaction/TransactionManager';
 import type { OracleDatabaseConfig } from '../engine/types/DatabaseConfig';
 import { defaultOracleConfig } from '../engine/types/DatabaseConfig';
-import { BACKGROUND_PROCESS_DESCRIPTIONS, ORACLE_CONFIG, ORACLE_ERRORS, diagnosticHome, oracleError, parameterFilePath, TNS_ERRORS } from './OracleConfig';
+import { BACKGROUND_PROCESS_DESCRIPTIONS, ORACLE_CONFIG, ORACLE_ERRORS, diagnosticHome, oracleError, osErrorLines, parameterFilePath, TNS_ERRORS } from './OracleConfig';
 import { BIG_INTEGER_PARAMETER, BOOLEAN_PARAMETER, bytesDisplay, effectiveParameterValues, parameterBytes } from './views/_params';
 import { DEFAULT_BUFFER_CACHE, JAVA_POOL, LARGE_POOL, SGA_COMPONENTS, SHARED_IO_POOL, SHARED_POOL, STREAMS_POOL, SystemGlobalArea } from './memory/SystemGlobalArea';
 import { ALL_INSTANCES, PARAMETERS_THE_INSTANCE_WRITES_FROM_MEMORY, ServerParameterFile, databaseCreationParameterFile, isInstanceTunedParameter, parameterFileTimestamp, parameterItems, renderMemoryParameterFile, type MemoryParameterLine } from './ServerParameterFile';
@@ -64,7 +67,7 @@ import { ResultCacheManager } from './resultcache/ResultCache';
 import { InMemoryManager } from './resultcache/InMemoryManager';
 import { LockManager } from './lock/LockManager';
 import { LockActor } from './lock/LockActor';
-import type { OracleStorage } from './OracleStorage';
+import type { FrozenCheckpoint, OracleStorage } from './OracleStorage';
 import { BufferCache } from './storage/BufferCache';
 import { EMPTY_RMAN_CONFIGURATION, type RmanConfigurationSection } from './storage/RmanConfigurationSection';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
@@ -83,9 +86,17 @@ export interface DatabaseIdentity {
   readonly incarnations: readonly DatabaseIncarnation[];
   readonly archiveLogMode?: boolean;
   readonly forceLogging?: boolean;
+  readonly changeTracking?: { readonly path: string; readonly sizeBytes: number };
 }
 
 export type InstanceState = 'SHUTDOWN' | 'NOMOUNT' | 'MOUNT' | 'OPEN';
+
+const CHANGE_TRACKING_WRITER = 'CTWR';
+
+function changeTrackingCreationFailure(path: string, errno: Errno): string {
+  const cause = errno === 'EEXIST' ? [ORACLE_ERRORS.ORA_27038] : [ORACLE_ERRORS.ORA_27040, ...osErrorLines(errno, 1)];
+  return [ORACLE_ERRORS.ORA_19751, oracleError(ORACLE_ERRORS.ORA_19750, path), ...cause].join('\n');
+}
 
 export interface OracleHostIdentity {
   readonly hostName: string;
@@ -193,6 +204,7 @@ export class OracleInstance {
   private _resetlogsRequired = false;
   private _incarnations: DatabaseIncarnation[] = [{ key: 1, resetScn: 1, resetTime: hostNowDate(), status: 'CURRENT' }];
   private _checkpointScn = 1_000_000;
+  private _normalCloseCheckpointScn: number | undefined;
   private _checkpointTime = hostNowDate();
 
   // ── Reactive (Phase 7) ───────────────────────────────────────────
@@ -912,6 +924,14 @@ export class OracleInstance {
   }
   getCheckpointTime(): Date { return this._checkpointTime; }
 
+  normalCloseCheckpointScn(): number | undefined {
+    return this._state === 'OPEN' ? undefined : this._normalCloseCheckpointScn;
+  }
+
+  checkpointToFreeze(): FrozenCheckpoint {
+    return this.atHostTime(() => ({ scn: this.advanceScn(), timeMs: hostNowDate().getTime() }));
+  }
+
   /**
    * Complete a checkpoint: advance the SCN and stamp it (with the wall
    * clock) into the shared header state every datafile view reads.
@@ -1131,6 +1151,7 @@ export class OracleInstance {
   /** Shared OPEN transition: redo state, alert log, service events. */
   private markOpen(readOnly = false): void {
     this._openReadOnly = readOnly;
+    this._normalCloseCheckpointScn = undefined;
     this.transitionTo('OPEN');
     if (!this._redoLogGroups.some(g => g.status === 'CURRENT')) {
       const current = this._redoLogGroups.find(g => g.group === this._currentRedoGroup) ?? this._redoLogGroups[0];
@@ -1298,6 +1319,7 @@ export class OracleInstance {
       incarnations: this._incarnations.map((incarnation) => ({ ...incarnation })),
       archiveLogMode: this._archiveLogMode,
       forceLogging: this._forceLogging,
+      changeTracking: this._changeTracking === null ? undefined : { path: this._changeTracking.path, sizeBytes: this._changeTracking.sizeBytes },
     };
   }
 
@@ -1307,6 +1329,7 @@ export class OracleInstance {
     this._incarnations = identity.incarnations.map((incarnation) => ({ ...incarnation }));
     if (identity.archiveLogMode !== undefined) this._archiveLogMode = identity.archiveLogMode;
     if (identity.forceLogging !== undefined) this._forceLogging = identity.forceLogging;
+    if (identity.changeTracking !== undefined) this._changeTracking = new ChangeTrackingFile(identity.changeTracking.path, identity.changeTracking.sizeBytes, this._currentScn);
   }
 
   getCurrentIncarnation(): DatabaseIncarnation {
@@ -1376,9 +1399,11 @@ export class OracleInstance {
       const effectiveMode = mode ?? 'NORMAL';
       this.logAlert(`Shutting down instance (${effectiveMode.toLowerCase()})`);
 
+      if (effectiveMode === 'ABORT' && this._state === 'OPEN') this._normalCloseCheckpointScn = undefined;
       if (effectiveMode !== 'ABORT') {
         if (this._state === 'OPEN') {
           this.performCheckpoint();
+          this._normalCloseCheckpointScn = this._checkpointScn;
           output.push('Database closed.');
           this.logAlert('Database closed');
         } else {
@@ -1425,6 +1450,7 @@ export class OracleInstance {
   private startBackgroundProcesses(): void {
     const names = ['PMON', 'SMON', 'DBW0', 'LGWR', 'CKPT', 'RECO', 'SVCB', 'MMON', 'MMNL'];
     if (this._archiveLogMode) names.push('ARC0');
+    if (this._changeTracking !== null) names.push(CHANGE_TRACKING_WRITER);
     this._backgroundProcesses = names.map(name => ({
       name, pid: this.nextPid(), description: BACKGROUND_PROCESS_DESCRIPTIONS[name],
     }));
@@ -2071,6 +2097,69 @@ export class OracleInstance {
     this.logAlert(on ? 'Flashback Database Enabled at SCN ' + this._currentScn : 'Flashback Database Disabled');
     this.getBus().publish({ topic: 'oracle.flashback.mode-changed', payload: { ...this.ref(), on } });
     return 'Database altered.';
+  }
+
+  private _changeTracking: ChangeTrackingFile | null = null;
+
+  get changeTracking(): { readonly path: string; readonly sizeBytes: number } | null {
+    return this._changeTracking;
+  }
+
+  enableBlockChangeTracking(requestedPath: string | null, reuse: boolean, sizeBytes: number): string {
+    if (this._state !== 'MOUNT' && this._state !== 'OPEN') return ORACLE_ERRORS.ORA_01507;
+    if (this._changeTracking !== null) return ORACLE_ERRORS.ORA_19752;
+    const createFileDest = this.getParameter('db_create_file_dest') ?? '';
+    if (requestedPath === null && createFileDest === '') return ORACLE_ERRORS.ORA_19773;
+    const managed = requestedPath === null;
+    const path = requestedPath ?? omfChangeTrackingPath(createFileDest, this.getParameter('db_unique_name') ?? this.config.sid);
+    let refusal: Errno | null = null;
+    this.getBus().publish({
+      topic: 'oracle.block-change-tracking.file-requested',
+      payload: { ...this.ref(), path, sizeBytes, reuse, managed, refuse: (errno: Errno) => { refusal = errno; } },
+    });
+    if (refusal !== null) return changeTrackingCreationFailure(path, refusal);
+    this._changeTracking = new ChangeTrackingFile(path, sizeBytes, this.advanceScn());
+    this.startOptionalBackgroundProcess(CHANGE_TRACKING_WRITER);
+    return 'Database altered.';
+  }
+
+  disableBlockChangeTracking(): string {
+    if (this._state !== 'MOUNT' && this._state !== 'OPEN') return ORACLE_ERRORS.ORA_01507;
+    if (this._changeTracking === null) return ORACLE_ERRORS.ORA_19759;
+    const { path } = this._changeTracking;
+    this._changeTracking = null;
+    this.stopOptionalBackgroundProcess(CHANGE_TRACKING_WRITER);
+    this.getBus().publish({ topic: 'oracle.block-change-tracking.file-removed', payload: { ...this.ref(), path } });
+    return 'Database altered.';
+  }
+
+  switchChangeTrackingBitmap(): void {
+    this._changeTracking?.switchBitmap(this.advanceScn());
+  }
+
+  changeTrackingCovers(parentCheckpointScn: number): boolean {
+    return this._changeTracking?.covers(parentCheckpointScn) ?? false;
+  }
+
+  restartChangeTracking(): void {
+    this._changeTracking?.restart(this.advanceScn());
+  }
+
+  private startOptionalBackgroundProcess(name: string): void {
+    if (this._state === 'SHUTDOWN' || this._backgroundProcesses.some(process => process.name === name)) return;
+    const process = { name, pid: this.nextPid(), description: BACKGROUND_PROCESS_DESCRIPTIONS[name] };
+    this._backgroundProcesses.push(process);
+    this.getBus().publish({
+      topic: 'oracle.instance.background-process-started',
+      payload: { ...this.ref(), name: process.name, pid: process.pid, description: process.description },
+    });
+  }
+
+  private stopOptionalBackgroundProcess(name: string): void {
+    const process = this._backgroundProcesses.find(candidate => candidate.name === name);
+    if (process === undefined) return;
+    this._backgroundProcesses = this._backgroundProcesses.filter(candidate => candidate !== process);
+    this.getBus().publish({ topic: 'oracle.instance.background-process-stopped', payload: { ...this.ref(), name: process.name, pid: process.pid } });
   }
 
   convertToPhysicalStandby(): string {

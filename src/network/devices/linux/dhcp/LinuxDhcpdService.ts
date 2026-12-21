@@ -3,7 +3,7 @@ import type { EndHost } from '../../EndHost';
 import { DhcpBulkLeasequeryService } from '@/network/dhcp/DhcpBulkLeasequery';
 import { DHCPServer } from '../../../dhcp/DHCPServer';
 import { DHCPPacket, DHCP_WIRE_BYTES } from '../../../dhcp/DHCPPacket';
-import { buildDhcpServerReply, dhcpReplyRoute } from '../../../dhcp/DhcpServerExchange';
+import { buildDhcpServerReply, clientHostName, clientKeyOf, dhcpReplyRoute } from '../../../dhcp/DhcpServerExchange';
 import { dhcpLinkDestination, dhcpServerReplyFrame, type DhcpLinkDestination } from '../../../dhcp/DhcpServerReplyFrame';
 import { ISC_DHCP_EMISSION } from '../../../dhcp/DhcpIpEmission';
 import { IPAddress, SubnetMask, type UDPPacket } from '../../../core/types';
@@ -12,6 +12,8 @@ import {
   type DhcpdConfig, type DhcpdSubnet,
 } from './DhcpdConfig';
 import { DHCP_SERVER_PORT } from '@/network/core/WellKnownPorts';
+import type { SyslogFacilityName } from '@/network/syslog/types';
+import { dhcpdLogLines, type DhcpdExchangeFacts } from './DhcpdLogLines';
 import {
   DHCPD_BANNER, DHCPD_CONF_PATH, DHCPD_DEFAULTS_PATH, DHCPD_LEASES_PATH,
   DHCPD_LEASES_HEADER, DHCPD_PID_PATH, DHCPD_VERSION,
@@ -28,8 +30,10 @@ export interface DhcpdOperationResult {
 export interface DhcpdFsPort {
   read(path: string): string | null;
   write(path: string, content: string): void;
-  log?(message: string): void;
+  log?(message: string, priority: 'info' | 'err', facility: SyslogFacilityName): void;
 }
+
+const DHCPD_DEFAULT_FACILITY: SyslogFacilityName = 'daemon';
 
 interface ServedInterface {
   readonly name: string;
@@ -284,11 +288,15 @@ export class LinuxDhcpdService {
     if (own && own !== '0.0.0.0') this.engine.setServerIdentifier(own);
     this.engine.setServerOwnedAddresses(this.ownAddresses());
 
+    const facts = this.exchangeFactsBefore(inPort, pkt);
     const reply = buildDhcpServerReply(pkt, {
       server: this.engine,
       localGatewayIP: own,
       isAddressInUse: (ip) => this.addressIsTaken(inPort, ip),
     });
+    for (const line of dhcpdLogLines(pkt, reply, { ...facts, grantedHostname: clientHostName(pkt) })) {
+      this.log(line.message, line.priority);
+    }
     if (!reply) return;
     if (reply.getMessageType() === 'DHCPACK') this.recordLease(pkt, reply);
     const route = dhcpReplyRoute(pkt, reply);
@@ -296,9 +304,34 @@ export class LinuxDhcpdService {
     else this.sendReply(inPort, reply, dhcpLinkDestination(route, pkt.chaddr));
   }
 
+  private exchangeFactsBefore(inPort: string, pkt: DHCPPacket): DhcpdExchangeFacts {
+    const relayed = pkt.giaddr !== '0.0.0.0';
+    const via = relayed ? pkt.giaddr : inPort;
+    const key = clientKeyOf(pkt);
+    const type = pkt.getMessageType();
+    const address = type === 'DHCPDISCOVER' ? undefined : String(pkt.getOption(50) ?? pkt.ciaddr);
+    const owned = address !== undefined && this.engine.getBindings().get(address)?.clientId === key;
+    const subnet = relayed
+      ? this.lastConfig?.subnets.find(entry => this.holdsAddress(entry, pkt.giaddr))
+      : this.served.find(entry => entry.name === inPort)?.subnet;
+    const onNetwork = (ip: string): boolean => subnet !== undefined && this.holdsAddress(subnet, ip);
+    return {
+      via,
+      heldHostname: this.engine.leaseHostnameOf(key, ip => onNetwork(ip) && (address === undefined || ip === address)),
+      ...(subnet === undefined ? {} : { sharedNetwork: poolNameFor(subnet) }),
+      requestedOnNetwork: address !== undefined && onNetwork(address),
+      releaseFound: owned,
+      declineFound: owned,
+    };
+  }
+
+  private log(message: string, priority: 'info' | 'err'): void {
+    this.fs.log?.(message, priority, this.lastConfig?.logFacility ?? DHCPD_DEFAULT_FACILITY);
+  }
+
   private addressIsTaken(inPort: string, ip: string): boolean {
     const taken = this.host.addressAnswersOnLink(inPort, new IPAddress(ip));
-    if (taken) this.fs.log?.(`Abandoning IP address ${ip}: pinged before offer`);
+    if (taken) this.log(`Abandoning IP address ${ip}: pinged before offer`, 'err');
     return taken;
   }
 

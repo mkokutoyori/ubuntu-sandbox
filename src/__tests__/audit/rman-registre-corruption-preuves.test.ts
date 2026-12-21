@@ -151,7 +151,8 @@ describe('CROSSCHECK lit l en-tete de la piece', () => {
     sh(srv, `echo "ceci n est pas une piece" > ${piece}`);
     const out = rman(srv, ['CROSSCHECK BACKUP;', 'EXIT;']);
     expect(out).toContain("crosschecked backup piece: found to be 'EXPIRED'");
-    expect(out).toContain('1 piece(s) marked EXPIRED');
+    expect(out).toMatch(/^Crosschecked \d+ objects$/m);
+    expect(out).not.toContain('marked EXPIRED');
     expect(out).not.toContain("found to be 'AVAILABLE'");
   });
 
@@ -160,6 +161,6 @@ describe('CROSSCHECK lit l en-tete de la piece', () => {
     pieceSauvegardee(srv);
     const out = rman(srv, ['CROSSCHECK BACKUP;', 'EXIT;']);
     expect(out).toContain("crosschecked backup piece: found to be 'AVAILABLE'");
-    expect(out).not.toContain('marked EXPIRED');
+    expect(out).not.toContain("found to be 'EXPIRED'");
   });
 });

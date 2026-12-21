@@ -13,6 +13,7 @@ import type { AdministrativeRole } from './security/OracleSession';
 
 import type { InstanceState } from './OracleInstance';
 import type { StatisticIncrements } from './statistics/SystemStatistics';
+import type { Errno } from '@/network/core/Errno';
 
 // ── Identity ───────────────────────────────────────────────────────────
 
@@ -233,6 +234,16 @@ export interface OracleSqlExecutedPayload extends OracleSessionRef {
   rowsProcessed: number;
 }
 
+export interface BackupDatafileRecord {
+  readonly fileNo: number;
+  readonly checkpointScn: number;
+  readonly incrementalChangeScn?: number;
+  readonly datafileBlocks?: number;
+  readonly blocks?: number;
+  readonly blocksRead?: number;
+  readonly usedChangeTracking?: boolean;
+}
+
 export interface OracleBackupRecordedPayload extends OracleDeviceRef {
   /** RMAN-style identifiers carried for V$BACKUP_SET / V$BACKUP_PIECE. */
   setId: number;
@@ -247,7 +258,7 @@ export interface OracleBackupRecordedPayload extends OracleDeviceRef {
   tag?: string;
   incrementalLevel?: 0 | 1 | null;
   controlfileIncluded?: boolean;
-  datafiles?: ReadonlyArray<{ fileNo: number; checkpointScn: number }>;
+  datafiles?: ReadonlyArray<BackupDatafileRecord>;
   archivedLogs?: ReadonlyArray<{ thread: number; sequence: number; firstScn: number; nextScn: number }>;
 }
 
@@ -405,6 +416,18 @@ export interface OracleDatafileAddedPayload extends OracleDeviceRef {
 
 export interface OracleFlashbackModeChangedPayload extends OracleDeviceRef {
   on: boolean;
+}
+
+export interface OracleChangeTrackingFileRequestedPayload extends OracleDeviceRef {
+  path: string;
+  sizeBytes: number;
+  reuse: boolean;
+  managed: boolean;
+  refuse(errno: Errno): void;
+}
+
+export interface OracleChangeTrackingFileRemovedPayload extends OracleDeviceRef {
+  path: string;
 }
 
 export interface OracleFlashbackRestoreRequestedPayload extends OracleDeviceRef {
@@ -733,6 +756,8 @@ export type OracleDomainEvent =
   | { topic: 'oracle.redo.online-log-changed';           payload: OracleOnlineLogChangedPayload }
   | { topic: 'oracle.flashback.mode-changed';            payload: OracleFlashbackModeChangedPayload }
   | { topic: 'oracle.flashback.restore-requested';       payload: OracleFlashbackRestoreRequestedPayload }
+  | { topic: 'oracle.block-change-tracking.file-requested'; payload: OracleChangeTrackingFileRequestedPayload }
+  | { topic: 'oracle.block-change-tracking.file-removed';   payload: OracleChangeTrackingFileRemovedPayload }
   | { topic: 'oracle.storage.checkpoint-completed';      payload: OracleCheckpointCompletedPayload }
   | { topic: 'oracle.storage.tablespace-encrypted';      payload: OracleTablespaceEncryptedPayload }
   | { topic: 'oracle.storage.tablespace-renamed';        payload: OracleTablespaceRenamedPayload }

@@ -8,7 +8,7 @@
 import type { OracleNetTraffic } from '@/network/oracle-net/wire/OracleNetCall';
 import { transactionXid } from './views/v_transaction';
 import { jsonPathMatches, parseJson, type JsonValue } from './functions/jsonPath';
-import { invalidNumber, missingRelation, oracleFailure } from './OracleFailure';
+import { datafileFailure, invalidNumber, missingRelation, oracleFailure } from './OracleFailure';
 import { BUILT_IN_CONTEXT_NAMESPACE } from './security/ApplicationContexts';
 import { ORACLE_MAINTAINED_USERS } from './security/OracleMaintainedAccounts';
 import { builtinPackageRegistry } from './packages/PackageRegistry';
@@ -5460,8 +5460,13 @@ export class OracleExecutor extends BaseExecutor {
 
   private requireTablespaceOnline(schema: string, tableName: string): void {
     const unavailable = this.storage.firstUnavailableDatafile(schema, tableName);
-    if (unavailable === null) return;
-    throw new OracleError(376, `file ${unavailable.fileNo} cannot be read at this time\nORA-01110: data file ${unavailable.fileNo}: '${unavailable.path}'`);
+    if (unavailable !== null) throw datafileFailure(ORACLE_ERRORS.ORA_00376, unavailable);
+  }
+
+  private requireTablespaceWritable(schema: string, tableName: string): void {
+    this.requireTablespaceOnline(schema, tableName);
+    const readOnly = this.storage.firstReadOnlyDatafile(schema, tableName);
+    if (readOnly !== null) throw datafileFailure(ORACLE_ERRORS.ORA_00372, readOnly);
   }
 
   private viewDmlTarget(schema: string, name: string, written?: string[]): UpdatableView {
@@ -5707,8 +5712,8 @@ export class OracleExecutor extends BaseExecutor {
     }
     if (this.storage.viewExists(schema, tableName)) return this.throughViewAsOwner(schema, tableName, 'INSERT', false, () => this.executeViewInsert(stmt, schema, tableName));
     const tableMeta = this.requireTableMeta(schema, tableName);
-    this.requireTablespaceOnline(schema, tableName);
     this.requireTableWritable(tableMeta);
+    this.requireTablespaceWritable(schema, tableName);
     this.rejectRepeatedTargets(stmt.columnTargets);
     this.captureFlashbackImage(schema, tableName);
     this.targetPrivileges(() => {
@@ -5988,8 +5993,8 @@ export class OracleExecutor extends BaseExecutor {
     }
     if (this.storage.viewExists(schema, tableName)) return this.throughViewAsOwner(schema, tableName, 'UPDATE', stmt.where !== undefined, () => this.executeViewUpdate(stmt, schema, tableName));
     const tableMeta = this.requireTableMeta(schema, tableName);
-    this.requireTablespaceOnline(schema, tableName);
     this.requireTableWritable(tableMeta);
+    this.requireTablespaceWritable(schema, tableName);
     this.captureFlashbackImage(schema, tableName);
     this.targetPrivileges(() => {
       this.privileges.requireObjectAccess(schema, tableName, 'UPDATE');
@@ -6125,8 +6130,8 @@ export class OracleExecutor extends BaseExecutor {
     }
     if (this.storage.viewExists(schema, tableName)) return this.throughViewAsOwner(schema, tableName, 'DELETE', stmt.where !== undefined, () => this.executeViewDelete(stmt, schema, tableName));
     const tableMeta = this.requireTableMeta(schema, tableName);
-    this.requireTablespaceOnline(schema, tableName);
     this.requireTableWritable(tableMeta);
+    this.requireTablespaceWritable(schema, tableName);
     this.requireUsableUniqueIndexes(schema, tableName);
     this.captureFlashbackImage(schema, tableName);
     this.targetPrivileges(() => {

@@ -20,6 +20,7 @@ import { LICENSE_STATUS_CODE } from '@/network/devices/windows/licensing/Licensi
 import { psValueToString } from '@/powershell/runtime/PSExpansion';
 import { SubnetMask } from '@/network/core/types';
 import { commandNotFoundMessage } from '@/powershell/commandNotFound';
+import { missingParameter } from '../cimCommon';
 import { selectWhere, WqlInvalidQuery, WMI_INVALID_QUERY } from '@/network/devices/windows/WqlWhere';
 import { wmiServiceState, wmiStartMode, type ServiceStartType, type ServiceState } from '@/network/devices/windows/WindowsServiceManager';
 
@@ -165,12 +166,11 @@ export class RegisterScheduledTaskCmdlet implements ICmdlet {
       if (trigger.AtStartup || trigger.AtLogOn) runAt = undefined;
     }
 
-    const ack = tasks.registerTask({
+    return taskToPSObject(tasks.registerTask({
       taskName: name, taskPath, state: 'Ready', command, runAt, intervalMs, principal,
       runAsUser: principal?.userId,
       ...describeTrigger(trigger, runAt),
-    });
-    return ack;
+    }));
   }
 }
 
@@ -219,49 +219,58 @@ function taskNameOf(ctx: CmdletContext): string {
   return psValueToString(ctx.named['taskname'] ?? ctx.positional[0] ?? '');
 }
 
-function oneTask(ctx: CmdletContext, verb: string): ScheduledTaskInfo | null {
-  const name = taskNameOf(ctx);
-  if (!name) { ctx.emitError(`${verb} requires -TaskName`); return null; }
-  const found = requireTasks(ctx).listTasks(name)[0];
-  if (!found) { ctx.emitError(`${verb} : No MSFT_ScheduledTask objects found with property 'TaskName' equal to '${name}'.`); return null; }
-  return found;
+function pipedTaskNames(ctx: CmdletContext): string[] {
+  const given = ctx.named['inputobject'] ?? ctx.pipeInput;
+  if (given === null || given === undefined) return [];
+  return (Array.isArray(given) ? given : [given]).flatMap(item => {
+    if (item === null || typeof item !== 'object' || Array.isArray(item)) return [];
+    const name = (item as Record<string, PSValue>)['TaskName'];
+    return name === undefined || name === null ? [] : [psValueToString(name)];
+  });
+}
+
+function namedTasks(ctx: CmdletContext, verb: string): ScheduledTaskInfo[] {
+  const typed = taskNameOf(ctx);
+  const names = typed ? [typed] : pipedTaskNames(ctx);
+  if (names.length === 0) { missingParameter(ctx, verb, 'TaskName'); return []; }
+  return names.flatMap(name => {
+    const found = requireTasks(ctx).listTasks(name)[0];
+    if (!found) { ctx.emitError(`${verb} : No MSFT_ScheduledTask objects found with property 'TaskName' equal to '${name}'.`); return []; }
+    return [found];
+  });
 }
 
 export class GetScheduledTaskInfoCmdlet implements ICmdlet {
   readonly name = 'get-scheduledtaskinfo';
   readonly displayName = 'Get-ScheduledTaskInfo';
-  readonly parameters = ['TaskName', 'TaskPath'] as const;
+  readonly parameters = ['TaskName', 'TaskPath', 'InputObject'] as const;
   readonly aliases = [] as const;
 
   execute(ctx: CmdletContext): PSValue {
-    const t = oneTask(ctx, 'Get-ScheduledTaskInfo');
-    if (!t) return null;
-    return {
+    return namedTasks(ctx, 'Get-ScheduledTaskInfo').map(t => ({
       TaskName: t.taskName,
       TaskPath: t.taskPath,
-      // `LastTaskResult` vaut 267011 (« la tâche n'a pas encore tourné »)
-      // tant qu'aucune exécution n'a eu lieu : c'est le code du vrai.
       LastRunTime: (t.lastRunTime ?? null) as unknown as PSValue,
       LastTaskResult: t.lastRunTime ? 0 : 267011,
       NextRunTime: (t.runAt ?? null) as unknown as PSValue,
       NumberOfMissedRuns: t.missedRuns ?? 0,
-    } as Record<string, PSValue>;
+    } as Record<string, PSValue>)) as PSValue;
   }
 }
 
 export class StartScheduledTaskCmdlet implements ICmdlet {
   readonly name = 'start-scheduledtask';
   readonly displayName = 'Start-ScheduledTask';
-  readonly parameters = ['TaskName', 'TaskPath'] as const;
+  readonly parameters = ['TaskName', 'TaskPath', 'InputObject'] as const;
   readonly aliases = [] as const;
 
   execute(ctx: CmdletContext): PSValue {
-    const t = oneTask(ctx, 'Start-ScheduledTask');
-    if (!t) return null;
     const tasks = requireTasks(ctx);
-    if (!tasks.runTask) { ctx.emitError(commandNotFoundMessage('Start-ScheduledTask')); return null; }
-    const err = tasks.runTask(t.taskName);
-    if (err) ctx.emitError(err);
+    for (const t of namedTasks(ctx, 'Start-ScheduledTask')) {
+      if (!tasks.runTask) { ctx.emitError(commandNotFoundMessage('Start-ScheduledTask')); return null; }
+      const err = tasks.runTask(t.taskName);
+      if (err) ctx.emitError(err);
+    }
     return null;
   }
 }
@@ -269,12 +278,11 @@ export class StartScheduledTaskCmdlet implements ICmdlet {
 export class StopScheduledTaskCmdlet implements ICmdlet {
   readonly name = 'stop-scheduledtask';
   readonly displayName = 'Stop-ScheduledTask';
-  readonly parameters = ['TaskName', 'TaskPath'] as const;
+  readonly parameters = ['TaskName', 'TaskPath', 'InputObject'] as const;
   readonly aliases = [] as const;
 
   execute(ctx: CmdletContext): PSValue {
-    const task = oneTask(ctx, 'Stop-ScheduledTask');
-    if (task) ctx.providers.scheduledTasks?.stopTask?.(task.taskName);
+    for (const task of namedTasks(ctx, 'Stop-ScheduledTask')) ctx.providers.scheduledTasks?.stopTask?.(task.taskName);
     return null;
   }
 }
@@ -282,7 +290,7 @@ export class StopScheduledTaskCmdlet implements ICmdlet {
 /** `Enable-` et `Disable-` ne diffèrent que par l'état qu'ils posent. */
 class ToggleScheduledTaskCmdlet implements ICmdlet {
   readonly aliases = [] as const;
-  readonly parameters = ['TaskName', 'TaskPath'] as const;
+  readonly parameters = ['TaskName', 'TaskPath', 'InputObject'] as const;
   constructor(
     readonly name: string,
     readonly displayName: string,
@@ -290,13 +298,15 @@ class ToggleScheduledTaskCmdlet implements ICmdlet {
   ) {}
 
   execute(ctx: CmdletContext): PSValue {
-    const t = oneTask(ctx, this.displayName);
-    if (!t) return null;
     const tasks = requireTasks(ctx);
-    if (!tasks.updateTask) { ctx.emitError(commandNotFoundMessage(this.displayName)); return null; }
-    const err = tasks.updateTask(t.taskName, { state: this.state });
-    if (err) { ctx.emitError(err); return null; }
-    return { TaskPath: t.taskPath, TaskName: t.taskName, State: this.state } as Record<string, PSValue>;
+    const changed: Record<string, PSValue>[] = [];
+    for (const t of namedTasks(ctx, this.displayName)) {
+      if (!tasks.updateTask) { ctx.emitError(commandNotFoundMessage(this.displayName)); return null; }
+      const err = tasks.updateTask(t.taskName, { state: this.state });
+      if (err) { ctx.emitError(err); continue; }
+      changed.push({ TaskPath: t.taskPath, TaskName: t.taskName, State: this.state });
+    }
+    return changed as PSValue;
   }
 }
 
@@ -314,7 +324,8 @@ export class SetScheduledTaskCmdlet implements ICmdlet {
   readonly aliases = [] as const;
 
   execute(ctx: CmdletContext): PSValue {
-    const t = oneTask(ctx, 'Set-ScheduledTask');
+    if (!taskNameOf(ctx)) { missingParameter(ctx, 'Set-ScheduledTask', 'TaskName'); return null; }
+    const t = namedTasks(ctx, 'Set-ScheduledTask')[0];
     if (!t) return null;
     const tasks = requireTasks(ctx);
     if (!tasks.updateTask) { ctx.emitError(commandNotFoundMessage('Set-ScheduledTask')); return null; }

@@ -32,6 +32,7 @@ import { ORACLE_CONFIG, ORACLE_ERRORS, missingFileOsLines, oracleError, oracleEr
 import { oracleFailure } from '../OracleFailure';
 import { ServerParameterFile } from '../ServerParameterFile';
 import { parseSize } from '../views/_fileSize';
+import { changeTrackingFileBytes } from '../storage/ChangeTrackingFile';
 
 const BIGFILE_MINIMUM_BLOCKS = 784;
 const SMALLFILE_MINIMUM_BLOCKS = 11;
@@ -183,7 +184,12 @@ export class InstanceAdminExecutor {
       return emptyResult('System altered.');
     }
     if (stmt.action === 'ARCHIVE LOG') {
-      return emptyResult('Statement processed.');
+      const target = stmt.parameter ?? 'NEXT';
+      if (target === 'START' || target === 'STOP') return emptyResult('Statement processed.');
+      if (this.instance.state !== 'MOUNT' && this.instance.state !== 'OPEN') throw oracleFailure(ORACLE_ERRORS.ORA_01507);
+      if (!this.instance.archiveLogMode) throw oracleFailure(ORACLE_ERRORS.ORA_00258);
+      if (target === 'CURRENT') return emptyResult(this.instance.switchLogfile());
+      throw oracleFailure(ORACLE_ERRORS.ORA_00271);
     }
     if (stmt.action === 'ENABLE RESTRICTED SESSION' || stmt.action === 'DISABLE RESTRICTED SESSION') {
       this.instance.setRestrictedSession(stmt.action === 'ENABLE RESTRICTED SESSION');
@@ -268,6 +274,12 @@ export class InstanceAdminExecutor {
       if (answer !== 'Database altered.') throw new OracleError(oracleErrorCode(answer), answer.replace(/^ORA-\d+:\s*/, ''));
       return emptyResult(answer);
     }
+    const enableTracking = /^\s*ENABLE\s+BLOCK\s+CHANGE\s+TRACKING(?:\s+USING\s+FILE\s+'([^']+)'(\s+REUSE)?)?\s*$/i.exec(stmt.action);
+    if (enableTracking) {
+      const sizeBytes = changeTrackingFileBytes(this.storage.listDatafiles().map(file => file.sizeBytes));
+      return rejected(this.instance.enableBlockChangeTracking(enableTracking[1] ?? null, enableTracking[2] !== undefined, sizeBytes));
+    }
+    if (/^\s*DISABLE\s+BLOCK\s+CHANGE\s+TRACKING\s*$/i.test(stmt.action)) return rejected(this.instance.disableBlockChangeTracking());
     const forcedLogging = /^\s*(NO\s+)?FORCE\s+LOGGING\s*$/i.exec(stmt.action);
     if (forcedLogging) {
       this.instance.setForceLogging(forcedLogging[1] === undefined);
@@ -556,12 +568,12 @@ export class InstanceAdminExecutor {
         if (action.mode === 'IMMEDIATE' && !this.instance.archiveLogMode) {
           throw new OracleError(1145, 'offline immediate disallowed unless media recovery enabled');
         }
-        if (old !== 'READ ONLY' && storage.setTablespaceStatus(name, 'OFFLINE')) publishStatus(old, 'OFFLINE');
+        if (old !== 'READ ONLY' && storage.setTablespaceStatus(name, 'OFFLINE', action.mode === 'IMMEDIATE' ? undefined : this.instance.checkpointToFreeze())) publishStatus(old, 'OFFLINE');
         return;
       }
       case 'READ_ONLY': {
         const old = ts.status;
-        if (storage.setTablespaceStatus(name, 'READ ONLY')) publishStatus(old, 'READ ONLY');
+        if (storage.setTablespaceStatus(name, 'READ ONLY', old === 'READ ONLY' ? undefined : this.instance.checkpointToFreeze())) publishStatus(old, 'READ ONLY');
         return;
       }
       case 'RENAME_TO': {

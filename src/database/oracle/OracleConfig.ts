@@ -6,6 +6,8 @@
  * OracleCatalog.ts, and other files.
  */
 
+import { errnoNumber, strerror, type Errno } from '@/network/core/Errno';
+
 // ─── Oracle Installation Paths ─────────────────────────────────────
 
 export const ORACLE_CONFIG = {
@@ -43,14 +45,22 @@ export function diagnosticHome(sid: string): string {
   return `${ORACLE_CONFIG.BASE}/diag/rdbms/${sid.toLowerCase()}/${sid}`;
 }
 
-export const OS_ERROR_NO_SUCH_FILE = 'Linux-x86_64 Error: 2: No such file or directory';
+export function osErrorLine(errno: Errno): string {
+  return `Linux-x86_64 Error: ${errnoNumber(errno)}: ${strerror(errno)}`;
+}
+
+export const OS_ERROR_NO_SUCH_FILE = osErrorLine('ENOENT');
 
 export function osAdditionalInformation(code: number): string {
   return `Additional information: ${code}`;
 }
 
+export function osErrorLines(errno: Errno, additionalInformation: number): string[] {
+  return [osErrorLine(errno), osAdditionalInformation(additionalInformation)];
+}
+
 export function missingFileOsLines(additionalInformation: number): string[] {
-  return [OS_ERROR_NO_SUCH_FILE, osAdditionalInformation(additionalInformation)];
+  return osErrorLines('ENOENT', additionalInformation);
 }
 
 export function parameterFilePath(kind: 'spfile' | 'init', sid: string): string {
@@ -88,6 +98,7 @@ export const BACKGROUND_PROCESS_DESCRIPTIONS: Readonly<Record<string, string>> =
   CJQ0: 'Job Coordinator',
   QMNC: 'AQ Coordinator',
   RVWR: 'Recovery Writer',
+  CTWR: 'Change Tracking Writer',
   LREG: 'Listener Registration',
   W000: 'Space Management Worker',
   W001: 'Space Management Worker',
@@ -217,6 +228,8 @@ export const ORACLE_ERRORS = {
   ORA_02231: 'ORA-02231: missing or invalid option to ALTER DATABASE',
   ORA_02095: 'ORA-02095: specified initialization parameter cannot be modified',
   ORA_02097: 'ORA-02097: parameter cannot be modified because specified value is invalid',
+  ORA_00372: 'ORA-00372: file %s cannot be modified at this time',
+  ORA_00376: 'ORA-00376: file %s cannot be read at this time',
   ORA_00380: 'ORA-00380: cannot specify db_%sk_cache_size since %sK is the standard block size',
   ORA_00384: 'ORA-00384: Insufficient memory to grow cache',
   ORA_00821: 'ORA-00821: Specified value of sga_target %s is too small, needs to be at least %s',
@@ -766,6 +779,8 @@ export const ORACLE_ERRORS = {
   SP2_0650: 'SP2-0650: New passwords do not match',
   ORA_12560: 'ORA-12560: TNS:protocol adapter error',
   ORA_00257: 'ORA-00257: Archiver error. Connect AS SYSDBA only until resolved.',
+  ORA_00258: 'ORA-00258: manual archiving in NOARCHIVELOG mode must identify log',
+  ORA_00271: 'ORA-00271: there are no logs that need archiving',
   ORA_19504: 'ORA-19504: failed to create file "%s"',
   ORA_19554: 'ORA-19554: error allocating device, device type: %s, device name: %s',
   ORA_07202: 'ORA-07202: sltln: invalid parameter to sltln.',
@@ -787,6 +802,11 @@ export const ORACLE_ERRORS = {
   ORA_24373: 'ORA-24373: invalid length specified for statement',
   ORA_19625: 'ORA-19625: error identifying file %s',
   ORA_19801: 'ORA-19801: initialization parameter DB_RECOVERY_FILE_DEST is not set',
+  ORA_19750: "ORA-19750: change tracking file: '%s'",
+  ORA_19751: 'ORA-19751: could not create the change tracking file',
+  ORA_19752: 'ORA-19752: block change tracking is already enabled',
+  ORA_19759: 'ORA-19759: block change tracking is not enabled',
+  ORA_19773: 'ORA-19773: must specify change tracking file name',
   ORA_19870: 'ORA-19870: error %s',
   ORA_19890: 'ORA-19890: data file already in use',
   ORA_19905: 'ORA-19905: LOG_ARCHIVE_FORMAT must contain sequence %s, thread %t, and resetlogs ID %r for files to be unique.',

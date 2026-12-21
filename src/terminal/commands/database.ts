@@ -549,6 +549,7 @@ export interface OracleIdentityState {
   readonly incarnations: ReadonlyArray<Omit<DatabaseIncarnation, 'resetTime'> & { readonly resetTime: string }>;
   readonly archiveLogMode?: boolean;
   readonly forceLogging?: boolean;
+  readonly changeTracking?: { readonly path: string; readonly sizeBytes: number };
 }
 
 export function captureOracleIdentity(deviceId: string): OracleIdentityState | null {
@@ -560,6 +561,7 @@ export function captureOracleIdentity(deviceId: string): OracleIdentityState | n
     incarnations: identity.incarnations.map((incarnation) => ({ ...incarnation, resetTime: incarnation.resetTime.toISOString() })),
     archiveLogMode: identity.archiveLogMode,
     forceLogging: identity.forceLogging,
+    changeTracking: identity.changeTracking,
   };
 }
 
@@ -570,6 +572,7 @@ export function expectOracleIdentity(deviceId: string, state: OracleIdentityStat
     incarnations: state.incarnations.map((incarnation) => ({ ...incarnation, resetTime: new Date(incarnation.resetTime) })),
     archiveLogMode: state.archiveLogMode,
     forceLogging: state.forceLogging,
+    changeTracking: state.changeTracking,
   });
 }
 

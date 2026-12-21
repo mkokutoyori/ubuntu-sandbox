@@ -163,16 +163,22 @@ function report(o: Operands, full: number, partial: number, bytes: number, start
  * taille.
  */
 export function runDd(
-  exec: LinuxCommandExecutor, args: string[],
+  exec: LinuxCommandExecutor, args: string[], stdin?: string,
 ): { output: string; exitCode: number; stderr?: string; interleaved?: string } {
-  const result = runDdMerged(exec, args);
+  const result = runDdMerged(exec, args, stdin);
   if (result.output === '') return result;
   const text = result.output.endsWith('\n') ? result.output : `${result.output}\n`;
   return { output: '', exitCode: result.exitCode, stderr: text, interleaved: text };
 }
 
+function generatedBytes(input: string, count: number): string {
+  if (input === '/dev/zero') return '\0'.repeat(count);
+  if (!ZERO_SOURCES.has(input)) return '';
+  return Array.from({ length: count }, () => String.fromCharCode(Math.floor(Math.random() * 256))).join('');
+}
+
 function runDdMerged(
-  exec: LinuxCommandExecutor, args: string[],
+  exec: LinuxCommandExecutor, args: string[], stdin?: string,
 ): { output: string; exitCode: number } {
   const parsed = parseOperands(args);
   if ('exitCode' in parsed) return parsed;
@@ -180,7 +186,7 @@ function runDdMerged(
   const startMs = performance.now();
 
   const cwd = exec.getCwd();
-  let source: string | null = null;
+  let source: string | null = o.input === '' ? stdin ?? null : null;
   if (o.input && !ZERO_SOURCES.has(o.input)) {
     const abs = exec.vfs.normalizePath(o.input, cwd);
     source = exec.vfs.readFile(abs);
@@ -209,12 +215,11 @@ function runDdMerged(
   const abs = exec.vfs.normalizePath(o.output, cwd);
   const existing = o.notrunc || o.seek > 0 ? exec.vfs.readFile(abs) ?? '' : '';
   const offset = o.seek * o.outBlockSize;
-  const payload = source === null ? '' : source.slice(skipBytes, skipBytes + wanted);
+  const overwritten = Math.max(0, Math.min(wanted, existing.length - offset));
+  const payload = source === null ? generatedBytes(o.input, overwritten) : source.slice(skipBytes, skipBytes + wanted);
   const declared = offset + wanted;
   const tail = o.notrunc && existing.length > declared ? existing.slice(declared) : '';
-  const content = source === null
-    ? existing.slice(0, offset)
-    : existing.slice(0, offset) + payload + tail;
+  const content = existing.slice(0, offset) + payload + tail;
 
   exec.publishAuditFsAccess(abs, 'w', 'dd');
   exec.publishAuditSyscall('write', abs);
@@ -240,7 +245,8 @@ export const ddCommand: LinuxCommand = {
   needsNetworkContext: false,
   usage: 'dd [if=FILE] [of=FILE] [bs=BYTES] [count=N] [seek=N] [skip=N] [status=LEVEL] [conv=CONVS]',
   help: 'Convert and copy a file.',
-  run: (ctx, args) => runDd(ctx.executor, args).output,
-  runWithStatusSync: (ctx, args) => runDd(ctx.executor, args),
-  runWithStatus: (ctx, args) => Promise.resolve(runDd(ctx.executor, args)),
+  readsStdin: true,
+  run: (ctx, args, stdin) => runDd(ctx.executor, args, stdin).output,
+  runWithStatusSync: (ctx, args, stdin) => runDd(ctx.executor, args, stdin),
+  runWithStatus: (ctx, args, stdin) => Promise.resolve(runDd(ctx.executor, args, stdin)),
 };

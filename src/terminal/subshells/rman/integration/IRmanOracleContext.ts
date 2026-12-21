@@ -4,6 +4,7 @@
  */
 
 import type { DbId } from '../values/DbId';
+import type { BackupDatafileRecord } from '@/database/oracle/events';
 import type { Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { RmanAuditRecord } from '../audit/RmanAuditClassifier';
@@ -15,6 +16,8 @@ export interface DatafileInfo {
   readonly tablespace: string;
   readonly readOnly?:  boolean;
   readonly offline?:   boolean;
+  readonly frozenCheckpointScn?: number;
+  readonly frozenCheckpointTimeMs?: number;
 }
 
 export interface TempfileInfo {
@@ -135,6 +138,12 @@ export interface IRmanOracleContext {
   checkpointDatafiles?(): void;
   getCurrentScn?(): number;
   getCheckpointScn?(): number;
+  getNormalCloseCheckpointScn?(): number | undefined;
+  getDatafileFreeBytes?(): ReadonlyMap<number, number> | undefined;
+  getDatafileChangedBytes?(incrementalStartScns: ReadonlyMap<number, number>): ReadonlyMap<number, number> | undefined;
+  switchChangeTrackingBitmap?(): void;
+  changeTrackingCovers?(parentCheckpointScn: number): boolean;
+  restartChangeTracking?(): void;
   getCheckpointTime?(): Date;
   markIncompleteRecovery?(): void;
   readSpfile?(): string | null;
@@ -178,6 +187,6 @@ export interface RecordedBackupPiece {
   readonly tag?: string;
   readonly incrementalLevel?: 0 | 1 | null;
   readonly controlfileIncluded?: boolean;
-  readonly datafiles?: ReadonlyArray<{ fileNo: number; checkpointScn: number }>;
+  readonly datafiles?: ReadonlyArray<BackupDatafileRecord>;
   readonly archivedLogs?: ReadonlyArray<{ thread: number; sequence: number; firstScn: number; nextScn: number }>;
 }

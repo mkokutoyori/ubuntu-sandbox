@@ -12,13 +12,23 @@ registerView({
     for (const b of backupSets(runtime.backups)) {
       const stamp = instance.stampAt(b.completedAt);
       const completion = new Date(b.completedAt).toISOString();
-      const row = (fileNo: number, level: number | null, checkpoint: number, blockSize: number, blocks: number): (string | number | null)[] => [
-        recId++, stamp, instance.stampAt(b.startedAt), b.setId, fileNo, 0, completion, 0, completion,
-        level, 0, checkpoint, completion, 0, 0, 0, 0, blocks, blocks, blockSize, 0, completion,
-        fileNo === 0 ? 'B' : null, 'NO', blocks, 'NO', 0, 'NO', 0, 0, null, 0, 'NO', 0, 'NO', 'NO', null, 0,
+      const row = (file: { fileNo: number; level: number | null; incrementalChange: number; checkpoint: number; datafileBlocks: number; blocks: number; blockSize: number; blocksRead: number; usedChangeTracking: boolean }): (string | number | null)[] => [
+        recId++, stamp, instance.stampAt(b.startedAt), b.setId, file.fileNo, 0, completion, 0, completion,
+        file.level, file.incrementalChange, file.checkpoint, completion, 0, 0, 0, 0, file.datafileBlocks, file.blocks, file.blockSize, 0, completion,
+        file.fileNo === 0 ? 'B' : null, file.usedChangeTracking ? 'YES' : 'NO', file.blocksRead, 'NO', 0, 'NO', 0, 0, null, 0, 'NO', 0, 'NO', 'NO', null, 0,
       ];
-      for (const df of b.datafiles) rows.push(row(df.fileNo, b.type === 'INCREMENTAL' ? b.incrementalLevel : null, df.checkpointScn, 8192, Math.max(1, Math.round(b.bytes / 8192))));
-      if (b.controlfileIncluded) rows.push(row(0, null, 0, 16384, Math.max(1, Math.round(b.bytes / 16384))));
+      const setBlocks = Math.max(1, Math.round(b.bytes / 8192));
+      for (const df of b.datafiles) {
+        rows.push(row({
+          fileNo: df.fileNo, level: b.type === 'INCREMENTAL' ? b.incrementalLevel : null, incrementalChange: df.incrementalChangeScn ?? 0,
+          checkpoint: df.checkpointScn, datafileBlocks: df.datafileBlocks ?? setBlocks, blocks: df.blocks ?? setBlocks, blockSize: 8192, blocksRead: df.blocksRead ?? df.blocks ?? setBlocks,
+          usedChangeTracking: df.usedChangeTracking ?? false,
+        }));
+      }
+      if (b.controlfileIncluded) {
+        const controlfileBlocks = Math.max(1, Math.round(b.bytes / 16384));
+        rows.push(row({ fileNo: 0, level: null, incrementalChange: 0, checkpoint: 0, datafileBlocks: controlfileBlocks, blocks: controlfileBlocks, blockSize: 16384, blocksRead: controlfileBlocks, usedChangeTracking: false }));
+      }
     }
     return queryResult(
       [

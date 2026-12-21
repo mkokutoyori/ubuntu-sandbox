@@ -10,9 +10,12 @@
  *     ------  5/14/2026   9:14 AM       5  bulk-1.txt
  *
  * In real PowerShell new files have the archive bit set, so Mode should
- * be `-a----`, not `------`. Same for files modified via Set-Content.
- * Directories should render as `d-----`. Migrated to use the interpreter
- * via PowerShellSubShell.
+ * be `-a---`, not `-----`. Same for files modified via Set-Content.
+ * Directories should render as `d----`. PowerShell 7.6 writes five
+ * characters (FileSystemProvider.cs `ModeWithoutHardLink`, v7.6.0); the
+ * six-character `-a----` of Windows PowerShell 5.1 that this test first
+ * pinned is not the PowerShell of the project. Migrated to use the
+ * interpreter via PowerShellSubShell.
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -40,12 +43,12 @@ async function run(sh: PowerShellSubShell, line: string): Promise<string> {
 }
 
 describe('Get-ChildItem — Mode column', () => {
-  it('newly created file has archive bit set (-a----)', async () => {
+  it('newly created file has archive bit set (-a---)', async () => {
     const sh = createShell();
     await run(sh, 'New-Item -Path C:\\modeTest -ItemType Directory -Force');
     await run(sh, 'New-Item -Path C:\\modeTest\\hello.txt -ItemType File -Value "hi"');
     const out = await run(sh, 'Get-ChildItem C:\\modeTest');
-    expect(out).toMatch(/-a----\s+.*hello\.txt/);
+    expect(out).toMatch(/^-a---\s+.*hello\.txt/m);
   });
 
   it('file created via Set-Content has archive bit set', async () => {
@@ -53,18 +56,18 @@ describe('Get-ChildItem — Mode column', () => {
     await run(sh, 'New-Item -Path C:\\modeTest2 -ItemType Directory -Force');
     await run(sh, 'Set-Content -Path C:\\modeTest2\\note.txt -Value "x"');
     const out = await run(sh, 'Get-ChildItem C:\\modeTest2');
-    expect(out).toMatch(/-a----\s+.*note\.txt/);
+    expect(out).toMatch(/^-a---\s+.*note\.txt/m);
   });
 
-  it('directory renders as d-----', async () => {
+  it('directory renders as d----', async () => {
     const sh = createShell();
     await run(sh, 'New-Item -Path C:\\modeTest3 -ItemType Directory -Force');
     await run(sh, 'New-Item -Path C:\\modeTest3\\sub -ItemType Directory');
     const out = await run(sh, 'Get-ChildItem C:\\modeTest3');
-    expect(out).toMatch(/d-----\s+.*sub/);
+    expect(out).toMatch(/^d----\s+.*sub/m);
   });
 
-  it('Mode column never has `------` for plain files (regression guard)', async () => {
+  it('Mode column never has `-----` for plain files (regression guard)', async () => {
     const sh = createShell();
     await run(sh, 'New-Item -Path C:\\modeTest4 -ItemType Directory -Force');
     await run(sh, '1..3 | ForEach-Object { New-Item -Path "C:\\modeTest4\\f$_.txt" -ItemType File -Value "row $_" }');
@@ -72,7 +75,7 @@ describe('Get-ChildItem — Mode column', () => {
     const lines = out.split('\n').filter((l) => l.includes('.txt'));
     expect(lines.length).toBeGreaterThan(0);
     for (const l of lines) {
-      expect(l).toMatch(/-a----/);
+      expect(l).toMatch(/^-a---\s/);
     }
   });
 });

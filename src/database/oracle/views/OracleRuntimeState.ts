@@ -1,4 +1,5 @@
 import { hostNowMs } from '../time/OracleHostClock';
+import type { BackupDatafileRecord } from '../events';
 import { StatisticsLedger } from '../statistics/SystemStatistics';
 import { BACKGROUND_SESSIONS } from './_sessionCounts';
 /**
@@ -175,7 +176,7 @@ export interface RuntimeBackupRecord {
   tag: string;
   incrementalLevel: 0 | 1 | null;
   controlfileIncluded: boolean;
-  datafiles: ReadonlyArray<{ fileNo: number; checkpointScn: number }>;
+  datafiles: ReadonlyArray<BackupDatafileRecord>;
   archivedLogs: ReadonlyArray<{ thread: number; sequence: number; firstScn: number; nextScn: number }>;
 }
 

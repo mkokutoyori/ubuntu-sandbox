@@ -573,6 +573,7 @@ export class OracleDatabase implements SqlCommandHost {
       // own the storage layer — give it the canonical V$DATAFILE list.
       this.instance.setDatafileLister(() => this.storage.listDatafiles());
       this.storage.setAlertSink((message) => this.instance.logAlertEvent(message));
+      this.storage.useScnClock(() => this.instance.getCurrentScn());
     }
     this.catalog = shared?.catalog ?? new OracleCatalog(this.storage, this.instance);
     this.instance.lockManager.setObjectIdResolver((schema, table) => this.catalog.objectIdOf(schema, table));

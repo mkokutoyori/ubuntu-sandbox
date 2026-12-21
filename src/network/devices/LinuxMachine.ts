@@ -43,6 +43,7 @@ import { asStderrResult, refuseUnknownGnuOption } from './linux/GnuOptionGuard';
 import type { UnixStreamConnectOutcome, UnixStreamHandlers } from './linux/syslog/LocalDatagramSockets';
 import type { AgentPort } from '@/network/protocols/ssh/agent/AgentService';
 import { simulationNowMs } from '@/network/core/SystemClock';
+import type { Errno } from '@/network/core/Errno';
 
 import type { LinuxPam } from './linux/pam/LinuxPam';
 import { PathClock } from '../core/time/PathClock';
@@ -73,6 +74,7 @@ import { NfsMountedFileSystem } from '@/network/nfs/NfsMountedFileSystem';
 import { NfsClient, TcpRpcTransport } from '@/network/nfs/NfsClient';
 import { findEquipmentByIp } from '@/shell/hostResolution';
 import { IoPageCache } from './linux/process/IoPageCache';
+import type { LinuxProcess } from './linux/process/LinuxProcess';
 import { ProcessUsage } from './linux/process/ProcessUsage';
 import { LinuxRsyslogDaemon, RSYSLOG_BINARY_MODULES, RSYSLOG_MODULE_DIRECTORY, UNCLEAN_CONFIG_ABORT_TEXT, runFailedText } from './linux/syslog/LinuxRsyslogDaemon';
 import { LinuxRsyslogHost } from './linux/syslog/LinuxRsyslogHost';
@@ -208,6 +210,7 @@ import { Bind9Service } from './linux/bind9/Bind9Service';
 import { attachOrderedCapture } from '../hardware/PortTap';
 import { settleOrderedDeliveries } from '../hardware/FrameLineage';
 import { LinuxDhcpdService } from './linux/dhcp/LinuxDhcpdService';
+import { dhclientPidFor } from './linux/dhcp/DhclientProcess';
 import { LinuxDhcpd6Service } from './linux/dhcp/LinuxDhcpd6Service';
 import { seedDhcpdFiles } from './linux/dhcp/DhcpdFiles';
 import { ServiceScriptRunner } from './linux/service/ServiceScriptRunner';
@@ -745,6 +748,7 @@ export abstract class LinuxMachine extends EndHost
       wall: () => this.getSystemClockMs(),
       step: (deltaMs) => PathClock.wait(deltaMs),
       set: (epochMs) => this._setSystemClock(epochMs),
+      detach: () => PathClock.detach(),
     });
     this.executor.bindKernelHostname({
       read: () => this.getHostname(),
@@ -1054,6 +1058,7 @@ export abstract class LinuxMachine extends EndHost
     });
     this.executor.serviceMgr.registerConfigCheck('named', () => this.bind9.checkConfig());
 
+    this.dhcpClient.setLogSink((iface, line) => this.journalDhclientLine(iface, line));
     seedDhcpdFiles({
       exists: (path) => this.executor.vfs.exists(path),
       mkdirp: (path) => {
@@ -1064,9 +1069,9 @@ export abstract class LinuxMachine extends EndHost
     this.dhcpd = new LinuxDhcpdService(this, {
       read: (path) => this.executor.vfs.readFile(path),
       write: (path, content) => { this.executor.vfs.writeFile(path, content, 0, 0, 0o022); },
-      log: (message) => this.executor.logMgr.logDaemon(
+      log: (message, priority, facility) => this.executor.logMgr.logDaemon(
         'dhcpd', message, this.executor.serviceMgr.getPortBinding('isc-dhcp-server')?.mainPid,
-        'isc-dhcp-server'),
+        'isc-dhcp-server', priority, facility),
     });
     this.dhcpd.getEngine().setEventBus(this.getBus());
     this.dhcpd6 = new LinuxDhcpd6Service(this, {
@@ -1270,6 +1275,9 @@ export abstract class LinuxMachine extends EndHost
       vfs: this.executor.vfs,
       hostname: () => this.getHostname(),
       bus: () => this.getBus(),
+      syslog: (priority, message) => {
+        this.executor.logMgr.submitLibcSyslog(priority, 'charon', this.charonPid ?? 0, message, this.getSystemClockMs());
+      },
       wallClock: () => this.executor.simulatedDate(),
       kernel: () => this.executor.identity.kernel,
       cpuFlags: () => this.executor.hardware.cpu.flags,
@@ -2370,7 +2378,7 @@ export abstract class LinuxMachine extends EndHost
       },
       processDetails: (pid) => {
         const process = executor.processMgr.get(pid);
-        return process === undefined ? null : { comm: process.comm, exe: process.exe ?? '', cmdline: process.command };
+        return process === undefined ? null : { comm: process.comm, exe: executor.procExeLinkText(pid) ?? '', cmdline: process.command };
       },
       isAlive: (pid) => executor.processMgr.get(pid) !== undefined,
       daemonPid: mainPid,
@@ -3382,11 +3390,15 @@ export abstract class LinuxMachine extends EndHost
   }
 
   private openSshConnectionProcess(ip: string, port: number): void {
-    const master = this.executor.processMgr.list({ comm: 'sshd' }).find((p) => p.ppid === 1)?.pid ?? 1;
+    const master = this.sshdMasterProcess();
     const process = this.executor.processMgr.spawn({
-      command: 'sshd: [accepted]', comm: 'sshd', user: 'root', uid: 0, gid: 0, ppid: master, tty: '?',
+      command: 'sshd: [accepted]', exe: master?.exe, user: 'root', uid: 0, gid: 0, ppid: master?.pid ?? 1, tty: '?',
     });
     this.sshConnectionPids.set(this.sshConnectionKey(ip, port), process.pid);
+  }
+
+  private sshdMasterProcess(): LinuxProcess | undefined {
+    return this.executor.processMgr.list({ comm: 'sshd' }).find((p) => p.ppid === 1);
   }
 
   sshConnectionPid(ip: string, port: number | undefined): number | undefined {
@@ -3488,21 +3500,20 @@ export abstract class LinuxMachine extends EndHost
       });
       this.materializePtsNode(session.tty, uid, gid);
       this.executor.lastlog.record(user, fromIp, session.tty);
-      const sshdMasterPid = this.executor.processMgr.list({ comm: 'sshd' })
-        .find((p) => p.ppid === 1)?.pid ?? 1;
+      const sshdMaster = this.sshdMasterProcess();
       const adoptedPid = this.sshConnectionPid(fromIp, peerPort);
       const adopted = adoptedPid === undefined ? undefined : this.executor.processMgr.get(adoptedPid);
       if (adopted !== undefined) adopted.command = `sshd: ${user} [priv]`;
       const sshdChild = adopted ?? this.executor.processMgr.spawn({
         command: `sshd: ${user} [priv]`,
-        comm: 'sshd',
+        exe: sshdMaster?.exe,
         user: 'root', uid: 0, gid: 0,
-        ppid: sshdMasterPid,
+        ppid: sshdMaster?.pid ?? 1,
         tty: '?',
       });
       const shell = this.executor.processMgr.spawn({
         command: '-bash',
-        comm: '-bash',
+        exe: STANDARD_BIN_PATHS.bash,
         user, uid, gid,
         ppid: sshdChild.pid,
         tty: session.tty,
@@ -4022,8 +4033,16 @@ export abstract class LinuxMachine extends EndHost
     this.publishResolvedState();
   }
 
+  private journalDhclientLine(iface: string, line: string): void {
+    const pid = dhclientPidFor(this.executor.processMgr, iface);
+    if (pid !== undefined) this.executor.logMgr.logDaemon('dhclient', line, pid);
+  }
+
   protected override onDhcpLeaseConfigured(iface: string): void {
     const lease = this.dhcpClient.getState(iface)?.lease;
+    if (lease && dhclientPidFor(this.executor.processMgr, iface) === undefined) {
+      this.executor.announceNetworkdDhcpv4Address(iface, lease.ipAddress, new SubnetMask(lease.subnetMask).toCIDR(), lease.defaultGateway);
+    }
     this.publishDhcpTimeSources(iface, lease?.ntpServers ?? []);
     const dns = lease?.dnsServers ?? [];
     if (dns.length === 0) return;
@@ -4061,10 +4080,11 @@ export abstract class LinuxMachine extends EndHost
     } else {
       vfs.writeFile(path, servers.map((ip) => `server ${ip} iburst`).join('\n') + '\n', 0, 0, 0o022);
     }
-    if (this.chronyService?.isRunning()) this.chronyService.reload();
+    this.chronyService?.reloadSources();
   }
 
   protected override onDhcpLeaseReleased(iface: string): void {
+    if (dhclientPidFor(this.executor.processMgr, iface) === undefined) this.executor.announceNetworkdDhcpLeaseLost(iface);
     this.publishDhcpTimeSources(iface, []);
     const previous = this.dhcpResolverEntries.get(iface);
     this.dhcpResolverEntries.delete(iface);
@@ -6315,22 +6335,31 @@ export abstract class LinuxMachine extends EndHost
 
   /** DAC-checked write as `oracle`; the created file is owned oracle:oinstall. */
   writeFileAsOracle(path: string, content: string, declaredSizeBytes?: number, mode?: number): boolean {
+    return this.createFileAsOracle(path, content, { declaredSizeBytes, mode }) === 'written';
+  }
+
+  createFileAsOracle(
+    path: string, content: string, options: { declaredSizeBytes?: number; mode?: number; exclusive?: boolean } = {},
+  ): 'written' | 'refused' | Errno {
     const abs = this.executor.vfs.normalizePath(path, this.executor.getCwd());
     const a = this.oracleOsActor();
     const p = this.executor.vfs.path(abs, '/', a);
+    if (options.exclusive && p.lexists()) return 'EEXIST';
     if (p.isFile()) {
-      // Overwriting an existing file needs write on the file itself.
-      if (!p.canWrite()) return false;
+      if (!p.canWrite()) return 'EACCES';
+    } else if (p.isDirectory()) {
+      return 'EISDIR';
     } else if (p.exists()) {
-      return false; // a directory / special file — not a UTL_FILE target
+      return 'refused';
     } else {
-      // Creating: need write+search on the containing directory. (vfs.writeFile
-      // does not re-check the parent on create, so enforce it here.)
       const parent = p.parent();
-      if (!parent.isDirectory() || !parent.canWrite() || !parent.canExecute()) return false;
+      if (!parent.exists()) return 'ENOENT';
+      if (!parent.isDirectory()) return 'ENOTDIR';
+      if (!parent.canWrite() || !parent.canExecute()) return 'EACCES';
     }
+    const mode = options.mode;
     return this.executor.vfs.writeFile(
-      abs, content, a.uid, a.gid, mode === undefined ? 0o022 : 0o666 & ~mode, false, declaredSizeBytes, false);
+      abs, content, a.uid, a.gid, mode === undefined ? 0o022 : 0o666 & ~mode, false, options.declaredSizeBytes, false) ? 'written' : 'refused';
   }
 
   makeDirectoryAsOracle(path: string): boolean {
@@ -6723,7 +6752,7 @@ export abstract class LinuxMachine extends EndHost
     const ppid = init?.parentPid ?? 1;
     const proc = this.executor.processMgr.spawn({
       command: '-bash',
-      comm: '-bash',
+      exe: STANDARD_BIN_PATHS.bash,
       user: userName,
       uid,
       gid,

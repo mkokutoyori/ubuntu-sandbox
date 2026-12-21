@@ -10,6 +10,8 @@
  * Corrected later: the %U bullet is the form of 23.26.4, while the simulator prints the 19c banner. RMAN 19.9.1 (container ora19) named FORMAT '/tmp/st_%s_%t_%U'
  * st_3_1252447193_035adkup_1_1, so %U is `%u_%p_%c` there, as the documentation says; 23.26.4 named the same format st_2_1797718422_02mc0lol_2_1_1. The two
  * cases that read %U now pin the 19c form (probe-oracle-stamps-measured-on-19c-and-23 measures it).
+ * The MAXPIECESIZE cases are sized against the occupied bytes (USERS 3080192, the database 1419706368), because a backup set holds only the occupied blocks
+ * (probe-rman-backup-set-holds-only-occupied-blocks); they first cut the whole files, which pinned that defect.
  * The lab turns CONTROLFILE AUTOBACKUP OFF: the measured outputs carry no autobackup, and 19c turns it ON by default (measured on RMAN 19.3.0.0.0).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -48,14 +50,14 @@ describe('ALLOCATE CHANNEL options', () => {
   });
 
   it('applies FORMAT and MAXPIECESIZE of the channel', () => {
-    const out = run("run { allocate channel c1 device type disk format '/tmp/zy_%U.bkp' maxpiecesize 5m; backup datafile 4 tag 'AF2'; }");
-    expect(handles(out).length).toBe(20);
+    const out = run("run { allocate channel c1 device type disk format '/tmp/zy_%U.bkp' maxpiecesize 1m; backup datafile 4 tag 'AF2'; }");
+    expect(handles(out).length).toBe(3);
     expect(handles(out).every(handle => /^\/tmp\/zy_\w{8}_\d+_1\.bkp$/.test(handle))).toBe(true);
     expect(out.match(/backup set complete/g)?.length).toBe(1);
   });
 
   it('ignores the MAXPIECESIZE of a channel that does not do the work', () => {
-    const out = run("run { allocate channel c1 device type disk; allocate channel c2 device type disk maxpiecesize 5m; backup datafile 4 tag 'AF3'; }");
+    const out = run("run { allocate channel c1 device type disk; allocate channel c2 device type disk maxpiecesize 1m; backup datafile 4 tag 'AF3'; }");
     expect(handles(out).length).toBe(1);
   });
 
@@ -67,7 +69,7 @@ describe('ALLOCATE CHANNEL options', () => {
 
 describe('BACKUP DATABASE with MAXPIECESIZE', () => {
   it('writes one set of five pieces', () => {
-    run('CONFIGURE CHANNEL DEVICE TYPE DISK MAXPIECESIZE 400M;');
+    run('CONFIGURE CHANNEL DEVICE TYPE DISK MAXPIECESIZE 300M;');
     run("BACKUP DATABASE TAG 'MP1';");
     const summary = run('LIST BACKUP SUMMARY;');
     expect(summary).toMatch(/^\d+\s+B\s+F\s+A\s+DISK\s+\S+\s+5\s+1\s+NO\s+MP1$/m);

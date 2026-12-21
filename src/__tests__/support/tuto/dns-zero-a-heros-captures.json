@@ -583,7 +583,7 @@
     "dev": "NS1-BANK",
     "kind": "sh",
     "cmd": "ss -ulnp | grep named",
-    "output": "UNCONN 0      0            0.0.0.0:53         0.0.0.0:*    users:((\"named\",pid=41,fd=3))          \nUNCONN 0      0               [::]:53            [::]:*    users:((\"named\",pid=41,fd=4))          "
+    "output": "UNCONN 0      0            0.0.0.0:53         0.0.0.0:*    users:((\"named\",pid=40,fd=3))          \nUNCONN 0      0               [::]:53            [::]:*    users:((\"named\",pid=40,fd=4))          "
    },
    {
     "id": "g1.typo-type",
@@ -688,7 +688,7 @@
     "dev": "NS1-BANK",
     "kind": "sh",
     "cmd": "sudo grep named /var/log/syslog | tail -4",
-    "output": "Dec 17 18:19:36 NS1-BANK systemd[1]: named.service: Deactivated successfully.\nDec 17 18:30:37 NS1-BANK named[41]: dns_rdata_fromtext: /etc/bind/db.banquehorizon.com:17: near 'oops': extra input text\nDec 17 18:30:37 NS1-BANK named[41]: zone banquehorizon.com/IN: loading from master file /etc/bind/db.banquehorizon.com failed: extra input text\nDec 17 18:30:37 NS1-BANK named[41]: zone banquehorizon.com/IN: not loaded due to errors."
+    "output": "Dec 17 18:19:36 NS1-BANK systemd[1]: named.service: Deactivated successfully.\nDec 17 18:30:37 NS1-BANK named[40]: dns_rdata_fromtext: /etc/bind/db.banquehorizon.com:17: near 'oops': extra input text\nDec 17 18:30:37 NS1-BANK named[40]: zone banquehorizon.com/IN: loading from master file /etc/bind/db.banquehorizon.com failed: extra input text\nDec 17 18:30:37 NS1-BANK named[40]: zone banquehorizon.com/IN: not loaded due to errors."
    },
    {
     "id": "15.reload2",
@@ -1618,7 +1618,7 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "sudo tcpdump -ni eth0 -w /tmp/dns.pcap port 53 & sleep 1; dig @203.0.113.10 many.banquehorizon.com +noedns +norecurse +noall +comments; sleep 1; sudo pkill tcpdump; sleep 1",
-    "output": "[1] 43\n;; Truncated, retrying in TCP mode.\n;; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 182\n;; flags: qr aa; QUERY: 1, ANSWER: 60, AUTHORITY: 2, ADDITIONAL: 2"
+    "output": "[1] 42\n;; Truncated, retrying in TCP mode.\n;; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 182\n;; flags: qr aa; QUERY: 1, ANSWER: 60, AUTHORITY: 2, ADDITIONAL: 2\n[1]+  Done                    sudo tcpdump -ni eth0 -w /tmp/dns.pcap port 53"
    },
    {
     "id": "f1.read",
@@ -1639,7 +1639,7 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "sudo tcpdump -ni eth0 -w /tmp/dns2.pcap port 53 & sleep 1; dig @10.20.20.53 mail2.banquehorizon.com +short; sleep 1; sudo pkill tcpdump; sleep 1",
-    "output": "[1]+  Done                sudo tcpdump -ni eth0 -w /tmp/dns.pcap port 53\n[2] 45\n203.0.113.26"
+    "output": "[1] 44\n203.0.113.26\n[1]+  Done                    sudo tcpdump -ni eth0 -w /tmp/dns2.pcap port 53"
    },
    {
     "id": "f2.read",

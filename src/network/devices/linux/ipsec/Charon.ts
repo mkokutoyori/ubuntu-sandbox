@@ -21,6 +21,9 @@ import {
   parseStrongswanProposals, type SelectedProposal, type StrongswanProposal,
 } from './StrongswanProposal';
 import { loadedCharonPlugins } from './CharonPlugins';
+import {
+  CHARON_WORKER_THREADS, beforeStrokeListens, dbg0, dbg1, legacySyslogRecords, strokeReply, type CharonLine,
+} from './CharonLog';
 
 export const IPSEC_CONF_PATH = '/etc/ipsec.conf';
 export const IPSEC_SECRETS_PATH = '/etc/ipsec.secrets';
@@ -57,6 +60,7 @@ export interface CharonHost {
   readonly vfs: VirtualFileSystem;
   hostname(): string;
   bus(): IEventBus;
+  syslog(priority: number, message: string): void;
   wallClock(): Date;
   kernel(): { readonly sysname: string; readonly release: string; readonly machine: string };
   cpuFlags(): readonly string[];
@@ -211,8 +215,21 @@ export class Charon {
   private secrets: IpsecSecret[] = [];
   private caCerts: X509Certificate[] = [];
   private unsubscribe: (() => void) | null = null;
+  private lastWorkerThread = 0;
 
   constructor(private readonly host: CharonHost) {}
+
+  private nextWorkerThread(): number {
+    this.lastWorkerThread = this.lastWorkerThread % CHARON_WORKER_THREADS + 1;
+    return this.lastWorkerThread;
+  }
+
+  private publish(thread: number, lines: readonly CharonLine[]): string[] {
+    for (const line of lines) {
+      for (const record of legacySyslogRecords(thread, line)) this.host.syslog(record.priority, record.message);
+    }
+    return lines.filter(line => line.heardByStroke).map(line => line.text);
+  }
 
   get running(): boolean {
     return this.engine !== null;
@@ -234,14 +251,20 @@ export class Charon {
     this.host.bindUdp(UDP_PORT_IKE, (delivery) => this.receive(delivery));
     this.host.bindUdp(UDP_PORT_IKE_NAT_T, (delivery) => this.receive(delivery));
     this.host.addRule(ROUTING_TABLE, ROUTING_TABLE);
-    const sub = this.host.bus().subscribe('ipsec.sa.deleted', (event) => {
+    const childGone = this.host.bus().subscribe('ipsec.sa.deleted', (event) => {
       if (event.payload.deviceId !== this.host.id || event.payload.reason === 'replaced') return;
       if (event.payload.reason === 'manual') return;
       for (const sa of [...this.sas.values()]) {
         if (sa.peer.toString() === event.payload.peerIp) this.release(sa);
       }
     });
-    this.unsubscribe = sub;
+    const ikeDeletedByPeer = this.host.bus().subscribe('ipsec.ike.sa-deleted', (event) => {
+      if (event.payload.deviceId !== this.host.id || event.payload.reason !== 'peer') return;
+      for (const sa of this.sas.values()) {
+        if (sa.peer.toString() === event.payload.peerIp) this.publish(this.nextWorkerThread(), this.deletedByPeerLines(sa));
+      }
+    });
+    this.unsubscribe = () => { childGone(); ikeDeletedByPeer(); };
     for (const conn of this.connections()) {
       const auto = (conn.settings.get('auto') ?? 'ignore').toLowerCase();
       if (auto === 'route') this.route(conn.name);
@@ -250,15 +273,22 @@ export class Charon {
   }
 
   route(name: string): string[] {
+    const thread = this.nextWorkerThread();
+    const received = beforeStrokeListens(dbg1('CFG', `received stroke: route '${name}'`));
     const conn = this.connections().find(candidate => candidate.name === name);
-    if (this.engine === null || conn === undefined) return [`no config named '${name}'`];
+    if (this.engine === null || conn === undefined) {
+      return this.publish(thread, [received, beforeStrokeListens(dbg1('CFG', `no config named '${name}'`)),
+        strokeReply(`no config named '${name}'`)]);
+    }
     if (!this.traps.has(name)) this.traps.set(name, { uniqueId: this.nextChildId++, reqid: this.nextReqid++ });
-    return [`'${name}' routed`];
+    return this.publish(thread, [received, strokeReply(`'${name}' routed`)]);
   }
 
   unroute(name: string): string[] {
-    if (!this.traps.delete(name)) return [`configuration '${name}' not found`];
-    return [`trap policy '${name}' unrouted`];
+    const thread = this.nextWorkerThread();
+    const received = beforeStrokeListens(dbg1('CFG', `received stroke: unroute '${name}'`));
+    if (!this.traps.delete(name)) return this.publish(thread, [received, strokeReply(`configuration '${name}' not found`)]);
+    return this.publish(thread, [received, strokeReply(`trap policy '${name}' unrouted`)]);
   }
 
   stop(): void {
@@ -305,14 +335,28 @@ export class Charon {
   }
 
   up(name: string, resolvedPeer?: IPAddress | null): UpOutcome {
+    const thread = this.nextWorkerThread();
+    this.publish(thread, [beforeStrokeListens(dbg1('CFG', `received stroke: initiate '${name}'`))]);
+    const outcome = this.initiate(name, resolvedPeer);
+    return { lines: this.publish(thread, outcome.lines), established: outcome.established };
+  }
+
+  private acquire(name: string): void {
+    this.publish(this.nextWorkerThread(), this.initiate(name).lines);
+  }
+
+  private initiate(name: string, resolvedPeer?: IPAddress | null): { lines: CharonLine[]; established: boolean } {
     const engine = this.engine;
     const conn = this.connections().find(candidate => candidate.name === name);
     if (engine === null || conn === undefined) {
-      return { lines: [`no config named '${name}'`], established: false };
+      return {
+        lines: [beforeStrokeListens(dbg1('CFG', `no config named '${name}'`)), strokeReply(`no config named '${name}'`)],
+        established: false,
+      };
     }
     const resolved = this.resolve(conn);
-    const lines: string[] = [];
-    const fail = (): UpOutcome => ({ lines: [...lines, `establishing connection '${name}' failed`], established: false });
+    const lines: CharonLine[] = [];
+    const fail = () => ({ lines: [...lines, strokeReply(`establishing connection '${name}' failed`)], established: false });
     if (resolved === null) return fail();
 
     const existing = this.sas.get(name);
@@ -322,15 +366,15 @@ export class Charon {
     const peer = IPAddress.tryParse(right)
       ?? (right.startsWith('%') ? null : resolvedPeer ?? this.host.resolveHostSync(right));
     if (peer === null) {
-      lines.push(`unable to resolve ${right}, initiate aborted`);
+      lines.push(dbg1('IKE', `unable to resolve ${right}, initiate aborted`));
       return fail();
     }
     const egress = this.host.egressFor(peer);
     const uniqueId = this.nextIkeId++;
-    const opening = resolved.version === 1
+    const opening = dbg0('IKE', resolved.version === 1
       ? `initiating ${isAggressive(conn) ? 'Aggressive' : 'Main'} Mode IKE_SA ${name}[${uniqueId}] to ${peer}`
-      : `initiating IKE_SA ${name}[${uniqueId}] to ${peer}`;
-    const retransmitLine = (sent: number) => (resolved.version === 1
+      : `initiating IKE_SA ${name}[${uniqueId}] to ${peer}`);
+    const retransmitLine = (sent: number) => dbg1('IKE', resolved.version === 1
       ? `sending retransmit ${sent} of request message ID 0, seq 1`
       : `retransmit ${sent} of request with message ID 0`);
 
@@ -351,13 +395,13 @@ export class Charon {
     if (localRounds[0].authClass !== 'pre-shared key' && !eapRound) {
       lines.push(opening);
       if (localRounds[0].authClass === 'public key') {
-        lines.push(`no private key found for '${localRounds[0].identity ?? '%any'}'`);
+        lines.push(dbg1('IKE', `no private key found for '${localRounds[0].identity ?? '%any'}'`));
       }
-      if (resolved.version === 1) lines.push('configuration uses unsupported authentication');
+      if (resolved.version === 1) lines.push(dbg1('CFG', 'configuration uses unsupported authentication'));
       return fail();
     }
 
-    const authLines: string[] = [];
+    const authLines: CharonLine[] = [];
     let serverId = remoteId;
     const eapClient = eapRound ? this.eapClient(conn, remoteRounds[0].identity, localId, authLines, (id) => { serverId = id; })
       : undefined;
@@ -376,7 +420,7 @@ export class Charon {
       for (let sent = 0; sent <= RETRANSMIT_TRIES; sent++) {
         if (sent > 0) lines.push(retransmitLine(sent));
         if (egress === null) {
-          lines.push('error writing to socket: Network is unreachable');
+          lines.push(dbg1('NET', 'error writing to socket: Network is unreachable'));
           continue;
         }
         engine.initiateTunnel(peer.toString(), entry, egress.interfaceName);
@@ -386,37 +430,38 @@ export class Charon {
         }
       }
       if (answered) break;
-      lines.push(`giving up after ${RETRANSMIT_TRIES} retransmits`);
+      lines.push(dbg1('IKE', `giving up after ${RETRANSMIT_TRIES} retransmits`));
       const tries = resolved.keyingTries === 0 ? DEFAULT_KEYINGTRIES : resolved.keyingTries;
       if (attempt >= tries) {
-        lines.push('establishing IKE_SA failed, peer not responding');
+        lines.push(dbg1('IKE', 'establishing IKE_SA failed, peer not responding'));
         return fail();
       }
-      lines.push(`peer not responding, trying again (${attempt + 1}/${resolved.keyingTries})`);
+      lines.push(dbg1('IKE', `peer not responding, trying again (${attempt + 1}/${resolved.keyingTries})`));
     }
 
     if (egress === null) return fail();
     if (!engine.hasIkeSA(peer.toString()) && authLines.length > 0) {
-      lines.push(`selected proposal: ${formatStrongswanProposal(resolved.ike[0])}`, ...authLines);
+      lines.push(dbg1('CFG', `selected proposal: ${formatStrongswanProposal(resolved.ike[0])}`), ...authLines);
       return fail();
     }
     if (!engine.hasIkeSA(peer.toString())) {
-      lines.push(...this.refusal(conn, engine.ikeFailureReason(peer.toString()) ?? '', psk, localId, egress, remoteId, peer,
-        xauthIdentity, xauthSecret));
+      lines.push(...this.refusal(conn, resolved.version, engine.ikeFailureReason(peer.toString()) ?? '', psk, localId, egress,
+        remoteId, peer, xauthIdentity, xauthSecret));
       return fail();
     }
 
     const ikeProposal = this.selectedIke(engine, resolved, peer);
-    lines.push(`selected proposal: ${formatStrongswanProposal(ikeProposal)}`);
-    if (xauthIdentity !== null) lines.push(`XAuth authentication of '${xauthIdentity}' (myself) successful`);
+    lines.push(dbg1('CFG', `selected proposal: ${formatStrongswanProposal(ikeProposal)}`));
+    if (xauthIdentity !== null) lines.push(dbg1('IKE', `XAuth authentication of '${xauthIdentity}' (myself) successful`));
     if (eapRound) {
-      lines.push(...authLines, 'EAP method EAP_MSCHAPV2 succeeded, MSK established',
-        `authentication of '${localId}' (myself) with EAP`, `authentication of '${serverId}' with EAP successful`);
+      lines.push(...authLines, dbg1('IKE', 'EAP method EAP_MSCHAPV2 succeeded, MSK established'),
+        dbg1('IKE', `authentication of '${localId}' (myself) with EAP`),
+        dbg1('IKE', `authentication of '${serverId}' with EAP successful`));
     }
-    lines.push(`IKE_SA ${name}[${uniqueId}] established between ${egress.sourceIp}[${localId}]...${peer}[${serverId}]`);
+    lines.push(dbg0('IKE', `IKE_SA ${name}[${uniqueId}] established between ${egress.sourceIp}[${localId}]...${peer}[${serverId}]`));
     const reauthIn = resolved.ikeLifetime - resolved.margin - randomBelow(resolved.margin);
-    lines.push(`scheduling reauthentication in ${reauthIn}s`);
-    lines.push(`maximum IKE_SA lifetime ${reauthIn + resolved.margin}s`);
+    lines.push(dbg1('IKE', `scheduling reauthentication in ${reauthIn}s`));
+    lines.push(dbg1('IKE', `maximum IKE_SA lifetime ${reauthIn + resolved.margin}s`));
 
     const reply = engine.configReplyFor(peer.toString());
     const dnsServers: IPAddress[] = [];
@@ -425,12 +470,12 @@ export class Charon {
       for (const server of reply.dnsServers ?? []) {
         if (!IPAddress.isValid(server)) continue;
         const address = new IPAddress(server);
-        lines.push(this.installDns(address));
+        lines.push(dbg1('IKE', this.installDns(address)));
         dnsServers.push(address);
       }
       if (IPAddress.isValid(reply.address)) {
         virtualIp = new IPAddress(reply.address);
-        lines.push(`installing new virtual IP ${virtualIp}`);
+        lines.push(dbg1('IKE', `installing new virtual IP ${virtualIp}`));
         this.host.addVirtualIp(egress.interfaceName, virtualIp);
       }
     }
@@ -444,11 +489,13 @@ export class Charon {
     };
     this.sas.set(name, ikeSa);
     if (sa === undefined) {
-      lines.push('received NO_PROPOSAL_CHOSEN error notify');
+      lines.push(dbg1('IKE', resolved.version === 1
+        ? 'received NO_PROPOSAL_CHOSEN error notify'
+        : 'received NO_PROPOSAL_CHOSEN notify, no CHILD_SA built'));
       return fail();
     }
     const espProposal = this.selectedEsp(resolved, sa);
-    lines.push(`selected proposal: ${formatStrongswanProposal(espProposal)}`);
+    lines.push(dbg1('CFG', `selected proposal: ${formatStrongswanProposal(espProposal)}`));
     const local = this.localSelector(conn, virtualIp, egress.sourceIp);
     const remote = TrafficSelector.parse(conn.settings.get('rightsubnet') ?? `${peer}/32`) ?? TrafficSelector.host(peer);
     const routeSource = virtualIp ?? (local.contains(egress.sourceIp) ? egress.sourceIp : this.localAddressIn(local));
@@ -462,30 +509,48 @@ export class Charon {
     if (routeSource !== null) {
       this.host.addRoute(ROUTING_TABLE, remote.network, remote.mask, egress.nextHopIP, routeSource);
     }
-    lines.push(`CHILD_SA ${name}{${childId}} established with SPIs ${hex(sa.spiIn, 8)}_i ${hex(sa.spiOut, 8)}_o`
-      + ` and TS ${local} === ${remote}`);
-    lines.push(`connection '${name}' established successfully`);
+    lines.push(dbg0('IKE', `CHILD_SA ${name}{${childId}} established with SPIs ${hex(sa.spiIn, 8)}_i ${hex(sa.spiOut, 8)}_o`
+      + ` and TS ${local} === ${remote}`));
+    lines.push(strokeReply(`connection '${name}' established successfully`));
     return { lines, established: true };
   }
 
   down(name: string): string[] {
     const engine = this.engine;
+    const thread = this.nextWorkerThread();
+    const lines: CharonLine[] = [beforeStrokeListens(dbg1('CFG', `received stroke: terminate '${name}'`))];
     const sa = this.sas.get(name);
-    if (engine === null || sa === undefined) return [];
-    const lines: string[] = [];
-    for (const child of sa.children) {
-      const ipsec = engine.getIPSecSAs(sa.peer.toString())[0];
-      const spiIn = ipsec?.spiIn ?? 0;
-      lines.push(`closing CHILD_SA ${child.name}{${child.uniqueId}} with SPIs ${hex(spiIn, 8)}_i (${ipsec?.bytesDecaps ?? 0} bytes)`
-        + ` ${hex(ipsec?.spiOut ?? 0, 8)}_o (${ipsec?.bytesEncaps ?? 0} bytes) and TS ${child.local} === ${child.remote}`);
-      lines.push(`sending DELETE for ESP CHILD_SA with SPI ${hex(spiIn, 8)}`);
+    if (engine === null || sa === undefined) {
+      return this.publish(thread, [...lines, beforeStrokeListens(dbg1('CFG', `no IKE_SA named '${name}' found`))]);
     }
-    lines.push(`deleting IKE_SA ${sa.name}[${sa.uniqueId}] between ${sa.localHost}[${sa.localId}]...${sa.peer}[${sa.remoteId}]`);
-    lines.push(`sending DELETE for IKE_SA ${sa.name}[${sa.uniqueId}]`);
+    if (sa.version === 1) {
+      for (const child of sa.children) {
+        const ipsec = engine.getIPSecSAs(sa.peer.toString())[0];
+        const spiIn = ipsec?.spiIn ?? 0;
+        lines.push(dbg0('IKE', `closing CHILD_SA ${child.name}{${child.uniqueId}} with SPIs ${hex(spiIn, 8)}_i`
+          + ` (${ipsec?.bytesDecaps ?? 0} bytes) ${hex(ipsec?.spiOut ?? 0, 8)}_o (${ipsec?.bytesEncaps ?? 0} bytes)`
+          + ` and TS ${child.local} === ${child.remote}`));
+        lines.push(dbg1('IKE', `sending DELETE for ESP CHILD_SA with SPI ${hex(spiIn, 8)}`));
+      }
+    }
+    lines.push(dbg0('IKE', `deleting IKE_SA ${sa.name}[${sa.uniqueId}] between ${this.saEndpoints(sa)}`));
+    lines.push(dbg1('IKE', `sending DELETE for IKE_SA ${sa.name}[${sa.uniqueId}]`));
     engine.clearSAsForPeer(sa.peer.toString(), 'manual');
     this.release(sa);
-    lines.push(`IKE_SA [${sa.uniqueId}] closed successfully`);
-    return lines;
+    lines.push(strokeReply(`IKE_SA [${sa.uniqueId}] closed successfully`));
+    return this.publish(thread, lines);
+  }
+
+  private saEndpoints(sa: IkeSa): string {
+    return `${sa.localHost}[${sa.localId}]...${sa.peer}[${sa.remoteId}]`;
+  }
+
+  private deletedByPeerLines(sa: IkeSa): CharonLine[] {
+    return [
+      dbg1('IKE', `received DELETE for IKE_SA ${sa.name}[${sa.uniqueId}]`),
+      dbg0('IKE', `deleting IKE_SA ${sa.name}[${sa.uniqueId}] between ${this.saEndpoints(sa)}`),
+      ...(sa.version === 2 ? [dbg0('IKE', 'IKE_SA deleted')] : []),
+    ];
   }
 
   status(all: boolean, name?: string): string {
@@ -519,7 +584,7 @@ export class Charon {
       if (this.sas.has(name)) continue;
       const conn = this.connections().find(candidate => candidate.name === name);
       if (conn === undefined || !this.trapMatches(conn, packet)) continue;
-      this.up(name);
+      this.acquire(name);
       return [];
     }
     return null;
@@ -646,7 +711,7 @@ export class Charon {
   }
 
   private eapClient(
-    conn: IpsecConn, required: string | null, localId: string, lines: string[], learnedServer: (id: string) => void,
+    conn: IpsecConn, required: string | null, localId: string, lines: CharonLine[], learnedServer: (id: string) => void,
   ): EapClientCredentials {
     const eapIdentity = conn.settings.get('eap_identity') ?? localId;
     let serverId = required ?? '%any';
@@ -670,87 +735,98 @@ export class Charon {
   }
 
   private serverRefusal(
-    conn: IpsecConn, cert: X509Certificate, subject: string, required: string | null, lines: string[],
+    conn: IpsecConn, cert: X509Certificate, subject: string, required: string | null, lines: CharonLine[],
   ): string | null {
     const names = signatureNamesOf(cert);
-    lines.push(`received end entity cert "${subject}"`, `  using certificate "${subject}"`);
+    lines.push(dbg1('IKE', `received end entity cert "${subject}"`), dbg1('CFG', `  using certificate "${subject}"`));
     const verdict = new CertificateVerifier({ trustAnchors: this.caCerts }).verify(cert);
     const issuer = this.caCerts.find(ca => strongswanDn(ca.subject) === strongswanDn(cert.issuer));
     if (verdict.ok === false && (issuer === undefined || verdict.reason === 'unknown' || verdict.reason === 'bad-signature')) {
-      lines.push(`no issuer certificate found for "${subject}"`, `  issuer is "${strongswanDn(cert.issuer)}"`,
-        `no trusted ${names.keyType} public key found for '${subject}'`);
+      lines.push(dbg1('CFG', `no issuer certificate found for "${subject}"`),
+        dbg1('CFG', `  issuer is "${strongswanDn(cert.issuer)}"`),
+        dbg1('IKE', `no trusted ${names.keyType} public key found for '${subject}'`));
       return 'Certificate unknown';
     }
-    lines.push(`  using trusted ca certificate "${strongswanDn(issuer?.subject ?? cert.issuer)}"`);
+    lines.push(dbg1('CFG', `  using trusted ca certificate "${strongswanDn(issuer?.subject ?? cert.issuer)}"`));
     if (verdict.ok === false) {
       if (verdict.reason === 'expired' || verdict.reason === 'not-yet-valid') {
-        lines.push(`subject certificate invalid (valid from ${wallTime(new Date(cert.notBefore))} to ${wallTime(new Date(cert.notAfter))})`);
+        lines.push(dbg1('CFG', `subject certificate invalid (valid from ${wallTime(new Date(cert.notBefore))}`
+          + ` to ${wallTime(new Date(cert.notAfter))})`));
       }
-      lines.push(`no trusted ${names.keyType} public key found for '${subject}'`);
+      lines.push(dbg1('IKE', `no trusted ${names.keyType} public key found for '${subject}'`));
       return 'Certificate unknown';
     }
     if (loadedCharonPlugins(this.host.vfs, this.host.cpuFlags()).includes('revocation')) {
-      lines.push(`checking certificate status of "${subject}"`, 'certificate status is not available');
+      lines.push(dbg1('CFG', `checking certificate status of "${subject}"`), dbg1('CFG', 'certificate status is not available'));
     }
-    lines.push('  reached self-signed root ca with a path length of 0', `authentication of '${subject}' with ${names.authMethod} successful`);
+    lines.push(dbg1('CFG', '  reached self-signed root ca with a path length of 0'),
+      dbg1('IKE', `authentication of '${subject}' with ${names.authMethod} successful`));
     if (!identityMatches(subject, required)) {
-      lines.push(`constraint check failed: identity '${required === null ? '%any' : strongswanDn(required)}' required `,
-        `selected peer config '${conn.name}' unacceptable: constraint checking failed`, 'no alternative config found');
+      lines.push(dbg1('CFG', `constraint check failed: identity '${required === null ? '%any' : strongswanDn(required)}' required `),
+        dbg1('CFG', `selected peer config '${conn.name}' unacceptable: constraint checking failed`),
+        dbg1('CFG', 'no alternative config found'));
       return 'Peer ID mismatch';
     }
     return null;
   }
 
   private eapRequestSeen(
-    request: EapRequestSeen, eapIdentity: string, serverId: string, hasSecret: boolean, lines: string[], firstOfMethod: () => boolean,
+    request: EapRequestSeen, eapIdentity: string, serverId: string, hasSecret: boolean, lines: CharonLine[],
+    firstOfMethod: () => boolean,
   ): boolean {
     const id = `0x${hex(request.identifier, 2).toUpperCase()}`;
     if (request.eapType === 'identity') {
-      lines.push(`server requested EAP_IDENTITY (id ${id}), sending '${eapIdentity}'`);
+      lines.push(dbg1('IKE', `server requested EAP_IDENTITY (id ${id}), sending '${eapIdentity}'`));
       return true;
     }
     if (request.eapType !== 'mschapv2') return false;
-    if (firstOfMethod()) lines.push(`server requested EAP_MSCHAPV2 authentication (id ${id})`);
+    if (firstOfMethod()) lines.push(dbg1('IKE', `server requested EAP_MSCHAPV2 authentication (id ${id})`));
     const frame = parseMschapv2Frame(request.mschapv2Data ?? '');
     const tokens = frame === null ? [] : bytesToUtf8(frame.body).split(' ');
     const field = (prefix: string): string => tokens.filter(token => token.startsWith(prefix)).pop()?.slice(prefix.length) ?? '';
     if (frame?.opCode === OP_CHALLENGE && !hasSecret) {
-      lines.push(`no EAP key found for hosts '${eapIdentity}' - '${serverId}'`, 'EAP_MSCHAPV2 method failed');
+      lines.push(dbg1('IKE', `no EAP key found for hosts '${eapIdentity}' - '${serverId}'`), dbg1('IKE', 'EAP_MSCHAPV2 method failed'));
       return false;
     }
-    if (frame?.opCode === OP_SUCCESS) lines.push(`EAP-MS-CHAPv2 succeeded: '${field('M=')}'`);
+    if (frame?.opCode === OP_SUCCESS) lines.push(dbg1('IKE', `EAP-MS-CHAPv2 succeeded: '${field('M=')}'`));
     if (frame?.opCode === OP_FAILURE) {
       const error = Number.parseInt(field('E='), 10);
-      lines.push(`EAP-MS-CHAPv2 failed with error ${MSCHAPV2_ERROR_NAMES[error] ?? `(${error})`}: '${field('M=')}'`,
-        'EAP_MSCHAPV2 method failed');
+      lines.push(dbg1('IKE', `EAP-MS-CHAPv2 failed with error ${MSCHAPV2_ERROR_NAMES[error] ?? `(${error})`}: '${field('M=')}'`),
+        dbg1('IKE', 'EAP_MSCHAPV2 method failed'));
       return false;
     }
     return true;
   }
 
   private refusal(
-    conn: IpsecConn, reason: string, psk: string | null, localId: string, egress: CharonEgress,
+    conn: IpsecConn, version: 1 | 2, reason: string, psk: string | null, localId: string, egress: CharonEgress,
     remoteId: string, peer: IPAddress, xauthIdentity: string | null, xauthSecret: string | null,
-  ): string[] {
+  ): CharonLine[] {
+    const notified = (notify: string): CharonLine => dbg1('IKE', version === 1
+      ? `received ${notify} error notify`
+      : `received ${notify} notify error`);
     if (reason === 'No matching policy' || reason === 'No matching IKEv2 proposal' || reason === 'No matching transform') {
-      return ['received NO_PROPOSAL_CHOSEN error notify'];
+      return [notified('NO_PROPOSAL_CHOSEN')];
     }
     if (psk === null) {
-      return [`no shared key found for '${localId}'[${egress.sourceIp}] - '${remoteId}'[${peer}]`,
-        `no shared key found for ${egress.sourceIp} - ${peer}`];
+      return version === 1
+        ? [dbg1('IKE', `no shared key found for '${localId}'[${egress.sourceIp}] - '${remoteId}'[${peer}]`),
+          dbg1('IKE', `no shared key found for ${egress.sourceIp} - ${peer}`)]
+        : [dbg1('IKE', `no shared key found for '${localId}' - '${remoteId}'`)];
     }
     if (reason === 'PSK mismatch') {
-      return isAggressive(conn) || ikeVersionOf(conn) !== 'IKEv1'
-        ? ['calculated HASH does not match HASH payload']
-        : [`giving up after ${RETRANSMIT_TRIES} retransmits`];
+      if (version === 2) return [notified('AUTHENTICATION_FAILED')];
+      return isAggressive(conn)
+        ? [dbg1('IKE', 'calculated HASH does not match HASH payload')]
+        : [dbg1('IKE', `giving up after ${RETRANSMIT_TRIES} retransmits`)];
     }
     if (reason === 'AUTHENTICATION_FAILED' && xauthIdentity !== null) {
       return xauthSecret === null
-        ? [`no XAuth password found for '${xauthIdentity}' - '${remoteId}'`]
-        : [`XAuth authentication of '${xauthIdentity}' (myself) failed`];
+        ? [dbg1('IKE', `no XAuth password found for '${xauthIdentity}' - '${remoteId}'`)]
+        : [dbg1('IKE', `XAuth authentication of '${xauthIdentity}' (myself) failed`)];
     }
-    if (reason === 'AUTHENTICATION_FAILED') return ['received AUTHENTICATION_FAILED error notify'];
-    if (reason === 'Peer ID mismatch') return ['received INVALID_ID_INFORMATION error notify'];
+    if (reason === 'AUTHENTICATION_FAILED') return [notified('AUTHENTICATION_FAILED')];
+    if (reason === 'Peer ID mismatch') return [notified(version === 1 ? 'INVALID_ID_INFORMATION' : 'AUTHENTICATION_FAILED')];
     return [];
   }
 

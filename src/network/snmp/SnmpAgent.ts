@@ -15,7 +15,7 @@ import {
   OID_IF_IN_OCTETS_PREFIX, OID_IF_IN_UCAST_PKTS_PREFIX, OID_IF_IN_NUCAST_PKTS_PREFIX, OID_IF_IN_DISCARDS_PREFIX,
   OID_IF_IN_ERRORS_PREFIX, OID_IF_OUT_OCTETS_PREFIX, OID_IF_OUT_UCAST_PKTS_PREFIX, OID_IF_OUT_NUCAST_PKTS_PREFIX,
   OID_IF_OUT_DISCARDS_PREFIX, OID_IF_OUT_ERRORS_PREFIX, OID_IP_IN_RECEIVES, OID_IP_OUT_REQUESTS,
-  type SnmpVersion,
+  type SnmpVersion, timeTicksOfMs,
 } from './types';
 import {
   IPAddress,
@@ -570,7 +570,7 @@ export class SnmpAgent {
   }
 
   uptimeTicks(): number {
-    return Math.floor((this.getScheduler().now() - this.startedAtMs) / 10);
+    return timeTicksOfMs(this.getScheduler().now() - this.startedAtMs);
   }
 
   private transmitRouted(dstIp: IPAddress, srcIp: IPAddress | null, dstPort: number,

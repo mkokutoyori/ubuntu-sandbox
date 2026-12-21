@@ -509,6 +509,7 @@ const OPTIONS_GIVING_THE_PROGRAM: Readonly<Record<string, ReadonlySet<string>>> 
 
 function readsStandardInput(command: string, args: readonly string[]): boolean {
   if (ALWAYS_READ_STDIN.has(command)) return true;
+  if (command === 'dd') return !args.some(arg => arg.startsWith('if='));
   const valued = OPTIONS_TAKING_VALUE[command] ?? new Set<string>();
   const program = OPTIONS_GIVING_THE_PROGRAM[command] ?? new Set<string>();
   let operands = 0;
@@ -1104,7 +1105,7 @@ export class LinuxCommandExecutor {
       const attrs = this.auditAttrs(pid);
       const none = 4294967295;
       return {
-        uid: process.uid, gid: process.gid, comm: process.comm, exe: process.exe ?? null, cmdline: process.command ?? null, capeff: null, label: null,
+        uid: process.uid, gid: process.gid, comm: process.comm, exe: exeLinkOf(this.processLinkSources(), pid), cmdline: process.command ?? null, capeff: null, label: null,
         auditId: attrs.sessionid === none ? null : attrs.sessionid, loginUid: attrs.loginuid === none ? null : attrs.loginuid,
         cgroup: this.cgroupPathFor(pid), invocationId: null,
         ...this.logRateLimitOf(process.serviceName),
@@ -1700,10 +1701,16 @@ export class LinuxCommandExecutor {
     const sources = this.processLinkSources();
     const initial = exeLinkOf(sources, pid);
     if (!p || initial === null) return;
-    this.vfs.registerGeneratedSymlink(`/proc/${pid}/exe`, () => {
-      const exe = exeLinkOf(sources, pid) ?? initial;
-      return this.vfs.exists(exe) ? exe : `${exe} (deleted)`;
-    }, p.uid, p.gid);
+    this.vfs.registerGeneratedSymlink(`/proc/${pid}/exe`, () => this.exeLinkText(exeLinkOf(sources, pid) ?? initial), p.uid, p.gid);
+  }
+
+  procExeLinkText(pid: number): string | null {
+    const exe = exeLinkOf(this.processLinkSources(), pid);
+    return exe === null ? null : this.exeLinkText(exe);
+  }
+
+  private exeLinkText(exe: string): string {
+    return this.vfs.exists(exe) ? exe : `${exe} (deleted)`;
   }
 
   private materializeProcLinks(pid: number): void {
@@ -1781,6 +1788,7 @@ export class LinuxCommandExecutor {
       },
       descriptorSources: (pid) => this.descriptorSourcesFor(pid),
       resolveExecutable: (name) => this.resolveExecutablePath(name),
+      canonicalPath: (path) => this.vfs.realpath(path, '/', false) ?? path,
     };
   }
 
@@ -3749,17 +3757,17 @@ export class LinuxCommandExecutor {
    * Returns null when the input is not a backgrounded command.
    */
   private handleBackgroundIfTrailing(input: string): string | null {
-    return this.startBackgroundJob(input)?.announcement ?? null;
+    return this.startBackgroundJob(input, false)?.announcement ?? null;
   }
 
   private async handleBackgroundIfTrailingAsync(input: string): Promise<string | null> {
-    const started = this.startBackgroundJob(input);
+    const started = this.startBackgroundJob(input, true);
     if (started === null) return null;
     if (!started.waitsForTraffic) await started.settled;
     return started.announcement;
   }
 
-  private startBackgroundJob(input: string): { announcement: string; settled: Promise<unknown>; waitsForTraffic: boolean } | null {
+  private startBackgroundJob(input: string, awaitedByTheLine: boolean): { announcement: string; settled: Promise<unknown>; waitsForTraffic: boolean } | null {
     if (!endsWithUnquotedAmp(input)) return null;
     let cmdLine = input.replace(/\s*&\s*$/, '').trim();
     if (!cmdLine || !isSingleSimpleCommand(cmdLine)) return null;
@@ -3775,7 +3783,7 @@ export class LinuxCommandExecutor {
     // `fork()` échoue et le job n'existe jamais.
     const refusal = this.forkRefusal();
     if (refusal) return { announcement: refusal, settled: Promise.resolve(), waitsForTraffic: false };
-    const spawned = this.spawnBackgroundJob(cmdLine, nohup);
+    const spawned = this.spawnBackgroundJob(cmdLine, nohup, undefined, undefined, awaitedByTheLine && !waitsForTraffic(cmdLine));
     if (!spawned) return null;
     const lines: string[] = [];
     if (nohup) lines.push(`nohup: ignoring input and appending output to 'nohup.out'`);
@@ -3828,6 +3836,7 @@ export class LinuxCommandExecutor {
   private spawnBackgroundJob(
     cmdLine: string, nohup: boolean, pipedInput?: string,
     inheritedEnvironment: Readonly<Record<string, string>> = this.buildEnvVars(false),
+    awaitedByTheLine = false,
   ): { pid: number; jobId: number; settled: Promise<unknown> } | null {
     const typed = simpleTokenize(cmdLine);
     const { assigned, rest: argv } = leadingAssignments(typed);
@@ -3921,6 +3930,8 @@ export class LinuxCommandExecutor {
         this.userMgr.currentGid = runAs.gid;
       }
       let pending: ReturnType<typeof runner> | null = null;
+      const startedAt = this.logicalNow();
+      const ownTimeline = awaitedByTheLine ? this.clockPort.detach() : null;
       try {
         pending = netArgv.length > 0
           ? this.withProcessIdentity(proc.pid, () => runner(netArgv, undefined, undefined, netStdin))
@@ -3929,6 +3940,7 @@ export class LinuxCommandExecutor {
         this.userMgr.currentUser = callerIdentity.user;
         this.userMgr.currentUid = callerIdentity.uid;
         this.userMgr.currentGid = callerIdentity.gid;
+        if (pending === null) ownTimeline?.close();
       }
       this.runningBackgroundJobPid = null;
       this.materializeProcFd(proc.pid);
@@ -3949,12 +3961,19 @@ export class LinuxCommandExecutor {
           })
           .catch(() => { job.exitCode = 1; })
           .then(() => {
-            if (!parked) {
+            const spentMs = ownTimeline?.close();
+            if (parked) return;
+            if (spentMs === undefined || isBackgroundListener(cmdLine)) {
               job.durationMs = parseBackgroundDurationMs(cmdLine);
               job.completesAt = this.logicalNow() + job.durationMs;
+            } else {
+              job.durationMs = Math.round(spentMs);
+              job.completesAt = startedAt + job.durationMs;
             }
           });
-        const running = new Promise<void>((resolve) => { this.backgroundRunning.set(proc.pid, resolve); });
+        const running = new Promise<void>((resolve) => {
+          this.backgroundRunning.set(proc.pid, () => { ownTimeline?.close(); resolve(); });
+        });
         settled = Promise.race([finished, running]);
       }
     }
@@ -4159,22 +4178,23 @@ export class LinuxCommandExecutor {
     }
   }
 
-  /**
-   * Complete jobs whose duration elapsed (Running → Z), and separately
-   * reap jobs already notified on a prior prompt. Splitting these into two
-   * passes keeps a zombie observable via `ps` for one command before it's
-   * actually removed — matching a real unreaped child.
-   */
   private reapDueBackgroundJobs(): void {
-    const now = this.logicalNow();
     for (const job of this.jobTable.list()) {
-      if (job.notified && job.isFinished()) {
-        this.processMgr.reap(job.pid);
-        this.jobTable.remove(job.id);
-        continue;
-      }
-      if (!job.isRunning() || job.completesAt === undefined) continue;
-      if (job.completesAt <= now) this.completeBackgroundJob(job);
+      if (!job.notified || !job.isFinished()) continue;
+      this.processMgr.reap(job.pid);
+      this.jobTable.remove(job.id);
+    }
+    const now = this.logicalNow();
+    this.completeJobsEndedBy((_job, completesAt) => completesAt <= now);
+  }
+
+  private outlivedByItsLine(job: import('./jobs/LinuxJob').LinuxJob): boolean {
+    return (job.durationMs ?? 0) > 0 || this.processMgr.lastKillSignal(job.pid) !== undefined;
+  }
+
+  private completeJobsEndedBy(ended: (job: import('./jobs/LinuxJob').LinuxJob, completesAt: number) => boolean): void {
+    for (const job of this.jobTable.list()) {
+      if (job.isRunning() && job.completesAt !== undefined && ended(job, job.completesAt)) this.completeBackgroundJob(job);
     }
   }
 
@@ -4188,6 +4208,8 @@ export class LinuxCommandExecutor {
   }
 
   private withJobNotices(output: string): string {
+    const lineEnd = this.logicalNow();
+    this.completeJobsEndedBy((job, completesAt) => completesAt <= lineEnd && this.outlivedByItsLine(job));
     const notices = this.drainFinishedJobNotices();
     if (notices.length === 0) return output;
     return output ? `${output}\n${notices.join('\n')}` : notices.join('\n');
@@ -5052,6 +5074,14 @@ export class LinuxCommandExecutor {
 
   currentPid(): number {
     return this.currentBashPid();
+  }
+
+  announceNetworkdDhcpv4Address(iface: string, address: string, prefixLength: number, gateway: string | null): void {
+    this.portActivityLog?.announceDhcpv4Address(iface, address, prefixLength, gateway);
+  }
+
+  announceNetworkdDhcpLeaseLost(iface: string): void {
+    this.portActivityLog?.announceDhcpLeaseLost(iface);
   }
 
   isUnderSsh(): boolean {
@@ -7273,7 +7303,7 @@ export class LinuxCommandExecutor {
       // `truncate` lives in `commands/fs/Truncate.ts` as a `LinuxCommand`;
       // this case only routes to it, so there is one implementation.
       case 'truncate': return runTruncate(this, args);
-      case 'dd': return runDd(this, args);
+      case 'dd': return runDd(this, args, stdin);
       case 'fallocate': return runFallocate(this, args);
       case 'sync': return asDispatch(runSync(c, args));
       // kill — send signal via process manager

@@ -1,6 +1,6 @@
 import { parseAuthorizedKeysLine } from '../../../../../protocols/ssh/SshPureUtils';
 import type { FortiObjectView, FortiRejection, FortiSchemaEnvironment } from './types';
-import { isValidIPv4, isValidIPv6 } from '../../../../../core/ip';
+import { isMulticastIpv4, isValidIPv4, isValidIPv6 } from '../../../../../core/ip';
 
 const HOSTNAME_LABEL = /^[A-Za-z0-9]([A-Za-z0-9_-]*[A-Za-z0-9])?$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -234,8 +234,7 @@ export function invalidDomainSuffix(value: string): FortiRejection | null {
 }
 
 export function nonMulticastGroup(value: string): FortiRejection | null {
-  const first = Number(value.split('.')[0]);
-  return first >= 224 && first <= 239 ? null : { lines: ['ip address must be a multicast (Class D) ip'], code: -8 };
+  return isMulticastIpv4(value) ? null : { lines: ['ip address must be a multicast (Class D) ip'], code: -8 };
 }
 
 export function invalidIpv6Address(value: string): FortiRejection | null {

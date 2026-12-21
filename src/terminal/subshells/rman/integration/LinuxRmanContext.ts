@@ -25,7 +25,8 @@ import { resolveOracleConnectTarget } from '@/terminal/commands/oracleNet';
 import type { ConnectPeerOutcome } from './IRmanOracleContext';
 import type { Equipment } from '@/network';
 import type { RmanError } from '../core/RmanError';
-import { rmanCreatedFileExists } from '../core/RmanMessages';
+import { rmanCreatedFileExists, rmanFileCreateFailed } from '../core/RmanMessages';
+import type { Errno } from '@/network/core/Errno';
 import type { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import { getOracleDatabase } from '@/terminal/commands/database';
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, parameterFilePath } from '@/database/oracle/OracleConfig';
@@ -35,6 +36,7 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 import { PathClock } from '@/network/core/time/PathClock';
 import { archivedLogFromPath } from '../core/archivedLogNaming';
 import { recoveryAreaUsage } from '@/database/oracle/storage/RecoveryArea';
+import { datafileChangedBytes, datafileSpace } from '@/database/oracle/storage/DatafileSpace';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import type { OracleNetSession } from '@/network/oracle-net/OracleNetClient';
 import {
@@ -45,7 +47,9 @@ import { OracleNetCallStatus } from '@/network/oracle-net/wire/OracleNetCall';
 interface FsCapableEquipment {
   executeShellCommandSync?(command: string): string;
   writeFileFromEditor(path: string, content: string, declaredSizeBytes?: number): boolean;
-  writeFileAsOracle?(path: string, content: string, declaredSizeBytes?: number, mode?: number): boolean;
+  createFileAsOracle?(
+    path: string, content: string, options: { declaredSizeBytes?: number; mode?: number; exclusive?: boolean },
+  ): 'written' | 'refused' | Errno;
   freeDiskBytes?(): number;
   readFileForEditor?(path: string): string | null;
   readFile?(path: string): string | null;
@@ -261,6 +265,40 @@ export class LinuxRmanContext implements IRmanOracleContext {
 
   getCheckpointScn(): number | undefined {
     return this._oracle?.instance.getCheckpointScn();
+  }
+
+  getNormalCloseCheckpointScn(): number | undefined {
+    return this._oracle?.instance.normalCloseCheckpointScn();
+  }
+
+  getDatafileFreeBytes(): ReadonlyMap<number, number> | undefined {
+    if (this._netSession) {
+      const result = this.askRemote('SELECT FILE_ID, SUM(BYTES) AS FREE_BYTES FROM DBA_FREE_SPACE GROUP BY FILE_ID');
+      if (!result) return undefined;
+      const fileColumn = result.columns.findIndex((c) => c.name.toUpperCase() === 'FILE_ID');
+      const freeColumn = result.columns.findIndex((c) => c.name.toUpperCase() === 'FREE_BYTES');
+      if (fileColumn < 0 || freeColumn < 0) return undefined;
+      return new Map(result.rows.map((row) => [Number(row[fileColumn]), Number(row[freeColumn])]));
+    }
+    if (!this._oracle) return undefined;
+    return new Map(datafileSpace(this._oracle.storage).map((space) => [space.fileNo, space.freeBytes]));
+  }
+
+  getDatafileChangedBytes(incrementalStartScns: ReadonlyMap<number, number>): ReadonlyMap<number, number> | undefined {
+    if (this._netSession || !this._oracle) return undefined;
+    return datafileChangedBytes(this._oracle.storage, incrementalStartScns);
+  }
+
+  switchChangeTrackingBitmap(): void {
+    if (!this._netSession) this._oracle?.instance.switchChangeTrackingBitmap();
+  }
+
+  changeTrackingCovers(parentCheckpointScn: number): boolean {
+    return !this._netSession && (this._oracle?.instance.changeTrackingCovers(parentCheckpointScn) ?? false);
+  }
+
+  restartChangeTracking(): void {
+    if (!this._netSession) this._oracle?.instance.restartChangeTracking();
   }
 
   getCheckpointTime(): Date | undefined {
@@ -648,23 +686,20 @@ export class LinuxRmanContext implements IRmanOracleContext {
       dev.readFileForEditor?.(path) ?? dev.readFile?.(path) ?? null;
     return {
       writeFile: (path, data, declaredSizeBytes, disposition): Result<void, RmanError> => {
-        if (disposition === 'create-new' && read(path) !== null) return err(rmanCreatedFileExists(path));
+        const exclusive = disposition === 'create-new';
         try {
           const size = declaredSizeBytes ?? data.length;
           const body = data.length > 0
             ? new TextDecoder().decode(data)
             : `[ORACLE RMAN BACKUP PIECE - ${size} bytes]`;
-          const written = dev.writeFileAsOracle
-            ? dev.writeFileAsOracle(path, body, size, ORACLE_CREATED_FILE_MODE)
-            : dev.writeFileFromEditor(path, body, size);
-          if (!written) {
-            return err({
-              code: 'VFS_WRITE_ERROR',
-              message: [oracleError(ORACLE_ERRORS.ORA_19504, path), ORACLE_ERRORS.ORA_27040].join('\n'),
-              path,
-            });
+          if (dev.createFileAsOracle) {
+            const outcome = dev.createFileAsOracle(path, body, { declaredSizeBytes: size, mode: ORACLE_CREATED_FILE_MODE, exclusive });
+            if (outcome === 'written') return ok(undefined);
+            if (outcome === 'EEXIST') return err(rmanCreatedFileExists(path));
+            return err(rmanFileCreateFailed(path, outcome === 'refused' ? undefined : outcome));
           }
-          return ok(undefined);
+          if (exclusive && read(path) !== null) return err(rmanCreatedFileExists(path));
+          return dev.writeFileFromEditor(path, body, size) ? ok(undefined) : err(rmanFileCreateFailed(path));
         } catch (e) {
           return err({ code: 'VFS_WRITE_ERROR', message: String(e), path });
         }
@@ -703,11 +738,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
       ensureDirectory: (path): Result<void, RmanError> => {
         if (!dev.makeDirectoryAsOracle) return ok(undefined);
         if (dev.makeDirectoryAsOracle(path)) return ok(undefined);
-        return err({
-          code: 'VFS_WRITE_ERROR',
-          message: [oracleError(ORACLE_ERRORS.ORA_19504, path), ORACLE_ERRORS.ORA_27040].join('\n'),
-          path,
-        });
+        return err(rmanFileCreateFailed(path));
       },
     };
   }

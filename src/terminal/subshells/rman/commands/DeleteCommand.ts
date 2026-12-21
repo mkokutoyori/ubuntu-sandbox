@@ -27,6 +27,7 @@ import { controlfileCopyLines, datafileCopyLines, NO_ARCHIVED_LOG, NO_BACKUP, NO
 import { currentIncarnationScn, parseArchivedLogRange, selectArchivedLogs, timesBackedUp } from '../core/archivedLogRange';
 import { archivedLogLines } from '../core/backupSetReport';
 import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
+import { archivedLogDeletionRule, archivedLogKeptLines, deletionPolicyAllows } from '../policy/archivedLogDeletionPolicy';
 
 const NO_OBSOLETE_BACKUP = 'no obsolete backups found';
 const MS_PER_DAY = 86_400_000;
@@ -44,7 +45,7 @@ const isBackupSet = (set: { readonly type: string }): boolean => set.type !== 'D
 
 export class DeleteCommand implements IRmanCommand<string[] | void> {
   readonly name = 'DELETE';
-  constructor(private readonly mode: DeleteMode, private readonly uncatalog = false, private readonly datafilesOnly = false) {}
+  constructor(private readonly mode: DeleteMode, private readonly uncatalog = false, private readonly datafilesOnly = false, private readonly force = false) {}
 
   execute(args: string[], cmdCtx: RmanCommandContext): Result<string[] | void, RmanError> {
     const { catalog, ctx, policy, engine } = cmdCtx;
@@ -187,7 +188,7 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
         const planned = this.archivelogPlan(args, cmdCtx);
         if (planned === null || planned.selected.length === 0) return ok(null);
         return ok({
-          listing: [...planned.channel, ...planned.listing, ''],
+          listing: [...planned.channel, ...planned.kept, ...planned.listing, ''],
           proceed: () => this.archivelogRun(args, cmdCtx, 'proceed'),
         });
       }
@@ -239,6 +240,7 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
       ...channel, ...missing,
       ...(datafileCopies.length > 0 ? [...datafileCopyLines(datafileCopies, ctx, expiredKeys), ''] : []),
       ...(controlfileCopies.length > 0 ? [...controlfileCopyLines(controlfileCopies, ctx, expiredKeys), ''] : []),
+      ...(archived?.kept ?? []),
       ...(logs.length > 0 ? archived?.listing ?? [] : []),
     ];
     return { copies, logs, channel, missing, listing, expiredOnly };
@@ -281,10 +283,13 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
     const candidates = selectArchivedLogs(
       (ctx.getArchivedLogs?.() ?? []).filter(log => !expiredOnly || log.expired === true), range, log => timesBackedUp(snap.value.sets, log), currentIncarnationScn(ctx));
     const channel = ['allocated channel: ORA_DISK_1', 'channel ORA_DISK_1: SID=100 device type=DISK'];
-    const selected = expiredOnly ? candidates : candidates.filter(log => ctx.vfs.fileExists(log.path));
-    const mismatched = expiredOnly ? [] : candidates.filter(log => !ctx.vfs.fileExists(log.path));
+    const onDisk = expiredOnly || this.force ? candidates : candidates.filter(log => ctx.vfs.fileExists(log.path));
+    const mismatched = expiredOnly || this.force ? [] : candidates.filter(log => !ctx.vfs.fileExists(log.path));
+    const rule = expiredOnly || this.force ? null : archivedLogDeletionRule(cmdCtx.config?.snapshot());
+    const selected = onDisk.filter(log => deletionPolicyAllows(rule, snap.value.sets, log));
+    const kept = onDisk.filter(log => !selected.includes(log)).flatMap(archivedLogKeptLines);
     const listing = selected.length > 0 ? archivedLogLines(selected, ctx.dbName, ctx).slice(1, -1) : [];
-    return { range, expiredOnly, candidates, channel, selected, mismatched, listing };
+    return { range, expiredOnly, candidates, channel, selected, kept, mismatched, listing };
   }
 
   private archivelogRun(args: string[], cmdCtx: RmanCommandContext, stage: 'all' | 'proceed'): Result<string[], RmanError> {
@@ -293,7 +298,7 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
     if (snap.ok === false) return snap;
     const plan = this.archivelogPlan(args, cmdCtx);
     if (plan === null) return ok([]);
-    const { range, expiredOnly, candidates, channel, selected, mismatched, listing } = plan;
+    const { range, expiredOnly, candidates, channel, selected, kept, mismatched, listing } = plan;
     if (candidates.length === 0) return ok([...channel, range.backedUpTimes === undefined || expiredOnly ? NO_ARCHIVED_LOG : '', '']);
     const deleted = this.archivedLogDeletions(selected, cmdCtx, expiredOnly);
     const summary = selected.length > 0 ? [`Deleted ${selected.length} ${expiredOnly ? 'EXPIRED ' : ''}objects`, '', ''] : [];
@@ -303,6 +308,6 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
       RMAN_ERRORS.RMAN_06211, RMAN_ERRORS.RMAN_06212, RMAN_ERRORS.RMAN_06213,
       ...mismatched.map(log => rmanMessage(RMAN_ERRORS.RMAN_06214, log.path)), '', '',
     ];
-    return ok(stage === 'proceed' ? [...deleted, ...summary, ...warning] : [...channel, ...(expiredOnly ? [] : listing), ...deleted, ...summary, ...warning]);
+    return ok(stage === 'proceed' ? [...deleted, ...summary, ...warning] : [...channel, ...kept, ...(expiredOnly ? [] : listing), ...deleted, ...summary, ...warning]);
   }
 }

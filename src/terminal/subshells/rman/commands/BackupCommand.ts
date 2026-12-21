@@ -23,7 +23,9 @@ import type { RmanJob } from '../job/types';
 import { parseArchivedLogRange } from '../core/archivedLogRange';
 import { RmanTag } from '../values/RmanTag';
 import { rmanWall } from '../core/pureUtils';
-import { allocatedChannelFormat, allocatedChannelOptions } from '../core/channelAllocation';
+import { channelSettingsInForce } from '../core/channelAllocation';
+import { archivedLogDeletionRule, serializeDeletionRule } from '../policy/archivedLogDeletionPolicy';
+import { identicalBackupsNeeded, optimizedTarget } from '../policy/backupOptimization';
 
 export type BackupMode =
   | 'database' | 'archivelog' | 'tablespace' | 'incremental'
@@ -50,8 +52,13 @@ export class BackupCommand implements IRmanCommand<void> {
     const all = args.join(' ');
     const opts = parseBackupOptions(all);
     const plusAt = all.search(/\bPLUS\s+ARCHIVELOG\b/i);
-    const logTag = plusAt < 0 ? undefined : parseBackupOptions(all.slice(plusAt)).tag;
-    if (plusAt >= 0) opts.tag = parseBackupOptions(all.slice(0, plusAt)).tag;
+    const logOptions = plusAt < 0 ? undefined : parseBackupOptions(all.slice(plusAt));
+    const logTag = logOptions?.tag;
+    if (plusAt >= 0) {
+      const dataOptions = parseBackupOptions(all.slice(0, plusAt));
+      opts.tag = dataOptions.tag;
+      opts.deleteInput = dataOptions.deleteInput;
+    }
     if (this.forceCompressed) opts.compressed = true;
     if (this.forceAsCopy)     opts.asCopy     = true;
     const filesPerSetClauses = all.match(/\bFILESPERSET\s+\d+/gi)?.length ?? 0;
@@ -60,6 +67,7 @@ export class BackupCommand implements IRmanCommand<void> {
       if (defaultType === 'COMPRESSED BACKUPSET') opts.compressed = true;
       if (defaultType === 'COPY') opts.asCopy = true;
     }
+    if (cmdCtx.explicitBackupType !== true && defaultType === 'COMPRESSED BACKUPSET' && INCREMENTAL_MODES.has(this.mode)) opts.compressed = true;
     const clauseCopies = copiesOf(all) ?? cmdCtx.setBackupCopies?.value;
     if (clauseCopies !== undefined && DUPLEX_MODES.has(this.mode) && (clauseCopies < 1 || clauseCopies > 4)) return engine.run(JobBuilder.refused(JobBuilder.backupDatabase({}), rmanMessage(RMAN_ERRORS.RMAN_06411, String(clauseCopies))));
     if (opts.destination !== undefined && opts.format !== undefined) return engine.run(JobBuilder.refused(JobBuilder.backupDatabase({}), rmanMessage(RMAN_ERRORS.RMAN_06018, 'DFORMAT2')));
@@ -70,16 +78,16 @@ export class BackupCommand implements IRmanCommand<void> {
       if (Number.isFinite(n)) opts.notBackedUpNTimes = n;
     }
 
-    // CONFIGURE BACKUP OPTIMIZATION ON — was stored/shown by SHOW ALL but
-    // never consulted by BACKUP (rapport 10, item #58). Real RMAN's
-    // optimization skips a file already covered by a qualifying backup;
-    // this simulator's existing equivalent is the explicit NOT BACKED UP
-    // n TIMES clause (see RmanJobEngine's own skip check, which already
-    // says "just like Oracle's backup optimization does"), so turning
-    // optimization on defaults that clause's threshold to 1 rather than
-    // adding a second, parallel skip path. An explicit clause always wins.
-    const optimizationOn = cmdCtx.config?.snapshot().backupOptimization === true;
-    if (optimizationOn && opts.notBackedUpNTimes === undefined) opts.notBackedUpNTimes = 1;
+    const configured = cmdCtx.config?.snapshot();
+    const forced = /\bFORCE\b/i.test(all.replace(/'[^']*'|"[^"]*"/g, ''));
+    const archival = opts.keepUntilTime !== undefined || opts.keepForever === true;
+    const optimized = configured?.backupOptimization === true && !forced && !archival
+      ? optimizedTarget(this.mode, Object.values(parseArchivedLogRange(all)).some(value => value !== undefined))
+      : null;
+    if (optimized !== null && configured !== undefined && opts.notBackedUpNTimes === undefined) opts.notBackedUpNTimes = identicalBackupsNeeded(optimized, configured, clauseCopies);
+    const deletionRule = forced ? null : archivedLogDeletionRule(configured);
+    if (this.mode === 'archivelog' && deletionRule?.device === 'DISK' && opts.notBackedUpNTimes === undefined) opts.notBackedUpNTimes = deletionRule.backups;
+    const keptByPolicy = serializeDeletionRule(deletionRule);
 
     const keepsLogs = opts.keepUntilTime !== undefined && !opts.keepForever && KEEP_COMPANION_MODES.has(this.mode);
     if (keepsLogs) opts.keepLogs = cmdCtx.ctx.isArchiveLogMode?.() === true ? 'required' : 'none';
@@ -92,12 +100,11 @@ export class BackupCommand implements IRmanCommand<void> {
     if (tolerances) opts.maxCorrupt = tolerances;
 
     const plusArchivelog = /\bPLUS\s+ARCHIVELOG\b/i.test(all);
-    const configured = cmdCtx.config?.snapshot();
-    const allocatedOptions = allocatedChannelOptions(cmdCtx.userChannels?.values() ?? []);
-    if (opts.maxPieceSize === undefined) opts.maxPieceSize = maxPieceSizeBytes(allocatedOptions) ?? maxPieceSizeBytes(configured?.channelOptions.get('') ?? configured?.channelOptions.get('1'));
-    const channelFormat = allocatedChannelFormat(allocatedOptions) ?? configured?.channelFormat;
-    const rate = channelRateBytes(allocatedOptions) ?? channelRateBytes(configured?.channelOptions.get('') ?? configured?.channelOptions.get('1'));
-    if (opts.format === undefined && channelFormat !== undefined && this.mode !== 'controlfile' && this.mode !== 'spfile') opts.format = channelFormat;
+    const channel = channelSettingsInForce(cmdCtx.userChannels, configured);
+    if (opts.maxPieceSize === undefined) opts.maxPieceSize = maxPieceSizeBytes(channel.options);
+    const channelFormat = channel.format;
+    const rate = channelRateBytes(channel.options);
+    if (opts.format === undefined && channelFormat !== undefined) opts.format = channelFormat;
 
     // Tablespaces exclus via CONFIGURE EXCLUDE FOR TABLESPACE — appliqués
     // automatiquement à BACKUP DATABASE / INCREMENTAL DATABASE.
@@ -116,7 +123,8 @@ export class BackupCommand implements IRmanCommand<void> {
     const grouped = (job: RmanJob): RmanJob => (filesPerSet !== undefined && filesPerSet > 0 && SET_GROUPING_MODES.has(this.mode) ? JobBuilder.withFilesPerSet(job, filesPerSet) : job);
     const throttled = (job: RmanJob): RmanJob => (rate !== undefined && !opts.asCopy ? JobBuilder.withRate(job, rate) : job);
     const placed = (job: RmanJob): RmanJob => (opts.destination === undefined ? job : JobBuilder.withDestination(job, opts.destination));
-    const run = (job: RmanJob): Result<void, RmanError> => engine.run(placed(throttled(duplexed(grouped(sectioned(sized(keepsLogs || systemSet ? JobBuilder.withBanner(job, { start: true, finish: false }) : leadingControlfile ? JobBuilder.withBanner(JobBuilder.continuingSet(job), { start: false, finish: true }) : job)))))));
+    const compressing = (job: RmanJob): RmanJob => (job.params?.compressed === 'true' ? JobBuilder.withCompressionAlgorithm(job, configured?.compressionAlgorithm ?? 'BASIC') : job);
+    const run = (job: RmanJob): Result<void, RmanError> => engine.run(compressing(placed(throttled(duplexed(grouped(sectioned(sized(keepsLogs || systemSet ? JobBuilder.withBanner(job, { start: true, finish: false }) : leadingControlfile ? JobBuilder.withBanner(JobBuilder.continuingSet(job), { start: false, finish: true }) : job))))))));
     if (leadingControlfile) {
       opts.tag ??= RmanTag.generate(rmanWall(cmdCtx.ctx)).label;
       const first = engine.run(placed(JobBuilder.withBanner(JobBuilder.backupControlfile({ tag: opts.tag, format: opts.format }), { start: true, finish: false })));
@@ -125,11 +133,11 @@ export class BackupCommand implements IRmanCommand<void> {
     let result: Result<void, RmanError>;
     const withArchivedLogs = (middle: () => Result<void, RmanError>): Result<void, RmanError> => {
       if (!plusArchivelog) return middle();
-      const before = run(JobBuilder.backupArchivelog({ deleteInput: opts.deleteInput, format: opts.format, tag: logTag, archiveCurrent: true }));
-      if (!before.ok) return before;
+      const before = run(JobBuilder.backupArchivelog({ deleteInput: logOptions?.deleteInput, deletionRule: keptByPolicy, format: opts.format, tag: logTag, archiveCurrent: true }));
+      if (!before.ok || engine.lastRunFailed()) return before;
       const main = middle();
-      if (!main.ok) return main;
-      const after = run(JobBuilder.backupArchivelog({ deleteInput: opts.deleteInput, format: opts.format, tag: logTag, archiveCurrent: true, notBackedUpNTimes: 1 }));
+      if (!main.ok || engine.lastRunFailed()) return main;
+      const after = run(JobBuilder.backupArchivelog({ deleteInput: logOptions?.deleteInput, deletionRule: keptByPolicy, format: opts.format, tag: logTag, archiveCurrent: true, notBackedUpNTimes: 1 }));
       return after.ok ? main : after;
     };
     switch (this.mode) {
@@ -141,7 +149,7 @@ export class BackupCommand implements IRmanCommand<void> {
       case 'archivelog': {
         const range = parseArchivedLogRange(all);
         const ranged = Object.values(range).some(value => value !== undefined);
-        result = run(JobBuilder.backupArchivelog({ ...opts, range, archiveCurrent: !ranged }));
+        result = run(JobBuilder.backupArchivelog({ ...opts, deletionRule: keptByPolicy, range, archiveCurrent: !ranged }));
         break;
       }
       case 'tablespace': {
@@ -175,23 +183,12 @@ export class BackupCommand implements IRmanCommand<void> {
         const clauseOpts = parseBackupOptions(args.slice(1).join(' '));
         if (clauseOpts.format === undefined) clauseOpts.format = opts.format;
         clauseOpts.cumulative = cumulative || clauseOpts.cumulative;
-        if (optimizationOn && clauseOpts.notBackedUpNTimes === undefined) clauseOpts.notBackedUpNTimes = 1;
+        clauseOpts.compressed = clauseOpts.compressed || opts.compressed;
+        if (clauseOpts.notBackedUpNTimes === undefined) clauseOpts.notBackedUpNTimes = opts.notBackedUpNTimes;
         const scopeArg = args.slice(1).find(arg => arg !== undefined && arg.toUpperCase() !== 'CUMULATIVE' && /^[\w$#]+(?:\s*,\s*[\w$#]+)*$/.test(arg.trim()));
         const tablespaces = this.mode === 'incrementalTablespace' && scopeArg ? scopeArg.split(',').map(name => name.trim()) : undefined;
         const fileNos = this.mode === 'incrementalDatafile' && scopeArg ? scopeArg.split(',').map(no => Number(no.trim())) : undefined;
-        const covered = new Set<number>();
-        const snapshot = cmdCtx.catalog.listAll();
-        if (snapshot.ok) {
-          for (const set of snapshot.value.sets) {
-            if (set.type === 'FULL' || set.type === 'INCREMENTAL_0') for (const entry of set.datafiles) covered.add(entry.fileNo);
-          }
-        }
-        const scoped = cmdCtx.ctx.getDatafiles().filter(df =>
-          (tablespaces === undefined || tablespaces.some(name => name.toUpperCase() === df.tablespace.toUpperCase()))
-          && (fileNos === undefined || fileNos.includes(df.fileNo)));
-        const filesWithoutParent = requested === 1 ? scoped.map(df => df.fileNo).filter(fileNo => !covered.has(fileNo)) : [];
-        const level = filesWithoutParent.length > 0 ? 0 : requested;
-        result = run(JobBuilder.backupIncremental(level, { ...clauseOpts, tablespaces, fileNos, filesWithoutParent }));
+        result = run(JobBuilder.backupIncremental(requested, { ...clauseOpts, tablespaces, fileNos }));
         break;
       }
       case 'controlfile':
@@ -286,7 +283,7 @@ export class BackupCommand implements IRmanCommand<void> {
     const snapshot = cmdCtx.catalog.listAll();
     if (snapshot.ok === false) return err(snapshot.error);
     const main = [...snapshot.value.sets].reverse().find(set => set.datafiles.length > 0);
-    const common = { tag: opts.tag ?? main?.tag.label, keepUntilTime: opts.keepUntilTime, keepLogs: opts.keepLogs };
+    const common = { tag: opts.tag ?? main?.tag.label, format: opts.format, keepUntilTime: opts.keepUntilTime, keepLogs: opts.keepLogs };
     const placed = (job: RmanJob): RmanJob => (opts.destination === undefined ? job : JobBuilder.withDestination(job, opts.destination));
     if (opts.keepLogs === 'required') {
       const fromScn = main === undefined ? undefined : Math.min(...main.datafiles.map(file => file.ckpScn.value));
@@ -323,6 +320,7 @@ export function maxPieceSizeBytes(text: string | undefined): number | undefined 
 
 const DUPLEX_MODES: ReadonlySet<BackupMode> = new Set<BackupMode>(['database', 'tablespace', 'datafile', 'archivelog', 'incremental', 'incrementalTablespace', 'incrementalDatafile']);
 
+const INCREMENTAL_MODES: ReadonlySet<BackupMode> = new Set<BackupMode>(['incremental', 'incrementalTablespace', 'incrementalDatafile']);
 const SET_GROUPING_MODES: ReadonlySet<BackupMode> = new Set<BackupMode>(['database', 'tablespace', 'datafile', 'incremental', 'incrementalTablespace', 'incrementalDatafile']);
 
 export function copiesOf(text: string): number | undefined {

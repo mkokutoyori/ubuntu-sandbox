@@ -25,6 +25,7 @@
 
 import { ORACLE_CREATED_FILE_MODE } from '@/database/oracle/storage/OracleFileModes';
 import type { IEventBus, Unsubscribe } from '@/events/EventBus';
+import type { Errno } from '@/network/core/Errno';
 import type { Equipment } from '@/network/equipment/Equipment';
 import type { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import { getDefaultScheduler, type TimerHandle } from '@/events/Scheduler';
@@ -55,6 +56,8 @@ interface FsEquipment {
   installSystemFile?: (path: string, content: string, uid?: number, gid?: number, mode?: number) => boolean;
   appendSystemFile?: (path: string, content: string, uid?: number, gid?: number) => boolean;
   deleteFileFromEditor?: (path: string) => boolean;
+  createFileAsOracle?: (path: string, content: string, options: { declaredSizeBytes?: number; mode?: number; exclusive?: boolean }) => 'written' | 'refused' | Errno;
+  makeDirectoryAsOracle?: (path: string) => boolean;
   registerProcess?: (pid: number, user: string, cmd: string) => void;
   unregisterProcess?: (pid: number) => void;
   clearSystemProcesses?: () => void;
@@ -97,6 +100,10 @@ function appendAsOracle(dev: FsEquipment, path: string, content: string): boolea
 }
 
 const HEALTH_CHECK_INTERVAL_MS = 60000;
+
+function changeTrackingFileContent(sizeBytes: number): string {
+  return `[ORACLE CHANGE TRACKING FILE - ${sizeBytes} bytes]`;
+}
 
 
 function writeAsOracle(dev: FsEquipment, path: string, content: string, mode?: number): boolean {
@@ -313,6 +320,21 @@ export class OracleFilesystemSync {
         for (const log of db?.instance.getFlashbackLogs() ?? []) dev?.deleteFileFromEditor?.(log.file);
         db?.instance.dropFlashbackLogs();
         this.flashbackImages(e.payload.deviceId).clear();
+      }),
+
+      this.bus.subscribe('oracle.block-change-tracking.file-requested', (e) => {
+        const dev = this.dev(e.payload.deviceId);
+        if (!dev?.createFileAsOracle) return;
+        if (e.payload.managed) dev.makeDirectoryAsOracle?.(e.payload.path.slice(0, e.payload.path.lastIndexOf('/')));
+        const outcome = dev.createFileAsOracle(e.payload.path, changeTrackingFileContent(e.payload.sizeBytes), {
+          declaredSizeBytes: e.payload.sizeBytes, mode: ORACLE_CREATED_FILE_MODE, exclusive: !e.payload.reuse,
+        });
+        if (outcome === 'refused') e.payload.refuse('EACCES');
+        else if (outcome !== 'written') e.payload.refuse(outcome);
+      }),
+
+      this.bus.subscribe('oracle.block-change-tracking.file-removed', (e) => {
+        this.dev(e.payload.deviceId)?.deleteFileFromEditor?.(e.payload.path);
       }),
 
       this.bus.subscribe('oracle.flashback.restore-requested', (e) => {
@@ -584,6 +606,15 @@ export class OracleFilesystemSync {
   materializeRestoredStorage(deviceId: string): void {
     this.syncDatafiles(deviceId);
     this.writeSegmentImages(deviceId);
+    this.writeChangeTrackingFile(deviceId);
+  }
+
+  private writeChangeTrackingFile(deviceId: string): void {
+    const tracking = this.ctx.resolveDatabase(deviceId)?.instance.changeTracking;
+    const dev = this.dev(deviceId);
+    if (!tracking || !dev?.createFileAsOracle || this.fileExists(dev, tracking.path)) return;
+    dev.makeDirectoryAsOracle?.(tracking.path.slice(0, tracking.path.lastIndexOf('/')));
+    dev.createFileAsOracle(tracking.path, changeTrackingFileContent(tracking.sizeBytes), { declaredSizeBytes: tracking.sizeBytes, mode: ORACLE_CREATED_FILE_MODE });
   }
 
   /** Remember that a datafile path has been written once on a device. */

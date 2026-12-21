@@ -152,9 +152,7 @@ function parseCpuTimeFilter(val: string): number | null {
 // ─── Owner resolution ────────────────────────────────────────────
 
 function resolveOwnerWithHost(ctx: TasklistContext, p: WindowsProcess): string {
-  const raw = ctx.processManager.resolveOwner(p, ctx.currentUser);
-  if (raw.includes('\\')) return raw;
-  return `${ctx.hostname}\\${raw}`;
+  return ctx.processManager.qualifiedOwner(p, ctx.currentUser, ctx.hostname);
 }
 
 // ─── Memory formatting (matches real Windows: "12,345 K") ────────
