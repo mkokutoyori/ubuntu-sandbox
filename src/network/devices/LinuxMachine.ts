@@ -745,6 +745,7 @@ export abstract class LinuxMachine extends EndHost
       wall: () => this.getSystemClockMs(),
       step: (deltaMs) => PathClock.wait(deltaMs),
       set: (epochMs) => this._setSystemClock(epochMs),
+      detach: () => PathClock.detach(),
     });
     this.executor.bindKernelHostname({
       read: () => this.getHostname(),

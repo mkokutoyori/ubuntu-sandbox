@@ -939,19 +939,6 @@ suivant. Les redirections vers un fichier (`>`, `2>&1`, `&>`) sont justes, elles
 voie d'ecriture asynchrone de l'executeur vers la session de terminal (le chemin `emitLateStdout` sans fichier n'a pas de lecteur),
 et le terminal doit alors reimprimer la ligne en cours de saisie comme readline le fait.
 
-### [background-remote-clock] `ssh hote sleep 60 &` fait avancer l'horloge du monde de 60 s avant de rendre l'invite
-Mesure (lot du chapitre 11 du livre Syslog) : deux `ssh alice@10.0.0.2 sleep 60 &` tapes l'un apres l'autre, puis `jobs`. Apres la
-premiere ligne, l'horloge monotone du client a avance de 60 s ; apres la seconde, de 120 s, et le premier job est deja `Done`. Bash,
-lui, rend `[1] pid` aussitot et `jobs` montre les deux sessions `Running`. Cause : le travail d'un job reseau en arriere-plan s'execute
-tout de suite, et la commande distante (`sleep 60` sur le serveur, dans son propre executeur, sans portee d'attente) depense son temps
-par `PathClock.wait`, l'horloge partagee de toutes les machines ; le job compte ensuite ses 60 s une seconde fois
-(`completesAt = logicalNow() + durationMs` apres coup). Avant le lot, le test « concurrent ssh sessions both appear in jobs » passait a
-vide : `jobs` y montrait `[1]-  Done`. Il est maintenant un `test.fails` qui exige les deux `Running`. **Pourquoi ce n'est pas ferme** :
-il faut que le temps depense par le travail d'un job d'arriere-plan ne soit pas depense par l'horloge du monde au moment ou la ligne
-s'execute — soit une portee d'attente de `PathClock` attachee au job et a lui seul (or le travail est asynchrone et partage la boucle
-avec les autres machines), soit un serveur qui differe la fin de la commande distante par un minuteur au lieu de la derouler sur le
-champ. C'est un changement du modele de temps commun, hors de la portee d'un chapitre.
-
 ### [bash] deux `cd`
 `src/bash/runtime/Builtins.ts` (`builtinCd`, celui que l'interpreteur appelle) et le `case 'cd'` de `LinuxCommandExecutor.dispatch`
 ecrivent deux fois la commande ; le second ne gere ni `OLDPWD` ni `cd -` comme le premier. Depuis la correction du droit de traversee,

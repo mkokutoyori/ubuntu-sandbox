@@ -1447,7 +1447,7 @@ describe('§21 — background ssh and job control', () => {
     assertRow(await runRow(lan, row), row);
   });
 
-  test.fails('concurrent ssh sessions both appear Running in jobs once a background remote command no longer spends the world clock (TODO background-remote-clock)', async () => {
+  test('concurrent ssh sessions both appear Running in jobs', async () => {
     await lan.pc1.executeCommand('ssh alice@10.0.0.2 sleep 60 &', 'admin\n');
     await lan.pc1.executeCommand('ssh bob@10.0.0.10 sleep 60 &', 'admin\n');
     const out = await lan.pc1.executeCommand('jobs');
