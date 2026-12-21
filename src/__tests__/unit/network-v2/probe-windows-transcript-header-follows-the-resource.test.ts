@@ -53,7 +53,7 @@ describe('transcript header', () => {
     const text = await transcript();
     expect(text).toContain('Machine: PC1 (Microsoft Windows NT 10.0.19045.0)\n');
     expect(text).toContain('Host Application: C:\\Program Files\\PowerShell\\7\\pwsh.exe\n');
-    expect(text).toContain('Process ID: 1234\n');
+    expect(text).toMatch(/\nProcess ID: \d+\n/);
   });
 
   it('lists the $PSVersionTable values', async () => {

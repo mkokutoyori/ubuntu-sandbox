@@ -8,6 +8,12 @@ export class BufferCache {
     return blocks - cached;
   }
 
+  cachedBlockCount(): number {
+    let total = 0;
+    for (const blocks of this.cachedBlocks.values()) total += blocks;
+    return total;
+  }
+
   flush(): void {
     this.cachedBlocks.clear();
   }

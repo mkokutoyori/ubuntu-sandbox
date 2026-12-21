@@ -125,7 +125,10 @@ describe('ouvertures de session SSH', () => {
     expect(data(xml, 'IpAddress')).toBe('-');
     expect(data(xml, 'IpPort')).toBe('-');
     const operational = String(await server.executeCmdCommand('wevtutil qe OpenSSH/Operational /rd:true /c:10 /f:text'));
-    expect(operational).toMatch(/Accepted password for erin from 10\.97\.0\.10 port 3\d{4} ssh2/);
+    const port = Number(/Accepted password for erin from 10\.97\.0\.10 port (\d+) ssh2/.exec(operational)?.[1]);
+    const [low, high] = String(await client.executeCommand('cat /proc/sys/net/ipv4/ip_local_port_range')).trim().split(/\s+/).map(Number);
+    expect(port).toBeGreaterThanOrEqual(low);
+    expect(port).toBeLessThanOrEqual(high);
   }, 120_000);
 
   it('le 4624 porte le SID, le domaine et un sujet SYSTEM', async () => {

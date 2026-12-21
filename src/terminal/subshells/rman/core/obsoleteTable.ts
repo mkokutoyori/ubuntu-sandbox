@@ -20,9 +20,13 @@ export function obsoleteTableLines(obsolete: ReadonlyArray<BackupSet>, ctx: IRma
     }
     const s = row.set as BackupSet;
     const ts = formatOracleDate(rmanWall(ctx, s.completionTime));
+    if (s.type === 'DATAFILECOPY') {
+      lines.push(`${padToWidth('Datafile Copy', 20)} ${padToWidth(String(s.bsKey), 6)} ${padToWidth(ts, 18)} ${s.pieces[0]?.path ?? ''}`);
+      continue;
+    }
     lines.push(`${padToWidth('Backup Set', 20)} ${padToWidth(String(s.bsKey), 6)} ${padToWidth(ts, 18)}`);
     for (const p of s.pieces) {
-      lines.push(`${padToWidth('  Backup Piece', 20)} ${padToWidth(String(s.bsKey), 6)} ${padToWidth(ts, 18)} ${p.path}`);
+      lines.push(`${padToWidth('  Backup Piece', 20)} ${padToWidth(String(p.key.bpKey), 6)} ${padToWidth(ts, 18)} ${p.path}`);
     }
   }
   return lines;

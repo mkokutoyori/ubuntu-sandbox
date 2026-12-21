@@ -39,8 +39,8 @@ describe('ps alias for Get-Process', () => {
   it('renders the same header as Get-Process', async () => {
     
     const out = await run(createShell(), 'ps');
-    expect(out).toContain('Handles');
-    expect(out).toContain('ProcessName');
+    expect(out).toContain(' NPM(K)    PM(M)      WS(M)     CPU(s)      Id  SI ProcessName');
+    expect(out).not.toContain('Handles');
   });
 
   it('pipes into Where-Object correctly', async () => {

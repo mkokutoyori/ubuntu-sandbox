@@ -13,6 +13,7 @@ import type { AdministrativeRole } from './security/OracleSession';
 
 import type { InstanceState } from './OracleInstance';
 import type { StatisticIncrements } from './statistics/SystemStatistics';
+import type { Errno } from '@/network/core/Errno';
 
 // ── Identity ───────────────────────────────────────────────────────────
 
@@ -233,6 +234,16 @@ export interface OracleSqlExecutedPayload extends OracleSessionRef {
   rowsProcessed: number;
 }
 
+export interface BackupDatafileRecord {
+  readonly fileNo: number;
+  readonly checkpointScn: number;
+  readonly incrementalChangeScn?: number;
+  readonly datafileBlocks?: number;
+  readonly blocks?: number;
+  readonly blocksRead?: number;
+  readonly usedChangeTracking?: boolean;
+}
+
 export interface OracleBackupRecordedPayload extends OracleDeviceRef {
   /** RMAN-style identifiers carried for V$BACKUP_SET / V$BACKUP_PIECE. */
   setId: number;
@@ -247,7 +258,7 @@ export interface OracleBackupRecordedPayload extends OracleDeviceRef {
   tag?: string;
   incrementalLevel?: 0 | 1 | null;
   controlfileIncluded?: boolean;
-  datafiles?: ReadonlyArray<{ fileNo: number; checkpointScn: number }>;
+  datafiles?: ReadonlyArray<BackupDatafileRecord>;
   archivedLogs?: ReadonlyArray<{ thread: number; sequence: number; firstScn: number; nextScn: number }>;
 }
 
@@ -324,12 +335,6 @@ export interface OracleBackupCorruptionFoundPayload extends OracleDeviceRef {
 
 export interface OracleBlockCorruptionRepairedPayload extends OracleDeviceRef {
   fileNo: number;
-}
-
-export interface OracleServiceEventPayload extends OracleDeviceRef {
-  name: string;
-  /** started → active, stopped → archived. */
-  kind: 'started' | 'stopped';
 }
 
 export interface OracleListenerEventPayload extends OracleDeviceRef {
@@ -413,6 +418,18 @@ export interface OracleFlashbackModeChangedPayload extends OracleDeviceRef {
   on: boolean;
 }
 
+export interface OracleChangeTrackingFileRequestedPayload extends OracleDeviceRef {
+  path: string;
+  sizeBytes: number;
+  reuse: boolean;
+  managed: boolean;
+  refuse(errno: Errno): void;
+}
+
+export interface OracleChangeTrackingFileRemovedPayload extends OracleDeviceRef {
+  path: string;
+}
+
 export interface OracleFlashbackRestoreRequestedPayload extends OracleDeviceRef {
   file: string;
   accept(ok: boolean): void;
@@ -476,11 +493,9 @@ export interface OracleAsmDiskDroppedPayload extends OracleDeviceRef {
   path: string;
 }
 
-export interface OracleParameterFileRequestedPayload extends OracleDeviceRef {
-  target: 'PFILE' | 'SPFILE';
-  outputPath: string;
-  /** Parameters to render (snapshot at request time). */
-  params: Record<string, string>;
+export interface OracleServerParameterFileWrittenPayload extends OracleDeviceRef {
+  path: string;
+  text: string;
 }
 
 export interface OracleAuditRecordedPayload extends OracleDeviceRef {
@@ -726,7 +741,6 @@ export type OracleDomainEvent =
   | { topic: 'oracle.dataguard.broker-command-requested'; payload: OracleBrokerCommandRequestedPayload }
   | { topic: 'oracle.nonlogged-block.recorded';          payload: OracleNonloggedBlockRecordedPayload }
   | { topic: 'oracle.nonlogged-block.cleared';           payload: OracleNonloggedBlockClearedPayload }
-  | { topic: 'oracle.service.event';                     payload: OracleServiceEventPayload }
   | { topic: 'oracle.listener.event';                    payload: OracleListenerEventPayload }
   | { topic: 'oracle.session.longops';                   payload: OracleSessionLongopsPayload }
   | { topic: 'oracle.session.metric';                    payload: OracleSessionMetricPayload }
@@ -742,11 +756,13 @@ export type OracleDomainEvent =
   | { topic: 'oracle.redo.online-log-changed';           payload: OracleOnlineLogChangedPayload }
   | { topic: 'oracle.flashback.mode-changed';            payload: OracleFlashbackModeChangedPayload }
   | { topic: 'oracle.flashback.restore-requested';       payload: OracleFlashbackRestoreRequestedPayload }
+  | { topic: 'oracle.block-change-tracking.file-requested'; payload: OracleChangeTrackingFileRequestedPayload }
+  | { topic: 'oracle.block-change-tracking.file-removed';   payload: OracleChangeTrackingFileRemovedPayload }
   | { topic: 'oracle.storage.checkpoint-completed';      payload: OracleCheckpointCompletedPayload }
   | { topic: 'oracle.storage.tablespace-encrypted';      payload: OracleTablespaceEncryptedPayload }
   | { topic: 'oracle.storage.tablespace-renamed';        payload: OracleTablespaceRenamedPayload }
   | { topic: 'oracle.audit.recorded';                    payload: OracleAuditRecordedPayload }
-  | { topic: 'oracle.instance.parameter-file-requested'; payload: OracleParameterFileRequestedPayload }
+  | { topic: 'oracle.instance.spfile-written';          payload: OracleServerParameterFileWrittenPayload }
   | { topic: 'oracle.asm.diskgroup-created';             payload: OracleAsmDiskgroupCreatedPayload }
   | { topic: 'oracle.asm.diskgroup-dropped';             payload: OracleAsmDiskgroupDroppedPayload }
   | { topic: 'oracle.asm.disk-added';                    payload: OracleAsmDiskAddedPayload }

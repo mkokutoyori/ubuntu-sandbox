@@ -2,7 +2,7 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 
 import type { IRetentionPolicy, RetentionKind } from './IRetentionPolicy';
 import { isKept } from '../catalog/keep';
-import { RedundancyPolicy } from './RedundancyPolicy';
+import { obsoleteBaseBackups, withUnneededLevelOnes } from './RedundancyPolicy';
 import type { BackupSet } from '../catalog/types';
 
 export class RecoveryWindowPolicy implements IRetentionPolicy {
@@ -20,7 +20,7 @@ export class RecoveryWindowPolicy implements IRetentionPolicy {
 
   findObsolete(sets: ReadonlyArray<BackupSet>, nowMs: number = simulationNowMs()): BackupSet[] {
     const cutoff = nowMs - this.value * 86_400_000;
-    const preWindow = sets.filter(set => !isKept(set, nowMs) && set.completionTime < cutoff);
-    return new RedundancyPolicy(1).findObsolete(preWindow, nowMs);
+    const live = sets.filter(set => !isKept(set, nowMs));
+    return withUnneededLevelOnes(live, obsoleteBaseBackups(live.filter(set => set.completionTime < cutoff), 1));
   }
 }

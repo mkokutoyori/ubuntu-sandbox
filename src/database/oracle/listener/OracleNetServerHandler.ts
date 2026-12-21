@@ -190,7 +190,7 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
             username: body.username || 'SYS', password: body.password, transport: 'tcp',
           })
         : database.connect(body.username, body.password, osContext, 'tcp', body.proxyUser, body.newPassword);
-      database.enterServiceContainer(session.sid, context.service);
+      database.bindSessionToService(session.sid, context.service);
       this.sessions.set(key, session);
       return encodeResponse({
         status: OracleNetCallStatus.Ok,

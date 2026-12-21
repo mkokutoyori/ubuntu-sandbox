@@ -64,6 +64,7 @@ export interface ScalarFunctionHost {
   packageExecutable?(packageName: string): boolean;
   activeTransactionId?(): number | null;
   userId?(username: string): number | null;
+  applicationContextValue?(namespace: string, attribute: string): string | null;
 }
 
 const PACKAGES_WITHOUT_PUBLIC_EXECUTE: ReadonlySet<string> = new Set(['DBMS_CRYPTO', 'DBMS_LOCK', 'DBMS_FLASHBACK']);
@@ -401,8 +402,7 @@ export class ScalarFunctionEvaluator {
           if (param === 'CURRENT_SCHEMA') return this.host.getContext().currentSchema;
           return null;
         }
-        // SYS_SESSION_ROLES / application contexts → unknown, NULL.
-        return null;
+        return this.host.applicationContextValue?.(namespace, param) ?? null;
       }
       case 'USERENV': {
         // The legacy USERENV(<keyword>) function is functionally
@@ -573,7 +573,6 @@ export class ScalarFunctionEvaluator {
       coerceDate: value => this.wallDate(value as CellValue),
       clockText: () => this.host.clockText(),
       formatDate,
-      userenv: () => undefined,
       userId: () => this.host.userId?.(context.currentUser) ?? null,
       metadataDdl: args => this.host.getMetadataDDL(args),
       schemaExists: name => this.host.schemaExists(name),

@@ -130,9 +130,26 @@ const BUILTIN_ENUMS: ReadonlyArray<{ name: string; fullName: string; flags: bool
     name: 'CommandTypes', fullName: 'System.Management.Automation.CommandTypes', flags: true,
     members: [['Alias', 1], ['Function', 2], ['Filter', 4], ['Cmdlet', 8], ['ExternalScript', 16], ['Application', 32], ['Script', 64], ['Configuration', 256], ['All', 511]],
   },
+  {
+    name: 'ExecutionPolicy', fullName: 'Microsoft.PowerShell.ExecutionPolicy', flags: false,
+    members: [['Unrestricted', 0], ['RemoteSigned', 1], ['AllSigned', 2], ['Restricted', 3], ['Bypass', 4], ['Undefined', 5], ['Default', 3]],
+  },
+  {
+    name: 'ExecutionPolicyScope', fullName: 'Microsoft.PowerShell.ExecutionPolicyScope', flags: false,
+    members: [['Process', 0], ['CurrentUser', 1], ['LocalMachine', 2], ['UserPolicy', 3], ['MachinePolicy', 4]],
+  },
 ];
 
-export function builtinEnums(): Map<string, EnumType> {
+const BUILTIN_ENUM_TYPES = builtinEnumTypes();
+
+export function builtinEnumValue(typeName: string, memberName: string): PSEnumValue {
+  const type = BUILTIN_ENUM_TYPES.get(typeName.toLowerCase());
+  const member = type?.member(memberName);
+  if (member === undefined) throw new Error(`${typeName} has no member ${memberName}`);
+  return member;
+}
+
+function builtinEnumTypes(): ReadonlyMap<string, EnumType> {
   const registry = new Map<string, EnumType>();
   for (const definition of BUILTIN_ENUMS) {
     const type = new EnumType(definition.name, definition.underlying ?? 'int32', definition.flags, definition.fullName);
@@ -141,4 +158,8 @@ export function builtinEnums(): Map<string, EnumType> {
     registry.set(definition.fullName.toLowerCase(), type);
   }
   return registry;
+}
+
+export function builtinEnums(): Map<string, EnumType> {
+  return new Map(BUILTIN_ENUM_TYPES);
 }

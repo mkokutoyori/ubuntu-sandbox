@@ -14,7 +14,9 @@ import type { SqlPlusRestrictLevel } from '@/database/oracle/commands/SqlPlusRes
 import type { OsSecurityContext } from '@/database/oracle/security/types';
 import { installAllDemoSchemas } from '@/database/oracle/demo/DemoSchemas';
 import { captureOracleDelta, restoreOracleDelta, type OracleDelta } from '@/database/oracle/persistence/OracleStateDelta';
-import { ORACLE_CONFIG, ORACLE_ERRORS, backgroundProcessCommand, parameterFilePath } from '@/database/oracle/OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS, ORACLE_OS_GID, ORACLE_OS_UID, backgroundProcessCommand, parameterFilePath } from '@/database/oracle/OracleConfig';
+import { databaseCreationParameterFile } from '@/database/oracle/ServerParameterFile';
+import { defaultOracleConfig } from '@/database/engine/types/DatabaseConfig';
 import { controlFileBody, mergeControlFileImage, parseControlFileImage, controlFileStructureOf } from '@/database/oracle/storage/ControlFileImage';
 import { OracleFilesystemSync } from '@/adapters/OracleFilesystemSync';
 import { OracleRedoTransport } from '@/adapters/OracleRedoTransport';
@@ -547,6 +549,7 @@ export interface OracleIdentityState {
   readonly incarnations: ReadonlyArray<Omit<DatabaseIncarnation, 'resetTime'> & { readonly resetTime: string }>;
   readonly archiveLogMode?: boolean;
   readonly forceLogging?: boolean;
+  readonly changeTracking?: { readonly path: string; readonly sizeBytes: number };
 }
 
 export function captureOracleIdentity(deviceId: string): OracleIdentityState | null {
@@ -558,6 +561,7 @@ export function captureOracleIdentity(deviceId: string): OracleIdentityState | n
     incarnations: identity.incarnations.map((incarnation) => ({ ...incarnation, resetTime: incarnation.resetTime.toISOString() })),
     archiveLogMode: identity.archiveLogMode,
     forceLogging: identity.forceLogging,
+    changeTracking: identity.changeTracking,
   };
 }
 
@@ -568,6 +572,7 @@ export function expectOracleIdentity(deviceId: string, state: OracleIdentityStat
     incarnations: state.incarnations.map((incarnation) => ({ ...incarnation, resetTime: new Date(incarnation.resetTime) })),
     archiveLogMode: state.archiveLogMode,
     forceLogging: state.forceLogging,
+    changeTracking: state.changeTracking,
   });
 }
 
@@ -739,59 +744,8 @@ ADR_BASE_LISTENER = ${oracleBase}
 SQLNET.AUTHENTICATION_SERVICES = (NTS)
 SQLNET.EXPIRE_TIME = 10
 `,
-    // init.ora — full parameter set matching BRD 4.1
-    [parameterFilePath('init', sid)]:
-`db_name                  = ${sid}
-db_domain                = localdomain
-db_block_size            = 8192
-db_cache_size            = 128M
-shared_pool_size         = 256M
-pga_aggregate_target     = 128M
-sga_target               = 512M
-sga_max_size             = 1G
-processes                = 300
-sessions                 = 472
-open_cursors             = 300
-undo_management          = AUTO
-undo_tablespace          = UNDOTBS1
-undo_retention           = 900
-log_archive_dest_1       = 'LOCATION=${oracleBase}/archivelog'
-db_recovery_file_dest    = '${ORACLE_CONFIG.FRA}'
-db_recovery_file_dest_size = 4G
-audit_file_dest          = '${oracleBase}/admin/${sid}/adump'
-audit_trail              = DB
-diagnostic_dest          = ${oracleBase}
-control_files            = ('${oradata}/control01.ctl',
-                            '${oradata}/control02.ctl')
-compatible               = 19.0.0
-remote_login_passwordfile = EXCLUSIVE
-`,
-    // spfile — binary-format server parameter file (simulated text representation)
-    [parameterFilePath('spfile', sid)]:
-`*.db_name='${sid}'
-*.db_domain='localdomain'
-*.db_block_size=8192
-*.db_cache_size=128M
-*.shared_pool_size=256M
-*.pga_aggregate_target=128M
-*.sga_target=512M
-*.sga_max_size=1G
-*.processes=300
-*.sessions=472
-*.open_cursors=300
-*.undo_management='AUTO'
-*.undo_tablespace='UNDOTBS1'
-*.undo_retention=900
-*.log_archive_dest_1='LOCATION=${oracleBase}/archivelog'
-*.db_recovery_file_dest='${ORACLE_CONFIG.FRA}'
-*.db_recovery_file_dest_size=4G
-*.audit_file_dest='${oracleBase}/admin/${sid}/adump'
-*.audit_trail='DB'
-*.diagnostic_dest='${oracleBase}'
-*.control_files='${oradata}/control01.ctl','${oradata}/control02.ctl'
-*.compatible='19.0.0'
-*.remote_login_passwordfile='EXCLUSIVE'
-`,
+    [parameterFilePath('init', sid)]: databaseCreationParameterFile(defaultOracleConfig(sid)).render(),
+    [parameterFilePath('spfile', sid)]: databaseCreationParameterFile(defaultOracleConfig(sid)).render(),
     // orapwd — password file (stub binary)
     [`${oracleHome}/dbs/orapw${sid}`]:
 `# Oracle password file (binary format simulated)
@@ -986,8 +940,6 @@ Completed: ALTER DATABASE OPEN
  * suites written before this fidelity ask for the former admission of the
  * pre-seeded cast through `__setSuperuserIsOsdba(true)`.
  */
-export const ORACLE_OS_UID = 54321;
-export const ORACLE_OS_GID = 54321;
 
 function provisionOracleOsIdentity(device: import('@/network').HostCapableDevice): void {
   const run = (device as unknown as {
@@ -996,9 +948,9 @@ function provisionOracleOsIdentity(device: import('@/network').HostCapableDevice
   if (!run) return;
 
   // Idempotent: groupadd/useradd answer "already exists" on re-init.
-  run('groupadd -g 54321 oinstall');
+  run(`groupadd -g ${ORACLE_OS_GID} oinstall`);
   run('groupadd -g 54322 dba');
-  run('useradd -u 54321 -g oinstall -G dba -m -d /home/oracle -s /bin/bash oracle');
+  run(`useradd -u ${ORACLE_OS_UID} -g oinstall -G dba -m -d /home/oracle -s /bin/bash oracle`);
   if (!superuserAdmittedAsOsdba()) return;
   for (const u of ['root', 'alice', 'bob', 'carl', 'dave']) {
     run(`usermod -aG dba ${u}`);

@@ -68,6 +68,10 @@ export interface SnmpValue {
   value: string | number | Uint8Array | null;
 }
 
+export function timeTicksOfMs(ms: number): number {
+  return Math.floor(ms / 10);
+}
+
 export interface SnmpVarBinding {
   oid: string;
   value: SnmpValue;

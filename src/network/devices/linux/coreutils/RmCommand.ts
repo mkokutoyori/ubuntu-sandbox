@@ -1,7 +1,6 @@
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
 import { actorOf, type ShellContext } from '../LinuxFileCommands';
 import type { INode } from '../VirtualFileSystem';
-import { strerror } from '@/network/core/Errno';
 import { argumentFailure } from './BackupControl';
 import { Streams, docsResult, quoteShell, usageFailure, type CoreutilsRun } from './CoreutilsKit';
 
@@ -86,21 +85,7 @@ export function runRm(ctx: ShellContext, args: readonly string[], stdin: string 
     streams.diagnostic(`rm: cannot remove ${quoteShell(shown)}: ${reason}`);
     streams.exitCode = 1;
   };
-  const denied = (absPath: string): string | null => {
-    const frozenDirectory = ctx.vfs.mayCreate(absPath);
-    if (frozenDirectory !== null) return strerror(frozenDirectory);
-    const flagged = ctx.vfs.mayDelete(absPath);
-    if (ctx.uid === 0) return flagged === null ? null : strerror(flagged);
-    const path = ctx.vfs.path(absPath, '/', actor);
-    const inode = path.lstatNode();
-    const parent = path.parent();
-    const parentInode = parent.inode();
-    if (parentInode === null || inode === null) return null;
-    if (!parent.canWrite() || !parent.canExecute()) return 'Permission denied';
-    if (flagged !== null) return strerror(flagged);
-    if ((parentInode.permissions & 0o1000) !== 0 && inode.uid !== ctx.uid && parentInode.uid !== ctx.uid) return 'Operation not permitted';
-    return null;
-  };
+  const denied = (absPath: string): string | null => ctx.vfs.path(absPath, '/', actor).removalRefusal();
 
   const removeEntry = (shown: string, absPath: string, inode: INode, topLevel: boolean): boolean => {
     if (inode.type === 'directory') {

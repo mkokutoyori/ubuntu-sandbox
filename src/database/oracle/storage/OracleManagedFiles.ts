@@ -98,3 +98,12 @@ export function omfDatafileCopyPath(
   const root = recoveryFileDest.replace(/\/+$/, '');
   return `${root}/${dbUniqueName.toUpperCase()}/${OMF_CATEGORY['datafile-copy']}/o1_mf_${tablespace.toLowerCase()}_${unique}_.dbf`;
 }
+
+export function omfChangeTrackingPath(
+  createFileDest: string,
+  dbUniqueName: string,
+  unique: string = omfUniqueString(),
+): string {
+  const root = createFileDest.replace(/\/+$/, '');
+  return `${root}/${dbUniqueName.toUpperCase()}/changetracking/o1_mf_${unique}_.chg`;
+}

@@ -1,3 +1,4 @@
+import { isNullArgument } from './packageArguments';
 import { builtinPackageRegistry, type IPackageRoutine, type PackageCallContext } from './PackageRegistry';
 import { PrivilegeCaptureError, type PrivilegeCaptureManager, type PrivilegeCaptureType } from '../security/PrivilegeCaptureManager';
 import { OracleError } from '../../engine/types/DatabaseError';
@@ -35,9 +36,8 @@ function guarded<T>(action: () => T): T {
   }
 }
 
-const isNull = (value: string | undefined): boolean => value === undefined || value.trim() === '' || /^NULL$/i.test(value.trim());
 
-const text = (value: string | undefined): string => (isNull(value) ? '' : value!.trim().replace(/^'(.*)'$/s, '$1').replace(/''/g, "'"));
+const text = (value: string | undefined): string => (isNullArgument(value) ? '' : value!.trim().replace(/^'(.*)'$/s, '$1').replace(/''/g, "'"));
 
 const TYPES: Readonly<Record<string, PrivilegeCaptureType>> = { G_DATABASE: 'DATABASE', G_ROLE: 'ROLE', G_CONTEXT: 'CONTEXT' };
 
@@ -61,7 +61,7 @@ const ROUTINES: readonly IPackageRoutine[] = [
       const captures = manager(ctx);
       const type = captureType(a[2] ?? 'G_DATABASE');
       const roles = roleList(a[3]);
-      const condition = isNull(a[4]) ? null : text(a[4]);
+      const condition = isNullArgument(a[4]) ? null : text(a[4]);
       if (type === 'ROLE' && roles.length === 0) throw failure(ORACLE_ERRORS.ORA_47951, 'roles');
       if (type === 'CONTEXT' && condition === null) throw failure(ORACLE_ERRORS.ORA_47951, 'condition');
       for (const role of roles) {
@@ -75,7 +75,7 @@ const ROUTINES: readonly IPackageRoutine[] = [
     fullName: 'DBMS_PRIVILEGE_CAPTURE.ENABLE_CAPTURE',
     parameters: ['NAME', 'RUN_NAME'],
     invoke(a, ctx) {
-      guarded(() => manager(ctx).enable(text(a[0]), isNull(a[1]) ? null : text(a[1]).toUpperCase()));
+      guarded(() => manager(ctx).enable(text(a[0]), isNullArgument(a[1]) ? null : text(a[1]).toUpperCase()));
       return null;
     },
   },

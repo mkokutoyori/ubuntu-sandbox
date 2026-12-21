@@ -94,7 +94,7 @@ async function processes(machine: LinuxPC): Promise<ProcessRow[]> {
 async function sessionProcesses(machine: LinuxPC, user = 'user'): Promise<ProcessRow[]> {
   const all = await processes(machine);
   const monitors = all.filter((row) => row.args === `sshd: ${user} [priv]`);
-  const shells = all.filter((row) => row.comm === '-bash' && monitors.some((monitor) => monitor.pid === row.ppid));
+  const shells = all.filter((row) => row.comm === 'bash' && row.args === '-bash' && monitors.some((monitor) => monitor.pid === row.ppid));
   return [...monitors, ...shells];
 }
 
@@ -175,7 +175,7 @@ describe('killing the process that holds a session ends the session', () => {
 
   it('kill of the shell the monitor carries ends the session too', async () => {
     await tunnel();
-    const shell = (await sessionProcesses(lan.pc2)).find((row) => row.comm === '-bash')!;
+    const shell = (await sessionProcesses(lan.pc2)).find((row) => row.comm === 'bash' && row.args === '-bash')!;
     await lan.pc2.executeCommand(`sudo kill ${shell.pid}`);
     await settle();
     expect(await who(lan.pc2)).toBe('');

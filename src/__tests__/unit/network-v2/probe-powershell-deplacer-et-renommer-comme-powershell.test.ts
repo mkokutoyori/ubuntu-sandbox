@@ -106,7 +106,7 @@ describe('Move-Item moves what the provider would move', () => {
     expect(await shell.run('Move-Item src\\a.txt dest')).toBe('');
     const out = await shell.run('Move-Item src\\b.txt dest -PassThru');
     expect(out).toMatch(/^\s+Directory: C:\\Users\\User\\dest\s*$/m);
-    expect(out).toMatch(/^-a----\s.*\sb\.txt\s*$/m);
+    expect(out).toMatch(/^-a---\s.*\sb\.txt\s*$/m);
   });
 
   it('rewrites every moved item of a list with -PassThru', async () => {
@@ -180,7 +180,7 @@ describe('Rename-Item renames what the provider would rename', () => {
     const shell = await lab();
     const out = await shell.run('Rename-Item src\\a.txt z.txt -PassThru');
     expect(out).toMatch(/^\s+Directory: C:\\Users\\User\\src\s*$/m);
-    expect(out).toMatch(/^-a----\s.*\sz\.txt\s*$/m);
+    expect(out).toMatch(/^-a---\s.*\sz\.txt\s*$/m);
   });
 
   it('renames every piped item with a script block that reads $_', async () => {

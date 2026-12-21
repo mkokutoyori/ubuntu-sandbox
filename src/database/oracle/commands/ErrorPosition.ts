@@ -3,8 +3,10 @@ import { RESERVED_WORDS } from '../../engine/parser/ReservedWords';
 import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
 import { isAdministrativePrivilege, isSystemPrivilege } from '../security/systemPrivileges';
 import { ParserError } from '../../engine/parser/ParserError';
+import { isReadableBeforeOpen } from '../MountedStateGuard';
 import { DatabaseError, OracleError } from '../../engine/types/DatabaseError';
 import { PlsqlException } from '../plsql/PlsqlException';
+import { SESSION_TIMEOUT_NOT_INTEGER, SESSION_TIMEOUT_NOT_NUMBER } from '../OracleParser';
 
 export type RelationExists = (name: string) => boolean;
 
@@ -352,6 +354,8 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const star = /[\w$#"]+(?:\.[\w$#"]+)*\.\*/.exec(sql);
       return star === null ? null : star.index + star[0].length - 1;
     }
+    case '01219':
+      return missingRelation(sql, isReadableBeforeOpen);
     case '00942': {
       if (/^\s*alter\s+table\b/i.test(sql)) {
         const exchanged = afterKeyword(sql, /\bexchange\s+(?:sub)?partition\s+.*?\bwith\s+table\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
@@ -683,6 +687,7 @@ export function syntaxErrorMessage(parserMessage: string, statement: string, off
   }
   if (/^Expected keyword 'ON'/.test(parserMessage) && /^\s*alter\s+table\s+\S+\s+comment\b/i.test(statement)) return ORACLE_ERRORS.ORA_01735;
   if (/^Expected keyword 'ON'/.test(parserMessage) && /^\s*(?:grant|revoke)\b/i.test(statement)) return ORACLE_ERRORS.ORA_00969;
+  if (/^Expected keyword 'USING'/.test(parserMessage) && /^\s*create\s+(?:or\s+replace\s+)?context\b/i.test(statement)) return ORACLE_ERRORS.ORA_02012;
   if (/^Expected keyword 'INTO'/.test(parserMessage)) return ORACLE_ERRORS.ORA_00925;
   if (/^Expected RPAREN/.test(parserMessage)) return /^\s*insert\s+into\s+\S+\s*\(\s*[\w$#",\s]*$/i.test(before) ? ORACLE_ERRORS.ORA_00917 : ORACLE_ERRORS.ORA_00907;
   if (/^Expected keyword 'VALUES'/.test(parserMessage) && /^\s*insert\b/i.test(statement)) return ORACLE_ERRORS.ORA_00926;
@@ -700,6 +705,9 @@ export function syntaxErrorMessage(parserMessage: string, statement: string, off
   if (/^Expected keyword 'SELECT'/.test(parserMessage)) return ORACLE_ERRORS.ORA_00928;
   if (/^Expected keyword 'THEN'/.test(parserMessage) && (previousWord === 'WHEN' || previousWord === 'THEN')) return ORACLE_ERRORS.ORA_00936;
   if (/^Unexpected token: /.test(parserMessage) && /^\s*drop\s+table\b/i.test(statement)) return ORACLE_ERRORS.ORA_00933;
+  if (/^Unexpected token: /.test(parserMessage) && /^\s*alter\s+system\s+(?:kill|disconnect)\s+session\b/i.test(statement)) return ORACLE_ERRORS.ORA_00933;
+  if (parserMessage === SESSION_TIMEOUT_NOT_INTEGER) return ORACLE_ERRORS.ORA_02017;
+  if (parserMessage === SESSION_TIMEOUT_NOT_NUMBER) return ORACLE_ERRORS.ORA_01722;
   if (/^Unexpected token: /.test(parserMessage) && /^\s*alter\s+tablespace\b/i.test(statement)) return /\bautoextend\b/i.test(statement) ? ORACLE_ERRORS.ORA_00900 : ORACLE_ERRORS.ORA_00933;
   if (parserMessage === 'Invalid ALTER TABLESPACE option') return ORACLE_ERRORS.ORA_02142;
   if (parserMessage === 'Missing ON or OFF in AUTOEXTEND clause') return ORACLE_ERRORS.ORA_02491;

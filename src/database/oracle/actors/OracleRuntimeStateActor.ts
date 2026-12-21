@@ -18,7 +18,7 @@ import {
   DEFAULT_RUNTIME_BUDGET,
 } from '../views/OracleRuntimeState';
 import { hostNowMs } from '../time/OracleHostClock';
-import type { OracleConnectionTracedPayload, OracleSqlParsedPayload, OracleSqlParseFailedPayload, OracleStatisticsNotedPayload, RedoLogSwitchClosedLog } from '../events';
+import type { BackupDatafileRecord, OracleConnectionTracedPayload, OracleSqlParsedPayload, OracleSqlParseFailedPayload, OracleStatisticsNotedPayload, RedoLogSwitchClosedLog } from '../events';
 
 /** Trim an array in place to its budget (FIFO eviction). */
 function capArray<T>(arr: T[], max: number): void {
@@ -379,7 +379,7 @@ export class OracleRuntimeStateActor {
         deviceId: string; setId: number; pieceId: number; copyNo?: number; type: string;
         handle: string; bytes: number; startedAt: number; completedAt: number;
         status: string; tag?: string; incrementalLevel?: 0 | 1 | null; controlfileIncluded?: boolean;
-        datafiles?: ReadonlyArray<{ fileNo: number; checkpointScn: number }>;
+        datafiles?: ReadonlyArray<BackupDatafileRecord>;
         archivedLogs?: ReadonlyArray<{ thread: number; sequence: number; firstScn: number; nextScn: number }>;
       }>((p) => {
         this.state.backups.push({
@@ -429,19 +429,6 @@ export class OracleRuntimeStateActor {
       }>((p) => {
         for (const record of this.state.archivedLogs) {
           if (record.name === p.path) record.unavailable = p.unavailable;
-        }
-      })),
-
-      this.bus.subscribe('oracle.service.event', scoped<{
-        deviceId: string; name: string; kind: 'started' | 'stopped';
-      }>((p) => {
-        const rec = this.state.services.get(p.name);
-        if (p.kind === 'started') {
-          this.state.services.set(p.name, {
-            name: p.name, startedAt: hostNowMs(), active: true,
-          });
-        } else if (rec) {
-          rec.active = false;
         }
       })),
 
@@ -554,7 +541,6 @@ export class OracleRuntimeStateActor {
     this.state.transactions.clear();
     this.state.locks.length = 0;
     this.state.latches.length = 0;
-    this.state.services.clear();
     this.state.longops.length = 0;
     this.state.sessionMetrics.length = 0;
     const c = this.state.counters;

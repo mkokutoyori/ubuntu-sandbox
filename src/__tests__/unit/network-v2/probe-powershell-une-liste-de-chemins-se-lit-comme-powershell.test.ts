@@ -255,7 +255,7 @@ describe('mkdir is New-Item -ItemType Directory', () => {
     const shell = await powershell();
     const out = await shell.run('mkdir md1');
     expect(headers(out)).toEqual(['C:\\Users\\User']);
-    expect(out).toMatch(/^d-----\s.*\smd1\s*$/m);
+    expect(out).toMatch(/^d----\s.*\smd1\s*$/m);
     expect(out).not.toContain('ItemType');
   });
 

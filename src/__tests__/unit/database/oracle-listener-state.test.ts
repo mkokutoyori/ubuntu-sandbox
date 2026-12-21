@@ -27,13 +27,13 @@ describe('ListenerControl service registration', () => {
     expect(db.instance.getListenerStatus()).toContain('The listener supports no services');
   });
 
-  it('service is BLOCKED in NOMOUNT/MOUNT and READY once OPEN', () => {
+  it('service is BLOCKED in NOMOUNT and READY once MOUNTED or OPEN', () => {
     const db = new OracleDatabase();
     db.instance.startListener();
     db.instance.startup('NOMOUNT');
     expect(db.instance.listener.serviceStatus()).toBe('BLOCKED');
     db.instance.mountDatabase();
-    expect(db.instance.listener.serviceStatus()).toBe('BLOCKED');
+    expect(db.instance.listener.serviceStatus()).toBe('READY');
     db.instance.openDatabase();
     expect(db.instance.listener.serviceStatus()).toBe('READY');
     expect(db.instance.getListenerStatus()).toContain('status READY');
@@ -80,14 +80,14 @@ describe('@connect_identifier goes through the listener', () => {
     sh.dispose();
   });
 
-  it('unknown service yields ORA-12514 and counts a refusal', () => {
+  it('unknown service yields ORA-12514 and counts on no handler', () => {
     const sh = session('lsn3');
     prepareUser(sh);
     const db = (sh as unknown as { session: { db: OracleDatabase } }).session.db;
     db.instance.startListener();
     // EZConnect with a bogus service reaches the listener, which refuses.
     expect(run(sh, 'CONNECT app/secret@localhost/NOPE')).toContain('ORA-12514');
-    expect(db.instance.listener.refused).toBe(1);
+    expect(db.instance.listener.refused).toBe(0);
     sh.dispose();
   });
 

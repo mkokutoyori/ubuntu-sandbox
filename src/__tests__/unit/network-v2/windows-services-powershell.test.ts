@@ -51,15 +51,12 @@ describe('PowerShell: Get-Process — list all', () => {
     expect(output).toContain('explorer');
   });
 
-  it('should show Handles, NPM, PM, WS, CPU columns', async () => {
+  it('should show the NPM, PM, WS, CPU, Id, SI columns of the PowerShell 7 view', async () => {
     const pc = createPC();
     const ps = createPS(pc);
     const output = await ps.execute('Get-Process');
-    expect(output).toContain('Handles');
-    expect(output).toContain('NPM(K)');
-    expect(output).toContain('PM(K)');
-    expect(output).toContain('WS(K)');
-    expect(output).toContain('CPU(s)');
+    expect(output).toContain(' NPM(K)    PM(M)      WS(M)     CPU(s)      Id  SI ProcessName');
+    expect(output).not.toContain('Handles');
   });
 });
 

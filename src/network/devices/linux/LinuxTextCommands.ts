@@ -1,10 +1,12 @@
-import { strerror } from '@/network/core/Errno';
 /**
  * Text processing commands: grep, head, tail, wc, sort, cut, uniq, tr, awk
  */
 
 import { fileTextToBytes } from '@/crypto/encoding';
-import { ShellContext, expandGlob } from './LinuxFileCommands';
+import { ShellContext, expandGlob, actorOf } from './LinuxFileCommands';
+import { coreutilsIO } from './coreutils/CoreutilsFiles';
+import { createTemporaryFile } from './TemporaryFile';
+import type { PathActor } from './VfsPath';
 import { runAwk, type AwkHost } from './awk';
 import { runSed, type SedFileIO } from './sed';
 import { compilePosix } from './regex/PosixRegex';
@@ -959,29 +961,60 @@ function resolveAwkValue(val: string, fields: string[], fs: string, vars: Map<st
   return val;
 }
 
-/**
- * Minimal sed implementation: supports `-i[SUFFIX]` (in-place) and one or
- * more `s/PATTERN/REPLACEMENT/[flags]` substitution scripts. Pattern uses
- * extended regex with the GNU `\?` (optional) extension. When a file is
- * given the file is read; otherwise stdin is processed. Multiple scripts
- * may be provided via repeated `-e` or by joining with `;`.
- */
+function copyInPlaceAttributes(ctx: ShellContext, actor: PathActor, from: string, to: string): void {
+  const source = ctx.vfs.resolveInode(from, true);
+  if (source === null) return;
+  const groups = [actor.gid, ...(actor.gids ?? [])];
+  if (actor.uid === 0) ctx.vfs.chown(to, source.uid, source.gid, false);
+  else if (groups.includes(source.gid)) ctx.vfs.chown(to, actor.uid, source.gid, false);
+  const temporary = ctx.vfs.resolveInode(to, false);
+  const keepsSetGid = actor.uid === 0 || (temporary !== null && groups.includes(temporary.gid));
+  ctx.vfs.chmod(to, source.permissions & (keepsSetGid ? 0o7777 : 0o5777));
+  for (const [user, perms] of source.aclUsers ?? []) ctx.vfs.setUserAcl(to, user, perms);
+  for (const [group, perms] of source.aclGroups ?? []) ctx.vfs.setGroupAcl(to, group, perms);
+}
+
 export function cmdSed(
   ctx: ShellContext, args: string[], stdin?: string,
 ): { output: string; exitCode: number; stderr?: string; interleaved?: string } {
+  const actor = actorOf(ctx);
+  const absolute = (p: string): string => ctx.vfs.normalizePath(p, ctx.cwd);
+  const files = coreutilsIO(ctx, stdin);
   const io: SedFileIO = {
-    readFile: (p) => ctx.vfs.readFile(ctx.vfs.normalizePath(p, ctx.cwd)),
-    writeFile: (p, content) => { ctx.vfs.writeFile(ctx.vfs.normalizePath(p, ctx.cwd), content, ctx.uid, ctx.gid, 0o022); },
+    read: (p) => files.read(p),
+    writeFile: (p, content) => {
+      const abs = absolute(p);
+      if (ctx.vfs.resolveInode(abs, true)?.type === 'directory') return 'Is a directory';
+      const directory = ctx.vfs.path(abs, '/', actor).parent().inode();
+      if (directory === null) return 'No such file or directory';
+      if (directory.type !== 'directory') return 'Not a directory';
+      return ctx.vfs.writeFile(abs, content, ctx.uid, ctx.gid, 0o022) ? null : 'Permission denied';
+    },
     appendFile: (p, content) => {
-      const abs = ctx.vfs.normalizePath(p, ctx.cwd);
+      const abs = absolute(p);
       ctx.vfs.writeFile(abs, (ctx.vfs.readFile(abs) ?? '') + content, ctx.uid, ctx.gid, 0o022);
     },
-    replaceRefusal: (p) => {
-      const absolute = ctx.vfs.normalizePath(p, ctx.cwd);
-      const frozen = ctx.vfs.mayCreate(absolute);
-      if (frozen !== null) return { stage: 'temporary', reason: strerror(frozen) };
-      const refused = ctx.vfs.mayDelete(absolute);
-      return refused === null ? null : { stage: 'rename', reason: strerror(refused) };
+    inPlace: {
+      lstat: (p) => {
+        const node = ctx.vfs.resolveInode(absolute(p), false);
+        return node === null ? null : node.type === 'symlink' ? 'symlink' : 'other';
+      },
+      readlink: (p) => {
+        const node = ctx.vfs.resolveInode(absolute(p), false);
+        return node === null ? '' : ctx.vfs.linkTarget(node);
+      },
+      isRegularFile: (p) => ctx.vfs.resolveInode(absolute(p), true)?.type === 'file',
+      createTemporary: (stem) => createTemporaryFile(ctx.vfs, stem, '', ctx.cwd, actor),
+      freeBytes: () => ctx.vfs.freeBytes(),
+      write: (p, content) => { ctx.vfs.writeFile(absolute(p), content, ctx.uid, ctx.gid, 0); },
+      copyAttributes: (from, to) => copyInPlaceAttributes(ctx, actor, absolute(from), absolute(to)),
+      rename: (from, to) => {
+        const source = ctx.vfs.path(from, ctx.cwd, actor);
+        const refusal = source.renameRefusal(ctx.vfs.path(to, ctx.cwd, actor));
+        if (refusal !== null) return refusal;
+        return ctx.vfs.rename(source.value, absolute(to)) ? null : 'No such file or directory';
+      },
+      remove: (p) => { ctx.vfs.deleteFile(absolute(p)); },
     },
   };
   const r = runSed({ argv: args, stdin: stdin ?? '', io });

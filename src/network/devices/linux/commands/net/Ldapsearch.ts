@@ -6,6 +6,7 @@ import { runLdapsearch, type LdapToolHost } from '@/network/ldap/openldap/ldapse
 import type { LdapChannel, LdapTlsState, LdapTransport, TlsUpgradeRequest, TlsUpgradeOutcome, ChannelRead, ConnectOutcome } from '@/network/ldap/openldap/ldapChannel';
 import { kernelHostname } from '../../KernelHostname';
 import { formatCtime } from '../../time/ctime';
+import { createTemporaryFile as createTemporary } from '../../TemporaryFile';
 import { dialLdap, type LdapClient } from '@/network/devices/windows/server/ad/ldap/LdapClient';
 import { connectTls, type TlsConnectHost } from '@/network/ldap/openldap/tls/tlsConnect';
 import { ldapDistinguishedName } from '@/network/pki/der/DistinguishedName';
@@ -143,7 +144,6 @@ function linuxLdapToolHost(ctx: LinuxCommandContext, stdin: string | undefined):
   const resolve = (path: string): string => vfs.normalizePath(path, ctx.executor.getCwd());
   let stdinPosition = 0;
   const input = stdin ?? '';
-  const users = ctx.executor.userMgr;
   return {
     environment: (name) => ctx.executor.commandEnvironment()[name] ?? null,
     readTextFile: (path) => vfs.readFile(resolve(path)),
@@ -153,13 +153,12 @@ function linuxLdapToolHost(ctx: LinuxCommandContext, stdin: string | undefined):
       return inode === null ? null : inode.permissions & 0o7777;
     },
     createTemporaryFile(template, bytes) {
-      const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-      let suffix = '';
-      for (let i = 0; i < 6; i++) suffix += alphabet[Math.floor(Math.random() * alphabet.length)];
-      const path = template.replace(/XXXXXX$/, suffix);
+      const actor = ctx.executor.currentPathActor();
+      const created = createTemporary(vfs, template, '', ctx.executor.getCwd(), actor);
+      if (created.error !== null) return { error: created.error };
       const binary = Array.from(bytes, (byte) => String.fromCharCode(byte)).join('');
-      const created = vfs.createFileAt(resolve(path), binary, 0o600, users.currentUid, users.currentGid);
-      return created === null ? { error: 'No such file or directory' } : { path };
+      vfs.writeFile(resolve(created.path), binary, actor.uid, actor.gid, 0);
+      return { path: created.path };
     },
     transport: linuxLdapTransport(ctx),
     clock: {

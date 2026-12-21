@@ -29,6 +29,10 @@ function uniformBlocksOf(storage: OracleStorage, tablespace: string): number | u
   return meta === undefined || meta.allocationType !== 'UNIFORM' || meta.type === 'TEMPORARY' ? undefined : Math.max(1, Math.round(meta.initialExtent / meta.blockSize));
 }
 
+export function averageRowLengthOf(meta: { readonly rowLengthSamples?: number; readonly rowLengthTotal?: number }): number {
+  return meta.rowLengthSamples ? Math.round((meta.rowLengthTotal ?? 0) / meta.rowLengthSamples) : DEFAULT_ROW_LENGTH;
+}
+
 export function estimateTablespaceUsedBytes(storage: OracleStorage, tablespace: string): number {
   const target = tablespace.toUpperCase();
   let blocks = 0;
@@ -36,7 +40,7 @@ export function estimateTablespaceUsedBytes(storage: OracleStorage, tablespace: 
     if ((meta.tablespace ?? 'USERS').toUpperCase() !== target) continue;
     if (meta.segmentCreated !== true && meta.rowCount === 0) continue;
     const peak = Math.max(meta.peakRowCount ?? 0, meta.rowCount);
-    const rowLength = meta.rowLengthSamples ? Math.round((meta.rowLengthTotal ?? 0) / meta.rowLengthSamples) : DEFAULT_ROW_LENGTH;
+    const rowLength = averageRowLengthOf(meta);
     if (meta.partitioning) {
       const populated = meta.partitioning.partitions.filter(p => p.segmentCreated === true).length;
       blocks += populated * allocatePartitionExtents(tableHighWaterBlocks(peak, rowLength)).reduce((sum, b) => sum + b, 0);

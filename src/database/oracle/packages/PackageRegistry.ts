@@ -47,6 +47,11 @@ export interface PackageServices {
   readonly catalog?: import('../OracleCatalog').OracleCatalog;
   readonly networkAcls?: import('../security/NetworkAclManager').NetworkAclManager;
   readonly redaction?: import('../security/DataRedactionManager').DataRedactionManager;
+  readonly databaseServices?: import('../services/DatabaseServiceRegistry').DatabaseServiceRegistry;
+  readonly alertLog?: (message: string) => void;
+  readonly globalContexts?: import('../security/ApplicationContexts').GlobalContextStore;
+  readonly terminateServiceSessions?: (service: string, termination: import('../security/SessionTermination').SessionTermination, requesterSid: number) => void;
+  readonly drainServiceSessions?: (service: string, termination: import('../security/SessionTermination').SessionTermination, seconds: number) => void;
   readonly evaluateCondition?: (condition: string, user: string) => boolean;
   readonly evaluateTimestamp?: (expression: string) => Date | null;
 }
@@ -62,6 +67,7 @@ export interface PackageCallContext {
   /** Typed access to the instance's managers — replaces the former
    *  hidden `_xxxManager` fields smuggled onto the session object. */
   readonly services: PackageServices;
+  readonly callingUnit: string | null;
 }
 
 /** Function-style strategy backing one PL/SQL routine. */
@@ -88,6 +94,11 @@ export class PackageRegistry {
   /** Look up a routine by its full `package.proc` name. */
   resolve(fullName: string): IPackageRoutine | undefined {
     return this.routines.get(fullName.toUpperCase());
+  }
+
+  hasPackage(packageName: string): boolean {
+    const prefix = `${packageName.toUpperCase()}.`;
+    return [...this.routines.keys()].some(name => name.startsWith(prefix));
   }
 
   /** List every routine (used by DBA_PROCEDURES augmentation). */

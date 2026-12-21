@@ -4,7 +4,7 @@
  * the other file is backed up while 7 is skipped with `2 time(s)`); when nothing remains the command prints the skip line and `Finished backup`, no set. On an OPEN database no online file is ever skipped (its checkpoint moves
  * with every backup): `backup datafile 7 not backed up 1 times` backs 7 up again, and so does `... 2 times`. The simulator skipped on a count of sets anywhere in the catalogue, open or not, and printed the set announcement before
  * deciding.
- * Not reproduced: the real count only includes backups whose checkpoint equals the file's, the simulator counts every datafile backup made while the database was not open or since.
+ * The count only includes backups whose checkpoint equals the file's: on a mounted database, the backups taken since the database was closed normally (probe-rman-backup-optimization-identical-datafiles).
  * Discriminated with git stash on src/terminal and src/database: all 4 cases fall (the clause was only accepted in front of DATABASE, where it skipped on a set count).
  */
 import { describe, it, expect, beforeEach } from 'vitest';

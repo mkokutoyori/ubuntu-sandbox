@@ -1,4 +1,3 @@
-import { strerror } from '@/network/core/Errno';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
 import { actorOf, type ShellContext } from '../LinuxFileCommands';
 import { makeBackup, parseBackupControl, type BackupControl } from './BackupControl';
@@ -153,24 +152,8 @@ export function runMv(ctx: ShellContext, args: readonly string[], stdin: string 
     const parent = targetPath.parent().inode();
     if (parent === null) { fail(`cannot move ${quoteShell(typed)} to ${quoteShell(shown)}: No such file or directory`); continue; }
     if (parent.type !== 'directory') { fail(`cannot move ${quoteShell(typed)} to ${quoteShell(shown)}: Not a directory`); continue; }
-    if (ctx.uid !== 0) {
-      const sourceParent = sourcePath.parent();
-      const sourceParentNode = sourceParent.inode();
-      if (sourceParentNode && (!sourceParent.canWrite() || !sourceParent.canExecute())) {
-        fail(`cannot move ${quoteShell(typed)} to ${quoteShell(shown)}: Permission denied`);
-        continue;
-      }
-      if (sourceParentNode && (sourceParentNode.permissions & 0o1000) !== 0 && sourceNode.uid !== ctx.uid && sourceParentNode.uid !== ctx.uid) {
-        fail(`cannot move ${quoteShell(typed)} to ${quoteShell(shown)}: Operation not permitted`);
-        continue;
-      }
-      if (!targetPath.parent().isWritableDir()) {
-        fail(`cannot move ${quoteShell(typed)} to ${quoteShell(shown)}: Permission denied`);
-        continue;
-      }
-    }
-    const flagged = ctx.vfs.mayRename(sourcePath.value, targetPath.value);
-    if (flagged !== null) { fail(`cannot move ${quoteShell(typed)} to ${quoteShell(shown)}: ${strerror(flagged)}`); continue; }
+    const refusal = sourcePath.renameRefusal(targetPath);
+    if (refusal !== null) { fail(`cannot move ${quoteShell(typed)} to ${quoteShell(shown)}: ${refusal}`); continue; }
     let backupName: string | null = null;
     if (existing !== null && backup !== 'none') backupName = makeBackup(ctx.vfs, targetPath.value, backup, suffix);
     if (!ctx.vfs.rename(sourcePath.value, targetPath.value)) { fail(`cannot move ${quoteShell(typed)} to ${quoteShell(shown)}`); continue; }

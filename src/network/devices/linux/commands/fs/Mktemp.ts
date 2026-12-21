@@ -1,10 +1,8 @@
 import type { LinuxCommandExecutor } from '../../LinuxCommandExecutor';
+import { createTemporaryFile, fillTemplate } from '../../TemporaryFile';
 
-const RANDOM_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 const DEFAULT_TEMPLATE = 'tmp.XXXXXXXXXX';
 const MINIMUM_PLACEHOLDERS = 3;
-const FILE_MODE = 0o600;
-const DIRECTORY_MODE = 0o700;
 
 interface MktempRequest {
   directory: boolean;
@@ -71,12 +69,6 @@ function parseArguments(args: readonly string[], defaultDirectory: string): Mkte
   return request;
 }
 
-function randomName(length: number): string {
-  let name = '';
-  for (let index = 0; index < length; index++) name += RANDOM_ALPHABET[Math.floor(Math.random() * RANDOM_ALPHABET.length)];
-  return name;
-}
-
 export function runMktemp(exec: LinuxCommandExecutor, args: readonly string[], environment: (name: string) => string | undefined): MktempResult {
   const defaultDirectory = environment('TMPDIR') ?? '/tmp';
   const parsed = parseArguments(args, defaultDirectory);
@@ -92,15 +84,12 @@ export function runMktemp(exec: LinuxCommandExecutor, args: readonly string[], e
   const stem = implicitSuffix === '' ? named : named.slice(0, lastPlaceholder + 1);
   const placeholders = /X*$/.exec(stem)?.[0].length ?? 0;
   if (placeholders < MINIMUM_PLACEHOLDERS) return quietly(failure(`mktemp: too few X's in template '${template}'`));
-  const path = `${stem.replace(/X+$/, (run) => randomName(run.length))}${implicitSuffix}${request.suffix}`;
-  if (request.dryRun) return { output: path, exitCode: 0 };
-  const { currentUid, currentGid } = exec.userMgr;
-  const absolute = exec.vfs.normalizePath(path, exec.getCwd());
-  const created = request.directory
-    ? exec.vfs.mkdir(absolute, DIRECTORY_MODE, currentUid, currentGid)
-    : exec.vfs.createFileAt(absolute, '', FILE_MODE, currentUid, currentGid) !== null;
-  if (!created) {
-    return quietly(failure(`mktemp: failed to create ${request.directory ? 'directory' : 'file'} via template '${named}${request.suffix}': No such file or directory`));
+  const suffix = `${implicitSuffix}${request.suffix}`;
+  if (request.dryRun) return { output: `${fillTemplate(stem)}${suffix}`, exitCode: 0 };
+  const kind = request.directory ? 'directory' : 'file';
+  const created = createTemporaryFile(exec.vfs, stem, suffix, exec.getCwd(), exec.currentPathActor(), kind);
+  if (created.error !== null) {
+    return quietly(failure(`mktemp: failed to create ${kind} via template '${named}${request.suffix}': ${created.error}`));
   }
-  return { output: path, exitCode: 0 };
+  return { output: created.path, exitCode: 0 };
 }

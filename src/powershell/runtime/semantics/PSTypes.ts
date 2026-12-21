@@ -96,7 +96,7 @@ export function isScalarInstance(value: unknown, spec: TypeSpec): boolean | null
 }
 
 export function describeScalarType(value: unknown): { name: string; fullName: string } | null {
-  if (value instanceof PSEnumValue) return { name: value.definition.name, fullName: value.definition.name };
+  if (value instanceof PSEnumValue) return { name: value.definition.name, fullName: value.definition.fullName };
   if (typeof value === 'number' || value instanceof PSNumber) return kindName(numericKindOf(value) as NumericKind);
   if (value instanceof PSChar) return typeSpecName({ kind: 'char' });
   if (typeof value === 'string') return typeSpecName({ kind: 'string' });

@@ -73,7 +73,7 @@ describe('Sessions are coherent with the process table and loginctl', () => {
       expect(detail).toMatch(/^State=active$/m);
     });
 
-    it('Leader= in loginctl show-session matches a real -bash PID in ps', async () => {
+    it('Leader= in loginctl show-session matches a real login shell PID in ps (comm bash, args -bash)', async () => {
       await pc.executeCommand('ssh alice@10.0.0.2 sleep 60', 'alice\n');
       const listOut = await srv.executeCommand('loginctl list-sessions');
       const sessRow = listOut.split('\n').find((l) => /alice/.test(l)) ?? '';
@@ -83,7 +83,8 @@ describe('Sessions are coherent with the process table and loginctl', () => {
       expect(m).not.toBeNull();
       const leader = m![1];
       const psOut = await srv.executeCommand(`ps -p ${leader}`);
-      expect(psOut).toMatch(/-bash/);
+      expect(psOut).toMatch(/ bash$/m);
+      expect((await srv.executeCommand(`ps -o args= -p ${leader}`)).trim()).toBe('-bash');
     });
   });
 

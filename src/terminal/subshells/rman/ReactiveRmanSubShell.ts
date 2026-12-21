@@ -555,6 +555,11 @@ export class ReactiveRmanSubShell implements ISubShell {
         this._push(`channel ORA_DISK_1: restored block(s) from backup piece 1`);
         break;
       case 'BACKUP_PIECE_DELETED':
+        if (e.copyKind !== undefined) {
+          this._push(`${e.uncataloged === true ? 'uncataloged' : 'deleted'} ${e.copyKind}`);
+          this._push(`${e.copyKind} file name=${e.path} RECID=${e.bpKey} STAMP=${e.stamp}`);
+          break;
+        }
         this._push(e.uncataloged === true ? 'uncataloged backup piece' : 'deleted backup piece');
         this._push(`backup piece handle=${e.path} RECID=${e.bpKey} STAMP=${e.stamp}`);
         break;
@@ -579,7 +584,6 @@ export class ReactiveRmanSubShell implements ISubShell {
         break;
       case 'CROSSCHECK_DONE':
         this._push(`Crosschecked ${e.available + e.expired} objects`);
-        if (e.expired > 0) this._push(`${e.expired} piece(s) marked EXPIRED`);
         break;
       case 'JOB_COMPLETED':
         if (e.withoutBanner === true) break;

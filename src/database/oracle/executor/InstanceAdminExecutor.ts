@@ -28,32 +28,31 @@ import type { OracleStorage } from '../OracleStorage';
 import type { OracleCatalog } from '../OracleCatalog';
 import type { OracleInstance } from '../OracleInstance';
 import type { PrivilegeEnforcer } from '../security/PrivilegeEnforcer';
-import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, oracleErrorCode, parameterFilePath } from '../OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS, missingFileOsLines, oracleError, oracleErrorCode, parameterFilePath } from '../OracleConfig';
 import { oracleFailure } from '../OracleFailure';
+import { ServerParameterFile } from '../ServerParameterFile';
 import { parseSize } from '../views/_fileSize';
+import { changeTrackingFileBytes } from '../storage/ChangeTrackingFile';
 
 const BIGFILE_MINIMUM_BLOCKS = 784;
 const SMALLFILE_MINIMUM_BLOCKS = 11;
 const TABLESPACE_BLOCK_SIZE = 8192;
 import { isStaticParameter } from '../staticParameters';
 import { paramType } from '../views/_params';
+import { disconnectSessionTermination, killSessionTermination, type KillOutcome, type SessionTermination } from '../security/SessionTermination';
 
 export interface InstanceAdminDeps {
   storage: OracleStorage;
   catalog: OracleCatalog;
   instance: OracleInstance;
   privileges: PrivilegeEnforcer;
-  killSession?(sid: number, serial: number, immediate: boolean): boolean | null;
+  killSession?(sid: number, serial: number, termination: SessionTermination): KillOutcome | null;
   evaluate?(expression: import('../../engine/parser/ASTNode').Expression): unknown;
 }
 
 import { decodeBrokerCommand } from '../dataguard/BrokerCommandCodec';
 
 export const BROKER_COMMAND_PARAMETER = '_dg_broker_command';
-
-const PARAMETERS_NEVER_WRITTEN_TO_A_PARAMETER_FILE: ReadonlySet<string> = new Set([
-  'spfile', 'background_dump_dest', 'user_dump_dest', 'dg_broker_config_file1', 'dg_broker_config_file2',
-]);
 
 const ALTER_SYSTEM_OPTIONS: ReadonlySet<string> = new Set([
   'SET', 'RESET', 'FLUSH', 'SWITCH', 'CHECKPOINT', 'KILL', 'DISCONNECT', 'ARCHIVE', 'ENABLE', 'DISABLE', 'SUSPEND', 'RESUME', 'QUIESCE', 'UNQUIESCE',
@@ -140,7 +139,11 @@ export class InstanceAdminExecutor {
       if (integerWanted) {
         throw new OracleError(2017, `${ORACLE_ERRORS.ORA_02017.replace(/^ORA-\d+: /, '')}\nLRM-00104: '${given}' is not a legal integer for '${parameterName.toLowerCase()}'`);
       }
-      this.instance.setParameter(stmt.parameter, stmt.value, scope);
+      if (scope !== 'SPFILE' && this.instance.state !== 'SHUTDOWN') {
+        const refusal = this.instance.resizeMemory(parameterName, given);
+        if (refusal !== null) throw oracleFailure(refusal);
+      }
+      this.instance.setParameter(stmt.parameter, stmt.value, scope, stmt.comment);
       return emptyResult('System altered.');
     }
     if (stmt.action === 'SWITCH LOGFILE') {
@@ -163,17 +166,30 @@ export class InstanceAdminExecutor {
       const parts = sessionId.split(',');
       const sid = parseInt(parts[0] ?? '0', 10);
       const serial = parseInt(parts[1] ?? '0', 10);
-      const byHost = this.deps.killSession?.(sid, serial, stmt.immediate === true);
-      const killed = byHost ?? this.deps.catalog.getSecurityEngine()?.sessions.killSession(sid, serial);
-      if (killed !== true) {
-        const sessionLimit = Number(this.instance.getParameter('sessions') ?? 322);
-        const known = /^\d+,\d+$/.test(sessionId) && sid >= 1 && sid <= sessionLimit && serial <= 65535;
-        throw known ? new OracleError(30, ORACLE_ERRORS.ORA_00030.replace(/^ORA-\d+: /, '')) : new OracleError(26, ORACLE_ERRORS.ORA_00026.replace(/^ORA-\d+: /, ''));
+      const options = { immediate: stmt.immediate === true, noReplay: stmt.noReplay === true, force: stmt.force === true };
+      const termination = stmt.action === 'KILL SESSION'
+        ? killSessionTermination(options)
+        : disconnectSessionTermination({ ...options, postTransaction: stmt.postTransaction === true });
+      const sessions = this.deps.catalog.getSecurityEngine()?.sessions;
+      const sessionLimit = Number(this.instance.getParameter('sessions') ?? 322);
+      const inSlotRange = sid >= 1 && sid <= sessionLimit || sessions?.getSessionBySerial(sid, serial) !== undefined;
+      if (!/^\d+,\d+$/.test(sessionId) || serial > 65535 || !inSlotRange) {
+        if (options.force) return emptyResult('System altered.');
+        throw oracleFailure(ORACLE_ERRORS.ORA_00026);
       }
+      const byHost = this.deps.killSession?.(sid, serial, termination);
+      const outcome = byHost ?? (sessions?.killSession(sid, serial) ? 'terminated' : 'unknown-session');
+      if (outcome === 'current-session') throw oracleFailure(ORACLE_ERRORS.ORA_00027);
+      if (outcome === 'unknown-session' && !options.force) throw oracleFailure(ORACLE_ERRORS.ORA_00030);
       return emptyResult('System altered.');
     }
     if (stmt.action === 'ARCHIVE LOG') {
-      return emptyResult('Statement processed.');
+      const target = stmt.parameter ?? 'NEXT';
+      if (target === 'START' || target === 'STOP') return emptyResult('Statement processed.');
+      if (this.instance.state !== 'MOUNT' && this.instance.state !== 'OPEN') throw oracleFailure(ORACLE_ERRORS.ORA_01507);
+      if (!this.instance.archiveLogMode) throw oracleFailure(ORACLE_ERRORS.ORA_00258);
+      if (target === 'CURRENT') return emptyResult(this.instance.switchLogfile());
+      throw oracleFailure(ORACLE_ERRORS.ORA_00271);
     }
     if (stmt.action === 'ENABLE RESTRICTED SESSION' || stmt.action === 'DISABLE RESTRICTED SESSION') {
       this.instance.setRestrictedSession(stmt.action === 'ENABLE RESTRICTED SESSION');
@@ -182,6 +198,7 @@ export class InstanceAdminExecutor {
     if (stmt.action === 'RESET') {
       const name = (stmt.parameter ?? '').replace(/"/g, '');
       if (!this.instance.hasParameter(name)) throw new OracleError(2065, 'illegal option for ALTER SYSTEM');
+      if (stmt.scope !== 'MEMORY' && !this.instance.spfileSpecifies(name)) throw oracleFailure(ORACLE_ERRORS.ORA_32010);
       this.instance.resetParameter(name, stmt.scope as 'MEMORY' | 'SPFILE' | 'BOTH' | undefined);
       return emptyResult('System altered.');
     }
@@ -257,6 +274,12 @@ export class InstanceAdminExecutor {
       if (answer !== 'Database altered.') throw new OracleError(oracleErrorCode(answer), answer.replace(/^ORA-\d+:\s*/, ''));
       return emptyResult(answer);
     }
+    const enableTracking = /^\s*ENABLE\s+BLOCK\s+CHANGE\s+TRACKING(?:\s+USING\s+FILE\s+'([^']+)'(\s+REUSE)?)?\s*$/i.exec(stmt.action);
+    if (enableTracking) {
+      const sizeBytes = changeTrackingFileBytes(this.storage.listDatafiles().map(file => file.sizeBytes));
+      return rejected(this.instance.enableBlockChangeTracking(enableTracking[1] ?? null, enableTracking[2] !== undefined, sizeBytes));
+    }
+    if (/^\s*DISABLE\s+BLOCK\s+CHANGE\s+TRACKING\s*$/i.test(stmt.action)) return rejected(this.instance.disableBlockChangeTracking());
     const forcedLogging = /^\s*(NO\s+)?FORCE\s+LOGGING\s*$/i.exec(stmt.action);
     if (forcedLogging) {
       this.instance.setForceLogging(forcedLogging[1] === undefined);
@@ -421,7 +444,7 @@ export class InstanceAdminExecutor {
     }
     const type: 'PERMANENT' | 'TEMPORARY' | 'UNDO' = stmt.temporary ? 'TEMPORARY' : stmt.undo ? 'UNDO' : 'PERMANENT';
     if (stmt.size === '' && stmt.datafile !== '') {
-      throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_01119), [oracleError(ORACLE_ERRORS.ORA_01119, stmt.datafile), oracleError(ORACLE_ERRORS.ORA_17610, stmt.datafile), ORACLE_ERRORS.ORA_27037, 'Linux-x86_64 Error: 2: No such file or directory', 'Additional information: 7'].join('\n').replace(/^ORA-\d+: /, ''));
+      throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_01119), [oracleError(ORACLE_ERRORS.ORA_01119, stmt.datafile), oracleError(ORACLE_ERRORS.ORA_17610, stmt.datafile), ORACLE_ERRORS.ORA_27037, ...missingFileOsLines(7)].join('\n').replace(/^ORA-\d+: /, ''));
     }
     const blockSize = this.tablespaceBlockSize(stmt.blockSize);
     const bigfile = stmt.bigfile ?? false;
@@ -545,12 +568,12 @@ export class InstanceAdminExecutor {
         if (action.mode === 'IMMEDIATE' && !this.instance.archiveLogMode) {
           throw new OracleError(1145, 'offline immediate disallowed unless media recovery enabled');
         }
-        if (old !== 'READ ONLY' && storage.setTablespaceStatus(name, 'OFFLINE')) publishStatus(old, 'OFFLINE');
+        if (old !== 'READ ONLY' && storage.setTablespaceStatus(name, 'OFFLINE', action.mode === 'IMMEDIATE' ? undefined : this.instance.checkpointToFreeze())) publishStatus(old, 'OFFLINE');
         return;
       }
       case 'READ_ONLY': {
         const old = ts.status;
-        if (storage.setTablespaceStatus(name, 'READ ONLY')) publishStatus(old, 'READ ONLY');
+        if (storage.setTablespaceStatus(name, 'READ ONLY', old === 'READ ONLY' ? undefined : this.instance.checkpointToFreeze())) publishStatus(old, 'READ ONLY');
         return;
       }
       case 'RENAME_TO': {
@@ -610,42 +633,26 @@ export class InstanceAdminExecutor {
   // ── Parameter files ───────────────────────────────────────────────
 
   executeCreatePfileSpfile(stmt: CreatePfileSpfileStatement): ResultSet {
-    const sid = this.sid;
-    // FROM PFILE='path' / FROM SPFILE[='path'] — load the source file
-    // from the device VFS and apply its parameters before we render
-    // the output file. FROM MEMORY snapshots the live parameter set.
-    if (stmt.source === 'PFILE' || stmt.source === 'SPFILE') {
-      const srcDefault = parameterFilePath(stmt.source === 'PFILE' ? 'init' : 'spfile', sid);
-      const src = stmt.sourcePath ?? srcDefault;
-      const content = this.instance.readDeviceFile(src);
-      // A null read means the source parameter file is not on disk. Real
-      // Oracle does NOT silently fall back to the live parameter set —
-      // it fails with ORA-01565. Only skip the check when there is no
-      // device filesystem at all (engine-only tests: readDeviceFile is
-      // unset and returns null for everything, so requiring the file
-      // would break those — the live snapshot is the sensible fallback).
-      if (content !== null) {
-        for (const [k, v] of parseInitParameters(content)) {
-          this.instance.setParameter(k, v, 'BOTH');
-        }
-      } else if (this.instance.hasDeviceFilesystem()) {
-        throw new OracleError(1565,
-          `error in identifying file '${src}'\n`
-          + 'ORA-27037: unable to obtain file status');
-      }
+    const spfilePath = this.instance.serverParameterFilePath();
+    const outputPath = stmt.outputPath ?? parameterFilePath(stmt.target === 'SPFILE' ? 'spfile' : 'init', this.sid);
+    const ownSpfile = stmt.target === 'SPFILE' && outputPath === spfilePath;
+    if (ownSpfile && this.instance.state !== 'SHUTDOWN') throw oracleFailure(ORACLE_ERRORS.ORA_32002);
+    const text = stmt.source === 'MEMORY'
+      ? this.instance.memoryParameterFile(stmt.target)
+      : this.parameterFileAt(stmt.source, stmt.sourcePath).render();
+    if (this.instance.hasDeviceFilesystem() && !this.instance.writeDeviceFile(outputPath, text)) {
+      throw oracleFailure(stmt.target === 'PFILE' ? ORACLE_ERRORS.ORA_07391 : [ORACLE_ERRORS.ORA_27040, ...missingFileOsLines(1)].join('\n'));
     }
-    const params: Record<string, string> = {};
-    for (const [k, v] of this.instance.getAllParameters()) if (!PARAMETERS_NEVER_WRITTEN_TO_A_PARAMETER_FILE.has(k)) params[k] = v;
-    const defaultPath = parameterFilePath(stmt.target === 'SPFILE' ? 'spfile' : 'init', sid);
-    const outputPath = stmt.outputPath ?? defaultPath;
-    this.bus.publish({
-      topic: 'oracle.instance.parameter-file-requested',
-      payload: {
-        deviceId: this.deviceId, sid,
-        target: stmt.target, outputPath, params,
-      },
-    });
-    return emptyResult(`File created.`);
+    if (ownSpfile) this.instance.adoptServerParameterFile(ServerParameterFile.parse(text));
+    return emptyResult('File created.');
+  }
+
+  private parameterFileAt(source: 'PFILE' | 'SPFILE', path: string | undefined): ServerParameterFile {
+    if (!this.instance.hasDeviceFilesystem()) return this.instance.serverParameterFile();
+    const resolved = path ?? (source === 'PFILE' ? parameterFilePath('init', this.sid) : this.instance.serverParameterFilePath());
+    const content = this.instance.readDeviceFile(resolved);
+    if (content === null) throw oracleFailure([oracleError(ORACLE_ERRORS.ORA_01565, resolved), ORACLE_ERRORS.ORA_27037, ...missingFileOsLines(7)].join('\n'));
+    return ServerParameterFile.parse(content);
   }
 
   // ── ASM diskgroups ────────────────────────────────────────────────
@@ -701,24 +708,4 @@ export class InstanceAdminExecutor {
         return emptyResult('Diskgroup altered.');
     }
   }
-}
-
-/**
- * Parse the `*.<name>=value` (spfile) and bare `<name>=value` (pfile)
- * lines from an init.ora-style file into a plain (name, value) map.
- * Comment lines (#) and blank lines are skipped; surrounding single
- * quotes on the value are stripped.
- */
-export function parseInitParameters(content: string): Map<string, string> {
-  const out = new Map<string, string>();
-  for (const raw of content.split(/\r?\n/)) {
-    const line = raw.trim();
-    if (!line || line.startsWith('#')) continue;
-    const m = /^(?:\*\.)?([a-zA-Z0-9_]+)\s*=\s*(.+)$/.exec(line);
-    if (!m) continue;
-    let value = m[2].trim();
-    if (value.startsWith("'") && value.endsWith("'")) value = value.slice(1, -1);
-    out.set(m[1].toLowerCase(), value);
-  }
-  return out;
 }

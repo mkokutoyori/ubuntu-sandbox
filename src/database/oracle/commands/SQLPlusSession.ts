@@ -53,7 +53,8 @@ import type { OracleNetSession } from '@/network/oracle-net/OracleNetClient';
 const CONNECTION_LOST_ERRORS = ['ORA-03113', 'ORA-03114', 'ORA-03135', 'ORA-12571'];
 const SESSION_PARAMETER_STATEMENT = /^\s*ALTER\s+SESSION\s+SET\b/i;
 const INSTANCE_LIFECYCLE_STATEMENT = /^\s*(?:STARTUP|SHUTDOWN)\b/i;
-const SERVER_TERMINATION_CODES: ReadonlySet<string> = new Set(['ORA-00028', 'ORA-02396', 'ORA-02399']);
+const SERVER_TERMINATION_CODES: ReadonlySet<string> = new Set(['ORA-00028', 'ORA-00045', 'ORA-02396', 'ORA-02399']);
+const SEVERED_CONNECTION_CODES: ReadonlySet<string> = new Set(['ORA-03113', 'ORA-03135']);
 
 function connectionWasLost(answer: OracleNetResponse): boolean {
   return answer.status === OracleNetCallStatus.Error
@@ -171,6 +172,7 @@ const MAXIMUM_NUMWIDTH = 128;
 const ERROR_BLOCK_END: readonly string[] = ['', ''];
 const NO_LONGER_CONNECTED = 'Warning: You are no longer connected to ORACLE.';
 const PDBS_QUERY = 'SELECT CON_ID, NAME, OPEN_MODE, RESTRICTED FROM V$PDBS ORDER BY CON_ID';
+const SHOW_SPPARAMETER_QUERY = 'SELECT SID, NAME, TYPE, DISPLAY_VALUE FROM V$SPPARAMETER WHERE NAME LIKE';
 const RECYCLEBIN_TABLES_QUERY = "SELECT ORIGINAL_NAME, OBJECT_NAME, TYPE, DROPTIME FROM USER_RECYCLEBIN WHERE TYPE = 'TABLE' ORDER BY ORIGINAL_NAME, DROPTIME DESC, DROPSCN";
 const ORACLE_ERROR_LINE = /^ORA-\d{5}:/;
 
@@ -392,7 +394,7 @@ export class SQLPlusSession {
   private plsqlUnitMode: boolean = false;
   private plsqlDepth: number = 0;
   private connected: boolean = false;
-  private serverTerminated = false;
+  private severedBy: string | null = null;
   private connectionPrivilege: AdministrativeRole | null = null;
   private currentUser: string = '';
   /** Active SPOOL capture (absolute path + everything shown so far). */
@@ -946,7 +948,7 @@ export class SQLPlusSession {
   }
 
   login(username: string, password: string, asSysdba: boolean = false, proxyUser?: string, newPassword?: string, administrativeRole?: Exclude<AdministrativeRole, 'SYSDBA'>): string[] {
-    this.serverTerminated = false;
+    this.severedBy = null;
     const output: string[] = [];
     if (this.clientOnly && this.transport !== 'tcp') return ['ERROR:', ORACLE_ERRORS.ORA_12560];
     if (!asSysdba && administrativeRole === undefined && username !== '' && password === '' && newPassword === undefined) return ['ERROR:', ORACLE_ERRORS.ORA_01005];
@@ -977,7 +979,7 @@ export class SQLPlusSession {
       });
       if (answer.status === OracleNetCallStatus.Error) {
         output.push('ERROR:');
-        output.push(answer.error);
+        output.push(...answer.error.split('\n'));
         this.offerPasswordChange(answer.error, username, password, asSysdba, proxyUser, newPassword);
         return output;
       }
@@ -1045,7 +1047,7 @@ export class SQLPlusSession {
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       output.push(`ERROR:`);
-      output.push(msg);
+      output.push(...msg.split('\n'));
       this.offerPasswordChange(msg, username, password, asSysdba, proxyUser, newPassword);
     }
 
@@ -1112,7 +1114,7 @@ export class SQLPlusSession {
    * statement's recheck will surface the failure via `!recheck.ok`.
    */
   private enterConnectService(): void {
-    if (this.transport === 'tcp' && this.connectService !== null) this.db.enterServiceContainer(this.sid, this.connectService);
+    if (this.transport === 'tcp' && this.connectService !== null) this.db.bindSessionToService(this.sid, this.connectService);
   }
 
   private failoverReconnect(newDb: OracleDatabase): void {
@@ -1541,7 +1543,7 @@ export class SQLPlusSession {
           if (!this.connected) return this.ok(['Not connected.']);
           const farewell = this.farewellLines();
           this.disconnect();
-          this.serverTerminated = false;
+          this.severedBy = null;
           return this.ok(farewell);
         },
       },
@@ -1849,7 +1851,7 @@ export class SQLPlusSession {
   }
 
   private notConnected(requiredBy?: string): SQLPlusResult {
-    if (this.serverTerminated) return { output: ['ERROR:', ORACLE_ERRORS.ORA_01012], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+    if (this.severedBy !== null) return { output: ['ERROR:', this.severedBy], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
     const output: string[] = [ORACLE_ERRORS.SP2_0640];
     if (requiredBy !== undefined) output.push(oracleError(ORACLE_ERRORS.SP2_0641, requiredBy));
     return { output, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
@@ -1967,9 +1969,10 @@ export class SQLPlusSession {
       output.push(...this.renderSqlError(sentToServer, err), ...ERROR_BLOCK_END);
       if (this.settings.timing) output.push(elapsedLine(hostNowMs() - startTime));
       this.lastSqlCode = oracleErrorCode(err instanceof Error ? err.message : String(err)) ?? 0;
-      if (SERVER_TERMINATION_CODES.has((err as { code?: string }).code ?? '')) {
+      const code = (err as { code?: string }).code ?? /^ORA-\d{5}/.exec(err instanceof Error ? err.message : '')?.[0] ?? '';
+      if (SERVER_TERMINATION_CODES.has(code) || SEVERED_CONNECTION_CODES.has(code)) {
         this.connected = false;
-        this.serverTerminated = true;
+        this.severedBy = SERVER_TERMINATION_CODES.has(code) ? ORACLE_ERRORS.ORA_01012 : ORACLE_ERRORS.ORA_03114;
       }
       return this.afterSqlError(output);
     };
@@ -2510,12 +2513,17 @@ export class SQLPlusSession {
     if (!this.connected) return [ORACLE_ERRORS.SP2_0640];
     const text = (name: string, length: number): ColumnMeta => ({ name, dataType: oracleVarchar2(length) });
     if (option === 'SPPARAMETERS') {
-      const matching = [...this.db.instance.getSpfileParameters()].filter(([name]) => name.includes(search));
-      if (matching.length === 0) return [];
+      let specified: ResultSet;
+      try {
+        specified = this.executeOnServer(`${SHOW_SPPARAMETER_QUERY} '%${search.replace(/'/g, "''")}%' ORDER BY NAME, ORDINAL`);
+      } catch (err: unknown) {
+        return this.errorReport([err instanceof Error ? err.message : String(err)]);
+      }
+      if (specified.rows.length === 0) return [];
       return this.formatQueryResult({
         isQuery: true,
         columns: [text(SHOW_SPPARAMETER_COLUMNS.sid, PARAMETER_NAME_LENGTH), text(SHOW_SPPARAMETER_COLUMNS.name, PARAMETER_NAME_LENGTH), text('TYPE', PARAMETER_TYPE_NAME_LENGTH), text(SHOW_SPPARAMETER_COLUMNS.value, PARAMETER_VALUE_LENGTH)],
-        rows: matching.map(([name, value]) => ['*', name, this.getParamTypeStr(value), value]),
+        rows: specified.rows,
       }, 'OFF');
     }
     const matching = [...this.sessionParameters()].filter(([name]) => name.includes(search)).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));

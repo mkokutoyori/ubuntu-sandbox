@@ -31,8 +31,9 @@
  * Discrimine par `git stash` : voir l'en-tete de commit pour le compte.
  * TEMOIN : `Get-Content` d'un fichier simple et `Get-ChildItem` d'un
  * dossier simple, qui repondaient deja. NON-REGRESSION : le mode
- * `d-----` / `-a----` de la colonne Mode, que la reecriture calcule
- * maintenant depuis les attributs reels.
+ * `d----` / `-a---` de la colonne Mode, que la reecriture calcule
+ * maintenant depuis les attributs reels (cinq caracteres en PowerShell 7.6,
+ * FileSystemProvider.cs v7.6.0).
  */
 
 import { describe, it, expect } from 'vitest';
@@ -156,6 +157,6 @@ describe('Get-ChildItem', () => {
     await ps('New-Item -Path C:\\k -ItemType Directory');
     await ps('Set-Content C:\\k\\l.txt -Value l');
     await pc.executeCmdCommand('attrib +r C:\\k\\l.txt');
-    expect(await ps('(Get-ChildItem C:\\k).Mode')).toContain('-ar---');
+    expect(await ps('(Get-ChildItem C:\\k).Mode')).toBe('-ar--');
   });
 });

@@ -9,10 +9,9 @@
  *    the table so DBA_TABLES.COMPRESSION / COMPRESS_FOR reflect it.
  *  - ALTER TABLE … SHRINK SPACE drops EMPTY_BLOCKS to 0 (the
  *    after-shrink reality on an empty table).
- *  - CREATE PFILE FROM SPFILE writes a pfile that lists every
- *    parameter the instance currently holds.
- *  - CREATE SPFILE FROM PFILE='path' loads the pfile's *.<param>=val
- *    lines into the instance.
+ *  - CREATE PFILE FROM SPFILE writes the parameters the spfile holds.
+ *  - CREATE SPFILE FROM PFILE='path' writes the spfile the next
+ *    STARTUP reads (ORA-32002 while the instance uses it).
  *  - V\$DATAFILE.STATUS reflects the tablespace status (ONLINE /
  *    OFFLINE / READ ONLY → SYSOFF when underlying TS is offline).
  */
@@ -68,13 +67,14 @@ describe('MOVE COMPRESS records the compression mode on the table', () => {
 });
 
 describe('CREATE PFILE FROM SPFILE writes a real pfile to the VFS', () => {
-  it('the pfile lists at least db_name, instance_name, compatible', () => {
+  it('the pfile lists the parameters the database was created with, and only those', () => {
     const sh = s('pfile');
     run(sh, "CREATE PFILE='/tmp/pf.ora' FROM SPFILE;");
     const cat = run(sh, 'HOST cat /tmp/pf.ora');
-    expect(cat).toMatch(/db_name=/i);
-    expect(cat).toMatch(/instance_name=/i);
-    expect(cat).toMatch(/compatible=/i);
+    expect(cat).toMatch(/^\*\.db_name='ORCL'$/m);
+    expect(cat).toMatch(/^\*\.compatible='19\.0\.0'$/m);
+    expect(cat).toMatch(/^\*\.control_files='[^']+','[^']+'$/m);
+    expect(cat).not.toMatch(/instance_name=/i);
     sh.dispose();
   });
 
@@ -93,15 +93,23 @@ describe('CREATE PFILE FROM SPFILE writes a real pfile to the VFS', () => {
 });
 
 describe('CREATE SPFILE FROM PFILE imports parameters', () => {
-  it('parameters defined in the source pfile become visible in v$parameter', () => {
+  it('the spfile in use cannot be replaced while the instance runs (ORA-32002)', () => {
+    const sh = s('sp0');
+    run(sh, "CREATE PFILE='/tmp/imp.ora' FROM SPFILE;");
+    expect(run(sh, "CREATE SPFILE FROM PFILE='/tmp/imp.ora';")).toMatch(/^ORA-32002: cannot create SPFILE already being used by the instance$/m);
+    sh.dispose();
+  });
+
+  it('parameters defined in the source pfile become visible in v$parameter after a restart', () => {
     const sh = s('sp1');
-    // Write a stub pfile via HOST echo.
-    run(sh, "HOST mkdir -p /tmp/imp");
-    run(sh, "HOST echo '*.cursor_sharing=FORCE' > /tmp/imp/init.ora");
-    // Sanity check the file was actually written via HOST.
-    const cat = run(sh, 'HOST cat /tmp/imp/init.ora');
-    expect(cat, `pfile not written: ${cat}`).toContain('cursor_sharing=FORCE');
-    run(sh, "CREATE SPFILE FROM PFILE='/tmp/imp/init.ora';");
+    const pfile = '/u01/app/oracle/product/19c/dbhome_1/dbs/initORCL.ora';
+    run(sh, 'CREATE PFILE FROM SPFILE;');
+    run(sh, `HOST echo "*.cursor_sharing='FORCE'" >> ${pfile}`);
+    const cat = run(sh, `HOST cat ${pfile}`);
+    expect(cat, `pfile not written: ${cat}`).toContain("cursor_sharing='FORCE'");
+    run(sh, 'SHUTDOWN IMMEDIATE');
+    expect(run(sh, 'CREATE SPFILE FROM PFILE;')).toContain('File created.');
+    run(sh, 'STARTUP');
     const out = run(sh, "SELECT value FROM v$parameter WHERE name='cursor_sharing';");
     expect(out).toContain('FORCE');
     sh.dispose();

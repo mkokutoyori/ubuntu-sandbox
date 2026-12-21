@@ -98,8 +98,8 @@ describe('Shell session isolation — multi-terminal correctness', () => {
     const t2 = openTerminal();
     // The executor exposes its processMgr — let's count -bash with the
     // PIDs of the two open terminals.
-    const exec = (pc as unknown as { executor: { processMgr: { list: (f?: object) => Array<{ pid: number; comm: string; tty: string }> } } }).executor;
-    const bashEntries = exec.processMgr.list({ comm: '-bash' });
+    const exec = (pc as unknown as { executor: { processMgr: { list: (f?: object) => Array<{ pid: number; comm: string; command: string; tty: string }> } } }).executor;
+    const bashEntries = exec.processMgr.list({ comm: 'bash' }).filter(p => p.command === '-bash');
     const pids = bashEntries.map(p => p.pid);
     expect(pids).toContain(t1.shell!.shellPid);
     expect(pids).toContain(t2.shell!.shellPid);
@@ -111,7 +111,8 @@ describe('Shell session isolation — multi-terminal correctness', () => {
     manager.closeTerminal(t1.id);
     // After close, the -bash entry should be gone (killed via SIGHUP).
     const exec = (pc as unknown as { executor: { processMgr: { list: (f?: object) => Array<{ pid: number }> } } }).executor;
-    const stillThere = exec.processMgr.list({ comm: '-bash' }).some(p => p.pid === pid);
+    expect(exec.processMgr.list({ comm: 'bash' }).length).toBeGreaterThan(0);
+    const stillThere = exec.processMgr.list({ comm: 'bash' }).some(p => p.pid === pid);
     expect(stillThere).toBe(false);
   });
 

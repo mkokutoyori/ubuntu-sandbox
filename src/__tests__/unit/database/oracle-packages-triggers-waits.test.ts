@@ -13,7 +13,7 @@ import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { resetAllOracleInstances } from '@/terminal/commands/database';
 import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
-import { typeStatement, typed } from '../../support/sqlplusTyping';
+import { typeLines, typeStatement, typed } from '../../support/sqlplusTyping';
 
 beforeEach(() => {
   resetCounters();
@@ -32,15 +32,14 @@ function run(sh: SqlPlusSubShell, sql: string): string {
 }
 
 describe('DBMS_APPLICATION_INFO', () => {
-  it('SET_MODULE updates V$SESSION.MODULE and V$SESSION_CONTEXT', () => {
+  it("SET_MODULE updates V$SESSION.MODULE and SYS_CONTEXT('USERENV', 'MODULE')", () => {
     const sh = newSession('dai-1');
     typeStatement(sh, "BEGIN DBMS_APPLICATION_INFO.SET_MODULE('billing', 'invoice-run'); END;");
     const sess = run(sh, "SELECT MODULE, ACTION FROM V$SESSION WHERE TYPE='USER' AND USERNAME='SYS';");
     expect(sess).toMatch(/billing/);
     expect(sess).toMatch(/invoice-run/);
-    const ctx = run(sh, "SELECT ATTRIBUTE, VALUE FROM V$SESSION_CONTEXT WHERE ATTRIBUTE IN ('MODULE','ACTION');");
-    expect(ctx).toMatch(/MODULE\s+billing/);
-    expect(ctx).toMatch(/ACTION\s+invoice-run/);
+    const ctx = run(sh, "SELECT SYS_CONTEXT('USERENV','MODULE') || '/' || SYS_CONTEXT('USERENV','ACTION') m FROM DUAL;");
+    expect(ctx).toMatch(/billing\/invoice-run/);
     sh.dispose();
   });
 
@@ -80,20 +79,36 @@ describe('DBMS_SESSION', () => {
     sh.dispose();
   });
 
-  it('SET_CONTEXT registers a user-defined context that surfaces in V$SESSION_CONTEXT', () => {
+  function createTenantContext(sh: SqlPlusSubShell): void {
+    typeStatement(sh, 'CREATE CONTEXT app_ctx USING sys.app_ctx_pkg;');
+    typeLines(sh, `CREATE OR REPLACE PACKAGE app_ctx_pkg AS
+  PROCEDURE set_tenant(v VARCHAR2);
+  PROCEDURE clear_tenant;
+END;
+/`);
+    typeLines(sh, `CREATE OR REPLACE PACKAGE BODY app_ctx_pkg AS
+  PROCEDURE set_tenant(v VARCHAR2) IS BEGIN DBMS_SESSION.SET_CONTEXT('APP_CTX', 'TENANT_ID', v); END;
+  PROCEDURE clear_tenant IS BEGIN DBMS_SESSION.CLEAR_CONTEXT('APP_CTX', attribute => 'TENANT_ID'); END;
+END;
+/`);
+  }
+
+  it('SET_CONTEXT from the package the context trusts surfaces in V$CONTEXT and SYS_CONTEXT', () => {
     const sh = newSession('ds-3');
-    typeStatement(sh, "BEGIN DBMS_SESSION.SET_CONTEXT('APP_CTX', 'TENANT_ID', 'TENANT_42'); END;");
-    const out = run(sh, "SELECT NAMESPACE, ATTRIBUTE, VALUE FROM V$SESSION_CONTEXT WHERE NAMESPACE='APP_CTX';");
-    expect(out).toMatch(/APP_CTX\s+TENANT_ID\s+TENANT_42/);
+    createTenantContext(sh);
+    typeStatement(sh, "BEGIN app_ctx_pkg.set_tenant('TENANT_42'); END;");
+    expect(run(sh, "SELECT NAMESPACE, ATTRIBUTE, VALUE FROM V$CONTEXT WHERE NAMESPACE='APP_CTX';")).toMatch(/APP_CTX\s+TENANT_ID\s+TENANT_42/);
+    expect(run(sh, "SELECT SYS_CONTEXT('app_ctx', 'tenant_id') t FROM DUAL;")).toMatch(/TENANT_42/);
     sh.dispose();
   });
 
-  it('CLEAR_CONTEXT removes the entry', () => {
+  it('CLEAR_CONTEXT from the trusted package removes the entry', () => {
     const sh = newSession('ds-4');
-    typeStatement(sh, "BEGIN DBMS_SESSION.SET_CONTEXT('APP_CTX', 'TENANT_ID', 'T42'); END;");
-    typeStatement(sh, "BEGIN DBMS_SESSION.CLEAR_CONTEXT('APP_CTX', 'TENANT_ID'); END;");
-    const out = run(sh, "SELECT VALUE FROM V$SESSION_CONTEXT WHERE NAMESPACE='APP_CTX' AND ATTRIBUTE='TENANT_ID';");
-    expect(out).not.toMatch(/T42/);
+    createTenantContext(sh);
+    typeStatement(sh, "BEGIN app_ctx_pkg.set_tenant('T42'); END;");
+    typeStatement(sh, 'BEGIN app_ctx_pkg.clear_tenant; END;');
+    const out = run(sh, "SELECT VALUE FROM V$CONTEXT WHERE NAMESPACE='APP_CTX' AND ATTRIBUTE='TENANT_ID';");
+    expect(out).toMatch(/no rows selected/);
     sh.dispose();
   });
 });

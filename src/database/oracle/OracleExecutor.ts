@@ -8,7 +8,8 @@
 import type { OracleNetTraffic } from '@/network/oracle-net/wire/OracleNetCall';
 import { transactionXid } from './views/v_transaction';
 import { jsonPathMatches, parseJson, type JsonValue } from './functions/jsonPath';
-import { invalidNumber, missingRelation, oracleFailure } from './OracleFailure';
+import { datafileFailure, invalidNumber, missingRelation, oracleFailure } from './OracleFailure';
+import { BUILT_IN_CONTEXT_NAMESPACE } from './security/ApplicationContexts';
 import { ORACLE_MAINTAINED_USERS } from './security/OracleMaintainedAccounts';
 import { builtinPackageRegistry } from './packages/PackageRegistry';
 import { SYS_PACKAGE_NAMES } from './naming/SysPackages';
@@ -143,6 +144,7 @@ const DDL_STATEMENT_TYPES: ReadonlySet<string> = new Set([
   'CreateProfileStatement', 'AlterProfileStatement', 'AlterResourceCostStatement', 'DropProfileStatement',
   'CreateDbLinkStatement', 'DropDbLinkStatement',
   'CreateDirectoryStatement', 'DropDirectoryStatement',
+  'CreateContextStatement', 'DropContextStatement',
   'CreateTypeStatement', 'AlterCompileStatement',
   'CreateFlashbackArchiveStatement', 'DropFlashbackArchiveStatement', 'CreateRestorePointStatement', 'DropRestorePointStatement',
   'CreateAuditPolicyStatement', 'AlterAuditPolicyStatement', 'AuditContextStatement', 'DropAuditPolicyStatement', 'AuditPolicyStatement',
@@ -166,6 +168,7 @@ const REQUIRES_OPEN_DATABASE: ReadonlySet<string> = new Set([
   'CreateTypeStatement', 'CommentStatement', 'AnalyzeStatement',
   'CreateDbLinkStatement', 'DropDbLinkStatement',
   'CreateDirectoryStatement', 'DropDirectoryStatement',
+  'CreateContextStatement', 'DropContextStatement',
 ]);
 
 function isDefaultKeyword(expr: Expression): boolean {
@@ -367,7 +370,16 @@ export class OracleExecutor extends BaseExecutor {
     packageExecutable: packageName => this.privileges.canExecuteSysPackage(packageName),
     activeTransactionId: () => (this.txn.isActive ? this.txn.activeTxId : null),
     userId: (name) => (this.catalog as OracleCatalog).getUser(name.toUpperCase())?.userId ?? null,
+    applicationContextValue: (namespace, attribute) => this.applicationContextValue(namespace, attribute),
   });
+
+  private applicationContextValue(namespace: string, attribute: string): string | null {
+    const session = this.context.session as import('./security/OracleSession').OracleSession | undefined;
+    const local = session?.contextValue(namespace, attribute);
+    if (local !== undefined) return local;
+    const user = session?.sessionUser ?? this.context.currentUser.toUpperCase();
+    return this.instance.globalContexts.visibleValue(namespace, attribute, user, session?.clientIdentifier ?? null)?.value ?? null;
+  }
   private _currentRowNum: number = 0;
 
   private clockReadingCache: {
@@ -563,8 +575,8 @@ export class OracleExecutor extends BaseExecutor {
     this.instanceAdmin = new InstanceAdminExecutor({
       storage, catalog, instance, privileges: this.privileges,
       evaluate: (expression) => this.evaluateExpression(expression, [], []),
-      killSession: (sid, serial, immediate) =>
-        this.commandHost?.killSession(sid, serial, immediate) ?? null,
+      killSession: (sid, serial, termination) =>
+        this.commandHost?.killSession(sid, serial, termination, this.boundSid) ?? null,
     });
   }
 
@@ -1456,6 +1468,8 @@ export class OracleExecutor extends BaseExecutor {
       DropDbLinkStatement: 'DROP DATABASE LINK',
       CreateDirectoryStatement: 'CREATE DIRECTORY',
       DropDirectoryStatement: 'DROP DIRECTORY',
+      CreateContextStatement: 'CREATE CONTEXT',
+      DropContextStatement: 'DROP CONTEXT',
       CreateMaterializedViewStatement: 'CREATE MATERIALIZED VIEW',
       DropMaterializedViewStatement: 'DROP MATERIALIZED VIEW',
       AlterMaterializedViewStatement: 'ALTER MATERIALIZED VIEW',
@@ -1778,6 +1792,8 @@ export class OracleExecutor extends BaseExecutor {
       case 'DropDbLinkStatement': return this.executeDropDbLink(statement);
       case 'CreateDirectoryStatement': return this.executeCreateDirectory(statement);
       case 'DropDirectoryStatement': return this.executeDropDirectory(statement);
+      case 'CreateContextStatement': return this.executeCreateContext(statement);
+      case 'DropContextStatement': return this.executeDropContext(statement);
       case 'CreateMaterializedViewStatement': return this.executeCreateMaterializedView(statement);
       case 'DropMaterializedViewStatement': return this.executeDropMaterializedView(statement);
       case 'AlterMaterializedViewStatement': return this.executeAlterMaterializedView(statement);
@@ -5444,8 +5460,13 @@ export class OracleExecutor extends BaseExecutor {
 
   private requireTablespaceOnline(schema: string, tableName: string): void {
     const unavailable = this.storage.firstUnavailableDatafile(schema, tableName);
-    if (unavailable === null) return;
-    throw new OracleError(376, `file ${unavailable.fileNo} cannot be read at this time\nORA-01110: data file ${unavailable.fileNo}: '${unavailable.path}'`);
+    if (unavailable !== null) throw datafileFailure(ORACLE_ERRORS.ORA_00376, unavailable);
+  }
+
+  private requireTablespaceWritable(schema: string, tableName: string): void {
+    this.requireTablespaceOnline(schema, tableName);
+    const readOnly = this.storage.firstReadOnlyDatafile(schema, tableName);
+    if (readOnly !== null) throw datafileFailure(ORACLE_ERRORS.ORA_00372, readOnly);
   }
 
   private viewDmlTarget(schema: string, name: string, written?: string[]): UpdatableView {
@@ -5691,8 +5712,8 @@ export class OracleExecutor extends BaseExecutor {
     }
     if (this.storage.viewExists(schema, tableName)) return this.throughViewAsOwner(schema, tableName, 'INSERT', false, () => this.executeViewInsert(stmt, schema, tableName));
     const tableMeta = this.requireTableMeta(schema, tableName);
-    this.requireTablespaceOnline(schema, tableName);
     this.requireTableWritable(tableMeta);
+    this.requireTablespaceWritable(schema, tableName);
     this.rejectRepeatedTargets(stmt.columnTargets);
     this.captureFlashbackImage(schema, tableName);
     this.targetPrivileges(() => {
@@ -5972,8 +5993,8 @@ export class OracleExecutor extends BaseExecutor {
     }
     if (this.storage.viewExists(schema, tableName)) return this.throughViewAsOwner(schema, tableName, 'UPDATE', stmt.where !== undefined, () => this.executeViewUpdate(stmt, schema, tableName));
     const tableMeta = this.requireTableMeta(schema, tableName);
-    this.requireTablespaceOnline(schema, tableName);
     this.requireTableWritable(tableMeta);
+    this.requireTablespaceWritable(schema, tableName);
     this.captureFlashbackImage(schema, tableName);
     this.targetPrivileges(() => {
       this.privileges.requireObjectAccess(schema, tableName, 'UPDATE');
@@ -6109,8 +6130,8 @@ export class OracleExecutor extends BaseExecutor {
     }
     if (this.storage.viewExists(schema, tableName)) return this.throughViewAsOwner(schema, tableName, 'DELETE', stmt.where !== undefined, () => this.executeViewDelete(stmt, schema, tableName));
     const tableMeta = this.requireTableMeta(schema, tableName);
-    this.requireTablespaceOnline(schema, tableName);
     this.requireTableWritable(tableMeta);
+    this.requireTablespaceWritable(schema, tableName);
     this.requireUsableUniqueIndexes(schema, tableName);
     this.captureFlashbackImage(schema, tableName);
     this.targetPrivileges(() => {
@@ -6239,6 +6260,28 @@ export class OracleExecutor extends BaseExecutor {
     }
     this.emitDdl('DROP DIRECTORY', `SYS.${name}`);
     return emptyResult('Directory dropped.');
+  }
+
+  private executeCreateContext(stmt: import('../engine/parser/ASTNode').CreateContextStatement): ResultSet {
+    this.privileges.requireSystemPrivilege('CREATE ANY CONTEXT');
+    const contexts = this.catalog.applicationContexts;
+    if (stmt.namespace.toUpperCase().startsWith('SYS_')) throw oracleFailure(ORACLE_ERRORS.ORA_28265);
+    if (stmt.namespace.toUpperCase() === BUILT_IN_CONTEXT_NAMESPACE || (!stmt.orReplace && contexts.isTaken(stmt.namespace))) {
+      throw oracleFailure(ORACLE_ERRORS.ORA_00955);
+    }
+    contexts.define({
+      namespace: stmt.namespace, schema: stmt.schema ?? this.context.currentSchema.toUpperCase(), package: stmt.packageName,
+      type: stmt.contextType, created: hostNowDate(), oracleMaintained: false,
+    });
+    this.emitDdl('CREATE CONTEXT', `SYS.${stmt.namespace}`);
+    return emptyResult('Context created.');
+  }
+
+  private executeDropContext(stmt: import('../engine/parser/ASTNode').DropContextStatement): ResultSet {
+    this.privileges.requireSystemPrivilege('DROP ANY CONTEXT');
+    if (!this.catalog.applicationContexts.drop(stmt.namespace)) throw oracleFailure(ORACLE_ERRORS.ORA_04043, stmt.namespace);
+    this.emitDdl('DROP CONTEXT', `SYS.${stmt.namespace}`);
+    return emptyResult('Context dropped.');
   }
 
   /**

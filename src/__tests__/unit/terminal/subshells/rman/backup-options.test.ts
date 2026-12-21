@@ -37,19 +37,27 @@ function makeCtx(): IRmanOracleContext {
 describe('BACKUP CUMULATIVE / MAXPIECESIZE / ENCRYPTED', () => {
   beforeEach(() => BackupKey._reset());
 
-  it('CUMULATIVE on incremental level 1 reaches the engine: its set is larger than a differential one', () => {
-    const sizeOfLevelOne = (clause: string): number => {
-      const s = new RmanSession(new RmanSessionOptionsBuilder().withAutobackupControlfile(false).build(), makeCtx());
-      s.connect();
-      s.processLine('BACKUP INCREMENTAL LEVEL 0 DATABASE');
-      let size = 0;
-      s.events$.subscribe(e => {
-        if (e.type === 'BACKUP_SET_COMPLETE') size = (e as Extract<RmanEvent, { type: 'BACKUP_SET_COMPLETE' }>).sizeBytes;
-      });
-      expect(s.processLine(`BACKUP INCREMENTAL LEVEL 1 ${clause}DATABASE`).ok).toBe(true);
-      return size;
-    };
-    expect(sizeOfLevelOne('CUMULATIVE ')).toBeGreaterThan(sizeOfLevelOne(''));
+  it('CUMULATIVE on incremental level 1 reaches the engine: it asks for the blocks changed since the level 0, a differential one since the last level 1', () => {
+    let scn = 1000;
+    const askedFrom: number[] = [];
+    const ctx = {
+      ...makeCtx(),
+      getCurrentScn: () => (scn += 100),
+      getDatafileChangedBytes: (starts: ReadonlyMap<number, number>) => {
+        askedFrom.push(starts.get(1) ?? -1);
+        return new Map([[1, 8192]]);
+      },
+    } as unknown as IRmanOracleContext;
+    const s = new RmanSession(new RmanSessionOptionsBuilder().withAutobackupControlfile(false).build(), ctx);
+    s.connect();
+    s.processLine('BACKUP INCREMENTAL LEVEL 0 DATABASE');
+    expect(s.processLine('BACKUP INCREMENTAL LEVEL 1 DATABASE').ok).toBe(true);
+    expect(s.processLine('BACKUP INCREMENTAL LEVEL 1 DATABASE').ok).toBe(true);
+    expect(s.processLine('BACKUP INCREMENTAL LEVEL 1 CUMULATIVE DATABASE').ok).toBe(true);
+    const [sinceLevelZero, sinceFirstLevelOne, cumulative] = askedFrom;
+    expect(sinceLevelZero).toBeGreaterThan(1000);
+    expect(sinceFirstLevelOne).toBeGreaterThan(sinceLevelZero);
+    expect(cumulative).toBe(sinceLevelZero);
   });
 
   it('MAXPIECESIZE splits a large backup into multiple BACKUP_PIECE_CREATED events', () => {

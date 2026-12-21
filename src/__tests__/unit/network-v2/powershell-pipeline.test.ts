@@ -28,7 +28,6 @@ import {
   formatDefault,
   runPipeline,
   applyPipelineStage,
-  buildProcessObjects,
   buildServiceObjects,
   buildCommandObjects,
   parseWhereCondition,
@@ -39,6 +38,19 @@ import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
 import { MACAddress, resetCounters } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
+
+const PROCESS_ROWS: ReadonlyArray<[number, number, number, number, number, number, number, string]> = [
+  [52, 5, 2036, 3556, 0.02, 5120, 1, 'cmd'], [186, 12, 7032, 13568, 0.08, 5132, 1, 'conhost'],
+  [596, 18, 3256, 6144, 3.45, 472, 0, 'csrss'], [1258, 35, 78320, 98816, 24.56, 1024, 1, 'dwm'],
+  [2456, 89, 112640, 165888, 45.23, 2848, 1, 'explorer'], [856, 23, 12288, 15360, 1.23, 636, 0, 'lsass'],
+  [416, 14, 6144, 9216, 0.98, 620, 0, 'services'], [53, 3, 512, 1280, 0.05, 340, 0, 'smss'],
+  [648, 22, 18432, 24576, 2.34, 784, 0, 'svchost'], [423, 15, 10240, 14336, 1.56, 836, 0, 'svchost'],
+  [188, 0, 144, 1024, 0, 4, 0, 'System'], [108, 5, 2560, 4608, 0.12, 548, 0, 'wininit'],
+];
+
+const buildProcessObjects = (): PSObject[] => PROCESS_ROWS.map(([Handles, npmK, pmK, wsK, CPU, Id, SI, ProcessName]) => ({
+  Handles, NPM: npmK * 1024, PM: pmK * 1024, WS: wsK * 1024, CPU, Id, SI, ProcessName,
+}));
 
 beforeEach(() => {
   resetCounters();
@@ -598,15 +610,6 @@ describe('Group 9: Pipeline stage aliases', () => {
 // ═══════════════════════════════════════════════════════════════════
 
 describe('Group 10: Structured cmdlet builders', () => {
-
-  it('PSP-55: buildProcessObjects returns valid process data', () => {
-    const procs = buildProcessObjects();
-    expect(procs.length).toBeGreaterThan(5);
-    expect(procs[0]).toHaveProperty('ProcessName');
-    expect(procs[0]).toHaveProperty('Id');
-    expect(procs[0]).toHaveProperty('Handles');
-    expect(typeof procs[0].Id).toBe('number');
-  });
 
   it('PSP-56: buildServiceObjects returns valid service data', () => {
     const services = buildServiceObjects();

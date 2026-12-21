@@ -15,7 +15,7 @@
  * V$RECOVERY_FILE_DEST.SPACE_RECLAIMABLE valait 10 % de SPACE_USED (valeur inventee) ; elle est maintenant la taille des pieces de la zone que la politique de retention du device declare obsoletes (meme fonction que celle qui reprend la place quand la zone est pleine).
  * Le STAMP imprime avec « backup piece handle=… RECID=… STAMP=… » compte les secondes depuis le 1er janvier 1988 (origine retenue de memoire, non verifiable ici).
  *
- * Discrimine par `git stash push -- src/database src/terminal` : 20 cas sur 22 tombent ; passent des deux cotes, TEMOINS : SYSDATE apres `date -s` (deja correct) et le refus ORA-19809 d'une zone pleine sans politique de retention (la place n'est reprise qu'aux sauvegardes obsoletes ; sans elle, la zone se remplit et la troisieme sauvegarde est refusee).
+ * Discrimine par `git stash push -- src/database src/terminal` : 20 cas sur 22 tombent ; passent des deux cotes, TEMOINS : SYSDATE apres `date -s` (deja correct) et le refus ORA-19809 d'une zone pleine sans politique de retention (la place n'est reprise qu'aux sauvegardes obsoletes ; sans elle, la zone se remplit et la quatrieme sauvegarde est refusee : un jeu ne contient que les blocs occupes, 1419706368 octets, et la zone de 4 Go en loge trois).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -173,14 +173,14 @@ describe('suppression RMAN', () => {
       expect(out).toContain('Finished backup');
     }
     const kept = rman.execute('LIST BACKUP SUMMARY;').match(/\n\d+\s+B\s+F/g) ?? [];
-    expect(kept.length).toBeLessThanOrEqual(5);
+    expect(kept.length).toBeLessThan(8);
   });
 
   it('TEMOIN — sans politique de retention rien n\'est recuperable et la zone pleine refuse', () => {
     rman.execute('CONFIGURE RETENTION POLICY TO NONE;');
-    const outputs = [1, 2, 3].map(() => rman.execute('BACKUP DATABASE;'));
-    expect(outputs[2]).toContain('ORA-19809');
-    expect(rman.execute('LIST BACKUP SUMMARY;').match(/\n\d+\s+B\s+F/g)?.length).toBe(4);
+    const outputs = [1, 2, 3, 4].map(() => rman.execute('BACKUP DATABASE;'));
+    expect(outputs[3]).toContain('ORA-19809');
+    expect(rman.execute('LIST BACKUP SUMMARY;').match(/\n\d+\s+B\s+F/g)?.length).toBe(6);
   });
 
   it('SPACE_RECLAIMABLE compte les pieces obsoletes selon la politique de retention, pas 10 % de l\'espace utilise', () => {

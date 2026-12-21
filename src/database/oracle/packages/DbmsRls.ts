@@ -1,3 +1,4 @@
+import { nullableArgument } from './packageArguments';
 import { builtinPackageRegistry, type IPackageRoutine, type PackageCallContext } from './PackageRegistry';
 import type { OracleCatalog } from '../OracleCatalog';
 import { OracleError } from '../../engine/types/DatabaseError';
@@ -14,7 +15,7 @@ function catalogOf(ctx: PackageCallContext): OracleCatalog {
   return catalog;
 }
 
-const blank = (value: string | undefined): string => (value === undefined || /^NULL$/i.test(value.trim()) ? '' : value.trim());
+const blank = (value: string | undefined): string => nullableArgument(value)?.trim() ?? '';
 
 const flag = (value: string | undefined, fallback: boolean): boolean => (value === undefined || value.trim() === '' ? fallback : /^(TRUE|1)$/i.test(value.trim()));
 
@@ -57,7 +58,7 @@ const ROUTINES: readonly IPackageRoutine[] = [
   },
   {
     fullName: 'DBMS_RLS.ADD_GROUPED_POLICY',
-    parameters: ['OBJECT_SCHEMA', 'OBJECT_NAME', 'POLICY_GROUP', 'POLICY_NAME', 'FUNCTION_SCHEMA', 'POLICY_FUNCTION', 'STATEMENT_TYPES', 'UPDATE_CHECK', 'ENABLE', 'STATIC_POLICY', 'POLICY_TYPE', 'LONG_PREDICATE', 'SEC_RELEVANT_COLS', 'SEC_RELEVANT_COLS_OPT'],
+    parameters: ['OBJECT_SCHEMA', 'OBJECT_NAME', 'POLICY_GROUP', 'POLICY_NAME', 'FUNCTION_SCHEMA', 'POLICY_FUNCTION', 'STATEMENT_TYPES', 'UPDATE_CHECK', 'ENABLE', 'STATIC_POLICY', 'POLICY_TYPE', 'LONG_PREDICATE', 'SEC_RELEVANT_COLS', 'SEC_RELEVANT_COLS_OPT', 'NAMESPACE', 'ATTRIBUTE'],
     invoke(a, ctx) { add(a, ctx, true); return null; },
   },
   {

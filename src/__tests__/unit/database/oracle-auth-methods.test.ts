@@ -125,7 +125,7 @@ describe('AS SYSOPER', () => {
 
     const { sid, executor } = db.connectAsSysoper();
     // SYSOPER can do ALTER SYSTEM (allowed)
-    expect(() => db.executeSql(executor, "ALTER SYSTEM ARCHIVE LOG CURRENT")).not.toThrow();
+    expect(() => db.executeSql(executor, "ALTER SYSTEM SWITCH LOGFILE")).not.toThrow();
     // SYSOPER cannot read application data in another schema
     expect(() => db.executeSql(executor, "SELECT * FROM SYS.secret_data")).toThrow(/ORA-00942|ORA-01031/);
     db.disconnect(sid);

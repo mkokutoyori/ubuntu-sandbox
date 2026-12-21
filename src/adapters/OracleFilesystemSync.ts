@@ -25,12 +25,12 @@
 
 import { ORACLE_CREATED_FILE_MODE } from '@/database/oracle/storage/OracleFileModes';
 import type { IEventBus, Unsubscribe } from '@/events/EventBus';
+import type { Errno } from '@/network/core/Errno';
 import type { Equipment } from '@/network/equipment/Equipment';
 import type { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import { getDefaultScheduler, type TimerHandle } from '@/events/Scheduler';
-import { ORACLE_CONFIG, ORACLE_ERRORS, backgroundProcessCommand, oracleError, parameterFilePath } from '@/database/oracle/OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS, ORACLE_OS_GID, ORACLE_OS_UID, backgroundProcessCommand, oracleError } from '@/database/oracle/OracleConfig';
 import { hostNowMs } from '@/database/oracle/time/OracleHostClock';
-import { parseSize } from '@/database/oracle/views/_fileSize';
 import { renderDatafileImage, parseDatafileImage } from '@/database/oracle/storage/DatafileImage';
 import { renderBackupPieceImage } from '@/terminal/subshells/rman/core/BackupPieceImage';
 import { FlashbackImageStore } from '@/database/oracle/storage/FlashbackImageStore';
@@ -56,6 +56,8 @@ interface FsEquipment {
   installSystemFile?: (path: string, content: string, uid?: number, gid?: number, mode?: number) => boolean;
   appendSystemFile?: (path: string, content: string, uid?: number, gid?: number) => boolean;
   deleteFileFromEditor?: (path: string) => boolean;
+  createFileAsOracle?: (path: string, content: string, options: { declaredSizeBytes?: number; mode?: number; exclusive?: boolean }) => 'written' | 'refused' | Errno;
+  makeDirectoryAsOracle?: (path: string) => boolean;
   registerProcess?: (pid: number, user: string, cmd: string) => void;
   unregisterProcess?: (pid: number) => void;
   clearSystemProcesses?: () => void;
@@ -65,9 +67,6 @@ interface FsEquipment {
 const TERMINATING_SIGNALS: ReadonlySet<string> = new Set([
   'SIGTERM', 'SIGKILL', 'SIGINT', 'SIGQUIT', 'SIGHUP',
 ]);
-
-const ORACLE_OS_UID = 54321;
-const ORACLE_OS_GID = 54321;
 
 function scrambledHex(seed: string, bytes = 256): string {
   let h1 = 0x811c9dc5, h2 = 0x1000193;
@@ -102,6 +101,10 @@ function appendAsOracle(dev: FsEquipment, path: string, content: string): boolea
 
 const HEALTH_CHECK_INTERVAL_MS = 60000;
 
+function changeTrackingFileContent(sizeBytes: number): string {
+  return `[ORACLE CHANGE TRACKING FILE - ${sizeBytes} bytes]`;
+}
+
 
 function writeAsOracle(dev: FsEquipment, path: string, content: string, mode?: number): boolean {
   if (!dev.installSystemFile) {
@@ -123,9 +126,7 @@ export class OracleFilesystemSync {
   }
 
   private subs: Unsubscribe[] = [];
-  /** Per-device accumulated spfile parameters, rendered atomically on each change. */
   private healthChecks = new Map<string, TimerHandle>();
-  private spfileParams: Map<string, Map<string, string>> = new Map();
   /** Per-device monotonically increasing counter used in adump/*.aud filenames. */
   private auditCounters: Map<string, number> = new Map();
   private linesWritten: Map<string, number> = new Map();
@@ -143,13 +144,9 @@ export class OracleFilesystemSync {
     if (this.subs.length > 0) return;
 
     this.subs.push(
-      this.bus.subscribe('oracle.instance.parameter-changed', (e) => {
-        const { deviceId, sid, key, newValue, scope } = e.payload;
-        if (scope === 'MEMORY') return; // memory-only changes don't touch spfile
-        const params = this.spfileParams.get(deviceId) ?? new Map<string, string>();
-        params.set(key, newValue);
-        this.spfileParams.set(deviceId, params);
-        this.writeSpfile(deviceId, sid, params);
+      this.bus.subscribe('oracle.instance.spfile-written', (e) => {
+        const dev = this.dev(e.payload.deviceId);
+        if (dev) writeAsOracle(dev, e.payload.path, e.payload.text);
       }),
 
       this.bus.subscribe('oracle.instance.alert-log-entry-added', (e) => {
@@ -325,6 +322,21 @@ export class OracleFilesystemSync {
         this.flashbackImages(e.payload.deviceId).clear();
       }),
 
+      this.bus.subscribe('oracle.block-change-tracking.file-requested', (e) => {
+        const dev = this.dev(e.payload.deviceId);
+        if (!dev?.createFileAsOracle) return;
+        if (e.payload.managed) dev.makeDirectoryAsOracle?.(e.payload.path.slice(0, e.payload.path.lastIndexOf('/')));
+        const outcome = dev.createFileAsOracle(e.payload.path, changeTrackingFileContent(e.payload.sizeBytes), {
+          declaredSizeBytes: e.payload.sizeBytes, mode: ORACLE_CREATED_FILE_MODE, exclusive: !e.payload.reuse,
+        });
+        if (outcome === 'refused') e.payload.refuse('EACCES');
+        else if (outcome !== 'written') e.payload.refuse(outcome);
+      }),
+
+      this.bus.subscribe('oracle.block-change-tracking.file-removed', (e) => {
+        this.dev(e.payload.deviceId)?.deleteFileFromEditor?.(e.payload.path);
+      }),
+
       this.bus.subscribe('oracle.flashback.restore-requested', (e) => {
         const dev = this.dev(e.payload.deviceId);
         const body = dev === undefined ? null : this.readAsOracle(dev, e.payload.file);
@@ -361,15 +373,6 @@ export class OracleFilesystemSync {
         const dev = this.dev(e.payload.deviceId);
         if (!dev?.deleteFileFromEditor) return;
         for (const p of e.payload.diskPaths) dev.deleteFileFromEditor(p);
-      }),
-
-      this.bus.subscribe('oracle.instance.parameter-file-requested', (e) => {
-        const dev = this.dev(e.payload.deviceId);
-        if (!dev) return;
-        writeAsOracle(dev,
-          e.payload.outputPath,
-          renderParameterFile(e.payload.target, e.payload.params),
-        );
       }),
 
       this.bus.subscribe('oracle.audit.recorded', (e) => {
@@ -527,7 +530,6 @@ export class OracleFilesystemSync {
     this.subs.length = 0;
     for (const handle of this.healthChecks.values()) getDefaultScheduler().clear(handle);
     this.healthChecks.clear();
-    this.spfileParams.clear();
     this.auditCounters.clear();
     this.reservedSgaKib.clear();
   }
@@ -550,7 +552,7 @@ export class OracleFilesystemSync {
     const db = this.ctx.resolveDatabase(deviceId);
     const current = this.reservedSgaKib.get(deviceId) ?? 0;
     if (open && db && current === 0) {
-      const kib = Math.round(parseSize(db.instance.getSGAInfo().totalSize) / 1024);
+      const kib = Math.round(db.instance.sga.totalSize() / 1024);
       if (kib > 0) {
         memory.reserveShared(kib);
         this.reservedSgaKib.set(deviceId, kib);
@@ -601,20 +603,18 @@ export class OracleFilesystemSync {
     return mode === 'OS' || mode.startsWith('XML');
   }
 
-  private writeSpfile(deviceId: string, sid: string, params: Map<string, string>): void {
-    const dev = this.dev(deviceId);
-    if (!dev) return;
-    const lines: string[] = [];
-    for (const [name, value] of params) {
-      const needsQuote = /[a-zA-Z]/.test(value) && !value.startsWith("'");
-      lines.push(`*.${name}=${needsQuote ? `'${value}'` : value}`);
-    }
-    writeAsOracle(dev, parameterFilePath('spfile', sid), lines.join('\n') + '\n');
-  }
-
   materializeRestoredStorage(deviceId: string): void {
     this.syncDatafiles(deviceId);
     this.writeSegmentImages(deviceId);
+    this.writeChangeTrackingFile(deviceId);
+  }
+
+  private writeChangeTrackingFile(deviceId: string): void {
+    const tracking = this.ctx.resolveDatabase(deviceId)?.instance.changeTracking;
+    const dev = this.dev(deviceId);
+    if (!tracking || !dev?.createFileAsOracle || this.fileExists(dev, tracking.path)) return;
+    dev.makeDirectoryAsOracle?.(tracking.path.slice(0, tracking.path.lastIndexOf('/')));
+    dev.createFileAsOracle(tracking.path, changeTrackingFileContent(tracking.sizeBytes), { declaredSizeBytes: tracking.sizeBytes, mode: ORACLE_CREATED_FILE_MODE });
   }
 
   /** Remember that a datafile path has been written once on a device. */
@@ -839,21 +839,6 @@ export class OracleFilesystemSync {
       writeAsOracle(dev, df.path, datafileContent(ts, df));
     }
   }
-}
-
-/**
- * Render a parameter snapshot in either spfile (*.<param>=value) or
- * pfile (<param>=value) format.
- */
-function renderParameterFile(target: 'PFILE' | 'SPFILE', params: Record<string, string>): string {
-  const prefix = target === 'SPFILE' ? '*.' : '';
-  const lines: string[] = [];
-  for (const name of Object.keys(params).sort()) {
-    const value = params[name];
-    const needsQuote = /[^0-9.+-]/.test(value) && !value.startsWith("'");
-    lines.push(`${prefix}${name}=${needsQuote ? `'${value}'` : value}`);
-  }
-  return lines.join('\n') + '\n';
 }
 
 /**

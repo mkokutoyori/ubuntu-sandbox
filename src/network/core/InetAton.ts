@@ -1,4 +1,4 @@
-import { IPAddress } from './types';
+import { IPAddress, IPv6Address } from './types';
 
 export function inetAton(text: string): IPAddress | null {
   const parts = text.split('.');
@@ -24,4 +24,15 @@ export function inetAton(text: string): IPAddress | null {
     Math.floor(address / 2 ** 24) % 256, Math.floor(address / 2 ** 16) % 256,
     Math.floor(address / 2 ** 8) % 256, address % 256,
   ].join('.'));
+}
+
+export function inetPton4(text: string): IPAddress | null {
+  const parts = text.split('.');
+  if (parts.length !== 4) return null;
+  if (parts.some((part) => !/^(0|[1-9]\d{0,2})$/.test(part) || Number(part) > 255)) return null;
+  return new IPAddress(text);
+}
+
+export function inetPton6(text: string): IPv6Address | null {
+  return text.includes('%') ? null : IPv6Address.tryParse(text);
 }

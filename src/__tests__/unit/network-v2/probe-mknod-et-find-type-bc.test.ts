@@ -28,7 +28,8 @@ describe('mknod et périphériques', () => {
   it('ls -l montre majeur et mineur', async () => {
     await root('mknod -m 600 b1 b 7 9');
     await root('mknod c1 c 1 3');
-    expect(await pc.executeCommand('cd /tmp/mk; ls -l')).toBe('total 0\nbrw------- 1 root root 7, 9 ' + (await pc.executeCommand('date +"%b %e %H:%M"')).replace(/\s+/g, ' ') + ' b1\ncrw-r--r-- 1 root root 1, 3 ' + (await pc.executeCommand('date +"%b %e %H:%M"')).replace(/\s+/g, ' ') + ' c1');
+    const stamp = (await pc.executeCommand('date +"%b %e %H:%M"')).trimEnd();
+    expect(await pc.executeCommand('cd /tmp/mk; ls -l')).toBe(`total 0\nbrw------- 1 root root 7, 9 ${stamp} b1\ncrw-r--r-- 1 root root 1, 3 ${stamp} c1`);
   });
   it('find -type b ne rend que les blocs', async () => {
     await root('mknod b1 b 7 9');

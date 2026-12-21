@@ -16,7 +16,7 @@ import { bytesToFileText } from '@/crypto/encoding';
 
 import { simulationNowMs } from '../../core/SystemClock';
 import { SAMPLE_SCRIPTS } from './SampleScripts';
-import { binaryStubContent } from './service/CriticalFiles';
+import { binaryStubContent, SHIPPED_STUB_CONTENT } from './service/CriticalFiles';
 import { OS_RELEASE } from './system/SystemInfo';
 import { NANO_PACKAGE_DIRECTORIES, NANO_PACKAGE_FILES, NANO_PACKAGE_LINKS } from './editors/nano/NanoPackageFiles';
 import { VfsPath, type PathActor } from './VfsPath';
@@ -506,6 +506,10 @@ export class VirtualFileSystem {
     this.createFileAt('/usr/sbin/ufw', binaryStubContent('ufw'), 0o755, 0, 0);
 
     this.createFileAt('/usr/sbin/nologin', binaryStubContent('nologin'), 0o755, 0, 0);
+
+    this.mkdirp('/usr/lib/systemd', 0o755, 0, 0);
+    this.createFileAt('/usr/lib/systemd/systemd', SHIPPED_STUB_CONTENT, 0o755, 0, 0);
+    this.createSymlink('/usr/sbin/init', '/lib/systemd/systemd', 0, 0);
 
     for (const bin of ['iptables', 'ipset', 'iptables-save', 'iptables-restore']) {
       this.createFileAt(`/usr/sbin/${bin}`, binaryStubContent(bin), 0o755, 0, 0);

@@ -1,6 +1,7 @@
 import type { CmdletContext } from './CmdletContext';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
 import { psValueToString } from '@/powershell/runtime/PSExpansion';
+import { missingMandatoryMessage } from '@/powershell/runtime/semantics/ParameterBindingMessages';
 
 export function remoteCimRefusal(ctx: CmdletContext, cmdlet: string): string | null {
   const session = ctx.named['cimsession'];
@@ -23,7 +24,7 @@ export function fail(ctx: CmdletContext, cmdlet: string, message: string): null 
 }
 
 export function missingParameter(ctx: CmdletContext, cmdlet: string, parameter: string): null {
-  return fail(ctx, cmdlet, `Cannot process command because of one or more missing mandatory parameters: ${parameter}.`);
+  return fail(ctx, cmdlet, missingMandatoryMessage([parameter]));
 }
 
 export function asList(raw: PSValue | undefined): string[] | undefined {
