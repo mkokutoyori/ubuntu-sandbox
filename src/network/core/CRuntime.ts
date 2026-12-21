@@ -1,3 +1,66 @@
+const C_SPACE = /[ \t\n\v\f\r]/;
+const U64_MAX = (1n << 64n) - 1n;
+const I64_MAX = (1n << 63n) - 1n;
+const I64_MIN = -(1n << 63n);
+
+export interface ScannedInteger {
+  readonly negative: boolean;
+  readonly magnitude: bigint;
+  readonly consumed: number;
+  readonly digits: number;
+}
+
+export function scanInteger(text: string, baseIn: number): ScannedInteger {
+  let i = 0;
+  while (i < text.length && C_SPACE.test(text[i])) i++;
+  let negative = false;
+  if (text[i] === '+' || text[i] === '-') {
+    negative = text[i] === '-';
+    i++;
+  }
+  let base = baseIn;
+  const isHex = (ch: string | undefined): boolean => ch !== undefined && /[0-9a-fA-F]/.test(ch);
+  if ((base === 0 || base === 16) && text[i] === '0' && (text[i + 1] === 'x' || text[i + 1] === 'X') && isHex(text[i + 2])) {
+    i += 2;
+    base = 16;
+  } else if (base === 0) base = text[i] === '0' ? 8 : 10;
+  const start = i;
+  let value = 0n;
+  const radix = BigInt(base);
+  for (; i < text.length; i++) {
+    const digit = parseInt(text[i], 36);
+    if (Number.isNaN(digit) || digit >= base) break;
+    value = value * radix + BigInt(digit);
+  }
+  return { negative, magnitude: value, consumed: i, digits: i - start };
+}
+
+function clampSigned(scanned: ScannedInteger): bigint {
+  if (scanned.digits === 0) return 0n;
+  if (scanned.negative) {
+    const value = -scanned.magnitude;
+    return value < I64_MIN ? I64_MIN : value;
+  }
+  return scanned.magnitude > I64_MAX ? I64_MAX : scanned.magnitude;
+}
+
+function wrapUnsigned(scanned: ScannedInteger): bigint {
+  if (scanned.digits === 0) return 0n;
+  if (scanned.magnitude > U64_MAX) return U64_MAX;
+  return scanned.negative ? (-scanned.magnitude) & U64_MAX : scanned.magnitude;
+}
+
+export function strtoulBig(text: string, base: number): bigint {
+  return wrapUnsigned(scanInteger(text, base));
+}
+
+export function strtolBig(text: string, base: number): bigint {
+  return clampSigned(scanInteger(text, base));
+}
+
+export const toU32 = (value: bigint): number => Number(BigInt.asUintN(32, value));
+export const toI32 = (value: bigint): number => Number(BigInt.asIntN(32, value));
+
 export interface Strtol {
   readonly value: number;
   readonly rest: string;
@@ -5,20 +68,61 @@ export interface Strtol {
 }
 
 export function strtol(text: string, base = 10): Strtol {
-  const match = base === 10
-    ? /^[ \t\n\v\f\r]*([+-]?\d+)/.exec(text)
-    : /^[ \t\n\v\f\r]*([+-]?(?:0[xX][0-9a-fA-F]+|0[0-7]*|[1-9]\d*))/.exec(text);
-  if (match === null) return { value: 0, rest: text, consumed: false };
-  const digits = match[1];
-  const negative = digits.startsWith('-');
-  const unsigned = digits.replace(/^[+-]/, '');
-  let magnitude: number;
-  if (base === 10) magnitude = Number.parseInt(unsigned, 10);
-  else if (/^0[xX]/.test(unsigned)) magnitude = Number.parseInt(unsigned, 16);
-  else if (unsigned.length > 1 && unsigned.startsWith('0')) magnitude = Number.parseInt(unsigned, 8);
-  else magnitude = Number.parseInt(unsigned, 10);
-  return { value: negative ? -magnitude : magnitude, rest: text.slice(match[0].length), consumed: true };
+  const scanned = scanInteger(text, base);
+  if (scanned.digits === 0) return { value: 0, rest: text, consumed: false };
+  return { value: Number(clampSigned(scanned)), rest: text.slice(scanned.consumed), consumed: true };
 }
+
+export interface Strtod {
+  readonly value: number;
+  readonly consumed: number;
+}
+
+const HEX_FLOAT = /^([ \t\n\v\f\r]*)([+-]?)0[xX]([0-9a-fA-F]+\.?[0-9a-fA-F]*|\.[0-9a-fA-F]+)(?:[pP]([+-]?\d+))?/;
+const DECIMAL_FLOAT = /^[ \t\n\v\f\r]*[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/;
+const SPECIAL_FLOAT = /^[ \t\n\v\f\r]*([+-]?)(inf(?:inity)?|nan(?:\([0-9A-Za-z_]*\))?)/i;
+
+function hexMantissa(digits: string): number {
+  const [whole, fraction = ''] = digits.split('.');
+  let value = whole === '' ? 0 : parseInt(whole, 16);
+  for (let i = 0; i < fraction.length; i++) value += parseInt(fraction[i], 16) / 16 ** (i + 1);
+  return value;
+}
+
+export function strtod(text: string): Strtod | null {
+  const hex = HEX_FLOAT.exec(text);
+  if (hex !== null) {
+    const magnitude = hexMantissa(hex[3]) * 2 ** Number(hex[4] ?? '0');
+    return { value: hex[2] === '-' ? -magnitude : magnitude, consumed: hex[0].length };
+  }
+  const decimal = DECIMAL_FLOAT.exec(text);
+  if (decimal !== null) return { value: Number(decimal[0]), consumed: decimal[0].length };
+  const special = SPECIAL_FLOAT.exec(text);
+  if (special === null) return null;
+  const magnitude = special[2].toLowerCase().startsWith('inf') ? Infinity : NaN;
+  return { value: special[1] === '-' ? -magnitude : magnitude, consumed: special[0].length };
+}
+
+export function strtodWhole(text: string): number | null {
+  const parsed = strtod(text);
+  return parsed !== null && parsed.consumed === text.length ? parsed.value : null;
+}
+
+export interface Scanned {
+  readonly value: number;
+  readonly consumed: number;
+}
+
+function integerConversion(text: string, base: number, convert: (scanned: ScannedInteger) => number): Scanned | null {
+  const scanned = scanInteger(text, base);
+  return scanned.digits === 0 ? null : { value: convert(scanned), consumed: scanned.consumed };
+}
+
+export const scanfInt = (text: string): Scanned | null => integerConversion(text, 10, (s) => toI32(clampSigned(s)));
+export const scanfUnsigned = (text: string): Scanned | null => integerConversion(text, 10, (s) => toU32(wrapUnsigned(s)));
+export const scanfHex = (text: string): Scanned | null => integerConversion(text, 16, (s) => toU32(wrapUnsigned(s)));
+export const scanfUnsignedLong = (text: string): Scanned | null => integerConversion(text, 10, (s) => Number(wrapUnsigned(s)));
+export const scanfDouble = (text: string): Scanned | null => strtod(text);
 
 export function strtolWhole(text: string, base = 10): number | null {
   const parsed = strtol(text, base);

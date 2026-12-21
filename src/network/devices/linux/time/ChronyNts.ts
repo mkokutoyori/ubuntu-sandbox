@@ -13,7 +13,8 @@ import { NtsKeServer } from '../../../nts/NtsKeServer';
 import { runNtsKe } from '../../../nts/NtsKeClient';
 import { NtsServerKeys, KEYS_DUMP_FILENAME } from '../../../nts/NtsServerKeys';
 import { dumpCookies, restoreCookies, type RestoredCookies } from '../../../nts/NtsDump';
-import type { ChronyConf, ChronySource } from './ChronyConfig';
+import type { ChronyConf } from './ChronyConfig';
+import type { ChronySource } from './ChronyCmdParse';
 import type { DaemonLogSeverity } from '../../../ntp/ChronySelection';
 
 export interface ChronyNtsHost {

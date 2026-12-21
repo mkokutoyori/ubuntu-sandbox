@@ -27,6 +27,7 @@ import { resetCounters, MACAddress } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { parseChronyConf } from '@/network/devices/linux/time/ChronyConfig';
+import { chronyIpv4Subnet } from '@/network/devices/linux/time/ChronyAccess';
 import type { VirtualTimeScheduler } from '@/events/Scheduler';
 import { installVirtualClock, converge } from '../../support/ntpTime';
 
@@ -123,17 +124,17 @@ describe('§5.2 — le fichier de configuration est LU', () => {
     expect(c.sources[0]).toMatchObject({ hote: '192.168.100.5', iburst: true, prefer: true });
     expect(c.sources[1]).toMatchObject({ hote: '192.168.100.6', prefer: false });
     expect(c.makestep).toEqual({ seuilSec: 1, limite: 3 });
-    expect(c.access).toEqual([{
-      kind: 'allow', subnet: { network: 0xc0a86400, prefix: 24 }, includingChildren: false,
-    }]);
+    expect(c.access).toHaveLength(1);
+    expect(c.access[0]).toMatchObject({ kind: 'allow', includingChildren: false });
+    expect(chronyIpv4Subnet(c.access[0].target)).toEqual({ network: 0xc0a86400, prefix: 24 });
     expect(c.driftfile).toBe('/var/lib/chrony/drift');
     expect(c.logs).toEqual(['measurements', 'statistics', 'tracking']);
-    expect(c.inconnues).toEqual([]);
+    expect(c.fatal).toBeNull();
   });
 
-  it('une directive inconnue est SIGNALEE, pas avalee en silence', () => {
-    const c = parseChronyConf('server 10.0.0.1\nzzzz 42\n');
-    expect(c.inconnues).toEqual([{ ligne: 2, texte: 'zzzz 42' }]);
+  it('une directive inconnue est fatale, comme dans conf.c de chrony 4.5', () => {
+    const c = parseChronyConf('server 10.0.0.1\nzzzz 42\n', { file: '/etc/chrony/chrony.conf' });
+    expect(c.fatal).toBe('Invalid directive at line 2 in file /etc/chrony/chrony.conf');
   });
 
   it('une directive connue mais non appliquee est distinguee de l\'inconnue', () => {
@@ -141,13 +142,14 @@ describe('§5.2 — le fichier de configuration est LU', () => {
     // chronyd et ce simulateur n'a aucun materiel derriere.
     const c = parseChronyConf('refclock PPS /dev/pps0 lock NMEA\n');
     expect(c.acceptesSansEffet).toHaveLength(1);
-    expect(c.inconnues).toEqual([]);
+    expect(c.fatal).toBeNull();
   });
 
   it('le fichier de Debian se lit sans une seule ligne inconnue', async () => {
     const pc = new LinuxPC(`P${++serie}`);
     const c = parseChronyConf(await pc.executeCommand('cat /etc/chrony/chrony.conf'));
-    expect(c.inconnues).toEqual([]);
+    expect(c.fatal).toBeNull();
+    expect(c.warnings).toEqual([]);
   });
 });
 

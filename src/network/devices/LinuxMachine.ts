@@ -4062,7 +4062,7 @@ export abstract class LinuxMachine extends EndHost
     } else {
       vfs.writeFile(path, servers.map((ip) => `server ${ip} iburst`).join('\n') + '\n', 0, 0, 0o022);
     }
-    if (this.chronyService?.isRunning()) this.chronyService.reload();
+    this.chronyService?.reloadSources();
   }
 
   protected override onDhcpLeaseReleased(iface: string): void {

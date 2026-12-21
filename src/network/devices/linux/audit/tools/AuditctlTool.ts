@@ -11,7 +11,7 @@ import {
 import { GnuGetopt, END_OF_OPTIONS, type LongOption } from './GnuGetopt';
 import { ExitSignal, ToolOutput, type ToolResult } from './AuditToolHost';
 import { Interpreter, adjustType, type InterpretHost } from './AuditInterpret';
-import { strtolBig, strtoulBig, toU32 } from './AuditCNumbers';
+import { strtolBig, strtoulBig, toU32 } from '@/network/core/CRuntime';
 import { isDigit } from './AuditCString';
 import { strerror } from './AuditErrnoMessages';
 
