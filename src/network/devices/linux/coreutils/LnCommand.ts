@@ -1,3 +1,4 @@
+import { strerror } from '@/network/core/Errno';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
 import type { INode } from '../VirtualFileSystem';
 import type { PathActor } from '../VfsPath';
@@ -155,6 +156,8 @@ export function runLn(ctx: ShellContext, args: readonly string[], stdin: string 
     }
     if (ctx.uid !== 0 && linkPath.parent().inode() && !linkPath.parent().isWritableDir()) { fail('Permission denied'); continue; }
     if (!symbolic && !mayLinkSource(ctx, sourcePath.lstatNode(), actor)) { fail('Operation not permitted'); continue; }
+    const flagged = symbolic ? ctx.vfs.mayCreate(linkPath.value) : ctx.vfs.mayLink(sourcePath.value, linkPath.value);
+    if (flagged !== null) { fail(strerror(flagged)); continue; }
     const parentNode = linkPath.parent().inode();
     if (parentNode === null) { fail('No such file or directory'); continue; }
     if (parentNode.type !== 'directory') { fail('Not a directory'); continue; }

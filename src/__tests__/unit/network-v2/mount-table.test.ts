@@ -35,11 +35,10 @@ describe('MountTable', () => {
     expect(table.find('/u01')?.readOnly).toBe(true);
   });
 
-  it('remount on a non-mountpoint path overlays a read-only mount there', () => {
+  it('remount on a non-mountpoint path changes nothing: the kernel answers EINVAL to MS_REMOUNT there', () => {
     const table = MountTable.fromHardware(HardwareProfile.workstation().storage);
-    table.remount('/tmp/ro_dir', ['ro', 'remount']);
-    expect(table.isReadOnly('/tmp/ro_dir/file')).toBe(true);
-    expect(table.isReadOnly('/tmp/other')).toBe(false);
+    expect(table.remount('/tmp/ro_dir', ['ro', 'remount'])).toBeNull();
+    expect(table.isReadOnly('/tmp/ro_dir/file')).toBe(false);
   });
 
   it('flips a read-only mount back to read-write', () => {

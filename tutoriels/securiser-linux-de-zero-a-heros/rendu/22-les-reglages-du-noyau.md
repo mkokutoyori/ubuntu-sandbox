@@ -136,8 +136,8 @@ Aucune réponse, et c'est normal : le paquet n'a pas dépassé l'entrée de `SRV
 
 ```console
 root@srv-tilleuls:/srv/dossiers# dmesg | grep -A 1 martian
-[ 7263.676822] IPv4: martian source 192.168.20.10 from 127.0.0.1, on dev eth0
-[ 7263.676822] ll header: 00000000: 02 00 00 00 00 40 02 00 00 00 00 44 08 00
+[ 7262.726822] IPv4: martian source 192.168.20.10 from 127.0.0.1, on dev eth0
+[ 7262.726822] ll header: 00000000: 02 00 00 00 00 40 02 00 00 00 00 44 08 00
 ```
 
 Le noyau a noté le martien : il était adressé à `192.168.20.10` (`martian source 192.168.20.10`), prétendait venir de `127.0.0.1` et est arrivé par `eth0`. La seconde ligne, `ll header`, recopie l'en-tête Ethernet du paquet : les six premiers octets sont l'adresse matérielle (MAC) de notre carte, les six suivants celle de la carte qui a **vraiment** envoyé le paquet, et `08 00` signifie « ceci est un paquet IPv4 ». Le menteur a beau maquiller son adresse IP, il a laissé son adresse MAC sur le paquet : de quoi retrouver la machine fautive sur le réseau local.
@@ -145,6 +145,34 @@ Le noyau a noté le martien : il était adressé à `192.168.20.10` (`martian so
 ::: info
 Le noyau limite le nombre de ces messages (une dizaine toutes les cinq secondes) pour qu'un attaquant ne puisse pas remplir le disque en envoyant des martiens à la chaîne. Au-delà, il note simplement combien de messages il a sautés (`net_ratelimit: 42 callbacks suppressed`).
 :::
+
+### Quand UFW a le dernier mot
+
+Notre réglage `log_martians` a un ennemi inattendu : UFW. Souvenez-vous, au démarrage, UFW applique son propre fichier `/etc/ufw/sysctl.conf`. Et ce fichier passe **après** ceux de `/etc/sysctl.d`. Pour le vérifier sans redémarrer, demandons à UFW de se recharger, ce qui lui fait relire ce fichier :
+
+```console
+root@srv-tilleuls:/srv/dossiers# ufw reload
+Firewall reloaded
+root@srv-tilleuls:/srv/dossiers# sysctl net.ipv4.conf.all.log_martians
+net.ipv4.conf.all.log_martians = 0
+root@srv-tilleuls:/srv/dossiers# grep log_martians /etc/ufw/sysctl.conf
+net/ipv4/conf/all/log_martians=0
+net/ipv4/conf/default/log_martians=0
+```
+
+Notre réglage a été effacé : UFW remet `log_martians` à 0, comme le demandent les deux dernières lignes de son fichier. Au prochain redémarrage du serveur, nous aurions perdu le journal des martiens sans nous en rendre compte. C'est un piège classique, et c'est pourquoi il faut toujours vérifier un réglage **après** avoir tout redémarré, pas seulement juste après l'avoir écrit.
+
+La solution : quand UFW règle lui-même une valeur, c'est dans son fichier qu'il faut la changer. Remplaçons les deux 0 par des 1 avec `sed`, et rechargeons :
+
+```console
+root@srv-tilleuls:/srv/dossiers# sed -i "s/log_martians=0/log_martians=1/" /etc/ufw/sysctl.conf
+root@srv-tilleuls:/srv/dossiers# ufw reload
+Firewall reloaded
+root@srv-tilleuls:/srv/dossiers# sysctl net.ipv4.conf.all.log_martians
+net.ipv4.conf.all.log_martians = 1
+```
+
+Cette fois, le réglage tient. Gardez la règle en tête : sur une machine où UFW est actif, `/etc/ufw/sysctl.conf` a le dernier mot sur `/etc/sysctl.d`.
 
 ### Les pièges de /tmp
 
@@ -166,7 +194,7 @@ Le deuxième concerne les **liens symboliques** (*symbolic links*), ces raccourc
 ```console
 root@srv-tilleuls:/srv/dossiers# su camille -c "ln -s /etc/shadow /tmp/journal"
 root@srv-tilleuls:/srv/dossiers# ls -l /tmp/journal
-lrwxrwxrwx 1 camille camille 11 Dec 20 19:32 /tmp/journal -> /etc/shadow
+lrwxrwxrwx 1 camille camille 11 Dec 21 23:58 /tmp/journal -> /etc/shadow
 root@srv-tilleuls:/srv/dossiers# echo test > /tmp/journal
 bash: /tmp/journal: Permission denied
 root@srv-tilleuls:/srv/dossiers# sysctl fs.protected_symlinks
@@ -180,7 +208,7 @@ Le troisième, `fs.protected_regular`, vise un dernier piège. Imaginons qu'un s
 ```console
 root@srv-tilleuls:/srv/dossiers# su camille -c "echo bonjour > /tmp/rapport"
 root@srv-tilleuls:/srv/dossiers# ls -l /tmp/rapport
--rw-rw---- 1 camille camille 8 Dec 20 19:32 /tmp/rapport
+-rw-rw---- 1 camille camille 8 Dec 21 23:58 /tmp/rapport
 root@srv-tilleuls:/srv/dossiers# echo secret > /tmp/rapport
 bash: /tmp/rapport: Permission denied
 root@srv-tilleuls:/srv/dossiers# cat /tmp/rapport
@@ -205,9 +233,9 @@ Le réglage `kernel.randomize_va_space` lui complique la tâche : il demande au 
 root@srv-tilleuls:/srv/dossiers# sysctl kernel.randomize_va_space
 kernel.randomize_va_space = 2
 root@srv-tilleuls:/srv/dossiers# bash -c "grep stack /proc/self/maps"
-7ffd5f2c7000-7ffd5f2dc000 rw-p 00000000 00:00 0                          [stack]
+7fff4dbd5000-7fff4dbea000 rw-p 00000000 00:00 0                          [stack]
 root@srv-tilleuls:/srv/dossiers# bash -c "grep stack /proc/self/maps"
-7fff34242000-7fff34257000 rw-p 00000000 00:00 0                          [stack]
+7ffe971f2000-7ffe97207000 rw-p 00000000 00:00 0                          [stack]
 root@srv-tilleuls:/srv/dossiers# sysctl -w kernel.randomize_va_space=0
 kernel.randomize_va_space = 0
 root@srv-tilleuls:/srv/dossiers# bash -c "grep stack /proc/self/maps"
@@ -230,8 +258,8 @@ Au chapitre 15, en listant les programmes qui écoutent, nous avions repéré `s
 
 ```console
 root@srv-tilleuls:/srv/dossiers# ss -ulnp | grep 5355
-UNCONN 0      0            0.0.0.0:5355      0.0.0.0:*    users:(("systemd-resolve",pid=156,fd=5))
-UNCONN 0      0               [::]:5355         [::]:*    users:(("systemd-resolve",pid=156,fd=6))
+UNCONN 0      0            0.0.0.0:5355      0.0.0.0:*    users:(("systemd-resolve",pid=155,fd=5))
+UNCONN 0      0               [::]:5355         [::]:*    users:(("systemd-resolve",pid=155,fd=6))
 root@srv-tilleuls:/srv/dossiers# resolvectl status | head -n 3
 Global
        LLMNR setting: yes
@@ -274,9 +302,9 @@ fs.protected_regular = 2
 net.ipv4.conf.all.log_martians = 1
 root@srv-tilleuls:/srv/dossiers# ss -ulnp
 State     Recv-Q    Send-Q       Local Address:Port        Peer Address:Port    Process
-UNCONN    0         0                  0.0.0.0:123              0.0.0.0:*        users:(("chronyd",pid=171,fd=3))
-UNCONN    0         0                127.0.0.1:323              0.0.0.0:*        users:(("chronyd",pid=171,fd=4))
-UNCONN    0         0            127.0.0.53%lo:53               0.0.0.0:*        users:(("systemd-resolve",pid=176,fd=3))
+UNCONN    0         0                  0.0.0.0:123              0.0.0.0:*        users:(("chronyd",pid=170,fd=3))
+UNCONN    0         0                127.0.0.1:323              0.0.0.0:*        users:(("chronyd",pid=170,fd=4))
+UNCONN    0         0            127.0.0.53%lo:53               0.0.0.0:*        users:(("systemd-resolve",pid=175,fd=3))
 ```
 
 Le serveur ne route pas, n'accepte ni n'envoie de redirections, filtre les adresses usurpées et note les martiens, résiste aux inondations de demandes de connexion (`tcp_syncookies`, actif par défaut, permet de tenir sous un déluge de demandes de connexion jamais terminées), cache son journal du noyau, brouille la carte mémoire de ses programmes et désamorce les trois pièges de `/tmp`. Et côté UDP, il n'écoute plus que ce qui sert : `chronyd` pour l'heure, et le résolveur DNS sur sa seule adresse locale.
@@ -291,6 +319,7 @@ Vous trouverez sur Internet de longues listes de réglages « de durcissement »
 - Ubuntu règle déjà `dmesg_restrict`, `kptr_restrict`, `ptrace_scope` et `rp_filter` ; UFW coupe la réception des redirections ICMP par son propre `sysctl.conf`.
 - Un serveur qui n'est pas un routeur n'envoie pas de redirections (`send_redirects = 0`) et ne fait pas suivre les paquets (`ip_forward = 0`).
 - `log_martians = 1` fait noter dans le journal du noyau les paquets aux adresses d'expéditeur impossibles, signe que quelqu'un fabrique des paquets ; l'en-tête Ethernet recopié trahit la vraie machine.
+- Quand UFW est actif, son fichier `/etc/ufw/sysctl.conf` est appliqué après `/etc/sysctl.d` : un réglage qu'il fixe lui aussi (comme `log_martians`) se change dans son fichier.
 - `fs.protected_hardlinks`, `fs.protected_symlinks` et `fs.protected_regular` désamorcent les pièges tendus dans `/tmp` ; dans un script, préférez `mktemp`.
 - `kernel.randomize_va_space = 2` place la mémoire de chaque programme au hasard ; ne le mettez jamais à 0 sur un serveur.
 - LLMNR permet à n'importe quelle machine du réseau de répondre à une question de nom : on le coupe avec `LLMNR=no` dans `/etc/systemd/resolved.conf`.

@@ -1174,7 +1174,7 @@ describe('20. ALTER SYSTEM — session lifecycle administration', () => {
     { sql: 'ALTER SYSTEM FLUSH BUFFER_CACHE;',                                                  want: /System altered\./i },
     { sql: 'ALTER SYSTEM CHECKPOINT;',                                                          want: /System altered\./i },
     { sql: 'ALTER SYSTEM SWITCH LOGFILE;',                                                      want: /System altered\./i },
-    { sql: 'ALTER SYSTEM ARCHIVE LOG CURRENT;',                                                 want: /(System altered\.|Statement processed\.)/i },
+    { sql: 'ALTER SYSTEM ARCHIVE LOG CURRENT;',                                                 want: /ORA-00258: manual archiving in NOARCHIVELOG mode must identify log/ },
     // Reset, resource limits, suspend.
     { sql: 'ALTER SYSTEM RESET sga_target SCOPE=SPFILE;',                                       want: /System altered\./i },
     { sql: 'ALTER SYSTEM SET resource_limit = TRUE;',                                           want: /System altered\./i },

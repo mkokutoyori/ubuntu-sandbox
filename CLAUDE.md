@@ -180,7 +180,7 @@ Related invariants the help/completion campaign established: **an announced rang
 
 ## TODO — the register of gaps
 
-`TODO.md` (root) holds MEASURED, unclosed gaps. The rule: a gap found along the way is either **implemented** or **written into `TODO.md`** — never left in a commit message alone, where nobody will find it. An entry says what is broken, how it was seen, and why it is not closed. Closing one means deleting the entry and telling the story in the commit message.
+`TODO.md` (root) holds MEASURED, unclosed gaps. The rule: a gap found along the way is **implemented** — that is the default, and it is not optional. **Writing a gap into `TODO.md` that you could have closed is laziness, not prudence**: the user asked for it to be fixed, not filed. Measure it, implement it (in its own commit with its probe if it is outside the change in progress), and move on. `TODO.md` is only for a gap that genuinely cannot be closed now — the authority is unreachable (no source, no capture, no official page), the measurement needs something this environment does not have, or the work is a subsystem-sized project — and the entry says which of these blocks it. Never leave a gap in a commit message alone, where nobody will find it. An entry says what is broken, how it was seen, and why it is not closed. Closing one means deleting the entry and telling the story in the commit message.
 
 ## Known limits — do not build labs on these
 

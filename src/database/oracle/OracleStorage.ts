@@ -18,6 +18,11 @@ import { averageRowLengthOf, estimateTablespaceUsedBytes } from './storage/Segme
 import { BlockChangeLedger } from './storage/BlockChangeLedger';
 import { fileHeaderBytes, parseSize, ROW_FOOTPRINT_BYTES, UNLIMITED_DATAFILE_BYTES } from './views/_fileSize';
 import { implicitToDate } from './functions/valueUtils';
+import { createSequenceMeta } from './sequences/SequenceRules';
+
+const AUDIT_SESSION_SEQUENCE = 'AUDSES$';
+const AUDIT_SESSION_MAX_VALUE = 2000000000;
+const AUDIT_SESSION_CACHE = 10000;
 
 export interface TablespaceCapacityResult {
   ok: boolean;
@@ -37,6 +42,7 @@ export interface ListedDatafile {
   readOnly: boolean;
   offline: boolean;
   frozenCheckpointScn?: number;
+  frozenCheckpointTimeMs?: number;
 }
 
 export interface TablespaceMeta {
@@ -208,6 +214,16 @@ export class OracleStorage extends BaseStorage {
     super();
     this.initDefaultTablespaces();
     this.initDual();
+    this.initAuditSessionSequence();
+  }
+
+  nextAuditSessionId(): number {
+    if (!this.sequenceExists('SYS', AUDIT_SESSION_SEQUENCE)) this.initAuditSessionSequence();
+    return this.nextVal('SYS', AUDIT_SESSION_SEQUENCE);
+  }
+
+  private initAuditSessionSequence(): void {
+    this.createSequence('SYS', createSequenceMeta(AUDIT_SESSION_SEQUENCE, { maxValue: AUDIT_SESSION_MAX_VALUE, cache: AUDIT_SESSION_CACHE, cycle: true }));
   }
 
   getTransactionCoordinator(): TransactionCoordinator {
@@ -276,7 +292,7 @@ export class OracleStorage extends BaseStorage {
       for (const df of ts.datafiles) {
         out.push({
           fileNo: fileNo++, path: df.path, sizeBytes: parseSize(df.size), tablespace: ts.name, readOnly: ts.status === 'READ ONLY', offline: ts.status === 'OFFLINE' || df.offline === true,
-          ...(df.frozenCheckpoint === undefined ? {} : { frozenCheckpointScn: df.frozenCheckpoint.scn }),
+          ...(df.frozenCheckpoint === undefined ? {} : { frozenCheckpointScn: df.frozenCheckpoint.scn, frozenCheckpointTimeMs: df.frozenCheckpoint.timeMs }),
         });
       }
     }

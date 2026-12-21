@@ -45,7 +45,7 @@ export function runTee(ctx: ShellContext, args: readonly string[], stdin: string
   const refusedAtWrite: string[] = [];
   for (const file of files) {
     const absolute = ctx.vfs.normalizePath(file, ctx.cwd);
-    const refusal = ctx.openRefusal?.(absolute) ?? null;
+    const refusal = ctx.openRefusal?.(absolute, append) ?? null;
     if (refusal !== null) {
       streams.diagnostic(`tee: ${quotef(file)}: ${refusal}`);
       streams.exitCode = 1;

@@ -224,6 +224,26 @@ function jsonReturningLength(words: readonly string[]): number | undefined {
   return Number(words[at + 3]);
 }
 
+export const CHAR_DUMP_TYPE = 96;
+export const VARCHAR2_DUMP_TYPE = 1;
+export const RAW_DUMP_TYPE = 23;
+
+export function dumpText(v: CellValue, formatArg: CellValue | undefined, characterTypeCode = CHAR_DUMP_TYPE): string {
+  if (v == null) return 'NULL';
+  const format = formatArg == null ? 10 : Number(formatArg);
+  const radix = format % 1000;
+  const numeric = typeof v === 'number' ? /^Typ=(\d+) Len=(\d+): (.*)$/.exec(numberDump(v)) : null;
+  const typeCode = numeric === null ? String(characterTypeCode) : numeric[1];
+  const raw = numeric === null && characterTypeCode === RAW_DUMP_TYPE;
+  const bytes = numeric !== null ? numeric[3].split(',').map(Number)
+    : raw ? (String(v).match(/../g) ?? []).map(pair => parseInt(pair, 16)) : [...encoder.encode(String(v))];
+  const rendered = radix === 17
+    ? bytes.map(byte => (byte >= 32 && byte < 127 ? String.fromCharCode(byte) : byte.toString(16))).join(',')
+    : bytes.map(byte => byte.toString(radix === 8 ? 8 : radix === 16 ? 16 : 10)).join(',');
+  const characterSet = format >= 1000 && numeric === null && !raw ? ' CharacterSet=AL32UTF8' : '';
+  return `Typ=${typeCode} Len=${bytes.length}${characterSet}: ${rendered}`;
+}
+
 export const extendedFunctions: SqlFunctionBundle = {
   JSON_SERIALIZE: rawArgs => {
     const { values: [document], clause } = splitClause(rawArgs);
@@ -331,19 +351,7 @@ export const extendedFunctions: SqlFunctionBundle = {
   ASCIISTR: ([v]) => (v == null ? null : [...String(v)].map(ch => (ch.charCodeAt(0) < 128 && ch !== '\\' ? ch : Array.from({ length: ch.length }, (_, i) => `\\${ch.charCodeAt(i).toString(16).toUpperCase().padStart(4, '0')}`).join(''))).join('')),
   SOUNDEX: ([v]) => (v == null ? null : soundex(String(v))),
   VSIZE: ([v]) => (v == null ? null : typeof v === 'number' ? Math.ceil(String(Math.abs(v)).replace(/\D/g, '').replace(/^0+/, '').length / 2) + 1 : encoder.encode(String(v)).length),
-  DUMP: ([v, formatArg]) => {
-    if (v == null) return 'NULL';
-    const format = formatArg == null ? 10 : Number(formatArg);
-    const radix = format % 1000;
-    const numeric = typeof v === 'number' ? /^Typ=(\d+) Len=(\d+): (.*)$/.exec(numberDump(v)) : null;
-    const typeCode = numeric === null ? '96' : numeric[1];
-    const bytes = numeric === null ? [...encoder.encode(String(v))] : numeric[3].split(',').map(Number);
-    const rendered = radix === 17
-      ? bytes.map(byte => (byte >= 32 && byte < 127 ? String.fromCharCode(byte) : byte.toString(16))).join(',')
-      : bytes.map(byte => byte.toString(radix === 8 ? 8 : radix === 16 ? 16 : 10)).join(',');
-    const characterSet = format >= 1000 && typeCode === '96' ? ' CharacterSet=AL32UTF8' : '';
-    return `Typ=${typeCode} Len=${bytes.length}${characterSet}: ${rendered}`;
-  },
+  DUMP: ([v, formatArg]) => dumpText(v, formatArg),
   UNISTR: ([v]) => (v == null ? null : String(v).replace(/\\([0-9A-Fa-f]{4})/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))),
   RAWTOHEX: ([v]) => (v == null ? null : v instanceof RawValue ? String(v) : [...encoder.encode(String(v))].map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase()),
   ROWIDTOCHAR: ([value]) => (value == null ? null : String(value)),

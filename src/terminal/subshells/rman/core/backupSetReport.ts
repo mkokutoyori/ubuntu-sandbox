@@ -250,8 +250,9 @@ export function restorePreviewLines(
   const startScn = checkpoints.length > 0 ? Math.min(...checkpoints) : 0;
   const fuzziness = Math.max(startScn, ...checkpoints, 0);
   const lines = summary ? backupSummaryLines(sets, ctx ?? {}) : backupSetLines(sets, ctx);
-  if (logs.length > 0) lines.push(...archivedLogLines(logs, dbName, ctx).slice(0, -1));
-  const recoveryScn = untilScn ?? logs.reduce((high, log) => Math.max(high, log.nextScn), fuzziness);
+  const needed = logs.filter(log => log.expired !== true && log.unavailable !== true && log.nextScn > startScn && (untilScn === undefined || log.firstScn < untilScn));
+  if (needed.length > 0) lines.push(...archivedLogLines(needed, dbName, ctx).slice(0, -1));
+  const recoveryScn = untilScn ?? needed.reduce((high, log) => Math.max(high, log.nextScn), fuzziness);
   lines.push(
     `recovery will be done up to SCN ${recoveryScn}`,
     `Media recovery start SCN is ${startScn}`,

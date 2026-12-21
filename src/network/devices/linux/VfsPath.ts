@@ -113,8 +113,9 @@ export class VfsPath {
     const parent = this.parent();
     const directory = parent.inode();
     if (entry === null || directory === null) return null;
+    if (this.vfs.mayCreate(this.value) !== null) return 'Operation not permitted';
     if (this.actor.uid !== 0 && (!parent.canWrite() || !parent.canExecute())) return 'Permission denied';
-    if (entry.immutable) return 'Operation not permitted';
+    if (this.vfs.mayDelete(this.value) !== null) return 'Operation not permitted';
     if (this.actor.uid === 0) return null;
     const sticky = (directory.permissions & STICKY_BIT) !== 0;
     if (sticky && entry.uid !== this.actor.uid && directory.uid !== this.actor.uid) return 'Operation not permitted';
@@ -130,7 +131,8 @@ export class VfsPath {
     const leaving = this.removalRefusal();
     if (leaving !== null) return leaving;
     if (this.actor.uid !== 0 && !directory.isWritableDir()) return 'Permission denied';
-    return target.lexists() ? target.removalRefusal() : null;
+    if (target.lexists()) return target.removalRefusal();
+    return this.vfs.mayCreate(target.value) === null ? null : 'Operation not permitted';
   }
 
   canRead(): boolean {

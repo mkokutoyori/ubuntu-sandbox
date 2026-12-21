@@ -1,5 +1,6 @@
 import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
 import type { SqlPlusDefineValue } from './SqlPlusDefine';
+import { alphanumericFormatWidth } from './ColumnCommand';
 
 export type TitleName = 'ttitle' | 'btitle' | 'repheader' | 'repfooter';
 export type TitlePosition = 'top' | 'bottom';
@@ -53,7 +54,6 @@ const ALIGNMENTS: ReadonlyArray<readonly [TitleAlignment, RegExp]> = [
   ['RIGHT', /^R(?:I|IG|IGH|IGHT)?$/],
 ];
 const SKIP = /^S(?:K|KI|KIP)?$/;
-const CHARACTER_FORMAT = /^A(\d+)$/i;
 
 function tokenize(source: string): Token[] | string {
   const tokens: Token[] = [];
@@ -214,10 +214,9 @@ function renderOldForm(segments: readonly string[], position: TitlePosition, con
 }
 
 function valueText(value: SqlPlusDefineValue, model: string | undefined, context: TitleContext): string {
-  const character = model === undefined ? null : CHARACTER_FORMAT.exec(model);
-  if (value.number !== undefined) return context.number(value.number, character === null ? model : undefined);
-  if (character === null) return value.text;
-  const width = Number(character[1]);
+  const width = model === undefined ? null : alphanumericFormatWidth(model);
+  if (value.number !== undefined) return context.number(value.number, width === null ? model : undefined);
+  if (width === null) return value.text;
   return value.text.slice(0, width).padEnd(width);
 }
 

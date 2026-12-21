@@ -5,16 +5,13 @@
 import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
-import { describeSegments } from '../storage/SegmentCatalog';
-import { DEFAULT_BLOCK_SIZE, TABLESPACE_FILE_HEADER_BYTES } from './_fileSize';
+import { segmentExtents } from '../storage/SegmentCatalog';
+import { DEFAULT_BLOCK_SIZE } from './_fileSize';
 
 registerView({
   name: 'DBA_EXTENTS',
   comment: 'Data extents',
   query({ storage }) {
-    const firstFile = new Map<string, number>();
-    for (const file of storage.listDatafiles()) if (!firstFile.has(file.tablespace)) firstFile.set(file.tablespace, file.fileNo);
-    const nextBlock = new Map<string, number>();
     return queryResult(
       [
         { name: 'OWNER', dataType: oracleVarchar2(30) },
@@ -29,12 +26,8 @@ registerView({
         { name: 'BLOCKS', dataType: oracleNumber(20) },
         { name: 'RELATIVE_FNO', dataType: oracleNumber(10) },
       ],
-      describeSegments(storage).flatMap(s => s.extentBlocks.map((blocks, extentId) => {
-        const file = firstFile.get(s.tablespace) ?? null;
-        const start = nextBlock.get(s.tablespace) ?? TABLESPACE_FILE_HEADER_BYTES / DEFAULT_BLOCK_SIZE;
-        nextBlock.set(s.tablespace, start + blocks);
-        return [s.owner, s.name, s.partition ?? null, s.type, s.tablespace, extentId, file, start, blocks * DEFAULT_BLOCK_SIZE, blocks, file];
-      }))
+      segmentExtents(storage).map(({ segment: s, extentId, fileId, blockId, blocks }) =>
+        [s.owner, s.name, s.partition ?? null, s.type, s.tablespace, extentId, fileId, blockId, blocks * DEFAULT_BLOCK_SIZE, blocks, fileId])
     );
   },
 });

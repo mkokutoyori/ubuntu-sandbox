@@ -114,7 +114,7 @@ export class CatalogCommand implements IRmanCommand<string[]> {
     }
     if (this._kind === 'BACKUPPIECE') {
       return rmanStackAfter(
-        [oracleError(ORACLE_ERRORS.ORA_19870, `while restoring backup piece ${path}`), oracleError(ORACLE_ERRORS.ORA_19505, path), ORACLE_ERRORS.ORA_27037, ...osError],
+        [oracleError(ORACLE_ERRORS.ORA_19870, path), oracleError(ORACLE_ERRORS.ORA_19505, path), ORACLE_ERRORS.ORA_27037, ...osError],
         rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'catalog', at),
         RMAN_ERRORS.RMAN_06209, RMAN_ERRORS.RMAN_06211, RMAN_ERRORS.RMAN_06212, RMAN_ERRORS.RMAN_06213, rmanMessage(RMAN_ERRORS.RMAN_06214_PIECE, path));
     }

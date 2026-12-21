@@ -3,6 +3,7 @@ import type {
   SqlStatementOutcome, RmanCredentials, ArchivedLogRecord, BlockCorruptionType,
 } from './IRmanOracleContext';
 import type { RmanAuditRecord } from '../audit/RmanAuditClassifier';
+import type { SegmentBlocksByKind } from '@/database/oracle/storage/SegmentCatalog';
 import type { DbId } from '../values/DbId';
 import type { Equipment } from '@/network';
 import { LinuxRmanContext } from './LinuxRmanContext';
@@ -48,7 +49,11 @@ export class RetargetableRmanContext implements IRmanOracleContext {
   getCheckpointScn(): number | undefined { return this._current.getCheckpointScn?.(); }
   getNormalCloseCheckpointScn(): number | undefined { return this._current.getNormalCloseCheckpointScn?.(); }
   getDatafileFreeBytes(): ReadonlyMap<number, number> | undefined { return this._current.getDatafileFreeBytes?.(); }
+  getDatafileSegmentBlocks(): ReadonlyMap<number, SegmentBlocksByKind> | undefined { return this._current.getDatafileSegmentBlocks?.(); }
   getDatafileChangedBytes(incrementalStartScns: ReadonlyMap<number, number>): ReadonlyMap<number, number> | undefined { return this._current.getDatafileChangedBytes?.(incrementalStartScns); }
+  switchChangeTrackingBitmap(): void { this._current.switchChangeTrackingBitmap?.(); }
+  changeTrackingCovers(parentCheckpointScn: number): boolean { return this._current.changeTrackingCovers?.(parentCheckpointScn) ?? false; }
+  restartChangeTracking(): void { this._current.restartChangeTracking?.(); }
   getCheckpointTime(): Date | undefined { return this._current.getCheckpointTime?.(); }
   markIncompleteRecovery(): void { this._current.markIncompleteRecovery(); }
   readSpfile(): string | null { return this._current.readSpfile?.() ?? null; }

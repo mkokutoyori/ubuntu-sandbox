@@ -157,6 +157,8 @@ import type { PortBindingPolicy } from '../../core/ports/PortBindingPolicy';
 import { parseAdduserArgs, type AdduserRequest } from './iam/adduserOptions';
 import { adduserDirectoryMode, adduserSystemRanges } from './iam/fs/AdduserConf';
 import { IAM_PATHS } from './iam/fs/IamPaths';
+import { BASE_GROUP_MASTER } from './iam/fs/UbuntuAccountFiles';
+import { applySysctlDirectoriesAtBoot } from './commands/net/Sysctl';
 import { IamAuthLogProjection } from './iam/fs/IamAuthLogProjection';
 import { IamPolicyFilesProjection } from './iam/fs/IamPolicyFilesProjection';
 import { HardwareProfile } from '../host/hardware';
@@ -377,6 +379,30 @@ import { invalidOperatingDirectoryMessage, operatingDirectoryRoot, type Operatin
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
 /** Commands that commonly read from stdin when piped. */
+function baseGroupGid(name: string): number | null {
+  const line = BASE_GROUP_MASTER.split('\n').find((entry) => entry.startsWith(`${name}:`));
+  return line === undefined ? null : Number(line.split(':')[2]);
+}
+
+function withKernelAtimeDefault(options: readonly string[]): string[] {
+  const atime = ['noatime', 'relatime', 'strictatime', 'norelatime'];
+  const chosen = options.length > 0 ? [...options] : ['rw'];
+  return chosen.some((option) => atime.includes(option)) ? chosen : [...chosen, 'relatime'];
+}
+
+function tmpfsRootOf(options: ReadonlySet<string>): { permissions: number; uid: number; gid: number } {
+  const value = (key: string): string | undefined => [...options].find((option) => option.startsWith(`${key}=`))?.slice(key.length + 1);
+  const mode = value('mode');
+  return {
+    permissions: mode !== undefined && /^[0-7]{1,4}$/.test(mode) ? parseInt(mode, 8) : 0o1777,
+    uid: Number(value('uid') ?? 0) || 0,
+    gid: Number(value('gid') ?? 0) || 0,
+  };
+}
+
+const USERADD_ACCOUNT_FILES: readonly (readonly [string, number])[] = [
+  [IAM_PATHS.passwd, 1], [IAM_PATHS.group, 10], [IAM_PATHS.gshadow, 10], [IAM_PATHS.shadow, 1],
+];
 const PROXY_COMMAND_CLOSED = 'Connection closed by UNKNOWN port 65535';
 const STDIO_FORWARD_SETTLE_TURNS = 8;
 const STDIN_COMMANDS = new Set([
@@ -509,6 +535,7 @@ const OPTIONS_GIVING_THE_PROGRAM: Readonly<Record<string, ReadonlySet<string>>> 
 
 function readsStandardInput(command: string, args: readonly string[]): boolean {
   if (ALWAYS_READ_STDIN.has(command)) return true;
+  if (command === 'dd') return !args.some(arg => arg.startsWith('if='));
   const valued = OPTIONS_TAKING_VALUE[command] ?? new Set<string>();
   const program = OPTIONS_GIVING_THE_PROGRAM[command] ?? new Set<string>();
   let operands = 0;
@@ -611,9 +638,10 @@ const KNOWN_LINUX_COMMAND_SET: ReadonlySet<string> = new Set(KNOWN_LINUX_COMMAND
 /** Binaries shipped setuid-root on a stock Ubuntu; seeded mode 04755 so the
  *  setuid behaviour (euid→0 on execve) is driven by the real VFS mode bit. */
 const SETUID_ROOT_BINARIES: readonly string[] = [
-  'passwd', 'su', 'sudo', 'chsh', 'chfn', 'newgrp', 'gpasswd',
-  'ping', 'mount', 'umount', 'crontab',
+  'passwd', 'su', 'sudo', 'chsh', 'chfn', 'newgrp', 'gpasswd', 'mount', 'umount',
 ];
+
+const SETGID_BINARIES: readonly (readonly [string, string])[] = [['chage', 'shadow']];
 
 function parseAclEntry(entry: string): { kind: 'user' | 'group'; name: string; perms: number } | null {
   const m = /^([ug])(?::([^:]*))?(?::([rwx-]{0,3}))?$/.exec(entry);
@@ -1381,6 +1409,7 @@ export class LinuxCommandExecutor {
     this.setUpMachineId();
     this.serviceJournal?.dispose();
     this.serviceJournal = null;
+    applySysctlDirectoriesAtBoot(this.vfs);
     this.serviceMgr.bootUnitsThatWereRunning(keptRunning, () => {
       this.logMgr.recordNewBoot();
       this.portActivityLog?.announceLinksAtBoot(this.hardware.adapters.map((adapter) => adapter.name).filter((name) => this.linkState(name)?.carrier === true));
@@ -4404,7 +4433,7 @@ export class LinuxCommandExecutor {
       color: this.displayColor,
       isPiped: outputPiped || this.childShellRunning,
       envOverride: this.envOverride ?? undefined,
-      openRefusal: (absPath: string) => this.openRefusal(absPath),
+      openRefusal: (absPath: string, append?: boolean) => this.openRefusal(absPath, append),
       zone: this.localZone(),
       nowMs: this.wallNow,
       deviceOf: (absPath: string) => this.mountTable.deviceOf(absPath),
@@ -5383,13 +5412,18 @@ export class LinuxCommandExecutor {
     // détournée. On l'émet ici, à l'identique, une fois qu'on sait qu'on
     // prend la main (un retour `null` retombe sur le chemin synchrone, qui
     // l'émet lui-même — l'émettre avant ferait double).
-    const canExec = this.userMgr.currentUid === 0 || this.path(absPath).canExecute();
+    const canExec = this.mayExecute(absPath);
     this.publishFsAccessOutcome(absPath, 'x', 'execve', canExec);
     this.publishSyscallOutcome('execve', absPath, canExec, canExec ? 0 : -13);
     if (!canExec) return { output: `${cmd}: Permission denied`, exitCode: 126 };
     const commandLine = ['/bin/bash', absPath, ...args].join(' ');
     return this.runScriptProcessAsync(commandLine, (identity, bridge) =>
       runScriptAsync(this.ctx(), cmd, args, bridge, this.aliases, this.functions, 'direct', identity, this.buildIOContext(), { ...this.commandEnvironment() }));
+  }
+
+  private mayExecute(absPath: string): boolean {
+    if (this.mountTable.resolve(absPath)?.options.has('noexec') === true) return false;
+    return this.userMgr.currentUid === 0 || this.path(absPath).canExecute();
   }
 
   private unexecutableShippedBinary(command: string): { output: string; exitCode: number } | null {
@@ -5762,6 +5796,7 @@ export class LinuxCommandExecutor {
     if (options.includes('remount')) {
       const target = this.vfs.normalizePath(positionals[positionals.length - 1], this.cwd);
       const entry = this.mountTable.remount(target, options);
+      if (entry === null) return { output: `mount: ${target}: mount point not mounted or bad option.`, exitCode: 32 };
       this.publishMountEvent('linux.mount.mounted', entry);
       return { output: '', exitCode: 0 };
     }
@@ -5777,7 +5812,7 @@ export class LinuxCommandExecutor {
     // the host part and lose the server the mount depends on.
     const rawSource = positionals[0];
     const isNetworkSource = /^nfs/.test(fstype ?? '') || fstype === 'cifs' || rawSource.startsWith('//');
-    const source = isNetworkSource ? rawSource : this.vfs.normalizePath(rawSource, this.cwd);
+    const source = isNetworkSource || !rawSource.includes('/') ? rawSource : this.vfs.normalizePath(rawSource, this.cwd);
     const target = this.vfs.normalizePath(positionals[1], this.cwd);
     if (isLoop) {
       if (!this.vfs.exists(source)) {
@@ -5796,13 +5831,21 @@ export class LinuxCommandExecutor {
       if (refusal) return { output: refusal, exitCode: 32 };
     }
     const entry = this.mountTable.mount(new MountEntry({
-      source,
+      source: isLoop ? this.firstFreeLoopDevice() : source,
       target,
       fstype: fstype ?? 'ext4',
-      options: options.length > 0 ? options : ['rw', 'relatime'],
+      options: withKernelAtimeDefault(options),
     }));
+    if (entry.fstype === 'tmpfs') this.vfs.mountFilesystem(target, tmpfsRootOf(entry.options));
     this.publishMountEvent('linux.mount.mounted', entry);
     return { output: '', exitCode: 0 };
+  }
+
+  private firstFreeLoopDevice(): string {
+    const attached = new Set(this.mountTable.list().map((entry) => entry.source));
+    let index = 0;
+    while (attached.has(`/dev/loop${index}`)) index++;
+    return `/dev/loop${index}`;
   }
 
   private fstabEntries(errors: string[]): Array<{ source: string; target: string; fstype: string; options: string[] }> {
@@ -5818,9 +5861,9 @@ export class LinuxCommandExecutor {
     return entries;
   }
 
-  mountRemoteFileSystems(): void {
+  mountFstabFileSystems(): void {
     for (const entry of this.fstabEntries([])) {
-      if (!mountIsNetwork(entry.fstype, entry.options) || entry.options.includes('noauto') || this.mountTable.find(entry.target)) continue;
+      if (!(mountIsNetwork(entry.fstype, entry.options) || entry.fstype === 'tmpfs') || entry.options.includes('noauto') || this.mountTable.find(entry.target)) continue;
       const unit = unitNameFromPath(entry.target, '.mount');
       this.logMgr.logSystemd(unit, `Mounting ${entry.target}...`);
       if (!this.vfs.exists(entry.target)) this.vfs.mkdirp(entry.target, 0o755, 0, 0);
@@ -5977,6 +6020,7 @@ export class LinuxCommandExecutor {
         failures++;
         continue;
       }
+      if (entry.fstype === 'tmpfs') this.vfs.unmountFilesystem(entry.target);
       this.processMgr.wakeAllBlockedOn(entry.target);
       this.publishMountEvent('linux.mount.unmounted', entry);
     }
@@ -6023,21 +6067,22 @@ export class LinuxCommandExecutor {
     });
   }
 
-  private openRefusal(absPath: string): string | null {
+  private openRefusal(absPath: string, append = false): string | null {
     if (this.vfs.protectedSymlinkRefuses(absPath, this.currentPathActor().uid)) return this.refuseOpen(absPath, 'Permission denied');
     const existing = this.vfs.resolveInode(absPath);
     if (existing && existing.type === 'directory') return 'Is a directory';
     if (this.mountTable.isReadOnly(absPath)) return 'Read-only file system';
     if (existing) {
+      if (this.vfs.mayOpenForWrite(absPath, { append: true, truncate: false }) !== null) return this.refuseOpen(absPath, 'Operation not permitted');
       if (!this.checkPermission(existing, 'w')) return this.refuseOpen(absPath, 'Permission denied');
-      return this.vfs.deniedByProtectedCreate(absPath, existing, this.currentPathActor().uid)
-        ? this.refuseOpen(absPath, 'Permission denied')
-        : null;
+      if (this.vfs.deniedByProtectedCreate(absPath, existing, this.currentPathActor().uid)) return this.refuseOpen(absPath, 'Permission denied');
+      return this.vfs.mayOpenForWrite(absPath, { append, truncate: !append }) === null ? null : this.refuseOpen(absPath, 'Operation not permitted');
     }
     if (this.vfs.isVirtualTree(absPath)) return this.refuseOpen(absPath, 'No such file or directory');
     const parent = this.vfs.resolveInode(this.vfs.normalizePath(absPath + '/..', this.cwd));
     if (!parent) return this.refuseOpen(absPath, 'No such file or directory');
     if (parent.type !== 'directory') return this.refuseOpen(absPath, 'Not a directory');
+    if (this.vfs.mayCreate(absPath) !== null) return this.refuseOpen(absPath, 'Operation not permitted');
     return this.checkPermission(parent, 'w') ? null : this.refuseOpen(absPath, 'Permission denied');
   }
 
@@ -6115,7 +6160,7 @@ export class LinuxCommandExecutor {
       writeFile: (path: string, content: string, append: boolean) => {
         const absPath = this.vfs.normalizePath(path, this.cwd);
         const existing = this.vfs.resolveInode(absPath);
-        const refusal = this.openRefusal(absPath);
+        const refusal = this.openRefusal(absPath, append);
         if (refusal !== null) throw new Error(`bash: ${path}: ${refusal}`);
         const written = this.vfs.writeFile(
           absPath, content, this.ctx().uid, this.ctx().gid, this.umask, append,
@@ -6309,6 +6354,14 @@ export class LinuxCommandExecutor {
       this.vfs.chown(path, 0, 0);
       this.vfs.chmod(path, 0o4755);
     }
+    for (const [name, group] of SETGID_BINARIES) {
+      const path = resolveExePath(name);
+      const gid = baseGroupGid(group);
+      if (gid === null) continue;
+      if (!this.vfs.exists(path)) this.vfs.writeFile(path, `#!/bin/sh\n# ${name}\n`, 0, 0, 0o022);
+      this.vfs.chown(path, 0, gid);
+      this.vfs.chmod(path, 0o2755);
+    }
   }
 
   private auditSender(): AuditSender {
@@ -6328,7 +6381,8 @@ export class LinuxCommandExecutor {
     // running binary carries the setuid bit and is owned by root, exactly as
     // the kernel raises euid on execve of an suid file (read from the VFS).
     const exeInode = head ? this.vfs.resolveInode(exe) : null;
-    const suidRoot = !!exeInode && (exeInode.permissions & 0o4000) !== 0 && exeInode.uid === 0;
+    const suidRoot = !!exeInode && (exeInode.permissions & 0o4000) !== 0 && exeInode.uid === 0
+      && this.mountTable.resolve(exe)?.options.has('nosuid') !== true;
     const euid = cur === 0 ? 0 : (suidRoot ? 0 : cur);
     return {
       pid: this.currentBashPid() || 1,
@@ -6645,7 +6699,7 @@ export class LinuxCommandExecutor {
 
     if (cmd.startsWith('/') || cmd.startsWith('./') || cmd.startsWith('../')) {
       const abs = this.vfs.normalizePath(cmd, this.cwd);
-      const canExec = this.userMgr.currentUid === 0 || this.path(abs).canExecute();
+      const canExec = this.mayExecute(abs);
       this.publishFsAccessOutcome(abs, 'x', 'execve', canExec);
       this.publishSyscallOutcome('execve', abs, canExec, canExec ? 0 : -13);
       if (!canExec && this.vfs.exists(abs)) {
@@ -6973,6 +7027,12 @@ export class LinuxCommandExecutor {
         const homeRequested = req.username !== '' && req.createHome === true && req.noCreateHome !== true;
         const home = homeRequested ? this.userMgr.homeOf(req.username, req.home) : '';
         const homeExisted = homeRequested && this.vfs.exists(home);
+        if (req.username !== '' && this.userMgr.getUser(req.username) === undefined) {
+          for (const [path, exitCode] of USERADD_ACCOUNT_FILES) {
+            const refused = this.userMgr.accountFileRefusal('useradd', path, this.currentBashPid());
+            if (refused !== null) return { output: '', stderr: refused, exitCode };
+          }
+        }
         const out = cmdUseradd(c, args);
         if (out) return { output: out, exitCode: 1 };
         if (homeExisted) {
@@ -7302,7 +7362,7 @@ export class LinuxCommandExecutor {
       // `truncate` lives in `commands/fs/Truncate.ts` as a `LinuxCommand`;
       // this case only routes to it, so there is one implementation.
       case 'truncate': return runTruncate(this, args);
-      case 'dd': return runDd(this, args);
+      case 'dd': return runDd(this, args, stdin);
       case 'fallocate': return runFallocate(this, args);
       case 'sync': return asDispatch(runSync(c, args));
       // kill — send signal via process manager

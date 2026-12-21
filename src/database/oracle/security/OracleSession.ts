@@ -28,6 +28,7 @@ import {
 } from '../time/OracleTimeZone';
 import { hostNowDate } from '../time/OracleHostClock';
 import { USERS_SERVICE } from '../services/DatabaseServiceRegistry';
+import type { ConnectTransport } from '../OracleDatabase';
 
 export type AdministrativeRole = 'SYSDBA' | 'SYSOPER' | 'SYSBACKUP' | 'SYSDG' | 'SYSKM' | 'SYSRAC';
 
@@ -46,6 +47,7 @@ export type AuthenticationMethod =
 
 /** Authentication "type" exposed by `USERENV('AUTHENTICATION_TYPE')`. */
 export type AuthenticationType =
+  | 'INTERNAL'
   | 'DATABASE'
   | 'OS'
   | 'NETWORK'
@@ -70,6 +72,8 @@ export interface OracleSessionInit {
   identificationType?: IdentificationType;
   type?: 'USER' | 'BACKGROUND';
   service?: string;
+  auditSessionId?: number;
+  transport?: ConnectTransport;
   /** Optional proxy user (set when CONNECT <client>[<proxy>]). */
   proxyUser?: string;
   /** Optional externalised identity (kerberos@REALM / DN / etc.). */
@@ -83,12 +87,28 @@ export interface OracleSessionInit {
     dbUniqueName: string;
     dbDomain: string;
     serverHost: string;
+    oracleHome: string;
   };
+}
+
+const ADMINISTRATIVE_METHODS: ReadonlySet<AuthenticationMethod> = new Set(['SYSDBA', 'SYSOPER', 'SYSBACKUP', 'SYSDG', 'SYSKM', 'SYSRAC']);
+
+export const ADMINISTRATIVE_AUDIT_SESSION_ID = 4294967295;
+
+export function isAdministrativeMethod(method: AuthenticationMethod): boolean {
+  return ADMINISTRATIVE_METHODS.has(method);
+}
+
+export function connectAuthenticationType(method: AuthenticationMethod): AuthenticationType {
+  if (isAdministrativeMethod(method)) return 'INTERNAL';
+  if (method === 'EXTERNAL') return 'OS';
+  if (method === 'GLOBAL') return 'NETWORK';
+  return 'DATABASE';
 }
 
 const USERENV_PARAMETERS_WITHOUT_VALUE: ReadonlySet<string> = new Set([
   'AUDITED_CURSORID', 'AUTHENTICATION_DATA', 'CDB_NAME', 'CURRENT_BIND', 'CURRENT_SQL', 'CURRENT_SQL_LENGTH', 
-  'DB_SUPPLEMENTAL_LOG_LEVEL', 'DBLINK_INFO', 'ENTRYID', 'GLOBAL_CONTEXT_MEMORY', 'GLOBAL_UID', 'IS_APPLY_SERVER', 'ORACLE_HOME',
+  'DB_SUPPLEMENTAL_LOG_LEVEL', 'DBLINK_INFO', 'ENTRYID', 'GLOBAL_CONTEXT_MEMORY', 'GLOBAL_UID',
   'POLICY_INVOKER', 'PROXY_ENTERPRISE_IDENTITY', 'STATEMENTID', 'UNIFIED_AUDIT_SESSIONID',
 ]);
 
@@ -98,6 +118,8 @@ export class OracleSession {
   readonly sid: number;
   readonly serial: number;
   readonly type: 'USER' | 'BACKGROUND';
+  readonly auditSessionId: number;
+  readonly transport: ConnectTransport;
   /** Persistent — does NOT change across SET ROLE / ALTER SESSION. */
   readonly sessionUser: string;
   /** Schema in effect right now (mutated by ALTER SESSION SET CURRENT_SCHEMA). */
@@ -146,8 +168,8 @@ export class OracleSession {
   readonly hostName: string;
   readonly terminal: string;
   readonly program: string;
-  readonly ipAddress: string;
-  readonly networkProtocol: string;
+  readonly ipAddress: string | null;
+  readonly networkProtocol: string | null;
   /** Source-side hostname (V$SESSION.MACHINE). */
   readonly machine: string;
 
@@ -158,6 +180,7 @@ export class OracleSession {
   readonly dbUniqueName: string;
   readonly dbDomain: string;
   readonly serverHost: string;
+  readonly oracleHome: string;
   private boundService: string;
 
   // ── Application info (set via DBMS_APPLICATION_INFO) ────────────
@@ -212,13 +235,14 @@ export class OracleSession {
     this.sid = init.sid;
     this.serial = init.serial;
     this.type = init.type ?? 'USER';
+    this.auditSessionId = init.auditSessionId ?? 0;
+    this.transport = init.transport ?? 'beq';
     this.sessionUser = init.username.toUpperCase();
     this.currentSchema = (init.schema ?? init.username).toUpperCase();
     this.currentUser = this.sessionUser;
 
     this.authenticationMethod = init.authenticationMethod;
-    this.authenticationType = init.authenticationType
-      ?? OracleSession.deriveAuthenticationType(init.authenticationMethod);
+    this.authenticationType = init.authenticationType ?? connectAuthenticationType(init.authenticationMethod);
     this.identificationType = init.identificationType
       ?? OracleSession.deriveIdentificationType(init.authenticationMethod);
     this.authenticatedIdentity = init.authenticatedIdentity ?? this.sessionUser;
@@ -231,8 +255,8 @@ export class OracleSession {
     this.machine = init.osContext.hostname;
     this.terminal = init.osContext.terminal;
     this.program = init.osContext.program;
-    this.ipAddress = OracleSession.inferIpAddress(init.osContext.hostname);
-    this.networkProtocol = OracleSession.inferNetworkProtocol(init.osContext.program);
+    this.ipAddress = this.transport === 'tcp' ? init.osContext.clientIp ?? null : null;
+    this.networkProtocol = this.transport === 'tcp' ? 'tcp' : null;
 
     this.instanceId = init.instance.instanceId;
     this.instanceName = init.instance.instanceName;
@@ -240,6 +264,7 @@ export class OracleSession {
     this.dbUniqueName = init.instance.dbUniqueName;
     this.dbDomain = init.instance.dbDomain;
     this.serverHost = init.instance.serverHost;
+    this.oracleHome = init.instance.oracleHome;
     this.boundService = init.service ?? USERS_SERVICE;
 
     this.module = /^sqlplus@/i.test(init.osContext.program) ? init.osContext.program : null;
@@ -278,23 +303,21 @@ export class OracleSession {
       case 'SESSION_USER':                   return this.sessionUser;
       case 'CURRENT_USER':                   return this.currentUser;
       case 'CURRENT_SCHEMA':                 return this.currentSchema;
-      case 'SESSION_USERID':                 return this.sid;
-      case 'CURRENT_USERID':                 return this.sid;
-      case 'CURRENT_SCHEMAID':               return this.sid;
       case 'OS_USER':                        return this.osUser;
 
       // Authentication
-      case 'AUTHENTICATION_METHOD':          return this.administratorBequeath() ? 'OS' : this.authenticationMethod;
-      case 'AUTHENTICATED_IDENTITY':         return this.administratorBequeath() ? this.osUser : this.authenticatedIdentity;
+      case 'AUTHENTICATION_METHOD':          return this.administrativeBequeath() ? 'OS' : isAdministrativeMethod(this.authenticationMethod) ? 'PASSWORD' : this.authenticationMethod;
+      case 'AUTHENTICATED_IDENTITY':         return this.administrativeBequeath() ? this.osUser : this.authenticatedIdentity;
       case 'IDENTIFICATION_TYPE':            return this.identificationType;
       case 'ENTERPRISE_IDENTITY':            return this.enterpriseIdentity === '' ? null : this.enterpriseIdentity;
       case 'PROXY_USER':                     return this.proxyUser;
-      case 'PROXY_USERID':                   return this.proxyUser ? this.sid : null;
       case 'ISDBA':                          return this.isDba ? 'TRUE' : 'FALSE';
 
       // Session
-      case 'SID':
-      case 'SESSIONID':                      return this.sid;
+      case 'SID':                            return this.sid;
+      case 'SESSIONID':                      return this.auditSessionId;
+      case 'IS_APPLY_SERVER':                return 'FALSE';
+      case 'ORACLE_HOME':                    return this.oracleHome;
       case 'BG_JOB_ID':                      return this.bgJobId;
       case 'FG_JOB_ID':                      return this.fgJobId ?? 0;
       case 'SCHEDULER_JOB':                  return 'N';
@@ -311,7 +334,7 @@ export class OracleSession {
       // Network / host
       case 'HOST':                           return this.hostName;
       case 'TERMINAL':                       return this.terminal;
-      case 'IP_ADDRESS':                     return this.ipAddress === '' ? null : this.ipAddress;
+      case 'IP_ADDRESS':                     return this.ipAddress;
       case 'NETWORK_PROTOCOL':               return this.networkProtocol;
 
       // Database
@@ -346,8 +369,8 @@ export class OracleSession {
     }
   }
 
-  private administratorBequeath(): boolean {
-    return this.authenticationMethod === 'SYSDBA' || this.authenticationMethod === 'SYSOPER' || this.authenticationMethod === 'SYSBACKUP' || this.authenticationMethod === 'SYSDG' || this.authenticationMethod === 'SYSKM' || this.authenticationMethod === 'SYSRAC';
+  private administrativeBequeath(): boolean {
+    return isAdministrativeMethod(this.authenticationMethod) && this.transport === 'beq';
   }
 
   // ── Application-info mutators ──────────────────────────────────
@@ -405,37 +428,12 @@ export class OracleSession {
 
   // ── Helpers ────────────────────────────────────────────────────
 
-  private static deriveAuthenticationType(m: AuthenticationMethod): AuthenticationType {
-    switch (m) {
-      case 'EXTERNAL': return 'OS';
-      case 'GLOBAL':   return 'NETWORK';
-      case 'SYSDBA':
-      case 'SYSOPER':
-      case 'SYSBACKUP':
-      case 'SYSDG':
-      case 'SYSKM':
-      case 'SYSRAC':   return 'DATABASE';
-      case 'NONE':     return 'DATABASE';
-      default:         return 'DATABASE';
-    }
-  }
-
   private static deriveIdentificationType(m: AuthenticationMethod): IdentificationType {
     switch (m) {
       case 'EXTERNAL': return 'EXTERNAL';
       case 'GLOBAL':   return 'GLOBAL SHARED';
       default:         return 'LOCAL';
     }
-  }
-
-  private static inferIpAddress(hostname: string): string {
-    // Loopback connections expose 127.0.0.1 in IP_ADDRESS.
-    return hostname === 'localhost' || hostname === '127.0.0.1' ? '127.0.0.1' : '';
-  }
-
-  private static inferNetworkProtocol(program: string): string {
-    // OS-side BEQ for "sqlplus@localhost", TCP otherwise.
-    return /@localhost( \(TNS V1-V3\))?$/i.test(program) ? 'beq' : 'tcp';
   }
 
   private static languageAbbreviation(language: string): string {

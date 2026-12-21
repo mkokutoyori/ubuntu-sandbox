@@ -8,6 +8,7 @@ import type { BackupDatafileRecord } from '@/database/oracle/events';
 import type { Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { RmanAuditRecord } from '../audit/RmanAuditClassifier';
+import type { SegmentBlocksByKind } from '@/database/oracle/storage/SegmentCatalog';
 
 export interface DatafileInfo {
   readonly fileNo:     number;
@@ -17,6 +18,7 @@ export interface DatafileInfo {
   readonly readOnly?:  boolean;
   readonly offline?:   boolean;
   readonly frozenCheckpointScn?: number;
+  readonly frozenCheckpointTimeMs?: number;
 }
 
 export interface TempfileInfo {
@@ -139,7 +141,11 @@ export interface IRmanOracleContext {
   getCheckpointScn?(): number;
   getNormalCloseCheckpointScn?(): number | undefined;
   getDatafileFreeBytes?(): ReadonlyMap<number, number> | undefined;
+  getDatafileSegmentBlocks?(): ReadonlyMap<number, SegmentBlocksByKind> | undefined;
   getDatafileChangedBytes?(incrementalStartScns: ReadonlyMap<number, number>): ReadonlyMap<number, number> | undefined;
+  switchChangeTrackingBitmap?(): void;
+  changeTrackingCovers?(parentCheckpointScn: number): boolean;
+  restartChangeTracking?(): void;
   getCheckpointTime?(): Date;
   markIncompleteRecovery?(): void;
   readSpfile?(): string | null;

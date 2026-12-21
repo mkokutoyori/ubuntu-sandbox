@@ -2507,8 +2507,8 @@ export abstract class LinuxMachine extends EndHost
     this.executor.bootFromRestoredDisk(new Set([LinuxMachine.INTERFACE_CONFIGURING_UNIT]));
   }
 
-  mountRemoteFileSystems(): void {
-    this.executor.mountRemoteFileSystems();
+  mountFstabFileSystems(): void {
+    this.executor.mountFstabFileSystems();
   }
 
   private ntpPortsBound = new Set<number>();

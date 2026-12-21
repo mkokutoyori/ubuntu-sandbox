@@ -605,6 +605,10 @@ export class LinuxUserManager {
     return requested || `/home/${username}`;
   }
 
+  accountFileRefusal(program: string, path: string, pid: number): string | null {
+    return this.iamFs.accountFileRefusal(program, path, pid);
+  }
+
   useradd(username: string, opts: UseraddOptions = {}): string {
     // Through `getUser`, so a name added to /etc/passwd by hand is seen.
     if (this.getUser(username)) return `useradd: user '${username}' already exists`;
