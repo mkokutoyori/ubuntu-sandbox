@@ -48,7 +48,7 @@ import type { WindowsUser, WindowsGroup } from '@/network/devices/windows/Window
 import { parseRegistryAddress, type PSRegistryProvider, type RegistryAddress, type RegistryValueType } from '@/network/devices/windows/PSRegistryProvider';
 import type { WindowsService } from '@/network/devices/windows/WindowsServiceManager';
 import {
-  captureOracleIdentity, captureOracleState, expectOracleIdentity, getOracleDatabase, getRegisteredOracleDatabase, restoreOracleState,
+  captureOracleIdentity, captureOracleState, expectOracleIdentity, getOracleDatabase, getRegisteredOracleDatabase, initOracleFilesystem, restoreOracleState,
   type OracleIdentityState, type OracleTopologyState,
 } from '@/terminal/commands/database';
 import { VirtualFileSystem, type INode } from '@/network/devices/linux/VirtualFileSystem';
@@ -1707,6 +1707,7 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
       }
     }
     if (device instanceof LinuxMachine) {
+      if (devData.oracle || devData.oracleInstalled) initOracleFilesystem(device);
       if (devData.removedPaths || devData.files || devData.directories || devData.symlinks) {
         restoreLinuxFiles(device, devData.files ?? [], devData.directories ?? [], devData.removedPaths ?? [], devData.symlinks ?? []);
       }
