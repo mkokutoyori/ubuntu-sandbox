@@ -34,6 +34,7 @@ export interface TutorialStep {
   readonly capture?: Readonly<Record<string, RegExp>>;
   readonly head?: number;
   readonly tail?: number;
+  readonly shows?: readonly RegExp[];
   readonly advanceMs?: number;
   readonly keepBanner?: boolean;
 }
