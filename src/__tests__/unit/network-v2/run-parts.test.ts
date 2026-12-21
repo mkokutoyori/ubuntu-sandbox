@@ -1357,14 +1357,17 @@ describe('Linux run-parts System Suite', () => {
       expect(output).toContain('user_ok');
     });
 
-    it('138. should reject scripts containing binary/null-byte characters inside script content', async () => {
+    it('138. a part made of null bytes fails to exec with ENOEXEC, as run-parts.c reports it', async () => {
       const pc = await setupRunPartsPC();
       await pc.executeCommand('mkdir /tmp/parts');
       await pc.executeCommand('dd if=/dev/zero of=/tmp/parts/bad_binary bs=1 count=10');
       await pc.executeCommand('chmod +x /tmp/parts/bad_binary');
-      
+
       const output = await pc.executeCommand('run-parts /tmp/parts');
-      expect(output).not.toContain('bad_binary');
+      expect(output).toBe([
+        'run-parts: failed to exec /tmp/parts/bad_binary: Exec format error',
+        'run-parts: /tmp/parts/bad_binary exited with return code 1',
+      ].join('\n'));
     });
 
     it('139. should allow run-parts executions if directory path parameters are wrapped in double quotes', async () => {

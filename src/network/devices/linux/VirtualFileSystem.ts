@@ -29,7 +29,8 @@ import { UBUNTU_SUDOERS, UBUNTU_SUDOERS_D_README } from './iam/UbuntuSudoersFile
 
 export type FileType = 'file' | 'directory' | 'symlink' | 'fifo' | 'chardev' | 'blockdev' | 'socket';
 
-const CHAR_DEVICE_DRIVERS: ReadonlyMap<string, string> = new Map([['1:3', 'null'], ['1:5', 'zero'], ['1:9', 'urandom']]);
+const CHAR_DEVICE_DRIVERS: ReadonlyMap<string, string> = new Map([['1:3', 'null'], ['1:5', 'zero'], ['1:8', 'random'], ['1:9', 'urandom']]);
+const CHAR_DEVICE_READ_SIZE = 1024;
 
 const FIND_TYPES = ['f', 'd', 'l', 'p', 's', 'c', 'b'] as const;
 
@@ -393,6 +394,7 @@ export class VirtualFileSystem {
     // Create special device files
     this.createCharDev('/dev/null', 'null', 1, 3);
     this.createCharDev('/dev/zero', 'zero', 1, 5);
+    this.createCharDev('/dev/random', 'random', 1, 8);
     this.createCharDev('/dev/urandom', 'urandom', 1, 9);
 
     // devpts — /dev/pts/N slave nodes are materialised per-session by
@@ -1056,15 +1058,8 @@ export class VirtualFileSystem {
     if (!inode) return null;
 
     if (inode.type === 'chardev') {
-      switch (inode.deviceType) {
-        case 'null': return '';
-        case 'zero': return '\0'.repeat(1024);
-        case 'urandom': {
-          const bytes = new Uint8Array(1024);
-          for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
-          return bytesToFileText(bytes);
-        }
-      }
+      const bytes = this.charDeviceBytes(inode, CHAR_DEVICE_READ_SIZE);
+      if (bytes !== null) return bytesToFileText(bytes);
     }
 
     if (inode.type !== 'file') return null;
@@ -1082,18 +1077,22 @@ export class VirtualFileSystem {
 
   readFileBytes(path: string, count: number): string {
     const inode = this.remoteFor(path) ? null : this.resolveInode(path);
-    if (inode?.type === 'chardev') {
-      switch (inode.deviceType) {
-        case 'null': return '';
-        case 'zero': return '\0'.repeat(count);
-        case 'urandom': {
-          const bytes = new Uint8Array(count);
-          for (let i = 0; i < count; i++) bytes[i] = Math.floor(Math.random() * 256);
-          return bytesToFileText(bytes);
-        }
+    const device = inode?.type === 'chardev' ? this.charDeviceBytes(inode, count) : null;
+    return bytesToFileText(device ?? this.readBytesAt(path, 0, count) ?? new Uint8Array(0));
+  }
+
+  private charDeviceBytes(inode: INode, count: number): Uint8Array | null {
+    switch (inode.deviceType) {
+      case 'null': return new Uint8Array(0);
+      case 'zero': return new Uint8Array(count);
+      case 'random':
+      case 'urandom': {
+        const bytes = new Uint8Array(count);
+        for (let i = 0; i < count; i++) bytes[i] = Math.floor(Math.random() * 256);
+        return bytes;
       }
+      default: return null;
     }
-    return bytesToFileText(this.readBytesAt(path, 0, count) ?? new Uint8Array(0));
   }
 
   readBytesAt(path: string, offset: number, count: number): Uint8Array | null {
