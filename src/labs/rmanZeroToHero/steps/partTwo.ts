@@ -1,9 +1,11 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
 import { oracleStepBuilders } from '@/labs/tutorial/oracleSteps';
+import { ORACLE_CONFIG } from '@/database/oracle/OracleConfig';
 import { BACKUP_EXPORT, BACKUP_MOUNT, HOSTS } from '../plan';
 
 const ORA = HOSTS.oracle.device;
 const SAUV = HOSTS.backup.device;
+const ARCHIVE_DIR = ORACLE_CONFIG.ARCHIVELOG_DIR;
 const { root, oracle, rman } = oracleStepBuilders(ORA);
 
 const NO_RMAN_ERROR = { forbids: [/RMAN-\d{5}/] };
@@ -35,4 +37,23 @@ export const PART_TWO_STEPS: readonly TutorialStep[] = [
   rman('ch7-reconfigure', `CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT '${BACKUP_MOUNT}/%d_%T_%U.bkp';`, [/^new RMAN configuration parameters are successfully stored$/m], NO_RMAN_ERROR),
   rman('ch7-tp-sauvegarde', 'BACKUP TABLESPACE refuge_data;', [/piece handle=\/sauvegardes\/ORCL_\d{8}_\w{8}_1_1\.bkp tag=TAG/, /piece handle=\/sauvegardes\/c-\d+-\d{8}-0[2-9a-f] comment=NONE/], NO_RMAN_ERROR),
   root('ch7-tp-verif', SAUV, `ls -lt ${BACKUP_EXPORT} | head -3`, [/ c-\d+-\d{8}-0[2-9a-f]$/m]),
+  rman('ch8-list-archives', 'LIST ARCHIVELOG ALL;', [/^List of Archived Log Copies for database with db_unique_name ORCL$/m, new RegExp(`Name: ${ARCHIVE_DIR}/1_\\d+_\\d+\\.dbf`)], NO_RMAN_ERROR),
+  oracle('ch8-ls-archives', ORA, `ls -l ${ARCHIVE_DIR}`, [/^-rw-r----- 1 oracle oinstall\s+\d+ .+ 1_\d+_\d+\.dbf$/m]),
+  rman('ch8-sauvegarde', 'BACKUP ARCHIVELOG ALL;', [/^current log archived$/m, /^channel ORA_DISK_1: starting archived log backup set$/m, /^input archived log thread=1 sequence=\d+ RECID=\d+ STAMP=\d+$/m, /piece handle=\/sauvegardes\/ORCL_\d{8}_\w{8}_1_1\.bkp tag=TAG/, /piece handle=\/sauvegardes\/c-\d+-\d{8}-[0-9a-f]{2} comment=NONE/], NO_RMAN_ERROR),
+  rman('ch8-list-backup', 'LIST BACKUP OF ARCHIVELOG ALL;', [/List of Archived Logs in backup set \d+/, /^\s+1\s+\d+\s+\d+\s+\S+\s+\d+\s+\S+$/m], NO_RMAN_ERROR),
+  rman('ch8-encore', 'BACKUP ARCHIVELOG ALL;', [/^current log archived$/m, /^input archived log thread=1 sequence=\d+ RECID=\d+ STAMP=\d+$/m], NO_RMAN_ERROR),
+  rman('ch8-not-backed-up', 'BACKUP ARCHIVELOG ALL NOT BACKED UP 1 TIMES;', [/^current log archived$/m, /^input archived log thread=1 sequence=\d+ RECID=\d+ STAMP=\d+$/m], NO_RMAN_ERROR),
+  rman('ch8-delete-input', 'BACKUP ARCHIVELOG ALL DELETE INPUT;', [/^channel ORA_DISK_1: deleting archived log\(s\)$/m, new RegExp(`^archived log file name=${ARCHIVE_DIR}/1_\\d+_\\d+\\.dbf RECID=\\d+ STAMP=\\d+$`, 'm')], NO_RMAN_ERROR),
+  oracle('ch8-ls-apres', ORA, `ls -l ${ARCHIVE_DIR}`, [/^total 0$/m]),
+  rman('ch8-politique', 'CONFIGURE ARCHIVELOG DELETION POLICY TO BACKED UP 1 TIMES TO DEVICE TYPE DISK;', [/^CONFIGURE ARCHIVELOG DELETION POLICY TO BACKED UP 1 TIMES TO DISK;$/m, /^new RMAN configuration parameters are successfully stored$/m], NO_RMAN_ERROR),
+  rman('ch8-bascules', 'ALTER SYSTEM SWITCH LOGFILE;\nALTER SYSTEM SWITCH LOGFILE;\nLIST ARCHIVELOG ALL;', [/^Statement processed$/m, new RegExp(`Name: ${ARCHIVE_DIR}/1_\\d+_\\d+\\.dbf`)], NO_RMAN_ERROR),
+  rman('ch8-delete-refuse', 'DELETE NOPROMPT ARCHIVELOG ALL;', [/^RMAN-08138: warning: archived log not deleted - must create more backups$/m, new RegExp(`^RMAN-08515: archived log file name=${ARCHIVE_DIR}/1_\\d+_\\d+\\.dbf thread=1 sequence=\\d+$`, 'm')], { forbids: [/^deleted archived log$/m] }),
+  rman('ch8-sauvegarde-politique', 'BACKUP ARCHIVELOG ALL;', [/^input archived log thread=1 sequence=\d+ RECID=\d+ STAMP=\d+$/m], NO_RMAN_ERROR),
+  rman('ch8-delete-ok', 'DELETE NOPROMPT ARCHIVELOG ALL;', [/^deleted archived log$/m, /^Deleted \d+ objects$/m], NO_RMAN_ERROR),
+  rman('ch8-plus-archivelog', 'BACKUP DATABASE PLUS ARCHIVELOG DELETE INPUT;', [/^channel ORA_DISK_1: starting archived log backup set[\s\S]+^channel ORA_DISK_1: starting full datafile backup set[\s\S]+^channel ORA_DISK_1: starting archived log backup set$/m, /^channel ORA_DISK_1: deleting archived log\(s\)$/m, /piece handle=\/sauvegardes\/c-\d+-\d{8}-[0-9a-f]{2} comment=NONE/], NO_RMAN_ERROR),
+  rman('ch8-tp-journee', 'ALTER SYSTEM SWITCH LOGFILE;\nALTER SYSTEM SWITCH LOGFILE;\nALTER SYSTEM SWITCH LOGFILE;', [/^Statement processed$/m], NO_RMAN_ERROR),
+  oracle('ch8-tp-avant', ORA, `ls -l ${ARCHIVE_DIR}`, [/^-rw-r----- 1 oracle oinstall\s+\d+ .+ 1_\d+_\d+\.dbf$/m]),
+  rman('ch8-tp-sauvegarde', 'BACKUP ARCHIVELOG ALL DELETE INPUT;', [/^current log archived$/m, /^channel ORA_DISK_1: deleting archived log\(s\)$/m, /piece handle=\/sauvegardes\/ORCL_\d{8}_\w{8}_1_1\.bkp tag=TAG/], NO_RMAN_ERROR),
+  oracle('ch8-tp-vide', ORA, `ls -l ${ARCHIVE_DIR}`, [/^total 0$/m]),
+  root('ch8-tp-verif', SAUV, `ls -lt ${BACKUP_EXPORT} | head -3`, [/ ORCL_\d{8}_\w{8}_1_1\.bkp$/m]),
 ];

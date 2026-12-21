@@ -7,7 +7,7 @@ const ORA = HOSTS.oracle.device;
 const { root, oracle, sql, rman } = oracleStepBuilders(ORA);
 const WIDE_PAGE = 'SET LINESIZE 100 PAGESIZE 50';
 
-const ARCHIVE_DIR = `${ORACLE_CONFIG.BASE}/archivelog`;
+const ARCHIVE_DIR = ORACLE_CONFIG.ARCHIVELOG_DIR;
 const FRA_DATABASE_DIR = `${ORACLE_CONFIG.FRA}/ORCL`;
 const LOG_GROUPS = 'SELECT group#, sequence#, members, bytes/1024/1024 AS mo, status, archived FROM v$log ORDER BY group#;';
 
