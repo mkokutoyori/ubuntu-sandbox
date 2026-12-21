@@ -1104,7 +1104,7 @@ export class LinuxCommandExecutor {
       const attrs = this.auditAttrs(pid);
       const none = 4294967295;
       return {
-        uid: process.uid, gid: process.gid, comm: process.comm, exe: process.exe ?? null, cmdline: process.command ?? null, capeff: null, label: null,
+        uid: process.uid, gid: process.gid, comm: process.comm, exe: exeLinkOf(this.processLinkSources(), pid), cmdline: process.command ?? null, capeff: null, label: null,
         auditId: attrs.sessionid === none ? null : attrs.sessionid, loginUid: attrs.loginuid === none ? null : attrs.loginuid,
         cgroup: this.cgroupPathFor(pid), invocationId: null,
         ...this.logRateLimitOf(process.serviceName),
@@ -1700,10 +1700,16 @@ export class LinuxCommandExecutor {
     const sources = this.processLinkSources();
     const initial = exeLinkOf(sources, pid);
     if (!p || initial === null) return;
-    this.vfs.registerGeneratedSymlink(`/proc/${pid}/exe`, () => {
-      const exe = exeLinkOf(sources, pid) ?? initial;
-      return this.vfs.exists(exe) ? exe : `${exe} (deleted)`;
-    }, p.uid, p.gid);
+    this.vfs.registerGeneratedSymlink(`/proc/${pid}/exe`, () => this.exeLinkText(exeLinkOf(sources, pid) ?? initial), p.uid, p.gid);
+  }
+
+  procExeLinkText(pid: number): string | null {
+    const exe = exeLinkOf(this.processLinkSources(), pid);
+    return exe === null ? null : this.exeLinkText(exe);
+  }
+
+  private exeLinkText(exe: string): string {
+    return this.vfs.exists(exe) ? exe : `${exe} (deleted)`;
   }
 
   private materializeProcLinks(pid: number): void {
@@ -1781,6 +1787,7 @@ export class LinuxCommandExecutor {
       },
       descriptorSources: (pid) => this.descriptorSourcesFor(pid),
       resolveExecutable: (name) => this.resolveExecutablePath(name),
+      canonicalPath: (path) => this.vfs.realpath(path, '/', false) ?? path,
     };
   }
 

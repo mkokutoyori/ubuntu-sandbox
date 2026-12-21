@@ -74,6 +74,7 @@ import { NfsMountedFileSystem } from '@/network/nfs/NfsMountedFileSystem';
 import { NfsClient, TcpRpcTransport } from '@/network/nfs/NfsClient';
 import { findEquipmentByIp } from '@/shell/hostResolution';
 import { IoPageCache } from './linux/process/IoPageCache';
+import type { LinuxProcess } from './linux/process/LinuxProcess';
 import { ProcessUsage } from './linux/process/ProcessUsage';
 import { LinuxRsyslogDaemon, RSYSLOG_BINARY_MODULES, RSYSLOG_MODULE_DIRECTORY, UNCLEAN_CONFIG_ABORT_TEXT, runFailedText } from './linux/syslog/LinuxRsyslogDaemon';
 import { LinuxRsyslogHost } from './linux/syslog/LinuxRsyslogHost';
@@ -2372,7 +2373,7 @@ export abstract class LinuxMachine extends EndHost
       },
       processDetails: (pid) => {
         const process = executor.processMgr.get(pid);
-        return process === undefined ? null : { comm: process.comm, exe: process.exe ?? '', cmdline: process.command };
+        return process === undefined ? null : { comm: process.comm, exe: executor.procExeLinkText(pid) ?? '', cmdline: process.command };
       },
       isAlive: (pid) => executor.processMgr.get(pid) !== undefined,
       daemonPid: mainPid,
@@ -3384,11 +3385,15 @@ export abstract class LinuxMachine extends EndHost
   }
 
   private openSshConnectionProcess(ip: string, port: number): void {
-    const master = this.executor.processMgr.list({ comm: 'sshd' }).find((p) => p.ppid === 1)?.pid ?? 1;
+    const master = this.sshdMasterProcess();
     const process = this.executor.processMgr.spawn({
-      command: 'sshd: [accepted]', comm: 'sshd', user: 'root', uid: 0, gid: 0, ppid: master, tty: '?',
+      command: 'sshd: [accepted]', exe: master?.exe, user: 'root', uid: 0, gid: 0, ppid: master?.pid ?? 1, tty: '?',
     });
     this.sshConnectionPids.set(this.sshConnectionKey(ip, port), process.pid);
+  }
+
+  private sshdMasterProcess(): LinuxProcess | undefined {
+    return this.executor.processMgr.list({ comm: 'sshd' }).find((p) => p.ppid === 1);
   }
 
   sshConnectionPid(ip: string, port: number | undefined): number | undefined {
@@ -3490,21 +3495,20 @@ export abstract class LinuxMachine extends EndHost
       });
       this.materializePtsNode(session.tty, uid, gid);
       this.executor.lastlog.record(user, fromIp, session.tty);
-      const sshdMasterPid = this.executor.processMgr.list({ comm: 'sshd' })
-        .find((p) => p.ppid === 1)?.pid ?? 1;
+      const sshdMaster = this.sshdMasterProcess();
       const adoptedPid = this.sshConnectionPid(fromIp, peerPort);
       const adopted = adoptedPid === undefined ? undefined : this.executor.processMgr.get(adoptedPid);
       if (adopted !== undefined) adopted.command = `sshd: ${user} [priv]`;
       const sshdChild = adopted ?? this.executor.processMgr.spawn({
         command: `sshd: ${user} [priv]`,
-        comm: 'sshd',
+        exe: sshdMaster?.exe,
         user: 'root', uid: 0, gid: 0,
-        ppid: sshdMasterPid,
+        ppid: sshdMaster?.pid ?? 1,
         tty: '?',
       });
       const shell = this.executor.processMgr.spawn({
         command: '-bash',
-        comm: '-bash',
+        exe: STANDARD_BIN_PATHS.bash,
         user, uid, gid,
         ppid: sshdChild.pid,
         tty: session.tty,
@@ -6734,7 +6738,7 @@ export abstract class LinuxMachine extends EndHost
     const ppid = init?.parentPid ?? 1;
     const proc = this.executor.processMgr.spawn({
       command: '-bash',
-      comm: '-bash',
+      exe: STANDARD_BIN_PATHS.bash,
       user: userName,
       uid,
       gid,
